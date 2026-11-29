@@ -81,7 +81,9 @@ export const DEFAULTS = Object.freeze({
   startShowBackground: true,
   backgroundKind: 'animated',
   animation: 'aurora',
-  animationSpeed: 100,
+  // 0–100 on the start page; 50 is normal speed, 100 twice as fast (the old scale's 200).
+  animationSpeed: 50,
+  animationSpeedScale: 2,
   animationRandom: false,
   animationInterval: 0,
 });
@@ -143,14 +145,16 @@ export function normalizeSettings(raw) {
     defaultKind: oneOf(r.defaultKind, ['markdown', 'html', 'text'], d.defaultKind),
     showStartPage: bool(r.showStartPage, d.showStartPage),
     startLayout: r.startLayout && typeof r.startLayout === 'object' ? r.startLayout : null,
-    startCardOpacity: clamp(r.startCardOpacity, 20, 100, d.startCardOpacity),
+    startCardOpacity: clamp(r.startCardOpacity, 0, 100, d.startCardOpacity),
     startRecentCount: clamp(r.startRecentCount, 3, 20, d.startRecentCount),
     startShowRecent: bool(r.startShowRecent, d.startShowRecent),
     startShowSamples: bool(r.startShowSamples, d.startShowSamples),
     startShowBackground: bool(r.startShowBackground, d.startShowBackground),
     backgroundKind: oneOf(r.backgroundKind, ['animated', 'static'], d.backgroundKind),
     animation: oneOf(r.animation, ANIMATIONS, d.animation),
-    animationSpeed: clamp(r.animationSpeed, 0, 300, d.animationSpeed),
+    // Saved on the old 0–300 scale (100 = normal): halved once, so the background keeps its speed.
+    animationSpeed: clamp(r.animationSpeedScale === 2 || r.animationSpeed === undefined ? r.animationSpeed : Math.round(Number(r.animationSpeed) / 2), 0, 100, d.animationSpeed),
+    animationSpeedScale: 2,
     animationRandom: bool(r.animationRandom, d.animationRandom),
     animationInterval: oneOf(Number(r.animationInterval), ANIMATION_INTERVALS, d.animationInterval),
   };

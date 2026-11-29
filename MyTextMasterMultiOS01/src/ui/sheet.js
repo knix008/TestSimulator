@@ -14,8 +14,10 @@ const ROW_H = 24;
 const HEAD_W = 52;
 const MIN_W = 36;
 const DEFAULT_W = 96;
-const EXTRA_ROWS = 30;
-const EXTRA_COLS = 6;
+const EXTRA_ROWS = 100;
+const EXTRA_COLS = 10;
+const MAX_ROWS = 1_048_576;
+const MAX_COLS = 16_384;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -224,8 +226,36 @@ export class SheetView {
   }
 
   width() { return Math.max(1, ...this.rows.map((row) => row.length)); }
-  colCount() { return Math.max(this.width() + EXTRA_COLS, 10, (this.view?.sel ? Math.max(this.view.sel.c0, this.view.sel.c1) + 2 : 0)); }
-  rowCount() { return Math.max(this.rows.length + EXTRA_ROWS, 50, (this.view?.sel ? Math.max(this.view.sel.r0, this.view.sel.r1) + 2 : 0)); }
+  /**
+   * The grid has no end of its own (Excel's limits: 1 048 576 rows, 16 384 columns): it is a little
+   * bigger than the data, the window and the selection, and grows as you scroll to its edge.
+   */
+  colCount() {
+    const sel = this.view?.sel;
+    const fit = Math.ceil((this.scroller?.clientWidth || 1200) / MIN_W);
+    return Math.min(MAX_COLS, Math.max(this.width() + EXTRA_COLS, fit, this.view?.minCols ?? 0, sel ? Math.max(sel.c0, sel.c1) + 2 : 0));
+  }
+
+  rowCount() {
+    const sel = this.view?.sel;
+    const fit = Math.ceil((this.scroller?.clientHeight || 800) / ROW_H) * 2;
+    return Math.min(MAX_ROWS, Math.max(this.rows.length + EXTRA_ROWS, fit, this.view?.minRows ?? 0, sel ? Math.max(sel.r0, sel.r1) + 2 : 0));
+  }
+
+  /** Scrolled near the bottom or the right edge: more empty rows or columns to go on to. */
+  growToScroll() {
+    const s = this.scroller;
+    let grown = false;
+    if (s.scrollTop + s.clientHeight > s.scrollHeight - ROW_H * 20 && this.rowCount() < MAX_ROWS) {
+      this.view.minRows = Math.min(MAX_ROWS, this.rowCount() + 500);
+      grown = true;
+    }
+    if (s.scrollLeft + s.clientWidth > s.scrollWidth - DEFAULT_W * 4 && this.colCount() < MAX_COLS) {
+      this.view.minCols = Math.min(MAX_COLS, this.colCount() + 26);
+      grown = true;
+    }
+    return grown;
+  }
   colWidth(c) { return this.view.widths[c] ?? DEFAULT_W; }
 
   raw0(r, c) { return this.rows[r]?.[c] ?? ''; }
@@ -278,27 +308,51 @@ export class SheetView {
   render({ keepFilterFocus = null } = {}) {
     if (!this.view || !this.host.isConnected || this.host.offsetParent === null) return;
     const { sel, header, filterOn } = this.view;
+    const filtered = Object.values(this.view.filters).some((v) => v && v.trim());
+    if (this.growToScroll() || (!filtered && this.order.length && this.order[this.order.length - 1] < this.rowCount() - 1)) {
+      if (!filtered) this.rebuildOrder();
+    }
     const cols = this.colCount();
-    if (this.order.length && this.order[this.order.length - 1] < this.rowCount() - 1 && !Object.values(this.view.filters).some((v) => v && v.trim())) this.rebuildOrder();
+    // Column positions; only the columns in view (plus a margin) are drawn, between two spacer columns.
+    const colX = new Float64Array(cols + 1);
+    for (let c = 0; c < cols; c += 1) colX[c + 1] = colX[c] + this.colWidth(c);
+    this.colX = colX;
+    const left = this.scroller.scrollLeft;
+    const right = left + (this.scroller.clientWidth || 1200);
+    let c0 = 0;
+    while (c0 < cols - 1 && colX[c0 + 1] < left) c0 += 1;
+    let c1 = c0;
+    while (c1 < cols - 1 && colX[c1] < right) c1 += 1;
+    c0 = Math.max(0, c0 - 2);
+    c1 = Math.min(cols - 1, c1 + 2);
+    this.colRange = [c0, c1];
+    const padL = colX[c0];
+    const padR = colX[cols] - colX[c1 + 1];
     const t = (key) => escapeHtml(this.t(key));
-    this.colgroup.innerHTML = `<col style="width:${HEAD_W}px">${Array.from({ length: cols }, (_, c) => `<col style="width:${this.colWidth(c)}px">`).join('')}`;
-    this.table.style.width = `${HEAD_W + Array.from({ length: cols }, (_, c) => this.colWidth(c)).reduce((a, b) => a + b, 0)}px`;
+    let cg = `<col style="width:${HEAD_W}px"><col style="width:${padL}px">`;
+    for (let c = c0; c <= c1; c += 1) cg += `<col style="width:${this.colWidth(c)}px">`;
+    this.colgroup.innerHTML = `${cg}<col style="width:${padR}px">`;
+    this.table.style.width = `${HEAD_W + colX[cols]}px`;
     const [cMin, cMax] = [Math.min(sel.c0, sel.c1), Math.max(sel.c0, sel.c1)];
     const [rMin, rMax] = [Math.min(sel.r0, sel.r1), Math.max(sel.r0, sel.r1)];
     const everything = rMin === 0 && cMin === 0 && rMax >= this.rows.length - 1 && cMax >= this.width() - 1;
-    const letters = Array.from({ length: cols }, (_, c) => {
+    const pad = (tag, top = null) => `<${tag} class="pad"${top !== null ? ` style="top:${top}px"` : ''}></${tag}>`;
+    let letters = '';
+    for (let c = c0; c <= c1; c += 1) {
       const on = c >= cMin && c <= cMax;
-      const filtered = this.view.filters[c]?.trim();
-      return `<th class="col-head ${on ? 'on' : ''} ${filtered ? 'filtered' : ''}" style="top:0px" data-col="${c}" scope="col">${columnName(c)}${filtered ? icon('filter', 'icon tiny') : ''}<span class="col-resize" data-resize="${c}" title="${t('sheet.resizeTip')}"></span></th>`;
-    }).join('');
-    let html = `<tr class="letters"><th class="corner ${everything ? 'on' : ''}" title="${t('sheet.selectAll')}" style="top:0px"></th>${letters}</tr>`;
+      const filter = this.view.filters[c]?.trim();
+      letters += `<th class="col-head ${on ? 'on' : ''} ${filter ? 'filtered' : ''}" style="top:0px" data-col="${c}" scope="col">${columnName(c)}${filter ? icon('filter', 'icon tiny') : ''}<span class="col-resize" data-resize="${c}" title="${t('sheet.resizeTip')}"></span></th>`;
+    }
+    let html = `<tr class="letters"><th class="corner ${everything ? 'on' : ''}" title="${t('sheet.selectAll')}" style="top:0px"></th>${pad('th', 0)}${letters}${pad('th', 0)}</tr>`;
     let top = ROW_H;
     if (header) {
-      html += `<tr class="header-row">${this.rowHead(0, top)}${this.cellsHtml(0, cols, top)}</tr>`;
+      html += `<tr class="header-row">${this.rowHead(0, top)}${pad('td', top)}${this.cellsHtml(0, c0, c1, top)}${pad('td', top)}</tr>`;
       top += ROW_H;
     }
     if (filterOn) {
-      html += `<tr class="filter-row"><th class="row-head" style="top:${top}px">${icon('filter', 'icon tiny')}</th>${Array.from({ length: cols }, (_, c) => `<th style="top:${top}px"><input data-filter="${c}" value="${escapeHtml(this.view.filters[c] ?? '')}" placeholder="${t('sheet.filterPlaceholder')}" spellcheck="false" /></th>`).join('')}</tr>`;
+      let inputs = '';
+      for (let c = c0; c <= c1; c += 1) inputs += `<th style="top:${top}px"><input data-filter="${c}" value="${escapeHtml(this.view.filters[c] ?? '')}" placeholder="${t('sheet.filterPlaceholder')}" spellcheck="false" /></th>`;
+      html += `<tr class="filter-row"><th class="row-head" style="top:${top}px">${icon('filter', 'icon tiny')}</th>${pad('th', top)}${inputs}${pad('th', top)}</tr>`;
       top += ROW_H + 4;
     }
     this.thead.innerHTML = html;
@@ -308,12 +362,13 @@ export class SheetView {
     const first = Math.max(0, Math.floor(viewTop / ROW_H) - 8);
     const count = Math.ceil((this.scroller.clientHeight || 600) / ROW_H) + 16;
     const last = Math.min(this.order.length, first + count);
-    let body = `<tr class="spacer" style="height:${first * ROW_H}px"><td colspan="${cols + 1}"></td></tr>`;
+    const span = c1 - c0 + 4;
+    let body = `<tr class="spacer" style="height:${first * ROW_H}px"><td colspan="${span}"></td></tr>`;
     for (let i = first; i < last; i += 1) {
       const r = this.order[i];
-      body += `<tr data-row="${r}">${this.rowHead(r)}${this.cellsHtml(r, cols)}</tr>`;
+      body += `<tr data-row="${r}">${this.rowHead(r)}${pad('td')}${this.cellsHtml(r, c0, c1)}${pad('td')}</tr>`;
     }
-    body += `<tr class="spacer" style="height:${Math.max(0, this.order.length - last) * ROW_H}px"><td colspan="${cols + 1}"></td></tr>`;
+    body += `<tr class="spacer" style="height:${Math.max(0, this.order.length - last) * ROW_H}px"><td colspan="${span}"></td></tr>`;
     this.tbody.innerHTML = body;
     if (keepFilterFocus !== null) {
       const f = this.thead.querySelector(`[data-filter="${keepFilterFocus}"]`);
@@ -330,13 +385,13 @@ export class SheetView {
     return `<th class="row-head ${on ? 'on' : ''}" data-row-head="${r}" scope="row"${top !== null ? ` style="top:${top}px"` : ''}>${r + 1}</th>`;
   }
 
-  cellsHtml(r, cols, top = null) {
+  cellsHtml(r, from, to, top = null) {
     const { sel } = this.view;
     const [cMin, cMax] = [Math.min(sel.c0, sel.c1), Math.max(sel.c0, sel.c1)];
     const [rMin, rMax] = [Math.min(sel.r0, sel.r1), Math.max(sel.r0, sel.r1)];
     const query = this.findInput?.value.trim().toLowerCase();
     let html = '';
-    for (let c = 0; c < cols; c += 1) {
+    for (let c = from; c <= to; c += 1) {
       const raw = this.raw0(r, c);
       let cls = '';
       let text = '';
@@ -363,46 +418,45 @@ export class SheetView {
   }
 
   /** The selection frame and the cell input over the active cell. */
+  /**
+   * The selection frame and the cell input over the active cell, placed from the column positions and
+   * the row order (not from drawn cells), so a selection reaching past the drawn part keeps its frame.
+   */
   placeSelection() {
-    const { sel } = this.view;
-    const base = this.content.getBoundingClientRect();
-    const a = this.cellEl(sel.r0, sel.c0);
-    const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left - base.left, top: r.top - base.top, right: r.right - base.left, bottom: r.bottom - base.top }; };
-    if (a) {
-      const ra = rect(a);
-      // While typing the input grows with its text; otherwise it is exactly the cell.
-      Object.assign(this.input.style, { left: `${ra.left}px`, top: `${ra.top}px`, minWidth: `${ra.right - ra.left}px`, width: this.editing ? 'auto' : `${ra.right - ra.left}px`, display: '' });
-      if (!this.editing) this.input.style.height = `${ra.bottom - ra.top}px`;
-    } else {
-      // Scrolled away: the input waits at the top left of the view so keys still reach it.
-      Object.assign(this.input.style, { left: `${this.scroller.scrollLeft + HEAD_W}px`, top: `${this.scroller.scrollTop + this.headHeight}px`, minWidth: '20px', width: '20px', height: `${ROW_H}px` });
-    }
+    const { sel, header } = this.view;
+    const x = (c) => HEAD_W + (this.colX && c < this.colX.length ? this.colX[c] : c * DEFAULT_W);
+    const stickyTop = this.scroller.scrollTop + ROW_H; // the header row stays under the letters
+    const rowTop = (i) => this.headHeight + i * ROW_H;
+    // Top of the first shown row at or after r, bottom of the last shown row at or before r.
+    const topOf = (r) => (header && r === 0 ? stickyTop : rowTop(this.indexFrom(r)));
+    const bottomOf = (r) => (header && r === 0 ? stickyTop + ROW_H : rowTop(this.indexUpTo(r)) + ROW_H);
+    // While typing the input grows with its text; otherwise it is exactly the cell.
+    const w = this.colWidth(sel.c0);
+    Object.assign(this.input.style, { left: `${x(sel.c0)}px`, top: `${topOf(sel.r0)}px`, minWidth: `${w}px`, width: this.editing ? 'auto' : `${w}px`, display: '' });
+    if (!this.editing) this.input.style.height = `${ROW_H}px`;
     this.input.classList.toggle('editing', Boolean(this.editing));
-    const corners = [[Math.min(sel.r0, sel.r1), Math.min(sel.c0, sel.c1)], [Math.max(sel.r0, sel.r1), Math.max(sel.c0, sel.c1)]];
-    const tl = this.cellEl(...corners[0]) ?? this.firstShown(corners);
-    const br = this.cellEl(...corners[1]) ?? this.lastShown(corners);
-    if (tl && br) {
-      const r1 = rect(tl);
-      const r2 = rect(br);
-      Object.assign(this.selBox.style, { display: '', left: `${r1.left - 1}px`, top: `${r1.top - 1}px`, width: `${r2.right - r1.left + 1}px`, height: `${r2.bottom - r1.top + 1}px` });
-      this.selBox.querySelector('.sheet-fill').hidden = Boolean(this.editing) || this.readOnly() || !this.cellEl(...corners[1]);
-    } else this.selBox.style.display = 'none';
+    const [rMin, rMax] = [Math.min(sel.r0, sel.r1), Math.max(sel.r0, sel.r1)];
+    const [cMin, cMax] = [Math.min(sel.c0, sel.c1), Math.max(sel.c0, sel.c1)];
+    const top = topOf(rMin);
+    const bottom = Math.max(top + ROW_H, bottomOf(rMax));
+    Object.assign(this.selBox.style, { display: '', left: `${x(cMin) - 1}px`, top: `${top - 1}px`, width: `${x(cMax + 1) - x(cMin) + 1}px`, height: `${bottom - top + 1}px` });
+    this.selBox.querySelector('.sheet-fill').hidden = Boolean(this.editing) || this.readOnly();
   }
 
-  firstShown([[r0, c0], [r1, c1]]) {
-    for (const r of this.renderedRows()) if (r >= r0 && r <= r1) return this.cellEl(r, c0);
-    return null;
+  /** The place in the body of the first row shown at or after r (binary search: filters leave gaps). */
+  indexFrom(r) {
+    const o = this.order;
+    if (this.position.has(r)) return this.position.get(r);
+    let lo = 0;
+    let hi = o.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (o[mid] < r) lo = mid + 1; else hi = mid; }
+    return lo;
   }
 
-  lastShown([[r0, c0], [r1, c1]]) {
-    const rows = this.renderedRows().reverse();
-    for (const r of rows) if (r >= r0 && r <= r1) return this.cellEl(r, c1);
-    return null;
-  }
-
-  renderedRows() {
-    const rows = [...this.tbody.querySelectorAll('tr[data-row]')].map((tr) => Number(tr.dataset.row));
-    return this.view.header ? [0, ...rows] : rows;
+  /** The place in the body of the last row shown at or before r. */
+  indexUpTo(r) {
+    if (this.position.has(r)) return this.position.get(r);
+    return Math.max(0, this.indexFrom(r) - 1);
   }
 
   renderBar() {
@@ -460,10 +514,14 @@ export class SheetView {
   get sel() { return this.view.sel; }
 
   select(r0, c0, r1 = r0, c1 = c0, { scroll = true } = {}) {
-    const maxR = 1_000_000;
-    this.view.sel = { r0: clamp(r0, 0, maxR), c0: clamp(c0, 0, 16383), r1: clamp(r1, 0, maxR), c1: clamp(c1, 0, 16383) };
-    if (scroll) this.scrollToCell(this.view.sel.r1 === this.view.sel.r0 ? this.view.sel.r0 : this.view.sel.r1, this.view.sel.c1);
+    this.view.sel = { r0: clamp(r0, 0, MAX_ROWS - 1), c0: clamp(c0, 0, MAX_COLS - 1), r1: clamp(r1, 0, MAX_ROWS - 1), c1: clamp(c1, 0, MAX_COLS - 1) };
+    // Drawn first: a selection past the grid's end grows it, so there is room to scroll to.
     this.render();
+    if (scroll) {
+      const { scrollTop, scrollLeft } = this.scroller;
+      this.scrollToCell(this.view.sel.r1, this.view.sel.c1);
+      if (scrollTop !== this.scroller.scrollTop || scrollLeft !== this.scroller.scrollLeft) this.render();
+    }
   }
 
   clampSelection() {
@@ -474,14 +532,13 @@ export class SheetView {
   scrollToCell(r, c) {
     const s = this.scroller;
     // Columns
-    let x = HEAD_W;
-    for (let i = 0; i < c; i += 1) x += this.colWidth(i);
+    const x = HEAD_W + (this.colX && c < this.colX.length ? this.colX[c] : Array.from({ length: c }, (_, i) => this.colWidth(i)).reduce((a, b) => a + b, 0));
     const w = this.colWidth(c);
     if (x - HEAD_W < s.scrollLeft) s.scrollLeft = x - HEAD_W;
     else if (x + w > s.scrollLeft + s.clientWidth) s.scrollLeft = x + w - s.clientWidth;
     // Rows (the header row never scrolls)
     if (this.view.header && r === 0) return;
-    const i = this.position.get(r) ?? (r - (this.view.header ? 1 : 0));
+    const i = this.indexFrom(r);
     const y = i * ROW_H;
     const head = this.headHeight ?? ROW_H;
     if (y < s.scrollTop) s.scrollTop = y;

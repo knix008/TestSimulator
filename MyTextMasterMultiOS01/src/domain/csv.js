@@ -107,7 +107,8 @@ export function tableText(rows, delimiter, finalNewline = true, rawOf = () => nu
     while (end > 0 && row[end - 1] === '') end -= 1;
     used = Math.max(used, end);
   }
-  const fit = (row) => Array.from({ length: Math.max(used, 1) }, (_, i) => row[i] ?? '');
+  // A row with no values at all is an empty line (a value typed far down does not fill the rows above with delimiters).
+  const fit = (row) => (row.every((value) => value === '') ? [''] : Array.from({ length: Math.max(used, 1) }, (_, i) => row[i] ?? ''));
   const lines = rows.slice(0, last).map((row) => rawOf(row) ?? fit(row).map((value) => quoteField(value, delimiter)).join(delimiter));
   const text = lines.join('\n');
   return lines.length && finalNewline ? `${text}\n` : text;

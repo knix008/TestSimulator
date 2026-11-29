@@ -57,6 +57,9 @@
 .sheet-table .filter-row th { padding: 2px 3px; height: 27px; background: var(--toolbar); }
 .sheet-table .filter-row input { width: 100%; height: 22px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 400; }
 .sheet-table tr.spacer td { padding: 0; border: 0; height: auto; background: transparent; }
+/* the space of the columns left and right of the drawn ones (columns are drawn only where you look) */
+.sheet-table .pad { padding: 0 !important; border-left: 0 !important; border-right: 0 !important; background: var(--chart); }
+.sheet-table thead .pad { background: var(--head-bg); }
 
 /* selection frame, fill handle and the cell input */
 .sheet-selection { position: absolute; z-index: 6; pointer-events: none; border: 2px solid var(--accent); box-sizing: border-box; }

@@ -135,8 +135,8 @@ function pane(tab, s, words = []) {
       row('sparkles', t('settings.startShowBackground'), toggle('startShowBackground', s.startShowBackground)),
       row('play', t('settings.backgroundMoves'), select('backgroundKind', s.backgroundKind, [['animated', t('settings.bgAnimated')], ['static', t('settings.bgStatic')]])),
       row('sparkles', t('settings.animation'), select('animation', s.animation, ANIMATION_KINDS.map((kind) => [kind, t(`animation.${kind}`)]))),
-      row('speed', t('settings.animationSpeed'), range('animationSpeed', s.animationSpeed, 0, 300, 10, '%')),
-      row('opacity', t('start.cardOpacity'), range('startCardOpacity', s.startCardOpacity, 20, 100, 5, '%')),
+      row('speed', t('settings.animationSpeed'), range('animationSpeed', s.animationSpeed, 0, 100, 5, '%')),
+      row('opacity', t('start.cardOpacity'), range('startCardOpacity', s.startCardOpacity, 0, 100, 5, '%')),
       row('clock', t('start.bgInterval'), select('animationInterval', s.animationInterval, ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]))),
       row('dice', t('start.bgRandom'), toggle('animationRandom', s.animationRandom)),
     ].join('');

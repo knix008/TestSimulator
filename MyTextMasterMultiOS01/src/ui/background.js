@@ -8,6 +8,9 @@ import { ANIMATIONS } from '../domain/settings.js';
 
 export const ANIMATION_KINDS = ANIMATIONS;
 
+/** The start page's speed (0–100) as a multiplier: 50 is normal, 100 twice as fast (the old 200 %). */
+export const speedOf = (value) => Math.max(0, Number(value) || 0) / 50;
+
 const rand = (seed) => {
   let s = seed >>> 0;
   return () => {

@@ -791,6 +791,8 @@ check('start page: no theme card, the name card is fixed and left-aligned, the t
   expect(tools.length === 3 && tools.every(([top, height]) => top === tools[0][0] && height === tools[0][1]), `top row not aligned: ${JSON.stringify(tools)}`);
   const grid = await page.eval(`const g = document.querySelector('.start-card-background .bg-grid'); return [g.children.length, getComputedStyle(g).gridTemplateColumns.split(' ').length];`);
   expect(grid[0] === 24 && grid[0] % grid[1] === 0, `backgrounds ${grid[0]} in ${grid[1]} columns leave a part row`);
+  const ranges = await page.eval(`return ['[data-start-speed]', '[data-start-opacity]'].map((s) => { const e = document.querySelector(s); return e.min + '-' + e.max; });`);
+  expect(ranges.join() === '0-100,0-100', `speed / opacity ranges ${ranges}`);
   await app(`app.showStartPage(false); return true;`);
 });
 
@@ -815,7 +817,7 @@ const typeCell = async (text) => { await page.type(text); await page.key('Enter'
 
 check('CSV grid: a .csv opens as a sheet with letters, row numbers, a header row and the name box', async () => {
   await openCsv();
-  const info = await page.eval(`return { letters: [...document.querySelectorAll('.sheet-table .letters th.col-head')].slice(0, 3).map((t) => t.textContent.trim()), header: [...document.querySelectorAll('.sheet-table .header-row td')].slice(0, 3).map((t) => t.textContent), rows: [...document.querySelectorAll('.sheet-table tbody tr[data-row] th')].slice(0, 3).map((t) => t.textContent), name: document.querySelector('.sheet-name').value, num: document.querySelector('.sheet-table tr[data-row="1"] td[data-c="1"]').classList.contains('num') };`);
+  const info = await page.eval(`return { letters: [...document.querySelectorAll('.sheet-table .letters th.col-head')].slice(0, 3).map((t) => t.textContent.trim()), header: [...document.querySelectorAll('.sheet-table .header-row td:not(.pad)')].slice(0, 3).map((t) => t.textContent), rows: [...document.querySelectorAll('.sheet-table tbody tr[data-row] th')].slice(0, 3).map((t) => t.textContent), name: document.querySelector('.sheet-name').value, num: document.querySelector('.sheet-table tr[data-row="1"] td[data-c="1"]').classList.contains('num') };`);
   expect(info.letters.join() === 'A,B,C', `letters ${info.letters}`);
   expect(info.header.join() === 'item,qty,price', `header ${info.header}`);
   expect(info.rows.join() === '2,3,4', `row numbers ${info.rows}`);
@@ -1003,6 +1005,35 @@ check('CSV grid: formulas typed in lower case are written like Excel (capitals, 
   expect((await cellText(3, 1)) === '6', 'point mode value');
 });
 
+check('CSV grid: no fixed end — scrolling to the bottom or right adds rows and columns, any cell can be reached and typed in', async () => {
+  await openCsv();
+  const size = () => page.eval(`const s = document.querySelector('.sheet-scroll'); return [s.scrollHeight, s.scrollWidth];`);
+  const [h0, w0] = await size();
+  for (let i = 0; i < 3; i += 1) {
+    await page.eval(`const s = document.querySelector('.sheet-scroll'); s.scrollTop = s.scrollHeight; s.scrollLeft = s.scrollWidth; return 1;`);
+    await wait(120);
+  }
+  const [h1, w1] = await size();
+  expect(h1 > h0 * 2 && w1 > w0 * 2, `the grid did not grow: ${h0}x${w0} → ${h1}x${w1}`);
+  const lastLetter = await page.eval(`return [...document.querySelectorAll('.letters th.col-head')].at(-1).textContent;`);
+  expect(lastLetter.length >= 2, `still only single-letter columns: ${lastLetter}`);
+  // Only the columns in view are drawn, wherever you are.
+  expect((await page.eval(`return document.querySelectorAll('.letters th.col-head').length;`)) < 60, 'all columns are drawn');
+  // The name box goes anywhere (Excel's last column is XFD); typing there writes the value into the CSV.
+  await page.eval(`const n = document.querySelector('.sheet-name'); n.focus(); n.value = 'AB3000'; n.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return 1;`);
+  await wait(150);
+  await page.type('far');
+  await page.key('Enter', { code: 'Enter' });
+  await wait(150);
+  const lines = (await csv()).split('\n');
+  expect(lines.length === 3001 && lines[2999].endsWith(',far') && lines[2999].split(',').length === 28, `far cell: ${lines.length} lines, ${lines[2999]?.slice(-20)}`);
+  expect(lines[1500] === '', 'empty rows in between should be empty lines');
+  expect((await page.eval(`return document.querySelector('.sheet-selection').style.display;`)) !== 'none', 'no selection frame far away');
+  await page.eval(`const n = document.querySelector('.sheet-name'); n.focus(); n.value = 'XFD1'; n.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return 1;`);
+  await wait(150);
+  expect((await page.eval(`return document.querySelector('.sheet-name').value;`)) === 'XFD1', 'Excel\'s last column cannot be reached');
+});
+
 check('CSV grid: right-click menu, column width by dragging, and a large file stays fast', async () => {
   await openCsv();
   // A right press selects the cell (the cells are drawn again), then the menu opens on the cell now there.
@@ -1011,10 +1042,10 @@ check('CSV grid: right-click menu, column width by dragging, and a large file st
   const items = await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item [data-icon]')].map((i) => i.dataset.icon);`);
   for (const glyph of ['rowInsert', 'rowDelete', 'colInsert', 'colDelete', 'sortAsc', 'filter', 'autoSum']) expect(items.includes(glyph), `context menu misses ${glyph}`);
   await page.key('Escape');
-  const before = await page.eval(`return document.querySelector('.sheet-table col:nth-child(3)').style.width;`);
+  const before = await page.eval(`return document.querySelector('.sheet-table col:nth-child(4)').style.width;`);
   await page.eval(`const h = document.querySelector('[data-resize="1"]'); const b = h.getBoundingClientRect(); h.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: b.left + 2, clientY: b.top + 4 })); window.dispatchEvent(new MouseEvent('mousemove', { clientX: b.left + 82, clientY: b.top + 4 })); window.dispatchEvent(new MouseEvent('mouseup', {})); return 1;`);
   await wait(80);
-  const after = await page.eval(`return document.querySelector('.sheet-table col:nth-child(3)').style.width;`);
+  const after = await page.eval(`return document.querySelector('.sheet-table col:nth-child(4)').style.width;`);
   expect(parseFloat(after) - parseFloat(before) >= 70, `column width ${before} → ${after}`);
   // 20 000 rows: only the rows in view are in the page, and moving to the end is quick.
   const big = 'id,value\n' + Array.from({ length: 20000 }, (_, i) => `${i + 1},${(i * 7) % 101}`).join('\n') + '\n';

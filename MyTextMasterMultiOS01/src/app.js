@@ -12,6 +12,7 @@ import { inlineImages, imageMarkup, isImageFile } from './editor/images.js';
 import { Preview } from './ui/preview.js';
 import { Wysiwyg } from './ui/wysiwyg.js';
 import { SheetView } from './ui/sheet.js';
+import { speedOf } from './ui/background.js';
 import { isTableName } from './domain/csv.js';
 import { HexEditor, toHex } from './ui/hexeditor.js';
 import { showViewer } from './ui/viewers.js';
@@ -1967,7 +1968,7 @@ function renderStartPage() {
   host.querySelector('.start-scroll').scrollTop = scrollTop;
   const canvas = host.querySelector('.start-bg');
   startBackground?.destroy();
-  startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => state.settings.animationSpeed / 100, kind: state.settings.animation, vivid: true });
+  startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => speedOf(state.settings.animationSpeed), kind: state.settings.animation, vivid: true });
   if (state.settings.backgroundKind === 'animated') startBackground.start(); else startBackground.draw();
   scheduleBackgroundRotation();
 }

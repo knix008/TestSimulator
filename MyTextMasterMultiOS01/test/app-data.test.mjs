@@ -145,3 +145,22 @@ test('npm run clean / clean:all exist and --dry-run deletes nothing', () => {
   if (before[1]) assert.match(run.stdout, /would remove node_modules/);
   assert.deepEqual(['dist', 'node_modules'].map((d) => fs.existsSync(new URL(d, root))), before);
 });
+
+test('start page speed and card opacity run 0–100; 100 is the old 200 % (twice normal) and old saved speeds are halved once', async () => {
+  const { normalizeSettings, DEFAULTS } = await import('../src/domain/settings.js');
+  const { speedOf } = await import('../src/ui/background.js');
+  assert.equal(DEFAULTS.animationSpeed, 50);
+  assert.equal(speedOf(100), 2);
+  assert.equal(speedOf(50), 1);
+  assert.equal(speedOf(0), 0);
+  // Saved before the change (no scale mark): 200 % → 100, 100 % → 50, 300 % → 100 (the top).
+  assert.equal(normalizeSettings({ animationSpeed: 200 }).animationSpeed, 100);
+  assert.equal(normalizeSettings({ animationSpeed: 100 }).animationSpeed, 50);
+  assert.equal(normalizeSettings({ animationSpeed: 300 }).animationSpeed, 100);
+  // Saved on the new scale: kept; stored again it stays the same.
+  const once = normalizeSettings({ animationSpeed: 40, animationSpeedScale: 2 });
+  assert.equal(once.animationSpeed, 40);
+  assert.equal(normalizeSettings(once).animationSpeed, 40);
+  assert.equal(normalizeSettings({ startCardOpacity: 0 }).startCardOpacity, 0);
+  assert.equal(normalizeSettings({ startCardOpacity: 150 }).startCardOpacity, 100);
+});
