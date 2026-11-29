@@ -1,6 +1,7 @@
 // The web E2E cases: the real app (Vite dev server) in headless Edge, driven through window.__myhexa and the
 // DOM, each tool through its window (a frame on the web). `commandCases` runs every command once.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 const sleepFor = (app, ms) => app.run(`await T.sleep(${ms}); return 1;`);
 
@@ -165,6 +166,62 @@ export const cases = [
         return { hashes, info: document.querySelector('#right-panel .prop-table').textContent };`);
       assert.deepEqual(r.hashes, ['CRC-32', 'MD5', 'SHA-1', 'SHA-256']);
       assert.match(r.info, /firmware\.bin/);
+    },
+  },
+  {
+    group: 'Properties',
+    name: 'Authenticode: a signed PE file shows its verified signature, chain and where it ends; an edited byte fails it',
+    async run(app) {
+      // test/fixtures/authenticode/rsa-sha256.exe: signed by Windows with a throw-away test root and leaf
+      const pe = readFileSync(new URL('../fixtures/authenticode/rsa-sha256.exe', import.meta.url)).toString('base64');
+      const r = await app.run(`await T.reset(); const info = await A.core('new', { name: 'signed.exe', data: '${pe}' }); await A.editor.addDocument(info, { kind: 'memory' });
+        await T.until(() => T.doc()?.name === 'signed.exe', 8000, 'open');
+        A.app.setRightTab('info'); const panel = () => document.querySelector('#right-panel');
+        await T.until(() => panel().querySelector('[data-sig-status]'), 8000, 'signature');
+        const first = { status: panel().querySelector('[data-sig-status]').dataset.sigStatus, text: panel().querySelector('.sig-block').textContent,
+          chain: [...panel().querySelectorAll('[data-sig-chain] .sig-cn')].map((x) => x.textContent), title: panel().querySelector('.sig-title').textContent,
+          info: [...panel().querySelectorAll('.sig-link-info')].map((x) => ({ ca: x.dataset.sigCa, revocation: x.dataset.sigRevocation })),
+          note: panel().querySelector('.sig-block + .prop-note')?.textContent ?? '' };
+        await A.editor.edit(T.doc(), 'write', { offset: 0x210, data: new Uint8Array([0x6D]) }); A.app.setRightTab('info');
+        await T.until(() => panel().querySelector('[data-sig-status="failed"]'), 8000, 'failed');
+        return { first, after: panel().querySelector('.sig-block').textContent };`);
+      assert.equal(r.first.status, 'verified');
+      assert.match(r.first.title, /Authenticode/);
+      assert.deepEqual(r.first.chain, ['MyHexaMaster Test Signer', 'MyHexaMaster Test Root']);
+      assert.match(r.first.text, /sha256/);
+      assert.match(r.first.text, /MyHexaMaster Test Root/);
+      assert.match(r.after, /sha256 · (Does not match|불일치)/);
+      // purpose, CA constraint and revocation (no CRL in this file: offline by design)
+      assert.match(r.first.text, /codeSigning · (Matches|일치)/);
+      assert.deepEqual(r.first.info, [{ ca: '', revocation: 'noCrl' }, { ca: 'true', revocation: 'noCrl' }]);
+      assert.match(r.first.text, /No CRL embedded|내장된 CRL 없음/);
+      assert.match(r.first.note, /OCSP/);
+    },
+  },
+  {
+    group: 'Properties',
+    name: 'Authenticode: page hashes, timestamps and an embedded CRL are shown; an edited page is named',
+    async run(app) {
+      // test/fixtures/authenticode/built-full.exe: made by the Rust tests (page hashes v2, a CRL of the root,
+      // PKCS#9 and RFC 3161 timestamps; .text has two 4 KiB pages)
+      const pe = readFileSync(new URL('../fixtures/authenticode/built-full.exe', import.meta.url)).toString('base64');
+      const r = await app.run(`await T.reset(); const info = await A.core('new', { name: 'built.exe', data: '${pe}' }); await A.editor.addDocument(info, { kind: 'memory' });
+        await T.until(() => T.doc()?.name === 'built.exe', 8000, 'open');
+        A.app.setRightTab('info'); const panel = () => document.querySelector('#right-panel');
+        await T.until(() => panel().querySelector('[data-sig-status]'), 8000, 'signature');
+        const first = { status: panel().querySelector('[data-sig-status]').dataset.sigStatus, text: panel().querySelector('.sig-block').textContent,
+          revocation: [...panel().querySelectorAll('.sig-link-info')].map((x) => x.dataset.sigRevocation) };
+        await A.editor.edit(T.doc(), 'write', { offset: 0x1205, data: new Uint8Array([0xEE]) }); A.app.setRightTab('info');
+        await T.until(() => panel().querySelector('[data-sig-status="failed"]'), 8000, 'failed');
+        return { first, after: panel().querySelector('.sig-block').textContent };`);
+      assert.equal(r.first.status, 'verified');
+      assert.match(r.first.text, /sha256 · 3 ?(pages|쪽) · (Matches|일치)/);
+      assert.match(r.first.text, /RFC 3161/);
+      assert.match(r.first.text, /PKCS#9/);
+      assert.match(r.first.text, /Built TSA/);
+      assert.deepEqual(r.first.revocation, ['notRevoked', 'noCrl']);
+      assert.match(r.first.text, /Not revoked per the embedded CRL|내장된 CRL 기준 폐지되지 않음/);
+      assert.match(r.after, /(from page 3 \(offset 0x1200\)|3번째 쪽\(오프셋 0x1200\)부터)/);
     },
   },
   {
@@ -605,6 +662,81 @@ export const cases = [
   },
   {
     group: 'Tools',
+    name: 'File systems: journals ($LogFile, USN, jbd2, HFS+) and volume shadow copies',
+    async run(app) {
+      // test/fixtures/fsjournal.disk.zz: crates/hexcore/src/fsys/journal_tests.rs builds it (zlib)
+      const packed = readFileSync(new URL('../fixtures/fsjournal.disk.zz', import.meta.url)).toString('base64');
+      const r = await app.run(`await T.reset();
+        const z = Uint8Array.from(atob('${packed}'), (ch) => ch.charCodeAt(0));
+        const bytes = new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+        await A.editor.openBytesAs(bytes, 'journal.img'); await T.until(() => document.querySelector('.hx-row'), 8000, 'hex rows');
+        const disk = A.editor.activeId;
+        A.run('filesystem'); await T.popupReady('filesystem'); const d = () => T.popupDoc('filesystem');
+        const rows = () => [...d().querySelectorAll('[data-fsj-row]')].map((x) => x.textContent);
+        // a folder entry by name, through the pages of the listing
+        const entry = async (name) => { for (let i = 0; i < 20; i += 1) { const e = [...d().querySelectorAll('[data-fs-entry]')].find((x) => x.querySelector('.tw-text')?.textContent.startsWith(name)); if (e) return e; const next = d().querySelector('[data-tw-page="fs:1"]:not([disabled])'); if (!next) return null; next.click(); await T.frames(2); } return null; };
+        await T.until(() => d().querySelectorAll('[data-fs-part]').length === 4, 8000, 'partitions');
+        const parts = [...d().querySelectorAll('[data-fs-part] .chip')].map((x) => x.textContent);
+        // NTFS: $LogFile, the change journal, the shadow copies (the older one has small.txt as it was)
+        T.click('filesystem', '[data-fs-part="0"]'); await T.until(() => d().querySelector('[data-fs-view="journal"]') && d().querySelector('[data-fs-entry]'), 8000, 'ntfs');
+        T.click('filesystem', '[data-fs-view="journal"]'); await T.until(() => rows().length === 4, 8000, 'log records');
+        const log = rows();
+        T.fill('filesystem', '[data-tw="fsj-kind"]', 'usn'); await T.until(() => rows().some((x) => x.includes('renamed.txt')), 8000, 'usn records');
+        const usn = rows();
+        T.click('filesystem', '[data-fs-view="snapshots"]'); await T.until(() => d().querySelectorAll('[data-fsj-snap]').length === 2, 8000, 'snapshots');
+        const free = [...d().querySelectorAll('[data-fsj-snap]')].map((x) => x.querySelector('[data-fsj-free]')?.dataset.fsjFree ?? null);
+        T.click('filesystem', '[data-fsj-snap="0"]'); await T.until(() => d().querySelector('[data-fsj-badge="snapshot"]') && d().querySelector('[data-fs-entry]'), 8000, 'snapshot files');
+        let tabs = A.editor.tabs.length;
+        (await entry('small.txt')).querySelector('[data-fs-tab]').click();
+        await T.until(() => A.editor.tabs.length === tabs + 1, 8000, 'snapshot file in a tab');
+        const old = String.fromCharCode(...await T.bytes(0, 10));
+        A.editor.activate(disk); await T.frames(3);
+        T.click('filesystem', '[data-tw-act="fsj-current"]'); await T.until(() => !d().querySelector('[data-fsj-badge]') && d().querySelector('[data-fs-entry]'), 8000, 'current files');
+        // ext4: jbd2 transactions and their blocks, an inode's versions, the older file in a tab, browsing as of a transaction
+        T.click('filesystem', '[data-fs-part="1"]'); await T.until(() => d().querySelector('[data-fs-part="1"].active') && d().querySelector('[data-fs-entry]'), 8000, 'ext4');
+        T.click('filesystem', '[data-fs-view="journal"]'); await T.until(() => rows().length === 3, 8000, 'transactions');
+        const txns = rows();
+        T.click('filesystem', '[data-fsj-row="0"] .tw-text'); await T.until(() => d().querySelector('[data-fsj-item]'), 8000, 'blocks');
+        const blocks = [...d().querySelectorAll('[data-fsj-item]')].map((x) => x.textContent);
+        T.fill('filesystem', '[data-tw="fsj-inode"]', '12'); T.click('filesystem', '[data-tw-act="fsj-inode-run"]');
+        await T.until(() => d().querySelectorAll('.fsj-inodes .tw-item').length === 4, 8000, 'inode versions');
+        const versions = d().querySelectorAll('.fsj-inodes .tw-item').length;
+        tabs = A.editor.tabs.length;
+        T.click('filesystem', '[data-fsj-recover="10"]'); await T.until(() => A.editor.tabs.length === tabs + 1, 8000, 'recovered file');
+        const recovered = T.doc().len;
+        A.editor.activate(disk); await T.frames(3);
+        T.click('filesystem', '[data-fsj-browse="10"]'); await T.until(() => d().querySelector('[data-fsj-badge="journal"]') && d().querySelector('[data-fs-entry]'), 8000, 'journal view');
+        const plain = (await entry('plain.txt'))?.textContent ?? '';
+        // HFS+: two transactions; FAT12: no journal, a note and no error
+        T.click('filesystem', '[data-fs-part="2"]'); await T.until(() => d().querySelector('[data-fs-part="2"].active') && d().querySelector('[data-fs-entry]'), 8000, 'hfs');
+        T.click('filesystem', '[data-fs-view="journal"]'); await T.until(() => rows().length === 2, 8000, 'hfs transactions');
+        const hfs = rows().length;
+        T.click('filesystem', '[data-fs-part="3"]'); await T.until(() => d().querySelector('[data-fs-part="3"].active') && d().querySelector('[data-fs-entry]'), 8000, 'fat');
+        T.click('filesystem', '[data-fs-view="journal"]'); await T.until(() => d().querySelector('[data-fsj-note]'), 8000, 'fat note');
+        const fat = { note: d().querySelector('[data-fsj-note]').dataset.fsjNote, error: Boolean(d().querySelector('.tw-error')) };
+        T.click('filesystem', '[data-fs-view="snapshots"]'); await T.until(() => d().querySelector('[data-fs-view="snapshots"].active') && d().querySelector('[data-fsj-note]'), 8000, 'fat snapshots');
+        const fatSnaps = d().querySelector('[data-fsj-note]').dataset.fsjNote;
+        await A.popups.closeAll();
+        return { parts, log, usn, free, old, txns, blocks, versions, recovered, plain, hfs, fat, fatSnaps };`);
+      assert.deepEqual(r.free, [null, '3'], 'the newest store has bitmaps with 3 free blocks');
+      assert.deepEqual(r.parts, ['ntfs', 'ext4', 'hfsplus', 'fat12']);
+      assert.equal(r.log.length, 4);
+      assert.ok(r.log[0].includes('UpdateResidentValue') && r.log[0].includes('12'), r.log[0]);
+      assert.ok(r.log[1].includes('CreateAttribute') && r.log[1].includes('$DATA'), r.log[1]);
+      assert.ok(r.usn.some((x) => x.includes('small.txt') && x.includes('FILE_CREATE')), r.usn.join(' / '));
+      assert.equal(r.old, 'hello OLD!');
+      assert.equal(r.txns.length, 3);
+      assert.ok(r.blocks.length === 2 && r.blocks[0].includes('6') && r.blocks[0].includes('9'), r.blocks.join(' / '));
+      assert.equal(r.versions, 4);
+      assert.equal(r.recovered, 700);
+      assert.ok(r.plain.includes('700 B'), r.plain);
+      assert.equal(r.hfs, 2);
+      assert.deepEqual(r.fat, { note: 'noJournal', error: false });
+      assert.equal(r.fatSnaps, 'ntfsOnly');
+    },
+  },
+  {
+    group: 'Tools',
     name: 'File systems: partitions, a folder, a deleted file, a file opened in a tab',
     async run(app) {
       const r = await app.run(`await T.reset({ sample: 'disk' });
@@ -648,6 +780,57 @@ export const cases = [
       assert.ok(r.rules.includes('Executable_MZ_PE'), r.rules.join(','));
       assert.deepEqual(r.sel, [0, 2]);
       assert.ok(r.error.length > 3);
+    },
+  },
+  {
+    group: 'Tools',
+    name: 'YARA cuckoo module: a pasted Cuckoo report answers the network, registry, file and mutex functions',
+    async run(app) {
+      const r = await app.run(`await T.reset({ sample: 'pe' });
+        A.run('yara'); await T.popupReady('yara'); const d = () => T.popupDoc('yara');
+        const title = () => d().querySelector('.section-title')?.textContent ?? '';
+        const scan = async () => { const before = title(); T.click('yara', '[data-tw-act="yara-run"]'); await T.until(() => title() && title() !== before, 8000, 'result'); await T.frames(2); return [...d().querySelectorAll('.tw-list .chip')].map((x) => x.textContent); };
+        // the example rules with the example report
+        T.click('yara', '[data-tw-act="yara-example"]'); await T.frames(2);
+        T.click('yara', '[data-tw-act="yara-cuckoo-example"]'); await T.frames(2);
+        const exampleReport = d().querySelector('[data-tw="yara-cuckoo"]').value.length;
+        const example = await scan();
+        // every function, true and false, on a pasted report
+        T.fill('yara', '[data-tw="yara-rules"]', [
+          'import "cuckoo"',
+          'rule net_true { condition: cuckoo.network.dns_lookup(/c2.test/) and cuckoo.network.http_request(/gate/) and cuckoo.network.http_get(/payload/)',
+          '  and cuckoo.network.http_post(/gate/) and cuckoo.network.http_user_agent(/Bot/) and cuckoo.network.host(/^10.0.0.5$/)',
+          '  and cuckoo.network.tcp(/10.0.0.5/, 8080) and cuckoo.network.udp(/10.0.0.53/, 53) }',
+          'rule beh_true { condition: cuckoo.registry.key_access(/Run.beacon/) and cuckoo.filesystem.file_access(/beacon.exe$/) and cuckoo.sync.mutex(/^Beacon_7$/) }',
+          'rule any_false { condition: cuckoo.network.dns_lookup(/nowhere/) or cuckoo.network.http_get(/gate/) or cuckoo.network.http_post(/payload/)',
+          '  or cuckoo.network.http_request(/put/) or cuckoo.network.http_user_agent(/Mozilla/) or cuckoo.network.host(/^10.9/) or cuckoo.network.tcp(/10.0.0.5/, 80)',
+          '  or cuckoo.network.udp(/10.0.0.53/, 54) or cuckoo.registry.key_access(/RunOnce/) or cuckoo.filesystem.file_access(/dll$/) or cuckoo.sync.mutex(/Other/) }',
+        ].join('\\n'));
+        T.fill('yara', '[data-tw="yara-cuckoo"]', JSON.stringify({
+          network: {
+            dns: [{ hostname: 'c2.test', ip: '10.0.0.5' }],
+            http: [{ uri: 'http://c2.test/gate', method: 'POST', 'user-agent': 'Bot/2' }, { uri: 'http://c2.test/payload', method: 'GET' }, { uri: 'http://c2.test/put', method: 'PUT' }],
+            hosts: ['10.0.0.5'], tcp: [{ dst: '10.0.0.5', dport: 8080 }], udp: [{ dst: '10.0.0.53', dport: 53 }],
+          },
+          behavior: { summary: { keys: ['HKCU/Software/Run/beacon'], files: ['C:/Temp/beacon.exe'], mutexes: ['Beacon_7'] } },
+        }));
+        const pasted = await scan();
+        // without the report every cuckoo function is 0
+        T.click('yara', '[data-tw-act="yara-cuckoo-clear"]'); await T.frames(2);
+        const cleared = d().querySelector('[data-tw="yara-cuckoo"]').value;
+        const none = await scan();
+        // a report that is not JSON is an error
+        T.fill('yara', '[data-tw="yara-cuckoo"]', '{ not json');
+        T.click('yara', '[data-tw-act="yara-run"]'); await T.until(() => d().querySelector('.tw-error'), 8000, 'error');
+        const error = d().querySelector('.tw-error').textContent;
+        await A.popups.closeAll();
+        return { exampleReport, example, pasted, cleared, none, error };`);
+      assert.ok(r.exampleReport > 100, String(r.exampleReport));
+      assert.ok(r.example.includes('Sandbox_Beacon') && r.example.includes('Executable_MZ_PE'), r.example.join(','));
+      assert.deepEqual(r.pasted, ['net_true', 'beh_true']);
+      assert.equal(r.cleared, '');
+      assert.deepEqual(r.none, []);
+      assert.ok(/Cuckoo report/.test(r.error), r.error);
     },
   },
   {

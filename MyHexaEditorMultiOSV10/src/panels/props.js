@@ -1,5 +1,5 @@
 // The right panel: properties of the document at the caret — the data inspector, the structure a template
-// finds, file information, checksums and hashes, statistics (histogram, entropy graph, randomness tests) and
+// finds, file information (with the Authenticode signature of a PE file, verified offline), checksums and hashes, statistics (histogram, entropy graph, randomness tests) and
 // bookmarks. HTML in, clicks back (the shell routes [data-prop-*] clicks to `click`).
 import { call as core } from '../core/core.js';
 import { icon } from '../icons.js';
@@ -25,7 +25,7 @@ export const fmtSize = (n) => {
  */
 export function createProps(app) {
   const hashDb = loadHashDb();
-  const state = { inspect: null, inspectKey: '', hashes: null, stats: null, detect: new Map(), collapsed: new Set(), activeNode: null, timer: 0 };
+  const state = { inspect: null, inspectKey: '', hashes: null, stats: null, detect: new Map(), sig: new Map(), collapsed: new Set(), activeNode: null, timer: 0 };
   const off = (n) => {
     const s = app.settings();
     return `${formatOffset(n + (s.baseAddress || 0), s.offsetBase, s.offsetBase === 'hex' ? 8 : 10, s.uppercase)}${s.offsetBase === 'hex' ? 'h' : ''}`;
@@ -185,7 +185,61 @@ export function createProps(app) {
       ['selectAll', t('info.selection'), sel?.length ? `${off(sel.start)} – ${off(sel.end - 1)} · ${sel.length.toLocaleString()} B` : '—'],
       ['bookmark', t('panel.bookmarks'), String(d.bookmarks.length)],
     ];
-    return `<table class="prop-table">${rows.map(([g, k, v]) => `<tr><th>${icon(g)} ${h(k)}</th><td>${h(String(v))}</td></tr>`).join('')}</table>`;
+    return `<table class="prop-table">${rows.map(([g, k, v]) => `<tr><th>${icon(g)} ${h(k)}</th><td>${h(String(v))}</td></tr>`).join('')}</table>${signatureHtml(d)}`;
+  }
+
+  // ───────── the Authenticode signature of a PE file (the core verifies it offline: image digest, signer,
+  // certificate chain inside the signature, timestamps; there is no trust store, so it says where the chain ends)
+
+  function signatureHtml(d) {
+    const key = `${d.id}:${d.info.version}`;
+    if (state.sig.get(d.id)?.key !== key) {
+      state.sig.set(d.id, { key, value: null });
+      const done = (value) => { if (state.sig.get(d.id)?.key !== key) return; state.sig.set(d.id, { key, value }); if (app.settings().rightTab === 'info') app.rerender(); };
+      core('authenticode', { id: d.id, now: Math.floor(Date.now() / 1000) }).then(done).catch((e) => done({ pe: true, error: String(e?.message ?? e), signers: [] }));
+    }
+    const r = state.sig.get(d.id)?.value;
+    if (!r?.pe) return '';
+    const title = `<h3 class="section-title sig-title">${icon('shieldCheck')}<span>${h(t('sig.title'))}</span></h3>`;
+    if (r.error) return `${title}${empty('sig.error')}`;
+    if (!r.signed) return `${title}<div class="prop-note" data-sig-status="none">${icon('info')}<span>${h(t('sig.none'))}</span></div>`;
+    const okText = (v) => t(v === true ? 'sig.ok' : v === false ? 'sig.bad' : 'sig.unknown');
+    const okClass = (v) => (v === true ? 'ok' : v === false ? 'danger' : 'warn');
+    const when = (sec) => (sec == null ? '—' : `${new Date(sec * 1000).toISOString().slice(0, 19).replace('T', ' ')} UTC`);
+    const cn = (dn) => (dn ? (/\/CN=([^/]*)/.exec(dn)?.[1] ?? dn) : '—');
+    const yesNo = (v) => t(v ? 'common.yes' : 'common.no');
+    const tsKind = (k) => (k === 'rfc3161' ? 'RFC 3161' : 'PKCS#9');
+    const hexOff = (n) => `0x${Number(n).toString(16).toUpperCase()}`;
+    const revText = (code, date) => t(`sig.rev.${code ?? 'noCrl'}`, { date: when(date).slice(0, 10) });
+    const pages = (p) => (!p ? t('sig.noPageHashes') : p.ok ? t('sig.pages', { alg: p.alg, n: p.pages, ok: okText(true) }) : t('sig.pageMismatch', { n: (p.mismatchPage ?? 0) + 1, offset: hexOff(p.mismatchOffset ?? 0) }));
+    const one = (s) => {
+      const leaf = s.chain[0];
+      const rows = [
+        ['user', t('sig.signer'), s.subject ?? '—'],
+        ['users', t('sig.issuer'), s.issuer ?? '—'],
+        ...(s.programName ? [['file', t('sig.program'), s.programName]] : []),
+        ['hash', t('sig.digest'), `${s.digestAlg || '?'} · ${okText(s.digestOk)}`, s.fileDigest],
+        ['hash', t('sig.messageDigest'), okText(s.messageDigestOk)],
+        ['key', t('sig.signature'), `${s.signatureAlg ?? '?'} · ${okText(s.signatureOk)}`],
+        ['checkAll', t('sig.purpose'), `${leaf?.eku ? leaf.eku.join(', ') : t('sig.ekuNone')} · ${okText(s.ekuOk)}`],
+        ['layers', t('sig.pageHashes'), pages(s.pageHashes)],
+        ['lock', t('sig.revocation'), revText(s.revocation, leaf?.revocationDate)],
+        ['clock', t('sig.timestamp'), s.timestamps.length ? s.timestamps.map((x) => `${when(x.time)} · ${tsKind(x.kind)} · ${cn(x.subject)} · ${okText(x.verified)}`).join('\n') : t('sig.noTimestamp')],
+        ['calendar', t('sig.validity'), s.timeValid == null ? t('sig.unknown') : t(s.timeValid ? 'sig.validAt' : 'sig.invalidAt', { time: `${when(s.time)} (${t(`sig.source.${s.timeSource}`)})` })],
+        ['link', t('sig.chain'), t('sig.chainEnd', { subject: cn(s.chainEnd), self: yesNo(s.selfSigned) })],
+      ];
+      const chain = s.chain.map((c, i) => `<div class="sig-link" style="padding-left:${i * 12}px" title="${h(`${c.subject}\n${t('sig.issuer')}: ${c.issuer}\n${c.algorithm} · ${c.keyAlgorithm}${c.keyBits ? ` ${c.keyBits}` : ''}\nSHA-1 ${c.thumbprint}`)}">
+          ${icon(c.signatureOk === false ? 'error' : 'shieldCheck')}<span class="sig-cn">${h(cn(c.subject))}</span>
+          <span class="badge ${okClass(c.signatureOk)}">${h(c.selfSigned ? t('sig.selfSigned') : c.signatureOk == null ? t('sig.issuerMissing') : okText(c.signatureOk))}</span>
+          <span class="sig-dates ${c.timeValid === false ? 'danger-text' : ''}">${h(`${when(c.notBefore).slice(0, 10)} – ${when(c.notAfter).slice(0, 10)}`)}</span></div>
+        <div class="sig-link-info ${c.caOk === false || c.ekuOk === false || c.revocation === 'revoked' ? 'danger-text' : ''}" style="padding-left:${i * 12 + 20}px" data-sig-revocation="${h(c.revocation ?? '')}" data-sig-ca="${c.caOk == null ? '' : c.caOk}">${h([c.caOk == null ? null : t(c.caOk ? 'sig.caOk' : 'sig.caBad'), c.ekuOk === false ? t('sig.ekuBad') : null, revText(c.revocation, c.revocationDate)].filter(Boolean).join(' · '))}</div>`).join('');
+      return `<div class="sig-block" data-sig-index="${s.index}">
+        <div class="sig-head"><span class="badge ${s.verified ? 'ok' : 'danger'}" data-sig-status="${s.verified ? 'verified' : 'failed'}">${icon(s.verified ? 'check' : 'warning')}${h(t(s.verified ? 'sig.verified' : 'sig.failed'))}</span>${s.nested ? `<span class="badge">${h(t('sig.nested'))}</span>` : ''}</div>
+        <table class="prop-table">${rows.map(([g, k, v, tip]) => `<tr${tip ? ` title="${h(tip)}"` : ''}><th>${icon(g)} ${h(k)}</th><td>${h(String(v))}</td></tr>`).join('')}</table>
+        <div class="sig-chain" data-sig-chain>${chain}</div>
+        ${s.errors.length ? `<div class="prop-note danger-text">${icon('warning')}<span>${h(s.errors.join(' · '))}</span></div>` : ''}</div>`;
+    };
+    return `${title}${r.signers.map(one).join('')}<div class="prop-note">${icon('info')}<span>${h(t('sig.trustNote'))}</span></div>`;
   }
 
   // ───────── checksums and hashes

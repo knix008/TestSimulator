@@ -47,6 +47,12 @@ yaxpeax-superh = { version = "1", default-features = false, features = ["yaxpeax
 # yaxpeax-6502 / -avr / -superh implement the older yaxpeax-arch 0.2 traits
 arch02 = { package = "yaxpeax-arch", version = "0.2", default-features = false, features = ["std"] }
 
+# Authenticode verification (authenticode.rs): RSA PKCS#1 v1.5 and ECDSA P-256 / P-384, offline, also on wasm32
+# (no "std" features: they turn on getrandom, which does not build for wasm32-unknown-unknown)
+rsa = { version = "0.9", default-features = false }
+p256 = { version = "0.13", default-features = false, features = ["ecdsa"] }
+p384 = { version = "0.13", default-features = false, features = ["ecdsa"] }
+
 # symbol demangling (C++ Itanium / MSVC, Rust)
 cpp_demangle = "0.6"
 msvc-demangler = "0.11"

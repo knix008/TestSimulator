@@ -1,11 +1,27 @@
 //! The `pe` module of the YARA engine (src/yara.rs): headers, sections, imports, exports, rich signature, resources,
-//! version information and certificate entries of a PE file.
+//! version information and Authenticode signatures of a PE file (verified by crate::authenticode).
 //! Every read is bounds-checked; malformed data gives missing values (undefined in conditions), never a panic.
 //! Counts are capped (96 sections, 4096 imported DLLs, 65536 functions / exports / resource entries, names of 512
 //! bytes, version information of 64 KiB, 1024 certificate entries of at most 1 MiB, 256 certificates, 64 debug entries).
-use super::der::{self, Cert};
+use super::der::{self, Cert, Signature};
 use super::{bv, Val};
 use crate::doc::Bytes;
+use std::sync::Arc;
+
+/// One element of pe.signatures: a signature (YARA 4.x: its signer certificate, digests, chain, countersignatures),
+/// or — for a PKCS#7 blob without a SignerInfo — one of its certificates (YARA 4.0's per-certificate list).
+pub enum SigElem {
+    Signed(Arc<Signature>),
+    Cert(Arc<Signature>, usize),
+}
+
+impl SigElem {
+    fn sig(&self) -> &Signature {
+        match self {
+            SigElem::Signed(s) | SigElem::Cert(s, _) => s,
+        }
+    }
+}
 
 pub struct Section {
     pub name: Vec<u8>,
@@ -84,8 +100,10 @@ pub struct Pe {
     pub delayed: Vec<Import>,
     pub overlay: (u64, u64),
     pub pdb_path: Option<Vec<u8>>,
-    /// the certificates of the PKCS#7 SignedData in the certificate table, with the number of certificates of its blob
-    pub signatures: Vec<(Cert, usize)>,
+    /// the Authenticode signatures in the certificate table (nested ones after their parent)
+    pub signatures: Vec<SigElem>,
+    /// some signature verified (YARA's is_signed)
+    pub is_signed: bool,
     /// the CLI (.NET) header directory (RVA, size)
     pub clr: Option<(u32, u32)>,
     data_size: u64,
@@ -242,6 +260,7 @@ pub fn parse(src: &dyn Bytes) -> Option<Pe> {
         overlay: (0, 0),
         pdb_path: None,
         signatures: Vec::new(),
+        is_signed: false,
         clr: dir(14),
         data_size: src.len(),
     };
@@ -259,25 +278,19 @@ pub fn parse(src: &dyn Bytes) -> Option<Pe> {
     if let Some((rva, _)) = dir(13) {
         p.delayed = delayed_imports(&r, &p, rva, is64);
     }
-    // The security directory holds a file offset, not an RVA: WIN_CERTIFICATE entries, PKCS#7 in type 2.
-    if let Some((off, size)) = dir(4) {
-        let end = (off as u64 + size as u64).min(src.len());
-        let mut pos = off as u64;
-        for _ in 0..1024 {
-            if pos + 8 > end {
-                break;
+    // The security directory holds a file offset, not an RVA: WIN_CERTIFICATE entries, PKCS#7 in type 2, each
+    // verified (image digest, signer, chain, countersignatures).
+    if dir(4).is_some() {
+        for sig in der::verify(src, None).map(|v| v.1).unwrap_or_default() {
+            let sig = Arc::new(sig);
+            if sig.signer.is_some() {
+                p.signatures.push(SigElem::Signed(sig));
+            } else {
+                p.signatures.extend((0..sig.certs.len()).map(|k| SigElem::Cert(sig.clone(), k)));
             }
-            let (Some(length), Some(kind)) = (r.u32(pos).filter(|&l| l >= 8), r.u16(pos + 6)) else { break };
-            if kind == 2 && length <= 1 << 20 {
-                if let Some(blob) = r.bytes(pos + 8, (length as u64 - 8).min(end - pos - 8) as usize) {
-                    let certs = der::certificates(&blob);
-                    let n = certs.len();
-                    p.signatures.extend(certs.into_iter().map(|c| (c, n)));
-                    p.signatures.truncate(256);
-                }
-            }
-            pos += (length as u64 + 7) & !7;
         }
+        p.signatures.truncate(256);
+        p.is_signed = p.signatures.iter().any(|e| matches!(e, SigElem::Signed(s) if s.verified()));
     }
     // CodeView debug information: RSDS (PDB 7) or NB10 (PDB 2.0)
     if let Some((rva, size)) = dir(6) {
@@ -573,6 +586,7 @@ pub fn field(p: Option<&Pe>, name: &str) -> Val {
         "resource_version.minor" => opt(p.resource_version.map(|v| v.1 as u64)),
         "number_of_version_infos" => n(p.version_info.len() as u64),
         "number_of_signatures" => n(p.signatures.len() as u64),
+        "is_signed" => bv(p.is_signed),
         "number_of_delayed_imports" => n(p.delayed.len() as u64),
         "number_of_delayed_imported_functions" => n(p.delayed.iter().map(|d| d.functions.len() as u64).sum()),
         "overlay.offset" => n(p.overlay.0),
@@ -602,6 +616,13 @@ pub fn len(p: &Pe, array: &str, prefix: &[usize]) -> usize {
             prefix.first().and_then(|&i| import_list(p, array).get(i)).map_or(0, |d| d.functions.len())
         }
         "signatures" => p.signatures.len(),
+        "signatures.certificates" => prefix.first().and_then(|&i| p.signatures.get(i)).map_or(0, |e| e.sig().certs.len()),
+        "signatures.signer_info.chain" => signer_of(p, prefix).map_or(0, |s| s.chain.links.len()),
+        "signatures.countersignatures" => match prefix.first().and_then(|&i| p.signatures.get(i)) {
+            Some(SigElem::Signed(s)) => s.countersigs.len(),
+            _ => 0,
+        },
+        "signatures.countersignatures.chain" => countersig_of(p, prefix).map_or(0, |c| c.chain.links.len()),
         _ => 0,
     }
 }
@@ -627,19 +648,42 @@ pub fn elem(p: &Pe, array: &str, idx: &[usize], f: &str) -> Val {
                 _ => Undef,
             })
         }
-        "signatures" => p.signatures.get(i).map_or(Undef, |(c, count)| match f {
-            "issuer" => Str(c.issuer.clone().into_bytes()),
-            "subject" => Str(c.subject.clone().into_bytes()),
-            "serial" => Str(c.serial.clone().into_bytes()),
-            "version" => Int(c.version),
-            "algorithm" => Str(c.algorithm.clone().into_bytes()),
-            "algorithm_oid" => Str(c.algorithm_oid.clone().into_bytes()),
-            "not_before" => c.not_before.map_or(Undef, Int),
-            "not_after" => c.not_after.map_or(Undef, Int),
-            "thumbprint" => crate::hash::digest_bytes("sha1", &c.der).map_or(Undef, |h| Str(h.into_bytes())),
-            "number_of_certificates" => Int(*count as i64),
+        "signatures" => match p.signatures.get(i) {
+            None => Undef,
+            Some(SigElem::Cert(s, k)) => match f {
+                "number_of_certificates" => Int(s.certs.len() as i64),
+                "verified" => Int(0),
+                _ => cert_field(&s.certs[*k], f),
+            },
+            Some(SigElem::Signed(s)) => {
+                let sg = s.signer.as_ref();
+                let hex = |b: &[u8]| if b.is_empty() { Undef } else { Str(crate::util::hex_string(b, false).into_bytes()) };
+                match f {
+                    "verified" => bv(s.verified()),
+                    "digest_alg" => Str(s.digest_alg.clone().into_bytes()),
+                    "digest" => hex(&s.digest),
+                    "file_digest" => hex(&s.file_digest),
+                    "number_of_certificates" => Int(s.certs.len() as i64),
+                    "number_of_countersignatures" => Int(s.countersigs.len() as i64),
+                    "signer_info.program_name" => sg.and_then(|x| x.program_name.clone()).map_or(Undef, |t| Str(t.into_bytes())),
+                    "signer_info.digest" => sg.map_or(Undef, |x| hex(&x.message_digest)),
+                    "signer_info.digest_alg" => sg.map_or(Undef, |x| Str(x.digest_alg.clone().into_bytes())),
+                    "signer_info.length" => sg.map_or(Undef, |x| Int(x.chain.links.len() as i64)),
+                    _ => s.signer_cert().map_or(Undef, |c| cert_field(c, f)),
+                }
+            }
+        },
+        "signatures.certificates" => p.signatures.get(i).and_then(|e| e.sig().certs.get(*idx.get(1)?)).map_or(Undef, |c| cert_field(c, f)),
+        "signatures.signer_info.chain" => signer_of(p, idx).and_then(|s| s.chain.links.get(*idx.get(1)?)).map_or(Undef, |l| cert_field(&l.cert, f)),
+        "signatures.countersignatures" => countersig_of(p, idx).map_or(Undef, |c| match f {
+            "verified" => bv(c.verified()),
+            "sign_time" => c.sign_time.map_or(Undef, Int),
+            "digest" => if c.digest.is_empty() { Undef } else { Str(crate::util::hex_string(&c.digest, false).into_bytes()) },
+            "digest_alg" => Str(c.digest_alg.clone().into_bytes()),
+            "length" => Int(c.chain.links.len() as i64),
             _ => Undef,
         }),
+        "signatures.countersignatures.chain" => countersig_of(p, idx).and_then(|c| c.chain.links.get(*idx.get(2)?)).map_or(Undef, |l| cert_field(&l.cert, f)),
         "sections" => p.sections.get(i).map_or(Undef, |x| match f {
             "name" => Str(x.name.clone()),
             "virtual_address" => n(x.virtual_address),
@@ -667,6 +711,39 @@ pub fn elem(p: &Pe, array: &str, idx: &[usize], f: &str) -> Val {
             _ => Undef,
         }),
         _ => Undef,
+    }
+}
+
+/// The fields a certificate has in pe.signatures[i] / certificates[j] / signer_info.chain[j] / countersignatures[j].chain[k].
+fn cert_field(c: &Cert, f: &str) -> Val {
+    use Val::*;
+    match f {
+        "issuer" => Str(c.issuer.clone().into_bytes()),
+        "subject" => Str(c.subject.clone().into_bytes()),
+        "serial" => Str(c.serial.clone().into_bytes()),
+        "version" => Int(c.version),
+        "algorithm" => Str(c.algorithm.clone().into_bytes()),
+        "algorithm_oid" => Str(c.algorithm_oid.clone().into_bytes()),
+        "not_before" => c.not_before.map_or(Undef, Int),
+        "not_after" => c.not_after.map_or(Undef, Int),
+        "thumbprint" => Str(c.thumbprint().into_bytes()),
+        _ => Undef,
+    }
+}
+
+/// The signer of pe.signatures[idx[0]] (a signature element).
+fn signer_of<'p>(p: &'p Pe, idx: &[usize]) -> Option<&'p crate::authenticode::Signer> {
+    match p.signatures.get(*idx.first()?)? {
+        SigElem::Signed(s) => s.signer.as_ref(),
+        SigElem::Cert(..) => None,
+    }
+}
+
+/// pe.signatures[idx[0]].countersignatures[idx[1]]
+fn countersig_of<'p>(p: &'p Pe, idx: &[usize]) -> Option<&'p crate::authenticode::Countersig> {
+    match p.signatures.get(*idx.first()?)? {
+        SigElem::Signed(s) => s.countersigs.get(*idx.get(1)?),
+        SigElem::Cert(..) => None,
     }
 }
 
@@ -758,6 +835,17 @@ pub fn call(p: &Pe, f: &str, a: &[Val]) -> Val {
     use Val::*;
     match (f, a) {
         ("imphash", _) => imphash(p),
+        // pe.signatures[i].valid_on(t): the signer certificate's validity (a certificate element: its own)
+        ("signatures.valid_on", [Int(i), Int(t)]) => {
+            let cert = usize::try_from(*i).ok().and_then(|i| p.signatures.get(i)).and_then(|e| match e {
+                SigElem::Signed(s) => s.signer_cert(),
+                SigElem::Cert(s, k) => s.certs.get(*k),
+            });
+            match cert.map(|c| (c.not_before, c.not_after)) {
+                Some((Some(nb), Some(na))) => bv(nb <= *t && *t <= na),
+                _ => Undef,
+            }
+        }
         ("delayed_imports", _) => imports_in(&[&p.delayed], a),
         ("imports", [Int(flag), rest @ ..]) if !rest.is_empty() => {
             let mut lists: Vec<&[Import]> = Vec::new();

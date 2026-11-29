@@ -11,8 +11,8 @@
 //! `check(args{rules})` → `{ rules, errors }` (compile only).
 //!
 //! THE SUBSET (YARA 4 syntax). Anything outside it is a compile error with its line and column, never silently ignored.
-//!   modules: `import "pe" | "elf" | "macho" | "dotnet" | "dex" | "magic" | "math" | "hash" | "console" | "time"`
-//!     (anywhere in the text). Other modules (cuckoo, …) and `include` are errors; using a module without its import is
+//!   modules: `import "pe" | "elf" | "macho" | "dotnet" | "dex" | "magic" | "math" | "hash" | "console" | "time" | "cuckoo"`
+//!     (anywhere in the text). Other modules and `include` are errors; using a module without its import is
 //!     an error, as is an unknown member (`pe.foo`) or name. Module arrays may nest (pe.import_details[i].functions[j],
 //!     macho.file[i].segments[j].sections[k]) and may hold plain values (dotnet.user_strings[i]).
 //!   rules: `[private] [global] rule name : tag1 tag2 { meta: … strings: … condition: … }`. private: evaluated and usable by
@@ -52,11 +52,16 @@
 //!     version_info_list[i].key / value, import_details[i].library_name / number_of_functions / functions[j].name /
 //!     ordinal / rva, number_of_delayed_imports, number_of_delayed_imported_functions, delayed_import_details[i]
 //!     (likewise), overlay.offset / size (after the end of the last section's raw data; 0 / 0 without overlay),
-//!     pdb_path (CodeView RSDS / NB10), number_of_signatures and signatures[i].issuer / subject (OpenSSL one-line form
-//!     "/C=US/O=…/CN=…") / serial ("01:ab:…") / version / algorithm / algorithm_oid / not_before / not_after (seconds
-//!     since 1970) / thumbprint (SHA-1 of the certificate) / number_of_certificates: one element per certificate of
-//!     the PKCS#7 SignedData blobs (WIN_CERTIFICATE type 2) in the certificate table, as YARA 4.0 had it; nothing is
-//!     verified and signer infos are not read (no valid_on(), no countersignatures),
+//!     pdb_path (CodeView RSDS / NB10), is_signed (some signature verified), number_of_signatures and signatures[i]
+//!     as YARA 4.x (one element per Authenticode signature, nested ones included, verified by crate::authenticode):
+//!     issuer / subject (OpenSSL one-line form "/C=US/O=…/CN=…") / serial ("01:ab:…") / version / algorithm /
+//!     algorithm_oid / not_before / not_after (seconds since 1970) / thumbprint (SHA-1) of the signer certificate,
+//!     verified, digest_alg, digest / file_digest (hex), number_of_certificates, certificates[j].(the same certificate
+//!     fields), signer_info.program_name / digest / digest_alg / length / chain[k].(certificate fields),
+//!     number_of_countersignatures, countersignatures[j].verified / sign_time / digest / digest_alg / length /
+//!     chain[k].(certificate fields); a PKCS#7 blob without a SignerInfo gives one element per certificate (YARA 4.0)
+//!     with verified 0; pe.signatures[i].valid_on(t) (libyara: not_before <= t <= not_after of the signer
+//!     certificate, undefined without them; also on a loop variable: for any s in pe.signatures : ( s.valid_on(t) )),
 //!     imphash() (pefile's rules; ordinal names only for the WinSock 1.1 ordinals of ws2_32 / wsock32 and oleaut32
 //!     2-12, other ordinals give "ordN"), imports("dll") (functions imported from it), imports("dll", "function" |
 //!     ordinal), imports(/dll/, /function/) (either may be a regex; with a regex: the number of matching functions),
@@ -107,13 +112,17 @@
 //!   hash: md5 sha1 sha256 (offset, size) | ("text") → lower-case hex text; crc32 → number.
 //!   console: log("text"[, number | text]), hex(number) | hex("text", number) → true, appending a line to `log`.
 //!   time: now().
+//!   cuckoo (the module data: `cuckoo` = the text of a Cuckoo Sandbox JSON report; without it every function is 0, and
+//!     a report that is not a JSON object is reported in `errors` and treated as absent): network.dns_lookup(/re/),
+//!     http_request(/re/), http_get(/re/), http_post(/re/), http_user_agent(/re/), host(/re/), tcp(/re/, port),
+//!     udp(/re/, port), registry.key_access(/re/), filesystem.file_access(/re/), sync.mutex(/re/) → 1 / 0, with
+//!     libyara's rules (see yara_cuckoo.rs).
 //!   Undefined values (a field of another file type, @a[9] past the last match, uint32 past the end, a range outside
 //!     the data, division by zero) make the expression undefined: comparisons and arithmetic on it are undefined, `not`
 //!     of it is undefined, and undefined counts as false in and / or / of / for and as a rule's result.
 //!   Matches are searched in chunks (overlap: the longest literal string, 64 KiB for jumps and regular expressions);
 //!   matches of one string do not overlap. A rule with an error is skipped; the others still run.
-//!   Not supported: other modules (cuckoo, …), functions on array elements (pe.signatures[i].valid_on), and the module
-//!   fields not listed above.
+//!   Not supported: other modules and the module fields not listed above.
 use crate::doc::Bytes;
 use crate::util::{hex_string, range_of, Args, Progress, CANCELLED};
 use regex::bytes::{Regex, RegexBuilder};
@@ -132,6 +141,8 @@ mod macho_module;
 mod dotnet_module;
 #[path = "yara_dex.rs"]
 mod dex_module;
+#[path = "yara_cuckoo.rs"]
+mod cuckoo_module;
 #[path = "yara_der.rs"]
 mod der;
 use elf_module::Elf;
@@ -485,7 +496,7 @@ fn kind(e: &Expr) -> Kind {
     }
 }
 
-const MODULES: &[&str] = &["pe", "elf", "macho", "dotnet", "dex", "magic", "math", "hash", "console", "time"];
+const MODULES: &[&str] = &["pe", "elf", "macho", "dotnet", "dex", "magic", "math", "hash", "console", "time", "cuckoo"];
 
 /// `n` bytes at `off`, or None past the end (for the module parsers).
 fn read_at(src: &dyn Bytes, off: u64, n: u64) -> Option<Vec<u8>> {
@@ -512,6 +523,7 @@ const MACHO_SECTION: &[(&str, Kind)] = &[
 const MACHO_DYLIB: &[(&str, Kind)] = &[("name", S), ("timestamp", N), ("compatibility_version", S), ("current_version", S)];
 const IMPORT_DETAIL: &[(&str, Kind)] = &[("library_name", S), ("number_of_functions", N)];
 const IMPORT_FUNCTION: &[(&str, Kind)] = &[("name", S), ("ordinal", N), ("rva", N)];
+const PE_CERT: &[(&str, Kind)] = &[("issuer", S), ("subject", S), ("serial", S), ("version", N), ("algorithm", S), ("algorithm_oid", S), ("not_before", N), ("not_after", N), ("thumbprint", S)];
 const ASSEMBLY: &[(&str, Kind)] = &[
     ("name", S), ("culture", S), ("version.major", N), ("version.minor", N), ("version.build_number", N), ("version.revision_number", N),
 ];
@@ -531,7 +543,7 @@ const FIELDS: &[(&str, Kind)] = &[
     ("pe.characteristics", N), ("pe.subsystem", N), ("pe.image_base", N), ("pe.size_of_image", N), ("pe.size_of_headers", N), ("pe.checksum", N),
     ("pe.dll_characteristics", N), ("pe.file_alignment", N), ("pe.section_alignment", N), ("pe.dll_name", S), ("pe.number_of_imports", N),
     ("pe.number_of_imported_functions", N), ("pe.number_of_exports", N), ("pe.number_of_resources", N), ("pe.resource_timestamp", N),
-    ("pe.resource_version.major", N), ("pe.resource_version.minor", N), ("pe.number_of_version_infos", N), ("pe.number_of_signatures", N),
+    ("pe.resource_version.major", N), ("pe.resource_version.minor", N), ("pe.number_of_version_infos", N), ("pe.number_of_signatures", N), ("pe.is_signed", N),
     ("pe.rich_signature.offset", N), ("pe.rich_signature.length", N), ("pe.rich_signature.key", N), ("pe.rich_signature.raw_data", S),
     ("pe.rich_signature.clear_data", S),
     ("elf.type", N), ("elf.machine", N), ("elf.entry_point", N), ("elf.number_of_sections", N), ("elf.number_of_segments", N),
@@ -572,7 +584,13 @@ const ARRAYS: &[(&str, &[(&str, Kind)])] = &[
     ("pe.import_details.functions", IMPORT_FUNCTION),
     ("pe.delayed_import_details", IMPORT_DETAIL),
     ("pe.delayed_import_details.functions", IMPORT_FUNCTION),
-    ("pe.signatures", &[("issuer", S), ("subject", S), ("serial", S), ("version", N), ("algorithm", S), ("algorithm_oid", S), ("not_before", N), ("not_after", N), ("thumbprint", S), ("number_of_certificates", N)]),
+    ("pe.signatures", &[("issuer", S), ("subject", S), ("serial", S), ("version", N), ("algorithm", S), ("algorithm_oid", S), ("not_before", N), ("not_after", N), ("thumbprint", S), ("number_of_certificates", N),
+        ("verified", N), ("digest_alg", S), ("digest", S), ("file_digest", S), ("number_of_countersignatures", N),
+        ("signer_info.program_name", S), ("signer_info.digest", S), ("signer_info.digest_alg", S), ("signer_info.length", N)]),
+    ("pe.signatures.certificates", PE_CERT),
+    ("pe.signatures.signer_info.chain", PE_CERT),
+    ("pe.signatures.countersignatures", &[("verified", N), ("sign_time", N), ("digest", S), ("digest_alg", S), ("length", N)]),
+    ("pe.signatures.countersignatures.chain", PE_CERT),
     ("macho.segments", MACHO_SEGMENT),
     ("macho.segments.sections", MACHO_SECTION),
     ("macho.dylibs", MACHO_DYLIB),
@@ -706,6 +724,17 @@ const FUNCS: &[(&str, &[&str], Kind, &str)] = &[
     ("console.log", &["s", "sn", "ss"], N, "console.log(\"text\"[, number | \"text\"])"),
     ("console.hex", &["n", "sn"], N, "console.hex(number) or console.hex(\"text\", number)"),
     ("time.now", &[""], N, "time.now()"),
+    ("cuckoo.network.dns_lookup", &["r"], N, "cuckoo.network.dns_lookup(/hostname/)"),
+    ("cuckoo.network.http_request", &["r"], N, "cuckoo.network.http_request(/uri/)"),
+    ("cuckoo.network.http_get", &["r"], N, "cuckoo.network.http_get(/uri/)"),
+    ("cuckoo.network.http_post", &["r"], N, "cuckoo.network.http_post(/uri/)"),
+    ("cuckoo.network.http_user_agent", &["r"], N, "cuckoo.network.http_user_agent(/user agent/)"),
+    ("cuckoo.network.host", &["r"], N, "cuckoo.network.host(/ip/)"),
+    ("cuckoo.network.tcp", &["rn"], N, "cuckoo.network.tcp(/destination/, port)"),
+    ("cuckoo.network.udp", &["rn"], N, "cuckoo.network.udp(/destination/, port)"),
+    ("cuckoo.registry.key_access", &["r"], N, "cuckoo.registry.key_access(/key/)"),
+    ("cuckoo.filesystem.file_access", &["r"], N, "cuckoo.filesystem.file_access(/path/)"),
+    ("cuckoo.sync.mutex", &["r"], N, "cuckoo.sync.mutex(/name/)"),
 ];
 
 /// math / hash functions that read data (a range of the document or a text)
@@ -1371,6 +1400,21 @@ impl Parser {
         self.expect(".")?;
         let ft = self.peek().clone();
         let mut f = self.ident()?;
+        // a function of an element: pe.signatures[i].valid_on(timestamp), a call with the element's indexes first
+        if array == "pe.signatures" && f == "valid_on" {
+            if !self.is_punct("(") {
+                return err(&ft, "valid_on is a function: valid_on(timestamp)".to_string());
+            }
+            self.next();
+            let at = self.expr()?;
+            self.expect(")")?;
+            if kind(&at) != Kind::Num {
+                return err(&ft, "valid_on needs a number: valid_on(timestamp)".to_string());
+            }
+            let mut args = idx;
+            args.push(at);
+            return Ok(Member::Done(Expr::Call("pe.signatures.valid_on", args, Kind::Num)));
+        }
         // dotted fields (assembly_refs[i].version.major)
         while !fields.iter().any(|x| x.0 == f) && fields.iter().any(|x| x.0.starts_with(&format!("{f}."))) && self.is_punct(".") {
             self.next();
@@ -2089,6 +2133,8 @@ struct Ctx<'a, 'p, 'q> {
     log: Vec<String>,
     /// time.now()
     now: Option<i64>,
+    /// the cuckoo module data (a Cuckoo Sandbox JSON report)
+    cuckoo: Option<Value>,
 }
 
 fn entrypoint(src: &dyn Bytes) -> i64 {
@@ -2374,6 +2420,7 @@ impl Ctx<'_, '_, '_> {
             "macho" => self.macho().map_or(Undef, |m| macho_module::call(m, f, vals)),
             "dotnet" => self.dotnet().map_or(Undef, |d| dotnet_module::call(d, f, vals)),
             "dex" => self.dex().map_or(Undef, |d| dex_module::call(d, f, vals)),
+            "cuckoo" => cuckoo_module::call(self.cuckoo.as_ref(), f, vals),
             "magic" => {
                 if self.magic.is_none() {
                     let d = crate::magic::detect(self.src, &json!({}))?;
@@ -2644,6 +2691,12 @@ pub fn scan(src: &dyn Bytes, args: &Value, progress: &mut Progress) -> Result<Va
     let limit = args.u64_or("limit", 10_000) as usize;
     let found = search(src, &rules, offset, offset + length, progress)?;
     let now = args.get("now").and_then(Value::as_i64).or_else(clock);
+    // The cuckoo module data: a report that is not JSON is an error (as libyara's ERROR_INVALID_MODULE_DATA) and is
+    // treated as absent.
+    let cuckoo = match args.get("cuckoo").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+        Some(text) => cuckoo_module::parse(text).map_err(|message| errors.push(YaraError { line: 0, col: 0, message })).ok(),
+        None => None,
+    };
     let mut ctx = Ctx {
         src,
         progress,
@@ -2662,6 +2715,7 @@ pub fn scan(src: &dyn Bytes, args: &Value, progress: &mut Progress) -> Result<Va
         cache: HashMap::new(),
         log: Vec::new(),
         now,
+        cuckoo,
     };
     // Rules referring to later rules: evaluate until nothing changes (at most as many rounds as rules). The log is the
     // last round's.
@@ -3240,7 +3294,7 @@ mod tests {
 
     #[test]
     fn unknown_modules_and_identifiers_are_errors() {
-        let e = first_error("import \"cuckoo\"\nrule a { condition: true }");
+        let e = first_error("import \"androguard\"\nrule a { condition: true }");
         assert_eq!((e["line"].clone(), e["col"].clone()), (json!(1), json!(8)), "{e}");
         assert!(e["message"].as_str().unwrap().contains("unknown module"));
         let e = first_error("rule b {\n  condition: pe.is_pe }");
@@ -3261,7 +3315,7 @@ mod tests {
         assert!(first_error("rule s { condition: $ }")["message"].as_str().unwrap().contains("for"));
         assert!(first_error("rule s { strings: $a = \"x\" condition: any of ($b*) }")["message"].as_str().unwrap().contains("$b*"));
         // the other rules still compile
-        let c = check(&json!({ "rules": "import \"cuckoo\"\nrule a { condition: true }\nrule b { condition: nope }" })).unwrap();
+        let c = check(&json!({ "rules": "import \"androguard\"\nrule a { condition: true }\nrule b { condition: nope }" })).unwrap();
         assert_eq!(c["rules"], json!(1));
         assert_eq!(c["errors"].as_array().unwrap().len(), 2);
         assert!(first_error("import \"elf\" rule e { condition: elf.sections[0].colour == 1 }")["message"].as_str().unwrap().contains("colour"));

@@ -91,6 +91,17 @@
 .prop-table tr:nth-child(even) { background: color-mix(in srgb, var(--hover, var(--surface2)) 50%, transparent); }
 .prop-table tr.editable td { cursor: text; }
 .prop-table tr.editable:hover td { background: var(--hover); }
+/* the Authenticode signature in file information */
+.sig-block { margin: 2px 0 8px; }
+.sig-head { display: flex; gap: 6px; align-items: center; padding: 2px 6px; }
+.sig-block .prop-table td { white-space: pre-line; }
+.sig-chain { display: flex; flex-direction: column; gap: 2px; padding: 2px 6px; font-size: 12px; }
+.sig-link { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sig-link .icon { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.sig-cn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sig-dates { margin-left: auto; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sig-link-info { font-size: 11px; color: var(--muted); margin-top: -1px; overflow-wrap: anywhere; }
+.sig-link-info.danger-text { color: var(--danger); }
 .prop-tools { display: flex; align-items: center; gap: 6px; padding: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
 .prop-tools .grow { flex: 1; }
 .prop-note { color: var(--muted); font-size: 12px; padding: 8px; display: flex; gap: 6px; align-items: flex-start; }

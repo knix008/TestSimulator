@@ -473,3 +473,35 @@ pub fn write_disk(path: &str, offset: u64, data: &[u8], sector: u64) -> Result<(
 }
 
 pub use os::{disk_geometry, list_disks, list_processes, open_process, process_regions, read_process, write_process, ProcessHandle};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The process memory backend on this OS (Windows: ReadProcessMemory, Linux: /proc/pid/mem,
+    /// macOS: task_for_pid + mach_vm_*), on this test's own process: the regions cover a known buffer,
+    /// reading gives its bytes, writing changes them in place.
+    #[test]
+    fn process_memory_read_write_own_process() {
+        let mut buffer: Vec<u8> = (0..4096u32).map(|i| (i * 7 + 3) as u8).collect();
+        let address = buffer.as_mut_ptr() as u64;
+        let handle = open_process(std::process::id()).expect("open own process");
+        let regions = process_regions(&handle).expect("regions");
+        assert!(!regions.is_empty(), "no regions");
+        let region = regions.iter().find(|r| r.start <= address && address + buffer.len() as u64 <= r.end).expect("a region holds the buffer");
+        assert!(region.readable && region.writable, "the heap buffer is readable and writable: {region:?}");
+
+        let mut got = vec![0u8; 256];
+        read_process(&handle, address + 100, &mut got).expect("read");
+        assert_eq!(&got[..], &buffer[100..356]);
+
+        write_process(&handle, address + 10, &[0xDE, 0xAD, 0xBE, 0xEF]).expect("write");
+        let now = unsafe { std::ptr::read_volatile(buffer.as_ptr().add(10) as *const [u8; 4]) };
+        assert_eq!(now, [0xDE, 0xAD, 0xBE, 0xEF]);
+        let mut back = [0u8; 4];
+        read_process(&handle, address + 10, &mut back).expect("read back");
+        assert_eq!(back, [0xDE, 0xAD, 0xBE, 0xEF]);
+        assert_eq!(buffer[9], (9 * 7 + 3) as u8, "the byte before is untouched");
+        assert_eq!(buffer[14], (14 * 7 + 3) as u8, "the byte after is untouched");
+    }
+}

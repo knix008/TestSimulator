@@ -422,6 +422,32 @@ pub(crate) fn file(vol: &Vol, _kind: u8, id: &str) -> Result<Entry, String> {
     Ok(g.entry(vol, n, format!("inode {n}"), false))
 }
 
+/// The block layout the journal reader (jbd2.rs) needs: geometry, the superblock and each group's bitmaps and
+/// inode table (block bitmap, inode bitmap, inode table).
+pub(crate) struct Layout {
+    pub bs: u64,
+    pub ipg: u64,
+    pub inode_size: u64,
+    pub first_block: u64,
+    pub gdt_blocks: u64,
+    pub groups: Vec<(u64, u64, u64)>,
+    pub sb: Vec<u8>,
+}
+
+pub(crate) fn layout(vol: &Vol) -> Result<Layout, String> {
+    let g = Geo::new(vol)?;
+    let bpg = (u32le(&g.sb, 32) as u64).max(1);
+    let count = g.blocks.saturating_sub(g.first_block).div_ceil(bpg).clamp(1, 1 << 20);
+    let gdt_blocks = (count * g.desc_size).div_ceil(g.bs);
+    let table = vol.read((g.first_block + 1) * g.bs, (count * g.desc_size).min(32 << 20) as usize).unwrap_or_default();
+    let hi = |d: &[u8], o: usize| if g.desc_size >= 64 { (u32le(d, o) as u64) << 32 } else { 0 };
+    let groups = table
+        .chunks_exact(g.desc_size as usize)
+        .map(|d| (u32le(d, 0) as u64 | hi(d, 0x20), u32le(d, 4) as u64 | hi(d, 0x24), u32le(d, 8) as u64 | hi(d, 0x28)))
+        .collect();
+    Ok(Layout { bs: g.bs, ipg: g.ipg, inode_size: g.inode_size, first_block: g.first_block, gdt_blocks, groups, sb: g.sb })
+}
+
 pub(crate) fn info(vol: &Vol, kind: u8) -> Result<Info, String> {
     let g = Geo::new(vol)?;
     let label = String::from_utf8_lossy(&g.sb[120..136]).trim_end_matches('\0').trim().to_string();

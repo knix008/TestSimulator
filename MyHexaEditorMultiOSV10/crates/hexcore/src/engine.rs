@@ -5,7 +5,7 @@
 //! Documents: new · close · info · read · write · insert · delete · replace · fill · undo · redo · history ·
 //! gotoHistory · setReadonly · slice · extract.
 //! Read-only analysis (`run_readonly`, also on snapshots): search · findAll · hash · inspect · stats · strings ·
-//! detect · carve · template · disasm · export · compare.
+//! detect · carve · template · disasm · export · compare · yara · authenticode.
 //! Editing analysis: replaceAll · operation · transform.
 //! Lists and helpers: hashList · operations · signatures · templates · templateSource · archs · exportFormats ·
 //! encodings · import · encodeValue · evaluate · encode · decode.
@@ -25,7 +25,7 @@ pub struct Engine {
 }
 
 /// Methods that only read one document (and may run on a snapshot, off the lock, with progress).
-pub const READONLY: &[&str] = &["search", "findAll", "hash", "inspect", "stats", "strings", "detect", "carve", "template", "disasm", "export", "yara", "fsPartitions", "fsInfo", "fsList", "fsFile", "fsRead", "script", "patchApply"];
+pub const READONLY: &[&str] = &["search", "findAll", "hash", "inspect", "stats", "strings", "detect", "carve", "template", "disasm", "export", "yara", "authenticode", "fsPartitions", "fsInfo", "fsList", "fsFile", "fsRead", "fsJournal", "fsJournalInode", "fsSnapshots", "fsSnapshotOpen", "script", "patchApply"];
 
 fn file_arg(args: &Value) -> Value {
     let mut a = args.clone();
@@ -55,6 +55,8 @@ pub fn run_readonly(doc: &Document, method: &str, args: &Value, progress: &mut P
         "disasm" => crate::disasm::disasm(src, args),
         "export" => crate::export::export(src, args, progress),
         "yara" => crate::yara::scan(src, args, progress),
+        // Authenticode signatures of a PE file verified offline (image digest, signer, chain, timestamps).
+        "authenticode" => crate::authenticode::report(src, args),
         // 010 Editor-style scripts: the edits come back as a list the app applies as one undo step.
         "script" => crate::pattern::run_script(src, args, progress),
         // IPS / IPS32 / UPS / BPS patch files applied to the document (the result is the patched bytes).
@@ -65,6 +67,12 @@ pub fn run_readonly(doc: &Document, method: &str, args: &Value, progress: &mut P
         // `id` names the document here; the file inside the volume comes as `file`.
         "fsFile" => crate::fsys::file(src, &file_arg(args)),
         "fsRead" => crate::fsys::read(src, &file_arg(args)),
+        // Journals ($LogFile, $UsnJrnl, jbd2, HFS+) and volume shadow copies; fsList / fsFile / fsRead / fsInfo take
+        // `snapshot` or `journalSeq` to read a snapshot or an older journal state.
+        "fsJournal" => crate::fsys::journal(src, args, progress),
+        "fsJournalInode" => crate::fsys::journal_inode(src, args),
+        "fsSnapshots" => crate::fsys::snapshots(src, args),
+        "fsSnapshotOpen" => crate::fsys::snapshot_open(src, args),
         _ => Err(format!("unknown method {method}")),
     }
 }

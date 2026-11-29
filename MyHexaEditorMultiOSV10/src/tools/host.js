@@ -443,23 +443,25 @@ export function createToolHost(app) {
       const offset = source === 'caret' ? Math.min(tab.view.caret, tab.doc.len) : 0;
       return { offset, length: Math.min(tab.doc.len - offset, max) };
     },
-    async yaraScan({ rules, scope: which }) {
+    async yaraScan({ rules, scope: which, cuckoo = '' }) {
       const tab = need();
       const sc = scope(tab, which);
-      const r = await app.withProgress('progress.method.yara', tab.doc.name, (op) => core('yara', { id: tab.doc.id, rules, limit: 10000, ...sc }, op), { cancellable: true, delay: 300 });
+      // cuckoo: the text of a Cuckoo Sandbox JSON report, the data of the YARA cuckoo module
+      const r = await app.withProgress('progress.method.yara', tab.doc.name, (op) => core('yara', { id: tab.doc.id, rules, limit: 10000, cuckoo, ...sc }, op), { cancellable: true, delay: 300 });
       for (const m of r.matches) for (const s of m.strings) tab.doc.marks.search.push({ start: s.offset, end: s.offset + s.length });
       tab.view?.schedule();
       return r;
     },
-    async fsOpen({ offset, id, name }) {
+    // `view`: { snapshot } (a shadow copy) or { journalSeq } (an older ext journal state) — see fsys/mod.rs
+    async fsOpen({ offset, id, name, view = {} }) {
       const tab = need();
-      const r = await core('fsRead', { id: tab.doc.id, offset, file: id, max: 512 << 20 }, 'fsread');
+      const r = await core('fsRead', { id: tab.doc.id, offset, file: id, max: 512 << 20, ...view }, 'fsread');
       await app.editor.openBytesAs(fromBase64(r.data), name || r.name);
       return true;
     },
-    async fsSave({ offset, id, name }) {
+    async fsSave({ offset, id, name, view = {} }) {
       const tab = need();
-      const r = await core('fsRead', { id: tab.doc.id, offset, file: id, max: 512 << 20 }, 'fsread');
+      const r = await core('fsRead', { id: tab.doc.id, offset, file: id, max: 512 << 20, ...view }, 'fsread');
       const bytes = fromBase64(r.data);
       if (app.desktop) {
         const path = await native.chooseSavePath(name || r.name, ['all']);

@@ -31,16 +31,44 @@
 //! `read(src, {offset, id, max: 512 MiB})` → `{ name, data: base64 }` — the file's bytes (sparse runs as zeros, NTFS compressed
 //!   units decompressed, cut at size).
 //!
-//! Not supported: journals ($LogFile, the ext3/4 journal) and snapshots / volume shadow copies (out of scope for a viewer: the
-//! current state of the volume is shown), and file systems other than FAT, exFAT, NTFS and ext2/3/4.
+//!
+//! Journals and snapshots (read-only analysis, journal.rs):
+//! `journal(src, {offset, kind, start, count: 100, filter})` → `{ fs, kinds, kind, note, noteArg, summary: [[key, value]],
+//!   total, start, rows }` — one page of the rows that pass `filter`. kinds by file system: NTFS "logfile" ($LogFile log
+//!   records: LSNs, redo / undo operations, target MFT record and attribute; ntfslog.rs) and "usn" ($UsnJrnl:$J change
+//!   records V2 / V3 / V4), ext3/4 "jbd2" (transactions: sequence, commit time, journaled blocks named by the layout with
+//!   the inodes of inode table blocks, revoked blocks; jbd2.rs), HFS+ "hfs" (transactions and their blocks; hfsj.rs).
+//!   FAT and exFAT have no journal: kinds is empty, note "noJournal". note: "" | "noJournal" | "noLogFile" | "noUsn" | "notJournaled" |
+//!   "externalJournal" (noteArg: the device UUID / flags).
+//! `journal_inode(src, {offset, inode})` → `{ inode, versions: [{ seq (null = now), commit, at, mode, kind, size, links,
+//!   atime, ctime, mtime, dtime, deleted }] }` — an ext inode in each journal copy of its inode table block.
+//! `snapshots(src, {offset})` → `{ fs, present, note, snapshots: [{ index, created, shadowId, setId, storeId, volumeSize,
+//!   blocks, overlays, forwarders, … }] }` — Windows volume shadow copies (vss.rs), oldest first.
+//! `snapshot_open(src, {offset, snapshot})` → `{ snapshot, info, list }`.
+//! Views: `info` / `list` / `file` / `read` (and `journal`) take `snapshot: <index>` (that shadow copy) or `journalSeq:
+//!   <sequence>` (an ext volume with the journal copies up to that transaction put back): the readers run on the source
+//!   with the older blocks overlaid (view.rs); extents stay source offsets; `list` then has `view`.
+//!
+//! Not supported: replaying a journal into the volume (the browser never writes), and file systems other than FAT,
+//! exFAT, NTFS, ext2/3/4 and HFS+.
 mod ext;
 mod exfat;
 mod fat;
 mod hfs;
+mod hfsj;
+mod jbd2;
+mod journal;
 mod ntfs;
+mod ntfslog;
 mod part;
+mod view;
+mod vss;
+#[cfg(test)]
+mod journal_tests;
 #[cfg(test)]
 mod tests;
+
+pub use journal::{journal, journal_inode, snapshot_open, snapshots};
 
 use crate::doc::Bytes;
 use crate::util::{b64, Args};
@@ -289,7 +317,36 @@ pub fn partitions(src: &dyn Bytes, _args: &Value) -> Result<Value, String> {
     part::partitions(src)
 }
 
+/// Runs `f` on the source as the view the arguments ask for: a shadow copy (`snapshot`), an ext journal state
+/// (`journalSeq`), else the source itself.
+fn viewed<R>(src: &dyn Bytes, args: &Value, f: impl FnOnce(&dyn Bytes) -> Result<R, String>) -> Result<R, String> {
+    let base = args.u64_or("offset", 0);
+    if let Some(i) = args.get("snapshot").and_then(Value::as_u64) {
+        let v = vss::view(src, base, i as usize)?;
+        return f(&v);
+    }
+    if let Some(s) = args.get("journalSeq").and_then(Value::as_u64) {
+        let v = jbd2::view(src, base, s as u32)?;
+        return f(&v);
+    }
+    f(src)
+}
+
+fn view_name(args: &Value) -> Value {
+    if args.get("snapshot").is_some_and(Value::is_u64) {
+        json!("snapshot")
+    } else if args.get("journalSeq").is_some_and(Value::is_u64) {
+        json!("journal")
+    } else {
+        Value::Null
+    }
+}
+
 pub fn info(src: &dyn Bytes, args: &Value) -> Result<Value, String> {
+    viewed(src, args, |s| info_in(s, args))
+}
+
+fn info_in(src: &dyn Bytes, args: &Value) -> Result<Value, String> {
     let (vol, fs) = volume(src, args)?;
     let i = match fs {
         Fs::Fat(k) => fat::info(&vol, k)?,
@@ -306,6 +363,12 @@ pub fn info(src: &dyn Bytes, args: &Value) -> Result<Value, String> {
 }
 
 pub fn list(src: &dyn Bytes, args: &Value) -> Result<Value, String> {
+    let mut v = viewed(src, args, |s| list_in(s, args))?;
+    v["view"] = view_name(args);
+    Ok(v)
+}
+
+fn list_in(src: &dyn Bytes, args: &Value) -> Result<Value, String> {
     let (vol, fs) = volume(src, args)?;
     let dir = args.get("dir").and_then(|v| v.as_str().map(str::to_string).or_else(|| v.as_u64().map(|n| n.to_string())));
     let deleted = args.bool_or("deleted", true);
@@ -334,6 +397,10 @@ fn entry_of(src: &dyn Bytes, args: &Value) -> Result<Entry, String> {
 }
 
 pub fn file(src: &dyn Bytes, args: &Value) -> Result<Value, String> {
+    viewed(src, args, |s| file_in(s, args))
+}
+
+fn file_in(src: &dyn Bytes, args: &Value) -> Result<Value, String> {
     let e = entry_of(src, args)?;
     Ok(json!({
         "name": e.name, "size": e.size, "dir": e.dir, "deleted": e.deleted, "compressed": e.unit > 0, "encrypted": e.encrypted,
@@ -343,6 +410,10 @@ pub fn file(src: &dyn Bytes, args: &Value) -> Result<Value, String> {
 }
 
 pub fn read(src: &dyn Bytes, args: &Value) -> Result<Value, String> {
+    viewed(src, args, |s| read_in(s, args))
+}
+
+fn read_in(src: &dyn Bytes, args: &Value) -> Result<Value, String> {
     let e = entry_of(src, args)?;
     let max = args.u64_or("max", 512 << 20);
     if e.size > max {

@@ -8,7 +8,8 @@
 //! and 11 / 12 (LZFSE inline / resource fork, via `lzfse_rust`) into `resident`.
 //! Hard links: a file link ('hlnk' / 'hfs+') shows its iNode<n> file's size and data under its own name and id; a directory
 //! link ('fdrp' / 'MACS') is a folder whose listing is the dir_<n> folder of ".HFS+ Private Directory Data\r".
-//! Not supported: decmpfs types other than those above, the journal, plain HFS volumes (only an HFS wrapper around HFS+).
+//! The journal is read by hfsj.rs. Not supported: decmpfs types other than those above, plain HFS volumes (only an HFS
+//! wrapper around HFS+).
 //!
 //! WIRING (src/fsys/mod.rs):
 //!   mod hfs;                                   — next to `mod fat;`
@@ -862,9 +863,14 @@ pub(crate) fn info(vol: &Vol) -> Result<Info, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::assemble;
     use super::*;
+
+    /// The test volume (for the journal tests in journal_tests.rs): 256 blocks of 512 bytes.
+    pub(crate) fn sample() -> Vec<u8> {
+        Builder::image()
+    }
 
     const BS: usize = 512;
     const NS: usize = 1024;

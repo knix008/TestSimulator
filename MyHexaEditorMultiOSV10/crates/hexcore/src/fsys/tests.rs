@@ -7,13 +7,13 @@ use super::*;
 use crate::util::unb64;
 use serde_json::json;
 
-fn put16(b: &mut [u8], o: usize, v: u16) {
+pub(super) fn put16(b: &mut [u8], o: usize, v: u16) {
     b[o..o + 2].copy_from_slice(&v.to_le_bytes());
 }
-fn put32(b: &mut [u8], o: usize, v: u32) {
+pub(super) fn put32(b: &mut [u8], o: usize, v: u32) {
     b[o..o + 4].copy_from_slice(&v.to_le_bytes());
 }
-fn put64(b: &mut [u8], o: usize, v: u64) {
+pub(super) fn put64(b: &mut [u8], o: usize, v: u64) {
     b[o..o + 8].copy_from_slice(&v.to_le_bytes());
 }
 fn names(v: &Value) -> Vec<String> {
@@ -77,7 +77,7 @@ fn checksum(name: &[u8; 11]) -> u8 {
 }
 
 /// A 1.44 MB FAT12 floppy: label, DOCS/ (INNER.BIN), HELLO.TXT (2 clusters), a long name, a deleted file.
-fn fat12() -> Vec<u8> {
+pub(super) fn fat12() -> Vec<u8> {
     let mut img = vec![0u8; 2880 * 512];
     let b = &mut img[..512];
     b[0..3].copy_from_slice(&[0xEB, 0x3C, 0x90]);
@@ -220,9 +220,9 @@ fn fat32_volume() {
 
 // ───────── NTFS
 
-const REC: usize = 1024;
+pub(super) const REC: usize = 1024;
 
-fn attr_resident(kind: u32, content: &[u8]) -> Vec<u8> {
+pub(super) fn attr_resident(kind: u32, content: &[u8]) -> Vec<u8> {
     let len = (24 + content.len()).div_ceil(8) * 8;
     let mut a = vec![0u8; len];
     put32(&mut a, 0, kind);
@@ -249,7 +249,7 @@ fn attr_nonresident(kind: u32, runs: &[u8], clusters: u64, real: u64) -> Vec<u8>
     a
 }
 
-fn file_name(parent: u64, name: &str, size: u64) -> Vec<u8> {
+pub(super) fn file_name(parent: u64, name: &str, size: u64) -> Vec<u8> {
     let units: Vec<u16> = name.encode_utf16().collect();
     let mut c = vec![0u8; 66 + units.len() * 2];
     put64(&mut c, 0, parent | (1 << 48));
@@ -264,7 +264,7 @@ fn file_name(parent: u64, name: &str, size: u64) -> Vec<u8> {
     c
 }
 
-fn record(n: u32, flags: u16, attrs: &[Vec<u8>]) -> Vec<u8> {
+pub(super) fn record(n: u32, flags: u16, attrs: &[Vec<u8>]) -> Vec<u8> {
     let mut r = vec![0u8; REC];
     r[0..4].copy_from_slice(b"FILE");
     put16(&mut r, 4, 48);
@@ -300,7 +300,7 @@ fn record(n: u32, flags: u16, attrs: &[Vec<u8>]) -> Vec<u8> {
 }
 
 /// 64 clusters of 4 KiB; $MFT of 16 records at cluster 4.
-fn ntfs() -> Vec<u8> {
+pub(super) fn ntfs() -> Vec<u8> {
     let cs = 4096usize;
     let mut img = vec![0u8; 64 * cs];
     {
@@ -370,7 +370,7 @@ fn ntfs_volume() {
 
 // ───────── ext
 
-fn dirent(b: &mut [u8], o: usize, inode: u32, rec: u16, name: &str, kind: u8) {
+pub(super) fn dirent(b: &mut [u8], o: usize, inode: u32, rec: u16, name: &str, kind: u8) {
     put32(b, o, inode);
     put16(b, o + 4, rec);
     b[o + 6] = name.len() as u8;
@@ -378,7 +378,7 @@ fn dirent(b: &mut [u8], o: usize, inode: u32, rec: u16, name: &str, kind: u8) {
     b[o + 8..o + 8 + name.len()].copy_from_slice(name.as_bytes());
 }
 
-fn inode(img: &mut [u8], n: usize, mode: u16, size: u32, links: u16, flags: u32, block: &[u8]) {
+pub(super) fn inode(img: &mut [u8], n: usize, mode: u16, size: u32, links: u16, flags: u32, block: &[u8]) {
     let o = 5 * 1024 + (n - 1) * 128;
     put16(img, o, mode);
     put32(img, o + 4, size);
@@ -389,12 +389,12 @@ fn inode(img: &mut [u8], n: usize, mode: u16, size: u32, links: u16, flags: u32,
     img[o + 40..o + 40 + block.len()].copy_from_slice(block);
 }
 
-fn blocks(list: &[u32]) -> Vec<u8> {
+pub(super) fn blocks(list: &[u32]) -> Vec<u8> {
     list.iter().flat_map(|b| b.to_le_bytes()).collect()
 }
 
 /// 64 blocks of 1 KiB, 32 inodes; incompat = filetype (+ extents when `ext4`).
-fn ext(ext4: bool) -> Vec<u8> {
+pub(super) fn ext(ext4: bool) -> Vec<u8> {
     let bs = 1024usize;
     let mut img = vec![0u8; 64 * bs];
     {
@@ -589,7 +589,7 @@ fn utf16le(s: &str) -> Vec<u8> {
 }
 
 /// A resident attribute with a name and flags.
-fn attr_res(kind: u32, name: &str, flags: u16, content: &[u8]) -> Vec<u8> {
+pub(super) fn attr_res(kind: u32, name: &str, flags: u16, content: &[u8]) -> Vec<u8> {
     let n = utf16le(name);
     let at = (24 + n.len()).div_ceil(8) * 8;
     let len = (at + content.len()).div_ceil(8) * 8;
@@ -607,7 +607,7 @@ fn attr_res(kind: u32, name: &str, flags: u16, content: &[u8]) -> Vec<u8> {
 }
 
 /// A non-resident attribute segment: VCNs `vcn.0..=vcn.1`, a name, flags (0x0001 compressed: 72-byte header).
-fn attr_nr(kind: u32, name: &str, flags: u16, vcn: (u64, u64), runs: &[u8], alloc: u64, real: u64) -> Vec<u8> {
+pub(super) fn attr_nr(kind: u32, name: &str, flags: u16, vcn: (u64, u64), runs: &[u8], alloc: u64, real: u64) -> Vec<u8> {
     let n = utf16le(name);
     let hdr = if flags & 1 != 0 { 72 } else { 64 };
     let at = (hdr + n.len()).div_ceil(8) * 8;
@@ -702,10 +702,10 @@ fn lznt1_chunks() {
     assert_eq!(lznt1(&[0x02, 0xB0, 0x01, 0x00, 0x10], 4096), b"");
 }
 
-const CS: usize = 4096;
+pub(super) const CS: usize = 4096;
 
 /// 128 clusters; the $MFT is 32 records (clusters 4–11). Records 16–23 hold the new cases.
-fn ntfs_more() -> Vec<u8> {
+pub(super) fn ntfs_more() -> Vec<u8> {
     let mut img = ntfs();
     img.resize(128 * CS, 0);
     put64(&mut img, 40, 128 * 8);

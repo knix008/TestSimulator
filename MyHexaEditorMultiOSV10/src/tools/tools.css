@@ -45,9 +45,15 @@
 .tw-demangle .demangle-input { flex: none; height: 150px; }
 .tw-patch .tw-output, .tw-demangle .tw-output { max-height: 220px; overflow: auto; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; white-space: pre; }
 .find-terms { width: 100%; min-height: 96px; height: 110px; flex: none; }
-.tw-yara .yara-code { flex: none; height: 300px; min-height: 200px; }
+.tw-yara .yara-code { flex: none; height: 250px; min-height: 200px; }
+.tw-yara .yara-cuckoo { flex: none; height: 96px; min-height: 64px; }
 .tw-filesystem .fs-parts { max-height: 150px; overflow: auto; }
 .tw-filesystem .tw-item.muted .tw-text { text-decoration: line-through; }
+.tw-filesystem .fsj-summary { font-size: 12px; }
+.tw-filesystem .fsj-summary summary { cursor: pointer; color: var(--muted); }
+.tw-filesystem .fsj-summary .tw-grid, .tw-filesystem .fsj-fields { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); font-size: 12px; padding: 4px 2px; }
+.tw-filesystem .fsj-summary .tw-grid { grid-template-columns: max-content minmax(0, 1fr); }
+.tw-filesystem .fsj-fields code, .tw-filesystem .fsj-summary code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw-calc td { font-size: 13px; }
 .tw-calc th { white-space: nowrap; width: 9em; }
 .tw-calc tr { cursor: copy; }

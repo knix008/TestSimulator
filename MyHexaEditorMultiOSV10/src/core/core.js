@@ -9,7 +9,7 @@ import { invoke, isDesktop } from '../platform/native.js';
 
 /** Methods that can take long on a big document (they get a progress popup after a short delay). */
 export const LONG_METHODS = new Set(['search', 'findAll', 'replaceAll', 'hash', 'stats', 'strings', 'carve', 'template', 'disasm', 'export', 'import', 'compare',
-  'operation', 'transform', 'fill', 'yara', 'fsPartitions', 'fsInfo', 'fsList', 'fsFile', 'fsRead', 'detect', 'extract', 'slice', 'replace', 'gotoHistory']);
+  'operation', 'transform', 'fill', 'yara', 'fsPartitions', 'fsInfo', 'fsList', 'fsFile', 'fsRead', 'fsJournal', 'fsJournalInode', 'fsSnapshots', 'fsSnapshotOpen', 'detect', 'extract', 'slice', 'replace', 'gotoHistory']);
 
 let worker = null;
 let loading = null;

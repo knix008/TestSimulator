@@ -18,6 +18,7 @@
 //! | `disasm` | disassembler: x86 (16/32/64) and ARM (32, Thumb, 64) |
 //! | `export` | hex dumps, source-code arrays, Base64, Intel HEX, Motorola S-record…; and importing them |
 //! | `calc` | the calculator / base converter |
+//! | `authenticode` | PE signatures verified offline: image digest, signer, certificate chain, timestamps |
 //! | `codec` | text encodings used by search and export |
 //! | `engine` | JSON dispatch: documents by id and every method above |
 pub mod source;
@@ -38,6 +39,7 @@ pub mod export;
 pub mod calc;
 pub mod fsys;
 pub mod yara;
+pub mod authenticode;
 pub mod patch;
 pub mod demangle;
 pub mod engine;
