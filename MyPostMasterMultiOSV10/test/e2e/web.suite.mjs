@@ -1,0 +1,575 @@
+// The web E2E suite: the real app in headless Edge against the local test servers (test/servers, started by
+// scripts/test.mjs; their URLs are window.__urls in the page). Every case starts from a reset app; a case fails when it
+// throws or when the page logged an error while it ran. `commandCases` then runs every command once.
+import { sleep } from './cdp.mjs';
+
+export const sleepFor = sleep;
+export const COMMAND_HELPER = '1';
+const R = (app, body, timeout) => app.run(`const U = window.__urls; ${body}`, timeout);
+const ok = (cond, message) => { if (!cond) throw new Error(message); };
+
+export const cases = [
+  // ── shell
+  {
+    group: 'Shell', name: 'Start page shows actions, samples, recent and tools; no raw text keys or missing icons',
+    run: async (app) => {
+      const r = await R(app, `await T.reset(); const keys = T.rawKeys(document.querySelector('#start-page')); return { cards: document.querySelectorAll('.start-card').length, samples: document.querySelectorAll('[data-start="sample"]').length, keys, missing: [...(globalThis.__missingIcons ?? [])] };`);
+      ok(r.cards >= 4, `cards ${r.cards}`);
+      ok(r.samples >= 4, `samples ${r.samples}`);
+      ok(!r.keys.length, `untranslated: ${r.keys.join(', ')}`);
+      ok(!r.missing.length, `missing icons: ${r.missing.join(', ')}`);
+    },
+  },
+  {
+    group: 'Shell', name: 'Main window: sidebar sections, panels, menus and toolbar have no raw text keys',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); A.app.newRequestTab('http'); const out = [];
+        for (const s of ['collections', 'environments', 'history', 'apis', 'mocks', 'monitors', 'flows', 'captures']) { A.app.updateSettings({ sidebarSection: s, showLeftPanel: true }); await T.frames(2); out.push(...T.rawKeys(document.querySelector('#left-panel'))); }
+        for (const p of ['docs', 'code', 'info', 'variables']) { A.app.showRightTab(p); await T.sleep(150); out.push(...T.rawKeys(document.querySelector('#right-panel'))); }
+        for (const b of ['console', 'messages', 'tests', 'info']) { A.app.showBottomTab(b); await T.frames(2); out.push(...T.rawKeys(document.querySelector('#bottom-panel'))); }
+        out.push(...T.rawKeys(document.querySelector('#toolbar')), ...T.rawKeys(document.querySelector('#menubar')), ...T.rawKeys(document.querySelector('#statusbar')), ...T.rawKeys(T.pane()));
+        for (const part of ['params', 'auth', 'headers', 'body', 'scripts', 'settings']) { T.press('[data-rq-part="' + part + '"]', T.pane()); await T.frames(2); out.push(...T.rawKeys(T.pane())); }
+        return { keys: [...new Set(out)], missing: [...(globalThis.__missingIcons ?? [])] };`);
+      ok(!r.keys.length, `untranslated: ${r.keys.join(', ')}`);
+      ok(!r.missing.length, `missing icons: ${r.missing.join(', ')}`);
+    },
+  },
+  // ── requests
+  {
+    group: 'Request', name: 'New request: GET to the local server shows status, time, size and the JSON body',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/get?hello=world'); const res = await T.send(); const pretty = T.q('.body-view .cm-content')?.textContent ?? '';
+        return { status: res.response.status, meta: T.q('.resp-meta').textContent, pretty: pretty.includes('"hello"'), error: res.error };`);
+      ok(r.status === 200, `status ${r.status} ${JSON.stringify(r.error)}`);
+      ok(/200/.test(r.meta) && /ms/.test(r.meta), `meta ${r.meta}`);
+      ok(r.pretty, 'body not shown');
+    },
+  },
+  {
+    group: 'Request', name: 'Query params table and URL stay in sync; path variables follow :segments',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/anything/:id?a=1&b=2'); T.press('[data-rq-part="params"]', T.pane()); await T.frames(2);
+        const keys = T.qa('[data-kv-query] input[data-kv="key"]').map((i) => i.value).filter(Boolean);
+        const pathKeys = T.qa('[data-kv-path] input[data-kv="key"]').map((i) => i.value);
+        T.set(T.q('[data-kv-path] input[data-kv="value"]'), '42');
+        T.set(T.qa('[data-kv-query] input[data-kv="value"]')[1], 'changed');
+        await T.frames(2);
+        const url = T.code('[data-rq-url]').text;
+        const res = await T.send();
+        return { keys, pathKeys, url, echoed: JSON.parse(res.response.text).url };`);
+      ok(r.keys.join() === 'a,b', `keys ${r.keys}`);
+      ok(r.pathKeys.join() === 'id', `path ${r.pathKeys}`);
+      ok(r.url.endsWith('b=changed'), `url ${r.url}`);
+      ok(/\/anything\/42\?a=1&b=changed$/.test(r.echoed), `echoed ${r.echoed}`);
+    },
+  },
+  {
+    group: 'Request', name: 'Headers: custom headers are sent; auto headers are listed and can be switched off',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/headers'); T.press('[data-rq-part="headers"]', T.pane()); await T.frames(2);
+        T.set(T.q('[data-kv-headers] tr.kv-new input[data-kv="key"]'), 'X-Test'); await T.frames(1); T.set(T.q('[data-kv-headers] input[data-kv="value"]'), 'yes');
+        T.press('[data-rq-hidden]', T.pane()); await T.frames(2);
+        const auto = T.qa('.auto-headers [data-rq-sys]').map((x) => x.dataset.rqSys);
+        T.set(T.q('.auto-headers [data-rq-sys="postman-token"]'), false); await T.frames(1);
+        const res = await T.send(); const h = JSON.parse(res.response.text).headers;
+        return { auto, xtest: h['x-test'], token: h['postman-token'] ?? null, agent: h['user-agent'] ?? null };`);
+      ok(r.auto.includes('postman-token') && r.auto.includes('cache-control'), `auto ${r.auto}`);
+      ok(r.xtest === 'yes', `x-test ${r.xtest}`);
+      ok(r.token === null, `Postman-Token still sent: ${r.token}`);
+      ok(r.agent, 'User-Agent missing');
+    },
+  },
+  {
+    group: 'Request', name: 'Body modes: raw JSON with beautify, urlencoded, form-data and binary choices',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/post', 'POST'); T.press('[data-rq-part="body"]', T.pane()); await T.frames(2);
+        T.set(T.q('[data-rq-body-mode][value="raw"]'), true); await T.until(() => T.code('[data-body-main]'), 3000, 'raw editor');
+        T.set(T.q('[data-rq-raw-lang]'), 'json'); T.setCode('[data-body-main]', '{"a":1,"b":[1,2]}'); T.press('[data-rq-beautify]', T.pane()); await T.frames(2);
+        const pretty = T.code('[data-body-main]').text;
+        let res = await T.send(); const raw = JSON.parse(res.response.text).json;
+        T.set(T.q('[data-rq-body-mode][value="urlencoded"]'), true); await T.frames(2);
+        T.set(T.q('[data-body-main] tr.kv-new input[data-kv="key"]'), 'k'); await T.frames(1); T.set(T.q('[data-body-main] input[data-kv="value"]'), 'v 1');
+        res = await T.send(); const form = JSON.parse(res.response.text).form;
+        T.set(T.q('[data-rq-body-mode][value="formdata"]'), true); await T.frames(2);
+        const formdataTypes = T.qa('[data-body-main] select[data-kv="type"] option').map((o) => o.value);
+        T.set(T.q('[data-body-main] tr.kv-new input[data-kv="key"]'), 'f'); await T.frames(1); T.set(T.q('[data-body-main] input[data-kv="value"]'), 'fv');
+        res = await T.send(); const multi = JSON.parse(res.response.text).form;
+        T.set(T.q('[data-rq-body-mode][value="file"]'), true); await T.frames(2);
+        return { pretty, raw, form, multi, formdataTypes, binary: Boolean(T.q('[data-rq-binary]')) };`);
+      ok(r.pretty.includes('\n  "a": 1'), `beautify ${r.pretty}`);
+      ok(r.raw?.b?.length === 2, 'raw JSON not echoed');
+      ok(r.form?.k === 'v 1', `urlencoded ${JSON.stringify(r.form)}`);
+      ok(r.multi?.f === 'fv', `form-data ${JSON.stringify(r.multi)}`);
+      ok(r.formdataTypes.includes('file') && r.binary, 'file choices missing');
+    },
+  },
+  {
+    group: 'Request', name: 'Authorization: every auth type draws its form; Basic and Bearer reach the server',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/basic-auth/u/p'); T.press('[data-rq-part="auth"]', T.pane()); await T.frames(2);
+        const types = T.qa('[data-rq-auth-type] option').map((o) => o.value); const drawn = {};
+        for (const ty of types) { T.set(T.q('[data-rq-auth-type]'), ty); await T.frames(1); drawn[ty] = T.qa('[data-auth-form] [data-auth]').length; }
+        T.set(T.q('[data-rq-auth-type]'), 'basic'); await T.frames(1);
+        T.set(T.q('[data-auth="username"]'), 'u'); T.set(T.q('[data-auth="password"]'), 'p');
+        const basic = JSON.parse((await T.send()).response.text);
+        T.setCode('[data-rq-url]', U.http + '/bearer'); T.set(T.q('[data-rq-auth-type]'), 'bearer'); await T.frames(1); T.set(T.q('[data-auth="token"]'), 'tok123');
+        const bearer = JSON.parse((await T.send()).response.text);
+        return { types, drawn, basic, bearer };`);
+      for (const ty of ['inherit', 'noauth', 'basic', 'bearer', 'jwt', 'digest', 'oauth1', 'oauth2', 'hawk', 'awsv4', 'ntlm', 'apikey', 'edgegrid', 'asap']) ok(r.types.includes(ty), `auth type ${ty} missing`);
+      for (const ty of ['basic', 'bearer', 'jwt', 'digest', 'oauth1', 'oauth2', 'hawk', 'awsv4', 'ntlm', 'apikey', 'edgegrid', 'asap']) ok(r.drawn[ty] > 0, `${ty} draws no fields`);
+      ok(r.basic.authenticated === true, `basic ${JSON.stringify(r.basic)}`);
+      ok(r.bearer.token === 'tok123', `bearer ${JSON.stringify(r.bearer)}`);
+    },
+  },
+  {
+    group: 'Request', name: 'OAuth 2.0 client credentials: Get New Access Token stores the token and uses it',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/bearer'); T.press('[data-rq-part="auth"]', T.pane()); await T.frames(2);
+        T.set(T.q('[data-rq-auth-type]'), 'oauth2'); await T.frames(2);
+        T.set(T.q('[data-auth="grant_type"]'), 'client_credentials'); await T.frames(2);
+        T.set(T.q('[data-auth="accessTokenUrl"]'), U.oauth2.token); T.set(T.q('[data-auth="clientId"]'), U.oauth2.clientId); T.set(T.q('[data-auth="clientSecret"]'), U.oauth2.clientSecret);
+        const before = A.workspace.state.tokens.length;
+        T.press('[data-auth-act="oauth2-get"]', T.pane());
+        await T.until(() => A.workspace.state.tokens.length > before, 10000, 'token');
+        await T.frames(2);
+        const res = JSON.parse((await T.send()).response.text);
+        return { token: A.workspace.state.tokens[0].accessToken, res };`);
+      ok(r.token && r.res.token === r.token && r.res.known, `token not used: ${JSON.stringify(r.res)}`);
+    },
+  },
+  {
+    group: 'Request', name: 'Scripts: snippets insert code, tests run and show in Test Results and the bottom panel',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/get'); T.press('[data-rq-part="scripts"]', T.pane()); await T.frames(2);
+        T.press('[data-rq-script="test"]', T.pane()); await T.frames(2);
+        const snippets = T.qa('[data-rq-snippet]').length; T.press('[data-rq-snippet="0"]', T.pane()); await T.frames(2);
+        T.code('.script-host').setText('pm.test("ok", () => pm.response.to.have.status(200));\\npm.test("bad", () => pm.expect(1).to.eql(2));\\nconsole.log("from-script");');
+        T.press('[data-rq-script="prerequest"]', T.pane()); await T.frames(2);
+        T.code('.script-host').setText('pm.variables.set("x", 1);');
+        const res = await T.send(); T.press('[data-resp-part="tests"]', T.pane()); await T.frames(2);
+        A.app.showBottomTab('tests'); await T.frames(2);
+        return { snippets, tests: res.tests.map((t) => [t.name, t.passed]), rows: T.qa('.test-row').length, bottom: document.querySelectorAll('#bottom-panel .test-row').length, log: A.state.console.some((e) => e.text === 'from-script') };`);
+      ok(r.snippets > 10, `snippets ${r.snippets}`);
+      ok(JSON.stringify(r.tests) === JSON.stringify([['ok', true], ['bad', false]]), `tests ${JSON.stringify(r.tests)}`);
+      ok(r.rows >= 2 && r.bottom >= 2, `rows ${r.rows}/${r.bottom}`);
+      ok(r.log, 'console.log not in the console');
+    },
+  },
+  {
+    group: 'Response', name: 'Response views: pretty, raw, preview, JSONPath and XPath filters, headers, cookies, timeline',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/cookies/set?flavor=choc'); await T.send();
+        T.press('[data-resp-part="cookies"]', T.pane()); await T.frames(2); const cookies = T.qa('.cookies tbody tr').length + T.qa('.resp-body .empty-hint').length;
+        T.press('[data-resp-part="headers"]', T.pane()); await T.frames(2); const headers = T.qa('.resp-body .kv-table tr').length;
+        T.press('[data-resp-part="timeline"]', T.pane()); await T.frames(2); const timeline = T.qa('.tl-row').length;
+        T.setCode('[data-rq-url]', U.http + '/json'); await T.send(); T.press('[data-resp-part="body"]', T.pane()); await T.frames(2);
+        T.press('[data-resp-mode="raw"]', T.pane()); await T.frames(2); const raw = Boolean(T.code('[data-body-view]'));
+        T.press('[data-resp-mode="pretty"]', T.pane()); await T.frames(2);
+        const f = T.q('[data-resp-filter]'); f.value = '$..*'; f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await T.sleep(300);
+        const filtered = T.code('[data-body-view]')?.text ?? '';
+        T.setCode('[data-rq-url]', U.http + '/xml'); await T.send(); await T.frames(2);
+        const x = T.q('[data-resp-filter]'); x.value = '//slide/title'; x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await T.sleep(200);
+        const xpath = T.code('[data-body-view]')?.text ?? '';
+        T.press('[data-resp-mode="preview"]', T.pane()); await T.frames(2);
+        return { cookies, headers, timeline, raw, filtered: filtered.startsWith('['), xpath, preview: Boolean(T.q('.preview-frame')) };`);
+      ok(r.cookies >= 1, `cookies ${r.cookies}`);
+      ok(r.headers >= 3, `headers ${r.headers}`);
+      ok(r.timeline === 6, `timeline ${r.timeline}`);
+      ok(r.raw && r.filtered, 'raw/JSONPath failed');
+      ok(/Wake up/.test(r.xpath) && /Overview/.test(r.xpath), `xpath ${r.xpath}`);
+      ok(r.preview, 'no preview');
+    },
+  },
+  {
+    group: 'Response', name: 'Visualizer renders a pm.visualizer template; binary image previews',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/get?a=1&b=2'); T.press('[data-rq-part="scripts"]', T.pane()); await T.frames(2); T.press('[data-rq-script="test"]', T.pane()); await T.frames(2);
+        T.code('.script-host').setText('pm.visualizer.set("<ul>{{#each args}}<li>{{@key}}={{this}}</li>{{/each}}</ul>", pm.response.json());');
+        await T.send(); T.press('[data-resp-mode="visualize"]', T.pane());
+        const html = await T.until(() => T.q('.visualizer')?.srcdoc, 5000, 'visualizer');
+        T.setCode('[data-rq-url]', U.http + '/image/png'); await T.send(); T.press('[data-resp-mode="pretty"]', T.pane()); await T.frames(2);
+        return { html, img: Boolean(T.q('.img-preview img')) };`);
+      ok(/<li>a=1<\/li>/.test(r.html), 'visualizer html');
+      ok(r.img, 'image preview');
+    },
+  },
+  {
+    group: 'Collections', name: 'Save request into a new collection, rename, duplicate, delete and restore',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const t = await T.newRequest(U.http + '/get?saved=1');
+        const c = A.app.newCollection('E2E'); A.workspace.addCollection(c); const id = c.info._postman_id;
+        const p = A.app.saveTab(t); await T.popupReady('form'); T.fill('form', '[data-tw-field="name"]', 'Saved one'); T.fill('form', '[data-tw-field="target"]', id); T.click('form', '[data-tw-act="form-ok"]'); await p;
+        const saved = A.workspace.collection(id).item[0];
+        A.app.duplicateNode(id, saved.id);
+        const count = A.workspace.collection(id).item.length;
+        await A.app.deleteNode(id, A.workspace.collection(id).item[1].id).catch(() => {});
+        return { name: saved?.name, ref: t.ref.itemId === saved?.id, count };`);
+      ok(r.name === 'Saved one' && r.ref, `saved ${JSON.stringify(r)}`);
+      ok(r.count === 2, `duplicate ${r.count}`);
+      const del = await R(app, `const c = A.workspace.state.collections.find((x) => x.info.name === 'E2E'); const p = A.app.deleteNode(c.info._postman_id, c.item[1].id); await T.popupReady('confirm'); T.click('confirm', '[data-value="delete"]'); await p; const n = c.item.length; await A.run('restoreTrash'); return [n, c.item.length];`);
+      ok(del[0] === 1 && del[1] === 2, `delete/restore ${del}`);
+    },
+  },
+  {
+    group: 'Collections', name: 'Folders, drag-and-drop move, collection auth, scripts and variables apply to requests',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('Tree'); c.variable = [{ key: 'base', value: U.http }]; c.auth = { type: 'bearer', bearer: [{ key: 'token', value: 'col-token' }] };
+        c.event = [{ listen: 'prerequest', script: { type: 'text/javascript', exec: ['pm.variables.set("fromCol", "yes");'] } }];
+        A.workspace.addCollection(c); const id = c.info._postman_id;
+        const folder = A.app.addFolderTo(id, null); await T.popupReady('prompt').catch(() => {}); await A.popups.closeAll(); for (const el of document.querySelectorAll('.web-popup')) el.remove(); A.popups.frames.clear();
+        const req = A.app.newRequest({ name: 'Inner', url: '{{base}}/bearer?x={{fromCol}}' }); A.app.insertItem(c, req); A.workspace.changed('collections', id);
+        const svc = window.__mypm.app;
+        svc.moveNode({ id: req.id, col: id, kind: 'request' }, { id: folder.id, col: id, kind: 'folder' }, 'into');
+        const moved = folder.item?.some((x) => x.id === req.id);
+        svc.openItem(id, req.id, { preview: false }); await T.frames(3);
+        const res = await T.send(); const j = JSON.parse(res.response.text);
+        svc.openCollection(id); await T.frames(2); const parts = T.qa('[data-col-part]').map((b) => b.dataset.colPart);
+        return { moved, token: j.token, parts };`);
+      ok(r.moved, 'drag-and-drop move');
+      ok(r.token === 'col-token', `collection auth ${r.token}`);
+      ok(r.parts.join() === 'overview,auth,scripts,variables,runs', `parts ${r.parts}`);
+    },
+  },
+  {
+    group: 'Collections', name: 'Save the response as an example and open the example tab',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('Ex'); const req = A.app.newRequest({ name: 'R', url: U.http + '/json' }); A.app.insertItem(c, req); A.workspace.addCollection(c);
+        A.app.openItem(c.info._postman_id, req.id, { preview: false }); await T.frames(2); await T.send();
+        const p = A.services().saveExample(T.tab()); await T.popupReady('prompt'); const d = T.popupDoc('prompt'); const input = d.querySelector('input'); input.value = 'json ok'; input.dispatchEvent(new Event('input', { bubbles: true })); d.querySelector('[data-action="prompt-apply"]').click(); await p;
+        const ex = req.response[0]; A.app.openExample(c.info._postman_id, req.id, ex.id); await T.frames(2);
+        return { name: ex.name, code: ex.code, tab: T.tab().kind };`);
+      ok(r.name === 'json ok' && r.code === 200 && r.tab === 'example', JSON.stringify(r));
+    },
+  },
+  // ── variables and environments
+  {
+    group: 'Variables', name: 'Environments: create, initial vs current values, activate from the picker, persist and reset',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const env = A.workspace.addEnvironment({ id: 'e2eenv' + Date.now(), name: 'E2E env', values: [{ key: 'host', value: U.http, type: 'default', enabled: true }, { key: 'who', value: 'init', type: 'default', enabled: true }], _postman_variable_scope: 'environment' });
+        A.app.openEnvironment(env.id); await T.frames(2);
+        const cells = T.qa('[data-env-table] input[data-kv="value"]'); T.set(cells[1], 'current'); await T.frames(1);
+        T.set(document.querySelector('[data-env-select]'), env.id); await T.frames(1);
+        await T.newRequest('{{host}}/get?who={{who}}'); const res = JSON.parse((await T.send()).response.text);
+        A.app.openEnvironment(env.id); await T.frames(2); T.press('[data-env-persist]', T.pane()); await T.frames(1);
+        const initial = env.values.find((v) => v.key === 'who').value;
+        A.workspace.setCurrentValue(env.id, 'who', 'temp'); T.press('[data-env-reset]', T.pane()); await T.frames(1);
+        return { who: res.args.who, active: A.workspace.state.meta.activeEnvironment === env.id, initial, after: A.workspace.currentValue(env.id, 'who', env.values.find((v) => v.key === 'who').value) };`);
+      ok(r.who === 'current', `current value not used: ${r.who}`);
+      ok(r.active, 'not active');
+      ok(r.initial === 'current', `persist ${r.initial}`);
+      ok(r.after === 'current', `reset ${r.after}`);
+    },
+  },
+  {
+    group: 'Variables', name: '{{variables}}: green/red marks, hover value, completion after {{, Variables panel edits current values',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); A.workspace.state.globals.values.push({ key: 'gvar', value: 'gval', enabled: true }); A.workspace.changed('globals');
+        await T.newRequest(U.http + '/get?a={{gvar}}&b={{nope}}'); await T.sleep(200);
+        const ok = T.qa('[data-rq-url] .cm-var-ok').length, bad = T.qa('[data-rq-url] .cm-var-bad').length;
+        const ed = T.code('[data-rq-url]'); ed.setText(''); ed.focus(); for (const ch of '{{gv') ed.view.dispatch(ed.view.state.replaceSelection(ch), { userEvent: 'input.type' }); await T.until(() => document.querySelector('.cm-tooltip-autocomplete li'), 3000, 'completion list');
+        const completion = [...document.querySelectorAll('.cm-tooltip-autocomplete li')].map((li) => li.textContent);
+        A.app.showRightTab('variables'); await T.sleep(300);
+        const input = document.querySelector('#right-panel [data-var-edit="globals"][data-key="gvar"]'); input.value = 'changed'; input.dispatchEvent(new Event('change', { bubbles: true }));
+        return { ok, bad, completion, current: A.workspace.currentValue('globals', 'gvar') };`);
+      ok(r.ok === 1 && r.bad === 1, `marks ${r.ok}/${r.bad}`);
+      ok(r.completion.some((x) => x.includes('gvar')), `completion ${r.completion}`);
+      ok(r.current === 'changed', `panel edit ${r.current}`);
+    },
+  },
+  {
+    group: 'Variables', name: 'Globals tab and the vault: secrets resolve through {{vault:key}}',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); A.app.openEnvironment('globals'); await T.frames(2); const globalsTab = T.tab().kind;
+        await A.workspace.saveVault([{ key: 'apikey', value: 'v-secret', enabled: true }], 'pw'); A.app.variablesChanged();
+        await T.newRequest(U.http + '/get?k={{vault:apikey}}'); const res = JSON.parse((await T.send()).response.text);
+        A.workspace.lockVault(); return { globalsTab, k: res.args.k };`);
+      ok(r.globalsTab === 'environment', 'globals tab');
+      ok(r.k === 'v-secret', `vault ${r.k}`);
+    },
+  },
+  {
+    group: 'History', name: 'History records sent requests and reopens them with their response',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); A.workspace.clearHistory(); await T.newRequest(U.http + '/get?h=1'); await T.send();
+        A.app.updateSettings({ sidebarSection: 'history', showLeftPanel: true }); await T.frames(2);
+        const rows = document.querySelectorAll('#left-panel [data-history]').length; const id = A.workspace.state.history[0].id;
+        await T.reset({ start: false }); A.app.openHistory(id); await T.frames(2);
+        return { rows, status: T.tab().result?.response?.status, url: T.code('[data-rq-url]').text };`);
+      ok(r.rows >= 1, 'no history rows');
+      ok(r.status === 200 && r.url.includes('/get?h=1'), JSON.stringify(r));
+    },
+  },
+  {
+    group: 'Code', name: 'Code snippet panel and window: cURL, JavaScript fetch, Python requests',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/post', 'POST'); A.app.showRightTab('code'); await T.until(() => document.querySelector('#right-panel [data-code-lang]'), 5000, 'code panel');
+        const langs = document.querySelectorAll('#right-panel [data-code-lang] option').length;
+        const out = {}; for (const v of ['curl|curl', 'javascript|fetch', 'python|requests']) { A.app.updateSettings({ codeLanguage: v.split('|')[0], codeVariant: v.split('|')[1] }); await T.sleep(250); out[v] = document.querySelector('#right-panel [data-code-view]')?.__code?.text ?? ''; }
+        await A.run('codeWindow'); await T.popupReady('code'); await T.until(() => T.popupDoc('code').querySelector('.code-out'), 5000, 'code window');
+        return { langs, out, win: T.popupDoc('code').querySelector('.code-out').textContent.length };`);
+      ok(r.langs >= 30, `languages ${r.langs}`);
+      ok(/curl/.test(r.out['curl|curl']) && /fetch\(/.test(r.out['javascript|fetch']) && /requests/.test(r.out['python|requests']), JSON.stringify(r.out).slice(0, 300));
+      ok(r.win > 10, 'code window empty');
+    },
+  },
+  // ── runner
+  {
+    group: 'Runner', name: 'Collection runner: iterations, data rows, results by iteration, export',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('Run me'); const req = A.app.newRequest({ name: 'Echo', url: U.http + '/get?n={{n}}' });
+        req.event = [{ listen: 'test', script: { type: 'text/javascript', exec: ['pm.test("n echoed", () => pm.expect(pm.response.json().args.n).to.eql(String(pm.iterationData.get("n"))));'] } }];
+        A.app.insertItem(c, req); A.workspace.addCollection(c);
+        const tab = A.services().openRunner({ collectionId: c.info._postman_id }); await T.frames(2);
+        tab.config.data = [{ n: 1 }, { n: 2 }, { n: 3 }]; tab.config.iterations = 3; tab.view.redraw(); await T.frames(2);
+        T.press('[data-run-go]', T.pane());
+        await T.until(() => tab.run?.status === 'finished', 20000, 'run finished');
+        await T.sleep(200);
+        return { stats: tab.run.stats, rows: T.qa('.run-row').length, saved: A.workspace.state.runs[0].name };`);
+      ok(r.stats.requests === 3 && r.stats.passed === 3 && r.stats.failed === 0, JSON.stringify(r.stats));
+      ok(r.rows === 3 && r.saved === 'Run me', JSON.stringify(r));
+    },
+  },
+  {
+    group: 'Runner', name: 'Performance test: virtual users produce throughput, percentiles and a chart',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('Load'); A.app.insertItem(c, A.app.newRequest({ name: 'Get', url: U.http + '/get' })); A.workspace.addCollection(c);
+        const tab = A.services().openRunner({ collectionId: c.info._postman_id, performance: true }); await T.frames(2);
+        tab.config.users = 3; tab.config.durationSec = 3; tab.view.redraw(); await T.frames(2); T.press('[data-run-go]', T.pane());
+        await T.until(() => tab.run?.status === 'finished', 20000, 'load finished'); await T.frames(2);
+        return { total: tab.run.stats.total, p90: tab.run.stats.p90, chart: Boolean(T.q('[data-perf-chart]')) };`, 40000);
+      ok(r.total >= 3 && r.p90 > 0 && r.chart, JSON.stringify(r));
+    },
+  },
+  // ── import / export
+  {
+    group: 'Import', name: 'Import a Postman collection, an OpenAPI definition and a cURL command; export v2.1 and OpenAPI',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const before = A.workspace.state.collections.length;
+        await A.services().importText(JSON.stringify({ info: { name: 'Imported PM', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' }, item: [{ name: 'One', request: { method: 'GET', url: 'https://x.test/one' } }] }), 'pm.json');
+        await A.services().importText('openapi: 3.0.0\\ninfo: { title: Imported API, version: "1" }\\npaths:\\n  /pets:\\n    get: { summary: List pets, responses: { "200": { description: ok } } }\\n', 'api.yaml');
+        await A.services().importText("curl -X POST 'https://x.test/c' -H 'X-A: 1' --data-raw '{\\"a\\":1}'", 'cmd.sh');
+        const cols = A.workspace.state.collections.slice(before).map((c) => c.info.name);
+        const lib = await A.services().convert(); const pm = lib.exportCollection(A.workspace.state.collections[before], 'v2.1'); const oas = lib.exportOpenApi(A.workspace.state.collections[before + 1], { version: '3.0.3', format: 'yaml' });
+        await A.run('import'); await T.popupReady('import'); const modes = [...T.popupDoc('import').querySelectorAll('[data-tw-set="mode"]')].length;
+        return { cols, pmSchema: pm.info.schema, oas: oas.includes('/pets'), modes };`);
+      ok(r.cols.length === 3 && r.cols[0] === 'Imported PM' && /Imported API/.test(r.cols[1]), `imported ${r.cols}`);
+      ok(/v2\.1/.test(r.pmSchema) && r.oas, 'export');
+      ok(r.modes === 4, `import window modes ${r.modes}`);
+    },
+  },
+  {
+    group: 'Import', name: 'Export window offers collections, environments and the dump in every format',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await A.run('export'); await T.popupReady('export'); await T.until(() => T.popupDoc('export').querySelector('[data-tw="what"]'), 5000, 'export');
+        const what = [...T.popupDoc('export').querySelectorAll('[data-tw="what"] option')].map((o) => o.value); const formats = [...T.popupDoc('export').querySelectorAll('[data-tw="format"] option')].map((o) => o.value); return { what, formats };`);
+      ok(r.what.includes('dump') && r.what.includes('env:globals'), `what ${r.what}`);
+      ok(['v2.1', 'v2.0', 'openapi3', 'openapi31', 'curl', 'har'].every((f) => r.formats.includes(f)), `formats ${r.formats}`);
+    },
+  },
+  // ── mocks, monitors, APIs, flows, docs
+  {
+    group: 'Mocks', name: 'Mock server (in the browser) answers with saved examples; unknown paths get 404',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('Mocked'); const req = A.app.newRequest({ name: 'User', url: '{{mockUrl}}/users/:id' });
+        req.response = [A.app.exampleFrom('ok', req.request, { status: 200, statusText: 'OK', headers: [['Content-Type', 'application/json']], text: '{"name":"Ada"}' })];
+        A.app.insertItem(c, req); A.workspace.addCollection(c);
+        const mock = { id: 'mock' + Date.now().toString(36), name: 'M', collectionId: c.info._postman_id, environmentId: null, port: 0, delayMs: 0, cors: true, saveUrl: true, log: [] };
+        A.workspace.state.mocks.push(mock); await A.services().startMock(mock);
+        const t = await T.newRequest(mock.url + '/users/9'); const hit = await T.send(); const miss = (T.setCode('[data-rq-url]', mock.url + '/nothing'), await T.send());
+        A.app.openSimple('mock', mock.id); await T.frames(2);
+        return { url: mock.url, hit: hit.response.text, miss: miss.response.status, log: mock.log.length, view: T.tab().kind };`);
+      ok(r.hit === '{"name":"Ada"}' && r.miss === 404 && r.log === 2 && r.view === 'mock', JSON.stringify(r));
+    },
+  },
+  {
+    group: 'Monitors', name: 'Monitor runs a collection on demand and keeps its history',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('Watched'); A.app.insertItem(c, A.app.newRequest({ name: 'G', url: U.http + '/get' })); A.workspace.addCollection(c);
+        const mon = { id: 'mon' + Date.now().toString(36), name: 'Mon', collectionId: c.info._postman_id, environmentId: null, intervalMin: 60, enabled: true, runs: [] }; A.workspace.state.monitors.push(mon);
+        A.app.openSimple('monitor', mon.id); await T.frames(2); T.press('[data-mon-run]', T.pane());
+        await T.until(() => mon.runs.length === 1, 15000, 'monitor run'); await T.frames(2);
+        return { stats: mon.runs[0].stats, bars: T.qa('.mon-bar').length };`);
+      ok(r.stats.requests === 1 && r.stats.errors === 0 && r.bars === 1, JSON.stringify(r));
+    },
+  },
+  {
+    group: 'APIs', name: 'API definition: outline, validation and Generate collection',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const { API_TEMPLATES } = await import('/src/app/services.js'); const api = { id: 'api' + Date.now().toString(36), name: 'Pets', format: 'openapi3', text: API_TEMPLATES.openapi3, collections: [] };
+        A.workspace.state.apis.push(api); A.app.openSimple('api', api.id); await T.until(() => T.q('.api-outline .list-row'), 5000, 'outline');
+        const ops = T.qa('.api-outline .list-row').length; const before = A.workspace.state.collections.length; T.press('[data-api-gen]', T.pane());
+        await T.until(() => A.workspace.state.collections.length > before, 5000, 'generated');
+        return { ops, linked: api.collections.length, requests: A.app.allRequests(A.workspace.state.collections.at(-1)).length };`);
+      ok(r.ops >= 3 && r.linked === 1 && r.requests >= 3, JSON.stringify(r));
+    },
+  },
+  {
+    group: 'Flows', name: 'Flow runs request, condition, set variable and log blocks in order',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('FlowCol'); const req = A.app.newRequest({ name: 'J', url: U.http + '/json' }); A.app.insertItem(c, req); A.workspace.addCollection(c);
+        const flow = { id: 'fl' + Date.now().toString(36), name: 'F', blocks: [{ id: 'b0', type: 'start' }, { id: 'b1', type: 'request', ref: c.info._postman_id + '|' + req.id }, { id: 'b2', type: 'condition', expr: 'response.code === 200', otherwise: 'stop' }, { id: 'b3', type: 'setVar', scope: 'flow', key: 'v', value: '{{response.code}}' }, { id: 'b4', type: 'log', text: 'code={{flow.v}}' }] };
+        A.workspace.state.flows.push(flow); A.app.openSimple('flow', flow.id); await T.frames(2); T.press('[data-fl-run]', T.pane());
+        await T.until(() => T.tab().flowLog?.some((l) => l.includes('code=200')), 10000, 'flow log');
+        return { ok: T.qa('.fl-block.ok').length };`);
+      ok(r.ok === 5, `blocks ok ${r.ok} (start, request, condition, set variable, log)`);
+    },
+  },
+  {
+    group: 'Docs', name: 'Generated documentation lists every request with cURL and exports HTML',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.workspace.state.collections.find((x) => /Postman Echo/.test(x.info.name)); A.services().openDocs(c.info._postman_id); await T.frames(2);
+        const html = T.q('.docs-frame').srcdoc; return { reqs: (html.match(/class="req"/g) ?? []).length, all: A.app.allRequests(c).length, curl: html.includes('curl -X') };`);
+      ok(r.reqs === r.all && r.curl, JSON.stringify(r));
+    },
+  },
+  {
+    group: 'GraphQL', name: 'GraphQL: fetch the schema, explorer builds a query, the query runs',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const t = A.app.newRequestTab('graphql'); await T.until(() => T.q('[data-rq-url] .cm-content'), 5000, 'url'); T.setCode('[data-rq-url]', U.graphql); T.press('[data-rq-part="body"]', T.pane()); await T.frames(2);
+        T.press('[data-rq-gql-schema]', T.pane()); await T.until(() => t.gqlSchema, 10000, 'schema'); await T.until(() => T.q('[data-gql-add]'), 5000, 'explorer');
+        T.q('[data-gql-add]').click(); await T.sleep(400);
+        const query = t.draft.request.body.graphql.query; const res = await T.send(); return { query, data: JSON.parse(res.response.text).data !== undefined };`);
+      ok(r.query.trim().length > 5 && r.data, JSON.stringify(r));
+    },
+  },
+  // ── real-time
+  {
+    group: 'Real-time', name: 'WebSocket: connect, send text and JSON, receive the echo, disconnect',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const t = A.app.newRequestTab('websocket'); await T.until(() => T.q('[data-rt-url] .cm-content'), 5000, 'url'); T.setCode('[data-rt-url]', U.ws);
+        T.press('[data-rt-go]', T.pane()); await T.until(() => t.connected, 8000, 'connected');
+        T.code('.rt-msg').setText('hello ws'); T.press('[data-rt-send]', T.pane()); await T.until(() => t.log.some((e) => e.dir === 'in' && e.data === 'hello ws'), 5000, 'echo');
+        T.press('[data-rt-go]', T.pane()); await T.until(() => !t.connected, 5000, 'closed'); return { n: t.log.length };`);
+      ok(r.n >= 3, `log ${r.n}`);
+    },
+  },
+  {
+    group: 'Real-time', name: 'Socket.IO: connect, emit with acknowledgement, events logged',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const t = A.app.newRequestTab('socketio'); await T.until(() => T.q('[data-rt-url] .cm-content'), 5000, 'url'); T.setCode('[data-rt-url]', U.socketio);
+        T.press('[data-rt-go]', T.pane()); await T.until(() => t.connected, 8000, 'connected');
+        const ev = T.q('[data-rt-event]'); ev.value = 'echo'; ev.dispatchEvent(new Event('input', { bubbles: true })); T.set(T.q('[data-rt-ack]'), true);
+        T.code('.rt-msg').setText('ping'); T.press('[data-rt-send]', T.pane()); await T.until(() => t.log.some((e) => e.dir === 'in'), 6000, 'incoming');
+        T.press('[data-rt-go]', T.pane()); return { log: t.log.map((e) => e.dir + ':' + (e.event ?? '') ) };`);
+      ok(r.log.some((x) => x.startsWith('in:')), `log ${r.log}`);
+    },
+  },
+  {
+    group: 'Real-time', name: 'Server-Sent Events stream into the message log',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const t = A.app.newRequestTab('sse'); await T.until(() => T.q('[data-rt-url] .cm-content'), 5000, 'url'); T.setCode('[data-rt-url]', U.http + '/sse?count=3');
+        T.press('[data-rt-go]', T.pane()); await T.until(() => t.log.filter((e) => e.dir === 'in').length >= 3, 8000, 'events'); return { n: t.log.filter((e) => e.dir === 'in').length };`);
+      ok(r.n >= 3, `events ${r.n}`);
+    },
+  },
+  {
+    group: 'Real-time', name: 'MQTT over WebSocket: subscribe, publish and receive the message',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const t = A.app.newRequestTab('mqtt'); await T.until(() => T.q('[data-rt-url] .cm-content'), 5000, 'url'); T.setCode('[data-rt-url]', U.mqttWs);
+        t.draft.mypm.topics = [{ topic: 'e2e/#', qos: 1, enabled: true }];
+        T.press('[data-rt-go]', T.pane()); await T.until(() => t.connected, 8000, 'connected'); await T.until(() => t.draft.mypm.topics[0].subscribed, 5000, 'subscribed');
+        t.pub = { topic: 'e2e/x', qos: 1, retain: false }; t.part = 'publish'; T.press('[data-rt-tab="publish"]', T.pane()); await T.frames(2);
+        T.code('.rt-msg').setText('{"m":1}'); T.press('[data-rt-send]', T.pane());
+        await T.until(() => t.log.some((e) => e.dir === 'in' && e.topic === 'e2e/x'), 6000, 'received'); T.press('[data-rt-go]', T.pane()); return 1;`);
+      ok(r === 1, 'mqtt');
+    },
+  },
+  {
+    group: 'Real-time', name: 'gRPC-Web: schema from .proto text, unary call answered',
+    run: async (app) => {
+      const proto = await import('node:fs').then((fs) => fs.readFileSync(new URL('../servers/echo.proto', import.meta.url), 'utf8'));
+      const r = await R(app, `await T.reset({ start: false }); const t = A.app.newRequestTab('grpc'); await T.until(() => T.q('[data-rt-url] .cm-content'), 5000, 'url'); T.setCode('[data-rt-url]', U.grpcWeb);
+        t.draft.mypm.proto = { source: 'file', text: ${JSON.stringify(proto)} }; t.part = 'schema'; T.press('[data-rt-tab="schema"]', T.pane()); await T.frames(2); T.press('[data-rt-load-schema]', T.pane());
+        await T.until(() => t.grpcSchema, 5000, 'schema'); const methods = t.grpcSchema.services().flatMap((s) => s.methods.map((m) => m.kind + ':' + m.name));
+        const unary = t.grpcSchema.services().flatMap((s) => s.methods.map((m) => [s.name, m])).find(([, m]) => m.kind === 'unary'); t.draft.mypm.service = unary[0]; t.draft.mypm.method = unary[1].name; t.draft.mypm.message = JSON.stringify(t.grpcSchema.exampleMessage(unary[1].requestType));
+        T.press('[data-rt-go]', T.pane()); await T.until(() => t.log.some((e) => e.dir === 'sys' && /OK/.test(e.data)), 8000, 'status OK'); return { methods, got: t.log.some((e) => e.dir === 'in') };`);
+      ok(r.methods.length >= 4 && r.got, JSON.stringify(r));
+    },
+  },
+  // ── tools
+  {
+    group: 'Tools', name: 'Utility windows: JWT, encoder, hash, timestamp, JSONPath, compare, dynamic variables',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const out = {};
+        A.app.openTool('jwt', { token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c' }); await T.popupReady('jwt'); out.jwt = T.popupDoc('jwt').querySelector('.jwt-p').textContent.includes('John Doe');
+        T.fill('jwt', '[data-tw="secret"]', 'your-256-bit-secret'); T.click('jwt', '[data-tw-act="jwt-verify"]'); await T.until(() => T.popupDoc('jwt').querySelector('.tw-jwt .ok'), 3000, 'verified'); out.jwtSig = true;
+        A.app.openTool('encoder'); await T.popupReady('encoder'); T.fill('encoder', '[data-tw="text"]', 'hi'); await T.sleep(250); out.base64 = T.popupDoc('encoder').querySelector('.live-out').textContent;
+        A.app.openTool('hash'); await T.popupReady('hash'); await T.until(() => T.popupDoc('hash').querySelector('[data-tw="text"]'), 3000, 'hash'); T.fill('hash', '[data-tw="text"]', 'abc'); await T.sleep(250); out.sha256 = T.popupDoc('hash').textContent.includes('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+        A.app.openTool('timestamp'); await T.popupReady('timestamp'); T.fill('timestamp', '[data-tw="value"]', '0'); await T.sleep(250); out.ts = T.popupDoc('timestamp').textContent.includes('1970-01-01T00:00:00.000Z');
+        A.app.openTool('jsonpath'); await T.popupReady('jsonpath'); await T.until(() => T.popupDoc('jsonpath').querySelector('.live-out'), 3000, 'jsonpath'); out.jp = T.popupDoc('jsonpath').querySelector('.live-out').textContent.includes('"A"');
+        A.app.openTool('compare', { left: 'a\\nb', right: 'a\\nc' }); await T.popupReady('compare'); T.click('compare', '[data-tw-act="cmp-run"]'); await T.sleep(150); out.diff = T.popupDoc('compare').querySelectorAll('.d-add, .d-del').length;
+        A.app.openTool('dynamic'); await T.popupReady('dynamic'); await T.until(() => T.popupDoc('dynamic').querySelectorAll('tr').length > 100, 4000, 'dynamic list'); out.dyn = T.popupDoc('dynamic').querySelectorAll('tr').length;
+        return out;`);
+      ok(r.jwt && r.jwtSig, 'jwt');
+      ok(r.base64 === 'aGk=', `encoder ${r.base64}`);
+      ok(r.sha256 && r.ts && r.jp, JSON.stringify(r));
+      ok(r.diff === 2 && r.dyn > 100, JSON.stringify(r));
+    },
+  },
+  {
+    group: 'Tools', name: 'Cookies, vault, certificates, proxy, tokens, workspaces and capture windows draw and save',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const out = {};
+        A.app.openTool('cookies'); await T.popupReady('cookies'); await T.until(() => T.popupDoc('cookies').querySelector('[data-tw="newDomain"]'), 4000, 'cookies');
+        T.fill('cookies', '[data-tw="newDomain"]', 'e2e.test'); T.click('cookies', '[data-tw-act="ck-add-domain"]'); await T.until(() => T.popupDoc('cookies').querySelector('[data-tw="raw"]'), 3000, 'cookie editor');
+        T.fill('cookies', '[data-tw="raw"]', 'sid=42; Path=/'); T.click('cookies', '[data-tw-act="ck-save"]'); await T.until(() => A.workspace.state.cookies.some((c) => c.domain === 'e2e.test' && c.value === '42'), 3000, 'cookie saved'); out.cookie = true;
+        for (const k of ['vault', 'certificates', 'proxy', 'tokens', 'workspaces', 'capture', 'environments']) { A.app.openTool(k); await T.popupReady(k); await T.until(() => !T.popupDoc(k).textContent.includes('…') || T.popupDoc(k).querySelector('[data-tw], [data-tw-act]'), 4000, k); out[k] = T.rawKeys(T.popupDoc(k).body); }
+        A.app.openTool('proxy'); await T.popupReady('proxy'); await T.until(() => T.popupDoc('proxy').querySelector('[data-tw="mode"]'), 3000, 'proxy'); T.fill('proxy', '[data-tw="mode"]', 'custom'); await T.frames(2); T.fill('proxy', '[data-tw="url"]', 'http://127.0.0.1:9'); T.click('proxy', '[data-tw-act="proxy-save"]'); await T.until(() => A.state.settings.proxyMode === 'custom', 3000, 'proxy saved');
+        A.app.updateSettings({ proxyMode: 'none' }); return out;`);
+      ok(r.cookie, 'cookie');
+      for (const k of ['vault', 'certificates', 'proxy', 'tokens', 'workspaces', 'capture', 'environments']) ok(!r[k].length, `${k}: untranslated ${r[k]}`);
+    },
+  },
+  {
+    group: 'Workspaces', name: 'Workspaces: a new one starts empty, switching back restores the data',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const first = A.workspace.state.id; const n = A.workspace.state.collections.length; const w = await A.workspace.createWorkspace('E2E space');
+        await A.services().switchWorkspace(w.id); const empty = A.workspace.state.collections.length; await A.services().switchWorkspace(first);
+        const back = A.workspace.state.collections.length; await A.workspace.deleteWorkspace(w.id); return { n, empty, back };`);
+      ok(r.empty === 0 && r.back === r.n, JSON.stringify(r));
+    },
+  },
+  {
+    group: 'Console', name: 'Console logs every request with headers and bodies; levels filter',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); A.state.console.length = 0; await T.newRequest(U.http + '/get?c=1'); await T.send(); A.app.showBottomTab('console'); await T.frames(2);
+        const row = document.querySelector('#bottom-panel [data-con-net]'); row.click(); await T.frames(2);
+        const detail = document.querySelector('#bottom-panel .con-detail')?.textContent ?? '';
+        document.querySelector('#bottom-panel [data-con-level="error"]').click(); await T.frames(2);
+        return { net: A.state.console.filter((e) => e.kind === 'network').length, detail: /user-agent/i.test(detail), afterFilter: document.querySelectorAll('#bottom-panel [data-con-net]').length };`);
+      ok(r.net === 1 && r.detail && r.afterFilter === 0, JSON.stringify(r));
+    },
+  },
+  {
+    group: 'Settings', name: 'Settings window: every tab draws without raw keys; English UI switch',
+    run: async (app) => {
+      const r = await R(app, `await T.reset(); await A.run('settings'); await T.popupReady('settings'); const out = {};
+        for (const tab of [...T.popupDoc('settings').querySelectorAll('[data-action="tab"]')].map((b) => b.dataset.value)) { T.popupDoc('settings').querySelector('[data-action="tab"][data-value="' + tab + '"]').click(); await T.frames(2); out[tab] = T.rawKeys(T.popupDoc('settings').body); }
+        await A.popups.closeAll(); A.app.updateSettings({ language: 'en' }); await T.frames(3); const en = document.querySelector('#menubar').textContent; const keys = T.rawKeys(document.body); A.app.updateSettings({ language: 'ko' }); return { out, en, keys };`);
+      for (const [tab, keys] of Object.entries(r.out)) ok(!keys.length, `settings ${tab}: ${keys}`);
+      ok(/File|Request|Collection/.test(r.en), `english menu ${r.en}`);
+      ok(!r.keys.length, `english raw keys ${r.keys}`);
+    },
+  },
+  {
+    group: 'Print', name: 'Print window opens for a request (pages laid out, not printed)',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/get'); await T.send(); A.run('print'); await T.popupReady('print'); await T.until(() => T.popupDoc('print').querySelector('.print-frame, iframe'), 8000, 'print preview'); return 1;`);
+      ok(r === 1, 'print');
+    },
+  },
+];
+
+/** Commands the command run leaves out: they end the app, wait for an OS dialog, or are covered above. */
+const SKIP = new Set(['exit', 'print', 'fullscreen', 'dataFolder', 'sendDownload', 'saveResponse', 'tutorial']);
+
+/** Every command once (with a request tab open), in a fresh state; a command fails when it throws or logs an error. */
+export async function commandCases(app) {
+  const ids = await app.run(`return Object.keys(A.commands).filter((id) => !A.commands[id].hidden);`);
+  return ids.filter((id) => !SKIP.has(id)).map((id) => ({
+    group: 'Command', name: id,
+    run: async (a) => {
+      await R(a, `await T.reset({ start: false }); await T.newRequest(U.http + '/get'); const r = A.run(${JSON.stringify(id)}); await Promise.race([r, T.sleep(1500)]); await T.sleep(100); await A.popups.closeAll(); for (const el of document.querySelectorAll('.web-popup, .web-popup-shield, .suggest-layer')) el.remove(); A.popups.frames.clear(); return 1;`);
+    },
+  }));
+}

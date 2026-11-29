@@ -1,0 +1,72 @@
+// Test service for MyPostMaster's gRPC client (test/servers/grpc-server.mjs, reflection enabled).
+syntax = "proto3";
+
+package mypm.echo;
+
+import "google/protobuf/timestamp.proto";
+
+// Echo answers with what it was sent.
+service Echo {
+  // One request, one reply (the request echoed, server time, request metadata).
+  rpc Unary (EchoRequest) returns (EchoReply);
+  // `count` replies, `interval_ms` apart.
+  rpc ServerStream (StreamRequest) returns (stream EchoReply);
+  // Many requests, one summary.
+  rpc ClientStream (stream EchoRequest) returns (Summary);
+  // Every request echoed at once.
+  rpc Bidi (stream EchoRequest) returns (stream EchoReply);
+  // Always fails with the given status code and message.
+  rpc Fail (FailRequest) returns (EchoReply);
+}
+
+enum Priority {
+  PRIORITY_UNSPECIFIED = 0;
+  LOW = 1;
+  HIGH = 2;
+}
+
+message EchoRequest {
+  message Point {
+    double x = 1;
+    double y = 2;
+  }
+  string message = 1;
+  int64 big = 2;
+  Priority priority = 3;
+  repeated string tags = 4;
+  map<string, int32> counts = 5;
+  oneof payload {
+    string text = 6;
+    bytes blob = 7;
+    Point point = 8;
+  }
+  google.protobuf.Timestamp sent_at = 9;
+  Point origin = 10;
+  repeated Point path = 11;
+  bool flag = 12;
+  uint64 unsigned_big = 13;
+}
+
+message EchoReply {
+  EchoRequest echo = 1;
+  int32 index = 2;
+  google.protobuf.Timestamp received_at = 3;
+  map<string, string> metadata = 4;
+}
+
+message StreamRequest {
+  string message = 1;
+  int32 count = 2;
+  int32 interval_ms = 3;
+}
+
+message Summary {
+  int32 count = 1;
+  repeated string messages = 2;
+  int64 total_big = 3;
+}
+
+message FailRequest {
+  int32 code = 1;
+  string message = 2;
+}

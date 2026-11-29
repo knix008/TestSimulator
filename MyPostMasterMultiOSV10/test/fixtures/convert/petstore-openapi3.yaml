@@ -1,0 +1,226 @@
+openapi: 3.0.3
+info:
+  title: Swagger Petstore
+  description: A sample pet store server.
+  version: 1.0.7
+servers:
+  - url: https://{env}.petstore.example.com/v1
+    variables:
+      env:
+        default: api
+        enum: [api, sandbox]
+tags:
+  - name: pet
+    description: Everything about your pets
+  - name: store
+    description: Access to Petstore orders
+security:
+  - api_key: []
+paths:
+  /pets:
+    get:
+      tags: [pet]
+      summary: List pets
+      operationId: listPets
+      parameters:
+        - name: limit
+          in: query
+          description: How many items to return
+          required: false
+          schema:
+            type: integer
+            format: int32
+            example: 25
+        - name: status
+          in: query
+          required: true
+          description: Status filter
+          schema:
+            type: string
+            enum: [available, pending, sold]
+        - $ref: '#/components/parameters/TraceHeader'
+      responses:
+        '200':
+          description: A paged array of pets
+          headers:
+            x-next:
+              description: Link to the next page
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pets'
+        default:
+          description: unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags: [pet]
+      summary: Create a pet
+      operationId: createPet
+      security:
+        - petstore_auth: [write:pets, read:pets]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Pet'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              examples:
+                dog:
+                  summary: A dog
+                  value: { id: 1, name: Rex, tag: dog }
+                cat:
+                  summary: A cat
+                  value: { id: 2, name: Tom, tag: cat }
+  /pets/{petId}:
+    parameters:
+      - name: petId
+        in: path
+        required: true
+        description: The id of the pet
+        schema:
+          type: string
+          example: '10'
+    get:
+      tags: [pet]
+      summary: Info for a specific pet
+      operationId: showPetById
+      parameters:
+        - name: session
+          in: cookie
+          schema: { type: string, example: abc }
+      responses:
+        '200':
+          description: Expected response to a valid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pet'
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/Pet'
+    delete:
+      tags: [pet]
+      summary: Delete a pet
+      security: []
+      responses:
+        '204':
+          description: Deleted
+  /pets/{petId}/photo:
+    post:
+      tags: [pet]
+      summary: Upload a photo
+      parameters:
+        - name: petId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                caption:
+                  type: string
+                  example: Sunny day
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: OK
+  /store/login:
+    post:
+      tags: [store]
+      summary: Store login
+      security:
+        - basicAuth: []
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                username: { type: string, example: kim }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema: { type: string, example: welcome }
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: OK
+components:
+  parameters:
+    TraceHeader:
+      name: X-Trace-Id
+      in: header
+      description: Correlation id
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Category:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, example: Dogs }
+        parent:
+          $ref: '#/components/schemas/Category'
+    Pet:
+      allOf:
+        - $ref: '#/components/schemas/NewPet'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: integer, format: int64, example: 10 }
+            category:
+              $ref: '#/components/schemas/Category'
+            born: { type: string, format: date-time }
+    NewPet:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: doggie }
+        tag: { type: string }
+    Pets:
+      type: array
+      items:
+        $ref: '#/components/schemas/Pet'
+    Error:
+      type: object
+      properties:
+        code: { type: integer, format: int32 }
+        message: { type: string }
+  securitySchemes:
+    api_key:
+      type: apiKey
+      name: X-API-Key
+      in: header
+    basicAuth:
+      type: http
+      scheme: basic
+    petstore_auth:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://auth.petstore.example.com/authorize
+          tokenUrl: https://auth.petstore.example.com/token
+          scopes:
+            write:pets: modify pets
+            read:pets: read pets

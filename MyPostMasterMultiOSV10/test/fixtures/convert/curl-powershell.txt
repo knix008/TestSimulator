@@ -1,0 +1,5 @@
+curl.exe -X PUT "https://api.example.com/v1/items/7" `
+  -H "Content-Type: application/json" `
+  -H 'X-Quote: say ''hi''' `
+  -u "admin:p@ss" `
+  -d "{""qty"": 3, ""note"": ""`$HOME and ``tick""}"

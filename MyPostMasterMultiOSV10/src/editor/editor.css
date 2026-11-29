@@ -1,0 +1,33 @@
+/* The tab area (tab stack, empty hint) and the code editors' colours. Colours come from the app theme. */
+:root {
+  --ed-bg: var(--surface);
+  --ed-text: var(--text);
+  --ed-gutter: var(--panel);
+  --ed-active-line: color-mix(in srgb, var(--accent) 8%, transparent);
+  --ed-selection: color-mix(in srgb, var(--accent) 30%, transparent);
+  --var-ok: #1a7f37;
+  --var-bad: #cf222e;
+  --var-dyn: #8250df;
+  --m-get: #16a34a; --m-post: #d97706; --m-put: #2563eb; --m-patch: #7c3aed; --m-delete: #dc2626; --m-head: #0d9488; --m-options: #db2777; --m-other: #64748b;
+  --s2: #16a34a; --s3: #2563eb; --s4: #d97706; --s5: #dc2626; --s1: #64748b;
+}
+:root[data-dark="true"], .dark {
+  --var-ok: #4ade80; --var-bad: #f87171; --var-dyn: #c084fc;
+  --m-get: #4ade80; --m-post: #fbbf24; --m-put: #60a5fa; --m-patch: #a78bfa; --m-delete: #f87171; --m-head: #2dd4bf; --m-options: #f472b6; --m-other: #94a3b8;
+  --s2: #4ade80; --s3: #60a5fa; --s4: #fbbf24; --s5: #f87171; --s1: #94a3b8;
+}
+.pm-body { position: relative; display: flex; flex-direction: column; min-height: 0; flex: 1; }
+#doc-stack { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tab-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.tab-pane[hidden] { display: none !important; }
+.pm-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.pm-empty[hidden] { display: none; }
+.pm-empty .hint { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--muted); text-align: center; }
+.pm-empty .hint .icon { width: 48px; height: 48px; }
+.preview-frame { flex: 1; border: 0; width: 100%; min-height: 200px; background: #fff; }
+.ws-tab.preview .ws-tab-title { font-style: italic; }
+.ws-tab .mbadge { margin-right: 2px; }
+.tab-live { width: 7px; height: 7px; border-radius: 50%; background: var(--warning, #f5a524); flex: none; }
+.tab-live.on { background: var(--success, #30a46c); }
+.code-host { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 6px; }
+.code-host > .cm-editor { flex: 1; min-height: 0; }
