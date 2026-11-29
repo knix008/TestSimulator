@@ -1320,6 +1320,7 @@ function renderAll() {
   root.classList.toggle('no-left', !s.showLeftPanel);
   root.classList.toggle('no-right', !s.showRightPanel);
   root.classList.toggle('on-start', onStart());
+  if (!onStart() && popups.isOpen('welcome')) popups.close('welcome');
   root.classList.toggle('no-bottom', !s.showBottomPanel);
   root.style.setProperty('--bottom-height', `${s.bottomHeight}px`);
   root.style.setProperty('--left-width', `${s.leftWidth}px`);
@@ -1882,7 +1883,10 @@ async function startTutorial(options = {}) {
   await tutorial.start(options);
 }
 
+/** The welcome popup (asks whether to run the tutorial) is only shown on the start page: from Help it brings the
+ * start page up first, and renderAll closes it once a document takes the start page's place. */
 async function openWelcome() {
+  if (!onStart()) showStartPage(true);
   updateSettings({ tutorialOffered: true }, { quiet: true });
   const result = await popups.open('welcome', {});
   if (result?.choice === 'tutorial') startTutorial();
