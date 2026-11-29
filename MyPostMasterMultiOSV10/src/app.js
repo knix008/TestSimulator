@@ -1958,7 +1958,9 @@ async function start() {
   const startup = await native.startupFiles().catch(() => []);
   for (const p of startup) await services.importPath(p);
   if (settings().restoreTabs !== false && (state.instance?.first ?? true)) await restoreSession();
-  state.showStart = !state.tabs.length && settings().showStartPage !== false;
+  // "Show the start page at start" means it: restored tabs wait behind it (Continue or any tab brings them back);
+  // only files the app was opened with go straight to their tabs
+  state.showStart = settings().showStartPage !== false && !startup.length;
   if (!state.tabs.length && settings().showStartPage === false) newRequestTab('http');
   renderAll();
   const welcome = settings().showWelcome && onStart() && !globalThis.__MYPM_NO_WELCOME && !new URLSearchParams(location.search).has('nowelcome');

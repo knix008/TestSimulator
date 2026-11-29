@@ -654,6 +654,9 @@ export const cases = [
           for (const tab of [...d.querySelectorAll('[data-action="tab"]')].map((b) => b.dataset.value)) {
             T.popupDoc('settings').querySelector('[data-action="tab"][data-value="' + tab + '"]').click(); await T.frames(2);
             const doc = T.popupDoc('settings');
+            // the window is as low as the tallest tab: nothing may need scrolling to be seen
+            const body = doc.querySelector('.popup-body');
+            if (body.scrollHeight > body.clientHeight + 1) cut.push(lang + '/' + tab + ': ' + (body.scrollHeight - body.clientHeight) + ' px below the window');
             for (const row of doc.querySelectorAll('.settings-page > .row')) {
               const box = row.getBoundingClientRect();
               // every control inside its row, and nothing scrolled or clipped inside a control
@@ -669,6 +672,31 @@ export const cases = [
         }
         A.app.updateSettings({ language: 'ko' }); return cut;`, 90000);
       ok(!r.length, `cut off: ${r.join(' | ')}`);
+    },
+  },
+  {
+    group: 'Start', name: 'The start page shows at start when it is set to, also when tabs are restored (they wait behind it)',
+    run: async (app) => {
+      await R(app, `await T.reset({ start: false }); A.app.updateSettings({ showStartPage: true, restoreTabs: true, showWelcome: false }); await T.newRequest(U.http + '/get?restored=1'); await T.sleep(600); return 1;`);
+      await app.reload();
+      const r = await R(app, `await T.until(() => A.state.tabs.length, 8000, 'restored tabs'); return { start: A.state.showStart, tabs: A.state.tabs.length, visible: Boolean(document.querySelector('#start-page:not([hidden]) .start-board, #start-page .start-board')) };`);
+      ok(r.start && r.tabs >= 1, `start ${r.start}, tabs ${r.tabs}`);
+      await R(app, 'A.app.updateSettings({ showStartPage: false }); return 1;');
+      await app.reload();
+      const off = await R(app, `await T.until(() => A.state.tabs.length, 8000, 'restored tabs'); return A.state.showStart;`);
+      ok(off === false, 'start page shown although it is set off');
+      await R(app, 'A.app.updateSettings({ showStartPage: true }); return 1;');
+    },
+  },
+  {
+    group: 'Start', name: 'The About window describes this program only (no other program names)',
+    run: async (app) => {
+      const r = await R(app, `const out = {}; for (const lang of ['ko', 'en']) { await T.reset({ start: false }); A.app.updateSettings({ language: lang }); await T.frames(2); A.run('about'); await T.popupReady('about'); out[lang] = T.popupDoc('about').querySelector('.about-text').textContent; await A.popups.closeAll(); } A.app.updateSettings({ language: 'ko' }); return out;`);
+      for (const [lang, text] of Object.entries(r)) {
+        ok(/MyPostMaster/.test(text) && text.length > 100, `${lang}: ${text.slice(0, 80)}`);
+        const other = text.match(/Postman|Insomnia|JMeter|Source Insight|UltraEdit|Visual Studio|Markdown 병합|Merge/);
+        ok(!other, `${lang} names another program: ${other}`);
+      }
     },
   },
   {

@@ -180,7 +180,7 @@ const pairs = {
   'start.tipNewRequest': ['HTTP 요청을 새 탭으로', 'An HTTP request in a new tab'], 'start.tipGraphql': ['스키마 탐색과 완성이 있는 GraphQL', 'GraphQL with schema explorer and completion'], 'start.tipWebsocket': ['WebSocket 연결과 메시지', 'WebSocket connection and messages'],
   'start.tipGrpc': ['리플렉션이나 .proto 로 gRPC 호출', 'gRPC through reflection or .proto'], 'start.tipMqtt': ['MQTT 3.1·3.1.1·5 발행·구독', 'MQTT 3.1 / 3.1.1 / 5 publish and subscribe'], 'start.tipCollection': ['요청을 묶을 컬렉션', 'A collection for your requests'],
   'start.tipEnvironment': ['변수 값의 묶음', 'A set of variable values'], 'start.tipImport': ['Postman·OpenAPI·cURL·HAR…', 'Postman, OpenAPI, cURL, HAR…'],
-  'start.samplesNote': ['공개 시험 서버(postman-echo, jsonplaceholder …)를 씁니다. 인터넷이 필요합니다.', 'They use public test services (postman-echo, jsonplaceholder …) and need the internet.'],
+  'start.samplesNote': ['대부분 공개 시험 서버(postman-echo, httpbin …)를 써서 인터넷이 필요합니다. 모의 서버를 쓰는 성능 예제 둘은 필요 없습니다.', 'Most use public test services (postman-echo, httpbin …) and need the internet; the two performance samples on a mock server do not.'],
   'start.toolsNote': ['모든 도구는 툴바에도 있습니다.', 'Every tool is on the toolbar too.'],
   'sample.echo': ['메서드·헤더·쿠키·인증·테스트', 'Methods, headers, cookies, auth, tests'], 'sample.crud': ['REST CRUD 와 변수 연결', 'REST CRUD with chained variables'], 'sample.graphql': ['GraphQL 쿼리와 변수', 'GraphQL queries and variables'], 'sample.realtime': ['WebSocket·Socket.IO·SSE·MQTT·gRPC', 'WebSocket, Socket.IO, SSE, MQTT, gRPC'],
   'sample.tests': ['테스트 스크립트 모음: 검사·스키마·변수 연결·HMAC', 'Test script cookbook: checks, schema, chaining, HMAC'], 'sample.httpbin': ['상태 코드·리디렉션·압축·캐시·바이너리', 'Status codes, redirects, compression, caching, binary'],

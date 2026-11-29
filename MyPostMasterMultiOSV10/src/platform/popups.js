@@ -18,7 +18,7 @@ import { TOOL_SIZES } from '../tools/toolwin.js';
 
 export const POPUPS = {
   // measured: every tab, Korean and English, fits without scrolling or clipping at 880 × 560 (a little room added)
-  settings: { width: 1120, height: 706 },
+  settings: { width: 1120, height: 580 },
   about: { width: 740, height: 600 },
   confirm: { width: 540, height: 270 },
   error: { width: 720, height: 500 },

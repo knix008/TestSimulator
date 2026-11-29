@@ -54,6 +54,7 @@ npm run build:win   # Windows 설치 파일 (build:mac · build:linux · build:a
 
 - [사용 설명서](doc/UsersGuide.md) · [User's Guide](doc/UsersGuide.en.md)
 - [튜토리얼](doc/Tutorial.md) · [Tutorial](doc/Tutorial.en.md)
+- 튜토리얼 영상: `npm run tutorial:video` (한국어, `-- --lang en` 영어) → `doc/video/MyPostMaster-Tutorial.mp4` 와 프로젝트 루트. 53개 장면이 예제로 모든 기능을 보여 줍니다(시작 화면, 요청·본문·인증, 변수·환경·보관함, 스크립트·테스트, 컬렉션·실행기·CSV 데이터, JMeter식 성능 측정과 보고서, 모의 서버·모니터·플로우·API, GraphQL·WebSocket·Socket.IO·SSE·MQTT·gRPC, 쿠키·인증서·프록시·캡처, 도구, 설정·인쇄). `-- --preview` 는 장면마다 그림만 test-results/video 에 남깁니다. ffmpeg 가 필요합니다.
 - [구조 (개발자용)](ARCHITECTURE.md) · [네트워크 엔진 API](dev/ENGINE-API.md) · [데이터 모델](dev/DATA-MODEL.md)
 
 ## 라이선스

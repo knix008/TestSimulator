@@ -31,6 +31,9 @@ release/
 /MyPostMaster-*.AppImage
 /MyPostMaster-*.zip
 *.exe.sig
+# the tutorial video (npm run tutorial:video): large, made again from the sources
+/MyPostMaster-Tutorial*.mp4
+doc/video/*.mp4
 *.AppImage.tar.gz
 
 # ── tests, caches, temporary files

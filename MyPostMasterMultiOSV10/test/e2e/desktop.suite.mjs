@@ -129,6 +129,18 @@ export const desktopCases = [
     },
   },
   {
+    group: 'Start', name: 'the start page shows at start when it is set to, also with restored tabs (desktop store and session)',
+    run: async (app) => {
+      await R(app, `await T.reset({ start: false }); A.app.updateSettings({ showStartPage: true, restoreTabs: true, showWelcome: false }); await T.newRequest(U.http + '/get?desk=1'); await T.sleep(800); return 1;`);
+      await app.main.eval('location.reload(); 1').catch(() => {});
+      await new Promise((r) => setTimeout(r, 1500));
+      await app.ready();
+      const r = await R(app, `await T.until(() => A.state.tabs.length, 10000, 'restored'); await T.frames(3); return { start: A.state.showStart, tabs: A.state.tabs.length, setting: A.state.settings.showStartPage, board: Boolean(document.querySelector('#start-page .start-board')) };`);
+      ok(r.setting === true && r.tabs >= 1, JSON.stringify(r));
+      ok(r.start && r.board, `start page not shown at start: ${JSON.stringify(r)}`);
+    },
+  },
+  {
     group: 'Windows', name: 'the welcome window (tutorial offer) is an OS window only over the start page; a new tab closes it',
     run: async (app) => {
       const isWelcome = (t) => String(t.title).includes('popup-welcome') || String(t.url).includes('popup=welcome');
