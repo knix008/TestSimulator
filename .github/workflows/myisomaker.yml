@@ -1,0 +1,78 @@
+# MyISOMaker: compiles, tests and builds the installers on Windows, macOS and Linux
+# (one Windows PC cannot build the macOS and Linux ones).
+# Runs when MyISOMakerMultiOSV10/ changes, or by hand (Actions › MyISOMaker builds › Run workflow).
+# The installers are attached to the run as artifacts (MyISOMaker-windows / -macos / -linux).
+name: MyISOMaker builds
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['MyISOMakerMultiOSV10/**', '.github/workflows/myisomaker.yml']
+  pull_request:
+    paths: ['MyISOMakerMultiOSV10/**', '.github/workflows/myisomaker.yml']
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+            target: win
+            files: MyISOMakerMultiOSV10/MyISOMaker_*.exe
+          - os: macos-latest
+            name: macos
+            target: mac
+            files: MyISOMakerMultiOSV10/MyISOMaker_*.dmg
+          - os: ubuntu-22.04
+            name: linux
+            target: linux
+            files: |
+              MyISOMakerMultiOSV10/MyISOMaker_*.AppImage
+              MyISOMakerMultiOSV10/MyISOMaker_*.deb
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: MyISOMakerMultiOSV10
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: MyISOMakerMultiOSV10/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Linux libraries (WebKitGTK, GTK) and the ISO tools
+        if: runner.os == 'Linux'
+        run: bash scripts/setup-linux.sh
+
+      - name: macOS ISO tools (Homebrew)
+        if: runner.os == 'macOS'
+        run: brew install xorriso squashfs
+
+      - name: Windows ISO tools (MSYS2 xorriso, for the tests)
+        if: runner.os == 'Windows'
+        run: C:/msys64/usr/bin/pacman.exe -S --noconfirm --needed xorriso squashfs-tools
+
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Tests (Rust engine + end to end through it, xorriso, mount on Windows/macOS)
+        run: npm test
+        env:
+          # Linux: download the official AppImage runtime and really run the AppImage the app made
+          ISOMAKER_TEST_REAL_APPIMAGE: ${{ runner.os == 'Linux' && '1' || '0' }}
+      - name: Rust unit tests (program + engine)
+        run: cargo test --workspace --manifest-path src-tauri/Cargo.toml
+      - name: Web version build
+        run: npm run build:web
+      - name: Installers
+        run: npm run build:${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyISOMaker-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error

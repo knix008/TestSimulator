@@ -1,0 +1,70 @@
+# MyHexaMaster: tests and builds the installers on Windows, macOS and Linux
+# (one Windows PC cannot build the macOS and Linux ones).
+# Runs when MyHexaEditorMultiOSV10/ changes, or by hand (Actions › MyHexaMaster builds › Run workflow).
+# The installers are attached to the run as artifacts (MyHexaMaster-windows / -macos / -linux).
+name: MyHexaMaster builds
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['MyHexaEditorMultiOSV10/**', '.github/workflows/myhexamaster.yml']
+  pull_request:
+    paths: ['MyHexaEditorMultiOSV10/**', '.github/workflows/myhexamaster.yml']
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+            target: win
+            files: MyHexaEditorMultiOSV10/MyHexaMaster-*.exe
+          - os: macos-latest
+            name: macos
+            target: mac
+            files: MyHexaEditorMultiOSV10/MyHexaMaster-*.dmg
+          - os: ubuntu-22.04
+            name: linux
+            target: linux
+            files: |
+              MyHexaEditorMultiOSV10/MyHexaMaster-*.AppImage
+              MyHexaEditorMultiOSV10/MyHexaMaster-*.deb
+              MyHexaEditorMultiOSV10/MyHexaMaster-*.rpm
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: MyHexaEditorMultiOSV10
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: MyHexaEditorMultiOSV10/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # the Rust core also runs in the browser (crates/hexwasm → public/hexcore.wasm)
+          targets: wasm32-unknown-unknown
+
+      - name: Linux libraries (WebKitGTK, GTK)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm
+
+      # npm ci runs scripts/setup.mjs (postinstall): builds hexcore.wasm and the help pages
+      - run: npm ci
+      - name: Tests (unit tests on the real core, texts, Rust core and desktop backend)
+        run: npm test -- --only unit,i18n,rust
+      - name: Web version build
+        run: npm run build:web
+      - name: Installers
+        run: npm run build:${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyHexaMaster-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
