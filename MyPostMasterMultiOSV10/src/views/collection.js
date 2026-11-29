@@ -10,6 +10,9 @@ import { countItems, scriptOf, setScript } from '../workspace/model.js';
 import { authFormHtml, readAuthForm, AUTH_CHOICES } from './authform.js';
 import { SCRIPT_SNIPPETS } from './snippets.js';
 
+/** A date for a card: one line, the same numbers in every language (2026-11-29 21:58). */
+const shortDate = (ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+
 export function mountCollection(host, tab, app, kind) {
   const h = app.h;
   const W = app.workspace;
@@ -48,7 +51,7 @@ export function mountCollection(host, tab, app, kind) {
       const parent = fork ? W.collection(fork) : null;
       body.innerHTML = `<div class="overview">
         <div class="stat-row"><span class="stat">${icon('folder')}<b>${c.folders}</b><small>${h(t('col.folders'))}</small></span><span class="stat">${icon('newRequest')}<b>${c.requests}</b><small>${h(t('col.requests'))}</small></span><span class="stat">${icon('example')}<b>${c.examples}</b><small>${h(t('col.examples'))}</small></span>
-          ${kind === 'collection' ? `<span class="stat">${icon('variable')}<b>${(col().variable ?? []).length}</b><small>${h(t('col.variables'))}</small></span><span class="stat">${icon('clock')}<b>${h(col().mypm?.updatedAt ? new Date(col().mypm.updatedAt).toLocaleString() : '—')}</b><small>${h(t('col.updated'))}</small></span>` : ''}</div>
+          ${kind === 'collection' ? `<span class="stat">${icon('variable')}<b>${(col().variable ?? []).length}</b><small>${h(t('col.variables'))}</small></span><span class="stat">${icon('clock')}<b>${h(col().mypm?.updatedAt ? shortDate(col().mypm.updatedAt) : '—')}</b><small>${h(t('col.updated'))}</small></span>` : ''}</div>
         ${fork ? `<div class="banner">${icon('fork')}<span>${h(t('col.forkOf', { name: parent?.info.name ?? '?' }))}</span><span class="grow"></span>${parent ? `<button class="small-button" data-col-act="merge">${icon('merge')}<span>${h(t('col.merge'))}</span></button><button class="small-button" data-col-act="pull">${icon('refresh')}<span>${h(t('col.pull'))}</span></button>` : ''}</div>` : ''}
         <div class="docs-head"><b>${h(t('col.description'))}</b><span class="grow"></span><button class="small-button" data-col-act="edit-docs">${icon(tab.editingDocs ? 'eye' : 'edit')}<span>${h(t(tab.editingDocs ? 'right.preview' : 'right.edit'))}</span></button></div>
         ${tab.editingDocs ? '<div class="code-host docs-editor"></div>' : '<div class="markdown" data-col-md></div>'}

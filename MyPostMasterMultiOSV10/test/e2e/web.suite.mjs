@@ -230,6 +230,22 @@ export const cases = [
     },
   },
   {
+    group: 'Collections', name: 'Overview: every card (numbers and actions) has one size, its content centred, one font',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.workspace.state.collections[0]; c.mypm = { ...(c.mypm ?? {}), updatedAt: Date.now() }; A.app.openCollection(c.info._postman_id); await T.until(() => T.q('.overview .stat'), 5000, 'overview'); await T.frames(2);
+        const cards = T.qa('.overview .stat-row > .stat, .overview .quick-actions > .start-tile');
+        const sizes = cards.map((e) => { const b = e.getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); });
+        const centred = cards.every((e) => { const b = e.getBoundingClientRect(); return [...e.children].every((ch) => { const x = ch.getBoundingClientRect(); return !x.width || Math.abs((x.left + x.right) / 2 - (b.left + b.right) / 2) < 2; }); });
+        const fonts = [...new Set([...T.q('.overview').querySelectorAll('b, small, span, p, code, strong')].filter((e) => e.textContent.trim()).map((e) => getComputedStyle(e).fontFamily))];
+        const wrapped = T.qa('.overview .stat b').filter((b) => b.getClientRects().length > 1 || b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent);
+        return { sizes, centred, fonts, wrapped };`);
+      ok(r.sizes.length >= 8 && new Set(r.sizes).size === 1, `sizes ${r.sizes}`);
+      ok(r.centred, 'content not centred');
+      ok(r.fonts.length === 1, `fonts ${r.fonts.join(' / ')}`);
+      ok(!r.wrapped.length, `cut or wrapped: ${r.wrapped}`);
+    },
+  },
+  {
     group: 'Collections', name: 'Save the response as an example and open the example tab',
     run: async (app) => {
       const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('Ex'); const req = A.app.newRequest({ name: 'R', url: U.http + '/json' }); A.app.insertItem(c, req); A.workspace.addCollection(c);

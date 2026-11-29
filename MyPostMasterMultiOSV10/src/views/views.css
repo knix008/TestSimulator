@@ -283,6 +283,14 @@ pre.raw { margin: 0; padding: 8px 10px; font: 12px/1.5 var(--ed-font); backgroun
 .docs-editor { min-height: 220px; }
 .quick-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .quick-actions .start-tile { width: 150px; }
+/* the overview: the numbers and the actions are cards of one size on one grid, everything centred; the description
+   keeps the interface font (inline code only gets a tint) */
+.overview .stat-row, .overview .quick-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-items: stretch; }
+.overview .stat-row > .stat, .overview .quick-actions > .start-tile { box-sizing: border-box; width: auto; min-width: 0; height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center; padding: 8px 10px; margin: 0; }
+.overview .stat b, .overview .stat small, .overview .quick-actions .start-tile b { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.overview .quick-actions .start-tile b { font-size: 13px; font-weight: 600; }
+.overview .quick-actions .start-tile .icon { width: 18px; height: 18px; }
+.overview .markdown code { font-family: inherit; font-size: inherit; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .env-view > [data-env-table], .env-view > p { margin: 0 12px; }
 .env-view > [data-env-table] { flex: 1; overflow: auto; padding-bottom: 12px; }
 .env-colors { display: inline-flex; gap: 3px; }
