@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MySourceEditor — Tutorial</title>
+<style>
+  :root { color-scheme: light dark; --bg: #ffffff; --text: #1f2328; --muted: #59636e; --accent: #2f63d8; --border: #d0d7de; --code: #f3f5f8; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #16191f; --text: #e6e9ef; --muted: #9aa4b2; --accent: #7aa7ff; --border: #343a46; --code: #222731; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.65 "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; max-width: 1180px; margin: 0 auto; padding: 20px 24px; }
+  main { min-width: 0; max-width: 860px; padding: 8px 0 60px; }
+  nav.toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow: auto; font-size: 14px; padding: 8px 8px 8px 0; border-right: 1px solid var(--border); }
+  nav.toc .toc-title { font-weight: 700; color: var(--muted); font-size: 12px; letter-spacing: .04em; margin: 0 0 8px 10px; }
+  nav.toc ul { list-style: none; margin: 0; padding: 0; }
+  nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); text-decoration: none; border-radius: 0 6px 6px 0; }
+  nav.toc li a:hover { background: var(--code); }
+  nav.toc li a.active { border-left-color: var(--accent); color: var(--accent); font-weight: 600; }
+  nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; padding: 12px; } nav.toc { position: static; max-height: none; border: 1px solid var(--border); border-radius: 10px; } }
+  @media print { nav.toc { display: none; } .layout { display: block; } }
+  h1 { font-size: 1.9em; margin: 0 0 18px; }
+  h2 { font-size: 1.45em; margin: 34px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1.15em; margin: 26px 0 8px; color: var(--accent); }
+  p, li { color: var(--text); }
+  code { padding: 1px 6px; border-radius: 5px; background: var(--code); font-family: Consolas, "D2Coding", monospace; font-size: 0.92em; }
+  table { border-collapse: collapse; margin: 10px 0 18px; }
+  th, td { border: 1px solid var(--border); padding: 5px 12px; text-align: left; }
+  th { background: var(--code); }
+  .step { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
+  .step b { color: var(--accent); }
+  img { display: block; max-width: 100%; height: auto; margin: 10px 0 18px; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+  .step img { margin: 8px 0 2px; }
+  @media print { img { break-inside: avoid; box-shadow: none; } }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body><div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#start">Start</a></li><li class="h3"><a href="#step-welcome">1. MySourceEditor</a></li><li class="h3"><a href="#step-actions">2. Actions</a></li><li class="h3"><a href="#step-samples">3. Sample project</a></li><li class="h3"><a href="#step-toolsCard">4. Tools</a></li><li class="h2"><a href="#editor">The editor</a></li><li class="h3"><a href="#step-editor">5. The editor</a></li><li class="h3"><a href="#step-docbar">6. Document bar</a></li><li class="h3"><a href="#step-column">7. Column mode</a></li><li class="h3"><a href="#step-carets">8. Multiple carets</a></li><li class="h3"><a href="#step-explorer">9. Explorer</a></li><li class="h2"><a href="#browse">Browsing code</a></li><li class="h3"><a href="#step-symbols">10. Symbol window</a></li><li class="h3"><a href="#step-jump">11. Jump to definition</a></li><li class="h3"><a href="#step-references">12. References</a></li><li class="h3"><a href="#step-relations">13. Relation window</a></li><li class="h3"><a href="#step-classTree">14. Class hierarchy</a></li><li class="h3"><a href="#step-context">15. Context window</a></li><li class="h3"><a href="#step-symbolBrowse">16. Browse project symbols</a></li><li class="h2"><a href="#search">Find and replace</a></li><li class="h3"><a href="#step-find">17. Find and replace</a></li><li class="h3"><a href="#step-findFiles">18. Find in files</a></li><li class="h3"><a href="#step-rename">19. Smart rename</a></li><li class="h2"><a href="#tools">Tools</a></li><li class="h3"><a href="#step-sort">20. Sort</a></li><li class="h3"><a href="#step-encoding">21. Encoding</a></li><li class="h3"><a href="#step-compare">22. Compare</a></li><li class="h3"><a href="#step-macros">23. Macros</a></li><li class="h3"><a href="#step-hex">24. Hex mode</a></li><li class="h3"><a href="#step-remote">25. Remote files and consoles</a></li><li class="h3"><a href="#step-userLang">26. User languages</a></li><li class="h3"><a href="#step-overview">27. Overview and change bar</a></li><li class="h2"><a href="#finish">Finish</a></li><li class="h3"><a href="#step-status">28. Status bar</a></li><li class="h3"><a href="#step-theme">29. Themes</a></li><li class="h3"><a href="#step-settings">30. Settings</a></li><li class="h3"><a href="#step-finish">31. Done</a></li></ul></nav>
+<main>
+<h1>MySourceEditor — Tutorial</h1>
+<p class="muted">The same steps the tutorial shows in the program (Help › Tutorial, Shift+F1).</p>
+<h2 id="start">Start</h2>
+<div class="step"><h3 id="step-welcome">1. MySourceEditor</h3><p>A source code editor and code browser. The tour shows the main features on the sample project.</p><img src="images/en/tutorial-welcome.webp" alt="MySourceEditor" loading="lazy"></div>
+<div class="step"><h3 id="step-actions">2. Actions</h3><p>Open files, new files, open a folder as a project, find in files and compare are here.</p><img src="images/en/tutorial-actions.webp" alt="Actions" loading="lazy"></div>
+<div class="step"><h3 id="step-samples">3. Sample project</h3><p>Samples in C, C++, Java, Python, Go, Rust and more. Opening one indexes them all as one project.</p><img src="images/en/tutorial-samples.webp" alt="Sample project" loading="lazy"></div>
+<div class="step"><h3 id="step-toolsCard">4. Tools</h3><p>Symbols, sort, column editing, encodings, macros, scripts and more. They are on the toolbar too.</p><img src="images/en/tutorial-toolsCard.webp" alt="Tools" loading="lazy"></div>
+<h2 id="editor">The editor</h2>
+<div class="step"><h3 id="step-editor">5. The editor</h3><p>Syntax colours, and symbols such as functions, types and macros coloured by kind (Source Insight). The gutter holds line numbers, bookmarks and folding.</p><img src="images/en/tutorial-editor.webp" alt="The editor" loading="lazy"></div>
+<div class="step"><h3 id="step-docbar">6. Document bar</h3><p>Shows and changes the language, encoding, line ending and indentation. On the right: the function the caret is in.</p><img src="images/en/tutorial-docbar.webp" alt="Document bar" loading="lazy"></div>
+<div class="step"><h3 id="step-column">7. Column mode</h3><p>Alt+C turns it on: dragging selects a rectangle and typing edits every line at that column. Alt+drag does the same.</p><img src="images/en/tutorial-column.webp" alt="Column mode" loading="lazy"></div>
+<div class="step"><h3 id="step-carets">8. Multiple carets</h3><p>Ctrl+D selects the next occurrence, Ctrl+Shift+L all of them. Ctrl+Alt+↑↓ adds carets above and below.</p><img src="images/en/tutorial-carets.webp" alt="Multiple carets" loading="lazy"></div>
+<div class="step"><h3 id="step-explorer">9. Explorer</h3><p>Project files, favorites, folders and open documents. Right-click a folder to open it as a project.</p><img src="images/en/tutorial-explorer.webp" alt="Explorer" loading="lazy"></div>
+<h2 id="browse">Browsing code</h2>
+<div class="step"><h3 id="step-symbols">10. Symbol window</h3><p>Every symbol of the file, by position or name, filtered by kind. Click one to go there.</p><img src="images/en/tutorial-symbols.webp" alt="Symbol window" loading="lazy"></div>
+<div class="step"><h3 id="step-jump">11. Jump to definition</h3><p>F12 or Ctrl+click goes to the file and line of the definition. Alt+← comes back.</p><img src="images/en/tutorial-jump.webp" alt="Jump to definition" loading="lazy"></div>
+<div class="step"><h3 id="step-references">12. References</h3><p>Shift+F12 lists every use of the name in the project (not in comments or strings).</p><img src="images/en/tutorial-references.webp" alt="References" loading="lazy"></div>
+<div class="step"><h3 id="step-relations">13. Relation window</h3><p>The functions that call this one and those it calls, as a tree to expand.</p><img src="images/en/tutorial-relations.webp" alt="Relation window" loading="lazy"></div>
+<div class="step"><h3 id="step-classTree">14. Class hierarchy</h3><p>Base and derived classes, and the members.</p><img src="images/en/tutorial-classTree.webp" alt="Class hierarchy" loading="lazy"></div>
+<div class="step"><h3 id="step-context">15. Context window</h3><p>The definition of the symbol at the caret, right below — without opening its file.</p><img src="images/en/tutorial-context.webp" alt="Context window" loading="lazy"></div>
+<div class="step"><h3 id="step-symbolBrowse">16. Browse project symbols</h3><p>Find project symbols by part of the name or initials (Ctrl+T).</p><img src="images/en/tutorial-symbolBrowse.webp" alt="Browse project symbols" loading="lazy"></div>
+<h2 id="search">Find and replace</h2>
+<div class="step"><h3 id="step-find">17. Find and replace</h3><p>Case, whole words, regular expressions, in selection; mark, list or select (carets) all matches.</p><img src="images/en/tutorial-find.webp" alt="Find and replace" loading="lazy"></div>
+<div class="step"><h3 id="step-findFiles">18. Find in files</h3><p>Find and replace in the project, a folder or the open documents. Results appear below, by file.</p><img src="images/en/tutorial-findFiles.webp" alt="Find in files" loading="lazy"></div>
+<div class="step"><h3 id="step-rename">19. Smart rename</h3><p>Renames a symbol in the code of the whole project.</p><img src="images/en/tutorial-rename.webp" alt="Smart rename" loading="lazy"></div>
+<h2 id="tools">Tools</h2>
+<div class="step"><h3 id="step-sort">20. Sort</h3><p>Ascending, descending, numeric, natural, by length, by column, without duplicates.</p><img src="images/en/tutorial-sort.webp" alt="Sort" loading="lazy"></div>
+<div class="step"><h3 id="step-encoding">21. Encoding</h3><p>Convert to UTF-8/16, EUC-KR, Shift_JIS and more, or reread in another encoding. Line endings and BOM too.</p><img src="images/en/tutorial-encoding.webp" alt="Encoding" loading="lazy"></div>
+<div class="step"><h3 id="step-compare">22. Compare</h3><p>Two documents side by side with changed lines and characters marked. F8 for the next difference.</p><img src="images/en/tutorial-compare.webp" alt="Compare" loading="lazy"></div>
+<div class="step"><h3 id="step-macros">23. Macros</h3><p>Record keystrokes (Ctrl+Shift+M) and play them (Ctrl+Shift+G). The steps can be edited as text.</p><img src="images/en/tutorial-macros.webp" alt="Macros" loading="lazy"></div>
+<div class="step"><h3 id="step-hex">24. Hex mode</h3><p>View and edit the document as its encoded bytes (Ctrl+Shift+X).</p><img src="images/en/tutorial-hex.webp" alt="Hex mode" loading="lazy"></div>
+<div class="step"><h3 id="step-remote">25. Remote files and consoles</h3><p>Keep FTP, FTPS and SFTP accounts, open files on a server, edit and save them back. SSH and Telnet consoles open in the bottom panel (desktop, Ctrl+Alt+F).</p><img src="images/en/tutorial-remote.webp" alt="Remote files and consoles" loading="lazy"></div>
+<div class="step"><h3 id="step-userLang">26. User languages</h3><p>Add a language from an UltraEdit wordfile (.uew): keyword colours, comments, strings, a function list.</p><img src="images/en/tutorial-userLang.webp" alt="User languages" loading="lazy"></div>
+<div class="step"><h3 id="step-overview">27. Overview and change bar</h3><p>The overview strip on the right shows the whole file; click to go there. Edited lines are marked by the line numbers: orange before saving, green after.</p><img src="images/en/tutorial-overview.webp" alt="Overview and change bar" loading="lazy"></div>
+<h2 id="finish">Finish</h2>
+<div class="step"><h3 id="step-status">28. Status bar</h3><p>Line and column, selection, language, encoding, line ending, insert/overwrite, project — most can be clicked.</p><img src="images/en/tutorial-status.webp" alt="Status bar" loading="lazy"></div>
+<div class="step"><h3 id="step-theme">29. Themes</h3><p>Dozens of light and dark themes. Syntax colours are in the View menu.</p><img src="images/en/tutorial-theme.webp" alt="Themes" loading="lazy"></div>
+<div class="step"><h3 id="step-settings">30. Settings</h3><p>Editor font, tabs, wrapping, encodings, backups, project filters and more.</p><img src="images/en/tutorial-settings.webp" alt="Settings" loading="lazy"></div>
+<div class="step"><h3 id="step-finish">31. Done</h3><p>You can start the tutorial again here at any time. Enjoy!</p><img src="images/en/tutorial-finish.webp" alt="Done" loading="lazy"></div>
+
+</main></div>
+<script>
+  // the section being read is marked in the contents
+  const links = [...document.querySelectorAll('nav.toc a')];
+  const mark = () => { let current = null; for (const a of links) { const h = document.getElementById(decodeURIComponent(a.hash.slice(1))); if (h && h.getBoundingClientRect().top < 120) current = a; } links.forEach((a) => a.classList.toggle('active', a === current)); };
+  addEventListener('scroll', mark, { passive: true }); mark();
+</script></body>
+</html>

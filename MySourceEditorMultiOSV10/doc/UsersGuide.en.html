@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MySourceEditor — User’s Guide</title>
+<style>
+  :root { color-scheme: light dark; --bg: #ffffff; --text: #1f2328; --muted: #59636e; --accent: #2f63d8; --border: #d0d7de; --code: #f3f5f8; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #16191f; --text: #e6e9ef; --muted: #9aa4b2; --accent: #7aa7ff; --border: #343a46; --code: #222731; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.65 "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; max-width: 1180px; margin: 0 auto; padding: 20px 24px; }
+  main { min-width: 0; max-width: 860px; padding: 8px 0 60px; }
+  nav.toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow: auto; font-size: 14px; padding: 8px 8px 8px 0; border-right: 1px solid var(--border); }
+  nav.toc .toc-title { font-weight: 700; color: var(--muted); font-size: 12px; letter-spacing: .04em; margin: 0 0 8px 10px; }
+  nav.toc ul { list-style: none; margin: 0; padding: 0; }
+  nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); text-decoration: none; border-radius: 0 6px 6px 0; }
+  nav.toc li a:hover { background: var(--code); }
+  nav.toc li a.active { border-left-color: var(--accent); color: var(--accent); font-weight: 600; }
+  nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; padding: 12px; } nav.toc { position: static; max-height: none; border: 1px solid var(--border); border-radius: 10px; } }
+  @media print { nav.toc { display: none; } .layout { display: block; } }
+  h1 { font-size: 1.9em; margin: 0 0 18px; }
+  h2 { font-size: 1.45em; margin: 34px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1.15em; margin: 26px 0 8px; color: var(--accent); }
+  p, li { color: var(--text); }
+  code { padding: 1px 6px; border-radius: 5px; background: var(--code); font-family: Consolas, "D2Coding", monospace; font-size: 0.92em; }
+  table { border-collapse: collapse; margin: 10px 0 18px; }
+  th, td { border: 1px solid var(--border); padding: 5px 12px; text-align: left; }
+  th { background: var(--code); }
+  .step { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
+  .step b { color: var(--accent); }
+  img { display: block; max-width: 100%; height: auto; margin: 10px 0 18px; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+  .step img { margin: 8px 0 2px; }
+  @media print { img { break-inside: avoid; box-shadow: none; } }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body><div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#1-the-window">1. The window</a></li><li class="h2"><a href="#2-opening-and-saving">2. Opening and saving</a></li><li class="h2"><a href="#3-editing">3. Editing</a></li><li class="h2"><a href="#4-projects-and-code-browsing-source-insight">4. Projects and code browsing (Source Insight)</a></li><li class="h2"><a href="#5-find-and-replace">5. Find and replace</a></li><li class="h2"><a href="#6-format-and-text-tools-ultraedit">6. Format and text tools (UltraEdit)</a></li><li class="h2"><a href="#7-compare">7. Compare</a></li><li class="h2"><a href="#8-macros-scripts-user-tools-clips">8. Macros, scripts, user tools, clips</a></li><li class="h2"><a href="#9-remote-files-consoles-git-user-languages-encryption">9. Remote files, consoles, Git, user languages, encryption</a></li><li class="h3"><a href="#remote-files-ftp-ftps-sftp">Remote files (FTP · FTPS · SFTP)</a></li><li class="h3"><a href="#ssh-and-telnet-console">SSH and Telnet console</a></li><li class="h3"><a href="#git">Git</a></li><li class="h3"><a href="#user-languages-ultraedit-wordfiles">User languages (UltraEdit wordfiles)</a></li><li class="h3"><a href="#file-encryption">File encryption</a></li><li class="h3"><a href="#change-bar-and-overview-strip">Change bar and overview strip</a></li><li class="h3"><a href="#importing-source-insight-projects">Importing Source Insight projects</a></li><li class="h2"><a href="#10-settings">10. Settings</a></li><li class="h2"><a href="#11-shortcuts">11. Shortcuts</a></li><li class="h2"><a href="#12-in-a-web-browser">12. In a web browser</a></li></ul></nav>
+<main>
+<h1>MySourceEditor — User’s Guide</h1>
+<p>MySourceEditor is a <b>source code editor and code browser</b>. It brings together Source Insight's code browsing (a symbol database, jump to definition, references, the call graph, the class hierarchy, the context window, smart rename) and UltraEdit's editing (column mode, multiple carets, hex mode, find and replace in files, compare, encoding and line ending conversion, sort, case and white-space tools, macros, scripts, user tools). It runs as a desktop app on Windows, macOS and Linux (Tauri) and in a web browser with the same screens; the part that reads code is written in Rust.</p>
+<h2 id="1-the-window">1. The window</h2>
+<table><thead><tr><th>Part</th><th>What it does</th></tr></thead><tbody><tr><td>Menu bar</td><td>File, Edit, Search, Project, Format, View, Tools, Help. The buttons on the right fold the left, bottom and right panels.</td></tr><tr><td>Toolbar</td><td>Frequent commands and a button for <b>every tool window</b>. In a narrow window the rest go behind ».</td></tr><tr><td>Left panel (explorer)</td><td>Project files (a folder tree with a name filter), favorites, my folders and drives, open documents</td></tr><tr><td>Centre</td><td>Document tabs. Above each, the <b>document bar</b> shows the language, encoding, line ending, indentation and the function the caret is in.</td></tr><tr><td>Right panel</td><td><b>Symbol window</b>, <b>relation window</b>, bookmarks, clips and templates, file information</td></tr><tr><td>Bottom panel</td><td>Messages, <b>search results</b>, the <b>context window</b>, tool output, information</td></tr><tr><td>Status bar</td><td>Line and column, selection, carets, language, encoding, line ending, INS/OVR, project — most can be clicked.</td></tr></tbody></table>
+<p><img alt="The window: explorer, editor, symbol window, context window" src="images/en/guide-overview.webp" loading="lazy"></p>
+<p>The start page has cards for actions, recent files and projects, the <b>sample project</b>, the tools and the moving background. Cards can be moved and resized.</p>
+<p><img alt="The start page" src="images/en/guide-start.webp" loading="lazy"></p>
+<h2 id="2-opening-and-saving">2. Opening and saving</h2>
+<ul>
+<li><b>Open</b> (Ctrl+O) opens several files at once; dropping files on the window works too. Dropping a folder offers to open it as a project.</li>
+<li>Opening <b>detects the encoding</b>: BOM → UTF-16 without a BOM → valid UTF-8 → the setting &quot;Encoding when a file is not UTF-8&quot; (Windows-1252, or EUC-KR in Korean). The line ending (CRLF, LF, CR) is detected and kept; mixed endings are reported and made one kind.</li>
+<li>Files that are not text are offered in the <b>hex view</b>. Very large files are confirmed first.</li>
+<li><b>Save</b> (Ctrl+S) writes in the document's encoding, BOM and line ending, through a temporary file that is swapped in, so a failed write leaves the old file. Settings add <code>.bak</code> backups, trimming trailing spaces and a final newline.</li>
+<li>Characters the encoding cannot store are reported before saving, with the choice to save as UTF-8.</li>
+<li>Files changed or removed by another program are reported when you come back to the window (reload / keep mine).</li>
+<li><b>Reopen with encoding</b> (File menu) reads the bytes again in another encoding — for text that looks garbled.</li>
+<li><b>Print</b> (Ctrl+P) shows pages with syntax colours and line numbers in the print window: choose a printer and print at once, or save a PDF. <b>Export as HTML</b> writes the same colours to an HTML file.</li>
+</ul>
+<p><img alt="The print window: printer, page setup, preview" src="images/en/guide-print.webp" loading="lazy"></p>
+<h2 id="3-editing">3. Editing</h2>
+<ul>
+<li><b>Syntax colours</b> for about fifty languages, chosen by extension, file name or the first line (<code>#!</code>); changing it in the document bar or View › Language is remembered for the file.</li>
+<li><b>Symbol colours</b> (Source Insight): functions, types, macros, constants and fields the project knows are coloured by kind. View › Syntax colours picks a scheme (Source Insight, UltraEdit, Monokai …).</li>
+<li><b>Multiple carets</b>: Ctrl+D the next occurrence, Ctrl+Shift+L all of them, Ctrl+Alt+↑↓ carets above and below, Alt+Shift+I a caret on every selected line, Ctrl+Alt+click adds a caret.</li>
+<li><b>Column (block) mode</b> (Alt+C) or Alt+drag selects a rectangle and edits many lines at one column. With several carets, pasting as many lines as carets puts one line at each.</li>
+<li>Duplicate line (Ctrl+Shift+D), delete line (Ctrl+Shift+K), move lines (Alt+↑↓), join lines (Ctrl+Shift+J), line comment (Ctrl+/), block comment (Shift+Alt+A), indent (Ctrl+] / Ctrl+[), matching bracket (Ctrl+B), folding (Ctrl+Shift+[ ]).</li>
+<li><b>Overwrite mode</b> (Insert), read-only, completion (Ctrl+Space; project symbols and clip triggers), date and time (F7), insert a file.</li>
+<li>Paste from the clipboard history (Ctrl+Shift+V), copy append.</li>
+<li><b>Split view</b> (Ctrl+\\) shows one document twice. <b>Hex mode</b> (Ctrl+Shift+X) shows the document as its encoded bytes, editable, and turns them back into text.</li>
+</ul>
+<p><img alt="Editing every occurrence with multiple carets" src="images/en/guide-editing.webp" loading="lazy"></p>
+<p><img alt="Column mode and carets on several lines" src="images/en/guide-column.webp" loading="lazy"></p>
+<p><img alt="Split view" src="images/en/guide-split.webp" loading="lazy"></p>
+<p><img alt="Hex mode" src="images/en/guide-hex.webp" loading="lazy"></p>
+<h2 id="4-projects-and-code-browsing-source-insight">4. Projects and code browsing (Source Insight)</h2>
+<p><b>Project › New project</b> reads every source file below a folder into a symbol database (on several threads on the desktop; through Chrome's or Edge's folder access in the browser). Each project has file names (<code>*.c;*.h</code>) and exclusions (<code>node_modules;.git</code>); the index follows every save and edit. Right-click a folder in the explorer to open it as a project or add it.</p>
+<ul>
+<li><b>Symbol window</b> (right): the functions, classes, structs, enums, macros, variables … of the file, by position or by name, filtered by kind. The caret's symbol is marked.</li>
+<li><b>Jump to definition</b> (F12, Ctrl+click) and <b>references</b> (Shift+F12): the uses in code (not comments or strings), by file. <b>Back / forward</b> (Alt+← / Alt+→).</li>
+<li><b>Relation window</b>: callers, callees, references, class hierarchy. Expanding a node loads the next level; the lock keeps it from following the caret.</li>
+<li><b>Context window</b> (bottom): the definition of the symbol at the caret without opening its file; step through several definitions.</li>
+<li><b>Browse project symbols</b> (Ctrl+T): by part of the name or initials (gun → getUserName). <b>Go to symbol in file</b> (Ctrl+R), <b>open project file</b> (Ctrl+Shift+O).</li>
+<li><b>Smart rename</b> (Ctrl+Shift+R): renames every use in the project's code, previewed by file; open documents can be undone.</li>
+</ul>
+<p><img alt="The symbol window" src="images/en/guide-symbols.webp" loading="lazy"></p>
+<p><img alt="References" src="images/en/guide-references.webp" loading="lazy"></p>
+<p><img alt="Relation window: the callers tree" src="images/en/guide-relations.webp" loading="lazy"></p>
+<p><img alt="Relation window: class hierarchy and members" src="images/en/guide-classes.webp" loading="lazy"></p>
+<p><img alt="The context window" src="images/en/guide-context.webp" loading="lazy"></p>
+<p><img alt="Browse project symbols" src="images/en/guide-browse.webp" loading="lazy"></p>
+<p><img alt="Smart rename" src="images/en/guide-rename.webp" loading="lazy"></p>
+<h2 id="5-find-and-replace">5. Find and replace</h2>
+<ul>
+<li><b>Find</b> (Ctrl+F) / <b>Replace</b> (Ctrl+H): match case, whole word, regular expressions, in selection, wrap around. Next and previous (F3 / Shift+F3), count, mark all, <b>list all</b> (the lines in the bottom panel), <b>select all</b> (a caret at every match). The replacement takes <code>$1</code>, <code>$&amp;</code>, <code>\n</code>, <code>\t</code>.</li>
+<li>Ctrl+F3 finds the word at the caret without the window.</li>
+<li><b>Find in files</b> (Ctrl+Shift+F) / <b>Replace in files</b> (Ctrl+Shift+H): in the project, a folder with sub-folders (desktop) or the open documents; file names and exclusions; <code>.bak</code> backups. Each file is rewritten in its own encoding and line endings. Results appear in the bottom panel by file; a click opens the place.</li>
+<li><b>Go to</b> (Ctrl+G): <code>line</code>, <code>line:column</code>, <code>+10</code>, <code>-5</code>.</li>
+<li><b>Bookmarks</b>: click beside a line number or press Ctrl+F2; F2 / Shift+F2 move; the right panel lists the bookmarks of every document.</li>
+</ul>
+<p><img alt="The find window with marks" src="images/en/guide-find.webp" loading="lazy"></p>
+<p><img alt="Find in files and its results" src="images/en/guide-findfiles.webp" loading="lazy"></p>
+<h2 id="6-format-and-text-tools-ultraedit">6. Format and text tools (UltraEdit)</h2>
+<p>The Format menu works on the selection (or the whole document) at once, one undo step each.</p>
+<ul>
+<li><b>Case</b>: upper (Ctrl+U), lower (Ctrl+Shift+U), title, sentence, invert, camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE</li>
+<li><b>White space</b>: trim trailing or leading spaces, remove or collapse blank lines, tabs ↔ spaces</li>
+<li><b>Lines</b>: sort (ascending, descending, numeric, natural, by length), reverse, shuffle, remove duplicates, number and unnumber lines, hard wrap</li>
+<li><b>Encode and escape</b>: Base64, URL, HTML, JSON and C strings, hex, ROT13, full and half width</li>
+<li><b>Format code</b>: format, minify and sort JSON; format and minify XML/HTML; re-indent by brackets; CSV ↔ tabs; align on a separator</li>
+<li><b>Line endings</b>: convert to CRLF, LF, CR; <b>convert the encoding</b> (applied when saving); BOM</li>
+</ul>
+<p>Tool windows: <b>Sort</b> (by column, ignoring leading spaces, without duplicates), <b>Column editing</b> (insert text or numbers at a column, fill, delete), <b>Encoding</b>, <b>Word count</b>, <b>Character map</b>, <b>Checksums</b> (CRC-32, MD5, SHA-1, SHA-256, SHA-512).</p>
+<p><img alt="The sort window" src="images/en/guide-sort.webp" loading="lazy"></p>
+<p><img alt="Column editing" src="images/en/guide-columns.webp" loading="lazy"></p>
+<p><img alt="Encoding conversion" src="images/en/guide-encoding.webp" loading="lazy"></p>
+<p><img alt="Character map" src="images/en/guide-charmap.webp" loading="lazy"></p>
+<h2 id="7-compare">7. Compare</h2>
+<p><b>Compare</b> (Ctrl+K) puts two documents (or a document and a file) side by side with the changed lines and characters marked. Unchanged parts can be folded; F8 / Shift+F8 move between differences; the arrows in the middle copy a block across and <b>Apply</b> puts a side back into its tab. On the desktop, <b>Folder compare</b> lists the same, different and one-sided files of two folders; click a different file to open the pair.</p>
+<p><img alt="Two documents compared" src="images/en/guide-compare.webp" loading="lazy"></p>
+<h2 id="8-macros-scripts-user-tools-clips">8. Macros, scripts, user tools, clips</h2>
+<ul>
+<li><b>Macros</b>: Ctrl+Shift+M starts and stops recording, Ctrl+Shift+G plays. The macro window repeats a macro n times or to the end of the document, saves it, and edits the steps as text (<code>Text &quot;…&quot;</code>, <code>Key Ctrl+Home</code>, <code>Command upper</code>).</li>
+<li><b>Scripts</b> (Ctrl+Shift+Y): JavaScript over the document — <code>editor.text</code>, <code>editor.selection</code>, <code>editor.replaceSelection()</code>, <code>editor.find()</code>, <code>editor.replaceAll()</code>, <code>app.run(command)</code>, <code>print()</code> and more.</li>
+<li><b>User tools</b> (desktop): register compilers and scripts and run them from the toolbar's &quot;Run tool&quot;. Arguments take <code>%f</code> (file), <code>%n</code> (name), <code>%e</code> (extension), <code>%p</code> (folder), <code>%l</code> (line), <code>%c</code> (column), <code>%s</code> (selection), <code>%w</code> (word), <code>%r</code> (project folder). Output goes to the bottom panel, a new document, the selection or the caret.</li>
+<li><b>Clips and templates</b>: save code you reuse with a name and a trigger; insert it from the right panel or through completion. <code>$SELECTION$</code>, <code>$CURSOR$</code>, <code>$DATE$</code>, <code>$TIME$</code>, <code>$FILE$</code>, <code>$PATH$</code>.</li>
+<li><b>Preview</b> (Ctrl+Shift+W): HTML and Markdown in a tab, updated while you type.</li>
+</ul>
+<p><img alt="The macro window" src="images/en/guide-macros.webp" loading="lazy"></p>
+<p><img alt="The script window" src="images/en/guide-script.webp" loading="lazy"></p>
+<p><img alt="User tools" src="images/en/guide-usertools.webp" loading="lazy"></p>
+<p><img alt="Clips and templates" src="images/en/guide-snippets.webp" loading="lazy"></p>
+<p><img alt="Markdown preview" src="images/en/guide-preview.webp" loading="lazy"></p>
+<h2 id="9-remote-files-consoles-git-user-languages-encryption">9. Remote files, consoles, Git, user languages, encryption</h2>
+<h3 id="remote-files-ftp-ftps-sftp">Remote files (FTP · FTPS · SFTP)</h3>
+<p><b>Remote files</b> (Ctrl+Alt+F, the cloud button on the toolbar) works like UltraEdit's FTP account manager. Each account keeps a name, the protocol (SFTP, FTP, FTPS with explicit TLS, FTPS implicit on port 990), server and port, user, a password or a private key (ed25519, ECDSA, RSA, with its passphrase) and a start folder. A password is stored only when <b>Remember</b> is on; otherwise it is asked when connecting.</p>
+<ul>
+<li><b>Connect</b> shows the server's folders on the right. Click a folder to enter it; use <b>Up</b>, the path box, <b>New folder</b>, <b>Rename</b> and <b>Delete</b> (after a question).</li>
+<li>Click a file to open it as a document. Its encoding (EUC-KR, UTF-16 …) and line endings are detected, and <b>Save</b> (Ctrl+S) writes it back to the server in the same encoding. SFTP uploads under a temporary name and swaps it in, so a broken upload leaves the old file whole.</li>
+<li><b>Upload the current document here</b> (File › Remote › Save to a server) puts the current document in that folder; from then on it saves to the server.</li>
+<li>A new SSH server shows its <b>key fingerprint</b> (SHA256) and asks whether to trust it. A trusted key is remembered; if it later changes, you are warned and nothing is sent. FTPS checks public certificates; for a self-signed server turn on <b>Accept any certificate</b>.</li>
+</ul>
+<p><img alt="The remote window: accounts and a server folder" src="images/en/guide-remote.webp" loading="lazy"></p>
+<h3 id="ssh-and-telnet-console">SSH and Telnet console</h3>
+<p><b>Console</b> (Ctrl+Alt+T) opens a terminal in the <b>Console</b> tab of the bottom panel. Press <b>Console</b> on an SSH or Telnet account, or on an SFTP account (SSH on the same server). Colours, cursor keys, Tab, Ctrl+C and resizing reach the server, and several sessions are tabs.</p>
+<p><img alt="An SSH console in the bottom panel" src="images/en/guide-console.webp" loading="lazy"></p>
+<h3 id="git">Git</h3>
+<p>The <b>Git</b> window (toolbar) and the Tools › Git menu work in the repository of the current file (desktop, through the git program).</p>
+<ul>
+<li><b>Status</b>: the branch, ahead and behind, the changed files. Per file <b>Stage</b> / <b>Unstage</b>, <b>Diff</b>, <b>Open</b>. <b>Pull</b> and <b>Push</b>.</li>
+<li><b>Compare with HEAD</b>: the committed version and the document side by side in a compare tab (read in the file's encoding).</li>
+<li><b>Log</b>: the file's commits; <b>Compare with this revision</b> on each.</li>
+<li><b>Blame</b>: commit, author and date per line. Unsaved lines show &quot;Not committed&quot;; click a line to go there.</li>
+<li><b>Commit</b>: write the message and commit the staged files (or <b>All changed files</b>).</li>
+</ul>
+<p><img alt="The Git window: status and changed files" src="images/en/guide-git.webp" loading="lazy"></p>
+<h3 id="user-languages-ultraedit-wordfiles">User languages (UltraEdit wordfiles)</h3>
+<p>In the <b>User languages</b> window (toolbar), <b>Import</b> an UltraEdit wordfile (.uew) or start from the <b>Sample</b> and edit it. It reads the <code>/L</code> line's comments (<code>Line Comment</code>, <code>Block Comment On/Off</code>), string characters, escape, <code>File Extensions</code>, <code>Nocase</code>, <code>/Delimiters</code>, the keyword groups <code>/C1</code>…<code>/C8</code> (with <code>**</code> prefixes) and <code>/Function String</code> (UltraEdit regular expressions, or <code>/Regexp Type = Perl</code> and <code>/TGBegin</code> groups). Once saved, files with its extensions open in the language, keywords take their group's colour and the function strings fill the symbol window. It is listed in View › Language too.</p>
+<p><img alt="The user languages window and a document coloured by a wordfile" src="images/en/guide-languages.webp" loading="lazy"></p>
+<h3 id="file-encryption">File encryption</h3>
+<p><b>File › Encryption › Encrypt file</b> saves the document encrypted with a password (typed twice) using AES-256-GCM (the key from PBKDF2-SHA-256). Opening an encrypted file asks for the password, again if it is wrong. Saving after edits keeps it encrypted; <b>Change password</b> and <b>Decrypt file</b> (save as plain text) are there too. The document's own encoding is encrypted, so decrypting gives back the original bytes. Without the password the file cannot be opened.</p>
+<p><img alt="Encrypt file: the password twice" src="images/en/guide-encrypt.webp" loading="lazy"></p>
+<h3 id="change-bar-and-overview-strip">Change bar and overview strip</h3>
+<p>The <b>Change bar</b> (View › Display) marks the lines edited since the file was opened next to the line numbers: orange before saving, green after. The <b>Overview strip</b> draws the whole file small at the right of the editor with changed lines, bookmarks, find marks and the visible part; click or drag to go there. <b>Compare with the saved version</b> and <b>Compare with the backup (.bak)</b> (Tools › Compare) show what changed side by side.</p>
+<p><img alt="Changed lines (orange, green) and the overview strip" src="images/en/guide-changes.webp" loading="lazy"></p>
+<h3 id="importing-source-insight-projects">Importing Source Insight projects</h3>
+<p><b>Project › Import a Source Insight project</b> reads a Source Insight 4 <code>.siproj</code> (its source folder and file list), a Source Insight 3.x <code>.PR</code> (the file paths stored in it) or a file list (<code>.txt</code>, one path per line), makes a project of the same files and indexes it. Relative paths start at the project file's folder. <b>Save the project file list</b> writes the current project's files in Source Insight's &quot;Add from list&quot; format.</p>
+<h2 id="10-settings">10. Settings</h2>
+<p>Settings (Ctrl+,) has General, <b>Editor</b> (font, size, line height, syntax colours, rulers, Ctrl+click, display options), Editing (tab width and indentation, closing brackets, completion, date format), <b>Files</b> (encoding and line ending of new files, reading encoding, auto-save, backups, change detection), <b>Project and tools</b> (automatic indexing, the context window, project filters, find defaults, printing), Themes, Font, Start page, Background, Recent and Shortcuts.</p>
+<p><img alt="The settings window" src="images/en/guide-settings.webp" loading="lazy"></p>
+<h2 id="11-shortcuts">11. Shortcuts</h2>
+<table><thead><tr><th>Key</th><th>Does</th><th>Key</th><th>Does</th></tr></thead><tbody><tr><td>F12 / Ctrl+click</td><td>Jump to definition</td><td>Shift+F12</td><td>References</td></tr><tr><td>Alt+← / →</td><td>Back / forward</td><td>Ctrl+T</td><td>Project symbols</td></tr><tr><td>Ctrl+R</td><td>Symbol in file</td><td>Ctrl+Shift+O</td><td>Project file</td></tr><tr><td>Ctrl+F / Ctrl+H</td><td>Find / replace</td><td>Ctrl+Shift+F / H</td><td>Find / replace in files</td></tr><tr><td>Ctrl+G</td><td>Go to</td><td>Ctrl+F2, F2</td><td>Bookmarks</td></tr><tr><td>Ctrl+D, Ctrl+Shift+L</td><td>Next / all occurrences</td><td>Alt+C</td><td>Column mode</td></tr><tr><td>Ctrl+Shift+R</td><td>Smart rename</td><td>Ctrl+K</td><td>Compare</td></tr><tr><td>Ctrl+Shift+M / G</td><td>Record / play macro</td><td>Ctrl+Shift+X</td><td>Hex mode</td></tr><tr><td>Ctrl+Alt+F</td><td>Remote files (FTP, SFTP)</td><td>Ctrl+Alt+T</td><td>SSH / Telnet console</td></tr></tbody></table>
+<p>Every shortcut is listed in Settings › Shortcuts.</p>
+<h2 id="12-in-a-web-browser">12. In a web browser</h2>
+<p>The web version has the same screens and the same Rust core (WebAssembly). Files open through the browser's file picker or by dropping them; Chrome and Edge save back to the same file. Projects are made by opening a folder; find in files searches the indexed files and the open documents. Browsing folders, user tools, folder compare, remote files and consoles (a browser cannot open FTP or SSH connections) and Git need the desktop app. Remote accounts can be made on the web too; user languages, file encryption, the change bar, the overview strip and importing Source Insight projects (you pick the project folder as well) work on the web.</p>
+</main></div>
+<script>
+  // the section being read is marked in the contents
+  const links = [...document.querySelectorAll('nav.toc a')];
+  const mark = () => { let current = null; for (const a of links) { const h = document.getElementById(decodeURIComponent(a.hash.slice(1))); if (h && h.getBoundingClientRect().top < 120) current = a; } links.forEach((a) => a.classList.toggle('active', a === current)); };
+  addEventListener('scroll', mark, { passive: true }); mark();
+</script></body>
+</html>
