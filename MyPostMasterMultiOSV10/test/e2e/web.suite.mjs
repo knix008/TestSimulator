@@ -578,6 +578,20 @@ export const cases = [
     },
   },
   {
+    group: 'Start', name: 'The welcome window (tutorial offer) shows only over the start page and closes when a tab opens',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); A.app.newRequestTab('http'); await T.frames(2);
+        A.run('welcome'); await T.popupReady('welcome'); const startShown = A.state.showStart;
+        A.app.newRequestTab('http'); await T.frames(3); const afterTab = Boolean(T.frameOf('welcome'));
+        A.app.showStartPage(true); await T.frames(2); A.run('welcome'); await T.popupReady('welcome');
+        A.app.showStartPage(false); await T.frames(3); const afterHide = Boolean(T.frameOf('welcome'));
+        return { startShown, afterTab, afterHide };`);
+      ok(r.startShown, 'the welcome command did not bring the start page');
+      ok(!r.afterTab, 'welcome stayed open after a tab opened');
+      ok(!r.afterHide, 'welcome stayed open after the start page was hidden');
+    },
+  },
+  {
     group: 'Layout', name: 'Left and right panel collapse buttons sit in the panel title bars (one line)',
     run: async (app) => {
       const r = await R(app, `await T.reset({ start: false }); A.app.newRequestTab('http'); A.app.updateSettings({ showLeftPanel: true, showRightPanel: true }); await T.frames(4);
