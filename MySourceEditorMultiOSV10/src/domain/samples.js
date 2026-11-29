@@ -1,6 +1,7 @@
 // The sample project of the start page: a small code base in several languages (no files ship with the program),
 // so the symbol window, the relation window (callers, callees, class tree), references, the context window, find
 // in files and smart rename can be tried at once. Opening one sample indexes all of them under "samples/".
+import { fileIconOf } from '../icons-lang.js';
 
 const C_LIST_H = `/* list.h — a singly linked list of integers */
 #ifndef LIST_H
@@ -512,25 +513,25 @@ clean:
 .PHONY: all clean
 `;
 
-/** The sample files: id, file name, icon, text. */
+/** The sample files: id, file name, text; the icon is the language picture of the file name. */
 export const SAMPLES = [
-  { id: 'c', file: 'main.c', icon: 'fileC', text: C_MAIN },
-  { id: 'clist', file: 'list.c', icon: 'fileC', text: C_LIST_C, hidden: true },
-  { id: 'cheader', file: 'list.h', icon: 'fileC', text: C_LIST_H, hidden: true },
-  { id: 'cpp', file: 'shapes.hpp', icon: 'fileCode', text: CPP_SHAPES },
-  { id: 'cppmain', file: 'shapes.cpp', icon: 'fileCode', text: CPP_MAIN, hidden: true },
-  { id: 'java', file: 'Inventory.java', icon: 'fileCode', text: JAVA },
-  { id: 'python', file: 'report.py', icon: 'fileCode', text: PY },
-  { id: 'javascript', file: 'todo.js', icon: 'fileCode', text: JS },
-  { id: 'go', file: 'server.go', icon: 'fileCode', text: GO },
-  { id: 'rust', file: 'stack.rs', icon: 'fileCode', text: RUST },
-  { id: 'html', file: 'index.html', icon: 'htmlFile', text: HTML },
-  { id: 'sql', file: 'schema.sql', icon: 'database', text: SQL },
-  { id: 'markdown', file: 'README.md', icon: 'markdownFile', text: MD },
-  { id: 'json', file: 'package.json', icon: 'fileCode', text: JSON_TEXT },
-  { id: 'make', file: 'Makefile', icon: 'fileCode', text: MAKEFILE, hidden: true },
-  { id: 'korean', file: '안내문.txt', icon: 'editorText', text: KOREAN },
-];
+  { id: 'c', file: 'main.c', text: C_MAIN },
+  { id: 'clist', file: 'list.c', text: C_LIST_C, hidden: true },
+  { id: 'cheader', file: 'list.h', text: C_LIST_H, hidden: true },
+  { id: 'cpp', file: 'shapes.hpp', text: CPP_SHAPES },
+  { id: 'cppmain', file: 'shapes.cpp', text: CPP_MAIN, hidden: true },
+  { id: 'java', file: 'Inventory.java', text: JAVA },
+  { id: 'python', file: 'report.py', text: PY },
+  { id: 'javascript', file: 'todo.js', text: JS },
+  { id: 'go', file: 'server.go', text: GO },
+  { id: 'rust', file: 'stack.rs', text: RUST },
+  { id: 'html', file: 'index.html', text: HTML },
+  { id: 'sql', file: 'schema.sql', text: SQL },
+  { id: 'markdown', file: 'README.md', text: MD },
+  { id: 'json', file: 'package.json', text: JSON_TEXT },
+  { id: 'make', file: 'Makefile', text: MAKEFILE, hidden: true },
+  { id: 'korean', file: '안내문.txt', text: KOREAN },
+].map((s) => ({ ...s, icon: fileIconOf(s.file) }));
 export const SAMPLE_ROOT = 'samples';
 export const samplePath = (s) => `${SAMPLE_ROOT}/${s.file}`;
 export const sampleText = (id) => SAMPLES.find((s) => s.id === id)?.text ?? '';

@@ -448,6 +448,22 @@ export const cases = [
   // ── shell
   {
     group: 'Shell',
+    name: 'Welcome (start the tutorial?) shows on the start page only: leaving it closes the window, the Help command goes back to it',
+    async run(app) {
+      const r = await app.run(`await T.reset();
+        const shown = () => Boolean(T.frameOf('welcome')) && getComputedStyle(T.frameOf('welcome').parentElement).visibility !== 'hidden';
+        A.run('welcome'); await T.popupReady('welcome'); const onStartShown = shown() && A.state.showStart;
+        await A.app.openSample('c'); await T.until(() => !A.state.showStart, 8000, 'document'); await T.frames(3);
+        const afterLeave = shown();
+        A.run('welcome'); await T.popupReady('welcome'); const backOnStart = A.state.showStart && shown();
+        await A.popups.close('welcome'); await T.reset(); return { onStartShown, afterLeave, backOnStart };`);
+      assert.ok(r.onStartShown, 'the welcome window opens over the start page');
+      assert.equal(r.afterLeave, false, 'opening a document closes it');
+      assert.ok(r.backOnStart, 'from a document, the Help command shows the start page with it');
+    },
+  },
+  {
+    group: 'Shell',
     name: 'Settings: the editor page changes tab size and wrapping live; every tab draws',
     async run(app) {
       const r = await app.run(`await T.reset({ sample: 'c' }); ${popup('settings', "A.popups.open('settings', { tab: 'view' })")}

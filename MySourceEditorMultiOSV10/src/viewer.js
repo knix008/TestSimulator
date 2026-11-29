@@ -83,10 +83,10 @@ function barHtml() {
     return `${title}
       <select class="viewer-chapters" data-icon="tutorialVideo" data-video-chapter title="${escapeHtml(t('reader.videoChapters'))}" aria-label="${escapeHtml(t('reader.videoChapters'))}">${chapterOptions()}</select>
       <span class="grow"></span>
-      <label class="viewer-speed" title="${escapeHtml(t('reader.speed'))}">${icon('speed')}<select data-icon="speed" data-video-speed aria-label="${escapeHtml(t('reader.speed'))}">${VIDEO_SPEEDS.map((s) => `<option value="${s}" ${s === state.video.speed ? 'selected' : ''}>${s}×</option>`).join('')}</select></label>
+      <label class="viewer-speed" title="${escapeHtml(t('reader.speed'))}">${icon('readerSpeed')}<select data-icon="readerSpeed" data-video-speed aria-label="${escapeHtml(t('reader.speed'))}">${VIDEO_SPEEDS.map((s) => `<option value="${s}" ${s === state.video.speed ? 'selected' : ''}>${s}×</option>`).join('')}</select></label>
       <button class="button" data-viewer="fullscreen" title="${escapeHtml(t('reader.fullscreen'))}">${icon('fullscreen')}<span>${escapeHtml(t('reader.fullscreen').replace(/\s*\(.*\)$/, ''))}</span></button>
       ${languages}
-      ${desktop ? `<button class="button" data-viewer="external" title="${escapeHtml(t('reader.videoExternalTip'))}">${icon('readerExternal')}<span>${escapeHtml(t('reader.videoExternal'))}</span></button>` : ''}
+      ${desktop ? `<button class="button" data-viewer="external" title="${escapeHtml(t('reader.videoExternalTip'))}">${icon('readerVideoExternal')}<span>${escapeHtml(t('reader.videoExternal'))}</span></button>` : ''}
       ${close}`;
   }
   const q = state.find.query;
@@ -335,7 +335,7 @@ function videoHtml() {
     <div class="video-main">
       <div class="video-stage" data-video-stage>
         <video controls preload="metadata" playsinline hidden></video>
-        <div class="viewer-empty" data-video-message>${icon('tutorialVideo')}<p>${escapeHtml(t('reader.loading'))}</p></div>
+        <div class="viewer-empty" data-video-message>${icon('hourglass')}<p>${escapeHtml(t('reader.loading'))}</p></div>
       </div>
       <div class="video-marks" data-video-marks title="${escapeHtml(t('reader.videoChapters'))}"><b class="video-played"></b></div>
       <p class="video-keys muted">${escapeHtml(t('reader.videoKeys'))}</p>

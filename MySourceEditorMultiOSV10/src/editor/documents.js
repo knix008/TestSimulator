@@ -203,7 +203,7 @@ export function createDocuments(app) {
       return tab;
     }
     if (r.binary && r.data) {
-      const choice = await app.ask({ kind: 'binary', icon: 'hexCode', title: t('open.binaryTitle'), message: t('open.binary', { name: baseName(path) }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'text', label: t('open.asText'), icon: 'editorText' }, { id: 'hex', label: t('open.asHex'), icon: 'hexCode', primary: true }] });
+      const choice = await app.ask({ kind: 'binary', icon: 'binary', title: t('open.binaryTitle'), message: t('open.binary', { name: baseName(path) }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'text', label: t('open.asText'), icon: 'editorText' }, { id: 'hex', label: t('open.asHex'), icon: 'hexCode', primary: true }] });
       if (choice === 'cancel') return null;
       if (choice === 'hex') return openBinary({ path, name: baseName(path), bytes: fromBase64(r.data), mtime: r.mtime, readonly: readonly || r.readonly });
     }
@@ -230,7 +230,7 @@ export function createDocuments(app) {
     }
     const r = await core('decode', { data: toBase64(bytes), encoding: 'auto', fallback: s.fallbackEncoding });
     if (r.binary) {
-      const choice = await app.ask({ kind: 'binary', icon: 'hexCode', title: t('open.binaryTitle'), message: t('open.binary', { name: file.name }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'text', label: t('open.asText'), icon: 'editorText' }, { id: 'hex', label: t('open.asHex'), icon: 'hexCode', primary: true }] });
+      const choice = await app.ask({ kind: 'binary', icon: 'binary', title: t('open.binaryTitle'), message: t('open.binary', { name: file.name }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'text', label: t('open.asText'), icon: 'editorText' }, { id: 'hex', label: t('open.asHex'), icon: 'hexCode', primary: true }] });
       if (choice === 'cancel') return null;
       if (choice === 'hex') return openBinary({ name: file.name, bytes, handle, webKey: `${file.name}:${file.size}` });
     }
@@ -291,7 +291,7 @@ export function createDocuments(app) {
     if (/^utf-/.test(enc)) return true;
     const bad = await core('unmappable', { text: text.length > 4 << 20 ? text.slice(0, 4 << 20) : text, encoding: enc }).catch(() => []);
     if (!bad.length) return true;
-    const choice = await app.ask({ kind: 'lossy', icon: 'warning', title: t('save.lossyTitle'), message: t('save.lossy', { encoding: enc, chars: bad.join(' ') }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'utf8', label: t('save.asUtf8'), icon: 'globe', primary: true }, { id: 'save', label: t('save.anyway'), icon: 'save', danger: true }] });
+    const choice = await app.ask({ kind: 'lossy', icon: 'warning', title: t('save.lossyTitle'), message: t('save.lossy', { encoding: enc, chars: bad.join(' ') }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'utf8', label: t('save.asUtf8'), icon: 'dialogSaveUtf8', primary: true }, { id: 'save', label: t('save.anyway'), icon: 'dialogSaveAnyway', danger: true }] });
     if (choice === 'utf8') { tab.doc.encoding = 'utf-8'; return true; }
     return choice === 'save';
   }
@@ -326,7 +326,7 @@ export function createDocuments(app) {
         // someone else changed the file since it was read: ask first
         if (path === doc.path && doc.mtime && app.settings().detectChanges) {
           const [st] = await native.invoke('src_stat', { paths: [path] }).catch(() => [null]);
-          if (st?.exists && st.mtime && st.mtime > doc.mtime + 1000 && await app.ask({ kind: 'overwrite', icon: 'warning', title: t('save.changedTitle'), message: t('save.changed', { name: doc.name }), buttons: [{ id: 'cancel', label: t('common.cancel'), primary: true }, { id: 'save', label: t('save.overwrite'), icon: 'save', danger: true }] }) !== 'save') return false;
+          if (st?.exists && st.mtime && st.mtime > doc.mtime + 1000 && await app.ask({ kind: 'overwrite', icon: 'warning', title: t('save.changedTitle'), message: t('save.changed', { name: doc.name }), buttons: [{ id: 'cancel', label: t('common.cancel'), primary: true }, { id: 'save', label: t('save.overwrite'), icon: 'dialogOverwrite', danger: true }] }) !== 'save') return false;
         }
         const r = await native.invoke('src_write', { path, text, encoding: doc.encoding, bom: doc.bom, eol: doc.eol, backup: app.settings().backupOnSave });
         const renamed = path !== doc.path;
@@ -363,7 +363,7 @@ export function createDocuments(app) {
     if (tab?.kind !== 'text' || (!tab.doc.path && !tab.doc.remote)) return false;
     const doc = tab.doc;
     if (doc.remote || doc.encrypted) return reloadBytes(tab, { encoding, quiet });
-    if (doc.modified && !quiet && await app.ask({ kind: 'reload', icon: 'warning', title: t('action.reload'), message: t('reload.discard', { name: doc.name }), buttons: [{ id: 'cancel', label: t('common.cancel'), primary: true }, { id: 'reload', label: t('action.reload'), icon: 'refresh', danger: true }] }) !== 'reload') return false;
+    if (doc.modified && !quiet && await app.ask({ kind: 'reload', icon: 'warning', title: t('action.reload'), message: t('reload.discard', { name: doc.name }), buttons: [{ id: 'cancel', label: t('common.cancel'), primary: true }, { id: 'reload', label: t('action.reload'), icon: 'reload', danger: true }] }) !== 'reload') return false;
     const r = await native.invoke('src_read', { path: doc.path, encoding: encoding ?? 'auto', fallback: app.settings().fallbackEncoding });
     tab.editor.setText(r.text, { userEvent: 'input.reload' });
     Object.assign(doc, { encoding: r.encoding, bom: r.bom, eol: ['crlf', 'lf', 'cr'].includes(r.lineEnding) ? r.lineEnding : doc.eol, size: r.size, mtime: r.mtime, lossy: r.lossy });
@@ -379,7 +379,7 @@ export function createDocuments(app) {
   /** Reads a remote or encrypted file again (the bytes come from the server or the disk, decrypted). */
   async function reloadBytes(tab, { encoding = null, quiet = false } = {}) {
     const doc = tab.doc;
-    if (doc.modified && !quiet && await app.ask({ kind: 'reload', icon: 'warning', title: t('action.reload'), message: t('reload.discard', { name: doc.name }), buttons: [{ id: 'cancel', label: t('common.cancel'), primary: true }, { id: 'reload', label: t('action.reload'), icon: 'refresh', danger: true }] }) !== 'reload') return false;
+    if (doc.modified && !quiet && await app.ask({ kind: 'reload', icon: 'warning', title: t('action.reload'), message: t('reload.discard', { name: doc.name }), buttons: [{ id: 'cancel', label: t('common.cancel'), primary: true }, { id: 'reload', label: t('action.reload'), icon: 'reload', danger: true }] }) !== 'reload') return false;
     let bytes = doc.remote ? await app.remoteRead(doc) : fromBase64(await native.readBase64File(doc.path));
     if (doc.encrypted) bytes = await decryptBytes(bytes, doc.encrypted.password);
     const r = await core('decode', { data: toBase64(bytes), encoding: encoding ?? 'auto', fallback: app.settings().fallbackEncoding });
@@ -412,7 +412,7 @@ export function createDocuments(app) {
   async function close(tab = active(), { force = false } = {}) {
     if (!tab) return true;
     if (!force && tab.doc.modified && (tab.kind === 'text' || tab.kind === 'hex')) {
-      const choice = await app.ask({ kind: 'close', icon: 'save', title: t('confirm.closeTitle'), message: t('confirm.closeUnsaved', { name: tab.doc.name }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'discard', label: t('confirm.discard'), icon: 'trash', danger: true }, { id: 'save', label: t('action.save'), icon: 'save', primary: true }] });
+      const choice = await app.ask({ kind: 'close', icon: 'dialogUnsaved', title: t('confirm.closeTitle'), message: t('confirm.closeUnsaved', { name: tab.doc.name }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'discard', label: t('confirm.discard'), icon: 'dialogDontSave', danger: true }, { id: 'save', label: t('action.save'), icon: 'save', primary: true }] });
       if (choice === 'cancel') return false;
       if (choice === 'save' && !(await save(tab))) return false;
     }
@@ -452,8 +452,8 @@ export function createDocuments(app) {
       if (st.mtime > tab.doc.mtime + 1000) {
         tab.checking = true;
         const choice = tab.doc.modified
-          ? await app.ask({ kind: 'changed', icon: 'refresh', title: t('changed.title'), message: t('changed.modified', { name: tab.doc.name }), buttons: [{ id: 'keep', label: t('changed.keep'), primary: true }, { id: 'reload', label: t('action.reload'), icon: 'refresh', danger: true }] })
-          : await app.ask({ kind: 'changed', icon: 'refresh', title: t('changed.title'), message: t('changed.clean', { name: tab.doc.name }), buttons: [{ id: 'keep', label: t('changed.keep') }, { id: 'reload', label: t('action.reload'), icon: 'refresh', primary: true }] });
+          ? await app.ask({ kind: 'changed', icon: 'dialogChanged', title: t('changed.title'), message: t('changed.modified', { name: tab.doc.name }), buttons: [{ id: 'keep', label: t('changed.keep'), primary: true }, { id: 'reload', label: t('action.reload'), icon: 'reload', danger: true }] })
+          : await app.ask({ kind: 'changed', icon: 'dialogChanged', title: t('changed.title'), message: t('changed.clean', { name: tab.doc.name }), buttons: [{ id: 'keep', label: t('changed.keep') }, { id: 'reload', label: t('action.reload'), icon: 'reload', primary: true }] });
         if (choice === 'reload') await reload(tab, { quiet: true }); else tab.doc.mtime = st.mtime;
         tab.checking = false;
       }

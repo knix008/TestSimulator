@@ -8,7 +8,7 @@ import { t } from '../i18n.js';
 import { escapeHtml as h } from '../ui/dom.js';
 
 const sizeText = (n) => (n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
-const PLACE_ICON = { home: 'home', desktop: 'monitor', documents: 'folder', downloads: 'download', pictures: 'image', drive: 'drive' };
+const PLACE_ICON = { home: 'explorerHome', desktop: 'monitor', documents: 'explorerDocuments', downloads: 'download', pictures: 'picture', drive: 'drive', other: 'folder' };
 const sep = (p) => (p.includes('\\') ? '\\' : '/');
 const baseName = (p) => String(p).replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
 const parentOf = (p) => { const s = String(p).replace(/[\\/]+$/, ''); const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\')); return i > 0 ? s.slice(0, i + (s[i - 1] === ':' ? 1 : 0)) : s; };
@@ -53,7 +53,7 @@ export function createExplorer(app) {
   function projectSection() {
     const pr = app.project?.();
     if (!pr) return '';
-    const head = pr.current ? `<div class="panel-tools xp-proj-tools">${icon('project')}<b>${h(pr.current.name)}</b><span class="grow"></span>${pr.indexing ? icon('hourglass') : ''}<button class="icon-button" data-command="projectRebuild" title="${h(t('project.rebuild'))}">${icon('refresh')}</button><button class="icon-button" data-command="projectOpen" title="${h(t('project.open'))}">${icon('gear')}</button><button class="icon-button" data-command="projectClose" title="${h(t('project.close'))}">${icon('close')}</button></div>` : '';
+    const head = pr.current ? `<div class="panel-tools xp-proj-tools">${icon('project')}<b>${h(pr.current.name)}</b><span class="grow"></span>${pr.indexing ? icon('hourglass') : ''}<button class="icon-button" data-command="projectRebuild" title="${h(t('project.rebuild'))}">${icon('rebuildIndex')}</button><button class="icon-button" data-command="projectOpen" title="${h(t('project.open'))}">${icon('project')}</button><button class="icon-button" data-command="projectClose" title="${h(t('project.close'))}">${icon('projectClose')}</button></div>` : '';
     const files = pr.files ?? [];
     let body;
     if (!files.length) body = `${head}<div class="tree-row xp-note" style="--depth:0">${icon('info')}<span class="tree-name">${h(t(pr.current ? 'project.empty' : 'project.noneOpen'))}</span></div>${pr.current ? '' : `<div class="panel-tools"><button class="button small primary" data-command="projectNew">${icon('projectNew')}<span>${h(t('project.new'))}</span></button><button class="button small" data-command="sampleProject">${icon('samples')}<span>${h(t('project.samples'))}</span></button></div>`}`;
@@ -97,7 +97,7 @@ export function createExplorer(app) {
   function treeRows(dir, depth) {
     const list = st.lists.get(dir);
     if (st.errors.has(dir)) return `<div class="tree-row xp-note" style="--depth:${depth}">${icon('warning')}<span class="tree-name">${h(t('explorer.cannotRead'))}</span></div>`;
-    if (!list) return `<div class="tree-row xp-note" style="--depth:${depth}">${icon('recent')}<span class="tree-name">${h(t('explorer.loading'))}</span></div>`;
+    if (!list) return `<div class="tree-row xp-note" style="--depth:${depth}">${icon('hourglass')}<span class="tree-name">${h(t('explorer.loading'))}</span></div>`;
     const shown = list;
     if (!shown.length) return `<div class="tree-row xp-note" style="--depth:${depth}">${icon('info')}<span class="tree-name">${h(t('explorer.empty'))}</span></div>`;
     return shown.map((e) => {
@@ -131,16 +131,16 @@ export function createExplorer(app) {
       const placeRows = (list) => list.map((p) => {
         const open = st.expanded.has(p.path);
         const entry = { path: p.path, dir: true };
-        return `<div class="tree-row tree-folder xp-row xp-place ${open ? 'open' : ''}" ${rowAttrs(entry, 0)}><span class="tree-twisty">${icon(open ? 'chevronDown' : 'chevronRight')}</span>${icon(PLACE_ICON[p.id] ?? 'folder')}<span class="tree-name">${h(p.id === 'home' ? `${t('explorer.home')} (${p.name})` : t(`explorer.place.${p.id}`) === `explorer.place.${p.id}` ? p.name : p.id === 'drive' ? p.name : t(`explorer.place.${p.id}`))}</span>${isFavorite(entry) ? icon('star', 'icon xp-star') : ''}</div>${open ? treeRows(p.path, 1) : ''}`;
+        return `<div class="tree-row tree-folder xp-row xp-place ${open ? 'open' : ''}" ${rowAttrs(entry, 0)}><span class="tree-twisty">${icon(open ? 'chevronDown' : 'chevronRight')}</span>${icon(PLACE_ICON[p.id] ?? PLACE_ICON.other)}<span class="tree-name">${h(p.id === 'home' ? `${t('explorer.home')} (${p.name})` : t(`explorer.place.${p.id}`) === `explorer.place.${p.id}` ? p.name : p.id === 'drive' ? p.name : t(`explorer.place.${p.id}`))}</span>${isFavorite(entry) ? icon('star', 'icon xp-star') : ''}</div>${open ? treeRows(p.path, 1) : ''}`;
       }).join('');
-      parts.push(section('home', 'home', t('explorer.homeSection'), st.places ? placeRows(home) : `<div class="tree-row xp-note">${icon('recent')}<span class="tree-name">${h(t('explorer.loading'))}</span></div>`, home.length || ''));
+      parts.push(section('home', 'explorerPlaces', t('explorer.homeSection'), st.places ? placeRows(home) : `<div class="tree-row xp-note">${icon('hourglass')}<span class="tree-name">${h(t('explorer.loading'))}</span></div>`, home.length || ''));
       parts.push(section('drives', 'drive', t('explorer.drives'), placeRows(drives), drives.length || ''));
     } else {
       parts.push(`<p class="panel-hint">${icon('info')}<span>${h(t('explorer.webOnly'))}</span></p><div class="panel-tools"><button class="button small primary" data-command="open" title="${h(t('action.open'))}">${icon('folderOpen')}<span>${h(t('action.open'))}</span></button><button class="button small" data-command="newFile" title="${h(t('action.newFile'))}">${icon('fileNew')}<span>${h(t('action.newFile'))}</span></button></div>`);
     }
     const docs = app.openDocs?.() ?? [];
-    parts.push(section('open', 'filesList', t('explorer.openDocs'), docs.length ? docs.map((d) => `<div class="tree-row tree-file xp-doc ${d.active ? 'active' : ''}" data-xp-tab="${h(d.tab)}" style="--depth:0" title="${h(d.path ?? d.name)}"><span class="tree-twisty"></span>${icon(d.icon)}<span class="tree-name">${h(d.name)}${d.modified ? ' ●' : ''}</span><span class="tree-ext">${h(sizeText(d.len))}</span></div>`).join('') : `<div class="tree-row xp-note" style="--depth:0">${icon('info')}<span class="tree-name">${h(t('explorer.noDocs'))}</span></div>`, docs.length || ''));
-    const tools = `<div class="panel-tools"><button class="icon-button" data-xp-action="refresh" title="${h(t('explorer.refresh'))}">${icon('refresh')}</button><button class="icon-button ${app.settings().explorerHidden ? 'active' : ''}" data-xp-action="hidden" title="${h(t('explorer.hidden'))}" aria-pressed="${Boolean(app.settings().explorerHidden)}">${icon('eye')}</button><button class="icon-button" data-xp-action="collapse" title="${h(t('files.collapseAll'))}">${icon('collapseAll')}</button></div>`;
+    parts.push(section('open', 'explorerOpenDocs', t('explorer.openDocs'), docs.length ? docs.map((d) => `<div class="tree-row tree-file xp-doc ${d.active ? 'active' : ''}" data-xp-tab="${h(d.tab)}" style="--depth:0" title="${h(d.path ?? d.name)}"><span class="tree-twisty"></span>${icon(d.icon)}<span class="tree-name">${h(d.name)}${d.modified ? ' ●' : ''}</span><span class="tree-ext">${h(sizeText(d.len))}</span></div>`).join('') : `<div class="tree-row xp-note" style="--depth:0">${icon('info')}<span class="tree-name">${h(t('explorer.noDocs'))}</span></div>`, docs.length || ''));
+    const tools = `<div class="panel-tools"><button class="icon-button" data-xp-action="refresh" title="${h(t('explorer.refresh'))}">${icon('refresh')}</button><button class="icon-button ${app.settings().explorerHidden ? 'active' : ''}" data-xp-action="hidden" title="${h(t('explorer.hidden'))}" aria-pressed="${Boolean(app.settings().explorerHidden)}">${icon('explorerHidden')}</button><button class="icon-button" data-xp-action="collapse" title="${h(t('files.collapseAll'))}">${icon('explorerCollapse')}</button></div>`;
     return `${tools}<div class="tree xp-tree">${parts.join('')}</div>`;
   }
 
@@ -208,17 +208,17 @@ export function createExplorer(app) {
     const fav = isFavorite(entry);
     const items = [
       ...(entry.dir ? [] : [
-        { id: 'custom:xpOpen', label: t('explorer.openFile'), icon: 'fileCode' },
+        { id: 'custom:xpOpen', label: t('explorer.openFile'), icon: 'explorerOpenFile' },
         { id: 'custom:xpOpenRo', label: t('explorer.openReadonly'), icon: 'lock' },
         { id: 'custom:xpCompare', label: t('explorer.compareActive'), icon: 'compare', disabled: !app.hasActive?.() },
         ...(app.desktop ? [{ id: 'custom:xpSystem', label: t('file.openDefault'), icon: 'openFile' }] : []),
         { separator: true },
       ]),
-      ...(entry.dir && app.desktop ? [{ id: 'custom:xpProject', label: t('explorer.asProject'), icon: 'projectNew' }, { id: 'custom:xpAddProject', label: t('explorer.addToProject'), icon: 'plus', disabled: !app.project?.()?.current }, { id: 'custom:xpFind', label: t('explorer.findInFolder'), icon: 'findInFiles' }, { separator: true }] : []),
-      { id: 'custom:xpFavorite', label: t(fav ? 'explorer.favoriteRemove' : 'explorer.favoriteAdd'), icon: fav ? 'starOff' : 'star' },
+      ...(entry.dir && app.desktop ? [{ id: 'custom:xpProject', label: t('explorer.asProject'), icon: 'projectNew' }, { id: 'custom:xpAddProject', label: t('explorer.addToProject'), icon: 'explorerAddToProject', disabled: !app.project?.()?.current }, { id: 'custom:xpFind', label: t('explorer.findInFolder'), icon: 'findInFiles' }, { separator: true }] : []),
+      { id: 'custom:xpFavorite', label: t(fav ? 'explorer.favoriteRemove' : 'explorer.favoriteAdd'), icon: fav ? 'starOff' : 'explorerFavAdd' },
       { separator: true },
-      ...(app.desktop && !entry.vault ? [{ id: 'custom:xpReveal', label: t('file.revealSystem'), icon: 'folderOpen' }] : []),
-      { id: 'custom:xpCopy', label: t('file.copyPath'), icon: 'copy' },
+      ...(app.desktop && !entry.vault ? [{ id: 'custom:xpReveal', label: t('file.revealSystem'), icon: 'revealFolder' }] : []),
+      { id: 'custom:xpCopy', label: t('file.copyPath'), icon: 'copyPath' },
     ];
     const handlers = {
       'custom:xpOpen': () => open(entry),

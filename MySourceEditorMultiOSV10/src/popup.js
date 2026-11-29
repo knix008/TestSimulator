@@ -12,6 +12,7 @@ import {
 import { PALETTE_IDS } from './editor/palettes.js';
 import { ENCODING_CHOICES } from './editor/encodings.js';
 import { encIcon } from './icons-enc.js';
+import { syntaxPaletteIcon } from './icons-items.js';
 import { renderTool, resetTool, TOOL_KINDS, toolHostMessage } from './tools/toolwin.js';
 import './app.css';
 import './tools/tools.css';
@@ -242,11 +243,11 @@ function fitHeightNow() {
 // ───────────────────────── settings
 
 const SETTINGS_TABS = [
-  ['general', 'globe', 'settings.general'],
-  ['view', 'code', 'settings.editor'],
-  ['editing', 'edit', 'settings.editing'],
-  ['files', 'file', 'settings.files'],
-  ['tools', 'project', 'settings.project'],
+  ['general', 'settingsGeneral', 'settings.general'],
+  ['view', 'settingsEditor', 'settings.editor'],
+  ['editing', 'settingsEditing', 'settings.editing'],
+  ['files', 'settingsFiles', 'settings.files'],
+  ['tools', 'settingsProject', 'settings.project'],
   ['appearance', 'palette', 'settings.theme'],
   ['font', 'font', 'settings.font'],
   ['start', 'home', 'settings.startPage'],
@@ -263,7 +264,7 @@ function renderSettings() {
   root.innerHTML = frame({
     glyph: 'gear', title: t('settings.title'), tabs: tabsHtml(SETTINGS_TABS.map(([id, glyph, key]) => [id, glyph, t(key)]), state.tab),
     body: `<div class="settings-page settings-${state.tab}">${body}</div>`,
-    foot: `${button('reset-settings', t('settings.reset'), 'refresh')}<span class="grow"></span>${button('close', t('common.done'), 'check', 'primary')}`,
+    foot: `${button('reset-settings', t('settings.reset'), 'resetDefaults')}<span class="grow"></span>${button('close', t('common.done'), 'check', 'primary')}`,
   });
   if (['font', 'view'].includes(state.tab) && !state.fonts && !state.fontError) loadFonts();
   ready();
@@ -272,12 +273,12 @@ function renderSettings() {
 function settingsGeneral() {
   return [
     row('globe', t('settings.language'), segmented('language', [['ko', '한국어', 'flagKr'], ['en', 'English', 'flagUk']], s().language)),
-    toggle('restoreSession', t('settings.restoreSession'), 'refresh'),
-    toggle('rememberCaret', t('settings.rememberCaret'), 'locate'),
-    toggle('statusClock', t('settings.statusClock'), 'clock'),
+    toggle('restoreSession', t('settings.restoreSession'), 'restoreSession'),
+    toggle('rememberCaret', t('settings.rememberCaret'), 'rememberCaret'),
+    toggle('statusClock', t('settings.statusClock'), 'statusClock'),
     toggle('showStatusBar', t('action.statusBar'), 'statusBar'),
-    row('folder', t('settings.lastDirectory'), `<span class="path" title="${escapeHtml(s().lastDirectory ?? '')}">${escapeHtml(s().lastDirectory ?? t('common.none'))}</span>`),
-    row('tutorial', t('settings.tutorial'), button('start-tutorial', t('start.tutorialStart'), 'play', 'small')),
+    row('recentFolder', t('settings.lastDirectory'), `<span class="path" title="${escapeHtml(s().lastDirectory ?? '')}">${escapeHtml(s().lastDirectory ?? t('common.none'))}</span>`),
+    row('tutorial', t('settings.tutorial'), button('start-tutorial', t('start.tutorialStart'), 'tutorial', 'small')),
   ].join('');
 }
 
@@ -287,11 +288,11 @@ function settingsStart() {
     toggle('showStartPage', t('settings.showStartPage'), 'home'),
     toggle('showWelcome', t('settings.showWelcome'), 'bulb'),
     toggle('startShowRecent', t('settings.startShowRecent'), 'recent'),
-    row('list', t('settings.startRecentCount'), numberField('startRecentCount', s().startRecentCount, 1, 10, 1, '', t('settings.startRecentCount'))),
+    row('recentCount', t('settings.startRecentCount'), numberField('startRecentCount', s().startRecentCount, 1, 10, 1, '', t('settings.startRecentCount'))),
     toggle('startShowSamples', t('settings.startShowSamples'), 'samples'),
     toggle('startShowTools', t('settings.startShowTools'), 'tools'),
     toggle('startShowBackground', t('settings.startShowBackground'), 'sparkles'),
-    toggle('startShowTutorialBanner', t('settings.startShowTutorialBanner'), 'bulb'),
+    toggle('startShowTutorialBanner', t('settings.startShowTutorialBanner'), 'tutorialBanner'),
     row('home', t('settings.startOpen'), button('show-start', t('settings.startOpenButton'), 'home', 'small')),
     row('info', '', `<span class="muted">${escapeHtml(t('settings.startHint'))}</span>`, t('settings.startHint')),
   ].join('');
@@ -309,11 +310,11 @@ function settingsAppearance() {
   const current = s().theme;
   const group = state.themeGroup ?? (current === CUSTOM ? 'custom' : DARK_THEMES.some((theme) => theme.id === current) ? 'dark' : 'light');
   state.themeGroup = group;
-  const groups = [['dark', 'moon', t('settings.themeDark', { count: DARK_THEMES.length })], ['light', 'sun', t('settings.themeLight', { count: LIGHT_THEMES.length })], ['custom', 'palette', t('settings.themeCustom')]];
+  const groups = [['dark', 'moon', t('settings.themeDark', { count: DARK_THEMES.length })], ['light', 'sun', t('settings.themeLight', { count: LIGHT_THEMES.length })], ['custom', 'customTheme', t('settings.themeCustom')]];
   const head = `<div class="row theme-head">
     <span class="segmented" role="tablist">${groups.map(([id, glyph, label]) => `<button class="segment ${group === id ? 'active' : ''}" data-theme-group="${id}" role="tab" aria-selected="${group === id}" title="${escapeHtml(label)}">${icon(glyph)}<span>${escapeHtml(label)}</span></button>`).join('')}</span>
     <span class="grow"></span>
-    <button class="theme-row compact ${current === SYSTEM ? 'active' : ''}" data-setting="theme" data-value="${SYSTEM}" title="${escapeHtml(themeName(SYSTEM, L()))}">${icon('sun')}<span class="theme-name">${escapeHtml(themeName(SYSTEM, L()))}</span>${current === SYSTEM ? icon('check', 'icon check') : ''}</button>
+    <button class="theme-row compact ${current === SYSTEM ? 'active' : ''}" data-setting="theme" data-value="${SYSTEM}" title="${escapeHtml(themeName(SYSTEM, L()))}">${icon('themeSystem')}<span class="theme-name">${escapeHtml(themeName(SYSTEM, L()))}</span>${current === SYSTEM ? icon('check', 'icon check') : ''}</button>
   </div>`;
   if (group === 'custom') return head + customThemeEditor();
   const list = group === 'dark' ? DARK_THEMES : LIGHT_THEMES;
@@ -326,13 +327,13 @@ function customThemeEditor() {
   const using = s().theme === CUSTOM;
   const low = [['text', 'bg'], ['text', 'surface'], ['accentText', 'accent'], ['text', 'panel']].filter(([a, b]) => contrast(custom[a], custom[b]) < 4.5);
   return `<div class="row custom-actions">
-      <button class="button small ${using ? 'primary' : ''}" data-action="use-custom" title="${escapeHtml(t('settings.useCustom'))}">${icon(using ? 'check' : 'palette')}<span>${escapeHtml(t('settings.useCustom'))}</span></button>
+      <button class="button small ${using ? 'primary' : ''}" data-action="use-custom" title="${escapeHtml(t('settings.useCustom'))}">${icon('customTheme')}<span>${escapeHtml(t('settings.useCustom'))}</span></button>
       <label class="switch-wrap" title="${escapeHtml(t('settings.customDark'))}"><input type="checkbox" data-custom-dark ${custom.dark ? 'checked' : ''} aria-label="${escapeHtml(t('settings.customDark'))}" /><span class="switch" aria-hidden="true"></span></label><span>${escapeHtml(t('settings.customDark'))}</span>
       <span class="grow"></span>
-      <button class="button small" data-action="copy-theme" title="${escapeHtml(t('settings.copyTheme'))}">${icon('copy')}<span>${escapeHtml(t('settings.copyTheme'))}</span></button>
+      <button class="button small" data-action="copy-theme" title="${escapeHtml(t('settings.copyTheme'))}">${icon('copyTheme')}<span>${escapeHtml(t('settings.copyTheme'))}</span></button>
     </div>
     <div class="color-grid">${CUSTOM_KEYS.map((key) => `<label class="row color-row" title="${escapeHtml(t(`colorKey.${key}`))}">
-      <span class="row-label">${icon('palette')}<span>${escapeHtml(t(`colorKey.${key}`))}</span></span>
+      <span class="row-label"><i class="color-key-chip" style="background:${escapeHtml(custom[key])}"></i><span>${escapeHtml(t(`colorKey.${key}`))}</span></span>
       <span class="row-control"><code>${escapeHtml(custom[key])}</code><input type="color" data-custom-color="${key}" value="${escapeHtml(custom[key])}" aria-label="${escapeHtml(t(`colorKey.${key}`))}" /></span>
     </label>`).join('')}</div>
     <div class="row theme-preview" style="background:${custom.bg};color:${custom.text};border-color:${custom.border}">
@@ -353,11 +354,11 @@ function settingsFont() {
   return [
     row('font', t('settings.fontFamily'), `<select data-select="fontFamily" id="font-family" title="${escapeHtml(t('settings.fontFamily'))}" aria-label="${escapeHtml(t('settings.fontFamily'))}">${options.join('')}</select>`),
     row('info', t('settings.fontScope'), `<span class="muted" id="font-status">${escapeHtml(status)}</span>`, status),
-    row('zoomIn', t('settings.fontSize'), numberField('fontSize', s().fontSize, FONT_SIZE.min, FONT_SIZE.max, 1, 'px', t('settings.fontSize'))),
-    row('edit', t('settings.fontWeight'), select('data-select', 'fontWeight', FONT_WEIGHTS.map((weight) => [weight, `${weight} — ${t(`settings.weight.${weight}`)}`]), s().fontWeight, t('settings.fontWeight'))),
-    row('font', t('settings.fontStyle'), segmented('fontStyle', FONT_STYLES.map((style) => [style, t(`settings.${style}`)]), s().fontStyle)),
-    row('list', t('settings.rowHeight'), numberField('rowHeight', s().rowHeight, 20, 44, 2, 'px', t('settings.rowHeight'))),
-    row('zoomReset', t('settings.zoom'), numberField('zoom', s().zoom, ZOOM.min, ZOOM.max, ZOOM.step, '%', t('settings.zoom'))),
+    row('fontSize', t('settings.fontSize'), numberField('fontSize', s().fontSize, FONT_SIZE.min, FONT_SIZE.max, 1, 'px', t('settings.fontSize'))),
+    row('bold', t('settings.fontWeight'), select('data-select', 'fontWeight', FONT_WEIGHTS.map((weight) => [weight, `${weight} — ${t(`settings.weight.${weight}`)}`]), s().fontWeight, t('settings.fontWeight'))),
+    row('italic', t('settings.fontStyle'), segmented('fontStyle', FONT_STYLES.map((style) => [style, t(`settings.${style}`)]), s().fontStyle)),
+    row('rowHeight', t('settings.rowHeight'), numberField('rowHeight', s().rowHeight, 20, 44, 2, 'px', t('settings.rowHeight'))),
+    row('uiZoom', t('settings.zoom'), numberField('zoom', s().zoom, ZOOM.min, ZOOM.max, ZOOM.step, '%', t('settings.zoom'))),
     `<div class="row font-sample" style="font-family:var(--font-family);font-size:${s().fontSize}px;font-weight:${s().fontWeight};font-style:${s().fontStyle}">${escapeHtml(t('settings.fontSample'))}</div>`,
   ].join('');
 }
@@ -374,15 +375,15 @@ async function loadFonts() {
 function settingsBackground() {
   const name = s().backgroundName || (s().backgroundImage ? s().backgroundImage : t('settings.bgNone'));
   return [
-    row('layers', t('settings.bgKind'), segmented('backgroundKind', BACKGROUND_KINDS.map((k) => [k, t(`bgKind.${k}`)]), s().backgroundKind), t('settings.bgKind'), 'full'),
+    row('sparkles', t('settings.bgKind'), segmented('backgroundKind', BACKGROUND_KINDS.map((k) => [k, t(`bgKind.${k}`)]), s().backgroundKind), t('settings.bgKind'), 'full'),
     row('sparkles', t('settings.animation'), select('data-select', 'animation', ANIMATIONS.map((a) => [a, t(`animation.${a}`)]), s().animation, t('settings.animation'), 'data-icon-prefix="anim"')
       + button('shuffle-background', t('action.shuffleBackground'), 'dice', 'small'), t('settings.animation'), 'full'),
     row('speed', t('settings.animationSpeed'), numberField('animationSpeed', s().animationSpeed, 0, 100, 1, '', t('settings.animationSpeed'))),
-    toggle('animationRandom', t('settings.bgRandom'), 'dice'),
-    row('clock', t('settings.bgInterval'), select('data-select', 'animationInterval', ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]), s().animationInterval, t('settings.bgInterval'))),
-    toggle('animationOnStartOnly', t('settings.animationOnStartOnly'), 'home'),
+    toggle('animationRandom', t('settings.bgRandom'), 'bgRandom'),
+    row('bgInterval', t('settings.bgInterval'), select('data-select', 'animationInterval', ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]), s().animationInterval, t('settings.bgInterval'))),
+    toggle('animationOnStartOnly', t('settings.animationOnStartOnly'), 'bgStartOnly'),
     row('imageBg', t('settings.bgImage'), `<span class="path" id="bg-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
-      ${button('choose-background', t('settings.bgChoose'), 'folder', 'small')}
+      ${button('choose-background', t('settings.bgChoose'), 'pickFile', 'small')}
       ${button('clear-background', t('settings.bgClear'), 'imageClear', 'small')}`, t('settings.bgImage'), 'full'),
     row('opacity', t('settings.bgOpacity'), numberField('backgroundOpacity', s().backgroundOpacity, 0, 100, 5, '%', t('settings.bgOpacity'))),
     row('fitPage', t('settings.bgFit'), segmented('backgroundFit', BACKGROUND_FITS.map((fit) => [fit, t(`settings.fit.${fit}`)]), s().backgroundFit), t('settings.bgFit'), 'full'),
@@ -398,7 +399,7 @@ function recentRows(list, { compact = false, start = 0 } = {}) {
       <span class="row-label"><b class="recent-index">${start + index + 1}</b>${icon(item.kind === 'disk' ? 'drive' : item.kind === 'process' ? 'memory' : 'file')}<span class="recent-name">${escapeHtml(name)}</span></span>
       <span class="recent-path">${escapeHtml(item.path)}</span>
       ${compact ? '' : button('open-recent', t('recent.open'), 'folderOpen', 'small', item.path, `data-kind="${item.kind}"`)}
-      <button class="icon-button" data-action="remove-recent" data-kind="${item.kind}" data-value="${escapeHtml(item.path)}" title="${escapeHtml(t('recent.remove'))}" aria-label="${escapeHtml(t('recent.remove'))}">${icon('trash')}</button>
+      <button class="icon-button" data-action="remove-recent" data-kind="${item.kind}" data-value="${escapeHtml(item.path)}" title="${escapeHtml(t('recent.remove'))}" aria-label="${escapeHtml(t('recent.remove'))}">${icon('listRemove')}</button>
     </div>`;
   }).join('');
 }
@@ -423,38 +424,38 @@ function uiFontSelect(key, emptyLabel) {
   const fonts = state.fonts ?? [];
   const current = s()[key] ?? '';
   const list = current && !fonts.includes(current) ? [current, ...fonts] : fonts;
-  return `<select data-select="${key}" data-icon="font" aria-label="${escapeHtml(emptyLabel)}"><option value="">${escapeHtml(emptyLabel)}</option>${list.map((f) => `<option value="${escapeHtml(f)}" ${f === current ? 'selected' : ''}>${escapeHtml(f)}</option>`).join('')}</select>`;
+  return `<select data-select="${key}" data-icon="editorFont" aria-label="${escapeHtml(emptyLabel)}"><option value="">${escapeHtml(emptyLabel)}</option>${list.map((f) => `<option value="${escapeHtml(f)}" ${f === current ? 'selected' : ''}>${escapeHtml(f)}</option>`).join('')}</select>`;
 }
 
 function settingsView() {
   return [
-    row('font', t('settings.editorFont'), uiFontSelect('editorFont', t('settings.monoDefault'))),
-    row('fontSize', t('settings.editorFontSize'), numberField('editorFontSize', s().editorFontSize, EDITOR_FONT.min, EDITOR_FONT.max, 1, 'px', t('settings.editorFontSize'))),
+    row('editorFont', t('settings.editorFont'), uiFontSelect('editorFont', t('settings.monoDefault'))),
+    row('editorFontSize', t('settings.editorFontSize'), numberField('editorFontSize', s().editorFontSize, EDITOR_FONT.min, EDITOR_FONT.max, 1, 'px', t('settings.editorFontSize'))),
     row('lineSpacing', t('settings.editorLineHeight'), numberField('editorLineHeight', s().editorLineHeight, 1, 3, 0.05, '', t('settings.editorLineHeight'))),
-    row('palette', t('settings.syntaxPalette'), select('data-select', 'syntaxPalette', PALETTE_IDS.map((p) => [p, t(`palette.${p}`), 'palette']), s().syntaxPalette, t('settings.syntaxPalette'))),
+    row('syntaxPalette', t('settings.syntaxPalette'), select('data-select', 'syntaxPalette', PALETTE_IDS.map((p) => [p, t(`palette.${p}`), syntaxPaletteIcon(p)]), s().syntaxPalette, t('settings.syntaxPalette'))),
     row('ruler', t('settings.rulers'), textField('rulersText', '80, 120')),
-    row('locate', t('settings.ctrlClick'), segmented('ctrlClick', [['jump', t('settings.ctrlClickJump')], ['cursor', t('settings.ctrlClickCursor')]], s().ctrlClick)),
+    row('ctrlClick', t('settings.ctrlClick'), segmented('ctrlClick', [['jump', t('settings.ctrlClickJump')], ['cursor', t('settings.ctrlClickCursor')]], s().ctrlClick)),
     `<div class="settings-two">${[
-      toggle('lineNumbers', t('view.lineNumbers'), 'lineNumbers'), toggle('bookmarkGutter', t('settings.bookmarkGutter'), 'bookmark'),
-      toggle('folding', t('view.folding'), 'fold'), toggle('highlightLine', t('view.highlightLine'), 'highlightLine'),
+      toggle('lineNumbers', t('view.lineNumbers'), 'lineNumbers'), toggle('bookmarkGutter', t('settings.bookmarkGutter'), 'bookmarkGutter'),
+      toggle('folding', t('view.folding'), 'folding'), toggle('highlightLine', t('view.highlightLine'), 'highlightLine'),
       toggle('wordWrap', t('view.wordWrap'), 'wrapText'), toggle('indentGuides', t('view.indentGuides'), 'indentGuides'),
-      toggle('showWhitespace', t('view.showWhitespace'), 'whitespace'), toggle('showTrailing', t('settings.showTrailing'), 'trim'),
-      toggle('showLineEnds', t('view.showLineEnds'), 'eol'), toggle('symbolColors', t('view.symbolColors'), 'palette'),
-      toggle('cursorBlink', t('settings.cursorBlink'), 'textMode'), toggle('ligatures', t('settings.ligatures'), 'font'),
+      toggle('showWhitespace', t('view.showWhitespace'), 'whitespace'), toggle('showTrailing', t('settings.showTrailing'), 'showTrailing'),
+      toggle('showLineEnds', t('view.showLineEnds'), 'eol'), toggle('symbolColors', t('view.symbolColors'), 'symbolColors'),
+      toggle('cursorBlink', t('settings.cursorBlink'), 'cursorBlink'), toggle('ligatures', t('settings.ligatures'), 'ligatures'),
     ].join('')}</div>`,
   ].join('');
 }
 
 function settingsEditing() {
   return [
-    row('tabs', t('settings.tabSize'), numberField('tabSize', s().tabSize, 1, 16, 1, '', t('settings.tabSize'))),
-    row('indent', t('settings.indentSize'), numberField('indentSize', s().indentSize, 1, 16, 1, '', t('settings.indentSize'))),
-    row('clock', t('settings.dateTimeFormat'), textField('dateTimeFormat', 'yyyy-MM-dd HH:mm:ss')),
+    row('tabSizeMenu', t('settings.tabSize'), numberField('tabSize', s().tabSize, 1, 16, 1, '', t('settings.tabSize'))),
+    row('indentSize', t('settings.indentSize'), numberField('indentSize', s().indentSize, 1, 16, 1, '', t('settings.indentSize'))),
+    row('dateTimeFormat', t('settings.dateTimeFormat'), textField('dateTimeFormat', 'yyyy-MM-dd HH:mm:ss')),
     `<div class="settings-two">${[
       toggle('useTabs', t('view.useTabs'), 'tabs'), toggle('overwrite', t('edit.overwrite'), 'overwrite'),
-      toggle('autoClose', t('settings.autoClose'), 'brackets'), toggle('bracketMatching', t('settings.bracketMatching'), 'brackets'),
-      toggle('highlightMatches', t('settings.highlightMatches'), 'search'), toggle('autoComplete', t('settings.autoComplete'), 'complete'),
-      toggle('hoverInfo', t('settings.hoverInfo'), 'info'), toggle('spellcheck', t('view.spellcheck'), 'spellcheck'),
+      toggle('autoClose', t('settings.autoClose'), 'autoClose'), toggle('bracketMatching', t('settings.bracketMatching'), 'bracketMatch'),
+      toggle('highlightMatches', t('settings.highlightMatches'), 'highlightMatches'), toggle('autoComplete', t('settings.autoComplete'), 'complete'),
+      toggle('hoverInfo', t('settings.hoverInfo'), 'hoverInfo'), toggle('spellcheck', t('view.spellcheck'), 'spellcheck'),
     ].join('')}</div>`,
     hint('settings.editingHint'),
   ].join('');
@@ -463,32 +464,32 @@ function settingsEditing() {
 function settingsFiles() {
   const enc = ENCODING_CHOICES.map(([id, label]) => [id, label, encIcon(id)]);
   return [
-    row('globe', t('settings.defaultEncoding'), select('data-select', 'defaultEncoding', enc, s().defaultEncoding, t('settings.defaultEncoding'))),
-    row('globe', t('settings.fallbackEncoding'), select('data-select', 'fallbackEncoding', enc, s().fallbackEncoding, t('settings.fallbackEncoding'))),
-    row('eol', t('settings.defaultEol'), segmented('defaultEol', [['crlf', 'CRLF'], ['lf', 'LF'], ['cr', 'CR']], s().defaultEol)),
-    row('save', t('settings.autoSave'), numberField('autoSave', s().autoSave, 0, 3600, 10, t('settings.seconds'), t('settings.autoSave'))),
-    row('warning', t('settings.largeFile'), numberField('largeFileMb', s().largeFileMb, 1, 2048, 5, 'MB', t('settings.largeFile'))),
+    row('encDefault', t('settings.defaultEncoding'), select('data-select', 'defaultEncoding', enc, s().defaultEncoding, t('settings.defaultEncoding'))),
+    row('encFallback', t('settings.fallbackEncoding'), select('data-select', 'fallbackEncoding', enc, s().fallbackEncoding, t('settings.fallbackEncoding'))),
+    row('eolDefault', t('settings.defaultEol'), segmented('defaultEol', [['crlf', 'CRLF'], ['lf', 'LF'], ['cr', 'CR']], s().defaultEol)),
+    row('autoSave', t('settings.autoSave'), numberField('autoSave', s().autoSave, 0, 3600, 10, t('settings.seconds'), t('settings.autoSave'))),
+    row('largeFile', t('settings.largeFile'), numberField('largeFileMb', s().largeFileMb, 1, 2048, 5, 'MB', t('settings.largeFile'))),
     `<div class="settings-two">${[
-      toggle('writeBom', t('settings.writeBom'), 'bom'), toggle('backupOnSave', t('settings.backupOnSave'), 'save'),
-      toggle('trimOnSave', t('settings.trimOnSave'), 'trim'), toggle('finalNewline', t('settings.finalNewline'), 'eol'),
-      toggle('detectChanges', t('settings.detectChanges'), 'refresh'), toggle('openReadonly', t('settings.openReadonly'), 'lock'),
+      toggle('writeBom', t('settings.writeBom'), 'bom'), toggle('backupOnSave', t('settings.backupOnSave'), 'backup'),
+      toggle('trimOnSave', t('settings.trimOnSave'), 'trimOnSave'), toggle('finalNewline', t('settings.finalNewline'), 'finalNewline'),
+      toggle('detectChanges', t('settings.detectChanges'), 'detectChanges'), toggle('openReadonly', t('settings.openReadonly'), 'lock'),
     ].join('')}</div>`,
   ].join('');
 }
 
 function settingsTools() {
   return [
-    section('project', 'settings.project'),
-    toggle('autoIndex', t('settings.autoIndex'), 'refresh'),
-    toggle('contextWindow', t('context.toggle'), 'contextWindow'),
+    section('settingsProject', 'settings.project'),
+    toggle('autoIndex', t('settings.autoIndex'), 'autoIndex'),
+    toggle('contextWindow', t('context.toggle'), 'contextFollow'),
     row('filter', t('settings.projectInclude'), textField('projectInclude', '*.c;*.h;*.cpp')),
     row('filterClear', t('settings.projectExclude'), textField('projectExclude', DEFAULT_EXCLUDE.slice(0, 40))),
-    row('ruler', t('settings.projectMaxFile'), numberField('projectMaxFileMb', s().projectMaxFileMb, 1, 256, 1, 'MB', t('settings.projectMaxFile'))),
+    row('maxFileSize', t('settings.projectMaxFile'), numberField('projectMaxFileMb', s().projectMaxFileMb, 1, 256, 1, 'MB', t('settings.projectMaxFile'))),
     section('search', 'tool.find'),
-    `<div class="settings-two">${[toggle('searchWrap', t('find.wrap'), 'refresh'), toggle('searchCase', t('find.case'), 'caseSensitive'), toggle('searchWord', t('find.word'), 'wholeWord'), toggle('searchRegex', t('find.regex'), 'regex')].join('')}</div>`,
-    row('list', t('settings.findAllLimit'), numberField('findAllLimit', s().findAllLimit, 10, 1000000, 1000, '', t('settings.findAllLimit'))),
+    `<div class="settings-two">${[toggle('searchWrap', t('find.wrap'), 'findWrap'), toggle('searchCase', t('find.case'), 'caseSensitive'), toggle('searchWord', t('find.word'), 'wholeWord'), toggle('searchRegex', t('find.regex'), 'regex')].join('')}</div>`,
+    row('findLimit', t('settings.findAllLimit'), numberField('findAllLimit', s().findAllLimit, 10, 1000000, 1000, '', t('settings.findAllLimit'))),
     section('print', 'action.print'),
-    `<div class="settings-two">${[toggle('printLineNumbers', t('settings.printLineNumbers'), 'lineNumbers'), toggle('printWrap', t('settings.printWrap'), 'wrapText')].join('')}</div>`,
+    `<div class="settings-two">${[toggle('printLineNumbers', t('settings.printLineNumbers'), 'printLineNumbers'), toggle('printWrap', t('settings.printWrap'), 'printWrap')].join('')}</div>`,
   ].join('');
 }
 
@@ -521,19 +522,19 @@ async function renderAbout() {
   const info = state.info;
   const date = info.buildDate ? new Date(info.buildDate).toLocaleString() : '-';
   const build = [
-    ['info', t('about.version'), `${info.version}`],
-    ['clock', t('about.buildDate'), date],
+    ['versionTag', t('about.version'), `${info.version}`],
+    ['calendar', t('about.buildDate'), date],
     ['hyperlink', t('about.commit'), info.commit ?? '-'],
-    ['layers', t('about.target'), info.target ?? '-'],
-    ['gear', t('about.profile'), info.profile ?? '-'],
+    ['chip', t('about.target'), info.target ?? '-'],
+    ['buildProfile', t('about.profile'), info.profile ?? '-'],
     ['calculate', t('about.runtime'), info.web ? t('about.webBuild') : `Tauri ${info.tauri} · ${info.rustc ?? ''}`],
-    ['globe', t('about.platform'), `${info.os ?? '-'} / ${info.arch ?? '-'}`],
-    ['user', t('about.author'), 'SHKWON(knix008@naver.com)'],
+    ['platform', t('about.platform'), `${info.os ?? '-'} / ${info.arch ?? '-'}`],
+    ['person', t('about.author'), 'SHKWON(knix008@naver.com)'],
   ];
   const table = (title, glyph, rows) => `<h3 class="about-section">${icon(glyph)}<span>${escapeHtml(title)}</span></h3>
     <dl class="about-table">${rows.map(([rowGlyph, label, value]) => `<dt title="${escapeHtml(label)}">${icon(rowGlyph)}<span>${escapeHtml(label)}</span></dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd>`).join('')}</dl>`;
   root.innerHTML = frame({
-    glyph: 'info', title: t('about.title'),
+    glyph: 'about', title: t('about.title'),
     body: `<div class="about">
       <div class="about-top">
         <img class="about-icon" src="${appIcon}" alt="" />
@@ -543,7 +544,7 @@ async function renderAbout() {
           <p class="about-description">${escapeHtml(t('about.description'))}</p>
         </div>
       </div>
-      <div class="about-rows" id="about-rows">${table(t('about.buildInfo'), 'gear', build)}</div>
+      <div class="about-rows" id="about-rows">${table(t('about.buildInfo'), 'buildInfo', build)}</div>
     </div>`,
     foot: `<span class="grow"></span>${button('copy-about', t('action.copy'), 'copy')}${button('close', t('common.done'), 'check', 'primary')}`,
   });
@@ -575,20 +576,20 @@ function renderPrint() {
   const pages = selectedPages();
   const rangeBad = p.range === 'range' && !pages && P.pages > 0;
   const printerRow = desktop && printers.length
-    ? row('print', t('print.printer'), `<select data-print="printer" data-icon="print" aria-label="${escapeHtml(t('print.printer'))}">${printers.map((name) => `<option value="${escapeHtml(name)}" data-icon="${isFilePrinter(name) ? 'pdfFile' : 'print'}" ${name === printer ? 'selected' : ''}>${escapeHtml(name)}${name === P.printers.defaultPrinter ? ` (${t('print.default')})` : ''}</option>`).join('')}</select>`)
-    : row('print', t('print.printer'), `<span class="muted">${escapeHtml(desktop ? (P.printers ? t('print.systemDialog') : t('print.loadingPrinters')) : t('print.browserDialog'))}</span>`);
+    ? row('printer', t('print.printer'), `<select data-print="printer" data-icon="printer" aria-label="${escapeHtml(t('print.printer'))}">${printers.map((name) => `<option value="${escapeHtml(name)}" data-icon="${isFilePrinter(name) ? 'filePrinter' : 'printer'}" ${name === printer ? 'selected' : ''}>${escapeHtml(name)}${name === P.printers.defaultPrinter ? ` (${t('print.default')})` : ''}</option>`).join('')}</select>`)
+    : row('printer', t('print.printer'), `<span class="muted">${escapeHtml(desktop ? (P.printers ? t('print.systemDialog') : t('print.loadingPrinters')) : t('print.browserDialog'))}</span>`);
   const settingsHtml = [
-    `<h3 class="print-head">${icon('print')}<span>${escapeHtml(t('print.printerSection'))}</span></h3>`,
+    `<h3 class="print-head">${icon('printer')}<span>${escapeHtml(t('print.printerSection'))}</span></h3>`,
     printerRow,
     isFilePrinter(printer) ? `<div class="row print-note">${icon('info')}<span>${escapeHtml(t('print.fileNote'))}</span></div>` : '',
-    row('copy', t('print.copies'), stepperHtml({ key: 'print:copies', value: p.copies, min: 1, max: 99, step: 1, unit: '', label: t('print.copies'), decreaseTip: t('stepper.decrease', { label: t('print.copies') }), increaseTip: t('stepper.increase', { label: t('print.copies') }) })),
-    row('palette', t('print.color'), segmented('color', [['color', t('print.colorColor'), 'palette'], ['gray', t('print.colorGray'), 'contrast']], p.color, 'data-print-set')),
+    row('printCopies', t('print.copies'), stepperHtml({ key: 'print:copies', value: p.copies, min: 1, max: 99, step: 1, unit: '', label: t('print.copies'), decreaseTip: t('stepper.decrease', { label: t('print.copies') }), increaseTip: t('stepper.increase', { label: t('print.copies') }) })),
+    row('printColor', t('print.color'), segmented('color', [['color', t('print.colorColor'), 'printColor'], ['gray', t('print.colorGray'), 'contrast']], p.color, 'data-print-set')),
     `<h3 class="print-head">${icon('pageSetup')}<span>${escapeHtml(t('print.pageSection'))}</span></h3>`,
-    row('pageSetup', t('print.paper'), `<select data-print="paper" data-icon="pageSetup" aria-label="${escapeHtml(t('print.paper'))}">${Object.entries(PAPERS).map(([id, [pw, ph]]) => `<option value="${id}" ${p.paper === id ? 'selected' : ''}>${escapeHtml(`${id} (${pw} × ${ph} mm)`)}</option>`).join('')}</select>`),
-    row('rotateRight', t('print.orientation'), segmented('orientation', [['portrait', t('print.portrait'), 'pageNumber'], ['landscape', t('print.landscape'), 'rotateRight']], p.orientation, 'data-print-set')),
-    row('fitPage', t('print.margins'), segmented('margins', Object.keys(MARGINS).map((id) => [id, t(`print.margin.${id}`)]), p.margins, 'data-print-set')),
-    row('list', t('print.pages'), segmented('range', [['all', t('print.all')], ['range', t('print.range')]], p.range, 'data-print-set')),
-    row('edit', t('print.range'), `<input type="text" data-print-text="rangeText" class="${rangeBad ? 'invalid' : ''}" value="${escapeHtml(p.rangeText)}" placeholder="${escapeHtml(t('print.rangePh'))}" ${p.range === 'range' ? '' : 'disabled'} aria-label="${escapeHtml(t('print.range'))}" />`),
+    row('paperSize', t('print.paper'), `<select data-print="paper" data-icon="paperSize" aria-label="${escapeHtml(t('print.paper'))}">${Object.entries(PAPERS).map(([id, [pw, ph]]) => `<option value="${id}" ${p.paper === id ? 'selected' : ''}>${escapeHtml(`${id} (${pw} × ${ph} mm)`)}</option>`).join('')}</select>`),
+    row('rotateRight', t('print.orientation'), segmented('orientation', [['portrait', t('print.portrait'), 'portrait'], ['landscape', t('print.landscape'), 'landscape']], p.orientation, 'data-print-set')),
+    row('margins', t('print.margins'), segmented('margins', Object.keys(MARGINS).map((id) => [id, t(`print.margin.${id}`)]), p.margins, 'data-print-set')),
+    row('printPages', t('print.pages'), segmented('range', [['all', t('print.all')], ['range', t('print.range')]], p.range, 'data-print-set')),
+    row('printRange', t('print.range'), `<input type="text" data-print-text="rangeText" class="${rangeBad ? 'invalid' : ''}" value="${escapeHtml(p.rangeText)}" placeholder="${escapeHtml(t('print.rangePh'))}" ${p.range === 'range' ? '' : 'disabled'} aria-label="${escapeHtml(t('print.range'))}" />`),
   ].join('');
   const nav = `<div class="print-nav">
       <button class="icon-button" data-action="print-page" data-value="-1" title="${escapeHtml(t('common.prevPage'))}" ${P.current <= 1 ? 'disabled' : ''}>${icon('chevronLeft')}</button>
@@ -600,7 +601,7 @@ function renderPrint() {
     root.innerHTML = frame({
       glyph: 'print', title: t('print.title'),
       body: `<div class="print-window"><aside class="print-settings"></aside><section class="print-preview">${nav}<div class="print-frame-wrap"><iframe class="print-frame" title="${escapeHtml(t('print.preview'))}"></iframe><div class="print-busy">${icon('hourglass', 'icon big')}<span>${escapeHtml(t('print.layingOut'))}</span></div></div></section></div>`,
-      foot: `<span class="muted" id="print-summary"></span><span class="grow"></span>${desktop ? button('print-pdf', t('print.savePdf'), 'pdfFile') : ''}${button('print-dialog', t('print.systemDialogButton'), 'gear')}${button('close', t('common.cancel'), 'close')}${button('print-run', t('print.print'), 'print', 'primary')}`,
+      foot: `<span class="muted" id="print-summary"></span><span class="grow"></span>${desktop ? button('print-pdf', t('print.savePdf'), 'pdfFile') : ''}${button('print-dialog', t('print.systemDialogButton'), 'printDialog')}${button('close', t('common.cancel'), 'cancel')}${button('print-run', t('print.print'), 'print', 'primary')}`,
     });
     const iframe = root.querySelector('.print-frame');
     iframe.addEventListener('load', () => { iframe.contentWindow?.addEventListener('scroll', () => { const n = pageAtTop(iframe); if (n !== pr().current) { pr().current = n; updatePrintNav(); } }, { passive: true }); });
@@ -715,7 +716,7 @@ function renderConfirm() {
   const items = p.items ?? [];
   const shownItems = items.slice(0, 6);
   root.innerHTML = frame({
-    glyph: p.icon ?? 'question', title: p.title ?? t('confirm.title'),
+    glyph: p.icon ?? 'confirm', title: p.title ?? t('confirm.title'),
     body: `<div class="confirm">
       <div class="confirm-message">${icon(p.icon ?? 'question', 'icon big')}<p>${escapeHtml(p.message ?? '')}</p></div>
       ${shownItems.length ? `<ul class="confirm-items">${shownItems.map((item) => `<li title="${escapeHtml(item)}">${icon('columns')}<span>${escapeHtml(item || '—')}</span></li>`).join('')}${items.length > shownItems.length ? `<li>… +${items.length - shownItems.length}</li>` : ''}</ul>` : ''}
@@ -729,17 +730,17 @@ function renderConfirm() {
 
 function renderWelcome() {
   root.innerHTML = frame({
-    glyph: 'tutorial', title: t('welcome.title'),
+    glyph: 'bulb', title: t('welcome.title'),
     body: `<div class="welcome">
       <div class="about-top"><img class="about-icon small" src="${appIcon}" alt="" /><div><div class="about-name">MySourceEditor <span class="about-version">v${escapeHtml(VERSION)}</span></div><p class="about-description">${escapeHtml(t('welcome.text'))}</p></div></div>
       <ul class="welcome-list">
-        <li>${icon('tutorial')}<span>${escapeHtml(t('welcome.point1'))}</span></li>
-        <li>${icon('samples')}<span>${escapeHtml(t('welcome.point2'))}</span></li>
-        <li>${icon('userGuide')}<span>${escapeHtml(t('welcome.point3'))}</span></li>
+        <li>${icon('project')}<span>${escapeHtml(t('welcome.point1'))}</span></li>
+        <li>${icon('symbolWindow')}<span>${escapeHtml(t('welcome.point2'))}</span></li>
+        <li>${icon('samples')}<span>${escapeHtml(t('welcome.point3'))}</span></li>
       </ul>
       <label class="welcome-again" title="${escapeHtml(t('welcome.showAtStartTip'))}"><input type="checkbox" data-toggle="showWelcome" ${s().showWelcome ? 'checked' : ''} /><span>${escapeHtml(t('welcome.showAtStart'))}</span></label>
     </div>`,
-    foot: `${button('choice', t('welcome.later'), 'close', '', 'later')}<span class="grow"></span>${button('choice', t('welcome.sample'), 'samples', '', 'sample')}${button('choice', t('welcome.start'), 'play', 'primary', 'tutorial')}`,
+    foot: `${button('choice', t('welcome.later'), 'later', '', 'later')}<span class="grow"></span>${button('choice', t('welcome.sample'), 'samples', '', 'sample')}${button('choice', t('welcome.start'), 'tutorial', 'primary', 'tutorial')}`,
   });
   fitHeight();
   root.querySelector('.button.primary')?.focus();
@@ -767,13 +768,13 @@ function renderError() {
     glyph: 'error', title: p.title ?? t('error.title'),
     body: `<div class="error-view">
       <div class="error-message">${icon('error', 'icon big danger-text')}<p id="error-message" title="${escapeHtml(p.message)}">${escapeHtml(p.message ?? '')}</p></div>
-      ${row('clock', t('error.when'), `<span>${escapeHtml(p.time ?? '')}</span>`)}
+      ${row('history', t('error.when'), `<span>${escapeHtml(p.time ?? '')}</span>`)}
       ${row('goTo', t('error.where'), `<span class="path" title="${escapeHtml(p.context || '-')}">${escapeHtml(p.context || '-')}</span>`)}
       ${row('info', 'App', `<span class="path">${escapeHtml(p.app ?? '')}</span>`)}
       <p class="muted hint">${escapeHtml(t('error.hint'))}</p>
       <textarea class="error-detail" id="error-detail" readonly spellcheck="false" aria-label="${escapeHtml(t('error.detail'))}">${escapeHtml(errorReport())}</textarea>
     </div>`,
-    foot: `<span class="muted" id="copy-state">${state.copied ? `${icon('check')} ${escapeHtml(t('error.copied'))}` : ''}</span><span class="grow"></span>${button('copy-error', t('error.copy'), 'copy')}${button('close', t('common.close'), 'check', 'primary')}`,
+    foot: `<span class="muted" id="copy-state">${state.copied ? `${icon('check')} ${escapeHtml(t('error.copied'))}` : ''}</span><span class="grow"></span>${button('copy-error', t('error.copy'), 'copy')}${button('close', t('common.close'), 'close', 'primary')}`,
   });
   ready();
 }
@@ -814,7 +815,7 @@ function renderProgress() {
       <div data-scrolls class="progress-bar ${percent == null ? 'indeterminate' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent ?? 0}"><i style="width:${percent ?? 30}%"></i></div>
       <div class="row muted"><span id="progress-text">${escapeHtml(text)}</span><span class="grow"></span><b id="progress-percent">${percent == null ? '' : `${percent}%`}</b></div>
     </div>`,
-    foot: p.cancellable ? `<span class="grow"></span>${button('progress-cancel', state.cancelled ? t('progress.cancelling') : t('common.cancel'), 'close', 'danger', '', state.cancelled ? 'disabled' : '')}` : '',
+    foot: p.cancellable ? `<span class="grow"></span>${button('progress-cancel', state.cancelled ? t('progress.cancelling') : t('common.cancel'), 'cancel', 'danger', '', state.cancelled ? 'disabled' : '')}` : '',
   });
   // With a delay the backend shows the window when it is due (open_popup): not at once from here.
   if (!(p.delay > 0)) ready();
@@ -1054,11 +1055,12 @@ let colorDone = false;
 function renderColor() {
   const p = P();
   const sw = (c) => `<button class="swatch big ${String(p.current).toLowerCase() === c.toLowerCase() ? 'active' : ''}" data-pick-color="${c}" style="--swatch:${c}" title="${c}"></button>`;
-  root.innerHTML = `<div class="color-picker" role="dialog" aria-label="${escapeHtml(t(`color.title.${p.key}`, null, t('color.title.fill')))}">
-    <div class="color-head">${icon('palette')}<b>${escapeHtml(t(`color.title.${p.key}`, null, t('color.title.fill')))}</b><span class="grow"></span><button class="icon-button" data-action="close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}">${icon('close')}</button></div>
+  const pickerTitle = t(`color.title.${p.key}`, null, t('color.title.fill'));
+  root.innerHTML = `<div class="color-picker" role="dialog" aria-label="${escapeHtml(pickerTitle)}">
+    <div class="color-head">${icon('colorPicker')}<b>${escapeHtml(pickerTitle)}</b><span class="grow"></span><button class="icon-button" data-action="close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}">${icon('close')}</button></div>
     <small class="muted">${escapeHtml(t('color.soft'))}</small><div class="color-grid6">${['#fff2cc', '#dae8fc', '#d5e8d4', '#f8cecc', '#e1d5e7', '#ffe6cc', '#f5f5f5', '#fce4ec', '#e0f7fa', '#f1f8e9', '#ede7f6', '#fff8e1'].map(sw).join('')}</div>
     <small class="muted">${escapeHtml(t('color.standard'))}</small><div class="color-grid6">${['#000000', '#404040', '#7f7f7f', '#bfbfbf', '#ffffff', '#c00000', '#ff0000', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0', '#d6336c', '#795548', '#1f4e79'].map(sw).join('')}</div>
-    <div class="color-foot"><button class="small-button" data-pick-color="" title="${escapeHtml(t('style.default'))}">${icon('refresh')}<span>${escapeHtml(t('style.default'))}</span></button>${p.allowNone ? `<button class="small-button" data-pick-color="none" title="${escapeHtml(t('color.none'))}">${icon('close')}<span>${escapeHtml(t('color.none'))}</span></button>` : ''}<label class="small-button" title="${escapeHtml(t('color.custom'))}">${icon('fillColor')}<span>${escapeHtml(t('color.custom'))}</span><input type="color" data-color-custom value="${escapeHtml(/^#[0-9a-f]{6}$/i.test(p.current ?? '') ? p.current : '#4472c4')}" /></label></div>
+    <div class="color-foot"><button class="small-button" data-pick-color="" title="${escapeHtml(t('style.default'))}">${icon('resetDefaults')}<span>${escapeHtml(t('style.default'))}</span></button>${p.allowNone ? `<button class="small-button" data-pick-color="none" title="${escapeHtml(t('color.none'))}">${icon('noColor')}<span>${escapeHtml(t('color.none'))}</span></button>` : ''}<label class="small-button" title="${escapeHtml(t('color.custom'))}">${icon('fillColor')}<span>${escapeHtml(t('color.custom'))}</span><input type="color" data-color-custom value="${escapeHtml(/^#[0-9a-f]{6}$/i.test(p.current ?? '') ? p.current : '#4472c4')}" /></label></div>
   </div>`;
   const menu = root.querySelector('.color-picker');
   const width = Math.ceil(menu.scrollWidth) + 2;
@@ -1081,7 +1083,7 @@ function renderPrompt() {
   root.innerHTML = frame({
     glyph: p.icon ?? 'edit', title: p.title ?? '',
     body: `<div class="editor">${row(p.icon ?? 'edit', p.label ?? '', `<input type="text" data-draft="value" value="${escapeHtml(state.draft.value)}" aria-label="${escapeHtml(p.label ?? '')}" />`, p.label ?? '', p.error ? 'prompt-error-row' : '')}</div>`,
-    foot: `<span class="grow"></span>${button('close', t('common.cancel'), 'close')}${button('prompt-apply', t('common.ok'), 'check', 'primary')}`,
+    foot: `<span class="grow"></span>${button('close', t('common.cancel'), 'cancel')}${button('prompt-apply', t('common.ok'), 'check', 'primary')}`,
   });
   fitHeight();
   const input = root.querySelector('[data-draft="value"]');

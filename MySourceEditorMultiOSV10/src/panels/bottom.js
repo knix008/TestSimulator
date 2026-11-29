@@ -6,7 +6,7 @@ import { t } from '../i18n.js';
 import { escapeHtml as h } from '../ui/dom.js';
 import { kindIcon, kindLabel } from '../codeintel.js';
 
-export const BOTTOM_ICONS = { messages: 'info', results: 'searchResults', context: 'contextWindow', output: 'terminal', console: 'console', info: 'docProperties' };
+export const BOTTOM_ICONS = { messages: 'messages', results: 'searchResults', context: 'contextWindow', output: 'terminal', console: 'console', info: 'infoSystem' };
 const SEV_ICON = { error: 'error', warning: 'warning', info: 'info', success: 'check' };
 
 /** A line of a match with the matched part marked (columns are UTF-16, as JavaScript strings). */
@@ -26,15 +26,15 @@ export function createBottom(app) {
   const st = { results: null, folded: new Set(), output: { title: '', text: '', running: null, code: null } };
 
   function messagesHtml() {
-    return app.state.log.map((e, i) => `<div class="problem-row sev-${e.kind}" data-log="${i}" title="${h(e.detail || e.text)}">${icon(SEV_ICON[e.kind] ?? 'info')}<span class="problem-text">${h(e.text)}</span><span class="path">${h(e.at.toLocaleTimeString())}</span></div>`).join('') || `<div class="problems-empty">${icon('info')}<span>${h(t('bottom.noMessages'))}</span></div>`;
+    return app.state.log.map((e, i) => `<div class="problem-row sev-${e.kind}" data-log="${i}" title="${h(e.detail || e.text)}">${icon(SEV_ICON[e.kind] ?? 'info')}<span class="problem-text">${h(e.text)}</span><span class="path">${h(e.at.toLocaleTimeString())}</span></div>`).join('') || `<div class="problems-empty">${icon('messages')}<span>${h(t('bottom.noMessages'))}</span></div>`;
   }
 
   function resultsHtml() {
     const r = st.results;
     if (!r) return `<div class="problems-empty">${icon('searchResults')}<span>${h(t('results.none'))}</span></div>`;
     const head = `<div class="results-head">${icon(r.icon ?? 'searchResults')}<b>${h(r.title)}</b><span class="muted">${h(t('results.summary', { n: (r.total ?? 0).toLocaleString(), files: r.files.length }))}</span>${r.truncated ? `<span class="badge warn">${h(t('results.truncated'))}</span>` : ''}<span class="grow"></span>
-      <button class="icon-button" data-res-fold="all" title="${h(t('results.foldAll'))}">${icon('collapseAll')}</button><button class="icon-button" data-res-fold="none" title="${h(t('results.unfoldAll'))}">${icon('expandAll')}</button>
-      <button class="icon-button" data-res-copy title="${h(t('results.copy'))}">${icon('copy')}</button><button class="icon-button" data-res-clear title="${h(t('results.clear'))}">${icon('clear')}</button></div>`;
+      <button class="icon-button" data-res-fold="all" title="${h(t('results.foldAll'))}">${icon('resultsFoldAll')}</button><button class="icon-button" data-res-fold="none" title="${h(t('results.unfoldAll'))}">${icon('resultsUnfoldAll')}</button>
+      <button class="icon-button" data-res-copy title="${h(t('results.copy'))}">${icon('copy')}</button><button class="icon-button" data-res-clear title="${h(t('results.clear'))}">${icon('resultsClear')}</button></div>`;
     let budget = 4000;
     const body = r.files.map((f, fi) => {
       const folded = st.folded.has(f.path);
@@ -46,7 +46,7 @@ export function createBottom(app) {
 
   function contextHtml() {
     const c = app.intel.context;
-    if (!app.settings().contextWindow) return `<div class="problems-empty">${icon('contextWindow')}<span>${h(t('context.off'))}</span><button class="button small" data-command="toggleContext">${icon('check')}<span>${h(t('context.turnOn'))}</span></button></div>`;
+    if (!app.settings().contextWindow) return `<div class="problems-empty">${icon('contextFollow')}<span>${h(t('context.off'))}</span><button class="button small" data-command="toggleContext">${icon('contextFollow')}<span>${h(t('context.turnOn'))}</span></button></div>`;
     if (!c) return `<div class="problems-empty">${icon('contextWindow')}<span>${h(t('context.hint'))}</span></div>`;
     const d = c.def;
     const i = c.defs.indexOf(d);
@@ -60,7 +60,7 @@ export function createBottom(app) {
   function outputHtml() {
     const o = st.output;
     if (!o.title && !o.text) return `<div class="problems-empty">${icon('terminal')}<span>${h(t('output.none'))}</span></div>`;
-    return `<div class="results-head">${icon('terminal')}<b>${h(o.title)}</b>${o.running ? `<span class="badge warn">${h(t('output.running'))}</span><button class="button small danger" data-out-stop>${icon('stop')}<span>${h(t('output.stop'))}</span></button>` : o.code != null ? `<span class="badge ${o.code === 0 ? 'ok' : 'danger'}">${h(t('output.exit', { code: o.code }))}</span>` : ''}<span class="grow"></span><button class="icon-button" data-out-copy title="${h(t('results.copy'))}">${icon('copy')}</button><button class="icon-button" data-out-clear title="${h(t('results.clear'))}">${icon('clear')}</button></div><pre class="tool-output" data-out-text>${h(o.text)}</pre>`;
+    return `<div class="results-head">${icon('terminal')}<b>${h(o.title)}</b>${o.running ? `<span class="badge warn">${h(t('output.running'))}</span><button class="button small danger" data-out-stop>${icon('outputStop')}<span>${h(t('output.stop'))}</span></button>` : o.code != null ? `<span class="badge ${o.code === 0 ? 'ok' : 'danger'}">${h(t('output.exit', { code: o.code }))}</span>` : ''}<span class="grow"></span><button class="icon-button" data-out-copy title="${h(t('results.copy'))}">${icon('copy')}</button><button class="icon-button" data-out-clear title="${h(t('results.clear'))}">${icon('outputClear')}</button></div><pre class="tool-output" data-out-text>${h(o.text)}</pre>`;
   }
 
   function infoHtml() {

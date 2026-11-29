@@ -35,12 +35,12 @@ function actionsBody(app) {
     ['new-language', 'fileCode', t('action.newOfLanguage'), t('start.tipNewLanguage')],
     ['project-new', 'projectNew', t('project.new'), t('start.tipProjectNew')],
     ['projects', 'project', t('project.open'), t('start.tipProjects')],
-    ['continue', 'recent', t('start.continue'), open ? t('start.continueOpen', { n: open }) : last ? last.title || last.path : t('start.continueNone')],
+    ['continue', 'startContinue', t('start.continue'), open ? t('start.continueOpen', { n: open }) : last ? last.title || last.path : t('start.continueNone')],
     ['find-files', 'findInFiles', t('tool.findfiles'), t('start.tipFindFiles')],
     ['compare', 'compare', t('tool.compare'), t('start.tipCompare')],
     ['tutorial', 'tutorial', t('start.tutorialStart'), t('start.tipTutorial')],
     ['settings', 'gear', t('action.settings'), t('start.tipSettings')],
-    ['about', 'info', t('action.about'), t('start.tipAbout')],
+    ['about', 'about', t('action.about'), t('start.tipAbout')],
     ...(app.desktop ? [['exit', 'exit', t('action.exit'), t('start.tipExit')]] : []),
   ];
   return `<div class="start-actions">${items.map(([start, glyph, label, tip]) => tile(start, glyph, label, tip)).join('')}</div>`;
@@ -53,7 +53,7 @@ function recentBody(app, settings) {
       <button class="start-link" data-start="project-open" data-value="${escapeHtml(p.id)}">${icon('project')}<span class="name">${escapeHtml(p.name)}</span><span class="path">${escapeHtml(p.roots.join(' ; '))}</span></button></div>`).join('');
   const rows = entries.length ? entries.map((item) => `<div class="start-row" title="${escapeHtml(item.path)}">
       <button class="start-link" data-start="open-recent" data-value="${escapeHtml(item.path)}">${icon(fileIconOf(item.path))}<span class="name">${escapeHtml(item.title || item.path)}</span><span class="path">${escapeHtml(`${item.path} · ${size(item.size)}`)}</span></button>
-      <button class="icon-button" data-start="remove-recent" data-value="${escapeHtml(item.path)}" title="${escapeHtml(t('recent.remove'))}" aria-label="${escapeHtml(t('recent.remove'))}">${icon('close')}</button>
+      <button class="icon-button" data-start="remove-recent" data-value="${escapeHtml(item.path)}" title="${escapeHtml(t('recent.remove'))}" aria-label="${escapeHtml(t('recent.remove'))}">${icon('listRemove')}</button>
     </div>`).join('') : `<div class="start-empty">${icon('info')}<span>${escapeHtml(t('recent.empty'))}</span></div>`;
   return `${projects.length ? `<h3 class="start-sub">${icon('project')}<span>${escapeHtml(t('start.projects'))}</span></h3><div class="start-list">${projectRows}</div>` : ''}
     <h3 class="start-sub">${icon('recent')}<span>${escapeHtml(t('start.recent'))}</span><span class="grow"></span>${entries.length ? `<button class="small-button danger" data-start="clear-recent" title="${escapeHtml(t('recent.clear'))}">${icon('clearHistory')}<span>${escapeHtml(t('recent.clear'))}</span></button>` : ''}</h3><div class="start-list">${rows}</div>`;
@@ -64,7 +64,7 @@ function samplesBody() {
     <p class="start-note muted">${icon('info')}<span>${escapeHtml(t('start.samplesNote'))}</span></p>`;
 }
 
-const TOOL_TILES = [['symbolBrowse', 'symbolBrowse'], ['findInFiles', 'findInFiles'], ['compare', 'compare'], ['sort', 'sortAsc'], ['columns', 'columns'], ['encoding', 'globe'], ['stats', 'wordCount'], ['charmap', 'charmap'], ['hash', 'hash'], ['macros', 'macro'], ['script', 'script'], ['snippets', 'clips'], ['usertools', 'toolConfig'], ['foldercompare', 'compareFolders']];
+const TOOL_TILES = [['symbolBrowse', 'symbolBrowse'], ['findInFiles', 'findInFiles'], ['compare', 'compare'], ['sort', 'sortAsc'], ['columns', 'columns'], ['encoding', 'encodingTool'], ['stats', 'wordCount'], ['charmap', 'charmap'], ['hash', 'hash'], ['macros', 'macro'], ['script', 'script'], ['snippets', 'clips'], ['usertools', 'toolConfig'], ['foldercompare', 'compareFolders']];
 function toolsBody(app) {
   return `<div class="start-actions start-tools-grid">${TOOL_TILES.filter(([id]) => app.desktop || !['usertools', 'foldercompare'].includes(id)).map(([id, glyph]) => tile('tool', glyph, t(`start.toolName.${id}`), t(`start.tool.${id}`), { value: id })).join('')}</div>
     <p class="start-note muted">${icon('info')}<span>${escapeHtml(t('start.toolsNote'))}</span></p>`;
@@ -77,9 +77,9 @@ function backgroundBody(settings) {
       <button class="start-btn" data-start="shuffle" title="${escapeHtml(t('action.shuffleBackground'))}">${icon('dice')}<span>${escapeHtml(t('action.shuffleBackground'))}</span></button>
       <button class="start-btn" data-start="background-image" title="${escapeHtml(t('action.backgroundImage'))}">${icon('imageBg')}<span>${escapeHtml(t('action.backgroundImage'))}</span></button>
       ${slider('data-start-speed', 0, 100, 1, settings.animationSpeed, 'speed', t('settings.animationSpeed'), '')}
-      ${slider('data-start-opacity', 20, 100, 5, settings.startCardOpacity, 'opacity', t('start.cardOpacity'))}
+      ${slider('data-start-opacity', 20, 100, 5, settings.startCardOpacity, 'startCardOpacity', t('start.cardOpacity'))}
       <label class="start-check" title="${escapeHtml(t('tip.bgRandom'))}"><input type="checkbox" data-start-random ${settings.animationRandom ? 'checked' : ''} /><span>${escapeHtml(t('start.bgRandom'))}</span></label>
-      <label class="start-interval" title="${escapeHtml(t('tip.bgInterval'))}">${icon('clock')}<span>${escapeHtml(t('start.bgInterval'))}</span><select data-icon="clock" data-start-interval aria-label="${escapeHtml(t('start.bgInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${escapeHtml(intervalLabel(n))}</option>`).join('')}</select></label>
+      <label class="start-interval" title="${escapeHtml(t('tip.bgInterval'))}">${icon('bgInterval')}<span>${escapeHtml(t('start.bgInterval'))}</span><select data-icon="startBgInterval" data-start-interval aria-label="${escapeHtml(t('start.bgInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${escapeHtml(intervalLabel(n))}</option>`).join('')}</select></label>
     </div>`;
 }
 
@@ -113,10 +113,10 @@ export function startPageHtml(app) {
       <div class="start-inner" style="--start-card-alpha:${settings.startCardOpacity}%">
         <div class="start-tools">
           <label class="start-btn start-startup check-row" title="${escapeHtml(t('settings.showStartPage'))}"><input type="checkbox" data-start-toggle ${settings.showStartPage ? 'checked' : ''} /><span>${escapeHtml(t('settings.showStartPage'))}</span></label>
-          <button class="start-btn" data-start="start-settings" title="${escapeHtml(t('start.tipStartSettings'))}">${icon('gear')}<span>${escapeHtml(t('start.settings'))}</span></button>
-          <button class="start-btn" data-start="arrange" title="${escapeHtml(t('start.arrangeTip'))}">${icon('launcher')}<span>${escapeHtml(t('start.arrange'))}</span></button>
+          <button class="start-btn" data-start="start-settings" title="${escapeHtml(t('start.tipStartSettings'))}">${icon('startSettings')}<span>${escapeHtml(t('start.settings'))}</span></button>
+          <button class="start-btn" data-start="arrange" title="${escapeHtml(t('start.arrangeTip'))}">${icon('startArrange')}<span>${escapeHtml(t('start.arrange'))}</span></button>
         </div>
-        ${settings.tutorialDone || settings.startShowTutorialBanner === false ? '' : `<div class="start-banner">${icon('bulb')}<span>${escapeHtml(t('start.tutorialBanner'))}</span><button class="small-button" data-start="tutorial" title="${escapeHtml(t('start.tutorialStart'))}">${icon('play')}<span>${escapeHtml(t('start.tutorialGo'))}</span></button></div>`}
+        ${settings.tutorialDone || settings.startShowTutorialBanner === false ? '' : `<div class="start-banner">${icon('tutorialBanner')}<span>${escapeHtml(t('start.tutorialBanner'))}</span><button class="small-button" data-start="tutorial" title="${escapeHtml(t('start.tutorialStart'))}">${icon('tutorial')}<span>${escapeHtml(t('start.tutorialGo'))}</span></button></div>`}
         <section class="start-hero start-hero-fixed" aria-label="MySourceEditor">${hero}</section>
         <div class="start-board">${cards.join('')}</div>
         <footer class="start-foot">

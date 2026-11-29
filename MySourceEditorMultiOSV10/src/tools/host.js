@@ -207,7 +207,7 @@ export function createToolHost(app) {
       if (!found.count) return { count: 0, message: t('find.notFound') };
       const list = await app.withProgress('progress.findInFiles', a.pattern.value, (op) => native.invoke('src_find_in_files', { roots: a.scope === 'folder' ? [a.folder] : app.projects.current?.roots ?? [], include: a.include ?? '', exclude: a.exclude ?? '', pattern: a.pattern, limit: 1000000, fallback: app.settings().fallbackEncoding, op }), { delay: 200 });
       const paths = list.files.map((f) => f.path);
-      if (await app.ask({ kind: 'rif', icon: 'replaceAll', title: t('action.replaceInFiles'), message: t('rif.confirm', { n: list.count.toLocaleString(), files: paths.length }), buttons: [{ id: 'cancel', label: t('common.cancel'), primary: true }, { id: 'replace', label: t('find.replaceAll'), icon: 'replaceAll', danger: true }] }) !== 'replace') return { count: 0, message: t('notice.cancelled') };
+      if (await app.ask({ kind: 'rif', icon: 'replaceInFiles', title: t('action.replaceInFiles'), message: t('rif.confirm', { n: list.count.toLocaleString(), files: paths.length }), buttons: [{ id: 'cancel', label: t('common.cancel'), primary: true }, { id: 'replace', label: t('find.replaceAll'), icon: 'replaceAll', danger: true }] }) !== 'replace') return { count: 0, message: t('notice.cancelled') };
       // open documents are changed in their editor (undoable), the rest on disk
       const openPaths = new Set();
       for (const tab of app.docs.tabs.filter((x) => x.kind === 'text' && x.doc.path)) {

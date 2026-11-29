@@ -30,7 +30,7 @@ function suggestWindow(options) {
         host.post('suggest', { type: 'suggest-items', seq, items: next.map(({ id, label, detail, icon: glyph, hint, positions, kbd }) => ({ id: String(id), label, detail, icon: glyph, hint, positions, kbd })) });
       },
     };
-    const params = { title: options.title ?? options.placeholder ?? '', placeholder: options.placeholder ?? '', icon: options.icon ?? 'search', emptyText: options.emptyText ?? t('palette.empty'), initial: options.initial ?? '', footer: options.footer ?? [['↑↓', t('palette.move')], ['↵', t('palette.choose')], ['Esc', t('palette.close')]] };
+    const params = { title: options.title ?? options.placeholder ?? '', placeholder: options.placeholder ?? '', icon: options.icon ?? 'cmdPaletteSearch', emptyText: options.emptyText ?? t('palette.empty'), initial: options.initial ?? '', footer: options.footer ?? [['↑↓', t('palette.move')], ['↵', t('palette.choose')], ['Esc', t('palette.close')]] };
     host.open('suggest', params, { anchor: topAnchor(640) }).then((result) => {
       session = null;
       const item = result?.id != null ? items.find((x) => String(x.id) === String(result.id)) ?? null : null;
@@ -69,7 +69,7 @@ export function openSuggest(options) {
     const layer = document.createElement('div');
     layer.className = 'suggest-layer';
     layer.innerHTML = `<div class="suggest-box" role="dialog" aria-modal="true">
-      <label class="suggest-input">${icon(options.icon ?? 'search')}<input type="text" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(options.placeholder ?? '')}" value="${escapeHtml(options.initial ?? '')}" /></label>
+      <label class="suggest-input">${icon(options.icon ?? 'cmdPaletteSearch')}<input type="text" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(options.placeholder ?? '')}" value="${escapeHtml(options.initial ?? '')}" /></label>
       <div class="suggest-list" role="listbox"></div>
       <div class="suggest-foot">${(options.footer ?? [['↑↓', t('palette.move')], ['↵', t('palette.choose')], ['Esc', t('palette.close')]]).map(([k, v]) => `<span><kbd>${escapeHtml(k)}</kbd>${escapeHtml(v)}</span>`).join('')}</div>
     </div>`;
@@ -130,7 +130,7 @@ export function close() { open?.close(); if (session && host) host.close('sugges
 export const isOpen = () => Boolean(open);
 
 /** A small text prompt over the window (rename, new folder …). Resolves with the text or null. */
-export async function promptText({ title, value = '', placeholder = '', selectStem = false, okLabel = t('common.ok'), glyph = 'edit', validate = null }) {
+export async function promptText({ title, value = '', placeholder = '', selectStem = false, okLabel = t('common.ok'), glyph = 'dialogPrompt', validate = null }) {
   close();
   if (host) {
     // The prompt popup; a value that does not pass `validate` comes back with the reason shown.

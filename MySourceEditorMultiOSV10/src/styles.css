@@ -1140,9 +1140,20 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .props .check-row { margin: 4px 0; }
 
 /* Settings: short rows side by side in two columns; notes, samples and wide controls take the full width. */
-.settings-general, .settings-start, .settings-background, .settings-drawing, .settings-defaults, .settings-font { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-content: start; }
+.settings-start, .settings-background, .settings-drawing, .settings-defaults, .settings-font { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-content: start; }
 .settings-page > .row { --label-col: 280px; }
 .settings-page > .row:has(> .row-label > span:empty), .settings-page > .font-sample, .settings-page > .row.full { grid-column: 1 / -1; }
+/* Switches of a page (editor, editing, files, project): two columns of label + switch, so the page fits without scrolling. */
+.settings-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+.settings-two > .row:has(> .row-label) { grid-template-columns: minmax(0, 1fr) auto; }
+.settings-two > .row .row-label > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Every shortcut on one page: three columns. */
+.settings-shortcuts .shortcut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; }
+.settings-shortcuts kbd { min-width: 0; width: 132px; flex: none; white-space: nowrap; }
+.settings-shortcuts .shortcut-row { height: auto; min-height: 24px; white-space: normal; }
+.settings-shortcuts .shortcut-row span { line-height: 1.15; }
+/* A custom theme colour: its row shows the colour itself. */
+.color-key-chip { display: inline-block; flex: none; width: 16px; height: 16px; border-radius: 4px; box-shadow: 0 0 0 1px var(--border); }
 
 /* A shape dragged from the Shapes panel follows the pointer. */
 .stencil-ghost { position: fixed; left: 0; top: 0; z-index: 9999; width: 44px; height: 44px; padding: 4px; border-radius: 8px; background: var(--surface); border: 1px dashed var(--border); opacity: 0.85; pointer-events: none; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }

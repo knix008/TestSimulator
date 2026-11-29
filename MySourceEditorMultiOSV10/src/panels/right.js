@@ -36,7 +36,7 @@ export function createRight(app) {
     const kinds = [...new Set(list.map((s) => s.kind))];
     const head = `<div class="panel-tools sym-tools">
       <input type="search" data-sym-filter value="${h(st.filter)}" placeholder="${h(t('symbols.filter'))}" aria-label="${h(t('symbols.filter'))}" spellcheck="false" />
-      <button class="icon-button ${st.sort === 'name' ? 'active' : ''}" data-sym-sort title="${h(t(st.sort === 'name' ? 'symbols.byPosition' : 'symbols.byName'))}" aria-pressed="${st.sort === 'name'}">${icon(st.sort === 'name' ? 'sortAsc' : 'list')}</button>
+      <button class="icon-button ${st.sort === 'name' ? 'active' : ''}" data-sym-sort title="${h(t(st.sort === 'name' ? 'symbols.byPosition' : 'symbols.byName'))}" aria-pressed="${st.sort === 'name'}">${icon(st.sort === 'name' ? 'symbolsByName' : 'symbolsByPosition')}</button>
       <button class="icon-button" data-sym-refresh title="${h(t('symbols.refresh'))}">${icon('refresh')}</button>
     </div>
     <div class="kind-chips">${kinds.map((k) => `<button class="kind-chip ${!st.kinds || st.kinds.has(k) ? 'on' : ''}" data-sym-kind="${h(k)}" title="${h(kindLabel(k))}">${icon(kindIcon(k))}<span>${h(kindLabel(k))}</span><b>${list.filter((s) => s.kind === k).length}</b></button>`).join('')}</div>`;
@@ -77,9 +77,9 @@ export function createRight(app) {
     const hi = await core('hierarchy', { name: node.name });
     const conv = (list, kind) => (list ?? []).map((n) => ({ name: n.name, kind, children: conv(n.children, kind), open: true, type: true }));
     const out = [];
-    if (hi.bases?.length) out.push({ name: t('relations.bases'), kind: 'group', children: conv(hi.bases, 'class'), open: true, group: true });
-    if (hi.derived?.length) out.push({ name: t('relations.derived'), kind: 'group', children: conv(hi.derived, 'class'), open: true, group: true });
-    if (hi.members?.length) out.push({ name: t('relations.members', { n: hi.members.length }), kind: 'group', children: hi.members.map((m) => ({ name: m.name, kind: m.kind, path: m.path, line: m.line, children: [], open: false })), open: true, group: true });
+    if (hi.bases?.length) out.push({ name: t('relations.bases'), kind: 'group', icon: 'relationsBases', children: conv(hi.bases, 'class'), open: true, group: true });
+    if (hi.derived?.length) out.push({ name: t('relations.derived'), kind: 'group', icon: 'relationsDerived', children: conv(hi.derived, 'class'), open: true, group: true });
+    if (hi.members?.length) out.push({ name: t('relations.members', { n: hi.members.length }), kind: 'group', icon: 'relationsMembers', children: hi.members.map((m) => ({ name: m.name, kind: m.kind, path: m.path, line: m.line, children: [], open: false })), open: true, group: true });
     return out;
   }
 
@@ -91,7 +91,7 @@ export function createRight(app) {
       nodeIndex.set(id, n);
       const expandable = !n.ref && !n.external && (n.children == null || n.children.length);
       const twisty = expandable ? icon(n.open ? 'chevronDown' : 'chevronRight') : '';
-      const glyph = n.group ? 'layers' : n.ref ? (n.kind === 'definition' ? 'jumpDefinition' : 'references') : kindIcon(n.kind);
+      const glyph = n.group ? n.icon ?? 'layers' : n.ref ? (n.kind === 'definition' ? 'jumpDefinition' : 'references') : kindIcon(n.kind);
       const where = n.path ? `${short(n.path)}${n.line ? `:${n.line}` : ''}` : n.external ? t('relations.external') : '';
       return `<div class="tree-row rel-row ${n.group ? 'rel-group' : ''} ${n.external ? 'muted' : ''}" data-rel="${id}" style="--depth:${depth}" title="${h([n.parent, where].filter(Boolean).join(' · '))}"><span class="tree-twisty" data-rel-toggle="${id}">${twisty}</span>${icon(glyph)}<span class="tree-name">${h(n.name)}</span><span class="tree-ext">${h(where)}</span></div>${n.open && n.children?.length ? nodeRows(n.children, depth + 1) : ''}`;
     }).join('');
@@ -102,9 +102,9 @@ export function createRight(app) {
     const r = st.rel;
     const modes = `<span class="segmented rel-modes">${REL_MODES.map(([id, glyph]) => `<button class="segment ${r.mode === id ? 'active' : ''}" data-rel-mode="${id}" title="${h(t(`relations.${id}`))}">${icon(glyph)}<span>${h(t(`relations.${id}Short`))}</span></button>`).join('')}</span>`;
     const head = `<div class="panel-tools rel-tools">${modes}<span class="grow"></span>
-      <button class="icon-button ${r.locked ? 'active' : ''}" data-rel-lock title="${h(t('relations.lock'))}" aria-pressed="${r.locked}">${icon(r.locked ? 'lock' : 'unlock')}</button>
+      <button class="icon-button ${r.locked ? 'active' : ''}" data-rel-lock title="${h(t('relations.lock'))}" aria-pressed="${r.locked}">${icon(r.locked ? 'relationsLocked' : 'relationsUnlocked')}</button>
       <button class="icon-button" data-rel-refresh title="${h(t('relations.refresh'))}">${icon('refresh')}</button></div>
-      <div class="rel-subject">${r.word ? `${icon('symbolWindow')}<b>${h(r.word)}</b>` : `<span class="muted">${h(t('relations.hint'))}</span>`}</div>`;
+      <div class="rel-subject">${r.word ? `${icon('relationWindow')}<b>${h(r.word)}</b>` : `<span class="muted">${h(t('relations.hint'))}</span>`}</div>`;
     if (tab?.kind !== 'text' && !r.word) return `${head}${empty('relations.none')}`;
     if (r.loading) return `${head}<div class="panel-hint">${icon('hourglass')}<span>${h(t('relations.loading'))}</span></div>`;
     if (r.error) return `${head}<div class="panel-hint warn">${icon('warning')}<span>${h(r.error)}</span></div>`;
@@ -130,14 +130,14 @@ export function createRight(app) {
       rows.push(`<div class="tree-row tree-folder bm-file" style="--depth:0">${icon('file')}<span class="tree-name">${h(tab.doc.name)}</span><span class="tree-count">${lines.length}</span></div>`);
       for (const line of lines) rows.push(`<div class="tree-row bm-row" data-bm-tab="${tab.id}" data-bm-line="${line}" style="--depth:1" title="${h(tab.editor.lineText(line))}">${icon('bookmark')}<span class="tree-count">${line}</span><span class="tree-name code">${h(tab.editor.lineText(line).trim().slice(0, 120))}</span></div>`);
     }
-    const tools = `<div class="panel-tools"><button class="button small" data-command="bookmarkToggle" title="${h(t('bookmark.toggle'))}">${icon('bookmarkAdd')}<span>${h(t('bookmark.toggle'))}</span></button><button class="button small" data-command="bookmarksClear" title="${h(t('bookmark.clear'))}">${icon('clear')}<span>${h(t('bookmark.clear'))}</span></button></div>`;
+    const tools = `<div class="panel-tools"><button class="button small" data-command="bookmarkToggle" title="${h(t('bookmark.toggle'))}">${icon('bookmarkAdd')}<span>${h(t('bookmark.toggle'))}</span></button><button class="button small" data-command="bookmarksClear" title="${h(t('bookmark.clear'))}">${icon('bookmarkClear')}<span>${h(t('bookmark.clear'))}</span></button></div>`;
     return `${tools}${rows.length ? `<div class="tree bm-tree">${rows.join('')}</div>` : empty('bookmark.empty')}`;
   }
 
   const snippets = () => loadList(TEMPLATES_KEY);
   function clipsHtml() {
     const list = snippets();
-    const tools = `<div class="panel-tools"><button class="button small" data-clip-add title="${h(t('clips.addSelection'))}">${icon('plus')}<span>${h(t('clips.addSelection'))}</span></button><button class="button small" data-command="snippets" title="${h(t('tool.snippets'))}">${icon('edit')}<span>${h(t('clips.manage'))}</span></button></div>`;
+    const tools = `<div class="panel-tools"><button class="button small" data-clip-add title="${h(t('clips.addSelection'))}">${icon('clipsPanelAdd')}<span>${h(t('clips.addSelection'))}</span></button><button class="button small" data-command="snippets" title="${h(t('tool.snippets'))}">${icon('clips')}<span>${h(t('clips.manage'))}</span></button></div>`;
     if (!list.length) return `${tools}${empty('clips.empty')}`;
     return `${tools}<div class="clip-list">${list.map((c) => `<div class="clip-row" data-clip="${h(c.id)}" title="${h(c.text.slice(0, 400))}"><div class="clip-head">${icon('clips')}<b>${h(c.name)}</b>${c.trigger ? `<kbd>${h(c.trigger)}</kbd>` : ''}<span class="grow"></span><button class="icon-button" data-clip-insert="${h(c.id)}" title="${h(t('clips.insert'))}">${icon('insert')}</button><button class="icon-button" data-clip-delete="${h(c.id)}" title="${h(t('clips.delete'))}">${icon('trash')}</button></div><pre class="clip-preview">${h(c.text.split('\n').slice(0, 3).join('\n'))}</pre></div>`).join('')}</div>`;
   }
@@ -145,18 +145,18 @@ export function createRight(app) {
   function infoHtml(tab) {
     if (!tab) return empty('info.noDoc');
     const d = tab.doc;
-    const rows = [[t('info.name'), d.name, 'file'], [t('info.path'), d.path ?? (d.webFile ? t('info.webFile') : t('info.notSaved')), 'folder']];
+    const rows = [[t('info.name'), d.name, 'infoName'], [t('info.path'), d.path ?? (d.webFile ? t('info.webFile') : t('info.notSaved')), 'infoPath']];
     if (tab.kind === 'text') {
       const c = tab.editor.cursor();
       rows.push([t('info.language'), app.languageName(d.lang), langIcon(d.lang)], [t('info.encoding'), `${d.encoding}${d.bom ? ' + BOM' : ''}`, encIcon(d.encoding)], [t('info.eol'), d.eol.toUpperCase(), 'eol'],
-        [t('info.lines'), c.lines.toLocaleString(), 'lineNumbers'], [t('info.chars'), c.length.toLocaleString(), 'textMode'], [t('info.size'), fmtSize(d.size), 'ruler'],
-        [t('info.symbols'), String(tab.outline?.length ?? 0), 'symbolWindow'], [t('info.modified'), t(d.modified ? 'opts.yes' : 'opts.no'), 'edit'], [t('info.readonly'), t(d.readonly ? 'opts.yes' : 'opts.no'), 'lock'],
-        [t('info.inProject'), t(app.projects.inProject(app.indexKey(tab)) ? 'opts.yes' : 'opts.no'), 'project']);
-      if (d.mtime) rows.push([t('info.mtime'), new Date(d.mtime).toLocaleString(), 'clock']);
-      if (st.stats && st.statsFor === tab.id) rows.push([t('stats.words'), st.stats.words.toLocaleString(), 'wordCount'], [t('stats.blankLines'), st.stats.blankLines.toLocaleString(), 'lineNumbers'], [t('stats.longest'), st.stats.longestLine.toLocaleString(), 'ruler']);
-    } else rows.push([t('info.size'), fmtSize(d.bytes?.length ?? d.size), 'ruler']);
+        [t('info.lines'), c.lines.toLocaleString(), 'infoLines'], [t('info.chars'), c.length.toLocaleString(), 'infoChars'], [t('info.size'), fmtSize(d.size), 'infoSize'],
+        [t('info.symbols'), String(tab.outline?.length ?? 0), 'infoSymbols'], [t('info.modified'), t(d.modified ? 'opts.yes' : 'opts.no'), 'infoModified'], [t('info.readonly'), t(d.readonly ? 'opts.yes' : 'opts.no'), 'lock'],
+        [t('info.inProject'), t(app.projects.inProject(app.indexKey(tab)) ? 'opts.yes' : 'opts.no'), 'infoInProject']);
+      if (d.mtime) rows.push([t('info.mtime'), new Date(d.mtime).toLocaleString(), 'infoMtime']);
+      if (st.stats && st.statsFor === tab.id) rows.push([t('stats.words'), st.stats.words.toLocaleString(), 'infoWords'], [t('stats.blankLines'), st.stats.blankLines.toLocaleString(), 'infoBlankLines'], [t('stats.longest'), st.stats.longestLine.toLocaleString(), 'infoLongest']);
+    } else rows.push([t('info.size'), fmtSize(d.bytes?.length ?? d.size), 'infoSize']);
     return `<table class="info-table side-info">${rows.map(([k, v, g]) => `<tr><th>${icon(g)}<span>${h(k)}</span></th><td title="${h(String(v))}">${h(String(v))}</td></tr>`).join('')}</table>
-      <div class="panel-tools"><button class="button small" data-info-stats title="${h(t('tool.stats'))}">${icon('wordCount')}<span>${h(t('info.countWords'))}</span></button><button class="button small" data-command="hash" title="${h(t('tool.hash'))}">${icon('hash')}<span>${h(t('tool.hash'))}</span></button><button class="button small" data-command="copyPath" title="${h(t('file.copyPath'))}">${icon('copy')}<span>${h(t('file.copyPath'))}</span></button></div>`;
+      <div class="panel-tools"><button class="button small" data-info-stats title="${h(t('tool.stats'))}">${icon('wordCount')}<span>${h(t('info.countWords'))}</span></button><button class="button small" data-command="hash" title="${h(t('tool.hash'))}">${icon('hash')}<span>${h(t('tool.hash'))}</span></button><button class="button small" data-command="copyPath" title="${h(t('file.copyPath'))}">${icon('copyPath')}<span>${h(t('file.copyPath'))}</span></button></div>`;
   }
 
   const empty = (key) => `<div class="panel-hint">${icon('info')}<span>${h(t(key))}</span></div>`;
@@ -251,7 +251,7 @@ export function createRight(app) {
       items: [
         { id: 'custom:symJump', label: t('nav.jumpDefinition'), icon: 'jumpDefinition' }, { id: 'custom:symRefs', label: t('nav.references'), icon: 'references' },
         { separator: true }, { id: 'custom:symCallers', label: t('relations.callers'), icon: 'callers' }, { id: 'custom:symCallees', label: t('relations.callees'), icon: 'callees' }, { id: 'custom:symTypes', label: t('relations.types'), icon: 'classTree' },
-        { separator: true }, { id: 'custom:symRename', label: t('tool.rename'), icon: 'rename' }, { id: 'custom:symCopy', label: t('symbols.copyName'), icon: 'copy' },
+        { separator: true }, { id: 'custom:symRename', label: t('tool.rename'), icon: 'rename' }, { id: 'custom:symCopy', label: t('symbols.copyName'), icon: 'symbolsCopyName' },
       ],
       handlers, header: { icon: 'symbolWindow', title: name },
     };

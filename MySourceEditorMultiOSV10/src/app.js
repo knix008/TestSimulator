@@ -30,6 +30,7 @@ import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import { langIcon } from './icons-lang.js';
 import { encIcon } from './icons-enc.js';
+import { syntaxPaletteIcon } from './icons-items.js';
 import * as native from './platform/native.js';
 import { PopupHost } from './platform/popups.js';
 import { applyFont, applyTheme, customTheme, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, themeName } from './themes.js';
@@ -405,7 +406,7 @@ async function newFile(lang = 'plaintext') {
 }
 
 async function newFileOfLanguage() {
-  const item = await openSuggest({ placeholder: t('lang.choose'), icon: 'code', items: (q) => state.languages.map((l) => ({ id: l.id, label: l.name, icon: langIcon(l.id), kbd: l.exts.slice(0, 3).map((e) => `.${e}`).join(' '), positions: fuzzy(q, l.name) })).filter((x) => x.positions) });
+  const item = await openSuggest({ placeholder: t('lang.choose'), icon: 'languageMenu', items: (q) => state.languages.map((l) => ({ id: l.id, label: l.name, icon: langIcon(l.id), kbd: l.exts.slice(0, 3).map((e) => `.${e}`).join(' '), positions: fuzzy(q, l.name) })).filter((x) => x.positions) });
   if (item) return newFile(item.id);
   return null;
 }
@@ -417,10 +418,12 @@ async function newFileOfLanguage() {
 async function askForm(params) { const r = await popups.open('form', params); return r?.values ?? null; }
 
 async function askPassword({ name, retry = false, confirm = false }) {
-  const fields = [{ key: 'password', type: 'password', label: t('crypt.password'), icon: 'lock' }];
-  if (confirm) fields.push({ key: 'again', type: 'password', label: t('crypt.again'), icon: 'lock' });
+  const fields = [{ key: 'password', type: 'password', label: t('crypt.password'), icon: 'password' }];
+  if (confirm) fields.push({ key: 'again', type: 'password', label: t('crypt.again'), icon: 'passwordAgain' });
   for (;;) {
-    const v = await askForm({ title: t(confirm ? 'crypt.encryptTitle' : 'crypt.openTitle'), icon: 'lock', message: retry ? t('crypt.wrong', { name }) : t(confirm ? 'crypt.encryptMessage' : 'crypt.openMessage', { name }), fields, okLabel: t(confirm ? 'crypt.encrypt' : 'crypt.decryptOk'), okIcon: confirm ? 'encrypt' : 'decrypt' });
+    const cryptGlyph = confirm
+      ? 'encrypt' : 'decrypt';
+    const v = await askForm({ title: t(confirm ? 'crypt.encryptTitle' : 'crypt.openTitle'), icon: cryptGlyph, message: retry ? t('crypt.wrong', { name }) : t(confirm ? 'crypt.encryptMessage' : 'crypt.openMessage', { name }), fields, okLabel: t(confirm ? 'crypt.encrypt' : 'crypt.decryptOk'), okIcon: cryptGlyph });
     if (!v) return null;
     if (!v.password) { notify('warning', t('crypt.empty')); continue; }
     if (confirm && v.password !== v.again) { notify('warning', t('crypt.mismatch')); continue; }
@@ -557,7 +560,7 @@ async function newProject() {
     if (desktop) {
       const dir = await native.chooseFolder(settings().lastDirectory);
       if (!dir) return;
-      const name = await promptText({ title: t('project.name'), value: baseName(dir), glyph: 'project' });
+      const name = await promptText({ title: t('project.name'), value: baseName(dir), glyph: 'nameField' });
       if (name == null) return;
       await projects.create({ name: name || baseName(dir), roots: [dir] });
     } else {
@@ -1060,7 +1063,7 @@ async function repeatMacro() {
   if (!lastMacro.length) { notify('warning', t('macro.empty')); return; }
   const r = await popups.open('form', { title: t('macro.repeat'), icon: 'repeat', fields: [
     { key: 'mode', type: 'segmented', label: t('macro.repeatMode'), value: 'count', options: [['count', t('macro.times')], ['end', t('macro.untilEnd')]] },
-    { key: 'count', type: 'text', label: t('macro.count'), value: '10', icon: 'hash', when: { mode: ['count'] } },
+    { key: 'count', type: 'text', label: t('macro.count'), value: '10', icon: 'macroCount', when: { mode: ['count'] } },
   ], okLabel: t('macro.play'), okIcon: 'play' });
   if (!r?.values) return;
   await playMacro(lastMacro, r.values.mode === 'end' ? Infinity : Math.max(1, Math.min(100000, Number.parseInt(r.values.count, 10) || 1)));
@@ -1068,7 +1071,7 @@ async function repeatMacro() {
 
 async function saveMacro() {
   if (!lastMacro.length) { notify('warning', t('macro.empty')); return; }
-  const name = await promptText({ title: t('macro.save'), value: 'macro', glyph: 'save' });
+  const name = await promptText({ title: t('macro.save'), value: 'macro', glyph: 'macroSave' });
   if (!name) return;
   saveMacros(putMacro(loadMacros(), name, lastMacro));
   notify('success', t('notice.saved', { name }));
@@ -1087,7 +1090,7 @@ async function userToolsMenu(anchor) {
   const handlers = {};
   const items = list.map((x) => { handlers[`custom:tool:${x.id}`] = () => runUserTool(x.id); return { id: `custom:tool:${x.id}`, label: x.name, icon: 'terminal', disabled: !desktop }; });
   if (items.length) items.push({ separator: true });
-  items.push({ id: 'usertools', label: t('tool.usertools'), icon: 'gear' });
+  items.push({ id: 'usertools', label: t('tool.usertools'), icon: 'toolConfig' });
   return showMenu(items, anchor ?? anchorBelow(root.querySelector('[data-command="runTools"]') ?? root.querySelector('#toolbar')), 'context', { handlers, header: { icon: 'terminal', title: t('tool.runTools') } });
 }
 
@@ -1109,10 +1112,10 @@ const commands = {
   save: { icon: 'save', label: 'action.save', key: 'Ctrl+S', enabled: () => Boolean(activeTab()) && ['text', 'hex'].includes(activeTab().kind), run: () => docs.save() },
   saveAs: { icon: 'saveAs', label: 'action.saveAs', key: 'Ctrl+Shift+S', enabled: () => ['text', 'hex'].includes(activeTab()?.kind), run: () => docs.save(activeTab(), { as: true }) },
   saveAll: { icon: 'saveAll', label: 'action.saveAll', key: 'Ctrl+Alt+S', enabled: () => docs.tabs.some((x) => x.doc.modified), run: () => docs.saveAll() },
-  reload: { icon: 'refresh', label: 'action.reload', hidden: !desktop, enabled: () => isText() && Boolean(activeDoc().path), run: () => docs.reload() },
+  reload: { icon: 'reload', label: 'action.reload', hidden: !desktop, enabled: () => isText() && Boolean(activeDoc().path), run: () => docs.reload() },
   close: { icon: 'closeTab', label: 'action.close', key: 'Ctrl+W', enabled: () => Boolean(activeTab()), run: () => docs.close() },
   closeAll: { icon: 'closeAll', label: 'action.closeAll', enabled: () => docs.tabs.length > 0, run: () => docs.closeAll() },
-  closeOthers: { icon: 'closeAll', label: 'tab.closeOthers', enabled: () => docs.tabs.length > 1, run: () => docs.closeAll({ except: activeTab() }) },
+  closeOthers: { icon: 'closeOthers', label: 'tab.closeOthers', enabled: () => docs.tabs.length > 1, run: () => docs.closeAll({ except: activeTab() }) },
   exportHtml: { icon: 'htmlFile', label: 'action.exportHtml', enabled: isText, run: () => exportHtml() },
   // remote files and consoles (UltraEdit FTP / SFTP / SSH / Telnet)
   remote: { icon: 'remote', label: 'tool.remote', key: 'Ctrl+Alt+F', run: tool('remote') },
@@ -1123,19 +1126,19 @@ const commands = {
   decryptFile: { icon: 'decrypt', label: 'crypt.decrypt', enabled: () => isText() && Boolean(activeDoc().encrypted), run: () => decryptDocument() },
   changePassword: { icon: 'key', label: 'crypt.changePassword', enabled: () => isText() && Boolean(activeDoc().encrypted), run: () => encryptDocument({ change: true }) },
   print: { icon: 'print', label: 'action.print', key: 'Ctrl+P', enabled: isText, run: () => printSource() },
-  revealSystem: { icon: 'folderOpen', label: 'file.revealSystem', hidden: !desktop, enabled: () => Boolean(activeDoc()?.path), run: () => native.openExternal(dirName(activeDoc().path)) },
-  copyPath: { icon: 'copy', label: 'file.copyPath', enabled: () => Boolean(activeDoc()), run: () => copyText(activeDoc().path ?? activeDoc().name) },
-  copyName: { icon: 'copy', label: 'file.copyName', enabled: () => Boolean(activeDoc()), run: () => copyText(activeDoc().name) },
+  revealSystem: { icon: 'revealFolder', label: 'file.revealSystem', hidden: !desktop, enabled: () => Boolean(activeDoc()?.path), run: () => native.openExternal(dirName(activeDoc().path)) },
+  copyPath: { icon: 'copyPath', label: 'file.copyPath', enabled: () => Boolean(activeDoc()), run: () => copyText(activeDoc().path ?? activeDoc().name) },
+  copyName: { icon: 'copyName', label: 'file.copyName', enabled: () => Boolean(activeDoc()), run: () => copyText(activeDoc().name) },
   startPage: { icon: 'home', label: 'action.startPage', checked: onStart, run: () => toggleStart() },
   exit: { icon: 'exit', label: 'action.exit', key: isMac ? 'Ctrl+Q' : 'Alt+F4', hidden: !desktop, run: () => requestExit() },
   // project
   projectNew: { icon: 'projectNew', label: 'project.new', run: () => newProject() },
   projectOpen: { icon: 'project', label: 'project.open', run: tool('project') },
-  projectRebuild: { icon: 'refresh', label: 'project.rebuild', enabled: () => Boolean(projects.current) && !projects.indexing, run: () => projects.rebuild() },
-  projectClose: { icon: 'closeTab', label: 'project.close', enabled: () => Boolean(projects.current), run: () => projects.close() },
-  projectFiles: { icon: 'filesList', label: 'project.files', key: 'Ctrl+Shift+O', run: () => quickOpen() },
+  projectRebuild: { icon: 'rebuildIndex', label: 'project.rebuild', enabled: () => Boolean(projects.current) && !projects.indexing, run: () => projects.rebuild() },
+  projectClose: { icon: 'projectClose', label: 'project.close', enabled: () => Boolean(projects.current), run: () => projects.close() },
+  projectFiles: { icon: 'projectFiles', label: 'project.files', key: 'Ctrl+Shift+O', run: () => quickOpen() },
   symbolBrowse: { icon: 'symbolBrowse', label: 'tool.symbols', key: 'Ctrl+T', run: tool('symbols') },
-  symbolInFile: { icon: 'symbolWindow', label: 'nav.symbolInFile', key: 'Ctrl+R', enabled: isText, run: () => symbolInFile() },
+  symbolInFile: { icon: 'symbolInFile', label: 'nav.symbolInFile', key: 'Ctrl+R', enabled: isText, run: () => symbolInFile() },
   sampleProject: { icon: 'samples', label: 'project.samples', run: () => openSample('c') },
   projectImportSI: { icon: 'siImport', label: 'project.importSI', run: () => importSourceInsight() },
   projectExportList: { icon: 'fileList', label: 'project.exportList', enabled: () => projects.files.length > 0, run: () => exportFileList() },
@@ -1144,36 +1147,36 @@ const commands = {
   redo: { icon: 'redo', label: 'action.redo', key: 'Ctrl+Y', enabled: () => (isText() ? activeEditor().canRedo() : activeTab()?.hex?.canRedo() ?? false), run: () => (isText() ? activeEditor().redo() : activeTab()?.hex?.redo()) },
   cut: { icon: 'cut', label: 'action.cut', key: 'Ctrl+X', enabled: writable, run: () => clipboardCut() },
   copy: { icon: 'copy', label: 'action.copy', key: 'Ctrl+C', enabled: isText, run: () => clipboardCopy() },
-  copyAppend: { icon: 'copy', label: 'action.copyAppend', enabled: hasSelection, run: () => clipboardCopy({ append: true }) },
+  copyAppend: { icon: 'copyAppend', label: 'action.copyAppend', enabled: hasSelection, run: () => clipboardCopy({ append: true }) },
   paste: { icon: 'paste', label: 'action.paste', key: 'Ctrl+V', enabled: writable, run: () => clipboardPaste() },
   pasteHistory: { icon: 'clipboardHistory', label: 'action.pasteHistory', key: 'Ctrl+Shift+V', enabled: () => writable() && state.clipboardRing.length > 0, run: () => pasteFromHistory() },
   selectAll: { icon: 'selectAll', label: 'action.selectAll', key: 'Ctrl+A', enabled: isText, run: () => { const ed = activeEditor(); ed.view.dispatch({ selection: EditorSelection.single(0, ed.length()) }); ed.focus(); } },
   selectLine: { icon: 'selectLine', label: 'edit.selectLine', key: 'Ctrl+L', enabled: isText, run: cmd(selectLine) },
   selectWord: { icon: 'selectWord', label: 'edit.selectWord', enabled: isText, run: () => { const ed = activeEditor(); const w = ed.wordAtCursor(); if (w) ed.select(w.from, w.to, { center: false }); } },
   expandSelection: { icon: 'selectBlock', label: 'edit.expandSelection', key: 'Ctrl+I', enabled: isText, run: cmd(selectParentSyntax) },
-  selectNext: { icon: 'multiCursor', label: 'edit.selectNext', key: 'Ctrl+D', enabled: isText, run: cmd(selectNextOccurrence) },
-  selectAllMatches: { icon: 'multiCursor', label: 'edit.selectAllMatches', key: 'Ctrl+Shift+L', enabled: isText, run: cmd(selectSelectionMatches) },
+  selectNext: { icon: 'selectNext', label: 'edit.selectNext', key: 'Ctrl+D', enabled: isText, run: cmd(selectNextOccurrence) },
+  selectAllMatches: { icon: 'selectAllMatches', label: 'edit.selectAllMatches', key: 'Ctrl+Shift+L', enabled: isText, run: cmd(selectSelectionMatches) },
   cursorAbove: { icon: 'arrowUp', label: 'edit.cursorAbove', key: 'Ctrl+Alt+Up', enabled: isText, run: () => addCursor(-1) },
   cursorBelow: { icon: 'arrowDown', label: 'edit.cursorBelow', key: 'Ctrl+Alt+Down', enabled: isText, run: () => addCursor(1) },
-  splitLines: { icon: 'multiCursor', label: 'edit.splitLines', key: 'Alt+Shift+I', enabled: isText, run: () => splitSelectionLines() },
+  splitLines: { icon: 'splitLines', label: 'edit.splitLines', key: 'Alt+Shift+I', enabled: isText, run: () => splitSelectionLines() },
   columnMode: { icon: 'columnMode', label: 'edit.columnMode', key: 'Alt+C', enabled: isText, checked: () => state.columnMode, run: () => { state.columnMode = !state.columnMode; notify('info', t(state.columnMode ? 'edit.columnOn' : 'edit.columnOff')); renderToolbarState(); renderStatus(); renderDocBar(); } },
   overwrite: { icon: 'overwrite', label: 'edit.overwrite', key: 'Insert', checked: () => settings().overwrite, run: () => { toggle('overwrite'); for (const tab of docs.tabs) tab.editor?.view.dispatch({}); } },
   readonly: { icon: 'lock', label: 'action.readonly', enabled: () => ['text', 'hex'].includes(activeTab()?.kind), checked: () => Boolean(activeDoc()?.readonly), run: () => { const d = activeDoc(); d.readonly = !d.readonly; activeTab().editor?.setReadonly(d.readonly); scheduleStructure(); } },
   duplicateLine: { icon: 'duplicate', label: 'edit.duplicateLine', key: 'Ctrl+Shift+D', enabled: writable, run: cmd(copyLineDown) },
-  duplicateLineUp: { icon: 'duplicate', label: 'edit.duplicateLineUp', enabled: writable, run: cmd(copyLineUp) },
-  deleteLine: { icon: 'trash', label: 'edit.deleteLine', key: 'Ctrl+Shift+K', enabled: writable, run: cmd(deleteLine) },
+  duplicateLineUp: { icon: 'duplicateLineUp', label: 'edit.duplicateLineUp', enabled: writable, run: cmd(copyLineUp) },
+  deleteLine: { icon: 'deleteLine', label: 'edit.deleteLine', key: 'Ctrl+Shift+K', enabled: writable, run: cmd(deleteLine) },
   moveLineUp: { icon: 'moveUp', label: 'edit.moveLineUp', key: 'Alt+Up', enabled: writable, run: cmd(moveLineUp) },
   moveLineDown: { icon: 'moveDown', label: 'edit.moveLineDown', key: 'Alt+Down', enabled: writable, run: cmd(moveLineDown) },
   insertLineBelow: { icon: 'insert', label: 'edit.insertLine', key: 'Ctrl+Enter', enabled: writable, run: cmd(insertBlankLine) },
   joinLines: { icon: 'joinLines', label: 'textop.joinLines', key: 'Ctrl+Shift+J', enabled: writable, run: () => joinLines() },
-  toggleComment: { icon: 'comment', label: 'edit.toggleComment', key: 'Ctrl+/', enabled: writable, run: cmd(toggleComment) },
-  blockComment: { icon: 'comment', label: 'edit.blockComment', key: 'Shift+Alt+A', enabled: writable, run: cmd(toggleBlockComment) },
-  addBlockComment: { icon: 'comment', label: 'edit.addBlockComment', enabled: writable, run: cmd(blockComment) },
+  toggleComment: { icon: 'lineComment', label: 'edit.toggleComment', key: 'Ctrl+/', enabled: writable, run: cmd(toggleComment) },
+  blockComment: { icon: 'blockComment', label: 'edit.blockComment', key: 'Shift+Alt+A', enabled: writable, run: cmd(toggleBlockComment) },
+  addBlockComment: { icon: 'addBlockComment', label: 'edit.addBlockComment', enabled: writable, run: cmd(blockComment) },
   indent: { icon: 'indent', label: 'edit.indent', key: 'Ctrl+]', enabled: writable, run: cmd(indentMore) },
   outdent: { icon: 'outdent', label: 'edit.outdent', key: 'Ctrl+[', enabled: writable, run: cmd(indentLess) },
-  autoIndent: { icon: 'indent', label: 'edit.autoIndent', enabled: writable, run: cmd(indentSelection) },
+  autoIndent: { icon: 'autoIndent', label: 'edit.autoIndent', enabled: writable, run: cmd(indentSelection) },
   gotoBracket: { icon: 'brackets', label: 'edit.gotoBracket', key: 'Ctrl+B', enabled: isText, run: cmd(cursorMatchingBracket) },
-  selectBracket: { icon: 'brackets', label: 'edit.selectBracket', key: 'Ctrl+Shift+B', enabled: isText, run: cmd(selectMatchingBracket) },
+  selectBracket: { icon: 'selectBracket', label: 'edit.selectBracket', key: 'Ctrl+Shift+B', enabled: isText, run: cmd(selectMatchingBracket) },
   fold: { icon: 'fold', label: 'edit.fold', key: 'Ctrl+Shift+[', enabled: isText, run: cmd(foldCode) },
   unfold: { icon: 'unfold', label: 'edit.unfold', key: 'Ctrl+Shift+]', enabled: isText, run: cmd(unfoldCode) },
   foldAll: { icon: 'collapseAll', label: 'edit.foldAll', key: 'Ctrl+Alt+[', enabled: isText, run: cmd(foldAll) },
@@ -1184,36 +1187,36 @@ const commands = {
   // format
   upper: { icon: 'caseUpper', label: 'textop.upper', key: 'Ctrl+U', enabled: writable, run: () => caseOp('upper') },
   lower: { icon: 'caseLower', label: 'textop.lower', key: 'Ctrl+Shift+U', enabled: writable, run: () => caseOp('lower') },
-  ...Object.fromEntries(['title', 'sentence', 'invert', 'camel', 'pascal', 'snake', 'kebab', 'constant'].map((op) => [`case:${op}`, { icon: 'caseSensitive', label: `textop.${op}`, enabled: writable, run: () => caseOp(op) }])),
-  trimTrailing: T('trimTrailing', 'trim'), trimLeading: T('trimLeading', 'trim'), trimBoth: T('trimBoth', 'trim'),
-  removeBlank: T('removeBlank', 'removeBlank'), collapseBlank: T('collapseBlank', 'removeBlank'),
-  tabsToSpaces: T('tabsToSpaces', 'tabs'), spacesToTabs: T('spacesToTabs', 'tabs'), leadingSpacesToTabs: T('leadingSpacesToTabs', 'tabs'),
-  uniqueLines: T('uniqueLines', 'sortAsc'), uniqueAdjacent: T('uniqueAdjacent', 'sortAsc'), duplicatesOnly: T('duplicatesOnly', 'sortAsc'),
+  ...Object.fromEntries(['title', 'sentence', 'invert', 'camel', 'pascal', 'snake', 'kebab', 'constant'].map((op) => [`case:${op}`, { icon: `case${op[0].toUpperCase()}${op.slice(1)}`, label: `textop.${op}`, enabled: writable, run: () => caseOp(op) }])),
+  trimTrailing: T('trimTrailing', 'trimTrailing'), trimLeading: T('trimLeading', 'trimLeading'), trimBoth: T('trimBoth', 'trimBoth'),
+  removeBlank: T('removeBlank', 'removeBlank'), collapseBlank: T('collapseBlank', 'collapseBlank'),
+  tabsToSpaces: T('tabsToSpaces', 'tabsToSpaces'), spacesToTabs: T('spacesToTabs', 'spacesToTabs'), leadingSpacesToTabs: T('leadingSpacesToTabs', 'leadingTabs'),
+  uniqueLines: T('uniqueLines', 'uniqueLines'), uniqueAdjacent: T('uniqueAdjacent', 'uniqueAdjacent'), duplicatesOnly: T('duplicatesOnly', 'duplicatesOnly'),
   sortAscQuick: { ...T('sortAsc', 'sortAsc'), label: 'textop.sortAsc' }, sortDescQuick: { ...T('sortDesc', 'sortDesc'), label: 'textop.sortDesc' },
-  reverseLines: T('sortReverse', 'reverse'), shuffleLines: T('shuffle', 'dice', { options: { seed: Date.now() } }),
-  numberLines: T('numberLines', 'numbering'), unnumberLines: T('unnumberLines', 'numbering'), reverseChars: T('reverseChars', 'reverse'),
-  wrapLines: { icon: 'wrapText', label: 'textop.wrap', enabled: writable, run: async () => { const w = await promptText({ title: t('textop.wrapWidth'), value: String(settings().rulers?.[0] ?? 80), glyph: 'wrapText' }); if (w) textOp('wrap', { width: Number(w) || 80 }); } },
-  ...Object.fromEntries([['base64Encode', 'encode'], ['base64Decode', 'encode'], ['urlEncode', 'encode'], ['urlDecode', 'encode'], ['htmlEscape', 'htmlFile'], ['htmlUnescape', 'htmlFile'], ['jsonEscape', 'code'], ['jsonUnescape', 'code'],
-    ['cEscape', 'code'], ['cUnescape', 'code'], ['hexEncode', 'hexCode'], ['hexDecode', 'hexCode'], ['rot13', 'encode'], ['toFullwidth', 'textMode'], ['toHalfwidth', 'textMode'], ['toAsciiOnly', 'textMode'],
-    ['csvToTsv', 'table'], ['tsvToCsv', 'table'], ['alignColumns', 'alignTextLeft']].map(([op, g]) => [`tx:${op}`, { icon: g, label: `textop.${op}`, enabled: writable, run: () => textOp(op, {}, { lines: !['base64Decode', 'urlDecode', 'hexDecode'].includes(op) && !op.endsWith('Escape') && !op.endsWith('Unescape') && !op.endsWith('Encode') }) }])),
-  ...Object.fromEntries([['jsonFormat', 'code'], ['jsonMinify', 'code'], ['jsonSort', 'sortAsc'], ['xmlFormat', 'code'], ['xmlMinify', 'code'], ['reindent', 'indent']].map(([k, g]) => [`fmt:${k}`, { icon: g, label: `format.${k}`, enabled: writable, run: () => formatOp(k) }])),
-  ...Object.fromEntries(['crlf', 'lf', 'cr'].map((eol) => [`eol:${eol}`, { icon: 'eol', label: `eol.${eol}`, enabled: () => isText(), checked: () => activeDoc()?.eol === eol, run: () => { const d = activeDoc(); if (d.eol === eol) return; d.eol = eol; d.modified = true; activeEditor().refreshEol(); scheduleStructure(); notify('success', t('eol.converted', { eol: eol.toUpperCase() })); } }])),
+  reverseLines: T('sortReverse', 'reverse'), shuffleLines: T('shuffle', 'shuffleLines', { options: { seed: Date.now() } }),
+  numberLines: T('numberLines', 'numbering'), unnumberLines: T('unnumberLines', 'unnumberLines'), reverseChars: T('reverseChars', 'reverseChars'),
+  wrapLines: { icon: 'wrapLines', label: 'textop.wrap', enabled: writable, run: async () => { const w = await promptText({ title: t('textop.wrapWidth'), value: String(settings().rulers?.[0] ?? 80), glyph: 'wrapLines' }); if (w) textOp('wrap', { width: Number(w) || 80 }); } },
+  ...Object.fromEntries([['base64Encode', 'base64Encode'], ['base64Decode', 'base64Decode'], ['urlEncode', 'urlEncode'], ['urlDecode', 'urlDecode'], ['htmlEscape', 'htmlEscape'], ['htmlUnescape', 'htmlUnescape'], ['jsonEscape', 'jsonEscape'], ['jsonUnescape', 'jsonUnescape'],
+    ['cEscape', 'cEscape'], ['cUnescape', 'cUnescape'], ['hexEncode', 'hexEncode'], ['hexDecode', 'hexDecode'], ['rot13', 'rot13'], ['toFullwidth', 'toFullwidth'], ['toHalfwidth', 'toHalfwidth'], ['toAsciiOnly', 'toAsciiOnly'],
+    ['csvToTsv', 'csvToTsv'], ['tsvToCsv', 'tsvToCsv'], ['alignColumns', 'alignTextLeft']].map(([op, g]) => [`tx:${op}`, { icon: g, label: `textop.${op}`, enabled: writable, run: () => textOp(op, {}, { lines: !['base64Decode', 'urlDecode', 'hexDecode'].includes(op) && !op.endsWith('Escape') && !op.endsWith('Unescape') && !op.endsWith('Encode') }) }])),
+  ...Object.fromEntries([['jsonFormat', 'jsonFormat'], ['jsonMinify', 'jsonMinify'], ['jsonSort', 'jsonSort'], ['xmlFormat', 'xmlFormat'], ['xmlMinify', 'xmlMinify'], ['reindent', 'reindent']].map(([k, g]) => [`fmt:${k}`, { icon: g, label: `format.${k}`, enabled: writable, run: () => formatOp(k) }])),
+  ...Object.fromEntries(['crlf', 'lf', 'cr'].map((eol) => [`eol:${eol}`, { icon: `eol${eol[0].toUpperCase()}${eol.slice(1)}`, label: `eol.${eol}`, enabled: () => isText(), checked: () => activeDoc()?.eol === eol, run: () => { const d = activeDoc(); if (d.eol === eol) return; d.eol = eol; d.modified = true; activeEditor().refreshEol(); scheduleStructure(); notify('success', t('eol.converted', { eol: eol.toUpperCase() })); } }])),
   bom: { icon: 'bom', label: 'encoding.bom', enabled: () => isText() && /^utf-/.test(activeDoc().encoding), checked: () => Boolean(activeDoc()?.bom), run: () => { const d = activeDoc(); d.bom = !d.bom; d.modified = true; scheduleStructure(); } },
   // search
   find: { icon: 'search', label: 'tool.find', key: 'Ctrl+F', enabled: () => Boolean(activeTab()), run: () => openTool('find', { value: selectionForFind() }) },
   replace: { icon: 'replace', label: 'action.replace', key: 'Ctrl+H', enabled: writable, run: () => openTool('find', { replace: true, value: selectionForFind() }) },
   findNext: { icon: 'findNext', label: 'action.findNext', key: 'F3', enabled: () => isText(), run: () => toolHost.ops.findStep({ backwards: false }).then((r) => r && notify(r.found ? 'info' : 'warning', r.message)) },
   findPrev: { icon: 'findPrev', label: 'action.findPrev', key: 'Shift+F3', enabled: () => isText(), run: () => toolHost.ops.findStep({ backwards: true }).then((r) => r && notify(r.found ? 'info' : 'warning', r.message)) },
-  findWordNext: { icon: 'findNext', label: 'action.findWordNext', key: 'Ctrl+F3', enabled: isText, run: () => toolHost.ops.findWord({ backwards: false }) },
-  findWordPrev: { icon: 'findPrev', label: 'action.findWordPrev', key: 'Ctrl+Shift+F3', enabled: isText, run: () => toolHost.ops.findWord({ backwards: true }) },
+  findWordNext: { icon: 'findWordNext', label: 'action.findWordNext', key: 'Ctrl+F3', enabled: isText, run: () => toolHost.ops.findWord({ backwards: false }) },
+  findWordPrev: { icon: 'findWordPrev', label: 'action.findWordPrev', key: 'Ctrl+Shift+F3', enabled: isText, run: () => toolHost.ops.findWord({ backwards: true }) },
   findInFiles: { icon: 'findInFiles', label: 'tool.findfiles', key: 'Ctrl+Shift+F', run: () => openTool('findfiles', { value: selectionForFind() }) },
-  replaceInFiles: { icon: 'replaceAll', label: 'action.replaceInFiles', key: 'Ctrl+Shift+H', run: () => openTool('findfiles', { replace: true, value: selectionForFind() }) },
+  replaceInFiles: { icon: 'replaceInFiles', label: 'action.replaceInFiles', key: 'Ctrl+Shift+H', run: () => openTool('findfiles', { replace: true, value: selectionForFind() }) },
   clearMarks: { icon: 'clear', label: 'find.clearMarks', enabled: isText, run: () => activeEditor().setMarks([]) },
   goto: { icon: 'goto', label: 'tool.goto', key: 'Ctrl+G', enabled: () => isText() || activeTab()?.kind === 'hex', run: tool('goto') },
   bookmarkToggle: { icon: 'bookmarkAdd', label: 'bookmark.toggle', key: 'Ctrl+F2', enabled: isText, run: () => { activeEditor().toggleBookmark(); renderRightSoon(); } },
-  bookmarkNext: { icon: 'chevronDown', label: 'bookmark.next', key: 'F2', enabled: isText, run: () => stepBookmark(1) },
-  bookmarkPrev: { icon: 'chevronUp', label: 'bookmark.prev', key: 'Shift+F2', enabled: isText, run: () => stepBookmark(-1) },
-  bookmarksClear: { icon: 'clear', label: 'bookmark.clear', key: 'Ctrl+Shift+F2', enabled: isText, run: () => { activeEditor().setBookmarks([]); renderRightSoon(); } },
+  bookmarkNext: { icon: 'bookmarkNext', label: 'bookmark.next', key: 'F2', enabled: isText, run: () => stepBookmark(1) },
+  bookmarkPrev: { icon: 'bookmarkPrev', label: 'bookmark.prev', key: 'Shift+F2', enabled: isText, run: () => stepBookmark(-1) },
+  bookmarksClear: { icon: 'bookmarkClear', label: 'bookmark.clear', key: 'Ctrl+Shift+F2', enabled: isText, run: () => { activeEditor().setBookmarks([]); renderRightSoon(); } },
   bookmarks: { icon: 'bookmark', label: 'panel.bookmarks', run: () => showRightTab('bookmarks') },
   // navigate (Source Insight)
   jumpDefinition: { icon: 'jumpDefinition', label: 'nav.jumpDefinition', key: 'F12', enabled: isText, run: () => intel.jump(activeTab()) },
@@ -1225,7 +1228,7 @@ const commands = {
   navForward: { icon: 'navForward', label: 'nav.forward', key: 'Alt+Right', enabled: () => intel.canForward, run: () => intel.forward() },
   smartRename: { icon: 'rename', label: 'tool.rename', key: 'Ctrl+Shift+R', enabled: isText, run: () => openTool('rename', { name: activeEditor()?.wordAtCursor()?.text ?? '' }) },
   contextWindow: { icon: 'contextWindow', label: 'bottom.context', checked: () => settings().showBottomPanel && settings().bottomTab === 'context', run: () => showBottomTab('context') },
-  toggleContext: { icon: 'contextWindow', label: 'context.toggle', checked: () => settings().contextWindow, run: () => toggle('contextWindow') },
+  toggleContext: { icon: 'contextFollow', label: 'context.toggle', checked: () => settings().contextWindow, run: () => toggle('contextWindow') },
   symbolWindow: { icon: 'symbolWindow', label: 'panel.symbols', run: () => showRightTab('symbols') },
   relationWindow: { icon: 'relationWindow', label: 'panel.relations', key: 'Ctrl+Shift+E', run: () => { showRightTab('relations'); right.loadRelation(); } },
   // view
@@ -1235,8 +1238,8 @@ const commands = {
   showLineEnds: { icon: 'eol', label: 'view.showLineEnds', checked: () => settings().showLineEnds, run: () => toggle('showLineEnds') },
   indentGuides: { icon: 'indentGuides', label: 'view.indentGuides', checked: () => settings().indentGuides, run: () => toggle('indentGuides') },
   highlightLine: { icon: 'highlightLine', label: 'view.highlightLine', checked: () => settings().highlightLine, run: () => toggle('highlightLine') },
-  symbolColors: { icon: 'palette', label: 'view.symbolColors', checked: () => settings().symbolColors, run: () => toggle('symbolColors') },
-  folding: { icon: 'fold', label: 'view.folding', checked: () => settings().folding, run: () => toggle('folding') },
+  symbolColors: { icon: 'symbolColors', label: 'view.symbolColors', checked: () => settings().symbolColors, run: () => toggle('symbolColors') },
+  folding: { icon: 'folding', label: 'view.folding', checked: () => settings().folding, run: () => toggle('folding') },
   spellcheck: { icon: 'spellcheck', label: 'view.spellcheck', checked: () => settings().spellcheck, run: () => toggle('spellcheck') },
   changeBar: { icon: 'changeBar', label: 'view.changeBar', checked: () => settings().changeBar !== false, run: () => toggle('changeBar') },
   minimap: { icon: 'minimap', label: 'view.minimap', checked: () => settings().minimap !== false, run: () => toggle('minimap') },
@@ -1244,8 +1247,8 @@ const commands = {
   splitView: { icon: 'splitView', label: 'view.splitView', key: 'Ctrl+\\', enabled: isText, checked: () => Boolean(activeTab()?.split), run: () => toggleSplit() },
   hexMode: { icon: 'hexCode', label: 'view.hexMode', key: 'Ctrl+Shift+X', enabled: () => activeTab()?.kind === 'text', checked: () => Boolean(activeTab()?.hexMode), run: () => toggleHexMode() },
   preview: { icon: 'preview', label: 'view.preview', key: 'Ctrl+Shift+W', enabled: isText, run: () => openPreview() },
-  ...Object.fromEntries(PALETTE_IDS.map((p) => [`palette:${p}`, { icon: 'palette', label: `palette.${p}`, checked: () => settings().syntaxPalette === p, run: () => updateSettings({ syntaxPalette: p }) }])),
-  ...Object.fromEntries([2, 3, 4, 8].map((n) => [`tab:${n}`, { icon: 'tabs', label: 'view.tabSizeN', labelArgs: { n }, checked: () => settings().tabSize === n, run: () => updateSettings({ tabSize: n, indentSize: n }) }])),
+  ...Object.fromEntries(PALETTE_IDS.map((p) => [`palette:${p}`, { icon: syntaxPaletteIcon(p), label: `palette.${p}`, checked: () => settings().syntaxPalette === p, run: () => updateSettings({ syntaxPalette: p }) }])),
+  ...Object.fromEntries([2, 3, 4, 8].map((n) => [`tab:${n}`, { icon: `tabSize${n}`, label: 'view.tabSizeN', labelArgs: { n }, checked: () => settings().tabSize === n, run: () => updateSettings({ tabSize: n, indentSize: n }) }])),
   useTabs: { icon: 'tabs', label: 'view.useTabs', checked: () => settings().useTabs, run: () => toggle('useTabs') },
   leftPanel: { icon: 'panelLeft', label: 'action.leftPanel', key: 'Ctrl+Shift+1', checked: () => settings().showLeftPanel, run: () => toggle('showLeftPanel') },
   rightPanel: { icon: 'panelRight', label: 'action.rightPanel', key: 'Ctrl+Shift+2', checked: () => settings().showRightPanel, run: () => toggle('showRightPanel') },
@@ -1266,9 +1269,9 @@ const commands = {
   foldercompare: { icon: 'compareFolders', label: 'tool.foldercompare', hidden: !desktop, run: tool('foldercompare') },
   diffNext: { icon: 'diffNext', label: 'compare.next', key: 'F8', enabled: isCompare, run: () => stepDiff(1) },
   diffPrev: { icon: 'diffPrev', label: 'compare.prev', key: 'Shift+F8', enabled: isCompare, run: () => stepDiff(-1) },
-  sort: { icon: 'sortAsc', label: 'tool.sort', enabled: writable, run: tool('sort') },
+  sort: { icon: 'sortTool', label: 'tool.sort', enabled: writable, run: tool('sort') },
   columns: { icon: 'columns', label: 'tool.columns', enabled: writable, run: tool('columns') },
-  encoding: { icon: 'globe', label: 'tool.encoding', enabled: isText, run: tool('encoding') },
+  encoding: { icon: 'encodingTool', label: 'tool.encoding', enabled: isText, run: tool('encoding') },
   stats: { icon: 'wordCount', label: 'tool.stats', enabled: isText, run: tool('stats') },
   charmap: { icon: 'charmap', label: 'tool.charmap', run: tool('charmap') },
   hash: { icon: 'hash', label: 'tool.hash', enabled: () => isText() || activeTab()?.kind === 'hex', run: tool('hash') },
@@ -1276,7 +1279,7 @@ const commands = {
   macroRecord: { icon: 'record', label: 'macro.record', key: 'Ctrl+Shift+M', enabled: isText, checked: () => recorder.recording, run: () => toggleRecording() },
   macroPlay: { icon: 'play', label: 'macro.play', key: 'Ctrl+Shift+G', enabled: () => isText() && lastMacro.length > 0, run: () => playMacro() },
   macroRepeat: { icon: 'repeat', label: 'macro.repeatMenu', enabled: () => isText() && lastMacro.length > 0, run: () => repeatMacro() },
-  macroSave: { icon: 'save', label: 'macro.save', enabled: () => lastMacro.length > 0, run: () => saveMacro() },
+  macroSave: { icon: 'macroSave', label: 'macro.save', enabled: () => lastMacro.length > 0, run: () => saveMacro() },
   script: { icon: 'script', label: 'tool.script', key: 'Ctrl+Shift+Y', run: tool('script') },
   usertools: { icon: 'toolConfig', label: 'tool.usertools', run: tool('usertools') },
   runTools: { icon: 'terminal', label: 'tool.runTools', run: (c) => userToolsMenu(c?.anchor) },
@@ -1289,23 +1292,23 @@ const commands = {
   gitLog: { icon: 'gitLog', label: 'git.log', hidden: !desktop, enabled: () => isText() && Boolean(activeDoc().path), run: () => openTool('git', { tab: 'log' }) },
   gitCommit: { icon: 'gitCommit', label: 'git.commit', hidden: !desktop, run: () => openTool('git', { tab: 'commit' }) },
   compareSaved: { icon: 'compareSaved', label: 'compare.saved', enabled: () => isText() && activeDoc().modified, run: () => compareWithSaved() },
-  compareBackup: { icon: 'compareSaved', label: 'compare.backup', hidden: !desktop, enabled: () => isText() && Boolean(activeDoc().path), run: () => compareWithBackup() },
+  compareBackup: { icon: 'compareBackup', label: 'compare.backup', hidden: !desktop, enabled: () => isText() && Boolean(activeDoc().path), run: () => compareWithBackup() },
   // appearance, help
-  theme: { icon: 'palette', label: 'action.themeRandom', run: () => updateSettings({ theme: randomThemeId(settings().theme) }) },
-  themeMenu: { icon: 'chevronDown', label: 'action.themeChoose', run: (c) => openThemePicker(c?.anchor) },
+  theme: { icon: 'themeRandom', label: 'action.themeRandom', run: () => updateSettings({ theme: randomThemeId(settings().theme) }) },
+  themeMenu: { icon: 'palette', label: 'action.themeChoose', run: (c) => openThemePicker(c?.anchor) },
   language: { get icon() { return getLanguage() === 'ko' ? 'flagUk' : 'flagKr'; }, label: 'action.language', key: 'Ctrl+Alt+L', run: () => updateSettings({ language: getLanguage() === 'ko' ? 'en' : 'ko' }) },
   shuffleBackground: { icon: 'dice', label: 'action.shuffleBackground', run: () => shuffleBackground() },
   backgroundImage: { icon: 'imageBg', label: 'action.backgroundImage', run: () => chooseBackground() },
   clearBackground: { icon: 'imageClear', label: 'action.clearBackground', enabled: () => Boolean(settings().backgroundImage) || settings().backgroundKind !== 'none', run: () => removeBackground() },
-  showMessages: { icon: 'info', label: 'action.showMessages', run: () => showBottomTab('messages') },
-  clearMessages: { icon: 'clearHistory', label: 'action.clearMessages', enabled: () => state.log.length > 0, run: () => { state.log = []; renderBottom(); } },
+  showMessages: { icon: 'messages', label: 'action.showMessages', run: () => showBottomTab('messages') },
+  clearMessages: { icon: 'clearMessages', label: 'action.clearMessages', enabled: () => state.log.length > 0, run: () => { state.log = []; renderBottom(); } },
   welcome: { icon: 'bulb', label: 'action.welcome', run: () => openWelcome() },
   tutorial: { icon: 'tutorial', label: 'action.tutorial', key: 'Shift+F1', run: () => startTutorial() },
   userGuide: { icon: 'userGuide', label: 'action.userGuide', run: () => openDocWindow('guide') },
   tutorialDoc: { icon: 'tutorialDoc', label: 'action.tutorialDoc', run: () => openDocWindow('tutorial') },
   shortcuts: { icon: 'keyboard', label: 'action.shortcuts', run: () => popups.open('settings', { tab: 'shortcuts' }) },
   settings: { icon: 'gear', label: 'action.settings', key: 'Ctrl+,', run: () => popups.open('settings', { tab: 'general' }) },
-  about: { icon: 'info', label: 'action.about', key: 'F1', run: () => popups.open('about') },
+  about: { icon: 'about', label: 'action.about', key: 'F1', run: () => popups.open('about') },
 };
 
 /** Language and encoding commands, made once the core's lists are loaded. */
@@ -1412,7 +1415,7 @@ async function clipboardPaste() {
   else insertText(text.replace(/\r\n?/g, '\n'));
 }
 async function pasteFromHistory() {
-  const item = await openSuggest({ placeholder: t('action.pasteHistory'), icon: 'clipboardHistory', items: (q) => state.clipboardRing.map((text, i) => ({ id: String(i), label: text.replace(/\s+/g, ' ').slice(0, 120), icon: 'paste', kbd: `${text.length}`, positions: fuzzy(q, text.slice(0, 120)) })).filter((x) => !q || x.positions) });
+  const item = await openSuggest({ placeholder: t('action.pasteHistory'), icon: 'clipboardHistory', items: (q) => state.clipboardRing.map((text, i) => ({ id: String(i), label: text.replace(/\s+/g, ' ').slice(0, 120), icon: 'clipboardHistory', kbd: `${text.length}`, positions: fuzzy(q, text.slice(0, 120)) })).filter((x) => !q || x.positions) });
   if (item) insertText(state.clipboardRing[Number(item.id)]);
 }
 
@@ -1433,51 +1436,51 @@ async function quickOpen() {
   const recent = state.recent.map((r) => r.path.replace(/\\/g, '/'));
   const all = [...new Set([...files, ...recent])];
   if (!all.length) return notify('info', t('project.noFiles'));
-  const item = await openSuggest({ placeholder: t('project.filesFind'), icon: 'filesList', items: (q) => all.map((p) => { const name = baseName(p); return { id: p, label: name, detail: p, icon: 'file', positions: fuzzy(q, name), kbd: dirName(p).split('/').slice(-2).join('/') }; }).filter((x) => !q || x.positions).slice(0, 300) });
+  const item = await openSuggest({ placeholder: t('project.filesFind'), icon: 'projectFiles', items: (q) => all.map((p) => { const name = baseName(p); return { id: p, label: name, detail: p, icon: 'file', positions: fuzzy(q, name), kbd: dirName(p).split('/').slice(-2).join('/') }; }).filter((x) => !q || x.positions).slice(0, 300) });
   if (item) openIndexed(item.id);
 }
 
 async function symbolInFile() {
   const tab = activeTab();
   const list = tab.outline ?? [];
-  const item = await openSuggest({ placeholder: t('nav.symbolInFile'), icon: 'symbolWindow', items: (q) => list.map((s, i) => ({ id: String(i), label: s.name, detail: s.signature, icon: kindIcon(s.kind), kbd: String(s.line), positions: fuzzy(q, s.name) })).filter((x) => !q || x.positions) });
+  const item = await openSuggest({ placeholder: t('nav.symbolInFile'), icon: 'symbolInFile', items: (q) => list.map((s, i) => ({ id: String(i), label: s.name, detail: s.signature, icon: kindIcon(s.kind), kbd: String(s.line), positions: fuzzy(q, s.name) })).filter((x) => !q || x.positions) });
   if (item) { const s = list[Number(item.id)]; intel.pushHistory(); tab.editor.gotoLine(s.line, s.col + 1, s.name.length); }
 }
 
 // ───────────────────────── menus
 
 const SUBMENUS = {
-  openMore: { icon: 'folderOpen', items: ['openReadonly', 'newOfLanguage', 'recentFiles', 'sampleProject'] },
+  openMore: { icon: 'openMore', items: ['openReadonly', 'newOfLanguage', 'recentFiles', 'sampleProject'] },
   exportAs: { icon: 'exportFile', items: ['exportHtml', 'print'] },
-  projectMenu: { icon: 'project', items: ['projectNew', 'projectOpen', 'projectRebuild', 'projectClose', '-', 'projectImportSI', 'projectExportList', '-', 'projectFiles', 'symbolBrowse', 'sampleProject'] },
-  remoteMenu: { icon: 'remote', items: ['remote', 'remoteSave', 'console'] },
-  cryptMenu: { icon: 'encrypt', items: ['encryptFile', 'decryptFile', 'changePassword'] },
-  gitMenu: { icon: 'gitBranch', items: ['git', 'gitCompareHead', 'gitBlame', 'gitLog', 'gitCommit'] },
-  compareMore: { icon: 'compareSaved', items: ['compareSaved', 'compareBackup'] },
-  selection: { icon: 'selectAll', items: ['selectLine', 'selectWord', 'expandSelection', 'selectBracket', '-', 'selectNext', 'selectAllMatches', 'cursorAbove', 'cursorBelow', 'splitLines', '-', 'columnMode'] },
-  lines: { icon: 'lineNumbers', items: ['duplicateLine', 'duplicateLineUp', 'deleteLine', 'moveLineUp', 'moveLineDown', 'insertLineBelow', 'joinLines'] },
+  projectMenu: { icon: 'menuProject', items: ['projectNew', 'projectOpen', 'projectRebuild', 'projectClose', '-', 'projectImportSI', 'projectExportList', '-', 'projectFiles', 'symbolBrowse', 'sampleProject'] },
+  remoteMenu: { icon: 'remoteMenu', items: ['remote', 'remoteSave', 'console'] },
+  cryptMenu: { icon: 'cryptMenu', items: ['encryptFile', 'decryptFile', 'changePassword'] },
+  gitMenu: { icon: 'gitMenu', items: ['git', 'gitCompareHead', 'gitBlame', 'gitLog', 'gitCommit'] },
+  compareMore: { icon: 'compareMore', items: ['compareSaved', 'compareBackup'] },
+  selection: { icon: 'selectionMenu', items: ['selectLine', 'selectWord', 'expandSelection', 'selectBracket', '-', 'selectNext', 'selectAllMatches', 'cursorAbove', 'cursorBelow', 'splitLines', '-', 'columnMode'] },
+  lines: { icon: 'linesMenu', items: ['duplicateLine', 'duplicateLineUp', 'deleteLine', 'moveLineUp', 'moveLineDown', 'insertLineBelow', 'joinLines'] },
   comment: { icon: 'comment', items: ['toggleComment', 'blockComment', 'addBlockComment'] },
-  folding: { icon: 'fold', items: ['fold', 'unfold', 'foldAll', 'unfoldAll'] },
-  case: { icon: 'caseSensitive', items: ['upper', 'lower', 'case:title', 'case:sentence', 'case:invert', '-', 'case:camel', 'case:pascal', 'case:snake', 'case:kebab', 'case:constant'] },
-  whitespace: { icon: 'trim', items: ['trimTrailing', 'trimLeading', 'trimBoth', 'removeBlank', 'collapseBlank', '-', 'tabsToSpaces', 'spacesToTabs', 'leadingSpacesToTabs'] },
-  lineOps: { icon: 'sortAsc', items: ['sort', 'sortAscQuick', 'sortDescQuick', 'reverseLines', 'shuffleLines', '-', 'uniqueLines', 'uniqueAdjacent', 'duplicatesOnly', '-', 'numberLines', 'unnumberLines', 'wrapLines', 'joinLines', 'reverseChars'] },
+  folding: { icon: 'foldMenu', items: ['fold', 'unfold', 'foldAll', 'unfoldAll'] },
+  case: { icon: 'caseMenu', items: ['upper', 'lower', 'case:title', 'case:sentence', 'case:invert', '-', 'case:camel', 'case:pascal', 'case:snake', 'case:kebab', 'case:constant'] },
+  whitespace: { icon: 'whitespaceMenu', items: ['trimTrailing', 'trimLeading', 'trimBoth', 'removeBlank', 'collapseBlank', '-', 'tabsToSpaces', 'spacesToTabs', 'leadingSpacesToTabs'] },
+  lineOps: { icon: 'lineOps', items: ['sort', 'sortAscQuick', 'sortDescQuick', 'reverseLines', 'shuffleLines', '-', 'uniqueLines', 'uniqueAdjacent', 'duplicatesOnly', '-', 'numberLines', 'unnumberLines', 'wrapLines', 'joinLines', 'reverseChars'] },
   encode: { icon: 'encode', items: ['tx:base64Encode', 'tx:base64Decode', 'tx:urlEncode', 'tx:urlDecode', 'tx:htmlEscape', 'tx:htmlUnescape', 'tx:jsonEscape', 'tx:jsonUnescape', 'tx:cEscape', 'tx:cUnescape', 'tx:hexEncode', 'tx:hexDecode', 'tx:rot13', '-', 'tx:toFullwidth', 'tx:toHalfwidth', 'tx:toAsciiOnly'] },
-  formatting: { icon: 'code', items: ['fmt:reindent', 'autoIndent', '-', 'fmt:jsonFormat', 'fmt:jsonMinify', 'fmt:jsonSort', 'fmt:xmlFormat', 'fmt:xmlMinify', '-', 'tx:csvToTsv', 'tx:tsvToCsv', 'tx:alignColumns'] },
-  eols: { icon: 'eol', items: ['eol:crlf', 'eol:lf', 'eol:cr'] },
-  encodings: { icon: 'globe', items: [] },
-  reopenAs: { icon: 'refresh', items: [] },
-  languages: { icon: 'code', items: [] },
-  languagesAll: { icon: 'code', items: [] },
-  palettes: { icon: 'palette', items: PALETTE_IDS.map((p) => `palette:${p}`) },
-  tabsize: { icon: 'tabs', items: ['tab:2', 'tab:3', 'tab:4', 'tab:8', '-', 'useTabs'] },
-  display: { icon: 'eye', items: ['wordWrap', 'minimap', 'lineNumbers', 'showWhitespace', 'showLineEnds', 'indentGuides', 'highlightLine', 'folding', 'symbolColors', 'spellcheck', '-', 'changeBar', 'overview'] },
+  formatting: { icon: 'formatMenu', items: ['fmt:reindent', 'autoIndent', '-', 'fmt:jsonFormat', 'fmt:jsonMinify', 'fmt:jsonSort', 'fmt:xmlFormat', 'fmt:xmlMinify', '-', 'tx:csvToTsv', 'tx:tsvToCsv', 'tx:alignColumns'] },
+  eols: { icon: 'eolMenu', items: ['eol:crlf', 'eol:lf', 'eol:cr'] },
+  encodings: { icon: 'encodingMenu', items: [] },
+  reopenAs: { icon: 'reopenAs', items: [] },
+  languages: { icon: 'languageMenu', items: [] },
+  languagesAll: { icon: 'languageMenu', items: [] },
+  palettes: { icon: 'syntaxPalette', items: PALETTE_IDS.map((p) => `palette:${p}`) },
+  tabsize: { icon: 'tabSizeMenu', items: ['tab:2', 'tab:3', 'tab:4', 'tab:8', '-', 'useTabs'] },
+  display: { icon: 'display', items: ['wordWrap', 'minimap', 'lineNumbers', 'showWhitespace', 'showLineEnds', 'indentGuides', 'highlightLine', 'folding', 'symbolColors', 'spellcheck', '-', 'changeBar', 'overview'] },
   bookmarksMenu: { icon: 'bookmark', items: ['bookmarkToggle', 'bookmarkNext', 'bookmarkPrev', 'bookmarksClear', 'bookmarks'] },
-  rightTabs: { icon: 'panelRight', items: Object.keys(RIGHT_ICONS).map((id) => `right:${id}`) },
-  bottomTabs: { icon: 'panelBottom', items: ['bottomPanel', '-', ...Object.keys(BOTTOM_ICONS).map((id) => `bottom:${id}`), '-', 'clearMessages'] },
-  zoom: { icon: 'zoomIn', items: ['zoomIn', 'zoomOut', 'zoomReset'] },
-  appearance: { icon: 'palette', items: ['theme', 'themeMenu', 'language', '-', 'shuffleBackground', 'backgroundImage', 'clearBackground'] },
-  macroMenu: { icon: 'macro', items: ['macroRecord', 'macroPlay', 'macroRepeat', 'macroSave', 'macros'] },
-  relationsMenu: { icon: 'relationWindow', items: ['callers', 'callees', 'classTree', 'relationWindow'] },
+  rightTabs: { icon: 'rightTabs', items: Object.keys(RIGHT_ICONS).map((id) => `right:${id}`) },
+  bottomTabs: { icon: 'bottomTabs', items: ['bottomPanel', '-', ...Object.keys(BOTTOM_ICONS).map((id) => `bottom:${id}`), '-', 'clearMessages'] },
+  zoom: { icon: 'zoomMenu', items: ['zoomIn', 'zoomOut', 'zoomReset'] },
+  appearance: { icon: 'appearance', items: ['theme', 'themeMenu', 'language', '-', 'shuffleBackground', 'backgroundImage', 'clearBackground'] },
+  macroMenu: { icon: 'macroMenu', items: ['macroRecord', 'macroPlay', 'macroRepeat', 'macroSave', 'macros'] },
+  relationsMenu: { icon: 'relationsMenu', items: ['callers', 'callees', 'classTree', 'relationWindow'] },
 };
 const sub = (key) => ({ sub: key });
 const MENUS = {
@@ -1490,7 +1493,7 @@ const MENUS = {
   tools: ['toolFind', 'findInFiles', 'goto', 'symbolBrowse', '-', 'compare', 'foldercompare', sub('compareMore'), 'diffNext', 'diffPrev', '-', 'remote', 'console', sub('gitMenu'), 'languages', '-', 'sort', 'columns', 'encoding', 'stats', 'charmap', 'hash', '-', sub('macroMenu'), 'script', 'snippets', '-', 'runTools', 'usertools', '-', 'commandPalette'],
   help: ['welcome', 'tutorial', 'tutorialDoc', 'userGuide', 'shortcuts', '-', 'settings', 'about'],
 };
-const MENU_ICONS = { file: 'file', edit: 'edit', search: 'search', project: 'project', format: 'textMode', view: 'eye', tools: 'tools', help: 'question' };
+const MENU_ICONS = { file: 'file', edit: 'menuEdit', search: 'menuSearch', project: 'menuProject', format: 'textMode', view: 'eye', tools: 'tools', help: 'question' };
 
 // Tools are toolbar buttons (the user's rule): every tool window has its button.
 const TOOLBAR = [
@@ -1523,7 +1526,7 @@ function renderShell() {
             <div class="ws-leaf is-active src-leaf"><div class="ws-tabs"><div class="ws-tab-list" role="tablist"></div>
               <button class="icon-button" data-tab-step="-1" title="${h(t('tabs.left'))}" aria-label="${h(t('tabs.left'))}">${icon('chevronLeft')}</button>
               <button class="icon-button" data-tab-step="1" title="${h(t('tabs.right'))}" aria-label="${h(t('tabs.right'))}">${icon('chevronRight')}</button>
-              <button class="icon-button" data-command="newFile" data-tab-new title="${h(t('action.newFile'))}">${icon('plus')}</button>
+              <button class="icon-button" data-command="newFile" data-tab-new title="${h(t('action.newFile'))}">${icon('fileNew')}</button>
               <button class="icon-button" data-command="open" data-tab-open title="${h(t('action.open'))}">${icon('folderOpen')}</button></div>
               <div class="ws-leaf-body src-body"><div id="doc-stack"></div><div class="src-empty" hidden></div></div></div>
           </div>
@@ -1690,7 +1693,7 @@ function renderTabs() {
   const empty = root.querySelector('.src-empty');
   if (empty) {
     empty.hidden = docs.tabs.length > 0;
-    if (!docs.tabs.length) empty.innerHTML = `<div class="hint">${icon('fileCode')}<b>${h(t('empty.title'))}</b><span>${h(t('empty.hint'))}</span>
+    if (!docs.tabs.length) empty.innerHTML = `<div class="hint">${icon('noDocument')}<b>${h(t('empty.title'))}</b><span>${h(t('empty.hint'))}</span>
       <div class="tw-line"><button class="button primary" data-command="open">${icon('folderOpen')}<span>${h(t('action.open'))}</span></button><button class="button" data-command="newFile">${icon('fileNew')}<span>${h(t('action.newFile'))}</span></button><button class="button" data-command="projectNew">${icon('projectNew')}<span>${h(t('project.new'))}</span></button><button class="button" data-command="sampleProject">${icon('samples')}<span>${h(t('project.samples'))}</span></button></div></div>`;
   }
 }
@@ -1706,28 +1709,28 @@ function renderDocBar() {
   if (tab.kind === 'text') {
     chips.push(`<button class="chip" data-menu-sub="languages" title="${h(t('status.language'))}">${icon(langIcon(d.lang))}${h(languageName(d.lang))}</button>`);
     chips.push(`<button class="chip" data-menu-sub="encodings" title="${h(t('status.encoding'))}">${icon(encIcon(d.encoding))}${h(d.encoding.toUpperCase())}${d.bom ? ' BOM' : ''}</button>`);
-    chips.push(`<button class="chip" data-menu-sub="eols" title="${h(t('status.eol'))}">${icon('eol')}${h(d.eol.toUpperCase())}</button>`);
-    chips.push(`<button class="chip" data-menu-sub="tabsize" title="${h(t('status.indent'))}">${icon('tabs')}${h(settings().useTabs ? t('status.tabs', { n: settings().tabSize }) : t('status.spaces', { n: settings().indentSize }))}</button>`);
+    chips.push(`<button class="chip" data-menu-sub="eols" title="${h(t('status.eol'))}">${icon('eolMenu')}${h(d.eol.toUpperCase())}</button>`);
+    chips.push(`<button class="chip" data-menu-sub="tabsize" title="${h(t('status.indent'))}">${icon('tabSizeMenu')}${h(settings().useTabs ? t('status.tabs', { n: settings().tabSize }) : t('status.spaces', { n: settings().indentSize }))}</button>`);
     if (state.columnMode) chips.push(`<button class="chip warn" data-command="columnMode">${icon('columnMode')}${h(t('edit.columnShort'))}</button>`);
     if (settings().overwrite) chips.push(`<button class="chip warn" data-command="overwrite">${icon('overwrite')}${h(t('edit.overwriteShort'))}</button>`);
     if (d.readonly) chips.push(`<button class="chip warn" data-command="readonly">${icon('lock')}${h(t('edit.readonlyShort'))}</button>`);
     if (d.large) chips.push(`<span class="chip warn">${icon('warning')}${h(t('doc.large'))}</span>`);
     if (d.missing) chips.push(`<span class="chip danger">${icon('warning')}${h(t('doc.missing'))}</span>`);
-    if (tab.hexMode) chips.push(`<button class="button small primary" data-command="hexMode">${icon('check')}<span>${h(t('hex.back'))}</span></button>`);
+    if (tab.hexMode) chips.push(`<button class="button small primary" data-command="hexMode">${icon('hexCode')}<span>${h(t('hex.back'))}</span></button>`);
     if (tab.split) chips.push(`<button class="chip" data-command="splitView">${icon('splitView')}${h(t('view.splitShort'))}</button>`);
     chips.push('<span class="grow"></span>');
     const sym = intel.symbolAt(tab, tab.editor.cursor().line);
-    chips.push(`<span class="chip sym-chip" data-doc-symbol title="${h(sym?.signature ?? '')}">${icon(sym ? kindIcon(sym.kind) : 'symbolWindow')}${h(sym ? sym.name : t('doc.noSymbol'))}</span>`);
+    chips.push(`<span class="chip sym-chip" data-doc-symbol title="${h(sym?.signature ?? '')}">${icon(sym ? kindIcon(sym.kind) : 'docSymbol')}${h(sym ? sym.name : t('doc.noSymbol'))}</span>`);
   } else if (tab.kind === 'compare') {
     const n = tab.merge?.chunks().length ?? 0;
     chips.push(`<span class="chip ${n ? 'warn' : ''}">${icon('compare')}${h(n ? t('compare.chip', { n, i: (tab.merge?.index ?? -1) + 1 }) : t('compare.equal'))}</span>`);
     if (tab.stats) chips.push(`<span class="chip">${h(t('compare.stats', { added: tab.stats.added, removed: tab.stats.removed, changed: tab.stats.changed }))}</span>`);
     chips.push(`<button class="icon-button" data-command="diffPrev" title="${h(commandTip('diffPrev'))}">${icon('diffPrev')}</button><button class="icon-button" data-command="diffNext" title="${h(commandTip('diffNext'))}">${icon('diffNext')}</button>`);
     chips.push('<span class="grow"></span>');
-    if (tab.left.tabId) chips.push(`<button class="button small" data-compare-apply="a">${icon('check')}<span>${h(t('compare.applyLeft', { name: tab.left.name }))}</span></button>`);
-    if (tab.right.tabId) chips.push(`<button class="button small" data-compare-apply="b">${icon('check')}<span>${h(t('compare.applyRight', { name: tab.right.name }))}</span></button>`);
+    if (tab.left.tabId) chips.push(`<button class="button small" data-compare-apply="a">${icon('applyLeft')}<span>${h(t('compare.applyLeft', { name: tab.left.name }))}</span></button>`);
+    if (tab.right.tabId) chips.push(`<button class="button small" data-compare-apply="b">${icon('applyRight')}<span>${h(t('compare.applyRight', { name: tab.right.name }))}</span></button>`);
   } else if (tab.kind === 'hex') {
-    chips.push(`<span class="chip">${icon('hexCode')}${h(t('hex.binary'))}</span><span class="chip">${icon('ruler')}${h((tab.hex?.bytes.length ?? 0).toLocaleString())} B</span>`);
+    chips.push(`<span class="chip">${icon('hexCode')}${h(t('hex.binary'))}</span><span class="chip">${icon('fileSize')}${h((tab.hex?.bytes.length ?? 0).toLocaleString())} B</span>`);
   } else if (tab.kind === 'preview') {
     chips.push(`<span class="chip">${icon('preview')}${h(t('preview.of', { name: tab.source?.doc.name ?? '' }))}</span><span class="grow"></span><button class="button small" data-preview-refresh>${icon('refresh')}<span>${h(t('preview.refresh'))}</span></button>`);
   }
@@ -1763,7 +1766,7 @@ function renderLeft() {
   if (!panel || onStart()) return;
   if (!settings().showLeftPanel) { panel.innerHTML = railHtml('left'); return; }
   const scroll = panel.querySelector('.panel-body')?.scrollTop ?? 0;
-  panel.innerHTML = `<div class="panel-header">${icon('folderOpen')}<span class="panel-vault">${h(t('panel.explorer'))}</span>
+  panel.innerHTML = `<div class="panel-header">${icon('panelLeft')}<span class="panel-vault">${h(t('panel.explorer'))}</span>
       <button class="icon-button" data-command="projectNew" title="${h(t('project.new'))}">${icon('projectNew')}</button>
       <button class="icon-button" data-command="leftPanel" title="${h(t('panel.collapseLeft'))}">${icon('panelLeftClose')}</button></div>
     <div class="panel-body left-explorer">${explorer.html()}</div>`;
@@ -1834,21 +1837,21 @@ function renderStatus() {
     if (tab.kind === 'text' && !tab.hexMode) {
       const c = tab.editor.cursor();
       items.push(`<button class="status-item" data-command="goto" title="${h(t('status.position'))}">${icon('locate')}<span>${h(t('status.lineCol', { line: c.line.toLocaleString(), col: c.vcol }))}</span></button>`);
-      if (c.selChars) items.push(`<span class="status-item" title="${h(t('status.selection'))}">${icon('selectAll')}<span>${h(t('status.sel', { n: c.selChars.toLocaleString(), lines: c.selLines }))}</span></span>`);
+      if (c.selChars) items.push(`<span class="status-item" title="${h(t('status.selection'))}">${icon('selectionSize')}<span>${h(t('status.sel', { n: c.selChars.toLocaleString(), lines: c.selLines }))}</span></span>`);
       if (c.cursors > 1) items.push(`<span class="status-item warn">${icon('multiCursor')}<span>${h(t('status.cursors', { n: c.cursors }))}</span></span>`);
-      items.push(`<span class="status-item">${icon('lineNumbers')}<span>${h(t('status.lines', { n: c.lines.toLocaleString() }))}</span></span>`);
+      items.push(`<span class="status-item">${icon('lineCount')}<span>${h(t('status.lines', { n: c.lines.toLocaleString() }))}</span></span>`);
       items.push(`<button class="status-item" data-menu-sub="languages" title="${h(t('status.language'))}">${icon(langIcon(d.lang))}<span>${h(languageName(d.lang))}</span></button>`);
       items.push(`<button class="status-item" data-menu-sub="encodings" title="${h(t('status.encoding'))}">${icon(encIcon(d.encoding))}<span>${h(`${d.encoding.toUpperCase()}${d.bom ? ' BOM' : ''}`)}</span></button>`);
-      items.push(`<button class="status-item" data-menu-sub="eols" title="${h(t('status.eol'))}">${icon('eol')}<span>${h(d.eol.toUpperCase())}</span></button>`);
+      items.push(`<button class="status-item" data-menu-sub="eols" title="${h(t('status.eol'))}">${icon('eolMenu')}<span>${h(d.eol.toUpperCase())}</span></button>`);
       items.push(`<button class="status-item ${s.overwrite ? 'warn' : ''}" data-command="overwrite" title="${h(commandTip('overwrite'))}"><span>${h(t(s.overwrite ? 'edit.overwriteShort' : 'edit.insertShort'))}</span></button>`);
       if (state.columnMode) items.push(`<button class="status-item warn" data-command="columnMode"><span>${h(t('edit.columnShort'))}</span></button>`);
     } else if (tab.hex) {
       const sel = tab.hex.selection();
-      items.push(`<button class="status-item" data-command="goto">${icon('locate')}<span>${h(t('status.offset', { hex: tab.hex.caret.toString(16).toUpperCase(), dec: tab.hex.caret.toLocaleString() }))}</span></button>`);
-      if (sel.end > sel.start) items.push(`<span class="status-item">${icon('selectAll')}<span>${h(t('status.bytes', { n: (sel.end - sel.start).toLocaleString() }))}</span></span>`);
+      items.push(`<button class="status-item" data-command="goto">${icon('caretOffset')}<span>${h(t('status.offset', { hex: tab.hex.caret.toString(16).toUpperCase(), dec: tab.hex.caret.toLocaleString() }))}</span></button>`);
+      if (sel.end > sel.start) items.push(`<span class="status-item">${icon('selectionSize')}<span>${h(t('status.bytes', { n: (sel.end - sel.start).toLocaleString() }))}</span></span>`);
     }
     if (d.readonly) items.push(`<span class="status-item warn">${icon('lock')}<span>${h(t('edit.readonlyShort'))}</span></span>`);
-    items.push(d.modified ? `<span class="status-item warn" title="${h(t('doc.unsaved'))}">${icon('save')}<span>${h(t('doc.unsavedShort'))}</span></span>` : `<span class="status-item">${icon('check')}<span>${h(t('status.savedShort'))}</span></span>`);
+    items.push(d.modified ? `<span class="status-item warn" title="${h(t('doc.unsaved'))}">${icon('unsaved')}<span>${h(t('doc.unsavedShort'))}</span></span>` : `<span class="status-item">${icon('check')}<span>${h(t('status.savedShort'))}</span></span>`);
   }
   if (projects.current) items.push(`<button class="status-item" data-command="projectOpen" title="${h(t('project.status', { files: projects.stats?.files ?? 0, symbols: projects.stats?.symbols ?? 0 }))}">${icon(projects.indexing ? 'hourglass' : 'project')}<span>${h(projects.current.name)}</span></button>`);
   items.push(`<span class="status-item">${icon('palette')}<span>${h(themeName(s.theme, getLanguage()))}</span></span>`);
@@ -1864,6 +1867,8 @@ function renderAll() {
   root.classList.toggle('no-left', !s.showLeftPanel);
   root.classList.toggle('no-right', !s.showRightPanel);
   root.classList.toggle('on-start', onStart());
+  // The welcome window asks about the tutorial on the start page only: a document or project shown instead closes it.
+  if (!onStart() && popups.isOpen('welcome')) popups.close('welcome');
   root.classList.toggle('no-bottom', !s.showBottomPanel);
   root.style.setProperty('--bottom-height', `${s.bottomHeight}px`);
   root.style.setProperty('--left-width', `${s.leftWidth}px`);
@@ -2034,9 +2039,10 @@ async function openThemePicker(anchor) {
   handlers['custom:theme-edit'] = () => popups.open('settings', { tab: 'appearance', themeGroup: 'custom' });
   handlers['custom:theme-random'] = () => updateSettings({ theme: randomThemeId(current) });
   const items = [
-    { columns: [[item(customTheme(settings().customTheme), 'palette')], [{ id: 'custom:theme-edit', label: t('theme.customSettings'), icon: 'gear' }]], row: true }, { separator: true },
-    { columns: [DARK_THEMES.map((x) => item(x)), LIGHT_THEMES.map((x) => item(x))], heads: [t('theme.darkGroup', { count: DARK_THEMES.length }), t('theme.lightGroup', { count: LIGHT_THEMES.length })], headIcons: ['moon', 'sun'] },
-    { separator: true }, { id: 'custom:theme-random', label: t('action.themeRandom'), icon: 'dice' },
+    { columns: [[item(customTheme(settings().customTheme), 'customTheme')], [{ id: 'custom:theme-edit', label: t('theme.customSettings'), icon: 'themeCustom' }]], row: true }, { separator: true },
+    { columns: [DARK_THEMES.map((x) => item(x)), LIGHT_THEMES.map((x) => item(x))], heads: [t('theme.darkGroup', { count: DARK_THEMES.length }), t('theme.lightGroup', { count: LIGHT_THEMES.length })],
+      headIcons: ['moon', 'sun'] },
+    { separator: true }, { id: 'custom:theme-random', label: t('action.themeRandom'), icon: 'themeRandom' },
   ];
   await showMenu(items, anchor ?? anchorBelow(element), 'theme', { handlers, header: { icon: 'palette', title: t('action.themeChoose') } });
 }
@@ -2081,7 +2087,7 @@ async function requestExit() { if (desktop) return appWindow.close(); return und
 async function confirmExit() {
   const dirty = docs.tabs.filter((x) => (x.kind === 'text' || x.kind === 'hex') && x.doc.modified);
   if (!dirty.length) { saveSession(); return true; }
-  const choice = await ask({ kind: 'exit', icon: 'save', title: t('confirm.exitTitle'), message: t('confirm.exitUnsaved', { n: dirty.length, names: dirty.map((x) => x.doc.name).join(', ') }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'discard', label: t('confirm.exitDiscard'), icon: 'exit', danger: true }, { id: 'save', label: t('action.saveAll'), icon: 'saveAll', primary: true }] });
+  const choice = await ask({ kind: 'exit', icon: 'exit', title: t('confirm.exitTitle'), message: t('confirm.exitUnsaved', { n: dirty.length, names: dirty.map((x) => x.doc.name).join(', ') }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'discard', label: t('confirm.exitDiscard'), icon: 'quitDiscard', danger: true }, { id: 'save', label: t('action.saveAll'), icon: 'saveAll', primary: true }] });
   if (choice === 'save') { const ok = await docs.saveAll(); if (ok) saveSession(); return ok; }
   if (choice === 'discard') { saveSession(); return true; }
   return false;
@@ -2120,7 +2126,9 @@ function withChildren(items, depth = 0) {
 async function showMenu(items, anchor, name = 'context', context = {}) {
   state.openMenu = name;
   renderMenubar();
-  const header = context.header ?? (MENUS[name] ? { icon: MENU_ICONS[name], title: t(`menu.${name}`) } : { icon: 'code', title: APP_NAME });
+  const APP_HEADER = {
+    icon: 'code', title: APP_NAME };
+  const header = context.header ?? (MENUS[name] ? { icon: MENU_ICONS[name], title: t(`menu.${name}`) } : APP_HEADER);
   const result = await popups.open('menu', { items: withChildren(items), name, header }, { anchor });
   if (state.openMenu === name) { state.openMenu = null; state.lastMenuClose = { name, at: Date.now() }; renderMenubar(); }
   const id = result?.id;
@@ -2162,10 +2170,10 @@ function tabMenu(event, tabId) {
     'custom:compareActive': () => { const a = activeTab(); if (a && a !== tab && a.kind === 'text' && tab.kind === 'text') openCompare(a, tab); },
   };
   return showMenu([
-    { id: 'custom:close', label: t('action.close'), icon: 'closeTab' }, { id: 'custom:others', label: t('tab.closeOthers'), icon: 'closeAll' }, { separator: true },
+    { id: 'custom:close', label: t('action.close'), icon: 'closeTab' }, { id: 'custom:others', label: t('tab.closeOthers'), icon: 'closeOthers' }, { separator: true },
     ...menuItems(['save', 'saveAs', 'reload', 'print']), { separator: true },
     { id: 'custom:compareActive', label: t('tab.compareActive'), icon: 'compare', disabled: !(activeTab() && activeTab() !== tab && tab.kind === 'text') },
-    { id: 'custom:copyPath', label: t('file.copyPath'), icon: 'copy' }, ...(desktop && tab.doc.path ? [{ id: 'custom:reveal', label: t('file.revealSystem'), icon: 'folderOpen' }] : []),
+    { id: 'custom:copyPath', label: t('file.copyPath'), icon: 'copyPath' }, ...(desktop && tab.doc.path ? [{ id: 'custom:reveal', label: t('file.revealSystem'), icon: 'revealFolder' }] : []),
   ], anchorAt(event), 'context', { handlers, header: { icon: tabIcon(tab), title: tab.doc.name } });
 }
 
@@ -2176,7 +2184,7 @@ function textContextMenu(element, event) {
     'custom:selectAll': () => { element.focus(); element.select?.(); },
   };
   const hasSel = element.selectionStart !== element.selectionEnd;
-  return showMenu([{ id: 'custom:cut', label: t('action.cut'), icon: 'cut', disabled: !hasSel }, { id: 'custom:copy', label: t('action.copy'), icon: 'copy', disabled: !hasSel }, { id: 'custom:paste', label: t('action.paste'), icon: 'paste' }, { separator: true }, { id: 'custom:selectAll', label: t('action.selectText'), icon: 'selectAll' }], anchorAt(event), 'context', { handlers, header: { icon: 'edit', title: t('menu.edit') } });
+  return showMenu([{ id: 'custom:cut', label: t('action.cut'), icon: 'cut', disabled: !hasSel }, { id: 'custom:copy', label: t('action.copy'), icon: 'copy', disabled: !hasSel }, { id: 'custom:paste', label: t('action.paste'), icon: 'paste' }, { separator: true }, { id: 'custom:selectAll', label: t('action.selectText'), icon: 'selectAll' }], anchorAt(event), 'context', { handlers, header: { icon: 'menuEdit', title: t('menu.edit') } });
 }
 
 // ───────────────────────── documents (help windows)
@@ -2207,7 +2215,7 @@ async function handleDroppedPaths(paths) {
   for (const p of paths) {
     const [isFile] = await native.invoke('src_is_file', { paths: [p] }).catch(() => [true]);
     if (isFile) await openFile(p);
-    else if (await ask({ kind: 'folder', icon: 'project', title: t('drop.folderTitle'), message: t('drop.folder', { name: baseName(p) }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'project', label: t('project.new'), icon: 'projectNew', primary: true }] }) === 'project') { await projects.create({ name: baseName(p), roots: [p] }); enterProject(); }
+    else if (await ask({ kind: 'folder', icon: 'folder', title: t('drop.folderTitle'), message: t('drop.folder', { name: baseName(p) }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'project', label: t('project.new'), icon: 'projectNew', primary: true }] }) === 'project') { await projects.create({ name: baseName(p), roots: [p] }); enterProject(); }
   }
 }
 
@@ -2470,7 +2478,9 @@ async function startTutorial(options = {}) {
   await tutorial.start(options);
 }
 
+/** The welcome window (start the tutorial?) belongs to the start page: it opens over it, and leaving it closes the window (renderAll). */
 async function openWelcome() {
+  if (!onStart()) showStartPage(true);
   updateSettings({ tutorialOffered: true }, { quiet: true });
   const result = await popups.open('welcome', {});
   if (result?.choice === 'tutorial') startTutorial();

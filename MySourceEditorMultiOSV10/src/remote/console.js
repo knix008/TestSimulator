@@ -49,11 +49,11 @@ export function createConsolePanel(remote, app) {
   function html() {
     const list = remote.consoles;
     if (!list.length) {
-      return `<div class="problems-empty">${icon('console')}<span>${h(t('console.none'))}</span><button class="button small" data-console-new>${icon('plus')}<span>${h(t('console.new'))}</span></button></div>`;
+      return `<div class="problems-empty">${icon('console')}<span>${h(t('console.none'))}</span><button class="button small" data-console-new>${icon('consoleNew')}<span>${h(t('console.new'))}</span></button></div>`;
     }
     if (!list.some((s) => s.id === active)) active = list.at(-1).id;
-    const tabs = list.map((s) => `<button class="editor-tab ${s.id === active ? 'active' : ''}" data-console-tab="${s.id}" title="${h(s.title)}">${icon(s.alive ? 'console' : 'stop')}<span>${h(s.title)}</span><span class="tab-close" data-console-close="${s.id}" title="${h(t('console.close'))}">${icon('close')}</span></button>`).join('');
-    return `<div class="console-head">${tabs}<span class="grow"></span><button class="icon-button" data-console-key="ctrl-c" title="Ctrl+C">${icon('stop')}</button><button class="icon-button" data-console-clear title="${h(t('results.clear'))}">${icon('clear')}</button><button class="button small" data-console-new>${icon('plus')}<span>${h(t('console.new'))}</span></button></div><div class="console-host" data-console-host></div>`;
+    const tabs = list.map((s) => `<button class="editor-tab ${s.id === active ? 'active' : ''}" data-console-tab="${s.id}" title="${h(s.title)}">${icon(s.alive ? 'console' : 'consoleEnded')}<span>${h(s.title)}</span><span class="tab-close" data-console-close="${s.id}" title="${h(t('console.close'))}">${icon('close')}</span></button>`).join('');
+    return `<div class="console-head">${tabs}<span class="grow"></span><button class="icon-button" data-console-key="ctrl-c" title="Ctrl+C">${icon('consoleBreak')}</button><button class="icon-button" data-console-clear title="${h(t('results.clear'))}">${icon('consoleClear')}</button><button class="button small" data-console-new>${icon('consoleNew')}<span>${h(t('console.new'))}</span></button></div><div class="console-host" data-console-host></div>`;
   }
 
   /** After the panel is drawn: the active terminal goes into its host and is fitted. */

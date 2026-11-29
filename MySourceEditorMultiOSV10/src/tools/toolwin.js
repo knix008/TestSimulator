@@ -126,7 +126,7 @@ function formBody() {
     return `<div class="row" title="${esc(f.hint ?? f.label)}">${label}<span class="row-control">${control}</span></div>`;
   };
   const html = `${p.message ? `<p class="tw-message">${esc(p.message)}</p>` : ''}<div class="tw-rows">${(p.fields ?? []).map(fieldHtml).join('')}</div>${errorLine()}`;
-  const foot = `<span class="grow"></span>${ctx.button('close', t('common.cancel'), 'close')}${btn('form-ok', p.okLabel ?? t('common.ok'), p.okIcon ?? 'check', 'primary')}`;
+  const foot = `<span class="grow"></span>${ctx.button('close', t('common.cancel'), 'cancel')}${btn('form-ok', p.okLabel ?? t('common.ok'), p.okIcon ?? 'check', 'primary')}`;
   return { icon: p.icon ?? 'edit', title: p.title ?? '', html, foot };
 }
 
@@ -143,17 +143,17 @@ const patternOf = (f) => ({ value: f.regex && f.ueSyntax ? ueRegex(f.value) : f.
 
 function findBody() {
   const f = findState();
-  const opts = `<div class="tw-line wrap">${check('caseSensitive', t('find.case'), f.caseSensitive, 'caseSensitive')}${check('wholeWord', t('find.word'), f.wholeWord, 'wholeWord')}${check('regex', t('find.regex'), f.regex, 'regex')}${f.regex ? check('ueSyntax', t('find.ueSyntax'), f.ueSyntax, 'code') : ''}${check('wrap', t('find.wrap'), f.wrap, 'refresh')}${check('inSelection', t('find.inSelection'), f.inSelection, 'selectAll')}</div>`;
+  const opts = `<div class="tw-line wrap">${check('caseSensitive', t('find.case'), f.caseSensitive, 'caseSensitive')}${check('wholeWord', t('find.word'), f.wholeWord, 'wholeWord')}${check('regex', t('find.regex'), f.regex, 'regex')}${f.regex ? check('ueSyntax', t('find.ueSyntax'), f.ueSyntax, 'findUeSyntax') : ''}${check('wrap', t('find.wrap'), f.wrap, 'findWrap')}${check('inSelection', t('find.inSelection'), f.inSelection, 'findInSelection')}</div>`;
   const html = `${seg('replace', [[false, t('tool.find'), 'search'], [true, t('action.replace'), 'replace']], f.replace)}
-    ${row('search', t('find.what'), `${input('value', f.value, t('find.what'), 'list="fh" data-autofocus')}${datalist('fh', ctx.settings.searchHistory)}`)}
-    ${f.replace ? row('replace', t('find.with'), `${input('replacement', f.replacement, t('find.with'), 'list="rh"')}${datalist('rh', ctx.settings.replaceHistory)}`) : ''}
+    ${row('findWhat', t('find.what'), `${input('value', f.value, t('find.what'), 'list="fh" data-autofocus')}${datalist('fh', ctx.settings.searchHistory)}`)}
+    ${f.replace ? row('findWith', t('find.with'), `${input('replacement', f.replacement, t('find.with'), 'list="rh"')}${datalist('rh', ctx.settings.replaceHistory)}`) : ''}
     ${opts}
     ${f.regex ? `<p class="tw-message muted">${icon('info')} ${esc(t('find.regexHelp'))}</p>` : ''}
-    <div class="tw-line">${btn('find-prev', t('action.findPrev'), 'findPrev')}${btn('find-next', t('action.findNext'), 'findNext', 'primary')}${btn('find-count', t('find.countBtn'), 'hash')}${btn('find-mark', t('find.markAll'), 'bookmark')}${btn('find-all', t('find.listAll'), 'searchResults')}${btn('find-select', t('find.selectAll'), 'multiCursor')}</div>
+    <div class="tw-line">${btn('find-prev', t('action.findPrev'), 'findPrev')}${btn('find-next', t('action.findNext'), 'findNext', 'primary')}${btn('find-count', t('find.countBtn'), 'findCount')}${btn('find-mark', t('find.markAll'), 'findMarkAll')}${btn('find-all', t('find.listAll'), 'searchResults')}${btn('find-select', t('find.selectAll'), 'selectAllMatches')}</div>
     ${f.replace ? `<div class="tw-line">${btn('replace-one', t('find.replaceOne'), 'replace')}${btn('replace-all', t('find.replaceAll'), 'replaceAll', 'danger')}</div>` : ''}
     <div class="tw-line">${btn('find-clear', t('find.clearMarks'), 'clear')}<span class="grow"></span>${btn('open-fif', t('tool.findfiles'), 'findInFiles')}</div>
     ${status(st.status)}${errorLine()}`;
-  return { icon: f.replace ? 'replace' : 'search', title: t(f.replace ? 'action.replace' : 'tool.find'), html };
+  return f.replace ? { icon: 'replace', title: t('action.replace'), html } : { icon: 'search', title: t('tool.find'), html };
 }
 
 // ───────── find in files
@@ -168,17 +168,17 @@ function fifState() {
 function fifBody() {
   const f = fifState();
   const scopes = [['project', t('fif.project'), 'project'], ['open', t('fif.open'), 'filesList'], ...(ctx.desktop ? [['folder', t('fif.folder'), 'folder']] : [])];
-  const html = `${seg('replace', [[false, t('tool.findfiles'), 'findInFiles'], [true, t('action.replaceInFiles'), 'replaceAll']], f.replace)}
-    ${row('search', t('find.what'), `${input('value', f.value, t('find.what'), 'list="fh" data-autofocus')}${datalist('fh', ctx.settings.searchHistory)}`)}
-    ${f.replace ? row('replace', t('find.with'), input('replacement', f.replacement, t('find.with'))) : ''}
-    ${row('layers', t('fif.scope'), seg('scope', scopes, f.scope))}
-    ${f.scope === 'folder' ? row('folder', t('fif.folder'), `${input('folder', f.folder, t('fif.folderHint'))}${btn('fif-pick', t('fif.browse'), 'folderOpen', 'small')}`) : ''}
+  const html = `${seg('replace', [[false, t('tool.findfiles'), 'findInFiles'], [true, t('action.replaceInFiles'), 'replaceInFiles']], f.replace)}
+    ${row('findWhat', t('find.what'), `${input('value', f.value, t('find.what'), 'list="fh" data-autofocus')}${datalist('fh', ctx.settings.searchHistory)}`)}
+    ${f.replace ? row('findWith', t('find.with'), input('replacement', f.replacement, t('find.with'))) : ''}
+    ${row('fifScope', t('fif.scope'), seg('scope', scopes, f.scope))}
+    ${f.scope === 'folder' ? row('folder', t('fif.folder'), `${input('folder', f.folder, t('fif.folderHint'))}${btn('fif-pick', t('fif.browse'), 'browseFolder', 'small')}`) : ''}
     ${f.scope !== 'open' ? `${row('filter', t('fif.include'), input('include', f.include, t('fif.includeHint')))}${row('filterClear', t('fif.exclude'), input('exclude', f.exclude, t('fif.excludeHint')))}` : ''}
-    <div class="tw-line wrap">${check('caseSensitive', t('find.case'), f.caseSensitive, 'caseSensitive')}${check('wholeWord', t('find.word'), f.wholeWord, 'wholeWord')}${check('regex', t('find.regex'), f.regex, 'regex')}${f.regex ? check('ueSyntax', t('find.ueSyntax'), f.ueSyntax, 'code') : ''}${f.replace && ctx.desktop ? check('backup', t('fif.backup'), f.backup, 'save') : ''}</div>
+    <div class="tw-line wrap">${check('caseSensitive', t('find.case'), f.caseSensitive, 'caseSensitive')}${check('wholeWord', t('find.word'), f.wholeWord, 'wholeWord')}${check('regex', t('find.regex'), f.regex, 'regex')}${f.regex ? check('ueSyntax', t('find.ueSyntax'), f.ueSyntax, 'findUeSyntax') : ''}${f.replace && ctx.desktop ? check('backup', t('fif.backup'), f.backup, 'backup') : ''}</div>
     <p class="tw-message muted">${icon('info')} ${esc(t(ctx.desktop ? 'fif.hint' : 'fif.hintWeb'))}</p>
     <div class="tw-line"><span class="grow"></span>${f.replace ? btn('rif-run', t('find.replaceAll'), 'replaceAll', 'danger') : btn('fif-run', t('fif.run'), 'findInFiles', 'primary')}</div>
     ${status(st.status)}${errorLine()}`;
-  return { icon: 'findInFiles', title: t(f.replace ? 'action.replaceInFiles' : 'tool.findfiles'), html };
+  return f.replace ? { icon: 'replaceInFiles', title: t('action.replaceInFiles'), html } : { icon: 'findInFiles', title: t('tool.findfiles'), html };
 }
 
 // ───────── go to
@@ -190,10 +190,11 @@ function gotoBody() {
   const info = g.info;
   const hex = info?.kind === 'hex';
   const hint = hex ? t('goto.offsetHint', { n: info.length.toLocaleString() }) : info ? t('goto.lineHint', { line: info.line, lines: info.lines.toLocaleString() }) : '';
-  const html = `${hex ? '' : row('layers', t('goto.mode'), seg('mode', [['line', t('goto.line'), 'lineNumbers'], ['offset', t('goto.offset'), 'hash']], g.mode))}
-    ${row('goto', hex ? t('goto.offset') : g.mode === 'line' ? t('goto.lineCol') : t('goto.offset'), input('value', g.value, hint, 'data-autofocus'))}
+  const [fieldGlyph, fieldKey] = hex || g.mode !== 'line' ? ['gotoOffset', 'goto.offset'] : ['gotoLineCol', 'goto.lineCol'];
+  const html = `${hex ? '' : row('gotoMode', t('goto.mode'), seg('mode', [['line', t('goto.line'), 'gotoLine'], ['offset', t('goto.offset'), 'gotoOffset']], g.mode))}
+    ${row(fieldGlyph, t(fieldKey), input('value', g.value, hint, 'data-autofocus'))}
     <p class="tw-message muted">${icon('info')} ${esc(hint)}</p>${errorLine()}`;
-  return { icon: 'goto', title: t('tool.goto'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.cancel'), 'close')}${btn('goto-run', t('goto.go'), 'goto', 'primary')}` };
+  return { icon: 'goto', title: t('tool.goto'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.cancel'), 'cancel')}${btn('goto-run', t('goto.go'), 'goto', 'primary')}` };
 }
 
 // ───────── project symbols (Source Insight "browse project symbols")
@@ -205,7 +206,7 @@ function symbolsBody() {
   if (!g.items && !g.loading) { g.loading = true; runSymbols(); }
   const [items, nav] = pager('symbols', g.items ?? []);
   const rows = items.map((s, i) => `<tr data-tw-sym="${(st.page.symbols ?? 0) * PER_PAGE.symbols + i}" title="${esc(s.signature)}"><td>${icon(symIcon(s.kind))}<b>${esc(s.name)}</b></td><td class="muted">${esc(t(`kind.${s.kind}`, null, s.kind))}</td><td class="muted">${esc(s.parent ?? '')}</td><td class="path">${esc(String(s.path).split('/').slice(-2).join('/'))}:${s.line}</td></tr>`).join('');
-  const html = `<div class="tw-line">${input('query', g.query, t('symbols.searchHint'), 'data-autofocus')}${sel('kind', [['', t('symbols.allKinds'), 'layers'], ...(g.kinds ?? []).map((k) => [k, t(`kind.${k}`, null, k), symIcon(k)])], g.kind, t('symbols.kind'), 'layers')}${input('path', g.path, t('symbols.pathFilter'))}</div>
+  const html = `<div class="tw-line">${input('query', g.query, t('symbols.searchHint'), 'data-autofocus')}${sel('kind', [['', t('symbols.allKinds'), 'symbolsKind'], ...(g.kinds ?? []).map((k) => [k, t(`kind.${k}`, null, k), symIcon(k)])], g.kind, t('symbols.kind'), 'symbolsKind')}${input('path', g.path, t('symbols.pathFilter'))}</div>
     <div class="tw-line"><span class="muted">${esc(g.items ? t('symbols.found', { n: g.total.toLocaleString() }) : t('relations.loading'))}</span><span class="grow"></span>${nav}</div>
     <table class="tw-table sym-table"><thead><tr><th>${esc(t('symbols.name'))}</th><th>${esc(t('symbols.kind'))}</th><th>${esc(t('symbols.parent'))}</th><th>${esc(t('symbols.where'))}</th></tr></thead><tbody>${rows || `<tr><td colspan="4" class="muted">${esc(t('symbols.noneFound'))}</td></tr>`}</tbody></table>${errorLine()}`;
   return { icon: 'symbolBrowse', title: t('tool.symbols'), html };
@@ -230,15 +231,15 @@ function projectBody() {
   const d = g.data;
   const [items, nav] = pager('project', d?.list ?? []);
   const list = items.map((p) => `<div class="tw-item ${d.current?.id === p.id ? 'active' : ''}"><div class="tw-item-head">${icon('project')}<b>${esc(p.name)}</b>${d.current?.id === p.id ? `<span class="badge ok">${esc(t('project.openNow'))}</span>` : ''}<span class="grow"></span>
-    ${btn(`proj-open:${p.id}`, t('project.openBtn'), 'folderOpen', 'small primary')}${btn(`proj-edit:${p.id}`, t('project.edit'), 'edit', 'small')}${btn(`proj-remove:${p.id}`, t('project.remove'), 'trash', 'small danger')}</div>
+    ${btn(`proj-open:${p.id}`, t('project.openBtn'), 'project', 'small primary')}${btn(`proj-edit:${p.id}`, t('project.edit'), 'edit', 'small')}${btn(`proj-remove:${p.id}`, t('project.remove'), 'listRemove', 'small danger')}</div>
     <div class="muted path">${esc(p.roots.join(' ; '))}</div></div>`).join('');
-  const stats = d?.current && d.stats ? `<div class="tw-status">${icon('project')}<span>${esc(t('project.status', { files: d.stats.files.toLocaleString(), symbols: d.stats.symbols.toLocaleString() }))}</span><span class="grow"></span>${btn('proj-rebuild', t('project.rebuild'), 'refresh', 'small')}${btn('proj-close', t('project.close'), 'closeTab', 'small')}</div>` : '';
+  const stats = d?.current && d.stats ? `<div class="tw-status">${icon('project')}<span>${esc(t('project.status', { files: d.stats.files.toLocaleString(), symbols: d.stats.symbols.toLocaleString() }))}</span><span class="grow"></span>${btn('proj-rebuild', t('project.rebuild'), 'rebuildIndex', 'small')}${btn('proj-close', t('project.close'), 'projectClose', 'small')}</div>` : '';
   const editing = g.editing;
-  const form = `<h3 class="section-title">${icon(editing ? 'edit' : 'projectNew')}<span>${esc(editing ? t('project.editTitle') : t('project.new'))}</span></h3>
-    ${row('project', t('project.name'), input('name', g.name, t('project.name')))}
-    ${ctx.desktop ? row('folder', t('project.roots'), `${input('roots', g.roots, t('project.rootsHint'))}${btn('proj-pick', t('fif.browse'), 'folderOpen', 'small')}`) : `<p class="tw-message muted">${icon('info')} ${esc(t('project.webHint'))}</p>`}
+  const form = `<h3 class="section-title">${editing ? `${icon('edit')}<span>${esc(t('project.editTitle'))}</span>` : `${icon('projectNew')}<span>${esc(t('project.new'))}</span>`}</h3>
+    ${row('nameField', t('project.name'), input('name', g.name, t('project.name')))}
+    ${ctx.desktop ? row('projRoots', t('project.roots'), `${input('roots', g.roots, t('project.rootsHint'))}${btn('proj-pick', t('fif.browse'), 'browseFolder', 'small')}`) : `<p class="tw-message muted">${icon('info')} ${esc(t('project.webHint'))}</p>`}
     ${row('filter', t('fif.include'), input('include', g.include, t('fif.includeHint')))}${row('filterClear', t('fif.exclude'), input('exclude', g.exclude, t('fif.excludeHint')))}
-    <div class="tw-line"><span class="grow"></span>${editing ? btn('proj-cancel', t('common.cancel'), 'close') : ''}${btn(editing ? 'proj-save' : 'proj-create', editing ? t('common.save') : t('project.create'), editing ? 'save' : 'projectNew', 'primary')}</div>`;
+    <div class="tw-line"><span class="grow"></span>${editing ? `${btn('proj-cancel', t('common.cancel'), 'cancel')}${btn('proj-save', t('common.save'), 'save', 'primary')}` : btn('proj-create', t('project.create'), 'projectNew', 'primary')}</div>`;
   const html = `${stats}<div class="tw-line"><b>${esc(t('project.list'))}</b><span class="grow"></span>${nav}</div><div class="tw-list" data-keep-scroll="proj">${list || `<p class="muted">${esc(t('project.none'))}</p>`}</div>${form}${errorLine()}`;
   return { icon: 'project', title: t('project.title'), html };
 }
@@ -249,15 +250,18 @@ function compareBody() {
   st.cmp ??= { docs: null, a: '', b: '', bFile: null, ignoreCase: ctx.settings.compareIgnoreCase, ignoreSpace: ctx.settings.compareIgnoreSpace, collapse: false };
   const g = st.cmp;
   if (!g.docs) { g.docs = []; call('compareDocs').then((list) => { g.docs = list; g.a ||= list.find((x) => x.active)?.id ?? list[0]?.id ?? ''; g.b ||= list.find((x) => x.id !== g.a)?.id ?? ''; draw(); }).catch(() => {}); }
-  const options = [...g.docs.map((d) => [d.id, d.name, 'file']), ...(g.bFile ? [['file', `${t('compare.file')}: ${g.bFile.name}`, 'folderOpen']] : [])];
-  const html = `${row('file', t('compare.left'), sel('a', options, g.a, t('compare.left'), 'file'))}
-    ${row('file', t('compare.right'), `${sel('b', options, g.b, t('compare.right'), 'file')}${btn('cmp-file', t('compare.pickFile'), 'folderOpen', 'small')}`)}
-    <div class="tw-line wrap">${check('ignoreCase', t('compare.ignoreCase'), g.ignoreCase, 'caseSensitive')}${check('ignoreSpace', t('compare.ignoreSpace'), g.ignoreSpace, 'whitespace')}${check('collapse', t('compare.collapse'), g.collapse, 'collapseAll')}</div>
+  const docOptions = g.docs.map((d) => [d.id, d.name, 'file']);
+  const options = [...docOptions, ...(g.bFile ? [['file', `${t('compare.file')}: ${g.bFile.name}`, 'pickFile']] : [])];
+  const html = `${row('cmpLeft', t('compare.left'), sel('a', options, g.a, t('compare.left'), 'cmpLeft'))}
+    ${row('cmpRight', t('compare.right'), `${sel('b', options, g.b, t('compare.right'), 'cmpRight')}${btn('cmp-file', t('compare.pickFile'), 'pickFile', 'small')}`)}
+    <div class="tw-line wrap">${check('ignoreCase', t('compare.ignoreCase'), g.ignoreCase, 'cmpIgnoreCase')}${check('ignoreSpace', t('compare.ignoreSpace'), g.ignoreSpace, 'cmpIgnoreSpace')}${check('collapse', t('compare.collapse'), g.collapse, 'cmpFoldSame')}</div>
     <p class="tw-message muted">${icon('info')} ${esc(t('compare.hint'))}</p>${errorLine()}`;
-  return { icon: 'compare', title: t('tool.compare'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.cancel'), 'close')}${btn('cmp-run', t('compare.run'), 'compare', 'primary')}` };
+  return { icon: 'compare', title: t('tool.compare'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.cancel'), 'cancel')}${btn('cmp-run', t('compare.run'), 'compare', 'primary')}` };
 }
 
 function folderCompareBody() {
+  // The run button of the folder compare is that tool (its text is shared with the file compare).
+  const fcRunLabel = t('compare.run');
   st.fc ??= { a: '', b: '', items: null, show: 'diff', include: '', exclude: ctx.settings.projectExclude };
   const g = st.fc;
   const shown = (g.items ?? []).filter((x) => g.show === 'all' || x.status !== 'same');
@@ -265,9 +269,10 @@ function folderCompareBody() {
   const ST = { same: ['check', 'ok'], different: ['compare', 'warn'], onlyA: ['arrowLeft', 'danger'], onlyB: ['arrowRight', 'danger'] };
   const rows = items.map((x) => `<tr ${x.status === 'different' ? `data-tw-fc="${esc(x.rel)}"` : ''} title="${esc(x.rel)}"><td>${icon(ST[x.status][0])}<span class="badge ${ST[x.status][1]}">${esc(t(`fc.${x.status}`))}</span></td><td class="path">${esc(x.rel)}</td><td>${x.sizeA ?? ''}</td><td>${x.sizeB ?? ''}</td></tr>`).join('');
   const counts = g.items ? ['same', 'different', 'onlyA', 'onlyB'].map((k) => `${t(`fc.${k}`)} ${g.items.filter((x) => x.status === k).length}`).join(' · ') : '';
-  const html = `${row('folder', t('fc.a'), `${input('a', g.a, t('fc.a'))}${btn('fc-pick-a', t('fif.browse'), 'folderOpen', 'small')}`)}${row('folder', t('fc.b'), `${input('b', g.b, t('fc.b'))}${btn('fc-pick-b', t('fif.browse'), 'folderOpen', 'small')}`)}
+  const html = `${row('fcFolderA', t('fc.a'), `${input('a', g.a, t('fc.a'))}${btn('fc-pick-a', t('fif.browse'), 'browseFolder', 'small')}`)}${row('fcFolderB', t('fc.b'), `${input('b', g.b, t('fc.b'))}${btn('fc-pick-b', t('fif.browse'), 'browseFolder', 'small')}`)}
     ${row('filter', t('fif.include'), input('include', g.include, t('fif.includeHint')))}
-    <div class="tw-line">${seg('show', [['diff', t('fc.onlyDiff')], ['all', t('fc.all')]], g.show)}<span class="muted">${esc(counts)}</span><span class="grow"></span>${nav}${btn('fc-run', t('compare.run'), 'compareFolders', 'primary')}</div>
+    <div class="tw-line">${seg('show', [['diff', t('fc.onlyDiff')], ['all', t('fc.all')]], g.show)}<span class="muted">${esc(counts)}</span><span class="grow"></span>${nav}
+      ${btn('fc-run', fcRunLabel, 'compareFolders', 'primary')}</div>
     <table class="tw-table"><thead><tr><th>${esc(t('fc.state'))}</th><th>${esc(t('fc.file'))}</th><th>A</th><th>B</th></tr></thead><tbody>${rows || `<tr><td colspan="4" class="muted">${esc(g.items ? t('fc.none') : t('fc.hint'))}</td></tr>`}</tbody></table>${errorLine()}`;
   return { icon: 'compareFolders', title: t('tool.foldercompare'), html };
 }
@@ -277,25 +282,25 @@ function folderCompareBody() {
 function sortBody() {
   st.sort ??= { op: 'sortAsc', caseSensitive: false, unique: false, column: '', ignoreLeading: false, descending: false };
   const g = st.sort;
-  const ops = [['sortAsc', t('textop.sortAsc'), 'sortAsc'], ['sortDesc', t('textop.sortDesc'), 'sortDesc'], ['sortNumeric', t('textop.sortNumeric'), 'hash'], ['sortNatural', t('textop.sortNatural'), 'sortAsc'], ['sortLength', t('textop.sortLength'), 'ruler'], ['sortReverse', t('textop.sortReverse'), 'reverse'], ['shuffle', t('textop.shuffle'), 'dice'], ['uniqueLines', t('textop.uniqueLines'), 'filter']];
-  const html = `${row('sortAsc', t('sort.how'), sel('op', ops, g.op, t('sort.how'), 'sortAsc'))}
-    <div class="tw-line wrap">${check('caseSensitive', t('find.case'), g.caseSensitive, 'caseSensitive')}${check('unique', t('sort.unique'), g.unique, 'filter')}${check('ignoreLeading', t('sort.ignoreLeading'), g.ignoreLeading, 'trim')}${check('descending', t('sort.descending'), g.descending, 'sortDesc')}</div>
-    ${row('columns', t('sort.column'), input('column', g.column, t('sort.columnHint')))}
+  const ops = [['sortAsc', t('textop.sortAsc'), 'sortAsc'], ['sortDesc', t('textop.sortDesc'), 'sortDesc'], ['sortNumeric', t('textop.sortNumeric'), 'sortNumeric'], ['sortNatural', t('textop.sortNatural'), 'sortNatural'], ['sortLength', t('textop.sortLength'), 'sortLength'], ['sortReverse', t('textop.sortReverse'), 'reverse'], ['shuffle', t('textop.shuffle'), 'shuffleLines'], ['uniqueLines', t('textop.uniqueLines'), 'uniqueLines']];
+  const html = `${row('sortHow', t('sort.how'), sel('op', ops, g.op, t('sort.how'), 'sortHow'))}
+    <div class="tw-line wrap">${check('caseSensitive', t('find.case'), g.caseSensitive, 'caseSensitive')}${check('unique', t('sort.unique'), g.unique, 'sortUnique')}${check('ignoreLeading', t('sort.ignoreLeading'), g.ignoreLeading, 'sortIgnoreLeading')}${check('descending', t('sort.descending'), g.descending, 'sortDescending')}</div>
+    ${row('sortColumn', t('sort.column'), input('column', g.column, t('sort.columnHint')))}
     <p class="tw-message muted">${icon('info')} ${esc(t('sort.hint'))}</p>${status(st.status)}${errorLine()}`;
-  return { icon: 'sortAsc', title: t('tool.sort'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.close'), 'close')}${btn('sort-run', t('sort.run'), 'sortAsc', 'primary')}` };
+  return { icon: 'sortTool', title: t('tool.sort'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.close'), 'close')}${btn('sort-run', t('sort.run'), 'sortTool', 'primary')}` };
 }
 
 function columnsBody() {
   st.col ??= { op: 'insertColumn', column: 'caret', text: '', width: '1', start: '1', step: '1', zeroPad: false, hex: false, separator: '=' };
   const g = st.col;
-  const ops = [['insertColumn', t('columns.insert'), 'insert'], ['fillColumn', t('columns.fill'), 'fill'], ['numberColumn', t('columns.number'), 'numbering'], ['deleteColumn', t('columns.delete'), 'trash'], ['alignColumns', t('textop.alignColumns'), 'alignTextLeft']];
-  const html = `${row('columns', t('columns.op'), sel('op', ops, g.op, t('columns.op'), 'columns'))}
-    ${g.op !== 'alignColumns' ? row('ruler', t('columns.at'), `${input('column', g.column, t('columns.atHint'))}`) : row('textMode', t('columns.separator'), input('separator', g.separator, '='))}
-    ${['insertColumn', 'fillColumn'].includes(g.op) ? row('textMode', t('columns.text'), input('text', g.text, t('columns.text'))) : ''}
-    ${['fillColumn', 'deleteColumn'].includes(g.op) ? row('ruler', t('columns.width'), input('width', g.width, '1')) : ''}
-    ${g.op === 'numberColumn' ? `${row('hash', t('columns.start'), input('start', g.start, '1'))}${row('hash', t('columns.step'), input('step', g.step, '1'))}<div class="tw-line">${check('zeroPad', t('columns.zeroPad'), g.zeroPad)}${check('hex', t('columns.hex'), g.hex)}</div>` : ''}
+  const ops = [['insertColumn', t('columns.insert'), 'columnInsert'], ['fillColumn', t('columns.fill'), 'fill'], ['numberColumn', t('columns.number'), 'columnNumber'], ['deleteColumn', t('columns.delete'), 'columnDelete'], ['alignColumns', t('textop.alignColumns'), 'alignTextLeft']];
+  const html = `${row('columnOp', t('columns.op'), sel('op', ops, g.op, t('columns.op'), 'columnOp'))}
+    ${g.op !== 'alignColumns' ? row('columnAt', t('columns.at'), `${input('column', g.column, t('columns.atHint'))}`) : row('columnSeparator', t('columns.separator'), input('separator', g.separator, '='))}
+    ${['insertColumn', 'fillColumn'].includes(g.op) ? row('columnText', t('columns.text'), input('text', g.text, t('columns.text'))) : ''}
+    ${['fillColumn', 'deleteColumn'].includes(g.op) ? row('columnWidth', t('columns.width'), input('width', g.width, '1')) : ''}
+    ${g.op === 'numberColumn' ? `${row('columnStart', t('columns.start'), input('start', g.start, '1'))}${row('columnStep', t('columns.step'), input('step', g.step, '1'))}<div class="tw-line">${check('zeroPad', t('columns.zeroPad'), g.zeroPad)}${check('hex', t('columns.hex'), g.hex)}</div>` : ''}
     <p class="tw-message muted">${icon('info')} ${esc(t('columns.hint'))}</p>${status(st.status)}${errorLine()}`;
-  return { icon: 'columns', title: t('tool.columns'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.close'), 'close')}${btn('col-run', t('common.apply'), 'check', 'primary')}` };
+  return { icon: 'columns', title: t('tool.columns'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.close'), 'close')}${btn('col-run', t('common.apply'), 'apply', 'primary')}` };
 }
 
 // ───────── encoding, statistics, checksums
@@ -305,14 +310,14 @@ function encodingBody() {
   const g = st.enc;
   if (!g.info && !g.loading) { g.loading = true; call('encodingInfo').then((info) => { g.info = info; if (info) { g.encoding = info.encoding; g.bom = info.bom; g.eol = info.eol; } draw(); }).catch(() => {}); }
   const info = g.info;
-  if (!info) return { icon: 'globe', title: t('tool.encoding'), html: `<p class="muted">${esc(t('tool.noDocument'))}</p>` };
-  const html = `<div class="tw-status">${icon('globe')}<span>${esc(t('encoding.current', { encoding: info.encoding, bom: info.bom ? ' + BOM' : '', eol: info.eol.toUpperCase() }))}</span></div>
-    ${row('layers', t('encoding.mode'), seg('mode', [['convert', t('encoding.convert'), 'save'], ['reopen', t('encoding.reopen'), 'refresh']], g.mode))}
-    ${row('globe', t('info.encoding'), sel('encoding', info.list.map((e) => [e.id, e.label, encIcon(e.id)]), g.encoding, t('info.encoding'), 'globe'))}
-    ${g.mode === 'convert' ? `${row('eol', t('info.eol'), seg('eol', [['crlf', 'CRLF (Windows)'], ['lf', 'LF (Unix)'], ['cr', 'CR (Mac)']], g.eol))}<div class="tw-line">${check('bom', t('encoding.bom'), g.bom, 'bom')}</div>` : ''}
+  if (!info) return { icon: 'encodingTool', title: t('tool.encoding'), html: `<p class="muted">${esc(t('tool.noDocument'))}</p>` };
+  const html = `<div class="tw-status">${icon('encodingTool')}<span>${esc(t('encoding.current', { encoding: info.encoding, bom: info.bom ? ' + BOM' : '', eol: info.eol.toUpperCase() }))}</span></div>
+    ${row('encMode', t('encoding.mode'), seg('mode', [['convert', t('encoding.convert'), 'encConvert'], ['reopen', t('encoding.reopen'), 'reopenAs']], g.mode))}
+    ${row('encodingTool', t('info.encoding'), sel('encoding', info.list.map((e) => [e.id, e.label, encIcon(e.id)]), g.encoding, t('info.encoding'), 'encodingTool'))}
+    ${g.mode === 'convert' ? `${row('encEol', t('info.eol'), seg('eol', [['crlf', 'CRLF (Windows)'], ['lf', 'LF (Unix)'], ['cr', 'CR (Mac)']], g.eol))}<div class="tw-line">${check('bom', t('encoding.bom'), g.bom, 'bom')}</div>` : ''}
     <p class="tw-message muted">${icon('info')} ${esc(t(g.mode === 'convert' ? 'encoding.convertHint' : 'encoding.reopenHint'))}</p>
     ${st.unmappable?.length ? `<div class="tw-error">${icon('warning')}<span>${esc(t('encoding.unmappable', { chars: st.unmappable.join(' ') }))}</span></div>` : ''}${status(st.status)}${errorLine()}`;
-  return { icon: 'globe', title: t('tool.encoding'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.close'), 'close')}${btn('enc-run', t('common.apply'), 'check', 'primary')}` };
+  return { icon: 'encodingTool', title: t('tool.encoding'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.close'), 'close')}${btn('enc-run', t('common.apply'), 'apply', 'primary')}` };
 }
 
 function statsBody() {
@@ -320,8 +325,8 @@ function statsBody() {
   const g = st.stats;
   if (!g.data && !g.loading) { g.loading = true; guarded(() => call('stats', { scope: g.scope })).then((d) => { g.data = d; g.loading = false; draw(); }); }
   const d = g.data;
-  const rows = d ? [['lineNumbers', 'stats.lines', d.lines], ['lineNumbers', 'stats.blankLines', d.blankLines], ['wordCount', 'stats.words', d.words], ['textMode', 'stats.chars', d.chars], ['textMode', 'stats.charsNoSpaces', d.charsNoSpaces], ['list', 'stats.paragraphs', d.paragraphs], ['globe', 'stats.cjk', d.cjk], ['ruler', 'stats.longest', d.longestLine], ['ruler', 'stats.bytes', d.bytesUtf8], ['eol', 'stats.eols', `CRLF ${d.crlf} · LF ${d.lf} · CR ${d.cr}`]] : [];
-  const html = `${row('layers', t('stats.scope'), seg('scope', [['document', t('stats.document')], ['selection', t('stats.selection')]], g.scope))}
+  const rows = d ? [['statsLines', 'stats.lines', d.lines], ['statsBlankLines', 'stats.blankLines', d.blankLines], ['statsWords', 'stats.words', d.words], ['statsChars', 'stats.chars', d.chars], ['statsCharsNoSpaces', 'stats.charsNoSpaces', d.charsNoSpaces], ['statsParagraphs', 'stats.paragraphs', d.paragraphs], ['statsCjk', 'stats.cjk', d.cjk], ['statsLongest', 'stats.longest', d.longestLine], ['statsBytes', 'stats.bytes', d.bytesUtf8], ['statsEols', 'stats.eols', `CRLF ${d.crlf} · LF ${d.lf} · CR ${d.cr}`]] : [];
+  const html = `${row('statsScope', t('stats.scope'), seg('scope', [['document', t('stats.document')], ['selection', t('stats.selection')]], g.scope))}
     <table class="tw-table stats-table"><tbody>${rows.map(([gl, k, v]) => `<tr><th>${icon(gl)}<span>${esc(t(k))}</span></th><td>${esc(typeof v === 'number' ? v.toLocaleString() : v)}</td></tr>`).join('')}</tbody></table>${errorLine()}`;
   return { icon: 'wordCount', title: t('tool.stats'), html, foot: `<span class="grow"></span>${btn('stats-copy', t('action.copy'), 'copy')}${btn('stats-refresh', t('symbols.refresh'), 'refresh')}${ctx.button('close', t('common.close'), 'close')}` };
 }
@@ -330,8 +335,8 @@ function hashBody() {
   st.hash ??= { scope: 'document', asSaved: true, data: null, text: '' };
   const g = st.hash;
   const rows = g.data ? Object.entries(g.data).map(([k, v]) => `<tr><th>${icon('hash')}<span>${esc(k.toUpperCase())}</span></th><td class="code">${esc(v)}</td><td>${btn(`hash-copy:${k}`, t('action.copy'), 'copy', 'small')}</td></tr>`).join('') : '';
-  const html = `${row('layers', t('stats.scope'), seg('scope', [['document', t('stats.document')], ['selection', t('stats.selection')], ['text', t('hash.text')]], g.scope))}
-    ${g.scope === 'text' ? row('textMode', t('hash.text'), input('text', g.text, t('hash.textHint'))) : `<div class="tw-line">${check('asSaved', t('hash.asSaved'), g.asSaved, 'save')}</div>`}
+  const html = `${row('statsScope', t('stats.scope'), seg('scope', [['document', t('stats.document')], ['selection', t('stats.selection')], ['text', t('hash.text')]], g.scope))}
+    ${g.scope === 'text' ? row('hashText', t('hash.text'), input('text', g.text, t('hash.textHint'))) : `<div class="tw-line">${check('asSaved', t('hash.asSaved'), g.asSaved, 'hexFile')}</div>`}
     <div class="tw-line"><span class="grow"></span>${btn('hash-run', t('hash.run'), 'hash', 'primary')}</div>
     <table class="tw-table"><tbody>${rows}</tbody></table>${errorLine()}`;
   return { icon: 'hash', title: t('tool.hash'), html };
@@ -352,9 +357,9 @@ function charmapBody() {
   }
   const hv = g.hover;
   const info = hv != null ? `U+${hv.toString(16).toUpperCase().padStart(4, '0')} · Dec ${hv} · Hex ${hv.toString(16).toUpperCase()} · HTML &amp;#${hv}; · UTF-8 ${[...new TextEncoder().encode(String.fromCodePoint(hv))].map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}` : esc(t('charmap.hint'));
-  const html = `<div class="tw-line">${sel('block', BLOCKS.map(([cp, name], i) => [i, `${name} (U+${cp.toString(16).toUpperCase().padStart(4, '0')})`, 'charmap']), g.block, t('charmap.block'), 'charmap')}
+  const html = `<div class="tw-line">${sel('block', BLOCKS.map(([cp, name], i) => [i, `${name} (U+${cp.toString(16).toUpperCase().padStart(4, '0')})`, 'charmapBlock']), g.block, t('charmap.block'), 'charmapBlock')}
       <button class="icon-button" data-tw-act="cm-prev" title="${esc(t('common.prevPage'))}">${icon('chevronLeft')}</button><span class="muted">U+${base.toString(16).toUpperCase().padStart(4, '0')}</span><button class="icon-button" data-tw-act="cm-next" title="${esc(t('common.nextPage'))}">${icon('chevronRight')}</button>
-      ${input('code', g.code, t('charmap.codeHint'))}${btn('cm-insert-code', t('charmap.insert'), 'insert', 'small')}</div>
+      ${input('code', g.code, t('charmap.codeHint'))}${btn('cm-insert-code', t('charmap.insert'), 'charmapInsert', 'small')}</div>
     <div class="cm-grid">${cells.join('')}</div><div class="tw-status">${icon('info')}<span>${info}</span></div>${errorLine()}`;
   return { icon: 'charmap', title: t('tool.charmap'), html };
 }
@@ -368,9 +373,9 @@ function macrosBody() {
   const d = g.data;
   const [items, nav] = pager('macros', d?.list ?? []);
   const list = items.map((m) => `<div class="tw-item"><div class="tw-item-head">${icon('macro')}<b>${esc(m.name)}</b><span class="muted">${esc(t('macro.summary', { keys: m.summary.key, texts: m.summary.text, commands: m.summary.command }))}</span><span class="grow"></span>${btn(`mac-play:${m.name}`, t('macro.play'), 'play', 'small primary')}${btn(`mac-edit:${m.name}`, t('macro.edit'), 'edit', 'small')}${btn(`mac-del:${m.name}`, t('macro.delete'), 'trash', 'small danger')}</div></div>`).join('');
-  const html = `<div class="tw-line">${btn('mac-record', d?.recording ? t('macro.stop') : t('macro.record'), d?.recording ? 'stop' : 'record', d?.recording ? 'danger' : '')}${btn('mac-play-text', t('macro.playEdited'), 'play')}${row('repeat', t('macro.count'), input('times', g.times, '1'))}${check('untilEnd', t('macro.untilEnd'), g.untilEnd)}</div>
+  const html = `<div class="tw-line">${btn('mac-record', d?.recording ? t('macro.stop') : t('macro.record'), d?.recording ? 'macroStop' : 'record', d?.recording ? 'danger' : '')}${btn('mac-play-text', t('macro.playEdited'), 'play')}${row('macroCount', t('macro.count'), input('times', g.times, '1'))}${check('untilEnd', t('macro.untilEnd'), g.untilEnd)}</div>
     <div class="tw-split"><div class="tw-col"><div class="tw-line"><b>${esc(t('macro.saved'))}</b><span class="grow"></span>${nav}</div><div class="tw-list">${list || `<p class="muted">${esc(t('macro.noneSaved'))}</p>`}</div></div>
-    <div class="tw-col"><b>${esc(t('macro.steps'))}</b>${area('text', g.text, t('macro.stepsHint'), 14, 'class="code"')}<div class="tw-line">${input('name', g.name, t('macro.name'))}${btn('mac-save', t('macro.save'), 'save', 'primary')}</div></div></div>${status(st.status)}${errorLine()}`;
+    <div class="tw-col"><b>${esc(t('macro.steps'))}</b>${area('text', g.text, t('macro.stepsHint'), 14, 'class="code"')}<div class="tw-line">${input('name', g.name, t('macro.name'))}${btn('mac-save', t('macro.save'), 'macroSave', 'primary')}</div></div></div>${status(st.status)}${errorLine()}`;
   return { icon: 'macro', title: t('tool.macros'), html };
 }
 
@@ -386,7 +391,7 @@ function scriptBody() {
   st.scr ??= { list: null, id: null, name: 'script', source: SCRIPT_SAMPLE, log: [] };
   const g = st.scr;
   if (!g.list && !g.loading) { g.loading = true; call('scripts').then((l) => { g.list = l; draw(); }).catch(() => {}); }
-  const html = `<div class="tw-line">${sel('pick', [['', t('script.new'), 'script'], ...(g.list ?? []).map((s) => [s.id, s.name, 'script'])], g.id ?? '', t('script.pick'), 'script')}${input('name', g.name, t('script.name'))}${btn('scr-save', t('common.save'), 'save')}${g.id ? btn('scr-delete', t('script.delete'), 'trash', 'danger') : ''}<span class="grow"></span>${btn('scr-run', t('script.run'), 'play', 'primary')}</div>
+  const html = `<div class="tw-line">${sel('pick', [['', t('script.new'), 'scriptNew'], ...(g.list ?? []).map((s) => [s.id, s.name, 'scriptPick'])], g.id ?? '', t('script.pick'), 'scriptPick')}${input('name', g.name, t('script.name'))}${btn('scr-save', t('common.save'), 'save')}${g.id ? btn('scr-delete', t('script.delete'), 'trash', 'danger') : ''}<span class="grow"></span>${btn('scr-run', t('script.run'), 'scriptRun', 'primary')}</div>
     ${area('source', g.source, t('script.sourceHint'), 18, 'class="code script-source"')}
     <pre class="tool-output script-log" data-keep-scroll="log">${esc(g.log.join('\n'))}</pre>${errorLine()}`;
   return { icon: 'script', title: t('tool.script'), html };
@@ -400,14 +405,14 @@ function usertoolsBody() {
   const g = st.ut;
   if (!g.data && !g.loading) { g.loading = true; call('userTools').then((d) => { g.data = d; draw(); }).catch(() => {}); }
   const [items, nav] = pager('usertools', g.data?.list ?? []);
-  const list = items.map((x) => `<div class="tw-item"><div class="tw-item-head">${icon('terminal')}<b>${esc(x.name)}</b><span class="muted code">${esc(`${x.program} ${x.args}`)}</span><span class="grow"></span>${btn(`ut-run:${x.id}`, t('usertools.run'), 'play', 'small primary', ctx.desktop ? '' : 'disabled')}${btn(`ut-edit:${x.id}`, t('macro.edit'), 'edit', 'small')}${btn(`ut-del:${x.id}`, t('macro.delete'), 'trash', 'small danger')}</div></div>`).join('');
+  const list = items.map((x) => `<div class="tw-item"><div class="tw-item-head">${icon('terminal')}<b>${esc(x.name)}</b><span class="muted code">${esc(`${x.program} ${x.args}`)}</span><span class="grow"></span>${btn(`ut-run:${x.id}`, t('usertools.run'), 'utoolRun', 'small primary', ctx.desktop ? '' : 'disabled')}${btn(`ut-edit:${x.id}`, t('macro.edit'), 'edit', 'small')}${btn(`ut-del:${x.id}`, t('macro.delete'), 'trash', 'small danger')}</div></div>`).join('');
   const tool = g.tool;
   const html = `<div class="tw-split"><div class="tw-col"><div class="tw-line"><b>${esc(t('usertools.list'))}</b><span class="grow"></span>${nav}${btn('ut-new', t('usertools.new'), 'plus', 'small')}</div><div class="tw-list">${list || `<p class="muted">${esc(t('usertools.none'))}</p>`}</div></div>
-    <div class="tw-col">${row('edit', t('usertools.name'), input('name', tool.name, t('usertools.name')))}${row('terminal', t('usertools.program'), input('program', tool.program, t('usertools.programHint')))}
-      ${row('list', t('usertools.args'), input('args', tool.args, '"%f"'))}${row('folder', t('usertools.cwd'), input('cwd', tool.cwd, '%p'))}
-      ${row('layers', t('usertools.output'), sel('output', [['panel', t('usertools.outPanel'), 'terminal'], ['newDoc', t('usertools.outNew'), 'fileNew'], ['replace', t('usertools.outReplace'), 'replace'], ['insert', t('usertools.outInsert'), 'insert']], tool.output, t('usertools.output'), 'terminal'))}
-      ${row('importFile', t('usertools.stdin'), sel('stdin', [['none', t('usertools.inNone'), 'close'], ['selection', t('usertools.inSelection'), 'selectAll'], ['document', t('usertools.inDocument'), 'file']], tool.stdin, t('usertools.stdin'), 'importFile'))}
-      <div class="tw-line wrap">${check('shell', t('usertools.shell'), tool.shell, 'terminal')}${check('save', t('usertools.save'), tool.save, 'save')}${check('reload', t('usertools.reload'), tool.reload, 'refresh')}</div>
+    <div class="tw-col">${row('nameField', t('usertools.name'), input('name', tool.name, t('usertools.name')))}${row('utoolProgram', t('usertools.program'), input('program', tool.program, t('usertools.programHint')))}
+      ${row('utoolArgs', t('usertools.args'), input('args', tool.args, '"%f"'))}${row('utoolCwd', t('usertools.cwd'), input('cwd', tool.cwd, '%p'))}
+      ${row('utoolOutput', t('usertools.output'), sel('output', [['panel', t('usertools.outPanel'), 'utoolOutPanel'], ['newDoc', t('usertools.outNew'), 'utoolOutNew'], ['replace', t('usertools.outReplace'), 'utoolOutReplace'], ['insert', t('usertools.outInsert'), 'utoolOutInsert']], tool.output, t('usertools.output'), 'utoolOutput'))}
+      ${row('utoolInput', t('usertools.stdin'), sel('stdin', [['none', t('usertools.inNone'), 'utoolInNone'], ['selection', t('usertools.inSelection'), 'utoolInSelection'], ['document', t('usertools.inDocument'), 'utoolInDocument']], tool.stdin, t('usertools.stdin'), 'utoolInput'))}
+      <div class="tw-line wrap">${check('shell', t('usertools.shell'), tool.shell, 'utoolShell')}${check('save', t('usertools.save'), tool.save, 'utoolSaveFirst')}${check('reload', t('usertools.reload'), tool.reload, 'utoolReload')}</div>
       <p class="tw-message muted">${icon('info')} ${esc(t('usertools.vars'))}</p>
       <div class="tw-line"><span class="grow"></span>${btn('ut-save', t('common.save'), 'save', 'primary')}</div></div></div>
     ${ctx.desktop ? '' : `<p class="tw-message">${icon('info')} ${esc(t('devices.desktopOnly'))}</p>`}${status(st.status)}${errorLine()}`;
@@ -421,10 +426,10 @@ function renameBody() {
   const g = st.ren;
   const [items, nav] = pager('rename', g.data?.files ?? []);
   const list = items.map((f) => `<div class="tw-item"><label class="tw-check"><input type="checkbox" data-tw-ren="${esc(f.path)}" ${g.chosen?.has(f.path) ? 'checked' : ''} />${icon('file')}<b>${esc(f.path.split('/').pop())}</b><span class="badge">${f.count}</span><span class="muted path">${esc(f.path)}</span></label>${f.lines.map((l) => `<div class="muted code ren-line">${l.line}: ${esc(l.text)}</div>`).join('')}</div>`).join('');
-  const html = `${row('symbolWindow', t('rename.old'), input('name', g.name, t('rename.old')))}${row('rename', t('rename.new'), input('newName', g.newName, t('rename.new'), 'data-autofocus'))}
-    <div class="tw-line">${btn('ren-preview', t('rename.preview'), 'search')}${ctx.desktop ? check('backup', t('fif.backup'), g.backup, 'save') : ''}<span class="grow"></span>${g.data ? `<span class="muted">${esc(t('rename.found', { n: g.data.total, files: g.data.files.length }))}</span>` : ''}${nav}</div>
+  const html = `${row('renameOld', t('rename.old'), input('name', g.name, t('rename.old')))}${row('renameNew', t('rename.new'), input('newName', g.newName, t('rename.new'), 'data-autofocus'))}
+    <div class="tw-line">${btn('ren-preview', t('rename.preview'), 'renamePreview')}${ctx.desktop ? check('backup', t('fif.backup'), g.backup, 'backup') : ''}<span class="grow"></span>${g.data ? `<span class="muted">${esc(t('rename.found', { n: g.data.total, files: g.data.files.length }))}</span>` : ''}${nav}</div>
     <div class="tw-list" data-keep-scroll="ren">${g.data ? list || `<p class="muted">${esc(t('find.notFound'))}</p>` : `<p class="muted">${esc(t('rename.hint'))}</p>`}</div>${status(st.status)}${errorLine()}`;
-  return { icon: 'rename', title: t('tool.rename'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.close'), 'close')}${btn('ren-apply', t('rename.apply'), 'check', 'primary', g.data ? '' : 'disabled')}` };
+  return { icon: 'rename', title: t('tool.rename'), html, foot: `<span class="grow"></span>${ctx.button('close', t('common.close'), 'close')}${btn('ren-apply', t('rename.apply'), 'rename', 'primary', g.data ? '' : 'disabled')}` };
 }
 
 // ───────── snippets (clips, templates)
@@ -434,13 +439,13 @@ function snippetsBody() {
   const g = st.snip;
   if (!g.list && !g.loading) { g.loading = true; call('snippets').then((l) => { g.list = l; draw(); }).catch(() => {}); }
   const [items, nav] = pager('snippets', g.list ?? []);
-  const list = items.map((x) => `<div class="tw-item ${g.cur.id === x.id ? 'active' : ''}"><div class="tw-item-head">${icon('clips')}<b>${esc(x.name)}</b>${x.trigger ? `<kbd>${esc(x.trigger)}</kbd>` : ''}<span class="grow"></span>${btn(`sn-insert:${x.id}`, t('clips.insert'), 'insert', 'small primary')}${btn(`sn-edit:${x.id}`, t('macro.edit'), 'edit', 'small')}${btn(`sn-del:${x.id}`, t('macro.delete'), 'trash', 'small danger')}</div></div>`).join('');
+  const list = items.map((x) => `<div class="tw-item ${g.cur.id === x.id ? 'active' : ''}"><div class="tw-item-head">${icon('clips')}<b>${esc(x.name)}</b>${x.trigger ? `<kbd>${esc(x.trigger)}</kbd>` : ''}<span class="grow"></span>${btn(`sn-insert:${x.id}`, t('clips.insert'), 'snipInsert', 'small primary')}${btn(`sn-edit:${x.id}`, t('macro.edit'), 'edit', 'small')}${btn(`sn-del:${x.id}`, t('macro.delete'), 'trash', 'small danger')}</div></div>`).join('');
   const c = g.cur;
   const html = `<div class="tw-split"><div class="tw-col"><div class="tw-line"><b>${esc(t('clips.list'))}</b><span class="grow"></span>${nav}${btn('sn-new', t('usertools.new'), 'plus', 'small')}</div><div class="tw-list">${list || `<p class="muted">${esc(t('clips.empty'))}</p>`}</div></div>
-    <div class="tw-col">${row('edit', t('clips.name'), input('sname', c.name, t('clips.name')))}${row('keyboard', t('clips.trigger'), input('trigger', c.trigger, t('clips.triggerHint')))}
+    <div class="tw-col">${row('nameField', t('clips.name'), input('sname', c.name, t('clips.name')))}${row('snipTrigger', t('clips.trigger'), input('trigger', c.trigger, t('clips.triggerHint')))}
       ${area('stext', c.text, t('clips.textHint'), 12, 'class="code"')}
       <p class="tw-message muted">${icon('info')} ${esc(t('clips.vars'))}</p>
-      <div class="tw-line">${btn('sn-from-sel', t('clips.fromSelection'), 'selectAll')}<span class="grow"></span>${btn('sn-save', t('common.save'), 'save', 'primary')}</div></div></div>${status(st.status)}${errorLine()}`;
+      <div class="tw-line">${btn('sn-from-sel', t('clips.fromSelection'), 'snipFromSelection')}<span class="grow"></span>${btn('sn-save', t('common.save'), 'save', 'primary')}</div></div></div>${status(st.status)}${errorLine()}`;
   return { icon: 'clips', title: t('tool.snippets'), html };
 }
 

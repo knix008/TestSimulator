@@ -48,7 +48,7 @@ export function createRemote(app) {
   async function argsOf(account, extra = {}) {
     const a = { ...account };
     if (!a.password && !a.keyFile && a.protocol !== 'telnet' && a.user !== 'anonymous') {
-      const v = await app.askForm({ title: t('remote.password'), icon: 'lock', message: t('remote.passwordFor', { user: a.user, host: a.host }), fields: [{ key: 'password', type: 'password', label: t('remote.passwordField'), icon: 'lock' }], okLabel: t('remote.connect'), okIcon: 'link' });
+      const v = await app.askForm({ title: t('remote.password'), icon: 'remoteDlgPassword', message: t('remote.passwordFor', { user: a.user, host: a.host }), fields: [{ key: 'password', type: 'password', label: t('remote.passwordField'), icon: 'remoteDlgPassword' }], okLabel: t('remote.connect'), okIcon: 'link' });
       if (!v) return null;
       a.password = v.password;
     }
@@ -63,7 +63,7 @@ export function createRemote(app) {
         const m = /^HOSTKEY\|(new|changed)\|(.+)$/.exec(text);
         if (!m) throw new Error(text);
         const changed = m[1] === 'changed';
-        const choice = await app.ask({ kind: 'hostkey', icon: changed ? 'warning' : 'lock', title: t(changed ? 'remote.hostChangedTitle' : 'remote.hostNewTitle'), message: t(changed ? 'remote.hostChanged' : 'remote.hostNew', { host: `${args.host}:${args.port ?? 22}`, fp: m[2] }), buttons: [{ id: 'cancel', label: t('common.cancel'), primary: changed }, { id: 'trust', label: t('remote.trust'), icon: 'check', primary: !changed, danger: changed }] });
+        const choice = await app.ask({ kind: 'hostkey', icon: changed ? 'warning' : 'remoteDlgHostKey', title: t(changed ? 'remote.hostChangedTitle' : 'remote.hostNewTitle'), message: t(changed ? 'remote.hostChanged' : 'remote.hostNew', { host: `${args.host}:${args.port ?? 22}`, fp: m[2] }), buttons: [{ id: 'cancel', label: t('common.cancel'), primary: changed }, { id: 'trust', label: t('remote.trust'), icon: 'remoteDlgTrust', primary: !changed, danger: changed }] });
         if (choice !== 'trust') return null;
         args = { ...args, hostKey: m[2] };
       }
