@@ -78,6 +78,36 @@ function fit(text, width) {
   }
   return out + ' '.repeat(Math.max(0, width - cells(out)));
 }
+/** Wraps text to `width` cells (at spaces where it can, mid-word only when a word is longer than the column);
+ *  every line is padded to the width so the columns after it stay aligned. Test names are never cut. */
+function wrap(text, width) {
+  const lines = [];
+  let current = '';
+  const push = () => { lines.push(current); current = ''; };
+  for (const word of String(text).split(/(\s+)/).filter((part) => part !== '')) {
+    if (/^\s+$/.test(word)) { if (current) current += ' '; continue; }
+    if (current && cells(current + word) > width) { current = current.trimEnd(); push(); }
+    for (const ch of word) {
+      if (cells(current + ch) > width) push();
+      current += ch;
+    }
+  }
+  current = current.trimEnd();
+  if (current || !lines.length) push();
+  return lines.map((part) => part + ' '.repeat(Math.max(0, width - cells(part))));
+}
+/** Prints a row whose wrapped columns continue on the next lines under their own column. */
+function rows(columns) {
+  const wrapped = columns.map((col) => (col.wrap ? wrap(col.text, col.wrap) : [col.text]));
+  const height = Math.max(...wrapped.map((w) => w.length));
+  for (let i = 0; i < height; i += 1) {
+    line(columns.map((col, k) => {
+      const part = wrapped[k][i];
+      if (part == null) return ' '.repeat(col.wrap ?? col.blank ?? 0);
+      return col.color ? col.color(part) : part;
+    }).join('').trimEnd());
+  }
+}
 
 const formatMs = (ms) => (ms >= 60000 ? `${Math.floor(ms / 60000)}m ${((ms % 60000) / 1000).toFixed(0)}s` : ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`);
 const timeColor = (ms) => (ms >= 5000 ? c.red : ms >= 1000 ? c.yellow : ms >= 200 ? c.cyan : c.gray);
@@ -128,10 +158,22 @@ function makeReporter(category, results, categoryStart) {
     results.push(result);
     const badge = result.skipped ? c.inverseYellow(' SKIP ') : result.ok ? c.inverseGreen(' PASS ') : c.inverseRed(' FAIL ');
     const nameWidth = Math.max(30, (process.stdout.columns || 160) - LIVE_FIXED - GROUP_WIDTH);
-    const name = fit(`${result.name}${result.skipped && typeof result.skipped === 'string' ? ` — ${result.skipped}` : ''}`, nameWidth);
-    const shown = result.skipped ? c.gray(name) : result.ok ? name : c.red(name);
+    const name = `${result.name}${result.skipped && typeof result.skipped === 'string' ? ` — ${result.skipped}` : ''}`;
     const elapsed = c.gray(formatMs(performance.now() - categoryStart).padStart(9));
-    line(`  ${elapsed}  ${category.tint(String(count).padStart(4))}  ${badge}  ${timeColor(result.ms)(formatMs(result.ms).padStart(9))}  ${c.cyan(fit(result.group ?? '', GROUP_WIDTH))}  ${shown}`);
+    rows([
+      { text: '  ', blank: 2 },
+      { text: elapsed, blank: 9 },
+      { text: '  ', blank: 2 },
+      { text: category.tint(String(count).padStart(4)), blank: 4 },
+      { text: '  ', blank: 2 },
+      { text: badge, blank: 6 },
+      { text: '  ', blank: 2 },
+      { text: timeColor(result.ms)(formatMs(result.ms).padStart(9)), blank: 9 },
+      { text: '  ', blank: 2 },
+      { text: result.group ?? '', wrap: GROUP_WIDTH, color: c.cyan },
+      { text: '  ', blank: 2 },
+      { text: name, wrap: nameWidth, color: result.skipped ? c.gray : result.ok ? (x) => x : c.red },
+    ]);
     for (const note of result.notes ?? []) line(`        ${c.gray(`ℹ ${note}`)}`);
     if (!result.ok && result.error) {
       for (const errorLine of String(result.error).split('\n').slice(0, 12)) line(`        ${c.red(errorLine)}`);
@@ -435,11 +477,20 @@ for (const { category, results, ms } of summary) {
   const sorted = [...results].sort((a, b) => Number(a.ok) - Number(b.ok) || Number(Boolean(a.skipped)) - Number(Boolean(b.skipped)) || b.ms - a.ms);
   const slowest = Math.max(1, ...sorted.map((r) => r.ms));
   for (const result of sorted) {
-    const padded = fit(result.name, width);
     const mark = result.skipped ? c.inverseYellow(' SKIP ') : result.ok ? c.inverseGreen(' PASS ') : c.inverseRed(' FAIL ');
     const bar = '█'.repeat(Math.max(1, Math.round((result.ms / slowest) * 16)));
-    const text = result.skipped ? c.gray(padded) : result.ok ? padded : c.red(padded);
-    line(`   ${mark}  ${c.cyan(fit(result.group ?? '', GROUP_WIDTH))}  ${text}  ${timeColor(result.ms)(formatMs(result.ms).padStart(9))}  ${timeColor(result.ms)(bar)}`);
+    rows([
+      { text: '   ', blank: 3 },
+      { text: mark, blank: 6 },
+      { text: '  ', blank: 2 },
+      { text: result.group ?? '', wrap: GROUP_WIDTH, color: c.cyan },
+      { text: '  ', blank: 2 },
+      { text: result.name, wrap: width, color: result.skipped ? c.gray : result.ok ? (x) => x : c.red },
+      { text: '  ', blank: 2 },
+      { text: timeColor(result.ms)(formatMs(result.ms).padStart(9)), blank: 9 },
+      { text: '  ', blank: 2 },
+      { text: timeColor(result.ms)(bar), blank: 0 },
+    ]);
   }
 }
 
@@ -474,7 +525,7 @@ if (failedTotal) {
   for (const { category, results } of summary) for (const result of results.filter((r) => !r.ok)) {
     line(c.red(`   • [${category.id}] ${result.group ? `${result.group} › ` : ''}${result.name}`));
     const reason = String(result.error ?? '').split('\n').map((x) => x.trim()).find(Boolean);
-    if (reason) line(c.gray(`       ${reason.slice(0, 160)}`));
+    if (reason) for (const part of wrap(reason, Math.max(60, (process.stdout.columns || 160) - 8))) line(c.gray(`       ${part.trimEnd()}`));
   }
 } else {
   line(`${c.inverseGreen(c.bold(` ✔ All tests passed (${passed}${skippedTotal ? `, ${skippedTotal} skipped` : ''}) `))}`);

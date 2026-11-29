@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freeDevPort } from '../../scripts/dev-port.mjs';
-import { Page, sleep, waitTarget } from './cdp.mjs';
+import { Page, listTargets, sleep, waitTarget } from './cdp.mjs';
 import { PAGE_HELPERS } from './page-helpers.mjs';
 import { COMMAND_HELPER } from './web.suite.mjs';
 
@@ -116,6 +116,7 @@ export class WebApp {
       '--disable-sync', '--disable-extensions', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
       'about:blank'], { stdio: 'ignore' });
     const target = await waitTarget(this.port, (item) => item.type === 'page', 30000);
+    this.mainId = target.id;
     this.main = await new Page(target).open();
     await this.main.send('Log.enable');
     watchConsole(this.main, this);
@@ -153,6 +154,15 @@ export class WebApp {
     await this.main.waitFor(`(() => { const A = window.__mypm; if (A.state.core.status === 'ready') return true; const d = document.querySelector('.web-popup-login iframe')?.contentDocument; return Boolean(d?.querySelector('[data-draft="username"]')); })()`, { timeout: 30000 });
     await this.main.eval(`(() => { const d = document.querySelector('.web-popup-login iframe')?.contentDocument; if (!d) return 0; for (const [k, v] of [['username', ${JSON.stringify(username)}], ['password', ${JSON.stringify(password)}]]) { const input = d.querySelector('[data-draft="' + k + '"]'); input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); } d.querySelector('[data-action="login-apply"]').click(); return 1; })()`);
     await this.main.waitFor(`window.__mypm.state.core.status === 'ready'`, { timeout: 30000 });
+  }
+
+  /** Closes the browser tabs a command opened (web help pages open as tabs and take the focus) and brings the app
+   *  back to the front: a page in the background gets no animation frames, so every wait on frames would hang. */
+  async closeOtherTabs() {
+    const others = (await listTargets(this.port)).filter((t) => t.type === 'page' && t.id !== this.mainId);
+    for (const t of others) await fetch(`http://127.0.0.1:${this.port}/json/close/${t.id}`).catch(() => {});
+    await this.main.send('Page.bringToFront');
+    return others.length;
   }
 
   /** Runs an async function body in the page; returns its (JSON) value. */

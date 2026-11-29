@@ -7,8 +7,10 @@
 #toolbar .tool-group[hidden], #toolbar .tool-sep[hidden], #toolbar .toolbar-more[hidden] { display: none; }
 #app.on-start #left-panel, #app.on-start #right-panel, #app.on-start .panel-split, #app.on-start #tabs, #app.on-start #bottom-panel, #app.on-start .bottom-split { display: none !important; }
 #workspace[hidden] { display: none !important; }
-.side-panel .panel-header { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; align-items: center; gap: 6px; min-height: 34px; padding: 0 6px 0 10px; }
-#right-panel .panel-header { grid-template-columns: 18px minmax(0, 1fr) 28px; }
+/* one line: icon, title, then every button in its own column — the collapse button always stays in the title bar */
+.side-panel .panel-header { display: grid; grid-template-columns: 18px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: 28px; align-items: center; gap: 6px; min-height: 34px; padding: 0 6px 0 10px; }
+#right-panel .panel-header { grid-template-columns: 18px minmax(0, 1fr); }
+.side-panel .panel-header > .panel-vault { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; justify-self: start; max-width: 100%; }
 .side-panel .panel-header > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .side-panel .panel-header .icon-button { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; flex: none; }
 

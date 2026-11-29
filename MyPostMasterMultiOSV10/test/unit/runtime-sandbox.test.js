@@ -374,7 +374,9 @@ test('visualizer: pm.visualizer.set and renderVisualizer (Handlebars + pm.getDat
   assert.equal(r.error, null);
   assert.ok(r.visualizer.template.includes('{{#each response.items}}'));
   assert.equal(r.visualizer.data.response.items.length, 2);
-  const html = renderVisualizer(r.visualizer.template, r.visualizer.data);
+  // exactly what the app passes: the sandbox result's options, null when the script gave none
+  assert.equal(r.visualizer.options, null);
+  const html = renderVisualizer(r.visualizer.template, r.visualizer.data, r.visualizer.options);
   assert.match(html, /<tr><td>1<\/td><td>9.5<\/td><\/tr><tr><td>2<\/td><td>3<\/td><\/tr>/);
   assert.match(html, /window\.pm=\{getData:/);
   assert.ok(renderVisualizer('{{x}}', { x: '<b>' }).includes('&lt;b&gt;'));

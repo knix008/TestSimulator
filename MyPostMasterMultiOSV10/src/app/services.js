@@ -706,9 +706,10 @@ export function createServices(ref) {
 
   async function renderVisualizer(v) {
     const sb = await import('../runtime/sandbox/visualizer.js');
-    const body = await sb.renderVisualizer(v.template, v.data, v.options);
-    const data = JSON.stringify(v.data ?? null).replace(/</g, '\\u003c');
-    return `<!doctype html><html><head><meta charset="utf-8"><script>window.pm={getData:function(cb){cb(null, ${data});}};</script><style>body{font:13px system-ui,sans-serif;margin:12px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}</style></head><body>${body}</body></html>`;
+    // a whole document with pm.getData already in <head>; only the default look is added
+    const html = sb.renderVisualizer(v.template, v.data, v.options);
+    const style = '<style>body{font:13px system-ui,sans-serif;margin:12px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}</style>';
+    return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => `${m}${style}`) : `${style}${html}`;
   }
   let jsonPathLib = null;
   function jsonPath(path, json) {

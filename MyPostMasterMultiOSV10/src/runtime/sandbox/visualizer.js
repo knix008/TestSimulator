@@ -11,8 +11,9 @@ const UNSAFE = new RegExp(`[<${String.fromCharCode(0x2028, 0x2029)}]`, 'g');
 const safeJson = (v) => JSON.stringify(v ?? null).replace(UNSAFE, (c) => `${BACKSLASH}u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 /** Renders `template` with `data` (Handlebars). Throws on template syntax errors. options.compile: Handlebars compile options. */
-export function renderVisualizer(template, data, options = {}) {
-  const compiled = Handlebars.compile(String(template ?? ''), { ...(options.compile || {}) });
+export function renderVisualizer(template, data, options) {
+  // pm.visualizer.set(template, data) without options arrives with options: null
+  const compiled = Handlebars.compile(String(template ?? ''), { ...(options?.compile || {}) });
   const body = compiled(data ?? {});
   const boot = `<script>window.pm={getData:function(cb){try{cb(null,${safeJson(data)})}catch(e){console.error(e)}}};</script>`;
   if (/<head[^>]*>/i.test(body)) return body.replace(/<head[^>]*>/i, (m) => `${m}${boot}`);

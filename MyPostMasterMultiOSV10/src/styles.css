@@ -101,7 +101,7 @@ html.is-popup #app { min-width: 0; display: block; }
 .stepper-button:hover:not(:disabled), .stepper .stepper-button-tool:hover:not(:disabled) { background: var(--hover); color: var(--accent); }
 .stepper-button[data-at-limit] { color: var(--muted); }
 .stepper .stepper-value {
-  width: 62px; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600;
+  width: 72px; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600;
   border: 0 !important; border-left: 1px solid var(--border) !important; border-right: 1px solid var(--border) !important; border-radius: 0 !important; background: var(--surface) !important; padding: 2px 4px !important;
 }
 .toolbar-zoom { height: 30px; }
@@ -1139,10 +1139,15 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .props .range-wrap input[type="range"] { flex: 1; }
 .props .check-row { margin: 4px 0; }
 
-/* Settings: short rows side by side in two columns; notes, samples and wide controls take the full width. */
-.settings-general, .settings-start, .settings-background, .settings-drawing, .settings-defaults, .settings-font { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-content: start; }
+/* Settings: one column on every tab, the same label column everywhere (280px), so every control starts on one line
+   and has the whole rest of the width — two columns left ~150px for a control and cut segmented buttons and lists. */
+.settings-page { display: block; }
 .settings-page > .row { --label-col: 280px; }
-.settings-page > .row:has(> .row-label > span:empty), .settings-page > .font-sample, .settings-page > .row.full { grid-column: 1 / -1; }
+.settings-page > .row > .row-label > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-page .row-control { flex-wrap: wrap; row-gap: 6px; }
+.settings-page .row-control > .segmented, .settings-page .row-control > .seg { flex: none; }
+.settings-page .row-control > select { flex: 0 1 420px; }
+.settings-page .row-control > .muted, .settings-page .row-control > span:not([class]) { white-space: normal; }
 
 /* A shape dragged from the Shapes panel follows the pointer. */
 .stencil-ghost { position: fixed; left: 0; top: 0; z-index: 9999; width: 44px; height: 44px; padding: 4px; border-radius: 8px; background: var(--surface); border: 1px dashed var(--border); opacity: 0.85; pointer-events: none; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }

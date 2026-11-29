@@ -202,7 +202,6 @@ export const cases = [
         const saved = A.workspace.collection(id).item[0];
         A.app.duplicateNode(id, saved.id);
         const count = A.workspace.collection(id).item.length;
-        await A.app.deleteNode(id, A.workspace.collection(id).item[1].id).catch(() => {});
         return { name: saved?.name, ref: t.ref.itemId === saved?.id, count };`);
       ok(r.name === 'Saved one' && r.ref, `saved ${JSON.stringify(r)}`);
       ok(r.count === 2, `duplicate ${r.count}`);
@@ -305,7 +304,7 @@ export const cases = [
       const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/post', 'POST'); A.app.showRightTab('code'); await T.until(() => document.querySelector('#right-panel [data-code-lang]'), 5000, 'code panel');
         const langs = document.querySelectorAll('#right-panel [data-code-lang] option').length;
         const out = {}; for (const v of ['curl|curl', 'javascript|fetch', 'python|requests']) { A.app.updateSettings({ codeLanguage: v.split('|')[0], codeVariant: v.split('|')[1] }); await T.sleep(250); out[v] = document.querySelector('#right-panel [data-code-view]')?.__code?.text ?? ''; }
-        await A.run('codeWindow'); await T.popupReady('code'); await T.until(() => T.popupDoc('code').querySelector('.code-out'), 5000, 'code window');
+        A.run('codeWindow'); await T.popupReady('code'); await T.until(() => T.popupDoc('code').querySelector('.code-out'), 5000, 'code window');
         return { langs, out, win: T.popupDoc('code').querySelector('.code-out').textContent.length };`);
       ok(r.langs >= 30, `languages ${r.langs}`);
       ok(/curl/.test(r.out['curl|curl']) && /fetch\(/.test(r.out['javascript|fetch']) && /requests/.test(r.out['python|requests']), JSON.stringify(r.out).slice(0, 300));
@@ -350,7 +349,7 @@ export const cases = [
         await A.services().importText("curl -X POST 'https://x.test/c' -H 'X-A: 1' --data-raw '{\\"a\\":1}'", 'cmd.sh');
         const cols = A.workspace.state.collections.slice(before).map((c) => c.info.name);
         const lib = await A.services().convert(); const pm = lib.exportCollection(A.workspace.state.collections[before], 'v2.1'); const oas = lib.exportOpenApi(A.workspace.state.collections[before + 1], { version: '3.0.3', format: 'yaml' });
-        await A.run('import'); await T.popupReady('import'); const modes = [...T.popupDoc('import').querySelectorAll('[data-tw-set="mode"]')].length;
+        A.run('import'); await T.popupReady('import'); const modes = [...T.popupDoc('import').querySelectorAll('[data-tw-set="mode"]')].length;
         return { cols, pmSchema: pm.info.schema, oas: oas.includes('/pets'), modes };`);
       ok(r.cols.length === 3 && r.cols[0] === 'Imported PM' && /Imported API/.test(r.cols[1]), `imported ${r.cols}`);
       ok(/v2\.1/.test(r.pmSchema) && r.oas, 'export');
@@ -360,7 +359,7 @@ export const cases = [
   {
     group: 'Import', name: 'Export window offers collections, environments and the dump in every format',
     run: async (app) => {
-      const r = await R(app, `await T.reset({ start: false }); await A.run('export'); await T.popupReady('export'); await T.until(() => T.popupDoc('export').querySelector('[data-tw="what"]'), 5000, 'export');
+      const r = await R(app, `await T.reset({ start: false }); A.run('export'); await T.popupReady('export'); await T.until(() => T.popupDoc('export').querySelector('[data-tw="what"]'), 5000, 'export');
         const what = [...T.popupDoc('export').querySelectorAll('[data-tw="what"] option')].map((o) => o.value); const formats = [...T.popupDoc('export').querySelectorAll('[data-tw="format"] option')].map((o) => o.value); return { what, formats };`);
       ok(r.what.includes('dump') && r.what.includes('env:globals'), `what ${r.what}`);
       ok(['v2.1', 'v2.0', 'openapi3', 'openapi31', 'curl', 'har'].every((f) => r.formats.includes(f)), `formats ${r.formats}`);
@@ -494,8 +493,8 @@ export const cases = [
         A.app.openTool('jwt', { token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c' }); await T.popupReady('jwt'); out.jwt = T.popupDoc('jwt').querySelector('.jwt-p').textContent.includes('John Doe');
         T.fill('jwt', '[data-tw="secret"]', 'your-256-bit-secret'); T.click('jwt', '[data-tw-act="jwt-verify"]'); await T.until(() => T.popupDoc('jwt').querySelector('.tw-jwt .ok'), 3000, 'verified'); out.jwtSig = true;
         A.app.openTool('encoder'); await T.popupReady('encoder'); T.fill('encoder', '[data-tw="text"]', 'hi'); await T.sleep(250); out.base64 = T.popupDoc('encoder').querySelector('.live-out').textContent;
-        A.app.openTool('hash'); await T.popupReady('hash'); await T.until(() => T.popupDoc('hash').querySelector('[data-tw="text"]'), 3000, 'hash'); T.fill('hash', '[data-tw="text"]', 'abc'); await T.sleep(250); out.sha256 = T.popupDoc('hash').textContent.includes('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
-        A.app.openTool('timestamp'); await T.popupReady('timestamp'); T.fill('timestamp', '[data-tw="value"]', '0'); await T.sleep(250); out.ts = T.popupDoc('timestamp').textContent.includes('1970-01-01T00:00:00.000Z');
+        A.app.openTool('hash'); await T.popupReady('hash'); await T.until(() => T.popupDoc('hash').querySelector('[data-tw="text"]'), 3000, 'hash'); T.fill('hash', '[data-tw="text"]', 'abc'); await T.sleep(250); out.sha256 = T.popupDoc('hash').body.textContent.includes('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+        A.app.openTool('timestamp'); await T.popupReady('timestamp'); T.fill('timestamp', '[data-tw="value"]', '0'); await T.sleep(250); out.ts = T.popupDoc('timestamp').body.textContent.includes('1970-01-01T00:00:00.000Z');
         A.app.openTool('jsonpath'); await T.popupReady('jsonpath'); await T.until(() => T.popupDoc('jsonpath').querySelector('.live-out'), 3000, 'jsonpath'); out.jp = T.popupDoc('jsonpath').querySelector('.live-out').textContent.includes('"A"');
         A.app.openTool('compare', { left: 'a\\nb', right: 'a\\nc' }); await T.popupReady('compare'); T.click('compare', '[data-tw-act="cmp-run"]'); await T.sleep(150); out.diff = T.popupDoc('compare').querySelectorAll('.d-add, .d-del').length;
         A.app.openTool('dynamic'); await T.popupReady('dynamic'); await T.until(() => T.popupDoc('dynamic').querySelectorAll('tr').length > 100, 4000, 'dynamic list'); out.dyn = T.popupDoc('dynamic').querySelectorAll('tr').length;
@@ -513,8 +512,8 @@ export const cases = [
         A.app.openTool('cookies'); await T.popupReady('cookies'); await T.until(() => T.popupDoc('cookies').querySelector('[data-tw="newDomain"]'), 4000, 'cookies');
         T.fill('cookies', '[data-tw="newDomain"]', 'e2e.test'); T.click('cookies', '[data-tw-act="ck-add-domain"]'); await T.until(() => T.popupDoc('cookies').querySelector('[data-tw="raw"]'), 3000, 'cookie editor');
         T.fill('cookies', '[data-tw="raw"]', 'sid=42; Path=/'); T.click('cookies', '[data-tw-act="ck-save"]'); await T.until(() => A.workspace.state.cookies.some((c) => c.domain === 'e2e.test' && c.value === '42'), 3000, 'cookie saved'); out.cookie = true;
-        for (const k of ['vault', 'certificates', 'proxy', 'tokens', 'workspaces', 'capture', 'environments']) { A.app.openTool(k); await T.popupReady(k); await T.until(() => !T.popupDoc(k).textContent.includes('…') || T.popupDoc(k).querySelector('[data-tw], [data-tw-act]'), 4000, k); out[k] = T.rawKeys(T.popupDoc(k).body); }
-        A.app.openTool('proxy'); await T.popupReady('proxy'); await T.until(() => T.popupDoc('proxy').querySelector('[data-tw="mode"]'), 3000, 'proxy'); T.fill('proxy', '[data-tw="mode"]', 'custom'); await T.frames(2); T.fill('proxy', '[data-tw="url"]', 'http://127.0.0.1:9'); T.click('proxy', '[data-tw-act="proxy-save"]'); await T.until(() => A.state.settings.proxyMode === 'custom', 3000, 'proxy saved');
+        for (const k of ['vault', 'certificates', 'proxy', 'tokens', 'workspaces', 'capture', 'environments']) { A.app.openTool(k); await T.popupReady(k); await T.until(() => !T.popupDoc(k).body.textContent.includes('…') || T.popupDoc(k).querySelector('[data-tw], [data-tw-act]'), 4000, k); out[k] = T.rawKeys(T.popupDoc(k).body); }
+        A.app.openTool('proxy'); await T.popupReady('proxy'); await T.until(() => T.popupDoc('proxy').querySelector('[data-tw="mode"]'), 3000, 'proxy'); T.fill('proxy', '[data-tw="mode"]', 'custom'); await T.until(() => T.popupDoc('proxy').querySelector('[data-tw="url"]'), 3000, 'custom proxy fields'); T.fill('proxy', '[data-tw="url"]', 'http://127.0.0.1:9'); T.click('proxy', '[data-tw-act="proxy-save"]'); await T.until(() => A.state.settings.proxyMode === 'custom', 3000, 'proxy saved');
         A.app.updateSettings({ proxyMode: 'none' }); return out;`);
       ok(r.cookie, 'cookie');
       for (const k of ['vault', 'certificates', 'proxy', 'tokens', 'workspaces', 'capture', 'environments']) ok(!r[k].length, `${k}: untranslated ${r[k]}`);
@@ -543,12 +542,53 @@ export const cases = [
   {
     group: 'Settings', name: 'Settings window: every tab draws without raw keys; English UI switch',
     run: async (app) => {
-      const r = await R(app, `await T.reset(); await A.run('settings'); await T.popupReady('settings'); const out = {};
+      const r = await R(app, `await T.reset(); A.run('settings'); await T.popupReady('settings'); const out = {};
         for (const tab of [...T.popupDoc('settings').querySelectorAll('[data-action="tab"]')].map((b) => b.dataset.value)) { T.popupDoc('settings').querySelector('[data-action="tab"][data-value="' + tab + '"]').click(); await T.frames(2); out[tab] = T.rawKeys(T.popupDoc('settings').body); }
         await A.popups.closeAll(); A.app.updateSettings({ language: 'en' }); await T.frames(3); const en = document.querySelector('#menubar').textContent; const keys = T.rawKeys(document.body); A.app.updateSettings({ language: 'ko' }); return { out, en, keys };`);
       for (const [tab, keys] of Object.entries(r.out)) ok(!keys.length, `settings ${tab}: ${keys}`);
       ok(/File|Request|Collection/.test(r.en), `english menu ${r.en}`);
       ok(!r.keys.length, `english raw keys ${r.keys}`);
+    },
+  },
+  {
+    group: 'Settings', name: 'Settings window: no control or label is cut off on any tab, in Korean and in English',
+    run: async (app) => {
+      const r = await R(app, `const cut = [];
+        for (const lang of ['ko', 'en']) {
+          await T.reset(); A.app.updateSettings({ language: lang }); await T.frames(3); A.run('settings'); await T.popupReady('settings');
+          const d = T.popupDoc('settings');
+          for (const tab of [...d.querySelectorAll('[data-action="tab"]')].map((b) => b.dataset.value)) {
+            T.popupDoc('settings').querySelector('[data-action="tab"][data-value="' + tab + '"]').click(); await T.frames(2);
+            const doc = T.popupDoc('settings');
+            for (const row of doc.querySelectorAll('.settings-page > .row')) {
+              const box = row.getBoundingClientRect();
+              // every control inside its row, and nothing scrolled or clipped inside a control
+              for (const el of row.querySelectorAll('.row-control > *, .segment, select, .stepper-value, .row-label > span')) {
+                const b = el.getBoundingClientRect(); if (!b.width) continue;
+                const clipped = el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== 'visible' && !el.matches('select, input');
+                if (b.right > box.right + 1 || b.left < box.left - 1 || clipped) cut.push(lang + '/' + tab + ': ' + (el.textContent || el.value || el.className).trim().slice(0, 40));
+              }
+              const v = row.querySelector('.stepper-value'); if (v && v.scrollWidth > v.clientWidth + 1) cut.push(lang + '/' + tab + ' stepper: ' + v.value);
+            }
+          }
+          await A.popups.closeAll();
+        }
+        A.app.updateSettings({ language: 'ko' }); return cut;`, 90000);
+      ok(!r.length, `cut off: ${r.join(' | ')}`);
+    },
+  },
+  {
+    group: 'Layout', name: 'Left and right panel collapse buttons sit in the panel title bars (one line)',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); A.app.newRequestTab('http'); A.app.updateSettings({ showLeftPanel: true, showRightPanel: true }); await T.frames(4);
+        const out = {};
+        for (const [side, cmd] of [['left', 'leftPanel'], ['right', 'rightPanel']]) {
+          const head = document.querySelector('#' + side + '-panel .panel-header'); const btn = head?.querySelector('[data-command="' + cmd + '"]');
+          const h = head.getBoundingClientRect(), b = btn?.getBoundingClientRect();
+          out[side] = { found: Boolean(btn), inside: Boolean(b) && b.top >= h.top - 1 && b.bottom <= h.bottom + 1 && b.right <= h.right + 1, height: Math.round(h.height) };
+        }
+        return out;`);
+      for (const side of ['left', 'right']) ok(r[side].found && r[side].inside && r[side].height <= 40, `${side}: ${JSON.stringify(r[side])}`);
     },
   },
   {
@@ -570,6 +610,8 @@ export async function commandCases(app) {
     group: 'Command', name: id,
     run: async (a) => {
       await R(a, `await T.reset({ start: false }); await T.newRequest(U.http + '/get'); const r = A.run(${JSON.stringify(id)}); await Promise.race([r, T.sleep(1500)]); await T.sleep(100); await A.popups.closeAll(); for (const el of document.querySelectorAll('.web-popup, .web-popup-shield, .suggest-layer')) el.remove(); A.popups.frames.clear(); return 1;`);
+      // help pages (user guide, tutorial document) open as browser tabs on the web
+      await a.closeOtherTabs?.();
     },
   }));
 }
