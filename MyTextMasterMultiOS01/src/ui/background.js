@@ -1,8 +1,8 @@
 // Moving backgrounds for the start page and (faintly) behind the views:
-// twenty of them (the list is ANIMATIONS in settings): aurora, waves, particles,
+// twenty-four of them (the list is ANIMATIONS in settings): aurora, waves, particles,
 // constellation, bubbles, a flowing grid, a drifting flowchart, a star field, rain,
 // snow, fireflies, ripples, code rain, hexagons, orbits, a lava lamp, a spiral
-// galaxy, confetti, a node network and ribbons. Colours follow the theme. The animation
+// galaxy, confetti, a node network, ribbons, fireworks, falling petals, drifting clouds and rising lanterns. Colours follow the theme. The animation
 // pauses while the window is hidden; `frames` counts drawn frames (tests use it).
 import { ANIMATIONS } from '../domain/settings.js';
 
@@ -79,6 +79,7 @@ export class AnimatedBackground {
     const count = {
       particles: 90, constellation: 70, bubbles: 40, flowchart: 30, starfield: 220, rain: 140, snow: 120, fireflies: 45,
       ripples: 7, coderain: 34, orbits: 8, lava: 7, spiral: 160, confetti: 80, nodes: 28,
+      fireworks: 7, petals: 60, clouds: 10, lanterns: 26,
     }[this.kind] ?? 0;
     this.items = Array.from({ length: count }, () => ({ x: r(), y: r(), z: r(), s: r(), v: r(), h: r() }));
   }
@@ -561,6 +562,103 @@ export class AnimatedBackground {
       c.lineWidth = h * 0.008 * (1 + (layer % 3));
       c.strokeStyle = rgba(layer % 2 ? colors.accent : colors.accent2 ?? colors.text, 0.16);
       c.stroke();
+    }
+  }
+
+  /** Rockets bursting into rings of sparks that fall and fade, each at its own place and time. */
+  fireworks(c, w, h, time, colors) {
+    const scale = (Math.min(w, h) / 900 + 0.4) * SIZE;
+    c.globalCompositeOperation = colors.dark ? 'lighter' : 'source-over';
+    for (const p of this.items) {
+      const period = 3.2 + p.v * 2.4;
+      const t = (time + p.h * period) % period;
+      const round = Math.floor((time + p.h * period) / period);
+      const jitter = (n) => ((Math.sin((round + 1) * 12.9898 + p.x * 78.233 + n) * 43758.5453) % 1 + 1) % 1;
+      const x = (0.1 + 0.8 * jitter(1)) * w;
+      const top = (0.15 + 0.35 * jitter(2)) * h;
+      const color = jitter(3) > 0.5 ? colors.accent : colors.text;
+      if (t < 0.8) {
+        // the rocket climbing
+        const y = h - (h - top) * (t / 0.8);
+        c.fillStyle = rgba(color, 0.5);
+        c.beginPath(); c.arc(x, y, 2 * scale, 0, Math.PI * 2); c.fill();
+        continue;
+      }
+      const k = (t - 0.8) / (period - 0.8);
+      const reach = (60 + 90 * p.s) * scale * Math.sqrt(k);
+      const fade = Math.max(0, 1 - k * 1.15);
+      const sparks = 16 + Math.floor(p.z * 10);
+      for (let i = 0; i < sparks; i++) {
+        const a = (i / sparks) * Math.PI * 2 + p.x;
+        const sx = x + Math.cos(a) * reach;
+        const sy = top + Math.sin(a) * reach + k * k * 60 * scale;
+        c.fillStyle = rgba(color, 0.55 * fade);
+        c.beginPath(); c.arc(sx, sy, (1.4 + p.s * 1.6) * scale * (1 - k * 0.5), 0, Math.PI * 2); c.fill();
+      }
+    }
+    c.globalCompositeOperation = 'source-over';
+  }
+
+  /** Petals drifting down, swaying and turning. */
+  petals(c, w, h, time, colors) {
+    const scale = (w / 1600 + 0.6) * SIZE;
+    for (const p of this.items) {
+      const y = (((p.y + time * (0.02 + p.v * 0.03)) % 1.1) - 0.05) * h;
+      const x = ((((p.x + time * 0.012 + Math.sin(time * 0.7 + p.h * 9) * 0.03) % 1) + 1) % 1) * w;
+      const size = (5 + p.s * 7) * scale;
+      c.save();
+      c.translate(x, y);
+      c.rotate(time * (0.4 + p.z) + p.h * 6);
+      c.scale(1, 0.45 + 0.4 * Math.abs(Math.sin(time * 1.3 + p.x * 7)));
+      c.fillStyle = rgba(p.h > 0.35 ? colors.accent : colors.text, 0.22 + p.z * 0.28);
+      c.beginPath();
+      c.moveTo(0, -size);
+      c.quadraticCurveTo(size * 0.9, 0, 0, size);
+      c.quadraticCurveTo(-size * 0.9, 0, 0, -size);
+      c.fill();
+      c.restore();
+    }
+  }
+
+  /** Soft clouds of a few round puffs, drifting sideways at different heights and speeds. */
+  clouds(c, w, h, time, colors) {
+    for (const p of this.items) {
+      const size = (0.06 + p.s * 0.08) * w * SIZE * 0.8;
+      const span = w + size * 4;
+      const x = ((p.x * span + time * (8 + p.v * 22)) % span) - size * 2;
+      const y = (0.08 + p.y * 0.8) * h;
+      c.fillStyle = rgba(p.h > 0.6 ? colors.accent : colors.text, 0.05 + p.z * 0.06);
+      c.beginPath();
+      for (const [dx, dy, r] of [[0, 0, 1], [0.8, 0.15, 0.75], [-0.8, 0.2, 0.7], [0.35, -0.35, 0.8], [-0.35, -0.25, 0.65]]) {
+        c.moveTo(x + dx * size + r * size, y + dy * size);
+        c.arc(x + dx * size, y + dy * size, r * size, 0, Math.PI * 2);
+      }
+      c.fill();
+    }
+  }
+
+  /** Paper lanterns glowing and rising slowly, swaying a little as they go. */
+  lanterns(c, w, h, time, colors) {
+    const scale = (w / 1600 + 0.6) * SIZE;
+    for (const p of this.items) {
+      const size = (9 + p.s * 12) * scale * (0.6 + p.z * 0.6);
+      const y = (1.1 - (((p.y + time * (0.008 + p.v * 0.014)) % 1.2))) * h;
+      const x = (p.x + Math.sin(time * 0.35 + p.h * 9) * 0.015) * w;
+      const flicker = 0.75 + 0.25 * Math.sin(time * (2 + p.h * 3) + p.x * 30);
+      const tone = p.h > 0.3 ? colors.accent : colors.text;
+      const g = c.createRadialGradient(x, y, 0, x, y, size * 3.2);
+      g.addColorStop(0, rgba(tone, 0.16 * flicker));
+      g.addColorStop(1, rgba(tone, 0));
+      c.fillStyle = g;
+      c.fillRect(x - size * 3.2, y - size * 3.2, size * 6.4, size * 6.4);
+      c.fillStyle = rgba(tone, (0.22 + p.z * 0.25) * flicker);
+      c.beginPath();
+      c.moveTo(x - size * 0.45, y - size * 0.7);
+      c.lineTo(x + size * 0.45, y - size * 0.7);
+      c.quadraticCurveTo(x + size * 0.75, y, x + size * 0.4, y + size * 0.7);
+      c.lineTo(x - size * 0.4, y + size * 0.7);
+      c.quadraticCurveTo(x - size * 0.75, y, x - size * 0.45, y - size * 0.7);
+      c.fill();
     }
   }
 }

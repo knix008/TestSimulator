@@ -97,6 +97,12 @@ const base = {
   chevronLeft: '<path d="M15 5l-7 7 7 7"/>',
   chevronRight: '<path d="M9 5l7 7-7 7"/>',
   chevronUp: '<path d="M5 15l7-7 7 7"/>',
+  // Panel collapse / expand: the window with the panel shaded, and an arrow that pushes it away or pulls it in.
+  panelArrowCollapseLeft: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M4 5h5v14H4z" fill="currentColor" fill-opacity="0.25" stroke="none"/><path d="M9 4v16"/><path d="M17 12h-5M14.5 9.5L12 12l2.5 2.5"/>',
+  panelArrowExpandLeft: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M4 5h5v14H4z" fill="currentColor" fill-opacity="0.25" stroke="none"/><path d="M9 4v16"/><path d="M12 12h5M14.5 9.5L17 12l-2.5 2.5"/>',
+  panelArrowCollapseRight: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 5h5v14h-5z" fill="currentColor" fill-opacity="0.25" stroke="none"/><path d="M15 4v16"/><path d="M7 12h5M9.5 9.5L12 12l-2.5 2.5"/>',
+  panelArrowExpandRight: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 5h5v14h-5z" fill="currentColor" fill-opacity="0.25" stroke="none"/><path d="M15 4v16"/><path d="M12 12H7M9.5 9.5L7 12l2.5 2.5"/>',
+  panelArrowCollapseDown: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M4 14h16v5H4z" fill="currentColor" fill-opacity="0.25" stroke="none"/><path d="M3 14h18"/><path d="M12 6.5v5M9.5 9L12 11.5 14.5 9"/>',
   caretRight: '<path d="M9 6l7 6-7 6z" fill="currentColor"/>',
   caretDown: '<path d="M6 9l6 7 6-7z" fill="currentColor"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -351,6 +357,10 @@ const base = {
   animSpiral: '<path d="M12 12a1.5 1.5 0 0 1 3 0 3 3 0 0 1-6 0 4.5 4.5 0 0 1 9 0 6 6 0 0 1-12 0 7.5 7.5 0 0 1 15 0"/>',
   animConfetti: '<path d="M4 5l2 2M17 3.5l-1.5 2.5M10 9.5l1 2.5M18.5 13.5l2.5 1M4.5 16l1.5-2.5M13 19.5l2.5-.5M7.5 21l-1-1.5"/><rect x="12.5" y="6.5" width="2.5" height="2.5" rx="0.5" transform="rotate(25 13.75 7.75)"/><circle cx="20" cy="8.5" r="1" fill="currentColor"/><circle cx="8" cy="12" r="1" fill="currentColor"/><circle cx="18" cy="20" r="1" fill="currentColor"/>',
   animNodes: '<circle cx="12" cy="12" r="2.5"/><circle cx="4.5" cy="5" r="1.8"/><circle cx="19.5" cy="5" r="1.8"/><circle cx="4.5" cy="19" r="1.8"/><circle cx="19.5" cy="19" r="1.8"/><path d="M10.2 10.3L5.8 6.3M13.8 10.3l4.4-4M10.2 13.7l-4.4 4M13.8 13.7l4.4 4M6.3 5h11.4"/>',
+  animFireworks: '<path d="M12 12V3M12 12l6.4-6.4M12 12h9M12 12l6.4 6.4M12 12v9M12 12l-6.4 6.4M12 12H3M12 12L5.6 5.6" opacity="0.55"/><circle cx="12" cy="12" r="2.2"/>',
+  animPetals: '<path d="M7 4c3 0 5 2.5 3.5 5.5C7.5 9.5 5.5 7 7 4z"/><path d="M16 10c3 .5 4.5 3 2.5 5.5-2.8-.5-4-3-2.5-5.5z"/><path d="M7 15c2.5 1 3 3.5 1 5.5-2.2-1-2.8-3.5-1-5.5z"/>',
+  animClouds: '<path d="M7 18a4 4 0 0 1-.6-8 5.5 5.5 0 0 1 10.6 1.2A3.4 3.4 0 0 1 17 18z"/>',
+  animLanterns: '<path d="M9 6h6l1.5 3v6L15 18H9l-1.5-3V9z"/><path d="M12 3v3M10 21h4M12 18v3"/><path d="M7.5 12h9" opacity="0.6"/>',
   animRibbons: '<path d="M3 14c4-8 8 4 12-4 2-4 4-4 6-5"/><path d="M3 19c4-8 8 4 12-4 2-4 4-4 6-5" opacity="0.6"/>',
 };
 

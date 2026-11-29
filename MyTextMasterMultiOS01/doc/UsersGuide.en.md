@@ -162,11 +162,29 @@ Many kinds of files are shown **in a tab of the main window**, not in pop-up win
 - The status bar shows the value at the cursor (decimal, hex, binary, 16/32-bit integers and float, LE/BE).
 - Any text document can be shown as bytes with **File › Open in the hex editor**.
 
+### CSV as a spreadsheet (like Excel)
+
+`.csv` and `.tsv` files open as a **grid**. Editing a cell changes the CSV text at once, so saving, undo (`Ctrl+Z`) and the text view all work on the same content. The delimiter (comma, tab, semicolon or `|`) is detected, and rows you did not change are saved exactly as they were.
+
+- **Switching views**: the **Text view** button at the right of the grid bar, **View › Grid view (CSV)**, the grid button on the toolbar, or `Ctrl+Shift+G`.
+- **Cells**: click, drag or `Shift`+arrows to select; the column letters, row numbers and the top-left corner select columns, rows or everything. Type to replace a cell (Korean input works too) or press `F2` / double-click to edit; `Enter` / `Tab` keep it and move down / right. `Alt+Enter` is a line break inside the cell, `Esc` cancels, `Delete` clears.
+- **Name box and formula bar**: the active cell's address and its text (the formula). Type `B12` or `A1:C5` in the name box and press `Enter` (or `Ctrl+G`) to go there.
+- **Formulas** start with `=`: `+ - * / ^ & %`, comparisons (`= <> < > <= >=`), cells (`A1`, `$A$1`), ranges (`A1:B5`, `B:B`). Clicking a cell while typing a formula puts its address in. About 60 functions: SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTIF, SUMIF, AVERAGEIF, IF, IFERROR, AND, OR, NOT, ROUND(UP/DOWN), INT, ABS, SQRT, POWER, MOD, MEDIAN, STDEV, LEN, LEFT, RIGHT, MID, UPPER, LOWER, PROPER, TRIM, CONCAT, TEXTJOIN, SUBSTITUTE, FIND, SEARCH, TEXT, VALUE, VLOOKUP, HLOOKUP, INDEX, MATCH, TODAY, NOW, DATE, YEAR, MONTH, DAY … Errors show as `#DIV/0!` `#VALUE!` `#REF!` `#NAME?` `#N/A` `#CIRC!`.
+- **Copy and paste**: `Ctrl+C` / `Ctrl+X` / `Ctrl+V` work with Excel (tab-separated text). Formulas copied inside the grid get addresses that fit where they are pasted (`$` stays). One value pasted on several cells fills them all.
+- **Fill**: `Ctrl+D` down, `Ctrl+R` right. Dragging the **fill handle** at the bottom right of the selection continues a series (1, 2, 3 → 4, 5); formulas follow.
+- **AutoSum** `Alt+=` (the Σ button) adds the numbers above (or to the left) with `=SUM(…)`.
+- **Rows and columns**: insert above / below, left / right, delete (`Ctrl+Shift++`, `Ctrl+-`). Formula addresses move with them.
+- **Sort and filter**: sort by the active column ascending or descending (a header row is kept on top). The filter button (`Ctrl+Shift+L`) gives every column a condition — text (contains), `=value`, `>100`, `<>Seoul`; the right-click menu also has **Filter by value**.
+- **Find** `Ctrl+F` marks matching cells and `Enter` / `Shift+Enter` go to the next or previous one.
+- **Header row**: a first row of names stays on top in bold (a button turns it on or off). Drag a column edge to change its width, double-click it to fit the contents.
+- **Status line**: the delimiter and size, and for several selected cells the **average, count and sum**, as in Excel. Files with tens of thousands of rows stay quick: only the rows in view are drawn.
+
 ## 11. Spell checking and the user dictionary
 
 - **English** (Hunspell en_US) and **Korean** (Hunspell ko) dictionaries. Misspelled words get a red wavy underline and are listed under **Problems**. Code, addresses, tags and `CamelCase` names are not checked.
 - `F7` or the **ABC** toolbar button turns it on and off; **Tools › Spelling dictionaries** chooses English + Korean, English or Korean.
-- **Right-click** a marked word for suggestions and **Add to dictionary**.
+- **Right-click** a marked word for suggestions and **Add to dictionary**; right-click a word you added for **Remove from dictionary**.
+- **Settings › Spelling** lists every word you added: add one (`Enter`), find, or remove it (×). Spell checking is also in the **View** menu.
 - **Tools › User dictionary…** adds, finds and removes words, imports and exports them as a text file (one word per line), and clears the dictionary.
 
 ## 12. Tools

@@ -39,6 +39,8 @@ const app = {
   notify: (kind, text) => callMain('notify', kind, text),
   userWords: () => words,
   setUserDictionary(list) { words = addWords([], list); callMain('setUserDictionary', words); },
+  // The dictionary dialog opened from Settings is another window: what it stored is read back when it closes.
+  reloadUserWords() { words = loadUserDictionary(globalThis.localStorage); },
   version: () => spec.params?.version ?? '',
 };
 

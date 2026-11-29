@@ -3,6 +3,7 @@
 import './styles.css';
 import './editor.css';
 import './panels.css';
+import './sheet.css';
 import './settings.css';
 import { loadSettings } from './domain/settings.js';
 import { setLanguage } from './i18n.js';

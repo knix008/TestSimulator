@@ -8,6 +8,7 @@ export const ANIMATION_INTERVALS = [0, 15, 30, 60, 120, 300];
 export const ANIMATIONS = [
   'aurora', 'waves', 'particles', 'constellation', 'bubbles', 'gridflow', 'flowchart', 'starfield', 'rain', 'snow',
   'fireflies', 'ripples', 'coderain', 'hexagons', 'orbits', 'lava', 'spiral', 'confetti', 'nodes', 'ribbons',
+  'fireworks', 'petals', 'clouds', 'lanterns',
 ];
 export const VIEW_MODES = ['editor', 'split', 'preview', 'wysiwyg'];
 export const LEFT_TABS = ['explorer', 'outline', 'documents'];

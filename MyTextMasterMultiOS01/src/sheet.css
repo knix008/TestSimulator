@@ -1,0 +1,76 @@
+/* The CSV grid view (ui/sheet.js): a spreadsheet over the document's text. */
+
+/* editor | splitter | preview | grid — in grid mode only the grid takes room (WYSIWYG is hidden then) */
+#grid-pane { display: none; }
+#editor-area[data-mode="grid"] { grid-template-columns: 0 0 0 minmax(0, 1fr); }
+#editor-area[data-mode="grid"] #editor-pane, #editor-area[data-mode="grid"] #preview-pane, #editor-area[data-mode="grid"] > .splitter { visibility: hidden; }
+#editor-area[data-mode="grid"] #grid-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#sheet-host { flex: 1; min-height: 0; display: flex; }
+
+.sheet { --cell-line: color-mix(in srgb, var(--border) 85%, transparent); --head-bg: color-mix(in srgb, var(--panel) 70%, var(--surface)); --sel-bg: color-mix(in srgb, var(--accent) 14%, transparent);
+  flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--chart); color: var(--text); outline: none; }
+
+/* bar: name box | fx | formula | tools | find | text view */
+.sheet-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: var(--toolbar); border-bottom: 1px solid var(--hairline, var(--border)); min-width: 0; }
+.sheet-name { flex: none; width: 92px; height: 26px; padding: 0 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text); font: 600 12px/1 Consolas, "D2Coding", monospace; text-align: center; }
+.sheet-fx-label { flex: none; display: inline-grid; place-items: center; width: 22px; color: var(--accent); }
+.sheet-fx-label .icon { width: 16px; height: 16px; }
+.sheet-fx { flex: 1 1 160px; min-width: 80px; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text); font: 13px/1 Consolas, "D2Coding", "Malgun Gothic", monospace; }
+.sheet-name:focus, .sheet-fx:focus { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -1px; }
+.sheet-tools { flex: none; display: inline-flex; align-items: center; gap: 1px; }
+.sheet-tools .tool-button { width: 28px; height: 28px; }
+.sheet-tools .tool-button .icon, .sheet-bar > .tool-button .icon { width: 16px; height: 16px; }
+.sheet-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
+.sheet-find { flex: 0 1 200px; min-width: 110px; display: inline-flex; align-items: center; gap: 4px; }
+.sheet-find .search-box { flex: 1; margin: 0; min-width: 0; }
+.sheet-find .search-box input { min-width: 0; }
+.sheet-find-count { flex: none; font-size: 0.82em; min-width: 26px; }
+
+/* the grid */
+.sheet-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; scrollbar-width: thin; }
+.sheet-content { position: relative; width: max-content; min-width: 100%; }
+.sheet-table { table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.sheet-table th, .sheet-table td { height: 23px; padding: 0 6px; border-right: 1px solid var(--cell-line); border-bottom: 1px solid var(--cell-line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 23px; }
+.sheet-table thead th { position: sticky; z-index: 3; background: var(--head-bg); color: var(--muted); font-weight: 600; font-size: 12px; text-align: center; user-select: none; }
+.sheet-table thead .letters th { cursor: s-resize; }
+.sheet-table thead th.on, .sheet-table th.row-head.on { background: color-mix(in srgb, var(--accent) 22%, var(--head-bg)); color: var(--text); }
+.sheet-table thead th.filtered { color: var(--accent); }
+.sheet-table thead th .icon.tiny { width: 11px; height: 11px; margin-left: 3px; vertical-align: -1px; }
+.sheet-table .corner { left: 0; z-index: 5 !important; cursor: pointer !important; background: var(--head-bg); }
+.sheet-table .corner.on { background: color-mix(in srgb, var(--accent) 35%, var(--head-bg)); }
+.sheet-table th.row-head { position: sticky; left: 0; z-index: 2; background: var(--head-bg); color: var(--muted); font-weight: 500; font-size: 11.5px; text-align: center; cursor: e-resize; user-select: none; padding: 0 2px; }
+.sheet-table thead th.row-head { z-index: 4; }
+.col-resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 2; }
+.col-resize:hover { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.sheet-table td { cursor: cell; background: var(--chart); }
+.sheet-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-table td.bool { text-align: center; }
+.sheet-table td.err { text-align: center; color: #d64545; font-weight: 600; }
+.sheet-table td.formula:not(.err) { color: color-mix(in srgb, var(--text) 85%, var(--accent)); }
+.sheet-table td.sel { background: var(--sel-bg); }
+.sheet-table td.active { background: var(--chart); }
+.sheet-table td.match { box-shadow: inset 0 0 0 2px color-mix(in srgb, #f5b800 70%, transparent); background: color-mix(in srgb, #f5b800 16%, var(--chart)); }
+.sheet-table td.cut { outline: 1px dashed var(--accent); outline-offset: -3px; }
+/* the header row: names in bold, stays on top under the letters */
+.sheet-table .header-row td { position: sticky; z-index: 2; background: color-mix(in srgb, var(--accent) 7%, var(--head-bg)); color: var(--text); font-weight: 700; border-bottom: 2px solid color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.sheet-table .header-row td.sel { background: color-mix(in srgb, var(--accent) 20%, var(--head-bg)); }
+.sheet-table .filter-row th { padding: 2px 3px; height: 27px; background: var(--toolbar); }
+.sheet-table .filter-row input { width: 100%; height: 22px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 400; }
+.sheet-table tr.spacer td { padding: 0; border: 0; height: auto; background: transparent; }
+
+/* selection frame, fill handle and the cell input */
+.sheet-selection { position: absolute; z-index: 6; pointer-events: none; border: 2px solid var(--accent); box-sizing: border-box; }
+.sheet-fill { position: absolute; right: -5px; bottom: -5px; width: 8px; height: 8px; background: var(--accent); border: 1.5px solid var(--chart); pointer-events: auto; cursor: crosshair; }
+.sheet-input { position: absolute; z-index: 7; margin: 0; padding: 0 6px; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: transparent; font: 13px/23px inherit; font-family: inherit; white-space: pre; box-sizing: border-box; }
+.sheet-input:not(.editing), .sheet-input:not(.editing):focus, .sheet-input:not(.editing):focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }
+.sheet-input.editing { background: var(--chart); color: var(--text); caret-color: var(--accent); outline: 2px solid var(--accent); box-shadow: 0 4px 14px var(--shadow); z-index: 8; white-space: pre; line-height: 18px; padding-top: 2px; }
+.sheet-probe { position: absolute; visibility: hidden; white-space: pre; font-size: 13px; left: -9999px; top: 0; }
+
+/* status line: delimiter and size | average, count, sum of the selection */
+.sheet-status { flex: none; display: flex; align-items: center; gap: 10px; padding: 3px 10px; font-size: 12px; color: var(--muted); background: var(--toolbar); border-top: 1px solid var(--hairline, var(--border)); }
+.sheet-status .grow { flex: 1; }
+.sheet-stats b { color: var(--text); font-weight: 600; }
+.sheet-stats .sep { display: inline-block; width: 1px; height: 11px; margin: 0 10px; background: var(--border); vertical-align: -1px; }
+
+/* toolbar: the grid button takes the WYSIWYG button's place for CSV documents */
+#toolbar .tool-button[hidden] { display: none; }

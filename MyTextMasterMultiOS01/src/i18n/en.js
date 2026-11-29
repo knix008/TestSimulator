@@ -1,5 +1,6 @@
 // English. Same keys as ko.js (test/i18n.test.js).
 import extra from './en-extra.js';
+import sheet from './sheet-en.js';
 
 const base = {
   // menus
@@ -96,7 +97,7 @@ const base = {
   'animation.aurora': 'Aurora', 'animation.waves': 'Waves', 'animation.particles': 'Particles', 'animation.constellation': 'Constellation', 'animation.bubbles': 'Bubbles', 'animation.gridflow': 'Grid flow',
   'animation.flowchart': 'Flowchart', 'animation.starfield': 'Star field', 'animation.rain': 'Rain', 'animation.snow': 'Snow', 'animation.fireflies': 'Fireflies', 'animation.ripples': 'Ripples',
   'animation.coderain': 'Code rain', 'animation.hexagons': 'Hexagons', 'animation.orbits': 'Orbits', 'animation.lava': 'Lava lamp', 'animation.spiral': 'Spiral galaxy', 'animation.confetti': 'Confetti',
-  'animation.nodes': 'Node network', 'animation.ribbons': 'Ribbons',
+  'animation.nodes': 'Node network', 'animation.ribbons': 'Ribbons', 'animation.fireworks': 'Fireworks', 'animation.petals': 'Petals', 'animation.clouds': 'Clouds', 'animation.lanterns': 'Lanterns',
   // settings
   'settings.tab.general': 'General', 'settings.tab.appearance': 'Appearance', 'settings.tab.editor': 'Editor', 'settings.tab.preview': 'Preview', 'settings.tab.files': 'Files', 'settings.tab.start': 'Start page',
   'settings.language': 'Language', 'settings.defaultKind': 'New document kind', 'settings.defaultKindTip': 'What Ctrl+N and the + tab create', 'settings.theme': 'Theme',
@@ -138,4 +139,4 @@ const base = {
   'tour.done.title': 'All done', 'tour.done.text': "Now try it yourself. Help › User's guide (F1) and the tutorial document have the details; Help › Keyboard shortcuts lists every key.",
 };
 
-export default { ...base, ...extra };
+export default { ...base, ...extra, ...sheet };

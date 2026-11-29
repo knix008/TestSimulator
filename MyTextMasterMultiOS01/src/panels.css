@@ -18,6 +18,9 @@
 .panel-title { position: static; gap: 6px; padding: 4px 4px 4px 10px; min-height: 34px; background: var(--toolbar); }
 .panel-title > .icon { width: 16px; height: 16px; }
 .panel-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* styles.css stretches every span in .panel-header (flex: 1); in a panel title only the name may grow,
+   otherwise the tabs, the problem counts and the button labels spread across the bar. */
+.panel-title span:not(.panel-name) { flex: none; overflow: visible; }
 .panel-tabs { display: inline-flex; gap: 1px; flex: none; }
 .panel-tab { position: relative; display: inline-grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .panel-tab .icon { width: 15px; height: 15px; }
@@ -25,6 +28,19 @@
 .panel-tab.active { background: var(--soft-accent, var(--hover)); box-shadow: inset 0 -2px 0 var(--accent); }
 .panel-badge { position: absolute; top: -2px; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: var(--accent-text); font: 600 9px/14px system-ui, sans-serif; font-style: normal; text-align: center; }
 .panel-collapse { flex: none; }
+.panel-collapse .icon, .panel-rail-thin [data-panel-expand] .icon { width: 17px; height: 17px; }
+/* bottom panel: named tabs instead of a title */
+.panel-tabstrip { gap: 6px; padding: 0 4px 0 6px; align-items: stretch; }
+.panel-tabstrip > .panel-collapse, .panel-tabstrip > .small-button, .panel-tabstrip > .problem-counts { align-self: center; }
+.panel-tabs.labeled { gap: 2px; align-items: stretch; }
+.panel-tab.labeled { display: inline-flex; align-items: center; gap: 6px; width: auto; height: auto; min-height: 33px; padding: 0 12px; border-radius: 0; color: var(--muted); font-weight: 600; box-shadow: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.panel-tab.labeled .icon { width: 15px; height: 15px; }
+.panel-tab.labeled:hover { background: var(--hover); color: var(--text); }
+.panel-tab.labeled.active { background: var(--panel); color: var(--text); border-bottom-color: var(--accent); box-shadow: none; }
+.panel-count { min-width: 18px; height: 16px; padding: 0 5px; border-radius: 8px; background: color-mix(in srgb, var(--muted) 22%, transparent); color: var(--text); font: 600 10px/16px system-ui, sans-serif; font-style: normal; text-align: center; }
+.panel-tab.labeled.active .panel-count { background: var(--accent); color: var(--accent-text); }
+.panel-fill { flex: 1 !important; min-width: 0; }
+.problem-counts { margin-left: 4px; }
 .panel-rail-thin { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; background: var(--panel); height: 100%; }
 .panel-rail-thin .icon-button { position: relative; width: 28px; height: 28px; }
 .panel-rail-thin .icon-button .icon { width: 17px; height: 17px; }
@@ -193,6 +209,18 @@ body.splitting-v iframe { pointer-events: none; }
 .dict-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 6px; }
 .dict-row:hover { background: var(--hover); }
 .dict-list .panel-hint { grid-column: 1 / -1; }
+.dict-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dict-row .dict-remove { flex: none; width: 22px; height: 22px; }
+.dict-row .dict-remove .icon { width: 13px; height: 13px; color: #d64545; }
+/* Settings → Spelling: the user dictionary in place (a fixed-height list that scrolls; the window never does) */
+.settings-dict { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.settings-dict h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.95em; }
+.settings-dict h4 > .icon { width: 16px; height: 16px; color: var(--accent); }
+.settings-dict h4 .dict-count { font-weight: 400; font-size: 0.9em; }
+.settings-dict h4 .grow { flex: 1; }
+.settings-dict .dict-add .search-box { flex: 1.4; }
+.settings-dict .dict-add .dict-filter { flex: 1; }
+.settings-dict .dict-list { flex: none; height: 168px; }
 
 /* the resize marker: dots at the bottom right */
 .resize-grip svg { width: 13px; height: 13px; fill: currentColor; }

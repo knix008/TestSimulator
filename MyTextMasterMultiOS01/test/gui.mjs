@@ -42,7 +42,7 @@ check('start page shows the card board, 10 templates and 30 samples (10 per kind
   await fresh();
   const info = await page.eval(`return { cards: [...document.querySelectorAll('.start-card')].map((c) => c.dataset.card), templates: document.querySelectorAll('[data-start="template"]').length, samples: document.querySelectorAll('[data-start="sample"]').length, onStart: document.querySelector('#app').classList.contains('on-start') };`);
   expect(info.onStart, 'not on the start page');
-  expect(['hero', 'actions', 'recent', 'templates', 'samples', 'theme', 'background'].every((id) => info.cards.includes(id)), `cards: ${info.cards}`);
+  expect(['hero', 'actions', 'recent', 'templates', 'samples', 'background'].every((id) => info.cards.includes(id)) && !info.cards.includes('theme'), `cards: ${info.cards}`);
   expect(info.templates === 10, `templates ${info.templates}`);
   expect(info.samples === 30, `samples ${info.samples}`);
   const groups = await page.eval(`return [...document.querySelectorAll('[data-sample-group]')].map((g) => g.querySelectorAll('[data-start="sample"]').length);`);
@@ -58,8 +58,9 @@ check('start cards do not overlap and auto arrange keeps them apart', async () =
   expect(!overlap, `cards overlap: ${overlap}`);
 });
 
-check('a theme tile on the start page changes the theme', async () => {
-  await page.click('[data-start="pick-theme"][data-value="dracula"]');
+check('the start page has no theme card; the theme still changes (here from the app)', async () => {
+  expect(!(await page.eval(`return Boolean(document.querySelector('[data-start="pick-theme"], .start-card[data-card="theme"]'));`)), 'theme card still on the start page');
+  await app(`app.updateSettings({ theme: 'dracula' }); return 1;`);
   await wait(150);
   const theme = await page.eval(`return [document.documentElement.dataset.theme, document.documentElement.dataset.mode];`);
   expect(theme[0] === 'dracula' && theme[1] === 'dark', `theme ${theme}`);
@@ -307,15 +308,19 @@ check('language switch rebuilds the window in English and keeps the documents', 
 });
 
 check('every one of the 40 themes applies and keeps text readable', async () => {
-  // The theme ids from the start page's theme card.
-  const list = await app(`app.showStartPage(true); await new Promise((r) => setTimeout(r, 100)); return [...document.querySelectorAll('.st-theme-tile')].map((t) => t.dataset.value);`);
+  // The theme ids from the toolbar's theme drop-down (the start page has no theme card any more).
+  await page.click('#toolbar [data-command="themeMenu"]');
+  await page.waitFor(`document.querySelector('.theme-dropdown')`, 2000);
+  const list = await page.eval(`return [...document.querySelectorAll('.theme-dropdown [data-pick-theme]')].map((t) => t.dataset.pickTheme).filter((id) => id !== 'custom' && id !== 'system');`);
+  await page.key('Escape');
+  await wait(80);
   expect(list.length === 40, `themes ${list.length}`);
   for (const id of list) {
     await app(`app.updateSettings({ theme: ${JSON.stringify(id)} }, { quiet: true }); return true;`);
     const ok = await page.eval(`const s = getComputedStyle(document.documentElement); return Boolean(s.getPropertyValue('--text').trim() && s.getPropertyValue('--bg').trim());`);
     expect(ok, `theme ${id} has no colours`);
   }
-  await app(`app.updateSettings({ theme: 'light' }, { quiet: true }); app.showStartPage(false); return true;`);
+  await app(`app.updateSettings({ theme: 'light' }, { quiet: true }); return true;`);
 });
 
 check('toolbar is never cut off: the window minimum fits every button', async () => {
@@ -387,7 +392,8 @@ check('side and bottom panels collapse and expand from the toolbar and their tit
   await page.click('#toolbar [data-command="bottomPanel"]');
   await page.click('#toolbar [data-command="rightPanel"]');
   await wait(100);
-  for (const side of ['left', 'right', 'bottom']) expect(await page.eval(`return Boolean(document.querySelector('[data-panel-head="${side}"] .panel-name') && document.querySelector('[data-panel-head="${side}"] .icon') && document.querySelector('[data-panel-collapse="${side}"]'));`), `${side} title bar incomplete`);
+  expect(await page.eval(`const tabs = [...document.querySelectorAll('[data-panel-head="bottom"] .panel-tab.labeled .panel-tab-label')].map((e) => e.textContent.trim()); return tabs.length === 2 && tabs.every(Boolean) && Boolean(document.querySelector('[data-panel-collapse="bottom"]')) && !document.querySelector('[data-panel-head="bottom"] .panel-name');`), 'bottom panel title bar is not a row of named tabs');
+  for (const side of ['left', 'right']) expect(await page.eval(`return Boolean(document.querySelector('[data-panel-head="${side}"] .panel-name') && document.querySelector('[data-panel-head="${side}"] .icon') && document.querySelector('[data-panel-collapse="${side}"]'));`), `${side} title bar incomplete`);
   await shot('09-panels');
 });
 
@@ -662,6 +668,363 @@ check('print window: page setup in one aligned column, a preview with pages, ori
 
 check('the resize marker at the bottom right is made of dots', async () => {
   expect((await page.eval(`return document.querySelectorAll('.resize-grip svg circle').length;`)) === 6, 'no dotted resize marker');
+});
+
+// ───────────────────────── panels, view menu, dictionary, start page (2026-11-30)
+
+const rect = (selector) => page.eval(`const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };`);
+
+check('bottom panel: Problems and Log are named tabs on the left, controls on the right, nothing stretched', async () => {
+  await app(`await app.newDocument('markdown', '# A\\n'); app.updateSettings({ bottomOpen: true, bottomTab: 'problems' }); return true;`);
+  await wait(150);
+  const head = await rect('[data-panel-head="bottom"]');
+  const tabs = await page.eval(`return [...document.querySelectorAll('[data-panel-head="bottom"] .panel-tab.labeled')].map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.panelTab, label: b.querySelector('.panel-tab-label')?.textContent.trim(), left: r.left, width: r.width, active: b.classList.contains('active') }; });`);
+  expect(tabs.length === 2 && tabs[0].id === 'bottom:problems' && tabs[1].id === 'bottom:log', `tabs ${JSON.stringify(tabs)}`);
+  expect(tabs.every((tab) => tab.label && tab.width < 200), 'tabs need a name and their own width');
+  expect(tabs[0].left - head.left < 20, 'tabs do not start at the left');
+  expect(tabs[0].active && !tabs[1].active, 'Problems is not the open tab');
+  const counts = await rect('[data-panel-head="bottom"] .problem-counts');
+  const collapse = await rect('[data-panel-collapse="bottom"]');
+  expect(counts.width < 160 && head.right - counts.right < 60, `problem counts not at the right: ${JSON.stringify(counts)}`);
+  expect(head.right - collapse.right < 12, 'collapse button is not the last on the right');
+  await page.click('[data-panel-tab="bottom:log"]');
+  await wait(100);
+  const clear = await rect('[data-panel-head="bottom"] [data-log="clear"]');
+  expect(clear && clear.width < 200 && head.right - clear.right < 60, 'log clear button is stretched or not at the right');
+  expect(await page.eval(`return document.querySelector('[data-panel-tab="bottom:log"]').classList.contains('active') && Boolean(document.querySelector('[data-panel-tab="bottom:log"] .panel-count'));`), 'log tab not active or without its count');
+  await shot('20-bottom-tabs');
+});
+
+check('panels collapse and expand with the window-and-arrow buttons, not chevrons', async () => {
+  await app(`app.updateSettings({ leftOpen: true, rightOpen: true, bottomOpen: true }); return true;`);
+  await wait(100);
+  const icons = await page.eval(`return ['left', 'right', 'bottom'].map((side) => document.querySelector('[data-panel-collapse="' + side + '"] svg')?.dataset.icon);`);
+  expect(icons.join() === 'panelArrowCollapseLeft,panelArrowCollapseRight,panelArrowCollapseDown', `collapse icons ${icons}`);
+  await page.click('[data-panel-collapse="left"]');
+  await page.click('[data-panel-collapse="right"]');
+  await wait(100);
+  const expand = await page.eval(`return ['left', 'right'].map((side) => document.querySelector('[data-panel-expand="' + side + '"] svg')?.dataset.icon);`);
+  expect(expand.join() === 'panelArrowExpandLeft,panelArrowExpandRight', `expand icons ${expand}`);
+  await page.click('[data-panel-expand="left"]');
+  await page.click('[data-panel-expand="right"]');
+  await wait(100);
+  expect(await app(`return app.settings().leftOpen && app.settings().rightOpen;`), 'panels did not expand');
+});
+
+check('word wrap and spell check: toolbar buttons and View menu items that toggle', async () => {
+  await app(`await app.newDocument('markdown', 'text\\n'); app.updateSettings({ wordWrap: true, spellCheck: true }); return true;`);
+  for (const id of ['wordWrap', 'spellCheck']) expect(await page.eval(`return Boolean(document.querySelector('#toolbar [data-command="${id}"]'));`), `${id} not on the toolbar`);
+  const wrapped = () => page.eval(`return document.querySelector('#editor-host .cm-content').classList.contains('cm-lineWrapping');`);
+  await page.click('#toolbar [data-command="wordWrap"]');
+  await wait(100);
+  expect(!(await wrapped()), 'toolbar did not turn word wrap off');
+  await page.click('#toolbar [data-command="wordWrap"]');
+  await wait(100);
+  expect(await wrapped(), 'toolbar did not turn word wrap on');
+  // The View menu: both items are there, checked, and in that order.
+  await page.click('[data-menu="view"]');
+  await wait(150);
+  const items = await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item')].map((b) => [b.querySelector('.menu-label')?.textContent.trim(), b.getAttribute('aria-checked'), b.querySelector('.menu-icon svg')?.dataset.icon]);`);
+  const wrap = items.findIndex((item) => item[2] === 'wrap');
+  const spell = items.findIndex((item) => item[2] === 'spellCheck');
+  expect(wrap >= 0 && items[wrap][1] === 'true', `word wrap missing from the View menu: ${JSON.stringify(items.map((i) => i[0]))}`);
+  expect(spell === wrap + 1 && items[spell][1] === 'true', 'spell check is not right after word wrap in the View menu');
+  await page.eval(`[...document.querySelectorAll('.menu-layer .menu-item')][${spell}].click(); return 1;`);
+  await wait(100);
+  expect(!(await app(`return app.settings().spellCheck;`)), 'View menu did not turn spell check off');
+  await app(`app.updateSettings({ spellCheck: true }); return true;`);
+});
+
+check('settings → Spelling lists the added words; add with Enter (dialog stays), remove with ×', async () => {
+  await app(`app.setUserDictionary(['Alpha', 'Beta']); app.run('settings'); return true;`);
+  await page.waitFor(`document.querySelector('[data-dialog="settings"]')`, 2000);
+  await page.click('[data-settings-tab="spelling"]');
+  await wait(100);
+  const rows = () => page.eval(`return [...document.querySelectorAll('.settings-dict .dict-row > span')].map((e) => e.textContent);`);
+  expect((await rows()).join() === 'Alpha,Beta', 'added words not listed');
+  await page.click('.settings-dict [data-dict-word]');
+  await page.type('Gamma, 감마');
+  await page.key('Enter', { code: 'Enter' });
+  await wait(150);
+  expect(await page.eval(`return Boolean(document.querySelector('[data-dialog="settings"]'));`), 'Enter closed the settings');
+  const words = await app(`return [...app.userWords()].sort().join();`);
+  expect(words === 'Alpha,Beta,Gamma,감마', `words ${words}`);
+  expect((await rows()).includes('감마'), 'new word not shown');
+  await page.click('.settings-dict [data-dict-remove="Beta"]');
+  await wait(100);
+  expect(!(await app(`return app.userWords().includes('Beta');`)) && !(await rows()).includes('Beta'), 'Beta was not removed');
+  await page.click('.settings-dict [data-dict-filter]');
+  await page.type('gam');
+  await wait(100);
+  expect((await rows()).join() === 'Gamma', `filter: ${await rows()}`);
+  expect(await page.eval(`const p = document.querySelector('.settings-pane'); return p.scrollHeight <= p.clientHeight + 1;`), 'the Spelling tab scrolls');
+  await shot('21-settings-dictionary');
+  await page.key('Escape');
+  await wait(100);
+  await app(`app.setUserDictionary([]); return true;`);
+});
+
+check('right-click a word from the user dictionary: "Remove from dictionary"', async () => {
+  await app(`app.updateSettings({ spellCheck: true, spellLanguages: 'both' }); app.setUserDictionary(['Zorblax']); await app.newDocument('markdown', 'Hello Zorblax world\\n'); return true;`);
+  await wait(300);
+  await page.eval(`const v = window.__mytextmaster.editor().view; const pos = v.state.doc.toString().indexOf('Zorblax') + 2; const c = v.coordsAtPos(pos); v.contentDOM.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: c.left + 1, clientY: (c.top + c.bottom) / 2, button: 2 })); return 1;`);
+  await page.waitFor(`document.querySelector('.menu-layer .menu-item')`, 3000);
+  const removed = await page.eval(`const b = [...document.querySelectorAll('.menu-layer .menu-item')].find((e) => e.querySelector('[data-icon="dictionaryRemove"]')); if (!b) return false; b.click(); return true;`);
+  expect(removed, 'no "remove from dictionary" item');
+  await wait(100);
+  expect((await app(`return app.userWords().length;`)) === 0, 'word still in the dictionary');
+});
+
+check('start page: no theme card, the name card is fixed and left-aligned, the top row lines up, backgrounds fill rows', async () => {
+  await app(`app.showStartPage(true); return true;`);
+  await wait(300);
+  expect(!(await page.eval(`return Boolean(document.querySelector('.start-card[data-card="theme"], [data-start="pick-theme"]'));`)), 'theme card still shown');
+  expect(!(await page.eval(`return Boolean(document.querySelector('.start-card-hero [data-card-handle], .start-card-hero [data-card-resize]'));`)), 'name card has a move or resize marker');
+  const hero = await rect('.start-card-hero');
+  const logo = await rect('.start-card-hero .start-icon');
+  const actions = await rect('.start-card-hero .start-hero-actions');
+  expect(logo.left - hero.left < 50, `name card content is not at the left (${Math.round(logo.left - hero.left)} px)`);
+  expect(hero.right - actions.right < 50, `name card buttons are not at the right (${Math.round(hero.right - actions.right)} px)`);
+  const board = await rect('.start-board');
+  expect(Math.abs(hero.top - board.top) < 2 && Math.abs(hero.width - board.width) < 2, 'name card is not the full-width first card');
+  const tools = await page.eval(`return [...document.querySelectorAll('.start-tools > *')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; });`);
+  expect(tools.length === 3 && tools.every(([top, height]) => top === tools[0][0] && height === tools[0][1]), `top row not aligned: ${JSON.stringify(tools)}`);
+  const grid = await page.eval(`const g = document.querySelector('.start-card-background .bg-grid'); return [g.children.length, getComputedStyle(g).gridTemplateColumns.split(' ').length];`);
+  expect(grid[0] === 24 && grid[0] % grid[1] === 0, `backgrounds ${grid[0]} in ${grid[1]} columns leave a part row`);
+  await app(`app.showStartPage(false); return true;`);
+});
+
+// ───────────────────────── CSV grid (Excel-like view of .csv / .tsv)
+
+const CSV_TEXT = 'item,qty,price\napple,3,1.5\npear,2,2\nplum,7,0.5\n';
+async function openCsv(text = CSV_TEXT, name = 'grid-test.csv') {
+  await app(`app.updateSettings({ bottomOpen: false }); await app.newDocument('text', ${JSON.stringify(text)}, ${JSON.stringify(name)}); return true;`);
+  await page.waitFor(`document.querySelector('#editor-area')?.dataset.mode === 'grid' && document.querySelector('.sheet-table td')`, 3000);
+  await wait(100);
+}
+// Row 0 is in the header when the first row is a header, else an ordinary body row.
+const rowEl = (r) => `(${r} === 0 && document.querySelector('.sheet-table .header-row')) || document.querySelector('.sheet-table tr[data-row="${r}"]')`;
+const cellText = (r, c) => page.eval(`const tr = ${rowEl(r)}; return tr?.querySelector('td[data-c="${c}"]')?.textContent ?? null;`);
+async function clickCell(r, c, options = {}) {
+  const at = await page.eval(`const tr = ${rowEl(r)}; const td = tr.querySelector('td[data-c="${c}"]'); const b = td.getBoundingClientRect(); return [b.left + 8, b.top + b.height / 2];`);
+  await page.mouse(at[0], at[1], options);
+  await wait(60);
+}
+const csv = () => editorText();
+const typeCell = async (text) => { await page.type(text); await page.key('Enter', { code: 'Enter' }); await wait(80); };
+
+check('CSV grid: a .csv opens as a sheet with letters, row numbers, a header row and the name box', async () => {
+  await openCsv();
+  const info = await page.eval(`return { letters: [...document.querySelectorAll('.sheet-table .letters th.col-head')].slice(0, 3).map((t) => t.textContent.trim()), header: [...document.querySelectorAll('.sheet-table .header-row td')].slice(0, 3).map((t) => t.textContent), rows: [...document.querySelectorAll('.sheet-table tbody tr[data-row] th')].slice(0, 3).map((t) => t.textContent), name: document.querySelector('.sheet-name').value, num: document.querySelector('.sheet-table tr[data-row="1"] td[data-c="1"]').classList.contains('num') };`);
+  expect(info.letters.join() === 'A,B,C', `letters ${info.letters}`);
+  expect(info.header.join() === 'item,qty,price', `header ${info.header}`);
+  expect(info.rows.join() === '2,3,4', `row numbers ${info.rows}`);
+  expect(info.name === 'A2', `name box ${info.name}`);
+  expect(info.num, 'numbers are not right-aligned');
+  expect(await page.eval(`return Boolean(document.querySelector('#toolbar [data-command="viewGrid"].active'));`), 'grid toolbar button not on');
+  await shot('30-csv-grid');
+});
+
+check('CSV grid: typing edits cells (Korean too), formulas compute, Enter moves down, the CSV text follows, undo works', async () => {
+  await openCsv();
+  await clickCell(1, 3);
+  await typeCell('=B2*C2');
+  await typeCell('한글');
+  await page.key('Escape');
+  expect((await cellText(1, 3)) === '4.5', `D2 ${await cellText(1, 3)}`);
+  expect((await cellText(2, 3)) === '한글', 'Korean value not entered');
+  expect((await page.eval(`return document.querySelector('.sheet-name').value;`)) === 'D4', 'Enter did not move down');
+  const text = await csv();
+  expect(text.split('\n')[1] === 'apple,3,1.5,=B2*C2' && text.split('\n')[2] === 'pear,2,2,한글', `csv ${JSON.stringify(text)}`);
+  // F2 edits the cell's text; the formula bar shows it.
+  await clickCell(1, 3);
+  expect((await page.eval(`return document.querySelector('.sheet-fx').value;`)) === '=B2*C2', 'formula bar does not show the formula');
+  await page.key('F2', { code: 'F2' });
+  await page.type('+1');
+  await page.key('Enter', { code: 'Enter' });
+  await wait(80);
+  expect((await cellText(1, 3)) === '5.5', `F2 edit ${await cellText(1, 3)}`);
+  await page.key('z', { ctrl: true, code: 'KeyZ' });
+  await wait(150);
+  expect((await csv()).split('\n')[1] === 'apple,3,1.5,=B2*C2', 'Ctrl+Z did not undo the cell');
+  // Delete clears the selection.
+  await clickCell(2, 3);
+  await page.key('Delete', { code: 'Delete' });
+  await wait(80);
+  // Column D is still used (D2), so the row keeps its field, as Excel writes CSV.
+  expect((await csv()).split('\n')[2] === 'pear,2,2,', `Delete: ${(await csv()).split('\n')[2]}`);
+  expect((await cellText(2, 3)) === '', 'D3 not cleared');
+});
+
+check('CSV grid: paste from Excel (tab-separated) and copy back; one value fills a selection', async () => {
+  await openCsv();
+  await clickCell(1, 0);
+  const paste = (text) => page.eval(`const dt = new DataTransfer(); dt.setData('text/plain', ${JSON.stringify(text)}); document.querySelector('.sheet-input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return 1;`);
+  await paste('kiwi\t9\t3\r\nlime\t4\t1\r\n');
+  await wait(100);
+  const lines = (await csv()).split('\n');
+  expect(lines[1] === 'kiwi,9,3' && lines[2] === 'lime,4,1', `paste: ${lines.slice(1, 3)}`);
+  // Copy B2:C3 as tab-separated text (what Excel reads).
+  await clickCell(1, 1);
+  await clickCell(2, 2, {});
+  await page.eval(`return 1;`);
+  await page.key('ArrowLeft', { shift: false, code: 'ArrowLeft' });
+  await page.key('ArrowUp', { code: 'ArrowUp' });
+  await page.key('ArrowDown', { shift: true, code: 'ArrowDown' });
+  await page.key('ArrowRight', { shift: true, code: 'ArrowRight' });
+  const copied = await page.eval(`const dt = new DataTransfer(); document.querySelector('.sheet-input').dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true })); return dt.getData('text/plain');`);
+  expect(copied === '9\t3\r\n4\t1', `copied ${JSON.stringify(copied)}`);
+  expect((await page.eval(`return document.querySelector('.sheet-stats').textContent;`)).includes('17'), 'status bar has no sum of the selection');
+  await paste('0');
+  await wait(100);
+  expect((await csv()).split('\n').slice(1, 3).join('|') === 'kiwi,0,0|lime,0,0', `fill selection: ${(await csv()).split('\n').slice(1, 3)}`);
+});
+
+check('CSV grid: Ctrl+D fills down with formulas following, the fill handle continues a series, AutoSum adds =SUM', async () => {
+  await openCsv('n,sq\n1,=A2*A2\n2,\n3,\n');
+  await clickCell(1, 1);
+  await page.key('ArrowDown', { shift: true, code: 'ArrowDown' });
+  await page.key('ArrowDown', { shift: true, code: 'ArrowDown' });
+  await page.key('d', { ctrl: true, code: 'KeyD' });
+  await wait(100);
+  expect((await csv()).split('\n').slice(1).join('|') === '1,=A2*A2|2,=A3*A3|3,=A4*A4|', `fill down: ${await csv()}`);
+  expect((await cellText(3, 1)) === '9', 'filled formula not computed');
+  // Fill handle: A2:A4 (1,2,3) dragged two rows further gives 4, 5.
+  await clickCell(1, 0);
+  await page.key('ArrowDown', { shift: true, code: 'ArrowDown' });
+  await page.key('ArrowDown', { shift: true, code: 'ArrowDown' });
+  const handle = await page.eval(`const b = document.querySelector('.sheet-fill').getBoundingClientRect(); return [b.left + 3, b.top + 3];`);
+  const target = await page.eval(`const b = document.querySelector('.sheet-table tr[data-row="5"] td[data-c="0"]').getBoundingClientRect(); return [b.left + 10, b.top + 10];`);
+  await page.eval(`return 1;`);
+  await page.drag?.(handle, target);
+  if (!page.drag) {
+    await page.eval(`const h = document.querySelector('.sheet-fill'); h.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: ${handle[0]}, clientY: ${handle[1]} })); window.dispatchEvent(new MouseEvent('mousemove', { clientX: ${target[0]}, clientY: ${target[1]} })); window.dispatchEvent(new MouseEvent('mouseup', { clientX: ${target[0]}, clientY: ${target[1]} })); return 1;`);
+  }
+  await wait(120);
+  const filled = (await csv()).split('\n').slice(4, 6);
+  expect(filled[0].startsWith('4') && filled[1].startsWith('5'), `fill handle: ${filled}`);
+  // AutoSum under the numbers.
+  await clickCell(6, 0);
+  await page.key('=', { alt: true, code: 'Equal' });
+  await wait(100);
+  expect((await csv()).split('\n')[6] === '=SUM(A2:A6),', `AutoSum: ${(await csv()).split('\n')[6]}`);
+  expect((await cellText(6, 0)) === '15', `sum ${await cellText(6, 0)}`);
+});
+
+check('CSV grid: inserting and deleting rows and columns moves formula references; sorting keeps the header', async () => {
+  await openCsv('name,score\nkim,30\nlee,10\npark,20\ntotal,=SUM(B2:B4)\n');
+  await clickCell(2, 0);
+  await page.click('[data-sheet="insertRow"]');
+  await wait(100);
+  let lines = (await csv()).split('\n');
+  expect([',', ''].includes(lines[2]) && lines[3] === 'lee,10' && lines[5] === 'total,=SUM(B2:B5)', `insert row: ${JSON.stringify(lines)}`);
+  await page.click('[data-sheet="deleteRow"]');
+  await wait(100);
+  lines = (await csv()).split('\n');
+  expect(lines[2] === 'lee,10' && lines[4] === 'total,=SUM(B2:B4)', `delete row: ${JSON.stringify(lines)}`);
+  await clickCell(1, 1);
+  await page.click('[data-sheet="insertCol"]');
+  await wait(100);
+  lines = (await csv()).split('\n');
+  expect(lines[0] === 'name,,score' && lines[4] === 'total,,=SUM(C2:C4)', `insert column: ${JSON.stringify(lines)}`);
+  await page.click('[data-sheet="deleteCol"]');
+  await wait(100);
+  expect((await csv()).split('\n')[4] === 'total,=SUM(B2:B4)', 'delete column did not move the reference back');
+  // Sort the three scores (rows 2–4) descending: the header and the total row stay in their place relative to the data.
+  await app(`await app.newDocument('text', 'name,score\\nkim,30\\nlee,10\\npark,20\\n', 'sort.csv'); return true;`);
+  await page.waitFor(`document.querySelector('#editor-area').dataset.mode === 'grid'`, 2000);
+  await wait(80);
+  await clickCell(1, 1);
+  await page.click('[data-sheet="sortDesc"]');
+  await wait(100);
+  expect((await csv()) === 'name,score\nkim,30\npark,20\nlee,10\n', `sort: ${JSON.stringify(await csv())}`);
+  await page.click('[data-sheet="sortAsc"]');
+  await wait(100);
+  expect((await csv()).split('\n')[1] === 'lee,10', 'ascending sort');
+});
+
+check('CSV grid: filters hide rows, find jumps to matches, the header toggle and text view', async () => {
+  await openCsv('city,sales\nSeoul,120\nBusan,80\nSeoul,40\nDaegu,200\n');
+  await page.click('[data-sheet="filter"]');
+  await wait(80);
+  await page.click('[data-filter="0"]');
+  await page.type('seoul');
+  await wait(150);
+  const shown = await page.eval(`return [...document.querySelectorAll('.sheet-table tbody tr[data-row]')].filter((tr) => Number(tr.dataset.row) <= 4).map((tr) => tr.dataset.row).join();`);
+  expect(shown === '1,3', `filter rows ${shown}`);
+  expect((await page.eval(`return document.querySelector('.sheet-info').textContent;`)).match(/2/), 'hidden rows not reported');
+  await page.eval(`const f = document.querySelector('[data-filter="0"]'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  await page.eval(`const f = document.querySelector('[data-filter="1"]'); f.value = '>=100'; f.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  await wait(120);
+  const big = await page.eval(`return [...document.querySelectorAll('.sheet-table tbody tr[data-row]')].filter((tr) => Number(tr.dataset.row) <= 4).map((tr) => tr.dataset.row).join();`);
+  expect(big === '1,4', `number filter rows ${big}`);
+  await page.click('[data-sheet="filter"]');
+  await wait(80);
+  // Find
+  await clickCell(1, 0);
+  await page.key('f', { ctrl: true, code: 'KeyF' });
+  expect(await page.eval(`return document.activeElement === document.querySelector('.sheet-find-input');`), 'Ctrl+F did not go to the grid find box');
+  await page.type('daegu');
+  await page.key('Enter', { code: 'Enter' });
+  await wait(80);
+  expect((await page.eval(`return document.querySelector('.sheet-name').value;`)) === 'A5', 'find did not select the match');
+  // Header off: row 1 becomes an ordinary row in the body.
+  await page.click('[data-sheet="header"]');
+  await wait(80);
+  expect(!(await page.eval(`return Boolean(document.querySelector('.sheet-table .header-row'));`)) && (await cellText(0, 0)) === 'city', 'header toggle');
+  await page.click('[data-sheet="header"]');
+  // Text view and back (View menu / Ctrl+Shift+G)
+  await page.click('[data-sheet="textView"]');
+  await wait(150);
+  expect((await page.eval(`return document.querySelector('#editor-area').dataset.mode;`)) === 'editor', 'text view');
+  await page.key('G', { ctrl: true, shift: true, code: 'KeyG' });
+  await wait(150);
+  expect((await page.eval(`return document.querySelector('#editor-area').dataset.mode;`)) === 'grid', 'Ctrl+Shift+G back to the grid');
+  await shot('31-csv-filter');
+});
+
+check('CSV grid: formulas typed in lower case are written like Excel (capitals, closed parentheses), clicking a cell adds its reference', async () => {
+  await openCsv('a,b\n1,2\n3,4\n');
+  await clickCell(3, 0);
+  await page.type('=sum(a2:a3');
+  await page.key('Enter', { code: 'Enter' });
+  await wait(80);
+  expect((await csv()).split('\n')[3] === '=SUM(A2:A3),', `formula: ${(await csv()).split('\n')[3]}`);
+  expect((await cellText(3, 0)) === '4', 'formula value');
+  // Typing "=" then clicking B2 and B3 builds =B2+B3 like Excel's point mode.
+  await clickCell(3, 1);
+  await page.type('=');
+  await clickCell(1, 1);
+  await page.type('+');
+  await clickCell(2, 1);
+  await page.key('Enter', { code: 'Enter' });
+  await wait(80);
+  expect((await csv()).split('\n')[3] === '=SUM(A2:A3),=B2+B3', `point mode: ${(await csv()).split('\n')[3]}`);
+  expect((await cellText(3, 1)) === '6', 'point mode value');
+});
+
+check('CSV grid: right-click menu, column width by dragging, and a large file stays fast', async () => {
+  await openCsv();
+  // A right press selects the cell (the cells are drawn again), then the menu opens on the cell now there.
+  await page.eval(`const cell = () => document.querySelector('.sheet-table tr[data-row="2"] td[data-c="1"]'); const b = cell().getBoundingClientRect(); cell().dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 2, clientX: b.left + 5, clientY: b.top + 5 })); cell().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: b.left + 5, clientY: b.top + 5 })); return 1;`);
+  await page.waitFor(`document.querySelector('.menu-layer .menu-item')`, 2000);
+  const items = await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item [data-icon]')].map((i) => i.dataset.icon);`);
+  for (const glyph of ['rowInsert', 'rowDelete', 'colInsert', 'colDelete', 'sortAsc', 'filter', 'autoSum']) expect(items.includes(glyph), `context menu misses ${glyph}`);
+  await page.key('Escape');
+  const before = await page.eval(`return document.querySelector('.sheet-table col:nth-child(3)').style.width;`);
+  await page.eval(`const h = document.querySelector('[data-resize="1"]'); const b = h.getBoundingClientRect(); h.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: b.left + 2, clientY: b.top + 4 })); window.dispatchEvent(new MouseEvent('mousemove', { clientX: b.left + 82, clientY: b.top + 4 })); window.dispatchEvent(new MouseEvent('mouseup', {})); return 1;`);
+  await wait(80);
+  const after = await page.eval(`return document.querySelector('.sheet-table col:nth-child(3)').style.width;`);
+  expect(parseFloat(after) - parseFloat(before) >= 70, `column width ${before} → ${after}`);
+  // 20 000 rows: only the rows in view are in the page, and moving to the end is quick.
+  const big = 'id,value\n' + Array.from({ length: 20000 }, (_, i) => `${i + 1},${(i * 7) % 101}`).join('\n') + '\n';
+  const started = Date.now();
+  await openCsv(big, 'big.csv');
+  expect((await page.eval(`return document.querySelectorAll('.sheet-table tbody tr[data-row]').length;`)) < 200, 'every row was put in the page');
+  await page.key('ArrowDown', { ctrl: true, code: 'ArrowDown' });
+  await wait(120);
+  expect((await page.eval(`return document.querySelector('.sheet-name').value;`)) === 'A20001', `Ctrl+Down: ${await page.eval(`return document.querySelector('.sheet-name').value;`)}`);
+  expect(Date.now() - started < 4000, `large file took ${Date.now() - started} ms`);
 });
 
 // ───────────────────────── run

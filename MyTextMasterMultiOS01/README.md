@@ -26,6 +26,9 @@ npm run dev        # 웹 (http://localhost:1472)
 npm test           # 단위 + Rust + GUI(헤드리스 Edge/Chrome) 검사
 npm run samples    # src/domain/samples*.js → samples/
 npm run build:icons
+npm run clean      # dist·src-tauri/target·gen·release·test-results·캐시·루트 설치 파일 삭제
+npm run clean:all  # 위 + node_modules (다음에 npm install)
+npm run clean -- --dry-run   # 지울 목록만 보기
 ```
 
 ## 설치 파일

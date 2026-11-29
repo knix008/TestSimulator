@@ -1,0 +1,1227 @@
+// The grid view of CSV / TSV documents, like a spreadsheet: column letters and row numbers, a name
+// box and formula bar, cell selection with the mouse and keys, editing in the cell (IME friendly),
+// formulas (domain/formula.js), copy / cut / paste with Excel, fill down / right and the fill
+// handle, AutoSum, inserting and deleting rows and columns, sorting, filters, find, a header row
+// that stays on top, column widths (drag or double-click to fit) and the selection's sum / average /
+// count. Every change is written back to the document's text (hooks.onChange), so saving, undo and
+// the text view all work on the same CSV.
+import { cellName, clipboardRows, columnName, parseTable, rowsToClipboard, tableText } from '../domain/csv.js';
+import { createEvaluator, displayValue, isError, isFormula, literalValue, moveReferences, shiftFormula, FUNCTION_NAMES } from '../domain/formula.js';
+import { escapeHtml } from './dom.js';
+import { icon } from '../icons.js';
+
+const ROW_H = 24;
+const HEAD_W = 52;
+const MIN_W = 36;
+const DEFAULT_W = 96;
+const EXTRA_ROWS = 30;
+const EXTRA_COLS = 6;
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** Buttons of the sheet bar: [id, icon, label key, shortcut]. */
+const BAR = [
+  ['header', 'headerRow', 'sheet.header'],
+  'sep',
+  ['sortAsc', 'sortAsc', 'sheet.sortAsc'],
+  ['sortDesc', 'sortDesc', 'sheet.sortDesc'],
+  ['filter', 'filter', 'sheet.filter', 'Ctrl+Shift+L'],
+  'sep',
+  ['insertRow', 'rowInsert', 'sheet.insertRowAbove'],
+  ['deleteRow', 'rowDelete', 'sheet.deleteRows'],
+  ['insertCol', 'colInsert', 'sheet.insertColLeft'],
+  ['deleteCol', 'colDelete', 'sheet.deleteCols'],
+  'sep',
+  ['autoSum', 'autoSum', 'sheet.autoSum', 'Alt+='],
+  ['fillDown', 'fillDown', 'sheet.fillDown', 'Ctrl+D'],
+  ['fillRight', 'fillRight', 'sheet.fillRight', 'Ctrl+R'],
+  ['fit', 'fitWidth', 'sheet.fitColumns'],
+];
+
+export class SheetView {
+  /**
+   * hooks: onChange(text), t(key, params), menu(items, at), notify(kind, text), readOnly(),
+   * undo(), redo(), copyText(text), readClipboard(), onTextView(), onKey(event) (app shortcuts).
+   */
+  constructor(host, hooks) {
+    this.host = host;
+    this.hooks = hooks;
+    this.doc = null;
+    this.rows = [['']];
+    this.raw = new WeakMap();
+    this.delimiter = ',';
+    this.finalNewline = true;
+    this.lastText = null;
+    this.views = new WeakMap(); // per document: widths, selection, scroll, header, filters
+    this.editing = null; // { row, col, mode: 'enter' | 'edit', original }
+    this.clip = null; // the last copy inside the sheet: { text, raws, cut, r0, c0, r1, c1 }
+    this.found = null;
+    this.drag = null;
+    this.frame = 0;
+    this.build();
+  }
+
+  t(key, params) { return this.hooks.t(key, params); }
+
+  // ───────────────────────── DOM
+
+  build() {
+    const t = (key) => escapeHtml(this.t(key));
+    this.host.innerHTML = `<div class="sheet" tabindex="-1">
+      <div class="sheet-bar" role="toolbar" aria-label="${t('sheet.toolbar')}">
+        <input class="sheet-name" aria-label="${t('sheet.nameBox')}" title="${t('sheet.nameBoxTip')}" spellcheck="false" />
+        <span class="sheet-fx-label" title="${t('sheet.formulaBar')}">${icon('function')}</span>
+        <input class="sheet-fx" aria-label="${t('sheet.formulaBar')}" spellcheck="false" list="sheet-functions" />
+        <datalist id="sheet-functions">${FUNCTION_NAMES.map((name) => `<option value="=${name}("></option>`).join('')}</datalist>
+        <span class="sheet-tools">${BAR.map((b) => (b === 'sep' ? '<span class="sheet-sep"></span>' : `<button type="button" class="tool-button" data-sheet="${b[0]}" title="${escapeHtml(this.t(b[2]) + (b[3] ? ` (${b[3]})` : ''))}" aria-label="${t(b[2])}">${icon(b[1])}</button>`)).join('')}</span>
+        <span class="sheet-find"><span class="search-box">${icon('search')}<input class="sheet-find-input" placeholder="${t('sheet.find')}" aria-label="${t('sheet.find')}" spellcheck="false" /></span><span class="sheet-find-count muted"></span></span>
+        <button type="button" class="tool-button" data-sheet="textView" title="${t('sheet.textView')}" aria-label="${t('sheet.textView')}">${icon('txtFile')}</button>
+      </div>
+      <div class="sheet-scroll">
+        <div class="sheet-content">
+          <table class="sheet-table"><colgroup></colgroup><thead></thead><tbody></tbody></table>
+          <div class="sheet-selection" aria-hidden="true"><span class="sheet-fill" title="${t('sheet.fillHandle')}"></span></div>
+          <textarea class="sheet-input" rows="1" spellcheck="false" autocomplete="off" aria-label="${t('sheet.cell')}"></textarea>
+        </div>
+      </div>
+      <div class="sheet-status"><span class="sheet-info"></span><span class="grow"></span><span class="sheet-stats"></span></div>
+    </div>`;
+    const $ = (s) => this.host.querySelector(s);
+    this.root = $('.sheet');
+    this.scroller = $('.sheet-scroll');
+    this.content = $('.sheet-content');
+    this.table = $('.sheet-table');
+    this.colgroup = $('colgroup');
+    this.thead = $('thead');
+    this.tbody = $('tbody');
+    this.input = $('.sheet-input');
+    this.nameBox = $('.sheet-name');
+    this.fx = $('.sheet-fx');
+    this.selBox = $('.sheet-selection');
+    this.findInput = $('.sheet-find-input');
+    this.wire();
+  }
+
+  wire() {
+    this.scroller.addEventListener('scroll', () => this.renderSoon());
+    new ResizeObserver(() => this.renderSoon()).observe(this.scroller);
+    this.content.addEventListener('mousedown', (e) => this.onMouseDown(e));
+    this.content.addEventListener('dblclick', (e) => this.onDoubleClick(e));
+    this.content.addEventListener('contextmenu', (e) => this.onContextMenu(e));
+    this.root.querySelector('.sheet-bar').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sheet]');
+      if (b) this.command(b.dataset.sheet);
+    });
+    // The cell input: typing starts editing (also an IME composition), keys move the selection.
+    this.input.addEventListener('keydown', (e) => this.onKey(e));
+    this.input.addEventListener('compositionstart', () => { if (!this.editing) this.beginEdit('enter', true); });
+    this.input.addEventListener('input', () => {
+      if (!this.editing) this.beginEdit('enter', true);
+      this.fx.value = this.input.value;
+      this.fitInput();
+    });
+    this.input.addEventListener('copy', (e) => { if (!this.editing) { e.preventDefault(); this.copy(e.clipboardData, false); } });
+    this.input.addEventListener('cut', (e) => { if (!this.editing) { e.preventDefault(); this.copy(e.clipboardData, true); } });
+    this.input.addEventListener('paste', (e) => { if (!this.editing) { e.preventDefault(); this.paste(e.clipboardData?.getData('text/plain') ?? ''); } });
+    this.input.addEventListener('blur', () => { if (this.editing && !this.keepEditing) this.commit(); });
+    // The formula bar edits the active cell's text.
+    this.fx.addEventListener('focus', () => { if (!this.editing && !this.readOnly()) this.beginEdit('edit', false, { fromBar: true }); });
+    this.fx.addEventListener('input', () => { if (this.editing) { this.input.value = this.fx.value; this.fitInput(); } });
+    this.fx.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); this.input.value = this.fx.value; this.commit(); this.move(e.shiftKey ? -1 : 1, 0); this.focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.cancel(); this.focus(); }
+      else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); this.input.value = this.fx.value; this.commit(); this.move(0, e.shiftKey ? -1 : 1); this.focus(); }
+      else e.stopPropagation();
+    });
+    this.fx.addEventListener('blur', () => { if (this.editing?.fromBar) { this.input.value = this.fx.value; this.commit(); } });
+    // The name box: type A1 or B2:C5 and Enter to go there.
+    this.nameBox.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); this.goToName(this.nameBox.value); this.focus(); }
+      if (e.key === 'Escape') { e.preventDefault(); this.renderBar(); this.focus(); }
+    });
+    this.nameBox.addEventListener('focus', () => this.nameBox.select());
+    // Find: Enter for the next match, Shift+Enter for the previous one.
+    this.findInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); this.findNext(e.shiftKey ? -1 : 1); }
+      if (e.key === 'Escape') { e.preventDefault(); this.findInput.value = ''; this.found = null; this.render(); this.focus(); }
+    });
+    this.findInput.addEventListener('input', () => { this.found = null; this.updateFindCount(); this.render(); });
+    // Filter inputs live in the header.
+    this.thead.addEventListener('input', (e) => {
+      const f = e.target.closest('[data-filter]');
+      if (!f) return;
+      this.view.filters[Number(f.dataset.filter)] = f.value;
+      this.rebuildOrder();
+      this.render({ keepFilterFocus: f.dataset.filter });
+    });
+    this.thead.addEventListener('keydown', (e) => { if (e.target.closest('[data-filter]')) { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); this.focus(); } } });
+  }
+
+  readOnly() { return Boolean(this.hooks.readOnly?.()); }
+
+  // ───────────────────────── documents
+
+  /** Shows a document's text; the same text as last time keeps everything (selection, scroll). */
+  show(doc, text, { force = false } = {}) {
+    const sameDoc = doc === this.doc;
+    if (sameDoc && !force && text === this.lastText) { this.renderSoon(); return; }
+    if (!sameDoc) this.saveView();
+    if (this.editing && sameDoc) this.cancel();
+    this.doc = doc;
+    this.load(text, doc?.name ?? '');
+    this.view = this.views.get(doc) ?? this.newView();
+    this.views.set(doc, this.view);
+    this.clampSelection();
+    this.rebuildOrder();
+    this.render();
+    if (!sameDoc) {
+      requestAnimationFrame(() => { this.scroller.scrollTop = this.view.scrollTop ?? 0; this.scroller.scrollLeft = this.view.scrollLeft ?? 0; this.render(); });
+    }
+  }
+
+  saveView() {
+    if (!this.doc || !this.view) return;
+    this.view.scrollTop = this.scroller.scrollTop;
+    this.view.scrollLeft = this.scroller.scrollLeft;
+  }
+
+  clear() { this.doc = null; this.lastText = null; }
+
+  load(text, name) {
+    const table = parseTable(text, name);
+    this.rows = table.rows.length ? table.rows : [['']];
+    this.delimiter = table.delimiter;
+    this.finalNewline = table.finalNewline;
+    this.raw = new WeakMap();
+    table.rows.forEach((row, i) => this.raw.set(row, { key: row.join('\u0000'), text: table.raws[i] }));
+    this.lastText = text;
+    this.evaluator = null;
+  }
+
+  newView() {
+    const first = this.rows[0] ?? [];
+    // A first row of names over rows with numbers is a header (it stays on top and is not sorted).
+    const header = this.rows.length > 1 && first.some((v) => v.trim()) && first.every((v) => typeof literalValue(v) !== 'number' || v === '');
+    return { header, widths: this.guessWidths(), sel: { r0: header ? 1 : 0, c0: 0, r1: header ? 1 : 0, c1: 0 }, filters: {}, filterOn: false };
+  }
+
+  /** Column widths from the text of the first rows. */
+  guessWidths() {
+    const cols = this.width();
+    const widths = [];
+    for (let c = 0; c < cols; c += 1) {
+      let chars = 3;
+      for (let r = 0; r < Math.min(this.rows.length, 200); r += 1) {
+        const v = this.rows[r][c] ?? '';
+        const len = [...String(isFormula(v) ? '00000000' : v)].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e80 ? 2 : 1), 0);
+        chars = Math.max(chars, Math.min(len, 40));
+      }
+      widths.push(clamp(chars * 7.4 + 18, 56, 320));
+    }
+    return widths;
+  }
+
+  width() { return Math.max(1, ...this.rows.map((row) => row.length)); }
+  colCount() { return Math.max(this.width() + EXTRA_COLS, 10, (this.view?.sel ? Math.max(this.view.sel.c0, this.view.sel.c1) + 2 : 0)); }
+  rowCount() { return Math.max(this.rows.length + EXTRA_ROWS, 50, (this.view?.sel ? Math.max(this.view.sel.r0, this.view.sel.r1) + 2 : 0)); }
+  colWidth(c) { return this.view.widths[c] ?? DEFAULT_W; }
+
+  raw0(r, c) { return this.rows[r]?.[c] ?? ''; }
+
+  get ev() {
+    if (!this.evaluator) {
+      this.evaluator = createEvaluator((r, c) => this.raw0(r, c), () => ({ rows: this.rows.length, cols: this.width() }));
+    }
+    return this.evaluator;
+  }
+
+  // ───────────────────────── rows shown (header, filters)
+
+  rebuildOrder() {
+    const filters = Object.entries(this.view.filters).filter(([, v]) => v && v.trim());
+    const tests = filters.map(([c, v]) => [Number(c), filterTest(v)]);
+    const total = filters.length ? this.rows.length : this.rowCount();
+    const order = [];
+    for (let r = this.view.header ? 1 : 0; r < total; r += 1) {
+      if (tests.length && r < this.rows.length && !tests.every(([c, test]) => test(this.ev.value(r, c), this.raw0(r, c)))) continue;
+      order.push(r);
+    }
+    this.order = order;
+    this.position = new Map(order.map((r, i) => [r, i]));
+    this.allRows = this.view.header ? [0, ...order] : order;
+    this.hiddenCount = filters.length ? (this.rows.length - (this.view.header ? 1 : 0)) - order.length : 0;
+  }
+
+  /** The row `steps` shown rows away from r (header row included at the top). */
+  stepRow(r, steps) {
+    const all = this.allRows;
+    // The position of r among the rows shown (a map, so a Ctrl+arrow jump over 100 000 rows stays quick).
+    let i = this.view.header ? (r === 0 ? 0 : (this.position.has(r) ? this.position.get(r) + 1 : -1)) : (this.position.get(r) ?? -1);
+    if (i < 0) i = all.findIndex((x) => x > r);
+    if (i < 0) i = all.length - 1;
+    const next = clamp(i + steps, 0, all.length - 1);
+    let row = all[next];
+    // Past the last row shown: more empty rows (the grid has no end).
+    if (i + steps > all.length - 1 && !Object.values(this.view.filters).some((v) => v && v.trim())) row = all[all.length - 1] + (i + steps - (all.length - 1));
+    return row ?? 0;
+  }
+
+  // ───────────────────────── rendering
+
+  renderSoon() {
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => { this.frame = 0; this.render(); });
+  }
+
+  render({ keepFilterFocus = null } = {}) {
+    if (!this.view || !this.host.isConnected || this.host.offsetParent === null) return;
+    const { sel, header, filterOn } = this.view;
+    const cols = this.colCount();
+    if (this.order.length && this.order[this.order.length - 1] < this.rowCount() - 1 && !Object.values(this.view.filters).some((v) => v && v.trim())) this.rebuildOrder();
+    const t = (key) => escapeHtml(this.t(key));
+    this.colgroup.innerHTML = `<col style="width:${HEAD_W}px">${Array.from({ length: cols }, (_, c) => `<col style="width:${this.colWidth(c)}px">`).join('')}`;
+    this.table.style.width = `${HEAD_W + Array.from({ length: cols }, (_, c) => this.colWidth(c)).reduce((a, b) => a + b, 0)}px`;
+    const [cMin, cMax] = [Math.min(sel.c0, sel.c1), Math.max(sel.c0, sel.c1)];
+    const [rMin, rMax] = [Math.min(sel.r0, sel.r1), Math.max(sel.r0, sel.r1)];
+    const everything = rMin === 0 && cMin === 0 && rMax >= this.rows.length - 1 && cMax >= this.width() - 1;
+    const letters = Array.from({ length: cols }, (_, c) => {
+      const on = c >= cMin && c <= cMax;
+      const filtered = this.view.filters[c]?.trim();
+      return `<th class="col-head ${on ? 'on' : ''} ${filtered ? 'filtered' : ''}" style="top:0px" data-col="${c}" scope="col">${columnName(c)}${filtered ? icon('filter', 'icon tiny') : ''}<span class="col-resize" data-resize="${c}" title="${t('sheet.resizeTip')}"></span></th>`;
+    }).join('');
+    let html = `<tr class="letters"><th class="corner ${everything ? 'on' : ''}" title="${t('sheet.selectAll')}" style="top:0px"></th>${letters}</tr>`;
+    let top = ROW_H;
+    if (header) {
+      html += `<tr class="header-row">${this.rowHead(0, top)}${this.cellsHtml(0, cols, top)}</tr>`;
+      top += ROW_H;
+    }
+    if (filterOn) {
+      html += `<tr class="filter-row"><th class="row-head" style="top:${top}px">${icon('filter', 'icon tiny')}</th>${Array.from({ length: cols }, (_, c) => `<th style="top:${top}px"><input data-filter="${c}" value="${escapeHtml(this.view.filters[c] ?? '')}" placeholder="${t('sheet.filterPlaceholder')}" spellcheck="false" /></th>`).join('')}</tr>`;
+      top += ROW_H + 4;
+    }
+    this.thead.innerHTML = html;
+    this.headHeight = top;
+    // Body rows: only those in view (plus a margin) are in the DOM.
+    const viewTop = Math.max(0, this.scroller.scrollTop - this.headHeight);
+    const first = Math.max(0, Math.floor(viewTop / ROW_H) - 8);
+    const count = Math.ceil((this.scroller.clientHeight || 600) / ROW_H) + 16;
+    const last = Math.min(this.order.length, first + count);
+    let body = `<tr class="spacer" style="height:${first * ROW_H}px"><td colspan="${cols + 1}"></td></tr>`;
+    for (let i = first; i < last; i += 1) {
+      const r = this.order[i];
+      body += `<tr data-row="${r}">${this.rowHead(r)}${this.cellsHtml(r, cols)}</tr>`;
+    }
+    body += `<tr class="spacer" style="height:${Math.max(0, this.order.length - last) * ROW_H}px"><td colspan="${cols + 1}"></td></tr>`;
+    this.tbody.innerHTML = body;
+    if (keepFilterFocus !== null) {
+      const f = this.thead.querySelector(`[data-filter="${keepFilterFocus}"]`);
+      if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+    }
+    this.placeSelection();
+    this.renderBar();
+    this.renderStatus();
+  }
+
+  rowHead(r, top = null) {
+    const { sel } = this.view;
+    const on = r >= Math.min(sel.r0, sel.r1) && r <= Math.max(sel.r0, sel.r1);
+    return `<th class="row-head ${on ? 'on' : ''}" data-row-head="${r}" scope="row"${top !== null ? ` style="top:${top}px"` : ''}>${r + 1}</th>`;
+  }
+
+  cellsHtml(r, cols, top = null) {
+    const { sel } = this.view;
+    const [cMin, cMax] = [Math.min(sel.c0, sel.c1), Math.max(sel.c0, sel.c1)];
+    const [rMin, rMax] = [Math.min(sel.r0, sel.r1), Math.max(sel.r0, sel.r1)];
+    const query = this.findInput?.value.trim().toLowerCase();
+    let html = '';
+    for (let c = 0; c < cols; c += 1) {
+      const raw = this.raw0(r, c);
+      let cls = '';
+      let text = '';
+      if (raw !== '') {
+        const v = this.ev.value(r, c);
+        text = displayValue(v);
+        if (isError(v)) cls = 'err';
+        else if (typeof v === 'number') cls = 'num';
+        else if (typeof v === 'boolean') cls = 'bool';
+        if (isFormula(raw)) cls += ' formula';
+        if (query && (text.toLowerCase().includes(query) || raw.toLowerCase().includes(query))) cls += ' match';
+      }
+      if (r >= rMin && r <= rMax && c >= cMin && c <= cMax) cls += ' sel';
+      if (r === sel.r0 && c === sel.c0) cls += ' active';
+      if (this.clip?.cut && r >= this.clip.r0 && r <= this.clip.r1 && c >= this.clip.c0 && c <= this.clip.c1) cls += ' cut';
+      html += `<td data-c="${c}" class="${cls.trim()}"${top !== null ? ` style="top:${top}px"` : ''}${text.length > 12 ? ` title="${escapeHtml(text.slice(0, 500))}"` : ''}>${escapeHtml(text)}</td>`;
+    }
+    return html;
+  }
+
+  cellEl(r, c) {
+    const row = r === 0 && this.view.header ? this.thead.querySelector('.header-row') : this.tbody.querySelector(`tr[data-row="${r}"]`);
+    return row?.querySelector(`td[data-c="${c}"]`) ?? null;
+  }
+
+  /** The selection frame and the cell input over the active cell. */
+  placeSelection() {
+    const { sel } = this.view;
+    const base = this.content.getBoundingClientRect();
+    const a = this.cellEl(sel.r0, sel.c0);
+    const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left - base.left, top: r.top - base.top, right: r.right - base.left, bottom: r.bottom - base.top }; };
+    if (a) {
+      const ra = rect(a);
+      // While typing the input grows with its text; otherwise it is exactly the cell.
+      Object.assign(this.input.style, { left: `${ra.left}px`, top: `${ra.top}px`, minWidth: `${ra.right - ra.left}px`, width: this.editing ? 'auto' : `${ra.right - ra.left}px`, display: '' });
+      if (!this.editing) this.input.style.height = `${ra.bottom - ra.top}px`;
+    } else {
+      // Scrolled away: the input waits at the top left of the view so keys still reach it.
+      Object.assign(this.input.style, { left: `${this.scroller.scrollLeft + HEAD_W}px`, top: `${this.scroller.scrollTop + this.headHeight}px`, minWidth: '20px', width: '20px', height: `${ROW_H}px` });
+    }
+    this.input.classList.toggle('editing', Boolean(this.editing));
+    const corners = [[Math.min(sel.r0, sel.r1), Math.min(sel.c0, sel.c1)], [Math.max(sel.r0, sel.r1), Math.max(sel.c0, sel.c1)]];
+    const tl = this.cellEl(...corners[0]) ?? this.firstShown(corners);
+    const br = this.cellEl(...corners[1]) ?? this.lastShown(corners);
+    if (tl && br) {
+      const r1 = rect(tl);
+      const r2 = rect(br);
+      Object.assign(this.selBox.style, { display: '', left: `${r1.left - 1}px`, top: `${r1.top - 1}px`, width: `${r2.right - r1.left + 1}px`, height: `${r2.bottom - r1.top + 1}px` });
+      this.selBox.querySelector('.sheet-fill').hidden = Boolean(this.editing) || this.readOnly() || !this.cellEl(...corners[1]);
+    } else this.selBox.style.display = 'none';
+  }
+
+  firstShown([[r0, c0], [r1, c1]]) {
+    for (const r of this.renderedRows()) if (r >= r0 && r <= r1) return this.cellEl(r, c0);
+    return null;
+  }
+
+  lastShown([[r0, c0], [r1, c1]]) {
+    const rows = this.renderedRows().reverse();
+    for (const r of rows) if (r >= r0 && r <= r1) return this.cellEl(r, c1);
+    return null;
+  }
+
+  renderedRows() {
+    const rows = [...this.tbody.querySelectorAll('tr[data-row]')].map((tr) => Number(tr.dataset.row));
+    return this.view.header ? [0, ...rows] : rows;
+  }
+
+  renderBar() {
+    const { sel } = this.view;
+    const single = sel.r0 === sel.r1 && sel.c0 === sel.c1;
+    if (document.activeElement !== this.nameBox) this.nameBox.value = single ? cellName(sel.r0, sel.c0) : `${cellName(Math.min(sel.r0, sel.r1), Math.min(sel.c0, sel.c1))}:${cellName(Math.max(sel.r0, sel.r1), Math.max(sel.c0, sel.c1))}`;
+    if (!this.editing && document.activeElement !== this.fx) this.fx.value = this.raw0(sel.r0, sel.c0);
+    const ro = this.readOnly();
+    this.fx.readOnly = ro;
+    for (const b of this.root.querySelectorAll('.sheet-bar [data-sheet]')) {
+      const id = b.dataset.sheet;
+      if (id === 'header') b.classList.toggle('active', this.view.header);
+      if (id === 'filter') b.classList.toggle('active', this.view.filterOn);
+      b.disabled = ro && !['filter', 'textView', 'fit', 'header'].includes(id);
+    }
+  }
+
+  renderStatus() {
+    const delim = { ',': 'sheet.delimComma', '\t': 'sheet.delimTab', ';': 'sheet.delimSemicolon', '|': 'sheet.delimPipe' }[this.delimiter] ?? 'sheet.delimComma';
+    let info = `${this.t(delim)} · ${this.t('sheet.size', { rows: this.rows.length, cols: this.width() })}`;
+    if (this.hiddenCount) info += ` · ${this.t('sheet.hidden', { n: this.hiddenCount })}`;
+    this.root.querySelector('.sheet-info').textContent = info;
+    const stats = this.selectionStats();
+    this.root.querySelector('.sheet-stats').innerHTML = stats.count > 1
+      ? [stats.numbers ? `${escapeHtml(this.t('sheet.average'))}: <b>${escapeHtml(displayValue(stats.sum / stats.numbers))}</b>` : '',
+        `${escapeHtml(this.t('sheet.count'))}: <b>${stats.count}</b>`,
+        stats.numbers ? `${escapeHtml(this.t('sheet.sum'))}: <b>${escapeHtml(displayValue(stats.sum))}</b>` : ''].filter(Boolean).join('<span class="sep"></span>')
+      : '';
+  }
+
+  /** Sum, count of values and count of numbers in the selection (what Excel's status bar shows). */
+  selectionStats() {
+    const { sel } = this.view;
+    let sum = 0;
+    let count = 0;
+    let numbers = 0;
+    const r1 = Math.min(Math.max(sel.r0, sel.r1), this.rows.length - 1);
+    const c1 = Math.min(Math.max(sel.c0, sel.c1), this.width() - 1);
+    for (let r = Math.min(sel.r0, sel.r1); r <= r1; r += 1) {
+      if (!this.isShown(r)) continue;
+      for (let c = Math.min(sel.c0, sel.c1); c <= c1; c += 1) {
+        if (this.raw0(r, c) === '') continue;
+        const v = this.ev.value(r, c);
+        count += 1;
+        if (typeof v === 'number') { sum += v; numbers += 1; }
+      }
+    }
+    return { sum, count, numbers };
+  }
+
+  isShown(r) { return (this.view.header && r === 0) || this.position.has(r) || r >= this.rows.length; }
+
+  // ───────────────────────── selection
+
+  get sel() { return this.view.sel; }
+
+  select(r0, c0, r1 = r0, c1 = c0, { scroll = true } = {}) {
+    const maxR = 1_000_000;
+    this.view.sel = { r0: clamp(r0, 0, maxR), c0: clamp(c0, 0, 16383), r1: clamp(r1, 0, maxR), c1: clamp(c1, 0, 16383) };
+    if (scroll) this.scrollToCell(this.view.sel.r1 === this.view.sel.r0 ? this.view.sel.r0 : this.view.sel.r1, this.view.sel.c1);
+    this.render();
+  }
+
+  clampSelection() {
+    const s = this.view.sel;
+    this.view.sel = { r0: Math.max(0, s.r0), c0: Math.max(0, s.c0), r1: Math.max(0, s.r1), c1: Math.max(0, s.c1) };
+  }
+
+  scrollToCell(r, c) {
+    const s = this.scroller;
+    // Columns
+    let x = HEAD_W;
+    for (let i = 0; i < c; i += 1) x += this.colWidth(i);
+    const w = this.colWidth(c);
+    if (x - HEAD_W < s.scrollLeft) s.scrollLeft = x - HEAD_W;
+    else if (x + w > s.scrollLeft + s.clientWidth) s.scrollLeft = x + w - s.clientWidth;
+    // Rows (the header row never scrolls)
+    if (this.view.header && r === 0) return;
+    const i = this.position.get(r) ?? (r - (this.view.header ? 1 : 0));
+    const y = i * ROW_H;
+    const head = this.headHeight ?? ROW_H;
+    if (y < s.scrollTop) s.scrollTop = y;
+    else if (y + ROW_H > s.scrollTop + s.clientHeight - head) s.scrollTop = y + ROW_H - s.clientHeight + head;
+  }
+
+  /** Arrow keys: one cell, or with Ctrl to the edge of the data (like Excel). */
+  move(dr, dc, { extend = false, jump = false } = {}) {
+    const s = this.view.sel;
+    let r = extend ? s.r1 : s.r0;
+    let c = extend ? s.c1 : s.c0;
+    if (jump) [r, c] = this.jumpFrom(r, c, dr, dc);
+    else { if (dr) r = this.stepRow(r, dr); c = Math.max(0, c + dc); }
+    if (extend) this.select(s.r0, s.c0, r, c);
+    else this.select(r, c);
+  }
+
+  jumpFrom(r, c, dr, dc) {
+    const filled = (rr, cc) => this.raw0(rr, cc) !== '';
+    if (dc) {
+      const last = this.colCount() - 1;
+      let x = c;
+      const step = Math.sign(dc);
+      if (filled(r, x) && filled(r, x + step)) { while (x + step >= 0 && x + step <= last && filled(r, x + step)) x += step; }
+      else { x += step; while (x >= 0 && x <= last && !filled(r, x)) x += step; if (x < 0 || x > last) x = step > 0 ? Math.max(this.width() - 1, c) : 0; }
+      return [r, clamp(x, 0, last)];
+    }
+    const step = Math.sign(dr);
+    let y = r;
+    const next = (row) => this.stepRow(row, step);
+    if (filled(y, c) && filled(next(y), c) && next(y) !== y) { while (next(y) !== y && filled(next(y), c) && next(y) < this.rows.length) y = next(y); }
+    else {
+      let guard = 0;
+      y = next(y);
+      while (!filled(y, c) && y > 0 && y < this.rows.length - 1 && guard < 1e6) { y = next(y); guard += 1; }
+      if (!filled(y, c)) y = step > 0 ? Math.max(this.rows.length - 1, 0) : (this.view.header ? 0 : 0);
+    }
+    return [y, c];
+  }
+
+  selectAll() { this.select(0, 0, Math.max(this.rows.length - 1, 0), Math.max(this.width() - 1, 0), { scroll: false }); }
+
+  goToName(text) {
+    const m = /^\s*([A-Za-z]{1,3})(\d+)(?::([A-Za-z]{1,3})(\d+))?\s*$/.exec(text);
+    if (!m) { this.hooks.notify?.('error', this.t('sheet.badName', { name: text })); this.renderBar(); return; }
+    const col = (s) => [...s.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    const r0 = Number(m[2]) - 1;
+    const c0 = col(m[1]);
+    if (m[3]) this.select(r0, c0, Number(m[4]) - 1, col(m[3])); else this.select(r0, c0);
+  }
+
+  // ───────────────────────── mouse
+
+  cellAt(e) {
+    const td = e.target.closest?.('td[data-c]');
+    if (!td) return null;
+    const tr = td.parentElement;
+    const r = tr.classList.contains('header-row') ? 0 : Number(tr.dataset.row);
+    return Number.isFinite(r) ? { r, c: Number(td.dataset.c) } : null;
+  }
+
+  onMouseDown(e) {
+    if (e.button !== 0 && e.button !== 2) return;
+    if (e.target.closest('[data-filter]')) return;
+    const resize = e.target.closest('[data-resize]');
+    if (resize && e.button === 0) { e.preventDefault(); this.startResize(e, Number(resize.dataset.resize)); return; }
+    if (e.target.closest('.sheet-fill') && e.button === 0) { e.preventDefault(); this.startFill(e); return; }
+    if (this.editing && e.target === this.input) return;
+    const s = this.view.sel;
+    const head = e.target.closest('th.col-head');
+    const rowHead = e.target.closest('th[data-row-head]');
+    const corner = e.target.closest('th.corner');
+    const cell = this.cellAt(e);
+    if (!head && !rowHead && !corner && !cell) return;
+    e.preventDefault();
+    if (this.editing) {
+      // Excel: clicking a cell while typing a formula puts its reference in the formula.
+      if (cell && this.input.value.startsWith('=') && this.editing.mode === 'enter') { this.insertReference(cellName(cell.r, cell.c)); return; }
+      this.commit();
+    }
+    if (e.button === 2) {
+      // A right click inside the selection keeps it (for the context menu).
+      const inside = cell && cell.r >= Math.min(s.r0, s.r1) && cell.r <= Math.max(s.r0, s.r1) && cell.c >= Math.min(s.c0, s.c1) && cell.c <= Math.max(s.c0, s.c1);
+      if (cell && !inside) this.select(cell.r, cell.c, cell.r, cell.c, { scroll: false });
+      return;
+    }
+    const lastRow = Math.max(this.rows.length - 1, 0);
+    let kind = 'cell';
+    if (corner) { this.selectAll(); this.focus(); return; }
+    if (head) {
+      const c = Number(head.dataset.col);
+      kind = 'col';
+      if (e.shiftKey) this.select(0, s.c0, lastRow, c, { scroll: false }); else this.select(0, c, lastRow, c, { scroll: false });
+    } else if (rowHead) {
+      const r = Number(rowHead.dataset.rowHead);
+      kind = 'row';
+      const lastCol = Math.max(this.width() - 1, 0);
+      if (e.shiftKey) this.select(s.r0, 0, r, lastCol, { scroll: false }); else this.select(r, 0, r, lastCol, { scroll: false });
+    } else if (e.shiftKey) this.select(s.r0, s.c0, cell.r, cell.c, { scroll: false });
+    else this.select(cell.r, cell.c, cell.r, cell.c, { scroll: false });
+    this.focus();
+    const anchor = { ...this.view.sel };
+    const onMove = (ev) => {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      if (!el || !this.content.contains(el)) return;
+      if (kind === 'col') { const h = el.closest('[data-col]') ?? el.closest('td[data-c]'); if (h) { const c = Number(h.dataset.col ?? h.dataset.c); this.select(anchor.r0, anchor.c0, anchor.r1, c, { scroll: false }); } return; }
+      if (kind === 'row') { const tr = el.closest('tr[data-row], tr.header-row'); if (tr) { const r = tr.classList.contains('header-row') ? 0 : Number(tr.dataset.row); this.select(anchor.r0, anchor.c0, r, anchor.c1, { scroll: false }); } return; }
+      const td = el.closest('td[data-c]');
+      if (!td) return;
+      const tr = td.parentElement;
+      const r = tr.classList.contains('header-row') ? 0 : Number(tr.dataset.row);
+      const c = Number(td.dataset.c);
+      if (r !== this.view.sel.r1 || c !== this.view.sel.c1) this.select(anchor.r0, anchor.c0, r, c, { scroll: false });
+    };
+    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  onDoubleClick(e) {
+    const resize = e.target.closest('[data-resize]');
+    if (resize) { this.autofit([Number(resize.dataset.resize)]); return; }
+    const cell = this.cellAt(e);
+    if (!cell || this.readOnly()) return;
+    this.select(cell.r, cell.c, cell.r, cell.c, { scroll: false });
+    this.beginEdit('edit');
+  }
+
+  startResize(e, col) {
+    const startX = e.clientX;
+    const startW = this.colWidth(col);
+    const cols = this.selectedColumns(col);
+    document.body.classList.add('splitting');
+    const onMove = (ev) => {
+      const w = Math.max(MIN_W, Math.round(startW + ev.clientX - startX));
+      for (const c of cols) this.view.widths[c] = w;
+      this.renderSoon();
+    };
+    const onUp = () => { document.body.classList.remove('splitting'); window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  /** The columns a header action applies to: the selected whole columns when `col` is one of them. */
+  selectedColumns(col) {
+    const s = this.view.sel;
+    const [c0, c1] = [Math.min(s.c0, s.c1), Math.max(s.c0, s.c1)];
+    if (col === undefined || (col >= c0 && col <= c1)) return Array.from({ length: c1 - c0 + 1 }, (_, i) => c0 + i);
+    return [col];
+  }
+
+  autofit(cols) {
+    const probe = document.createElement('span');
+    probe.className = 'sheet-probe';
+    this.content.appendChild(probe);
+    for (const c of cols) {
+      let w = 30;
+      for (let r = 0; r < Math.min(this.rows.length, 2000); r += 1) {
+        const raw = this.raw0(r, c);
+        if (!raw) continue;
+        probe.textContent = displayValue(this.ev.value(r, c));
+        w = Math.max(w, probe.offsetWidth);
+      }
+      this.view.widths[c] = clamp(Math.ceil(w + 14), MIN_W, 600);
+    }
+    probe.remove();
+    this.render();
+  }
+
+  /** The fill handle: drag down or right to copy the selection on (formulas follow, numbers continue a series). */
+  startFill(e) {
+    if (this.readOnly()) return;
+    const s = this.view.sel;
+    const box = { r0: Math.min(s.r0, s.r1), r1: Math.max(s.r0, s.r1), c0: Math.min(s.c0, s.c1), c1: Math.max(s.c0, s.c1) };
+    let target = null;
+    const onMove = (ev) => {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const td = el?.closest?.('td[data-c]');
+      if (!td) return;
+      const tr = td.parentElement;
+      const r = tr.classList.contains('header-row') ? 0 : Number(tr.dataset.row);
+      const c = Number(td.dataset.c);
+      // Down / up or right / left, whichever the pointer went further.
+      const down = r - box.r1;
+      const right = c - box.c1;
+      if (down > 0 && down >= right) target = { dir: 'down', to: r };
+      else if (right > 0) target = { dir: 'right', to: c };
+      else target = null;
+      const end = target ? (target.dir === 'down' ? [target.to, box.c1] : [box.r1, target.to]) : [box.r1, box.c1];
+      this.view.sel = { r0: box.r0, c0: box.c0, r1: end[0], c1: end[1] };
+      this.render();
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      if (target) this.fillFrom(box, target.dir, target.to);
+      else { this.view.sel = { r0: box.r0, c0: box.c0, r1: box.r1, c1: box.c1 }; this.render(); }
+      this.focus();
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  onContextMenu(e) {
+    const inSheet = this.cellAt(e) || e.target.closest('th.col-head, th[data-row-head]');
+    if (!inSheet) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const ro = this.readOnly();
+    const s = this.view.sel;
+    const value = this.raw0(s.r0, s.c0);
+    const item = (id, glyph, key, extra = {}) => ({ label: this.t(key), icon: glyph, run: () => this.command(id), ...extra });
+    this.hooks.menu([
+      item('cut', 'cut', 'action.cut', { disabled: ro, key: 'Ctrl+X' }),
+      item('copy', 'copy', 'action.copy', { key: 'Ctrl+C' }),
+      item('paste', 'paste', 'action.paste', { disabled: ro, key: 'Ctrl+V' }),
+      item('clear', 'trash', 'sheet.clear', { disabled: ro, key: 'Delete' }),
+      'sep',
+      item('insertRow', 'rowInsert', 'sheet.insertRowAbove', { disabled: ro }),
+      item('insertRowBelow', 'rowInsert', 'sheet.insertRowBelow', { disabled: ro }),
+      item('deleteRow', 'rowDelete', 'sheet.deleteRows', { disabled: ro }),
+      item('insertCol', 'colInsert', 'sheet.insertColLeft', { disabled: ro }),
+      item('insertColRight', 'colInsert', 'sheet.insertColRight', { disabled: ro }),
+      item('deleteCol', 'colDelete', 'sheet.deleteCols', { disabled: ro }),
+      'sep',
+      item('sortAsc', 'sortAsc', 'sheet.sortAsc', { disabled: ro }),
+      item('sortDesc', 'sortDesc', 'sheet.sortDesc', { disabled: ro }),
+      { label: this.t('sheet.filterByValue', { value: displayValue(this.ev.value(s.r0, s.c0)).slice(0, 30) || '∅' }), icon: 'filter', run: () => this.filterByValue(), disabled: value === '' },
+      item('clearFilters', 'filterClear', 'sheet.clearFilters', { disabled: !Object.values(this.view.filters).some((v) => v && v.trim()) }),
+      'sep',
+      item('fillDown', 'fillDown', 'sheet.fillDown', { disabled: ro, key: 'Ctrl+D' }),
+      item('fillRight', 'fillRight', 'sheet.fillRight', { disabled: ro, key: 'Ctrl+R' }),
+      item('autoSum', 'autoSum', 'sheet.autoSum', { disabled: ro, key: 'Alt+=' }),
+      item('fit', 'fitWidth', 'sheet.fitColumns'),
+    ], { left: e.clientX, top: e.clientY });
+  }
+
+  // ───────────────────────── keys
+
+  focus() {
+    if (!this.host.isConnected) return;
+    this.input.focus({ preventScroll: true });
+  }
+
+  focusFind() {
+    this.findInput.focus();
+    this.findInput.select();
+  }
+
+  onKey(e) {
+    if (e.isComposing || e.keyCode === 229) return;
+    const ctrl = e.ctrlKey || e.metaKey;
+    const own = () => { e.preventDefault(); e.stopPropagation(); };
+    if (this.editing) {
+      if (e.key === 'Enter' && e.altKey) { own(); this.insertText('\n'); return; }
+      if (e.key === 'Enter') { own(); this.commit(); if (ctrl) return; this.move(e.shiftKey ? -1 : 1, 0); return; }
+      if (e.key === 'Tab') { own(); this.commit(); this.move(0, e.shiftKey ? -1 : 1); return; }
+      if (e.key === 'Escape') { own(); this.cancel(); return; }
+      if (this.editing.mode === 'enter' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !e.shiftKey) {
+        own();
+        this.commit();
+        this.move(e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0, e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0);
+        return;
+      }
+      if (e.key === 'F2') { own(); this.editing.mode = this.editing.mode === 'edit' ? 'enter' : 'edit'; return; }
+      // Ctrl+S while typing: the cell is kept, then the app saves.
+      if (ctrl && e.key.toLowerCase() === 's') { this.commit(); return; }
+      // Ctrl+Z inside the cell: the cell's own undo; other shortcuts stay with the input.
+      e.stopPropagation();
+      return;
+    }
+    const k = e.key;
+    const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+    if (arrows[k]) { own(); this.move(...arrows[k], { extend: e.shiftKey, jump: ctrl }); return; }
+    if (k === 'Enter') { own(); this.move(e.shiftKey ? -1 : 1, 0); return; }
+    if (k === 'Tab') { own(); this.move(0, e.shiftKey ? -1 : 1); return; }
+    if (k === 'PageDown' || k === 'PageUp') { own(); const n = Math.max(1, Math.floor(this.scroller.clientHeight / ROW_H) - 2); this.move(k === 'PageDown' ? n : -n, 0, { extend: e.shiftKey }); return; }
+    if (k === 'Home') { own(); const s = this.view.sel; if (ctrl) this.select(this.view.header ? 0 : 0, 0); else if (e.shiftKey) this.select(s.r0, s.c0, s.r1, 0); else this.select(s.r0, 0); return; }
+    if (k === 'End' && ctrl) { own(); this.select(Math.max(this.rows.length - 1, 0), Math.max(this.width() - 1, 0)); return; }
+    if (k === 'F2') { own(); if (!this.readOnly()) this.beginEdit('edit'); return; }
+    if (k === 'Delete' || k === 'Backspace') { own(); if (!this.readOnly()) { this.clearSelection(); if (k === 'Backspace') this.beginEdit('enter', false); } return; }
+    if (k === 'Escape') { if (this.clip?.cut) { own(); this.clip = null; this.render(); } return; }
+    if (k === ' ' && e.shiftKey && !ctrl) { own(); const s = this.view.sel; this.select(s.r0, 0, s.r1, Math.max(this.width() - 1, 0), { scroll: false }); return; }
+    if (k === ' ' && ctrl && !e.shiftKey) { own(); const s = this.view.sel; this.select(0, s.c0, Math.max(this.rows.length - 1, 0), s.c1, { scroll: false }); return; }
+    if (e.altKey && (k === '=' || e.code === 'Equal') && !ctrl) { own(); this.command('autoSum'); return; }
+    if (ctrl && !e.altKey) {
+      const key = k.length === 1 ? k.toLowerCase() : k;
+      if (key === 'a') { own(); this.selectAll(); return; }
+      if (key === 'z' && !e.shiftKey) { own(); this.hooks.undo?.(); return; }
+      if (key === 'y' || (key === 'z' && e.shiftKey)) { own(); this.hooks.redo?.(); return; }
+      if (key === 'd') { own(); this.command('fillDown'); return; }
+      if (key === 'r') { own(); this.command('fillRight'); return; }
+      if (key === 'f' || key === 'h') { own(); this.findInput.focus(); this.findInput.select(); return; }
+      if (key === 'g') { own(); this.nameBox.focus(); return; }
+      if (key === 'l' && e.shiftKey) { own(); this.command('filter'); return; }
+      if ((key === '+' || key === '=') && e.shiftKey) { own(); this.command(this.isWholeColumns() ? 'insertCol' : 'insertRow'); return; }
+      if (key === '-') { own(); this.command(this.isWholeColumns() ? 'deleteCol' : 'deleteRow'); return; }
+      // Ctrl+C / X / V: the input's copy / cut / paste events do the work; the app must not.
+      if (key === 'c' || key === 'x' || key === 'v') { e.stopPropagation(); return; }
+    }
+    // Other keys: app shortcuts (Ctrl+S, Ctrl+N …) go on to the document; printable keys type into the cell.
+  }
+
+  isWholeColumns() {
+    const s = this.view.sel;
+    return Math.min(s.r0, s.r1) === 0 && Math.max(s.r0, s.r1) >= this.rows.length - 1 && this.rows.length > 1 && Math.max(s.c0, s.c1) - Math.min(s.c0, s.c1) < this.width() - 1;
+  }
+
+  // ───────────────────────── editing
+
+  beginEdit(mode, keepTyped = false, { fromBar = false } = {}) {
+    if (this.readOnly()) { if (keepTyped) this.input.value = ''; return; }
+    const { r0, c0 } = this.view.sel;
+    const original = this.raw0(r0, c0);
+    this.editing = { row: r0, col: c0, mode, original, fromBar };
+    if (!keepTyped) this.input.value = mode === 'edit' ? original : '';
+    this.fx.value = this.input.value;
+    this.scrollToCell(r0, c0);
+    this.placeSelection();
+    this.input.classList.add('editing');
+    this.fitInput();
+    if (!fromBar) {
+      this.input.focus({ preventScroll: true });
+      const end = this.input.value.length;
+      this.input.setSelectionRange(end, end);
+    }
+  }
+
+  fitInput() {
+    const lines = this.input.value.split('\n').length;
+    this.input.style.height = `${Math.max(ROW_H, lines * 18 + 6)}px`;
+  }
+
+  insertText(text) {
+    const { selectionStart: a, selectionEnd: b, value } = this.input;
+    this.input.value = value.slice(0, a) + text + value.slice(b);
+    this.input.setSelectionRange(a + text.length, a + text.length);
+    this.fx.value = this.input.value;
+    this.fitInput();
+  }
+
+  insertReference(ref) {
+    this.keepEditing = true;
+    const before = this.input.value;
+    const tail = /[A-Za-z]{1,3}\d+$/.exec(before);
+    // Replace a reference just typed by clicking, else add one after an operator.
+    this.input.value = tail && /[=(,;+\-*/^&<>:]$/.test(before.slice(0, tail.index)) ? before.slice(0, tail.index) + ref : before + ref;
+    this.fx.value = this.input.value;
+    this.input.focus();
+    this.input.setSelectionRange(this.input.value.length, this.input.value.length);
+    this.keepEditing = false;
+  }
+
+  commit() {
+    if (!this.editing) return;
+    const { row, col, original } = this.editing;
+    let value = this.input.value;
+    // "=sum(a1:a3)" is written as Excel would: function names and references in capitals.
+    if (isFormula(value)) {
+      value = value.replace(/("[^"]*")|\b([a-z]{1,3}\$?\d+|[a-z_][a-z0-9_.]*(?=\())/gi, (m, str) => (str ? m : m.toUpperCase()));
+      // Like Excel, parentheses left open are closed ("=SUM(A1:A3" → "=SUM(A1:A3)").
+      const bare = value.replace(/"[^"]*"/g, '');
+      const open = (bare.match(/\(/g) ?? []).length - (bare.match(/\)/g) ?? []).length;
+      if (open > 0 && open < 10) value += ')'.repeat(open);
+    }
+    this.editing = null;
+    this.input.value = '';
+    this.input.classList.remove('editing');
+    if (value !== original) this.setCells([[row, col, value]]);
+    else this.render();
+  }
+
+  cancel() {
+    if (!this.editing) return;
+    this.editing = null;
+    this.input.value = '';
+    this.input.classList.remove('editing');
+    this.render();
+  }
+
+  // ───────────────────────── changes
+
+  /** Cells [row, col, text] written into the table and the document. */
+  setCells(cells, { select = null } = {}) {
+    if (this.readOnly()) return;
+    for (const [r, c, value] of cells) {
+      while (this.rows.length <= r) this.rows.push([]);
+      const row = this.rows[r];
+      if ((row[c] ?? '') === value) continue;
+      while (row.length < c) row.push('');
+      row[c] = value;
+    }
+    this.changed(select);
+  }
+
+  /** The table changed: values computed again, the text written to the document. */
+  changed(select = null) {
+    this.evaluator = null;
+    const text = tableText(this.rows, this.delimiter, this.finalNewline, (row) => {
+      const raw = this.raw.get(row);
+      return raw && raw.key === row.join('\u0000') ? raw.text : null;
+    });
+    // Rows dropped at the end are not part of the table any more.
+    this.lastText = text;
+    if (select) this.view.sel = select;
+    this.rebuildOrder();
+    this.render();
+    this.hooks.onChange?.(text);
+  }
+
+  clearSelection() {
+    const s = this.view.sel;
+    const cells = [];
+    for (let r = Math.min(s.r0, s.r1); r <= Math.min(Math.max(s.r0, s.r1), this.rows.length - 1); r += 1) {
+      if (!this.isShown(r)) continue;
+      for (let c = Math.min(s.c0, s.c1); c <= Math.max(s.c0, s.c1); c += 1) if (this.raw0(r, c) !== '') cells.push([r, c, '']);
+    }
+    if (cells.length) this.setCells(cells);
+  }
+
+  copy(clipboardData, cut) {
+    const s = this.view.sel;
+    const r0 = Math.min(s.r0, s.r1);
+    const c0 = Math.min(s.c0, s.c1);
+    const r1 = Math.min(Math.max(s.r0, s.r1), Math.max(this.rows.length - 1, r0));
+    const c1 = Math.min(Math.max(s.c0, s.c1), Math.max(this.width() - 1, c0));
+    const shown = [];
+    const raws = [];
+    for (let r = r0; r <= r1; r += 1) {
+      if (!this.isShown(r)) continue;
+      const vals = [];
+      const rr = [];
+      for (let c = c0; c <= c1; c += 1) { vals.push(this.raw0(r, c) === '' ? '' : displayValue(this.ev.value(r, c))); rr.push(this.raw0(r, c)); }
+      shown.push(vals);
+      raws.push(rr);
+    }
+    const text = rowsToClipboard(shown);
+    this.clip = { text, raws, cut: cut && !this.readOnly(), r0, c0, r1, c1 };
+    if (clipboardData) clipboardData.setData('text/plain', text);
+    else this.hooks.copyText?.(text);
+    this.hooks.notify?.('info', this.t(cut ? 'sheet.cutDone' : 'sheet.copied', { n: shown.length * (c1 - c0 + 1) }));
+    this.render();
+  }
+
+  /** Pasted text from Excel or another sheet (tab-separated), from inside this sheet (formulas move), or one value for every selected cell. */
+  paste(text) {
+    if (this.readOnly()) return;
+    const s = this.view.sel;
+    const r0 = Math.min(s.r0, s.r1);
+    const c0 = Math.min(s.c0, s.c1);
+    const own = this.clip && this.clip.text.replace(/\r\n/g, '\n') === String(text).replace(/\r\n/g, '\n').replace(/\n$/, '');
+    const rows = own ? this.clip.raws : clipboardRows(text);
+    const cells = [];
+    if (own && this.clip.cut) {
+      for (let r = this.clip.r0; r <= this.clip.r1; r += 1) for (let c = this.clip.c0; c <= this.clip.c1; c += 1) if (this.raw0(r, c) !== '') cells.push([r, c, '']);
+    }
+    const one = rows.length === 1 && rows[0].length === 1;
+    const [h, w] = one ? [Math.max(s.r0, s.r1) - r0 + 1, Math.max(s.c0, s.c1) - c0 + 1] : [rows.length, Math.max(...rows.map((r) => r.length))];
+    let rr = r0;
+    for (let i = 0; i < h; i += 1) {
+      while (rr < this.rows.length && !this.isShown(rr)) rr += 1;
+      for (let j = 0; j < w; j += 1) {
+        const src = one ? rows[0][0] : rows[i][j] ?? '';
+        const value = own && !this.clip.cut && isFormula(src) ? shiftFormula(src, rr - (this.clip.r0 + (one ? 0 : i)), c0 + j - (this.clip.c0 + (one ? 0 : j))) : src;
+        cells.push([rr, c0 + j, value]);
+      }
+      rr += 1;
+    }
+    if (own && this.clip.cut) this.clip = null;
+    this.setCells(cells, { select: { r0, c0, r1: rr - 1, c1: c0 + w - 1 } });
+  }
+
+  /** Fill down / right: the first row (column) of the selection copied over the rest, formulas following. */
+  fill(dir) {
+    const s = this.view.sel;
+    const box = { r0: Math.min(s.r0, s.r1), r1: Math.max(s.r0, s.r1), c0: Math.min(s.c0, s.c1), c1: Math.max(s.c0, s.c1) };
+    const cells = [];
+    if (dir === 'down') {
+      const src = box.r0 === box.r1 ? this.stepRow(box.r0, -1) : box.r0;
+      if (src === box.r0 && box.r0 === box.r1) return;
+      for (let r = box.r0; r <= box.r1; r += 1) {
+        if (r === src || !this.isShown(r)) continue;
+        for (let c = box.c0; c <= box.c1; c += 1) { const raw = this.raw0(src, c); cells.push([r, c, isFormula(raw) ? shiftFormula(raw, r - src, 0) : raw]); }
+      }
+    } else {
+      const src = box.c0 === box.c1 ? box.c0 - 1 : box.c0;
+      if (src < 0) return;
+      for (let c = box.c0; c <= box.c1; c += 1) {
+        if (c === src) continue;
+        for (let r = box.r0; r <= box.r1; r += 1) { if (!this.isShown(r)) continue; const raw = this.raw0(r, src); cells.push([r, c, isFormula(raw) ? shiftFormula(raw, 0, c - src) : raw]); }
+      }
+    }
+    this.setCells(cells);
+  }
+
+  /** The fill handle: numbers in a row continue their step, everything else repeats (formulas follow). */
+  fillFrom(box, dir, to) {
+    const cells = [];
+    if (dir === 'down') {
+      const n = box.r1 - box.r0 + 1;
+      for (let c = box.c0; c <= box.c1; c += 1) {
+        const src = Array.from({ length: n }, (_, i) => this.raw0(box.r0 + i, c));
+        const series = numericSeries(src);
+        for (let r = box.r1 + 1, k = 0; r <= to; r += 1, k += 1) {
+          const from = box.r0 + (k % n);
+          const raw = src[k % n];
+          cells.push([r, c, series ? formatSeries(series.next(k)) : isFormula(raw) ? shiftFormula(raw, r - from, 0) : raw]);
+        }
+      }
+      this.setCells(cells, { select: { r0: box.r0, c0: box.c0, r1: to, c1: box.c1 } });
+    } else {
+      const n = box.c1 - box.c0 + 1;
+      for (let r = box.r0; r <= box.r1; r += 1) {
+        const src = Array.from({ length: n }, (_, i) => this.raw0(r, box.c0 + i));
+        const series = numericSeries(src);
+        for (let c = box.c1 + 1, k = 0; c <= to; c += 1, k += 1) {
+          const from = box.c0 + (k % n);
+          const raw = src[k % n];
+          cells.push([r, c, series ? formatSeries(series.next(k)) : isFormula(raw) ? shiftFormula(raw, 0, c - from) : raw]);
+        }
+      }
+      this.setCells(cells, { select: { r0: box.r0, c0: box.c0, r1: box.r1, c1: to } });
+    }
+  }
+
+  /** AutoSum: =SUM over the numbers above (or to the left of) the active cell, or below a selected column of numbers. */
+  autoSum() {
+    const s = this.view.sel;
+    const box = { r0: Math.min(s.r0, s.r1), r1: Math.max(s.r0, s.r1), c0: Math.min(s.c0, s.c1), c1: Math.max(s.c0, s.c1) };
+    const isNum = (r, c) => typeof this.ev.value(r, c) === 'number' && !isFormula(this.raw0(r, c)) || (isFormula(this.raw0(r, c)) && typeof this.ev.value(r, c) === 'number');
+    if (box.r1 > box.r0) {
+      // A block: one total under each column.
+      const cells = [];
+      for (let c = box.c0; c <= box.c1; c += 1) cells.push([box.r1 + 1, c, `=SUM(${cellName(box.r0, c)}:${cellName(box.r1, c)})`]);
+      this.setCells(cells, { select: { r0: box.r1 + 1, c0: box.c0, r1: box.r1 + 1, c1: box.c1 } });
+      return;
+    }
+    const { r0, c0 } = s;
+    let r = r0 - 1;
+    while (r >= 0 && !isNum(r, c0) && this.raw0(r, c0) === '') r -= 1;
+    let top = r;
+    while (top - 1 >= 0 && isNum(top - 1, c0)) top -= 1;
+    let formula = null;
+    if (r >= 0 && isNum(r, c0)) formula = `=SUM(${cellName(top, c0)}:${cellName(r, c0)})`;
+    else {
+      let c = c0 - 1;
+      while (c >= 0 && isNum(r0, c)) c -= 1;
+      if (c < c0 - 1) formula = `=SUM(${cellName(r0, c + 1)}:${cellName(r0, c0 - 1)})`;
+    }
+    if (!formula) formula = '=SUM()';
+    this.setCells([[r0, c0, formula]]);
+  }
+
+  insertRows(at, count) {
+    if (this.readOnly()) return;
+    const empty = Array.from({ length: count }, () => []);
+    this.rows.splice(Math.min(at, this.rows.length), 0, ...empty);
+    this.mapFormulas((f) => moveReferences(f, 'row', at, count));
+    this.changed({ r0: at, c0: this.view.sel.c0, r1: at + count - 1, c1: this.view.sel.c1 });
+  }
+
+  deleteRows(at, count) {
+    if (this.readOnly() || at >= this.rows.length) return;
+    this.rows.splice(at, count);
+    if (!this.rows.length) this.rows.push([]);
+    this.mapFormulas((f) => moveReferences(f, 'row', at, -count));
+    this.changed({ r0: at, c0: this.view.sel.c0, r1: at, c1: this.view.sel.c0 });
+  }
+
+  insertCols(at, count) {
+    if (this.readOnly()) return;
+    for (const row of this.rows) if (row.length > at) row.splice(at, 0, ...Array(count).fill(''));
+    this.view.widths.splice(at, 0, ...Array(count).fill(DEFAULT_W));
+    this.shiftFilters(at, count);
+    this.mapFormulas((f) => moveReferences(f, 'col', at, count));
+    this.changed({ r0: this.view.sel.r0, c0: at, r1: this.view.sel.r1, c1: at + count - 1 });
+  }
+
+  deleteCols(at, count) {
+    if (this.readOnly()) return;
+    for (const row of this.rows) row.splice(at, count);
+    this.view.widths.splice(at, count);
+    this.shiftFilters(at, -count);
+    this.mapFormulas((f) => moveReferences(f, 'col', at, -count));
+    this.changed({ r0: this.view.sel.r0, c0: at, r1: this.view.sel.r0, c1: at });
+  }
+
+  shiftFilters(at, count) {
+    const next = {};
+    for (const [c, v] of Object.entries(this.view.filters)) {
+      const i = Number(c);
+      if (i < at) next[i] = v;
+      else if (count > 0) next[i + count] = v;
+      else if (i >= at - count) next[i + count] = v;
+    }
+    this.view.filters = next;
+  }
+
+  mapFormulas(fn) {
+    for (const row of this.rows) for (let c = 0; c < row.length; c += 1) if (isFormula(row[c])) row[c] = fn(row[c]);
+  }
+
+  /** Sorts the rows (not the header) by a column; Excel's order: numbers, text, TRUE/FALSE, blanks last. */
+  sort(col, dir) {
+    if (this.readOnly()) return;
+    const start = this.view.header ? 1 : 0;
+    const body = this.rows.slice(start).map((row, i) => ({ row, from: start + i, v: this.ev.value(start + i, col) }));
+    const rank = (v) => (v === null || v === '' ? 3 : typeof v === 'number' ? 0 : typeof v === 'boolean' ? 2 : 1);
+    body.sort((a, b) => {
+      const ra = rank(a.v);
+      const rb = rank(b.v);
+      if (ra === 3 || rb === 3) return ra - rb; // blanks always last
+      if (ra !== rb) return (ra - rb) * dir;
+      if (ra === 0) return (a.v - b.v) * dir;
+      return String(displayValue(a.v)).localeCompare(String(displayValue(b.v)), undefined, { numeric: true, sensitivity: 'base' }) * dir;
+    });
+    // Formulas move with their row, references to the same row following them.
+    const moved = body.map(({ row, from }, i) => {
+      const to = start + i;
+      if (to === from || !row.some(isFormula)) return row;
+      const next = row.map((v) => (isFormula(v) ? shiftFormula(v, to - from, 0) : v));
+      return next;
+    });
+    this.rows.splice(start, moved.length, ...moved);
+    this.changed();
+  }
+
+  filterByValue() {
+    const s = this.view.sel;
+    const text = displayValue(this.ev.value(s.r0, s.c0));
+    this.view.filterOn = true;
+    this.view.filters[s.c0] = `=${text}`;
+    this.rebuildOrder();
+    this.render();
+  }
+
+  // ───────────────────────── find
+
+  matches() {
+    const q = this.findInput.value.trim().toLowerCase();
+    if (!q) return [];
+    const out = [];
+    const all = this.view.header ? [0, ...this.order] : this.order;
+    for (const r of all) {
+      if (r >= this.rows.length) break;
+      const row = this.rows[r];
+      for (let c = 0; c < row.length; c += 1) {
+        const raw = row[c];
+        if (!raw) continue;
+        if (raw.toLowerCase().includes(q) || displayValue(this.ev.value(r, c)).toLowerCase().includes(q)) out.push([r, c]);
+      }
+    }
+    return out;
+  }
+
+  findNext(step) {
+    const list = this.matches();
+    this.updateFindCount(list);
+    if (!list.length) { this.hooks.notify?.('info', this.t('sheet.notFound')); return; }
+    const { r0, c0 } = this.view.sel;
+    const all = this.view.header ? [0, ...this.order] : this.order;
+    const pos = (r, c) => (all.indexOf(r) * 16384) + c;
+    const here = pos(r0, c0);
+    let next = step > 0 ? list.find(([r, c]) => pos(r, c) > here) ?? list[0] : [...list].reverse().find(([r, c]) => pos(r, c) < here) ?? list[list.length - 1];
+    this.select(next[0], next[1]);
+    this.updateFindCount(list, next);
+  }
+
+  updateFindCount(list = this.matches(), current = null) {
+    const el = this.root.querySelector('.sheet-find-count');
+    if (!this.findInput.value.trim()) { el.textContent = ''; return; }
+    const i = current ? list.findIndex(([r, c]) => r === current[0] && c === current[1]) + 1 : 0;
+    el.textContent = i ? `${i}/${list.length}` : String(list.length);
+  }
+
+  // ───────────────────────── commands (bar, menu, keys)
+
+  command(id) {
+    if (this.editing) this.commit();
+    const s = this.view.sel;
+    const box = { r0: Math.min(s.r0, s.r1), r1: Math.max(s.r0, s.r1), c0: Math.min(s.c0, s.c1), c1: Math.max(s.c0, s.c1) };
+    const rowsSel = Math.min(box.r1, Math.max(this.rows.length - 1, box.r0)) - box.r0 + 1;
+    switch (id) {
+      case 'header': this.view.header = !this.view.header; this.rebuildOrder(); this.render(); break;
+      case 'filter': this.view.filterOn = !this.view.filterOn; if (!this.view.filterOn) this.view.filters = {}; this.rebuildOrder(); this.render(); break;
+      case 'clearFilters': this.view.filters = {}; this.rebuildOrder(); this.render(); break;
+      case 'sortAsc': this.sort(s.c0, 1); break;
+      case 'sortDesc': this.sort(s.c0, -1); break;
+      case 'insertRow': this.insertRows(box.r0, box.r1 - box.r0 + 1 > 200 ? 1 : box.r1 - box.r0 + 1); break;
+      case 'insertRowBelow': this.insertRows(box.r1 + 1, 1); break;
+      case 'deleteRow': this.deleteRows(box.r0, Math.max(1, rowsSel)); break;
+      case 'insertCol': this.insertCols(box.c0, box.c1 - box.c0 + 1); break;
+      case 'insertColRight': this.insertCols(box.c1 + 1, 1); break;
+      case 'deleteCol': this.deleteCols(box.c0, box.c1 - box.c0 + 1); break;
+      case 'autoSum': if (!this.readOnly()) this.autoSum(); break;
+      case 'fillDown': if (!this.readOnly()) this.fill('down'); break;
+      case 'fillRight': if (!this.readOnly()) this.fill('right'); break;
+      case 'fit': this.autofit(box.c1 - box.c0 > 0 ? this.selectedColumns() : Array.from({ length: this.width() }, (_, i) => i)); break;
+      case 'clear': if (!this.readOnly()) this.clearSelection(); break;
+      case 'copy': this.copy(null, false); break;
+      case 'cut': this.copy(null, true); break;
+      case 'paste': Promise.resolve(this.hooks.readClipboard?.()).then((text) => { if (text != null) this.paste(text); }); break;
+      case 'textView': this.hooks.onTextView?.(); return;
+      default: break;
+    }
+    this.focus();
+  }
+}
+
+// ───────────────────────── helpers
+
+/** A filter: "abc" contains, "=abc" equals, ">10", "<=5", "<>x". */
+export function filterTest(text) {
+  const s = String(text).trim();
+  const m = /^(<>|<=|>=|=|<|>)(.*)$/.exec(s);
+  if (!m) { const q = s.toLowerCase(); return (v, raw) => displayValue(v).toLowerCase().includes(q) || String(raw).toLowerCase().includes(q); }
+  const [, op, rhsText] = m;
+  const rhs = literalValue(rhsText.trim());
+  return (v) => {
+    if (typeof rhs === 'number' && typeof v === 'number') {
+      return { '=': v === rhs, '<>': v !== rhs, '<': v < rhs, '>': v > rhs, '<=': v <= rhs, '>=': v >= rhs }[op];
+    }
+    const a = displayValue(v).toLowerCase();
+    const b = rhsText.trim().toLowerCase();
+    if (op === '=') return a === b;
+    if (op === '<>') return a !== b;
+    if (typeof rhs === 'number') return false;
+    return { '<': a < b, '>': a > b, '<=': a <= b, '>=': a >= b }[op];
+  };
+}
+
+/** Two or more plain numbers with a constant step continue that step; one number or anything else repeats. */
+export function numericSeries(raws) {
+  if (raws.length < 2) return null;
+  const nums = raws.map((raw) => (isFormula(raw) ? NaN : literalValue(raw)));
+  if (!nums.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+  const step = nums[1] - nums[0];
+  for (let i = 2; i < nums.length; i += 1) if (Math.abs(nums[i] - nums[i - 1] - step) > 1e-9) return null;
+  const last = nums[nums.length - 1];
+  return { next: (k) => last + step * (k + 1) };
+}
+
+const formatSeries = (n) => String(Number(n.toPrecision(15)));

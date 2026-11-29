@@ -55,7 +55,8 @@ export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info
     const onKey = (event) => {
       if (![...open].pop() || [...open].pop() !== overlay) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close('cancel'); }
-      if (event.key === 'Enter' && !event.isComposing && !(event.target instanceof HTMLTextAreaElement) && !event.target.closest?.('.cm-editor')) {
+      // [data-own-enter]: a field whose Enter does something of its own (adds a word) rather than pressing OK.
+      if (event.key === 'Enter' && !event.isComposing && !(event.target instanceof HTMLTextAreaElement) && !event.target.closest?.('.cm-editor, [data-own-enter]')) {
         const primary = buttons.find((b) => b.primary);
         if (primary && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); press(primary.id); }
       }
