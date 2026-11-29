@@ -47,7 +47,7 @@ The start page appears when the program starts (Settings can turn that off). **H
 - **New**: 10 templates (blank Markdown / HTML / text, README, meeting notes, blog post, to-do list, changelog, web page, letter).
 - **Sample documents**: 10 Markdown, 10 HTML and 10 text / code samples (Python, SQL, YAML, INI, CSS, TSV, JSON, logs…). Save an edited sample to keep your own copy.
 - **Theme**: 20 light and 20 dark themes.
-- **Moving background**: 20 backgrounds, shuffle, pause, speed, card opacity and an automatic change interval.
+- **Moving background**: 24 backgrounds, shuffle, pause, speed (0–100: 50 is normal, 100 twice as fast), card opacity (0–100) and an automatic change interval.
 
 Drag a card by its `≡` handle; resize it from the bottom-right corner. Double-click the corner to fit the content; **Auto arrange** puts every card back.
 
