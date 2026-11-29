@@ -129,6 +129,19 @@ export const desktopCases = [
     },
   },
   {
+    group: 'Windows', name: 'the welcome window (tutorial offer) is an OS window only over the start page; a new tab closes it',
+    run: async (app) => {
+      const isWelcome = (t) => String(t.title).includes('popup-welcome') || String(t.url).includes('popup=welcome');
+      const visible = async () => (await listTargets(app.port)).some(isWelcome) && await R(app, `return A.popups.isOpen('welcome');`);
+      await R(app, `await T.reset({ start: false }); A.app.newRequestTab('http'); await T.frames(2); A.run('welcome'); await T.sleep(1200); return 1;`);
+      ok(await R(app, 'return A.state.showStart;'), 'the welcome command did not bring the start page');
+      ok(await visible(), 'welcome window did not open');
+      await R(app, `A.app.newRequestTab('http'); await T.sleep(800); return 1;`);
+      ok(!(await R(app, `return A.popups.isOpen('welcome');`)), 'welcome still open after a tab opened');
+      await R(app, 'await A.popups.closeAll(); return 1;');
+    },
+  },
+  {
     group: 'Windows', name: 'every tool window opens as an OS window of its own',
     run: async (app) => {
       const kinds = ['import', 'export', 'code', 'environments', 'cookies', 'vault', 'certificates', 'proxy', 'tokens', 'workspaces', 'capture', 'jwt', 'encoder', 'hash', 'timestamp', 'jsonpath', 'compare', 'dynamic'];
