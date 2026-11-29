@@ -4,6 +4,7 @@
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { createCode } from '../editor/code.js';
+import * as YAML from 'yaml';
 
 const LANG = { openapi3: 'yaml', openapi31: 'yaml', swagger2: 'json', graphql: 'graphql', asyncapi: 'yaml', raml: 'yaml', proto: 'text' };
 
@@ -22,7 +23,6 @@ async function outline(api) {
       const schema = loadProtoFiles([{ name: 'api.proto', text }]);
       return { ok: true, rows: schema.services().flatMap((s) => s.methods.map((m) => ({ method: m.kind.toUpperCase(), path: `${s.name}/${m.name}`, summary: `${m.requestType} → ${m.responseType}` }))) };
     }
-    const YAML = await import('yaml');
     const doc = /^\s*[{[]/.test(text) ? JSON.parse(text) : YAML.parse(text);
     if (!doc || typeof doc !== 'object') throw new Error(t('api.notObject'));
     const rows = [];

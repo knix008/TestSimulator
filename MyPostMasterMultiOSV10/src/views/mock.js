@@ -4,7 +4,7 @@ import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { allRequests } from '../workspace/model.js';
 import { methodClass } from './request.js';
-import { examplePath } from '../domain/mock.js';
+import { examplePath, mockAnswer } from '../domain/mock.js';
 
 export function mountMock(host, tab, app) {
   const h = app.h;
@@ -47,7 +47,7 @@ export function mountMock(host, tab, app) {
     else if (el.closest('[data-mock-stop]')) { await app.services.stopMock(m); draw(); }
     else if (el.closest('[data-mock-copy]')) app.copyText(m.url);
     else if (el.closest('[data-mock-clear]')) { m.log = []; m.calls = 0; W.changed('mocks'); draw(); }
-    else if (el.closest('[data-mock-test]')) { const col = W.collection(m.collectionId); const { mockAnswer } = await import('../domain/mock.js'); probeResult = mockAnswer(m, col, { method: probe.method, url: probe.path, headers: [], body: '' }); draw(); }
+    else if (el.closest('[data-mock-test]')) { const col = W.collection(m.collectionId); probeResult = mockAnswer(m, col, { method: probe.method, url: probe.path, headers: [], body: '' }); draw(); }
     else { const ex = el.closest('[data-mock-ex]'); if (ex) { const [rid, eid] = ex.dataset.mockEx.split('|'); app.openExample(m.collectionId, rid, eid); } }
   };
   const onChange = (e) => {

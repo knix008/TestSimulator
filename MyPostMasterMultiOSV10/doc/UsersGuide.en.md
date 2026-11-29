@@ -47,7 +47,7 @@ Tauri builds installers natively only (Windows installers on Windows). The resul
 
 ### The first start
 
-The start page opens. The **Get started** card starts a new request, a GraphQL, WebSocket, gRPC or MQTT request, a new collection, a new environment or an import. The **Sample collections** card adds the sample collections Postman Echo (methods, headers, cookies, auth, tests), JSONPlaceholder (REST CRUD with chained variables), GraphQL and the real-time protocols. On the very first start the sample collections and a Sample environment are added on their own. The samples use public test services and need the internet. The **Tools** card holds the Runner, performance tests, environments, cookies, vault, certificates, proxy, capture, mock servers, monitors, API definitions, flows, JWT, encoder, hash and JSONPath. Cards can be dragged and resized, and the background card picks a moving background. File › Start page switches between this page and the tabs at any time.
+The start page opens. The **Get started** card starts a new request, a GraphQL, WebSocket, gRPC or MQTT request, a new collection, a new environment or an import. The **Sample collections** card adds the sample collections Postman Echo (methods, headers, cookies, auth, tests), JSONPlaceholder (REST CRUD with chained variables), GraphQL, the real-time protocols, a test-script cookbook (checks, schema, chaining, HMAC, pm.sendRequest), httpbin (status codes, redirects, compression, caching, binary bodies), a data-driven run from a CSV file and three performance tests (a quick check of one API, a load test on a local mock, CSV logins with a spike profile). On the very first start the sample collections and a Sample environment are added on their own. Most samples use public test services and need the internet (the two performance samples on a mock server do not). The **Tools** card holds the Runner, performance tests, environments, cookies, vault, certificates, proxy, capture, mock servers, monitors, API definitions, flows, JWT, encoder, hash and JSONPath. Cards can be dragged and resized, and the background card picks a moving background. File › Start page switches between this page and the tabs at any time.
 
 ### The local test server
 
@@ -356,7 +356,29 @@ The results show the number of requests, passed, failed and the average response
 
 ![A performance test](images/en/guide-performance.webp)
 
-A **Performance test** lets virtual users send the requests in a loop. Set the Virtual users, the Duration, the Load profile (Fixed, Ramp up, Spike, Peak) and Skip scripts (faster), then press Start the load: throughput (req/s), response times (average, min, max, 90th, 95th and 99th percentile) and the error rate are charted and listed per request.
+A **Performance test** measures an API under load: virtual users (JMeter's threads) send the requests in a loop. Open it for a collection or folder with **Collection › Performance test**, or for the request you are editing with **Request › Measure this request's performance** (also in the Send ▾ menu). One request runs as it is in its tab, saved or not, with the variables, auth and scripts of the collection and folders around it.
+
+The settings follow a JMeter test plan.
+
+| Group | Settings | What for |
+|---|---|---|
+| Thread group | Virtual users, Ramp-up period, Loop count (per user, 0 = until the duration ends), Duration, Load profile (Fixed, Ramp up, Spike, Peak) | how many users load the API, for how long and in what shape |
+| Timers | Think-time timer (None, Constant, Uniform random, Gaussian random) with its delay and range / deviation, Target throughput (per minute) | pauses between requests; pacing all users to a rate (Constant Throughput Timer) |
+| CSV data set | Data file (CSV / JSON), Delimiter (automatic, comma, semicolon, tab, pipe), Variable names, Ignore the first line, Sharing mode (all users share one cursor / each user from the first row), At the end of the file (recycle / stop the user) | the columns become `{{variables}}` and `pm.iterationData` |
+| Assertions | Expected response code (`2xx`, `200,201`), Max response time, Max response size, Apdex T / F | a sample that breaks one counts as failed |
+| Pass criteria | Average, P90, P95, P99 and max response time, error rate, minimum throughput, minimum Apdex | a **Passed / Failed** verdict at the end |
+
+Press **Start the load**; the results come as tabs, like JMeter's listeners.
+
+- **Summary** — samples, successes and errors with their rates, timeouts, assertion failures, throughput and peak requests/s, peak users, average, min, max and standard deviation, median, P75, P90, P95, P99, latency (first byte) and connect time, Apdex, data received / sent and KB/s, average size, the pass criteria, **the comparison with the last run** of the same target, and where the time goes (DNS, TCP, TLS, request, waiting, download).
+- **Summary report / Aggregate report** — the columns of JMeter's Summary Report and Aggregate Report, per request and TOTAL.
+- **Graphs** — response times over time (average, P90, P95, P99), active threads, transactions per second, response codes per second, bytes received per second, the response time distribution.
+- **Results tree** — every sample (all / failed); pick one for its URL, code, failure, latency, connect time, sizes and thread.
+- **Codes & errors** — the count per response code and the failure messages.
+
+Save the results as an **HTML report** (a page with the charts and tables), **CSV** (the per-request aggregate and the per-second log), **JTL** (JMeter's results file — `jmeter -g file.jtl -o dir` builds JMeter's dashboard from it) or **JSON**. Every run is kept in the collection's runs.
+
+Three sample collections are performance tests. **Performance — one API, quick check** measures one public API under a small load. **Performance — shop API on a local mock** and **Performance — CSV logins, spike and loops** start their collection's **mock server** and load it, so they need no network and load nobody else's server. All three come with their settings (thread group, timers, data, assertions, pass criteria): open the performance test and press Start the load.
 
 ## 18. Mock servers
 

@@ -7,6 +7,8 @@
 // reply "tool-reply"); the utilities compute here.
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
+import CryptoJS from 'crypto-js';
+import * as dynamicModule from '../runtime/dynamic.js';
 
 export const TOOL_SIZES = {
   form: { width: 560, height: 300 },
@@ -360,13 +362,12 @@ function encoderBody() {
   return { icon: 'encode', title: t('tool.encoder'), html };
 }
 
-let cryptoJs = null;
+const cryptoJs = CryptoJS;
 function hashBody() {
   const s = S();
   s.text ??= '';
   s.key ??= '';
   s.fmt ??= 'hex';
-  if (!cryptoJs) { import('crypto-js').then((m) => { cryptoJs = m.default ?? m; draw(); }); return { icon: 'hash', title: t('tool.hash'), html: loading() }; }
   const C = cryptoJs;
   const f = (w) => (s.fmt === 'base64' ? w.toString(C.enc.Base64) : w.toString(C.enc.Hex));
   const rows = [['MD5', () => C.MD5(s.text)], ['SHA-1', () => C.SHA1(s.text)], ['SHA-224', () => C.SHA224(s.text)], ['SHA-256', () => C.SHA256(s.text)], ['SHA-384', () => C.SHA384(s.text)], ['SHA-512', () => C.SHA512(s.text)], ['SHA3-256', () => C.SHA3(s.text, { outputLength: 256 })], ['RIPEMD-160', () => C.RIPEMD160(s.text)],
@@ -438,10 +439,9 @@ function compareBody() {
 }
 const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v);
 
-let dynamicLib = null;
+const dynamicLib = dynamicModule;
 function dynamicBody() {
   const s = S();
-  if (!dynamicLib) { import('../runtime/dynamic.js').then((m) => { dynamicLib = m; draw(); }); return { icon: 'dice', title: t('tool.dynamic'), html: loading() }; }
   const q = (s.q ?? '').toLowerCase();
   const list = dynamicLib.DYNAMIC_VARIABLES.filter((d) => !q || d.name.toLowerCase().includes(q) || String(d.description).toLowerCase().includes(q));
   const html = `<div class="tw-dynamic"><div class="tw-line">${input('q', s.q ?? '', t('dynamic.search'), 'data-live')}${btn('dyn-refresh', t('dynamic.again'), 'dice')}<span class="muted">${list.length}</span></div>

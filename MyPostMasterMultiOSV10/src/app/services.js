@@ -8,6 +8,7 @@ import { uid } from '../domain/ids.js';
 import { send as httpSend, setLocalHandler, fromBase64, toBase64, headerValue } from '../net/http.js';
 import { createScopes } from '../runtime/variables.js';
 import { authParams } from '../runtime/auth/index.js';
+import * as o2 from '../runtime/auth/oauth2.js';
 import { matchMock, mockAnswer } from '../domain/mock.js';
 import { runCollection } from '../runner/runner.js';
 import { SAMPLE_COLLECTIONS, SAMPLE_ENVIRONMENTS } from '../domain/samples.js';
@@ -159,7 +160,6 @@ export function createServices(ref) {
 
   async function getOAuth2Token(tab, auth, refresh = false) {
     const a = app();
-    const o2 = await import('../runtime/auth/oauth2.js');
     const scopes = a.scopesFor(a.workspace, { collection: a.tabCollection(tab), environmentId: ws().meta.activeEnvironment });
     const raw = authParams(auth);
     const p = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, typeof v === 'string' ? (scopes.resolve?.(v) ?? v) : v]));
@@ -390,6 +390,7 @@ export function createServices(ref) {
     a.renderAll();
     const first = a.allRequests(c)[0];
     if (first) a.openItem(c.info._postman_id, first.id, { preview: false }); else a.openCollection(c.info._postman_id);
+    return c;
   }
 
   async function newWorkspace() {
@@ -451,6 +452,20 @@ export function createServices(ref) {
   }
 
   const mockKey = (mock) => `http://mock.${mock.id}.local`;
+  /** The answer delay of a mock: delayMs, plus up to jitterMs at random (so a load test sees a spread of times). */
+  const mockDelay = (mock) => Math.max(0, Math.round((Number(mock.delayMs) || 0) + Math.random() * (Number(mock.jitterMs) || 0)));
+  /** The mock server of a collection, started (made first if there is none): performance samples run against it. */
+  async function ensureMock(collection, { delayMs = 0, jitterMs = 0 } = {}) {
+    const a = app();
+    const id = collection.info._postman_id;
+    let mock = ws().mocks.find((m) => m.collectionId === id);
+    if (!mock) {
+      mock = { id: uid(), name: `${collection.info.name} mock`, collectionId: id, environmentId: '', port: 0, delayMs, jitterMs, cors: true, saveUrl: true, autoStart: false, log: [] };
+      ws().mocks.push(mock);
+      a.workspace.changed('mocks');
+    }
+    return startMock(mock);
+  }
   async function startMock(mock) {
     const a = app();
     if (mock.running) return mock;
@@ -503,7 +518,8 @@ export function createServices(ref) {
     const mock = mockServers.get(m[1]);
     if (!mock) return null;
     const answer = answerMock(mock, { method: resolved.method, url: m[2] || '/', headers: resolved.headers.map((x) => [x.key, x.value]), body: resolved.body?.raw ?? '' });
-    if (mock.delayMs) await new Promise((r) => setTimeout(r, mock.delayMs));
+    const delay = mockDelay(mock);
+    if (delay) await new Promise((r) => setTimeout(r, delay));
     return { status: answer.status, statusText: answer.status === 404 ? 'Not Found' : 'OK', headers: answer.headers, body: answer.body };
   });
 
@@ -516,7 +532,7 @@ export function createServices(ref) {
       if (!mock) return;
       const body = p.body ? new TextDecoder().decode(fromBase64(p.body)) : '';
       const answer = answerMock(mock, { method: p.method, url: p.url, headers: p.headers ?? [], body });
-      await a.native.invoke('mock_respond', { server: p.server, req: p.req, status: answer.status, headers: answer.headers, body: toBase64(new TextEncoder().encode(answer.body)), delayMs: mock.delayMs || 0 }).catch(() => {});
+      await a.native.invoke('mock_respond', { server: p.server, req: p.req, status: answer.status, headers: answer.headers, body: toBase64(new TextEncoder().encode(answer.body)), delayMs: mockDelay(mock) }).catch(() => {});
     }));
     tauriEvents.push(await a.native.listen('proxy-capture', (p) => {
       if (!capture || p.id !== capture.id) return;
@@ -635,6 +651,35 @@ export function createServices(ref) {
     if (!collectionId) { a.notify('warning', t('runner.noCollection')); return null; }
     return a.openTab('runner', { runner: `${collectionId}:${folderId ?? ''}:${performance ? 'perf' : 'run'}` }, { config: { collectionId, folderId, performance }, title: `${performance ? t('perf.title') : t('runner.title')} · ${a.workspace.collection(collectionId)?.info.name ?? ''}`, preview: false });
   }
+  /**
+   * The performance test of one request: the request tab's draft (saved or not, as it is now). A request of a
+   * collection keeps its collection and the folders on its path (their variables, auth and scripts apply); the other
+   * requests are left out. The copy is not in the workspace: changing it changes nothing.
+   */
+  function openRequestPerformance(tab = app().activeTab()) {
+    const a = app();
+    if (!tab || tab.kind !== 'request' || !tab.draft?.request) { a.notify('warning', t('perf.needRequest')); return null; }
+    const req = structuredClone(tab.draft);
+    req.id = tab.ref?.itemId ?? req.id ?? `draft-${tab.id}`;
+    req.name ||= t('rq.untitled');
+    const origin = tab.ref?.collectionId ? a.workspace.collection(tab.ref.collectionId) : null;
+    let adhoc;
+    if (origin && tab.ref.itemId) {
+      adhoc = structuredClone(origin);
+      // keep the target and the folders around it: everything else goes
+      const prune = (node) => {
+        node.item = (node.item ?? []).flatMap((it) => {
+          if (it.id === req.id) return [req];
+          if (it.item) { prune(it); return it.item.length ? [it] : []; }
+          return [];
+        });
+      };
+      prune(adhoc);
+    } else {
+      adhoc = { info: { _postman_id: `adhoc-${req.id}`, name: req.name, schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' }, item: [req], variable: [] };
+    }
+    return a.openTab('runner', { runner: `request:${req.id}:perf` }, { config: { collectionId: origin?.info._postman_id ?? null, folderId: null, performance: true, adhoc, adhocRequestId: req.id }, title: `${t('perf.title')} · ${req.name}`, preview: false });
+  }
   function openDocs(collectionId) {
     const a = app();
     if (!collectionId) return null;
@@ -721,8 +766,8 @@ export function createServices(ref) {
   return {
     networkOptions, scriptSendRequest, codeRequest, introspect, authAction, getOAuth2Token, codeOptions, copyAs, saveExample, saveResponse, requestMenu, responseMenu, examplesMenu,
     docNode, setDocText, infoRows, importText, importFile, importPath, addSamples, addSample, newWorkspace, switchWorkspace,
-    newApi, newMock, startMock, stopMock, answerMock, newMonitor, runMonitor, monitorRunning: (id) => monitorRunning.has(id), newFlow, startCapture, stopCapture, captureRunning: () => Boolean(capture), captureInfo: () => capture,
-    deleteSimple, openRunner, openDocs, forkCollection, pasteInto, printTab, findInWorkspace, findInTab, renderVisualizer, jsonPath, matchMock,
+    newApi, newMock, ensureMock, startMock, stopMock, answerMock, newMonitor, runMonitor, monitorRunning: (id) => monitorRunning.has(id), newFlow, startCapture, stopCapture, captureRunning: () => Boolean(capture), captureInfo: () => capture,
+    deleteSimple, openRunner, openRequestPerformance, openDocs, forkCollection, pasteInto, printTab, findInWorkspace, findInTab, renderVisualizer, jsonPath, matchMock,
     convert, codegen,
     async start() {
       await listenEngine();

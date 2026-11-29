@@ -4,6 +4,7 @@
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { createCode } from '../editor/code.js';
+import { printSchema } from 'graphql';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -73,7 +74,7 @@ export function mountGraphqlBody(host, { tab, app, graphql, vars, names, onChang
 
   const onClick = async (e) => {
     if (e.target.closest('[data-gql-fetch]')) return fetchSchema();
-    if (e.target.closest('[data-gql-sdl]') && schema) { const { printSchema } = await import('graphql'); return app.openTextTab?.(`${tab.draft.name} schema.graphql`, printSchema(schema), 'graphql'); }
+    if (e.target.closest('[data-gql-sdl]') && schema) { return app.openTextTab?.(`${tab.draft.name} schema.graphql`, printSchema(schema), 'graphql'); }
     const add = e.target.closest('[data-gql-add]');
     if (add && add.checked) {
       const [root, field] = add.dataset.gqlAdd.split('.');

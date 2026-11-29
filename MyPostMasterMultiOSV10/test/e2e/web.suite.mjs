@@ -339,6 +339,100 @@ export const cases = [
       ok(r.total >= 3 && r.p90 > 0 && r.chart, JSON.stringify(r));
     },
   },
+  {
+    group: 'Performance', name: 'Measure one request (Request menu): JMeter thread group, CSV data set, timer, assertions, pass criteria',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/get?user={{user}}&n={{n}}');
+        await A.run('performanceRequest'); await T.until(() => T.tab()?.kind === 'runner', 5000, 'runner tab'); const tab = T.tab(); await T.frames(2);
+        const target = T.q('.perf-target')?.textContent ?? '';
+        Object.assign(tab.config, { dataText: 'user;n\\nann;1\\nbob;2\\n', dataName: 'users.csv' }); tab.view.redraw(); await T.frames(1);
+        T.set(T.q('[data-run-set="dataDelimiter"]', T.pane()), ';'); await T.frames(2);
+        const data = tab.config.data;
+        Object.assign(tab.config, { users: 2, loops: 2, durationSec: 30, rampUpSec: 0, timerMode: 'constant', timerMs: 10, assertStatus: '2xx', assertMaxMs: 10000, thresholds: { p95Ms: 10000, errorRatePct: 0, minApdex: 0.5 } }); tab.view.redraw(); await T.frames(1);
+        T.press('[data-run-go]', T.pane()); await T.until(() => tab.run?.status === 'finished', 30000, 'run finished'); await T.frames(2);
+        const s = tab.run.stats;
+        const users = tab.run.samples.map((x) => new URL(x.url).searchParams.get('user')).sort();
+        return { target, data, total: s.total, errors: s.errors, users, verdict: T.q('[data-perf-verdict]', T.pane())?.dataset.perfVerdict, checks: tab.run.checks.map((x) => x.key + ':' + x.passed),
+          cards: T.qa('[data-perf-stat]', T.pane()).map((x) => x.dataset.perfStat), apdex: s.apdex, kept: tab.run.samples.length };`, 60000);
+      ok(/GET/.test(r.target) && /get\?user=/.test(r.target), `target ${r.target}`);
+      ok(r.data?.length === 2 && r.data[1].user === 'bob' && r.data[1].n === '2', `csv ${JSON.stringify(r.data)}`);
+      ok(r.total === 4 && r.errors === 0 && r.kept === 4, `samples ${r.total}/${r.errors}`);
+      ok(r.users.join() === 'ann,ann,bob,bob', `rows as variables ${r.users}`);
+      ok(r.verdict === 'pass' && r.checks.length === 3 && r.checks.every((x) => x.endsWith(':true')), `verdict ${r.verdict} ${r.checks}`);
+      for (const k of ['total', 'successRate', 'throughput', 'avg', 'p50', 'p90', 'p95', 'p99', 'stdDev', 'apdex', 'bytesIn', 'latency', 'peakThroughput']) ok(r.cards.includes(k), `no ${k} card`);
+    },
+  },
+  {
+    group: 'Performance', name: 'Listeners (summary report, aggregate report, graphs, results tree, codes and errors), HTML / CSV / JTL reports, compare with the last run',
+    // the 500s are the errors this test measures
+    allowErrors: /status of 500 .*\/status\/500/,
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('Listeners'); A.app.insertItem(c, A.app.newRequest({ name: 'OK', url: U.http + '/get' })); A.app.insertItem(c, A.app.newRequest({ name: 'Broken', url: U.http + '/status/500' })); A.workspace.addCollection(c);
+        const tab = A.services().openRunner({ collectionId: c.info._postman_id, performance: true }); await T.frames(2);
+        const go = async () => { Object.assign(tab.config, { users: 2, loops: 3, durationSec: 30, timerMode: 'none', thresholds: { errorRatePct: 10 } }); tab.view.redraw(); await T.frames(1); T.press('[data-run-go]', T.pane()); await T.until(() => tab.run?.status === 'finished', 30000, 'finished'); await T.frames(2); };
+        await go(); const out = { verdict: T.q('[data-perf-verdict]', T.pane()).dataset.perfVerdict };
+        const view = async (v) => { T.press('[data-perf-view="' + v + '"]', T.pane()); await T.frames(2); };
+        await view('report'); out.report = T.qa('[data-perf-table="report"] tbody tr', T.pane()).map((tr) => tr.cells[0].textContent + '|' + tr.cells[1].textContent + '|' + tr.cells[6].textContent);
+        out.reportHead = T.qa('[data-perf-table="report"] th', T.pane()).length;
+        await view('aggregate'); out.aggregateHead = T.qa('[data-perf-table="aggregate"] th', T.pane()).length;
+        await view('graphs'); out.charts = T.qa('canvas[data-perf-chart]', T.pane()).map((x) => x.dataset.perfChart + ':' + (x.width > 0));
+        await view('tree'); out.samples = T.qa('[data-perf-sample]', T.pane()).length; T.press('[data-perf-tree-filter="failed"]', T.pane()); await T.frames(2); out.failedSamples = T.qa('[data-perf-sample]', T.pane()).length;
+        T.press('[data-perf-sample]', T.pane()); await T.frames(2); out.detail = T.q('.perf-tree-detail', T.pane())?.textContent ?? '';
+        await view('errors'); out.codes = T.qa('[data-perf-statuses] tbody tr', T.pane()).map((tr) => tr.textContent.replace(/\\s+/g, ' ').trim()); out.errors = T.qa('[data-perf-errors] tbody tr', T.pane()).length;
+        out.html = tab.view.report('html'); out.csv = tab.view.report('csv'); out.jtl = tab.view.report('jtl');
+        await go(); await view('summary'); out.compare = Object.keys(tab.run.compare ?? {}); out.compareRows = T.qa('[data-perf-compare]', T.pane()).length;
+        out.saved = A.workspace.state.runs[0].perf; return out;`, 90000);
+      ok(r.verdict === 'fail', `50 % errors fail the 10 % criterion: ${r.verdict}`);
+      ok(r.report.length === 3 && r.report.some((x) => x.startsWith('OK|6|0.00%')) && r.report.some((x) => x.startsWith('Broken|6|100.00%')) && r.report.at(-1).startsWith('TOTAL|12|50.00%'), `summary report ${r.report}`);
+      ok(r.reportHead === 11 && r.aggregateHead === 13, `columns ${r.reportHead}/${r.aggregateHead}`);
+      ok(['time', 'threads', 'tps', 'codes', 'bytes', 'histogram'].every((k) => r.charts.includes(k + ':true')), `charts ${r.charts}`);
+      ok(r.samples === 12 && r.failedSamples === 6 && /500/.test(r.detail), `tree ${r.samples}/${r.failedSamples}`);
+      ok(r.codes.length === 2 && r.errors === 1, `codes ${r.codes} errors ${r.errors}`);
+      ok(/^<!doctype html>/.test(r.html) && r.html.includes('<svg') && r.html.includes('TOTAL'), 'html report');
+      ok(r.csv.startsWith('label,method,samples') && r.csv.includes('TOTAL,,12,6,'), 'csv report');
+      ok(r.jtl.trim().split('\n').length === 13 && r.jtl.startsWith('timeStamp,elapsed,label,responseCode'), 'jtl');
+      ok(r.compare.includes('p95') && r.compare.includes('apdex') && r.compareRows >= 5, `compare ${r.compare}`);
+      ok(r.saved.target && r.saved.verdict === 'fail' && r.saved.p95 > 0 && 'apdex' in r.saved, JSON.stringify(r.saved));
+    },
+  },
+  {
+    group: 'Performance', name: 'Performance samples: shop load test on its own mock (preset, products.csv) and CSV logins that stop at the end of the data',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const out = {};
+        for (const id of ['perfShop', 'perfLogin']) {
+          const c = await A.services().addSample(id);
+          const tab = A.services().openRunner({ collectionId: c.info._postman_id, performance: true }); await T.frames(2);
+          const pre = { users: tab.config.users, profile: tab.config.profile, timer: tab.config.timerMode, rows: tab.config.data?.length, eof: tab.config.dataEof, loops: tab.config.loops, th: Object.keys(tab.config.thresholds) };
+          if (id === 'perfShop') { tab.config.durationSec = 4; tab.config.rampUpSec = 1; tab.view.redraw(); await T.frames(1); }
+          T.press('[data-run-go]', T.pane()); await T.until(() => tab.run?.status === 'finished', 40000, id + ' finished'); await T.frames(2);
+          out[id] = { pre, total: tab.run.stats.total, statuses: tab.run.stats.statuses, verdict: tab.run.checks.length ? (tab.run.checks.every((x) => x.passed) ? 'pass' : 'fail') : '', mock: A.workspace.state.mocks.some((m) => m.collectionId === c.info._postman_id && m.running), mockUrl: c.variable.find((v) => v.key === 'mockUrl')?.value };
+        }
+        return out;`, 120000);
+      const shop = r.perfShop;
+      ok(shop.pre.users === 20 && shop.pre.timer === 'gaussian' && shop.pre.rows === 6 && shop.pre.th.includes('p95Ms'), `shop preset ${JSON.stringify(shop.pre)}`);
+      ok(shop.mock && /^http/.test(shop.mockUrl), `mock ${shop.mockUrl}`);
+      ok(shop.total > 40 && Object.keys(shop.statuses).every((k) => /^2/.test(k)), `shop ${shop.total} ${JSON.stringify(shop.statuses)}`);
+      const login = r.perfLogin;
+      ok(login.pre.eof === 'stop' && login.pre.loops === 2 && login.pre.profile === 'spike' && login.pre.rows === 6, `login preset ${JSON.stringify(login.pre)}`);
+      ok(login.total === 12 && login.statuses['401'] === 1, `login ${login.total} ${JSON.stringify(login.statuses)}`);
+    },
+  },
+  {
+    group: 'Samples', name: 'Every sample collection adds and its first request answers (test cookbook, httpbin, data-driven with its CSV)',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const out = {};
+        for (const id of ['tests', 'data']) {
+          const c = await A.services().addSample(id);
+          out[id] = { name: c.info.name, sampleData: c.mypm?.sampleData?.name ?? null };
+        }
+        const c = A.workspace.state.collections.find((x) => x.info.name === out.data.name); const tab = A.services().openRunner({ collectionId: c.info._postman_id }); await T.frames(2);
+        out.button = Boolean(T.q('[data-run-sample-data]', T.pane())); T.press('[data-run-sample-data]', T.pane()); await T.frames(2);
+        out.rows = tab.config.data?.length; out.iterations = tab.config.iterations; out.names = A.workspace.state.collections.map((x) => x.info.name);
+        return out;`);
+      ok(r.tests.name.startsWith('Test scripts') && r.data.sampleData === 'posts.csv', JSON.stringify(r));
+      ok(r.button && r.rows === 4 && r.iterations === 4, `sample data ${r.rows}/${r.iterations}`);
+    },
+  },
   // ── import / export
   {
     group: 'Import', name: 'Import a Postman collection, an OpenAPI definition and a cURL command; export v2.1 and OpenAPI',

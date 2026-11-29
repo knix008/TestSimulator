@@ -306,7 +306,8 @@ function exec(command, commandArgs, options = {}) {
 
 /**
  * Runs E2E cases one by one. A case fails when it throws, or when the page logged an error
- * (exception, console.error, failed request) while it ran — those are listed with the failure.
+ * (exception, console.error, failed request) while it ran — those are listed with the failure — except the ones the
+ * case expects (allowErrors: a RegExp).
  */
 async function runCases(report, cases, context, label) {
   const onlyCases = process.env.MYPM_E2E_ONLY ? new RegExp(process.env.MYPM_E2E_ONLY) : null;
@@ -324,7 +325,8 @@ async function runCases(report, cases, context, label) {
     } catch (caught) {
       error = caught.stack?.split('\n').slice(0, 5).join('\n') ?? String(caught);
     }
-    const logged = context.takeErrors?.() ?? [];
+    // allowErrors: a case that provokes errors on purpose (a 500 to measure) names the ones it expects
+    const logged = (context.takeErrors?.() ?? []).filter((text) => !testCase.allowErrors?.test(String(text)));
     if (logged.length) error = [error, `${logged.length} page error(s):`, ...logged.slice(0, 6).map((text) => `  ${String(text).split('\n').slice(0, 3).join(' | ').slice(0, 400)}`)].filter(Boolean).join('\n');
     report({ name: testCase.name, group: testCase.group, ok: !error, ms: performance.now() - start, error, notes });
     if (error) await context.recover?.();

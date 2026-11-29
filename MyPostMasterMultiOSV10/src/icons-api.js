@@ -77,6 +77,14 @@ const API = {
   preScript: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l2.5 2.5L7 14M11.5 14h5"/><path d="M17 4v3"/>',
   timer: '<circle cx="12" cy="13" r="7.5"/><path d="M12 13l3.5-3M9 2.5h6"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  // performance test: listeners and settings
+  dashboard: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
+  trendUp: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  tree: '<rect x="3" y="3" width="7" height="5" rx="1"/><path d="M6.5 8v10h4.5M6.5 13h4.5"/><rect x="11" y="10.5" width="9" height="5" rx="1"/><rect x="11" y="15.5" width="9" height="5" rx="1"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  status: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 12h2M11 10v4M14 10h3v4h-3z"/>',
+  size: '<path d="M4 20V8l4-4h12v16z"/><path d="M8 4v4H4M9 14h6M12 11v6"/>',
   utilities: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.6-.6-.6-2.6z"/>',
   version: '<path d="M4 12l8-8 8 8-8 8z"/><path d="M9 12h6"/>',
   layoutSide: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M15 8h3M15 11h3"/>',
@@ -129,7 +137,7 @@ const parts = {
   'rt-schema': API.docs, 'rt-metadata': '<path d="M4 5h16M4 10h16M4 15h10"/>',
   'flow-start': '<circle cx="12" cy="12" r="8"/><path d="M10 8.5l5 3.5-5 3.5z"/>', 'flow-request': API.send, 'flow-condition': '<path d="M12 3l9 9-9 9-9-9z"/><path d="M12 9v4M12 16h.01"/>',
   'flow-setVar': API.variable, 'flow-delay': API.timer, 'flow-log': '<path d="M5 7h14M5 12h14M5 17h9"/>', 'flow-repeat': API.repeat, 'flow-evaluate': API.codeSnippet,
-  'run-iterations': API.repeat, 'run-delayMs': API.timer, 'run-users': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/>', 'run-durationSec': API.timestamp,
+  'run-iterations': API.repeat, 'run-delayMs': API.timer, 'run-users': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/>', 'run-durationSec': API.timestamp, 'run-thinkMs': API.timer,
 };
 const AUTH_GLYPHS = { text: '<path d="M4 7h16M4 12h10M4 17h13"/>', password: '<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M7 12h.01M11 12h.01M15 12h.01"/>', select: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M14 11l2 2 2-2"/>', bool: '<rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="3"/>', area: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/>', number: API.hash };
 for (const [k, v] of Object.entries(AUTH_GLYPHS)) parts[`auth-${k}`] = v;

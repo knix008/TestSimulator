@@ -73,7 +73,7 @@ npm run build:linux   # Linux (.deb · .rpm · .AppImage)
 npm run build:all     # 이 운영체제에서 만들 수 있는 것 모두</code></pre>
 <p>Tauri 는 그 운영체제에서만 설치 파일을 만듭니다(Windows 설치 파일은 Windows 에서). 만든 파일은 <code>release/</code> 에 모이고 프로젝트 폴더에도 복사됩니다. <code>npm run build:web</code> 은 웹 판을 <code>dist/</code> 에 만듭니다.</p>
 <h3 id="처음-실행하면">처음 실행하면</h3>
-<p>시작 화면이 열립니다. <b>시작하기</b> 카드에서 새 요청·GraphQL·WebSocket·gRPC·MQTT 요청, 새 컬렉션, 새 환경, 가져오기를 고르고, <b>샘플 문서</b> 카드에서 Postman Echo(메서드·헤더·쿠키·인증·테스트), JSONPlaceholder(REST CRUD 와 변수 연결), GraphQL, 실시간 프로토콜 예제 컬렉션을 더합니다. 처음 시작할 때는 예제 컬렉션과 예제 환경(Sample environment)이 자동으로 들어갑니다. 예제는 공개 시험 서버를 쓰므로 인터넷이 필요합니다. <b>도구</b> 카드에는 실행기·성능 테스트·환경·쿠키·보관함·인증서·프록시·요청 캡처·모의 서버·모니터·API 정의·플로우·JWT·인코더·해시·JSONPath 가 있습니다. 카드는 끌어 옮기고 크기를 바꿀 수 있고, 배경 카드에서 움직이는 배경을 고릅니다. 파일 › 시작 화면으로 언제든 이 화면과 탭 사이를 오갑니다.</p>
+<p>시작 화면이 열립니다. <b>시작하기</b> 카드에서 새 요청·GraphQL·WebSocket·gRPC·MQTT 요청, 새 컬렉션, 새 환경, 가져오기를 고르고, <b>예제 컬렉션</b> 카드에서 Postman Echo(메서드·헤더·쿠키·인증·테스트), JSONPlaceholder(REST CRUD 와 변수 연결), GraphQL, 실시간 프로토콜, 테스트 스크립트 모음(검사·스키마·변수 연결·HMAC·pm.sendRequest), httpbin(상태 코드·리디렉션·압축·캐시·바이너리), CSV 데이터 파일로 반복 실행, 성능 테스트 셋(API 하나 빠른 측정, 로컬 모의 서버 부하 시험, CSV 로그인·급증 부하) 예제 컬렉션을 더합니다. 처음 시작할 때는 예제 컬렉션과 예제 환경(Sample environment)이 자동으로 들어갑니다. 예제는 대부분 공개 시험 서버를 쓰므로 인터넷이 필요합니다(모의 서버를 쓰는 성능 예제 둘은 필요 없음). <b>도구</b> 카드에는 실행기·성능 테스트·환경·쿠키·보관함·인증서·프록시·요청 캡처·모의 서버·모니터·API 정의·플로우·JWT·인코더·해시·JSONPath 가 있습니다. 카드는 끌어 옮기고 크기를 바꿀 수 있고, 배경 카드에서 움직이는 배경을 고릅니다. 파일 › 시작 화면으로 언제든 이 화면과 탭 사이를 오갑니다.</p>
 <h3 id="로컬-시험-서버">로컬 시험 서버</h3>
 <p>저장소에는 오프라인으로 쓸 수 있는 시험 서버가 있습니다. <code>node test/servers/run.mjs</code>(= <code>npm run test:servers</code>)를 실행하면 HTTP(<code>/get</code>, <code>/post</code>, <code>/json</code>, <code>/xml</code>, <code>/headers</code>, <code>/bearer</code>, <code>/basic-auth/:u/:p</code>, <code>/cookies</code>, <code>/redirect/:n</code>, <code>/status/:code</code>, <code>/delay/:sec</code>, <code>/gzip</code>, <code>/image/png</code>, <code>/sse</code> …), WebSocket(<code>/ws</code>), GraphQL, Socket.IO, MQTT(TCP 와 WebSocket), gRPC·gRPC-Web, OAuth 2.0 토큰 서버를 빈 포트에 띄우고 주소를 JSON 한 줄로 알려 줍니다. 이 설명서의 그림은 이 서버로 찍었습니다.</p>
 <h2 id="3-화면-구성">3. 화면 구성</h2>
@@ -244,7 +244,19 @@ pm.test(&quot;Schema&quot;, () =&gt; pm.response.to.have.jsonSchema({ type: &quo
 </ul>
 <p>결과는 요청 수·통과·실패·평균 응답과 반복별 줄(상태, 시간, 테스트)로 나오고, 줄을 누르면 요청·응답이 펼쳐집니다. 멈춤, 다시 실행, 결과 내보내기(JSON)가 있고, 실행은 컬렉션의 실행 기록에 남습니다. 스크립트의 <code>pm.execution.setNextRequest(&quot;이름&quot;)</code> 으로 순서를 바꾸고 <code>null</code> 로 멈춥니다.</p>
 <p><img alt="성능 테스트" src="images/ko/guide-performance.webp" loading="lazy"></p>
-<p><b>성능 테스트</b>는 가상 사용자들이 요청을 반복해 보냅니다. 가상 사용자, 시간, 부하 형태(고정, 점점 늘림, 급증, 정점), 스크립트 건너뛰기 (빠름)를 정하고 부하 시작을 누르면 처리량 (요청/초), 응답 시간(평균, 최소, 최대, 90·95·99 백분위), 오류율이 차트와 요청별 표로 나옵니다.</p>
+<p><b>성능 테스트</b>는 가상 사용자(JMeter 의 스레드)들이 요청을 반복해 보내며 API 의 성능을 잽니다. 컬렉션·폴더 전체는 <b>컬렉션 › 성능 테스트</b>로, 지금 편집 중인 요청 하나는 <b>요청 › 이 요청 성능 측정</b>(보내기 ▾ 메뉴에도 있음)으로 엽니다. 요청 하나를 잴 때는 저장하지 않은 내용 그대로, 그 요청이 들어 있는 컬렉션·폴더의 변수·인증·스크립트와 함께 실행됩니다.</p>
+<p>설정은 JMeter 의 테스트 계획을 따릅니다.</p>
+<table><thead><tr><th>묶음</th><th>항목</th><th>뜻</th></tr></thead><tbody><tr><td>스레드 그룹</td><td>가상 사용자, 램프업 시간, 반복 횟수(사용자당, 0 = 시간 끝까지), 시간, 부하 형태(고정·점점 늘림·급증·정점)</td><td>몇 명이 얼마 동안 어떤 모양으로 부하를 주는지</td></tr><tr><td>타이머</td><td>대기 타이머(없음·고정·균등 무작위·정규 분포) + 기본 대기·범위/표준 편차, 목표 처리량(분당)</td><td>요청 사이 생각하는 시간, 전체 속도 맞추기(Constant Throughput Timer)</td></tr><tr><td>CSV 데이터 세트</td><td>데이터 파일(CSV/JSON), 구분자(자동·쉼표·세미콜론·탭·파이프), 변수 이름, 첫 줄 무시, 공유 방식(모든 사용자가 나눠 씀 / 사용자마다 처음부터), 파일 끝에서(처음부터 다시 / 그 사용자 멈춤)</td><td>열이 <code>{{변수}}</code> 와 <code>pm.iterationData</code> 가 됩니다</td></tr><tr><td>어설션</td><td>기대 응답 코드(<code>2xx</code>, <code>200,201</code>), 최대 응답 시간, 최대 응답 크기, Apdex T/F</td><td>어긴 샘플은 실패로 셉니다</td></tr><tr><td>통과 기준</td><td>평균·P90·P95·P99·최대 응답 시간, 오류율, 최소 처리량, 최소 Apdex</td><td>끝나면 <b>통과 / 실패</b> 판정</td></tr></tbody></table>
+<p><b>부하 시작</b>을 누르면 결과가 JMeter 의 리스너처럼 탭으로 나옵니다.</p>
+<ul>
+<li><b>요약</b> — 샘플 수, 성공·오류 수와 비율, 시간 초과, 어설션 실패, 처리량과 최대 초당 요청, 최대 동시 사용자, 평균·최소·최대·표준 편차, 중앙값·P75·P90·P95·P99, 지연 시간(첫 바이트)·연결 시간, Apdex, 받은/보낸 데이터와 KB/초, 평균 크기, 통과 기준 표, <b>지난 실행과 비교</b>(같은 대상의 바로 전 실행 대비 변화), 응답 시간 구성(DNS·TCP·TLS·요청·첫 바이트 대기·내려받기).</li>
+<li><b>요약 보고서 / 집계 보고서</b> — JMeter 의 Summary Report·Aggregate Report 와 같은 열(요청별 + TOTAL).</li>
+<li><b>그래프</b> — 시간별 응답 시간(평균·P90·P95·P99), 활성 사용자, 초당 트랜잭션, 초당 응답 코드, 초당 받은 데이터, 응답 시간 분포.</li>
+<li><b>결과 트리</b> — 샘플 하나하나(전체/실패), 고르면 URL·코드·실패 이유·지연·연결·크기·스레드가 보입니다.</li>
+<li><b>응답 코드·오류</b> — 코드별 개수와 실패 이유 순위.</li>
+</ul>
+<p>보고서는 <b>HTML 보고서</b>(그래프와 표가 든 페이지), <b>CSV</b>(요청별 집계와 초별 기록), <b>JTL</b>(JMeter 결과 파일 — <code>jmeter -g 파일.jtl -o 폴더</code> 로 JMeter 대시보드를 만들 수 있음), <b>JSON</b> 으로 저장합니다. 실행은 컬렉션의 실행 기록에 남습니다.</p>
+<p>예제 컬렉션에 성능 시험 셋이 있습니다. <b>Performance — one API, quick check</b> 는 공개 서버 하나를 작은 부하로 잽니다. <b>Performance — shop API on a local mock</b> 과 <b>Performance — CSV logins, spike and loops</b> 는 실행기가 그 컬렉션의 <b>모의 서버</b>를 띄워 그 서버에 부하를 주므로 인터넷도, 남의 서버도 쓰지 않습니다. 셋 모두 설정(스레드 그룹·타이머·데이터·어설션·통과 기준)이 미리 들어 있어 성능 테스트를 열고 부하 시작만 누르면 됩니다.</p>
 <h2 id="18-모의-서버">18. 모의 서버</h2>
 <p><img alt="모의 서버와 호출 기록" src="images/ko/guide-mock.webp" loading="lazy"></p>
 <p>모의 서버는 컬렉션 요청에 저장한 예시(응답)로 대답하는 가짜 서버입니다. 새 모의 서버(또는 컬렉션 오른쪽 클릭 › 모의 서버 만들기)에서 이름, 컬렉션, 환경, 포트 (0 = 자동), 응답 지연 (ms), 주소를 컬렉션 변수 <code>{{mockUrl}}</code> 로 저장, CORS 허용, 앱을 열면 자동 시작 을 정하고 시작합니다.</p>

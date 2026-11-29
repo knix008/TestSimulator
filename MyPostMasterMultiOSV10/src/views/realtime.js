@@ -9,6 +9,7 @@ import { createCode, prettyJson } from '../editor/code.js';
 import { mountKv } from '../ui/kvtable.js';
 import { uid } from '../domain/ids.js';
 import { cleanRows } from '../workspace/model.js';
+import { send, cancel } from '../net/http.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const enc = new TextEncoder();
@@ -243,7 +244,6 @@ export function mountRealtime(host, tab, app) {
         tab.connected = true;
         tab.connecting = false;
         drawState();
-        const { send, cancel } = await import('../net/http.js');
         client.cancel = () => cancel(id);
         send({ method: 'GET', url, headers, body: null, options: { timeoutMs: 0 } }, { id, settings: { ...app.settings(), requestTimeout: 0 }, stream: true, onChunk: (bytes) => parser.push(bytes), ...net() })
           .then((r) => { parser.end(); log('sys', 'info', `${t('rt.closed')} · HTTP ${r.status}`); closed(); })

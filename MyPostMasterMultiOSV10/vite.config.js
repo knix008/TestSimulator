@@ -44,6 +44,8 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000,
     rollupOptions: { output: { manualChunks: chunkOf } },
   },
+  // the script sandbox (a module worker) bundles chai, lodash, moment, cheerio, ajv …: one chunk per library there too
+  worker: { format: 'es', rollupOptions: { output: { manualChunks: libraryChunk } } },
 });
 
 /**
@@ -65,7 +67,7 @@ function chunkOf(id) {
     if (/\/node_modules\/@lezer\/(?!common\/|highlight\/|lr\/)[^/]+\//.test(file)) return undefined;
     if (/\/node_modules\/(@codemirror|@lezer|codemirror|crelt|style-mod|w3c-keyname|@marijn)\//.test(file)) return 'editor';
     if (/\/node_modules\/(@tauri-apps|marked|dompurify)\//.test(file)) return 'vendor';
-    return undefined;
+    return libraryChunk(id);
   }
   if (!file.includes('/src/')) return undefined;
   if (/\/src\/(app|popup|viewer|main|render)\.js$/.test(file) || file.includes('/src/editor/')) return undefined;
@@ -73,4 +75,14 @@ function chunkOf(id) {
   // icons.js draws the flags: flags.js in shared made icons → shared → icons a circle
   if (file.includes('/src/icon') || /\/src\/flags\.js$/.test(file)) return 'icons';
   return 'shared';
+}
+
+/** Every other library in a chunk of its own (lib-graphql, lib-protobufjs …): libraries import no app code, so these
+ *  chunks make no cycles, and no chunk grows past the size limit (all of them in shared made it 1.4 MB). A library
+ *  only loaded on demand stays on demand in its own chunk. */
+function libraryChunk(id) {
+  const file = id.replace(/\\/g, '/');
+  const m = file.match(/\/node_modules\/((?:@[^/]+\/)?[^/]+)\//);
+  if (!m || file.includes('?raw')) return undefined;
+  return `lib-${m[1].replace('@', '').replace('/', '-')}`;
 }

@@ -3,6 +3,7 @@
 import { t } from '../i18n.js';
 import { newEnvironment } from '../workspace/model.js';
 import { parseCookies } from '../views/response.js';
+import { send } from '../net/http.js';
 
 export function createToolHost(app) {
   const ws = () => app.workspace.state;
@@ -55,7 +56,6 @@ export function createToolHost(app) {
       return out;
     },
     async fetchText({ url }) {
-      const { send } = await import('../net/http.js');
       const r = await send({ method: 'GET', url, headers: [{ key: 'Accept', value: 'application/json, application/yaml, */*' }], body: null, options: {} }, { settings: app.settings(), ...app.services.networkOptions() });
       if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
       return { text: r.text ?? '' };
