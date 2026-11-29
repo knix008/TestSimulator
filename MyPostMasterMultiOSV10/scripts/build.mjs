@@ -46,6 +46,12 @@ if (process.platform === 'win32') {
 const docs = spawnSync(process.execPath, [path.join(root, 'scripts', 'build-docs.mjs')], { cwd: root, stdio: 'inherit' });
 if (docs.status !== 0) process.exit(docs.status ?? 1);
 
+// The page goes into the program through tauri::generate_context!() and the build script. When no Rust file changed,
+// cargo keeps the old build — with the page of an earlier build (the check below catches it, the installer is not
+// made). Marking build.rs and lib.rs changed makes cargo embed the page `npm run build:web` is about to make.
+const now = new Date();
+for (const file of ['build.rs', path.join('src', 'lib.rs')]) fs.utimesSync(path.join(root, 'src-tauri', file), now, now);
+
 const bundles = targets[requested].bundles;
 console.log(`> tauri build --bundles ${bundles.join(',')}`);
 const result = spawnSync(process.execPath, [path.join(root, 'node_modules', '@tauri-apps', 'cli', 'tauri.js'), 'build', '--bundles', bundles.join(',')], {
