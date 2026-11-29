@@ -46,7 +46,8 @@ export function loadWasm() {
       if ('error' in m) w.reject(new Error(m.error)); else w.resolve(m.ok);
     };
     worker.onerror = (event) => { for (const w of waiting.values()) w.reject(new Error(event.message || 'core worker failed')); waiting.clear(); };
-    const candidates = [new URL('../../srccore.wasm', import.meta.url).href, new URL('./srccore.wasm', location.href).href, new URL('/srccore.wasm', location.href).href];
+    // public/srccore.wasm is copied as is (not bundled): the address is resolved at run time on purpose
+    const candidates = [new URL(/* @vite-ignore */ '../../srccore.wasm', import.meta.url).href, new URL('./srccore.wasm', location.href).href, new URL('/srccore.wasm', location.href).href];
     let lastError = null;
     for (const url of candidates) {
       try {

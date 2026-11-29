@@ -267,9 +267,10 @@ export function createToolHost(app) {
         const handle = await globalThis.showDirectoryPicker({ id: 'mysrc-project', mode: 'read' });
         await app.projects.create({ name: a.name || handle.name, handle, include: a.include, exclude: a.exclude });
       }
+      app.enterProject();
       return ops.projects();
     },
-    async projectOpen(a) { await app.projects.open(a.id); app.renderAll(); return ops.projects(); },
+    async projectOpen(a) { await app.projects.open(a.id); app.enterProject(); return ops.projects(); },
     async projectSave(a) { const p = app.projects.all().find((x) => x.id === a.id); if (!p) throw new Error(t('project.missing')); app.projects.update({ ...p, name: a.name ?? p.name, roots: a.roots ?? p.roots, include: a.include ?? p.include, exclude: a.exclude ?? p.exclude }); return ops.projects(); },
     async projectRebuild() { await app.projects.rebuild(); return ops.projects(); },
     async projectClose() { app.projects.close(); return ops.projects(); },

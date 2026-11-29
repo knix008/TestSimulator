@@ -1,6 +1,7 @@
 // Syntax highlighting for each language id of the Rust core (crates/srccore/src/lang.rs — the same ids): a Lezer
 // grammar where CodeMirror has one, else a legacy stream mode. Loaded on demand (each is its own chunk).
 import { StreamLanguage, LanguageSupport } from '@codemirror/language';
+import { streamMode } from '../domain/wordfile.js';
 
 const legacy = (load) => () => load().then((mode) => new LanguageSupport(StreamLanguage.define(mode)));
 
@@ -105,7 +106,8 @@ export function loadLanguage(id) {
   if (String(id).startsWith('user:')) {
     if (!cache.has(id)) {
       const def = userDefs.get(id);
-      cache.set(id, def ? import('../domain/wordfile.js').then((m) => new LanguageSupport(StreamLanguage.define(m.streamMode(def)))) : Promise.resolve([]));
+      // wordfile.js is in the main bundle anyway (code intel, the tool windows): imported directly
+      cache.set(id, Promise.resolve(def ? new LanguageSupport(StreamLanguage.define(streamMode(def))) : []));
     }
     return cache.get(id);
   }

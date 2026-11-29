@@ -7,6 +7,7 @@
 // → reply "tool-reply"), because on the web a popup is a separate page with its own core.
 import { EXTRA_PER_PAGE, EXTRA_SIZES, NOT_MINE, extraBodies, extraClick, extraField, extraRowClick, extraState } from './toolwin-extra.js';
 import { icon } from '../icons.js';
+import { encIcon } from '../icons-enc.js';
 import { ueRegex } from '../domain/wordfile.js';
 import { t } from '../i18n.js';
 
@@ -307,7 +308,7 @@ function encodingBody() {
   if (!info) return { icon: 'globe', title: t('tool.encoding'), html: `<p class="muted">${esc(t('tool.noDocument'))}</p>` };
   const html = `<div class="tw-status">${icon('globe')}<span>${esc(t('encoding.current', { encoding: info.encoding, bom: info.bom ? ' + BOM' : '', eol: info.eol.toUpperCase() }))}</span></div>
     ${row('layers', t('encoding.mode'), seg('mode', [['convert', t('encoding.convert'), 'save'], ['reopen', t('encoding.reopen'), 'refresh']], g.mode))}
-    ${row('globe', t('info.encoding'), sel('encoding', info.list.map((e) => [e.id, e.label, 'globe']), g.encoding, t('info.encoding'), 'globe'))}
+    ${row('globe', t('info.encoding'), sel('encoding', info.list.map((e) => [e.id, e.label, encIcon(e.id)]), g.encoding, t('info.encoding'), 'globe'))}
     ${g.mode === 'convert' ? `${row('eol', t('info.eol'), seg('eol', [['crlf', 'CRLF (Windows)'], ['lf', 'LF (Unix)'], ['cr', 'CR (Mac)']], g.eol))}<div class="tw-line">${check('bom', t('encoding.bom'), g.bom, 'bom')}</div>` : ''}
     <p class="tw-message muted">${icon('info')} ${esc(t(g.mode === 'convert' ? 'encoding.convertHint' : 'encoding.reopenHint'))}</p>
     ${st.unmappable?.length ? `<div class="tw-error">${icon('warning')}<span>${esc(t('encoding.unmappable', { chars: st.unmappable.join(' ') }))}</span></div>` : ''}${status(st.status)}${errorLine()}`;
@@ -499,8 +500,8 @@ async function onClick(event) {
     case 'rif-run': { const f = st.fif; return guarded(() => call('replaceInFiles', { pattern: patternOf(f), replacement: f.replacement, scope: f.scope, folder: f.folder, include: f.include, exclude: f.exclude, backup: f.backup })).then(say); }
     case 'goto-run': { const r = await guarded(() => call('goto', { value: st.goto.value, mode: st.goto.mode })); if (r?.ok) return ctx.close(); if (r?.error) { st.error = r.error; draw(); } return undefined; }
     case 'proj-pick': { const r = await guarded(() => call('pickFolder')); if (r) { st.proj.roots = st.proj.roots ? `${st.proj.roots};${r}` : r; if (!st.proj.name) st.proj.name = r.split(/[\\/]/).pop(); draw(); } return undefined; }
-    case 'proj-create': { const g = st.proj; const r = await guarded(() => call('projectCreate', { name: g.name, roots: g.roots.split(';').map((x) => x.trim()).filter(Boolean), include: g.include, exclude: g.exclude })); if (r) { g.data = r; g.name = ''; g.roots = ''; draw(); } return undefined; }
-    case 'proj-open': { const r = await guarded(() => call('projectOpen', { id: arg })); if (r) { st.proj.data = r; draw(); } return undefined; }
+    case 'proj-create': { const g = st.proj; const r = await guarded(() => call('projectCreate', { name: g.name, roots: g.roots.split(';').map((x) => x.trim()).filter(Boolean), include: g.include, exclude: g.exclude })); if (r) return ctx.close(); return undefined; }
+    case 'proj-open': { const r = await guarded(() => call('projectOpen', { id: arg })); if (r) return ctx.close(); return undefined; }
     case 'proj-edit': { const p = st.proj.data.list.find((x) => x.id === arg); Object.assign(st.proj, { editing: arg, name: p.name, roots: p.roots.join(';'), include: p.include ?? '', exclude: p.exclude ?? '' }); return draw(); }
     case 'proj-cancel': Object.assign(st.proj, { editing: null, name: '', roots: '' }); return draw();
     case 'proj-save': { const g = st.proj; const r = await guarded(() => call('projectSave', { id: g.editing, name: g.name, roots: g.roots.split(';').map((x) => x.trim()).filter(Boolean), include: g.include, exclude: g.exclude })); if (r) { g.data = r; g.editing = null; draw(); } return undefined; }

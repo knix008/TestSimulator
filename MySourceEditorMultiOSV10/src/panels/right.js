@@ -4,6 +4,8 @@
 // the file's information. Pure rendering plus the clicks; the app supplies the data.
 import { call as core } from '../core/core.js';
 import { icon } from '../icons.js';
+import { langIcon } from '../icons-lang.js';
+import { encIcon } from '../icons-enc.js';
 import { t } from '../i18n.js';
 import { escapeHtml as h } from '../ui/dom.js';
 import { kindIcon, kindLabel } from '../codeintel.js';
@@ -146,7 +148,7 @@ export function createRight(app) {
     const rows = [[t('info.name'), d.name, 'file'], [t('info.path'), d.path ?? (d.webFile ? t('info.webFile') : t('info.notSaved')), 'folder']];
     if (tab.kind === 'text') {
       const c = tab.editor.cursor();
-      rows.push([t('info.language'), app.languageName(d.lang), 'code'], [t('info.encoding'), `${d.encoding}${d.bom ? ' + BOM' : ''}`, 'globe'], [t('info.eol'), d.eol.toUpperCase(), 'eol'],
+      rows.push([t('info.language'), app.languageName(d.lang), langIcon(d.lang)], [t('info.encoding'), `${d.encoding}${d.bom ? ' + BOM' : ''}`, encIcon(d.encoding)], [t('info.eol'), d.eol.toUpperCase(), 'eol'],
         [t('info.lines'), c.lines.toLocaleString(), 'lineNumbers'], [t('info.chars'), c.length.toLocaleString(), 'textMode'], [t('info.size'), fmtSize(d.size), 'ruler'],
         [t('info.symbols'), String(tab.outline?.length ?? 0), 'symbolWindow'], [t('info.modified'), t(d.modified ? 'opts.yes' : 'opts.no'), 'edit'], [t('info.readonly'), t(d.readonly ? 'opts.yes' : 'opts.no'), 'lock'],
         [t('info.inProject'), t(app.projects.inProject(app.indexKey(tab)) ? 'opts.yes' : 'opts.no'), 'project']);

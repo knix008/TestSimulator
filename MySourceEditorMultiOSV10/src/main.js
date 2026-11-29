@@ -5,6 +5,8 @@ import './styles.css';
 import './icons-app.js';
 import './icons-src.js';
 import './icons-code.js';
+import './icons-lang.js';
+import './icons-enc.js';
 import './i18n/app-texts.js';
 import './shell.css';
 import { applyInstallLanguage, loadSettings, resetForNewInstall } from './domain/settings.js';

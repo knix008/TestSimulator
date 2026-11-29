@@ -3,6 +3,7 @@
 // backend (explorer_places / explorer_list). A folder opens as a vault; a note opens in place when it is in
 // the open vault, else its folder becomes the vault. On the web only Favorites of the open vault are shown.
 import { icon } from '../icons.js';
+import { fileIconOf } from '../icons-lang.js';
 import { t } from '../i18n.js';
 import { escapeHtml as h } from '../ui/dom.js';
 
@@ -46,7 +47,7 @@ export function createExplorer(app) {
     }
     for (const f of node.files.sort((a, b) => a.path.localeCompare(b.path))) {
       if (out.length > budget) return;
-      out.push(`<div class="tree-row tree-file xp-proj-file ${app.isOpen?.(f.path) ? 'active' : ''}" data-xp-projfile="${h(f.path)}" style="--depth:${depth}" title="${h(f.path)}"><span class="tree-twisty"></span>${icon('fileCode')}<span class="tree-name">${h(baseName(f.path))}</span><span class="tree-ext">${f.symbols}</span></div>`);
+      out.push(`<div class="tree-row tree-file xp-proj-file ${app.isOpen?.(f.path) ? 'active' : ''}" data-xp-projfile="${h(f.path)}" style="--depth:${depth}" title="${h(f.path)}"><span class="tree-twisty"></span>${icon(fileIconOf(f.path))}<span class="tree-name">${h(baseName(f.path))}</span><span class="tree-ext">${f.symbols}</span></div>`);
     }
   }
   function projectSection() {
@@ -59,7 +60,7 @@ export function createExplorer(app) {
     else {
       const q = st.projFilter.toLowerCase();
       const out = [];
-      if (q) for (const f of files.filter((x) => x.path.toLowerCase().includes(q)).slice(0, 400)) out.push(`<div class="tree-row tree-file xp-proj-file" data-xp-projfile="${h(f.path)}" style="--depth:0" title="${h(f.path)}"><span class="tree-twisty"></span>${icon('fileCode')}<span class="tree-name">${h(baseName(f.path))}</span><span class="tree-ext">${h(f.path.split('/').slice(-2, -1)[0] ?? '')}</span></div>`);
+      if (q) for (const f of files.filter((x) => x.path.toLowerCase().includes(q)).slice(0, 400)) out.push(`<div class="tree-row tree-file xp-proj-file" data-xp-projfile="${h(f.path)}" style="--depth:0" title="${h(f.path)}"><span class="tree-twisty"></span>${icon(fileIconOf(f.path))}<span class="tree-name">${h(baseName(f.path))}</span><span class="tree-ext">${h(f.path.split('/').slice(-2, -1)[0] ?? '')}</span></div>`);
       else projectRows(projectTree(files), '', 0, out, 3000);
       body = `${head}<div class="panel-tools"><input type="search" data-xp-projfilter value="${h(st.projFilter)}" placeholder="${h(t('project.filesFind'))}" spellcheck="false" /></div>${out.join('')}`;
     }
@@ -105,7 +106,7 @@ export function createExplorer(app) {
         return `<div class="tree-row tree-folder xp-row ${open ? 'open' : ''} ${isFavorite(e) ? 'fav' : ''}" ${rowAttrs(e, depth)}><span class="tree-twisty">${icon(open ? 'chevronDown' : 'chevronRight')}</span>${icon(open ? 'folderOpen' : 'folder')}<span class="tree-name">${h(e.name)}</span>${isFavorite(e) ? icon('star', 'icon xp-star') : ''}</div>${open ? treeRows(e.path, depth + 1) : ''}`;
       }
       const open = app.isOpen?.(e.path);
-      return `<div class="tree-row tree-file xp-row xp-noteFile ${open ? 'active' : ''} ${isFavorite(e) ? 'fav' : ''}" ${rowAttrs(e, depth)}><span class="tree-twisty"></span>${icon('fileCode')}<span class="tree-name">${h(e.name)}</span><span class="tree-ext">${h(sizeText(e.size))}</span>${isFavorite(e) ? icon('star', 'icon xp-star') : ''}</div>`;
+      return `<div class="tree-row tree-file xp-row xp-noteFile ${open ? 'active' : ''} ${isFavorite(e) ? 'fav' : ''}" ${rowAttrs(e, depth)}><span class="tree-twisty"></span>${icon(fileIconOf(e.name))}<span class="tree-name">${h(e.name)}</span><span class="tree-ext">${h(sizeText(e.size))}</span>${isFavorite(e) ? icon('star', 'icon xp-star') : ''}</div>`;
     }).join('');
   }
 

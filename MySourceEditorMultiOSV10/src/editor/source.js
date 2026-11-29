@@ -15,6 +15,7 @@ import { autocompletion, closeBrackets, closeBracketsKeymap, completeAnyWord, co
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { tags as tg } from '@lezer/highlight';
 import { loadLanguage } from './languages.js';
+import { minimapPlugin } from './minimap.js';
 import { changeGutter, changedLines, changesField, changesTheme, clearChangesEffect, markSavedEffect, overviewPlugin } from './changes.js';
 
 // ───────── colours: CSS variables set by the syntax palette (editor/palettes.js)
@@ -261,7 +262,7 @@ export function createSourceEditor(host, opts) {
   const c = {
     language: new Compartment(), tabSize: new Compartment(), wrap: new Compartment(), readonly: new Compartment(), gutters: new Compartment(),
     whitespace: new Compartment(), rulers: new Compartment(), guides: new Compartment(), eol: new Compartment(), assist: new Compartment(),
-    activeLine: new Compartment(), spell: new Compartment(), symbols: new Compartment(), overview: new Compartment(),
+    activeLine: new Compartment(), spell: new Compartment(), symbols: new Compartment(), overview: new Compartment(), minimap: new Compartment(),
   };
   const s = () => opts.settings();
   let lang = opts.lang ?? 'plaintext';
@@ -352,6 +353,7 @@ export function createSourceEditor(host, opts) {
     c.symbols.of(st.symbolColors !== false ? [symbolField, symbolPlugin] : [symbolField]),
     bookmarkField, marksField, changesField, changesTheme, tooltip, overwriteHandler, handlers,
     c.overview.of(st.overview ? overviewPlugin(overviewMarks) : []),
+    c.minimap.of(st.minimap !== false ? minimapPlugin() : []),
     EditorView.editorAttributes.of((view) => ({ class: opts.overwrite?.() ? 'cm-overwrite' : '' })),
     keymap.of([...closeBracketsKeymap, ...completionKeymap, ...foldKeymap, ...searchKeymap.filter((k) => !['Mod-f', 'F3', 'Mod-g', 'Shift-Mod-g', 'Mod-Shift-l', 'Escape'].includes(k.key)), ...historyKeymap, ...defaultKeymap, indentWithTab]),
     EditorView.updateListener.of((u) => {
@@ -402,6 +404,7 @@ export function createSourceEditor(host, opts) {
       c.spell.reconfigure(EditorView.contentAttributes.of({ spellcheck: st.spellcheck ? 'true' : 'false', autocorrect: 'off', autocapitalize: 'off' })),
       c.symbols.reconfigure(st.symbolColors !== false ? [symbolField, symbolPlugin] : [symbolField]),
       c.overview.reconfigure(st.overview ? overviewPlugin(overviewMarks) : []),
+      c.minimap.reconfigure(st.minimap !== false ? minimapPlugin() : []),
     ];
     view.dispatch({ effects });
     twin?.dispatch({ effects });

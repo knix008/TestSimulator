@@ -11,6 +11,7 @@ import {
 } from './domain/settings.js';
 import { PALETTE_IDS } from './editor/palettes.js';
 import { ENCODING_CHOICES } from './editor/encodings.js';
+import { encIcon } from './icons-enc.js';
 import { renderTool, resetTool, TOOL_KINDS, toolHostMessage } from './tools/toolwin.js';
 import './app.css';
 import './tools/tools.css';
@@ -460,7 +461,7 @@ function settingsEditing() {
 }
 
 function settingsFiles() {
-  const enc = ENCODING_CHOICES.map(([id, label]) => [id, label, 'globe']);
+  const enc = ENCODING_CHOICES.map(([id, label]) => [id, label, encIcon(id)]);
   return [
     row('globe', t('settings.defaultEncoding'), select('data-select', 'defaultEncoding', enc, s().defaultEncoding, t('settings.defaultEncoding'))),
     row('globe', t('settings.fallbackEncoding'), select('data-select', 'fallbackEncoding', enc, s().fallbackEncoding, t('settings.fallbackEncoding'))),

@@ -118,6 +118,7 @@ export const CODE_ICONS = {
   encrypt: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/>',
   decrypt: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/><path d="M12 15v2"/>',
   changeBar: '<path d="M8 4h12M8 9h12M8 14h12M8 19h12"/><path d="M4 3v7" stroke-width="3"/><path d="M4 13v7" stroke-width="3" opacity="0.5"/>',
+  minimap: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M6 7h6M6 10h8M6 13h5M6 16h7"/><rect x="14.5" y="9" width="5" height="6" rx="1" fill="currentColor" fill-opacity="0.35"/>',
   overview: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/><path d="M6 7h6M6 10h4M6 13h6M6 16h3"/><rect x="16.5" y="8" width="3" height="5" fill="currentColor" stroke="none"/>',
   siImport: `<path d="M4 4h10v16H4z"/>${label('SI', 6, 14.5, 9)}<path d="M16 12h6M19 9l3 3-3 3"/>`,
   fileList: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3"/>',

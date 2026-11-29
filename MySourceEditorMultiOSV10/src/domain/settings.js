@@ -153,6 +153,7 @@ export function defaultSettings(language = 'ko') {
     spellcheck: false,
     changeBar: true,
     overview: false,
+    minimap: true,
     ctrlClick: 'jump',
     overwrite: false,
     // ── files
@@ -219,7 +220,7 @@ const BOOLEAN_KEYS = ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showB
   'tutorialOffered', 'showWelcome', 'tutorialDone', 'animationOnStartOnly', 'animationRandom',
   'startShowRecent', 'startShowSamples', 'startShowTools', 'startShowBackground', 'startShowTutorialBanner',
   'ligatures', 'symbolColors', 'useTabs', 'wordWrap', 'lineNumbers', 'bookmarkGutter', 'folding', 'highlightLine', 'showWhitespace', 'showTrailing',
-  'showLineEnds', 'indentGuides', 'autoClose', 'bracketMatching', 'highlightMatches', 'autoComplete', 'hoverInfo', 'cursorBlink', 'spellcheck', 'overwrite', 'changeBar', 'overview',
+  'showLineEnds', 'indentGuides', 'autoClose', 'bracketMatching', 'highlightMatches', 'autoComplete', 'hoverInfo', 'cursorBlink', 'spellcheck', 'overwrite', 'changeBar', 'overview', 'minimap',
   'writeBom', 'backupOnSave', 'trimOnSave', 'finalNewline', 'detectChanges', 'openReadonly', 'rememberCaret', 'autoIndex', 'contextWindow',
   'searchCase', 'searchWord', 'searchRegex', 'searchWrap', 'compareIgnoreCase', 'compareIgnoreSpace', 'explorerAllFiles', 'explorerHidden',
   'printLineNumbers', 'printWrap'];

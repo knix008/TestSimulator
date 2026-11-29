@@ -44,16 +44,21 @@ export default defineConfig({
 
 /**
  * The chunk a module goes into (undefined: Rollup's choice). Imports only run downwards:
- *   vendor           — the Tauri API and the Markdown renderer (every window needs them)
- *   editor           — CodeMirror (loaded when the Edit tab first opens)
- *   i18n, icons      — the texts and the pictures
+ *   vendor           — the Tauri API, the Markdown renderer and Vite's preload helper (every window needs them; imports nothing)
+ *   editor           — CodeMirror's core (state, view, language, commands …). Each language's grammar or stream mode
+ *                      (@codemirror/lang-*, legacy-modes, the @lezer grammars) is left to Rollup: its own chunk, loaded on demand
+ *   i18n, icons      — the texts and the pictures (the language flags of flags.js too)
  *   shared           — the rest of the UI (shell, ui helpers, the Markdown engine)
  *   app, popup, viewer, render — each window's own entry module (main.js loads one of them), left to Rollup.
  * paged.js, the Word writer and the render window are loaded on demand and left to Rollup too.
  */
 function chunkOf(id) {
   const file = id.replace(/\\/g, '/');
+  // the helper of every dynamic import: in a chunk that imports nothing (in shared it closed shared → editor → shared)
+  if (file.includes('vite/preload-helper') || file.includes('vite/modulepreload-polyfill')) return 'vendor';
   if (file.includes('/node_modules/')) {
+    if (/\/node_modules\/@codemirror\/(lang-[^/]+|legacy-modes)\//.test(file)) return undefined;
+    if (/\/node_modules\/@lezer\/(?!common\/|highlight\/|lr\/)[^/]+\//.test(file)) return undefined;
     if (/\/node_modules\/(@codemirror|@lezer|codemirror|crelt|style-mod|w3c-keyname|@marijn)\//.test(file)) return 'editor';
     if (/\/node_modules\/(@tauri-apps|marked|dompurify)\//.test(file)) return 'vendor';
     return undefined;
@@ -61,6 +66,7 @@ function chunkOf(id) {
   if (!file.includes('/src/')) return undefined;
   if (/\/src\/(app|popup|viewer|main|render)\.js$/.test(file) || file.includes('/src/editor/')) return undefined;
   if (file.includes('/src/i18n')) return 'i18n';
-  if (file.includes('/src/icon')) return 'icons';
+  // icons.js draws the flags: flags.js in shared made icons → shared → icons a circle
+  if (file.includes('/src/icon') || /\/src\/flags\.js$/.test(file)) return 'icons';
   return 'shared';
 }

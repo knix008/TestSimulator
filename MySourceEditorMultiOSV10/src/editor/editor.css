@@ -1,7 +1,8 @@
 /* The document area (tab stack, document bar, editor, split, hex view, compare, preview) and MySourceEditor's
    panels (symbol and relation windows, results, context window, output). Colours come from the app theme. */
 :root {
-  --ed-bg: var(--chart, var(--surface));
+  /* the plain surface of the theme: --chart is a lighter tint in dark themes and made the code look hazy */
+  --ed-bg: var(--surface);
   --ed-text: var(--text);
   --ed-gutter: var(--panel);
   --ed-active-line: color-mix(in srgb, var(--accent) 8%, transparent);

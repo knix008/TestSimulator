@@ -4,6 +4,7 @@
 import appIcon from '../../assets/icon-256.png';
 import { escapeHtml } from './dom.js';
 import { animationIcon, icon } from '../icons.js';
+import { fileIconOf } from '../icons-lang.js';
 import { t } from '../i18n.js';
 import { SAMPLES } from '../domain/samples.js';
 import { ANIMATION_KINDS } from './background.js';
@@ -51,7 +52,7 @@ function recentBody(app, settings) {
   const projectRows = projects.map((p) => `<div class="start-row" title="${escapeHtml(p.roots.join(' ; '))}">
       <button class="start-link" data-start="project-open" data-value="${escapeHtml(p.id)}">${icon('project')}<span class="name">${escapeHtml(p.name)}</span><span class="path">${escapeHtml(p.roots.join(' ; '))}</span></button></div>`).join('');
   const rows = entries.length ? entries.map((item) => `<div class="start-row" title="${escapeHtml(item.path)}">
-      <button class="start-link" data-start="open-recent" data-value="${escapeHtml(item.path)}">${icon('fileCode')}<span class="name">${escapeHtml(item.title || item.path)}</span><span class="path">${escapeHtml(`${item.path} · ${size(item.size)}`)}</span></button>
+      <button class="start-link" data-start="open-recent" data-value="${escapeHtml(item.path)}">${icon(fileIconOf(item.path))}<span class="name">${escapeHtml(item.title || item.path)}</span><span class="path">${escapeHtml(`${item.path} · ${size(item.size)}`)}</span></button>
       <button class="icon-button" data-start="remove-recent" data-value="${escapeHtml(item.path)}" title="${escapeHtml(t('recent.remove'))}" aria-label="${escapeHtml(t('recent.remove'))}">${icon('close')}</button>
     </div>`).join('') : `<div class="start-empty">${icon('info')}<span>${escapeHtml(t('recent.empty'))}</span></div>`;
   return `${projects.length ? `<h3 class="start-sub">${icon('project')}<span>${escapeHtml(t('start.projects'))}</span></h3><div class="start-list">${projectRows}</div>` : ''}

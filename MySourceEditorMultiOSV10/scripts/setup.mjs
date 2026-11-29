@@ -44,7 +44,7 @@ if (!has('cargo')) {
   // The web core and the documents (scripts/prepare.mjs builds what is missing or out of date).
   if (!problems || existsSync(path.join(root, 'node_modules'))) {
     say('building public/srccore.wasm and the documents');
-    if (run(process.execPath, [path.join(root, 'scripts', 'prepare.mjs'), '--docs']).status !== 0) fail('Building the WebAssembly core or the documents failed.');
+    if (run(process.execPath, [path.join(root, 'scripts', 'prepare.mjs'), '--docs'], { shell: false }).status !== 0) fail('Building the WebAssembly core or the documents failed.');
   }
 }
 

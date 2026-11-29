@@ -28,6 +28,8 @@ import { SAMPLES, samplePath, SAMPLE_ROOT } from './domain/samples.js';
 import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
+import { langIcon } from './icons-lang.js';
+import { encIcon } from './icons-enc.js';
 import * as native from './platform/native.js';
 import { PopupHost } from './platform/popups.js';
 import { applyFont, applyTheme, customTheme, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, themeName } from './themes.js';
@@ -229,7 +231,7 @@ const toolHostApp = {
   startOutput: (title, op) => { bottom.startOutput(title, op); showBottomTab('output'); }, appendOutput: (text) => { bottom.appendOutput(text); if (settings().bottomTab === 'output') renderOutputSoon(); },
   endOutput: (code) => { bottom.endOutput(code); renderBottom(); }, playMacro: (steps, n) => playMacro(steps, n), recorder: () => recorder,
   lastMacro: () => lastMacro, setLastMacro: (steps) => { lastMacro = steps; renderToolbarState(); }, languages: () => state.languages, encodings: () => state.encodings,
-  renderAll: () => renderAll(), languageName: (id) => languageName(id), openPreview: () => openPreview(), insertSnippet: (s) => insertSnippet(s),
+  renderAll: () => renderAll(), enterProject: () => enterProject(), languageName: (id) => languageName(id), openPreview: () => openPreview(), insertSnippet: (s) => insertSnippet(s),
   remote, git, promptText: (o) => promptText(o), openFile: (path, o) => openFile(path, o), pickTextFile: (exts) => pickTextFile(exts),
   userLangs: { list: () => userLangs.list(), text: (id) => userLangs.text(id), save: (id, text) => userLangs.save(id, text), remove: (id) => userLangs.remove(id), use: (id) => useUserLanguage(id) },
 };
@@ -403,7 +405,7 @@ async function newFile(lang = 'plaintext') {
 }
 
 async function newFileOfLanguage() {
-  const item = await openSuggest({ placeholder: t('lang.choose'), icon: 'code', items: (q) => state.languages.map((l) => ({ id: l.id, label: l.name, icon: 'code', kbd: l.exts.slice(0, 3).map((e) => `.${e}`).join(' '), positions: fuzzy(q, l.name) })).filter((x) => x.positions) });
+  const item = await openSuggest({ placeholder: t('lang.choose'), icon: 'code', items: (q) => state.languages.map((l) => ({ id: l.id, label: l.name, icon: langIcon(l.id), kbd: l.exts.slice(0, 3).map((e) => `.${e}`).join(' '), positions: fuzzy(q, l.name) })).filter((x) => x.positions) });
   if (item) return newFile(item.id);
   return null;
 }
@@ -529,7 +531,7 @@ async function importSourceInsight({ path = null } = {}) {
   const root = parsed.root || (parsed.files[0] ? dirName(parsed.files[0]) : '');
   const rel = (p) => (root && p.toLowerCase().startsWith(`${root.toLowerCase()}/`) ? p.slice(root.length + 1) : p);
   const project = await projects.create({ name: parsed.name, roots: desktop ? [root] : [], handle, files: desktop ? parsed.files : parsed.files.map(rel), source: { kind: parsed.kind, file: f.path ?? f.name } });
-  rememberProject();
+  enterProject();
   notify('success', t('project.imported', { name: project.name, kind: t(`project.kind.${parsed.kind}`), n: parsed.files.length }));
   renderAll();
   return project;
@@ -558,17 +560,23 @@ async function newProject() {
       const name = await promptText({ title: t('project.name'), value: baseName(dir), glyph: 'project' });
       if (name == null) return;
       await projects.create({ name: name || baseName(dir), roots: [dir] });
-      rememberProject();
     } else {
       if (typeof globalThis.showDirectoryPicker !== 'function') return notify('warning', t('project.webNeedsChrome'));
       const handle = await globalThis.showDirectoryPicker({ id: 'mysrc-project', mode: 'read' }).catch((e) => { if (e?.name === 'AbortError') return null; throw e; });
       if (!handle) return;
       await projects.create({ name: handle.name, handle });
-      rememberProject();
     }
-    showStartPage(false);
-    updateSettings({ showLeftPanel: true });
+    enterProject();
   } catch (error) { showError('error.project', error); }
+}
+
+/** After a project is created or opened: the main window with the project in the explorer (not the start page). */
+function enterProject() {
+  rememberProject();
+  state.showStart = false;
+  if (!settings().showLeftPanel) updateSettings({ showLeftPanel: true }, { quiet: true });
+  renderAll();
+  if (desktop) appWindow.setFocus().catch(() => {});
 }
 
 function rememberProject() {
@@ -1231,6 +1239,7 @@ const commands = {
   folding: { icon: 'fold', label: 'view.folding', checked: () => settings().folding, run: () => toggle('folding') },
   spellcheck: { icon: 'spellcheck', label: 'view.spellcheck', checked: () => settings().spellcheck, run: () => toggle('spellcheck') },
   changeBar: { icon: 'changeBar', label: 'view.changeBar', checked: () => settings().changeBar !== false, run: () => toggle('changeBar') },
+  minimap: { icon: 'minimap', label: 'view.minimap', checked: () => settings().minimap !== false, run: () => toggle('minimap') },
   overview: { icon: 'overview', label: 'view.overview', checked: () => Boolean(settings().overview), run: () => toggle('overview') },
   splitView: { icon: 'splitView', label: 'view.splitView', key: 'Ctrl+\\', enabled: isText, checked: () => Boolean(activeTab()?.split), run: () => toggleSplit() },
   hexMode: { icon: 'hexCode', label: 'view.hexMode', key: 'Ctrl+Shift+X', enabled: () => activeTab()?.kind === 'text', checked: () => Boolean(activeTab()?.hexMode), run: () => toggleHexMode() },
@@ -1302,11 +1311,11 @@ const commands = {
 /** Language and encoding commands, made once the core's lists are loaded. */
 function addDynamicCommands() {
   for (const l of state.languages) {
-    commands[`lang:${l.id}`] = { icon: 'code', label: 'lang.name', plain: l.name, enabled: isText, checked: () => activeDoc()?.lang === l.id, run: () => setDocLanguage(l.id) };
+    commands[`lang:${l.id}`] = { icon: langIcon(l.id), label: 'lang.name', plain: l.name, enabled: isText, checked: () => activeDoc()?.lang === l.id, run: () => setDocLanguage(l.id) };
   }
   for (const e of state.encodings) {
-    commands[`enc:${e.id}`] = { icon: 'globe', label: 'encoding.name', plain: e.label, enabled: isText, checked: () => activeDoc()?.encoding === e.id, run: () => { const d = activeDoc(); d.encoding = e.id; if (!/^utf-/.test(e.id)) d.bom = false; d.modified = true; scheduleStructure(); notify('success', t('encoding.converted', { encoding: e.label })); } };
-    commands[`reenc:${e.id}`] = { icon: 'refresh', label: 'encoding.name', plain: e.label, enabled: isText, run: () => docs.reinterpret(activeTab(), e.id).then(() => notify('success', t('encoding.reopened', { encoding: e.label }))) };
+    commands[`enc:${e.id}`] = { icon: encIcon(e.id), label: 'encoding.name', plain: e.label, enabled: isText, checked: () => activeDoc()?.encoding === e.id, run: () => { const d = activeDoc(); d.encoding = e.id; if (!/^utf-/.test(e.id)) d.bom = false; d.modified = true; scheduleStructure(); notify('success', t('encoding.converted', { encoding: e.label })); } };
+    commands[`reenc:${e.id}`] = { icon: encIcon(e.id), label: 'encoding.name', plain: e.label, enabled: isText, run: () => docs.reinterpret(activeTab(), e.id).then(() => notify('success', t('encoding.reopened', { encoding: e.label }))) };
   }
   SUBMENUS.languages.items = [...POPULAR.filter((id) => commands[`lang:${id}`]).map((id) => `lang:${id}`), '-', { sub: 'languagesAll' }];
   SUBMENUS.languagesAll.items = state.languages.map((l) => `lang:${l.id}`);
@@ -1461,7 +1470,7 @@ const SUBMENUS = {
   languagesAll: { icon: 'code', items: [] },
   palettes: { icon: 'palette', items: PALETTE_IDS.map((p) => `palette:${p}`) },
   tabsize: { icon: 'tabs', items: ['tab:2', 'tab:3', 'tab:4', 'tab:8', '-', 'useTabs'] },
-  display: { icon: 'eye', items: ['wordWrap', 'lineNumbers', 'showWhitespace', 'showLineEnds', 'indentGuides', 'highlightLine', 'folding', 'symbolColors', 'spellcheck', '-', 'changeBar', 'overview'] },
+  display: { icon: 'eye', items: ['wordWrap', 'minimap', 'lineNumbers', 'showWhitespace', 'showLineEnds', 'indentGuides', 'highlightLine', 'folding', 'symbolColors', 'spellcheck', '-', 'changeBar', 'overview'] },
   bookmarksMenu: { icon: 'bookmark', items: ['bookmarkToggle', 'bookmarkNext', 'bookmarkPrev', 'bookmarksClear', 'bookmarks'] },
   rightTabs: { icon: 'panelRight', items: Object.keys(RIGHT_ICONS).map((id) => `right:${id}`) },
   bottomTabs: { icon: 'panelBottom', items: ['bottomPanel', '-', ...Object.keys(BOTTOM_ICONS).map((id) => `bottom:${id}`), '-', 'clearMessages'] },
@@ -1477,7 +1486,7 @@ const MENUS = {
   search: ['find', 'replace', 'findNext', 'findPrev', 'findWordNext', 'findWordPrev', '-', 'findInFiles', 'replaceInFiles', 'clearMarks', '-', 'goto', 'symbolInFile', sub('bookmarksMenu')],
   project: ['projectNew', 'projectOpen', 'projectRebuild', 'projectClose', '-', 'projectImportSI', 'projectExportList', '-', 'projectFiles', 'symbolBrowse', '-', 'jumpDefinition', 'references', sub('relationsMenu'), 'navBack', 'navForward', 'smartRename', '-', 'symbolWindow', 'contextWindow', 'toggleContext', '-', 'sampleProject'],
   format: [sub('case'), sub('whitespace'), sub('lineOps'), sub('encode'), sub('formatting'), '-', 'columns', 'sort', '-', sub('eols'), sub('encodings'), 'bom', 'encoding'],
-  view: [sub('display'), sub('languages'), sub('palettes'), sub('tabsize'), '-', 'splitView', 'hexMode', 'preview', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', sub('rightTabs'), sub('bottomTabs'), '-', sub('zoom'), sub('appearance'), 'fullscreen'],
+  view: ['wordWrap', 'minimap', sub('display'), sub('languages'), sub('palettes'), sub('tabsize'), '-', 'splitView', 'hexMode', 'preview', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', sub('rightTabs'), sub('bottomTabs'), '-', sub('zoom'), sub('appearance'), 'fullscreen'],
   tools: ['toolFind', 'findInFiles', 'goto', 'symbolBrowse', '-', 'compare', 'foldercompare', sub('compareMore'), 'diffNext', 'diffPrev', '-', 'remote', 'console', sub('gitMenu'), 'languages', '-', 'sort', 'columns', 'encoding', 'stats', 'charmap', 'hash', '-', sub('macroMenu'), 'script', 'snippets', '-', 'runTools', 'usertools', '-', 'commandPalette'],
   help: ['welcome', 'tutorial', 'tutorialDoc', 'userGuide', 'shortcuts', '-', 'settings', 'about'],
 };
@@ -1488,11 +1497,12 @@ const TOOLBAR = [
   ['newFile', 'open', 'save', 'saveAll', 'print'],
   ['undo', 'redo'],
   ['cut', 'copy', 'paste'],
+  // the view toggles stay early in the row: the last groups are the first to go under » in a narrow window
+  ['columnMode', 'wordWrap', 'minimap', 'showWhitespace', 'splitView', 'hexMode', 'preview'],
   ['toolFind', 'replace', 'findInFiles', 'goto', 'bookmarkToggle'],
   ['jumpDefinition', 'references', 'navBack', 'navForward', 'symbolBrowse', 'smartRename'],
   ['projectOpen', 'compare', 'sort', 'columns', 'encoding', 'stats', 'charmap', 'hash', 'macros', 'script', 'snippets', 'runTools'],
   ['remote', 'console', 'git', 'languages'],
-  ['columnMode', 'wordWrap', 'showWhitespace', 'splitView', 'hexMode', 'preview'],
 ];
 const MENUBAR_PANELS = ['leftPanel', 'bottomPanel', 'rightPanel'];
 const TOOLBAR_RIGHT = ['tutorial', 'themeSplit', 'language', 'settings', 'about'];
@@ -1659,7 +1669,7 @@ function updateMinimumWidth() {
 // ───────────────────────── the centre: tabs and documents
 
 const TAB_ICON = { text: 'file', hex: 'hexCode', compare: 'compare', preview: 'preview' };
-const tabIcon = (tab) => (tab.kind === 'text' ? (tab.hexMode ? 'hexCode' : 'fileCode') : TAB_ICON[tab.kind] ?? 'file');
+const tabIcon = (tab) => (tab.kind === 'text' ? (tab.hexMode ? 'hexCode' : langIcon(tab.doc.lang)) : TAB_ICON[tab.kind] ?? 'file');
 
 function renderCenter() {
   const ws = root.querySelector('#workspace');
@@ -1694,8 +1704,8 @@ function renderDocBar() {
   const d = tab.doc;
   const chips = [];
   if (tab.kind === 'text') {
-    chips.push(`<button class="chip" data-menu-sub="languages" title="${h(t('status.language'))}">${icon('code')}${h(languageName(d.lang))}</button>`);
-    chips.push(`<button class="chip" data-menu-sub="encodings" title="${h(t('status.encoding'))}">${icon('globe')}${h(d.encoding.toUpperCase())}${d.bom ? ' BOM' : ''}</button>`);
+    chips.push(`<button class="chip" data-menu-sub="languages" title="${h(t('status.language'))}">${icon(langIcon(d.lang))}${h(languageName(d.lang))}</button>`);
+    chips.push(`<button class="chip" data-menu-sub="encodings" title="${h(t('status.encoding'))}">${icon(encIcon(d.encoding))}${h(d.encoding.toUpperCase())}${d.bom ? ' BOM' : ''}</button>`);
     chips.push(`<button class="chip" data-menu-sub="eols" title="${h(t('status.eol'))}">${icon('eol')}${h(d.eol.toUpperCase())}</button>`);
     chips.push(`<button class="chip" data-menu-sub="tabsize" title="${h(t('status.indent'))}">${icon('tabs')}${h(settings().useTabs ? t('status.tabs', { n: settings().tabSize }) : t('status.spaces', { n: settings().indentSize }))}</button>`);
     if (state.columnMode) chips.push(`<button class="chip warn" data-command="columnMode">${icon('columnMode')}${h(t('edit.columnShort'))}</button>`);
@@ -1735,7 +1745,7 @@ const explorer = createExplorer({
   openDocs: () => docs.tabs.map((x) => ({ tab: x.id, name: x.doc.name, path: x.doc.path, len: x.doc.size || null, modified: x.doc.modified, active: x.id === docs.activeId, icon: tabIcon(x) })),
   project: () => ({ current: projects.current, files: projects.files, indexing: projects.indexing, stats: projects.stats }),
   openIndexed: (path) => openIndexed(path),
-  newProjectAt: async (dir) => { await projects.create({ name: baseName(dir), roots: [dir] }); rememberProject(); },
+  newProjectAt: async (dir) => { await projects.create({ name: baseName(dir), roots: [dir] }); enterProject(); },
   addToProject: (dir) => { const p = projects.current; if (!p) return; projects.update({ ...p, roots: [...new Set([...p.roots, dir])] }); projects.rebuild(); },
   findInFolder: (dir) => openTool('findfiles', { scope: 'folder', folder: dir }),
   run: (id) => run(id),
@@ -1827,8 +1837,8 @@ function renderStatus() {
       if (c.selChars) items.push(`<span class="status-item" title="${h(t('status.selection'))}">${icon('selectAll')}<span>${h(t('status.sel', { n: c.selChars.toLocaleString(), lines: c.selLines }))}</span></span>`);
       if (c.cursors > 1) items.push(`<span class="status-item warn">${icon('multiCursor')}<span>${h(t('status.cursors', { n: c.cursors }))}</span></span>`);
       items.push(`<span class="status-item">${icon('lineNumbers')}<span>${h(t('status.lines', { n: c.lines.toLocaleString() }))}</span></span>`);
-      items.push(`<button class="status-item" data-menu-sub="languages" title="${h(t('status.language'))}">${icon('code')}<span>${h(languageName(d.lang))}</span></button>`);
-      items.push(`<button class="status-item" data-menu-sub="encodings" title="${h(t('status.encoding'))}">${icon('globe')}<span>${h(`${d.encoding.toUpperCase()}${d.bom ? ' BOM' : ''}`)}</span></button>`);
+      items.push(`<button class="status-item" data-menu-sub="languages" title="${h(t('status.language'))}">${icon(langIcon(d.lang))}<span>${h(languageName(d.lang))}</span></button>`);
+      items.push(`<button class="status-item" data-menu-sub="encodings" title="${h(t('status.encoding'))}">${icon(encIcon(d.encoding))}<span>${h(`${d.encoding.toUpperCase()}${d.bom ? ' BOM' : ''}`)}</span></button>`);
       items.push(`<button class="status-item" data-menu-sub="eols" title="${h(t('status.eol'))}">${icon('eol')}<span>${h(d.eol.toUpperCase())}</span></button>`);
       items.push(`<button class="status-item ${s.overwrite ? 'warn' : ''}" data-command="overwrite" title="${h(commandTip('overwrite'))}"><span>${h(t(s.overwrite ? 'edit.overwriteShort' : 'edit.insertShort'))}</span></button>`);
       if (state.columnMode) items.push(`<button class="status-item warn" data-command="columnMode"><span>${h(t('edit.columnShort'))}</span></button>`);
@@ -1910,7 +1920,7 @@ async function onStartAction(target) {
     case 'new': return newFile();
     case 'new-language': return newFileOfLanguage();
     case 'project-new': return newProject();
-    case 'project-open': return projects.open(value).then(() => { rememberProject(); showStartPage(false); }).catch((e) => showError('error.project', e));
+    case 'project-open': return projects.open(value).then(() => enterProject()).catch((e) => showError('error.project', e));
     case 'projects': return openTool('project');
     case 'compare': return openTool('compare');
     case 'find-files': return openTool('findfiles');
@@ -1970,7 +1980,7 @@ function updateSettings(patch, { quiet = false } = {}) {
   applySettings(previous);
 }
 
-const EDITOR_KEYS = ['changeBar', 'overview', 'tabSize', 'indentSize', 'useTabs', 'wordWrap', 'lineNumbers', 'bookmarkGutter', 'folding', 'highlightLine', 'showWhitespace', 'showTrailing', 'showLineEnds', 'indentGuides', 'rulers', 'autoClose', 'bracketMatching', 'highlightMatches', 'autoComplete', 'spellcheck', 'symbolColors', 'cursorBlink'];
+const EDITOR_KEYS = ['changeBar', 'overview', 'minimap', 'tabSize', 'indentSize', 'useTabs', 'wordWrap', 'lineNumbers', 'bookmarkGutter', 'folding', 'highlightLine', 'showWhitespace', 'showTrailing', 'showLineEnds', 'indentGuides', 'rulers', 'autoClose', 'bracketMatching', 'highlightMatches', 'autoComplete', 'spellcheck', 'symbolColors', 'cursorBlink'];
 
 function applySettings(previous = {}) {
   const s = settings();
@@ -2197,7 +2207,7 @@ async function handleDroppedPaths(paths) {
   for (const p of paths) {
     const [isFile] = await native.invoke('src_is_file', { paths: [p] }).catch(() => [true]);
     if (isFile) await openFile(p);
-    else if (await ask({ kind: 'folder', icon: 'project', title: t('drop.folderTitle'), message: t('drop.folder', { name: baseName(p) }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'project', label: t('project.new'), icon: 'projectNew', primary: true }] }) === 'project') { await projects.create({ name: baseName(p), roots: [p] }); rememberProject(); }
+    else if (await ask({ kind: 'folder', icon: 'project', title: t('drop.folderTitle'), message: t('drop.folder', { name: baseName(p) }), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'project', label: t('project.new'), icon: 'projectNew', primary: true }] }) === 'project') { await projects.create({ name: baseName(p), roots: [p] }); enterProject(); }
   }
 }
 

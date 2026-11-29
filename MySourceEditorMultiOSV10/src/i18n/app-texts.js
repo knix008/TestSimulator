@@ -345,7 +345,7 @@ const pairs = {
   'project.imported': ['{name}: {kind}에서 파일 {n}개를 가져와 색인합니다', '{name}: {n} files from a {kind}, indexing'], 'project.listSaved': ['파일 {n}개의 목록을 저장했습니다', 'Saved the list of {n} files'],
   'project.kind.si4': ['Source Insight 4 프로젝트', 'Source Insight 4 project'], 'project.kind.si3': ['Source Insight 3 프로젝트', 'Source Insight 3 project'], 'project.kind.list': ['파일 목록', 'file list'],
   // view, compare
-  'view.changeBar': ['바뀐 줄 표시', 'Change bar'], 'view.overview': ['개요 막대 (전체 미리 보기)', 'Overview strip'],
+  'view.changeBar': ['바뀐 줄 표시', 'Change bar'], 'view.overview': ['개요 막대 (전체 미리 보기)', 'Overview strip'], 'view.minimap': ['미니맵 (작은 코드 창)', 'Minimap'],
   'compare.saved': ['저장한 내용과 비교', 'Compare with the saved version'], 'compare.backup': ['백업(.bak)과 비교', 'Compare with the backup (.bak)'], 'compare.savedName': ['저장한 내용', 'saved'],
   'compare.noBackup': ['백업 파일이 없습니다: {name}', 'No backup file: {name}'],
 };

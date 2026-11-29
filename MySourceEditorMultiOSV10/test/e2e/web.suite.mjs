@@ -617,6 +617,53 @@ export const cases = [
       assert.match(r.first, /^list_[a-z]+$/);
     },
   },
+  {
+    group: 'View',
+    name: 'Opening a project leaves the start page for the main window; Word wrap and the minimap are in View and on the toolbar',
+    async run(app) {
+      const r = await app.run(`await T.reset();
+        // a real folder the page may read without asking: the browser's private file system
+        const opfs = await navigator.storage.getDirectory(); const dir = await opfs.getDirectoryHandle('e2e-project', { create: true });
+        const w = await (await dir.getFileHandle('hello.c', { create: true })).createWritable(); await w.write('int main(void) { return 0; }\\n'); await w.close();
+        const p = await A.projects.create({ name: 'e2e-project', handle: dir }); A.projects.close();
+        A.app.showStartPage(true); await T.frames(2); const before = A.state.showStart;
+        await A.toolHost.ops.projectOpen({ id: p.id }); await T.frames(3);
+        const after = { start: A.state.showStart, startHidden: document.querySelector('#start-page').hidden, left: T.rect('#left-panel')?.visible ?? false };
+        A.projects.close(); A.projects.remove(p.id);
+        await T.reset({ sample: 'c' }); await T.frames(4);
+        const view = A.menus.MENUS.view.slice(0, 2);
+        const buttons = ['wordWrap', 'minimap'].map((id) => { const b = document.querySelector('#toolbar [data-command="' + id + '"]'); return Boolean(b && !b.closest('[hidden]') && b.getBoundingClientRect().width > 0); });
+        const on = Boolean(document.querySelector('.cm-editor .cm-minimap'));
+        await A.run('minimap'); await T.frames(3); const off = Boolean(document.querySelector('.cm-editor .cm-minimap'));
+        await A.run('minimap'); await T.frames(3); const again = Boolean(document.querySelector('.cm-editor .cm-minimap'));
+        return { before, after, view, buttons, on, off, again };`);
+      assert.equal(r.before, true);
+      assert.deepEqual(r.after, { start: false, startHidden: true, left: true });
+      assert.deepEqual(r.view, ['wordWrap', 'minimap']);
+      assert.deepEqual(r.buttons, [true, true], 'both buttons are visible on the toolbar');
+      assert.deepEqual([r.on, r.off, r.again], [true, false, true]);
+    },
+  },
+  {
+    group: 'View',
+    name: 'Every language and every encoding has an icon of its own; the tab and the status bar show the document\'s',
+    async run(app) {
+      const r = await app.run(`await T.reset({ sample: 'c' }); await T.frames(3);
+        const langs = A.state.languages.map((l) => A.commands['lang:' + l.id].icon);
+        const encs = A.state.encodings.map((e) => A.commands['enc:' + e.id].icon);
+        const tab = document.querySelector('.ws-tab.active svg').dataset.icon;
+        const status = [...document.querySelectorAll('#statusbar svg')].map((s) => s.dataset.icon);
+        return { langs, encs, tab, status, missing: [...(globalThis.__missingIcons ?? [])] };`);
+      const builtIn = r.langs.filter((x) => x !== 'fileCode');
+      assert.equal(new Set(builtIn).size, builtIn.length, 'language icons are all different');
+      assert.ok(builtIn.length >= 40, `${builtIn.length} language icons`);
+      assert.equal(new Set(r.encs).size, r.encs.length, 'encoding icons are all different');
+      assert.ok(!r.encs.includes('globe'), 'no encoding falls back to the globe');
+      assert.equal(r.tab, 'lang-c');
+      assert.ok(r.status.includes('lang-c') && r.status.includes('enc-utf-8'), r.status.join(' '));
+      assert.deepEqual(r.missing, []);
+    },
+  },
 ];
 
 /** Some commands need a state first (a selection, a recorded macro, a compare tab …). */
