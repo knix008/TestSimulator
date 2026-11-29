@@ -1005,6 +1005,23 @@ check('CSV grid: formulas typed in lower case are written like Excel (capitals, 
   expect((await cellText(3, 1)) === '6', 'point mode value');
 });
 
+check("the user's guide window shows its pictures (bundled, in both languages)", async () => {
+  await page.send('Page.navigate', { url: `${url}?view=guide` });
+  await page.waitFor(`document.querySelector('.guide-frame')?.contentDocument?.querySelector('h1')`, 8000);
+  const loaded = () => page.eval(`const imgs = [...document.querySelector('.guide-frame').contentDocument.querySelectorAll('img')]; return { n: imgs.length, ok: imgs.filter((i) => i.complete && i.naturalWidth > 600).length, bad: imgs.filter((i) => !i.getAttribute('src').includes('.webp') || i.getAttribute('src').startsWith('images/')).length };`);
+  await page.waitFor(`(() => { const imgs = [...document.querySelector('.guide-frame').contentDocument.querySelectorAll('img')]; return imgs.length > 20 && imgs.every((i) => i.complete); })()`, 10000);
+  const ko = await loaded();
+  expect(ko.n >= 25 && ko.ok === ko.n && ko.bad === 0, `Korean guide pictures ${JSON.stringify(ko)}`);
+  await page.click('[data-guide-lang="en"]');
+  await page.waitFor(`document.querySelector('.guide-frame')?.contentDocument?.querySelector('h1')?.textContent.includes('Guide')`, 6000);
+  await page.waitFor(`(() => { const imgs = [...document.querySelector('.guide-frame').contentDocument.querySelectorAll('img')]; return imgs.length > 20 && imgs.every((i) => i.complete); })()`, 10000);
+  const en = await loaded();
+  expect(en.n === ko.n && en.ok === en.n, `English guide pictures ${JSON.stringify(en)}`);
+  expect(await page.eval(`return [...document.querySelector('.guide-frame').contentDocument.querySelectorAll('img')].every((i) => i.src.includes('/assets/') || i.src.startsWith('data:'));`), 'guide pictures are not the bundled files');
+  await page.click('[data-guide-lang="ko"]');
+  await page.goto(url);
+});
+
 check('CSV grid: no fixed end — scrolling to the bottom or right adds rows and columns, any cell can be reached and typed in', async () => {
   await openCsv();
   const size = () => page.eval(`const s = document.querySelector('.sheet-scroll'); return [s.scrollHeight, s.scrollWidth];`);

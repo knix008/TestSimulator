@@ -164,3 +164,29 @@ test('start page speed and card opacity run 0–100; 100 is the old 200 % (twice
   assert.equal(normalizeSettings({ startCardOpacity: 0 }).startCardOpacity, 0);
   assert.equal(normalizeSettings({ startCardOpacity: 150 }).startCardOpacity, 100);
 });
+
+test("the user's guide has pictures: every one exists, both languages show the same ones, every chapter about the screen has one", () => {
+  const pictures = {};
+  for (const [lang, name] of [['ko', 'UsersGuide.md'], ['en', 'UsersGuide.en.md']]) {
+    // Examples in code spans (`![alt](images/chart.png)`) are not pictures of the guide.
+    const text = fs.readFileSync(new URL(`doc/${name}`, root), 'utf8').replace(/``[^`]*``|`[^`\n]*`/g, '');
+    const refs = [...text.matchAll(/!\[[^\]]*\]\((images\/[^)]+)\)/g)].map((m) => m[1]);
+    assert.ok(refs.length >= 25, `${name}: only ${refs.length} pictures`);
+    for (const ref of refs) {
+      assert.ok(ref.startsWith(`images/${lang}/`), `${name} uses another language's picture: ${ref}`);
+      assert.ok(fs.existsSync(new URL(`doc/${ref}`, root)), `${name}: ${ref} is missing — run npm run doc:images`);
+      assert.ok(fs.statSync(new URL(`doc/${ref}`, root)).size > 5000, `${ref} is too small to be a screen`);
+    }
+    // Chapters 2–18 are about the screen: each has at least one picture. (1 install, 19 troubleshooting, 20 about have none.)
+    const chapters = text.split(/\n(?=## )/).slice(1);
+    for (const chapter of chapters) {
+      const number = Number(/^## (\d+)\./.exec(chapter)?.[1]);
+      if (number >= 2 && number <= 18) assert.match(chapter, /!\[[^\]]*\]\(images\//, `${name} chapter ${number} has no picture`);
+    }
+    // No picture file is left unused.
+    const files = fs.readdirSync(new URL(`doc/images/${lang}/`, root)).filter((f) => f.endsWith('.webp'));
+    for (const file of files) assert.ok(refs.includes(`images/${lang}/${file}`), `doc/images/${lang}/${file} is not used in ${name}`);
+    pictures[lang] = refs.map((ref) => ref.split('/').pop());
+  }
+  assert.deepEqual(pictures.ko, pictures.en, 'the Korean and English guides show different pictures');
+});

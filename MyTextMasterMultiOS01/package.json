@@ -22,6 +22,7 @@
     "build:all": "node scripts/build.mjs all",
     "build:icons": "node scripts/render-icons.mjs",
     "samples": "node scripts/make-samples.mjs",
+    "doc:images": "node scripts/make-doc-images.mjs",
     "clean": "node scripts/clean.mjs",
     "clean:all": "node scripts/clean.mjs --all"
   },
