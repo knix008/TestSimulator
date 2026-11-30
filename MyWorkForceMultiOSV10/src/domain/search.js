@@ -3,7 +3,8 @@
 import { isWorkspaceAdmin, participatesIn } from './permissions.js';
 import { moduleOn } from './services.js';
 import { visibleSpaces } from './teams.js';
-import { visiblePage } from './wiki.js';
+import { canReadPage } from './wiki.js';
+import { canSeeDocument } from './documents.js';
 
 /** The kinds in the order the search screen shows them. */
 export const SEARCH_KINDS = ['projects', 'issues', 'spaces', 'pages', 'documents', 'comments', 'files', 'people', 'teams'];
@@ -51,11 +52,16 @@ export function searchAll(ws, text, userId) {
   const admin = isWorkspaceAdmin(me);
   const userName = (id) => (ws.users || []).find((user) => user.id === id)?.name || '';
   const projects = (ws.projects || []).filter((project) => participatesIn(ws, project, userId));
-  const projectIds = new Set(projects.map((project) => project.id));
 
   for (const project of projects) {
     if (matches(terms, project.key, project.name, project.description)) {
       groups.projects.push({ kind: 'projects', id: project.id, title: `${project.key} · ${project.name}`, text: snippet(project.description, terms), at: project.updated || project.created || '', archived: Boolean(project.archived) });
+    }
+    // Files the project keeps itself (its Documents screen).
+    for (const file of project.files || []) {
+      if (matches(terms, file.name)) {
+        groups.files.push({ kind: 'files', id: file.id, on: 'project', projectId: project.id, title: file.name, text: `${project.key} · ${project.name}`, size: file.size || 0, mime: file.mime || '', data: file.data || '', at: file.created || '' });
+      }
     }
     for (const issue of project.issues || []) {
       const labels = (issue.labels || []).join(' ');
@@ -82,9 +88,11 @@ export function searchAll(ws, text, userId) {
         groups.spaces.push({ kind: 'spaces', id: space.id, title: space.name, text: snippet(space.description, terms), at: space.updated || '' });
       }
     }
+    const allSpaces = new Map((ws.spaces || []).map((space) => [space.id, space]));
     for (const page of ws.articles || []) {
-      const space = spaces.get(page.spaceId);
-      if (!space || !visiblePage(page, userId)) continue;
+      // A page in a workspace the person sees, or one a project of theirs links.
+      const space = spaces.get(page.spaceId) || (canReadPage(ws, page, userId) ? allSpaces.get(page.spaceId) : null);
+      if (!space || !canReadPage(ws, page, userId)) continue;
       if (matches(terms, page.title, page.body, (page.labels || []).join(' '))) {
         groups.pages.push({ kind: 'pages', id: page.id, spaceId: space.id, title: page.title, text: snippet(page.body, terms), place: space.name, pageKind: page.kind || 'page', at: page.updated || '' });
       }
@@ -104,14 +112,13 @@ export function searchAll(ws, text, userId) {
   if (moduleOn(ws, 'documents')) {
     for (const doc of ws.documents || []) {
       const mine = doc.authorId === userId;
-      const shared = doc.visibility === 'workspace' || (doc.visibility === 'project' && projectIds.has(doc.projectId));
-      if (!mine && !shared) continue;
-      if (matches(terms, doc.title, doc.body, doc.issueKey)) {
-        groups.documents.push({ kind: 'documents', id: doc.id, projectId: doc.projectId || '', mine, title: doc.title, text: snippet(doc.body, terms), by: userName(doc.authorId), at: doc.updated || doc.created || '' });
+      if (!canSeeDocument(ws, doc, userId)) continue;
+      if (matches(terms, doc.title, doc.body)) {
+        groups.documents.push({ kind: 'documents', id: doc.id, mine, title: doc.title, text: snippet(doc.body, terms), by: userName(doc.authorId), at: doc.updated || doc.created || '' });
       }
       for (const file of doc.attachments || []) {
         if (matches(terms, file.name)) {
-          groups.files.push({ kind: 'files', id: file.id, on: 'document', docId: doc.id, projectId: doc.projectId || '', mine, title: file.name, text: doc.title, size: file.size || 0, mime: file.mime || '', data: file.data || '', at: file.created || '' });
+          groups.files.push({ kind: 'files', id: file.id, on: 'document', docId: doc.id, mine, title: file.name, text: doc.title, size: file.size || 0, mime: file.mime || '', data: file.data || '', at: file.created || '' });
         }
       }
     }

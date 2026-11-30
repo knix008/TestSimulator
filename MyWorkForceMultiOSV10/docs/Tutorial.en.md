@@ -1,78 +1,344 @@
 # MyWorkForce Tutorial
 
-This document walks through MyWorkForce's main features with the **Online shop** example, from start to finish. Following the chapters in order takes about 30 minutes. **Start the tutorial** inside the program shows the same steps as hints in a corner of the screen.
+This is a hands-on course: you learn MyWorkForce by using it on the **Online shop** example. Each chapter has a **goal**, the **steps** to follow and a **check** that tells you it worked. The whole course takes about an hour; you may also pick single chapters.
 
-> Opening an example replaces the current workspace. With a database that holds real work, practise on a test database or the web demo.
+- Chapters 1–3: getting to know the window
+- Chapters 4–9: working with projects and issues (issues, comments, queries, sprints, the board, reports)
+- Chapters 10–11: roadmap, timeline and schedule
+- Chapters 12–14: documents and pages — keep documents on their own and link them from projects
+- Chapters 15–17: search, notifications, exports, requirements and testing
 
-## 1. Getting in
+> Opening an example replaces the current workspace. With real data in the database, practise on a separate database. Only the **administrator account** may replace the workspace, so do this course as the administrator.
 
-1. Start MyWorkForce; the start page opens.
-2. Click **Sign in** at the top and enter your account and password. The first time, use the administrator account `admin` and choose a new password.
-3. **Close** shuts the sign-in window at any time; the guides, background and language on the start page need no sign-in.
-4. Use **Start page settings** in the top row to choose the cards, and **Auto arrange** to lay them out neatly.
+## 1. The start page and signing in
 
-## 2. Opening an example
+**Goal**: open the program and sign in as the administrator.
 
-1. On the **Examples** card click **Software → Online shop**.
-2. Click **Continue** when asked, and the shop workspace opens.
-3. The `SHOP` project appears under **My work → My projects** on the left.
+1. MyWorkForce opens on the start page. The top card shows the program's name and two lines on what it does; on the same row, to the right, are **Sign in**, **Help** and **Start the tutorial**.
 
-> There are 30 examples: ten software, ten business and ten service. Open one close to your own work.
+![The start page](../src/assets/guide/start.en.jpg)
 
-## 3. Looking around a project
+2. Press **Sign in** and enter the administrator account (`admin` the first time) and its password. At the first sign-in a window asks for a new password of 6 characters or more.
+3. **Close** (×) closes the sign-in window at any time. The guides, background, language and theme work without signing in.
+4. In the top bar, choose the cards to show under **Start page settings** and tidy them with **Auto arrange**.
 
-1. Open **This project → Board** on the left. The active sprint's cards sit in their columns.
-2. Drag a card from **To do** to **In progress** to change its status.
-3. **Double-click** a card to open the issue, and change its assignee and priority in the right panel.
-4. Open **Backlog** and drag issues into the sprint.
+**Check**: your name and **Sign out** stand where **Sign in** was.
 
-## 4. Creating and changing issues
+## 2. Open the example and learn the window
 
-1. Click **+** on the toolbar (Ctrl+N), type `Coupon is not applied` as the summary, and create it.
-2. On the **Comments** tab, call a colleague with `@name` and post with Ctrl+Enter.
-3. Set **Start** and **Due** in the right panel.
-4. On the **Links** tab choose **blocks** and type another issue's key. The blocked issue shows **Waiting for** in red.
+**Goal**: open the shop example and know each part of the window.
 
-## 5. Planning a sprint
+1. Scroll down to the **Examples** card and press **Software → Online shop**.
 
-1. On **Backlog**, click **Sprint** to make a new sprint.
-2. Drag issues into it and click **Start**.
-3. When the work is done, close it with **Complete sprint**; unfinished issues go back to the backlog or the next sprint.
-4. Check the burndown and velocity under **Reports**.
+![The Examples card](../src/assets/guide/examples.en.jpg)
 
-## 6. The timeline and dependencies
+2. Press **Continue** when asked; the shop workspace opens on its board.
 
-1. Open **Timeline** on the left. Issues are bars under their epics.
-2. Drag a bar to move its dates, and drag an end to make it longer.
-3. Drag the dot on a bar's right onto another bar to make a "blocks" link; an arrow appears.
-4. Make the earlier issue end later and the arrow turns red, with a warning at the top.
+![The work window](../src/assets/guide/shell.en.jpg)
 
-## 7. Workspaces and pages
+3. Look at the window from top to bottom.
 
-1. Under **Company → Workspaces** on the left, click **New workspace**, type `Shop docs` in the box and press Enter. Set its description and who sees it under **Workspace properties** in the right panel.
-2. Click **+** on its row to open the **Templates** window, and double-click **Meetings → Meeting notes**.
-3. The page opens ready to write. Fill in the date and attendees; it saves by itself.
-4. On the formatting bar choose **Insert issues → Query list** with `SHOP` and `status != done`. **Preview** shows the open issues as a table.
-5. Use **+** on the page's row to add child pages, like chapters and sections.
+| Part | What is there |
+| --- | --- |
+| Menu bar | File, Edit, View, Issue, Plan, Chatting, Help, Administrator. On the right: three panel buttons (left · bottom · right), language, theme, settings and about |
+| Toolbar | Project picker, search box, new issue (+), notifications, Chatting |
+| Left panel | Company, Workspaces, My work, This project. Items sit one step in from their titles, so the levels are easy to tell apart |
+| Bottom panel | Activity, Notifications, Comments, Documents & files |
 
-## 8. Writing together and commenting
+4. Press the panel buttons in the menu bar to fold and unfold the panels (Ctrl+Shift+1, 2, 3).
+5. Change the theme with the palette button, then open the list with ▾ and pick the one you like.
 
-1. Select a sentence and use the **Comment** button that appears to comment on that passage; it turns yellow.
-2. Continue with **Reply**, and click **Resolve** when the discussion is over.
-3. Drop a file on the page's **Files** area to attach it.
-4. When someone else opens the same page, "Writing with …" appears and each person's writing shows up on the other's screen.
-5. Under **Earlier versions** in the right panel, click **Compare** to see what changed.
+![The theme list](../src/assets/guide/theme.en.jpg)
 
-## 9. Finding things and getting notified
+**Check**: **My work → My projects** on the left shows `SHOP 온라인 쇼핑몰`, and the menu bar shows the project's name on the right.
 
-1. Click the **magnifier** on the toolbar (Ctrl+Shift+F) and search for `payment`. Projects, issues, pages, comments and files come back by kind.
+## 3. Company, teams and projects
+
+**Goal**: see how teams and projects sit inside the company.
+
+1. Open **Company → Teams** on the left. Each card shows the lead, the members and the projects.
+
+![Teams](../src/assets/guide/teams.en.jpg)
+
+2. Open **Company → Projects**. Every project of the company is listed; double-click a row to open it.
+
+![The company's projects](../src/assets/guide/projects.en.jpg)
+
+3. Press **Settings** on the `SHOP` row. The methods turned on under **Management methods** (issue list, Scrum, Kanban, roadmap, releases, schedule …) become the screens of **This project** on the left.
+
+**Check**: turn a method off and on again; its screen disappears from **This project** and comes back. Choosing a screen the project does not use from a menu (View → Backlog, say) tells you "This project does not use …".
+
+## 4. Create an issue
+
+**Goal**: create an issue and fill in what it needs.
+
+1. Press **+** on the toolbar (Ctrl+N).
+2. Choose **Bug** as the type, write `Coupon not applied` as the **summary**, choose **High** priority and a colleague as the **assignee**, and press **Create**.
+
+![New issue](../src/assets/guide/issue-new.en.jpg)
+
+3. The new issue opens. Write how to reproduce the bug in the **description**.
+
+```text
+1. Put a product in the cart
+2. Enter the coupon code WELCOME
+3. The discount shows 0
+```
+
+4. In the right panel set the **epic**, **sprint**, **points**, **start** and **due date**. Each value is saved as soon as you choose it.
+
+![The issue screen](../src/assets/guide/issue.en.jpg)
+
+5. Press **Save** at the end of the tab row, then **Close** (or Esc) to go back to where you opened the issue.
+
+**Check**: the **Issues** list shows `Coupon not applied` with a new key (such as `SHOP-35`).
+
+## 5. Comments, mentions and links
+
+**Goal**: talk about an issue with colleagues and link issues together.
+
+1. Open the issue again and press the **Comments** tab.
+2. Type `@` to get the list of people. Choose a colleague, write `@Name I can reproduce it, please have a look` and press Ctrl+Enter. That person gets a notification.
+
+![The Comments tab](../src/assets/guide/issue-comments.en.jpg)
+
+3. On the **Links** tab choose **blocks** and enter another issue's key (such as `SHOP-9`).
+
+![The Links tab](../src/assets/guide/issue-links.en.jpg)
+
+4. Open `SHOP-9`: **Must finish first** shows in red at the top, and its card on the board gets a lock.
+
+**Check**: the **Activity** tab of the bottom panel shows "commented on".
+
+## 6. The issue list and queries
+
+**Goal**: see just the issues you want and keep a query you use often.
+
+1. Open **This project → Issues**. Click a column title to sort and narrow the list with the drop-downs (type, status, priority, assignee).
+
+![The issue list](../src/assets/guide/issues.en.jpg)
+
+2. Write `assignee = currentUser() AND status != Done` in the query box and press Enter. Only your unfinished issues stay.
+
+![A query for my issues](../src/assets/guide/wql-mine.en.jpg)
+
+3. Change the query to `type = bug AND priority >= high` to see urgent bugs.
+4. Choose **Status** under **Group by** to split the list by status.
+5. Keep the query under a name (such as `Urgent bugs`) in **Filters** on the left.
+
+![Filters](../src/assets/guide/filters.en.jpg)
+
+**Check**: clicking the filter applies the same query again. The **WQL guide** explains the query language.
+
+## 7. Plan a sprint in the backlog
+
+**Goal**: choose the work for the next sprint.
+
+1. Open **This project → Backlog**. Sprints are at the top, the backlog below.
+
+![The backlog](../src/assets/guide/backlog.en.jpg)
+
+2. Press **Sprint** (Ctrl+Shift+P) to make a sprint. Give the name, goal, start and end, and press **Create**.
+
+![New sprint](../src/assets/guide/sprint-new.en.jpg)
+
+3. Drag backlog rows into the new sprint, including `Coupon not applied` from chapter 4.
+4. When the running sprint is over, press **Start** on the new one.
+
+**Check**: the sprint's header shows the number of issues and the sum of points.
+
+## 8. Work on the board
+
+**Goal**: manage the flow of work by moving cards.
+
+1. Open **This project → Board**.
+2. Drag a card from **To Do** to **In Progress**. Its status changes and the move is in the activity.
+3. Click a card once: the right panel shows its summary and next-status buttons, and the bottom panel's **Comments** tab its comments.
+
+![The board and the comments in the bottom panel](../src/assets/guide/bottom.en.jpg)
+
+4. **Double-click** a card to open the issue; Close (Esc) brings you back to the board.
+5. Use the **swimlane** drop-down at the top to split the board by assignee.
+
+![The Scrum board](../src/assets/guide/board.en.jpg)
+
+**Check**: a column over its limit gets a red border.
+
+## 9. Finish the sprint and look back
+
+**Goal**: close the sprint and see how it went.
+
+1. Press **Complete sprint** above the board and choose whether unfinished issues go to the **backlog** or the next sprint.
+2. Open **Reports** on the left and look at the **burndown** and **velocity**: how the remaining points went down day by day, and the points finished per sprint.
+
+![Reports](../src/assets/guide/reports.en.jpg)
+
+3. Add gadgets (my issues, distribution …) to the **Dashboard** to make your own first screen.
+
+![The dashboard](../src/assets/guide/dashboard.en.jpg)
+
+**Check**: the **Sprint** report lists the sprint you just closed.
+
+## 10. Roadmap and timeline
+
+**Goal**: see the big picture, the dates and the dependencies.
+
+1. Open **Roadmap** on the left. Each epic shows how much of it is done.
+
+![The roadmap](../src/assets/guide/roadmap.en.jpg)
+
+2. Open **Timeline**. Issues sit as bars under their epics.
+
+![The timeline](../src/assets/guide/timeline.en.jpg)
+
+3. Drag a bar to move its dates; drag its right end to make it longer.
+4. Drag the dot on a bar's right onto another bar to add a "blocks" link; an arrow appears.
+5. Make the earlier issue end after the later one starts: the arrow turns red and a warning shows at the top.
+
+**Check**: the issue's **Links** tab holds the link you made on the timeline.
+
+## 11. Schedule and planner
+
+**Goal**: plan with tasks and durations, like Microsoft Project, and see the plan on a calendar.
+
+1. Open the shop project's **Schedule** (the method must be on). To see a schedule-only project, open the example **Construction site**.
+
+![The schedule](../src/assets/guide/schedule.en.jpg)
+
+2. Add rows with **Task**, giving each a name and a **duration** (working days). Indent a row with **Sub-task** to make the row above a summary task.
+3. Write a row number in **Predecessors** (such as `3` or `3FS+2d`): dates follow on their own and the critical path turns red.
+4. When the plan is ready press **Switch to Scrum**, choose the sprint length and count in the preview, and switch: the tasks become issues in sprints.
+
+![Switching to Scrum](../src/assets/guide/plan-switch.en.jpg)
+
+5. In **Planner** on the left, switch between **Month** and **Week** to see your work. **My work** shows only what is assigned to you in every project.
+
+![The planner](../src/assets/guide/planner.en.jpg)
+
+**Check**: after switching, the backlog has the new sprints.
+
+## 12. The document store
+
+**Goal**: write documents from templates and share them with a team. Documents are kept apart from projects.
+
+1. Open **Company → Documents** on the left. The tabs are the places documents are kept: **All**, **Mine**, **Company** and a tab for each team you are in. The example's kick-off notes and specification are kept in **Company**.
+
+![The document store](../src/assets/guide/documents.en.jpg)
+
+2. Press a team's tab (such as **개발**, the example's development team) and then **New document**. Choose **Meeting notes** in the template window to preview it on the right, and press **Create**.
+
+![New document — choose a template](../src/assets/guide/doc-template.en.jpg)
+
+3. The document opens in a new tab. Rename it `Payment improvements meeting` and fill in the text. **Side by side** shows the preview on the right as you type.
+
+![Writing a document](../src/assets/guide/doc-open.en.jpg)
+
+4. Its sharing is **Team** (you made it in a team's tab). **Company** would let everyone see it.
+5. **Upload a file** keeps a file of yours (a spreadsheet, say) as a document of its own.
+
+**Check**: the **All** tab lists the new document, and its **Shared** column reads `Team · 개발`. The list stays the same when you open another project.
+
+## 13. Link documents to the project and attach files
+
+**Goal**: let projects and issues lead straight to the documents they need.
+
+1. Open **This project → Documents & files**. The example's notes, specification and page are linked, and a checklist file is attached.
+
+![A project's Documents & files](../src/assets/guide/project-docs.en.jpg)
+
+2. Press **Link a document** and, on the **Documents** tab, click `Payment improvements meeting` from chapter 12. The **Pages** and **Workspaces** tabs link pages or whole workspaces.
+
+![The Link a document window](../src/assets/guide/doc-link.en.jpg)
+
+3. Press **Attach files** to attach a contract or a drawing to the project — or drop files on the **Attached files** box.
+4. Open issue `SHOP-9` and link the specification with **Link a document** in the **Documents** box of the right panel.
+5. Back in the document store, open `Payment improvements meeting`: **Linked from** at the top shows `SHOP`; click it to go to the project's Documents & files.
+
+**Check**: linking a team document lets the project's people read it even when they are not in the team. A document shared with **Only me** stays "cannot open" for others even when linked. Removing a link (×) leaves the original document as it is.
+
+## 14. Workspaces and pages
+
+**Goal**: make wiki pages the team writes together.
+
+1. Under **Workspaces** on the left press **New workspace**, type `Shop docs` and press Enter. In **Workspace properties** on the right set the description and **who sees it** (the company or a team).
+2. Press **+** on that workspace's row to open the template window, and double-click **Meetings → Meeting notes**.
+
+![Page templates](../src/assets/guide/page-template.en.jpg)
+
+3. The page opens ready to write. Fill in the date and attendees; it saves itself.
+
+![Workspaces and pages](../src/assets/guide/knowledge.en.jpg)
+
+4. In the format bar choose **Insert issues → Query list** with `SHOP` and `status != done`. **Preview** shows the unfinished issues as a table.
+5. Select a sentence to **comment** on it, and call a colleague with `@Name`.
+6. Link the `Shop docs` workspace from the project's **Documents & files → Link a document → Workspaces** so the project's people find it at once.
+
+**Check**: **Compare** in **Earlier versions** in the page details shows what changed in red and green lines.
+
+## 15. Find things and get notified
+
+**Goal**: find anything wherever it is, and never miss being called.
+
+1. Press the **magnifier** on the toolbar (Ctrl+Shift+F) and search for `결제` (payment). Projects, issues, pages, documents and files come back by kind.
+
+![Search everything](../src/assets/guide/search.en.jpg)
+
 2. Click a result to go there.
-3. When a colleague calls you with `@name`, the bell on the toolbar gets a number; click the notice under **Notifications** to go to the page.
-4. Open MyWorkForce Chatting with **Chatting** to see your notices room and chats.
+3. When a colleague calls you with `@Name`, the bell on the toolbar gets a number. Click the notice under **Notifications** to open the issue or page. **Notification settings** below choose what each project, page and document sends.
 
-## 10. Next steps
+![Notifications](../src/assets/guide/notifications.en.jpg)
 
-- Create real **teams** and **projects** and give people access.
-- In a project's **Settings**, set its methods, workflow and automation rules.
-- The **User's guide** covers everything in detail; the **WQL guide** has the query grammar.
-- **Start the tutorial** on the start page replays the on-screen hints.
+4. Open MyWorkForce Chatting with **Chatting** on the toolbar to talk with colleagues.
+
+**Check**: the bottom panel's **Notifications** tab shows the same notices.
+
+## 16. Export and print
+
+**Goal**: keep screens and data as files or on paper.
+
+1. On the board or the schedule press **Export** (Ctrl+Shift+E), choose a format (HTML, Markdown, PDF, Word, Excel, a picture) and save.
+
+![Exporting a screen](../src/assets/guide/export.en.jpg)
+
+2. **File → Print** (Ctrl+P) opens the print window: choose the paper, orientation and margins, check the preview, and print or save a PDF.
+3. Export a document with the HTML, Word, PDF and Markdown buttons in its header.
+
+![The File menu](../src/assets/guide/files.en.jpg)
+
+**Check**: an exported Excel file has one sheet per table with the header row frozen.
+
+## 17. Requirements and testing (optional)
+
+**Goal**: follow requirements all the way to test results.
+
+1. Turn on **Requirements** and **Test management** in the project's management methods (the shop example has them on).
+2. Open **Requirements**: requirements in specification order, with their coverage.
+
+![Requirements](../src/assets/guide/requirements.en.jpg)
+
+3. On **Traceability**, see each requirement's implementing issues, test cases with results and open defects.
+
+![The traceability matrix](../src/assets/guide/trace.en.jpg)
+
+4. Open a **test run** and mark each test **Pass** or **Fail**. A failure offers **Register a defect**.
+
+![A test run](../src/assets/guide/testrun.en.jpg)
+
+**Check**: the defect you registered shows in the matrix's **Open defects** column.
+
+## 18. Next steps
+
+- Make real **teams** and **projects** and give people access (View, Edit, Lead).
+- Fit the management methods, workflow and automation rules to your company in the project settings.
+- Keep documents the company shares in the **Company** or a team's tab of **Documents**, and link them from projects on **Documents & files**.
+- The **User's guide** has the details; the **WQL guide** has the query language.
+- **Start the tutorial** on the start page shows the same path as hints in the corner of the window (the administrator starts it).
+
+### Common mistakes
+
+| When this happens | Do this |
+| --- | --- |
+| The board does not open from the menu | The project does not use a board (Kanban or Scrum). Turn it on in the project's management methods |
+| A colleague cannot open a document you linked | It is shared with **Only me**. Share it with a team or the company |
+| Examples or the tutorial say "Only the administrator" | They replace the whole workspace, which is the administrator's. Anyone may read the tutorial document |
+| Delete does nothing | The issue to delete must be on the screen: choose or open it first |

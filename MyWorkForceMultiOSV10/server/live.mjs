@@ -3,7 +3,7 @@
 // after the writing stops the server saves the page into the workspace like any other edit.
 import { merge3 } from '../src/domain/diff.js';
 import { canSeeSpace } from '../src/domain/teams.js';
-import { canEditPage, updatePage, visiblePage } from '../src/domain/wiki.js';
+import { canEditPage, canReadPage, updatePage } from '../src/domain/wiki.js';
 
 const IDLE = 15_000;
 const SAVE_AFTER = 1200;
@@ -52,8 +52,9 @@ export function createLive(repository, { saveAfter = SAVE_AFTER } = {}) {
     const page = (ws?.articles || []).find((item) => item.id === input?.pageId);
     if (!page || page.trashed) throw new Error('not-found');
     const space = (ws.spaces || []).find((item) => item.id === page.spaceId);
-    if (!canSeeSpace(ws, space, user.id) || !visiblePage(page, user.id)) throw new Error('permission');
-    const writer = canEditPage(page, user.id);
+    // A project that links the page lets its people read it; writing still needs the workspace itself.
+    if (!canReadPage(ws, page, user.id)) throw new Error('permission');
+    const writer = canSeeSpace(ws, space, user.id) && canEditPage(page, user.id);
     let doc = docs.get(page.id);
     if (doc) prune(doc);
     // Nobody writing and everything saved: start again from the stored page (it may have changed since).

@@ -1,433 +1,426 @@
 # MyWorkForce User's Guide
 
-MyWorkForce keeps a company's work in one place. **Projects** and **issues** plan and track what has to be done (boards, backlog, sprints, roadmap, timeline), and **pages** in **workspaces** hold what people need to know, written together. Everyone in the company signs in with their own account and sees the same data. A companion chat program, **MyWorkForce Chatting**, comes with it.
+MyWorkForce keeps one company's work in one place. The work comes in two kinds.
 
-Read the chapters in order from the contents on the left, or jump to the one you need. **Find** at the top searches the guide, **−/+** changes the text size (Ctrl + / Ctrl −), **한국어 / English** switches the language, and **Print** puts it on paper or into a PDF. The pictures are the program's real screens; click one to see it filling the window.
+- **Documents and pages** — what the company needs to know. You write it in **Documents** (meeting notes, specifications, reports, uploaded files) and on the **pages** of **workspaces**. Documents and pages do not belong to a project: they are managed on their own and shared with the whole company or with one team.
+- **Projects and issues** — what needs to be done. You plan and track it with boards, the backlog, sprints, the roadmap and the schedule. A project **links** the documents and pages it needs, and keeps files such as a contract as its own **attachments**.
+
+People of the same company sign in with their own accounts and see the same data. **MyWorkForce Chatting**, a chat program for the company, comes with it.
+
+Read the chapters in order or pick one from the chapter list at the top. **Find** looks for a word, **−/+** changes the text size (Ctrl + / Ctrl −), **한국어 / English** switches the language and **Print** sends the guide to paper or PDF. The pictures are the real program; click one to see it full size.
 
 ## Getting started
 
 ### Installing and running
 
-The installer first asks for the language: **한국어** or **English**. The installation runs in that language, and the first start afterwards opens MyWorkForce, Chatting and the tray menu in it. Change it later with the language button on the toolbar (Ctrl+Shift+L).
+The installer first asks for the language: **한국어** or **English**. When you run MyWorkForce for the first time, the program, Chatting and the tray menu all open in that language. Change it later with the flag button on the right of the menu bar (Ctrl+Shift+L).
 
-The installer puts **MyWorkForce** and **MyWorkForce Chatting** in the Start menu. The program starts its own data service (port `1481` inside the company), so there is nothing else to run. In a web browser, open the address your administrator gives you.
-
-### Signing in
-
-**Sign in** at the top of the start page, or **Sign in** on the **Start** card, opens the sign-in window. Enter your account and password.
-
-- **Close** (×) on the sign-in window closes it, and the start page stays usable. Without signing in you can use only the user guide, the tutorial document, the start-page background, the language and About. Examples, opening or dropping files, shortcuts and settings all open the sign-in window.
-- With no database connected to the data service nobody can sign in. Only then, on the computer the data service runs on, the sign-in window offers **Database settings** to set the database up first.
-- Real work, such as opening a project or a page or starting the tutorial, always needs a sign-in; the sign-in window opens again then.
-- A password set by the administrator is temporary: change it at the first sign-in before anything else opens. Passwords have at least 6 characters; change yours any time under **File → Change password**.
-- A fresh install has the administrator account `admin`, which chooses a new password at the first sign-in.
-- When a sign-in fails, the sign-in window says why (wrong password, account not registered) and how many tries are left before the lock.
-- After **5 failed sign-ins in a row**, the account waits for the set time (10 minutes by default). The sign-in window counts the time down every second, and even the right password is refused meanwhile. Restarting the program does not lift the lock.
+The Start menu gets **MyWorkForce** and **MyWorkForce Chatting**. The program starts its own data service (port `1481` inside the company), so there is nothing else to run. In a web browser, go to the address your administrator gives you.
 
 ### The start page
 
-| Part | What it does |
-| --- | --- |
-| Top row | **Show the start page at launch**, **Start page settings** (which cards and the welcome window), **Auto arrange** (lay the cards out without gaps) |
-| Program card | Name and version, **User guide**, **Tutorial document**, the **Help** menu, **Start the tutorial** |
-| Start | Tutorial, documents, examples, Enter (or Sign in), welcome window, shortcuts, language, About |
-| Projects | The projects you take part in; click one to go in |
-| Examples | 30 software, business and service examples; a card replaces the workspace with that example |
-| Background | 24 animated backgrounds, speed, random at start, change automatically |
+The start page opens first. The top card shows the program icon, name, version and two lines on what the program does; on the same row, to the right, are **Sign in** (after signing in: your name and **Sign out**), the **Help** menu and **Start the tutorial**.
 
-Drag a card by its handle and resize it from its bottom-right corner. The background can be changed without signing in.
+![The start page](src/assets/guide/start.en.jpg)
+
+| Card | What it does |
+| --- | --- |
+| Top bar | **Show the start page at launch**, **Start page settings** (cards and the welcome window), **Auto arrange** |
+| Start | Tutorial, tutorial document, user's guide, WQL guide, examples, enter, welcome window, shortcuts, language, about |
+| Projects | Projects you take part in. Click one to go in |
+| Examples | 15 software, 10 business and 10 service examples. A card replaces the workspace with that example (administrator only) |
+| Background | Moving backgrounds, speed, random at start, change automatically |
+
+Drag a card by its handle and resize it from the lower-right corner. Find an example close to your own work in the Examples card and open it.
+
+![The Examples card](src/assets/guide/examples.en.jpg)
+
+### Signing in
+
+**Sign in** on the start page opens the sign-in window. Enter your ID and password.
+
+- **Close** (×) closes the window and keeps the start page. Without signing in you may read the guides and the tutorial document, change the background, language and theme, and see About.
+- With no database connected nobody can sign in. Only then does the sign-in window on the data service's computer show **Database setup**.
+- A password the administrator set is temporary: change it to your own (6 characters or more) at the first sign-in. A new installation's administrator account is `admin`.
+- A failed sign-in tells you why and how many tries are left. After **5 failures in a row** the account waits (10 minutes by default); the window counts the time down every second.
 
 ## The window
 
-| Part | Contents |
-| --- | --- |
-| Menu bar | Start, File, Edit, View, Issue, Plan, Help, Admin; it is also the title bar, and at its right end (left of Minimize) are the buttons that show and hide the left and right panels |
-| Toolbar | Project picker, search box, **magnifier** (search everything), Go to (Ctrl+K), new issue, notifications, Chatting, who is signed in, sign out, language, theme, About |
-| Left navigation | Sections: **Company** (teams, projects, documents, work calendar, plan), **Workspaces** (workspaces with their page trees, new workspace), **My work** (my teams, my projects), **This project** (the open project's screens), **Administrator menu**. Click a section title to fold it; folded sections stay folded next time |
-| Centre | The chosen screen |
-| Right panel | Details and properties of the chosen issue, page or workspace, in sections like the left panel; click a section title to fold it, and folded sections stay folded next time |
-| Status bar | Issue count, project type, who is signed in, database |
+After signing in you get the work window: from the top, the menu bar, the toolbar, the work area (left panel · screen · right panel), the **bottom panel** and the status bar.
 
-Hover a toolbar icon to see its name and shortcut. Ctrl+Shift+1 and Ctrl+Shift+2 fold the left and right panels.
+![The work window](src/assets/guide/shell.en.jpg)
+
+| Part | What is there |
+| --- | --- |
+| Menu bar | Start, File, Edit, View, Issue, Plan, Chatting, Help, Administrator, the open project's name. On the right, just left of Minimize: the **left · bottom · right panel** buttons, **language**, **theme** (▾ for the list), **settings** and **about** |
+| Toolbar | Project picker, search box, **magnifier** (search everything), go to an issue (Ctrl+K), print, new issue, notifications, Chatting, who is signed in, sign out |
+| Left panel | **Company** (teams, projects, planner, documents, work calendar, cross-project plan), **Workspaces** (workspaces and their page trees), **My work** (my teams, my projects), **This project** (the open project's screens), **Administrator menu** |
+| Right panel | Details and properties of the chosen issue, document, page or workspace |
+| Bottom panel | Activity, Notifications, Comments, Documents & files |
+| Status bar | Issue count, project type, who is signed in, the database |
+
+In the left panel, a section's items sit one step in from its title, and the items of a group such as **My teams** or **My projects** sit one more step in, with a guide line on their left, so parents and children never share a column. Click a section title to fold it; the folding is remembered.
+
+When you make the window narrow, menu labels never wrap. When room runs out, the small menu icons and the version are hidden first, and the window does not get narrower than the menu bar needs on one line (1160 pixels).
+
+### The bottom panel
+
+The bottom panel gathers what goes with the screen in front of you. Open and close it with the middle panel button in the menu bar or Ctrl+Shift+3, and drag its top edge to change its height.
+
+| Tab | What it shows |
+| --- | --- |
+| Activity | What happened in the open project (created, commented, moved, logged time). Click to open the issue |
+| Notifications | Your notifications; unread ones are bold |
+| Comments | The chosen issue's comments. **Write a comment** opens the issue's Comments tab |
+| Documents & files | The documents and pages the open project links, and its attached files |
+
+![The bottom panel — the chosen issue's comments](src/assets/guide/bottom.en.jpg)
+
+### Theme and language
+
+The palette button in the menu bar picks a random theme (Ctrl+Shift+B); the ▾ next to it opens the theme list: light and dark themes, the system setting and a custom theme.
+
+![The theme list](src/assets/guide/theme.en.jpg)
 
 ## Company, teams and projects
 
-MyWorkForce holds one company. The company has **teams**, and teams run **projects**.
+MyWorkForce works with one company. The company has **teams**, and teams run **projects**. Documents and workspaces belong to the company or to a team; projects use them through links.
 
 ### Teams
 
-**Company → Teams** shows a card per team; open one to see its projects, team pages and members. Administrators create and delete teams; administrators and team leads rename them and change members. A team with projects cannot be deleted.
+**Company → Teams** shows the team cards; open one for its projects, its workspace and its members. The administrator makes and deletes teams; the administrator and the team lead change a team's name and members.
 
-### Creating and opening projects
+![Teams](src/assets/guide/teams.en.jpg)
 
-**New project** (Ctrl+Shift+N) asks for a name, a key (2–10 characters starting with a capital letter), a type (software, business, service) and a team. Whoever creates it leads it. A row in **Projects** or a project card on a team page opens with **Open** or a **double-click**.
+### Projects
 
-### How a project is run
+**Company → Projects** lists every project of the company; double-click a row or press **Open**. The toolbar's project picker and **Project home** show the projects you take part in, like **My projects** on the left (the administrator sees all).
 
-Each project picks its methods: issue list, kanban, scrum, roadmap, releases, service queues. Only the screens of the chosen methods appear under **This project**. The roadmap method brings the **Timeline** too.
+![The company's projects](src/assets/guide/projects.en.jpg)
+
+**New project** (Ctrl+Shift+N) asks for a name, a key (2–10 characters starting with a capital letter), a type (software, business, service) and a team. You become its lead.
+
+### Management methods
+
+Each project picks how it is run: issue list, Kanban, Scrum, roadmap, releases, service queues, schedule, requirements and test management. **This project** on the left shows only the screens of the methods that are on.
+
+- Opening a project lands on its first work screen (the board when it has one, else the schedule or the issue list).
+- Choosing a screen the project does not use, from a menu or a shortcut, does not open it: you are told "This project does not use …". Turn the method on in the project settings.
+- **Project home**, **Documents & files**, **Planner**, **Dashboard**, **Reports** and **Health** are in every project.
 
 ### People and access
 
-Each project gives people **View** (read only), **Edit** (create and change issues and pages) or **Lead** (people, access and settings). Only administrators delete projects.
+Each project lists its people with **View** (read only), **Edit** (create and change issues, link documents) or **Lead** (people, access and settings). Only the administrator deletes a project. Deleting a project keeps the documents and pages it linked.
+
+## Documents
+
+**Documents** is where the company keeps its documents. Start a new one from a template, or upload a file to keep it as a document. Documents are managed apart from projects; projects and issues use them through **links**.
+
+### Where documents are kept
+
+**Company → Documents** shows the places as tabs at the top.
+
+| Tab | Documents shown |
+| --- | --- |
+| All | Every document you may open |
+| Mine | Documents you made (including unshared ones) |
+| Company | Documents shared with the whole company |
+| A team's name | Documents shared with that team; there is a tab for each team you belong to |
+
+![The document store](src/assets/guide/documents.en.jpg)
+
+Click a column title to sort, drag an edge to resize and drag a title to reorder. **Linked from** lists the projects and issues that link the document. Click a row to preview it on the right and double-click to open it. The list stays the same whichever project is open.
+
+### New documents and uploads
+
+**New document** opens the template window: deliverable, meeting notes, decision record, specification, requirements, test report, release notes, retrospective, status report, design brief, incident report, procedure, handover, weekly report or proposal. The chosen template shows on the right; **Create** opens a new document with that text. Templates are only for starting a document — the store keeps only the documents you made.
+
+![New document — choose a template](src/assets/guide/doc-template.en.jpg)
+
+Made in the **Company** tab or a team's tab, a document is shared there at once; made in **All** or **Mine**, it is private to you. **Upload a file** keeps each chosen file (up to 700 KB each, several at once) as a document of its own.
+
+### Writing and sharing
+
+A document opens in a tab of its own at the top. Keep several open and move between them with the tabs or **<** and **>**.
+
+![Writing a document](src/assets/guide/doc-open.en.jpg)
+
+- The editor's header holds the title, form, author, last change, **Linked from** (the projects and issues that link it — click to go there) and sharing.
+- Show the text as **Edit**, **Side by side** (Markdown left, preview right) or **Preview**. **Attachments** at the bottom take images and files.
+- Share with **Only me**, a **Team** (one you belong to) or the **Company**. Only the author changes a document.
+- Linking a **team** document to a project lets that project's people read it, even those outside the team. A document shared with **Only me** stays private even when linked.
+- Export to HTML, Word, PDF or Markdown; **Print** opens the print window.
+
+## A project's documents & files
+
+A project does not own documents; it **links** them. **This project → Documents & files** gathers the documents, pages and workspaces the project links and the **files** the project keeps itself — the place of a Jira project's project pages and shortcuts.
+
+![A project's Documents & files](src/assets/guide/project-docs.en.jpg)
+
+| Button | What it does |
+| --- | --- |
+| Link a document | Choose a document, a page or a workspace to link |
+| New document | Make a document from a template, shared with the project's team, and link it |
+| New page | Make a page in the project's team workspace and link it |
+| Attach files | Attach files such as contracts, drawings and sheets to the project (dropping works too) |
+
+The **Link a document** window has Documents, Pages and Workspaces tabs and finds by title. Items already linked say "Linked". A link points at the original, so removing the link leaves the original as it is.
+
+![The Link a document window](src/assets/guide/doc-link.en.jpg)
+
+Issues link documents too: press **Link a document** in the **Documents** box of the issue's right panel. Documents linked to issues are listed by issue on the project's **Documents & files**, and the document's **Linked from** shows the issue key.
+
+## Workspaces and pages
+
+What people need to know goes on the **pages** of **workspaces**. A workspace belongs to the company (everyone sees it) or to a team (its members see it). A project links a workspace or a page to let its own people read it.
+
+![Workspaces and pages](src/assets/guide/knowledge.en.jpg)
+
+### Workspaces
+
+The **Workspaces** section on the left lists every workspace you may see; the arrow in front folds its page tree. Press **New workspace** (or the **+** on the section title), type a name and press Enter.
+
+Click a workspace's name for its home in the middle and **Workspace properties** on the right: change the name, description and **who sees it** (the whole company or one team), see the **projects that link it**, restore or delete pages from the **trash**, and delete the workspace. Its maker and the administrator change the properties.
+
+### Making pages
+
+The **+** on a workspace row makes a page; the **+** on a page row makes a child page. The **template** window opens first: 45 templates in groups (meetings, planning and product, engineering, operations and IT, project management, people, sales and customers, general, requirements and testing), previewed on the right. **Blank page** has only a title.
+
+![Page templates](src/assets/guide/page-template.en.jpg)
+
+### Writing
+
+A page opens **ready to write** and **saves itself** (Ctrl+S saves at once). **Preview** shows it as readers see it. The format bar has headings, bold, lists, tables, a table of contents, child pages, **Insert issues**, **Mention**, images and files.
+
+- **Insert issues**: one issue (`PAY-12`) becomes a chip with its status; a query list (a project and WQL such as `status != done`) becomes a table. Both are live.
+- **Mentions**: type `@` and choose a person to notify them.
+- **Earlier versions**: **Compare** in the page details shows removed lines in red and added lines in green.
+
+A page you read through a project's link (when you are not one of its workspace's people) opens read-only, with "You read this page through a project's link" at the top.
+
+### Comments, files and writing together
+
+- Write under **Comments** and press Ctrl+Enter; reply to any comment.
+- Select text in the page to comment on that part; it is highlighted until the discussion is **resolved**.
+- Drop files on **Files** under the page (up to 700 KB each).
+- When several people open the same page they **write together**; others' text arrives within about a second.
 
 ## Issues
 
 ### Creating
 
-Use **+** on the toolbar or Ctrl+N. Set the type, summary, description, priority, assignee, epic, sprint and points. Sub-tasks are made from an open parent issue.
+Press **+** on the toolbar or Ctrl+N. Fill in the type, summary, description, priority, assignee, epic, sprint and points. In projects with requirements and testing, choosing a **Format** fills the description in that format.
+
+![New issue](src/assets/guide/issue-new.en.jpg)
 
 ### The issue screen
 
-Edit the summary in place; the description is Markdown. The tabs are **Description, Comments, Work log, History, Links**. `@name` in a comment notifies that person. Log work as `90`, `1h 30m`, `1.5h` or `2d` (a day is 8 hours).
+Change the summary in place and write the description in Markdown. The tabs are **Description, Comments, Work log, History and Links**. The right panel holds the status, assignee, epic, sprint, points, start, due date, labels, attachments and **Documents** (linked documents). **Save** and **Close** are at the end of the tab row; Close or Esc returns to where the issue was opened.
 
-The right panel changes status, resolution, assignee, reporter, epic, sprint, points, estimate, **start**, **due**, labels, components, fix versions and custom fields; watchers and attachments (700KB a file) are there too.
+![The issue screen](src/assets/guide/issue.en.jpg)
 
-### Links and dependencies
+An issue waiting for unfinished issues shows **Must finish first** in red at the top.
 
-The **Links** tab connects issues: **blocks**, **relates to**, **duplicates**, **clones**. "A blocks B" means B waits for A.
+### Comments and links
 
-- While an earlier issue is still open, the issue shows **Waiting for** in red at the top, and its board card shows a lock.
-- Links that would make issues wait for each other (A blocks B and B blocks A) are refused.
+Write on the **Comments** tab and press Ctrl+Enter. `@Name` notifies that person.
 
-### Lists and bulk changes
+![The Comments tab](src/assets/guide/issue-comments.en.jpg)
 
-On **Issues**, click a column heading to sort, and select several issues to change status or assignee at once. The search box and filters (type, status, priority, assignee) narrow the list; the query box accepts WQL (see the WQL chapter). CSV import is here too.
+On **Links**, link to other issues as **blocks**, **relates to**, **duplicates** or **clones**. Links that would make issues wait for each other are refused.
+
+![The Links tab](src/assets/guide/issue-links.en.jpg)
+
+### The issue list
+
+On **Issues**, click a column title to sort and change the status or assignee of several issues at once. Narrow the list with the search box and the drop-downs, and write WQL in the query box (see the WQL guide). **Group by** splits the list by status, assignee and more.
+
+![The issue list](src/assets/guide/issues.en.jpg)
+
+**Delete**, **Ctrl+D** (clone) and **Ctrl+Shift+T** (sub-task) act only on the chosen issue that is on the screen. Without the right to delete you are told so before being asked.
 
 ## Boards and backlog
 
 ### Boards
 
-A scrum board shows the active sprint; a kanban board shows every issue. Drag a card to another column to change its status; a column over its limit gets a red border. **Double-click a card** to open its issue. The picker at the top splits the board into lanes by assignee, epic or priority.
+A Scrum board shows the active sprint's issues; a Kanban board shows all issues. Drag a card to another column to change its status. Click a card once to show it in the right and bottom panels; **double-click** to open it.
+
+![The Scrum board](src/assets/guide/board.en.jpg)
 
 ### Backlog and sprints
 
-Drag issues from the backlog into a sprint, then **Start** a planned sprint. **Complete** sends unfinished issues to the backlog or the next sprint. Backlog rows open with a double-click too; the right panel narrows the backlog to one epic.
+Drag issues from the backlog into a sprint and **start** a planned sprint. **New sprint** (Ctrl+Shift+P) asks for the name and dates.
+
+![The backlog](src/assets/guide/backlog.en.jpg)
+
+![New sprint](src/assets/guide/sprint-new.en.jpg)
+
+**Complete sprint** on the board or the backlog sends unfinished issues to the backlog or the next sprint.
 
 ## Roadmap and timeline
 
-### Roadmap
+The **roadmap** shows, per epic, how much of its work is done.
 
-Each epic shows how much of its work is done.
+![The roadmap](src/assets/guide/roadmap.en.jpg)
 
-### Timeline
+The **timeline** puts issues on a time axis as bars from **start** to **due date**; without dates a bar is estimated and drawn dashed.
 
-The project's issues as bars on a time axis, grouped under their epics (issues without an epic come last).
+![The timeline](src/assets/guide/timeline.en.jpg)
 
-- A bar runs from the issue's **start** to its **due** date. Without dates it is estimated from its sprint, or a week from when it was made, and drawn dashed.
 - **Drag a bar** to move its dates; **drag an end** to change its length.
-- Hover a bar to see a dot on its right; **drag the dot onto another bar** to make that issue wait for this one.
-- Arrows are dependencies. When an earlier issue ends after the next one should start, the **arrow turns red** and a warning shows at the top.
-- At the top choose **Days / Weeks / Months**, **Today**, and **Undated issues too**. Click a name to open the issue.
+- Drag the dot on a bar's right **onto another bar** to add a "blocks" link. When the earlier issue ends too late, the arrow turns red.
+- At the top choose **day / week / month**, **Today** and **Undated issues too**.
 
 ## Schedule
 
-Turn on **Schedule** under the project's **Management methods** (new software and business projects have it already) to get the **Schedule** screen: a task table on the left and a Gantt chart on the right, like Microsoft Project. Schedule tasks are kept apart from issues, and a project can use the schedule alone (the **Construction site** example).
+Turn on **Schedule** in the project's management methods to get the **Schedule** screen: a task table on the left and a Gantt chart on the right. Schedule tasks are separate from issues, and a project may use the schedule only (example **Construction site**).
 
-- Add rows with **Task / Subtask / Milestone**; indent and outdent with ⇥ ⇤ (Alt+Shift+→ ←), move with ↑ ↓ (Alt+Shift+↑ ↓). A row with rows under it is a summary task.
-- **Duration** is in working days (0 = milestone). Weekends and the work calendar's holidays are skipped.
-- **Predecessors** name rows: `3` (start after it finishes), `3FS+2d` (two days later), `4SS` (start together), `5FF` (finish together), `6SF`. Separate several with `;`. A link that would make tasks wait for each other is refused.
-- A date in **Start** keeps the task from starting earlier; clear it to follow the predecessors.
-- Dates are worked out again as you type, and the **critical path** — the tasks that move the end date — is red.
-- Drag a bar to move it and its end to change the duration; drag the dot on its right onto another bar to link them.
-- **Save baseline** keeps today's dates and later shows how many days a task slipped next to its finish.
-- **Import / MS-Project XML / CSV** exchange plans with Microsoft Project. `samples/` has sample schedules (`schedule.*.xml`, `schedule.*.csv`).
+![The schedule](src/assets/guide/schedule.en.jpg)
 
-### Switch to Kanban or Scrum
+- Add rows as **Task / Sub-task / Milestone** and indent or outdent with ⇥ ⇤.
+- **Duration** counts working days; weekends and the work calendar's holidays are skipped.
+- **Predecessors** take row numbers: `3`, `3FS+2d`, `4SS`, `5FF`, `6SF`. The **critical path** is drawn in red.
+- **Save baseline** keeps today's dates to show slips later. Exchange with **MS-Project XML / CSV**.
 
-**Switch to Kanban** and **Switch to Scrum** open a preview. Tasks become issues, top-level summaries epics, milestones release versions and dependencies "blocks" links.
+### Switching to Kanban or Scrum
 
-- **Scrum**: set the **sprint length** (days), the first sprint's start and the number of sprints. Each task goes into the sprint its start falls in; tasks after the last sprint stay in the backlog. The sprint that holds today can start right away.
-- **Kanban**: tasks starting within the window go to To Do, later ones to Backlog.
-- Switching again only updates what changed. Issues in progress or done keep their sprint and status, and their progress flows back into the schedule.
-- Rename sprints and change their dates in the **Sprint dates** table under the schedule.
+**Switch to Kanban** · **Switch to Scrum** opens a preview: tasks become issues, top summary tasks epics, milestones releases and predecessors "blocks" links. Scrum asks for the sprint length and count.
+
+![Switching to Scrum](src/assets/guide/plan-switch.en.jpg)
 
 ## Planner
 
-**Planner** on the left shows schedule tasks, issues, sprints and releases on a calendar. Switch **Day / Week / Month / Year** and move with ‹ **Today** ›.
+The **Planner** shows schedule tasks, issues, sprints and releases on a calendar. Switch **Day / Week / Month / Year**, move with ‹ **Today** › and choose **This project / My work / All projects**.
 
-- Choose **This project / My work / All projects** and the kinds to show. Opened from the Company menu it shows your work without opening a project.
-- Day lists overdue, due, starting and ongoing work and adds a to-do for that day. Under the week each day's due work is listed. Year shades busier days darker; click a day to open it.
-- Click an item to open the issue or the schedule task.
+![The planner](src/assets/guide/planner.en.jpg)
 
 ## Exporting a screen
 
-**Export** on the schedule, boards (Kanban and Scrum), backlog, planner, issue list and traceability matrix (or File menu, Ctrl+Shift+E) writes the screen to a file.
+**Export** (Ctrl+Shift+E) on the schedule, boards, backlog, planner, issues and the traceability matrix writes the screen as HTML, Markdown, PDF, Word, Excel or a picture (PNG · JPG · GIF · WEBP · AVIF · SVG).
 
-| Format | Contents |
-| --- | --- |
-| HTML | One web page with the tables and the picture |
-| Markdown | Tables and the picture — **embedded in the file** or **saved as a file and linked** |
-| PDF | The picture on the first page, the tables after it (landscape when wide) |
-| Word (.docx) | Title, tables (header row repeated) and the picture |
-| Excel (.xlsx) | One sheet per table, header row frozen and filtered |
-| Picture | The Gantt chart, board, sprints or calendar as PNG · JPG · GIF · WEBP · AVIF · SVG |
-
-AVIF is written by the desktop program (browsers cannot write AVIF).
+![Exporting a screen](src/assets/guide/export.en.jpg)
 
 ## Requirements and testing
 
-Turn on **Requirements** and **Test management** under the project's **Management methods** to get four more screens on the left and three issue types (**Requirement**, **Test case**, **Test execution**). The example **Blood-pressure monitor (traceability)** and the shop sample both have them filled in.
+Turning on **Requirements** and **Test management** adds the Requirements, Traceability, Test cases and Test runs screens.
 
-### Formats for new issues
+**Requirements** lists them in specification order and counts coverage, pass rate and requirements that need re-verification.
 
-Pick a **Format** in the **New issue** window and the type and description are filled in for you.
+![Requirements](src/assets/guide/requirements.en.jpg)
 
-| Format | Type | What it holds |
-| --- | --- | --- |
-| Functional / performance / interface / security / regulatory requirement | Requirement | A "shall" statement, category, verification method, acceptance criteria |
-| Manual test case · Acceptance test (Given/When/Then) · Automated test case | Test case | Level, kind, precondition, steps (action, data, expected result), script |
-| Regression test run | Test execution | Version, environment, and a result, note and defects per test case |
-| Defect found by a test | Bug | Steps to reproduce, expected and actual result, the test that found it |
+**Traceability** shows requirement → implementing issues → test cases (results) → open defects, one row each.
 
-### Requirements
+![The traceability matrix](src/assets/guide/trace.en.jpg)
 
-Above a requirement's description are its **external ID, category, verification method (test, inspection, analysis, demonstration), source, baseline, acceptance criteria and rationale**. **Trace** below lists its parent and child requirements, the work that implements it, its test cases with their last results, and its defects, and links new ones on the spot. The links mean:
+Add steps to a **test case**; in a **test run**, mark each test pass / fail / blocked. A failure offers **Register a defect** with the steps filled in.
 
-- story or task → **implements** → requirement
-- test case → **verifies** → requirement
-- child requirement → **refines** → parent requirement
-- test case or run → **found** → bug
+![Test cases](src/assets/guide/tests.en.jpg)
 
-The **Requirements** screen lists them in specification order (1, 1.1, 1.2 …) and counts test coverage, pass rate, failures, requirements without a test and suspect ones at the top. A requirement changed after its last pass is marked **Suspect**. A requirement with children shows their combined result.
+![A test run](src/assets/guide/testrun.en.jpg)
 
-### Traceability matrix
-
-One row per requirement: the work, the test cases with results, open defects and coverage. **Grid** turns it into a requirements × test cases table marked ✓ ✗ ! ○. Below it are **requirements without a test**, **tests without a requirement** and **tests never run**.
-
-### Test cases and test runs
-
-Add steps to a test case (↑ ↓ reorder them) and make a run of it with **Run this test**. **Run all** on the **Test cases** screen makes a run with every test.
-
-In a test run, press **Not run / Pass / Fail / Blocked** for each test and write a note. A failed or blocked test offers **Log a defect**, which makes a bug with the test's steps and links it to the test and the run. **Failed and not-run tests** adds just the tests that have not passed yet.
-
-### File formats and samples
-
-| File | Contents |
-| --- | --- |
-| Requirement CSV | ID, Key, Summary, Description, Category, Verification, Source, Acceptance criteria, Rationale, Parent, Status, Priority |
-| ReqIF (.reqif) | OMG Requirements Interchange Format 1.2, for other requirements tools; keeps the hierarchy |
-| Test case CSV | ID, Key, Summary, Level, Kind, Precondition, Step, Action, Data, Expected, Verifies, Last result — one row per step |
-| Traceability CSV / Markdown | Export only, for documents and reports |
-
-**Insert a sample** in the import window puts in the example specification. Rows whose ID or key already exists update that issue, so import a changed specification again. The program's `samples/` folder has Korean and English sample files (`requirements.*.csv`, `requirements.*.reqif`, `testcases.*.csv`, `traceability.*`). The **Requirements & testing** page templates are a requirements specification, a traceability matrix, a test plan, a test case specification and a test summary report.
-
-WQL finds them too: `coverage = failed`, `result = fail`, `suspect = true`, `category = safety`, `verification = inspection`, `level = system`.
-
-## Workspaces and pages
-
-What people need to know goes on **pages** in **workspaces**. The company workspace is for everyone, a team workspace for its members, a project workspace for that project's people.
-
-### Making a workspace
-
-**Company → Workspaces** in the left navigation lists every workspace you can see. The arrow before **Workspaces** folds the list, and the arrow before each workspace folds its page tree. **New workspace** at the bottom (or **+** on the Workspaces row) shows a name box: type a name and press Enter (Esc cancels); the key is chosen for you.
-
-Click a workspace to open its home in the centre (description, page search, pages, recently updated) and its **Workspace properties** in the right panel. There you change the name, the description and **Who sees it** (the whole company, one team or one project), see the key, creator, page count and last change, restore or delete pages in the **Trash**, and **Delete the workspace**. Its creator and administrators change these. **Delete the workspace** removes every page in it (the trash too), and says how many first; it cannot be undone.
-
-### The right-click menu and deleting
-
-**Right-click a page** in the left navigation or a child page list for Open, New child page, Make a copy, Export as HTML and **Move to the trash**. **Right-click a workspace** for Open, New page, Properties and **Delete the workspace**. The trash button at the right of a page's path line deletes it too. Delete appears only for people allowed to do it (anyone who may edit the page; a workspace's creator and administrators).
-
-A page moved to the trash takes its child pages with it, and they come back together. The trash is in the workspace properties (right panel), where pages are restored or deleted for good.
-
-### New pages and templates
-
-**+** on a workspace row makes a page; **+** on a page row makes a child page under it. A new page starts in the **Templates** window:
-
-- Forty templates in eight groups (meetings, product, engineering, operations & IT, project management, people & HR, sales/marketing/customers, general work): meeting notes, retrospective, PRD, technical design, incident postmortem, runbook, project plan, risk register, onboarding, OKRs, campaign plan, FAQ, how-to guide, weekly report and more.
-- Click a template to preview it; **Create from this template** or a double-click opens the filled-in page. **Blank page** starts with a title only.
-
-### Writing
-
-A page opens **ready to write**. Changes **save by themselves** ("Saved" shows under the editor); **Save** or Ctrl+S saves at once, and moving to another page saves first. **Preview** shows the page as readers see it, with live issue lists and highlighted mentions.
-
-The formatting bar has undo, body text, headings 1–3, bold, italic, strikethrough, code, bulleted and numbered lists, quote, code block, divider, link, table, table of contents, child page list, **insert issues**, **mention someone**, image and file. The button at the far right edits the Markdown source directly.
-
-### Issues inside pages
-
-**Insert issues** → **One issue** with a key (e.g. `PAY-12`) puts that issue in as a chip with its status. **Query list** with a project and WQL (e.g. `status != done`) puts in a table of the matching issues. Both are live every time the page is read, and a click opens the issue. In the text they are `[[issue:PAY-12]]` and `[[issues:PAY | status != done]]`.
-
-### Mentions
-
-Type `@` in the page or a comment to get a list of people; pick one with the arrows and Enter to insert `@name` and notify them. Only people who can see the page are told.
-
-### The page panel
-
-The right panel shows the page: workspace, kind, creator, last update, views, versions, labels, status (draft, review, published), parent page, like and watch, access and sharing (restriction, editors, readers, public link), export (HTML, Word, PDF, Markdown), copy, trash, and **Earlier versions**.
-
-### Versions and comparison
-
-Every save keeps the earlier text as a version (one person's automatic saves within ten minutes count as one). **Compare** on a version shows what changed: removed lines red, added lines green; choose the two versions at the top. **Restore** goes back to a version.
-
-## Comments, files and writing together
-
-### Comments and replies
-
-Write under **Comments** and post with **Comment** or Ctrl+Enter. Each comment can have **replies**; writers edit or delete their own.
-
-### Inline comments
-
-Select text in a page to get a **Comment** button. Such a comment is tied to that passage, which is highlighted in yellow. Click the highlight to reach the comment, or the comment's quote to reach the passage. **Resolve** removes the highlight when the discussion is over; **Reopen** brings it back.
-
-### Files
-
-Drop files on a page's **Files** area, or use **Add files** to add several at once. Each file may be up to 700KB; larger ones are named and skipped. The image and file buttons on the formatting bar put files into the text.
-
-### Writing together
-
-When several people open the same page they write it **together**. "Writing with …" shows beside the path, and other people's changes appear on your screen within about a second. Changes to different lines are all kept; when two people change the same line at once, both versions stay so they can be tidied. The caret stays where you are typing.
+Requirements travel as CSV and ReqIF; test cases and the matrix as CSV and Markdown. Sample files are in the program's `samples/` folder.
 
 ## Search everything
 
-The **magnifier** on the toolbar (Ctrl+Shift+F) opens **Search everything**: projects, issues, workspaces, pages, documents, comments, files, people and teams in one search, grouped by kind.
+The toolbar's **magnifier** (Ctrl+Shift+F) finds projects, issues, workspaces, pages, documents, comments, files (projects' attachments too), people and teams at once. What you may not see is left out.
 
-- **All** shows five of each kind; the other tabs show the whole kind. Matching words are highlighted.
-- Several words find only what contains them all. Nothing you may not see is shown.
-- Click a result to go there; files can be downloaded straight away.
-- Words in the toolbar search box plus Enter open the same search; WQL such as `status = done` opens the issue list.
+![Search everything](src/assets/guide/search.en.jpg)
+
+Words typed in the toolbar's search box with Enter open the same search; WQL such as `status = done` opens the issue list.
 
 ## Notifications and Chatting
 
-### Notifications
+The bell on the toolbar counts unread notifications. **Notifications** lists the project's notices and the company's (mentions, changes to company and team pages); **Notification settings** below choose what each project, each page and document the project links, and each issue sends.
 
-The bell on the toolbar shows how many notifications are unread. **Notifications** lists project notices (assignment, comments, status changes, watched pages) and company notices (mentions, changes to company and team pages). Click one to open its issue or page; **Mark all read** clears them. **Notification settings** below choose what each project, page, document and issue sends.
+![Notifications](src/assets/guide/notifications.en.jpg)
 
-### MyWorkForce Chatting
-
-**Chatting** on the toolbar opens MyWorkForce Chatting: chat with one person or a group and send files. The icon column on the left is notices, talks, people, invite, my details, language, the work program, password and sign out.
-
-- Work notices pile up in each person's own **Notices** room. Each starts with what happened, such as "You were mentioned" or "Page comment"; click it to open the issue or page in the main window (pages open ready to write).
-- In messages, `@` brings up the list of people, and `@name` stands out.
-- Signing in on one side signs in the other with the same account; signing out of one signs out of both.
-
-## Documents
-
-The **Documents** screen makes documents from forms: meeting notes, decisions, specifications, requirements, test reports, release notes, retrospectives, status reports, designs, incident reports, procedures, handovers, weekly reports and proposals. Only the writer edits a document; share it with **Only me**, **Project** or **Everyone**. An issue key ties it to that issue; export as HTML, Word, PDF or Markdown.
-
-- Documents use the whole screen. **Shared** and **Mine** are lists: click a heading to sort, drag its edge to resize, drag the heading to move the column.
-- A document opens in a tab at the top. Keep several open and switch by their tabs; **<** and **>** on the right go to the previous or next one. × closes a tab.
-- Title, form, author, last change, issue and sharing sit at the top of the editor. The text shows as **Edit**, **Side by side** (Markdown left, preview right) or **Preview**; the preview follows as you type.
-- **Print** opens the print window.
+The toolbar's **Chatting** button opens MyWorkForce Chatting: talk with one or more people and send files. Work notices also pile up in your own **Notifications** room there.
 
 ## Reviewing the work
 
-- **Dashboard**: add or remove gadgets (my issues, activity, sprint, distribution, created and resolved).
-- **Reports**: burndown, velocity, cumulative flow, created and resolved, distribution, time, sprint, control chart, epic burndown.
-- **Filters**: keep the issue query under a name.
-- **Health**: sub-tasks without a parent, done without a resolution, overdue and blocked issues.
-- **Queues**: a service project's requests with their time limits (SLA).
+**Dashboard**: add or remove gadgets (my issues, activity, sprint, distribution, created vs resolved).
 
-## WQL
+![The dashboard](src/assets/guide/dashboard.en.jpg)
 
-WQL is the query language for choosing issues. **You do not have to learn it.** For most work the search box and filters on each screen, and Search everything, are enough. WQL helps with complex conditions, saved filters and queues, and issue lists inside pages.
+**Reports**: burndown, velocity, cumulative flow, created vs resolved, distribution, time, sprint, control chart and epic burndown.
 
-| Example | Meaning |
-| --- | --- |
-| `status != done` | Issues not finished |
-| `assignee = currentUser()` | Issues assigned to me |
-| `type = bug AND priority = highest` | The most urgent bugs |
-| `text ~ "refund"` | Issues whose summary or description mentions "refund" |
-| `status != done ORDER BY due ASC` | Open issues by due date |
+![Reports](src/assets/guide/reports.en.jpg)
 
-The full grammar is in **Help → WQL guide**.
+**Filters** keep issue queries by name. **Health** points out sub-tasks without parents, done without resolution, overdue and blocked issues.
+
+![Filters](src/assets/guide/filters.en.jpg)
 
 ## The File menu
 
-| Menu | What it does |
+| Item | What it does |
 | --- | --- |
-| New project | A software, business or service project |
-| Open | A `.mwf` or JSON workspace; dropping one on the window opens it too |
-| Save, Save as | Keep the workspace in a file (on the web: a download) |
-| Export Markdown, CSV | The issue list as a table |
-| Export this project | One project and its people |
-| Print | Opens the print window: the document or page being written, otherwise the screen in view (Ctrl+P) |
+| New project | Makes a project |
+| Open | A `.mwf` workspace file replaces the whole workspace (administrator only); a one-project file adds that project |
+| Save, Save as | Keep the workspace in a file |
+| Export this screen, Export Markdown / CSV, Export this project | The screen, the issue list or one project as a file |
+| Print | Opens the print window (Ctrl+P) |
 | Change password, Sign out | Your account |
+
+![The File menu](src/assets/guide/files.en.jpg)
+
+Replacing the whole workspace (opening a workspace file, an example, an empty workspace, starting the tutorial) replaces every project and document of the company, so **only the administrator** does it. Anyone else is told "Only the administrator may …"; the tutorial opens the tutorial document instead.
 
 ## Settings and administration
 
-### Accounts and people
-
-Administrators create people on **Users** and set their account and a temporary password. Name, title, team, phone, email and photo are kept encrypted. Turning **Active** off stops a person from signing in.
-
-- Turning **Admin** on gives that person administrator rights. There can be several administrators; the last one who can sign in cannot lose the rights or be turned off.
-- A new installation's administrator is `admin` / `admin`, who chooses a new password at the first sign-in.
-- Administrators can change their own ID too: on **Users**, press the pencil on your own row and change the ID; the next sign-in uses it. Change the password with **Change my password** in the same window or **File → Change password**.
-
-### Audit log
-
-**Audit log** in the administrator menu shows what the database recorded, kept encrypted.
-
-- **Administrator changes**: the first administrator, administrator rights given or removed, users created or deleted, IDs changed, accounts turned on or off, passwords set by an administrator, the sign-in lock wait changed or a lock released, databases connected, the encryption key viewed.
-- **User activity**: sign-ins, failed sign-ins (why, and tries left), locks, sign-outs, own password changes, and the projects, issues and pages each save created, changed or deleted.
-- Search by category, event, person (ID), dates and words. Results are a list: click a heading to sort (again to reverse), drag a heading's right edge to resize, drag a heading to move the column — a silhouette of the column and the place it will land show while dragging. Sort, widths and order are remembered on this computer.
-- Click a row for its details below; **Save as CSV** saves the list as shown.
-
-### The print window
-
-Printing happens in a print window of its own. Choices on the left change the preview on the right at once.
-
-- **Printer**: one of this computer's printers, and the number of **copies**. It prints straight to that printer; a file printer such as "Print to PDF" saves a PDF file instead.
-- **Pages**: all, the current page, or chosen pages (e.g. 1-3, 5). Pages left out are dimmed in the preview.
-- **Page setup**: paper (A3, A4, A5, B4, B5, Letter, Legal, Tabloid), orientation, margins (none, narrow, normal, wide or custom — top, right, bottom and left in mm), scale (30–300%), colour or greyscale.
-- **Header and footer**: the title on top, page numbers and the date below.
-- Turn the preview with **<** **>** or PageUp/PageDown; **Fit width** and **100%** change its size. **Save as PDF** makes a PDF of the same pages.
-
 ### Settings
 
-**Settings** and **About** open in windows of their own. Look, fonts, language and the start page changed in the settings window apply to the main window at once.
+**Settings** (the gear in the menu bar, Ctrl+,) opens in a window of its own. Everyone changes their own settings (start page, background, look, fonts, theme, start at sign-in); the company's settings (sign-in lock, database, mail) appear for the administrator only.
 
+![Settings](src/assets/guide/settings.en.jpg)
 
-Settings come as grouped cards: **General** (start page, background, look, font, theme), **This computer and sign-in** (start MyWorkForce and Chatting with the computer, automatic sign-in, sign-in lock), **Data** (database and schema) and **Notifications** (mail server).
+- **Sign-in lock**: how long an account waits after 5 failures (10 minutes to 30 days), and releasing locked accounts.
+- **Database**: SQLite (default), MySQL, MariaDB, SQL Server, PostgreSQL. **Test connection** tries a setting without leaving the current one. Stored data is encrypted with AES-256-GCM, and server databases are reached over TLS.
+- **Mail**: the company's mail server, checked with **Send a test**.
 
-- **Sign-in lock** (administrators): how long an account waits after 5 failed sign-ins in a row — 10, 20 or 30 minutes, 1, 2, 3, 6 or 12 hours, 1, 2 or 7 days, or **Custom…** in minutes, hours or days. It cannot be shorter than 10 minutes; the longest is 30 days. **Refresh** lists the accounts locked now and **Unlock** lets one sign in again at once.
-- **Database**: SQLite on this computer by default, or MySQL, MariaDB, SQL Server or PostgreSQL. The first connection creates any missing tables and brings the schema up to date (with **Create the database if it is missing** it creates the database too). Administrators see the tables and get SQL for a DBA on the **Schema** card.
-  - **Test connection** tries the typed settings without leaving the database in use: whether it connects and how fast, whether the connection is encrypted with TLS, the schema state (missing tables are created when you connect), and whether the encryption key matches.
-  - **Encryption at rest**: projects, documents, pages, chat, mail and people are encrypted with AES-256-GCM before they reach the database — the same for all five kinds. Data saved before encryption is encrypted at the first connection.
-  - **A database on its own server**: server databases are reached **encrypted with TLS** by default; with a publicly signed certificate also turn on **Verify the server's certificate**. When a data service is reinstalled or another one is added, copy the key from the first service's **Encryption at rest → Show the key** into the new one's **Encryption key** and connect. The key is remembered for that database. Without the key the data cannot be read, so keep it somewhere safe.
-- **Mail**: a mail server outside the company (587 for STARTTLS, 465 for SSL); **Send a test** checks it.
+### Users and the audit log
+
+The administrator makes people under **Administrator → Users**, sets temporary passwords and gives administrator rights with the **Administrator** box. The **Audit log** keeps administrator changes and user activity (sign-ins, projects, issues and pages changed by saves), encrypted. **Extensions** turn modules on and off; a module's screens are unreachable from menus and shortcuts while it is off.
+
+![The audit log](src/assets/guide/audit.en.jpg)
 
 ### Project settings
 
-Name, description, lead, methods, archive, workflow (statuses and transitions), custom fields and automation rules (set the assignee, priority, labels or watchers when an issue is created or moves). A status still in use cannot be deleted.
+Name, description, lead, management methods, archiving, workflow (statuses and transitions), custom fields and automation rules.
 
 ## Shortcuts
 
-In text boxes only Ctrl combinations work. The full list is also under **Help → Shortcuts** (?).
+In a text box only Ctrl combinations work. **Help → Shortcuts** (?) lists them all.
 
-| Keys | Action |
+![Shortcuts](src/assets/guide/shortcuts.en.jpg)
+
+| Keys | What they do |
 | --- | --- |
-| Ctrl+Shift+N | New project |
-| Ctrl+N, C | New issue |
-| Ctrl+O, Ctrl+S, Ctrl+Shift+S | Open, Save (the page when one is being written), Save as |
-| Ctrl+Z, Ctrl+Y | Undo, Redo |
-| Ctrl+F, / | Toolbar search box |
-| Ctrl+Shift+F | Search everything |
+| Ctrl+Shift+N, Ctrl+N | New project, new issue |
+| Ctrl+O, Ctrl+S, Ctrl+Shift+S | Open, save, save as |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| Ctrl+F, Ctrl+Shift+F | Search box, search everything |
 | Ctrl+K | Go to an issue |
-| Ctrl+1 … Ctrl+7 | Project home, board, backlog, roadmap, issues, dashboard, reports |
-| Ctrl+9 | Documents |
-| G then H, B, A, I | Project home, board, backlog, issues |
+| Ctrl+1 … Ctrl+9, Ctrl+0 | Project home, board, backlog, roadmap, issues, dashboard, reports, workspaces, documents, work calendar |
+| G then H, B, A, I, K, O | Project home, board, backlog, issues, workspaces, documents |
 | J, K, Enter | Next issue, previous issue, open the chosen issue |
-| Ctrl+D, Delete | Clone, delete an issue |
-| Ctrl+Shift+T | Sub-task |
-| Ctrl+Enter | Post a comment or reply |
+| Ctrl+D, Delete, Ctrl+Shift+T | Clone, delete, sub-task of the issue on the screen |
+| Ctrl+Enter | Add the comment |
 | Ctrl+Shift+P | New sprint |
-| Ctrl+Shift+1, Ctrl+Shift+2 | Left, right panel |
-| Ctrl+Shift+L, Ctrl+Shift+B | Language, theme |
+| Ctrl+Shift+1, 2, 3 | Left, right, bottom panel |
+| Ctrl+Shift+L, Ctrl+Shift+B | Language, change the theme |
 | Ctrl+, | Settings |
-| F1, ?, Ctrl+Shift+A | User guide, shortcuts, About |
-| Esc | Close a window, leave an issue |
-
-Undo covers the last 40 changes to the workspace; language and theme are not undone.
+| F1, ?, Ctrl+Shift+A | User's guide, shortcuts, about |
+| Esc | Close a window; leave an issue for where it was opened |
 
 ## Troubleshooting
 
-| Problem | What to do |
+| What happens | What to do |
 | --- | --- |
-| The sign-in window keeps opening | Work such as projects and pages needs a sign-in. To stay on the start page, close the sign-in window |
-| Sign-in is refused with a countdown | 5 failed sign-ins in a row locked the account. Wait for the time to pass, or an administrator unlocks it in **Settings → Sign-in lock** |
-| "Encrypted with another data service's key" | Copy the key from the first data service's **Show the key** into **Encryption key** and connect |
-| "The database server does not support TLS" | Turn TLS on at the database server. Only if you must, turn off **Encrypt the connection with TLS** |
-| "Someone else saved first" | Someone saved the same data first and the latest was reopened; repeat your last change |
-| A page shows "Saving…" for a long time | Check the connection to the data service; the page saves by itself when it is back |
-| An issue table shows "Not available" | You do not take part in that project, or the query has a mistake |
-| A file will not go in | Each file may be up to 700KB |
-| The data service did not answer | Restart the installed program; on the web, ask the administrator for the server address |
+| The sign-in window keeps opening | Work on projects and documents needs signing in. Press Close to keep only the start page |
+| You cannot sign in and a time counts down | The account is locked after 5 failures. Wait, or ask the administrator to release it |
+| "This project does not use …" | Turn that method on in the project settings |
+| "Only the administrator may …" | Replacing the workspace, users, extensions and the audit log are the administrator's |
+| A linked document says "cannot open" | It is private to its author, who must share it with a team or the company |
+| "Someone saved first" | The latest data was reloaded; make your last change again |
+| A file is refused | Each file may be up to 700 KB |
+| The data service cannot be reached | Restart the installed program; on the web, check the address with your administrator |

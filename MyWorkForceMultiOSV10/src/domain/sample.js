@@ -2,6 +2,7 @@ import { addArticle, addCalendar, ensureServices } from './services.js';
 import { makeIssue, newProject } from './store.js';
 import { shiftIso, uid } from './util.js';
 import { addQualitySample, SHOP_QUALITY } from './quality-samples.js';
+import { addSampleDocuments } from './doc-samples.js';
 
 function moved(when, from, to, actor = 'u2') {
   return [{ id: uid('h'), at: when, actorId: actor, field: 'status', from, to }];
@@ -126,6 +127,7 @@ export function sampleWorkspace(now = Date.now()) {
   ws.activeProjectId = shop.id;
   ensureServices(ws);
   addArticle(ws, { projectId: shop.id, title: '결제 안내', body: '카드 결제는 **승인** 후에 출고됩니다.' }, 'u1');
+  addSampleDocuments(ws, shop, { lang: 'ko', author: 'u1', issueId: shop.issues.find((issue) => issue.key === 'SHOP-9')?.id || '' });
   addCalendar(ws, { name: '기본 근무', timezone: 'Asia/Seoul' });
   return ws;
 }

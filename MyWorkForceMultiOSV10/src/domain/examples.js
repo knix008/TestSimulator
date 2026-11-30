@@ -3,6 +3,7 @@ import { addArticle, addCalendar, ensureServices } from './services.js';
 import { makeIssue, newProject } from './store.js';
 import { shiftIso } from './util.js';
 import { addQualitySample, DEVICE_QUALITY } from './quality-samples.js';
+import { addSampleDocuments } from './doc-samples.js';
 import { addSampleSchedule, CAR_SCHEDULE, SCHOOL_SCHEDULE, SITE_SCHEDULE } from './schedule-samples.js';
 
 const PEOPLE = [
@@ -297,6 +298,7 @@ function build(spec, now, lang) {
   if (spec.quality) addQualitySample(project, spec.quality, { lang, now, people: PEOPLE.map(([id]) => id) });
   ensureServices(ws);
   addArticle(ws, { projectId: project.id, title: text(lang, spec.article[0], spec.article[1]), body: text(lang, spec.about[0], spec.about[1]) }, 'u1');
+  addSampleDocuments(ws, project, { lang, author: 'u1', issueId: project.issues.find((issue) => issue.typeId === 'story')?.id || project.issues[0]?.id || '' });
   const calendar = addCalendar(ws, { name: text(lang, '기본 근무', 'Working hours'), timezone: 'Asia/Seoul' });
   ws.calendarId = calendar.id;
   ws.activeProjectId = project.id;

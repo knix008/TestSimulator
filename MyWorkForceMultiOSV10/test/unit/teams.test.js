@@ -103,7 +103,7 @@ describe('Projects in a team', () => {
 });
 
 describe('Page spaces', () => {
-  test('company pages are for everyone, team pages for members, project pages for its people', () => {
+  test('company pages are for everyone, team pages for members (and the people of a project that links one)', () => {
     const { ws, admin, alice, bob } = company();
     const team = createTeam(ws, { name: 'Finance', leadId: alice.id }, admin.id);
     const space = teamSpace(ws, team);

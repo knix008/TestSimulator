@@ -108,6 +108,12 @@ export class Repository {
       throw new Error('admin-required');
     }
     if (!trusted && previous) {
+      // Projects are deleted by the administrator only, and replacing the whole workspace (a file, an example,
+      // an empty one) is the administrator's too: someone else's save may not drop a project.
+      const kept = new Set((ws.projects || []).map((project) => project.id));
+      if ((previous.projects || []).some((project) => !kept.has(project.id))) throw new Error('permission');
+    }
+    if (!trusted && previous) {
       // The sign-in lock policy is the administrator's to change.
       if (previous.security) ws.security = structuredClone(previous.security);
       else delete ws.security;

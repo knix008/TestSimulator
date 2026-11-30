@@ -7,8 +7,8 @@ import { cardGrid } from './cardgrid.js';
 import { calendarOf, controlChart, epicBurndown, groupLanes } from '../domain/services.js';
 import { visibleDocuments } from '../domain/documents.js';
 import { noticeChecked } from '../domain/notices.js';
-import { allowed, isWorkspaceAdmin, orderedProjects, projectAncestors } from '../domain/permissions.js';
-import { visiblePage } from '../domain/wiki.js';
+import { allowed, isWorkspaceAdmin, orderedProjects, participatesIn, projectAncestors } from '../domain/permissions.js';
+import { canReadPage } from '../domain/wiki.js';
 import { activeSprint, canDeleteProject, findIssue, movesFrom } from '../domain/store.js';
 import { projectMethods, teamOfProject } from '../domain/teams.js';
 import { methodChecks, teamsView, teamView } from './teams.js';
@@ -27,6 +27,7 @@ import { timelineView } from './timeline.js';
 import { executionsView, qualityBlock, requirementsView, testsView, traceView } from './quality.js';
 import { scheduleView } from './schedule.js';
 import { plannerView } from './planner.js';
+import { issueDocList, projectDocsView } from './projectdocs.js';
 import { blockersOf } from '../domain/dependencies.js';
 import { finderBar, issueFacets, issueVisible, keepBlock, matchesText, screenFind } from './finder.js';
 
@@ -49,7 +50,7 @@ function need(ctx, title) {
 export function showRight(ctx) {
   if (ctx.ui.view === 'knowledge') return Boolean(openPageOf(ctx) || openSpaceOf(ctx));
   // Lists: the chosen item shows on the right.
-  if (ctx.ui.view === 'documents') return !ctx.ui.docId && (ctx.ui.docTab || 'forms') !== 'forms';
+  if (ctx.ui.view === 'documents') return !ctx.ui.docId;
   if (ctx.ui.view === 'audit') return true;
   return Boolean(ctx.project) && ['board', 'backlog', 'issues', 'issue', 'roadmap', 'queues', 'health', 'filters', 'notifications', 'requirements', 'trace', 'tests', 'executions'].includes(ctx.ui.view);
 }
@@ -76,7 +77,7 @@ export function renderView(ctx) {
   if (ctx.ui.view === 'planner') return plannerView(ctx);
   const missing = need(ctx, navLabel(ctx.ui.view));
   if (missing) return missing;
-  const views = { board, backlog, roadmap, timeline: timelineView, issues, queues, dashboard, reports, releases, components, filters, people, health, notifications, settings, issue, requirements: requirementsView, trace: traceView, tests: testsView, executions: executionsView, schedule: scheduleView };
+  const views = { board, backlog, roadmap, timeline: timelineView, issues, queues, dashboard, reports, releases, components, filters, people, health, notifications, settings, issue, requirements: requirementsView, trace: traceView, tests: testsView, executions: executionsView, schedule: scheduleView, 'project-docs': projectDocsView };
   return (views[ctx.ui.view] || home)(ctx);
 }
 
@@ -95,12 +96,14 @@ function home(ctx) {
         ${action('open-guide', 'book', '사용 설명서', "User's guide", 'data-id="guide"')}
         ${action('open-guide', 'play', '튜토리얼 문서', 'Tutorial document', 'data-id="tutorial"')}
         ${action('open-guide', 'filter', 'WQL 설명서', 'WQL guide', 'data-id="wql"')}
-        ${action('go', 'database', '데이터베이스', 'Database', 'data-view="settings"')}
+        ${action('go', 'database', '설정 · 데이터베이스', 'Settings · Database', 'data-view="settings"')}
       </div>
     </div></div>`;
   }
   const find = screenFind(ctx);
+  // My projects (the administrator: all), as in the left navigation; Company → Projects lists every project.
   const cards = orderedProjects(ctx.ws).filter((project) => {
+    if (!participatesIn(ctx.ws, project, ctx.user?.id)) return false;
     if (!matchesText(find.q, project.key, project.name, project.description)) return false;
     if (find.kind && project.type !== find.kind) return false;
     if (find.state === 'archived') return Boolean(project.archived);
@@ -707,14 +710,16 @@ function noticeSettings(ctx) {
     return `<div class="notice-row"><b>${esc(project.key)} ${esc(project.name)}</b>${noticeBox('project', project.id, 'watch', on('watch', true), '관찰하는 이슈', 'Issues I watch')}${noticeBox('project', project.id, 'created', on('created', false), '새 이슈', 'New issues')}${noticeBox('project', project.id, 'assign', on('assign', false), '담당', 'Assignment')}${noticeBox('project', project.id, 'comment', on('comment', false), '의견', 'Comments')}${noticeBox('project', project.id, 'transition', on('transition', false), '상태', 'Status')}${noticeBox('project', project.id, 'page', on('page', false), '페이지', 'Pages')}</div>`;
   }).join('');
   const projectId = ctx.project?.id || '';
-  const spaceIds = new Set((ctx.ws.spaces || []).filter((space) => projectId && space.projectId === projectId).map((space) => space.id));
-  const pages = projectId ? (ctx.ws.articles || []).filter((page) => visiblePage(page, userId) && (spaceIds.has(page.spaceId) || page.projectId === projectId)) : [];
+  // The pages and documents this project links (they are not the project's own; it keeps links to them).
+  const links = ctx.project?.docLinks || [];
+  const has = (kind, id) => links.some((link) => link.kind === kind && link.refId === id);
+  const pages = projectId ? (ctx.ws.articles || []).filter((page) => canReadPage(ctx.ws, page, userId) && (has('page', page.id) || has('space', page.spaceId))) : [];
   const pageRows = pages.map((page) => {
     const watching = (page.watchers || []).includes(userId);
     const on = (event) => noticeChecked(ctx.ws, userId, 'page', page.id, event, watching);
     return `<div class="notice-row"><b>${esc(page.title)}</b>${noticeBox('page', page.id, 'edit', on('edit'), '수정', 'Edits')}${noticeBox('page', page.id, 'comment', on('comment'), '의견', 'Comments')}</div>`;
   }).join('');
-  const documents = projectId ? visibleDocuments(ctx.ws, userId, projectId).filter((doc) => !doc.projectId || doc.projectId === projectId) : [];
+  const documents = projectId ? visibleDocuments(ctx.ws, userId).filter((doc) => has('doc', doc.id)) : [];
   const documentRows = documents.map((doc) => `<div class="notice-row"><b>${esc(doc.title)}</b>${noticeBox('document', doc.id, 'edit', noticeChecked(ctx.ws, userId, 'document', doc.id, 'edit', false), '내용', 'Content')}</div>`).join('');
   const issues = (ctx.project?.issues || []).filter((issue) => (issue.watchers || []).includes(userId));
   const issueRows = issues.map((issue) => {
@@ -726,7 +731,7 @@ function noticeSettings(ctx) {
     <h2>${icon('bell')}<span>${L('알림 설정', 'Notification settings')}</span></h2>
     <p class="muted">${L('이 선택은 현재 사용자에게만 적용됩니다.', 'These choices apply only to the current user.')}</p>
     ${block('folder', L('과제', 'Projects'), L('과제마다 받을 일을 고릅니다. 관찰하는 이슈를 끄면 그 과제에서는 관찰 중에도 알림이 오지 않습니다.', 'Choose what each project sends. Turning off watched issues stops those notices in that project.'), projectRows, L('과제가 없습니다.', 'There are no projects.'))}
-    ${block('book', L('페이지', 'Pages'), L('이 과제의 페이지마다 수정과 의견을 따로 받습니다.', 'Each page in this project can send edits and comments separately.'), pageRows, L('페이지가 없습니다.', 'There are no pages.'))}
+    ${block('book', L('페이지', 'Pages'), L('이 과제가 링크한 페이지마다 수정과 의견을 따로 받습니다.', 'Each page this project links can send edits and comments separately.'), pageRows, L('페이지가 없습니다.', 'There are no pages.'))}
     ${block('file', L('문서', 'Documents'), L('문서 내용이 바뀌면 알립니다.', 'Hear when a document changes.'), documentRows, L('문서가 없습니다.', 'There are no documents.'))}
     ${block('issues', L('이슈', 'Issues'), L('관찰 중인 이슈에서 받을 일을 고릅니다.', 'Choose what each issue you watch sends.'), issueRows, L('관찰 중인 이슈가 없습니다.', 'You are not watching an issue.'))}
   </div>`;
@@ -1076,6 +1081,7 @@ function fields(ctx) {
     <button type="button" class="small-button" data-action="toggle-watch">${icon('eye')}<span>${watching ? L('관찰 그만', 'Stop watching') : L('관찰', 'Watch')}</span></button>`, (issue.watchers || []).length)}
     ${box('issue-files', 'paperclip', L('첨부', 'Attachments'), `${(issue.attachments || []).map((file) => `<div class="link-row"><a class="file-link" href="${esc(file.data)}" data-file="${esc(file.id)}" data-name="${esc(file.name)}" download="${esc(file.name)}">${esc(file.name)}</a><button type="button" class="icon-button" data-action="remove-attachment" data-id="${esc(file.id)}">${icon('trash')}</button></div>`).join('')}
     <button type="button" class="small-button" data-action="pick-attachment">${icon('paperclip')}<span>${L('파일 추가', 'Add a file')}</span></button>`, (issue.attachments || []).length)}
+    ${box('issue-docs', 'file', L('문서', 'Documents'), issueDocList(ctx, issue), (issue.docLinks || []).length)}
     ${box('issue-actions', 'settings', L('이슈 작업', 'Issue actions'), `<div class="page-actions"><button type="button" class="button" data-action="clone-issue">${icon('copy')}<span>${L('복제', 'Clone')}</span></button><button type="button" class="button danger" data-action="delete-issue">${icon('trash')}<span>${L('삭제', 'Delete')}</span></button></div>`)}
   </div>`;
 }
@@ -1093,7 +1099,7 @@ function feed(ctx, count) {
   }).slice(0, count).map((item) => `<button type="button" class="link-row" data-action="open-issue" data-id="${esc(item.issueId || '')}">${icon('clock')}<span>${esc(activityText(ctx, item))}</span><small>${esc(formatWhen(item.at))}</small></button>`).join('') || empty(L('활동이 없습니다.', 'There is no activity.'));
 }
 
-function activityText(ctx, item) {
+export function activityText(ctx, item) {
   const who = person(ctx.ws, item.actorId)?.name || '';
   const key = item.issueKey || (ctx.project ? findIssue(ctx.project, item.issueId)?.key : '') || '';
   if (item.kind === 'created') return L(`${who} 님이 ${key} 을(를) 만들었습니다`, `${who} created ${key}`);

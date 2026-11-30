@@ -1,34 +1,21 @@
 import { writingEmbed, writingExport } from './markdown.js';
 import { deliver, inboxPush, setNotice } from './notices.js';
-import { canSeeSpace } from './teams.js';
+import { canSeeSpace, companySpace, teamSpace } from './teams.js';
+import { linkingProjects, readableThroughProject } from './links.js';
 import { nowIso, uid } from './util.js';
 
 function projectOf(ws, projectId) {
   return (ws.projects || []).find((item) => item.id === projectId) || null;
 }
 
-function spaceKey(ws, projectId) {
-  const base = projectOf(ws, projectId)?.key || 'COMPANY';
-  if (!(ws.spaces || []).some((item) => item.key === base)) return base;
-  let n = 2;
-  while (ws.spaces.some((item) => item.key === `${base}${n}`)) n += 1;
-  return `${base}${n}`.slice(0, 10);
-}
-
-function makeSpace(ws, projectId, actorId = '') {
+/**
+ * Where a page goes when no workspace is named: pages are not a project's, so a page written from a project
+ * goes to the project's team workspace (or the company's) and the project keeps a link to it.
+ */
+function homeSpace(ws, projectId) {
   const project = projectOf(ws, projectId);
-  const space = {
-    id: uid('sp'),
-    key: spaceKey(ws, projectId),
-    name: project?.name || '회사 공용',
-    projectId: projectId || '',
-    scope: projectId ? 'project' : 'company',
-    description: '',
-    authorId: actorId || '',
-    updated: nowIso(),
-  };
-  ws.spaces.push(space);
-  return space;
+  const team = project?.teamId ? (ws.teams || []).find((item) => item.id === project.teamId) : null;
+  return team ? teamSpace(ws, team) : companySpace(ws);
 }
 
 function normalize(page) {
@@ -68,10 +55,10 @@ export function ensureWiki(ws) {
     loose.get(projectId).push(page);
   }
   for (const [projectId, pages] of loose) {
-    const space = ws.spaces.find((item) => (item.projectId || '') === projectId) || makeSpace(ws, projectId);
+    const space = ws.spaces.find((item) => projectId && item.projectId === projectId) || homeSpace(ws, projectId);
     for (const page of pages) page.spaceId = space.id;
   }
-  if (!ws.spaces.length) makeSpace(ws, ws.activeProjectId || ws.projects?.[0]?.id || '');
+  if (!ws.spaces.length) companySpace(ws);
   return ws;
 }
 
@@ -88,6 +75,16 @@ export function canEditPage(page, userId) {
   if (page.authorId === userId) return true;
   if (page.restricted || (page.editors || []).length) return (page.editors || []).includes(userId);
   return visiblePage(page, userId);
+}
+
+/**
+ * May this person read the page: they see its workspace, or a project they take part in links the page or
+ * its workspace — and the page itself is open to them (not a draft or a restricted page of someone else).
+ */
+export function canReadPage(ws, page, userId) {
+  if (!page || !userId || !visiblePage(page, userId)) return false;
+  const space = (ws.spaces || []).find((item) => item.id === page.spaceId);
+  return canSeeSpace(ws, space, userId) || readableThroughProject(ws, 'page', page.id, userId);
 }
 
 /** A free workspace key made from the name's Latin letters, or WS, WS2, WS3 … when it has none. */
@@ -110,12 +107,19 @@ export function addSpace(ws, input, actorId) {
   const key = String(input.key || '').trim().toUpperCase() || suggestSpaceKey(ws, name);
   if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key)) throw new Error('key-invalid');
   if (ws.spaces.some((item) => item.key === key)) throw new Error('duplicate-key');
+  if (input.teamId && !(ws.teams || []).some((team) => team.id === input.teamId)) throw new Error('not-found');
   const space = {
-    id: uid('sp'), key, name, projectId: input.projectId || '', teamId: input.teamId || '',
-    scope: input.teamId ? 'team' : (input.projectId ? 'project' : 'company'),
+    id: uid('sp'), key, name, projectId: '', teamId: input.teamId || '',
+    scope: input.teamId ? 'team' : 'company',
     description: String(input.description || ''), authorId: actorId || '', updated: nowIso(),
   };
   ws.spaces.push(space);
+  // Made for a project: the workspace is the company's (or the team's) and the project links it.
+  const project = projectOf(ws, input.projectId);
+  if (project) {
+    project.docLinks = Array.isArray(project.docLinks) ? project.docLinks : [];
+    project.docLinks.push({ id: uid('dl'), kind: 'space', refId: space.id, by: actorId || '', at: nowIso() });
+  }
   return space;
 }
 
@@ -142,11 +146,9 @@ export function updateSpace(ws, spaceId, patch, actorId, admin = false) {
     if (kind === 'team') {
       if (!(ws.teams || []).some((team) => team.id === id)) throw new Error('not-found');
       Object.assign(space, { scope: 'team', teamId: id, projectId: '' });
-    } else if (kind === 'project') {
-      if (!(ws.projects || []).some((project) => project.id === id)) throw new Error('not-found');
-      Object.assign(space, { scope: 'project', projectId: id, teamId: '' });
-    } else Object.assign(space, { scope: 'company', teamId: '', projectId: '' });
-    for (const page of ws.articles) if (page.spaceId === space.id) page.projectId = space.projectId || '';
+    } else if (kind === 'company' || !kind) Object.assign(space, { scope: 'company', teamId: '', projectId: '' });
+    // A workspace belongs to a team or the company; a project links to it instead.
+    else throw new Error('not-found');
   }
   space.updated = nowIso();
   return space;
@@ -168,9 +170,7 @@ function spaceFor(ws, input) {
     if (!chosen) throw new Error('not-found');
     return chosen;
   }
-  const projectId = input.projectId || '';
-  if (projectId) return ws.spaces.find((item) => item.projectId === projectId) || makeSpace(ws, projectId, input.authorId);
-  return ws.spaces[0] || makeSpace(ws, '');
+  return homeSpace(ws, input.projectId || '');
 }
 
 function cleanLabel(value) {
@@ -191,7 +191,6 @@ export function addPage(ws, input, actorId) {
   const page = normalize({
     id: uid('kb'),
     spaceId: space.id,
-    projectId: space.projectId || input.projectId || '',
     parentId,
     title,
     body: String(input.body || ''),
@@ -207,6 +206,12 @@ export function addPage(ws, input, actorId) {
     versions: [],
   });
   ws.articles.unshift(page);
+  // Written from a project: the project links the page (the page itself is the workspace's).
+  const project = projectOf(ws, input.projectId);
+  if (project) {
+    project.docLinks = Array.isArray(project.docLinks) ? project.docLinks : [];
+    project.docLinks.push({ id: uid('dl'), kind: 'page', refId: page.id, by: actorId || '', at: nowIso() });
+  }
   return page;
 }
 
@@ -230,15 +235,15 @@ function descendants(ws, pageId) {
 }
 
 function tell(ws, page, actorId, event) {
-  const space = ws.spaces.find((item) => item.id === page.spaceId);
-  const project = projectOf(ws, space?.projectId);
   const kind = event === 'comment' ? 'page-comment' : 'page';
-  if (project) {
-    deliver(ws, project, page.watchers, { actorId, issueId: '', issueKey: page.title, kind }, { pageId: page.id, event });
+  const readers = (page.watchers || []).filter((userId) => canReadPage(ws, page, userId));
+  // Projects that link the page (or its workspace) pass it on with their notice choices; otherwise the
+  // watchers hear about it in the company inbox (pages are the company's or a team's, not a project's).
+  const linking = [...new Set([...linkingProjects(ws, 'page', page.id), ...linkingProjects(ws, 'space', page.spaceId)])];
+  if (linking.length) {
+    for (const project of linking) deliver(ws, project, readers, { actorId, issueId: '', issueKey: page.title, kind }, { pageId: page.id, event });
     return;
   }
-  // A company or team page has no project, so its watchers hear about it in the company inbox.
-  const readers = (page.watchers || []).filter((userId) => canSeeSpace(ws, space, userId) && visiblePage(page, userId));
   inboxPush(ws, readers, { actorId, issueId: '', issueKey: page.title, kind, pageId: page.id, spaceId: page.spaceId });
 }
 
@@ -261,8 +266,7 @@ export function mentionsIn(ws, text) {
 
 /** Tells the people mentioned on a page who can see it; returns their ids. */
 function tellMentioned(ws, page, ids, actorId, where) {
-  const space = ws.spaces.find((item) => item.id === page.spaceId);
-  const readers = ids.filter((userId) => userId !== actorId && canSeeSpace(ws, space, userId) && visiblePage(page, userId));
+  const readers = ids.filter((userId) => userId !== actorId && canReadPage(ws, page, userId));
   inboxPush(ws, readers, { actorId, issueId: '', issueKey: page.title, kind: 'mention', where, pageId: page.id, spaceId: page.spaceId });
   return readers;
 }

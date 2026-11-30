@@ -21,8 +21,8 @@ describe('Database', () => {
     const repository = await openRepository({ engine: 'sqlite', file: ':memory:' });
     const ws = sampleWorkspace(Date.parse('2026-11-15T12:00:00Z'));
     ws.savedAt = '2026-11-15T12:00:00.000Z';
-    const doc = createDocument(ws, { templateId: 'deliverable', projectId: ws.projects[0].id, lang: 'ko' }, 'u1');
-    shareDocument(ws, doc.id, 'workspace', 'u1');
+    const doc = createDocument(ws, { templateId: 'deliverable', lang: 'ko' }, 'u1');
+    shareDocument(ws, doc.id, 'company', 'u1');
     await repository.writeWorkspace(ws, 0);
     assert.equal((await repository.readWorkspace()).revision, 1);
     await assert.rejects(() => repository.writeWorkspace(ws, 0), /conflict/);
@@ -38,7 +38,7 @@ describe('Database', () => {
     assert.equal(openValue(documents[0].title, repository.privacyKey), '결과물');
     const raw = await repository.engine.query('SELECT body FROM workspace_document', []);
     assert.ok(raw[0].body.startsWith('mwf1:') && !raw[0].body.includes('결제'), 'the workspace document is sealed as a whole');
-    assert.equal(documents[0].visibility, 'workspace');
+    assert.equal(documents[0].visibility, 'company');
     const issues = await repository.engine.query('SELECT issue_key FROM issue_index WHERE issue_key = ?', ['SHOP-1']);
     assert.equal(issues.length, 1);
     const password = hashPassword('secret');

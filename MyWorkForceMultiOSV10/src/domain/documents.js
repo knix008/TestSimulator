@@ -1,7 +1,18 @@
 import { writingEmbed } from './markdown.js';
 import { deliver } from './notices.js';
 import { ensureServices } from './services.js';
+import { isWorkspaceAdmin } from './permissions.js';
+import { isTeamMember } from './teams.js';
+import { linkingProjects, readableThroughProject } from './links.js';
 import { nowIso, uid } from './util.js';
+
+/**
+ * Documents are the company's, not a project's. Who reads one:
+ *   private  its author only (a link from a project does not open it to others)
+ *   team     the members of one team, and the people of any project that links it
+ *   company  everyone
+ */
+export const SHARES = ['private', 'team', 'company'];
 
 const section = (ko, en) => ({ ko, en });
 
@@ -111,7 +122,8 @@ function mustDocument(ws, documentId) {
 
 export function createDocument(ws, input, actorId) {
   ensureServices(ws);
-  const form = formById(input.templateId);
+  // "file": an uploaded file kept as a document (its text is empty; the file is its attachment).
+  const form = input.templateId === 'file' ? { id: 'file', ko: '파일', en: 'File', bodyKo: '', bodyEn: '' } : formById(input.templateId);
   if (!form) throw new Error('not-found');
   const lang = input.lang === 'en' ? 'en' : 'ko';
   const title = String(input.title || '').trim() || (lang === 'en' ? form.en : form.ko);
@@ -121,9 +133,8 @@ export function createDocument(ws, input, actorId) {
     title,
     body: input.body != null ? String(input.body) : (lang === 'en' ? form.bodyEn : form.bodyKo),
     authorId: actorId || '',
-    projectId: input.projectId || '',
-    issueKey: String(input.issueKey || '').trim(),
     visibility: 'private',
+    teamId: '',
     attachments: [],
     created: nowIso(),
     updated: nowIso(),
@@ -144,11 +155,9 @@ export function updateDocument(ws, documentId, patch, actorId) {
   }
   if (patch.body != null) doc.body = String(patch.body);
   if (doc.title !== beforeTitle || doc.body !== beforeBody) {
-    const project = (ws.projects || []).find((item) => item.id === doc.projectId);
-    if (project) deliver(ws, project, [], { actorId, issueId: '', issueKey: doc.title, kind: 'document' }, { documentId: doc.id, event: 'edit' });
+    // The projects that link the document hear about the change (those who asked to).
+    for (const project of linkingProjects(ws, 'doc', doc.id)) deliver(ws, project, [], { actorId, issueId: '', issueKey: doc.title, kind: 'document' }, { documentId: doc.id, event: 'edit' });
   }
-  if (patch.issueKey != null) doc.issueKey = String(patch.issueKey).trim();
-  if (patch.projectId != null) doc.projectId = String(patch.projectId);
   doc.updated = nowIso();
   return doc;
 }
@@ -172,26 +181,49 @@ export function removeDocumentFile(ws, documentId, fileId, actorId) {
   doc.updated = nowIso();
 }
 
-export function shareDocument(ws, documentId, visibility, actorId) {
+/** Shares a document with nobody else, one team (one the author belongs to) or the whole company. */
+export function shareDocument(ws, documentId, visibility, actorId, teamId = '') {
   const doc = mustDocument(ws, documentId);
   if (doc.authorId !== actorId) throw new Error('permission');
-  if (!['private', 'project', 'workspace'].includes(visibility)) throw new Error('not-found');
-  if (visibility === 'project' && !doc.projectId) throw new Error('project-required');
+  if (!SHARES.includes(visibility)) throw new Error('not-found');
+  if (visibility === 'team') {
+    const id = teamId || doc.teamId || '';
+    const team = (ws.teams || []).find((item) => item.id === id);
+    if (!team) throw new Error('team-required');
+    const actor = (ws.users || []).find((user) => user.id === actorId);
+    if (!isTeamMember(team, actorId) && !isWorkspaceAdmin(actor)) throw new Error('permission');
+    doc.teamId = team.id;
+  } else doc.teamId = '';
   doc.visibility = visibility;
   doc.updated = nowIso();
   return doc;
+}
+
+/** May this person open the document? */
+export function canSeeDocument(ws, doc, userId) {
+  if (!doc || !userId) return false;
+  if (doc.authorId === userId) return true;
+  if (doc.visibility === 'company') return true;
+  if (doc.visibility !== 'team') return false;
+  const actor = (ws.users || []).find((user) => user.id === userId);
+  if (isWorkspaceAdmin(actor)) return true;
+  if (isTeamMember((ws.teams || []).find((team) => team.id === doc.teamId), userId)) return true;
+  return readableThroughProject(ws, 'doc', doc.id, userId);
 }
 
 export function deleteDocument(ws, documentId, actorId) {
   const doc = mustDocument(ws, documentId);
   if (doc.authorId !== actorId) throw new Error('permission');
   ws.documents = ws.documents.filter((item) => item.id !== documentId);
+  // Links to it go too: a project would otherwise show a link to nothing.
+  const drop = (owner) => { if (Array.isArray(owner.docLinks)) owner.docLinks = owner.docLinks.filter((link) => !(link.kind === 'doc' && link.refId === documentId)); };
+  for (const project of ws.projects || []) {
+    drop(project);
+    for (const issue of project.issues || []) drop(issue);
+  }
 }
 
-export function visibleDocuments(ws, userId, projectId) {
-  return (ws.documents || []).filter((doc) => {
-    if (doc.authorId === userId) return true;
-    if (doc.visibility === 'workspace') return true;
-    return doc.visibility === 'project' && Boolean(doc.projectId) && doc.projectId === projectId;
-  });
+/** Every document this person may open, whichever project is open (documents do not follow the project). */
+export function visibleDocuments(ws, userId) {
+  return (ws.documents || []).filter((doc) => canSeeDocument(ws, doc, userId));
 }

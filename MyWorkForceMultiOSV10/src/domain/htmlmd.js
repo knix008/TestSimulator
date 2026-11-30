@@ -115,7 +115,7 @@ function hasBlocks(node) {
 
 function listItems(node, ordered) {
   const out = [];
-  let n = 1;
+  let n = Math.max(1, Number(node.attrs?.start) || 1);
   for (const item of node.children || []) {
     if (item.tag === 'ul' || item.tag === 'ol') { out.push(...listItems(item, item.tag === 'ol')); continue; }
     if (item.tag !== 'li') {

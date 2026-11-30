@@ -9,6 +9,7 @@
 import { isWorkspaceAdmin, participatesIn, rolesOf } from './permissions.js';
 import { nowIso, uid } from './util.js';
 import { ensureQualityTypes } from './requirements.js';
+import { readableThroughProject, separateFromProjects } from './links.js';
 
 /** How a project can be run. `views` are the screens the method brings into the project's navigation. */
 export const METHODS = [
@@ -24,7 +25,7 @@ export const METHODS = [
 ];
 
 /** Screens every project has, whatever its methods. */
-export const PROJECT_VIEWS = ['home', 'planner', 'dashboard', 'reports', 'health'];
+export const PROJECT_VIEWS = ['home', 'project-docs', 'planner', 'dashboard', 'reports', 'health'];
 
 export const DEFAULT_METHODS = {
   software: ['issues', 'scrum', 'kanban', 'roadmap', 'releases', 'schedule'],
@@ -51,6 +52,21 @@ export function projectViews(project) {
   const views = new Set(PROJECT_VIEWS);
   for (const id of projectMethods(project)) for (const view of METHODS.find((method) => method.id === id)?.views || []) views.add(view);
   return views;
+}
+
+/** Screens that only some methods bring (a project without the method has no such screen). */
+export const METHOD_VIEWS = new Set(METHODS.flatMap((method) => method.views));
+
+/** Does this project have the screen? Screens no method owns (an issue, settings …) are always there. */
+export function hasView(project, view) {
+  return !METHOD_VIEWS.has(view) || projectViews(project).has(view);
+}
+
+/** Where opening a project lands: its board when it has one, else the first work screen it has. */
+const LANDING = ['board', 'backlog', 'issues', 'schedule', 'queues', 'requirements', 'tests', 'roadmap', 'releases'];
+export function landingView(project) {
+  const views = projectViews(project);
+  return LANDING.find((view) => views.has(view)) || 'home';
 }
 
 /** Fills in methods for a project made before methods existed: from its type and the boards it has. */
@@ -260,18 +276,18 @@ export function teamSpace(ws, team) {
   return space;
 }
 
-/** Who may open a space: everyone for the company, members for a team, the project's people for a project. */
+/**
+ * Who may open a space: everyone for the company's, members for a team's — and the people of any project
+ * that links the workspace (a project does not own a workspace; it keeps a link to one).
+ */
 export function canSeeSpace(ws, space, userId) {
   if (!space || !userId) return false;
   const actor = actorOf(ws, userId);
   if (!actor) return false;
   if (isWorkspaceAdmin(actor)) return true;
-  if (space.scope === 'team') return isTeamMember((ws.teams || []).find((team) => team.id === space.teamId), userId);
-  if (space.scope === 'project') {
-    const project = (ws.projects || []).find((item) => item.id === space.projectId);
-    return Boolean(project) && participatesIn(ws, project, userId);
-  }
-  return true;
+  if (space.scope !== 'team') return true;
+  if (isTeamMember((ws.teams || []).find((team) => team.id === space.teamId), userId)) return true;
+  return readableThroughProject(ws, 'space', space.id, userId);
 }
 
 export function visibleSpaces(ws, userId) {
@@ -326,6 +342,8 @@ export function ensureSpaceScopes(ws) {
   }
   companySpace(ws);
   for (const team of ws.teams || []) teamSpace(ws, team);
+  // Pages and documents are managed apart from projects; a project keeps links to them.
+  separateFromProjects(ws);
   return ws;
 }
 

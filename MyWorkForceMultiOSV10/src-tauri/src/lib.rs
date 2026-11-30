@@ -34,6 +34,9 @@ struct AppInfo {
     arch: &'static str,
 }
 
+/// The main window's minimum width (see the menu bar note where the window is built).
+pub const MAIN_MIN_WIDTH: f64 = 1160.0;
+
 #[tauri::command]
 fn app_info(app: tauri::AppHandle) -> AppInfo {
     AppInfo {
@@ -234,7 +237,11 @@ fn open_main_window(app: &tauri::AppHandle) -> Result<(), String> {
         .title(title)
         .decorations(false)
         .shadow(true)
-        .min_inner_size(1100.0, 640.0)
+        // Narrowest window: the menu bar on one line in either language. Measured (2026-11-30) with the
+        // Administrator menu, the panel switches and language/theme/settings/about: 1274 px in English with menu
+        // icons, 1004 px compact (fitMenubar in app.js drops the icons and the version when it must), plus the
+        // three window buttons (3 × 46 px) = 1142 px; 1160 leaves a little room.
+        .min_inner_size(MAIN_MIN_WIDTH, 640.0)
         // Files dropped on a page (or a .mwf on the window) go to the page itself, not to Tauri.
         .disable_drag_drop_handler()
         .visible(false);

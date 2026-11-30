@@ -260,7 +260,7 @@ describe('Writing a page together', async () => {
 describe('Workspace properties', async () => {
   const { updateSpace } = await import('../../src/domain/wiki.js');
 
-  test('changes who sees a workspace: company, a team or a project', () => {
+  test('changes who sees a workspace: the company or a team (a project only links one)', () => {
     const { ws, me, space } = people();
     ws.teams = [{ id: 't1', name: 'Design', members: [] }];
     ws.projects = [{ id: 'p1', key: 'PAY', name: 'Payments', issues: [] }];
@@ -268,12 +268,12 @@ describe('Workspace properties', async () => {
     updateSpace(ws, space.id, { where: 'team:t1' }, me);
     assert.equal(space.scope, 'team');
     assert.equal(space.teamId, 't1');
-    updateSpace(ws, space.id, { where: 'project:p1' }, me);
-    assert.equal(space.scope, 'project');
-    assert.equal(page.projectId, 'p1');
+    // A workspace is not a project's: a project links it from its Documents & files screen.
+    assert.throws(() => updateSpace(ws, space.id, { where: 'project:p1' }, me), /not-found/);
+    assert.equal(space.scope, 'team');
+    assert.equal(page.projectId, undefined);
     updateSpace(ws, space.id, { where: '' }, me);
     assert.equal(space.scope, 'company');
-    assert.equal(page.projectId, '');
     assert.throws(() => updateSpace(ws, space.id, { where: 'team:missing' }, me), /not-found/);
     assert.throws(() => updateSpace(ws, space.id, { where: 'team:t1' }, 'u-lee'), /permission/);
   });

@@ -37,7 +37,8 @@ export function sortedRows(rows, columns, sort) {
 }
 
 /**
- * The list's HTML. columns: [{ id, label, width, value(row), html(row), align }]; rowAttrs(row) adds
+ * The list's HTML. columns: [{ id, label, width, value(row), html(row), align }] — a cell shows html(row), else
+ * value(row) (also what it sorts by), else row[id]; rowAttrs(row) adds
  * attributes to a row (for example data-action to open it); selected(row) marks the chosen row.
  */
 export function renderListView({ id, columns, rows, state = {}, empty = '', rowAttrs = () => '', selected = () => false }) {
@@ -51,7 +52,7 @@ export function renderListView({ id, columns, rows, state = {}, empty = '', rowA
     const arrow = on ? `<span class="lv-arrow" aria-hidden="true">${sort.dir === 'desc' ? '▼' : '▲'}</span>` : '';
     return `<th scope="col" data-lv-col="${esc(column.id)}" aria-sort="${aria}" class="${on ? 'sorted' : ''}${column.align === 'right' ? ' right' : ''}" title="${esc(L('눌러서 정렬, 끌어서 옮기기', 'Click to sort, drag to move'))}"><span class="lv-head"><span class="lv-label">${esc(column.label)}</span>${arrow}</span><span class="lv-resize" data-lv-resize="${esc(column.id)}" title="${esc(L('끌어서 폭 바꾸기', 'Drag to resize'))}"></span></th>`;
   }).join('');
-  const body = list.map((row) => `<tr ${rowAttrs(row)}${selected(row) ? ' class="selected" aria-selected="true"' : ''}>${cols.map((column) => `<td data-lv-col="${esc(column.id)}"${column.align === 'right' ? ' class="right"' : ''}>${column.html ? column.html(row) : esc(row[column.id] ?? '')}</td>`).join('')}</tr>`).join('');
+  const body = list.map((row) => `<tr ${rowAttrs(row)}${selected(row) ? ' class="selected" aria-selected="true"' : ''}>${cols.map((column) => `<td data-lv-col="${esc(column.id)}"${column.align === 'right' ? ' class="right"' : ''}>${column.html ? column.html(row) : esc(String((column.value ? column.value(row) : row[column.id]) ?? ''))}</td>`).join('')}</tr>`).join('');
   return `<div class="lv" data-lv="${esc(id)}">
     <table class="lv-table" style="width:${total}px">
       <colgroup>${cols.map((column) => `<col data-lv-col="${esc(column.id)}" style="width:${column.width}px">`).join('')}</colgroup>

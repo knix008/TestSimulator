@@ -10,7 +10,8 @@ import { allowed, isWorkspaceAdmin, roleForAccess } from './domain/permissions.j
 import { exampleWorkspace } from './domain/examples.js';
 import { sampleWorkspace } from './domain/sample.js';
 import { TUTORIAL } from './domain/tutorial.js';
-import { attachDocument, createDocument, deleteDocument, removeDocumentFile, shareDocument, updateDocument } from './domain/documents.js';
+import { attachDocument, canSeeDocument, createDocument, deleteDocument, removeDocumentFile, shareDocument, updateDocument } from './domain/documents.js';
+import { attachProjectFile, linkToProject, removeProjectFile, unlinkFromProject } from './domain/links.js';
 import { TEMPLATE_GROUPS, templateBody, templateById } from './domain/page-templates.js';
 import { issueMacrosToMarkdown } from './domain/issue-macros.js';
 import { shiftedDates } from './domain/dependencies.js';
@@ -46,9 +47,9 @@ import { participatingProjects } from './domain/permissions.js';
 import { COLS as CG_COLS, GAP as CG_GAP, ROW as CG_ROW, moveCard, resizeCard } from './ui/cardgrid.js';
 import { encodeAvif, writeBinaryFile } from './platform/native.js';
 import { plannerState, plannerStep } from './ui/planner.js';
-import { calendarOf } from './domain/services.js';
+import { calendarOf, moduleOn } from './domain/services.js';
 import { parseCsvTable, parseXml } from './domain/requirements.js';
-import { addColumn, addPage, addRow, addShape, addSpace, attachPage, commentPage, copyPage, deletePageComment, canEditPage, deleteSpace, editPageComment, pageDescendants, resolvePageComment, updateSpace, expandPage, likePage, markEditing, movePage, pageByShare, purgePage, removePageFile, removeShape, restorePage, restoreTrashed, setPageAccess, setPageStatus, shareLink, updatePage, watchPage } from './domain/wiki.js';
+import { addColumn, addPage, addRow, addShape, addSpace, attachPage, commentPage, copyPage, deletePageComment, canEditPage, canReadPage, deleteSpace, editPageComment, pageDescendants, resolvePageComment, updateSpace, expandPage, likePage, markEditing, movePage, pageByShare, purgePage, removePageFile, removeShape, restorePage, restoreTrashed, setPageAccess, setPageStatus, shareLink, updatePage, watchPage } from './domain/wiki.js';
 import { addArticle, addCalendar, addToken, addWebhook, authorizationUrl, csvIssueRows, decideApproval, deleteArticle, deleteToken, deleteWebhook, openApproval } from './domain/services.js';
 import { loadSettings, PANEL_MAX, PANEL_MIN, rememberPath, saveSettings } from './domain/settings.js';
 import {
@@ -75,7 +76,7 @@ import { decorateIcons } from './ui/autoicons.js';
 import { htmlToMarkdown } from './domain/htmlmd.js';
 import { renderMarkdown } from './domain/markdown.js';
 import { installTooltips } from './ui/tooltip.js';
-import { createTeam, deleteTeam, DEFAULT_METHODS, moveProjectToTeam, setProjectAccess, setProjectMethod, setTeamMember, teamSpace, updateTeam } from './domain/teams.js';
+import { canSeeSpace, companySpace, createTeam, deleteTeam, DEFAULT_METHODS, hasView, isTeamMember, landingView, moveProjectToTeam, setProjectAccess, setProjectMethod, setTeamMember, teamSpace, updateTeam } from './domain/teams.js';
 import { clearMainRequest, clearSavedLogin, connectData, currentSession, dataStatus, dataUrl, hashPassword, loadWorkspace, loginSession, logoutSession, readMainRequest, rememberDataUrl, rememberLogin, rememberSession, savedLogin, saveWorkspace, sendTestMail, sessionToken, unlockData, watchMainRequest, watchSharedSession } from './platform/data.js';
 import { getLanguage, L, setLanguage } from './i18n.js';
 import { appInfo, chooseOpen, chooseSave, dragWindow, errorText, isDesktop, openBrowser, openDocWindow, openTalk, readTextFile, resizeWindow, setBackendLanguage, setLaunchAtStartup, setWindowTheme, showMain, startupFiles, windowControl, writeTextFile } from './platform/native.js';
@@ -83,9 +84,10 @@ import { loadLocal, saveLocal } from './platform/storage.js';
 import { applyFont, applyTheme, customFrom, randomThemeId, resolveTheme } from './themes.js';
 import { avatar as avatarHtml, esc, icon } from './ui/bits.js';
 import { figure } from './ui/figures.js';
-import { paletteItems, renderContext, renderMenubar, renderModal, renderNav, renderStatus, renderToolbar } from './ui/chrome.js';
+import { navLabel, paletteItems, renderContext, renderMenubar, renderModal, renderNav, renderStatus, renderToolbar, VIEW_MODULES } from './ui/chrome.js';
 import { ADMIN_VIEWS, takeShortcut } from './ui/shortcuts.js';
 import { renderRight, renderView, showRight } from './ui/pages.js';
+import { renderBottom } from './ui/bottom.js';
 import { DOC_KINDS, openDocument, prepareReader, readingHtml } from './ui/docwindow.js';
 import { renderStart } from './ui/start.js';
 import { WorkBackground, backgroundColors, knownBackground, nextBackground } from './ui/background.js';
@@ -170,7 +172,7 @@ function freshUi() {
     view: 'home', boardId: null, issueId: null, query: '', quick: '', sort: null, selected: [], ready: false,
     swimlane: 'none', startError: '', connecting: false, connection: null, status: null, dataUrl: '', localBackup: false, articleId: '',
     startTab: 'all', exampleFilter: '', tutorial: null, pendingExample: '', unlocked: false, context: null,
-    docId: '', docTab: 'forms', docFilter: '', spaceId: '', wikiEdit: false, wikiQuery: '',
+    docId: '', docTab: 'all', docFilter: '', spaceId: '', wikiEdit: false, wikiQuery: '',
     opened: false, returnView: '',
     modal: null, menu: null, popover: null, issueTab: 'details', epicId: '', queueId: '',
     report: 'burndown', help: 'guide', path: null, dirty: false, maximized: false, preview: false,
@@ -296,6 +298,95 @@ function readDataUrl(file) {
 }
 
 /** Adds files to a page's file list (not into its text). Too-big files are named and skipped; the rest go in. */
+/** Files the project keeps itself (its Documents & files screen): several at once, by picking or dropping. */
+async function attachProjectFiles(projectId, files) {
+  const list = [...(files || [])];
+  if (!list.length) return;
+  const tooBig = list.filter((file) => file.size > 700_000);
+  const loaded = [];
+  for (const file of list.filter((item) => item.size <= 700_000)) {
+    try { loaded.push({ name: file.name, mime: file.type, size: file.size, data: await readDataUrl(file) }); } catch (error) { fail(error); }
+  }
+  if (loaded.length) mutate(() => { for (const item of loaded) attachProjectFile(ws, projectId, item, actor()); });
+  if (tooBig.length) toast(`${message(new Error('attachment-big'))} ${tooBig.map((file) => file.name).join(', ')}`);
+  else if (loaded.length) toast(L(`파일 ${loaded.length}개를 첨부했습니다.`, `Attached ${loaded.length} file${loaded.length > 1 ? 's' : ''}.`));
+}
+
+/**
+ * A new document goes where it was made: shared with the company or a team when made in that location, and
+ * linked from a project when a project asked for it.
+ */
+function placeNewDocument(doc, place, linkProject) {
+  if (place === 'company') shareDocument(ws, doc.id, 'company', actor());
+  else if (String(place).startsWith('team:')) {
+    const team = (ws.teams || []).find((item) => item.id === place.slice(5));
+    const me = ws.users.find((user) => user.id === actor());
+    if (team && (isTeamMember(team, actor()) || isWorkspaceAdmin(me))) shareDocument(ws, doc.id, 'team', actor(), team.id);
+  }
+  if (linkProject && (ws.projects || []).some((item) => item.id === linkProject)) linkToProject(ws, linkProject, { kind: 'doc', refId: doc.id }, actor());
+}
+
+/** Files uploaded on the Documents screen: each becomes a document holding the file. */
+async function uploadDocuments(files, place) {
+  const list = [...(files || [])];
+  const tooBig = list.filter((file) => file.size > 700_000);
+  const loaded = [];
+  for (const file of list.filter((item) => item.size <= 700_000)) {
+    try { loaded.push({ name: file.name, mime: file.type, size: file.size, data: await readDataUrl(file) }); } catch (error) { fail(error); }
+  }
+  if (loaded.length) {
+    mutate(() => {
+      for (const item of loaded) {
+        const doc = createDocument(ws, { templateId: 'file', title: item.name, body: '', lang: getLanguage() }, actor());
+        attachDocument(ws, doc.id, item, actor());
+        placeNewDocument(doc, place, '');
+      }
+    });
+  }
+  if (tooBig.length) toast(`${message(new Error('attachment-big'))} ${tooBig.map((file) => file.name).join(', ')}`);
+  else if (loaded.length) toast(L(`문서 ${loaded.length}개를 올렸습니다.`, `Uploaded ${loaded.length} document${loaded.length > 1 ? 's' : ''}.`));
+}
+
+/** May the signed-in person open this document, page or workspace (so they may link it)? */
+function mayOpen(kind, item) {
+  if (kind === 'doc') return canSeeDocument(ws, item, actor());
+  if (kind === 'page') return canReadPage(ws, item, actor());
+  if (kind === 'space') return canSeeSpace(ws, item, actor());
+  return false;
+}
+
+/** Opens what a link points at: the document in its tab, the page or the workspace on the Pages screen. */
+function openLinked(kind, refId) {
+  if (kind === 'doc') {
+    const doc = (ws.documents || []).find((item) => item.id === refId);
+    if (!doc || !canSeeDocument(ws, doc, actor())) { toast(L('이 문서를 열 수 없습니다. 만든 사람만 보는 문서이거나 지워졌습니다.', 'This document cannot be opened: it is private to its author, or it was deleted.')); return; }
+    ui.view = 'documents';
+    ui.docTab = doc.authorId === actor() ? 'mine' : 'shared';
+    openDocTab(doc.id);
+    paint();
+    return;
+  }
+  if (kind === 'page') {
+    const page = (ws.articles || []).find((item) => item.id === refId);
+    if (!page || !canReadPage(ws, page, actor())) { toast(L('이 페이지를 열 수 없습니다.', 'This page cannot be opened.')); return; }
+    ui.view = 'knowledge';
+    ui.spaceId = page.spaceId;
+    ui.articleId = page.id;
+    ui.wikiEdit = false;
+    paint();
+    return;
+  }
+  if (kind === 'space') {
+    const space = (ws.spaces || []).find((item) => item.id === refId);
+    if (!space || !canSeeSpace(ws, space, actor())) { toast(L('이 작업 공간을 열 수 없습니다.', 'This workspace cannot be opened.')); return; }
+    ui.view = 'knowledge';
+    ui.spaceId = space.id;
+    ui.articleId = '';
+    ui.wsOpen = { ...(ui.wsOpen || {}), [space.id]: true };
+    paint();
+  }
+}
+
 async function attachPageFiles(pageId, files, embed) {
   const list = [...(files || [])];
   if (!list.length) return;
@@ -713,13 +804,14 @@ function templateLabel(template, english) {
 }
 
 /** Makes the page (blank or from a template) under a workspace or a parent page and opens it for writing. */
-function createPageFrom(spaceId, parentId, templateId) {
+function createPageFrom(spaceId, parentId, templateId, linkProject = '') {
   const template = templateId && templateId !== 'blank' ? templateById(templateId) : null;
   const english = getLanguage() === 'en';
   ui.modal = null;
   mutate(() => {
+    // linkProject: made from a project's Documents & files screen, so that project links the new page.
     const page = addPage(ws, {
-      spaceId, parentId,
+      spaceId, parentId, projectId: linkProject,
       title: template ? (english ? template.en : template.ko) : (english ? 'New page' : '새 페이지'),
       body: template ? templateBody(template, english ? 'en' : 'ko') : '',
       labels: template ? [templateLabel(template, english)] : [],
@@ -1583,7 +1675,7 @@ function goBack() {
   goingBack = true;
   if (!previous) {
     if (ui.view === 'documents' && ui.docId) { ui.docId = ''; paint(); return; }
-    ui.view = project() ? 'board' : 'home';
+    ui.view = project() ? landingView(project()) : 'home';
   } else {
     Object.assign(ui, previous);
     if (previous.view === 'documents' && previous.docId && !(ui.docTabs || []).includes(previous.docId)) ui.docId = '';
@@ -1681,7 +1773,8 @@ function signedOut(name, el) {
   if (name === 'sign-in' || name === 'pick-login' || name === 'open-login' || name === 'modal-cancel') return false;
   if (name === 'close-reading' || name === 'reader-lang' || name === 'reader-print') return false;
   // The start page's own tools and help work before signing in.
-  if (['start-menu', 'start-setting', 'start-arrange', 'about', 'shortcuts', 'show-welcome', 'language', 'pick-background', 'shuffle-background'].includes(name)) return false;
+  // The theme (this computer's look) sits in the menu bar next to the language, so it works before signing in too.
+  if (['start-menu', 'start-setting', 'start-arrange', 'about', 'shortcuts', 'show-welcome', 'language', 'pick-background', 'shuffle-background', 'theme-random', 'theme-menu', 'pick-theme', 'edit-custom-theme'].includes(name)) return false;
   if ((name === 'open-guide' || name === 'help-doc') && ['guide', 'tutorial', 'wql'].includes(el?.dataset?.id || 'guide')) return false;
   if (name === 'start-tab' && ['guide', 'tutorial'].includes(el?.dataset?.id || 'guide')) return false;
   return true;
@@ -1794,6 +1887,7 @@ function applyPanelWidths() {
   if (!app) return;
   app.style.setProperty('--left-width', `${settings.leftWidth || PANEL_MIN}px`);
   app.style.setProperty('--right-width', `${settings.rightWidth || PANEL_MIN}px`);
+  app.style.setProperty('--bottom-height', `${Math.max(BOTTOM_MIN, Number(settings.bottomHeight) || 190)}px`);
   const label = L('끌어서 패널 너비를 바꿉니다.', 'Drag to change the panel width.');
   document.querySelectorAll('.panel-split').forEach((node) => {
     node.title = label;
@@ -1801,7 +1895,55 @@ function applyPanelWidths() {
   });
 }
 
+const BOTTOM_MIN = 110;
+
+/**
+ * The menu bar never wraps a label: when the window is too narrow for every menu with its icon, the menus drop
+ * their icons and the program's version (both stay elsewhere: in the menus' items and in About). The window's
+ * minimum width (MAIN_MIN_WIDTH in lib.rs) is what the compact bar needs.
+ */
+function fitMenubar() {
+  const bar = document.querySelector('#menubar');
+  if (!bar) return;
+  bar.classList.remove('compact');
+  if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('compact');
+}
+if (typeof window !== 'undefined') window.addEventListener('resize', () => fitMenubar());
+
+/** The bottom panel's splitter: drag up or down; the work area keeps at least 220 px. */
+function bindBottomSplitter() {
+  const splitter = document.querySelector('.bottom-split');
+  if (!splitter) return;
+  splitter.addEventListener('pointerdown', (event) => {
+    const app = document.querySelector('#app');
+    if (event.button !== 0 || !app || app.classList.contains('on-start') || app.classList.contains('no-bottom')) return;
+    event.preventDefault();
+    splitter.setPointerCapture(event.pointerId);
+    splitter.classList.add('dragging');
+    const startY = event.clientY;
+    const startHeight = Math.max(BOTTOM_MIN, Number(settings.bottomHeight) || 190);
+    const move = (ev) => {
+      const room = (document.querySelector('#workspace')?.getBoundingClientRect().height || 0) + startHeight;
+      const height = Math.max(BOTTOM_MIN, Math.min(Math.round(room - 220), Math.round(startHeight + startY - ev.clientY)));
+      settings.bottomHeight = height;
+      app.style.setProperty('--bottom-height', `${height}px`);
+    };
+    const up = (ev) => {
+      splitter.classList.remove('dragging');
+      splitter.removeEventListener('pointermove', move);
+      splitter.removeEventListener('pointerup', up);
+      splitter.removeEventListener('pointercancel', up);
+      if (splitter.hasPointerCapture?.(ev.pointerId)) splitter.releasePointerCapture(ev.pointerId);
+      saveSettings();
+    };
+    splitter.addEventListener('pointermove', move);
+    splitter.addEventListener('pointerup', up);
+    splitter.addEventListener('pointercancel', up);
+  });
+}
+
 function bindPanelSplitters() {
+  bindBottomSplitter();
   document.querySelectorAll('.panel-split').forEach((splitter) => {
     splitter.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
@@ -1854,6 +1996,7 @@ function paint() {
     app.classList.add('no-right');
     app.classList.remove('fold-left', 'fold-right');
     document.querySelector('#menubar').innerHTML = renderMenubar(ctx);
+  fitMenubar();
     document.querySelector('#toolbar').innerHTML = '';
     document.querySelector('#left').innerHTML = '';
     const reading = ui.reading && DOC_KINDS[ui.reading];
@@ -1885,6 +2028,8 @@ function paint() {
   // Views that need no open project stay put (a fresh install has none yet, and the administrator
   // must still reach Settings, Users and Projects to make one).
   if (!ctx.project && !NO_PROJECT_VIEWS.has(ui.view)) ui.view = 'home';
+  if (ctx.project && !hasView(ctx.project, ui.view)) ui.view = landingView(ctx.project);
+  if (VIEW_MODULES[ui.view] && !moduleOn(ws, VIEW_MODULES[ui.view])) ui.view = ctx.project ? landingView(ctx.project) : 'home';
   if (ctx.project && !ctx.project.boards.some((board) => board.id === ui.boardId)) {
     ui.boardId = ctx.project.boards.find((board) => board.type === 'scrum')?.id || ctx.project.boards[0]?.id || null;
   }
@@ -1896,9 +2041,11 @@ function paint() {
   const skipPage = ['page-title', 'page-body', 'page-labels', 'page-comment', 'comment-edit', 'reply-text', 'page-doc', 'doc-link-url', 'global-search', 'doc-title', 'doc-body', 'doc-issue'].includes(document.activeElement?.id);
   app.classList.toggle('no-right', !showRight(ctx));
   app.classList.toggle('fold-left', settings.showLeftPanel === false);
+  app.classList.toggle('no-bottom', settings.showBottomPanel === false);
   app.classList.toggle('fold-right', showRight(ctx) && settings.showRightPanel === false);
   if (ui.view !== 'issues') ui.queryError = null;
   document.querySelector('#menubar').innerHTML = renderMenubar(ctx);
+  fitMenubar();
   if (!skipSearch) document.querySelector('#toolbar').innerHTML = renderToolbar(ctx);
   if (!skipNav) document.querySelector('#left').innerHTML = renderNav(ctx);
   if (ui.reading && DOC_KINDS[ui.reading]) {
@@ -1922,6 +2069,8 @@ function paint() {
       if (page) highlightInline(reading, page.comments, ui.inlineActive || '');
     }
   }
+  const bottom = document.querySelector('#bottom');
+  if (bottom) bottom.innerHTML = settings.showBottomPanel === false ? '' : renderBottom(ctx);
   document.querySelector('#statusbar').innerHTML = renderStatus(ctx);
   scrollScheduleOnce();
   syncLive();
@@ -1981,6 +2130,39 @@ function paintCoach() {
   el.innerHTML = `<header><b>${icon('play')}<span>${esc(L(step.ko, step.en))}</span></b><span>${at} / ${TUTORIAL.length}</span><button type="button" class="icon-button popup-close" data-action="tutorial-close" title="${close}" aria-label="${close}">${icon('close')}</button></header>${figure(step.view, L(step.ko, step.en), { caption: false })}<p>${esc(L(step.bodyKo, step.bodyEn))}</p><div class="coach-actions"><button type="button" class="button popup-close" data-action="tutorial-close">${icon('close')}<span>${L('닫기', 'Close')}</span></button><button type="button" class="button" data-action="tutorial-prev" ${ui.tutorial === 0 ? 'disabled' : ''}>${icon('undo')}<span>${L('이전', 'Back')}</span></button><button type="button" class="button primary" data-action="tutorial-next">${icon(last ? 'check' : 'play')}<span>${last ? L('마치기', 'Finish') : L('다음', 'Next')}</span></button></div>`;
 }
 
+/**
+ * Why a screen cannot open now ('' when it can). Menus, shortcuts and buttons all ask here, so a screen the
+ * left navigation does not offer (an administrator's screen, a module that is off, a method the project does
+ * not use) is not reachable some other way either.
+ */
+function viewBlocked(view) {
+  const me = ws.users.find((user) => user.id === actor());
+  if (ADMIN_VIEWS.has(view) && !isWorkspaceAdmin(me)) return L('관리자 계정으로 로그인해야 합니다.', 'Sign in with the administrator account.');
+  const module = VIEW_MODULES[view];
+  if (module && !moduleOn(ws, module)) return L(`'${navLabel(view)}' 기능이 꺼져 있습니다. 관리자가 확장에서 켤 수 있습니다.`, `${navLabel(view)} is turned off. An administrator can turn it on in Extensions.`);
+  const current = project();
+  if (!current && !NO_PROJECT_VIEWS.has(view)) return L('먼저 과제를 만드세요.', 'Create a project first.');
+  if (current && !hasView(current, view)) return L(`이 과제는 '${navLabel(view)}' 화면을 쓰지 않습니다. 과제 설정의 관리 방식에서 켤 수 있습니다.`, `This project does not use ${navLabel(view)}. Turn it on under management methods in the project settings.`);
+  return '';
+}
+
+/** Opens a screen from a menu, a shortcut or a button (one set of rules for all of them). */
+function goTo(view) {
+  // Settings open in a window of their own (in that window the page itself is the settings).
+  if (view === 'settings' && !windowMode) { openTool('settings'); return; }
+  if (!ui.ready) {
+    if (view === 'settings') { ui.returnView = 'settings'; connectLocal(); return; }
+    ui.view = view;
+    paint();
+    return;
+  }
+  const blocked = viewBlocked(view);
+  if (blocked) { toast(blocked); return; }
+  ui.view = view;
+  if (view === 'settings') refreshSchema();
+  paint();
+}
+
 function ensureProject() {
   if (project()) return true;
   toast(L('먼저 과제를 만드세요.', 'Create a project first.'));
@@ -2020,6 +2202,18 @@ async function pickAndLoad() {
   } catch (error) { fail(error); }
 }
 
+/**
+ * Replacing the whole workspace (a file, an example, an empty one, the tutorial's) replaces every project, page
+ * and document of the company: the administrator's to do. Importing one project (a .mwf of a project) is not.
+ */
+function mayReplaceWorkspace() {
+  return isWorkspaceAdmin(ws.users.find((user) => user.id === actor()));
+}
+
+function refuseReplace() {
+  toast(L('작업 공간 전체를 바꾸는 일(열기, 예제, 빈 작업 공간, 튜토리얼)은 관리자만 할 수 있습니다.', 'Only the administrator may replace the whole workspace (open, an example, an empty workspace, the tutorial).'));
+}
+
 function ingest(text, path) {
   if (!ui.loginUser || !ui.ready) {
     if (!ui.loginUser) { ui.modal = { kind: 'login', next: 'gate' }; paint(); }
@@ -2029,13 +2223,14 @@ function ingest(text, path) {
   try { data = JSON.parse(text); } catch { fail(new Error('file-invalid')); return; }
   let doc;
   try { doc = readDocument(data); } catch (error) { fail(error); return; }
+  if (doc.mode === 'workspace' && !mayReplaceWorkspace()) { refuseReplace(); return; }
   if (doc.mode === 'workspace') ws = upgradeWorkspace(structuredClone(doc.workspace));
   else mergeProject(ws, structuredClone(doc.project), doc.users, doc.groups);
   if (doc.mode === 'workspace') ui.path = path || null;
   ui.dirty = false;
   ui.issueId = null;
   ui.selected = [];
-  ui.view = ws.projects.length ? 'board' : 'home';
+  ui.view = project() ? landingView(project()) : 'home';
   undo = [];
   redo = [];
   if (path && doc.mode === 'workspace') rememberPath(path);
@@ -2534,7 +2729,7 @@ function runConfirmed() {
   if (modal.action === 'load-sample') {
     const keep = { ready: ui.ready, connection: ui.connection, status: ui.status, dataUrl: ui.dataUrl, localBackup: ui.localBackup, unlocked: ui.unlocked };
     ws = replaceWorkspace(upgradeWorkspace(sampleWorkspace()));
-    ui = { ...freshUi(), ...keep, view: 'board' };
+    ui = { ...freshUi(), ...keep, loginUser: ui.loginUser, loginAccount: ui.loginAccount, opened: ui.opened, view: 'board' };
     undo = []; redo = [];
     scheduleSave();
     paint();
@@ -2543,8 +2738,9 @@ function runConfirmed() {
   if (modal.action === 'open-example') { openExample(ui.pendingExample, true); return; }
   if (modal.action === 'start-tutorial') { beginTutorial(true); return; }
   if (modal.action === 'empty') {
+    const keep = { ready: ui.ready, opened: ui.opened, connection: ui.connection, status: ui.status, dataUrl: ui.dataUrl, localBackup: ui.localBackup, unlocked: ui.unlocked, loginUser: ui.loginUser, loginAccount: ui.loginAccount };
     ws = replaceWorkspace(blankWorkspace());
-    ui = freshUi();
+    ui = { ...freshUi(), ...keep, view: 'home' };
     undo = []; redo = [];
     scheduleSave();
     paint();
@@ -2701,6 +2897,9 @@ function onAction(el) {
     if (ui.connecting) return;
     if (ui.loginUser) {
       ui.modal = null;
+      // The tutorial works on its own copy of the shop example (it replaces the workspace): the administrator's
+      // to start. Anyone else reads the tutorial document, which walks the same steps.
+      if (ui.ready && !mayReplaceWorkspace()) { toast(L('튜토리얼은 작업 공간을 바꾸므로 관리자만 시작합니다. 튜토리얼 문서를 엽니다.', 'The tutorial replaces the workspace, so only the administrator starts it. Opening the tutorial document.')); presentDocument('tutorial'); return; }
       if ((ws.projects || []).length) confirm(L('튜토리얼은 쇼핑몰 예제로 작업 공간을 바꿉니다. 계속할까요?', 'The tutorial replaces the workspace with the shop example. Continue?'), 'start-tutorial');
       else beginTutorial();
       return;
@@ -2728,6 +2927,7 @@ function onAction(el) {
     return;
   }
   if (name === 'open-example') {
+    if (ui.ready && !mayReplaceWorkspace()) { refuseReplace(); return; }
     if (ws.projects.length) {
       ui.pendingExample = el.dataset.id || '';
       confirm(L('이 예제로 작업 공간을 바꿀까요?', 'Replace the workspace with this example?'), 'open-example');
@@ -2761,7 +2961,6 @@ function onAction(el) {
         title: typed.trim() || (getLanguage() === 'en' ? 'New page' : '새 페이지'),
         body: document.querySelector('#article-body')?.value || '',
         spaceId: ui.spaceId,
-        projectId: project()?.id || '',
       }, actor());
       ui.articleId = article.id;
       ui.spaceId = article.spaceId;
@@ -2787,7 +2986,7 @@ function onAction(el) {
   if (name === 'template-use') {
     const modal = ui.modal;
     if (modal?.kind !== 'page-template') return;
-    createPageFrom(modal.spaceId, modal.parentId || '', el.dataset.id || modal.pick || 'blank');
+    createPageFrom(modal.spaceId, modal.parentId || '', el.dataset.id || modal.pick || 'blank', modal.linkProject || '');
     return;
   }
   if (name === 'add-page') {
@@ -3042,13 +3241,41 @@ function onAction(el) {
   if (name === 'purge-page') { mutate(() => { purgePage(ws, el.dataset.id, actor()); if (ui.articleId === el.dataset.id) ui.articleId = ''; }); return; }
   if (name === 'delete-page-comment') { mutate(() => deletePageComment(ws, el.dataset.id, el.dataset.comment, actor())); return; }
   if (name === 'restore-page') { mutate(() => restorePage(ws, el.dataset.id, el.dataset.version, actor())); return; }
-  if (name === 'doc-tab') { ui.docTab = el.dataset.id || 'forms'; ui.docId = ''; ui.view = 'documents'; paint(); return; }
+  if (name === 'open-linked') {
+    const host = (ws.projects || []).find((item) => item.id === el.dataset.project);
+    if (!host) return;
+    ws.activeProjectId = host.id;
+    ui.boardId = null;
+    if (el.dataset.issue) { ui.issueId = el.dataset.issue; ui.view = 'issue'; ui.issueTab = 'details'; } else { ui.issueId = null; ui.view = 'project-docs'; }
+    scheduleSave();
+    paint();
+    return;
+  }
+  if (name === 'open-link') { openLinked(el.dataset.kind, el.dataset.ref); return; }
+  if (name === 'doc-tab') { ui.docTab = el.dataset.id || 'all'; ui.docId = ''; ui.view = 'documents'; paint(); return; }
+  // A new document starts from a template chosen in its own window (Documents keeps documents, not templates).
+  if (name === 'new-doc') { ui.modal = { kind: 'doc-template', place: ui.docTab || 'all', pick: '' }; paint(); return; }
+  if (name === 'doc-template-pick') { ui.modal = { ...(ui.modal || {}), pick: el.dataset.id || '' }; repaintModal(); return; }
   if (name === 'use-form') {
+    const modal = ui.modal?.kind === 'doc-template' ? ui.modal : {};
+    ui.modal = null;
     mutate(() => {
-      const doc = createDocument(ws, { templateId: el.dataset.id, projectId: project()?.id || '', lang: getLanguage() }, actor());
-      ui.docTab = 'mine';
+      const doc = createDocument(ws, { templateId: el.dataset.id, lang: getLanguage() }, actor());
+      placeNewDocument(doc, modal.place || '', modal.linkProject || '');
+      ui.view = 'documents';
       openDocTab(doc.id);
     });
+    return;
+  }
+  if (name === 'upload-doc') {
+    // A file kept as a document of its own (in the location shown).
+    ui.attachTarget = 'new-doc';
+    ui.attachPlace = ui.docTab || 'all';
+    ui.pageAttach = '';
+    const input = document.querySelector('#file-attach');
+    input.accept = '';
+    input.multiple = true;
+    input.click();
     return;
   }
   if (name === 'open-doc') { openDocTab(el.dataset.id); paint(); return; }
@@ -3085,10 +3312,12 @@ function onAction(el) {
       const fields = {
         title: document.querySelector('#doc-title')?.value,
         body: document.querySelector('#doc-body')?.value,
-        issueKey: document.querySelector('#doc-issue')?.value,
       };
       updateDocument(ws, el.dataset.id, fields, actor());
-      shareDocument(ws, el.dataset.id, el.dataset.visibility, actor());
+      const doc = (ws.documents || []).find((item) => item.id === el.dataset.id);
+      const me = ws.users.find((user) => user.id === actor());
+      const teamId = doc?.teamId || (ws.teams || []).find((team) => isTeamMember(team, actor()) || isWorkspaceAdmin(me))?.id || '';
+      shareDocument(ws, el.dataset.id, el.dataset.visibility, actor(), teamId);
     });
     return;
   }
@@ -3168,19 +3397,11 @@ function onAction(el) {
   if (name === 'open-current-project') {
     if (!ui.ready) return;
     ui.issueId = null;
-    ui.view = project() ? 'board' : 'home';
+    ui.view = project() ? landingView(project()) : 'home';
     paint();
     return;
   }
-  if (name === 'go') {
-    // Settings open in a window of their own (in that window the page itself is the settings).
-    if (el.dataset.view === 'settings' && !windowMode) { openTool('settings'); return; }
-    ui.view = el.dataset.view || 'home';
-    if (!ui.ready && ui.view === 'settings') { ui.returnView = 'settings'; connectLocal(); return; }
-    if (ui.view === 'settings') refreshSchema();
-    paint();
-    return;
-  }
+  if (name === 'go') { goTo(el.dataset.view || 'home'); return; }
   if (name === 'schema-check') { refreshSchema(true); return; }
   if (name === 'schema-upgrade') { runSchemaUpgrade(); return; }
   if (name === 'schema-sql') { openSchemaSql(el.dataset.engine || document.querySelector('#server-form [name="engine"]')?.value || ui.schema?.engine || 'sqlite'); return; }
@@ -3190,6 +3411,7 @@ function onAction(el) {
     return;
   }
   if (name === 'activate') { ws.activeProjectId = el.dataset.id; ui.issueId = null; ui.selected = []; ui.boardId = null; ui.view = 'board'; scheduleSave(); paint(); return; }
+  if (name === 'issue-comments') { ui.issueId = el.dataset.id; ui.view = 'issue'; ui.issueTab = 'comments'; ui.modal = null; paint(); document.querySelector('#comment-body')?.focus(); return; }
   if (name === 'open-issue') { ui.issueId = el.dataset.id; ui.view = 'issue'; ui.issueTab = 'details'; ui.modal = null; paint(); return; }
   if (name === 'select-issue') {
     if (secondClick('issue', el.dataset.id)) { onAction({ dataset: { action: 'open-issue', id: el.dataset.id } }); return; }
@@ -3313,7 +3535,7 @@ function onAction(el) {
     return;
   }
   if (name === 'new-issue') { if (ensureProject()) { ui.modal = { kind: 'issue', typeId: 'story' }; paint(); } return; }
-  if (name === 'create-subtask') { if (ui.issueId) { ui.modal = { kind: 'issue', typeId: 'subtask', parentId: ui.issueId }; paint(); } return; }
+  if (name === 'create-subtask') { if (shownIssue()) { ui.modal = { kind: 'issue', typeId: 'subtask', parentId: ui.issueId }; paint(); } return; }
   if (name === 'new-sprint') { if (ensureProject()) { ui.modal = { kind: 'sprint' }; paint(); } return; }
   if (name === 'new-status') { ui.modal = { kind: 'status' }; paint(); return; }
   if (name === 'new-transition') { ui.modal = { kind: 'transition' }; paint(); return; }
@@ -3333,6 +3555,7 @@ function onAction(el) {
   if (name === 'new-version') { ui.modal = { kind: 'version' }; paint(); return; }
   if (name === 'new-group') { ui.modal = { kind: 'group' }; paint(); return; }
   if (name === 'save-filter') { if (ensureProject()) { ui.modal = { kind: 'filter' }; paint(); } return; }
+  if (['open-file', 'load-sample', 'empty-workspace'].includes(name) && !mayReplaceWorkspace()) { refuseReplace(); return; }
   if (name === 'open-file') { confirm(L('현재 작업 공간을 파일 내용으로 바꿀까요?', 'Replace the workspace with the file?'), 'open-file'); return; }
   if (name === 'load-sample') { confirm(L('예제 작업 공간으로 바꿀까요?', 'Replace the workspace with the example?'), 'load-sample'); return; }
   if (name === 'empty-workspace') { confirm(L('빈 작업 공간으로 바꿀까요?', 'Replace the workspace with an empty one?'), 'empty'); return; }
@@ -3373,8 +3596,9 @@ function onAction(el) {
     navigator.clipboard?.writeText(lines.join('\n')).then(() => toast(L('복사했습니다.', 'Copied.'))).catch(() => toast(L('복사하지 못했습니다.', 'Could not copy.')));
     return;
   }
+  if (name === 'bottom-tab') { settings.bottomTab = el.dataset.id || 'activity'; settings.showBottomPanel = true; saveSettings(); paint(); return; }
   if (name === 'toggle-panel') {
-    const key = el.dataset.id === 'right' ? 'showRightPanel' : 'showLeftPanel';
+    const key = el.dataset.id === 'right' ? 'showRightPanel' : el.dataset.id === 'bottom' ? 'showBottomPanel' : 'showLeftPanel';
     settings[key] = settings[key] === false;
     saveSettings();
     paint();
@@ -3503,6 +3727,41 @@ function onAction(el) {
     return;
   }
   if (!current) { ensureProject(); return; }
+  if (name === 'project-doc-link') { ui.modal = { kind: 'doc-link', issueId: el.dataset.issue || '', tab: 'doc', query: '' }; paint(); return; }
+  if (name === 'doc-link-tab') { ui.modal = { ...(ui.modal || {}), kind: 'doc-link', tab: el.dataset.id || 'doc' }; repaintModal(); return; }
+  if (name === 'link-doc') {
+    const issueId = ui.modal?.kind === 'doc-link' ? ui.modal.issueId || '' : (el.dataset.issue || '');
+    ui.modal = null;
+    mutate(() => linkToProject(ws, current.id, { kind: el.dataset.kind, refId: el.dataset.ref, issueId }, actor(), (kind, item) => mayOpen(kind, item)));
+    toast(L('링크했습니다.', 'Linked.'));
+    return;
+  }
+  if (name === 'unlink-doc') { mutate(() => unlinkFromProject(ws, current.id, el.dataset.id, actor(), el.dataset.issue || '')); return; }
+  if (name === 'project-new-doc') {
+    // Shared with the project's team (when the person is in it) and linked from the project.
+    const team = (ws.teams || []).find((item) => item.id === current.teamId);
+    ui.modal = { kind: 'doc-template', place: team && isTeamMember(team, actor()) ? `team:${team.id}` : 'mine', pick: '', linkProject: current.id };
+    paint();
+    return;
+  }
+  if (name === 'project-new-page') {
+    // The page belongs to the project's team workspace (or the company's); the project links it.
+    const team = (ws.teams || []).find((item) => item.id === current.teamId);
+    const space = team && isTeamMember(team, actor()) ? teamSpace(ws, team) : companySpace(ws);
+    ui.modal = { kind: 'page-template', spaceId: space.id, parentId: '', pick: 'blank', group: 'all', linkProject: current.id };
+    paint();
+    return;
+  }
+  if (name === 'pick-project-file') {
+    ui.attachTarget = 'project';
+    ui.pageAttach = '';
+    const input = document.querySelector('#file-attach');
+    input.accept = '';
+    input.multiple = true;
+    input.click();
+    return;
+  }
+  if (name === 'remove-project-file') { mutate(() => removeProjectFile(ws, current.id, el.dataset.file, actor())); return; }
   if (name === 'transition') {
     const issue = findIssue(current, ui.issueId);
     if (transitionGate(current, issue, el.dataset.to, actor(), ws) === 'approval-required') {
@@ -3519,8 +3778,11 @@ function onAction(el) {
     mutate(() => createIssue(ws, current.id, { typeId: document.querySelector('#portal-type')?.value || 'request', summary: document.querySelector('#portal-summary')?.value || '' }, actor()));
     return;
   }
-  if (name === 'clone-issue') { if (!ui.issueId) return; mutate(() => { const copy = cloneIssue(ws, current.id, ui.issueId, actor()); ui.issueId = copy.id; ui.view = 'issue'; }); return; }
-  if (name === 'delete-issue') { if (ui.issueId) confirm(L('이 이슈와 하위 작업을 지울까요?', 'Delete this issue and its sub-tasks?'), 'delete-issue'); return; }
+  if (name === 'clone-issue') { if (!shownIssue()) return; mutate(() => { const copy = cloneIssue(ws, current.id, ui.issueId, actor()); ui.issueId = copy.id; ui.view = 'issue'; }); return; }
+  if (name === 'delete-issue') {
+    if (!shownIssue()) return;
+    if (!allowed(ws, current, actor(), 'delete')) { toast(message(new Error('permission'))); return; }
+    confirm(L('이 이슈와 하위 작업을 지울까요?', 'Delete this issue and its sub-tasks?'), 'delete-issue'); return; }
   if (name === 'add-comment') { const body = document.querySelector('#comment-body')?.value || ''; mutate(() => addComment(ws, current.id, ui.issueId, body, actor())); return; }
   if (name === 'delete-comment') { mutate(() => deleteComment(ws, current.id, ui.issueId, el.dataset.id, actor())); return; }
   if (name === 'add-worklog') {
@@ -3885,6 +4147,11 @@ function onChange(event) {
   if (el.dataset.choose === 'space') { ui.spaceId = el.value; ui.articleId = ''; ui.wikiEdit = false; paint(); return; }
   if (el.dataset.choose === 'page-parent') { mutate(() => movePage(ws, el.dataset.id, el.value, actor())); return; }
   if (el.dataset.choose === 'page-status') { mutate(() => setPageStatus(ws, el.dataset.id, el.value, actor())); return; }
+  if (el.dataset.docTeam) {
+    // The team a document is shared with.
+    mutate(() => shareDocument(ws, el.dataset.docTeam, 'team', actor(), el.value));
+    return;
+  }
   if (el.dataset.choose === 'project') {
     if (el.value) { ws.activeProjectId = el.value; ui.issueId = null; ui.boardId = null; ui.view = ui.view === 'home' ? 'board' : ui.view; scheduleSave(); }
     paint();
@@ -3893,7 +4160,11 @@ function onChange(event) {
   if (el.dataset.choose === 'user') return;
   if (el.dataset.choose === 'board') { ui.boardId = el.value; paint(); return; }
   if (el.dataset.choose === 'swimlane') { ui.swimlane = el.value; paint(); return; }
-  if (el.dataset.module) { ws.modules[el.dataset.module] = el.checked; scheduleSave(); paint(); return; }
+  if (el.dataset.module) {
+    // Turning a module on or off changes the company's program: the administrator's.
+    if (!isWorkspaceAdmin(ws.users.find((user) => user.id === actor()))) { el.checked = !el.checked; toast(L('관리자 계정으로 로그인해야 합니다.', 'Sign in with the administrator account.')); return; }
+    ws.modules[el.dataset.module] = el.checked; scheduleSave(); paint(); return;
+  }
   if (el.dataset.mail) {
     if (!ws.mail) ws.mail = {};
     if (el.dataset.mail === 'password') {
@@ -4149,6 +4420,12 @@ function onInput(event) {
     }
     return;
   }
+  if (el.dataset.linkFilter != null && ui.modal?.kind === 'doc-link') {
+    // The link window: hide what does not match the typed words.
+    const words = String(el.value || '').toLowerCase().split(/\s+/).filter(Boolean);
+    for (const row of document.querySelectorAll('#modal .link-pick')) row.hidden = !words.every((word) => (row.dataset.text || '').includes(word));
+    return;
+  }
   if (el.dataset.palette === 'search' && ui.modal?.kind === 'palette') {
     ui.modal.query = el.value;
     const box = document.querySelector('#palette-results');
@@ -4189,8 +4466,9 @@ function openHit(hit) {
     if (hit.kind !== 'pages') requestAnimationFrame(() => document.getElementById(hit.on === 'page' && hit.kind === 'comments' ? 'page-comments' : 'page-files')?.scrollIntoView({ block: 'start' }));
     return;
   }
+  if (hit.kind === 'files' && hit.on === 'project') { activate(hit.project); ui.issueId = null; ui.view = 'project-docs'; paint(); return; }
   if (hit.kind === 'documents' || hit.on === 'document') {
-    activate(hit.project);
+    // Documents are the company's: opening one does not change the open project.
     ui.docTab = hit.mine ? 'mine' : 'shared';
     openDocTab(hit.kind === 'documents' ? hit.id : hit.doc);
     paint();
@@ -4240,7 +4518,7 @@ function searchFrom(text) {
 
 function mount() {
   const gripLabel = esc(L('끌어서 창 크기 변경', 'Drag to resize the window'));
-  document.querySelector('#app').innerHTML = `<header id="menubar"></header><div id="toolbar"></div><div id="workspace"><nav id="left"></nav><div class="splitter panel-split" data-split="left" role="separator" aria-orientation="vertical"></div><main id="view"></main><div class="splitter panel-split" data-split="right" role="separator" aria-orientation="vertical"></div><aside id="right"></aside></div><footer id="statusbar"></footer><div class="resize-grip${isDesktop() ? '' : ' static'}" ${isDesktop() ? `data-resize-grip role="separator" aria-label="${gripLabel}"` : 'aria-hidden="true"'} title="${gripLabel}">${gripIcon()}</div><div id="coach" hidden></div><div id="context" class="menu-pop" hidden></div><div id="modal" hidden></div><div id="toast" hidden role="status"></div><input id="file-open" type="file" accept=".mwf,.json,application/json" hidden><input id="file-attach" type="file" hidden>`;
+  document.querySelector('#app').innerHTML = `<header id="menubar"></header><div id="toolbar"></div><div id="workspace"><nav id="left"></nav><div class="splitter panel-split" data-split="left" role="separator" aria-orientation="vertical"></div><main id="view"></main><div class="splitter panel-split" data-split="right" role="separator" aria-orientation="vertical"></div><aside id="right"></aside></div><div class="splitter bottom-split" data-split="bottom" role="separator" aria-orientation="horizontal"></div><section id="bottom" aria-label="${esc(L('아래 패널', 'Bottom panel'))}"></section><footer id="statusbar"></footer><div class="resize-grip${isDesktop() ? '' : ' static'}" ${isDesktop() ? `data-resize-grip role="separator" aria-label="${gripLabel}"` : 'aria-hidden="true"'} title="${gripLabel}">${gripIcon()}</div><div id="coach" hidden></div><div id="context" class="menu-pop" hidden></div><div id="modal" hidden></div><div id="toast" hidden role="status"></div><input id="file-open" type="file" accept=".mwf,.json,application/json" hidden><input id="file-attach" type="file" hidden>`;
   bindPanelSplitters();
   bindMentions(() => ws.users || []);
   bindTimeline();
@@ -4317,7 +4595,7 @@ function mount() {
   // A project row or card opens on a double-click, like its Open button (not when the click lands on a control in it).
   document.body.addEventListener('dblclick', (event) => {
     const tpl = event.target.closest?.('#modal .tpl-card');
-    if (tpl && ui.modal?.kind === 'page-template') { createPageFrom(ui.modal.spaceId, ui.modal.parentId || '', tpl.dataset.id); return; }
+    if (tpl && ui.modal?.kind === 'page-template') { createPageFrom(ui.modal.spaceId, ui.modal.parentId || '', tpl.dataset.id, ui.modal.linkProject || ''); return; }
     const docRow = event.target.closest?.('[data-open-doc]');
     if (docRow) { window.getSelection?.()?.removeAllRanges(); openDocTab(docRow.dataset.openDoc); paint(); return; }
     // A card on a scrum or kanban board (or a backlog row) opens its issue on a double-click.
@@ -4506,18 +4784,31 @@ function mount() {
   });
   // Files dropped on a page's file area join that page's file list.
   document.body.addEventListener('dragover', (event) => {
+    const box = event.target.closest?.('[data-project-drop]');
+    if (box && [...(event.dataTransfer?.types || [])].includes('Files')) { event.preventDefault(); box.classList.add('over'); return; }
     const zone = event.target.closest?.('[data-page-drop]');
     if (!zone || ![...(event.dataTransfer?.types || [])].includes('Files')) return;
     event.preventDefault();
     zone.classList.add('over');
   });
   document.body.addEventListener('dragleave', (event) => {
+    const box = event.target.closest?.('[data-project-drop]');
+    if (box && !box.contains(event.relatedTarget)) box.classList.remove('over');
     const zone = event.target.closest?.('[data-page-drop]');
     if (zone && !zone.contains(event.relatedTarget)) zone.classList.remove('over');
   });
   document.body.addEventListener('drop', (event) => {
-    const zone = event.target.closest?.('[data-page-drop]');
+    const box = event.target.closest?.('[data-project-drop]');
     const files = [...(event.dataTransfer?.files || [])];
+    if (box && files.length) {
+      event.preventDefault();
+      event.stopPropagation();
+      box.classList.remove('over');
+      if (signedOut('drop')) return;
+      attachProjectFiles(box.dataset.projectDrop, files);
+      return;
+    }
+    const zone = event.target.closest?.('[data-page-drop]');
     if (!zone || !files.length) return;
     event.preventDefault();
     event.stopPropagation();
@@ -4533,6 +4824,16 @@ function mount() {
     event.target.multiple = false;
     const current = project();
     if (!file) return;
+    if (ui.attachTarget === 'project') {
+      ui.attachTarget = '';
+      if (current) attachProjectFiles(current.id, picked);
+      return;
+    }
+    if (ui.attachTarget === 'new-doc') {
+      ui.attachTarget = '';
+      uploadDocuments(picked, ui.attachPlace || '');
+      return;
+    }
     if (ui.pageAttach && (ui.attachTarget || 'page') === 'page' && ui.attachEmbed === false) {
       const pageId = ui.pageAttach;
       ui.pageAttach = '';
@@ -4565,8 +4866,7 @@ function mount() {
           const fields = {
             title: document.querySelector('#doc-title')?.value,
             body: document.querySelector('#doc-body')?.value,
-            issueKey: document.querySelector('#doc-issue')?.value,
-          };
+              };
           if (fields.body != null) updateDocument(ws, pageId, fields, actor());
           attachDocument(ws, pageId, { name: file.name, mime: file.type, size: file.size, data }, actor());
           return;
@@ -4631,6 +4931,13 @@ function mount() {
 const FREE_VIEWS = new Set(['search', 'home', 'help', 'settings', 'users', 'projects', 'extensions', 'people', 'teams', 'team', 'audit', 'planner']);
 const NO_PROJECT_VIEWS = new Set([...FREE_VIEWS, 'notifications', 'knowledge', 'documents', 'calendar', 'plans', 'teams', 'team', 'planner']);
 
+/** The chosen issue, when it is on the screen now: open, or chosen in the list or board shown. */
+function shownIssue() {
+  if (!ui.issueId || !project()) return '';
+  if (ui.view === 'issue') return ui.issueId;
+  return listedIssueIds().includes(ui.issueId) ? ui.issueId : '';
+}
+
 function listedIssueIds() {
   const ids = [];
   for (const node of document.querySelectorAll('#view [data-card], #view [data-action="open-issue"]')) {
@@ -4671,7 +4978,7 @@ function runShortcut(hit, event) {
       paint();
       return;
     }
-    if (ui.view === 'issue') { ui.view = 'board'; paint(); }
+    if (ui.view === 'issue') { flushSave().catch(() => {}); goBack(); }
     return;
   }
   if (hit.id === 'run-search') {
@@ -4690,14 +4997,7 @@ function runShortcut(hit, event) {
   }
   if (hit.id === 'go') {
     if (!ui.ready) return;
-    if (ADMIN_VIEWS.has(hit.view) && !isWorkspaceAdmin(ws.users.find((user) => user.id === actor()))) {
-      toast(L('관리자 계정으로 로그인해야 합니다.', 'Sign in with the administrator account.'));
-      return;
-    }
-    if (!FREE_VIEWS.has(hit.view) && !ensureProject()) return;
-    if (hit.view === 'settings' && !windowMode) { openTool('settings'); return; }
-    ui.view = hit.view;
-    paint();
+    goTo(hit.view);
     return;
   }
   if (hit.id === 'panel') { onAction({ dataset: { action: 'toggle-panel', id: hit.panel } }); return; }

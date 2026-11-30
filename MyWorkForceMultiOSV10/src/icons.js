@@ -92,6 +92,7 @@ const ICONS = {
   chevronRight: '<path d="M9 5l7 7-7 7"/>',
   panelLeft: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   panelRight: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  panelBottom: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/>',
   foldLeft: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M17 9l-4 3 4 3"/>',
   foldRight: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/><path d="M7 9l4 3-4 3"/>',
 };
@@ -109,7 +110,7 @@ const TONES = {
   bolt: 'yellow', shield: 'blue', play: 'green', calendar: 'orange', columns: 'blue', copy: 'cyan',
   pencil: 'pink', printer: 'purple', database: 'indigo', globe: 'orange', lock: 'amber', book: 'blue', info: 'sky',
   file: 'teal', image: 'pink', phone: 'teal', move: 'red', moon: 'indigo', palette: 'pink', chevronDown: 'slate', layers: 'purple',
-  chevronLeft: 'slate', chevronRight: 'slate', panelLeft: 'blue', panelRight: 'teal', foldLeft: 'blue', foldRight: 'teal',
+  chevronLeft: 'slate', chevronRight: 'slate', panelLeft: 'blue', panelRight: 'teal', panelBottom: 'purple', foldLeft: 'blue', foldRight: 'teal',
 };
 
 /** Bottom-right triangle of dots used to resize a card or the window. */

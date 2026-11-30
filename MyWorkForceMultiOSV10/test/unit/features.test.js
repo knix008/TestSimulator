@@ -1,3 +1,4 @@
+import { linkToProject } from '../../src/domain/links.js';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +9,6 @@ import { describeMail } from '../../src/domain/services.js';
 import { toCsv, toMarkdown } from '../../src/domain/export.js';
 import { setLanguage, L } from '../../src/i18n.js';
 import { renderMarkdown, writingExport } from '../../src/domain/markdown.js';
-import { illustrate } from '../../src/ui/figures.js';
 import { allowed, roleForAccess, sharesTeam } from '../../src/domain/permissions.js';
 import { runQuery } from '../../src/domain/query.js';
 import { createdResolved, cumulativeFlow, inspect, pie, sprintReport, timeReport } from '../../src/domain/reports.js';
@@ -309,7 +309,9 @@ describe('Collaboration', () => {
     assert.equal(project.notifications.filter((item) => item.userId === 'u2' && item.kind === 'page').length, edits);
     commentPage(ws, page.id, 'A note', 'u1');
     assert.ok(project.notifications.some((item) => item.userId === 'u2' && item.kind === 'page-comment'));
-    const doc = createDocument(ws, { templateId: 'meeting', title: 'Notes', projectId: project.id }, 'u1');
+    const doc = createDocument(ws, { templateId: 'meeting', title: 'Notes' }, 'u1');
+    // A document is the company's; the project hears about it because it links it.
+    linkToProject(ws, project.id, { kind: 'doc', refId: doc.id }, 'u1');
     setNotice(ws, outsider.id, 'document', doc.id, { edit: true });
     updateDocument(ws, doc.id, { body: 'Decisions' }, 'u1');
     assert.ok(project.notifications.some((item) => item.userId === outsider.id && item.kind === 'document' && item.issueKey === 'Notes'));
@@ -561,20 +563,6 @@ describe('Markdown', () => {
     assert.equal(renderMarkdown('<script>alert(1)</script>').includes('<script'), false);
   });
 
-  test('puts a picture beside every guide and query section', () => {
-    const pictured = (file, kind) => illustrate(renderMarkdown(fs.readFileSync(file, 'utf8')), kind);
-    for (const file of ['UsersGuide.md', 'UsersGuide.en.md']) {
-      const html = pictured(file, 'guide');
-      const sections = (html.match(/<h2>/g) || []).length + 1;
-      assert.equal((html.match(/<svg /g) || []).length, sections, file);
-      assert.match(html, /doc-figure/);
-    }
-    for (const file of ['docs/WQL.md', 'docs/WQL.en.md']) {
-      const html = pictured(file, 'wql');
-      const sections = (html.match(/<h2>/g) || []).length + 1;
-      assert.equal((html.match(/<svg /g) || []).length, sections, file);
-    }
-  });
 });
 
 describe('Export', () => {
@@ -847,20 +835,28 @@ describe('Screens', () => {
     assert.ok(menu.indexOf('data-menu="help"') < menu.indexOf('app-brand-project'));
     const toolbar = renderToolbar(ctx);
     assert.match(toolbar, /Search or WQL/);
-    assert.match(toolbar, /data-action="theme-random"/);
-    assert.match(toolbar, /data-action="theme-menu"/);
-    assert.match(toolbar, /data-action="about"/);
     assert.match(toolbar, /data-action="open-talk"/);
     assert.match(menu, /data-action="open-talk"/);
-    assert.match(toolbar, /data-icon="info"/);
+    // Language, theme, settings and about live in the menu bar, not on the toolbar.
+    for (const action of ['language', 'theme-random', 'theme-menu', 'about']) {
+      assert.match(menu, new RegExp(`data-action="${action}"`));
+      assert.doesNotMatch(toolbar, new RegExp(`data-action="${action}"`));
+    }
+    assert.match(menu, /data-icon="info"/);
     // The panel buttons sit in the title bar, just left of Minimize, not on the toolbar.
     assert.doesNotMatch(toolbar, /toggle-panel/);
     const shell = renderMenubar({ ...ctx, desktop: true, ui: { ...ctx.ui, ready: true } });
     assert.match(shell, /data-action="toggle-panel" data-id="left"/);
     assert.match(shell, /data-action="toggle-panel" data-id="right"/);
     assert.match(shell, /data-icon="panelLeft"/);
-    assert.ok(shell.indexOf('data-id="right"') < shell.indexOf('data-window="minimize"'));
-    assert.ok(toolbar.indexOf('data-action="theme-menu"') < toolbar.indexOf('data-action="about"'));
+    assert.match(shell, /data-action="toggle-panel" data-id="bottom"/);
+    // Left, bottom and right panel switches, then language / theme / settings / about, then Minimize.
+    assert.ok(shell.indexOf('data-id="left"') < shell.indexOf('data-id="bottom"'));
+    assert.ok(shell.indexOf('data-id="bottom"') < shell.indexOf('data-id="right"'));
+    assert.ok(shell.indexOf('data-id="right"') < shell.indexOf('data-action="language"'));
+    // (the Help menu has an About item too: the title-bar button is the last one)
+    assert.ok(shell.indexOf('data-action="theme-menu"') < shell.lastIndexOf('data-action="about"'));
+    assert.ok(shell.lastIndexOf('data-action="about"') < shell.indexOf('data-window="minimize"'));
     const nav = renderNav(ctx);
     assert.match(nav, /panel-header/);
     assert.match(nav, /data-icon="list"/);
@@ -964,7 +960,8 @@ describe('Screens', () => {
     assert.match(side, /panel-header/);
     assert.match(side, /data-id="right"/);
     ctx.ui.popover = 'theme';
-    const picker = renderToolbar(ctx);
+    // The theme picker drops from the menu bar (where the theme button is).
+    const picker = renderMenubar(ctx);
     assert.match(picker, /Custom theme settings/);
     assert.match(picker, /data-id="custom"/);
     assert.match(picker, /data-tone=/);

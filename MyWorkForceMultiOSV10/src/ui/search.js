@@ -37,7 +37,8 @@ function where(ctx, hit) {
   if (hit.kind === 'issues' || (hit.kind === 'comments' && hit.on === 'issue') || (hit.kind === 'files' && hit.on === 'issue')) return project ? `${project.key} · ${project.name}` : '';
   if (hit.kind === 'pages') return hit.place || '';
   if (hit.on === 'page') return (ctx.ws.spaces || []).find((space) => space.id === hit.spaceId)?.name || '';
-  if (hit.kind === 'documents' || hit.on === 'document') return project ? `${project.key} · ${project.name}` : L('문서', 'Documents');
+  if (hit.kind === 'files' && hit.on === 'project') return project ? `${project.key} · ${project.name} › ${L('문서와 파일', 'Documents & files')}` : '';
+  if (hit.kind === 'documents' || hit.on === 'document') return L('문서', 'Documents');
   return '';
 }
 

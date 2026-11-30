@@ -96,7 +96,8 @@ export function renderMarkdown(source, files = []) {
   };
   const closeList = () => {
     if (!list) return;
-    html += list.type === 'ol' ? `<ol>${list.items.join('')}</ol>` : `<ul>${list.items.join('')}</ul>`;
+    // A numbered list that goes on after a picture or a paragraph keeps its numbers (2., 3. …).
+    html += list.type === 'ol' ? `<ol${list.start > 1 ? ` start="${list.start}"` : ''}>${list.items.join('')}</ol>` : `<ul>${list.items.join('')}</ul>`;
     list = null;
   };
   const closeTable = () => {
@@ -150,11 +151,11 @@ export function renderMarkdown(source, files = []) {
       list.items.push(`<li>${inline(bullet[1], files)}</li>`);
       continue;
     }
-    const numbered = /^\d+\.\s+(.*)$/.exec(line);
+    const numbered = /^(\d+)\.\s+(.*)$/.exec(line);
     if (numbered) {
       flushParagraph();
-      if (!list || list.type !== 'ol') { closeList(); list = { type: 'ol', items: [] }; }
-      list.items.push(`<li>${inline(numbered[1], files)}</li>`);
+      if (!list || list.type !== 'ol') { closeList(); list = { type: 'ol', items: [], start: Number(numbered[1]) || 1 }; }
+      list.items.push(`<li>${inline(numbered[2], files)}</li>`);
       continue;
     }
     const quote = /^&gt;\s?(.*)$/.exec(line);

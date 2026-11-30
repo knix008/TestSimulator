@@ -10,7 +10,7 @@ import { renderMarkdown } from '../domain/markdown.js';
 import { getLanguage, setLanguage } from '../i18n.js';
 import { icon } from '../icons.js';
 import { esc, L } from './bits.js';
-import { illustrate } from './figures.js';
+import { extractFigures, illustrate, placeFigures } from './figures.js';
 import { flag } from './flags.js';
 import { openToolWindow } from '../platform/native.js';
 import { PRINT_CONTENT_KEY } from './printwin.js';
@@ -35,7 +35,9 @@ export function documentHtml(kind, language) {
   setLanguage(lang);
   const source = MARKDOWN[kind]?.[lang];
   if (!source) return '';
-  return illustrate(renderMarkdown(source), kind);
+  // Pictures go where the text puts them (an image line of its own), not beside a whole chapter.
+  const { text, figures } = extractFigures(source);
+  return illustrate(placeFigures(renderMarkdown(text), figures));
 }
 
 /** Opens the document in its own window. Returns false when the window did not open. */

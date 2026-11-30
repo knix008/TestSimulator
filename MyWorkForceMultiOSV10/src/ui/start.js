@@ -277,12 +277,11 @@ export function renderStart(ctx) {
           <img class="start-icon" src="./icon.png" alt="">
           <div class="start-hero-text">
             <h1>MyWorkForce <small>v${esc(ctx.version || '1.0.0')}</small></h1>
-            <p>${L('튜토리얼로 둘러보거나, 설명서를 읽거나, 예제를 열어 시작합니다.', 'Start with the tutorial, the user guide, or an example.')}</p>
+            <p class="start-hero-about">${L('문서와 페이지, 과제와 이슈, 일정을 한곳에서 관리하는 업무 프로그램입니다. 문서는 따로 관리하고 과제에는 링크나 파일로 붙입니다.', 'Work management for documents and pages, projects, issues and schedules. Documents are kept on their own; a project links them or holds the files.')}</p>
           </div>
           <div class="start-hero-actions">
             ${heroAccount(ctx)}
-            <button type="button" class="button big" data-action="open-guide" data-id="guide">${icon('book')}<span>${L('사용 설명서', 'User guide')}</span></button>
-            <button type="button" class="button big" data-action="open-guide" data-id="tutorial">${icon('file')}<span>${L('튜토리얼 문서', 'Tutorial document')}</span></button>
+            <!-- The user guide and the tutorial document are under Help (and in the Start card), so the row stays one line. -->
             <button type="button" class="button big" data-action="start-menu" data-id="start-help" aria-haspopup="true" title="${esc(L('도움말: 시작 안내 창, 튜토리얼, 튜토리얼 문서, 사용 설명서, WQL 설명서, 단축키, 프로그램 정보', 'Help: welcome window, tutorial, tutorial document, user guide, WQL guide, shortcuts, about'))}">${icon('help')}<span>${L('도움말', 'Help')}</span>${icon('chevronDown')}</button>
             <button type="button" class="button big primary" data-action="start-tutorial" ${ui.connecting ? 'disabled' : ''}>${icon('play')}<span>${L('튜토리얼 시작', 'Start the tutorial')}</span></button>
           </div>

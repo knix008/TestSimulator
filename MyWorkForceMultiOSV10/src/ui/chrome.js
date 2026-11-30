@@ -1,7 +1,7 @@
 import { getLanguage } from '../i18n.js';
 import { CUSTOM_KEYS, DARK_THEMES, LIGHT_THEMES, themeName } from '../themes.js';
 import { PROJECT_TYPES, ROLES } from '../domain/catalog.js';
-import { allowed, isWorkspaceAdmin, orderedProjects, participantAccess, participatingProjects, projectAncestors, sharesTeam } from '../domain/permissions.js';
+import { allowed, isWorkspaceAdmin, orderedProjects, participantAccess, participatesIn, participatingProjects, projectAncestors, sharesTeam } from '../domain/permissions.js';
 import { createFields, moduleOn } from '../domain/services.js';
 import { avatar, button, esc, foldBox, icon, L, nameOf, NAV_GLYPH, options, panelFrame, primary, typeBadge, userOptions } from './bits.js';
 import { shortcutGroups } from './shortcuts.js';
@@ -16,6 +16,8 @@ import { planConversion } from '../domain/schedule-apply.js';
 import { calendarOf } from '../domain/services.js';
 import { methodChecks } from './teams.js';
 import { databaseSettings } from './start.js';
+import { docTemplatePicker } from './extra.js';
+import { linkPicker } from './projectdocs.js';
 
 function item(action, glyph, label, extra = '', keys = '') {
   return `<button type="button" data-action="${action}" ${extra}>${icon(glyph)}<span>${label}</span>${keys ? `<kbd>${keys}</kbd>` : ''}</button>`;
@@ -114,13 +116,26 @@ export function renderMenubar(ctx) {
   ].join('');
   const leftOpen = ctx.settings?.showLeftPanel !== false;
   const rightOpen = ctx.settings?.showRightPanel !== false;
+  const bottomOpen = ctx.settings?.showBottomPanel !== false;
   const panelToggle = (id, glyph, open, ko, en, keys) => `<button type="button" class="window-button panel-toggle${open ? ' active' : ''}" data-action="toggle-panel" data-id="${id}" title="${esc(`${L(ko, en)} · ${keys}`)}" aria-label="${esc(L(ko, en))}" aria-pressed="${open ? 'true' : 'false'}">${icon(glyph)}</button>`;
-  const panels = ctx.ui.ready ? `<span class="panel-toggles">${panelToggle('left', 'panelLeft', leftOpen, '왼쪽 패널', 'Left panel', 'Ctrl+Shift+1')}${panelToggle('right', 'panelRight', rightOpen, '오른쪽 패널', 'Right panel', 'Ctrl+Shift+2')}</span>` : '';
-  const controls = ctx.desktop ? `<div class="window-controls">${panels}
+  const panels = ctx.ui.ready ? `<span class="panel-toggles">${panelToggle('left', 'panelLeft', leftOpen, '왼쪽 패널', 'Left panel', 'Ctrl+Shift+1')}${panelToggle('bottom', 'panelBottom', bottomOpen, '아래 패널', 'Bottom panel', 'Ctrl+Shift+3')}${panelToggle('right', 'panelRight', rightOpen, '오른쪽 패널', 'Right panel', 'Ctrl+Shift+2')}</span>` : '';
+  // Language, theme, settings and about: in the menu bar, just left of Minimize (after the panel switches).
+  const currentName = themeName(ctx.settings.theme, getLanguage());
+  const tools = `<span class="menubar-tools">
+      <button type="button" class="tool-button" data-action="language" title="${esc(L('언어: 한국어 → English', 'Language: English → 한국어'))} · Ctrl+Shift+L" aria-label="${esc(L('언어', 'Language'))}">${flag(getLanguage() === 'en' ? 'ko' : 'en')}</button>
+      <span class="theme-anchor theme-split">
+        <button type="button" class="tool-button" data-action="theme-random" title="${esc(L('테마 바꾸기', 'Change the theme'))} · ${esc(currentName)} · Ctrl+Shift+B" aria-label="${esc(L('테마 바꾸기', 'Change the theme'))}">${icon('palette')}</button>
+        <button type="button" class="tool-button split-arrow" data-action="theme-menu" title="${esc(L('테마 설정', 'Theme settings'))}" aria-label="${esc(L('테마 설정', 'Theme settings'))}" aria-haspopup="true" aria-expanded="${ctx.ui.popover === 'theme' || ctx.ui.popover === 'theme-custom' ? 'true' : 'false'}">${icon('chevronDown')}</button>
+        ${themePopover(ctx)}
+      </span>
+      <button type="button" class="tool-button" data-action="go" data-view="settings" title="${esc(L('설정', 'Settings'))} · Ctrl+," aria-label="${esc(L('설정', 'Settings'))}">${icon('settings')}</button>
+      <button type="button" class="tool-button" data-action="about" title="${esc(L('프로그램 정보', 'About'))} · Ctrl+Shift+A" aria-label="${esc(L('프로그램 정보', 'About'))}">${icon('info')}</button>
+    </span>`;
+  const controls = ctx.desktop ? `<div class="window-controls">${panels}${tools}
       <button type="button" class="window-button" data-window="minimize" title="${esc(L('최소화', 'Minimize'))}">${icon('minus')}</button>
       <button type="button" class="window-button" data-window="maximize" title="${esc(L('최대화', 'Maximize'))}">${icon(ctx.ui.maximized ? 'restore' : 'square')}</button>
       <button type="button" class="window-button close" data-window="close" title="${esc(L('닫기', 'Close'))}">${icon('close')}</button>
-    </div>` : (panels ? `<div class="window-controls">${panels}</div>` : '');
+    </div>` : `<div class="window-controls">${panels}${tools}</div>`;
   const homeOn = !ctx.ui.ready;
   const signedIn = Boolean(ctx.ui.loginUser);
   const administrator = isWorkspaceAdmin(ctx.user) && ctx.ui.ready ? [
@@ -128,7 +143,6 @@ export function renderMenubar(ctx) {
     item('go', 'team', L('팀', 'Teams'), 'data-view="teams"'),
     item('go', 'folder', L('과제', 'Projects'), 'data-view="projects"'),
     item('go', 'settings', L('설정', 'Settings'), 'data-view="settings"'),
-    item('go', 'database', L('데이터베이스', 'Database'), 'data-view="settings"'),
     item('go', 'bolt', L('확장', 'Extensions'), 'data-view="extensions"'),
     item('go', 'list', L('감사 로그', 'Audit log'), 'data-view="audit"'),
   ].join('') : '';
@@ -144,7 +158,7 @@ export function renderMenubar(ctx) {
     ${menu(ctx, 'help', L('도움말', 'Help'), 'help', help)}
     </span>
     ${administrator ? `<span class="menubar-split"></span>${menu(ctx, 'admin', L('관리자', 'Administrator'), 'settings', administrator, ' menu-admin')}` : ''}
-    <span class="app-brand-project${dirty}${project ? '' : ' empty'}" data-window-drag data-action="open-current-project" role="button" tabindex="0" title="${esc(project ? L('이 과제의 보드로 이동합니다.', 'Open this project.') : L('과제 홈으로 이동합니다.', 'Open Project home.'))}"><span class="app-brand-project-name" data-window-drag>${name || esc(L('과제 없음', 'No project'))}</span><span class="app-brand-dirty" data-window-drag>●</span></span>
+    <span class="app-brand-project${dirty}${project ? '' : ' empty'}" data-window-drag data-action="open-current-project" role="button" tabindex="0" title="${esc(project ? L('이 과제의 첫 화면으로 이동합니다.', 'Open this project.') : L('과제 홈으로 이동합니다.', 'Open Project home.'))}"><span class="app-brand-project-name" data-window-drag>${name || esc(L('과제 없음', 'No project'))}</span><span class="app-brand-dirty" data-window-drag>●</span></span>
     <div class="menubar-drag" data-window-drag></div>${controls}`;
 }
 
@@ -162,6 +176,7 @@ function navLabel(id) {
     requirements: L('요구 사항', 'Requirements'), trace: L('추적 매트릭스', 'Traceability'),
     tests: L('테스트 케이스', 'Test cases'), executions: L('테스트 실행', 'Test runs'),
     schedule: L('일정 계획', 'Schedule'), planner: L('할 일 달력', 'Planner'),
+    'project-docs': L('문서와 파일', 'Documents & files'),
   };
   return names[id] || id;
 }
@@ -210,18 +225,18 @@ function themePopover(ctx) {
 }
 
 export function renderToolbar(ctx) {
-  const projects = orderedProjects(ctx.ws).map((project) => {
+  // The same projects as "My projects" in the left navigation (the administrator: all), plus the open one.
+  const projects = orderedProjects(ctx.ws).filter((project) => project.id === ctx.ws.activeProjectId || participatesIn(ctx.ws, project, ctx.user?.id)).map((project) => {
     const depth = projectAncestors(ctx.ws, project).length;
     return { id: project.id, name: `${depth ? '– '.repeat(depth) : ''}${project.key} · ${project.name}` };
   });
   const unread = (ctx.project ? ctx.project.notifications.filter((item) => item.userId === ctx.user?.id && !item.read).length : 0)
     + (ctx.ws.inbox || []).filter((item) => item.userId === ctx.user?.id && !item.read).length;
-  const currentName = themeName(ctx.settings.theme, getLanguage());
   return `<div class="toolbar-inner">
       <select data-choose="project" title="${esc(L('과제', 'Project'))}">${options(projects, ctx.ws.activeProjectId, L('과제 없음', 'No project'))}</select>
       <label class="quick-search" title="Ctrl+F">${icon('search')}<input id="quick-search" value="${esc(ctx.ui.quick || '')}" placeholder="${esc(L('검색 또는 WQL', 'Search or WQL'))}"></label>
       <button type="button" class="tool-button${ctx.ui.view === 'search' ? ' active' : ''}" data-action="open-search" title="${esc(L('전체 검색', 'Search everything'))} · Ctrl+Shift+F" aria-label="${esc(L('전체 검색', 'Search everything'))}">${icon('search')}</button>
-      <button type="button" class="tool-button" data-action="command-palette" title="${esc(L('이동', 'Go to'))} · Ctrl+K" aria-label="${esc(L('이동', 'Go to'))}">${icon('bolt')}</button>
+      <button type="button" class="tool-button" data-action="command-palette" title="${esc(L('이슈로 이동', 'Go to an issue'))} · Ctrl+K" aria-label="${esc(L('이슈로 이동', 'Go to an issue'))}">${icon('bolt')}</button>
       <span class="tool-sep"></span>
       <button type="button" class="tool-button" data-action="print" title="${esc(L('인쇄', 'Print'))} · Ctrl+P" aria-label="${esc(L('인쇄', 'Print'))}">${icon('printer')}</button>
       <button type="button" class="tool-button" data-action="new-issue" title="${esc(L('새 이슈', 'New issue'))} · Ctrl+N" aria-label="${esc(L('새 이슈', 'New issue'))}">${icon('plus')}</button>
@@ -230,20 +245,14 @@ export function renderToolbar(ctx) {
       <button type="button" class="tool-button" data-action="open-talk" title="${esc(L('대화방 열기', 'Open Chatting'))}" aria-label="${esc(L('대화방', 'Chatting'))}">${icon('comment')}</button>
       <span class="signed-in" title="${esc(`${L('로그인한 사람', 'Signed in')}: ${ctx.user?.name || ''}${ctx.user?.login ? ` (${ctx.user.login})` : ''}`)}">${ctx.user ? avatar(ctx.user) : ''}</span>
       <button type="button" class="tool-button" data-action="sign-out" title="${esc(L('로그아웃', 'Sign out'))}" aria-label="${esc(L('로그아웃', 'Sign out'))}">${icon('logout')}</button>
-      <button type="button" class="tool-button" data-action="language" title="${esc(L('언어: 한국어 → English', 'Language: English → 한국어'))} · Ctrl+Shift+L" aria-label="${esc(L('언어', 'Language'))}">${flag(getLanguage() === 'en' ? 'ko' : 'en')}</button>
-      <span class="theme-anchor theme-split">
-        <button type="button" class="tool-button" data-action="theme-random" title="${esc(L('테마 바꾸기', 'Change the theme'))} · ${esc(currentName)} · Ctrl+Shift+B" aria-label="${esc(L('테마 바꾸기', 'Change the theme'))}">${icon('palette')}</button>
-        <button type="button" class="tool-button split-arrow" data-action="theme-menu" title="${esc(L('테마 설정', 'Theme settings'))}" aria-label="${esc(L('테마 설정', 'Theme settings'))}" aria-haspopup="true" aria-expanded="${ctx.ui.popover === 'theme' || ctx.ui.popover === 'theme-custom' ? 'true' : 'false'}">${icon('chevronDown')}</button>
-        ${themePopover(ctx)}
-      </span>
-      <button type="button" class="tool-button" data-action="go" data-view="settings" title="${esc(L('설정', 'Settings'))} · Ctrl+," aria-label="${esc(L('설정', 'Settings'))}">${icon('settings')}</button>
-      <button type="button" class="tool-button" data-action="about" title="${esc(L('프로그램 정보', 'About'))} · Ctrl+Shift+A" aria-label="${esc(L('프로그램 정보', 'About'))}">${icon('info')}</button>
     </div>`;
 }
 
 /** A project's screens, in this order; projectViews() keeps the ones its management methods use. */
-const PROJECT_NAV = ['home', 'schedule', 'planner', 'issues', 'board', 'backlog', 'roadmap', 'timeline', 'queues', 'portal', 'releases', 'components', 'requirements', 'trace', 'tests', 'executions', 'filters', 'dashboard', 'reports', 'health', 'project-settings'];
-const GATED = { knowledge: 'knowledge', documents: 'documents', calendar: 'calendar', portal: 'portal', plans: 'plans' };
+const PROJECT_NAV = ['home', 'project-docs', 'schedule', 'planner', 'issues', 'board', 'backlog', 'roadmap', 'timeline', 'queues', 'portal', 'releases', 'components', 'requirements', 'trace', 'tests', 'executions', 'filters', 'dashboard', 'reports', 'health', 'project-settings'];
+/** Screens an extension module brings: they are gone while the module is off. */
+export const VIEW_MODULES = { knowledge: 'knowledge', documents: 'documents', calendar: 'calendar', portal: 'portal', plans: 'plans' };
+const GATED = VIEW_MODULES;
 
 function navButtons(ctx, items) {
   return items.filter((id) => {
@@ -265,7 +274,8 @@ function projectNav(ctx) {
     return `<button type="button" class="nav-button nav-project${current ? ' active' : ''}" data-action="activate" data-id="${esc(project.id)}" style="padding-left:${8 + depth * 14}px" title="${esc(`${project.key} · ${project.name}`)}">${icon('folder')}<span><small>${esc(project.key)}</small> ${esc(project.name)}${esc(archived)}</span></button>`;
   }).join('');
   const empty = `<p class="muted nav-empty">${L('참여 중인 과제가 없습니다.', 'You are not in a project yet.')}</p>`;
-  return `<div class="nav-section">${icon('folder')}${L('참여 과제', 'My projects')}</div>${rows || empty}`;
+  // A sub-group: its heading, then its items indented under it (with a guide line), so the two never share a column.
+  return `<div class="nav-group"><div class="nav-section nav-group-head">${icon('folder')}${L('참여 과제', 'My projects')}</div><div class="nav-group-items">${rows || empty}</div></div>`;
 }
 
 function teamNav(ctx) {
@@ -275,7 +285,7 @@ function teamNav(ctx) {
     const current = ctx.ui.view === 'team' && ctx.ui.teamId === team.id;
     return `<button type="button" class="nav-button${current ? ' active' : ''}" data-action="open-team" data-id="${esc(team.id)}" title="${esc(team.name)}">${icon('team')}<span>${esc(team.name)}</span></button>`;
   }).join('');
-  return `<div class="nav-section">${icon('team')}${L('내 팀', 'My teams')}</div>${rows}`;
+  return `<div class="nav-group"><div class="nav-section nav-group-head">${icon('team')}${L('내 팀', 'My teams')}</div><div class="nav-group-items">${rows}</div></div>`;
 }
 
 /** The open project's screens: only those its management methods bring. */
@@ -555,6 +565,8 @@ export function renderModal(ctx) {
   }
   if (modal.kind === 'participants') return participantsDialog(ctx, modal);
   if (modal.kind === 'page-template') return templatePicker(ctx);
+  if (modal.kind === 'doc-template') return docTemplatePicker(ctx);
+  if (modal.kind === 'doc-link' && ctx.project) return linkPicker(ctx);
   if (modal.kind === 'workspace') {
     const space = modal.spaceId ? (ctx.ws.spaces || []).find((item) => item.id === modal.spaceId) : null;
     if (space) {
@@ -563,12 +575,11 @@ export function renderModal(ctx) {
         row(L('설명', 'Description'), `<textarea name="description" rows="3">${esc(space.description || '')}</textarea>`),
       ].join(''), L('저장', 'Save'), 'layers');
     }
-    // Who sees it: everybody in the company, one team's members, or one project's people.
+    // Who sees it: everybody in the company or one team's members. A project links a workspace from its
+    // Documents & files screen instead of owning one.
     const teams = teamsOf(ctx.ws, ctx.user?.id);
-    const projects = orderedProjects(ctx.ws).filter((item) => !item.archived && participatingProjects(ctx.ws, ctx.user?.id).some((mine) => mine.id === item.id));
     const where = `<select name="where"><option value="">${esc(L('회사 전체 — 모두 봅니다', 'The whole company — everyone sees it'))}</option>
-      ${teams.length ? `<optgroup label="${esc(L('팀 — 팀원만', 'A team — its members'))}">${teams.map((team) => `<option value="team:${esc(team.id)}">${esc(team.name)}</option>`).join('')}</optgroup>` : ''}
-      ${projects.length ? `<optgroup label="${esc(L('과제 — 과제 사람만', 'A project — its people'))}">${projects.map((item) => `<option value="project:${esc(item.id)}">${esc(item.key)} · ${esc(item.name)}</option>`).join('')}</optgroup>` : ''}</select>`;
+      ${teams.length ? `<optgroup label="${esc(L('팀 — 팀원만', 'A team — its members'))}">${teams.map((team) => `<option value="team:${esc(team.id)}">${esc(team.name)}</option>`).join('')}</optgroup>` : ''}</select>`;
     return dialog(L('새 작업 공간', 'New workspace'), [
       row(L('이름', 'Name'), `<input name="name" required placeholder="${esc(L('예: 개발 문서', 'e.g. Engineering docs'))}">`),
       row(L('키', 'Key'), `<input name="key" maxlength="10" placeholder="${esc(L('비우면 자동', 'Automatic when empty'))}">`),

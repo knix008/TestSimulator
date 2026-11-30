@@ -11,7 +11,8 @@ const CHORD = {
   x: 'extensions', g: 'people',
 };
 
-export const ADMIN_VIEWS = new Set(['users', 'settings', 'extensions', 'people', 'audit']);
+/** Screens only the administrator opens. Settings are everyone's (the company-wide parts inside are the administrator's). */
+export const ADMIN_VIEWS = new Set(['users', 'extensions', 'audit']);
 
 const TYPING = 'input, textarea, select, [contenteditable="true"]';
 
@@ -45,7 +46,7 @@ export function shortcutGroups() {
       ['Ctrl+5', L('이슈', 'Issues')],
       ['Ctrl+6', L('대시보드', 'Dashboard')],
       ['Ctrl+7', L('보고서', 'Reports')],
-      ['Ctrl+8', L('페이지', 'Pages')],
+      ['Ctrl+8', L('작업 공간', 'Workspaces')],
       ['Ctrl+9', L('문서', 'Documents')],
       ['Ctrl+0', L('근무 달력', 'Work calendar')],
       ['G H', L('과제 홈', 'Project home')],
@@ -54,7 +55,7 @@ export function shortcutGroups() {
       ['G I', L('이슈', 'Issues')],
       ['G D', L('대시보드', 'Dashboard')],
       ['G P', L('보고서', 'Reports')],
-      ['G K', L('페이지', 'Pages')],
+      ['G K', L('작업 공간', 'Workspaces')],
       ['G O', L('문서', 'Documents')],
       ['G C', L('근무 달력', 'Work calendar')],
       ['G N', L('알림', 'Notifications')],
@@ -77,6 +78,7 @@ export function shortcutGroups() {
     [L('화면', 'View'), [
       ['Ctrl+Shift+1', L('왼쪽 패널', 'Left panel')],
       ['Ctrl+Shift+2', L('오른쪽 패널', 'Right panel')],
+      ['Ctrl+Shift+3', L('아래 패널', 'Bottom panel')],
       ['Ctrl+Shift+L', L('언어', 'Language')],
       ['Ctrl+Shift+B', L('테마 바꾸기', 'Change the theme')],
       ['Ctrl+,', L('설정', 'Settings')],
@@ -94,6 +96,7 @@ function ctrlCommand(lower, shift, code) {
   if (digit) {
     if (shift && digit === '1') return { id: 'panel', panel: 'left' };
     if (shift && digit === '2') return { id: 'panel', panel: 'right' };
+    if (shift && digit === '3') return { id: 'panel', panel: 'bottom' };
     if (!shift && VIEWS[digit]) return { id: 'go', view: VIEWS[digit] };
     return null;
   }

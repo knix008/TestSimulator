@@ -20,14 +20,15 @@ describe('Deleting a project', () => {
     assert.ok(ws.projects.some((item) => item.id === project.id));
   });
 
-  test('removes the project with its documents, articles and approvals, and moves the active project', () => {
+  test('removes the project with its approvals and links, keeps the pages it linked, and moves the active project', () => {
     const { ws, admin } = workspace();
-    const project = ws.projects.find((item) => (ws.articles || []).some((article) => article.projectId === item.id));
+    const project = ws.projects.find((item) => (item.docLinks || []).some((link) => link.kind === 'page'));
+    const linked = project.docLinks.filter((link) => link.kind === 'page').map((link) => link.refId);
     ws.activeProjectId = project.id;
     deleteProject(ws, project.id, admin.id);
     assert.equal(ws.projects.some((item) => item.id === project.id), false);
-    assert.equal((ws.articles || []).some((item) => item.projectId === project.id), false);
-    assert.equal((ws.documents || []).some((item) => item.projectId === project.id), false);
+    // Pages and documents are managed apart from projects: they outlive the project that linked them.
+    for (const id of linked) assert.ok((ws.articles || []).some((item) => item.id === id));
     assert.equal((ws.approvals || []).some((item) => item.projectId === project.id), false);
     assert.notEqual(ws.activeProjectId, project.id);
   });

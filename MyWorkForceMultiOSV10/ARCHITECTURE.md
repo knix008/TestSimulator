@@ -46,9 +46,24 @@ MyWorkForce는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 
 - 팀(`ws.teams`)은 `{ id, key, name, description, leadId, members: [{ userId, role: 'lead' | 'member' }] }` 입니다. 팀은 관리자만 만들고 지우며, 이름과 구성원은 관리자와 팀장이 바꿉니다(`canManageTeam`). 예전의 그룹(`ws.groups`)은 처음 열 때 팀으로 옮기고, 팀이 하나도 없으면 모두가 든 "기본 팀"을 만듭니다(`ensureTeams`). 팀원 판단(`sharesTeam`)도 팀을 씁니다.
 - 과제는 `teamId` 로 팀에 속합니다. 팀원이 자기 팀에 만들고, 하위 과제는 상위의 팀을 따릅니다.
-- 관리 방법(`project.methods`)은 이슈 목록, 칸반, 스크럼, 로드맵, 릴리스, 서비스 대기열입니다. 방법마다 화면이 정해져 있고(`METHODS[].views`), 왼쪽 탐색의 "이 과제"는 `projectViews(project)` 의 화면만 보입니다. 방법이 없던 과제는 종류와 보드에서 채웁니다(`upgradeMethods`). 하나 이상은 남아야 합니다.
+- 관리 방법(`project.methods`)은 이슈 목록, 칸반, 스크럼, 로드맵, 릴리스, 서비스 대기열, 일정 계획, 요구 사항, 테스트입니다. 방법마다 화면이 정해져 있고(`METHODS[].views`), 왼쪽 탐색의 "이 과제"는 `projectViews(project)` 의 화면만 보입니다. 메뉴, 단축키, 버튼도 같은 규칙을 따릅니다: `app.js` 의 `goTo` → `viewBlocked`(관리자 화면, 꺼진 모듈, 과제가 쓰지 않는 화면)를 거치고, `paint` 는 과제에 없는 화면을 `landingView(project)`(보드 → 백로그 → 이슈 → 일정 …)로 바꿉니다(`hasView`). 방법이 없던 과제는 종류와 보드에서 채웁니다(`upgradeMethods`). 하나 이상은 남아야 합니다.
 - 과제의 사람은 보기(viewer), 편집(developer), 책임자(administrator) 셋으로 다룹니다(`ACCESS`, `setProjectAccess`, `accessOf`). 기존 역할 표(`ROLE_PERMISSIONS`)는 그대로 쓰고, 화면은 이 세 단계만 보입니다. 과제 삭제는 편집과 별개이며 지금은 관리자만 합니다(`canDeleteProject`).
-- 페이지 공간(`ws.spaces`)에는 `scope` 가 있습니다. `company` 는 모두, `team` 은 그 팀원, `project` 는 그 과제의 사람이 봅니다(`canSeeSpace`). 회사 공간과 팀마다 공간 하나는 늘 있습니다(`ensureSpaceScopes`).
+- 페이지 공간(`ws.spaces`)의 `scope` 는 `company`(모두)와 `team`(그 팀원)뿐입니다. 회사 공간과 팀마다 공간 하나는 늘 있습니다(`ensureSpaceScopes`).
+
+## 문서와 과제의 분리
+
+문서와 페이지는 과제에 속하지 않습니다(Confluence 공간과 Jira 과제의 관계). 과제와 이슈는 링크를 갖고, 과제는 파일을 직접 가질 수 있습니다. 규칙은 `src/domain/links.js` 에 모여 있습니다.
+
+- `project.docLinks` / `issue.docLinks`: `[{ id, kind: 'doc' | 'page' | 'space', refId, by, at }]`. 링크는 원본을 가리키며, 지워도 원본은 남습니다(`linkToProject`, `unlinkFromProject` — 과제의 편집 권한, 링크하는 사람이 열 수 있어야 함).
+- `project.files`: 과제가 직접 가진 파일(파일 하나 700KB, `attachProjectFile` — 첨부 권한, `removeProjectFile` — 올린 사람이나 삭제 권한).
+- 문서(`ws.documents`)의 공유는 `private | team | company` 와 `teamId` 입니다(`documents.js`: `shareDocument`, `canSeeDocument`, `visibleDocuments(ws, userId)` — 열린 과제와 상관없음). 문서를 지우면 그 문서로 가는 링크도 지웁니다.
+- 읽기 권한은 링크로도 생깁니다: 과제(또는 그 이슈)가 팀 문서·페이지·작업 공간을 링크하면 그 과제에 참여하는 사람이 읽습니다(`readableThroughProject`; `canSeeDocument`, `canReadPage`, `canSeeSpace` 가 씀). `private` 문서는 링크해도 만든 사람만 봅니다. 링크로 읽는 페이지는 읽기 전용이며, 함께 쓰기(`server/live.mjs`)도 쓰기는 작업 공간의 사람에게만 줍니다.
+- 예전 데이터는 `separateFromProjects`(`ensureSpaceScopes` 끝에서 실행)가 옮깁니다: `scope: 'project'` 공간은 그 과제의 팀 공간(없으면 회사)이 되고 과제가 링크합니다. `visibility: 'project'` 문서는 그 팀 공유가 되고 과제가 링크하며, `workspace` 는 `company`, 문서의 `issueKey` 는 그 이슈의 링크가 됩니다. `projectId`/`issueKey` 필드는 지웁니다. 두 번 실행해도 같습니다.
+- 과제를 지워도(`deleteProject`) 문서와 페이지는 남고 링크와 파일만 사라집니다.
+- 화면: 문서 보관함(`extra.js` `documentsView` — 위치 탭: 전체, 내 문서, 회사, 팀마다; 새 문서는 템플릿 창 `docTemplatePicker`, 파일 올리기는 `templateId: 'file'` 문서), 과제의 문서와 파일(`src/ui/projectdocs.js` `projectDocsView`, 링크 창 `linkPicker`, 이슈 오른쪽 패널 `issueDocList`). 예제의 문서는 `src/domain/doc-samples.js` 입니다.
+- 작업 공간 전체를 바꾸는 일(파일 열기, 예제, 빈 작업 공간, 튜토리얼)은 관리자만 합니다. 화면은 `mayReplaceWorkspace` 로 막고, 서버는 관리자가 아닌 저장이 기존 과제를 빼면 `permission` 으로 거절합니다(`repository.writeWorkspace`).
+
+아래 패널(`src/ui/bottom.js`, `#bottom`)은 활동, 알림, 고른 이슈의 의견, 과제의 문서와 파일을 탭으로 보여 줍니다(`settings.showBottomPanel`, `bottomTab`, `bottomHeight`; Ctrl+Shift+3). 메뉴 막대 오른쪽, 최소화 단추 왼쪽에 패널 단추(왼쪽 · 아래 · 오른쪽)와 언어, 테마, 설정, 정보가 있습니다. 메뉴 글자는 줄을 바꾸지 않고, 자리가 모자라면 `fitMenubar` 가 아이콘과 버전을 숨깁니다(`#menubar.compact`). 창의 최소 폭(`MAIN_MIN_WIDTH`, 1160)은 그 compact 메뉴 막대(영어 1004px)와 창 단추 세 개(138px)에서 왔습니다.
 
 화면은 `src/ui/teams.js`(팀 목록, 팀 화면, 관리 방법 선택)와, 저장하지 않고 그릴 때마다 붙이는 아이콘(`src/ui/autoicons.js`: 아이콘이 없는 칸 이름, 확인란, 제목에 낱말로 고른 아이콘)입니다. 설정, 과제 설정, 확장은 묶음 제목 아래 카드 격자(`.settings-grid`)로 보입니다.
 
@@ -65,3 +80,7 @@ MyWorkForce는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 `src-tauri` 는 창, 파일 대화상자, 텍스트 읽기·쓰기, 자동 저장 경로, 설치 직후 언어와 설정 초기화를 담당합니다. 창 위치는 구성 폴더의 `window-state.json` 에 남습니다. 화면이 준비되면 창을 보여주고, 12초가 지나도 보이지 않으면 셸이 직접 보여 줍니다.
 
 식별자는 `com.shkwon.myworkforce` 입니다.
+
+## 설명서
+
+사용 설명서(`UsersGuide*.md`), 튜토리얼 문서(`docs/Tutorial*.md`), WQL 설명서(`docs/WQL*.md`)의 그림은 본문 안, 설명하는 문단 바로 아래에 있습니다. 한 줄짜리 그림 줄 `![캡션](src/assets/guide/<id>.<ko|en>.jpg)`(docs 안에서는 `../src/...`)을 `figures.js` 의 `extractFigures`/`placeFigures` 가 그 자리의 그림으로 바꿉니다. 같은 경로라 GitHub에서도 그림이 보입니다. 그림은 `npm run guide:shots`(`scripts/guide-shots.mjs`)가 쇼핑몰 예제로 찍습니다. `test/unit/guides.test.js` 는 모든 그림 줄의 파일이 그 언어로 있는지, 그림이 본문 사이에 놓이는지, 튜토리얼의 장마다 그림과 확인이 있는지 봅니다.

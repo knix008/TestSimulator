@@ -1,77 +1,6 @@
 import { getLanguage } from '../i18n.js';
 import { esc, L } from './bits.js';
 
-const GUIDE = {
-  시작하기: 'start',
-  'Getting started': 'start',
-  '화면 구성': 'shell',
-  'The window': 'shell',
-  '회사, 팀, 과제': 'home',
-  'Company, teams and projects': 'home',
-  '보드와 백로그': 'board',
-  'Boards and backlog': 'board',
-  '로드맵과 타임라인': 'roadmap',
-  'Roadmap and timeline': 'roadmap',
-  '일정 계획': 'schedule',
-  Schedule: 'schedule',
-  '할 일 달력': 'planner',
-  Planner: 'planner',
-  '화면 내보내기': 'schedule',
-  'Exporting a screen': 'schedule',
-  '요구 사항 추적과 테스트': 'trace',
-  'Requirements and testing': 'trace',
-  '작업 공간과 페이지': 'knowledge',
-  'Workspaces and pages': 'knowledge',
-  '댓글, 파일, 함께 쓰기': 'knowledge',
-  'Comments, files and writing together': 'knowledge',
-  '전체 검색': 'shell',
-  'Search everything': 'shell',
-  '알림과 대화방': 'shell',
-  'Notifications and Chatting': 'shell',
-  'Reviewing the work': 'reports',
-  WQL: 'wql',
-  '파일 메뉴': 'files',
-  'The File menu': 'files',
-  '설정과 관리': 'settings',
-  'Settings and administration': 'settings',
-  '문제 해결': 'shell',
-  Troubleshooting: 'shell',
-  시작: 'start',
-  Start: 'start',
-  '튜토리얼과 예제': 'tutorial',
-  'Tutorial and examples': 'tutorial',
-  파일: 'files',
-  Files: 'files',
-  이슈: 'issues',
-  Issues: 'issues',
-  계획: 'board',
-  Planning: 'board',
-  살펴보기: 'reports',
-  Review: 'reports',
-  문서: 'documents',
-  Documents: 'documents',
-  설정: 'settings',
-  Settings: 'settings',
-  단축키: 'shortcuts',
-  Shortcuts: 'shortcuts',
-};
-
-const WQL = {
-  필드: 'wql-fields',
-  Fields: 'wql-fields',
-  연산: 'wql-ops',
-  Operators: 'wql-ops',
-  함수: 'wql-fn',
-  Functions: 'wql-fn',
-  기한: 'calendar',
-  'Time limits': 'calendar',
-  정렬: 'wql-order',
-  Order: 'wql-order',
-};
-
-/** Pictures for the tutorial document's numbered chapters. */
-const TUTORIAL_FIGURES = { 1: 'start', 2: 'tutorial', 3: 'board', 4: 'issues', 5: 'backlog', 6: 'roadmap', 7: 'knowledge', 8: 'knowledge', 9: 'shell', 10: 'home' };
-
 const rect = (x, y, w, h, fill, rx = 4) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}"/>`;
 
 function windowFrame(body) {
@@ -218,10 +147,6 @@ const SCENES = {
   `),
 };
 
-function plain(value) {
-  return String(value || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-}
-
 /** A small picture of one screen, used beside a guide, tutorial, or query section. */
 // Screenshots of the program (npm run guide:shots → src/assets/guide/<id>.<ko|en>.jpg). Vite turns the glob
 // into the pictures' addresses; outside Vite (unit tests) there are none and the sketches are drawn.
@@ -251,14 +176,33 @@ export function figure(id, label, options = {}) {
   return `<figure class="doc-figure"><svg viewBox="0 0 320 150" role="img" aria-label="${esc(label)}">${draw()}</svg>${caption}</figure>`;
 }
 
-/** Place a picture beside every section of a rendered guide or query page. */
-export function illustrate(html, kind = 'guide') {
-  const map = kind === 'wql' ? WQL : GUIDE;
-  const fallback = kind === 'wql' ? 'wql' : 'shell';
-  return String(html || '').split(/(?=<h2>)/).filter((chunk) => chunk.trim()).map((chunk) => {
-    const title = plain(chunk.match(/<h2>([\s\S]*?)<\/h2>/)?.[1] || '');
-    // The tutorial's chapters are numbered ("3. …"): the number picks the picture.
-    const id = kind === 'tutorial' ? (TUTORIAL_FIGURES[Number(/^(\d+)\./.exec(title)?.[1])] || 'start') : (map[title] || fallback);
-    return `<section class="doc-block">${figure(id, title || (kind === 'wql' ? 'WQL' : 'MyWorkForce'))}<div class="doc-copy">${chunk}</div></section>`;
-  }).join('');
+/**
+ * Pictures sit in the text where the documents put them: a line of its own such as
+ * `![The board](src/assets/guide/board.ko.jpg)` (the same path shows the picture on GitHub). In the program the
+ * picture of the reader's language is used. Returns the Markdown with each such line replaced by a marker, and
+ * the figures the markers stand for.
+ */
+const FIGURE_LINE = /^!\[([^\]]*)\]\((?:\.\.\/)*src\/assets\/guide\/([\w-]+)\.(?:ko|en)\.jpg\)[ 	]*$/gm;
+
+export function extractFigures(markdown) {
+  const figures = [];
+  const text = String(markdown || '').replace(FIGURE_LINE, (_match, caption, id) => {
+    figures.push({ id, caption });
+    return `MWFFIGURE${figures.length - 1}END`;
+  });
+  return { text, figures };
+}
+
+/** Puts the figures back, in the text, where their markers are. */
+export function placeFigures(html, figures) {
+  return String(html || '').replace(/<p>\s*MWFFIGURE(\d+)END\s*<\/p>|MWFFIGURE(\d+)END/g, (_match, a, b) => {
+    const item = figures[Number(a ?? b)];
+    return item ? figure(item.id, item.caption) : '';
+  });
+}
+
+/** One section per chapter (the reader's chapter list and printing use them); pictures stay in the text. */
+export function illustrate(html) {
+  return String(html || '').split(/(?=<h2>)/).filter((chunk) => chunk.trim())
+    .map((chunk) => `<section class="doc-block"><div class="doc-copy">${chunk}</div></section>`).join('');
 }

@@ -96,7 +96,7 @@ test('makes a workspace from a name alone and keys it automatically', () => {
     assert.match(korean.key, /^WSd*$/);
     assert.equal(suggestSpaceKey(ws, '개발 문서'), korean.key === 'WS' ? 'WS2' : 'WS');
     assert.equal(first.scope, 'company');
-    const team = addSpace(ws, { name: 'Team room', teamId: 't1' }, 'u1');
+    const team = addSpace(ws, { name: 'Team room', teamId: ws.teams[0].id }, 'u1');
     assert.equal(team.scope, 'team');
   });
 

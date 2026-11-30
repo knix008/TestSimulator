@@ -105,6 +105,13 @@ await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, devi
 
 const click = (selector) => `const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.click(); await new Promise((r) => setTimeout(r, 700)); return Boolean(el);`;
 const go = (view) => `const el = document.querySelector('[data-action="go"][data-view="${view}"]'); if (!el) return false; el.click(); await new Promise((r) => setTimeout(r, 900)); return true;`;
+const wait1 = 'await new Promise((r) => setTimeout(r, 900)); return true;';
+/** Types a query into the issue screen's query box and runs it. */
+const query = (text) => `${go('issues').replace(' return true;', '')} const box = document.querySelector('#issue-query'); if (!box) return false; box.value = ${JSON.stringify(text)}; box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); ${wait1}`;
+/** Opens the first issue of the issue list (or the one with this key). */
+const openIssue = (key = '') => `${go('issues').replace(' return true;', '')} const rows = [...document.querySelectorAll('#view [data-action="open-issue"]')]; const pick = ${JSON.stringify(key)} ? rows.find((row) => row.innerText.includes(${JSON.stringify(key)})) || rows[0] : rows[0]; if (!pick) return false; pick.click(); ${wait1}`;
+/** Searches everything for a word. */
+const search = (text) => `document.querySelector('[data-action="open-search"]')?.click(); await new Promise((r) => setTimeout(r, 600)); const box = document.querySelector('#global-search'); if (!box) return false; box.value = ${JSON.stringify(text)}; box.closest('form').requestSubmit(); await new Promise((r) => setTimeout(r, 700)); document.activeElement?.blur?.(); ${wait1}`;
 const closeAll = `for (let i = 0; i < 3; i += 1) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.body.click(); await new Promise((r) => setTimeout(r, 300)); return true;`;
 
 /** Each picture: how to get there from the open workspace (the board of the shop example). */
@@ -120,35 +127,67 @@ const SHOTS = [
   { id: 'reports', steps: [go('reports')] },
   // Requirements traceability and test management (the shop example has a small specification and a test run).
   // "check: true" pictures are not in the guide; take them with --only=… --out=… to look at those screens.
-  { id: 'requirements', check: true, steps: [go('requirements')] },
+  { id: 'requirements', steps: [go('requirements')] },
   { id: 'trace', steps: [go('trace'), click('[data-action="trace-mode"][data-id="list"]')] },
   { id: 'trace-grid', check: true, steps: [go('trace'), click('[data-action="trace-mode"][data-id="grid"]')], after: click('[data-action="trace-mode"][data-id="list"]') },
   { id: 'requirement', check: true, steps: [go('requirements'), 'const keys = document.querySelectorAll(\'#view .q-table [data-action="open-issue"]\'); const el = keys[3]; if (!el) return false; el.click(); await new Promise((r) => setTimeout(r, 900)); return true;'] },
-  { id: 'tests', check: true, steps: [go('tests')] },
+  { id: 'tests', steps: [go('tests')] },
   { id: 'testcase', check: true, steps: [go('tests'), click('#view .q-table [data-action="open-issue"]')] },
-  { id: 'testrun', check: true, steps: [go('executions'), click('#view .q-exec')] },
+  { id: 'testrun', steps: [go('executions'), click('#view .q-exec')] },
   // Schedule (construction example) and planner (in-car example, switched to Scrum).
   { id: 'schedule', example: 'site', steps: [go('schedule')] },
   { id: 'planner', example: 'car', steps: [go('planner'), click('[data-action="planner-mode"][data-id="month"]')] },
   { id: 'schedule-car', check: true, example: 'car', steps: [go('schedule')] },
-  { id: 'plan-switch', check: true, example: 'site', steps: [go('schedule'), click('[data-action="plan-switch"][data-mode="scrum"]')], after: closeAll },
+  { id: 'plan-switch', example: 'site', steps: [go('schedule'), click('[data-action="plan-switch"][data-mode="scrum"]')], after: closeAll },
   { id: 'planner-week', check: true, example: 'car', steps: [go('planner'), click('[data-action="planner-mode"][data-id="week"]')] },
   { id: 'planner-day', check: true, example: 'site', steps: [go('planner'), click('[data-action="planner-mode"][data-id="day"]')] },
   { id: 'planner-year', check: true, example: 'car', steps: [go('planner'), click('[data-action="planner-mode"][data-id="year"]')] },
   { id: 'report-pie', check: true, steps: [go('reports'), click('[data-action="report"][data-id="pie"]')] },
   { id: 'report-time', check: true, steps: [go('reports'), click('[data-action="report"][data-id="time"]'), "const s = document.querySelector('[data-report-group]'); if (!s) return false; s.value = 'type'; s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 700)); return true;"] },
-  { id: 'dashboard', check: true, steps: [go('dashboard')] },
+  { id: 'dashboard', steps: [go('dashboard')] },
   { id: 'issues-group', check: true, steps: [go('issues'), "const s = document.querySelector('[data-issue-group]'); if (!s) return false; s.value = 'status'; s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 700)); return true;"] },
   { id: 'issue-format', check: true, steps: [go('requirements'), click('[data-action="new-quality"][data-type="requirement"]')], after: closeAll },
   // Pages: the workspace that has pages (the last in the left tree, the example's own), then its first page.
   {
     id: 'knowledge',
-    steps: [`const spaces = [...document.querySelectorAll('#left [data-action="open-workspace"]')]; const space = spaces[spaces.length - 1]; if (!space) return false; space.click(); await new Promise((r) => setTimeout(r, 900));
+    steps: [`const spaces = [...document.querySelectorAll('#left [data-action="open-workspace"]')]; const space = spaces.find((item) => Number(item.querySelector('small')?.innerText || 0) > 0) || spaces[spaces.length - 1]; if (!space) return false; space.click(); await new Promise((r) => setTimeout(r, 900));
       const toggle = [...document.querySelectorAll('#left [data-action="toggle-workspace"]')].pop(); if (toggle && !document.querySelector('#left [data-action="open-article"]')) { toggle.click(); await new Promise((r) => setTimeout(r, 700)); }
       const page = document.querySelector('#left [data-action="open-article"]'); if (page) { page.click(); await new Promise((r) => setTimeout(r, 1200)); } document.activeElement?.blur?.(); return Boolean(page);`],
   },
-  { id: 'documents', steps: [go('documents'), click('[data-action="doc-tab"][data-id="forms"]')] },
+  { id: 'documents', steps: [go('documents'), click('[data-action="doc-tab"][data-id="all"]')] },
+  { id: 'doc-template', steps: [go('documents'), click('[data-action="new-doc"]')], after: closeAll },
+  // A project's Documents & files: links to documents and pages kept elsewhere, and the project's own files.
+  { id: 'project-docs', steps: [go('project-docs')] },
+  { id: 'doc-link', steps: [go('project-docs'), click('[data-action="project-doc-link"]')], after: closeAll },
+  // The narrowest window (1100 px): the start page's header stays on one row, the menu labels on one line.
+  { id: 'start-narrow', check: true, width: 1100, steps: [click('[data-action="menubar-home"]')], back: true },
+  { id: 'shell-narrow', check: true, width: 1100, steps: [go('board')] },
   { id: 'calendar', steps: [go('calendar')] },
+  // ── pictures the guides, the tutorial document and the WQL guide place in their text
+  { id: 'examples', steps: [click('[data-action="menubar-home"]'), 'document.querySelector(\'[data-card="examples"]\')?.scrollIntoView({ block: "start" }); await new Promise((r) => setTimeout(r, 700)); return true;'], back: true },
+  { id: 'teams', steps: [go('teams')] },
+  { id: 'projects', steps: [go('projects')] },
+  { id: 'issue', steps: [openIssue('SHOP-9')] },
+  { id: 'issue-new', steps: [click('[data-action="new-issue"]')], after: closeAll },
+  { id: 'issue-comments', steps: [openIssue('SHOP-9'), click('[data-action="issue-tab"][data-id="comments"]')], after: click('[data-action="issue-tab"][data-id="details"]') },
+  { id: 'issue-links', steps: [openIssue('SHOP-9'), click('[data-action="issue-tab"][data-id="links"]')], after: click('[data-action="issue-tab"][data-id="details"]') },
+  { id: 'sprint-new', steps: [go('backlog'), click('[data-action="new-sprint"]')], after: closeAll },
+  { id: 'timeline', steps: [go('timeline')] },
+  { id: 'export', steps: [go('board'), click('[data-action="export-view"]')], after: closeAll },
+  { id: 'page-template', steps: [click('#left [data-action="open-workspace"]'), click('#left [data-action="add-page"]')], after: closeAll },
+  { id: 'search', steps: [search('결제')], after: search('') },
+  { id: 'notifications', steps: [go('notifications')] },
+  { id: 'doc-open', steps: [go('documents'), click('[data-action="doc-tab"][data-id="all"]'), 'const row = document.querySelector(\'#view [data-action="select-doc"]\'); if (!row) return false; row.click(); await new Promise((r) => setTimeout(r, 500)); const open = document.querySelector(\'#right [data-action="open-doc"]\'); if (!open) return false; open.click(); await new Promise((r) => setTimeout(r, 900)); return true;'], after: 'for (const el of [...document.querySelectorAll(\'[data-action="close-doc"]\')]) el.click(); await new Promise((r) => setTimeout(r, 400)); return true;' },
+  { id: 'bottom', steps: [go('board'), `const card = [...document.querySelectorAll('#view [data-card]')].find((el) => el.innerText.includes('SHOP-9')); if (!card) return false; card.click(); await new Promise((r) => setTimeout(r, 700)); return true;`, click('[data-action="bottom-tab"][data-id="comments"]')], after: click('[data-action="bottom-tab"][data-id="activity"]') },
+  { id: 'theme', steps: [click('[data-action="theme-menu"]')], after: closeAll },
+  { id: 'audit', steps: [go('audit')] },
+  { id: 'filters', steps: [go('filters')] },
+  // The query language: one picture per kind of query.
+  { id: 'wql-mine', steps: [query('assignee = currentUser() AND status != Done')] },
+  { id: 'wql-bugs', steps: [query('type = bug AND priority >= high')] },
+  { id: 'wql-text', steps: [query('text ~ 결제 ORDER BY updated DESC')] },
+  { id: 'wql-sprint', steps: [query('sprint = openSprints() ORDER BY rank ASC')] },
+  { id: 'wql-error', steps: [query('status = ')] },
   { id: 'files', steps: [click('[data-menu="file"]')], after: closeAll },
   { id: 'shortcuts', steps: [click('[data-action="shortcuts"]')], after: closeAll },
   // The tutorial's first step: from the start page, Start the tutorial, confirm, and the coach box shows.
@@ -199,6 +238,7 @@ try {
       // A picture of another example loads it first, and the shop example again afterwards.
       if (item.example) { await loadExample(lang, item.example); await openApp(lang); }
       try {
+        if (item.width) await cdp('Emulation.setDeviceMetricsOverride', { width: item.width, height: 800, deviceScaleFactor: 1, mobile: false });
         if (item.page) { await openApp(lang, item.page); await wait(1500); }
         else {
           for (const step of item.steps) ok = (await run(step)) !== false && ok;
@@ -207,6 +247,7 @@ try {
         await shoot(item.id, lang);
         made += 1;
         console.log(`  ${ok ? green('✔ SHOT') : red('✖ PART')}  ${lang}  ${item.id}`);
+        if (item.width) await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
         if (item.after) await run(item.after);
         if (item.back) await run(`const home = document.querySelector('[data-action="menubar-home"]'); if (home && !document.querySelector('#app').classList.contains('on-start')) {} else if (home) home.click(); await new Promise((r) => setTimeout(r, 800)); return true;`);
         // The tutorial replaced the workspace with its own copy of the example: load ours again.

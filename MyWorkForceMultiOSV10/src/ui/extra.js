@@ -1,6 +1,8 @@
+import { getLanguage } from '../i18n.js';
 import { FORMS, visibleDocuments } from '../domain/documents.js';
-import { canEditPage, expandPage, pagesIn, trashedPages } from '../domain/wiki.js';
-import { visibleSpaces } from '../domain/teams.js';
+import { canEditPage, canReadPage, expandPage, pagesIn, trashedPages } from '../domain/wiki.js';
+import { isTeamMember, visibleSpaces } from '../domain/teams.js';
+import { linkingProjects } from '../domain/links.js';
 import { CREATE_FIELDS, MODULES, WEEK_DAYS, calendarOf, moduleOn, planItems } from '../domain/services.js';
 import { renderMarkdown } from '../domain/markdown.js';
 import { avatar, backButton, badge, button, empty, esc, itemActions, foldBox, formatWhen, icon, L, nameOf, options, pageHead, person } from './bits.js';
@@ -218,6 +220,9 @@ export function knowledgeView(ctx) {
   if (space && ctx.ui.spaceId !== space.id) ctx.ui.spaceId = space.id;
   const pages = space ? pagesIn(ctx.ws, space.id, ctx.user?.id) : [];
   const shared = ctx.ui.shareToken ? (ctx.ws.articles || []).find((page) => page.shareToken === ctx.ui.shareToken && !page.trashed) : null;
+  // A page linked from a project the person takes part in, in a workspace they do not see: read only.
+  const linkedPage = !pages.some((page) => page.id === ctx.ui.articleId) ? linkedOnlyPage(ctx) : null;
+  if (linkedPage) return linkedPageView(ctx, linkedPage);
   const open = pages.find((page) => page.id === ctx.ui.articleId) || shared || null;
   if (!space) {
     return `<div class="ws-layout solo"><div class="ws-main"><div class="center-empty">${icon('layers')}<p>${L('작업 공간을 만들어 페이지를 모으세요.', 'Create a workspace to gather pages.')}</p><button type="button" class="button primary" data-action="ws-create-start">${icon('plus')}<span>${L('새 작업 공간', 'New workspace')}</span></button></div></div></div>`;
@@ -255,7 +260,27 @@ export function knowledgeView(ctx) {
   return `<div class="ws-layout solo"><div class="ws-main">${article}</div></div>`;
 }
 
-const WHERE = (space) => (space.scope === 'team' && space.teamId ? `team:${space.teamId}` : space.scope === 'project' && space.projectId ? `project:${space.projectId}` : '');
+/** The open page when the person reads it only through a project's link (not through its workspace). */
+function linkedOnlyPage(ctx) {
+  if (!ctx.ui.articleId) return null;
+  const page = (ctx.ws.articles || []).find((item) => item.id === ctx.ui.articleId);
+  if (!page || page.trashed) return null;
+  const space = (ctx.ws.spaces || []).find((item) => item.id === page.spaceId);
+  if (visibleSpaces(ctx.ws, ctx.user?.id).some((item) => item.id === space?.id)) return null;
+  return canReadPage(ctx.ws, page, ctx.user?.id) ? page : null;
+}
+
+function linkedPageView(ctx, page) {
+  const space = (ctx.ws.spaces || []).find((item) => item.id === page.spaceId);
+  return `<div class="ws-layout solo"><div class="ws-main"><article class="panel-card doc-page">
+    <nav class="doc-crumbs">${icon('link')}<span>${esc(space?.name || '')}</span><span class="crumb-sep">›</span><span>${esc(page.title)}</span></nav>
+    <p class="banner">${icon('eye')}<span>${esc(L('과제의 링크로 읽는 페이지입니다. 고치려면 이 작업 공간의 사람이어야 합니다.', 'You read this page through a project\'s link. To change it you must belong to its workspace.'))}</span></p>
+    <h1 class="doc-title">${esc(page.title)}</h1>
+    <div class="md doc-body reading" data-page="${esc(page.id)}">${expandIssueMacros(markMentions(renderMarkdown(expandPage(ctx.ws, page), page.attachments || []), ctx.ws.users), ctx, page)}</div>
+  </article></div></div>`;
+}
+
+const WHERE = (space) => (space.scope === 'team' && space.teamId ? `team:${space.teamId}` : '');
 
 /** The workspace shown on the Pages screen (when no page is open), if the signed-in person may see it. */
 export function openSpaceOf(ctx) {
@@ -284,16 +309,16 @@ function spaceInfoHtml(ctx) {
   const pages = pagesIn(ctx.ws, space.id, ctx.user?.id);
   const trash = trashedPages(ctx.ws, space.id, ctx.user?.id);
   const teams = (ctx.ws.teams || []);
-  const projects = (ctx.ws.projects || []).filter((item) => !item.archived);
+  // Projects do not own a workspace; the ones that link it are listed (their people may read it).
+  const linking = linkingProjects(ctx.ws, 'space', space.id);
   const where = WHERE(space);
-  const scopeName = { company: L('회사 전체', 'Whole company'), team: L('팀', 'Team'), project: L('과제', 'Project') }[space.scope || 'company'];
-  const whereText = space.scope === 'team' ? (teams.find((team) => team.id === space.teamId)?.name || '') : space.scope === 'project' ? (projects.find((item) => item.id === space.projectId)?.name || '') : L('모두 봅니다', 'Everyone');
+  const scopeName = { company: L('회사 전체', 'Whole company'), team: L('팀', 'Team') }[space.scope || 'company'] || L('회사 전체', 'Whole company');
+  const whereText = space.scope === 'team' ? (teams.find((team) => team.id === space.teamId)?.name || '') : L('모두 봅니다', 'Everyone');
   const row = (glyph, label, value) => `<div class="info-row">${icon(glyph)}<span>${esc(label)}</span><b>${value}</b></div>`;
   const latest = [...pages].sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))[0];
   const whereSelect = `<select data-space-field="where" data-id="${esc(space.id)}" aria-label="${esc(L('보는 사람', 'Who sees it'))}">
       <option value=""${where ? '' : ' selected'}>${esc(L('회사 전체 — 모두', 'Whole company — everyone'))}</option>
       ${teams.length ? `<optgroup label="${esc(L('팀 — 팀원만', 'A team — its members'))}">${teams.map((team) => `<option value="team:${esc(team.id)}"${where === `team:${team.id}` ? ' selected' : ''}>${esc(team.name)}</option>`).join('')}</optgroup>` : ''}
-      ${projects.length ? `<optgroup label="${esc(L('과제 — 과제 사람만', 'A project — its people'))}">${projects.map((item) => `<option value="project:${esc(item.id)}"${where === `project:${item.id}` ? ' selected' : ''}>${esc(item.key)} · ${esc(item.name)}</option>`).join('')}</optgroup>` : ''}
     </select>`;
   return `<div class="page-info space-info">
     <section data-fold="space-main"><h3>${icon('layers')}<span>${L('작업 공간', 'Workspace')}</span></h3>
@@ -305,6 +330,7 @@ function spaceInfoHtml(ctx) {
       ${row('idCard', L('키', 'Key'), esc(space.key))}
       ${row('user', L('만든 사람', 'Created by'), esc(person(ctx.ws, space.authorId)?.name || L('없음', 'None')))}
       ${row('book', L('페이지', 'Pages'), String(pages.length))}
+      ${row('folder', L('링크한 과제', 'Linked from'), linking.length ? linking.map((item) => esc(`${item.key} · ${item.name}`)).join('<br>') : esc(L('없음', 'None')))}
       ${row('clock', L('마지막 변경', 'Last change'), latest ? `${esc(formatWhen(latest.updated))}<small>${esc(latest.title)}</small>` : esc(L('없음', 'None')))}
     </section>
     <section data-fold="space-create"><h3>${icon('plus')}<span>${L('만들기', 'Create')}</span></h3>
@@ -406,78 +432,154 @@ function pageInfoHtml(ctx) {
 
 const SHARE = {
   private: ['나만', 'Only me'],
-  project: ['과제', 'Project'],
-  workspace: ['모두', 'Everyone'],
+  team: ['팀', 'Team'],
+  company: ['회사 전체', 'Company'],
 };
 
-/** The documents a person can open: shared ones (with the project or everyone) or their own. */
+/** How a document is shared, in words: "Team · Design" for a team. */
+function shareText(ctx, doc) {
+  const pair = SHARE[doc.visibility] || SHARE.private;
+  const team = doc.visibility === 'team' ? (ctx.ws.teams || []).find((item) => item.id === doc.teamId)?.name : '';
+  return team ? `${L(pair[0], pair[1])} · ${team}` : L(pair[0], pair[1]);
+}
+
+/** Where a document is linked: each project, and each issue (as its key). */
+export function linkedFrom(ws, kind, refId) {
+  const out = [];
+  for (const project of ws.projects || []) {
+    if ((project.docLinks || []).some((link) => link.kind === kind && link.refId === refId)) out.push({ project, issue: null });
+    for (const issue of project.issues || []) {
+      if ((issue.docLinks || []).some((link) => link.kind === kind && link.refId === refId)) out.push({ project, issue });
+    }
+  }
+  return out;
+}
+
+function linkedChips(ctx, kind, refId) {
+  const places = linkedFrom(ctx.ws, kind, refId);
+  if (!places.length) return `<span class="muted">${esc(L('링크한 과제 없음', 'Not linked from a project'))}</span>`;
+  return places.map(({ project, issue }) => issue
+    ? `<button type="button" class="chip link-chip" data-action="open-linked" data-project="${esc(project.id)}" data-issue="${esc(issue.id)}" title="${esc(issue.summary)}">${icon('issues')}${esc(issue.key)}</button>`
+    : `<button type="button" class="chip link-chip" data-action="open-linked" data-project="${esc(project.id)}" title="${esc(project.name)}">${icon('folder')}${esc(project.key)}</button>`).join('');
+}
+
+/**
+ * Where documents are kept, like the spaces of a wiki: everything one may open, one's own, the company's,
+ * and each team's (the teams the person belongs to; an administrator sees every team).
+ */
+export function docLocations(ctx) {
+  const me = ctx.user?.id;
+  const admin = isWorkspaceAdmin(ctx.user);
+  const teams = (ctx.ws.teams || []).filter((team) => admin || isTeamMember(team, me));
+  return [
+    { id: 'all', glyph: 'layers', label: L('전체', 'All') },
+    { id: 'mine', glyph: 'user', label: L('내 문서', 'Mine') },
+    { id: 'company', glyph: 'globe', label: L('회사', 'Company') },
+    ...teams.map((team) => ({ id: `team:${team.id}`, glyph: 'team', label: team.name, teamId: team.id })),
+  ];
+}
+
+/** The documents kept in one location that this person may open. */
 function documentRows(ctx, tab) {
   const find = screenFind(ctx);
-  const mine = (ctx.ws.documents || []).filter((doc) => doc.authorId === ctx.user?.id);
-  const shared = visibleDocuments(ctx.ws, ctx.user?.id, ctx.project?.id).filter((doc) => doc.visibility !== 'private');
-  return (tab === 'mine' ? mine : shared).filter((doc) => {
-    const form = FORMS.find((item) => item.id === doc.templateId);
+  const me = ctx.user?.id;
+  // Documents do not follow the open project: the same list shows whichever project is open.
+  const visible = visibleDocuments(ctx.ws, me);
+  const inPlace = (doc) => {
+    if (tab === 'mine') return doc.authorId === me;
+    if (tab === 'company') return doc.visibility === 'company';
+    if (tab.startsWith('team:')) return doc.visibility === 'team' && doc.teamId === tab.slice(5);
+    return true;
+  };
+  return visible.filter((doc) => {
+    if (!inPlace(doc)) return false;
+    const form = formOf(doc);
     const author = person(ctx.ws, doc.authorId)?.name || '';
-    if (!matchesText(find.q, doc.title, nameOf(form), author, doc.issueKey)) return false;
+    if (!matchesText(find.q, doc.title, nameOf(form), author)) return false;
     if (find.template && doc.templateId !== find.template) return false;
     if (find.share && doc.visibility !== find.share) return false;
     return true;
   });
 }
 
+/** A document's form; an uploaded file is a document of the form "File". */
+function formOf(doc) {
+  return FORMS.find((item) => item.id === doc.templateId) || (doc.templateId === 'file' ? { id: 'file', ko: '파일', en: 'File' } : null);
+}
+
+/** The window for a new document: the templates (forms) with a preview of the chosen one. */
+export function docTemplatePicker(ctx) {
+  const modal = ctx.ui.modal || {};
+  const pick = FORMS.some((item) => item.id === modal.pick) ? modal.pick : FORMS[0].id;
+  const chosen = FORMS.find((item) => item.id === pick);
+  const english = getLanguage() === 'en';
+  const place = docLocations(ctx).find((item) => item.id === modal.place);
+  const target = (ctx.ws.projects || []).find((item) => item.id === modal.linkProject);
+  const cards = FORMS.map((item) => `<button type="button" class="tpl-card${item.id === pick ? ' active' : ''}" data-action="doc-template-pick" data-id="${esc(item.id)}" data-text="${esc(`${item.ko} ${item.en}`.toLowerCase())}"><span class="tpl-icon">${icon(item.id === 'deliverable' ? 'spark' : 'file')}</span><span class="tpl-text"><b>${esc(nameOf(item))}</b></span></button>`).join('');
+  const where = [
+    place && place.id !== 'all' && place.id !== 'mine' ? L(`${place.label}에 공유해 만듭니다.`, `Made shared with ${place.label}.`) : L('나만 보는 문서로 만들어지고, 나중에 공유합니다.', 'Made private to you; share it later.'),
+    target ? L(`과제 ${target.key}의 '문서와 파일'에 링크됩니다.`, `Linked from ${target.key} (Documents & files).`) : '',
+  ].filter(Boolean).join(' ');
+  return `<div class="modal-back"><div class="modal template-picker doc-template-picker" role="dialog" aria-label="${esc(L('새 문서', 'New document'))}">
+    <h2>${icon('plus')}<span class="grow">${esc(L('새 문서 — 템플릿 고르기', 'New document — choose a template'))}</span><button type="button" class="icon-button popup-close" data-action="modal-cancel" aria-label="${esc(L('닫기', 'Close'))}">${icon('close')}</button></h2>
+    <div class="tpl-body">
+      <div class="tpl-list"><div class="tpl-cards">${cards}</div></div>
+      <div class="tpl-preview"><div class="tpl-preview-head"><b>${esc(nameOf(chosen))}</b><small>${esc(where)}</small></div><div class="md doc-body tpl-preview-body">${renderMarkdown(english ? chosen.bodyEn : chosen.bodyKo)}</div></div>
+    </div>
+    <div class="modal-foot"><button type="button" class="button" data-action="modal-cancel">${icon('close')}<span>${L('취소', 'Cancel')}</span></button><button type="button" class="button primary" data-action="use-form" data-id="${esc(pick)}">${icon('plus')}<span>${L('만들기', 'Create')}</span></button></div>
+  </div></div>`;
+}
+
 /**
- * Documents use the whole page. The list (shared / mine) is a list view; a document opens in a tab of its
- * own above the editor, and several open documents sit side by side as tabs with < > to move between them.
- * Title, form, author, issue and sharing are in the editor's own header, not in a side column.
+ * Documents is where documents are kept (a store, not a gallery of templates). The locations — all, mine,
+ * the company's, each team's — are tabs; "New document" asks for a template, "Upload a file" keeps a file
+ * as a document. A document opens in a tab of its own; < > move between open documents.
  */
 export function documentsView(ctx) {
-  const tab = ctx.ui.docTab || 'forms';
+  const places = docLocations(ctx);
+  const tab = places.some((item) => item.id === ctx.ui.docTab) ? ctx.ui.docTab : 'all';
   const all = ctx.ws.documents || [];
   const openIds = (ctx.ui.docTabs || []).filter((id) => all.some((doc) => doc.id === id));
   const active = openIds.includes(ctx.ui.docId) ? ctx.ui.docId : '';
-  const strip = docTabStrip(ctx, tab, openIds, active);
+  const strip = docTabStrip(ctx, tab, openIds, active, places);
   if (active) {
     const doc = all.find((item) => item.id === active);
     return `<div class="page doc-page doc-page-open">${strip}${documentEditor(ctx, doc)}</div>`;
   }
-  const find = screenFind(ctx);
   const docFacets = [
-    { id: 'template', label: L('양식', 'Form'), options: FORMS.map((item) => ({ id: item.id, label: nameOf(item) })) },
-    { id: 'share', label: L('공유', 'Share'), options: [{ id: 'private', label: L('나만', 'Only me') }, { id: 'project', label: L('과제', 'Project') }, { id: 'workspace', label: L('모두', 'Everyone') }] },
+    { id: 'template', label: L('양식', 'Form'), options: [...FORMS, { id: 'file', ko: '파일', en: 'File' }].map((item) => ({ id: item.id, label: nameOf(item) })) },
+    { id: 'share', label: L('공유', 'Share'), options: Object.entries(SHARE).map(([id, pair]) => ({ id, label: L(pair[0], pair[1]) })) },
   ];
-  let body;
-  if (tab === 'forms') {
-    const gallery = FORMS.filter((item) => matchesText(find.q, nameOf(item), item.id) && (!find.template || item.id === find.template)).map((item) => `<button type="button" class="panel-card form-card" data-action="use-form" data-id="${esc(item.id)}">${icon(item.id === 'deliverable' ? 'spark' : 'file')}<b>${esc(nameOf(item))}</b><small class="muted">${item.id === 'deliverable' ? esc(L('결과물을 등록하고 공유합니다.', 'Register a deliverable and share it.')) : esc(L('이 양식으로 문서 만들기', 'Start a document from this form'))}</small></button>`).join('');
-    body = `<p class="muted">${L('양식을 고르면 내 문서로 만들어지고 새 탭에서 열립니다. 공유하기 전에는 만든 사람만 봅니다.', 'A form becomes your document and opens in a new tab. Until you share it, only you can see it.')}</p><div class="card-grid form-grid">${gallery}</div>`;
-  } else {
-    const rows = documentRows(ctx, tab);
-    const share = (doc) => SHARE[doc.visibility] || SHARE.private;
-    const columns = [
-      { id: 'title', label: L('제목', 'Title'), width: 320, value: (doc) => doc.title || '', html: (doc) => `${icon('file')} <b>${esc(doc.title || L('(제목 없음)', '(untitled)'))}</b>` },
-      { id: 'form', label: L('양식', 'Form'), width: 140, value: (doc) => nameOf(FORMS.find((item) => item.id === doc.templateId)) || '' },
-      { id: 'author', label: L('작성자', 'Author'), width: 140, value: (doc) => person(ctx.ws, doc.authorId)?.name || '' },
-      { id: 'share', label: L('공유', 'Shared'), width: 110, value: (doc) => L(share(doc)[0], share(doc)[1]) },
-      { id: 'issue', label: L('이슈', 'Issue'), width: 110, value: (doc) => doc.issueKey || '' },
-      { id: 'files', label: L('첨부', 'Files'), width: 80, align: 'right', value: (doc) => (doc.attachments || []).length },
-      { id: 'updated', label: L('수정', 'Updated'), width: 170, value: (doc) => doc.updated || doc.created || '', html: (doc) => esc(formatWhen(doc.updated || doc.created || '')) },
-    ];
-    body = renderListView({
-      id: 'documents',
-      columns,
-      rows,
-      state: ctx.settings?.listViews?.documents || { sort: { col: 'updated', dir: 'desc' } },
-      empty: tab === 'mine' ? L('만든 문서가 없습니다. "양식"에서 만드세요.', 'You have no documents. Make one from Forms.') : L('공유된 문서가 없습니다.', 'Nothing is shared.'),
-      rowAttrs: (doc) => `data-action="select-doc" data-id="${esc(doc.id)}" data-open-doc="${esc(doc.id)}" title="${esc(L('눌러서 고르고, 두 번 눌러 열기', 'Click to choose, double-click to open'))}"`,
-      selected: (doc) => doc.id === ctx.ui.docSelected,
-    });
-  }
-  return `<div class="page doc-page">${strip}${finderBar(ctx, docFacets)}${body}</div>`;
+  const rows = documentRows(ctx, tab);
+  const columns = [
+    { id: 'title', label: L('제목', 'Title'), width: 320, value: (doc) => doc.title || '', html: (doc) => `${icon(doc.templateId === 'file' ? 'paperclip' : 'file')} <b>${esc(doc.title || L('(제목 없음)', '(untitled)'))}</b>` },
+    { id: 'form', label: L('양식', 'Form'), width: 140, value: (doc) => nameOf(formOf(doc)) || '' },
+    { id: 'author', label: L('작성자', 'Author'), width: 140, value: (doc) => person(ctx.ws, doc.authorId)?.name || '' },
+    { id: 'share', label: L('공유', 'Shared'), width: 140, value: (doc) => shareText(ctx, doc) },
+    { id: 'linked', label: L('링크한 곳', 'Linked from'), width: 140, value: (doc) => linkedFrom(ctx.ws, 'doc', doc.id).map(({ project, issue }) => issue ? issue.key : project.key).join(', ') },
+    { id: 'files', label: L('첨부', 'Files'), width: 80, align: 'right', value: (doc) => (doc.attachments || []).length },
+    { id: 'updated', label: L('수정', 'Updated'), width: 170, value: (doc) => doc.updated || doc.created || '', html: (doc) => esc(formatWhen(doc.updated || doc.created || '')) },
+  ];
+  const place = places.find((item) => item.id === tab);
+  const lead = `<div class="doc-store-head"><p class="muted grow">${esc(tab === 'all' ? L('열 수 있는 모든 문서입니다. 문서는 과제와 따로 보관되고, 과제와 이슈에는 링크로 붙습니다.', 'Every document you may open. Documents are kept apart from projects; projects and issues link them.') : tab === 'mine' ? L('내가 만든 문서입니다. 공유하기 전에는 나만 봅니다.', 'Documents you made. Until you share them, only you see them.') : L(`${place?.label || ''}에 공유된 문서입니다.`, `Documents shared with ${place?.label || ''}.`))}</p>
+    <button type="button" class="button primary" data-action="new-doc">${icon('plus')}<span>${L('새 문서', 'New document')}</span></button>
+    <button type="button" class="button" data-action="upload-doc">${icon('paperclip')}<span>${L('파일 올리기', 'Upload a file')}</span></button></div>`;
+  const body = renderListView({
+    id: 'documents',
+    columns,
+    rows,
+    state: ctx.settings?.listViews?.documents || { sort: { col: 'updated', dir: 'desc' } },
+    empty: tab === 'mine' ? L('만든 문서가 없습니다. "새 문서"로 만드세요.', 'You have no documents. Make one with New document.') : L('이곳에 보관된 문서가 없습니다.', 'No document is kept here.'),
+    rowAttrs: (doc) => `data-action="select-doc" data-id="${esc(doc.id)}" data-open-doc="${esc(doc.id)}" title="${esc(L('눌러서 고르고, 두 번 눌러 열기', 'Click to choose, double-click to open'))}"`,
+    selected: (doc) => doc.id === ctx.ui.docSelected,
+  });
+  return `<div class="page doc-page">${strip}${lead}${finderBar(ctx, docFacets)}${body}</div>`;
 }
 
-/** The tab row: the three lists, then one tab per open document; < > on the right move between them. */
-function docTabStrip(ctx, tab, openIds, active) {
-  const lists = [['shared', 'globe', L('공유', 'Shared')], ['mine', 'user', L('내 문서', 'Mine')], ['forms', 'file', L('양식', 'Forms')]]
-    .map(([id, glyph, label]) => `<button type="button" class="tab doc-list-tab${!active && tab === id ? ' active' : ''}" data-action="doc-tab" data-id="${id}">${icon(glyph)}<span>${label}</span></button>`).join('');
+/** The tab row: the locations, then one tab per open document; < > on the right move between them. */
+function docTabStrip(ctx, tab, openIds, active, places = docLocations(ctx)) {
+  const lists = places
+    .map((place) => `<button type="button" class="tab doc-list-tab${!active && tab === place.id ? ' active' : ''}" data-action="doc-tab" data-id="${esc(place.id)}" title="${esc(place.label)}">${icon(place.glyph)}<span>${esc(place.label)}</span></button>`).join('');
   const docs = openIds.map((id) => {
     const doc = (ctx.ws.documents || []).find((item) => item.id === id);
     return `<span class="tab doc-tab${id === active ? ' active' : ''}" role="tab" aria-selected="${id === active ? 'true' : 'false'}"><button type="button" class="doc-tab-open" data-action="open-doc" data-id="${esc(id)}" title="${esc(doc.title || '')}">${icon('file')}<span>${esc(doc.title || L('(제목 없음)', '(untitled)'))}</span></button><button type="button" class="doc-tab-close" data-action="close-doc" data-id="${esc(id)}" title="${esc(L('탭 닫기', 'Close the tab'))}" aria-label="${esc(L('탭 닫기', 'Close the tab'))}">${icon('close')}</button></span>`;
@@ -499,12 +601,12 @@ export function documentPreview(ctx) {
   const doc = (ctx.ws.documents || []).find((item) => item.id === ctx.ui.docSelected);
   if (!doc) return empty(L('목록에서 문서를 고르면 여기에 나옵니다. 두 번 누르면 엽니다.', 'Choose a document in the list to see it here. Double-click to open it.'));
   const form = nameOf(FORMS.find((item) => item.id === doc.templateId)) || '';
-  const share = SHARE[doc.visibility] || SHARE.private;
+  const linked = linkedFrom(ctx.ws, 'doc', doc.id).map(({ project, issue }) => issue ? issue.key : project.key).join(', ');
   const rows = [
     ['file', L('양식', 'Form'), form],
     ['user', L('작성자', 'Author'), person(ctx.ws, doc.authorId)?.name || ''],
-    ['globe', L('공유', 'Shared'), L(share[0], share[1])],
-    ['link', L('이슈', 'Issue'), doc.issueKey || '—'],
+    ['globe', L('공유', 'Shared'), shareText(ctx, doc)],
+    ['link', L('링크한 곳', 'Linked from'), linked || '—'],
     ['clock', L('수정', 'Updated'), formatWhen(doc.updated || doc.created || '')],
     ['paperclip', L('첨부', 'Files'), String((doc.attachments || []).length)],
   ].map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${esc(label)}</span></dt><dd>${esc(value)}</dd>`).join('');
@@ -521,12 +623,17 @@ function documentEditor(ctx, open) {
   const owner = open.authorId === ctx.user?.id;
   const form = nameOf(FORMS.find((item) => item.id === open.templateId)) || '';
   const author = person(ctx.ws, open.authorId)?.name || '';
-  const shareButtons = ['private', 'project', 'workspace'].map((id) => {
+  // Only me / a team / the whole company. A team is one the author belongs to (an administrator: any).
+  const myTeams = (ctx.ws.teams || []).filter((team) => isTeamMember(team, ctx.user?.id) || isWorkspaceAdmin(ctx.user));
+  const shareButtons = Object.keys(SHARE).map((id) => {
     const pair = SHARE[id];
-    const glyph = id === 'private' ? 'lock' : id === 'project' ? 'people' : 'globe';
-    const disabled = !owner || (id === 'project' && !open.projectId) ? 'disabled' : '';
+    const glyph = id === 'private' ? 'lock' : id === 'team' ? 'team' : 'globe';
+    const disabled = !owner || (id === 'team' && !myTeams.length) ? 'disabled' : '';
     return `<button type="button" class="small-button${open.visibility === id ? ' primary' : ''}" data-action="share-doc" data-id="${esc(open.id)}" data-visibility="${id}" ${disabled}>${icon(glyph)}<span>${esc(L(pair[0], pair[1]))}</span></button>`;
   }).join('');
+  const teamPick = open.visibility === 'team' && owner
+    ? `<select class="doc-team" data-doc-team="${esc(open.id)}" aria-label="${esc(L('공유할 팀', 'Team to share with'))}">${myTeams.map((team) => `<option value="${esc(team.id)}"${team.id === open.teamId ? ' selected' : ''}>${esc(team.name)}</option>`).join('')}</select>`
+    : (open.visibility === 'team' ? `<span class="chip">${icon('team')}${esc((ctx.ws.teams || []).find((team) => team.id === open.teamId)?.name || '')}</span>` : '');
   const exportButtons = [['html', 'download', 'HTML'], ['doc', 'file', L('워드', 'Word')], ['pdf', 'printer', 'PDF'], ['md', 'file', 'Markdown']]
     .map(([format, glyph, label]) => `<button type="button" class="small-button" data-action="export-doc" data-id="${esc(open.id)}" data-format="${format}">${icon(glyph)}<span>${label}</span></button>`).join('');
   const files = (open.attachments || []).map((file) => `<span class="doc-file">${icon('paperclip')}<a class="file-link" href="${esc(file.data || '')}" data-file="${esc(file.id)}" data-name="${esc(file.name)}" download="${esc(file.name)}">${esc(file.name)}</a>${owner ? `<button type="button" class="icon-button" data-action="remove-doc-file" data-id="${esc(open.id)}" data-file="${esc(file.id)}" title="${esc(L('첨부 지우기', 'Remove'))}">${icon('trash')}</button>` : ''}</span>`).join('');
@@ -543,8 +650,8 @@ function documentEditor(ctx, open) {
         <span class="chip">${icon('file')}${esc(form)}</span>
         <span class="chip">${icon('user')}${esc(author)}</span>
         <span class="muted">${icon('clock')}${esc(formatWhen(open.updated || open.created || ''))}</span>
-        <label class="doc-issue">${icon('link')}<span>${L('이슈', 'Issue')}</span><input id="doc-issue" data-doc="issueKey" value="${esc(open.issueKey || '')}" placeholder="${esc(L('이슈 키', 'Issue key'))}" ${owner ? '' : 'readonly'}></label>
-        <span class="doc-share">${shareButtons}</span>
+        <span class="doc-linked" title="${esc(L('이 문서를 링크한 과제와 이슈 (과제의 문서와 파일 화면에서 링크합니다)', 'Projects and issues that link this document (link it from a project\'s Documents & files screen)'))}">${icon('link')}${linkedChips(ctx, 'doc', open.id)}</span>
+        <span class="doc-share">${shareButtons}${teamPick}</span>
         <span class="grow"></span>
         <button type="button" class="small-button" data-action="print" title="${esc(L('인쇄 (Ctrl+P)', 'Print (Ctrl+P)'))}">${icon('printer')}<span>${L('인쇄', 'Print')}</span></button>
         <span class="doc-export">${exportButtons}</span>
@@ -631,6 +738,8 @@ export function mailSettings(ctx) {
 }
 
 export function extensionsView(ctx) {
+  // Modules, tokens, web hooks and sign-in providers are the company's: the administrator's screen.
+  if (!isWorkspaceAdmin(ctx.user)) return `<div class="page">${pageHead(L('확장', 'Extensions'), '', 'extensions')}<p>${L('관리자 계정으로 로그인해야 합니다.', 'Sign in with the administrator account.')}</p></div>`;
   const find = screenFind(ctx);
   const modules = MODULES.filter((item) => {
     if (!matchesText(find.q, nameOf(item), item.id)) return false;

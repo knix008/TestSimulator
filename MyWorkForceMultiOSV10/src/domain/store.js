@@ -329,16 +329,18 @@ export function canDeleteProject(ws, project, actorId) {
   return Boolean(project) && isWorkspaceAdmin(actor);
 }
 
-/** Deletes a project and what belongs only to it. A project with sub-projects is refused. */
+/**
+ * Deletes a project and what belongs only to it (its issues, files, approvals and links). Documents and pages
+ * are managed apart from projects, so they stay: only the project's links to them go. A project with
+ * sub-projects is refused.
+ */
 export function deleteProject(ws, projectId, actorId) {
   const project = mustProject(ws, projectId);
   if (!canDeleteProject(ws, project, actorId)) throw new Error('permission');
   if ((ws.projects || []).some((item) => item.parentId === project.id)) throw new Error('project-has-children');
   ws.projects = ws.projects.filter((item) => item.id !== project.id);
   const mine = (item) => item?.projectId === project.id;
-  for (const key of ['documents', 'articles', 'approvals']) {
-    if (Array.isArray(ws[key])) ws[key] = ws[key].filter((item) => !mine(item));
-  }
+  if (Array.isArray(ws.approvals)) ws.approvals = ws.approvals.filter((item) => !mine(item));
   if (Array.isArray(ws.notices)) ws.notices = ws.notices.filter((item) => !(item.scope === 'project' && item.targetId === project.id) && !mine(item));
   if (ws.activeProjectId === project.id) ws.activeProjectId = ws.projects.find((item) => !item.archived)?.id || ws.projects[0]?.id || null;
   return project;
