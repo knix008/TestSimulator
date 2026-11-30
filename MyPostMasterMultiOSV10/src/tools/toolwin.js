@@ -146,7 +146,7 @@ function exportBody() {
   s.format ??= 'v2.1';
   const isCol = s.what.startsWith('col:');
   const html = `<div class="tw-rows">${row('exportFile', t('export.what'), sel('what', [...data.collections.map((c) => [`col:${c.id}`, `${t('tabkind.collection')}: ${c.name}`, 'collection']), ['env:globals', t('env.globals'), 'globals'], ...data.environments.map((e) => [`env:${e.id}`, `${t('tabkind.environment')}: ${e.name}`, 'environment']), ['dump', t('export.dump'), 'database']], s.what))}
-    ${isCol ? row('code', t('export.format'), sel('format', [['v2.1', 'Postman Collection v2.1'], ['v2.0', 'Postman Collection v2.0'], ['openapi3', 'OpenAPI 3.0 (YAML)'], ['openapi3json', 'OpenAPI 3.0 (JSON)'], ['openapi31', 'OpenAPI 3.1 (YAML)'], ['curl', t('export.curlScript')], ['har', 'HAR 1.2']], s.format)) : ''}
+    ${isCol ? row('code', t('export.format'), sel('format', [['v2.1', 'Collection v2.1'], ['v2.0', 'Collection v2.0'], ['openapi3', 'OpenAPI 3.0 (YAML)'], ['openapi3json', 'OpenAPI 3.0 (JSON)'], ['openapi31', 'OpenAPI 3.1 (YAML)'], ['curl', t('export.curlScript')], ['har', 'HAR 1.2']], s.format)) : ''}
     ${!isCol ? `<p class="muted small">${esc(t(s.what === 'dump' ? 'export.dumpHint' : 'export.envHint'))}</p>` : ''}
     ${s.what.startsWith('env:') || s.what === 'dump' ? check('withCurrent', t('export.withCurrent'), s.withCurrent) : ''}</div>${errorLine()}${status()}`;
   const foot = `<span class="grow"></span>${ctx.button('close', t('common.close'), 'close')}${btn('exp-copy', t('export.copy'), 'copy')}${btn('exp-run', t('export.save'), 'save', 'primary')}`;

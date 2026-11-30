@@ -1,4 +1,4 @@
-// A saved example (Postman "Example"): its name, the request it was made from, and the response — status code,
+// A saved example: its name, the request it was made from, and the response — status code,
 // headers and body — all editable; mock servers answer with it.
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';

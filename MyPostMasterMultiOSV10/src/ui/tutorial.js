@@ -25,8 +25,8 @@ const ko = () => getLanguage() !== 'en';
 
 export const CHAPTERS = ['start', 'request', 'response', 'organize', 'tools', 'finish'];
 
-/** The tour's own request: POST to Postman Echo with a query, a header, a JSON body and a test. */
-const TOUR_URL = 'https://postman-echo.com/post?hello=world';
+/** The tour's own request: POST to httpbin with a query, a header, a JSON body and a test. */
+const TOUR_URL = 'https://httpbin.org/post?hello=world';
 const TOUR_TEST = [
   'pm.test("Status code is 200", function () {',
   '    pm.response.to.have.status(200);',
@@ -57,7 +57,7 @@ async function tourRequest(a, part = null) {
 
 /** An example response for the tour's request (the tour sends nothing: it works offline and changes no history). */
 function exampleResult(tab) {
-  const body = JSON.stringify({ args: { hello: 'world' }, data: { name: 'MyPostMaster', id: 407 }, headers: { host: 'postman-echo.com', 'content-type': 'application/json', 'x-tutorial': 'MyPostMaster' }, json: { name: 'MyPostMaster', id: 407 }, url: TOUR_URL }, null, 2);
+  const body = JSON.stringify({ args: { hello: 'world' }, data: { name: 'MyPostMaster', id: 407 }, headers: { host: 'httpbin.org', 'content-type': 'application/json', 'x-tutorial': 'MyPostMaster' }, json: { name: 'MyPostMaster', id: 407 }, url: TOUR_URL }, null, 2);
   const bytes = new TextEncoder().encode(body);
   const headers = [['Date', new Date().toUTCString()], ['Content-Type', 'application/json; charset=utf-8'], ['Content-Length', String(bytes.length)], ['Connection', 'keep-alive'], ['ETag', 'W/"1b4-tutorial"']];
   const timings = { dns: 4, tcp: 18, tls: 31, request: 1, firstByte: 142, download: 3, total: 199 };

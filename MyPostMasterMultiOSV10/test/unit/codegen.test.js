@@ -45,7 +45,7 @@ const CASES = [
 
 // ---------- static generation ----------
 
-test('LANGUAGES lists every Postman target with valid metadata', () => {
+test('LANGUAGES lists every target with valid metadata', () => {
   const ids = LANGUAGES.map((l) => l.id);
   assert.equal(new Set(ids).size, ids.length);
   const want = { c: ['libcurl'], csharp: ['httpclient', 'restsharp'], curl: ['curl'], dart: ['http', 'dio'], go: ['native'], http: ['http'], java: ['okhttp', 'unirest'],

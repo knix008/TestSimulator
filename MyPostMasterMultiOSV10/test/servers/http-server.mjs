@@ -1,4 +1,4 @@
-// HTTP test server modelled on postman-echo / httpbin, plus a WebSocket echo (/ws), a fake OAuth 2 server,
+// HTTP test server modelled on httpbin, plus a WebSocket echo (/ws), a fake OAuth 2 server,
 // GraphQL (/graphql) and a gRPC-Web proxy (POST application/grpc-web* → the gRPC test server).
 import crypto from 'node:crypto';
 import http from 'node:http';

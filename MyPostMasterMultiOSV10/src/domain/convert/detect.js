@@ -1,7 +1,7 @@
 // Format detection for the importer.
 import YAML from 'yaml';
 import { isObj } from './util.js';
-import { postmanVersion } from './postman.js';
+import { collectionVersion } from './collection.js';
 import { isCurl } from './curl.js';
 import { isWsdl } from './wsdl.js';
 import { isGraphqlSdl } from './graphql.js';
@@ -32,12 +32,12 @@ export function classifyObject(o) {
   if (Array.isArray(o.resources) && o.resources.some((r) => r && r._type === 'workspace')) return { format: 'insomnia', version: '4', confidence: 0.8 };
   if (isObj(o.log) && Array.isArray(o.log.entries)) return { format: 'har', version: o.log.version || '1.2', confidence: 1 };
   if (o.__schema || (isObj(o.data) && o.data.__schema)) return { format: 'graphql', version: 'introspection', confidence: 1 };
-  if (o.version === 1 && (Array.isArray(o.collections) || Array.isArray(o.environments))) return { format: 'postman-dump', version: '1', confidence: 1 };
-  if (o._postman_variable_scope === 'globals') return { format: 'postman-globals', confidence: 1 };
-  if (o._postman_variable_scope === 'environment') return { format: 'postman-environment', confidence: 1 };
-  const pv = postmanVersion(o);
-  if (pv) return { format: 'postman-collection', version: pv, confidence: o.info?.schema ? 1 : 0.8 };
-  if (Array.isArray(o.values) && typeof o.name === 'string') return { format: o.name === 'Globals' ? 'postman-globals' : 'postman-environment', confidence: 0.7 };
+  if (o.version === 1 && (Array.isArray(o.collections) || Array.isArray(o.environments))) return { format: 'dump', version: '1', confidence: 1 };
+  if (o._postman_variable_scope === 'globals') return { format: 'globals', confidence: 1 };
+  if (o._postman_variable_scope === 'environment') return { format: 'environment', confidence: 1 };
+  const pv = collectionVersion(o);
+  if (pv) return { format: 'collection', version: pv, confidence: o.info?.schema ? 1 : 0.8 };
+  if (Array.isArray(o.values) && typeof o.name === 'string') return { format: o.name === 'Globals' ? 'globals' : 'environment', confidence: 0.7 };
   return null;
 }
 

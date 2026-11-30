@@ -1,4 +1,4 @@
-// The left panel, Postman's sidebar: a rail of sections — Collections (tree of folders, requests and saved
+// The left panel: a rail of sections — Collections (tree of folders, requests and saved
 // examples, drag and drop to move), Environments (globals and environments, the active one marked), History (by day),
 // APIs (definitions), Mock servers, Monitors, Captures — and the list of the chosen one with a filter and "+".
 import { icon } from '../icons.js';
@@ -14,7 +14,7 @@ export function methodBadge(item) {
   const p = protocolOf(item);
   if (p !== 'http' && p !== 'graphql') return `<span class="mbadge proto p-${p}">${PROTOCOL_BADGE[p]}</span>`;
   const m = item.request?.method ?? 'GET';
-  return `<span class="mbadge ${methodClass(m)} ${p === 'graphql' ? 'gql' : ''}">${esc(p === 'graphql' ? 'GQL' : m.length > 6 ? m.slice(0, 5) : m)}</span>`;
+  return `<span class="mbadge ${methodClass(m)} ${p === 'graphql' ? 'm-gql' : ''}">${esc(p === 'graphql' ? 'GQL' : m.length > 6 ? m.slice(0, 5) : m)}</span>`;
 }
 
 export function createSidebar(app) {

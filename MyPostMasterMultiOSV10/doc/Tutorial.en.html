@@ -50,12 +50,12 @@
 node test/servers/run.mjs     # the test server (= npm run test:servers)</code></pre>
 <p>The server picks free ports and prints their addresses as one JSON line.</p>
 <pre class="code"><code class="lang-json">{&quot;http&quot;:&quot;http://127.0.0.1:55414&quot;,&quot;ws&quot;:&quot;ws://127.0.0.1:55414/ws&quot;,&quot;graphql&quot;:&quot;http://127.0.0.1:55414/graphql&quot;,&quot;socketio&quot;:&quot;http://127.0.0.1:55420&quot;, ...}</code></pre>
-<p>Wherever this tutorial says <code>http://127.0.0.1:PORT</code>, use the <code>&quot;http&quot;</code> address; for the WebSocket use the <code>&quot;ws&quot;</code> address. Ctrl+C stops the server. Instead of the test server you can use the public server of the sample collections (Postman Echo: <code>https://postman-echo.com</code>), which has the same paths <code>/get</code>, <code>/post</code>, <code>/headers</code>.</p>
+<p>Wherever this tutorial says <code>http://127.0.0.1:PORT</code>, use the <code>&quot;http&quot;</code> address; for the WebSocket use the <code>&quot;ws&quot;</code> address. Ctrl+C stops the server. Instead of the test server you can use the public server of the sample collections (HTTP echo: <code>https://httpbin.org</code>), which has the same paths <code>/get</code>, <code>/post</code>, <code>/headers</code>.</p>
 <p>Start the app in another terminal.</p>
 <pre class="code"><code class="lang-bash">npm start       # the desktop app
 npm run dev     # or the web build (open it in a browser)</code></pre>
 <p><img alt="The start page" src="images/en/tutorial-start.webp" loading="lazy"></p>
-<p>The start page opens. The Get started card has New request, New collection, New environment and Import; the Sample collections card has the sample collections (Postman Echo, JSONPlaceholder, GraphQL, real-time protocols).</p>
+<p>The start page opens. The Get started card has New request, New collection, New environment and Import; the Sample collections card has the sample collections (HTTP echo, JSONPlaceholder, GraphQL, real-time protocols).</p>
 <h2 id="1-your-first-request">1. Your first request</h2>
 <ol>
 <li>Press <b>New request</b> (Ctrl+T) on the Get started card or the toolbar.</li>
@@ -80,7 +80,7 @@ npm run dev     # or the web build (open it in a browser)</code></pre>
 <li>Send: the server returns the headers it received, <code>x-tutorial</code> among them.</li>
 </ol>
 <p><img alt="The Headers part" src="images/en/tutorial-headers.webp" loading="lazy"></p>
-<p>Show auto-generated headers lists the headers the app adds (User-Agent, Accept, Postman-Token …); untick one to leave it out.</p>
+<p>Show auto-generated headers lists the headers the app adds (User-Agent, Accept, X-Request-Token …); untick one to leave it out.</p>
 <h2 id="4-sending-a-json-body">4. Sending a JSON body</h2>
 <ol>
 <li>Change the method to <b>POST</b> and the URL to <code>http://127.0.0.1:PORT/post</code>.</li>
@@ -192,11 +192,11 @@ pm.test(&quot;Response time below 500 ms&quot;, function () {
 <h2 id="12-export">12. Export</h2>
 <ol>
 <li>Press <b>Export…</b> on the toolbar.</li>
-<li>Under Export choose the collection <code>Local test server</code> and under Format Postman v2.1 (OpenAPI 3.0 and 3.1, a cURL shell script and HAR work too).</li>
+<li>Under Export choose the collection <code>Local test server</code> and under Format collection v2.1 (OpenAPI 3.0 and 3.1, a cURL shell script and HAR work too).</li>
 <li>Press <b>Save to file</b> or <b>Copy to clipboard</b>.</li>
 </ol>
 <p><img alt="The Export window" src="images/en/tutorial-export.webp" loading="lazy"></p>
-<p>Environments are exported from the same window in the Postman environment format. Only initial values go out unless Export current values is on. All data (dump) exports every collection, environment and the globals in one file. Exported files are read back with Import… (Ctrl+O) in Postman or another MyPostMaster.</p>
+<p>Environments are exported from the same window in the environment file format. Only initial values go out unless Export current values is on. All data (dump) exports every collection, environment and the globals in one file. Exported files are read back with Import… (Ctrl+O) in another MyPostMaster or any tool that reads the format.</p>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li>Try Bearer, Basic and OAuth 2.0 (Get New Access Token) in the Authorization part. The test server has <code>/bearer</code>, <code>/basic-auth/:u/:p</code> and an OAuth 2.0 token endpoint (<code>/oauth2/token</code>, client / secret).</li>
@@ -206,15 +206,15 @@ pm.test(&quot;Response time below 500 ms&quot;, function () {
 <h2 id="tour">The tour in the program</h2>
 <p class="muted">The steps the tour shows in the program (Help › Tutorial, Shift+F1).</p>
 <h3 id="tour-start">Start page</h3>
-<div class="step"><b>1. MyPostMaster</b><p>An API client like Postman: send HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, organize them in collections and environments, test them with scripts and run them all with the Runner. This tour moves the real window and sends nothing.</p><img src="images/en/tour-welcome.webp" alt="MyPostMaster" loading="lazy"></div>
+<div class="step"><b>1. MyPostMaster</b><p>A tool to build, send and test APIs: send HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, organize them in collections and environments, test them with scripts and run them all with the Runner. This tour moves the real window and sends nothing.</p><img src="images/en/tour-welcome.webp" alt="MyPostMaster" loading="lazy"></div>
 <div class="step"><b>2. Get started</b><p>Start a new request, a GraphQL, WebSocket, gRPC or MQTT request, a new collection, a new environment or an import right here. File › Start page brings this page back at any time.</p><img src="images/en/tour-actions.webp" alt="Get started" loading="lazy"></div>
-<div class="step"><b>3. Sample collections</b><p>Postman Echo, JSONPlaceholder (CRUD with chained variables), GraphQL and the real-time protocols. A click adds one to the collections on the left. They use public test services and need the internet.</p><img src="images/en/tour-samples.webp" alt="Sample collections" loading="lazy"></div>
+<div class="step"><b>3. Sample collections</b><p>HTTP echo, JSONPlaceholder (CRUD with chained variables), GraphQL, the real-time protocols, test scripts, CSV data and performance tests. A click adds one to the collections on the left. They use public test services and need the internet.</p><img src="images/en/tour-samples.webp" alt="Sample collections" loading="lazy"></div>
 <div class="step"><b>4. Tools</b><p>The Collection Runner, performance tests, environments, cookies, the vault, certificates, proxy, request capture, mock servers, monitors and utilities such as JWT, encoder and hash. Every tool is on the toolbar too.</p><img src="images/en/tour-toolsCard.webp" alt="Tools" loading="lazy"></div>
 <h3 id="tour-request">Building a request</h3>
 <div class="step"><b>5. New request</b><p>New request (Ctrl+T) on the toolbar opens an HTTP request tab. Its ▾ offers a GraphQL request, WebSocket, Socket.IO, Server-Sent Events, MQTT, gRPC and a new collection, environment, workspace, API, mock server, monitor or flow.</p><img src="images/en/tour-newRequest.webp" alt="New request" loading="lazy"></div>
 <div class="step"><b>6. Method and URL</b><p>Pick the method on the left (GET … PROPFIND, or Custom…) and type the URL. {{variables}} are green when defined and red when not; typing {{ lists them. Pasting a cURL command turns it into the whole request.</p><img src="images/en/tour-urlBar.webp" alt="Method and URL" loading="lazy"></div>
 <div class="step"><b>7. Params</b><p>The Query params table and the URL stay in sync: change one and the other follows. Segments like :id appear under Path variables. Tick a row on or off, or use Bulk edit for key:value lines.</p><img src="images/en/tour-params.webp" alt="Params" loading="lazy"></div>
-<div class="step"><b>8. Headers</b><p>The headers to send; typing a key suggests common names. Show auto-generated headers lists what the app adds (User-Agent, Accept, Postman-Token …); untick one to leave it out.</p><img src="images/en/tour-headers.webp" alt="Headers" loading="lazy"></div>
+<div class="step"><b>8. Headers</b><p>The headers to send; typing a key suggests common names. Show auto-generated headers lists what the app adds (User-Agent, Accept, X-Request-Token …); untick one to leave it out.</p><img src="images/en/tour-headers.webp" alt="Headers" loading="lazy"></div>
 <div class="step"><b>9. Body</b><p>Choose none, form-data (text and files), x-www-form-urlencoded, raw (JSON, XML, HTML, JavaScript, text), binary or GraphQL. Beautify lays out JSON and XML.</p><img src="images/en/tour-body.webp" alt="Body" loading="lazy"></div>
 <div class="step"><b>10. Authorization</b><p>Inherit auth from parent, No Auth, API Key, Bearer, JWT, Basic, Digest, OAuth 1.0, OAuth 2.0, Hawk, AWS Signature, NTLM, Akamai EdgeGrid and ASAP. For OAuth 2.0, Get New Access Token runs the authorization flow.</p><img src="images/en/tour-auth.webp" alt="Authorization" loading="lazy"></div>
 <div class="step"><b>11. Scripts</b><p>The Pre-request script sets variables and headers; the Post-response (Tests) script checks the response with pm.test. A click on a snippet on the right inserts its code. This request has two tests.</p><img src="images/en/tour-scripts.webp" alt="Scripts" loading="lazy"></div>

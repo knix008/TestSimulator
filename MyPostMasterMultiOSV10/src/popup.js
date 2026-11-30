@@ -13,6 +13,8 @@ import { PALETTE_IDS } from './editor/palettes.js';
 import { renderTool, resetTool, TOOL_KINDS, toolHostMessage } from './tools/toolwin.js';
 import './app.css';
 import './tools/tools.css';
+// the tool windows use the views' styles (tables, headings, tool layouts): without them nothing lined up
+import './views/views.css';
 import './print/print.css';
 import { fitPreview, layoutPreview, MARGINS, normalizePrint, PAPERS, pageAtTop, pageCss, parseRanges, rangesText, sheetOf, showPage } from './print/printwin.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
@@ -374,14 +376,15 @@ function settingsBackground() {
     row('layers', t('settings.bgKind'), segmented('backgroundKind', BACKGROUND_KINDS.map((k) => [k, t(`bgKind.${k}`)]), s().backgroundKind), t('settings.bgKind'), 'full'),
     row('sparkles', t('settings.animation'), select('data-select', 'animation', ANIMATIONS.map((a) => [a, t(`animation.${a}`)]), s().animation, t('settings.animation'), 'data-icon-prefix="anim"')
       + button('shuffle-background', t('action.shuffleBackground'), 'dice', 'small'), t('settings.animation'), 'full'),
-    row('speed', t('settings.animationSpeed'), numberField('animationSpeed', s().animationSpeed, 0, 100, 1, '', t('settings.animationSpeed'))),
+    // the speed and the opacity on one line (both are 0–100 %)
+    row('speed', t('settings.animationSpeed'), numberField('animationSpeed', s().animationSpeed, 0, 100, 1, '%', t('settings.animationSpeed'))
+      + `<span class="inline-field">${icon('opacity')}<span>${escapeHtml(t('settings.bgOpacity'))}</span>${numberField('backgroundOpacity', s().backgroundOpacity, 0, 100, 5, '%', t('settings.bgOpacity'))}</span>`, t('settings.animationSpeed'), 'full'),
     toggle('animationRandom', t('settings.bgRandom'), 'dice'),
     row('clock', t('settings.bgInterval'), select('data-select', 'animationInterval', ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]), s().animationInterval, t('settings.bgInterval'))),
     toggle('animationOnStartOnly', t('settings.animationOnStartOnly'), 'home'),
     row('imageBg', t('settings.bgImage'), `<span class="path" id="bg-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
       ${button('choose-background', t('settings.bgChoose'), 'folder', 'small')}
       ${button('clear-background', t('settings.bgClear'), 'imageClear', 'small')}`, t('settings.bgImage'), 'full'),
-    row('opacity', t('settings.bgOpacity'), numberField('backgroundOpacity', s().backgroundOpacity, 0, 100, 5, '%', t('settings.bgOpacity'))),
     row('fitPage', t('settings.bgFit'), segmented('backgroundFit', BACKGROUND_FITS.map((fit) => [fit, t(`settings.fit.${fit}`)]), s().backgroundFit), t('settings.bgFit'), 'full'),
     row('info', '', `<span class="muted">${escapeHtml(t('settings.bgHint'))}</span>`, t('settings.bgHint')),
   ].join('');
@@ -448,7 +451,7 @@ function settingsRequests() {
     row('user', t('settings.userAgent'), textField('userAgent', 'MyPostMaster/1.0')),
     `<div class="settings-two">${[
       toggle('sslVerification', t('settings.ssl'), 'lock'), toggle('followRedirects', t('settingsR.followRedirects'), 'redirect'),
-      toggle('sendNoCacheHeader', t('settings.noCache'), 'refresh'), toggle('sendPostmanToken', t('settings.postmanToken'), 'token'),
+      toggle('sendNoCacheHeader', t('settings.noCache'), 'refresh'), toggle('sendRequestToken', t('settings.requestToken'), 'token'),
       toggle('cookies', t('settings.cookies'), 'cookie'), toggle('trimKeys', t('settings.trimKeys'), 'trim'),
     ].join('')}</div>`,
     hint('settings.requestsHint'),

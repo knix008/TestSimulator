@@ -50,12 +50,12 @@
 node test/servers/run.mjs     # 시험 서버 (= npm run test:servers)</code></pre>
 <p>서버는 빈 포트를 골라 주소를 JSON 한 줄로 알려 줍니다.</p>
 <pre class="code"><code class="lang-json">{&quot;http&quot;:&quot;http://127.0.0.1:55414&quot;,&quot;ws&quot;:&quot;ws://127.0.0.1:55414/ws&quot;,&quot;graphql&quot;:&quot;http://127.0.0.1:55414/graphql&quot;,&quot;socketio&quot;:&quot;http://127.0.0.1:55420&quot;, ...}</code></pre>
-<p>이 튜토리얼에서 <code>http://127.0.0.1:PORT</code> 라고 쓴 곳에는 <code>&quot;http&quot;</code> 의 주소를, WebSocket 에는 <code>&quot;ws&quot;</code> 의 주소를 넣으세요. 서버는 Ctrl+C 로 끕니다. 시험 서버 대신 예제 컬렉션의 공개 서버(Postman Echo: <code>https://postman-echo.com</code>)를 써도 됩니다. 이때는 <code>/get</code>, <code>/post</code>, <code>/headers</code> 같은 경로가 같습니다.</p>
+<p>이 튜토리얼에서 <code>http://127.0.0.1:PORT</code> 라고 쓴 곳에는 <code>&quot;http&quot;</code> 의 주소를, WebSocket 에는 <code>&quot;ws&quot;</code> 의 주소를 넣으세요. 서버는 Ctrl+C 로 끕니다. 시험 서버 대신 예제 컬렉션의 공개 서버(HTTP echo: <code>https://httpbin.org</code>)를 써도 됩니다. 이때는 <code>/get</code>, <code>/post</code>, <code>/headers</code> 같은 경로가 같습니다.</p>
 <p>다른 터미널에서 앱을 띄웁니다.</p>
 <pre class="code"><code class="lang-bash">npm start       # 데스크톱 앱
 npm run dev     # 또는 웹 판 (브라우저에서 엽니다)</code></pre>
 <p><img alt="시작 화면" src="images/ko/tutorial-start.webp" loading="lazy"></p>
-<p>시작 화면이 열립니다. 시작하기 카드에 새 요청과 새 컬렉션, 새 환경, 가져오기가 있고, 예제 컬렉션 카드에는 예제 컬렉션(Postman Echo, JSONPlaceholder, GraphQL, 실시간 프로토콜)이 있습니다.</p>
+<p>시작 화면이 열립니다. 시작하기 카드에 새 요청과 새 컬렉션, 새 환경, 가져오기가 있고, 예제 컬렉션 카드에는 예제 컬렉션(HTTP echo, JSONPlaceholder, GraphQL, 실시간 프로토콜)이 있습니다.</p>
 <h2 id="1-첫-요청-보내기">1. 첫 요청 보내기</h2>
 <ol>
 <li>시작하기 카드나 툴바의 <b>새 요청</b>(Ctrl+T)을 누릅니다.</li>
@@ -80,7 +80,7 @@ npm run dev     # 또는 웹 판 (브라우저에서 엽니다)</code></pre>
 <li>보내기를 누르면 서버가 받은 헤더를 돌려줍니다. 응답에 <code>x-tutorial</code> 이 보입니다.</li>
 </ol>
 <p><img alt="헤더 부분" src="images/ko/tutorial-headers.webp" loading="lazy"></p>
-<p>자동 헤더 보기를 누르면 앱이 덧붙이는 헤더(User-Agent, Accept, Postman-Token …)가 나옵니다. 체크를 끄면 보내지 않습니다.</p>
+<p>자동 헤더 보기를 누르면 앱이 덧붙이는 헤더(User-Agent, Accept, X-Request-Token …)가 나옵니다. 체크를 끄면 보내지 않습니다.</p>
 <h2 id="4-json-본문-보내기">4. JSON 본문 보내기</h2>
 <ol>
 <li>메서드를 <b>POST</b> 로 바꾸고 주소를 <code>http://127.0.0.1:PORT/post</code> 로 씁니다.</li>
@@ -192,11 +192,11 @@ pm.test(&quot;Response time below 500 ms&quot;, function () {
 <h2 id="12-내보내기">12. 내보내기</h2>
 <ol>
 <li>툴바의 <b>내보내기…</b> 를 누릅니다.</li>
-<li>내보낼 것에서 컬렉션 <code>로컬 시험 서버</code> 를, 형식에서 Postman v2.1 을 고릅니다(OpenAPI 3.0·3.1, cURL 셸 스크립트, HAR 도 됩니다).</li>
+<li>내보낼 것에서 컬렉션 <code>로컬 시험 서버</code> 를, 형식에서 컬렉션 v2.1 을 고릅니다(OpenAPI 3.0·3.1, cURL 셸 스크립트, HAR 도 됩니다).</li>
 <li><b>파일로 저장</b> 또는 <b>클립보드로 복사</b>를 누릅니다.</li>
 </ol>
 <p><img alt="내보내기 창" src="images/ko/tutorial-export.webp" loading="lazy"></p>
-<p>환경도 같은 창에서 Postman 환경 형식으로 내보냅니다. 초기 값만 나가고, 현재 값으로 내보내기를 켜야 현재 값이 들어갑니다. 전체 데이터 (덤프)는 모든 컬렉션·환경·전역 변수를 한 파일로 내보냅니다. 내보낸 파일은 Postman 이나 다른 MyPostMaster 의 가져오기…(Ctrl+O)로 다시 읽습니다.</p>
+<p>환경도 같은 창에서 환경 파일 형식으로 내보냅니다. 초기 값만 나가고, 현재 값으로 내보내기를 켜야 현재 값이 들어갑니다. 전체 데이터 (덤프)는 모든 컬렉션·환경·전역 변수를 한 파일로 내보냅니다. 내보낸 파일은 다른 MyPostMaster 나 같은 형식을 읽는 도구의 가져오기…(Ctrl+O)로 다시 읽습니다.</p>
 <h2 id="다음-단계">다음 단계</h2>
 <ul>
 <li>인증 부분에서 Bearer, Basic, OAuth 2.0(새 액세스 토큰 받기)을 써 보세요. 시험 서버에는 <code>/bearer</code>, <code>/basic-auth/:u/:p</code> 와 OAuth 2.0 토큰 주소(<code>/oauth2/token</code>, client / secret)가 있습니다.</li>
@@ -206,15 +206,15 @@ pm.test(&quot;Response time below 500 ms&quot;, function () {
 <h2 id="tour">프로그램 안의 둘러보기</h2>
 <p class="muted">프로그램 안의 튜토리얼(도움말 › 튜토리얼, Shift+F1)이 보여 주는 단계입니다.</p>
 <h3 id="tour-start">시작 화면</h3>
-<div class="step"><b>1. MyPostMaster</b><p>Postman 같은 API 클라이언트입니다. HTTP·GraphQL·WebSocket·Socket.IO·SSE·MQTT·gRPC 요청을 보내고, 컬렉션과 환경으로 정리하고, 스크립트로 테스트하고, 실행기로 한꺼번에 돌립니다. 이 튜토리얼은 실제 화면을 움직이며 설명하고, 아무 요청도 보내지 않습니다.</p><img src="images/ko/tour-welcome.webp" alt="MyPostMaster" loading="lazy"></div>
+<div class="step"><b>1. MyPostMaster</b><p>API 를 만들고 보내고 시험하는 도구입니다. HTTP·GraphQL·WebSocket·Socket.IO·SSE·MQTT·gRPC 요청을 보내고, 컬렉션과 환경으로 정리하고, 스크립트로 테스트하고, 실행기로 한꺼번에 돌립니다. 이 튜토리얼은 실제 화면을 움직이며 설명하고, 아무 요청도 보내지 않습니다.</p><img src="images/ko/tour-welcome.webp" alt="MyPostMaster" loading="lazy"></div>
 <div class="step"><b>2. 시작하기</b><p>새 요청, GraphQL·WebSocket·gRPC·MQTT 요청, 새 컬렉션, 새 환경, 가져오기를 여기서 바로 시작합니다. 시작 화면은 파일 › 시작 화면으로 언제든 다시 엽니다.</p><img src="images/ko/tour-actions.webp" alt="시작하기" loading="lazy"></div>
-<div class="step"><b>3. 예제 컬렉션</b><p>Postman Echo, JSONPlaceholder(CRUD와 변수 연결), GraphQL, 실시간 프로토콜 예제입니다. 누르면 왼쪽 컬렉션에 더해집니다. 공개 시험 서버를 쓰므로 인터넷이 필요합니다.</p><img src="images/ko/tour-samples.webp" alt="예제 컬렉션" loading="lazy"></div>
+<div class="step"><b>3. 예제 컬렉션</b><p>HTTP 에코, JSONPlaceholder(CRUD와 변수 연결), GraphQL, 실시간 프로토콜, 테스트 스크립트, CSV 데이터, 성능 시험 예제입니다. 누르면 왼쪽 컬렉션에 더해집니다. 공개 시험 서버를 쓰므로 인터넷이 필요합니다.</p><img src="images/ko/tour-samples.webp" alt="예제 컬렉션" loading="lazy"></div>
 <div class="step"><b>4. 도구</b><p>컬렉션 실행기, 성능 테스트, 환경, 쿠키, 보관함, 인증서, 프록시, 요청 캡처, 모의 서버, 모니터, JWT·인코더·해시 같은 도구입니다. 모든 도구는 툴바에도 있습니다.</p><img src="images/ko/tour-toolsCard.webp" alt="도구" loading="lazy"></div>
 <h3 id="tour-request">요청 만들기</h3>
 <div class="step"><b>5. 새 요청</b><p>툴바의 새 요청(Ctrl+T)은 HTTP 요청 탭을 엽니다. ▾ 를 누르면 GraphQL 요청, WebSocket, Socket.IO, Server-Sent Events, MQTT, gRPC 와 새 컬렉션·환경·작업 공간·API·모의 서버·모니터·플로우를 고릅니다.</p><img src="images/ko/tour-newRequest.webp" alt="새 요청" loading="lazy"></div>
 <div class="step"><b>6. 메서드와 주소</b><p>왼쪽에서 메서드(GET … PROPFIND, 직접 입력…)를 고르고 주소를 씁니다. {{변수}}는 초록(정의됨)·빨강(없음)으로 표시되고 {{ 를 치면 완성 목록이 나옵니다. cURL 명령을 붙여 넣으면 요청 전체로 바뀝니다.</p><img src="images/ko/tour-urlBar.webp" alt="메서드와 주소" loading="lazy"></div>
 <div class="step"><b>7. 매개변수</b><p>쿼리 매개변수 표는 주소와 늘 같습니다. 한쪽을 고치면 다른 쪽이 바뀝니다. 주소의 :id 같은 구간은 경로 변수 표에 나옵니다. 체크로 켜고 끄고, 한꺼번에 편집으로 키:값 줄을 씁니다.</p><img src="images/ko/tour-params.webp" alt="매개변수" loading="lazy"></div>
-<div class="step"><b>8. 헤더</b><p>보낼 헤더입니다. 키를 쓰면 흔한 헤더 이름이 제안됩니다. 자동 헤더 보기를 누르면 앱이 더하는 헤더(User-Agent, Accept, Postman-Token …)가 나오고, 체크를 끄면 보내지 않습니다.</p><img src="images/ko/tour-headers.webp" alt="헤더" loading="lazy"></div>
+<div class="step"><b>8. 헤더</b><p>보낼 헤더입니다. 키를 쓰면 흔한 헤더 이름이 제안됩니다. 자동 헤더 보기를 누르면 앱이 더하는 헤더(User-Agent, Accept, X-Request-Token …)가 나오고, 체크를 끄면 보내지 않습니다.</p><img src="images/ko/tour-headers.webp" alt="헤더" loading="lazy"></div>
 <div class="step"><b>9. 본문</b><p>none, form-data(텍스트와 파일), x-www-form-urlencoded, raw(JSON·XML·HTML·JavaScript·텍스트), binary, GraphQL 중에서 고릅니다. 정리 버튼은 JSON·XML 을 보기 좋게 맞춥니다.</p><img src="images/ko/tour-body.webp" alt="본문" loading="lazy"></div>
 <div class="step"><b>10. 인증</b><p>상위에서 상속, 인증 없음, API Key, Bearer, JWT, Basic, Digest, OAuth 1.0, OAuth 2.0, Hawk, AWS Signature, NTLM, Akamai EdgeGrid, ASAP 을 씁니다. OAuth 2.0 은 새 액세스 토큰 받기로 인증 흐름을 실행합니다.</p><img src="images/ko/tour-auth.webp" alt="인증" loading="lazy"></div>
 <div class="step"><b>11. 스크립트</b><p>보내기 전 (Pre-request) 스크립트는 변수와 헤더를 정하고, 받은 뒤 (Post-response · Tests) 스크립트는 pm.test 로 응답을 확인합니다. 오른쪽 스니펫 목록을 누르면 코드가 들어갑니다. 이 요청에는 테스트 두 개가 있습니다.</p><img src="images/ko/tour-scripts.webp" alt="스크립트" loading="lazy"></div>

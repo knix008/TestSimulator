@@ -4,7 +4,7 @@
 
 ## 1. 한눈에
 
-**화면은 JavaScript(Vite, 프레임워크 없음) + CodeMirror 6, 데스크톱의 네트워크는 Rust(Tauri 2)** 입니다. 같은 페이지가 데스크톱 앱과 웹 판에서 돌고, 네트워크와 파일을 다루는 곳만 갈라집니다(데스크톱: Tauri 명령 / 웹: `fetch`·브라우저 WebSocket·IndexedDB). 데이터는 Postman 의 형식(Collection v2.1, 환경, 전역)을 그대로 안에서도 써서, 가져오기·내보내기가 거의 손실 없고 스크립트가 기대하는 모양 그대로입니다.
+**화면은 JavaScript(Vite, 프레임워크 없음) + CodeMirror 6, 데스크톱의 네트워크는 Rust(Tauri 2)** 입니다. 같은 페이지가 데스크톱 앱과 웹 판에서 돌고, 네트워크와 파일을 다루는 곳만 갈라집니다(데스크톱: Tauri 명령 / 웹: `fetch`·브라우저 WebSocket·IndexedDB). 데이터는 컬렉션 파일 형식(Collection v2.1, 환경, 전역)을 그대로 안에서도 써서, 가져오기·내보내기가 거의 손실 없고 스크립트가 기대하는 모양 그대로입니다.
 
 ```text
  ┌──────────── 셸 (src/app.js, popup.js, ui/*) ─────────────┐
@@ -28,12 +28,12 @@
 | 패널 | `src/panels/sidebar.js`, `right.js`, `bottom.js` | 사이드바(컬렉션·환경·기록·API·모의 서버·모니터·플로우·캡처, 끌어 놓기, 거르기), 오른쪽(문서·코드 스니펫·정보·변수), 아래(콘솔·메시지·테스트·정보) |
 | 도구 창 | `src/tools/toolwin.js` ↔ `src/tools/host.js` | 가져오기·내보내기·코드·환경·쿠키·보관함·인증서·프록시·토큰·작업 공간·캡처와 유틸리티(JWT·인코더·해시·타임스탬프·JSONPath·비교·동적 변수), 그리고 주 창이 채우는 일반 대화 상자 `form`. 창은 작업 공간을 직접 만지지 않고 `call(op)` → 주 창의 `host.js` `ops` 로 묻습니다 |
 | 서비스 | `src/app/services.js`, `src/app/variables.js` | 네트워크 옵션(프록시·인증서), `pm.sendRequest`, OAuth 2.0 흐름, GraphQL introspection, 코드 스니펫, 예시·응답 저장, 가져오기, 예제 컬렉션, 모의 서버, 모니터(앱이 열려 있는 동안 30초마다 점검), 캡처, 문서, 인쇄, 요청·응답 메뉴 |
-| 실행 | `src/runner/execute.js`, `runner.js` | 요청 하나를 Postman 처럼: 보내기 전 스크립트(컬렉션 → 폴더 → 요청) → 변수 풀기 → 인증(상속) → 앱 헤더 → 보내기(Digest 재시도, 쿠키) → 받은 뒤 스크립트. 실행기(반복, 데이터 파일, `setNextRequest`, 멈춤 조건)와 성능 테스트(가상 사용자, 부하 형태, 백분위) |
-| 런타임 | `src/runtime/variables.js`, `dynamic.js`, `body.js`, `auth/*`, `sandbox/*` | 변수 범위와 풀기(`SCOPE_ORDER`: local → data → environment → collection → globals, 재귀, 동적 변수, 보관함), 본문 만들기, 13가지 인증(OAuth 1.0·2.0, AWS v4, Digest, Hawk, EdgeGrid, JWT …), 스크립트 샌드박스(모듈 워커 하나, `host.js` 가 시간 제한·`sendRequest`·변수 변경을 맡음; `core.js` 의 pm 객체, `postman-chai.js`, `libs.js` 의 `require()` 라이브러리, Handlebars `visualizer.js`) |
+| 실행 | `src/runner/execute.js`, `runner.js` | 요청 하나를 그대로: 보내기 전 스크립트(컬렉션 → 폴더 → 요청) → 변수 풀기 → 인증(상속) → 앱 헤더 → 보내기(Digest 재시도, 쿠키) → 받은 뒤 스크립트. 실행기(반복, 데이터 파일, `setNextRequest`, 멈춤 조건)와 성능 테스트(가상 사용자, 부하 형태, 백분위) |
+| 런타임 | `src/runtime/variables.js`, `dynamic.js`, `body.js`, `auth/*`, `sandbox/*` | 변수 범위와 풀기(`SCOPE_ORDER`: local → data → environment → collection → globals, 재귀, 동적 변수, 보관함), 본문 만들기, 13가지 인증(OAuth 1.0·2.0, AWS v4, Digest, Hawk, EdgeGrid, JWT …), 스크립트 샌드박스(모듈 워커 하나, `host.js` 가 시간 제한·`sendRequest`·변수 변경을 맡음; `core.js` 의 pm 객체, `chai-plugins.js`, `libs.js` 의 `require()` 라이브러리, Handlebars `visualizer.js`) |
 | 프로토콜 | `src/protocols/*` | 순수 JS 클라이언트: `mqtt.js`(3.1/3.1.1/5.0 코덱과 클라이언트), `socketio.js`(Engine.IO v3/v4), `grpc.js`(protobuf 해석, 리플렉션, 프레임, gRPC-Web), `sse.js`, `graphql.js`(introspection, SDL, 검사, 완성). 전송은 `transports.js`: 데스크톱은 Rust 엔진(`ws_*`, `sock_*`, `grpc_*`), 웹은 브라우저 WebSocket·fetch, Node 시험은 `test/servers/node-transports.mjs` |
 | 네트워크 | `src/net/http.js`, `src/net/webfiles.js` ↔ `src-tauri/src/net/*` | `http.js` 가 응답 모양을 하나로 맞춥니다. 데스크톱은 `http_send`(Rust: HTTP/1.1·HTTP/2, rustls TLS·클라이언트 인증서, 프록시·SOCKS5, 리디렉션, 쿠키 저장소, NTLM, 압축 풀기, 단계별 시간), 웹은 `fetch`(CORS, 금지 헤더는 경고). Rust 쪽에는 WebSocket(`ws.rs`), 원시 소켓(`sock.rs`), gRPC 전송(`grpc.rs`), 모의 서버(`mock.rs`), 캡처 프록시(`capture.rs`), OAuth 창·루프백(`oauth.rs`)도 있습니다 |
 | 저장 | `src/workspace/workspace.js`, `model.js`, `src/domain/store.js` ↔ `src-tauri/src/store.rs` | 열린 작업 공간(컬렉션·환경·전역·현재 값·기록·쿠키·모의 서버·모니터·실행 기록·API·플로우·토큰·보관함·인증서)을 키별 JSON 문서로. 데스크톱은 `<appData>/store/<key>.json`(임시 파일 후 교체), 웹은 IndexedDB. `saveSoon` 으로 묶어 쓰고 창을 닫기 전에 비웁니다. 보관함은 AES-GCM(`domain/crypto.js`) |
-| 변환·코드 | `src/domain/convert/*`, `src/domain/codegen/*` | 가져오기(`detectFormat`, `importAny`: Postman v1/v2/v2.1·환경·덤프, OpenAPI·Swagger, cURL, HAR, Insomnia, RAML, WSDL, GraphQL)와 내보내기(Postman v2.1/v2.0, OpenAPI 3.0/3.1, cURL, HAR), 코드 스니펫(20개 언어 34종, `LANGUAGES`, `generate`) |
+| 변환·코드 | `src/domain/convert/*`, `src/domain/codegen/*` | 가져오기(`detectFormat`, `importAny`: 컬렉션 v1/v2/v2.1·환경·덤프, OpenAPI·Swagger, cURL, HAR, Insomnia, RAML, WSDL, GraphQL)와 내보내기(컬렉션 v2.1/v2.0, OpenAPI 3.0/3.1, cURL, HAR), 코드 스니펫(20개 언어 34종, `LANGUAGES`, `generate`) |
 | 기타 도메인 | `src/domain/*` | `url.js`(주소 ↔ 쿼리·경로 변수), `mock.js`(예시 고르기 규칙), `samples.js`(예제 컬렉션), `settings.js`(설정 기본값·정리), `helpdocs.js` |
 | 편집기·인쇄·문서 창 | `src/editor/code.js`, `src/print/*`, `src/viewer.js` | CodeMirror 6(변수 색·호버·완성, pm 완성, JSON/XML/HTML/JS/GraphQL), 인쇄 창(paged.js), 설명서·튜토리얼 문서 창 |
 | 데스크톱 셸 | `src-tauri/src/lib.rs` 외 | 창(프레임 없는 주 창, 팝업 OS 창 `POPUP_KINDS`, 문서 창, 인쇄 렌더 창), 여러 실행(`instance.rs`), 창 상태, 글꼴, 파일 대화 상자(`files.rs`), 인쇄(`printing.rs`), 탐색기, 한/영 백엔드 텍스트(`i18n.rs`) |

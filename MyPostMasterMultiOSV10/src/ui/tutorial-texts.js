@@ -14,8 +14,8 @@ const pairs = {
   // ── start page
   'tutorial.welcome.title': ['MyPostMaster', 'MyPostMaster'],
   'tutorial.welcome.text': [
-    'Postman 같은 API 클라이언트입니다. HTTP·GraphQL·WebSocket·Socket.IO·SSE·MQTT·gRPC 요청을 보내고, 컬렉션과 환경으로 정리하고, 스크립트로 테스트하고, 실행기로 한꺼번에 돌립니다. 이 튜토리얼은 실제 화면을 움직이며 설명하고, 아무 요청도 보내지 않습니다.',
-    'An API client like Postman: send HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, organize them in collections and environments, test them with scripts and run them all with the Runner. This tour moves the real window and sends nothing.',
+    'API 를 만들고 보내고 시험하는 도구입니다. HTTP·GraphQL·WebSocket·Socket.IO·SSE·MQTT·gRPC 요청을 보내고, 컬렉션과 환경으로 정리하고, 스크립트로 테스트하고, 실행기로 한꺼번에 돌립니다. 이 튜토리얼은 실제 화면을 움직이며 설명하고, 아무 요청도 보내지 않습니다.',
+    'A tool to build, send and test APIs: send HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, organize them in collections and environments, test them with scripts and run them all with the Runner. This tour moves the real window and sends nothing.',
   ],
   'tutorial.actions.title': ['시작하기', 'Get started'],
   'tutorial.actions.text': [
@@ -24,8 +24,8 @@ const pairs = {
   ],
   'tutorial.samples.title': ['예제 컬렉션', 'Sample collections'],
   'tutorial.samples.text': [
-    'Postman Echo, JSONPlaceholder(CRUD와 변수 연결), GraphQL, 실시간 프로토콜 예제입니다. 누르면 왼쪽 컬렉션에 더해집니다. 공개 시험 서버를 쓰므로 인터넷이 필요합니다.',
-    'Postman Echo, JSONPlaceholder (CRUD with chained variables), GraphQL and the real-time protocols. A click adds one to the collections on the left. They use public test services and need the internet.',
+    'HTTP 에코, JSONPlaceholder(CRUD와 변수 연결), GraphQL, 실시간 프로토콜, 테스트 스크립트, CSV 데이터, 성능 시험 예제입니다. 누르면 왼쪽 컬렉션에 더해집니다. 공개 시험 서버를 쓰므로 인터넷이 필요합니다.',
+    'HTTP echo, JSONPlaceholder (CRUD with chained variables), GraphQL, the real-time protocols, test scripts, CSV data and performance tests. A click adds one to the collections on the left. They use public test services and need the internet.',
   ],
   'tutorial.toolsCard.title': ['도구', 'Tools'],
   'tutorial.toolsCard.text': [
@@ -50,8 +50,8 @@ const pairs = {
   ],
   'tutorial.headers.title': ['헤더', 'Headers'],
   'tutorial.headers.text': [
-    '보낼 헤더입니다. 키를 쓰면 흔한 헤더 이름이 제안됩니다. 자동 헤더 보기를 누르면 앱이 더하는 헤더(User-Agent, Accept, Postman-Token …)가 나오고, 체크를 끄면 보내지 않습니다.',
-    'The headers to send; typing a key suggests common names. Show auto-generated headers lists what the app adds (User-Agent, Accept, Postman-Token …); untick one to leave it out.',
+    '보낼 헤더입니다. 키를 쓰면 흔한 헤더 이름이 제안됩니다. 자동 헤더 보기를 누르면 앱이 더하는 헤더(User-Agent, Accept, X-Request-Token …)가 나오고, 체크를 끄면 보내지 않습니다.',
+    'The headers to send; typing a key suggests common names. Show auto-generated headers lists what the app adds (User-Agent, Accept, X-Request-Token …); untick one to leave it out.',
   ],
   'tutorial.body.title': ['본문', 'Body'],
   'tutorial.body.text': [

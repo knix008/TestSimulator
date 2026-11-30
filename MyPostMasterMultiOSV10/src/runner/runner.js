@@ -1,7 +1,7 @@
 // The Collection Runner: runs the requests of a collection or folder in order (or the chosen ones), for a number of
 // iterations, each with one row of a data file (CSV / JSON) as data variables, with a delay between requests;
 // pm.execution.setNextRequest() jumps (by name or id; null stops), skipRequest skips. Variables changed by the
-// scripts stay (Keep variable values) or are put back at the end. Also Postman's performance test: virtual users
+// scripts stay (Keep variable values) or are put back at the end. Also the performance test: virtual users
 // running the requests in a loop for a duration (fixed, ramp up, spike, peak), with response times, throughput and
 // errors per second.
 import { allRequests, findItem, isRequest } from '../workspace/model.js';

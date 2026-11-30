@@ -1,4 +1,4 @@
-// Authorization types (Postman v2.1 layout), inheritance and applying auth to a Resolved request.
+// Authorization types (collection v2.1 layout), inheritance and applying auth to a Resolved request.
 import { utf8ToB64, randomString } from './hash.js';
 import { signJwt, JWT_ALGORITHMS } from './jwt.js';
 import { digestAuthorization } from './digest.js';
@@ -95,7 +95,7 @@ export const AUTH_TYPES = [
 const TYPE_ALIASES = { edgegrid: 'akamai' };
 const authType = (type) => TYPE_ALIASES[type] || type;
 
-/** Auth → { key: value } (also reads Postman's 'edgegrid' as 'akamai'; v2.0 objects accepted). */
+/** Auth → { key: value } (also reads 'edgegrid' as 'akamai'; v2.0 objects accepted). */
 export function authParams(auth) {
   if (!auth || !auth.type) return {};
   const list = auth[auth.type] ?? auth[authType(auth.type)] ?? (auth.type === 'akamai' ? auth.edgegrid : undefined);
@@ -106,7 +106,7 @@ export function authParams(auth) {
   return out;
 }
 
-/** { key: value } → Auth (Postman v2.1 layout). */
+/** { key: value } → Auth (collection v2.1 layout). */
 export function setAuthParams(type, obj = {}) {
   const ty = authType(type);
   if (ty === 'noauth' || ty === 'inherit') return { type: ty };

@@ -1,4 +1,4 @@
-// The right panel (Postman's right sidebar): Documentation of the open request / folder / collection (Markdown,
+// The right panel: Documentation of the open request / folder / collection (Markdown,
 // edit and preview), Code snippet (every language of domain/codegen, variables resolved or kept), Info (ids, where
 // it is saved, sizes) and Variables (every variable in scope with its value and scope, current values editable).
 import { icon } from '../icons.js';

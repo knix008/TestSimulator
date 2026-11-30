@@ -1,5 +1,5 @@
 // The GraphQL body: query editor (completion and checking against the schema), variables (JSON), and a schema
-// explorer beside them (types, fields, arguments; a check box adds a field to the query — Postman's query builder).
+// explorer beside them (types, fields, arguments; a check box adds a field to the query — a query builder).
 // The schema comes from introspection of the URL ("Fetch schema") or from an API definition.
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';

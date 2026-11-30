@@ -1,5 +1,5 @@
 // pm.visualizer rendering: a Handlebars template + data -> an HTML document for a sandboxed iframe.
-// The page can call pm.getData((err, data) => ...) like in Postman.
+// The page can call pm.getData((err, data) => ...).
 import * as HandlebarsModule from 'handlebars';
 
 // the CommonJS build arrives as a namespace in the browser (Vite) and as a default export in Node

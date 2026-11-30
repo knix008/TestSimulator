@@ -1,4 +1,4 @@
-// The key–value table of Postman (query params, path variables, headers, form data, cookies, variables):
+// The key–value table (query params, path variables, headers, form data, cookies, variables):
 // a check box per row, key, value, description (and for form data a Text/File type, file chooser, content type),
 // an empty row at the end that becomes a new row when typed into, drag to reorder, delete, "Bulk edit" (one
 // `key:value` per line, `//` in front = disabled). The table keeps its own DOM and redraws only when rows are added
@@ -160,7 +160,7 @@ export function mountKv(host, opts) {
   };
 }
 
-/** Header names for completion (Postman's list). */
+/** Header names for completion. */
 export const COMMON_HEADERS = ['Accept', 'Accept-Charset', 'Accept-Encoding', 'Accept-Language', 'Access-Control-Request-Headers', 'Access-Control-Request-Method', 'Authorization', 'Cache-Control', 'Connection', 'Content-Disposition', 'Content-Encoding', 'Content-Language', 'Content-Length', 'Content-MD5', 'Content-Type', 'Cookie', 'Date', 'DNT', 'Expect', 'Forwarded', 'From', 'Host', 'If-Match', 'If-Modified-Since', 'If-None-Match', 'If-Range', 'If-Unmodified-Since', 'Keep-Alive', 'Max-Forwards', 'Origin', 'Pragma', 'Prefer', 'Proxy-Authorization', 'Range', 'Referer', 'TE', 'Upgrade', 'User-Agent', 'Via', 'Warning', 'X-Api-Key', 'X-Correlation-ID', 'X-CSRF-Token', 'X-Forwarded-For', 'X-Forwarded-Host', 'X-Forwarded-Proto', 'X-HTTP-Method-Override', 'X-Request-ID', 'X-Requested-With'];
 export const COMMON_VALUES = {
   'content-type': ['application/json', 'application/xml', 'application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain', 'text/html', 'text/xml', 'application/javascript', 'application/octet-stream', 'application/graphql', 'application/soap+xml', 'application/merge-patch+json', 'application/json-patch+json'],

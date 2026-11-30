@@ -1,4 +1,4 @@
-// Generated documentation of a collection (Postman's "View documentation"): the overview, every folder and request
+// Generated documentation of a collection : the overview, every folder and request
 // with its description, URL, parameters, headers, auth, body and saved examples, and a cURL snippet each — shown in
 // the tab, exported as one HTML file, printed through the print window.
 import { icon } from '../icons.js';

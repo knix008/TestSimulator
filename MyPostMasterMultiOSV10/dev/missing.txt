@@ -643,7 +643,7 @@ settings.openCerts
 settings.openCookies
 settings.openProxy
 settings.openWorkspaces
-settings.postmanToken
+settings.requestToken
 settings.previewTabs
 settings.requestTimeout
 settings.requests

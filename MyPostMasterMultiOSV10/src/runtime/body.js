@@ -1,6 +1,6 @@
 // Helpers on Resolved request bodies shared by auth signers and the sandbox.
 
-/** application/x-www-form-urlencoded encoding (spaces as %20, like Postman). */
+/** application/x-www-form-urlencoded encoding (spaces as %20). */
 export function formEncode(pairs) {
   return (pairs || []).map(({ key, value }) => `${encodeURIComponent(key ?? '')}=${encodeURIComponent(value ?? '')}`).join('&');
 }

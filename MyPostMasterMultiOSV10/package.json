@@ -3,7 +3,7 @@
   "productName": "MyPostMaster",
   "version": "1.0.0",
   "private": true,
-  "description": "API client and platform like Postman: HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, collections, environments and variables, pre-request and test scripts, collection runner and performance tests, mock servers, monitors, code snippets, import and export (Postman, OpenAPI, cURL, HAR, Insomnia), cookies, certificates, proxy capture — Windows, macOS, Linux (Tauri) and the web.",
+  "description": "API client and platform: HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, collections, environments and variables, pre-request and test scripts, collection runner and performance tests, mock servers, monitors, code snippets, import and export (collections, OpenAPI, cURL, HAR, Insomnia), cookies, certificates, proxy capture — Windows, macOS, Linux (Tauri) and the web.",
   "author": "SHKWON <knix008@naver.com>",
   "license": "MIT",
   "type": "module",

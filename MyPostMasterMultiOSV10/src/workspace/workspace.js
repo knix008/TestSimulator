@@ -219,7 +219,7 @@ export function createWorkspace({ store, onError = () => {} }) {
     },
     clearHistory() { ws.history = []; api.changed('history'); },
 
-    // ── vault (Postman Vault): secrets encrypted with a password, open only in memory
+    // ── vault: secrets encrypted with a password, open only in memory
     vaultIsSet: () => Boolean(ws.vault?.encrypted),
     async unlockVault(password) {
       if (!ws.vault?.encrypted) { ws.vaultOpen = []; return ws.vaultOpen; }

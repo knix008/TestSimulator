@@ -19,7 +19,7 @@ node test/servers/run.mjs     # 시험 서버 (= npm run test:servers)
 {"http":"http://127.0.0.1:55414","ws":"ws://127.0.0.1:55414/ws","graphql":"http://127.0.0.1:55414/graphql","socketio":"http://127.0.0.1:55420", ...}
 ```
 
-이 튜토리얼에서 `http://127.0.0.1:PORT` 라고 쓴 곳에는 `"http"` 의 주소를, WebSocket 에는 `"ws"` 의 주소를 넣으세요. 서버는 Ctrl+C 로 끕니다. 시험 서버 대신 예제 컬렉션의 공개 서버(Postman Echo: `https://postman-echo.com`)를 써도 됩니다. 이때는 `/get`, `/post`, `/headers` 같은 경로가 같습니다.
+이 튜토리얼에서 `http://127.0.0.1:PORT` 라고 쓴 곳에는 `"http"` 의 주소를, WebSocket 에는 `"ws"` 의 주소를 넣으세요. 서버는 Ctrl+C 로 끕니다. 시험 서버 대신 예제 컬렉션의 공개 서버(HTTP echo: `https://httpbin.org`)를 써도 됩니다. 이때는 `/get`, `/post`, `/headers` 같은 경로가 같습니다.
 
 다른 터미널에서 앱을 띄웁니다.
 
@@ -30,7 +30,7 @@ npm run dev     # 또는 웹 판 (브라우저에서 엽니다)
 
 ![시작 화면](images/ko/tutorial-start.webp)
 
-시작 화면이 열립니다. 시작하기 카드에 새 요청과 새 컬렉션, 새 환경, 가져오기가 있고, 예제 컬렉션 카드에는 예제 컬렉션(Postman Echo, JSONPlaceholder, GraphQL, 실시간 프로토콜)이 있습니다.
+시작 화면이 열립니다. 시작하기 카드에 새 요청과 새 컬렉션, 새 환경, 가져오기가 있고, 예제 컬렉션 카드에는 예제 컬렉션(HTTP echo, JSONPlaceholder, GraphQL, 실시간 프로토콜)이 있습니다.
 
 ## 1. 첫 요청 보내기
 
@@ -61,7 +61,7 @@ npm run dev     # 또는 웹 판 (브라우저에서 엽니다)
 
 ![헤더 부분](images/ko/tutorial-headers.webp)
 
-자동 헤더 보기를 누르면 앱이 덧붙이는 헤더(User-Agent, Accept, Postman-Token …)가 나옵니다. 체크를 끄면 보내지 않습니다.
+자동 헤더 보기를 누르면 앱이 덧붙이는 헤더(User-Agent, Accept, X-Request-Token …)가 나옵니다. 체크를 끄면 보내지 않습니다.
 
 ## 4. JSON 본문 보내기
 
@@ -200,12 +200,12 @@ pm.test("Response time below 500 ms", function () {
 ## 12. 내보내기
 
 1. 툴바의 **내보내기…** 를 누릅니다.
-2. 내보낼 것에서 컬렉션 `로컬 시험 서버` 를, 형식에서 Postman v2.1 을 고릅니다(OpenAPI 3.0·3.1, cURL 셸 스크립트, HAR 도 됩니다).
+2. 내보낼 것에서 컬렉션 `로컬 시험 서버` 를, 형식에서 컬렉션 v2.1 을 고릅니다(OpenAPI 3.0·3.1, cURL 셸 스크립트, HAR 도 됩니다).
 3. **파일로 저장** 또는 **클립보드로 복사**를 누릅니다.
 
 ![내보내기 창](images/ko/tutorial-export.webp)
 
-환경도 같은 창에서 Postman 환경 형식으로 내보냅니다. 초기 값만 나가고, 현재 값으로 내보내기를 켜야 현재 값이 들어갑니다. 전체 데이터 (덤프)는 모든 컬렉션·환경·전역 변수를 한 파일로 내보냅니다. 내보낸 파일은 Postman 이나 다른 MyPostMaster 의 가져오기…(Ctrl+O)로 다시 읽습니다.
+환경도 같은 창에서 환경 파일 형식으로 내보냅니다. 초기 값만 나가고, 현재 값으로 내보내기를 켜야 현재 값이 들어갑니다. 전체 데이터 (덤프)는 모든 컬렉션·환경·전역 변수를 한 파일로 내보냅니다. 내보낸 파일은 다른 MyPostMaster 나 같은 형식을 읽는 도구의 가져오기…(Ctrl+O)로 다시 읽습니다.
 
 ## 다음 단계
 

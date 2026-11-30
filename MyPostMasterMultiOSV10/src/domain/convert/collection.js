@@ -1,11 +1,11 @@
-// Postman formats: collection v1 / v2.0 / v2.1, environment, globals, data dump — import and export.
+// The collection file formats: collection v1 / v2.0 / v2.1, environment, globals, data dump — import and export.
 import {
   uid, clone, isObj, prune, str, descr, normCollection, normHeaders, normKV, parseHeaderLines, scriptEvents, normEvents,
   normVariables, normAuth, mapAuthDeep, languageOf, headerValue, SCHEMA_21, SCHEMA_20,
 } from './util.js';
 import { parseUrl, setQuery } from '../url.js';
 
-export function postmanVersion(obj) {
+export function collectionVersion(obj) {
   if (!isObj(obj)) return null;
   const schema = obj.info?.schema;
   if (typeof schema === 'string') {
@@ -134,8 +134,8 @@ function v1ToV2(c) {
   };
 }
 
-export function importPostmanCollection(obj) {
-  const v = postmanVersion(obj);
+export function importCollectionFile(obj) {
+  const v = collectionVersion(obj);
   if (v === 'v1') return normCollection(v1ToV2(obj));
   return normCollection(obj);
 }
@@ -163,7 +163,7 @@ export function importGlobals(g) {
 export function importDump(d, warnings) {
   const collections = [];
   for (const c of d.collections || []) {
-    try { collections.push(importPostmanCollection(c)); } catch (e) { warnings.push(`collection skipped: ${e.message}`); }
+    try { collections.push(importCollectionFile(c)); } catch (e) { warnings.push(`collection skipped: ${e.message}`); }
   }
   const environments = (d.environments || []).map(importEnvironment);
   let globals = null;
@@ -189,7 +189,7 @@ function authToV21(a) {
   return { type: 'edgegrid', edgegrid: a.akamai || [] };
 }
 
-/** Exports a collection as Postman v2.1 (default) or v2.0 JSON object. */
+/** Exports a collection as a v2.1 (default) or v2.0 collection JSON object. */
 export function exportCollection(collection, version = 'v2.1') {
   const c = clone(collection);
   c.info = { ...(c.info || {}), schema: version === 'v2.0' ? SCHEMA_20 : SCHEMA_21 };

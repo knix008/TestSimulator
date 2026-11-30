@@ -1,4 +1,4 @@
-// The collection tree (Postman Collection v2.1, dev/DATA-MODEL.md): constructors, lookups, edits. Pure functions on
+// The collection tree (Collection v2.1, dev/DATA-MODEL.md): constructors, lookups, edits. Pure functions on
 // plain objects; the workspace (workspace.js) owns the objects and saves them.
 import { uid } from '../domain/ids.js';
 

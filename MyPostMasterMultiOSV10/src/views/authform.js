@@ -1,4 +1,4 @@
-// The Authorization part of requests, folders and collections: every Postman auth type with Postman's own parameter
+// The Authorization part of requests, folders and collections: every auth type with its collection-format parameter
 // keys (v2.1 `auth.<type>` = [{ key, value, type }]), so imported collections keep working. Values may hold {{vars}}.
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';

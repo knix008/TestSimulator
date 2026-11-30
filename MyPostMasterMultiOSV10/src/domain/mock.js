@@ -1,4 +1,4 @@
-// Mock servers answer with the saved examples of a collection, matched the way Postman does:
+// Mock servers answer with the saved examples of a collection, matched like this:
 //   1. x-mock-response-id / x-mock-response-name pick an example directly (x-mock-response-code narrows by status)
 //   2. otherwise examples whose request method equals the call's, scored by the path (literal segments must match;
 //      :param and {{var}} segments match anything), the query parameters (each one present and equal scores), and —

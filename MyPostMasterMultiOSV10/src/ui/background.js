@@ -3,7 +3,8 @@
 // a page being typed, files merging into one document, the structure tree being numbered, Markdown marks
 // falling, pages stacking, heading numbers rising, a table of contents with dotted leaders, ink lines, a
 // table filling in, a code block, picture frames, quotation marks, drifting letters, a book turning its
-// pages, linked documents and an editor's caret (the list is ANIMATIONS in settings). Colours follow the
+// pages, linked documents and an editor's caret, and two of API traffic: requests flowing to servers and status codes
+// rising (the list is ANIMATIONS in settings). Colours follow the
 // theme. The animation pauses while the window is hidden; `frames` counts drawn frames (tests use it).
 import { ANIMATIONS } from '../domain/settings.js';
 
@@ -566,6 +567,65 @@ const SCENES = {
     }
     const dw = Math.min(w, h) * 0.07;
     pts.forEach((pt, i) => { sheet(c, pt.x - dw / 2, pt.y - dw * 0.65, dw, dw * 1.3, colors); textLines(c, pt.x - dw / 2, pt.y - dw * 0.65, dw, dw * 1.3, colors, i); });
+  },
+
+  /** Requests on their way: a client on the left, servers on the right; request packets travel out along the lines,
+   *  responses come back (most of them green, now and then one red), each with its method or status. */
+  requestFlow(c, w, h, time, colors) {
+    const servers = 5;
+    const client = { x: w * 0.12, y: h * 0.5 };
+    const hosts = Array.from({ length: servers }, (_, i) => ({ x: w * 0.86, y: h * (0.16 + (i * 0.68) / (servers - 1)) }));
+    c.lineWidth = Math.max(1, w / 1200) * SIZE;
+    for (const [i, s] of hosts.entries()) {
+      c.strokeStyle = rgba(colors.text, 0.1);
+      c.beginPath(); c.moveTo(client.x, client.y); c.bezierCurveTo(w * 0.45, client.y, w * 0.55, s.y, s.x, s.y); c.stroke();
+      const at = (p) => { const u = 1 - p; return { x: u ** 3 * client.x + 3 * u * u * p * w * 0.45 + 3 * u * p * p * w * 0.55 + p ** 3 * s.x, y: u ** 3 * client.y + 3 * u * u * p * client.y + 3 * u * p * p * s.y + p ** 3 * s.y }; };
+      for (let k = 0; k < 2; k++) {
+        const { round, phase } = cycle(time * 0.22 + hash(i, k) * 3, 1);
+        const out = phase < 0.5;
+        const p = out ? phase * 2 : 2 - phase * 2;
+        const pt = at(p);
+        const bad = !out && hash(i, k, round) > 0.85;
+        const label = out ? ['GET', 'POST', 'PUT', 'DELETE'][Math.floor(hash(i, k, round) * 4)] : bad ? (hash(i, round) > 0.5 ? '500' : '404') : (hash(k, round) > 0.5 ? '200' : '201');
+        const tone = out ? colors.accent : bad ? colors.danger : ink(1, colors);
+        font(c, 11 * SIZE, 700, 'ui-monospace, Consolas, monospace');
+        const tw = c.measureText(label).width + 10 * SIZE;
+        c.fillStyle = rgba(tone, 0.16 * fadeInOut(phase, 0.06, 0.06));
+        c.fillRect(pt.x - tw / 2, pt.y - 9 * SIZE, tw, 18 * SIZE);
+        c.fillStyle = rgba(tone, 0.7 * fadeInOut(phase, 0.06, 0.06));
+        c.fillText(label, pt.x - tw / 2 + 5 * SIZE, pt.y + 4 * SIZE);
+      }
+      c.fillStyle = rgba(colors.text, 0.08);
+      c.fillRect(s.x, s.y - 16 * SIZE, 52 * SIZE, 32 * SIZE);
+      for (let l = 0; l < 3; l++) { c.fillStyle = rgba(colors.text, 0.16); c.fillRect(s.x + 8 * SIZE, s.y - 10 * SIZE + l * 9 * SIZE, 30 * SIZE, 3 * SIZE); }
+      c.fillStyle = rgba(Math.sin(time * 3 + i) > 0 ? ink(1, colors) : colors.accent, 0.6);
+      c.beginPath(); c.arc(s.x + 44 * SIZE, s.y - 7 * SIZE, 3 * SIZE, 0, Math.PI * 2); c.fill();
+    }
+    c.fillStyle = rgba(colors.accent, 0.14);
+    c.beginPath(); c.arc(client.x, client.y, 26 * SIZE, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = rgba(colors.accent, 0.5); c.lineWidth = 2 * SIZE;
+    c.beginPath(); c.moveTo(client.x - 11 * SIZE, client.y + 9 * SIZE); c.lineTo(client.x + 13 * SIZE, client.y - 2 * SIZE); c.lineTo(client.x - 7 * SIZE, client.y - 10 * SIZE); c.closePath(); c.stroke();
+  },
+
+  /** Response status codes rising and fading like bubbles: mostly 2xx, some 3xx, a few 4xx and 5xx, in their colours. */
+  statusCodes(c, w, h, time, colors) {
+    const n = Math.round(Math.min(46, (w * h) / 26000));
+    const codes = [['200', 0], ['201', 0], ['204', 0], ['200', 0], ['304', 1], ['301', 1], ['404', 2], ['401', 2], ['500', 3], ['200', 0]];
+    for (let i = 0; i < n; i++) {
+      const speed = 0.04 + hash(i, 1) * 0.06;
+      const { round, phase } = cycle(time * speed + hash(i, 2), 1);
+      const [code, kind] = codes[Math.floor(hash(i, round, 3) * codes.length)];
+      const x = w * (0.04 + hash(i, round, 4) * 0.92) + Math.sin(time * 0.8 + i) * 12 * SIZE;
+      const y = h * (1.05 - phase * 1.15);
+      const size = (14 + hash(i, 5) * 22) * SIZE;
+      const tone = [ink(1, colors), colors.accent, ink(3, colors), colors.danger][kind];
+      const alpha = fadeInOut(phase, 0.25, 0.12) * (0.25 + hash(i, 6) * 0.35);
+      font(c, size, 800, 'ui-monospace, Consolas, monospace');
+      c.fillStyle = rgba(tone, alpha);
+      c.fillText(code, x, y);
+      c.strokeStyle = rgba(tone, alpha * 0.5); c.lineWidth = 1.2 * SIZE;
+      c.beginPath(); c.arc(x + c.measureText(code).width / 2, y - size * 0.35, size * 1.05, 0, Math.PI * 2); c.stroke();
+    }
   },
 
   /** An editor: lines of text, the caret walking through them and a selection sweeping over a few lines. */

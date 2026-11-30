@@ -1,7 +1,7 @@
 {
   "id": "c1c1c1c1-0000-4000-8000-000000000001",
   "name": "Old Collection v1",
-  "description": "From Postman 4",
+  "description": "From an old exporter",
   "order": ["r3"],
   "folders_order": ["f1"],
   "folders": [

@@ -1,4 +1,4 @@
-// Postman's script snippets (the list beside the script editors). `for`: which editors offer it.
+// Script snippets (the list beside the script editors). `for`: which editors offer it.
 const P = ['prerequest'];
 const T = ['test'];
 const B = ['prerequest', 'test'];
@@ -13,8 +13,8 @@ export const SCRIPT_SNIPPETS = [
   { label: 'snip.setColVar', for: B, code: 'pm.collectionVariables.set("variable_key", "variable_value");' },
   { label: 'snip.clearEnv', for: B, code: 'pm.environment.unset("variable_key");' },
   { label: 'snip.clearGlobal', for: B, code: 'pm.globals.unset("variable_key");' },
-  { label: 'snip.sendRequest', for: B, code: 'pm.sendRequest("https://postman-echo.com/get", function (err, response) {\n    console.log(response.json());\n});' },
-  { label: 'snip.sendRequestAwait', for: B, code: 'const response = await pm.sendRequest({\n    url: "https://postman-echo.com/post",\n    method: "POST",\n    header: { "Content-Type": "application/json" },\n    body: { mode: "raw", raw: JSON.stringify({ hello: "world" }) }\n});\nconsole.log(response.code, response.json());' },
+  { label: 'snip.sendRequest', for: B, code: 'pm.sendRequest("https://httpbin.org/get", function (err, response) {\n    console.log(response.json());\n});' },
+  { label: 'snip.sendRequestAwait', for: B, code: 'const response = await pm.sendRequest({\n    url: "https://httpbin.org/post",\n    method: "POST",\n    header: { "Content-Type": "application/json" },\n    body: { mode: "raw", raw: JSON.stringify({ hello: "world" }) }\n});\nconsole.log(response.code, response.json());' },
   { label: 'snip.timestamp', for: P, code: 'pm.variables.set("timestamp", Date.now());' },
   { label: 'snip.addHeader', for: P, code: 'pm.request.headers.add({ key: "X-Request-Id", value: pm.variables.replaceIn("{{$guid}}") });' },
   { label: 'snip.hmac', for: P, code: 'const signature = CryptoJS.HmacSHA256(pm.request.body ? pm.request.body.toString() : "", pm.environment.get("secret")).toString(CryptoJS.enc.Hex);\npm.request.headers.upsert({ key: "X-Signature", value: signature });' },

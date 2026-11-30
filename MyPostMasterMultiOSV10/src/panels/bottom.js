@@ -1,4 +1,4 @@
-// The bottom panel: the Console (Postman Console — every request with its request and response headers and
+// The bottom panel: the Console (every request with its request and response headers and
 // bodies, the scripts' console.log, warnings and errors; filter by level, search, timestamps), Messages (what the
 // app said), Test results (of the last run request or collection run) and Info.
 import { icon } from '../icons.js';
@@ -17,7 +17,8 @@ export function createBottom(app) {
   const open = new Set();
 
   function consoleHtml() {
-    const list = s.console.filter((e) => (level === 'all' || (level === 'network' ? e.kind === 'network' : e.level === level)) && (!query || JSON.stringify([e.text, e.url, e.method]).toLowerCase().includes(query.toLowerCase())));
+    // the error filter also lists the requests that failed to be sent
+    const list = s.console.filter((e) => (level === 'all' || (level === 'network' ? e.kind === 'network' : e.level === level || (level === 'error' && e.kind === 'network' && Boolean(e.error)))) && (!query || JSON.stringify([e.text, e.url, e.method]).toLowerCase().includes(query.toLowerCase())));
     const ts = app.settings().consoleTimestamps !== false;
     const head = `<div class="console-head">
       <span class="segmented">${['all', 'network', 'log', 'info', 'warn', 'error'].map((l) => `<button class="segment ${level === l ? 'active' : ''}" data-con-level="${l}">${esc(t(`console.${l}`))}</button>`).join('')}</span>

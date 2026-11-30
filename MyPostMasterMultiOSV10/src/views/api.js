@@ -1,4 +1,4 @@
-// An API definition (Postman's API Builder): the definition text (OpenAPI 3.0 / 3.1, Swagger 2.0, GraphQL SDL,
+// An API definition: the definition text (OpenAPI 3.0 / 3.1, Swagger 2.0, GraphQL SDL,
 // AsyncAPI, RAML, Protobuf) with checking, an outline of its operations, and "Generate collection" / "Update
 // collection" from it; linked collections; version; export as a file.
 import { icon } from '../icons.js';

@@ -1,10 +1,10 @@
-// Import / export for MyPostMaster. Everything is normalised to the DATA-MODEL (Postman Collection v2.1) with fresh ids.
+// Import / export for MyPostMaster. Everything is normalised to the DATA-MODEL (Collection v2.1) with fresh ids.
 //   detectFormat(text, fileName?) → { format, version?, confidence }
 //   importAny(text, fileName?, options?) → { collections, environments, globals, warnings }
 //   parseCurl(command) → RequestItem
 //   exportCollection / exportEnvironment / exportGlobals / exportDump / exportOpenApi / exportHar
 import { detectFormat, parseStructured } from './detect.js';
-import { importPostmanCollection, importEnvironment, importGlobals, importDump, exportCollection, exportEnvironment, exportGlobals, exportDump } from './postman.js';
+import { importCollectionFile, importEnvironment, importGlobals, importDump, exportCollection, exportEnvironment, exportGlobals, exportDump } from './collection.js';
 import { importOpenApi, exportOpenApi, swagger2ToOas3 } from './openapi.js';
 import { parseCurl, parseCurlCommands } from './curl.js';
 import { importHar, exportHar } from './har.js';
@@ -15,7 +15,7 @@ import { importGraphql } from './graphql.js';
 import { newCollection, newRequestItem, isObj } from './util.js';
 import { parseUrl } from '../url.js';
 
-export const FORMATS = ['postman-collection', 'postman-environment', 'postman-globals', 'postman-dump', 'openapi', 'swagger', 'curl', 'har', 'insomnia', 'raml', 'wsdl', 'graphql', 'url'];
+export const FORMATS = ['collection', 'environment', 'globals', 'dump', 'openapi', 'swagger', 'curl', 'har', 'insomnia', 'raml', 'wsdl', 'graphql', 'url'];
 
 function structured(text) {
   if (isObj(text)) return text;
@@ -37,10 +37,10 @@ export function importAny(text, fileName = '', options = {}) {
   const result = { collections: [], environments: [], globals: null, warnings };
   const det = options.format ? { format: options.format } : detectFormat(text, fileName);
   switch (det.format) {
-    case 'postman-collection': result.collections.push(importPostmanCollection(structured(text))); break;
-    case 'postman-environment': result.environments.push(importEnvironment(structured(text))); break;
-    case 'postman-globals': result.globals = importGlobals(structured(text)); break;
-    case 'postman-dump': Object.assign(result, importDump(structured(text), warnings), { warnings }); break;
+    case 'collection': result.collections.push(importCollectionFile(structured(text))); break;
+    case 'environment': result.environments.push(importEnvironment(structured(text))); break;
+    case 'globals': result.globals = importGlobals(structured(text)); break;
+    case 'dump': Object.assign(result, importDump(structured(text), warnings), { warnings }); break;
     case 'openapi': case 'swagger': result.collections.push(importOpenApi(structured(text), options, warnings)); break;
     case 'har': result.collections.push(importHar(structured(text), warnings)); break;
     case 'insomnia': { const r = importInsomnia(structured(text), warnings); result.collections.push(...r.collections); result.environments.push(...r.environments); break; }
@@ -70,5 +70,5 @@ export function importAny(text, fileName = '', options = {}) {
 
 export {
   detectFormat, parseCurl, parseCurlCommands, exportCollection, exportEnvironment, exportGlobals, exportDump, exportOpenApi, exportHar,
-  importPostmanCollection, importEnvironment, importGlobals, importOpenApi, importHar, importInsomnia, importRaml, importWsdl, importGraphql, swagger2ToOas3,
+  importCollectionFile, importEnvironment, importGlobals, importOpenApi, importHar, importInsomnia, importRaml, importWsdl, importGraphql, swagger2ToOas3,
 };

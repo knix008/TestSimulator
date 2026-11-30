@@ -1,4 +1,4 @@
-// A capture session (Postman's proxy "Capture requests"): what the local proxy saw — method, URL, status, time, size,
+// A capture session (the capture proxy): what the local proxy saw — method, URL, status, time, size,
 // request and response with headers and bodies (HTTPS tunnels as host:port only) — filter, open one as a request,
 // save the chosen ones to a collection, export as HAR.
 import { icon } from '../icons.js';

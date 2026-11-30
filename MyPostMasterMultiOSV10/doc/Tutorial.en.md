@@ -19,7 +19,7 @@ The server picks free ports and prints their addresses as one JSON line.
 {"http":"http://127.0.0.1:55414","ws":"ws://127.0.0.1:55414/ws","graphql":"http://127.0.0.1:55414/graphql","socketio":"http://127.0.0.1:55420", ...}
 ```
 
-Wherever this tutorial says `http://127.0.0.1:PORT`, use the `"http"` address; for the WebSocket use the `"ws"` address. Ctrl+C stops the server. Instead of the test server you can use the public server of the sample collections (Postman Echo: `https://postman-echo.com`), which has the same paths `/get`, `/post`, `/headers`.
+Wherever this tutorial says `http://127.0.0.1:PORT`, use the `"http"` address; for the WebSocket use the `"ws"` address. Ctrl+C stops the server. Instead of the test server you can use the public server of the sample collections (HTTP echo: `https://httpbin.org`), which has the same paths `/get`, `/post`, `/headers`.
 
 Start the app in another terminal.
 
@@ -30,7 +30,7 @@ npm run dev     # or the web build (open it in a browser)
 
 ![The start page](images/en/tutorial-start.webp)
 
-The start page opens. The Get started card has New request, New collection, New environment and Import; the Sample collections card has the sample collections (Postman Echo, JSONPlaceholder, GraphQL, real-time protocols).
+The start page opens. The Get started card has New request, New collection, New environment and Import; the Sample collections card has the sample collections (HTTP echo, JSONPlaceholder, GraphQL, real-time protocols).
 
 ## 1. Your first request
 
@@ -61,7 +61,7 @@ Segments starting with a colon, like `/:id`, get a Path variables table. Bulk ed
 
 ![The Headers part](images/en/tutorial-headers.webp)
 
-Show auto-generated headers lists the headers the app adds (User-Agent, Accept, Postman-Token …); untick one to leave it out.
+Show auto-generated headers lists the headers the app adds (User-Agent, Accept, X-Request-Token …); untick one to leave it out.
 
 ## 4. Sending a JSON body
 
@@ -200,12 +200,12 @@ Socket.IO, Server-Sent Events (`http://127.0.0.1:PORT/sse`), MQTT, gRPC and Grap
 ## 12. Export
 
 1. Press **Export…** on the toolbar.
-2. Under Export choose the collection `Local test server` and under Format Postman v2.1 (OpenAPI 3.0 and 3.1, a cURL shell script and HAR work too).
+2. Under Export choose the collection `Local test server` and under Format collection v2.1 (OpenAPI 3.0 and 3.1, a cURL shell script and HAR work too).
 3. Press **Save to file** or **Copy to clipboard**.
 
 ![The Export window](images/en/tutorial-export.webp)
 
-Environments are exported from the same window in the Postman environment format. Only initial values go out unless Export current values is on. All data (dump) exports every collection, environment and the globals in one file. Exported files are read back with Import… (Ctrl+O) in Postman or another MyPostMaster.
+Environments are exported from the same window in the environment file format. Only initial values go out unless Export current values is on. All data (dump) exports every collection, environment and the globals in one file. Exported files are read back with Import… (Ctrl+O) in another MyPostMaster or any tool that reads the format.
 
 ## Next steps
 

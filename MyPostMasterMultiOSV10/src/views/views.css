@@ -2,11 +2,13 @@
    collections, environments, mocks, monitors, APIs, flows, captures, docs, the console and the env picker. */
 
 /* ── method / status badges */
-.mbadge { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 17px; padding: 0 4px; border-radius: 4px; font: 700 10px/1 var(--ed-font, Consolas, monospace); color: var(--m-other); flex: none; letter-spacing: .2px; }
+.mbadge { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 46px; overflow: hidden; height: 17px; padding: 0 4px; border-radius: 4px; font: 700 10px/1 var(--ed-font, Consolas, monospace); color: var(--m-other); flex: none; letter-spacing: .2px; }
 .mbadge.m-get { color: var(--m-get); } .mbadge.m-post { color: var(--m-post); } .mbadge.m-put { color: var(--m-put); } .mbadge.m-patch { color: var(--m-patch); }
 .mbadge.m-delete { color: var(--m-delete); } .mbadge.m-head { color: var(--m-head); } .mbadge.m-options { color: var(--m-options); }
-.mbadge.gql { color: #e535ab; }
-.mbadge.proto { border: 1px solid currentColor; font-size: 9px; height: 15px; min-width: 32px; }
+/* m-gql, not gql: .gql is the GraphQL editor layout (a grid) and made the badge a 320 px grid */
+.mbadge.m-gql { color: #e535ab; }
+/* every badge (methods, GQL, protocols) has one width, so every name in the tree starts in one column */
+.mbadge.proto { border: 1px solid currentColor; font-size: 9px; height: 15px; }
 .p-websocket { color: #0ea5e9; } .p-socketio { color: #64748b; } .p-sse { color: #f97316; } .p-mqtt { color: #7c3aed; } .p-grpc { color: #0d9488; }
 .status { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; white-space: nowrap; }
 .status.s2 { color: var(--s2); } .status.s3 { color: var(--s3); } .status.s4 { color: var(--s4); } .status.s5 { color: var(--s5); } .status.s1 { color: var(--s1); }
@@ -466,3 +468,17 @@ pre.raw { margin: 0; padding: 8px 10px; font: 12px/1.5 var(--ed-font); backgroun
 .tw-certs { display: flex; flex-direction: column; gap: 6px; }
 .tw-certs h4, .tw-cookies h4 { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; }
 .tw-certs table input { width: 100%; }
+
+/* ── tool windows and popups: everything lined up and nothing hidden ──
+   read-only tables break long values anywhere but keep words whole; the copy-button column is narrow; the name
+   column of a tool's table is as wide as its longest name; notices put a gap between the icon and the text */
+.kv-table.ro td, .kv-table.ro th { word-break: normal; overflow-wrap: anywhere; vertical-align: middle; }
+.kv-table.ro td:last-child:has(> .icon-button:only-child), .kv-table.ro td:last-child:has(> button:only-child) { width: 40px; text-align: center; padding: 2px; }
+.tw-hash .kv-table.ro td:first-child, .tw-timestamp .kv-table.ro td:first-child { width: 120px; white-space: nowrap; }
+.tw-dynamic .kv-table.ro td:first-child { width: 240px; font-family: var(--ed-font); font-size: 12px; }
+.tw-dynamic .kv-table.ro td:nth-child(2) { width: 32%; }
+.popup-body :is(p.warn, p.muted:has(> .icon:first-child), .empty-hint, .tw-status, .tw-message) { display: flex; align-items: center; gap: 6px; }
+.popup-body :is(p.warn, .empty-hint) > .icon { flex: none; width: 16px; height: 16px; }
+.popup-body h3, .popup-body h4 { display: flex; align-items: center; gap: 6px; }
+.popup-body h3 > .icon, .popup-body h4 > .icon { flex: none; width: 16px; height: 16px; }
+.tw-certs > button, .tw-certs > .button, .tw-rows > .button:not(.grow) { align-self: flex-start; width: auto; }

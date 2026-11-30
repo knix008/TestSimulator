@@ -1,5 +1,5 @@
 // Identifiers: time-ordered, 20 characters [0-9a-z] (sorting by id sorts by creation), unique enough for a
-// workspace (8 random base-36 characters after the time). `uuid()` is an RFC 4122 v4 UUID (Postman ids, $guid).
+// workspace (8 random base-36 characters after the time). `uuid()` is an RFC 4122 v4 UUID (collection ids, $guid).
 let last = 0;
 let seq = 0;
 

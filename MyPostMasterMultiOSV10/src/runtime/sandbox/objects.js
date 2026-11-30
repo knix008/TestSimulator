@@ -1,5 +1,5 @@
 // The objects scripts see: PropertyList (headers, query, cookies …), Url, Request and Response — modelled on
-// postman-collection so that real-world Postman scripts work unchanged.
+// the collection SDK so that real-world scripts work unchanged.
 import { parseUrl } from '../../domain/url.js';
 import { formEncode, graphqlJson } from '../body.js';
 
@@ -57,7 +57,7 @@ export class PropertyList {
     this.members.splice(i + 1, 0, this._normalise(item));
     return this;
   }
-  /** Updates the first member with the same key, or adds it. Returns true when updated, false when added (as Postman). */
+  /** Updates the first member with the same key, or adds it. Returns true when updated, false when added. */
   upsert(item) {
     if (item == null) return null;
     const n = this._normalise(item);

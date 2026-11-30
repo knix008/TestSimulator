@@ -47,14 +47,14 @@ export function isTextual(contentType = '', bytes = null) {
 }
 
 /**
- * The headers the app adds itself (Postman's "hidden" headers), each one can be switched off per request through
+ * The headers the app adds itself (the "hidden" headers), each one can be switched off per request through
  * protocolProfileBehavior.disabledSystemHeaders.
  */
 export function systemHeaders(resolved, settings, disabled = {}) {
   const out = [];
   const add = (key, value, why) => { if (!header(resolved.headers, key) && !disabled[key.toLowerCase()]) out.push({ key, value, why }); };
   if (settings.sendNoCacheHeader !== false) add('Cache-Control', 'no-cache', 'cache');
-  if (settings.sendPostmanToken !== false) add('Postman-Token', uuid(), 'token');
+  if (settings.sendRequestToken !== false) add('X-Request-Token', uuid(), 'token');
   const ct = bodyContentType(resolved);
   if (ct) add('Content-Type', ct, 'body');
   add('User-Agent', settings.userAgent || APP_AGENT, 'agent');

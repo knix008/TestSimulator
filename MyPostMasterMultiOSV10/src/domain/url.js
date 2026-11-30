@@ -1,4 +1,4 @@
-// URL helpers shared by the whole app (Postman-compatible URL objects — see dev/DATA-MODEL.md "Url").
+// URL helpers shared by the whole app (collection-format URL objects — see dev/DATA-MODEL.md "Url").
 // `raw` is the truth; the parts (protocol, host[], port, path[], query KV[], variable KV[], hash) are derived from it.
 // `{{variables}}` are treated as opaque: separators inside `{{…}}` never split anything.
 // Pure ES module — no Node built-ins, no DOM.
@@ -157,7 +157,7 @@ function encodePart(s, mustEncode) {
   return out;
 }
 
-/** Postman-like encoding of a resolved URL: encodes only what must be encoded and keeps valid `%xx` escapes. */
+/** Encoding of a resolved URL: encodes only what must be encoded and keeps valid `%xx` escapes. */
 export function encodeUrl(str) {
   const { base, query, hash } = splitRaw(String(str ?? ''));
   const m = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/[^/]*)(.*)$/.exec(base);

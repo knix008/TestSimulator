@@ -9,7 +9,7 @@ const GRANT_ALIASES = {
   client_credentials: 'client_credentials',
   refresh_token: 'refresh_token',
 };
-/** Postman grant_type values (authorization_code_with_pkce, password_credentials …) → RFC 6749 names. */
+/** Collection grant_type values (authorization_code_with_pkce, password_credentials …) → RFC 6749 names. */
 export const grantType = (g) => GRANT_ALIASES[String(g || 'authorization_code')] || String(g);
 const usesPkce = (p) => p.grant_type === 'authorization_code_with_pkce' || p.usePkce === true || p.usePkce === 'true';
 const toB64Url = (b64) => b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -31,7 +31,7 @@ const extraParams = (list, where) => (Array.isArray(list) ? list : []).filter((k
 
 /**
  * The URL to open for the authorization_code (with or without PKCE) and implicit grants.
- * params: Postman oauth2 params (authUrl, clientId, redirect_uri, scope, state, grant_type, challengeAlgorithm,
+ * params: oauth2 params (authUrl, clientId, redirect_uri, scope, state, grant_type, challengeAlgorithm,
  *   code_verifier, authRequestParams [{key,value}], audience?, resource?)
  */
 export function authorizationUrl(params, { state, codeVerifier } = {}) {

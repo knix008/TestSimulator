@@ -1,5 +1,5 @@
 // Modules available to scripts through require(): the installed libraries and small
-// built-in shims of Node modules Postman scripts commonly use (buffer, url, querystring, util, events, xml2js,
+// built-in shims of Node modules scripts commonly use (buffer, url, querystring, util, events, xml2js,
 // csv-parse/lib/sync, atob, btoa).
 import * as lodashNs from 'lodash';
 import * as cryptoJsNs from 'crypto-js';

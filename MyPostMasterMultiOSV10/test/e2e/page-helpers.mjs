@@ -78,7 +78,7 @@ export const PAGE_HELPERS = String.raw`(() => {
   /** Visible text keys that were not translated (e.g. "rq.send") in the main page and the given root. */
   function rawKeys(root = document.body) {
     const text = root.innerText ?? '';
-    return [...new Set((text.match(/\b[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)?\b/g) ?? []).filter((w) => !/^(e\.g|i\.e|www\.|api\.|pm\.|console\.|postman\.|socket\.io|grpc\.|test\.|mock\.|localhost|schema\.|jsonplaceholder|postman-echo|countries\.|stream\.|ws\.|oauth\.|jwt\.|example\.|http\.client|urllib\.|net\.http)/i.test(w) && !/\.(com|org|io|net|local|json|js|proto|yaml|yml|csv|html|xml|har|md|png|exe|txt|sh)$/i.test(w)))];
+    return [...new Set((text.match(/\b[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)?\b/g) ?? []).filter((w) => !/^(e\.g|i\.e|www\.|api\.|pm\.|console\.|postman\.|socket\.io|grpc\.|test\.|mock\.|localhost|schema\.|jsonplaceholder|httpbin|countries\.|stream\.|ws\.|oauth\.|jwt\.|example\.|http\.client|urllib\.|net\.http)/i.test(w) && !/\.(com|org|io|net|local|json|js|proto|yaml|yml|csv|html|xml|har|md|png|exe|txt|sh)$/i.test(w)))];
   }
   window.__t = { sleep, frames, until, frameOf, popupDoc, popupReady, reset, fill, click, set, press, tab, pane, q, qa, code, setCode, newRequest, send, status, rawKeys };
 })(); 1`;

@@ -70,12 +70,12 @@ export const cases = [
         T.set(T.q('[data-kv-headers] tr.kv-new input[data-kv="key"]'), 'X-Test'); await T.frames(1); T.set(T.q('[data-kv-headers] input[data-kv="value"]'), 'yes');
         T.press('[data-rq-hidden]', T.pane()); await T.frames(2);
         const auto = T.qa('.auto-headers [data-rq-sys]').map((x) => x.dataset.rqSys);
-        T.set(T.q('.auto-headers [data-rq-sys="postman-token"]'), false); await T.frames(1);
+        T.set(T.q('.auto-headers [data-rq-sys="x-request-token"]'), false); await T.frames(1);
         const res = await T.send(); const h = JSON.parse(res.response.text).headers;
-        return { auto, xtest: h['x-test'], token: h['postman-token'] ?? null, agent: h['user-agent'] ?? null };`);
-      ok(r.auto.includes('postman-token') && r.auto.includes('cache-control'), `auto ${r.auto}`);
+        return { auto, xtest: h['x-test'], token: h['x-request-token'] ?? null, agent: h['user-agent'] ?? null };`);
+      ok(r.auto.includes('x-request-token') && r.auto.includes('cache-control'), `auto ${r.auto}`);
       ok(r.xtest === 'yes', `x-test ${r.xtest}`);
-      ok(r.token === null, `Postman-Token still sent: ${r.token}`);
+      ok(r.token === null, `X-Request-Token still sent: ${r.token}`);
       ok(r.agent, 'User-Agent missing');
     },
   },
@@ -227,6 +227,19 @@ export const cases = [
       ok(r.moved, 'drag-and-drop move');
       ok(r.token === 'col-token', `collection auth ${r.token}`);
       ok(r.parts.join() === 'overview,auth,scripts,variables,runs', `parts ${r.parts}`);
+    },
+  },
+  {
+    group: 'Collections', name: 'Sidebar tree: HTTP, GraphQL and real-time requests show a visible badge and names in one column per depth',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); A.app.newRequestTab('http'); const ids = A.workspace.state.collections.filter((c) => /GraphQL|Real-time|HTTP echo/.test(c.info.name)).flatMap((c) => [c.info._postman_id, ...(c.item ?? []).filter((i) => i.item).map((i) => i.id)]);
+        A.app.updateSettings({ showLeftPanel: true, sidebarSection: 'collections', sidebarOpen: ids }); await T.frames(4);
+        const rows = [...document.querySelectorAll('#left-panel .tree-row')].filter((row) => row.querySelector('.mbadge'));
+        return rows.map((row) => { const b = row.querySelector('.mbadge').getBoundingClientRect(); const n = row.querySelector('.tree-name')?.getBoundingClientRect(); return { text: row.querySelector('.mbadge').textContent, display: getComputedStyle(row.querySelector('.mbadge')).display, w: Math.round(b.width), name: Math.round(n?.left ?? 0), depth: getComputedStyle(row).getPropertyValue('--depth').trim() }; });`);
+      ok(r.some((x) => x.text === 'GQL') && r.some((x) => x.text === 'WS') && r.some((x) => x.text === 'GET'), `kinds ${[...new Set(r.map((x) => x.text))]}`);
+      for (const x of r) ok(x.display !== 'grid' && x.w >= 30 && x.w <= 60, `badge ${x.text}: ${x.display} ${x.w}px`);
+      const byDepth = {}; for (const x of r) (byDepth[x.depth] ??= new Set()).add(x.name);
+      for (const [depth, lefts] of Object.entries(byDepth)) ok(lefts.size === 1, `depth ${depth}: names start at ${[...lefts]}`);
     },
   },
   {
@@ -451,7 +464,7 @@ export const cases = [
   },
   // ── import / export
   {
-    group: 'Import', name: 'Import a Postman collection, an OpenAPI definition and a cURL command; export v2.1 and OpenAPI',
+    group: 'Import', name: 'Import a collection file, an OpenAPI definition and a cURL command; export v2.1 and OpenAPI',
     run: async (app) => {
       const r = await R(app, `await T.reset({ start: false }); const before = A.workspace.state.collections.length;
         await A.services().importText(JSON.stringify({ info: { name: 'Imported PM', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' }, item: [{ name: 'One', request: { method: 'GET', url: 'https://x.test/one' } }] }), 'pm.json');
@@ -526,7 +539,7 @@ export const cases = [
   {
     group: 'Docs', name: 'Generated documentation lists every request with cURL and exports HTML',
     run: async (app) => {
-      const r = await R(app, `await T.reset({ start: false }); const c = A.workspace.state.collections.find((x) => /Postman Echo/.test(x.info.name)); A.services().openDocs(c.info._postman_id); await T.frames(2);
+      const r = await R(app, `await T.reset({ start: false }); const c = A.workspace.state.collections.find((x) => /HTTP echo/.test(x.info.name)); A.services().openDocs(c.info._postman_id); await T.frames(2);
         const html = T.q('.docs-frame').srcdoc; return { reqs: (html.match(/class="req"/g) ?? []).length, all: A.app.allRequests(c).length, curl: html.includes('curl -X') };`);
       ok(r.reqs === r.all && r.curl, JSON.stringify(r));
     },
@@ -615,6 +628,156 @@ export const cases = [
       ok(r.diff === 2 && r.dyn > 100, JSON.stringify(r));
     },
   },
+  // ── more proof for the features the checklist had one test for
+  {
+    group: 'Collections', name: 'Fork a collection, change the fork, merge it back into the parent and pull the parent again',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('Parent'); A.app.insertItem(c, A.app.newRequest({ name: 'One', url: U.http + '/get' })); A.workspace.addCollection(c);
+        const fork = A.services().forkCollection(c.info._postman_id); await T.frames(2);
+        A.app.insertItem(fork, A.app.newRequest({ name: 'Added in the fork', url: U.http + '/json' })); A.workspace.changed('collections', fork.info._postman_id);
+        A.app.openCollection(fork.info._postman_id); await T.until(() => T.q('[data-col-act="merge"]'), 5000, 'fork banner');
+        T.press('[data-col-act="merge"]', T.pane()); await T.popupReady('confirm'); T.click('confirm', '[data-value="ok"]'); await T.until(() => c.item.length === 2, 5000, 'merged');
+        c.item.push(A.app.newRequest({ name: 'Added in the parent', url: U.http + '/xml' })); A.workspace.changed('collections', c.info._postman_id);
+        A.app.openCollection(fork.info._postman_id); await T.until(() => T.q('[data-col-act="pull"]'), 5000, 'pull');
+        T.press('[data-col-act="pull"]', T.pane()); await T.popupReady('confirm'); T.click('confirm', '[data-value="ok"]'); await T.until(() => fork.item.length === 3, 5000, 'pulled');
+        return { forkName: fork.info.name, parent: c.item.map((x) => x.name), fork: fork.item.map((x) => x.name), parentId: c.info._postman_id !== fork.info._postman_id, from: fork.mypm.forkedFrom === c.info._postman_id };`);
+      ok(r.parent.includes('Added in the fork') && r.fork.includes('Added in the parent'), JSON.stringify(r));
+      ok(r.parentId && r.from && r.forkName.startsWith('Parent'), JSON.stringify(r));
+    },
+  },
+  {
+    group: 'Tools', name: 'Encoder: every encoding (Base64, Base64URL, URL, HTML, Hex, Unicode, JSON, binary, ROT13) round-trips Korean text and symbols',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); A.app.openTool('encoder'); await T.popupReady('encoder'); const d = () => T.popupDoc('encoder'); const out = {};
+        const kinds = [...d().querySelectorAll('[data-tw="kind"] option')].map((o) => o.value);
+        for (const kind of kinds) {
+          T.fill('encoder', '[data-tw="kind"]', kind); await T.sleep(80);
+          const dirEnc = d().querySelector('[data-tw-set="dir"][data-value="encode"]'); dirEnc?.click(); await T.sleep(80);
+          const text = kind === 'rot13' ? 'Hello World' : 'Hi 한글 <&> "q" é/?x=1';
+          T.fill('encoder', '[data-tw="text"]', text); await T.sleep(150);
+          const encoded = d().querySelector('.live-out').textContent;
+          T.click('encoder', '[data-tw-act="enc-swap"]'); await T.sleep(150);
+          d().querySelector('[data-tw-set="dir"][data-value="decode"]')?.click(); await T.sleep(150);
+          out[kind] = { encoded: encoded !== text && encoded.length > 0, back: d().querySelector('.live-out').textContent === text };
+        }
+        return out;`, 60000);
+      ok(Object.keys(r).length >= 10, `kinds ${Object.keys(r)}`);
+      for (const [kind, x] of Object.entries(r)) ok(x.encoded && x.back, `${kind}: ${JSON.stringify(x)}`);
+    },
+  },
+  {
+    group: 'Console', name: 'Console: script console.log lines, search, a failed request among the errors',
+    // the request to a port nobody listens on is refused on purpose
+    allowErrors: /ERR_UNSAFE_PORT|ERR_CONNECTION_REFUSED|127\.0\.0\.1:9\//,
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); A.state.console.length = 0;
+        const t = await T.newRequest(U.http + '/get?probe=console'); t.draft.event = [{ listen: 'test', script: { type: 'text/javascript', exec: ['console.log("from the test script", pm.response.code);'] } }]; await T.send();
+        await T.newRequest('http://127.0.0.1:9/refused'); await T.send().catch(() => {});
+        A.app.showBottomTab('console'); await T.frames(2);
+        const pane = document.querySelector('#bottom-panel'); const rows = () => pane.querySelectorAll('[data-con-net], .con-row').length;
+        const all = rows(); const text = pane.textContent;
+        pane.querySelector('[data-con-level="log"]').click(); await T.frames(2); const logText = pane.textContent;
+        pane.querySelector('[data-con-level="error"]').click(); await T.frames(2); const errors = pane.querySelectorAll('[data-con-net]').length;
+        pane.querySelector('[data-con-level="all"]').click(); await T.frames(2);
+        const search = pane.querySelector('[data-con-search]'); search.value = 'probe=console'; search.dispatchEvent(new Event('input', { bubbles: true })); await T.sleep(400);
+        const found = pane.querySelectorAll('[data-con-net]').length;
+        // the panel was drawn again: the search box is a new element
+        const again = pane.querySelector('[data-con-search]'); again.value = ''; again.dispatchEvent(new Event('input', { bubbles: true })); await T.sleep(400);
+        return { all, script: text.includes('from the test script'), logOnly: logText.includes('from the test script'), errors, found };`, 40000);
+      ok(r.all >= 3 && r.script && r.logOnly, JSON.stringify(r));
+      ok(r.errors === 1 && r.found === 1, JSON.stringify(r));
+    },
+  },
+  {
+    group: 'Flows', name: 'Flow: a false condition stops the flow (the blocks after it do not run)',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('FlowStop'); const req = A.app.newRequest({ name: 'J', url: U.http + '/json' }); A.app.insertItem(c, req); A.workspace.addCollection(c);
+        const flow = { id: 'fs' + Date.now().toString(36), name: 'Stop', blocks: [{ id: 'b0', type: 'start' }, { id: 'b1', type: 'request', ref: c.info._postman_id + '|' + req.id }, { id: 'b2', type: 'condition', expr: 'response.code === 999', otherwise: 'stop' }, { id: 'b3', type: 'log', text: 'should not run' }] };
+        A.workspace.state.flows.push(flow); A.app.openSimple('flow', flow.id); await T.frames(2); T.press('[data-fl-run]', T.pane());
+        await T.until(() => T.q('[data-fl-block="b2"].ok, [data-fl-block="b2"].bad'), 10000, 'condition ran'); await T.sleep(300);
+        return { log: (T.tab().flowLog ?? []).join(' | '), logBlock: T.q('[data-fl-block="b3"]').className, request: T.q('[data-fl-block="b1"]').className };`);
+      ok(/\bok\b/.test(r.request), `request ${r.request}`);
+      ok(!/should not run/.test(r.log) && !/\bok\b/.test(r.logBlock), JSON.stringify(r));
+    },
+  },
+  {
+    group: 'APIs', name: 'API definition: an invalid definition reports its error; fixing it shows the operations',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const api = { id: 'bad' + Date.now().toString(36), name: 'Broken', format: 'openapi3', text: 'openapi: 3.0.0\\ninfo: [unclosed', collections: [] };
+        A.workspace.state.apis.push(api); A.app.openSimple('api', api.id); await T.until(() => T.q('[data-api-side] .bad, .api-outline .bad, p.bad'), 8000, 'error');
+        const bad = T.q('p.bad')?.textContent ?? '';
+        const { API_TEMPLATES } = await import('/src/app/services.js'); T.code('.code-host')?.setText(API_TEMPLATES.openapi3); api.text = API_TEMPLATES.openapi3; T.tab().view?.redraw?.();
+        await T.until(() => T.q('.api-outline .list-row'), 8000, 'outline'); return { bad, ops: T.qa('.api-outline .list-row').length };`);
+      ok(r.bad.length > 3, `error ${r.bad}`);
+      ok(r.ops >= 3, `ops ${r.ops}`);
+    },
+  },
+  {
+    group: 'Monitors', name: 'Monitor: a failing test is counted as failed and shown in the run history',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.app.newCollection('Failing'); const req = A.app.newRequest({ name: 'F', url: U.http + '/get' });
+        req.event = [{ listen: 'test', script: { type: 'text/javascript', exec: ['pm.test("always fails", () => pm.expect(1).to.eql(2));'] } }]; A.app.insertItem(c, req); A.workspace.addCollection(c);
+        const mon = { id: 'mf' + Date.now().toString(36), name: 'MonFail', collectionId: c.info._postman_id, environmentId: null, intervalMin: 60, enabled: true, runs: [] }; A.workspace.state.monitors.push(mon);
+        A.app.openSimple('monitor', mon.id); await T.frames(2); T.press('[data-mon-run]', T.pane()); await T.until(() => mon.runs.length === 1, 15000, 'run'); await T.frames(2);
+        return { stats: mon.runs[0].stats, bad: T.qa('.mon-bar.bad, .mon-bar.fail, .mon-bar.danger').length, bars: T.qa('.mon-bar').length };`);
+      ok(r.stats.failed === 1 && r.stats.passed === 0, JSON.stringify(r));
+      ok(r.bars === 1, JSON.stringify(r));
+    },
+  },
+  {
+    group: 'Request', name: 'Beautify formats raw XML too; a JSONPath and an XPath filter that match nothing say so',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); await T.newRequest(U.http + '/post', 'POST'); T.press('[data-rq-part="body"]', T.pane()); await T.frames(2);
+        T.set(T.q('[data-rq-body-mode][value="raw"]'), true); await T.until(() => T.code('[data-body-main]'), 3000, 'raw editor');
+        T.set(T.q('[data-rq-raw-lang]'), 'xml'); T.setCode('[data-body-main]', '<a><b>1</b><c x="2"/></a>'); T.press('[data-rq-beautify]', T.pane()); await T.frames(2);
+        const xml = T.code('[data-body-main]').text;
+        T.setCode('[data-rq-url]', U.http + '/json'); T.set(T.q('[data-rq-method]'), 'GET'); await T.send();
+        const f = T.q('[data-resp-filter]'); f.value = '$.nothing.here'; f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await T.sleep(250);
+        const jp = T.code('[data-body-view]')?.text ?? T.q('[data-body-view]')?.textContent ?? '';
+        return { xml, jp };`);
+      ok(r.xml.split('\n').length >= 4 && /\n\s+<b>1<\/b>/.test(r.xml), `xml ${JSON.stringify(r.xml)}`);
+      ok(r.jp.trim() === '[]' || /no match|없/i.test(r.jp), `jsonpath ${r.jp.slice(0, 80)}`);
+    },
+  },
+  {
+    group: 'Print', name: 'Print window lays out the documentation of a collection (pages, not printed)',
+    run: async (app) => {
+      const r = await R(app, `await T.reset({ start: false }); const c = A.workspace.state.collections[0]; A.services().openDocs(c.info._postman_id); await T.until(() => T.q('.docs-frame')?.srcdoc, 8000, 'docs');
+        A.run('print'); await T.popupReady('print'); await T.until(() => T.popupDoc('print').querySelector('.print-frame, iframe'), 10000, 'preview');
+        await T.until(() => { const f = T.popupDoc('print').querySelector('iframe'); return f?.contentDocument?.querySelectorAll('.pagedjs_page').length; }, 20000, 'pages');
+        const pages = T.popupDoc('print').querySelector('iframe').contentDocument.querySelectorAll('.pagedjs_page').length; const text = T.popupDoc('print').querySelector('iframe').contentDocument.body.textContent;
+        await A.popups.closeAll(); return { pages, name: text.includes(c.info.name) };`, 60000);
+      ok(r.pages >= 1 && r.name, JSON.stringify(r));
+    },
+  },
+  {
+    group: 'Tools', name: 'Every tool window and popup: nothing past the edge, no cut-off text, icons apart from their text (Korean and English)',
+    run: async (app) => {
+      const r = await R(app, `const problems = [];
+        const open = { tool: ['import', 'export', 'code', 'environments', 'cookies', 'vault', 'certificates', 'proxy', 'tokens', 'workspaces', 'capture', 'jwt', 'encoder', 'hash', 'timestamp', 'jsonpath', 'compare', 'dynamic'], cmd: ['about', 'welcome', 'newMock'] };
+        const check = (kind, lang) => {
+          const d = T.popupDoc(kind === 'newMock' ? 'form' : kind); if (!d) { problems.push(lang + '/' + kind + ': no window'); return; }
+          const body = d.querySelector('.popup-body'); const box = body.getBoundingClientRect();
+          const scrolls = (el) => { for (let p = el.parentElement; p && p !== body; p = p.parentElement) { const s = getComputedStyle(p); if (/auto|scroll/.test(s.overflowX) && p.scrollWidth > p.clientWidth) return true; } return false; };
+          for (const el of body.querySelectorAll('*')) {
+            const b = el.getBoundingClientRect(); if (!b.width || !b.height || getComputedStyle(el).visibility === 'hidden') continue;
+            if (b.right > box.right + 1 && !scrolls(el)) problems.push(lang + '/' + kind + ' past the edge: ' + el.tagName + '.' + el.className + ' ' + (el.textContent || '').trim().slice(0, 30));
+            const s = getComputedStyle(el);
+            if (!/INPUT|TEXTAREA|SELECT|CANVAS|svg|IFRAME/.test(el.tagName) && s.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) problems.push(lang + '/' + kind + ' cut off: ' + el.textContent.trim().slice(0, 40));
+            if (el.matches('svg.icon') && el.nextElementSibling?.matches('span') && el.nextElementSibling.textContent.trim() && getComputedStyle(el.parentElement).display !== 'inline') {
+              const gap = el.nextElementSibling.getBoundingClientRect().left - b.right; if (gap < 3 && gap > -1) problems.push(lang + '/' + kind + ' icon touches: ' + el.nextElementSibling.textContent.trim().slice(0, 30));
+            }
+          }
+        };
+        for (const lang of ['ko', 'en']) {
+          await T.reset({ start: false }); A.app.updateSettings({ language: lang }); A.app.newRequestTab('http'); await T.frames(2);
+          for (const kind of open.tool) { A.app.openTool(kind); await T.popupReady(kind); await T.sleep(250); check(kind, lang); await A.popups.closeAll(); }
+          for (const kind of open.cmd) { A.run(kind); const k = kind === 'newMock' ? 'form' : kind; await T.popupReady(k); await T.sleep(250); check(kind, lang); await A.popups.closeAll(); }
+        }
+        A.app.updateSettings({ language: 'ko' }); return [...new Set(problems)];`, 180000);
+      ok(!r.length, r.slice(0, 15).join(' | '));
+    },
+  },
   {
     group: 'Tools', name: 'Cookies, vault, certificates, proxy, tokens, workspaces and capture windows draw and save',
     run: async (app) => {
@@ -642,7 +805,7 @@ export const cases = [
     group: 'Console', name: 'Console logs every request with headers and bodies; levels filter',
     run: async (app) => {
       const r = await R(app, `await T.reset({ start: false }); A.state.console.length = 0; await T.newRequest(U.http + '/get?c=1'); await T.send(); A.app.showBottomTab('console'); await T.frames(2);
-        const row = document.querySelector('#bottom-panel [data-con-net]'); row.click(); await T.frames(2);
+        const row = await T.until(() => document.querySelector('#bottom-panel [data-con-net]'), 5000, 'console row'); row.click(); await T.frames(2);
         const detail = document.querySelector('#bottom-panel .con-detail')?.textContent ?? '';
         document.querySelector('#bottom-panel [data-con-level="error"]').click(); await T.frames(2);
         return { net: A.state.console.filter((e) => e.kind === 'network').length, detail: /user-agent/i.test(detail), afterFilter: document.querySelectorAll('#bottom-panel [data-con-net]').length };`);
@@ -710,8 +873,20 @@ export const cases = [
       const r = await R(app, `const out = {}; for (const lang of ['ko', 'en']) { await T.reset({ start: false }); A.app.updateSettings({ language: lang }); await T.frames(2); A.run('about'); await T.popupReady('about'); out[lang] = T.popupDoc('about').querySelector('.about-text').textContent; await A.popups.closeAll(); } A.app.updateSettings({ language: 'ko' }); return out;`);
       for (const [lang, text] of Object.entries(r)) {
         ok(/MyPostMaster/.test(text) && text.length > 100, `${lang}: ${text.slice(0, 80)}`);
-        const other = text.match(/Postman|Insomnia|JMeter|Source Insight|UltraEdit|Visual Studio|Markdown 병합|Merge/);
+        // the other programs' names (built from parts: the sources never spell them)
+        const other = text.match(new RegExp(['Post' + 'man', 'Insomnia', 'JMeter', 'Source Insight', 'UltraEdit', 'Visual Studio', 'Markdown 병합', 'Merge'].join('|')));
         ok(!other, `${lang} names another program: ${other}`);
+      }
+    },
+  },
+  {
+    group: 'Start', name: 'The welcome window (tutorial offer) describes this program (API client), in Korean and English',
+    run: async (app) => {
+      const r = await R(app, `const out = {}; for (const lang of ['ko', 'en']) { await T.reset(); A.app.updateSettings({ language: lang }); await T.frames(2); A.run('welcome'); await T.popupReady('welcome'); out[lang] = T.popupDoc('welcome').querySelector('.popup-body').textContent.replace(/\\s+/g, ' '); await A.popups.closeAll(); } A.app.updateSettings({ language: 'ko' }); return out;`);
+      for (const [lang, text] of Object.entries(r)) {
+        ok(/API/.test(text) && /MyPostMaster/.test(text), `${lang}: ${text.slice(0, 120)}`);
+        const other = text.match(new RegExp(['Markdown', '병합', '머리글', '목차', 'merge', 'heading', 'Word', 'Post' + 'man', 'Insomnia'].join('|'), 'i'));
+        ok(!other, `${lang} welcome text belongs to another program: ${other}`);
       }
     },
   },

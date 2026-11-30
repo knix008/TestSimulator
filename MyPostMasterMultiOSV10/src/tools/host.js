@@ -81,11 +81,11 @@ export function createToolHost(app) {
       const withValues = (env, scopeId) => (withCurrent ? { ...env, values: env.values.map((v) => ({ ...v, value: W().currentValue(scopeId, v.key, v.value) })) } : env);
       if (what === 'dump') {
         text = JSON.stringify(lib.exportDump({ collections: ws().collections, environments: ws().environments.map((e) => withValues(e, e.id)), globals: withValues(ws().globals, 'globals') }), null, 2);
-        name = `${fileName(W().current()?.name)}.postman_dump.json`;
+        name = `${fileName(W().current()?.name)}.dump.json`;
       } else if (what.startsWith('env:')) {
         const id = what.slice(4);
-        if (id === 'globals') { text = JSON.stringify(lib.exportGlobals(withValues(ws().globals, 'globals')), null, 2); name = 'globals.postman_globals.json'; }
-        else { const e = W().environment(id); text = JSON.stringify(lib.exportEnvironment(withValues(e, id)), null, 2); name = `${fileName(e.name)}.postman_environment.json`; }
+        if (id === 'globals') { text = JSON.stringify(lib.exportGlobals(withValues(ws().globals, 'globals')), null, 2); name = 'globals.globals.json'; }
+        else { const e = W().environment(id); text = JSON.stringify(lib.exportEnvironment(withValues(e, id)), null, 2); name = `${fileName(e.name)}.environment.json`; }
       } else {
         const c = W().collection(what.slice(4));
         if (format === 'openapi3' || format === 'openapi3json' || format === 'openapi31') { text = lib.exportOpenApi(c, { version: format === 'openapi31' ? '3.1.0' : '3.0.3', format: format === 'openapi3json' ? 'json' : 'yaml' }); name = `${fileName(c.info.name)}.openapi.${format === 'openapi3json' ? 'json' : 'yaml'}`; }
@@ -94,7 +94,7 @@ export function createToolHost(app) {
           for (const r of app.allRequests(c)) { const tab = { kind: 'request', draft: r, ref: { collectionId: c.info._postman_id, itemId: r.id } }; const x = await app.services.codeRequest(tab, { resolve: false }); if (x) resolved.push(x); }
           if (format === 'curl') { const g = await app.services.codegen(); text = `#!/bin/sh\n# ${c.info.name}\n\n${resolved.map((x) => g.generate(x, 'curl', 'curl', { multiLine: true })).join('\n\n')}\n`; name = `${fileName(c.info.name)}.sh`; }
           else { text = JSON.stringify(lib.exportHar(resolved.map((x) => ({ request: x, response: { status: 0, statusText: '', httpVersion: 'HTTP/1.1', headers: [], bodyText: '', bodySize: 0, timings: {}, startedDateTime: new Date().toISOString() } }))), null, 2); name = `${fileName(c.info.name)}.har`; }
-        } else { text = JSON.stringify(lib.exportCollection(c, format), null, 2); name = `${fileName(c.info.name)}.postman_collection.json`; }
+        } else { text = JSON.stringify(lib.exportCollection(c, format), null, 2); name = `${fileName(c.info.name)}.collection.json`; }
       }
       if (copy) { await app.copyText(text); return { message: t('notice.copiedText') }; }
       const saved = await saveText(name, text, /yaml/.test(name) ? 'application/yaml' : 'application/json');

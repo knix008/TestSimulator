@@ -3,7 +3,7 @@
 
 const RAW_TYPES = { json: 'application/json', xml: 'application/xml', html: 'text/html', javascript: 'application/javascript', text: 'text/plain' };
 
-/** Common option definitions (postman-code-generators names). */
+/** Common option definitions (the usual code-generator names). */
 export function commonOptions(indentCount = 2, extra = [], { timeout = true, redirect = true, trim = true } = {}) {
   const out = [
     { id: 'indentCount', label: 'Set indentation count', type: 'number', default: indentCount },
@@ -125,7 +125,7 @@ export function indentLines(text, unit, level = 1) {
 
 // ---------- urlencoded / multipart helpers ----------
 
-/** application/x-www-form-urlencoded encoding (spaces as %20, like Postman). */
+/** application/x-www-form-urlencoded encoding (spaces as %20). */
 export function formEncode(s) {
   return encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 }

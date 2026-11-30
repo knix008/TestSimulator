@@ -1,11 +1,11 @@
-// The script sandbox: runs a Postman pre-request / test script with Postman's `pm` API, the legacy globals and
+// The script sandbox: runs a pre-request / test script with the `pm` API, the legacy globals and
 // require(). Works in Node 22 directly (tests) and inside the module Web Worker (worker.js).
 // A synchronous endless loop cannot be stopped here — the worker host (host.js) terminates the worker for that;
 // asynchronous work (timers, pm.sendRequest, async tests) is bounded by `timeoutMs` here.
 import { createScopes, resolve } from '../variables.js';
 import { Request, Response, PropertyList } from './objects.js';
 import { loadModule, requiredModules, isKnownModule, canonicalModule, Buffer, format } from './libs.js';
-import { makePostmanChai } from './postman-chai.js';
+import { makeChaiPlugins } from './chai-plugins.js';
 
 export { renderVisualizer } from './visualizer.js';
 
@@ -21,11 +21,11 @@ const BLOCKED = new Set(['process', 'module', 'exports', '__dirname', '__filenam
 const SELF_NAMES = new Set(['globalThis', 'window', 'self', 'global']);
 
 let baseLibsPromise = null;
-/** chai (with Postman's plugins), lodash, crypto-js and ajv — always loaded. */
+/** chai (with the pm plugins), lodash, crypto-js and ajv — always loaded. */
 function baseLibs() {
   baseLibsPromise ||= (async () => {
     const [chai, lodash, CryptoJS, Ajv] = await Promise.all([loadModule('chai'), loadModule('lodash'), loadModule('crypto-js'), loadModule('ajv')]);
-    chai.use(makePostmanChai({ Ajv, get: lodash.get }));
+    chai.use(makeChaiPlugins({ Ajv, get: lodash.get }));
     return { chai, lodash, CryptoJS, Ajv };
   })();
   return baseLibsPromise;
@@ -347,7 +347,7 @@ export async function runScript({
   const legacyGlobals = scopes.toObject('globals');
   const legacyData = scopes.toObject('data');
   const legacyRequest = (() => {
-    const j = reqObj.toJSON('postman');
+    const j = reqObj.toJSON();
     const b = j.body;
     let data = {};
     if (b?.mode === 'raw') data = b.raw ?? '';

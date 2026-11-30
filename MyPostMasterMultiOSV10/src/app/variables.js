@@ -1,4 +1,4 @@
-// Which variables an open tab sees (for {{highlighting}}, hovers, completion and the Variables panel): in Postman's
+// Which variables an open tab sees (for {{highlighting}}, hovers, completion and the Variables panel): in the usual
 // order local → data → environment → collection → globals, plus the vault ({{vault:key}}) and dynamic variables.
 import { DYNAMIC_VARIABLES } from '../runtime/dynamic.js';
 

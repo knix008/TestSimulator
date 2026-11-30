@@ -1752,3 +1752,15 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 svg.icon.flag { width: 1.35em; height: 0.9em; flex: none; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); vertical-align: -0.1em; }
 .segment svg.icon.flag { margin-right: 5px; }
 .status-recording { color: var(--danger, #d64545); font-weight: 600; }
+
+/* Start page: the tools (21) and the samples (10) fill every row — 7 or 3 columns, 5 or 2 columns by the card width */
+.start-card-tools .card-body, .start-card-samples .card-body { container-type: inline-size; }
+.start-tools-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.start-samples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 980px) { .start-tools-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@container (min-width: 860px) { .start-samples { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@container (max-width: 360px) { .start-tools-grid, .start-samples { grid-template-columns: minmax(0, 1fr); } }
+
+/* a second labelled control on a settings row (background: speed · opacity) */
+.settings-page .inline-field { display: inline-flex; align-items: center; gap: 8px; margin-left: 24px; white-space: nowrap; }
+.settings-page .inline-field > .icon { color: var(--muted); width: 16px; height: 16px; }

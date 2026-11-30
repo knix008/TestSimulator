@@ -2,7 +2,7 @@
 // into », side panels that collapse to rails, the bottom panel, the status bar, the start page of movable cards over
 // a moving background, every popup an OS window of its own.
 //
-// Inside, Postman: tabs of requests (HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT, gRPC), collections and folders,
+// Inside: tabs of requests (HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT, gRPC), collections and folders,
 // environments, the collection runner, mock servers, monitors, API definitions, flows, captures and generated
 // documentation. The left panel is the sidebar (collections, environments, history, APIs, mocks, monitors, flows,
 // captures), the right one documentation, code snippets, info and variables, the bottom one the console, messages and
@@ -160,7 +160,7 @@ function openTab(kind, ref = {}, init = {}) {
   const key = JSON.stringify([kind, ref]);
   let tab = init.always ? null : state.tabs.find((x) => x.key === key);
   if (!tab) {
-    // a preview tab (single click, not edited) is replaced by the next one, like Postman
+    // a preview tab (single click, not edited) is replaced by the next one
     const preview = settings().previewTabs !== false && init.preview !== false ? state.tabs.find((x) => x.preview && !x.dirty) : null;
     tab = { id: `t${(tabSeq += 1)}`, key, kind, ref, dirty: false, preview: settings().previewTabs !== false && init.preview !== false, ...init };
     if (preview) { const i = state.tabs.indexOf(preview); unmountTab(preview); state.tabs.splice(i, 1, tab); } else state.tabs.push(tab);
@@ -1703,7 +1703,7 @@ function bindEvents() {
     if (target.closest('#right-panel') && rightPanel.input(target, activeTab())) return;
     if (target.closest('#left-panel') && sidebar.input(target)) return;
     if (target.closest('#bottom-panel') && bottomPanel.input(target)) return;
-    if ('startSpeed' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}`; state.settings.animationSpeed = Number(target.value); }
+    if ('startSpeed' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; state.settings.animationSpeed = Number(target.value); }
     if ('startOpacity' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${target.value}%`); }
     if (target.matches?.('.start-speed input[type="range"]')) syncSliderSteps(target.parentElement);
   });

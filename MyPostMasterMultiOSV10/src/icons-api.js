@@ -77,6 +77,8 @@ const API = {
   preScript: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l2.5 2.5L7 14M11.5 14h5"/><path d="M17 4v3"/>',
   timer: '<circle cx="12" cy="13" r="7.5"/><path d="M12 13l3.5-3M9 2.5h6"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  animRequestFlow: '<circle cx="5" cy="12" r="2.5"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="16" y="16" width="5" height="5" rx="1"/><path d="M7.5 11c3-5 5-6 8-6M7.5 13c3 5 5 6 8 6"/>',
+  animStatusCodes: '<circle cx="8" cy="15" r="5"/><circle cx="17" cy="7" r="4"/><path d="M6 15h4M15.5 7h3"/>',
   download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
   // performance test: listeners and settings
   dashboard: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',

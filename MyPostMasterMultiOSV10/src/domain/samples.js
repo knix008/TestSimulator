@@ -18,9 +18,9 @@ const folder = (name, item, extra = {}) => ({ id: id('f'), name, description: ex
 
 const statusTest = 'pm.test("Status code is 200", function () {\n    pm.response.to.have.status(200);\n});';
 
-const echo = col('Postman Echo — basics', 'Requests to **postman-echo.com**: every HTTP method, query and form data, headers, cookies, authorization (Basic, Digest, Bearer) and test scripts. The `{{baseUrl}}` collection variable holds the address.', [
+const echo = col('HTTP echo — basics', 'Requests to **httpbin.org**, a public service that echoes what it gets: every HTTP method, query and form data, headers, cookies, authorization (Basic, Digest, Bearer) and test scripts. The `{{baseUrl}}` collection variable holds the address.', [
   folder('Request methods', [
-    req('GET with query', 'GET', '{{baseUrl}}/get?foo1=bar1&foo2=bar2', { event: [ev('test', `${statusTest}\npm.test("Echoes the query", function () {\n    const json = pm.response.json();\n    pm.expect(json.args.foo1).to.eql("bar1");\n});`)], response: [{ id: id('e'), name: 'OK', originalRequest: { method: 'GET', url: url('{{baseUrl}}/get?foo1=bar1&foo2=bar2'), header: [] }, status: 'OK', code: 200, _postman_previewlanguage: 'json', header: [{ key: 'Content-Type', value: 'application/json; charset=utf-8' }], body: '{\n  "args": { "foo1": "bar1", "foo2": "bar2" },\n  "url": "https://postman-echo.com/get?foo1=bar1&foo2=bar2"\n}' }] }),
+    req('GET with query', 'GET', '{{baseUrl}}/get?foo1=bar1&foo2=bar2', { event: [ev('test', `${statusTest}\npm.test("Echoes the query", function () {\n    const json = pm.response.json();\n    pm.expect(json.args.foo1).to.eql("bar1");\n});`)], response: [{ id: id('e'), name: 'OK', originalRequest: { method: 'GET', url: url('{{baseUrl}}/get?foo1=bar1&foo2=bar2'), header: [] }, status: 'OK', code: 200, _postman_previewlanguage: 'json', header: [{ key: 'Content-Type', value: 'application/json; charset=utf-8' }], body: '{\n  "args": { "foo1": "bar1", "foo2": "bar2" },\n  "url": "https://httpbin.org/get?foo1=bar1&foo2=bar2"\n}' }] }),
     req('POST raw JSON', 'POST', '{{baseUrl}}/post', { body: json({ name: 'MyPostMaster', id: '{{$randomInt}}', when: '{{$isoTimestamp}}' }), event: [ev('test', `${statusTest}\npm.test("Body echoed", function () {\n    pm.expect(pm.response.json().json.name).to.eql("MyPostMaster");\n});`)] }),
     req('POST form-urlencoded', 'POST', '{{baseUrl}}/post', { body: { mode: 'urlencoded', urlencoded: [{ key: 'strange', value: 'boom' }, { key: 'test', value: 'value' }] } }),
     req('POST form-data', 'POST', '{{baseUrl}}/post', { body: { mode: 'formdata', formdata: [{ key: 'field', value: 'value', type: 'text' }, { key: 'note', value: '한글 텍스트', type: 'text' }] } }),
@@ -35,8 +35,8 @@ const echo = col('Postman Echo — basics', 'Requests to **postman-echo.com**: e
     req('Get cookies', 'GET', '{{baseUrl}}/cookies', { event: [ev('test', 'pm.test("Cookie foo1 is set", function () {\n    pm.expect(pm.cookies.has("foo1")).to.be.true;\n});')] }),
   ]),
   folder('Authorization', [
-    req('Basic Auth', 'GET', '{{baseUrl}}/basic-auth', { auth: { type: 'basic', basic: [{ key: 'username', value: 'postman' }, { key: 'password', value: 'password' }] }, event: [ev('test', 'pm.test("Authenticated", function () {\n    pm.expect(pm.response.json().authenticated).to.be.true;\n});')] }),
-    req('Digest Auth', 'GET', '{{baseUrl}}/digest-auth', { auth: { type: 'digest', digest: [{ key: 'username', value: 'postman' }, { key: 'password', value: 'password' }, { key: 'algorithm', value: 'MD5' }] } }),
+    req('Basic Auth', 'GET', '{{baseUrl}}/basic-auth/user/passwd', { auth: { type: 'basic', basic: [{ key: 'username', value: 'user' }, { key: 'password', value: 'passwd' }] }, event: [ev('test', 'pm.test("Authenticated", function () {\n    pm.expect(pm.response.json().authenticated).to.be.true;\n});')] }),
+    req('Digest Auth', 'GET', '{{baseUrl}}/digest-auth/auth/user/passwd', { auth: { type: 'digest', digest: [{ key: 'username', value: 'user' }, { key: 'password', value: 'passwd' }, { key: 'algorithm', value: 'MD5' }] } }),
     req('Bearer token', 'GET', '{{baseUrl}}/get', { auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] } }),
     req('API key in query', 'GET', '{{baseUrl}}/get', { auth: { type: 'apikey', apikey: [{ key: 'key', value: 'api_key' }, { key: 'value', value: '{{apiKey}}' }, { key: 'in', value: 'query' }] } }),
   ]),
@@ -44,10 +44,10 @@ const echo = col('Postman Echo — basics', 'Requests to **postman-echo.com**: e
     req('Response status', 'GET', '{{baseUrl}}/status/201', { event: [ev('test', 'pm.test("Created", function () {\n    pm.response.to.have.status(201);\n});')] }),
     req('Delay 2 s', 'GET', '{{baseUrl}}/delay/2', { event: [ev('test', 'pm.test("Took longer than a second", function () {\n    pm.expect(pm.response.responseTime).to.be.above(1000);\n});')] }),
     req('GZip', 'GET', '{{baseUrl}}/gzip'),
-    req('Current time', 'GET', '{{baseUrl}}/time/now'),
+    req('Random UUID', 'GET', '{{baseUrl}}/uuid'),
     req('Visualize the response', 'GET', '{{baseUrl}}/get?a=1&b=2&c=3', { event: [ev('test', 'const template = `<table><tr><th>Key</th><th>Value</th></tr>{{#each args}}<tr><td>{{@key}}</td><td>{{this}}</td></tr>{{/each}}</table>`;\npm.visualizer.set(template, pm.response.json());')] }),
   ]),
-], { variable: [{ key: 'baseUrl', value: 'https://postman-echo.com', type: 'string' }, { key: 'token', value: 'my-secret-token', type: 'string' }, { key: 'apiKey', value: 'abc123', type: 'string' }], event: [ev('prerequest', 'pm.variables.set("requestedAt", new Date().toISOString());')] });
+], { variable: [{ key: 'baseUrl', value: 'https://httpbin.org', type: 'string' }, { key: 'token', value: 'my-secret-token', type: 'string' }, { key: 'apiKey', value: 'abc123', type: 'string' }], event: [ev('prerequest', 'pm.variables.set("requestedAt", new Date().toISOString());')] });
 
 const crud = col('JSONPlaceholder — CRUD and chaining', 'A REST API at **jsonplaceholder.typicode.com**: list, create, read, update and delete posts. "Create post" stores the new id in `postId`, the next requests use it. Run the whole collection with the Collection Runner.', [
   req('List posts', 'GET', '{{api}}/posts?_limit=5', { event: [ev('test', `${statusTest}\npm.test("Five posts", function () {\n    pm.expect(pm.response.json()).to.have.lengthOf(5);\n});\npm.test("Schema", function () {\n    pm.response.to.have.jsonSchema({ type: "array", items: { type: "object", required: ["id", "title", "body", "userId"] } });\n});`)] }),
@@ -65,9 +65,9 @@ const gql = col('GraphQL — Countries', 'GraphQL queries against **countries.tr
 ]);
 
 const rt = (name, protocol, address, extra = {}) => ({ id: id('r'), name, request: { method: 'GET', url: url(address), header: [], body: { mode: 'none' } }, response: [], event: [], mypm: { ...defaultProtocol(protocol, address), ...extra } });
-const realtime = col('Real-time protocols', 'WebSocket, Socket.IO, Server-Sent Events, MQTT and gRPC against public test servers. Press Connect (or Invoke for gRPC).', [
-  rt('WebSocket echo', 'websocket', 'wss://ws.postman-echo.com/raw', { messages: [{ id: id('m'), name: 'Hello', kind: 'text', data: 'Hello from MyPostMaster' }, { id: id('m'), name: 'JSON', kind: 'json', data: '{\n  "type": "ping",\n  "at": "{{$isoTimestamp}}"\n}' }] }),
-  rt('Socket.IO echo', 'socketio', 'https://ws.postman-echo.com/socketio', { version: 4, events: [{ name: 'message', listen: true }] }),
+const realtime = col('Real-time protocols', 'WebSocket, Server-Sent Events, MQTT and gRPC against public test servers; the Socket.IO request expects your own server on port 3000. Press Connect (or Invoke for gRPC).', [
+  rt('WebSocket echo', 'websocket', 'wss://echo.websocket.org', { messages: [{ id: id('m'), name: 'Hello', kind: 'text', data: 'Hello from MyPostMaster' }, { id: id('m'), name: 'JSON', kind: 'json', data: '{\n  "type": "ping",\n  "at": "{{$isoTimestamp}}"\n}' }] }),
+  rt('Socket.IO (your server on port 3000)', 'socketio', 'http://localhost:3000', { version: 4, events: [{ name: 'message', listen: true }] }),
   rt('SSE — Wikimedia recent changes', 'sse', 'https://stream.wikimedia.org/v2/stream/recentchange'),
   rt('MQTT — test.mosquitto.org', 'mqtt', 'mqtt://test.mosquitto.org:1883', { topics: [{ topic: 'mypostmaster/demo/#', qos: 0, enabled: true }], messages: [{ topic: 'mypostmaster/demo/hello', payload: '{"hello":"world"}', qos: 0, retain: false }] }),
   rt('MQTT over WebSocket', 'mqtt', 'wss://test.mosquitto.org:8081', { topics: [{ topic: 'mypostmaster/demo/#', qos: 0, enabled: true }] }),
@@ -79,7 +79,7 @@ const realtime = col('Real-time protocols', 'WebSocket, Socket.IO, Server-Sent E
 const T = (code) => [ev('test', code)];
 const P = (code) => ev('prerequest', code);
 
-const tests = col('Test scripts — assertions cookbook', 'Ready-made **test scripts** against postman-echo.com: status, time and headers, JSON body checks, JSON schema, chained variables, a pre-request HMAC signature, `pm.sendRequest`, skipped and conditional tests. Open the **Scripts** part of each request.', [
+const tests = col('Test scripts — assertions cookbook', 'Ready-made **test scripts** against httpbin.org: status, time and headers, JSON body checks, JSON schema, chained variables, a pre-request HMAC signature, `pm.sendRequest`, skipped and conditional tests. Open the **Scripts** part of each request.', [
   req('Status, time and headers', 'GET', '{{baseUrl}}/get?check=headers', { event: T(`pm.test("Status 200", () => pm.response.to.have.status(200));
 pm.test("Answers within 3 s", () => pm.expect(pm.response.responseTime).to.be.below(3000));
 pm.test("JSON content type", () => pm.expect(pm.response.headers.get("Content-Type")).to.include("application/json"));
@@ -102,7 +102,11 @@ pm.test("Token stored", () => pm.expect(pm.collectionVariables.get("lastToken"))
   req('Pre-request: HMAC signature', 'GET', '{{baseUrl}}/headers', { header: [{ key: 'X-Timestamp', value: '{{ts}}' }, { key: 'X-Signature', value: '{{signature}}' }], event: [P(`const ts = String(Date.now());
 const signature = CryptoJS.HmacSHA256("GET\\n/headers\\n" + ts, pm.collectionVariables.get("secret")).toString(CryptoJS.enc.Hex);
 pm.variables.set("ts", ts);
-pm.variables.set("signature", signature);`), ...T(`pm.test("Signature sent", () => pm.expect(pm.response.json().headers["x-signature"]).to.have.lengthOf(64));`)] }),
+pm.variables.set("signature", signature);`), ...T(`pm.test("Signature sent", () => {
+  const headers = pm.response.json().headers;
+  const name = Object.keys(headers).find((k) => k.toLowerCase() === "x-signature");
+  pm.expect(headers[name]).to.have.lengthOf(64);
+});`)] }),
   req('pm.sendRequest in a script', 'GET', '{{baseUrl}}/get?from=main', { event: [P(`pm.sendRequest(pm.collectionVariables.get("baseUrl") + "/get?from=script", (err, res) => {
   pm.variables.set("scriptStatus", err ? "error" : String(res.code));
 });`), ...T(`pm.test("The script request answered", () => pm.expect(pm.variables.get("scriptStatus")).to.eql("200"));`)] }),
@@ -112,7 +116,7 @@ if (pm.response.code === 404) {
 } else {
   pm.test("Found", () => pm.response.to.be.ok);
 }`) }),
-], { variable: [{ key: 'baseUrl', value: 'https://postman-echo.com', type: 'string' }, { key: 'secret', value: 'my-hmac-secret', type: 'string' }, { key: 'lastToken', value: '', type: 'string' }] });
+], { variable: [{ key: 'baseUrl', value: 'https://httpbin.org', type: 'string' }, { key: 'secret', value: 'my-hmac-secret', type: 'string' }, { key: 'lastToken', value: '', type: 'string' }] });
 
 const httpbin = col('httpbin — HTTP behaviours', 'How the client handles HTTP itself, against **httpbin.org**: status codes, redirects, delays, compression, caching (ETag / If-None-Match), binary bodies, streams, content types and multipart uploads.', [
   folder('Status and redirects', [
@@ -152,10 +156,10 @@ pm.test("Title echoed", () => pm.expect(pm.response.json().title).to.eql(pm.iter
 ], { mypm: { sampleData: { name: 'posts.csv', text: POSTS_CSV } } });
 
 // performance samples: settings like a JMeter test plan (mypm.perfPreset), opened by Performance test on the collection
-const perfQuick = col('Performance — one API, quick check', 'A small **performance test of one API** (postman-echo.com): 3 virtual users for 15 s after a 3 s ramp-up, a constant 500 ms timer, an expected-code assertion and pass criteria (P95 under 2 s, error rate under 1 %, Apdex at least 0.5). Open **Collection › Performance test**, or open the request and use **Request › Measure this request\'s performance**. Keep the load small on public services; point `{{baseUrl}}` at your own server for heavier tests.', [
+const perfQuick = col('Performance — one API, quick check', 'A small **performance test of one API** (httpbin.org): 3 virtual users for 15 s after a 3 s ramp-up, a constant 500 ms timer, an expected-code assertion and pass criteria (P95 under 2 s, error rate under 1 %, Apdex at least 0.5). Open **Collection › Performance test**, or open the request and use **Request › Measure this request\'s performance**. Keep the load small on public services; point `{{baseUrl}}` at your own server for heavier tests.', [
   req('GET /get', 'GET', '{{baseUrl}}/get?probe={{$randomInt}}', { event: T('pm.test("Status 200", () => pm.response.to.have.status(200));') }),
 ], {
-  variable: [{ key: 'baseUrl', value: 'https://postman-echo.com', type: 'string' }],
+  variable: [{ key: 'baseUrl', value: 'https://httpbin.org', type: 'string' }],
   mypm: { perfPreset: { users: 3, rampUpSec: 3, durationSec: 15, loops: 0, profile: 'fixed', timerMode: 'constant', timerMs: 500, timerRange: 0, assertStatus: '2xx', assertMaxMs: 5000, apdexT: 500, apdexF: 2000, skipScripts: false, thresholds: { p95Ms: 2000, errorRatePct: 1, minApdex: 0.5 } } },
 });
 

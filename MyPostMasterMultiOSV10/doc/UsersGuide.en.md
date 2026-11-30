@@ -1,6 +1,6 @@
 # MyPostMaster User's Guide
 
-MyPostMaster is an API client and API platform like Postman. It sends HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, organizes requests in collections and folders, swaps addresses and secrets through environments and variables, tests responses with pm API scripts and runs everything with the Collection Runner. Mock servers, monitors, flows, API definitions, code snippets, import and export, cookies, certificates, proxies and request capture are built in. It runs with the same window as a Windows, macOS and Linux desktop app (Tauri, with a Rust network engine) and in a web browser.
+MyPostMaster is an API client and API platform. It sends HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, organizes requests in collections and folders, swaps addresses and secrets through environments and variables, tests responses with pm API scripts and runs everything with the Collection Runner. Mock servers, monitors, flows, API definitions, code snippets, import and export, cookies, certificates, proxies and request capture are built in. It runs with the same window as a Windows, macOS and Linux desktop app (Tauri, with a Rust network engine) and in a web browser.
 
 Menu, button and tab names in this guide are exactly what the program shows. If you are new, follow the [Tutorial](Tutorial.en.md) first.
 
@@ -15,7 +15,7 @@ Menu, button and tab names in this guide are exactly what the program shows. If 
 - **Responses** — status, time and size; Pretty, Raw, Preview and Visualize; JSONPath and XPath filters; cookies, headers, Test Results and the Timeline (phases, redirects, the request as sent, the TLS certificate); image, PDF, audio and video previews and a hex view; gzip, deflate, brotli and zstd decoding.
 - **Organizing** — collections and folders, examples, favourites, drag and drop, fork and merge, history, workspaces.
 - **Running** — the Collection Runner (iterations, data files, delay, stop conditions), performance tests (virtual users, load profiles), monitors, flows.
-- **API platform** — mock servers, API definitions (OpenAPI, Swagger, GraphQL, AsyncAPI, RAML, Protobuf), generated documentation, 34 code snippet targets, import and export (Postman, OpenAPI, cURL, HAR, Insomnia, RAML, WSDL, GraphQL).
+- **API platform** — mock servers, API definitions (OpenAPI, Swagger, GraphQL, AsyncAPI, RAML, Protobuf), generated documentation, 34 code snippet targets, import and export (collections, OpenAPI, cURL, HAR, Insomnia, RAML, WSDL, GraphQL).
 - **Real-time protocols** — GraphQL, WebSocket, Socket.IO (v2, v3, v4), Server-Sent Events, MQTT (3.1, 3.1.1, 5.0), gRPC (.proto or server reflection, all four streaming kinds).
 - **Network** — cookie jar, CA and client certificates, system and custom proxies (HTTP, SOCKS5), the capture proxy, the console and utilities (JWT, encoder, hash, timestamp, JSONPath, response compare, dynamic variables).
 
@@ -47,7 +47,7 @@ Tauri builds installers natively only (Windows installers on Windows). The resul
 
 ### The first start
 
-The start page opens. The **Get started** card starts a new request, a GraphQL, WebSocket, gRPC or MQTT request, a new collection, a new environment or an import. The **Sample collections** card adds the sample collections Postman Echo (methods, headers, cookies, auth, tests), JSONPlaceholder (REST CRUD with chained variables), GraphQL, the real-time protocols, a test-script cookbook (checks, schema, chaining, HMAC, pm.sendRequest), httpbin (status codes, redirects, compression, caching, binary bodies), a data-driven run from a CSV file and three performance tests (a quick check of one API, a load test on a local mock, CSV logins with a spike profile). On the very first start the sample collections and a Sample environment are added on their own. Most samples use public test services and need the internet (the two performance samples on a mock server do not). The **Tools** card holds the Runner, performance tests, environments, cookies, vault, certificates, proxy, capture, mock servers, monitors, API definitions, flows, JWT, encoder, hash and JSONPath. Cards can be dragged and resized, and the background card picks a moving background. File › Start page switches between this page and the tabs at any time.
+The start page opens. The **Get started** card starts a new request, a GraphQL, WebSocket, gRPC or MQTT request, a new collection, a new environment or an import. The **Sample collections** card adds the sample collections HTTP echo (methods, headers, cookies, auth, tests), JSONPlaceholder (REST CRUD with chained variables), GraphQL, the real-time protocols, a test-script cookbook (checks, schema, chaining, HMAC, pm.sendRequest), httpbin (status codes, redirects, compression, caching, binary bodies), a data-driven run from a CSV file and three performance tests (a quick check of one API, a load test on a local mock, CSV logins with a spike profile). On the very first start the sample collections and a Sample environment are added on their own. Most samples use public test services and need the internet (the two performance samples on a mock server do not). The **Tools** card holds the Runner, performance tests, environments, cookies, vault, certificates, proxy, capture, mock servers, monitors, API definitions, flows, JWT, encoder, hash and JSONPath. Cards can be dragged and resized, and the background card picks a moving background. File › Start page switches between this page and the tabs at any time.
 
 ### The local test server
 
@@ -320,7 +320,7 @@ Resolve variables replaces `{{variables}}` with their current values. Snippet op
 
 Import… (Ctrl+O) takes a **File**, a **Folder**, a **Link** or **Raw text**. Files can be dropped (anywhere on the desktop window) and several are imported at once; Detect format names the format.
 
-- Postman collections v1, v2 and v2.1, environments, globals and data dumps
+- Collections v1, v2 and v2.1, environments, globals and data dumps
 - OpenAPI 3.0 and 3.1, Swagger 2 (OpenAPI folders: By tags · By paths)
 - cURL commands, HAR, Insomnia, RAML, WSDL and GraphQL schemas
 
@@ -328,7 +328,7 @@ Collections are always added as new ones, even with the same name.
 
 ![The Export window](images/en/guide-export.webp)
 
-Export… chooses what to export (a collection, an environment, the globals or All data (dump)) and the format. Collections go out as Postman v2.1 or v2.0, OpenAPI 3.0 or 3.1, a cURL shell script or HAR. Environments use the Postman environment format; Export current values puts the current values in (careful with secrets). Then Save to file or Copy to clipboard.
+Export… chooses what to export (a collection, an environment, the globals or All data (dump)) and the format. Collections go out as collection v2.1 or v2.0, OpenAPI 3.0 or 3.1, a cURL shell script or HAR. Environments use the environment file format; Export current values puts the current values in (careful with secrets). Then Save to file or Copy to clipboard.
 
 ## 16. Documentation and printing
 
@@ -491,7 +491,7 @@ The tabs of Settings… (Ctrl+,):
 | Tab | Contents |
 | --- | --- |
 | General | language, Restore open tabs, Preview tabs (single click reuses the tab), the status bar and its clock, start the tutorial |
-| Requests | Request timeout (0 = none), Maximum response size, Maximum number of redirects, HTTP version, Script timeout, User-Agent, SSL certificate verification, Automatically follow redirects, Send no-cache header, Send Postman-Token header, Cookie jar, Trim keys and values |
+| Requests | Request timeout (0 = none), Maximum response size, Maximum number of redirects, HTTP version, Script timeout, User-Agent, SSL certificate verification, Automatically follow redirects, Send no-cache header, Send X-Request-Token header, Cookie jar, Trim keys and values |
 | Editor | Editor font, Editor text size, Line height, Syntax colours, Indent width, Indentation, Response pane (Below · Beside), Wrap lines in editors, Wrap lines, Ligatures |
 | Network | the proxy (No proxy · System proxy · Custom proxy), Proxy settings…, Certificates…, Cookies…, the capture port |
 | Data | Save history, Keep response bodies in history, Run monitors, Log every MQTT packet, Workspaces…, Import, Open the data folder |

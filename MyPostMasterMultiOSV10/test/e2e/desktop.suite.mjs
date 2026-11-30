@@ -19,7 +19,7 @@ export const desktopCases = [
       ok(r.tm && r.tm.total > 0 && 'dns' in r.tm && 'firstByte' in r.tm, `timings ${JSON.stringify(r.tm)}`);
       ok(/127\.0\.0\.1:\d+/.test(r.remote), `remote ${r.remote}`);
       ok(r.version === 'HTTP/1.1', `version ${r.version}`);
-      ok(r.sent.includes('Postman-Token') && r.sent.includes('User-Agent'), `engine headers ${r.sent}`);
+      ok(r.sent.includes('X-Request-Token') && r.sent.includes('User-Agent'), `engine headers ${r.sent}`);
     },
   },
   {

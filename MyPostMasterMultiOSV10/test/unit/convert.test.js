@@ -37,7 +37,7 @@ const ID_RE = /^[0-9a-z]{20}$/;
 
 // ------------------------------------------------------------------ url.js
 describe('url.js', () => {
-  test('parseUrl splits a URL into Postman parts and keeps {{vars}} intact', () => {
+  test('parseUrl splits a URL into collection-format parts and keeps {{vars}} intact', () => {
     const u = parseUrl('https://{{host}}.example.com:8443/api/v1/users/:id/files/{{file.name}}?a=1&b=&c&d={{x&y}}#top');
     assert.equal(u.protocol, 'https');
     assert.deepEqual(u.host, ['{{host}}', 'example', 'com']);
@@ -84,12 +84,12 @@ describe('url.js', () => {
 // ------------------------------------------------------------------ detect
 describe('detectFormat', () => {
   const cases = [
-    ['postman-v21.json', 'postman-collection', 'v2.1'],
-    ['postman-v20.json', 'postman-collection', 'v2.0'],
-    ['postman-v1.json', 'postman-collection', 'v1'],
-    ['environment.json', 'postman-environment'],
-    ['globals.json', 'postman-globals'],
-    ['dump.json', 'postman-dump', '1'],
+    ['collection-v21.json', 'collection', 'v2.1'],
+    ['collection-v20.json', 'collection', 'v2.0'],
+    ['collection-v1.json', 'collection', 'v1'],
+    ['environment.json', 'environment'],
+    ['globals.json', 'globals'],
+    ['dump.json', 'dump', '1'],
     ['petstore-openapi3.yaml', 'openapi', '3.0.3'],
     ['petstore-swagger2.json', 'swagger', '2.0'],
     ['sample.har', 'har', '1.2'],
@@ -122,10 +122,10 @@ describe('detectFormat', () => {
   });
 });
 
-// ------------------------------------------------------------------ Postman
-describe('Postman collections', () => {
+// ------------------------------------------------------------------ collection files
+describe('Collection files', () => {
   test('v2.1 import: structure, auth, scripts, examples, variables, fresh ids', () => {
-    const { collections, warnings } = importAny(fx('postman-v21.json'), 'postman-v21.json');
+    const { collections, warnings } = importAny(fx('collection-v21.json'), 'collection-v21.json');
     assert.equal(warnings.length, 0);
     const c = collections[0];
     assert.equal(c.info.name, 'Shop API');
@@ -163,7 +163,7 @@ describe('Postman collections', () => {
   });
 
   test('v2.1 round trip import → export → import is equal (ignoring ids)', () => {
-    const a = importAny(fx('postman-v21.json')).collections[0];
+    const a = importAny(fx('collection-v21.json')).collections[0];
     const exported = exportCollection(a, 'v2.1');
     assert.equal(exported.info.schema, 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json');
     const b = importAny(JSON.stringify(exported)).collections[0];
@@ -173,7 +173,7 @@ describe('Postman collections', () => {
   });
 
   test('v2.0 import converts object auth, description objects and edgegrid; v2.0 export writes objects back', () => {
-    const c = importAny(fx('postman-v20.json')).collections[0];
+    const c = importAny(fx('collection-v20.json')).collections[0];
     assert.equal(c.info.description, 'Old export');
     assert.equal(c.auth.type, 'apikey');
     assert.deepEqual(c.auth.apikey.map((p) => [p.key, p.value]), [['key', 'X-API-Key'], ['value', '{{apiKey}}'], ['in', 'header']]);
@@ -196,9 +196,9 @@ describe('Postman collections', () => {
   });
 
   test('v1 import: folders (nested), headers string, helpers, data modes, scripts, responses', () => {
-    const c = importAny(fx('postman-v1.json')).collections[0];
+    const c = importAny(fx('collection-v1.json')).collections[0];
     assert.equal(c.info.name, 'Old Collection v1');
-    assert.equal(c.info.description, 'From Postman 4');
+    assert.equal(c.info.description, 'From an old exporter');
     assert.deepEqual(c.item.map((i) => i.name), ['Users', 'Login']);
     const users = c.item[0];
     assert.deepEqual(users.item.map((i) => i.name), ['Admin', 'Get user', 'Create user']);
@@ -243,7 +243,7 @@ describe('Postman collections', () => {
     assert.equal(importAny(JSON.stringify(ee)).environments[0].values.length, 3);
     const eg = exportGlobals(g);
     assert.equal(eg._postman_variable_scope, 'globals');
-    assert.equal(detectFormat(JSON.stringify(eg)).format, 'postman-globals');
+    assert.equal(detectFormat(JSON.stringify(eg)).format, 'globals');
     const dump = exportDump({ collections: d.collections, environments: d.environments, globals: d.globals });
     assert.equal(dump.version, 1);
     const again = importAny(JSON.stringify(dump));
@@ -374,7 +374,7 @@ describe('OpenAPI', () => {
   });
 
   test('exportOpenApi from a hand-made collection (absolute URLs, :vars, {{vars}} in path, examples)', () => {
-    const col = importAny(fx('postman-v21.json')).collections[0];
+    const col = importAny(fx('collection-v21.json')).collections[0];
     const doc = JSON.parse(exportOpenApi(col));
     assert.deepEqual(doc.servers.map((s) => s.url).sort(), ['https://auth.example.com:8443', 'https://shop.example.com/api']);
     assert.ok(doc.paths['/customers/{id}'].get.parameters.some((p) => p.name === 'id' && p.in === 'path' && p.example === 42));
@@ -666,7 +666,7 @@ describe('importAny misc', () => {
     assert.throws(() => importAny('just some words'), /Unsupported/);
   });
   test('every imported item has a fresh 20-char id', () => {
-    for (const f of ['postman-v21.json', 'postman-v1.json', 'petstore-openapi3.yaml', 'sample.har', 'insomnia-v4.json', 'api.raml', 'calculator.wsdl', 'schema.graphql']) {
+    for (const f of ['collection-v21.json', 'collection-v1.json', 'petstore-openapi3.yaml', 'sample.har', 'insomnia-v4.json', 'api.raml', 'calculator.wsdl', 'schema.graphql']) {
       const { collections } = importAny(fx(f), f);
       const walk = (items) => { for (const it of items) { assert.match(it.id, ID_RE, `${f}: ${it.name}`); if (it.item) walk(it.item); for (const ex of it.response || []) assert.match(ex.id, ID_RE); } };
       walk(collections[0].item);

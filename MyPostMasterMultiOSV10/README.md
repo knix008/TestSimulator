@@ -1,8 +1,8 @@
 # MyPostMaster
 
-Postman 같은 API 클라이언트이자 API 플랫폼 — HTTP·GraphQL·WebSocket·Socket.IO·SSE·MQTT·gRPC 요청, 컬렉션과 환경, pm API 스크립트와 테스트, 컬렉션 실행기와 성능 테스트, 모의 서버, 모니터, 코드 스니펫, 가져오기·내보내기. Windows · macOS · Linux 데스크톱(Tauri, 네트워크 엔진은 Rust)과 웹 브라우저에서 같은 화면으로 동작합니다.
+API 클라이언트이자 API 플랫폼 — HTTP·GraphQL·WebSocket·Socket.IO·SSE·MQTT·gRPC 요청, 컬렉션과 환경, pm API 스크립트와 테스트, 컬렉션 실행기와 성능 테스트, 모의 서버, 모니터, 코드 스니펫, 가져오기·내보내기. Windows · macOS · Linux 데스크톱(Tauri, 네트워크 엔진은 Rust)과 웹 브라우저에서 같은 화면으로 동작합니다.
 
-An API client and API platform like Postman — HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, collections and environments, pm API scripts and tests, the Collection Runner and performance tests, mock servers, monitors, code snippets, import and export — on Windows, macOS and Linux (Tauri, with a Rust network engine) and in the browser.
+An API client and API platform — HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, collections and environments, pm API scripts and tests, the Collection Runner and performance tests, mock servers, monitors, code snippets, import and export — on Windows, macOS and Linux (Tauri, with a Rust network engine) and in the browser.
 
 ![MyPostMaster](doc/images/ko/guide-overview.webp)
 
@@ -12,7 +12,7 @@ An API client and API platform like Postman — HTTP, GraphQL, WebSocket, Socket
 
 **인증** — 상속, API Key, Bearer, JWT, Basic, Digest, OAuth 1.0, OAuth 2.0(Authorization Code + PKCE, Implicit, Password, Client Credentials, 갱신, 앱 창 또는 시스템 브라우저, 토큰 관리), Hawk, AWS Signature, NTLM, Akamai EdgeGrid, ASAP. 폴더·컬렉션에서 상속.
 
-**변수** — 전역·컬렉션·환경·데이터·로컬 범위(Postman 순서), 초기 값과 현재 값, 비밀 변수, `{{변수}}` 색·호버·완성, 동적 변수 약 190개, 암호로 잠그는 보관함(`{{vault:키}}`, 허용 도메인).
+**변수** — 전역·컬렉션·환경·데이터·로컬 범위(일반적인 순서), 초기 값과 현재 값, 비밀 변수, `{{변수}}` 색·호버·완성, 동적 변수 약 190개, 암호로 잠그는 보관함(`{{vault:키}}`, 허용 도메인).
 
 **스크립트와 테스트** — 요청·폴더·컬렉션의 보내기 전·받은 뒤 스크립트, pm API(변수, request, response, test/expect(chai), sendRequest, cookies, info, execution, visualizer, 옛 문법, `require()` 라이브러리), 스니펫, 테스트 결과(통과·실패·건너뜀), Handlebars 시각화.
 
@@ -24,7 +24,7 @@ An API client and API platform like Postman — HTTP, GraphQL, WebSocket, Socket
 
 **API 플랫폼** — 모의 서버(저장한 예시로 응답, 데스크톱은 실제 로컬 포트·웹은 앱 안, x-mock 헤더, 지연, CORS, 호출 기록), API 정의(OpenAPI 3.0/3.1·Swagger 2·GraphQL·AsyncAPI·RAML·Protobuf, 개요와 검사, 컬렉션 만들기·갱신), 컬렉션 문서(HTML 내보내기, 인쇄), 코드 스니펫 20개 언어 34종.
 
-**가져오기·내보내기** — Postman 컬렉션 v1/v2/v2.1·환경·전역·덤프, OpenAPI 3.0/3.1, Swagger 2, cURL, HAR, Insomnia, RAML, WSDL, GraphQL (파일·폴더·링크·텍스트) / Postman v2.1·v2.0, OpenAPI 3.0·3.1, cURL 스크립트, HAR, 환경, 전역, 덤프.
+**가져오기·내보내기** — 컬렉션 v1/v2/v2.1·환경·전역·덤프, OpenAPI 3.0/3.1, Swagger 2, cURL, HAR, Insomnia, RAML, WSDL, GraphQL (파일·폴더·링크·텍스트) / 컬렉션 v2.1·v2.0, OpenAPI 3.0·3.1, cURL 스크립트, HAR, 환경, 전역, 덤프.
 
 **실시간 프로토콜** — GraphQL(스키마 탐색기, 쿼리 만들기, 검사, 완성), WebSocket(헤더, 하위 프로토콜, 텍스트·JSON·바이너리, 저장한 메시지), Socket.IO v2/v3/v4(이벤트, ack, 네임스페이스, 인증), SSE, MQTT 3.1/3.1.1/5.0(TCP·TLS·WebSocket, QoS 0–2, 보존, Last Will, v5 속성), gRPC(.proto 또는 리플렉션, 네 가지 스트리밍, 메타데이터, 기한, 브라우저는 gRPC-Web).
 

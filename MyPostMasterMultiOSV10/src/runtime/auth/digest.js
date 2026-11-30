@@ -31,7 +31,7 @@ function hashFor(algorithm) {
 /**
  * The `Authorization` header value for a digest challenge.
  * params: { username, password, realm?, nonce?, algorithm?, qop?, nonceCount?, clientNonce?, opaque?, userhash? }
- * (values from the challenge win over empty params; non-empty params override the challenge, as in Postman).
+ * (values from the challenge win over empty params; non-empty params override the challenge).
  * request: { method, uri /* path?query *\/, wwwAuthenticate?: string, body?: string }
  */
 export function digestAuthorization(params = {}, { method = 'GET', uri = '/', wwwAuthenticate, body = '' } = {}) {

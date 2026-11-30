@@ -172,7 +172,7 @@ HTTP/1.1 keep-alive, any method, bodies up to 50 MB.
 
 ## Capture proxy — `proxy_start`, `proxy_stop`
 
-Postman's "Capture requests" proxy: the user points a browser/device at it, every request appears in the app.
+The capture proxy: the user points a browser/device at it, every request appears in the app.
 `proxy_start({ id, host /* default 127.0.0.1 */, port })` → `{ port }`; `proxy_stop({ id })`.
 Plain HTTP (absolute-form requests): forwarded to the origin, full request and response captured.
 HTTPS (CONNECT): tunnelled without decryption; captured as an entry with `tunnel: true` (host:port, bytes up/down,

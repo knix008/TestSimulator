@@ -266,14 +266,18 @@ export function prettyXml(text, indent = 2) {
   for (const token of src.split(/(?=<)|(?<=>)/)) {
     if (!token) continue;
     if (/^<\//.test(token)) { depth = Math.max(0, depth - 1); out.push(pad.repeat(depth) + token); }
-    else if (/^<[^!?][^>]*[^/]>$/.test(token) && !/^<(br|hr|img|input|meta|link|area|base|col|embed|param|source|track|wbr)\b/i.test(token)) { out.push(pad.repeat(depth) + token); depth += 1; }
+    // an opening tag (also one letter long, like <a>), not self-closing, not a void HTML element
+    else if (/^<[^!?/][^>]*>$/.test(token) && !/\/>$/.test(token) && !/^<(br|hr|img|input|meta|link|area|base|col|embed|param|source|track|wbr)\b/i.test(token)) { out.push(pad.repeat(depth) + token); depth += 1; }
     else out.push(pad.repeat(depth) + token);
   }
   // join "<a>text</a>" back onto one line
   const joined = [];
   for (let i = 0; i < out.length; i += 1) {
     const a = out[i]; const b = out[i + 1]; const c2 = out[i + 2];
-    if (b != null && c2 != null && /^\s*<[^/!?][^>]*>$/.test(a) && !/^\s*</.test(b) && /^\s*<\//.test(c2)) { joined.push(a + b.trim() + c2.trim()); i += 2; } else joined.push(a);
+    // only when the closing tag closes that same element (<br>two</p> stays apart)
+    const open = /^\s*<([^/!?\s>]+)[^>]*>$/.exec(a ?? '');
+    const close = /^\s*<\/([^\s>]+)>$/.exec(c2 ?? '');
+    if (b != null && open && close && open[1] === close[1] && !/^\s*</.test(b)) { joined.push(a + b.trim() + c2.trim()); i += 2; } else joined.push(a);
   }
   return joined.join('\n');
 }

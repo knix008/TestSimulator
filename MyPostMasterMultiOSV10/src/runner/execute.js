@@ -1,7 +1,7 @@
-// Running one HTTP request the way Postman does:
+// Running one HTTP request:
 //   1. pre-request scripts: collection → folders → request (they may change variables and the request)
 //   2. variables resolved ({{…}}, dynamic, vault), path variables, query, body by mode
-//   3. authorization (inherited through the folders), the app's own headers (User-Agent, Postman-Token, …)
+//   3. authorization (inherited through the folders), the app's own headers (User-Agent, X-Request-Token, …)
 //   4. sent (desktop engine / fetch), Digest answered on a 401 challenge, NTLM by the engine, cookies kept
 //   5. test scripts: collection → folders → request
 // Variable changes made by scripts are written back to the workspace (current values) at the end.
@@ -48,7 +48,7 @@ function ensureVariable(workspace, scopeId, key, value) {
   const s = workspace.state;
   const list = scopeId === 'globals' ? s.globals.values : scopeId.startsWith('col:') ? (workspace.collection(scopeId.slice(4)).variable ??= []) : workspace.environment(scopeId)?.values;
   if (!list || list.some((v) => v.key === key)) return;
-  // a new variable set by a script: Postman adds it with an empty initial value (the value stays local)
+  // a new variable set by a script is added with an empty initial value (the value stays local)
   list.push(scopeId.startsWith('col:') ? { key, value: '', type: 'default' } : { key, value: '', type: 'default', enabled: true });
   workspace.changed(scopeId === 'globals' ? 'globals' : scopeId.startsWith('col:') ? 'collections' : 'environments', scopeId.startsWith('col:') ? scopeId.slice(4) : null);
   void value;

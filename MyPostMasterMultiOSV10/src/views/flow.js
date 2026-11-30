@@ -1,4 +1,4 @@
-// Flows (Postman Flows, as a list of blocks run top to bottom): Send request (any saved request; its response
+// Flows (a list of blocks run top to bottom): Send request (any saved request; its response
 // becomes `response`), Condition (an expression; false → stop or jump to a block), Set variable (environment /
 // globals / collection / flow, the value may use {{vars}} and `{{response.path}}`), Delay, Log, Repeat (go back to a
 // block N times), Evaluate (JavaScript with `response`, `vars`, `log`). Each run shows what every block did.

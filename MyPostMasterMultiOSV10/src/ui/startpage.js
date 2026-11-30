@@ -57,7 +57,8 @@ function samplesBody(app) {
     <p class="start-note muted">${icon('info')}<span>${escapeHtml(t('start.samplesNote'))}</span></p>`;
 }
 
-const TOOL_TILES = [['runner', 'run'], ['performance', 'performance'], ['environments', 'environment'], ['cookies', 'cookie'], ['vault', 'vault'], ['certificates', 'certificate'], ['proxy', 'proxy'], ['capture', 'capture'], ['newMock', 'mock'], ['newMonitor', 'monitor'], ['newApi', 'api'], ['newFlow', 'flow'], ['jwt', 'jwt'], ['encoder', 'encode'], ['hash', 'hash'], ['jsonpath', 'jsonpath']];
+const TOOL_TILES = [['runner', 'run'], ['performance', 'performance'], ['environments', 'environment'], ['cookies', 'cookie'], ['vault', 'vault'], ['certificates', 'certificate'], ['proxy', 'proxy'], ['capture', 'capture'], ['newMock', 'mock'], ['newMonitor', 'monitor'], ['newApi', 'api'], ['newFlow', 'flow'], ['jwt', 'jwt'], ['encoder', 'encode'], ['hash', 'hash'], ['jsonpath', 'jsonpath'], ['timestamp', 'timestamp'], ['compare', 'compare'], ['dynamicVars', 'dice'], ['tokens', 'tokens'], ['workspaces', 'workspace']];
+// 21 tools and 10 samples: the grids take 7 / 3 and 5 / 2 columns (styles.css, by the card width), so every row is full
 function toolsBody(app) {
   return `<div class="start-actions start-tools-grid">${TOOL_TILES.map(([id, glyph]) => tile('tool', glyph, t(`start.toolName.${id}`), t(`start.tool.${id}`), { value: id })).join('')}</div>
     <p class="start-note muted">${icon('info')}<span>${escapeHtml(t('start.toolsNote'))}</span></p>`;
@@ -69,7 +70,7 @@ function backgroundBody(settings) {
     <div class="start-controls">
       <button class="start-btn" data-start="shuffle" title="${escapeHtml(t('action.shuffleBackground'))}">${icon('dice')}<span>${escapeHtml(t('action.shuffleBackground'))}</span></button>
       <button class="start-btn" data-start="background-image" title="${escapeHtml(t('action.backgroundImage'))}">${icon('imageBg')}<span>${escapeHtml(t('action.backgroundImage'))}</span></button>
-      ${slider('data-start-speed', 0, 100, 1, settings.animationSpeed, 'speed', t('settings.animationSpeed'), '')}
+      ${slider('data-start-speed', 0, 100, 1, settings.animationSpeed, 'speed', t('settings.animationSpeed'), '%')}
       ${slider('data-start-opacity', 20, 100, 5, settings.startCardOpacity, 'opacity', t('start.cardOpacity'))}
       <label class="start-check" title="${escapeHtml(t('tip.bgRandom'))}"><input type="checkbox" data-start-random ${settings.animationRandom ? 'checked' : ''} /><span>${escapeHtml(t('start.bgRandom'))}</span></label>
       <label class="start-interval" title="${escapeHtml(t('tip.bgInterval'))}">${icon('clock')}<span>${escapeHtml(t('start.bgInterval'))}</span><select data-icon="clock" data-start-interval aria-label="${escapeHtml(t('start.bgInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${escapeHtml(intervalLabel(n))}</option>`).join('')}</select></label>

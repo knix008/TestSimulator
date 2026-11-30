@@ -33,7 +33,7 @@ export const ANIMATIONS = [
   'hexRain', 'byteGrid', 'bitStream', 'nibbleWaves', 'entropyBars', 'memoryMap',
   'linkGraph', 'typewriter', 'outlineTree', 'markRain', 'pageStack', 'numbering',
   'tocLeaders', 'inkLines', 'tableCells', 'codeFence', 'figureFrames', 'quoteMarks',
-  'letterDrift', 'bookPages', 'mergeStreams', 'cursorBlink',
+  'letterDrift', 'bookPages', 'mergeStreams', 'cursorBlink', 'requestFlow', 'statusCodes',
 ];
 export const BACKGROUND_FITS = ['cover', 'contain', 'tile', 'center', 'stretch'];
 export const DATE_FORMATS = ['iso', 'ko', 'us', 'eu'];
@@ -118,7 +118,7 @@ export function defaultSettings(language = 'ko') {
     maxRedirects: 10,
     httpVersion: 'auto',
     sendNoCacheHeader: true,
-    sendPostmanToken: true,
+    sendRequestToken: true,
     userAgent: '',
     cookies: true,
     cookieAllowlist: [],
@@ -169,7 +169,7 @@ const clamp = (value, min, max, fallback) => {
 const BOOLEAN_KEYS = ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showStatusBar', 'statusClock',
   'tutorialOffered', 'showWelcome', 'tutorialDone', 'animationOnStartOnly', 'animationRandom',
   'startShowRecent', 'startShowSamples', 'startShowTools', 'startShowBackground', 'startShowTutorialBanner',
-  'ligatures', 'editorWrap', 'responseWrap', 'sslVerification', 'followRedirects', 'sendNoCacheHeader', 'sendPostmanToken', 'cookies', 'trimKeys',
+  'ligatures', 'editorWrap', 'responseWrap', 'sslVerification', 'followRedirects', 'sendNoCacheHeader', 'sendRequestToken', 'cookies', 'trimKeys',
   'proxyAuth', 'saveHistory', 'historyResponses', 'previewTabs', 'restoreTabs', 'consoleTimestamps', 'mqttPacketLog', 'monitorsEnabled', 'codeResolveVars', 'samplesOffered'];
 const oneOf = (value, list, fallback) => (list.includes(value) ? value : fallback);
 const str = (value, fallback = '') => (typeof value === 'string' ? value : fallback);

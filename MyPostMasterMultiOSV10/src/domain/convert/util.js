@@ -1,4 +1,4 @@
-// Shared helpers for the importers / exporters: builders and normalisation to the DATA-MODEL (Postman v2.1).
+// Shared helpers for the importers / exporters: builders and normalisation to the DATA-MODEL (collection v2.1).
 import { uid } from './ids.js';
 import { parseUrl, buildRaw } from '../url.js';
 
@@ -240,7 +240,7 @@ export function normCollection(c) {
   return out;
 }
 
-// ---- builders used by the non-Postman importers ----
+// ---- builders used by the other importers (OpenAPI, HAR, cURL …) ----
 
 export function newCollection(name, extra = {}) {
   return prune({ info: prune({ _postman_id: uid(), name: name || 'Imported collection', schema: SCHEMA_21, description: extra.description || undefined, version: extra.version || undefined }), item: [], auth: extra.auth, variable: extra.variable, event: extra.event });

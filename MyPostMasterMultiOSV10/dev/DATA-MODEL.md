@@ -1,9 +1,9 @@
 # MyPostMaster data model (shared by every module)
 
-The app keeps Postman's own formats internally, so import/export of Postman files is close to lossless and scripts
+The app keeps the collection file formats internally, so import/export of collection files is close to lossless and scripts
 see what they expect.
 
-## Collection — Postman Collection v2.1.0, normalised
+## Collection — Collection v2.1.0, normalised
 
 ```js
 Collection = {
@@ -22,7 +22,7 @@ RequestItem = {
   request: Request,
   response?: Example[],        // saved examples (used by mock servers and docs)
   event?: Event[],
-  protocolProfileBehavior?: {  // per-request settings (Postman names):
+  protocolProfileBehavior?: {  // per-request settings (collection-format names):
     followRedirects?: boolean, followOriginalHttpMethod?: boolean, followAuthorizationHeader?: boolean,
     maxRedirects?: number, strictSSL?: boolean, removeRefererHeaderOnRedirect?: boolean,
     disableBodyPruning?: boolean /* send body with GET */, disableUrlEncoding?: boolean, disableCookies?: boolean,
@@ -52,9 +52,9 @@ Body = {
   graphql?: { query: string, variables?: string /* JSON text */, operationName?: string },
   disabled?: boolean,
 }
-Auth = { type: AuthType, [type]: { key, value, type? }[] }   // Postman v2.1 layout, e.g.
+Auth = { type: AuthType, [type]: { key, value, type? }[] }   // collection v2.1 layout, e.g.
        // { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}', type: 'string' }] }
-AuthType = 'noauth' | 'apikey' | 'basic' | 'bearer' | 'jwt' | 'digest' | 'oauth1' | 'oauth2' | 'hawk' | 'awsv4' | 'ntlm' | 'akamai' (= Postman 'edgegrid') | 'asap'
+AuthType = 'noauth' | 'apikey' | 'basic' | 'bearer' | 'jwt' | 'digest' | 'oauth1' | 'oauth2' | 'hawk' | 'awsv4' | 'ntlm' | 'akamai' (= 'edgegrid' in files) | 'asap'
        // helper: authParams(auth) → { key: value } object; setAuthParams(type, obj) → Auth
 Event = { listen: 'prerequest' | 'test', script: { id?: string, type: 'text/javascript', exec: string[] /* lines */ }, disabled?: boolean }
 Variable = { key: string, value: any, type?: 'string' | 'boolean' | 'number' | 'secret' | 'any', disabled?: boolean, description?: string }
@@ -86,13 +86,13 @@ Environment = { id, name, values: { key, value, type: 'default' | 'secret', enab
 Globals = { id: 'globals', name: 'Globals', values: [...same], _postman_variable_scope: 'globals' }
 Vault = { encrypted: base64 }   // AES-GCM; decrypted: { key, value, enabled, allowedDomains?: string[] }[]
 ```
-Each environment value also has a **current value** that is local only (Postman's initial vs current): stored
+Each environment value also has a **current value** that is local only (initial vs current): stored
 separately as `{ [envId]: { [key]: value } }` (`currentValues` store key) and never exported unless asked.
 
 ## Variable resolution (src/runtime/variables.js)
 
 `{{name}}` resolves, nearest scope first: **local** (pm.variables.set in a script) → **data** (runner
-iteration row) → **environment** (active) → **collection** → **globals**; `{{$dynamic}}` (Postman dynamic variables:
+iteration row) → **environment** (active) → **collection** → **globals**; `{{$dynamic}}` (dynamic variables:
 $guid, $timestamp, $isoTimestamp, $randomInt, $randomUUID, $random* …) are generated per occurrence; `{{vault:key}}`
 from the unlocked vault. Values are resolved recursively (a value may contain `{{other}}`, depth ≤ 10). Unknown
 variables stay as `{{name}}` and are reported as unresolved.

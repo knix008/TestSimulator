@@ -1,4 +1,4 @@
-// src/runtime/sandbox: real-world Postman scripts run through runScript (core.js) in Node.
+// src/runtime/sandbox: real-world scripts run through runScript (core.js) in Node.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runScript, renderVisualizer } from '../../src/runtime/sandbox/core.js';
@@ -226,7 +226,7 @@ test('chained pm.sendRequest: callback, promise/await, errors', async () => {
   assert.equal(calls.length, 5);
 });
 
-test('setNextRequest (pm.execution, postman legacy, null) and pm.info / location', async () => {
+test('setNextRequest (pm.execution, the legacy API, null) and pm.info / location', async () => {
   let r = await run('pm.execution.setNextRequest("Delete user");');
   assert.equal(r.nextRequest, 'Delete user');
   r = await run('postman.setNextRequest(null);');

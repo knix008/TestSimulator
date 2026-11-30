@@ -1,4 +1,4 @@
-// Postman dynamic variables ({{$guid}}, {{$randomInt}}, {{$randomFirstName}} …) with small built-in word lists
+// Dynamic variables ({{$guid}}, {{$randomInt}}, {{$randomFirstName}} …) with small built-in word lists
 // (no faker dependency). Every call generates a new value.
 // Pure ES module — Node 22 and the browser.
 
@@ -270,7 +270,7 @@ const DEFS = [
   ['$randomLoremSlug', 'A random lorem ipsum URL slug', () => slugify(words(LOREM, 3))],
   ['$randomLoremLines', '1 to 5 random lines of lorem ipsum', () => Array.from({ length: int(1, 5) }, loremSentence).join('\n')],
 
-  // ───── MyPostMaster extras (not in Postman; same naming style)
+  // ───── MyPostMaster extras (same naming style)
   ['$timestampMs', 'The current UNIX timestamp in milliseconds', () => String(Date.now())],
   ['$isoDate', 'The current date (YYYY-MM-DD, UTC)', () => new Date().toISOString().slice(0, 10)],
   ['$randomUlid', 'A random ULID (time-ordered, 26 characters)', ulid],

@@ -1,4 +1,4 @@
-// Code snippets for a Resolved request (dev/DATA-MODEL.md), covering every target Postman offers.
+// Code snippets for a Resolved request (dev/DATA-MODEL.md), covering the common languages and libraries.
 //   LANGUAGES                                  → [{ id, label, variants: [{ id, label }], syntax, options }]
 //   generate(resolved, languageId, variantId, options) → string
 import { prepare } from './util.js';
@@ -41,7 +41,7 @@ const GEN = new Map();
 for (const [id, , , variants] of TABLE) for (const [vid, , fn, opts] of variants) GEN.set(`${id}/${vid}`, { fn, opts });
 
 /**
- * Languages and their variants. `options` is the option list of the first variant (Postman shows options per
+ * Languages and their variants. `options` is the option list of the first variant (options are shown per
  * language); each variant's own list is also on the variant as `options`.
  */
 export const LANGUAGES = TABLE.map(([id, label, syntax, variants]) => ({

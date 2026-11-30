@@ -1,4 +1,4 @@
-// Postman's chai extensions (chai-postman): assertions on pm.response / pm.request objects —
+// chai extensions for the script API: assertions on pm.response / pm.request objects —
 // status, header, body, jsonBody, jsonSchema, responseTime, the status classes (ok, success, clientError …) and
 // content types (json, html, xml) — plus jsonSchema on any value (ajv).
 
@@ -42,7 +42,7 @@ export function makeSchemaValidator(Ajv) {
       cache.set(key, ajv);
     }
     const s = schema && typeof schema === 'object' ? { ...schema } : schema;
-    // draft-04 / draft-06 schemas (common in Postman collections): ajv 8 validates them well enough without the meta-schema.
+    // draft-04 / draft-06 schemas (common in collections): ajv 8 validates them well enough without the meta-schema.
     if (s && typeof s.$schema === 'string' && !/2019-09|2020-12|draft-07/.test(s.$schema)) delete s.$schema;
     if (s && s.id && !s.$id && typeof s.id === 'string') { s.$id = s.id; delete s.id; }
     let fn;
@@ -52,16 +52,16 @@ export function makeSchemaValidator(Ajv) {
   };
 }
 
-export function makePostmanChai({ Ajv, get }) {
+export function makeChaiPlugins({ Ajv, get }) {
   const validate = makeSchemaValidator(Ajv);
-  return function postmanChai(chai, utils) {
+  return function chaiPlugins(chai, utils) {
     const { Assertion } = chai;
     const isResponse = (o) => Boolean(o && o.__pmResponse);
     const isRequest = (o) => Boolean(o && o.__pmRequest);
     const ensure = (ctx, what = 'response') => {
       const o = ctx._obj;
       if (what === 'response' ? !isResponse(o) : !(isResponse(o) || isRequest(o))) {
-        throw new chai.AssertionError(`expected ${utils.inspect(o)} to be a Postman ${what === 'response' ? 'response' : 'request or response'} object`);
+        throw new chai.AssertionError(`expected ${utils.inspect(o)} to be a ${what === 'response' ? 'response' : 'request or response'} object`);
       }
       return o;
     };

@@ -95,7 +95,7 @@ test('form-data text parts arrive as multipart', async () => {
 
 test('auth: Basic, Bearer, API key (header and query) are accepted by the server', async () => {
   const ws = await fresh();
-  let { c, item } = setup(ws, { url: '{{base}}/basic-auth/postman/password', auth: { type: 'basic', basic: [{ key: 'username', value: 'postman' }, { key: 'password', value: 'password' }] } });
+  let { c, item } = setup(ws, { url: '{{base}}/basic-auth/user/passwd', auth: { type: 'basic', basic: [{ key: 'username', value: 'user' }, { key: 'password', value: 'passwd' }] } });
   assert.equal(json(await run(ws, c, item)).authenticated, true);
   ({ c, item } = setup(ws, { url: '{{base}}/bearer', auth: { type: 'bearer', bearer: [{ key: 'token', value: 'abc' }] } }));
   assert.equal(json(await run(ws, c, item)).token, 'abc');
@@ -214,8 +214,8 @@ test('responses: status codes, binary detection, charset decoding, gzip', async 
 test('auto headers: the app adds them and each can be switched off', () => {
   const resolved = { method: 'POST', url: 'http://x', headers: [{ key: 'Accept', value: 'text/plain' }], body: { mode: 'raw', raw: '{}', language: 'json' } };
   const keys = systemHeaders(resolved, defaultSettings('en')).map((h) => h.key);
-  assert.ok(keys.includes('Content-Type') && keys.includes('User-Agent') && keys.includes('Postman-Token') && !keys.includes('Accept'));
-  assert.ok(!systemHeaders(resolved, defaultSettings('en'), { 'postman-token': true }).some((h) => h.key === 'Postman-Token'));
+  assert.ok(keys.includes('Content-Type') && keys.includes('User-Agent') && keys.includes('X-Request-Token') && !keys.includes('Accept'));
+  assert.ok(!systemHeaders(resolved, defaultSettings('en'), { 'x-request-token': true }).some((h) => h.key === 'X-Request-Token'));
   assert.equal(bodyText({ body: { mode: 'urlencoded', urlencoded: [{ key: 'a b', value: 'c&d' }] } }), 'a+b=c%26d');
 });
 
@@ -394,6 +394,6 @@ test('samples are valid collections; settings are repaired; documentation is gen
   assert.equal(st.rightTab, 'docs');
   assert.equal(st.sidebarSection, 'mocks');
   const html = docsHtml(SAMPLE_COLLECTIONS[0].collection);
-  assert.match(html, /<title>Postman Echo/);
+  assert.match(html, /<title>HTTP echo/);
   assert.match(html, /curl -X GET/);
 });
