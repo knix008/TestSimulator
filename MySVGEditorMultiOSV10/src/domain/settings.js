@@ -94,6 +94,9 @@ export const DEFAULTS = Object.freeze({
   outlineWidth: 250,
   rightWidth: 300,
   bottomHeight: 220,
+  // Two panes: the canvas on the left, the SVG source on the right (then not in the bottom panel).
+  splitView: false,
+  splitWidth: 480,
   showStatusBar: true,
   // saving and export
   saveFormat: 'inkscape',
@@ -226,8 +229,10 @@ export function normalizeSettings(raw) {
     outlineWidth: clamp(r.outlineWidth, 180, 560, d.outlineWidth),
     rightWidth: clamp(r.rightWidth, 240, 560, d.rightWidth),
     bottomHeight: clamp(r.bottomHeight, 90, 700, d.bottomHeight),
+    splitView: bool(r.splitView, d.splitView),
+    splitWidth: clamp(r.splitWidth, 240, 1600, d.splitWidth),
     saveFormat: oneOf(r.saveFormat, ['inkscape', 'plain'], d.saveFormat),
-    exportFormat: oneOf(r.exportFormat, ['svg', 'svgOptimized', 'png', 'jpeg', 'webp', 'pdf'], d.exportFormat),
+    exportFormat: oneOf(r.exportFormat, ['svg', 'svgOptimized', 'png', 'jpeg', 'webp', 'avif', 'gif', 'bmp', 'tiff', 'ico', 'pdf'], d.exportFormat),
     exportScale: clamp(r.exportScale, 0.05, 32, d.exportScale, false),
     exportDpi: clamp(r.exportDpi, 10, 2400, d.exportDpi),
     exportBackground: typeof r.exportBackground === 'string' ? r.exportBackground.slice(0, 20) : d.exportBackground,

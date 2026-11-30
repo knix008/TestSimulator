@@ -60,8 +60,17 @@
   background-image: radial-gradient(color-mix(in srgb, var(--text) 14%, transparent) 1px, transparent 1px);
   background-size: 22px 22px;
 }
-.canvas-page { position: absolute; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.28); pointer-events: none; }
-.canvas-page.transparent { background-color: #fff; background-image: linear-gradient(45deg, #d9d9d9 25%, transparent 25%), linear-gradient(-45deg, #d9d9d9 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d9d9d9 75%), linear-gradient(-45deg, transparent 75%, #d9d9d9 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
+/* The page: a faint checker everywhere nothing is drawn (it is transparent there), over the page colour hint. */
+.canvas-page { position: absolute; --checker: rgba(0, 0, 0, 0.075); background-color: var(--page-color, #fff); background-image: linear-gradient(45deg, var(--checker) 25%, transparent 25%), linear-gradient(-45deg, var(--checker) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--checker) 75%), linear-gradient(-45deg, transparent 75%, var(--checker) 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.28); pointer-events: none; }
+/* Scroll bars over the bottom and right edges of the canvas. */
+.canvas-scroll { position: absolute; z-index: 4; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.canvas-scroll[hidden] { display: none; }
+.canvas-scroll-h { left: 0; right: 12px; bottom: 0; height: 12px; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.canvas-scroll-v { top: 0; bottom: 12px; right: 0; width: 12px; border-left: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.canvas-scroll-thumb { position: absolute; border-radius: 6px; background: color-mix(in srgb, var(--muted) 55%, transparent); border: 2px solid transparent; background-clip: padding-box; box-sizing: border-box; cursor: default; }
+.canvas-scroll-h .canvas-scroll-thumb { top: 0; height: 100%; }
+.canvas-scroll-v .canvas-scroll-thumb { left: 0; width: 100%; }
+.canvas-scroll-thumb:hover, .canvas-scroll-thumb.dragging { background-color: color-mix(in srgb, var(--muted) 85%, transparent); }
 .doc-holder { position: absolute; }
 .doc-holder > svg { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; overflow: visible; }
 .canvas-viewport.outline-mode .doc-holder > svg * { fill: none !important; stroke: #222 !important; stroke-width: 1px !important; vector-effect: non-scaling-stroke; filter: none !important; opacity: 1 !important; }
@@ -115,7 +124,7 @@
 
 /* ── colour palette: on top of the right panel */
 #palette-bar { flex: none; padding: 4px 8px 8px; background: var(--toolbar); border-bottom: 1px solid var(--border); }
-.pal-grid { display: flex; flex-wrap: wrap; gap: 3px; max-height: 81px; overflow-y: auto; scrollbar-width: thin; }
+.pal-grid { display: flex; flex-wrap: wrap; gap: 3px; }
 #app.no-palette #palette-bar, #app.right-closed #palette-bar { display: none; }
 .pal { flex: none; width: 18px; height: 18px; padding: 0; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); background: var(--c); cursor: pointer; }
 .pal:hover { transform: scale(1.2); box-shadow: 0 0 0 2px var(--accent); }
@@ -311,6 +320,12 @@ input[type="color"] { width: 36px; height: 26px; padding: 1px; border: 1px solid
 .pal.pal-custom { position: relative; display: inline-grid; place-items: center; background: conic-gradient(#f44, #fd4, #4d4, #4dd, #44f, #d4d, #f44); border-color: var(--border); cursor: pointer; overflow: hidden; }
 .pal.pal-custom .icon { width: 12px; height: 12px; color: #fff; filter: drop-shadow(0 0 1px #000); pointer-events: none; }
 .pal-picker { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+/* The user's own row above the standard palette: the chooser button and the colours picked before. */
+.pal-own-row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 0 0 5px; margin-bottom: 5px; border-bottom: 1px dashed color-mix(in srgb, var(--border) 80%, transparent); }
+.pal-custom-button { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 2px; margin-right: 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 0.86em; cursor: pointer; white-space: nowrap; }
+.pal-custom-button:hover { border-color: var(--accent); background: var(--hover); }
+.pal-custom-button .pal-custom { pointer-events: none; }
+.pal-own-empty { color: var(--muted); font-size: 0.8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pal.own { box-shadow: inset 0 -3px 0 rgba(255, 255, 255, 0.6); }
 
 /* The shape tool's bar: the chosen shape (picture, name, ▾) and the frequent shapes. */
@@ -320,3 +335,14 @@ input[type="color"] { width: 36px; height: 26px; padding: 1px; border: 1px solid
 .shape-preview { width: 19px; height: 19px; color: var(--accent); }
 #context-bar .ctx-shapes { display: inline-flex; gap: 1px; flex: none; }
 .menu-icon .shape-preview { width: 16px; height: 16px; }
+
+/* ── split view: the drawing on the left, its SVG source on the right */
+#editor-area > .source-split, #split-source { display: none; }
+#app.split-view #editor-area > .source-split { display: block; flex: none; width: 5px; border-left: 1px solid var(--hairline, var(--border)); }
+#app.split-view #split-source { display: flex; flex-direction: column; flex: none; width: min(var(--split-width, 480px), calc(100% - 320px)); min-width: 240px; min-height: 0; background: var(--panel); }
+#split-source > .panel-body { flex: 1; min-height: 0; overflow: hidden; }
+.split-source-title { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; }
+.split-source-head .ptabs { flex: none; }
+/* Narrow pane: the buttons keep their icons (their names are in the tooltips). */
+.split-source-head .ptab-extra .small-button > span, .split-source-head .ptab-extra .small-check > span { display: none; }
+.split-source-head .ptab-extra { margin-left: auto; overflow: hidden; }

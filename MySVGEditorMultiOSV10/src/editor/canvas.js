@@ -34,7 +34,10 @@ export class Canvas {
         <div class="canvas-page"></div>
         <div class="doc-holder"></div>
         <svg class="canvas-overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div class="canvas-scroll canvas-scroll-h" data-axis="x"><div class="canvas-scroll-thumb"></div></div>
+        <div class="canvas-scroll canvas-scroll-v" data-axis="y"><div class="canvas-scroll-thumb"></div></div>
       </div>`;
+    this.scrollBars = { x: host.querySelector('.canvas-scroll-h'), y: host.querySelector('.canvas-scroll-v') };
     this.viewport = host.querySelector('.canvas-viewport');
     this.page = host.querySelector('.canvas-page');
     this.holder = host.querySelector('.doc-holder');
@@ -43,6 +46,7 @@ export class Canvas {
     this.rulerLeft = host.querySelector('.ruler-left');
     this.corner = host.querySelector('.ruler-corner');
     this.wire();
+    this.wireScrollBars();
     this.resizeObserver = new ResizeObserver(() => this.layout());
     this.resizeObserver.observe(this.viewport);
   }
@@ -132,15 +136,103 @@ export class Canvas {
     const h = vb.height * s;
     Object.assign(this.holder.style, { left: `${this.view.x}px`, top: `${this.view.y}px`, width: `${w}px`, height: `${h}px` });
     Object.assign(this.page.style, { left: `${this.view.x}px`, top: `${this.view.y}px`, width: `${w}px`, height: `${h}px` });
+    // The page colour is only an editor hint (nothing of it is in the drawing, and exports are
+    // transparent by default), so the faint checker always shows under it: what is not drawn is transparent.
     const color = pageColor(this.svg);
     this.page.classList.toggle('transparent', !color);
-    this.page.style.backgroundColor = color || '';
+    this.page.style.setProperty('--page-color', color || '#ffffff');
     this.page.hidden = !this.settings.showPage;
     this.viewport.classList.toggle('outline-mode', Boolean(this.settings.outlineMode));
     this.viewport.classList.toggle('pixel-mode', this.view.zoom >= 8);
     this.drawRulers();
+    this.updateScrollBars();
     this.renderOverlay();
     this.hooks.onView?.();
+  }
+
+  // ───────────────────────── scroll bars
+
+  /** The scrollable span on one axis, in viewport pixels: the page plus almost a view's worth around it
+   *  (so every edge can be brought to the middle), and never less than what is in view now. */
+  scrollRange(axis) {
+    const size = axis === 'x' ? this.viewport.clientWidth : this.viewport.clientHeight;
+    const vb = this.size.viewBox;
+    const start = axis === 'x' ? this.view.x : this.view.y;
+    const length = (axis === 'x' ? vb.width : vb.height) * this.scale;
+    const margin = Math.max(0, size - Math.min(80, size / 4));
+    return { size, lo: Math.min(start - margin, 0), hi: Math.max(start + length + margin, size) };
+  }
+
+  updateScrollBars() {
+    for (const axis of ['x', 'y']) {
+      const bar = this.scrollBars[axis];
+      bar.hidden = !this.doc;
+      if (!this.doc) continue;
+      const { size, lo, hi } = this.scrollRange(axis);
+      const track = axis === 'x' ? bar.clientWidth : bar.clientHeight;
+      const span = hi - lo;
+      const thumbLen = Math.max(24, (size / span) * track);
+      const pos = ((0 - lo) / span) * (track - thumbLen) / Math.max(1e-6, 1 - size / span);
+      const thumb = bar.firstElementChild;
+      const at = Number.isFinite(pos) ? Math.max(0, Math.min(track - thumbLen, pos)) : 0;
+      if (axis === 'x') Object.assign(thumb.style, { left: `${at}px`, width: `${thumbLen}px`, top: '', height: '' });
+      else Object.assign(thumb.style, { top: `${at}px`, height: `${thumbLen}px`, left: '', width: '' });
+    }
+  }
+
+  /** Thumb drags scroll the view; a press on the track pages towards the pointer (and repeats while held). */
+  wireScrollBars() {
+    for (const axis of ['x', 'y']) {
+      const bar = this.scrollBars[axis];
+      const thumb = bar.firstElementChild;
+      const coord = (e) => (axis === 'x' ? e.clientX : e.clientY);
+      bar.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (!this.doc || e.button !== 0) return;
+        const { size, lo, hi } = this.scrollRange(axis);
+        const track = axis === 'x' ? bar.clientWidth : bar.clientHeight;
+        const thumbLen = axis === 'x' ? thumb.offsetWidth : thumb.offsetHeight;
+        // Pixels of view per pixel of thumb travel.
+        const ratio = (hi - lo - size) / Math.max(1, track - thumbLen);
+        bar.setPointerCapture(e.pointerId);
+        if (e.target === thumb) {
+          const start = { c: coord(e), v: axis === 'x' ? this.view.x : this.view.y };
+          thumb.classList.add('dragging');
+          const move = (ev) => {
+            const v = start.v - (coord(ev) - start.c) * ratio;
+            if (axis === 'x') this.view.x = v; else this.view.y = v;
+            this.layout();
+          };
+          const up = () => { thumb.classList.remove('dragging'); bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); };
+          bar.addEventListener('pointermove', move);
+          bar.addEventListener('pointerup', up);
+          bar.addEventListener('pointercancel', up);
+          return;
+        }
+        // Track: a page (90 % of the view) per step towards the pointer.
+        let target = coord(e);
+        const step = () => {
+          const r = thumb.getBoundingClientRect();
+          const [a, b] = axis === 'x' ? [r.left, r.right] : [r.top, r.bottom];
+          if (target >= a && target <= b) return false;
+          const d = (target < a ? 1 : -1) * size * 0.9;
+          if (axis === 'x') this.panBy(d, 0); else this.panBy(0, d);
+          return true;
+        };
+        step();
+        let timer = setTimeout(function repeat() { if (step()) timer = setTimeout(repeat, 60); }, 350);
+        const move = (ev) => { target = coord(ev); };
+        const up = () => { clearTimeout(timer); bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); };
+        bar.addEventListener('pointermove', move);
+        bar.addEventListener('pointerup', up);
+        bar.addEventListener('pointercancel', up);
+      });
+      // The canvas's own move/hover handling should not run over the bars.
+      bar.addEventListener('pointermove', (e) => e.stopPropagation());
+      bar.addEventListener('dblclick', (e) => e.stopPropagation());
+      bar.addEventListener('contextmenu', (e) => { e.stopPropagation(); e.preventDefault(); });
+    }
   }
 
   setZoom(zoom, at) {

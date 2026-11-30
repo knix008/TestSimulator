@@ -18,7 +18,7 @@ MySVGEditor draws and edits SVG vector graphics. It runs as a desktop app on Win
 | Bottom panel | SVG source · Problems · Log |
 | Status bar | Tool, fill and stroke of the selection, pointer position, layer, saved state, zoom, page size. Drag the dotted corner at the bottom right to resize the window |
 
-The left and right panels fold with the arrow in their title bar (icon and name) at the top, the bottom panel with the arrow at the right end of its tab bar; the three buttons at the right of the window's title bar fold and unfold the left, bottom and right panels too. Drag the borders between panels to resize them, and the dividers inside a panel (under the toolbox, under the palette) to change that section's height (double click: automatic).
+The left and right panels fold with the arrow in their title bar (icon and name) at the top, the bottom panel with the arrow at the right end of its tab bar; the three buttons at the right of the window's title bar fold and unfold the left, bottom and right panels too. Drag the borders between panels to resize them, and the divider under the toolbox to change its height (double click: automatic). The colour palette has no divider: it is always tall enough to show every colour.
 
 In the desktop app (Windows) menus open as windows of their own, so they show in full even when the app's window is small. Long menus are grouped into submenus: no menu is longer than 18 rows.
 
@@ -65,7 +65,7 @@ Pick a tool in the **toolbox** at the top of the left panel, or press its key.
 | Eraser | Shift+E | Deletes the objects you drag over |
 | Measure | M | Length, angle, Δx and Δy between two points |
 | Zoom | Z | Click: in, Alt/Shift+click: out, drag: zoom to that area |
-| Hand | H | Pan. With any tool: Space+drag, a middle button drag or the wheel (Shift+wheel: sideways) |
+| Hand | H | Pan. With any tool: Space+drag, a middle button drag, the wheel (Shift+wheel: sideways) or the scroll bars at the canvas's bottom and right edges (drag the thumb, or press the track to move a screen at a time); Ctrl+wheel zooms |
 
 With **snapping** on, drawing and moving stick to the grid, guides, the page and the edges and centres of other objects (a red dashed line shows where).
 
@@ -106,7 +106,7 @@ With **snapping** on, drawing and moving stick to the grid, guides, the page and
 - **Text**: content, font (the fonts installed on the computer), size, bold, italic, underline, strikethrough, alignment, letter spacing, line spacing, start on a path
 - **Effects**: opacity, 16 blend modes, 16 filters (blur, drop shadow, inner shadow, glow, greyscale, sepia, invert, saturation, hue, brightness, contrast, noise, emboss, roughen, pixelate, outline) and their values
 
-The **colour palette** at the top of the right panel: the rainbow **+** at its start is a custom colour — pick any colour in the colour chooser; it is applied and stays at the front of the palette. Click for the fill, Shift+click or right click for the stroke; the red slash is "none". With nothing selected, a click sets the colour of new objects. The **Swatches** panel collects the document's colours and your own. Shift+X swaps fill and stroke.
+The **colour palette** at the top of the right panel: the **Custom colour** button in its first row opens the colour chooser; the colour you pick is applied and stays in that row (up to 24, kept between runs) to use again. The standard palette is below it. Click for the fill, Shift+click or right click for the stroke; the red slash is "none". With nothing selected, a click sets the colour of new objects. The **Swatches** panel collects the document's colours and your own. Shift+X swaps fill and stroke.
 
 ## 7. Layers and the object tree
 
@@ -134,6 +134,7 @@ The **Symbols** panel holds about 90 shapes: basic shapes, arrows, flowchart, ca
 
 ![The SVG source panel](images/en/source.webp)
 
+- **Split view** (Ctrl+Alt+U, View menu and toolbar): the drawing on the left, its SVG source on the right; drag the divider to change the width. While split, the bottom panel has no SVG source (only problems and the log).
 - **SVG source** (Ctrl+U, bottom panel): the whole document as code. Edits go into the drawing after a short pause (or with Apply / Ctrl+Enter when Live is off); an XML error is shown with its line in the Problems panel and the drawing stays as it was. Format re-indents. Selecting an object on the canvas selects its code
 - **XML attributes**: edit, remove and add the attributes of the selected element (or of `<svg>` with nothing selected); the path at the top leads to the parents
 
@@ -142,13 +143,13 @@ The **Symbols** panel holds about 90 shapes: basic shapes, arrows, flowchart, ca
 - **Open** (Ctrl+O): SVG, SVGZ (compressed) and pictures such as PNG, JPEG, WebP, GIF and BMP (as a new SVG holding the picture). Files can be dropped on the window — dropped on a drawing, they are **imported** where they land
 - **Import** (Ctrl+I): another SVG or a picture into the current drawing (pictures are embedded)
 - **Save** (Ctrl+S): Inkscape SVG by default (keeps layer names and guides); plain SVG in the settings. Save a copy; save a copy as plain or optimized SVG (without unused definitions, empty groups and comments, with shorter numbers)
-- **Export** (Ctrl+Shift+E): PNG, JPEG, WebP, PDF, SVG; the page, the whole drawing or the selection; resolution (DPI); background (transparent, white, page colour, black); quality. Export PNG / PDF now; copy as a PNG picture
+- **Export…** (Ctrl+Shift+E; in the File menu and next to Save on the toolbar): PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO, PDF, SVG (JPEG and BMP have no transparency and get a white background; GIF has 256 colours; AVIF is written by the desktop program, and on the web only where the browser can write it, such as Chrome); the page, the whole drawing or the selection; resolution (DPI); background (transparent, white, page colour, black); quality. Export PNG / PDF now; copy as a PNG picture
 - **Print** (Ctrl+P, the toolbar's Print button, File › Print): a print window of its own. On the left choose the **printer** (copies, two-sided, colour or black & white), the **page setup** (paper A3 to Tabloid or a custom size, orientation, preset margins or each side on its own) and the **layout** (fit to page, actual size or a custom scale, centred, backgrounds, which pages); the **preview** on the right shows every page at once. **Print** prints straight away on the chosen printer (Windows desktop app). A file printer such as "Microsoft Print to PDF" saves a PDF; in a web browser, or with "System print dialog", the system's print dialog opens with the same page setup
 
 ![The print window](images/en/print.webp)
 
 ![The export window](images/en/export.webp)
-- **Document properties** (Ctrl+Shift+D): page width, height and unit (px, mm, cm, in, pt, pc), scale the content too, page colour. With nothing selected the Properties panel also edits the viewBox, title and description
+- **Document properties** (Ctrl+Shift+D): page width, height and unit (px, mm, cm, in, pt, pc), scale the content too, page colour. With nothing selected the Properties panel also edits the viewBox, title and description Where nothing is drawn the picture is transparent, shown on the canvas as a faint checker (the page colour is only an editing hint, not part of the drawing).
 - **Clean up document** removes unused definitions, empty groups, comments and metadata
 - A file changed outside is offered to reload. Auto save and reopening the last session are in Settings › Files
 
