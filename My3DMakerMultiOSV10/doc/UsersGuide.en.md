@@ -1,6 +1,6 @@
 # My3DMaker User's Guide
 
-My3DMaker analyses parts and assemblies in 3D. One project covers structural analysis (static, modal, buckling, harmonic, transient, response spectrum, random vibration, fatigue, nonlinear, explicit dynamics), heat transfer (steady, transient, thermal stress), fluid flow (CFD with heat transfer), electromagnetics (electrostatics, DC current, magnetostatics), acoustics (modal, harmonic), topology optimisation and design exploration.
+My3DMaker analyses parts and assemblies in 3D. One project covers structural analysis (static, modal, buckling, harmonic, transient, response spectrum, random vibration, fatigue, nonlinear, explicit dynamics, rigid body dynamics), heat transfer (steady, transient, thermal stress), fluid flow (CFD with heat transfer, fluid–structure interaction), electromagnetics (electrostatics, DC current, magnetostatics), acoustics (modal, harmonic), topology optimisation and design exploration.
 
 The solvers are written in Rust. The desktop app (Windows, macOS, Linux) runs them natively; the web version runs the same code compiled to WebAssembly. Both give the same results.
 
@@ -24,8 +24,8 @@ Cards move by their handle and resize from their corner; **Arrange** restores th
 
 - **Actions**: new project, open, import STL, continue, user's guide, settings, about, exit
 - **Recent**: recently opened projects
-- **New analysis system**: the 20 analyses by physics; a click starts a project with that system
-- **Example projects**: 31 examples with geometry, materials, loads and supports in place, ready to solve
+- **New analysis system**: the 22 analyses by physics; a click starts a project with that system
+- **Example projects**: 70 examples with geometry, materials, loads and supports in place, ready to solve
 - **Background**: the moving background and its speed
 
 ## 3. The project schematic
@@ -54,7 +54,9 @@ Add bodies from the **Geometry** ribbon of the **Model** tab:
 - Primitives: box, cylinder, tube, sphere, cone, torus, prism
 - Parts: plate with hole, L bracket, I-beam, channel, flange, stepped shaft, heat sink, pipe
 - Fluid and electromagnetics: duct, bent channel, wing section, coil, disc magnet, electrode plate
+- Profiles: **extruded profile** (a polygon section pushed straight) and **revolved profile** (a section turned about an axis)
 - **Import STL**: a closed triangle mesh (binary or text)
+- **Boolean operation**: subtract another body (the tool) from a body, unite with it, or keep only the overlap. Tool bodies are not meshed on their own.
 
 Choose a body in the outline: the details show its name, material, suppression, local element size, dimensions, position and rotation. Change values with − / + or by typing. The eye hides a body. Touching bodies share nodes and are bonded.
 
@@ -64,12 +66,13 @@ Z is up; lengths are in mm.
 
 ![Engineering Data](images/en/data.png)
 
-Pick a project material on the left and edit its properties on the right. The library holds 21 materials (metals, polymers, electronics, magnetic materials, fluids). Values apply to this project only.
+Pick a project material on the left and edit its properties on the right. The library holds 22 materials (metals, polymers, electronics, magnetic materials, fluids). Values apply to this project only.
 
 | Analysis | Properties used |
 |---|---|
 | Structural | density, Young's modulus, Poisson's ratio, yield and ultimate strength, tangent modulus |
-| Fatigue | fatigue strength coefficient σf′, exponent b, endurance limit |
+| Hyperelastic, creep | Mooney–Rivlin C10, C01, compressibility D1 (rubber); Norton creep A, n, m (heat-resistant steel) |
+| Fatigue | fatigue strength coefficient σf′ and exponent b, fatigue ductility coefficient εf′ and exponent c, endurance limit |
 | Thermal | conductivity, specific heat, thermal expansion, emissivity |
 | Electric | resistivity, relative permittivity |
 | Magnetic | relative permeability |
@@ -92,9 +95,10 @@ The **Setup** ribbon shows only the conditions the active system understands. A 
 
 | Category | Conditions |
 |---|---|
-| Supports | fixed, displacement, frictionless, elastic |
-| Loads | force, pressure, moment, bearing load, gravity, acceleration, rotational velocity, thermal condition |
+| Supports | fixed, displacement, frictionless, elastic, remote displacement |
+| Loads | force, remote force, bolt pretension, pressure, moment, bearing load, gravity, acceleration, rotational velocity, thermal condition |
 | Explicit | initial velocity, rigid wall |
+| Rigid body dynamics | joint (revolute, spherical, fixed), spring and damper, initial velocity, initial angular velocity, force, moment, gravity |
 | Thermal | temperature, convection, heat flux, heat flow, radiation, heat generation, heat power, body temperature |
 | Electric | voltage (faces or bodies), current, volume and surface charge |
 | Magnetic | coil (loop or straight), permanent magnet |
@@ -115,8 +119,11 @@ Colours: supports blue, loads red, thermal orange, electric purple, magnetic tea
 | Modal, buckling, acoustic modes | LOBPCG eigensolver |
 | Harmonic, spectrum, random | mode superposition |
 | Transient structural | Newmark average acceleration |
-| Nonlinear | Newton–Raphson, J2 plasticity, total Lagrangian large deflection, penalty contact, step bisection |
-| Explicit | central differences, corotational tetrahedra, plasticity, erosion |
+| Nonlinear | Newton–Raphson, J2 plasticity, total Lagrangian large deflection, hyperelasticity (Mooney–Rivlin), Norton creep, penalty contact, step bisection |
+| Fatigue | stress-life (S-N) and strain-life (ε-N, Neuber), mean stress corrections, rainflow counting of load histories |
+| Explicit | central differences, corotational tetrahedra, plasticity, erosion, body-to-body contact, mass scaling |
+| Rigid body dynamics | Newton–Euler, joints as Lagrange-multiplier constraints (Baumgarte stabilisation), mass and inertia integrated over the mesh |
+| Fluid–structure interaction | one-way: the flow first, then a static analysis under the fluid pressure on the body surfaces |
 | Thermal | steady and backward Euler, radiation by iteration |
 | Fluid | Cartesian projection method, semi-Lagrangian advection, eddy-viscosity turbulence, buoyancy, conjugate heat |
 | Electromagnetics | nodal elements (electrostatic, DC), edge elements (magnetostatic) |
@@ -130,12 +137,13 @@ Choose a result under **Solution**: the 3D view shows the contours, the colour s
 
 - **Deformation scale**: automatic, true scale, undeformed, ×10, ×100, ×1000
 - **Colour map**: rainbow, viridis, cool–warm, thermal, grayscale / **bands**: smooth, 8, 12, 16
-- **Animation**: mode shapes, harmonic response, transient and explicit frames, temperatures over time
+- **Animation**: mode shapes, harmonic response, transient and explicit frames, rigid body motion, temperatures over time
 - **Planes**: flow and field results show on mid-planes of the domain; the flow also draws streamlines.
+- **Probes**: right-click in the 3D view › Place a probe here. A probe reads the value at the nearest node; transient, harmonic, explicit and nonlinear analyses plot a time or frequency history at each probe.
 
 ![Modal result](images/en/modal.png)
 
-The **Graph** tab shows frequency response, phase, displacement and temperature histories, load–displacement, energies, compliance convergence, the flow residual and natural frequencies. The **Table** tab lists modes (frequency, effective mass, cumulative share), buckling factors, reactions, heat out, drag and lift, magnetic forces, terminal currents and the summary values.
+The **Graph** tab shows frequency response, phase, displacement and temperature histories, load–displacement, creep displacement, rainflow cycles, rigid body rotation angles, centre of gravity travel and joint forces, energies, compliance convergence, the flow residual and natural frequencies. The **Table** tab lists modes (frequency, effective mass, cumulative share), buckling factors, reactions, heat out, drag and lift, magnetic forces, terminal currents and the summary values.
 
 ![Flow result](images/en/fluid.png)
 

@@ -83,7 +83,7 @@
   },
   {
     "name": "tabs: engineering data and design exploration",
-    "eval": "(async()=>{ const a = window.__my3dmaker.actions; a.setTab('data'); await new Promise(r=>setTimeout(r,200)); const d = Boolean(document.querySelector('.data-tab .data-mat')); a.setTab('study'); await new Promise(r=>setTimeout(r,200)); return d && Boolean(document.querySelector('.study-tab')) })()",
+    "eval": "(async()=>{ const a = window.__my3dmaker.actions; a.setTab('data'); await new Promise(r=>setTimeout(r,200)); const d = Boolean(document.querySelector('.data-tab .data-props') && document.querySelector('.data-list .data-mat')); a.setTab('study'); await new Promise(r=>setTimeout(r,200)); return d && Boolean(document.querySelector('.study-tab')) })()",
     "expect": "true",
     "wait": 200,
     "shot": "study"

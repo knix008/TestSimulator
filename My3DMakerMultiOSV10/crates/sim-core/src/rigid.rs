@@ -2,7 +2,7 @@
 //! orientation), connected by joints (fixed, revolute, spherical — to the ground or to another body) and
 //! springs with dampers, loaded by gravity, forces and moments on faces, started with a velocity or a
 //! spin. Each step solves Newton–Euler with the joints as constraints (Lagrange multipliers, Baumgarte
-//! stabilisation), then projects the velocities back onto the joints so they do not drift.
+//! stabilisation), then projects the velocities and the positions back onto the joints so they do not drift.
 //!
 //! Masses, centres of gravity and inertia tensors come from each body's mesh (exact tetrahedron
 //! integrals). The result: the motion of every body over time, the joint forces, an animation of the
@@ -258,6 +258,7 @@ pub fn run_rigid(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), Stri
             b.x = geom::add(b.x, geom::scale(b.v, h));
             b.q = quat_step(b.q, b.w, h);
         }
+        project_positions(&mut bodies, &joints);
         if bodies.iter().any(|b| !b.x.iter().all(|v| v.is_finite())) { return Err("rigid.unstable".into()); }
     }
     // Fields at the end: displacement and speed of every node.
@@ -365,11 +366,10 @@ fn constraints(bodies: &[Body], joints: &[Joint]) -> (Vec<f64>, Vec<f64>) {
     (jac, err)
 }
 
-/// Removes the velocity components the joints forbid: v ← v − M⁻¹Jᵀ (J M⁻¹ Jᵀ)⁻¹ J v.
-fn project_velocities(bodies: &mut [Body], joints: &[Joint]) {
-    if joints.is_empty() { return; }
+/// The least (mass-weighted) change of the bodies' 6n velocities — or of their positions — that
+/// takes the joints' rows to `target`: M⁻¹Jᵀ (J M⁻¹ Jᵀ)⁻¹ target. None when the rows are singular.
+fn joint_correction(bodies: &[Body], jac: &[f64], target: &[f64]) -> Option<Vec<f64>> {
     let n6 = 6 * bodies.len();
-    let (jac, _) = constraints(bodies, joints);
     let m = jac.len() / n6;
     // M⁻¹ per body (mass, world inertia inverse).
     let inv: Vec<(f64, M3)> = bodies.iter().map(|b| (1.0 / b.mass, dense::inv3(&b.inertia()).map(|x| x.0).unwrap_or([[0.0; 3]; 3]))).collect();
@@ -382,17 +382,41 @@ fn project_velocities(bodies: &mut [Body], joints: &[Joint]) {
         }
         o
     };
-    let rows: Vec<Vec<f64>> = (0..m).map(|r| jac[r * n6..(r + 1) * n6].to_vec()).collect();
+    let rows: Vec<&[f64]> = (0..m).map(|r| &jac[r * n6..(r + 1) * n6]).collect();
     let mj: Vec<Vec<f64>> = rows.iter().map(|row| minv_col(row)).collect();
     let mut a = vec![0.0; m * m];
     for i in 0..m { for k in 0..m { a[i * m + k] = (0..n6).map(|c| rows[i][c] * mj[k][c]).sum::<f64>(); } a[i * m + i] += 1e-12; }
-    let jv: Vec<f64> = rows.iter().map(|row| (0..n6).map(|c| row[c] * vel(bodies, c)).sum()).collect();
-    let Some(mu) = dense::solve(&a, &jv, m) else { return };
-    for c in 0..n6 {
-        let dv: f64 = (0..m).map(|r| mj[r][c] * mu[r]).sum();
+    let mu = dense::solve(&a, target, m)?;
+    Some((0..n6).map(|c| (0..m).map(|r| mj[r][c] * mu[r]).sum()).collect())
+}
+
+/// Removes the velocity components the joints forbid: v ← v − M⁻¹Jᵀ (J M⁻¹ Jᵀ)⁻¹ J v.
+fn project_velocities(bodies: &mut [Body], joints: &[Joint]) {
+    if joints.is_empty() { return; }
+    let n6 = 6 * bodies.len();
+    let (jac, _) = constraints(bodies, joints);
+    let m = jac.len() / n6;
+    let jv: Vec<f64> = (0..m).map(|r| (0..n6).map(|c| jac[r * n6 + c] * vel(bodies, c)).sum()).collect();
+    let Some(dv) = joint_correction(bodies, &jac, &jv) else { return };
+    for (c, d) in dv.iter().enumerate() {
         let b = &mut bodies[c / 6];
         let k = c % 6;
-        if k < 3 { b.v[k] -= dv; } else { b.w[k - 3] -= dv; }
+        if k < 3 { b.v[k] -= d; } else { b.w[k - 3] -= d; }
+    }
+}
+
+/// Moves the bodies back onto their joints (a few Gauss–Newton steps on the position errors), so the
+/// joints do not drift apart over long or fast motions; the velocities are left as they are.
+fn project_positions(bodies: &mut [Body], joints: &[Joint]) {
+    if joints.is_empty() { return; }
+    for _ in 0..3 {
+        let (jac, err) = constraints(bodies, joints);
+        if err.iter().all(|e| e.abs() < 1e-12) { return; }
+        let Some(d) = joint_correction(bodies, &jac, &err) else { return };
+        for (i, b) in bodies.iter_mut().enumerate() {
+            for k in 0..3 { b.x[k] -= d[6 * i + k]; }
+            b.q = quat_step(b.q, [-d[6 * i + 3], -d[6 * i + 4], -d[6 * i + 5]], 1.0);
+        }
     }
 }
 
@@ -442,5 +466,166 @@ mod tests {
         let m = v["rigid"]["bodies"][0]["mass"].as_f64().unwrap();
         assert!((e1 - e0).abs() < 0.02 * m * 9.81 * 0.1, "energy drift {e0} → {e1}");
         assert!(v["rigid"]["joints"][0]["force"].as_array().unwrap()[0].as_f64().unwrap() > 0.0);
+    }
+
+    /// Runs a rigid job and returns (decoded result, history).
+    fn run(job: &str) -> (serde_json::Value, Vec<serde_json::Value>) {
+        let (v, _) = decode(&run_job_json(job, &mut |_, _| true).unwrap()).unwrap();
+        let h = v["rigid"]["history"].as_array().unwrap().clone();
+        (v, h)
+    }
+
+    fn series(h: &[serde_json::Value], body: usize, key: &str, k: usize) -> Vec<f64> {
+        h.iter().map(|p| p["bodies"][body][key][k].as_f64().unwrap()).collect()
+    }
+
+    fn times(h: &[serde_json::Value]) -> Vec<f64> { h.iter().map(|p| p["time"].as_f64().unwrap()).collect() }
+
+    /// Times a signal crosses `level` going down, interpolated.
+    fn down_crossings(x: &[f64], t: &[f64], level: f64) -> Vec<f64> {
+        let mut c = Vec::new();
+        for i in 1..x.len() { if x[i - 1] > level && x[i] <= level { c.push(t[i - 1] + (t[i] - t[i - 1]) * (x[i - 1] - level) / (x[i - 1] - x[i])); } }
+        c
+    }
+
+    fn energy(p: &serde_json::Value) -> f64 { p["kinetic"].as_f64().unwrap() + p["potential"].as_f64().unwrap() }
+
+    #[test]
+    fn spring_and_mass_oscillate_with_their_period_and_the_damper_decays_them() {
+        // A 10 mm steel cube on a 100 N/m spring to the ground, no gravity, pushed up at 0.1 m/s:
+        // T = 2π √(m / k); with a damper c the amplitude falls by exp(−c t / 2m).
+        let job = |c: f64| format!(r#"{{ "analysis": "rigid", "unit": 0.001,
+          "bodies": [{{ "id": "m", "material": "steel", "shape": {{ "type": "box", "size": [10, 10, 10], "placement": {{ "position": [0, 0, 0] }} }} }}],
+          "mesh": {{ "size": 2.5, "order": 1 }},
+          "bcs": [ {{ "type": "spring", "bodies": ["m"], "pointB": [0, 0, 100], "stiffness": 100, "damping": {c} }}, {{ "type": "velocity", "bodies": ["m"], "vector": [0, 0, 0.1] }} ],
+          "settings": {{ "endTime": 0.25, "frames": 400 }} }}"#);
+        let (v, h) = run(&job(0.0));
+        let m = v["rigid"]["bodies"][0]["mass"].as_f64().unwrap();
+        assert!((m - 7850.0 * 1e-6).abs() / 7.85e-3 < 0.01, "mass {m}");
+        let z = series(&h, 0, "position", 2);
+        let t = times(&h);
+        let z0 = z[0];
+        let cross = down_crossings(&z, &t, z0);
+        assert!(cross.len() >= 3, "crossings {cross:?}");
+        let period = cross[2] - cross[1];
+        let exact = 2.0 * std::f64::consts::PI * (m / 100.0).sqrt();
+        assert!((period - exact).abs() / exact < 0.02, "period {period} vs {exact}");
+        // Amplitude v / ω and the energy kept without the damper.
+        let amp = z.iter().map(|x| (x - z0).abs()).fold(0.0, f64::max);
+        let amp_exact = 0.1 / (100.0 / m).sqrt();
+        assert!((amp - amp_exact).abs() / amp_exact < 0.03, "amplitude {amp} vs {amp_exact}");
+        let e0 = energy(&h[0]);
+        assert!((energy(h.last().unwrap()) - e0).abs() / e0 < 0.03, "energy drift");
+        // With a damper: the peaks fall as exp(−c t / 2m).
+        let c = 0.05;
+        let (_, hd) = run(&job(c));
+        let zd = series(&hd, 0, "position", 2);
+        let td = times(&hd);
+        let peaks: Vec<(f64, f64)> = (1..zd.len() - 1).filter(|&i| zd[i] > zd[i - 1] && zd[i] >= zd[i + 1] && zd[i] > z0).map(|i| (td[i], zd[i] - z0)).collect();
+        assert!(peaks.len() >= 3, "peaks {peaks:?}");
+        let (ta, a) = peaks[0];
+        let (tb, b) = peaks[2];
+        let ratio = b / a;
+        let exact = (-c * (tb - ta) / (2.0 * m)).exp();
+        assert!((ratio - exact).abs() < 0.05, "decay {ratio} vs {exact}");
+    }
+
+    #[test]
+    fn a_fixed_joint_holds_the_body_against_gravity() {
+        let job = r#"{ "analysis": "rigid", "unit": 0.001,
+          "bodies": [{ "id": "b", "material": "steel", "shape": { "type": "box", "size": [100, 20, 20], "placement": { "position": [50, 0, 0] } } }],
+          "mesh": { "size": 5, "order": 1 },
+          "bcs": [ { "type": "joint", "joint": "fixed", "bodies": ["b"], "point": [0, 0, 0] }, { "type": "gravity", "vector": [0, 0, -9.80665] } ],
+          "settings": { "endTime": 0.5, "frames": 50 } }"#;
+        let (v, h) = run(job);
+        let m = v["rigid"]["bodies"][0]["mass"].as_f64().unwrap();
+        let first = &h[0]["bodies"][0]["position"];
+        let last = &h.last().unwrap()["bodies"][0]["position"];
+        for k in 0..3 { assert!((last[k].as_f64().unwrap() - first[k].as_f64().unwrap()).abs() < 1e-5, "moved {first} → {last}"); }
+        assert!(h.last().unwrap()["bodies"][0]["angle"].as_f64().unwrap() < 1e-4);
+        // The joint carries the weight.
+        let f = v["rigid"]["joints"][0]["force"].as_array().unwrap().last().unwrap().as_f64().unwrap();
+        assert!((f - m * 9.80665).abs() / (m * 9.80665) < 0.01, "joint force {f} vs weight {}", m * 9.80665);
+    }
+
+    #[test]
+    fn a_spherical_joint_swings_like_a_hinge_in_its_plane_and_keeps_the_pivot() {
+        let job = r#"{ "analysis": "rigid", "unit": 0.001,
+          "bodies": [{ "id": "bar", "material": "steel", "shape": { "type": "box", "size": [10, 10, 200], "placement": { "position": [17.36, 0, -98.48], "rotation": [0, -10, 0] } } }],
+          "mesh": { "size": 5, "order": 1 },
+          "bcs": [ { "type": "joint", "joint": "spherical", "bodies": ["bar"], "point": [0, 0, 0] }, { "type": "gravity", "vector": [0, 0, -9.80665] } ],
+          "settings": { "endTime": 2.0, "frames": 400 } }"#;
+        let (v, h) = run(job);
+        let x = series(&h, 0, "position", 0);
+        let t = times(&h);
+        let cross = down_crossings(&x, &t, 0.0);
+        assert!(cross.len() >= 2, "crossings {cross:?}");
+        let period = cross[1] - cross[0];
+        let l = 0.2f64;
+        let exact = 2.0 * std::f64::consts::PI * ((l * l / 3.0 + 0.01f64.powi(2) / 12.0) / (9.80665 * l / 2.0)).sqrt();
+        assert!((period - exact).abs() / exact < 0.03, "period {period} vs {exact}");
+        // The centre stays 100 mm from the pivot and in the plane it started in.
+        let cg0 = v["rigid"]["bodies"][0]["cg"].as_array().unwrap().iter().map(|c| c.as_f64().unwrap() * 1e-3).collect::<Vec<_>>();
+        let r0 = (cg0[0] * cg0[0] + cg0[1] * cg0[1] + cg0[2] * cg0[2]).sqrt();
+        for p in &h {
+            let q = &p["bodies"][0]["position"];
+            let r = (0..3).map(|k| q[k].as_f64().unwrap().powi(2)).sum::<f64>().sqrt();
+            assert!((r - r0).abs() < 2e-4, "pivot distance {r} vs {r0}");
+            // (a few micrometres: the mesh is not exactly symmetric, so the inertia has small products)
+            assert!(q[1].as_f64().unwrap().abs() < 2e-5, "left its plane: {q}");
+        }
+    }
+
+    #[test]
+    fn a_free_body_spins_at_its_initial_angular_velocity() {
+        let job = r#"{ "analysis": "rigid", "unit": 0.001,
+          "bodies": [{ "id": "c", "material": "aluminum", "shape": { "type": "box", "size": [40, 40, 10], "placement": { "position": [0, 0, 0] } } }],
+          "mesh": { "size": 4, "order": 1 },
+          "bcs": [ { "type": "angularVelocity", "bodies": ["c"], "vector": [0, 0, 10] } ],
+          "settings": { "endTime": 0.2, "frames": 20 } }"#;
+        let (_, h) = run(job);
+        let last = &h.last().unwrap()["bodies"][0];
+        assert!((last["angle"].as_f64().unwrap() - 2.0).abs() < 0.01, "angle {}", last["angle"]);
+        assert!((last["omega"][2].as_f64().unwrap() - 10.0).abs() < 1e-6, "omega {}", last["omega"]);
+        for k in 0..3 { assert!(last["position"][k].as_f64().unwrap().abs() < 1e-9, "the centre moved: {}", last["position"]); }
+        let e0 = energy(&h[0]);
+        assert!((energy(&h.last().unwrap()) - e0).abs() / e0 < 1e-6, "energy drift");
+    }
+
+    #[test]
+    fn a_hinge_between_two_bodies_holds_them_together_and_keeps_the_energy() {
+        // A double pendulum released horizontally: the upper bar's centre stays 75 mm from the
+        // pivot, the lower bar's left end stays on the upper bar's right end, the motion stays in XZ.
+        let job = r#"{ "analysis": "rigid", "unit": 0.001,
+          "bodies": [
+            { "id": "a", "material": "steel", "shape": { "type": "box", "size": [150, 10, 10], "placement": { "position": [75, 0, 0] } } },
+            { "id": "b", "material": "aluminum", "shape": { "type": "box", "size": [150, 10, 10], "placement": { "position": [225, 0, 0] } } } ],
+          "mesh": { "size": 5, "order": 1 },
+          "bcs": [
+            { "type": "joint", "joint": "revolute", "bodies": ["a"], "point": [0, 0, 0], "axis": [0, 1, 0] },
+            { "type": "joint", "joint": "revolute", "bodies": ["b", "a"], "point": [150, 0, 0], "axis": [0, 1, 0] },
+            { "type": "gravity", "vector": [0, 0, -9.80665] } ],
+          "settings": { "endTime": 1.5, "frames": 300 } }"#;
+        let (v, h) = run(job);
+        let e0 = energy(&h[0]);
+        let ma = v["rigid"]["bodies"][0]["mass"].as_f64().unwrap();
+        let mb = v["rigid"]["bodies"][1]["mass"].as_f64().unwrap();
+        let scale = (ma + mb) * 9.81 * 0.3; // the energy that changes form during the swing
+        let mut swung = 0.0f64;
+        for p in &h {
+            let a = &p["bodies"][0]["position"];
+            let b = &p["bodies"][1]["position"];
+            let ra = (a[0].as_f64().unwrap().powi(2) + a[2].as_f64().unwrap().powi(2)).sqrt();
+            assert!((ra - 0.075).abs() < 1e-4, "upper bar left its pivot: {ra}");
+            // Hinge: 2·(a − pivot) is the upper bar's right end; the lower bar's centre is 75 mm from it.
+            let end = [2.0 * a[0].as_f64().unwrap(), 2.0 * a[2].as_f64().unwrap()];
+            let rb = ((b[0].as_f64().unwrap() - end[0]).powi(2) + (b[2].as_f64().unwrap() - end[1]).powi(2)).sqrt();
+            assert!((rb - 0.075).abs() < 1e-4, "the bars came apart: {rb}");
+            assert!(a[1].as_f64().unwrap().abs() < 1e-6 && b[1].as_f64().unwrap().abs() < 1e-6, "left the XZ plane");
+            assert!((energy(p) - e0).abs() < 0.03 * scale, "energy drift {} → {}", e0, energy(p));
+            swung = swung.max(-b[2].as_f64().unwrap());
+        }
+        assert!(swung > 0.1, "the lower bar should swing down, reached {swung}");
+        assert_eq!(v["rigid"]["joints"].as_array().unwrap().len(), 2);
     }
 }

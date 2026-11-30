@@ -504,16 +504,13 @@ export function schematicHtml(ctx) {
 // ───────────────────────── Engineering Data
 
 export function dataTabHtml(ctx) {
+  // The material lists sit in the left panel (dataListHtml); this tab shows the chosen material's properties.
   const { state, t } = ctx;
   const p = state.project;
   const us = ctx.units();
   const selId = state.dataSel ?? p.materials[0]?.id;
   const m = p.materials.find((x) => x.id === selId);
-  const list = p.materials.map((x) => `<button class="data-mat ${x.id === selId ? 'active' : ''}" data-mat="${e(x.id)}"><span class="mat-swatch" style="background:${e(x.color ?? '#999')}"></span><span>${e(materialName(x, ctx.lang()))}</span><small>${p.bodies.filter((b) => b.material === x.id).length}</small></button>`).join('');
-  const lib = MATERIAL_GROUPS.map((g) => `<section class="toolbox-group"><h4>${icon('material', 'icon tiny')}<span>${e(t(`matGroup.${g}`))}</span></h4><div class="toolbox-items">${MATERIALS.filter((x) => x.group === g).map((x) => `<button class="toolbox-item" data-add-mat="${x.id}" ${p.materials.some((y) => y.id === x.id) ? 'disabled' : ''}><span class="mat-swatch" style="background:${x.color}"></span><span>${e(materialName(x, ctx.lang()))}</span></button>`).join('')}</div></section>`).join('');
   const props = m ? MATERIAL_FIELDS.map(([key, kind]) => row(MAT_ICONS[key] ?? 'dot', t(`mat.${key}`), numberControl(ctx, `materials.${m.id}.${key}`, m[key] ?? 0, kind, { min: key === 'fatigueB' || key === 'fatigueC' ? -1 : 0, step: stepOf(m[key]), label: t(`mat.${key}`) }))).join('') : '';
-  // The material lists sit in the left panel (dataListHtml); this tab shows the chosen material's properties.
-  void list; void lib;
   return `<div class="data-tab">
     <section class="data-props">${m ? `<h3>${icon('material')}<span>${e(materialName(m, ctx.lang()))}</span><span class="grow"></span><button class="small-button" data-mat-reset="${e(m.id)}">${icon('undo', 'icon tiny')}<span>${e(t('data.reset'))}</span></button><button class="small-button danger" data-mat-del="${e(m.id)}" ${p.bodies.some((b) => b.material === m.id) ? 'disabled' : ''}>${icon('trash', 'icon tiny')}<span>${e(t('cmd.delete'))}</span></button></h3>
       ${row('rename', t('details.name'), textControl(`materials.${m.id}.name.${ctx.lang()}`, materialName(m, ctx.lang()), t('details.name')))}

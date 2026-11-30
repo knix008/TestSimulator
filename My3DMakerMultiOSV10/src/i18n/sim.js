@@ -404,6 +404,19 @@ const T = [
   ['mat.creepA', '크리프 계수 A', 'Creep coefficient A'], ['mat.creepN', '크리프 응력 지수 n', 'Creep stress exponent n'], ['mat.creepM', '크리프 시간 지수 m', 'Creep time exponent m'],
   ['chart.creep', '크리프 변위', 'Creep displacement'], ['chart.creepStrain', '최대 크리프 변형률', 'Max creep strain'], ['chart.rainflow', '레인플로 사이클', 'Rainflow cycles'],
   ['op.moveBody', '바디 이동', 'Move body'], ['notice.moved', '{name}을(를) 옮겼습니다 (ΔX {x}, ΔY {y}, ΔZ {z} mm)', 'Moved {name} (ΔX {x}, ΔY {y}, ΔZ {z} mm)'],
+  // Rigid body dynamics and fluid–structure interaction
+  ['sys.rigid', '강체 동역학', 'Rigid Body Dynamics'], ['sys.fsi', '유체-구조 연성', 'Fluid–Structure Interaction'],
+  ['sysDesc.rigid', '바디를 강체로 보고 조인트·스프링으로 이은 기구의 운동: 위치, 각도, 조인트 반력, 에너지.', 'Mechanisms of rigid bodies joined by joints and springs: positions, angles, joint forces, energy.'],
+  ['sysDesc.fsi', '단방향 연성: 유동을 먼저 풀고 바디 겉면의 유체 압력으로 변형과 응력을 구합니다.', 'One-way coupling: the flow first, then the deformation and stress of the bodies under the fluid pressure on their surfaces.'],
+  ['set.timeStep', '시간 간격 (0 = 자동)', 'Time step (0 = automatic)'], ['set.pressureScale', '유체 압력 배율', 'Fluid pressure scale'],
+  ['res.rigidAnimation', '강체 운동 애니메이션', 'Rigid body animation'], ['res.rigidSpeed', '끝 속도', 'Final speed'], ['res.fluidPressure', '겉면 유체 압력', 'Fluid pressure on the surface'],
+  ['bc.joint', '조인트', 'Joint'], ['bc.spring', '스프링·댐퍼', 'Spring and damper'], ['bc.angularVelocity', '초기 각속도', 'Initial angular velocity'],
+  ['bcDesc.joint', '바디를 바닥(바디 1개) 또는 다른 바디(두 번째 바디)에 잇습니다. 회전: 축 둘레로만 돌고, 구면: 점 둘레로 자유롭게 돌고, 고정: 함께 움직입니다.', 'Joins a body to the ground (one body) or to another body (the second one). Revolute: turns about the axis only; spherical: turns freely about the point; fixed: moves with it.'],
+  ['bcDesc.spring', '두 점 사이의 선형 스프링과 댐퍼. 점 A는 첫 바디, 점 B는 두 번째 바디(없으면 바닥)에 붙습니다.', 'A linear spring and damper between two points: point A on the first body, point B on the second body (or the ground when there is none).'],
+  ['bcDesc.angularVelocity', '시작할 때 바디가 무게 중심 둘레로 도는 각속도.', 'The spin of the bodies about their centres of gravity at the start.'],
+  ['bcf.joint', '조인트 종류', 'Joint type'], ['opt.revolute', '회전 (경첩)', 'Revolute (hinge)'], ['opt.spherical', '구면 (볼)', 'Spherical (ball)'], ['opt.fixed', '고정', 'Fixed'],
+  ['bcf.pointA', '점 A', 'Point A'], ['bcf.pointB', '점 B', 'Point B'], ['bcf.damping', '감쇠 계수', 'Damping coefficient'], ['bcf.initialLength', '처음 거리를 자유 길이로', 'Free length = initial distance'], ['bcf.length', '자유 길이', 'Free length'],
+  ['chart.rigidAngle', '회전 각도', 'Rotation angle'], ['chart.rigidPosition', '무게 중심 이동', 'Centre of gravity travel'], ['chart.jointForce', '조인트 반력', 'Joint force'],
 ];
 
 export const ko = Object.fromEntries(T.map(([k, a]) => [k, a]));
