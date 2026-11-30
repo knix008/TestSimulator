@@ -17,6 +17,10 @@ export const TEMPLATES = [
   ['banner', 'banner', 1500, 500, 'px', '배너 3:1', 'Banner 3:1', '1500 × 500 px 머리 그림', '1500 × 500 px header'],
   ['card', 'businessCard', 90, 50, 'mm', '명함', 'Business card', '90 × 50 mm', '90 × 50 mm'],
   ['poster', 'poster', 600, 900, 'px', '포스터 2:3', 'Poster 2:3', '600 × 900 px', '600 × 900 px'],
+  ['postcard', 'pageLandscape', 148, 100, 'mm', '엽서', 'Postcard', '148 × 100 mm 인쇄용', '148 × 100 mm for print'],
+  ['portrait45', 'phone', 1080, 1350, 'px', 'SNS 세로 4:5', 'Social portrait 4:5', '1080 × 1350 px 게시물', '1080 × 1350 px post'],
+  ['uhd', 'screen', 3840, 2160, 'px', '4K UHD 화면', '4K UHD screen', '3840 × 2160 px', '3840 × 2160 px'],
+  ['mobile', 'phone', 390, 844, 'px', '휴대폰 화면', 'Phone screen', '390 × 844 px 앱 화면 설계', '390 × 844 px app mock-up'],
 ].map(([id, icon, width, height, unit, ko, en, koTip, enTip]) => ({ id, icon, width, height, unit, ko: [ko, koTip], en: [en, enTip] }));
 
 export const templateById = (id) => TEMPLATES.find((t) => t.id === id) ?? null;

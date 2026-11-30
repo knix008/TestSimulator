@@ -21,7 +21,7 @@ const TABS = [
 const row = (glyph, label, control, tip = '') => `<div class="row" ${tip ? `title="${escapeHtml(tip)}"` : ''}><span class="row-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="row-control">${control}</span></div>`;
 const toggle = (key, value) => `<label class="switch-wrap"><input type="checkbox" data-setting="${key}" ${value ? 'checked' : ''}/><span class="switch"></span></label>`;
 const select = (key, value, options) => `<select data-setting="${key}">${options.map(([v, label]) => `<option value="${escapeHtml(v)}" ${String(v) === String(value) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`;
-const number = (key, value, min, max, step = 1, unit = '') => `<input type="number" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}" style="max-width:110px"/>${unit ? `<span class="muted">${escapeHtml(unit)}</span>` : ''}`;
+const number = (key, value, min, max, step = 1, unit = '') => `<input type="number" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}" ${unit ? `data-unit="${escapeHtml(unit)}"` : ''}/>`;
 const range = (key, value, min, max, step, unit) => `<input type="range" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}"/><output>${value}${unit}</output>`;
 
 function pane(tab, s) {
@@ -88,6 +88,7 @@ function pane(tab, s) {
       row('target', t('settings.snapDistance'), number('snapDistance', s.snapDistance, 2, 30, 1, 'px')),
     ].join('');
     case 'drawing': return [
+      row('selectTool', t('settings.selectInGroups'), toggle('selectInGroups', s.selectInGroups), t('settings.selectInGroupsTip')),
       row('moveHandle', t('settings.nudge'), number('nudge', s.nudge, 0.01, 100, 0.5, 'px')),
       row('apply', t('settings.optimizeTransforms'), toggle('optimizeTransforms', s.optimizeTransforms), t('settings.optimizeTransformsTip')),
       row('strokeWidth', t('settings.scaleStroke'), toggle('scaleStroke', s.scaleStroke)),
@@ -112,8 +113,8 @@ function pane(tab, s) {
       row('sparkles', t('settings.startShowBackground'), toggle('startShowBackground', s.startShowBackground)),
       row('play', t('settings.backgroundMoves'), select('backgroundKind', s.backgroundKind, [['animated', t('settings.bgAnimated')], ['static', t('settings.bgStatic')]])),
       row('sparkles', t('settings.animation'), select('animation', s.animation, ANIMATION_KINDS.map((kind) => [kind, t(`animation.${kind}`)]))),
-      row('speed', t('settings.animationSpeed'), range('animationSpeed', s.animationSpeed, 0, 300, 10, '%')),
-      row('opacity', t('start.cardOpacity'), range('startCardOpacity', s.startCardOpacity, 20, 100, 5, '%')),
+      // The background's speed and the cards' opacity side by side on one line.
+      `<div class="row row-pair">${[['speed', t('settings.animationSpeed'), range('animationSpeed', s.animationSpeed, 0, 300, 10, '%')], ['opacity', t('start.cardOpacity'), range('startCardOpacity', s.startCardOpacity, 20, 100, 5, '%')]].map(([glyph, label, control]) => `<span class="pair-item"><span class="row-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="row-control">${control}</span></span>`).join('')}</div>`,
       row('clock', t('start.bgInterval'), select('animationInterval', s.animationInterval, ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]))),
       row('dice', t('start.bgRandom'), toggle('animationRandom', s.animationRandom)),
     ].join('');
@@ -187,7 +188,7 @@ export async function renderSettings(app, first = 'general') {
         if (!key) return;
         let value = el.type === 'checkbox' ? el.checked : el.value;
         if (NUMERIC.has(key)) value = Number(value);
-        if (el.type === 'range') el.nextElementSibling.textContent = `${value}%`;
+        if (el.type === 'range') (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${value}%`;
         if (event.type === 'input' && el.type !== 'range' && el.type !== 'color') return;
         const patch = { [key]: value };
         if (key === 'theme' && value === 'custom' && !app.settings().customTheme) patch.customTheme = customFrom(resolveTheme(app.settings().theme));

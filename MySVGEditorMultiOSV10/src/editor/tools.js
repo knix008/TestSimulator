@@ -5,8 +5,10 @@
 import { apply, invert, multiply, compose, translate, scaleAt, rotate, matrix, rectFromPoints, snapAngle, angleOf, dist, fmt, contains, intersects, distToSegment, rectCenter, unionRect } from './geom.js';
 import { toNodes, nodesToPath, nodeSegments, nearestSegment, insertNode, deleteNodes, setNodeKind, fromNodes, serialize, transformSegments, freehandPath, starPoints, roundedPolygon, pointsString, spiralPath, smoothThrough, cubicPoint, polyPath, nodeKind } from './pathdata.js';
 import { docMatrix, parentMatrix, localMatrix, docBounds, transformElements, applyMatrixOnly, toPath, shapeSegments, duplicate, boundsOf, setTextLines, textLines } from './ops.js';
-import { isGraphic, isLayer, effectivelyLocked, effectivelyHidden, byId, refId } from './svgdoc.js';
-import { paintOf, ownStyle, setStyle, computedStyle, ownGradient, makeGradient } from './style.js';
+import { isGraphic, isLayer, effectivelyLocked, effectivelyHidden, byId, refId, uniqueId } from './svgdoc.js';
+import { shapePath, arcPath, tableParts, edgePoint, connectorPath } from './shapes.js';
+import { routeConnector } from './connectors.js';
+import { paintOf, ownStyle, setStyle, computedStyle, ownGradient, makeGradient, setMarker } from './style.js';
 
 const n2 = (v) => (Math.round(v * 100) / 100).toString();
 const near = (a, b, r = 7) => Math.abs(a.x - b.x) <= r && Math.abs(a.y - b.y) <= r;
@@ -43,10 +45,10 @@ export const selectTool = {
       this.state = { kind: h.kind, handle: h.id, start, box, originals: sel.map((el) => [el, el.getAttribute('transform')]), targets: c.snapTargets(sel) };
       return;
     }
-    let target = c.hitTest(p, { deep: e.ctrlKey || e.metaKey });
+    let target = c.hitTest(p, { deep: c.deepPick(e.ctrlKey || e.metaKey) });
     // Alt: the next object under the pointer (below the one selected there).
     if (e.altKey) {
-      const all = c.hitTest(p, { deep: e.ctrlKey, all: true });
+      const all = c.hitTest(p, { deep: c.deepPick(e.ctrlKey || e.metaKey), all: true });
       const at = all.findIndex((el) => sel.includes(el));
       target = all.length ? all[(at + 1) % all.length] : null;
       if (target) { c.select([target]); this.state = null; return; }
@@ -152,7 +154,9 @@ export const selectTool = {
     if (st.kind === 'band') {
       const r = rectFromPoints(st.start, st.now);
       if (r.width * c.scale < 2 && r.height * c.scale < 2) { if (!st.add) c.select([]); return; }
-      const pool = c.doc.context && c.doc.context !== c.svg && c.doc.context.isConnected ? [...c.doc.context.children].filter(isGraphic) : c.drawables();
+      let pool = c.doc.context && c.doc.context !== c.svg && c.doc.context.isConnected ? [...c.doc.context.children].filter(isGraphic) : c.drawables();
+      // Selecting inside groups: the band takes the elements themselves, not their groups.
+      if (c.deepPick(false)) pool = pool.flatMap(function leaves(el) { return (el.localName === 'g' || el.localName === 'a') && !isLayer(el) ? [...el.children].filter(isGraphic).flatMap(leaves) : [el]; });
       const hits = pool.filter((el) => !effectivelyLocked(el, c.svg) && !effectivelyHidden(el, c.svg)).filter((el) => { const b = docBounds(el, c.svg); return b && (st.touch ? intersects(r, b) : contains(r, b)); });
       c.select(st.add ? [...new Set([...c.selection, ...hits])] : hits);
       return;
@@ -1142,7 +1146,121 @@ export const eraserTool = {
   },
 };
 
-export const TOOLS = [selectTool, nodeTool, rectTool, ellipseTool, starTool, spiralTool, lineTool, penTool, pencilTool, brushTool, textTool, gradientTool, dropperTool, sprayTool, eraserTool, measureTool, zoomTool, handTool];
+// ───────────────────────── ready-made shapes, arcs, tables
+
+/** The drag's box in the container's coordinates. */
+function containerBox(c, start, now, e) {
+  const b = dragBox(start, now, e);
+  const p = toContainer(c, { x: b.x, y: b.y });
+  const q = toContainer(c, { x: b.x + b.width, y: b.y + b.height });
+  return rectFromPoints(p, q);
+}
+
+/** Triangles, arrows, a heart, a cloud, a speech bubble … (editor/shapes.js), drawn by a drag. */
+export const shapeKindTool = shapeTool('shape', 'crosshair',
+  (c, o) => c.hooks.newElement('path', { d: '', 'data-msv-shape': o.kind }, 'shape'),
+  (c, el, start, now, e, o) => {
+    const r = containerBox(c, start, now, e);
+    el.setAttribute('d', shapePath(o.kind, r.x, r.y, r.width, r.height));
+  });
+
+/** Pie slices, arcs and chords of an ellipse drawn by a drag; the angles are the tool's options. */
+export const arcTool = shapeTool('arc', 'crosshair',
+  (c, o) => c.hooks.newElement('path', { d: '' }, o.kind === 'arc' ? 'line' : 'shape'),
+  (c, el, start, now, e, o) => {
+    const r = containerBox(c, start, now, e);
+    el.setAttribute('d', arcPath(r.x, r.y, r.width, r.height, o.start, o.end, o.kind));
+  });
+
+/** A table: a frame and rows × columns of lines, in one group. */
+export const tableTool = shapeTool('table', 'crosshair',
+  (c, o) => {
+    const g = c.hooks.newElement('g', { 'data-msv-table': `${o.rows}x${o.cols}` }, 'shape');
+    g.append(document.createElementNS(SVGNS, 'rect'), document.createElementNS(SVGNS, 'path'));
+    g.lastChild.setAttribute('fill', 'none');
+    return g;
+  },
+  (c, el, start, now, e, o) => {
+    const r = containerBox(c, start, now, e);
+    const parts = tableParts(r.x, r.y, r.width, r.height, o.rows, o.cols);
+    for (const [k, v] of Object.entries(parts.frame)) el.firstChild.setAttribute(k, v);
+    el.lastChild.setAttribute('d', parts.lines || 'M0 0');
+  });
+
+// ───────────────────────── connector: an arrow that joins two objects and follows them
+
+export const connectorTool = {
+  id: 'connector',
+  cursor: 'crosshair',
+  hoverTargets: true,
+  /** The object under the pointer that a connector can join (not a connector, not `skip`). */
+  target(c, p, skip = []) {
+    return c.hitTest(p, { deep: c.deepPick(false), all: true }).find((el) => !skip.includes(el) && !el.dataset?.msvConnector) ?? null;
+  },
+  down(c, e, p) {
+    const from = this.target(c, p);
+    this.state = { from, start: c.snapPoint(c.fromView(p)), el: null, to: null };
+  },
+  drag(c, e, p) {
+    const st = this.state;
+    if (!st) return;
+    const now = c.snapPoint(c.fromView(p));
+    if (!st.el) {
+      if (dist(c.toView(st.start), c.toView(now)) < 4) return;
+      const o = c.hooks.toolOptions('connector');
+      st.el = c.hooks.newElement('path', { d: '', 'data-msv-connector': o.style }, 'line');
+      if (o.arrow) setMarker(st.el, 'end', 'arrow', c.svg);
+    }
+    st.to = this.target(c, p, [st.el, st.from].filter(Boolean));
+    const boxA = st.from ? docBounds(st.from, c.svg) : null;
+    const boxB = st.to ? docBounds(st.to, c.svg) : null;
+    const centre = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+    const endB = boxB ? centre(boxB) : now;
+    const a = boxA ? edgePoint(boxA, endB) : st.start;
+    const b = boxB ? edgePoint(boxB, boxA ? centre(boxA) : st.start) : now;
+    const back = invert(docMatrix(st.el, c.svg));
+    st.el.setAttribute('d', connectorPath(apply(back, a), apply(back, b), st.el.dataset.msvConnector));
+    c.renderOverlay();
+  },
+  up(c, e, p) {
+    const st = this.state;
+    this.state = null;
+    if (!st) return;
+    if (!st.el) { const hit = c.hitTest(p); c.select(hit ? [hit] : []); return; }
+    for (const [key, el] of [['msvFrom', st.from], ['msvTo', st.to]]) {
+      if (!el) continue;
+      if (!el.id) el.id = uniqueId(c.svg, el.localName);
+      st.el.dataset[key] = el.id;
+    }
+    routeConnector(st.el, c.svg);
+    c.select([st.el]);
+    c.changed('draw:connector');
+  },
+  cancel(c) { this.state?.el?.remove(); this.state = null; c.renderOverlay(); },
+  overlay(c) {
+    const st = this.state;
+    const box = st?.to ? docBounds(st.to, c.svg) : null;
+    if (!box) return '';
+    const p = c.toView({ x: box.x, y: box.y });
+    const q = c.toView({ x: box.x + box.width, y: box.y + box.height });
+    return `<rect class="ov-hover" x="${n2(Math.min(p.x, q.x))}" y="${n2(Math.min(p.y, q.y))}" width="${n2(Math.abs(q.x - p.x))}" height="${n2(Math.abs(q.y - p.y))}"/>`;
+  },
+};
+
+// ───────────────────────── paint bucket
+
+/** A click fills an object with the current fill colour (Shift: its stroke with the stroke colour). */
+export const bucketTool = {
+  id: 'bucket',
+  cursor: 'copy',
+  hoverTargets: true,
+  down(c, e, p) {
+    const hit = c.hitTest(p, { deep: c.deepPick(e.ctrlKey || e.metaKey) });
+    if (hit) c.hooks.paintBucket(hit, { stroke: e.shiftKey });
+  },
+};
+
+export const TOOLS = [selectTool, nodeTool, rectTool, ellipseTool, starTool, spiralTool, lineTool, shapeKindTool, arcTool, tableTool, connectorTool, penTool, pencilTool, brushTool, textTool, gradientTool, dropperTool, bucketTool, sprayTool, eraserTool, measureTool, zoomTool, handTool];
 export const toolById = (id) => TOOLS.find((t) => t.id === id) ?? selectTool;
 
 export { textLines, setTextLines, boundsOf, unionRect, distToSegment, multiply, polyPath, byId, refId };

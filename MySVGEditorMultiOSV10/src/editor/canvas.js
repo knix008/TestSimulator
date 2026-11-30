@@ -8,6 +8,8 @@ import { docBounds, docMatrix, boundsOf, shapeSegments } from './ops.js';
 import { transformSegments, serialize, toNodes } from './pathdata.js';
 
 const RULER = 20;
+// The pointer's place on the rulers.
+export const POINTER_RED = '#e5252a';
 const HANDLE = 8;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const n2 = (v) => (Math.round(v * 100) / 100).toString();
@@ -224,6 +226,14 @@ export class Canvas {
     }
     if (isLayer(pick)) return null;
     return pick;
+  }
+
+  /**
+   * Whether a click picks the element itself inside its groups: the setting "select inside groups"
+   * (on by default), turned the other way while Ctrl (⌘) is held.
+   */
+  deepPick(modifier = false) {
+    return Boolean(this.hooks.settings?.().selectInGroups ?? true) !== Boolean(modifier);
   }
 
   /** What draws at a viewport point (top first), as the elements a click there selects. */
@@ -534,11 +544,19 @@ export class Canvas {
         ctx.globalAlpha = 1;
       }
       if (this.pointer) {
+        // Where the pointer is: a red line across the ruler, with a small red mark at its outer edge.
         const p = this.toView(this.pointer);
-        ctx.strokeStyle = mark;
+        const at = Math.round(horizontal ? p.x : p.y) + 0.5;
+        ctx.strokeStyle = POINTER_RED;
+        ctx.fillStyle = POINTER_RED;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        if (horizontal) { ctx.moveTo(Math.round(p.x) + 0.5, 0); ctx.lineTo(Math.round(p.x) + 0.5, RULER); } else { ctx.moveTo(0, Math.round(p.y) + 0.5); ctx.lineTo(RULER, Math.round(p.y) + 0.5); }
+        if (horizontal) { ctx.moveTo(at, 0); ctx.lineTo(at, RULER); } else { ctx.moveTo(0, at); ctx.lineTo(RULER, at); }
         ctx.stroke();
+        ctx.beginPath();
+        if (horizontal) { ctx.moveTo(at - 4, 0); ctx.lineTo(at + 4, 0); ctx.lineTo(at, 5); } else { ctx.moveTo(0, at - 4); ctx.lineTo(0, at + 4); ctx.lineTo(5, at); }
+        ctx.fill();
+        ctx.lineWidth = 1;
       }
       ctx.strokeStyle = style.getPropertyValue('--border').trim() || '#ccc';
       ctx.beginPath();
@@ -599,7 +617,7 @@ export class Canvas {
       if (this.dragging) this.tool?.drag?.(this, e, p);
       else {
         this.tool?.move?.(this, e, p);
-        const hover = this.tool?.hoverTargets ? this.hitTest(p, { deep: e.ctrlKey }) : null;
+        const hover = this.tool?.hoverTargets ? this.hitTest(p, { deep: this.deepPick(e.ctrlKey || e.metaKey) }) : null;
         if (hover !== this.hover) { this.hover = hover; this.renderOverlay(); }
       }
       this.updateCursor(p);

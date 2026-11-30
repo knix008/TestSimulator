@@ -16,6 +16,8 @@
     "test:unit": "node --test test/*.test.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:gui": "node scripts/test.mjs --only gui",
+    "test:desktop": "node scripts/test.mjs --only desktop",
+    "guide-images": "node scripts/make-guide-images.mjs",
     "build:win": "node scripts/build.mjs win",
     "build:mac": "node scripts/build.mjs mac",
     "build:linux": "node scripts/build.mjs linux",

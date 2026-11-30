@@ -1,10 +1,11 @@
 // The user's guide in a window of its own (desktop: the Tauri window "guide"; browser: a separate
 // window opened with ?view=guide). Same look as the main window: its own title row with the icon,
 // the name and the window buttons, the dotted resize marker at the bottom right, the app's theme.
-// The guide itself (contents, text size, language) is ui/guide.js. Settings are shared with the
+// The guide itself (contents, text size, language, Print) is ui/guide.js. Settings are shared with the
 // main window through localStorage: a theme picked there shows here at once (storage event).
 import appIconUrl from '../assets/icon-256.png';
 import { showGuide } from './ui/guide.js';
+import { openPrint } from './ui/printwindow.js';
 import { helpText } from './help.js';
 import { escapeHtml } from './ui/dom.js';
 import { icon } from './icons.js';
@@ -45,6 +46,7 @@ function render() {
       storeSettings(globalThis.localStorage, settings);
     },
     dark: () => isDark(),
+    print: (html, title) => openPrint({ kind: 'document', html, title }),
     openLink: (href) => (/^(https?:|mailto:)/i.test(href) ? native.openExternal(href).catch(() => {}) : undefined),
   });
   document.title = `MySVGEditor — ${t('action.userGuide')}`;

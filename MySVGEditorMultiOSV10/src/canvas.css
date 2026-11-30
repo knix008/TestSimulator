@@ -5,9 +5,20 @@
 #editor-area[hidden] { display: none; }
 
 /* ── toolbox (left of the canvas) */
-#toolbox { flex: none; width: 44px; display: flex; flex-direction: column; gap: 2px; padding: 6px 4px; background: var(--toolbar); border-right: 1px solid var(--border); overflow-y: auto; scrollbar-width: none; }
-.toolbox-group { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px solid var(--hairline, var(--border)); }
-.toolbox-group:last-child { border-bottom: 0; }
+/* ── toolbox: on top of the left panel (a wrapping grid; one column on the closed rail) */
+#toolbox { flex: none; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px; padding: 4px 8px 8px; background: var(--toolbar); border-bottom: 1px solid var(--border); }
+.side-strip-head { flex: 0 0 100%; display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px; font-size: 0.82em; font-weight: 600; color: var(--muted); }
+.side-strip-head .icon { width: 14px; height: 14px; color: var(--accent); flex: none; }
+.side-strip-head > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-strip-head > small { margin-left: auto; font-weight: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.toolbox-group { display: contents; }
+#app.left-closed #toolbox { flex-direction: column; flex-wrap: nowrap; align-items: center; padding: 4px 0; overflow-y: auto; scrollbar-width: none; max-height: 62%; }
+#app.left-closed #toolbox .side-strip-head { display: none; }
+#app.left-closed .toolbox-button { width: 30px; height: 30px; }
+#app.left-closed .toolbox-button .icon { width: 18px; height: 18px; }
+.side-panel-host { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.side-panel-host > .panel-body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.side-panel-host > .panel-rail-thin { height: auto; flex: 1; }
 .toolbox-button { width: 36px; height: 34px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text); cursor: pointer; }
 .toolbox-button .icon { width: 20px; height: 20px; }
 .toolbox-button:hover { background: var(--hover); }
@@ -102,9 +113,10 @@
 .text-editor-head .icon { width: 14px; height: 14px; color: var(--accent); }
 .text-editor textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; font: inherit; padding: 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); }
 
-/* ── palette under the canvas */
-#palette-bar { flex: none; display: flex; align-items: center; gap: 2px; height: 26px; padding: 3px 8px; overflow-x: auto; scrollbar-width: thin; background: var(--toolbar); border-top: 1px solid var(--border); }
-#app.no-palette #palette-bar { display: none; }
+/* ── colour palette: on top of the right panel */
+#palette-bar { flex: none; padding: 4px 8px 8px; background: var(--toolbar); border-bottom: 1px solid var(--border); }
+.pal-grid { display: flex; flex-wrap: wrap; gap: 3px; max-height: 81px; overflow-y: auto; scrollbar-width: thin; }
+#app.no-palette #palette-bar, #app.right-closed #palette-bar { display: none; }
 .pal { flex: none; width: 18px; height: 18px; padding: 0; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); background: var(--c); cursor: pointer; }
 .pal:hover { transform: scale(1.2); box-shadow: 0 0 0 2px var(--accent); }
 .pal.none { background: linear-gradient(135deg, #fff 44%, #e5484d 44% 56%, #fff 56%); }
@@ -249,7 +261,7 @@ input[type="color"] { width: 36px; height: 26px; padding: 1px; border: 1px solid
 .side-panel .panel-body > *, .prop-section, .prop-section .form-rows, .form-rows.compact .row { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .form-rows.compact .row:has(> .row-label) { grid-template-columns: var(--label-col) minmax(0, 1fr); }
 .form-rows.compact .stepper[data-stepper] .stepper-value { size: 1; }
-.side-panel > .panel-body { padding: 6px 8px 12px; }
+.side-panel > .panel-body, .side-panel-host > .panel-body { padding: 6px 8px 12px; }
 .side-panel .info-sub { margin: 10px 0 2px; }
 .side-panel .info-name { margin: 2px 0 6px; }
 .row-label .icon { flex: none; }
@@ -257,3 +269,54 @@ input[type="color"] { width: 36px; height: 26px; padding: 1px; border: 1px solid
 #context-bar .stepper[data-stepper] .stepper-button { width: 20px; }
 #context-bar .ctx-field .stepper-value { width: 50px; }
 #context-bar { gap: 4px; }
+
+/* Split buttons (theme, snapping): each half centres its own icon; no padding pushes it aside. */
+.split-button > .tool-button { display: inline-grid; place-items: center; padding: 0; }
+.split-button > .tool-button > .icon { margin: 0; }
+.split-button > .split-arrow { width: 16px; }
+.split-button + .tool-button, .tool-button + .split-button { margin-left: 2px; }
+
+/* Start page: one text size for every button label, one for every description line. */
+#start-page button, #start-page label.start-btn, #start-page select,
+#start-page button > span, #start-page button > b, #start-page label.start-btn > span,
+#start-page .start-tile > b, #start-page .start-link .name, #start-page .anim-chip > span { font-size: 13px; }
+#start-page .start-tile > small, #start-page .start-link .path { font-size: 11px; }
+
+/* Number fields: − | value (unit), centred | +  — every stepper alike (ui/numeric.js adds them to plain fields). */
+.stepper .stepper-button { width: 24px; display: grid; place-items: center; border: 0; padding: 0; background: var(--surface2, var(--surface)); color: var(--text); cursor: pointer; flex: none; }
+.stepper .stepper-button:hover:not(:disabled) { background: var(--hover); color: var(--accent); }
+.stepper .stepper-value { text-align: center; font-variant-numeric: tabular-nums; border: 0; border-left: 1px solid var(--border); border-right: 1px solid var(--border); border-radius: 0; background: var(--surface); color: var(--text); min-width: 0; }
+.stepper .stepper-unit + .stepper-button, .stepper .stepper-value + .stepper-button { border-left: 0; }
+.stepper .stepper-value:has(+ .stepper-unit) { border-right: 0; }
+.auto-stepper { height: 28px; }
+.auto-stepper .stepper-value { width: 72px; padding: 0 4px; }
+.stepper input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.stepper input[type="number"]::-webkit-inner-spin-button, .stepper input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.form-rows .row-control > .auto-stepper { flex: none; }
+
+/* Sliders: − at the left end, + at the right end. */
+.range-stepper { display: inline-flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.range-stepper > input[type="range"] { flex: 1 1 auto; min-width: 40px; margin: 0; }
+.range-step { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }
+.range-step .icon { width: 12px; height: 12px; }
+.range-step:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Start page, program card: lower buttons, all on one line, centred against each other. */
+.start-hero-actions { align-items: center; gap: 8px; }
+.start-hero-actions .start-docs { display: inline-flex; align-items: center; gap: 8px; }
+.start-hero-actions .button.big, .start-hero .button.big.doc-button { display: inline-flex; align-items: center; gap: 6px; height: 30px; min-height: 0; padding: 0 12px; line-height: 1; box-sizing: border-box; }
+.start-hero-actions .button.big .icon { width: 15px; height: 15px; }
+
+/* The palette's + : any colour from the system colour chooser. */
+.pal.pal-custom { position: relative; display: inline-grid; place-items: center; background: conic-gradient(#f44, #fd4, #4d4, #4dd, #44f, #d4d, #f44); border-color: var(--border); cursor: pointer; overflow: hidden; }
+.pal.pal-custom .icon { width: 12px; height: 12px; color: #fff; filter: drop-shadow(0 0 1px #000); pointer-events: none; }
+.pal-picker { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.pal.own { box-shadow: inset 0 -3px 0 rgba(255, 255, 255, 0.6); }
+
+/* The shape tool's bar: the chosen shape (picture, name, ▾) and the frequent shapes. */
+#context-bar .ctx-shape-pick { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 8px; white-space: nowrap; flex: none; }
+#context-bar .ctx-shape-pick > span { font-size: 0.92em; }
+#context-bar .ctx-shape-pick .icon.tiny { width: 11px; height: 11px; }
+.shape-preview { width: 19px; height: 19px; color: var(--accent); }
+#context-bar .ctx-shapes { display: inline-flex; gap: 1px; flex: none; }
+.menu-icon .shape-preview { width: 16px; height: 16px; }

@@ -24,17 +24,34 @@ const time = (ms) => (ms ? new Date(ms).toLocaleString() : '—');
 export const TAG_ICONS = { g: 'group', a: 'link', path: 'pathIcon', rect: 'rectTool', circle: 'circleIcon', ellipse: 'ellipseTool', line: 'lineTool', polyline: 'polylineIcon', polygon: 'starTool', text: 'textTool', tspan: 'textTool', textPath: 'textPathIcon', image: 'image', use: 'cloneIcon', svg: 'svgFile', symbol: 'symbolIcon', switch: 'group', foreignObject: 'codeFile' };
 export const tagIcon = (el) => (isLayer(el) ? 'layers' : TAG_ICONS[el.localName] ?? 'dot');
 
+/** One tab: icon and name (and a count), like the document tabs. */
+const tabButton = (side, [id, glyph], current, counts, attr = 'data-panel-tab') => `<button type="button" class="ptab ${id === current ? 'active' : ''}" ${attr}="${side}:${id}" role="tab" aria-selected="${id === current}" title="${escapeHtml(t(`panel.${id}`))}">${icon(glyph)}<span class="ptab-name">${escapeHtml(t(`panel.${id}`))}</span>${counts[id] ? `<i class="ptab-count">${counts[id]}</i>` : ''}</button>`;
+
+/** The bottom panel's own icon at the start of its tab bar (the side panels have a title bar). */
+const BOTTOM_TITLE = () => `<span class="ptab-title" title="${escapeHtml(t('panel.bottom'))}" aria-hidden="true">${icon('outputPanel')}</span>`;
+
+/** The fold (open) or unfold (folded) button of a panel. */
+export function foldButton(side, open) {
+  // A panel outline with an arrow into its strip (fold) or out of it (unfold), for each side.
+  const glyph = { left: open ? 'foldLeft' : 'unfoldLeft', right: open ? 'foldRight' : 'unfoldRight', bottom: open ? 'foldBottom' : 'unfoldBottom' }[side];
+  const label = t(open ? 'panel.collapse' : 'panel.expand');
+  return `<button type="button" class="tool-button panel-fold" ${open ? 'data-panel-collapse' : 'data-panel-expand'}="${side}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon(glyph)}</button>`;
+}
+
+/**
+ * The tab bar of a panel: its tabs (icon and name), the tab's own buttons, and for the bottom panel
+ * the fold button at the right (the side panels fold from their title bar, ui/app's shell).
+ */
 function head(side, tabs, current, counts = {}, extra = '') {
-  return `<div class="panel-header panel-title" data-panel-head="${side}">
-    ${icon(tabs.find(([id]) => id === current)?.[1] ?? 'menu')}<span class="panel-name">${escapeHtml(t(`panel.${current}`))}</span>
-    <span class="panel-tabs" role="tablist">${tabs.map(([id, glyph]) => `<button class="panel-tab ${id === current ? 'active' : ''}" data-panel-tab="${side}:${id}" role="tab" aria-selected="${id === current}" title="${escapeHtml(t(`panel.${id}`))}">${icon(glyph)}${counts[id] ? `<i class="panel-badge">${counts[id]}</i>` : ''}</button>`).join('')}</span>
-    ${extra}<button class="icon-button panel-collapse" data-panel-collapse="${side}" title="${escapeHtml(t('panel.collapse'))}" aria-label="${escapeHtml(t('panel.collapse'))}">${icon(side === 'left' ? 'chevronLeft' : side === 'right' ? 'chevronRight' : 'chevronDown')}</button>
+  return `<div class="panel-header panel-tabbar" data-panel-head="${side}">
+    ${side === 'bottom' ? BOTTOM_TITLE() : ''}<div class="ptabs" role="tablist" aria-label="${escapeHtml(t(`panel.${side}`))}">${tabs.map((tab) => tabButton(side, tab, current, counts)).join('')}</div>
+    ${extra ? `<span class="ptab-extra">${extra}</span>` : ''}${side === 'bottom' ? foldButton('bottom', true) : ''}
   </div>`;
 }
 
 function rail(side, tabs, counts = {}) {
   return `<div class="panel-rail-thin">
-    <button class="icon-button" data-panel-expand="${side}" title="${escapeHtml(t('panel.expand'))}" aria-label="${escapeHtml(t('panel.expand'))}">${icon(side === 'left' ? 'chevronRight' : 'chevronLeft')}</button>
+    ${foldButton(side, false)}
     ${tabs.map(([id, glyph]) => `<button class="icon-button rail-tab" data-panel-open="${side}:${id}" title="${escapeHtml(t(`panel.${id}`))}">${icon(glyph)}${counts[id] ? `<i class="panel-badge">${counts[id]}</i>` : ''}</button>`).join('')}
   </div>`;
 }
@@ -306,6 +323,11 @@ function historyBody(app) {
 
 export function renderBottom(app, host) {
   const s = app.settings();
+  if (!s.bottomOpen) {
+    // Folded: a thin bar with the tabs (a click opens the panel at that tab) and the unfold button.
+    host.innerHTML = `<div class="panel-header panel-tabbar folded" data-panel-head="bottom">${BOTTOM_TITLE()}<div class="ptabs" role="tablist" aria-label="${escapeHtml(t('panel.bottom'))}">${BOTTOM_TABS.map((tab) => tabButton('bottom', tab, '', { problems: app.state.problems.length }, 'data-panel-open')).join('')}</div>${foldButton('bottom', false)}</div>`;
+    return;
+  }
   const problems = app.state.problems;
   const counts = { problems: problems.length, log: app.state.log.length };
   const tab = s.bottomTab;

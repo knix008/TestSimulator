@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "The main window and the user's guide window: window buttons of their own title bars, file dialogs and drag and drop",
-  "windows": ["main", "guide", "dlg-*"],
+  "windows": ["main", "guide", "dlg-*", "menu"],
   "permissions": [
     "core:default",
     "core:window:allow-show",
@@ -22,6 +22,8 @@
     "core:window:allow-is-maximized",
     "core:window:allow-set-theme",
     "core:window:allow-set-always-on-top",
+    "core:window:allow-set-size",
+    "core:window:allow-hide",
     "core:webview:default",
     "dialog:allow-open",
     "dialog:allow-save",

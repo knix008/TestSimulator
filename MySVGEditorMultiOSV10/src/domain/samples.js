@@ -328,6 +328,118 @@ function weatherWidget() {
   ], '#ffffff');
 }
 
+function underwater() {
+  const defs = `
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="0.45" stop-color="#0369a1"/><stop offset="1" stop-color="#082f49"/></linearGradient>
+    <linearGradient id="ray" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="fishA" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fb923c"/><stop offset="1" stop-color="#facc15"/></linearGradient>`;
+  const rays = [120, 300, 470, 640].map((x, i) => `<path d="M${x} 0H${x + 50}L${x + 140 - i * 20} 600H${x + 30 - i * 20}Z" fill="url(#ray)"/>`).join('');
+  const fish = (x, y, s, flip, fill) => `<g transform="translate(${x} ${y}) scale(${flip ? -s : s} ${s})"><path d="M-40 0C-20 -26 20 -26 36 0C20 26 -20 26 -40 0Z" fill="${fill}"/><path d="M34 0L62 -20V20Z" fill="${fill}"/><circle cx="-22" cy="-5" r="5" fill="#0f172a"/><path d="M-4 -18Q4 0 -4 18" fill="none" stroke="#fff" stroke-width="3" opacity="0.6"/></g>`;
+  let bubbles = '';
+  for (let i = 0; i < 18; i += 1) bubbles += `<circle cx="${560 + ((i * 37) % 90)}" cy="${520 - i * 28}" r="${3 + (i % 4) * 2}" fill="none" stroke="#e0f2fe" stroke-width="2" opacity="0.7"/>`;
+  const weeds = [60, 110, 690, 740].map((x, i) => `<path d="M${x} 600C${x - 30} 520 ${x + 30} 470 ${x} ${380 + i * 15}" fill="none" stroke="${i % 2 ? '#15803d' : '#22c55e'}" stroke-width="12" stroke-linecap="round"/>`).join('');
+  return doc(800, 600, defs, [
+    layer('layer1', 'Water', `    <rect width="800" height="600" fill="url(#sea)"/>\n    <g id="rays">${rays}</g>`),
+    layer('layer2', 'Sea bed', `    <path d="M0 540C150 500 300 560 450 530C600 500 700 550 800 520V600H0Z" fill="#fcd34d"/>\n    ${weeds}\n    <path d="M300 560C300 520 340 500 370 520C390 490 440 500 440 540Z" fill="#f472b6"/>`),
+    layer('layer3', 'Fish', `    ${fish(260, 220, 1.4, false, 'url(#fishA)')}\n    ${fish(520, 330, 1, true, '#38bdf8')}\n    ${fish(380, 430, 0.8, false, '#a78bfa')}\n    <g id="bubbles">${bubbles}</g>`),
+  ], '#082f49');
+}
+
+function flowerGarden() {
+  const flower = (x, y, n, rad, petal, core) => {
+    let petals = '';
+    for (let i = 0; i < n; i += 1) petals += `<ellipse cx="0" cy="${-rad}" rx="${rad * 0.45}" ry="${rad * 0.8}" fill="${petal}" transform="rotate(${(360 / n) * i})"/>`;
+    return `<g transform="translate(${x} ${y})"><path d="M0 0C-10 80 10 160 0 ${600 - y}" fill="none" stroke="#15803d" stroke-width="6"/><path d="M0 ${120}C30 90 60 100 70 110C50 130 20 130 0 120Z" fill="#22c55e"/>${petals}<circle r="${rad * 0.55}" fill="${core}"/></g>`;
+  };
+  const butterfly = `<g transform="translate(560 150) rotate(-15)"><path d="M0 0C-50 -70 -110 -30 -80 10C-110 40 -60 80 0 10Z" fill="#a855f7"/><path d="M0 0C50 -70 110 -30 80 10C110 40 60 80 0 10Z" fill="#c084fc"/><ellipse rx="6" ry="30" cy="5" fill="#3b0764"/><path d="M-3 -24Q-16 -50 -24 -52M3 -24Q16 -50 24 -52" fill="none" stroke="#3b0764" stroke-width="3"/></g>`;
+  return doc(800, 600, '<linearGradient id="gsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bae6fd"/><stop offset="1" stop-color="#f0fdf4"/></linearGradient>', [
+    layer('layer1', 'Sky', '    <rect width="800" height="600" fill="url(#gsky)"/>\n    <circle cx="110" cy="100" r="50" fill="#fde047"/>\n    <path d="M0 470C200 430 500 500 800 450V600H0Z" fill="#86efac"/>'),
+    layer('layer2', 'Flowers', `    ${flower(170, 330, 8, 40, '#f472b6', '#fde047')}\n    ${flower(330, 260, 12, 46, '#fb923c', '#7c2d12')}\n    ${flower(500, 350, 6, 38, '#60a5fa', '#fef9c3')}\n    ${flower(660, 300, 10, 42, '#f87171', '#facc15')}`),
+    layer('layer3', 'Butterfly', `    ${butterfly}`),
+  ], '#f0fdf4');
+}
+
+function webBanner() {
+  const defs = `<linearGradient id="bannerBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f46e5"/><stop offset="1" stop-color="#db2777"/></linearGradient>
+    <filter id="btnShadow" x="-20%" y="-40%" width="140%" height="200%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-opacity="0.3"/></filter>`;
+  let dots = '';
+  for (let i = 0; i < 40; i += 1) dots += `<circle cx="${900 + (i % 8) * 28}" cy="${40 + Math.floor(i / 8) * 28}" r="4" fill="#fff" opacity="0.25"/>`;
+  return doc(1200, 400, defs, [
+    layer('layer1', 'Background', `    <rect width="1200" height="400" fill="url(#bannerBg)"/>\n    <circle cx="1080" cy="380" r="220" fill="#fff" opacity="0.08"/>\n    <circle cx="960" cy="300" r="120" fill="#fff" opacity="0.08"/>\n    <g id="dots">${dots}</g>`),
+    layer('layer2', 'Copy', '    <text x="80" y="150" font-family="Arial, sans-serif" font-size="64" font-weight="bold" fill="#fff">Design in vectors</text>\n    <text x="80" y="205" font-family="Arial, sans-serif" font-size="26" fill="#e0e7ff">Sharp at every size — logos, icons and illustrations</text>\n    <g filter="url(#btnShadow)"><rect x="80" y="250" width="220" height="60" rx="30" fill="#fff"/><text x="190" y="289" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#4f46e5" text-anchor="middle">Get started</text></g>\n    <rect x="320" y="250" width="200" height="60" rx="30" fill="none" stroke="#fff" stroke-width="2"/><text x="420" y="289" font-family="Arial, sans-serif" font-size="22" fill="#fff" text-anchor="middle">Learn more</text>'),
+  ], '#4f46e5');
+}
+
+function eventTicket() {
+  let holes = '';
+  for (let y = 40; y <= 260; y += 20) holes += `<circle cx="560" cy="${y}" r="4" fill="#f1f5f9"/>`;
+  return doc(800, 300, `<linearGradient id="ticketBg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#312e81"/></linearGradient>
+    <clipPath id="ticketShape"><path d="M20 20H780V130A20 20 0 0 0 780 170V280H20V170A20 20 0 0 0 20 130Z"/></clipPath>`, [
+    layer('layer1', 'Ticket', `    <g clip-path="url(#ticketShape)"><rect x="20" y="20" width="760" height="260" fill="url(#ticketBg)"/><rect x="560" y="20" width="220" height="260" fill="#facc15"/><path d="M60 280L260 20H330L130 280Z" fill="#fff" opacity="0.05"/></g>\n    <g id="perforation">${holes}</g>`),
+    layer('layer2', 'Text', '    <text x="60" y="80" font-family="Arial, sans-serif" font-size="18" letter-spacing="4" fill="#a5b4fc">LIVE IN CONCERT</text>\n    <text x="60" y="150" font-family="Arial, sans-serif" font-size="56" font-weight="bold" fill="#fff">Night Waves</text>\n    <text x="60" y="200" font-family="Arial, sans-serif" font-size="20" fill="#e2e8f0">Sat 12 Dec 2026 · 19:30 · Hall A</text>\n    <text x="60" y="245" font-family="Arial, sans-serif" font-size="16" fill="#94a3b8">Row F · Seat 21</text>\n    <text x="670" y="110" font-family="Arial, sans-serif" font-size="18" font-weight="bold" fill="#0f172a" text-anchor="middle">ADMIT ONE</text>\n    <text x="670" y="175" font-family="Arial, sans-serif" font-size="48" font-weight="bold" fill="#0f172a" text-anchor="middle">F21</text>\n    <text x="670" y="230" font-family="monospace" font-size="16" fill="#0f172a" text-anchor="middle">No. 004217</text>'),
+  ], '#f1f5f9');
+}
+
+function lineChart() {
+  const values = [32, 45, 41, 58, 64, 60, 78, 85, 80, 96, 104, 118];
+  const months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+  const x = (i) => 90 + i * 56;
+  const y = (v) => 420 - v * 2.8;
+  const line = values.map((v, i) => `${i ? 'L' : 'M'}${x(i)} ${r(y(v))}`).join('');
+  let grid = '';
+  for (let v = 0; v <= 120; v += 30) grid += `<line x1="80" y1="${r(y(v))}" x2="720" y2="${r(y(v))}" stroke="#e2e8f0"/><text x="70" y="${r(y(v)) + 5}" font-size="13" text-anchor="end" fill="#64748b">${v}</text>`;
+  const points = values.map((v, i) => `<circle cx="${x(i)}" cy="${r(y(v))}" r="5" fill="#fff" stroke="#0ea5e9" stroke-width="3"/>`).join('');
+  const labels = months.map((m, i) => `<text x="${x(i)}" y="445" font-size="13" text-anchor="middle" fill="#64748b">${m}</text>`).join('');
+  return doc(760, 480, '<linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0ea5e9" stop-opacity="0.35"/><stop offset="1" stop-color="#0ea5e9" stop-opacity="0"/></linearGradient>', [
+    layer('layer1', 'Axes', `    <g font-family="Arial, sans-serif">${grid}${labels}<text x="80" y="50" font-size="24" font-weight="bold" fill="#0f172a">Monthly visitors (thousands)</text></g>`),
+    layer('layer2', 'Data', `    <path d="${line}L${x(11)} 420L${x(0)} 420Z" fill="url(#area)"/>\n    <path d="${line}" fill="none" stroke="#0ea5e9" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>\n    <g id="points">${points}</g>`),
+  ]);
+}
+
+function timeline() {
+  const events = [['2019', 'Idea', '#f43f5e'], ['2020', 'First sketch', '#f97316'], ['2022', 'Prototype', '#eab308'], ['2024', 'Launch', '#22c55e'], ['2025', '1 million users', '#0ea5e9'], ['2026', 'Version 2', '#8b5cf6']];
+  const body = events.map(([year, text, color], i) => {
+    const cx = 90 + i * 124;
+    const up = i % 2 === 0;
+    const ty = up ? 130 : 290;
+    return `<line x1="${cx}" y1="210" x2="${cx}" y2="${up ? 160 : 260}" stroke="${color}" stroke-width="3"/><circle cx="${cx}" cy="210" r="14" fill="#fff" stroke="${color}" stroke-width="5"/><rect x="${cx - 56}" y="${ty - 30}" width="112" height="${up ? 34 : 34}" rx="17" fill="${color}"/><text x="${cx}" y="${ty - 7}" font-size="18" font-weight="bold" text-anchor="middle" fill="#fff">${year}</text><text x="${cx}" y="${up ? ty - 42 : ty + 26}" font-size="15" text-anchor="middle" fill="#334155">${text}</text>`;
+  }).join('');
+  return doc(780, 380, '', [
+    layer('layer1', 'Line', '    <rect width="780" height="380" fill="#f8fafc"/>\n    <line x1="40" y1="210" x2="740" y2="210" stroke="#cbd5e1" stroke-width="6" stroke-linecap="round"/>\n    <text x="40" y="50" font-family="Arial, sans-serif" font-size="26" font-weight="bold" fill="#0f172a">Our story</text>'),
+    layer('layer2', 'Events', `    <g font-family="Arial, sans-serif">${body}</g>`),
+  ]);
+}
+
+function circuit() {
+  const resistor = (x, y) => `<path d="M${x} ${y}h20l6 -12l12 24l12 -24l12 24l12 -24l12 24l6 -12h20" fill="none" stroke="#0f172a" stroke-width="3" stroke-linejoin="round"/>`;
+  const defs = '<pattern id="board" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#dbeafe" stroke-width="1"/></pattern>';
+  return doc(720, 440, defs, [
+    layer('layer1', 'Paper', '    <rect width="720" height="440" fill="url(#board)"/>'),
+    layer('layer2', 'Wires', '    <path d="M120 120H260M372 120H480V180M480 260V320H120V250M120 190V120" fill="none" stroke="#0f172a" stroke-width="3"/>\n    <path d="M480 120H600V180M600 260V320H480" fill="none" stroke="#0f172a" stroke-width="3"/>\n    <circle cx="480" cy="120" r="5" fill="#0f172a"/><circle cx="480" cy="320" r="5" fill="#0f172a"/>'),
+    layer('layer3', 'Parts', `    ${resistor(256, 120)}\n    <path d="M100 190H140M108 202H132M100 214H140M108 226H132M100 238H140M108 250H132" stroke="#0f172a" stroke-width="3"/>\n    <path d="M460 180H500M460 196H500" stroke="#0f172a" stroke-width="4"/><path d="M480 196V260" stroke="#0f172a" stroke-width="3"/>\n    <path d="M584 180L616 180L600 212Z M584 212H616" fill="#f43f5e" stroke="#0f172a" stroke-width="3" stroke-linejoin="round"/><path d="M600 212V260" stroke="#0f172a" stroke-width="3"/><path d="M624 186L644 170M630 198L650 182" stroke="#f43f5e" stroke-width="2.5" stroke-linecap="round"/>`),
+    layer('layer4', 'Labels', '    <g font-family="Arial, sans-serif" font-size="16" fill="#1d4ed8"><text x="296" y="100">R1 220 Ω</text><text x="40" y="226">9 V</text><text x="390" y="196">C1 10 µF</text><text x="630" y="230">D1 LED</text><text x="40" y="60" font-size="22" font-weight="bold" fill="#0f172a">LED circuit</text></g>'),
+  ], '#eff6ff');
+}
+
+function gears() {
+  const gear = (cx, cy, teeth, outer, inner, hole, fill, rot = 0) => {
+    const pts = [];
+    const step = 360 / teeth;
+    for (let i = 0; i < teeth; i += 1) {
+      const a = rot + i * step;
+      for (const [da, rr] of [[-step * 0.32, inner], [-step * 0.18, outer], [step * 0.18, outer], [step * 0.32, inner]]) {
+        const p = polar(cx, cy, rr, a + da);
+        pts.push(`${r(p.x)},${r(p.y)}`);
+      }
+    }
+    return `<g><polygon points="${pts.join(' ')}" fill="${fill}" stroke="#1e293b" stroke-width="3" stroke-linejoin="round"/><circle cx="${cx}" cy="${cy}" r="${hole}" fill="#f8fafc" stroke="#1e293b" stroke-width="3"/><path d="M${cx - hole * 0.25} ${cy - hole}h${hole * 0.5}v${hole * 0.3}h-${hole * 0.5}Z" fill="#1e293b"/></g>`;
+  };
+  return doc(720, 480, '<filter id="gearShadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="4" dy="6" stdDeviation="4" flood-opacity="0.25"/></filter>', [
+    layer('layer1', 'Back', '    <rect width="720" height="480" fill="#f8fafc"/>\n    <text x="40" y="56" font-family="Arial, sans-serif" font-size="24" font-weight="bold" fill="#0f172a">Gear train  2 : 1</text>'),
+    layer('layer2', 'Gears', `    <g filter="url(#gearShadow)">${gear(250, 270, 20, 150, 128, 30, '#f59e0b')}${gear(476, 196, 10, 80, 58, 20, '#38bdf8', 18)}${gear(560, 370, 8, 66, 46, 16, '#a3e635', 4)}</g>`),
+  ]);
+}
+
 export const SAMPLE_GROUPS = [
   { id: 'art', icon: 'brush', ko: '그림', en: 'Illustrations' },
   { id: 'design', icon: 'logoBadge', ko: '디자인', en: 'Design' },
@@ -342,24 +454,32 @@ export const SAMPLES = [
   ['robot', 'art', 'robot.svg', robot, '로봇', 'Robot', '기본 도형과 금속 그라데이션', 'Basic shapes and a metal gradient'],
   ['cat', 'art', 'cat.svg', cat, '고양이', 'Cat', '경로와 타원으로 그린 얼굴', 'A face of paths and ellipses'],
   ['poster', 'art', 'geometric-poster.svg', geometricPoster, '기하 포스터', 'Geometric poster', '원·사각형·삼각형 격자', 'A grid of circles, squares and triangles'],
+  ['underwater', 'art', 'underwater.svg', underwater, '바닷속', 'Under the sea', '빛줄기, 물고기, 물방울', 'Light rays, fish and bubbles'],
+  ['garden', 'art', 'flower-garden.svg', flowerGarden, '꽃밭과 나비', 'Flower garden', '회전 복사한 꽃잎과 나비', 'Rotated petals and a butterfly'],
   ['logo', 'design', 'logo-badge.svg', logoBadge, '로고 배지', 'Logo badge', '경로 위의 글자와 그림자', 'Text on a path and a shadow'],
   ['icons', 'design', 'icon-set.svg', iconSet, '아이콘 모음', 'Icon set', '심볼과 복제(use)', 'Symbols and clones (use)'],
   ['appIcon', 'design', 'app-icon.svg', appIcon, '앱 아이콘', 'App icon', '광택과 그림자가 있는 512 px 아이콘', 'A 512 px icon with gloss and shadow'],
   ['card', 'design', 'business-card.svg', businessCard, '명함', 'Business card', '90 × 50 mm 인쇄용', '90 × 50 mm for print'],
   ['greeting', 'design', 'greeting-card.svg', greetingCard, '감사 카드', 'Greeting card', '하트와 색종이', 'A heart and confetti'],
   ['weather', 'design', 'weather-widget.svg', weatherWidget, '날씨 위젯', 'Weather widget', '둥근 카드 UI', 'A rounded card UI'],
+  ['banner', 'design', 'web-banner.svg', webBanner, '웹 배너', 'Web banner', '1200 × 400 머리 그림과 버튼', 'A 1200 × 400 hero with buttons'],
+  ['ticket', 'design', 'event-ticket.svg', eventTicket, '공연 티켓', 'Event ticket', '클립 모양과 절취선', 'A clipped shape and a perforation'],
   ['bars', 'data', 'bar-chart.svg', barChart, '막대 그래프', 'Bar chart', '축·격자·화살표 마커', 'Axes, grid and arrow markers'],
   ['pie', 'data', 'pie-chart.svg', pieChart, '원 그래프', 'Pie chart', '호(arc)로 만든 조각과 범례', 'Arc slices and a legend'],
   ['steps', 'data', 'infographic.svg', infographic, '단계 인포그래픽', 'Step infographic', '화살표 띠와 번호', 'Chevrons and numbers'],
   ['flow', 'data', 'flowchart.svg', flowchart, '순서도', 'Flowchart', '판단·처리 도형과 연결선', 'Decision and process shapes with connectors'],
   ['calendar', 'data', 'calendar.svg', calendar, '달력', 'Calendar', '격자 배치와 강조', 'A grid layout and a highlight'],
   ['map', 'data', 'map.svg', map, '지도', 'Map', '강, 길, 위치 표시', 'A river, a road and pins'],
+  ['line', 'data', 'line-chart.svg', lineChart, '꺾은선 그래프', 'Line chart', '선, 점, 그라데이션 영역', 'A line, points and a gradient area'],
+  ['timeline', 'data', 'timeline.svg', timeline, '연표', 'Timeline', '위아래로 번갈아 놓은 사건', 'Events placed above and below'],
   ['technical', 'tech', 'technical-drawing.svg', technical, '기계 도면', 'Technical drawing', '해칭 패턴과 치수선', 'A hatch pattern and dimension lines'],
   ['floorplan', 'tech', 'floor-plan.svg', floorPlan, '평면도', 'Floor plan', '벽, 문, 방 이름', 'Walls, a door and room names'],
   ['typography', 'tech', 'typography.svg', typography, '글자 디자인', 'Typography', '그라데이션 글자와 경로 위 글자', 'Gradient lettering and text on a path'],
   ['patterns', 'tech', 'patterns.svg', patternTiles, '패턴 채우기', 'Pattern fills', '점·줄무늬·체크·물결', 'Dots, stripes, checks and waves'],
   ['clipmask', 'tech', 'clip-and-mask.svg', clipMask, '클립과 마스크', 'Clip and mask', '원으로 자르기, 그라데이션으로 가리기', 'Clipped by a circle, faded by a gradient'],
   ['filters', 'tech', 'filters.svg', filters, '필터 효과', 'Filter effects', '흐림·그림자·빛·거칠게·흑백·색조', 'Blur, shadow, glow, rough, grey and hue'],
+  ['circuit', 'tech', 'circuit.svg', circuit, '회로도', 'Circuit diagram', '저항·전지·축전기·LED 기호', 'Resistor, battery, capacitor and LED symbols'],
+  ['gears', 'tech', 'gears.svg', gears, '톱니바퀴', 'Gears', '계산으로 만든 톱니와 그림자', 'Computed teeth and a shadow'],
 ].map(([id, group, file, make, ko, en, koTip, enTip]) => ({ id, group, file, make, ko: [ko, koTip], en: [en, enTip], icon: { art: 'brush', design: 'logoBadge', data: 'chartBar', tech: 'ruler' }[group] }));
 
 export const sampleById = (id) => SAMPLES.find((s) => s.id === id) ?? null;

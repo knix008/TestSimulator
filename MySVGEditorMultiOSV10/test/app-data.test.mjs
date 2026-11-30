@@ -89,8 +89,8 @@ function wellFormed(xml) {
   return stack.length ? `<${stack.pop()}> is not closed` : null;
 }
 
-test('the 24 sample drawings are well-formed SVG with layers', () => {
-  assert.equal(SAMPLES.length, 24);
+test('the 32 sample drawings are well-formed SVG with layers', () => {
+  assert.equal(SAMPLES.length, 32);
   for (const s of SAMPLES) {
     const text = s.make();
     assert.equal(wellFormed(text), null, `${s.id}: ${wellFormed(text)}`);

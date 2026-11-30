@@ -71,7 +71,7 @@ export async function launch({ width = 1500, height = 920 } = {}) {
     send,
     async goto(url) {
       await send('Page.navigate', { url });
-      await page.waitFor('document.readyState === "complete" && window.__mysvgeditor && document.querySelector("#menubar .menubar-item")', 15000);
+      await page.waitFor('document.readyState === "complete" && window.__mysvgeditor && window.__mysvgeditorBooted && document.querySelector("#menubar .menubar-item")', 15000);
     },
     async eval(expression) {
       const result = await send('Runtime.evaluate', { expression: `(async () => { ${expression} })()`, awaitPromise: true, returnByValue: true });

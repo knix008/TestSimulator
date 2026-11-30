@@ -1,11 +1,14 @@
 // MySVGEditor: the main window. Menu bar (as the title bar), toolbar, document tabs, the toolbox,
-// the tool bar of the current tool, the canvas with its rulers and the colour palette, side panels
+// the tool bar of the current tool, the canvas with its rulers, side panels (toolbox on top of the
+// left one, colour palette on top of the right one)
 // (Layers / Objects / Symbols / Explorer · Properties / Align / XML / Swatches / History), the bottom
 // panel (Source / Problems / Log), the status bar and the start page. State lives in `state`;
 // render*() draw it. Every change to a drawing is one undo step (commit).
 import appIconUrl from '../assets/icon-256.png';
 import { Canvas } from './editor/canvas.js';
 import { TOOLS, toolById, nodeTool, applyStar, gradientTool } from './editor/tools.js';
+import { SHAPE_IDS, shapePreview } from './editor/shapes.js';
+import { updateConnectors } from './editor/connectors.js';
 import { History } from './editor/history.js';
 import * as ops from './editor/ops.js';
 import { booleanOp, simplifyPath, smoothPath, flattenPath } from './editor/boolean.js';
@@ -14,7 +17,7 @@ import { setStyle, ownStyle, computedStyle, paintOf, setPaintColor, applyGradien
 import { parseColor, toHex, PALETTE, normalizeHex } from './editor/colors.js';
 import { exportSvgText, renderArea, canvasBlob, canvasToPdf, externalImages, optimizeTree } from './editor/exporter.js';
 import { compose, translate, scaleAt, rotate as rotateM, skewX as skewXM, skewY as skewYM, rectCenter, fmt, invert, apply } from './editor/geom.js';
-import { renderLeft, renderRight, renderBottom, tagIcon, stepper } from './ui/panels.js';
+import { renderLeft, renderRight, renderBottom, tagIcon, stepper, foldButton } from './ui/panels.js';
 import { SourceEditor } from './ui/source.js';
 import { showThemePicker, closeThemePicker } from './ui/themepicker.js';
 import { showMenu, closeMenu, menuOpen, menuKey } from './ui/menu.js';
@@ -177,6 +180,8 @@ function commit(label = 'edit', { keepSource = false } = {}) {
   if (!doc) return;
   canvas.refreshSize();
   doc.selection = doc.selection.filter((el) => el.isConnected);
+  // Connectors follow the objects they join.
+  updateConnectors(doc.svg);
   if (doc.layer && !doc.layer.isConnected) doc.layer = null;
   if (!doc.layer) doc.layer = layersOf(doc.svg).pop() ?? null;
   if (doc.context && !doc.context.isConnected) doc.context = null;
@@ -250,8 +255,8 @@ const needTwo = () => sel().length >= 2;
 const singleSel = () => sel().length === 1;
 const shapesSelected = () => sel().some((el) => ops.shapeSegments(el));
 
-const TOOL_KEYS = { select: 'S', node: 'N', rect: 'R', ellipse: 'E', star: '*', spiral: 'I', line: 'L', pen: 'B', pencil: 'P', brush: 'C', text: 'T', gradient: 'G', dropper: 'D', spray: 'A', eraser: 'Shift+E', measure: 'M', zoom: 'Z', hand: 'H' };
-const TOOL_ICONS = { select: 'selectTool', node: 'nodeTool', rect: 'rectTool', ellipse: 'ellipseTool', star: 'starTool', spiral: 'spiralTool', line: 'lineTool', pen: 'penTool', pencil: 'pencilTool', brush: 'brushTool', text: 'textTool', gradient: 'gradientTool', dropper: 'dropperTool', spray: 'sprayTool', eraser: 'eraserTool', measure: 'measureTool', zoom: 'zoomTool', hand: 'handTool' };
+const TOOL_KEYS = { select: 'S', node: 'N', rect: 'R', ellipse: 'E', star: '*', spiral: 'I', line: 'L', pen: 'B', pencil: 'P', brush: 'C', text: 'T', gradient: 'G', dropper: 'D', spray: 'A', eraser: 'Shift+E', measure: 'M', zoom: 'Z', hand: 'H', shape: 'U', arc: 'F', table: 'J', connector: 'O', bucket: 'K' };
+const TOOL_ICONS = { select: 'selectTool', node: 'nodeTool', rect: 'rectTool', ellipse: 'ellipseTool', star: 'starTool', spiral: 'spiralTool', line: 'lineTool', pen: 'penTool', pencil: 'pencilTool', brush: 'brushTool', text: 'textTool', gradient: 'gradientTool', dropper: 'dropperTool', spray: 'sprayTool', eraser: 'eraserTool', measure: 'measureTool', zoom: 'zoomTool', hand: 'handTool', shape: 'shapeTool', arc: 'arcTool', table: 'tableTool', connector: 'connectorTool', bucket: 'bucketTool' };
 
 const commands = {
   // file
@@ -414,9 +419,9 @@ const commands = {
   snapMenu: { icon: 'chevronDown', label: 'action.snapMenu', run: (anchor) => showMenu(menuItems(['toggleSnap', 'sep', 'snapGrid', 'snapGuides', 'snapObjects', 'snapNodes', 'snapPage']), anchor ?? toolbarAnchor('snapMenu')) },
   outlineMode: { icon: 'outlineMode', label: 'action.outlineMode', key: 'Ctrl+Alt+K', checked: () => state.settings.outlineMode, run: () => updateSettings({ outlineMode: !state.settings.outlineMode }) },
   togglePalette: { icon: 'swatches', label: 'action.togglePalette', checked: () => state.settings.showPalette, run: () => updateSettings({ showPalette: !state.settings.showPalette }) },
-  leftPanel: { icon: 'panelLeft', label: 'action.leftPanel', key: 'Ctrl+Shift+B', checked: () => state.settings.leftOpen, run: () => updateSettings({ leftOpen: !state.settings.leftOpen }) },
-  rightPanel: { icon: 'panelRight', label: 'action.rightPanel', key: 'Ctrl+Alt+B', checked: () => state.settings.rightOpen, run: () => updateSettings({ rightOpen: !state.settings.rightOpen }) },
-  bottomPanel: { icon: 'panelBottom', label: 'action.bottomPanel', key: 'Ctrl+Shift+J', checked: () => state.settings.bottomOpen, run: () => updateSettings({ bottomOpen: !state.settings.bottomOpen }) },
+  leftPanel: { icon: 'panelLeftToggle', label: 'action.leftPanel', key: 'Ctrl+Shift+B', checked: () => state.settings.leftOpen, run: () => updateSettings({ leftOpen: !state.settings.leftOpen }) },
+  rightPanel: { icon: 'panelRightToggle', label: 'action.rightPanel', key: 'Ctrl+Alt+B', checked: () => state.settings.rightOpen, run: () => updateSettings({ rightOpen: !state.settings.rightOpen }) },
+  bottomPanel: { icon: 'panelBottomToggle', label: 'action.bottomPanel', key: 'Ctrl+Shift+J', checked: () => state.settings.bottomOpen, run: () => updateSettings({ bottomOpen: !state.settings.bottomOpen }) },
   layersPanel: { icon: 'layers', label: 'panel.layers', key: 'Ctrl+Shift+L', run: () => openPanelTab('left', 'layers') },
   objectsPanel: { icon: 'objectTree', label: 'panel.objects', key: 'Ctrl+Shift+O', run: () => openPanelTab('left', 'objects') },
   symbolsPanel: { icon: 'shapes', label: 'panel.symbols', key: 'Ctrl+Shift+Y', run: () => openPanelTab('left', 'symbols') },
@@ -477,39 +482,63 @@ function menus() {
   const templateItems = TEMPLATES.map((tpl) => ({ label: tpl[lang()][0], icon: tpl.icon, tip: tpl[lang()][1], run: () => newFromTemplate(tpl.id) }));
   const tools = TOOLS.map((tool) => `tool-${tool.id}`);
   return {
+    // Every menu stays short (at most about 18 rows): related commands go into submenus.
     file: [
       ...menuItems(['new']),
       { label: t('action.newFromTemplate'), icon: 'template', items: templateItems },
       ...menuItems(['newCustom', 'pasteNew', 'sep', 'open', 'openFolder']),
       { label: t('action.openRecent'), icon: 'recent', items: recentItems },
-      ...menuItems(['importFile', 'reload', 'sep', 'save', 'saveAs', 'saveCopy', 'saveAll']),
-      { label: t('submenu.saveSpecial'), icon: 'svgFile', items: menuItems(['savePlain', 'saveOptimized']) },
-      ...menuItems(['sep', 'exportDialog', 'exportPng', 'exportPdf', 'copyPng', 'print', 'sep', 'docProps', 'cleanup', 'sep', 'closeTab', 'closeAll', 'sep', 'home', 'exit']),
+      ...menuItems(['importFile', 'reload', 'sep', 'save', 'saveAs']),
+      { label: t('submenu.saveMore'), icon: 'svgFile', items: menuItems(['saveCopy', 'saveAll', 'sep', 'savePlain', 'saveOptimized']) },
+      'sep',
+      { label: t('submenu.export'), icon: 'exportImage', items: menuItems(['exportDialog', 'sep', 'exportPng', 'exportPdf', 'copyPng']) },
+      ...menuItems(['print', 'sep', 'docProps', 'cleanup', 'sep']),
+      { label: t('submenu.close'), icon: 'close', items: menuItems(['closeTab', 'closeAll', 'sep', 'home']) },
+      ...menuItems(['exit']),
     ],
     edit: [
-      ...menuItems(['undo', 'redo', 'historyPanel', 'sep', 'cut', 'copy', 'paste', 'pasteInPlace', 'sep', 'copyStyle', 'pasteStyle', 'sep', 'duplicate']),
+      ...menuItems(['undo', 'redo', 'historyPanel', 'sep', 'cut', 'copy', 'paste', 'pasteInPlace']),
+      { label: t('submenu.style'), icon: 'palette', items: menuItems(['copyStyle', 'pasteStyle']) },
+      ...menuItems(['sep', 'duplicate']),
       { label: t('submenu.clone'), icon: 'cloneIcon', items: menuItems(['clone', 'unlinkClone', 'selectOriginal']) },
-      ...menuItems(['delete', 'sep', 'selectAll', 'selectAllLayers', 'deselect', 'invertSelection']),
-      { label: t('submenu.selectSame'), icon: 'selectAll', items: menuItems(['selectSameStyle', 'selectSameFill', 'selectSameStroke', 'selectSameType']) },
+      ...menuItems(['delete', 'sep', 'selectAll']),
+      { label: t('submenu.select'), icon: 'selectAll', items: [...menuItems(['selectAllLayers', 'deselect', 'invertSelection', 'sep']), ...menuItems(['selectSameStyle', 'selectSameFill', 'selectSameStroke', 'selectSameType'])] },
       ...menuItems(['sep', 'find', 'rename', 'sep', 'settings']),
     ],
     object: [
-      ...menuItems(['group', 'ungroup', 'enterGroup', 'exitGroup', 'sep', 'raiseTop', 'raise', 'lower', 'lowerBottom', 'moveToLayerAbove', 'moveToLayerBelow', 'sep', 'rotateCW', 'rotateCCW', 'flipH', 'flipV']),
+      ...menuItems(['group', 'ungroup', 'enterGroup', 'exitGroup', 'sep']),
+      { label: t('submenu.order'), icon: 'raiseTop', items: menuItems(['raiseTop', 'raise', 'lower', 'lowerBottom', 'sep', 'moveToLayerAbove', 'moveToLayerBelow']) },
+      { label: t('submenu.rotateFlip'), icon: 'rotateCW', items: menuItems(['rotateCW', 'rotateCCW', 'sep', 'flipH', 'flipV']) },
       { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['alignLeft', 'alignHCenter', 'alignRight', 'sep', 'alignTop', 'alignVCenter', 'alignBottom', 'sep', 'centerOnPage']) },
       { label: t('submenu.distribute'), icon: 'distHGap', items: menuItems(['distLefts', 'distHCenters', 'distRights', 'distHGaps', 'sep', 'distTops', 'distVCenters', 'distBottoms', 'distVGaps']) },
-      ...menuItems(['transformDialog', 'bakeTransform', 'clearTransform', 'fitPageToSelection', 'sep']),
+      { label: t('submenu.transform'), icon: 'transformIcon', items: menuItems(['transformDialog', 'sep', 'bakeTransform', 'clearTransform', 'sep', 'fitPageToSelection']) },
+      'sep',
       { label: t('submenu.clip'), icon: 'clip', items: menuItems(['clipSet', 'clipRelease']) },
       { label: t('submenu.mask'), icon: 'mask', items: menuItems(['maskSet', 'maskRelease']) },
-      ...menuItems(['toSymbol', 'objectsToPattern', 'addLink', 'sep', 'lock', 'unlockAll', 'hide', 'unhideAll', 'sep']),
+      ...menuItems(['toSymbol', 'objectsToPattern', 'addLink', 'sep']),
+      { label: t('submenu.lockHide'), icon: 'lock', items: menuItems(['lock', 'unlockAll', 'sep', 'hide', 'unhideAll']) },
       { label: t('submenu.tools'), icon: 'selectTool', items: menuItems(tools) },
     ],
-    path: menuItems(['toPath', 'strokeToPath', 'sep', 'union', 'difference', 'intersection', 'exclusion', 'division', 'cutPath', 'sep', 'combine', 'breakApart', 'sep', 'reversePath', 'simplify', 'smooth', 'flatten', 'sep', 'traceOutline']),
+    path: [
+      ...menuItems(['toPath', 'strokeToPath', 'sep', 'union', 'difference', 'intersection', 'exclusion']),
+      { label: t('submenu.pathMore'), icon: 'pathUnion', items: menuItems(['division', 'cutPath']) },
+      ...menuItems(['sep', 'combine', 'breakApart', 'sep', 'reversePath', 'simplify', 'smooth', 'flatten', 'sep', 'traceOutline']),
+    ],
     text: menuItems(['tool-text', 'textEdit', 'sep', 'textOnPath', 'textOffPath', 'sep', 'textUpper', 'textLower']),
-    filters: menuItems(['filterBlur', 'filterShadow', 'filterInnerShadow', 'filterGlow', 'filterOutline', 'sep', 'filterGrayscale', 'filterSepia', 'filterInvert', 'filterSaturate', 'filterHue', 'filterBrightness', 'filterContrast', 'sep', 'filterNoise', 'filterEmboss', 'filterRoughen', 'filterPixelate', 'sep', 'filterRemove']),
+    filters: [
+      ...menuItems(['filterBlur', 'filterShadow', 'filterInnerShadow', 'filterGlow', 'filterOutline', 'sep']),
+      { label: t('submenu.filterColor'), icon: 'palette', items: menuItems(['filterGrayscale', 'filterSepia', 'filterInvert', 'sep', 'filterSaturate', 'filterHue', 'filterBrightness', 'filterContrast']) },
+      { label: t('submenu.filterTexture'), icon: 'filterIcon', items: menuItems(['filterNoise', 'filterEmboss', 'filterRoughen', 'filterPixelate']) },
+      ...menuItems(['sep', 'filterRemove']),
+    ],
     view: [
-      ...menuItems(['zoomIn', 'zoomOut', 'zoom100', 'zoom200', 'fitPage', 'fitDrawing', 'fitSelection', 'sep', 'toggleRulers', 'toggleGrid', 'toggleGuides', 'togglePage', 'guidesFromSelection', 'clearGuides', 'sep']),
+      { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'sep', 'zoom100', 'zoom200', 'sep', 'fitPage', 'fitDrawing', 'fitSelection']) },
+      ...menuItems(['fitPage', 'sep', 'toggleRulers', 'toggleGrid', 'toggleGuides', 'togglePage']),
+      { label: t('submenu.guides'), icon: 'guides', items: menuItems(['guidesFromSelection', 'clearGuides']) },
       { label: t('submenu.snap'), icon: 'magnet', items: menuItems(['toggleSnap', 'sep', 'snapGrid', 'snapGuides', 'snapObjects', 'snapNodes', 'snapPage']) },
-      ...menuItems(['outlineMode', 'togglePalette', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'layersPanel', 'objectsPanel', 'symbolsPanel', 'propsPanel', 'xmlPanel', 'sourcePanel', 'problems', 'sep']),
+      ...menuItems(['outlineMode', 'sep']),
+      { label: t('submenu.panels'), icon: 'panelLeftToggle', items: menuItems(['leftPanel', 'rightPanel', 'bottomPanel', 'togglePalette', 'statusBar', 'sep', 'layersPanel', 'objectsPanel', 'symbolsPanel', 'propsPanel', 'xmlPanel', 'sourcePanel', 'problems']) },
+      'sep',
       { label: `${t('action.themeChoose')}…`, icon: 'palette', run: () => themeMenu() },
       ...menuItems(['language', 'focusMode', 'alwaysOnTop']),
     ],
@@ -542,17 +571,20 @@ function renderShell() {
     <nav id="menubar" role="menubar"></nav>
     <div id="toolbar" role="toolbar"></div>
     <main id="workspace">
-      <aside id="left-panel" class="side-panel" aria-label="${escapeHtml(t('panel.left'))}"></aside>
+      <aside id="left-panel" class="side-panel" aria-label="${escapeHtml(t('panel.left'))}">
+        <div class="side-titlebar" data-side-title="left"></div>
+        <div id="toolbox" role="toolbar" aria-orientation="horizontal" aria-label="${escapeHtml(t('panel.toolbox'))}"></div>
+        <div class="side-split" data-side-split="toolbox" role="separator" aria-orientation="horizontal" title="${escapeHtml(t('tip.sideSplit'))}"><i></i></div>
+        <div id="left-panel-body" class="side-panel-host"></div>
+      </aside>
       <div class="splitter vertical panel-split" data-split="left" title="${escapeHtml(t('tip.panelSplitter'))}" role="separator" aria-orientation="vertical"></div>
       <section id="center">
         <div id="tabs"></div>
         <div id="center-body">
           <div id="editor-area">
-            <div id="toolbox" role="toolbar" aria-orientation="vertical" aria-label="${escapeHtml(t('panel.toolbox'))}"></div>
             <div id="canvas-column">
               <div id="context-bar" role="toolbar" aria-label="${escapeHtml(t('panel.toolOptions'))}"></div>
               <div id="canvas-slot"></div>
-              <div id="palette-bar" aria-label="${escapeHtml(t('panel.palette'))}"></div>
             </div>
           </div>
           <div id="start-page" hidden></div>
@@ -562,7 +594,12 @@ function renderShell() {
         <section id="bottom-panel" aria-label="${escapeHtml(t('panel.bottom'))}"></section>
       </section>
       <div class="splitter vertical panel-split" data-split="right" title="${escapeHtml(t('tip.panelSplitter'))}" role="separator" aria-orientation="vertical"></div>
-      <aside id="right-panel" class="side-panel" aria-label="${escapeHtml(t('panel.right'))}"></aside>
+      <aside id="right-panel" class="side-panel" aria-label="${escapeHtml(t('panel.right'))}">
+        <div class="side-titlebar" data-side-title="right"></div>
+        <div id="palette-bar" aria-label="${escapeHtml(t('panel.palette'))}"></div>
+        <div class="side-split" data-side-split="palette" role="separator" aria-orientation="horizontal" title="${escapeHtml(t('tip.sideSplit'))}"><i></i></div>
+        <div id="right-panel-body" class="side-panel-host"></div>
+      </aside>
     </main>
     <footer id="statusbar" role="status"></footer>
     <div class="resize-grip ${desktop ? '' : 'static'}" ${desktop ? 'data-resize-grip' : 'aria-hidden="true"'} title="${escapeHtml(t('tip.resize'))}" aria-label="${escapeHtml(t('tip.resize'))}" role="separator">${GRIP_DOTS}</div>`;
@@ -597,6 +634,7 @@ function createViews() {
     exitGroup: () => exitGroup(),
     notify: (kind, key) => notify(kind, key),
     pickedStyle: (paint, how) => applyPickedStyle(paint, how),
+    paintBucket: (el, how) => paintBucket(el, how),
     onMeasure: (m) => { state.measure = m; renderStatus(); },
     nudge: () => state.settings.nudge,
   });
@@ -621,6 +659,8 @@ function renderAll() {
   root.querySelector('#start-page').hidden = !onStart;
   root.querySelector('#editor-area').hidden = onStart;
   renderMenubar();
+  renderSideTitles();
+  applySectionSizes();
   renderToolbarState();
   renderToolboxState();
   renderContextBar();
@@ -638,6 +678,49 @@ function updateTitle() {
   native.setWindowTitle(doc ? `${isDirty(doc) ? '● ' : ''}${doc.name} — MySVGEditor` : `MySVGEditor v${VERSION}`);
 }
 
+/** The toolbox's and the palette's heights (dragged on their dividers; 0: as tall as they need). */
+function applySectionSizes() {
+  for (const [id, key] of [['#toolbox', 'toolboxHeight'], ['#palette-bar', 'paletteHeight']]) {
+    const el = root.querySelector(id);
+    if (!el) continue;
+    const h = state.settings[key];
+    el.style.height = h ? `${h}px` : '';
+    el.classList.toggle('sized', Boolean(h));
+  }
+}
+
+/** A drag on a divider inside a side panel: the section above it gets taller or shorter. */
+function dragSideSplit(event, split) {
+  const which = split.dataset.sideSplit;
+  const el = root.querySelector(which === 'toolbox' ? '#toolbox' : '#palette-bar');
+  const panel = split.closest('.side-panel');
+  if (!el || !panel) return;
+  event.preventDefault();
+  const key = which === 'toolbox' ? 'toolboxHeight' : 'paletteHeight';
+  const startY = event.clientY;
+  const startH = el.getBoundingClientRect().height;
+  const max = Math.max(60, panel.getBoundingClientRect().height * 0.7);
+  let height = startH;
+  split.classList.add('dragging');
+  const move = (e) => { height = Math.round(Math.min(max, Math.max(40, startH + e.clientY - startY))); el.style.height = `${height}px`; el.classList.add('sized'); };
+  const up = () => {
+    split.classList.remove('dragging');
+    globalThis.removeEventListener('pointermove', move);
+    globalThis.removeEventListener('pointerup', up);
+    if (Math.abs(height - startH) >= 1) updateSettings({ [key]: height }, { quiet: true });
+  };
+  globalThis.addEventListener('pointermove', move);
+  globalThis.addEventListener('pointerup', up);
+}
+
+/** The side panels' title bars: icon, name and the fold button at the right. */
+function renderSideTitles() {
+  for (const [side, glyph] of [['left', 'toolsPanel'], ['right', 'colorPanel']]) {
+    const bar = root.querySelector(`[data-side-title="${side}"]`);
+    if (bar) bar.innerHTML = `${icon(glyph)}<span class="side-title-name">${escapeHtml(t(`panel.${side}Title`))}</span>${foldButton(side, true)}`;
+  }
+}
+
 function renderMenubar() {
   const menubar = root.querySelector('#menubar');
   const onStart = state.showStart || !activeDoc();
@@ -645,10 +728,13 @@ function renderMenubar() {
   const brand = `<div class="app-brand" data-window-drag title="${escapeHtml(`MySVGEditor v${VERSION}`)}"><img class="app-brand-icon" src="${appIconUrl}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MySVGEditor</span><span class="app-brand-version" data-window-drag>v${escapeHtml(VERSION)}</span></div>`;
   const button = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}</button>`;
   const controls = desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : '';
+  // The panels: fold and unfold the left, bottom and right panels from the title bar.
+  const panelButton = (id) => `<button class="titlebar-button ${commands[id].checked() ? 'active' : ''}" data-command="${id}" aria-pressed="${commands[id].checked()}" title="${escapeHtml(commandTip(id))}" aria-label="${escapeHtml(t(commands[id].label))}">${icon(commands[id].icon)}</button>`;
+  const panels = onStart ? '' : `<div class="titlebar-panels" role="group" aria-label="${escapeHtml(t('panel.panels'))}">${['leftPanel', 'bottomPanel', 'rightPanel'].map(panelButton).join('')}</div>`;
   const open = menuKey();
   menubar.innerHTML = brand + home + Object.keys(MENU_ICONS).map((name) => `
     <button class="menubar-item ${open === name ? 'open' : ''}" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${escapeHtml(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${escapeHtml(t(`menu.${name}`))}</span></button>`).join('')
-    + `<div class="menubar-drag" data-window-drag></div>${controls}`;
+    + `<div class="menubar-drag" data-window-drag></div>${panels}${controls}`;
 }
 
 function openMenubarMenu(name) {
@@ -659,6 +745,8 @@ function openMenubarMenu(name) {
     key: name,
     onClose: () => root.querySelectorAll('.menubar-item.open').forEach((el) => el.classList.remove('open')),
     onSide: (direction) => openMenubarMenu(names[(names.indexOf(name) + direction + names.length) % names.length]),
+    // The menu window: the pointer moved onto another menu-bar menu.
+    onSwitch: (key) => openMenubarMenu(key),
   });
   root.querySelectorAll('.menubar-item.open').forEach((el) => el.classList.remove('open'));
   button.classList.add('open');
@@ -675,7 +763,6 @@ const TOOLBAR = [
   ['union', 'difference', 'intersection', 'toPath'],
   ['zoom', 'fitPage'],
   ['toggleGrid', 'snapSplit', 'toggleGuides', 'toggleRulers'],
-  ['leftPanel', 'bottomPanel', 'rightPanel'],
 ];
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
 
@@ -712,7 +799,7 @@ function renderToolbar() {
 }
 
 function renderToolbarState() {
-  for (const element of root.querySelectorAll('#toolbar [data-command], #context-bar [data-command], #toolbox [data-command]')) {
+  for (const element of root.querySelectorAll('#toolbar [data-command], #context-bar [data-command], #toolbox [data-command], #menubar .titlebar-panels [data-command]')) {
     const id = element.dataset.command;
     if (!commands[id]) continue;
     element.disabled = !commandEnabled(id);
@@ -750,12 +837,12 @@ function updateMinimumWidth() {
 
 // ───────────────────────── toolbox, tool options, palette
 
-const TOOLBOX = [['select', 'node'], ['rect', 'ellipse', 'star', 'spiral', 'line'], ['pen', 'pencil', 'brush', 'text'], ['gradient', 'dropper', 'spray', 'eraser'], ['measure', 'zoom', 'hand']];
+const TOOLBOX = [['select', 'node'], ['rect', 'ellipse', 'star', 'spiral', 'line', 'shape', 'arc', 'table', 'connector'], ['pen', 'pencil', 'brush', 'text'], ['gradient', 'dropper', 'bucket', 'spray', 'eraser'], ['measure', 'zoom', 'hand']];
 
 function renderToolbox() {
   const box = root.querySelector('#toolbox');
   if (!box) return;
-  box.innerHTML = TOOLBOX.map((group) => `<div class="toolbox-group">${group.map((id) => `<button class="toolbox-button" data-command="tool-${id}" data-tool="${id}" title="${escapeHtml(`${t(`tool.${id}`)} (${keyLabel(TOOL_KEYS[id])})\n${t(`toolTip.${id}`)}`)}" aria-label="${escapeHtml(t(`tool.${id}`))}">${icon(TOOL_ICONS[id])}</button>`).join('')}</div>`).join('');
+  box.innerHTML = `<div class="side-strip-head">${icon('selectTool')}<span>${escapeHtml(t('panel.toolbox'))}</span></div>` + TOOLBOX.map((group) => `<div class="toolbox-group">${group.map((id) => `<button class="toolbox-button" data-command="tool-${id}" data-tool="${id}" title="${escapeHtml(`${t(`tool.${id}`)} (${keyLabel(TOOL_KEYS[id])})\n${t(`toolTip.${id}`)}`)}" aria-label="${escapeHtml(t(`tool.${id}`))}">${icon(TOOL_ICONS[id])}</button>`).join('')}</div>`).join('');
   renderToolboxState();
 }
 
@@ -819,6 +906,21 @@ function renderContextBar() {
     parts.push(ctxLabel('cornersIcon', t('star.corners')), ctxStepper('star', 'corners', o.corners, 3, 100, 1));
     if (o.star) parts.push(ctxLabel('ratioIcon', t('star.ratio')), ctxStepper('star', 'ratio', fmt(o.ratio, 2), 0.01, 1, 0.05));
     parts.push(ctxLabel('cornerRadius', t('star.rounding')), ctxStepper('star', 'rounding', o.rounding, 0, 100, 5, '%'));
+  } else if (tool === 'shape') {
+    const o = opt('shape');
+    parts.push(`<button class="tool-button wide ctx-shape-pick" data-shape-menu title="${escapeHtml(t('shape.choose'))}" aria-haspopup="true">${shapePreview(o.kind)}<span>${escapeHtml(t(`shape.${o.kind}`))}</span>${icon('chevronDown', 'icon tiny')}</button>`);
+    parts.push(`<span class="ctx-shapes">${SHAPE_IDS.slice(0, 10).map((id) => `<button class="tool-button ${o.kind === id ? 'active' : ''}" data-tool-set="shape:kind:${id}" title="${escapeHtml(t(`shape.${id}`))}" aria-pressed="${o.kind === id}">${shapePreview(id)}</button>`).join('')}</span>`);
+    parts.push(`<span class="ctx-note">${escapeHtml(t('hint.shape'))}</span>`);
+  } else if (tool === 'arc') {
+    const o = opt('arc');
+    parts.push(`<span class="segmented">${[['pie', 'arcTool'], ['chord', 'chordIcon'], ['arc', 'arcOpenIcon']].map(([v, g]) => `<button class="seg-button ${o.kind === v ? 'active' : ''}" data-tool-set="arc:kind:${v}" title="${escapeHtml(t(`arc.${v}`))}">${icon(g)}</button>`).join('')}</span>`);
+    parts.push(ctxLabel('rotateCW', t('arc.start')), ctxStepper('arc', 'start', o.start, -360, 360, 15, '°'), ctxLabel('rotateCCW', t('arc.end')), ctxStepper('arc', 'end', o.end, -360, 360, 15, '°'));
+  } else if (tool === 'table') {
+    const o = opt('table');
+    parts.push(ctxLabel('tableRows', t('table.rows')), ctxStepper('table', 'rows', o.rows, 1, 50, 1), ctxLabel('tableCols', t('table.cols')), ctxStepper('table', 'cols', o.cols, 1, 50, 1), `<span class="ctx-note">${escapeHtml(t('hint.shape'))}</span>`);
+  } else if (tool === 'connector') {
+    const o = opt('connector');
+    parts.push(`<span class="segmented">${[['straight', 'lineTool'], ['elbow', 'elbowIcon'], ['curve', 'segCurve']].map(([v, g]) => `<button class="seg-button ${o.style === v ? 'active' : ''}" data-tool-set="connector:style:${v}" title="${escapeHtml(t(`connector.${v}`))}">${icon(g)}</button>`).join('')}</span>`, ctxToggle('connector', 'arrow', o.arrow, 'arrowEnd', t('connector.arrow')), `<span class="ctx-note">${escapeHtml(t('hint.connector'))}</span>`);
   } else if (tool === 'spiral') {
     const o = opt('spiral');
     parts.push(ctxLabel('spiralTool', t('spiral.turns')), ctxStepper('spiral', 'turns', o.turns, 0.5, 50, 0.5), ctxLabel('ratioIcon', t('spiral.divergence')), ctxStepper('spiral', 'divergence', o.divergence, 0.2, 5, 0.1), ctxLabel('target', t('spiral.inner')), ctxStepper('spiral', 'inner', o.inner, 0, 90, 5, '%'));
@@ -858,7 +960,21 @@ function renderPalette() {
   const bar = root.querySelector('#palette-bar');
   if (!bar) return;
   const swatch = (c) => `<button class="pal" data-pal="${c}" style="--c:${c}" title="${escapeHtml(`${c}\n${t('swatch.tip')}`)}"></button>`;
-  bar.innerHTML = `<button class="pal none" data-pal="none" title="${escapeHtml(`${t('paint.none')}\n${t('swatch.tip')}`)}"></button>${[...state.settings.swatches, ...PALETTE].map(swatch).join('')}`;
+  // First "+": any colour from the system's colour chooser (it joins the palette); then "none",
+  // the user's own colours and the standard palette.
+  const custom = `<label class="pal pal-custom" title="${escapeHtml(t('palette.customTip'))}" aria-label="${escapeHtml(t('palette.custom'))}">${icon('plus')}<input type="color" class="pal-picker" data-pal-picker value="${escapeHtml(/^#[0-9a-f]{6}$/i.test(state.settings.defaultFill) ? state.settings.defaultFill : '#3b82f6')}" tabindex="-1"/></label>`;
+  const own = new Set(state.settings.swatches.map((c) => c.toLowerCase()));
+  bar.innerHTML = `<div class="side-strip-head">${icon('swatches')}<span>${escapeHtml(t('panel.palette'))}</span><small title="${escapeHtml(t('palette.hint'))}">${escapeHtml(t('palette.hint'))}</small></div><div class="pal-grid">${custom}<button class="pal none" data-pal="none" title="${escapeHtml(`${t('paint.none')}\n${t('swatch.tip')}`)}"></button>${state.settings.swatches.map((c) => swatch(c).replace('class="pal"', 'class="pal own"')).join('')}${PALETTE.filter((c) => !own.has(c.toLowerCase())).map(swatch).join('')}</div>`;
+}
+
+/** A colour from the system chooser: applied like a palette click, and kept at the front of the palette. */
+let pickerStroke = false;
+function pickCustomColor(color) {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return;
+  const lower = color.toLowerCase();
+  updateSettings({ swatches: [lower, ...state.settings.swatches.filter((c) => c.toLowerCase() !== lower)].slice(0, 24) }, { quiet: true });
+  renderPalette();
+  paletteColor(lower, pickerStroke);
 }
 
 // ───────────────────────── tabs
@@ -939,8 +1055,8 @@ function restoreFocus(host, memo) {
   try { if (memo.start !== null && memo.start !== undefined) el.setSelectionRange(memo.start, memo.end); } catch { /* not text */ }
 }
 
-function renderLeftPanel() { const host = root.querySelector('#left-panel'); if (host) { const memo = rememberFocus(host); renderLeft(appApi, host); restoreFocus(host, memo); } }
-function renderRightPanel() { const host = root.querySelector('#right-panel'); if (host) { const memo = rememberFocus(host); renderRight(appApi, host); restoreFocus(host, memo); } }
+function renderLeftPanel() { const host = root.querySelector('#left-panel-body'); if (host) { const memo = rememberFocus(host); renderLeft(appApi, host); restoreFocus(host, memo); } }
+function renderRightPanel() { const host = root.querySelector('#right-panel-body'); if (host) { const memo = rememberFocus(host); renderRight(appApi, host); restoreFocus(host, memo); } }
 function renderBottomPanel() { const host = root.querySelector('#bottom-panel'); if (host) renderBottom(appApi, host); }
 
 function openPanelTab(side, tab) {
@@ -1946,8 +2062,8 @@ async function traceImage() {
   const values = await formDialog({
     title: t('action.traceOutline'), icon: 'pathSimplify', ok: t('action.run'),
     fields: [
-      { id: 'colors', label: t('trace.colors'), icon: 'palette', type: 'number', value: 6, min: 2, max: 16, autofocus: true },
-      { id: 'detail', label: t('trace.detail'), icon: 'sliders', type: 'number', value: 160, min: 40, max: 400 },
+      { id: 'colors', label: t('trace.colors'), icon: 'palette', type: 'number', value: 6, min: 2, max: 16, step: 1, autofocus: true },
+      { id: 'detail', label: t('trace.detail'), icon: 'sliders', type: 'number', value: 160, min: 40, max: 400, step: 10 },
       { id: 'keep', label: t('trace.keep'), icon: 'image', type: 'checkbox', value: true },
     ],
   });
@@ -2185,9 +2301,9 @@ async function exportDialog() {
     fields: [
       { id: 'format', label: t('export.format'), icon: 'file', type: 'select', value: s.exportFormat, options: [['png', 'PNG'], ['jpeg', 'JPEG'], ['webp', 'WebP'], ['pdf', 'PDF'], ['svg', t('export.svgPlain')], ['svgOptimized', t('export.svgOptimized')]] },
       { id: 'area', label: t('export.area'), icon: 'pageFit', type: 'select', value: hasSel() ? 'selection' : s.exportArea, options: [['page', t('export.page')], ['drawing', t('export.drawing')], ['selection', t('export.selection')]] },
-      { id: 'dpi', label: t('export.dpi'), icon: 'scaleIcon', type: 'number', value: s.exportDpi, min: 10, max: 2400 },
+      { id: 'dpi', label: t('export.dpi'), icon: 'scaleIcon', type: 'number', value: s.exportDpi, min: 10, max: 2400, step: 1, unit: 'dpi' },
       { id: 'background', label: t('export.background'), icon: 'fill', type: 'select', value: s.exportBackground || 'transparent', options: [['transparent', t('export.transparent')], ['#ffffff', t('export.white')], ['page', t('export.pageColor')], ['#000000', t('export.black')]] },
-      { id: 'quality', label: t('export.quality'), icon: 'sliders', type: 'number', value: s.exportQuality, min: 10, max: 100 },
+      { id: 'quality', label: t('export.quality'), icon: 'sliders', type: 'number', value: s.exportQuality, min: 10, max: 100, step: 1, unit: '%' },
     ],
   });
   if (!values) return;
@@ -2249,9 +2365,11 @@ async function exportAs(format, areaKind, dpi, background, quality) {
 
 async function printDocument() {
   const doc = activeDoc();
-  const text = exportSvgText(doc.svg, { plain: true });
-  const page = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title><style>html,body{margin:0}body{display:flex;justify-content:center}svg{max-width:100%;height:auto}</style></head><body>${text.replace(/^<\?xml[^>]*>\s*/, '')}</body></html>`;
-  const result = await openPrint({ html: page, title: doc.name });
+  const text = exportSvgText(doc.svg, { plain: true }).replace(/^<\?xml[^>]*>\s*/, '');
+  // The drawing's size on paper in mm (its unit through px at 96 per inch).
+  const size = docSize(doc.svg);
+  const mm = (value) => (value * (UNIT_PX[size.unit] ?? 1) * 25.4) / 96;
+  const result = await openPrint({ kind: 'drawing', svg: text, widthMm: mm(size.width), heightMm: mm(size.height), title: doc.name });
   if (result === 'printed') log('info', t('print.sent', { name: doc.name }));
 }
 
@@ -2325,6 +2443,19 @@ function paletteColor(color, stroke) {
   }
   updateSettings({ [stroke ? 'defaultStroke' : 'defaultFill']: color }, { quiet: true });
   notify('info', t(stroke ? 'notice.defaultStroke' : 'notice.defaultFill', { color }));
+}
+
+/** The paint bucket: the current fill colour into an object (or the stroke colour into its stroke). */
+function paintBucket(el, { stroke = false } = {}) {
+  const s = state.settings;
+  const color = stroke ? s.defaultStroke : s.defaultFill;
+  const targets = el.localName === 'g' ? [...el.querySelectorAll('path, rect, circle, ellipse, polygon, polyline, line, text')] : [el];
+  for (const target of targets) {
+    setStyle(target, stroke ? 'stroke' : 'fill', color);
+    if (stroke && color !== 'none' && !ownStyle(target, 'stroke-width')) setStyle(target, 'stroke-width', fmt(s.defaultStrokeWidth || 1, 3));
+  }
+  canvas.select([el]);
+  commit(stroke ? 'stroke' : 'fill');
 }
 
 function applyPickedStyle(paint, { strokeOnly, fillOnly }) {
@@ -3094,7 +3225,8 @@ function wireEvents() {
     if (collapse) { updateSettings({ [`${collapse.dataset.panelCollapse}Open`]: false }); return; }
     const expand = target.closest('[data-panel-expand]');
     if (expand) { updateSettings({ [`${expand.dataset.panelExpand}Open`]: true }); return; }
-    // palette
+    // palette (the + opens the system colour chooser; Shift: for the stroke)
+    if (target.closest('.pal-custom')) { pickerStroke = event.shiftKey; return; }
     const pal = target.closest('[data-pal]');
     if (pal) { paletteColor(pal.dataset.pal, event.shiftKey); return; }
     const swatch = target.closest('[data-swatch]');
@@ -3112,6 +3244,11 @@ function wireEvents() {
     // tool bar of the current tool
     const nodeCmd = target.closest('[data-node-cmd]');
     if (nodeCmd) { nodeTool.command(canvas, nodeCmd.dataset.nodeCmd); renderContextBar(); return; }
+    if (target.closest('[data-shape-menu]')) {
+      // Every ready-made shape, each with its picture.
+      showMenu(SHAPE_IDS.map((id) => ({ label: t(`shape.${id}`), flag: shapePreview(id), checked: opt('shape').kind === id, run: () => setToolOption('shape', 'kind', id) })), target.closest('[data-shape-menu]'));
+      return;
+    }
     const toolToggle = target.closest('[data-tool-toggle]');
     if (toolToggle) {
       const [tool, key] = toolToggle.dataset.toolToggle.split(':');
@@ -3243,6 +3380,8 @@ function wireEvents() {
     if (!event.target.closest('input, textarea, .cm-editor')) event.preventDefault();
   });
   root.addEventListener('dblclick', (event) => {
+    const sideSplit = event.target.closest('[data-side-split]');
+    if (sideSplit) { updateSettings({ [sideSplit.dataset.sideSplit === 'toolbox' ? 'toolboxHeight' : 'paletteHeight']: 0 }, { quiet: true }); applySectionSizes(); return; }
     if (event.target.closest('[data-window-drag]')) native.windowCommand('maximize');
     else if (event.target.closest('.tab-strip') && !event.target.closest('[data-tab]')) run('new');
     const layerName = event.target.closest('[data-layer-name]');
@@ -3267,10 +3406,13 @@ function wireEvents() {
     if (event.button !== 0) return;
     if (event.target.closest('[data-window-drag]') && desktop) { native.windowDrag(); return; }
     if (event.target.closest('[data-resize-grip]')) { event.preventDefault(); native.windowDrag('SouthEast'); return; }
+    const sideSplit = event.target.closest('[data-side-split]');
+    if (sideSplit) { dragSideSplit(event, sideSplit); return; }
     const split = event.target.closest('.splitter[data-split]');
     if (split) startSplit(event, split.dataset.split);
   });
   root.addEventListener('change', (event) => {
+    if (event.target.matches?.('[data-pal-picker]')) { pickCustomColor(event.target.value); return; }
     const el = event.target;
     if (el.matches('[data-start-toggle]')) updateSettings({ showStartPage: el.checked });
     else if (el.matches('[data-start-random]')) updateSettings({ animationRandom: el.checked });
@@ -3280,8 +3422,8 @@ function wireEvents() {
   });
   root.addEventListener('input', (event) => {
     const el = event.target;
-    if (el.matches('[data-start-speed]')) { state.settings.animationSpeed = Number(el.value); el.nextElementSibling.textContent = `${el.value}%`; storeSettings(store, state.settings); }
-    else if (el.matches('[data-start-opacity]')) { state.settings.startCardOpacity = Number(el.value); el.nextElementSibling.textContent = `${el.value}%`; root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${el.value}%`); storeSettings(store, state.settings); }
+    if (el.matches('[data-start-speed]')) { state.settings.animationSpeed = Number(el.value); (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${el.value}%`; storeSettings(store, state.settings); }
+    else if (el.matches('[data-start-opacity]')) { state.settings.startCardOpacity = Number(el.value); (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${el.value}%`; root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${el.value}%`); storeSettings(store, state.settings); }
     else if (el.type === 'color' && (el.dataset.paintColor || el.dataset.stop)) onPanelChange(el, false);
     else if ('symbolFilter' in el.dataset) onPanelChange(el, true);
   });
@@ -3440,13 +3582,20 @@ globalThis.__mysvgeditor = appApi; // tests reach the app through this
 
 // ───────────────────────── start
 
+/**
+ * The installed fonts for the font lists. The desktop app reads them in Rust (no permission prompt);
+ * a browser lists them only when the page was allowed to before — it never asks, since the question
+ * ("… wants to use the fonts on this device") would come at every start.
+ */
 async function loadFonts() {
   try {
-    if (globalThis.queryLocalFonts) {
-      const fonts = await globalThis.queryLocalFonts();
-      state.fonts = [...new Set(fonts.map((f) => f.family))].sort((a, b) => a.localeCompare(b)).slice(0, 600);
+    let families = [];
+    if (desktop) families = await native.invokeCommand('system_fonts');
+    else if (globalThis.queryLocalFonts && (await globalThis.navigator?.permissions?.query({ name: 'local-fonts' }).catch(() => null))?.state === 'granted') {
+      families = (await globalThis.queryLocalFonts()).map((f) => f.family);
     }
-  } catch { /* no permission */ }
+    if (families.length) state.fonts = [...new Set(families)].sort((a, b) => a.localeCompare(b)).slice(0, 800);
+  } catch { /* the fallback list */ }
 }
 
 async function boot() {
@@ -3496,6 +3645,10 @@ async function boot() {
   if (!state.showStart && activeDoc()) canvas.setDoc(activeDoc());
   renderAll();
   requestAnimationFrame(() => native.showWindow());
+  // Start-up is over (the tests wait for this before they open documents).
+  globalThis.__mysvgeditorBooted = true;
+  // The menu window is made ahead of time (hidden), so the first menu opens at once.
+  if (native.menuWindows) setTimeout(() => native.windowOrigin().then((o) => native.prepareMenuWindow(o.label)).catch(() => {}), 1200);
   if (restored) notify('info', t('notice.restored', { n: state.docs.length }));
   log('info', `MySVGEditor v${VERSION} — ${desktop ? t('status.desktop') : t('status.web')}`);
   loadFonts();

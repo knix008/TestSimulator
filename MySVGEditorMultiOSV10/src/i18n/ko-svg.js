@@ -1,8 +1,13 @@
 // 한국어: 벡터(SVG) 편집기의 문자열 (ko.js 에 합쳐진다; en-svg.js 와 키가 같아야 한다).
 const tools = {
-  select: '선택·변형', node: '노드 편집', rect: '사각형', ellipse: '원·타원', star: '별·다각형', spiral: '나선', line: '직선', pen: '펜 (베지어)', pencil: '연필 (자유 곡선)', brush: '붓 (서예)', text: '글자', gradient: '그라데이션', dropper: '스포이트', spray: '스프레이', eraser: '지우개', measure: '자', zoom: '확대/축소', hand: '손 (이동)', symbol: '심볼',
+  shape: '도형', arc: '호·부채꼴', table: '표·격자', connector: '연결선', bucket: '채우기 통', select: '선택·변형', node: '노드 편집', rect: '사각형', ellipse: '원·타원', star: '별·다각형', spiral: '나선', line: '직선', pen: '펜 (베지어)', pencil: '연필 (자유 곡선)', brush: '붓 (서예)', text: '글자', gradient: '그라데이션', dropper: '스포이트', spray: '스프레이', eraser: '지우개', measure: '자', zoom: '확대/축소', hand: '손 (이동)', symbol: '심볼',
 };
 const toolTips = {
+  shape: '끌어서 고른 도형 (삼각형·화살표·하트·구름·말풍선 …; Shift/Ctrl: 정비율, Alt: 가운데에서)',
+  arc: '끌어서 부채꼴·활꼴·호 (시작·끝 각도는 도구 옵션)',
+  table: '끌어서 행 × 열의 표·격자',
+  connector: '한 개체에서 다른 개체로 끌어 잇는 화살표 (개체를 옮기면 따라갑니다)',
+  bucket: '클릭한 개체를 현재 채우기 색으로 칠합니다 (Shift: 선 색)',
   select: '클릭: 선택, 끌기: 이동·범위 선택, 선택된 것을 다시 클릭: 회전/기울이기 핸들, 두 번 클릭: 그룹 안으로·글자 편집',
   node: '경로의 노드와 핸들을 끌어 모양을 바꿉니다. 선 위를 두 번 클릭: 노드 추가, Delete: 노드 삭제',
   rect: '끌어서 사각형 (Shift/Ctrl: 정사각형, Alt: 가운데에서)',
@@ -27,8 +32,14 @@ const history = {
   open: '열기', edit: '편집', move: '이동', scale: '크기 바꾸기', rotate: '회전', skew: '기울이기', transform: '변형', flip: '뒤집기', delete: '삭제', duplicate: '복제', clone: '복제(use) 만들기', unlinkClone: '복제 풀기', paste: '붙여넣기', group: '그룹', ungroup: '그룹 풀기', order: '순서 바꾸기', style: '스타일', fill: '채우기', stroke: '선', gradient: '그라데이션', pattern: '패턴', filter: '효과', text: '글자', editText: '글자 고치기', editNodes: '노드 편집', moveNodes: '노드 이동', nodeType: '노드 종류', addNode: '노드 추가', deleteNodes: '노드 삭제', corner: '꺾인 노드', smooth: '매끈한 노드', symmetric: '대칭 노드', auto: '자동 노드', line: '직선 구간', curve: '곡선 구간', add: '노드 추가', join: '노드 잇기', break: '노드에서 끊기', close: '닫기/열기', sourceEdit: '소스 편집', layer: '레이어', layerAdd: '레이어 추가', layerDelete: '레이어 삭제', align: '맞춤', distribute: '분배', boolean: '경로 연산', toPath: '경로로 바꾸기', strokeToPath: '선을 경로로', combine: '합치기', breakApart: '쪼개기', reverse: '방향 뒤집기', simplify: '단순하게', flatten: '직선으로', clip: '클립', clipRelease: '클립 풀기', mask: '마스크', maskRelease: '마스크 풀기', symbol: '심볼로', lock: '잠금', unlock: '잠금 풀기', hide: '숨기기', unhide: '보이기', rename: '이름 바꾸기', guideAdd: '안내선 추가', guideMove: '안내선 이동', guideRemove: '안내선 삭제', pageSize: '페이지', xml: 'XML 속성', shape: '도형', image: '그림', import: '가져오기', trace: '비트맵 추적', cleanup: '문서 정리', spray: '스프레이', erase: '지우개', textOnPath: '경로 위에 글자', textOffPath: '경로에서 떼기', replace: '바꾸기', link: '링크', bake: '변형 적용', clearTransform: '변형 지우기', selectAll: '모두 선택',
 };
 const out = {
+  'palette.custom': '사용자 정의 색', 'palette.customTip': '사용자 정의 색: 색 고르기 창에서 아무 색이나 골라 채우기에(Shift: 선에) 칠하고 팔레트 앞에 둡니다',
+  'tip.sideSplit': '끌어서 위 칸의 높이를 바꿉니다 (두 번 클릭: 자동 높이)',
+  'shape.choose': '도형 고르기', 'shape.triangle': '삼각형', 'shape.rightTriangle': '직각삼각형', 'shape.diamond': '마름모', 'shape.parallelogram': '평행사변형', 'shape.trapezoid': '사다리꼴', 'shape.hexagon': '육각형', 'shape.octagon': '팔각형', 'shape.cross': '십자', 'shape.arrowRight': '화살표', 'shape.arrowDouble': '양쪽 화살표', 'shape.chevron': '갈매기 화살표', 'shape.heart': '하트', 'shape.cloud': '구름', 'shape.callout': '말풍선', 'shape.ring': '고리', 'shape.crescent': '초승달', 'shape.lightning': '번개', 'shape.cylinder': '원통',
+  'arc.pie': '부채꼴', 'arc.chord': '활꼴', 'arc.arc': '호 (선만)', 'arc.start': '시작', 'arc.end': '끝', 'table.rows': '행', 'table.cols': '열',
+  'connector.straight': '직선', 'connector.elbow': '꺾은선', 'connector.curve': '곡선', 'connector.arrow': '끝에 화살표', 'hint.connector': '개체에서 개체로 끄세요 — 옮겨도 이어집니다',
+  'palette.hint': '클릭=채우기, Shift=선',
   'menu.object': '개체', 'menu.path': '경로', 'menu.text': '글자', 'menu.filters': '효과', 'menu.tools': '도구',
-  'submenu.saveSpecial': '다른 형식으로 사본 저장', 'submenu.clone': '복제 (use)', 'submenu.selectSame': '같은 것 선택', 'submenu.align': '맞춤', 'submenu.distribute': '분배', 'submenu.clip': '클립', 'submenu.mask': '마스크', 'submenu.tools': '도구', 'submenu.snap': '스냅', 'submenu.object': '개체', 'submenu.path': '경로',
+  'submenu.saveSpecial': '다른 형식으로 사본 저장', 'settings.selectInGroups': '그룹 안의 개체를 바로 선택', 'settings.selectInGroupsTip': '켜면 클릭이 그룹 안의 개별 요소를 고릅니다(Ctrl+클릭은 그룹 전체). 끄면 반대입니다.', 'submenu.saveMore': '저장 더 보기', 'submenu.export': '내보내기', 'submenu.close': '닫기', 'submenu.style': '스타일', 'submenu.select': '선택', 'submenu.order': '순서', 'submenu.rotateFlip': '회전·뒤집기', 'submenu.transform': '변형', 'submenu.lockHide': '잠금·숨기기', 'submenu.pathMore': '나누기·자르기', 'submenu.filterColor': '색 필터', 'submenu.filterTexture': '질감 필터', 'submenu.zoom': '확대/축소', 'submenu.guides': '안내선', 'submenu.panels': '패널', 'submenu.clone': '복제 (use)', 'submenu.selectSame': '같은 것 선택', 'submenu.align': '맞춤', 'submenu.distribute': '분배', 'submenu.clip': '클립', 'submenu.mask': '마스크', 'submenu.tools': '도구', 'submenu.snap': '스냅', 'submenu.object': '개체', 'submenu.path': '경로',
   'action.new': '새 그림', 'action.newCustom': '크기를 정해 새 그림…', 'action.newFromTemplate': '서식으로 새로 만들기', 'action.pasteNew': '붙여 넣은 SVG 로 새 그림',
   'action.import': '가져오기 (그림·SVG)…', 'action.saveCopy': '사본 저장…', 'action.savePlain': '일반 SVG 로 사본 저장…', 'action.saveOptimized': '최적화된 SVG 로 사본 저장…',
   'action.export': '내보내기…', 'action.exportGo': '내보내기', 'action.exportPng': 'PNG 로 바로 내보내기', 'action.exportPdf': 'PDF 로 바로 내보내기', 'action.copyPng': 'PNG 그림으로 복사',

@@ -75,3 +75,10 @@ kbd { display: inline-block; padding: 1px 7px; font: 0.86em Consolas, Menlo, mon
 
 .boot-error { margin: 20px; padding: 16px; white-space: pre-wrap; color: var(--danger); background: var(--surface); border: 1px solid var(--danger); border-radius: 10px; user-select: text; }
 .start-banner .small-button { flex: none; }
+
+/* The menu window: transparent everywhere but its panels. */
+html.is-menu, html.is-menu body, html.is-menu #app { background: transparent !important; }
+html.is-menu body::before, html.is-menu body::after { display: none !important; }
+html.is-menu #app { display: none; }
+html.is-menu .menu-layer { position: fixed; inset: 0; pointer-events: none; }
+html.is-menu .menu-layer > .popup-menu { pointer-events: auto; }

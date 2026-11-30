@@ -1,5 +1,6 @@
 // Preferences: one object in localStorage ("mysvgeditor.settings"), always read through
 // normalizeSettings so a missing, old or broken value falls back to its default.
+import { SHAPE_IDS } from '../editor/shapes.js';
 import { THEME_IDS, normalizeCustom } from '../themes.js';
 
 export const STORAGE_KEY = 'mysvgeditor.settings';
@@ -8,19 +9,24 @@ export const ANIMATION_INTERVALS = [0, 15, 30, 60, 120, 300];
 export const ANIMATIONS = [
   'aurora', 'waves', 'particles', 'constellation', 'bubbles', 'gridflow', 'flowchart', 'starfield', 'rain', 'snow',
   'fireflies', 'ripples', 'coderain', 'hexagons', 'orbits', 'lava', 'spiral', 'confetti', 'nodes', 'ribbons',
+  'bezier', 'shapes', 'mesh', 'selection',
 ];
 export const LEFT_TABS = ['layers', 'objects', 'symbols', 'explorer'];
 export const RIGHT_TABS = ['props', 'align', 'xml', 'swatches', 'history'];
 export const BOTTOM_TABS = ['source', 'problems', 'log'];
 export const GUIDE_SIZES = [70, 80, 90, 100, 110, 125, 140, 160, 180, 200];
 export const UNITS = ['px', 'mm', 'cm', 'in', 'pt', 'pc'];
-export const TOOL_IDS = ['select', 'node', 'rect', 'ellipse', 'star', 'spiral', 'line', 'pen', 'pencil', 'brush', 'text', 'gradient', 'dropper', 'spray', 'eraser', 'measure', 'zoom', 'hand'];
+export const TOOL_IDS = ['select', 'node', 'rect', 'ellipse', 'star', 'spiral', 'line', 'shape', 'arc', 'table', 'connector', 'pen', 'pencil', 'brush', 'text', 'gradient', 'dropper', 'bucket', 'spray', 'eraser', 'measure', 'zoom', 'hand'];
 
 /** The options of each tool (the tool bar above the canvas shows them). */
 export const TOOL_DEFAULTS = Object.freeze({
   rect: { rx: 0, ry: 0 },
   star: { corners: 5, ratio: 0.5, star: true, rounding: 0 },
   spiral: { turns: 3, divergence: 1, inner: 0 },
+  shape: { kind: 'triangle' },
+  arc: { kind: 'pie', start: 0, end: 270 },
+  table: { rows: 4, cols: 4 },
+  connector: { style: 'straight', arrow: true },
   pen: { mode: 'bezier' },
   pencil: { smoothing: 40, autoClose: true },
   brush: { width: 18, angle: 30, fixation: 80, thinning: 20 },
@@ -60,6 +66,11 @@ export const DEFAULTS = Object.freeze({
   snapPage: true,
   snapDistance: 8,
   nudge: 1,
+  // A click selects the element itself inside its groups (Ctrl: the group).
+  selectInGroups: true,
+  // The toolbox's and the palette's heights in their side panels (0: as tall as they need).
+  toolboxHeight: 0,
+  paletteHeight: 0,
   visualBounds: false,
   showObjectBoxes: false,
   // transforms
@@ -141,6 +152,13 @@ function toolOptions(raw) {
   out.star.corners = clamp(out.star.corners, 3, 100, 5);
   out.star.ratio = clamp(out.star.ratio, 0.01, 1, 0.5, false);
   out.star.rounding = clamp(out.star.rounding, 0, 100, 0);
+  out.shape.kind = SHAPE_IDS.includes(out.shape.kind) ? out.shape.kind : 'triangle';
+  out.arc.kind = ['pie', 'arc', 'chord'].includes(out.arc.kind) ? out.arc.kind : 'pie';
+  out.arc.start = clamp(out.arc.start, -360, 360, 0);
+  out.arc.end = clamp(out.arc.end, -360, 360, 270);
+  out.table.rows = clamp(out.table.rows, 1, 50, 4);
+  out.table.cols = clamp(out.table.cols, 1, 50, 4);
+  out.connector.style = ['straight', 'elbow', 'curve'].includes(out.connector.style) ? out.connector.style : 'straight';
   out.spiral.turns = clamp(out.spiral.turns, 0.5, 50, 3, false);
   out.spiral.divergence = clamp(out.spiral.divergence, 0.2, 5, 1, false);
   out.spiral.inner = clamp(out.spiral.inner, 0, 90, 0);
@@ -185,6 +203,9 @@ export function normalizeSettings(raw) {
     snapPage: bool(r.snapPage, d.snapPage),
     snapDistance: clamp(r.snapDistance, 2, 30, d.snapDistance),
     nudge: clamp(r.nudge, 0.01, 100, d.nudge, false),
+    selectInGroups: bool(r.selectInGroups, d.selectInGroups),
+    toolboxHeight: clamp(r.toolboxHeight, 0, 2000, d.toolboxHeight, true),
+    paletteHeight: clamp(r.paletteHeight, 0, 2000, d.paletteHeight, true),
     visualBounds: bool(r.visualBounds, d.visualBounds),
     showObjectBoxes: bool(r.showObjectBoxes, d.showObjectBoxes),
     optimizeTransforms: bool(r.optimizeTransforms, d.optimizeTransforms),

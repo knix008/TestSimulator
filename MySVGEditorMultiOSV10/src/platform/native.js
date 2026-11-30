@@ -16,6 +16,16 @@ async function api() {
   return tauri;
 }
 const invoke = async (command, args) => (await api()).core.invoke(command, args);
+/** A Tauri command by name (the print window's printer commands). */
+export const invokeCommand = (command, args) => invoke(command, args);
+
+/** The path chosen in a Save dialog for a PDF file (null when cancelled). */
+export async function chooseSavePdf(suggested, label) {
+  if (!desktop) return null;
+  const { dialog } = await api();
+  const path = await dialog.save({ defaultPath: suggested, filters: [{ name: label, extensions: ['pdf'] }] });
+  return path && !/\.pdf$/i.test(path) ? `${path}.pdf` : path;
+}
 
 /** The dialog filters in the UI language (labels from the caller). */
 const dialogFilters = (labels, only) => OPEN_FILTERS.filter((f) => !only || f.id === only || f.id === 'all').map((f) => ({ name: labels[f.id] ?? f.id, extensions: f.ext }));
@@ -314,3 +324,33 @@ export async function clipboardWrite(text, html) {
 }
 
 export const clipboardRead = () => navigator.clipboard.readText();
+
+// ───────────────────────── menus as a window of their own (ui/menu.js, menuwindow.js)
+
+/** Windows desktop: menus open in a transparent window over the screen, so they can reach past the app's window. */
+export const menuWindows = desktop && /Windows/i.test(globalThis.navigator?.userAgent ?? '') && !globalThis.window?.__MYSVGEDITOR_VIEW__?.startsWith?.('menu');
+export const openMenuWindow = (owner, json) => invoke('open_menu_window', { owner, json });
+export const prepareMenuWindow = (owner) => invoke('prepare_menu_window', { owner }).catch(() => {});
+export const hideMenuWindow = () => invoke('hide_menu_window').catch(() => {});
+export const showMenuWindow = () => invoke('show_menu_window').catch(() => {});
+export const takeMenuPayload = () => invoke('take_menu_payload');
+
+/** This window: its label and its inner top left corner on the screen (logical pixels). */
+export async function windowOrigin() {
+  const { win } = await api();
+  const current = win.getCurrentWindow();
+  const [position, scale] = await Promise.all([current.innerPosition(), current.scaleFactor()]);
+  return { label: current.label, x: position.x / scale, y: position.y / scale };
+}
+
+/** Sends an event to one window (the menu window answering its owner). */
+export async function emitTo(label, name, payload) {
+  const { emitTo: send } = await import('@tauri-apps/api/event');
+  return send(label, name, payload);
+}
+
+/** Listens to an event sent to this window. */
+export async function listenHere(name, handler) {
+  const { win } = await api();
+  return win.getCurrentWindow().listen(name, (event) => handler(event.payload));
+}

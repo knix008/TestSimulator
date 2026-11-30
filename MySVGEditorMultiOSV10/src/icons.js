@@ -352,6 +352,10 @@ const base = {
   animConfetti: '<path d="M4 5l2 2M17 3.5l-1.5 2.5M10 9.5l1 2.5M18.5 13.5l2.5 1M4.5 16l1.5-2.5M13 19.5l2.5-.5M7.5 21l-1-1.5"/><rect x="12.5" y="6.5" width="2.5" height="2.5" rx="0.5" transform="rotate(25 13.75 7.75)"/><circle cx="20" cy="8.5" r="1" fill="currentColor"/><circle cx="8" cy="12" r="1" fill="currentColor"/><circle cx="18" cy="20" r="1" fill="currentColor"/>',
   animNodes: '<circle cx="12" cy="12" r="2.5"/><circle cx="4.5" cy="5" r="1.8"/><circle cx="19.5" cy="5" r="1.8"/><circle cx="4.5" cy="19" r="1.8"/><circle cx="19.5" cy="19" r="1.8"/><path d="M10.2 10.3L5.8 6.3M13.8 10.3l4.4-4M10.2 13.7l-4.4 4M13.8 13.7l4.4 4M6.3 5h11.4"/>',
   animRibbons: '<path d="M3 14c4-8 8 4 12-4 2-4 4-4 6-5"/><path d="M3 19c4-8 8 4 12-4 2-4 4-4 6-5" opacity="0.6"/>',
+  animBezier: '<path d="M4 18C8 4 16 20 20 6"/><path d="M4 18l4-9M20 6l-3 8" opacity="0.6"/><rect x="2.5" y="16.5" width="3" height="3"/><rect x="18.5" y="4.5" width="3" height="3"/>',
+  animShapes: '<path d="M7 3l4 7H3z"/><rect x="13" y="4" width="7" height="7" rx="1"/><circle cx="8" cy="17" r="3.5"/><path d="M16.5 13l3.5 2v4l-3.5 2-3.5-2v-4z"/>',
+  animMesh: '<path d="M3 5l7-2 8 3 3 7-4 8-8-1-5-6z"/><path d="M10 3l1 8 7-5M11 11l10 2M11 11l6 10M11 11l-2 9M11 11l-8 3M3 5l8 6"/>',
+  animSelection: '<rect x="4" y="5" width="16" height="14" stroke-dasharray="2.5 2"/><rect x="2.5" y="3.5" width="3" height="3"/><rect x="18.5" y="3.5" width="3" height="3"/><rect x="2.5" y="17.5" width="3" height="3"/><rect x="18.5" y="17.5" width="3" height="3"/>',
 };
 
 /** The icon for a moving background kind (`aurora` → `animAurora`). */

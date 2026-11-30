@@ -1,7 +1,7 @@
 // Start page: shown when the app starts (if enabled) and from the Home button. A moving
 // background behind a board of translucent cards that can be moved and resized — the same
 // board as MyUMLMaker: what to do (launcher tiles, recent files and folders), what to start
-// from (templates, sample documents) and how it looks (theme, moving background).
+// from (templates, sample documents) and the moving background. The program card on top stays put.
 // ui/startboard.js places the cards.
 import appIcon from '../../assets/icon-256.png';
 import { escapeHtml } from './dom.js';
@@ -12,7 +12,6 @@ import { SAMPLE_GROUPS, SAMPLES } from '../domain/samples.js';
 import { ANIMATION_KINDS } from './background.js';
 import { baseName, kindOf, KINDS } from '../domain/doctypes.js';
 import { ANIMATION_INTERVALS } from '../domain/settings.js';
-import { DARK_THEMES, LIGHT_THEMES } from '../themes.js';
 import { switchFlag } from '../flags.js';
 
 const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
@@ -21,12 +20,12 @@ const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20
 export const intervalLabel = (seconds) => (!seconds ? t('start.never') : seconds < 60 ? t('start.everySeconds', { n: seconds }) : t('start.everyMinutes', { n: seconds / 60 }));
 
 /** One card: its handle and title (none on a bare card), its body and its resize corner. */
-function card(id, glyph, title, body, { extra = '', bare = false, classes = '' } = {}) {
+function card(id, glyph, title, body, { extra = '', bare = false, classes = '', fixed = false } = {}) {
   const handle = `<button type="button" class="card-handle" data-card-handle="${id}" title="${escapeHtml(t('start.moveCard'))}" aria-label="${escapeHtml(t('start.moveCard'))}">${icon('menu')}</button>`;
   return `<section class="start-card start-card-${id} ${id} ${classes} ${bare ? 'bare' : ''}" data-card="${id}" ${title ? `aria-label="${escapeHtml(title)}"` : ''}>
-    ${bare ? `<span class="card-handle-float">${handle}</span>` : `<h2>${handle}${icon(glyph)}<span class="start-card-title">${escapeHtml(title)}</span><span class="grow"></span>${extra}</h2>`}
+    ${bare ? (fixed ? '' : `<span class="card-handle-float">${handle}</span>`) : `<h2>${handle}${icon(glyph)}<span class="start-card-title">${escapeHtml(title)}</span><span class="grow"></span>${extra}</h2>`}
     <div class="card-body">${body}</div>
-    <span class="card-resize" data-card-resize="${id}" title="${escapeHtml(t('start.resizeCard'))}">${GRIP}</span>
+    ${fixed ? '' : `<span class="card-resize" data-card-resize="${id}" title="${escapeHtml(t('start.resizeCard'))}">${GRIP}</span>`}
   </section>`;
 }
 
@@ -40,7 +39,7 @@ function actionsBody(L) {
     ['paste-new', 'paste', t('action.pasteNew'), t('start.tipPasteNew')],
     ['open-folder-explorer', 'explorer', t('action.openFolder'), t('start.tipOpenFolder')],
     ['guide', 'userGuide', t('action.userGuide'), t('tip.userGuide')],
-    ['theme-settings', 'palette', t('start.themeSettings'), t('start.tipTheme')],
+    ['shortcuts', 'keyboard', t('action.shortcuts'), t('start.tipShortcuts')],
     ['language', 'globe', L === 'ko' ? 'English' : '한국어', t('start.tipLanguage'), { flag: switchFlag(L) }],
     ['settings', 'gear', t('action.settings'), t('start.tipSettings')],
     ['start-settings', 'home', t('start.settings'), t('start.tipStartSettings')],
@@ -83,13 +82,6 @@ function samplesBody(L) {
   }).join('')}</div>`;
 }
 
-function themeBody(settings, L) {
-  const themeTile = (theme) => `<button type="button" role="radio" aria-checked="${settings.theme === theme.id}" class="bg-tile st-theme-tile ${settings.theme === theme.id ? 'on' : ''}" data-start="pick-theme" data-value="${theme.id}" title="${escapeHtml(theme.name[L])}">
-    <span class="st-theme-chip" aria-hidden="true" style="background:${theme.swatch[0]};border-color:${theme.swatch[2]}"><i style="background:${theme.swatch[1]}"></i><i style="background:${theme.swatch[2]}"></i></span><span>${escapeHtml(theme.name[L])}</span></button>`;
-  const group = (kind, glyph, label, themes) => `<section class="sample-group" data-theme-kind="${kind}"><h3>${icon(glyph)}<span>${escapeHtml(label)}</span><span class="sample-count">${themes.length}</span></h3><div class="bg-grid st-theme-tiles" role="radiogroup" aria-label="${escapeHtml(label)}">${themes.map(themeTile).join('')}</div></section>`;
-  return `<div class="sample-groups">${group('dark', 'moon', t('start.themeDark'), DARK_THEMES)}${group('light', 'sun', t('start.themeLight'), LIGHT_THEMES)}</div>`;
-}
-
 function backgroundBody(settings) {
   return `<div class="anim-chips bg-grid" role="radiogroup">${ANIMATION_KINDS.map((kind) => `<button class="anim-chip bg-tile ${settings.animation === kind && settings.backgroundKind === 'animated' ? 'active on' : ''}" data-start="animation" data-value="${kind}" role="radio" aria-checked="${settings.animation === kind}" title="${escapeHtml(t(`animation.${kind}`))}">${icon(animationIcon(kind))}<span>${escapeHtml(t(`animation.${kind}`))}</span></button>`).join('')}</div>
     <div class="start-controls">
@@ -122,12 +114,10 @@ export function startPageHtml(app) {
     </div>`;
   const templates = `<div class="template-grid">${TEMPLATES.map((tpl) => tile('template', tpl.icon, tpl[L][0], tpl[L][1], { value: tpl.id, cls: 'start-tile template-tile' })).join('')}</div>`;
   const cards = [
-    card('hero', '', '', hero, { bare: true, classes: 'start-hero' }),
     card('actions', 'launcher', t('start.actions'), actionsBody(L)),
     settings.startShowRecent === false ? '' : card('recent', 'recent', t('start.recentCard'), recentBody(app, settings)),
     card('templates', 'fileNew', t('start.new'), templates, { extra: `<span class="start-card-note">${TEMPLATES.length}</span>` }),
     settings.startShowSamples === false ? '' : card('samples', 'samples', t('start.samples'), samplesBody(L), { extra: `<span class="start-card-note">${SAMPLES.length}</span>` }),
-    card('theme', 'palette', t('start.theme'), themeBody(settings, L), { extra: `<button class="start-btn small" data-start="theme-settings" title="${escapeHtml(t('start.tipTheme'))}">${icon('gear')}<span>${escapeHtml(t('start.themeSettings'))}</span></button>` }),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', t('start.background'), backgroundBody(settings)),
   ];
   return `
@@ -140,6 +130,7 @@ export function startPageHtml(app) {
           <button class="start-btn" data-start="arrange" title="${escapeHtml(t('start.arrangeTip'))}">${icon('autoArrange')}<span>${escapeHtml(t('start.arrange'))}</span></button>
         </div>
         ${app.state.docs.length ? `<div class="start-banner">${icon('fileNew')}<span>${escapeHtml(t('start.openDocs', { n: app.state.docs.length }))}</span><button class="small-button" data-start="back" title="${escapeHtml(t('start.backTip'))}">${icon('edit')}<span>${escapeHtml(t('start.back'))}</span></button></div>` : ''}
+        <div class="start-hero-fixed">${card('hero', '', '', hero, { bare: true, fixed: true, classes: 'start-hero' })}</div>
         <div class="start-board">${cards.join('')}</div>
         <footer class="start-foot">
           ${icon('info')}<span class="grow">MySVGEditor v${escapeHtml(version)}</span>

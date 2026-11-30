@@ -2,6 +2,7 @@
 //   unit   node:test (matrices, paths, colours, history, settings, strings, icons, samples)
 //   rust   cargo test (files, explorer, window state)
 //   gui    a fresh web build in a headless Edge / Chrome, driven with real mouse and keys
+//   desktop  (Windows) the built app: its windows, the printers, printing through WebView2 into PDF files
 //   npm test -- --only unit,gui      some of the stages
 //   npm test -- --shots              GUI screenshots in test-results/gui/
 import { spawn } from 'node:child_process';
@@ -11,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const onlyArg = process.argv.indexOf('--only');
-const only = onlyArg > 0 ? process.argv[onlyArg + 1].split(',') : ['unit', 'rust', 'gui'];
+const only = onlyArg > 0 ? process.argv[onlyArg + 1].split(',') : ['unit', 'rust', 'gui', 'desktop'];
 const shots = process.argv.includes('--shots');
 const C = { green: '\x1b[32m', red: '\x1b[31m', gray: '\x1b[90m', cyan: '\x1b[36m', bold: '\x1b[1m', reset: '\x1b[0m' };
 fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
@@ -62,6 +63,20 @@ if (only.includes('gui')) {
     if (!built.ok) return { ok: false, passed: 0, failed: 1, skipped: 0, failures: ['the web build failed'] };
     const { ok } = await run(process.execPath, [path.join('test', 'gui.mjs'), ...(shots ? ['--shots'] : [])]);
     const file = path.join(root, 'test-results', 'gui-headless-browser-.json');
+    const data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+    return { ok, passed: data?.passed ?? 0, failed: data?.failed ?? (ok ? 0 : 1), skipped: data?.skipped ?? 0, failures: data?.results.filter((r) => !r.ok).map((r) => `${r.name} — ${r.reason}`) ?? [] };
+  });
+}
+
+if (only.includes('desktop') && process.platform === 'win32') {
+  await stage('desktop (Windows app)', async () => {
+    const exe = process.env.MYSVGEDITOR_E2E_EXE || path.join(root, 'src-tauri', 'target', 'release', 'MySVGEditor.exe');
+    if (!fs.existsSync(exe)) {
+      const built = await run('npx', ['tauri', 'build', '--no-bundle'], { shell: true });
+      if (!built.ok) return { ok: false, passed: 0, failed: 1, skipped: 0, failures: ['the desktop build failed'] };
+    }
+    const { ok } = await run(process.execPath, [path.join('test', 'desktop.mjs')]);
+    const file = path.join(root, 'test-results', 'desktop-windows-app-.json');
     const data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
     return { ok, passed: data?.passed ?? 0, failed: data?.failed ?? (ok ? 0 : 1), skipped: data?.skipped ?? 0, failures: data?.results.filter((r) => !r.ok).map((r) => `${r.name} — ${r.reason}`) ?? [] };
   });

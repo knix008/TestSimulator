@@ -1,8 +1,9 @@
 // Moving backgrounds for the start page and (faintly) behind the views:
-// twenty of them (the list is ANIMATIONS in settings): aurora, waves, particles,
+// twenty-four of them (the list is ANIMATIONS in settings): aurora, waves, particles,
 // constellation, bubbles, a flowing grid, a drifting flowchart, a star field, rain,
 // snow, fireflies, ripples, code rain, hexagons, orbits, a lava lamp, a spiral
-// galaxy, confetti, a node network and ribbons. Colours follow the theme. The animation
+// galaxy, confetti, a node network, ribbons, Bézier curves with their handles, floating shapes,
+// a low-poly mesh and marching-ants selections. Colours follow the theme. The animation
 // pauses while the window is hidden; `frames` counts drawn frames (tests use it).
 import { ANIMATIONS } from '../domain/settings.js';
 
@@ -78,7 +79,7 @@ export class AnimatedBackground {
     const r = rand(this.kind.length * 9973 + 7);
     const count = {
       particles: 90, constellation: 70, bubbles: 40, flowchart: 30, starfield: 220, rain: 140, snow: 120, fireflies: 45,
-      ripples: 7, coderain: 34, orbits: 8, lava: 7, spiral: 160, confetti: 80, nodes: 28,
+      ripples: 7, coderain: 34, orbits: 8, lava: 7, spiral: 160, confetti: 80, nodes: 28, bezier: 9, shapes: 30, selection: 7,
     }[this.kind] ?? 0;
     this.items = Array.from({ length: count }, () => ({ x: r(), y: r(), z: r(), s: r(), v: r(), h: r() }));
   }
@@ -546,6 +547,122 @@ export class AnimatedBackground {
       c.fill();
       c.stroke();
     }
+  }
+
+  /** Bézier curves that slowly change shape, drawn as an editor shows them: anchors, handles and their lines. */
+  bezier(c, w, h, time, colors) {
+    const k = Math.min(w, h);
+    c.lineCap = 'round';
+    this.items.forEach((p, i) => {
+      const wob = (a, b) => Math.sin(time * (0.18 + p.v * 0.2) + a) * b;
+      const y0 = (0.12 + p.y * 0.76) * h;
+      const pts = [
+        { x: -0.05 * w, y: y0 + wob(p.h * 6, k * 0.08) },
+        { x: (0.2 + p.s * 0.15) * w, y: y0 + wob(1 + p.z * 5, k * 0.3) },
+        { x: (0.6 + p.x * 0.15) * w, y: y0 + wob(2 + p.h * 4, k * 0.3) },
+        { x: 1.05 * w, y: y0 + wob(3 + p.s * 3, k * 0.08) },
+      ];
+      c.lineWidth = Math.max(1.5, k / 300) * SIZE;
+      c.strokeStyle = rgba(i % 2 ? colors.accent : colors.text, 0.22);
+      c.beginPath();
+      c.moveTo(pts[0].x, pts[0].y);
+      c.bezierCurveTo(pts[1].x, pts[1].y, pts[2].x, pts[2].y, pts[3].x, pts[3].y);
+      c.stroke();
+      if (i % 2) return;
+      // The handles of the visible end points, and the anchors as small squares, the controls as dots.
+      c.lineWidth = Math.max(1, k / 900);
+      c.strokeStyle = rgba(colors.accent, 0.35);
+      c.beginPath();
+      c.moveTo(pts[0].x, pts[0].y); c.lineTo(pts[1].x, pts[1].y);
+      c.moveTo(pts[3].x, pts[3].y); c.lineTo(pts[2].x, pts[2].y);
+      c.stroke();
+      const s = Math.max(5, k / 110) * SIZE;
+      c.fillStyle = rgba(colors.accent, 0.45);
+      for (const q of [pts[1], pts[2]]) { c.beginPath(); c.arc(q.x, q.y, s * 0.45, 0, Math.PI * 2); c.fill(); }
+    });
+  }
+
+  /** Outlined triangles, squares, circles and hexagons drifting upwards and turning. */
+  shapes(c, w, h, time, colors) {
+    const k = Math.min(w, h);
+    c.lineJoin = 'round';
+    for (const p of this.items) {
+      const size = (0.02 + p.s * 0.05) * k * SIZE;
+      const x = ((p.x + Math.sin(time * 0.1 + p.h * 7) * 0.03) % 1) * w;
+      const y = ((((p.y - time * 0.012 * (0.4 + p.v)) % 1) + 1) % 1) * (h + size * 4) - size * 2;
+      const turn = time * (0.2 + p.v * 0.4) * (p.h > 0.5 ? 1 : -1) + p.z * 6;
+      const sides = [3, 4, 6, 0][Math.floor(p.h * 4) % 4];
+      c.save();
+      c.translate(x, y);
+      c.rotate(turn);
+      c.beginPath();
+      if (!sides) c.arc(0, 0, size, 0, Math.PI * 2);
+      else for (let i = 0; i <= sides; i++) { const a = (i / sides) * Math.PI * 2; c[i ? 'lineTo' : 'moveTo'](Math.cos(a) * size, Math.sin(a) * size); }
+      c.lineWidth = Math.max(1.2, k / 500) * SIZE;
+      c.strokeStyle = rgba(p.z > 0.5 ? colors.accent : colors.text, 0.3);
+      c.fillStyle = rgba(colors.accent, 0.05 + p.z * 0.06);
+      c.fill();
+      c.stroke();
+      c.restore();
+    }
+  }
+
+  /** A low-poly mesh: triangles whose corners breathe, shaded by their height. */
+  mesh(c, w, h, time, colors) {
+    const cols = 9;
+    const rows = 6;
+    const pt = (i, j) => {
+      const seed = (i * 7.31 + j * 3.17) % 1;
+      return {
+        x: (i / cols) * w + (i > 0 && i < cols ? Math.sin(time * 0.3 + seed * 20) * (w / cols) * 0.25 : 0),
+        y: (j / rows) * h + (j > 0 && j < rows ? Math.cos(time * 0.27 + seed * 17) * (h / rows) * 0.25 : 0),
+        v: 0.5 + 0.5 * Math.sin(time * 0.4 + i * 0.7 + j * 1.1),
+      };
+    };
+    const grid = [];
+    for (let i = 0; i <= cols; i++) { grid.push([]); for (let j = 0; j <= rows; j++) grid[i].push(pt(i, j)); }
+    c.lineWidth = Math.max(1, Math.min(w, h) / 900);
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const a = grid[i][j]; const b = grid[i + 1][j]; const d = grid[i][j + 1]; const e = grid[i + 1][j + 1];
+        for (const [p, q, r] of (i + j) % 2 ? [[a, b, e], [a, e, d]] : [[a, b, d], [b, e, d]]) {
+          c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.lineTo(r.x, r.y); c.closePath();
+          c.fillStyle = rgba(colors.accent, 0.03 + ((p.v + q.v + r.v) / 3) * 0.12);
+          c.fill();
+          c.strokeStyle = rgba(colors.text, 0.08);
+          c.stroke();
+        }
+      }
+    }
+  }
+
+  /** Selections: dashed "marching ants" around shapes, with corner handles, as in the editor. */
+  selection(c, w, h, time, colors) {
+    const k = Math.min(w, h);
+    this.items.forEach((p) => {
+      const bw = (0.1 + p.s * 0.18) * w;
+      const bh = (0.08 + p.z * 0.16) * h;
+      const x = (p.x * 0.9) * w + Math.sin(time * 0.12 + p.h * 5) * k * 0.03;
+      const y = (p.y * 0.85) * h + Math.cos(time * 0.1 + p.v * 5) * k * 0.03;
+      c.lineWidth = Math.max(1.2, k / 600) * SIZE;
+      c.strokeStyle = rgba(colors.accent, 0.4);
+      c.setLineDash([k / 90, k / 140]);
+      c.lineDashOffset = -time * k * 0.04 * (0.5 + p.v);
+      c.strokeRect(x, y, bw, bh);
+      c.setLineDash([]);
+      const s = Math.max(4, k / 140) * SIZE;
+      c.fillStyle = rgba(colors.bg, 0.9);
+      for (const [hx, hy] of [[x, y], [x + bw, y], [x, y + bh], [x + bw, y + bh], [x + bw / 2, y], [x + bw / 2, y + bh]]) {
+        c.fillRect(hx - s / 2, hy - s / 2, s, s);
+        c.strokeRect(hx - s / 2, hy - s / 2, s, s);
+      }
+      // A shape inside the selection.
+      c.beginPath();
+      if (p.h > 0.5) c.ellipse(x + bw / 2, y + bh / 2, bw * 0.36, bh * 0.36, 0, 0, Math.PI * 2);
+      else { c.moveTo(x + bw / 2, y + bh * 0.14); c.lineTo(x + bw * 0.86, y + bh * 0.86); c.lineTo(x + bw * 0.14, y + bh * 0.86); c.closePath(); }
+      c.fillStyle = rgba(colors.accent, 0.1);
+      c.fill();
+    });
   }
 
   /** Wide ribbons of light swaying across. */

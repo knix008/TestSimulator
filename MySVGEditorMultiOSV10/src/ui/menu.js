@@ -3,6 +3,7 @@
 // or 'sep'. Arrow keys move, Enter runs, Esc / a click outside closes.
 import { escapeHtml, keyLabel } from './dom.js';
 import { icon } from '../icons.js';
+import * as native from '../platform/native.js';
 
 let layer = null;
 let current = null; // { panels: [element], onClose, anchor }
@@ -94,7 +95,71 @@ function activate(item) {
   setTimeout(() => item.run?.(), 0);
 }
 
+// ───────────────────────── menus in a window of their own (Windows desktop)
+// The menu goes to the menu window (menuwindow.js) as data; it answers with menu-event:
+// choose (path), close, side (← →) or switch (another menu-bar menu under the pointer).
+
+let remote = null; // { seq, options, key }
+let remoteSeq = 0;
+const remoteItems = new Map(); // seq → Map(path → item): a choice can arrive after the close
+let listening = null;
+
+function serialize(items, prefix, map) {
+  return items.map((item, index) => {
+    if (item === 'sep') return 'sep';
+    const path = `${prefix}${index}`;
+    map.set(path, item);
+    return { path, label: item.label, icon: item.icon, flag: item.flag, key: item.key, checked: item.checked, disabled: item.disabled, danger: item.danger, tip: item.tip, items: item.items ? serialize(item.items, `${path}.`, map) : undefined };
+  });
+}
+
+function finishRemote() {
+  if (!remote) return;
+  const done = remote;
+  remote = null;
+  done.options.onClose?.();
+}
+
+function listenRemote() {
+  listening ??= native.listenHere('menu-event', (event) => {
+    const { seq, type } = event ?? {};
+    if (type === 'choose') {
+      const item = remoteItems.get(seq)?.get(event.path);
+      if (remote?.seq === seq) finishRemote();
+      setTimeout(() => item?.run?.(), 0);
+      return;
+    }
+    if (!remote || remote.seq !== seq) return;
+    if (type === 'close') finishRemote();
+    else if (type === 'side') remote.options.onSide?.(event.dir);
+    else if (type === 'switch') remote.options.onSwitch?.(event.key);
+  });
+  return listening;
+}
+
+async function showRemote(items, rect, options) {
+  finishRemote();
+  const seq = ++remoteSeq;
+  const map = new Map();
+  remoteItems.set(seq, map);
+  for (const old of remoteItems.keys()) if (old < seq - 4) remoteItems.delete(old);
+  remote = { seq, options, key: options.key ?? null };
+  const serial = serialize(items, '', map);
+  await listenRemote();
+  const origin = await native.windowOrigin();
+  const screen = (r) => ({ left: r.left + origin.x, top: r.top + origin.y, right: r.right + origin.x, bottom: r.bottom + origin.y, width: r.width, height: r.height });
+  // The menu-bar menus under the pointer switch the open menu (the menu window covers them).
+  const bar = options.key ? [...document.querySelectorAll('[data-menu]')].map((el) => ({ key: el.dataset.menu, rect: screen(el.getBoundingClientRect()) })) : [];
+  if (remote?.seq !== seq) return;
+  const payload = { seq, owner: origin.label, items: serial, anchor: screen(rect), key: options.key ?? null, header: options.header ?? null, focus: options.focus !== false, side: Boolean(options.onSide), bar };
+  native.openMenuWindow(origin.label, JSON.stringify(payload)).catch(() => finishRemote());
+}
+
+/** Whether menus here open in the menu window (the desktop app on Windows, not inside the menu window). */
+export const menusInWindow = () => native.menuWindows && !globalThis.window?.__MYSVGEDITOR_VIEW__;
+
 export function closeMenu() {
+  if (remote) { finishRemote(); native.hideMenuWindow(); }
   if (!current) return;
   const done = current;
   current = null;
@@ -106,8 +171,8 @@ export function closeMenu() {
   done.onClose?.();
 }
 
-export const menuOpen = () => Boolean(current);
-export const menuKey = () => current?.key ?? null;
+export const menuOpen = () => Boolean(current || remote);
+export const menuKey = () => current?.key ?? remote?.key ?? null;
 
 function onOutside(event) {
   if (!current) return;
@@ -152,19 +217,26 @@ function onKey(event) {
 
 /**
  * Opens a menu below (or beside) `anchor` (an element or a DOMRect / {left, top}).
- * options: key (which menu-bar menu), onClose, onSide(direction) for ← → between menu-bar menus, focus (first item).
+ * options: key (which menu-bar menu), onClose, onSide(direction) for ← → between menu-bar menus,
+ * onSwitch(key) for another menu-bar menu under the pointer (menu window), focus (first item), header.
  */
 export function showMenu(items, anchor, options = {}) {
-  closeMenu();
   const rect = anchor instanceof Element ? anchor.getBoundingClientRect()
     : anchor && 'width' in anchor ? anchor : { left: anchor.left, right: anchor.left, top: anchor.top, bottom: anchor.top, width: 0, height: 0 };
+  if (menusInWindow()) {
+    if (current) closeMenu();
+    showRemote(items, rect, options);
+    return null;
+  }
+  closeMenu();
   current = { panels: [], onClose: options.onClose, onSide: options.onSide, key: options.key ?? null, anchor };
   const panel = openPanel(items, rect, 0, false);
   if (options.header) panel.insertAdjacentHTML('afterbegin', `<div class="menu-header">${icon(options.header.icon)}<span>${escapeHtml(options.header.title)}</span></div>`);
   document.addEventListener('pointerdown', onOutside, true);
   document.addEventListener('keydown', onKey, true);
   window.addEventListener('blur', closeMenu);
-  window.addEventListener('resize', closeMenu);
+  // (The menu window is sized to the screen just before it draws a menu: that is no reason to close it.)
+  if (globalThis.window?.__MYSVGEDITOR_VIEW__ !== 'menu') window.addEventListener('resize', closeMenu);
   if (options.focus !== false) panel.querySelector('.menu-item:not(:disabled)')?.focus({ preventScroll: true });
   return panel;
 }

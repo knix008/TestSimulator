@@ -58,13 +58,17 @@ const count = (selector) => app(`return doc.svg.querySelectorAll(${JSON.stringif
 
 // ───────────────────────── start page
 
-check('start page shows the card board with 16 templates and 24 sample thumbnails', async () => {
+check('start page shows the card board with 20 templates and 32 sample thumbnails', async () => {
   await fresh();
   const info = await page.eval(`return { cards: [...document.querySelectorAll('.start-card')].map((c) => c.dataset.card), templates: document.querySelectorAll('[data-start="template"]').length, samples: document.querySelectorAll('.sample-thumb img').length, onStart: document.querySelector('#app').classList.contains('on-start') };`);
   expect(info.onStart, 'not on the start page');
   expect(['hero', 'actions', 'templates', 'samples'].every((id) => info.cards.includes(id)), `cards: ${info.cards}`);
-  expect(info.templates === 16, `templates ${info.templates}`);
-  expect(info.samples === 24, `sample thumbnails ${info.samples}`);
+  expect(info.templates === 20, `templates ${info.templates}`);
+  expect(info.samples === 32, `sample thumbnails ${info.samples}`);
+  const fixed = await page.eval(`const hero = document.querySelector('.start-card[data-card="hero"]'); const tops = [...document.querySelectorAll('.start-tools > *')].map((e) => Math.round(e.getBoundingClientRect().top)); return { inBoard: Boolean(hero.closest('.start-board')), handle: Boolean(hero.querySelector('[data-card-handle]')), resize: Boolean(hero.querySelector('[data-card-resize]')), theme: Boolean(document.querySelector('[data-card="theme"], [data-start="pick-theme"]')), tops };`);
+  expect(!fixed.inBoard && !fixed.handle && !fixed.resize, `program card can be moved or resized: ${JSON.stringify(fixed)}`);
+  expect(!fixed.theme, 'theme card still on the start page');
+  expect(new Set(fixed.tops).size === 1, `top row not aligned: ${fixed.tops}`);
   await shot('01-start');
 });
 
@@ -448,6 +452,229 @@ check('layout: the toolbar fits the window and no side panel scrolls sideways', 
   const info = await page.eval(`const tb = document.querySelector('.toolbar-inner'); const panels = [...document.querySelectorAll('.side-panel .panel-body')].map((b) => b.scrollWidth - b.clientWidth); return { tb: tb.scrollWidth - tb.clientWidth, panels };`);
   expect(info.tb <= 1, `toolbar overflows by ${info.tb}px`);
   expect(info.panels.every((d) => d <= 1), `panels overflow ${info.panels}`);
+});
+
+check('layout: the toolbox tops the left panel, the palette tops the right one; split buttons centre their icons', async () => {
+  const info = await page.eval(`const first = (sel) => document.querySelector(sel)?.firstElementChild?.id;
+    const off = [...document.querySelectorAll('.split-button > .tool-button')].map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector(':scope > .icon, :scope > svg').getBoundingClientRect(); return Math.max(Math.abs(i.left + i.width / 2 - r.left - r.width / 2), Math.abs(i.top + i.height / 2 - r.top - r.height / 2)); });
+    return { left: document.querySelector('#left-panel > .side-titlebar + #toolbox')?.id, right: document.querySelector('#right-panel > .side-titlebar + #palette-bar')?.id, titles: document.querySelectorAll('.side-titlebar [data-panel-collapse]').length, tools: document.querySelectorAll('#left-panel #toolbox [data-tool]').length, swatches: document.querySelectorAll('#right-panel #palette-bar [data-pal]').length, inCanvas: Boolean(document.querySelector('#editor-area #toolbox, #editor-area #palette-bar')), off };`);
+  expect(info.left === 'toolbox' && info.tools === 23 && info.titles === 2, `toolbox: ${JSON.stringify(info)}`);
+  expect(info.right === 'palette-bar' && info.swatches > 20, `palette: ${JSON.stringify(info)}`);
+  expect(!info.inCanvas, 'toolbox or palette still beside the canvas');
+  expect(info.off.length >= 4 && info.off.every((d) => d < 1), `split button icons off centre: ${info.off}`);
+});
+
+check('panels: the title bar buttons and each panel\'s own button fold and unfold the left, bottom and right panels', async () => {
+  const state = () => page.eval('const s = window.__mysvgeditor.settings(); return { left: s.leftOpen, right: s.rightOpen, bottom: s.bottomOpen };');
+  await app('app.updateSettings({ leftOpen: true, rightOpen: true, bottomOpen: true }); return true;');
+  const buttons = await page.eval('return [...document.querySelectorAll("#menubar .titlebar-panels [data-command]")].map((b) => b.dataset.command + ":" + b.classList.contains("active"));');
+  expect(buttons.join() === 'leftPanel:true,bottomPanel:true,rightPanel:true', `title bar buttons ${buttons}`);
+  for (const [command, key] of [['leftPanel', 'left'], ['bottomPanel', 'bottom'], ['rightPanel', 'right']]) {
+    await page.click(`#menubar [data-command="${command}"]`);
+    await wait(80);
+    expect((await state())[key] === false, `${command} did not fold`);
+    expect(!(await page.eval(`return document.querySelector('#menubar [data-command="${command}"]').classList.contains('active');`)), `${command} still shown active`);
+  }
+  // Folded, each keeps a strip with its unfold button.
+  for (const side of ['left', 'bottom', 'right']) {
+    await page.click(`[data-panel-expand="${side}"]`);
+    await wait(80);
+    expect((await state())[side] === true, `${side} did not unfold from its own button`);
+  }
+  for (const side of ['left', 'bottom', 'right']) {
+    await page.click(`[data-panel-collapse="${side}"]`);
+    await wait(80);
+    expect((await state())[side] === false, `${side} did not fold from its own button`);
+  }
+  await page.click('[data-panel-open="bottom:problems"]');
+  await wait(80);
+  expect((await page.eval('const s = window.__mysvgeditor.settings(); return s.bottomOpen && s.bottomTab === "problems";')), 'the folded bottom bar did not open its tab');
+  await app('app.updateSettings({ leftOpen: true, rightOpen: true, bottomOpen: false }); return true;');
+});
+
+check('print: the print window has a printer choice, page setup and a page preview that follows the paper', async () => {
+  await app('app.run("print"); return true;');
+  await page.waitFor('document.querySelector(".print-dialog .pw-sheet iframe")', 8000);
+  const sheet = () => page.eval('const s = document.querySelector(".print-dialog .pw-sheet"); return { w: parseFloat(s.style.width), h: parseFloat(s.style.height), n: document.querySelectorAll(".print-dialog .pw-sheet").length };');
+  const portrait = await sheet();
+  expect(Math.abs(portrait.w - 793.7) < 1 && Math.abs(portrait.h - 1122.5) < 1 && portrait.n === 1, `A4 portrait sheet ${JSON.stringify(portrait)}`);
+  const setup = await page.eval('return { printer: [...document.querySelectorAll(".print-dialog [data-print=printer] option")].map((o) => o.value), paper: document.querySelectorAll(".print-dialog [data-print=paper] option").length, margin: Boolean(document.querySelector(".print-dialog [data-print=margin]")), fit: Boolean(document.querySelector(".print-dialog [data-print=fit]")) };');
+  expect(setup.printer.includes('__dialog__') && setup.paper >= 8 && setup.margin && setup.fit, `setup ${JSON.stringify(setup)}`);
+  await page.click('.print-dialog [data-print-seg="landscape"] [data-seg="true"]');
+  await wait(600);
+  const landscape = await sheet();
+  expect(landscape.w > landscape.h, `landscape sheet ${JSON.stringify(landscape)}`);
+  await page.eval('const s = document.querySelector(".print-dialog [data-print=margin]"); s.value = "custom"; s.dispatchEvent(new Event("change", { bubbles: true })); return true;');
+  await wait(300);
+  expect((await page.eval('return document.querySelectorAll(".print-dialog .print-margins [data-print-num]").length;')) === 4, 'no custom margin fields');
+  await shot('11-print');
+  // Back to the defaults for the next runs.
+  await page.click('.print-dialog [data-print-seg="landscape"] [data-seg="false"]');
+  await page.eval('const s = document.querySelector(".print-dialog [data-print=margin]"); s.value = "normal"; s.dispatchEvent(new Event("change", { bubbles: true })); return true;');
+  await page.key('Escape');
+  await wait(150);
+  expect(!(await page.eval('return Boolean(document.querySelector(".print-dialog"));')), 'print window still open');
+});
+
+check('guide: contents are a list, the flags switch the language, pictures load and Print opens the print window', async () => {
+  await page.send('Page.navigate', { url: `${url}?view=guide` });
+  await page.waitFor('document.querySelector(".guide-toc-list li") && document.querySelector(".guide-frame")?.contentDocument?.querySelector("img")', 10000);
+  await wait(800);
+  const toc = await page.eval(`const items = [...document.querySelectorAll('.guide-toc-item')].map((b) => b.getBoundingClientRect()); const doc = document.querySelector('.guide-frame').contentDocument; const imgs = [...doc.images]; return { n: items.length, column: items.every((r, i) => !i || (r.top >= items[i - 1].bottom - 1 && Math.abs(r.width - items[0].width) < 1)), imgs: imgs.length, broken: imgs.filter((i) => i.complete && !i.naturalWidth).length, flags: document.querySelectorAll('.guide-flag svg.flag').length };`);
+  expect(toc.n >= 15 && toc.column, `contents not a vertical list: ${JSON.stringify(toc)}`);
+  expect(toc.imgs >= 10 && !toc.broken, `pictures ${JSON.stringify(toc)}`);
+  expect(toc.flags === 2, `flags ${toc.flags}`);
+  await shot('12-guide');
+  await page.click('.guide-flag[data-guide-lang="ko"]');
+  await page.waitFor('document.querySelector(".guide-frame")?.contentDocument?.querySelector("h1")?.textContent.includes("사용 설명서")', 5000);
+  await page.click('.guide-flag[data-guide-lang="en"]');
+  await page.waitFor('document.querySelector(".guide-frame")?.contentDocument?.querySelector("h1")?.textContent.includes("Guide")', 5000);
+  await page.click('[data-guide="print"]');
+  await page.waitFor('document.querySelectorAll(".print-dialog .pw-sheet").length > 3', 15000);
+  await page.key('Escape');
+  await wait(150);
+  await page.goto(url);
+});
+
+check('new tools: shapes, arc, table, connector (follows its objects) and paint bucket', async () => {
+  await newDoc();
+  await app('app.updateSettings({ toolOptions: { ...app.settings().toolOptions, shape: { kind: "heart" } } }); return true;');
+  await tool('shape');
+  let a = await at(20, 20); let b = await at(120, 100);
+  await drag(a.x, a.y, b.x, b.y);
+  const heart = await app('const p = doc.svg.querySelector("[data-msv-shape]"); if (!p) return null; const b = p.getBBox(); return { kind: p.dataset.msvShape, w: b.width, h: b.height };');
+  expect(heart?.kind === 'heart' && Math.abs(heart.w - 100) < 3 && Math.abs(heart.h - 80) < 3, `shape ${JSON.stringify(heart)}`);
+  await tool('arc');
+  a = await at(150, 20); b = await at(230, 100);
+  await drag(a.x, a.y, b.x, b.y);
+  expect(await app('return [...doc.svg.querySelectorAll("path")].some((p) => !p.dataset.msvShape && /A/.test(p.getAttribute("d")));'), 'no arc path');
+  await tool('table');
+  a = await at(250, 20); b = await at(370, 110);
+  await drag(a.x, a.y, b.x, b.y);
+  const table = await app('const g = doc.svg.querySelector("[data-msv-table]"); return g && { rect: Boolean(g.querySelector("rect")), lines: (g.querySelector("path").getAttribute("d").match(/M/g) ?? []).length };');
+  expect(table?.rect && table.lines === 6, `table ${JSON.stringify(table)}`);
+  // Two rectangles joined by a connector; moving one moves the connector's end.
+  await tool('rect');
+  a = await at(30, 180); b = await at(90, 240); await drag(a.x, a.y, b.x, b.y);
+  a = await at(280, 190); b = await at(360, 260); await drag(a.x, a.y, b.x, b.y);
+  await tool('connector');
+  a = await at(60, 210); b = await at(320, 225);
+  await drag(a.x, a.y, b.x, b.y, { steps: 12 });
+  const link = await app('const c = doc.svg.querySelector("[data-msv-connector]"); return c && { from: c.dataset.msvFrom, to: c.dataset.msvTo, d: c.getAttribute("d"), marker: c.getAttribute("marker-end") || c.style.markerEnd };');
+  expect(link?.from && link.to && link.from !== link.to && link.marker, `connector ${JSON.stringify(link)}`);
+  await tool('select');
+  await app(`const el = doc.svg.querySelector('[id="${link.to}"]'); app.select([el]); return true;`);
+  await page.key('ArrowDown', { shift: true });
+  await page.key('ArrowDown', { shift: true });
+  const moved = await app('return doc.svg.querySelector("[data-msv-connector]").getAttribute("d");');
+  expect(moved !== link.d, 'the connector did not follow the moved object');
+  // The bucket paints what it is clicked on with the current fill.
+  await app('app.updateSettings({ defaultFill: "#ff00aa" }); return true;');
+  await tool('bucket');
+  const p = await at(60, 210);
+  await page.mouse(p.x, p.y);
+  const fill = await app(`return doc.svg.querySelector('[id="${link.from}"]').getAttribute('fill') || doc.svg.querySelector('[id="${link.from}"]').style.fill;`);
+  expect(/ff00aa|255, 0, 170/i.test(fill), `bucket fill ${fill}`);
+  await tool('select');
+  await shot('13-new-tools');
+});
+
+check('samples: a click picks the single element inside groups (Ctrl+click: the group)', async () => {
+  await app('await app.openSample("nightCity"); app.canvas().fitPage(); return true;');
+  await wait(400);
+  await tool('select');
+  // A tower inside the "towers" group (on its left strip, where no window lies over it).
+  const target = await app('const r = doc.svg.querySelectorAll("#towers rect")[3]; const b = r.getBoundingClientRect(); return { x: b.left + 3, y: b.top + b.height * 0.3 };');
+  await page.mouse(target.x, target.y);
+  const one = await app('const s = app.selection(); return s.length === 1 && { tag: s[0].localName, parent: s[0].parentElement.id };');
+  expect(one?.tag === 'rect' && one.parent === 'towers', `click picked ${JSON.stringify(one)}`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: target.x, y: target.y, button: 'left', clickCount: 1, modifiers: 2 });
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: target.x, y: target.y, button: 'left', clickCount: 1, modifiers: 2 });
+  await wait(60);
+  const group = await app('const s = app.selection(); return s.length === 1 && s[0].id;');
+  expect(group === 'towers', `Ctrl+click picked ${group}`);
+});
+
+check('palette: the + takes any colour, applies it and keeps it at the front', async () => {
+  await newDoc();
+  await tool('rect');
+  const a = await at(40, 40); const b = await at(140, 120);
+  await drag(a.x, a.y, b.x, b.y);
+  await page.eval('const i = document.querySelector("[data-pal-picker]"); i.value = "#123abc"; i.dispatchEvent(new Event("change", { bubbles: true })); return true;');
+  await wait(100);
+  const info = await app('const r = doc.svg.querySelector("rect"); return { fill: r.getAttribute("fill") || r.style.fill, first: document.querySelector("#palette-bar .pal.own")?.dataset.pal, swatches: app.settings().swatches };');
+  expect(/123abc|18, 58, 188/i.test(info.fill), `fill ${info.fill}`);
+  expect(info.first === '#123abc' && info.swatches[0] === '#123abc', `kept ${JSON.stringify(info)}`);
+});
+
+check('panels: the dividers under the toolbox and the palette resize them and are remembered', async () => {
+  for (const [which, sel, key] of [['toolbox', '#toolbox', 'toolboxHeight'], ['palette', '#palette-bar', 'paletteHeight']]) {
+    const r = await page.eval(`const s = document.querySelector('[data-side-split="${which}"]').getBoundingClientRect(); return { x: s.left + s.width / 2, y: s.top + s.height / 2, h: document.querySelector('${sel}').getBoundingClientRect().height };`);
+    await drag(r.x, r.y, r.x, r.y + 40);
+    const after = await page.eval(`return { h: document.querySelector('${sel}').getBoundingClientRect().height, saved: window.__mysvgeditor.settings().${key} };`);
+    expect(Math.abs(after.h - (r.h + 40)) < 3 && Math.abs(after.saved - after.h) < 2, `${which}: ${r.h} → ${JSON.stringify(after)}`);
+    await page.eval(`document.querySelector('[data-side-split="${which}"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return true;`);
+    expect((await page.eval(`return window.__mysvgeditor.settings().${key};`)) === 0, `${which}: double click did not reset`);
+  }
+});
+
+check('menus: every menu-bar menu is at most 18 rows and opens below its name', async () => {
+  const names = await page.eval('return [...document.querySelectorAll("#menubar [data-menu]")].map((b) => b.dataset.menu);');
+  for (const name of names) {
+    await page.click(`#menubar [data-menu="${name}"]`);
+    await wait(80);
+    const m = await page.eval(`const panel = document.querySelector('.menu-layer .popup-menu'); const bar = document.querySelector('#menubar [data-menu="${name}"]').getBoundingClientRect(); const r = panel.getBoundingClientRect(); return { rows: panel.querySelectorAll('.menu-item').length, top: r.top, barBottom: bar.bottom };`);
+    expect(m.rows <= 18, `${name}: ${m.rows} rows`);
+    expect(m.top >= m.barBottom - 1, `${name} covers its own name (${m.top} < ${m.barBottom})`);
+    await page.key('Escape');
+    await wait(50);
+  }
+});
+
+check('rulers: the pointer\'s place is a red line on both rulers', async () => {
+  await newDoc();
+  const p = await at(120, 90);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y, button: 'none' });
+  await wait(100);
+  const red = await page.eval(`const c = window.__mysvgeditor.canvas(); const dpr = devicePixelRatio || 1;
+    const pick = (cv, x, y) => { const r = cv.getBoundingClientRect(); const d = cv.getContext('2d').getImageData(Math.round((x - r.left) * dpr), Math.round((y - r.top) * dpr), 1, 1).data; return [d[0], d[1], d[2]]; };
+    const top = c.rulerTop.getBoundingClientRect(); const left = c.rulerLeft.getBoundingClientRect();
+    return { top: pick(c.rulerTop, ${p.x}, top.top + 12), left: pick(c.rulerLeft, left.left + 12, ${p.y}) };`);
+  const isRed = ([r, g, b]) => r > 180 && g < 90 && b < 90;
+  expect(isRed(red.top) && isRed(red.left), `ruler colours at the pointer ${JSON.stringify(red)}`);
+});
+
+check('numbers: every number field is − value + with the value centred; every slider has − and + at its ends', async () => {
+  await app('app.run("settings"); return true;');
+  await page.waitFor('document.querySelector(".settings-dialog")');
+  const tabs = await page.eval('return [...document.querySelectorAll(".settings-dialog [data-settings-tab]")].map((b) => b.dataset.settingsTab);');
+  const bad = [];
+  let numbers = 0;
+  let ranges = 0;
+  for (const tab of tabs) {
+    await page.click(`.settings-dialog [data-settings-tab="${tab}"]`);
+    await wait(120);
+    const r = await page.eval(`const box = document.querySelector('.settings-dialog'); const bad = [];
+      const nums = [...box.querySelectorAll('input[type="number"], input.stepper-value')];
+      for (const n of nums) { const s = n.closest('.stepper'); const kids = s ? [...s.children] : []; if (!s || !kids[0]?.matches('button') || !kids[kids.length - 1]?.matches('button') || getComputedStyle(n).textAlign !== 'center') bad.push('number ' + (n.dataset.setting ?? n.outerHTML.slice(0, 60))); }
+      const rs = [...box.querySelectorAll('input[type="range"]')];
+      for (const g of rs) { const w = g.closest('.range-stepper'); if (!w || !w.firstElementChild.matches('[data-auto-step="-1"]') || !w.lastElementChild.matches('[data-auto-step="1"]')) bad.push('range ' + g.dataset.setting); }
+      return { bad, numbers: nums.length, ranges: rs.length };`);
+    bad.push(...r.bad.map((b) => `${tab}: ${b}`));
+    numbers += r.numbers;
+    ranges += r.ranges;
+  }
+  expect(!bad.length, bad.slice(0, 4).join(' | '));
+  expect(numbers >= 8 && ranges >= 2, `found ${numbers} number fields and ${ranges} sliders`);
+  // The slider's + steps the setting.
+  const before = await page.eval('return window.__mysvgeditor.settings().animationSpeed;');
+  await page.click('.settings-dialog .range-stepper:has([data-setting="animationSpeed"]) [data-auto-step="1"]');
+  await wait(100);
+  const after = await page.eval('return window.__mysvgeditor.settings().animationSpeed;');
+  expect(after === Math.min(300, before + 10), `speed ${before} → ${after}`);
+  await app(`app.updateSettings({ animationSpeed: ${before} }); return true;`);
+  await page.key('Escape');
+  await wait(100);
 });
 
 check('no errors in the console', async () => {

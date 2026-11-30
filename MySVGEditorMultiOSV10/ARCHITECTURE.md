@@ -55,7 +55,7 @@ and handles, the hover outline, snap lines, what the tool draws), snapping (to g
 object edges and centres, nodes), zoom and pan, guides dragged from the rulers, and hit testing
 (`document.elementsFromPoint`, then up to the child of the current layer or entered group).
 
-`editor/tools.js` defines the 18 tools as plain objects (`down / drag / up / move / dblclick /
+`editor/tools.js` defines the 23 tools as plain objects (`down / drag / up / move / dblclick /
 keyDown / overlay / cancel`). They never touch the app directly: they call `canvas.hooks`
 (new element with the default style, tool options, text editing, transform preferences) and end
 each change with `canvas.changed(label)`, which becomes one undo step.
@@ -103,4 +103,39 @@ with `CompressionStream`, its alpha as a soft mask, in a hand-written one-page P
   mouse and key input — drawing with the tools, selecting, moving, resizing, grouping, aligning,
   boolean operations, node editing, properties, layers, symbols, the source panel, export,
   dialogs, themes, language and layout rules.
-- `npm test` runs all three and prints one summary table (`scripts/test.mjs`).
+- `test/desktop.mjs` (Windows): the built exe with a throw-away WebView2 profile — its windows, the
+  printer list, and printing through the real WebView2 print settings into PDF files (the
+  `__MYSVGEDITOR_PRINT_TO__` hook) for A4, Letter landscape and the multi-page guide.
+- `npm test` runs all four and prints one summary table (`scripts/test.mjs`).
+
+## Printing
+
+`ui/printwindow.js` is the print window (a window of its own on the desktop). Content is a drawing
+(svg sized in mm: fit, actual size or a scale) or a document (the guide, zoomed by the scale). The
+preview measures the content once in a hidden frame as wide as the printable area and draws every
+page as its own sheet. Print mounts the job in a shadow root (`#print-job`) that print media alone
+shows, with an `@page` rule, then calls `print_direct` (`src-tauri/src/printing.rs`: WebView2
+`ICoreWebView2_16::Print` with printer, paper, margins, copies, duplex, colour, page ranges).
+File printers (port FILE:/PORTPROMPT:) save a PDF instead; without printers (macOS, Linux, web) the
+system dialog opens with the same page rule.
+
+## Number fields
+
+`ui/numeric.js` watches every window: a plain number field becomes − value (unit) +, a slider gets −
+and + at its ends; the buttons send the input and change events typing would.
+
+## Shapes, connectors and menus
+
+- `editor/shapes.js` (pure): the 18 ready-made shapes as path data inside any box (their previews
+  are the same data), arcs (pie / chord / arc), table grids, and connector geometry.
+- `editor/connectors.js`: a connector is a path with `data-msv-connector` (style) and
+  `data-msv-from` / `data-msv-to` (ids). `commit()` calls `updateConnectors` before every history
+  step, so connectors follow the objects they join.
+- Selection inside groups: `Canvas.deepPick(modifier)` — the setting `selectInGroups` (on by
+  default) flipped by Ctrl; band selection takes the leaves of groups in that mode.
+- Menus on the Windows desktop: `ui/menu.js` sends the menu as data to one pooled, transparent,
+  always-on-top window over the work area of the owner's monitor (`open_menu_window`, `menuwindow.js`),
+  which draws it with the same in-page menu code and answers with `menu-event` (choose / close /
+  side / switch). That window must ignore its own resize (it is sized just before a menu is drawn).
+- Installed fonts come from Rust (`system_fonts`, fontdb) on the desktop — `queryLocalFonts` would
+  show a permission prompt at every start; a browser uses it only when it was granted already.

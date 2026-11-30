@@ -160,7 +160,9 @@ test('settings: broken values fall back, tool options are complete', () => {
   assert.equal(s.toolOptions.star.corners, 3);
   assert.deepEqual(s.swatches, ['#123456']);
   assert.equal(normalizeSettings(null).tool, 'select');
-  assert.equal(TOOL_IDS.length, 18);
+  assert.equal(TOOL_IDS.length, 23);
+  assert.equal(normalizeSettings({ toolOptions: { shape: { kind: "nope" }, table: { rows: 999 } } }).toolOptions.shape.kind, "triangle");
+  assert.equal(normalizeSettings({ toolOptions: { table: { rows: 999 } } }).toolOptions.table.rows, 50);
 });
 
 test('documents: kinds, names and templates', () => {
@@ -171,6 +173,6 @@ test('documents: kinds, names and templates', () => {
   assert.equal(untitledName(['Untitled-1.svg']), 'Untitled-2.svg');
   assert.equal(withExt('logo.png', 'svg'), 'logo.svg');
   assert.equal(defaultExt('svgz'), 'svgz');
-  assert.equal(TEMPLATES.length, 16);
+  assert.equal(TEMPLATES.length, 20);
   assert.ok(TEMPLATES.every((t) => t.width > 0 && t.height > 0 && t.ko[0] && t.en[0]));
 });

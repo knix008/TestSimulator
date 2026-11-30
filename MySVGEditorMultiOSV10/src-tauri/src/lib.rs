@@ -1,5 +1,7 @@
 pub mod explorer;
 pub mod files;
+pub mod fonts;
+pub mod printing;
 pub mod window_state;
 
 use serde::Serialize;
@@ -200,6 +202,30 @@ async fn file_hashes(path: PathBuf) -> Result<explorer::Hashes, String> {
     blocking(move || explorer::hashes(&path)).await
 }
 
+/// The system's print dialog for the calling window (the print window, where direct printing is not available).
+#[tauri::command]
+fn print_window(window: WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|error| error.to_string())
+}
+
+/// The printers of this computer (none: the print window uses the system dialog).
+#[tauri::command]
+fn list_printers() -> printing::PrinterList {
+    printing::printers()
+}
+
+/// Prints the calling window's print view straight to a printer, with no dialog.
+#[tauri::command]
+async fn print_direct(window: WebviewWindow, job: printing::PrintJob) -> Result<(), String> {
+    printing::print(&window, job).await
+}
+
+/// The same pages as a PDF file (printers that write a file; the tests check pages on no paper).
+#[tauri::command]
+async fn print_pages_to_pdf(window: WebviewWindow, job: printing::PrintJob, path: String) -> Result<(), String> {
+    printing::print_to_pdf(&window, job, path).await
+}
+
 #[tauri::command]
 fn set_always_on_top(window: WebviewWindow, on: bool) -> Result<(), String> {
     window.set_always_on_top(on).map_err(|e| e.to_string())
@@ -368,6 +394,112 @@ fn fit_dialog_window(app: AppHandle, window: WebviewWindow, owner: String, width
     Ok(())
 }
 
+/// The font families installed on this computer (the font lists), read here so the page never has to
+/// ask the user for access to the local fonts (queryLocalFonts shows a permission prompt each run).
+#[tauri::command]
+async fn system_fonts() -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(fonts::system_families).await.unwrap_or_default()
+}
+
+/// The menu waiting for the menu window: what to draw (JSON from the owner) and where the window is.
+static MENU_PAYLOAD: Mutex<Option<MenuPayload>> = Mutex::new(None);
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MenuPayload {
+    json: String,
+    /// The menu window's top left corner on the screen (logical pixels).
+    x: f64,
+    y: f64,
+}
+
+/// The work area (logical x, y, width, height) of the monitor `owner` is on.
+fn work_area_of(owner: &WebviewWindow) -> Option<(f64, f64, f64, f64)> {
+    let monitor = owner.current_monitor().ok().flatten()?;
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    Some((f64::from(area.position.x) / scale, f64::from(area.position.y) / scale, f64::from(area.size.width) / scale, f64::from(area.size.height) / scale))
+}
+
+fn menu_builder<'a>(app: &'a AppHandle, owner: &WebviewWindow, area: (f64, f64, f64, f64)) -> Result<WebviewWindowBuilder<'a, tauri::Wry, AppHandle>, String> {
+    let builder = WebviewWindowBuilder::new(app, "menu", WebviewUrl::default())
+        .title("MySVGEditor menu")
+        .decorations(false)
+        .shadow(false)
+        .transparent(true)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .focused(false)
+        .visible(false)
+        .position(area.0, area.1)
+        .inner_size(area.2, area.3)
+        .parent(owner)
+        .map_err(|error| error.to_string())?
+        .initialization_script("window.__MYSVGEDITOR_VIEW__ = 'menu';");
+    Ok(builder)
+}
+
+/// Menus as a window of their own (ui/menuwindow.js), so a menu and its submenus can reach past the
+/// app's window: a transparent window over the work area of the owner's monitor draws the panels.
+/// `json` is the menu; the window takes it with take_menu_payload, draws it and shows itself.
+/// Async: windows made from sync commands deadlock on Windows.
+#[tauri::command]
+async fn open_menu_window(app: AppHandle, owner: String, json: String) -> Result<(), String> {
+    let owner = app.get_webview_window(&owner).or_else(|| app.get_webview_window("main")).ok_or("no owner window")?;
+    let area = work_area_of(&owner).unwrap_or((0.0, 0.0, 1280.0, 800.0));
+    *MENU_PAYLOAD.lock().unwrap_or_else(|p| p.into_inner()) = Some(MenuPayload { json, x: area.0, y: area.1 });
+    if let Some(window) = app.get_webview_window("menu") {
+        // Moved and sized only when the owner went to another monitor (the page keeps its menu either way).
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let same = match (window.outer_position(), window.inner_size()) {
+            (Ok(p), Ok(s)) => (f64::from(p.x) / scale - area.0).abs() < 1.0 && (f64::from(p.y) / scale - area.1).abs() < 1.0 && (f64::from(s.width) / scale - area.2).abs() < 1.0 && (f64::from(s.height) / scale - area.3).abs() < 1.0,
+            _ => false,
+        };
+        if !same {
+            let _ = window.set_position(tauri::LogicalPosition::new(area.0, area.1));
+            let _ = window.set_size(tauri::LogicalSize::new(area.2, area.3));
+        }
+        let _ = app.emit_to("menu", "menu-open", ());
+        return Ok(());
+    }
+    menu_builder(&app, &owner, area)?.build().map(|_| ()).map_err(|error| error.to_string())
+}
+
+/// Makes the menu window ahead of time (hidden), so the first menu opens at once.
+#[tauri::command]
+async fn prepare_menu_window(app: AppHandle, owner: String) -> Result<(), String> {
+    if app.get_webview_window("menu").is_some() {
+        return Ok(());
+    }
+    let owner = app.get_webview_window(&owner).or_else(|| app.get_webview_window("main")).ok_or("no owner window")?;
+    let area = work_area_of(&owner).unwrap_or((0.0, 0.0, 1280.0, 800.0));
+    menu_builder(&app, &owner, area)?.build().map(|_| ()).map_err(|error| error.to_string())
+}
+
+/// The menu to draw, once (None when there is none waiting).
+#[tauri::command]
+fn take_menu_payload() -> Option<MenuPayload> {
+    MENU_PAYLOAD.lock().unwrap_or_else(|p| p.into_inner()).take()
+}
+
+/// The menu window has drawn its menu: show it and give it the keyboard.
+#[tauri::command]
+fn show_menu_window(window: WebviewWindow) {
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+/// Hides the menu window (kept for the next menu). From the owner too (a menu closed by the app).
+#[tauri::command]
+fn hide_menu_window(app: AppHandle) {
+    if let Some(window) = app.get_webview_window("menu") {
+        let _ = window.hide();
+    }
+}
+
 /// Brings a window to the front (a click on the dimmed owner while its dialog waits).
 #[tauri::command]
 fn focus_window(app: AppHandle, label: String) {
@@ -447,7 +579,17 @@ pub fn run() {
             open_guide_window,
             open_dialog_window,
             fit_dialog_window,
-            focus_window
+            focus_window,
+            print_window,
+            list_printers,
+            print_direct,
+            print_pages_to_pdf,
+            open_menu_window,
+            system_fonts,
+            prepare_menu_window,
+            take_menu_payload,
+            show_menu_window,
+            hide_menu_window
         ])
         .build(tauri::generate_context!())
         .expect("error while building MySVGEditor");
