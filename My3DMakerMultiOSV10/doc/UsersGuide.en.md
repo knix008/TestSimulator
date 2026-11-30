@@ -24,8 +24,8 @@ Cards move by their handle and resize from their corner; **Arrange** restores th
 
 - **Actions**: new project, open, import CAD or STL, continue, user's guide, settings, about, exit
 - **Recent**: recently opened projects
-- **New analysis system**: the 22 analyses by physics; a click starts a project with that system
-- **Example projects**: 71 examples with geometry, materials, loads and supports in place, ready to solve
+- **New analysis system**: the 23 analyses by physics; a click starts a project with that system
+- **Example projects**: 76 examples with geometry, materials, loads and supports in place, ready to solve
 - **Background**: the moving background and its speed
 
 ## 3. The project schematic
@@ -53,6 +53,7 @@ Add bodies from the **Geometry** ribbon of the **Model** tab:
 
 - Primitives: box, cylinder, tube, sphere, cone, torus, prism
 - Parts: plate with hole, L bracket, I-beam, channel, flange, stepped shaft, heat sink, pipe
+- Beams and shells: beams (rectangular, round, pipe, I and box sections) and shells (plate, cylinder). A beam is a line body along X solved with 3D Timoshenko beam elements of its section; a shell is a surface body (its mid-surface with a thickness) solved with 3-node shell elements (membrane + DKT bending). Beams and shells whose ends or edges meet are joined (frames, plate joints); pick a beam end or side and a shell surface or edge for supports and loads. A fixed support also holds the rotations, a displacement support leaves them free (simply supported). They are solved in static, modal, buckling, harmonic, transient, spectrum and random analyses; the stress shown is the beam's outer fibre (axial + bending + torsion) and the larger of the shell's top and bottom surfaces. A shell may have a **layup** (plies from the bottom: thickness and fibre angle); with a composite material it is solved with classical laminate theory (membrane–bending coupling included), and **Composite failure** shows the largest Tsai-Wu inverse reserve factor of the plies (1 = failure).
 - Fluid and electromagnetics: duct, bent channel, wing section, coil, disc magnet, electrode plate
 - Profiles: **extruded profile** (a polygon section pushed straight) and **revolved profile** (a section turned about an axis)
 - **Import CAD (STEP, IGES)**: the solids of STEP (AP203, AP214, AP242; .step, .stp) and IGES (.iges, .igs) files as bodies. Planes, cylinders, cones, spheres, tori, B-splines (rational too), surfaces of revolution and extrusion, assembly placements (one part used several times too), part and instance names and units (mm, m, inch …) are read. Curved faces are cut into triangles whose chords stay within 0.1 % of the model size; an edge two faces share is divided the same way on both, so the solid comes out closed. Dropping a file on the window or opening it works too.
@@ -67,7 +68,7 @@ Z is up; lengths are in mm.
 
 ![Engineering Data](images/en/data.png)
 
-Pick a project material on the left and edit its properties on the right. The library holds 22 materials (metals, polymers, electronics, magnetic materials, fluids). Values apply to this project only.
+Pick a project material on the left and edit its properties on the right. The library holds 24 materials (metals, polymers, unidirectional carbon and glass fibre composites, electronics, magnetic materials, fluids). Values apply to this project only.
 
 | Analysis | Properties used |
 |---|---|
@@ -99,6 +100,7 @@ The **Setup** ribbon shows only the conditions the active system understands. A 
 | Supports | fixed, displacement, frictionless, elastic, remote displacement |
 | Loads | force, remote force, bolt pretension, pressure, moment, bearing load, gravity, acceleration, rotational velocity, thermal condition |
 | Explicit | initial velocity, rigid wall |
+| Rotordynamics | disk (mass, polar inertia Ip, diametral inertia Id), bearing (lateral stiffness and damping, axial stiffness), fixed, displacement |
 | Rigid body dynamics | joint (revolute, spherical, fixed), spring and damper, initial velocity, initial angular velocity, force, moment, gravity |
 | Thermal | temperature, convection, heat flux, heat flow, radiation, heat generation, heat power, body temperature |
 | Electric | voltage (faces or bodies), current, volume and surface charge |
@@ -125,6 +127,7 @@ Colours: supports blue, loads red, thermal orange, electric purple, magnetic tea
 | Nonlinear | Newton–Raphson, J2 plasticity, total Lagrangian large deflection, hyperelasticity (Mooney–Rivlin), Norton creep, penalty contact, step bisection |
 | Fatigue | stress-life (S-N) and strain-life (ε-N, Neuber), mean stress corrections, rainflow counting of load histories |
 | Explicit | central differences, corotational tetrahedra, plasticity, erosion, body-to-body contact, mass scaling |
+| Rotordynamics | a shaft of beams with disks and bearings, the gyroscopic matrix; at each speed the eigenvalues of the state equations reduced to the standstill modes give the Campbell diagram (forward and backward whirl) and the critical speeds (where a whirl meets the 1× line) |
 | Rigid body dynamics | Newton–Euler, joints as Lagrange-multiplier constraints (Baumgarte stabilisation), mass and inertia integrated over the mesh |
 | Fluid–structure interaction | one-way: the flow first, then a static analysis under the fluid pressure on the body surfaces |
 | Thermal | steady and backward Euler, radiation by iteration |

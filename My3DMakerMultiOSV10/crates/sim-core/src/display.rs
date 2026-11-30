@@ -244,6 +244,51 @@ fn tess_extrude(points: &[[f64; 2]], hz: f64, hs: f64) -> Surface {
     s
 }
 
+/// A helical wire: a circle swept along the centre line (frame from the tangent and the axis direction),
+/// flat end discs; smooth normals.
+fn tess_helix(r: f64, a: f64, pitch: f64, turns: f64, hs: f64) -> Surface {
+    let tau = 2.0 * std::f64::consts::PI;
+    let mut s = Surface::default();
+    let m = 24usize;
+    let per_turn = ((tau * r / hs.max(1e-9)).ceil() as usize).clamp(48, 360);
+    let n = ((turns * per_turn as f64).ceil() as usize).max(8);
+    let tmax = tau * turns;
+    let frame = |t: f64| {
+        let tan = normalize([-r * t.sin(), r * t.cos(), pitch / tau]);
+        let inward = [-t.cos(), -t.sin(), 0.0];
+        let nn = normalize(sub(inward, scale(tan, dot(inward, tan))));
+        let b = cross(tan, nn);
+        (crate::geom::helix_at(t, r, pitch, turns), tan, nn, b)
+    };
+    let ring = |t: f64| -> Vec<Vx> {
+        let (c, _, nn, b) = frame(t);
+        (0..m).map(|k| { let th = tau * k as f64 / m as f64; let d = add(scale(nn, th.cos()), scale(b, th.sin())); vx(add(c, scale(d, a)), d) }).collect()
+    };
+    let mut prev = ring(0.0);
+    for i in 1..=n {
+        let cur = ring(tmax * i as f64 / n as f64);
+        for k in 0..m {
+            let k2 = (k + 1) % m;
+            s.tris.push([prev[k], cur[k], cur[k2]]);
+            s.tris.push([prev[k], cur[k2], prev[k2]]);
+        }
+        prev = cur;
+    }
+    // End discs and their rims.
+    for (t, sign) in [(0.0, -1.0), (tmax, 1.0)] {
+        let (c, tan, _, _) = frame(t);
+        let rim = ring(t);
+        let cn = scale(tan, sign);
+        let centre = vx(c, cn);
+        for k in 0..m {
+            let (p, q) = (vx(rim[k].p, cn), vx(rim[(k + 1) % m].p, cn));
+            s.tris.push([centre, p, q]);
+            s.edges.push([rim[k].p, rim[(k + 1) % m].p]);
+        }
+    }
+    s
+}
+
 /// A closed (r, z) profile swept around Z: each profile edge in pieces of about hs, around in steps of
 /// 3° (finer on large radii, so no piece is much longer than hs).
 fn tess_revolve(points: &[[f64; 2]], hs: f64) -> Surface {
@@ -344,6 +389,7 @@ fn leaf(shape: &Shape, hs: f64) -> Option<Surface> {
         }
         Shape::Sphere { radius } => tess_revolve(&semicircle(*radius), hs),
         Shape::Cone { r1, r2, height } => { let h = height / 2.0; tess_revolve(&[[0.0, -h], [*r1, -h], [*r2, h], [0.0, h]], hs) }
+        Shape::Helix { radius, wire, pitch, turns } => tess_helix(*radius, wire / 2.0, pitch.max(*wire * 1.02), *turns, hs),
         Shape::Torus { major, minor } => {
             let m = SEG / 2;
             let ring: Vec<[f64; 2]> = (0..m).map(|k| { let a = 2.0 * std::f64::consts::PI * k as f64 / m as f64; [major + minor * a.cos(), minor * a.sin()] }).collect();
@@ -364,6 +410,7 @@ fn min_radius(node: &Node) -> f64 {
         Shape::Sphere { radius } => *radius,
         Shape::Cone { r1, r2, .. } => { let m = r1.min(*r2); if m > 0.0 { m } else { r1.max(*r2) } }
         Shape::Torus { minor, .. } => *minor,
+        Shape::Helix { wire, .. } => wire / 2.0,
         Shape::Revolve { points } => points.iter().map(|p| p[0]).filter(|r| *r > 0.0).fold(f64::INFINITY, f64::min),
         Shape::Union { children } | Shape::Subtract { children } | Shape::Intersect { children } => children.iter().map(min_radius).fold(f64::INFINITY, f64::min),
         _ => f64::INFINITY,
@@ -670,6 +717,19 @@ pub fn display_info(model: &Model, out: &mut Out) -> Value {
     let mesh = &model.mesh;
     let mut list = Vec::new();
     for (bi, body) in model.bodies.iter().enumerate() {
+        // Beams and shells: their section or thickness drawn around the member nodes.
+        if let Some(d) = crate::members::display(model, bi as u32) {
+            list.push(json!({
+                "body": body.id,
+                "positions": out.f32s(&d.pos),
+                "normals": out.f32s(&d.nrm),
+                "edges": out.f32s(&d.edges),
+                "nodes": out.u32s(&d.nodes),
+                "weights": out.f32s(&d.weights),
+                "triFace": out.u32s(&d.tri_face),
+            }));
+            continue;
+        }
         let Ok(s) = body_surface(&body.shape, mesh.h) else { continue };
         if s.tris.is_empty() { continue; }
         // The body's analysis-mesh surface: towards the outside, the air or another body.
@@ -738,6 +798,30 @@ mod tests {
         // Smooth side normals point outwards and the winding agrees; no triangle much longer than asked.
         for t in &s.tris {
             assert!(dot(cross(sub(t[1].p, t[0].p), sub(t[2].p, t[0].p)), t[0].n) >= -1e-12, "winding"); assert!(longest(t).1 <= 1.5 * 5.0 + 1e-9); for v in t { assert!((norm(v.n) - 1.0).abs() < 1e-9); } }
+    }
+
+    #[test]
+    fn a_spring_is_a_helical_wire() {
+        // Coil radius 20, wire 4 mm, pitch 10, 5 turns: every side vertex 2 mm from the centre line.
+        let s = body_surface(&node(r#"{"type":"helix","radius":20,"wire":4,"pitch":10,"turns":5}"#), 2.0).unwrap();
+        let solid = crate::geom::Solid::new(&node(r#"{"type":"helix","radius":20,"wire":4,"pitch":10,"turns":5}"#)).unwrap();
+        let mut side = 0;
+        for t in &s.tris { for v in t {
+            let d = solid.sdf(v.p);
+            assert!(d.abs() < 0.05, "vertex {:?} off the surface by {d}", v.p);
+            side += 1;
+        } }
+        assert!(side > 1000);
+        // The SDF: inside on the centre line, outside on the axis and between the turns.
+        assert!(solid.sdf(crate::geom::helix_at(3.0, 20.0, 10.0, 5.0)) < -1.9);
+        assert!(solid.sdf([0.0, 0.0, 0.0]) > 15.0);
+        let p = crate::geom::helix_at(10.0, 20.0, 10.0, 5.0);
+        assert!(solid.sdf([p[0], p[1], p[2] + 5.0]) > 2.5, "between two turns");
+        // Area: the wire's side 2π a · length plus two end discs.
+        let area: f64 = s.tris.iter().map(|t| norm(cross(sub(t[1].p, t[0].p), sub(t[2].p, t[0].p))) / 2.0).sum();
+        let len = 5.0 * ((2.0 * std::f64::consts::PI * 20.0f64).powi(2) + 100.0).sqrt();
+        let exact = 2.0 * std::f64::consts::PI * 2.0 * len + 2.0 * std::f64::consts::PI * 4.0;
+        assert!((area - exact).abs() / exact < 0.01, "area {area} vs {exact}");
     }
 
     #[test]

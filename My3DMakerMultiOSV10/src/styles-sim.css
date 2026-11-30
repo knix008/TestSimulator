@@ -259,6 +259,7 @@
 .cm-tab-row > .tab-strip .tab-strip-items { padding: 3px 8px 0; }
 .problems-header > .tab-strip { flex: 0 1 auto; }
 .problems-header > .tab-strip .segmented { flex-wrap: nowrap; }
+.problems-header > [data-command="bottomPanel"] { margin-left: auto; } /* the collapse button always at the right end */
 
 /* The collapsed output panel: one slim bar. */
 #app.no-bottom #bottom-panel .problems-header { min-height: 0; height: 26px; padding: 0 8px; gap: 4px; }

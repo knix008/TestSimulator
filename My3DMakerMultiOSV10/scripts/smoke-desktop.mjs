@@ -33,6 +33,7 @@ const steps = [
   ['desktop: modal example', `(async()=>{ const a=window.__my3dmaker.actions; window.__my3dmaker.state.dirty=false; await a.openSample('modalBeam'); const r = await a.solve(); return r.modes.length })()`, /^8$/],
   ['desktop: flow example', `(async()=>{ const a=window.__my3dmaker.actions; window.__my3dmaker.state.dirty=false; await a.openSample('wingLift'); const r = await a.solve(); return r.fluid.forces[0].lift > 0 })()`, /^true$/],
   ['desktop: solve can be stopped', `(async()=>{ const a=window.__my3dmaker.actions; window.__my3dmaker.state.dirty=false; await a.openSample('cubeDrag'); const p = a.solve().catch(e=>e.message); await new Promise(r=>setTimeout(r,1500)); window.__my3dmaker.run('stopSolve'); return await p })()`, /^cancelled$/],
+  ['desktop: beams, composite shells and a rotor solved natively', `(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; s.dirty=false; await a.openSample('portalFrame'); const f = await a.solve(); s.dirty=false; await a.openSample('compositePanel'); const c = await a.solve(); s.dirty=false; await a.openSample('rotorCampbell'); const r = await a.solve(); let irf=0; for (const v of c.result.fields.failure) irf=Math.max(irf,v); return Math.round(f.result.max.vonMises/1e6) + ':' + (irf > 0.05 && irf < 0.5) + ':' + (r.rotor.critical.length > 0) })()`, /^6[0-9]:true:true$/],
   ['desktop: no errors in the log', `JSON.stringify(window.__my3dmaker.state.log.filter(l => l.kind === 'error' && !/cancel|중지/i.test(l.text)).map(l => l.text))`, /^\[\]$/],
 ];
 

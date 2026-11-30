@@ -51,6 +51,42 @@ export const SAMPLES = [
     addBc(s, 'force', { name: 'Side', vector: [0, 300, 0], stepFactors: [0, 0, 1], faces: [face(b, [40, 0, -36], [1, 0, 0], 320)] });
     s.mesh.size = 0.004;
   }),
+  sample('portalFrame', 'structural', 'beamI', ['문형 골조 (보 요소)', 'I 형강 기둥 둘과 보 하나: 보 위 하중과 수평 하중'], ['Portal frame (beams)', 'Two I-section columns and a beam: a load on the beam and a sideways push'], (p) => {
+    const sec = { height: 100, flange: 60, web: 6, flangeThickness: 8 };
+    const a = 2 * 60 * 8 + (100 - 16) * 6;
+    const c1 = addBody(p, 'beamI', { name: 'Column A', params: { ...sec, length: 1000 }, position: [0, 0, 500], rotation: [0, -90, 0] });
+    const c2 = addBody(p, 'beamI', { name: 'Column B', params: { ...sec, length: 1000 }, position: [1500, 0, 500], rotation: [0, -90, 0] });
+    const b = addBody(p, 'beamI', { name: 'Beam', params: { ...sec, length: 1500 }, position: [750, 0, 1000] });
+    const s = addSystem(p, 'static');
+    addBc(s, 'fixed', { faces: [face(c1, [0, 0, 0], [0, 0, -1], a), face(c2, [1500, 0, 0], [0, 0, -1], a)] });
+    addBc(s, 'force', { name: 'Floor load', vector: [0, 0, -20000], faces: [face(b, [750, 0, 1000], [0, 0, 1], 150000)] });
+    addBc(s, 'force', { name: 'Wind', vector: [5000, 0, 0], faces: [face(c1, [0, 0, 1000], [0, 0, 1], a)] });
+    s.mesh.size = 0.05;
+  }),
+  sample('plateShell', 'structural', 'shellPlate', ['압력을 받는 판 (셸 요소)', '네 변이 단순지지된 얇은 판에 고른 압력'], ['Plate under pressure (shells)', 'A thin plate simply supported on four edges under an even pressure'], (p) => {
+    const b = addBody(p, 'shellPlate', { name: 'Plate', params: { width: 400, depth: 400, thickness: 5 } });
+    const s = addSystem(p, 'static');
+    const edge = (c, n) => face(b, c, n, 2000);
+    addBc(s, 'displacement', { name: 'Simple supports', x: 0, y: 0, z: 0, faces: [edge([0, -200, 0], [0, -1, 0]), edge([200, 0, 0], [1, 0, 0]), edge([0, 200, 0], [0, 1, 0]), edge([-200, 0, 0], [-1, 0, 0])] });
+    addBc(s, 'pressure', { value: 50000, faces: [face(b, [0, 0, 0], [0, 0, 1], 160000)] });
+    s.mesh.size = 0.02;
+  }),
+  sample('compositePanel', 'structural', 'layers', ['복합재 적층판 (셸 요소)', '탄소섬유 [0/45/−45/90]s 판에 압력: 층별 응력과 Tsai-Wu 파손 지수'], ['Composite panel (shells)', 'A carbon fibre [0/45/−45/90]s plate under pressure: ply stresses and Tsai-Wu failure'], (p) => {
+    const b = addBody(p, 'shellPlate', { name: 'Panel', material: 'cfrp', params: { width: 300, depth: 200, thickness: 2 } });
+    b.layup = [[0.25, 0], [0.25, 45], [0.25, -45], [0.25, 90], [0.25, 90], [0.25, -45], [0.25, 45], [0.25, 0]];
+    const s = addSystem(p, 'static');
+    const edge = (c, n, a) => face(b, c, n, a);
+    addBc(s, 'displacement', { name: 'Simple supports', x: 0, y: 0, z: 0, faces: [edge([0, -100, 0], [0, -1, 0], 600), edge([150, 0, 0], [1, 0, 0], 400), edge([0, 100, 0], [0, 1, 0], 600), edge([-150, 0, 0], [-1, 0, 0], 400)] });
+    addBc(s, 'pressure', { value: 5000, faces: [face(b, [0, 0, 0], [0, 0, 1], 60000)] });
+    s.mesh.size = 0.01;
+  }),
+  sample('tankShell', 'structural', 'shellCylinder', ['압력 탱크 (셸 요소)', '바닥이 고정된 원통 셸에 내압: 원주 응력과 가장자리 굽힘'], ['Pressure tank (shells)', 'A cylindrical shell fixed at its foot under internal pressure: hoop stress and edge bending'], (p) => {
+    const b = addBody(p, 'shellCylinder', { name: 'Tank', params: { radius: 300, height: 800, thickness: 4 }, position: [0, 0, 400] });
+    const s = addSystem(p, 'static');
+    addBc(s, 'fixed', { faces: [face(b, [0, 0, 0], [0, 0, -1], 7540)] });
+    addBc(s, 'pressure', { name: 'Internal pressure', value: -500000, faces: [face(b, [300, 0, 400], [1, 0, 0], 1507964)] });
+    s.mesh.size = 0.025;
+  }),
   sample('shaftTorsion', 'structural', 'shapeShaft', ['단붙이 축의 비틀림', '한쪽을 고정하고 반대쪽에 토크를 건 축'], ['Stepped shaft torsion', 'A shaft fixed at one end, twisted at the other'], (p) => {
     const b = addBody(p, 'shaft', { name: 'Shaft', params: { d1: 40, l1: 60, d2: 30, l2: 100, d3: 24, l3: 60 } });
     const s = addSystem(p, 'static');
@@ -106,6 +142,17 @@ export const SAMPLES = [
     s.settings.resolution = 48;
   }),
   // ── dynamics
+  sample('rotorCampbell', 'dynamics', 'simRotor', ['회전축 캠벨 선도', '두 베어링에 받친 축 끝의 디스크: 전진·후진 휘돌림과 위험 속도'], ['Rotor Campbell diagram', 'A disk overhung on a shaft in two bearings: forward and backward whirl, critical speeds'], (p) => {
+    const a = addBody(p, 'beamRound', { name: 'Shaft', params: { length: 400, diameter: 40 }, position: [200, 0, 0] });
+    const b = addBody(p, 'beamRound', { name: 'Overhang', params: { length: 200, diameter: 40 }, position: [500, 0, 0] });
+    const s = addSystem(p, 'rotor');
+    const end = (body, x, nx) => face(body, [x, 0, 0], [nx, 0, 0], 1256.6);
+    addBc(s, 'rotorBearing', { name: 'Bearings', stiffness: 5e7, axialStiffness: 1e7, damping: 500, faces: [end(a, 0, -1), end(a, 400, 1)] });
+    addBc(s, 'disk', { name: 'Impeller', mass: 20, ip: 0.225, id: 0.1125, faces: [end(b, 600, 1)] });
+    s.settings.speedMax = 30000;
+    s.settings.speeds = 31;
+    s.mesh.size = 0.02;
+  }),
   sample('modalBeam', 'dynamics', 'simModal', ['외팔보 고유진동', '고유진동수, 모드 형상, 유효 질량'], ['Cantilever modes', 'Natural frequencies, mode shapes, effective mass'], (p) => {
     const b = beam(p, { length: 200, size: 15 });
     const s = addSystem(p, 'modal');

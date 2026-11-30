@@ -223,6 +223,8 @@ export function outputsOf(sys, result) {
   put('maxTemperature', r.max?.temperature ?? result.thermal?.max?.temperature);
   put('minTemperature', r.min?.temperature);
   if (result.modes?.length) { put('frequency1', result.modes[0]?.frequency); put('frequency2', result.modes[1]?.frequency); put('loadFactor1', result.modes[0]?.factor); }
+  // Rotordynamics: the lowest critical speed (rpm).
+  if (result.rotor?.critical?.length) put('criticalSpeed1', Math.min(...result.rotor.critical.map((c) => c.rpm)));
   if (result.fatigue) put('minLife', result.fatigue.minLife);
   if (result.harmonic) put('peakFrequency', result.harmonic.frequency);
   if (result.topology) { put('compliance', result.topology.history?.at(-1)?.compliance); put('keptFraction', result.topology.keptFraction); }
@@ -246,7 +248,7 @@ export function outputsOf(sys, result) {
 /** Output quantity → unit kind (for display). */
 export const OUTPUT_KINDS = {
   boltForce: 'force', maxCreepStrain: 'strain', maxDisplacement: 'displacement', maxVonMises: 'stress', minSafety: 'ratio', maxPlasticStrain: 'strain', mass: 'mass', maxTemperature: 'temperature', minTemperature: 'temperature',
-  frequency1: 'frequency', frequency2: 'frequency', loadFactor1: 'ratio', minLife: 'life', peakFrequency: 'frequency', compliance: 'energy', keptFraction: 'ratio',
+  frequency1: 'frequency', frequency2: 'frequency', criticalSpeed1: 'rpm', loadFactor1: 'ratio', minLife: 'life', peakFrequency: 'frequency', compliance: 'energy', keptFraction: 'ratio',
   drag: 'force', lift: 'force', cd: 'ratio', maxSpeed: 'velocity', maxFluidTemperature: 'temperature', pressureDrop: 'pressure',
   capacitance: 'capacitance', energy: 'energy', resistance: 'resistance', power: 'power', maxField: 'efield', maxCurrentDensity: 'currentDensity',
   inductance: 'inductance', force: 'force', maxFlux: 'flux', maxSpl: 'spl',

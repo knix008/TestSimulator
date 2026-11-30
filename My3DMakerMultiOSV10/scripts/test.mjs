@@ -212,10 +212,12 @@ for (const id of selected) {
     await category(id, 'Desktop app (native solver, WebView2 debug port)', async (tests) => {
       // The executable is built from the current sources first (the web bundle is embedded in it).
       const b1 = await run(process.execPath, ['node_modules/vite/bin/vite.js', 'build']);
-      const b2 = b1.code ? b1 : await run('cargo', ['build', '--features', 'tauri/custom-protocol'], { cwd: path.join(root, 'src-tauri') });
+      // Its own target folder: a debug app the user is running (npm start) keeps target/debug locked.
+      const b2 = b1.code ? b1 : await run('cargo', ['build', '--features', 'tauri/custom-protocol', '--target-dir', 'target/e2e'], { cwd: path.join(root, 'src-tauri') });
       if (b2.code) { tests.push({ group: 'build', name: 'web bundle and executable', status: 'fail', ms: b1.ms + (b2 === b1 ? 0 : b2.ms), error: b2.out.slice(-1500) }); return { tests, code: 1, out: b2.out, ms: b1.ms + b2.ms }; }
       tests.push({ group: 'build', name: 'web bundle and executable', status: 'pass', ms: b1.ms + b2.ms });
-      const r = await run(process.execPath, ['scripts/smoke-desktop.mjs'], {
+      const exe = path.join(root, 'src-tauri', 'target', 'e2e', 'debug', process.platform === 'win32' ? 'my3dmaker.exe' : 'my3dmaker');
+      const r = await run(process.execPath, ['scripts/smoke-desktop.mjs', '--exe', exe], {
         onLine: (line) => {
           const m = /^(✔|✘) desktop: (.*?)(?:: got (.*))? \[(\d+) ms\]$/.exec(line);
           if (m) tests.push({ group: 'app', name: m[2], status: m[1] === '✔' ? 'pass' : 'fail', ms: Number(m[4]), error: m[3] });

@@ -44,12 +44,20 @@ pub enum Shape {
     Cone { r1: f64, r2: f64, height: f64 },
     /// In the XY plane, around Z.
     Torus { major: f64, minor: f64 },
+    /// A helical spring around Z, centred: coil radius (to the wire's centre), wire diameter, pitch, turns.
+    Helix { radius: f64, wire: f64, pitch: f64, turns: f64 },
     /// A polygon in XY extruded along Z (centred).
     Extrude { points: Vec<[f64; 2]>, height: f64 },
     /// A polygon in (r, z) revolved around Z.
     Revolve { points: Vec<[f64; 2]> },
     /// A closed triangle mesh (STL), flat x y z per vertex, three vertices per triangle.
     Mesh { positions: Vec<f64> },
+    /// A beam (line body) along X, centred, with a cross-section in local Y–Z (meshed as beam elements).
+    Beam { length: f64, section: crate::members::Section },
+    /// A flat shell (surface body) in the XY plane, centred, with a thickness (meshed as shell elements).
+    ShellPlate { width: f64, depth: f64, thickness: f64, #[serde(default)] layup: Vec<[f64; 2]> },
+    /// A cylindrical shell around Z, centred: the mid-surface radius and the wall thickness.
+    ShellCylinder { radius: f64, height: f64, thickness: f64, #[serde(default)] layup: Vec<[f64; 2]> },
     Union { children: Vec<Node> },
     /// The first child minus all the others.
     Subtract { children: Vec<Node> },
@@ -77,6 +85,8 @@ enum Prim {
     Sphere(f64),
     Cone(f64, f64, f64),
     Torus(f64, f64),
+    /// Coil radius, wire radius, pitch, turns.
+    Helix(f64, f64, f64, f64),
     Extrude(Vec<[f64; 2]>, f64),
     Revolve(Vec<[f64; 2]>),
     Mesh(Box<TriMesh>),
@@ -200,6 +210,10 @@ fn compile(node: &Node, leaves: &mut u32) -> Result<Compiled, String> {
             if !(*major > *minor && *minor > 0.0) { return Err("geometry.badSize".into()); }
             Prim::Torus(*major, *minor)
         }
+        Shape::Helix { radius, wire, pitch, turns } => {
+            if !(*radius > 0.0 && *wire > 0.0 && *pitch > 0.0 && *turns > 0.0 && wire / 2.0 < *radius) { return Err("geometry.badSize".into()); }
+            Prim::Helix(*radius, wire / 2.0, pitch.max(*wire * 1.02), *turns)
+        }
         Shape::Extrude { points, height } => {
             if points.len() < 3 || !(*height > 0.0) { return Err("geometry.badProfile".into()); }
             Prim::Extrude(points.clone(), height / 2.0)
@@ -211,6 +225,23 @@ fn compile(node: &Node, leaves: &mut u32) -> Result<Compiled, String> {
         Shape::Mesh { positions } => {
             if positions.len() < 36 || positions.len() % 9 != 0 { return Err("geometry.badMesh".into()); }
             Prim::Mesh(Box::new(TriMesh::new(positions)))
+        }
+        // Members: the space they take for display and air boxes (they are meshed as members, not as solids).
+        Shape::Beam { length, section } => {
+            let o = section.outline();
+            let ext = |k: usize| o.iter().map(|q| q[k].abs()).fold(0.0, f64::max);
+            if !(*length > 0.0 && ext(0) > 0.0 && ext(1) > 0.0) { return Err("member.badSize".into()); }
+            Prim::Box([length / 2.0, ext(0), ext(1)])
+        }
+        Shape::ShellPlate { width, depth, thickness, layup } => {
+            let thickness = &crate::members::laminate_thickness(*thickness, layup);
+            if !(*width > 0.0 && *depth > 0.0 && *thickness > 0.0) { return Err("member.badSize".into()); }
+            Prim::Box([width / 2.0, depth / 2.0, thickness / 2.0])
+        }
+        Shape::ShellCylinder { radius, height, thickness, layup } => {
+            let thickness = &crate::members::laminate_thickness(*thickness, layup);
+            if !(*radius > 0.0 && *height > 0.0 && *thickness > 0.0 && *thickness < 2.0 * radius) { return Err("member.badSize".into()); }
+            Prim::Tube(radius + thickness / 2.0, radius - thickness / 2.0, height / 2.0)
         }
         Shape::Union { children } => Prim::Union(children.iter().map(|c| compile(c, leaves)).collect::<Result<_, _>>()?),
         Shape::Subtract { children } => {
@@ -291,7 +322,7 @@ fn patch_of(c: &Compiled, p: V3) -> (f64, u32) {
             let (a, b, z) = (rr - ro, ri - rr, q[2].abs() - h);
             (d, leaf(if a >= b && a >= z { 0 } else if b >= z { 1 } else { 2 + u32::from(q[2] > 0.0) }))
         }
-        Prim::Sphere(_) | Prim::Torus(_, _) => (d, leaf(0)),
+        Prim::Sphere(_) | Prim::Torus(_, _) | Prim::Helix(..) => (d, leaf(0)),
         Prim::Cone(r1, r2, h) => {
             let rr = (q[0] * q[0] + q[1] * q[1]).sqrt();
             // Distance to the slanted side line in the (r, z) half plane.
@@ -342,6 +373,7 @@ fn eval(c: &Compiled, p: V3) -> f64 {
             let a = (q[0] * q[0] + q[1] * q[1]).sqrt() - rm;
             (a * a + q[2] * q[2]).sqrt() - rn
         }
+        Prim::Helix(r, a, pitch, turns) => sd_helix(q, *r, *a, *pitch, *turns),
         Prim::Extrude(poly, h) => {
             let d = sd_polygon(poly, [q[0], q[1]]);
             sd2(d, q[2].abs() - h)
@@ -393,6 +425,44 @@ fn sd_cone(p: V3, r1: f64, r2: f64, h: f64) -> f64 {
     s * (ca[0] * ca[0] + ca[1] * ca[1]).min(cb[0] * cb[0] + cb[1] * cb[1]).sqrt()
 }
 
+/// The centre line of a helix at t (radians): radius r, pitch per turn, centred on z = 0.
+pub fn helix_at(t: f64, r: f64, pitch: f64, turns: f64) -> V3 { [r * t.cos(), r * t.sin(), pitch * t / (2.0 * std::f64::consts::PI) - pitch * turns / 2.0] }
+
+/// Distance to a helical wire (round, with flat ends): the nearest centre-line point by Newton steps from
+/// the turns around the point's angle, minus the wire radius.
+fn sd_helix(p: V3, r: f64, a: f64, pitch: f64, turns: f64) -> f64 {
+    let tau = 2.0 * std::f64::consts::PI;
+    let tmax = tau * turns;
+    let phi = p[1].atan2(p[0]).rem_euclid(tau);
+    let k0 = ((p[2] + pitch * turns / 2.0) / pitch - phi / tau).round() as i64;
+    let mut best = (f64::INFINITY, 0.0);
+    for k in (k0 - 1)..=(k0 + 1) {
+        let mut t = (phi + tau * k as f64).clamp(0.0, tmax);
+        for _ in 0..6 {
+            let c = helix_at(t, r, pitch, turns);
+            let d1 = [-r * t.sin(), r * t.cos(), pitch / tau];
+            let d2 = [-r * t.cos(), -r * t.sin(), 0.0];
+            let e = sub(c, p);
+            let f = dot(e, d1);
+            let df = dot(d1, d1) + dot(e, d2);
+            if df.abs() < 1e-300 { break; }
+            t = (t - f / df).clamp(0.0, tmax);
+        }
+        let dd = norm(sub(helix_at(t, r, pitch, turns), p));
+        if dd < best.0 { best = (dd, t); }
+    }
+    // Flat ends: beyond an end of the wire, the distance to its end disc.
+    let t = best.1;
+    if t <= 1e-12 || t >= tmax - 1e-12 {
+        let c = helix_at(t, r, pitch, turns);
+        let d1 = normalize([-r * t.sin(), r * t.cos(), pitch / tau]);
+        let along = dot(sub(p, c), d1) * if t <= 1e-12 { -1.0 } else { 1.0 };
+        let radial = norm(sub(sub(p, c), scale(d1, dot(sub(p, c), d1))));
+        return sd2(radial - a, along);
+    }
+    best.0 - a
+}
+
 /// Signed distance to a simple polygon (negative inside), any winding.
 pub fn sd_polygon(v: &[[f64; 2]], p: [f64; 2]) -> f64 {
     let n = v.len();
@@ -426,6 +496,7 @@ fn bbox_of(c: &Compiled) -> (V3, V3) {
         Prim::Sphere(r) => ([-r, -r, -r], [*r, *r, *r]),
         Prim::Cone(r1, r2, h) => { let r = r1.max(*r2); ([-r, -r, -h], [r, r, *h]) }
         Prim::Torus(a, b) => ([-(a + b), -(a + b), -b], [a + b, a + b, *b]),
+        Prim::Helix(r, a, pitch, turns) => { let h = pitch * turns / 2.0; ([-(r + a), -(r + a), -h - a], [r + a, r + a, h + a]) }
         Prim::Extrude(poly, h) => {
             let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
             for q in poly { lo[0] = lo[0].min(q[0]); lo[1] = lo[1].min(q[1]); hi[0] = hi[0].max(q[0]); hi[1] = hi[1].max(q[1]); }

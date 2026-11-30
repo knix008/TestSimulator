@@ -284,7 +284,14 @@ export class SimView {
     this.baseEdges = ep.slice();
     this.baseWire = wp.slice();
     this.bodyColor = new Map(bodies.map((b) => [b.id, new THREE.Color(b.color ?? '#9aa4b1')]));
-    this.box = g.boundingBox.clone();
+    // A model of beams has no mesh surface: empty geometries get an empty bounding sphere (no NaN), and
+    // the view's box comes from the display shapes and the nodes as well.
+    for (const geom of [g, eg, wg]) if (!geom.getAttribute('position').count) geom.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0);
+    const box = new THREE.Box3();
+    if (nt) box.union(g.boundingBox);
+    for (const d of display) { const q = d.positions; for (let i = 0; i + 2 < q.length; i += 3) box.expandByPoint(new THREE.Vector3(q[i], q[i + 1], q[i + 2])); }
+    if (box.isEmpty()) for (let i = 0; i + 2 < pos.length; i += 3) box.expandByPoint(new THREE.Vector3(pos[i], pos[i + 1], pos[i + 2]));
+    this.box = box.isEmpty() ? new THREE.Box3(new THREE.Vector3(-50, -50, -50), new THREE.Vector3(50, 50, 50)) : box;
     this.applyStyle();
     this.paintFaces();
     this.render();
@@ -333,7 +340,12 @@ export class SimView {
     if (!this.mesh) return;
     const s = this.style;
     const geo = this.geo.available && s !== 'mesh' && s !== 'wireframe';
-    this.geo.setStyle(s, geo);
+    // Bodies without a mesh surface (beams) keep their shape in the mesh styles.
+    const bare = new Set();
+    const faces = this.info?.faces ?? [];
+    const withTris = new Set(faces.filter((f) => f.tris > 0).map((f) => f.body));
+    for (const f of faces) if (f.body && f.body !== 'air' && !withTris.has(f.body)) bare.add(f.body);
+    this.geo.setStyle(s, geo, bare);
     this.mesh.visible = !geo && s !== 'wireframe';
     this.edges.visible = !geo && (s === 'shadedEdges' || s === 'wireframe' || s === 'translucent');
     this.wire.visible = s === 'mesh' || s === 'wireframe';
@@ -921,8 +933,30 @@ export class SimView {
     this.ortho.updateProjectionMatrix();
     this.guides.update();
     this.key.position.copy(this.camera.position);
-    this.renderer.render(this.scene, this.camera);
-    const url = this.renderer.domElement.toDataURL(type, quality);
+    // A transparent background (the page puts the theme's colour behind): drawn on black and on white,
+    // each pixel's coverage is how much the two differ, its colour the one over black undone by it.
+    const canvas = this.renderer.domElement;
+    const grab = (color) => {
+      this.scene.background = new THREE.Color(color);
+      this.renderer.render(this.scene, this.camera);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'); g.drawImage(canvas, 0, 0, w, h);
+      return g.getImageData(0, 0, w, h);
+    };
+    const background = this.scene.background;
+    const black = grab(0x000000); const white = grab(0xffffff);
+    this.scene.background = background;
+    const out = document.createElement('canvas'); out.width = w; out.height = h;
+    const og = out.getContext('2d');
+    const img = og.createImageData(w, h);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const diff = (white.data[i] - black.data[i] + white.data[i + 1] - black.data[i + 1] + white.data[i + 2] - black.data[i + 2]) / 3;
+      const a = Math.max(0, Math.min(1, 1 - diff / 255));
+      for (let k = 0; k < 3; k++) img.data[i + k] = a > 0 ? Math.min(255, Math.round(black.data[i + k] / a)) : 0;
+      img.data[i + 3] = Math.round(a * 255);
+    }
+    og.putImageData(img, 0, 0);
+    const url = out.toDataURL(type, quality);
     this.guides.set({ grid, rulers });
     this.camera.position.copy(pos); this.controls.target.copy(target); this.camera.up.copy(up); this.camera.zoom = zoom;
     Object.assign(this.ortho, { left: ortho.l, right: ortho.r, top: ortho.t, bottom: ortho.b });

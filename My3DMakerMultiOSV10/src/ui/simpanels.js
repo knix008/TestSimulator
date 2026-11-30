@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { escapeHtml } from './dom.js';
 import { stepperHtml } from '../stepper.js';
 import { BCS, BC_CATS, GROUPS, RESULTS, SYSTEMS, SYSTEM_IDS, FOLLOW_UPS, fieldShown, STEPPED_BCS, loadStepsOf, stepFactorOf } from '../sim/catalog.js';
-import { TEMPLATES, selfIntersects } from '../sim/shapes.js';
+import { TEMPLATES, isMember, selfIntersects } from '../sim/shapes.js';
 import { MATERIALS, MATERIAL_FIELDS, MATERIAL_GROUPS, materialName } from '../sim/materials.js';
 import { factor, fmt, toDisplay, unitLabel, SYSTEMS as UNIT_SYSTEMS } from '../sim/units.js';
 import { resultItems } from '../sim/results.js';
@@ -195,6 +195,8 @@ export function detailsHtml(ctx) {
         ].join('')),
         section('ruler', t('details.dimensions'), (tpl?.params ?? []).map((q) => row(PARAM_ICONS[q.key] ?? 'smartDim', t(`param.${q.key}`, null, q.key), numberControl(ctx, `bodies.${b.id}.params.${q.key}`, b.params[q.key] ?? q.def, 'length', { model: true, min: q.min ?? 0, max: q.max ?? 1e6, step: q.step ?? 1, integer: q.integer, label: t(`param.${q.key}`, null, q.key) }))).join('')),
         tpl?.profile ? profileSection(ctx, b, tpl) : '',
+        isMember(b) ? `<p class="sd-help">${e(t('help.member'))}</p>` : '',
+        tpl?.layup ? layupSection(ctx, b) : '',
         opsSection(ctx, b),
         section('move', t('details.placement'), [
           ...['X', 'Y', 'Z'].map((a, i) => row(i ? 'dot' : 'move', `${t('details.position')} ${a}`, numberControl(ctx, `bodies.${b.id}.position.${i}`, b.position[i], 'length', { model: true, step: 1, label: `${t('details.position')} ${a}` }))),
@@ -252,6 +254,7 @@ export function detailsHtml(ctx) {
         ].join('')),
         m ? section('statistics', t('mesh.statistics'), [
           info('dot', t('mesh.nodes'), m.nodes.toLocaleString()), info('dot', t('mesh.elements'), m.elements.toLocaleString()),
+          m.beams ? info('beamRect', t('mesh.beams'), m.beams.toLocaleString()) : '', m.shells ? info('shellPlate', t('mesh.shells'), m.shells.toLocaleString()) : '',
           info('dot', t('mesh.elementType'), m.order === 2 ? 'TET10' : 'TET4'), info('dot', t('mesh.qualityMin'), fmt(m.quality.min, 3)),
           info('dot', t('mesh.qualityAvg'), fmt(m.quality.avg, 3)), info('dot', t('mesh.aspectMax'), fmt(m.quality.aspectMax, 3)),
           `<div class="sd-hist">${m.quality.histogram.map((n, i) => `<span style="height:${Math.round((100 * n) / Math.max(1, ...m.quality.histogram))}%" title="${(i / 10).toFixed(1)}–${((i + 1) / 10).toFixed(1)}: ${n}"></span>`).join('')}</div>`,
@@ -388,6 +391,13 @@ function stepSelectRow(ctx, s, spec) {
   if (steps.length < 2 || spec.source !== 'result') return '';
   const cur = Math.min(steps.length - 1, ctx.state.loadStep?.[s.id] ?? steps.length - 1);
   return row('steps', ctx.t('res.loadStep'), selectControl('$loadStep', String(cur), steps.map((st, i) => [String(i), ctx.t('res.stepOption', { step: i + 1, time: fmt(st.time) }), 'steps']), 'steps'));
+}
+
+/** The plies of a shell (bottom first): thickness (mm) and fibre angle (° from the body's X, a cylinder's axis). */
+function layupSection(ctx, b) {
+  const rows = b.layup ?? [];
+  const total = rows.reduce((s, q) => s + (q[0] > 0 ? q[0] : 0), 0);
+  return section('layers', ctx.t('details.layup'), `${tableRows(ctx, `bodies.${b.id}.layup`, rows, { key: 'layup', cols: [['thickness', 'model'], ['angle', 'angle']] }, ctx.t('details.layup'))}${total > 0 ? info('ruler', ctx.t('details.layupThickness'), `${fmt(total, 4)} mm`) : ''}<p class="sd-help">${e(ctx.t('help.layup'))}</p>`);
 }
 
 /** The profile points of a profile body (model units), as an editable table. */

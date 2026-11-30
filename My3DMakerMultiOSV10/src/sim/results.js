@@ -234,6 +234,14 @@ export function chartsOf(sys, r) {
     const structural = Array.isArray(r.transient.probes[0].history[0]);
     charts.push({ id: 'historyProbes', titleKey: 'chart.historyProbes', x: 'time', y: structural ? 'displacement' : 'temperature', series: r.transient.probes.map((q, i) => ({ name: n[i], x: r.transient.times, y: structural ? mag3(q.history) : q.history })) });
   }
+  if (r.rotor?.curves?.length) {
+    // Campbell diagram: each whirl frequency against the spin, and the 1× line (frequency = rpm / 60).
+    const x = r.rotor.speeds;
+    const label = (c, i) => { const w = c.whirl.find((v) => v !== 0) ?? 0; return `${i + 1} ${w > 0 ? 'FW' : w < 0 ? 'BW' : '—'}`; };
+    const series = r.rotor.curves.map((c, i) => ({ name: label(c, i), x, y: c.frequency.map((v) => (Number.isFinite(v) ? v : NaN)) }));
+    series.push({ name: '1×', x, y: x.map((v) => v / 60) });
+    charts.push({ id: 'campbell', titleKey: 'chart.campbell', x: 'rpm', y: 'frequency', series });
+  }
   if (r.loadSteps?.max?.length > 1) {
     const ls = r.loadSteps;
     const x = ls.max.map((m) => m.time);

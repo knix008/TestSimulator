@@ -197,5 +197,46 @@
     "expect": "^true:[1-9]",
     "wait": 300,
     "shot": "cad-iges"
+  },
+  {
+    "name": "members: a portal frame of beams shows its sections and solves",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('portalFrame'); a.setTab('model'); a.select({kind:'geometry'}); const v=app.model.view; for(let i=0;i<200&&v.geo.bodies.length<3;i++) await new Promise(r=>setTimeout(r,100)); const setup=v.geo.bodies.length; v.setView('iso', false); await new Promise(r=>setTimeout(r,300)); return setup + ':' + v.geo.visible })()",
+    "expect": "^3:true$",
+    "wait": 300,
+    "shot": "frame-setup"
+  },
+  {
+    "name": "members: the frame's stress",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':vonMises'}); await new Promise(r=>setTimeout(r,500)); return Math.round(r.result.max.vonMises/1e6) + ':' + app.model.view.geo.visible })()",
+    "expect": "^6[0-9]:true$",
+    "wait": 300,
+    "shot": "frame-stress"
+  },
+  {
+    "name": "members: a plate of shells under pressure",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('plateShell'); const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':displacement'}); await new Promise(r=>setTimeout(r,500)); return (r.result.max.displacement*1000).toFixed(2) })()",
+    "expect": "^2\\.2[0-9]$",
+    "wait": 300,
+    "shot": "plate-disp"
+  },
+  {
+    "name": "composites: a shell's plies are a table, the panel shows its failure index",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('compositePanel'); a.setTab('model'); a.select({kind:'body', id: s.project.bodies[0].id}); await new Promise(r=>setTimeout(r,300)); const cells=document.querySelectorAll('[data-cell^=\"bodies.\"][data-cell*=\".layup|\"]').length; const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':failure'}); await new Promise(r=>setTimeout(r,500)); let m=0; for (const v of r.result.fields.failure) m=Math.max(m,v); return cells + ':' + (m>0.05 && m<0.5) + ':' + Boolean(document.querySelector('.sv-legend-title')?.textContent.includes('Tsai')) })()",
+    "expect": "^16:true:true$",
+    "wait": 300,
+    "shot": "composite-failure"
+  },
+  {
+    "name": "rotordynamics: a Campbell diagram with forward and backward whirl and critical speeds",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('rotorCampbell'); const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':mode:0'}); s.settings.showBottomPanel=true; s.bottomTab='graph'; s.chartIndex=0; a.updateSettings({ bottomHeight: 300 }); await new Promise(r=>setTimeout(r,500)); const w=r.rotor.curves.flatMap(c=>c.whirl); return (r.rotor.critical.length>0) + ':' + w.includes(1) + ':' + w.includes(-1) + ':' + Boolean(document.querySelector('.bottom-chart svg')) })()",
+    "expect": "^true:true:true:true$",
+    "wait": 400,
+    "shot": "rotor-campbell"
+  },
+  {
+    "name": "rotordynamics: the critical speeds table",
+    "eval": "(async()=>{ const s=window.__my3dmaker.state; s.bottomTab='table'; window.__my3dmaker.actions.updateSettings({}); await new Promise(r=>setTimeout(r,300)); return String(document.querySelectorAll('.bottom-tables table').length) })()",
+    "expect": "^[2-9]$",
+    "shot": "rotor-table"
   }
 ]

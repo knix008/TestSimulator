@@ -14,6 +14,11 @@ function polygonRegular(n, r, phase = 0) {
   return Array.from({ length: n }, (_, i) => { const a = phase + (2 * Math.PI * i) / n; return [r * Math.cos(a), r * Math.sin(a)]; });
 }
 
+// Beams (line bodies along X with a cross-section) and shells (surface bodies with a thickness): meshed
+// as beam and shell elements (crates/sim-core/src/members.rs).
+const beam = (length, section) => ({ type: 'beam', length, section });
+const plies = (body) => (body?.layup ?? []).filter((q) => q[0] > 0).map((q) => [q[0], q[1] ?? 0]);
+
 export const TEMPLATES = {
   box: { icon: 'shapeBox', group: 'primitive', params: [P('width', 100), P('depth', 50), P('height', 20)], make: (p) => box(p.width, p.depth, p.height) },
   cylinder: { icon: 'shapeCylinder', group: 'primitive', params: [P('radius', 20), P('height', 60)], make: (p) => cyl(p.radius, p.height) },
@@ -121,10 +126,22 @@ export const TEMPLATES = {
     icon: 'profileRevolve', group: 'profile', params: [], profile: 'rz',
     make: (p, body) => ({ type: 'revolve', points: cleanProfile(body?.profile ?? DEFAULT_PROFILES.rz).map(([r, z]) => [Math.max(0, r), z]) }),
   },
+  beamRect: { icon: 'beamRect', group: 'member', params: [P('length', 400), P('width', 20), P('height', 40)], make: (p) => beam(p.length, { kind: 'rect', width: p.width, height: p.height }) },
+  beamRound: { icon: 'beamRound', group: 'member', params: [P('length', 400), P('diameter', 20)], make: (p) => beam(p.length, { kind: 'circle', diameter: p.diameter }) },
+  beamPipe: { icon: 'beamPipe', group: 'member', params: [P('length', 400), P('diameter', 30), P('wall', 3)], make: (p) => beam(p.length, { kind: 'tube', diameter: p.diameter, wall: Math.min(p.wall, p.diameter * 0.45) }) },
+  beamI: { icon: 'beamI', group: 'member', params: [P('length', 600), P('height', 100), P('flange', 60), P('web', 6), P('flangeThickness', 8)], make: (p) => beam(p.length, { kind: 'ibeam', height: p.height, width: p.flange, web: Math.min(p.web, p.flange * 0.9), flange: Math.min(p.flangeThickness, p.height * 0.45) }) },
+  beamBox: { icon: 'beamBox', group: 'member', params: [P('length', 400), P('width', 40), P('height', 60), P('wall', 4)], make: (p) => beam(p.length, { kind: 'box', width: p.width, height: p.height, wall: Math.min(p.wall, 0.45 * Math.min(p.width, p.height)) }) },
+  // Shells may be laminated: body.layup = [[thickness (mm), angle (°)], …] from the bottom (0°: the body's X; the cylinder's axis).
+  shellPlate: { icon: 'shellPlate', group: 'member', layup: true, params: [P('width', 200), P('depth', 100), P('thickness', 2)], make: (p, body) => ({ type: 'shellPlate', width: p.width, depth: p.depth, thickness: p.thickness, layup: plies(body) }) },
+  shellCylinder: { icon: 'shellCylinder', group: 'member', layup: true, params: [P('radius', 50), P('height', 200), P('thickness', 2)], make: (p, body) => ({ type: 'shellCylinder', radius: p.radius, height: p.height, thickness: Math.min(p.thickness, p.radius), layup: plies(body) }) },
   stl: { icon: 'stlFile', group: 'import', params: [P('scale', 1, 0.0001, 0.1)], make: (p, body) => ({ type: 'mesh', positions: (body?.stl ?? []).map((v) => v * (p.scale ?? 1)) }) },
 };
 
-export const TEMPLATE_GROUPS = ['primitive', 'profile', 'part', 'fluid', 'electromagnetic', 'import'];
+export const TEMPLATE_GROUPS = ['primitive', 'profile', 'part', 'member', 'fluid', 'electromagnetic', 'import'];
+
+/** Templates meshed as beams or shells (not solids). */
+export const MEMBER_TEMPLATES = ['beamRect', 'beamRound', 'beamPipe', 'beamI', 'beamBox', 'shellPlate', 'shellCylinder'];
+export const isMember = (body) => MEMBER_TEMPLATES.includes(body?.template);
 
 /** Default profiles: a house-shaped outline in XY, a stepped shaft section in (r, z). */
 export const DEFAULT_PROFILES = {
@@ -199,6 +216,13 @@ export function nodeBox(node) {
   let lo; let hi;
   switch (node.type) {
     case 'box': lo = node.size.map((v) => -v / 2); hi = node.size.map((v) => v / 2); break;
+    case 'beam': {
+      const s = node.section ?? {};
+      const half = [((s.width ?? s.diameter ?? 10) / 2), ((s.height ?? s.diameter ?? 10) / 2)];
+      lo = [-node.length / 2, -half[0], -half[1]]; hi = [node.length / 2, half[0], half[1]]; break;
+    }
+    case 'shellPlate': lo = [-node.width / 2, -node.depth / 2, -node.thickness / 2]; hi = [node.width / 2, node.depth / 2, node.thickness / 2]; break;
+    case 'shellCylinder': { const r = node.radius + node.thickness / 2; lo = [-r, -r, -node.height / 2]; hi = [r, r, node.height / 2]; break; }
     case 'cylinder': lo = [-node.radius, -node.radius, -node.height / 2]; hi = [node.radius, node.radius, node.height / 2]; break;
     case 'tube': lo = [-node.outer, -node.outer, -node.height / 2]; hi = [node.outer, node.outer, node.height / 2]; break;
     case 'sphere': lo = [-node.radius, -node.radius, -node.radius]; hi = [node.radius, node.radius, node.radius]; break;

@@ -49,8 +49,12 @@ export class GeoLayer {
     }
   }
 
-  setStyle(style, show) {
-    this.group.visible = show && this.available;
+  /** Style of the shapes; `only`: bodies shown even when the mesh is (beams have no mesh surface). */
+  setStyle(style, show, only = null) {
+    this.group.visible = (show || Boolean(only?.size)) && this.available;
+    this.styleShow = show;
+    this.styleOnly = only;
+    this.applyVisibility();
     for (const b of this.bodies) {
       b.edges.visible = style === 'shadedEdges' || style === 'translucent';
       const m = b.mesh.material;
@@ -62,6 +66,12 @@ export class GeoLayer {
   }
 
   get visible() { return this.group.visible && this.available; }
+
+  /** A body shows when the style shows shapes (or it has no mesh surface) and it is not hidden. */
+  applyVisibility() {
+    const hidden = this.hidden ?? new Set();
+    for (const b of this.bodies) b.object.visible = !hidden.has(b.id) && (this.styleShow !== false || Boolean(this.styleOnly?.has(b.id)));
+  }
 
   /** Value at a display vertex from per-node values. */
   static at(b, values, i) {
@@ -75,8 +85,9 @@ export class GeoLayer {
     const tint = new THREE.Color();
     const hoverColor = new THREE.Color(bcColors.hover);
     const values = contour?.nodeValues;
+    this.hidden = hidden;
+    this.applyVisibility();
     for (const b of this.bodies) {
-      b.object.visible = !hidden.has(b.id);
       const col = b.mesh.geometry.getAttribute('color');
       const nt = b.triFace.length;
       const own = bodyColor.get(b.id) ?? new THREE.Color('#9aa4b1');

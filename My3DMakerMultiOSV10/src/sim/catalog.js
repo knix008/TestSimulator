@@ -30,7 +30,7 @@ export const SYSTEMS = {
   static: {
     group: 'structural', icon: 'simStatic', analysis: 'static', bcs: STATIC_BCS, contacts: true,
     settings: [num('referenceTemperature', 22, 'temperature', -273, 5000, 1), int('loadSteps', 1, 1, 100)],
-    results: ['displacement', 'ux', 'uy', 'uz', 'vonMises', 'principal1', 'principal2', 'principal3', 'maxShear', 'intensity', 'sx', 'sy', 'sz', 'sxy', 'syz', 'szx', 'strain', 'safety'],
+    results: ['displacement', 'ux', 'uy', 'uz', 'vonMises', 'principal1', 'principal2', 'principal3', 'maxShear', 'intensity', 'sx', 'sy', 'sz', 'sxy', 'syz', 'szx', 'strain', 'safety', 'failure'],
     outputs: ['maxDisplacement', 'maxVonMises', 'minSafety', 'mass'],
   },
   fatigue: {
@@ -63,6 +63,13 @@ export const SYSTEMS = {
     settings: [int('modes', 6, 1, 40)],
     results: ['mode'],
     outputs: ['frequency1', 'frequency2', 'mass'],
+  },
+  // Rotordynamics: a shaft of beams with disks and bearings; whirl frequencies against the spin (Campbell).
+  rotor: {
+    group: 'dynamics', icon: 'simRotor', analysis: 'rotor', bcs: ['fixed', 'displacement', 'disk', 'rotorBearing'], contacts: false,
+    settings: [num('speedMax', 30000, 'ratio', 1, 1e6, 1000), int('speeds', 21, 2, 200), int('modes', 8, 1, 30), num('damping', 0, 'ratio', 0, 0.5, 0.005)],
+    results: ['mode'],
+    outputs: ['frequency1', 'criticalSpeed1', 'mass'],
   },
   buckling: {
     group: 'structural', icon: 'simBuckling', analysis: 'buckling', bcs: STRUCT_BCS, contacts: false,
@@ -205,6 +212,8 @@ export const BCS = {
   thermal: { icon: 'bcThermalCondition', target: 'none', cat: 'load', fields: [num('value', 100, 'temperature', -273, 5000, 10)] },
   velocity: { icon: 'bcVelocity', target: 'bodies', cat: 'load', fields: [vec('vector', [0, 0, -5], 'velocity')] },
   angularVelocity: { icon: 'bcRotation', target: 'bodies', cat: 'load', fields: [vec('vector', [0, 0, 10], 'angular')] },
+  disk: { icon: 'bcDisk', target: 'faces', cat: 'load', fields: [num('mass', 10, 'mass', 0, 1e6, 0.5), num('ip', 0.1, 'ratio', 0, 1e6, 0.01), num('id', 0.05, 'ratio', 0, 1e6, 0.01)] },
+  rotorBearing: { icon: 'bcRotorBearing', target: 'faces', cat: 'support', fields: [num('stiffness', 1e8, 'springRate', 0, 1e13, 1e6), num('axialStiffness', 1e6, 'springRate', 0, 1e13, 1e5), num('damping', 0, 'dampingCoef', 0, 1e9, 100)] },
   joint: { icon: 'bcJoint', target: 'bodies', cat: 'support', fields: [sel('joint', 'revolute', ['revolute', 'spherical', 'fixed']), vec('point', [0, 0, 0], 'length'), { ...vec('axis', [0, 1, 0], 'ratio'), if: 'joint=revolute' }] },
   spring: { icon: 'bcSpring', target: 'bodies', cat: 'load', fields: [vec('pointA', [0, 0, 0], 'length'), vec('pointB', [0, 0, 0.1], 'length'), num('stiffness', 1e4, 'springRate', 0, 1e12, 1000), num('damping', 0, 'dampingCoef', 0, 1e9, 10), bool('initialLength', true), { ...num('length', 0.1, 'length', 0, 1e3, 0.001), if: '!initialLength' }] },
   wall: { icon: 'bcWall', target: 'none', cat: 'support', fields: [vec('point', [0, 0, 0], 'length'), vec('normal', [0, 0, 1], 'ratio'), num('friction', 0, 'ratio', 0, 2, 0.05)] },
@@ -253,6 +262,8 @@ export const RESULTS = {
   szx: q('result', 'szx', 'stress', { deform: true, signed: true }),
   strain: q('result', 'strain', 'strain', { deform: true }),
   safety: q('result', 'safety', 'ratio', { deform: true, reverse: true }),
+  // Composite shells: the largest Tsai–Wu inverse reserve factor of the plies (1 = failure).
+  failure: q('result', 'failure', 'ratio', { deform: true }),
   plasticStrain: q('result', 'plasticStrain', 'strain', { deform: true }),
   creepStrain: q('result', 'creepStrain', 'strain', { deform: true }),
   maxVonMises: q('transientMax', 'maxVonMises', 'stress', { deform: false }),
@@ -336,7 +347,7 @@ export function defaultBc(type) {
 /** Dependent systems made from another (their loads copied, the schematic links them). */
 export const FOLLOW_UPS = {
   static: ['buckling', 'fatigue', 'nonlinear', 'topology', 'modal'],
-  modal: ['harmonic', 'spectrum', 'random', 'transient'],
+  modal: ['harmonic', 'spectrum', 'random', 'transient', 'rotor'],
   rigid: ['explicit', 'modal'],
   thermal: ['thermalStress', 'thermalTransient'],
   conduction: ['thermal'],

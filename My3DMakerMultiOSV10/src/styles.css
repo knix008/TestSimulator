@@ -1673,7 +1673,7 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .sample-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
 /* A sample with a picture: the picture across the top, then the icon beside the name and description. */
 .sample-tile.has-thumb { grid-template-rows: auto auto auto; align-items: center; padding: 6px; overflow: hidden; }
-.sample-tile .sample-thumb { grid-column: 1 / -1; display: block; width: 100%; height: auto; aspect-ratio: 400 / 236; object-fit: contain; margin-bottom: 5px; border-radius: 7px; border: 1px solid var(--hairline, var(--border)); background: #f4f6f9; user-select: none; -webkit-user-drag: none; transition: transform 0.15s ease; }
+.sample-tile .sample-thumb { grid-column: 1 / -1; display: block; width: 100%; height: auto; aspect-ratio: 400 / 236; object-fit: contain; margin-bottom: 5px; border-radius: 7px; border: 1px solid var(--hairline, var(--border)); background: linear-gradient(180deg, color-mix(in srgb, var(--accent, #3e63dd) 7%, var(--surface, #fff)), color-mix(in srgb, var(--accent, #3e63dd) 14%, var(--panel, var(--surface, #f3f5f8)))); user-select: none; -webkit-user-drag: none; transition: transform 0.15s ease; }
 .sample-tile.has-thumb:hover .sample-thumb { transform: scale(1.02); }
 
 .bg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 5px; }

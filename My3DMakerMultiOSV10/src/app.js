@@ -1203,7 +1203,7 @@ function renderWsTabs() {
 
 /** The ribbon above the 3D view (Model tab): tabs of command buttons. */
 const RIBBON = {
-  geometry: () => [...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === 'primitive').map((k) => `tpl:${k}`), '|', ...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === 'profile').map((k) => `tpl:${k}`), '|', ...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === 'part').map((k) => `tpl:${k}`), '|', ...Object.keys(TEMPLATES).filter((k) => ['fluid', 'electromagnetic'].includes(TEMPLATES[k].group)).map((k) => `tpl:${k}`), '|', 'importStl', 'importCad', '|', 'bool:subtract', 'bool:union', 'bool:intersect', '|', 'duplicateBody', 'deleteSelection'],
+  geometry: () => [...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === 'primitive').map((k) => `tpl:${k}`), '|', ...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === 'profile').map((k) => `tpl:${k}`), '|', ...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === 'part').map((k) => `tpl:${k}`), '|', ...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === 'member').map((k) => `tpl:${k}`), '|', ...Object.keys(TEMPLATES).filter((k) => ['fluid', 'electromagnetic'].includes(TEMPLATES[k].group)).map((k) => `tpl:${k}`), '|', 'importStl', 'importCad', '|', 'bool:subtract', 'bool:union', 'bool:intersect', '|', 'duplicateBody', 'deleteSelection'],
   setup: () => { const sys = activeSystem(); if (!sys) return []; const allowed = SYSTEMS[sys.type].bcs; return [...BC_CATS.flatMap((c) => { const ids = allowed.filter((b) => BCS[b].cat === c).map((b) => `bc:${b}`); return ids.length ? ['|', ...ids] : []; }).slice(1), ...(SYSTEMS[sys.type].contacts ? ['|', 'addContact', 'autoContacts'] : [])]; },
   mesh: () => ['generateMesh', '|', 'style:shadedEdges', 'style:mesh', 'style:wireframe'],
   solution: () => ['solve', 'solveAll', 'stopSolve', '|', 'animate', 'showMaxMin', 'showUndeformed', '|', 'sectionPlane', 'showArrows', 'addProbe', 'showProbes', '|', 'exportCsv', 'exportImage', 'exportStl', 'print', 'exportReport'],
@@ -1320,6 +1320,7 @@ function tableHtml(sys) {
   if (r.modes?.length && r.modes[0].factor !== undefined) parts.push(tbl([t('col.mode'), t('res.loadFactor')], r.modes.map((m) => [m.mode, m.factor === null ? '—' : fmt(m.factor, 5)])));
   const ls = r.loadSteps;
   if (ls?.max?.length > 1) parts.push(tbl([t('axis.step'), `${t('col.time')} (s)`, `${t('out.maxDisplacement')} (${unitLabel('displacement', us)})`, `${t('out.maxVonMises')} (${unitLabel('stress', us)})`, t('out.minSafety')], ls.max.map((m, i) => [i + 1, fmt(m.time), fmt(toDisplay('displacement', m.displacement, us)), fmt(toDisplay('stress', m.vonMises, us)), fmt(m.safety, 3)])));
+  if (r.rotor?.critical?.length) parts.push(tbl([t('col.mode'), t('col.whirl'), `${t('col.criticalSpeed')} (rpm)`, `${t('res.frequency')} (Hz)`], r.rotor.critical.map((c) => [c.mode, t(`whirl.${c.whirl}`), fmt(c.rpm, 5), fmt(c.frequency, 4)])));
   if (r.reactions?.length) parts.push(tbl([t('col.support'), `Fx (${unitLabel('force', us)})`, `Fy`, `Fz`, `|F|`], r.reactions.map((x, i) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t(`bc.${bc?.type ?? 'fixed'}`) || `#${i + 1}`, ...x.force.map((v) => fmt(v)), fmt(Math.hypot(...x.force))]; })));
   if (r.bolts?.length) parts.push(tbl([t('col.bolt'), `${t('col.boltForce')} (${unitLabel('force', us)})`, `${t('col.boltAdjustment')} (${unitLabel('displacement', us)})`], r.bolts.map((x) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t('bc.boltPretension'), fmt(toDisplay('force', x.force, us)), x.adjustment === undefined ? '—' : fmt(toDisplay('displacement', x.adjustment, us))]; })));
   if (r.heatBalance?.length) parts.push(tbl([t('col.condition'), `${t('col.heatOut')} (W)`], r.heatBalance.map((x) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t(`bc.${x.type}`), fmt(x.heatOut)]; })));
@@ -1652,6 +1653,17 @@ function outlineMenu(event, kind, id) {
       break;
     }
     case 'materials': entries = ['tabData']; break;
+    case 'lights': entries = ['addLight']; break;
+    case 'light': {
+      const l = (p.lights ?? []).find((x) => x.id === id);
+      if (!l) return undefined;
+      entries = [
+        { id: 'rename', label: t('cmd.rename'), icon: 'rename', run: () => renameItem(l.name, (v) => { p.lights.find((x) => x.id === id).name = v; }) },
+        { id: 'enabled', label: t('light.enabled'), icon: 'sun', checked: l.enabled !== false, run: () => change('op.edit', (pr) => { const x = pr.lights.find((y) => y.id === id); x.enabled = x.enabled === false; }, { keepResults: true }) },
+        '-', 'deleteSelection',
+      ];
+      break;
+    }
     case 'system': case 'settings': case 'solution': {
       const s = systemById(id);
       if (!s) return undefined;
@@ -1765,6 +1777,10 @@ function viewMenu(event) {
     if (b) {
       entries.push({ id: 'selectBody', label: t('ctx.selectBody', { name: b.name }), icon: 'body', run: () => select({ kind: 'body', id: b.id }) });
       entries.push({ id: 'hide', label: t('action.hideBody'), icon: 'eyeOff', run: () => { b.hidden = true; model.paintSetup(); renderLeft(); } });
+      entries.push({ id: 'material', label: t('details.material'), icon: 'material', children: materialChildren(b) });
+      entries.push({ id: 'suppress', label: t(b.suppressed ? 'ctx.unsuppress' : 'ctx.suppress'), icon: 'suppress', run: () => change('op.edit', (pr) => { const x = pr.bodies.find((y) => y.id === b.id); x.suppressed = !x.suppressed; }, { geometry: true }) });
+      entries.push({ id: 'duplicateHere', label: t('cmd.duplicateBody'), icon: 'copy', run: () => { select({ kind: 'body', id: b.id }); run('duplicateBody'); } });
+      entries.push({ id: 'deleteHere', label: t('ctx.deleteBody', { name: b.name }), icon: 'trash', run: () => { select({ kind: 'body', id: b.id }); deleteSelection(); } });
     }
     const sys = activeSystem();
     if (sys) entries.push({ id: 'probeHere', label: t('ctx.probeHere'), icon: 'probe', run: () => addProbeAt(hit.point) });
@@ -1884,6 +1900,8 @@ function bindEvents() {
     const paramDel = target.closest('[data-param-del]');
     if (paramDel) return change('op.delete', (p) => { p.parameters = p.parameters.filter((q) => q.id !== paramDel.dataset.paramDel); p.study.rows = []; p.study.fit = null; }, { keepResults: true });
     const tAdd = target.closest('[data-table-add]');
+    // A shell's plies: a new ply as thick as the last, turned 45° on (the list made when there is none).
+    if (tAdd && tAdd.dataset.tableAdd.endsWith('.layup')) return change('op.edit', (p) => { const path = tAdd.dataset.tableAdd; let rows = pathGet(p, path); if (!Array.isArray(rows)) { rows = []; pathSet(p, path, rows); } const last = rows.at(-1); rows.push(last ? [last[0], ((last[1] + 45 + 90) % 180) - 90] : [0.25, 0]); }, { geometry: true });
     if (tAdd) return change('op.edit', (p) => { const rows = pathGet(p, tAdd.dataset.tableAdd); const last = rows.at(-1) ?? [0, 0]; const first = rows[0] ?? [0, 0]; rows.push(tAdd.dataset.tableAdd.startsWith('bodies.') ? [(last[0] + first[0]) / 2, (last[1] + first[1]) / 2 + 5] : [last[0] * 1.5 || 1, last[1]]); }, { geometry: tAdd.dataset.tableAdd.startsWith('bodies.') });
     const tDel = target.closest('[data-table-del]');
     if (tDel) { const [path, i] = tDel.dataset.tableDel.split('|'); return change('op.edit', (p) => { const rows = pathGet(p, path); if (!path.startsWith('bodies.') || rows.length > 3) rows.splice(Number(i), 1); }, { geometry: path.startsWith('bodies.') }); }

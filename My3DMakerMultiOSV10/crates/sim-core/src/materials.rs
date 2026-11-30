@@ -16,6 +16,11 @@ fn solid(name: &str, density: f64, young_gpa: f64, poisson: f64, cte: f64, k: f6
 
 pub fn structural_steel() -> Material { solid("Structural steel", 7850.0, 200.0, 0.3, 1.2e-5, 60.5, 434.0, 250.0, 460.0, 920.0, -0.106, 1.7e-7, 1000.0) }
 
+fn ortho(m: &mut Material, e: [f64; 4], s: [f64; 5]) {
+    (m.e1, m.e2, m.g12, m.nu12) = (e[0], e[1], e[2], e[3]);
+    (m.xt, m.xc, m.yt, m.yc, m.s12) = (s[0], s[1], s[2], s[3], s[4]);
+}
+
 pub fn library(id: &str) -> Option<Material> {
     Some(match id {
         "steel" | "structuralSteel" => structural_steel(),
@@ -32,6 +37,10 @@ pub fn library(id: &str) -> Option<Material> {
         "silicon" => solid("Silicon", 2330.0, 130.0, 0.28, 2.6e-6, 148.0, 712.0, 7000.0, 7000.0, 0.0, -0.1, 6.4e2, 1.0),
         "rubber" => { let mut m = solid("Rubber", 1000.0, 0.0036, 0.49, 2.0e-4, 0.16, 2000.0, 10.0, 15.0, 0.0, -0.1, 1e13, 1.0); m.c10 = 0.5e6; m.c01 = 0.1e6; m.d1 = 3.33e-8; m }
         "creepSteel" => { let mut m = solid("Heat-resistant steel (550 °C)", 7900.0, 170.0, 0.3, 1.4e-5, 25.0, 560.0, 180.0, 450.0, 700.0, -0.1, 9e-7, 1.0); m.creep_a = 2e-49; m.creep_n = 5.0; m.creep_m = 0.0; m }
+        // Unidirectional composites (plies of composite shells): along the fibres 1, across 2; the isotropic
+        // values are a quasi-isotropic laminate's, for solids.
+        "cfrp" => { let mut m = solid("Carbon/epoxy UD", 1600.0, 50.0, 0.3, 2.0e-6, 5.0, 1100.0, 600.0, 600.0, 0.0, -0.1, 1e-4, 1.0); ortho(&mut m, [135e9, 10e9, 5e9, 0.3], [1500e6, 1200e6, 50e6, 250e6, 70e6]); m }
+        "gfrp" => { let mut m = solid("Glass/epoxy UD", 1900.0, 20.0, 0.28, 1.1e-5, 0.35, 1000.0, 300.0, 300.0, 0.0, -0.1, 1e13, 1.0); ortho(&mut m, [39e9, 8.6e9, 3.8e9, 0.28], [1080e6, 620e6, 39e6, 128e6, 89e6]); m }
         "glass" => solid("Glass", 2500.0, 70.0, 0.22, 9.0e-6, 1.05, 840.0, 50.0, 50.0, 0.0, -0.1, 1e12, 1.0),
         "wood" => solid("Wood", 600.0, 11.0, 0.3, 5.0e-6, 0.12, 1700.0, 40.0, 80.0, 0.0, -0.1, 1e14, 1.0),
         "ferrite" => { let mut m = solid("Soft iron", 7870.0, 200.0, 0.29, 1.2e-5, 80.0, 450.0, 50.0, 250.0, 0.0, -0.1, 1e-7, 4000.0); m.permittivity = 1.0; m }
@@ -43,4 +52,4 @@ pub fn library(id: &str) -> Option<Material> {
     })
 }
 
-pub const IDS: &[&str] = &["steel", "stainless", "aluminum", "titanium", "copper", "castIron", "magnesium", "concrete", "abs", "nylon", "pcb", "silicon", "rubber", "creepSteel", "glass", "wood", "ferrite", "magnetNdFeB", "air", "water", "oil"];
+pub const IDS: &[&str] = &["steel", "stainless", "aluminum", "titanium", "copper", "castIron", "magnesium", "concrete", "abs", "nylon", "pcb", "silicon", "rubber", "creepSteel", "cfrp", "gfrp", "glass", "wood", "ferrite", "magnetNdFeB", "air", "water", "oil"];

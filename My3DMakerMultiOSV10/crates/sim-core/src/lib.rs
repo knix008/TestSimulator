@@ -22,6 +22,8 @@ pub mod topo;
 pub mod report;
 pub mod rigid;
 pub mod display;
+pub mod members;
+pub mod rotor;
 
 use model::{Job, Model};
 use out::Out;
@@ -73,6 +75,10 @@ pub fn run_job_json(json: &str, progress: &mut dyn FnMut(f64, &str) -> bool) -> 
     out.set("analysis", serde_json::json!(analysis));
     let model = ctx.sub(0.0, 0.15, |c| Model::build(job, c))?;
     report::mesh_info(&model, &mut out);
+    // Beams and shells take part in the linear structural analyses.
+    if !model.mesh.members.is_empty() && !matches!(analysis.as_str(), "mesh" | "static" | "modal" | "buckling" | "harmonic" | "transient" | "spectrum" | "random" | "rotor") {
+        return Err(format!("member.analysis:{analysis}"));
+    }
     match analysis.as_str() {
         "mesh" => {}
         "static" => ctx.sub(0.15, 1.0, |c| structural::run_static(&model, &mut out, c))?,
@@ -82,6 +88,7 @@ pub fn run_job_json(json: &str, progress: &mut dyn FnMut(f64, &str) -> bool) -> 
         "transient" => ctx.sub(0.15, 1.0, |c| structural::run_transient(&model, &mut out, c))?,
         "spectrum" => ctx.sub(0.15, 1.0, |c| structural::run_spectrum(&model, &mut out, c))?,
         "random" => ctx.sub(0.15, 1.0, |c| structural::run_random(&model, &mut out, c))?,
+        "rotor" => ctx.sub(0.15, 1.0, |c| rotor::run_rotor(&model, &mut out, c))?,
         "nonlinear" => ctx.sub(0.15, 1.0, |c| nonlinear::run_nonlinear(&model, &mut out, c))?,
         "explicit" => ctx.sub(0.15, 1.0, |c| explicit::run_explicit(&model, &mut out, c))?,
         "rigid" => ctx.sub(0.15, 1.0, |c| rigid::run_rigid(&model, &mut out, c))?,

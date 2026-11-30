@@ -65,6 +65,17 @@ pub struct Material {
     /// Strain-life (Coffin–Manson): ductility coefficient ε_f' and exponent c.
     pub fatigue_ef: f64,
     pub fatigue_c: f64,
+    /// Orthotropic plies (composite shells, along the fibre 1 and across it 2): moduli, shear modulus,
+    /// major Poisson ratio, strengths in tension and compression along and across, in-plane shear (Pa).
+    pub e1: f64,
+    pub e2: f64,
+    pub g12: f64,
+    pub nu12: f64,
+    pub xt: f64,
+    pub xc: f64,
+    pub yt: f64,
+    pub yc: f64,
+    pub s12: f64,
 }
 
 impl Material {
@@ -182,16 +193,20 @@ impl Model {
             let pad = |i: usize| if p[i] > 0.0 { p[i] } else { 0.5 * size };
             Some(([lo[0] - pad(0), lo[1] - pad(2), lo[2] - pad(4)], [hi[0] + pad(1), hi[1] + pad(3), hi[2] + pad(5)]))
         } else { None };
-        let bm: Vec<BodyMesh> = bodies.iter().zip(solids.iter()).map(|(b, s)| {
+        // Beams and shells are meshed as members; the solids by the solid mesher (its regions are then
+        // renumbered to the job's bodies).
+        let solid_ids: Vec<usize> = (0..bodies.len()).filter(|&i| !crate::members::is_member(&bodies[i].shape)).collect();
+        let bm: Vec<BodyMesh> = solid_ids.iter().map(|&i| {
+            let (b, s) = (&bodies[i], &solids[i]);
             let mut planes = [Vec::new(), Vec::new(), Vec::new()];
             if geom::axis_aligned(&b.shape) { geom::grid_planes(&b.shape, &mut planes); }
             BodyMesh { solid: s, planes, size: b.mesh_size.filter(|v| *v > 0.0) }
         }).collect();
-        // Contacts other than bonded: (job contact index, body a, body b).
+        // Contacts other than bonded: (job contact index, solid a, solid b) — numbered among the solids.
         let split: Vec<(usize, u32, u32)> = job.contacts.iter().enumerate().filter_map(|(i, c)| {
             if c.kind == "bonded" { return None; }
-            let a = bodies.iter().position(|b| b.id == c.a)? as u32;
-            let b = bodies.iter().position(|b| b.id == c.b)? as u32;
+            let a = solid_ids.iter().position(|&k| bodies[k].id == c.a)? as u32;
+            let b = solid_ids.iter().position(|&k| bodies[k].id == c.b)? as u32;
             if a == b { return None; }
             Some((i, a, b))
         }).collect();
@@ -205,7 +220,18 @@ impl Model {
             max_nodes: job.mesh.max_nodes.unwrap_or(600_000),
             split: split.iter().map(|s| (s.1, s.2)).collect(),
         };
-        let mesh = mesh::generate(&bm, &opt, ctx)?;
+        let mut mesh = if bm.is_empty() { Mesh::empty(h) } else { mesh::generate(&bm, &opt, ctx)? };
+        // Solid mesher regions (solids, then the air) → job bodies (the air after all bodies).
+        let nsolid = solid_ids.len() as u32;
+        let to_body = |r: u32| -> u32 { if r == NONE { NONE } else if r < nsolid { solid_ids[r as usize] as u32 } else { bodies.len() as u32 } };
+        for r in mesh.region.iter_mut() { *r = to_body(*r); }
+        for r in mesh.tri_region.iter_mut() { *r = to_body(*r); }
+        for r in mesh.tri_other.iter_mut() { *r = to_body(*r); }
+        for f in mesh.faces.iter_mut() { f.region = to_body(f.region); f.other = to_body(f.other); }
+        mesh.nbodies = bodies.len();
+        mesh.nregions = bodies.len() + usize::from(enclosure.is_some());
+        let members: Vec<(u32, &Node, Option<f64>)> = (0..bodies.len()).filter(|&i| crate::members::is_member(&bodies[i].shape)).map(|i| (i as u32, &bodies[i].shape, bodies[i].mesh_size)).collect();
+        crate::members::add_members(&mut mesh, &members, h)?;
         let unit = if job.unit > 0.0 { job.unit } else { 0.001 };
         let x = mesh.nodes.iter().map(|p| [p[0] * unit, p[1] * unit, p[2] * unit]).collect();
         let mats = bodies.iter().map(|b| { let mut m = material_of(&job, &b.material); if m.name.is_empty() { m.name = b.material.clone(); } m }).collect();
@@ -291,6 +317,16 @@ impl Model {
                 } else {
                     for &cn in &t { push(cn, area / 3.0); }
                 }
+            }
+        }
+        for &f in faces {
+            let face = &self.mesh.faces[f];
+            // A beam end: the whole load on its node; segments: by length × width (m²; m for width 0).
+            for &p in &face.points { let e = acc.entry(p).or_insert((0.0, [0.0; 3])); e.0 += 1.0; for k in 0..3 { e.1[k] += face.normal[k]; } }
+            let wd = if face.width > 0.0 { face.width * u } else { 1.0 };
+            for l in &face.lines {
+                let w = geom::norm(geom::sub(self.x[l[1] as usize], self.x[l[0] as usize])) * wd / 2.0;
+                for &n in l { let e = acc.entry(n).or_insert((0.0, [0.0; 3])); e.0 += w; for k in 0..3 { e.1[k] += face.normal[k] * w; } }
             }
         }
         let mut out: Vec<(u32, f64, V3)> = acc.into_iter().map(|(n, (w, v))| (n, w, geom::normalize(v))).collect();

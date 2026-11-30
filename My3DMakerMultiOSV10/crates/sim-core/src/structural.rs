@@ -24,6 +24,16 @@ pub struct Assembly {
     pub xs: Vec<V3>,
     /// Remote points tied rigidly to faces (pilot translation and rotation nodes).
     pub pilots: Vec<Pilot>,
+    /// Member nodes' rotation node (counted from the end of the mesh nodes; NONE without rotations).
+    pub rot: Vec<u32>,
+}
+
+impl Assembly {
+    /// The global dof of rotation c of a mesh node (None when the node has no rotations).
+    pub fn rot_dof(&self, node: usize, c: usize, nmesh: usize) -> Option<usize> {
+        let r = *self.rot.get(node)?;
+        if r == crate::mesh::NONE { None } else { Some(3 * (nmesh + r as usize) + c) }
+    }
 }
 
 /// A remote point: two pilot nodes (translations U, rotations θ) at `point`, tied to face nodes by
@@ -114,14 +124,17 @@ pub struct Thermal<'a> {
 pub fn assemble(model: &Model, with_mass: bool, thermal: Option<&Thermal>, ctx: &mut Ctx) -> Result<Assembly, String> {
     let mesh = &model.mesh;
     let nmesh = mesh.nnodes();
-    let pilots = plan_pilots(model, nmesh);
-    let nn = nmesh + 2 * pilots.len();
+    // Beams and shells: three rotations a node, in extra nodes after the mesh nodes (before the pilots).
+    let (rot, nrot) = crate::members::rotation_nodes(mesh);
+    let pilots = plan_pilots(model, nmesh + nrot);
+    let nn = nmesh + nrot + 2 * pilots.len();
     let n = 3 * nn;
     let solid = model.solid_elements();
     // Contact pairs couple nodes that share no element: they join the pattern as two-node elements;
     // remote points as (face node, pilot U, pilot θ) triples.
     let links: Vec<Vec<u32>> = pilots.iter().flat_map(|p| p.links.iter().map(move |&(nd, _)| vec![nd, p.node as u32, p.node as u32 + 1])).collect();
-    let mut k = Csr::pattern(nn, 3, &mut solid.iter().map(|&e| mesh.element(e)).chain(mesh.contact_nodes.iter().map(|c| vec![c.a, c.b])).chain(links.into_iter()));
+    let member_lists = crate::members::pattern_lists(model, nmesh, &rot);
+    let mut k = Csr::pattern(nn, 3, &mut solid.iter().map(|&e| mesh.element(e)).chain(mesh.contact_nodes.iter().map(|c| vec![c.a, c.b])).chain(links.into_iter()).chain(member_lists.into_iter()));
     let mut m = if with_mass { Some(k.same_pattern()) } else { None };
     let mut f = vec![0.0; n];
     let mut used = vec![false; nn];
@@ -162,6 +175,12 @@ pub fn assemble(model: &Model, with_mass: bool, thermal: Option<&Thermal>, ctx: 
         }
         if i % 2000 == 0 { ctx.step(0.3 * i as f64 / solid.len().max(1) as f64, "progress.assemble")?; }
     }
+    // Beams and shells.
+    for el in crate::members::elements(model, nmesh, &rot, None)? {
+        k.add_element(&el.dofs, &el.k);
+        if let Some(mm) = m.as_mut() { mm.add_element(&el.dofs, &el.m); }
+        for &d in el.dofs.iter().step_by(3) { used[d / 3] = true; }
+    }
     let mut fixed = vec![false; n];
     let values = vec![0.0; n];
     let mut unused = vec![false; n];
@@ -174,8 +193,11 @@ pub fn assemble(model: &Model, with_mass: bool, thermal: Option<&Thermal>, ctx: 
         for p in &pilots { for d in 0..6 { mm.add(3 * p.node + d, 3 * p.node + d, 1e-6 * avg); } }
     }
     let mut xs = model.x.clone();
+    let mut rot_at = vec![[0.0; 3]; nrot];
+    for (i, &r) in rot.iter().enumerate() { if r != crate::mesh::NONE { rot_at[r as usize] = model.x[i]; } }
+    xs.extend(rot_at);
     for p in &pilots { xs.push(p.point); xs.push(p.point); }
-    let mut asm = Assembly { k, m, f, fixed, values, n, unused, xs, pilots };
+    let mut asm = Assembly { k, m, f, fixed, values, n, unused, xs, pilots, rot };
     apply_bcs(model, &mut asm, 1.0, ctx)?;
     contact_springs(model, &mut asm);
     Ok(asm)
@@ -203,7 +225,12 @@ pub fn apply_bcs_with(model: &Model, asm: &mut Assembly, scale_of: &dyn Fn(usize
         match kind(bc) {
             "frictionless" | "elastic" if loads_only => {}
             "fixed" => {
-                for node in mesh.face_nodes(&faces) { for c in 0..3 { asm.fixed[3 * node as usize + c] = true; } }
+                // Beams and shells are clamped: their rotations too.
+                let nmesh = mesh.nnodes();
+                for node in mesh.face_nodes(&faces) {
+                    for c in 0..3 { asm.fixed[3 * node as usize + c] = true; }
+                    for c in 0..3 { if let Some(d) = asm.rot_dof(node as usize, c, nmesh) { asm.fixed[d] = true; } }
+                }
             }
             "displacement" => {
                 let comps = ["x", "y", "z"];
@@ -254,7 +281,17 @@ pub fn apply_bcs_with(model: &Model, asm: &mut Assembly, scale_of: &dyn Fn(usize
                             }
                         }
                     }
-                    _ => distribute_moment(model, &wts, vec3(bc, "vector").unwrap_or([0.0; 3]), scale, &mut asm.f),
+                    _ => {
+                        // On beam and shell nodes the moment acts on their rotations (shared by area); on solids
+                        // it becomes forces about the faces' centroid.
+                        let mv = vec3(bc, "vector").unwrap_or([0.0; 3]);
+                        let nmesh = mesh.nnodes();
+                        if wts.iter().all(|(nd, _, _)| asm.rot_dof(*nd as usize, 0, nmesh).is_some()) {
+                            for (nd, w, _) in &wts { for c in 0..3 { let d = asm.rot_dof(*nd as usize, c, nmesh).unwrap(); asm.f[d] += scale * mv[c] * w / total; } }
+                        } else {
+                            distribute_moment(model, &wts, mv, scale, &mut asm.f);
+                        }
+                    }
                 }
             }
             "remoteForce" => {
@@ -297,6 +334,29 @@ pub fn apply_bcs_with(model: &Model, asm: &mut Assembly, scale_of: &dyn Fn(usize
                 let origin = vec3(bc, "origin").unwrap_or([0.0; 3]);
                 let omega = num(bc, "omega", 0.0);
                 let targets = model.bodies_of(bc);
+                // Beams and shells: their lumped weights (rho A L / 2 a beam end, rho t A / 3 a shell corner).
+                for mem in &mesh.members {
+                    if !targets.is_empty() && !targets.contains(&mem.region) { continue; }
+                    let rho = model.mats[mem.region as usize].density;
+                    for el in &mem.elems {
+                        let nodes: Vec<usize> = el.iter().filter(|&&v| v != crate::mesh::NONE).map(|&v| v as usize).collect();
+                        let share = match &mem.kind {
+                            crate::members::Kind::Beam { section, .. } => rho * section.props(model.unit())?.a * geom::norm(geom::sub(model.x[nodes[1]], model.x[nodes[0]])) / 2.0,
+                            crate::members::Kind::Shell { thickness, .. } => {
+                                let (a, b, c) = (model.x[nodes[0]], model.x[nodes[1]], model.x[nodes[2]]);
+                                rho * thickness * model.unit() * 0.5 * geom::norm(geom::cross(geom::sub(b, a), geom::sub(c, a))) / 3.0
+                            }
+                        };
+                        for &nd in &nodes {
+                            let b = if kind(bc) == "rotation" {
+                                let d = geom::sub(model.x[nd], origin);
+                                let along = geom::scale(axis, geom::dot(d, axis));
+                                geom::scale(geom::sub(d, along), omega * omega)
+                            } else { geom::scale(g, sign) };
+                            for q in 0..3 { asm.f[3 * nd + q] += scale * share * b[q]; }
+                        }
+                    }
+                }
                 for &e in &solid {
                     let r = mesh.region[e];
                     if !targets.is_empty() && !targets.contains(&r) { continue; }
@@ -449,6 +509,8 @@ pub fn stresses_eigen(model: &Model, u: &[f64], thermal: Option<&Thermal>, eigen
         }
     }
     for i in 0..nn { if cnt[i] > 0.0 { for c in 0..6 { s[i][c] /= cnt[i]; e[i][c] /= cnt[i]; } } }
+    let has_solid: Vec<bool> = cnt.iter().map(|c| *c > 0.0).collect();
+    crate::members::stresses(model, u, &mut s, &mut e, &has_solid)?;
     Ok(Stress { s, e, gp: gp_s })
 }
 
@@ -486,8 +548,15 @@ pub fn put_fields(model: &Model, out: &mut Out, u: &[f64], st: &Stress, prefix: 
         let y = model.mats[model.mesh.region[el] as usize].yield_strength;
         for &c in &model.mesh.tets[el] { if y > 0.0 { yield_at[c as usize] = yield_at[c as usize].min(y); } }
     }
+    for mem in &model.mesh.members {
+        let y = model.mats[mem.region as usize].yield_strength;
+        if y <= 0.0 { continue; }
+        for el in &mem.elems { for &c in el { if c != crate::mesh::NONE && (c as usize) < nc { yield_at[c as usize] = yield_at[c as usize].min(y); } } }
+    }
     let sf: Vec<f64> = (0..nc).map(|i| if vm[i] > 0.0 && yield_at[i].is_finite() { (yield_at[i] / vm[i]).min(15.0) } else { 15.0 }).collect();
     fields.insert("safety".into(), out.f32s(&sf));
+    // Composite shells: the Tsai–Wu inverse reserve factor (1 = failure).
+    if let Some(f) = crate::members::failure(model, u) { fields.insert("failure".into(), out.f32s(&f)); }
     let imax = argmax(&vm);
     let dmax = argmax(&total);
     let smin = argmin(&sf);
@@ -556,6 +625,11 @@ fn mass_volume(model: &Model) -> Result<(f64, f64, V3), String> {
         mass += rho * v;
         for c in 0..3 { cg[c] += rho * v * (p[0][c] + p[1][c] + p[2][c] + p[3][c]) / 4.0; }
     }
+    // Beams and shells.
+    let (mm, mv, mc) = crate::members::mass(model)?;
+    mass += mm;
+    vol += mv;
+    for c in 0..3 { cg[c] += mc[c]; }
     for c in 0..3 { cg[c] /= mass.max(1e-300); }
     Ok((mass, vol, cg))
 }
@@ -915,7 +989,9 @@ pub fn run_modal(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), Stri
         let mut part = [0.0; 3];
         let mut eff = [0.0; 3];
         for (c, dir) in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].iter().enumerate() {
-            let r = rigid_vector(asm.n, *dir);
+            // A rigid translation of the mesh nodes (rotations and pilot nodes stay).
+            let mut r = rigid_vector(asm.n, *dir);
+            for v in r.iter_mut().skip(3 * model.mesh.nnodes()) { *v = 0.0; }
             part[c] = mphi.iter().zip(r.iter()).filter(|_| true).map(|(a, b)| a * b).sum::<f64>();
             eff[c] = part[c] * part[c];
             cum[c] += eff[c];
@@ -952,6 +1028,8 @@ pub fn run_buckling(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
         let ke = fem::geometric(&gps, &st.gp[el]);
         kg.add_element(&dofs3(&conn), &ke);
     }
+    // Beams (axial force) and shells (membrane forces).
+    for el in crate::members::elements(model, mesh.nnodes(), &asm.rot, Some(&u))? { kg.add_element(&el.dofs, &el.k); }
     let mut k = asm.k.clone();
     let mut dummy = vec![0.0; asm.n];
     let zero = vec![0.0; asm.n];
@@ -987,7 +1065,8 @@ fn modal_basis(model: &Model, asm: &Assembly, nev: usize, ctx: &mut Ctx) -> Resu
     let m = asm.m.as_ref().unwrap();
     let gamma = phi.iter().map(|p| {
         let mp = m.mul(p);
-        let g = |c: usize| (0..asm.n).filter(|i| i % 3 == c).map(|i| mp[i]).sum::<f64>();
+        // Translations of the mesh nodes only (not rotations or pilot nodes).
+        let g = |c: usize| (0..3 * model.mesh.nnodes()).filter(|i| i % 3 == c).map(|i| mp[i]).sum::<f64>();
         [g(0), g(1), g(2)]
     }).collect();
     Ok(Modal { w: w2.iter().map(|v| v.sqrt()).collect(), phi, gamma })

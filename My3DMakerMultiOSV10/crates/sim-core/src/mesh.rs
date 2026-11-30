@@ -49,7 +49,7 @@ pub struct ContactNode {
     pub area: f64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Face {
     pub region: u32,
     pub other: u32,
@@ -57,6 +57,11 @@ pub struct Face {
     pub centroid: V3,
     pub normal: V3,
     pub tris: Vec<u32>,
+    /// Member faces without triangles: a beam end (one node), beam sides and shell edges (segments whose
+    /// loads spread by length × width, width in model units).
+    pub points: Vec<u32>,
+    pub lines: Vec<[u32; 2]>,
+    pub width: f64,
 }
 
 pub struct Mesh {
@@ -79,10 +84,17 @@ pub struct Mesh {
     pub faces: Vec<Face>,
     pub h: f64,
     pub contact_nodes: Vec<ContactNode>,
+    /// Beams and shells (see members.rs); their nodes are corner nodes.
+    pub members: Vec<crate::members::Member>,
 }
 
 impl Mesh {
     pub fn order(&self) -> u8 { if self.tet10.is_empty() { 1 } else { 2 } }
+
+    /// No solid elements (a model of beams and shells only).
+    pub fn empty(h: f64) -> Mesh {
+        Mesh { nodes: Vec::new(), ncorner: 0, tets: Vec::new(), tet10: Vec::new(), region: Vec::new(), nregions: 0, nbodies: 0, tris: Vec::new(), tri_mid: Vec::new(), tri_region: Vec::new(), tri_other: Vec::new(), tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(), members: Vec::new() }
+    }
     pub fn nnodes(&self) -> usize { self.nodes.len() }
 
     /// Element connectivity (4 or 10 nodes).
@@ -107,6 +119,8 @@ impl Mesh {
                 set.extend_from_slice(&self.tris[ti as usize]);
                 if !self.tri_mid.is_empty() { set.extend_from_slice(&self.tri_mid[ti as usize]); }
             }
+            set.extend_from_slice(&self.faces[f].points);
+            for l in &self.faces[f].lines { set.extend_from_slice(l); }
         }
         set.sort_unstable();
         set.dedup();
@@ -312,7 +326,7 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
     let (tris, tri_region, tri_other) = boundary(&tets, &region);
     let mut mesh = Mesh {
         nodes, ncorner: 0, tets, tet10: Vec::new(), region, nregions: if air == NONE { nb } else { nb + 1 }, nbodies: nb,
-        tris, tri_mid: Vec::new(), tri_region, tri_other, tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(),
+        tris, tri_mid: Vec::new(), tri_region, tri_other, tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(), members: Vec::new(),
     };
     ctx.step(0.4, "progress.mesh")?;
     if opt.snap {
@@ -908,7 +922,7 @@ fn group_faces(mesh: &mut Mesh, bodies: &[BodyMesh], air: u32, feature_angle: f6
         let id = out.len() as u32;
         for &t in list { tri_face[t as usize] = id; }
         let t0 = list[0] as usize;
-        out.push(Face { region: mesh.tri_region[t0], other: mesh.tri_other[t0], area, centroid: c, normal: normalize(nrm), tris: list.clone() });
+        out.push(Face { region: mesh.tri_region[t0], other: mesh.tri_other[t0], area, centroid: c, normal: normalize(nrm), tris: list.clone(), ..Face::default() });
     }
     mesh.faces = out;
     mesh.tri_face = tri_face;

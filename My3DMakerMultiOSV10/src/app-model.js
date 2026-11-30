@@ -73,7 +73,8 @@ export function createModel(ctx) {
     if (!view) return;
     view.stopAnimation();
     const info = state.setupMesh?.info ?? null;
-    if (shown?.meshInfo !== info) { view.setMesh(info, bodiesForView()); if (!shown) view.setView('iso', false); }
+    // Fit the view to a newly opened model: its first mesh (also when an empty view came first).
+    if (shown?.meshInfo !== info) { view.setMesh(info, bodiesForView()); if (!shown || (!shown.meshInfo && info)) view.setView('iso', false); }
     shown = { kind: 'setup', meshInfo: info };
     view.setContour(null);
     view.setDeformation(null);

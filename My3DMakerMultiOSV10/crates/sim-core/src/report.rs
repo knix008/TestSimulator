@@ -67,12 +67,15 @@ pub fn mesh_info(model: &Model, out: &mut Out) {
     // The exact shape of each body for display, and where it sits on this mesh.
     let display = crate::display::display_info(model, out);
     out.set("mesh", json!({
-        "nodes": mesh.nnodes(), "corners": nc, "elements": mesh.tets.len(), "order": mesh.order(), "size": mesh.h,
+        "nodes": mesh.nnodes(), "corners": nc, "elements": mesh.tets.len() + mesh.members.iter().map(|m| m.elems.len()).sum::<usize>(), "order": mesh.order(), "size": mesh.h,
         "positions": positions, "tris": tri_ref, "triFace": face_ref, "edges": edge_ref, "walls": wall_ref, "tets": tet_ref, "tetRegion": region_ref,
         "faces": faces,
         "bodies": model.bodies.iter().enumerate().map(|(i, b)| json!({ "id": b.id, "elements": per_body.get(i).copied().unwrap_or(0) })).collect::<Vec<_>>(),
         "airElements": if model.air != NONE { per_body.get(model.air as usize).copied().unwrap_or(0) } else { 0 },
-        "quality": { "min": q.iter().cloned().fold(f64::INFINITY, f64::min), "avg": avg, "histogram": hist,
+        // Beam and shell elements are not graded: quality 1 when there are no solid elements.
+        "beams": mesh.members.iter().filter(|m| matches!(m.kind, crate::members::Kind::Beam { .. })).map(|m| m.elems.len()).sum::<usize>(),
+        "shells": mesh.members.iter().filter(|m| matches!(m.kind, crate::members::Kind::Shell { .. })).map(|m| m.elems.len()).sum::<usize>(),
+        "quality": { "min": if q.is_empty() { 1.0 } else { q.iter().cloned().fold(f64::INFINITY, f64::min) }, "avg": if q.is_empty() { 1.0 } else { avg }, "histogram": hist,
                      "aspectMax": ar.iter().cloned().fold(0.0, f64::max), "aspectAvg": ar.iter().sum::<f64>() / ar.len().max(1) as f64 },
         "contacts": mesh.contact_nodes.len(),
         "display": display,

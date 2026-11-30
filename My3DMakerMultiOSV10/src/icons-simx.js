@@ -5,6 +5,10 @@ export const ICONS_SIMX = {
   // analysis systems
   simStatic: '<path d="M3 17h18"/><path d="M5 17V9l14 2v6"/><path d="M12 4v5M10 7l2 2 2-2"/>' ,
   simModal: '<path d="M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/><path d="M3 18h18" stroke-dasharray="2 2"/>',
+  // rotordynamics: a shaft through a disk with the spin arrow
+  simRotor: '<path d="M2 12h20"/><ellipse cx="12" cy="12" rx="2.2" ry="7"/><path d="M17 5.5a6 6 0 0 1 2.5 3"/><path d="M19.6 5.6l-.1 2.9-2.8-.4"/>',
+  bcDisk: '<ellipse cx="12" cy="12" rx="3" ry="8.5"/><ellipse cx="12" cy="12" rx="1" ry="2.6"/><path d="M2 12h7M15 12h7"/>',
+  bcRotorBearing: '<circle cx="12" cy="10" r="5"/><circle cx="12" cy="10" r="2"/><path d="M5 20h14M8 20l1.5-5M16 20l-1.5-5"/>',
   simBuckling: '<path d="M8 3v3c4 3 4 9 0 12v3M16 3v3c-2 3-2 9 0 12v3"/><path d="M6 3h4M14 3h4M6 21h4M14 21h4"/>',
   simHarmonic: '<path d="M3 15c1.5-6 3-6 4.5 0s3 6 4.5 0 3-6 4.5 0 3 6 4.5 0"/><path d="M12 3v3"/>',
   simTransient: '<path d="M3 12h3l2-6 3 12 3-9 2 5h5"/>',
@@ -71,6 +75,14 @@ export const ICONS_SIMX = {
   shapePlateHole: '<path d="M3 9l6-4h12l-6 4z"/><path d="M3 9v6h12v-6M15 15l6-4V5"/><ellipse cx="11" cy="7" rx="2" ry="0.9"/>',
   shapeBracket: '<path d="M5 3h4v12h10v4H5z"/><circle cx="14" cy="17" r="0.8"/>',
   shapeIBeam: '<path d="M5 4h14v3h-5v10h5v3H5v-3h5V7H5z"/>',
+  // beams (a long bar with its section at the near end) and shells (thin surfaces)
+  beamRect: '<path d="M3 15h5v5H3z"/><path d="M3 15l12-11h5L8 15M8 20l12-11V4"/>',
+  beamRound: '<circle cx="5.5" cy="17.5" r="3"/><path d="M3.2 15.6L15.5 4.2M7.6 19.6l12-11.2"/><path d="M15.5 4.2a3 3 0 0 1 4.1 4.2"/>',
+  beamPipe: '<circle cx="5.5" cy="17.5" r="3"/><circle cx="5.5" cy="17.5" r="1.3"/><path d="M3.2 15.6L15.5 4.2M7.6 19.6l12-11.2"/><path d="M15.5 4.2a3 3 0 0 1 4.1 4.2"/>',
+  beamI: '<path d="M2 14h7v1.6H6.3v3.8H9V21H2v-1.6h2.7v-3.8H2z"/><path d="M2 14l12-10h7L9 14M9 21l12-10V4"/>',
+  beamBox: '<path d="M3 15h5v5H3z"/><path d="M4.6 16.6h1.8v1.8H4.6z"/><path d="M3 15l12-11h5L8 15M8 20l12-11V4"/>',
+  shellPlate: '<path d="M2 15l7-7h13l-7 7z"/><path d="M2 15v1.5h13l7-7V8"/>',
+  shellCylinder: '<ellipse cx="12" cy="6" rx="7" ry="2.5"/><ellipse cx="12" cy="6" rx="5.8" ry="1.8"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6"/>',
   shapeChannel: '<path d="M6 4h12v3H9v10h9v3H6z"/>',
   shapeFlange: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><circle cx="12" cy="5.5" r="1"/><circle cx="12" cy="18.5" r="1"/><circle cx="5.5" cy="12" r="1"/><circle cx="18.5" cy="12" r="1"/>',
   shapeShaft: '<path d="M2 9h6v6H2zM8 10h8v4H8zM16 10.5h6v3h-6z"/>',

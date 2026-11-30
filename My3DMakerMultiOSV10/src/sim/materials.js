@@ -35,6 +35,10 @@ export const MATERIALS = [
   withProps(solid('creepSteel', 'metal', '내열강(550 °C)', 'Heat-resistant steel (550 °C)', '#9c7f6b', [7900, 170, 0.3, 1.4e-5, 25, 560, 180, 450, 700, -0.1, 9e-7, 1, 1, 0.7]), { creepA: 2e-49, creepN: 5, creepM: 0 }),
   solid('pcb', 'electronic', 'FR-4 기판', 'FR-4 board', '#3f7d4c', [1850, 22, 0.15, 1.4e-5, 0.3, 1100, 300, 310, 0, -0.1, 1e14, 4.4, 1, 0.9]),
   solid('silicon', 'electronic', '실리콘', 'Silicon', '#59616e', [2330, 130, 0.28, 2.6e-6, 148, 712, 7000, 7000, 0, -0.1, 6.4e2, 11.7, 1, 0.7]),
+  // Unidirectional composites for the plies of composite shells (1 along the fibres, 2 across); E and ν
+  // are a quasi-isotropic laminate's, for solids.
+  withProps(solid('cfrp', 'composite', '탄소섬유/에폭시 (일방향)', 'Carbon/epoxy UD', '#2f3338', [1600, 50, 0.3, 2e-6, 5, 1100, 600, 600, 0, -0.1, 1e-4, 1, 1, 0.9]), { e1: 135e9, e2: 10e9, g12: 5e9, nu12: 0.3, xt: 1500e6, xc: 1200e6, yt: 50e6, yc: 250e6, s12: 70e6 }),
+  withProps(solid('gfrp', 'composite', '유리섬유/에폭시 (일방향)', 'Glass/epoxy UD', '#cfd9c2', [1900, 20, 0.28, 1.1e-5, 0.35, 1000, 300, 300, 0, -0.1, 1e13, 4.5, 1, 0.9]), { e1: 39e9, e2: 8.6e9, g12: 3.8e9, nu12: 0.28, xt: 1080e6, xc: 620e6, yt: 39e6, yc: 128e6, s12: 89e6 }),
   solid('glass', 'other', '유리', 'Glass', '#9fd0dc', [2500, 70, 0.22, 9e-6, 1.05, 840, 50, 50, 0, -0.1, 1e12, 6, 1, 0.9]),
   solid('wood', 'other', '목재', 'Wood', '#b5885a', [600, 11, 0.3, 5e-6, 0.12, 1700, 40, 80, 0, -0.1, 1e14, 2, 1, 0.9]),
   solid('ptfe', 'polymer', 'PTFE(절연체)', 'PTFE insulator', '#f2f2ee', [2200, 0.5, 0.46, 1.2e-4, 0.25, 1000, 20, 25, 0, -0.1, 1e18, 2.1, 1, 0.9]),
@@ -43,7 +47,7 @@ export const MATERIALS = [
   fluid('oil', '엔진 오일', 'Engine oil', '#d8a23a', [880, 0.145, 1880, 1e12, 2.2, 0.2, 1450, 7e-4]),
 ];
 
-export const MATERIAL_GROUPS = ['metal', 'polymer', 'electronic', 'magnetic', 'other', 'fluid'];
+export const MATERIAL_GROUPS = ['metal', 'polymer', 'composite', 'electronic', 'magnetic', 'other', 'fluid'];
 export const materialById = (id, list = MATERIALS) => list.find((m) => m.id === id) ?? MATERIALS[0];
 export const materialName = (m, lang) => (m?.name ? m.name[lang] ?? m.name.en : String(m?.id ?? ''));
 
@@ -53,6 +57,7 @@ export const MATERIAL_FIELDS = [
   ['cte', 'cte'], ['conductivity', 'conductivity'], ['specificHeat', 'specificHeat'], ['emissivity', 'ratio'],
   ['fatigueSf', 'stress'], ['fatigueB', 'ratio'], ['endurance', 'stress'], ['fatigueEf', 'ratio'], ['fatigueC', 'ratio'],
   ['c10', 'stress'], ['c01', 'stress'], ['d1', 'compliance'], ['creepA', 'ratio'], ['creepN', 'ratio'], ['creepM', 'ratio'],
+  ['e1', 'modulus'], ['e2', 'modulus'], ['g12', 'modulus'], ['nu12', 'ratio'], ['xt', 'stress'], ['xc', 'stress'], ['yt', 'stress'], ['yc', 'stress'], ['s12', 'stress'],
   ['resistivity', 'resistivity'], ['permittivity', 'ratio'], ['permeability', 'ratio'],
   ['viscosity', 'viscosity'], ['soundSpeed', 'velocity'], ['expansion', 'cte'],
 ];
@@ -66,5 +71,6 @@ export function solverMaterial(m) {
     viscosity: m.viscosity, soundSpeed: m.soundSpeed, expansion: m.expansion, emissivity: m.emissivity,
     fatigueEf: m.fatigueEf ?? 0, fatigueC: m.fatigueC ?? 0, c10: m.c10 ?? 0, c01: m.c01 ?? 0, d1: m.d1 ?? 0,
     creepA: m.creepA ?? 0, creepN: m.creepN ?? 0, creepM: m.creepM ?? 0,
+    e1: m.e1 ?? 0, e2: m.e2 ?? 0, g12: m.g12 ?? 0, nu12: m.nu12 ?? 0, xt: m.xt ?? 0, xc: m.xc ?? 0, yt: m.yt ?? 0, yc: m.yc ?? 0, s12: m.s12 ?? 0,
   };
 }
