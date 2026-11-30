@@ -11,6 +11,7 @@ import { SHAPE_IDS, shapePreview } from './editor/shapes.js';
 import { updateConnectors } from './editor/connectors.js';
 import { History } from './editor/history.js';
 import * as ops from './editor/ops.js';
+import { reversePath } from './editor/pathdata.js';
 import { booleanOp, simplifyPath, smoothPath, flattenPath } from './editor/boolean.js';
 import { parseSvg, serializeSvg, newDocumentText, docSize, setDocSize, layersOf, ensureLayer, addLayer, isLayer, isGraphic, labelOf, setLabel, displayName, isLocked, setLocked, isHidden, setHidden, pathOf, atPath, byId, uniqueId, ensureDefs, setPageColor, pageColor, layerOf, selectableChildren, allGraphics, refId, hrefOf, setHref, SVG_NS, create, effectivelyHidden, NON_RENDERED, prettyXml, UNITS as UNIT_PX } from './editor/svgdoc.js';
 import { setStyle, ownStyle, computedStyle, paintOf, setPaintColor, applyGradient, ownGradient, gradientStops, setStops, angleToVector, makePattern, setMarker, setFilter, filterOf, DASHES, styleOf, GRADIENT_PRESETS, usersOf } from './editor/style.js';
@@ -1962,8 +1963,8 @@ function reversePaths() {
   commit('reverse');
 }
 
-let reverseD = (d) => d;
-import('./editor/pathdata.js').then((m) => { reverseD = (d) => m.reversePath(d, state.settings.precision); });
+// pathdata.js is in the main bundle anyway (canvas, tools, ops … import it), so a plain import.
+const reverseD = (d) => reversePath(d, state.settings.precision);
 
 /** The stroke's outline as a filled shape (a wide stroke made by the union of its round pieces, via paper.js offsetting the flattened stroke). */
 async function strokeToPath() {
