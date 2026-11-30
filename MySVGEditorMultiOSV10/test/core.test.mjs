@@ -160,7 +160,7 @@ test('settings: broken values fall back, tool options are complete', () => {
   assert.equal(s.toolOptions.star.corners, 3);
   assert.deepEqual(s.swatches, ['#123456']);
   assert.equal(normalizeSettings(null).tool, 'select');
-  assert.equal(TOOL_IDS.length, 23);
+  assert.equal(TOOL_IDS.length, 24);
   assert.equal(normalizeSettings({ toolOptions: { shape: { kind: "nope" }, table: { rows: 999 } } }).toolOptions.shape.kind, "triangle");
   assert.equal(normalizeSettings({ toolOptions: { table: { rows: 999 } } }).toolOptions.table.rows, 50);
 });

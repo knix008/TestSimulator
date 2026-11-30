@@ -1,0 +1,21 @@
+[package]
+name = "svgwasm"
+version = "1.0.0"
+edition = "2021"
+description = "MySVGEditor core for the page: svgcore compiled to WebAssembly (no wasm-bindgen; a JSON call and a few numeric exports)"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+svgcore = { path = "../svgcore" }
+serde = "1"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

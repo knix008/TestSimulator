@@ -3,12 +3,12 @@
 // settings and a running copy are never touched. The print window is a window of its own; printing
 // goes through the real WebView2 print settings into a PDF file (a test hook) instead of paper.
 //   node test/desktop.mjs
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { report } from './reporter.mjs';
+import { begin, progress, report } from './reporter.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const exe = process.env.MYSVGEDITOR_E2E_EXE || path.join(root, 'src-tauri', 'target', 'release', 'MySVGEditor.exe');
@@ -175,20 +175,228 @@ check('menus: in the smallest window the View menu opens in a window of its own,
   await main.ev(`window.__mysvgeditor.updateSettings({ showRulers: ${before} }); return true;`);
 });
 
+// ───────────────────────── the Rust side (export, trace, geometry, SVG text, launch arguments)
+
+/** Page helpers: a fresh document with markup in its layer; fill / stroke membership in document coordinates. */
+async function rustHelpers() {
+  await main.ev(`
+    const app = window.__mysvgeditor;
+    window.__fresh = async (markup) => {
+      await app.newDocument({ width: 200, height: 150, unit: 'px' });
+      await new Promise((r) => setTimeout(r, 150));
+      const doc = app.activeDoc();
+      doc.svg.querySelector('g').insertAdjacentHTML('beforeend', markup);
+      app.commit('test');
+      return doc;
+    };
+    const local = (el, x, y) => { const m = el.transform?.baseVal?.consolidate()?.matrix; return m ? new DOMPoint(x, y).matrixTransform(m.inverse()) : new DOMPoint(x, y); };
+    window.__inFill = (el, x, y) => el.isPointInFill(local(el, x, y));
+    // Near an edge of any of the elements (those points are not judged: fitted outlines are within ~0.1).
+    window.__near = (els, x, y, w = 1.6) => els.some((el) => {
+      const sw = el.getAttribute('stroke-width'); const st = el.getAttribute('stroke');
+      el.setAttribute('stroke', '#000'); el.setAttribute('stroke-width', String(w));
+      const hit = el.isPointInStroke(local(el, x, y));
+      if (sw === null) el.removeAttribute('stroke-width'); else el.setAttribute('stroke-width', sw);
+      if (st === null) el.removeAttribute('stroke'); else el.setAttribute('stroke', st);
+      return hit;
+    });
+    window.__grid = () => { const out = []; for (let x = 2.3; x < 200; x += 3.1) for (let y = 1.7; y < 150; y += 3.1) out.push([x, y]); return out; };
+    return true;`);
+}
+
+const TWO_SHAPES = '<circle id="A" cx="70" cy="75" r="45" fill="#e11d48"/><rect id="B" x="80" y="40" width="90" height="70" fill="#2563eb" transform="rotate(15 125 75)"/>';
+
+check('rust: launch arguments — one renderer for all windows, no GPU process of its own', async () => {
+  const tree = execFileSync('powershell', ['-NoProfile', '-Command', `$all = Get-CimInstance Win32_Process; $ids = @(${child.pid}); do { $n = $ids.Count; $ids = @($ids + ($all | Where-Object { $ids -contains $_.ParentProcessId -and $ids -notcontains $_.ProcessId } | ForEach-Object { $_.ProcessId })) } while ($ids.Count -ne $n); ($all | Where-Object { $ids -contains $_.ProcessId } | ForEach-Object { if ($_.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'main' } }) -join ','`], { encoding: 'utf8' }).trim().split(',');
+  const renderers = tree.filter((t) => t === 'renderer').length;
+  expect(renderers === 1 && !tree.includes('gpu-process'), `processes ${tree.join(' ')}`);
+  const options = await main.ev('return window.__TAURI_INTERNALS__.invoke("launch_options");');
+  expect(options.hardwareAcceleration === true, `launch options ${JSON.stringify(options)}`);
+});
+
+check('rust: path booleans match the shapes point by point (union, difference, intersection, exclusion)', async () => {
+  await rustHelpers();
+  const rules = { union: 'a || b', difference: 'a && !b', intersection: 'a && b', exclusion: 'a !== b' };
+  for (const [op, rule] of Object.entries(rules)) {
+    const r = await main.ev(`
+      const app = window.__mysvgeditor;
+      const doc = await window.__fresh(${JSON.stringify(TWO_SHAPES)});
+      const A = doc.svg.querySelector('#A'); const B = doc.svg.querySelector('#B');
+      const grid = window.__grid().filter(([x, y]) => !window.__near([A, B], x, y));
+      const want = grid.map(([x, y]) => { const a = window.__inFill(A, x, y); const b = window.__inFill(B, x, y); return ${rule}; });
+      app.select([A, B]);
+      await app.commands['${op}'].run();
+      const out = app.selection();
+      let wrong = 0;
+      grid.forEach(([x, y], i) => { if (out.some((p) => window.__inFill(p, x, y)) !== want[i]) wrong += 1; });
+      const d = out[0]?.getAttribute('d') ?? '';
+      return { pieces: out.length, tested: grid.length, wrong, curves: d.includes('C'), nodes: (d.match(/[MLCZ]/g) ?? []).length, fill: out[0]?.getAttribute('fill') };`);
+    expect(r.pieces === 1 && r.tested > 2000 && r.wrong === 0, `${op}: ${JSON.stringify(r)}`);
+    expect(r.curves && r.nodes < 40 && r.fill === '#e11d48', `${op}: curves stay curves, style of the bottom shape: ${JSON.stringify(r)}`);
+  }
+});
+
+check('rust: division gives pieces covering the bottom shape without overlap; cut gives open pieces', async () => {
+  const r = await main.ev(`
+    const app = window.__mysvgeditor;
+    let doc = await window.__fresh(${JSON.stringify(TWO_SHAPES)});
+    const A = doc.svg.querySelector('#A'); const B = doc.svg.querySelector('#B');
+    const grid = window.__grid().filter(([x, y]) => !window.__near([A, B], x, y));
+    const inA = grid.map(([x, y]) => window.__inFill(A, x, y));
+    app.select([A, B]);
+    await app.commands.division.run();
+    const pieces = app.selection();
+    let wrong = 0; let overlap = 0;
+    grid.forEach(([x, y], i) => { const n = pieces.filter((p) => window.__inFill(p, x, y)).length; if ((n > 0) !== inA[i]) wrong += 1; if (n > 1) overlap += 1; });
+    doc = await window.__fresh(${JSON.stringify(TWO_SHAPES)});
+    app.select([doc.svg.querySelector('#A'), doc.svg.querySelector('#B')]);
+    await app.commands.cutPath.run();
+    const cut = app.selection();
+    return { pieces: pieces.length, tags: pieces.map((p) => p.localName).join(), wrong, overlap, cut: cut.length, open: cut.every((p) => !/Z/i.test(p.getAttribute('d'))) };`);
+  expect(r.pieces === 2 && r.tags === 'path,path' && r.wrong === 0 && r.overlap === 0, `division ${JSON.stringify(r)}`);
+  expect(r.cut === 2 && r.open, `cut ${JSON.stringify(r)}`);
+});
+
+check('rust: stroke to path covers exactly what the stroke painted (round caps and joins)', async () => {
+  const r = await main.ev(`
+    const app = window.__mysvgeditor;
+    const doc = await window.__fresh('<path id="S" d="M20 100 C60 20 120 20 170 100" fill="none" stroke="#16a34a" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>');
+    const S = doc.svg.querySelector('#S');
+    const stroked = (x, y, w) => { S.setAttribute('stroke-width', String(w)); const hit = S.isPointInStroke(new DOMPoint(x, y)); S.setAttribute('stroke-width', '12'); return hit; };
+    const grid = window.__grid().filter(([x, y]) => stroked(x, y, 13.6) === stroked(x, y, 10.4));
+    const want = grid.map(([x, y]) => S.isPointInStroke(new DOMPoint(x, y)));
+    app.select([S]);
+    await app.commands.strokeToPath.run();
+    const outline = app.selection().find((p) => p.getAttribute('fill') === '#16a34a');
+    let wrong = 0;
+    grid.forEach(([x, y], i) => { if (outline.isPointInFill(new DOMPoint(x, y)) !== want[i]) wrong += 1; });
+    return { tested: grid.length, wrong, nodes: outline.getAttribute('d').match(/[MLCZ]/g).length, originalGone: !doc.svg.querySelector('#S') };`);
+  expect(r.tested > 2000 && r.wrong === 0 && r.originalGone && r.nodes < 60, `stroke ${JSON.stringify(r)}`);
+});
+
+check('rust: simplify keeps the look with fewer nodes; smooth makes curves; flatten makes lines', async () => {
+  const wobble = `<path id="P" d="M10 75 ${Array.from({ length: 60 }, (_, i) => `L${10 + i * 3} ${(75 + Math.sin(i * 0.25) * 30).toFixed(2)}`).join(' ')}" fill="none" stroke="#000"/>`;
+  const r = await main.ev(`
+    const app = window.__mysvgeditor;
+    const nodes = (el) => (el.getAttribute('d').match(/[MLCZ]/g) ?? []).length;
+    let doc = await window.__fresh(${JSON.stringify(wobble)});
+    let P = doc.svg.querySelector('#P');
+    const L0 = P.getTotalLength(); const samples = Array.from({ length: 51 }, (_, i) => P.getPointAtLength(L0 * i / 50));
+    const before = nodes(P);
+    app.select([P]); await app.commands.simplify.run(); P = app.selection()[0];
+    const L1 = P.getTotalLength(); const pts = Array.from({ length: 400 }, (_, i) => P.getPointAtLength(L1 * i / 399));
+    const dev = Math.max(...samples.map((s) => Math.min(...pts.map((q) => Math.hypot(q.x - s.x, q.y - s.y)))));
+    const simplified = { before, after: nodes(P), dev };
+    doc = await window.__fresh('<path id="Q" d="M40 40 L160 40 L160 110 L40 110 Z" fill="#999"/>');
+    app.select([doc.svg.querySelector('#Q')]); await app.commands.smooth.run();
+    const smooth = app.selection()[0].getAttribute('d');
+    doc = await window.__fresh('<circle id="C" cx="100" cy="75" r="50" fill="#999"/>');
+    app.select([doc.svg.querySelector('#C')]); await app.commands.flatten.run();
+    const flat = app.selection()[0].getAttribute('d');
+    return { simplified, smooth: (smooth.match(/C/g) ?? []).length, flatCurves: flat.includes('C'), flatLines: (flat.match(/L/g) ?? []).length };`);
+  expect(r.simplified.after < r.simplified.before / 3 && r.simplified.dev < 3, `simplify ${JSON.stringify(r.simplified)}`);
+  expect(r.smooth === 4 && !r.flatCurves && r.flatLines > 8, `smooth / flatten ${JSON.stringify(r)}`);
+});
+
+check('rust: clean up removes comments, unused defs and empty groups, keeps layers, one undo step', async () => {
+  const r = await main.ev(`
+    const app = window.__mysvgeditor;
+    const doc = await window.__fresh('<!-- note --><rect id="R" x="10.123456" y="10" width="50" height="40" fill="url(#gUsed)"/><g id="emptyGroup"></g>');
+    const defs = doc.svg.querySelector('defs') ?? doc.svg.insertBefore(document.createElementNS('http://www.w3.org/2000/svg', 'defs'), doc.svg.firstChild);
+    defs.insertAdjacentHTML('beforeend', '<linearGradient id="gUsed"><stop offset="0" stop-color="#f00"/></linearGradient><linearGradient id="gUnused"/>');
+    app.commit('test');
+    await app.commands.cleanup.run();
+    const text = new XMLSerializer().serializeToString(app.activeDoc().svg);
+    const after = { unusedGone: !text.includes('gUnused'), usedKept: text.includes('gUsed'), commentGone: !text.includes('note'), emptyGone: !text.includes('emptyGroup'), rounded: text.includes('x="10.123"'), layerKept: Boolean(app.activeDoc().svg.querySelector('g')) };
+    app.undo();
+    return { ...after, undone: new XMLSerializer().serializeToString(app.activeDoc().svg).includes('gUnused') };`);
+  expect(Object.values(r).every(Boolean), `clean up ${JSON.stringify(r)}`);
+});
+
+check('rust: export writes every picture format and vector PDF; trace (native) and SVG text (WebAssembly core) work', async () => {
+  await main.ev('await window.__mysvgeditor.openSample("logo"); return true;');
+  await wait(600);
+  const out = fs.mkdtempSync(path.join(profile, 'export-'));
+  const magic = { png: '89504e47', jpeg: 'ffd8ff', webp: '52494646', avif: '000000', gif: '47494638', bmp: '424d', tiff: '49492a00', ico: '00000100', pdf: '25504446' };
+  for (const format of Object.keys(magic)) {
+    const file = path.join(out, `logo.${format}`).replace(/\\/g, '/');
+    const r = await main.ev(`
+      const doc = window.__mysvgeditor.activeDoc(); const vb = doc.svg.viewBox.baseVal;
+      const c = doc.svg.cloneNode(true); c.setAttribute('width', 320); c.setAttribute('height', Math.round(320 * vb.height / vb.width));
+      return await window.__TAURI_INTERNALS__.invoke('export_document', { request: { svg: new XMLSerializer().serializeToString(c), format: '${format}', quality: 0.9, title: 'logo' }, path: ${JSON.stringify(file)} });`);
+    const head = fs.readFileSync(file).subarray(0, 4).toString('hex');
+    expect(head.startsWith(magic[format]) && r.bytes > 100, `${format}: ${head} ${JSON.stringify(r)}`);
+    if (format === 'avif') expect(fs.readFileSync(file).subarray(4, 12).toString() === 'ftypavif', 'avif brand');
+    if (format === 'pdf') expect(!fs.readFileSync(file, 'latin1').includes('/Subtype /Image'), 'the PDF is vector');
+  }
+  const t = await main.ev(`
+    const c = document.createElement('canvas'); c.width = 60; c.height = 40; const x = c.getContext('2d');
+    x.fillStyle = '#ff0000'; x.fillRect(0, 0, 60, 40); x.fillStyle = '#0000ff'; x.fillRect(20, 10, 20, 20);
+    const r = await window.__TAURI_INTERNALS__.invoke('trace_image', { request: { href: c.toDataURL('image/png'), colors: 2, detail: 160 } });
+    // SVG text: the Rust core as WebAssembly in the page.
+    const core = window.__mysvgeditor.core;
+    const o = core('optimize', { text: '<svg xmlns="http://www.w3.org/2000/svg"><metadata/><g><path d="M0.12345 1L2 3"/></g></svg>', precision: 2, indent: true });
+    const p = core('pretty', { text: '<svg><g><rect/></g></svg>' });
+    return { fills: r.paths.map((q) => q.fill), size: [r.width, r.height], o: o.text, p };`);
+  expect(t.fills.join() === '#ff0000,#0000ff' && t.size.join() === '60,40', `trace ${JSON.stringify(t)}`);
+  expect(t.o.includes('d="M0.12 1L2 3"') && !t.o.includes('metadata') && t.p === '<svg>\n  <g>\n    <rect/>\n  </g>\n</svg>', `svg text ${JSON.stringify(t)}`);
+});
+
+check('rust: the problems panel — repeated ids, broken references, outside pictures, empty groups (Rust) and invisible shapes (page)', async () => {
+  const r = await main.ev(`
+    const app = window.__mysvgeditor;
+    await window.__fresh('<rect id="dup" x="5" y="5" width="20" height="20" fill="url(#missing)"/><rect id="dup" x="40" y="5" width="20" height="20" fill="#000"/><image href="photo.png" x="0" y="0" width="10" height="10"/><g id="emptyG"></g><rect id="ghost" x="70" y="5" width="20" height="20" fill="none" stroke="none"/>');
+    const start = Date.now();
+    while (Date.now() - start < 5000 && !app.state.problems.some((p) => p.code === 'invisible')) await new Promise((r) => setTimeout(r, 100));
+    return app.state.problems.map((p) => ({ code: p.code, where: p.where }));`);
+  const codes = r.map((p) => p.code);
+  for (const code of ['duplicateId', 'brokenRef', 'externalImages', 'emptyGroup', 'invisible']) expect(codes.includes(code), `${code} missing: ${JSON.stringify(r)}`);
+  expect(r.find((p) => p.code === 'duplicateId').where === '<rect> #dup' && r.some((p) => p.code === 'invisible' && p.where === '<rect> #ghost'), `elements ${JSON.stringify(r)}`);
+});
+
+check('rust: a very large picture is imported scaled to 4096 px (memory), a small one unchanged', async () => {
+  const big = path.join(profile, 'big-photo.png').replace(/\\/g, '/');
+  const small = path.join(profile, 'small.png').replace(/\\/g, '/');
+  await main.ev(`
+    const inv = window.__TAURI_INTERNALS__.invoke;
+    const svg = (w, h) => '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><rect width="' + w + '" height="' + h + '" fill="#3b82f6"/><circle cx="' + w / 2 + '" cy="' + h / 2 + '" r="' + h / 3 + '" fill="#f59e0b"/></svg>';
+    await inv('export_document', { request: { svg: svg(6000, 3000), format: 'png' }, path: ${JSON.stringify(big)} });
+    await inv('export_document', { request: { svg: svg(300, 200), format: 'png' }, path: ${JSON.stringify(small)} });
+    return true;`);
+  const r = await main.ev(`
+    const app = window.__mysvgeditor;
+    await window.__fresh('');
+    const sizeOf = (href) => new Promise((res) => { const i = new Image(); i.onload = () => res([i.naturalWidth, i.naturalHeight]); i.src = href; });
+    await app.importFile({ path: ${JSON.stringify(big)} });
+    const bigEl = app.selection()[0];
+    await app.importFile({ path: ${JSON.stringify(small)} });
+    const smallEl = app.selection()[0];
+    const href = (el) => el.getAttribute('href') ?? el.getAttribute('xlink:href');
+    return { big: await sizeOf(href(bigEl)), small: await sizeOf(href(smallEl)), bigBox: [bigEl.getAttribute('width'), bigEl.getAttribute('height')], log: app.state.log.slice(-3).map((l) => l.text) };`);
+  expect(r.big.join() === '4096,2048' && r.small.join() === '300,200', `sizes ${JSON.stringify(r)}`);
+  expect(r.log.some((l) => /6000/.test(l) && /4096/.test(l)), `the scaling is logged ${JSON.stringify(r.log)}`);
+});
+
+check('rust: paper.js is never loaded on the desktop', async () => {
+  const r = await main.ev('return { paper: performance.getEntriesByType("resource").filter((e) => /paper/i.test(e.name)).map((e) => e.name), global: typeof window.paper };');
+  expect(r.paper.length === 0 && r.global === 'undefined', `paper ${JSON.stringify(r)}`);
+});
+
 check('desktop: no errors in any window', async () => {
   expect(!errors.length, errors.slice(0, 3).join(' | '));
 });
 
 const results = [];
+begin('Desktop (Windows app)');
 for (const c of checks) {
   const started = Date.now();
   try {
     await c.fn();
     results.push({ name: c.name, ok: true, ms: Date.now() - started });
-    console.log(`  \x1b[32m✔\x1b[0m ${c.name} \x1b[90m(${Date.now() - started} ms)\x1b[0m`);
+    progress(results[results.length - 1]);
   } catch (error) {
     results.push({ name: c.name, ok: false, ms: Date.now() - started, reason: String(error.message ?? error).split('\n')[0] });
-    console.log(`  \x1b[31m✘\x1b[0m ${c.name}\n      \x1b[31m${String(error.message ?? error).split('\n')[0]}\x1b[0m`);
+    progress(results[results.length - 1]);
   }
 }
 child.kill();

@@ -1,37 +1,21 @@
 // 2D affine matrices { a, b, c, d, e, f } (the SVG order: x' = a·x + c·y + e, y' = b·x + d·y + f),
 // points { x, y } and rectangles { x, y, width, height }. Pure — no DOM — so node tests use it.
+// The matrix work (multiply, invert, decompose, reading and writing transform attributes, angle
+// snapping) is the Rust core's (crates/svgcore/src/geom.rs); one-line arithmetic (apply, lerp,
+// constructors) stays here — a call into WebAssembly would cost more than the arithmetic itself.
+import { call, matMul, matInv } from './rustcore.js';
 
 export const IDENTITY = Object.freeze({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
 
 export const matrix = (a = 1, b = 0, c = 0, d = 1, e = 0, f = 0) => ({ a, b, c, d, e, f });
 
 /** m1 · m2 (m2 is applied first). */
-export function multiply(m1, m2) {
-  return {
-    a: m1.a * m2.a + m1.c * m2.b,
-    b: m1.b * m2.a + m1.d * m2.b,
-    c: m1.a * m2.c + m1.c * m2.d,
-    d: m1.b * m2.c + m1.d * m2.d,
-    e: m1.a * m2.e + m1.c * m2.f + m1.e,
-    f: m1.b * m2.e + m1.d * m2.f + m1.f,
-  };
-}
+export const multiply = (m1, m2) => matMul(m1, m2);
 
 /** The product of several matrices, left to right (the last is applied first). */
 export const compose = (...list) => list.reduce((acc, m) => multiply(acc, m), IDENTITY);
 
-export function invert(m) {
-  const det = m.a * m.d - m.b * m.c;
-  if (!det || !Number.isFinite(det)) return { ...IDENTITY };
-  return {
-    a: m.d / det,
-    b: -m.b / det,
-    c: -m.c / det,
-    d: m.a / det,
-    e: (m.c * m.f - m.d * m.e) / det,
-    f: (m.b * m.e - m.a * m.f) / det,
-  };
-}
+export const invert = (m) => matInv(m);
 
 export const apply = (m, p) => ({ x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f });
 /** A vector (no translation). */
@@ -62,40 +46,13 @@ export const fromDom = (m) => (m ? { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: 
  * Translation, rotation (degrees), scale and skew of a matrix: m = T · R · Skew · S.
  * Used to show a rotated object's angle and to rebuild a matrix from the numbers.
  */
-export function decompose(m) {
-  const { a, b, c, d, e, f } = m;
-  const scaleX = Math.hypot(a, b);
-  const rotation = (Math.atan2(b, a) * 180) / Math.PI;
-  const det = a * d - b * c;
-  const scaleY = scaleX ? det / scaleX : Math.hypot(c, d);
-  const skew = scaleX ? (Math.atan2(a * c + b * d, scaleX * scaleX) * 180) / Math.PI : 0;
-  return { translateX: e, translateY: f, rotation, scaleX, scaleY, skewX: skew };
-}
-
-const NUM = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?';
+export const decompose = (m) => call('decompose', { m: { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f } });
 
 /** The matrix of an SVG transform attribute ("translate(10) rotate(30 5 5) …"). */
-export function parseTransform(text) {
-  let m = { ...IDENTITY };
-  if (!text) return m;
-  const re = /(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/gi;
-  let hit;
-  while ((hit = re.exec(String(text)))) {
-    const args = (hit[2].match(new RegExp(NUM, 'g')) ?? []).map(Number);
-    const name = hit[1].toLowerCase();
-    let t = IDENTITY;
-    if (name === 'matrix' && args.length >= 6) t = matrix(...args.slice(0, 6));
-    else if (name === 'translate') t = translate(args[0] ?? 0, args[1] ?? 0);
-    else if (name === 'scale') t = scale(args[0] ?? 1, args[1] ?? args[0] ?? 1);
-    else if (name === 'rotate') t = rotate(args[0] ?? 0, args[1] ?? 0, args[2] ?? 0);
-    else if (name === 'skewx') t = skewX(args[0] ?? 0);
-    else if (name === 'skewy') t = skewY(args[0] ?? 0);
-    m = multiply(m, t);
-  }
-  return m;
-}
+export const parseTransform = (text) => (text ? call('parseTransform', { text: String(text) }) : { ...IDENTITY });
 
-/** A number for an attribute: rounded to `precision` decimals, no trailing zeros, no "-0". */
+/** A number for an attribute: rounded to `precision` decimals, no trailing zeros, no "-0". (Runs for
+ *  every number written, so it stays here; the Rust core's geom::fmt is the same rule.) */
 export function fmt(n, precision = 3) {
   if (!Number.isFinite(n)) return '0';
   const p = 10 ** precision;
@@ -105,12 +62,7 @@ export function fmt(n, precision = 3) {
 }
 
 /** The shortest transform attribute for a matrix ('' for the identity). */
-export function transformString(m, precision = 4) {
-  if (isIdentity(m, 1e-7)) return '';
-  const n = (v) => fmt(v, precision);
-  if (Math.abs(m.a - 1) < 1e-7 && Math.abs(m.b) < 1e-7 && Math.abs(m.c) < 1e-7 && Math.abs(m.d - 1) < 1e-7) return `translate(${n(m.e)}${Math.abs(m.f) > 1e-7 ? ` ${n(m.f)}` : ''})`;
-  return `matrix(${[m.a, m.b, m.c, m.d, m.e, m.f].map(n).join(' ')})`;
-}
+export const transformString = (m, precision = 4) => call('transformString', { m: { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f }, precision });
 
 // ───────────────────────── points and rectangles
 
@@ -119,11 +71,7 @@ export const lerp = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.
 export const angleOf = (p, q) => (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
 
 /** The point snapped to the nearest multiple of `step` degrees around `origin` (Shift / Ctrl while drawing). */
-export function snapAngle(origin, p, step = 15) {
-  const r = dist(origin, p);
-  const a = (Math.round(angleOf(origin, p) / step) * step * Math.PI) / 180;
-  return { x: origin.x + r * Math.cos(a), y: origin.y + r * Math.sin(a) };
-}
+export const snapAngle = (origin, p, step = 15) => call('snapAngle', { origin: { x: origin.x, y: origin.y }, p: { x: p.x, y: p.y }, step });
 
 export function rectFromPoints(p, q) {
   const x = Math.min(p.x, q.x);

@@ -8,8 +8,9 @@
   "type": "module",
   "scripts": {
     "start": "node scripts/start.mjs",
-    "dev": "vite",
-    "build:web": "vite build",
+    "dev": "node scripts/build-wasm.mjs && vite",
+    "build:web": "node scripts/build-wasm.mjs && vite build",
+    "build:wasm": "node scripts/build-wasm.mjs --force",
     "preview": "vite preview --port 4196 --strictPort",
     "tauri": "tauri",
     "test": "node scripts/test.mjs",
@@ -40,8 +41,7 @@
     "@tauri-apps/api": "~2.12.5",
     "@tauri-apps/plugin-dialog": "^2.4.0",
     "dompurify": "^3.2.6",
-    "marked": "^15.0.12",
-    "paper": "^0.12.18"
+    "marked": "^15.0.12"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.8.0",

@@ -1,13 +1,9 @@
 // Export: the document as plain or optimized SVG text, as pictures (PNG, JPEG, WebP, AVIF where the
 // browser can write it) of the page, the drawing or the selection at any size, and as PDF (the
 // picture at print resolution, losslessly compressed, with its transparency).
-import { serializeSvg, stripEditorData, docSize, NON_RENDERED } from './svgdoc.js';
-import { removeUnusedDefs } from './style.js';
+import { serializeSvg, stripEditorData, docSize } from './svgdoc.js';
+import { call } from './rustcore.js';
 import { fmt } from './geom.js';
-
-const NUMERIC_ATTRS = new Set(['x', 'y', 'width', 'height', 'rx', 'ry', 'r', 'cx', 'cy', 'x1', 'y1', 'x2', 'y2', 'dx', 'dy', 'stroke-width', 'font-size', 'offset', 'opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'stdDeviation', 'refX', 'refY']);
-
-const roundNumbers = (text, precision) => String(text).replace(/[-+]?(?:\d+\.\d+|\.\d+|\d+)(?:[eE][-+]?\d+)?/g, (m) => fmt(Number(m), precision));
 
 /**
  * The document as text for saving or exporting.
@@ -23,42 +19,14 @@ export function exportSvgText(svg, { plain = false, optimize = false, minify = f
       for (const attr of [...el.attributes]) if (attr.name.startsWith('data-msv-')) el.removeAttributeNode(attr);
     }
   }
-  if (optimize) optimizeTree(copy, precision);
-  return serializeSvg(copy, { pretty: !minify, declaration: !minify });
+  if (!optimize) return serializeSvg(copy, { pretty: !minify, declaration: !minify });
+  // The Rust core cleans (and indents) the text.
+  const { text } = optimizeText(new XMLSerializer().serializeToString(copy), precision, !minify);
+  return `${minify ? '' : '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n'}${text}${minify ? '' : '\n'}`;
 }
 
-/** The cleaning SVG optimizers do, the safe part of it. Returns what it removed. */
-export function optimizeTree(svg, precision = 3) {
-  const report = { comments: 0, metadata: 0, emptyGroups: 0, unusedDefs: 0, emptyAttributes: 0 };
-  // Comments.
-  const walker = document.createTreeWalker(svg, NodeFilter.SHOW_COMMENT);
-  const comments = [];
-  while (walker.nextNode()) comments.push(walker.currentNode);
-  for (const c of comments) { c.remove(); report.comments += 1; }
-  for (const el of [...svg.querySelectorAll('metadata')]) { el.remove(); report.metadata += 1; }
-  report.unusedDefs = removeUnusedDefs(svg);
-  // Empty groups and defs (several passes: a group of empty groups is empty too).
-  for (let pass = 0; pass < 6; pass += 1) {
-    let any = false;
-    for (const el of [...svg.querySelectorAll('g, defs')]) {
-      if (!el.children.length && !el.textContent.trim() && !el.id?.startsWith('layer')) { el.remove(); report.emptyGroups += 1; any = true; }
-    }
-    if (!any) break;
-  }
-  for (const el of [svg, ...svg.querySelectorAll('*')]) {
-    for (const attr of [...el.attributes]) {
-      if (attr.value.trim() === '' && attr.name !== 'id') { el.removeAttributeNode(attr); report.emptyAttributes += 1; continue; }
-      if (attr.name === 'd' || attr.name === 'points' || attr.name === 'transform' || attr.name === 'viewBox' || NUMERIC_ATTRS.has(attr.name)) attr.value = roundNumbers(attr.value, precision);
-    }
-    if (el.getAttribute('style')) el.setAttribute('style', roundNumbers(el.getAttribute('style'), precision).replace(/;\s*$/, ''));
-  }
-  // Whitespace-only text between elements outside text content.
-  const tw = document.createTreeWalker(svg, NodeFilter.SHOW_TEXT);
-  const blanks = [];
-  while (tw.nextNode()) { const n = tw.currentNode; if (!n.textContent.trim() && !n.parentElement.closest('text, style')) blanks.push(n); }
-  for (const n of blanks) n.remove();
-  return report;
-}
+/** The safe cleaning SVG optimizers do (the Rust core's svgtext::optimize): { text, report }. */
+export const optimizeText = (text, precision = 3, indent = true) => call('optimize', { text, precision, indent });
 
 // ───────────────────────── pictures
 
@@ -66,7 +34,9 @@ export function optimizeTree(svg, precision = 3) {
  * A canvas of an area of the document (doc coordinates) at `width` × `height` pixels, on a
  * background colour ('' = transparent). Pictures in the document must be embedded (data: URLs).
  */
-export async function renderArea(svg, area, width, height, background = '') {
+/** The drawing cut to an area (doc coordinates) and sized `width` × `height`, as SVG text (for the
+ *  canvas here, or for the Rust side's renderer on the desktop). */
+export function areaSvgText(svg, area, width, height) {
   const copy = svg.cloneNode(true);
   stripEditorData(copy);
   copy.setAttribute('viewBox', `${area.x} ${area.y} ${area.width} ${area.height}`);
@@ -74,7 +44,11 @@ export async function renderArea(svg, area, width, height, background = '') {
   copy.setAttribute('height', String(height));
   copy.setAttribute('preserveAspectRatio', 'none');
   copy.removeAttribute('style');
-  const text = new XMLSerializer().serializeToString(copy);
+  return new XMLSerializer().serializeToString(copy);
+}
+
+export async function renderArea(svg, area, width, height, background = '') {
+  const text = areaSvgText(svg, area, width, height);
   const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml;charset=utf-8' }));
   try {
     const img = new Image();
@@ -178,12 +152,4 @@ export async function canvasToPdf(canvas, pageWidthPt, pageHeightPt, { title = '
   let at = 0;
   for (const c of chunks) { out.set(c, at); at += c.length; }
   return out;
-}
-
-/** Is the subtree free of anything that will not render in an <img> (external pictures)? */
-export function externalImages(svg) {
-  return [...svg.querySelectorAll('image')].filter((img) => {
-    const href = img.getAttribute('href') ?? img.getAttribute('xlink:href') ?? '';
-    return href && !href.startsWith('data:') && !NON_RENDERED.has(img.parentElement?.localName);
-  }).length;
 }

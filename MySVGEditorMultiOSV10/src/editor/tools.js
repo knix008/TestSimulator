@@ -1146,6 +1146,47 @@ export const eraserTool = {
   },
 };
 
+/**
+ * The knife: drag a line across shapes to cut them into pieces along it (Shift: a straight cut from
+ * where the drag began). It cuts the selected shapes, or — with nothing selected — every visible,
+ * unlocked shape the line crosses. The Rust core does the cutting (app hook `knife`).
+ */
+export const knifeTool = {
+  id: 'knife',
+  cursor: 'crosshair',
+  down(c, e, p) { this.points = [c.fromView(p)]; this.straight = Boolean(e.shiftKey); c.renderOverlay(); },
+  drag(c, e, p) {
+    if (!this.points) return;
+    const q = c.fromView(p);
+    if (e.shiftKey) {
+      this.straight = true;
+      this.points = [this.points[0], q];
+    } else if (this.straight) {
+      // Shift let go: the straight part stays, the line goes on freehand.
+      this.straight = false;
+      this.points.push(q);
+    } else if (dist(this.points[this.points.length - 1], q) * c.scale > 1.5) this.points.push(q);
+    c.renderOverlay();
+  },
+  async up(c) {
+    const pts = this.points;
+    this.points = null;
+    c.renderOverlay();
+    if (!pts || pts.length < 2) return;
+    const pieces = await c.hooks.knife(pts);
+    if (pieces?.length) {
+      c.select(pieces);
+      c.changed('knife');
+    }
+  },
+  cancel(c) { this.points = null; c.renderOverlay(); },
+  overlay(c) {
+    if (!this.points) return '';
+    const pts = this.points.map((q) => { const v = c.toView(q); return `${n2(v.x)},${n2(v.y)}`; }).join(' ');
+    return `<polyline class="ov-knife-halo" points="${pts}"/><polyline class="ov-knife" points="${pts}"/>`;
+  },
+};
+
 // ───────────────────────── ready-made shapes, arcs, tables
 
 /** The drag's box in the container's coordinates. */
@@ -1260,7 +1301,7 @@ export const bucketTool = {
   },
 };
 
-export const TOOLS = [selectTool, nodeTool, rectTool, ellipseTool, starTool, spiralTool, lineTool, shapeKindTool, arcTool, tableTool, connectorTool, penTool, pencilTool, brushTool, textTool, gradientTool, dropperTool, bucketTool, sprayTool, eraserTool, measureTool, zoomTool, handTool];
+export const TOOLS = [selectTool, nodeTool, rectTool, ellipseTool, starTool, spiralTool, lineTool, shapeKindTool, arcTool, tableTool, connectorTool, penTool, pencilTool, brushTool, textTool, gradientTool, dropperTool, bucketTool, sprayTool, eraserTool, knifeTool, measureTool, zoomTool, handTool];
 export const toolById = (id) => TOOLS.find((t) => t.id === id) ?? selectTool;
 
 export { textLines, setTextLines, boundsOf, unionRect, distToSegment, multiply, polyPath, byId, refId };

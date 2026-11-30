@@ -16,7 +16,7 @@ export const RIGHT_TABS = ['props', 'align', 'xml', 'swatches', 'history'];
 export const BOTTOM_TABS = ['source', 'problems', 'log'];
 export const GUIDE_SIZES = [70, 80, 90, 100, 110, 125, 140, 160, 180, 200];
 export const UNITS = ['px', 'mm', 'cm', 'in', 'pt', 'pc'];
-export const TOOL_IDS = ['select', 'node', 'rect', 'ellipse', 'star', 'spiral', 'line', 'shape', 'arc', 'table', 'connector', 'pen', 'pencil', 'brush', 'text', 'gradient', 'dropper', 'bucket', 'spray', 'eraser', 'measure', 'zoom', 'hand'];
+export const TOOL_IDS = ['select', 'node', 'rect', 'ellipse', 'star', 'spiral', 'line', 'shape', 'arc', 'table', 'connector', 'pen', 'pencil', 'brush', 'text', 'gradient', 'dropper', 'bucket', 'spray', 'eraser', 'knife', 'measure', 'zoom', 'hand'];
 
 /** The options of each tool (the tool bar above the canvas shows them). */
 export const TOOL_DEFAULTS = Object.freeze({
@@ -109,6 +109,8 @@ export const DEFAULTS = Object.freeze({
   swatches: [],
   // window and guide
   alwaysOnTop: false,
+  // Desktop: GPU rendering (inside the browser process). Saved in launch.json by the Rust side; next start.
+  hardwareAcceleration: true,
   guideSize: 100,
   guideLanguage: '',
   explorerRoot: '',
@@ -240,6 +242,7 @@ export function normalizeSettings(raw) {
     exportQuality: clamp(r.exportQuality, 10, 100, d.exportQuality),
     swatches: Array.isArray(r.swatches) ? r.swatches.filter((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).slice(0, 120) : [],
     alwaysOnTop: bool(r.alwaysOnTop, d.alwaysOnTop),
+    hardwareAcceleration: bool(r.hardwareAcceleration, d.hardwareAcceleration),
     guideSize: oneOf(Number(r.guideSize), GUIDE_SIZES, d.guideSize),
     guideLanguage: oneOf(r.guideLanguage, ['', 'ko', 'en'], d.guideLanguage),
     explorerRoot: typeof r.explorerRoot === 'string' ? r.explorerRoot.slice(0, 1000) : d.explorerRoot,

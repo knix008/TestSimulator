@@ -1,20 +1,50 @@
-// A coloured, aligned summary of a test stage, saved as JSON in test-results/ for scripts/test.mjs.
+// Results of a test script (test/gui.mjs, test/desktop.mjs). Under npm test (MYSVGEDITOR_TEST_EVENTS=1)
+// each finished test goes to scripts/test.mjs as one "@@result {json}" line and that runner draws
+// it; run on its own, the script draws the same coloured, aligned lines itself (test/format.mjs).
+// The results are also saved as JSON in test-results/.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { c, line, liveHeader, liveRow, categoryFooter, resultsTable, summaryTable, splitName } from './format.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const C = { green: '\x1b[32m', red: '\x1b[31m', gray: '\x1b[90m', bold: '\x1b[1m', reset: '\x1b[0m' };
+const events = process.env.MYSVGEDITOR_TEST_EVENTS === '1';
+let started = 0;
+let count = 0;
+
+/** Call once before the first test: the title and the column header (standalone only). */
+export function begin(stage) {
+  started = performance.now();
+  count = 0;
+  if (events) return;
+  line();
+  line(`${c.cyan('▌')} ${c.bold(c.cyan(stage))}`);
+  liveHeader();
+}
+
+/** A test just finished: { name, ok, ms, reason?, skipped? }. */
+export function progress(result) {
+  count += 1;
+  const shown = { ...result, ...splitName(result.name, 'general') };
+  if (events) {
+    process.stdout.write(`@@result ${JSON.stringify(shown)}\n`);
+    return;
+  }
+  liveRow(shown, count, performance.now() - started);
+}
 
 /** results: [{ name, ok, ms, reason?, skipped? }] */
 export function report(stage, results) {
+  const shown = results.map((r) => ({ ...r, ...splitName(r.name, 'general') }));
+  const ms = results.reduce((s, r) => s + (r.ms ?? 0), 0);
+  if (!events) {
+    categoryFooter(shown, ms);
+    resultsTable(stage, shown, ms);
+    summaryTable([{ id: stage, title: stage, results: shown, ms }], performance.now() - started);
+  }
   const passed = results.filter((r) => r.ok && !r.skipped).length;
   const skipped = results.filter((r) => r.skipped).length;
   const failed = results.filter((r) => !r.ok).length;
-  const ms = results.reduce((s, r) => s + (r.ms ?? 0), 0);
-  console.log(`\n${C.bold}${stage}${C.reset}`);
-  console.log(`  ${C.green}PASS ${String(passed).padStart(4)}${C.reset}   ${failed ? C.red : C.gray}FAIL ${String(failed).padStart(4)}${C.reset}   ${C.gray}SKIP ${String(skipped).padStart(4)}   ${(ms / 1000).toFixed(1)} s${C.reset}`);
-  for (const r of results.filter((x) => !x.ok)) console.log(`  ${C.red}✘ ${r.name}${C.reset}\n    ${C.gray}${r.reason ?? ''}${C.reset}`);
   fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
   const file = path.join(root, 'test-results', `${stage.replace(/[^\w]+/g, '-').toLowerCase()}.json`);
   fs.writeFileSync(file, JSON.stringify({ stage, passed, failed, skipped, ms, results }, null, 2));

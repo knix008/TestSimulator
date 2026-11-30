@@ -1,7 +1,12 @@
+// The core logic is crates/svgcore: the page runs it as WebAssembly; trace uses it here too.
 pub mod explorer;
+pub mod export;
 pub mod files;
 pub mod fonts;
 pub mod printing;
+pub mod launch;
+pub mod picture;
+pub mod trace;
 pub mod window_state;
 
 use serde::Serialize;
@@ -357,6 +362,7 @@ async fn open_guide_window(app: AppHandle, title: String) -> Result<(), String> 
         return Ok(());
     }
     WebviewWindowBuilder::new(&app, "guide", WebviewUrl::default())
+        .additional_browser_args(launch::browser_args(&app))
         .title(title)
         .decorations(false)
         .shadow(true)
@@ -384,6 +390,7 @@ async fn open_dialog_window(app: AppHandle, label: String, owner: String, title:
     );
     let (x, y) = centred_on(&parent, width, height);
     WebviewWindowBuilder::new(&app, &label, WebviewUrl::default())
+        .additional_browser_args(launch::browser_args(&app))
         .title(title)
         .decorations(false)
         .shadow(true)
@@ -460,6 +467,7 @@ fn work_area_of(owner: &WebviewWindow) -> Option<(f64, f64, f64, f64)> {
 
 fn menu_builder<'a>(app: &'a AppHandle, owner: &WebviewWindow, area: (f64, f64, f64, f64)) -> Result<WebviewWindowBuilder<'a, tauri::Wry, AppHandle>, String> {
     let builder = WebviewWindowBuilder::new(app, "menu", WebviewUrl::default())
+        .additional_browser_args(launch::browser_args(app))
         .title("MySVGEditor menu")
         .decorations(false)
         .shadow(false)
@@ -546,6 +554,56 @@ fn focus_window(app: AppHandle, label: String) {
     }
 }
 
+/// Export by the Rust side: renders (resvg) or converts (svg2pdf) the drawing, encodes it and writes
+/// the file. Returns { bytes, width, height } (0 × 0 for PDF). Runs off the UI thread.
+#[tauri::command]
+async fn export_document(request: export::ExportRequest, path: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (bytes, width, height) = export::export_bytes(&request)?;
+        std::fs::write(&path, &bytes).map_err(|error| format!("{path}: {error}"))?;
+        Ok(serde_json::json!({ "bytes": bytes.len(), "width": width, "height": height }))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Trace bitmap by the Rust side: decodes the picture, reduces its colours and traces each colour's
+/// area into an even-odd path (grid units of the reduced picture). Runs off the UI thread.
+#[tauri::command]
+async fn trace_image(request: trace::TraceRequest) -> Result<trace::TraceResult, String> {
+    tauri::async_runtime::spawn_blocking(move || trace::trace(&request)).await.map_err(|error| error.to_string())?
+}
+
+/// Copies the drawing (SVG text sized to the copied area) to the clipboard as a picture, rendered
+/// by the Rust side.
+#[tauri::command]
+async fn copy_drawing(svg: String) -> Result<(), String> {
+    blocking(move || {
+        let (width, height, rgba) = export::render_rgba(&svg, None, None)?;
+        let image = arboard::ImageData { width: width as usize, height: height as usize, bytes: std::borrow::Cow::Owned(rgba) };
+        arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_image(image)).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+/// A picture file as a data: URL with its size, scaled down when its longer side is over `max_side`.
+#[tauri::command]
+async fn embed_picture(path: PathBuf, max_side: u32) -> Result<picture::Embedded, String> {
+    blocking(move || picture::embed_file(&path, max_side)).await
+}
+
+/// The launch options (GPU rendering) as saved, and whether this run uses them.
+#[tauri::command]
+fn launch_options(app: AppHandle) -> launch::LaunchOptions {
+    launch::load(&app)
+}
+
+/// Saves the launch options; they take effect at the next start (the web views' arguments are fixed per run).
+#[tauri::command]
+fn set_launch_options(app: AppHandle, options: launch::LaunchOptions) -> Result<(), String> {
+    launch::save(&app, options)
+}
+
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
@@ -562,6 +620,7 @@ pub fn run() {
             // No system title bar: the menu bar row carries the icon, name, version and the open
             // document (left) and the minimize / maximize / close buttons (right), and moves the window.
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                .additional_browser_args(launch::browser_args(app.handle()))
                 .title(format!("MySVGEditor v{}", app.package_info().version))
                 .decorations(false)
                 .shadow(true)
@@ -600,6 +659,12 @@ pub fn run() {
             clipboard_write,
             clipboard_read,
             window_drag,
+            launch_options,
+            export_document,
+            trace_image,
+            copy_drawing,
+            embed_picture,
+            set_launch_options,
             set_min_size,
             window_ready,
             quit_app,

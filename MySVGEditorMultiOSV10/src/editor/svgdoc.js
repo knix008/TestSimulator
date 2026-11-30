@@ -2,6 +2,7 @@
 // layers (Inkscape-compatible <g inkscape:groupmode="layer">), <defs>, unique ids, labels, lock and
 // visibility, and the guides kept in <sodipodi:namedview>. Works on live SVG elements in the page.
 import { fmt } from './geom.js';
+import { call } from './rustcore.js';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 export const XLINK_NS = 'http://www.w3.org/1999/xlink';
@@ -71,39 +72,9 @@ export function serializeSvg(svg, { pretty = true, declaration = true } = {}) {
   return `${declaration ? '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n' : ''}${text}\n`;
 }
 
-/** Indents XML text: one element per line, two spaces per level; mixed text content stays on its line. */
-export function prettyXml(xml) {
-  const tokens = String(xml).match(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<[^>]+>|[^<]+/g) ?? [];
-  const out = [];
-  let depth = 0;
-  // Inside an element with text (<text>, <tspan>, <style> …) everything stays on one line, as written.
-  let inlineDepth = -1;
-  const append = (tok) => { if (out.length) out[out.length - 1] += tok; else out.push(tok); };
-  for (let i = 0; i < tokens.length; i += 1) {
-    const tok = tokens[i];
-    const inline = inlineDepth >= 0;
-    if (tok.startsWith('</')) {
-      depth = Math.max(0, depth - 1);
-      if (inline) { append(tok); if (depth < inlineDepth) inlineDepth = -1; } else out.push('  '.repeat(depth) + tok);
-      continue;
-    }
-    if (tok.startsWith('<?') || tok.startsWith('<!')) { if (inline) append(tok); else out.push('  '.repeat(depth) + tok); continue; }
-    if (tok.startsWith('<')) {
-      const selfClosing = tok.endsWith('/>');
-      if (inline) { append(tok); if (!selfClosing) depth += 1; continue; }
-      out.push('  '.repeat(depth) + tok);
-      if (selfClosing) continue;
-      depth += 1;
-      const name = (/^<([\w:.-]+)/.exec(tok)?.[1] ?? '').replace(/^svg:/, '');
-      const next = tokens[i + 1] ?? '';
-      if ((!next.startsWith('<') && next.trim()) || /^(text|tspan|textPath|style|title|desc|script|flowRoot)$/.test(name)) inlineDepth = depth;
-      continue;
-    }
-    if (inline) append(tok);
-    else if (tok.trim()) out.push('  '.repeat(depth) + tok.trim());
-  }
-  return out.join('\n');
-}
+/** Indents XML text: one element per line, two spaces per level; mixed text content stays on its line
+ *  (the Rust core's svgtext::pretty). */
+export const prettyXml = (xml) => call('pretty', { text: String(xml) });
 
 // ───────────────────────── size, units, the page
 

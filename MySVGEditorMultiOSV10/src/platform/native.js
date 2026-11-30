@@ -19,6 +19,21 @@ const invoke = async (command, args) => (await api()).core.invoke(command, args)
 /** A Tauri command by name (the print window's printer commands). */
 export const invokeCommand = (command, args) => invoke(command, args);
 
+/** Export by the Rust side (resvg / image / svg2pdf): renders, encodes and writes `path`; { bytes, width, height }. */
+export const exportDocument = (request, path) => invoke('export_document', { request, path });
+
+/** Trace bitmap by the Rust side: { width, height, naturalWidth, naturalHeight, paths: [{ d, fill }] }. */
+export const traceImage = (request) => invoke('trace_image', { request });
+
+/** The drawing (SVG text at the copied size) to the clipboard as a picture, rendered by the Rust side. */
+export const copyDrawing = (svg) => invoke('copy_drawing', { svg });
+
+/** A picture file prepared by the Rust side: { href (data: URL), width, height, originalWidth, originalHeight, scaled }. */
+export const embedPicture = (path, maxSide = 4096) => invoke('embed_picture', { path, maxSide });
+/** Launch options the Rust side keeps (launch.json): GPU rendering; they apply at the next start. */
+export const launchOptions = () => (desktop ? invoke('launch_options') : Promise.resolve(null));
+export const setLaunchOptions = (options) => (desktop ? invoke('set_launch_options', { options }) : Promise.resolve());
+
 /** AVIF from RGBA pixels by the desktop program (WebView2's canvas cannot write AVIF); null on the web. */
 export const encodeAvif = desktop
   ? async (width, height, rgba, quality) => new Uint8Array(await (await api()).core.invoke('encode_avif', rgba, { headers: { width: String(width), height: String(height), quality: String(quality || 85) } }))

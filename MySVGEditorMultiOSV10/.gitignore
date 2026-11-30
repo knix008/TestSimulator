@@ -5,6 +5,9 @@ node_modules/
 dist/
 src-tauri/target/
 src-tauri/gen/
+crates/*/target/
+# The Rust core as WebAssembly (npm run build:wasm; made by build:web and dev)
+public/svgcore.wasm
 
 # Installers (npm run build:win / build:mac / build:linux / build:all)
 release/

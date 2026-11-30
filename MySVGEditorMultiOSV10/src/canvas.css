@@ -110,6 +110,10 @@
 .ov-rubber { fill: none; stroke: #2563eb; stroke-width: 1; stroke-dasharray: 4 3; }
 .ov-brush { fill: color-mix(in srgb, #2563eb 40%, transparent); stroke: #2563eb; stroke-width: 1; }
 .ov-brush-ring { fill: none; stroke: #2563eb; stroke-width: 1; stroke-dasharray: 3 3; }
+.ov-knife { fill: none; stroke: #e11d48; stroke-width: 1.6; stroke-dasharray: 6 4; stroke-linecap: round; stroke-linejoin: round; }
+.ov-knife-halo { fill: none; stroke: #ffffff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+/* The Hand is always the last tool, in the bottom-right corner of the toolbox (whatever its width). */
+#app:not(.left-closed) .toolbox-button[data-tool="hand"] { margin-left: auto; }
 .ov-eraser { fill: none; stroke: #ef4444; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; opacity: 0.35; }
 .ov-measure { stroke: #e11d48; stroke-width: 1.5; }
 .ov-measure-end { fill: #fff; stroke: #e11d48; stroke-width: 1.5; }

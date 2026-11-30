@@ -82,3 +82,20 @@ html.is-menu body::before, html.is-menu body::after { display: none !important; 
 html.is-menu #app { display: none; }
 html.is-menu .menu-layer { position: fixed; inset: 0; pointer-events: none; }
 html.is-menu .menu-layer > .popup-menu { pointer-events: auto; }
+
+/* Progress popup for long work (ui/progress.js): fades in after a moment so quick work does not flash;
+   the fade and the moving bar are compositor animations (they move even while the page is busy). */
+.progress-layer { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: color-mix(in srgb, #000 18%, transparent); opacity: 0; animation: progress-in 0.18s ease-out 0.25s forwards; pointer-events: auto; cursor: progress; }
+@keyframes progress-in { to { opacity: 1; } }
+.progress-popup { width: 420px; max-width: calc(100vw - 40px); box-sizing: border-box; padding: 16px 18px 14px; border-radius: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 18px 48px var(--shadow, rgba(0, 0, 0, 0.35)); }
+.progress-head { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.progress-icon { width: 26px; height: 26px; color: var(--accent); }
+.progress-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.progress-text b { font-size: 1.02em; }
+.progress-detail { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.progress-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.9em; }
+.progress-track { position: relative; height: 6px; margin: 14px 0 8px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.progress-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 3px; background: var(--accent); transition: width 0.2s; }
+.progress-bar.indeterminate { width: 35%; animation: progress-slide 1.1s ease-in-out infinite; }
+@keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+.progress-hint { color: var(--muted); font-size: 0.82em; }

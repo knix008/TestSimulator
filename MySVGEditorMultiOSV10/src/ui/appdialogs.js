@@ -34,6 +34,7 @@ function pane(tab, s) {
       row('panelRight', t('action.rightPanel'), toggle('rightOpen', s.rightOpen)),
       row('panelBottom', t('action.bottomPanel'), toggle('bottomOpen', s.bottomOpen)),
       row('pinTop', t('action.alwaysOnTop'), toggle('alwaysOnTop', s.alwaysOnTop)),
+      ...(globalThis.window?.__TAURI_INTERNALS__ ? [row('gpu', t('settings.hardwareAcceleration'), toggle('hardwareAcceleration', s.hardwareAcceleration), t('settings.hardwareAccelerationTip'))] : []),
       row('swatches', t('action.togglePalette'), toggle('showPalette', s.showPalette)),
       row('eye', t('explorer.hidden'), toggle('showHidden', s.showHidden)),
     ].join('');
@@ -247,7 +248,7 @@ export async function renderAbout({ version }) {
       <div class="about-section">${icon('info')}<span>${escapeHtml(t('about.build'))}</span></div>
       <dl class="about-table">${rows.map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${escapeHtml(label)}</span></dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd>`).join('')}</dl>
       <div class="about-section">${icon('star')}<span>${escapeHtml(t('about.libraries'))}</span></div>
-      <p class="about-description muted">paper.js · CodeMirror 6 · marked · DOMPurify · Tauri 2 · Vite</p></div>`,
+      <p class="about-description muted">Rust (resvg · i_overlay · svg2pdf · image) · CodeMirror 6 · marked · DOMPurify · Tauri 2 · Vite</p></div>`,
     buttons: [{ id: 'ok', label: t('action.ok'), icon: 'check', primary: true }],
   });
 }
@@ -259,7 +260,7 @@ export function openShortcuts(app) {
     ['edit', ['undo', 'redo', 'cut', 'copy', 'paste', 'pasteInPlace', 'pasteStyle', 'duplicate', 'clone', 'delete', 'selectAll', 'selectAllLayers', 'invertSelection', 'find', 'rename', 'nextObject']],
     ['object', ['group', 'ungroup', 'raiseTop', 'raise', 'lower', 'lowerBottom', 'moveToLayerAbove', 'moveToLayerBelow', 'rotateCW', 'rotateCCW', 'rotate15', 'rotate15ccw', 'flipH', 'flipV', 'alignLeft', 'alignHCenter', 'alignRight', 'alignTop', 'alignVCenter', 'alignBottom']],
     ['path', ['toPath', 'union', 'difference', 'intersection', 'exclusion', 'division', 'cutPath', 'combine', 'breakApart', 'simplify', 'swapFillStroke']],
-    ['tools', ['tool-select', 'tool-node', 'tool-rect', 'tool-ellipse', 'tool-star', 'tool-spiral', 'tool-line', 'tool-pen', 'tool-pencil', 'tool-brush', 'tool-text', 'tool-gradient', 'tool-dropper', 'tool-spray', 'tool-eraser', 'tool-measure', 'tool-zoom', 'tool-hand']],
+    ['tools', ['tool-select', 'tool-node', 'tool-rect', 'tool-ellipse', 'tool-star', 'tool-spiral', 'tool-line', 'tool-pen', 'tool-pencil', 'tool-brush', 'tool-text', 'tool-gradient', 'tool-dropper', 'tool-spray', 'tool-eraser', 'tool-knife', 'tool-measure', 'tool-zoom', 'tool-hand']],
     ['view', ['zoomIn', 'zoomOut', 'zoom100', 'fitPage', 'fitDrawing', 'fitSelection', 'toggleRulers', 'toggleGrid', 'toggleGuides', 'toggleSnap', 'outlineMode', 'leftPanel', 'rightPanel', 'bottomPanel', 'sourcePanel', 'focusMode', 'settings', 'userGuide']],
   ];
   const extra = [['Ctrl+Tab', t('shortcut.nextTab')], ['Ctrl+Shift+Tab', t('shortcut.prevTab')], ['← ↑ → ↓', t('shortcut.nudge')], ['Shift+← ↑ → ↓', t('shortcut.nudge10')], [`Space+${t('shortcut.drag')}`, t('shortcut.pan')], [`Ctrl+${t('shortcut.wheel')}`, t('shortcut.zoom')], [`Shift+${t('shortcut.drag')}`, t('shortcut.keepRatio')], [`Ctrl+${t('shortcut.drag')}`, t('shortcut.constrain')], [`Alt+${t('shortcut.click')}`, t('shortcut.selectBelow')], [`Ctrl+${t('shortcut.click')}`, t('shortcut.selectInGroup')], ['Alt', t('shortcut.menu')]];

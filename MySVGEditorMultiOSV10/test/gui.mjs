@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './harness.mjs';
-import { report } from './reporter.mjs';
+import { begin, progress, report } from './reporter.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const shots = process.argv.includes('--shots');
@@ -458,7 +458,7 @@ check('layout: the toolbox tops the left panel, the palette tops the right one; 
   const info = await page.eval(`const first = (sel) => document.querySelector(sel)?.firstElementChild?.id;
     const off = [...document.querySelectorAll('.split-button > .tool-button')].map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector(':scope > .icon, :scope > svg').getBoundingClientRect(); return Math.max(Math.abs(i.left + i.width / 2 - r.left - r.width / 2), Math.abs(i.top + i.height / 2 - r.top - r.height / 2)); });
     return { left: document.querySelector('#left-panel > .side-titlebar + #toolbox')?.id, right: document.querySelector('#right-panel > .side-titlebar + #palette-bar')?.id, titles: document.querySelectorAll('.side-titlebar [data-panel-collapse]').length, tools: document.querySelectorAll('#left-panel #toolbox [data-tool]').length, swatches: document.querySelectorAll('#right-panel #palette-bar [data-pal]').length, inCanvas: Boolean(document.querySelector('#editor-area #toolbox, #editor-area #palette-bar')), off };`);
-  expect(info.left === 'toolbox' && info.tools === 23 && info.titles === 2, `toolbox: ${JSON.stringify(info)}`);
+  expect(info.left === 'toolbox' && info.tools === 24 && info.titles === 2, `toolbox: ${JSON.stringify(info)}`);
   expect(info.right === 'palette-bar' && info.swatches > 20, `palette: ${JSON.stringify(info)}`);
   expect(!info.inCanvas, 'toolbox or palette still beside the canvas');
   expect(info.off.length >= 4 && info.off.every((d) => d < 1), `split button icons off centre: ${info.off}`);
@@ -758,6 +758,72 @@ check('split view: the SVG source on the right, none in the bottom panel; off ag
   expect(off.w === 0 && !off.inSplit, `split pane still shown: ${JSON.stringify(off)}`);
 });
 
+check('knife: a Shift+drag across a rectangle cuts it in two pieces that cover it exactly; one undo brings it back', async () => {
+  await fresh();
+  await newDoc();
+  await app('const layer = doc.svg.querySelector("g"); layer.insertAdjacentHTML("beforeend", \'<rect id="K" x="100" y="80" width="200" height="120" fill="#22c55e" stroke="#14532d" stroke-width="2"/>\'); app.commit("test"); app.select([]); return true;');
+  await tool('knife');
+  const a = await at(60, 150);
+  const b = await at(340, 120);
+  await drag(a.x, a.y, b.x, b.y, { modifiers: 8, steps: 10 });
+  await wait(250);
+  const r = await app(`const pieces = [...doc.svg.querySelectorAll('path')];
+    const inside = (x, y) => pieces.filter((p) => p.isPointInFill(new DOMPoint(x, y))).length;
+    // Away from the cut line (y = 150 − 30·(x − 60)/280): covered once inside the rectangle, never outside.
+    let wrong = 0; let tested = 0;
+    for (let x = 104; x < 300; x += 7) for (let y = 84; y < 200; y += 7) {
+      const line = 150 - (30 * (x - 60)) / 280; if (Math.abs(y - line) < 2) continue;
+      tested += 1; if (inside(x, y) !== 1) wrong += 1;
+    }
+    for (const [x, y] of [[90, 140], [310, 140], [200, 70], [200, 210]]) { tested += 1; if (inside(x, y) !== 0) wrong += 1; }
+    return { rect: Boolean(doc.svg.querySelector('rect')), keptId: doc.svg.querySelector('#K')?.localName, pieces: pieces.length, fills: pieces.map((p) => p.getAttribute('fill')), strokes: pieces.map((p) => p.getAttribute('stroke')), selected: app.selection().length, tested, wrong, history: app.historyLabel(doc.history.steps[doc.history.index].label) };`);
+  expect(!r.rect && r.keptId === 'path' && r.pieces === 2 && r.wrong === 0 && r.tested > 300, `cut ${JSON.stringify(r)}`);
+  expect(r.fills.every((f) => f === '#22c55e') && r.strokes.every((x) => x === '#14532d') && r.selected === 2 && r.history === 'Knife cut', `style / selection / history ${JSON.stringify(r)}`);
+  await page.key('z', { ctrl: true });
+  await wait(150);
+  expect(await app('return doc.svg.querySelector("#K")?.localName === "rect" && doc.svg.querySelectorAll("path").length === 0;'), 'undo did not bring the rectangle back');
+});
+
+check('knife: with a selection only the selected shape is cut; a freehand line works too', async () => {
+  await newDoc();
+  await app('const layer = doc.svg.querySelector("g"); layer.insertAdjacentHTML("beforeend", \'<circle id="C1" cx="120" cy="150" r="60" fill="#3b82f6"/><circle id="C2" cx="280" cy="150" r="60" fill="#f59e0b"/>\'); app.commit("test"); app.select([doc.svg.querySelector("#C2")]); return true;');
+  await tool('knife');
+  // A wavy line through both circles.
+  const pts = [];
+  for (let i = 0; i <= 16; i += 1) pts.push(await at(40 + i * 20, 150 + Math.sin(i / 2) * 20));
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pts[0].x, y: pts[0].y, button: 'none' });
+  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pts[0].x, y: pts[0].y, button: 'left', clickCount: 1 });
+  for (const p of pts.slice(1)) await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y, button: 'left', buttons: 1 });
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pts.at(-1).x, y: pts.at(-1).y, button: 'left', clickCount: 1 });
+  await wait(250);
+  const r = await app('return { c1: Boolean(doc.svg.querySelector("circle#C1")), c2: Boolean(doc.svg.querySelector("circle#C2")), pieces: [...doc.svg.querySelectorAll("path")].map((p) => p.getAttribute("fill")), curves: [...doc.svg.querySelectorAll("path")].every((p) => p.getAttribute("d").includes("C")) };');
+  expect(r.c1 && !r.c2 && r.pieces.length === 2 && r.pieces.every((f) => f === '#f59e0b') && r.curves, `selection only ${JSON.stringify(r)}`);
+});
+
+check('toolbox: 24 tools with the knife next to the eraser; the hand is the last one, in the bottom-right corner', async () => {
+  const r = await page.eval(`const box = document.querySelector('#toolbox'); const buttons = [...box.querySelectorAll('.toolbox-button')];
+    const cs = getComputedStyle(box); const inner = box.getBoundingClientRect(); const right = inner.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+    const hand = box.querySelector('[data-tool="hand"]').getBoundingClientRect();
+    return { n: buttons.length, order: buttons.map((b) => b.dataset.tool), handRight: Math.round(right - hand.right), handBottom: Math.round(Math.max(...buttons.map((b) => b.getBoundingClientRect().bottom)) - hand.bottom) };`);
+  expect(r.n === 24 && r.order.at(-1) === 'hand' && r.order.indexOf('knife') === r.order.indexOf('eraser') + 1, `order ${JSON.stringify(r)}`);
+  expect(Math.abs(r.handRight) <= 1 && r.handBottom === 0, `hand not in the bottom-right corner ${JSON.stringify(r)}`);
+});
+
+check('progress: long work shows a popup (title, details, running time) after a moment; quick work does not flash', async () => {
+  await fresh();
+  const quick = await app(`let seen = false; await app.withProgress({ title: 'Quick', icon: 'hourglass' }, async () => { await new Promise((r) => setTimeout(r, 60)); seen = getComputedStyle(document.querySelector('.progress-layer')).opacity > 0.05; }); return { seen, left: Boolean(document.querySelector('.progress-layer')) };`);
+  expect(!quick.seen && !quick.left, `quick work flashed: ${JSON.stringify(quick)}`);
+  const slow = await app(`let info = null; await app.withProgress({ title: 'Exporting…', detail: 'PNG · 4000 × 3000 px', icon: 'exportImage' }, async (p) => {
+      await new Promise((r) => setTimeout(r, 900));
+      const layer = document.querySelector('.progress-layer'); const box = layer.querySelector('.progress-popup').getBoundingClientRect();
+      info = { opacity: Number(getComputedStyle(layer).opacity), title: layer.querySelector('b').textContent, detail: layer.querySelector('.progress-detail').textContent, time: layer.querySelector('.progress-time').textContent, w: Math.round(box.width), centred: Math.abs(box.left + box.width / 2 - innerWidth / 2) < 2 };
+      p.update('half way', 0.5);
+      info.bar = layer.querySelector('.progress-bar').style.width;
+    }); return { ...info, left: Boolean(document.querySelector('.progress-layer')) };`);
+  expect(slow.opacity > 0.9 && slow.title === 'Exporting…' && slow.detail.includes('4000') && /^0.[5-9]|^1./.test(slow.time) && slow.w === 420 && slow.centred, `popup ${JSON.stringify(slow)}`);
+  expect(slow.bar === '50%' && !slow.left, `bar / closed ${JSON.stringify(slow)}`);
+});
+
 check('no errors in the console', async () => {
   expect(!page.errors.length, page.errors.slice(0, 3).join(' | '));
 });
@@ -765,16 +831,17 @@ check('no errors in the console', async () => {
 // ───────────────────────── run
 
 const results = [];
+begin('GUI (headless browser)');
 for (const c of checks) {
   if (only && !c.name.includes(only)) continue;
   const started = Date.now();
   try {
     await c.fn();
     results.push({ name: c.name, ok: true, ms: Date.now() - started });
-    console.log(`  \x1b[32m✔\x1b[0m ${c.name} \x1b[90m(${Date.now() - started} ms)\x1b[0m`);
+    progress(results[results.length - 1]);
   } catch (error) {
     results.push({ name: c.name, ok: false, ms: Date.now() - started, reason: String(error.message ?? error).split('\n')[0] });
-    console.log(`  \x1b[31m✘\x1b[0m ${c.name}\n      \x1b[31m${String(error.message ?? error).split('\n')[0]}\x1b[0m`);
+    progress(results[results.length - 1]);
     if (shots) await shot(`fail-${results.length}`);
   }
 }

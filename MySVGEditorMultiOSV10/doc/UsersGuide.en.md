@@ -63,6 +63,7 @@ Pick a tool in the **toolbox** at the top of the left panel, or press its key.
 | Spray | A | Scatters copies of the selection where you drag (random size and rotation) |
 | Paint bucket | K | Paints the clicked object with the current fill colour (Shift: its stroke with the stroke colour) |
 | Eraser | Shift+E | Deletes the objects you drag over |
+| Knife | Y | Drag a line across shapes to cut them into pieces along it (Shift: a straight cut). With a selection only it is cut, otherwise every shape the line crosses. The pieces keep the shape's fill and stroke; curves stay curves |
 | Measure | M | Length, angle, Δx and Δy between two points |
 | Zoom | Z | Click: in, Alt/Shift+click: out, drag: zoom to that area |
 | Hand | H | Pan. With any tool: Space+drag, a middle button drag, the wheel (Shift+wheel: sideways) or the scroll bars at the canvas's bottom and right edges (drag the thumb, or press the track to move a screen at a time); Ctrl+wheel zooms |

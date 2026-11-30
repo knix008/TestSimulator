@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- MySVGEditor app icon: a raised 3D tile with one Bézier curve — two square anchor nodes and
-       one handle — the mark of a vector editor. Tile 112…912; the border is transparent. -->
+  <!-- MySVGEditor app icon: a raised 3D tile carrying "SVG" in bold letters, with a Bézier curve (two
+       square anchor nodes and a handle) between markup brackets above it — scalable vector graphics as
+       text. Tile 112…912; the border is transparent. -->
   <defs>
     <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ff9a4d"/>
-      <stop offset="0.55" stop-color="#ef4b72"/>
-      <stop offset="1" stop-color="#8a2bb8"/>
+      <stop offset="0" stop-color="#ffb13b"/>
+      <stop offset="0.5" stop-color="#f2546b"/>
+      <stop offset="1" stop-color="#7b2ff0"/>
     </linearGradient>
     <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.5"/>
@@ -16,24 +17,33 @@
       <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
       <stop offset="1" stop-color="#000000" stop-opacity="0.35"/>
     </linearGradient>
+    <linearGradient id="letters" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffe9f3"/>
+    </linearGradient>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
       <feDropShadow dx="0" dy="24" stdDeviation="26" flood-color="#2a0a3a" flood-opacity="0.45"/>
     </filter>
     <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#2a0a3a" flood-opacity="0.35"/>
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#2a0a3a" flood-opacity="0.4"/>
     </filter>
   </defs>
   <rect x="112" y="112" width="800" height="800" rx="176" fill="url(#face)" filter="url(#shadow)"/>
   <rect x="120" y="120" width="784" height="784" rx="168" fill="none" stroke="url(#bevel)" stroke-width="16"/>
   <path d="M160 296C160 216 216 160 296 160H728C808 160 864 216 864 296V420C700 490 330 490 160 420Z" fill="url(#gloss)"/>
   <g filter="url(#soft)">
+    <!-- markup brackets < … /> -->
+    <path d="M300 236L208 330L300 424" fill="none" stroke="#ffffff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+    <path d="M724 236L816 330L724 424" fill="none" stroke="#ffffff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
     <!-- the handle -->
-    <line x1="300" y1="724" x2="520" y2="300" stroke="#ffffff" stroke-width="18" stroke-linecap="round" opacity="0.9"/>
-    <circle cx="520" cy="300" r="40" fill="#ffffff"/>
+    <line x1="370" y1="410" x2="470" y2="226" stroke="#ffffff" stroke-width="12" stroke-linecap="round" opacity="0.9"/>
+    <circle cx="470" cy="226" r="24" fill="#ffffff"/>
     <!-- the curve -->
-    <path d="M300 724C380 570 560 760 724 300" fill="none" stroke="#ffffff" stroke-width="64" stroke-linecap="round"/>
+    <path d="M370 410C420 320 560 440 654 250" fill="none" stroke="#ffffff" stroke-width="36" stroke-linecap="round"/>
     <!-- the anchors -->
-    <rect x="232" y="656" width="136" height="136" rx="22" fill="#3b1a6b" stroke="#ffffff" stroke-width="20"/>
-    <rect x="656" y="232" width="136" height="136" rx="22" fill="#3b1a6b" stroke="#ffffff" stroke-width="20"/>
+    <rect x="328" y="368" width="84" height="84" rx="14" fill="#3b1a6b" stroke="#ffffff" stroke-width="14"/>
+    <rect x="612" y="208" width="84" height="84" rx="14" fill="#3b1a6b" stroke="#ffffff" stroke-width="14"/>
+    <!-- SVG -->
+    <text x="512" y="790" text-anchor="middle" font-family="Segoe UI Black, Arial Black, Helvetica Neue, Arial, sans-serif" font-weight="900" font-size="290" letter-spacing="6" textLength="620" lengthAdjust="spacingAndGlyphs" fill="url(#letters)" stroke="#3b1a6b" stroke-width="10" stroke-linejoin="round" paint-order="stroke">SVG</text>
   </g>
 </svg>

@@ -5,6 +5,33 @@ window, or the user's guide window) and loads it. The desktop app is the same pa
 webview; `src/platform/native.js` is the only module that knows whether it runs in Tauri or in a
 browser.
 
+## The Rust core (`crates/`)
+
+The logic is Rust; the page draws and wires events.
+- `crates/svgcore` — path data and the node model (parse, normalize, arcs, serialize, transform,
+  bounds, flatten, length, nodes, insert / delete / node kinds, reverse, shapes, freehand), matrices
+  (multiply, invert, decompose, transform attributes, angle snapping, the number format), boolean
+  operations with curve fitting, simplify / smooth / flatten, stroke to path, tracing, and SVG text
+  (lossless tree, cleaning, indenting, the problems check). Pure Rust, no Tauri.
+- `crates/svgwasm` — that crate as WebAssembly for the page (`scripts/build-wasm.mjs` →
+  `public/svgcore.wasm`). Two interfaces: `svg_call` (JSON, for everything) and a binary one for
+  what runs while drawing and dragging (segments, nodes and points written as numbers straight
+  into its memory; see the comments in `svgwasm/src/lib.rs`). Matrix multiply / invert take plain
+  numbers.
+- `src/editor/rustcore.js` loads it once (top-level await, before the app runs) in the page and in
+  Node (unit tests), and calls it synchronously. `pathdata.js`, `geom.js`, `boolean.js`,
+  `stroke.js`, `trace.js`, `exporter.js` and `svgdoc.js` are its JavaScript faces with the
+  old names and object shapes (the node tool keeps its node objects: insertNode / setNodeKind write
+  the results back into them).
+- `src-tauri` links `svgcore` too (tracing), and does what needs the system: files, rendering and
+  encoding exports (resvg, image, ravif, svg2pdf), decoding pictures, the clipboard, windows.
+
+What stays JavaScript on purpose: one-line arithmetic that runs constantly (apply a matrix to a point,
+lerp, constructors, `fmt`) — a call into WebAssembly costs more than that arithmetic; the DOM
+(the live `<svg>`, the canvas overlay, panels) and the browser's own measurements (computed
+styles, `getBBox`, text layout). Measured against the former JavaScript (200-curve path): normalize
+107 → 32 µs, toNodes 149 → 50 µs, bounds 15 → 9 µs, serialize 143 → 148 µs, freehand 37 → 21 µs.
+
 ## The document model
 
 A drawing **is** a live `<svg>` element in the page. Opening a file parses it (`svgdoc.parseSvg`,
@@ -43,9 +70,9 @@ write happens once on release.
 transforms it, computes exact bounds (cubic extrema), and converts to and from the **node model**
 the node tool edits: subpaths of `{ x, y, hin, hout, kind }`. Shapes (rounded rectangles,
 ellipses, stars, spirals, freehand strokes via Ramer–Douglas–Peucker and Catmull–Rom) are made
-here too. Boolean operations, simplify, smooth and flatten use **paper.js** (`editor/boolean.js`,
-loaded on first use); stroke to path (`editor/stroke.js`) unites stroke pieces with paper.js;
-bitmap tracing (`editor/trace.js`) is k-means colour reduction plus pixel-edge contour tracing.
+here too. All of it is the Rust core's (`crates/svgcore/src/pathdata.rs`), as are boolean operations,
+simplify, smooth and flatten (`editor/boolean.js` → `geometry.rs`), stroke to path
+(`editor/stroke.js`) and the pixel part of bitmap tracing (`editor/trace.js` → `trace.rs`).
 
 ## The canvas and the tools
 
@@ -87,9 +114,43 @@ Files in their encoding with safe writes (`files.rs`), the explorer, file detail
 itself (frameless; the page shows it once drawn), dialog and guide windows, window dragging and
 the minimum size the toolbar needs, clipboard text and command-line documents.
 
+The desktop's heavy work is the Rust side's; the page draws and edits:
+- `export.rs` — export: resvg renders the drawing (system fonts through fontdb), image / ravif
+  encode PNG, JPEG, WebP (lossless), AVIF, GIF, BMP, TIFF and ICO, svg2pdf writes vector PDF, and
+  the file is written there (`export_document`); `copy_drawing` puts the rendered picture on
+  the clipboard. No canvas in the page, so a big export does not grow its memory.
+- `trace.rs` — trace bitmap: decodes the picture (data: URL or file) and hands the pixels to the
+  core's tracer (`trace_image`); the page only places the paths.
+- In the core (`crates/svgcore`, run by the page as WebAssembly): `geometry.rs` — booleans
+  (union, difference, intersection, exclusion, division, cut) the way Inkscape does them: curves
+  flattened finely, combined robustly by i_overlay, smooth curves fitted back (original nodes and
+  sharp corners stay nodes, straight sides stay straight); simplify, smooth, flatten; stroke to path
+  (i_overlay's stroke offsetting with the stroke's joins and caps). `svgtext.rs` — a small
+  lossless XML tree (names, prefixes and escaped values as written); the safe optimizing (Clean up,
+  optimized SVG), indenting (the source panel's Format) and the problems check.
+- `picture.rs` — pictures put into a drawing: read, measured from the header and made a data: URL
+  in one step; a picture over 4096 px on its longer side is scaled down first (a JPEG stays JPEG,
+  anything else becomes PNG) — embedded at full size it would cost the page its decoded size.
+- The problems panel: the core checks the text (repeated ids, broken references, outside pictures,
+  empty groups and texts, each with its element's index in document order); the page adds the
+  checks that need computed styles and geometry (invisible and zero-size shapes).
+- `launch.rs` — the WebView2 arguments all windows share, for low memory: one renderer for every
+  window, GPU work inside the browser process (or no GPU, `launch.json` / Settings → GPU
+  acceleration, next start), the network service in-process, no background networking. Measured
+  ~430 MB in 8 processes with WebView2's defaults, ~225 MB in 5 with these.
+
+The web build runs the same core (WebAssembly); only what needs the desktop side differs: pictures
+and PDF are rendered through a canvas and encoded by `editor/rasterformats.js`, and pictures are
+decoded by the browser before the core traces them.
+
+`test/desktop.mjs` checks the Rust side in the real app: booleans and stroke to path against the
+browser's own isPointInFill / isPointInStroke of the original shapes on a grid of ~3000 points,
+every export format by its file signature, trace, clean up with undo, the launch arguments (one
+renderer, no GPU process). paper.js is no longer a dependency.
+
 ## Export
 
-`editor/exporter.js`: plain SVG (editor data removed), optimized SVG (unused defs, empty groups,
+Desktop: the Rust side (above). Web: `editor/exporter.js`: plain SVG (editor data removed), optimized SVG (unused defs, empty groups,
 comments and metadata removed, numbers rounded), raster images (the drawing rendered through an
 `<img>` onto a canvas at the chosen DPI and background), and PDF (that picture, Flate-compressed
 with `CompressionStream`, its alpha as a soft mask, in a hand-written one-page PDF).

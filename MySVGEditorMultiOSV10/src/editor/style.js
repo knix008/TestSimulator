@@ -355,20 +355,5 @@ export function setFilter(el, svg, kind, params = {}) {
   return f;
 }
 
-/** Removes defs nothing refers to (gradients, patterns, markers, filters, clip paths, masks, symbols). Returns how many. */
-export function removeUnusedDefs(svg) {
-  let removed = 0;
-  for (let pass = 0; pass < 4; pass += 1) {
-    const text = new XMLSerializer().serializeToString(svg);
-    let any = false;
-    for (const el of [...svg.querySelectorAll('defs > *')]) {
-      if (!el.id || ['style', 'script'].includes(el.localName)) continue;
-      const refs = text.split(`#${el.id}`).length - 1;
-      if (refs === 0) { el.remove(); removed += 1; any = true; }
-    }
-    if (!any) break;
-  }
-  return removed;
-}
 
 export { setHref };

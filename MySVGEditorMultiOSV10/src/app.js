@@ -12,11 +12,13 @@ import { updateConnectors } from './editor/connectors.js';
 import { History } from './editor/history.js';
 import * as ops from './editor/ops.js';
 import { reversePath } from './editor/pathdata.js';
-import { booleanOp, simplifyPath, smoothPath, flattenPath } from './editor/boolean.js';
-import { parseSvg, serializeSvg, newDocumentText, docSize, setDocSize, layersOf, ensureLayer, addLayer, isLayer, isGraphic, labelOf, setLabel, displayName, isLocked, setLocked, isHidden, setHidden, pathOf, atPath, byId, uniqueId, ensureDefs, setPageColor, pageColor, layerOf, selectableChildren, allGraphics, refId, hrefOf, setHref, SVG_NS, create, effectivelyHidden, NON_RENDERED, prettyXml, UNITS as UNIT_PX } from './editor/svgdoc.js';
+import { booleanOp, knifeOp, simplifyPath, smoothPath, flattenPath } from './editor/boolean.js';
+import { parseSvg, serializeSvg, newDocumentText, docSize, setDocSize, layersOf, ensureLayer, addLayer, isLayer, isGraphic, labelOf, setLabel, displayName, isLocked, setLocked, isHidden, setHidden, pathOf, atPath, byId, uniqueId, ensureDefs, setPageColor, pageColor, layerOf, selectableChildren, allGraphics, refId, hrefOf, setHref, SVG_NS, create, effectivelyHidden, effectivelyLocked, NON_RENDERED, prettyXml, UNITS as UNIT_PX } from './editor/svgdoc.js';
 import { setStyle, ownStyle, computedStyle, paintOf, setPaintColor, applyGradient, ownGradient, gradientStops, setStops, angleToVector, makePattern, setMarker, setFilter, filterOf, DASHES, styleOf, GRADIENT_PRESETS, usersOf } from './editor/style.js';
 import { parseColor, toHex, PALETTE, normalizeHex } from './editor/colors.js';
-import { exportSvgText, renderArea, canvasBlob, canvasToPdf, externalImages, optimizeTree } from './editor/exporter.js';
+import { exportSvgText, renderArea, areaSvgText, canvasBlob, canvasToPdf, optimizeText } from './editor/exporter.js';
+import { call as core } from './editor/rustcore.js';
+import { withProgress } from './ui/progress.js';
 import { RASTER_FORMATS, encodeRaster, AVIF_UNAVAILABLE } from './editor/rasterformats.js';
 import { compose, translate, scaleAt, rotate as rotateM, skewX as skewXM, skewY as skewYM, rectCenter, fmt, invert, apply } from './editor/geom.js';
 import { renderLeft, renderRight, renderBottom, renderSplitSource, tagIcon, stepper, foldButton } from './ui/panels.js';
@@ -139,6 +141,9 @@ function updateSettings(patch, { quiet = false } = {}) {
   }
   if (['fontFamily', 'fontSize', 'fontWeight', 'fontStyle'].some((key) => key in patch)) applyFont(state.settings);
   if ('alwaysOnTop' in patch) native.setAlwaysOnTop(state.settings.alwaysOnTop).catch(showError);
+  if ('hardwareAcceleration' in patch && patch.hardwareAcceleration !== before.hardwareAcceleration && desktop) {
+    native.setLaunchOptions({ hardwareAcceleration: Boolean(state.settings.hardwareAcceleration) }).then(() => notify('info', 'restartToApply')).catch(showError);
+  }
   if ('showHidden' in patch) { state.explorer.showHidden = state.settings.showHidden; state.explorer.cache.clear(); }
   if ('tool' in patch && canvas) canvas.setTool(toolById(state.settings.tool));
   renderAll();
@@ -262,8 +267,8 @@ const needTwo = () => sel().length >= 2;
 const singleSel = () => sel().length === 1;
 const shapesSelected = () => sel().some((el) => ops.shapeSegments(el));
 
-const TOOL_KEYS = { select: 'S', node: 'N', rect: 'R', ellipse: 'E', star: '*', spiral: 'I', line: 'L', pen: 'B', pencil: 'P', brush: 'C', text: 'T', gradient: 'G', dropper: 'D', spray: 'A', eraser: 'Shift+E', measure: 'M', zoom: 'Z', hand: 'H', shape: 'U', arc: 'F', table: 'J', connector: 'O', bucket: 'K' };
-const TOOL_ICONS = { select: 'selectTool', node: 'nodeTool', rect: 'rectTool', ellipse: 'ellipseTool', star: 'starTool', spiral: 'spiralTool', line: 'lineTool', pen: 'penTool', pencil: 'pencilTool', brush: 'brushTool', text: 'textTool', gradient: 'gradientTool', dropper: 'dropperTool', spray: 'sprayTool', eraser: 'eraserTool', measure: 'measureTool', zoom: 'zoomTool', hand: 'handTool', shape: 'shapeTool', arc: 'arcTool', table: 'tableTool', connector: 'connectorTool', bucket: 'bucketTool' };
+const TOOL_KEYS = { select: 'S', node: 'N', rect: 'R', ellipse: 'E', star: '*', spiral: 'I', line: 'L', pen: 'B', pencil: 'P', brush: 'C', text: 'T', gradient: 'G', dropper: 'D', spray: 'A', eraser: 'Shift+E', knife: 'Y', measure: 'M', zoom: 'Z', hand: 'H', shape: 'U', arc: 'F', table: 'J', connector: 'O', bucket: 'K' };
+const TOOL_ICONS = { select: 'selectTool', node: 'nodeTool', rect: 'rectTool', ellipse: 'ellipseTool', star: 'starTool', spiral: 'spiralTool', line: 'lineTool', pen: 'penTool', pencil: 'pencilTool', brush: 'brushTool', text: 'textTool', gradient: 'gradientTool', dropper: 'dropperTool', spray: 'sprayTool', eraser: 'eraserTool', knife: 'knifeTool', measure: 'measureTool', zoom: 'zoomTool', hand: 'handTool', shape: 'shapeTool', arc: 'arcTool', table: 'tableTool', connector: 'connectorTool', bucket: 'bucketTool' };
 
 const commands = {
   // file
@@ -646,6 +651,7 @@ function createViews() {
     paintBucket: (el, how) => paintBucket(el, how),
     onMeasure: (m) => { state.measure = m; renderStatus(); },
     nudge: () => state.settings.nudge,
+    knife: (blade) => knifeCut(blade),
   });
   canvas.setTool(toolById(state.settings.tool));
   source = new SourceEditor(sourceHost, { onEdit: (text) => onSourceEdit(text), dark: isDark() });
@@ -850,7 +856,7 @@ function updateMinimumWidth() {
 
 // ───────────────────────── toolbox, tool options, palette
 
-const TOOLBOX = [['select', 'node'], ['rect', 'ellipse', 'star', 'spiral', 'line', 'shape', 'arc', 'table', 'connector'], ['pen', 'pencil', 'brush', 'text'], ['gradient', 'dropper', 'bucket', 'spray', 'eraser'], ['measure', 'zoom', 'hand']];
+const TOOLBOX = [['select', 'node'], ['rect', 'ellipse', 'star', 'spiral', 'line', 'shape', 'arc', 'table', 'connector'], ['pen', 'pencil', 'brush', 'text'], ['gradient', 'dropper', 'bucket', 'spray', 'eraser', 'knife'], ['measure', 'zoom', 'hand']];
 
 function renderToolbox() {
   const box = root.querySelector('#toolbox');
@@ -954,6 +960,8 @@ function renderContextBar() {
   } else if (tool === 'spray') {
     const o = opt('spray');
     parts.push(ctxLabel('target', t('spray.radius')), ctxStepper('spray', 'radius', o.radius, 5, 500, 5, 'px'), ctxLabel('duplicate', t('spray.amount')), ctxStepper('spray', 'amount', o.amount, 1, 20, 1), ctxLabel('scaleIcon', t('spray.scale')), ctxStepper('spray', 'scaleJitter', o.scaleJitter, 0, 100, 10, '%'), ctxLabel('rotateCW', t('spray.rotate')), ctxStepper('spray', 'rotateJitter', o.rotateJitter, 0, 180, 15, '°'));
+  } else if (tool === 'knife') {
+    parts.push(`<span class="ctx-note">${escapeHtml(t('hint.knife'))}</span>`);
   } else if (tool === 'measure') {
     const m = state.measure;
     parts.push(`<span class="ctx-note">${escapeHtml(m ? t('measure.result', { length: fmt(m.length, 2), angle: fmt(m.angle, 1), dx: fmt(m.dx, 2), dy: fmt(m.dy, 2) }) : t('hint.measure'))}</span>`);
@@ -1172,35 +1180,33 @@ function scheduleProblems(delay = 700) {
 /** Checks the drawing: broken references, repeated ids, pictures that will not export, invisible or empty objects. */
 function computeProblems() {
   const doc = docShown();
-  const out = [];
-  if (doc) {
-    const svg = doc.svg;
-    const ids = new Map();
-    for (const el of svg.querySelectorAll('[id]')) ids.set(el.id, (ids.get(el.id) ?? 0) + 1);
-    for (const [id, count] of ids) if (count > 1) out.push({ severity: 'error', code: 'duplicateId', params: { id, n: count }, el: svg.querySelector(`[id="${CSS.escape(id)}"]`) });
-    for (const el of svg.querySelectorAll('*')) {
-      for (const attr of el.attributes) {
-        const id = refId(attr.value);
-        if (id && (attr.value.includes('url(') || attr.localName === 'href') && !ids.has(id) && !/^(https?|data):/.test(attr.value)) out.push({ severity: 'error', code: 'brokenRef', params: { id, attr: attr.name }, el });
-      }
-      const style = el.getAttribute('style') ?? '';
-      for (const m of style.matchAll(/url\(\s*['"]?#([^'")]+)/g)) if (!ids.has(m[1])) out.push({ severity: 'error', code: 'brokenRef', params: { id: m[1], attr: 'style' }, el });
-    }
-    const external = externalImages(svg);
-    if (external) out.push({ severity: 'warning', code: 'externalImages', params: { n: external } });
-    for (const el of allGraphics(svg)) {
-      if (out.length > 400) break;
-      if (el.localName === 'g' && !el.children.length) out.push({ severity: 'info', code: 'emptyGroup', params: { name: displayName(el) }, el });
-      else if (ops.shapeSegments(el) && !effectivelyHidden(el, svg)) {
-        const f = paintOf(el, 'fill', svg);
-        const s = paintOf(el, 'stroke', svg);
-        if (f.type === 'none' && (s.type === 'none' || s.type === 'unset')) out.push({ severity: 'warning', code: 'invisible', params: { name: displayName(el) }, el });
-        const b = ops.docBounds(el, svg);
-        if (!b || (b.width < 1e-6 && b.height < 1e-6)) out.push({ severity: 'warning', code: 'empty', params: { name: displayName(el) }, el });
-      } else if (el.localName === 'text' && !el.textContent.trim()) out.push({ severity: 'info', code: 'emptyText', params: { name: displayName(el) }, el });
-    }
-    if (doc.sourceError) out.unshift({ severity: 'error', code: 'sourceParse', params: { message: doc.sourceError.message }, line: doc.sourceError.line });
+  if (!doc) { publishProblems([]); return; }
+  // The Rust core checks the text (repeated ids, broken references, outside pictures, empty groups and
+  // texts); the page adds what needs computed styles and geometry (invisible and zero-size shapes).
+  const svg = doc.svg;
+  const all = [svg, ...svg.querySelectorAll('*')];
+  const found = core('check', { text: new XMLSerializer().serializeToString(svg) });
+  const out = found.map((p) => ({ severity: p.severity, code: p.code, params: p.params, el: p.index == null ? undefined : all[p.index] }));
+  const head = out.filter((p) => !['emptyGroup', 'emptyText'].includes(p.code));
+  const graphic = out.filter((p) => ['emptyGroup', 'emptyText'].includes(p.code));
+  for (const el of allGraphics(svg)) {
+    if (head.length + graphic.length > 400) break;
+    if (!ops.shapeSegments(el) || effectivelyHidden(el, svg)) continue;
+    const f = paintOf(el, 'fill', svg);
+    const st = paintOf(el, 'stroke', svg);
+    if (f.type === 'none' && (st.type === 'none' || st.type === 'unset')) graphic.push({ severity: 'warning', code: 'invisible', params: { name: displayName(el) }, el });
+    const b = ops.docBounds(el, svg);
+    if (!b || (b.width < 1e-6 && b.height < 1e-6)) graphic.push({ severity: 'warning', code: 'empty', params: { name: displayName(el) }, el });
   }
+  // Problems of drawn objects in document order.
+  const order = new Map(all.map((el, i) => [el, i]));
+  graphic.sort((a, b) => (order.get(a.el) ?? 0) - (order.get(b.el) ?? 0));
+  const list = [...head, ...graphic];
+  if (doc.sourceError) list.unshift({ severity: 'error', code: 'sourceParse', params: { message: doc.sourceError.message }, line: doc.sourceError.line });
+  publishProblems(list);
+}
+
+function publishProblems(out) {
   state.problems = out.map((p) => ({ ...p, where: p.el ? `<${p.el.localName}>${p.el.id ? ` #${p.el.id}` : ''}` : p.line ? t('problem.line', { n: p.line }) : '' }));
   if (state.settings.bottomOpen && state.settings.bottomTab === 'problems') renderBottomPanel();
   renderStatus();
@@ -1328,6 +1334,10 @@ async function openFile(file, { quiet = false } = {}) {
   const kind = kindOf(file.path);
   const already = state.docs.find((doc) => doc.path && !doc.web && !file.web && samePath(doc.path, file.path));
   if (already) { activate(already); return already; }
+  return withProgress({ title: t('progress.open'), detail: baseName(file.path), icon: 'folderOpen' }, () => openFileNow(file, kind, quiet));
+}
+
+async function openFileNow(file, kind, quiet) {
   let doc;
   try {
     if (kind === 'image') {
@@ -1411,10 +1421,15 @@ async function reloadDocument(doc, ask) {
 }
 
 /** The text a document is saved as (Inkscape SVG keeps layers and guides; plain SVG does not). */
-function savedText(doc, kind = state.settings.saveFormat) {
+async function savedText(doc, kind = state.settings.saveFormat) {
   if (kind === 'plain') return exportSvgText(doc.svg, { plain: true, precision: state.settings.precision });
-  if (kind === 'optimized') return exportSvgText(doc.svg, { optimize: true, precision: state.settings.precision });
+  if (kind === 'optimized') return optimizedText(doc);
   return serializeSvg(doc.svg, { pretty: true });
+}
+
+/** Optimized SVG text: on the desktop the Rust side cleans and indents the plain text. */
+async function optimizedText(doc) {
+  return exportSvgText(doc.svg, { optimize: true, precision: state.settings.precision });
 }
 
 async function writeDoc(doc, path, text) {
@@ -1426,7 +1441,7 @@ async function writeDoc(doc, path, text) {
 async function saveDocument(doc, { as = false } = {}) {
   if (!doc) return false;
   if (textEditor) finishTextEdit(true);
-  const text = savedText(doc);
+  const text = await savedText(doc);
   if (desktop) {
     let path = doc.path;
     if (as || !path) {
@@ -1478,7 +1493,7 @@ async function saveDocument(doc, { as = false } = {}) {
 /** Saves a copy (Inkscape SVG, plain SVG or optimized SVG) without changing the document's file. */
 async function saveCopy(kind) {
   const doc = activeDoc();
-  const text = kind === 'svg' ? savedText(doc, 'inkscape') : savedText(doc, kind);
+  const text = await savedText(doc, kind === 'svg' ? 'inkscape' : kind);
   const suffix = kind === 'optimized' ? '-optimized' : kind === 'plain' ? '-plain' : '-copy';
   const name = `${stem(doc.name)}${suffix}.svg`;
   const path = await native.exportFile(fileLabels(), doc.path && !doc.web ? joinPath(dirName(doc.path), name) : name, 'svg', text);
@@ -1936,7 +1951,8 @@ function guidesAround() {
 async function doBoolean(op) {
   const doc = activeDoc();
   try {
-    const out = await booleanOp(op, sel(), doc.svg);
+    const name = t(`action.${op === 'cut' ? 'cutPath' : op}`);
+    const out = await withProgress({ title: t('progress.pathOp'), detail: t('progress.objects', { op: name, n: sel().length }), icon: commands[op === 'cut' ? 'cutPath' : op]?.icon ?? 'pathUnion' }, () => booleanOp(op, sel(), doc.svg));
     canvas.select(out);
     commit(`boolean`);
     notify('success', t('notice.boolean', { op: t(`action.${op === 'cut' ? 'cutPath' : op}`), n: out.length }));
@@ -1948,7 +1964,13 @@ async function doBoolean(op) {
 async function reshape(fn, label) {
   const doc = activeDoc();
   const out = [];
-  for (const el of sel()) out.push(ops.shapeSegments(el) ? await fn(el, doc.svg) : el);
+  const list = sel();
+  await withProgress({ title: t('progress.pathOp'), detail: t('progress.objects', { op: t(`action.${label}`), n: list.length }), icon: commands[label]?.icon ?? 'pathSimplify' }, async (progress) => {
+    for (const [i, el] of list.entries()) {
+      progress.update(null, list.length > 1 ? i / list.length : null);
+      out.push(ops.shapeSegments(el) ? await fn(el, doc.svg) : el);
+    }
+  });
   canvas.select(out);
   commit(label);
 }
@@ -1966,16 +1988,38 @@ function reversePaths() {
 // pathdata.js is in the main bundle anyway (canvas, tools, ops … import it), so a plain import.
 const reverseD = (d) => reversePath(d, state.settings.precision);
 
-/** The stroke's outline as a filled shape (a wide stroke made by the union of its round pieces, via paper.js offsetting the flattened stroke). */
+/** The stroke's outline as a filled shape (the Rust core's stroke offsetting with the stroke's joins and caps). */
+/** The knife's cut (tools.js): the selected shapes, or every visible unlocked shape the blade crosses. */
+async function knifeCut(blade) {
+  const doc = activeDoc();
+  if (!doc) return [];
+  const svg = doc.svg;
+  const xs = blade.map((p) => p.x);
+  const ys = blade.map((p) => p.y);
+  const box = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+  const overlaps = (b) => b && b.x <= box.x + box.width && box.x <= b.x + b.width && b.y <= box.y + box.height && box.y <= b.y + b.height;
+  const pool = hasSel() ? sel().flatMap((el) => (el.localName === 'g' ? [...el.querySelectorAll('*')] : [el])) : allGraphics(svg);
+  const targets = pool.filter((el) => ops.shapeSegments(el) && !effectivelyHidden(el, svg) && !effectivelyLocked(el, svg) && overlaps(ops.docBounds(el, svg)));
+  if (!targets.length) { notify('info', t('notice.knifeNothing')); return []; }
+  const { pieces, cut } = await withProgress({ title: t('progress.knife'), detail: t('progress.objects', { op: t('tool.knife'), n: targets.length }), icon: 'knifeTool' }, () => knifeOp(targets, blade, svg));
+  if (!cut) { notify('info', t('notice.knifeNothing')); return []; }
+  notify('success', t('notice.knifeCut', { n: cut, pieces: pieces.length }));
+  return pieces;
+}
+
 async function strokeToPath() {
   const doc = activeDoc();
   const out = [];
   const { strokeOutline } = await import('./editor/stroke.js');
-  for (const el of sel()) {
-    if (!ops.shapeSegments(el)) { out.push(el); continue; }
-    const result = await strokeOutline(el, doc.svg);
-    out.push(result ?? el);
-  }
+  const list = sel();
+  await withProgress({ title: t('progress.pathOp'), detail: t('progress.objects', { op: t('action.strokeToPath'), n: list.length }), icon: 'strokeToPath' }, async (progress) => {
+    for (const [i, el] of list.entries()) {
+      progress.update(null, list.length > 1 ? i / list.length : null);
+      if (!ops.shapeSegments(el)) { out.push(el); continue; }
+      const result = await strokeOutline(el, doc.svg);
+      out.push(result ?? el);
+    }
+  });
   canvas.select(out);
   commit('strokeToPath');
 }
@@ -2090,17 +2134,24 @@ async function traceImage() {
   const doc = activeDoc();
   const img = sel()[0];
   const { traceImageElement } = await import('./editor/trace.js');
-  notify('info', t('notice.tracing'));
-  const g = await traceImageElement(img, doc.svg, { colors: Math.max(2, Math.min(16, values.colors || 6)), detail: Math.max(40, Math.min(400, values.detail || 160)) });
+  const g = await withProgress({ title: t('progress.trace'), detail: t('progress.traceDetail', { colors: values.colors || 6, detail: values.detail || 160 }), icon: 'pathSimplify' }, () => traceImageElement(img, doc.svg, { colors: Math.max(2, Math.min(16, values.colors || 6)), detail: Math.max(40, Math.min(400, values.detail || 160)), rustTrace: desktop ? native.traceImage : null, resourcesDir: doc.path && !doc.web ? dirName(doc.path) : null }));
   if (!values.keep) img.remove();
   canvas.select([g]);
   commit('trace');
   notify('success', t('notice.traced', { n: g.children.length }));
 }
 
-function cleanupDocument() {
+async function cleanupDocument() {
   const doc = activeDoc();
-  const report = optimizeTree(doc.svg, state.settings.precision);
+  // The Rust core cleans the document's text; the cleaned document replaces it (one undo step).
+  const { text, report } = await withProgress({ title: t('progress.cleanup'), detail: doc.name, icon: 'optimize' }, () => optimizeText(serializeSvg(doc.svg, { pretty: false, declaration: false }), state.settings.precision, false));
+  const svg = prepare(parseSvg(text));
+  const layerId = doc.layer?.id;
+  canvas.replaceSvg(svg);
+  doc.svg = svg;
+  doc.layer = (layerId && byId(svg, layerId)) || layersOf(svg).pop() || null;
+  doc.context = null;
+  doc.selection = [];
   canvas.select([]);
   commit('cleanup');
   notify('success', t('notice.cleaned', report));
@@ -2248,8 +2299,15 @@ async function copyAsPng() {
   const doc = activeDoc();
   const area = hasSel() ? ops.boundsOf(sel(), doc.svg, true) : docSize(doc.svg).viewBox;
   const s = docSize(doc.svg);
-  const canvasEl = await renderArea(doc.svg, area, area.width * s.userUnit, area.height * s.userUnit, '');
-  const blob = await canvasBlob(canvasEl, 'png');
+  // Desktop: the Rust side renders it and puts it on the clipboard.
+  if (desktop) {
+    const w = Math.max(1, Math.round(area.width * s.userUnit));
+    const h = Math.max(1, Math.round(area.height * s.userUnit));
+    await withProgress({ title: t('progress.copy'), detail: `${w} × ${h} px`, icon: 'copyImage' }, () => native.copyDrawing(areaSvgText(doc.svg, area, w, h)));
+    notify('success', t('notice.pngCopied'));
+    return;
+  }
+  const blob = await withProgress({ title: t('progress.copy'), detail: `${Math.round(area.width * s.userUnit)} × ${Math.round(area.height * s.userUnit)} px`, icon: 'copyImage' }, async () => canvasBlob(await renderArea(doc.svg, area, area.width * s.userUnit, area.height * s.userUnit, ''), 'png'));
   if (!globalThis.ClipboardItem) throw new Error(t('notice.noClipboardImage'));
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
   notify('success', t('notice.pngCopied'));
@@ -2265,6 +2323,12 @@ async function importDialog() {
 async function importFile(file, at = null) {
   const doc = activeDoc();
   try {
+    if (kindOf(file.path) === 'image' && desktop && file.path && !file.file) {
+      const pic = await withProgress({ title: t('progress.import'), detail: baseName(file.path), icon: 'importFile' }, () => native.embedPicture(file.path, 4096));
+      await insertImageHref(pic.href, pic.width ? { width: pic.width, height: pic.height } : null, at, stem(file.path));
+      if (pic.scaled) log('info', t('notice.pictureScaled', { name: baseName(file.path), w: pic.originalWidth, h: pic.originalHeight, nw: pic.width, nh: pic.height }));
+      return;
+    }
     if (kindOf(file.path) === 'image') {
       const bytes = await native.readBytes(file);
       await insertImageBytes(bytes, IMAGE_TYPES[extOf(file.path)] ?? file.file?.type ?? 'image/png', at, stem(file.path));
@@ -2284,8 +2348,12 @@ async function importFile(file, at = null) {
 }
 
 async function insertImageBytes(bytes, type, at = null, label = '') {
-  const href = `data:${type};base64,${native.toBase64(bytes)}`;
-  const size = await imageSize(href);
+  return insertImageHref(`data:${type};base64,${native.toBase64(bytes)}`, null, at, label);
+}
+
+/** A picture (a data: URL; its pixel size when known) placed into the drawing. */
+async function insertImageHref(href, known, at = null, label = '') {
+  const size = known ?? await imageSize(href);
   const doc = activeDoc();
   const s = docSize(doc.svg);
   // Pictures come in at their pixel size (in page pixels), no larger than the page.
@@ -2354,7 +2422,7 @@ async function exportAs(format, areaKind, dpi, background, quality) {
     return name;
   };
   if (format === 'svg' || format === 'svgOptimized') {
-    const text = exportSvgText(doc.svg, { plain: true, optimize: format === 'svgOptimized', precision: state.settings.precision });
+    const text = format === 'svgOptimized' ? await optimizedText(doc) : exportSvgText(doc.svg, { plain: true, precision: state.settings.precision });
     const name = `${base}${format === 'svgOptimized' ? '.min' : ''}.svg`;
     const done = await save(name, new TextEncoder().encode(text), 'image/svg+xml');
     if (done) notify('success', t('notice.exported', { name: done, size: formatSize(text.length) }));
@@ -2368,7 +2436,29 @@ async function exportAs(format, areaKind, dpi, background, quality) {
   const pxH = Math.max(1, Math.round(area.height * size.userUnit * (dpi / 96)));
   if (pxW * pxH > 16384 * 16384 || pxW > 32767 || pxH > 32767) { notify('error', t('notice.tooLarge', { w: pxW, h: pxH })); return; }
   const bg = background === 'transparent' ? '' : background === 'page' ? pageColor(doc.svg) : background;
-  const raster = await renderArea(doc.svg, area, pxW, pxH, bg);
+  // Desktop: the Rust side renders (resvg), encodes or writes vector PDF (svg2pdf) and writes the file —
+  // no canvas here, so a big export does not grow the page's memory.
+  if (desktop) {
+    const info = format === 'pdf' ? null : RASTER_FORMATS[format] ?? RASTER_FORMATS.png;
+    const ext = info ? info.ext : 'pdf';
+    const { save: saveDialog } = await import('@tauri-apps/plugin-dialog');
+    const name = `${base}.${ext}`;
+    let path = await saveDialog({ defaultPath: dir ? joinPath(dir, name) : name, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+    if (!path) return;
+    if (!path.toLowerCase().endsWith(`.${ext}`)) path = `${path}.${ext}`;
+    // PDF: the area at its size in CSS pixels (svg2pdf: 96 per inch → points); pictures: the pixel size.
+    const outW = format === 'pdf' ? area.width * size.userUnit : pxW;
+    const outH = format === 'pdf' ? area.height * size.userUnit : pxH;
+    const svg = areaSvgText(doc.svg, area, outW, outH);
+    const label = format === 'pdf' ? 'PDF' : (RASTER_FORMATS[format] ?? RASTER_FORMATS.png).label;
+    const result = await withProgress({ title: t('progress.export'), detail: format === 'pdf' ? `${label} · ${baseName(path)}` : `${label} · ${pxW} × ${pxH} px · ${baseName(path)}`, icon: 'exportImage' }, () => native.exportDocument({ svg, format: format === 'pdf' ? 'pdf' : format in RASTER_FORMATS ? format : 'png', resourcesDir: dir || null, background: format === 'pdf' ? null : bg || null, quality, title: base }, path));
+    state.explorer.cache.delete(dirName(path));
+    if (format === 'pdf') notify('success', t('notice.exported', { name: baseName(path), size: formatSize(result.bytes) }));
+    else notify('success', t('notice.exportedPx', { name: baseName(path), w: result.width, h: result.height, size: formatSize(result.bytes) }));
+    return;
+  }
+  const webLabel = format === 'pdf' ? 'PDF' : (RASTER_FORMATS[format] ?? RASTER_FORMATS.png).label;
+  const raster = await withProgress({ title: t('progress.export'), detail: `${webLabel} · ${pxW} × ${pxH} px`, icon: 'exportImage' }, () => renderArea(doc.svg, area, pxW, pxH, bg));
   if (format === 'pdf') {
     const ptW = (area.width * size.userUnit * 72) / 96;
     const ptH = (area.height * size.userUnit * 72) / 96;
@@ -2379,7 +2469,7 @@ async function exportAs(format, areaKind, dpi, background, quality) {
   }
   let blob;
   try {
-    blob = await encodeRaster(raster, format in RASTER_FORMATS ? format : 'png', { quality, background: '#ffffff', avifEncoder: native.encodeAvif });
+    blob = await withProgress({ title: t('progress.export'), detail: `${webLabel} · ${pxW} × ${pxH} px`, icon: 'exportImage' }, () => encodeRaster(raster, format in RASTER_FORMATS ? format : 'png', { quality, background: '#ffffff', avifEncoder: native.encodeAvif }));
   } catch (error) {
     if (error.message === AVIF_UNAVAILABLE) { notify('error', t('export.avifUnavailable')); return; }
     throw error;
@@ -3360,7 +3450,11 @@ function wireEvents() {
       const action = src.dataset.source;
       if (action === 'apply') applySource();
       else if (action === 'reload') { activeDoc().sourceError = null; syncSource(true); scheduleProblems(0); }
-      else if (action === 'format') { try { source.setText(prettyXml(source.text().replace(/>\s+</g, '><'))); applySource(); } catch (error) { notify('error', error.message); } }
+      else if (action === 'format') {
+        const flat = source.text().replace(/>\s+</g, '><');
+        // The Rust core indents it.
+        try { source.setText(prettyXml(flat)); applySource(); } catch (error) { notify('error', error.message ?? String(error)); }
+      }
       return;
     }
     if (target.closest('[data-transform-reset]')) { Object.assign(state.transform, { moveX: 0, moveY: 0, scaleX: 100, scaleY: 100, rotate: 0, skewX: 0, skewY: 0 }); renderRightPanel(); return; }
@@ -3550,7 +3644,7 @@ async function autoSave() {
   for (const doc of state.docs) {
     if (!isDirty(doc) || !doc.path || doc.web) continue;
     try {
-      const stat = await writeDoc(doc, doc.path, savedText(doc));
+      const stat = await writeDoc(doc, doc.path, await savedText(doc));
       doc.mtime = stat?.mtime ?? Date.now();
       doc.savedSerial = doc.history.serial;
       refreshTabState(doc);
@@ -3603,6 +3697,9 @@ const appApi = {
   select: (els) => canvas.select(els),
   setTool,
   exportAs,
+  importFile,
+  core,
+  withProgress,
   insertSymbol,
   applySource,
   undo,
