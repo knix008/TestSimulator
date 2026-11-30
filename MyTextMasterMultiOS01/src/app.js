@@ -293,6 +293,7 @@ const commands = {
   problems: { icon: 'problems', label: 'panel.problems', key: 'Ctrl+Shift+M', run: () => openPanelTab('bottom', 'problems') },
   statusBar: { icon: 'statusBar', label: 'action.statusBar', checked: () => state.settings.showStatusBar, run: () => updateSettings({ showStatusBar: !state.settings.showStatusBar }) },
   wordWrap: { icon: 'wrap', label: 'action.wordWrap', key: 'Alt+Z', checked: () => state.settings.wordWrap, run: () => updateSettings({ wordWrap: !state.settings.wordWrap }) },
+  minimap: { icon: 'minimap', label: 'action.minimap', checked: () => state.settings.minimap, run: () => updateSettings({ minimap: !state.settings.minimap }) },
   lineNumbers: { icon: 'lineNumbers', label: 'action.lineNumbers', checked: () => state.settings.lineNumbers, run: () => updateSettings({ lineNumbers: !state.settings.lineNumbers }) },
   activeLine: { icon: 'activeLine', label: 'action.activeLine', checked: () => state.settings.highlightActiveLine, run: () => updateSettings({ highlightActiveLine: !state.settings.highlightActiveLine }) },
   whitespace: { icon: 'whitespace', label: 'action.whitespace', checked: () => state.settings.showWhitespace, run: () => updateSettings({ showWhitespace: !state.settings.showWhitespace }) },
@@ -393,7 +394,7 @@ function menus() {
     ],
     macro: menuItems(['macroRecord', 'macroStop', 'sep', 'macroPlay', 'macroRepeat']),
     view: [
-      ...menuItems(['viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'viewGrid', 'syncScroll', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'explorer', 'outline', 'problems', 'sep', 'wordWrap', 'spellCheck', 'lineNumbers', 'activeLine', 'whitespace', 'inlineImages', 'sep', 'foldAll', 'unfoldAll', 'sep', 'zoomIn', 'zoomOut', 'zoomReset', 'sep']),
+      ...menuItems(['viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'viewGrid', 'syncScroll', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'explorer', 'outline', 'problems', 'sep', 'wordWrap', 'spellCheck', 'minimap', 'lineNumbers', 'activeLine', 'whitespace', 'inlineImages', 'sep', 'foldAll', 'unfoldAll', 'sep', 'zoomIn', 'zoomOut', 'zoomReset', 'sep']),
       { label: t('submenu.previewStyle'), icon: 'viewPreview', items: styles },
       { label: `${t('action.themeChoose')}…`, icon: 'palette', run: () => themeMenu() },
       ...menuItems(['language', 'focusMode', 'alwaysOnTop', 'sep', 'settings']),
@@ -599,7 +600,7 @@ const TOOLBAR = [
   ['link', 'image', 'table'],
   ['viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'viewGrid', 'syncScroll'],
   ['leftPanel', 'bottomPanel', 'rightPanel'],
-  ['wordWrap', 'spellCheck', 'zoom', 'exportHtml'],
+  ['wordWrap', 'spellCheck', 'minimap', 'zoom', 'exportHtml'],
 ];
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
 

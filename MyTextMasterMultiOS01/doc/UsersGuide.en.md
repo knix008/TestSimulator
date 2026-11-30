@@ -221,6 +221,16 @@ The **Insert** menu also has a table (columns and rows), a horizontal rule, a fo
 - **Rows and columns**: insert above / below, left / right, delete (`Ctrl+Shift++`, `Ctrl+-`). Formula addresses move with them.
 - **Sort and filter**: sort by the active column ascending or descending (a header row is kept on top). The filter button (`Ctrl+Shift+L`) gives every column a condition — text (contains), `=value`, `>100`, `<>Seoul`; the right-click menu also has **Filter by value**.
 - **Find** `Ctrl+F` marks matching cells and `Enter` / `Shift+Enter` go to the next or previous one.
+- **More functions (about 170)**: SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS, MINIFS, IFS, SWITCH, CHOOSE, IFNA, XOR, XLOOKUP, XMATCH, LOOKUP, ROW, COLUMN, SUMPRODUCT, SUBTOTAL, LARGE, SMALL, RANK, PERCENTILE, QUARTILE, MODE, STDEV.P/S, VAR.P/S, CORREL, CEILING, FLOOR, MROUND, TRUNC, LOG, LN, EXP, trigonometry, GCD, LCM, FACT, COMBIN, RAND, RANDBETWEEN, TEXTBEFORE, TEXTAFTER, REPLACE, EXACT, CHAR, CODE, CLEAN, FIXED, EDATE, EOMONTH, DATEDIF, WEEKDAY, WEEKNUM, NETWORKDAYS, WORKDAY, TIME, HOUR, MINUTE, SECOND, DAYS and the finance functions PMT, FV, PV, NPER, RATE, NPV, IRR. Typing `=` in the formula bar lists them.
+- **Find and replace** `Ctrl+H` opens a replace box right of the formula bar. **Replace** (`Enter`) changes the current cell and goes on; **Replace all** (`Ctrl+Enter`) changes every match.
+- **Paste values** `Ctrl+Shift+V`, **Paste transposed** and **Convert formulas to values** are in the right-click menu and on the grid bar.
+- **Hide rows / columns** `Ctrl+9` / `Ctrl+0`, **Unhide** in the right-click menu. A coloured line on the headers marks where something is hidden. Hiding is on screen only; the CSV keeps every value.
+- **Freeze first column**: column A stays at the left while you scroll sideways (the header row is the frozen first row).
+- **Remove duplicate rows**: with several columns selected, rows equal in those columns; with one cell selected, rows equal in every column (the first one stays).
+- **Text to columns** splits the current column at a comma, tab, semicolon, space, `|`, `-` or `/` into new columns on its right (nothing is overwritten).
+- **Date and time**: `Ctrl+;` today's date, `Ctrl+Shift+;` the time now.
+- With several cells selected, the bottom line shows average, count, **min, max** and sum.
+- **Formatting** (font and fill colours, merged cells, charts) **is not saved in a CSV**, so the grid does not offer it.
 - **Header row**: a first row of names stays on top in bold (a button turns it on or off). Drag a column edge to change its width, double-click it to fit the contents.
 - A value typed far away leaves the empty rows in between as empty lines; rows with values get as many delimiters as the used columns, as Excel writes CSV.
 
@@ -310,6 +320,7 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 
 *The View menu — views, panels, word wrap, spell check, line numbers, text size, themes, focus mode*
 
+- **Minimap** (a toolbar button): a small picture of the whole document at the right edge of the editor. Headings (`#`) show their names and the part you see is a grey box; click or drag in it to scroll there. Settings › Editor turns it on or off too.
 - **Word wrap** (`Alt+Z`, a toolbar button), **Spell check** (`F7`), **Line numbers**, **Highlight current line**, **Show whitespace**, **Show pictures in the editor**, text size (`Ctrl+=` / `Ctrl+-` / `Ctrl+Alt+0`), **Focus mode** (`F11`), **Always on top**.
 - **Themes**: the toolbar's palette button picks a random theme, `▾` opens the theme menu: **Custom** and **Custom theme settings…** at the top, then **20 dark themes** on the left and **20 light themes** on the right. The **System setting** theme follows the operating system's light or dark mode.
 

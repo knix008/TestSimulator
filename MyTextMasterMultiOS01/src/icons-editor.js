@@ -109,5 +109,12 @@ export const EDITOR_ICONS = {
   hashTool: '<path d="M9 3l-2 18M17 3l-2 18M4 8.5h17M3 15.5h17"/>',
   fileInfo: '<path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/><path d="M12 11v.01M12 13.5v4"/>',
   openAsHex: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6.500 9v6M6.500 12h3M9.500 9v6M12.500 9l3 6M15.500 9l-3 6M18 9v6"/>',
+  // ── sheet (CSV grid)
+  eyeOff: '<path d="M2 12s3.6-7 10-7c2 0 3.700.7 5.100 1.700M22 12s-3.600 7-10 7c-2 0-3.700-.7-5.100-1.700"/><path d="M9.900 9.900a3 3 0 0 0 4.200 4.200"/><path d="M3 3l18 18"/>',
+  freezeCol: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M5 8h2M5 12h2M5 16h2"/><path d="M14 9l2 3-2 3M18 9l2 3-2 3"/>',
+  pasteValues: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 11l1.500 5 1.500-5M14 11h2.500M14 16h2.500M14 13.500h2"/>',
+  transpose: '<rect x="3" y="3" width="8" height="8" rx="1"/><path d="M13 7h5a3 3 0 0 1 3 3v3M19 11l2 2 2-2"/><path d="M7 13v5a3 3 0 0 0 3 3h3M11 19l2 2-2 2"/>',
+  toValues: '<path d="M4 7h4M6 5v4"/><path d="M4 15l4 4M8 15l-4 4"/><path d="M11 12h4M13 10l2 2-2 2"/><path d="M18 9v6M18 9l-1.500 1.500"/>',
+  textToColumns: '<path d="M4 6h16M4 12h7M13 12h7M4 18h16"/><path d="M12 3v18" stroke-dasharray="2 2"/>',
   docStats: '<path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/><path d="M8.5 18v-3M12 18v-5M15.5 18v-7"/>',
 };

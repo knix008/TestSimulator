@@ -96,6 +96,7 @@ function pane(tab, s, words = []) {
       row('indentMore', t('settings.tabSize'), select('tabSize', s.tabSize, TAB_SIZES.map((n) => [n, String(n)]))),
       row('whitespace', t('settings.insertSpaces'), toggle('insertSpaces', s.insertSpaces)),
       row('wrap', t('action.wordWrap'), toggle('wordWrap', s.wordWrap)),
+      row('minimap', t('action.minimap'), toggle('minimap', s.minimap)),
       row('lineNumbers', t('action.lineNumbers'), toggle('lineNumbers', s.lineNumbers)),
       row('activeLine', t('action.activeLine'), toggle('highlightActiveLine', s.highlightActiveLine)),
       row('whitespace', t('action.whitespace'), toggle('showWhitespace', s.showWhitespace)),
@@ -352,7 +353,7 @@ export function openShortcuts(app) {
     ['file', ['new', 'open', 'openFolder', 'save', 'saveAs', 'saveAll', 'exportHtml', 'print', 'closeTab']],
     ['edit', ['undo', 'redo', 'find', 'replace', 'findInFiles', 'gotoLine', 'duplicateLine', 'toggleComment', 'indentMore', 'indentLess', 'joinLines', 'dateTime', 'bookmarkToggle', 'bookmarkNext', 'bookmarkPrev']],
     ['format', ['bold', 'italic', 'strike', 'inlineCode', 'heading1', 'heading2', 'heading3', 'paragraph', 'bulletList', 'orderedList', 'taskList', 'quote', 'link', 'image', 'codeBlock', 'formatHtml']],
-    ['view', ['cycleView', 'viewWysiwyg', 'leftPanel', 'rightPanel', 'bottomPanel', 'explorer', 'outline', 'problems', 'wordWrap', 'foldAll', 'unfoldAll', 'zoomIn', 'zoomOut', 'zoomReset', 'focusMode', 'spellCheck', 'settings', 'userGuide']],
+    ['view', ['cycleView', 'viewWysiwyg', 'leftPanel', 'rightPanel', 'bottomPanel', 'explorer', 'outline', 'problems', 'wordWrap', 'minimap', 'foldAll', 'unfoldAll', 'zoomIn', 'zoomOut', 'zoomReset', 'focusMode', 'spellCheck', 'settings', 'userGuide']],
     ['macro', ['macroRecord', 'macroStop', 'macroPlay']],
   ];
   const extra = [['Ctrl+Tab', t('shortcut.nextTab')], ['Ctrl+Shift+Tab', t('shortcut.prevTab')], ['Alt+↑ / Alt+↓', t('shortcut.moveLine')], ['Ctrl+D', t('shortcut.selectNext')], ['Alt+' + t('shortcut.click'), t('shortcut.multiCursor')], ['Alt', t('shortcut.menu')]];

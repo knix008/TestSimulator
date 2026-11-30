@@ -27,7 +27,7 @@ const base = {
   'action.tabsToSpaces': '탭 → 공백', 'action.spacesToTabs': '공백 → 탭', 'action.formatHtml': 'HTML 정리 (들여쓰기)', 'action.escapeHtml': 'HTML 특수 문자로 바꾸기', 'action.stats': '문서 통계',
   // view
   'action.viewEditor': '편집기만', 'action.viewSplit': '나란히 보기', 'action.viewPreview': '미리 보기만', 'action.cycleView': '보기 전환', 'action.syncScroll': '스크롤 맞추기',
-  'action.outline': '개요 패널', 'action.statusBar': '상태 표시줄', 'action.wordWrap': '자동 줄 바꿈', 'action.lineNumbers': '줄 번호', 'action.activeLine': '현재 줄 강조', 'action.whitespace': '공백 문자 표시',
+  'action.outline': '개요 패널', 'action.statusBar': '상태 표시줄', 'action.wordWrap': '자동 줄 바꿈', 'action.minimap': '미니맵', 'action.lineNumbers': '줄 번호', 'action.activeLine': '현재 줄 강조', 'action.whitespace': '공백 문자 표시',
   'action.zoomIn': '글자 크게', 'action.zoomOut': '글자 작게', 'action.zoomReset': '글자 크기 원래대로', 'action.focusMode': '집중 모드 (전체 화면)',
   'action.themeRandom': '테마 바꾸기 (무작위)', 'action.themeChoose': '테마 고르기', 'action.language': 'English 로 전환', 'action.settings': '설정…',
   // help

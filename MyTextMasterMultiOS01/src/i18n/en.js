@@ -27,7 +27,7 @@ const base = {
   'action.tabsToSpaces': 'Tabs → spaces', 'action.spacesToTabs': 'Spaces → tabs', 'action.formatHtml': 'Format HTML (indent)', 'action.escapeHtml': 'Escape HTML characters', 'action.stats': 'Document statistics',
   // view
   'action.viewEditor': 'Editor only', 'action.viewSplit': 'Side by side', 'action.viewPreview': 'Preview only', 'action.cycleView': 'Switch view', 'action.syncScroll': 'Sync scrolling',
-  'action.outline': 'Outline panel', 'action.statusBar': 'Status bar', 'action.wordWrap': 'Word wrap', 'action.lineNumbers': 'Line numbers', 'action.activeLine': 'Highlight current line', 'action.whitespace': 'Show whitespace',
+  'action.outline': 'Outline panel', 'action.statusBar': 'Status bar', 'action.wordWrap': 'Word wrap', 'action.minimap': 'Minimap', 'action.lineNumbers': 'Line numbers', 'action.activeLine': 'Highlight current line', 'action.whitespace': 'Show whitespace',
   'action.zoomIn': 'Larger text', 'action.zoomOut': 'Smaller text', 'action.zoomReset': 'Reset text size', 'action.focusMode': 'Focus mode (full screen)',
   'action.themeRandom': 'Change theme (random)', 'action.themeChoose': 'Choose theme', 'action.language': 'Switch to 한국어', 'action.settings': 'Settings…',
   // help

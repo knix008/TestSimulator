@@ -215,12 +215,22 @@ MyTextMaster 는 **Markdown**, **HTML**, **텍스트** 문서를 쓰고 고치�
 *`=SUM(D2:D5)` 를 고치는 모습. 위에는 열마다 조건을 쓰는 필터 줄이 있습니다*
 
 - **수식**: `=` 로 시작합니다. `+ - * / ^ & %`, 비교(`= <> < > <= >=`), 셀(`A1`, `$A$1`), 범위(`A1:B5`, `B:B`). 수식을 쓰다가 셀을 누르면 그 주소가 들어가고, 소문자로 써도 `=SUM(A1:A3)` 처럼 대문자로 바뀌며 닫지 않은 괄호는 닫힙니다. 함수 60여 개: SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTIF, SUMIF, AVERAGEIF, IF, IFERROR, AND, OR, NOT, ROUND(UP/DOWN), INT, ABS, SQRT, POWER, MOD, MEDIAN, STDEV, LEN, LEFT, RIGHT, MID, UPPER, LOWER, PROPER, TRIM, CONCAT, TEXTJOIN, SUBSTITUTE, FIND, SEARCH, TEXT, VALUE, VLOOKUP, HLOOKUP, INDEX, MATCH, TODAY, NOW, DATE, YEAR, MONTH, DAY … 오류는 `#DIV/0!` `#VALUE!` `#REF!` `#NAME?` `#N/A` `#CIRC!` 로 보입니다.
+- **더 많은 함수(170여 개)**: 여러 조건 SUMIFS·COUNTIFS·AVERAGEIFS·MAXIFS·MINIFS, IFS·SWITCH·CHOOSE·IFNA·XOR, XLOOKUP·XMATCH·LOOKUP·ROW·COLUMN, SUMPRODUCT·SUBTOTAL·LARGE·SMALL·RANK·PERCENTILE·QUARTILE·MODE·STDEV.P/S·VAR.P/S·CORREL, CEILING·FLOOR·MROUND·TRUNC·LOG·LN·EXP·삼각 함수·GCD·LCM·FACT·COMBIN·RAND·RANDBETWEEN, TEXTBEFORE·TEXTAFTER·REPLACE·EXACT·CHAR·CODE·CLEAN·FIXED, EDATE·EOMONTH·DATEDIF·WEEKDAY·WEEKNUM·NETWORKDAYS·WORKDAY·TIME·HOUR·MINUTE·SECOND·DAYS, 재무 PMT·FV·PV·NPER·RATE·NPV·IRR. 수식 입력줄에서 `=` 를 쓰면 함수 목록이 나옵니다.
 - **복사·붙여 넣기**: `Ctrl+C`/`Ctrl+X`/`Ctrl+V` 가 Excel 과 오갑니다(탭으로 나눈 글). 표 안에서 복사한 수식은 붙여 넣은 자리에 맞게 주소가 바뀝니다(`$` 는 고정). 값 하나를 여러 셀에 붙이면 모두 채웁니다.
 - **채우기**: `Ctrl+D` 아래로, `Ctrl+R` 오른쪽으로. 선택 오른쪽 아래의 **채우기 핸들**을 끌면 1, 2, 3 → 4, 5 처럼 이어지는 수를 만들고, 수식은 주소가 따라 바뀝니다.
 - **자동 합계** `Alt+=`(Σ 단추): 위(또는 왼쪽)의 숫자를 `=SUM(…)` 으로 더합니다.
 - **행·열**: 위에/아래에 행 삽입, 왼쪽/오른쪽에 열 삽입, 삭제(`Ctrl+Shift++`, `Ctrl+-`). 수식의 주소도 함께 옮겨집니다.
 - **정렬·필터**: 현재 열로 오름차순·내림차순 정렬(첫 행 머리글은 제외). 필터 단추(`Ctrl+Shift+L`)로 열마다 조건을 씁니다 — 글자(포함), `=값`, `>100`, `<>서울`. 오른쪽 단추 메뉴의 **값으로 필터**도 있습니다.
 - **찾기** `Ctrl+F`: 맞는 셀을 노랗게 표시하고 `Enter`/`Shift+Enter` 로 다음·이전으로 갑니다.
+- **찾아 바꾸기** `Ctrl+H`: 수식 입력줄 오른쪽에 바꿀 내용 칸이 열립니다. **바꾸기**(`Enter`)는 현재 셀을 바꾸고 다음으로, **모두 바꾸기**(`Ctrl+Enter`)는 찾은 셀을 한꺼번에 바꿉니다.
+- **값만 붙여넣기** `Ctrl+Shift+V`, **행/열 바꿈 붙여넣기**, **수식을 값으로 바꾸기**: 오른쪽 단추 메뉴와 표 막대에 있습니다.
+- **행·열 숨기기** `Ctrl+9` / `Ctrl+0`, **숨기기 취소**(오른쪽 단추 메뉴). 숨긴 자리는 머리에 색 선으로 표시됩니다. 숨기기는 화면에서만이며 CSV 에는 모든 값이 그대로 저장됩니다.
+- **첫 열 고정**: 가로로 스크롤해도 A 열이 왼쪽에 남습니다(첫 행 고정은 머리글 행).
+- **중복된 행 제거**: 여러 열을 고르면 그 열들이 같은 행을, 한 셀만 고르면 모든 열이 같은 행을 지웁니다(첫 번째는 남김).
+- **텍스트 나누기**: 현재 열을 쉼표·탭·세미콜론·공백·`|`·`-`·`/` 로 나눠 오른쪽에 새 열로 넣습니다(옆 열을 덮어쓰지 않음).
+- **날짜·시간 넣기**: `Ctrl+;` 오늘 날짜, `Ctrl+Shift+;` 지금 시각.
+- 여러 셀을 고르면 아래 줄에 평균·개수·**최소·최대**·합계가 보입니다.
+- 글자색·채우기색·셀 병합·차트 같은 **서식은 CSV 에 저장되지 않으므로** 표 보기에는 넣지 않았습니다.
 - **머리글 행**: 첫 행이 이름이면 위에 고정되고 굵게 보입니다(단추로 켜고 끔). 열 너비는 머리 경계를 끌거나 두 번 눌러 내용에 맞춥니다.
 - 멀리 떨어진 셀에 값을 쓰면 그 사이의 빈 행은 빈 줄로 저장됩니다. 값이 있는 행은 Excel 처럼 사용한 열 수만큼 구분 기호를 둡니다.
 
@@ -310,6 +320,7 @@ MyTextMaster 는 **Markdown**, **HTML**, **텍스트** 문서를 쓰고 고치�
 
 *보기 메뉴 — 보기 방식, 패널, 자동 줄 바꿈, 맞춤법 검사, 줄 번호, 글자 크기, 테마, 집중 모드*
 
+- **미니맵** (도구 모음 단추): 편집 창 오른쪽에 문서 전체를 작게 보여 줍니다. 제목(`#`)은 이름이 함께 보이고, 지금 보이는 부분은 회색 상자로 표시됩니다. 미니맵을 누르거나 끌면 그곳으로 스크롤합니다. 설정 › 편집기에서도 켜고 끕니다.
 - **자동 줄 바꿈** (`Alt+Z`, 도구 모음 단추), **맞춤법 검사** (`F7`), **줄 번호**, **현재 줄 강조**, **공백 문자 표시**, **편집기에 그림 보이기**, 글자 크기(`Ctrl+=` / `Ctrl+-` / `Ctrl+Alt+0`), **집중 모드** (`F11`), **항상 위**.
 - **테마**: 도구 모음의 팔레트 단추는 무작위 테마, `▾` 는 테마 메뉴입니다. 메뉴 맨 위에 **사용자 정의**와 **사용자 정의 테마 설정…** 이 있고, 그 아래 왼쪽에 **어두운 테마 20개**, 오른쪽에 **밝은 테마 20개**가 있습니다. **시스템 설정** 테마는 운영체제의 밝은/어두운 모드를 따릅니다.
 

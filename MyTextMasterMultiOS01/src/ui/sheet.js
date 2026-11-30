@@ -38,7 +38,15 @@ const BAR = [
   ['fillDown', 'fillDown', 'sheet.fillDown', 'Ctrl+D'],
   ['fillRight', 'fillRight', 'sheet.fillRight', 'Ctrl+R'],
   ['fit', 'fitWidth', 'sheet.fitColumns'],
+  ['freezeCol', 'freezeCol', 'sheet.freezeCol'],
+  'sep',
+  ['dedupe', 'dedupe', 'sheet.dedupe'],
+  ['textToColumns', 'textToColumns', 'sheet.textToColumns'],
+  ['toValues', 'toValues', 'sheet.toValues'],
+  ['replace', 'replace', 'sheet.replace', 'Ctrl+H'],
 ];
+
+const DELIMITERS = [[',', 'sheet.delimComma'], ['\t', 'sheet.delimTab'], [';', 'sheet.delimSemicolon'], [' ', 'sheet.delimSpace'], ['|', 'sheet.delimPipe'], ['-', 'sheet.delimDash'], ['/', 'sheet.delimSlash']];
 
 export class SheetView {
   /**
@@ -71,13 +79,17 @@ export class SheetView {
     const t = (key) => escapeHtml(this.t(key));
     this.host.innerHTML = `<div class="sheet" tabindex="-1">
       <div class="sheet-bar" role="toolbar" aria-label="${t('sheet.toolbar')}">
+        <span class="sheet-tools">${BAR.map((b) => (b === 'sep' ? '<span class="sheet-sep"></span>' : `<button type="button" class="tool-button" data-sheet="${b[0]}" title="${escapeHtml(this.t(b[2]) + (b[3] ? ` (${b[3]})` : ''))}" aria-label="${t(b[2])}">${icon(b[1])}</button>`)).join('')}</span>
+        <span class="grow"></span>
+        <span class="sheet-find"><span class="search-box">${icon('search')}<input class="sheet-find-input" placeholder="${t('sheet.find')}" aria-label="${t('sheet.find')}" spellcheck="false" /></span><span class="sheet-find-count muted"></span></span>
+        <button type="button" class="tool-button" data-sheet="textView" title="${t('sheet.textView')}" aria-label="${t('sheet.textView')}">${icon('txtFile')}</button>
+      </div>
+      <div class="sheet-formula">
         <input class="sheet-name" aria-label="${t('sheet.nameBox')}" title="${t('sheet.nameBoxTip')}" spellcheck="false" />
         <span class="sheet-fx-label" title="${t('sheet.formulaBar')}">${icon('function')}</span>
         <input class="sheet-fx" aria-label="${t('sheet.formulaBar')}" spellcheck="false" list="sheet-functions" />
         <datalist id="sheet-functions">${FUNCTION_NAMES.map((name) => `<option value="=${name}("></option>`).join('')}</datalist>
-        <span class="sheet-tools">${BAR.map((b) => (b === 'sep' ? '<span class="sheet-sep"></span>' : `<button type="button" class="tool-button" data-sheet="${b[0]}" title="${escapeHtml(this.t(b[2]) + (b[3] ? ` (${b[3]})` : ''))}" aria-label="${t(b[2])}">${icon(b[1])}</button>`)).join('')}</span>
-        <span class="sheet-find"><span class="search-box">${icon('search')}<input class="sheet-find-input" placeholder="${t('sheet.find')}" aria-label="${t('sheet.find')}" spellcheck="false" /></span><span class="sheet-find-count muted"></span></span>
-        <button type="button" class="tool-button" data-sheet="textView" title="${t('sheet.textView')}" aria-label="${t('sheet.textView')}">${icon('txtFile')}</button>
+        <span class="sheet-replace" hidden><span class="search-box">${icon('replace')}<input class="sheet-replace-input" placeholder="${t('sheet.replaceWith')}" aria-label="${t('sheet.replaceWith')}" spellcheck="false" /></span><button type="button" class="sheet-mini" data-sheet="replaceOne" title="${t('sheet.replaceOneTip')}">${t('sheet.replaceOne')}</button><button type="button" class="sheet-mini" data-sheet="replaceAll" title="${t('sheet.replaceAllTip')}">${t('sheet.replaceAll')}</button></span>
       </div>
       <div class="sheet-scroll">
         <div class="sheet-content">
@@ -101,6 +113,8 @@ export class SheetView {
     this.fx = $('.sheet-fx');
     this.selBox = $('.sheet-selection');
     this.findInput = $('.sheet-find-input');
+    this.replaceBox = $('.sheet-replace');
+    this.replaceInput = $('.sheet-replace-input');
     this.wire();
   }
 
@@ -110,8 +124,8 @@ export class SheetView {
     this.content.addEventListener('mousedown', (e) => this.onMouseDown(e));
     this.content.addEventListener('dblclick', (e) => this.onDoubleClick(e));
     this.content.addEventListener('contextmenu', (e) => this.onContextMenu(e));
-    this.root.querySelector('.sheet-bar').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-sheet]');
+    this.root.addEventListener('click', (e) => {
+      const b = e.target.closest('.sheet-bar [data-sheet], .sheet-formula [data-sheet]');
       if (b) this.command(b.dataset.sheet);
     });
     // The cell input: typing starts editing (also an IME composition), keys move the selection.
@@ -124,7 +138,13 @@ export class SheetView {
     });
     this.input.addEventListener('copy', (e) => { if (!this.editing) { e.preventDefault(); this.copy(e.clipboardData, false); } });
     this.input.addEventListener('cut', (e) => { if (!this.editing) { e.preventDefault(); this.copy(e.clipboardData, true); } });
-    this.input.addEventListener('paste', (e) => { if (!this.editing) { e.preventDefault(); this.paste(e.clipboardData?.getData('text/plain') ?? ''); } });
+    this.input.addEventListener('paste', (e) => {
+      if (this.editing) return;
+      e.preventDefault();
+      const mode = this.pasteMode;
+      this.pasteMode = null;
+      this.paste(e.clipboardData?.getData('text/plain') ?? '', mode);
+    });
     this.input.addEventListener('blur', () => { if (this.editing && !this.keepEditing) this.commit(); });
     // The formula bar edits the active cell's text.
     this.fx.addEventListener('focus', () => { if (!this.editing && !this.readOnly()) this.beginEdit('edit', false, { fromBar: true }); });
@@ -150,6 +170,11 @@ export class SheetView {
       if (e.key === 'Escape') { e.preventDefault(); this.findInput.value = ''; this.found = null; this.render(); this.focus(); }
     });
     this.findInput.addEventListener('input', () => { this.found = null; this.updateFindCount(); this.render(); });
+    this.replaceInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); this.command(e.ctrlKey || e.metaKey ? 'replaceAll' : 'replaceOne'); this.replaceInput.focus(); }
+      if (e.key === 'Escape') { e.preventDefault(); this.replaceBox.hidden = true; this.renderBar(); this.focus(); }
+    });
     // Filter inputs live in the header.
     this.thead.addEventListener('input', (e) => {
       const f = e.target.closest('[data-filter]');
@@ -206,7 +231,7 @@ export class SheetView {
     const first = this.rows[0] ?? [];
     // A first row of names over rows with numbers is a header (it stays on top and is not sorted).
     const header = this.rows.length > 1 && first.some((v) => v.trim()) && first.every((v) => typeof literalValue(v) !== 'number' || v === '');
-    return { header, widths: this.guessWidths(), sel: { r0: header ? 1 : 0, c0: 0, r1: header ? 1 : 0, c1: 0 }, filters: {}, filterOn: false };
+    return { header, widths: this.guessWidths(), sel: { r0: header ? 1 : 0, c0: 0, r1: header ? 1 : 0, c1: 0 }, filters: {}, filterOn: false, hiddenRows: [], hiddenCols: [], freezeCol: false };
   }
 
   /** Column widths from the text of the first rows. */
@@ -256,7 +281,16 @@ export class SheetView {
     }
     return grown;
   }
-  colWidth(c) { return this.view.widths[c] ?? DEFAULT_W; }
+  colWidth(c) { return this.view.hiddenCols?.includes(c) ? 0 : (this.view.widths[c] ?? DEFAULT_W); }
+  colHidden(c) { return Boolean(this.view.hiddenCols?.includes(c)); }
+  /** The first column at or past c (going in `step`) that is not hidden. */
+  shownCol(c, step = 1) {
+    let x = c;
+    while (this.colHidden(x) && x + step >= 0 && x + step < MAX_COLS) x += step;
+    if (this.colHidden(x)) { x = c; while (this.colHidden(x) && x - step >= 0) x -= step; }
+    return Math.max(0, x);
+  }
+  frozen() { return Boolean(this.view.freezeCol) && !this.colHidden(0); }
 
   raw0(r, c) { return this.rows[r]?.[c] ?? ''; }
 
@@ -274,14 +308,17 @@ export class SheetView {
     const tests = filters.map(([c, v]) => [Number(c), filterTest(v)]);
     const total = filters.length ? this.rows.length : this.rowCount();
     const order = [];
+    const hidden = new Set(this.view.hiddenRows ?? []);
     for (let r = this.view.header ? 1 : 0; r < total; r += 1) {
+      if (hidden.has(r)) continue;
       if (tests.length && r < this.rows.length && !tests.every(([c, test]) => test(this.ev.value(r, c), this.raw0(r, c)))) continue;
       order.push(r);
     }
     this.order = order;
     this.position = new Map(order.map((r, i) => [r, i]));
     this.allRows = this.view.header ? [0, ...order] : order;
-    this.hiddenCount = filters.length ? (this.rows.length - (this.view.header ? 1 : 0)) - order.length : 0;
+    this.hiddenCount = filters.length ? (this.rows.length - (this.view.header ? 1 : 0)) - order.length - hidden.size : 0;
+    this.hiddenRowCount = hidden.size;
   }
 
   /** The row `steps` shown rows away from r (header row included at the top). */
@@ -325,34 +362,40 @@ export class SheetView {
     while (c1 < cols - 1 && colX[c1] < right) c1 += 1;
     c0 = Math.max(0, c0 - 2);
     c1 = Math.min(cols - 1, c1 + 2);
+    // The frozen first column is drawn on its own (it stays at the left while the others scroll).
+    const freeze = this.frozen();
+    if (freeze) { c0 = Math.max(c0, 1); c1 = Math.max(c1, c0); }
     this.colRange = [c0, c1];
-    const padL = colX[c0];
+    const padL = colX[c0] - (freeze ? colX[1] : 0);
     const padR = colX[cols] - colX[c1 + 1];
     const t = (key) => escapeHtml(this.t(key));
-    let cg = `<col style="width:${HEAD_W}px"><col style="width:${padL}px">`;
-    for (let c = c0; c <= c1; c += 1) cg += `<col style="width:${this.colWidth(c)}px">`;
+    let cg = `<col style="width:${HEAD_W}px">${freeze ? `<col style="width:${this.colWidth(0)}px">` : ''}<col style="width:${padL}px">`;
+    for (let c = c0; c <= c1; c += 1) if (!this.colHidden(c)) cg += `<col style="width:${this.colWidth(c)}px">`;
     this.colgroup.innerHTML = `${cg}<col style="width:${padR}px">`;
     this.table.style.width = `${HEAD_W + colX[cols]}px`;
     const [cMin, cMax] = [Math.min(sel.c0, sel.c1), Math.max(sel.c0, sel.c1)];
     const [rMin, rMax] = [Math.min(sel.r0, sel.r1), Math.max(sel.r0, sel.r1)];
     const everything = rMin === 0 && cMin === 0 && rMax >= this.rows.length - 1 && cMax >= this.width() - 1;
     const pad = (tag, top = null) => `<${tag} class="pad"${top !== null ? ` style="top:${top}px"` : ''}></${tag}>`;
-    let letters = '';
-    for (let c = c0; c <= c1; c += 1) {
+    const letter = (c, extra = '') => {
       const on = c >= cMin && c <= cMax;
       const filter = this.view.filters[c]?.trim();
-      letters += `<th class="col-head ${on ? 'on' : ''} ${filter ? 'filtered' : ''}" style="top:0px" data-col="${c}" scope="col">${columnName(c)}${filter ? icon('filter', 'icon tiny') : ''}<span class="col-resize" data-resize="${c}" title="${t('sheet.resizeTip')}"></span></th>`;
-    }
-    let html = `<tr class="letters"><th class="corner ${everything ? 'on' : ''}" title="${t('sheet.selectAll')}" style="top:0px"></th>${pad('th', 0)}${letters}${pad('th', 0)}</tr>`;
+      const afterHidden = c > 0 && this.colHidden(c - 1);
+      return `<th class="col-head ${on ? 'on' : ''} ${filter ? 'filtered' : ''} ${afterHidden ? 'after-hidden' : ''} ${extra}" style="top:0px" data-col="${c}" scope="col"${afterHidden ? ` title="${t('sheet.hiddenColsHere')}"` : ''}>${columnName(c)}${filter ? icon('filter', 'icon tiny') : ''}<span class="col-resize" data-resize="${c}" title="${t('sheet.resizeTip')}"></span></th>`;
+    };
+    let letters = '';
+    for (let c = c0; c <= c1; c += 1) if (!this.colHidden(c)) letters += letter(c);
+    let html = `<tr class="letters"><th class="corner ${everything ? 'on' : ''}" title="${t('sheet.selectAll')}" style="top:0px"></th>${freeze ? letter(0, 'frozen') : ''}${pad('th', 0)}${letters}${pad('th', 0)}</tr>`;
     let top = ROW_H;
     if (header) {
-      html += `<tr class="header-row">${this.rowHead(0, top)}${pad('td', top)}${this.cellsHtml(0, c0, c1, top)}${pad('td', top)}</tr>`;
+      html += `<tr class="header-row">${this.rowHead(0, top)}${freeze ? this.cellsHtml(0, 0, 0, top, 'frozen') : ''}${pad('td', top)}${this.cellsHtml(0, c0, c1, top)}${pad('td', top)}</tr>`;
       top += ROW_H;
     }
     if (filterOn) {
       let inputs = '';
-      for (let c = c0; c <= c1; c += 1) inputs += `<th style="top:${top}px"><input data-filter="${c}" value="${escapeHtml(this.view.filters[c] ?? '')}" placeholder="${t('sheet.filterPlaceholder')}" spellcheck="false" /></th>`;
-      html += `<tr class="filter-row"><th class="row-head" style="top:${top}px">${icon('filter', 'icon tiny')}</th>${pad('th', top)}${inputs}${pad('th', top)}</tr>`;
+      const filterCell = (c, extra = '') => `<th class="${extra}" style="top:${top}px"><input data-filter="${c}" value="${escapeHtml(this.view.filters[c] ?? '')}" placeholder="${t('sheet.filterPlaceholder')}" spellcheck="false" /></th>`;
+      for (let c = c0; c <= c1; c += 1) if (!this.colHidden(c)) inputs += filterCell(c);
+      html += `<tr class="filter-row"><th class="row-head" style="top:${top}px">${icon('filter', 'icon tiny')}</th>${freeze ? filterCell(0, 'frozen') : ''}${pad('th', top)}${inputs}${pad('th', top)}</tr>`;
       top += ROW_H + 4;
     }
     this.thead.innerHTML = html;
@@ -362,11 +405,11 @@ export class SheetView {
     const first = Math.max(0, Math.floor(viewTop / ROW_H) - 8);
     const count = Math.ceil((this.scroller.clientHeight || 600) / ROW_H) + 16;
     const last = Math.min(this.order.length, first + count);
-    const span = c1 - c0 + 4;
+    const span = c1 - c0 + 4 + (freeze ? 1 : 0);
     let body = `<tr class="spacer" style="height:${first * ROW_H}px"><td colspan="${span}"></td></tr>`;
     for (let i = first; i < last; i += 1) {
       const r = this.order[i];
-      body += `<tr data-row="${r}">${this.rowHead(r)}${pad('td')}${this.cellsHtml(r, c0, c1)}${pad('td')}</tr>`;
+      body += `<tr data-row="${r}">${this.rowHead(r)}${freeze ? this.cellsHtml(r, 0, 0, null, 'frozen') : ''}${pad('td')}${this.cellsHtml(r, c0, c1)}${pad('td')}</tr>`;
     }
     body += `<tr class="spacer" style="height:${Math.max(0, this.order.length - last) * ROW_H}px"><td colspan="${span}"></td></tr>`;
     this.tbody.innerHTML = body;
@@ -382,18 +425,20 @@ export class SheetView {
   rowHead(r, top = null) {
     const { sel } = this.view;
     const on = r >= Math.min(sel.r0, sel.r1) && r <= Math.max(sel.r0, sel.r1);
-    return `<th class="row-head ${on ? 'on' : ''}" data-row-head="${r}" scope="row"${top !== null ? ` style="top:${top}px"` : ''}>${r + 1}</th>`;
+    const afterHidden = r > 0 && this.view.hiddenRows?.includes(r - 1);
+    return `<th class="row-head ${on ? 'on' : ''} ${afterHidden ? 'after-hidden' : ''}" data-row-head="${r}" scope="row"${top !== null ? ` style="top:${top}px"` : ''}${afterHidden ? ` title="${escapeHtml(this.t('sheet.hiddenRowsHere'))}"` : ''}>${r + 1}</th>`;
   }
 
-  cellsHtml(r, from, to, top = null) {
+  cellsHtml(r, from, to, top = null, extra = '') {
     const { sel } = this.view;
     const [cMin, cMax] = [Math.min(sel.c0, sel.c1), Math.max(sel.c0, sel.c1)];
     const [rMin, rMax] = [Math.min(sel.r0, sel.r1), Math.max(sel.r0, sel.r1)];
     const query = this.findInput?.value.trim().toLowerCase();
     let html = '';
     for (let c = from; c <= to; c += 1) {
+      if (this.colHidden(c)) continue;
       const raw = this.raw0(r, c);
-      let cls = '';
+      let cls = extra;
       let text = '';
       if (raw !== '') {
         const v = this.ev.value(r, c);
@@ -424,7 +469,8 @@ export class SheetView {
    */
   placeSelection() {
     const { sel, header } = this.view;
-    const x = (c) => HEAD_W + (this.colX && c < this.colX.length ? this.colX[c] : c * DEFAULT_W);
+    const freeze = this.frozen();
+    const x = (c) => (freeze && c === 0 ? HEAD_W + this.scroller.scrollLeft : HEAD_W + (this.colX && c < this.colX.length ? this.colX[c] : c * DEFAULT_W));
     const stickyTop = this.scroller.scrollTop + ROW_H; // the header row stays under the letters
     const rowTop = (i) => this.headHeight + i * ROW_H;
     // Top of the first shown row at or after r, bottom of the last shown row at or before r.
@@ -439,7 +485,8 @@ export class SheetView {
     const [cMin, cMax] = [Math.min(sel.c0, sel.c1), Math.max(sel.c0, sel.c1)];
     const top = topOf(rMin);
     const bottom = Math.max(top + ROW_H, bottomOf(rMax));
-    Object.assign(this.selBox.style, { display: '', left: `${x(cMin) - 1}px`, top: `${top - 1}px`, width: `${x(cMax + 1) - x(cMin) + 1}px`, height: `${bottom - top + 1}px` });
+    const right = freeze && cMax === 0 ? x(0) + this.colWidth(0) : x(cMax + 1);
+    Object.assign(this.selBox.style, { display: '', left: `${x(cMin) - 1}px`, top: `${top - 1}px`, width: `${Math.max(2, right - x(cMin) + 1)}px`, height: `${bottom - top + 1}px` });
     this.selBox.querySelector('.sheet-fill').hidden = Boolean(this.editing) || this.readOnly();
   }
 
@@ -470,7 +517,9 @@ export class SheetView {
       const id = b.dataset.sheet;
       if (id === 'header') b.classList.toggle('active', this.view.header);
       if (id === 'filter') b.classList.toggle('active', this.view.filterOn);
-      b.disabled = ro && !['filter', 'textView', 'fit', 'header'].includes(id);
+      if (id === 'freezeCol') b.classList.toggle('active', Boolean(this.view.freezeCol));
+      if (id === 'replace') b.classList.toggle('active', !this.replaceBox.hidden);
+      b.disabled = ro && !['filter', 'textView', 'fit', 'header', 'freezeCol'].includes(id);
     }
   }
 
@@ -478,11 +527,15 @@ export class SheetView {
     const delim = { ',': 'sheet.delimComma', '\t': 'sheet.delimTab', ';': 'sheet.delimSemicolon', '|': 'sheet.delimPipe' }[this.delimiter] ?? 'sheet.delimComma';
     let info = `${this.t(delim)} · ${this.t('sheet.size', { rows: this.rows.length, cols: this.width() })}`;
     if (this.hiddenCount) info += ` · ${this.t('sheet.hidden', { n: this.hiddenCount })}`;
+    if (this.hiddenRowCount) info += ` · ${this.t('sheet.hiddenRows', { n: this.hiddenRowCount })}`;
+    if (this.view.hiddenCols?.length) info += ` · ${this.t('sheet.hiddenCols', { n: this.view.hiddenCols.length })}`;
     this.root.querySelector('.sheet-info').textContent = info;
     const stats = this.selectionStats();
     this.root.querySelector('.sheet-stats').innerHTML = stats.count > 1
       ? [stats.numbers ? `${escapeHtml(this.t('sheet.average'))}: <b>${escapeHtml(displayValue(stats.sum / stats.numbers))}</b>` : '',
         `${escapeHtml(this.t('sheet.count'))}: <b>${stats.count}</b>`,
+        stats.numbers ? `${escapeHtml(this.t('sheet.min'))}: <b>${escapeHtml(displayValue(stats.min))}</b>` : '',
+        stats.numbers ? `${escapeHtml(this.t('sheet.max'))}: <b>${escapeHtml(displayValue(stats.max))}</b>` : '',
         stats.numbers ? `${escapeHtml(this.t('sheet.sum'))}: <b>${escapeHtml(displayValue(stats.sum))}</b>` : ''].filter(Boolean).join('<span class="sep"></span>')
       : '';
   }
@@ -493,6 +546,8 @@ export class SheetView {
     let sum = 0;
     let count = 0;
     let numbers = 0;
+    let min = Infinity;
+    let max = -Infinity;
     const r1 = Math.min(Math.max(sel.r0, sel.r1), this.rows.length - 1);
     const c1 = Math.min(Math.max(sel.c0, sel.c1), this.width() - 1);
     for (let r = Math.min(sel.r0, sel.r1); r <= r1; r += 1) {
@@ -501,10 +556,10 @@ export class SheetView {
         if (this.raw0(r, c) === '') continue;
         const v = this.ev.value(r, c);
         count += 1;
-        if (typeof v === 'number') { sum += v; numbers += 1; }
+        if (typeof v === 'number') { sum += v; numbers += 1; if (v < min) min = v; if (v > max) max = v; }
       }
     }
-    return { sum, count, numbers };
+    return { sum, count, numbers, min, max };
   }
 
   isShown(r) { return (this.view.header && r === 0) || this.position.has(r) || r >= this.rows.length; }
@@ -534,7 +589,8 @@ export class SheetView {
     // Columns
     const x = HEAD_W + (this.colX && c < this.colX.length ? this.colX[c] : Array.from({ length: c }, (_, i) => this.colWidth(i)).reduce((a, b) => a + b, 0));
     const w = this.colWidth(c);
-    if (x - HEAD_W < s.scrollLeft) s.scrollLeft = x - HEAD_W;
+    const lead = this.frozen() ? this.colWidth(0) : 0;
+    if (this.frozen() && c === 0) { /* the frozen column is always in view */ } else if (x - HEAD_W - lead < s.scrollLeft) s.scrollLeft = x - HEAD_W - lead;
     else if (x + w > s.scrollLeft + s.clientWidth) s.scrollLeft = x + w - s.clientWidth;
     // Rows (the header row never scrolls)
     if (this.view.header && r === 0) return;
@@ -551,7 +607,7 @@ export class SheetView {
     let r = extend ? s.r1 : s.r0;
     let c = extend ? s.c1 : s.c0;
     if (jump) [r, c] = this.jumpFrom(r, c, dr, dc);
-    else { if (dr) r = this.stepRow(r, dr); c = Math.max(0, c + dc); }
+    else { if (dr) r = this.stepRow(r, dr); if (dc) c = this.shownCol(Math.max(0, c + dc), Math.sign(dc)); }
     if (extend) this.select(s.r0, s.c0, r, c);
     else this.select(r, c);
   }
@@ -773,6 +829,18 @@ export class SheetView {
       item('fillRight', 'fillRight', 'sheet.fillRight', { disabled: ro, key: 'Ctrl+R' }),
       item('autoSum', 'autoSum', 'sheet.autoSum', { disabled: ro, key: 'Alt+=' }),
       item('fit', 'fitWidth', 'sheet.fitColumns'),
+      'sep',
+      item('pasteValues', 'pasteValues', 'sheet.pasteValues', { disabled: ro, key: 'Ctrl+Shift+V' }),
+      item('pasteTranspose', 'transpose', 'sheet.pasteTranspose', { disabled: ro }),
+      item('toValues', 'toValues', 'sheet.toValues', { disabled: ro }),
+      'sep',
+      item('hideRows', 'eyeOff', 'sheet.hideRows', { key: 'Ctrl+9' }),
+      item('hideCols', 'eyeOff', 'sheet.hideCols', { key: 'Ctrl+0' }),
+      item('unhide', 'eye', 'sheet.unhide', { disabled: !this.view.hiddenRows?.length && !this.view.hiddenCols?.length }),
+      item('freezeCol', 'freezeCol', 'sheet.freezeCol', { checked: Boolean(this.view.freezeCol) }),
+      'sep',
+      item('dedupe', 'dedupe', 'sheet.dedupe', { disabled: ro }),
+      { label: this.t('sheet.textToColumns'), icon: 'textToColumns', disabled: ro, items: this.delimiterItems() },
     ], { left: e.clientX, top: e.clientY });
   }
 
@@ -804,6 +872,7 @@ export class SheetView {
         return;
       }
       if (e.key === 'F2') { own(); this.editing.mode = this.editing.mode === 'edit' ? 'enter' : 'edit'; return; }
+      if (ctrl && !e.altKey && (e.key === ';' || e.key === ':' || e.code === 'Semicolon')) { own(); this.insertText(e.shiftKey ? nowTime() : today()); return; }
       // Ctrl+S while typing: the cell is kept, then the app saves.
       if (ctrl && e.key.toLowerCase() === 's') { this.commit(); return; }
       // Ctrl+Z inside the cell: the cell's own undo; other shortcuts stay with the input.
@@ -831,7 +900,12 @@ export class SheetView {
       if (key === 'y' || (key === 'z' && e.shiftKey)) { own(); this.hooks.redo?.(); return; }
       if (key === 'd') { own(); this.command('fillDown'); return; }
       if (key === 'r') { own(); this.command('fillRight'); return; }
-      if (key === 'f' || key === 'h') { own(); this.findInput.focus(); this.findInput.select(); return; }
+      if (key === 'h') { own(); this.command('replace'); return; }
+      if (key === 'f') { own(); this.findInput.focus(); this.findInput.select(); return; }
+      if (key === ';' || key === ':' || e.code === 'Semicolon') { own(); if (!this.readOnly()) { this.beginEdit('enter', false); this.insertText(e.shiftKey ? nowTime() : today()); } return; }
+      if (key === '9' && !e.shiftKey) { own(); this.command('hideRows'); return; }
+      if (key === '0' && !e.shiftKey) { own(); this.command('hideCols'); return; }
+      if (key === 'v' && e.shiftKey) { this.pasteMode = 'values'; e.stopPropagation(); return; }
       if (key === 'g') { own(); this.nameBox.focus(); return; }
       if (key === 'l' && e.shiftKey) { own(); this.command('filter'); return; }
       if ((key === '+' || key === '=') && e.shiftKey) { own(); this.command(this.isWholeColumns() ? 'insertCol' : 'insertRow'); return; }
@@ -984,13 +1058,20 @@ export class SheetView {
   }
 
   /** Pasted text from Excel or another sheet (tab-separated), from inside this sheet (formulas move), or one value for every selected cell. */
-  paste(text) {
+  /** mode: null (as copied), 'values' (what the cells show) or 'transpose' (rows become columns). */
+  paste(text, mode = null) {
     if (this.readOnly()) return;
     const s = this.view.sel;
     const r0 = Math.min(s.r0, s.r1);
     const c0 = Math.min(s.c0, s.c1);
-    const own = this.clip && this.clip.text.replace(/\r\n/g, '\n') === String(text).replace(/\r\n/g, '\n').replace(/\n$/, '');
-    const rows = own ? this.clip.raws : clipboardRows(text);
+    let own = this.clip && this.clip.text.replace(/\r\n/g, '\n') === String(text).replace(/\r\n/g, '\n').replace(/\n$/, '');
+    let rows = own ? this.clip.raws : clipboardRows(text);
+    // Paste values: what the cells show (formulas become their results); a cut source is still emptied.
+    if (mode === 'values') { rows = clipboardRows(own ? this.clip.text : text); own = own && this.clip.cut; }
+    if (mode === 'transpose') {
+      const w = Math.max(...rows.map((r) => r.length));
+      rows = Array.from({ length: w }, (_, j) => rows.map((r) => r[j] ?? ''));
+    }
     const cells = [];
     if (own && this.clip.cut) {
       for (let r = this.clip.r0; r <= this.clip.r1; r += 1) for (let c = this.clip.c0; c <= this.clip.c1; c += 1) if (this.raw0(r, c) !== '') cells.push([r, c, '']);
@@ -1002,7 +1083,10 @@ export class SheetView {
       while (rr < this.rows.length && !this.isShown(rr)) rr += 1;
       for (let j = 0; j < w; j += 1) {
         const src = one ? rows[0][0] : rows[i][j] ?? '';
-        const value = own && !this.clip.cut && isFormula(src) ? shiftFormula(src, rr - (this.clip.r0 + (one ? 0 : i)), c0 + j - (this.clip.c0 + (one ? 0 : j))) : src;
+        const flip = mode === 'transpose';
+        const fromR = this.clip ? this.clip.r0 + (one ? 0 : flip ? j : i) : 0;
+        const fromC = this.clip ? this.clip.c0 + (one ? 0 : flip ? i : j) : 0;
+        const value = own && !this.clip.cut && isFormula(src) ? shiftFormula(src, rr - fromR, c0 + j - fromC) : src;
         cells.push([rr, c0 + j, value]);
       }
       rr += 1;
@@ -1096,6 +1180,7 @@ export class SheetView {
     if (this.readOnly()) return;
     const empty = Array.from({ length: count }, () => []);
     this.rows.splice(Math.min(at, this.rows.length), 0, ...empty);
+    this.view.hiddenRows = shiftIndices(this.view.hiddenRows, at, count);
     this.mapFormulas((f) => moveReferences(f, 'row', at, count));
     this.changed({ r0: at, c0: this.view.sel.c0, r1: at + count - 1, c1: this.view.sel.c1 });
   }
@@ -1104,6 +1189,7 @@ export class SheetView {
     if (this.readOnly() || at >= this.rows.length) return;
     this.rows.splice(at, count);
     if (!this.rows.length) this.rows.push([]);
+    this.view.hiddenRows = shiftIndices(this.view.hiddenRows, at, -count);
     this.mapFormulas((f) => moveReferences(f, 'row', at, -count));
     this.changed({ r0: at, c0: this.view.sel.c0, r1: at, c1: this.view.sel.c0 });
   }
@@ -1112,6 +1198,7 @@ export class SheetView {
     if (this.readOnly()) return;
     for (const row of this.rows) if (row.length > at) row.splice(at, 0, ...Array(count).fill(''));
     this.view.widths.splice(at, 0, ...Array(count).fill(DEFAULT_W));
+    this.view.hiddenCols = shiftIndices(this.view.hiddenCols, at, count);
     this.shiftFilters(at, count);
     this.mapFormulas((f) => moveReferences(f, 'col', at, count));
     this.changed({ r0: this.view.sel.r0, c0: at, r1: this.view.sel.r1, c1: at + count - 1 });
@@ -1121,6 +1208,7 @@ export class SheetView {
     if (this.readOnly()) return;
     for (const row of this.rows) row.splice(at, count);
     this.view.widths.splice(at, count);
+    this.view.hiddenCols = shiftIndices(this.view.hiddenCols, at, -count);
     this.shiftFilters(at, -count);
     this.mapFormulas((f) => moveReferences(f, 'col', at, -count));
     this.changed({ r0: this.view.sel.r0, c0: at, r1: this.view.sel.r0, c1: at });
@@ -1173,6 +1261,142 @@ export class SheetView {
     this.view.filters[s.c0] = `=${text}`;
     this.rebuildOrder();
     this.render();
+  }
+
+  // ───────────────────────── data tools (values only: everything here is saved in the CSV)
+
+  /** Formulas in the selection replaced by what they show. */
+  toValues(box) {
+    const cells = [];
+    for (let r = box.r0; r <= Math.min(box.r1, this.rows.length - 1); r += 1) {
+      if (!this.isShown(r)) continue;
+      for (let c = box.c0; c <= Math.min(box.c1, this.width() - 1); c += 1) {
+        const raw = this.raw0(r, c);
+        if (isFormula(raw)) cells.push([r, c, displayValue(this.ev.value(r, c))]);
+      }
+    }
+    if (cells.length) this.setCells(cells);
+    this.hooks.notify?.('info', this.t('sheet.toValuesDone', { n: cells.length }));
+  }
+
+  hideRows(box) {
+    const hidden = new Set(this.view.hiddenRows ?? []);
+    const last = Math.min(box.r1, Math.max(this.rows.length - 1, box.r0));
+    for (let r = box.r0; r <= last; r += 1) if (!(this.view.header && r === 0)) hidden.add(r);
+    this.view.hiddenRows = [...hidden].sort((a, b) => a - b);
+    this.rebuildOrder();
+    const next = this.stepRow(last, 1);
+    this.view.sel = { r0: next, c0: box.c0, r1: next, c1: box.c0 };
+    this.render();
+  }
+
+  hideCols(box) {
+    const hidden = new Set(this.view.hiddenCols ?? []);
+    const last = Math.min(box.c1, Math.max(this.width() - 1, box.c0));
+    for (let c = box.c0; c <= last; c += 1) hidden.add(c);
+    if (hidden.size >= this.colCount()) return; // at least one column stays
+    this.view.hiddenCols = [...hidden].sort((a, b) => a - b);
+    const c = this.shownCol(last + 1);
+    this.view.sel = { r0: box.r0, c0: c, r1: box.r0, c1: c };
+    this.render();
+  }
+
+  /** Unhide the hidden rows and columns in (or next to) the selection; all of them when there are none there. */
+  unhide(box) {
+    const rows = this.view.hiddenRows ?? [];
+    const cols = this.view.hiddenCols ?? [];
+    const rowsIn = rows.filter((r) => r >= box.r0 - 1 && r <= box.r1 + 1);
+    const colsIn = cols.filter((c) => c >= box.c0 - 1 && c <= box.c1 + 1);
+    const any = rowsIn.length || colsIn.length;
+    this.view.hiddenRows = any ? rows.filter((r) => !rowsIn.includes(r)) : [];
+    this.view.hiddenCols = any ? cols.filter((c) => !colsIn.includes(c)) : [];
+    this.rebuildOrder();
+    this.render();
+  }
+
+  /** Remove duplicates: rows whose values in the chosen columns (the selected ones, or all) repeat an earlier row. */
+  dedupe(box) {
+    const start = this.view.header ? 1 : 0;
+    const width = this.width();
+    const whole = box.c0 === box.c1 || (box.c0 === 0 && box.c1 >= width - 1);
+    const cols = whole ? Array.from({ length: width }, (_, i) => i) : Array.from({ length: Math.min(box.c1, width - 1) - box.c0 + 1 }, (_, i) => box.c0 + i);
+    const seen = new Set();
+    const keep = this.rows.slice(0, start);
+    let removed = 0;
+    for (let r = start; r < this.rows.length; r += 1) {
+      const key = cols.map((c) => displayValue(this.ev.value(r, c))).join('\u0000');
+      if (seen.has(key)) { removed += 1; continue; }
+      seen.add(key);
+      keep.push(this.rows[r]);
+    }
+    if (removed) {
+      this.rows = keep;
+      this.view.hiddenRows = [];
+      this.changed({ r0: start, c0: box.c0, r1: start, c1: box.c0 });
+    }
+    this.hooks.notify?.('info', this.t('sheet.dedupeDone', { n: removed, left: this.rows.length - start }));
+  }
+
+  delimiterItems() {
+    return DELIMITERS.map(([d, key]) => ({ label: this.t(key), run: () => this.textToColumns(d) }));
+  }
+
+  anchorOf(id) {
+    const r = this.root.querySelector(`.sheet-bar [data-sheet="${id}"]`)?.getBoundingClientRect();
+    return r ? { left: r.left, top: r.bottom + 2 } : { left: 100, top: 100 };
+  }
+
+  /** Text to columns: the active column split at a delimiter; new columns are inserted to its right, nothing is overwritten. */
+  textToColumns(delimiter) {
+    if (this.readOnly()) return;
+    const col = this.view.sel.c0;
+    const parts = this.rows.map((row) => String(row[col] ?? '').split(delimiter));
+    const extra = Math.max(...parts.map((p) => p.length)) - 1;
+    if (extra < 1) { this.hooks.notify?.('info', this.t('sheet.nothingToSplit')); return; }
+    this.mapFormulas((f) => moveReferences(f, 'col', col + 1, extra));
+    for (const [i, row] of this.rows.entries()) {
+      while (row.length < col) row.push('');
+      const p = parts[i];
+      row.splice(col, row.length > col ? 1 : 0, ...p.map((v) => v.trim()), ...Array(extra + 1 - p.length).fill(''));
+    }
+    this.view.widths.splice(col + 1, 0, ...Array(extra).fill(DEFAULT_W));
+    this.view.hiddenCols = shiftIndices(this.view.hiddenCols, col + 1, extra);
+    this.shiftFilters(col + 1, extra);
+    this.changed({ r0: this.view.sel.r0, c0: col, r1: this.view.sel.r0, c1: col + extra });
+    this.hooks.notify?.('info', this.t('sheet.splitDone', { n: extra + 1 }));
+  }
+
+  // ───────────────────────── replace
+
+  replaceIn(raw) {
+    const q = this.findInput.value.trim();
+    if (!q) return raw;
+    const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    return raw.replace(re, () => this.replaceInput.value);
+  }
+
+  replaceOne() {
+    const { r0, c0 } = this.view.sel;
+    const here = this.matches().some(([r, c]) => r === r0 && c === c0);
+    if (here) {
+      const raw = this.raw0(r0, c0);
+      const next = this.replaceIn(raw);
+      if (next !== raw) this.setCells([[r0, c0, next]]);
+    }
+    if (this.matches().length) this.findNext(1);
+    else { this.updateFindCount(); this.hooks.notify?.('info', this.t('sheet.notFound')); }
+  }
+
+  replaceAll() {
+    const cells = [];
+    for (const [r, c] of this.matches()) {
+      const raw = this.raw0(r, c);
+      const next = this.replaceIn(raw);
+      if (next !== raw) cells.push([r, c, next]);
+    }
+    if (cells.length) this.setCells(cells);
+    this.updateFindCount();
+    this.hooks.notify?.('info', this.t('sheet.replacedAll', { n: cells.length }));
   }
 
   // ───────────────────────── find
@@ -1242,6 +1466,24 @@ export class SheetView {
       case 'cut': this.copy(null, true); break;
       case 'paste': Promise.resolve(this.hooks.readClipboard?.()).then((text) => { if (text != null) this.paste(text); }); break;
       case 'textView': this.hooks.onTextView?.(); return;
+      case 'pasteValues': Promise.resolve(this.hooks.readClipboard?.()).then((text) => { if (text != null) this.paste(text, 'values'); }); break;
+      case 'pasteTranspose': Promise.resolve(this.hooks.readClipboard?.()).then((text) => { if (text != null) this.paste(text, 'transpose'); }); break;
+      case 'toValues': if (!this.readOnly()) this.toValues(box); break;
+      case 'hideRows': this.hideRows(box); break;
+      case 'hideCols': this.hideCols(box); break;
+      case 'unhide': this.unhide(box); break;
+      case 'freezeCol': this.view.freezeCol = !this.view.freezeCol; this.render(); break;
+      case 'dedupe': if (!this.readOnly()) this.dedupe(box); break;
+      case 'textToColumns': if (!this.readOnly()) this.hooks.menu(this.delimiterItems(), this.anchorOf('textToColumns')); return;
+      case 'replace':
+        this.replaceBox.hidden = false;
+        if (!this.findInput.value && this.raw0(s.r0, s.c0)) this.findInput.value = displayValue(this.ev.value(s.r0, s.c0));
+        this.updateFindCount();
+        this.render();
+        (this.findInput.value ? this.replaceInput : this.findInput).focus();
+        return;
+      case 'replaceOne': if (!this.readOnly()) this.replaceOne(); return;
+      case 'replaceAll': if (!this.readOnly()) this.replaceAll(); return;
       default: break;
     }
     this.focus();
@@ -1249,6 +1491,11 @@ export class SheetView {
 }
 
 // ───────────────────────── helpers
+
+const pad2 = (n) => String(n).padStart(2, '0');
+/** Ctrl+; and Ctrl+Shift+; (as in Excel): today's date and the time now. */
+function today() { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+function nowTime() { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
 
 /** A filter: "abc" contains, "=abc" equals, ">10", "<=5", "<>x". */
 export function filterTest(text) {
@@ -1282,3 +1529,14 @@ export function numericSeries(raws) {
 }
 
 const formatSeries = (n) => String(Number(n.toPrecision(15)));
+
+/** Hidden row / column numbers after `count` were inserted (> 0) or deleted (< 0) at `at`. */
+function shiftIndices(list = [], at, count) {
+  const out = [];
+  for (const i of list ?? []) {
+    if (i < at) out.push(i);
+    else if (count > 0) out.push(i + count);
+    else if (i >= at - count) out.push(i + count);
+  }
+  return out;
+}

@@ -13,4 +13,12 @@ export default {
   'sheet.delimComma': '쉼표 구분', 'sheet.delimTab': '탭 구분', 'sheet.delimSemicolon': '세미콜론 구분', 'sheet.delimPipe': '| 구분',
   'sheet.size': '{rows}행 × {cols}열', 'sheet.hidden': '필터로 {n}행 숨김', 'sheet.average': '평균', 'sheet.count': '개수', 'sheet.sum': '합계',
   'sheet.badName': '셀 주소가 아닙니다: {name}', 'sheet.copied': '셀 {n}개를 복사했습니다', 'sheet.cutDone': '셀 {n}개를 잘라 냈습니다 — 붙여 넣을 곳을 고르세요', 'sheet.notFound': '찾는 내용이 없습니다',
+  'sheet.delimSpace': '공백 구분', 'sheet.delimDash': '- 구분', 'sheet.delimSlash': '/ 구분',
+  'sheet.freezeCol': '첫 열 고정 (가로로 스크롤해도 A 열이 보임)', 'sheet.dedupe': '중복된 행 제거 (선택한 열, 하나만 고르면 모든 열 기준)', 'sheet.textToColumns': '텍스트 나누기 (현재 열을 구분 기호로 여러 열로)',
+  'sheet.toValues': '수식을 값으로 바꾸기 (선택 영역)', 'sheet.replace': '찾아 바꾸기 (Ctrl+H)', 'sheet.replaceWith': '바꿀 내용',
+  'sheet.replaceOne': '바꾸기', 'sheet.replaceAll': '모두 바꾸기', 'sheet.replaceOneTip': '현재 셀을 바꾸고 다음으로 (Enter)', 'sheet.replaceAllTip': '찾은 셀을 모두 바꾸기 (Ctrl+Enter)',
+  'sheet.pasteValues': '값만 붙여넣기', 'sheet.pasteTranspose': '행/열 바꿈 붙여넣기', 'sheet.hideRows': '행 숨기기', 'sheet.hideCols': '열 숨기기', 'sheet.unhide': '숨기기 취소',
+  'sheet.hiddenRowsHere': '위에 숨긴 행이 있습니다', 'sheet.hiddenColsHere': '왼쪽에 숨긴 열이 있습니다', 'sheet.hiddenRows': '숨긴 행 {n}개', 'sheet.hiddenCols': '숨긴 열 {n}개',
+  'sheet.min': '최소', 'sheet.max': '최대', 'sheet.toValuesDone': '수식 {n}개를 값으로 바꿨습니다', 'sheet.dedupeDone': '중복된 행 {n}개를 지웠습니다 — {left}행 남음',
+  'sheet.nothingToSplit': '나눌 내용이 없습니다 (구분 기호가 없음)', 'sheet.splitDone': '{n}개 열로 나눴습니다', 'sheet.replacedAll': '셀 {n}개를 바꿨습니다',
 };

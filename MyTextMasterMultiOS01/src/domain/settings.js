@@ -38,6 +38,7 @@ export const DEFAULTS = Object.freeze({
   lineNumbers: true,
   highlightActiveLine: true,
   showWhitespace: false,
+  minimap: true,
   autoCloseBrackets: true,
   // preview
   viewMode: 'split',
@@ -115,6 +116,7 @@ export function normalizeSettings(raw) {
     lineNumbers: bool(r.lineNumbers, d.lineNumbers),
     highlightActiveLine: bool(r.highlightActiveLine, d.highlightActiveLine),
     showWhitespace: bool(r.showWhitespace, d.showWhitespace),
+    minimap: bool(r.minimap, d.minimap),
     autoCloseBrackets: bool(r.autoCloseBrackets, d.autoCloseBrackets),
     viewMode: oneOf(r.viewMode, VIEW_MODES, d.viewMode),
     syncScroll: bool(r.syncScroll, d.syncScroll),

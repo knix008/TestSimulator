@@ -735,6 +735,34 @@ check('word wrap and spell check: toolbar buttons and View menu items that toggl
   await app(`app.updateSettings({ spellCheck: true }); return true;`);
 });
 
+check('minimap: shown at the editor right edge, toggled from the toolbar and the View menu, click scrolls', async () => {
+  const lines = Array.from({ length: 400 }, (_, i) => (i % 40 === 0 ? `# Heading ${i}` : `line ${i} some text here`)).join('\n');
+  await app(`await app.newDocument('markdown', ''); app.updateSettings({ minimap: true, viewMode: 'editor' }); return true;`);
+  await setText(lines);
+  await wait(200);
+  const box = () => page.eval(`const m = document.querySelector('#editor-host .cm-minimap'); if (!m) return null; const r = m.getBoundingClientRect(); const e = document.querySelector('#editor-host .cm-editor').getBoundingClientRect(); const s = document.querySelector('#editor-host .cm-scroller').getBoundingClientRect(); return { right: Math.round(e.right - r.right), width: r.width, height: r.height, scrollerRight: s.right, left: r.left, top: r.top, slider: document.querySelector('.cm-minimap-slider').getBoundingClientRect().height };`);
+  const m = await box();
+  expect(m && m.right === 0 && m.width > 60 && m.height > 200, `minimap missing or misplaced: ${JSON.stringify(m)}`);
+  expect(m.scrollerRight <= m.left + 1, 'the text runs under the minimap');
+  expect(m.slider >= 8, 'no visible-part marker');
+  expect(await page.eval(`return Boolean(document.querySelector('#toolbar [data-command="minimap"]'));`), 'no minimap toolbar button');
+  // A click near the bottom of the minimap scrolls the editor down.
+  await page.eval(`const m = document.querySelector('#editor-host .cm-minimap'); const r = m.getBoundingClientRect(); const o = { bubbles: true, clientX: r.left + 20, clientY: r.top + r.height - 10, button: 0, pointerId: 1 }; m.dispatchEvent(new PointerEvent('pointerdown', o)); m.dispatchEvent(new PointerEvent('pointerup', o)); return 1;`);
+  await wait(150);
+  expect(await page.eval(`return document.querySelector('#editor-host .cm-scroller').scrollTop > 200;`), 'clicking the minimap did not scroll');
+  await page.click('#toolbar [data-command="minimap"]');
+  await wait(150);
+  expect(!(await box()) && !(await app('return app.settings().minimap;')), 'toolbar did not turn the minimap off');
+  await page.click('[data-menu="view"]');
+  await wait(150);
+  const index = await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item')].findIndex((b) => b.querySelector('.menu-icon svg')?.dataset.icon === 'minimap');`);
+  expect(index >= 0, 'minimap missing from the View menu');
+  await page.eval(`[...document.querySelectorAll('.menu-layer .menu-item')][${index}].click(); return 1;`);
+  await wait(150);
+  expect(await box(), 'View menu did not turn the minimap on');
+  await shot('minimap');
+});
+
 check('settings → Spelling lists the added words; add with Enter (dialog stays), remove with ×', async () => {
   await app(`app.setUserDictionary(['Alpha', 'Beta']); app.run('settings'); return true;`);
   await page.waitFor(`document.querySelector('[data-dialog="settings"]')`, 2000);
@@ -1049,6 +1077,79 @@ check('CSV grid: no fixed end — scrolling to the bottom or right adds rows and
   await page.eval(`const n = document.querySelector('.sheet-name'); n.focus(); n.value = 'XFD1'; n.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return 1;`);
   await wait(150);
   expect((await page.eval(`return document.querySelector('.sheet-name').value;`)) === 'XFD1', 'Excel\'s last column cannot be reached');
+});
+
+check('CSV grid Excel tools: replace, hide / unhide, freeze column, duplicates, text to columns, values, new functions', async () => {
+  await openCsv('name,city,qty\nKim,Seoul-KR,3\nLee,Busan-KR,5\nKim,Seoul-KR,3\nPark,Daegu-KR,7\n');
+  // Find and replace (Ctrl+H): every "KR" becomes "Korea".
+  await clickCell(1, 1);
+  await page.key('h', { ctrl: true, code: 'KeyH' });
+  await wait(80);
+  expect(await page.eval(`return !document.querySelector('.sheet-replace').hidden;`), 'Ctrl+H did not show the replace box');
+  // Nothing in the bars is cut off or spills out of the grid (side panels open, replace shown).
+  await app(`app.updateSettings({ leftOpen: true, rightOpen: true }); return true;`);
+  await wait(150);
+  const spill = await page.eval(`const box = document.querySelector('.sheet').getBoundingClientRect(); return [...document.querySelectorAll('.sheet-bar [data-sheet], .sheet-formula [data-sheet], .sheet-fx, .sheet-find-input, .sheet-replace-input')].filter((el) => { const r = el.getBoundingClientRect(); return r.width < 8 || r.right > box.right + 0.5 || r.left < box.left - 0.5; }).map((el) => el.dataset.sheet || el.className);`);
+  expect(!spill.length, `sheet bar items cut off or outside the grid: ${spill}`);
+  expect(await page.eval(`return document.querySelector('.sheet-fx').getBoundingClientRect().width >= 120;`), 'formula bar squeezed');
+  await shot('34-csv-bars');
+  await page.eval(`const f = document.querySelector('.sheet-find-input'); f.value = 'KR'; f.dispatchEvent(new Event('input', { bubbles: true })); const r = document.querySelector('.sheet-replace-input'); r.value = 'Korea'; return 1;`);
+  await page.click('[data-sheet="replaceAll"]');
+  await wait(100);
+  expect((await csv()).split('Korea').length === 5 && !(await csv()).includes('KR'), `replace all: ${await csv()}`);
+  // Remove duplicates (one column selected = whole rows): the second "Kim" row goes.
+  await clickCell(1, 0);
+  await page.click('[data-sheet="dedupe"]');
+  await wait(100);
+  expect((await csv()).split('\n').filter(Boolean).length === 4, `dedupe: ${await csv()}`);
+  // Text to columns at "-": B splits into two columns, qty moves right.
+  await clickCell(1, 1);
+  await page.click('[data-sheet="textToColumns"]');
+  await wait(120);
+  await page.eval(`const item = [...document.querySelectorAll('.menu-layer .menu-item')].find((b) => /-/.test(b.textContent)); item.click(); return 1;`);
+  await wait(120);
+  expect((await csv()).split('\n')[1] === 'Kim,Seoul,Korea,3', `text to columns: ${(await csv()).split('\n')[1]}`);
+  // Hide column C and row 3, then unhide them.
+  await clickCell(1, 2);
+  await page.key('0', { ctrl: true, code: 'Digit0' });
+  await wait(80);
+  expect(!(await page.eval(`return Boolean(document.querySelector('.sheet-table .letters th[data-col="2"]'));`)), 'column C still drawn');
+  expect(await page.eval(`return document.querySelector('.sheet-table .letters th[data-col="3"]').classList.contains('after-hidden');`), 'no mark where column C is hidden');
+  await clickCell(2, 0);
+  await page.key('9', { ctrl: true, code: 'Digit9' });
+  await wait(80);
+  expect(!(await page.eval(`return Boolean(document.querySelector('.sheet-table tr[data-row="2"]'));`)), 'row 3 still shown');
+  await page.eval(`const corner = document.querySelector('.sheet-table .corner'); corner.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); return 1;`);
+  await wait(60);
+  await page.eval(`const s = document.querySelector('.sheet-table td[data-c="0"]'); s.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 200 })); return 1;`);
+  await wait(120);
+  await page.eval(`[...document.querySelectorAll('.menu-layer .menu-item')].find((b) => b.querySelector('.menu-icon svg')?.dataset.icon === 'eye').click(); return 1;`);
+  await wait(100);
+  expect(await page.eval(`return Boolean(document.querySelector('.sheet-table .letters th[data-col="2"]')) && Boolean(document.querySelector('.sheet-table tr[data-row="2"]'));`), 'unhide did not bring them back');
+  // Freeze the first column: after scrolling right, column A stays at the left edge.
+  await page.click('[data-sheet="freezeCol"]');
+  await page.eval(`document.querySelector('.sheet-scroll').scrollLeft = 2000; return 1;`);
+  await wait(150);
+  const frozen = await page.eval(`const a = document.querySelector('.sheet-table tr[data-row="1"] td[data-c="0"]'); const head = document.querySelector('.sheet-table tr[data-row="1"] th.row-head').getBoundingClientRect(); return a ? Math.round(a.getBoundingClientRect().left - head.right) : null;`);
+  expect(frozen !== null && Math.abs(frozen) <= 1, `frozen column A not at the left edge: ${frozen}`);
+  await page.click('[data-sheet="freezeCol"]');
+  await page.eval(`document.querySelector('.sheet-scroll').scrollLeft = 0; return 1;`);
+  await wait(80);
+  // New functions and convert formulas to values.
+  await clickCell(1, 5);
+  await typeCell('=sumifs(D2:D4,A2:A4,"Kim")+xlookup("Park",A2:A4,D2:D4)');
+  expect((await cellText(1, 5)) === '10', `SUMIFS + XLOOKUP gave ${await cellText(1, 5)}`);
+  await clickCell(1, 5);
+  await page.click('[data-sheet="toValues"]');
+  await wait(80);
+  expect((await csv()).split('\n')[1].endsWith(',10'), `formula not converted: ${(await csv()).split('\n')[1]}`);
+  // Ctrl+; puts today's date in the cell.
+  await clickCell(2, 5);
+  await page.key(';', { ctrl: true, code: 'Semicolon' });
+  await page.key('Enter', { code: 'Enter' });
+  await wait(80);
+  expect(/^\d{4}-\d{2}-\d{2}$/.test(await cellText(2, 5)), `Ctrl+; gave ${await cellText(2, 5)}`);
+  await shot('34-csv-excel-tools');
 });
 
 check('CSV grid: right-click menu, column width by dragging, and a large file stays fast', async () => {

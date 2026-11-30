@@ -13,4 +13,12 @@ export default {
   'sheet.delimComma': 'Comma-separated', 'sheet.delimTab': 'Tab-separated', 'sheet.delimSemicolon': 'Semicolon-separated', 'sheet.delimPipe': 'Pipe-separated',
   'sheet.size': '{rows} rows × {cols} columns', 'sheet.hidden': '{n} rows hidden by filters', 'sheet.average': 'Average', 'sheet.count': 'Count', 'sheet.sum': 'Sum',
   'sheet.badName': 'Not a cell address: {name}', 'sheet.copied': 'Copied {n} cells', 'sheet.cutDone': 'Cut {n} cells — pick where to paste them', 'sheet.notFound': 'Nothing found',
+  'sheet.delimSpace': 'Space', 'sheet.delimDash': 'Dash (-)', 'sheet.delimSlash': 'Slash (/)',
+  'sheet.freezeCol': 'Freeze first column (column A stays when scrolling sideways)', 'sheet.dedupe': 'Remove duplicate rows (selected columns; one column selected = all columns)', 'sheet.textToColumns': 'Text to columns (split the current column at a delimiter)',
+  'sheet.toValues': 'Convert formulas to values (selection)', 'sheet.replace': 'Find and replace (Ctrl+H)', 'sheet.replaceWith': 'Replace with',
+  'sheet.replaceOne': 'Replace', 'sheet.replaceAll': 'Replace all', 'sheet.replaceOneTip': 'Replace in this cell and go to the next (Enter)', 'sheet.replaceAllTip': 'Replace in every matching cell (Ctrl+Enter)',
+  'sheet.pasteValues': 'Paste values', 'sheet.pasteTranspose': 'Paste transposed', 'sheet.hideRows': 'Hide rows', 'sheet.hideCols': 'Hide columns', 'sheet.unhide': 'Unhide',
+  'sheet.hiddenRowsHere': 'Hidden rows above', 'sheet.hiddenColsHere': 'Hidden columns to the left', 'sheet.hiddenRows': '{n} rows hidden', 'sheet.hiddenCols': '{n} columns hidden',
+  'sheet.min': 'Min', 'sheet.max': 'Max', 'sheet.toValuesDone': 'Converted {n} formulas to values', 'sheet.dedupeDone': 'Removed {n} duplicate rows — {left} rows left',
+  'sheet.nothingToSplit': 'Nothing to split (no delimiter found)', 'sheet.splitDone': 'Split into {n} columns', 'sheet.replacedAll': 'Replaced {n} cells',
 };

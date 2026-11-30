@@ -755,7 +755,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .tool-button:hover:not(:disabled) { background: var(--hover); border-color: transparent; }
 .tool-button:active:not(:disabled) { transform: translateY(0.5px); }
 .tool-button.active { background: var(--soft-accent); border-color: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
-.tool-sep { background: var(--hairline); height: 20px; margin: 0 5px; }
+.tool-sep { background: var(--hairline); height: 20px; margin: 0 4px; }
 
 /* Document tabs: flat strip, the active tab lifts with an accent top line. */
 #tabs { background: var(--toolbar); border-bottom: 1px solid var(--hairline); padding: 4px 8px 0; }
