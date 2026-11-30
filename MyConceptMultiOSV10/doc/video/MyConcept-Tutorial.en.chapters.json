@@ -1,0 +1,216 @@
+{
+  "lang": "en",
+  "duration": 319.43,
+  "chapters": [
+    {
+      "id": "intro",
+      "title": "The MyConcept tutorial",
+      "start": 0
+    },
+    {
+      "id": "start-page",
+      "title": "The start page",
+      "start": 6.9
+    },
+    {
+      "id": "background",
+      "title": "Start page background",
+      "start": 17.88
+    },
+    {
+      "id": "home",
+      "title": "The Home button",
+      "start": 25.26
+    },
+    {
+      "id": "layout",
+      "title": "The window",
+      "start": 35.18
+    },
+    {
+      "id": "panels",
+      "title": "Folding panels",
+      "start": 42.5
+    },
+    {
+      "id": "menus",
+      "title": "Menus",
+      "start": 57.35
+    },
+    {
+      "id": "new-page",
+      "title": "A new page",
+      "start": 69.69
+    },
+    {
+      "id": "slash",
+      "title": "Blocks from the \"/\" menu",
+      "start": 76.33
+    },
+    {
+      "id": "markdown",
+      "title": "Markdown shortcuts",
+      "start": 84.06
+    },
+    {
+      "id": "blocks",
+      "title": "All kinds of blocks",
+      "start": 92.88
+    },
+    {
+      "id": "format",
+      "title": "Text formatting",
+      "start": 101.48
+    },
+    {
+      "id": "mention",
+      "title": "Mentions and page links",
+      "start": 104.79
+    },
+    {
+      "id": "comments",
+      "title": "Comments",
+      "start": 116.31
+    },
+    {
+      "id": "history",
+      "title": "Page history",
+      "start": 122.58
+    },
+    {
+      "id": "favorites",
+      "title": "Favorites and navigation",
+      "start": 127.34
+    },
+    {
+      "id": "search",
+      "title": "Search",
+      "start": 134.23
+    },
+    {
+      "id": "templates",
+      "title": "Templates",
+      "start": 137.11
+    },
+    {
+      "id": "db-board",
+      "title": "Databases — board",
+      "start": 141.66
+    },
+    {
+      "id": "db-table",
+      "title": "Table, filters, sorts, groups",
+      "start": 150.69
+    },
+    {
+      "id": "db-peek",
+      "title": "Opening an item",
+      "start": 156.31
+    },
+    {
+      "id": "db-calendar",
+      "title": "Calendar, chart, list",
+      "start": 162.34
+    },
+    {
+      "id": "db-timeline",
+      "title": "Timeline",
+      "start": 174.91
+    },
+    {
+      "id": "db-gallery",
+      "title": "Gallery",
+      "start": 180.61
+    },
+    {
+      "id": "db-relation",
+      "title": "Relations and rollups",
+      "start": 185.69
+    },
+    {
+      "id": "db-formula",
+      "title": "Formulas",
+      "start": 190.74
+    },
+    {
+      "id": "db-form",
+      "title": "Form view",
+      "start": 197.11
+    },
+    {
+      "id": "db-automation",
+      "title": "Automations, sub-items, dependencies",
+      "start": 205.44
+    },
+    {
+      "id": "import-export",
+      "title": "Import and export",
+      "start": 211.32
+    },
+    {
+      "id": "print",
+      "title": "Print preview",
+      "start": 222.34
+    },
+    {
+      "id": "theme",
+      "title": "Themes",
+      "start": 226.52
+    },
+    {
+      "id": "language",
+      "title": "Language",
+      "start": 232.67
+    },
+    {
+      "id": "settings",
+      "title": "Settings",
+      "start": 238.34
+    },
+    {
+      "id": "settings-db",
+      "title": "Settings — database",
+      "start": 244.15
+    },
+    {
+      "id": "settings-ai",
+      "title": "Settings — AI",
+      "start": 252.35
+    },
+    {
+      "id": "settings-api",
+      "title": "Settings — API",
+      "start": 256.69
+    },
+    {
+      "id": "context",
+      "title": "Right-click menus",
+      "start": 267.34
+    },
+    {
+      "id": "ai",
+      "title": "The AI assistant",
+      "start": 279.12
+    },
+    {
+      "id": "bottom",
+      "title": "Activity, inbox, history",
+      "start": 283.38
+    },
+    {
+      "id": "trash",
+      "title": "Trash",
+      "start": 297.35
+    },
+    {
+      "id": "tutorial",
+      "title": "The guided tutorial",
+      "start": 299.4
+    },
+    {
+      "id": "outro",
+      "title": "The end",
+      "start": 306.95
+    }
+  ]
+}

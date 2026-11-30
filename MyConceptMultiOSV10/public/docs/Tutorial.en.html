@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyConcept scripts/build-docs.mjs" />
+<title>MyConcept Tutorial</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyConcept <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="Tutorial.html" hreflang="ko">한국어</a></header>
+<div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#step-1-the-start-page">Step 1. The start page</a></li><li class="h2"><a href="#step-2-a-new-page">Step 2. A new page</a></li><li class="h2"><a href="#step-3-title-icon-and-cover">Step 3. Title, icon and cover</a></li><li class="h2"><a href="#step-4-writing-blocks">Step 4. Writing blocks</a></li><li class="h2"><a href="#step-5-a-database-with-">Step 5. A database with /</a></li><li class="h2"><a href="#step-6-filling-the-task-board">Step 6. Filling the task board</a></li><li class="h2"><a href="#step-7-a-calendar-view">Step 7. A calendar view</a></li><li class="h2"><a href="#step-8-a-table-view-and-a-formula">Step 8. A table view and a formula</a></li><li class="h2"><a href="#step-9-the-formula-editor">Step 9. The formula editor</a></li><li class="h2"><a href="#step-10-relations-and-rollups">Step 10. Relations and rollups</a></li><li class="h2"><a href="#step-11-opening-a-row-page">Step 11. Opening a row page</a></li><li class="h2"><a href="#step-12-search">Step 12. Search</a></li><li class="h2"><a href="#step-13-exporting">Step 13. Exporting</a></li><li class="h2"><a href="#step-14-changing-the-theme">Step 14. Changing the theme</a></li><li class="h2"><a href="#what-next">What next</a></li></ul></nav>
+<main>
+<h1 id="myconcept-tutorial">MyConcept Tutorial</h1>
+<p>In this tutorial you build a small <strong>website redesign project</strong> workspace from scratch: write a page in blocks, show a task database as a board and a calendar, add a formula, link two databases with a relation and a rollup, and export. It takes about 30 minutes.</p>
+<blockquote><p>💡 The guided tour inside the program is <strong>Help › Tutorial</strong> (F11). This document goes a step further, hands-on. Every feature is in the <a href="UsersGuide.en.html">User&#39;s guide</a>.</p></blockquote>
+<h2 id="step-1-the-start-page">Step 1. The start page <a class="anchor" href="#step-1-the-start-page" aria-hidden="true">#</a></h2>
+<p>MyConcept opens on the start page. On the first run the workspace holds a <strong>Getting started</strong> page, and the workspace is saved automatically (desktop: <code>Documents\MyConcept\workspace.myconcept</code>). There is no save button.</p>
+<p>Click <strong>New page</strong> on the right.</p>
+<p><img src="images/en/tut-01-start.png" alt="Start page" loading="eager" /></p>
+<h2 id="step-2-a-new-page">Step 2. A new page <a class="anchor" href="#step-2-a-new-page" aria-hidden="true">#</a></h2>
+<p>An empty page opens with the caret in its title. An &quot;Untitled&quot; page also appears under <strong>Private</strong> in the sidebar.</p>
+<p><img src="images/en/tut-02-new-page.png" alt="A new page" loading="eager" /></p>
+<h2 id="step-3-title-icon-and-cover">Step 3. Title, icon and cover <a class="anchor" href="#step-3-title-icon-and-cover" aria-hidden="true">#</a></h2>
+<ol><li>Type the title <code>Website redesign project</code>.</li><li>Hover above the title, click <strong>Add icon</strong> and pick 🚀 (search <code>rocket</code>).</li><li>Click <strong>Add cover</strong>. <strong>Change cover</strong> on the cover picks another gradient.</li><li>Turn on <strong>Page › Full width</strong> for a wider page.</li></ol>
+<p><img src="images/en/tut-03-title-icon.png" alt="Title, icon and cover" loading="eager" /></p>
+<h2 id="step-4-writing-blocks">Step 4. Writing blocks <a class="anchor" href="#step-4-writing-blocks" aria-hidden="true">#</a></h2>
+<p>Press <code>Enter</code> in the title and type the lines below. A symbol at the start of a line followed by a space changes the block type.</p>
+<ol><li><code>/callout</code> <code>Enter</code> → <code>Goal: launch the new website by the end of December.</code> Click its icon to pick 🎯, and choose a blue background in ⋮⋮ › <strong>Color</strong>.</li><li><code>## This week</code> → Heading 2</li><li><code>[] Research competitor sites</code> → to-do. Click its box to check it.</li><li><code>[] Draft the sitemap</code></li><li>Press <code>Enter</code> once more on the empty to-do to end the list. <code>- Mockups due **Friday**</code> → a bullet with <strong>Friday</strong> in bold.</li></ol>
+<p><img src="images/en/tut-04-blocks.png" alt="Blocks" loading="eager" /></p>
+<h2 id="step-5-a-database-with-">Step 5. A database with / <a class="anchor" href="#step-5-a-database-with-" aria-hidden="true">#</a></h2>
+<p>On a new line type <code>/board</code>: <strong>Board view</strong> is filtered out. Press <code>Enter</code>.</p>
+<p><img src="images/en/tut-05-slash-board.png" alt="Finding the board in the / menu" loading="eager" /></p>
+<h2 id="step-6-filling-the-task-board">Step 6. Filling the task board <a class="anchor" href="#step-6-filling-the-task-board" aria-hidden="true">#</a></h2>
+<p>An inline database appears in the page: a board with a column per status (Not started, In progress, Done).</p>
+<ol><li>Click the title at its top left and rename it <code>Tasks</code>.</li><li>Rename the cards <code>Home page design</code>, <code>Better sign-up</code> and <code>Search</code>, and add <code>Release prep</code> with <strong>+ New</strong>.</li><li>Drag a card to another column to change its status: move <code>Home page design</code> to <strong>Done</strong> and <code>Better sign-up</code> to <strong>In progress</strong>.</li><li>Open a card and use <strong>Add a property › Date</strong> to make a <code>Due</code> property, then set the dates.</li></ol>
+<p><img src="images/en/tut-06-board.png" alt="Task board" loading="eager" /></p>
+<h2 id="step-7-a-calendar-view">Step 7. A calendar view <a class="anchor" href="#step-7-a-calendar-view" aria-hidden="true">#</a></h2>
+<p>Click <strong>+</strong> (Add a view) beside the view tabs and choose <strong>Calendar</strong>. Tasks with a due date sit on the calendar. Drag a card to another day to change its date; <strong>+</strong> on a day makes a task for that day.</p>
+<p><img src="images/en/tut-07-calendar.png" alt="Calendar view" loading="eager" /></p>
+<h2 id="step-8-a-table-view-and-a-formula">Step 8. A table view and a formula <a class="anchor" href="#step-8-a-table-view-and-a-formula" aria-hidden="true">#</a></h2>
+<p>Add one more view and choose <strong>Table</strong>. In <strong>+</strong> (Add a property) at the right of the header choose <strong>Formula</strong> and name it <code>Days left</code>. Type:</p>
+<pre><code>dateBetween(prop(&quot;Due&quot;), today(), &quot;days&quot;)</code></pre>
+<p>Every row now shows the days left until its due date (negative for late tasks).</p>
+<p><img src="images/en/tut-08-formula.png" alt="Formula column" loading="eager" /></p>
+<h2 id="step-9-the-formula-editor">Step 9. The formula editor <a class="anchor" href="#step-9-the-formula-editor" aria-hidden="true">#</a></h2>
+<p>Click the <code>Days left</code> header for the property menu: the formula, a <strong>Preview</strong> computed on the first row, and <strong>Properties</strong> and <strong>Functions</strong> to click into the formula. Below are filter, sorts, Hide in view and Duplicate/Delete property.</p>
+<p><img src="images/en/tut-09-formula-menu.png" alt="Formula editor" loading="eager" /></p>
+<h2 id="step-10-relations-and-rollups">Step 10. Relations and rollups <a class="anchor" href="#step-10-relations-and-rollups" aria-hidden="true">#</a></h2>
+<p>To track several projects, link a <strong>Projects</strong> database with a <strong>Tasks</strong> database. The quickest way is <strong>Templates › Projects &amp; tasks</strong>. In it:</p>
+<ul><li>A task&#39;s <strong>Project</strong> property is a <strong>Relation</strong> (to Projects, two-way). Pick a project in a task&#39;s cell and the task also appears in the project&#39;s <strong>Tasks</strong> property.</li><li>A project&#39;s <strong>Progress</strong> is a <strong>Rollup</strong> (relation: Tasks, property: Done, calculate: Percent checked), and <strong>Task count</strong> is a rollup counting all.</li></ul>
+<p>To build it yourself: Add a property › <strong>Relation</strong>, pick the database, turn on <strong>Show on … (two-way)</strong>; then Add a property › <strong>Rollup</strong> and pick the relation, the property and the calculation.</p>
+<p><img src="images/en/tut-10-relation.png" alt="Projects &amp; tasks" loading="eager" /></p>
+<h2 id="step-11-opening-a-row-page">Step 11. Opening a row page <a class="anchor" href="#step-11-opening-a-row-page" aria-hidden="true">#</a></h2>
+<p>Click <strong>Open</strong> on the project row <code>Website redesign</code>: its row page opens beside the page (side peek). Under the properties you can write blocks — meeting notes for the project, for example. Check the task <code>Build</code> and the progress goes from 66.7% to 100%. <code>Esc</code> closes it.</p>
+<p><img src="images/en/tut-11-rollup.png" alt="Progress computed by a rollup" loading="eager" /></p>
+<h2 id="step-12-search">Step 12. Search <a class="anchor" href="#step-12-search" aria-hidden="true">#</a></h2>
+<p>Press <code>Ctrl+P</code> and type <code>sitemap</code>. Search finds titles and contents and shows each result&#39;s path and edit time. <code>Enter</code> opens it.</p>
+<p><img src="images/en/tut-12-search.png" alt="Search" loading="eager" /></p>
+<h2 id="step-13-exporting">Step 13. Exporting <a class="anchor" href="#step-13-exporting" aria-hidden="true">#</a></h2>
+<p>On the <code>Website redesign project</code> page choose ⋯ › <strong>Export…</strong> in the top bar. Pick <strong>Markdown</strong> and turn on <strong>Include sub-pages (ZIP)</strong> and <strong>Include pictures and files</strong>: the page and its task database (with a CSV) are saved in one ZIP. <strong>PDF</strong> opens the print window.</p>
+<p><img src="images/en/tut-13-export.png" alt="Export" loading="eager" /></p>
+<h2 id="step-14-changing-the-theme">Step 14. Changing the theme <a class="anchor" href="#step-14-changing-the-theme" aria-hidden="true">#</a></h2>
+<p>The theme button at the right of the toolbar (or <code>Ctrl+Shift+L</code>) switches light and dark. ▾ offers 40 themes, and the flag button switches to 한국어.</p>
+<p><img src="images/en/tut-14-dark.png" alt="Dark theme" loading="eager" /></p>
+<h2 id="what-next">What next <a class="anchor" href="#what-next" aria-hidden="true">#</a></h2>
+<ul><li>Browse the 18 templates: <strong>Templates</strong> in the sidebar.</li><li>Put a <strong>Filter</strong>, <strong>Sort</strong> and <strong>Group</strong> on a database and add a <strong>Calculate</strong> sum under a table column.</li><li>Set members and the backup interval in Settings › Workspace.</li><li>See the <a href="UsersGuide.en.html">User&#39;s guide</a> for everything else.</li></ul>
+</main>
+</div>
+<footer>MyConcept v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>

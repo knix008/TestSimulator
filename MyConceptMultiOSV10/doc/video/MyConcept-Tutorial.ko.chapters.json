@@ -1,0 +1,216 @@
+{
+  "lang": "ko",
+  "duration": 276.91,
+  "chapters": [
+    {
+      "id": "intro",
+      "title": "MyConcept 튜토리얼",
+      "start": 0
+    },
+    {
+      "id": "start-page",
+      "title": "시작 화면",
+      "start": 5.53
+    },
+    {
+      "id": "background",
+      "title": "시작 화면 배경",
+      "start": 13.91
+    },
+    {
+      "id": "home",
+      "title": "홈 버튼",
+      "start": 21.36
+    },
+    {
+      "id": "layout",
+      "title": "화면 구성",
+      "start": 28.28
+    },
+    {
+      "id": "panels",
+      "title": "패널 접기와 펴기",
+      "start": 35.89
+    },
+    {
+      "id": "menus",
+      "title": "메뉴",
+      "start": 46.66
+    },
+    {
+      "id": "new-page",
+      "title": "새 페이지",
+      "start": 58.42
+    },
+    {
+      "id": "slash",
+      "title": "\"/\" 메뉴로 블록 넣기",
+      "start": 64.96
+    },
+    {
+      "id": "markdown",
+      "title": "Markdown 단축 입력",
+      "start": 71.26
+    },
+    {
+      "id": "blocks",
+      "title": "여러 가지 블록",
+      "start": 79.41
+    },
+    {
+      "id": "format",
+      "title": "글자 서식",
+      "start": 85.94
+    },
+    {
+      "id": "mention",
+      "title": "멘션과 페이지 링크",
+      "start": 89.39
+    },
+    {
+      "id": "comments",
+      "title": "댓글",
+      "start": 98.87
+    },
+    {
+      "id": "history",
+      "title": "페이지 기록",
+      "start": 104.02
+    },
+    {
+      "id": "favorites",
+      "title": "즐겨찾기와 이동",
+      "start": 108.26
+    },
+    {
+      "id": "search",
+      "title": "검색",
+      "start": 114.09
+    },
+    {
+      "id": "templates",
+      "title": "템플릿",
+      "start": 117.34
+    },
+    {
+      "id": "db-board",
+      "title": "데이터베이스 — 보드",
+      "start": 121.39
+    },
+    {
+      "id": "db-table",
+      "title": "표·필터·정렬·그룹",
+      "start": 126.59
+    },
+    {
+      "id": "db-peek",
+      "title": "항목 열기",
+      "start": 133.3
+    },
+    {
+      "id": "db-calendar",
+      "title": "캘린더·차트·리스트",
+      "start": 136.8
+    },
+    {
+      "id": "db-timeline",
+      "title": "타임라인",
+      "start": 149.1
+    },
+    {
+      "id": "db-gallery",
+      "title": "갤러리",
+      "start": 154.8
+    },
+    {
+      "id": "db-relation",
+      "title": "관계형과 롤업",
+      "start": 159.89
+    },
+    {
+      "id": "db-formula",
+      "title": "수식",
+      "start": 164.94
+    },
+    {
+      "id": "db-form",
+      "title": "양식 보기",
+      "start": 170.42
+    },
+    {
+      "id": "db-automation",
+      "title": "자동화·하위 항목·의존 관계",
+      "start": 177.35
+    },
+    {
+      "id": "import-export",
+      "title": "가져오기와 내보내기",
+      "start": 181.64
+    },
+    {
+      "id": "print",
+      "title": "인쇄 미리 보기",
+      "start": 187.92
+    },
+    {
+      "id": "theme",
+      "title": "테마",
+      "start": 195.68
+    },
+    {
+      "id": "language",
+      "title": "언어",
+      "start": 201.03
+    },
+    {
+      "id": "settings",
+      "title": "설정",
+      "start": 207.35
+    },
+    {
+      "id": "settings-db",
+      "title": "설정 — 데이터베이스",
+      "start": 210.95
+    },
+    {
+      "id": "settings-ai",
+      "title": "설정 — AI",
+      "start": 213.4
+    },
+    {
+      "id": "settings-api",
+      "title": "설정 — API",
+      "start": 223.47
+    },
+    {
+      "id": "context",
+      "title": "오른쪽 클릭 메뉴",
+      "start": 231.22
+    },
+    {
+      "id": "ai",
+      "title": "AI 도우미",
+      "start": 243.13
+    },
+    {
+      "id": "bottom",
+      "title": "활동·받은 편지함·실행 기록",
+      "start": 247.17
+    },
+    {
+      "id": "trash",
+      "title": "휴지통",
+      "start": 254.72
+    },
+    {
+      "id": "tutorial",
+      "title": "따라 하기 튜토리얼",
+      "start": 258.78
+    },
+    {
+      "id": "outro",
+      "title": "끝",
+      "start": 267.35
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyConcept scripts/build-docs.mjs" />
+<title>MyConcept 튜토리얼</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyConcept <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="Tutorial.en.html" hreflang="en">English</a></header>
+<div class="layout">
+<nav class="toc" aria-label="목차"><p class="toc-title">목차</p><ul><li class="h2"><a href="#1단계-시작-화면">1단계. 시작 화면</a></li><li class="h2"><a href="#2단계-새-페이지">2단계. 새 페이지</a></li><li class="h2"><a href="#3단계-제목-아이콘-커버">3단계. 제목, 아이콘, 커버</a></li><li class="h2"><a href="#4단계-블록-쓰기">4단계. 블록 쓰기</a></li><li class="h2"><a href="#5단계--로-데이터베이스-넣기">5단계. / 로 데이터베이스 넣기</a></li><li class="h2"><a href="#6단계-작업-보드-채우기">6단계. 작업 보드 채우기</a></li><li class="h2"><a href="#7단계-캘린더-보기">7단계. 캘린더 보기</a></li><li class="h2"><a href="#8단계-표-보기와-수식">8단계. 표 보기와 수식</a></li><li class="h2"><a href="#9단계-수식-편집-창">9단계. 수식 편집 창</a></li><li class="h2"><a href="#10단계-관계형과-롤업">10단계. 관계형과 롤업</a></li><li class="h2"><a href="#11단계-행-페이지-열기">11단계. 행 페이지 열기</a></li><li class="h2"><a href="#12단계-검색">12단계. 검색</a></li><li class="h2"><a href="#13단계-내보내기">13단계. 내보내기</a></li><li class="h2"><a href="#14단계-테마-바꾸기">14단계. 테마 바꾸기</a></li><li class="h2"><a href="#다음으로">다음으로</a></li></ul></nav>
+<main>
+<h1 id="myconcept-튜토리얼">MyConcept 튜토리얼</h1>
+<p>이 튜토리얼에서는 작은 <strong>웹사이트 개편 프로젝트</strong> 작업 공간을 처음부터 만들어 봅니다. 페이지와 블록을 쓰고, 작업 데이터베이스를 보드와 캘린더로 보고, 수식과 관계형·롤업을 써 본 뒤 내보냅니다. 30분쯤 걸립니다.</p>
+<blockquote><p>💡 프로그램 안의 화면 안내 투어는 <strong>도움말 › 튜토리얼</strong>(F11)입니다. 이 문서는 그것보다 한 걸음 더 들어가는 실습서입니다. 모든 기능은 <a href="UsersGuide.html">사용 설명서</a>에 있습니다.</p></blockquote>
+<h2 id="1단계-시작-화면">1단계. 시작 화면 <a class="anchor" href="#1단계-시작-화면" aria-hidden="true">#</a></h2>
+<p>MyConcept를 실행하면 시작 화면이 열립니다. 처음 실행하면 작업 공간에 <strong>시작하기</strong> 페이지가 들어 있고, 작업 공간은 데스크톱에서 <code>문서\MyConcept\workspace.myconcept</code>에 자동으로 저장됩니다. 저장 단추는 따로 없습니다.</p>
+<p>오른쪽의 <strong>새 페이지</strong>를 누르세요.</p>
+<p><img src="images/ko/tut-01-start.png" alt="시작 화면" loading="eager" /></p>
+<h2 id="2단계-새-페이지">2단계. 새 페이지 <a class="anchor" href="#2단계-새-페이지" aria-hidden="true">#</a></h2>
+<p>빈 페이지가 열리고 커서가 제목에 있습니다. 사이드바의 <strong>개인 페이지</strong>에도 &quot;제목 없음&quot; 페이지가 생겼습니다.</p>
+<p><img src="images/ko/tut-02-new-page.png" alt="새 페이지" loading="eager" /></p>
+<h2 id="3단계-제목-아이콘-커버">3단계. 제목, 아이콘, 커버 <a class="anchor" href="#3단계-제목-아이콘-커버" aria-hidden="true">#</a></h2>
+<ol><li>제목에 <code>웹사이트 개편 프로젝트</code>를 입력합니다.</li><li>제목 위에 마우스를 올려 <strong>아이콘 추가</strong>를 누르고 🚀를 고릅니다(검색칸에 <code>rocket</code> 또는 <code>로켓</code>).</li><li><strong>커버 추가</strong>를 누릅니다. 커버 위의 <strong>커버 변경</strong>으로 다른 그러데이션을 고를 수 있습니다.</li><li><strong>페이지 › 전체 너비</strong>를 켜서 페이지를 넓게 씁니다.</li></ol>
+<p><img src="images/ko/tut-03-title-icon.png" alt="제목과 아이콘, 커버" loading="eager" /></p>
+<h2 id="4단계-블록-쓰기">4단계. 블록 쓰기 <a class="anchor" href="#4단계-블록-쓰기" aria-hidden="true">#</a></h2>
+<p>제목에서 <code>Enter</code>를 누르고 다음을 입력합니다. 줄 처음의 기호 다음에 스페이스를 누르면 블록 종류가 바뀝니다.</p>
+<ol><li><code>/콜아웃</code> <code>Enter</code> → <code>목표: 12월 말까지 새 웹사이트를 공개합니다.</code> 아이콘을 눌러 🎯로 바꾸고, ⋮⋮ › <strong>색</strong>에서 파란색 배경을 고릅니다.</li><li><code>## 이번 주 할 일</code> → 제목2</li><li><code>[] 경쟁사 사이트 조사</code> → 할 일. 네모를 눌러 체크합니다.</li><li><code>[] 사이트맵 초안</code></li><li>빈 할 일에서 <code>Enter</code>를 한 번 더 누르면 목록이 끝납니다. <code>- 디자인 시안은 **금요일**까지</code> → 글머리 기호, <strong>금요일</strong>은 굵게 바뀝니다.</li></ol>
+<p><img src="images/ko/tut-04-blocks.png" alt="블록" loading="eager" /></p>
+<h2 id="5단계--로-데이터베이스-넣기">5단계. / 로 데이터베이스 넣기 <a class="anchor" href="#5단계--로-데이터베이스-넣기" aria-hidden="true">#</a></h2>
+<p>새 줄에서 <code>/보드</code>를 입력하면 <strong>보드 보기</strong>가 걸러져 나옵니다. <code>Enter</code>를 누르세요.</p>
+<p><img src="images/ko/tut-05-slash-board.png" alt="/ 메뉴로 보드 찾기" loading="eager" /></p>
+<h2 id="6단계-작업-보드-채우기">6단계. 작업 보드 채우기 <a class="anchor" href="#6단계-작업-보드-채우기" aria-hidden="true">#</a></h2>
+<p>페이지 안에 인라인 데이터베이스가 생겼습니다. 상태(시작 전·진행 중·완료)별 열이 있는 보드입니다.</p>
+<ol><li>왼쪽 위의 제목을 눌러 <code>작업</code>으로 바꿉니다.</li><li>카드 제목을 <code>홈 화면 디자인</code>, <code>회원 가입 개선</code>, <code>검색 기능</code>으로 바꾸고, <strong>+ 새로 만들기</strong>로 <code>배포 준비</code>를 더합니다.</li><li>카드를 다른 열로 끌면 상태가 바뀝니다. <code>홈 화면 디자인</code>을 <strong>완료</strong>로, <code>회원 가입 개선</code>을 <strong>진행 중</strong>으로 옮깁니다.</li><li>카드를 눌러 연 뒤 <strong>속성 추가 › 날짜</strong>로 <code>마감일</code> 속성을 만들고 날짜를 정합니다.</li></ol>
+<p><img src="images/ko/tut-06-board.png" alt="작업 보드" loading="eager" /></p>
+<h2 id="7단계-캘린더-보기">7단계. 캘린더 보기 <a class="anchor" href="#7단계-캘린더-보기" aria-hidden="true">#</a></h2>
+<p>보기 탭 옆의 <strong>+</strong>(보기 추가)에서 <strong>캘린더</strong>를 고릅니다. 마감일이 있는 작업이 달력에 놓입니다. 카드를 다른 날로 끌면 마감일이 바뀌고, 날짜 칸의 <strong>+</strong>로 그날 작업을 만듭니다.</p>
+<p><img src="images/ko/tut-07-calendar.png" alt="캘린더 보기" loading="eager" /></p>
+<h2 id="8단계-표-보기와-수식">8단계. 표 보기와 수식 <a class="anchor" href="#8단계-표-보기와-수식" aria-hidden="true">#</a></h2>
+<p>보기를 하나 더 추가해 <strong>표</strong>를 고릅니다. 맨 오른쪽 열 머리의 <strong>+</strong>(속성 추가)에서 <strong>수식</strong>을 고르고 이름을 <code>남은 날</code>로 합니다. 수식 칸에 다음을 씁니다.</p>
+<pre><code>dateBetween(prop(&quot;마감일&quot;), today(), &quot;days&quot;)</code></pre>
+<p>모든 행에 마감일까지 남은 날 수가 계산됩니다(지난 작업은 음수).</p>
+<p><img src="images/ko/tut-08-formula.png" alt="수식 열" loading="eager" /></p>
+<h2 id="9단계-수식-편집-창">9단계. 수식 편집 창 <a class="anchor" href="#9단계-수식-편집-창" aria-hidden="true">#</a></h2>
+<p>열 머리 <code>남은 날</code>을 누르면 속성 메뉴가 열립니다. 수식 칸, 첫 행으로 계산한 <strong>미리 보기</strong>, 누르면 수식에 들어가는 <strong>속성</strong>과 <strong>함수</strong> 목록이 있습니다. 아래에는 필터, 정렬, 보기에서 숨기기, 속성 복제·삭제가 있습니다.</p>
+<p><img src="images/ko/tut-09-formula-menu.png" alt="수식 편집 창" loading="eager" /></p>
+<h2 id="10단계-관계형과-롤업">10단계. 관계형과 롤업 <a class="anchor" href="#10단계-관계형과-롤업" aria-hidden="true">#</a></h2>
+<p>프로젝트 여러 개를 관리하려면 <strong>프로젝트</strong>와 <strong>작업</strong> 데이터베이스를 연결합니다. 가장 빠른 방법은 <strong>템플릿 › 프로젝트와 작업</strong>입니다. 이 템플릿에서:</p>
+<ul><li>작업의 <strong>프로젝트</strong> 속성은 <strong>관계형</strong>(대상: 프로젝트, 양방향)입니다. 작업 칸을 눌러 프로젝트를 고르면 프로젝트의 <strong>작업</strong> 속성에도 그 작업이 나타납니다.</li><li>프로젝트의 <strong>진행률</strong>은 <strong>롤업</strong>(관계: 작업, 속성: 완료, 계산: 체크된 비율), <strong>작업 수</strong>는 롤업(모두 세기)입니다.</li></ul>
+<p>직접 만들 때는 속성 추가 › <strong>관계형</strong>에서 대상 데이터베이스를 고르고 <strong>…에 표시(양방향)</strong>를 켠 뒤, 속성 추가 › <strong>롤업</strong>에서 관계형 속성, 대상 속성, 계산을 고릅니다.</p>
+<p><img src="images/ko/tut-10-relation.png" alt="프로젝트와 작업" loading="eager" /></p>
+<h2 id="11단계-행-페이지-열기">11단계. 행 페이지 열기 <a class="anchor" href="#11단계-행-페이지-열기" aria-hidden="true">#</a></h2>
+<p>프로젝트 행 <code>웹사이트 개편</code>의 <strong>열기</strong>를 누르면 옆에 행 페이지가 열립니다(사이드 보기). 속성 아래에서 이 프로젝트의 회의 메모 같은 내용을 블록으로 쓸 수 있습니다. 작업에서 <code>개발</code>을 체크하면 진행률이 66.7%에서 100%로 바뀝니다. <code>Esc</code>로 닫습니다.</p>
+<p><img src="images/ko/tut-11-rollup.png" alt="롤업으로 계산된 진행률" loading="eager" /></p>
+<h2 id="12단계-검색">12단계. 검색 <a class="anchor" href="#12단계-검색" aria-hidden="true">#</a></h2>
+<p><code>Ctrl+P</code>를 누르고 <code>사이트맵</code>을 입력해 보세요. 제목뿐 아니라 내용까지 찾고, 경로와 편집 시각을 함께 보여 줍니다. <code>Enter</code>로 엽니다.</p>
+<p><img src="images/ko/tut-12-search.png" alt="검색" loading="eager" /></p>
+<h2 id="13단계-내보내기">13단계. 내보내기 <a class="anchor" href="#13단계-내보내기" aria-hidden="true">#</a></h2>
+<p><code>웹사이트 개편 프로젝트</code> 페이지에서 위쪽 막대의 ⋯ › <strong>내보내기…</strong>를 누릅니다. <strong>Markdown</strong>을 고르고 <strong>하위 페이지 포함 (ZIP)</strong>과 <strong>그림과 첨부 파일 포함</strong>을 켜면, 페이지와 작업 데이터베이스(CSV 포함)가 ZIP 하나로 저장됩니다. <strong>PDF</strong>는 인쇄 창을 엽니다.</p>
+<p><img src="images/ko/tut-13-export.png" alt="내보내기" loading="eager" /></p>
+<h2 id="14단계-테마-바꾸기">14단계. 테마 바꾸기 <a class="anchor" href="#14단계-테마-바꾸기" aria-hidden="true">#</a></h2>
+<p>도구 모음 오른쪽의 테마 단추(또는 <code>Ctrl+Shift+L</code>)로 밝게/어둡게를 바꿉니다. ▾에서 40가지 테마를 고를 수 있고, 국기 단추로 English로 바꿉니다.</p>
+<p><img src="images/ko/tut-14-dark.png" alt="어두운 테마" loading="eager" /></p>
+<h2 id="다음으로">다음으로 <a class="anchor" href="#다음으로" aria-hidden="true">#</a></h2>
+<ul><li>템플릿 18가지를 둘러보세요: <strong>템플릿</strong>(사이드바).</li><li>데이터베이스에 <strong>필터</strong>·<strong>정렬</strong>·<strong>그룹</strong>을 걸고, 표 아래 <strong>계산</strong>으로 합계를 내 보세요.</li><li>설정 › 작업 공간에서 구성원과 백업 간격을 정하세요.</li><li>자세한 내용은 <a href="UsersGuide.html">사용 설명서</a>를 보세요.</li></ul>
+</main>
+</div>
+<footer>MyConcept v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>

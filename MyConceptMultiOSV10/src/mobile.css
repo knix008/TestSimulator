@@ -1,0 +1,55 @@
+/* Phones and small tablets (the web version, also installed as an app): one column, the sidebar as a
+   drawer, a toolbar that wraps instead of hiding buttons, bigger touch targets, no side panel. */
+
+.drawer-button, .drawer-shade { display: none; }
+
+@media (max-width: 899px) {
+  html:not(.is-popup) #app:not(:empty) { min-width: 0 !important; grid-template-rows: auto auto 1fr auto; grid-template-columns: minmax(0, 1fr); }
+  #menubar, #toolbar, #workspace, #statusbar { min-width: 0; }
+  .toolbar-left, .tool-group { flex-wrap: wrap; min-width: 0; }
+  .toolbar-left { flex: 1 1 100%; max-width: 100%; }
+  html:not(.is-popup) body { overflow: hidden; }
+
+  /* Menu bar: icons only. */
+  #menubar .menubar-item span, .app-brand-version, .app-brand-project { display: none; }
+  #menubar { overflow-x: auto; scrollbar-width: none; }
+
+  /* The toolbar wraps onto more rows: every button stays reachable. */
+  #toolbar { overflow: visible; }
+  .toolbar-inner { flex-wrap: wrap; white-space: normal; row-gap: 3px; }
+  .toolbar-inner > .grow { display: none; }
+  .toolbar-right { margin-left: auto; }
+  .tool-sep { display: none; }
+
+  /* One column; the sidebar slides in over the page. */
+  #workspace, #app.no-left #workspace, #app.no-right #workspace, #app.no-left.no-right #workspace { grid-template-columns: minmax(0, 1fr) !important; }
+  #workspace > .splitter, #right-panel { display: none !important; }
+  #sidebar { display: flex !important; position: fixed; left: 0; top: 0; bottom: 0; width: min(86vw, 320px); z-index: 80; transform: translateX(-102%); transition: transform 0.2s ease; box-shadow: 4px 0 18px var(--shadow); }
+  html.drawer-open #sidebar { transform: none; }
+  .drawer-shade { position: fixed; inset: 0; z-index: 79; border: 0; background: rgba(0, 0, 0, 0.35); }
+  html.drawer-open .drawer-shade { display: block; }
+  .drawer-button { display: inline-flex; position: fixed; left: 10px; bottom: 44px; z-index: 70; width: 44px; height: 44px; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 50%; background: var(--surface, var(--bg)); color: var(--text); box-shadow: 0 2px 10px var(--shadow); }
+  .drawer-button .icon { width: 22px; height: 22px; }
+
+  /* The page: narrower margins, handles always there (no hover on touch). */
+  .page-frame { padding-left: 18px !important; padding-right: 18px !important; }
+  .page-title { font-size: 2em; }
+  #topbar .topbar-edited, #topbar .crumbs .crumb:not(.current) { display: none; }
+  #statusbar .status-item:not(.save-saved):not(.save-dirty):not(.save-saving):not(.save-error) { display: none; }
+  #calendar-view .cal-bar .button span { display: none; }
+  .cal-month { grid-auto-rows: minmax(64px, 1fr); }
+  .cal-event { font-size: 0.72em; }
+  .popover { max-width: calc(100vw - 12px); }
+  .site-preview { padding: 0; }
+}
+
+/* Touch screens: handles and buttons big enough for a finger. */
+@media (pointer: coarse) {
+  .block-handle { opacity: 0.45; left: -40px; width: 38px; }
+  .handle-btn { min-width: 22px; min-height: 28px; }
+  .sb-page { min-height: 36px; }
+  .pop-item { min-height: 38px; }
+  .tool-button { min-width: 36px; min-height: 36px; }
+  .cal-add { opacity: 1; }
+  .inbox-tools { opacity: 1; }
+}

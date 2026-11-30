@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-myconcept">
+    <comment>MyConcept Workspace</comment>
+    <comment xml:lang="ko">MyConcept 작업 공간</comment>
+    <icon name="application-x-myconcept"/>
+    <glob pattern="*.myconcept"/>
+  </mime-type>
+  <mime-type type="application/x-myconcept-template">
+    <comment>MyConcept Page Template</comment>
+    <comment xml:lang="ko">MyConcept 페이지 템플릿</comment>
+    <icon name="application-x-myconcept-template"/>
+    <glob pattern="*.mctpl"/>
+  </mime-type>
+</mime-info>
