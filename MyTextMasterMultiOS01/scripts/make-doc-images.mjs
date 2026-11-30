@@ -188,6 +188,14 @@ const SHOTS = [
   }],
   ['print', async () => { await sample('feature-tour'); await app(`app.run('print'); return true;`); await page.waitFor(`document.querySelector('[data-dialog="print"] .print-pages')?.textContent.match(/\\d/)`, 6000); await wait(800); }],
   ['view-menu', async () => { await sample('meeting'); await menu('view'); }],
+  ['minimap', async (lang) => {
+    // A long document in the editor alone, scrolled a little, so the grey box sits inside the minimap.
+    await sample(lang === 'ko' ? 'study-notes' : 'release-notes');
+    await app(`app.updateSettings({ minimap: true, viewMode: 'editor', rightOpen: false }); return true;`);
+    await page.waitFor(`document.querySelector('#editor-host .cm-minimap')`, 3000);
+    await page.eval(`const s = document.querySelector('#editor-host .cm-scroller'); s.scrollTop = Math.min(400, (s.scrollHeight - s.clientHeight) / 3); return 1;`);
+    await wait(500);
+  }],
   ['settings', async () => { await sample('feature-tour'); await app(`app.run('settings'); return true;`); await page.waitFor(`document.querySelector('[data-dialog="settings"]')`, 3000); await page.click('[data-settings-tab="appearance"]'); await wait(300); }],
   ['themes', async () => { await sample('blog-post'); await page.click('#toolbar [data-command="themeMenu"]'); await page.waitFor(`document.querySelector('.theme-dropdown')`, 3000); await wait(300); }],
   ['dark', async () => { await app(`app.updateSettings({ theme: 'dark' }); return true;`); await sample('feature-tour'); await wait(400); }],

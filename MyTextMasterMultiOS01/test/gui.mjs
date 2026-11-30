@@ -908,6 +908,19 @@ check('CSV grid: paste from Excel (tab-separated) and copy back; one value fills
   await paste('0');
   await wait(100);
   expect((await csv()).split('\n').slice(1, 3).join('|') === 'kiwi,0,0|lime,0,0', `fill selection: ${(await csv()).split('\n').slice(1, 3)}`);
+  // The status line rounds like Excel's: 1, 1, 2 average 1.333333333, not 1.33333333333333.
+  await clickCell(1, 1);
+  await paste('1\r\n1\r\n2');
+  await wait(100);
+  await clickCell(1, 1);
+  await page.key('ArrowDown', { shift: true, code: 'ArrowDown' });
+  await page.key('ArrowDown', { shift: true, code: 'ArrowDown' });
+  await wait(80);
+  const stats = await page.eval(`return document.querySelector('.sheet-stats').textContent;`);
+  expect(stats.includes('1.333333333') && !stats.includes('1.3333333333'), `status average not rounded: ${stats}`);
+  // The find box shows its whole placeholder ("… (Ctrl+F)").
+  const find = await page.eval(`const i = document.querySelector('.sheet-find-input'); const cs = getComputedStyle(i); const g = document.createElement('canvas').getContext('2d'); g.font = cs.font; return { text: g.measureText(i.placeholder).width, room: i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };`);
+  expect(find.text <= find.room, `find placeholder clipped: ${JSON.stringify(find)}`);
 });
 
 check('CSV grid: Ctrl+D fills down with formulas following, the fill handle continues a series, AutoSum adds =SUM', async () => {

@@ -214,7 +214,7 @@ MyTextMaster 는 **Markdown**, **HTML**, **텍스트** 문서를 쓰고 고치�
 
 *`=SUM(D2:D5)` 를 고치는 모습. 위에는 열마다 조건을 쓰는 필터 줄이 있습니다*
 
-- **수식**: `=` 로 시작합니다. `+ - * / ^ & %`, 비교(`= <> < > <= >=`), 셀(`A1`, `$A$1`), 범위(`A1:B5`, `B:B`). 수식을 쓰다가 셀을 누르면 그 주소가 들어가고, 소문자로 써도 `=SUM(A1:A3)` 처럼 대문자로 바뀌며 닫지 않은 괄호는 닫힙니다. 함수 60여 개: SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTIF, SUMIF, AVERAGEIF, IF, IFERROR, AND, OR, NOT, ROUND(UP/DOWN), INT, ABS, SQRT, POWER, MOD, MEDIAN, STDEV, LEN, LEFT, RIGHT, MID, UPPER, LOWER, PROPER, TRIM, CONCAT, TEXTJOIN, SUBSTITUTE, FIND, SEARCH, TEXT, VALUE, VLOOKUP, HLOOKUP, INDEX, MATCH, TODAY, NOW, DATE, YEAR, MONTH, DAY … 오류는 `#DIV/0!` `#VALUE!` `#REF!` `#NAME?` `#N/A` `#CIRC!` 로 보입니다.
+- **수식**: `=` 로 시작합니다. `+ - * / ^ & %`, 비교(`= <> < > <= >=`), 셀(`A1`, `$A$1`), 범위(`A1:B5`, `B:B`). 수식을 쓰다가 셀을 누르면 그 주소가 들어가고, 소문자로 써도 `=SUM(A1:A3)` 처럼 대문자로 바뀌며 닫지 않은 괄호는 닫힙니다. 자주 쓰는 함수: SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTIF, SUMIF, AVERAGEIF, IF, IFERROR, AND, OR, NOT, ROUND(UP/DOWN), INT, ABS, SQRT, POWER, MOD, MEDIAN, STDEV, LEN, LEFT, RIGHT, MID, UPPER, LOWER, PROPER, TRIM, CONCAT, TEXTJOIN, SUBSTITUTE, FIND, SEARCH, TEXT, VALUE, VLOOKUP, HLOOKUP, INDEX, MATCH, TODAY, NOW, DATE, YEAR, MONTH, DAY … 오류는 `#DIV/0!` `#VALUE!` `#REF!` `#NAME?` `#N/A` `#CIRC!` 로 보입니다.
 - **더 많은 함수(170여 개)**: 여러 조건 SUMIFS·COUNTIFS·AVERAGEIFS·MAXIFS·MINIFS, IFS·SWITCH·CHOOSE·IFNA·XOR, XLOOKUP·XMATCH·LOOKUP·ROW·COLUMN, SUMPRODUCT·SUBTOTAL·LARGE·SMALL·RANK·PERCENTILE·QUARTILE·MODE·STDEV.P/S·VAR.P/S·CORREL, CEILING·FLOOR·MROUND·TRUNC·LOG·LN·EXP·삼각 함수·GCD·LCM·FACT·COMBIN·RAND·RANDBETWEEN, TEXTBEFORE·TEXTAFTER·REPLACE·EXACT·CHAR·CODE·CLEAN·FIXED, EDATE·EOMONTH·DATEDIF·WEEKDAY·WEEKNUM·NETWORKDAYS·WORKDAY·TIME·HOUR·MINUTE·SECOND·DAYS, 재무 PMT·FV·PV·NPER·RATE·NPV·IRR. 수식 입력줄에서 `=` 를 쓰면 함수 목록이 나옵니다.
 - **복사·붙여 넣기**: `Ctrl+C`/`Ctrl+X`/`Ctrl+V` 가 Excel 과 오갑니다(탭으로 나눈 글). 표 안에서 복사한 수식은 붙여 넣은 자리에 맞게 주소가 바뀝니다(`$` 는 고정). 값 하나를 여러 셀에 붙이면 모두 채웁니다.
 - **채우기**: `Ctrl+D` 아래로, `Ctrl+R` 오른쪽으로. 선택 오른쪽 아래의 **채우기 핸들**을 끌면 1, 2, 3 → 4, 5 처럼 이어지는 수를 만들고, 수식은 주소가 따라 바뀝니다.
@@ -321,6 +321,11 @@ MyTextMaster 는 **Markdown**, **HTML**, **텍스트** 문서를 쓰고 고치�
 *보기 메뉴 — 보기 방식, 패널, 자동 줄 바꿈, 맞춤법 검사, 줄 번호, 글자 크기, 테마, 집중 모드*
 
 - **미니맵** (도구 모음 단추): 편집 창 오른쪽에 문서 전체를 작게 보여 줍니다. 제목(`#`)은 이름이 함께 보이고, 지금 보이는 부분은 회색 상자로 표시됩니다. 미니맵을 누르거나 끌면 그곳으로 스크롤합니다. 설정 › 편집기에서도 켜고 끕니다.
+
+![미니맵](images/ko/minimap.webp)
+
+*편집 창 오른쪽의 미니맵 — 제목 이름과 지금 보이는 부분(회색 상자)*
+
 - **자동 줄 바꿈** (`Alt+Z`, 도구 모음 단추), **맞춤법 검사** (`F7`), **줄 번호**, **현재 줄 강조**, **공백 문자 표시**, **편집기에 그림 보이기**, 글자 크기(`Ctrl+=` / `Ctrl+-` / `Ctrl+Alt+0`), **집중 모드** (`F11`), **항상 위**.
 - **테마**: 도구 모음의 팔레트 단추는 무작위 테마, `▾` 는 테마 메뉴입니다. 메뉴 맨 위에 **사용자 정의**와 **사용자 정의 테마 설정…** 이 있고, 그 아래 왼쪽에 **어두운 테마 20개**, 오른쪽에 **밝은 테마 20개**가 있습니다. **시스템 설정** 테마는 운영체제의 밝은/어두운 모드를 따릅니다.
 

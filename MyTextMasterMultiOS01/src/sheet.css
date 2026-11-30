@@ -25,9 +25,9 @@
 .sheet-tools .tool-button { width: 28px; height: 28px; }
 .sheet-tools .tool-button .icon, .sheet-bar > .tool-button .icon { width: 16px; height: 16px; }
 .sheet-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
-.sheet-find { flex: 0 1 200px; min-width: 110px; display: inline-flex; align-items: center; gap: 4px; }
+.sheet-find { flex: 0 1 250px; min-width: 110px; display: inline-flex; align-items: center; gap: 4px; }
 .sheet-find .search-box { flex: 1; margin: 0; min-width: 0; }
-.sheet-find .search-box input { min-width: 0; }
+.sheet-find .search-box input { min-width: 0; text-overflow: ellipsis; }
 .sheet-find-count { flex: none; font-size: 0.82em; min-width: 26px; }
 
 /* the grid */

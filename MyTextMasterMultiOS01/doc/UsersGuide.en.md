@@ -214,7 +214,7 @@ The **Insert** menu also has a table (columns and rows), a horizontal rule, a fo
 
 *Editing `=SUM(D2:D5)`. The filter row above gives every column a condition*
 
-- **Formulas** start with `=`: `+ - * / ^ & %`, comparisons (`= <> < > <= >=`), cells (`A1`, `$A$1`), ranges (`A1:B5`, `B:B`). Clicking a cell while typing a formula puts its address in; lower case is written in capitals (`=SUM(A1:A3)`) and parentheses left open are closed. About 60 functions: SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTIF, SUMIF, AVERAGEIF, IF, IFERROR, AND, OR, NOT, ROUND(UP/DOWN), INT, ABS, SQRT, POWER, MOD, MEDIAN, STDEV, LEN, LEFT, RIGHT, MID, UPPER, LOWER, PROPER, TRIM, CONCAT, TEXTJOIN, SUBSTITUTE, FIND, SEARCH, TEXT, VALUE, VLOOKUP, HLOOKUP, INDEX, MATCH, TODAY, NOW, DATE, YEAR, MONTH, DAY … Errors show as `#DIV/0!` `#VALUE!` `#REF!` `#NAME?` `#N/A` `#CIRC!`.
+- **Formulas** start with `=`: `+ - * / ^ & %`, comparisons (`= <> < > <= >=`), cells (`A1`, `$A$1`), ranges (`A1:B5`, `B:B`). Clicking a cell while typing a formula puts its address in; lower case is written in capitals (`=SUM(A1:A3)`) and parentheses left open are closed. Common functions: SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTIF, SUMIF, AVERAGEIF, IF, IFERROR, AND, OR, NOT, ROUND(UP/DOWN), INT, ABS, SQRT, POWER, MOD, MEDIAN, STDEV, LEN, LEFT, RIGHT, MID, UPPER, LOWER, PROPER, TRIM, CONCAT, TEXTJOIN, SUBSTITUTE, FIND, SEARCH, TEXT, VALUE, VLOOKUP, HLOOKUP, INDEX, MATCH, TODAY, NOW, DATE, YEAR, MONTH, DAY … Errors show as `#DIV/0!` `#VALUE!` `#REF!` `#NAME?` `#N/A` `#CIRC!`.
 - **Copy and paste**: `Ctrl+C` / `Ctrl+X` / `Ctrl+V` work with Excel (tab-separated text). Formulas copied inside the grid get addresses that fit where they are pasted (`$` stays). One value pasted on several cells fills them all.
 - **Fill**: `Ctrl+D` down, `Ctrl+R` right. Dragging the **fill handle** at the bottom right of the selection continues a series (1, 2, 3 → 4, 5); formulas follow.
 - **AutoSum** `Alt+=` (the Σ button) adds the numbers above (or to the left) with `=SUM(…)`.
@@ -321,6 +321,11 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 *The View menu — views, panels, word wrap, spell check, line numbers, text size, themes, focus mode*
 
 - **Minimap** (a toolbar button): a small picture of the whole document at the right edge of the editor. Headings (`#`) show their names and the part you see is a grey box; click or drag in it to scroll there. Settings › Editor turns it on or off too.
+
+![The minimap](images/en/minimap.webp)
+
+*The minimap at the editor's right edge — heading names and the part you see (the grey box)*
+
 - **Word wrap** (`Alt+Z`, a toolbar button), **Spell check** (`F7`), **Line numbers**, **Highlight current line**, **Show whitespace**, **Show pictures in the editor**, text size (`Ctrl+=` / `Ctrl+-` / `Ctrl+Alt+0`), **Focus mode** (`F11`), **Always on top**.
 - **Themes**: the toolbar's palette button picks a random theme, `▾` opens the theme menu: **Custom** and **Custom theme settings…** at the top, then **20 dark themes** on the left and **20 light themes** on the right. The **System setting** theme follows the operating system's light or dark mode.
 

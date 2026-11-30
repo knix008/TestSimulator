@@ -81,7 +81,7 @@ export class SheetView {
       <div class="sheet-bar" role="toolbar" aria-label="${t('sheet.toolbar')}">
         <span class="sheet-tools">${BAR.map((b) => (b === 'sep' ? '<span class="sheet-sep"></span>' : `<button type="button" class="tool-button" data-sheet="${b[0]}" title="${escapeHtml(this.t(b[2]) + (b[3] ? ` (${b[3]})` : ''))}" aria-label="${t(b[2])}">${icon(b[1])}</button>`)).join('')}</span>
         <span class="grow"></span>
-        <span class="sheet-find"><span class="search-box">${icon('search')}<input class="sheet-find-input" placeholder="${t('sheet.find')}" aria-label="${t('sheet.find')}" spellcheck="false" /></span><span class="sheet-find-count muted"></span></span>
+        <span class="sheet-find"><span class="search-box">${icon('search')}<input class="sheet-find-input" placeholder="${t('sheet.find')}" title="${t('sheet.find')}" aria-label="${t('sheet.find')}" spellcheck="false" /></span><span class="sheet-find-count muted"></span></span>
         <button type="button" class="tool-button" data-sheet="textView" title="${t('sheet.textView')}" aria-label="${t('sheet.textView')}">${icon('txtFile')}</button>
       </div>
       <div class="sheet-formula">
@@ -531,12 +531,14 @@ export class SheetView {
     if (this.view.hiddenCols?.length) info += ` · ${this.t('sheet.hiddenCols', { n: this.view.hiddenCols.length })}`;
     this.root.querySelector('.sheet-info').textContent = info;
     const stats = this.selectionStats();
+    // Like Excel's status bar: at most 10 significant digits (95.24166667, not 95.2416666666667).
+    const num = (v) => escapeHtml(displayValue(Number.isFinite(v) ? Number(v.toPrecision(10)) : v));
     this.root.querySelector('.sheet-stats').innerHTML = stats.count > 1
-      ? [stats.numbers ? `${escapeHtml(this.t('sheet.average'))}: <b>${escapeHtml(displayValue(stats.sum / stats.numbers))}</b>` : '',
+      ? [stats.numbers ? `${escapeHtml(this.t('sheet.average'))}: <b>${num(stats.sum / stats.numbers)}</b>` : '',
         `${escapeHtml(this.t('sheet.count'))}: <b>${stats.count}</b>`,
-        stats.numbers ? `${escapeHtml(this.t('sheet.min'))}: <b>${escapeHtml(displayValue(stats.min))}</b>` : '',
-        stats.numbers ? `${escapeHtml(this.t('sheet.max'))}: <b>${escapeHtml(displayValue(stats.max))}</b>` : '',
-        stats.numbers ? `${escapeHtml(this.t('sheet.sum'))}: <b>${escapeHtml(displayValue(stats.sum))}</b>` : ''].filter(Boolean).join('<span class="sep"></span>')
+        stats.numbers ? `${escapeHtml(this.t('sheet.min'))}: <b>${num(stats.min)}</b>` : '',
+        stats.numbers ? `${escapeHtml(this.t('sheet.max'))}: <b>${num(stats.max)}</b>` : '',
+        stats.numbers ? `${escapeHtml(this.t('sheet.sum'))}: <b>${num(stats.sum)}</b>` : ''].filter(Boolean).join('<span class="sep"></span>')
       : '';
   }
 
