@@ -7,6 +7,7 @@ import { t } from '../i18n.js';
 import { markdownToHtml } from '../domain/render.js';
 import { markdownOutline } from '../domain/outline.js';
 import { PREVIEW_CSS } from '../domain/previewcss.js';
+import { withGuidePictures } from '../help.js';
 
 export const GUIDE_SIZES = [70, 80, 90, 100, 110, 125, 140, 160, 180, 200];
 
@@ -47,7 +48,7 @@ export function showGuide(host, hooks) {
       });
     };
     frame.addEventListener('load', onLoad);
-    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>${PREVIEW_CSS} body { font-size: ${s.guideSize}%; } .markdown-body { font-size: 1em; }</style></head><body class="preview-body style-github${hooks.dark() ? ' dark' : ''}"><article class="markdown-body">${DOMPurify.sanitize(markdownToHtml(markdown, { lines: false }))}</article></body></html>`;
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>${PREVIEW_CSS} body { font-size: ${s.guideSize}%; } .markdown-body { font-size: 1em; } .markdown-body img { display: block; max-width: 100%; height: auto; margin: 10px 0 4px; border: 1px solid rgba(127,127,127,.35); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.12); } .markdown-body img + em, .markdown-body p > em:only-child { display: block; color: #6b7280; font-size: .9em; }</style></head><body class="preview-body style-github${hooks.dark() ? ' dark' : ''}"><article class="markdown-body">${withGuidePictures(DOMPurify.sanitize(markdownToHtml(markdown, { lines: false })))}</article></body></html>`;
   };
   host.onclick = (event) => {
     const s = hooks.settings();

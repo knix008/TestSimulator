@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MySourceEditor — 사용 설명서</title>
+<style>
+  :root { color-scheme: light dark; --bg: #ffffff; --text: #1f2328; --muted: #59636e; --accent: #2f63d8; --border: #d0d7de; --code: #f3f5f8; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #16191f; --text: #e6e9ef; --muted: #9aa4b2; --accent: #7aa7ff; --border: #343a46; --code: #222731; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.65 "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; max-width: 1180px; margin: 0 auto; padding: 20px 24px; }
+  main { min-width: 0; max-width: 860px; padding: 8px 0 60px; }
+  nav.toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow: auto; font-size: 14px; padding: 8px 8px 8px 0; border-right: 1px solid var(--border); }
+  nav.toc .toc-title { font-weight: 700; color: var(--muted); font-size: 12px; letter-spacing: .04em; margin: 0 0 8px 10px; }
+  nav.toc ul { list-style: none; margin: 0; padding: 0; }
+  nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); text-decoration: none; border-radius: 0 6px 6px 0; }
+  nav.toc li a:hover { background: var(--code); }
+  nav.toc li a.active { border-left-color: var(--accent); color: var(--accent); font-weight: 600; }
+  nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; padding: 12px; } nav.toc { position: static; max-height: none; border: 1px solid var(--border); border-radius: 10px; } }
+  @media print { nav.toc { display: none; } .layout { display: block; } }
+  h1 { font-size: 1.9em; margin: 0 0 18px; }
+  h2 { font-size: 1.45em; margin: 34px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1.15em; margin: 26px 0 8px; color: var(--accent); }
+  p, li { color: var(--text); }
+  code { padding: 1px 6px; border-radius: 5px; background: var(--code); font-family: Consolas, "D2Coding", monospace; font-size: 0.92em; }
+  table { border-collapse: collapse; margin: 10px 0 18px; }
+  th, td { border: 1px solid var(--border); padding: 5px 12px; text-align: left; }
+  th { background: var(--code); }
+  .step { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
+  .step b { color: var(--accent); }
+  img { display: block; max-width: 100%; height: auto; margin: 10px 0 18px; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+  .step img { margin: 8px 0 2px; }
+  @media print { img { break-inside: avoid; box-shadow: none; } }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body><div class="layout">
+<nav class="toc" aria-label="목차"><p class="toc-title">목차</p><ul><li class="h2"><a href="#1-화면-구성">1. 화면 구성</a></li><li class="h2"><a href="#2-파일-열기와-저장">2. 파일 열기와 저장</a></li><li class="h2"><a href="#3-편집">3. 편집</a></li><li class="h2"><a href="#4-프로젝트와-코드-탐색-source-insight">4. 프로젝트와 코드 탐색 (Source Insight)</a></li><li class="h2"><a href="#5-찾기-바꾸기">5. 찾기·바꾸기</a></li><li class="h2"><a href="#6-서식과-텍스트-도구-ultraedit">6. 서식과 텍스트 도구 (UltraEdit)</a></li><li class="h2"><a href="#7-비교">7. 비교</a></li><li class="h2"><a href="#8-매크로-스크립트-사용자-도구-클립">8. 매크로·스크립트·사용자 도구·클립</a></li><li class="h2"><a href="#9-원격-파일-콘솔-git-사용자-언어-암호화">9. 원격 파일·콘솔·Git·사용자 언어·암호화</a></li><li class="h3"><a href="#원격-파일-ftp-ftps-sftp">원격 파일 (FTP · FTPS · SFTP)</a></li><li class="h3"><a href="#ssh-telnet-콘솔">SSH · Telnet 콘솔</a></li><li class="h3"><a href="#git">Git</a></li><li class="h3"><a href="#사용자-언어-ultraedit-워드-파일">사용자 언어 (UltraEdit 워드 파일)</a></li><li class="h3"><a href="#파일-암호화">파일 암호화</a></li><li class="h3"><a href="#바뀐-줄-표시와-개요-막대">바뀐 줄 표시와 개요 막대</a></li><li class="h3"><a href="#source-insight-프로젝트-가져오기">Source Insight 프로젝트 가져오기</a></li><li class="h2"><a href="#10-설정">10. 설정</a></li><li class="h2"><a href="#11-단축키-요약">11. 단축키 요약</a></li><li class="h2"><a href="#12-웹-브라우저에서">12. 웹 브라우저에서</a></li></ul></nav>
+<main>
+<h1>MySourceEditor — 사용 설명서</h1>
+<p>MySourceEditor는 <b>소스 코드 편집기이자 코드 브라우저</b>입니다. Source Insight의 코드 탐색(심볼 데이터베이스, 정의로 이동, 참조, 호출 관계, 클래스 계층, 컨텍스트 창, 스마트 이름 바꾸기)과 UltraEdit의 편집 기능(열 모드, 여러 커서, 헥사 모드, 파일에서 찾기·바꾸기, 비교, 인코딩·줄 끝 변환, 정렬·대소문자·공백 도구, 매크로, 스크립트, 사용자 도구)을 한 프로그램에 모았습니다. Windows·macOS·Linux 데스크톱 앱(Tauri)과 웹 브라우저에서 같은 화면으로 동작하며, 코드를 읽는 핵심은 Rust로 작성했습니다.</p>
+<h2 id="1-화면-구성">1. 화면 구성</h2>
+<table><thead><tr><th>부분</th><th>하는 일</th></tr></thead><tbody><tr><td>메뉴 막대</td><td>파일·편집·검색·프로젝트·서식·보기·도구·도움말. 오른쪽 단추로 왼쪽·아래·오른쪽 패널을 접고 폅니다.</td></tr><tr><td>툴바</td><td>자주 쓰는 명령과 <b>모든 도구 창</b>의 단추. 창이 좁으면 남는 단추는 » 안으로 들어갑니다.</td></tr><tr><td>왼쪽 패널 (탐색기)</td><td>프로젝트 파일(폴더 나무, 이름 거르기), 즐겨찾기, 내 폴더·드라이브, 열린 문서</td></tr><tr><td>가운데</td><td>문서 탭. 각 탭 위의 <b>문서 막대</b>에 언어·인코딩·줄 끝·들여쓰기와, 커서가 있는 함수 이름이 보입니다.</td></tr><tr><td>오른쪽 패널</td><td><b>심볼 창</b>, <b>관계 창</b>, 책갈피, 클립·템플릿, 파일 정보</td></tr><tr><td>아래 패널</td><td>메시지, <b>검색 결과</b>, <b>컨텍스트 창</b>, 도구 출력, 정보</td></tr><tr><td>상태 표시줄</td><td>줄·열, 선택, 커서 수, 언어, 인코딩, 줄 끝, INS/OVR, 프로젝트. 대부분 클릭하면 바꿀 수 있습니다.</td></tr></tbody></table>
+<p><img alt="화면 구성: 탐색기, 편집기, 심볼 창, 컨텍스트 창" src="images/ko/guide-overview.webp" loading="lazy"></p>
+<p>시작 화면에는 할 일, 최근 파일과 프로젝트, <b>예제 프로젝트</b>, 도구, 움직이는 배경 카드가 있습니다. 카드는 끌어서 옮기고 크기를 바꿀 수 있습니다.</p>
+<p><img alt="시작 화면" src="images/ko/guide-start.webp" loading="lazy"></p>
+<h2 id="2-파일-열기와-저장">2. 파일 열기와 저장</h2>
+<ul>
+<li><b>열기</b>(Ctrl+O)는 여러 파일을 한 번에 엽니다. 파일을 창에 끌어 놓아도 됩니다. 폴더를 끌어 놓으면 프로젝트로 열지 묻습니다.</li>
+<li>열 때 <b>인코딩을 알아냅니다</b>: BOM → BOM 없는 UTF-16 → 올바른 UTF-8 → 설정의 &quot;UTF-8이 아닐 때 읽을 인코딩&quot;(한국어 기본은 EUC-KR). 줄 끝(CRLF·LF·CR)도 알아내 그대로 저장합니다. 섞여 있으면 알려 주고 하나로 맞춥니다.</li>
+<li>텍스트가 아닌 파일은 <b>헥사 보기</b>로 열지 묻습니다. 아주 큰 파일은 열기 전에 확인합니다.</li>
+<li><b>저장</b>(Ctrl+S)은 문서의 인코딩·BOM·줄 끝으로 씁니다. 임시 파일에 쓴 뒤 바꿔 넣으므로 쓰다 실패해도 원래 파일이 남습니다. 설정에서 <code>.bak</code> 백업, 저장할 때 줄 끝 공백 지우기, 마지막 줄 바꿈 넣기를 켤 수 있습니다.</li>
+<li>인코딩에 없는 글자가 있으면 저장 전에 알려 주고 UTF-8로 저장할지 묻습니다.</li>
+<li>다른 프로그램이 파일을 바꾸거나 지우면 창으로 돌아올 때 알려 줍니다(다시 읽기 / 그대로 두기).</li>
+<li><b>다른 인코딩으로 다시 열기</b>(파일 메뉴)는 바이트를 다른 인코딩으로 다시 해석합니다. 글자가 깨져 보일 때 씁니다.</li>
+<li><b>인쇄</b>(Ctrl+P)는 문법 색과 줄 번호를 넣은 페이지를 인쇄 창에서 미리 보고, 프린터를 골라 바로 인쇄하거나 PDF로 저장합니다. <b>HTML로 내보내기</b>는 같은 색으로 HTML 파일을 만듭니다.</li>
+</ul>
+<p><img alt="인쇄 창: 프린터·페이지 설정·미리보기" src="images/ko/guide-print.webp" loading="lazy"></p>
+<h2 id="3-편집">3. 편집</h2>
+<ul>
+<li>약 50개 언어의 <b>문법 색</b>. 언어는 확장자·파일 이름·첫 줄(<code>#!</code>)로 정하고, 문서 막대나 보기 › 언어에서 바꾸면 그 파일에 기억합니다.</li>
+<li><b>심볼 색</b>(Source Insight): 프로젝트에 있는 함수·형식·매크로·상수·필드는 종류별 색으로 보입니다. 보기 › 문법 색 구성에서 Source Insight·UltraEdit·Monokai 등 색 구성을 고릅니다.</li>
+<li><b>여러 커서</b>: Ctrl+D 다음 같은 단어, Ctrl+Shift+L 모두, Ctrl+Alt+↑↓ 위아래에 커서, Alt+Shift+I 선택한 줄마다 커서, Ctrl+Alt+클릭으로 커서 추가.</li>
+<li><b>열(블록) 모드</b>(Alt+C) 또는 Alt+드래그: 사각형으로 고르고 여러 줄을 같은 열에서 고칩니다. 커서가 여러 개일 때 줄 수가 같은 글을 붙이면 줄마다 하나씩 들어갑니다.</li>
+<li>줄 복제(Ctrl+Shift+D), 줄 삭제(Ctrl+Shift+K), 줄 옮기기(Alt+↑↓), 줄 합치기(Ctrl+Shift+J), 줄 주석(Ctrl+/), 블록 주석(Shift+Alt+A), 들여쓰기(Ctrl+] / Ctrl+[), 짝 괄호(Ctrl+B), 접기(Ctrl+Shift+[ ]).</li>
+<li><b>덮어쓰기 모드</b>(Insert), 읽기 전용, 자동 완성(Ctrl+Space; 프로젝트 심볼과 클립 약어), 날짜·시간 넣기(F7), 파일 내용 넣기.</li>
+<li>클립보드 기록에서 붙여넣기(Ctrl+Shift+V), 덧붙여 복사.</li>
+<li><b>창 나누기</b>(Ctrl+\\): 한 문서를 둘로 나눠 봅니다. <b>헥사 모드</b>(Ctrl+Shift+X): 문서를 인코딩한 바이트로 보고 고친 뒤 텍스트로 돌아옵니다.</li>
+</ul>
+<p><img alt="여러 커서로 같은 단어를 한 번에 고치기" src="images/ko/guide-editing.webp" loading="lazy"></p>
+<p><img alt="열 모드와 여러 줄 커서" src="images/ko/guide-column.webp" loading="lazy"></p>
+<p><img alt="창 나누기" src="images/ko/guide-split.webp" loading="lazy"></p>
+<p><img alt="헥사 모드" src="images/ko/guide-hex.webp" loading="lazy"></p>
+<h2 id="4-프로젝트와-코드-탐색-source-insight">4. 프로젝트와 코드 탐색 (Source Insight)</h2>
+<p><b>프로젝트 › 새 프로젝트</b>로 폴더를 고르면 그 아래의 모든 소스 파일을 읽어 심볼 데이터베이스를 만듭니다(데스크톱은 여러 스레드로, 브라우저는 Chrome·Edge의 폴더 열기로). 프로젝트마다 파일 이름(<code>*.c;*.h</code>)과 제외(<code>node_modules;.git</code>)를 정할 수 있고, 저장·편집할 때마다 색인이 갱신됩니다. 탐색기 › 폴더를 오른쪽 클릭해 프로젝트로 열거나 더할 수도 있습니다.</p>
+<ul>
+<li><b>심볼 창</b>(오른쪽): 파일의 함수·클래스·구조체·열거형·매크로·변수…를 위치 순이나 이름 순으로, 종류별로 거릅니다. 커서가 있는 심볼이 표시됩니다.</li>
+<li><b>정의로 이동</b>(F12, Ctrl+클릭), <b>참조</b>(Shift+F12): 주석·문자열을 뺀 코드의 사용처를 파일별로 보여 줍니다. <b>뒤로/앞으로</b>(Alt+← / Alt+→).</li>
+<li><b>관계 창</b>: 호출자(Callers), 피호출(Callees), 참조, 클래스 계층. 노드를 펼치면 다음 단계를 읽습니다. 자물쇠로 고정하면 커서를 따라가지 않습니다.</li>
+<li><b>컨텍스트 창</b>(아래): 커서 아래 심볼의 정의를 파일을 열지 않고 보여 줍니다. 정의가 여럿이면 앞뒤로 넘깁니다.</li>
+<li><b>프로젝트 심볼 찾기</b>(Ctrl+T): 이름 일부나 첫 글자들(gun → getUserName)로 찾습니다. <b>파일의 심볼로 이동</b>(Ctrl+R), <b>프로젝트 파일 열기</b>(Ctrl+Shift+O).</li>
+<li><b>스마트 이름 바꾸기</b>(Ctrl+Shift+R): 프로젝트 코드에서 이름을 모두 바꿉니다. 파일별로 미리 보고 고를 수 있고, 열린 문서는 되돌리기가 됩니다.</li>
+</ul>
+<p><img alt="심볼 창" src="images/ko/guide-symbols.webp" loading="lazy"></p>
+<p><img alt="참조 목록" src="images/ko/guide-references.webp" loading="lazy"></p>
+<p><img alt="관계 창: 호출자 나무" src="images/ko/guide-relations.webp" loading="lazy"></p>
+<p><img alt="관계 창: 클래스 계층과 멤버" src="images/ko/guide-classes.webp" loading="lazy"></p>
+<p><img alt="컨텍스트 창" src="images/ko/guide-context.webp" loading="lazy"></p>
+<p><img alt="프로젝트 심볼 찾기" src="images/ko/guide-browse.webp" loading="lazy"></p>
+<p><img alt="스마트 이름 바꾸기" src="images/ko/guide-rename.webp" loading="lazy"></p>
+<h2 id="5-찾기-바꾸기">5. 찾기·바꾸기</h2>
+<ul>
+<li><b>찾기</b>(Ctrl+F) / <b>바꾸기</b>(Ctrl+H): 대소문자, 단어 단위, 정규식, 선택 영역에서, 끝에서 처음으로. 다음·이전(F3 / Shift+F3), 개수, 모두 표시, <b>모두 목록으로</b>(아래 패널에 줄 목록), <b>모두 선택</b>(찾은 곳마다 커서). 바꿀 내용에 <code>$1</code>, <code>$&amp;</code>, <code>\n</code>, <code>\t</code>를 씁니다.</li>
+<li>Ctrl+F3은 창 없이 커서의 단어를 찾습니다.</li>
+<li><b>파일에서 찾기</b>(Ctrl+Shift+F) / <b>바꾸기</b>(Ctrl+Shift+H): 프로젝트, 폴더(하위 폴더 포함, 데스크톱), 열린 문서에서. 파일 이름과 제외 목록, <code>.bak</code> 백업. 각 파일은 원래 인코딩과 줄 끝으로 다시 써집니다. 결과는 아래 패널에 파일별로 나오고, 클릭하면 그 자리를 엽니다.</li>
+<li><b>이동</b>(Ctrl+G): <code>줄</code>, <code>줄:열</code>, <code>+10</code>, <code>-5</code>.</li>
+<li><b>책갈피</b>: 줄 번호 옆을 클릭하거나 Ctrl+F2, F2 / Shift+F2로 이동, 오른쪽 패널에 모든 문서의 책갈피.</li>
+</ul>
+<p><img alt="찾기 창과 모두 표시" src="images/ko/guide-find.webp" loading="lazy"></p>
+<p><img alt="파일에서 찾기와 결과" src="images/ko/guide-findfiles.webp" loading="lazy"></p>
+<h2 id="6-서식과-텍스트-도구-ultraedit">6. 서식과 텍스트 도구 (UltraEdit)</h2>
+<p>서식 메뉴는 선택 영역(없으면 문서 전체)에 바로 적용되고 한 번의 되돌리기로 돌아갑니다.</p>
+<ul>
+<li><b>대소문자</b>: 대문자(Ctrl+U), 소문자(Ctrl+Shift+U), 단어·문장 첫 글자, 뒤집기, camelCase·PascalCase·snake_case·kebab-case·CONSTANT_CASE</li>
+<li><b>공백</b>: 줄 끝·앞 공백 지우기, 빈 줄 지우기·합치기, 탭 ↔ 공백</li>
+<li><b>줄</b>: 정렬(오름·내림·숫자·자연·길이), 뒤집기, 섞기, 중복 지우기, 줄 번호 붙이기·떼기, 하드 랩</li>
+<li><b>인코딩·이스케이프</b>: Base64, URL, HTML, JSON·C 문자열, 16진수, ROT13, 전각·반각</li>
+<li><b>서식 맞추기</b>: JSON 정렬·한 줄로·키 정렬, XML/HTML 정렬·한 줄로, 괄호 깊이로 다시 들여쓰기, CSV ↔ 탭, 구분자로 열 맞추기</li>
+<li><b>줄 끝</b>: CRLF·LF·CR로 변환, <b>인코딩 변환</b>(저장할 때 적용), BOM</li>
+</ul>
+<p>도구 창: <b>정렬</b>(열 기준, 앞 공백 무시, 중복 제거), <b>열 편집</b>(열에 글자·번호 넣기, 채우기, 지우기), <b>인코딩</b>, <b>단어 세기</b>, <b>문자표</b>, <b>체크섬</b>(CRC-32·MD5·SHA-1·SHA-256·SHA-512).</p>
+<p><img alt="정렬 창" src="images/ko/guide-sort.webp" loading="lazy"></p>
+<p><img alt="열 편집 창" src="images/ko/guide-columns.webp" loading="lazy"></p>
+<p><img alt="인코딩 변환" src="images/ko/guide-encoding.webp" loading="lazy"></p>
+<p><img alt="문자표" src="images/ko/guide-charmap.webp" loading="lazy"></p>
+<h2 id="7-비교">7. 비교</h2>
+<p><b>비교</b>(Ctrl+K)는 두 문서(또는 문서와 파일)를 나란히 놓고 다른 줄과 글자를 표시합니다. 같은 부분을 접을 수 있고, F8 / Shift+F8로 차이를 오가며, 가운데 화살표로 덩어리를 옮긴 뒤 <b>적용</b> 단추로 원래 탭에 넣습니다. 데스크톱에서는 <b>폴더 비교</b>로 두 폴더의 같은·다른·한쪽에만 있는 파일을 보고, 다른 파일을 클릭해 나란히 엽니다.</p>
+<p><img alt="두 문서 비교" src="images/ko/guide-compare.webp" loading="lazy"></p>
+<h2 id="8-매크로-스크립트-사용자-도구-클립">8. 매크로·스크립트·사용자 도구·클립</h2>
+<ul>
+<li><b>매크로</b>: Ctrl+Shift+M으로 기록을 시작·끝내고 Ctrl+Shift+G로 재생합니다. 매크로 창에서 여러 번 또는 문서 끝까지 반복, 저장, 단계를 글(<code>Text &quot;…&quot;</code>, <code>Key Ctrl+Home</code>, <code>Command upper</code>)로 고칠 수 있습니다.</li>
+<li><b>스크립트</b>(Ctrl+Shift+Y): JavaScript로 문서를 다룹니다. <code>editor.text</code>, <code>editor.selection</code>, <code>editor.replaceSelection()</code>, <code>editor.find()</code>, <code>editor.replaceAll()</code>, <code>app.run(명령)</code>, <code>print()</code> 등.</li>
+<li><b>사용자 도구</b>(데스크톱): 컴파일러나 스크립트를 등록해 툴바의 &quot;도구 실행&quot;으로 부릅니다. 인수에 <code>%f</code>(파일), <code>%n</code>(이름), <code>%e</code>(확장자), <code>%p</code>(폴더), <code>%l</code>(줄), <code>%c</code>(열), <code>%s</code>(선택), <code>%w</code>(단어), <code>%r</code>(프로젝트 폴더)를 씁니다. 출력은 아래 패널, 새 문서, 선택 바꾸기, 커서에 넣기 중에서 고릅니다.</li>
+<li><b>클립·템플릿</b>: 자주 쓰는 코드를 이름과 약어로 저장하고, 오른쪽 패널에서 넣거나 자동 완성으로 부릅니다. <code>$SELECTION$</code>, <code>$CURSOR$</code>, <code>$DATE$</code>, <code>$TIME$</code>, <code>$FILE$</code>, <code>$PATH$</code>.</li>
+<li><b>미리보기</b>(Ctrl+Shift+W): HTML과 Markdown을 탭으로 미리 보고, 입력하는 대로 갱신합니다.</li>
+</ul>
+<p><img alt="매크로 창" src="images/ko/guide-macros.webp" loading="lazy"></p>
+<p><img alt="스크립트 창" src="images/ko/guide-script.webp" loading="lazy"></p>
+<p><img alt="사용자 도구 설정" src="images/ko/guide-usertools.webp" loading="lazy"></p>
+<p><img alt="클립·템플릿" src="images/ko/guide-snippets.webp" loading="lazy"></p>
+<p><img alt="Markdown 미리보기" src="images/ko/guide-preview.webp" loading="lazy"></p>
+<h2 id="9-원격-파일-콘솔-git-사용자-언어-암호화">9. 원격 파일·콘솔·Git·사용자 언어·암호화</h2>
+<h3 id="원격-파일-ftp-ftps-sftp">원격 파일 (FTP · FTPS · SFTP)</h3>
+<p><b>원격 파일</b>(Ctrl+Alt+F, 툴바의 구름 단추)은 UltraEdit의 FTP 계정 관리자와 같습니다. 계정마다 이름, 프로토콜(SFTP, FTP, FTPS 명시적 TLS, FTPS 암묵적 990번), 서버·포트, 사용자, 암호 또는 개인 키(ed25519·ECDSA·RSA, 키 암호 포함), 시작 폴더를 저장합니다. 암호는 <b>암호 기억</b>을 켰을 때만 저장하고, 그 밖에는 연결할 때 묻습니다.</p>
+<ul>
+<li><b>연결</b>하면 오른쪽에 서버의 폴더가 나옵니다. 폴더를 누르면 들어가고, <b>상위 폴더</b>·경로 입력·<b>새 폴더</b>·<b>이름 바꾸기</b>·<b>지우기</b>(확인 후)를 씁니다.</li>
+<li>파일을 누르면 문서로 열립니다. 인코딩(EUC-KR, UTF-16 …)과 줄 끝을 알아내고, <b>저장</b>(Ctrl+S)하면 같은 인코딩으로 서버에 다시 씁니다. SFTP는 임시 이름으로 올린 뒤 바꿔 넣어 저장이 끊겨도 원래 파일이 남습니다.</li>
+<li><b>현재 문서를 여기에 올리기</b>(파일 › 원격 › 원격 서버에 저장)는 지금 문서를 그 폴더에 올리고, 그 뒤로는 서버의 파일로 저장합니다.</li>
+<li>처음 연결하는 SSH 서버는 <b>키 지문</b>(SHA256)을 보여 주고 믿을지 묻습니다. 믿으면 기억하고, 나중에 키가 바뀌면 경고하며 연결하지 않습니다. FTPS는 공인 인증서를 확인하고, 자체 서명 서버는 <b>모든 인증서 허용</b>을 켭니다.</li>
+</ul>
+<p><img alt="원격 파일 창: 계정과 서버의 폴더" src="images/ko/guide-remote.webp" loading="lazy"></p>
+<h3 id="ssh-telnet-콘솔">SSH · Telnet 콘솔</h3>
+<p><b>콘솔</b>(Ctrl+Alt+T)은 아래 패널의 <b>콘솔</b> 탭에 터미널을 엽니다. SSH·Telnet 계정, 또는 SFTP 계정(같은 서버의 SSH)에서 <b>콘솔</b>을 누릅니다. 색, 커서 키, Tab, Ctrl+C, 창 크기 변경이 서버에 그대로 전달되고, 여러 세션을 탭으로 오갑니다.</p>
+<p><img alt="아래 패널의 SSH 콘솔" src="images/ko/guide-console.webp" loading="lazy"></p>
+<h3 id="git">Git</h3>
+<p><b>Git</b> 창(툴바)과 도구 › Git 메뉴는 현재 파일이 있는 저장소에서 일합니다(데스크톱, git 프로그램 사용).</p>
+<ul>
+<li><b>상태</b>: 가지(branch)와 앞섬·뒤처짐, 바뀐 파일. 파일마다 <b>스테이지</b>/<b>스테이지 취소</b>, <b>비교</b>, <b>열기</b>. <b>풀</b>·<b>푸시</b>.</li>
+<li><b>HEAD와 비교</b>: 저장소의 판과 지금 문서를 비교 탭에 나란히 놓습니다(파일의 인코딩으로 읽음).</li>
+<li><b>기록</b>: 이 파일의 커밋 목록. 커밋마다 <b>이 판과 비교</b>.</li>
+<li><b>줄별 작성자(Blame)</b>: 줄마다 커밋·작성자·날짜. 저장하지 않은 줄은 &quot;커밋 전&quot;으로 나오고, 줄을 누르면 그 줄로 갑니다.</li>
+<li><b>커밋</b>: 메시지를 쓰고 스테이지한 파일(또는 <b>바뀐 파일 모두</b>)을 커밋합니다.</li>
+</ul>
+<p><img alt="Git 창: 상태와 바뀐 파일" src="images/ko/guide-git.webp" loading="lazy"></p>
+<h3 id="사용자-언어-ultraedit-워드-파일">사용자 언어 (UltraEdit 워드 파일)</h3>
+<p><b>사용자 언어</b> 창(툴바)에서 UltraEdit 워드 파일(.uew)을 <b>가져오기</b>하거나 <b>예제</b>에서 시작해 고칩니다. <code>/L</code> 줄의 주석(<code>Line Comment</code>, <code>Block Comment On/Off</code>), 문자열 문자, 이스케이프, <code>File Extensions</code>, <code>Nocase</code>, <code>/Delimiters</code>, 키워드 묶음 <code>/C1</code>…<code>/C8</code>(<code>**</code> 접두사 포함), <code>/Function String</code>(UltraEdit 정규식 또는 <code>/Regexp Type = Perl</code>, <code>/TGBegin</code> 묶음)을 읽습니다. 저장하면 확장자가 맞는 파일이 그 언어로 열리고, 키워드는 묶음별 색, 함수 문자열은 심볼 창 목록이 됩니다. 보기 › 언어 메뉴에도 나옵니다.</p>
+<p><img alt="사용자 언어 창과 워드 파일로 색을 입힌 문서" src="images/ko/guide-languages.webp" loading="lazy"></p>
+<h3 id="파일-암호화">파일 암호화</h3>
+<p><b>파일 › 암호화 › 파일 암호화</b>는 문서를 암호(두 번 입력)로 AES-256-GCM 암호화해 저장합니다(키는 PBKDF2-SHA-256). 암호화된 파일을 열면 암호를 묻고, 틀리면 다시 묻습니다. 편집한 뒤 저장해도 계속 암호화되고, <b>암호 바꾸기</b>와 <b>파일 암호 해제</b>(평문으로 저장)가 있습니다. 문서의 인코딩 그대로 암호화하므로 풀면 원래 바이트와 같습니다. 암호를 잊으면 열 수 없습니다.</p>
+<p><img alt="파일 암호화: 암호 두 번" src="images/ko/guide-encrypt.webp" loading="lazy"></p>
+<h3 id="바뀐-줄-표시와-개요-막대">바뀐 줄 표시와 개요 막대</h3>
+<p><b>바뀐 줄 표시</b>(보기 › 표시)는 줄 번호 옆에 연 뒤로 고친 줄을 표시합니다. 저장 전은 주황, 저장 후는 초록입니다. <b>개요 막대</b>는 편집기 오른쪽에 파일 전체를 작게 그리고 바뀐 줄·책갈피·찾기 표시와 보이는 부분을 보여 줍니다. 누르거나 끌면 그곳으로 갑니다. <b>저장한 내용과 비교</b>와 <b>백업(.bak)과 비교</b>(도구 › 비교)로 무엇을 바꿨는지 나란히 봅니다.</p>
+<p><img alt="바뀐 줄(주황·초록)과 개요 막대" src="images/ko/guide-changes.webp" loading="lazy"></p>
+<h3 id="source-insight-프로젝트-가져오기">Source Insight 프로젝트 가져오기</h3>
+<p><b>프로젝트 › Source Insight 프로젝트 가져오기</b>는 Source Insight 4의 <code>.siproj</code>(원본 폴더와 파일 목록), Source Insight 3.x의 <code>.PR</code>(저장된 파일 경로), 파일 목록(<code>.txt</code>, 한 줄에 경로 하나)을 읽어 같은 파일로 프로젝트를 만들고 색인합니다. 상대 경로는 프로젝트 파일이 있는 폴더 기준입니다. <b>프로젝트 파일 목록 저장</b>은 지금 프로젝트의 파일 목록을 Source Insight의 &quot;목록에서 추가&quot; 형식으로 씁니다.</p>
+<h2 id="10-설정">10. 설정</h2>
+<p>설정(Ctrl+,)에는 일반, <b>편집기</b>(글꼴·크기·줄 간격, 문법 색, 세로 안내선, Ctrl+클릭 동작, 표시 옵션), 편집(탭 너비·들여쓰기, 괄호 자동 닫기, 자동 완성, 날짜 형식), <b>파일</b>(새 파일 인코딩·줄 끝, 읽기 인코딩, 자동 저장, 백업, 변경 감지), <b>프로젝트·도구</b>(자동 색인, 컨텍스트 창, 프로젝트 필터, 찾기 기본값, 인쇄), 테마, 글꼴, 시작 화면, 배경, 최근 기록, 단축키가 있습니다.</p>
+<p><img alt="설정 창" src="images/ko/guide-settings.webp" loading="lazy"></p>
+<h2 id="11-단축키-요약">11. 단축키 요약</h2>
+<table><thead><tr><th>키</th><th>하는 일</th><th>키</th><th>하는 일</th></tr></thead><tbody><tr><td>F12 / Ctrl+클릭</td><td>정의로 이동</td><td>Shift+F12</td><td>참조</td></tr><tr><td>Alt+← / →</td><td>뒤로 / 앞으로</td><td>Ctrl+T</td><td>프로젝트 심볼</td></tr><tr><td>Ctrl+R</td><td>파일의 심볼</td><td>Ctrl+Shift+O</td><td>프로젝트 파일</td></tr><tr><td>Ctrl+F / Ctrl+H</td><td>찾기 / 바꾸기</td><td>Ctrl+Shift+F / H</td><td>파일에서 찾기 / 바꾸기</td></tr><tr><td>Ctrl+G</td><td>이동</td><td>Ctrl+F2, F2</td><td>책갈피</td></tr><tr><td>Ctrl+D, Ctrl+Shift+L</td><td>다음 / 모든 같은 단어</td><td>Alt+C</td><td>열 모드</td></tr><tr><td>Ctrl+Shift+R</td><td>스마트 이름 바꾸기</td><td>Ctrl+K</td><td>비교</td></tr><tr><td>Ctrl+Shift+M / G</td><td>매크로 기록 / 재생</td><td>Ctrl+Shift+X</td><td>헥사 모드</td></tr><tr><td>Ctrl+Alt+F</td><td>원격 파일 (FTP·SFTP)</td><td>Ctrl+Alt+T</td><td>SSH·Telnet 콘솔</td></tr></tbody></table>
+<p>모든 단축키는 설정 › 단축키에 있습니다.</p>
+<h2 id="12-웹-브라우저에서">12. 웹 브라우저에서</h2>
+<p>웹 판은 같은 화면과 같은 Rust 핵심(WebAssembly)을 씁니다. 파일은 브라우저의 파일 선택이나 끌어 놓기로 열고, Chrome·Edge에서는 같은 파일에 다시 저장합니다. 프로젝트는 폴더 열기로 만들고, 파일에서 찾기는 색인한 파일과 열린 문서에서 합니다. 폴더 탐색·사용자 도구·폴더 비교·원격 파일과 콘솔(브라우저는 FTP·SSH 연결을 열 수 없음)·Git은 데스크톱에서만 됩니다. 원격 계정은 웹에서도 만들어 둘 수 있고, 사용자 언어·파일 암호화·바뀐 줄 표시·개요 막대·Source Insight 프로젝트 가져오기(프로젝트 폴더를 함께 고름)는 웹에서도 됩니다.</p>
+</main></div>
+<script>
+  // the section being read is marked in the contents
+  const links = [...document.querySelectorAll('nav.toc a')];
+  const mark = () => { let current = null; for (const a of links) { const h = document.getElementById(decodeURIComponent(a.hash.slice(1))); if (h && h.getBoundingClientRect().top < 120) current = a; } links.forEach((a) => a.classList.toggle('active', a === current)); };
+  addEventListener('scroll', mark, { passive: true }); mark();
+</script></body>
+</html>

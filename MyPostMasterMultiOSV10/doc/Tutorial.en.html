@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MyPostMaster — Tutorial</title>
+<style>
+  :root { color-scheme: light dark; --bg: #ffffff; --text: #1f2328; --muted: #59636e; --accent: #2f63d8; --border: #d0d7de; --code: #f3f5f8; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #16191f; --text: #e6e9ef; --muted: #9aa4b2; --accent: #7aa7ff; --border: #343a46; --code: #222731; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.65 "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; max-width: 1180px; margin: 0 auto; padding: 20px 24px; }
+  main { min-width: 0; max-width: 860px; padding: 8px 0 60px; }
+  nav.toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow: auto; font-size: 14px; padding: 8px 8px 8px 0; border-right: 1px solid var(--border); }
+  nav.toc .toc-title { font-weight: 700; color: var(--muted); font-size: 12px; letter-spacing: .04em; margin: 0 0 8px 10px; }
+  nav.toc ul { list-style: none; margin: 0; padding: 0; }
+  nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); text-decoration: none; border-radius: 0 6px 6px 0; }
+  nav.toc li a:hover { background: var(--code); }
+  nav.toc li a.active { border-left-color: var(--accent); color: var(--accent); font-weight: 600; }
+  nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; padding: 12px; } nav.toc { position: static; max-height: none; border: 1px solid var(--border); border-radius: 10px; } }
+  @media print { nav.toc { display: none; } .layout { display: block; } }
+  h1 { font-size: 1.9em; margin: 0 0 18px; }
+  h2 { font-size: 1.45em; margin: 34px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1.15em; margin: 26px 0 8px; color: var(--accent); }
+  p, li { color: var(--text); }
+  pre.code { padding: 10px 14px; border-radius: 8px; background: var(--code); overflow: auto; line-height: 1.45; }
+  pre.code code { padding: 0; background: none; font-size: 0.88em; }
+  blockquote { margin: 10px 0; padding: 6px 14px; border-left: 3px solid var(--accent); background: var(--code); border-radius: 0 8px 8px 0; }
+  code { padding: 1px 6px; border-radius: 5px; background: var(--code); font-family: Consolas, "D2Coding", monospace; font-size: 0.92em; }
+  table { border-collapse: collapse; margin: 10px 0 18px; }
+  th, td { border: 1px solid var(--border); padding: 5px 12px; text-align: left; }
+  th { background: var(--code); }
+  .step { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
+  .step b { color: var(--accent); }
+  img { display: block; max-width: 100%; height: auto; margin: 10px 0 18px; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+  .step img { margin: 8px 0 2px; }
+  @media print { img { break-inside: avoid; box-shadow: none; } }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body><div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#0-preparation-the-local-test-server">0. Preparation: the local test server</a></li><li class="h2"><a href="#1-your-first-request">1. Your first request</a></li><li class="h2"><a href="#2-params">2. Params</a></li><li class="h2"><a href="#3-headers">3. Headers</a></li><li class="h2"><a href="#4-sending-a-json-body">4. Sending a JSON body</a></li><li class="h2"><a href="#5-saving-to-a-collection">5. Saving to a collection</a></li><li class="h2"><a href="#6-environments-and-variables">6. Environments and variables</a></li><li class="h2"><a href="#7-a-test-script">7. A test script</a></li><li class="h2"><a href="#8-the-collection-runner">8. The Collection Runner</a></li><li class="h2"><a href="#9-examples-and-a-mock-server">9. Examples and a mock server</a></li><li class="h2"><a href="#10-code-snippets">10. Code snippets</a></li><li class="h2"><a href="#11-websocket">11. WebSocket</a></li><li class="h2"><a href="#12-export">12. Export</a></li><li class="h2"><a href="#next-steps">Next steps</a></li><li class="h2"><a href="#tour">The tour in the program</a></li><li class="h3"><a href="#tour-start">Start page</a></li><li class="h3"><a href="#tour-request">Building a request</a></li><li class="h3"><a href="#tour-response">Reading the response</a></li><li class="h3"><a href="#tour-organize">Collections, environments, history</a></li><li class="h3"><a href="#tour-tools">Code, console, Runner, tools</a></li><li class="h3"><a href="#tour-finish">Theme and settings</a></li></ul></nav>
+<main>
+<h1>MyPostMaster — Tutorial</h1>
+<p>This tutorial walks through the basic way of working with an API in MyPostMaster, from start to end: send a request, add params, headers and a body, save it to a collection, use an environment and variables, write a test script, run the collection with the Runner, start a mock server, generate a code snippet, connect to a WebSocket and export. It takes about 30 minutes.</p>
+<p>Menu, button and tab names are exactly what the program shows. Every feature is described in detail in the <a href="UsersGuide.en.md">User's Guide</a>. The tour that moves the real window inside the program is Help › Tutorial (Shift+F1).</p>
+<h2 id="0-preparation-the-local-test-server">0. Preparation: the local test server</h2>
+<p>So that you can follow along without the internet, the repository has a test server. Open a terminal in the project folder and run it.</p>
+<pre class="code"><code class="lang-bash">npm run setup                 # once
+node test/servers/run.mjs     # the test server (= npm run test:servers)</code></pre>
+<p>The server picks free ports and prints their addresses as one JSON line.</p>
+<pre class="code"><code class="lang-json">{&quot;http&quot;:&quot;http://127.0.0.1:55414&quot;,&quot;ws&quot;:&quot;ws://127.0.0.1:55414/ws&quot;,&quot;graphql&quot;:&quot;http://127.0.0.1:55414/graphql&quot;,&quot;socketio&quot;:&quot;http://127.0.0.1:55420&quot;, ...}</code></pre>
+<p>Wherever this tutorial says <code>http://127.0.0.1:PORT</code>, use the <code>&quot;http&quot;</code> address; for the WebSocket use the <code>&quot;ws&quot;</code> address. Ctrl+C stops the server. Instead of the test server you can use the public server of the sample collections (HTTP echo: <code>https://httpbin.org</code>), which has the same paths <code>/get</code>, <code>/post</code>, <code>/headers</code>.</p>
+<p>Start the app in another terminal.</p>
+<pre class="code"><code class="lang-bash">npm start       # the desktop app
+npm run dev     # or the web build (open it in a browser)</code></pre>
+<p><img alt="The start page" src="images/en/tutorial-start.webp" loading="lazy"></p>
+<p>The start page opens. The Get started card has New request, New collection, New environment and Import; the Sample collections card has the sample collections (HTTP echo, JSONPlaceholder, GraphQL, real-time protocols).</p>
+<h2 id="1-your-first-request">1. Your first request</h2>
+<ol>
+<li>Press <b>New request</b> (Ctrl+T) on the Get started card or the toolbar.</li>
+<li>Check that the method is GET and type <code>http://127.0.0.1:PORT/get?hello=world</code> into the URL.</li>
+<li>Press <b>Send</b> (Ctrl+Enter).</li>
+</ol>
+<p><img alt="The first request and its response" src="images/en/tutorial-first-request.webp" loading="lazy"></p>
+<p>The response below shows the status <b>200 OK</b>, the time and the size, with the body laid out. The server echoes the request, so <code>args</code> holds <code>hello: world</code>. Try the Raw and Preview modes of the body and the Headers, Cookies and Timeline parts. The Timeline has the time of every phase from the DNS lookup to the download and the request as sent.</p>
+<h2 id="2-params">2. Params</h2>
+<ol>
+<li>Open the <b>Params</b> part under the URL.</li>
+<li>The Query params table already has <code>hello = world</code>. Type the key <code>page</code> and the value <code>2</code> into the empty row: the URL becomes <code>...?hello=world&amp;page=2</code>.</li>
+<li>Edit the URL instead and the table follows. Untick a row to leave that param out.</li>
+<li>Press Send again.</li>
+</ol>
+<p><img alt="The Query params table" src="images/en/tutorial-params.webp" loading="lazy"></p>
+<p>Segments starting with a colon, like <code>/:id</code>, get a Path variables table. Bulk edit changes everything at once as <code>key:value</code> lines.</p>
+<h2 id="3-headers">3. Headers</h2>
+<ol>
+<li>Change the URL to <code>http://127.0.0.1:PORT/headers</code>.</li>
+<li>In the <b>Headers</b> part type the key <code>X-Tutorial</code> and the value <code>MyPostMaster</code>. Typing a key suggests common header names.</li>
+<li>Send: the server returns the headers it received, <code>x-tutorial</code> among them.</li>
+</ol>
+<p><img alt="The Headers part" src="images/en/tutorial-headers.webp" loading="lazy"></p>
+<p>Show auto-generated headers lists the headers the app adds (User-Agent, Accept, X-Request-Token …); untick one to leave it out.</p>
+<h2 id="4-sending-a-json-body">4. Sending a JSON body</h2>
+<ol>
+<li>Change the method to <b>POST</b> and the URL to <code>http://127.0.0.1:PORT/post</code>.</li>
+<li>In the <b>Body</b> part choose <b>raw</b> and keep the format at <b>JSON</b> on the right.</li>
+<li>Write the body below. Beautify fixes the indentation.</li>
+</ol>
+<pre class="code"><code class="lang-json">{
+  &quot;name&quot;: &quot;MyPostMaster&quot;,
+  &quot;id&quot;: 1
+}</code></pre>
+<ol start="4">
+<li>Send: the <code>json</code> field of the response returns the body you sent.</li>
+</ol>
+<p><img alt="A raw JSON body" src="images/en/tutorial-body.webp" loading="lazy"></p>
+<p>Raw JSON adds <code>Content-Type: application/json</code> on its own. form-data sends files, x-www-form-urlencoded sends a form and binary sends a file byte for byte.</p>
+<h2 id="5-saving-to-a-collection">5. Saving to a collection</h2>
+<p>To use a request again, save it in a collection.</p>
+<ol>
+<li>Make a collection with <b>New collection</b> (Ctrl+Shift+N) on the toolbar and name it <code>Local test server</code>.</li>
+<li>In the tab of the GET <code>http://127.0.0.1:PORT/get?hello=world</code> request, press <b>Save</b> (Ctrl+S).</li>
+<li>Choose the Request name (e.g. <code>Hello</code>) and Save to (the collection you just made) and confirm. Choosing + New collection under Save to makes one on the spot.</li>
+</ol>
+<p><img alt="The Save request window" src="images/en/tutorial-save.webp" loading="lazy"></p>
+<ol start="4">
+<li>The request appears in the collection in the sidebar on the left. A click on the collection name opens the collection tab.</li>
+</ol>
+<p><img alt="The collection tab and the sidebar" src="images/en/tutorial-collection.webp" loading="lazy"></p>
+<p>The Overview of a collection holds a Markdown description; its Authorization, Scripts and Variables parts apply to every request inside. Right-click in the sidebar for Add folder, Rename, Duplicate and Delete, and drag and drop to reorder. The picture shows the collection with a few more requests and a folder (Response formats). An edited saved request shows Edited on its tab; Ctrl+S saves it again.</p>
+<h2 id="6-environments-and-variables">6. Environments and variables</h2>
+<p>Replace the server address by a variable so you do not type it into every request.</p>
+<ol>
+<li>Choose ▾ of New request on the toolbar › <b>New environment</b> (or New environment on the Get started card) and name it <code>Local</code>.</li>
+<li>In the environment tab, give the variable <code>base</code> the Initial value (shared) <code>http://127.0.0.1:PORT</code>. Add a variable <code>token</code> and set its type to <b>secret</b>: its value is masked.</li>
+<li>Choose <code>Local</code> in the Active environment picker at the right of the tab strip.</li>
+</ol>
+<p><img alt="An environment tab: initial and current values" src="images/en/tutorial-environment.webp" loading="lazy"></p>
+<p>The Initial value (shared) is exported; the Current value (local) is used on this computer only. Scripts change current values.</p>
+<ol start="4">
+<li>Change the URL of the saved request to <code>{{base}}/get?page={{page}}&amp;size=10</code>. Typing <code>{{</code> lists the variables; defined variables are green and unknown ones red.</li>
+<li>Keep <code>page</code> as a collection variable: collection tab › Variables, <code>page = 1</code>. Variables resolve local → data → environment → collection → global.</li>
+<li>Send: the variables are replaced by their values.</li>
+</ol>
+<p><img alt="A request using variables" src="images/en/tutorial-variables.webp" loading="lazy"></p>
+<p>Hover a variable to see its value and scope; the Variables tab of the right panel shows every variable at once.</p>
+<h2 id="7-a-test-script">7. A test script</h2>
+<ol>
+<li>Save a GET request for <code>{{base}}/json</code> in the collection (e.g. <code>Get JSON</code>).</li>
+<li>In the <b>Scripts</b> part choose <b>Post-response (Tests)</b>.</li>
+<li>Click Status code is 200 in the Snippets on the right, or write it yourself.</li>
+</ol>
+<pre class="code"><code class="lang-javascript">pm.test(&quot;Status code is 200&quot;, function () {
+    pm.response.to.have.status(200);
+});
+pm.test(&quot;Body is JSON&quot;, function () {
+    pm.response.to.be.json;
+});
+pm.test(&quot;Response time below 500 ms&quot;, function () {
+    pm.expect(pm.response.responseTime).to.be.below(500);
+});</code></pre>
+<p><img alt="The Post-response script" src="images/en/tutorial-test.webp" loading="lazy"></p>
+<ol start="4">
+<li>Send and open the <b>Test Results</b> part of the response. Filter by Passed, Failed and Skipped; the Tests tab of the bottom panel shows the same results.</li>
+</ol>
+<p><img alt="Test Results" src="images/en/tutorial-test-results.webp" loading="lazy"></p>
+<p>To hand a value to the next request, store it in the Post-response script — <code>pm.environment.set(&quot;id&quot;, pm.response.json().id);</code> — and use <code>{{id}}</code> in the next request. A Pre-request script runs just before sending, e.g. to add headers or a signature.</p>
+<h2 id="8-the-collection-runner">8. The Collection Runner</h2>
+<p>Run every request and test of the collection at once.</p>
+<ol>
+<li>Right-click the collection in the sidebar and choose <b>Run collection</b> (or Ctrl+R, or the toolbar).</li>
+<li>On the left of the Collection Runner tab set the Environment (<code>Local</code>), the Iterations and the Delay, and pick the requests in the Run order.</li>
+<li>Press <b>Run &quot;Local test server&quot;</b>.</li>
+</ol>
+<p><img alt="Collection Runner results" src="images/en/tutorial-runner.webp" loading="lazy"></p>
+<p>The results list every request per iteration with its status, time and tests. A click on a row unfolds the request and response; Export results saves them. With a CSV or JSON Data file the run repeats once per row and the columns are used as <code>{{column}}</code>. Performance test on the toolbar puts load on the same requests with virtual users.</p>
+<h2 id="9-examples-and-a-mock-server">9. Examples and a mock server</h2>
+<p>A mock server answers with saved examples, so a front end can be built before the real server exists.</p>
+<ol>
+<li>Send the <code>Get JSON</code> request, then choose More › <b>Save as example</b> on the response and name it (e.g. <code>Success example</code>). The Examples button of the request counts it, and the example tab edits its status, headers and body.</li>
+</ol>
+<p><img alt="A saved example" src="images/en/tutorial-example.webp" loading="lazy"></p>
+<ol start="2">
+<li>Right-click the collection in the sidebar and choose <b>Mock this collection</b> (or New mock server on the toolbar).</li>
+<li>Choose the collection, keep the port at 0 (any) and press <b>Start</b>. The running address appears. With Save the address as the collection variable <code>{{mockUrl}}</code>, requests can use <code>{{mockUrl}}</code>.</li>
+</ol>
+<p><img alt="The mock server" src="images/en/tutorial-mock.webp" loading="lazy"></p>
+<ol start="4">
+<li>In a new request, send <code>&lt;mock address&gt;/json</code>: the saved example comes back. Unknown paths answer 404. The Calls list of the mock server tab shows the requests that came in.</li>
+</ol>
+<p><img alt="A request to the mock server" src="images/en/tutorial-mock-request.webp" loading="lazy"></p>
+<p>In the desktop app a mock server answers on a real local port, so browsers and other programs can call it. In the web build it answers inside the app only.</p>
+<h2 id="10-code-snippets">10. Code snippets</h2>
+<ol>
+<li>Open a request with a body, such as <code>Send JSON</code>.</li>
+<li>Open the <b>Code</b> tab of the right panel (the Code snippet button of the request, Ctrl+Alt+K).</li>
+<li>Choose the language: cURL, JavaScript (Fetch), Python (Requests), Go, Java (OkHttp) …. Resolve variables replaces <code>{{base}}</code> by the real address.</li>
+</ol>
+<p><img alt="The code snippet (cURL)" src="images/en/tutorial-code.webp" loading="lazy"></p>
+<p>Copy takes the code; Open in a window opens the Code snippet window. Request › Copy as cURL copies to the clipboard in one go.</p>
+<h2 id="11-websocket">11. WebSocket</h2>
+<ol>
+<li>Choose ▾ of New request on the toolbar › <b>WebSocket</b>.</li>
+<li>Type the test server's <code>&quot;ws&quot;</code> address (<code>ws://127.0.0.1:PORT/ws</code>) and press <b>Connect</b>. The state changes to Connected.</li>
+<li>Type <code>hello MyPostMaster</code> in the Message part and press <b>Send</b>. The test server sends it back, so the sent (↑) and received (↓) messages pile up in the list.</li>
+<li>Switch the kind to JSON and send <code>{&quot;type&quot;:&quot;ping&quot;,&quot;n&quot;:1}</code> too. Save message keeps messages you use often under Saved messages.</li>
+<li><b>Disconnect</b> closes the connection.</li>
+</ol>
+<p><img alt="WebSocket messages" src="images/en/tutorial-websocket.webp" loading="lazy"></p>
+<p>Socket.IO, Server-Sent Events (<code>http://127.0.0.1:PORT/sse</code>), MQTT, gRPC and GraphQL requests work the same way; see the real-time protocol chapters of the User's Guide.</p>
+<h2 id="12-export">12. Export</h2>
+<ol>
+<li>Press <b>Export…</b> on the toolbar.</li>
+<li>Under Export choose the collection <code>Local test server</code> and under Format collection v2.1 (OpenAPI 3.0 and 3.1, a cURL shell script and HAR work too).</li>
+<li>Press <b>Save to file</b> or <b>Copy to clipboard</b>.</li>
+</ol>
+<p><img alt="The Export window" src="images/en/tutorial-export.webp" loading="lazy"></p>
+<p>Environments are exported from the same window in the environment file format. Only initial values go out unless Export current values is on. All data (dump) exports every collection, environment and the globals in one file. Exported files are read back with Import… (Ctrl+O) in another MyPostMaster or any tool that reads the format.</p>
+<h2 id="next-steps">Next steps</h2>
+<ul>
+<li>Try Bearer, Basic and OAuth 2.0 (Get New Access Token) in the Authorization part. The test server has <code>/bearer</code>, <code>/basic-auth/:u/:p</code> and an OAuth 2.0 token endpoint (<code>/oauth2/token</code>, client / secret).</li>
+<li>Run a collection on a schedule with a monitor, chain requests with conditions in a flow, and generate a collection from an API definition (OpenAPI).</li>
+<li>The keyboard shortcuts chapter of the User's Guide makes you faster.</li>
+</ul>
+<h2 id="tour">The tour in the program</h2>
+<p class="muted">The steps the tour shows in the program (Help › Tutorial, Shift+F1).</p>
+<h3 id="tour-start">Start page</h3>
+<div class="step"><b>1. MyPostMaster</b><p>A tool to build, send and test APIs: send HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, organize them in collections and environments, test them with scripts and run them all with the Runner. This tour moves the real window and sends nothing.</p><img src="images/en/tour-welcome.webp" alt="MyPostMaster" loading="lazy"></div>
+<div class="step"><b>2. Get started</b><p>Start a new request, a GraphQL, WebSocket, gRPC or MQTT request, a new collection, a new environment or an import right here. File › Start page brings this page back at any time.</p><img src="images/en/tour-actions.webp" alt="Get started" loading="lazy"></div>
+<div class="step"><b>3. Sample collections</b><p>HTTP echo, JSONPlaceholder (CRUD with chained variables), GraphQL, the real-time protocols, test scripts, CSV data and performance tests. A click adds one to the collections on the left. They use public test services and need the internet.</p><img src="images/en/tour-samples.webp" alt="Sample collections" loading="lazy"></div>
+<div class="step"><b>4. Tools</b><p>The Collection Runner, performance tests, environments, cookies, the vault, certificates, proxy, request capture, mock servers, monitors and utilities such as JWT, encoder and hash. Every tool is on the toolbar too.</p><img src="images/en/tour-toolsCard.webp" alt="Tools" loading="lazy"></div>
+<h3 id="tour-request">Building a request</h3>
+<div class="step"><b>5. New request</b><p>New request (Ctrl+T) on the toolbar opens an HTTP request tab. Its ▾ offers a GraphQL request, WebSocket, Socket.IO, Server-Sent Events, MQTT, gRPC and a new collection, environment, workspace, API, mock server, monitor or flow.</p><img src="images/en/tour-newRequest.webp" alt="New request" loading="lazy"></div>
+<div class="step"><b>6. Method and URL</b><p>Pick the method on the left (GET … PROPFIND, or Custom…) and type the URL. {{variables}} are green when defined and red when not; typing {{ lists them. Pasting a cURL command turns it into the whole request.</p><img src="images/en/tour-urlBar.webp" alt="Method and URL" loading="lazy"></div>
+<div class="step"><b>7. Params</b><p>The Query params table and the URL stay in sync: change one and the other follows. Segments like :id appear under Path variables. Tick a row on or off, or use Bulk edit for key:value lines.</p><img src="images/en/tour-params.webp" alt="Params" loading="lazy"></div>
+<div class="step"><b>8. Headers</b><p>The headers to send; typing a key suggests common names. Show auto-generated headers lists what the app adds (User-Agent, Accept, X-Request-Token …); untick one to leave it out.</p><img src="images/en/tour-headers.webp" alt="Headers" loading="lazy"></div>
+<div class="step"><b>9. Body</b><p>Choose none, form-data (text and files), x-www-form-urlencoded, raw (JSON, XML, HTML, JavaScript, text), binary or GraphQL. Beautify lays out JSON and XML.</p><img src="images/en/tour-body.webp" alt="Body" loading="lazy"></div>
+<div class="step"><b>10. Authorization</b><p>Inherit auth from parent, No Auth, API Key, Bearer, JWT, Basic, Digest, OAuth 1.0, OAuth 2.0, Hawk, AWS Signature, NTLM, Akamai EdgeGrid and ASAP. For OAuth 2.0, Get New Access Token runs the authorization flow.</p><img src="images/en/tour-auth.webp" alt="Authorization" loading="lazy"></div>
+<div class="step"><b>11. Scripts</b><p>The Pre-request script sets variables and headers; the Post-response (Tests) script checks the response with pm.test. A click on a snippet on the right inserts its code. This request has two tests.</p><img src="images/en/tour-scripts.webp" alt="Scripts" loading="lazy"></div>
+<div class="step"><b>12. Send</b><p>Send (Ctrl+Enter) sends the request. Its ▾ has Send and download, Code snippet and Copy as cURL. While it is on its way, Cancel stops it. Save (Ctrl+S) puts the request into a collection.</p><img src="images/en/tour-send.webp" alt="Send" loading="lazy"></div>
+<h3 id="tour-response">Reading the response</h3>
+<div class="step"><b>13. Response</b><p>Status, time and size are at the top; the body shows as Pretty, Raw, Preview or Visualize. Filter it with JSONPath (e.g. $.json.name) or XPath, search, copy or save it to a file. The tour shows an example response.</p><img src="images/en/tour-response.webp" alt="Response" loading="lazy"></div>
+<div class="step"><b>14. Test Results</b><p>The pm.test results, filtered by Passed, Failed and Skipped. The Tests tab of the bottom panel shows them too.</p><img src="images/en/tour-testResults.webp" alt="Test Results" loading="lazy"></div>
+<div class="step"><b>15. Timeline</b><p>DNS lookup, TCP handshake, SSL handshake, waiting (TTFB) and download times, the redirects, the request as sent, the response headers and the TLS certificate.</p><img src="images/en/tour-timeline.webp" alt="Timeline" loading="lazy"></div>
+<h3 id="tour-organize">Collections, environments, history</h3>
+<div class="step"><b>16. Collections</b><p>Requests are saved in collections and folders. Drag them around; right-click for Add request, Add folder, Rename, Duplicate, Delete, Run collection or Mock this collection. A click on a collection opens its Overview, Authorization, Scripts, Variables and Runs.</p><img src="images/en/tour-collections.webp" alt="Collections" loading="lazy"></div>
+<div class="step"><b>17. Save</b><p>Save (Ctrl+S) asks for the request name and where to save it (a collection or folder, or + New collection). An edited saved request shows Edited on its tab.</p><img src="images/en/tour-save.webp" alt="Save" loading="lazy"></div>
+<div class="step"><b>18. Environments</b><p>An environment gives the same variables other values (dev, prod …). The Initial value (shared) is exported; the Current value (local) is used on this computer only. Secret variables are masked. Globals open here too.</p><img src="images/en/tour-environments.webp" alt="Environments" loading="lazy"></div>
+<div class="step"><b>19. Active environment</b><p>Choose the active environment at the right of the tab strip. Variables resolve local → data → environment → collection → global. The eye button is the Environment quick look.</p><img src="images/en/tour-envPicker.webp" alt="Active environment" loading="lazy"></div>
+<div class="step"><b>20. History</b><p>Every sent request is kept here by day. A click reopens it with its response; Save to a collection… puts it into a collection. Clear history is in the File menu.</p><img src="images/en/tour-history.webp" alt="History" loading="lazy"></div>
+<h3 id="tour-tools">Code, console, Runner, tools</h3>
+<div class="step"><b>21. Code snippet</b><p>The Code tab of the right panel shows the request as cURL, fetch, Axios, Python, Go, Java, C#, PHP, Ruby, Rust, Swift, Kotlin, PowerShell … 34 variants, with Resolve variables, Snippet options and Open in a window.</p><img src="images/en/tour-code.webp" alt="Code snippet" loading="lazy"></div>
+<div class="step"><b>22. Console</b><p>Every request is logged with its request and response headers and bodies, next to console.log of scripts. Filter by Log, Info, Warning and Error, and search. Messages, Tests and Info are tabs of the bottom panel too.</p><img src="images/en/tour-console.webp" alt="Console" loading="lazy"></div>
+<div class="step"><b>23. Collection Runner</b><p>Run collection (Ctrl+R) sends a collection or folder in order. Set the Iterations, the Delay, a Data file (CSV / JSON) and the Environment, and change the Run order. Results come by iteration; Export results saves them.</p><img src="images/en/tour-runner.webp" alt="Collection Runner" loading="lazy"></div>
+<div class="step"><b>24. Tools on the toolbar</b><p>Every tool is a toolbar button: import and export, send, the Runner, performance tests, code, environments, globals, cookies, vault, certificates, proxy, tokens, the console, documentation, capture, mock servers, monitors, APIs, flows, JWT, encoder, hash, timestamp, JSONPath, compare, dynamic variables and workspaces.</p><img src="images/en/tour-toolbar.webp" alt="Tools on the toolbar" loading="lazy"></div>
+<div class="step"><b>25. Manage environments</b><p>Tool windows open on their own. Manage environments creates, duplicates, colours, exports and activates environments.</p><img src="images/en/tour-envWindow.webp" alt="Manage environments" loading="lazy"></div>
+<div class="step"><b>26. Mock servers</b><p>A mock server answers with the examples saved on a collection's requests: on a real local port in the desktop app, inside the app on the web. Monitors, APIs, flows and captures are in the sidebar too.</p><img src="images/en/tour-mocks.webp" alt="Mock servers" loading="lazy"></div>
+<h3 id="tour-finish">Theme and settings</h3>
+<div class="step"><b>27. Theme</b><p>The palette button picks a random theme; its ▾ opens the dark and light themes and your own.</p><img src="images/en/tour-theme.webp" alt="Theme" loading="lazy"></div>
+<div class="step"><b>28. English · 한국어</b><p>The flag button (Ctrl+Alt+L) switches the interface between English and Korean.</p><img src="images/en/tour-language.webp" alt="English · 한국어" loading="lazy"></div>
+<div class="step"><b>29. Settings</b><p>Settings (Ctrl+,) has the tabs General, Requests, Editor, Network, Data, Theme, Font, Start page, Background and Shortcuts. Each request can override the Requests values on its own Settings part.</p><img src="images/en/tour-settings.webp" alt="Settings" loading="lazy"></div>
+<div class="step"><b>30. Done</b><p>See the tour again with the button at the right of the toolbar or Help › Tutorial (Shift+F1). The Help menu also has the User's guide and the Tutorial document.</p><img src="images/en/tour-finish.webp" alt="Done" loading="lazy"></div>
+
+</main></div>
+<script>
+  // the section being read is marked in the contents
+  const links = [...document.querySelectorAll('nav.toc a')];
+  const mark = () => { let current = null; for (const a of links) { const h = document.getElementById(decodeURIComponent(a.hash.slice(1))); if (h && h.getBoundingClientRect().top < 120) current = a; } links.forEach((a) => a.classList.toggle('active', a === current)); };
+  addEventListener('scroll', mark, { passive: true }); mark();
+</script></body>
+</html>

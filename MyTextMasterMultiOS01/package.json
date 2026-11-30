@@ -21,7 +21,10 @@
     "build:webapp": "node scripts/build.mjs web",
     "build:all": "node scripts/build.mjs all",
     "build:icons": "node scripts/render-icons.mjs",
-    "samples": "node scripts/make-samples.mjs"
+    "samples": "node scripts/make-samples.mjs",
+    "doc:images": "node scripts/make-doc-images.mjs",
+    "clean": "node scripts/clean.mjs",
+    "clean:all": "node scripts/clean.mjs --all"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.6",

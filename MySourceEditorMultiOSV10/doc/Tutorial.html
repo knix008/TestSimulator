@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MySourceEditor — 따라하기</title>
+<style>
+  :root { color-scheme: light dark; --bg: #ffffff; --text: #1f2328; --muted: #59636e; --accent: #2f63d8; --border: #d0d7de; --code: #f3f5f8; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #16191f; --text: #e6e9ef; --muted: #9aa4b2; --accent: #7aa7ff; --border: #343a46; --code: #222731; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.65 "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; max-width: 1180px; margin: 0 auto; padding: 20px 24px; }
+  main { min-width: 0; max-width: 860px; padding: 8px 0 60px; }
+  nav.toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow: auto; font-size: 14px; padding: 8px 8px 8px 0; border-right: 1px solid var(--border); }
+  nav.toc .toc-title { font-weight: 700; color: var(--muted); font-size: 12px; letter-spacing: .04em; margin: 0 0 8px 10px; }
+  nav.toc ul { list-style: none; margin: 0; padding: 0; }
+  nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); text-decoration: none; border-radius: 0 6px 6px 0; }
+  nav.toc li a:hover { background: var(--code); }
+  nav.toc li a.active { border-left-color: var(--accent); color: var(--accent); font-weight: 600; }
+  nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; padding: 12px; } nav.toc { position: static; max-height: none; border: 1px solid var(--border); border-radius: 10px; } }
+  @media print { nav.toc { display: none; } .layout { display: block; } }
+  h1 { font-size: 1.9em; margin: 0 0 18px; }
+  h2 { font-size: 1.45em; margin: 34px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1.15em; margin: 26px 0 8px; color: var(--accent); }
+  p, li { color: var(--text); }
+  code { padding: 1px 6px; border-radius: 5px; background: var(--code); font-family: Consolas, "D2Coding", monospace; font-size: 0.92em; }
+  table { border-collapse: collapse; margin: 10px 0 18px; }
+  th, td { border: 1px solid var(--border); padding: 5px 12px; text-align: left; }
+  th { background: var(--code); }
+  .step { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
+  .step b { color: var(--accent); }
+  img { display: block; max-width: 100%; height: auto; margin: 10px 0 18px; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+  .step img { margin: 8px 0 2px; }
+  @media print { img { break-inside: avoid; box-shadow: none; } }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body><div class="layout">
+<nav class="toc" aria-label="목차"><p class="toc-title">목차</p><ul><li class="h2"><a href="#start">시작</a></li><li class="h3"><a href="#step-welcome">1. MySourceEditor</a></li><li class="h3"><a href="#step-actions">2. 할 일</a></li><li class="h3"><a href="#step-samples">3. 예제 프로젝트</a></li><li class="h3"><a href="#step-toolsCard">4. 도구</a></li><li class="h2"><a href="#editor">편집기</a></li><li class="h3"><a href="#step-editor">5. 편집기</a></li><li class="h3"><a href="#step-docbar">6. 문서 막대</a></li><li class="h3"><a href="#step-column">7. 열(블록) 모드</a></li><li class="h3"><a href="#step-carets">8. 여러 커서</a></li><li class="h3"><a href="#step-explorer">9. 탐색기</a></li><li class="h2"><a href="#browse">코드 탐색</a></li><li class="h3"><a href="#step-symbols">10. 심볼 창</a></li><li class="h3"><a href="#step-jump">11. 정의로 이동</a></li><li class="h3"><a href="#step-references">12. 참조</a></li><li class="h3"><a href="#step-relations">13. 관계 창</a></li><li class="h3"><a href="#step-classTree">14. 클래스 계층</a></li><li class="h3"><a href="#step-context">15. 컨텍스트 창</a></li><li class="h3"><a href="#step-symbolBrowse">16. 프로젝트 심볼 찾기</a></li><li class="h2"><a href="#search">찾기·바꾸기</a></li><li class="h3"><a href="#step-find">17. 찾기·바꾸기</a></li><li class="h3"><a href="#step-findFiles">18. 파일에서 찾기</a></li><li class="h3"><a href="#step-rename">19. 스마트 이름 바꾸기</a></li><li class="h2"><a href="#tools">도구</a></li><li class="h3"><a href="#step-sort">20. 정렬</a></li><li class="h3"><a href="#step-encoding">21. 인코딩</a></li><li class="h3"><a href="#step-compare">22. 비교</a></li><li class="h3"><a href="#step-macros">23. 매크로</a></li><li class="h3"><a href="#step-hex">24. 헥사 모드</a></li><li class="h3"><a href="#step-remote">25. 원격 파일·콘솔</a></li><li class="h3"><a href="#step-userLang">26. 사용자 언어</a></li><li class="h3"><a href="#step-overview">27. 개요 막대·바뀐 줄</a></li><li class="h2"><a href="#finish">마무리</a></li><li class="h3"><a href="#step-status">28. 상태 표시줄</a></li><li class="h3"><a href="#step-theme">29. 테마</a></li><li class="h3"><a href="#step-settings">30. 설정</a></li><li class="h3"><a href="#step-finish">31. 끝</a></li></ul></nav>
+<main>
+<h1>MySourceEditor — 따라하기</h1>
+<p class="muted">프로그램 안의 따라하기(도움말 › 튜토리얼, Shift+F1)와 같은 단계입니다.</p>
+<h2 id="start">시작</h2>
+<div class="step"><h3 id="step-welcome">1. MySourceEditor</h3><p>소스 코드 편집기이자 코드 브라우저입니다. 예제 프로젝트로 주요 기능을 차례로 봅니다.</p><img src="images/ko/tutorial-welcome.webp" alt="MySourceEditor" loading="lazy"></div>
+<div class="step"><h3 id="step-actions">2. 할 일</h3><p>파일 열기, 새 파일, 폴더를 프로젝트로 열기, 파일에서 찾기, 비교가 여기 있습니다.</p><img src="images/ko/tutorial-actions.webp" alt="할 일" loading="lazy"></div>
+<div class="step"><h3 id="step-samples">3. 예제 프로젝트</h3><p>C·C++·Java·Python·Go·Rust 등 예제입니다. 하나를 열면 모두 한 프로젝트로 색인됩니다.</p><img src="images/ko/tutorial-samples.webp" alt="예제 프로젝트" loading="lazy"></div>
+<div class="step"><h3 id="step-toolsCard">4. 도구</h3><p>심볼 찾기, 정렬, 열 편집, 인코딩, 매크로, 스크립트 같은 도구입니다. 툴바에도 있습니다.</p><img src="images/ko/tutorial-toolsCard.webp" alt="도구" loading="lazy"></div>
+<h2 id="editor">편집기</h2>
+<div class="step"><h3 id="step-editor">5. 편집기</h3><p>문법 색과 함께 함수·형식·매크로 같은 심볼이 종류별 색으로 보입니다(Source Insight). 왼쪽 칸은 줄 번호·책갈피·접기입니다.</p><img src="images/ko/tutorial-editor.webp" alt="편집기" loading="lazy"></div>
+<div class="step"><h3 id="step-docbar">6. 문서 막대</h3><p>언어, 인코딩, 줄 끝, 들여쓰기를 보여 주고 바꿉니다. 오른쪽에는 커서가 있는 함수가 나옵니다.</p><img src="images/ko/tutorial-docbar.webp" alt="문서 막대" loading="lazy"></div>
+<div class="step"><h3 id="step-column">7. 열(블록) 모드</h3><p>Alt+C로 켜면 끌어서 사각형으로 고르고, 한 번에 여러 줄을 같은 열에서 고칩니다. Alt+드래그도 같습니다.</p><img src="images/ko/tutorial-column.webp" alt="열(블록) 모드" loading="lazy"></div>
+<div class="step"><h3 id="step-carets">8. 여러 커서</h3><p>Ctrl+D는 다음 같은 단어, Ctrl+Shift+L은 모두를 고릅니다. Ctrl+Alt+↑↓는 위아래에 커서를 더합니다.</p><img src="images/ko/tutorial-carets.webp" alt="여러 커서" loading="lazy"></div>
+<div class="step"><h3 id="step-explorer">9. 탐색기</h3><p>프로젝트 파일, 즐겨찾기, 폴더, 열린 문서입니다. 폴더를 오른쪽 클릭해 프로젝트로 열 수 있습니다.</p><img src="images/ko/tutorial-explorer.webp" alt="탐색기" loading="lazy"></div>
+<h2 id="browse">코드 탐색</h2>
+<div class="step"><h3 id="step-symbols">10. 심볼 창</h3><p>파일의 모든 심볼을 위치나 이름 순으로, 종류별로 거릅니다. 클릭하면 그곳으로 갑니다.</p><img src="images/ko/tutorial-symbols.webp" alt="심볼 창" loading="lazy"></div>
+<div class="step"><h3 id="step-jump">11. 정의로 이동</h3><p>F12나 Ctrl+클릭으로 정의가 있는 파일·줄로 갑니다. Alt+←로 돌아옵니다.</p><img src="images/ko/tutorial-jump.webp" alt="정의로 이동" loading="lazy"></div>
+<div class="step"><h3 id="step-references">12. 참조</h3><p>Shift+F12는 프로젝트에서 이 이름이 쓰인 곳(주석·문자열 빼고)을 모두 보여 줍니다.</p><img src="images/ko/tutorial-references.webp" alt="참조" loading="lazy"></div>
+<div class="step"><h3 id="step-relations">13. 관계 창</h3><p>이 함수를 부르는 함수와 이 함수가 부르는 함수를 나무로 펼쳐 봅니다.</p><img src="images/ko/tutorial-relations.webp" alt="관계 창" loading="lazy"></div>
+<div class="step"><h3 id="step-classTree">14. 클래스 계층</h3><p>기반·파생 클래스와 멤버를 보여 줍니다.</p><img src="images/ko/tutorial-classTree.webp" alt="클래스 계층" loading="lazy"></div>
+<div class="step"><h3 id="step-context">15. 컨텍스트 창</h3><p>커서 아래 심볼의 정의가 바로 아래에 나옵니다. 파일을 열지 않고도 봅니다.</p><img src="images/ko/tutorial-context.webp" alt="컨텍스트 창" loading="lazy"></div>
+<div class="step"><h3 id="step-symbolBrowse">16. 프로젝트 심볼 찾기</h3><p>이름 일부나 첫 글자들로 프로젝트의 심볼을 찾습니다 (Ctrl+T).</p><img src="images/ko/tutorial-symbolBrowse.webp" alt="프로젝트 심볼 찾기" loading="lazy"></div>
+<h2 id="search">찾기·바꾸기</h2>
+<div class="step"><h3 id="step-find">17. 찾기·바꾸기</h3><p>대소문자, 단어, 정규식, 선택 영역, 모두 표시·목록·선택(여러 커서)을 지원합니다.</p><img src="images/ko/tutorial-find.webp" alt="찾기·바꾸기" loading="lazy"></div>
+<div class="step"><h3 id="step-findFiles">18. 파일에서 찾기</h3><p>프로젝트, 폴더, 열린 문서에서 찾고 바꿉니다. 결과는 아래 패널에 파일별로 나옵니다.</p><img src="images/ko/tutorial-findFiles.webp" alt="파일에서 찾기" loading="lazy"></div>
+<div class="step"><h3 id="step-rename">19. 스마트 이름 바꾸기</h3><p>프로젝트 전체에서 심볼 이름을 코드 안에서만 바꿉니다.</p><img src="images/ko/tutorial-rename.webp" alt="스마트 이름 바꾸기" loading="lazy"></div>
+<h2 id="tools">도구</h2>
+<div class="step"><h3 id="step-sort">20. 정렬</h3><p>오름·내림·숫자·자연·길이 순, 열 기준, 중복 제거.</p><img src="images/ko/tutorial-sort.webp" alt="정렬" loading="lazy"></div>
+<div class="step"><h3 id="step-encoding">21. 인코딩</h3><p>UTF-8/16, EUC-KR, Shift_JIS 등으로 변환하거나 다른 인코딩으로 다시 읽습니다. 줄 끝과 BOM도.</p><img src="images/ko/tutorial-encoding.webp" alt="인코딩" loading="lazy"></div>
+<div class="step"><h3 id="step-compare">22. 비교</h3><p>두 문서를 나란히 놓고 다른 줄과 글자를 표시합니다. F8로 다음 차이.</p><img src="images/ko/tutorial-compare.webp" alt="비교" loading="lazy"></div>
+<div class="step"><h3 id="step-macros">23. 매크로</h3><p>키 입력을 기록하고(Ctrl+Shift+M) 재생합니다(Ctrl+Shift+G). 단계를 글로 고칠 수 있습니다.</p><img src="images/ko/tutorial-macros.webp" alt="매크로" loading="lazy"></div>
+<div class="step"><h3 id="step-hex">24. 헥사 모드</h3><p>문서를 인코딩한 바이트로 보고 고칩니다 (Ctrl+Shift+X).</p><img src="images/ko/tutorial-hex.webp" alt="헥사 모드" loading="lazy"></div>
+<div class="step"><h3 id="step-remote">25. 원격 파일·콘솔</h3><p>FTP·FTPS·SFTP 계정을 저장하고 서버의 파일을 바로 열어 고친 뒤 저장합니다. SSH·Telnet 콘솔은 아래 패널에 열립니다 (데스크톱, Ctrl+Alt+F).</p><img src="images/ko/tutorial-remote.webp" alt="원격 파일·콘솔" loading="lazy"></div>
+<div class="step"><h3 id="step-userLang">26. 사용자 언어</h3><p>UltraEdit 워드 파일(.uew)로 새 언어를 더합니다: 키워드 색, 주석, 문자열, 함수 목록.</p><img src="images/ko/tutorial-userLang.webp" alt="사용자 언어" loading="lazy"></div>
+<div class="step"><h3 id="step-overview">27. 개요 막대·바뀐 줄</h3><p>오른쪽 개요 막대는 파일 전체를 작게 보여 주고 누르면 그리로 갑니다. 고친 줄은 줄 번호 옆에 주황(저장 전)·초록(저장 후)으로 표시됩니다.</p><img src="images/ko/tutorial-overview.webp" alt="개요 막대·바뀐 줄" loading="lazy"></div>
+<h2 id="finish">마무리</h2>
+<div class="step"><h3 id="step-status">28. 상태 표시줄</h3><p>줄·열, 선택, 언어, 인코딩, 줄 끝, 삽입/덮어쓰기, 프로젝트. 대부분 클릭하면 바꿀 수 있습니다.</p><img src="images/ko/tutorial-status.webp" alt="상태 표시줄" loading="lazy"></div>
+<div class="step"><h3 id="step-theme">29. 테마</h3><p>밝은·어두운 테마 수십 가지. 문법 색 구성은 보기 메뉴에서 고릅니다.</p><img src="images/ko/tutorial-theme.webp" alt="테마" loading="lazy"></div>
+<div class="step"><h3 id="step-settings">30. 설정</h3><p>편집기 글꼴, 탭, 줄 바꿈, 인코딩, 백업, 프로젝트 필터 같은 것을 정합니다.</p><img src="images/ko/tutorial-settings.webp" alt="설정" loading="lazy"></div>
+<div class="step"><h3 id="step-finish">31. 끝</h3><p>튜토리얼은 언제든 여기서 다시 볼 수 있습니다. 즐겁게 쓰세요!</p><img src="images/ko/tutorial-finish.webp" alt="끝" loading="lazy"></div>
+
+</main></div>
+<script>
+  // the section being read is marked in the contents
+  const links = [...document.querySelectorAll('nav.toc a')];
+  const mark = () => { let current = null; for (const a of links) { const h = document.getElementById(decodeURIComponent(a.hash.slice(1))); if (h && h.getBoundingClientRect().top < 120) current = a; } links.forEach((a) => a.classList.toggle('active', a === current)); };
+  addEventListener('scroll', mark, { passive: true }); mark();
+</script></body>
+</html>

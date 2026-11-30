@@ -1,0 +1,46 @@
+"""Library API"""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  "All books, optionally filtered"
+  books(genre: Genre, first: Int = 10): [Book!]!
+  book(id: ID!): Book
+  author(id: ID!): Author
+  search(term: String!): [SearchResult!]!
+  ping: String
+}
+
+type Mutation {
+  addBook(input: BookInput!): Book!
+  deleteBook(id: ID!): Boolean
+}
+
+enum Genre { FICTION SCIENCE HISTORY }
+
+union SearchResult = Book | Author
+
+type Book {
+  id: ID!
+  title: String!
+  genre: Genre
+  author: Author
+  reviews(minStars: Int!): [Review!]
+}
+
+type Author {
+  id: ID!
+  name: String!
+  books: [Book!]!
+}
+
+type Review { stars: Int!, text: String }
+
+input BookInput {
+  title: String!
+  genre: Genre
+  authorId: ID!
+  tags: [String!]
+}

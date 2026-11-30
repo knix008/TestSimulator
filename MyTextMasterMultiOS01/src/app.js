@@ -11,6 +11,9 @@ import { bookmarkLines, clearBookmarks, gotoBookmark, toggleBookmark } from './e
 import { inlineImages, imageMarkup, isImageFile } from './editor/images.js';
 import { Preview } from './ui/preview.js';
 import { Wysiwyg } from './ui/wysiwyg.js';
+import { SheetView } from './ui/sheet.js';
+import { speedOf } from './ui/background.js';
+import { isTableName } from './domain/csv.js';
 import { HexEditor, toHex } from './ui/hexeditor.js';
 import { showViewer } from './ui/viewers.js';
 import { renderLeft, renderRight, renderBottom } from './ui/panels.js';
@@ -74,6 +77,7 @@ let nextId = 1;
 let editor = null;
 let preview = null;
 let wysiwyg = null;
+let sheet = null;
 let hexEditor = null;
 let viewerHandle = null;
 let startCards = null;
@@ -97,8 +101,12 @@ const textOf = (string) => Text.of(String(string).split('\n'));
 const samePath = (a, b) => String(a).replace(/\\/g, '/').toLowerCase() === String(b).replace(/\\/g, '/').toLowerCase();
 const joinPath = (dir, name) => `${dir}${dir.includes('\\') ? '\\' : '/'}${name.replace(/\//g, dir.includes('\\') ? '\\' : '/')}`;
 
-/** The view a text document shows: WYSIWYG is for Markdown only, the preview for Markdown and HTML. */
+/** CSV / TSV documents open in the grid view unless the user switched that document to text. */
+const isTableDoc = (doc) => Boolean(doc && isTextKind(doc.kind) && isTableName(doc.name));
+
+/** The view a text document shows: the grid for CSV, WYSIWYG for Markdown only, the preview for Markdown and HTML. */
 function modeFor(doc) {
+  if (isTableDoc(doc) && !doc.textView) return 'grid';
   if (!doc || !isTextKind(doc.kind) || !KINDS[doc.kind].preview) return 'editor';
   const mode = state.settings.viewMode;
   return mode === 'wysiwyg' && doc.kind !== 'markdown' ? 'split' : mode;
@@ -109,6 +117,7 @@ function modeFor(doc) {
 const editorHost = Object.assign(document.createElement('div'), { id: 'editor-host' });
 const previewHost = Object.assign(document.createElement('div'), { id: 'preview-host' });
 const wysiwygHost = Object.assign(document.createElement('div'), { id: 'wysiwyg-host' });
+const sheetHost = Object.assign(document.createElement('div'), { id: 'sheet-host' });
 const viewerHost = Object.assign(document.createElement('div'), { id: 'viewer-host' });
 const hexHost = Object.assign(document.createElement('div'), { id: 'hex-host', className: 'hex-editor' });
 
@@ -167,6 +176,7 @@ const canFormat = () => onText() && activeDoc().kind !== 'text' && !activeDoc().
 const canEdit = () => onText() && !activeDoc().readOnly;
 const hasPreview = () => onText() && KINDS[activeDoc().kind].preview;
 const inWysiwyg = () => onText() && modeFor(activeDoc()) === 'wysiwyg';
+const inGrid = () => onText() && modeFor(activeDoc()) === 'grid';
 const isHex = () => onDoc() && activeDoc().kind === 'hex';
 const canSave = () => onDoc() && (isTextKind(activeDoc().kind) || activeDoc().kind === 'hex') && !activeDoc().readOnly;
 
@@ -198,8 +208,8 @@ const commands = {
   cut: { icon: 'cut', label: 'action.cut', key: 'Ctrl+X', enabled: canEdit, run: () => clipboardCommand('cut') },
   copy: { icon: 'copy', label: 'action.copy', key: 'Ctrl+C', enabled: () => onText() || isHex(), run: () => clipboardCommand('copy') },
   paste: { icon: 'paste', label: 'action.paste', key: 'Ctrl+V', enabled: canEdit, run: () => clipboardCommand('paste') },
-  selectAll: { icon: 'selectAll', label: 'action.selectAll', key: 'Ctrl+A', enabled: onText, run: () => (inWysiwyg() ? wysiwyg.command('selectAll') : editor.run('selectAll')) },
-  find: { icon: 'search', label: 'action.find', key: 'Ctrl+F', enabled: () => onText() || isHex(), run: () => findCommand() },
+  selectAll: { icon: 'selectAll', label: 'action.selectAll', key: 'Ctrl+A', enabled: onText, run: () => (inGrid() ? sheet.selectAll() : inWysiwyg() ? wysiwyg.command('selectAll') : editor.run('selectAll')) },
+  find: { icon: 'search', label: 'action.find', key: 'Ctrl+F', enabled: () => onText() || isHex(), run: () => (inGrid() ? sheet.focusFind() : findCommand()) },
   replace: { icon: 'replace', label: 'action.replace', key: 'Ctrl+H', enabled: canEdit, run: () => { leaveWysiwyg(); editor.run('replace'); } },
   findInFiles: { icon: 'findInFiles', label: 'action.findInFiles', key: 'Ctrl+Shift+F', enabled: () => desktop, run: () => openFindInFiles() },
   gotoLine: { icon: 'goTo', label: 'action.gotoLine', key: 'Ctrl+G', enabled: () => onText() || isHex(), run: () => gotoLineDialog() },
@@ -271,6 +281,7 @@ const commands = {
   viewEditor: { icon: 'viewEditor', label: 'action.viewEditor', enabled: hasPreview, checked: () => hasPreview() && modeFor(activeDoc()) === 'editor', run: () => setViewMode('editor') },
   viewSplit: { icon: 'viewSplit', label: 'action.viewSplit', enabled: hasPreview, checked: () => hasPreview() && modeFor(activeDoc()) === 'split', run: () => setViewMode('split') },
   viewPreview: { icon: 'viewPreview', label: 'action.viewPreview', enabled: hasPreview, checked: () => hasPreview() && modeFor(activeDoc()) === 'preview', run: () => setViewMode('preview') },
+  viewGrid: { icon: 'gridView', label: 'action.viewGrid', key: 'Ctrl+Shift+G', enabled: () => isTableDoc(activeDoc()) && !state.showStart, checked: () => inGrid(), run: () => toggleGridView() },
   viewWysiwyg: { icon: 'wysiwyg', label: 'action.viewWysiwyg', key: 'Ctrl+Shift+W', enabled: () => onText() && activeDoc().kind === 'markdown', checked: () => inWysiwyg(), run: () => setViewMode('wysiwyg') },
   cycleView: { icon: 'viewSplit', label: 'action.cycleView', key: 'Ctrl+\\', enabled: hasPreview, run: () => setViewMode(nextMode()) },
   syncScroll: { icon: 'syncScroll', label: 'action.syncScroll', checked: () => state.settings.syncScroll, run: () => updateSettings({ syncScroll: !state.settings.syncScroll }) },
@@ -282,6 +293,7 @@ const commands = {
   problems: { icon: 'problems', label: 'panel.problems', key: 'Ctrl+Shift+M', run: () => openPanelTab('bottom', 'problems') },
   statusBar: { icon: 'statusBar', label: 'action.statusBar', checked: () => state.settings.showStatusBar, run: () => updateSettings({ showStatusBar: !state.settings.showStatusBar }) },
   wordWrap: { icon: 'wrap', label: 'action.wordWrap', key: 'Alt+Z', checked: () => state.settings.wordWrap, run: () => updateSettings({ wordWrap: !state.settings.wordWrap }) },
+  minimap: { icon: 'minimap', label: 'action.minimap', checked: () => state.settings.minimap, run: () => updateSettings({ minimap: !state.settings.minimap }) },
   lineNumbers: { icon: 'lineNumbers', label: 'action.lineNumbers', checked: () => state.settings.lineNumbers, run: () => updateSettings({ lineNumbers: !state.settings.lineNumbers }) },
   activeLine: { icon: 'activeLine', label: 'action.activeLine', checked: () => state.settings.highlightActiveLine, run: () => updateSettings({ highlightActiveLine: !state.settings.highlightActiveLine }) },
   whitespace: { icon: 'whitespace', label: 'action.whitespace', checked: () => state.settings.showWhitespace, run: () => updateSettings({ showWhitespace: !state.settings.showWhitespace }) },
@@ -382,7 +394,7 @@ function menus() {
     ],
     macro: menuItems(['macroRecord', 'macroStop', 'sep', 'macroPlay', 'macroRepeat']),
     view: [
-      ...menuItems(['viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'syncScroll', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'explorer', 'outline', 'problems', 'sep', 'wordWrap', 'lineNumbers', 'activeLine', 'whitespace', 'inlineImages', 'sep', 'foldAll', 'unfoldAll', 'sep', 'zoomIn', 'zoomOut', 'zoomReset', 'sep']),
+      ...menuItems(['viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'viewGrid', 'syncScroll', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'explorer', 'outline', 'problems', 'sep', 'wordWrap', 'spellCheck', 'minimap', 'lineNumbers', 'activeLine', 'whitespace', 'inlineImages', 'sep', 'foldAll', 'unfoldAll', 'sep', 'zoomIn', 'zoomOut', 'zoomReset', 'sep']),
       { label: t('submenu.previewStyle'), icon: 'viewPreview', items: styles },
       { label: `${t('action.themeChoose')}…`, icon: 'palette', run: () => themeMenu() },
       ...menuItems(['language', 'focusMode', 'alwaysOnTop', 'sep', 'settings']),
@@ -427,6 +439,7 @@ function renderShell() {
             <div class="splitter vertical" data-split="preview" title="${escapeHtml(t('tip.previewSplitter'))}" role="separator" aria-orientation="vertical"></div>
             <div id="preview-pane"><div class="pane-head">${icon('viewPreview')}<span>${escapeHtml(t('panel.preview'))}</span><span class="grow"></span><span class="pane-note"></span></div></div>
             <div id="wysiwyg-pane" title="${escapeHtml(t('wysiwyg.note'))}">${mdTagBarHtml()}</div>
+            <div id="grid-pane"></div>
           </div>
           <div id="viewer-pane"></div>
           <div id="start-page" hidden></div>
@@ -443,6 +456,7 @@ function renderShell() {
   root.querySelector('#editor-pane').appendChild(editorHost);
   root.querySelector('#preview-pane').appendChild(previewHost);
   root.querySelector('#wysiwyg-pane').appendChild(wysiwygHost);
+  root.querySelector('#grid-pane').appendChild(sheetHost);
   root.querySelector('#viewer-pane').append(viewerHost, hexHost);
   if (!editor) createViews();
   else { preview.clear(); wysiwyg.clear(); }
@@ -479,6 +493,18 @@ function createViews() {
     style: () => state.settings.previewStyle,
     dark: () => isDark(),
     placeholder: () => t('wysiwyg.placeholder'),
+  });
+  sheet = new SheetView(sheetHost, {
+    onChange: (text) => applyGrid(text),
+    t: (key, params) => t(key, params),
+    menu: (items, at) => showMenu(items, at),
+    notify: (kind, text) => notify(kind, text),
+    readOnly: () => Boolean(activeDoc()?.readOnly),
+    undo: () => editor.run('undo'),
+    redo: () => editor.run('redo'),
+    copyText: (text) => copyText(text),
+    readClipboard: () => readClipboard(),
+    onTextView: () => toggleGridView(),
   });
   hexEditor = new HexEditor(hexHost, {
     onChange: () => { const doc = activeDoc(); if (doc?.kind === 'hex') { refreshTabState(doc); renderStatus(); scheduleInfo(); } },
@@ -527,6 +553,7 @@ function renderAll() {
   if (onStart) renderStartPage(); else stopStartPage();
   if (!onStart && textDoc && (mode === 'split' || mode === 'preview')) schedulePreview(0);
   if (!onStart && textDoc && mode === 'wysiwyg') showWysiwyg(doc);
+  if (!onStart && textDoc && mode === 'grid') sheet.show(doc, editor.text(doc));
   updateTitle();
 }
 
@@ -571,9 +598,9 @@ const TOOLBAR = [
   ['undo', 'redo', 'find'],
   ['bold', 'italic', 'inlineCode', 'headingMenu', 'bulletList', 'orderedList', 'taskList'],
   ['link', 'image', 'table'],
-  ['viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'syncScroll'],
+  ['viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'viewGrid', 'syncScroll'],
   ['leftPanel', 'bottomPanel', 'rightPanel'],
-  ['wordWrap', 'spellCheck', 'zoom', 'exportHtml'],
+  ['wordWrap', 'spellCheck', 'minimap', 'zoom', 'exportHtml'],
 ];
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
 
@@ -617,6 +644,12 @@ function renderToolbarState() {
     element.classList.toggle('active', Boolean(checked));
     if (checked !== undefined) element.setAttribute('aria-pressed', String(Boolean(checked)));
   }
+  // The grid and WYSIWYG buttons share one place: a CSV document shows the grid one, the others WYSIWYG.
+  const table = isTableDoc(activeDoc()) && !state.showStart;
+  const gridButton = root.querySelector('#toolbar [data-command="viewGrid"]');
+  const wysiwygButton = root.querySelector('#toolbar [data-command="viewWysiwyg"]');
+  if (gridButton) gridButton.hidden = !table;
+  if (wysiwygButton) wysiwygButton.hidden = table;
   const size = root.querySelector('#font-size-value');
   if (size && document.activeElement !== size) size.value = `${state.settings.editorFontSize}px`;
 }
@@ -711,7 +744,7 @@ function renderBottomPanel() { const host = root.querySelector('#bottom-panel');
 /** Only the counts on the tabs of closed panels (cheap). */
 function updatePanelBadges() {
   if (!state.settings.bottomOpen) return;
-  const badge = root.querySelector('[data-panel-tab="bottom:log"] .panel-badge');
+  const badge = root.querySelector('[data-panel-tab="bottom:log"] .panel-count');
   if (badge) badge.textContent = String(state.log.length);
 }
 
@@ -1042,6 +1075,7 @@ function focusDocument() {
   if (doc.kind === 'hex') hexEditor.focus();
   else if (!isTextKind(doc.kind)) viewerHandle?.focus?.();
   else if (inWysiwyg()) wysiwyg.focus();
+  else if (inGrid()) sheet.focus();
   else editor.focus();
 }
 
@@ -1078,6 +1112,7 @@ function onDocChanged(doc) {
   scheduleInfo();
   saveSessionSoon();
   if (modeFor(doc) === 'wysiwyg' && !applyingWysiwyg) scheduleWysiwyg(doc);
+  if (modeFor(doc) === 'grid' && !applyingGrid && doc === activeDoc()) sheet.show(doc, editor.text(doc));
 }
 
 let outlineTimer = 0;
@@ -1755,6 +1790,31 @@ function applyWysiwyg(markdown) {
   try { editor.view.dispatch({ changes: change, userEvent: 'input.wysiwyg' }); } finally { applyingWysiwyg = false; }
 }
 
+// ───────────────────────── CSV grid
+
+let applyingGrid = false;
+
+/** A change made in the grid into the CSV text (one small change, so undo stays useful). */
+function applyGrid(text) {
+  const doc = activeDoc();
+  if (!doc || editor.doc !== doc || doc.readOnly) return;
+  const change = minimalChange(editor.text(doc), text);
+  if (!change) return;
+  applyingGrid = true;
+  try { editor.view.dispatch({ changes: change, userEvent: 'input.grid' }); } finally { applyingGrid = false; }
+}
+
+/** Grid and text view of the active CSV document. */
+function toggleGridView() {
+  const doc = activeDoc();
+  if (!isTableDoc(doc)) return;
+  doc.textView = !doc.textView;
+  notify('info', t(doc.textView ? 'notice.view.text' : 'notice.view.grid'));
+  renderAll();
+  if (doc.textView) requestAnimationFrame(() => editor.view.requestMeasure());
+  requestAnimationFrame(() => focusDocument());
+}
+
 // ───────────────────────── clipboard
 
 async function readClipboard() {
@@ -1767,6 +1827,7 @@ async function copyText(text, html) {
 }
 
 async function clipboardCommand(kind) {
+  if (inGrid()) { sheet.command(kind); return; }
   if (isHex()) { await copyText(toHex(hexEditor.selectedBytes())); notify('success', t('notice.copied')); return; }
   if (inWysiwyg()) { wysiwyg.frameDoc()?.execCommand(kind); return; }
   const { from, to, text } = editor.selection();
@@ -1908,7 +1969,7 @@ function renderStartPage() {
   host.querySelector('.start-scroll').scrollTop = scrollTop;
   const canvas = host.querySelector('.start-bg');
   startBackground?.destroy();
-  startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => state.settings.animationSpeed / 100, kind: state.settings.animation, vivid: true });
+  startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => speedOf(state.settings.animationSpeed), kind: state.settings.animation, vivid: true });
   if (state.settings.backgroundKind === 'animated') startBackground.start(); else startBackground.draw();
   scheduleBackgroundRotation();
 }
@@ -2010,6 +2071,11 @@ function addToDictionary(words) {
   scheduleProblems(800);
 }
 
+function removeFromDictionary(word) {
+  setUserDictionary(state.userWords.filter((w) => w !== word));
+  notify('success', t('notice.dictionaryRemoved', { word }));
+}
+
 function setUserDictionary(words) {
   state.userWords = addWords([], words);
   storeUserDictionary(store, state.userWords);
@@ -2028,6 +2094,14 @@ async function editorContextMenu(event) {
     for (const s of suggestions.slice(0, 6)) items.push({ label: s, icon: 'check', run: () => { view.dispatch({ changes: { from: wrong.from, to: wrong.to, insert: s } }); editor.focus(); } });
     if (!suggestions.length) items.push({ label: t('spell.noSuggestions'), icon: 'info', disabled: true });
     items.push({ label: t('spell.addToDictionary'), icon: 'dictionaryAdd', run: () => addToDictionary([wrong.word]) }, 'sep');
+  } else if (pos !== null) {
+    // A word the user added earlier: it can be taken out of the dictionary again from here.
+    const range = view.state.wordAt(pos);
+    const word = range ? view.state.sliceDoc(range.from, range.to) : '';
+    if (word && state.userWords.includes(word)) {
+      items.push({ label: t('spell.inDictionary', { word }), icon: 'dictionary', disabled: true },
+        { label: t('spell.removeFromDictionary'), icon: 'dictionaryRemove', run: () => removeFromDictionary(word) }, 'sep');
+    }
   }
   showMenu([...items, ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'selectAll', 'sep', 'find', 'replace', 'bookmarkToggle', 'sep', 'bold', 'italic', 'link']),
     { label: t('submenu.case'), icon: 'caseUpper', items: menuItems(['upper', 'lower', 'titleCase']) },
@@ -2319,6 +2393,7 @@ const appApi = {
   userWords: () => state.userWords,
   setUserDictionary,
   addToDictionary,
+  removeFromDictionary,
   root,
 };
 globalThis.__mytextmaster = appApi; // tests reach the app through this

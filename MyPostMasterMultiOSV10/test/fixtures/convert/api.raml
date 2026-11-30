@@ -1,0 +1,71 @@
+#%RAML 1.0
+title: Jukebox API
+description: Songs and artists
+version: v1
+baseUri: https://jukebox.example.com/{version}
+mediaType: application/json
+securitySchemes:
+  basic:
+    type: Basic Authentication
+securedBy: [basic]
+types:
+  Song:
+    type: object
+    properties:
+      title: string
+      length: integer
+      artist?: string
+/songs:
+  displayName: Songs
+  get:
+    description: List songs
+    queryParameters:
+      genre:
+        type: string
+        description: Filter by genre
+        example: rock
+      limit:
+        type: integer
+        default: 10
+    responses:
+      200:
+        body:
+          application/json:
+            example: |
+              [{"title": "Yesterday", "length": 125}]
+  post:
+    headers:
+      X-Request-Id:
+        type: string
+        example: abc-1
+    body:
+      application/json:
+        type: Song
+        example: {"title": "Help", "length": 140}
+    responses:
+      201:
+        description: Created
+  /{songId}:
+    uriParameters:
+      songId:
+        type: string
+        example: s-42
+        description: Song id
+    get:
+      displayName: Get song
+      responses:
+        200:
+          body:
+            application/json:
+              type: Song
+    delete:
+      securedBy: [null]
+/artists:
+  post:
+    body:
+      application/x-www-form-urlencoded:
+        properties:
+          name:
+            type: string
+            example: Beatles
+          country: string

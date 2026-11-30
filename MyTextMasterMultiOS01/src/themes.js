@@ -58,7 +58,7 @@ function generated({ id, ko, en, dark, hue, sat = 40, accent, accentSat = 70, ac
     ? {
       bg: h(9, sat * 0.45), surface: h(13, sat * 0.4), surface2: h(17, sat * 0.4), panel: h(11, sat * 0.42), text: h(92, 18), muted: h(66, 12),
       border: h(25, sat * 0.35), accent: accent ?? hslToHex(accentHue, accentSat, 66), accentText: hslToHex(accentHue, 45, 10), hover: h(21, sat * 0.4),
-      gridAlt: h(15, sat * 0.4), chart: h(19, sat * 0.4), toolbar: h(13, sat * 0.4), status: h(11, sat * 0.42), shadow: 'rgba(0,0,0,0.45)',
+      gridAlt: h(15, sat * 0.4), chart: h(13, sat * 0.4), toolbar: h(13, sat * 0.4), status: h(11, sat * 0.42), shadow: 'rgba(0,0,0,0.45)',
     }
     : {
       bg: h(94, sat * 0.55), surface: h(99.5, sat * 0.3), surface2: h(96.5, sat * 0.45), panel: h(97.5, sat * 0.45), text: h(16, 30), muted: h(42, 14),
@@ -118,19 +118,19 @@ export const LIGHT_THEMES = [
 export const DARK_THEMES = [
   hand('dark', '다크', 'Dark', true, {
     bg: '#15181e', surface: '#1f232c', surface2: '#272c37', panel: '#1b1f27', text: '#e6e9ef', muted: '#98a1b3', border: '#343b49',
-    accent: '#6e9bff', accentText: '#0b1020', hover: '#2c3342', gridAlt: '#232834', chart: '#2b3140', toolbar: '#1f232c', status: '#1b1f27', shadow: 'rgba(0,0,0,0.45)' }),
+    accent: '#6e9bff', accentText: '#0b1020', hover: '#2c3342', gridAlt: '#232834', chart: '#1f232c', toolbar: '#1f232c', status: '#1b1f27', shadow: 'rgba(0,0,0,0.45)' }),
   hand('midnight', '미드나이트', 'Midnight', true, {
     bg: '#0b1020', surface: '#141b33', surface2: '#1b2443', panel: '#10172c', text: '#e3e7ff', muted: '#8f98c7', border: '#273259',
-    accent: '#8b7bff', accentText: '#0b1020', hover: '#202a50', gridAlt: '#151d38', chart: '#1d2747', toolbar: '#141b33', status: '#10172c', shadow: 'rgba(0,0,0,0.5)' }),
+    accent: '#8b7bff', accentText: '#0b1020', hover: '#202a50', gridAlt: '#151d38', chart: '#141b33', toolbar: '#141b33', status: '#10172c', shadow: 'rgba(0,0,0,0.5)' }),
   hand('nord', '노르드', 'Nord', true, {
     bg: '#2a303b', surface: '#323946', surface2: '#3b4252', panel: '#2e3440', text: '#eceff4', muted: '#a7b1c4', border: '#4c566a',
-    accent: '#88c0d0', accentText: '#1d222b', hover: '#434c5e', gridAlt: '#353c4a', chart: '#3e4657', toolbar: '#323946', status: '#2e3440', shadow: 'rgba(0,0,0,0.4)' }),
+    accent: '#88c0d0', accentText: '#1d222b', hover: '#434c5e', gridAlt: '#353c4a', chart: '#323946', toolbar: '#323946', status: '#2e3440', shadow: 'rgba(0,0,0,0.4)' }),
   hand('dracula', '드라큘라', 'Dracula', true, {
     bg: '#21222c', surface: '#2b2d3a', surface2: '#343746', panel: '#262833', text: '#f8f8f2', muted: '#a4a8c8', border: '#44475a',
-    accent: '#ff79c6', accentText: '#21222c', hover: '#3b3e51', gridAlt: '#2e3040', chart: '#383a4c', toolbar: '#2b2d3a', status: '#262833', shadow: 'rgba(0,0,0,0.45)' }),
+    accent: '#ff79c6', accentText: '#21222c', hover: '#3b3e51', gridAlt: '#2e3040', chart: '#2b2d3a', toolbar: '#2b2d3a', status: '#262833', shadow: 'rgba(0,0,0,0.45)' }),
   hand('contrast', '고대비', 'High contrast', true, {
     bg: '#000000', surface: '#0a0a0a', surface2: '#141414', panel: '#050505', text: '#ffffff', muted: '#d0d0d0', border: '#ffffff',
-    accent: '#ffd400', accentText: '#000000', hover: '#262626', gridAlt: '#0f0f0f', chart: '#161616', toolbar: '#0a0a0a', status: '#050505', shadow: 'rgba(255,255,255,0.15)' }),
+    accent: '#ffd400', accentText: '#000000', hover: '#262626', gridAlt: '#0f0f0f', chart: '#0a0a0a', toolbar: '#0a0a0a', status: '#050505', shadow: 'rgba(255,255,255,0.15)' }),
   generated({ id: 'monokai', ko: '모노카이', en: 'Monokai', dark: true, hue: 60, sat: 10, accent: '#a6e22e' }),
   generated({ id: 'onedark', ko: '원 다크', en: 'One Dark', dark: true, hue: 220, sat: 22, accentHue: 207, accentSat: 80 }),
   generated({ id: 'gruvbox', ko: '그루브박스', en: 'Gruvbox', dark: true, hue: 35, sat: 18, accent: '#fabd2f' }),

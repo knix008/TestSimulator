@@ -1,0 +1,19 @@
+[package]
+name = "srccore"
+version = "1.0.0"
+edition = "2021"
+description = "MySourceEditor core: languages, tokenizer, symbol parser, project symbol index (definitions, references, call graph, class hierarchy), search and replace, text operations, encodings, formatting, compare and hashes — shared by the desktop backend and the web build (WebAssembly)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+base64 = "0.22"
+regex = { version = "1", default-features = false, features = ["std", "unicode-case", "unicode-perl"] }
+encoding_rs = "0.8"
+similar = "2"
+md-5 = "0.10"
+sha1 = "0.10"
+sha2 = "0.10"
+crc32fast = "1"
+
+[dev-dependencies]

@@ -1,5 +1,6 @@
 // 한국어 (기본 언어). en.js 와 키가 같아야 한다 (test/i18n.test.js).
 import extra from './ko-extra.js';
+import sheet from './sheet-ko.js';
 
 const base = {
   // menus
@@ -26,7 +27,7 @@ const base = {
   'action.tabsToSpaces': '탭 → 공백', 'action.spacesToTabs': '공백 → 탭', 'action.formatHtml': 'HTML 정리 (들여쓰기)', 'action.escapeHtml': 'HTML 특수 문자로 바꾸기', 'action.stats': '문서 통계',
   // view
   'action.viewEditor': '편집기만', 'action.viewSplit': '나란히 보기', 'action.viewPreview': '미리 보기만', 'action.cycleView': '보기 전환', 'action.syncScroll': '스크롤 맞추기',
-  'action.outline': '개요 패널', 'action.statusBar': '상태 표시줄', 'action.wordWrap': '자동 줄 바꿈', 'action.lineNumbers': '줄 번호', 'action.activeLine': '현재 줄 강조', 'action.whitespace': '공백 문자 표시',
+  'action.outline': '개요 패널', 'action.statusBar': '상태 표시줄', 'action.wordWrap': '자동 줄 바꿈', 'action.minimap': '미니맵', 'action.lineNumbers': '줄 번호', 'action.activeLine': '현재 줄 강조', 'action.whitespace': '공백 문자 표시',
   'action.zoomIn': '글자 크게', 'action.zoomOut': '글자 작게', 'action.zoomReset': '글자 크기 원래대로', 'action.focusMode': '집중 모드 (전체 화면)',
   'action.themeRandom': '테마 바꾸기 (무작위)', 'action.themeChoose': '테마 고르기', 'action.language': 'English 로 전환', 'action.settings': '설정…',
   // help
@@ -96,7 +97,7 @@ const base = {
   'animation.aurora': '오로라', 'animation.waves': '물결', 'animation.particles': '입자', 'animation.constellation': '별자리', 'animation.bubbles': '거품', 'animation.gridflow': '흐르는 격자',
   'animation.flowchart': '순서도', 'animation.starfield': '별빛 여행', 'animation.rain': '비', 'animation.snow': '눈', 'animation.fireflies': '반딧불이', 'animation.ripples': '파문',
   'animation.coderain': '코드 비', 'animation.hexagons': '육각형', 'animation.orbits': '궤도', 'animation.lava': '라바 램프', 'animation.spiral': '나선 은하', 'animation.confetti': '색종이',
-  'animation.nodes': '노드 네트워크', 'animation.ribbons': '리본',
+  'animation.nodes': '노드 네트워크', 'animation.ribbons': '리본', 'animation.fireworks': '불꽃놀이', 'animation.petals': '꽃잎', 'animation.clouds': '구름', 'animation.lanterns': '등불',
   // settings
   'settings.tab.general': '일반', 'settings.tab.appearance': '모양', 'settings.tab.editor': '편집기', 'settings.tab.preview': '미리 보기', 'settings.tab.files': '파일', 'settings.tab.start': '시작 화면',
   'settings.language': '언어', 'settings.defaultKind': '새 문서 종류', 'settings.defaultKindTip': 'Ctrl+N 과 + 탭이 만드는 문서', 'settings.theme': '테마',
@@ -138,4 +139,4 @@ const base = {
   'tour.done.title': '끝났습니다', 'tour.done.text': '이제 직접 써 보세요. 더 자세한 내용은 도움말 › 사용 설명서(F1)와 튜토리얼 문서에 있습니다. 바로 가기 키 목록은 도움말 › 바로 가기 키에서 볼 수 있습니다.',
 };
 
-export default { ...base, ...extra };
+export default { ...base, ...extra, ...sheet };

@@ -17,18 +17,30 @@ const PLACE_ICONS = { drive: 'drive', root: 'drive', home: 'homeFolder', desktop
 const fileIcon = (name) => KINDS[kindOf(name)]?.icon ?? 'file';
 const time = (ms) => (ms ? new Date(ms).toLocaleString() : '—');
 
+const COLLAPSE_ICONS = { left: 'panelArrowCollapseLeft', right: 'panelArrowCollapseRight', bottom: 'panelArrowCollapseDown' };
+const EXPAND_ICONS = { left: 'panelArrowExpandLeft', right: 'panelArrowExpandRight' };
+const collapseButton = (side) => `<button class="icon-button panel-collapse" data-panel-collapse="${side}" title="${escapeHtml(t('panel.collapse'))}" aria-label="${escapeHtml(t('panel.collapse'))}">${icon(COLLAPSE_ICONS[side])}</button>`;
+
+/** The bottom panel's title bar is a row of named tabs (Problems | Log), then the open tab's own controls. */
+function tabStrip(side, tabs, current, counts = {}, extra = '') {
+  return `<div class="panel-header panel-title panel-tabstrip" data-panel-head="${side}">
+    <span class="panel-tabs labeled" role="tablist">${tabs.map(([id, glyph]) => `<button class="panel-tab labeled ${id === current ? 'active' : ''}" data-panel-tab="${side}:${id}" role="tab" aria-selected="${id === current}">${icon(glyph)}<span class="panel-tab-label">${escapeHtml(t(`panel.${id}`))}</span>${counts[id] ? `<i class="panel-count">${counts[id]}</i>` : ''}</button>`).join('')}</span>
+    <span class="panel-fill"></span>${extra}${collapseButton(side)}
+  </div>`;
+}
+
 function head(side, tabs, current, counts = {}) {
   return `<div class="panel-header panel-title" data-panel-head="${side}">
     ${icon(tabs.find(([id]) => id === current)?.[1] ?? 'menu')}<span class="panel-name">${escapeHtml(t(`panel.${current}`))}</span>
     <span class="panel-tabs" role="tablist">${tabs.map(([id, glyph]) => `<button class="panel-tab ${id === current ? 'active' : ''}" data-panel-tab="${side}:${id}" role="tab" aria-selected="${id === current}" title="${escapeHtml(t(`panel.${id}`))}">${icon(glyph)}${counts[id] ? `<i class="panel-badge">${counts[id]}</i>` : ''}</button>`).join('')}</span>
-    <button class="icon-button panel-collapse" data-panel-collapse="${side}" title="${escapeHtml(t('panel.collapse'))}" aria-label="${escapeHtml(t('panel.collapse'))}">${icon(side === 'left' ? 'chevronLeft' : side === 'right' ? 'chevronRight' : 'chevronDown')}</button>
+    ${collapseButton(side)}
   </div>`;
 }
 
 /** A collapsed side panel: its tab icons in a column, and the expand button. */
 function rail(side, tabs, counts = {}) {
   return `<div class="panel-rail-thin">
-    <button class="icon-button" data-panel-expand="${side}" title="${escapeHtml(t('panel.expand'))}" aria-label="${escapeHtml(t('panel.expand'))}">${icon(side === 'left' ? 'chevronRight' : 'chevronLeft')}</button>
+    <button class="icon-button" data-panel-expand="${side}" title="${escapeHtml(t('panel.expand'))}" aria-label="${escapeHtml(t('panel.expand'))}">${icon(EXPAND_ICONS[side])}</button>
     ${tabs.map(([id, glyph]) => `<button class="icon-button rail-tab" data-panel-open="${side}:${id}" title="${escapeHtml(t(`panel.${id}`))}">${icon(glyph)}${counts[id] ? `<i class="panel-badge">${counts[id]}</i>` : ''}</button>`).join('')}
   </div>`;
 }
@@ -191,7 +203,7 @@ export function renderBottom(app, host) {
     ? `<span class="problem-counts">${icon('error', 'icon tiny')}${errors} ${icon('warning', 'icon tiny')}${warnings} ${icon('info', 'icon tiny')}${problems.length - errors - warnings}</span>`
     : `<button class="small-button" data-log="clear">${icon('clearHistory')}<span>${escapeHtml(t('log.clear'))}</span></button>`;
   const body = tab === 'problems' ? problemsBody(app) : logBody(app);
-  host.innerHTML = head('bottom', BOTTOM_TABS, tab, counts).replace('<button class="icon-button panel-collapse"', `${extra}<button class="icon-button panel-collapse"`) + `<div class="panel-body">${body}</div>`;
+  host.innerHTML = tabStrip('bottom', BOTTOM_TABS, tab, counts, extra) +`<div class="panel-body">${body}</div>`;
 }
 
 function problemsBody(app) {

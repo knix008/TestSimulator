@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <!-- A MySourceEditor document: a page with code lines and a </> corner -->
+  <path d="M56 20h104l48 48v164a8 8 0 0 1-8 8H56a8 8 0 0 1-8-8V28a8 8 0 0 1 8-8z" fill="#f4f6fb" stroke="#2450a8" stroke-width="8"/>
+  <path d="M160 20v48h48" fill="#d8e1f5" stroke="#2450a8" stroke-width="8" stroke-linejoin="round"/>
+  <g stroke-linecap="round" stroke-width="12">
+    <line x1="76" y1="96" x2="120" y2="96" stroke="#8e44ad"/><line x1="132" y1="96" x2="176" y2="96" stroke="#2f6fd6"/>
+    <line x1="92" y1="124" x2="168" y2="124" stroke="#2e9e5b"/>
+    <line x1="92" y1="152" x2="140" y2="152" stroke="#e67e22"/>
+    <line x1="76" y1="180" x2="104" y2="180" stroke="#8e44ad"/>
+  </g>
+  <circle cx="176" cy="196" r="40" fill="#f08a24" stroke="#16316e" stroke-width="6"/>
+  <path d="M162 182l-14 14 14 14M190 182l14 14-14 14" stroke="#1b2140" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

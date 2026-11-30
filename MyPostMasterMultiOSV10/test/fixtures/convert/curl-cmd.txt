@@ -1,0 +1,6 @@
+curl ^"https://api.example.com/v1/search?q=a^%^20b^&page=2^" ^
+  -H ^"accept: application/json^" ^
+  -H ^"content-type: application/json^" ^
+  -H ^"user-agent: Mozilla/5.0 (Windows NT 10.0)^" ^
+  --data-raw ^"^{^\^"term^\^":^\^"a b ^& c^\^",^\^"n^\^":1^}^" ^
+  --compressed

@@ -1,0 +1,271 @@
+{
+  "lang": "en",
+  "duration": 326.36077213287354,
+  "chapters": [
+    {
+      "id": "intro",
+      "title": "The MyPostMaster tutorial",
+      "start": 0
+    },
+    {
+      "id": "start",
+      "title": "Start page and samples",
+      "start": 6.06
+    },
+    {
+      "id": "layout",
+      "title": "The window",
+      "start": 15.27
+    },
+    {
+      "id": "first-request",
+      "title": "Your first request",
+      "start": 21.52
+    },
+    {
+      "id": "params",
+      "title": "Query parameters",
+      "start": 30.97
+    },
+    {
+      "id": "headers",
+      "title": "Headers",
+      "start": 37.46
+    },
+    {
+      "id": "body",
+      "title": "Bodies",
+      "start": 44.67
+    },
+    {
+      "id": "auth",
+      "title": "Authorization",
+      "start": 50.91
+    },
+    {
+      "id": "environment",
+      "title": "Environments",
+      "start": 51.21
+    },
+    {
+      "id": "variables",
+      "title": "Variables",
+      "start": 59.67
+    },
+    {
+      "id": "vault",
+      "title": "The vault",
+      "start": 67.09
+    },
+    {
+      "id": "scripts",
+      "title": "Scripts",
+      "start": 74.7
+    },
+    {
+      "id": "tests",
+      "title": "Tests",
+      "start": 79.39
+    },
+    {
+      "id": "tests-sample",
+      "title": "Test script samples",
+      "start": 92.09
+    },
+    {
+      "id": "response",
+      "title": "The response",
+      "start": 93.24
+    },
+    {
+      "id": "timeline",
+      "title": "The timeline",
+      "start": 104.65
+    },
+    {
+      "id": "save",
+      "title": "Saving to a collection",
+      "start": 107.04
+    },
+    {
+      "id": "collection",
+      "title": "Collections",
+      "start": 112.54
+    },
+    {
+      "id": "example",
+      "title": "Examples",
+      "start": 119.67
+    },
+    {
+      "id": "history",
+      "title": "History",
+      "start": 121.2
+    },
+    {
+      "id": "code",
+      "title": "Code snippets",
+      "start": 126.43
+    },
+    {
+      "id": "import",
+      "title": "Import",
+      "start": 134.68
+    },
+    {
+      "id": "export",
+      "title": "Export",
+      "start": 135.86
+    },
+    {
+      "id": "docs",
+      "title": "Documentation",
+      "start": 142.36
+    },
+    {
+      "id": "runner",
+      "title": "The Collection Runner",
+      "start": 149.67
+    },
+    {
+      "id": "data",
+      "title": "Runs from CSV data",
+      "start": 153.75
+    },
+    {
+      "id": "perf-request",
+      "title": "Measuring one request",
+      "start": 164.68
+    },
+    {
+      "id": "perf-report",
+      "title": "Summary and aggregate reports",
+      "start": 179.66
+    },
+    {
+      "id": "perf-graphs",
+      "title": "Performance graphs",
+      "start": 183.21
+    },
+    {
+      "id": "perf-tree",
+      "title": "Results tree and errors",
+      "start": 194.68
+    },
+    {
+      "id": "perf-shop",
+      "title": "A performance sample on a mock",
+      "start": 202.08
+    },
+    {
+      "id": "mock",
+      "title": "Mock servers",
+      "start": 220.8
+    },
+    {
+      "id": "monitor",
+      "title": "Monitors",
+      "start": 224.68
+    },
+    {
+      "id": "flow",
+      "title": "Flows",
+      "start": 228.76
+    },
+    {
+      "id": "api",
+      "title": "API definitions",
+      "start": 234.13
+    },
+    {
+      "id": "graphql",
+      "title": "GraphQL",
+      "start": 239.68
+    },
+    {
+      "id": "websocket",
+      "title": "WebSocket",
+      "start": 245.04
+    },
+    {
+      "id": "socketio",
+      "title": "Socket.IO",
+      "start": 250.46
+    },
+    {
+      "id": "sse",
+      "title": "Server-Sent Events",
+      "start": 254.66
+    },
+    {
+      "id": "mqtt",
+      "title": "MQTT",
+      "start": 258.46
+    },
+    {
+      "id": "grpc",
+      "title": "gRPC",
+      "start": 262.28
+    },
+    {
+      "id": "cookies",
+      "title": "Cookies",
+      "start": 269.68
+    },
+    {
+      "id": "certificates",
+      "title": "Certificates",
+      "start": 271.14
+    },
+    {
+      "id": "proxy",
+      "title": "Proxies",
+      "start": 274.95
+    },
+    {
+      "id": "capture",
+      "title": "Request capture",
+      "start": 278.7
+    },
+    {
+      "id": "console",
+      "title": "The console",
+      "start": 284.68
+    },
+    {
+      "id": "utilities",
+      "title": "Utilities",
+      "start": 287.54
+    },
+    {
+      "id": "dynamic",
+      "title": "Dynamic variables",
+      "start": 292.84
+    },
+    {
+      "id": "workspaces",
+      "title": "Workspaces",
+      "start": 299.68
+    },
+    {
+      "id": "settings",
+      "title": "Settings",
+      "start": 301.84
+    },
+    {
+      "id": "shortcuts",
+      "title": "Shortcuts",
+      "start": 310.48
+    },
+    {
+      "id": "print",
+      "title": "Printing",
+      "start": 314.28
+    },
+    {
+      "id": "outro",
+      "title": "The end",
+      "start": 316.26
+    }
+  ]
+}

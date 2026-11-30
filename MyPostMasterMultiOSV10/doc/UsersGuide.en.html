@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MyPostMaster — User’s Guide</title>
+<style>
+  :root { color-scheme: light dark; --bg: #ffffff; --text: #1f2328; --muted: #59636e; --accent: #2f63d8; --border: #d0d7de; --code: #f3f5f8; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #16191f; --text: #e6e9ef; --muted: #9aa4b2; --accent: #7aa7ff; --border: #343a46; --code: #222731; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.65 "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; max-width: 1180px; margin: 0 auto; padding: 20px 24px; }
+  main { min-width: 0; max-width: 860px; padding: 8px 0 60px; }
+  nav.toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow: auto; font-size: 14px; padding: 8px 8px 8px 0; border-right: 1px solid var(--border); }
+  nav.toc .toc-title { font-weight: 700; color: var(--muted); font-size: 12px; letter-spacing: .04em; margin: 0 0 8px 10px; }
+  nav.toc ul { list-style: none; margin: 0; padding: 0; }
+  nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); text-decoration: none; border-radius: 0 6px 6px 0; }
+  nav.toc li a:hover { background: var(--code); }
+  nav.toc li a.active { border-left-color: var(--accent); color: var(--accent); font-weight: 600; }
+  nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; padding: 12px; } nav.toc { position: static; max-height: none; border: 1px solid var(--border); border-radius: 10px; } }
+  @media print { nav.toc { display: none; } .layout { display: block; } }
+  h1 { font-size: 1.9em; margin: 0 0 18px; }
+  h2 { font-size: 1.45em; margin: 34px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1.15em; margin: 26px 0 8px; color: var(--accent); }
+  p, li { color: var(--text); }
+  pre.code { padding: 10px 14px; border-radius: 8px; background: var(--code); overflow: auto; line-height: 1.45; }
+  pre.code code { padding: 0; background: none; font-size: 0.88em; }
+  blockquote { margin: 10px 0; padding: 6px 14px; border-left: 3px solid var(--accent); background: var(--code); border-radius: 0 8px 8px 0; }
+  code { padding: 1px 6px; border-radius: 5px; background: var(--code); font-family: Consolas, "D2Coding", monospace; font-size: 0.92em; }
+  table { border-collapse: collapse; margin: 10px 0 18px; }
+  th, td { border: 1px solid var(--border); padding: 5px 12px; text-align: left; }
+  th { background: var(--code); }
+  .step { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
+  .step b { color: var(--accent); }
+  img { display: block; max-width: 100%; height: auto; margin: 10px 0 18px; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+  .step img { margin: 8px 0 2px; }
+  @media print { img { break-inside: avoid; box-shadow: none; } }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body><div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#1-at-a-glance">1. At a glance</a></li><li class="h2"><a href="#2-installing-and-running">2. Installing and running</a></li><li class="h3"><a href="#running-from-the-sources">Running from the sources</a></li><li class="h3"><a href="#building-installers">Building installers</a></li><li class="h3"><a href="#the-first-start">The first start</a></li><li class="h3"><a href="#the-local-test-server">The local test server</a></li><li class="h2"><a href="#3-the-window">3. The window</a></li><li class="h2"><a href="#4-sending-requests">4. Sending requests</a></li><li class="h3"><a href="#params">Params</a></li><li class="h3"><a href="#headers">Headers</a></li><li class="h3"><a href="#per-request-settings">Per-request settings</a></li><li class="h2"><a href="#5-bodies">5. Bodies</a></li><li class="h2"><a href="#6-authorization">6. Authorization</a></li><li class="h3"><a href="#oauth-2-0">OAuth 2.0</a></li><li class="h2"><a href="#7-variables-environments-globals-and-the-vault">7. Variables, environments, globals and the vault</a></li><li class="h3"><a href="#variable-scopes">Variable scopes</a></li><li class="h3"><a href="#environments">Environments</a></li><li class="h3"><a href="#globals">Globals</a></li><li class="h3"><a href="#dynamic-variables">Dynamic variables</a></li><li class="h3"><a href="#the-vault">The vault</a></li><li class="h2"><a href="#8-scripts-and-the-pm-api">8. Scripts and the pm API</a></li><li class="h3"><a href="#the-pm-api-at-a-glance">The pm API at a glance</a></li><li class="h3"><a href="#example-keep-a-token">Example: keep a token</a></li><li class="h3"><a href="#example-a-signature-header">Example: a signature header</a></li><li class="h3"><a href="#example-a-request-from-a-script">Example: a request from a script</a></li><li class="h3"><a href="#the-visualizer">The visualizer</a></li><li class="h2"><a href="#9-tests">9. Tests</a></li><li class="h2"><a href="#10-responses">10. Responses</a></li><li class="h2"><a href="#11-collections-folders-and-examples">11. Collections, folders and examples</a></li><li class="h3"><a href="#examples">Examples</a></li><li class="h2"><a href="#12-history">12. History</a></li><li class="h2"><a href="#13-workspaces">13. Workspaces</a></li><li class="h2"><a href="#14-code-snippets">14. Code snippets</a></li><li class="h2"><a href="#15-import-and-export">15. Import and export</a></li><li class="h2"><a href="#16-documentation-and-printing">16. Documentation and printing</a></li><li class="h2"><a href="#17-the-collection-runner-and-performance-tests">17. The Collection Runner and performance tests</a></li><li class="h2"><a href="#18-mock-servers">18. Mock servers</a></li><li class="h2"><a href="#19-monitors">19. Monitors</a></li><li class="h2"><a href="#20-flows">20. Flows</a></li><li class="h2"><a href="#21-api-definitions">21. API definitions</a></li><li class="h2"><a href="#22-graphql">22. GraphQL</a></li><li class="h2"><a href="#23-websocket-socket-io-and-server-sent-events">23. WebSocket, Socket.IO and Server-Sent Events</a></li><li class="h2"><a href="#24-mqtt">24. MQTT</a></li><li class="h2"><a href="#25-grpc">25. gRPC</a></li><li class="h2"><a href="#26-cookies-certificates-and-proxy">26. Cookies, certificates and proxy</a></li><li class="h2"><a href="#27-capturing-requests">27. Capturing requests</a></li><li class="h2"><a href="#28-the-console">28. The console</a></li><li class="h2"><a href="#29-utilities">29. Utilities</a></li><li class="h2"><a href="#30-settings">30. Settings</a></li><li class="h2"><a href="#31-keyboard-shortcuts">31. Keyboard shortcuts</a></li><li class="h2"><a href="#32-desktop-and-web">32. Desktop and web</a></li><li class="h2"><a href="#33-troubleshooting">33. Troubleshooting</a></li></ul></nav>
+<main>
+<h1>MyPostMaster — User’s Guide</h1>
+<p>MyPostMaster is an API client and API platform. It sends HTTP, GraphQL, WebSocket, Socket.IO, SSE, MQTT and gRPC requests, organizes requests in collections and folders, swaps addresses and secrets through environments and variables, tests responses with pm API scripts and runs everything with the Collection Runner. Mock servers, monitors, flows, API definitions, code snippets, import and export, cookies, certificates, proxies and request capture are built in. It runs with the same window as a Windows, macOS and Linux desktop app (Tauri, with a Rust network engine) and in a web browser.</p>
+<p>Menu, button and tab names in this guide are exactly what the program shows. If you are new, follow the <a href="Tutorial.en.md">Tutorial</a> first.</p>
+<h2 id="1-at-a-glance">1. At a glance</h2>
+<p><img alt="The main window: collections, a request, the response, the code snippet and the console" src="images/en/guide-overview.webp" loading="lazy"></p>
+<ul>
+<li><b>Requests</b> — every HTTP method (GET … PROPFIND, or Custom…), query params and path variables, headers, bodies (none, form-data, x-www-form-urlencoded, raw, binary, GraphQL), per-request settings.</li>
+<li><b>Authorization</b> — Inherit auth from parent, No Auth, API Key, Bearer, JWT, Basic, Digest, OAuth 1.0, OAuth 2.0, Hawk, AWS Signature, NTLM, Akamai EdgeGrid, ASAP.</li>
+<li><b>Variables</b> — global, collection, environment, data and local scopes, dynamic variables (<code>{{$guid}}</code>, <code>{{$timestamp}}</code> … about 190), the vault (<code>{{vault:key}}</code>).</li>
+<li><b>Scripts and tests</b> — Pre-request and Post-response (Tests) scripts at request, folder and collection level, the pm API, chai's <code>pm.expect</code>, <code>pm.sendRequest</code>, the visualizer.</li>
+<li><b>Responses</b> — status, time and size; Pretty, Raw, Preview and Visualize; JSONPath and XPath filters; cookies, headers, Test Results and the Timeline (phases, redirects, the request as sent, the TLS certificate); image, PDF, audio and video previews and a hex view; gzip, deflate, brotli and zstd decoding.</li>
+<li><b>Organizing</b> — collections and folders, examples, favourites, drag and drop, fork and merge, history, workspaces.</li>
+<li><b>Running</b> — the Collection Runner (iterations, data files, delay, stop conditions), performance tests (virtual users, load profiles), monitors, flows.</li>
+<li><b>API platform</b> — mock servers, API definitions (OpenAPI, Swagger, GraphQL, AsyncAPI, RAML, Protobuf), generated documentation, 34 code snippet targets, import and export (collections, OpenAPI, cURL, HAR, Insomnia, RAML, WSDL, GraphQL).</li>
+<li><b>Real-time protocols</b> — GraphQL, WebSocket, Socket.IO (v2, v3, v4), Server-Sent Events, MQTT (3.1, 3.1.1, 5.0), gRPC (.proto or server reflection, all four streaming kinds).</li>
+<li><b>Network</b> — cookie jar, CA and client certificates, system and custom proxies (HTTP, SOCKS5), the capture proxy, the console and utilities (JWT, encoder, hash, timestamp, JSONPath, response compare, dynamic variables).</li>
+</ul>
+<h2 id="2-installing-and-running">2. Installing and running</h2>
+<p><img alt="The start page" src="images/en/guide-start.webp" loading="lazy"></p>
+<h3 id="running-from-the-sources">Running from the sources</h3>
+<p>You need Node 22 or later; for the desktop app also Rust (rustup), WebView2 on Windows and WebKitGTK 4.1 on Linux.</p>
+<pre class="code"><code class="lang-bash">npm run setup       # installs node_modules, builds the help pages in public/doc/, checks Node and Rust
+npm start           # the desktop app (Tauri, debug) — picks a free port and starts Vite with it
+npm run dev         # the web build (Vite dev server) — open it in a browser
+npm test            # unit · i18n · Rust · web E2E · tutorial   (--desktop: also the desktop E2E)</code></pre>
+<h3 id="building-installers">Building installers</h3>
+<pre class="code"><code class="lang-bash">npm run build:win     # Windows installer (NSIS: MyPostMaster-Setup-&lt;version&gt;.exe)
+npm run build:mac     # macOS (.dmg)
+npm run build:linux   # Linux (.deb · .rpm · .AppImage)
+npm run build:all     # everything this operating system can build</code></pre>
+<p>Tauri builds installers natively only (Windows installers on Windows). The results are collected in <code>release/</code> and copied to the project folder. <code>npm run build:web</code> builds the web version into <code>dist/</code>.</p>
+<h3 id="the-first-start">The first start</h3>
+<p>The start page opens. The <b>Get started</b> card starts a new request, a GraphQL, WebSocket, gRPC or MQTT request, a new collection, a new environment or an import. The <b>Sample collections</b> card adds the sample collections HTTP echo (methods, headers, cookies, auth, tests), JSONPlaceholder (REST CRUD with chained variables), GraphQL, the real-time protocols, a test-script cookbook (checks, schema, chaining, HMAC, pm.sendRequest), httpbin (status codes, redirects, compression, caching, binary bodies), a data-driven run from a CSV file and three performance tests (a quick check of one API, a load test on a local mock, CSV logins with a spike profile). On the very first start the sample collections and a Sample environment are added on their own. Most samples use public test services and need the internet (the two performance samples on a mock server do not). The <b>Tools</b> card holds the Runner, performance tests, environments, cookies, vault, certificates, proxy, capture, mock servers, monitors, API definitions, flows, JWT, encoder, hash, JSONPath, timestamps, compare, dynamic variables, OAuth 2.0 tokens and workspaces — 21 tools that, like the 10 samples, fill every row whatever the card width. The Socket.IO request of the real-time sample expects your own server on port 3000. Cards can be dragged and resized, and the background card picks one of 24 moving backgrounds (scenes of bytes and documents, request flow, status codes), the speed (%) and the card opacity (%). File › Start page switches between this page and the tabs at any time.</p>
+<p>With <b>Show the start page at start</b> on (Settings › Start page), the start page comes first even when open tabs are restored; they wait behind it, and <b>Continue</b> or a tab brings them back. Only files dropped on the app or opened with it go straight to their tabs. The welcome window that offers the tutorial also opens over the start page only and closes when a tab opens.</p>
+<h3 id="the-local-test-server">The local test server</h3>
+<p>The repository has a test server that works offline. <code>node test/servers/run.mjs</code> (= <code>npm run test:servers</code>) starts HTTP (<code>/get</code>, <code>/post</code>, <code>/json</code>, <code>/xml</code>, <code>/headers</code>, <code>/bearer</code>, <code>/basic-auth/:u/:p</code>, <code>/cookies</code>, <code>/redirect/:n</code>, <code>/status/:code</code>, <code>/delay/:sec</code>, <code>/gzip</code>, <code>/image/png</code>, <code>/sse</code> …), WebSocket (<code>/ws</code>), GraphQL, Socket.IO, MQTT (TCP and WebSocket), gRPC and gRPC-Web and an OAuth 2.0 token server on free ports and prints their addresses as one JSON line. The pictures of this guide were taken against it.</p>
+<h2 id="3-the-window">3. The window</h2>
+<p><img alt="Menu bar, toolbar, sidebar, a request tab, the right and bottom panels" src="images/en/guide-layout.webp" loading="lazy"></p>
+<ul>
+<li><b>Menu bar</b> — File, Edit, View, Request, Collection, Tools, Help. On the desktop it is also the title bar, with the panel buttons and the window buttons at the right.</li>
+<li><b>Toolbar</b> — every tool is a button: New request (▾ New…), Import…, Export…, Save, Save all / Send, Cancel, Run collection, Performance test, Code snippet / Manage environments, Globals, Cookies, Vault, Certificates, Proxy, OAuth 2.0 tokens / Console, Response beside the request, View documentation, Capture requests, New mock server, New monitor, New API, New flow / JWT decoder, Encoder / decoder, Hash and HMAC, Timestamp converter, JSONPath tester, Compare responses, Dynamic variables, Search the workspace / Workspaces. At the right end are Tutorial, the theme (▾ Choose theme), Switch language, Settings… and About…. In a narrow window the buttons that do not fit go into the » menu.</li>
+<li><b>Sidebar (left panel)</b> — the sections Collections, Environments, History, APIs, Mock servers, Monitors, Flows and Captures. The workspace name at the top opens the Workspaces window. There is a filter box and Sort and collapse (By name, Recently changed, Collapse all).</li>
+<li><b>Tabs</b> — request, collection, folder, environment, example, Runner, mock server, monitor, API, flow, capture and documentation tabs. A single click opens a preview tab (italic title) that turns into a kept tab when you edit it or double-click. Right-click the tab strip for Duplicate tab, Close other tabs, Close tabs to the right and Show in the sidebar. Unsaved tabs carry a dot; Ctrl+Tab goes to the next tab. The active environment picker sits at the right of the tab strip.</li>
+<li><b>Right panel</b> — Documentation (a Markdown description), Code snippet, Info, Variables.</li>
+<li><b>Bottom panel</b> — Console, Messages, Tests, Info.</li>
+<li><b>Status bar</b> — the last response, the active environment, the workspace, the theme and the language.</li>
+</ul>
+<p>The View menu switches the panels (<code>Ctrl+\</code>, <code>Ctrl+Shift+2</code>, <code>Ctrl+J</code>) and the status bar, and its Sidebar, Right panel and Bottom panel submenus pick a section. Drag the dividers to resize. Command palette… (Ctrl+Shift+P) finds and runs every command by name; Search the workspace (Ctrl+K) finds requests, collections, environments, APIs, mock servers, monitors and flows.</p>
+<h2 id="4-sending-requests">4. Sending requests</h2>
+<p><img alt="A request: method, URL, params and the response" src="images/en/guide-request.webp" loading="lazy"></p>
+<ol>
+<li>New request (Ctrl+T) opens a tab. The toolbar's ▾ and File › New also offer a GraphQL request, WebSocket, Socket.IO, Server-Sent Events, MQTT and gRPC.</li>
+<li>Pick the method: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, WebDAV and extension methods like PROPFIND, PURGE or LINK, or any method through Custom….</li>
+<li>Type the URL. Pasting a cURL command turns it into the whole request with method, headers and body (Paste cURL…).</li>
+<li>Press Send (Ctrl+Enter, or Enter in the URL). While it is on its way, Cancel stops it; Send and download (Ctrl+Alt+Enter) in the Send ▾ menu saves the response body to a file.</li>
+</ol>
+<p>The line above the request shows where it is saved (click a collection or folder to open it), its name (edit it in place), the Edited and Not saved marks and the Examples, Documentation, Code snippet and More buttons.</p>
+<h3 id="params">Params</h3>
+<p>The Query params table of the <b>Params</b> part and the URL always agree: edit the table and the URL changes, edit the URL and the table changes. Segments like <code>:id</code> appear under Path variables and are replaced when sending. Every key-value table works the same: tick a row on or off, a Description column, a grip to reorder, Bulk edit (one <code>key:value</code> per line, <code>//</code> in front turns it off) and Key-value edit.</p>
+<h3 id="headers">Headers</h3>
+<p><img alt="Headers and the auto-generated headers" src="images/en/guide-headers.webp" loading="lazy"></p>
+<p>The <b>Headers</b> part holds the headers to send; typing a key suggests common names (Accept, Authorization, Content-Type …). Show auto-generated headers lists what the app adds when sending (no cache, request id, body type, client, accept, compression, keep-alive); untick one to leave it out. The desktop engine sends headers in the order and case you wrote them.</p>
+<h3 id="per-request-settings">Per-request settings</h3>
+<p><img alt="The Settings part of a request" src="images/en/guide-settingsPart.webp" loading="lazy"></p>
+<p>The <b>Settings</b> part changes how this request behaves: HTTP version (Auto picks HTTP/2 over HTTPS through ALPN), Enable SSL certificate verification, Automatically follow redirects, Follow original HTTP method, Follow Authorization header, Remove referer header on redirect, Maximum number of redirects, Request timeout (ms, 0 = none), Enable body for GET, Disable URL encoding, Disable cookie jar, TLS protocols disabled and Cipher suite selection. Reset to default goes back to the values of Settings › Requests.</p>
+<h2 id="5-bodies">5. Bodies</h2>
+<p><img alt="A raw JSON body and its response" src="images/en/guide-body.webp" loading="lazy"></p>
+<p>Choose the body type in the <b>Body</b> part (none, form-data, x-www-form-urlencoded, raw, binary, GraphQL).</p>
+<table><thead><tr><th>Type</th><th>Use</th></tr></thead><tbody><tr><td>none</td><td>no body (GET …)</td></tr><tr><td>form-data</td><td>text and file fields, a Content-Type per field; Choose files picks several files</td></tr><tr><td>x-www-form-urlencoded</td><td>key-value pairs, URL encoded</td></tr><tr><td>raw</td><td>JSON · XML · HTML · JavaScript · text, with the matching Content-Type added on its own</td></tr><tr><td>binary</td><td>a file sent byte for byte (Choose a file…)</td></tr><tr><td>GraphQL</td><td>the query and GraphQL variables (JSON), with schema helpers (chapter 22)</td></tr></tbody></table>
+<p>Beautify lays out JSON and XML (or tells you there is nothing to beautify). <code>{{variables}}</code> work inside bodies too. In the editors, Ctrl+Space completes, Alt+Z wraps lines and Ctrl+= / Ctrl+- change the text size.</p>
+<h2 id="6-authorization">6. Authorization</h2>
+<p><img alt="OAuth 2.0 authorization" src="images/en/guide-auth.webp" loading="lazy"></p>
+<p>Pick the Auth type in the <b>Authorization</b> part.</p>
+<table><thead><tr><th>Type</th><th>What it does</th></tr></thead><tbody><tr><td>Inherit auth from parent</td><td>uses the authorization of the parent folder or collection</td></tr><tr><td>No Auth</td><td>sends no authorization</td></tr><tr><td>API Key</td><td>a key and value in a header or the query params</td></tr><tr><td>Bearer</td><td><code>Authorization: Bearer &lt;token&gt;</code></td></tr><tr><td>JWT</td><td>generates and signs a JWT from the algorithm (HS, RS, ES, PS), a secret or a private key (PEM) and the payload (JSON); Show the generated JWT</td></tr><tr><td>Basic</td><td>username and password, Base64 encoded</td></tr><tr><td>Digest</td><td>answers the server's 401 challenge and sends again (MD5, SHA-256, qop)</td></tr><tr><td>OAuth 1.0</td><td>HMAC-SHA1/256/512, RSA and PLAINTEXT signatures in the header or the body / URL</td></tr><tr><td>OAuth 2.0</td><td>see below</td></tr><tr><td>Hawk</td><td>a Hawk Authorization header</td></tr><tr><td>AWS Signature</td><td>AWS Signature Version 4 (AWS region, service name, session token, unsigned payload for S3)</td></tr><tr><td>NTLM</td><td>the NTLMv2 handshake (desktop engine)</td></tr><tr><td>Akamai EdgeGrid</td><td>an EdgeGrid signature</td></tr><tr><td>ASAP</td><td>an Atlassian ASAP JWT</td></tr></tbody></table>
+<p>Keep secrets in variables (<code>{{token}}</code>) or the vault (<code>{{vault:key}}</code>). Collections and folders have an Authorization part too; requests set to Inherit use it.</p>
+<h3 id="oauth-2-0">OAuth 2.0</h3>
+<p>The grant types are Authorization Code, Authorization Code (With PKCE), Implicit, Password Credentials and Client Credentials. Fill in the Auth URL, Access token URL, Client ID, Client secret, Scope, State, Callback URL, Client authentication (Send as Basic Auth header · Send client credentials in body), Audience, Resource and Refresh token URL, then press <b>Get New Access Token</b>.</p>
+<ul>
+<li>The desktop app signs in in an app window and catches the callback URL. With Authorize using the browser it opens the default browser and receives the callback on a local loopback address.</li>
+<li>The web build signs in in a new window and then asks you to paste the callback URL from the browser.</li>
+<li>Tokens are kept in the OAuth 2.0 tokens window (toolbar, Tools › Cookies and security), with Manage tokens, Use a saved token…, Refresh token and Auto-refresh token. A state that does not match is refused (CSRF risk).</li>
+</ul>
+<h2 id="7-variables-environments-globals-and-the-vault">7. Variables, environments, globals and the vault</h2>
+<p><img alt="An environment: initial and current values" src="images/en/guide-environment.webp" loading="lazy"></p>
+<h3 id="variable-scopes">Variable scopes</h3>
+<p><code>{{name}}</code> resolves the nearest scope first: <b>local</b> (<code>pm.variables.set</code> in a script) → <b>data</b> (a row of the Runner's data file) → <b>environment</b> (the active one) → <b>collection</b> → <b>global</b>. Values may contain other <code>{{variables}}</code>. In editors, defined variables are green and unresolved ones red; hovering shows the value and scope, and typing <code>{{</code> lists them. A variable of the same name in a nearer scope wins.</p>
+<p><img alt="The Variables tab of the right panel" src="images/en/guide-variables.webp" loading="lazy"></p>
+<p>The <b>Variables</b> tab of the right panel lists every variable the current tab sees, with its scope, and lets you edit current values in place.</p>
+<h3 id="environments">Environments</h3>
+<p>An environment gives the same variables different values (dev, prod …). Create one with New environment, open it from the Environments section of the sidebar or the Manage environments window (Ctrl+Alt+E) and choose it with the Active environment picker at the right of the tab strip. The eye button is the Environment quick look.</p>
+<ul>
+<li>The <b>Initial value (shared)</b> is exported; the <b>Current value (local)</b> is used by requests on this computer only. Scripts change current values.</li>
+<li>Persist all copies the current values into the initial values; Reset all puts the current values back to the initial values.</li>
+<li>A variable of type secret is masked. Each environment can have a colour; Set active, Deactivate, Duplicate and Export are at hand.</li>
+</ul>
+<h3 id="globals">Globals</h3>
+<p>Tools › Globals (a toolbar button) is the outermost scope, visible in every collection and environment. Collection variables are set in the Variables part of a collection tab and are visible to that collection's requests only.</p>
+<h3 id="dynamic-variables">Dynamic variables</h3>
+<p>Variables starting with <code>$</code> — <code>{{$guid}}</code>, <code>{{$timestamp}}</code>, <code>{{$isoTimestamp}}</code>, <code>{{$randomInt}}</code>, <code>{{$randomUUID}}</code>, <code>{{$randomEmail}}</code>, <code>{{$randomFirstName}}</code>, <code>{{$randomLoremSentence}}</code> … — get a new value every time they are used. The Dynamic variables window lists them all with an example; Generate again makes new ones.</p>
+<h3 id="the-vault">The vault</h3>
+<p><img alt="The vault" src="images/en/guide-vault.webp" loading="lazy"></p>
+<p>The Vault keeps secrets encrypted with your password, on this computer only. The first time choose a vault password (Create vault); afterwards Unlock it. Add secret adds a key and value, used in requests as <code>{{vault:key}}</code>. With Allowed domains (comma) a secret goes only to requests for those hosts. Secrets are never exported. Lock and Reset vault are there too.</p>
+<h2 id="8-scripts-and-the-pm-api">8. Scripts and the pm API</h2>
+<p><img alt="The Post-response script and the snippets" src="images/en/guide-scripts.webp" loading="lazy"></p>
+<p>The <b>Scripts</b> part has <b>Pre-request</b> and <b>Post-response (Tests)</b>. Collections and folders have the same scripts; they run collection → folder → request. The Snippets list on the right (Get an environment variable, Set an environment variable, Send a request, Status code is 200, Check a JSON value, Validate a JSON schema, Store a token in the environment, Set the next request, Visualize the response as a table …) inserts code on a click. Scripts run in an isolated worker and stop after the Script timeout (Settings › Requests).</p>
+<h3 id="the-pm-api-at-a-glance">The pm API at a glance</h3>
+<table><thead><tr><th>API</th><th>What it does</th></tr></thead><tbody><tr><td><code>pm.variables</code>, <code>pm.environment</code>, <code>pm.collectionVariables</code>, <code>pm.globals</code>, <code>pm.iterationData</code></td><td><code>get</code>, <code>set</code>, <code>unset</code>, <code>has</code>, <code>toObject</code>, <code>replaceIn</code></td></tr><tr><td><code>pm.request</code></td><td>URL, method, headers (<code>pm.request.headers.add(...)</code>), body and auth — changeable in a pre-request script</td></tr><tr><td><code>pm.response</code></td><td><code>code</code>, <code>status</code>, <code>headers</code>, <code>responseTime</code>, <code>json()</code>, <code>text()</code>, <code>to.have.status(...)</code></td></tr><tr><td><code>pm.test(name, fn)</code>, <code>pm.expect(value)</code></td><td>chai assertions (<code>to.eql</code>, <code>to.include</code>, <code>to.have.property</code>, <code>to.be.below</code> …), <code>pm.response.to.have.jsonSchema(...)</code></td></tr><tr><td><code>pm.sendRequest(request, callback)</code></td><td>another request from a script (<code>await</code> works too)</td></tr><tr><td><code>pm.cookies</code>, <code>pm.cookies.jar()</code></td><td>the response cookies; read and write the jar for allowed domains</td></tr><tr><td><code>pm.info</code></td><td><code>requestName</code>, <code>iteration</code>, <code>eventName</code> …</td></tr><tr><td><code>pm.execution.setNextRequest(name)</code>, <code>pm.execution.skipRequest()</code></td><td>choose the Runner's next request, skip this request</td></tr><tr><td><code>pm.visualizer.set(template, data)</code></td><td>visualize the response (Handlebars)</td></tr><tr><td><code>require('lodash')</code> …</td><td>lodash, crypto-js, moment, uuid, chai, ajv, tv4, cheerio, jsonpath-plus, fast-xml-parser, buffer, url, querystring, util, events, xml2js, csv-parse/lib/sync</td></tr></tbody></table>
+<p>The legacy syntax (<code>tests[&quot;name&quot;] = condition</code>, <code>postman.setEnvironmentVariable</code>, <code>responseBody</code>, <code>responseCode</code>) works too. <code>console.log</code> goes to the console.</p>
+<h3 id="example-keep-a-token">Example: keep a token</h3>
+<pre class="code"><code class="lang-javascript">// Post-response script of the sign-in request
+pm.test(&quot;Status code is 200&quot;, function () {
+    pm.response.to.have.status(200);
+});
+const json = pm.response.json();
+pm.environment.set(&quot;token&quot;, json.access_token);</code></pre>
+<h3 id="example-a-signature-header">Example: a signature header</h3>
+<pre class="code"><code class="lang-javascript">// Pre-request script
+const CryptoJS = require('crypto-js');
+const ts = Date.now().toString();
+const sig = CryptoJS.HmacSHA256(ts + pm.request.url.toString(), pm.environment.get(&quot;secret&quot;)).toString();
+pm.request.headers.add({ key: &quot;X-Timestamp&quot;, value: ts });
+pm.request.headers.add({ key: &quot;X-Signature&quot;, value: sig });</code></pre>
+<h3 id="example-a-request-from-a-script">Example: a request from a script</h3>
+<pre class="code"><code class="lang-javascript">const res = await pm.sendRequest({ url: pm.environment.get(&quot;base&quot;) + &quot;/json&quot;, method: &quot;GET&quot; });
+pm.variables.set(&quot;firstId&quot;, res.json().id);</code></pre>
+<h3 id="the-visualizer">The visualizer</h3>
+<p>Give <code>pm.visualizer.set(template, data)</code> a Handlebars template and the Visualize mode of the response draws a table or chart.</p>
+<pre class="code"><code class="lang-javascript">const template = `&lt;table&gt;&lt;tr&gt;&lt;th&gt;Key&lt;/th&gt;&lt;th&gt;Value&lt;/th&gt;&lt;/tr&gt;
+{{#each args}}&lt;tr&gt;&lt;td&gt;{{@key}}&lt;/td&gt;&lt;td&gt;{{this}}&lt;/td&gt;&lt;/tr&gt;{{/each}}&lt;/table&gt;`;
+pm.visualizer.set(template, pm.response.json());</code></pre>
+<h2 id="9-tests">9. Tests</h2>
+<p><img alt="Test Results of a response" src="images/en/guide-tests.webp" loading="lazy"></p>
+<p><code>pm.test</code> in a Post-response script is a test. The results appear in the <b>Test Results</b> part of the response (filtered by All, Passed, Failed, Skipped) and in the <b>Tests</b> tab of the bottom panel, and the status bar notice says e.g. &quot;200 · 35 ms · 3 tests&quot;. A failing script shows where the script error is. <code>pm.test.skip(...)</code> counts as skipped. To test a whole collection use the Collection Runner (chapter 17).</p>
+<pre class="code"><code class="lang-javascript">pm.test(&quot;Status code is 200&quot;, () =&gt; pm.response.to.have.status(200));
+pm.test(&quot;Body is JSON&quot;, () =&gt; pm.response.to.be.json);
+pm.test(&quot;Has a name&quot;, () =&gt; pm.expect(pm.response.json()).to.have.property(&quot;name&quot;));
+pm.test(&quot;Fast enough&quot;, () =&gt; pm.expect(pm.response.responseTime).to.be.below(500));
+pm.test(&quot;Schema&quot;, () =&gt; pm.response.to.have.jsonSchema({ type: &quot;object&quot;, required: [&quot;id&quot;] }));</code></pre>
+<h2 id="10-responses">10. Responses</h2>
+<p><img alt="The response body (response beside the request)" src="images/en/guide-response.webp" loading="lazy"></p>
+<p>Above the response are the status (hover for its name, e.g. OK), the time (hover for the phases), the size (headers, body, on the wire), the HTTP version and TLS. The parts are <b>Body</b>, <b>Cookies</b>, <b>Headers</b>, <b>Test Results</b> and <b>Timeline</b>.</p>
+<ul>
+<li><b>Body</b> — Pretty (indented and coloured JSON, XML, HTML), Raw, Preview (HTML in a sandboxed frame; images, PDF, audio and video as they are) and Visualize. The format is Auto or chosen; filter with JSONPath (e.g. <code>$.items[0].name</code>) or XPath (e.g. <code>//item/name</code>); Search the body, Wrap lines, Copy the body, Save the response to a file. Binary responses get a hex view. Bodies over 3 MB are shown as plain text, and a response beyond the Maximum response size of the settings is marked Truncated.</li>
+<li><b>Cookies</b> — name, value, domain, path, expires, HttpOnly, Secure, SameSite.</li>
+<li><b>Headers</b> — the response headers with copy buttons.</li>
+<li><b>Test Results</b> — chapter 9.</li>
+<li><b>Timeline</b> — below.</li>
+</ul>
+<p><img alt="The Timeline: phases and the request as sent" src="images/en/guide-timeline.webp" loading="lazy"></p>
+<p>The Timeline shows the DNS lookup, TCP handshake, SSL handshake, request sent, waiting (TTFB) and download times, the redirects, the request as sent (headers and body), the response headers, the remote address and the TLS details (protocol, cipher, subject, issuer, validity, SHA-256 fingerprint, subject alternative names).</p>
+<p>The response menu (More) has Copy the headers, Copy as HAR, Compare with another response, Clear the response and Save as example. View › Response beside the request (Ctrl+Alt+V) puts the response next to the request. gzip, deflate and brotli (and zstd on the desktop) are decoded on their own.</p>
+<h2 id="11-collections-folders-and-examples">11. Collections, folders and examples</h2>
+<p><img alt="A collection's Overview" src="images/en/guide-collection.webp" loading="lazy"></p>
+<p>A collection is a group of requests, divided into folders. Create one with New collection (Ctrl+Shift+N); Save (Ctrl+S) on a request tab asks for the request name and where to save it (+ New collection works too). Save as… (Ctrl+Shift+S) makes a copy.</p>
+<ul>
+<li>Drag and drop in the sidebar to reorder and move (a folder cannot move into itself).</li>
+<li>Right-click: Add request, Add folder, Add another kind…, Rename (Ctrl+E / F2), Duplicate (Ctrl+D), Delete, Run collection, Sort by name, Add to favorites, Fork, Mock this collection, Monitor this collection, View documentation, Export.</li>
+<li>File › Restore deleted brings a deleted item back.</li>
+<li>Collection and folder tabs: <b>Overview</b> (a Markdown description; the counts of folders, requests, examples and variables and the time of the last change, then Add request, Add folder, mock server, monitor, performance test and fork — all cards of one size, centred), <b>Authorization</b>, <b>Scripts</b>, <b>Variables</b> (collections), <b>Runs</b>.</li>
+<li><b>Fork</b> makes a copy of a collection; Merge into the parent and Pull changes from the parent bring them together again.</li>
+</ul>
+<h3 id="examples">Examples</h3>
+<p><img alt="A saved example" src="images/en/guide-example.webp" loading="lazy"></p>
+<p>Save as example on a response stores it as an example of the request. Open examples from the Examples button of the request or the sidebar. An example tab edits the name, status, headers and body; Open as a request opens the example's request in a new tab. Add an empty example makes one by hand. Mock servers (chapter 18) and documentation (chapter 16) use examples.</p>
+<h2 id="12-history">12. History</h2>
+<p><img alt="History in the sidebar" src="images/en/guide-history.webp" loading="lazy"></p>
+<p>Every sent request is kept in the History section of the sidebar by day (Today, Yesterday …). A click reopens the request with its response; Save to a collection… puts it into a collection. File › Clear history clears it. Save history and Keep response bodies in history in Settings › Data switch it.</p>
+<h2 id="13-workspaces">13. Workspaces</h2>
+<p><img alt="The Workspaces window" src="images/en/guide-workspaces.webp" loading="lazy"></p>
+<p>Every workspace has its own collections, environments, history, mock servers and monitors. The Workspaces window (toolbar, File › Workspaces, the workspace name above the sidebar) creates (New workspace), renames, describes, opens and deletes them.</p>
+<p>Everything is saved on its own: on the desktop in the <code>store</code> folder of the app data folder (File › Open the data folder), on the web in the browser's IndexedDB. Open tabs come back at the next start (Restore open tabs in Settings › General).</p>
+<h2 id="14-code-snippets">14. Code snippets</h2>
+<p><img alt="The code snippet in the right panel (Python Requests)" src="images/en/guide-code.webp" loading="lazy"></p>
+<p>The <b>Code</b> tab of the right panel (the Code snippet button of a request) and the Code snippet window (Ctrl+Alt+K) show the request in 20 languages and 34 variants.</p>
+<p>C (libcurl) · C# (HttpClient, RestSharp) · cURL · Dart (http, dio) · Go (Native) · HTTP · Java (OkHttp, Unirest) · JavaScript (Fetch, jQuery, XHR) · Kotlin (OkHttp) · NodeJs (Axios, Native, Request, Unirest) · Objective-C (NSURLSession) · OCaml (Cohttp) · PHP (cURL, Guzzle, HTTP_Request2, pecl_http) · PowerShell (Invoke-RestMethod) · Python (http.client, Requests) · R (httr, RCurl) · Ruby (Net::HTTP) · Rust (reqwest) · Shell (Httpie, wget) · Swift (URLSession)</p>
+<p>Resolve variables replaces <code>{{variables}}</code> with their current values. Snippet options sets the options of each language, such as indentation, timeout or following redirects. Request › Copy as cURL copies straight to the clipboard.</p>
+<h2 id="15-import-and-export">15. Import and export</h2>
+<p><img alt="The Import window" src="images/en/guide-import.webp" loading="lazy"></p>
+<p>Import… (Ctrl+O) takes a <b>File</b>, a <b>Folder</b>, a <b>Link</b> or <b>Raw text</b>. Files can be dropped (anywhere on the desktop window) and several are imported at once; Detect format names the format.</p>
+<ul>
+<li>Collections v1, v2 and v2.1, environments, globals and data dumps</li>
+<li>OpenAPI 3.0 and 3.1, Swagger 2 (OpenAPI folders: By tags · By paths)</li>
+<li>cURL commands, HAR, Insomnia, RAML, WSDL and GraphQL schemas</li>
+</ul>
+<p>Collections are always added as new ones, even with the same name.</p>
+<p><img alt="The Export window" src="images/en/guide-export.webp" loading="lazy"></p>
+<p>Export… chooses what to export (a collection, an environment, the globals or All data (dump)) and the format. Collections go out as collection v2.1 or v2.0, OpenAPI 3.0 or 3.1, a cURL shell script or HAR. Environments use the environment file format; Export current values puts the current values in (careful with secrets). Then Save to file or Copy to clipboard.</p>
+<h2 id="16-documentation-and-printing">16. Documentation and printing</h2>
+<p><img alt="Documentation generated from a collection" src="images/en/guide-docs.webp" loading="lazy"></p>
+<p>View documentation makes one page of every request of a collection with its description (Markdown), method and URL, headers, body, authorization, a cURL example and the saved examples. Refresh, Export as HTML and printing are there. Descriptions of requests, folders and collections are written in the Documentation tab of the right panel (Edit / Preview).</p>
+<p><img alt="The print window" src="images/en/guide-print.webp" loading="lazy"></p>
+<p>File › Print… (Ctrl+P) previews and prints requests, responses and documentation in the print window (printer, paper, margins, header and footer).</p>
+<h2 id="17-the-collection-runner-and-performance-tests">17. The Collection Runner and performance tests</h2>
+<p><img alt="Collection Runner results" src="images/en/guide-runner.webp" loading="lazy"></p>
+<p>Collection › Run collection (Ctrl+R, the toolbar, right-click a collection) opens the Collection Runner tab. Configure on the left and run; the results appear by iteration.</p>
+<ul>
+<li>the <b>Collection</b> and <b>Folder</b> (All or one folder) and the <b>Environment</b></li>
+<li><b>Iterations</b> and the <b>Delay</b> between requests</li>
+<li><b>Data file</b>: Choose CSV / JSON. The run repeats once per row; use the values as <code>{{column}}</code> and <code>pm.iterationData.get(&quot;column&quot;)</code>.</li>
+<li>Keep variable values, Persist responses for a session, Stop run if an error occurs, Stop on the first failed test, Skip scripts</li>
+<li><b>Run order</b>: tick the requests to run (All · None), drag to reorder, Reset order</li>
+</ul>
+<p>The results show the number of requests, passed, failed and the average response time, and one row per request and iteration (status, time, tests); a click on a row unfolds the request and response. Stop, Run again and Export results (JSON) are there, and every run is kept in the collection's Runs. <code>pm.execution.setNextRequest(&quot;name&quot;)</code> in a script changes the order; <code>null</code> stops the run.</p>
+<p><img alt="A performance test" src="images/en/guide-performance.webp" loading="lazy"></p>
+<p>A <b>Performance test</b> measures an API under load: virtual users (JMeter's threads) send the requests in a loop. Open it for a collection or folder with <b>Collection › Performance test</b>, or for the request you are editing with <b>Request › Measure this request's performance</b> (also in the Send ▾ menu). One request runs as it is in its tab, saved or not, with the variables, auth and scripts of the collection and folders around it.</p>
+<p>The settings follow a JMeter test plan.</p>
+<table><thead><tr><th>Group</th><th>Settings</th><th>What for</th></tr></thead><tbody><tr><td>Thread group</td><td>Virtual users, Ramp-up period, Loop count (per user, 0 = until the duration ends), Duration, Load profile (Fixed, Ramp up, Spike, Peak)</td><td>how many users load the API, for how long and in what shape</td></tr><tr><td>Timers</td><td>Think-time timer (None, Constant, Uniform random, Gaussian random) with its delay and range / deviation, Target throughput (per minute)</td><td>pauses between requests; pacing all users to a rate (Constant Throughput Timer)</td></tr><tr><td>CSV data set</td><td>Data file (CSV / JSON), Delimiter (automatic, comma, semicolon, tab, pipe), Variable names, Ignore the first line, Sharing mode (all users share one cursor / each user from the first row), At the end of the file (recycle / stop the user)</td><td>the columns become <code>{{variables}}</code> and <code>pm.iterationData</code></td></tr><tr><td>Assertions</td><td>Expected response code (<code>2xx</code>, <code>200,201</code>), Max response time, Max response size, Apdex T / F</td><td>a sample that breaks one counts as failed</td></tr><tr><td>Pass criteria</td><td>Average, P90, P95, P99 and max response time, error rate, minimum throughput, minimum Apdex</td><td>a <b>Passed / Failed</b> verdict at the end</td></tr></tbody></table>
+<p>Press <b>Start the load</b>; the results come as tabs, like JMeter's listeners.</p>
+<ul>
+<li><b>Summary</b> — samples, successes and errors with their rates, timeouts, assertion failures, throughput and peak requests/s, peak users, average, min, max and standard deviation, median, P75, P90, P95, P99, latency (first byte) and connect time, Apdex, data received / sent and KB/s, average size, the pass criteria, <b>the comparison with the last run</b> of the same target, and where the time goes (DNS, TCP, TLS, request, waiting, download).</li>
+<li><b>Summary report / Aggregate report</b> — the columns of JMeter's Summary Report and Aggregate Report, per request and TOTAL.</li>
+<li><b>Graphs</b> — response times over time (average, P90, P95, P99), active threads, transactions per second, response codes per second, bytes received per second, the response time distribution.</li>
+<li><b>Results tree</b> — every sample (all / failed); pick one for its URL, code, failure, latency, connect time, sizes and thread.</li>
+<li><b>Codes &amp; errors</b> — the count per response code and the failure messages.</li>
+</ul>
+<p>Save the results as an <b>HTML report</b> (a page with the charts and tables), <b>CSV</b> (the per-request aggregate and the per-second log), <b>JTL</b> (JMeter's results file — <code>jmeter -g file.jtl -o dir</code> builds JMeter's dashboard from it) or <b>JSON</b>. Every run is kept in the collection's runs.</p>
+<p>Three sample collections are performance tests. <b>Performance — one API, quick check</b> measures one public API under a small load. <b>Performance — shop API on a local mock</b> and <b>Performance — CSV logins, spike and loops</b> start their collection's <b>mock server</b> and load it, so they need no network and load nobody else's server. All three come with their settings (thread group, timers, data, assertions, pass criteria): open the performance test and press Start the load.</p>
+<h2 id="18-mock-servers">18. Mock servers</h2>
+<p><img alt="A mock server and its calls" src="images/en/guide-mock.webp" loading="lazy"></p>
+<p>A mock server is a fake server answering with the examples saved on a collection's requests. In New mock server (or right-click a collection › Mock this collection) set the Name, the Collection, the Environment, the Port (0 = any), the Response delay (ms), Save the address as the collection variable <code>{{mockUrl}}</code>, Allow CORS and Start with the app, then Start.</p>
+<ul>
+<li>An incoming request picks the example whose method and path match (path variables <code>:id</code> and addresses with variables included). The headers <code>x-mock-response-name</code>, <code>x-mock-response-code</code> and <code>x-mock-response-id</code> pick a particular example. No match answers 404.</li>
+<li>The desktop app answers for real on <code>http://127.0.0.1:&lt;port&gt;</code>, so other programs can call it. The web build answers inside the app only (<code>mock.&lt;id&gt;.local</code> addresses).</li>
+<li>Try a path shows which example would answer. Calls lists the requests that came in and the answers.</li>
+</ul>
+<h2 id="19-monitors">19. Monitors</h2>
+<p><img alt="A monitor's runs" src="images/en/guide-monitor.webp" loading="lazy"></p>
+<p>A monitor runs a collection on a schedule (Every 5 minutes, Every 15 minutes, Every 30 minutes, Every hour, Every 6 hours, Every 12 hours, Every day) and keeps the results. In New monitor (or right-click a collection › Monitor this collection) set the name, collection, environment, interval and Notify on failure. Monitors run while the app is open (Run monitors in Settings › Data); Run now runs one at once. Its runs are shown as bars and a table (passed, failed, errors, duration).</p>
+<h2 id="20-flows">20. Flows</h2>
+<p><img alt="Flow blocks and their log" src="images/en/guide-flow.webp" loading="lazy"></p>
+<p>A flow chains blocks into an automation: Start, Send request (pick a request of a collection), Condition (a JS expression; Otherwise stop or go to a block), Set variable (flow, environment or global scope), Delay, Log, Repeat and Evaluate (a script). Blocks use <code>{{response.code}}</code> and <code>{{flow.name}}</code>. Run turns the blocks green (success) or red (failure) one after another and writes the log.</p>
+<h2 id="21-api-definitions">21. API definitions</h2>
+<p><img alt="An API definition and its outline" src="images/en/guide-api.webp" loading="lazy"></p>
+<p>New API writes an API definition. Definition formats: OpenAPI 3.0, OpenAPI 3.1, Swagger 2.0, GraphQL SDL, AsyncAPI, RAML 1.0 and Protobuf. Next to the editor are the outline of the operations (paths and methods) and the checks (Valid definition · n operations, Missing field …). Import from a file, Generate collection (requests from the definition) and Update collection (bring the linked collections in line with the definition) are there.</p>
+<h2 id="22-graphql">22. GraphQL</h2>
+<p><img alt="The GraphQL schema explorer and a query" src="images/en/guide-graphql.webp" loading="lazy"></p>
+<p>A GraphQL request has the <b>Query</b> and <b>GraphQL variables (JSON)</b> editors in its body. Fetch schema reads the schema with an introspection query; then the explorer (Search types and fields, click fields to build the query, Show as SDL), completion (Ctrl+Space) and validation against the schema are on. Send posts the query.</p>
+<h2 id="23-websocket-socket-io-and-server-sent-events">23. WebSocket, Socket.IO and Server-Sent Events</h2>
+<p><img alt="WebSocket: connection and messages" src="images/en/guide-websocket.webp" loading="lazy"></p>
+<p><b>WebSocket</b> — type the URL (<code>ws://</code>, <code>wss://</code>) and Connect. The Message part sends text, JSON or binary; Save message keeps a message under a name for the Saved messages part. Headers and Settings (Subprotocols (comma separated), Handshake timeout, Reconnection attempts, Maximum message size (MB)) are there. Messages both ways pile up in the message list with their time; Filter messages searches them. Browser WebSockets cannot send custom headers (the desktop app can).</p>
+<p><img alt="Socket.IO: events and acknowledgements" src="images/en/guide-socketio.webp" loading="lazy"></p>
+<p><b>Socket.IO</b> — set the Client version (v2, v3, v4), the Path, the namespace (the path of the URL: <code>/chat</code>) and the Auth payload (JSON). Send an event name with arguments (a JSON array is sent as several arguments); Wait for an acknowledgement receives the ack. In Events, turn on the events to listen to, or Listen to every event. Binary data works too.</p>
+<p><img alt="Server-Sent Events" src="images/en/guide-sse.webp" loading="lazy"></p>
+<p><b>Server-Sent Events</b> — shows a text/event-stream response event by event (event name, id, data). Last-Event-ID and Send cookies can be set.</p>
+<h2 id="24-mqtt">24. MQTT</h2>
+<p><img alt="MQTT: subscribe and publish" src="images/en/guide-mqtt.webp" loading="lazy"></p>
+<p>MQTT connects to <code>mqtt://</code>, <code>mqtts://</code> (TLS), <code>ws://</code> and <code>wss://</code> addresses (the web build: WebSocket only). <b>Connection</b>: MQTT version (3.1, 3.1.1, 5.0), Client ID, Username, Password, Keep alive (s), Clean session, Session expiry (s). <b>Subscriptions</b>: Add topic with a topic and QoS; enabled topics are subscribed on connect (<code>+</code> matches one level, <code>#</code> everything below). <b>Publish</b>: topic, QoS 0–2, Retain, payload and v5 properties. <b>Last Will</b>: the message sent when the connection drops. Received messages are listed with their topic. Log every MQTT packet in Settings › Data writes every packet to the console.</p>
+<h2 id="25-grpc">25. gRPC</h2>
+<p><img alt="gRPC: the service definition and a unary call" src="images/en/guide-grpc.webp" loading="lazy"></p>
+<p>For gRPC, type the address (<code>host:50051</code>, TLS in Settings) and load the services in the <b>Service definition</b> part through Server reflection or a .proto file (Open .proto, paste, several files with imports). Choose a method and the Example message fills the message. The kinds are Unary, Server streaming, Client streaming and Bidirectional streaming; for streaming send several messages, then End streaming. Set the Metadata, the Deadline (ms, 0 = none) and Use TLS. Response messages, response headers, trailers and the status are listed. The web build calls through gRPC-Web (the server must support it); reflection works in the desktop app.</p>
+<h2 id="26-cookies-certificates-and-proxy">26. Cookies, certificates and proxy</h2>
+<p><img alt="The Cookies window" src="images/en/guide-cookies.webp" loading="lazy"></p>
+<p><b>Cookies</b> — Set-Cookie headers go into the cookie jar and are sent with later requests and redirects to the same domain. The Cookies window has Add domain, Add cookie, Edit cookie (Set-Cookie format), Delete domain and Clear all, and the Domains allowed for scripts (<code>pm.cookies.jar()</code> may read and write them). Disable cookie jar in a request's Settings leaves cookies out for that request only.</p>
+<p><img alt="The Certificates window" src="images/en/guide-certificates.webp" loading="lazy"></p>
+<p><b>Certificates</b> — CA certificates (Use custom CA certificates, Add CA file (PEM)) and client certificates (host and port, CRT + KEY (PEM) or PFX/P12, passphrase). When the host matches, the request is sent with mutual TLS. Certificates are used by the desktop app. For a self-signed certificate, turn SSL verification off or add its CA.</p>
+<p><img alt="The Proxy window" src="images/en/guide-proxy.webp" loading="lazy"></p>
+<p><b>Proxy</b> — No proxy, System proxy (read from environment variables and the Windows settings) or Custom proxy with the Proxy server (HTTP(S) or <code>socks5://</code>), Proxy authentication (username, password) and Bypass for (<code>localhost</code>, <code>*.example.com</code> …). The web build uses the browser's proxy.</p>
+<h2 id="27-capturing-requests">27. Capturing requests</h2>
+<p><img alt="The Capture requests window" src="images/en/guide-capture.webp" loading="lazy"></p>
+<p>Capture requests starts a local HTTP proxy (desktop app). Set the Port, the URL filter (contains) and the Session name, press Start capture and point a browser or device's HTTP proxy at <code>127.0.0.1:&lt;port&gt;</code>: its requests are recorded. Plain HTTP is captured in full; HTTPS is recorded as host and size only (no decryption). The Captures section of the sidebar opens the sessions, with Open as request, Save to collection and Export as HAR.</p>
+<h2 id="28-the-console">28. The console</h2>
+<p><img alt="The console with the details of a request" src="images/en/guide-console.webp" loading="lazy"></p>
+<p>The <b>Console</b> of the bottom panel (Ctrl+Alt+C) logs every request with its method, URL, status, time and size; a click unfolds the request headers, request body, response headers and response body. <code>console.log</code> / <code>info</code> / <code>warn</code> / <code>error</code> of scripts appear too. Filter by All, Network, Log, Info, Warning and Error (Error lists the requests that could not be sent too); Search the console, Timestamps, Copy and Clear are there. The <b>Messages</b> tab is the log of the app's notices.</p>
+<h2 id="29-utilities">29. Utilities</h2>
+<p><img alt="The JWT decoder" src="images/en/guide-utilities.webp" loading="lazy"></p>
+<p>Tools › Utilities (toolbar buttons) holds small tool windows.</p>
+<ul>
+<li><b>JWT decoder</b> — decodes the header, payload and signature, shows the expiry and verifies HS256/384/512 signatures with the HS secret.</li>
+<li><b>Encoder / decoder</b> — Base64, Base64URL, URL, HTML entities, hex, Unicode escapes … both ways; Use the output as input.</li>
+<li><b>Hash and HMAC</b> — MD5, SHA-1, SHA-224, SHA-256, SHA-384, SHA-512, with an optional HMAC key.</li>
+<li><b>Timestamp converter</b> — Unix seconds and milliseconds, ISO 8601, UTC, local time, RFC 2822 and relative time.</li>
+<li><b>JSONPath tester</b> — try path expressions on JSON (<code>$</code> root, <code>..</code> descendants, <code>[?(@.price&lt;10)]</code> filter …).</li>
+<li><b>Compare responses</b> — compares two texts or responses line by line; JSON can be compared with sorted keys.</li>
+<li><b>Dynamic variables</b> — below.</li>
+</ul>
+<p><img alt="The list of dynamic variables" src="images/en/guide-dynamic.webp" loading="lazy"></p>
+<h2 id="30-settings">30. Settings</h2>
+<p><img alt="Settings: the Requests tab" src="images/en/guide-settings.webp" loading="lazy"></p>
+<p>The tabs of Settings… (Ctrl+,):</p>
+<table><thead><tr><th>Tab</th><th>Contents</th></tr></thead><tbody><tr><td>General</td><td>language, Restore open tabs, Preview tabs (single click reuses the tab), the status bar and its clock, start the tutorial</td></tr><tr><td>Requests</td><td>Request timeout (0 = none), Maximum response size, Maximum number of redirects, HTTP version, Script timeout, User-Agent, SSL certificate verification, Automatically follow redirects, Send no-cache header, Send X-Request-Token header, Cookie jar, Trim keys and values</td></tr><tr><td>Editor</td><td>Editor font, Editor text size, Line height, Syntax colours, Indent width, Indentation, Response pane (Below · Beside), Wrap lines in editors, Wrap lines, Ligatures</td></tr><tr><td>Network</td><td>the proxy (No proxy · System proxy · Custom proxy), Proxy settings…, Certificates…, Cookies…, the capture port</td></tr><tr><td>Data</td><td>Save history, Keep response bodies in history, Run monitors, Log every MQTT packet, Workspaces…, Import, Open the data folder</td></tr><tr><td>Theme</td><td>dark and light themes and your own</td></tr><tr><td>Font</td><td>the interface font and size</td></tr><tr><td>Start page</td><td>show the start page and the welcome window at start, the cards to show (recent, samples, Show the tools card, moving background), the tutorial banner</td></tr><tr><td>Background</td><td>the kind (moving background, image, none), 24 moving backgrounds and a shuffle, the speed and the background opacity (% — on one row), a random background at start, the change interval, Background image… and clear, fit</td></tr><tr><td>Shortcuts</td><td>every shortcut (chapter 31)</td></tr></tbody></table>
+<p>Each request can override the Requests values on its own Settings part. Switch language (Ctrl+Alt+L, the flag on the toolbar) changes between English and Korean.</p>
+<h2 id="31-keyboard-shortcuts">31. Keyboard shortcuts</h2>
+<p><img alt="The list of shortcuts" src="images/en/guide-shortcuts.webp" loading="lazy"></p>
+<table><thead><tr><th>Keys</th><th>Action</th><th>Keys</th><th>Action</th></tr></thead><tbody><tr><td>Ctrl+T</td><td>New request</td><td>Ctrl+Enter</td><td>Send</td></tr><tr><td>Ctrl+Shift+N</td><td>New collection</td><td>Ctrl+Alt+Enter</td><td>Send and download</td></tr><tr><td>Ctrl+O</td><td>Import…</td><td>Ctrl+R</td><td>Run collection</td></tr><tr><td>Ctrl+S</td><td>Save</td><td>Ctrl+K</td><td>Search the workspace</td></tr><tr><td>Ctrl+Shift+S</td><td>Save as…</td><td>Ctrl+F</td><td>Find in tab</td></tr><tr><td>Ctrl+Alt+S</td><td>Save all</td><td>Ctrl+Alt+C</td><td>Console</td></tr><tr><td>Ctrl+W</td><td>Close</td><td>Ctrl+Alt+E</td><td>Manage environments</td></tr><tr><td>Ctrl+Tab</td><td>Next tab</td><td>Ctrl+Alt+K</td><td>Code snippet</td></tr><tr><td>Ctrl+E / F2</td><td>Rename</td><td>Ctrl+Alt+V</td><td>Response beside the request</td></tr><tr><td>Ctrl+D</td><td>Duplicate</td><td>Alt+Z</td><td>Wrap lines in editors</td></tr><tr><td>Delete</td><td>Delete</td><td>Ctrl+Space</td><td>Completion (scripts, GraphQL)</td></tr><tr><td>Ctrl+= / Ctrl+-</td><td>Editor text size</td><td><code>{{</code></td><td>Complete a variable</td></tr><tr><td>Ctrl+0</td><td>Actual size (100%)</td><td>Ctrl+P</td><td>Print…</td></tr><tr><td>Ctrl+Shift+P</td><td>Command palette…</td><td>Ctrl+,</td><td>Settings…</td></tr><tr><td>Ctrl+Alt+L</td><td>Switch language</td><td>Shift+F1</td><td>Tutorial</td></tr><tr><td>F1</td><td>About…</td><td>F11</td><td>Full screen</td></tr><tr><td>Ctrl+Z / Ctrl+Y</td><td>Undo / redo</td><td>Ctrl+J</td><td>Bottom panel</td></tr></tbody></table>
+<h2 id="32-desktop-and-web">32. Desktop and web</h2>
+<p><img alt="The Info panels: platform and network engine" src="images/en/guide-info.webp" loading="lazy"></p>
+<p>The window and the features are the same; only networking and files differ. The Info panel shows whether the Network engine is Rust (desktop) or Browser fetch (web).</p>
+<table><thead><tr><th>Feature</th><th>Desktop (Tauri)</th><th>Web</th></tr></thead><tbody><tr><td>HTTP</td><td>the Rust engine: exact header order and case, timings per phase, keep-alive, HTTP/2 (ALPN, h2c), zstd</td><td>browser fetch: bound by CORS, headers the browser forbids are not sent</td></tr><tr><td>Certificates, proxy</td><td>CA and client certificates, system, custom and SOCKS5 proxies</td><td>the browser's settings</td></tr><tr><td>NTLM</td><td>yes</td><td>no</td></tr><tr><td>WebSocket</td><td>custom headers</td><td>no custom headers</td></tr><tr><td>MQTT</td><td>TCP, TLS and WebSocket</td><td>WebSocket only</td></tr><tr><td>gRPC</td><td>HTTP/2, server reflection</td><td>gRPC-Web (the server must support it)</td></tr><tr><td>Mock servers</td><td>a real local port</td><td>inside the app only (<code>mock.&lt;id&gt;.local</code>)</td></tr><tr><td>Capture requests</td><td>yes</td><td>no</td></tr><tr><td>OAuth 2.0</td><td>callback caught in an app window, or the system browser</td><td>paste the callback URL</td></tr><tr><td>Storage</td><td>files in the app data folder</td><td>the browser's IndexedDB</td></tr></tbody></table>
+<p>When CORS blocks a request in the web build, the response area says &quot;The web build is bound by CORS&quot;; use the desktop app then.</p>
+<h2 id="33-troubleshooting">33. Troubleshooting</h2>
+<ul>
+<li><b>Could not send the request</b> — the response area shows the error code (ENOTFOUND, ECONNREFUSED, ETIMEDOUT, ECERT …) with hints; Open the console for the details.</li>
+<li><b>Certificate errors</b> — Retry without SSL verification, turn SSL verification off in Settings › Requests or add the CA in the Certificates window.</li>
+<li><b>A red variable</b> — it is not defined; check the active environment and the scopes in the Variables tab of the right panel.</li>
+<li><b>The mock server answers 404</b> — check that the request has an example and that method and path match (Try a path).</li>
+<li><b>Tutorial video</b> — a video of about 5 minutes with captions (53 chapters) that shows every feature with the samples. Make it from the repository with <code>npm run tutorial:video</code> (English: <code>-- --lang en</code>); it is saved as <code>doc/video/MyPostMaster-Tutorial.mp4</code> and in the project folder.</li>
+<li><b>Tutorial</b> — Help › Tutorial (Shift+F1) introduces the features by moving the real window. It sends nothing and puts your settings and tabs back at the end.</li>
+</ul>
+</main></div>
+<script>
+  // the section being read is marked in the contents
+  const links = [...document.querySelectorAll('nav.toc a')];
+  const mark = () => { let current = null; for (const a of links) { const h = document.getElementById(decodeURIComponent(a.hash.slice(1))); if (h && h.getBoundingClientRect().top < 120) current = a; } links.forEach((a) => a.classList.toggle('active', a === current)); };
+  addEventListener('scroll', mark, { passive: true }); mark();
+</script></body>
+</html>

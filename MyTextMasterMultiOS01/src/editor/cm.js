@@ -8,6 +8,7 @@ import {
 import { spellCheck } from './spell.js';
 import { bookmarks } from './bookmarks.js';
 import { completions } from './snippets.js';
+import { minimap } from './minimap.js';
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo, selectAll, toggleComment, copyLineDown, indentMore, indentLess } from '@codemirror/commands';
 import { gotoLine, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
@@ -352,6 +353,7 @@ function optionExtensions(s) {
     s.highlightActiveLine ? [highlightActiveLine(), highlightActiveLineGutter()] : [],
     s.wordWrap ? EditorView.lineWrapping : [],
     s.showWhitespace ? highlightWhitespace() : [],
+    s.minimap ? minimap() : [],
     s.autoCloseBrackets ? closeBrackets() : [],
     EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
     EditorState.tabSize.of(s.tabSize),

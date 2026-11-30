@@ -1,0 +1,49 @@
+{
+  "id": "c1c1c1c1-0000-4000-8000-000000000001",
+  "name": "Old Collection v1",
+  "description": "From an old exporter",
+  "order": ["r3"],
+  "folders_order": ["f1"],
+  "folders": [
+    { "id": "f1", "name": "Users", "description": "user ops", "order": ["r1", "r2"], "folders_order": ["f2"] },
+    { "id": "f2", "name": "Admin", "order": ["r4"], "folders_order": [] }
+  ],
+  "requests": [
+    {
+      "id": "r1", "name": "Get user", "folder": "f1",
+      "url": "https://v1.example.com/users/:id?verbose=true",
+      "method": "GET",
+      "headers": "Accept: application/json\n// X-Old: 1\n",
+      "pathVariables": { "id": "5" },
+      "dataMode": "params", "data": [],
+      "tests": "tests['ok'] = responseCode.code === 200;",
+      "responses": [
+        { "name": "found", "responseCode": { "code": 200, "name": "OK" }, "headers": [{ "key": "Content-Type", "value": "application/json" }], "text": "{\"id\":5}", "language": "json" }
+      ]
+    },
+    {
+      "id": "r2", "name": "Create user", "folder": "f1",
+      "url": "https://v1.example.com/users",
+      "method": "POST",
+      "headerData": [{ "key": "Content-Type", "value": "application/json" }],
+      "dataMode": "raw", "rawModeData": "{\"name\":\"Lee\"}",
+      "preRequestScript": "postman.setEnvironmentVariable('a', 1);",
+      "currentHelper": "basicAuth", "helperAttributes": { "username": "admin", "password": "secret" }
+    },
+    {
+      "id": "r3", "name": "Login",
+      "url": "https://v1.example.com/login",
+      "method": "POST",
+      "headers": "",
+      "dataMode": "urlencoded",
+      "data": [{ "key": "user", "value": "kim", "type": "text", "enabled": true }, { "key": "debug", "value": "1", "type": "text", "enabled": false }]
+    },
+    {
+      "id": "r4", "name": "Upload", "folder": "f2",
+      "url": "https://v1.example.com/upload",
+      "method": "PUT",
+      "dataMode": "params",
+      "data": [{ "key": "doc", "value": "C:\\docs\\a.pdf", "type": "file", "enabled": true }, { "key": "tag", "value": "x", "type": "text", "enabled": true }]
+    }
+  ]
+}

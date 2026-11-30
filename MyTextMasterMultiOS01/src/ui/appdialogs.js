@@ -25,7 +25,23 @@ const select = (key, value, options) => `<select data-setting="${key}">${options
 const number = (key, value, min, max, step = 1, unit = '') => `<input type="number" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}" style="max-width:110px"/>${unit ? `<span class="muted">${escapeHtml(unit)}</span>` : ''}`;
 const range = (key, value, min, max, step, unit) => `<input type="range" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}"/><output>${value}${unit}</output>`;
 
-function pane(tab, s) {
+/** The words the user added, each with a remove button (settings Spelling tab and the dictionary dialog). */
+function dictionaryRows(all, filter = '') {
+  const words = all.filter((w) => !filter || w.toLowerCase().includes(filter.toLowerCase()));
+  return words.length
+    ? words.map((w) => `<div class="dict-row"><span title="${escapeHtml(w)}">${escapeHtml(w)}</span><button type="button" class="icon-button dict-remove" data-dict-remove="${escapeHtml(w)}" title="${escapeHtml(t('dictionary.remove'))}" aria-label="${escapeHtml(`${t('dictionary.remove')}: ${w}`)}">${icon('close')}</button></div>`).join('')
+    : `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t(all.length ? 'dictionary.noMatch' : 'dictionary.empty'))}</span></p>`;
+}
+
+/** Words typed in the add box (commas or spaces between them); null when one of them is not a word. */
+function wordsFromInput(app, input) {
+  const words = input.value.split(/[\s,]+/).filter(Boolean);
+  const bad = words.filter((w) => !isWord(w));
+  if (bad.length) { app.notify('error', t('dictionary.invalid', { word: bad.join(', ') })); return null; }
+  return words;
+}
+
+function pane(tab, s, words = []) {
   const L = getLanguage();
   switch (tab) {
     case 'general': return [
@@ -80,6 +96,7 @@ function pane(tab, s) {
       row('indentMore', t('settings.tabSize'), select('tabSize', s.tabSize, TAB_SIZES.map((n) => [n, String(n)]))),
       row('whitespace', t('settings.insertSpaces'), toggle('insertSpaces', s.insertSpaces)),
       row('wrap', t('action.wordWrap'), toggle('wordWrap', s.wordWrap)),
+      row('minimap', t('action.minimap'), toggle('minimap', s.minimap)),
       row('lineNumbers', t('action.lineNumbers'), toggle('lineNumbers', s.lineNumbers)),
       row('activeLine', t('action.activeLine'), toggle('highlightActiveLine', s.highlightActiveLine)),
       row('whitespace', t('action.whitespace'), toggle('showWhitespace', s.showWhitespace)),
@@ -89,8 +106,15 @@ function pane(tab, s) {
     case 'spelling': return [
       row('spellCheck', t('action.spellCheck'), toggle('spellCheck', s.spellCheck)),
       row('globe', t('submenu.spellLanguages'), select('spellLanguages', s.spellLanguages, [['both', t('spell.both')], ['en', t('spell.en')], ['ko', t('spell.ko')]])),
-      row('dictionary', t('action.userDictionary'), `<button type="button" class="button small" data-open-dictionary>${icon('dictionary')}<span>${escapeHtml(t('dictionary.manage'))}</span></button>`),
       `<p class="muted settings-note">${icon('info')}<span>${escapeHtml(t('settings.spellNote'))}</span></p>`,
+      // The user dictionary right here: add a word, see every added word, remove one.
+      `<section class="settings-dict">
+        <h4>${icon('dictionary')}<span>${escapeHtml(t('dictionary.userWords'))}</span><span class="dict-count muted">${escapeHtml(t('dictionary.count', { n: words.length }))}</span>
+          <span class="grow"></span><button type="button" class="small-button" data-open-dictionary title="${escapeHtml(t('dictionary.manageTip'))}">${icon('dictionary')}<span>${escapeHtml(t('dictionary.manage'))}</span></button></h4>
+        <div class="dict-add"><div class="search-box">${icon('dictionaryAdd')}<input data-dict-word data-own-enter placeholder="${escapeHtml(t('dictionary.placeholder'))}"/></div><button type="button" class="button primary" data-dict-add>${icon('plus')}<span>${escapeHtml(t('dictionary.add'))}</span></button>
+          <div class="search-box dict-filter">${icon('filter')}<input data-dict-filter placeholder="${escapeHtml(t('dictionary.filter'))}"/></div></div>
+        <div class="dict-list">${dictionaryRows(words)}</div>
+      </section>`,
     ].join('');
     case 'preview': return [
       row('viewSplit', t('settings.viewMode'), select('viewMode', s.viewMode, [['editor', t('action.viewEditor')], ['split', t('action.viewSplit')], ['preview', t('action.viewPreview')]])),
@@ -112,8 +136,8 @@ function pane(tab, s) {
       row('sparkles', t('settings.startShowBackground'), toggle('startShowBackground', s.startShowBackground)),
       row('play', t('settings.backgroundMoves'), select('backgroundKind', s.backgroundKind, [['animated', t('settings.bgAnimated')], ['static', t('settings.bgStatic')]])),
       row('sparkles', t('settings.animation'), select('animation', s.animation, ANIMATION_KINDS.map((kind) => [kind, t(`animation.${kind}`)]))),
-      row('speed', t('settings.animationSpeed'), range('animationSpeed', s.animationSpeed, 0, 300, 10, '%')),
-      row('opacity', t('start.cardOpacity'), range('startCardOpacity', s.startCardOpacity, 20, 100, 5, '%')),
+      row('speed', t('settings.animationSpeed'), range('animationSpeed', s.animationSpeed, 0, 100, 5, '%')),
+      row('opacity', t('start.cardOpacity'), range('startCardOpacity', s.startCardOpacity, 0, 100, 5, '%')),
       row('clock', t('start.bgInterval'), select('animationInterval', s.animationInterval, ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]))),
       row('dice', t('start.bgRandom'), toggle('animationRandom', s.animationRandom)),
     ].join('');
@@ -133,10 +157,29 @@ export function openSettings(app, first = 'general') {
 
 export async function renderSettings(app, first = 'general') {
   let tab = first;
-  const paneFor = (id) => pane(id, app.settings());
+  const paneFor = (id) => pane(id, app.settings(), app.userWords());
+  let dictFilter = '';
+  /** Only the dictionary part of the Spelling tab is drawn again (the add box keeps its focus). */
+  const drawDictionary = (box) => {
+    const list = box.querySelector('.settings-dict .dict-list');
+    if (!list) return;
+    list.innerHTML = dictionaryRows(app.userWords(), dictFilter);
+    box.querySelector('.settings-dict .dict-count').textContent = t('dictionary.count', { n: app.userWords().length });
+  };
+  const addTyped = (box) => {
+    const input = box.querySelector('.settings-dict [data-dict-word]');
+    const words = wordsFromInput(app, input);
+    if (!words?.length) return;
+    app.setUserDictionary(addWords(app.userWords(), words));
+    app.notify('success', t('notice.dictionaryAdded', { word: words.join(', ') }));
+    input.value = '';
+    input.focus();
+    drawDictionary(box);
+  };
   const draw = (box) => {
     box.querySelector('.tabs').innerHTML = TABS.map(([id, glyph]) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-settings-tab="${id}">${icon(glyph)}<span>${escapeHtml(t(`settings.tab.${id}`))}</span></button>`).join('');
     box.querySelector('.settings-pane').innerHTML = paneFor(tab);
+    dictFilter = ''; // the pane comes back with an empty "find a word" box
   };
   /** A colour of the custom theme changed (or all of them): the custom theme is used from then on. */
   const setCustom = (box, patch) => {
@@ -162,7 +205,25 @@ export async function renderSettings(app, first = 'general') {
           return;
         }
         if (event.target.closest('[data-custom-use]')) { setCustom(box, {}); return; }
-        if (event.target.closest('[data-open-dictionary]')) openUserDictionary(app);
+        if (event.target.closest('[data-dict-add]')) { addTyped(box); return; }
+        const remove = event.target.closest('[data-dict-remove]');
+        if (remove) {
+          const word = remove.dataset.dictRemove;
+          app.setUserDictionary(app.userWords().filter((w) => w !== word));
+          app.notify('success', t('notice.dictionaryRemoved', { word }));
+          drawDictionary(box);
+          return;
+        }
+        if (event.target.closest('[data-open-dictionary]')) {
+          // Import, export and clear live in the dictionary dialog; its changes show here when it closes.
+          Promise.resolve(openUserDictionary(app)).finally(() => { app.reloadUserWords?.(); drawDictionary(box); });
+        }
+      });
+      box.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.isComposing && event.target.matches('.settings-dict [data-dict-word]')) { event.preventDefault(); event.stopPropagation(); addTyped(box); }
+      }, true);
+      box.addEventListener('input', (event) => {
+        if (event.target.matches('.settings-dict [data-dict-filter]')) { dictFilter = event.target.value; drawDictionary(box); }
       });
       const apply = (event) => {
         const el = event.target;
@@ -292,7 +353,7 @@ export function openShortcuts(app) {
     ['file', ['new', 'open', 'openFolder', 'save', 'saveAs', 'saveAll', 'exportHtml', 'print', 'closeTab']],
     ['edit', ['undo', 'redo', 'find', 'replace', 'findInFiles', 'gotoLine', 'duplicateLine', 'toggleComment', 'indentMore', 'indentLess', 'joinLines', 'dateTime', 'bookmarkToggle', 'bookmarkNext', 'bookmarkPrev']],
     ['format', ['bold', 'italic', 'strike', 'inlineCode', 'heading1', 'heading2', 'heading3', 'paragraph', 'bulletList', 'orderedList', 'taskList', 'quote', 'link', 'image', 'codeBlock', 'formatHtml']],
-    ['view', ['cycleView', 'viewWysiwyg', 'leftPanel', 'rightPanel', 'bottomPanel', 'explorer', 'outline', 'problems', 'wordWrap', 'foldAll', 'unfoldAll', 'zoomIn', 'zoomOut', 'zoomReset', 'focusMode', 'spellCheck', 'settings', 'userGuide']],
+    ['view', ['cycleView', 'viewWysiwyg', 'leftPanel', 'rightPanel', 'bottomPanel', 'explorer', 'outline', 'problems', 'wordWrap', 'minimap', 'foldAll', 'unfoldAll', 'zoomIn', 'zoomOut', 'zoomReset', 'focusMode', 'spellCheck', 'settings', 'userGuide']],
     ['macro', ['macroRecord', 'macroStop', 'macroPlay']],
   ];
   const extra = [['Ctrl+Tab', t('shortcut.nextTab')], ['Ctrl+Shift+Tab', t('shortcut.prevTab')], ['Alt+↑ / Alt+↓', t('shortcut.moveLine')], ['Ctrl+D', t('shortcut.selectNext')], ['Alt+' + t('shortcut.click'), t('shortcut.multiCursor')], ['Alt', t('shortcut.menu')]];
@@ -321,18 +382,13 @@ export function openUserDictionary(app) {
 export async function renderDictionary(app) {
   let filter = '';
   const draw = (box) => {
-    const words = app.userWords().filter((w) => !filter || w.toLowerCase().includes(filter.toLowerCase()));
     box.querySelector('.dict-count').textContent = t('dictionary.count', { n: app.userWords().length });
-    box.querySelector('.dict-list').innerHTML = words.length
-      ? words.map((w) => `<div class="dict-row"><span>${escapeHtml(w)}</span><button type="button" class="icon-button" data-dict-remove="${escapeHtml(w)}" title="${escapeHtml(t('dictionary.remove'))}">${icon('close')}</button></div>`).join('')
-      : `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('dictionary.empty'))}</span></p>`;
+    box.querySelector('.dict-list').innerHTML = dictionaryRows(app.userWords(), filter);
   };
   const add = (box) => {
     const input = box.querySelector('[data-dict-word]');
-    const words = input.value.split(/[\s,]+/).filter(Boolean);
-    const bad = words.filter((w) => !isWord(w));
-    if (bad.length) { app.notify('error', t('dictionary.invalid', { word: bad.join(', ') })); return; }
-    if (!words.length) return;
+    const words = wordsFromInput(app, input);
+    if (!words?.length) return;
     app.setUserDictionary(addWords(app.userWords(), words));
     input.value = '';
     draw(box);
@@ -340,7 +396,7 @@ export async function renderDictionary(app) {
   await openDialog({
     id: 'dictionary', title: t('action.userDictionary'), icon: 'dictionary', width: 560, height: 560, className: 'dictionary-dialog',
     body: `<p class="muted">${escapeHtml(t('dictionary.about'))}</p>
-      <div class="dict-add"><div class="search-box">${icon('dictionaryAdd')}<input data-dict-word placeholder="${escapeHtml(t('dictionary.placeholder'))}" autofocus/></div><button type="button" class="button primary" data-dict-add>${icon('plus')}<span>${escapeHtml(t('dictionary.add'))}</span></button></div>
+      <div class="dict-add"><div class="search-box">${icon('dictionaryAdd')}<input data-dict-word data-own-enter placeholder="${escapeHtml(t('dictionary.placeholder'))}" autofocus/></div><button type="button" class="button primary" data-dict-add>${icon('plus')}<span>${escapeHtml(t('dictionary.add'))}</span></button></div>
       <div class="dict-tools"><div class="search-box">${icon('filter')}<input data-dict-filter placeholder="${escapeHtml(t('dictionary.filter'))}"/></div><span class="dict-count muted"></span></div>
       <div class="dict-list"></div>`,
     buttons: [
