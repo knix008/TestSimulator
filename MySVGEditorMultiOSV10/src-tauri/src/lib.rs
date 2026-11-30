@@ -41,6 +41,43 @@ struct AppInfo {
     arch: &'static str,
 }
 
+// RGBA pixels in the request body, width / height / quality in its headers, the AVIF file back
+// as raw bytes (WebView2's canvas cannot write AVIF).
+#[tauri::command]
+async fn encode_avif(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("invalid".into());
+    };
+    let number = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<usize>().ok())
+    };
+    let (width, height) = (number("width").unwrap_or(0), number("height").unwrap_or(0));
+    let quality = number("quality").unwrap_or(85).clamp(1, 100) as f32;
+    if width == 0 || height == 0 || bytes.len() != width * height * 4 {
+        return Err("invalid".into());
+    }
+    let pixels: Vec<ravif::RGBA8> = bytes
+        .chunks_exact(4)
+        .map(|p| ravif::RGBA8::new(p[0], p[1], p[2], p[3]))
+        .collect();
+    let encoded = tauri::async_runtime::spawn_blocking(move || {
+        ravif::Encoder::new()
+            .with_quality(quality)
+            .with_alpha_quality(quality)
+            .with_speed(6)
+            .encode_rgba(ravif::Img::new(&pixels[..], width, height))
+            .map(|image| image.avif_file)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    Ok(tauri::ipc::Response::new(encoded))
+}
+
 #[tauri::command]
 fn app_info(app: AppHandle) -> AppInfo {
     AppInfo {
@@ -573,6 +610,7 @@ pub fn run() {
             write_image,
             read_bytes,
             write_bytes,
+            encode_avif,
             set_always_on_top,
             file_details,
             file_hashes,

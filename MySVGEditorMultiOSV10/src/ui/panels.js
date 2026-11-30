@@ -321,31 +321,56 @@ function historyBody(app) {
 
 // ───────────────────────── bottom
 
+/** The source editor's controls (in the bottom panel's header or the split pane's). */
+function sourceControls(s) {
+  return `<span class="source-state" data-source-state></span>
+    <label class="small-check" title="${escapeHtml(t('source.liveTip'))}"><input type="checkbox" data-source-live ${s.sourceLive !== false ? 'checked' : ''}/><span>${escapeHtml(t('source.live'))}</span></label>
+    <button class="small-button" data-source="format" title="${escapeHtml(t('source.formatTip'))}">${icon('htmlFormat')}<span>${escapeHtml(t('source.format'))}</span></button>
+    <button class="small-button" data-source="reload" title="${escapeHtml(t('source.reloadTip'))}">${icon('refresh')}<span>${escapeHtml(t('source.reload'))}</span></button>
+    <button class="small-button primary-ish" data-source="apply" title="${escapeHtml(t('source.applyTip'))}">${icon('check')}<span>${escapeHtml(t('source.apply'))}</span></button>`;
+}
+
+/** The split view's right pane: the SVG source of the shown drawing (the bottom panel then has no source tab). */
+export function renderSplitSource(app, host) {
+  const s = app.settings();
+  const keep = host.querySelector('#source-host');
+  if (!s.splitView) {
+    if (keep) app.parkSource(keep);
+    host.innerHTML = '';
+    return;
+  }
+  host.innerHTML = `<div class="panel-header panel-tabbar split-source-head">
+      <div class="ptabs"><span class="ptab active split-source-title">${icon('codeFile')}<span class="ptab-name">${escapeHtml(t('panel.source'))}</span></span></div>
+      <span class="ptab-extra">${sourceControls(s)}</span>
+      <button class="icon-button panel-collapse" data-command="splitView" title="${escapeHtml(t('action.splitViewOff'))}" aria-label="${escapeHtml(t('action.splitViewOff'))}">${icon('close')}</button>
+    </div><div class="panel-body source-body"></div>`;
+  host.querySelector('.source-body').appendChild(keep ?? app.sourceHost());
+  app.sourceShown();
+}
+
 export function renderBottom(app, host) {
   const s = app.settings();
+  // In the split view the source is in the right pane: the bottom panel shows only problems and the log.
+  const tabs = s.splitView ? BOTTOM_TABS.filter(([id]) => id !== 'source') : BOTTOM_TABS;
   if (!s.bottomOpen) {
     // Folded: a thin bar with the tabs (a click opens the panel at that tab) and the unfold button.
-    host.innerHTML = `<div class="panel-header panel-tabbar folded" data-panel-head="bottom">${BOTTOM_TITLE()}<div class="ptabs" role="tablist" aria-label="${escapeHtml(t('panel.bottom'))}">${BOTTOM_TABS.map((tab) => tabButton('bottom', tab, '', { problems: app.state.problems.length }, 'data-panel-open')).join('')}</div>${foldButton('bottom', false)}</div>`;
+    host.innerHTML = `<div class="panel-header panel-tabbar folded" data-panel-head="bottom">${BOTTOM_TITLE()}<div class="ptabs" role="tablist" aria-label="${escapeHtml(t('panel.bottom'))}">${tabs.map((tab) => tabButton('bottom', tab, '', { problems: app.state.problems.length }, 'data-panel-open')).join('')}</div>${foldButton('bottom', false)}</div>`;
     return;
   }
   const problems = app.state.problems;
   const counts = { problems: problems.length, log: app.state.log.length };
-  const tab = s.bottomTab;
+  const tab = s.splitView && s.bottomTab === 'source' ? 'problems' : s.bottomTab;
   let extra = '';
   if (tab === 'problems') {
     const errors = problems.filter((p) => p.severity === 'error').length;
     const warnings = problems.filter((p) => p.severity === 'warning').length;
     extra = `<span class="problem-counts">${icon('error', 'icon tiny')}${errors} ${icon('warning', 'icon tiny')}${warnings} ${icon('info', 'icon tiny')}${problems.length - errors - warnings}</span>`;
   } else if (tab === 'log') extra = `<button class="small-button" data-log="clear">${icon('clearHistory')}<span>${escapeHtml(t('log.clear'))}</span></button>`;
-  else extra = `<span class="source-state" data-source-state></span>
-    <label class="small-check" title="${escapeHtml(t('source.liveTip'))}"><input type="checkbox" data-source-live ${s.sourceLive !== false ? 'checked' : ''}/><span>${escapeHtml(t('source.live'))}</span></label>
-    <button class="small-button" data-source="format" title="${escapeHtml(t('source.formatTip'))}">${icon('htmlFormat')}<span>${escapeHtml(t('source.format'))}</span></button>
-    <button class="small-button" data-source="reload" title="${escapeHtml(t('source.reloadTip'))}">${icon('refresh')}<span>${escapeHtml(t('source.reload'))}</span></button>
-    <button class="small-button primary-ish" data-source="apply" title="${escapeHtml(t('source.applyTip'))}">${icon('check')}<span>${escapeHtml(t('source.apply'))}</span></button>`;
+  else extra = sourceControls(s);
   if (tab === 'source') {
     // The source editor lives for the whole run; only the header is drawn again.
     const keep = host.querySelector('#source-host');
-    host.innerHTML = head('bottom', BOTTOM_TABS, tab, counts, extra) + '<div class="panel-body source-body"></div>';
+    host.innerHTML = head('bottom', tabs, tab, counts, extra) + '<div class="panel-body source-body"></div>';
     host.querySelector('.source-body').appendChild(keep ?? app.sourceHost());
     app.sourceShown();
     return;
@@ -353,7 +378,7 @@ export function renderBottom(app, host) {
   const keep = host.querySelector('#source-host');
   if (keep) app.parkSource(keep);
   const body = tab === 'problems' ? problemsBody(app) : logBody(app);
-  host.innerHTML = head('bottom', BOTTOM_TABS, tab, counts, extra) + `<div class="panel-body">${body}</div>`;
+  host.innerHTML = head('bottom', tabs, tab, counts, extra) + `<div class="panel-body">${body}</div>`;
 }
 
 function problemsBody(app) {

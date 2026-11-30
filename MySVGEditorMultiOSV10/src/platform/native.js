@@ -19,6 +19,11 @@ const invoke = async (command, args) => (await api()).core.invoke(command, args)
 /** A Tauri command by name (the print window's printer commands). */
 export const invokeCommand = (command, args) => invoke(command, args);
 
+/** AVIF from RGBA pixels by the desktop program (WebView2's canvas cannot write AVIF); null on the web. */
+export const encodeAvif = desktop
+  ? async (width, height, rgba, quality) => new Uint8Array(await (await api()).core.invoke('encode_avif', rgba, { headers: { width: String(width), height: String(height), quality: String(quality || 85) } }))
+  : null;
+
 /** The path chosen in a Save dialog for a PDF file (null when cancelled). */
 export async function chooseSavePdf(suggested, label) {
   if (!desktop) return null;

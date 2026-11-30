@@ -607,8 +607,17 @@ check('palette: the + takes any colour, applies it and keeps it at the front', a
   expect(info.first === '#123abc' && info.swatches[0] === '#123abc', `kept ${JSON.stringify(info)}`);
 });
 
-check('panels: the dividers under the toolbox and the palette resize them and are remembered', async () => {
-  for (const [which, sel, key] of [['toolbox', '#toolbox', 'toolboxHeight'], ['palette', '#palette-bar', 'paletteHeight']]) {
+check('palette: no divider under it; it always shows every colour (custom row and standard grid, no scrolling)', async () => {
+  await newDoc();
+  const info = await page.eval(`const bar = document.querySelector('#palette-bar'); const grid = bar.querySelector('.pal-grid'); const own = bar.querySelector('.pal-own-row'); const br = bar.getBoundingClientRect(); const last = grid.lastElementChild.getBoundingClientRect();
+    return { divider: Boolean(document.querySelector('[data-side-split="palette"]')), custom: Boolean(own?.querySelector('.pal-custom-button [data-pal-picker]')), label: own?.querySelector('.pal-custom-name')?.textContent, gridScroll: grid.scrollHeight - grid.clientHeight, ownScroll: own.scrollHeight - own.clientHeight, lastInside: last.bottom <= br.bottom + 0.5 && last.height > 10 };`);
+  expect(!info.divider, 'the palette still has a divider');
+  expect(info.custom && info.label, `no custom colour button in the palette: ${JSON.stringify(info)}`);
+  expect(info.gridScroll <= 0 && info.ownScroll <= 0 && info.lastInside, `palette colours are cut off: ${JSON.stringify(info)}`);
+});
+
+check('panels: the divider under the toolbox resizes it and is remembered', async () => {
+  for (const [which, sel, key] of [['toolbox', '#toolbox', 'toolboxHeight']]) {
     const r = await page.eval(`const s = document.querySelector('[data-side-split="${which}"]').getBoundingClientRect(); return { x: s.left + s.width / 2, y: s.top + s.height / 2, h: document.querySelector('${sel}').getBoundingClientRect().height };`);
     await drag(r.x, r.y, r.x, r.y + 40);
     const after = await page.eval(`return { h: document.querySelector('${sel}').getBoundingClientRect().height, saved: window.__mysvgeditor.settings().${key} };`);
@@ -675,6 +684,78 @@ check('numbers: every number field is − value + with the value centred; every 
   await app(`app.updateSettings({ animationSpeed: ${before} }); return true;`);
   await page.key('Escape');
   await wait(100);
+});
+
+check('canvas: the page shows a faint checker (what is not drawn is transparent), also under a page colour', async () => {
+  await newDoc();
+  const look = () => app('const cs = getComputedStyle(app.canvas().page); return { img: cs.backgroundImage, bg: cs.backgroundColor };');
+  const plain = await look();
+  expect(/linear-gradient/.test(plain.img), `no checker on a transparent page: ${plain.img.slice(0, 60)}`);
+  await app('const nv = doc.svg.getElementsByTagName("sodipodi:namedview")[0]; nv.setAttribute("pagecolor", "#ffeecc"); nv.setAttribute("inkscape:pageopacity", "1"); app.canvas().layout(); return true;');
+  const colored = await look();
+  expect(/linear-gradient/.test(colored.img) && colored.bg === 'rgb(255, 238, 204)', `page colour hides the checker: ${JSON.stringify(colored).slice(0, 120)}`);
+});
+
+check('canvas: the scroll bars move the view (thumb drag, track press) and the middle button pans', async () => {
+  await newDoc();
+  const c = 'app.canvas().view';
+  const thumb = await page.eval(`const r = document.querySelector('.canvas-scroll-h .canvas-scroll-thumb').getBoundingClientRect(); const v = document.querySelector('.canvas-scroll-v .canvas-scroll-thumb').getBoundingClientRect(); return { hx: r.left + r.width / 2, hy: r.top + r.height / 2, vx: v.left + v.width / 2, vy: v.top + v.height / 2 };`);
+  const v0 = await app(`return { ...${c} };`);
+  await drag(thumb.hx, thumb.hy, thumb.hx + 60, thumb.hy);
+  await drag(thumb.vx, thumb.vy, thumb.vx, thumb.vy + 40);
+  const v1 = await app(`return { ...${c}, selected: app.selection().length };`);
+  expect(v1.x < v0.x - 20 && v1.y < v0.y - 20, `thumb drags did not scroll: ${JSON.stringify([v0, v1])}`);
+  expect(v1.selected === 0, 'a drag on a scroll bar selected something');
+  const track = await page.eval(`const r = document.querySelector('.canvas-scroll-h').getBoundingClientRect(); return { x: r.left + 3, y: r.top + r.height / 2 };`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: track.x, y: track.y, button: 'left', clickCount: 1 });
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: track.x, y: track.y, button: 'left', clickCount: 1 });
+  const v2 = await app(`return { ...${c} };`);
+  expect(v2.x > v1.x + 50, `track press did not page left: ${v1.x} → ${v2.x}`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 600, y: 400, button: 'middle', clickCount: 1 });
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 560, y: 370, button: 'middle', buttons: 4 });
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 560, y: 370, button: 'middle', clickCount: 1 });
+  const v3 = await app(`return { ...${c} };`);
+  expect(Math.abs(v3.x - v2.x + 40) < 2 && Math.abs(v3.y - v2.y + 30) < 2, `middle-button pan: ${JSON.stringify([v2, v3])}`);
+});
+
+check('export: File menu and toolbar have Export…; PNG JPEG WebP GIF BMP TIFF ICO files are written and decode', async () => {
+  await newDoc();
+  await app('const r = doc.svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "rect"); Object.entries({ x: 40, y: 30, width: 200, height: 120, fill: "#3b82f6" }).forEach(([k, v]) => r.setAttribute(k, v)); (doc.svg.querySelector("g") ?? doc.svg).appendChild(r); return true;');
+  expect(await page.eval('return Boolean(document.querySelector(\'#toolbar [data-command="exportDialog"]\'));'), 'no export button on the toolbar');
+  await page.eval(`document.querySelector('#menubar [data-menu="file"]').click(); return true;`);
+  await wait(150);
+  // Directly in the File menu (the first menu panel), not only in a submenu.
+  const inMenu = await page.eval(`const first = document.querySelector('.menu-layer [role="menu"], .menu-layer .menu'); return [...(first ?? document).querySelectorAll('.menu-item:not(.has-sub) .menu-label')].some((l) => l.textContent.trim() === 'Export…');`);
+  await page.key('Escape');
+  await wait(100);
+  expect(inMenu, 'Export… is not directly in the File menu');
+  await page.eval(`window.__exports = {}; window.__click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__exports[this.download.split('.').pop()] = fetch(this.href).then((r) => r.blob()); return; } return window.__click.call(this); }; return true;`);
+  for (const f of ['png', 'jpeg', 'webp', 'gif', 'bmp', 'tiff', 'ico']) await app(`await app.exportAs('${f}', 'page', 96, 'transparent', 0.9); return true;`);
+  const result = await page.eval(`HTMLAnchorElement.prototype.click = window.__click;
+    const out = {};
+    for (const [ext, p] of Object.entries(window.__exports)) {
+      const b = await p; const head = [...new Uint8Array(await b.slice(0, 4).arrayBuffer())];
+      let size = null; try { const bm = await createImageBitmap(b); size = [bm.width, bm.height]; } catch { /* TIFF: Chromium does not read it */ }
+      out[ext] = { head, size };
+    }
+    return out;`);
+  for (const ext of ['png', 'jpg', 'webp', 'gif', 'bmp', 'ico']) expect(result[ext]?.size, `${ext} did not decode: ${JSON.stringify(result[ext])}`);
+  for (const ext of ['png', 'jpg', 'webp', 'gif', 'bmp']) expect(result[ext].size[0] === 400 && result[ext].size[1] === 300, `${ext} size ${result[ext].size}`);
+  expect(result.tif && result.tif.head.join() === '73,73,42,0', `tiff header ${JSON.stringify(result.tif)}`);
+});
+
+check('split view: the SVG source on the right, none in the bottom panel; off again restores the source tab', async () => {
+  await newDoc();
+  await app('app.run("splitView"); return true;');
+  await wait(300);
+  const on = await page.eval(`const s = document.querySelector('#split-source'); const r = s.getBoundingClientRect(); const cv = document.querySelector('#canvas-column').getBoundingClientRect();
+    return { w: r.width, right: r.left >= cv.right - 1, editor: Boolean(s.querySelector('.cm-editor')), text: s.querySelector('.cm-content')?.textContent.includes('<svg') ?? false, bottomSource: Boolean(document.querySelector('#bottom-panel [data-panel-tab="bottom:source"], #bottom-panel [data-panel-open="bottom:source"], #bottom-panel #source-host')) };`);
+  expect(on.w >= 240 && on.right && on.editor && on.text, `split pane: ${JSON.stringify(on)}`);
+  expect(!on.bottomSource, 'the bottom panel still offers the source while split');
+  await app('app.run("splitView"); return true;');
+  await wait(200);
+  const off = await page.eval(`const s = document.querySelector('#split-source'); return { w: s.getBoundingClientRect().width, inSplit: Boolean(s.querySelector('#source-host')) };`);
+  expect(off.w === 0 && !off.inSplit, `split pane still shown: ${JSON.stringify(off)}`);
 });
 
 check('no errors in the console', async () => {

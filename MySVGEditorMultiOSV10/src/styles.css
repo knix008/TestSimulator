@@ -1426,6 +1426,8 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .app-brand-project.dirty .app-brand-dirty { display: inline; }
 .app-brand-project.empty { border-left-color: transparent; }
 .menubar-drag { flex: 1; min-width: 24px; align-self: stretch; }
+/* Windows desktop: the empty title row and the program name are the window's caption (move, snap, double click = maximize / restore). */
+#app.native-caption [data-window-drag] { -webkit-app-region: drag; app-region: drag; }
 .window-controls { display: flex; align-items: stretch; flex: none; margin-left: auto; }
 .window-button { display: inline-grid; place-items: center; width: 46px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); cursor: default; }
 .window-button svg { width: 15px; height: 15px; }

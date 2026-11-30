@@ -312,12 +312,10 @@ html.is-guide #app.guide-window { height: 100vh; min-width: 0; display: grid; gr
 .side-split > i { position: absolute; left: 50%; top: 2px; width: 34px; height: 3px; margin-left: -17px; border-radius: 2px; background: color-mix(in srgb, var(--text) 22%, transparent); }
 .side-split:hover > i, .side-split.dragging > i { background: var(--accent); }
 .side-split:hover, .side-split.dragging { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
-#app.left-closed [data-side-split="toolbox"], #app.right-closed [data-side-split="palette"], #app.no-palette [data-side-split="palette"] { display: none; }
+#app.left-closed [data-side-split="toolbox"] { display: none; }
 #toolbox { border-bottom: 0; }
 #toolbox.sized { overflow-y: auto; scrollbar-width: thin; flex-wrap: wrap; }
-#palette-bar { border-bottom: 0; }
-#palette-bar.sized { display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
-#palette-bar.sized .pal-grid { flex: 1 1 auto; min-height: 0; max-height: none; align-content: flex-start; }
+#palette-bar { border-bottom: 1px solid var(--border); }
 #app.left-closed #toolbox.sized { height: auto !important; }
 /* The bottom panel's own icon before its tabs. */
 .panel-tabbar .ptab-title { display: inline-grid; place-items: center; flex: none; align-self: center; width: 26px; height: 26px; margin-right: 2px; border-right: 1px solid var(--border); padding-right: 4px; }

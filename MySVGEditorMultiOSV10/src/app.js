@@ -16,8 +16,9 @@ import { parseSvg, serializeSvg, newDocumentText, docSize, setDocSize, layersOf,
 import { setStyle, ownStyle, computedStyle, paintOf, setPaintColor, applyGradient, ownGradient, gradientStops, setStops, angleToVector, makePattern, setMarker, setFilter, filterOf, DASHES, styleOf, GRADIENT_PRESETS, usersOf } from './editor/style.js';
 import { parseColor, toHex, PALETTE, normalizeHex } from './editor/colors.js';
 import { exportSvgText, renderArea, canvasBlob, canvasToPdf, externalImages, optimizeTree } from './editor/exporter.js';
+import { RASTER_FORMATS, encodeRaster, AVIF_UNAVAILABLE } from './editor/rasterformats.js';
 import { compose, translate, scaleAt, rotate as rotateM, skewX as skewXM, skewY as skewYM, rectCenter, fmt, invert, apply } from './editor/geom.js';
-import { renderLeft, renderRight, renderBottom, tagIcon, stepper, foldButton } from './ui/panels.js';
+import { renderLeft, renderRight, renderBottom, renderSplitSource, tagIcon, stepper, foldButton } from './ui/panels.js';
 import { SourceEditor } from './ui/source.js';
 import { showThemePicker, closeThemePicker } from './ui/themepicker.js';
 import { showMenu, closeMenu, menuOpen, menuKey } from './ui/menu.js';
@@ -42,7 +43,12 @@ import { openPrint } from './ui/printwindow.js';
 
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 const root = document.querySelector('#app');
+// Windows desktop: the title row's empty parts are a native caption (CSS app-region: drag; WebView2's
+// non-client regions, turned on by wry), so Windows itself moves the window, snaps it and maximizes or
+// restores it on a double click. A page-driven move (SC_MOVE) swallows the second click of a double click.
 const desktop = native.desktop;
+const nativeCaption = desktop && /Windows/i.test(globalThis.navigator?.userAgent ?? '');
+root.classList.toggle('native-caption', nativeCaption);
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
 const store = globalThis.localStorage;
 
@@ -428,7 +434,8 @@ const commands = {
   propsPanel: { icon: 'sliders', label: 'panel.props', key: 'Ctrl+Shift+F', run: () => openPanelTab('right', 'props') },
   xmlPanel: { icon: 'xmlEditor', label: 'panel.xml', key: 'Ctrl+Shift+X', run: () => openPanelTab('right', 'xml') },
   historyPanel: { icon: 'history', label: 'panel.history', key: 'Ctrl+Shift+H', run: () => openPanelTab('right', 'history') },
-  sourcePanel: { icon: 'codeFile', label: 'panel.source', key: 'Ctrl+U', run: () => openPanelTab('bottom', 'source') },
+  sourcePanel: { icon: 'codeFile', label: 'panel.source', key: 'Ctrl+U', run: () => (state.settings.splitView ? source?.focus() : openPanelTab('bottom', 'source')) },
+  splitView: { icon: 'splitView', label: 'action.splitView', key: 'Ctrl+Alt+U', checked: () => state.settings.splitView, run: () => updateSettings({ splitView: !state.settings.splitView }) },
   problems: { icon: 'problems', label: 'panel.problems', key: 'Ctrl+Shift+U', run: () => openPanelTab('bottom', 'problems') },
   statusBar: { icon: 'statusBar', label: 'action.statusBar', checked: () => state.settings.showStatusBar, run: () => updateSettings({ showStatusBar: !state.settings.showStatusBar }) },
   focusMode: { icon: 'focusMode', label: 'action.focusMode', key: 'F11', checked: () => state.focusMode, run: () => toggleFocusMode() },
@@ -489,9 +496,9 @@ function menus() {
       ...menuItems(['newCustom', 'pasteNew', 'sep', 'open', 'openFolder']),
       { label: t('action.openRecent'), icon: 'recent', items: recentItems },
       ...menuItems(['importFile', 'reload', 'sep', 'save', 'saveAs']),
-      { label: t('submenu.saveMore'), icon: 'svgFile', items: menuItems(['saveCopy', 'saveAll', 'sep', 'savePlain', 'saveOptimized']) },
+      { label: t('submenu.saveMore'), icon: 'svgFile', items: menuItems(['saveCopy', 'saveAll', 'sep', 'savePlain', 'saveOptimized', 'sep', 'exportPng', 'exportPdf', 'copyPng']) },
       'sep',
-      { label: t('submenu.export'), icon: 'exportImage', items: menuItems(['exportDialog', 'sep', 'exportPng', 'exportPdf', 'copyPng']) },
+      ...menuItems(['exportDialog']),
       ...menuItems(['print', 'sep', 'docProps', 'cleanup', 'sep']),
       { label: t('submenu.close'), icon: 'close', items: menuItems(['closeTab', 'closeAll', 'sep', 'home']) },
       ...menuItems(['exit']),
@@ -536,7 +543,7 @@ function menus() {
       ...menuItems(['fitPage', 'sep', 'toggleRulers', 'toggleGrid', 'toggleGuides', 'togglePage']),
       { label: t('submenu.guides'), icon: 'guides', items: menuItems(['guidesFromSelection', 'clearGuides']) },
       { label: t('submenu.snap'), icon: 'magnet', items: menuItems(['toggleSnap', 'sep', 'snapGrid', 'snapGuides', 'snapObjects', 'snapNodes', 'snapPage']) },
-      ...menuItems(['outlineMode', 'sep']),
+      ...menuItems(['outlineMode', 'splitView', 'sep']),
       { label: t('submenu.panels'), icon: 'panelLeftToggle', items: menuItems(['leftPanel', 'rightPanel', 'bottomPanel', 'togglePalette', 'statusBar', 'sep', 'layersPanel', 'objectsPanel', 'symbolsPanel', 'propsPanel', 'xmlPanel', 'sourcePanel', 'problems']) },
       'sep',
       { label: `${t('action.themeChoose')}…`, icon: 'palette', run: () => themeMenu() },
@@ -586,6 +593,8 @@ function renderShell() {
               <div id="context-bar" role="toolbar" aria-label="${escapeHtml(t('panel.toolOptions'))}"></div>
               <div id="canvas-slot"></div>
             </div>
+            <div class="splitter vertical source-split" data-split="source" title="${escapeHtml(t('tip.panelSplitter'))}" role="separator" aria-orientation="vertical"></div>
+            <section id="split-source" aria-label="${escapeHtml(t('panel.source'))}"></section>
           </div>
           <div id="start-page" hidden></div>
           <div class="drop-overlay" aria-hidden="true"><div>${icon('drop')}<span>${escapeHtml(t('drop.hint'))}</span></div></div>
@@ -597,7 +606,6 @@ function renderShell() {
       <aside id="right-panel" class="side-panel" aria-label="${escapeHtml(t('panel.right'))}">
         <div class="side-titlebar" data-side-title="right"></div>
         <div id="palette-bar" aria-label="${escapeHtml(t('panel.palette'))}"></div>
-        <div class="side-split" data-side-split="palette" role="separator" aria-orientation="horizontal" title="${escapeHtml(t('tip.sideSplit'))}"><i></i></div>
         <div id="right-panel-body" class="side-panel-host"></div>
       </aside>
     </main>
@@ -656,6 +664,8 @@ function renderAll() {
   root.style.setProperty('--outline-width', `${s.outlineWidth}px`);
   root.style.setProperty('--right-width', `${s.rightWidth}px`);
   root.style.setProperty('--bottom-height', `${s.bottomHeight}px`);
+  root.classList.toggle('split-view', Boolean(s.splitView));
+  root.style.setProperty('--split-width', `${s.splitWidth}px`);
   root.querySelector('#start-page').hidden = !onStart;
   root.querySelector('#editor-area').hidden = onStart;
   renderMenubar();
@@ -668,6 +678,7 @@ function renderAll() {
   renderLeftPanel();
   renderRightPanel();
   renderBottomPanel();
+  renderSplitPane();
   renderStatus();
   if (onStart) renderStartPage(); else stopStartPage();
   updateTitle();
@@ -678,9 +689,9 @@ function updateTitle() {
   native.setWindowTitle(doc ? `${isDirty(doc) ? '● ' : ''}${doc.name} — MySVGEditor` : `MySVGEditor v${VERSION}`);
 }
 
-/** The toolbox's and the palette's heights (dragged on their dividers; 0: as tall as they need). */
+/** The toolbox's height (dragged on its divider; 0: as tall as it needs). The palette is always as tall as all its colours. */
 function applySectionSizes() {
-  for (const [id, key] of [['#toolbox', 'toolboxHeight'], ['#palette-bar', 'paletteHeight']]) {
+  for (const [id, key] of [['#toolbox', 'toolboxHeight']]) {
     const el = root.querySelector(id);
     if (!el) continue;
     const h = state.settings[key];
@@ -692,11 +703,12 @@ function applySectionSizes() {
 /** A drag on a divider inside a side panel: the section above it gets taller or shorter. */
 function dragSideSplit(event, split) {
   const which = split.dataset.sideSplit;
-  const el = root.querySelector(which === 'toolbox' ? '#toolbox' : '#palette-bar');
+  if (which !== 'toolbox') return;
+  const el = root.querySelector('#toolbox');
   const panel = split.closest('.side-panel');
   if (!el || !panel) return;
   event.preventDefault();
-  const key = which === 'toolbox' ? 'toolboxHeight' : 'paletteHeight';
+  const key = 'toolboxHeight';
   const startY = event.clientY;
   const startH = el.getBoundingClientRect().height;
   const max = Math.max(60, panel.getBoundingClientRect().height * 0.7);
@@ -761,7 +773,7 @@ const TOOLBAR = [
   ['group', 'ungroup', 'raise', 'lower'],
   ['flipH', 'flipV', 'rotateCCW', 'rotateCW', 'alignMenu'],
   ['union', 'difference', 'intersection', 'toPath'],
-  ['zoom', 'fitPage'],
+  ['zoom', 'fitPage', 'splitView'],
   ['toggleGrid', 'snapSplit', 'toggleGuides', 'toggleRulers'],
 ];
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
@@ -962,9 +974,12 @@ function renderPalette() {
   const swatch = (c) => `<button class="pal" data-pal="${c}" style="--c:${c}" title="${escapeHtml(`${c}\n${t('swatch.tip')}`)}"></button>`;
   // First "+": any colour from the system's colour chooser (it joins the palette); then "none",
   // the user's own colours and the standard palette.
-  const custom = `<label class="pal pal-custom" title="${escapeHtml(t('palette.customTip'))}" aria-label="${escapeHtml(t('palette.custom'))}">${icon('plus')}<input type="color" class="pal-picker" data-pal-picker value="${escapeHtml(/^#[0-9a-f]{6}$/i.test(state.settings.defaultFill) ? state.settings.defaultFill : '#3b82f6')}" tabindex="-1"/></label>`;
-  const own = new Set(state.settings.swatches.map((c) => c.toLowerCase()));
-  bar.innerHTML = `<div class="side-strip-head">${icon('swatches')}<span>${escapeHtml(t('panel.palette'))}</span><small title="${escapeHtml(t('palette.hint'))}">${escapeHtml(t('palette.hint'))}</small></div><div class="pal-grid">${custom}<button class="pal none" data-pal="none" title="${escapeHtml(`${t('paint.none')}\n${t('swatch.tip')}`)}"></button>${state.settings.swatches.map((c) => swatch(c).replace('class="pal"', 'class="pal own"')).join('')}${PALETTE.filter((c) => !own.has(c.toLowerCase())).map(swatch).join('')}</div>`;
+  const value = /^#[0-9a-f]{6}$/i.test(state.settings.defaultFill) ? state.settings.defaultFill : '#3b82f6';
+  const custom = `<label class="pal-custom-button" title="${escapeHtml(t('palette.customTip'))}"><span class="pal pal-custom" aria-hidden="true">${icon('plus')}</span><span class="pal-custom-name">${escapeHtml(t('palette.custom'))}</span><input type="color" class="pal-picker" data-pal-picker value="${escapeHtml(value)}" aria-label="${escapeHtml(t('palette.custom'))}"/></label>`;
+  const mine = state.settings.swatches;
+  // The user's own row: the chooser and the colours picked before (kept between runs), apart from the standard palette.
+  const ownRow = `<div class="pal-own-row">${custom}${mine.length ? mine.map((c) => swatch(c).replace('class="pal"', 'class="pal own"')).join('') : `<small class="pal-own-empty">${escapeHtml(t('palette.ownEmpty'))}</small>`}</div>`;
+  bar.innerHTML = `<div class="side-strip-head">${icon('swatches')}<span>${escapeHtml(t('panel.palette'))}</span><small title="${escapeHtml(t('palette.hint'))}">${escapeHtml(t('palette.hint'))}</small></div>${ownRow}<div class="pal-grid"><button class="pal none" data-pal="none" title="${escapeHtml(`${t('paint.none')}\n${t('swatch.tip')}`)}"></button>${PALETTE.map(swatch).join('')}</div>`;
 }
 
 /** A colour from the system chooser: applied like a palette click, and kept at the front of the palette. */
@@ -1057,6 +1072,9 @@ function restoreFocus(host, memo) {
 
 function renderLeftPanel() { const host = root.querySelector('#left-panel-body'); if (host) { const memo = rememberFocus(host); renderLeft(appApi, host); restoreFocus(host, memo); } }
 function renderRightPanel() { const host = root.querySelector('#right-panel-body'); if (host) { const memo = rememberFocus(host); renderRight(appApi, host); restoreFocus(host, memo); } }
+function renderSplitPane() { const host = root.querySelector('#split-source'); if (host) renderSplitSource(appApi, host); }
+/** Is the source editor on screen (the split view's right pane or the bottom panel's source tab)? */
+function sourceVisible() { const s = state.settings; return Boolean(s.splitView) || (s.bottomOpen && s.bottomTab === 'source'); }
 function renderBottomPanel() { const host = root.querySelector('#bottom-panel'); if (host) renderBottom(appApi, host); }
 
 function openPanelTab(side, tab) {
@@ -1085,7 +1103,7 @@ function onSelectionChanged() {
       }
       renderLeftPanel();
     }
-    if (state.settings.bottomOpen && state.settings.bottomTab === 'source' && !source.hasFocus()) revealInSource();
+    if (sourceVisible() && !source.hasFocus()) revealInSource();
   }, 60);
 }
 
@@ -2299,7 +2317,7 @@ async function exportDialog() {
     title: t('action.export'), icon: 'exportImage', ok: t('action.exportGo'), width: 520,
     note: t('export.note', { w: fmt(size.viewBox.width * size.userUnit, 1), h: fmt(size.viewBox.height * size.userUnit, 1) }),
     fields: [
-      { id: 'format', label: t('export.format'), icon: 'file', type: 'select', value: s.exportFormat, options: [['png', 'PNG'], ['jpeg', 'JPEG'], ['webp', 'WebP'], ['pdf', 'PDF'], ['svg', t('export.svgPlain')], ['svgOptimized', t('export.svgOptimized')]] },
+      { id: 'format', label: t('export.format'), icon: 'file', type: 'select', value: s.exportFormat, options: [...Object.entries(RASTER_FORMATS).map(([id, f]) => [id, f.label]), ['pdf', 'PDF'], ['svg', t('export.svgPlain')], ['svgOptimized', t('export.svgOptimized')]] },
       { id: 'area', label: t('export.area'), icon: 'pageFit', type: 'select', value: hasSel() ? 'selection' : s.exportArea, options: [['page', t('export.page')], ['drawing', t('export.drawing')], ['selection', t('export.selection')]] },
       { id: 'dpi', label: t('export.dpi'), icon: 'scaleIcon', type: 'number', value: s.exportDpi, min: 10, max: 2400, step: 1, unit: 'dpi' },
       { id: 'background', label: t('export.background'), icon: 'fill', type: 'select', value: s.exportBackground || 'transparent', options: [['transparent', t('export.transparent')], ['#ffffff', t('export.white')], ['page', t('export.pageColor')], ['#000000', t('export.black')]] },
@@ -2349,7 +2367,7 @@ async function exportAs(format, areaKind, dpi, background, quality) {
   const pxH = Math.max(1, Math.round(area.height * size.userUnit * (dpi / 96)));
   if (pxW * pxH > 16384 * 16384 || pxW > 32767 || pxH > 32767) { notify('error', t('notice.tooLarge', { w: pxW, h: pxH })); return; }
   const bg = background === 'transparent' ? '' : background === 'page' ? pageColor(doc.svg) : background;
-  const raster = await renderArea(doc.svg, area, pxW, pxH, format === 'jpeg' && !bg ? '#ffffff' : bg);
+  const raster = await renderArea(doc.svg, area, pxW, pxH, bg);
   if (format === 'pdf') {
     const ptW = (area.width * size.userUnit * 72) / 96;
     const ptH = (area.height * size.userUnit * 72) / 96;
@@ -2358,8 +2376,14 @@ async function exportAs(format, areaKind, dpi, background, quality) {
     if (done) notify('success', t('notice.exported', { name: done, size: formatSize(bytes.length) }));
     return;
   }
-  const blob = await canvasBlob(raster, format, quality);
-  const done = await save(`${base}.${format === 'jpeg' ? 'jpg' : format}`, blob, blob.type);
+  let blob;
+  try {
+    blob = await encodeRaster(raster, format in RASTER_FORMATS ? format : 'png', { quality, background: '#ffffff', avifEncoder: native.encodeAvif });
+  } catch (error) {
+    if (error.message === AVIF_UNAVAILABLE) { notify('error', t('export.avifUnavailable')); return; }
+    throw error;
+  }
+  const done = await save(`${base}.${(RASTER_FORMATS[format] ?? RASTER_FORMATS.png).ext}`, blob, blob.type);
   if (done) notify('success', t('notice.exportedPx', { name: done, w: pxW, h: pxH, size: formatSize(blob.size) }));
 }
 
@@ -2873,7 +2897,7 @@ let sourceDirty = false;
 
 function syncSource(force) {
   const doc = docShown();
-  if (!source || !state.settings.bottomOpen || state.settings.bottomTab !== 'source') { sourceDirty = true; return; }
+  if (!source || !sourceVisible()) { sourceDirty = true; return; }
   if (!doc) { source.setText(''); return; }
   if (source.hasFocus() && !force) return;
   source.setText(serializeSvg(doc.svg, { pretty: true }));
@@ -3226,7 +3250,7 @@ function wireEvents() {
     const expand = target.closest('[data-panel-expand]');
     if (expand) { updateSettings({ [`${expand.dataset.panelExpand}Open`]: true }); return; }
     // palette (the + opens the system colour chooser; Shift: for the stroke)
-    if (target.closest('.pal-custom')) { pickerStroke = event.shiftKey; return; }
+    if (target.closest('.pal-custom-button')) { pickerStroke = event.shiftKey; return; }
     const pal = target.closest('[data-pal]');
     if (pal) { paletteColor(pal.dataset.pal, event.shiftKey); return; }
     const swatch = target.closest('[data-swatch]');
@@ -3381,9 +3405,8 @@ function wireEvents() {
   });
   root.addEventListener('dblclick', (event) => {
     const sideSplit = event.target.closest('[data-side-split]');
-    if (sideSplit) { updateSettings({ [sideSplit.dataset.sideSplit === 'toolbox' ? 'toolboxHeight' : 'paletteHeight']: 0 }, { quiet: true }); applySectionSizes(); return; }
-    if (event.target.closest('[data-window-drag]')) native.windowCommand('maximize');
-    else if (event.target.closest('.tab-strip') && !event.target.closest('[data-tab]')) run('new');
+    if (sideSplit) { updateSettings({ toolboxHeight: 0 }, { quiet: true }); applySectionSizes(); return; }
+    if (event.target.closest('[data-window-drag]')) { /* maximize / restore: on the press (below) or by Windows */ } else if (event.target.closest('.tab-strip') && !event.target.closest('[data-tab]')) run('new');
     const layerName = event.target.closest('[data-layer-name]');
     if (layerName) { const layer = byId(activeDoc().svg, layerName.dataset.layerName); if (layer) renameLayer(layer); return; }
     const obj = event.target.closest('[data-obj]');
@@ -3404,7 +3427,9 @@ function wireEvents() {
   });
   root.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
-    if (event.target.closest('[data-window-drag]') && desktop) { native.windowDrag(); return; }
+    // (Not on Windows, where the caption is native.) The second press of a double click maximizes or restores;
+    // once a window move has started the page would not see a dblclick.
+    if (event.target.closest('[data-window-drag]') && desktop) { if (event.detail >= 2) native.windowCommand('maximize'); else native.windowDrag(); return; }
     if (event.target.closest('[data-resize-grip]')) { event.preventDefault(); native.windowDrag('SouthEast'); return; }
     const sideSplit = event.target.closest('[data-side-split]');
     if (sideSplit) { dragSideSplit(event, sideSplit); return; }
@@ -3469,12 +3494,16 @@ function startSplit(event, which) {
   const startX = event.clientX;
   const startY = event.clientY;
   const s = state.settings;
-  const start = { left: s.outlineWidth, right: s.rightWidth, bottom: s.bottomHeight }[which];
+  const start = { left: s.outlineWidth, right: s.rightWidth, bottom: s.bottomHeight, source: s.splitWidth }[which];
   document.body.classList.add(which === 'bottom' ? 'splitting-v' : 'splitting');
   const move = (e) => {
     if (which === 'left') { s.outlineWidth = Math.max(180, Math.min(560, start + e.clientX - startX)); root.style.setProperty('--outline-width', `${s.outlineWidth}px`); }
     else if (which === 'right') { s.rightWidth = Math.max(240, Math.min(560, start - (e.clientX - startX))); root.style.setProperty('--right-width', `${s.rightWidth}px`); }
-    else if (which === 'bottom') { s.bottomHeight = Math.max(90, Math.min(700, start - (e.clientY - startY))); root.style.setProperty('--bottom-height', `${s.bottomHeight}px`); }
+    else if (which === 'source') {
+      const area = root.querySelector('#editor-area')?.clientWidth ?? 1600;
+      s.splitWidth = Math.round(Math.max(240, Math.min(Math.max(240, area - 320), start - (e.clientX - startX))));
+      root.style.setProperty('--split-width', `${s.splitWidth}px`);
+    } else if (which === 'bottom') { s.bottomHeight = Math.max(90, Math.min(700, start - (e.clientY - startY))); root.style.setProperty('--bottom-height', `${s.bottomHeight}px`); }
   };
   const up = () => {
     window.removeEventListener('pointermove', move);
