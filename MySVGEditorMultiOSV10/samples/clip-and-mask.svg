@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="750" height="420" viewBox="0 0 750 420" version="1.1">
+  <sodipodi:namedview id="namedview1" pagecolor="#ffffff" inkscape:pageopacity="1" inkscape:document-units="px"/>
+  <defs id="defs1"><clipPath id="clipCircle" clipPathUnits="userSpaceOnUse"><circle cx="200" cy="200" r="150"/></clipPath>
+    <linearGradient id="fadeG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="fadeMask" maskUnits="userSpaceOnUse" x="400" y="50" width="300" height="300"><rect x="400" y="50" width="300" height="300" fill="url(#fadeG)"/></mask></defs>
+  <g inkscape:groupmode="layer" inkscape:label="Clipped" id="layer1">
+    <g clip-path="url(#clipCircle)"><rect x="50" y="50" width="25" height="300" fill="#f97316"/><rect x="75" y="50" width="25" height="300" fill="#0ea5e9"/><rect x="100" y="50" width="25" height="300" fill="#f97316"/><rect x="125" y="50" width="25" height="300" fill="#0ea5e9"/><rect x="150" y="50" width="25" height="300" fill="#f97316"/><rect x="175" y="50" width="25" height="300" fill="#0ea5e9"/><rect x="200" y="50" width="25" height="300" fill="#f97316"/><rect x="225" y="50" width="25" height="300" fill="#0ea5e9"/><rect x="250" y="50" width="25" height="300" fill="#f97316"/><rect x="275" y="50" width="25" height="300" fill="#0ea5e9"/><rect x="300" y="50" width="25" height="300" fill="#f97316"/><rect x="325" y="50" width="25" height="300" fill="#0ea5e9"/></g>
+    <text x="200" y="395" font-family="Arial, sans-serif" font-size="18" text-anchor="middle">clip-path</text>
+  </g>
+  <g inkscape:groupmode="layer" inkscape:label="Masked" id="layer2">
+    <g mask="url(#fadeMask)"><rect x="400" y="50" width="25" height="300" fill="#a855f7"/><rect x="425" y="50" width="25" height="300" fill="#22c55e"/><rect x="450" y="50" width="25" height="300" fill="#a855f7"/><rect x="475" y="50" width="25" height="300" fill="#22c55e"/><rect x="500" y="50" width="25" height="300" fill="#a855f7"/><rect x="525" y="50" width="25" height="300" fill="#22c55e"/><rect x="550" y="50" width="25" height="300" fill="#a855f7"/><rect x="575" y="50" width="25" height="300" fill="#22c55e"/><rect x="600" y="50" width="25" height="300" fill="#a855f7"/><rect x="625" y="50" width="25" height="300" fill="#22c55e"/><rect x="650" y="50" width="25" height="300" fill="#a855f7"/><rect x="675" y="50" width="25" height="300" fill="#22c55e"/></g>
+    <text x="550" y="395" font-family="Arial, sans-serif" font-size="18" text-anchor="middle">mask</text>
+  </g>
+</svg>

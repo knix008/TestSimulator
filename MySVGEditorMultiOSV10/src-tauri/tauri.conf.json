@@ -1,0 +1,84 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MySVGEditor",
+  "mainBinaryName": "MySVGEditor",
+  "version": "../package.json",
+  "identifier": "com.shkwon.mysvgeditor",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1496",
+    "beforeBuildCommand": "npm run build:web",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "SHKWON",
+    "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
+    "category": "GraphicsAndDesign",
+    "shortDescription": "Vector graphics (SVG) editor",
+    "longDescription": "MySVGEditor draws and edits SVG vector graphics: selection with move, scale, rotate and skew handles, rectangles, ellipses, lines, polygons, stars, spirals, pen and pencil paths, node editing, text and text on a path, images, layers and an object tree, fill and stroke with solid colours, linear and radial gradients and patterns, dashes, markers, opacity, blend modes and filters, boolean path operations, align and distribute, grids, guides and snapping, symbols and clones, clipping and masks, an XML attribute editor and the SVG source, and export to SVG, optimised SVG, PNG, JPEG, WebP and PDF. Korean and English, 40 colour themes.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../samples/": "samples/"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "svg"
+        ],
+        "name": "MySVGEditor.SVG",
+        "description": "SVG vector graphics",
+        "mimeType": "image/svg+xml",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Korean",
+          "English"
+        ],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "windows/installerHeader.bmp",
+        "sidebarImage": "windows/installerSidebar.bmp",
+        "startMenuFolder": "MySVGEditor"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3"
+        ]
+      }
+    }
+  }
+}

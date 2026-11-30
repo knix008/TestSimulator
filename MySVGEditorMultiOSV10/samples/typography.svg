@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="800" height="460" viewBox="0 0 800 460" version="1.1">
+  <sodipodi:namedview id="namedview1" pagecolor="#ffffff" inkscape:pageopacity="1" inkscape:document-units="px"/>
+  <defs id="defs1"><linearGradient id="title" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ec4899"/><stop offset="0.5" stop-color="#8b5cf6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient>
+    <path id="wavePath" d="M60 330C200 250 300 410 440 330S680 250 740 330"/>
+    <filter id="drop"><feDropShadow dx="3" dy="5" stdDeviation="3" flood-opacity="0.35"/></filter></defs>
+  <g inkscape:groupmode="layer" inkscape:label="Lettering" id="layer1">
+    <text x="400" y="150" font-family="Impact, Arial Black, sans-serif" font-size="110" fill="url(#title)" text-anchor="middle" filter="url(#drop)">VECTOR</text>
+    <text x="400" y="215" font-family="Georgia, serif" font-size="34" font-style="italic" fill="#334155" text-anchor="middle" letter-spacing="4">type that scales forever</text>
+    <use href="#wavePath" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4 6"/>
+    <text font-family="Arial, sans-serif" font-size="30" font-weight="bold" fill="#0f766e"><textPath href="#wavePath" startOffset="50%" text-anchor="middle">Text can follow any path ~ 글자가 길을 따라 갑니다</textPath></text>
+  </g>
+</svg>

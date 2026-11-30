@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="720" height="520" viewBox="0 0 720 520" version="1.1">
+  <sodipodi:namedview id="namedview1" pagecolor="#ffffff" inkscape:pageopacity="1" inkscape:document-units="px"/>
+  <defs id="defs1"><filter id="soft"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-opacity="0.25"/></filter></defs>
+  <g inkscape:groupmode="layer" inkscape:label="Pie" id="layer1">
+    <g font-family="Arial, sans-serif" filter="url(#soft)"><path d="M300 260L300 80A180 180 0 0 1 462.87 336.64Z" fill="#6366f1" stroke="#fff" stroke-width="3"/><text x="409.76" y="190.34" font-size="16" font-weight="bold" fill="#fff" text-anchor="middle">32%</text><path d="M300 260L462.87 336.64A180 180 0 0 1 203.55 411.98Z" fill="#22c55e" stroke="#fff" stroke-width="3"/><text x="336.27" y="384.84" font-size="16" font-weight="bold" fill="#fff" text-anchor="middle">27%</text><path d="M300 260L203.55 411.98A180 180 0 0 1 120 260Z" fill="#f59e0b" stroke="#fff" stroke-width="3"/><text x="186.08" y="322.63" font-size="16" font-weight="bold" fill="#fff" text-anchor="middle">16%</text><path d="M300 260L120 260A180 180 0 0 1 161.31 145.26Z" fill="#ef4444" stroke="#fff" stroke-width="3"/><text x="177.69" y="215.96" font-size="16" font-weight="bold" fill="#fff" text-anchor="middle">11%</text><path d="M300 260L161.31 145.26A180 180 0 0 1 300 80Z" fill="#06b6d4" stroke="#fff" stroke-width="3"/><text x="244.65" y="142.37" font-size="16" font-weight="bold" fill="#fff" text-anchor="middle">14%</text></g>
+    <circle cx="300" cy="260" r="70" fill="#fff"/>
+    <text x="300" y="268" font-family="Arial, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#111827">Time</text>
+  </g>
+  <g inkscape:groupmode="layer" inkscape:label="Legend" id="layer2">
+    <g font-family="Arial, sans-serif"><rect x="540" y="150" width="20" height="20" rx="4" fill="#6366f1"/><text x="570" y="165" font-size="16" fill="#1f2937">Design</text><rect x="540" y="184" width="20" height="20" rx="4" fill="#22c55e"/><text x="570" y="199" font-size="16" fill="#1f2937">Code</text><rect x="540" y="218" width="20" height="20" rx="4" fill="#f59e0b"/><text x="570" y="233" font-size="16" fill="#1f2937">Tests</text><rect x="540" y="252" width="20" height="20" rx="4" fill="#ef4444"/><text x="570" y="267" font-size="16" fill="#1f2937">Docs</text><rect x="540" y="286" width="20" height="20" rx="4" fill="#06b6d4"/><text x="570" y="301" font-size="16" fill="#1f2937">Other</text></g>
+  </g>
+</svg>

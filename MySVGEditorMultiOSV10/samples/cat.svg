@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="500" height="500" viewBox="0 0 500 500" version="1.1">
+  <sodipodi:namedview id="namedview1" pagecolor="#fef9c3" inkscape:pageopacity="1" inkscape:document-units="px"/>
+  <defs id="defs1"></defs>
+  <g inkscape:groupmode="layer" inkscape:label="Cat" id="layer1">
+    <circle cx="250" cy="270" r="160" fill="#fdba74"/>
+    <path d="M115 180L110 40L210 125Z M385 180L390 40L290 125Z" fill="#fdba74"/>
+    <path d="M128 160L130 75L190 128Z M372 160L370 75L310 128Z" fill="#fda4af"/>
+    <ellipse cx="190" cy="250" rx="26" ry="34" fill="#1f2937"/><ellipse cx="310" cy="250" rx="26" ry="34" fill="#1f2937"/>
+    <circle cx="198" cy="238" r="9" fill="#fff"/><circle cx="318" cy="238" r="9" fill="#fff"/>
+    <path d="M235 305H265L250 322Z" fill="#f43f5e"/>
+    <path d="M250 322Q232 352 205 340M250 322Q268 352 295 340" fill="none" stroke="#1f2937" stroke-width="5" stroke-linecap="round"/>
+    <path d="M90 300H175M95 330L175 318M410 300H325M405 330L325 318" stroke="#7c2d12" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="800" height="610" viewBox="0 0 800 610" version="1.1">
+  <sodipodi:namedview id="namedview1" pagecolor="#ffffff" inkscape:pageopacity="1" inkscape:document-units="px"/>
+  <defs id="defs1"><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#475569"/></marker></defs>
+  <g inkscape:groupmode="layer" inkscape:label="Connectors" id="layer1">
+    <path d="M400 86V130" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/><path d="M400 190V230" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/><path d="M290 285H180V400" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/><path d="M510 285H620V400" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/><path d="M180 460V548H300" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/><path d="M620 460V548H500" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+  </g>
+  <g inkscape:groupmode="layer" inkscape:label="Shapes" id="layer2">
+    <g font-family="Arial, sans-serif"><rect x="300" y="30" width="200" height="56" rx="28" fill="#bbf7d0" stroke="#334155" stroke-width="2"/><text x="400" y="64" font-size="16" text-anchor="middle" fill="#0f172a">Start</text><rect x="300" y="130" width="200" height="60" rx="8" fill="#dbeafe" stroke="#334155" stroke-width="2"/><text x="400" y="166" font-size="16" text-anchor="middle" fill="#0f172a">Open a file</text><path d="M400 230L510 285L400 340L290 285Z" fill="#fef3c7" stroke="#334155" stroke-width="2"/><text x="400" y="291" font-size="16" text-anchor="middle" fill="#0f172a">Is it SVG?</text><rect x="80" y="400" width="200" height="60" rx="8" fill="#dbeafe" stroke="#334155" stroke-width="2"/><text x="180" y="436" font-size="16" text-anchor="middle" fill="#0f172a">Place the picture</text><rect x="520" y="400" width="200" height="60" rx="8" fill="#dbeafe" stroke="#334155" stroke-width="2"/><text x="620" y="436" font-size="16" text-anchor="middle" fill="#0f172a">Edit the drawing</text><rect x="300" y="520" width="200" height="56" rx="28" fill="#fecaca" stroke="#334155" stroke-width="2"/><text x="400" y="554" font-size="16" text-anchor="middle" fill="#0f172a">Save</text></g>
+    <text x="230" y="275" font-family="Arial, sans-serif" font-size="14" fill="#475569">no</text>
+    <text x="540" y="275" font-family="Arial, sans-serif" font-size="14" fill="#475569">yes</text>
+  </g>
+</svg>
