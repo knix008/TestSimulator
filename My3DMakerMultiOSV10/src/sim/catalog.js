@@ -29,7 +29,7 @@ const THERMAL_BCS = ['temperature', 'convection', 'heatFlux', 'heatFlow', 'radia
 export const SYSTEMS = {
   static: {
     group: 'structural', icon: 'simStatic', analysis: 'static', bcs: STATIC_BCS, contacts: true,
-    settings: [num('referenceTemperature', 22, 'temperature', -273, 5000, 1)],
+    settings: [num('referenceTemperature', 22, 'temperature', -273, 5000, 1), int('loadSteps', 1, 1, 100)],
     results: ['displacement', 'ux', 'uy', 'uz', 'vonMises', 'principal1', 'principal2', 'principal3', 'maxShear', 'intensity', 'sx', 'sy', 'sz', 'sxy', 'syz', 'szx', 'strain', 'safety'],
     outputs: ['maxDisplacement', 'maxVonMises', 'minSafety', 'mass'],
   },
@@ -296,6 +296,20 @@ export const RESULTS = {
 };
 
 /** Whether a field shows for an object: `if` is "key" (truthy), "!key" (falsy) or "key=value". */
+/** Conditions that take a multiplier per load step (the loads, prescribed displacements, the body temperature). */
+export const STEPPED_BCS = ['displacement', 'remoteDisplacement', 'force', 'pressure', 'moment', 'bearing', 'remoteForce', 'gravity', 'acceleration', 'rotation', 'thermal'];
+
+/** Load steps of a system (1 when it has none). */
+export const loadStepsOf = (sys) => (sys?.type === 'static' ? Math.max(1, Math.min(100, Math.round(sys.settings?.loadSteps ?? 1))) : 1);
+
+/** The multiplier of a condition in load step k (1-based), as the solver reads it: the entry for the step, the last entry for later steps, else 1. */
+export function stepFactorOf(bc, k) {
+  const a = Array.isArray(bc?.stepFactors) ? bc.stepFactors : [];
+  if (!a.length) return 1;
+  const v = k - 1 < a.length ? a[k - 1] : a.at(-1);
+  return Number.isFinite(v) ? v : 1;
+}
+
 export function fieldShown(f, obj) {
   if (!f.if) return true;
   const neg = f.if.startsWith('!');

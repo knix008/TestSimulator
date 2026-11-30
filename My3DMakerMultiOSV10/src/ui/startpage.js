@@ -63,11 +63,14 @@ function systemsBody() {
   return `<div class="system-grid" style="--cols:${cols}">${SYSTEM_IDS.map((id) => `<button type="button" class="start-tile template-tile system-tile" data-start="new-system" data-value="${e(id)}" title="${e(`${t(`group.${group(id).id}`)} · ${t(`sys.${id}`)} — ${t(`sysDesc.${id}`)}`)}">${icon(SYSTEMS[id].icon)}<b>${e(t(`sys.${id}`))}</b><small><span class="group-tag group-${e(group(id).id)}">${e(t(`group.${group(id).id}`))}</span>${e(t(`sysDesc.${id}`))}</small></button>`).join('')}</div>`;
 }
 
+/** The picture of an example (public/samples, made by scripts/build-sample-thumbs.mjs). */
+export const sampleThumb = (id) => `samples/${encodeURIComponent(id)}.webp`;
+
 function samplesBody(L) {
   return `<div class="sample-groups">${SAMPLE_GROUPS.map((g) => {
     const items = SAMPLES.filter((s) => s.group === g.id);
     return `<section class="sample-group"><h3>${icon(g.icon)}<span>${e(g[L])}</span><span class="sample-count">${items.length}</span></h3>
-      <div class="sample-tiles" style="--cols:${fullColumns(items.length)}">${items.map((s) => `<button type="button" class="start-tile sample-tile" data-start="sample" data-value="${e(s.id)}" title="${e(`${s[L][0]} — ${s[L][1]}`)}">${icon(s.icon)}<b>${e(s[L][0])}</b><small>${e(s[L][1])}</small></button>`).join('')}</div></section>`;
+      <div class="sample-tiles" style="--cols:${fullColumns(items.length)}">${items.map((s) => `<button type="button" class="start-tile sample-tile has-thumb" data-start="sample" data-value="${e(s.id)}" title="${e(`${s[L][0]} — ${s[L][1]}`)}"><img class="sample-thumb" src="${sampleThumb(s.id)}" alt="" loading="lazy" decoding="async" draggable="false" />${icon(s.icon)}<b>${e(s[L][0])}</b><small>${e(s[L][1])}</small></button>`).join('')}</div></section>`;
   }).join('')}</div>`;
 }
 

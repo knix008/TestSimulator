@@ -4,7 +4,7 @@
 import { SimView } from './view/simview.js';
 import { BCS, RESULTS, SYSTEMS } from './sim/catalog.js';
 import { buildJob, UNIT } from './sim/project.js';
-import { displayOf, rangeOf, argExtremes } from './sim/results.js';
+import { displayOf, rangeOf, argExtremes, stepView } from './sim/results.js';
 import { materialById } from './sim/materials.js';
 import { fmt, toDisplay, unitLabel } from './sim/units.js';
 import { runJob } from './sim/engine.js';
@@ -197,7 +197,7 @@ export function createModel(ctx) {
 
   function showResult(sys, item) {
     if (!view || !sys?.result) return;
-    const r = sys.result;
+    const r = stepView(sys.result, state.loadStep?.[sys.id]);
     view.stopAnimation();
     const info = r.mesh;
     if (shown?.meshInfo !== info) view.setMesh(info, bodiesForView());
@@ -215,7 +215,8 @@ export function createModel(ctx) {
     const bands = Number(state.settings.contourBands) || 0;
     if (d.values) {
       const [lo, hi] = d.range ?? rangeOf(d.values);
-      view.setContour(d.values, { min: lo, max: hi, colormap: cm, bands, log: d.log, reverse: d.reverse, title, unit, format, note: noteOf(sys, item) });
+      shown.contour = { colormap: cm, bands, log: d.log, reverse: d.reverse, title, unit, format, note: noteOf(sys, item) };
+      view.setContour(d.values, { min: lo, max: hi, ...shown.contour });
     } else view.setContour(null);
     // Slices (air, flow): their own range.
     if (d.slices) {
@@ -240,7 +241,7 @@ export function createModel(ctx) {
     view.setDeformation(d.vector, scale);
     view.showUndeformed(Boolean(d.vector && scale && state.settings.showUndeformed));
     applyOverlays();
-    if (state.animate && (d.frames || d.animate)) startAnimation();
+    if (state.animate && (d.frames || d.stepFrames || d.animate)) startAnimation();
     ctx.renderSome(['status']);
   }
 
@@ -274,7 +275,7 @@ export function createModel(ctx) {
   function applyOverlays() {
     if (!view || !shownResult()) return;
     const sys = ctx.systemById(shown.sysId);
-    const r = sys?.result;
+    const r = stepView(sys?.result, state.loadStep?.[sys?.id]);
     const d = shown.display;
     const info = shown.meshInfo;
     const spec = RESULTS[shown.item.quantity];
@@ -333,7 +334,7 @@ export function createModel(ctx) {
     }
     if (!Number.isFinite(lo[0])) { view.setMoveTarget(null); return; }
     const center = lo.map((v, k) => (v + hi[k]) / 2);
-    view.setMoveTarget({ center, box: [lo, hi], snap: state.settings.moveSnap ?? 1, onCommit: (d) => ctx.moveBody?.(b.id, d) });
+    view.setMoveTarget({ body: b.id, center, box: [lo, hi], snap: state.settings.moveSnap ?? 1, onCommit: (d) => ctx.moveBody?.(b.id, d) });
   }
 
   /** The project's lights (and their sun markers) in the view. */
@@ -396,6 +397,11 @@ export function createModel(ctx) {
       if (item.mode.factor !== undefined && item.mode.factor !== null) return `${t('res.loadFactor')}: ${fmt(item.mode.factor)}`;
     }
     if (item.quantity === 'harmonicAnimation') return `${fmt(r.harmonic.frequency)} Hz`;
+    const n = r.loadSteps?.steps?.length ?? 0;
+    if (n > 1 && RESULTS[item.quantity]?.source === 'result') {
+      const k = Math.min(n - 1, state.loadStep?.[sys.id] ?? n - 1);
+      return t('res.stepOf', { step: k + 1, count: n });
+    }
     return '';
   }
 
@@ -404,7 +410,18 @@ export function createModel(ctx) {
     if (!view || !d) return;
     state.animate = true;
     const fps = state.settings.animFps ?? 18;
-    if (d.frames) {
+    if (d.frames || d.stepFrames) {
+      // Load steps: one frame a step, slower (a step is a state, not a moment).
+      if (!d.frames) {
+        const frames = d.stepFrames.map((f) => ({ vector: f.vector, values: f.values }));
+        const [lo, hi] = d.stepRange;
+        if (shown.contour) view.setContour(frames.at(-1).values, { min: lo, max: hi, ...shown.contour });
+        // One deformation scale for every step (the largest step sets it).
+        if ((state.settings.deformScale ?? 'auto') === 'auto' && d.stepAutoScale) { shown.scale = d.stepAutoScale; view.setDeformation(frames.at(-1).vector, shown.scale); }
+        view.animate({ frames, fps: Math.max(1, Math.min(4, fps / 6)), onFrame: (i, f) => { state.frameIndex = i; capFrame(f.values, f.vector); ctx.renderSome(['status']); } });
+        ctx.renderSome(['toolbar']);
+        return;
+      }
       const frames = d.frames.map((f) => ({ vector: f.vector ?? null, values: f.values ?? null }));
       view.animate({ frames, fps, onFrame: (i, f) => { state.frameIndex = i; capFrame(f.values, f.vector); ctx.renderSome(['status']); } });
     } else if (d.vector) {
@@ -416,7 +433,8 @@ export function createModel(ctx) {
   function stopAnimation() {
     state.animate = false;
     view?.stopAnimation();
-    if (shown?.kind === 'result') { view.setDeformation(shown.display.vector, shown.scale); applyOverlays(); }
+    if (shown?.kind === 'result' && shown.display.stepFrames && !shown.display.frames) { const sys = ctx.systemById(shown.sysId); if (sys) showResult(sys, shown.item); }
+    else if (shown?.kind === 'result') { view.setDeformation(shown.display.vector, shown.scale); applyOverlays(); }
     ctx.renderSome(['toolbar']);
   }
 

@@ -20,6 +20,8 @@
 .ws-tab:hover { background: var(--hover); color: var(--text); }
 .ws-tab.active { background: var(--surface); border-color: var(--border); color: var(--text); font-weight: 600; margin-bottom: -1px; }
 .ws-tab .icon { width: 17px; height: 17px; }
+.cm-tab { display: inline-flex; align-items: center; gap: 5px; }
+.cm-tab .icon { width: 15px; height: 15px; flex: none; }
 .ws-active { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--muted); font-size: 0.9em; }
 
 /* toolbar: icon + label, labels go when narrow */

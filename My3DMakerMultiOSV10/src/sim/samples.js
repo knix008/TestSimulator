@@ -42,6 +42,15 @@ export const SAMPLES = [
     addBc(s, 'force', { vector: [0, 0, -800], faces: [face(b, [40, 0, -36], [1, 0, 0], 320)] });
     s.mesh.size = 0.004;
   }),
+  sample('bracketSteps', 'structural', 'steps', ['하중 단계', '세 단계로 바뀌는 하중: 아래로 절반, 전부, 그다음 옆으로'], ['Load steps', 'Loads that change over three steps: half down, all down, then sideways'], (p) => {
+    const b = addBody(p, 'lBracket', { name: 'Bracket', params: { width: 80, height: 80, thickness: 8, depth: 40, holeDiameter: 12 }, material: 'aluminum' });
+    const s = addSystem(p, 'static');
+    s.settings.loadSteps = 3;
+    addBc(s, 'fixed', { faces: [face(b, [-40, 0, 0], [-1, 0, 0], 3200)] });
+    addBc(s, 'force', { name: 'Down', vector: [0, 0, -800], stepFactors: [0.5, 1, 0], faces: [face(b, [40, 0, -36], [1, 0, 0], 320)] });
+    addBc(s, 'force', { name: 'Side', vector: [0, 300, 0], stepFactors: [0, 0, 1], faces: [face(b, [40, 0, -36], [1, 0, 0], 320)] });
+    s.mesh.size = 0.004;
+  }),
   sample('shaftTorsion', 'structural', 'shapeShaft', ['단붙이 축의 비틀림', '한쪽을 고정하고 반대쪽에 토크를 건 축'], ['Stepped shaft torsion', 'A shaft fixed at one end, twisted at the other'], (p) => {
     const b = addBody(p, 'shaft', { name: 'Shaft', params: { d1: 40, l1: 60, d2: 30, l2: 100, d3: 24, l3: 60 } });
     const s = addSystem(p, 'static');

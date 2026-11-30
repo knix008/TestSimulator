@@ -152,5 +152,50 @@
     "name": "app: no errors in the log",
     "eval": "JSON.stringify(window.__my3dmaker.state.log.filter(l => l.kind === 'error').map(l => l.text))",
     "expect": "^\\[\\]$"
+  },
+  {
+    "name": "geometry: round bodies show their exact shape, not the mesh",
+    "eval": "(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; s.dirty=false; await a.openSample('plateHole'); a.setTab('model'); a.select({ kind: 'body', id: s.project.bodies[0].id }); const v=window.__my3dmaker.model.view; for(let i=0;i<100&&!v.geo.bodies.length;i++) await new Promise(r=>setTimeout(r,100)); const b=v.geo.bodies[0]; const p=b.base; let worst=0, rim=0; const e=b.edgeBase; for(let i=0;i<e.length;i+=3){ const r=Math.hypot(e[i],e[i+1]); if(r<15){ rim++; worst=Math.max(worst, Math.abs(r-10)); } } return v.geo.visible + ':' + (rim>200) + ':' + (worst<0.01) + ':' + (p.length>0) })()",
+    "expect": "^true:true:true:true$",
+    "wait": 200,
+    "shot": "round"
+  },
+  {
+    "name": "geometry: a dragged body moves as a whole",
+    "eval": "(async()=>{ const v=window.__my3dmaker.model.view; const t=v.moveTarget; if(!t) return 'no handles'; v.moverAnchor.position.x += 50; v.mover.dispatchEvent({type:'objectChange'}); const g=v.geo.bodies.find(b=>b.id===t.body); const moved=g.object.position.x; v.moverAnchor.position.x -= 50; v.mover.dispatchEvent({type:'objectChange'}); return Math.round(moved) + ':' + Math.round(g.object.position.x) })()",
+    "expect": "^50:0$"
+  },
+  {
+    "name": "ribbon: every tab has an icon",
+    "eval": "[...document.querySelectorAll('.cm-tab')].map(b=>Boolean(b.querySelector('svg.icon, .icon'))).join(',')",
+    "expect": "^true(,true){4}$"
+  },
+  {
+    "name": "load steps: a condition lists its multiplier per step",
+    "eval": "(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; s.dirty=false; await a.openSample('bracketSteps'); a.setTab('model'); const sys=s.project.systems[0]; const bc=sys.bcs.find(b=>b.name==='Down'); a.select({ kind:'bc', id: bc.id }); await new Promise(r=>setTimeout(r,200)); const keys=[...document.querySelectorAll('[data-stepper*=\".stepFactors.\"]')].map(x=>x.dataset.stepper); const vals=[...document.querySelectorAll('[data-stepper*=\".stepFactors.\"] input')].map(x=>x.value); return keys.length + ':' + vals.join(',') })()",
+    "expect": "^3:0\\.5,1,0$",
+    "wait": 200,
+    "shot": "step-factors"
+  },
+  {
+    "name": "load steps: the result shows each step, charts and a table per step",
+    "eval": "(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; const sys=s.project.systems[0]; const r=await a.solve(); const n=r.loadSteps.steps.length; a.select({ kind:'result', id: sys.id+':displacement' }); await new Promise(r=>setTimeout(r,300)); const sel=document.querySelector('select[data-select=\"$loadStep\"]'); if(!sel) return 'no step select'; const opts=sel.options.length; const last=window.__my3dmaker.model.shown.display.values; sel.value='0'; sel.dispatchEvent(new Event('change',{bubbles:true})); await new Promise(r=>setTimeout(r,300)); const first=window.__my3dmaker.model.shown.display.values; const mx=(v)=>v.reduce((m,x)=>Math.max(m,x),0); const ratio=mx(first)/mx(r.loadSteps.steps[1].result.fields.displacement); const legend=document.querySelector('.sv-legend-note')?.textContent ?? ''; return n + ':' + opts + ':' + (Math.abs(ratio-0.5)<1e-3) + ':' + (first!==last) + ':' + /(Step|단계) 1/.test(legend) })()",
+    "expect": "^3:3:true:true:true$",
+    "wait": 400,
+    "shot": "step-result"
+  },
+  {
+    "name": "CAD: a STEP assembly comes in as three placed bodies",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.newProject(); a.addSystemOf('static'); const txt=await (await fetch('/test/fixtures/cad/assembly.step')).text(); const ids=await a.importCadText('assembly.step', txt); const v=app.model.view; for(let i=0;i<300&&v.geo.bodies.length<3;i++) await new Promise(r=>setTimeout(r,100)); a.select({kind:'geometry'}); v.fit(); await new Promise(r=>setTimeout(r,600)); return ids.length + ':' + s.project.bodies.length + ':' + v.geo.bodies.length + ':' + s.project.bodies.map(b=>b.name).join(',') })()",
+    "expect": "^3:3:3:Bracket,PlateA,PlateB$",
+    "wait": 300,
+    "shot": "cad-assembly"
+  },
+  {
+    "name": "CAD: an IGES part meshes",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.newProject(); a.addSystemOf('static'); const txt=await (await fetch('/test/fixtures/cad/plate.iges')).text(); await a.importCadText('plate.iges', txt); const r=await a.meshActive(); const v=app.model.view; for(let i=0;i<300&&!v.geo.bodies.length;i++) await new Promise(r=>setTimeout(r,100)); app.model.view.setView('iso', false); await new Promise(r=>setTimeout(r,400)); return (s.project.bodies.length===1) + ':' + (s.setupMesh?.info?.nodes ?? r?.mesh?.nodes ?? 0) })()",
+    "expect": "^true:[1-9]",
+    "wait": 300,
+    "shot": "cad-iges"
   }
 ]

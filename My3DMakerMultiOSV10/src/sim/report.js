@@ -1,7 +1,7 @@
 // The analysis report: an A4 page (SVG, for the print window and PDF) and an HTML document, with the
 // project, the system, its model (bodies, materials, mesh, conditions), the picture of the current
 // result with its colour scale, the result summary and the charts.
-import { BCS, SYSTEMS } from './catalog.js';
+import { BCS, SYSTEMS, STEPPED_BCS, loadStepsOf, stepFactorOf } from './catalog.js';
 import { OUTPUT_KINDS, outputsOf } from './project.js';
 import { materialName } from './materials.js';
 import { fmt, toDisplay, unitLabel } from './units.js';
@@ -22,13 +22,16 @@ export function reportData(ctx, sys) {
     [t('outline.materials'), [...new Set(p.bodies.map((b) => b.material))].map((id) => materialName(p.materials.find((m) => m.id === id), ctx.lang())).join(', ')],
   ];
   if (r?.mesh) model.push([t('outline.mesh'), `${r.mesh.nodes.toLocaleString()} ${t('mesh.nodes')} · ${r.mesh.elements.toLocaleString()} ${t('mesh.elements')} · ${r.mesh.order === 2 ? 'TET10' : 'TET4'}`]);
+  // With several load steps: the condition's multiplier in each step.
+  const n = loadStepsOf(sys);
+  const stepsOf = (b) => (n > 1 && STEPPED_BCS.includes(b.type) ? [`${t('bc.stepFactors')} ${Array.from({ length: n }, (_, i) => fmt(stepFactorOf(b, i + 1))).join(' / ')}`] : []);
   const bcs = (sys?.bcs ?? []).filter((b) => !b.suppressed).map((b) => [b.name || t(`bc.${b.type}`), BCS[b.type]?.fields.map((f) => {
     const v = b[f.key];
     if (v === null || v === undefined) return null;
     if (Array.isArray(v)) return `${t(`bcf.${f.key}`)} (${v.map((x) => fmt(toDisplay(f.kind, x, us))).join(', ')}) ${unitLabel(f.kind, us)}`;
     if (typeof v === 'number') return `${t(`bcf.${f.key}`)} ${fmt(toDisplay(f.kind, v, us))} ${unitLabel(f.kind, us)}`;
     return `${t(`bcf.${f.key}`)} ${t(`opt.${v}`)}`;
-  }).filter(Boolean).join(' · ') ?? '']);
+  }).concat(stepsOf(b)).filter(Boolean).join(' · ') ?? '']);
   return { title: p.name || t('tabs.untitled', { n: 1 }), system: sys ? `${sys.name || t(`sys.${sys.type}`)} (${t(`sys.${sys.type}`)})` : '', date: new Date().toLocaleString(ctx.lang() === 'en' ? 'en-US' : 'ko-KR'), outputs, model, bcs, charts: r ? chartsOf(sys, r) : [] };
 }
 

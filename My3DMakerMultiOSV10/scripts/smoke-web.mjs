@@ -87,7 +87,13 @@ try {
       if (ex || r.error) { failed = true; console.log(`✘ ${step.name ?? label}:${ex?.exception?.description ?? ex?.text ?? r.error?.message} [${Date.now() - t0} ms]`); }
       else if (step.expect !== undefined && !new RegExp(step.expect).test(typeof value === 'string' ? value : JSON.stringify(value))) { failed = true; console.log(`✘ ${step.name ?? label}: got ${typeof value === 'string' ? value : JSON.stringify(value)} — expected /${step.expect}/ [${Date.now() - t0} ms]`); }
       else if (step.name) console.log(`✔ ${step.name}${value !== undefined && step.verbose ? ` → ${JSON.stringify(value)}` : ''} [${Date.now() - t0} ms]`);
-      else if (value !== undefined) console.log(`  ${label} → ${typeof value === 'string' ? value : JSON.stringify(value)}`);
+      else if (value !== undefined && !step.save) console.log(`  ${label} → ${typeof value === 'string' ? value : JSON.stringify(value)}`);
+      // "save": a file name (in --out) for a data URL the step returns (a picture the page drew).
+      if (step.save) {
+        const m = typeof value === 'string' ? /^data:[^;,]+;base64,(.*)$/s.exec(value) : null;
+        if (!m) { failed = true; console.log(`✘ ${step.name ?? label}: no picture to save`); }
+        else { const file = path.join(out, step.save); writeFileSync(file, Buffer.from(m[1], 'base64')); console.log(`💾 ${file}`); }
+      }
     }
     // Real browser input (CDP Input.dispatchMouseEvent) into this headless page: [{ type, x, y, button, buttons, delay }].
     // CPU profile around steps: { "profile": "start" } … { "profile": "stop" } prints the top self-time functions.

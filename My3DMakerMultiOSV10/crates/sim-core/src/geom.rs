@@ -97,7 +97,7 @@ struct Compiled {
     identity: bool,
 }
 
-fn rotation(deg: V3) -> [[f64; 3]; 3] {
+pub fn rotation(deg: V3) -> [[f64; 3]; 3] {
     let (a, b, c) = (deg[0].to_radians(), deg[1].to_radians(), deg[2].to_radians());
     let rx = [[1.0, 0.0, 0.0], [0.0, a.cos(), -a.sin()], [0.0, a.sin(), a.cos()]];
     let ry = [[b.cos(), 0.0, b.sin()], [0.0, 1.0, 0.0], [-b.sin(), 0.0, b.cos()]];
@@ -527,8 +527,11 @@ pub struct TriMesh {
     /// Triangles binned by their XY extent (for the inside test: a vertical ray's crossings).
     bins: Vec<Vec<u32>>,
     nb: usize,
-    /// Triangles binned in 3D (for the distance near the surface).
-    cells: std::collections::HashMap<(i32, i32, i32), Vec<u32>>,
+    /// Triangles binned in a dense 3D grid over the box (for the distance near the surface): cell c's
+    /// triangles are items[starts[c]..starts[c + 1]].
+    starts: Vec<u32>,
+    items: Vec<u32>,
+    dims: [i32; 3],
     cell: f64,
 }
 
@@ -558,17 +561,29 @@ impl TriMesh {
             for ix in bx(x0)..=bx(x1) { for iy in by(y0)..=by(y1) { bins[iy * nb + ix].push(i as u32); } }
         }
         let diag = norm(size);
-        let cell = (diag / (n as f64).cbrt().max(1.0) / 2.0).max(diag * 1e-3);
-        let mut cells: std::collections::HashMap<(i32, i32, i32), Vec<u32>> = std::collections::HashMap::new();
-        for (i, t) in tris.iter().enumerate() {
+        let mut cell = (diag / (n as f64).cbrt().max(1.0) / 2.0).max(diag * 1e-3);
+        // At most about two million cells.
+        while (0..3).map(|k| (size[k] / cell).ceil() + 1.0).product::<f64>() > 2.0e6 { cell *= 1.25; }
+        let dims = [0, 1, 2].map(|k| (size[k] / cell).ceil() as i32 + 1);
+        let idx = |q: V3| -> [i32; 3] { [0, 1, 2].map(|k| (((q[k] - lo[k]) / cell).floor() as i32).clamp(0, dims[k] - 1)) };
+        let ncell = (dims[0] * dims[1] * dims[2]) as usize;
+        let flat = |x: i32, y: i32, z: i32| ((z * dims[1] + y) * dims[0] + x) as usize;
+        let ranges: Vec<([i32; 3], [i32; 3])> = tris.iter().map(|t| {
             let mut a = [f64::INFINITY; 3];
             let mut b = [f64::NEG_INFINITY; 3];
             for v in t { for k in 0..3 { a[k] = a[k].min(v[k]); b[k] = b[k].max(v[k]); } }
-            let c0 = [(a[0] / cell).floor() as i32, (a[1] / cell).floor() as i32, (a[2] / cell).floor() as i32];
-            let c1 = [(b[0] / cell).floor() as i32, (b[1] / cell).floor() as i32, (b[2] / cell).floor() as i32];
-            for x in c0[0]..=c1[0] { for y in c0[1]..=c1[1] { for z in c0[2]..=c1[2] { cells.entry((x, y, z)).or_default().push(i as u32); } } }
+            (idx(a), idx(b))
+        }).collect();
+        let mut count = vec![0u32; ncell + 1];
+        for (c0, c1) in &ranges { for z in c0[2]..=c1[2] { for y in c0[1]..=c1[1] { for x in c0[0]..=c1[0] { count[flat(x, y, z) + 1] += 1; } } } }
+        for c in 0..ncell { count[c + 1] += count[c]; }
+        let starts = count.clone();
+        let mut fill = count;
+        let mut items = vec![0u32; starts[ncell] as usize];
+        for (i, (c0, c1)) in ranges.iter().enumerate() {
+            for z in c0[2]..=c1[2] { for y in c0[1]..=c1[1] { for x in c0[0]..=c1[0] { let c = flat(x, y, z); items[fill[c] as usize] = i as u32; fill[c] += 1; } } }
         }
-        TriMesh { tris, lo, hi, bins, nb, cells, cell }
+        TriMesh { tris, lo, hi, bins, nb, starts, items, dims, cell }
     }
 
     fn inside(&self, p: V3) -> bool {
@@ -596,20 +611,27 @@ impl TriMesh {
     }
 
     fn distance(&self, p: V3) -> f64 {
-        let c = [(p[0] / self.cell).floor() as i32, (p[1] / self.cell).floor() as i32, (p[2] / self.cell).floor() as i32];
+        let c = [0, 1, 2].map(|k| ((p[k] - self.lo[k]) / self.cell).floor() as i32);
+        let d = self.dims;
         let mut best = f64::INFINITY;
         for ring in 0..3 {
             for x in c[0] - ring..=c[0] + ring {
                 for y in c[1] - ring..=c[1] + ring {
                     for z in c[2] - ring..=c[2] + ring {
                         if (x - c[0]).abs() < ring && (y - c[1]).abs() < ring && (z - c[2]).abs() < ring { continue; }
-                        if let Some(list) = self.cells.get(&(x, y, z)) {
-                            for &ti in list { best = best.min(point_triangle(p, &self.tris[ti as usize])); }
-                        }
+                        if x < 0 || y < 0 || z < 0 || x >= d[0] || y >= d[1] || z >= d[2] { continue; }
+                        let cc = ((z * d[1] + y) * d[0] + x) as usize;
+                        for &ti in &self.items[self.starts[cc] as usize..self.starts[cc + 1] as usize] { best = best.min(point_triangle(p, &self.tris[ti as usize])); }
                     }
                 }
             }
-            if best <= ring as f64 * self.cell { break; }
+            // Every triangle not yet seen lies beyond the walls of the block of cells searched so far.
+            let wall = (0..3).map(|k| {
+                let a = self.lo[k] + (c[k] - ring) as f64 * self.cell;
+                let b = self.lo[k] + (c[k] + ring + 1) as f64 * self.cell;
+                (p[k] - a).min(b - p[k])
+            }).fold(f64::INFINITY, f64::min);
+            if best <= wall { break; }
         }
         if best.is_finite() { best } else {
             // Far away: the distance to the box is enough (only its sign is used there).

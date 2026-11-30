@@ -21,6 +21,7 @@ pub mod structural;
 pub mod topo;
 pub mod report;
 pub mod rigid;
+pub mod display;
 
 use model::{Job, Model};
 use out::Out;

@@ -22,10 +22,10 @@ The solvers are written in Rust. The desktop app (Windows, macOS, Linux) runs th
 
 Cards move by their handle and resize from their corner; **Arrange** restores the first layout.
 
-- **Actions**: new project, open, import STL, continue, user's guide, settings, about, exit
+- **Actions**: new project, open, import CAD or STL, continue, user's guide, settings, about, exit
 - **Recent**: recently opened projects
 - **New analysis system**: the 22 analyses by physics; a click starts a project with that system
-- **Example projects**: 70 examples with geometry, materials, loads and supports in place, ready to solve
+- **Example projects**: 71 examples with geometry, materials, loads and supports in place, ready to solve
 - **Background**: the moving background and its speed
 
 ## 3. The project schematic
@@ -55,6 +55,7 @@ Add bodies from the **Geometry** ribbon of the **Model** tab:
 - Parts: plate with hole, L bracket, I-beam, channel, flange, stepped shaft, heat sink, pipe
 - Fluid and electromagnetics: duct, bent channel, wing section, coil, disc magnet, electrode plate
 - Profiles: **extruded profile** (a polygon section pushed straight) and **revolved profile** (a section turned about an axis)
+- **Import CAD (STEP, IGES)**: the solids of STEP (AP203, AP214, AP242; .step, .stp) and IGES (.iges, .igs) files as bodies. Planes, cylinders, cones, spheres, tori, B-splines (rational too), surfaces of revolution and extrusion, assembly placements (one part used several times too), part and instance names and units (mm, m, inch …) are read. Curved faces are cut into triangles whose chords stay within 0.1 % of the model size; an edge two faces share is divided the same way on both, so the solid comes out closed. Dropping a file on the window or opening it works too.
 - **Import STL**: a closed triangle mesh (binary or text)
 - **Boolean operation**: subtract another body (the tool) from a body, unite with it, or keep only the overlap. Tool bodies are not meshed on their own.
 
@@ -109,13 +110,15 @@ Colours: supports blue, loads red, thermal orange, electric purple, magnetic tea
 
 **Contacts**: touching bodies are bonded by default. A contact can be bonded, no separation, frictionless, rough or frictional; frictionless and frictional are solved by the nonlinear static analysis. **Find contacts** finds the touching body pairs in the mesh.
 
+**Load steps**: set **Number of steps** above 1 in a static structural system's analysis settings and the loads, displacements, gravity, acceleration, rotational velocity and thermal condition get **Step multipliers** in their details, one row a step. At the end of each step the condition's value is multiplied by its factor (0 switches it off for the step, a negative factor reverses it, later steps without an entry keep the last one). The stiffness is built once and each step is solved for its own loads; the steps end at 1, 2, 3 … s. The **Load steps** example shows a bracket load that changes over three steps.
+
 ## 8. Solving
 
 **Solve** (F5) solves the active system, **Solve all** every system. The progress window and the status bar show the stage (meshing, assembling, solving equations, the eigenproblem …); **Stop** ends it.
 
 | System | Method |
 |---|---|
-| Static, thermal stress | 4/10-node tetrahedra, preconditioned conjugate gradients (incomplete Cholesky + rigid-body coarse space) |
+| Static, thermal stress | 4/10-node tetrahedra, preconditioned conjugate gradients (incomplete Cholesky + rigid-body coarse space), multiple load steps (a factor table per condition) |
 | Modal, buckling, acoustic modes | LOBPCG eigensolver |
 | Harmonic, spectrum, random | mode superposition |
 | Transient structural | Newmark average acceleration |
@@ -137,13 +140,14 @@ Choose a result under **Solution**: the 3D view shows the contours, the colour s
 
 - **Deformation scale**: automatic, true scale, undeformed, ×10, ×100, ×1000
 - **Colour map**: rainbow, viridis, cool–warm, thermal, grayscale / **bands**: smooth, 8, 12, 16
-- **Animation**: mode shapes, harmonic response, transient and explicit frames, rigid body motion, temperatures over time
+- **Animation**: mode shapes, harmonic response, transient and explicit frames, rigid body motion, temperatures over time, load steps
+- **Display step**: a static analysis with several load steps shows the fields, reactions and bolt forces of the step picked in the result details (the last step by default); "Step k of N" shows under the colour scale.
 - **Planes**: flow and field results show on mid-planes of the domain; the flow also draws streamlines.
 - **Probes**: right-click in the 3D view › Place a probe here. A probe reads the value at the nearest node; transient, harmonic, explicit and nonlinear analyses plot a time or frequency history at each probe.
 
 ![Modal result](images/en/modal.png)
 
-The **Graph** tab shows frequency response, phase, displacement and temperature histories, load–displacement, creep displacement, rainflow cycles, rigid body rotation angles, centre of gravity travel and joint forces, energies, compliance convergence, the flow residual and natural frequencies. The **Table** tab lists modes (frequency, effective mass, cumulative share), buckling factors, reactions, heat out, drag and lift, magnetic forces, terminal currents and the summary values.
+The **Graph** tab shows frequency response, phase, displacement and temperature histories, load–displacement, creep displacement, rainflow cycles, rigid body rotation angles, centre of gravity travel and joint forces, maximum displacement, stress and reactions per step, energies, compliance convergence, the flow residual and natural frequencies. The **Table** tab lists modes (frequency, effective mass, cumulative share), buckling factors, the maxima per step, reactions, heat out, drag and lift, magnetic forces, terminal currents and the summary values.
 
 ![Flow result](images/en/fluid.png)
 

@@ -4,7 +4,7 @@
 import { icon } from '../icons.js';
 import { escapeHtml } from './dom.js';
 import { stepperHtml } from '../stepper.js';
-import { BCS, BC_CATS, GROUPS, RESULTS, SYSTEMS, SYSTEM_IDS, FOLLOW_UPS, fieldShown } from '../sim/catalog.js';
+import { BCS, BC_CATS, GROUPS, RESULTS, SYSTEMS, SYSTEM_IDS, FOLLOW_UPS, fieldShown, STEPPED_BCS, loadStepsOf, stepFactorOf } from '../sim/catalog.js';
 import { TEMPLATES, selfIntersects } from '../sim/shapes.js';
 import { MATERIALS, MATERIAL_FIELDS, MATERIAL_GROUPS, materialName } from '../sim/materials.js';
 import { factor, fmt, toDisplay, unitLabel, SYSTEMS as UNIT_SYSTEMS } from '../sim/units.js';
@@ -318,6 +318,7 @@ export function detailsHtml(ctx) {
           row('suppress', t('details.suppressed'), toggleControl(`${base}.suppressed`, bc.suppressed, t('details.suppressed'))),
           `<p class="sd-help">${e(t(`bcDesc.${bc.type}`))}</p>`,
         ].join('')),
+        stepFactorsSection(ctx, sys, bc, base),
         `<div class="sd-buttons">${button('deleteSelection', 'trash', t('cmd.delete'), 'danger')}</div>`,
       ].join('');
     }
@@ -343,6 +344,7 @@ export function detailsHtml(ctx) {
       const range = shown?.values ? minmaxOf(shown.values) : null;
       return [
         section(RESULT_ICONS[item.quantity] ?? 'contour', ctx.resultTitle(s, item), [
+          stepSelectRow(ctx, s, spec),
           range ? info('arrowUp', t('res.max'), `${fmt(toDisplay(spec.kind, range[1], us))} ${unitLabel(spec.kind, us)}`) : '',
           range ? info('arrowDown', t('res.min'), `${fmt(toDisplay(spec.kind, range[0], us))} ${unitLabel(spec.kind, us)}`) : '',
           item.mode?.frequency !== undefined ? info('frequency', t('res.frequency'), `${fmt(item.mode.frequency)} Hz`) : '',
@@ -367,6 +369,25 @@ export function detailsHtml(ctx) {
     }
     default: return '';
   }
+}
+
+/** The multiplier of a condition in each load step (static analyses with more than one step). */
+function stepFactorsSection(ctx, sys, bc, base) {
+  const n = loadStepsOf(sys);
+  if (n < 2 || !STEPPED_BCS.includes(bc.type)) return '';
+  const rows = Array.from({ length: n }, (_, i) => {
+    const label = ctx.t('bc.stepN', { step: i + 1 });
+    return row(i ? 'dot' : 'steps', label, numberControl(ctx, `${base}.stepFactors.${i}`, stepFactorOf(bc, i + 1), 'ratio', { min: -1e6, max: 1e6, step: 0.1, label }), i ? 'sub' : '');
+  }).join('');
+  return section('steps', ctx.t('bc.stepFactors'), `${rows}<p class="sd-help">${e(ctx.t('help.stepFactors'))}</p>`);
+}
+
+/** The load step a result shows (results with more than one step). */
+function stepSelectRow(ctx, s, spec) {
+  const steps = s?.result?.loadSteps?.steps ?? [];
+  if (steps.length < 2 || spec.source !== 'result') return '';
+  const cur = Math.min(steps.length - 1, ctx.state.loadStep?.[s.id] ?? steps.length - 1);
+  return row('steps', ctx.t('res.loadStep'), selectControl('$loadStep', String(cur), steps.map((st, i) => [String(i), ctx.t('res.stepOption', { step: i + 1, time: fmt(st.time) }), 'steps']), 'steps'));
 }
 
 /** The profile points of a profile body (model units), as an editable table. */

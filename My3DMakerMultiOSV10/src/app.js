@@ -7,12 +7,13 @@ import './styles-sim.css';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import APP_ICON from '../assets/icon-256.png';
-import { BCS, SYSTEMS, SYSTEM_IDS, RESULTS, FOLLOW_UPS, GROUPS, BC_CATS, defaultBc } from './sim/catalog.js';
+import { BCS, SYSTEMS, SYSTEM_IDS, RESULTS, FOLLOW_UPS, GROUPS, BC_CATS, defaultBc, stepFactorOf } from './sim/catalog.js';
 import { addBc, addBody, addLight, addSystem, buildJob, createProject, ensureMaterial, newId, outputsOf, packProject, pathGet, pathSet, unpackProject, OUTPUT_KINDS, UNIT } from './sim/project.js';
 import { TEMPLATES, TEMPLATE_GROUPS, parseStl, writeStl } from './sim/shapes.js';
 import { MATERIALS, materialName } from './sim/materials.js';
 import { SAMPLES, SAMPLE_GROUPS, buildSample } from './sim/samples.js';
-import { resultItems, chartsOf, displayOf } from './sim/results.js';
+import { resultItems, chartsOf, displayOf, stepView } from './sim/results.js';
+import { CAD_EXTENSIONS, cadBodies, cadKind, readCad } from './sim/cad/index.js';
 import { runJob, solverInfo } from './sim/engine.js';
 import { reportHtml, reportSvg } from './sim/report.js';
 import { fmt, toDisplay, toSI, unitLabel, SYSTEMS as UNIT_SYSTEMS, SYSTEM_SHORT } from './sim/units.js';
@@ -61,6 +62,8 @@ const state = {
   notice: null,
   bottomTab: 'messages',
   chartIndex: 0,
+  // The load step each system's results show (system id → 0-based step; the last step when unset).
+  loadStep: {},
   showStart: true,
   recent: loadRecent(globalThis.localStorage),
   recentDirs: loadRecentDirs(globalThis.localStorage),
@@ -230,6 +233,7 @@ async function openWithDialog() {
 async function openPath(path) {
   try {
     if (/\.stl$/i.test(path)) { const b64 = await native.readBase64File(path); const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); return importStlBytes(baseName(path), bytes); }
+    if (cadKind(path)) return importCadText(baseName(path), await native.readTextFile(path, 'open'));
     const text = await native.readTextFile(path, 'open');
     await setProject(unpackProject(text), { path });
     rememberRecent({ path });
@@ -239,6 +243,7 @@ async function openPath(path) {
 
 async function openContent(name, content, handle = null) {
   if (/\.stl$/i.test(name)) return importStlBytes(name, content instanceof Uint8Array ? content : new TextEncoder().encode(content));
+  if (cadKind(name)) return importCadText(name, typeof content === 'string' ? content : new TextDecoder().decode(content));
   const text = typeof content === 'string' ? content : new TextDecoder().decode(content);
   await setProject(unpackProject(text), { path: null, handle });
   state.project.name ||= stripExtension(name);
@@ -350,6 +355,38 @@ async function importStl() {
       if (file) await importStlBytes(file.name, new Uint8Array(await file.arrayBuffer()));
     }
   } catch (error) { showError('error.import', error); }
+}
+
+/** File › Import CAD: STEP or IGES solids as bodies (an assembly keeps its arrangement). */
+async function importCad() {
+  try {
+    if (desktop) {
+      const [path] = await native.chooseFiles(state.settings.lastDirectory, [{ name: 'STEP · IGES (*.step, *.stp, *.iges, *.igs)', extensions: CAD_EXTENSIONS }], false);
+      if (!path) return;
+      await importCadText(baseName(path), await native.readTextFile(path, 'open'));
+    } else {
+      const [file] = await native.pickWithInput(CAD_EXTENSIONS.map((e) => `.${e}`).join(','));
+      if (file) await importCadText(file.name, await file.text());
+    }
+  } catch (error) { showError('error.import', error); }
+}
+
+async function importCadText(name, text) {
+  notify('info', t('notice.cadReading', { name }));
+  await new Promise((r) => setTimeout(r, 30)); // the notice shows before the work
+  let result;
+  try { result = readCad(name, text, { quality: state.settings.cadQuality ?? 'normal' }); } catch (error) { showError('error.import', error); return; }
+  const bodies = cadBodies(result, stripExtension(name));
+  if (!state.project) await setProject(createProject(stripExtension(name)));
+  const ids = [];
+  change('op.importCad', (p) => { for (const b of bodies) ids.push(addBody(p, 'stl', { name: b.name, stl: b.stl, position: b.position }).id); }, { geometry: true });
+  select({ kind: 'body', id: ids[0] });
+  state.tab = 'model';
+  renderAll();
+  const tris = bodies.reduce((n, b) => n + b.triangles, 0);
+  const failed = bodies.reduce((n, b) => n + b.failed, 0);
+  notify(failed ? 'warning' : 'success', t(failed ? 'notice.cadPartial' : 'notice.cadImported', { name, n: bodies.length, tris: tris.toLocaleString(), failed }));
+  return ids;
 }
 
 async function importStlBytes(name, bytes) {
@@ -867,6 +904,7 @@ const commands = {
   saveAs: { icon: 'saveAs', label: 'action.saveAs', key: 'Ctrl+Shift+S', enabled: sysOpen, run: () => saveProject({ saveAs: true }) },
   openExample: { icon: 'samples', label: 'action.openExample', run: (c) => examplesMenu(c?.anchor) },
   importStl: { icon: 'stlFile', label: 'cmd.importStl', run: importStl },
+  importCad: { icon: 'stepFile', label: 'cmd.importCad', run: importCad },
   exportReport: { icon: 'exportFile', label: 'cmd.exportReport', enabled: sysOpen, run: exportReport },
   exportCsv: { icon: 'csvFile', label: 'cmd.exportCsv', enabled: solvedNow, run: exportCsv },
   exportImage: { icon: 'exportImage', label: 'cmd.exportImage', enabled: () => sysOpen() && state.tab === 'model', run: exportImage },
@@ -974,7 +1012,7 @@ const SUBMENUS = {
 const SUB_ICONS = { unitSystems: 'units', newGeometry: 'geometry', newSystem: 'simSystems', conditions: 'bcForce', views: 'viewIso', styles: 'styleShaded', exportTo: 'exportFile' };
 const sub = (key) => ({ sub: key });
 const MENUS = {
-  file: ['newProject', 'open', 'openExample', '-', 'save', 'saveAs', '-', 'importStl', sub('exportTo'), '-', 'print', '-', 'closeProject', 'exit'],
+  file: ['newProject', 'open', 'openExample', '-', 'save', 'saveAs', '-', 'importCad', 'importStl', sub('exportTo'), '-', 'print', '-', 'closeProject', 'exit'],
   edit: ['undo', 'redo', '-', 'deleteSelection', 'duplicateBody'],
   view: ['tabProject', 'tabModel', 'tabData', 'tabStudy', '-', sub('views'), 'zoomFit', 'perspective', sub('styles'), 'showGrid', 'showRulers', '-', 'leftPanel', 'bottomPanel', 'rightPanel', 'statusBar', '-', 'theme', 'language', sub('unitSystems')],
   insert: [sub('newGeometry'), sub('newSystem'), sub('conditions'), 'addContact', 'autoContacts', 'addProbe', 'addLight', '-', 'bool:subtract', 'bool:union', 'bool:intersect'],
@@ -1172,6 +1210,9 @@ const RIBBON = {
   display: () => ['view:iso', 'view:front', 'view:top', 'view:right', 'zoomFit', 'perspective', '|', 'showGrid', 'showRulers', 'addLight', '|', 'style:shadedEdges', 'style:shaded', 'style:mesh', 'style:wireframe', 'style:translucent'],
 };
 
+/** Icons of the ribbon tabs. */
+const RIBBON_ICONS = { geometry: 'geometry', setup: 'bcFixed', mesh: 'mesh', solution: 'contour', display: 'eye' };
+
 function renderRibbon() {
   requestAnimationFrame(updateTabStrips);
   const host = root.querySelector('#palette-host');
@@ -1180,7 +1221,7 @@ function renderRibbon() {
   const tabs = Object.keys(RIBBON);
   if (!tabs.includes(state.cmTab)) state.cmTab = 'geometry';
   const ids = RIBBON[state.cmTab]();
-  host.innerHTML = `<div class="cm-tab-row">${tabStrip(tabs.map((id) => `<button class="cm-tab ${state.cmTab === id ? 'active' : ''}" data-cm-tab="${id}">${escapeHtml(t(`cm.${id}`))}</button>`).join(''), 'cm-strip')}</div>
+  host.innerHTML = `<div class="cm-tab-row">${tabStrip(tabs.map((id) => `<button class="cm-tab ${state.cmTab === id ? 'active' : ''}" data-cm-tab="${id}">${icon(RIBBON_ICONS[id] ?? 'dot')}<span>${escapeHtml(t(`cm.${id}`))}</span></button>`).join(''), 'cm-strip')}</div>
     <div class="cm-buttons">${ids.map((id) => (id === '|' ? '<span class="cm-sep"></span>' : commands[id] ? `<button class="cm-button" data-command="${id}" title="${escapeHtml(commandTip(id))}">${icon(commands[id].icon)}<span>${escapeHtml(t(commands[id].label))}</span></button>` : '')).join('')}</div>`;
   renderToolbarState();
 }
@@ -1269,13 +1310,16 @@ function renderBottom() {
 }
 
 function tableHtml(sys) {
-  const r = sys?.result;
+  // Reactions and bolts of the load step shown (the last step unless one is picked).
+  const r = stepView(sys?.result, state.loadStep?.[sys?.id]);
   const us = units();
   if (!r) return `<p class="problems-empty">${icon('table')}<span>${escapeHtml(t('bottom.noTable'))}</span></p>`;
   const tbl = (head, rows) => `<table class="data-table"><thead><tr>${head.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   const parts = [];
   if (r.modes?.length && r.modes[0].frequency !== undefined) parts.push(tbl([t('col.mode'), `${t('res.frequency')} (Hz)`, ...(r.modes[0].effectiveMass ? ['Mx', 'My', 'Mz', 'ΣMx', 'ΣMy', 'ΣMz'] : [])], r.modes.map((m) => [m.mode, fmt(m.frequency, 5), ...(m.effectiveMass ? [...m.effectiveMass.map((v) => fmt(v, 3)), ...m.cumulative.map((v) => `${fmt(100 * v, 3)} %`)] : [])])));
   if (r.modes?.length && r.modes[0].factor !== undefined) parts.push(tbl([t('col.mode'), t('res.loadFactor')], r.modes.map((m) => [m.mode, m.factor === null ? '—' : fmt(m.factor, 5)])));
+  const ls = r.loadSteps;
+  if (ls?.max?.length > 1) parts.push(tbl([t('axis.step'), `${t('col.time')} (s)`, `${t('out.maxDisplacement')} (${unitLabel('displacement', us)})`, `${t('out.maxVonMises')} (${unitLabel('stress', us)})`, t('out.minSafety')], ls.max.map((m, i) => [i + 1, fmt(m.time), fmt(toDisplay('displacement', m.displacement, us)), fmt(toDisplay('stress', m.vonMises, us)), fmt(m.safety, 3)])));
   if (r.reactions?.length) parts.push(tbl([t('col.support'), `Fx (${unitLabel('force', us)})`, `Fy`, `Fz`, `|F|`], r.reactions.map((x, i) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t(`bc.${bc?.type ?? 'fixed'}`) || `#${i + 1}`, ...x.force.map((v) => fmt(v)), fmt(Math.hypot(...x.force))]; })));
   if (r.bolts?.length) parts.push(tbl([t('col.bolt'), `${t('col.boltForce')} (${unitLabel('force', us)})`, `${t('col.boltAdjustment')} (${unitLabel('displacement', us)})`], r.bolts.map((x) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t('bc.boltPretension'), fmt(toDisplay('force', x.force, us)), x.adjustment === undefined ? '—' : fmt(toDisplay('displacement', x.adjustment, us))]; })));
   if (r.heatBalance?.length) parts.push(tbl([t('col.condition'), `${t('col.heatOut')} (W)`], r.heatBalance.map((x) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t(`bc.${x.type}`), fmt(x.heatOut)]; })));
@@ -1501,6 +1545,12 @@ function onFieldStep(key, displayValue) {
   if (path === '$arrowCount') { updateSettings({ arrowCount: Math.round(Number(displayValue)) }, { quiet: true }); return model.overlays(); }
   if (path.startsWith('study.')) return change('op.edit', (p) => pathSet(p, path, Number(displayValue)), { keepResults: true });
   const si = mode === 'm' ? Number(displayValue) : toSI(kind, Number(displayValue), units());
+  const stepAt = /^(.*)\.stepFactors\.(\d+)$/.exec(path);
+  if (stepAt) {
+    // A condition's load-step multipliers: the table filled up to the step with what the earlier steps show.
+    const k = Number(stepAt[2]);
+    return change('op.edit', (p) => { const bc = pathGet(p, stepAt[1]); if (!bc) return; const a = Array.from({ length: Math.max(k + 1, bc.stepFactors?.length ?? 0) }, (_, i) => stepFactorOf(bc, i + 1)); a[k] = si; bc.stepFactors = a; });
+  }
   const geometry = path.startsWith('bodies.');
   const keep = path.startsWith('parameters.') || path.startsWith('study.') || path.includes('.probes.') || path.startsWith('lights.');
   change('op.edit', (p) => pathSet(p, path, path.endsWith('.levels') || kind === 'count' ? Math.round(si) : si), { geometry, keepResults: keep });
@@ -1511,6 +1561,7 @@ function onSelect(path, value) {
   if (path === '$deform') return updateSettings({ deformScale: value });
   if (path === '$colormap') return updateSettings({ colormap: value });
   if (path === '$bands') return updateSettings({ contourBands: Number(value) });
+  if (path === '$loadStep') { const sys = activeSystem(); if (sys) state.loadStep = { ...state.loadStep, [sys.id]: Number(value) }; model.rescale(); return renderAll(); }
   if (path === '$addParam') return value ? addParameter(value) : undefined;
   if (path === '$section.axis') return setSection({ axis: value });
   if (path === '$bgInterval') { startBgChangedAt = Date.now(); return updateSettings({ animationInterval: Number(value) }, { quiet: true }); }
@@ -1584,7 +1635,7 @@ function outlineMenu(event, kind, id) {
   let entries = [];
   switch (kind) {
     case 'project': entries = [{ id: 'rename', label: t('cmd.rename'), icon: 'rename', run: () => renameItem(p.name, (v) => { p.name = v; }) }, '-', 'solveAll', sub('newSystem'), sub('newGeometry'), '-', sub('unitSystems'), 'save']; break;
-    case 'geometry': entries = [sub('newGeometry'), 'importStl', '-', { id: 'showAll', label: t('ctx.showAllBodies'), icon: 'eye', run: () => { for (const b of p.bodies) b.hidden = false; model.paintSetup(); model.rescale(); renderLeft(); } }]; break;
+    case 'geometry': entries = [sub('newGeometry'), 'importCad', 'importStl', '-', { id: 'showAll', label: t('ctx.showAllBodies'), icon: 'eye', run: () => { for (const b of p.bodies) b.hidden = false; model.paintSetup(); model.rescale(); renderLeft(); } }]; break;
     case 'body': {
       const b = p.bodies.find((x) => x.id === id);
       if (!b) return undefined;
@@ -1973,7 +2024,7 @@ async function start() {
 window.__my3dmaker = {
   state, commands, run, popups, t,
   get model() { return model; },
-  actions: { addLightNear, moveBody, openSample, newProject, addSystemOf, addCondition, addTemplateBody, solve, select, setTab, change, undo, redo, saveProject, openContent, updateSettings, facePicked, runStudy, fitStudy, addParameter, meshActive, addProbeAt, setSection, addBooleanOp, removeBooleanOp },
+  actions: { addLightNear, moveBody, openSample, importCadText, newProject, addSystemOf, addCondition, addTemplateBody, solve, select, setTab, change, undo, redo, saveProject, openContent, updateSettings, facePicked, runStudy, fitStudy, addParameter, meshActive, addProbeAt, setSection, addBooleanOp, removeBooleanOp },
   menus: { MENUS, SUBMENUS: Object.fromEntries(Object.entries(SUBMENUS).map(([k, f]) => [k, f()])) },
 };
 

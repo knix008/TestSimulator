@@ -7,7 +7,7 @@ import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { getLanguage, t } from '../i18n.js';
 /** CAD files the app opens or imports besides its own documents (.my3d). */
-export const MODEL_EXTENSIONS = ['stl'];
+export const MODEL_EXTENSIONS = ['stl', 'step', 'stp', 'iges', 'igs'];
 import { idbDelete, idbGet, idbSet } from './idb.js';
 
 // A popup shown as a frame inside the main window (web build, tutorial) works like the web build.
@@ -76,7 +76,7 @@ export const scadLibraryDirs = () => (isDesktop() ? invoke('scad_library_dirs').
 const PROJECT_FILTERS = () => [
   { name: 'My3DMaker (*.my3d)', extensions: ['my3d'] },
 
-  { name: 'STL (*.stl)', extensions: MODEL_EXTENSIONS },
+  { name: 'STEP · IGES · STL', extensions: MODEL_EXTENSIONS },
 ];
 /** Save types: the drawing, a template, StarUML, pictures, documents. */
 export const SAVE_TYPES = {
@@ -146,7 +146,7 @@ export async function chooseModelFiles(defaultPath) {
   const picked = testPick('__my3dmakerModelPicks');
   if (picked) return [].concat(picked.value ?? []);
   // First filter: every model plus side files (.mtl, textures, .bin), then one per format.
-  const result = await openDialog({ multiple: true, directory: false, defaultPath: defaultPath ?? undefined, filters: [{ name: getLanguage() === 'ko' ? 'CAD 모델·도면 (STEP·IGES·Parasolid·DWG·DXF·STL·OpenSCAD)' : 'CAD models and drawings (STEP, IGES, Parasolid, DWG, DXF, STL, OpenSCAD)', extensions: MODEL_EXTENSIONS }] });
+  const result = await openDialog({ multiple: true, directory: false, defaultPath: defaultPath ?? undefined, filters: [{ name: getLanguage() === 'ko' ? 'CAD 모델 (STEP·IGES·STL)' : 'CAD models (STEP, IGES, STL)', extensions: MODEL_EXTENSIONS }] });
   if (!result) return [];
   return Array.isArray(result) ? result : [result];
 }

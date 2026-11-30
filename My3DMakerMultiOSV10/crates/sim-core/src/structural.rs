@@ -187,12 +187,21 @@ fn add_diag_block(k: &mut Csr, node: usize, n: V3, s: f64) {
 
 /// Supports and loads. `scale` multiplies the loads (load steps, history factors).
 pub fn apply_bcs(model: &Model, asm: &mut Assembly, scale: f64, _ctx: &mut Ctx) -> Result<(), String> {
+    apply_bcs_with(model, asm, &|_| scale, false)
+}
+
+/// Supports and loads, each condition (by its index in the job) with its own multiplier. With
+/// `loads_only` the supports' stiffness (frictionless, elastic) is left out: the load vector and the
+/// prescribed values of a load step over an assembly that already has them.
+pub fn apply_bcs_with(model: &Model, asm: &mut Assembly, scale_of: &dyn Fn(usize) -> f64, loads_only: bool) -> Result<(), String> {
     let mesh = &model.mesh;
     let solid = model.solid_elements();
-    for bc in &model.job.bcs {
+    for (bi, bc) in model.job.bcs.iter().enumerate() {
         if !enabled(bc) { continue; }
+        let scale = scale_of(bi);
         let faces = model.faces_of(bc);
         match kind(bc) {
+            "frictionless" | "elastic" if loads_only => {}
             "fixed" => {
                 for node in mesh.face_nodes(&faces) { for c in 0..3 { asm.fixed[3 * node as usize + c] = true; } }
             }
@@ -618,14 +627,92 @@ pub fn contact_notes(model: &Model, out: &mut Out) {
     }
 }
 
+/// The multiplier of condition `bc` in load step `k` (1-based): its `stepFactors` entry for the step
+/// (the last entry for later steps), 1 without a table.
+pub fn step_factor(bc: &Value, k: usize) -> f64 {
+    match bc.get("stepFactors").and_then(|v| v.as_array()) {
+        Some(a) if !a.is_empty() => a.get(k - 1).or(a.last()).and_then(|v| v.as_f64()).unwrap_or(1.0),
+        _ => 1.0,
+    }
+}
+
+/// Linear static analysis over several load steps: the stiffness is factored once, every step solves
+/// with the conditions scaled by their step factors (loads, prescribed displacements, the body
+/// temperature). The last step is the result; every step keeps its fields, reactions and energy.
+fn run_static_steps(model: &Model, out: &mut Out, ctx: &mut Ctx, nsteps: usize) -> Result<(), String> {
+    let uniform = uniform_temperature(model);
+    let reference = model.setting_f("referenceTemperature", 22.0);
+    let th = Thermal { nodal: None, uniform, reference };
+    let thermal_bc = model.job.bcs.iter().position(|b| enabled(b) && kind(b) == "thermal");
+    let mut asm = ctx.sub(0.0, 0.3, |c| assemble(model, false, if uniform.is_some() { Some(&th) } else { None }, c))?;
+    // The thermal part of the load vector: the assembled load less the conditions at full value.
+    let (f_full, _) = step_loads(model, &mut asm, &|_| 1.0)?;
+    let f_th: Vec<f64> = asm.f.iter().zip(f_full.iter()).map(|(a, b)| a - b).collect();
+    let bolts = bolts_of(model);
+    let units = if bolts.is_empty() { Vec::new() } else { ctx.sub(0.3, 0.4, |c| bolt_units(model, &asm, &bolts, c))? };
+    let mut steps = Vec::with_capacity(nsteps);
+    let mut last = None;
+    for k in 1..=nsteps {
+        let tf = thermal_bc.map(|i| step_factor(&model.job.bcs[i], k)).unwrap_or(1.0);
+        let (fk, vk) = step_loads(model, &mut asm, &|bi| step_factor(&model.job.bcs[bi], k))?;
+        asm.f = fk.iter().zip(f_th.iter()).map(|(a, b)| a + tf * b).collect();
+        asm.values = vk;
+        let lo = 0.4 + 0.55 * (k - 1) as f64 / nsteps as f64;
+        let mut u = ctx.sub(lo, lo + 0.45 / nsteps as f64, |c| solve_static(model, &asm, c))?;
+        let mut eigen = Vec::new();
+        let mut bolt_rows = Vec::new();
+        if !bolts.is_empty() {
+            let scales = bolt_solve(model, &bolts, &units, &u)?;
+            for (j, b) in bolts.iter().enumerate() {
+                for i in 0..u.len() { u[i] += scales[j] * units[j][i]; }
+                eigen.push((b.region, b.unit.map(|v| v * scales[j])));
+            }
+            bolt_rows = bolts.iter().enumerate().map(|(j, b)| json!({ "id": b.id, "force": bolt_force(model, b, &u, &eigen), "adjustment": scales[j] * b.length, "length": b.length })).collect();
+        }
+        let thk = Thermal { nodal: None, uniform: uniform.map(|t| reference + tf * (t - reference)), reference };
+        let st = stresses_eigen(model, &u, if uniform.is_some() { Some(&thk) } else { None }, &eigen)?;
+        let res = put_fields(model, out, &u, &st, "");
+        let reac = reactions(model, &asm, &u);
+        let energy = 0.5 * u.iter().zip(asm.f.iter()).map(|(a, b)| a * b).sum::<f64>();
+        steps.push(json!({ "step": k, "time": k as f64, "result": res, "reactions": reac, "strainEnergy": energy, "bolts": bolt_rows,
+            "factors": model.job.bcs.iter().map(|b| json!({ "id": b.get("id").cloned().unwrap_or(Value::Null), "factor": step_factor(b, k) })).collect::<Vec<_>>() }));
+        last = Some(st);
+        ctx.step(lo + 0.55 / nsteps as f64, "progress.loadStep")?;
+    }
+    // The last step is the result.
+    let fin = steps.last().cloned().unwrap_or(Value::Null);
+    out.set("result", fin["result"].clone());
+    out.set("reactions", fin["reactions"].clone());
+    out.set("strainEnergy", fin["strainEnergy"].clone());
+    if !bolts.is_empty() { out.set("bolts", fin["bolts"].clone()); }
+    let maxes: Vec<Value> = steps.iter().map(|s| json!({ "time": s["time"], "displacement": s["result"]["max"]["displacement"], "vonMises": s["result"]["max"]["vonMises"], "safety": s["result"]["max"]["safety"] })).collect();
+    out.set("loadSteps", json!({ "count": nsteps, "steps": steps, "max": maxes }));
+    summary(model, out)?;
+    if model.setting_b("fatigue", false) { if let Some(st) = last { fatigue(model, out, &st)?; } }
+    Ok(())
+}
+
+/// The load vector and the prescribed values of the conditions with the given multipliers.
+fn step_loads(model: &Model, asm: &mut Assembly, scale_of: &dyn Fn(usize) -> f64) -> Result<(Vec<f64>, Vec<f64>), String> {
+    let f0 = std::mem::replace(&mut asm.f, vec![0.0; asm.n]);
+    let v0 = std::mem::replace(&mut asm.values, vec![0.0; asm.n]);
+    let r = apply_bcs_with(model, asm, scale_of, true);
+    let f = std::mem::replace(&mut asm.f, f0);
+    let v = std::mem::replace(&mut asm.values, v0);
+    r.map(|_| (f, v))
+}
+
 pub fn run_static(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), String> {
+    let nsteps = model.setting_u("loadSteps", 1).clamp(1, 100);
     if has_nonlinear_contact(model) && uniform_temperature(model).is_none() {
         // Contact that can open or slide: an elastic nonlinear (Newton) solution with the same supports and loads.
         out.note("contact.nonlinearPath");
+        if nsteps > 1 { out.note("loadSteps.nonlinearIgnored"); }
         let st = crate::nonlinear::solve(model, out, ctx, false, false, model.setting_u("steps", 4).clamp(1, 200))?;
         if model.setting_b("fatigue", false) { fatigue(model, out, &st)?; }
         return Ok(());
     }
+    if nsteps > 1 { return run_static_steps(model, out, ctx, nsteps); }
     let uniform = uniform_temperature(model);
     let th = Thermal { nodal: None, uniform, reference: model.setting_f("referenceTemperature", 22.0) };
     let asm = assemble(model, false, if uniform.is_some() { Some(&th) } else { None }, ctx)?;
@@ -731,14 +818,25 @@ pub fn bolt_force(model: &Model, b: &Bolt, u: &[f64], eigen: &[(u32, [f64; 6])])
 /// Scales of the bolts' unit shortenings (and the unit solutions) so that each bolt carries its force
 /// together with the external loads (u_ext), or is shortened by its adjustment.
 pub fn bolt_scales(model: &Model, asm: &Assembly, bolts: &[Bolt], u_ext: &[f64], ctx: &mut Ctx) -> Result<(Vec<f64>, Vec<Vec<f64>>), String> {
+    let units = bolt_units(model, asm, bolts, ctx)?;
+    let s = bolt_solve(model, bolts, &units, u_ext)?;
+    Ok((s, units))
+}
+
+/// The unit shortening solution of each bolt: no external loads, supports held at zero.
+pub fn bolt_units(model: &Model, asm: &Assembly, bolts: &[Bolt], ctx: &mut Ctx) -> Result<Vec<Vec<f64>>, String> {
     let mut units = Vec::new();
     for b in bolts {
-        // The unit case: no external loads, supports held at zero.
         let mut k = asm.k.clone();
         let mut f = eigen_load(model, b.region, &b.unit, asm.n)?;
         k.constrain(&asm.fixed, &vec![0.0; asm.n], &mut f);
         units.push(crate::sparse::solve_mesh(&k, &f, &asm.xs, 3, ctx, 0.85, 0.9)?);
     }
+    Ok(units)
+}
+
+/// The scales of the unit solutions that give each bolt its force (or adjustment) on top of u_ext.
+pub fn bolt_solve(model: &Model, bolts: &[Bolt], units: &[Vec<f64>], u_ext: &[f64]) -> Result<Vec<f64>, String> {
     let m = bolts.len();
     // A s = r: row i is bolt i's force (or its fixed adjustment).
     let mut a = vec![vec![0.0; m]; m];
@@ -753,7 +851,7 @@ pub fn bolt_scales(model: &Model, asm: &Assembly, bolts: &[Bolt], u_ext: &[f64],
     }
     let flat: Vec<f64> = a.iter().flatten().copied().collect();
     let s = crate::dense::solve(&flat, &r, m).ok_or("bolt.singular")?;
-    Ok((s, units))
+    Ok(s)
 }
 
 pub fn uniform_temperature(model: &Model) -> Option<f64> {
@@ -1410,6 +1508,59 @@ mod tests {
         assert!(s > 0.7 * sigma && s < 1.6 * sigma, "stress {s} vs {sigma}");
         let r = &v["reactions"][0]["force"];
         assert!((r[2].as_f64().unwrap() - 1000.0).abs() < 1.0, "reaction {r}");
+    }
+
+    fn stepped(bcs: &str, steps: usize) -> serde_json::Value {
+        let job = format!(r#"{{
+          "analysis": "static", "unit": 0.001,
+          "bodies": [{{ "id": "b1", "name": "Beam", "material": "steel", "shape": {{ "type": "box", "size": [100, 10, 10], "placement": {{ "position": [50, 0, 0] }} }} }}],
+          "mesh": {{ "size": 4, "order": 1 }},
+          "bcs": [ {bcs} ],
+          "settings": {{ "loadSteps": {steps} }}
+        }}"#);
+        let bytes = run_job_json(&job, &mut |_, _| true).unwrap();
+        decode(&bytes).unwrap().0
+    }
+
+    #[test]
+    fn load_steps_scale_each_condition_by_its_table() {
+        let fixed = r#"{ "id": "s1", "type": "fixed", "faces": [{ "body": "b1", "c": [0, 0, 0], "n": [-1, 0, 0], "a": 100 }] }"#;
+        let tip = r#""faces": [{ "body": "b1", "c": [100, 0, 0], "n": [1, 0, 0], "a": 100 }]"#;
+        let one = stepped(&format!(r#"{fixed}, {{ "id": "l1", "type": "force", "vector": [0, 0, -1000], {tip} }}"#), 1);
+        let d1 = one["result"]["max"]["displacement"].as_f64().unwrap();
+        assert!(one.get("loadSteps").is_none(), "one step has no step table");
+        // The force at half, full and a quarter backwards; gravity (no table) in every step at full.
+        let v = stepped(&format!(r#"{fixed}, {{ "id": "l1", "type": "force", "vector": [0, 0, -1000], "stepFactors": [0.5, 1, -0.25], {tip} }}"#), 3);
+        let steps = v["loadSteps"]["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 3);
+        for (s, f) in steps.iter().zip([0.5, 1.0, -0.25]) {
+            let d = s["result"]["max"]["displacement"].as_f64().unwrap();
+            assert!((d - f64::abs(f) * d1).abs() < 1e-6 * d1, "step {} δ {d} vs {}", s["step"], f * d1);
+            let rz = s["reactions"][0]["force"][2].as_f64().unwrap();
+            assert!((rz - 1000.0 * f).abs() < 1.0, "step {} reaction {rz}", s["step"]);
+        }
+        // The last step is the result, and the maxima per step are listed.
+        assert_eq!(v["result"]["max"]["displacement"], steps[2]["result"]["max"]["displacement"]);
+        assert_eq!(v["loadSteps"]["max"].as_array().unwrap().len(), 3);
+        // A table shorter than the steps keeps its last value.
+        let w = stepped(&format!(r#"{fixed}, {{ "id": "l1", "type": "force", "vector": [0, 0, -1000], "stepFactors": [0.2], {tip} }}"#), 2);
+        let d = w["loadSteps"]["steps"][1]["result"]["max"]["displacement"].as_f64().unwrap();
+        assert!((d - 0.2 * d1).abs() < 1e-6 * d1, "held {d}");
+    }
+
+    #[test]
+    fn load_steps_scale_prescribed_displacements() {
+        let fixed = r#"{ "id": "s1", "type": "fixed", "faces": [{ "body": "b1", "c": [0, 0, 0], "n": [-1, 0, 0], "a": 100 }] }"#;
+        let pull = r#"{ "id": "d1", "type": "displacement", "x": 0.0001, "stepFactors": [1, 2, 0], "faces": [{ "body": "b1", "c": [100, 0, 0], "n": [1, 0, 0], "a": 100 }] }"#;
+        let v = stepped(&format!("{fixed}, {pull}"), 3);
+        let steps = v["loadSteps"]["steps"].as_array().unwrap();
+        let d: Vec<f64> = steps.iter().map(|s| s["result"]["max"]["displacement"].as_f64().unwrap()).collect();
+        // (The pulled face also narrows sideways a little: the largest displacement is just over the pull.)
+        assert!((d[0] - 1e-4).abs() < 1e-6 && (d[1] - 2.0 * d[0]).abs() < 1e-9 && d[2] < 1e-12, "{d:?}");
+        // The pull's reaction doubles: F = E A δ / L.
+        let r: Vec<f64> = steps.iter().map(|s| s["reactions"][1]["force"][0].as_f64().unwrap()).collect();
+        let exact = 200e9 * 1e-4 * 1e-4 / 0.1;
+        assert!((r[0] - exact).abs() / exact < 0.05 && (r[1] - 2.0 * r[0]).abs() < 1e-6 * exact, "{r:?} vs {exact}");
     }
 
     #[test]

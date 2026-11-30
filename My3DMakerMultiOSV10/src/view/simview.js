@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Guides } from './guides.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { GeoLayer } from './geolayer.js';
 
 export const VIEWS = {
   iso: [1, -1, 0.8], front: [0, -1, 0], back: [0, 1, 0], top: [0, 0, 1], bottom: [0, 0, -1], right: [1, 0, 0], left: [-1, 0, 0],
@@ -99,6 +100,8 @@ export class SimView {
     this.scene.add(this.root);
     this.overlay = new THREE.Group();
     this.scene.add(this.overlay);
+    // The exact shape (smooth) over the analysis mesh; the mesh itself shows in the mesh styles.
+    this.geo = new GeoLayer(this.root);
     this.mesh = null;
     this.base = null;
     this.style = 'shadedEdges';
@@ -237,7 +240,14 @@ export class SimView {
     this.clearResultObjects();
     if (this.mesh) { this.root.remove(this.mesh, this.edges, this.wire); this.mesh.geometry.dispose(); }
     this.info = mesh;
+    this.nodeBody = null;
+    this.offsetMesh = false;
+    this.geo.dispose();
     if (!mesh) { this.mesh = null; this.render(); return; }
+    // The display surfaces, when every body has one (else the mesh shows the shape).
+    const shown = new Set((mesh.faces ?? []).map((f) => f.body).filter((b) => b !== null && b !== 'air'));
+    const display = mesh.display ?? [];
+    if (display.length && [...shown].every((id) => display.some((d) => d.body === id))) this.geo.build(display);
     const pos = mesh.positions;
     const tris = mesh.tris;
     const nt = tris.length / 3;
@@ -322,8 +332,10 @@ export class SimView {
   applyStyle() {
     if (!this.mesh) return;
     const s = this.style;
-    this.mesh.visible = s !== 'wireframe';
-    this.edges.visible = s === 'shadedEdges' || s === 'wireframe' || s === 'translucent';
+    const geo = this.geo.available && s !== 'mesh' && s !== 'wireframe';
+    this.geo.setStyle(s, geo);
+    this.mesh.visible = !geo && s !== 'wireframe';
+    this.edges.visible = !geo && (s === 'shadedEdges' || s === 'wireframe' || s === 'translucent');
     this.wire.visible = s === 'mesh' || s === 'wireframe';
     this.mesh.material.transparent = s === 'translucent';
     this.mesh.material.opacity = s === 'translucent' ? 0.35 : 1;
@@ -371,15 +383,18 @@ export class SimView {
       pos.needsUpdate = true;
       this.hidWasSet = this.hiddenBodies.size > 0;
     }
+    if (this.geo.available) this.geo.paint({ faceColors: this.faceColors, hover: this.hover, hidden: this.hiddenBodies, contour: this.contour, bodyColor: this.bodyColor, mapColor, bcColors: BC_COLORS });
   }
 
   currentPos(i) { return this.deformedPositions ? this.deformedPositions[i] : this.basePositions[i]; }
 
   pickAt(event) {
-    if (!this.mesh || !this.mesh.visible) return null;
+    if (!this.mesh) return null;
     const r = this.canvas.getBoundingClientRect();
     const m = new THREE.Vector2(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(m, this.camera);
+    if (this.geo.visible) return this.geo.pick(this.ray, this.contour);
+    if (!this.mesh.visible) return null;
     const hits = this.ray.intersectObject(this.mesh, false);
     for (const h of hits) {
       const t = h.faceIndex;
@@ -468,6 +483,7 @@ export class SimView {
     const w = this.wire.geometry.getAttribute('position');
     for (let t = 0; t < tris.length / 3; t++) for (const [k, [a, b]] of [[0, 1], [1, 2], [2, 0]].entries()) { for (let c = 0; c < 3; c++) { w.array[18 * t + 6 * k + c] = at(tris[3 * t + a], c); w.array[18 * t + 6 * k + 3 + c] = at(tris[3 * t + b], c); } }
     w.needsUpdate = true;
+    this.geo.deform(v, s);
     if (this.hiddenBodies.size) this.paintFaces();
     if (this.undeformed) this.undeformed.visible = Boolean(v && s);
     this.render();
@@ -478,7 +494,7 @@ export class SimView {
     if (this.undeformed) { this.overlay.remove(this.undeformed); this.undeformed = null; }
     if (!on || !this.edges) return;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.baseEdges.slice(), 3));
+    g.setAttribute('position', new THREE.BufferAttribute(this.geo.visible ? this.geo.baseEdges() : this.baseEdges.slice(), 3));
     this.undeformed = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x7d8590, transparent: true, opacity: 0.5 }));
     this.overlay.add(this.undeformed);
     this.render();
@@ -644,6 +660,7 @@ export class SimView {
     const planes = section?.clip ? [new THREE.Plane(new THREE.Vector3(...section.normal).negate(), section.normal[0] * section.point[0] + section.normal[1] * section.point[1] + section.normal[2] * section.point[2])] : [];
     this.renderer.localClippingEnabled = planes.length > 0;
     for (const m of [this.mesh?.material, this.edges?.material, this.wire?.material, this.undeformed?.material]) { if (m) { m.clippingPlanes = planes; m.needsUpdate = true; } }
+    this.geo.setClipping(planes);
     for (const o of this.overlay.children) if (o.userData.stream || o.userData.surface) { o.material.clippingPlanes = planes; o.material.needsUpdate = true; }
     const cap = section?.cap;
     if (cap?.count) {
@@ -750,10 +767,13 @@ export class SimView {
         if (!t || !this.moveBox) return;
         const d = this.moverAnchor.position.clone().sub(new THREE.Vector3(...t.center));
         this.moveBox.position.copy(d);
+        // The whole body follows the handles, not only its box.
+        this.offsetBody(t.body, d.toArray());
         this.moveTarget.onMove?.(d.toArray());
       });
     }
     if (this.moveBox) { this.overlay.remove(this.moveBox); this.moveBox.geometry.dispose(); this.moveBox.material.dispose(); this.moveBox = null; }
+    if (this.moveTarget?.body !== target?.body || !target) this.offsetBody(null, null);
     this.moveTarget = target;
     if (!target) { this.mover.detach(); this.moverHelper.visible = false; this.render(); return; }
     this.mover.camera = this.camera;
@@ -769,6 +789,44 @@ export class SimView {
     this.moveBox.renderOrder = 9;
     this.moveBox.userData.moveBox = true;
     this.overlay.add(this.moveBox);
+    this.render();
+  }
+
+  /**
+   * Shows body `id` moved by d (model units) while it is dragged: its smooth shape, and its mesh
+   * triangles in the mesh styles. null puts every body back.
+   */
+  offsetBody(id, d) {
+    this.geo.offsetBody(id, d);
+    if (this.mesh && (this.offsetMesh || d)) {
+      const pos = this.mesh.geometry.getAttribute('position');
+      const nt = this.faceOfTri.length;
+      for (let t = 0; t < nt; t++) {
+        const on = d && this.faceBody[this.faceOfTri[t]] === id;
+        for (let k = 0; k < 9; k++) pos.array[9 * t + k] = this.currentPos(9 * t + k) + (on ? d[k % 3] : 0);
+      }
+      pos.needsUpdate = true;
+      this.mesh.geometry.computeBoundingSphere();
+      // The wireframe (six values per triangle side) and the feature edges (by their nodes' body).
+      const w = this.wire.geometry.getAttribute('position');
+      for (let t = 0; t < nt; t++) {
+        const on = d && this.faceBody[this.faceOfTri[t]] === id;
+        for (let k = 0; k < 18; k++) w.array[18 * t + k] = this.baseWire[18 * t + k] + (on ? d[k % 3] : 0);
+      }
+      w.needsUpdate = true;
+      if (!this.nodeBody) {
+        this.nodeBody = new Map();
+        for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) this.nodeBody.set(this.info.tris[3 * t + k], this.faceBody[this.faceOfTri[t]]);
+      }
+      const e = this.edges.geometry.getAttribute('position');
+      const en = this.info.edges;
+      for (let i = 0; i < en.length; i++) {
+        const on = d && this.nodeBody.get(en[i]) === id;
+        for (let c = 0; c < 3; c++) e.array[3 * i + c] = this.baseEdges[3 * i + c] + (on ? d[c] : 0);
+      }
+      e.needsUpdate = true;
+      this.offsetMesh = Boolean(d);
+    }
     this.render();
   }
 
@@ -828,4 +886,49 @@ export class SimView {
   }
 
   snapshot(type = 'image/png') { this.render(); return this.renderer.domElement.toDataURL(type); }
+
+  /**
+   * A picture of the model alone at w × h (the example thumbnails): isometric, fitted, without the grid and
+   * rulers; the view goes back to how it was afterwards.
+   */
+  thumbnail(w = 480, h = 283, type = 'image/webp', quality = 0.86) {
+    const grid = this.guides.showGrid; const rulers = this.guides.showRulers;
+    const pos = this.camera.position.clone(); const target = this.controls.target.clone(); const up = this.camera.up.clone(); const zoom = this.camera.zoom;
+    this.guides.set({ grid: false, rulers: false });
+    this.renderer.setSize(w, h, false);
+    this.persp.aspect = w / h;
+    this.persp.updateProjectionMatrix();
+    const ortho = { l: this.ortho.left, r: this.ortho.right, t: this.ortho.top, b: this.ortho.bottom };
+    this.setView('iso', false);
+    // Frame the model tightly: its box's corners seen from the camera, 8 % margin, this picture's aspect.
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const lo = [Infinity, Infinity]; const hi = [-Infinity, -Infinity];
+    const b = this.box;
+    for (let i = 0; i < 8; i++) {
+      const p = new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(cam.matrixWorldInverse);
+      lo[0] = Math.min(lo[0], p.x); hi[0] = Math.max(hi[0], p.x); lo[1] = Math.min(lo[1], p.y); hi[1] = Math.max(hi[1], p.y);
+    }
+    if (cam === this.ortho && Number.isFinite(lo[0])) {
+      const cx = (lo[0] + hi[0]) / 2; const cy = (lo[1] + hi[1]) / 2;
+      let hw = ((hi[0] - lo[0]) / 2) * 1.08; let hh = ((hi[1] - lo[1]) / 2) * 1.08;
+      if (hw / hh > w / h) hh = (hw * h) / w; else hw = (hh * w) / h;
+      Object.assign(this.ortho, { left: cx - hw, right: cx + hw, top: cy + hh, bottom: cy - hh, zoom: 1 });
+    } else {
+      const half = this.ortho.top;
+      this.ortho.left = (-half * w) / h; this.ortho.right = (half * w) / h;
+    }
+    this.ortho.updateProjectionMatrix();
+    this.guides.update();
+    this.key.position.copy(this.camera.position);
+    this.renderer.render(this.scene, this.camera);
+    const url = this.renderer.domElement.toDataURL(type, quality);
+    this.guides.set({ grid, rulers });
+    this.camera.position.copy(pos); this.controls.target.copy(target); this.camera.up.copy(up); this.camera.zoom = zoom;
+    Object.assign(this.ortho, { left: ortho.l, right: ortho.r, top: ortho.t, bottom: ortho.b });
+    this.camera.lookAt(target);
+    this.resize();
+    this.controls.update();
+    return url;
+  }
 }

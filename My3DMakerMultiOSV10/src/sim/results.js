@@ -40,6 +40,17 @@ function available(spec, r) {
   }
 }
 
+/**
+ * A result seen at one load step (0-based; null or out of range: the last step, which is the result itself):
+ * the step's fields, reactions, strain energy and bolts in place of the last step's.
+ */
+export function stepView(result, index) {
+  const steps = result?.loadSteps?.steps;
+  if (!steps?.length || index === null || index === undefined || index < 0 || index >= steps.length - 1) return result;
+  const s = steps[index];
+  return { ...result, result: s.result, reactions: s.reactions, strainEnergy: s.strainEnergy, bolts: s.bolts?.length ? s.bolts : result.bolts, stepIndex: index };
+}
+
 /** Largest vector length in xyz triples. */
 function maxLen(v) { let m = 0; for (let i = 0; i + 2 < v.length; i += 3) m = Math.max(m, Math.hypot(v[i], v[i + 1], v[i + 2])); return m; }
 const toModel = (v) => { const out = new Float32Array(v.length); for (let i = 0; i < v.length; i++) out[i] = v[i] / UNIT; return out; };
@@ -55,7 +66,19 @@ export function displayOf(item, result, modelSize) {
   const deformVec = spec.deform && r.result?.fields?.vector ? toModel(r.result.fields.vector) : null;
   const autoScale = (vec) => { const m = maxLen(vec ?? []); return m > 0 ? (0.06 * modelSize) / m : 1; };
   switch (spec.source) {
-    case 'result': out.values = r.result.fields[spec.field]; out.vector = deformVec; break;
+    case 'result': {
+      out.values = r.result.fields[spec.field];
+      out.vector = deformVec;
+      // Load steps: the animation runs through the steps (a common range over them).
+      const steps = r.loadSteps?.steps;
+      if (steps?.length > 1 && steps.every((s) => s.result?.fields?.[spec.field])) {
+        out.stepFrames = steps.map((s) => ({ vector: spec.deform && s.result.fields.vector ? toModel(s.result.fields.vector) : null, values: s.result.fields[spec.field], time: s.time }));
+        let lo = Infinity; let hi = -Infinity;
+        for (const f of out.stepFrames) for (const v of f.values) { if (v < lo) lo = v; if (v > hi) hi = v; }
+        out.stepRange = [lo, hi];
+      }
+      break;
+    }
     case 'fatigue': out.values = r.fatigue.fields[spec.field]; break;
     case 'thermal': out.values = r.thermal.fields[spec.field]; break;
     case 'transientMax': out.values = r.transient.maxVonMises; out.vector = deformVec; break;
@@ -130,7 +153,11 @@ export function displayOf(item, result, modelSize) {
     }
     default: break;
   }
-  if (out.vector && !out.autoScale) out.autoScale = out.trueScale ? 1 : autoScale(out.frames?.length ? out.frames.map((f) => f.vector).reduce((a, b) => (maxLen(b) > maxLen(a) ? b : a)) : out.vector);
+  if (out.stepFrames && out.vector) {
+    const vs = out.stepFrames.map((f) => f.vector).filter(Boolean);
+    if (vs.length) out.stepAutoScale = autoScale(vs.reduce((a, b) => (maxLen(b) > maxLen(a) ? b : a)));
+  }
+  if (out.vector && !out.autoScale) out.autoScale =out.trueScale ? 1 : autoScale(out.frames?.length ? out.frames.map((f) => f.vector).reduce((a, b) => (maxLen(b) > maxLen(a) ? b : a)) : out.vector);
   return out;
 }
 
@@ -206,6 +233,17 @@ export function chartsOf(sys, r) {
     const n = names(r.transient.probes);
     const structural = Array.isArray(r.transient.probes[0].history[0]);
     charts.push({ id: 'historyProbes', titleKey: 'chart.historyProbes', x: 'time', y: structural ? 'displacement' : 'temperature', series: r.transient.probes.map((q, i) => ({ name: n[i], x: r.transient.times, y: structural ? mag3(q.history) : q.history })) });
+  }
+  if (r.loadSteps?.max?.length > 1) {
+    const ls = r.loadSteps;
+    const x = ls.max.map((m) => m.time);
+    charts.push({ id: 'stepDisplacement', titleKey: 'chart.stepDisplacement', x: 'step', y: 'displacement', series: [{ name: 'max |u|', x, y: ls.max.map((m) => m.displacement) }] });
+    charts.push({ id: 'stepStress', titleKey: 'chart.stepStress', x: 'step', y: 'stress', series: [{ name: 'max σv', x, y: ls.max.map((m) => m.vonMises) }] });
+    const supports = ls.steps[0]?.reactions ?? [];
+    if (supports.length) {
+      const label = (id, i) => { const bc = sys?.bcs?.find?.((b) => b.id === id); return bc?.name || `R${i + 1}`; };
+      charts.push({ id: 'stepReaction', titleKey: 'chart.stepReaction', x: 'step', y: 'force', series: supports.map((q, i) => ({ name: label(q.id, i), x, y: ls.steps.map((s) => { const f = s.reactions?.[i]?.force ?? [0, 0, 0]; return Math.hypot(f[0], f[1], f[2]); }) })) });
+    }
   }
   if (r.nonlinear?.curve) {
     const c = r.nonlinear.curve;

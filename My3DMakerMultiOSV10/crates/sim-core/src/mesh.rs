@@ -439,11 +439,17 @@ fn drop_slivers(mesh: &mut Mesh, air: u32) -> bool {
 /// than a third of the local size outside it (a node the snapping could not move onto the surface).
 /// The faces behind come to the surface and snap in the next round. Returns whether any went.
 fn drop_spikes(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32) -> bool {
+    // A node's distance once per body (it is shared by a score of elements).
+    let mut seen: Vec<(u32, f64)> = vec![(NONE, 0.0); mesh.nodes.len()];
     let keep: Vec<bool> = (0..mesh.tets.len()).map(|e| {
         let r = mesh.region[e];
         if r == air || r as usize >= bodies.len() { return true; }
         let solid = bodies[r as usize].solid;
-        mesh.tets[e].iter().all(|&n| solid.sdf(mesh.nodes[n as usize]) <= 0.33 * hloc[n as usize])
+        mesh.tets[e].iter().all(|&n| {
+            let n = n as usize;
+            let d = if seen[n].0 == r { seen[n].1 } else { let d = solid.sdf(mesh.nodes[n]); seen[n] = (r, d); d };
+            d <= 0.33 * hloc[n]
+        })
     }).collect();
     // Never empty a body: a body thinner than a cell keeps its elements.
     let mut left = vec![0usize; bodies.len()];

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { decodeResult } from '../../src/sim/decode.js';
 import { factor, fmt, toDisplay, toSI, unitLabel, KINDS, SYSTEMS as UNIT_SYSTEMS } from '../../src/sim/units.js';
 import { addBc, addBody, addSystem, buildJob, createProject, packProject, pathGet, pathSet, unpackProject, outputsOf } from '../../src/sim/project.js';
-import { BCS, RESULTS, SYSTEMS, SYSTEM_IDS, FOLLOW_UPS, defaultSettings } from '../../src/sim/catalog.js';
+import { BCS, RESULTS, SYSTEMS, SYSTEM_IDS, FOLLOW_UPS, defaultSettings, STEPPED_BCS, loadStepsOf, stepFactorOf } from '../../src/sim/catalog.js';
+import { stepView, chartsOf, displayOf } from '../../src/sim/results.js';
 import { TEMPLATES, bodyNode, nodeBox, parseStl, writeStl } from '../../src/sim/shapes.js';
 import { MATERIALS, MATERIAL_FIELDS } from '../../src/sim/materials.js';
 import { ko, en } from '../../src/i18n/sim.js';
@@ -115,6 +116,44 @@ test('project: jobs, paths, save and reopen', () => {
   // Tip deflection of a 120 mm cantilever, 10×10 mm, 50 N: F L³ / (3 E I) = 0.173 mm (steel).
   assert.ok(Math.abs(out.maxDisplacement * 1000 - 0.1728) < 0.02, `deflection ${out.maxDisplacement}`);
   for (const id of SYSTEM_IDS) assert.ok(typeof defaultSettings(id) === 'object');
+});
+
+test('load steps: factors, the step shown, charts and step frames', () => {
+  const p = createProject('Steps');
+  const b = addBody(p, 'box', { params: { width: 100, depth: 10, height: 10 }, position: [50, 0, 0] });
+  const s = addSystem(p, 'static');
+  assert.equal(loadStepsOf(s), 1);
+  s.settings.loadSteps = 3;
+  assert.equal(loadStepsOf(s), 3);
+  addBc(s, 'fixed', { faces: [{ body: b.id, c: [0, 0, 0], n: [-1, 0, 0], a: 100 }] });
+  const f = addBc(s, 'force', { vector: [0, 0, -100], faces: [{ body: b.id, c: [100, 0, 0], n: [1, 0, 0], a: 100 }] });
+  // The solver's rule: the step's entry, the last one for later steps, 1 without a table.
+  assert.equal(stepFactorOf(f, 2), 1);
+  f.stepFactors = [0.5, 1];
+  assert.deepEqual([1, 2, 3].map((k) => stepFactorOf(f, k)), [0.5, 1, 1]);
+  f.stepFactors = [0.5, 1, -0.5];
+  assert.ok(STEPPED_BCS.includes('force') && !STEPPED_BCS.includes('fixed'));
+  const r = solve(buildJob(p, s));
+  const steps = r.loadSteps.steps;
+  assert.equal(steps.length, 3);
+  const d = steps.map((x) => x.result.max.displacement);
+  assert.ok(Math.abs(d[0] - 0.5 * d[1]) < 1e-6 * d[1] && Math.abs(d[2] - 0.5 * d[1]) < 1e-6 * d[1], `${d}`);
+  // The step shown swaps the fields and reactions; the last step is the result itself.
+  const v0 = stepView(r, 0);
+  assert.equal(v0.result, steps[0].result);
+  assert.equal(v0.reactions, steps[0].reactions);
+  assert.equal(stepView(r, 2), r);
+  assert.equal(stepView(r, null), r);
+  assert.equal(stepView(r, 9), r);
+  // Charts per step, and an animation through the steps on a common range.
+  const ids = chartsOf(s, r).map((c) => c.id);
+  for (const id of ['stepDisplacement', 'stepStress', 'stepReaction']) assert.ok(ids.includes(id), id);
+  const shown = displayOf({ quantity: 'uz' }, r, 100);
+  assert.equal(shown.stepFrames.length, 3);
+  assert.ok(shown.stepRange[0] < 0 && shown.stepRange[1] > 0, `uz changes sign: ${shown.stepRange}`);
+  assert.ok(shown.stepAutoScale > 0);
+  // The texts exist in both languages.
+  for (const k of ['set.loadSteps', 'bc.stepFactors', 'bc.stepN', 'help.stepFactors', 'res.loadStep', 'res.stepOption', 'res.stepOf', 'chart.stepDisplacement', 'chart.stepStress', 'chart.stepReaction', 'axis.step', 'axis.stress', 'progress.loadStep', 'note.loadSteps.nonlinearIgnored']) assert.ok(ko[k] && en[k], k);
 });
 
 test('STL round trip', () => {

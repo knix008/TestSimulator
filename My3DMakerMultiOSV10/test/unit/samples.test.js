@@ -35,3 +35,15 @@ for (const s of list) {
     }
   });
 }
+
+test('every example has its start page picture (scripts/build-sample-thumbs.mjs)', async () => {
+  const { existsSync, readFileSync } = await import('node:fs');
+  const { sampleThumb } = await import('../../src/ui/startpage.js').catch(() => ({ sampleThumb: (id) => `samples/${id}.webp` }));
+  for (const s of SAMPLES) {
+    const file = new URL(`../../public/${sampleThumb(s.id)}`, import.meta.url);
+    assert.ok(existsSync(file), `${s.id}: no picture — run node scripts/build-sample-thumbs.mjs ${s.id}`);
+    const b = readFileSync(file);
+    assert.equal(b.subarray(8, 12).toString('latin1'), 'WEBP', `${s.id}: a WebP picture`);
+    assert.ok(b.length > 1000, `${s.id}: the picture is not blank`);
+  }
+});

@@ -15,8 +15,8 @@ src/                  화면 (Vite, three.js)
   view/simview.js     three.js 보기: 메시, 면 색, 등고선과 색 막대, 변형, 단면 텍스처, 유선, 표면, 라벨, 좌표축
   ui/simpanels.js     개요·세부 정보·도구 상자·도식·엔지니어링 데이터·설계 탐색 HTML
   ui/charts.js        SVG 그래프(선·막대·로그 축)와 반응 지도
-  sim/                화면 쪽 모델: catalog(시스템·조건·결과 표), project(데이터·작업 JSON), shapes(템플릿·STL),
-                      materials, units, samples(예제 70개), results(결과 항목·표시·그래프), report(보고서), engine(실행), decode
+  sim/                화면 쪽 모델: catalog(시스템·조건·결과 표), project(데이터·작업 JSON), shapes(템플릿·STL), cad(STEP·IGES 읽기: part21 → B-rep 곡선·곡면 → 매개변수 평면에서 면 삼각화),
+                      materials, units, samples(예제 71개), results(결과 항목·표시·그래프), report(보고서), engine(실행), decode
   popup.js, popups-cad.js  설정·정보·메뉴·진행률·인쇄 팝업 (설정의 "해석" 탭)
 ```
 
@@ -76,6 +76,6 @@ bc = { id, type, faces: [{ body, other, c, n, a }], bodies: [id], suppressed, ..
 |---|---|
 | rust | `crates/sim-core` 단위 시험: 형상, 메시(상자 부피·원기둥 면·공기 영역), 희소 행렬, 고유값, 요소, 외팔보(처짐·진동수·좌굴), 열전도, 저항, 음향 공명, 솔레노이드, 소성, 낙하, 유동(항력·질량 보존·가열), 위상 최적화, DOE |
 | backend | `src-tauri` 단위 시험(네이티브 해석 실행 포함) |
-| js | 결과 디코더, 단위, 프로젝트, 카탈로그, 예제 70개를 WebAssembly 해석기로 풀기 |
+| js | 결과 디코더, 단위, 프로젝트, 카탈로그, 예제 71개를 WebAssembly 해석기로 풀기 |
 | static | 패키지·이름·아이콘·문서·번역(한/영 키 일치), 금지어 검사 |
 | web | 헤드리스 Edge에서 웹 판을 직접 조작: 예제 열기·해석·결과·탭·저장 |
