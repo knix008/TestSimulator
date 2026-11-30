@@ -4,7 +4,7 @@
 import appIcon from '../../assets/icon-256.png';
 import { escapeHtml } from './dom.js';
 import { animationIcon, icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 import { ANIMATION_KINDS } from './background.js';
 import { ANIMATION_INTERVALS } from '../domain/settings.js';
 
@@ -46,7 +46,7 @@ function recentBody(app, settings) {
   const ws = app.workspace.state;
   const history = ws.history.slice(0, settings.startRecentCount ?? 8);
   const cols = [...ws.collections].sort((a, b) => (b.mypm?.updatedAt ?? 0) - (a.mypm?.updatedAt ?? 0)).slice(0, 5);
-  const colRows = cols.map((c) => `<div class="start-row" title="${escapeHtml(c.info.name)}"><button class="start-link" data-start="open-collection" data-value="${escapeHtml(c.info._postman_id)}">${icon('collection')}<span class="name">${escapeHtml(c.info.name)}</span><span class="path">${escapeHtml(c.mypm?.updatedAt ? new Date(c.mypm.updatedAt).toLocaleString() : '')}</span></button></div>`).join('');
+  const colRows = cols.map((c) => `<div class="start-row" title="${escapeHtml(c.info.name)}"><button class="start-link" data-start="open-collection" data-value="${escapeHtml(c.info._postman_id)}">${icon('collection')}<span class="name">${escapeHtml(c.info.name)}</span><span class="path">${escapeHtml(c.mypm?.updatedAt ? new Date(c.mypm.updatedAt).toLocaleString(locale()) : '')}</span></button></div>`).join('');
   const rows = history.length ? history.map((x) => `<div class="start-row" title="${escapeHtml(x.url)}"><button class="start-link" data-start="open-history" data-value="${escapeHtml(x.id)}"><span class="mbadge m-${escapeHtml(String(x.method).toLowerCase())}">${escapeHtml(x.method)}</span><span class="name">${escapeHtml(x.item?.name ?? x.url)}</span><span class="path">${escapeHtml(`${x.url} · ${x.status ?? x.error?.code ?? ''}`)}</span></button></div>`).join('') : `<div class="start-empty">${icon('info')}<span>${escapeHtml(t('history.empty'))}</span></div>`;
   return `${cols.length ? `<h3 class="start-sub">${icon('collection')}<span>${escapeHtml(t('start.collections'))}</span></h3><div class="start-list">${colRows}</div>` : ''}
     <h3 class="start-sub">${icon('history')}<span>${escapeHtml(t('start.recentRequests'))}</span><span class="grow"></span>${history.length ? `<button class="small-button danger" data-start="clear-history" title="${escapeHtml(t('history.clear'))}">${icon('clearHistory')}<span>${escapeHtml(t('history.clear'))}</span></button>` : ''}</h3><div class="start-list">${rows}</div>`;

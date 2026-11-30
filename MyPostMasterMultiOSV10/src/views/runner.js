@@ -5,7 +5,7 @@
 // CSV data set, assertions, pass criteria; listeners: summary, Summary/Aggregate Report, graphs, results tree, errors),
 // of a collection / folder or of one request (cfg.adhoc), with HTML, CSV, JTL and JSON reports.
 import { icon } from '../icons.js';
-import { t, formatBytes, getLanguage } from '../i18n.js';
+import { t, formatBytes, getLanguage, locale } from '../i18n.js';
 import { compareRuns, evaluateThresholds, parseDataFile, runCollection, runOrder, runPerformance, samplesToJtl } from '../runner/runner.js';
 import { drawPerfCharts, perfConfigHtml, perfDefaults, perfOptions, perfResultsHtml } from './perfview.js';
 import { perfReportCsv, perfReportHtml } from '../runner/perfreport.js';
@@ -121,7 +121,7 @@ export function mountRunner(host, tab, app) {
   function draw() {
     const scroll = host.querySelector('.runner-right')?.scrollTop ?? 0;
     host.innerHTML = `<div class="runner ${cfg.performance ? 'is-perf' : ''}"><div class="view-head"><h2>${icon(cfg.performance ? 'performance' : 'run')}<span>${h(t(cfg.performance ? 'perf.title' : 'runner.title'))}</span><small class="muted">${h(targetName())}</small></h2></div>
-      <div class="runner-split"><section class="runner-left">${cfg.result ? `<p class="muted">${h(t('runner.pastRun', { when: new Date(cfg.result.at).toLocaleString() }))}</p>` : configHtml()}</section><section class="runner-right">${resultsHtml()}</section></div></div>`;
+      <div class="runner-split"><section class="runner-left">${cfg.result ? `<p class="muted">${h(t('runner.pastRun', { when: new Date(cfg.result.at).toLocaleString(locale()) }))}</p>` : configHtml()}</section><section class="runner-right">${resultsHtml()}</section></div></div>`;
     host.querySelector('.runner-right').scrollTop = scroll;
     if (tab.run?.perf) drawPerfCharts(host, tab.run, h);
   }

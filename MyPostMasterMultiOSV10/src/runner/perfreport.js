@@ -4,6 +4,7 @@
 // (the Aggregate Report per request + TOTAL, then one row per second).
 // Pure functions: `t` (the i18n function) comes from the caller, so tests and the app share them.
 import { PERF_PHASES } from './runner.js';
+import { locale } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ms = (v) => `${Math.round(v ?? 0)} ms`;
@@ -80,7 +81,7 @@ export function perfReportHtml(run, t) {
 .verdict{display:inline-block;padding:4px 12px;border-radius:12px;font-weight:700;color:#fff}.verdict.pass{background:#18794e}.verdict.fail{background:#d13438}
 .bar{display:flex;height:18px;border-radius:4px;overflow:hidden}.bar i{display:block}.settings td,.settings th{text-align:left}</style></head><body>
 <h1>${esc(t('perf.report'))} — ${esc(run.name)}</h1>
-<p class="muted">${esc(new Date(run.at ?? Date.now()).toLocaleString())} · ${esc(t('perf.elapsed'))} ${esc(fix(s.elapsed, 1))} s</p>
+<p class="muted">${esc(new Date(run.at ?? Date.now()).toLocaleString(locale()))} · ${esc(t('perf.elapsed'))} ${esc(fix(s.elapsed, 1))} s</p>
 ${verdict ? `<p><span class="verdict ${verdict}">${esc(t(`perf.verdict.${verdict}`))}</span></p>` : ''}
 <h2>${esc(t('perf.settings'))}</h2>${table([t('perf.metric'), t('perf.value')], settings, 'settings')}
 <h2>${esc(t('perf.view.summary'))}</h2>

@@ -1,7 +1,7 @@
 // The Authorization part of requests, folders and collections: every auth type with its collection-format parameter
 // keys (v2.1 `auth.<type>` = [{ key, value, type }]), so imported collections keep working. Values may hold {{vars}}.
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ALGS_JWT = ['HS256', 'HS384', 'HS512', 'RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512'];
@@ -74,7 +74,7 @@ export function authFormHtml(auth, opts = {}) {
       <button class="button primary" data-auth-act="oauth2-get">${icon('token')}<span>${esc(t('auth.oauth2.get'))}</span></button>
       <button class="button" data-auth-act="oauth2-refresh" ${p.refreshToken ? '' : 'disabled'}>${icon('refresh')}<span>${esc(t('auth.oauth2.refresh'))}</span></button>
       <button class="button" data-auth-act="oauth2-manage">${icon('tokens')}<span>${esc(t('auth.oauth2.manage', { n: tokens.length }))}</span></button>
-      ${tokens.length ? `<select data-auth-act-select="oauth2-use" aria-label="${esc(t('auth.oauth2.use'))}"><option value="">${esc(t('auth.oauth2.use'))}</option>${tokens.map((tk) => `<option value="${esc(tk.id)}">${esc(`${tk.name} · ${tk.expiresAt ? new Date(tk.expiresAt).toLocaleString() : t('auth.oauth2.noExpiry')}`)}</option>`).join('')}</select>` : ''}
+      ${tokens.length ? `<select data-auth-act-select="oauth2-use" aria-label="${esc(t('auth.oauth2.use'))}"><option value="">${esc(t('auth.oauth2.use'))}</option>${tokens.map((tk) => `<option value="${esc(tk.id)}">${esc(`${tk.name} · ${tk.expiresAt ? new Date(tk.expiresAt).toLocaleString(locale()) : t('auth.oauth2.noExpiry')}`)}</option>`).join('')}</select>` : ''}
       </div>`;
   }
   if (auth.type === 'jwt') extra = `<div class="auth-actions"><button class="button" data-auth-act="jwt-preview">${icon('eye')}<span>${esc(t('auth.jwt.preview'))}</span></button></div>`;

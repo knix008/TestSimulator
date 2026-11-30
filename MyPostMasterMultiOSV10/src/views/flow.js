@@ -3,7 +3,7 @@
 // globals / collection / flow, the value may use {{vars}} and `{{response.path}}`), Delay, Log, Repeat (go back to a
 // block N times), Evaluate (JavaScript with `response`, `vars`, `log`). Each run shows what every block did.
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 import { uid } from '../domain/ids.js';
 import { allRequests } from '../workspace/model.js';
 
@@ -61,7 +61,7 @@ export function mountFlow(host, tab, app) {
     let response = null;
     const counts = {};
     const subst = (text) => String(text ?? '').replace(/\{\{\s*response\.([^}]+)\}\}/g, (m, path) => { const v = getPath(response, path.trim()); return v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); }).replace(/\{\{\s*flow\.([^}]+)\}\}/g, (m, k) => vars[k.trim()] ?? '');
-    const log = (text) => { tab.flowLog.push(`${new Date().toLocaleTimeString()}  ${text}`); };
+    const log = (text) => { tab.flowLog.push(`${new Date().toLocaleTimeString(locale())}  ${text}`); };
     let i = 0;
     let steps = 0;
     try {

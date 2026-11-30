@@ -2,7 +2,7 @@
 // bodies, the scripts' console.log, warnings and errors; filter by level, search, timestamps), Messages (what the
 // app said), Test results (of the last run request or collection run) and Info.
 import { icon } from '../icons.js';
-import { t, formatBytes } from '../i18n.js';
+import { t, formatBytes, locale } from '../i18n.js';
 import { statusClass, ms } from '../views/response.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -28,7 +28,7 @@ export function createBottom(app) {
       <button class="small-button" data-con-copy>${icon('copy')}<span>${esc(t('console.copy'))}</span></button>
       <button class="small-button danger" data-con-clear>${icon('clear')}<span>${esc(t('console.clear'))}</span></button></div>`;
     const rows = list.slice(-500).map((e) => {
-      const time = ts ? `<span class="con-time">${esc(new Date(e.at).toLocaleTimeString())}</span>` : '';
+      const time = ts ? `<span class="con-time">${esc(new Date(e.at).toLocaleTimeString(locale()))}</span>` : '';
       if (e.kind === 'network') {
         const expanded = open.has(e.id);
         const sent = e.response?.request ?? {};
@@ -47,7 +47,7 @@ export function createBottom(app) {
 
   function messagesHtml() {
     if (!s.log.length) return `<div class="empty-hint">${icon('info')}<span>${esc(t('messages.empty'))}</span></div>`;
-    return s.log.slice(0, 300).map((e, i) => `<div class="con-row lvl-${esc(e.kind)}" data-log="${i}" title="${esc(e.detail || e.text)}"><span class="con-time">${esc(e.at.toLocaleTimeString())}</span>${icon(e.kind === 'error' ? 'error' : e.kind === 'warning' ? 'warning' : e.kind === 'success' ? 'check' : 'info')}<span class="con-text">${esc(e.text)}</span></div>`).join('');
+    return s.log.slice(0, 300).map((e, i) => `<div class="con-row lvl-${esc(e.kind)}" data-log="${i}" title="${esc(e.detail || e.text)}"><span class="con-time">${esc(e.at.toLocaleTimeString(locale()))}</span>${icon(e.kind === 'error' ? 'error' : e.kind === 'warning' ? 'warning' : e.kind === 'success' ? 'check' : 'info')}<span class="con-text">${esc(e.text)}</span></div>`).join('');
   }
 
   function testsHtml() {

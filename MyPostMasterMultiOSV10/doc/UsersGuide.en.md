@@ -47,7 +47,9 @@ Tauri builds installers natively only (Windows installers on Windows). The resul
 
 ### The first start
 
-The start page opens. The **Get started** card starts a new request, a GraphQL, WebSocket, gRPC or MQTT request, a new collection, a new environment or an import. The **Sample collections** card adds the sample collections HTTP echo (methods, headers, cookies, auth, tests), JSONPlaceholder (REST CRUD with chained variables), GraphQL, the real-time protocols, a test-script cookbook (checks, schema, chaining, HMAC, pm.sendRequest), httpbin (status codes, redirects, compression, caching, binary bodies), a data-driven run from a CSV file and three performance tests (a quick check of one API, a load test on a local mock, CSV logins with a spike profile). On the very first start the sample collections and a Sample environment are added on their own. Most samples use public test services and need the internet (the two performance samples on a mock server do not). The **Tools** card holds the Runner, performance tests, environments, cookies, vault, certificates, proxy, capture, mock servers, monitors, API definitions, flows, JWT, encoder, hash and JSONPath. Cards can be dragged and resized, and the background card picks a moving background. File › Start page switches between this page and the tabs at any time.
+The start page opens. The **Get started** card starts a new request, a GraphQL, WebSocket, gRPC or MQTT request, a new collection, a new environment or an import. The **Sample collections** card adds the sample collections HTTP echo (methods, headers, cookies, auth, tests), JSONPlaceholder (REST CRUD with chained variables), GraphQL, the real-time protocols, a test-script cookbook (checks, schema, chaining, HMAC, pm.sendRequest), httpbin (status codes, redirects, compression, caching, binary bodies), a data-driven run from a CSV file and three performance tests (a quick check of one API, a load test on a local mock, CSV logins with a spike profile). On the very first start the sample collections and a Sample environment are added on their own. Most samples use public test services and need the internet (the two performance samples on a mock server do not). The **Tools** card holds the Runner, performance tests, environments, cookies, vault, certificates, proxy, capture, mock servers, monitors, API definitions, flows, JWT, encoder, hash, JSONPath, timestamps, compare, dynamic variables, OAuth 2.0 tokens and workspaces — 21 tools that, like the 10 samples, fill every row whatever the card width. The Socket.IO request of the real-time sample expects your own server on port 3000. Cards can be dragged and resized, and the background card picks one of 24 moving backgrounds (scenes of bytes and documents, request flow, status codes), the speed (%) and the card opacity (%). File › Start page switches between this page and the tabs at any time.
+
+With **Show the start page at start** on (Settings › Start page), the start page comes first even when open tabs are restored; they wait behind it, and **Continue** or a tab brings them back. Only files dropped on the app or opened with it go straight to their tabs. The welcome window that offers the tutorial also opens over the start page only and closes when a tab opens.
 
 ### The local test server
 
@@ -281,7 +283,7 @@ A collection is a group of requests, divided into folders. Create one with New c
 - Drag and drop in the sidebar to reorder and move (a folder cannot move into itself).
 - Right-click: Add request, Add folder, Add another kind…, Rename (Ctrl+E / F2), Duplicate (Ctrl+D), Delete, Run collection, Sort by name, Add to favorites, Fork, Mock this collection, Monitor this collection, View documentation, Export.
 - File › Restore deleted brings a deleted item back.
-- Collection and folder tabs: **Overview** (a Markdown description; counts of folders, requests and examples), **Authorization**, **Scripts**, **Variables** (collections), **Runs**.
+- Collection and folder tabs: **Overview** (a Markdown description; the counts of folders, requests, examples and variables and the time of the last change, then Add request, Add folder, mock server, monitor, performance test and fork — all cards of one size, centred), **Authorization**, **Scripts**, **Variables** (collections), **Runs**.
 - **Fork** makes a copy of a collection; Merge into the parent and Pull changes from the parent bring them together again.
 
 ### Examples
@@ -464,7 +466,7 @@ Capture requests starts a local HTTP proxy (desktop app). Set the Port, the URL 
 
 ![The console with the details of a request](images/en/guide-console.webp)
 
-The **Console** of the bottom panel (Ctrl+Alt+C) logs every request with its method, URL, status, time and size; a click unfolds the request headers, request body, response headers and response body. `console.log` / `info` / `warn` / `error` of scripts appear too. Filter by All, Network, Log, Info, Warning and Error; Search the console, Timestamps, Copy and Clear are there. The **Messages** tab is the log of the app's notices.
+The **Console** of the bottom panel (Ctrl+Alt+C) logs every request with its method, URL, status, time and size; a click unfolds the request headers, request body, response headers and response body. `console.log` / `info` / `warn` / `error` of scripts appear too. Filter by All, Network, Log, Info, Warning and Error (Error lists the requests that could not be sent too); Search the console, Timestamps, Copy and Clear are there. The **Messages** tab is the log of the app's notices.
 
 ## 29. Utilities
 
@@ -498,7 +500,7 @@ The tabs of Settings… (Ctrl+,):
 | Theme | dark and light themes and your own |
 | Font | the interface font and size |
 | Start page | show the start page and the welcome window at start, the cards to show (recent, samples, Show the tools card, moving background), the tutorial banner |
-| Background | the moving background and its speed, Background image…, Turn background off |
+| Background | the kind (moving background, image, none), 24 moving backgrounds and a shuffle, the speed and the background opacity (% — on one row), a random background at start, the change interval, Background image… and clear, fit |
 | Shortcuts | every shortcut (chapter 31) |
 
 Each request can override the Requests values on its own Settings part. Switch language (Ctrl+Alt+L, the flag on the toolbar) changes between English and Korean.
@@ -554,4 +556,5 @@ When CORS blocks a request in the web build, the response area says "The web bui
 - **Certificate errors** — Retry without SSL verification, turn SSL verification off in Settings › Requests or add the CA in the Certificates window.
 - **A red variable** — it is not defined; check the active environment and the scopes in the Variables tab of the right panel.
 - **The mock server answers 404** — check that the request has an example and that method and path match (Try a path).
+- **Tutorial video** — a video of about 5 minutes with captions (53 chapters) that shows every feature with the samples. Make it from the repository with `npm run tutorial:video` (English: `-- --lang en`); it is saved as `doc/video/MyPostMaster-Tutorial.mp4` and in the project folder.
 - **Tutorial** — Help › Tutorial (Shift+F1) introduces the features by moving the real window. It sends nothing and puts your settings and tabs back at the end.

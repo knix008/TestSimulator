@@ -6,7 +6,7 @@
 // A tool that needs the workspace asks the main window (`call(op, args)` → action "tool" → src/tools/host.js →
 // reply "tool-reply"); the utilities compute here.
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 import CryptoJS from 'crypto-js';
 import * as dynamicModule from '../runtime/dynamic.js';
 
@@ -191,7 +191,7 @@ function cookiesBody() {
       <h4>${icon('shield')}<span>${esc(t('cookie.allowlist'))}</span></h4><p class="muted small">${esc(t('cookie.allowlistHint'))}</p>${area('allow', s.allow ?? d.allowlist.join('\n'), 'example.com', 4)}${btn('ck-allow', t('action.save'), 'save')}</aside>
     <section>${s.domain ? `<div class="tw-line"><b>${esc(s.domain)}</b><span class="grow"></span>${btn('ck-new', t('cookie.new'), 'plus', 'primary')}${btn('ck-del-domain', t('cookie.deleteDomain'), 'trash')}</div>
       <table class="kv-table ro"><thead><tr><th>${esc(t('cookie.name'))}</th><th>${esc(t('cookie.value'))}</th><th>${esc(t('cookie.path'))}</th><th>${esc(t('cookie.expires'))}</th><th>HttpOnly</th><th>Secure</th><th></th></tr></thead><tbody>
-      ${list.map((c) => `<tr><td class="mono">${esc(c.name)}</td><td class="mono">${esc(String(c.value).slice(0, 60))}</td><td>${esc(c.path)}</td><td>${esc(c.expires ? new Date(c.expires).toLocaleString() : t('cookie.session'))}</td><td>${c.httpOnly ? icon('check') : ''}</td><td>${c.secure ? icon('check') : ''}</td><td>${ibtn(`ck-edit:${c.name}|${c.path}`, t('right.edit'), 'edit')}${ibtn(`ck-del:${c.name}|${c.path}`, t('common.delete'), 'trash')}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${list.map((c) => `<tr><td class="mono">${esc(c.name)}</td><td class="mono">${esc(String(c.value).slice(0, 60))}</td><td>${esc(c.path)}</td><td>${esc(c.expires ? new Date(c.expires).toLocaleString(locale()) : t('cookie.session'))}</td><td>${c.httpOnly ? icon('check') : ''}</td><td>${c.secure ? icon('check') : ''}</td><td>${ibtn(`ck-edit:${c.name}|${c.path}`, t('right.edit'), 'edit')}${ibtn(`ck-del:${c.name}|${c.path}`, t('common.delete'), 'trash')}</td></tr>`).join('')}</tbody></table>` : ''}
       ${ed ? `<div class="tw-rows cookie-edit"><h4>${icon('cookie')}<span>${esc(t('cookie.edit'))}</span></h4>${area('raw', ed.raw, 'name=value; Path=/; Expires=…; HttpOnly; Secure', 3)}<div class="tw-line"><span class="grow"></span>${btn('ck-cancel', t('common.cancel'), 'close')}${btn('ck-save', t('action.save'), 'save', 'primary')}</div></div>` : ''}</section></div>${errorLine()}${status()}`;
   return { icon: 'cookie', title: t('tool.cookies'), html };
 }
@@ -258,9 +258,9 @@ function tokensBody() {
   const s = S();
   if (!d) return { icon: 'tokens', title: t('tool.tokens'), html: loading() };
   const tk = d.find((x) => x.id === s.chosen) ?? d[0];
-  const html = d.length ? `<div class="tw-split"><aside>${d.map((x) => `<button class="list-row ${tk?.id === x.id ? 'active' : ''}" data-tw-act="tk-pick:${esc(x.id)}">${icon('token')}<span class="tree-name">${esc(x.name)}</span><small class="${x.expiresAt && x.expiresAt < Date.now() ? 'bad' : 'muted'}">${esc(x.expiresAt ? (x.expiresAt < Date.now() ? t('tokens.expired') : new Date(x.expiresAt).toLocaleTimeString()) : '')}</small></button>`).join('')}
+  const html = d.length ? `<div class="tw-split"><aside>${d.map((x) => `<button class="list-row ${tk?.id === x.id ? 'active' : ''}" data-tw-act="tk-pick:${esc(x.id)}">${icon('token')}<span class="tree-name">${esc(x.name)}</span><small class="${x.expiresAt && x.expiresAt < Date.now() ? 'bad' : 'muted'}">${esc(x.expiresAt ? (x.expiresAt < Date.now() ? t('tokens.expired') : new Date(x.expiresAt).toLocaleTimeString(locale())) : '')}</small></button>`).join('')}
       <div class="tw-line">${btn('tk-clear', t('tokens.clear'), 'clear', 'danger')}</div></aside>
-      <section>${tk ? `<table class="kv-table ro">${[['tokens.name', tk.name], ['tokens.type', tk.tokenType], ['tokens.grant', tk.grant ?? ''], ['tokens.scope', tk.scope ?? ''], ['tokens.created', new Date(tk.at).toLocaleString()], ['tokens.expires', tk.expiresAt ? new Date(tk.expiresAt).toLocaleString() : t('auth.oauth2.noExpiry')]].map(([k, v]) => `<tr><td>${esc(t(k))}</td><td>${esc(v)}</td></tr>`).join('')}</table>
+      <section>${tk ? `<table class="kv-table ro">${[['tokens.name', tk.name], ['tokens.type', tk.tokenType], ['tokens.grant', tk.grant ?? ''], ['tokens.scope', tk.scope ?? ''], ['tokens.created', new Date(tk.at).toLocaleString(locale())], ['tokens.expires', tk.expiresAt ? new Date(tk.expiresAt).toLocaleString(locale()) : t('auth.oauth2.noExpiry')]].map(([k, v]) => `<tr><td>${esc(t(k))}</td><td>${esc(v)}</td></tr>`).join('')}</table>
         <h4>${esc(t('tokens.access'))} ${copyBtn(tk.accessToken)}${btn(`tk-jwt:${tk.id}`, t('tool.jwt'), 'jwt', 'small')}</h4>${out(tk.accessToken)}
         ${tk.refreshToken ? `<h4>${esc(t('tokens.refresh'))} ${copyBtn(tk.refreshToken)}</h4>${out(tk.refreshToken)}` : ''}${tk.idToken ? `<h4>ID token ${copyBtn(tk.idToken)}</h4>${out(tk.idToken)}` : ''}
         <div class="tw-line"><span class="grow"></span>${btn(`tk-del:${tk.id}`, t('common.delete'), 'trash', 'danger')}</div>` : ''}</section></div>` : `<div class="empty-hint">${icon('tokens')}<span>${esc(t('tokens.none'))}</span></div>`;
@@ -312,7 +312,7 @@ function jwtBody() {
       const pl = JSON.parse(utf8(fromB64(b64url(parts[1] ?? ''))));
       header = JSON.stringify(hd, null, 2);
       payload = JSON.stringify(pl, null, 2);
-      const when = (k) => (pl[k] ? `${new Date(pl[k] * 1000).toLocaleString()}${k === 'exp' ? (pl.exp * 1000 < Date.now() ? ` — ${t('jwt.expired')}` : ` — ${t('jwt.valid')}`) : ''}` : null);
+      const when = (k) => (pl[k] ? `${new Date(pl[k] * 1000).toLocaleString(locale())}${k === 'exp' ? (pl.exp * 1000 < Date.now() ? ` — ${t('jwt.expired')}` : ` — ${t('jwt.valid')}`) : ''}` : null);
       info = [['alg', hd.alg], ['typ', hd.typ], ['kid', hd.kid], ['iss', pl.iss], ['sub', pl.sub], ['aud', Array.isArray(pl.aud) ? pl.aud.join(', ') : pl.aud], ['iat', when('iat')], ['nbf', when('nbf')], ['exp', when('exp')]].filter(([, v]) => v != null);
     } catch (error) { bad = `${t('jwt.bad')}: ${error.message}`; }
   }
@@ -384,7 +384,7 @@ function timestampBody() {
   let date = null;
   if (/^-?\d+(\.\d+)?$/.test(v)) { const n = Number(v); date = new Date(Math.abs(n) < 1e11 ? n * 1000 : Math.abs(n) < 1e14 ? n : n / 1000); } else if (v) date = new Date(v);
   const ok = date && !Number.isNaN(date.getTime());
-  const rows = ok ? [['timestamp.seconds', String(Math.floor(date.getTime() / 1000))], ['timestamp.millis', String(date.getTime())], ['timestamp.iso', date.toISOString()], ['timestamp.utc', date.toUTCString()], ['timestamp.local', date.toLocaleString()], ['timestamp.rfc2822', date.toUTCString().replace('GMT', '+0000')], ['timestamp.relative', relative(date)]] : [];
+  const rows = ok ? [['timestamp.seconds', String(Math.floor(date.getTime() / 1000))], ['timestamp.millis', String(date.getTime())], ['timestamp.iso', date.toISOString()], ['timestamp.utc', date.toUTCString()], ['timestamp.local', date.toLocaleString(locale())], ['timestamp.rfc2822', date.toUTCString().replace('GMT', '+0000')], ['timestamp.relative', relative(date)]] : [];
   const html = `<div class="tw-rows"><div class="tw-line">${input('value', s.value, '1700000000 · 2026-11-29T12:00:00Z', 'data-live')}${btn('ts-now', t('timestamp.now'), 'clock')}</div>
     ${ok ? `<table class="kv-table ro">${rows.map(([k, val]) => `<tr><td>${esc(t(k))}</td><td class="mono">${esc(val)}</td><td>${copyBtn(val)}</td></tr>`).join('')}</table>` : v ? `<p class="bad">${esc(t('timestamp.bad'))}</p>` : ''}</div>`;
   return { icon: 'timestamp', title: t('tool.timestamp'), html };
@@ -393,7 +393,7 @@ function relative(date) {
   const d = (date.getTime() - Date.now()) / 1000;
   const units = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
   const [u, n] = units.find(([, sec]) => Math.abs(d) >= sec) ?? ['second', 1];
-  try { return new Intl.RelativeTimeFormat(document.documentElement.lang || 'en', { numeric: 'auto' }).format(Math.round(d / n), u); } catch { return `${Math.round(d / n)} ${u}`; }
+  try { return new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(Math.round(d / n), u); } catch { return `${Math.round(d / n)} ${u}`; }
 }
 
 let jsonPathLib = null;

@@ -22,6 +22,9 @@ export function setLanguage(value) {
 
 export const getLanguage = () => language;
 
+/** The BCP 47 locale for dates and times: they follow the UI language (settings), not the OS locale. */
+export const locale = () => (language === 'en' ? 'en-US' : 'ko-KR');
+
 export function t(key, params = null, fallback = undefined) {
   let text = DICTIONARIES[language][key] ?? DICTIONARIES.ko[key];
   if (text == null) return fallback ?? key;

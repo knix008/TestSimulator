@@ -2,7 +2,7 @@
 // with its description, URL, parameters, headers, auth, body and saved examples, and a cURL snippet each — shown in
 // the tab, exported as one HTML file, printed through the print window.
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 import { isFolder } from '../workspace/model.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -56,7 +56,7 @@ export function docsHtml(collection, { print = false } = {}) {
     ${print ? 'nav{display:none}main{padding:0;max-width:none}section{break-inside:avoid-page}' : ''}</style></head><body><div class="wrap"><nav><b>${esc(collection.info.name)}</b><ul>${toc.join('')}</ul></nav>
     <main><h1>${esc(collection.info.name)}</h1>${collection.info.description ? `<p>${md(collection.info.description)}</p>` : ''}
     ${vars.length ? `<h3>${esc(t('col.variables'))}</h3>${table(vars, [t('kv.key'), t('kv.value'), t('kv.description')])}` : ''}${sections.join('')}
-    <p class="meta">${esc(t('docs.generated', { when: new Date().toLocaleString() }))} · MyPostMaster</p></main></div></body></html>`;
+    <p class="meta">${esc(t('docs.generated', { when: new Date().toLocaleString(locale()) }))} · MyPostMaster</p></main></div></body></html>`;
 }
 
 export function mountDocs(host, tab, app) {

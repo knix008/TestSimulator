@@ -3,7 +3,7 @@
 // mock servers (desktop: a real local HTTP server; web: answered inside the app), monitors (scheduled runs while the
 // app is open), the capture proxy, documentation, printing, the request / response / examples menus.
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 import { uid } from '../domain/ids.js';
 import { send as httpSend, setLocalHandler, fromBase64, toBase64, headerValue } from '../net/http.js';
 import { createScopes } from '../runtime/variables.js';
@@ -610,7 +610,7 @@ export function createServices(ref) {
     const a = app();
     if (!desktop()) throw new Error(t('capture.desktopOnly'));
     if (capture) await stopCapture();
-    const session = { id: uid(), name: sessionName || `${t('capture.session')} ${new Date().toLocaleString()}`, entries: [], at: Date.now(), port };
+    const session = { id: uid(), name: sessionName || `${t('capture.session')} ${new Date().toLocaleString(locale())}`, entries: [], at: Date.now(), port };
     ws().captures.unshift(session);
     a.workspace.changed('captures');
     const id = `cap-${session.id}`;

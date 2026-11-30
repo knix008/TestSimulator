@@ -17,7 +17,7 @@ import './tools/tools.css';
 import './views/views.css';
 import './print/print.css';
 import { fitPreview, layoutPreview, MARGINS, normalizePrint, PAPERS, pageAtTop, pageCss, parseRanges, rangesText, sheetOf, showPage } from './print/printwin.js';
-import { getLanguage, setLanguage, t } from './i18n.js';
+import { getLanguage, setLanguage, t, locale } from './i18n.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
 import { forPopup, POPUPS, popupParams } from './platform/popups.js';
@@ -507,7 +507,7 @@ function settingsShortcuts() {
 async function renderAbout() {
   if (!state.info) state.info = await native.appInfo().catch((error) => ({ name: 'MyPostMaster', version: VERSION, error: native.errorText(error) }));
   const info = state.info;
-  const date = info.buildDate ? new Date(info.buildDate).toLocaleString() : '-';
+  const date = info.buildDate ? new Date(info.buildDate).toLocaleString(locale()) : '-';
   const build = [
     ['info', t('about.version'), `${info.version}`],
     ['clock', t('about.buildDate'), date],

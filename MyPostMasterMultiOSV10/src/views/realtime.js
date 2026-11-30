@@ -4,7 +4,7 @@
 // Rust engine (custom headers, TLS options, raw TCP for MQTT, HTTP/2 for gRPC); the browser uses WebSocket and fetch
 // (gRPC-Web, MQTT over WebSocket).
 import { icon } from '../icons.js';
-import { t, formatBytes } from '../i18n.js';
+import { t, formatBytes, locale } from '../i18n.js';
 import { createCode, prettyJson } from '../editor/code.js';
 import { mountKv } from '../ui/kvtable.js';
 import { uid } from '../domain/ids.js';
@@ -191,7 +191,7 @@ export function mountRealtime(host, tab, app) {
       const text = typeof e.data === 'string' ? e.data : e.data == null ? '' : JSON.stringify(e.data);
       const open = tab.openLog.has(e.id);
       const label = e.event ? `<b class="mono">${esc(e.event)}</b> ` : e.topic ? `<b class="mono">${esc(e.topic)}</b> ` : '';
-      return `<div class="rt-row dir-${e.dir} kind-${e.kind}" data-rt-row="${e.id}"><span class="rt-arrow">${icon(e.dir === 'out' ? 'arrowUp' : e.dir === 'in' ? 'arrowDown' : 'info')}</span><span class="con-time">${esc(new Date(e.at).toLocaleTimeString())}</span>
+      return `<div class="rt-row dir-${e.dir} kind-${e.kind}" data-rt-row="${e.id}"><span class="rt-arrow">${icon(e.dir === 'out' ? 'arrowUp' : e.dir === 'in' ? 'arrowDown' : 'info')}</span><span class="con-time">${esc(new Date(e.at).toLocaleTimeString(locale()))}</span>
         <span class="rt-text ${open ? 'open' : ''}">${label}${open ? `<pre class="raw">${esc(tryPretty(text))}</pre>` : `<span class="mono">${esc(text.slice(0, 300))}</span>`}</span><span class="grow"></span>${e.size != null ? `<small class="muted">${esc(formatBytes(e.size))}</small>` : ''}
         <button class="icon-button" data-rt-copy="${e.id}" title="${esc(t('action.copy'))}">${icon('copy')}</button></div>`;
     }).join('') || `<div class="empty-hint">${icon('messages')}<span>${esc(t('rt.noMessages'))}</span></div>`;

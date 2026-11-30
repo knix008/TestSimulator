@@ -1,6 +1,6 @@
 {
   "lang": "ko",
-  "duration": 284.02727794647217,
+  "duration": 283.8648889064789,
   "chapters": [
     {
       "id": "intro",
@@ -15,22 +15,22 @@
     {
       "id": "layout",
       "title": "화면 구성",
-      "start": 13.26
+      "start": 13.29
     },
     {
       "id": "first-request",
       "title": "첫 요청 보내기",
-      "start": 19.54
+      "start": 19.53
     },
     {
       "id": "params",
       "title": "쿼리 매개변수",
-      "start": 21.8
+      "start": 21.79
     },
     {
       "id": "headers",
       "title": "헤더",
-      "start": 29.69
+      "start": 29.68
     },
     {
       "id": "body",
@@ -40,27 +40,27 @@
     {
       "id": "auth",
       "title": "인증",
-      "start": 41.02
+      "start": 41.04
     },
     {
       "id": "environment",
       "title": "환경",
-      "start": 44.71
+      "start": 44.69
     },
     {
       "id": "variables",
       "title": "변수",
-      "start": 51.02
+      "start": 51.03
     },
     {
       "id": "vault",
       "title": "보관함",
-      "start": 59.71
+      "start": 59.69
     },
     {
       "id": "scripts",
       "title": "스크립트",
-      "start": 61.59
+      "start": 61.56
     },
     {
       "id": "tests",
@@ -70,17 +70,17 @@
     {
       "id": "tests-sample",
       "title": "테스트 스크립트 예제",
-      "start": 74.71
+      "start": 74.69
     },
     {
       "id": "response",
       "title": "응답 보기",
-      "start": 76.12
+      "start": 76.11
     },
     {
       "id": "timeline",
       "title": "시간 구성",
-      "start": 83.61
+      "start": 83.56
     },
     {
       "id": "save",
@@ -90,47 +90,47 @@
     {
       "id": "collection",
       "title": "컬렉션",
-      "start": 93.54
+      "start": 93.53
     },
     {
       "id": "example",
       "title": "예시 응답",
-      "start": 95.88
+      "start": 95.83
     },
     {
       "id": "history",
       "title": "기록",
-      "start": 99.94
+      "start": 99.88
     },
     {
       "id": "code",
       "title": "코드 스니펫",
-      "start": 104.69
+      "start": 104.71
     },
     {
       "id": "import",
       "title": "가져오기",
-      "start": 110.12
+      "start": 110.02
     },
     {
       "id": "export",
       "title": "내보내기",
-      "start": 113.29
+      "start": 113.26
     },
     {
       "id": "docs",
       "title": "문서",
-      "start": 119.69
+      "start": 119.67
     },
     {
       "id": "runner",
       "title": "컬렉션 실행기",
-      "start": 123.29
+      "start": 123.24
     },
     {
       "id": "data",
       "title": "CSV 데이터로 실행",
-      "start": 127.02
+      "start": 126.89
     },
     {
       "id": "perf-request",
@@ -140,12 +140,12 @@
     {
       "id": "perf-report",
       "title": "요약·집계 보고서",
-      "start": 149.71
+      "start": 148.42
     },
     {
       "id": "perf-graphs",
       "title": "성능 그래프",
-      "start": 153.66
+      "start": 153.59
     },
     {
       "id": "perf-tree",
@@ -155,117 +155,117 @@
     {
       "id": "perf-shop",
       "title": "성능 예제: 모의 서버 부하 시험",
-      "start": 170.51
+      "start": 170.37
     },
     {
       "id": "mock",
       "title": "모의 서버",
-      "start": 188.34
+      "start": 188.22
     },
     {
       "id": "monitor",
       "title": "모니터",
-      "start": 190.76
+      "start": 190.6
     },
     {
       "id": "flow",
       "title": "플로우",
-      "start": 194.87
+      "start": 194.73
     },
     {
       "id": "api",
       "title": "API 정의",
-      "start": 200.24
+      "start": 200.08
     },
     {
       "id": "graphql",
       "title": "GraphQL",
-      "start": 202.36
+      "start": 202.2
     },
     {
       "id": "websocket",
       "title": "WebSocket",
-      "start": 209.71
+      "start": 209.7
     },
     {
       "id": "socketio",
       "title": "Socket.IO",
-      "start": 214.26
+      "start": 214.08
     },
     {
       "id": "sse",
       "title": "Server-Sent Events",
-      "start": 216.28
+      "start": 216.12
     },
     {
       "id": "mqtt",
       "title": "MQTT",
-      "start": 220.17
+      "start": 220.02
     },
     {
       "id": "grpc",
       "title": "gRPC",
-      "start": 224.71
+      "start": 224.68
     },
     {
       "id": "cookies",
       "title": "쿠키",
-      "start": 227.83
+      "start": 227.67
     },
     {
       "id": "certificates",
       "title": "인증서",
-      "start": 231.81
+      "start": 231.65
     },
     {
       "id": "proxy",
       "title": "프록시",
-      "start": 235.59
+      "start": 235.42
     },
     {
       "id": "capture",
       "title": "요청 캡처",
-      "start": 239.71
+      "start": 239.68
     },
     {
       "id": "console",
       "title": "콘솔",
-      "start": 243.16
+      "start": 243
     },
     {
       "id": "utilities",
       "title": "도구",
-      "start": 247.53
+      "start": 247.4
     },
     {
       "id": "dynamic",
       "title": "동적 변수",
-      "start": 254.69
+      "start": 254.68
     },
     {
       "id": "workspaces",
       "title": "작업 공간",
-      "start": 255.43
+      "start": 255.32
     },
     {
       "id": "settings",
       "title": "설정",
-      "start": 261.24
+      "start": 261.12
     },
     {
       "id": "shortcuts",
       "title": "단축키",
-      "start": 268.31
+      "start": 268.18
     },
     {
       "id": "print",
       "title": "인쇄",
-      "start": 272.11
+      "start": 272
     },
     {
       "id": "outro",
       "title": "끝",
-      "start": 274.13
+      "start": 273.96
     }
   ]
 }

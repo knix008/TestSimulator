@@ -1,7 +1,7 @@
 // A mock server tab: its address (start / stop, copy), the collection and environment it answers from, the delay,
 // CORS, the examples it can answer with, a tester (send a path, see which example matches) and the call log.
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 import { allRequests } from '../workspace/model.js';
 import { methodClass } from './request.js';
 import { examplePath, mockAnswer } from '../domain/mock.js';
@@ -38,7 +38,7 @@ export function mountMock(host, tab, app) {
       <section><h4>${icon('example')}<span>${h(t('mock.examples', { n: examples.length }))}</span></h4>
         <div class="mock-examples">${examples.map(({ r, ex }) => { const req = ex.originalRequest ?? r.request; return `<div class="list-row" data-mock-ex="${h(r.id)}|${h(ex.id)}"><span class="mbadge ${methodClass(req.method)}">${h(req.method)}</span><span class="mono tree-name">${h(examplePath(req.url))}</span><span class="mini-status s${String(ex.code)[0]}">${h(ex.code)}</span><small class="muted">${h(ex.name)}</small></div>`; }).join('') || `<div class="empty-hint">${icon('example')}<span>${h(t('mock.noExamples'))}</span></div>`}</div>
         <h4>${icon('history')}<span>${h(t('mock.log', { n: m.calls ?? 0 }))}</span><span class="grow"></span><button class="small-button" data-mock-clear>${icon('clear')}<span>${h(t('console.clear'))}</span></button></h4>
-        <div class="mock-log">${(m.log ?? []).slice(0, 200).map((e) => `<div class="con-row"><span class="con-time">${h(new Date(e.at).toLocaleTimeString())}</span><b class="mono">${h(e.method)}</b><span class="mono grow">${h(e.url)}</span><span class="status s${String(e.status)[0]}">${e.status}</span><small class="muted">${h(e.example ?? '—')}</small></div>`).join('') || `<p class="muted">${h(t('mock.noCalls'))}</p>`}</div></section></div></div>`;
+        <div class="mock-log">${(m.log ?? []).slice(0, 200).map((e) => `<div class="con-row"><span class="con-time">${h(new Date(e.at).toLocaleTimeString(locale()))}</span><b class="mono">${h(e.method)}</b><span class="mono grow">${h(e.url)}</span><span class="status s${String(e.status)[0]}">${e.status}</span><small class="muted">${h(e.example ?? '—')}</small></div>`).join('') || `<p class="muted">${h(t('mock.noCalls'))}</p>`}</div></section></div></div>`;
   }
   const onClick = async (e) => {
     const el = e.target;

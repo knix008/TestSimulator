@@ -1764,3 +1764,5 @@ svg.icon.flag { width: 1.35em; height: 0.9em; flex: none; border-radius: 2px; bo
 /* a second labelled control on a settings row (background: speed · opacity) */
 .settings-page .inline-field { display: inline-flex; align-items: center; gap: 8px; margin-left: 24px; white-space: nowrap; }
 .settings-page .inline-field > .icon { color: var(--muted); width: 16px; height: 16px; }
+/* a recent request row starts with its method badge, not an icon: that column is as wide as a badge (GET was cut to GE) */
+.start-link:has(> .mbadge) { grid-template-columns: 46px auto 1fr; }

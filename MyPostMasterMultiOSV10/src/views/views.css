@@ -2,7 +2,7 @@
    collections, environments, mocks, monitors, APIs, flows, captures, docs, the console and the env picker. */
 
 /* ── method / status badges */
-.mbadge { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 46px; overflow: hidden; height: 17px; padding: 0 4px; border-radius: 4px; font: 700 10px/1 var(--ed-font, Consolas, monospace); color: var(--m-other); flex: none; letter-spacing: .2px; }
+.mbadge { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-width: 46px; height: 17px; padding: 0 4px; border-radius: 4px; font: 700 10px/1 var(--ed-font, Consolas, monospace); color: var(--m-other); flex: none; letter-spacing: .2px; }
 .mbadge.m-get { color: var(--m-get); } .mbadge.m-post { color: var(--m-post); } .mbadge.m-put { color: var(--m-put); } .mbadge.m-patch { color: var(--m-patch); }
 .mbadge.m-delete { color: var(--m-delete); } .mbadge.m-head { color: var(--m-head); } .mbadge.m-options { color: var(--m-options); }
 /* m-gql, not gql: .gql is the GraphQL editor layout (a grid) and made the badge a 320 px grid */
@@ -346,7 +346,13 @@ pre.raw { margin: 0; padding: 8px 10px; font: 12px/1.5 var(--ed-font); backgroun
 .perf-phase-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
 .ph-dns { background: #8e4ec6; } .ph-tcp { background: #0090ff; } .ph-tls { background: #12a594; } .ph-request { background: #ffb224; } .ph-firstByte { background: #f76b15; } .ph-download { background: #30a46c; }
 .perf-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; }
+/* sized by content, not .kv-table's fixed layout: with fixed columns the nowrap numbers spilled over the next column
+   (Aggregate Report: "Throughput" over "Received KB/s", the request name under its sample count) */
+.perf-report-wrap { overflow-x: auto; }
+.perf-body .kv-table.perf-report { table-layout: auto; }
 .perf-report td, .perf-report th { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kv-table.ro.perf-report th { white-space: normal; overflow-wrap: normal; word-break: keep-all; vertical-align: bottom; }
+.kv-table.ro.perf-report td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 120px; }
 .perf-report td:first-child, .perf-report th:first-child { text-align: left; }
 .perf-report tr.total td { font-weight: 700; background: var(--panel); }
 .perf-checks tr.bad td:first-child, .perf-compare .bad { color: var(--s5); } .perf-compare .ok { color: var(--s2); }

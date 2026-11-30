@@ -73,7 +73,8 @@ npm run build:linux   # Linux (.deb · .rpm · .AppImage)
 npm run build:all     # 이 운영체제에서 만들 수 있는 것 모두</code></pre>
 <p>Tauri 는 그 운영체제에서만 설치 파일을 만듭니다(Windows 설치 파일은 Windows 에서). 만든 파일은 <code>release/</code> 에 모이고 프로젝트 폴더에도 복사됩니다. <code>npm run build:web</code> 은 웹 판을 <code>dist/</code> 에 만듭니다.</p>
 <h3 id="처음-실행하면">처음 실행하면</h3>
-<p>시작 화면이 열립니다. <b>시작하기</b> 카드에서 새 요청·GraphQL·WebSocket·gRPC·MQTT 요청, 새 컬렉션, 새 환경, 가져오기를 고르고, <b>예제 컬렉션</b> 카드에서 HTTP echo(메서드·헤더·쿠키·인증·테스트), JSONPlaceholder(REST CRUD 와 변수 연결), GraphQL, 실시간 프로토콜, 테스트 스크립트 모음(검사·스키마·변수 연결·HMAC·pm.sendRequest), httpbin(상태 코드·리디렉션·압축·캐시·바이너리), CSV 데이터 파일로 반복 실행, 성능 테스트 셋(API 하나 빠른 측정, 로컬 모의 서버 부하 시험, CSV 로그인·급증 부하) 예제 컬렉션을 더합니다. 처음 시작할 때는 예제 컬렉션과 예제 환경(Sample environment)이 자동으로 들어갑니다. 예제는 대부분 공개 시험 서버를 쓰므로 인터넷이 필요합니다(모의 서버를 쓰는 성능 예제 둘은 필요 없음). <b>도구</b> 카드에는 실행기·성능 테스트·환경·쿠키·보관함·인증서·프록시·요청 캡처·모의 서버·모니터·API 정의·플로우·JWT·인코더·해시·JSONPath 가 있습니다. 카드는 끌어 옮기고 크기를 바꿀 수 있고, 배경 카드에서 움직이는 배경을 고릅니다. 파일 › 시작 화면으로 언제든 이 화면과 탭 사이를 오갑니다.</p>
+<p>시작 화면이 열립니다. <b>시작하기</b> 카드에서 새 요청·GraphQL·WebSocket·gRPC·MQTT 요청, 새 컬렉션, 새 환경, 가져오기를 고르고, <b>예제 컬렉션</b> 카드에서 HTTP echo(메서드·헤더·쿠키·인증·테스트), JSONPlaceholder(REST CRUD 와 변수 연결), GraphQL, 실시간 프로토콜, 테스트 스크립트 모음(검사·스키마·변수 연결·HMAC·pm.sendRequest), httpbin(상태 코드·리디렉션·압축·캐시·바이너리), CSV 데이터 파일로 반복 실행, 성능 테스트 셋(API 하나 빠른 측정, 로컬 모의 서버 부하 시험, CSV 로그인·급증 부하) 예제 컬렉션을 더합니다. 처음 시작할 때는 예제 컬렉션과 예제 환경(Sample environment)이 자동으로 들어갑니다. 예제는 대부분 공개 시험 서버를 쓰므로 인터넷이 필요합니다(모의 서버를 쓰는 성능 예제 둘은 필요 없음). <b>도구</b> 카드에는 도구 21가지(실행기·성능 테스트·환경·쿠키·보관함·인증서·프록시·요청 캡처·모의 서버·모니터·API 정의·플로우·JWT·인코더·해시·JSONPath·타임스탬프·응답 비교·동적 변수·OAuth 2.0 토큰·작업 공간)가 있고, 예제 10개와 함께 카드 폭에 맞춰 빈칸 없이 줄을 채웁니다. 실시간 프로토콜 예제의 Socket.IO 요청은 자기 서버(3000 포트)를 씁니다. 카드는 끌어 옮기고 크기를 바꿀 수 있고, 배경 카드에서 움직이는 배경 24가지(바이트·문서 장면과 요청의 흐름·응답 코드)와 움직임 속도(%), 카드 불투명도(%)를 고릅니다. 파일 › 시작 화면으로 언제든 이 화면과 탭 사이를 오갑니다.</p>
+<p>설정 › 시작 화면의 <b>시작할 때 시작 페이지 표시</b>가 켜져 있으면, 열어 둔 탭을 되살린 경우에도 시작 화면이 먼저 나옵니다. 탭은 그 뒤에 그대로 있어 <b>이어서 하기</b>나 탭을 누르면 돌아갑니다. 파일을 끌어 놓거나 파일로 앱을 열었을 때만 바로 그 탭이 보입니다. 튜토리얼을 권하는 안내 창도 시작 화면 위에서만 뜨고, 탭을 열면 닫힙니다.</p>
 <h3 id="로컬-시험-서버">로컬 시험 서버</h3>
 <p>저장소에는 오프라인으로 쓸 수 있는 시험 서버가 있습니다. <code>node test/servers/run.mjs</code>(= <code>npm run test:servers</code>)를 실행하면 HTTP(<code>/get</code>, <code>/post</code>, <code>/json</code>, <code>/xml</code>, <code>/headers</code>, <code>/bearer</code>, <code>/basic-auth/:u/:p</code>, <code>/cookies</code>, <code>/redirect/:n</code>, <code>/status/:code</code>, <code>/delay/:sec</code>, <code>/gzip</code>, <code>/image/png</code>, <code>/sse</code> …), WebSocket(<code>/ws</code>), GraphQL, Socket.IO, MQTT(TCP 와 WebSocket), gRPC·gRPC-Web, OAuth 2.0 토큰 서버를 빈 포트에 띄우고 주소를 JSON 한 줄로 알려 줍니다. 이 설명서의 그림은 이 서버로 찍었습니다.</p>
 <h2 id="3-화면-구성">3. 화면 구성</h2>
@@ -198,7 +199,7 @@ pm.test(&quot;Schema&quot;, () =&gt; pm.response.to.have.jsonSchema({ type: &quo
 <li>사이드바에서 끌어 놓아 순서와 위치를 바꿉니다(폴더를 자기 안으로 옮길 수는 없음).</li>
 <li>오른쪽 클릭: 요청 추가, 폴더 추가, 다른 종류 추가…, 이름 바꾸기(Ctrl+E / F2), 복제(Ctrl+D), 삭제, 컬렉션 실행, 이름순 정렬, 즐겨찾기, 포크, 모의 서버 만들기, 모니터 만들기, 문서 보기, 내보내기.</li>
 <li>삭제는 파일 › 삭제 되돌리기로 되살립니다.</li>
-<li>컬렉션·폴더 탭: <b>개요</b>(설명을 Markdown 으로, 폴더·요청·예시 수), <b>인증</b>, <b>스크립트</b>, <b>변수</b>(컬렉션), <b>실행 기록</b>.</li>
+<li>컬렉션·폴더 탭: <b>개요</b>(설명을 Markdown 으로; 폴더·요청·예시·변수 수와 수정 시각, 요청 추가·폴더 추가·모의 서버·모니터·성능 테스트·포크 — 모두 같은 크기의 카드로 가운데 맞춤), <b>인증</b>, <b>스크립트</b>, <b>변수</b>(컬렉션), <b>실행 기록</b>.</li>
 <li><b>포크</b> 는 컬렉션의 사본을 만들고, 원본에 병합 과 원본 변경 가져오기로 다시 맞춥니다.</li>
 </ul>
 <h3 id="예시">예시</h3>
@@ -302,7 +303,7 @@ pm.test(&quot;Schema&quot;, () =&gt; pm.response.to.have.jsonSchema({ type: &quo
 <p>요청 캡처는 로컬 HTTP 프록시를 띄웁니다(데스크톱 앱). 포트, 주소 거르기 (포함), 세션 이름을 정하고 캡처 시작 을 누른 뒤 브라우저나 기기의 HTTP 프록시를 <code>127.0.0.1:&lt;포트&gt;</code> 로 바꾸면 요청이 기록됩니다. HTTP 는 요청과 응답 전체가, HTTPS 는 내용 없이 호스트와 크기만 남습니다. 사이드바의 캡처 구역에서 세션을 열고, 요청으로 열기, 컬렉션에 저장, HAR 로 내보내기를 합니다.</p>
 <h2 id="28-콘솔">28. 콘솔</h2>
 <p><img alt="콘솔: 요청과 응답의 자세한 내용" src="images/ko/guide-console.webp" loading="lazy"></p>
-<p>아래 패널의 <b>콘솔</b>(Ctrl+Alt+C)에는 보낸 모든 요청이 메서드·주소·상태·시간·크기와 함께 남고, 줄을 누르면 요청 헤더·요청 본문·응답 헤더·응답 본문이 펼쳐집니다. 스크립트의 <code>console.log</code> / <code>info</code> / <code>warn</code> / <code>error</code> 도 나옵니다. 전체·네트워크·로그·정보·경고·오류로 거르고, 콘솔 검색, 시각 표시, 복사, 지우기가 있습니다. <b>메시지</b> 탭은 앱의 알림 기록입니다.</p>
+<p>아래 패널의 <b>콘솔</b>(Ctrl+Alt+C)에는 보낸 모든 요청이 메서드·주소·상태·시간·크기와 함께 남고, 줄을 누르면 요청 헤더·요청 본문·응답 헤더·응답 본문이 펼쳐집니다. 스크립트의 <code>console.log</code> / <code>info</code> / <code>warn</code> / <code>error</code> 도 나옵니다. 전체·네트워크·로그·정보·경고·오류로 거르고(오류에는 보내지 못한 요청도 나옵니다), 콘솔 검색, 시각 표시, 복사, 지우기가 있습니다. <b>메시지</b> 탭은 앱의 알림 기록입니다.</p>
 <h2 id="29-유틸리티">29. 유틸리티</h2>
 <p><img alt="JWT 디코더" src="images/ko/guide-utilities.webp" loading="lazy"></p>
 <p>도구 › 유틸리티(툴바 버튼)에는 작은 도구 창이 있습니다.</p>
@@ -319,7 +320,7 @@ pm.test(&quot;Schema&quot;, () =&gt; pm.response.to.have.jsonSchema({ type: &quo
 <h2 id="30-설정">30. 설정</h2>
 <p><img alt="설정: 요청 탭" src="images/ko/guide-settings.webp" loading="lazy"></p>
 <p>설정…(Ctrl+,)의 탭입니다.</p>
-<table><thead><tr><th>탭</th><th>내용</th></tr></thead><tbody><tr><td>일반</td><td>언어, 열려 있던 탭 복원, 미리보기 탭 (한 번 클릭은 같은 탭에), 상태 표시줄과 시계, 튜토리얼 시작</td></tr><tr><td>요청</td><td>요청 시간 제한 (0 = 없음), 최대 응답 크기, 최대 리디렉션 수, HTTP 버전, 스크립트 시간 제한, User-Agent, SSL 인증서 확인, 리디렉션 자동 따라가기, no-cache 헤더 보내기, X-Request-Token 헤더 보내기, 쿠키 자동 관리, 키·값 앞뒤 공백 지우기</td></tr><tr><td>편집기</td><td>편집기 글꼴, 편집기 글자 크기, 줄 간격, 문법 색 구성, 들여쓰기 너비, 들여쓰기 문자, 응답 위치(아래 · 옆), 편집기 줄 바꿈, 응답 줄 바꿈, 합자</td></tr><tr><td>네트워크</td><td>프록시(쓰지 않음 · 시스템 프록시 · 사용자 프록시), 프록시 설정…, 인증서…, 쿠키…, 요청 캡처 포트</td></tr><tr><td>데이터</td><td>기록 남기기, 기록에 응답 본문도 남기기, 모니터 실행, MQTT 패킷 모두 기록, 작업 공간…, 가져오기, 데이터 폴더 열기</td></tr><tr><td>테마</td><td>다크·라이트 테마와 직접 만드는 테마</td></tr><tr><td>글꼴</td><td>화면 글꼴과 크기</td></tr><tr><td>시작 화면</td><td>시작할 때 시작 화면·안내 창 표시, 카드마다 보이기(최근, 샘플, 도구 카드 보이기, 움직이는 배경), 튜토리얼 안내 띠</td></tr><tr><td>배경</td><td>움직이는 배경 고르기, 속도, 배경 이미지…, 배경 끄기</td></tr><tr><td>단축키</td><td>모든 단축키 (31장)</td></tr></tbody></table>
+<table><thead><tr><th>탭</th><th>내용</th></tr></thead><tbody><tr><td>일반</td><td>언어, 열려 있던 탭 복원, 미리보기 탭 (한 번 클릭은 같은 탭에), 상태 표시줄과 시계, 튜토리얼 시작</td></tr><tr><td>요청</td><td>요청 시간 제한 (0 = 없음), 최대 응답 크기, 최대 리디렉션 수, HTTP 버전, 스크립트 시간 제한, User-Agent, SSL 인증서 확인, 리디렉션 자동 따라가기, no-cache 헤더 보내기, X-Request-Token 헤더 보내기, 쿠키 자동 관리, 키·값 앞뒤 공백 지우기</td></tr><tr><td>편집기</td><td>편집기 글꼴, 편집기 글자 크기, 줄 간격, 문법 색 구성, 들여쓰기 너비, 들여쓰기 문자, 응답 위치(아래 · 옆), 편집기 줄 바꿈, 응답 줄 바꿈, 합자</td></tr><tr><td>네트워크</td><td>프록시(쓰지 않음 · 시스템 프록시 · 사용자 프록시), 프록시 설정…, 인증서…, 쿠키…, 요청 캡처 포트</td></tr><tr><td>데이터</td><td>기록 남기기, 기록에 응답 본문도 남기기, 모니터 실행, MQTT 패킷 모두 기록, 작업 공간…, 가져오기, 데이터 폴더 열기</td></tr><tr><td>테마</td><td>다크·라이트 테마와 직접 만드는 테마</td></tr><tr><td>글꼴</td><td>화면 글꼴과 크기</td></tr><tr><td>시작 화면</td><td>시작할 때 시작 화면·안내 창 표시, 카드마다 보이기(최근, 샘플, 도구 카드 보이기, 움직이는 배경), 튜토리얼 안내 띠</td></tr><tr><td>배경</td><td>배경 종류(움직이는 배경·이미지·없음), 움직이는 배경 24가지와 바꾸기, 움직임 속도와 배경 불투명도(% — 한 줄), 시작할 때 배경 무작위, 자동 변경 간격, 배경 이미지…·지우기, 맞춤</td></tr><tr><td>단축키</td><td>모든 단축키 (31장)</td></tr></tbody></table>
 <p>요청 탭의 값은 요청마다 설정 부분에서 따로 바꿀 수 있습니다. 언어 전환(Ctrl+Alt+L, 툴바의 국기)은 한국어와 영어를 바꿉니다.</p>
 <h2 id="31-단축키">31. 단축키</h2>
 <p><img alt="단축키 목록" src="images/ko/guide-shortcuts.webp" loading="lazy"></p>
@@ -336,6 +337,7 @@ pm.test(&quot;Schema&quot;, () =&gt; pm.response.to.have.jsonSchema({ type: &quo
 <li><b>변수가 빨강</b> — 정의되지 않은 변수입니다. 활성 환경을 확인하고, 오른쪽 패널의 변수 탭에서 범위를 봅니다.</li>
 <li><b>모의 서버가 404</b> — 요청에 예시가 있는지, 메서드와 경로가 맞는지 맞춰 보기로 확인합니다.</li>
 <li><b>튜토리얼</b> — 도움말 › 튜토리얼(Shift+F1)은 실제 화면을 움직이며 기능을 소개합니다. 아무 요청도 보내지 않고 끝나면 설정과 탭을 되돌립니다.</li>
+<li><b>튜토리얼 영상</b> — 예제로 모든 기능을 차례로 보여 주는 약 5분짜리 자막 영상(53장)입니다. 저장소에서 <code>npm run tutorial:video</code>(영어는 <code>-- --lang en</code>)로 만들고, <code>doc/video/MyPostMaster-Tutorial.mp4</code> 와 프로젝트 폴더에 저장됩니다.</li>
 </ul>
 </main></div>
 <script>

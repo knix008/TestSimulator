@@ -2,7 +2,7 @@
 // examples, drag and drop to move), Environments (globals and environments, the active one marked), History (by day),
 // APIs (definitions), Mock servers, Monitors, Captures — and the list of the chosen one with a filter and "+".
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 import { isFolder, isRequest, protocolOf } from '../workspace/model.js';
 import { methodClass } from '../views/request.js';
 
@@ -81,9 +81,9 @@ export function createSidebar(app) {
     const yesterday = new Date(Date.now() - 864e5).toDateString();
     return [...days].map(([day, rows]) => {
       const expanded = !isOpen(`hist:${day}`);
-      const label = day === today ? t('history.today') : day === yesterday ? t('history.yesterday') : new Date(rows[0].at).toLocaleDateString();
+      const label = day === today ? t('history.today') : day === yesterday ? t('history.yesterday') : new Date(rows[0].at).toLocaleDateString(locale());
       return `<div class="tree-row day" data-toggle-day="${esc(day)}"><button class="tree-caret">${icon(expanded ? 'chevronDown' : 'chevronRight')}</button>${icon('calendar')}<span class="tree-name">${esc(label)}</span><small class="muted">${rows.length}</small></div>
-        ${expanded ? rows.map((h) => `<div class="tree-row history ${app.activeRef() === h.id ? 'active' : ''}" style="--depth:1" data-history="${h.id}" title="${esc(`${h.method} ${h.url}\n${new Date(h.at).toLocaleString()}`)}">${h.item ? methodBadge(h.item) : ''}<span class="tree-name">${esc(h.url || h.item?.name)}</span>${h.status ? `<span class="mini-status s${String(h.status)[0]}">${h.status}</span>` : h.error ? `<span class="mini-status s5">ERR</span>` : ''}<button class="icon-button tree-more" data-history-menu="${h.id}">${icon('more')}</button></div>`).join('') : ''}`;
+        ${expanded ? rows.map((h) => `<div class="tree-row history ${app.activeRef() === h.id ? 'active' : ''}" style="--depth:1" data-history="${h.id}" title="${esc(`${h.method} ${h.url}\n${new Date(h.at).toLocaleString(locale())}`)}">${h.item ? methodBadge(h.item) : ''}<span class="tree-name">${esc(h.url || h.item?.name)}</span>${h.status ? `<span class="mini-status s${String(h.status)[0]}">${h.status}</span>` : h.error ? `<span class="mini-status s5">ERR</span>` : ''}<button class="icon-button tree-more" data-history-menu="${h.id}">${icon('more')}</button></div>`).join('') : ''}`;
     }).join('');
   }
 
@@ -97,7 +97,7 @@ export function createSidebar(app) {
       case 'history': return historyHtml();
       case 'apis': return ws().apis.length ? simpleList(ws().apis, 'api', 'api', (a) => `<small class="muted">${esc(a.format ?? '')}</small>`) : emptyHtml('apis', 'api', 'newApi');
       case 'mocks': return ws().mocks.length ? simpleList(ws().mocks, 'mock', 'mock', (m) => `<span class="dot-status ${m.running ? 'on' : ''}" title="${esc(m.running ? m.url : t('mock.stopped'))}"></span>`) : emptyHtml('mocks', 'mock', 'newMock');
-      case 'monitors': return ws().monitors.length ? simpleList(ws().monitors, 'monitor', 'monitor', (m) => `<span class="dot-status ${m.enabled ? 'on' : ''} ${m.lastFailed ? 'bad' : ''}" title="${esc(m.lastRun ? new Date(m.lastRun).toLocaleString() : t('monitor.never'))}"></span>`) : emptyHtml('monitors', 'monitor', 'newMonitor');
+      case 'monitors': return ws().monitors.length ? simpleList(ws().monitors, 'monitor', 'monitor', (m) => `<span class="dot-status ${m.enabled ? 'on' : ''} ${m.lastFailed ? 'bad' : ''}" title="${esc(m.lastRun ? new Date(m.lastRun).toLocaleString(locale()) : t('monitor.never'))}"></span>`) : emptyHtml('monitors', 'monitor', 'newMonitor');
       case 'flows': return ws().flows.length ? simpleList(ws().flows, 'flow', 'flow', (f) => `<small class="muted">${(f.nodes ?? []).length}</small>`) : emptyHtml('flows', 'flow', 'newFlow');
       case 'captures': return ws().captures.length ? simpleList(ws().captures, 'capture', 'capture', (c) => `<small class="muted">${(c.entries ?? []).length}</small>`) : emptyHtml('captures', 'capture', 'capture');
       default: return '';

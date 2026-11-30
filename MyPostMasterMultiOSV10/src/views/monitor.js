@@ -2,7 +2,7 @@
 // environment, on/off, "Run now", notification on failure, and the history of runs (a bar per run: time and result,
 // with the requests of the chosen run).
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 
 export function mountMonitor(host, tab, app) {
   const h = app.h;
@@ -27,10 +27,10 @@ export function mountMonitor(host, tab, app) {
         <div class="row"><span class="row-label">${icon('clock')}<span>${h(t('monitor.interval'))}</span></span><span class="row-control"><select data-mon-set="intervalMin">${[5, 15, 30, 60, 360, 720, 1440].map((n) => `<option value="${n}" ${m.intervalMin === n ? 'selected' : ''}>${h(n < 60 ? t('monitor.every', { n }) : n === 60 ? t('monitor.everyHour') : n < 1440 ? t('monitor.everyHours', { n: n / 60 }) : t('monitor.everyDay'))}</option>`).join('')}</select></span></div>
         <label class="tw-check"><input type="checkbox" data-mon-set="notify" ${m.notify !== false ? 'checked' : ''} /><span>${h(t('monitor.notifyFail'))}</span></label>
         <label class="tw-check"><input type="checkbox" data-mon-set="keepVariables" ${m.keepVariables ? 'checked' : ''} /><span>${h(t('runner.keepVars'))}</span></label>
-        <p class="muted small">${icon('info')}<span>${h(next ? t('monitor.next', { when: new Date(next).toLocaleString() }) : t('monitor.paused'))} · ${h(t('monitor.appOpen'))}</span></p></div>
+        <p class="muted small">${icon('info')}<span>${h(next ? t('monitor.next', { when: new Date(next).toLocaleString(locale()) }) : t('monitor.paused'))} · ${h(t('monitor.appOpen'))}</span></p></div>
       <h4>${icon('chart')}<span>${h(t('monitor.history', { n: runs.length }))}</span></h4>
-      <div class="mon-bars">${runs.slice(0, 60).reverse().map((r) => `<button class="mon-bar ${r.stats.failed || r.stats.errors ? 'bad' : 'ok'} ${run?.id === r.id ? 'on' : ''}" data-mon-pick="${h(r.id)}" style="height:${Math.max(8, (r.duration / max) * 100)}%" title="${h(`${new Date(r.at).toLocaleString()} · ${r.stats.passed}/${r.stats.passed + r.stats.failed} · ${r.duration} ms`)}"></button>`).join('') || `<p class="muted">${h(t('monitor.never'))}</p>`}</div>
-      ${run ? `<div class="mon-run"><p><b>${h(new Date(run.at).toLocaleString())}</b> · ${h(t('runner.done', { requests: run.stats.requests, passed: run.stats.passed, failed: run.stats.failed }))} · ${h(`${run.duration} ms`)}${run.manual ? ` · ${h(t('monitor.manual'))}` : ''}</p>
+      <div class="mon-bars">${runs.slice(0, 60).reverse().map((r) => `<button class="mon-bar ${r.stats.failed || r.stats.errors ? 'bad' : 'ok'} ${run?.id === r.id ? 'on' : ''}" data-mon-pick="${h(r.id)}" style="height:${Math.max(8, (r.duration / max) * 100)}%" title="${h(`${new Date(r.at).toLocaleString(locale())} · ${r.stats.passed}/${r.stats.passed + r.stats.failed} · ${r.duration} ms`)}"></button>`).join('') || `<p class="muted">${h(t('monitor.never'))}</p>`}</div>
+      ${run ? `<div class="mon-run"><p><b>${h(new Date(run.at).toLocaleString(locale()))}</b> · ${h(t('runner.done', { requests: run.stats.requests, passed: run.stats.passed, failed: run.stats.failed }))} · ${h(`${run.duration} ms`)}${run.manual ? ` · ${h(t('monitor.manual'))}` : ''}</p>
         <table class="kv-table ro"><tbody>${run.results.map((x) => `<tr class="${x.failed || x.error ? 'bad' : ''}"><td>${h(x.name)}</td><td><span class="status s${String(x.status ?? 5)[0]}">${h(x.status ?? 'ERR')}</span></td><td>${h(x.time != null ? `${x.time} ms` : '')}</td><td>${x.passed}/${x.passed + x.failed}</td><td class="mono muted">${h(x.error ?? '')}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
   }
   const onClick = async (e) => {

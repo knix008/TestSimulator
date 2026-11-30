@@ -3,7 +3,7 @@
 // request inside), Variables (collection variables: initial and current values), Runs (past runner runs). Edits are
 // saved at once.
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 import { createCode } from '../editor/code.js';
 import { mountKv } from '../ui/kvtable.js';
 import { countItems, scriptOf, setScript } from '../workspace/model.js';
@@ -93,7 +93,7 @@ export function mountCollection(host, tab, app, kind) {
     } else if (tab.part === 'runs') {
       const runs = W.state.runs.filter((r) => r.collectionId === tab.ref.collectionId);
       body.innerHTML = runs.length ? `<table class="kv-table ro runs-table"><thead><tr><th>${h(t('runs.when'))}</th><th>${h(t('runs.source'))}</th><th>${h(t('runs.iterations'))}</th><th>${h(t('runs.requests'))}</th><th>${h(t('runs.passed'))}</th><th>${h(t('runs.failed'))}</th><th>${h(t('runs.duration'))}</th><th></th></tr></thead><tbody>
-        ${runs.map((r) => `<tr><td>${h(new Date(r.at).toLocaleString())}</td><td>${h(t(`runs.src.${r.source ?? 'runner'}`))}</td><td>${r.iterations}</td><td>${r.stats.requests}</td><td class="ok">${r.stats.passed}</td><td class="${r.stats.failed ? 'bad' : ''}">${r.stats.failed}</td><td>${h(`${(r.duration / 1000).toFixed(1)} s`)}</td><td><button class="small-button" data-col-run-open="${r.id}">${icon('eye')}<span>${h(t('common.open'))}</span></button></td></tr>`).join('')}</tbody></table>`
+        ${runs.map((r) => `<tr><td>${h(new Date(r.at).toLocaleString(locale()))}</td><td>${h(t(`runs.src.${r.source ?? 'runner'}`))}</td><td>${r.iterations}</td><td>${r.stats.requests}</td><td class="ok">${r.stats.passed}</td><td class="${r.stats.failed ? 'bad' : ''}">${r.stats.failed}</td><td>${h(`${(r.duration / 1000).toFixed(1)} s`)}</td><td><button class="small-button" data-col-run-open="${r.id}">${icon('eye')}<span>${h(t('common.open'))}</span></button></td></tr>`).join('')}</tbody></table>`
         : `<div class="empty-hint">${icon('run')}<span>${h(t('runs.none'))}</span></div>`;
     }
   }

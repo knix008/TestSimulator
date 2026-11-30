@@ -13,7 +13,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import APP_ICON from '../assets/icon-256.png';
 import { animationPace, ANIMATIONS, PANEL_MIN, STORAGE_KEY, loadSettings, storeSettings } from './domain/settings.js';
 import { switchFlag } from './flags.js';
-import { getLanguage, setLanguage, t } from './i18n.js';
+import { getLanguage, setLanguage, t, locale } from './i18n.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
 import { PopupHost } from './platform/popups.js';
@@ -101,7 +101,7 @@ function showError(titleKey, error, context = '') {
   console.error(titleKey, error);
   notify('error', `${t(titleKey)}: ${message}`, [context, detail].filter(Boolean).join('\n'));
   const info = state.info;
-  return popups.open('error', { title: t(titleKey), message, detail, context, time: new Date().toLocaleString(), app: info ? `${info.name} ${info.version} (${info.web ? 'web' : `${info.os}/${info.arch}`}, ${info.commit})` : `${APP_NAME} ${VERSION}` });
+  return popups.open('error', { title: t(titleKey), message, detail, context, time: new Date().toLocaleString(locale()), app: info ? `${info.name} ${info.version} (${info.web ? 'web' : `${info.os}/${info.arch}`}, ${info.commit})` : `${APP_NAME} ${VERSION}` });
 }
 
 window.addEventListener('error', (event) => { if (/^ResizeObserver loop/.test(String(event.message ?? ''))) return; if (event.error || event.message) showError('error.unexpected', event.error ?? event.message, event.filename ? `${event.filename}:${event.lineno}` : ''); });
@@ -1130,7 +1130,7 @@ function renderStatus() {
   items.push(`<button class="status-item" data-command="console" title="${h(t('bottom.console'))}">${icon('console')}<span>${h(t('bottom.console'))}</span></button>`);
   items.push(`<span class="status-item">${icon('palette')}<span>${h(themeName(s.theme, getLanguage()))}</span></span>`);
   items.push(`<button class="status-item" data-command="language">${icon(getLanguage() === 'ko' ? 'flagKr' : 'flagUk')}<span>${h(t('status.uiLanguage'))}</span></button>`);
-  if (s.statusClock) items.push(`<span class="status-item clock">${icon('clock')}<span id="status-clock">${h(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span></span>`);
+  if (s.statusClock) items.push(`<span class="status-item clock">${icon('clock')}<span id="status-clock">${h(new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))}</span></span>`);
   bar.innerHTML = items.join('');
 }
 
@@ -1775,7 +1775,7 @@ function bindEvents() {
       for (const file of [...(event.dataTransfer?.files ?? [])]) await services.importFile({ name: file.name, text: await file.text() });
     });
   }
-  setInterval(() => { const clock = root.querySelector('#status-clock'); if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }, 15000);
+  setInterval(() => { const clock = root.querySelector('#status-clock'); if (clock) clock.textContent = new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }); }, 15000);
 }
 
 /** Ctrl+key: [key, shift, alt, command]. */

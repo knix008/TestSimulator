@@ -7,7 +7,7 @@
 //              active threads, transactions per second, response codes per second, bytes per second, histogram),
 //              View Results Tree (the sample log) and Errors (response codes, failure messages).
 import { icon } from '../icons.js';
-import { t, formatBytes } from '../i18n.js';
+import { t, formatBytes, locale } from '../i18n.js';
 import { PERF_PHASES, PERF_THRESHOLDS } from '../runner/runner.js';
 import { statusClass } from './response.js';
 
@@ -142,13 +142,13 @@ export function perfResultsHtml(r, cfg, h, ui) {
         ${card('bytesIn', 'download', formatBytes(s.bytesIn ?? 0), t('perf.received'))}${card('bytesOut', 'upload', formatBytes(s.bytesOut ?? 0), t('perf.sent'))}${card('receivedKBps', 'speed', `${fix(s.receivedKBps)} KB/s`, t('perf.col.recvKB'))}${card('avgBytes', 'size', formatBytes(Math.round(s.avgBytes ?? 0)), t('perf.col.avgBytes'))}
       </div>
       ${checks.length ? `<h4>${icon('flag')}<span>${h(t('perf.criteria'))}</span></h4><table class="kv-table ro perf-checks"><thead><tr><th>${h(t('perf.metric'))}</th><th>${h(t('perf.limit'))}</th><th>${h(t('perf.measured'))}</th><th>${h(t('perf.result'))}</th></tr></thead><tbody>${checks.map((x) => `<tr data-perf-check="${x.key}" class="${x.passed ? 'ok' : 'bad'}"><td>${h(t(`perf.th.${x.key}`))}</td><td>${h(`${x.op} ${x.limit} ${x.unit}`)}</td><td>${h(`${x.value.toFixed(x.unit === 'ms' ? 0 : x.unit ? 2 : 3)} ${x.unit}`)}</td><td><span class="badge ${x.passed ? 'ok' : 'bad'}">${h(t(x.passed ? 'perf.verdict.pass' : 'perf.verdict.fail'))}</span></td></tr>`).join('')}</tbody></table>` : ''}
-      ${r.compare && Object.keys(r.compare).length ? `<h4>${icon('compare')}<span>${h(t('perf.compare'))}</span><small class="muted">${h(t('perf.compareWith', { when: new Date(r.compareAt).toLocaleString() }))}</small></h4><table class="kv-table ro perf-compare"><thead><tr><th>${h(t('perf.metric'))}</th><th>${h(t('perf.before'))}</th><th>${h(t('perf.after'))}</th><th>${h(t('perf.change'))}</th></tr></thead><tbody>${Object.entries(r.compare).map(([k, v]) => `<tr data-perf-compare="${k}"><td>${h(metricName(k))}</td><td>${h(fmt(k, v.before))}</td><td>${h(fmt(k, v.after))}</td><td class="${v.better == null ? '' : v.better ? 'ok' : 'bad'}">${h(`${v.delta >= 0 ? '+' : ''}${fmt(k, v.delta)}`)}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${r.compare && Object.keys(r.compare).length ? `<h4>${icon('compare')}<span>${h(t('perf.compare'))}</span><small class="muted">${h(t('perf.compareWith', { when: new Date(r.compareAt).toLocaleString(locale()) }))}</small></h4><table class="kv-table ro perf-compare"><thead><tr><th>${h(t('perf.metric'))}</th><th>${h(t('perf.before'))}</th><th>${h(t('perf.after'))}</th><th>${h(t('perf.change'))}</th></tr></thead><tbody>${Object.entries(r.compare).map(([k, v]) => `<tr data-perf-compare="${k}"><td>${h(metricName(k))}</td><td>${h(fmt(k, v.before))}</td><td>${h(fmt(k, v.after))}</td><td class="${v.better == null ? '' : v.better ? 'ok' : 'bad'}">${h(`${v.delta >= 0 ? '+' : ''}${fmt(k, v.delta)}`)}</td></tr>`).join('')}</tbody></table>` : ''}
       ${phases.length ? `<h4>${icon('timer')}<span>${h(t('perf.phases'))}</span></h4><div class="perf-phases" data-perf-phases>${phases.map((p) => `<i class="ph-${p}" style="width:${(s.phases[p] / phaseTotal) * 100}%" title="${h(`${t(`perf.phase.${p}`)} ${s.phases[p].toFixed(1)} ms`)}"></i>`).join('')}</div>
         <div class="perf-phase-legend">${phases.map((p) => `<span><i class="ph-${p}"></i>${h(t(`perf.phase.${p}`))} <b>${h(`${s.phases[p].toFixed(1)} ms`)}</b></span>`).join('')}</div>` : ''}
       <canvas class="perf-chart" data-perf-chart="time" height="200"></canvas>`;
   } else if (view === 'report' || view === 'aggregate') {
     const { head, rows } = reportRows(s, view);
-    body = `<p class="muted small">${h(t(`perf.view.${view}Hint`))}</p><table class="kv-table ro perf-report" data-perf-table="${view}"><thead><tr>${head.map((x) => `<th>${h(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((cells, i) => `<tr class="${i === rows.length - 1 ? 'total' : ''}">${cells.map((c) => `<td>${h(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    body = `<p class="muted small">${h(t(`perf.view.${view}Hint`))}</p><div class="perf-report-wrap"><table class="kv-table ro perf-report" data-perf-table="${view}"><thead><tr>${head.map((x) => `<th>${h(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((cells, i) => `<tr class="${i === rows.length - 1 ? 'total' : ''}">${cells.map((c) => `<td>${h(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   } else if (view === 'graphs') {
     body = PERF_CHARTS.map((k) => `<h4>${icon(k === 'histogram' ? 'chart' : 'trendUp')}<span>${h(t(`perf.chart.${k}`))}</span></h4><canvas class="perf-chart" data-perf-chart="${k}" height="190"></canvas><div class="chart-legend" data-perf-legend="${k}"></div>`).join('');
   } else if (view === 'tree') {
