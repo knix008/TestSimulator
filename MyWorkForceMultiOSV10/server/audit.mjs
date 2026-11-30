@@ -122,6 +122,8 @@ export function workspaceChanges(before, after) {
     if (isWorkspaceAdmin({ ...old, active: true }) !== isWorkspaceAdmin({ ...user, active: true })) {
       admin.push({ action: isWorkspaceAdmin({ ...user, active: true }) ? 'admin-grant' : 'admin-revoke', targetId: id, detail: { login: label(user) } });
     }
+    // A deleted person keeps their record (their name stays on what they wrote): the mark is the deletion.
+    if (!old.deleted && user.deleted) { admin.push({ action: 'user-delete', targetId: id, detail: { login: label(old), name: old.name || '' } }); continue; }
     if ((old.active !== false) !== (user.active !== false)) admin.push({ action: user.active === false ? 'user-deactivate' : 'user-activate', targetId: id, detail: { login: label(user) } });
   }
   for (const [id, user] of was) if (!now.has(id)) admin.push({ action: 'user-delete', targetId: id, detail: { login: label(user) } });

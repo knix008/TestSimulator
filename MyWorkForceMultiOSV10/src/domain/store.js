@@ -495,19 +495,25 @@ export function setCustomField(ws, projectId, issueId, fieldId, value, actorId) 
   return issue;
 }
 
-export function addComment(ws, projectId, issueId, body, actorId) {
+/**
+ * Adds a comment to an issue, or a reply to one of its comments (replyTo: that comment's id). A reply may itself
+ * be answered; the writer of the comment answered hears about it.
+ */
+export function addComment(ws, projectId, issueId, body, actorId, { replyTo = '' } = {}) {
   const project = mustProject(ws, projectId);
   const issue = mustIssue(project, issueId);
   assertPerm(ws, project, actorId, 'comment');
   const text = String(body || '').trim();
   if (!text) throw new Error('summary-required');
-  const comment = { id: uid('c'), authorId: actorId, body: text, created: nowIso() };
+  const parent = replyTo ? issue.comments.find((item) => item.id === replyTo) : null;
+  if (replyTo && !parent) throw new Error('not-found');
+  const comment = { id: uid('c'), authorId: actorId, body: text, created: nowIso(), ...(parent ? { parentId: parent.id } : {}) };
   issue.comments.push(comment);
   issue.updated = comment.created;
   watch(issue, actorId);
   const mentioned = ws.users.filter((user) => user.name && text.includes(`@${user.name}`)).map((user) => user.id);
   activity(project, { actorId, issueId: issue.id, kind: 'comment' });
-  notify(ws, project, [...issue.watchers, ...mentioned], { actorId, issueId: issue.id, kind: 'comment' });
+  notify(ws, project, [...issue.watchers, ...mentioned, ...(parent ? [parent.authorId] : [])], { actorId, issueId: issue.id, kind: 'comment' });
   return comment;
 }
 
@@ -517,7 +523,13 @@ export function deleteComment(ws, projectId, issueId, commentId, actorId) {
   const comment = issue.comments.find((item) => item.id === commentId);
   if (!comment) throw new Error('not-found');
   if (comment.authorId !== actorId) assertPerm(ws, project, actorId, 'delete');
-  issue.comments = issue.comments.filter((item) => item.id !== commentId);
+  // The replies under it go with it.
+  const gone = new Set([commentId]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const item of issue.comments) if (item.parentId && gone.has(item.parentId) && !gone.has(item.id)) { gone.add(item.id); grew = true; }
+  }
+  issue.comments = issue.comments.filter((item) => !gone.has(item.id));
 }
 
 export function addWorklog(ws, projectId, issueId, { minutes, comment, started }, actorId) {
@@ -809,6 +821,36 @@ export function setUserActive(ws, userId, active) {
   // The last administrator who can sign in stays able to.
   if (!active && user.admin === true && !ws.users.some((item) => item.id !== user.id && item.admin === true && item.active !== false)) throw new Error('admin-required');
   user.active = Boolean(active);
+}
+
+/**
+ * Deletes a person (administrator only; not oneself, not the last active administrator). The account is gone —
+ * its ID, contact details, photo, memberships and sign-in — so the person cannot sign in. What they wrote
+ * (issues, comments, documents, pages) stays, under their name: the record keeps only the name, marked deleted.
+ */
+export function deleteUser(ws, userId, actorId) {
+  const actor = (ws.users || []).find((item) => item.id === actorId);
+  if (!isWorkspaceAdmin(actor)) throw new Error('permission');
+  const user = (ws.users || []).find((item) => item.id === userId);
+  if (!user || user.deleted) throw new Error('not-found');
+  if (user.id === actorId) throw new Error('permission');
+  if (isWorkspaceAdmin(user) && !(ws.users || []).some((item) => item.id !== user.id && !item.deleted && item.active !== false && isWorkspaceAdmin(item))) throw new Error('admin-required');
+  Object.assign(user, { deleted: true, deletedAt: nowIso(), active: false, admin: false, login: '', email: '', phone: '', jobTitle: '', team: '', photo: '', mustChangePassword: false });
+  delete user.passwordHash;
+  delete user.hasPassword;
+  // Memberships go; what the person made stays theirs.
+  for (const project of ws.projects || []) {
+    project.members = (project.members || []).filter((member) => member.userId !== user.id);
+    if (project.leadId === user.id) project.leadId = actorId;
+    for (const issue of project.issues || []) issue.watchers = (issue.watchers || []).filter((id) => id !== user.id);
+  }
+  for (const team of ws.teams || []) {
+    team.members = (team.members || []).filter((member) => member.userId !== user.id);
+    if (team.leadId === user.id) team.leadId = actorId;
+  }
+  for (const page of ws.articles || []) page.watchers = (page.watchers || []).filter((id) => id !== user.id);
+  if (Array.isArray(ws.notices)) ws.notices = ws.notices.filter((item) => item.userId !== user.id);
+  return user;
 }
 
 export function setMember(ws, projectId, userId, role, actorId) {

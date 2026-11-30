@@ -383,7 +383,8 @@ async fn open_doc_window(app: tauri::AppHandle, kind: String, lang: String, titl
 const TOOL_KINDS: &[(&str, f64, f64, f64, f64, bool)] = &[
     // kind, width, height, min width, min height, resizable
     ("print", 1240.0, 860.0, 980.0, 640.0, true),
-    ("settings", 1120.0, 820.0, 760.0, 540.0, true),
+    // Fixed size: every settings tab is laid out to fit 1000 x 700 (no scroll bar, nothing cut off).
+    ("settings", 1000.0, 700.0, 1000.0, 700.0, false),
     ("about", 600.0, 640.0, 600.0, 640.0, false),
 ];
 

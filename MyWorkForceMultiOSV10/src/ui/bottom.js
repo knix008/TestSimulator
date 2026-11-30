@@ -68,6 +68,9 @@ export function renderBottom(ctx) {
     return `<button type="button" class="bottom-tab${id === tab ? ' active' : ''}" data-action="bottom-tab" data-id="${id}" role="tab" aria-selected="${id === tab ? 'true' : 'false'}">${icon(glyph)}<span>${esc(label)}</span>${count[id] ? `<small class="chip">${count[id]}</small>` : ''}</button>`;
   }).join('');
   const body = { activity: activityTab, notices: noticesTab, comments: commentsTab, files: filesTab }[tab](ctx);
-  const hide = L('아래 패널 숨기기', 'Hide the bottom panel');
-  return `<div class="bottom-head" role="tablist">${tabs}<span class="grow"></span><button type="button" class="icon-button" data-action="toggle-panel" data-id="bottom" title="${esc(`${hide} · Ctrl+Shift+3`)}" aria-label="${esc(hide)}">${icon('close')}</button></div><div class="bottom-body">${body}</div>`;
+  // Fold and unfold like the side panels: folded, only this bar stays (its tabs still open the panel).
+  const open = ctx.settings?.showBottomPanel !== false;
+  const label = open ? L('아래 패널 접기', 'Fold the bottom panel') : L('아래 패널 펴기', 'Unfold the bottom panel');
+  const toggle = `<button type="button" class="icon-button" data-action="toggle-panel" data-id="bottom" title="${esc(`${label} · Ctrl+Shift+3`)}" aria-label="${esc(label)}" aria-expanded="${open ? 'true' : 'false'}">${icon(open ? 'foldDown' : 'foldUp')}</button>`;
+  return `<div class="bottom-head" role="tablist">${tabs}<span class="grow"></span>${toggle}</div>${open ? `<div class="bottom-body">${body}</div>` : ''}`;
 }

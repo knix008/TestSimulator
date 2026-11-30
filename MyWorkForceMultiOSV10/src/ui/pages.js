@@ -18,7 +18,7 @@ import { formatCountdown, formatLockMinutes, LOCK_ATTEMPTS, LOCK_CHOICES, LOCK_M
 import { avatar, backButton, badge, byId, empty, esc, itemActions, foldBox, formatWhen, icon, L, nameOf, options, pageHead, panelFrame, person, safeColor, typeBadge, userOptions } from './bits.js';
 import { navLabel } from './chrome.js';
 import { BACKGROUND_INTERVALS, BACKGROUNDS, knownBackground } from './background.js';
-import { databaseSettings, startupOptions } from './start.js';
+import { databaseConnection, encryptionPanel, schemaPanel, startupOptions } from './start.js';
 import { approvalBlock, calendarView, documentsView, extensionsView, knowledgeView, openPageOf, openSpaceOf, pageInfoPanel, spaceInfoPanel, laneLabel, mailSettings, plansView, portalView, screenSection, swimlaneOptions } from './extra.js';
 import { searchView } from './search.js';
 import { auditDetail, auditView } from './audit.js';
@@ -96,7 +96,7 @@ function home(ctx) {
         ${action('open-guide', 'book', '사용 설명서', "User's guide", 'data-id="guide"')}
         ${action('open-guide', 'play', '튜토리얼 문서', 'Tutorial document', 'data-id="tutorial"')}
         ${action('open-guide', 'filter', 'WQL 설명서', 'WQL guide', 'data-id="wql"')}
-        ${action('go', 'database', '설정 · 데이터베이스', 'Settings · Database', 'data-view="settings"')}
+        ${action('go', 'database', '설정 · 데이터베이스', 'Settings · Database', 'data-view="settings" data-section="database"')}
       </div>
     </div></div>`;
   }
@@ -174,7 +174,7 @@ function card(ctx, issue) {
   const priority = byId(ctx.project.priorities, issue.priorityId);
   const points = issue.storyPoints != null ? `<span class="pts">${esc(issue.storyPoints)}</span>` : '';
   return `<article class="card${issue.id === ctx.ui.issueId ? ' selected' : ''}" data-card="${esc(issue.id)}" data-action="select-issue" data-id="${esc(issue.id)}">
-    <div class="card-top">${typeBadge(ctx.project, issue.typeId)}<button type="button" class="key" data-action="open-issue" data-id="${esc(issue.id)}">${icon('issues')}${esc(issue.key)}</button></div>
+    <div class="card-top">${typeBadge(ctx.project, issue.typeId)}<button type="button" class="key" data-action="open-issue" data-id="${esc(issue.id)}">${icon('issues')}${esc(issue.key)}</button><span class="card-move" title="${esc(L('끌어서 옮기기', 'Drag to move'))}" aria-hidden="true">${icon('move')}</span></div>
     <p>${esc(issue.summary)}</p>
     <div class="card-foot">${blockersOf(ctx.project, issue).open.length ? `<span class="card-blocked" title="${esc(L('먼저 끝나야 할 이슈가 남았습니다', 'Waiting for another issue'))}">${icon('lock')}</span>` : ''}<span class="pri" style="color:${safeColor(priority?.color)}">${esc(nameOf(priority))}</span>${points}${avatar(person(ctx.ws, issue.assigneeId))}</div>
   </article>`;
@@ -581,6 +581,8 @@ function usersAdmin(ctx) {
   const project = ctx.project;
   const find = screenFind(ctx);
   const rows = ctx.ws.users.filter((user) => {
+    // A deleted person is no account any more (their name stays only on what they wrote).
+    if (user.deleted) return false;
     const teams = (ctx.ws.teams || []).filter((team) => (team.members || []).some((item) => item.userId === user.id));
     if (!matchesText(find.q, user.name, user.login, user.email, user.phone, user.jobTitle, ...teams.map((team) => team.name))) return false;
     if (find.team && !teams.some((team) => team.id === find.team)) return false;
@@ -591,7 +593,7 @@ function usersAdmin(ctx) {
     const teams = (ctx.ws.teams || []).filter((team) => (team.members || []).some((item) => item.userId === user.id));
     const role = '';
     const teamChips = teams.map((team) => `<button type="button" class="chip" data-action="open-team" data-id="${esc(team.id)}">${icon('team')}${esc(team.name)}</button>`).join(' ');
-    return `<tr><td>${avatar(user)} ${esc(user.name)}</td><td>${esc(user.jobTitle || '')}</td><td>${teamChips || `<span class="muted">${esc(user.team || '')}</span>`}</td><td>${esc(user.phone || '')}</td><td>${esc(user.login || '')}${user.mustChangePassword ? ` <span class="chip access-view" title="${esc(L('다음 로그인 때 새 암호를 정해야 합니다.', 'Must choose a new password at the next sign-in.'))}">${icon('key')}${L('암호 변경 필요', 'Must change password')}</span>` : ''}</td><td>${esc(user.email || '')}</td>${role}<td><label class="check admin-check" title="${esc(L('관리자 권한', 'Administrator rights'))}"><input type="checkbox" data-user-admin="${esc(user.id)}" ${isWorkspaceAdmin({ ...user, active: true }) ? 'checked' : ''}>${icon('shield')}</label></td><td><input type="checkbox" data-user-active="${esc(user.id)}" ${user.active !== false ? 'checked' : ''}></td><td><button type="button" class="icon-button" data-action="edit-profile" data-id="${esc(user.id)}">${icon('pencil')}</button></td></tr>`;
+    return `<tr><td>${avatar(user)} ${esc(user.name)}</td><td>${esc(user.jobTitle || '')}</td><td>${teamChips || `<span class="muted">${esc(user.team || '')}</span>`}</td><td>${esc(user.phone || '')}</td><td>${esc(user.login || '')}${user.mustChangePassword ? ` <span class="chip access-view" title="${esc(L('다음 로그인 때 새 암호를 정해야 합니다.', 'Must choose a new password at the next sign-in.'))}">${icon('key')}${L('암호 변경 필요', 'Must change password')}</span>` : ''}</td><td>${esc(user.email || '')}</td>${role}<td><label class="check admin-check" title="${esc(L('관리자 권한', 'Administrator rights'))}"><input type="checkbox" data-user-admin="${esc(user.id)}" ${isWorkspaceAdmin({ ...user, active: true }) ? 'checked' : ''}>${icon('shield')}</label></td><td><input type="checkbox" data-user-active="${esc(user.id)}" ${user.active !== false ? 'checked' : ''}></td><td class="row-actions"><button type="button" class="icon-button" data-action="edit-profile" data-id="${esc(user.id)}" title="${esc(L('정보 고치기', 'Edit'))}" aria-label="${esc(L('정보 고치기', 'Edit'))}">${icon('pencil')}</button>${user.id === ctx.user?.id ? '' : `<button type="button" class="icon-button danger" data-action="delete-user" data-id="${esc(user.id)}" title="${esc(L('사용자 삭제', 'Delete the user'))}" aria-label="${esc(L('사용자 삭제', 'Delete the user'))}">${icon('trash')}</button>`}</td></tr>`;
   }).join('');
   const roleHead = '';
   return `<div class="page">${pageHead(L('사용자', 'Users'), `<button type="button" class="button" data-action="go" data-view="teams">${icon('team')}<span>${L('팀', 'Teams')}</span></button><button type="button" class="button" data-action="set-password">${icon('key')}<span>${L('암호', 'Password')}</span></button><button type="button" class="button primary" data-action="new-user">${icon('plus')}<span>${L('새 사용자', 'New user')}</span></button>`, 'users')}
@@ -843,6 +845,15 @@ function projectSettings(ctx) {
 }
 
 /** How long an account waits after too many failed sign-ins in a row; locked accounts and their release. */
+const LOCK_PAGE = 6;
+const lockStart = (ctx, count) => Math.min(Math.max(0, Number(ctx.ui.lockPage) || 0), Math.max(0, Math.ceil(count / LOCK_PAGE) - 1)) * LOCK_PAGE;
+function lockPager(ctx, count) {
+  if (count <= LOCK_PAGE) return '';
+  const pages = Math.ceil(count / LOCK_PAGE);
+  const page = lockStart(ctx, count) / LOCK_PAGE;
+  return `<div class="inline lock-pager"><button type="button" class="icon-button" data-action="lock-page" data-step="-1" ${page ? '' : 'disabled'} aria-label="${esc(L('이전', 'Previous'))}">&lt;</button><span>${page + 1} / ${pages} · ${esc(L(`${count}개 계정`, `${count} accounts`))}</span><button type="button" class="icon-button" data-action="lock-page" data-step="1" ${page + 1 < pages ? '' : 'disabled'} aria-label="${esc(L('다음', 'Next'))}">&gt;</button></div>`;
+}
+
 export function signInLockSettings(ctx) {
   const policy = lockPolicy(ctx.ws);
   const lang = getLanguage();
@@ -862,7 +873,7 @@ export function signInLockSettings(ctx) {
   const list = admin
     ? `<h3>${icon('lock')}<span>${L('잠긴 계정', 'Locked accounts')}</span></h3>
       ${ctx.ui.signinLocks == null ? `<p class="muted">${L('"새로 고침"을 누르면 지금 잠긴 계정을 봅니다.', 'Press Refresh to see the accounts locked now.')}</p>`
-        : locks.length ? `<div class="login-lock-list">${locks.map((item) => `<div class="link-row"><b>${esc(item.account)}</b><small>${esc(L(`${formatCountdown(item.until - now, 'ko')} 남음`, `${formatCountdown(item.until - now, 'en')} left`))}</small><button type="button" class="small-button" data-action="release-signin-lock" data-account="${esc(item.account)}">${icon('unlock')}<span>${L('잠금 풀기', 'Unlock')}</span></button></div>`).join('')}</div>`
+        : locks.length ? `${lockPager(ctx, locks.length)}<div class="login-lock-list">${locks.slice(lockStart(ctx, locks.length), lockStart(ctx, locks.length) + LOCK_PAGE).map((item) => `<div class="link-row"><b>${esc(item.account)}</b><small>${esc(L(`${formatCountdown(item.until - now, 'ko')} 남음`, `${formatCountdown(item.until - now, 'en')} left`))}</small><button type="button" class="small-button" data-action="release-signin-lock" data-account="${esc(item.account)}">${icon('unlock')}<span>${L('잠금 풀기', 'Unlock')}</span></button></div>`).join('')}</div>`
         : empty(L('잠긴 계정이 없습니다.', 'No account is locked.'))}
       <button type="button" class="button" data-action="refresh-signin-locks">${icon('undo')}<span>${L('새로 고침', 'Refresh')}</span></button>`
     : `<p class="muted">${icon('info')}${L('관리자만 바꿀 수 있습니다.', 'Only an administrator can change this.')}</p>`;
@@ -878,50 +889,54 @@ export function signInLockSettings(ctx) {
   </section>`;
 }
 
+/**
+ * The settings window: a list of tabs down the left, and the chosen tab's settings beside it — one subject per
+ * tab, laid out to fit the window, so there is no scroll bar and nothing is cut off. The company's settings
+ * (sign-in lock, database, encryption, schema, mail) are the administrator's tabs.
+ */
+export const SETTINGS_TABS = [
+  { id: 'start', glyph: 'home', ko: '시작 화면', en: 'Start page' },
+  { id: 'look', glyph: 'palette', ko: '모양', en: 'Appearance' },
+  { id: 'computer', glyph: 'play', ko: '이 컴퓨터', en: 'This computer' },
+  { id: 'signin', glyph: 'lock', ko: '로그인 잠금', en: 'Sign-in lock', admin: true },
+  { id: 'database', glyph: 'database', ko: '데이터베이스', en: 'Database', admin: true },
+  { id: 'encryption', glyph: 'key', ko: '저장 데이터 암호화', en: 'Encryption at rest', admin: true },
+  { id: 'schema', glyph: 'table', ko: '스키마', en: 'Schema', admin: true },
+  { id: 'mail', glyph: 'globe', ko: '메일', en: 'Mail', admin: true },
+];
+
 function settings(ctx) {
+  const admin = isWorkspaceAdmin(ctx.user);
+  const tabs = SETTINGS_TABS.filter((tab) => admin || !tab.admin);
+  const tab = tabs.find((item) => item.id === ctx.ui.settingsTab) || tabs[0];
   const colors = ctx.settings.customTheme ? CUSTOM_KEYS.map((key) => `<label class="form-row"><span>${esc(key)}</span><input type="color" data-custom-color="${esc(key)}" value="${esc(ctx.settings.customTheme[key] || '#888888')}"></label>`).join('') : '';
-  const blocks = [
-    ['start', L('시작 화면', 'Start page'), startSettings(ctx)],
-    ['computer', L('이 컴퓨터', 'This computer'), startupOptions(ctx)],
-    ['signin', L('로그인 잠금', 'Sign-in lock'), signInLockSettings(ctx)],
-    ['database', L('데이터베이스', 'Database'), databaseSettings(ctx)],
-    ['mail', L('메일', 'Mail'), mailSettings(ctx)],
-    ['look', L('모양', 'Appearance'), `<section><h2>${icon('palette')}<span>${L('모양', 'Appearance')}</span></h2>
+  const look = `<section><h2>${icon('palette')}<span>${L('모양', 'Appearance')}</span></h2>
       <label class="form-row"><span>${icon('file')}${L('글자 크기', 'Text size')}</span><input data-font="size" type="number" min="12" max="20" value="${esc(ctx.settings.fontSize)}"></label>
       <button type="button" class="button" data-action="edit-custom-theme">${icon('settings')}<span>${L('사용자 정의 테마 설정', 'Custom theme settings')}</span></button>
-      ${colors}
-    </section>`],
-  ];
-  // Company-wide settings (sign-in lock, the database, mail) are the administrator's: a person signed in
-  // without the administrator mark sees only their own settings.
-  const admin = isWorkspaceAdmin(ctx.user);
-  const ADMIN_ONLY = new Set(['signin', 'database', 'mail']);
-  const allowedBlocks = blocks.filter(([id]) => admin || !ADMIN_ONLY.has(id));
-  const find = screenFind(ctx);
-  // Related settings sit together: each group is a heading over a grid of cards.
-  const groups = [
-    ['general', 'settings', L('일반', 'General'), ['start', 'look']],
-    ['account', 'user', L('이 컴퓨터와 로그인', 'This computer and sign-in'), ['computer', 'signin']],
-    ['data', 'database', L('데이터', 'Data'), ['database']],
-    ['notify', 'bell', L('알림', 'Notifications'), ['mail']],
-  ];
-  const html = (id) => {
-    const item = allowedBlocks.find((block) => block[0] === id);
-    if (!item || (find.section && find.section !== id)) return '';
-    return keepBlock(find.q, item[2]);
-  };
-  const shown = groups.map(([id, glyph, title, ids]) => {
-    const body = ids.map(html).join('');
-    return body.trim() ? `<div class="settings-group" data-group="${id}"><h2 class="settings-group-title">${icon(glyph)}<span>${title}</span></h2><div class="settings-grid">${body}</div></div>` : '';
-  }).join('');
+    </section>${colors ? `<section><h2>${icon('palette')}<span>${L('사용자 정의 색', 'Custom colors')}</span></h2><div class="settings-colors">${colors}</div></section>` : ''}`;
+  const body = {
+    start: () => startSettings(ctx),
+    look: () => look,
+    computer: () => startupOptions(ctx),
+    signin: () => signInLockSettings(ctx),
+    database: () => databaseConnection(ctx),
+    encryption: () => `<section><h2>${icon('key')}<span>${L('저장 데이터 암호화', 'Encryption at rest')}</span></h2><div class="start-grid">${encryptionPanel(ctx)}</div></section>`,
+    schema: () => `<section><h2>${icon('table')}<span>${L('스키마', 'Schema')}</span></h2>${schemaPanel(ctx)}</section>`,
+    mail: () => mailSettings(ctx),
+  }[tab.id]();
+  const list = tabs.map((item) => `<button type="button" class="settings-tab${item.id === tab.id ? ' active' : ''}" data-action="settings-tab" data-id="${item.id}" role="tab" aria-selected="${item.id === tab.id ? 'true' : 'false'}">${icon(item.glyph)}<span>${esc(L(item.ko, item.en))}</span>${item.admin ? `<small class="settings-tab-admin" title="${esc(L('관리자 설정', 'Administrator setting'))}">${icon('shield')}</small>` : ''}</button>`).join('');
   const role = admin
     ? `<span class="settings-role admin">${icon('shield')}<span>${L('관리자 설정', 'Administrator settings')}</span></span>`
     : `<span class="settings-role">${icon('user')}<span>${L('내 설정', 'My settings')}</span></span>`;
-  const note = admin ? '' : `<p class="banner settings-admin-note">${icon('lock')}<span>${L('로그인 잠금, 데이터베이스, 메일 설정은 관리자로 로그인해야 보입니다.', 'Sign-in lock, database and mail settings show when you sign in as an administrator.')}</span></p>`;
-  return `<div class="page settings">${pageHead(L('설정', 'Settings'), role, 'settings')}
-    ${note}
-    ${finderBar(ctx, [{ id: 'section', label: L('분류', 'Section'), options: allowedBlocks.map(([id, label]) => ({ id, label })) }])}
-    ${shown || empty(L('찾는 설정이 없습니다.', 'No setting matches.'))}
+  const note = admin ? '' : `<p class="muted settings-admin-note">${icon('lock')}<span>${L('로그인 잠금, 데이터베이스, 메일 설정은 관리자로 로그인해야 보입니다.', 'Sign-in lock, database and mail settings show when you sign in as the administrator.')}</span></p>`;
+  return `<div class="settings-window-page">
+    <aside class="settings-side">
+      <h1 class="settings-title">${icon('settings')}<span>${L('설정', 'Settings')}</span></h1>
+      ${role}
+      <nav class="settings-tabs" role="tablist" aria-orientation="vertical">${list}</nav>
+      ${note}
+    </aside>
+    <div class="settings-pane settings-${tab.id}" role="tabpanel">${body}</div>
   </div>`;
 }
 
@@ -954,13 +969,13 @@ function blockedBanner(ctx, current) {
 function issue(ctx) {
   const current = findIssue(ctx.project, ctx.ui.issueId);
   if (!current) return `<div class="page">${empty(L('이슈를 고르세요.', 'Choose an issue.'))}</div>`;
-  const tabs = [['details', 'book', L('설명', 'Description')], ['comments', 'comment', L('의견', 'Comments')], ['work', 'clock', L('작업 기록', 'Work log')], ['history', 'list', L('기록', 'History')], ['links', 'link', L('연결', 'Links')]];
+  const tabs = [['details', 'book', L('설명과 의견', 'Description & comments')], ['work', 'clock', L('작업 기록', 'Work log')], ['history', 'list', L('기록', 'History')], ['links', 'link', L('연결', 'Links')]];
   const children = ctx.project.issues.filter((item) => (item.parentId === current.id || (current.typeId === 'epic' && item.epicId === current.id && item.id !== current.id)) && issueVisible(ctx, item));
   return `<div class="page issue">${finderBar(ctx)}
     <div class="issue-title">${typeBadge(ctx.project, current.typeId)}<span class="key">${esc(current.key)}</span></div>
     <input class="summary-input" data-field="summary" data-live value="${esc(current.summary)}">
     ${blockedBanner(ctx, current)}
-    <div class="tabs item-tabs">${tabs.map(([id, glyph, label]) => `<button type="button" class="tab${ctx.ui.issueTab === id ? ' active' : ''}" data-action="issue-tab" data-id="${id}">${icon(glyph)}<span>${label}</span></button>`).join('')}${itemActions({ action: 'save-issue', attrs: `data-id="${esc(current.id)}"` }, { action: 'close-issue', attrs: `data-id="${esc(current.id)}"` })}</div>
+    <div class="tabs item-tabs">${tabs.map(([id, glyph, label]) => `<button type="button" class="tab${(ctx.ui.issueTab === 'comments' ? 'details' : ctx.ui.issueTab) === id ? ' active' : ''}" data-action="issue-tab" data-id="${id}">${icon(glyph)}<span>${label}</span></button>`).join('')}${itemActions({ action: 'save-issue', attrs: `data-id="${esc(current.id)}"` }, { action: 'close-issue', attrs: `data-id="${esc(current.id)}"` })}</div>
     ${issueTab(ctx, current)}
     ${approvalBlock(ctx, current)}
     ${children.length ? `<h3>${current.typeId === 'epic' ? L('안의 이슈', 'Issues inside') : L('하위 작업', 'Sub-tasks')}</h3>${issueLines(ctx, children)}` : ''}
@@ -969,10 +984,6 @@ function issue(ctx) {
 }
 
 function issueTab(ctx, issue) {
-  if (ctx.ui.issueTab === 'comments') {
-    const list = issue.comments.filter((comment) => matchesText(screenFind(ctx).q, comment.body, person(ctx.ws, comment.authorId)?.name)).map((comment) => `<article class="comment"><header>${avatar(person(ctx.ws, comment.authorId))}<b>${esc(person(ctx.ws, comment.authorId)?.name || '')}</b><small>${esc(formatWhen(comment.created))}</small><button type="button" class="icon-button" data-action="delete-comment" data-id="${esc(comment.id)}">${icon('trash')}</button></header><div class="md">${renderMarkdown(comment.body)}</div></article>`).join('');
-    return `${list}<textarea id="comment-body" rows="3" placeholder="${esc(L('의견을 적습니다. @이름으로 알립니다.', 'Write a comment. @name notifies that person.'))}"></textarea><button type="button" class="button" data-action="add-comment">${icon('comment')}<span>${L('등록', 'Add')}</span></button>`;
-  }
   if (ctx.ui.issueTab === 'work') {
     const list = issue.worklogs.filter((log) => matchesText(screenFind(ctx).q, log.comment, person(ctx.ws, log.authorId)?.name, dur(log.minutes))).map((log) => `<div class="link-row"><span>${esc(dur(log.minutes))} · ${esc(person(ctx.ws, log.authorId)?.name || '')}</span><span>${esc(log.comment || '')}</span><button type="button" class="icon-button" data-action="delete-worklog" data-id="${esc(log.id)}">${icon('trash')}</button></div>`).join('');
     return `${list}<div class="inline"><input id="work-minutes" placeholder="1h 30m"><input id="work-note" placeholder="${esc(L('메모', 'Note'))}"><button type="button" class="button" data-action="add-worklog">${icon('clock')}<span>${L('기록', 'Log')}</span></button></div>`;
@@ -993,7 +1004,35 @@ function issueTab(ctx, issue) {
     return `${list}<div class="inline"><select id="link-type">${options(LINK_TYPES, 'relates')}</select><input id="link-key" placeholder="SHOP-1"><button type="button" class="button" data-action="add-link">${icon('link')}<span>${L('연결', 'Link')}</span></button></div>`;
   }
   return `${qualityBlock(ctx, issue)}<div class="desc-tools"><button type="button" class="small-button" data-action="toggle-preview">${icon(ctx.ui.preview ? 'pencil' : 'eye')}<span>${ctx.ui.preview ? L('편집', 'Edit') : L('미리 보기', 'Preview')}</span></button></div>
-    ${ctx.ui.preview ? `<article class="md">${renderMarkdown(issue.description || '')}</article>` : `<textarea data-field="description" data-live rows="12">${esc(issue.description || '')}</textarea>`}`;
+    ${ctx.ui.preview ? `<article class="md">${renderMarkdown(issue.description || '')}</article>` : `<textarea data-field="description" data-live rows="12">${esc(issue.description || '')}</textarea>`}
+    ${issueComments(ctx, issue)}`;
+}
+
+/**
+ * The issue's comments under its description: each comment with its replies indented under it (a reply can be
+ * answered again), Reply opens a box right under that comment, and a box at the end adds a new comment.
+ */
+function issueComments(ctx, issue) {
+  const comments = issue.comments || [];
+  const ids = new Set(comments.map((item) => item.id));
+  const childrenOf = (id) => comments.filter((item) => (id ? item.parentId === id : !item.parentId || !ids.has(item.parentId)));
+  const q = screenFind(ctx).q;
+  const matches = (comment) => matchesText(q, comment.body, person(ctx.ws, comment.authorId)?.name)
+    || childrenOf(comment.id).some(matches);
+  const may = (action) => allowed(ctx.ws, ctx.project, ctx.user?.id, action);
+  const one = (comment, depth) => {
+    const who = person(ctx.ws, comment.authorId);
+    const replying = ctx.ui.issueReplyTo === comment.id;
+    const remove = comment.authorId === ctx.user?.id || may('delete')
+      ? `<button type="button" class="icon-button" data-action="delete-comment" data-id="${esc(comment.id)}" title="${esc(L('의견 지우기 (답글도 함께)', 'Delete the comment (and its replies)'))}" aria-label="${esc(L('의견 지우기', 'Delete the comment'))}">${icon('trash')}</button>` : '';
+    const reply = may('comment') ? `<button type="button" class="small-button" data-action="reply-issue-comment" data-id="${esc(comment.id)}">${icon('comment')}<span>${L('답글', 'Reply')}</span></button>` : '';
+    const box = replying ? `<div class="comment-reply-box"><textarea id="issue-reply-body" rows="2" placeholder="${esc(L(`${who?.name || ''} 님께 답글 · Ctrl+Enter로 등록`, `Reply to ${who?.name || ''} · Ctrl+Enter to add`))}"></textarea><div class="inline"><button type="button" class="button primary" data-action="add-issue-reply" data-id="${esc(comment.id)}">${icon('comment')}<span>${L('답글 등록', 'Add the reply')}</span></button><button type="button" class="button" data-action="cancel-issue-reply">${icon('close')}<span>${L('취소', 'Cancel')}</span></button></div></div>` : '';
+    const replies = childrenOf(comment.id).filter(matches).map((child) => one(child, depth + 1)).join('');
+    return `<article class="comment${depth ? ' reply' : ''}" data-comment="${esc(comment.id)}" style="--depth:${Math.min(depth, 4)}"><header>${avatar(who)}<b>${esc(who?.name || '')}</b><small>${esc(formatWhen(comment.created))}</small><span class="grow"></span>${reply}${remove}</header><div class="md">${renderMarkdown(comment.body)}</div>${box}${replies ? `<div class="comment-replies">${replies}</div>` : ''}</article>`;
+  };
+  const list = childrenOf('').filter(matches).map((comment) => one(comment, 0)).join('');
+  const add = may('comment') ? `<div class="comment-new"><textarea id="comment-body" rows="3" placeholder="${esc(L('의견을 적습니다. @이름으로 알리고, Ctrl+Enter로 등록합니다.', 'Write a comment. @name notifies that person; Ctrl+Enter adds it.'))}"></textarea><button type="button" class="button" data-action="add-comment">${icon('comment')}<span>${L('의견 등록', 'Add the comment')}</span></button></div>` : '';
+  return `<section class="issue-comments" id="issue-comments"><h3>${icon('comment')}<span>${L('의견', 'Comments')}</span><span class="chip">${comments.length}</span></h3>${list || `<p class="muted">${L('아직 의견이 없습니다.', 'No comments yet.')}</p>`}${add}</section>`;
 }
 
 export function renderRight(ctx) {

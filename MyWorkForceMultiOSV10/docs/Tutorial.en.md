@@ -20,7 +20,7 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 2. Press **Sign in** and enter the administrator account (`admin` the first time) and its password. At the first sign-in a window asks for a new password of 6 characters or more.
 3. **Close** (×) closes the sign-in window at any time. The guides, background, language and theme work without signing in.
-4. In the top bar, choose the cards to show under **Start page settings** and tidy them with **Auto arrange**.
+4. Drag the three lines (≡) left of a card's title to move the card, and the triangle of dots in its lower-right corner to resize it. **Auto arrange** in the top bar tidies them again.
 
 **Check**: your name and **Sign out** stand where **Sign in** was.
 
@@ -45,7 +45,7 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 | Left panel | Company, Workspaces, My work, This project. Items sit one step in from their titles, so the levels are easy to tell apart |
 | Bottom panel | Activity, Notifications, Comments, Documents & files |
 
-4. Press the panel buttons in the menu bar to fold and unfold the panels (Ctrl+Shift+1, 2, 3).
+4. Press the panel buttons in the menu bar to fold and unfold the panels (Ctrl+Shift+1, 2, 3). A folded side panel keeps its name written top to bottom; the folded bottom panel keeps its row of tabs.
 5. Change the theme with the palette button, then open the list with ▾ and pick the one you like.
 
 ![The theme list](../src/assets/guide/theme.en.jpg)
@@ -97,16 +97,17 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 **Goal**: talk about an issue with colleagues and link issues together.
 
-1. Open the issue again and press the **Comments** tab.
-2. Type `@` to get the list of people. Choose a colleague, write `@Name I can reproduce it, please have a look` and press Ctrl+Enter. That person gets a notification.
+1. Open the issue again. The **comments** follow right under its description.
+2. In the comment box at the end type `@` to get the list of people. Choose a colleague, write `@Name I can reproduce it, please have a look` and press Ctrl+Enter. That person gets a notification.
+3. Press **Reply** on your comment: a box opens under it. Write `Found the cause` and press **Add the reply**; it is added indented under the comment. A reply can be answered again.
 
-![The Comments tab](../src/assets/guide/issue-comments.en.jpg)
+![Comments and replies under the description](../src/assets/guide/issue-comments.en.jpg)
 
-3. On the **Links** tab choose **blocks** and enter another issue's key (such as `SHOP-9`).
+4. On the **Links** tab choose **blocks** and enter another issue's key (such as `SHOP-9`).
 
 ![The Links tab](../src/assets/guide/issue-links.en.jpg)
 
-4. Open `SHOP-9`: **Must finish first** shows in red at the top, and its card on the board gets a lock.
+5. Open `SHOP-9`: **Must finish first** shows in red at the top, and its card on the board gets a lock.
 
 **Check**: the **Activity** tab of the bottom panel shows "commented on".
 

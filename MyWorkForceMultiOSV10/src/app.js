@@ -54,7 +54,7 @@ import { addArticle, addCalendar, addToken, addWebhook, authorizationUrl, csvIss
 import { loadSettings, PANEL_MAX, PANEL_MIN, rememberPath, saveSettings } from './domain/settings.js';
 import {
   addAttachment, addComment, addComponent, addField, addGadget, addGroup, setLogin, addLink, addRule, addStatus, addTransition,
-  addUser, addVersion, addWorklog, blankWorkspace, cloneIssue, completeSprint, createIssue, createSprint, deleteComment, ensureAdmin, updateProfile,
+  addUser, addVersion, deleteUser, addWorklog, blankWorkspace, cloneIssue, completeSprint, createIssue, createSprint, deleteComment, ensureAdmin, updateProfile,
   canDeleteProject, deleteFilter, deleteIssue, deleteProject, deleteRule, deleteWorklog, findIssue, markAllRead, markRead, mergeProject, newProject,
   projectDocument, rankIssues, readDocument,   releaseVersion, removeAttachment, removeField, removeGadget, removeLink,
   removeStatus, removeTransition, saveFilter, setAdmin, setArchived, setCustomField, setMember, setUserActive,
@@ -999,7 +999,7 @@ function openRequested(request) {
     const issue = findIssue(host, request.issueId || request.issueKey);
     if (issue) {
       ui.issueId = issue.id;
-      ui.issueTab = kind === 'comment' ? 'comments' : 'details';
+      ui.issueTab = 'details';
       ui.view = 'issue';
     } else ui.view = 'notifications';
   } else if (request.view) ui.view = request.view;
@@ -1916,15 +1916,16 @@ function bindBottomSplitter() {
   if (!splitter) return;
   splitter.addEventListener('pointerdown', (event) => {
     const app = document.querySelector('#app');
-    if (event.button !== 0 || !app || app.classList.contains('on-start') || app.classList.contains('no-bottom')) return;
+    if (event.button !== 0 || !app || app.classList.contains('on-start') || app.classList.contains('fold-bottom')) return;
     event.preventDefault();
     splitter.setPointerCapture(event.pointerId);
     splitter.classList.add('dragging');
     const startY = event.clientY;
     const startHeight = Math.max(BOTTOM_MIN, Number(settings.bottomHeight) || 190);
     const move = (ev) => {
-      const room = (document.querySelector('#workspace')?.getBoundingClientRect().height || 0) + startHeight;
-      const height = Math.max(BOTTOM_MIN, Math.min(Math.round(room - 220), Math.round(startHeight + startY - ev.clientY)));
+      // The screen above keeps at least 220 px of the centre column.
+      const room = document.querySelector('#center')?.getBoundingClientRect().height || 0;
+      const height = Math.max(BOTTOM_MIN, Math.min(Math.round(room - 220 - 5), Math.round(startHeight + startY - ev.clientY)));
       settings.bottomHeight = height;
       app.style.setProperty('--bottom-height', `${height}px`);
     };
@@ -2038,10 +2039,11 @@ function paint() {
   const skipQuery = document.activeElement?.id === 'issue-query';
   const skipLive = Boolean(document.activeElement?.dataset?.live);
   const skipDoc = Boolean(document.activeElement?.dataset?.doc);
-  const skipPage = ['page-title', 'page-body', 'page-labels', 'page-comment', 'comment-edit', 'reply-text', 'page-doc', 'doc-link-url', 'global-search', 'doc-title', 'doc-body', 'doc-issue'].includes(document.activeElement?.id);
+  const skipPage = ['comment-body', 'issue-reply-body', 'page-title', 'page-body', 'page-labels', 'page-comment', 'comment-edit', 'reply-text', 'page-doc', 'doc-link-url', 'global-search', 'doc-title', 'doc-body', 'doc-issue'].includes(document.activeElement?.id);
   app.classList.toggle('no-right', !showRight(ctx));
   app.classList.toggle('fold-left', settings.showLeftPanel === false);
-  app.classList.toggle('no-bottom', settings.showBottomPanel === false);
+  // Folded, the bottom panel keeps a one-line bar (its title and tabs) between the left and right panels.
+  app.classList.toggle('fold-bottom', settings.showBottomPanel === false);
   app.classList.toggle('fold-right', showRight(ctx) && settings.showRightPanel === false);
   if (ui.view !== 'issues') ui.queryError = null;
   document.querySelector('#menubar').innerHTML = renderMenubar(ctx);
@@ -2070,7 +2072,7 @@ function paint() {
     }
   }
   const bottom = document.querySelector('#bottom');
-  if (bottom) bottom.innerHTML = settings.showBottomPanel === false ? '' : renderBottom(ctx);
+  if (bottom) bottom.innerHTML = renderBottom(ctx);
   document.querySelector('#statusbar').innerHTML = renderStatus(ctx);
   scrollScheduleOnce();
   syncLive();
@@ -2746,6 +2748,7 @@ function runConfirmed() {
     paint();
     return;
   }
+  if (modal.action === 'delete-user') { mutate(() => deleteUser(ws, modal.id, actor())); toast(L('사용자를 삭제했습니다.', 'The user is deleted.')); return; }
   if (modal.action === 'delete-article') {
     const page = (ws.articles || []).find((item) => item.id === modal.id);
     if (!page) { paint(); return; }
@@ -3325,6 +3328,12 @@ function onAction(el) {
     mutate(() => { deleteDocument(ws, el.dataset.id, actor()); closeDocTab(el.dataset.id); });
     return;
   }
+  if (name === 'delete-user') {
+    const user = (ws.users || []).find((item) => item.id === el.dataset.id);
+    if (!user) return;
+    confirm(L(`'${user.name}' 사용자를 삭제할까요? 아이디, 연락처, 소속이 지워지고 더는 로그인할 수 없습니다. 이 사람이 쓴 이슈, 의견, 문서, 페이지는 '${user.name}' 이름으로 그대로 남습니다. 되돌릴 수 없습니다.`, `Delete the user '${user.name}'? Their ID, contact details and memberships are removed and they can no longer sign in. The issues, comments, documents and pages they wrote stay under the name '${user.name}'. This cannot be undone.`), 'delete-user', user.id);
+    return;
+  }
   if (name === 'delete-article') {
     const page = (ws.articles || []).find((item) => item.id === el.dataset.id);
     if (!page) return;
@@ -3401,7 +3410,11 @@ function onAction(el) {
     paint();
     return;
   }
-  if (name === 'go') { goTo(el.dataset.view || 'home'); return; }
+  if (name === 'go') {
+    if (el.dataset.view === 'settings' && el.dataset.section) { try { localStorage.setItem('myworkforce-settings-tab', el.dataset.section); } catch { /* private mode */ } }
+    goTo(el.dataset.view || 'home');
+    return;
+  }
   if (name === 'schema-check') { refreshSchema(true); return; }
   if (name === 'schema-upgrade') { runSchemaUpgrade(); return; }
   if (name === 'schema-sql') { openSchemaSql(el.dataset.engine || document.querySelector('#server-form [name="engine"]')?.value || ui.schema?.engine || 'sqlite'); return; }
@@ -3411,7 +3424,7 @@ function onAction(el) {
     return;
   }
   if (name === 'activate') { ws.activeProjectId = el.dataset.id; ui.issueId = null; ui.selected = []; ui.boardId = null; ui.view = 'board'; scheduleSave(); paint(); return; }
-  if (name === 'issue-comments') { ui.issueId = el.dataset.id; ui.view = 'issue'; ui.issueTab = 'comments'; ui.modal = null; paint(); document.querySelector('#comment-body')?.focus(); return; }
+  if (name === 'issue-comments') { ui.issueId = el.dataset.id; ui.view = 'issue'; ui.issueTab = 'details'; ui.modal = null; paint(); document.querySelector('#issue-comments')?.scrollIntoView({ block: 'start' }); document.querySelector('#comment-body')?.focus(); return; }
   if (name === 'open-issue') { ui.issueId = el.dataset.id; ui.view = 'issue'; ui.issueTab = 'details'; ui.modal = null; paint(); return; }
   if (name === 'select-issue') {
     if (secondClick('issue', el.dataset.id)) { onAction({ dataset: { action: 'open-issue', id: el.dataset.id } }); return; }
@@ -3596,6 +3609,14 @@ function onAction(el) {
     navigator.clipboard?.writeText(lines.join('\n')).then(() => toast(L('복사했습니다.', 'Copied.'))).catch(() => toast(L('복사하지 못했습니다.', 'Could not copy.')));
     return;
   }
+  if (name === 'settings-tab') {
+    ui.settingsTab = el.dataset.id || 'start';
+    try { localStorage.setItem('myworkforce-settings-tab', ui.settingsTab); } catch { /* private mode */ }
+    if (ui.settingsTab === 'schema') refreshSchema();
+    paint();
+    return;
+  }
+  if (name === 'lock-page') { ui.lockPage = Math.max(0, (Number(ui.lockPage) || 0) + Number(el.dataset.step || 0)); paint(); return; }
   if (name === 'bottom-tab') { settings.bottomTab = el.dataset.id || 'activity'; settings.showBottomPanel = true; saveSettings(); paint(); return; }
   if (name === 'toggle-panel') {
     const key = el.dataset.id === 'right' ? 'showRightPanel' : el.dataset.id === 'bottom' ? 'showBottomPanel' : 'showLeftPanel';
@@ -3783,7 +3804,18 @@ function onAction(el) {
     if (!shownIssue()) return;
     if (!allowed(ws, current, actor(), 'delete')) { toast(message(new Error('permission'))); return; }
     confirm(L('이 이슈와 하위 작업을 지울까요?', 'Delete this issue and its sub-tasks?'), 'delete-issue'); return; }
-  if (name === 'add-comment') { const body = document.querySelector('#comment-body')?.value || ''; mutate(() => addComment(ws, current.id, ui.issueId, body, actor())); return; }
+  if (name === 'add-comment') { const body = document.querySelector('#comment-body')?.value || ''; document.activeElement?.blur?.(); mutate(() => addComment(ws, current.id, ui.issueId, body, actor())); return; }
+  // A reply to a comment: the box opens right under that comment; Ctrl+Enter or the button adds it.
+  if (name === 'reply-issue-comment') { ui.issueReplyTo = el.dataset.id || ''; paint(); document.querySelector('#issue-reply-body')?.focus(); return; }
+  if (name === 'cancel-issue-reply') { ui.issueReplyTo = ''; document.activeElement?.blur?.(); paint(); return; }
+  if (name === 'add-issue-reply') {
+    const replyTo = el.dataset?.id || ui.issueReplyTo;
+    const body = document.querySelector('#issue-reply-body')?.value || '';
+    if (!replyTo) return;
+    document.activeElement?.blur?.();
+    mutate(() => { addComment(ws, current.id, ui.issueId, body, actor(), { replyTo }); ui.issueReplyTo = ''; });
+    return;
+  }
   if (name === 'delete-comment') { mutate(() => deleteComment(ws, current.id, ui.issueId, el.dataset.id, actor())); return; }
   if (name === 'add-worklog') {
     const minutes = parseDuration(document.querySelector('#work-minutes')?.value || '');
@@ -4518,9 +4550,9 @@ function searchFrom(text) {
 
 function mount() {
   const gripLabel = esc(L('끌어서 창 크기 변경', 'Drag to resize the window'));
-  document.querySelector('#app').innerHTML = `<header id="menubar"></header><div id="toolbar"></div><div id="workspace"><nav id="left"></nav><div class="splitter panel-split" data-split="left" role="separator" aria-orientation="vertical"></div><main id="view"></main><div class="splitter panel-split" data-split="right" role="separator" aria-orientation="vertical"></div><aside id="right"></aside></div><div class="splitter bottom-split" data-split="bottom" role="separator" aria-orientation="horizontal"></div><section id="bottom" aria-label="${esc(L('아래 패널', 'Bottom panel'))}"></section><footer id="statusbar"></footer><div class="resize-grip${isDesktop() ? '' : ' static'}" ${isDesktop() ? `data-resize-grip role="separator" aria-label="${gripLabel}"` : 'aria-hidden="true"'} title="${gripLabel}">${gripIcon()}</div><div id="coach" hidden></div><div id="context" class="menu-pop" hidden></div><div id="modal" hidden></div><div id="toast" hidden role="status"></div><input id="file-open" type="file" accept=".mwf,.json,application/json" hidden><input id="file-attach" type="file" hidden>`;
+  document.querySelector('#app').innerHTML = `<header id="menubar"></header><div id="toolbar"></div><div id="workspace"><nav id="left"></nav><div class="splitter panel-split" data-split="left" role="separator" aria-orientation="vertical"></div><div id="center"><main id="view"></main><div class="splitter bottom-split" data-split="bottom" role="separator" aria-orientation="horizontal"></div><section id="bottom" aria-label="${esc(L('아래 패널', 'Bottom panel'))}"></section></div><div class="splitter panel-split" data-split="right" role="separator" aria-orientation="vertical"></div><aside id="right"></aside></div><footer id="statusbar"></footer><div class="resize-grip${isDesktop() ? '' : ' static'}" ${isDesktop() ? `data-resize-grip role="separator" aria-label="${gripLabel}"` : 'aria-hidden="true"'} title="${gripLabel}">${gripIcon()}</div><div id="coach" hidden></div><div id="context" class="menu-pop" hidden></div><div id="modal" hidden></div><div id="toast" hidden role="status"></div><input id="file-open" type="file" accept=".mwf,.json,application/json" hidden><input id="file-attach" type="file" hidden>`;
   bindPanelSplitters();
-  bindMentions(() => ws.users || []);
+  bindMentions(() => (ws.users || []).filter((user) => !user.deleted && user.active !== false));
   bindTimeline();
   bindCardGrid();
   bindInline({
@@ -5007,8 +5039,9 @@ function runShortcut(hit, event) {
   if (hit.id === 'comments') {
     if (!ui.issueId || !ensureProject()) return;
     ui.view = 'issue';
-    ui.issueTab = 'comments';
+    ui.issueTab = 'details';
     paint();
+    document.querySelector('#issue-comments')?.scrollIntoView({ block: 'start' });
     document.querySelector('#comment-body')?.focus();
     return;
   }
@@ -5034,6 +5067,8 @@ async function startSettingsWindow() {
   mount();
   ui.dataUrl = dataUrl();
   ui.view = 'settings';
+  // The tab chosen last time, or the one a button in the main window asked for (Settings · Database).
+  try { ui.settingsTab = localStorage.getItem('myworkforce-settings-tab') || 'start'; } catch { ui.settingsTab = 'start'; }
   paint();
   try { await waitForService(isDesktop() ? 30000 : 3000); } catch { /* shown below */ }
   await refreshStatus();

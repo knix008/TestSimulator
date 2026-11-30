@@ -142,6 +142,7 @@ export function takeShortcut(event, now = Date.now()) {
     return { id: 'open-guide' };
   }
   if (ctrl && !alt && key === 'Enter' && event.target?.id === 'comment-body') return { id: 'add-comment' };
+  if (ctrl && !alt && key === 'Enter' && event.target?.id === 'issue-reply-body') return { id: 'add-issue-reply' };
   if (!ctrl && !alt && key === 'Enter' && (event.target?.id === 'quick-search' || event.target?.id === 'issue-query')) return { id: 'run-search' };
   if (ctrl && !alt) {
     armedUntil = 0;

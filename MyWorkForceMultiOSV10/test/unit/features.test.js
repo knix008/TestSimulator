@@ -26,7 +26,7 @@ import { commentPage, updatePage } from '../../src/domain/wiki.js';
 import { DARK_THEMES, LIGHT_THEMES, customFrom, resolveTheme } from '../../src/themes.js';
 import { loginForm, renderMenubar, renderModal, renderNav, renderToolbar } from '../../src/ui/chrome.js';
 import { takeShortcut } from '../../src/ui/shortcuts.js';
-import { renderRight, renderView, showRight } from '../../src/ui/pages.js';
+import { renderRight, renderView, showRight, SETTINGS_TABS } from '../../src/ui/pages.js';
 
 const NOW = Date.parse('2026-11-15T12:00:00');
 
@@ -677,7 +677,7 @@ describe('Screens', () => {
     ['people', 'People'],
     ['health', 'Health'],
     ['notifications', 'Notifications'],
-    ['settings', 'Server database'],
+    ['settings', 'Start page'],
     ['queues', 'Queues'],
     ['help', 'Guide'],
     ['issue', '카드 결제'],
@@ -742,23 +742,29 @@ describe('Screens', () => {
     assert.match(renderView(knowledge), /data-facet="kind"/);
   });
 
+  // The settings window shows one tab at a time: these checks read every tab the person has.
+  const everyTab = (ctx) => SETTINGS_TABS.map((tab) => renderView({ ...ctx, ui: { ...ctx.ui, settingsTab: tab.id } })).join('');
+
   test('settings: a person without the administrator mark sees only their own settings', () => {
     const ctx = context('settings');
     ctx.ws.users[0].admin = false;
     ctx.user = ctx.ws.users[0];
-    const html = renderView(ctx);
+    const html = everyTab(ctx);
     assert.match(html, /My settings/);
-    assert.match(html, /show when you sign in as an administrator/);
+    assert.match(html, /show when you sign in as the administrator/);
+    assert.doesNotMatch(html, /data-action="settings-tab" data-id="database"/);
     assert.match(html, /data-setting="showWelcome"/);
     assert.doesNotMatch(html, /data-mail="host"/);
     assert.doesNotMatch(html, /Server database/);
-    const admin = renderView(context('settings'));
+    const admin = everyTab(context('settings'));
     assert.match(admin, /Administrator settings/);
+    for (const tab of SETTINGS_TABS) assert.match(admin, new RegExp(`data-action="settings-tab" data-id="${tab.id}"`));
+    assert.match(admin, /Server database/);
     assert.match(admin, /data-mail="host"/);
   });
 
   test('the settings page configures the start page and its background', () => {
-    const html = renderView(context('settings'));
+    const html = everyTab(context('settings'));
     assert.match(html, /Show the start page when the program opens/);
     assert.match(html, /data-setting="startShowBackground"/);
     assert.match(html, /data-setting="showWelcome"/);

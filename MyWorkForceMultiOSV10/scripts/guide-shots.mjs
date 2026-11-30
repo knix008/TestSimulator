@@ -162,6 +162,8 @@ const SHOTS = [
   // The narrowest window (1100 px): the start page's header stays on one row, the menu labels on one line.
   { id: 'start-narrow', check: true, width: 1100, steps: [click('[data-action="menubar-home"]')], back: true },
   { id: 'shell-narrow', check: true, width: 1100, steps: [go('board')] },
+  // All three panels folded: the side panels keep their titles written top to bottom, the bottom panel a bar.
+  { id: 'folded', check: true, steps: [go('board'), click('[data-action="toggle-panel"][data-id="left"]'), click('[data-action="toggle-panel"][data-id="right"]'), click('[data-action="toggle-panel"][data-id="bottom"]')], after: `for (const id of ['left', 'right', 'bottom']) { document.querySelector('#menubar [data-action="toggle-panel"][data-id="' + id + '"]')?.click(); await new Promise((r) => setTimeout(r, 300)); } return true;` },
   { id: 'calendar', steps: [go('calendar')] },
   // ── pictures the guides, the tutorial document and the WQL guide place in their text
   { id: 'examples', steps: [click('[data-action="menubar-home"]'), 'document.querySelector(\'[data-card="examples"]\')?.scrollIntoView({ block: "start" }); await new Promise((r) => setTimeout(r, 700)); return true;'], back: true },
@@ -169,7 +171,9 @@ const SHOTS = [
   { id: 'projects', steps: [go('projects')] },
   { id: 'issue', steps: [openIssue('SHOP-9')] },
   { id: 'issue-new', steps: [click('[data-action="new-issue"]')], after: closeAll },
-  { id: 'issue-comments', steps: [openIssue('SHOP-9'), click('[data-action="issue-tab"][data-id="comments"]')], after: click('[data-action="issue-tab"][data-id="details"]') },
+  // The description with the comments under it, and a reply box opened under the first comment.
+  { id: 'issue-comments', steps: [openIssue('SHOP-9'), click('#issue-comments [data-action="reply-issue-comment"]'), `document.querySelector('#issue-comments')?.scrollIntoView({ block: 'start' }); document.activeElement?.blur?.(); await new Promise((r) => setTimeout(r, 500)); return true;`], after: click('[data-action="cancel-issue-reply"]') },
+  { id: 'users', steps: [go('users')] },
   { id: 'issue-links', steps: [openIssue('SHOP-9'), click('[data-action="issue-tab"][data-id="links"]')], after: click('[data-action="issue-tab"][data-id="details"]') },
   { id: 'sprint-new', steps: [go('backlog'), click('[data-action="new-sprint"]')], after: closeAll },
   { id: 'timeline', steps: [go('timeline')] },
@@ -197,7 +201,8 @@ const SHOTS = [
     after: 'const close = document.querySelector(\'[data-action="tutorial-close"]\'); if (close) close.click(); await new Promise((r) => setTimeout(r, 400)); return true;',
     reload: true,
   },
-  { id: 'settings', page: 'tool=settings' },
+  // The settings window has a fixed size (lib.rs TOOL_KINDS): photograph it at that size, on its Database tab.
+  { id: 'settings', page: 'tool=settings', width: 1000, height: 700, steps: [click('[data-action="settings-tab"][data-id="database"]')], after: click('[data-action="settings-tab"][data-id="start"]') },
 ];
 
 let initScript = '';
@@ -238,8 +243,8 @@ try {
       // A picture of another example loads it first, and the shop example again afterwards.
       if (item.example) { await loadExample(lang, item.example); await openApp(lang); }
       try {
-        if (item.width) await cdp('Emulation.setDeviceMetricsOverride', { width: item.width, height: 800, deviceScaleFactor: 1, mobile: false });
-        if (item.page) { await openApp(lang, item.page); await wait(1500); }
+        if (item.width) await cdp('Emulation.setDeviceMetricsOverride', { width: item.width, height: item.height || 800, deviceScaleFactor: 1, mobile: false });
+        if (item.page) { await openApp(lang, item.page); await wait(1500); for (const step of item.steps || []) ok = (await run(step)) !== false && ok; }
         else {
           for (const step of item.steps) ok = (await run(step)) !== false && ok;
         }

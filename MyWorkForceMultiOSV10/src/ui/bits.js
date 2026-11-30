@@ -102,7 +102,7 @@ export function panelFrame(open, side, glyph, title, body = '') {
   const name = escapeHtml(title);
   if (!open) {
     const expand = L(id === 'left' ? '왼쪽 패널 펴기' : '오른쪽 패널 펴기', id === 'left' ? 'Expand the left panel' : 'Expand the right panel');
-    return `<div class="panel-rail"><button type="button" class="rail-button expand" data-action="toggle-panel" data-id="${id}" title="${escapeHtml(expand)}" aria-label="${escapeHtml(expand)}">${icon(id === 'left' ? 'foldRight' : 'foldLeft')}</button><div class="rail-title" title="${name}">${icon(glyph)}</div></div>`;
+    return `<div class="panel-rail"><button type="button" class="rail-button expand" data-action="toggle-panel" data-id="${id}" title="${escapeHtml(expand)}" aria-label="${escapeHtml(expand)}">${icon(id === 'left' ? 'foldRight' : 'foldLeft')}</button><button type="button" class="rail-title" data-action="toggle-panel" data-id="${id}" title="${escapeHtml(expand)}">${icon(glyph)}<span class="rail-text">${name}</span></button></div>`;
   }
   const collapse = L(id === 'left' ? '왼쪽 패널 접기' : '오른쪽 패널 접기', id === 'left' ? 'Collapse the left panel' : 'Collapse the right panel');
   return `<div class="panel-header">${icon(glyph)}<span>${name}</span><button type="button" class="icon-button" data-action="toggle-panel" data-id="${id}" title="${escapeHtml(collapse)}" aria-label="${escapeHtml(collapse)}">${icon(id === 'left' ? 'foldLeft' : 'foldRight')}</button></div>${body}`;

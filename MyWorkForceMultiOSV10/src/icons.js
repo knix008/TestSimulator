@@ -84,7 +84,8 @@ const ICONS = {
   file: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',
   image: '<rect x="4" y="5" width="16" height="14" rx="1"/><circle cx="9" cy="10" r="1.5"/><path d="m4 16 5-4 3 3 3-2 5 4"/>',
   phone: '<path d="M8 4h2l1 4-2 1a11 11 0 0 0 6 6l1-2 4 1v2a2 2 0 0 1-2 2A13 13 0 0 1 6 6a2 2 0 0 1 2-2z"/>',
-  move: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
+  // The move marker of a card that can be moved: three lines (its resize marker is gripIcon, a triangle of dots).
+  move: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   moon: '<path d="M16 14.5A6.5 6.5 0 0 1 9.5 4 7 7 0 1 0 16 14.5z"/>',
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.6-1.3-.6-2.1 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4C21 6.7 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7.5" r="1.2"/><circle cx="14.5" cy="7.5" r="1.2"/>',
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
@@ -95,6 +96,8 @@ const ICONS = {
   panelBottom: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/>',
   foldLeft: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M17 9l-4 3 4 3"/>',
   foldRight: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/><path d="M7 9l4 3-4 3"/>',
+  foldDown: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="M9 7l3 4 3-4"/>',
+  foldUp: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="M9 11l3-4 3 4"/>',
 };
 
 const TONES = {
@@ -110,7 +113,7 @@ const TONES = {
   bolt: 'yellow', shield: 'blue', play: 'green', calendar: 'orange', columns: 'blue', copy: 'cyan',
   pencil: 'pink', printer: 'purple', database: 'indigo', globe: 'orange', lock: 'amber', book: 'blue', info: 'sky',
   file: 'teal', image: 'pink', phone: 'teal', move: 'red', moon: 'indigo', palette: 'pink', chevronDown: 'slate', layers: 'purple',
-  chevronLeft: 'slate', chevronRight: 'slate', panelLeft: 'blue', panelRight: 'teal', panelBottom: 'purple', foldLeft: 'blue', foldRight: 'teal',
+  chevronLeft: 'slate', chevronRight: 'slate', panelLeft: 'blue', panelRight: 'teal', panelBottom: 'purple', foldLeft: 'blue', foldRight: 'teal', foldDown: 'purple', foldUp: 'purple',
 };
 
 /** Bottom-right triangle of dots used to resize a card or the window. */

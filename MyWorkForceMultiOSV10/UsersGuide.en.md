@@ -31,7 +31,7 @@ The start page opens first. The top card shows the program icon, name, version a
 | Examples | 15 software, 10 business and 10 service examples. A card replaces the workspace with that example (administrator only) |
 | Background | Moving backgrounds, speed, random at start, change automatically |
 
-Drag a card by its handle and resize it from the lower-right corner. Find an example close to your own work in the Examples card and open it.
+A card that can be moved or resized has two markers: drag the **three lines (≡)** left of its title to move it, and the **triangle of dots** in its lower-right corner to resize it (double-click fits the content). Cards on the dashboard and reports work the same way. Find an example close to your own work in the Examples card and open it.
 
 ![The Examples card](src/assets/guide/examples.en.jpg)
 
@@ -61,17 +61,19 @@ After signing in you get the work window: from the top, the menu bar, the toolba
 
 In the left panel, a section's items sit one step in from its title, and the items of a group such as **My teams** or **My projects** sit one more step in, with a guide line on their left, so parents and children never share a column. Click a section title to fold it; the folding is remembered.
 
+Folding the left or right panel leaves a narrow strip with the panel's name written **top to bottom**; click the strip to unfold it. Drag the **triangle of dots** in the window's lower-right corner to resize the window.
+
 When you make the window narrow, menu labels never wrap. When room runs out, the small menu icons and the version are hidden first, and the window does not get narrower than the menu bar needs on one line (1160 pixels).
 
 ### The bottom panel
 
-The bottom panel gathers what goes with the screen in front of you. Open and close it with the middle panel button in the menu bar or Ctrl+Shift+3, and drag its top edge to change its height.
+The bottom panel always sits between the left and right panels, under the screen, and gathers what goes with it. The **fold / unfold** button at its right end (or the middle panel button in the menu bar, Ctrl+Shift+3) folds it down to its row of tabs; clicking a tab unfolds it. Drag its top edge to change its height.
 
 | Tab | What it shows |
 | --- | --- |
 | Activity | What happened in the open project (created, commented, moved, logged time). Click to open the issue |
 | Notifications | Your notifications; unread ones are bold |
-| Comments | The chosen issue's comments. **Write a comment** opens the issue's Comments tab |
+| Comments | The chosen issue's comments. **Write a comment** opens the issue at its comment box |
 | Documents & files | The documents and pages the open project links, and its attached files |
 
 ![The bottom panel — the chosen issue's comments](src/assets/guide/bottom.en.jpg)
@@ -215,7 +217,7 @@ Press **+** on the toolbar or Ctrl+N. Fill in the type, summary, description, pr
 
 ### The issue screen
 
-Change the summary in place and write the description in Markdown. The tabs are **Description, Comments, Work log, History and Links**. The right panel holds the status, assignee, epic, sprint, points, start, due date, labels, attachments and **Documents** (linked documents). **Save** and **Close** are at the end of the tab row; Close or Esc returns to where the issue was opened.
+Change the summary in place and write the description in Markdown. The tabs are **Description & comments, Work log, History and Links**. The right panel holds the status, assignee, epic, sprint, points, start, due date, labels, attachments and **Documents** (linked documents). **Save** and **Close** are at the end of the tab row; Close or Esc returns to where the issue was opened.
 
 ![The issue screen](src/assets/guide/issue.en.jpg)
 
@@ -223,9 +225,12 @@ An issue waiting for unfinished issues shows **Must finish first** in red at the
 
 ### Comments and links
 
-Write on the **Comments** tab and press Ctrl+Enter. `@Name` notifies that person.
+Comments are not a tab of their own: they follow **right under the description**. Read the issue and then its comments below it; write a new comment in the box at the end and press Ctrl+Enter (or **Add the comment**). `@Name` notifies that person.
 
-![The Comments tab](src/assets/guide/issue-comments.en.jpg)
+- **Reply** on a comment opens a box right under it. Replies sit indented under the comment they answer, and a reply can be answered again. The writer of the answered comment is notified.
+- Deleting a comment (the bin) deletes its replies too. You may delete your own comments, or any with the right to delete.
+
+![Comments and replies under the description](src/assets/guide/issue-comments.en.jpg)
 
 On **Links**, link to other issues as **blocks**, **relates to**, **duplicates** or **clones**. Links that would make issues wait for each other are refused.
 
@@ -338,7 +343,7 @@ The toolbar's **Chatting** button opens MyWorkForce Chatting: talk with one or m
 
 ## Reviewing the work
 
-**Dashboard**: add or remove gadgets (my issues, activity, sprint, distribution, created vs resolved).
+**Dashboard**: add or remove gadgets (my issues, activity, sprint, distribution, created vs resolved). Move a gadget card with its three lines (≡) and resize it with the triangle of dots in its corner.
 
 ![The dashboard](src/assets/guide/dashboard.en.jpg)
 
@@ -369,7 +374,14 @@ Replacing the whole workspace (opening a workspace file, an example, an empty wo
 
 ### Settings
 
-**Settings** (the gear in the menu bar, Ctrl+,) opens in a window of its own. Everyone changes their own settings (start page, background, look, fonts, theme, start at sign-in); the company's settings (sign-in lock, database, mail) appear for the administrator only.
+**Settings** (the gear in the menu bar, Ctrl+,) opens in a fixed-size window of its own. Tabs run down the left; a tab shows only its own settings on the right. Each tab is laid out to fit the window, so there is no scroll bar and nothing is cut off. The tab you saw last opens again next time.
+
+| Tab | What is there |
+| --- | --- |
+| Start page | What the start page shows, and its background (kind, speed, random, change automatically) |
+| Appearance | Text size, custom theme colors |
+| This computer | Start MyWorkForce and Chatting with the system, sign in automatically |
+| Sign-in lock · Database · Encryption at rest · Schema · Mail | The company's settings, for the administrator only (shield mark) |
 
 ![Settings](src/assets/guide/settings.en.jpg)
 
@@ -379,7 +391,11 @@ Replacing the whole workspace (opening a workspace file, an example, an empty wo
 
 ### Users and the audit log
 
-The administrator makes people under **Administrator → Users**, sets temporary passwords and gives administrator rights with the **Administrator** box. The **Audit log** keeps administrator changes and user activity (sign-ins, projects, issues and pages changed by saves), encrypted. **Extensions** turn modules on and off; a module's screens are unreachable from menus and shortcuts while it is off.
+The administrator makes people under **Administrator → Users**, sets temporary passwords and gives administrator rights with the **Administrator** box. Turning **Active** off stops a sign-in for a while; the **bin** at the end of a row **deletes** the user. A deleted user's ID, contact details, photo and team and project memberships are removed and they can no longer sign in; the issues, comments, documents and pages they wrote stay under their name. You cannot delete yourself or the last administrator.
+
+![Users](src/assets/guide/users.en.jpg)
+
+The **Audit log** keeps administrator changes and user activity (sign-ins, projects, issues and pages changed by saves), encrypted. **Extensions** turn modules on and off; a module's screens are unreachable from menus and shortcuts while it is off.
 
 ![The audit log](src/assets/guide/audit.en.jpg)
 

@@ -71,13 +71,14 @@ export function schemaPanel(ctx) {
       ? L('더 새 버전', 'Newer version')
       : ok ? L('최신', 'Up to date') : (schema.version ? L('올려야 함', 'Upgrade needed') : L('만들어야 함', 'Needs creating'));
     state = `<span class="schema-badge ${ok ? 'ok' : 'warn'}">${icon(ok ? 'check' : 'alert')}${esc(label)} · ${L('버전', 'Version')} ${esc(schema.version)} / ${esc(schema.expected)}</span>`;
-    const rows = (schema.tables || []).map((table) => `<tr class="${table.exists ? '' : 'missing'}"><td>${icon('table')}<code>${esc(table.name)}</code></td><td>${table.exists ? `${icon('check')}${L('있음', 'Present')}` : `${icon('alert')}${L('없음', 'Missing')}`}</td><td class="num">${table.rows == null ? '—' : esc(table.rows)}</td></tr>`).join('');
+    // Every table at once, in columns (no box that scrolls): name, present or missing, and its row count.
+    const rows = (schema.tables || []).map((table) => `<div class="schema-item${table.exists ? '' : ' missing'}" role="listitem">${icon('table')}<code>${esc(table.name)}</code><span class="schema-state" title="${esc(table.exists ? L('있음', 'Present') : L('없음', 'Missing'))}">${icon(table.exists ? 'check' : 'alert')}</span><span class="num">${table.rows == null ? '—' : esc(table.rows)}</span></div>`).join('');
     const pending = (schema.pending || []).length
       ? `<p class="schema-pending">${icon('layers')}<span>${L('남은 단계', 'Pending steps')}: ${(schema.pending || []).map((step) => `v${esc(step.version)} ${esc(L(step.ko, step.en))}`).join(', ')}</span></p>`
       : '';
     body = `<p class="muted">${icon('database')}<span>${esc(L(engineById(schema.engine).ko, engineById(schema.engine).en))} · ${esc(schema.database || '')}</span></p>
       ${pending}
-      <div class="schema-table-wrap"><table class="schema-table"><thead><tr><th>${L('표', 'Table')}</th><th>${L('상태', 'State')}</th><th class="num">${L('행', 'Rows')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      <div class="schema-grid" role="list">${rows}</div>`;
   }
   const upgradeLabel = schema && !schema.version ? L('스키마 만들기', 'Create schema') : L('만들기 / 올리기', 'Create / upgrade');
   return `<section class="panel-card schema-card">
@@ -135,7 +136,7 @@ function testReport(report) {
 }
 
 /** The key the stored data is encrypted with: its fingerprint, and for the administrator the key itself to carry to another data service. */
-function encryptionPanel(ctx) {
+export function encryptionPanel(ctx) {
   const ui = ctx.ui || {};
   const info = ui.status?.encryption;
   if (!info) return '';
@@ -153,7 +154,13 @@ function encryptionPanel(ctx) {
 }
 
 /** SQLite file and the server connection. Shown from Settings. */
+/** All of the database settings on one page (the database-setup window before anyone can sign in). */
 export function databaseSettings(ctx) {
+  return databaseConnection(ctx, `${encryptionPanel(ctx)}${schemaPanel(ctx)}`);
+}
+
+/** Where the company's data is kept: this computer's SQLite file, or a server database (and its test). */
+export function databaseConnection(ctx, more = '') {
   const ui = ctx.ui || {};
   const status = ui.status;
   const saved = status?.saved;
@@ -198,8 +205,7 @@ export function databaseSettings(ctx) {
         </div>
         ${testReport(ui.dbTest)}
       </form>
-      ${encryptionPanel(ctx)}
-      ${schemaPanel(ctx)}
+      ${more}
     </div></section>`;
 }
 

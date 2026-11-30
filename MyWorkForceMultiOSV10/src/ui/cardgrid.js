@@ -4,6 +4,7 @@
 //   { order: [cardId…], size: { cardId: { w, h } }, hidden: [cardId…], max: cardId | '' }
 // The pointer work happens in app.js (bindCardGrid); this module draws and holds the layout rules.
 import { esc, icon, L } from './bits.js';
+import { gripIcon } from '../icons.js';
 
 export const COLS = 12;
 export const ROW = 30;
@@ -59,7 +60,7 @@ export function cardGrid(ctx, boardId, cards) {
         <button type="button" class="icon-button" data-action="${card.closeAction || 'cg-hide'}" data-board="${esc(boardId)}" data-id="${esc(id)}" title="${esc(card.closeAction ? L('없애기', 'Remove') : L('숨기기', 'Hide'))}">${icon('close')}</button>
       </header>
       <div class="cg-body">${card.body}</div>
-      <span class="cg-grip" data-cg-grip title="${esc(L('끌어서 크기 바꾸기 · 두 번 누르면 기본 크기', 'Drag to resize · double-click for the default size'))}"></span>
+      <span class="cg-grip" data-cg-grip title="${esc(L('끌어서 크기 바꾸기 · 두 번 누르면 기본 크기', 'Drag to resize · double-click for the default size'))}">${gripIcon()}</span>
     </section>`;
   }).join('');
   const hidden = layout.hidden.map((id) => byId.get(id)).filter(Boolean);

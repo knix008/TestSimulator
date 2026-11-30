@@ -85,7 +85,11 @@ export class Repository {
           user.login = older.login || '';
           // Who is administrator is the administrator's to decide.
           user.admin = isWorkspaceAdmin(older);
+          // Deleting a person is the administrator's too.
+          user.deleted = Boolean(older.deleted);
         }
+        // A deleted person keeps no way to sign in.
+        if (user.deleted) { user.passwordHash = ''; user.mustChangePassword = false; user.active = false; }
       } else if (!older && !trusted) {
         delete user.passwordHash;
         user.mustChangePassword = false;
