@@ -28,6 +28,8 @@ npm test           # 단위 + Rust + GUI(헤드리스 Edge/Chrome, 실제 마우
 npm run guide-images  # 사용 설명서 그림 (npm run build:web 다음에)
 npm run samples    # src/domain/samples.js → samples/*.svg
 npm run build:icons
+npm run clean      # 빌드·테스트 결과물(dist, release, test-results, src-tauri/gen, 루트의 설치 파일) 삭제
+npm run clean:all  # 위 + node_modules, src-tauri/target (다시 npm install 필요)
 ```
 
 ## 설치 파일
