@@ -239,6 +239,25 @@ fn dragging_out_onto_the_recycle_bin_in_another_box_discards_it() {
 }
 
 #[test]
+fn dragging_out_onto_a_program_covering_another_box_leaves_both_boxes_alone() {
+    let p = desk();
+    let k = two_boxes(vec![item("노트.txt", &p.note)], vec![item("휴지통", "shell:RecycleBinFolder")]);
+    k.ready_all();
+    k.refresh();
+    let held = k.fence(0).items[0].path.clone();
+    let (x, y) = on_picture(0, FAR);
+    k.ui.st().cursor = Some(crate::geom::Point::new(x, y));
+    // 그 자리에 있는 다른 프로그램 창이 뒤쪽 박스를 덮고 있다.
+    k.desk.st().foreign = Some(true);
+    let label = k.fence_win(0).spec.label.clone();
+    assert!(k.run(drag_out(&k.sh, &label, &[held.clone()])));
+    assert!(k.ui.st().trashed.is_empty());
+    assert!(k.desk.calls().discarded.is_empty());
+    assert_eq!(names(&k, 0), vec!["노트.txt"]);
+    assert_eq!(names(&k, 1), vec!["휴지통"]);
+}
+
+#[test]
 fn sends_to_the_bin_as_a_separate_item_even_with_the_same_name() {
     let p = desk();
     let k = two_boxes(vec![item("노트.txt", &p.note)], vec![item("휴지통", "shell:RecycleBinFolder")]);

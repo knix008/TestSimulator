@@ -19,6 +19,8 @@ base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "ico"] }
 # 바탕화면 폴더가 바뀌면 곧바로 박스를 맞춘다 (Electron 판의 fs.watch).
 notify = "8"
+# 미리보기 처리기가 없는 전자책(EPUB)은 안에 든 표지 그림을 꺼내 보여 준다.
+zip = { version = "2", default-features = false, features = ["deflate"] }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: layout.json 의 항목 순서를 Electron 판과 같게 둔다 (사람이 읽기 쉽게).
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -28,6 +30,10 @@ tokio = { version = "1", features = ["sync", "time"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
+  "Data_Pdf",
+  "Foundation",
+  "Storage",
+  "Storage_Streams",
   "Win32_Foundation",
   "Win32_Globalization",
   "Win32_Graphics_Dwm",
@@ -47,6 +53,7 @@ windows = { version = "0.62", features = [
   "Win32_System_SystemServices",
   "Win32_System_Threading",
   "Win32_System_Time",
+  "Win32_System_Variant",
   "Win32_UI_Controls",
   "Win32_UI_HiDpi",
   "Win32_UI_Input_KeyboardAndMouse",

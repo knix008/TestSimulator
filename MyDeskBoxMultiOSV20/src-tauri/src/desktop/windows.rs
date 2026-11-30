@@ -145,6 +145,8 @@ struct WinState {
     turned_off_auto_arrange: bool,
     // '격자에 맞춤' 도 마찬가지 (예전 판만 껐다).
     turned_off_snap_to_grid: bool,
+    // 탐색기의 자동 정렬 설정을 마지막으로 물어본 때와 답. 다른 프로세스에 묻는 일이라 잠시 담아 둔다.
+    arrange_probe: Option<(Instant, Option<bool>)>,
     // 박스를 끄는 동안에는 방금 읽은 목록을 다시 쓴다.
     list_cache: Option<(Instant, Vec<Icon>)>,
     layer_hidden: bool,
@@ -248,6 +250,32 @@ fn find_list() -> Option<HWND> {
                 return Some(found);
             }
         }
+    }
+}
+
+// 사용자가 바탕화면 메뉴에서 고른 '아이콘 자동 정렬'. 탐색기가 들고 있는 폴더 설정이라
+// 우리가 목록 창 스타일을 꺼도 그대로 남는다. 메뉴의 체크 표시도 이 값이다. 모르면 None.
+fn explorer_auto_arrange() -> Option<bool> {
+    use windows::Win32::System::Com::{IServiceProvider, CLSCTX_ALL};
+    use windows::Win32::System::Variant::{VARIANT, VT_I4};
+    use windows::Win32::UI::Shell::{
+        IFolderView2, IShellBrowser, IShellWindows, ShellWindows, FWF_AUTOARRANGE, SWC_DESKTOP, SWFO_NEEDDISPATCH,
+    };
+    // SID_STopLevelBrowser
+    const TOP_LEVEL_BROWSER: GUID = GUID::from_u128(0x4c96be40_915c_11cf_99d3_00aa004ae837);
+    prepare_com();
+    unsafe {
+        let shells: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).ok()?;
+        let mut loc = VARIANT::default();
+        (*loc.Anonymous.Anonymous).vt = VT_I4; // CSIDL_DESKTOP = 0
+        let root = VARIANT::default();
+        let mut hwnd = 0i32;
+        let disp = shells.FindWindowSW(&loc, &root, SWC_DESKTOP, &mut hwnd, SWFO_NEEDDISPATCH).ok()?;
+        let services: IServiceProvider = disp.cast().ok()?;
+        let browser: IShellBrowser = services.QueryService(&TOP_LEVEL_BROWSER).ok()?;
+        let view: IFolderView2 = browser.QueryActiveShellView().ok()?.cast().ok()?;
+        let flags = view.GetCurrentFolderFlags().ok()?;
+        Some(flags & FWF_AUTOARRANGE.0 as u32 != 0)
     }
 }
 
@@ -509,6 +537,41 @@ fn shell_thumbnail(path: &str, size: i32) -> Option<Picture> {
         let _ = DeleteObject(HGDIOBJ(bitmap.0));
         shot
     }
+}
+
+// PDF 의 첫 쪽. Edge 만 깔린 PC 에는 PDF 미리보기 처리기가 없어 셸이 종류 그림만 준다.
+// Windows 에 들어 있는 PDF 엔진(Windows.Data.Pdf)으로 직접 그린다. 암호가 걸린 문서는 None.
+pub(crate) fn pdf_first_page(path: &str, size: u32) -> Option<Picture> {
+    use windows::core::HSTRING;
+    use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
+    use windows::Storage::StorageFile;
+    use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
+    prepare_com();
+    let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(normalize_win(path))).ok()?.join().ok()?;
+    let doc = PdfDocument::LoadFromFileAsync(&file).ok()?.join().ok()?;
+    if doc.PageCount().ok()? == 0 {
+        return None;
+    }
+    let page = doc.GetPage(0).ok()?;
+    let page_size = page.Size().ok()?;
+    if !(page_size.Width > 0.0 && page_size.Height > 0.0) {
+        return None;
+    }
+    let scale = size as f32 / page_size.Width.max(page_size.Height);
+    let options = PdfPageRenderOptions::new().ok()?;
+    options.SetDestinationWidth(((page_size.Width * scale).round() as u32).max(1)).ok()?;
+    options.SetDestinationHeight(((page_size.Height * scale).round() as u32).max(1)).ok()?;
+    let stream = InMemoryRandomAccessStream::new().ok()?;
+    page.RenderWithOptionsToStreamAsync(&stream, &options).ok()?.join().ok()?;
+    let len = stream.Size().ok()? as u32;
+    if len == 0 {
+        return None;
+    }
+    let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0).ok()?).ok()?;
+    reader.LoadAsync(len).ok()?.join().ok()?;
+    let mut png = vec![0u8; len as usize];
+    reader.ReadBytes(&mut png).ok()?;
+    Picture::from_bytes(&png)
 }
 
 // 셸이 준 32비트 비트맵. 알파가 없으면 불투명이고, 있으면 미리 곱해져 있어 되돌린다.
@@ -1022,8 +1085,21 @@ impl WinDesktop {
         }
     }
 
-    fn wants_auto_arrange(st: &WinState, list: HWND) -> bool {
-        st.turned_off_auto_arrange || style_of(list) & LVS_AUTOARRANGE != 0
+    // 사용자가 자동 정렬을 켜 두었는가. 우리 기록이나 창 스타일만 보면, 기록을 잃은 뒤에는
+    // 켜 둔 것을 모르고 아이콘을 흩어진 채 둔다. 탐색기 폴더 설정을 함께 본다.
+    fn wants_auto_arrange(st: &mut WinState, list: HWND) -> bool {
+        st.turned_off_auto_arrange || style_of(list) & LVS_AUTOARRANGE != 0 || Self::explorer_arranges(st)
+    }
+
+    fn explorer_arranges(st: &mut WinState) -> bool {
+        if let Some((at, answer)) = st.arrange_probe {
+            if at.elapsed() < Duration::from_secs(2) {
+                return answer.unwrap_or(false);
+            }
+        }
+        let answer = explorer_auto_arrange();
+        st.arrange_probe = Some((Instant::now(), answer));
+        answer.unwrap_or(false)
     }
 
     // 예전 판이 넓혀 둔 목록 창만 제자리로 돌려놓는다. 좁히기만 하고, 넓히지는 않는다.
@@ -1057,10 +1133,14 @@ impl WinDesktop {
     fn restore_arrange(&self) {
         self.normalize_list();
         let mut st = self.lock();
+        let Some(list) = find_list() else { return };
+        // 기록을 잃었어도 탐색기가 자동 정렬을 켜 둔 채인데 창 스타일만 꺼져 있으면 되돌려 준다.
+        if !st.turned_off_auto_arrange && style_of(list) & LVS_AUTOARRANGE == 0 && Self::explorer_arranges(&mut st) {
+            st.turned_off_auto_arrange = true;
+        }
         if !st.turned_off_auto_arrange && !st.turned_off_snap_to_grid {
             return;
         }
-        let Some(list) = find_list() else { return };
         // 예전 판이 꺼 둔 격자에 맞춤을 한 번만 되돌린다.
         if st.turned_off_snap_to_grid {
             unsafe {
@@ -1079,6 +1159,8 @@ impl WinDesktop {
             let style = style_of(list);
             if style & LVS_AUTOARRANGE == 0 {
                 unsafe { SetWindowLongPtrW(list, GWL_STYLE, (style | LVS_AUTOARRANGE) as isize) };
+                // 스타일만 켜면 다음 변화 때까지 흩어진 채 있다. 지금 한 번 정렬시킨다. (LVM_ARRANGE, LVA_DEFAULT)
+                unsafe { SendMessageTimeoutW(list, 0x1016, WPARAM(0), LPARAM(0), SMTO_NORMAL, 800, None) };
             }
             // 정말 켜졌는지 확인한 뒤에만 기록을 지운다.
             if style_of(list) & LVS_AUTOARRANGE != 0 {
@@ -1604,6 +1686,13 @@ impl Desktop for WinDesktop {
         shell_thumbnail(path, 64)
     }
 
+    fn content_preview(&self, path: &str, size: u32) -> Option<Picture> {
+        if path.to_lowercase().ends_with(".pdf") {
+            return pdf_first_page(path, size);
+        }
+        None
+    }
+
     // 프로그램이나 아이콘 파일에서 그림을 바로 꺼낸다. 다시 설치해 바뀐 그림도 늘 지금 것이다.
     fn icon_of_file(&self, file: &str, index: i32) -> Option<Picture> {
         if file.is_empty() {
@@ -1826,7 +1915,7 @@ impl Desktop for WinDesktop {
             let area = desktop_area();
             let mut st = self.lock();
             // 자동 정렬을 켜 둔 사람에게는 박스를 비켜 가며 우리가 정렬해 준다.
-            let arranging = Self::wants_auto_arrange(&st, session.list);
+            let arranging = Self::wants_auto_arrange(&mut st, session.list);
             let mut moves = if arranging {
                 deskgrid::pack(&visible, &walls, &area, &grid)
             } else {

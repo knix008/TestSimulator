@@ -124,6 +124,13 @@ impl TauriUi {
             self.hwnds.lock().unwrap().insert(spec.label.clone(), hwnd.0 as isize as u64);
             if spec.fence {
                 take_drops(&win, hwnd.0 as isize);
+                // 다른 곳을 누르면 박스는 다시 바탕화면 높이로 내려간다.
+                let n = hwnd.0 as isize;
+                win.on_window_event(move |event| {
+                    if let tauri::WindowEvent::Focused(false) = event {
+                        win32::to_desk_level(n);
+                    }
+                });
             }
         }
         self.place(&win, spec.bounds);
@@ -343,6 +350,10 @@ impl Ui for TauriUi {
                 let known = self.hwnds.lock().unwrap().get(label).copied();
                 if let Some(hwnd) = known {
                     win32::show_no_activate(hwnd as isize);
+                    // 보이기만 하는 박스는 다른 프로그램 창 위로 올라오지 않는다.
+                    if label.starts_with("fence-") {
+                        win32::to_desk_level(hwnd as isize);
+                    }
                     let _ = win.set_skip_taskbar(true);
                     return;
                 }
@@ -666,6 +677,24 @@ pub mod win32 {
     pub fn show_no_activate(n: isize) {
         unsafe {
             let _ = ShowWindow(hwnd(n), SW_SHOWNOACTIVATE);
+        }
+    }
+
+    // 박스를 바탕화면 바로 위, 다른 프로그램 창들 아래로 내린다. 고를 때만 앞으로 나온다.
+    // HWND_BOTTOM 으로 보내면 바탕화면(Progman) 밑으로 들어가 보이지 않는다. 바탕화면 바로 앞 창의 뒤에 둔다.
+    pub fn to_desk_level(n: isize) {
+        use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindow, GW_HWNDPREV, SWP_NOMOVE, SWP_NOSIZE};
+        unsafe {
+            let me = hwnd(n);
+            let desk = GetShellWindow();
+            if desk.0.is_null() {
+                return;
+            }
+            let Ok(above) = GetWindow(desk, GW_HWNDPREV) else { return };
+            if above == me {
+                return;
+            }
+            let _ = SetWindowPos(me, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     }
 

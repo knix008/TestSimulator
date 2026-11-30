@@ -1196,6 +1196,10 @@ impl Host {
     // 손을 뗀 곳이 박스 안이다. 휴지통이면 버리고, 다른 박스의 빈 자리면 그 박스로 옮긴다.
     fn land_on_box(&mut self, path: &str) -> bool {
         let Some(at) = self.cursor_dip() else { return false };
+        // 박스 자리라도 다른 프로그램 창이 그 위를 덮고 있으면 그 프로그램에 놓은 것이다.
+        if self.over_foreign(at.x, at.y) {
+            return false;
+        }
         let Some(landed) = self.hit(at.x, at.y) else { return false };
         let into = self.receiver_at(&landed, at.x, at.y, path);
         let owner = self.owner_of(path);

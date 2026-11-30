@@ -8,6 +8,7 @@
 mod flows;
 mod menus;
 mod moves;
+mod previews;
 #[cfg(test)]
 pub(crate) mod testkit;
 #[cfg(test)]
@@ -102,6 +103,9 @@ pub struct Host {
     pub(crate) asking: bool,
     pub(crate) thumbs: HashMap<String, String>,
     pub(crate) drag_icons: HashMap<String, Picture>,
+    // 내용 미리보기를 그릴 차례를 기다리는 것 (열쇠, 파일). 느려서 하나씩 따로 그린다.
+    pub(crate) preview_queue: VecDeque<(String, String)>,
+    pub(crate) preview_busy: bool,
     pub(crate) link_info: HashMap<String, (f64, Option<Link>)>,
     pub(crate) labels: HashMap<String, String>,
     pub(crate) settled: HashMap<String, (f64, f64, f64, f64)>,
@@ -143,6 +147,8 @@ impl Host {
             asking: false,
             thumbs: HashMap::new(),
             drag_icons: HashMap::new(),
+            preview_queue: VecDeque::new(),
+            preview_busy: false,
             link_info: HashMap::new(),
             labels: HashMap::new(),
             settled: HashMap::new(),
@@ -454,7 +460,8 @@ impl Host {
         if let Some(url) = self.thumbs.get(&key) {
             return url.clone();
         }
-        let image = self.icon_of(path);
+        // PDF·전자책은 먼저 저장해 둔 미리보기를 쓰고, 없으면 종류 그림을 보이며 뒤에서 그린다.
+        let image = self.cached_preview(&key, path).or_else(|| self.icon_of(path));
         let url = match &image {
             Some(img) => {
                 self.drag_icons.insert(path.to_string(), img.clone());

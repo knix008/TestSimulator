@@ -96,6 +96,10 @@ pub trait Desktop: Send + Sync {
     fn thumbnail(&self, _path: &str) -> Option<Picture> {
         None
     }
+    // 셸이 미리보기를 못 줄 때 우리가 직접 그리는 내용 그림(PDF 첫 쪽). 느리니 따로 돌린다.
+    fn content_preview(&self, _path: &str, _size: u32) -> Option<Picture> {
+        None
+    }
     fn shortcut_link(&self, _path: &str) -> Option<Link> {
         None
     }

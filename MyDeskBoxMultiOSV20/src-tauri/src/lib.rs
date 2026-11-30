@@ -32,6 +32,7 @@ pub mod js;
 mod menu_win;
 pub mod paths;
 pub mod pathx;
+pub mod preview;
 #[cfg(windows)]
 pub mod reg;
 pub mod restore;
