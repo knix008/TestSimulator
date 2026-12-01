@@ -12,8 +12,9 @@ window (`app.withGlobalTauri`, used through `src/platform/tauriapi.js`). Everyth
 the development server, the web build (`dist/` = the sources copied), installers, samples, icons,
 guide pictures and the test runner — is the Rust project tool `xtask/` (`cargo xtask …`). The build
 scripts in the project root are thin wrappers over it: `build-win.cmd`, `build-web.cmd` / `build-web.sh`,
-`build-mac.sh`, `build-linux.sh` (`cargo xtask build <target>`) and `clean.cmd` / `clean.sh`
-(`cargo xtask clean`, `all` → `--all`). `.gitattributes` keeps `.sh` files LF and `.cmd` files CRLF.
+`build-mac.sh`, `build-linux.sh` (`cargo xtask build <target>`) and `clean.cmd` / `clean.sh`, which delete
+every build output themselves, Rust `target` folders included — also `xtask/target`, which
+`cargo xtask clean --all` cannot remove while running from it. `.gitattributes` keeps `.sh` files LF and `.cmd` files CRLF.
 
 ## The Rust core (`crates/`)
 

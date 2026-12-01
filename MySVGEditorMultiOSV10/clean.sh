@@ -1,11 +1,17 @@
 #!/usr/bin/env sh
-# Remove build output (dist, release, test-results, src-tauri/gen, root installers). "./clean.sh all" also removes the Rust target folders.
-# Needs Rust (cargo); installers also need the Tauri CLI (cargo install tauri-cli). No Node.js.
-set -e
-cd "$(dirname "$0")"
-if ! command -v cargo >/dev/null 2>&1; then
-  echo "cargo not found. Install Rust from https://rustup.rs and open a new terminal." >&2
-  exit 1
-fi
-if [ "${1:-}" = "all" ]; then exec cargo xtask clean --all; fi
-exec cargo xtask clean
+# Clean the project back to its sources: everything builds and test runs leave behind.
+#   dist, release, test-results, src-tauri/gen, the installers and web zip in this folder,
+#   the Rust build folders (src-tauri/target, xtask/target, crates/*/target) and public/svgcore.wasm.
+# The next build compiles everything again. Needs no Rust: it deletes the folders itself.
+cd "$(dirname "$0")" || exit 1
+fail=0
+for p in dist release test-results src-tauri/gen src-tauri/target xtask/target crates/svgcore/target \
+         crates/svgwasm/target node_modules public/svgcore.wasm \
+         MySVGEditor-*.exe MySVGEditor-*.msi MySVGEditor-*.dmg MySVGEditor-*.deb MySVGEditor-*.rpm \
+         MySVGEditor-*.AppImage MySVGEditor-*.zip; do
+  [ -e "$p" ] || continue
+  if rm -rf "$p" 2>/dev/null && [ ! -e "$p" ]; then echo "[clean] removed $p"
+  else echo "[clean] could not remove $p" >&2; fail=1; fi
+done
+[ "$fail" = 0 ] || { echo "Failed: some items could not be removed." >&2; exit 1; }
+echo "[clean] done."

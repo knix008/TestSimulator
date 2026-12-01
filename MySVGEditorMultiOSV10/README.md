@@ -41,20 +41,51 @@ cargo xtask icons          # assets/icon.svg → 모든 아이콘과 설치 프�
 cargo xtask wasm           # Rust 핵심(crates/svgcore) → public/svgcore.wasm (start·serve·web·test 가 바뀌었을 때만 알아서 만듭니다)
 cargo xtask web            # 웹 빌드 → dist/
 cargo xtask clean          # 빌드·테스트 결과물(dist, release, test-results, src-tauri/gen, 루트의 설치 파일) 삭제
-cargo xtask clean --all    # 위 + Rust 빌드 폴더(src-tauri/target, crates/*/target)
+cargo xtask clean --all    # 위 + Rust 빌드 폴더(src-tauri/target, crates/*/target) — xtask/target 은 남음; 전부는 clean.cmd / clean.sh
 ```
 
 ## 설치 파일
 
-프로젝트 루트의 빌드 스크립트 (아래 `cargo xtask` 명령을 부릅니다):
+### 빌드 스크립트
 
-| 대상 | Windows | macOS · Linux |
-| --- | --- | --- |
-| Windows 설치 파일 | `build-win.cmd` | — |
-| macOS `.dmg` | — | `./build-mac.sh` |
-| Linux `.deb`/`.rpm`/`.AppImage` | — | `./build-linux.sh` |
-| 웹 앱 zip | `build-web.cmd` | `./build-web.sh` |
-| 정리 | `clean.cmd` · `clean.cmd all` | `./clean.sh` · `./clean.sh all` |
+프로젝트 루트에 OS 별 빌드·정리 스크립트가 있습니다. 모두 아래의 `cargo xtask` 명령을 부르는 얇은 포장이고, 어느 폴더에서 실행해도 프로젝트 루트로 옮겨 가서 일합니다. 앞의 "처음 한 번" 준비(Rust, `wasm32-unknown-unknown`, Tauri CLI)가 필요합니다.
+
+| 스크립트 | OS | 만드는 것 | 같은 명령 |
+| --- | --- | --- | --- |
+| `build-win.cmd` | Windows | `MySVGEditor-Setup-<버전>.exe` | `cargo xtask build win` |
+| `build-mac.sh` | macOS | `.dmg` | `cargo xtask build mac` |
+| `build-linux.sh` | Linux | `.deb` · `.rpm` · `.AppImage` | `cargo xtask build linux` |
+| `build-web.cmd` / `build-web.sh` | Windows / macOS·Linux | `MySVGEditor-Web-<버전>.zip` | `cargo xtask build web` |
+| `clean.cmd` / `clean.sh` | Windows / macOS·Linux | 소스만 남기고 모두 삭제 (Rust 빌드 폴더 포함) | `cargo xtask clean --all` + `xtask/target` |
+
+Windows — 명령 프롬프트(cmd)에서는 이름만, PowerShell 에서는 앞에 `.\` 를 붙입니다 (탐색기에서 두 번 눌러도 됩니다):
+
+```bat
+build-win.cmd          :: 설치 파일
+build-web.cmd          :: 웹 앱 zip
+clean.cmd              :: 소스만 남기고 모두 삭제 (다음 빌드는 처음부터 다시 컴파일)
+```
+
+```powershell
+.\build-win.cmd
+.\clean.cmd
+```
+
+macOS · Linux — 처음 한 번 실행 권한이 없으면 `chmod +x *.sh`:
+
+```bash
+./build-mac.sh         # macOS: .dmg
+./build-linux.sh       # Linux: .deb / .rpm / .AppImage
+./build-web.sh         # 웹 앱 zip
+./clean.sh             # 소스만 남기고 모두 삭제
+```
+
+- 만든 파일은 `release/` 와 프로젝트 루트에 놓입니다.
+- `clean` 이 지우는 것: `dist/`, `release/`, `test-results/`, `src-tauri/gen/`, 루트의 설치 파일·웹 zip, Rust 빌드 폴더(`src-tauri/target`, `xtask/target`, `crates/*/target` — 수 GB), `public/svgcore.wasm`. 지우고 나면 프로젝트는 소스만 남아 수 MB 입니다. Rust 없이 스크립트가 직접 지우므로 `cargo xtask clean --all` 이 못 지우는 `xtask/target`(그 명령이 실행 중인 폴더)도 지웁니다. 앱이나 빌드가 실행 중이면 그 폴더는 못 지우고 실패로 알려 줍니다.
+- 실패하면 스크립트도 같은 종료 코드로 끝납니다 (`.cmd` 는 마지막 줄에 `Failed with exit code N.` 도 씁니다).
+- `.gitattributes` 가 `.sh` 는 LF, `.cmd` 는 CRLF 줄 끝으로 지켜 줍니다 (Windows 에서 받은 `.sh` 가 macOS·Linux 에서 깨지지 않도록).
+
+### cargo xtask 로 직접
 
 ```bash
 cargo xtask build win      # MySVGEditor-Setup-<버전>.exe
