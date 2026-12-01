@@ -2,7 +2,7 @@
 // the desktop runs natively). Quick runs (npm test -- --quick) take a fast subset.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SAMPLES, buildSample } from '../../src/sim/samples.js';
+import { SAMPLES, SAMPLE_GROUPS, SAMPLE_COLUMNS, buildSample } from '../../src/sim/samples.js';
 import { buildJob, outputsOf } from '../../src/sim/project.js';
 import { resultItems, displayOf, chartsOf } from '../../src/sim/results.js';
 import { solve } from './wasm-helper.mjs';
@@ -45,5 +45,12 @@ test('every example has its start page picture (scripts/build-sample-thumbs.mjs)
     const b = readFileSync(file);
     assert.equal(b.subarray(8, 12).toString('latin1'), 'WEBP', `${s.id}: a WebP picture`);
     assert.ok(b.length > 1000, `${s.id}: the picture is not blank`);
+  }
+});
+
+test('every example group fills whole rows of the start page (tiles of one size)', () => {
+  for (const g of SAMPLE_GROUPS) {
+    const n = SAMPLES.filter((s) => s.group === g.id).length;
+    assert.equal(n % SAMPLE_COLUMNS, 0, `${g.id}: ${n} examples, not a multiple of ${SAMPLE_COLUMNS} — add ${SAMPLE_COLUMNS - (n % SAMPLE_COLUMNS)}`);
   }
 });

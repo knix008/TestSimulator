@@ -4,7 +4,7 @@ import appIcon from '../../assets/icon-256.png';
 import { escapeHtml } from './dom.js';
 import { animationIcon, icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
-import { SAMPLE_GROUPS, SAMPLES } from '../sim/samples.js';
+import { SAMPLE_GROUPS, SAMPLES, SAMPLE_COLUMNS } from '../sim/samples.js';
 import { GROUPS, SYSTEMS, SYSTEM_IDS } from '../sim/catalog.js';
 import { ANIMATION_KINDS } from './background.js';
 import { baseName } from '../domain/paths.js';
@@ -84,9 +84,8 @@ export const sampleThumb = (id) => `samples/${encodeURIComponent(id)}.webp`;
 function samplesBody(L) {
   return `<div class="sample-groups">${SAMPLE_GROUPS.map((g) => {
     const items = SAMPLES.filter((s) => s.group === g.id);
-    const { cols, spans } = fullRows(items.length);
     return `<section class="sample-group"><h3>${icon(g.icon)}<span>${e(g[L])}</span><span class="sample-count">${items.length}</span></h3>
-      <div class="sample-tiles" style="--cols:${cols}">${items.map((s, i) => `<button type="button" class="start-tile sample-tile has-thumb" style="grid-column:span ${spans[i]}" data-start="sample" data-value="${e(s.id)}" title="${e(`${s[L][0]} — ${s[L][1]}`)}"><img class="sample-thumb" src="${sampleThumb(s.id)}" alt="" loading="lazy" decoding="async" draggable="false" />${icon(s.icon)}<b>${e(s[L][0])}</b><small>${e(s[L][1])}</small></button>`).join('')}</div></section>`;
+      <div class="sample-tiles" style="--cols:${SAMPLE_COLUMNS}">${items.map((s) => `<button type="button" class="start-tile sample-tile has-thumb" data-start="sample" data-value="${e(s.id)}" title="${e(`${s[L][0]} — ${s[L][1]}`)}"><img class="sample-thumb" src="${sampleThumb(s.id)}" alt="" loading="lazy" decoding="async" draggable="false" />${icon(s.icon)}<b>${e(s[L][0])}</b><small>${e(s[L][1])}</small></button>`).join('')}</div></section>`;
   }).join('')}</div>`;
 }
 

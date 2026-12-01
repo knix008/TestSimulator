@@ -19,6 +19,10 @@ function beam(p, { length = 200, size = 20, material = 'steel', name = 'Beam' } 
   return addBody(p, 'box', { name, params: { width: length, depth: size, height: size }, material, position: [length / 2, 0, 0] });
 }
 
+/** Examples a row on the start page, the same in every group (every tile one size); each group holds a
+ * multiple of it, so no row is left part empty (test/unit/samples.test.js checks). */
+export const SAMPLE_COLUMNS = 7;
+
 export const SAMPLES = [
   // ── structural
   sample('cantilever', 'structural', 'simStatic', ['외팔보 정적 해석', '끝단 하중을 받는 강철 보의 변위와 응력'], ['Cantilever static', 'Deflection and stress of a steel beam with a tip load'], (p) => {
@@ -708,6 +712,153 @@ export const SAMPLES = [
     Object.assign(s.settings, { inletVelocity: [20, 0, 0], maxSteps: 300, zmin: 'wall' });
     addBc(s, 'fixed', { faces: [face(b, [0, 0, 0], [0, 0, -1], 160)] });
     s.mesh.size = 0.003; s.mesh.order = 1;
+  }),
+  // ── more examples (each group fills whole rows of the start page)
+  sample('pipePressure', 'structural', 'shapePipe', ['두꺼운 관의 내압', '내압 50 MPa를 받는 두꺼운 관의 원주 응력(라메 해)'], ['Thick pipe under pressure', 'Hoop stress of a thick-walled pipe with 50 MPa inside (Lamé solution)'], (p) => {
+    const b = addBody(p, 'tube', { name: 'Pipe', params: { outer: 40, inner: 25, height: 40 } });
+    const s = addSystem(p, 'static');
+    addBc(s, 'fixed', { faces: [face(b, [0, 0, -20], [0, 0, -1], 3063)] });
+    addBc(s, 'pressure', { value: 50e6, faces: [face(b, [0, 0, 0], [0, 0, 0], 6283)] });
+    s.mesh.size = 0.003;
+  }),
+  sample('rotatingDisc', 'structural', 'shapeTube', ['회전 원판', '800 rad/s로 도는 강철 원판의 원심 응력'], ['Spinning disc', 'Centrifugal stress in a steel disc turning at 800 rad/s'], (p) => {
+    const b = addBody(p, 'tube', { name: 'Disc', params: { outer: 100, inner: 15, height: 10 } });
+    const s = addSystem(p, 'static');
+    addBc(s, 'fixed', { faces: [face(b, [0, 0, 0], [0, 0, 0], 942)] });
+    addBc(s, 'rotation', { axis: [0, 0, 1], origin: [0, 0, 0], omega: 800, bodies: [b.id] });
+    s.mesh.size = 0.008;
+  }),
+  sample('gravitySag', 'structural', 'simStatic', ['자중 처짐', '양 끝이 고정된 알루미늄 보가 제 무게로 처짐'], ['Sag under its own weight', 'An aluminium beam fixed at both ends sagging under gravity'], (p) => {
+    const b = addBody(p, 'box', { name: 'Beam', params: { width: 600, depth: 20, height: 10 }, material: 'aluminum' });
+    const s = addSystem(p, 'static');
+    addBc(s, 'fixed', { faces: [face(b, [-300, 0, 0], [-1, 0, 0], 200), face(b, [300, 0, 0], [1, 0, 0], 200)] });
+    addBc(s, 'gravity', { vector: [0, 0, -9.80665] });
+    s.mesh.size = 0.005;
+  }),
+  sample('springCompression', 'structural', 'shapeCoil', ['코일 스프링 압축', '두 끝판 사이의 나선 스프링을 20 N으로 누름: 스프링 상수 k = G d⁴ / 8 D³ n'], ['Coil spring in compression', 'A helical spring between two end plates pushed with 20 N: its rate k = G d⁴ / 8 D³ n'], (p) => {
+    // The wire's ends sit in the plates (the plates come first, so they own the overlap).
+    const bottom = addBody(p, 'box', { name: 'Bottom plate', params: { width: 40, depth: 40, height: 4 }, position: [0, 0, -22] });
+    const top = addBody(p, 'box', { name: 'Top plate', params: { width: 40, depth: 40, height: 4 }, position: [0, 0, 22] });
+    addBody(p, 'spring', { name: 'Spring', params: { radius: 15, wire: 4, pitch: 10, turns: 4 } });
+    const s = addSystem(p, 'static');
+    addBc(s, 'fixed', { faces: [face(bottom, [0, 0, -24], [0, 0, -1], 1600)] });
+    addBc(s, 'force', { vector: [0, 0, -20], faces: [face(top, [0, 0, 24], [0, 0, 1], 1600)] });
+    s.mesh.size = 0.002;
+  }),
+  sample('iBeamCantilever', 'structural', 'shapeIBeam', ['I형강 외팔보', '끝단 하중을 받는 I형강의 굽힘 처짐과 플랜지 응력'], ['I-beam cantilever', 'Bending deflection and flange stress of an I-beam with a tip load'], (p) => {
+    const b = addBody(p, 'iBeam', { name: 'I-beam', params: { height: 100, flange: 60, web: 6, flangeThickness: 8, length: 600 } });
+    const s = addSystem(p, 'static');
+    addBc(s, 'fixed', { faces: [face(b, [-300, 0, 0], [-1, 0, 0], 1464)] });
+    addBc(s, 'force', { vector: [0, 0, -5000], faces: [face(b, [300, 0, 0], [1, 0, 0], 1464)] });
+    s.mesh.size = 0.006;
+  }),
+  sample('tuningFork', 'dynamics', 'simModal', ['소리굽쇠', '손잡이를 잡은 강철 소리굽쇠의 고유진동수와 모드'], ['Tuning fork', 'Natural frequencies and modes of a steel fork held by its stem'], (p) => {
+    const base = addBody(p, 'box', { name: 'Fork', params: { width: 26, depth: 6, height: 8 }, position: [0, 0, -4] });
+    const parts = [
+      addBody(p, 'box', { name: 'Tine A', params: { width: 6, depth: 6, height: 80 }, position: [-10, 0, 40] }),
+      addBody(p, 'box', { name: 'Tine B', params: { width: 6, depth: 6, height: 80 }, position: [10, 0, 40] }),
+      addBody(p, 'cylinder', { name: 'Stem', params: { radius: 3, height: 40 }, position: [0, 0, -28] }),
+    ];
+    base.ops = parts.map((b) => ({ op: 'union', tool: b.id }));
+    for (const b of parts) b.tool = true;
+    const s = addSystem(p, 'modal');
+    s.settings.modes = 6;
+    addBc(s, 'fixed', { faces: [face(base, [0, 0, -48], [0, 0, -1], 28.3)] });
+    s.mesh.size = 0.003;
+  }),
+  sample('brakeDisc', 'thermal', 'simThermalTransient', ['제동 디스크 가열', '제동 마찰열을 받는 주철 디스크의 10초 동안 온도'], ['Brake disc heating', 'Temperature of a cast-iron disc taking braking heat for 10 s'], (p) => {
+    const b = addBody(p, 'tube', { name: 'Disc', params: { outer: 140, inner: 60, height: 12 }, material: 'castIron' });
+    const s = addSystem(p, 'thermalTransient');
+    Object.assign(s.settings, { endTime: 10, steps: 20, initialTemperature: 30 });
+    addBc(s, 'heatFlux', { value: 300000, faces: [face(b, [0, 0, 6], [0, 0, 1], 50265), face(b, [0, 0, -6], [0, 0, -1], 50265)] });
+    addBc(s, 'convection', { h: 60, ambient: 30, faces: [face(b, [0, 0, 0], [0, 0, 0], 10556)] });
+    s.mesh.size = 0.008;
+  }),
+  sample('cylinderCooling', 'thermal', 'simThermalTransient', ['원기둥 냉각', '500 °C 강철 봉이 공기 중에서 식는 과정'], ['Cooling a hot cylinder', 'A 500 °C steel bar cooling in air'], (p) => {
+    const b = addBody(p, 'cylinder', { name: 'Bar', params: { radius: 20, height: 80 }, material: 'steel' });
+    const s = addSystem(p, 'thermalTransient');
+    Object.assign(s.settings, { endTime: 1800, steps: 30, initialTemperature: 500 });
+    addBc(s, 'convection', { h: 25, ambient: 20, faces: [face(b, [0, 0, 0], [0, 0, 0], 10053), face(b, [0, 0, 40], [0, 0, 1], 1257), face(b, [0, 0, -40], [0, 0, -1], 1257)] });
+    s.mesh.size = 0.006;
+  }),
+  sample('heatSpreader', 'thermal', 'meshHex', ['열 확산판(육면체 메쉬)', '5 W 칩의 열을 구리 판이 퍼뜨림: 육면체 메쉬와 인플레이션 층'], ['Heat spreader (hex mesh)', 'A copper plate spreading 5 W from a chip: hexahedral mesh with inflation layers'], (p) => {
+    const plate = addBody(p, 'box', { name: 'Spreader', params: { width: 60, depth: 60, height: 3 }, material: 'copper' });
+    const chip = addBody(p, 'box', { name: 'Chip', params: { width: 10, depth: 10, height: 2 }, material: 'silicon', position: [0, 0, 2.5] });
+    const s = addSystem(p, 'thermal');
+    addBc(s, 'heatPower', { value: 5, bodies: [chip.id] });
+    addBc(s, 'convection', { h: 400, ambient: 25, faces: [face(plate, [0, 0, -1.5], [0, 0, -1], 3600)] });
+    Object.assign(s.mesh, { size: 0.0025, method: 'hex', inflationLayers: 2, inflationFirst: 0.0005, inflationGrowth: 1.5 });
+  }),
+  sample('pipeInWall', 'thermal', 'shapePipe', ['벽 속 온수관', '콘크리트 벽에 묻힌 80 °C 강관 주위의 온도'], ['Hot pipe in a wall', 'Temperature around an 80 °C steel pipe set in a concrete wall'], (p) => {
+    const hole = addBody(p, 'cylinder', { name: 'Bore', params: { radius: 30, height: 100 } });
+    const wall = addBody(p, 'box', { name: 'Wall', params: { width: 200, depth: 200, height: 100 }, material: 'concrete' });
+    wall.ops = [{ op: 'subtract', tool: hole.id }];
+    hole.tool = true;
+    const pipe = addBody(p, 'tube', { name: 'Pipe', params: { outer: 30, inner: 25, height: 100 }, material: 'steel' });
+    const s = addSystem(p, 'thermal');
+    addBc(s, 'temperature', { value: 80, faces: [face(pipe, [0, 0, 0], [0, 0, 0], 15708)] });
+    addBc(s, 'convection', { h: 8, ambient: 5, faces: [face(wall, [0, 100, 0], [0, 1, 0], 20000)] });
+    s.mesh.size = 0.01;
+  }),
+  sample('supersonicCone', 'fluid', 'simCompressible', ['마하 2.5의 원뿔', '초음속 원뿔 앞의 원뿔 충격파와 표면 압력'], ['Cone at Mach 2.5', 'The conical shock ahead of a supersonic cone and its surface pressure'], (p) => {
+    addBody(p, 'cone', { name: 'Cone', params: { r1: 12, r2: 0, height: 40 }, position: [0, 0, 0], rotation: [0, -90, 0] });
+    const s = addSystem(p, 'compressible');
+    Object.assign(s.settings, { flowType: 'external', mach: 2.5, pressure: 101325, temperature: 20, cellSize: 0.0025, maxCells: 60000, maxSteps: 600 });
+    s.enclosure.padding = 0.025;
+    s.mesh.size = 0.004;
+  }),
+  sample('shortedTurn', 'electromagnetic', 'simMagneticHarmonic', ['단락 링이 있는 적층 철심', '50 Hz 코일과 적층 철심, 구리 단락 링의 와전류 손실과 인덕턴스'], ['Laminated core with a shorted turn', 'A 50 Hz coil on a laminated core: eddy loss in a copper shorted ring, inductance'], (p) => {
+    const core = addBody(p, 'box', { name: 'Core', params: { width: 80, depth: 20, height: 20 }, material: 'steel', position: [0, 0, 30] });
+    const parts = [
+      addBody(p, 'box', { name: 'Left leg', params: { width: 20, depth: 20, height: 40 }, position: [-30, 0, 0] }),
+      addBody(p, 'box', { name: 'Bottom yoke', params: { width: 80, depth: 20, height: 20 }, position: [0, 0, -30] }),
+      addBody(p, 'box', { name: 'Right leg', params: { width: 20, depth: 20, height: 40 }, position: [30, 0, 0] }),
+    ];
+    core.ops = parts.map((b) => ({ op: 'union', tool: b.id }));
+    for (const b of parts) b.tool = true;
+    const coil = addBody(p, 'coil', { name: 'Coil', params: { outer: 21, inner: 15, height: 30 }, material: 'copper', position: [-30, 0, 0] });
+    const ring = addBody(p, 'coil', { name: 'Shorted ring', params: { outer: 21, inner: 16, height: 8 }, material: 'copper', position: [30, 0, 0] });
+    const s = addSystem(p, 'magneticHarmonic');
+    Object.assign(s.settings, { frequency: 50, nonlinear: false });
+    s.enclosure.padding = 0.025;
+    addBc(s, 'coil', { current: 2, turns: 200, kind: 'loop', axis: [0, 0, 1], bodies: [coil.id] });
+    addBc(s, 'lamination', { bodies: [core.id] });
+    s.mesh.size = 0.006; s.mesh.order = 1;
+    void ring;
+  }),
+  sample('organPipe', 'acoustic', 'simAcoustic', ['한쪽이 열린 관', '한 끝이 열린 관의 1/4 파장 공명 (f = (2n−1)·c/4L)'], ['Pipe open at one end', 'Quarter-wave resonances of a pipe open at one end (f = (2n−1)·c/4L)'], (p) => {
+    const b = addBody(p, 'box', { name: 'Air column', params: { width: 500, depth: 30, height: 30 }, material: 'air' });
+    const s = addSystem(p, 'acousticModal');
+    s.settings.modes = 4;
+    addBc(s, 'acPressure', { value: 0, faces: [face(b, [250, 0, 0], [1, 0, 0], 900)] });
+    s.mesh.size = 0.015;
+  }),
+  sample('hornResponse', 'acoustic', 'simAcousticHarmonic', ['나팔(혼)의 응답', '좁은 목에서 넓은 입으로 퍼지는 원뿔 혼의 주파수 응답'], ['Horn response', 'Frequency response of a conical horn from a narrow throat to a wide mouth'], (p) => {
+    const b = addBody(p, 'cone', { name: 'Horn air', params: { r1: 60, r2: 15, height: 200 }, material: 'air' });
+    const s = addSystem(p, 'acousticHarmonic');
+    Object.assign(s.settings, { fmin: 100, fmax: 2000, points: 30 });
+    addBc(s, 'acVelocity', { value: 1e-3, faces: [face(b, [0, 0, 100], [0, 0, 1], 707)] });
+    addBc(s, 'absorbing', { impedance: 420, faces: [face(b, [0, 0, -100], [0, 0, -1], 11310)] });
+    s.probes = [{ id: 'p1', name: 'Mouth', point: [0, 0, -95] }];
+    s.mesh.size = 0.01; s.mesh.order = 1;
+  }),
+  sample('bottleResonator', 'acoustic', 'profileRevolve', ['병 공명(헬름홀츠)', '병 속 공기의 헬름홀츠 공명과 높은 모드'], ['Bottle resonance (Helmholtz)', 'The Helmholtz resonance and higher modes of the air in a bottle'], (p) => {
+    const b = addBody(p, 'profileRevolve', { name: 'Bottle air', material: 'air' });
+    b.profile = [[0, 0], [40, 0], [40, 100], [10, 130], [10, 160], [0, 160]];
+    const s = addSystem(p, 'acousticModal');
+    s.settings.modes = 4;
+    addBc(s, 'acPressure', { value: 0, faces: [face(b, [0, 0, 160], [0, 0, 1], 314)] });
+    s.mesh.size = 0.008;
+  }),
+  sample('sideBranch', 'acoustic', 'shapePipe', ['곁가지 공명기', '덕트에 붙은 1/4 파장 곁가지가 특정 주파수를 걸러냄'], ['Side-branch resonator', 'A quarter-wave side branch on a duct filtering out one frequency'], (p) => {
+    const duct = addBody(p, 'box', { name: 'Duct', params: { width: 400, depth: 30, height: 30 }, material: 'air' });
+    addBody(p, 'box', { name: 'Branch', params: { width: 30, depth: 30, height: 135 }, material: 'air', position: [0, 0, 82.5] });
+    const s = addSystem(p, 'acousticHarmonic');
+    Object.assign(s.settings, { fmin: 200, fmax: 1200, points: 41 });
+    addBc(s, 'acVelocity', { value: 1e-3, faces: [face(duct, [-200, 0, 0], [-1, 0, 0], 900)] });
+    addBc(s, 'absorbing', { impedance: 420, faces: [face(duct, [200, 0, 0], [1, 0, 0], 900)] });
+    s.probes = [{ id: 'p1', name: 'Outlet', point: [195, 0, 0] }];
+    s.mesh.size = 0.01; s.mesh.order = 1;
   }),
 ];
 

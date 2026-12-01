@@ -210,7 +210,12 @@ impl Model {
             let (b, s) = (&bodies[i], &solids[i]);
             let mut planes = [Vec::new(), Vec::new(), Vec::new()];
             if geom::axis_aligned(&b.shape) { geom::grid_planes(&b.shape, &mut planes); }
-            BodyMesh { solid: s, planes, size: b.mesh_size.filter(|v| *v > 0.0) }
+            // A thin curved body (a coil's wall thinner than an element and a half) gets elements of 0.6
+            // of its thickness: with one element across, the triangles of its two sides join
+            // across the wall and the surface comes out crumpled. Bodies of boxes need none (grid planes
+            // run through their faces).
+            let auto = if geom::boxes_only(&b.shape) { None } else { thin_size(s, h) };
+            BodyMesh { solid: s, planes, size: b.mesh_size.filter(|v| *v > 0.0).or(auto) }
         }).collect();
         // Contacts other than bonded: (job contact index, solid a, solid b) — numbered among the solids.
         let split: Vec<(usize, u32, u32)> = job.contacts.iter().enumerate().filter_map(|(i, c)| {
@@ -395,6 +400,21 @@ impl Model {
         }
         best.1
     }
+}
+
+/// The element size a thin curved body needs (see Model::build): 0.6 of its thickness (twice the deepest
+/// point inside, sampled), no smaller than a third of the element size; None when it is thick enough.
+fn thin_size(s: &Solid, h: f64) -> Option<f64> {
+    let (lo, hi) = s.bbox;
+    let n = 28;
+    let mut depth: f64 = 0.0;
+    for i in 0..n { for j in 0..n { for k in 0..n {
+        let p = [lo[0] + (hi[0] - lo[0]) * (i as f64 + 0.5) / n as f64, lo[1] + (hi[1] - lo[1]) * (j as f64 + 0.5) / n as f64, lo[2] + (hi[2] - lo[2]) * (k as f64 + 0.5) / n as f64];
+        depth = depth.max(-s.sdf(p));
+    } } }
+    let thickness = 2.0 * depth;
+    if thickness <= 0.0 || thickness >= 1.5 * h { return None; }
+    Some((0.6 * thickness).max(h / 3.0))
 }
 
 /// Analyses that assemble hexahedra and wedges (the structural and thermal ones); the others keep the

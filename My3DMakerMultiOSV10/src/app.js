@@ -1391,7 +1391,12 @@ function updateTabStrips() {
   }
 }
 
+// The welcome popup belongs to the start page: it closes as soon as the start page goes (an example or a
+// file opened, a tab chosen, a new project).
+let welcomeOpen = false;
+
 function renderAll() {
+  if (welcomeOpen && !state.showStart) { welcomeOpen = false; popups.close('welcome'); }
   root.classList.toggle('no-status', !state.settings.showStatusBar);
   root.classList.toggle('no-left', !state.settings.showLeftPanel);
   root.classList.toggle('no-right', !state.settings.showRightPanel);
@@ -2036,7 +2041,9 @@ async function start() {
   setInterval(() => { if (state.settings.statusClock) renderStatus(); }, 30000);
   if (desktop) await appWindow.show();
   if (state.settings.showWelcome && state.showStart && !new URLSearchParams(location.search).has('nowelcome') && !globalThis.__MY3DMAKER_NO_WELCOME) {
+    welcomeOpen = true;
     const r = await popups.open('welcome', {});
+    welcomeOpen = false;
     if (r?.choice === 'tutorial') openDocWindow('tutorial');
     else if (r?.choice === 'sample') openSample('cantilever');
   }

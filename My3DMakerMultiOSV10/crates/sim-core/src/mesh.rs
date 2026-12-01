@@ -1086,6 +1086,11 @@ fn group_faces(mesh: &mut Mesh, bodies: &[BodyMesh], air: u32, feature_angle: f6
     // Small faces (snapping leftovers along curved edges) merge into the neighbour they share most edge with.
     let mut side_area: HashMap<(u32, u32), f64> = HashMap::new();
     for ti in 0..nt { *side_area.entry((mesh.tri_region[ti], mesh.tri_other[ti])).or_default() += info[ti].1; }
+    // A face that is the only one on its geometric patch (a spring's end disc, a small cap) is real geometry,
+    // not a leftover: it stays, however small.
+    let mut per_patch: HashMap<u32, usize> = HashMap::new();
+    for f in &faces { let p = patch[f[0] as usize]; if p != crate::geom::NO_PATCH { *per_patch.entry(p).or_default() += 1; } }
+    let own_patch = |f: &[u32]| { let p = patch[f[0] as usize]; p != crate::geom::NO_PATCH && per_patch.get(&p) == Some(&1) && f.iter().all(|&t| patch[t as usize] == p) };
     for _ in 0..3 {
         let areas: Vec<f64> = faces.iter().map(|f| f.iter().map(|&t| info[t as usize].1).sum()).collect();
         let mut changed = false;
@@ -1094,7 +1099,7 @@ fn group_faces(mesh: &mut Mesh, bodies: &[BodyMesh], air: u32, feature_angle: f6
             let t0 = faces[fi][0] as usize;
             let side = (mesh.tri_region[t0], mesh.tri_other[t0]);
             let total = side_area[&side];
-            let small = areas[fi] <= 0.004 * total || faces[fi].len() <= 6;
+            let small = (areas[fi] <= 0.004 * total || faces[fi].len() <= 6) && !own_patch(&faces[fi]);
             let mut shared: HashMap<u32, f64> = HashMap::new();
             let mut perimeter = 0.0;
             for &ti in &faces[fi] {

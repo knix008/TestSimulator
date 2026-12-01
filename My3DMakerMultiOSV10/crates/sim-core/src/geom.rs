@@ -322,7 +322,8 @@ fn patch_of(c: &Compiled, p: V3) -> (f64, u32) {
             let (a, b, z) = (rr - ro, ri - rr, q[2].abs() - h);
             (d, leaf(if a >= b && a >= z { 0 } else if b >= z { 1 } else { 2 + u32::from(q[2] > 0.0) }))
         }
-        Prim::Sphere(_) | Prim::Torus(_, _) | Prim::Helix(..) => (d, leaf(0)),
+        Prim::Sphere(_) | Prim::Torus(_, _) => (d, leaf(0)),
+        Prim::Helix(r, a, pitch, turns) => (d, leaf(helix_patch(q, *r, *a, *pitch, *turns))),
         Prim::Cone(r1, r2, h) => {
             let rr = (q[0] * q[0] + q[1] * q[1]).sqrt();
             // Distance to the slanted side line in the (r, z) half plane.
@@ -430,7 +431,8 @@ pub fn helix_at(t: f64, r: f64, pitch: f64, turns: f64) -> V3 { [r * t.cos(), r 
 
 /// Distance to a helical wire (round, with flat ends): the nearest centre-line point by Newton steps from
 /// the turns around the point's angle, minus the wire radius.
-fn sd_helix(p: V3, r: f64, a: f64, pitch: f64, turns: f64) -> f64 {
+/// The helix parameter of the centre-line point nearest to p.
+fn helix_nearest(p: V3, r: f64, pitch: f64, turns: f64) -> f64 {
     let tau = 2.0 * std::f64::consts::PI;
     let tmax = tau * turns;
     let phi = p[1].atan2(p[0]).rem_euclid(tau);
@@ -451,6 +453,30 @@ fn sd_helix(p: V3, r: f64, a: f64, pitch: f64, turns: f64) -> f64 {
         let dd = norm(sub(helix_at(t, r, pitch, turns), p));
         if dd < best.0 { best = (dd, t); }
     }
+    best.1
+}
+
+/// The surface patch of a helix at p: 0 the wire, 1 its start disc, 2 its end disc.
+fn helix_patch(p: V3, r: f64, a: f64, pitch: f64, turns: f64) -> u32 {
+    let tau = 2.0 * std::f64::consts::PI;
+    let tmax = tau * turns;
+    let t = helix_nearest(p, r, pitch, turns);
+    let start = t <= 1e-12;
+    if !start && t < tmax - 1e-12 { return 0; }
+    let c = helix_at(t, r, pitch, turns);
+    let d1 = normalize([-r * t.sin(), r * t.cos(), pitch / tau]);
+    let along = dot(sub(p, c), d1) * if start { -1.0 } else { 1.0 };
+    let radial = norm(sub(sub(p, c), scale(d1, dot(sub(p, c), d1))));
+    // On the disc when the end plane is nearer than the wire's round side (a little inside the plane too:
+    // the centroids of the mesh triangles there).
+    if along > -0.2 * a && along >= radial - a { if start { 1 } else { 2 } } else { 0 }
+}
+
+fn sd_helix(p: V3, r: f64, a: f64, pitch: f64, turns: f64) -> f64 {
+    let tau = 2.0 * std::f64::consts::PI;
+    let tmax = tau * turns;
+    let t = helix_nearest(p, r, pitch, turns);
+    let best = (norm(sub(helix_at(t, r, pitch, turns), p)), t);
     // Flat ends: beyond an end of the wire, the distance to its end disc.
     let t = best.1;
     if t <= 1e-12 || t >= tmax - 1e-12 {
@@ -546,6 +572,16 @@ pub fn axis_aligned(node: &Node) -> bool {
     match &node.shape {
         Shape::Union { children } | Shape::Subtract { children } | Shape::Intersect { children } => children.iter().all(axis_aligned),
         _ => true,
+    }
+}
+
+/// Whether a body is made of boxes only, on the grid axes (its faces all lie on grid planes).
+pub fn boxes_only(node: &Node) -> bool {
+    if !axis_aligned(node) { return false; }
+    match &node.shape {
+        Shape::Union { children } | Shape::Subtract { children } | Shape::Intersect { children } => children.iter().all(boxes_only),
+        Shape::Box { .. } => true,
+        _ => false,
     }
 }
 
@@ -799,5 +835,16 @@ mod tests {
         let sq = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
         assert!((sd_polygon(&sq, [1.0, 1.0]) + 1.0).abs() < 1e-12);
         assert!((sd_polygon(&sq, [3.0, 1.0]) - 1.0).abs() < 1e-12);
+    }
+}
+
+#[cfg(test)]
+mod helix_patch_tests {
+    #[test]
+    fn a_springs_end_discs_are_patches_of_their_own() {
+        let n: crate::geom::Node = serde_json::from_str(r#"{"type":"helix","radius":15,"wire":4,"pitch":10,"turns":4}"#).unwrap();
+        let s = crate::geom::Solid::new(&n).unwrap();
+        let (start, end, wire) = (s.patch([16.0, 0.0, -20.0]), s.patch([16.0, 0.0, 20.0]), s.patch([17.0, 0.0, 0.0]));
+        assert!(start != end && start != wire && end != wire, "{start} {end} {wire}");
     }
 }
