@@ -545,6 +545,23 @@ fn checks() -> Vec<Check<Gui>> {
             g.app("app.updateSettings({ leftOpen: true, rightOpen: true, bottomOpen: false }); return true;")?;
             Ok(())
         }},
+        Check { name: "panels: a folded side panel shows its unfold button on screen, and it unfolds the panel", run: |g| {
+            for side in ["left", "right"] {
+                g.app(&format!("app.updateSettings({{ {side}Open: false }}); return true;"))?;
+                wait(150);
+                g.shot(&format!("14-{side}-folded"))?;
+                let b = g.eval(&format!("const b = document.querySelector('[data-panel-expand=\"{side}\"]'); if (!b) return null; const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return {{ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, hit: Boolean(hit && b.contains(hit)) }};"))?;
+                expect(!b.is_null() && b.n("w") >= 16.0 && b.n("h") >= 16.0 && b.t("inView") && b.t("hit"), || format!("{side}: unfold button {b}"))?;
+                g.click_at((b.n("x"), b.n("y")))?;
+                wait(150);
+                expect(g.eval(&format!("return window.__mysvgeditor.settings().{side}Open;"))? == json!(true), || format!("{side}: the button did not unfold the panel"))?;
+            }
+            Ok(())
+        }},
+        Check { name: "layout: the snap button sits right of the rulers button on the toolbar", run: |g| {
+            let r = g.eval("const x = (id) => document.querySelector('#toolbar [data-command=\"' + id + '\"]')?.getBoundingClientRect().left ?? -1; return { grid: x('toggleGrid'), guides: x('toggleGuides'), rulers: x('toggleRulers'), snap: x('toggleSnap'), menu: x('snapMenu') };")?;
+            expect(r.n("grid") < r.n("guides") && r.n("guides") < r.n("rulers") && r.n("rulers") < r.n("snap") && r.n("snap") < r.n("menu"), || format!("order {r}"))
+        }},
         Check { name: "print: the print window has a printer choice, page setup and a page preview that follows the paper", run: |g| {
             g.app("app.run('print'); return true;")?;
             g.page.wait_for("document.querySelector('.print-dialog .pw-sheet iframe')", 8000)?;

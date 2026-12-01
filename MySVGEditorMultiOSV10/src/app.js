@@ -736,11 +736,14 @@ function dragSideSplit(event, split) {
   globalThis.addEventListener('pointerup', up);
 }
 
-/** The side panels' title bars: icon, name and the fold button at the right. */
+/**
+ * The side panels' title bars: icon, name and the fold button at the right. The unfold button is
+ * there too: folded, the left panel's title bar is just that button, at the top of its strip.
+ */
 function renderSideTitles() {
   for (const [side, glyph] of [['left', 'toolsPanel'], ['right', 'colorPanel']]) {
     const bar = root.querySelector(`[data-side-title="${side}"]`);
-    if (bar) bar.innerHTML = `${icon(glyph)}<span class="side-title-name">${escapeHtml(t(`panel.${side}Title`))}</span>${foldButton(side, true)}`;
+    if (bar) bar.innerHTML = `${icon(glyph)}<span class="side-title-name">${escapeHtml(t(`panel.${side}Title`))}</span>${foldButton(side, true)}${side === 'left' ? foldButton(side, false) : ''}`;
   }
 }
 
@@ -785,7 +788,7 @@ const TOOLBAR = [
   ['flipH', 'flipV', 'rotateCCW', 'rotateCW', 'alignMenu'],
   ['union', 'difference', 'intersection', 'toPath'],
   ['zoom', 'fitPage', 'splitView'],
-  ['toggleGrid', 'snapSplit', 'toggleGuides', 'toggleRulers'],
+  ['toggleGrid', 'toggleGuides', 'toggleRulers', 'snapSplit'],
 ];
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
 

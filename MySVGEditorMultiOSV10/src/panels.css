@@ -274,7 +274,13 @@ html.is-guide #app.guide-window { height: 100vh; min-width: 0; display: grid; gr
 .side-titlebar > .icon { width: 16px; height: 16px; flex: none; }
 .side-title-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-titlebar .panel-fold { flex: none; width: 26px; height: 26px; }
-#app.left-closed [data-side-title="left"], #app.right-closed [data-side-title="right"] { display: none; }
+#app.right-closed [data-side-title="right"] { display: none; }
+.side-titlebar .panel-fold[data-panel-expand] { display: none; }
+/* Folded, the left panel's title bar is only its unfold button, at the top of the strip. */
+#app.left-closed [data-side-title="left"] { justify-content: center; padding: 0; gap: 0; }
+#app.left-closed [data-side-title="left"] > :not([data-panel-expand]) { display: none; }
+#app.left-closed [data-side-title="left"] .panel-fold[data-panel-expand] { display: inline-flex; }
+#left-panel .panel-rail-thin [data-panel-expand] { display: none; }
 
 /* The tab bar of every panel. */
 .panel-header.panel-tabbar { display: flex; align-items: flex-end; gap: 4px; min-height: 0; height: 34px; padding: 0 4px 0 6px; background: var(--toolbar); border-bottom: 1px solid var(--border); font-weight: normal; letter-spacing: 0; }
