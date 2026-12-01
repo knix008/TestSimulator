@@ -206,16 +206,36 @@ impl Model {
         // Beams and shells are meshed as members; the solids by the solid mesher (its regions are then
         // renumbered to the job's bodies).
         let solid_ids: Vec<usize> = (0..bodies.len()).filter(|&i| !crate::members::is_member(&bodies[i].shape)).collect();
-        let bm: Vec<BodyMesh> = solid_ids.iter().map(|&i| {
+        // A thin curved body (a coil's wall thinner than an element and a half) gets elements of 0.6 of its
+        // thickness: with one element across, the triangles of its two sides join across the wall and the
+        // surface comes out crumpled. Bodies of boxes need none (grid planes run through their faces). The
+        // grid refines whole slabs across the domain, so the sizes grow until the mesh would be at most
+        // 2.5 times as large.
+        let autos: Vec<Option<f64>> = {
+            let base: Vec<Option<f64>> = solid_ids.iter().map(|&i| {
+                let b = &bodies[i];
+                if b.mesh_size.filter(|v| *v > 0.0).is_some() || geom::boxes_only(&b.shape) { None } else { thin_size(&solids[i], h) }
+            }).collect();
+            let ext: V3 = match enclosure { Some((a, c)) => [c[0] - a[0], c[1] - a[1], c[2] - a[2]], None => [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]] };
+            let growth = |f: f64| -> f64 {
+                (0..3).map(|k| {
+                    let n0 = (ext[k] / h).max(1.0);
+                    let extra: f64 = solid_ids.iter().zip(&base).filter_map(|(&i, a)| a.map(|sz| {
+                        let sz = (sz * f).min(h);
+                        (solids[i].bbox.1[k] - solids[i].bbox.0[k]) * (1.0 / sz - 1.0 / h)
+                    })).sum();
+                    (n0 + extra) / n0
+                }).product()
+            };
+            let mut f = 1.0;
+            while growth(f) > 2.5 && f < 3.0 { f *= 1.1; }
+            base.iter().map(|a| a.map(|sz| sz * f).filter(|sz| *sz < h)).collect()
+        };
+        let bm: Vec<BodyMesh> = solid_ids.iter().enumerate().map(|(si, &i)| {
             let (b, s) = (&bodies[i], &solids[i]);
             let mut planes = [Vec::new(), Vec::new(), Vec::new()];
             if geom::axis_aligned(&b.shape) { geom::grid_planes(&b.shape, &mut planes); }
-            // A thin curved body (a coil's wall thinner than an element and a half) gets elements of 0.6
-            // of its thickness: with one element across, the triangles of its two sides join
-            // across the wall and the surface comes out crumpled. Bodies of boxes need none (grid planes
-            // run through their faces).
-            let auto = if geom::boxes_only(&b.shape) { None } else { thin_size(s, h) };
-            BodyMesh { solid: s, planes, size: b.mesh_size.filter(|v| *v > 0.0).or(auto) }
+            BodyMesh { solid: s, planes, size: b.mesh_size.filter(|v| *v > 0.0).or(autos[si]) }
         }).collect();
         // Contacts other than bonded: (job contact index, solid a, solid b) — numbered among the solids.
         let split: Vec<(usize, u32, u32)> = job.contacts.iter().enumerate().filter_map(|(i, c)| {

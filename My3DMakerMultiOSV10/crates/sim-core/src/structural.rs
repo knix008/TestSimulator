@@ -11,6 +11,7 @@ use crate::sparse::{pcg, Csr};
 use crate::Ctx;
 use serde_json::{json, Value};
 
+#[derive(Clone)]
 pub struct Assembly {
     pub k: Csr,
     pub m: Option<Csr>,
@@ -38,6 +39,7 @@ impl Assembly {
 
 /// A remote point: two pilot nodes (translations U, rotations θ) at `point`, tied to face nodes by
 /// penalty springs that keep u_i = U + θ × (x_i − point).
+#[derive(Clone)]
 pub struct Pilot {
     /// Index of the job's boundary condition.
     pub bc: usize,
@@ -120,6 +122,13 @@ pub struct Thermal<'a> {
     pub reference: f64,
 }
 
+impl Thermal<'_> {
+    /// The temperature rise at a node over the reference.
+    pub fn rise(&self, node: usize) -> f64 {
+        match (self.nodal, self.uniform) { (Some(t), _) => t.get(node).copied().unwrap_or(self.reference) - self.reference, (None, Some(u)) => u - self.reference, _ => 0.0 }
+    }
+}
+
 /// Stiffness (and mass), loads and supports.
 pub fn assemble(model: &Model, with_mass: bool, thermal: Option<&Thermal>, ctx: &mut Ctx) -> Result<Assembly, String> {
     let mesh = &model.mesh;
@@ -182,6 +191,8 @@ pub fn assemble(model: &Model, with_mass: bool, thermal: Option<&Thermal>, ctx: 
         if let Some(mm) = m.as_mut() { mm.add_element(&el.dofs, &el.m); }
         for &d in el.dofs.iter().step_by(3) { used[d / 3] = true; }
     }
+    // Their thermal strain.
+    if let Some(th) = thermal { crate::members::thermal_loads(model, &|nd| th.rise(nd), &mut f)?; }
     let mut fixed = vec![false; n];
     let values = vec![0.0; n];
     let mut unused = vec![false; n];
@@ -525,7 +536,10 @@ pub fn stresses_eigen(model: &Model, u: &[f64], thermal: Option<&Thermal>, eigen
     }
     for i in 0..nn { if cnt[i] > 0.0 { for c in 0..6 { s[i][c] /= cnt[i]; e[i][c] /= cnt[i]; } } }
     let has_solid: Vec<bool> = cnt.iter().map(|c| *c > 0.0).collect();
-    crate::members::stresses(model, u, &mut s, &mut e, &has_solid)?;
+    match thermal {
+        Some(th) => crate::members::stresses_thermal(model, u, &mut s, &mut e, &has_solid, Some(&|nd| th.rise(nd)))?,
+        None => crate::members::stresses(model, u, &mut s, &mut e, &has_solid)?,
+    }
     Ok(Stress { s, e, gp: gp_s })
 }
 
@@ -664,11 +678,59 @@ pub fn summary(model: &Model, out: &mut Out) -> Result<(), String> {
 
 /// One-way fluid–structure interaction: the flow first, then the bodies under the flow's pressure on
 /// their outer surfaces (with the supports and any other structural loads). The flow results stay.
+/// Fluid–structure interaction. One-way: the flow first, then the bodies under its pressure. Two-way:
+/// the flow around the deformed bodies again and again (their grid cells from the moved shape), the
+/// pressure back on the structure, until the displacement settles (Aitken relaxation); then the final
+/// flow. The flow results stay.
 pub fn run_fsi(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), String> {
-    let psurf = ctx.sub(0.0, 0.7, |c| crate::cfd::run_fluid_with(model, out, c))?;
-    if let Some(r) = out.json.remove("result") { out.set("fluidResult", r); }
+    let two_way = model.setting_s("coupling", "oneWay") == "twoWay";
     let scale = model.setting_f("pressureScale", 1.0);
-    let mut asm = ctx.sub(0.7, 0.8, |c| assemble(model, false, None, c))?;
+    let asm0 = ctx.sub(0.0, 0.05, |c| assemble(model, false, None, c))?;
+    if !two_way {
+        let psurf = ctx.sub(0.05, 0.75, |c| crate::cfd::run_fluid_with(model, out, c))?;
+        let (u, total, asm) = fsi_structure(model, &asm0, &psurf, scale, ctx, 0.75, 0.95)?;
+        return fsi_finish(model, out, &asm, &u, &psurf, total, scale, json!(null));
+    }
+    let iters = model.setting_u("couplingIterations", 8).clamp(1, 50);
+    let tol = model.setting_f("couplingTolerance", 0.01).max(1e-6);
+    let n = asm0.f.len();
+    let mut u = vec![0.0; n];
+    let (mut omega, mut r_prev): (f64, Option<Vec<f64>>) = (0.5, None);
+    let mut history = Vec::new();
+    let mut converged = false;
+    let mut warm: Vec<Vec<f64>> = Vec::new();
+    let span = 0.8 / (iters + 1) as f64;
+    for it in 0..iters {
+        let mut scratch = Out::new();
+        let a = span * it as f64;
+        let psurf = ctx.sub(a, a + 0.8 * span, |c| crate::cfd::run_fluid_moved(model, &mut scratch, c, if it == 0 { None } else { Some(&u) }, Some(&mut warm)))?;
+        let drag = scratch.json.get("fluid").and_then(|f| f["forces"][0]["drag"].as_f64()).unwrap_or(0.0);
+        let (u_new, _, _) = fsi_structure(model, &asm0, &psurf, scale, ctx, a + 0.8 * span, a + span)?;
+        let r: Vec<f64> = (0..n).map(|i| u_new[i] - u[i]).collect();
+        // Aitken: ω ← −ω (r_prev · (r − r_prev)) / |r − r_prev|².
+        if let Some(rp) = &r_prev {
+            let dr: Vec<f64> = (0..n).map(|i| r[i] - rp[i]).collect();
+            let den: f64 = dr.iter().map(|v| v * v).sum();
+            if den > 0.0 { omega = (-omega * rp.iter().zip(&dr).map(|(a, b)| a * b).sum::<f64>() / den).clamp(0.05, 1.0); }
+        } else { omega = 1.0; }
+        let rn = r.iter().map(|v| v * v).sum::<f64>().sqrt();
+        let un = u_new.iter().map(|v| v * v).sum::<f64>().sqrt().max(1e-300);
+        for i in 0..n { u[i] += omega * r[i]; }
+        let umax = (0..n / 3).map(|i| (u[3 * i].powi(2) + u[3 * i + 1].powi(2) + u[3 * i + 2].powi(2)).sqrt()).fold(0.0, f64::max);
+        history.push(json!({ "iteration": it + 1, "change": rn / un, "relaxation": omega, "maxDisplacement": umax, "drag": drag }));
+        r_prev = Some(r);
+        if it > 0 && rn <= tol * un { converged = true; break; }
+    }
+    // The flow around the settled shape, and the structure under it.
+    let psurf = ctx.sub(0.8, 0.92, |c| crate::cfd::run_fluid_moved(model, out, c, Some(&u), Some(&mut warm)))?;
+    let (u, total, asm) = fsi_structure(model, &asm0, &psurf, scale, ctx, 0.92, 0.97)?;
+    fsi_finish(model, out, &asm, &u, &psurf, total, scale, json!({ "history": history, "converged": converged }))
+}
+
+/// The structure under the flow's surface pressure (on its outer faces; the other loads as given).
+#[allow(clippy::too_many_arguments)]
+fn fsi_structure(model: &Model, asm0: &Assembly, psurf: &[f64], scale: f64, ctx: &mut Ctx, f0: f64, f1: f64) -> Result<(Vec<f64>, V3, Assembly), String> {
+    let mut asm = asm0.clone();
     // Pressure on the outer faces of the bodies: f = −p n A / 3 at each corner (linear triangles) — on
     // TET10 meshes the corner share goes to the mid-side nodes, as for a pressure condition.
     let mesh = &model.mesh;
@@ -691,14 +753,20 @@ pub fn run_fsi(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), String
             for &c in t { for k in 0..3 { asm.f[3 * c as usize + k] += fv[k] / 3.0; } }
         }
     }
-    let u = ctx.sub(0.8, 0.95, |c| solve_static(model, &asm, c))?;
-    let st = stresses(model, &u, None)?;
-    let mut res = put_fields(model, out, &u, &st, "");
-    let pv = out.f32s(&psurf);
+    let u = ctx.sub(f0, f1, |c| solve_static(model, &asm, c))?;
+    Ok((u, total, asm))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fsi_finish(model: &Model, out: &mut Out, asm: &Assembly, u: &[f64], psurf: &[f64], total: V3, scale: f64, coupling: Value) -> Result<(), String> {
+    if let Some(r) = out.json.remove("result") { out.set("fluidResult", r); }
+    let st = stresses(model, u, None)?;
+    let mut res = put_fields(model, out, u, &st, "");
+    let pv = out.f32s(psurf);
     res["fields"]["fluidPressure"] = pv;
     out.set("result", res);
-    out.set("reactions", reactions(model, &asm, &u));
-    out.set("fsi", json!({ "fluidForce": total, "pressureScale": scale }));
+    out.set("reactions", reactions(model, asm, u));
+    out.set("fsi", json!({ "fluidForce": total, "pressureScale": scale, "coupling": coupling }));
     summary(model, out)?;
     Ok(())
 }
@@ -1951,5 +2019,48 @@ mod hex_tests {
         let expect = 20.0 + 100.0 * 0.04 / (401.0 * 0.0004);
         let tmax = v["result"]["max"]["temperature"].as_f64().unwrap();
         assert!((tmax - expect).abs() < 1e-3 * expect, "T {tmax} vs {expect}");
+    }
+}
+
+#[cfg(test)]
+mod fsi_tests {
+    use crate::out::decode;
+    use crate::run_job_json;
+
+    /// A flap (4 × 40 × 60 mm) fixed at its base in a 20 m/s wind; `young` in Pa.
+    fn flap(young: f64, coupling: &str) -> serde_json::Value {
+        let job = format!(r#"{{ "analysis": "fsi", "unit": 0.001,
+          "materials": {{ "soft": {{ "name": "soft", "young": {young}, "poisson": 0.3, "density": 1000 }} }},
+          "bodies": [{{ "id": "f", "material": "soft", "shape": {{ "type": "box", "size": [4, 40, 60], "placement": {{ "position": [0, 0, 30] }} }} }}],
+          "mesh": {{ "size": 3, "order": 1 }},
+          "enclosure": {{ "enabled": false, "padding": [60, 120, 40, 40, 0.0001, 40] }},
+          "bcs": [ {{ "type": "fixed", "faces": [{{ "body": "f", "c": [0, 0, 0], "n": [0, 0, -1], "a": 160 }}] }} ],
+          "settings": {{ "inletVelocity": [20, 0, 0], "cellSize": 3, "maxSteps": 150, "coupling": "{coupling}", "couplingIterations": 8, "couplingTolerance": 0.03,
+            "boundaries": {{ "zmin": {{ "type": "wall" }} }} }} }}"#);
+        decode(&run_job_json(&job, &mut |_, _| true).unwrap()).unwrap().0
+    }
+
+    #[test]
+    fn a_soft_flap_bends_out_of_the_wind_when_coupled_both_ways() {
+        let one = flap(1e7, "oneWay");
+        let two = flap(1e7, "twoWay");
+        let (d1, d2) = (one["result"]["max"]["displacement"].as_f64().unwrap(), two["result"]["max"]["displacement"].as_f64().unwrap());
+        let c = &two["fsi"]["coupling"];
+        assert!(c["converged"].as_bool().unwrap(), "{c}");
+        // Bent over, it catches less wind: less force, less deflection.
+        assert!(d1 > 0.003, "one-way {d1}");
+        assert!(d2 < 0.95 * d1 && d2 > 0.3 * d1, "two-way {d2} vs one-way {d1}: {c}");
+        let (f1, f2) = (one["fsi"]["fluidForce"][0].as_f64().unwrap(), two["fsi"]["fluidForce"][0].as_f64().unwrap());
+        assert!(f2 < f1, "force {f2} vs {f1}");
+    }
+
+    #[test]
+    fn a_stiff_flap_couples_to_the_one_way_answer() {
+        let one = flap(7e10, "oneWay");
+        let two = flap(7e10, "twoWay");
+        let (d1, d2) = (one["result"]["max"]["displacement"].as_f64().unwrap(), two["result"]["max"]["displacement"].as_f64().unwrap());
+        // (The coupled run also takes the flow on for more steps: a little more settled.)
+        assert!((d2 - d1).abs() / d1 < 0.04, "{d2} vs {d1}");
+        assert!(two["fsi"]["coupling"]["converged"].as_bool().unwrap());
     }
 }

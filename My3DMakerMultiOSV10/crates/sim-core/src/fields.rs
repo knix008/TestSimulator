@@ -30,8 +30,10 @@ pub fn scalar_system(model: &Model, coef: &dyn Fn(u32) -> Option<(f64, f64)>, ct
     let mesh = &model.mesh;
     let nn = mesh.nnodes();
     let elems: Vec<usize> = (0..mesh.nelems()).filter(|&e| coef(mesh.elem_region(e)).is_some()).collect();
-    if elems.is_empty() { return Err("model.noElements".into()); }
-    let mut k = Csr::pattern(nn, 1, &mut elems.iter().map(|&e| mesh.element(e)));
+    // Beams and shells conduct too.
+    let member_elems = crate::members::scalar_elements(model, coef)?;
+    if elems.is_empty() && member_elems.is_empty() { return Err("model.noElements".into()); }
+    let mut k = Csr::pattern(nn, 1, &mut elems.iter().map(|&e| mesh.element(e)).chain(member_elems.iter().map(|m| m.0.iter().map(|&n| n as u32).collect())));
     let mut c = k.same_pattern();
     let mut used = vec![false; nn];
     for (i, &e) in elems.iter().enumerate() {
@@ -48,6 +50,11 @@ pub fn scalar_system(model: &Model, coef: &dyn Fn(u32) -> Option<(f64, f64)>, ct
             c.add_element(&dofs, &fem::scalar_mass(&gm, cc));
         }
         if i % 4000 == 0 { ctx.step(0.25 * i as f64 / elems.len() as f64, "progress.assemble")?; }
+    }
+    for (dofs, ke, ce) in &member_elems {
+        for &d in dofs { used[d] = true; }
+        k.add_element(dofs, ke);
+        c.add_element(dofs, ce);
     }
     let mut fixed = vec![false; nn];
     for i in 0..nn { if !used[i] { fixed[i] = true; } }
@@ -81,6 +88,23 @@ fn face_tris(model: &Model, faces: &[usize]) -> Vec<(Vec<usize>, Vec<V3>)> {
 
 /// Adds ∫ h N Nᵀ (matrix) and ∫ g N (vector) over faces.
 fn robin(model: &Model, sys: &mut Scalar, faces: &[usize], h: f64, g: f64) {
+    // Member faces: a beam's side (segments by length × width) and its end (a point with the face's area).
+    let u = model.unit();
+    for &f in faces {
+        let face = &model.mesh.faces[f];
+        let wd = if face.width > 0.0 { face.width * u } else { 1.0 };
+        for l in &face.lines {
+            let area = crate::geom::norm(crate::geom::sub(model.x[l[1] as usize], model.x[l[0] as usize])) * wd;
+            let (a, b) = (l[0] as usize, l[1] as usize);
+            sys.f[a] += g * area / 2.0;
+            sys.f[b] += g * area / 2.0;
+            if h != 0.0 { sys.k.add_element(&[a, b], &[h * area / 3.0, h * area / 6.0, h * area / 6.0, h * area / 3.0]); }
+        }
+        if !face.points.is_empty() {
+            let area = face.area * u * u / face.points.len() as f64;
+            for &p in &face.points { sys.f[p as usize] += g * area; if h != 0.0 { sys.k.add(p as usize, p as usize, h * area); } }
+        }
+    }
     for (nodes, x) in face_tris(model, faces) {
         let m = nodes.len();
         let mut ke = vec![0.0; m * m];
@@ -106,6 +130,8 @@ fn fix_bodies(model: &Model, sys: &mut Scalar, bodies: &[u32], v: f64) {
 
 /// ∫ s N over the elements of the given regions (volume source s, per m³).
 fn volume_source(model: &Model, sys: &mut Scalar, regions: &[u32], s: &dyn Fn(usize) -> f64) -> Result<(), String> {
+    // Beams and shells of these regions (the source taken uniform there).
+    for &r in regions { for (n, share) in crate::members::region_volume_shares(model, r)?.1 { sys.f[n] += share * s(usize::MAX); sys.used[n] = true; } }
     for &e in &sys.elems.clone() {
         if !regions.contains(&model.mesh.elem_region(e)) { continue; }
         let conn = model.mesh.element(e);
@@ -123,7 +149,7 @@ fn region_volume(model: &Model, r: u32) -> f64 {
     (0..model.mesh.nelems()).filter(|&e| model.mesh.elem_region(e) == r).map(|e| {
         let x: Vec<V3> = model.mesh.corners(e).iter().map(|&q| model.x[q as usize]).collect();
         fem::points(&x, 2).map(|g| g.iter().map(|p| p.w).sum::<f64>()).unwrap_or(0.0)
-    }).sum()
+    }).sum::<f64>() + crate::members::region_volume_shares(model, r).map(|v| v.0).unwrap_or(0.0)
 }
 
 fn solve_scalar(model: &Model, sys: &Scalar, extra: Option<(&Csr, f64)>, rhs: &[f64], ctx: &mut Ctx, f0: f64, f1: f64) -> Result<Vec<f64>, String> {

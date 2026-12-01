@@ -706,10 +706,10 @@ export const SAMPLES = [
     s.mesh.size = 0.006; s.mesh.order = 1;
   }),
   // ── fluid–structure
-  sample('fsiFlap', 'fluid', 'simFsi', ['바람에 휘는 판(유체-구조 연성)', '바람의 압력으로 밑이 고정된 판이 휘는 단방향 연성'], ['Flap in the wind (FSI)', 'A flap fixed at its base bent by the wind pressure: one-way coupling'], (p) => {
-    const b = addBody(p, 'box', { name: 'Flap', params: { width: 4, depth: 40, height: 60 }, material: 'aluminum', position: [0, 0, 30] });
+  sample('fsiFlap', 'fluid', 'simFsi', ['바람에 휘는 고무 판(양방향 연성)', '바람에 휜 고무 판이 바람을 덜 받는 양방향 유체-구조 연성: 연성 반복과 처짐'], ['Rubber flap in the wind (two-way FSI)', 'A rubber flap bent by the wind catches less of it: two-way fluid–structure coupling, rounds and deflection'], (p) => {
+    const b = addBody(p, 'box', { name: 'Flap', params: { width: 4, depth: 40, height: 60 }, material: 'rubber', position: [0, 0, 30] });
     const s = addSystem(p, 'fsi');
-    Object.assign(s.settings, { inletVelocity: [20, 0, 0], maxSteps: 300, zmin: 'wall' });
+    Object.assign(s.settings, { inletVelocity: [30, 0, 0], maxSteps: 200, zmin: 'wall', cellSize: 0.003, coupling: 'twoWay', couplingIterations: 6, couplingTolerance: 0.03 });
     addBc(s, 'fixed', { faces: [face(b, [0, 0, 0], [0, 0, -1], 160)] });
     s.mesh.size = 0.003; s.mesh.order = 1;
   }),
@@ -728,21 +728,26 @@ export const SAMPLES = [
     addBc(s, 'rotation', { axis: [0, 0, 1], origin: [0, 0, 0], omega: 800, bodies: [b.id] });
     s.mesh.size = 0.008;
   }),
-  sample('gravitySag', 'structural', 'simStatic', ['자중 처짐', '양 끝이 고정된 알루미늄 보가 제 무게로 처짐'], ['Sag under its own weight', 'An aluminium beam fixed at both ends sagging under gravity'], (p) => {
-    const b = addBody(p, 'box', { name: 'Beam', params: { width: 600, depth: 20, height: 10 }, material: 'aluminum' });
-    const s = addSystem(p, 'static');
-    addBc(s, 'fixed', { faces: [face(b, [-300, 0, 0], [-1, 0, 0], 200), face(b, [300, 0, 0], [1, 0, 0], 200)] });
-    addBc(s, 'gravity', { vector: [0, 0, -9.80665] });
-    s.mesh.size = 0.005;
+  sample('submodelPlate', 'structural', 'simSubmodel', ['구멍 판의 서브모델', '성긴 전체 모델의 변위로 구멍 주변만 촘촘히 다시 풀어 응력 집중을 정확히'], ['Submodel of a plate with a hole', 'The hole region re-solved on a fine mesh from a coarse whole-model solution: the stress concentration, accurately'], (p) => {
+    const b = addBody(p, 'plateHole', { name: 'Plate', params: { width: 200, depth: 60, thickness: 8, holeDiameter: 20 } });
+    const s = addSystem(p, 'submodel');
+    Object.assign(s.settings, { regionCenter: [0, 0, 0], regionSize: [0.044, 0.044, 0.01], globalSize: 0.008 });
+    addBc(s, 'fixed', { faces: [face(b, [-100, 0, 0], [-1, 0, 0], 480)] });
+    addBc(s, 'force', { vector: [24000, 0, 0], faces: [face(b, [100, 0, 0], [1, 0, 0], 480)] });
+    s.mesh.size = 0.002;
   }),
-  sample('springCompression', 'structural', 'shapeCoil', ['코일 스프링 압축', '두 끝판 사이의 나선 스프링을 20 N으로 누름: 스프링 상수 k = G d⁴ / 8 D³ n'], ['Coil spring in compression', 'A helical spring between two end plates pushed with 20 N: its rate k = G d⁴ / 8 D³ n'], (p) => {
-    // The wire's ends sit in the plates (the plates come first, so they own the overlap).
-    const bottom = addBody(p, 'box', { name: 'Bottom plate', params: { width: 40, depth: 40, height: 4 }, position: [0, 0, -22] });
-    const top = addBody(p, 'box', { name: 'Top plate', params: { width: 40, depth: 40, height: 4 }, position: [0, 0, 22] });
-    addBody(p, 'spring', { name: 'Spring', params: { radius: 15, wire: 4, pitch: 10, turns: 4 } });
+  sample('springCompression', 'structural', 'shapeCoil', ['코일 스프링 압축', '두 끝판에 붙은 나선 스프링을 20 N으로 누름: 스프링 상수 k = G d⁴ / 8 D³ n'], ['Coil spring in compression', 'A helical spring joined to two end plates, pushed with 20 N: its rate k = G d⁴ / 8 D³ n'], (p) => {
+    // One body: the spring with its end plates joined on (the wire's ends sit in the plates).
+    const spring = addBody(p, 'spring', { name: 'Spring', params: { radius: 15, wire: 4, pitch: 10, turns: 4 } });
+    const plates = [
+      addBody(p, 'box', { name: 'Bottom plate', params: { width: 40, depth: 40, height: 4 }, position: [0, 0, -22] }),
+      addBody(p, 'box', { name: 'Top plate', params: { width: 40, depth: 40, height: 4 }, position: [0, 0, 22] }),
+    ];
+    spring.ops = plates.map((b) => ({ op: 'union', tool: b.id }));
+    for (const b of plates) b.tool = true;
     const s = addSystem(p, 'static');
-    addBc(s, 'fixed', { faces: [face(bottom, [0, 0, -24], [0, 0, -1], 1600)] });
-    addBc(s, 'force', { vector: [0, 0, -20], faces: [face(top, [0, 0, 24], [0, 0, 1], 1600)] });
+    addBc(s, 'fixed', { faces: [face(spring, [0, 0, -24], [0, 0, -1], 1600)] });
+    addBc(s, 'force', { vector: [0, 0, -20], faces: [face(spring, [0, 0, 24], [0, 0, 1], 1600)] });
     s.mesh.size = 0.002;
   }),
   sample('iBeamCantilever', 'structural', 'shapeIBeam', ['I형강 외팔보', '끝단 하중을 받는 I형강의 굽힘 처짐과 플랜지 응력'], ['I-beam cantilever', 'Bending deflection and flange stress of an I-beam with a tip load'], (p) => {
@@ -789,14 +794,13 @@ export const SAMPLES = [
     addBc(s, 'convection', { h: 400, ambient: 25, faces: [face(plate, [0, 0, -1.5], [0, 0, -1], 3600)] });
     Object.assign(s.mesh, { size: 0.0025, method: 'hex', inflationLayers: 2, inflationFirst: 0.0005, inflationGrowth: 1.5 });
   }),
-  sample('pipeInWall', 'thermal', 'shapePipe', ['벽 속 온수관', '콘크리트 벽에 묻힌 80 °C 강관 주위의 온도'], ['Hot pipe in a wall', 'Temperature around an 80 °C steel pipe set in a concrete wall'], (p) => {
+  sample('pipeInWall', 'thermal', 'shapePipe', ['벽 속 온수관', '콘크리트 벽에 묻힌 80 °C 온수관 주위의 온도와 열손실'], ['Hot pipe in a wall', 'Temperature and heat loss around an 80 °C pipe set in a concrete wall'], (p) => {
     const hole = addBody(p, 'cylinder', { name: 'Bore', params: { radius: 30, height: 100 } });
     const wall = addBody(p, 'box', { name: 'Wall', params: { width: 200, depth: 200, height: 100 }, material: 'concrete' });
     wall.ops = [{ op: 'subtract', tool: hole.id }];
     hole.tool = true;
-    const pipe = addBody(p, 'tube', { name: 'Pipe', params: { outer: 30, inner: 25, height: 100 }, material: 'steel' });
     const s = addSystem(p, 'thermal');
-    addBc(s, 'temperature', { value: 80, faces: [face(pipe, [0, 0, 0], [0, 0, 0], 15708)] });
+    addBc(s, 'temperature', { value: 80, faces: [face(wall, [0, 0, 0], [0, 0, 0], 18850)] });
     addBc(s, 'convection', { h: 8, ambient: 5, faces: [face(wall, [0, 100, 0], [0, 1, 0], 20000)] });
     s.mesh.size = 0.01;
   }),
@@ -807,24 +811,15 @@ export const SAMPLES = [
     s.enclosure.padding = 0.025;
     s.mesh.size = 0.004;
   }),
-  sample('shortedTurn', 'electromagnetic', 'simMagneticHarmonic', ['단락 링이 있는 적층 철심', '50 Hz 코일과 적층 철심, 구리 단락 링의 와전류 손실과 인덕턴스'], ['Laminated core with a shorted turn', 'A 50 Hz coil on a laminated core: eddy loss in a copper shorted ring, inductance'], (p) => {
-    const core = addBody(p, 'box', { name: 'Core', params: { width: 80, depth: 20, height: 20 }, material: 'steel', position: [0, 0, 30] });
-    const parts = [
-      addBody(p, 'box', { name: 'Left leg', params: { width: 20, depth: 20, height: 40 }, position: [-30, 0, 0] }),
-      addBody(p, 'box', { name: 'Bottom yoke', params: { width: 80, depth: 20, height: 20 }, position: [0, 0, -30] }),
-      addBody(p, 'box', { name: 'Right leg', params: { width: 20, depth: 20, height: 40 }, position: [30, 0, 0] }),
-    ];
-    core.ops = parts.map((b) => ({ op: 'union', tool: b.id }));
-    for (const b of parts) b.tool = true;
-    const coil = addBody(p, 'coil', { name: 'Coil', params: { outer: 21, inner: 15, height: 30 }, material: 'copper', position: [-30, 0, 0] });
-    const ring = addBody(p, 'coil', { name: 'Shorted ring', params: { outer: 21, inner: 16, height: 8 }, material: 'copper', position: [30, 0, 0] });
+  sample('shortedTurn', 'electromagnetic', 'simMagneticHarmonic', ['단락 링이 있는 코일', '50 Hz 코일 위의 구리 단락 링: 링의 와전류 손실, 줄어드는 인덕턴스, 링을 밀어내는 힘'], ['Coil with a shorted ring', 'A copper shorted ring above a 50 Hz coil: eddy loss in the ring, the lowered inductance, the force pushing it off'], (p) => {
+    // An air-core transformer with its secondary shorted: the ring's current opposes the coil's flux.
+    const coil = addBody(p, 'coil', { name: 'Coil', params: { outer: 24, inner: 15, height: 30 }, material: 'copper', position: [0, 0, 0] });
+    addBody(p, 'coil', { name: 'Shorted ring', params: { outer: 24, inner: 15, height: 10 }, material: 'copper', position: [0, 0, 24] });
     const s = addSystem(p, 'magneticHarmonic');
-    Object.assign(s.settings, { frequency: 50, nonlinear: false });
-    s.enclosure.padding = 0.025;
+    Object.assign(s.settings, { frequency: 50, sweep: true, fmin: 5, fmax: 500, points: 3 });
+    s.enclosure.padding = 0.03;
     addBc(s, 'coil', { current: 2, turns: 200, kind: 'loop', axis: [0, 0, 1], bodies: [coil.id] });
-    addBc(s, 'lamination', { bodies: [core.id] });
-    s.mesh.size = 0.006; s.mesh.order = 1;
-    void ring;
+    s.mesh.size = 0.007; s.mesh.order = 1;
   }),
   sample('organPipe', 'acoustic', 'simAcoustic', ['한쪽이 열린 관', '한 끝이 열린 관의 1/4 파장 공명 (f = (2n−1)·c/4L)'], ['Pipe open at one end', 'Quarter-wave resonances of a pipe open at one end (f = (2n−1)·c/4L)'], (p) => {
     const b = addBody(p, 'box', { name: 'Air column', params: { width: 500, depth: 30, height: 30 }, material: 'air' });

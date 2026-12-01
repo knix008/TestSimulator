@@ -323,6 +323,12 @@ export function chartsOf(sys, r) {
     const h = r.topology.history;
     charts.push({ id: 'compliance', titleKey: 'chart.compliance', x: 'count', y: 'energy', series: [{ name: 'C', x: h.map((p) => p.iteration), y: h.map((p) => p.compliance) }] });
   }
+  // Two-way FSI: how the coupling rounds settled.
+  const ch = r.fsi?.coupling?.history;
+  if (ch?.length) {
+    charts.push({ id: 'couplingChange', titleKey: 'chart.couplingChange', x: 'count', y: 'ratio', logY: true, series: [{ name: 'Δu/u', x: ch.map((p) => p.iteration), y: ch.map((p) => Math.max(1e-12, p.change)) }] });
+    charts.push({ id: 'couplingDisplacement', titleKey: 'chart.couplingDisplacement', x: 'count', y: 'displacement', series: [{ name: 'max |u|', x: ch.map((p) => p.iteration), y: ch.map((p) => p.maxDisplacement) }] });
+  }
   if (r.fluid?.history) {
     const h = r.fluid.history;
     charts.push({ id: 'residual', titleKey: 'chart.residual', x: 'count', y: 'ratio', logY: true, series: [{ name: 'Δu/U', x: h.map((p) => p.step), y: h.map((p) => Math.max(1e-12, p.residual)) }] });

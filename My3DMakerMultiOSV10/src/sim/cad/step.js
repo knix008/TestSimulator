@@ -20,6 +20,13 @@ export function readStep(text, opts = {}) {
   return R.read(opts);
 }
 
+/** One curve of a STEP data section (millimetres, radians), for tests. */
+export function stepCurve(text, id) {
+  const R = new Reader(parsePart21(text).data);
+  R.L = 1; R.A = 1;
+  return R.curve({ r: id });
+}
+
 class Reader {
   constructor(data) {
     this.data = data;
@@ -108,10 +115,26 @@ class Reader {
     else if (T === 'TRIMMED_CURVE') c = this.curve(e.args[1]); // the vertices of the edge trim it
     else if (T === 'B_SPLINE_CURVE_WITH_KNOTS' || T === 'QUASI_UNIFORM_CURVE' || T === 'UNIFORM_CURVE' || T === 'BEZIER_CURVE') c = this.bsplineCurve(e);
     else if (!T && (e.parts.B_SPLINE_CURVE || e.parts.B_SPLINE_CURVE_WITH_KNOTS)) c = this.bsplineCurve(e);
-    else if (T === 'OFFSET_CURVE_3D' || T === 'PCURVE') throw new StepError(`cad.unsupportedCurve:${T}`);
+    else if (T === 'PCURVE') c = this.pcurve(e);
+    else if (T === 'OFFSET_CURVE_3D') c = { type: 'offset', c: this.curve(e.args[1]), d: measure(e.args[2]) * this.L, v: this.direction(e.args[4]) };
     else throw new StepError(`cad.unsupportedCurve:${this.typeOf(e)}`);
     this.cache.set(key, c);
     return c;
+  }
+
+  /** PCURVE(name, surface, DEFINITIONAL_REPRESENTATION(name, (2D curve, …), context)): the 2D curve read
+   * in the file's own numbers (not lengths), scaled per parameter by the surface's kind: lengths on a plane,
+   * an angle and a length on a cylinder or cone, angles on a sphere or torus. */
+  pcurve(e) {
+    const s = this.surface(e.args[1]);
+    const rep = this.args(this.get(e.args[2]), 'DEFINITIONAL_REPRESENTATION');
+    const item = rep[1][0];
+    const L = this.L;
+    this.L = 1;
+    let c2;
+    try { c2 = this.curve(item); } finally { this.L = L; this.cache.delete(`c${item.r}`); }
+    const kinds = { plane: [L, L], cylinder: [this.A, L], cone: [this.A, L], sphere: [this.A, this.A], torus: [this.A, this.A] }[s.type] ?? [1, 1];
+    return { type: 'pcurve', s, c: c2, fu: kinds[0], fv: kinds[1] };
   }
 
   bsplineCurve(e) {

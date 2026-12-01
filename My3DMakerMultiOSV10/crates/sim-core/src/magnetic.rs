@@ -963,7 +963,7 @@ mod eddy_tests {
     fn job(analysis: &str, settings: &str, rod: &str) -> serde_json::Value {
         let job = format!(r#"{{ "analysis": "{analysis}", "unit": 0.001,
           "bodies": [
-            {{ "id": "coil", "material": "copper", "shape": {{ "type": "tube", "outer": 22, "inner": 18, "height": 100 }} }},
+            {{ "id": "coil", "material": "copper", "meshSize": 6, "shape": {{ "type": "tube", "outer": 22, "inner": 18, "height": 100 }} }},
             {{ "id": "rod", "material": "{rod}", "shape": {{ "type": "cylinder", "radius": 8, "height": 60 }} }}
           ],
           "enclosure": {{ "enabled": true, "padding": [30, 30, 30, 30, 40, 40] }},

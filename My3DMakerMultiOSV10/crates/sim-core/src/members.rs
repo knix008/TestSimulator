@@ -688,6 +688,11 @@ pub fn beam_forces(u: &[f64], dofs: &[usize], ax: &[V3; 3], e: f64, nu: f64, s: 
 /// Stresses at the member nodes (averaged over their elements): shells the surface with the larger
 /// equivalent stress, beams the extreme fibre with the shear of torsion. Nodes of solid elements keep theirs.
 pub fn stresses(model: &Model, u: &[f64], s: &mut [[f64; 6]], eps: &mut [[f64; 6]], has_solid: &[bool]) -> Result<(), String> {
+    stresses_thermal(model, u, s, eps, has_solid, None)
+}
+
+/// As `stresses`, less the thermal strain of a temperature rise `dt` at each node.
+pub fn stresses_thermal(model: &Model, u: &[f64], s: &mut [[f64; 6]], eps: &mut [[f64; 6]], has_solid: &[bool], dt: Option<&dyn Fn(usize) -> f64>) -> Result<(), String> {
     if model.mesh.members.is_empty() { return Ok(()); }
     let (rot, _) = rotation_nodes(&model.mesh);
     let nmesh = model.mesh.nnodes();
@@ -706,8 +711,10 @@ pub fn stresses(model: &Model, u: &[f64], s: &mut [[f64; 6]], eps: &mut [[f64; 6
                     let (xa, xb) = (model.x[el[0] as usize], model.x[el[1] as usize]);
                     let ax = beam_axes(xa, xb, *y);
                     let f = beam_forces(u, &dofs, &ax, e, nu, &sp, norm(sub(xb, xa)));
+                    let n_th = dt.map_or(0.0, |d| e * sp.a * mat.cte * 0.5 * (d(el[0] as usize) + d(el[1] as usize)));
                     [0usize, 1].iter().map(|&k| {
                         let [n, _, _, t, my, mz] = f[k];
+                        let n = n - n_th;
                         let bend = if sp.round { (my * my + mz * mz).sqrt() * sp.cz / sp.iy } else { my.abs() * sp.cz / sp.iy + mz.abs() * sp.cy / sp.iz };
                         let a = n / sp.a;
                         let sigma = if (a + bend).abs() >= (a - bend).abs() { a + bend } else { a - bend };
@@ -718,7 +725,8 @@ pub fn stresses(model: &Model, u: &[f64], s: &mut [[f64; 6]], eps: &mut [[f64; 6
                     let x = [model.x[el[0] as usize], model.x[el[1] as usize], model.x[el[2] as usize]];
                     let (ax, p) = shell_frame(x);
                     let lam = laminate(mat, thickness * unit, layup, unit, ply_angle0(&ax, *xref));
-                    let (em, ka) = shell_strains(&p, &local_dofs(u, &dofs, &ax));
+                    let (mut em, ka) = shell_strains(&p, &local_dofs(u, &dofs, &ax));
+                    if let Some(d) = dt { let th = mat.cte * el.iter().map(|&n| d(n as usize)).sum::<f64>() / 3.0; em[0] -= th; em[1] -= th; }
                     let (s, _) = shell_stress(&lam, em, ka);
                     let g = plane_to_global(s, &ax);
                     el.iter().map(|&n| (n, g)).collect()
@@ -742,6 +750,101 @@ pub fn stresses(model: &Model, u: &[f64], s: &mut [[f64; 6]], eps: &mut [[f64; 6
         let (e, nu) = (mat.young, mat.poisson);
         let g = e / (2.0 * (1.0 + nu));
         eps[n] = [(v[0] - nu * (v[1] + v[2])) / e, (v[1] - nu * (v[2] + v[0])) / e, (v[2] - nu * (v[0] + v[1])) / e, v[3] / g, v[4] / g, v[5] / g];
+    }
+    Ok(())
+}
+
+/// Heat conduction and capacity of the members (scalar, one dof a node): a beam as a two-node bar
+/// (k A / L), a shell triangle as a plane conductor of its thickness. Per element: (nodes, K, C) for
+/// conductivity k and capacity ρc = 1 (the caller scales); `None` from `coef` skips the region.
+pub fn scalar_elements(model: &Model, coef: &dyn Fn(u32) -> Option<(f64, f64)>) -> Result<Vec<(Vec<usize>, Vec<f64>, Vec<f64>)>, String> {
+    let u = model.unit();
+    let mut out = Vec::new();
+    for mem in &model.mesh.members {
+        let Some((k, c)) = coef(mem.region) else { continue };
+        for el in &mem.elems {
+            match &mem.kind {
+                Kind::Beam { section, .. } => {
+                    let a = section.props(u)?.a;
+                    let len = norm(sub(model.x[el[1] as usize], model.x[el[0] as usize])).max(1e-300);
+                    let kk = k * a / len;
+                    let cc = c * a * len / 6.0;
+                    out.push((vec![el[0] as usize, el[1] as usize], vec![kk, -kk, -kk, kk], vec![2.0 * cc, cc, cc, 2.0 * cc]));
+                }
+                Kind::Shell { thickness, .. } => {
+                    let t = thickness * u;
+                    let x = [model.x[el[0] as usize], model.x[el[1] as usize], model.x[el[2] as usize]];
+                    let (g, area) = tri_gradients(x);
+                    let mut ke = vec![0.0; 9];
+                    let mut ce = vec![0.0; 9];
+                    for i in 0..3 { for j in 0..3 { ke[i * 3 + j] = k * t * area * dot(g[i], g[j]); ce[i * 3 + j] = c * t * area / 12.0 * if i == j { 2.0 } else { 1.0 }; } }
+                    out.push((el.iter().map(|&n| n as usize).collect(), ke, ce));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Gradients of a triangle's three linear shape functions (in its plane) and its area.
+fn tri_gradients(x: [V3; 3]) -> ([V3; 3], f64) {
+    let n2 = cross(sub(x[1], x[0]), sub(x[2], x[0]));
+    let two_a = norm(n2).max(1e-300);
+    let n = geom::scale(n2, 1.0 / two_a);
+    let g = [0usize, 1, 2].map(|i| geom::scale(cross(n, sub(x[(i + 2) % 3], x[(i + 1) % 3])), 1.0 / two_a));
+    (g, 0.5 * two_a)
+}
+
+/// Volume of the members of a region (m³) and the share of a volume source each node takes there
+/// (∫ N dV): (volume, [(node, share)]).
+pub fn region_volume_shares(model: &Model, region: u32) -> Result<(f64, Vec<(usize, f64)>), String> {
+    let u = model.unit();
+    let (mut vol, mut shares) = (0.0, Vec::new());
+    for mem in model.mesh.members.iter().filter(|m| m.region == region) {
+        for el in &mem.elems {
+            match &mem.kind {
+                Kind::Beam { section, .. } => {
+                    let v = section.props(u)?.a * norm(sub(model.x[el[1] as usize], model.x[el[0] as usize]));
+                    vol += v;
+                    shares.push((el[0] as usize, v / 2.0));
+                    shares.push((el[1] as usize, v / 2.0));
+                }
+                Kind::Shell { thickness, .. } => {
+                    let x = [model.x[el[0] as usize], model.x[el[1] as usize], model.x[el[2] as usize]];
+                    let v = thickness * u * tri_gradients(x).1;
+                    vol += v;
+                    for &n in el { shares.push((n as usize, v / 3.0)); }
+                }
+            }
+        }
+    }
+    Ok((vol, shares))
+}
+
+/// Loads of the members' thermal strain (temperature rise `dt` at each node, isotropic expansion):
+/// a beam's axial E A α ΔT pushing its ends apart, a shell's in-plane E t α ΔT / (1 − ν) on its edges.
+pub fn thermal_loads(model: &Model, dt: &dyn Fn(usize) -> f64, f: &mut [f64]) -> Result<(), String> {
+    let u = model.unit();
+    for mem in &model.mesh.members {
+        let mat = &model.mats[mem.region as usize];
+        if mat.cte == 0.0 { continue; }
+        for el in &mem.elems {
+            match &mem.kind {
+                Kind::Beam { section, .. } => {
+                    let (xa, xb) = (model.x[el[0] as usize], model.x[el[1] as usize]);
+                    let e = normalize(sub(xb, xa));
+                    let n = mat.young * section.props(u)?.a * mat.cte * 0.5 * (dt(el[0] as usize) + dt(el[1] as usize));
+                    for q in 0..3 { f[3 * el[0] as usize + q] -= n * e[q]; f[3 * el[1] as usize + q] += n * e[q]; }
+                }
+                Kind::Shell { thickness, .. } => {
+                    let x = [model.x[el[0] as usize], model.x[el[1] as usize], model.x[el[2] as usize]];
+                    let (g, area) = tri_gradients(x);
+                    let davg = el.iter().map(|&n| dt(n as usize)).sum::<f64>() / 3.0;
+                    let s0 = mat.young * mat.cte * davg / (1.0 - mat.poisson);
+                    for (i, &n) in el.iter().enumerate() { for q in 0..3 { f[3 * n as usize + q] += s0 * thickness * u * area * g[i][q]; } }
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -1188,5 +1291,45 @@ mod composite_tests {
         let irf90 = field(&w, &["result", "fields", "failure"])[node_at(&w, [40.0, 0.0, 0.0])];
         let exact90 = 500.0 / (0.01 * 0.001) / 50e6;
         assert!((irf90 - exact90).abs() / exact90 < 0.02, "IRF 90° {irf90} vs {exact90}");
+    }
+}
+
+#[cfg(test)]
+mod thermal_tests {
+    use crate::out::decode;
+    use crate::run_job_json;
+
+    fn run(job: &str) -> serde_json::Value { decode(&run_job_json(job, &mut |_, _| true).unwrap_or_else(|e| panic!("job failed: {e}"))).unwrap().0 }
+    fn face(body: &str, c: [f64; 3], n: [f64; 3], a: f64) -> String { format!(r#"{{ "body": "{body}", "c": [{}, {}, {}], "n": [{}, {}, {}], "a": {a} }}"#, c[0], c[1], c[2], n[0], n[1], n[2]) }
+    const BEAM: &str = r#"{ "id": "b1", "material": "steel", "shape": { "type": "beam", "length": 100, "section": { "kind": "rect", "width": 10, "height": 10 }, "placement": { "position": [50, 0, 0] } } }"#;
+
+    #[test]
+    fn heat_flows_along_a_beam() {
+        // 5 W in at one end, 20 °C at the other: ΔT = Q L / (k A) with steel's k = 60.5 W/m·K.
+        let v = run(&format!(r#"{{ "analysis": "thermal", "unit": 0.001, "bodies": [{BEAM}], "mesh": {{ "size": 10 }},
+          "bcs": [ {{ "type": "heatFlow", "value": 5, "faces": [{}] }}, {{ "type": "temperature", "value": 20, "faces": [{}] }} ] }}"#,
+          face("b1", [0.0, 0.0, 0.0], [-1.0, 0.0, 0.0], 100.0), face("b1", [100.0, 0.0, 0.0], [1.0, 0.0, 0.0], 100.0)));
+        let t = v["result"]["max"]["temperature"].as_f64().unwrap();
+        let expect = 20.0 + 5.0 * 0.1 / (60.5 * 1e-4);
+        assert!((t - expect).abs() < 1e-6 * expect, "T {t} vs {expect}");
+    }
+
+    #[test]
+    fn a_held_beam_and_plate_heated_up_carry_the_thermal_stress() {
+        // Both ends fixed, 100 K warmer: σ = E α ΔT (beam); a plate held on all edges: E α ΔT / (1 − ν).
+        let (e, a, nu, dt) = (200e9, 1.2e-5, 0.3, 100.0);
+        let beam = run(&format!(r#"{{ "analysis": "static", "unit": 0.001, "bodies": [{BEAM}], "mesh": {{ "size": 10 }},
+          "bcs": [ {{ "type": "fixed", "faces": [{}, {}] }}, {{ "type": "thermal", "value": 122 }} ], "settings": {{ "referenceTemperature": 22 }} }}"#,
+          face("b1", [0.0, 0.0, 0.0], [-1.0, 0.0, 0.0], 100.0), face("b1", [100.0, 0.0, 0.0], [1.0, 0.0, 0.0], 100.0)));
+        let s = beam["result"]["max"]["vonMises"].as_f64().unwrap();
+        assert!((s - e * a * dt).abs() / (e * a * dt) < 1e-6, "beam {s}");
+        let edge = |c: [f64; 3], n: [f64; 3]| face("p", c, n, 100.0);
+        let edges = [edge([0.0, -50.0, 0.0], [0.0, -1.0, 0.0]), edge([50.0, 0.0, 0.0], [1.0, 0.0, 0.0]), edge([0.0, 50.0, 0.0], [0.0, 1.0, 0.0]), edge([-50.0, 0.0, 0.0], [-1.0, 0.0, 0.0])].join(",");
+        let plate = run(&format!(r#"{{ "analysis": "static", "unit": 0.001,
+          "bodies": [{{ "id": "p", "material": "steel", "shape": {{ "type": "shellPlate", "width": 100, "depth": 100, "thickness": 2 }} }}],
+          "mesh": {{ "size": 10 }}, "bcs": [ {{ "type": "fixed", "faces": [{edges}] }}, {{ "type": "thermal", "value": 122 }} ], "settings": {{ "referenceTemperature": 22 }} }}"#));
+        let sp = plate["result"]["max"]["vonMises"].as_f64().unwrap();
+        let exact = e * a * dt / (1.0 - nu);
+        assert!((sp - exact).abs() / exact < 1e-3, "plate {sp} vs {exact}");
     }
 }

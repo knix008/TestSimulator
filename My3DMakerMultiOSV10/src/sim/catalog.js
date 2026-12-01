@@ -33,6 +33,13 @@ export const SYSTEMS = {
     results: ['displacement', 'ux', 'uy', 'uz', 'vonMises', 'principal1', 'principal2', 'principal3', 'maxShear', 'intensity', 'sx', 'sy', 'sz', 'sxy', 'syz', 'szx', 'strain', 'safety', 'failure'],
     outputs: ['maxDisplacement', 'maxVonMises', 'minSafety', 'mass'],
   },
+  // A fine mesh of a box region driven by a coarse solution of the whole model on its cut faces.
+  submodel: {
+    group: 'structural', icon: 'simSubmodel', analysis: 'submodel', bcs: ['fixed', 'pressure', 'force', 'gravity', 'acceleration', 'rotation'],
+    settings: [vec('regionCenter', [0, 0, 0], 'length'), vec('regionSize', [0.04, 0.04, 0.04], 'length'), num('globalSize', 0, 'length', 0, 1e6, 0.001)],
+    results: ['displacement', 'vonMises', 'principal1', 'principal3', 'maxShear', 'sx', 'sy', 'sz', 'strain', 'safety'],
+    outputs: ['maxVonMises', 'globalMaxVonMises', 'maxDisplacement', 'minSafety'],
+  },
   fatigue: {
     group: 'structural', icon: 'simFatigue', analysis: 'static', fixed: { fatigue: true }, bcs: STATIC_BCS, contacts: true,
     settings: [
@@ -168,6 +175,8 @@ export const SYSTEMS = {
       sel('ymin', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']), sel('ymax', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']),
       sel('zmin', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']), sel('zmax', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']),
       num('pressureScale', 1, 'ratio', 0, 1e6, 0.5), int('streamlines', 12, 2, 40),
+      // Two-way: the flow around the deformed bodies, round after round, until the displacement settles.
+      sel('coupling', 'oneWay', ['oneWay', 'twoWay']), { ...int('couplingIterations', 8, 1, 50), if: 'coupling=twoWay' }, { ...num('couplingTolerance', 0.02, 'ratio', 1e-5, 0.5, 0.005), if: 'coupling=twoWay' },
     ],
     results: ['displacement', 'vonMises', 'fluidPressure', 'speed', 'pressureCell', 'streamlines', 'safety'],
     outputs: ['maxDisplacement', 'maxVonMises', 'drag', 'maxSpeed'],
@@ -386,7 +395,7 @@ export function defaultBc(type) {
 
 /** Dependent systems made from another (their loads copied, the schematic links them). */
 export const FOLLOW_UPS = {
-  static: ['buckling', 'fatigue', 'nonlinear', 'topology', 'modal'],
+  static: ['buckling', 'fatigue', 'nonlinear', 'topology', 'modal', 'submodel'],
   modal: ['harmonic', 'spectrum', 'random', 'transient', 'rotor'],
   rigid: ['explicit', 'modal'],
   thermal: ['thermalStress', 'thermalTransient'],

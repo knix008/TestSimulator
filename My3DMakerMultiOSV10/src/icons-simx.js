@@ -3,6 +3,7 @@
 const hatch = '<path d="M4 20l3-3M8 20l3-3M12 20l3-3M16 20l3-3"/>';
 export const ICONS_SIMX = {
   // analysis systems
+  simSubmodel: '<path d="M3 18h18"/><path d="M5 18V10l14 2v6"/><rect x="9" y="3" width="8" height="8" rx="1" stroke-dasharray="2 1.5"/><path d="M9 11l-2 3M17 11l1 3"/>',
   simStatic: '<path d="M3 17h18"/><path d="M5 17V9l14 2v6"/><path d="M12 4v5M10 7l2 2 2-2"/>' ,
   simModal: '<path d="M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/><path d="M3 18h18" stroke-dasharray="2 2"/>',
   // rotordynamics: a shaft through a disk with the spin arrow

@@ -97,11 +97,13 @@ export function curveRange(c) {
     case 'bspline': return [c.knots[c.deg], c.knots[c.pts.length]];
     case 'polyline': return [0, c.pts.length - 1];
     case 'line': return [-1e9, 1e9];
+    case 'pcurve': case 'offset': return curveRange(c.c);
     default: return [0, 1];
   }
 }
 export const curvePeriod = (c) => {
   if (c.type === 'circle' || c.type === 'ellipse') return TAU;
+  if (c.type === 'pcurve' || c.type === 'offset') return curvePeriod(c.c);
   if (c.type === 'bspline') {
     // A closed B-spline (its ends meet): periodic over its parameter range.
     if (c.closed === undefined) { const [t0, t1] = [c.knots[c.deg], c.knots[c.pts.length]]; const a = bsplineCurve(c, t0); const b = bsplineCurve(c, t1); c.closed = dist(a, b) < 1e-9 * (1 + Math.hypot(...a)); }
@@ -121,6 +123,17 @@ export function evalCurve(c, t) {
       const k = Math.max(0, Math.min(c.pts.length - 2, Math.floor(t)));
       const s = t - k;
       return add(scale(c.pts[k], 1 - s), scale(c.pts[k + 1], s));
+    }
+    // A curve in a surface's parameters (u, v scaled to the surface's units by fu, fv).
+    case 'pcurve': { const q = evalCurve(c.c, t); return evalSurface(c.s, q[0] * c.fu, q[1] * c.fv); }
+    // A curve offset by d along T × V (T its tangent, V the reference direction), as Open CASCADE does.
+    case 'offset': {
+      const [t0, t1] = curveRange(c.c);
+      const h = 1e-6 * (Number.isFinite(t1 - t0) && t1 - t0 < 1e8 ? t1 - t0 : 1);
+      const tg = sub(evalCurve(c.c, t + h), evalCurve(c.c, t - h));
+      const n = cross(tg, c.v);
+      const l = norm(n);
+      return add(evalCurve(c.c, t), l > 0 ? scale(n, c.d / l) : [0, 0, 0]);
     }
     default: throw new Error(`cad.curve:${c.type}`);
   }

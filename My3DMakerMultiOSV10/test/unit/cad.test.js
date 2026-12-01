@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { readStep, meshStats } from '../../src/sim/cad/step.js';
+import { readStep, meshStats, stepCurve } from '../../src/sim/cad/step.js';
+import { evalCurve, curveRange } from '../../src/sim/cad/geom.js';
 import { readIges } from '../../src/sim/cad/iges.js';
 import { parsePart21 } from '../../src/sim/cad/part21.js';
 import { readCad, cadKind } from '../../src/sim/cad/index.js';
@@ -115,4 +116,30 @@ test('CAD files by extension; damaged and empty files are refused', () => {
   const r = readCad('cone.step', text('cone.step'));
   assert.equal(r.solids.length, 1);
   assert.ok(r.solids[0].positions.length > 0);
+});
+
+test('STEP curves in a surface\'s parameters (PCURVE) and offset curves (OFFSET_CURVE_3D)', () => {
+  const text = [
+    'ISO-10303-21;',
+    "HEADER; FILE_DESCRIPTION((''),'2;1'); FILE_NAME('','',(''),(''),'','',''); FILE_SCHEMA(('AUTOMOTIVE_DESIGN')); ENDSEC;",
+    'DATA;',
+    "#1=CARTESIAN_POINT('',(0.,0.,0.));", "#2=DIRECTION('',(0.,0.,1.));", "#3=DIRECTION('',(1.,0.,0.));",
+    "#4=AXIS2_PLACEMENT_3D('',#1,#2,#3);", "#5=CYLINDRICAL_SURFACE('',#4,10.);",
+    "#6=CARTESIAN_POINT('',(0.,3.));", "#7=DIRECTION('',(1.,0.));", "#8=VECTOR('',#7,1.);", "#9=LINE('',#6,#8);",
+    "#10=DEFINITIONAL_REPRESENTATION('',(#9),#99);", "#11=PCURVE('',#5,#10);",
+    "#12=CARTESIAN_POINT('',(0.,0.,0.));", "#13=DIRECTION('',(1.,0.,0.));", "#14=VECTOR('',#13,1.);", "#15=LINE('',#12,#14);",
+    "#16=OFFSET_CURVE_3D('',#15,5.,.F.,#2);", '#99=GEOMETRIC_REPRESENTATION_CONTEXT(2);',
+    'ENDSEC;', 'END-ISO-10303-21;',
+  ].join('\n');
+  // A line u = t, v = 3 on a radius-10 cylinder: the circle at height 3.
+  const p = stepCurve(text, 11);
+  for (const s of [0, Math.PI / 2, 2]) {
+    const q = evalCurve(p, s);
+    assert.ok(Math.abs(q[0] - 10 * Math.cos(s)) < 1e-9 && Math.abs(q[1] - 10 * Math.sin(s)) < 1e-9 && Math.abs(q[2] - 3) < 1e-9, JSON.stringify(q));
+  }
+  // The X axis offset by 5 along T × V = X × Z = −Y.
+  const o = stepCurve(text, 16);
+  const q = evalCurve(o, 7);
+  assert.ok(Math.abs(q[0] - 7) < 1e-6 && Math.abs(q[1] + 5) < 1e-6 && Math.abs(q[2]) < 1e-9, JSON.stringify(q));
+  assert.deepEqual(curveRange(o), curveRange(stepCurve(text, 15)));
 });

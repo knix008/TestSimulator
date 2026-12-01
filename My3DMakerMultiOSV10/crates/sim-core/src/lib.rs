@@ -25,6 +25,7 @@ pub mod rigid;
 pub mod display;
 pub mod members;
 pub mod rotor;
+pub mod submodel;
 
 use model::{Job, Model};
 use out::Out;
@@ -74,10 +75,18 @@ pub fn run_job_json(json: &str, progress: &mut dyn FnMut(f64, &str) -> bool) -> 
     let analysis = job.analysis.clone();
     let mut out = Out::new();
     out.set("analysis", serde_json::json!(analysis));
+    // Submodeling builds two models (the whole one coarse, the region fine) and reports the region's mesh.
+    if analysis == "submodel" {
+        ctx.sub(0.0, 1.0, |c| submodel::run_submodel(job, &mut out, c))?;
+        ctx.step(1.0, "progress.done")?;
+        out.set("elapsedMs", serde_json::json!(now_ms() - started));
+        out.set("solverVersion", serde_json::json!(VERSION));
+        return Ok(out.finish());
+    }
     let model = ctx.sub(0.0, 0.15, |c| Model::build(job, c))?;
     report::mesh_info(&model, &mut out);
-    // Beams and shells take part in the linear structural analyses.
-    if !model.mesh.members.is_empty() && !matches!(analysis.as_str(), "mesh" | "static" | "modal" | "buckling" | "harmonic" | "transient" | "spectrum" | "random" | "rotor") {
+    // Beams and shells take part in the linear structural and the thermal analyses.
+    if !model.mesh.members.is_empty() && !matches!(analysis.as_str(), "mesh" | "static" | "modal" | "buckling" | "harmonic" | "transient" | "spectrum" | "random" | "rotor" | "thermal" | "thermalTransient" | "thermalStress") {
         return Err(format!("member.analysis:{analysis}"));
     }
     match analysis.as_str() {

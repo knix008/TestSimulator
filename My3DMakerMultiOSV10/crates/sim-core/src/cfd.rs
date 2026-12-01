@@ -84,7 +84,49 @@ pub(crate) fn sample_cell(g: &Grid, f: &[f64], p: V3, mask_fluid: bool) -> f64 {
 /// The flow grid: the box around the bodies with the enclosure padding (external flow) or the fluid
 /// body's box (internal), each cell marked fluid (0), body b (b + 1) or outside the fluid (u32::MAX).
 /// Returns the grid, the fluid body (internal flow) and the model size.
+/// Where a point of the deformed bodies sat before they moved (two-way FSI): the displacement of the
+/// nearest mesh node (in its moved place) taken off. Points far from every node stay where they are.
+pub(crate) struct Moved {
+    pos: Vec<V3>,
+    disp: Vec<V3>,
+    cell: f64,
+    bins: std::collections::HashMap<(i64, i64, i64), Vec<u32>>,
+}
+
+impl Moved {
+    /// `u`: nodal displacements in metres (3 a node).
+    pub(crate) fn new(model: &Model, u: &[f64]) -> Moved {
+        let unit = model.unit();
+        let nc = model.mesh.ncorner;
+        let disp: Vec<V3> = (0..nc).map(|i| [u[3 * i] / unit, u[3 * i + 1] / unit, u[3 * i + 2] / unit]).collect();
+        let pos: Vec<V3> = (0..nc).map(|i| geom::add(model.mesh.nodes[i], disp[i])).collect();
+        let cell = model.mesh.h.max(1e-9);
+        let mut bins: std::collections::HashMap<(i64, i64, i64), Vec<u32>> = std::collections::HashMap::new();
+        for (i, p) in pos.iter().enumerate() { bins.entry(Self::key(*p, cell)).or_default().push(i as u32); }
+        Moved { pos, disp, cell, bins }
+    }
+    fn key(p: V3, cell: f64) -> (i64, i64, i64) { ((p[0] / cell).floor() as i64, (p[1] / cell).floor() as i64, (p[2] / cell).floor() as i64) }
+    /// The point's place on the undeformed bodies.
+    pub(crate) fn back(&self, p: V3) -> V3 {
+        let (i, j, k) = Self::key(p, self.cell);
+        let mut best = (f64::INFINITY, None);
+        for a in -1..=1 { for b in -1..=1 { for c in -1..=1 {
+            if let Some(list) = self.bins.get(&(i + a, j + b, k + c)) {
+                for &n in list { let d = geom::norm(geom::sub(self.pos[n as usize], p)); if d < best.0 { best = (d, Some(n)); } }
+            }
+        } } }
+        match best.1 { Some(n) => geom::sub(p, self.disp[n as usize]), None => p }
+    }
+    /// The moved place of a mesh corner node.
+    pub(crate) fn node(&self, i: usize) -> V3 { self.pos[i] }
+}
+
 pub(crate) fn build_grid(model: &Model, solids: &[Solid], internal: bool) -> Result<(Grid, Option<usize>, f64), String> {
+    build_grid_moved(model, solids, internal, None)
+}
+
+/// As `build_grid`, the bodies (not an internal flow's fluid body) moved by a displacement field.
+pub(crate) fn build_grid_moved(model: &Model, solids: &[Solid], internal: bool, moved: Option<&Moved>) -> Result<(Grid, Option<usize>, f64), String> {
     let s = &model.job.settings;
     // The fluid body for internal flow: the one named, or the first with a fluid material.
     let fluid_body = if internal {
@@ -117,9 +159,11 @@ pub(crate) fn build_grid(model: &Model, solids: &[Solid], internal: bool) -> Res
         if let Some(fb) = fluid_body {
             // A cell centre exactly on a shared face of a union (sdf = 0 inside it) counts as inside.
             g.cell[c] = if solids[fb].sdf(p) < 1e-6 * h { 0 } else { u32::MAX };
-            for (bi, sd) in solids.iter().enumerate() { if bi != fb && sd.inside(p) { g.cell[c] = bi as u32 + 1; } }
+            let q = moved.map(|m| m.back(p)).unwrap_or(p);
+            for (bi, sd) in solids.iter().enumerate() { if bi != fb && sd.inside(q) { g.cell[c] = bi as u32 + 1; } }
         } else {
-            for (bi, sd) in solids.iter().enumerate() { if sd.inside(p) { g.cell[c] = bi as u32 + 1; break; } }
+            let q = moved.map(|m| m.back(p)).unwrap_or(p);
+            for (bi, sd) in solids.iter().enumerate() { if sd.inside(q) { g.cell[c] = bi as u32 + 1; break; } }
         }
     } } }
     if !g.cell.iter().any(|c| *c == 0) { return Err("fluid.noFluidCells".into()); }
@@ -132,6 +176,15 @@ pub fn run_fluid(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), Stri
 
 /// The flow solution; returns the pressure (Pa, relative to the outlet) at every corner node of the bodies.
 pub fn run_fluid_with(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<Vec<f64>, String> {
+    run_fluid_moved(model, out, ctx, None, None)
+}
+
+/// The flow around the bodies moved by a displacement field (nodal, metres; two-way FSI); returns the
+/// pressure at every corner node of the bodies in their moved places.
+/// `warm`: the face velocities to start from (an earlier solution on the same grid), and on return this
+/// solution's (two-way FSI starts each round from the last one).
+pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement: Option<&[f64]>, mut warm: Option<&mut Vec<Vec<f64>>>) -> Result<Vec<f64>, String> {
+    let moved = displacement.map(|u| Moved::new(model, u));
     let unit = model.unit();
     let s = &model.job.settings;
     let internal = s.get("flowType").and_then(|v| v.as_str()) == Some("internal");
@@ -147,7 +200,7 @@ pub fn run_fluid_with(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<Vec
     let buoyancy = thermal && model.setting_b("buoyancy", true);
     let turbulent = model.setting_s("turbulence", "laminar") == "turbulent";
     let steady = model.setting_b("steady", true);
-    let (g, fluid_body, size) = build_grid(model, &solids, internal)?;
+    let (g, fluid_body, size) = build_grid_moved(model, &solids, internal, moved.as_ref())?;
     let (n, lo, h) = (g.n, g.lo, g.h);
     let ncell = n[0] * n[1] * n[2];
     ctx.step(0.05, "progress.fluidGrid")?;
@@ -231,6 +284,11 @@ pub fn run_fluid_with(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<Vec
         // Start from the inlet velocity (external) or rest.
         (0..fk[d].len()).map(|id| if fk[d][id] == FIXED { fv[d][id] } else if !internal { inlet_v[d] } else { 0.0 }).collect()
     }).collect();
+    if let Some(w) = warm.as_deref() {
+        if w.len() == 3 && (0..3).all(|d| w[d].len() == vel[d].len()) {
+            for d in 0..3 { for id in 0..vel[d].len() { if fk[d][id] != FIXED { vel[d][id] = w[d][id]; } } }
+        }
+    }
     ctx.step(0.08, "progress.fluidGrid")?;
     // Pressure Poisson matrix on fluid cells (−∇²φ, Dirichlet at outlets).
     let fluid_ids: Vec<usize> = (0..ncell).filter(|&c| g.cell[c] == 0).collect();
@@ -291,6 +349,9 @@ pub fn run_fluid_with(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<Vec
     if !steady { dt = dt.min(model.setting_f("endTime", 1.0) / 20.0); }
     dt = dt.min(0.15 * hm * hm / nu);
     let max_steps = if steady { model.setting_u("maxSteps", 1500) } else { ((model.setting_f("endTime", 1.0) / dt).ceil() as usize).max(1) };
+    // A start from an earlier solution (two-way FSI): a third of the steps settle the small change.
+    let warm_start = warm.as_deref().map_or(false, |w| w.len() == 3);
+    let max_steps = if steady && warm_start { (max_steps / 3).max(50) } else { max_steps };
     if max_steps > 200_000 { return Err("fluid.tooManySteps".into()); }
     let gvec = vec3(s, "gravity").unwrap_or([0.0, 0.0, -9.80665]);
     // Temperature system: all cells (fluid with ρc/dt, solids by conduction, heat sources).
@@ -491,6 +552,7 @@ pub fn run_fluid_with(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<Vec
         if vel.iter().any(|v| v.iter().any(|x| !x.is_finite())) { return Err("fluid.diverged".into()); }
         if steady { if res < model.setting_f("residualTarget", 1e-4) { quiet += 1; if quiet > 20 { break; } } else { quiet = 0; } }
     }
+    if let Some(w) = warm.as_deref_mut() { *w = vel.clone(); }
     // Cell-centred results.
     let mut ux = vec![0.0; ncell];
     let mut uy = vec![0.0; ncell];
@@ -589,8 +651,9 @@ pub fn run_fluid_with(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<Vec
     let lines = streamlines(&g, &vel, &fk, &fv, unit, model.setting_u("streamlines", 12).clamp(2, 40));
     // Surface values on the body mesh (pressure, temperature) by sampling the nearest fluid cells.
     let nc = model.mesh.ncorner;
-    let psurf: Vec<f64> = (0..nc).map(|i| sample_cell(&g, &pr, model.mesh.nodes[i], true)).collect();
-    let tsurf: Vec<f64> = (0..nc).map(|i| sample_cell(&g, &temp, model.mesh.nodes[i], false)).collect();
+    let at = |i: usize| moved.as_ref().map(|m| m.node(i)).unwrap_or(model.mesh.nodes[i]);
+    let psurf: Vec<f64> = (0..nc).map(|i| sample_cell(&g, &pr, at(i), true)).collect();
+    let tsurf: Vec<f64> = (0..nc).map(|i| sample_cell(&g, &temp, at(i), false)).collect();
     let cells_u32: Vec<u32> = g.cell.iter().map(|c| if *c == u32::MAX { 0xFFFF } else { *c }).collect();
     let mut fields = serde_json::Map::new();
     fields.insert("speed".into(), out.f32s(&speed));

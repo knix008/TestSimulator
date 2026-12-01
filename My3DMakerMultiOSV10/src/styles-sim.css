@@ -197,8 +197,10 @@
    unit (--unit-w, set by ui/unitwidth.js). */
 :is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper { display: flex; width: 100%; min-width: 0; }
 :is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper .stepper-value { flex: 1 1 auto; width: auto !important; min-width: 0; text-align: right; }
-:is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper .num-unit,
-:is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper .num-unit:empty { flex: none; box-sizing: border-box; width: var(--unit-w, 40px); min-width: var(--unit-w, 40px); padding: 0 3px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; text-align: left; }
+:is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper .num-unit { flex: none; box-sizing: border-box; width: var(--unit-w, 40px); min-width: var(--unit-w, 40px); padding: 0 3px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; text-align: left; }
+/* A number without a unit: no unit column, the value centred in the box. */
+:is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper .num-unit:empty { width: 0; min-width: 0; padding: 0; }
+:is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper:has(.num-unit:empty) .stepper-value { text-align: center; }
 .sd-control > .switch-wrap { margin-right: auto; }
 .sd-control select, .sd-control .sd-text { height: 28px; }
 

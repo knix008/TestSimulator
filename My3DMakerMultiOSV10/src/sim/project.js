@@ -84,6 +84,7 @@ export function buildJob(project, sys, { analysis = null, preview = false } = {}
   // Lengths in the settings go to the solver in model units.
   for (const f of def.settings) {
     if (f.kind === 'length' && typeof settings[f.key] === 'number') settings[f.key] /= UNIT;
+    if (f.kind === 'length' && Array.isArray(settings[f.key])) settings[f.key] = settings[f.key].map((v) => v / UNIT);
     if (f.kind === 'area' && typeof settings[f.key] === 'number') settings[f.key] /= UNIT * UNIT;
   }
   if ((sys.type === 'fluid' || sys.type === 'fsi') && settings.flowType !== 'internal') {
@@ -246,6 +247,8 @@ export function outputsOf(sys, result) {
   put('maxField', r.max?.field);
   put('maxCurrentDensity', r.max?.currentDensity);
   if (result.magnetic) { put('inductance', result.magnetic.inductance); put('energy', result.magnetic.energy); const f = result.magnetic.forces?.[0]?.force; if (f) put('force', Math.hypot(...f)); put('eddyLoss', result.magnetic.loss); put('acResistance', result.magnetic.resistance); }
+  // A submodel: its peak away from the cut faces (they carry the coarse solution's error), and the coarse peak.
+  if (result.submodel) { put('maxVonMises', result.submodel.maxVonMises); put('globalMaxVonMises', result.submodel.globalMaxVonMises); }
   put('maxFlux', r.max?.flux);
   put('maxSpl', r.max?.spl);
   return out;
@@ -257,5 +260,5 @@ export const OUTPUT_KINDS = {
   frequency1: 'frequency', frequency2: 'frequency', criticalSpeed1: 'rpm', loadFactor1: 'ratio', minLife: 'life', peakFrequency: 'frequency', compliance: 'energy', keptFraction: 'ratio',
   drag: 'force', lift: 'force', cd: 'ratio', maxSpeed: 'velocity', maxFluidTemperature: 'temperature', pressureDrop: 'pressure',
   capacitance: 'capacitance', energy: 'energy', resistance: 'resistance', power: 'power', maxField: 'efield', maxCurrentDensity: 'currentDensity',
-  inductance: 'inductance', force: 'force', maxFlux: 'flux', maxSpl: 'spl', eddyLoss: 'power', acResistance: 'resistance', maxMach: 'ratio', wallPressure: 'pressure', massFlow: 'flowRate',
+  inductance: 'inductance', force: 'force', maxFlux: 'flux', maxSpl: 'spl', eddyLoss: 'power', acResistance: 'resistance', maxMach: 'ratio', wallPressure: 'pressure', massFlow: 'flowRate', globalMaxVonMises: 'stress',
 };
