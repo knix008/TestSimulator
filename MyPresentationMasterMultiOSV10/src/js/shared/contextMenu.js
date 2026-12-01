@@ -84,7 +84,10 @@ window.ContextMenu = (() => {
   // blur (the main page owns its menus); the main page closes only if the focus stays away.
   function _onBlur() {
     if (document.documentElement.classList.contains('popup-host')) return;
-    if (!_remote()) { hide(); return; }
+    // in-page menus too: close only when the focus really stays away (a passing blur — a
+    // dialog window, the menu overlay or devtools taking focus for a moment — used to close the
+    // menu under the pointer, so a row could not be picked)
+    if (!_remote()) { if (!_active) return; const s0 = _seq; setTimeout(() => { if (_active && s0 === _seq && !document.hasFocus()) hide(); }, 250); return; }
     if (!_active) return;
     const seq = _seq;
     setTimeout(() => { if (_active && seq === _seq && !document.hasFocus()) hide(); }, 250);

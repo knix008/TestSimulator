@@ -61,7 +61,7 @@ export async function drawCard({ name, size, preview = null, kindLabel = '' }) {
   const c = canvasOf(CARD_W, CARD_H), g = c.getContext('2d');
   g.fillStyle = '#ffffff'; rrect(g, 1, 1, CARD_W - 2, CARD_H - 2, 18); g.fill();
   g.lineWidth = 2; g.strokeStyle = '#cfd6df'; g.stroke();
-  const area = { x: 24, y: 22, w: CARD_W - 48, h: 272 };
+  const area = { x: 22, y: 20, w: CARD_W - 44, h: 248 };
   if (preview) {
     const pw = preview.width, ph = preview.height, k = Math.min(area.w / pw, area.h / ph);
     const w = pw * k, h = ph * k, x = area.x + (area.w - w) / 2, y = area.y + (area.h - h) / 2;
@@ -74,13 +74,15 @@ export async function drawCard({ name, size, preview = null, kindLabel = '' }) {
     const bw = g.measureText(label).width + 16;
     g.fillStyle = color; rrect(g, x + 8, y + h - 34, bw, 26, 6); g.fill();
     g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(label, x + 16, y + h - 20);
-  } else drawFileIcon(g, CARD_W / 2, area.y + area.h / 2, 232, name);
+  } else drawFileIcon(g, CARD_W / 2, area.y + area.h / 2, 220, name);
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  g.fillStyle = '#1f2937'; g.font = '600 24px "Segoe UI", "Malgun Gothic", system-ui, sans-serif';
-  const lines = nameLines(g, name, CARD_W - 40);
-  lines.forEach((ln, i) => g.fillText(ln, CARD_W / 2, 328 + i * 28));
-  g.fillStyle = '#6b7280'; g.font = '18px "Segoe UI", "Malgun Gothic", system-ui, sans-serif';
-  g.fillText(ellipsize(g, [kindLabel, formatSize(size)].filter(Boolean).join(' · '), CARD_W - 40), CARD_W / 2, lines.length > 1 ? 386 : 362);
+  g.fillStyle = '#111827'; g.font = '600 34px "Segoe UI", "Malgun Gothic", system-ui, sans-serif';
+  const lines = nameLines(g, name, CARD_W - 36).slice(0, 2);
+  if (lines.length > 1) g.font = '600 28px "Segoe UI", "Malgun Gothic", system-ui, sans-serif';
+  const nl = lines.length > 1 ? nameLines(g, name, CARD_W - 36).slice(0, 2) : lines;
+  nl.forEach((ln, i) => g.fillText(ln, CARD_W / 2, (nl.length > 1 ? 302 : 314) + i * 32));
+  g.fillStyle = '#4b5563'; g.font = '24px "Segoe UI", "Malgun Gothic", system-ui, sans-serif';
+  g.fillText(ellipsize(g, [kindLabel, formatSize(size)].filter(Boolean).join(' · '), CARD_W - 36), CARD_W / 2, nl.length > 1 ? 380 : 368);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
   return new Uint8Array(await blob.arrayBuffer());
 }

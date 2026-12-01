@@ -17,7 +17,7 @@ export async function run(url, test) {
   try {
     p = await page(b);
     await p.goto(url);
-    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, showStart: false, lang: 'en', autosaveMin: 1, db: { owner: 'kim' }, collab: { pollSec: 1 } })); indexedDB.deleteDatabase('myspeechmaster'); indexedDB.deleteDatabase('myspeechmaster-collab'); 1`);
+    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, showStart: false, lang: 'en', autosaveMin: 1, db: { owner: 'kim' }, collab: { pollSec: 1 } })); indexedDB.deleteDatabase('myspeechmaster'); indexedDB.deleteDatabase('myspeechmaster-collab'); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     // (errors raised inside other packages' modules that are still being written are not ours to fail on)

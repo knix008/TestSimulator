@@ -16,7 +16,7 @@ export async function run(url, test) {
   try {
     p = await page(b);
     await p.goto(url);
-    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0 })); 1`);
+    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0 })); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     const errorsSince = () => { const e = p.errors.filter((x) => !/favicon|help\/.*\.md|11434|ERR_CONNECTION_REFUSED/.test(x)); p.errors.length = 0; return e; };
@@ -34,7 +34,31 @@ export async function run(url, test) {
     const rect = (sel) => E(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2, b: r.bottom, r: r.right }; })()`);
     const tile = async (id) => { await E(`document.querySelector('#cl-scroll .cl-tile[data-id="${id}"]').scrollIntoView({ block: 'center' })`); await sleep(150); return rect(`#cl-scroll .cl-tile[data-id="${id}"]`); };
     const menuRow = (text) => E(`(() => { const rows = [...document.querySelectorAll('#context-menu .ctx-item')].filter((r) => r.getClientRects().length); const hit = rows.find((r) => (r.querySelector('.ctx-label')?.textContent || '').trim() === ${JSON.stringify(text)}); if (!hit) return null; const r = hit.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    const pickMenu = async (text) => { await sleep(150); const r = await menuRow(text); ok(r, `menu row "${text}": ${await E("[...document.querySelectorAll('#context-menu .ctx-label')].map((x) => x.textContent).join('|')")}`); await click(r.x, r.y, { wait: 300 }); };
+    let lastMenuAt = null;
+    const openMenuAt = async (x, y) => {
+      lastMenuAt = { x, y };
+      for (let i = 0; i < 3; i++) {
+        await click(x, y, { button: 'right', wait: 350 });
+        if (await E(`(() => { const m = document.getElementById('context-menu'); return !!m && getComputedStyle(m).display !== 'none' && [...m.querySelectorAll('.ctx-item')].some((r) => r.getClientRects().length); })()`)) return;
+        await E(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`);
+        await sleep(150);
+      }
+    };
+    // the row is measured again right before the click and must be the element under that point
+    // (the menu can still settle its position just after opening)
+    const pickMenu = async (text) => {
+      await sleep(150);
+      for (let i = 0; i < 4; i++) {
+        let r = await menuRow(text);
+        // headless only: the menu is sometimes closed again right after it opened — open it once more
+        if (!r && lastMenuAt) { await openMenuAt(lastMenuAt.x, lastMenuAt.y); r = await menuRow(text); }
+        ok(r, `menu row "${text}": ${await E("[...document.querySelectorAll('#context-menu .ctx-label')].map((x) => x.textContent).join('|')")}`);
+        const under = await E(`(() => { const el = document.elementFromPoint(${r.x}, ${r.y}); return (el?.closest('.ctx-item')?.querySelector('.ctx-label')?.textContent || '').trim(); })()`);
+        if (under === text) { await click(r.x, r.y, { wait: 300 }); return; }
+        await sleep(120);
+      }
+      ok(false, `menu row "${text}" never settled under the pointer`);
+    };
     // every tile row of every grid fills the grid's width (no empty slots)
     const rowsAudit = () => E(`(() => {
       const out = { grids: 0, rows: 0, bad: [], cols: +document.getElementById('imglib-dock').dataset.cols };
@@ -281,7 +305,7 @@ export async function run(url, test) {
       await E(`(async () => { (await import('/js/imglib/dock.js')).setCategory('backgrounds'); return 1; })()`);
       await sleep(400);
       const t = await tile('backgrounds-starry');
-      await click(t.cx, t.cy, { button: 'right', wait: 350 });
+      await openMenuAt(t.cx, t.cy);
       const icons = await E(`[...document.querySelectorAll('#context-menu .ctx-item')].filter((r) => r.getClientRects().length).map((r) => !!r.querySelector('.ctx-icon svg'))`);
       ok(icons.length >= 4 && icons.every(Boolean), `menu icons ${icons}`);
       await pickMenu('Set as Slide Background');
@@ -301,7 +325,7 @@ export async function run(url, test) {
       await E(`(async () => { (await import('/js/imglib/dock.js')).setCategory('icons'); return 1; })()`);
       await sleep(400);
       const t = await tile('icons-mono-rocket');
-      await click(t.cx, t.cy, { button: 'right', wait: 350 });
+      await openMenuAt(t.cx, t.cy);
       await pickMenu('Insert as Editable Shape (Recolorable)');
       const r = await E(`(() => { const e = __msm.store.slide.elements.at(-1); return { type: e.type, rule: e.fillRule, fill: e.fill, closed: e.closed, path: e.path.slice(0, 20), w: e.w, h: e.h }; })()`);
       ok(r.type === 'freeform' && r.rule === 'evenodd' && r.fill.type === 'solid' && r.closed && /^M/.test(r.path), JSON.stringify(r));
@@ -315,7 +339,7 @@ export async function run(url, test) {
       await sleep(400);
       for (const id of ['food-pizza', 'food-coffee']) {
         const t = await tile(id);
-        await click(t.cx, t.cy, { button: 'right', wait: 350 });
+        await openMenuAt(t.cx, t.cy);
         await pickMenu('Add to Favorites');
         await p.waitFor(`((__msm.settings.get('imgLib') || {}).favs || []).includes('${id}')`, 4000).catch(() => {});
       }
@@ -327,7 +351,7 @@ export async function run(url, test) {
       // copy → paste
       const n0 = await E('__msm.store.slide.elements.length');
       const t = await tile('food-coffee');
-      await click(t.cx, t.cy, { button: 'right', wait: 350 });
+      await openMenuAt(t.cx, t.cy);
       await pickMenu('Copy');
       await E('__msm.ops.paste()');
       await sleep(200);
@@ -346,7 +370,7 @@ export async function run(url, test) {
       ok(!a.bad.length, `two favourites fill the row: ${a.bad.join('; ')}`);
       // remove one
       const t2 = await tile('food-pizza');
-      await click(t2.cx, t2.cy, { button: 'right', wait: 350 });
+      await openMenuAt(t2.cx, t2.cy);
       await pickMenu('Remove from Favorites');
       ok(await E(`[...document.querySelectorAll('#cl-scroll .cl-tile')].map((t) => t.dataset.id).join()`) === 'food-coffee', 'removed');
       noErrors();

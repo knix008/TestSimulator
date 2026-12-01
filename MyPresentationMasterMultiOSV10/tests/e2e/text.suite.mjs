@@ -68,7 +68,7 @@ export async function run(url, test) {
     p = await page(b);
     await p.goto(url);
     await p.waitFor('document.body.dataset.ready === "1"', 20000);
-    await p.eval(`__msm.settings.save = () => {}; localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0, showStart: false, ai: { provider: 'ollama', ollamaUrl: '${aiUrl}', ollamaModel: 'llama3.2:1b' } })); 1`);
+    await p.eval(`__msm.settings.save = () => {}; localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0, showStart: false, ai: { provider: 'ollama', ollamaUrl: '${aiUrl}', ollamaModel: 'llama3.2:1b' } })); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     const errorsSince = () => { const e = p.errors.filter((x) => !/favicon|help\/.*\.md|11434|ERR_CONNECTION_REFUSED|requestIdleCallback/.test(x)); p.errors.length = 0; return e; };

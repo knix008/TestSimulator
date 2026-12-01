@@ -1,0 +1,2 @@
+rtf.js 3.0.9 (MIT, see LICENSE) — dist/EMFJS.bundle.js and dist/WMFJS.bundle.min.js from npm.
+EMFJS.bundle.js is patched: EMR_POLYBEZIER16 read a POINTL start point that the record does not have (MS-EMF 2.3.5.17).

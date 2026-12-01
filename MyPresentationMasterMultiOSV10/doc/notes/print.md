@@ -84,6 +84,27 @@ position (top / bottom × left / centre / right), **Header** and **Footer** text
 `{pages}`, `{date}`), **Apply to** (notes, handouts and outline, or all pages) and a **Watermark** (faint
 diagonal text across each page).
 
+## 긴 노트 / Long notes
+
+**한국어** — 슬라이드 노트로 인쇄할 때 발표자 노트가 한 페이지에 다 들어가지 않으면 다음 페이지로 이어서
+인쇄됩니다. 슬라이드 그림은 그 슬라이드의 첫 페이지에만 나옵니다.
+
+**English** — When printing Notes Pages, speaker notes that do not fit on one page continue on the following
+pages; the slide picture appears only on the first page of that slide.
+
+## 설명서·튜토리얼 인쇄 / Printing the user's guide and tutorial
+
+**한국어** — 도움말 창의 **인쇄** 단추도 같은 인쇄 창을 엽니다. 문서에 맞는 설정만 보입니다: 프린터·매수,
+모든 페이지 / 페이지 범위(예: `2-5`), 역순, 용지·방향·여백·배율(%), 용지당 페이지, 색, 머리글/바닥글(기본:
+제목과 아래 가운데 페이지 번호), 워터마크. 그림을 모두 불러온 뒤 페이지를 나누며, 제목 바로 뒤나 그림 중간에서
+페이지가 끊기지 않습니다. 마지막 설정은 다음 인쇄 때 그대로 나옵니다.
+
+**English** — The **Print** button of the help window opens the same print window with the options that fit
+a document: printer and copies, all pages or a page range (e.g. `2-5`), reverse order, paper, orientation,
+margins, scale (%), pages per sheet, color, header and footer (default: the title and a page number at the
+bottom centre) and a watermark. Pages are made after every picture has loaded, and never break right after a
+heading or through a picture that fits on a page. The last settings come back next time.
+
 ## 설정 저장 / Saved settings
 
 **한국어** — 인쇄하거나 PDF로 저장하면 그 설정이 문서에 함께 저장되어 다음에 그 문서를 인쇄할 때 그대로

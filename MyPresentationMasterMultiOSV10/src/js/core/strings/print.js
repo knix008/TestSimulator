@@ -26,6 +26,8 @@ export default {
 
   // pages
   'ps.rangeAll': ['모든 슬라이드', 'All slides'],
+  'ps.rangeAllPages': ['모든 페이지', 'All pages'],
+  'ps.pagesLabel': ['페이지', 'Pages'],
   'ps.rangeCurrent': ['현재 슬라이드', 'Current slide'],
   'ps.rangeSelection': ['선택한 슬라이드 ({n})', 'Selected slides ({n})'],
   'ps.rangeCustom': ['사용자 지정 범위', 'Custom range'],

@@ -13,7 +13,7 @@ export async function run(url, test) {
     await p.goto(url);
     await p.waitFor('document.body.dataset.ready === "1"', 20000).catch(() => {});   // (boot writes settings: wait, then replace them)
     await sleep(500);
-    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', showStart: true })); indexedDB.deleteDatabase('myspeechmaster'); 1`);
+    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', showStart: true })); indexedDB.deleteDatabase('myspeechmaster'); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     const errorsSince = () => { const e = p.errors.filter((x) => !/favicon|help\/.*\.md/.test(x)); p.errors.length = 0; return e; };
@@ -33,7 +33,7 @@ export async function run(url, test) {
       await sleep(250);
     };
     const tabsState = () => E(`({ titles: __msm.sessions.list.map((s) => __msm.sessions.titleOf(s)), active: __msm.sessions.indexOf(__msm.sessions.active), dom: [...document.querySelectorAll('#doc-tabs .doc-tab[data-sid] .doc-tab-name')].map((e) => e.textContent), domActive: [...document.querySelectorAll('#doc-tabs .doc-tab[data-sid]')].findIndex((e) => e.classList.contains('active')) })`);
-    const tabSel = (i) => `#doc-tabs .doc-tab[data-sid]:nth-of-type(${i + 2})`;   // (the Home tab is the first)
+    const tabSel = (i) => `#doc-tabs .doc-tab[data-sid]:nth-of-type(${i + 1})`;   // no Home tab (user rule)
     const ctxItem = async (label) => {
       await p.waitFor(`[...document.querySelectorAll('#context-menu .ctx-item .ctx-label')].some((e) => e.textContent === ${JSON.stringify(label)})`, 4000);
       const c = await E(`(() => { const el = [...document.querySelectorAll('#context-menu .ctx-item')].find((e) => e.querySelector('.ctx-label')?.textContent === ${JSON.stringify(label)}); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);

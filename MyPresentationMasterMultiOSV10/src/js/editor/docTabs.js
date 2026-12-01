@@ -80,8 +80,20 @@ export function initDocTabs() {
   sessions.on('tabs', () => files.saveOpenTabsSoon());
   store.on('dirty', () => files.saveOpenTabsSoon());
   let wasHome = homeOpen();
-  new MutationObserver(() => { if (homeOpen() !== wasHome) { wasHome = homeOpen(); render(); } })
+  // Where the strip sits: in the editor it is the top of the centre column, between the side
+  // panels (user rule); on the start page there are no side panels, so it runs the full width
+  // above the start page and "+" / the open documents stay reachable from there.
+  const place = () => {
+    const bar = document.getElementById('doc-tabs-bar');
+    const center = document.getElementById('center');
+    const start = document.getElementById('start-page');
+    if (!bar || !center || !start) return;
+    if (homeOpen()) { if (bar.nextElementSibling !== start) start.before(bar); }
+    else if (center.firstElementChild !== bar) center.prepend(bar);
+  };
+  new MutationObserver(() => { if (homeOpen() !== wasHome) { wasHome = homeOpen(); place(); render(); } })
     .observe(document.body, { attributes: true, attributeFilter: ['class'] });   // home on / off
+  place();
   render();
 }
 

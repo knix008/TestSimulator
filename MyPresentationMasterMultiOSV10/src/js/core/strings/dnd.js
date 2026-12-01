@@ -45,6 +45,7 @@ export default {
   'dnd.unknownPicture': ['알 수 없는 그림 형식입니다.', 'Unknown picture format.'],
   'dnd.badSvg': ['SVG를 그릴 수 없습니다(잘못된 SVG).', 'The SVG cannot be drawn (invalid SVG).'],
   'dnd.metafileWeb': ['EMF/WMF는 데스크톱 앱에서만 그림으로 바꿀 수 있습니다. 웹에서는 파일 개체로 넣으십시오.', 'EMF / WMF pictures are converted only in the desktop app. On the web, insert the file as an object.'],
+  'dnd.wmfNoSize': ['크기 정보(placeable 머리글)가 없는 WMF라 웹에서는 그릴 수 없습니다. 데스크톱 앱에서 여십시오.', 'This WMF has no size header (not placeable), so the web version cannot draw it. Open it in the desktop app.'],
   'dnd.rawNoPreview': ['이 RAW 파일에는 미리 보기 JPEG가 없습니다.', 'This RAW file has no embedded JPEG preview.'],
   'dnd.tiffTitle': ['여러 쪽 TIFF', 'Multi-Page TIFF'],
   'dnd.tiffPages': ['이 TIFF에는 {n}쪽이 있습니다. 넣을 쪽을 고르십시오.', 'This TIFF has {n} pages. Choose the page to insert.'],

@@ -6,6 +6,7 @@ pub mod ext;
 pub mod export;
 pub mod geom;
 pub mod import;
+pub mod ole; // package dnd: attached files as OLE Package objects
 pub mod timing;
 
 pub const EMU: f64 = 9525.0;

@@ -24,12 +24,12 @@ export function currentWord() {
     const s = doc.getSelection();
     if (s.rangeCount && ed.el.contains(s.anchorNode)) {
       const r = s.getRangeAt(0);
-      if (!r.collapsed && r.toString().trim()) return { word: r.toString().trim(), range: r.cloneRange(), context: ed.el.innerText };
+      if (!r.collapsed && r.toString().trim()) return { word: r.toString().trim(), range: r.cloneRange(), context: ed.el.innerText, elId: ed.id };
       const n = s.anchorNode;
       if (n?.nodeType === 3) {
         const toks = tokenize(n.nodeValue);
         const tok = toks.find((x) => s.anchorOffset >= x.start && s.anchorOffset <= x.end);
-        if (tok) { const rr = doc.createRange(); rr.setStart(n, tok.start); rr.setEnd(n, tok.end); return { word: tok.word, range: rr, context: ed.el.innerText }; }
+        if (tok) { const rr = doc.createRange(); rr.setStart(n, tok.start); rr.setEnd(n, tok.end); return { word: tok.word, range: rr, context: ed.el.innerText, elId: ed.id }; }
       }
     }
   }
@@ -38,8 +38,26 @@ export function currentWord() {
   return { word: '' };
 }
 
+/** A range over the first `word` in the text box being edited (the saved range can go stale
+    when the editor redraws, e.g. after spelling marks or a refit). */
+function findInEditor(word) {
+  const ed = canvas.editing;
+  if (!ed || !word) return null;
+  const doc = ed.el.ownerDocument;
+  const walker = doc.createTreeWalker(ed.el, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const i = n.nodeValue.indexOf(word);
+    if (i >= 0) { const r = doc.createRange(); r.setStart(n, i); r.setEnd(n, i + word.length); return r; }
+  }
+  return null;
+}
 function replaceWith(text) {
   const tg = target;
+  // still editing the same box but its DOM was redrawn: find the word again
+  if (tg && canvas.editing && (!tg.range || !canvas.editing.el.contains(tg.range.startContainer)) && (!tg.elId || tg.elId === canvas.editing.id)) {
+    const again = findInEditor(tg.word);
+    if (again) tg.range = again;
+  }
   if (tg?.range && canvas.editing && canvas.editing.el.contains(tg.range.startContainer)) {
     const doc = canvas.editing.el.ownerDocument;
     canvas.editing.el.focus();
@@ -50,6 +68,8 @@ function replaceWith(text) {
     return;
   }
   if (tg?.elId && tg.word) {
+    // a text box still open in the editor would write its old text back over the change
+    if (canvas.editing && canvas.editing.id === tg.elId) canvas.endEdit();
     let done = false;
     import('./proofCore.js').then(({ slideTextBodies, paraText, replaceInParagraph }) => {
       store.change(t('proof.change'), () => {

@@ -721,6 +721,13 @@ localStorage `msm.printGroups` (folded groups). Opening: defaults ← `printDefa
 Test hook: `window.__msmPrintTest = { onPrint(job, sheet), onPdf(bytes), pdfPath }` (no printer, no Save
 dialog). Print view: `.print-sheet` of `.pp-page` sheets with `@page { size: <sheet mm>; margin: 0 }`; the
 dialog window's own overlay is hidden for print (it used to print as an extra first page).
+Long speaker notes continue on following notes pages (class `pp-notes-cont`, no slide picture; text cut by
+`splitToFit` with an off-screen measure). Documents (user's guide, tutorial: `io/docPrint.js` →
+`openPrint({ source: docSource(title, html, base) })`, `io/printDoc.js`) use the same window with the
+document options (range of pages, paper, orientation, margins, scale %, pages per sheet, colour, header /
+footer, page numbers, watermark): the HTML is laid out off screen at the paper's text width with pictures
+made eager and decoded first, `flowBreaks` breaks between blocks (never after a heading), and each page shows
+its slice. Settings: app setting `printDocSetup` (last used / Save as Default).
 
 ### Extension: dnd
 
@@ -729,7 +736,9 @@ Code: `src/js/dnd/` (`detect.js` type detection / CSV / XLSX / web payloads — 
 PNM / DDS / PSD / RAW preview, `imageImport.js` any picture → displayable, `attachment.js` file objects,
 `pdfPages.js` pdf.js, `importFix.js` pictures of opened files, `dnd.js` drop targets / menu / commit),
 vendored decoders in `src/vendor/dnd/` (pdf.js 6.4 Apache-2.0, libheif-js 1.23 LGPL-3.0, jSquash JPEG XL
-Apache-2.0, UTIF2 MIT, pako MIT), Rust `src-tauri/src/dnd.rs`.
+Apache-2.0, UTIF2 MIT, pako MIT, rtf.js 3.0.9 EMFJS / WMFJS MIT — EMF / WMF in the web build and on desktops
+without GDI; EMFJS patched for EMR_POLYBEZIER16, see `rtfjs/NOTICE.txt`), Rust `src-tauri/src/dnd.rs`,
+core `core/src/pptx/ole.rs`.
 
 New element type **`attachment`** (PowerPoint "Insert Object … Display as icon"):
 
@@ -743,11 +752,16 @@ New element type **`attachment`** (PowerPoint "Insert Object … Display as icon
 ```
 
 Rendering: `render.js` draws the `preview` picture stretched to the box (object-fit: contain); every output
-(editor, show, thumbnails, export, print) shows the card. PPTX export: write an OLE package object
-(`p:graphicFrame` › `a:graphicData uri=".../ole"` › `p:oleObj progId="Package" showAsIcon="1"` with
-`ppt/embeddings/oleObjectN.bin` = an OLE1 *Package* (CFB stream `\x01Ole10Native`: file name + bytes) and
-`p:pic` fallback = the `preview` PNG); when that is not feasible, export the `preview` PNG as a plain picture
-and keep `media` in the `myspeech` stash so the file comes back on import (`descr="myspeech:attachment"`).
+(editor, show, thumbnails, export, print) shows the card. PPTX (implemented, `core/src/pptx/ole.rs`):
+`p:graphicFrame` › `a:graphicData uri=".../presentationml/2006/ole"` › `p:oleObj progId="Package"
+showAsIcon="1" r:id` (relationship `oleObject` → `ppt/embeddings/oleObjectN.bin`, content type
+`application/vnd.openxmlformats-officedocument.oleObject`) with `p:embed` and a `p:pic` of the `preview` PNG.
+The `.bin` is a compound file (root CLSID {0003000C-0000-0000-C000-000000000046}) with `\x01Ole10Native`
+(OLE1 Package: ANSI label / path / temp path, the bytes, then the Unicode copies), `\x01CompObj`, `\x03ObjInfo`;
+PowerPoint shows it as an embedded "Package" object (checked via COM). `_mediaIds` maps
+`ppt/embeddings/oleObjectN.bin` → the attachment's media id. Import: every `p:oleObj` becomes an
+`attachment` (Package → the packaged file and its name; other embeddings, e.g. Office documents → the part
+itself), preview = the object's picture.
 
 Picture elements (`type: 'image'`) gain **`original: mediaId | null`** (default `null`): when a picture had to be
 converted to be drawn (EMF, WMF, TIFF, HEIC/HEIF, AVIF without engine support, JPEG XL, TGA, PSD, DDS, PCX,
@@ -755,15 +769,17 @@ PNM, camera RAW → embedded JPEG, CUR), `media` is the display copy (PNG, or JP
 transparency) and `original` the file's bytes (mime `image/x-emf`, `image/x-wmf`, `image/tiff`, `image/heic`,
 `image/jxl`, `image/x-tga`, `image/vnd.adobe.photoshop`, `image/vnd-ms.dds`, `image/x-pcx`,
 `image/x-portable-anymap`, `image/x-raw`, `image/x-icon`). PPTX export should write `original` when PowerPoint
-reads that format (EMF, WMF, TIFF — PowerPoint's own EMF/WMF round-trip) and `media` otherwise. Pictures inside
+reads that format (EMF, WMF, TIFF — PowerPoint's own EMF/WMF round-trip) and `media` otherwise (implemented in
+`pic()`; such a file then carries only the original — on open the page relinks `media` to it and converts it
+again, `importFix.js`). Pictures inside
 an opened PPTX / ODP / PPT that the webview cannot draw are converted the same way on open (`importFix.js`:
 `media` → new display copy, `original` → the file's media id).
 SVG pictures keep the SVG in `media` and get a PNG copy under the media id **`<media>#png`** (the PPTX
 `asvg:svgBlip` convention of §3); `usedMedia()` keeps `preview`, `original` and `<id>#png`.
 
 Video / audio dropped with "Insert and Link to File" carry **`linkPath`** (the original path; the bytes are
-embedded too, so the document stays complete). PPTX: may be written as an external link (`r:link`) with the
-embedded copy as fallback.
+embedded too, so the document stays complete). PPTX (implemented): `a:videoFile` / `a:audioFile r:link` is an
+external relationship to `file:///…` (the original path), `p14:media r:embed` keeps the embedded copy.
 
 Settings: `dndMaxMB` (default 200) — dropped files above it ask first (Settings › General).
 Desktop commands: `dnd_fetch { url }` → raw bytes (web pictures dragged from a browser, no CORS);

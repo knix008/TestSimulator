@@ -15,7 +15,7 @@ export async function run(url, test) {
     p = await page(b);
     await p.goto(url);
     await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0, recent: [
-      { path: 'C:/Decks/Plan.myspeech', name: 'Plan.myspeech', time: 1 }, { path: 'C:/Decks/Old.pptx', name: 'Old.pptx', time: 2 }, { path: 'D:/x/Notes.myspeech', name: 'Notes.myspeech', time: 3 } ] })); 1`);
+      { path: 'C:/Decks/Plan.myspeech', name: 'Plan.myspeech', time: 1 }, { path: 'C:/Decks/Old.pptx', name: 'Old.pptx', time: 2 }, { path: 'D:/x/Notes.myspeech', name: 'Notes.myspeech', time: 3 } ] })); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     const errorsSince = () => { const e = p.errors.filter((x) => !/favicon|help\/.*\.md|11434|ERR_CONNECTION_REFUSED/.test(x)); p.errors.length = 0; return e; };

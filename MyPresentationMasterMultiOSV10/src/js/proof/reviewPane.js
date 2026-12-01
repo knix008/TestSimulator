@@ -57,7 +57,14 @@ function build() {
   root.append(strip, body);
   if (!wired) {
     wired = true;
-    const re = debounce(() => { if (visible() && !body.contains(document.activeElement)) redraw(true); }, 120);
+    // never redraw between a press and its release inside the pane: a button re-made in between
+    // swallows the click (synonym chips, Change / Ignore …)
+    let pressed = false;
+    root.addEventListener('pointerdown', () => { pressed = true; }, true);
+    const release = () => setTimeout(() => { pressed = false; }, 0);
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    const re = debounce(function again() { if (pressed) { setTimeout(again, 80); return; } if (visible() && !body.contains(document.activeElement)) redraw(true); }, 120);
     store.on('change', re); store.on('slide', re); store.on('selection', re); store.on('doc', re);
     canvas.on('editEnd', re);
   }

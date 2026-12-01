@@ -98,9 +98,45 @@ export async function tiffPages(u8) {
   const ifds = UTIF.decode(buf).filter((f) => f.t256 && f.t257 && !(f.t254 && (f.t254[0] & 1)));   // skip reduced-resolution thumbnails
   return ifds.map((ifd) => ({ w: ifd.t256[0], h: ifd.t257[0], decode: () => { UTIF.decodeImage(buf, ifd); return { w: ifd.width, h: ifd.height, data: new Uint8ClampedArray(UTIF.toRGBA8(ifd).buffer) }; } }));
 }
+/** Logical size (px at 96 dpi) and the extents to render an EMF / WMF with, from its header. */
+export function metafileInfo(u8, fmt) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (fmt === 'emf') {
+    const b = [8, 12, 16, 20].map((o) => dv.getInt32(o, true)), f = [24, 28, 32, 36].map((o) => dv.getInt32(o, true));
+    const bw = Math.max(1, b[2] - b[0] + 1), bh = Math.max(1, b[3] - b[1] + 1);
+    let w = Math.round((f[2] - f[0]) / 2540 * 96), h = Math.round((f[3] - f[1]) / 2540 * 96);
+    if (!(w > 0 && h > 0)) { w = bw; h = bh; }
+    return { w, h, xExt: bw, yExt: bh };
+  }
+  if (dv.getUint32(0, true) !== 0x9ac6cdd7) return null;   // a WMF without a placeable header has no size
+  const xe = Math.abs(dv.getInt16(10, true) - dv.getInt16(6, true)), ye = Math.abs(dv.getInt16(12, true) - dv.getInt16(8, true));
+  const inch = dv.getUint16(14, true) || 1440;
+  return { w: Math.max(1, Math.round(xe / inch * 96)), h: Math.max(1, Math.round(ye / inch * 96)), xExt: xe, yExt: ye };
+}
+/** EMF / WMF drawn in the page with rtf.js's EMFJS / WMFJS (MIT, src/vendor/dnd/rtfjs) → RGBA. */
+async function metafileJs(u8, fmt) {
+  const info = metafileInfo(u8, fmt);
+  if (!info) throw new PictureError(fmt, t('dnd.wmfNoSize'));
+  await loadScript(fmt === 'emf' ? 'rtfjs/EMFJS.bundle.js' : 'rtfjs/WMFJS.bundle.min.js');
+  const lib = fmt === 'emf' ? window.EMFJS : window.WMFJS;
+  lib.loggingEnabled?.(false);
+  const buf = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+  const k = Math.min(2, 4000 / Math.max(info.w, info.h));
+  const pw = Math.max(1, Math.round(info.w * k)), ph = Math.max(1, Math.round(info.h * k));
+  const svg = new lib.Renderer(buf).render({ width: `${pw}px`, height: `${ph}px`, wExt: info.xExt, hExt: info.yExt, xExt: info.xExt, yExt: info.yExt, mapMode: 8 });
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const c = document.createElement('canvas'); c.width = pw; c.height = ph;
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0, pw, ph);
+    return { w: pw, h: ph, lw: info.w, lh: info.h, data: g.getImageData(0, 0, pw, ph).data };
+  } finally { URL.revokeObjectURL(url); }
+}
 async function metafile(u8, fmt) {
-  if (!P.isDesktop) throw new PictureError(fmt, t('dnd.metafileWeb'));
-  const r = new Uint8Array(await P.invokeRaw('dnd_metafile', u8, { kind: fmt }));
+  if (!P.isDesktop) return metafileJs(u8, fmt);
+  let r;
+  try { r = new Uint8Array(await P.invokeRaw('dnd_metafile', u8, { kind: fmt })); } catch { return metafileJs(u8, fmt); }   // other OS: no GDI
   const dv = new DataView(r.buffer, r.byteOffset);
   const w = dv.getUint32(0, true), h = dv.getUint32(4, true);   // rendered pixels (sharper than 96 dpi)
   return { w, h, lw: dv.getUint32(8, true), lh: dv.getUint32(12, true), data: new Uint8ClampedArray(r.buffer.slice(r.byteOffset + 16, r.byteOffset + 16 + w * h * 4)) };

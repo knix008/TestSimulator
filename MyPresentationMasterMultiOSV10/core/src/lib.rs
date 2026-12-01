@@ -19,6 +19,7 @@ mod pack;
 #[doc(hidden)]
 pub mod png;
 mod pptx;
+pub use pptx::ole; // package dnd: OLE Package embeddings (tests, desktop)
 pub mod xml;
 pub mod zip;
 

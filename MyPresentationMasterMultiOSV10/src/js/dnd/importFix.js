@@ -9,6 +9,14 @@ const EXT = { 'image/x-emf': 'emf', 'image/emf': 'emf', 'image/x-wmf': 'wmf', 'i
 
 /** Convert in place (doc + media Map of { mime, name, data }). Returns the number of pictures converted. */
 export async function convertImportedPictures(doc, media) {
+  // a PPTX written by this app carries a converted picture's EMF / WMF / TIFF original only: show that
+  const relink = (e) => {
+    if (e.type !== 'image' || !e.original) return;
+    if (!media.has(e.media) && media.has(e.original)) { e.media = e.original; e.original = null; }
+    else if (!media.has(e.original)) e.original = null;
+  };
+  for (const s of doc.slides) walkElements(s.elements, relink);
+  walkElements(doc.master?.elements || [], relink);
   const todo = [...media].filter(([id, m]) => /^image\//.test(m.mime) && !DISPLAYABLE.has(m.mime) && !id.includes('#'));
   if (!todo.length) return 0;
   const { importPicture } = await import('./imageImport.js');

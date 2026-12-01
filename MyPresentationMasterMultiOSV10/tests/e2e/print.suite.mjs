@@ -14,7 +14,7 @@ export async function run(url, test) {
   try {
     p = await page(b);
     await p.goto(url);
-    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0 })); indexedDB.deleteDatabase('myspeechmaster'); 1`);
+    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0 })); indexedDB.deleteDatabase('myspeechmaster'); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     const errorsSince = () => { const e = p.errors.filter((x) => !/favicon|help\/.*\.md|11434|ERR_CONNECTION_REFUSED/.test(x)); p.errors.length = 0; return e; };
@@ -399,6 +399,88 @@ export async function run(url, test) {
       ok(await E(`document.querySelector('${Q} #pr-pdf').classList.contains('primary') && !document.querySelector('${Q} #pr-print')`), 'PDF is the main button');
       await clickSel(`${Q} .dialog-close-btn`);
       await E('delete window.__msmPrintTest; 1');
+      noErrors();
+    });
+    await test('notes', 'long speaker notes go on to following notes pages; the slide picture only on the first', async () => {
+      await E(`(() => { const words = Array.from({ length: 900 }, (_, i) => 'word' + i).join(' '); __msm.store.change('notes', (d) => { d.slides[2].notes = 'START ' + words + ' END'; }); return 1; })()`);
+      await E('__msm.run("print")');
+      await p.waitFor(`!!document.querySelector('${Q} .pr-sheetwrap > .pp-page')`, 8000);
+      await sleep(400);
+      await clickSel(`${Q} .pr-sidebar-foot button[data-act="reset"]`);
+      await pick('what', 'notes');
+      const v = await view();
+      ok(v.total >= 8, `long notes add pages: ${v.total}`);
+      // page 3 = slide 3 with the start of its notes; the next page(s) continue without a slide
+      const pages = await E(`(async () => { const out = []; const nav = (a) => document.querySelector('${Q} .pr-navbar button[data-act="' + a + '"]').click();
+        nav('first'); await new Promise((r) => setTimeout(r, 120)); nav('next'); await new Promise((r) => setTimeout(r, 120)); nav('next');
+        for (let i = 0; i < 8; i++) { await new Promise((r) => setTimeout(r, 150)); const pg = document.querySelector('${Q} .pr-sheetwrap > .pp-page'); const n = pg.querySelector('.pp-notes');
+          out.push({ slide: pg.querySelectorAll('.pp-slide').length, cont: pg.classList.contains('pp-notes-cont'), text: n ? n.textContent : '', over: n ? n.scrollHeight > n.clientHeight + 1 : false }); nav('next'); }
+        return out; })()`);
+      ok(pages[0].slide === 1 && /^START/.test(pages[0].text) && !pages[0].cont, 'first page of slide 3: slide + start');
+      ok(pages[1].slide === 0 && pages[1].cont, 'continuation page has no slide');
+      const conts = []; for (let i = 1; i < pages.length && pages[i].cont; i++) conts.push(pages[i]);
+      const all = [pages[0], ...conts].map((x) => x.text).join(' ').replace(/\s+/g, ' ');
+      ok(/ END$/.test(all) && all.split(' ').length === 902, `nothing lost (${all.split(' ').length} words)`);
+      ok([pages[0], ...conts].every((x) => !x.over), 'no notes text cut off');
+      ok(pages[conts.length + 1].slide === 1 && /Notes for slide [45]/.test(pages[conts.length + 1].text), 'then the next slide');
+      await clickSel(`${Q} .dialog-close-btn`);
+      noErrors();
+    });
+
+    await test('guide', 'the user guide prints through the same window: document options, pictures loaded, paging, range, page setup, PDF', async () => {
+      await E(`(async () => { const H = await import('/js/editor/help.js'); H.openGuide('guide'); return 1; })()`);
+      await p.waitFor(`!!document.querySelector('#help-overlay .dialog-footer')`, 8000);
+      await sleep(800);
+      await E(`[...document.querySelectorAll('#help-overlay .dialog-footer button')].find((b) => /Print/.test(b.textContent)).click(); 1`);
+      await p.waitFor(`!!document.querySelector('${Q} .pr-sheetwrap .pp-docpage')`, 20000);
+      await sleep(600);
+      ok(/User|Guide/i.test(await E(`document.querySelector('${Q} .dlg-title-text').textContent`)), 'title');
+      ok(!(await E(`!!document.querySelector('${Q} select[data-k="what"]')`)) && !(await E(`!!document.querySelector('${Q} input[data-k="range"][value="current"]')`)), 'slide-only options are not offered');
+      ok(await E(`!!document.querySelector('${Q} input[data-k="range"][value="custom"]') && !!document.querySelector('${Q} input[data-k="mTop"]') && !!document.querySelector('${Q} input[data-k="scale"]') && !!document.querySelector('${Q} input[data-k="header"]')`), 'document options');
+      let v = await view();
+      ok(v.total >= 4, `guide pages ${v.total}`);
+      near(v.ratio, 210 / 297, 0.01, 'A4 portrait');
+      const pics = await E(`(() => { const pg = [...document.querySelectorAll('${Q} .pr-sheetwrap img')]; return { n: pg.length, lazy: pg.filter((i) => i.loading === 'lazy').length }; })()`);
+      ok(pics.lazy === 0, 'no lazy pictures');
+      const hf = await inSheet('.pp-hf');
+      ok(hf.some((x) => /User|Guide/i.test(x.text)) && hf.some((x) => /(^|\s)1$/.test(x.text.trim())), `header title + page number: ${hf.map((x) => x.text).join(' | ')}`);
+      const total0 = v.total;
+      await pick('margin', 'wide');
+      await sleep(400);
+      ok((await view()).total > total0, 'wider margins: more pages');
+      await pick('margin', 'normal');
+      await setNum('scale', 50);
+      await sleep(400);
+      ok((await view()).total < total0, 'scale 50 %: fewer pages');
+      await setNum('scale', 100);
+      await seg('orient', 'landscape');
+      await sleep(300);
+      near((await view()).ratio, 297 / 210, 0.01, 'landscape');
+      await seg('orient', 'portrait');
+      await sleep(400);
+      ok((await view()).total === total0, 'back to the same paging');
+      const cut = await E(`(async () => { let bad = 0; const nav = (a) => document.querySelector('${Q} .pr-navbar button[data-act="' + a + '"]').click(); nav('first');
+        for (let i = 0; i < ${total0}; i++) { await new Promise((r) => setTimeout(r, 120)); const win = document.querySelector('${Q} .pr-sheetwrap .pp-docwin'); const wr = win.getBoundingClientRect();
+          for (const im of win.querySelectorAll('img')) { const r = im.getBoundingClientRect(); if (r.height > 4 && r.height < wr.height && r.top < wr.bottom - 2 && r.bottom > wr.bottom + 2) bad++; } nav('next'); }
+        return bad; })()`);
+      ok(cut === 0, `pictures cut by page breaks: ${cut}`);
+      await radio('custom');
+      await typeIn('rangeText', '2-3');
+      await sleep(300);
+      v = await view();
+      ok(v.total === 2, `range 2-3: ${v.total}`);
+      ok((await inSheet('.pp-hf')).some((x) => /(^|\s)2$/.test(x.text.trim())), 'keeps the document page numbers');
+      await pick('nup', 2);
+      await sleep(300);
+      ok((await view()).total === 1, '2 per sheet');
+      await E(`window.__pdf = null; window.__msmPrintTest = { onPdf: (bytes) => { window.__pdf = Array.from(bytes); } }; 1`);
+      await clickSel(`${Q} #pr-pdf`);
+      await p.waitFor('!!window.__pdf', 30000);
+      const r = await E(`(async () => { const { pdfPageSizes } = await import('/js/io/printPdf.js'); return pdfPageSizes(new Uint8Array(window.__pdf)); })()`);
+      ok(r.length === 1, `pdf pages ${r.length}`);
+      near(r[0].w, 595.28, 0.1, 'A4 portrait (pt)');
+      ok(await E(`__msm.settings.get('printDocSetup').nup`) === 2, 'document print settings remembered (app)');
+      await E(`document.querySelectorAll('.dialog-overlay.visible .dialog-close-btn').forEach((b) => b.click()); delete window.__msmPrintTest; 1`);
       noErrors();
     });
   } finally {

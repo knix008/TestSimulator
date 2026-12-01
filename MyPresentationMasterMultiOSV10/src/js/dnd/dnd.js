@@ -6,8 +6,8 @@
 import { store } from '../core/store.js';
 import { settings } from '../core/settings.js';
 import { t } from '../core/i18n.js';
-import { uid, deepClone } from '../core/util.js';
-import { makeElement, makeSlide, cloneSlide, walkElements, paragraph, textBody, makeTable } from '../core/model.js';
+import { deepClone } from '../core/util.js';
+import { makeElement, makeSlide, cloneSlide, paragraph, textBody, makeTable } from '../core/model.js';
 import * as P from '../io/platform.js';
 import { icon } from '../editor/uiIcons.js';
 import { toast, alertBox, confirmBox, progressBox, openDialog } from '../editor/dialogs.js';
@@ -22,12 +22,13 @@ let canvasRef = null;
 export function isExternal(dt) {
   const types = [...(dt?.types || [])];
   if (!types.length || types.some((x) => INTERNAL.test(x))) return false;
+  if (types.includes('Files')) return true;   // the page itself never drags files
   if (internalDrag) return false;
   return types.includes('Files') || types.includes('text/uri-list') || types.includes('text/html') || types.includes('text/plain');
 }
 let internalDrag = false;   // a drag that started inside the page (selected text, thumbnails …)
 document.addEventListener('dragstart', () => { internalDrag = true; }, true);
-document.addEventListener('dragend', () => { internalDrag = false; }, true);
+for (const ev of ['dragend', 'drop', 'pointerup']) document.addEventListener(ev, () => { setTimeout(() => { internalDrag = false; }, 0); }, true);
 
 /** Read a DataTransfer now (it is empty after the event): { files, html, uris, text, path }. */
 export function readPayload(dt) {
@@ -56,7 +57,11 @@ export function payloadItems(pl, base = '') {
   else if (pl.uris.length) {
     for (const u of pl.uris) {
       if (/^data:image\//i.test(u) || D.IMAGE_URL_RE.test(u)) items.push({ src: 'url-image', url: u });
-      else if (/^file:\/\//i.test(u)) items.push({ src: 'path', path: decodeURIComponent(u.replace(/^file:\/\/\/?/i, '')).replace(/\//g, P.platformName === 'windows' ? '\\' : '/') });
+      else if (/^file:\/\//i.test(u)) {   // a file link (some file managers drag paths): read through the desktop
+        const win = P.platformName === 'windows';
+        const path = decodeURIComponent(u.replace(/^file:\/\/\/?/i, win ? '' : '/')).replace(/\//g, win ? '\\' : '/');
+        items.push({ src: 'path', path, name: D.baseOf(path), size: 0, ...D.classify(D.baseOf(path)) });
+      }
       else items.push({ src: 'link', url: u, text: html?.links.find((l) => l.href === u)?.text || (pl.text && pl.text !== u ? pl.text : u) });
     }
   } else if (html?.links.length && !html.text.replace(html.links.map((l) => l.text).join(''), '').trim()) {
@@ -151,7 +156,10 @@ async function mediaEl(bytes, name, kind, mime, linkPath = null) {
       const { frameAt } = await import('../media/mediaOps.js');
       const f = await frameAt(store.mediaUrl(media), 0.1);
       el.poster = store.addMedia(f.bytes, 'image/png', `${name} poster.png`);
-      if (f.w && f.h) { const s = D.fitSize(f.w, f.h, slideSize(), 0.7); el.w = s.w; el.h = s.h; el.natW = f.w; el.natH = f.h; }
+      // the frame size: frameAt's own w / h can read 0 (the video is unloaded first) — the PNG header has it
+      const dv = new DataView(f.bytes.buffer, f.bytes.byteOffset, f.bytes.byteLength);
+      const fw = f.w || (f.bytes.length > 24 ? dv.getUint32(16) : 0), fh = f.h || (f.bytes.length > 24 ? dv.getUint32(20) : 0);
+      if (fw && fh) { const s = D.fitSize(fw, fh, slideSize(), 0.7); el.w = s.w; el.h = s.h; el.natW = fw; el.natH = fh; }
     } catch { /* unreadable: no poster */ }
   }
   return el;
@@ -456,7 +464,8 @@ function commit(entries, target, choice) {
   const hit = target.hit;
   let selectIds = [], gotoId = null, what = 'insert';
   store.change(label, (doc) => {
-    const cur = doc.slides.find((s) => s.id === store.slideId);
+    // the slide the drop was made on (a queued drop may commit after the user moved on)
+    const cur = doc.slides.find((s) => s.id === (target.slideId || store.slideId)) || doc.slides.find((s) => s.id === store.slideId);
     if (target.where === 'list') {
       const made = [...slides, ...els.map(elementSlide)];
       const at = target.index == null ? doc.slides.length : Math.max(0, Math.min(doc.slides.length, target.index));
@@ -465,7 +474,7 @@ function commit(entries, target, choice) {
       return;
     }
     if (slides.length) {
-      const idx = doc.slides.findIndex((s) => s.id === store.slideId);
+      const idx = doc.slides.findIndex((s) => s.id === (target.slideId || store.slideId));
       doc.slides.splice(idx + 1, 0, ...slides);
       gotoId = slides[0].id; what = 'slides';
     }
@@ -504,6 +513,7 @@ function commit(entries, target, choice) {
     rest.forEach((e, i) => { e.x = boxes[i].x; e.y = boxes[i].y; cur.elements.push(e); selectIds.push(e.id); });
   });
   if (gotoId) store.goto(gotoId);
+  if (selectIds.length && !gotoId && target.slideId && target.slideId !== store.slideId) store.goto(target.slideId);
   if (selectIds.length) store.select(selectIds);
   return what;
 }
@@ -592,7 +602,7 @@ export function initDnd(canvas) {
     if (!isExternal(e.dataTransfer) || canvas.editing?.el?.contains(e.target)) return;
     e.__dndHandled = true;
     const pl = readPayload(e.dataTransfer);
-    handleDropPayload(pl, { where: 'canvas', at, hit: elementAt(at), client: { x: e.clientX, y: e.clientY }, menu: e.shiftKey || e.altKey });
+    handleDropPayload(pl, { where: 'canvas', at, slideId: store.slideId, hit: elementAt(at), client: { x: e.clientX, y: e.clientY }, menu: e.shiftKey || e.altKey });
   });
   const list = document.getElementById('slides-list');
   if (list) {

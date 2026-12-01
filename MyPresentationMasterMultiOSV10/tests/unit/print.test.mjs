@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   PAPERS, DEFAULT_SETUP, normalizeSetup, resolveSetup, appDefaultOf, docSetupOf, sameSetup, paperMm, marginsMm, contentBox,
   placeSlide, parseRange, nUpGrid, nUpLayout, logicalPaper, gridCells, handoutGrid, sheetCount, formatDate, fillFields,
-  hfApplies, pickSlides, toUnit, fromUnit, showUnit, colorFilter, PX_PER_MM,
+  hfApplies, pickSlides, toUnit, fromUnit, showUnit, colorFilter, PX_PER_MM, splitToFit, flowBreaks,
 } from '../../src/js/io/printSetup.js';
 import { pdfFromJpegPages, pdfPageSizes } from '../../src/js/io/printPdf.js';
 import { newDoc, makeSlide, normalizeDoc } from '../../src/js/core/model.js';
@@ -163,5 +163,30 @@ export const tests = [
     near(sizes[0].w, 841.89); near(sizes[0].h, 595.28); near(sizes[1].w, 612); near(sizes[1].h, 792);
     const xref = Number(/startxref\n(\d+)/.exec(text)[1]);
     assert.ok(text.slice(xref).startsWith('xref'), 'xref offset');
+  } },
+  { name: 'long notes: split into pieces that fit, less room on the first page, cut at spaces, nothing lost', run: () => {
+    const text = Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ') + '\nlast line';
+    const room = (s, i) => s.length <= (i === 0 ? 40 : 120);
+    const parts = splitToFit(text, room);
+    assert.ok(parts.length >= 3, `parts ${parts.length}`);
+    assert.ok(parts[0].length <= 40 && parts.slice(1).every((p) => p.length <= 120));
+    assert.ok(parts.slice(0, -1).every((p) => /word\d+$/.test(p)), 'cut between words');
+    assert.equal(parts.join(' ').replace(/\s+/g, ' '), text.replace(/\s+/g, ' '));
+    assert.deepEqual(splitToFit('short', room), ['short']);
+    assert.deepEqual(splitToFit('', room), ['']);
+    assert.ok(splitToFit('x'.repeat(100), (s) => s.length <= 30).every((p) => p.length <= 30), 'no spaces: hard cuts');
+  } },
+  { name: 'document paging: breaks between blocks, never after a heading, tall blocks are cut', run: () => {
+    const b = (top, bottom, keepNext = false) => ({ top, bottom, keepNext });
+    // three 300 px paragraphs on 700 px pages: two per page
+    assert.deepEqual(flowBreaks([b(0, 300), b(310, 610), b(620, 920)], 920, 700), [{ start: 0, end: 620 }, { start: 620, end: 920 }]);
+    // a heading at the bottom of a page moves to the next page with its paragraph
+    assert.deepEqual(flowBreaks([b(0, 500), b(510, 540, true), b(550, 900)], 900, 700), [{ start: 0, end: 510 }, { start: 510, end: 900 }]);
+    // one block taller than a page is cut at the page edge
+    assert.deepEqual(flowBreaks([b(0, 1500)], 1500, 700), [{ start: 0, end: 700 }, { start: 700, end: 1400 }, { start: 1400, end: 1500 }]);
+    assert.deepEqual(flowBreaks([], 0, 700), [{ start: 0, end: 0 }]);
+    const many = Array.from({ length: 50 }, (_, i) => b(i * 100, i * 100 + 90));
+    const pages = flowBreaks(many, 5000, 1000);
+    assert.ok(pages.every((p) => p.end - p.start <= 1000) && pages.at(-1).end === 5000 && pages.every((p, i) => !i || p.start === pages[i - 1].end));
   } },
 ];

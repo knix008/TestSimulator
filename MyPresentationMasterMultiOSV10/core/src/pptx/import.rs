@@ -1669,7 +1669,60 @@ impl Importer {
             el["chart"] = chart;
             return Some(el);
         }
+        // package dnd: embedded OLE objects (Package files, Office documents …) → attachment elements
+        if let Some(ole) = gd.find("p:oleObj") {
+            return self.ole_attachment(gd, ole, cnv, ctx, xf, xfr, rot, fh, fv);
+        }
         None
+    }
+
+    /// package dnd: an OLE object → `attachment` (file bytes = the Package's file, else the embedded part;
+    /// preview = the object's picture).
+    #[allow(clippy::too_many_arguments)]
+    fn ole_attachment(&mut self, gd: &Node, ole: &Node, cnv: Option<&Node>, ctx: &Ctx, xf: &Xf, xfr: Option<(f64, f64, f64, f64)>, rot: f64, fh: bool, fv: bool) -> Option<Value> {
+        let rel = ole.attr("r:id").and_then(|r| ctx.rels.get(r))?.clone();
+        if rel.external {
+            return None;
+        }
+        let part = self.zip.get(&rel.target)?.to_vec();
+        let (name, data) = match super::ole::package_payload(&part) {
+            Some(x) => x,
+            None => {
+                let base = rel.target.rsplit('/').next().unwrap_or("object.bin").to_string();
+                (base, part)
+            }
+        };
+        let id = match self.media_ids.get(&rel.target) {
+            Some(orig) if !self.media.iter().any(|m| &m.id == orig) => orig.clone(),
+            _ => format!("m{}", self.media.len() + 1),
+        };
+        let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        let mime = match mime_for_ext(&ext) {
+            "application/octet-stream" => match ext.as_str() {
+                "pdf" => "application/pdf",
+                "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "txt" => "text/plain",
+                "zip" => "application/zip",
+                _ => "application/octet-stream",
+            },
+            m => m,
+        }
+        .to_string();
+        let size = data.len();
+        self.media_meta.insert(id.clone(), json!({ "mime": mime, "name": name }));
+        self.media.push(MediaEntry { id: id.clone(), mime: mime.clone(), data });
+        let preview = gd.find("p:pic").and_then(|pic| pic.find("a:blip")).and_then(|b| b.attr("r:embed")).map(|r| r.to_string());
+        let preview = self.rel_media(ctx, preview.as_deref());
+        let mut el = self.base("attachment", cnv, xf, xfr, rot, fh, fv, ctx);
+        el["media"] = json!(id);
+        el["preview"] = preview.map(Value::String).unwrap_or(Value::Null);
+        el["fileName"] = json!(name);
+        el["fileSize"] = json!(size);
+        el["fileMime"] = json!(mime);
+        el["display"] = json!(if ole.attr_bool("showAsIcon").unwrap_or(false) { "icon" } else { "preview" });
+        el["linkPath"] = Value::Null;
+        Some(el)
     }
 
     /// SmartArt: the pre-rendered drawing part (dsp:) becomes a group of shapes; without one,

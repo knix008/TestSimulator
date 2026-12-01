@@ -69,6 +69,28 @@ export function jpegShape(n = 4000) {
   return new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xda, 0, 2, ...body, 0xff, 0xd9]);
 }
 
+/** A placeable WMF (1 inch × 0.5 inch at 1440 per inch = 96 × 48 px): a solid red rectangle. */
+export function wmf() {
+  const recs = [];
+  const rec = (fn, ...words) => recs.push([3 + words.length, fn, words]);
+  rec(0x020b, 0, 0);            // SETWINDOWORG y, x
+  rec(0x020c, 720, 1440);       // SETWINDOWEXT y, x
+  rec(0x02fc, 0, 0x00ff, 0x0000, 0);   // CREATEBRUSHINDIRECT solid, COLORREF 0x000000ff (red) as two words, hatch
+  rec(0x012d, 0);               // SELECTOBJECT 0
+  rec(0x041b, 720, 1440, 0, 0); // RECTANGLE bottom, right, top, left
+  rec(0x0000);                  // EOF
+  const bodyWords = recs.reduce((n, r) => n + r[0], 0);
+  const out = new DataView(new ArrayBuffer(22 + 18 + bodyWords * 2));
+  let p = 0;
+  const w16 = (v) => { out.setUint16(p, v & 0xffff, true); p += 2; };
+  const w32 = (v) => { out.setUint32(p, v >>> 0, true); p += 4; };
+  w32(0x9ac6cdd7); w16(0); w16(0); w16(0); w16(1440); w16(720); w16(1440); w32(0);
+  let x = 0; for (let i = 0; i < 20; i += 2) x ^= out.getUint16(i, true); w16(x);
+  w16(1); w16(9); w16(0x0300); w32(9 + bodyWords); w16(1); w32(Math.max(...recs.map((r) => r[0]))); w16(0);
+  for (const [size, fn, words] of recs) { w32(size); w16(fn); for (const v of words) w16(v); }
+  return new Uint8Array(out.buffer);
+}
+
 /** Every drop test file into `dir` (copies — the corpus files are never moved). Returns name → path. */
 export function writeCorpus(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -89,5 +111,6 @@ export function writeCorpus(dir) {
   put('grey.pgm', enc(PGM_ASCII));
   put('dxt1.dds', ddsDxt1());
   put('tiny.psd', psdRle());
+  put('red.wmf', wmf());
   return out;
 }

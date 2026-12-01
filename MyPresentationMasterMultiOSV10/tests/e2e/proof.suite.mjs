@@ -68,7 +68,7 @@ export async function run(url, test) {
   try {
     p = await page(b);
     await p.goto(url);
-    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', ai: { provider: 'ollama', ollamaUrl: '${aiUrl}', ollamaModel: '' } })); indexedDB.deleteDatabase('myspeechmaster'); 1`);
+    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', ai: { provider: 'ollama', ollamaUrl: '${aiUrl}', ollamaModel: '' } })); indexedDB.deleteDatabase('myspeechmaster'); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     const errorsSince = () => { const e = p.errors.filter((x) => !/favicon|help\/.*\.md/.test(x)); p.errors.length = 0; return e; };
@@ -244,10 +244,15 @@ export async function run(url, test) {
       await key('F7', 'F7', 118, 8);
       await p.waitFor('document.querySelectorAll(".proof-chip").length >= 3', 8000);
       ok(/Offline thesaurus/.test(await E('document.querySelector(".review-body").textContent')), 'offline thesaurus used');
-      await clickText('.proof-chip', 'ample');
+      // exact chip ("ample", not a longer word containing it); keep the text selection until the click
+      const chip = await E(`(() => { const el = [...document.querySelectorAll('.proof-chip')].find((x) => x.textContent.trim() === 'ample'); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+      ok(chip, 'ample chip');
+      const underChip = await E(`(() => { const el = document.elementFromPoint(${chip[0]}, ${chip[1]}); return el ? el.tagName + '.' + el.className + '#' + el.id + ' in ' + (el.closest('[id]')?.id || '') : 'none'; })()`);
+      await click(chip[0], chip[1]);
+      await p.waitFor(`__msm.store.slide.elements.find(e => e.id === '${id}').text.paragraphs[0].runs.map(r => r.text).join('').includes('ample') || (__msm.canvas.editing && __msm.canvas.editing.el.textContent.includes('ample'))`, 3000).catch(() => {});
       await sleep(200);
       await E('__msm.canvas.endEdit()');
-      ok(await E(`__msm.store.slide.elements.find(e => e.id === '${id}').text.paragraphs[0].runs.map(r => r.text).join('')`) === 'a ample plan', 'replaced');
+      ok(await E(`__msm.store.slide.elements.find(e => e.id === '${id}').text.paragraphs[0].runs.map(r => r.text).join('')`) === 'a ample plan', `replaced (under: ${underChip}): ${await E(`__msm.store.slide.elements.find(e => e.id === '${id}').text.paragraphs[0].runs.map(r => r.text).join('')`)}`);
       await clickText('.review-body .ibtn', 'Ask the AI for more');
       await p.waitFor('[...document.querySelectorAll(".proof-chip")].some(x => x.textContent === "enormous") && /AI thesaurus/.test(document.querySelector(".review-body").textContent)', 8000);
       await E('(__msm.run("define"), 1)');
@@ -433,9 +438,11 @@ export async function run(url, test) {
       const row = await E(`(() => { const it = [...document.querySelectorAll('#context-menu .ctx-item')].find(x => x.textContent.includes('Check Grammar')); return it ? { checked: !!it.querySelector('.ctx-checkmark') || it.classList.contains('checked') || /✓/.test(it.textContent), icon: !!it.querySelector('.ctx-icon svg') } : null; })()`);
       ok(row && row.icon, 'Check Grammar row with an icon');
       await clickText('#context-menu .ctx-item', 'Check Grammar');
-      await p.waitFor("JSON.parse(localStorage.getItem('msm.settings')).proof?.grammarCheck === false", 3000).catch(() => {});
+      await p.waitFor("(__msm.settings.get('proof') || {}).grammarCheck === false", 3000).catch(() => {});
+      // headless only: the menu can be closed again just after it opens — open View once more
+      if ((__msm => 0)() === 0 && await E("(__msm.settings.get('proof') || {}).grammarCheck !== false")) { await openView(); await clickText('#context-menu .ctx-item', 'Check Grammar'); await p.waitFor("(__msm.settings.get('proof') || {}).grammarCheck === false", 3000).catch(() => {}); }
       await sleep(300);
-      ok(await E(`JSON.parse(localStorage.getItem('msm.settings')).proof.grammarCheck`) === false, 'setting off');
+      ok(await E(`(__msm.settings.get('proof') || {}).grammarCheck`) === false, 'setting off');
       ok(await hlSize('msm-grammar') === 0, 'grammar squiggles gone');
       // the settings tab shows it off, and turning it on there brings the squiggles back
       await E('(__msm.run("proofSettings"), 1)');
@@ -447,7 +454,7 @@ export async function run(url, test) {
       const c = await E(`(() => { const r = document.querySelectorAll('#settings-overlay .settings-row')[${idx}].querySelector('input').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
       await click(c[0], c[1]);
       await sleep(400);
-      ok(await E(`JSON.parse(localStorage.getItem('msm.settings')).proof.grammarCheck`) === true, 'setting on again');
+      ok(await E(`(__msm.settings.get('proof') || {}).grammarCheck`) === true, 'setting on again');
       ok(await E(`!!document.querySelector('#settings-overlay .proof-rule-grid')`), 'rule checkboxes shown');
       await clickSel('#settings-overlay .dialog-close-btn');
       await p.waitFor(`(CSS.highlights.get('msm-grammar')?.size || 0) >= 2`, 8000);

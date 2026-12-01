@@ -12,10 +12,11 @@ async function pdfjs() {
 /** Open PDF bytes → { count, page(n, maxPx) → { bytes (PNG), w, h (slide px at 96 dpi) }, close() }. */
 export async function openPdf(bytes) {
   const L = await pdfjs();
-  const doc = await L.getDocument({
+  const task = L.getDocument({
     data: bytes.slice(), cMapUrl: new URL('cmaps/', BASE).href, cMapPacked: true,
     standardFontDataUrl: new URL('standard_fonts/', BASE).href, wasmUrl: new URL('wasm/', BASE).href, isEvalSupported: false,
-  }).promise;
+  });
+  const doc = await task.promise;
   return {
     count: doc.numPages,
     async page(n, maxPx = 2000) {
@@ -33,6 +34,6 @@ export async function openPdf(bytes) {
       const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
       return { bytes: new Uint8Array(await blob.arrayBuffer()), w: Math.round(w), h: Math.round(h), canvas: c };
     },
-    close() { doc.destroy(); },
+    close() { try { task.destroy(); } catch { /* already gone */ } },
   };
 }

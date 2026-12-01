@@ -189,14 +189,21 @@ export function resetPicture(withSize = false) {
 export async function changePicture(target = selPics()[0]) {
   if (!target) return;
   const P = await import('../io/platform.js');
-  const { mimeOfName } = await import('../core/util.js');
   const [f] = await P.pickFiles({ filters: P.FILTERS.image });
   if (!f) return;
-  const mime = mimeOfName(f.name);
-  const id = store.addMedia(f.bytes, mime.startsWith('image/') ? mime : 'image/png', f.name);
-  const s = await mediaSize(id);
+  return changePictureBytes(target, f.bytes, f.name);
+}
+/** Change Picture with given bytes: every picture format (package dnd: imageImport — EMF, TIFF, HEIC, PSD …). */
+export async function changePictureBytes(target, bytes, name) {
+  let pic;
+  try { pic = await (await import('../dnd/dnd.js')).storePicture(bytes, name, { page: 0 }); }
+  catch (e) { (await import('../editor/dialogs.js')).alertBox(e.message || String(e), { kind: 'error', detail: name }); return; }
+  if (Array.isArray(pic)) pic = pic[0];
+  if (!pic) return;
+  const id = pic.media, s = { w: pic.w, h: pic.h };
+  const f = { name };
   ops.updateEl(target.id, t('pic.change'), (x) => {
-    x.media = id; x.natW = s.w; x.natH = s.h; x.picOut = null;
+    x.media = id; x.original = pic.original || null; x.natW = s.w; x.natH = s.h; x.picOut = null;
     if (x.pic) { const p = { ...x.pic }; delete p.bg; delete p.alpha; delete p.transparentColor; x.pic = cleanPic(p); }
     const A = s.w / s.h, B = x.w / x.h;
     if (A > B) { const k = (1 - B / A) / 2; x.crop = { l: k, r: k, t: 0, b: 0 }; } else { const k = (1 - A / B) / 2; x.crop = { l: 0, r: 0, t: k, b: k }; }

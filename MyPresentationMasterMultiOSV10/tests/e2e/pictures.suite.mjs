@@ -43,7 +43,7 @@ export async function run(url, test) {
   try {
     p = await page(b);
     await p.goto(url);
-    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0, showStart: false })); 1`);
+    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0, showStart: false })); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     // (proof/spell.js's requestIdleCallback start-up error belongs to the proof package, not to pictures)
@@ -338,11 +338,19 @@ export async function run(url, test) {
       const before = await pic();
       await E(`__msm.run('picCompress'); 1`);
       await p.waitFor('!!document.getElementById("pic-compress-ok")');
-      await clickSel('#pic-compress-overlay input[name="pic-ppi"][value="96"]');
+      // the radio may sit under a toast from the previous case: scroll it into view, click, and check it took
+      const R96 = JSON.stringify('#pic-compress-overlay input[name="pic-ppi"][value="96"]');
+      for (let i = 0; i < 3 && !(await E(`document.querySelector(${R96}).checked`)); i++) {
+        await E(`document.querySelectorAll('.toast').forEach((t) => t.remove()); document.querySelector(${R96}).scrollIntoView({ block: 'center' }); 1`);
+        await sleep(100);
+        await clickSel('#pic-compress-overlay input[name="pic-ppi"][value="96"]');
+        await sleep(100);
+      }
+      ok(await E(`document.querySelector(${R96}).checked`), '96 ppi chosen');
       await clickSel('#pic-compress-ok');
       await p.waitFor(`__pt.el().media !== ${JSON.stringify(before.media)}`, 15000);
       const e = await pic();
-      ok(e.crop.l === 0 && e.natW <= 160 && e.natW >= 140, `natW ${e.natW} crop ${JSON.stringify(e.crop)}`);
+      ok(e.crop.l === 0 && e.natW <= 160 && e.natW >= 140, `natW ${e.natW} crop ${JSON.stringify(e.crop)} before ${JSON.stringify({ w: before.w, h: before.h, natW: before.natW, natH: before.natH, crop: before.crop })} after ${JSON.stringify({ w: e.w, h: e.h, natH: e.natH })}`);
       const px = await E(`__pt.pix(${JSON.stringify(e.media)}, 0.5, 0.5)`);
       ok(px.w === e.natW, 'media size');
       noErrors();

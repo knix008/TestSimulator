@@ -30,7 +30,7 @@ function fakeOllama() {
           else if (/catchy titles/i.test(prompt)) answer = 'Bright Idea\nSecond Idea\nThird Idea';
           else if (/speaker notes/i.test(prompt)) answer = 'These are the notes.';
           else if (/Translate each string of this JSON array/.test(prompt)) {
-            const arr = JSON.parse(prompt.slice(prompt.indexOf('[')));
+            const arr = JSON.parse(prompt.slice(prompt.lastIndexOf('["')));
             answer = JSON.stringify({ items: arr.map((s) => (/<r\d+>/.test(s) ? s.replace(/<r(\d+)>([\s\S]*?)<\/r\1>/g, (m0, n, x) => `<r${n}>ES ${x}</r${n}>`) : `ES ${s}`)) });
           } else if (/^Thesaurus for/.test(prompt)) answer = JSON.stringify({ senses: [{ sense: 'large', synonyms: ['huge'] }], antonyms: [] });
           else if (/dictionary entry|Smart Lookup|Explain/i.test(prompt)) answer = 'A short explanation of the term.';
@@ -131,7 +131,11 @@ export async function run(url, test) {
   try {
     p = await page(b);
     await p.goto(url);
-    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0, ai: { provider: 'ollama', ollamaUrl: '${aiUrl}', ollamaModel: '' } })); indexedDB.deleteDatabase('myspeechmaster'); 1`);
+    // wait for the first boot: it saves the default settings (lang from navigator.language) and would
+    // overwrite the settings written below if it finished after them
+    await p.waitFor('document.body.dataset.ready === "1"', 20000);
+    await sleep(300);
+    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0, ai: { provider: 'ollama', ollamaUrl: '${aiUrl}', ollamaModel: '' } })); indexedDB.deleteDatabase('myspeechmaster'); Storage.prototype.setItem = () => {}; 1`);   // the old page saves its settings on unload: no more writes from it
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     const errorsSince = () => { const e = p.errors.filter((x) => !/favicon|help\/.*\.md|11434|ERR_CONNECTION_REFUSED|play\(\) request was interrupted|AbortError|NotAllowedError|requestIdleCallback/.test(x)); p.errors.length = 0; return e; };
@@ -156,7 +160,9 @@ export async function run(url, test) {
       await sleep(120);
     };
     const screenOf = (sx, sy) => E(`(() => { const r = document.getElementById('canvas-slide-host').getBoundingClientRect(); const z = __msm.canvas.zoom; return [r.left + ${sx} * z, r.top + ${sy} * z]; })()`);
-    const cmd = (id) => E(`Promise.resolve(__msm.run(${JSON.stringify(id)})).then(() => 1)`);
+    // run a command and wait for it — but at most 3 s: a command that opens a dialog resolves only when it closes
+    const cmd = (id) => E(`(() => { const n0 = document.querySelectorAll('.dialog-overlay').length; return Promise.race([Promise.resolve(__msm.run(${JSON.stringify(id)})).then(() => 1),
+      new Promise((r) => { const t0 = Date.now(); const iv = setInterval(() => { if (document.querySelectorAll('.dialog-overlay').length > n0 || Date.now() - t0 > 3000) { clearInterval(iv); r(2); } }, 50); })]); })()`);
     const runNoWait = (id) => E(`(__msm.run(${JSON.stringify(id)}), 1)`);
     const enabled = (id) => E(`import('/js/editor/commands.js').then((m) => !m.item(${JSON.stringify(id)}).disabled)`);
     const waitDlg = (id, timeout = 8000) => p.waitFor(`!!document.querySelector('#${id}-overlay.visible')`, timeout);
@@ -184,7 +190,14 @@ export async function run(url, test) {
     const shape = (s = 'rect', o = { x: 200, y: 200, w: 160, h: 100 }) => E(`(() => { const e = __msm.ops.insertShape(${JSON.stringify(s)}, ${JSON.stringify(o)}); __msm.store.select([e.id]); return e.id; })()`);
     const picture = async (w = 64, h = 48) => E(`(async () => { await __msm.files.addImageBytes(await __cv.png(${w}, ${h}), 'pic.png'); const e = __msm.store.slide.elements.at(-1); __msm.store.select([e.id]); return e.id; })()`);
     const byId = (id) => E(`JSON.parse(JSON.stringify((() => { let f = null; const walk = (l) => { for (const e of l) { if (e.id === ${JSON.stringify(id)}) f = e; if (e.children) walk(e.children); } }; walk(__msm.store.slide.elements); return f; })()))`);
-    const T = (group, id, name, fn) => test(group, `[F:${id}] ${name}`, fn);
+    // every case starts clean: no dialog, menu, drawing tool or text editing left by an earlier case
+    // (the app ignores shortcuts while a dialog is open, and a dialog overlay takes the mouse)
+    const clean = () => E(`(async () => {
+      for (let i = 0; i < 6 && document.querySelector('.dialog-overlay'); i++) { document.querySelectorAll('.dialog-overlay .dialog-close-btn').forEach((b) => b.click()); await new Promise((r) => setTimeout(r, 80)); }
+      window.ContextMenu?.hide?.(); if (__msm.canvas.editing) __msm.canvas.endEdit(); __msm.canvas.setTool(null);
+      if (document.getElementById('inline-show')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      return 1; })()`);
+    const T = async (group, id, name, fn) => { await clean().catch(() => {}); return test(group, `[F:${id}] ${name}`, fn); };
 
     await test('setup', 'the page starts and the coverage helpers are installed', async () => {
       await p.waitFor('document.body.dataset.ready === "1"', 20000);
@@ -253,13 +266,15 @@ export async function run(url, test) {
         await cmd(cmdId);
         await waitDlg('export-opts');
         await primary('export-opts');
-        await p.waitFor(`__cv.downloads.filter((x) => ${re}.test(x.name) && x.size > 0).length >= 1`, 20000);
-        await sleep(400);
-        const d = await E(`JSON.parse(JSON.stringify(__cv.downloads))`);
-        const pics = d.filter((x) => re.test(x.name));
-        const zips = d.filter((x) => /\.zip$/.test(x.name));
-        ok(pics.length + zips.length >= 1, JSON.stringify(d.map((x) => x.name)));
-        ok(pics.every((x) => x.head.startsWith(magic)), `magic ${pics.map((x) => JSON.stringify(x.head.slice(0, 4)))}`);
+        // several slides → one .zip of pictures (a single slide downloads the picture itself)
+        await p.waitFor(`__cv.downloads.filter((x) => (${re}.test(x.name) || /\\.zip$/.test(x.name)) && x.size > 0).length >= 1`, 20000);
+        const r = await E(`(() => { const d = __cv.downloads.at(-1); const ext = ${JSON.stringify(cmdId === 'exportPng' ? 'png' : 'jpg')};
+          if (!/\\.zip$/.test(d.name)) return { names: [d.name], heads: [d.head.slice(0, 4)] };
+          const u = d.bytes, names = [], heads = [];
+          for (let i = 0; i + 30 < u.length;) { const v = new DataView(u.buffer, u.byteOffset + i); if (v.getUint32(0, true) !== 0x04034b50) break; const size = v.getUint32(18, true), nl = v.getUint16(26, true), xl = v.getUint16(28, true); names.push(new TextDecoder().decode(u.slice(i + 30, i + 30 + nl))); heads.push(String.fromCharCode(...u.slice(i + 30 + nl + xl, i + 34 + nl + xl))); i += 30 + nl + xl + size; }
+          return { names, heads }; })()`);
+        ok(r.names.length === await E('__msm.store.doc.slides.filter((s) => !s.hidden).length') && r.names.every((n) => re.test(n)), JSON.stringify(r.names));
+        ok(r.heads.every((h) => h.startsWith(magic)), `magic ${JSON.stringify(r.heads)}`);
         noErrors();
       });
     }
@@ -285,9 +300,8 @@ export async function run(url, test) {
       await sleep(300);
       ok(/Rescued Deck/.test(await E('document.querySelector("#recover-overlay").textContent')), 'listed');
       const n0 = await E('__msm.sessions.count');
-      await E(`(() => { const r = [...document.querySelectorAll('#recover-overlay .lib-item, #recover-overlay button, #recover-overlay [data-id]')].find((x) => /Rescued Deck/.test(x.textContent)); r.click(); r.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return 1; })()`);
-      await sleep(300);
-      if (await E('!!document.querySelector("#recover-overlay.visible")')) await E(`(() => { const b = [...document.querySelectorAll('#recover-overlay .dialog-footer button')].find((x) => /Open|Recover/i.test(x.textContent)); b?.click(); return 1; })()`);
+      // the row of that copy: its first button opens it
+      await E(`(() => { const rows = [...document.querySelectorAll('#recover-overlay .dialog-body *')].filter((x) => x.querySelector('button') && /Rescued Deck/.test(x.textContent)); const row = rows.at(-1); row.querySelector('button').click(); return 1; })()`);
       await p.waitFor(`__msm.store.doc?.title === 'Rescued Deck'`, 10000);
       ok(await E('__msm.sessions.count') >= n0, 'tab');
       noErrors();
@@ -297,9 +311,9 @@ export async function run(url, test) {
       await E('__msm.ops.insertText("unsaved"); 1');
       const n0 = await E('__msm.sessions.count');
       await runNoWait('close');
-      await p.waitFor('!!document.querySelector(".dialog-overlay.visible .dialog-footer")', 5000);
-      ok(await E(`!!__cv.btn('.dialog-overlay.visible', /Don.t Save|Discard/i)`), 'don\'t save button');
-      await E(`__cv.btn('.dialog-overlay.visible', /Don.t Save|Discard/i).click(); 1`);
+      await p.waitFor('!!document.querySelector("#unsaved-discard")', 5000);
+      ok(/Don.t Save/.test(await E('document.getElementById("unsaved-discard").textContent')), 'Don\'t Save button');
+      await E('document.getElementById("unsaved-discard").click(); 1');
       await p.waitFor(`__msm.sessions.count === ${n0 - 1}`, 5000);
       noErrors();
     });
@@ -307,8 +321,8 @@ export async function run(url, test) {
       await fresh();
       await E('__msm.ops.insertText("unsaved"); window.__closed = 0; 1');
       await runNoWait('exit');
-      await p.waitFor('!!document.querySelector(".dialog-overlay.visible .dialog-footer")', 5000);
-      await E(`__cv.btn('.dialog-overlay.visible', /Don.t Save|Discard/i).click(); 1`);
+      await p.waitFor('!!document.querySelector("#unsaved-discard")', 5000);
+      await E('document.getElementById("unsaved-discard").click(); 1');
       await p.waitFor('window.__closed === 1', 5000);
       ok(await E('!__msm.store.dirty'), 'dirty flag cleared');
       noErrors();
@@ -454,7 +468,7 @@ export async function run(url, test) {
       await cmd('addGuideV');
       ok(await E('JSON.stringify(__msm.store.doc.settings.guides.at(-1))') === JSON.stringify({ axis: 'v', pos: 640 }), 'guide');
       await sleep(150);
-      ok(await E('document.querySelectorAll(".guide, .guide-line, [data-guide]").length') >= 1, 'drawn');
+      ok(await E('document.querySelectorAll("#overlay-layer .user-guide.v, .user-guide.v").length') >= 1, 'drawn');
     });
     await T('view', 'VIEW-012', 'Add Horizontal Guide puts a guide across the middle', async () => {
       await cmd('addGuideH');
@@ -691,11 +705,11 @@ export async function run(url, test) {
       await E('__msm.store.select([]); 1');
       await cmd('date');
       await waitDlg('datetime');
-      const label = await E('document.querySelectorAll("#datetime-overlay button.ibtn")[3].textContent.trim()');
-      await E('document.querySelectorAll("#datetime-overlay button.ibtn")[3].click(); 1');
+      // the ISO format row (the row's text also holds the icon's "31")
+      const iso = await E('new Date().toISOString().slice(0, 10)');
+      ok(await E(`(() => { const b = [...document.querySelectorAll('#datetime-overlay button.ibtn')].find((x) => x.textContent.trim().endsWith('${iso}')); if (!b) return false; b.click(); return true; })()`), `ISO row ${iso}`);
       await sleep(200);
-      ok((await E('__cv.text(__msm.store.slide.elements.at(-1))')).includes(label), `date ${label}`);
-      ok(/^\d{4}-\d{2}-\d{2}$/.test(label), `ISO date ${label}`);
+      ok(await E('__cv.text(__msm.store.slide.elements.at(-1))') === iso, `inserted ${await E('__cv.text(__msm.store.slide.elements.at(-1))')}`);
     });
     await T('insert', 'INS-021', 'Insert ▸ Slide Number adds a number placeholder to every slide', async () => {
       await cmd('slideNumber');
@@ -711,7 +725,17 @@ export async function run(url, test) {
       ok(/Great Title/.test(JSON.stringify(e)) && e.text.paragraphs[0].runs[0].size >= 40, JSON.stringify(e.text.paragraphs[0].runs[0]));
       noErrors();
     });
-    await T('insert', 'INS-029', 'editing chart data in the Chart Data window changes the chart', async () => {
+    await T('insert', 'INS-030', 'Insert ▸ Object (Attach File) puts the chosen file on the slide as an attached-file object', async () => {
+      const n = await count();
+      await E(`__cv.give([{ name: 'notes.txt', type: 'text/plain', bytes: new TextEncoder().encode('attached text file') }]); __msm.run('insertObject'); 1`);
+      await p.waitFor(`__msm.store.slide.elements.length === ${n + 1}`, 10000);
+      const e = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements.at(-1)))');
+      ok(e.type === 'attachment' && e.fileName === 'notes.txt' && e.fileSize === 18, JSON.stringify({ t: e.type, n: e.fileName, s: e.fileSize }));
+      ok(await E(`__msm.store.media.get(${JSON.stringify(e.media)})?.data?.length === 18`), 'file bytes kept in the document');
+      ok(await E(`!!document.querySelector('#canvas-slide-host .el[data-id="${e.id}"]')`), 'drawn');
+      noErrors();
+    });
+    await T('insert', 'INS-029','editing chart data in the Chart Data window changes the chart', async () => {
       const id = await E(`(async () => { const ch = await import('/js/render/charts.js'); const e = __msm.ops.insertChart(ch.sampleChart('column')); __msm.store.select([e.id]); return e.id; })()`);
       await E(`__msm.canvas.emit('editChart', __msm.store.selected()[0]); 1`);
       await waitDlg('chartdata');
@@ -775,7 +799,7 @@ export async function run(url, test) {
       const e = await textBox('');
       await E(`__msm.canvas.beginEdit('${e}'); 1`); await sleep(150);
       await p.type('hello world');
-      await E(`(() => { const n = __msm.canvas.editing.el.querySelector('span').firstChild; const rg = document.createRange(); rg.setStart(n, 6); rg.setEnd(n, 11); const s = getSelection(); s.removeAllRanges(); s.addRange(rg); return 1; })()`);
+      await E(`(() => { const w = document.createTreeWalker(__msm.canvas.editing.el, NodeFilter.SHOW_TEXT); let n = w.nextNode(); while (n && !n.data.includes('world')) n = w.nextNode(); const k = n.data.indexOf('world'); const rg = document.createRange(); rg.setStart(n, k); rg.setEnd(n, k + 5); const s = getSelection(); s.removeAllRanges(); s.addRange(rg); return 1; })()`);
       await cmd('underline');
       await E('__msm.canvas.endEdit(); 1');
       const runs = (await byId(e)).text.paragraphs[0].runs.map((r) => [r.text, !!r.u]);
@@ -860,7 +884,8 @@ export async function run(url, test) {
       await E(`__msm.ops.updateEl('${id}', 'p', (e) => { e.x = 300; e.y = 200; e.w = 400; e.h = 200; })`);
       await cmd('crop'); await sleep(250);
       ok(await E('__msm.canvas.cropping') === id, 'crop mode');
-      const h = await E(`(() => { const hs = [...document.querySelectorAll('.crop-handle, .sel-handle.crop, [data-crop]')]; const r = hs.map((n) => n.getBoundingClientRect()).sort((a, b) => b.left - a.left)[0]; return r ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()`);
+      // the crop handles are the orange-rimmed handles; take the right-middle one
+      const h = await E(`(() => { const hs = [...document.querySelectorAll('.sel-handle')].filter((n) => /245, 158, 11|f59e0b/i.test(n.style.borderColor)); const rs = hs.map((n) => n.getBoundingClientRect()); const maxX = Math.max(...rs.map((r) => r.left)); const r = rs.filter((x) => Math.abs(x.left - maxX) < 2).sort((a, b) => a.top - b.top)[1]; return r ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()`);
       ok(h, 'crop handles');
       await drag(h[0], h[1], h[0] - 80, h[1]);
       await cmd('crop');
@@ -951,9 +976,12 @@ export async function run(url, test) {
     await fresh();
     await E(`(() => { const t = __msm.store.slide.elements.find((e) => e.placeholder === 'title'); __msm.store.select([t.id]); return 1; })()`);
     await T('animation', 'ANI-001', 'Add Animation opens the Animate tab; a gallery click adds a build to the selection', async () => {
-      await cmd('addAnim'); await sleep(250);
-      await E('document.querySelector("#inspector .effect-item").click(); 1'); await sleep(200);
-      ok(await E('__msm.store.slide.animations.length') === 1, 'one animation');
+      await sleep(300);   // as a user would: the selection's own pane switch (inspector.js, async) settles first
+      await cmd('addAnim');
+      await p.waitFor('!!document.querySelector("#inspector .fx-tile[data-kind]")', 5000).catch(async () => { throw new Error(`no effect tiles; selection ${await E('JSON.stringify(__msm.store.selection)')}, inspector: ${(await E('document.getElementById("inspector").textContent')).slice(0, 200)}`); });
+      // the pane may re-render right after it opens: click a tile that is there at that moment, retry once
+      for (let i = 0; i < 5 && await E('__msm.store.slide.animations.length') === 0; i++) { await E('(document.querySelector("#inspector .fx-tile[data-kind]")?.click(), 1)'); await sleep(300); }
+      ok(await E('__msm.store.slide.animations.length') === 1, 'one animation: ' + JSON.stringify(await E('({ sel: __msm.store.selection, slide: __msm.store.slideId, n: __msm.store.slide.elements.length, tile: document.querySelector("#inspector .fx-tile[data-kind]")?.outerHTML.slice(0, 160), tab: document.querySelector("#right-tabs .panel-tab.active")?.dataset.tab, all: __msm.store.doc.slides.map((s) => s.animations.length) })')));
       noErrors();
     });
     await T('animation', 'ANI-002', 'Preview plays this slide\'s builds once in the show and comes back', async () => {
@@ -999,8 +1027,8 @@ export async function run(url, test) {
         await cmd(c); await sleep(200);
         const pts = []; for (let i = 0; i <= 14; i++) { const [x, y] = await screenOf(300 + i * 30, 400 + Math.sin(i / 2) * 60); pts.push([x, y]); }
         if (c === 'pathScribble' || c === 'pathFreeform') await path(pts);
-        else { for (const pt of [pts[0], pts[7], pts[14]]) await click(pt[0], pt[1]); await click(pts[14][0], pts[14][1], { clickCount: 2 }); }
-        await key('Escape', 'Escape', 27).catch(() => {});
+        else { for (const pt of [pts[0], pts[7], pts[14]]) await click(pt[0], pt[1]); }
+        if (c !== 'pathScribble') await key('Enter', 'Enter', 13);   // curve / freeform end with Enter (or a double-click)
         await sleep(250);
         ok(await E('__msm.store.slide.animations.length') >= n + 1, 'path added');
         const a = await E('JSON.parse(JSON.stringify(__msm.store.slide.animations.at(-1)))');
@@ -1114,7 +1142,7 @@ export async function run(url, test) {
       await waitDlg('ai-answer', 10000);
       ok(/Point one/.test(await E('document.querySelector("#ai-answer-overlay").textContent')), 'summary');
       const n = await E('__msm.store.doc.slides.length');
-      await clickBtn('ai-answer', /Insert/);
+      await clickBtn('ai-answer', /Add as Slide/);
       await sleep(250);
       ok(await E('__msm.store.doc.slides.length') === n + 1, 'slide added');
       if (await E('!!document.querySelector("#ai-answer-overlay.visible")')) await closeDlg('ai-answer');
@@ -1193,7 +1221,9 @@ export async function run(url, test) {
       const src = await shape('rect', { x: 100, y: 500, w: 120, h: 120 });
       await E(`__msm.ops.updateEl('${src}', 'c', (e) => { e.fill = { type: 'solid', color: '#00c853' }; })`);
       const dst = await shape('ellipse', { x: 700, y: 500, w: 120, h: 120 });
-      await runNoWait('eyedropperLine'); await sleep(300);
+      await E('window.__msmForceSampleEyedropper = true; 1');
+      await runNoWait('eyedropperLine');
+      await p.waitFor('document.querySelector("#canvas-scroll").classList.contains("eyedropping")', 5000);
       const [x, y] = await screenOf(160, 560);
       await click(x, y); await sleep(400);
       ok(/#00c853/i.test(JSON.stringify((await byId(dst)).line)), JSON.stringify((await byId(dst)).line));
@@ -1201,7 +1231,8 @@ export async function run(url, test) {
     });
     await T('text', 'TXT-020', 'Eyedropper: Text Color colours the selected text with the picked colour', async () => {
       const dst = await textBox('tinted');
-      await runNoWait('eyedropperText'); await sleep(300);
+      await runNoWait('eyedropperText');
+      await p.waitFor('document.querySelector("#canvas-scroll").classList.contains("eyedropping")', 5000);
       const [x, y] = await screenOf(160, 560);
       await click(x, y); await sleep(400);
       ok(/#00c853/i.test(JSON.stringify((await byId(dst)).text)), JSON.stringify((await byId(dst)).text.paragraphs[0].runs[0]));
@@ -1265,9 +1296,11 @@ export async function run(url, test) {
       await cmd('screenRecording');
       await waitDlg('screen-record');
       await sleep(300);
-      await clickBtn('screen-record', /Record|Start/);
+      await clickBtn('screen-record', /^Select Screen$/);
+      await p.waitFor('[...document.querySelectorAll("#screen-record-overlay button")].some((b) => /^Record$/.test(b.textContent.trim()) && !b.disabled)', 8000);
+      await clickBtn('screen-record', /^Record$/);
       await sleep(1800);
-      await clickBtn('screen-record', /Stop/);
+      await clickBtn('screen-record', /^Stop$/);
       await sleep(800);
       if (await E('!!document.querySelector("#screen-record-overlay.visible")')) await primary('screen-record');
       await p.waitFor(`__msm.store.slide.elements.length === ${n + 1}`, 15000);
@@ -1290,11 +1323,13 @@ export async function run(url, test) {
       noErrors();
     });
     await T('media', 'MED-013', 'Record from Beginning starts the recording window on slide 1', async () => {
-      await E(`__msm.store.goto(__msm.store.doc.slides[1].id)`);
+      // a word only slide 1 has, while the current slide is slide 2
+      await E(`(() => { __msm.store.goto(__msm.store.doc.slides[0].id); __msm.ops.insertText('FirstSlideMark'); __msm.store.goto(__msm.store.doc.slides[1].id); return 1; })()`);
       await runNoWait('recordFromStart');
-      await p.waitFor('!!document.querySelector("#record-show-overlay.visible, #record-show, .record-show")', 10000);
-      await sleep(500);
-      ok(/1\s*\/|Slide 1|1 of/i.test(await E('(document.querySelector("#record-show-overlay, #record-show, .record-show") || document.body).textContent')), 'starts at slide 1');
+      await p.waitFor('!!document.querySelector("#record-show-overlay .rs-stage .show-stage")', 10000);
+      await sleep(800);
+      const txt = await E('document.querySelector("#record-show-overlay .rs-stage").textContent');
+      ok(/FirstSlideMark/.test(txt), `the stage shows slide 1: ${txt.slice(0, 160)}`);
       await E(`(() => { const o = document.querySelector('#record-show-overlay'); if (o) o.querySelector('.dialog-close-btn')?.click(); else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return 1; })()`);
       await sleep(600);
       noErrors();
@@ -1397,7 +1432,10 @@ export async function run(url, test) {
     await T('proof', 'PRF-008', 'Change Language of All Text sets the proofing language of every run', async () => {
       await cmd('proofLanguageAll');
       await waitDlg('proof-lang-all');
-      ok(await setSelect('proof-lang-all', 'fr-FR'), 'French option');
+      await E('document.querySelector("#proof-lang-all-overlay .proof-lang-btn").click(); 1');
+      await p.waitFor(`!!document.querySelector('.pl-item[data-code="fr-FR"]')`, 4000);
+      await E(`document.querySelector('.pl-item[data-code="fr-FR"]').click(); 1`);
+      ok(await E('document.querySelector("#proof-lang-all-overlay .proof-lang-btn").dataset.value') === 'fr-FR', 'French picked');
       await primary('proof-lang-all');
       ok(await E(`JSON.stringify(__msm.store.doc).includes('"lang":"fr-FR"')`), 'runs marked');
       noErrors();
@@ -1421,15 +1459,10 @@ export async function run(url, test) {
     });
     await T('proof', 'PRF-021', 'Slides from Word or Outline inserts slides from a Markdown outline', async () => {
       const n = await E('__msm.store.doc.slides.length');
-      await cmd('insertFromOutline');
+      await E(`__cv.give([{ name: 'o.md', type: 'text/markdown', bytes: new TextEncoder().encode('# Alpha\\n- one\\n# Beta\\n- two\\n') }]); 1`);
+      await cmd('insertFromOutline');   // the file chooser first, then the import options
       await waitDlg('outline-import');
-      await E(`(() => { const t = document.querySelector('#outline-import-overlay textarea'); if (t) { t.value = '# Alpha\\n- one\\n# Beta\\n- two'; t.dispatchEvent(new Event('input', { bubbles: true })); return 1; } return 0; })()`);
-      if (!(await E('!!document.querySelector("#outline-import-overlay textarea")'))) {
-        await E(`__cv.give([{ name: 'o.md', type: 'text/markdown', bytes: new TextEncoder().encode('# Alpha\\n- one\\n# Beta\\n- two\\n') }]); 1`);
-        await clickBtn('outline-import', /Choose|Browse|Open/);
-        await sleep(600);
-      }
-      await sleep(300);
+      ok(/2 slides/.test(await E('document.querySelector("#outline-import-overlay").textContent')), 'two slides found');
       await primary('outline-import');
       await p.waitFor(`__msm.store.doc.slides.length === ${n + 2}`, 8000);
       ok(/Alpha/.test(await E('JSON.stringify(__msm.store.doc)')), 'outline slides');

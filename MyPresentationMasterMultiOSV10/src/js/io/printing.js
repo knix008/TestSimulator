@@ -81,12 +81,24 @@ const CSS = `
 .pr-layout .print-preview>.pr-empty svg{width:18px;height:18px}
 `;
 
-export async function openPrint({ pdf = false } = {}) {
-  if (!store.doc) return;
-  const d = store.doc;
+/** Page setup a printed document (user's guide, tutorial) starts with. */
+const DOC_BASE = { orient: 'portrait', hfScope: 'all', header: '{title}', pageNum: true, pageNumPos: 'bc', scaleMode: 'percent', scale: 100 };
+
+/**
+ * source: null = the open presentation; or a document source (printDoc.js docSource) — the user's
+ * guide / tutorial print through this same window with the page options that fit a document.
+ */
+export async function openPrint({ pdf = false, source = null } = {}) {
+  const isDoc = source?.kind === 'doc';
+  if (!isDoc && !store.doc) return;
+  const d = isDoc ? { title: source.title, slides: [], customShows: [], size: { w: 1280, h: 720 }, print: null } : store.doc;
+  const S = !isDoc;   // slide-only rows
   const lang = getLang();
-  let job = resolveSetup({ appDefault: settings.get('printDefaults'), docSaved: d.print, docPortrait: d.size.h > d.size.w });
-  if (store.slideSelection.length > 1) job.range = 'selection';
+  let job = isDoc
+    ? resolveSetup({ appDefault: { ...DOC_BASE, ...(settings.get('printDocSetup') || {}) }, docPortrait: true })
+    : resolveSetup({ appDefault: settings.get('printDefaults'), docSaved: d.print, docPortrait: d.size.h > d.size.w });
+  if (isDoc) job = normalizeSetup({ ...job, what: 'slides', scaleMode: 'percent' });
+  if (S && store.slideSelection.length > 1) job.range = 'selection';
   let printers = { printers: [], defaultPrinter: '', filePrinters: [], duplexPrinters: [], direct: false };
   if (P.isDesktop) { try { printers = { ...printers, ...(await P.invoke('list_printers')) }; } catch { /* no printers */ } }
   const direct = P.isDesktop && printers.direct;
@@ -205,7 +217,7 @@ export async function openPrint({ pdf = false } = {}) {
     whens.length = 0; refreshers = []; segs.length = 0;
     const paperLabel = (id) => (id === 'slide' ? t('ps.paperSlide') : id === 'custom' ? t('ps.paperCustom') : `${PAPERS[id].label} (${PAPERS[id].w} × ${PAPERS[id].h} mm)`);
     rangeInput = txt('rangeText', { tip: t('ps.rangeTip') });
-    selRadio = radio('range', 'selection', 'prSelection', t('ps.rangeSelection', { n: selCount() }), { when: () => selCount() > 0 });
+    selRadio = S ? radio('range', 'selection', 'prSelection', t('ps.rangeSelection', { n: selCount() }), { when: () => selCount() > 0 }) : null;
     const colA = h('div', { class: 'pr-col' },
       group('printer', 'print', t('ps.gPrinter'), [
         direct
@@ -216,14 +228,14 @@ export async function openPrint({ pdf = false } = {}) {
         row('prDuplex', t('ps.duplex'), sel('duplex', [{ value: 'none', label: t('ps.duplexNone') }, { value: 'long', label: t('ps.duplexLong') }, { value: 'short', label: t('ps.duplexShort') }]), { when: duplexOk, tip: direct ? t('ps.duplexNo') : t('ps.copiesWeb') }),
       ]),
       group('pages', 'prAll', t('ps.gPages'), [
-        radio('range', 'all', 'prAll', t('ps.rangeAll')),
-        radio('range', 'current', 'prCurrent', t('ps.rangeCurrent')),
+        radio('range', 'all', 'prAll', S ? t('ps.rangeAll') : t('ps.rangeAllPages')),
+        S && radio('range', 'current', 'prCurrent', t('ps.rangeCurrent')),
         selRadio,
         radio('range', 'custom', 'prCustom', t('ps.rangeCustom')),
-        row('prCustom', t('ps.slides'), rangeInput, { tip: t('ps.rangeTip'), when: () => job.range === 'custom' }),
-        radio('range', 'show', 'prShow', t('ps.rangeShow'), { when: () => shows.length > 0 }),
-        row('prShow', t('ps.show'), sel('show', shows.length ? shows.map((s) => ({ value: s.id, label: s.name })) : [{ value: '', label: t('ps.noShows') }]), { when: () => job.range === 'show' && shows.length > 0 }),
-        sw('hidden', t('ps.hidden'), 'prHidden'),
+        row('prCustom', S ? t('ps.slides') : t('ps.pagesLabel'), rangeInput, { tip: t('ps.rangeTip'), when: () => job.range === 'custom' }),
+        S && radio('range', 'show', 'prShow', t('ps.rangeShow'), { when: () => shows.length > 0 }),
+        S && row('prShow', t('ps.show'), sel('show', shows.length ? shows.map((s) => ({ value: s.id, label: s.name })) : [{ value: '', label: t('ps.noShows') }]), { when: () => job.range === 'show' && shows.length > 0 }),
+        S && sw('hidden', t('ps.hidden'), 'prHidden'),
         sw('reverse', t('ps.reverse'), 'prReverse'),
         row('info', t('ps.total'), h('span', { class: 'pr-lbl pr-total', text: '' })),
       ]),
@@ -236,31 +248,31 @@ export async function openPrint({ pdf = false } = {}) {
         row('prNumPos', t('ps.pageNumPos'), sel('pageNumPos', PAGE_NUM_POS.map((p) => ({ value: p, label: t(`ps.pos_${p}`) }))), { when: () => job.pageNum }),
         row('prHeader', t('ps.header'), txt('header', { tip: t('ps.fieldsTip') }), { tip: t('ps.fieldsTip') }),
         row('prFooter', t('ps.footer'), txt('footer', { tip: t('ps.fieldsTip') }), { tip: t('ps.fieldsTip') }),
-        row('prScope', t('ps.hfScope'), sel('hfScope', [{ value: 'handouts', label: t('ps.scopeHandouts') }, { value: 'all', label: t('ps.scopeAll') }])),
+        S && row('prScope', t('ps.hfScope'), sel('hfScope', [{ value: 'handouts', label: t('ps.scopeHandouts') }, { value: 'all', label: t('ps.scopeAll') }])),
         row('prWatermark', t('ps.watermark'), txt('watermark', { tip: t('ps.watermark') })),
       ]),
     );
     const colB = h('div', { class: 'pr-col' },
       group('layout', 'prWhat', t('ps.gLayout'), [
-        row('prWhat', t('ps.what'), sel('what', [
+        S && row('prWhat', t('ps.what'), sel('what', [
           { value: 'slides', label: t('ps.whatSlides') }, { value: 'notes', label: t('ps.whatNotes') },
           ...HANDOUTS.map((n) => ({ value: `h${n}`, label: t('ps.whatHandouts', { n }) })), { value: 'outline', label: t('ps.whatOutline') },
         ], { get: () => (job.what === 'handouts' ? `h${job.perPage}` : job.what), put: (v) => (v.startsWith('h') ? { what: 'handouts', perPage: Number(v.slice(1)), page: 0 } : { what: v, page: 0 }) })),
-        row('prOrderH', t('ps.order'), segK('handoutOrder', [{ value: 'horizontal', label: t('ps.orderH'), icon: 'prOrderH', tip: t('ps.orderHTip') }, { value: 'vertical', label: t('ps.orderV'), icon: 'prOrderV', tip: t('ps.orderVTip') }]), { when: () => isHandouts() && job.perPage > 1 && job.perPage !== 3 }),
-        row('prPlaceCenter', t('ps.placement'), segK('placement', [{ value: 'center', label: t('ps.placeCenter'), icon: 'prPlaceCenter' }, { value: 'top', label: t('ps.placeTop'), icon: 'prPlaceTop' }]), { when: isHandouts }),
-        row('prNotesFont', t('ps.notesFont'), numK('notesFont', { min: 6, max: 48, unit: 'pt', label: t('ps.notesFont') }), { when: () => job.what === 'notes' }),
-        row('prOutline', t('ps.outlineLevel'), segK('outlineLevel', [{ value: 'all', label: t('ps.outlineAll'), icon: 'prOutline' }, { value: 'titles', label: t('ps.outlineTitles'), icon: 'text' }]), { when: () => job.what === 'outline' }),
+        S && row('prOrderH', t('ps.order'), segK('handoutOrder', [{ value: 'horizontal', label: t('ps.orderH'), icon: 'prOrderH', tip: t('ps.orderHTip') }, { value: 'vertical', label: t('ps.orderV'), icon: 'prOrderV', tip: t('ps.orderVTip') }]), { when: () => isHandouts() && job.perPage > 1 && job.perPage !== 3 }),
+        S && row('prPlaceCenter', t('ps.placement'), segK('placement', [{ value: 'center', label: t('ps.placeCenter'), icon: 'prPlaceCenter' }, { value: 'top', label: t('ps.placeTop'), icon: 'prPlaceTop' }]), { when: isHandouts }),
+        S && row('prNotesFont', t('ps.notesFont'), numK('notesFont', { min: 6, max: 48, unit: 'pt', label: t('ps.notesFont') }), { when: () => job.what === 'notes' }),
+        S && row('prOutline', t('ps.outlineLevel'), segK('outlineLevel', [{ value: 'all', label: t('ps.outlineAll'), icon: 'prOutline' }, { value: 'titles', label: t('ps.outlineTitles'), icon: 'text' }]), { when: () => job.what === 'outline' }),
         row('prNup', t('ps.nup'), sel('nup', NUP.map((n) => ({ value: n, label: String(n) })), { put: (v) => ({ nup: Number(v), page: 0 }) })),
         row('prOrderH', t('ps.nupOrder'), segK('nupOrder', [{ value: 'horizontal', label: t('ps.orderH'), icon: 'prOrderH', tip: t('ps.orderHTip') }, { value: 'vertical', label: t('ps.orderV'), icon: 'prOrderV', tip: t('ps.orderVTip') }]), { when: () => job.nup > 1 }),
         row('prColor', t('ps.color'), segK('color', [{ value: 'color', label: t('ps.colorColor'), icon: 'prColor' }, { value: 'gray', label: t('ps.colorGray'), icon: 'prGray' }, { value: 'bw', label: t('ps.colorBwShort'), icon: 'prBw', tip: t('ps.colorBw') }])),
-        sw('background', t('ps.background'), 'prBackground'),
-        sw('frame', t('ps.frame'), 'prFrame', { when: () => !isHandouts() && job.what !== 'outline' }),
-        sw('highQuality', t('ps.quality'), 'prQuality', { tip: t('ps.qualityTip') }),
-        sw('comments', t('ps.comments'), 'prComments', { tip: t('ps.commentsTip'), when: () => job.what === 'slides' || job.what === 'notes' }),
-        sw('ink', t('ps.ink'), 'prInk'),
+        S && sw('background', t('ps.background'), 'prBackground'),
+        S && sw('frame', t('ps.frame'), 'prFrame', { when: () => !isHandouts() && job.what !== 'outline' }),
+        S && sw('highQuality', t('ps.quality'), 'prQuality', { tip: t('ps.qualityTip') }),
+        S && sw('comments', t('ps.comments'), 'prComments', { tip: t('ps.commentsTip'), when: () => job.what === 'slides' || job.what === 'notes' }),
+        S && sw('ink', t('ps.ink'), 'prInk'),
       ]),
       group('setup', 'prPaper', t('ps.gSetup'), [
-        row('prPaper', t('ps.paper'), sel('paper', PAPER_IDS.map((p) => ({ value: p, label: paperLabel(p) })))),
+        row('prPaper', t('ps.paper'), sel('paper', PAPER_IDS.filter((p) => S || p !== 'slide').map((p) => ({ value: p, label: paperLabel(p) })))),
         row('prWidth', t('ps.width'), numK('customW', { min: 20, max: 1500, mm: true, label: t('ps.width') }), { when: () => job.paper === 'custom' }),
         row('prHeight', t('ps.height'), numK('customH', { min: 20, max: 1500, mm: true, label: t('ps.height') }), { when: () => job.paper === 'custom' }),
         row('prUnit', t('ps.unit'), segK('unit', [{ value: 'mm', label: 'mm', icon: 'prUnit' }, { value: 'in', label: 'in', icon: 'prUnit' }]), { when: () => job.paper === 'custom' || job.margin === 'custom' }),
@@ -268,9 +280,9 @@ export async function openPrint({ pdf = false } = {}) {
         row('prMargins', t('ps.margins'), sel('margin', ['normal', 'narrow', 'wide', 'none', 'custom'].map((m) => ({ value: m, label: t(`ps.m${m[0].toUpperCase()}${m.slice(1)}`) })))),
         ...[['mTop', 'prMarginTop', 'ps.mTop'], ['mBottom', 'prMarginBottom', 'ps.mBottom'], ['mLeft', 'prMarginLeft', 'ps.mLeft'], ['mRight', 'prMarginRight', 'ps.mRight']]
           .map(([k, ic, label]) => row(ic, t(label), numK(k, { min: 0, max: 200, mm: true, label: t(label) }), { when: () => job.margin === 'custom' })),
-        sw('center', t('ps.center'), 'prCenter', { when: () => job.what === 'slides' }),
-        row('prScale', t('ps.scale'), segK('scaleMode', [{ value: 'fit', label: t('ps.scaleFit'), icon: 'prZoomFit' }, { value: 'percent', label: t('ps.scalePercent'), icon: 'prScale' }]), { tip: t('ps.scaleTip'), when: () => job.what === 'slides' }),
-        row('prScale', '%', numK('scale', { min: 10, max: 400, step: 5, unit: '%', label: t('ps.scale') }), { tip: t('ps.scaleTip'), when: () => job.what === 'slides' && job.scaleMode === 'percent' }),
+        S && sw('center', t('ps.center'), 'prCenter', { when: () => job.what === 'slides' }),
+        S && row('prScale', t('ps.scale'), segK('scaleMode', [{ value: 'fit', label: t('ps.scaleFit'), icon: 'prZoomFit' }, { value: 'percent', label: t('ps.scalePercent'), icon: 'prScale' }]), { tip: t('ps.scaleTip'), when: () => job.what === 'slides' }),
+        row('prScale', S ? '%' : t('ps.scale'), numK('scale', { min: 10, max: 400, step: 5, unit: '%', label: t('ps.scale') }), { tip: S ? t('ps.scaleTip') : t('ps.scale'), when: () => job.what === 'slides' && job.scaleMode === 'percent' }),
       ]),
     );
     optionsBox.replaceChildren(colA, colB);
@@ -284,16 +296,16 @@ export async function openPrint({ pdf = false } = {}) {
       r.querySelectorAll('input, select, button').forEach((x) => { x.disabled = !on; });
     }
     for (const f of segs) f();
-    selRadio.labelText.textContent = t('ps.rangeSelection', { n: selCount() });
-    const bad = job.range === 'custom' ? parseRange(job.rangeText, d.slides.length).errors : [];
+    if (selRadio) selRadio.labelText.textContent = t('ps.rangeSelection', { n: selCount() });
+    const bad = job.range === 'custom' && (S || source.count()) ? parseRange(job.rangeText, S ? d.slides.length : source.count()).errors : [];
     rangeInput.classList.toggle('pr-bad', bad.length > 0);
     rangeInput.title = bad.length ? t('ps.rangeBad', { list: bad.join(', ') }) : t('ps.rangeTip');
   }
 
   const optionsBox = h('div', { class: 'pr-options' });
   const sideFoot = h('div', { class: 'pr-sidebar-foot' },
-    h('button', { type: 'button', 'data-act': 'saveDefault', title: t('ps.saveDefault'), html: `${icon('prSaveDefault')}<span>${t('ps.saveDefault')}</span>`, onclick: () => { settings.set('printDefaults', appDefaultOf(job)); toast(t('ps.savedDefault'), { kind: 'ok' }); } }),
-    h('button', { type: 'button', 'data-act': 'reset', title: t('ps.reset'), html: `${icon('prReset')}<span>${t('ps.reset')}</span>`, onclick: () => { job = normalizeSetup({ ...DEFAULT_SETUP, orient: d.size.h > d.size.w ? 'portrait' : 'landscape' }); page = 0; for (const f of refreshers) f(); refreshStates(); schedule(); } }),
+    h('button', { type: 'button', 'data-act': 'saveDefault', title: t('ps.saveDefault'), html: `${icon('prSaveDefault')}<span>${t('ps.saveDefault')}</span>`, onclick: () => { settings.set(isDoc ? 'printDocSetup' : 'printDefaults', appDefaultOf(job)); toast(t('ps.savedDefault'), { kind: 'ok' }); } }),
+    h('button', { type: 'button', 'data-act': 'reset', title: t('ps.reset'), html: `${icon('prReset')}<span>${t('ps.reset')}</span>`, onclick: () => { job = normalizeSetup(isDoc ? { ...DEFAULT_SETUP, ...DOC_BASE } : { ...DEFAULT_SETUP, orient: d.size.h > d.size.w ? 'portrait' : 'landscape' }); page = 0; for (const f of refreshers) f(); refreshStates(); schedule(); } }),
   );
   const preview = h('div', { class: 'print-preview' });
   const layout = h('div', { class: 'pr-layout print-layout' },
@@ -334,12 +346,22 @@ export async function openPrint({ pdf = false } = {}) {
 
   const mediaUrl = (id) => store.mediaUrl(id);
   const labels = { comments: t('ps.commentsTitle'), slide: t('ps.slide') };
-  const sheetsFor = (doc, media = mediaUrl) => buildSheets(d, job, pickSlides(d, job, { currentId: store.slide?.id, selection: store.slideSelection }), { document: doc, mediaUrl: media, lang, title: d.title || t('untitled'), now, labels });
+  const sheetsFor = (doc, media = mediaUrl) => (isDoc ? source.build(job, doc, { now, lang }) : buildSheets(d, job, pickSlides(d, job, { currentId: store.slide?.id, selection: store.slideSelection }), { document: doc, mediaUrl: media, lang, title: d.title || t('untitled'), now, labels }));
+  /** A document source is laid out (pictures loaded, breaks measured) before its pages are built. */
+  const prepare = async (doc) => { if (isDoc) await source.layout(job, doc, { now, lang }); };
 
   let pending = 0;
   function schedule() {
     cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(() => { built = null; renderPreview(); });
+    pending = requestAnimationFrame(rebuild);
+  }
+  let generation = 0;
+  async function rebuild() {
+    const g = ++generation;
+    if (isDoc) { status.textContent = t('ps.preparing'); await prepare(preview.ownerDocument); }
+    if (g !== generation) return;
+    built = null;
+    renderPreview();
   }
 
   // the print window is an OS window whose size settles after the first render (and the user may
@@ -381,7 +403,7 @@ export async function openPrint({ pdf = false } = {}) {
       const e = doc.createElement('div');
       e.className = 'pr-empty';
       e.innerHTML = `${icon('info')}<span></span>`;
-      e.lastChild.textContent = t('ps.empty');
+      e.lastChild.textContent = isDoc && !source.count() ? t('ps.preparing') : t('ps.empty');
       preview.appendChild(e);
     }
     pageNo.textContent = t('ps.page', { n: n ? page + 1 : 0, total: n });
@@ -397,8 +419,9 @@ export async function openPrint({ pdf = false } = {}) {
   }
 
   /** The print view: every sheet in a .print-sheet that the print CSS shows alone. */
-  function mountSheet(media = mediaUrl) {
+  async function mountSheet(media = mediaUrl) {
     const doc = ctx.el.ownerDocument;
+    await prepare(doc);
     doc.querySelectorAll('.print-sheet, style.print-page-css').forEach((x) => x.remove());
     const b = sheetsFor(doc, media);
     const sheet = doc.createElement('div');
@@ -425,6 +448,7 @@ export async function openPrint({ pdf = false } = {}) {
   });
   /** The document keeps the settings it was last printed with (PowerPoint keeps them in the file too). */
   function remember() {
+    if (isDoc) { settings.set('printDocSetup', appDefaultOf(job)); return; }
     const cur = store.doc;
     if (!cur || cur !== d || store.readOnly || sameSetup(cur.print, job)) return;
     const keep = docSetupOf(job);
@@ -436,7 +460,7 @@ export async function openPrint({ pdf = false } = {}) {
   async function doPrint() {
     const fileLike = printers.filePrinters?.includes(job.printer) || (!job.printer && printers.filePrinters?.includes(printers.defaultPrinter));
     if (fileLike && direct) return doPdf();
-    const m = mountSheet();
+    const m = await mountSheet();
     await waitImages(m.sheet);
     try {
       if (hook()?.onPrint) { await hook().onPrint(pjob(m.built), m.sheet); remember(); return true; }
@@ -458,7 +482,7 @@ export async function openPrint({ pdf = false } = {}) {
       if (isWindow()) {
         const path = hook()?.pdfPath || await P.pickSavePath(name, P.FILTERS.pdf);
         if (!path) return false;
-        const m = mountSheet();
+        const m = await mountSheet();
         await waitImages(m.sheet);
         try { await P.invoke('print_pdf', { label: 'dialog-print-overlay', job: pjob(m.built), path }); } finally { unmount(m); }
         toast(t('dlg.exported', { path }), { kind: 'ok' });
@@ -467,6 +491,7 @@ export async function openPrint({ pdf = false } = {}) {
       }
       // web (or a dialog kept in the page): a PDF of sheet pictures
       status.textContent = t('ps.preparing');
+      if (isDoc) { await source.inlinePictures(); await prepare(document); }
       const b = sheetsFor(document, (id) => mediaDataUrl(store.media.get(id)));
       const pages = [];
       for (const s of b.sheets) {
@@ -483,10 +508,10 @@ export async function openPrint({ pdf = false } = {}) {
       }
       remember();
       return true;
-    } catch (e) { alertBox(String(e.message || e), { kind: 'error' }); return false; } finally { renderPreview(); }
+    } catch (e) { alertBox(String(e.message || e), { kind: 'error' }); return false; } finally { if (isDoc) rebuild(); else renderPreview(); }
   }
 
-  const ctx = openDialog({ id: 'print', title: t('ps.print'), icon: 'print', size: 'xxl', className: 'print-dialog-box', bodyClass: 'no-pad', body: layout, buttons: [
+  const ctx = openDialog({ id: 'print', title: isDoc ? `${t('ps.print')} — ${source.title}` : t('ps.print'), icon: 'print', size: 'xxl', className: 'print-dialog-box', bodyClass: 'no-pad', body: layout, buttons: [
     { label: t('ps.toPdf'), icon: 'pdf', primary: pdf, id: 'pr-pdf', action: async () => ((await doPdf()) ? undefined : false) },
     ...(pdf ? [] : [{ label: t('ps.print'), icon: 'print', primary: true, id: 'pr-print', action: async () => ((await doPrint()) ? undefined : false) }]),
     { label: t('ps.close'), icon: 'close', value: null },
@@ -499,7 +524,7 @@ export async function openPrint({ pdf = false } = {}) {
     if (e.key === 'PageDown') { e.preventDefault(); go(page + 1); }
     else if (e.key === 'PageUp') { e.preventDefault(); go(page - 1); }
   });
-  setTimeout(renderPreview, 80);
-  setTimeout(renderPreview, 400);
+  setTimeout(rebuild, 80);
+  setTimeout(() => (isDoc ? null : renderPreview()), 400);
   return ctx;
 }

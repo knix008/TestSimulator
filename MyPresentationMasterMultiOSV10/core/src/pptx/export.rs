@@ -32,6 +32,7 @@ const CT_VIEWPROPS: &str = "application/vnd.openxmlformats-officedocument.presen
 const CT_TABLESTYLES: &str = "application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml";
 const CT_CHART: &str = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
 const CT_CORE: &str = "application/vnd.openxmlformats-package.core-properties+xml";
+const CT_OLE: &str = "application/vnd.openxmlformats-officedocument.oleObject"; // package dnd
 const CT_APP: &str = "application/vnd.openxmlformats-officedocument.extended-properties+xml";
 
 /// Our slide layouts in the package (1-based index → (type, name)).
@@ -153,6 +154,8 @@ struct Ex<'a> {
     native_smartart: bool,
     legacy_comments: bool,
     native_hierarchy: bool,
+    /// package dnd: OLE embeddings written (path relative to `ppt/`, attachment media id)
+    ole_out: Vec<(String, String)>,
 }
 
 pub fn export(b: &Bundle) -> Result<Vec<u8>, String> {
@@ -199,6 +202,7 @@ pub fn export_as(b: &Bundle, kind: &str) -> Result<Vec<u8>, String> {
         native_smartart: true,
         legacy_comments: false,
         native_hierarchy: true,
+        ole_out: Vec::new(),
     };
     ex.run()
 }
@@ -774,6 +778,7 @@ impl<'a> Ex<'a> {
             "zoom" => self.zoom(p, el, id, out),
             "model3d" => self.model3d(p, el, id, out),
             "camera" | "video3d" => self.poster_pic(p, el, id, out),
+            "attachment" => self.ole_attachment(p, el, id, out), // package dnd
             "shape" | "text" | "freeform" | "icon" => self.sp(p, el, id, op, locked, out),
             "line" => {
                 let mut cx = String::new();
@@ -1125,6 +1130,32 @@ impl<'a> Ex<'a> {
         }
     }
 
+    /// package dnd: an attached file → OLE Package object shown as its preview card (`preview` PNG).
+    fn ole_attachment(&mut self, p: &mut Part, el: &Value, id: u32, out: &mut String) {
+        let mid = s(el, "media").unwrap_or("").to_string();
+        let Some(m) = self.bundle.media(&mid) else {
+            let mut e = el.clone();
+            e["poster"] = el.get("preview").cloned().unwrap_or(Value::Null);
+            return self.poster_pic(p, &e, id, out);
+        };
+        let name = s(el, "fileName").filter(|n| !n.is_empty()).unwrap_or("file.bin").to_string();
+        let bin = super::ole::package_cfb(&name, &m.data);
+        let n = self.ole_out.len() + 1;
+        let path = format!("embeddings/oleObject{n}.bin");
+        self.add(&format!("ppt/{path}"), bin, Some(CT_OLE));
+        self.ole_out.push((path.clone(), mid));
+        let rid = p.rels.add("oleObject", &format!("{}{path}", p.up), false);
+        let img = self.picture_rel(p, s(el, "preview"));
+        let cnv = self.cnvpr(p, el, id, "Object", None, "");
+        let (w, h) = (emu(fd(el, "w", 240.0).max(1.0)), emu(fd(el, "h", 200.0).max(1.0)));
+        let _ = write!(
+            out,
+            "<p:graphicFrame><p:nvGraphicFramePr>{cnv}<p:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/presentationml/2006/ole\"><p:oleObj name=\"Packager Shell Object\" showAsIcon=\"1\" r:id=\"{rid}\" imgW=\"{w}\" imgH=\"{h}\" progId=\"Package\"><p:embed/><p:pic><p:nvPicPr><p:cNvPr id=\"0\" name=\"\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"{img}\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>{}<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:oleObj></a:graphicData></a:graphic></p:graphicFrame>",
+            self.xfrm(el, "p:xfrm"),
+            self.xfrm(el, "a:xfrm")
+        );
+    }
+
     /// An equation: `a14:m` (OMML from `el.omml`, attached by the page) in mc:AlternateContent,
     /// with the LaTeX as plain text for readers without equation support.
     fn equation(&mut self, p: &mut Part, el: &Value, id: u32, out: &mut String) {
@@ -1220,6 +1251,9 @@ impl<'a> Ex<'a> {
             } else {
                 (String::new(), None)
             }
+        } else if let Some(orig) = s(el, "original").filter(|o| matches!(self.media_mime(o).as_str(), "image/x-emf" | "image/emf" | "image/x-wmf" | "image/wmf" | "image/tiff")) {
+            // package dnd: a converted picture whose original PowerPoint reads (EMF / WMF / TIFF) goes out as the original
+            (orig.to_string(), None)
         } else {
             (mid.to_string(), None)
         };
@@ -1322,7 +1356,11 @@ impl<'a> Ex<'a> {
             return;
         };
         let target = format!("{}{rel}", p.up);
-        let link_rid = p.rels.add(if audio { "audio" } else { "video" }, &target, false);
+        // package dnd: "Link to file" — a:videoFile / a:audioFile points at the original file
+        let link_rid = match s(el, "linkPath").filter(|l| !l.trim().is_empty()) {
+            Some(path) => p.rels.add(if audio { "audio" } else { "video" }, &file_uri(path), true),
+            None => p.rels.add(if audio { "audio" } else { "video" }, &target, false),
+        };
         let media_rid = p.rels.add(RT_MEDIA, &target, false);
         let poster = match s(el, "poster").and_then(|pm| self.media(pm)) {
             Some(pr) => pr,
@@ -2166,7 +2204,10 @@ impl<'a> Ex<'a> {
             if let Some(o) = st.as_object_mut() {
                 o.remove("slides");
                 o.remove("master");
-                let ids: serde_json::Map<String, Value> = self.media_out.iter().filter(|(k, _)| !k.starts_with('\u{0}')).map(|(k, v)| (format!("ppt/{v}"), Value::String(k.clone()))).collect();
+                let mut ids: serde_json::Map<String, Value> = self.media_out.iter().filter(|(k, _)| !k.starts_with('\u{0}')).map(|(k, v)| (format!("ppt/{v}"), Value::String(k.clone()))).collect();
+                for (path, mid) in &self.ole_out {
+                    ids.insert(format!("ppt/{path}"), Value::String(mid.clone())); // package dnd: the file inside the embedding
+                }
                 o.insert("_mediaIds".into(), Value::Object(ids));
             }
             ext::stash_xml(&st)
@@ -2308,3 +2349,22 @@ impl<'a> Ex<'a> {
     }
 }
 
+/// package dnd: a local path as a `file:///` URI (Link to file).
+fn file_uri(path: &str) -> String {
+    let p = path.replace('\\', "/");
+    let enc: String = p
+        .chars()
+        .map(|c| match c {
+            ' ' => "%20".to_string(),
+            '#' => "%23".to_string(),
+            '%' => "%25".to_string(),
+            '"' | '<' | '>' => format!("%{:02X}", c as u32),
+            _ => c.to_string(),
+        })
+        .collect();
+    if enc.starts_with('/') {
+        format!("file://{enc}")
+    } else {
+        format!("file:///{enc}")
+    }
+}

@@ -225,6 +225,11 @@ fn build_tree(nodes: &mut [Node], sibs: &[usize]) -> u32 {
 
 /// Writes a version 3 (512-byte sector) compound file holding `streams` (`a/b/c` paths).
 pub fn write(streams: &[(String, Vec<u8>)]) -> Vec<u8> {
+    write_with_clsid(streams, [0u8; 16])
+}
+
+/// As `write`, with the root storage's CLSID (OLE embeddings: package dnd).
+pub fn write_with_clsid(streams: &[(String, Vec<u8>)], root_clsid: [u8; 16]) -> Vec<u8> {
     const SS: usize = 512;
     const MSS: usize = 64;
     const CUTOFF: usize = 4096;
@@ -319,6 +324,9 @@ pub fn write(streams: &[(String, Vec<u8>)]) -> Vec<u8> {
         e[0x44..0x48].copy_from_slice(&n.left.to_le_bytes());
         e[0x48..0x4C].copy_from_slice(&n.right.to_le_bytes());
         e[0x4C..0x50].copy_from_slice(&n.child.to_le_bytes());
+        if n.kind == 5 {
+            e[0x50..0x60].copy_from_slice(&root_clsid);
+        }
         let start = if n.kind == 1 { 0 } else { n.start };
         e[0x74..0x78].copy_from_slice(&start.to_le_bytes());
         let size = if n.kind == 1 { 0 } else { n.size };
