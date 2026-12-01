@@ -10,11 +10,15 @@ style sheets; `buildinfo.js` carries the version), CodeMirror is one vendored mo
 (`vendor/codemirror.js`), and the Tauri API is the `window.__TAURI__` object Tauri puts into every
 window (`app.withGlobalTauri`, used through `src/platform/tauriapi.js`). Everything around the app —
 the development server, the web build (`dist/` = the sources copied), installers, samples, icons,
-guide pictures and the test runner — is the Rust project tool `xtask/` (`cargo xtask …`).
+guide pictures and the test runner — is the Rust project tool `xtask/` (`cargo xtask …`). The build
+scripts in the project root are thin wrappers over it: `build-win.cmd`, `build-web.cmd` / `build-web.sh`,
+`build-mac.sh`, `build-linux.sh` (`cargo xtask build <target>`) and `clean.cmd` / `clean.sh`
+(`cargo xtask clean`, `all` → `--all`). `.gitattributes` keeps `.sh` files LF and `.cmd` files CRLF.
 
 ## The Rust core (`crates/`)
 
 The logic is Rust; the page draws and wires events.
+
 - `crates/svgcore` — path data and the node model (parse, normalize, arcs, serialize, transform,
   bounds, flatten, length, nodes, insert / delete / node kinds, reverse, shapes, freehand), matrices
   (multiply, invert, decompose, transform attributes, angle snapping, the number format), boolean
@@ -53,7 +57,7 @@ scripts and event handlers removed) and imports it into the HTML document; the c
 element itself. Every tool and command edits the DOM directly; there is no parallel object model,
 so anything SVG can express survives editing and saving unchanged.
 
-```
+```text
 doc = { svg, history, view: { zoom, x, y }, selection: [elements], layer, context, path, … }
 ```
 
@@ -129,6 +133,7 @@ itself (frameless; the page shows it once drawn), dialog and guide windows, wind
 the minimum size the toolbar needs, clipboard text and command-line documents.
 
 The desktop's heavy work is the Rust side's; the page draws and edits:
+
 - `export.rs` — export: resvg renders the drawing (system fonts through fontdb), image / ravif
   encode PNG, JPEG, WebP (lossless), AVIF, GIF, BMP, TIFF and ICO, svg2pdf writes vector PDF, and
   the file is written there (`export_document`); `copy_drawing` puts the rendered picture on
@@ -174,6 +179,7 @@ a soft mask, in a one-page PDF written by the Rust core).
 
 `cargo xtask test` runs four categories and prints one summary table (`xtask/src/test/`; a test
 report in `test-results/`):
+
 - unit — `test/unit/*.test.js`, ES modules run in a headless Edge / Chrome (`test/unit/index.html`,
   a small `test` / `assert` harness): matrices, paths, nodes, shapes, colours, history, settings,
   templates; string parity and coverage, icon coverage, sample and library well-formedness.

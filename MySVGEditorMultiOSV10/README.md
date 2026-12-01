@@ -46,6 +46,16 @@ cargo xtask clean --all    # 위 + Rust 빌드 폴더(src-tauri/target, crates/*
 
 ## 설치 파일
 
+프로젝트 루트의 빌드 스크립트 (아래 `cargo xtask` 명령을 부릅니다):
+
+| 대상 | Windows | macOS · Linux |
+| --- | --- | --- |
+| Windows 설치 파일 | `build-win.cmd` | — |
+| macOS `.dmg` | — | `./build-mac.sh` |
+| Linux `.deb`/`.rpm`/`.AppImage` | — | `./build-linux.sh` |
+| 웹 앱 zip | `build-web.cmd` | `./build-web.sh` |
+| 정리 | `clean.cmd` · `clean.cmd all` | `./clean.sh` · `./clean.sh all` |
+
 ```bash
 cargo xtask build win      # MySVGEditor-Setup-<버전>.exe
 cargo xtask build mac      # .dmg
@@ -70,6 +80,7 @@ cargo xtask build all      # 이 OS 의 설치 파일 + 웹 앱
 | `src/domain/` | 설정, 문서 종류, 서식, 예제 그림 목록(그림은 Rust), 심볼 모음, 최근 항목 |
 | `src/platform/tauriapi.js` | Tauri 가 창마다 넣어 주는 `window.__TAURI__` (npm 패키지 없이) |
 | `vendor/` | CodeMirror 6 (ES 모듈 한 파일, MIT) |
+| `build-*.cmd/.sh`, `clean.*` | 루트의 빌드·정리 스크립트 (Windows `.cmd`, macOS·Linux `.sh` — `.gitattributes` 가 `.sh` 를 LF 로 유지) |
 | `xtask/` | 프로젝트 도구(Rust): 개발 서버, 웹 빌드, 설치 파일, 예제·아이콘·설명서 그림, 테스트 실행기와 GUI·데스크톱 검사 |
 | `src/platform/native.js` | 데스크톱(Tauri 명령) / 웹(File System Access API) |
 | `src-tauri/` | Rust(데스크톱): 파일, 탐색기, 내보내기(resvg·image·svg2pdf), 그림 가져오기·추적 디코딩, 메모리 설정, 창 |
