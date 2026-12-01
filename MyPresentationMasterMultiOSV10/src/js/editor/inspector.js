@@ -1,0 +1,405 @@
+// Right panel (Keynote-style inspector): Format · Animate · Slide · Document · AI.
+import { store } from '../core/store.js';
+import { t, L, getLang } from '../core/i18n.js';
+import { uid, debounce, escapeHtml } from '../core/util.js';
+import { resolveColor, LAYOUTS, THEME_COLOR_KEYS, SLIDE_SIZES, docStats, walkElements } from '../core/model.js';
+import { DECK_THEMES } from '../core/deckThemes.js';
+import { commonRunProp } from '../render/text.js';
+import { CHART_KINDS } from '../render/charts.js';
+import { SHAPES, shapeIconSvg } from '../render/shapes.js';
+import { ANIM_EFFECTS, TRANSITIONS, DIRECTIONS, DIRECTIONAL } from '../show/effects.js';
+import { icon } from './uiIcons.js';
+import { h, section, row, numField, select, seg, check, ibtn, range, colorButton, fontSelect } from './controls.js';
+import { textFormat, paraFormat, run } from './commands.js';
+import { canvas } from './canvas.js';
+import * as ops from './ops.js';
+import { layoutIcon } from './menus.js';
+import { listFonts } from '../io/platform.js';
+import { chartDataDialog, slideSizeDialog, linkDialog } from './insertDialogs.js';
+import { renderAiPanel } from '../ai/aiPanel.js';
+import { mediaSections, cameraSections, modelSections, slideMediaSections, documentMediaSections } from '../media/mediaInspector.js';   // package media
+import { autoShowProperties, slidePropsPart, multiHint, objectStateSection, typeParts, initPaneTidy } from './inspectorExtra.js';   // package start
+import { pictureSections } from '../pictures/picUI.js';   // package pictures
+import { shapeStylesSection, shapeEffectsSection, textEffectsSection, textMoreSection, shapeToolsSection } from './textInspector.js';   // package text
+import { equationSection } from './equationEditor.js';   // package text
+import { animateTabParts, animPaneParts, transitionPanel, initAnimEditor } from './animPane.js';   // package show
+import { zoomSection, dynamicBackgroundRows, defaultDynamicFill, actionSettingsDialog } from './showDialogs.js';   // package show
+
+let tab = 'format';
+let fonts = [];
+let selAnim = null;
+const host = () => document.getElementById('inspector');
+
+export async function initInspector() {
+  fonts = await listFonts();
+  const re = debounce(refreshInspector, 40);
+  store.on('selection', re);
+  store.on('selection', () => import('./ui.js').then(({ ui }) => autoShowProperties(ui, tab)));   // package start: selection shows its properties
+  initPaneTidy();   // package start: even button rows in the Task Pane
+  store.on('slide', re);
+  store.on('doc', re);
+  store.on('change', (label) => { if (!document.getElementById('inspector').contains(document.activeElement) || /undo/.test(label)) re(); });
+  canvas.on('editStart', re); canvas.on('editEnd', re);
+  refreshInspector();
+}
+
+export function showTab(name) {
+  tab = name;
+  for (const b of document.querySelectorAll('#right-tabs .panel-tab')) b.classList.toggle('active', b.dataset.tab === name);
+  refreshInspector();
+}
+
+export function refreshInspector() {
+  const el = host();
+  if (!el) return;
+  const titleEl = document.querySelector('#right-panel .panel-title');
+  if (titleEl) titleEl.textContent = t('panel.taskPane');   // one umbrella title for every tab (package start)
+  if (!store.doc) { el.innerHTML = ''; return; }
+  if (tab === 'ai') { if (!el.querySelector('.ai-panel')) { el.innerHTML = ''; el.appendChild(renderAiPanel()); } return; }
+  if (tab === 'review') { import('../proof/reviewPane.js').then((m) => { if (host() === el) m.mountReview(el); }); return; }   // package proof
+  const scroll = el.scrollTop;
+  el.innerHTML = '';
+  const parts = tab === 'format' ? formatTab() : tab === 'animate' ? animateTab() : tab === 'animpane' ? animateTab() : tab === 'slide' ? slideTab() : documentTab();   // animpane: package show
+  el.append(...parts.filter(Boolean));
+  el.scrollTop = scroll;
+}
+
+const sel = () => store.selected();
+const upd = (label, fn, key) => ops.updateSel(label, fn, key);
+
+// ───────────── Format ─────────────
+function formatTab() {
+  const els = sel();
+  if (!els.length) return [h('div', { class: 'insp-empty', html: `${icon('format')}<br>${escapeHtml(t('i.noSelection'))}` }), ...slideQuickPart()];
+  const e = els[0];
+  const types = new Set(els.map((x) => x.type));
+  const out = [];
+  if (els.length === 1) out.push(section(t('i.name'), 'document', h('input', { type: 'text', value: e.name || '', onchange: (ev) => upd(t('i.name'), (x) => { x.name = ev.target.value; }), onkeydown: (ev) => ev.stopPropagation() })));
+  if (types.has('shape') || types.has('text') || types.has('freeform')) out.push(shapeStylesSection(e));   // package text
+  if ([...types].some((x) => ['shape', 'text', 'freeform'].includes(x))) out.push(fillSection(e));
+  if ([...types].some((x) => ['shape', 'text', 'line', 'freeform', 'image'].includes(x))) out.push(lineSection(e));
+  if (els.some((x) => x.text) || canvas.editing || types.has('table')) out.push(textSection(e));
+  if (els.some((x) => x.text) || canvas.editing) { const te = els.find((x) => x.text) || e; out.push(textMoreSection(te), h('div', { class: 'tx-effects-anchor' }), textEffectsSection(te)); }   // package text
+  if (types.has('equation') && els.length === 1) out.push(equationSection(e));   // package text
+  if (types.has('image')) out.push(...pictureSections(els.find((x) => x.type === 'image') || e, imageSection));   // package pictures
+  if (types.has('table')) out.push(tableSection(e));
+  if (types.has('chart')) out.push(chartSection(e));
+  if (types.has('media')) out.push(...mediaSections(e));   // media package
+  if (types.has('camera') && els.length === 1) out.push(...cameraSections(e));
+  if (types.has('model3d') && els.length === 1) out.push(...modelSections(e));
+  if (types.has('icon')) out.push(section(t('i.color'), 'icons', row(t('i.color'), colorButton(e.color, (v) => upd(t('i.color'), (x) => { if (x.type === 'icon') x.color = v || 'theme:text'; }), { allowNone: false }))));
+  if (types.has('shape') && els.length === 1) out.push(shapeSwapSection(e));
+  if (types.has('zoom') && els.length === 1) out.push(zoomSection(e, { section }));   // package show
+  out.unshift(multiHint(els)); out.push(...typeParts(els, { fillSection, lineSection, shown: out }));   // package start
+  if ([...types].some((x) => ['shape', 'freeform', 'text', 'image', 'icon'].includes(x))) out.push(shapeToolsSection(els));   // package text
+  out.push(shapeEffectsSection(e), arrangeSection(e), objectStateSection(els), linkSection(e));
+  return out;
+}
+
+const QUICK = [
+  { fill: 'theme:accent1', line: null, text: '#ffffff' }, { fill: 'theme:accent2', line: null, text: '#ffffff' }, { fill: 'theme:accent3', line: null, text: '#ffffff' },
+  { fill: 'theme:accent4', line: null, text: '#ffffff' }, { fill: 'theme:accent5', line: null, text: '#ffffff' }, { fill: 'theme:accent6', line: null, text: '#ffffff' },
+  { fill: null, line: 'theme:accent1', text: 'theme:accent1' }, { fill: null, line: 'theme:accent2', text: 'theme:accent2' }, { fill: '#ffffff', line: 'theme:text', text: 'theme:text' },
+  { fill: 'theme:text', line: null, text: 'theme:bg' }, { grad: ['theme:accent1', 'theme:accent5'], text: '#ffffff' }, { grad: ['theme:accent2', 'theme:accent4'], text: '#ffffff' },
+];
+function styleSection() {
+  const theme = store.doc.theme;
+  const grid = h('div', { class: 'style-swatches' });
+  QUICK.forEach((q) => {
+    const bg = q.grad ? `linear-gradient(135deg, ${resolveColor(q.grad[0], theme)}, ${resolveColor(q.grad[1], theme)})` : q.fill ? resolveColor(q.fill, theme) : 'transparent';
+    const sw = h('div', { class: 'style-swatch', style: `background:${bg};color:${resolveColor(q.text, theme)};border:2px solid ${q.line ? resolveColor(q.line, theme) : 'transparent'}`, text: 'Aa' });
+    sw.addEventListener('click', () => upd(t('i.shapeStyles'), (x) => {
+      if (x.fill === undefined) return;
+      x.fill = q.grad ? { type: 'gradient', kind: 'linear', angle: 135, stops: [{ pos: 0, color: q.grad[0] }, { pos: 1, color: q.grad[1] }] } : q.fill ? { type: 'solid', color: q.fill } : { type: 'none' };
+      x.line = { ...(x.line || {}), color: q.line || x.line?.color || 'theme:text', width: q.line ? 3 : 0 };
+      if (x.text) for (const p of x.text.paragraphs) for (const r of p.runs) r.color = q.text;
+    }));
+    grid.appendChild(sw);
+  });
+  return section(t('i.shapeStyles'), 'format', grid);
+}
+
+function fillSection(e) {
+  const f = e.fill || { type: 'none' };
+  const out = section(t('i.fill'), 'background', row(t('i.fill'), seg([
+    { value: 'none', label: t('i.none') }, { value: 'solid', label: t('i.solid') }, { value: 'gradient', label: t('i.gradient') }, { value: 'image', label: t('i.picture') },
+  ], f.type, (v) => setFillType(v))));
+  if (f.type === 'solid') out.append(row(t('i.color'), colorButton(f.color, (v) => upd(t('i.fill'), (x) => { x.fill = v ? { type: 'solid', color: v } : { type: 'none' }; }))));
+  if (f.type === 'gradient') {
+    out.append(
+      row(t('i.color'), colorButton(f.stops?.[0]?.color, (v) => upd(t('i.gradient'), (x) => { x.fill.stops[0].color = v || '#ffffff00'; }), { allowNone: false })),
+      row(t('i.color2'), colorButton(f.stops?.at(-1)?.color, (v) => upd(t('i.gradient'), (x) => { x.fill.stops.at(-1).color = v || '#ffffff00'; }), { allowNone: false })),
+      row(t('i.angle'), numField(f.angle ?? 90, { min: 0, max: 360, step: 15, unit: '°', onChange: (v) => upd(t('i.gradient'), (x) => { x.fill.angle = v; }, 'grad-angle') })),
+      row('', seg([{ value: 'linear', label: t('i.linear') }, { value: 'radial', label: t('i.radial') }], f.kind || 'linear', (v) => upd(t('i.gradient'), (x) => { x.fill.kind = v; }))),
+    );
+  }
+  if (f.type === 'image') out.append(row(t('i.picture'), ibtn('image', t('cmd.replaceImage'), () => import('../io/files.js').then((m) => m.pickImageForFill()))));
+  return out;
+}
+function setFillType(v) {
+  upd(t('i.fill'), (x) => {
+    const cur = x.fill?.color || x.fill?.stops?.[0]?.color || 'theme:accent1';
+    if (v === 'none') x.fill = { type: 'none' };
+    else if (v === 'solid') x.fill = { type: 'solid', color: cur };
+    else if (v === 'gradient') x.fill = { type: 'gradient', kind: 'linear', angle: 90, stops: [{ pos: 0, color: cur }, { pos: 1, color: 'theme:accent5' }] };
+  });
+  if (v === 'image') import('../io/files.js').then((m) => m.pickImageForFill());
+}
+
+function lineSection(e) {
+  const ln = e.line || { width: 0 };
+  const out = section(t('i.line'), 'line',
+    row(t('i.color'), colorButton(ln.width ? ln.color : null, (v) => upd(t('i.line'), (x) => { x.line = { ...(x.line || {}), color: v || x.line?.color || '#000000', width: v ? Math.max(1, x.line?.width || 0) : 0 }; }))),
+    row(t('i.width'), numField(ln.width || 0, { min: 0, max: 100, step: 0.5, decimals: 1, unit: 'px', onChange: (v) => upd(t('i.width'), (x) => { x.line = { ...(x.line || { color: 'theme:text' }), width: v }; }, 'line-w') })),
+    row(t('i.dash'), select(['solid', 'dash', 'dot', 'dashDot', 'longDash'].map((d) => ({ value: d, label: t(`dash.${d}`) })), ln.dash || 'solid', (v) => upd(t('i.dash'), (x) => { x.line = { ...(x.line || {}), dash: v }; }))),
+  );
+  if (e.type === 'line' || e.type === 'freeform') {
+    const heads = ['none', 'arrow', 'triangle', 'stealth', 'oval', 'diamond'].map((d) => ({ value: d, label: t(`arrow.${d}`) }));
+    out.append(row(t('i.head'), select(heads, ln.head || 'none', (v) => upd(t('i.head'), (x) => { x.line.head = v; }))), row(t('i.tail'), select(heads, ln.tail || 'none', (v) => upd(t('i.tail'), (x) => { x.line.tail = v; }))));
+    if (e.type === 'line') out.append(row(t('cmd.line'), seg([{ value: 'straight', label: '—' }, { value: 'elbow', label: '┘' }, { value: 'curved', label: '∿' }], e.lineKind || 'straight', (v) => upd(t('cmd.line'), (x) => { x.lineKind = v; if (x.connector) x.connector.kind = v; }))));
+  }
+  return out;
+}
+
+function textSection(e) {
+  const tb = e.text || e.rows?.[0]?.cells?.[0]?.text;
+  const p0 = tb?.paragraphs?.[0] || {};
+  const r = (k) => (tb ? commonRunProp(tb, k) : undefined);
+  const out = section(t('i.text'), 'text');
+  const sizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 72, 88, 96, 120];
+  out.append(
+    row(t('i.font'), fontSelect(r('font'), fonts, (v) => textFormat({ font: v }))),
+    row(t('i.size'), numField(r('size') ?? 18, { min: 4, max: 400, step: 1, unit: 'pt', onChange: (v) => textFormat({ size: v }) }),
+      select([...new Set([...sizes, r('size') ?? 18])].sort((x, y) => x - y).map((s) => ({ value: String(s), label: String(s) })), String(r('size') ?? 18), (v) => textFormat({ size: Number(v) }), { title: t('i.size') })),   // package start: shows the current size, not a blank box
+    row('', h('div', { class: 'ibtn-row' },
+      tbtn('bold', 'cmd.bold', r('b')), tbtn('italic', 'cmd.italic', r('i')), tbtn('underline', 'cmd.underline', r('u')), tbtn('strike', 'cmd.strike', r('s')), tbtn('sup', 'cmd.sup'), tbtn('sub', 'cmd.sub'))),
+    row(t('cmd.textColor'), colorButton(r('color') || 'theme:text', (v) => textFormat({ color: v || 'theme:text' }), { allowNone: false })),
+    row(t('cmd.highlight'), colorButton(r('highlight') || null, (v) => textFormat({ highlight: v }))),
+    row(t('cmd.textAlign'), seg([{ value: 'left', icon: 'tAlignL' }, { value: 'center', icon: 'tAlignC' }, { value: 'right', icon: 'tAlignR' }, { value: 'justify', icon: 'tAlignJ' }], p0.align || 'left', (v) => paraFormat({ align: v }))),
+    row('', h('div', { class: 'ibtn-row' }, tbtn('bullets', 'cmd.bullets', p0.bullet?.type === 'char'), tbtn('numbering', 'cmd.numbering', p0.bullet?.type === 'num'), tbtn('outdent', 'cmd.outdent'), tbtn('indent', 'cmd.indent'))),
+  );
+  if (p0.bullet?.type === 'num') out.append(row(t('cmd.numbering'), select(['1.', '1)', '(1)', 'a.', 'A.', 'i.', 'I.'].map((s) => ({ value: s, label: s })), p0.bullet.style, (v) => paraFormat({ bullet: { ...p0.bullet, style: v } }))));
+  if (p0.bullet?.type === 'char') out.append(row(t('cmd.bullets'), select(['•', '◦', '▪', '–', '➢', '✓', '★', '◆', '→'].map((s) => ({ value: s, label: s })), p0.bullet.char, (v) => paraFormat({ bullet: { type: 'char', char: v } }))));
+  out.append(
+    row(t('i.spacing'), numField(p0.lineHeight ?? 1.15, { min: 0.5, max: 4, step: 0.05, decimals: 2, unit: '×', onChange: (v) => paraFormat({ lineHeight: v }) })),
+    row(t('i.before'), numField(p0.spaceBefore ?? 0, { min: 0, max: 200, step: 2, unit: 'pt', onChange: (v) => paraFormat({ spaceBefore: v }) })),
+    row(t('i.after'), numField(p0.spaceAfter ?? 0, { min: 0, max: 200, step: 2, unit: 'pt', onChange: (v) => paraFormat({ spaceAfter: v }) })),
+    row('', h('div', { class: 'ibtn-row' },
+      ibtn('', 'Aa', () => textFormat({ caps: !r('caps') }), { title: 'CAPS', cls: r('caps') ? 'on' : '' }),
+      ibtn('shadow', '', () => textFormat({ shadow: !r('shadow') }), { title: t('i.shadow'), cls: r('shadow') ? 'on' : '' }),
+      ibtn('wordart', '', () => textFormat({ outline: r('outline') ? null : { width: 1.5, color: '#000000' } }), { title: 'Outline', cls: r('outline') ? 'on' : '' }))),
+  );
+  if (e.text) {
+    out.append(
+      row(t('i.vAlign'), seg([{ value: 'top', icon: 'vTop' }, { value: 'middle', icon: 'vMid' }, { value: 'bottom', icon: 'vBot' }], e.text.vAlign || 'top', (v) => upd(t('i.vAlign'), (x) => { if (x.text) x.text.vAlign = v; }))),
+      row(t('i.autofit'), select([{ value: 'none', label: t('i.autofitNone') }, { value: 'shrink', label: t('i.autofitShrink') }, { value: 'resize', label: t('i.autofitResize') }], e.text.autofit || 'none', (v) => upd(t('i.autofit'), (x) => { if (x.text) { x.text.autofit = v; if (v !== 'shrink') delete x.text.fit; } }))),
+      row(t('i.columns'), numField(e.text.columns || 1, { min: 1, max: 6, onChange: (v) => upd(t('i.columns'), (x) => { if (x.text) x.text.columns = v; }) })),
+      row(t('i.inset'), numField(e.text.inset?.l ?? 10, { min: 0, max: 200, unit: 'px', onChange: (v) => upd(t('i.inset'), (x) => { if (x.text) x.text.inset = { l: v, r: v, t: Math.round(v * 0.6), b: Math.round(v * 0.6) }; }) })),
+      row('', check(t('i.wrap'), e.text.wrap !== false, (v) => upd(t('i.wrap'), (x) => { if (x.text) x.text.wrap = v; }))),
+    );
+  }
+  return out;
+}
+function tbtn(ic, labelKey, on) {
+  const cmd = { bold: 'bold', italic: 'italic', underline: 'underline', strike: 'strike', sup: 'sup', sub: 'sub', bullets: 'bullets', numbering: 'numbering', indent: 'indent', outdent: 'outdent' }[ic];
+  return ibtn(ic, '', () => run(cmd), { title: t(labelKey), cls: on ? 'on' : '' });
+}
+
+function imageSection(e) {
+  const f = e.filters || {};
+  const fl = (key, label, min, max, def) => row(label, range(f[key] ?? def, { min, max, onChange: (v, { live }) => upd(label, (x) => { if (x.type === 'image') x.filters = { ...(x.filters || {}), [key]: v }; }, live ? `flt-${key}` : `flt-${key}`) }));
+  return section(t('i.filters'), 'image',
+    fl('brightness', t('i.brightness'), 0, 200, 100), fl('contrast', t('i.contrast'), 0, 200, 100), fl('saturate', t('i.saturation'), 0, 200, 100),
+    fl('grayscale', t('i.grayscale'), 0, 100, 0), fl('sepia', t('i.sepia'), 0, 100, 0), fl('hue', t('i.hue'), 0, 360, 0), fl('blur', t('i.blur'), 0, 20, 0),
+    row(t('i.cornerRadius'), numField(e.radius || 0, { min: 0, max: 1000, unit: 'px', onChange: (v) => upd(t('i.cornerRadius'), (x) => { x.radius = v; }) })),
+    row(t('cmd.maskShape'), select([{ value: '', label: t('i.none') }, ...['ellipse', 'roundRect', 'triangle', 'diamond', 'hexagon', 'star5', 'heart', 'cloud', 'teardrop', 'octagon'].map((s) => ({ value: s, label: L(SHAPES.find((x) => x.id === s)) || s }))], e.mask || '', (v) => upd(t('cmd.maskShape'), (x) => { x.mask = v || null; }))),
+    row('', h('div', { class: 'ibtn-row' }, ibtn('crop', t('cmd.crop'), () => run('crop')), ibtn('image', t('cmd.replaceImage'), () => run('replaceImage')),
+      ibtn('refresh', t('cmd.resetImage'), () => upd(t('cmd.resetImage'), (x) => { x.filters = {}; x.crop = { l: 0, t: 0, r: 0, b: 0 }; x.mask = null; x.radius = 0; if (x.natW) { const k = x.w / x.natW; x.h = x.natH * k; } })))),
+  );
+}
+
+function tableSection(e) {
+  const st = e.style || {};
+  const cell = canvas.editing?.cell || { r: 0, c: 0 };
+  const T = (label, fn) => ops.updateEl(e.id, label, (x) => fn(x));
+  const blankCell = (proto) => ({ text: { ...JSON.parse(JSON.stringify(proto.text)), paragraphs: [{ ...proto.text.paragraphs[0], runs: [{ ...proto.text.paragraphs[0].runs[0], text: '' }] }] }, fill: null, rowSpan: 1, colSpan: 1, merged: false });
+  return section(t('i.table'), 'table',
+    row('', check(t('i.header'), st.header, (v) => T(t('i.header'), (x) => { x.style.header = v; }))),
+    row('', check(t('i.banded'), st.banded, (v) => T(t('i.banded'), (x) => { x.style.banded = v; }))),
+    row('', check(t('i.firstCol'), st.firstCol, (v) => T(t('i.firstCol'), (x) => { x.style.firstCol = v; }))),
+    row(t('i.color'), colorButton(st.accent || 'theme:accent1', (v) => T(t('i.color'), (x) => { x.style.accent = v || 'theme:accent1'; }), { allowNone: false })),
+    row(t('i.border'), colorButton(st.borderColor || '#bfc5cc', (v) => T(t('i.border'), (x) => { x.style.borderColor = v || '#00000000'; })), numField(st.borderWidth ?? 1, { min: 0, max: 10, width: 90, onChange: (v) => T(t('i.border'), (x) => { x.style.borderWidth = v; }) })),
+    row(t('i.cellFill'), colorButton(e.rows[cell.r]?.cells[cell.c]?.fill?.color || null, (v) => T(t('i.cellFill'), (x) => { x.rows[cell.r].cells[cell.c].fill = v ? { type: 'solid', color: v } : null; }))),
+    h('div', { class: 'insp-grid2', style: 'margin-top:6px' },
+      ibtn('plus', t('i.addRowAbove'), () => T(t('i.addRowAbove'), (x) => { const row = { h: x.rows[cell.r].h, cells: x.rows[cell.r].cells.map(blankCell) }; x.rows.splice(cell.r, 0, row); x.h += row.h; })),
+      ibtn('plus', t('i.addRowBelow'), () => T(t('i.addRowBelow'), (x) => { const row = { h: x.rows[cell.r].h, cells: x.rows[cell.r].cells.map(blankCell) }; x.rows.splice(cell.r + 1, 0, row); x.h += row.h; })),
+      ibtn('plus', t('i.addColLeft'), () => T(t('i.addColLeft'), (x) => { const w = x.cols[cell.c]; x.cols.splice(cell.c, 0, w); x.rows.forEach((r) => r.cells.splice(cell.c, 0, blankCell(r.cells[cell.c]))); x.w += w; })),
+      ibtn('plus', t('i.addColRight'), () => T(t('i.addColRight'), (x) => { const w = x.cols[cell.c]; x.cols.splice(cell.c + 1, 0, w); x.rows.forEach((r) => r.cells.splice(cell.c + 1, 0, blankCell(r.cells[cell.c]))); x.w += w; })),
+      ibtn('minus', t('i.delRow'), () => T(t('i.delRow'), (x) => { if (x.rows.length < 2) return; x.h -= x.rows[cell.r].h; x.rows.splice(cell.r, 1); })),
+      ibtn('minus', t('i.delCol'), () => T(t('i.delCol'), (x) => { if (x.cols.length < 2) return; x.w -= x.cols[cell.c]; x.cols.splice(cell.c, 1); x.rows.forEach((r) => r.cells.splice(cell.c, 1)); })),
+      ibtn('group', t('i.merge'), () => T(t('i.merge'), (x) => { const c = x.rows[cell.r].cells; if (cell.c + 1 >= c.length) return; const span = c[cell.c].colSpan || 1; if (cell.c + span >= c.length) return; c[cell.c + span].merged = true; c[cell.c].colSpan = span + 1; })),
+      ibtn('ungroup', t('i.split'), () => T(t('i.split'), (x) => { const c = x.rows[cell.r].cells; const span = c[cell.c].colSpan || 1; for (let i = 1; i < span; i++) c[cell.c + i].merged = false; c[cell.c].colSpan = 1; })),
+    ),
+    h('div', { class: 'dlg-hint', style: 'margin-top:6px', text: `R${cell.r + 1} C${cell.c + 1}` }),
+  );
+}
+
+function chartSection(e) {
+  const c = e.chart;
+  const C = (label, fn) => ops.updateEl(e.id, label, (x) => fn(x.chart));
+  return section(t('i.chart'), 'chart',
+    row(t('i.chartKind'), select(CHART_KINDS.map((k) => ({ value: k.id, label: L(k) })), c.kind, (v) => C(t('i.chartKind'), (x) => { x.kind = v; }))),
+    row(t('i.chartTitle'), h('input', { type: 'text', value: c.title || '', onchange: (ev) => C(t('i.chartTitle'), (x) => { x.title = ev.target.value; }), onkeydown: (ev) => ev.stopPropagation() })),
+    row(t('i.legend'), select(['bottom', 'right', 'top', 'none'].map((v) => ({ value: v, label: t(`legend.${v}`) })), c.legend || 'bottom', (v) => C(t('i.legend'), (x) => { x.legend = v; }))),
+    row('', check(t('i.labels'), c.labels, (v) => C(t('i.labels'), (x) => { x.labels = v; }))),
+    row('', check(t('i.stacked'), c.stacked, (v) => C(t('i.stacked'), (x) => { x.stacked = v; }))),
+    row('', check(t('i.gridlines'), c.gridlines !== false, (v) => C(t('i.gridlines'), (x) => { x.gridlines = v; }))),
+    ...c.series.map((s, i) => row(s.name || `#${i + 1}`, colorButton(s.color || `theme:accent${(i % 6) + 1}`, (v) => C(t('i.color'), (x) => { x.series[i].color = v ? resolveColor(v, store.doc.theme) : undefined; }), { allowNone: false }))),
+    row('', ibtn('table', t('i.editData'), () => chartDataDialog(e))),
+  );
+}
+
+function shapeSwapSection(e) {
+  const btn = ibtn('', t('i.changeShape'), (ev) => {
+    const items = SHAPES.map((s) => ({ label: L(s), icon: shapeIconSvg(s.id), action: () => upd(t('i.changeShape'), (x) => { if (x.type === 'shape') { x.shape = s.id; x.adj = null; } }) }));
+    const r = ev.currentTarget.getBoundingClientRect();
+    ContextMenu.show(r.left, r.bottom + 2, items);
+  });
+  btn.innerHTML = `${shapeIconSvg(e.shape)}<span>${escapeHtml(t('i.changeShape'))}</span>`;
+  return section(t('i.shape'), 'shape', row(t('i.shape'), btn));
+}
+
+function effectsSection(e) {
+  const sh = e.shadow;
+  const out = section(t('i.effects'), 'shadow',
+    row(t('i.opacity'), range(Math.round((e.opacity ?? 1) * 100), { min: 0, max: 100, onChange: (v) => upd(t('i.opacity'), (x) => { x.opacity = v / 100; }, 'opacity') })),
+    row('', check(t('i.shadow'), !!sh, (v) => upd(t('i.shadow'), (x) => { x.shadow = v ? { color: '#00000066', blur: 12, dx: 4, dy: 6 } : null; }))),
+  );
+  if (sh) out.append(
+    row(t('i.color'), colorButton(sh.color, (v) => upd(t('i.shadow'), (x) => { x.shadow.color = v || '#00000066'; }), { allowNone: false })),
+    row(t('i.blur'), numField(sh.blur, { min: 0, max: 100, unit: 'px', onChange: (v) => upd(t('i.shadow'), (x) => { x.shadow.blur = v; }, 'sh-blur') })),
+    row(t('i.offset'), numField(sh.dy, { min: -100, max: 100, unit: 'px', onChange: (v) => upd(t('i.shadow'), (x) => { x.shadow.dy = v; x.shadow.dx = Math.round(v * 0.66); }, 'sh-off') })),
+  );
+  out.append(row('', check(t('i.reflection'), !!e.reflection, (v) => upd(t('i.reflection'), (x) => { x.reflection = v ? { opacity: 0.35, gap: 2, size: 40 } : null; }))));
+  return out;
+}
+
+function arrangeSection(e) {
+  const P = (k) => (v) => upd(t('i.position'), (x) => {
+    if (x.type === 'group' && (k === 'x' || k === 'y')) ops.moveEl(x, k === 'x' ? v - x.x : 0, k === 'y' ? v - x.y : 0);
+    else if (k === 'w' && x.keepRatio) { x.h = x.h * (v / x.w); x.w = v; }
+    else x[k] = v;
+  });
+  return section(t('i.arrange'), 'front',
+    h('div', { class: 'insp-grid2' },
+      numField(Math.round(e.x), { label: 'X', onChange: P('x') }), numField(Math.round(e.y), { label: 'Y', onChange: P('y') }),
+      numField(Math.round(e.w), { label: 'W', min: 1, onChange: P('w') }), numField(Math.round(e.h), { label: 'H', min: 0, onChange: P('h') })),
+    row(t('i.rotation'), numField(Math.round(e.rot || 0), { min: -360, max: 360, step: 15, unit: '°', onChange: (v) => upd(t('i.rotation'), (x) => { x.rot = ((v % 360) + 360) % 360; }) })),
+    row('', check(t('i.keepRatio'), !!e.keepRatio, (v) => upd(t('i.keepRatio'), (x) => { x.keepRatio = v; }))),
+    h('div', { class: 'ibtn-row', style: 'margin-top:6px' }, ...['front', 'forward', 'backward', 'back', 'flipH', 'flipV', 'group', 'ungroup', 'lock'].map((c) => cmdBtn(c))),
+    h('div', { class: 'ibtn-row', style: 'margin-top:4px' }, ...['alignL', 'alignC', 'alignR', 'alignT', 'alignM', 'alignB', 'distH', 'distV'].map((c) => cmdBtn(c))),
+  );
+}
+function cmdBtn(id) {
+  return ibtn(({ front: 'front', forward: 'forward', backward: 'backward', back: 'back', flipH: 'flipH', flipV: 'flipV', group: 'group', ungroup: 'ungroup', lock: 'lock', alignL: 'alignL', alignC: 'alignC', alignR: 'alignR', alignT: 'alignT', alignM: 'alignM', alignB: 'alignB', distH: 'distH', distV: 'distV' })[id], '', () => run(id), { title: t(`cmd.${id}`) });
+}
+
+function linkSection(e) {
+  const l = e.link;
+  return section(t('i.link'), 'link', row(t('i.link'), h('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px', text: l ? (l.kind === 'url' ? l.url : l.kind === 'slide' ? `${t('i.linkSlide')} ${store.doc.slides.findIndex((s) => s.id === l.slide) + 1}` : l.kind) : t('i.none') }), ibtn('link', '', () => linkDialog(), { title: t('cmd.link') }), ibtn('action', '', () => actionSettingsDialog(e.id), { title: t('cmd.actionSettings') })));   // action: package show
+}
+
+// ───────────── Animate ─────────────
+function animateTab() { initAnimEditor(); return animateTabParts(); }   // package show: galleries, timing, transitions (editor/animPane.js)
+
+// ───────────── Slide ─────────────
+function slideQuickPart() { return slidePropsPart(backgroundSection); }   // package start
+function slideTab() {
+  const s = store.slide;
+  const out = [];
+  if (!s.isMaster) {
+    const grid = h('div', { class: 'layout-grid' });
+    for (const l of LAYOUTS) {
+      const it = h('div', { class: `layout-item${s.layout === l.id ? ' on' : ''}`, html: `${layoutIcon(l.id).replace('<svg ', '<svg width="100%" ')}<span>${escapeHtml(L(l))}</span>` });
+      it.addEventListener('click', () => ops.setLayout(l.id));
+      grid.appendChild(it);
+    }
+    out.push(section(t('i.layout'), 'layout', grid, h('div', { class: 'ibtn-row', style: 'margin-top:6px' }, ibtn('refresh', t('cmd.resetSlide'), () => run('resetSlide')))));
+  }
+  out.push(backgroundSection(s));
+  if (!s.isMaster) {
+    out.push(transitionSection());
+    out.push(section(t('menu.slide'), 'slide',
+      row('', check(t('i.hiddenSlide'), s.hidden, () => ops.toggleHidden([s.id]))),
+      row('', check(t('i.hideMaster'), s.hideMaster, (v) => ops.setSlideProp((x) => { x.hideMaster = v; }))),
+    ));
+  }
+  out.push(...slideMediaSections(s));   // media package: recorded narration / timings
+  return out;
+}
+
+export function backgroundSection(s, { forDialog = false } = {}) {
+  const bg = s.background;
+  const doc = store.doc;
+  const B = (label, fn) => {
+    if (s.isMaster) store.change(label, (d) => { fn(d.master); });
+    else ops.setSlideProp((x) => fn(x), label, [s.id]);
+  };
+  const out = section(t('i.background'), 'background');
+  out.append(row('', check(t('i.useMasterBg'), !bg, (v) => B(t('i.background'), (x) => { x.background = v ? null : JSON.parse(JSON.stringify(doc.master.background || doc.theme.background)); }))));
+  if (bg) {
+    out.append(row(t('i.fill'), seg([{ value: 'solid', label: t('i.solid') }, { value: 'gradient', label: t('i.gradient') }, { value: 'image', label: t('i.picture') }, { value: 'dynamic', label: t('dyn.title') }], bg.type, (v) => {
+      if (v === 'image') { import('../io/files.js').then((m) => m.pickImageForBackground(s)); return; }
+      if (v === 'dynamic') { B(t('i.background'), (x) => { x.background = defaultDynamicFill(); }); return; }   // package show: Keynote dynamic backgrounds
+      B(t('i.background'), (x) => { const c = x.background.color || x.background.stops?.[0]?.color || '#ffffff'; x.background = v === 'solid' ? { type: 'solid', color: c } : { type: 'gradient', kind: 'linear', angle: 135, stops: [{ pos: 0, color: c }, { pos: 1, color: 'theme:accent1' }] }; });
+    })));
+    if (bg.type === 'solid') out.append(row(t('i.color'), colorButton(bg.color, (v) => B(t('i.background'), (x) => { x.background.color = v || '#ffffff'; }), { allowNone: false })));
+    if (bg.type === 'dynamic') out.append(...dynamicBackgroundRows(bg, B));   // package show
+    if (bg.type === 'gradient') out.append(
+      row(t('i.color'), colorButton(bg.stops[0].color, (v) => B(t('i.background'), (x) => { x.background.stops[0].color = v; }), { allowNone: false })),
+      row(t('i.color2'), colorButton(bg.stops.at(-1).color, (v) => B(t('i.background'), (x) => { x.background.stops.at(-1).color = v; }), { allowNone: false })),
+      row(t('i.angle'), numField(bg.angle ?? 135, { min: 0, max: 360, step: 15, unit: '°', onChange: (v) => B(t('i.background'), (x) => { x.background.angle = v; }) })),
+      row('', seg([{ value: 'linear', label: t('i.linear') }, { value: 'radial', label: t('i.radial') }], bg.kind || 'linear', (v) => B(t('i.background'), (x) => { x.background.kind = v; }))));
+    if (bg.type === 'image') out.append(row(t('i.picture'), ibtn('image', t('cmd.replaceImage'), () => import('../io/files.js').then((m) => m.pickImageForBackground(s)))),
+      row('', seg([{ value: 'cover', label: 'Cover' }, { value: 'stretch', label: 'Stretch' }, { value: 'tile', label: 'Tile' }], bg.mode || 'cover', (v) => B(t('i.background'), (x) => { x.background.mode = v; }))));
+  }
+  if (!s.isMaster && !forDialog) out.append(h('div', { class: 'ibtn-row', style: 'margin-top:6px' }, ibtn('check', t('i.applyAll'), () => store.change(t('i.applyAll'), (d) => { for (const x of d.slides) x.background = s.background ? JSON.parse(JSON.stringify(s.background)) : null; }))));
+  return out;
+}
+
+function transitionSection() { return transitionPanel(); }   // package show: every PowerPoint / Keynote transition (editor/animPane.js)
+
+// ───────────── Document ─────────────
+function documentTab() {
+  const d = store.doc;
+  const out = [];
+  const cards = h('div', { class: 'theme-cards' });
+  for (const th of DECK_THEMES) {
+    const bg = th.background.type === 'gradient' ? `linear-gradient(${th.background.angle ?? 135}deg, ${th.background.stops.map((s) => s.color).join(',')})` : th.background.color || th.colors.bg;
+    const c = h('div', { class: `theme-card${d.theme.id === th.id ? ' on' : ''}`, title: L(th), html: `<div class="tc-prev" style="background:${bg}"><div class="tc-t" style="color:${th.colors.title};font-family:${escapeHtml(th.fonts.heading)}">Aa 가나</div><div class="tc-bar">${['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'].map((k) => `<i style="background:${th.colors[k]}"></i>`).join('')}</div></div><div class="tc-name">${escapeHtml(L(th))}</div>` });
+    c.addEventListener('click', () => ops.setDeckTheme(th.id));
+    cards.appendChild(c);
+  }
+  out.push(section(t('i.theme'), 'theme', cards));
+  // colours & fonts of this document's theme
+  const tc = section(t('i.themeColors'), 'theme');
+  for (const k of THEME_COLOR_KEYS) tc.append(row(k, colorButton(d.theme.colors[k], (v) => store.change(t('i.themeColors'), (doc) => { doc.theme.colors[k] = v; }), { allowNone: false, allowTheme: false })));
+  tc.append(row(t('i.heading'), fontSelect(d.theme.fonts.heading, fonts, (v) => store.change(t('i.themeFonts'), (doc) => { doc.theme.fonts.heading = v || 'sans-serif'; }))),
+    row(t('i.body'), fontSelect(d.theme.fonts.body, fonts, (v) => store.change(t('i.themeFonts'), (doc) => { doc.theme.fonts.body = v || 'sans-serif'; }))));
+  out.push(tc);
+  out.push(section(t('i.slideSize'), 'sizeSlide', row(t('i.slideSize'), h('span', { style: 'flex:1;font-size:12px', text: `${d.size.preset || 'custom'} · ${d.size.w}×${d.size.h}` }), ibtn('sizeSlide', '', () => slideSizeDialog(), { title: t('cmd.slideSize') }))));
+  out.push(section(t('i.docInfo'), 'document',
+    row(t('i.title'), h('input', { type: 'text', value: d.title || '', onchange: (ev) => store.change(t('i.title'), (doc) => { doc.title = ev.target.value; }), onkeydown: (ev) => ev.stopPropagation() })),
+    row(t('i.author'), h('input', { type: 'text', value: d.author || '', onchange: (ev) => store.change(t('i.author'), (doc) => { doc.author = ev.target.value; }), onkeydown: (ev) => ev.stopPropagation() })),
+  ));
+  out.push(section(t('i.showSettings'), 'play',
+    row('', check(t('i.loopShow'), d.settings.loop, (v) => store.change(t('i.showSettings'), (doc) => { doc.settings.loop = v; }))),
+    row('', check(t('i.kiosk'), d.settings.kiosk, (v) => store.change(t('i.showSettings'), (doc) => { doc.settings.kiosk = v; }))),
+    row('', check(t('set.showPresenter'), d.settings.usePresenter !== false, (v) => store.change(t('i.showSettings'), (doc) => { doc.settings.usePresenter = v; }))),
+  ));
+  const st = docStats(d);
+  out.push(section(t('i.stats'), 'chart', h('div', { class: 'dlg-hint', html: Object.entries(st).map(([k, v]) => `${escapeHtml(k)}: <b>${v}</b>`).join(' · ') })));
+  out.push(...documentMediaSections(d));   // media package: soundtrack, recordings
+  void walkElements; void SLIDE_SIZES; void getLang;
+  return out;
+}

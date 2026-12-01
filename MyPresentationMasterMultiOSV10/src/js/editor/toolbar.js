@@ -1,0 +1,125 @@
+// The toolbar: icon buttons in groups, split buttons with drop-downs, theme / language /
+// settings / about at the right end (MyImageViewer layout). Nothing is ever clipped: the
+// window's minimum width is measured from this bar (ui.js).
+import { t, getLang } from '../core/i18n.js';
+import { icon, flag } from './uiIcons.js';
+import { COMMANDS, run, keyLabel } from './commands.js';
+import { store } from '../core/store.js';
+import * as menus from './menus.js';
+import * as ops from './ops.js';
+import { ui } from './ui.js';
+
+const GROUPS = [
+  ['new', 'open', 'save', 'print'],
+  ['undo', 'redo', 'formatPainter'],   // formatPainter: package text
+  [{ split: 'newSlide', menu: () => menus.layoutItems((l) => ops.addSlide(l)) }, { id: 'layout', icon: 'layout', label: 'cmd.layout', menu: () => menus.layoutItems((l) => ops.setLayout(l)) }],
+  ['textBox', { id: 'shapeMenu', icon: 'shape', label: 'cmd.shape', menu: menus.shapeMenu }, 'image', 'table', { id: 'chartMenu', icon: 'chart', label: 'cmd.chart', menu: menus.chartMenu },
+    { id: 'smartMenu', icon: 'smartart', label: 'cmd.smartart', menu: menus.smartMenu }, 'icon', 'video', { split: 'line', menu: () => ['line', 'arrow', 'doubleArrow', 'elbow', 'curved'].map((id) => menuItem(id)) }, 'pen'],
+  ['front', 'back', { id: 'alignMenu', icon: 'alignC', label: 'cmd.align', menu: () => ['alignL', 'alignC', 'alignR', 'alignT', 'alignM', 'alignB', 'distH', 'distV'].map((id) => menuItem(id)) }, 'group'],
+  [{ split: 'playStart', play: true, menu: () => ['playStart', 'playCurrent', 'presenterView', 'rehearse', 'setupShow'].map((id) => menuItem(id)) }, 'presenterView'],
+  [{ id: 'aiMenu', icon: 'ai', label: 'menu.ai', menu: () => menus.menubarDefs().find((m) => m.id === 'ai').items() }],
+];
+
+function menuItem(id) {
+  const c = COMMANDS[id];
+  return { label: t(c.label), icon: icon(c.icon), shortcut: keyLabel(c.key), disabled: c.when ? !c.when() : false, action: () => run(id) };
+}
+
+function tip(btn, label, key) {
+  btn.title = key ? `${label} (${keyLabel(key)})` : label;
+}
+
+function dropdown(btn, items) {
+  const r = btn.getBoundingClientRect();
+  btn.classList.add('is-open');
+  // the menu opens on mousedown; the click that follows the release must not reach the
+  // document (ContextMenu closes on any document click) — otherwise the menu only shows
+  // while the button is held down
+  btn.addEventListener('click', (e) => e.stopPropagation(), { once: true });
+  ContextMenu.show(r.left, r.bottom + 2, typeof items === 'function' ? items() : items, { onHide: () => btn.classList.remove('is-open') });
+}
+
+export function buildToolbar() {
+  const bar = document.getElementById('toolbar');
+  bar.innerHTML = '';
+  GROUPS.forEach((g, gi) => {
+    if (gi) bar.appendChild(Object.assign(document.createElement('div'), { className: 'toolbar-sep' }));
+    const wrap = document.createElement('div');
+    wrap.className = 'tb-group';
+    for (const spec of g) {
+      if (typeof spec === 'string') wrap.appendChild(cmdButton(spec));
+      else if (spec.split) {
+        const main = cmdButton(spec.split);
+        main.classList.add('split-main');
+        if (spec.play) { main.classList.add('play'); main.innerHTML = `${icon('play')}<span class="tb-label">${t('menu.show')}</span>`; }
+        const arrow = document.createElement('button');
+        arrow.type = 'button';
+        arrow.className = `toolbar-btn split-arrow doc-only${spec.play ? ' play' : ''}`;
+        arrow.innerHTML = icon('caret');
+        arrow.title = t(COMMANDS[spec.split].label);
+        arrow.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); dropdown(arrow, spec.menu); });
+        wrap.append(main, arrow);
+      } else {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'toolbar-btn doc-only';
+        b.id = `tb-${spec.id}`;
+        b.innerHTML = icon(spec.icon);
+        tip(b, t(spec.label));
+        b.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); dropdown(b, spec.menu); });
+        wrap.appendChild(b);
+      }
+    }
+    bar.appendChild(wrap);
+  });
+  bar.appendChild(Object.assign(document.createElement('div'), { className: 'toolbar-spacer' }));
+  // right end: theme (next | list), language, settings, about
+  const right = document.createElement('div');
+  right.className = 'tb-group';
+  const theme = document.createElement('button');
+  theme.type = 'button'; theme.className = 'toolbar-btn'; theme.id = 'tb-theme';
+  theme.innerHTML = icon('theme');
+  tip(theme, t('cmd.nextTheme'));
+  theme.addEventListener('click', () => ui.nextUiTheme());
+  const caret = document.createElement('button');
+  caret.type = 'button'; caret.className = 'toolbar-btn caret-btn'; caret.id = 'tb-theme-list';
+  caret.innerHTML = icon('caret');
+  tip(caret, t('cmd.uiTheme'));
+  caret.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); dropdown(caret, menus.uiThemeMenu); });
+  const lang = document.createElement('button');
+  lang.type = 'button'; lang.className = 'toolbar-btn'; lang.id = 'tb-lang';
+  const other = getLang() === 'ko' ? 'en' : 'ko';
+  lang.innerHTML = flag(other);
+  tip(lang, other === 'en' ? 'English' : '한국어');
+  lang.addEventListener('click', () => ui.setLanguage(other));
+  right.append(theme, caret, lang, cmdButton('settings'), cmdButton('about'));
+  bar.appendChild(right);
+  updateToolbar();
+}
+
+function cmdButton(id) {
+  const c = COMMANDS[id];
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'toolbar-btn';
+  if (c.when) b.classList.add('doc-only');
+  b.id = `tb-${id}`;
+  b.dataset.cmd = id;
+  b.innerHTML = icon(c.icon);
+  tip(b, t(c.label), c.key);
+  b.addEventListener('mousedown', (e) => e.preventDefault());   // keep text selection while editing
+  b.addEventListener('click', () => run(id));
+  return b;
+}
+
+/** Enable / disable / check the buttons from the command state. */
+export function updateToolbar() {
+  for (const b of document.querySelectorAll('#toolbar [data-cmd]')) {
+    const c = COMMANDS[b.dataset.cmd];
+    const ok = !c.when || c.when();
+    b.classList.toggle('is-disabled', !ok);
+    b.setAttribute('aria-disabled', ok ? 'false' : 'true');
+    if (c.checked) b.classList.toggle('active', !!c.checked());
+  }
+  void store;
+}

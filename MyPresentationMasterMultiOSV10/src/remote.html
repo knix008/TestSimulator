@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>MySpeechMaster — Remote</title>
+  <link rel="stylesheet" href="./styles/chrome.css">
+  <link rel="stylesheet" href="./styles/app.css">
+  <style>
+    html, body { margin: 0; background: #121418; color: #e5e7eb; font: 15px 'Segoe UI', 'Malgun Gothic', sans-serif; }
+    body { display: flex; flex-direction: column; min-height: 100vh; }
+    header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #1b1e24; border-bottom: 1px solid #2c313a; }
+    header b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #rm-timer { font: 600 18px Consolas, monospace; color: #4ade80; }
+    #rm-count { font: 600 15px Consolas, monospace; color: #93c5fd; }
+    main { flex: 1; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .rm-frame { position: relative; width: 100%; background: #000; border-radius: 8px; overflow: hidden; }
+    .rm-small { width: 46%; }
+    .rm-row { display: flex; gap: 10px; align-items: flex-start; }
+    .rm-label { font-size: 12px; color: #9ca3af; text-transform: uppercase; margin: 2px 0; }
+    #rm-notes { background: #1b1e24; border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; line-height: 1.5; min-height: 60px; flex: 1; font-size: 17px; }
+    #rm-status { font-size: 12px; color: #9ca3af; }
+    footer { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 2fr; gap: 8px; padding: 10px; background: #1b1e24; border-top: 1px solid #2c313a; }
+    footer button { height: 56px; border-radius: 10px; border: 1px solid #374151; background: #262a31; color: #e5e7eb; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+    footer button svg { width: 24px; height: 24px; }
+    footer button.primary { background: #2563eb; border-color: #2563eb; }
+    footer button.on { background: #1e3a5f; border-color: #3b82f6; }
+    #rm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; padding: 10px; background: #16181d; }
+    #rm-grid[hidden] { display: none; }
+    .rm-thumb { height: 48px; border-radius: 8px; border: 1px solid #374151; background: #262a31; color: #fff; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <header><img src="./assets/icon.png" alt="" width="22" height="22"><b id="rm-title">MySpeechMaster</b><span id="rm-count"></span><span id="rm-timer">00:00</span></header>
+  <div id="rm-grid" hidden></div>
+  <main>
+    <div class="rm-frame" id="rm-cur"></div>
+    <div id="rm-status"></div>
+    <div class="rm-row">
+      <div class="rm-small"><div class="rm-label" id="rm-next-label"></div><div class="rm-frame" id="rm-next"></div></div>
+      <div style="flex:1;display:flex;flex-direction:column"><div class="rm-label" id="rm-notes-label"></div><div id="rm-notes"></div></div>
+    </div>
+  </main>
+  <footer>
+    <button id="rm-play" type="button"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="#22c55e"/></svg><span></span></button>
+    <button id="rm-grid-btn" type="button"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="6" rx="1" fill="#22c55e"/><rect x="14" y="4" width="7" height="6" rx="1" fill="#3b82f6"/><rect x="3" y="14" width="7" height="6" rx="1" fill="#f59e0b"/><rect x="14" y="14" width="7" height="6" rx="1" fill="#a855f7"/></svg><span></span></button>
+    <button id="rm-black" type="button"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2" fill="#000" stroke="#64748b"/></svg><span></span></button>
+    <button id="rm-prev" type="button"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="#60a5fa" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span></button>
+    <button id="rm-next-btn" type="button" class="primary"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span></button>
+  </footer>
+  <script type="module" src="./js/show/remotePage.js"></script>
+</body>
+</html>

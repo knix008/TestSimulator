@@ -1,0 +1,28 @@
+{
+  "name": "myspeechmaster",
+  "version": "1.0.0",
+  "buildNumber": "20261201",
+  "description": "MySpeechMaster — presentations, posters, cards and letters (PowerPoint + Keynote feature set) for Windows, macOS, Linux and the Web",
+  "author": "SHKWON",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/sync-docs.mjs && tauri dev --no-dev-server",
+    "web": "node scripts/sync-docs.mjs && node server.js",
+    "test": "node scripts/test.mjs",
+    "test:js": "node scripts/test.mjs js",
+    "test:rust": "node scripts/test.mjs rust",
+    "test:web": "node scripts/test.mjs web",
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "docs:sync": "node scripts/sync-docs.mjs",
+    "docs:images": "node scripts/make-doc-images.mjs",
+    "stamp": "node scripts/stamp-version.mjs",
+    "build:win": "node scripts/stamp-version.mjs && node scripts/build-wasm.mjs && node scripts/sync-docs.mjs && tauri build --bundles nsis && node scripts/copy-installer.mjs nsis",
+    "build:mac": "node scripts/stamp-version.mjs && node scripts/build-wasm.mjs && node scripts/sync-docs.mjs && tauri build --bundles dmg && node scripts/copy-installer.mjs dmg",
+    "build:linux": "node scripts/stamp-version.mjs && node scripts/build-wasm.mjs && node scripts/sync-docs.mjs && tauri build --bundles deb,appimage && node scripts/copy-installer.mjs deb",
+    "build:web": "node scripts/build-wasm.mjs && node scripts/sync-docs.mjs && node scripts/build-web.mjs",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.8.0"
+  }
+}

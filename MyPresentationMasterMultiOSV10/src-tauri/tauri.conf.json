@@ -1,0 +1,120 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MySpeechMaster",
+  "version": "1.0.0",
+  "identifier": "com.shkwon.myspeechmaster",
+  "build": {
+    "frontendDist": [
+      "../src",
+      "frontend-extra"
+    ]
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": {
+          "allow": [
+            "**"
+          ],
+          "deny": []
+        }
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "SHKWON",
+    "copyright": "Copyright (c) 2026 SHKWON (knix008@naver.com)",
+    "category": "Productivity",
+    "shortDescription": "Presentations",
+    "longDescription": "MySpeechMaster - make and present slide shows (PowerPoint / Keynote style), with PPTX import and export.",
+    "fileAssociations": [
+      {
+        "ext": [
+          "spch",
+          "myspeech"
+        ],
+        "name": "MySpeechMaster.Presentation",
+        "description": "MySpeechMaster Presentation",
+        "mimeType": "application/x-spch",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "pptx",
+          "ppsx",
+          "potx"
+        ],
+        "name": "MySpeechMaster.PowerPoint",
+        "description": "PowerPoint Presentation",
+        "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "odp"
+        ],
+        "name": "MySpeechMaster.OpenDocument",
+        "description": "OpenDocument Presentation",
+        "mimeType": "application/vnd.oasis.opendocument.presentation",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "ppt"
+        ],
+        "name": "MySpeechMaster.PowerPoint97",
+        "description": "PowerPoint 97-2003 Presentation",
+        "mimeType": "application/vnd.ms-powerpoint",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Korean",
+          "English"
+        ],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "startMenuFolder": "MySpeechMaster",
+        "installerHooks": "windows/hooks.nsh"
+      }
+    },
+    "resources": {
+      "icons/document.ico": "spch.ico",
+      "icons/document.icns": "spch.icns",
+      "icons/document.png": "spch.png"
+    },
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/mime/packages/myspeechmaster-spch.xml": "linux/myspeechmaster-spch.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-spch.png": "icons/document.png"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/mime/packages/myspeechmaster-spch.xml": "linux/myspeechmaster-spch.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-spch.png": "icons/document.png"
+        }
+      }
+    }
+  }
+}

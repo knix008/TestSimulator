@@ -1,0 +1,55 @@
+[package]
+name = "myspeechmaster"
+version = "1.0.0"
+description = "MySpeechMaster - presentations (PowerPoint / Keynote style)"
+authors = ["SHKWON <knix008@naver.com>"]
+edition = "2021"
+rust-version = "1.77"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+# Open / save dialogs from the page
+tauri-plugin-dialog = "2"
+# Links, "show in folder"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Win32 handle of the menu overlay (shown without activation) and of every window (big icon)
+raw-window-handle = "0.6"
+base64 = "0.22"
+# .myspeech pack / unpack, PPTX import / export (the same crate the web build runs as wasm)
+myspeech-core = { path = "../core" }
+# Telling a .myspeech from a .pptx by content (both are zip files)
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# Installed font families (the page's queryLocalFonts() makes WebView2 ask for permission)
+fontdb = "0.23"
+# DB library (Settings › Database): SQLite (default), MariaDB/MySQL, PostgreSQL through sqlx;
+# Microsoft SQL Server through tiberius (sqlx 0.8 has no MSSQL driver) on a tokio TCP stream.
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "any", "mysql", "postgres", "sqlite"] }
+tiberius = { version = "0.13", default-features = false, features = ["tds73", "rustls"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+tokio = { version = "1", features = ["net", "sync", "time"] }
+# AI proxy (ai.rs): HTTP from Rust so the page is not stopped by CORS
+ureq = { version = "2", default-features = false, features = ["tls"] }
+# Keynote Live / Remote: a small HTTP server on the LAN (show package, live.rs)
+tiny_http = { version = "0.12", default-features = false }
+
+# Printing straight to a printer / to PDF (WebView2 Print / PrintToPdf). The same versions as
+# Tauri's own webview2-com / windows (Cargo.lock), so the types match.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security", "Win32_Graphics_Dwm", "Win32_Storage_Xps", "Win32_UI_WindowsAndMessaging", "Win32_System_WinRT", "Win32_System_DataExchange", "Foundation", "Foundation_Collections", "Globalization", "Media", "Media_SpeechRecognition"] }   # WinRT speech: show package (speech.rs)
+
+[dev-dependencies]
+tempfile = "3"
+
+# Installed app: small and fast. Debug builds and tests are unaffected.
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

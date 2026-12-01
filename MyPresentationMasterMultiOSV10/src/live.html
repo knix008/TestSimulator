@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MySpeechMaster — Live</title>
+  <link rel="stylesheet" href="./styles/chrome.css">
+  <link rel="stylesheet" href="./styles/app.css">
+  <style>
+    html, body { background: #000; margin: 0; height: 100%; }
+    #show { position: fixed; inset: 0; }
+    .slide .tp { margin: 0; }
+    #live-msg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 50; background: #1e2227ee; color: #eee; padding: 18px 24px; border-radius: 12px; font: 16px 'Segoe UI', 'Malgun Gothic', sans-serif; display: flex; flex-direction: column; gap: 10px; align-items: center; min-width: 280px; text-align: center; }
+    #live-msg[hidden] { display: none; }
+    #live-msg input { font-size: 16px; padding: 6px 10px; border-radius: 6px; border: 1px solid #555; background: #111; color: #fff; }
+    #live-msg button { font-size: 15px; padding: 6px 18px; border-radius: 6px; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="show"></div>
+  <div id="live-msg" hidden></div>
+  <script type="module" src="./js/show/livePage.js"></script>
+</body>
+</html>
