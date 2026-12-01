@@ -32,6 +32,7 @@ function available(spec, r) {
     case 'explicitFrames': return Boolean(r.explicit?.frames?.length);
     case 'rigidFrames': return Boolean(r.rigid?.frames?.length);
     case 'thermalFrames': return Boolean(r.transient?.frames?.length);
+    case 'magFrames': return Boolean(r.magnetic?.frames?.length);
     case 'topology': return Boolean(r.topology);
     case 'fluid': return Boolean(r.fluid?.fields?.[spec.field]);
     case 'streamlines': return Boolean(r.fluid?.streamlines);
@@ -133,6 +134,15 @@ export function displayOf(item, result, modelSize) {
       out.range = [lo, hi];
       break;
     }
+    case 'magFrames': {
+      // |B| over one period (harmonic) or over time (transient), on a common range.
+      const frames = r.magnetic.frames;
+      out.frames = frames.map((f) => ({ values: f[spec.field], time: f.time }));
+      out.values = frames.at(-1)[spec.field];
+      let hi = 0; for (const f of frames) for (const v of f[spec.field]) hi = Math.max(hi, v);
+      out.range = [0, hi];
+      break;
+    }
     case 'topology': {
       out.surface = r.topology.surface;
       out.values = null;
@@ -221,6 +231,22 @@ export function chartsOf(sys, r) {
   if (r.harmonic?.spl && r.harmonic.probes?.length > 1) {
     const n = names(r.harmonic.probes);
     charts.push({ id: 'splProbes', titleKey: 'chart.splProbes', x: 'frequency', y: 'spl', logX: true, series: r.harmonic.probes.map((q, i) => ({ name: n[i], x: r.harmonic.frequencies, y: q.spl })) });
+  }
+  // Eddy currents: the coil's resistance and inductance and the losses over frequency; over time the
+  // current, flux linkage, induced voltage, losses and forces.
+  const sw = r.magnetic?.sweep;
+  if (sw?.frequencies?.length) {
+    charts.push({ id: 'eddyLoss', titleKey: 'chart.eddyLoss', x: 'frequency', y: 'power', logX: true, logY: true, series: [{ name: 'P', x: sw.frequencies, y: sw.loss.map((v) => Math.max(v, 1e-30)) }] });
+    charts.push({ id: 'acResistance', titleKey: 'chart.acResistance', x: 'frequency', y: 'resistance', logX: true, series: [{ name: 'R', x: sw.frequencies, y: sw.resistance }] });
+    charts.push({ id: 'acInductance', titleKey: 'chart.acInductance', x: 'frequency', y: 'inductance', logX: true, series: [{ name: 'L', x: sw.frequencies, y: sw.inductance }] });
+  }
+  const mh = r.magnetic?.history;
+  if (mh?.times?.length) {
+    charts.push({ id: 'coilCurrent', titleKey: 'chart.coilCurrent', x: 'time', y: 'current', series: [{ name: 'I', x: mh.times, y: mh.current }] });
+    charts.push({ id: 'linkage', titleKey: 'chart.linkage', x: 'time', y: 'linkage', series: [{ name: 'Ψ', x: mh.times, y: mh.linkage }] });
+    charts.push({ id: 'emf', titleKey: 'chart.emf', x: 'time', y: 'voltage', series: [{ name: 'dΨ/dt', x: mh.times, y: mh.emf }] });
+    charts.push({ id: 'eddyLossHistory', titleKey: 'chart.eddyLossHistory', x: 'time', y: 'power', series: [{ name: 'P', x: mh.times, y: mh.loss }] });
+    if (mh.forces?.length) charts.push({ id: 'magForce', titleKey: 'chart.magForce', x: 'time', y: 'force', series: mh.forces.flatMap((f, i) => ['x', 'y', 'z'].map((c) => ({ name: `#${i + 1} F${c}`, x: mh.times, y: f[c] }))).filter((s) => s.y.some((v) => Math.abs(v) > 1e-12)) });
   }
   if (r.harmonic?.spl) charts.push({ id: 'spl', titleKey: 'chart.spl', x: 'frequency', y: 'spl', logX: true, series: [{ name: 'SPL', x: r.harmonic.frequencies, y: r.harmonic.spl }] });
   if (r.transient?.history && Array.isArray(r.transient.history[0])) {

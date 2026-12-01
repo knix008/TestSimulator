@@ -19,6 +19,7 @@ import { reportHtml, reportSvg } from './sim/report.js';
 import { fmt, toDisplay, toSI, unitLabel, SYSTEMS as UNIT_SYSTEMS, SYSTEM_SHORT } from './sim/units.js';
 import { createModel } from './app-model.js';
 import { outlineHtml, detailsHtml, toolboxHtml, schematicHtml, dataTabHtml, studyTabHtml, dataListHtml, studyTreeHtml } from './ui/simpanels.js';
+import { watchUnitWidths } from './ui/unitwidth.js';
 import { lineChart, heatMap } from './ui/charts.js';
 import { startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
@@ -1902,6 +1903,8 @@ function bindEvents() {
     const tAdd = target.closest('[data-table-add]');
     // A shell's plies: a new ply as thick as the last, turned 45° on (the list made when there is none).
     if (tAdd && tAdd.dataset.tableAdd.endsWith('.layup')) return change('op.edit', (p) => { const path = tAdd.dataset.tableAdd; let rows = pathGet(p, path); if (!Array.isArray(rows)) { rows = []; pathSet(p, path, rows); } const last = rows.at(-1); rows.push(last ? [last[0], ((last[1] + 45 + 90) % 180) - 90] : [0.25, 0]); }, { geometry: true });
+    // A B-H curve: the next point at twice the field, a little more flux (from the origin when empty).
+    if (tAdd && tAdd.dataset.tableAdd.endsWith('.bh')) return change('op.edit', (p) => { const path = tAdd.dataset.tableAdd; let rows = pathGet(p, path); if (!Array.isArray(rows)) { rows = [[0, 0]]; pathSet(p, path, rows); } const last = rows.at(-1); rows.push([last[0] > 0 ? last[0] * 2 : 100, last[1] + 0.1]); });
     if (tAdd) return change('op.edit', (p) => { const rows = pathGet(p, tAdd.dataset.tableAdd); const last = rows.at(-1) ?? [0, 0]; const first = rows[0] ?? [0, 0]; rows.push(tAdd.dataset.tableAdd.startsWith('bodies.') ? [(last[0] + first[0]) / 2, (last[1] + first[1]) / 2 + 5] : [last[0] * 1.5 || 1, last[1]]); }, { geometry: tAdd.dataset.tableAdd.startsWith('bodies.') });
     const tDel = target.closest('[data-table-del]');
     if (tDel) { const [path, i] = tDel.dataset.tableDel.split('|'); return change('op.edit', (p) => { const rows = pathGet(p, path); if (!path.startsWith('bodies.') || rows.length > 3) rows.splice(Number(i), 1); }, { geometry: path.startsWith('bodies.') }); }
@@ -2009,6 +2012,8 @@ function bindPopupActions() {
 async function start() {
   renderShell();
   bindEvents();
+  // Unit columns of the number inputs: as wide as each panel's longest unit.
+  watchUnitWidths();
   bindPopupActions();
   await popups.init();
   state.info = await native.appInfo().catch(() => null);

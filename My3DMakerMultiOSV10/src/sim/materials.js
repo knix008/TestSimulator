@@ -17,14 +17,15 @@ const fluid = (id, ko, en, color, p) => ({
 
 //                    density  E(GPa) ν     α        k      cp     Sy    Su    Sf'   b      ρe       εr  μr    ε
 export const MATERIALS = [
-  solid('steel', 'metal', '구조용 강', 'Structural steel', '#8d99a6', [7850, 200, 0.3, 1.2e-5, 60.5, 434, 250, 460, 920, -0.106, 1.7e-7, 1, 1000, 0.8]),
+  // B-H curves ([H A/m, B T]; nonlinear magnetostatics) start with the permeability's slope; the same in sim-core materials.rs.
+  withProps(solid('steel', 'metal', '구조용 강', 'Structural steel', '#8d99a6', [7850, 200, 0.3, 1.2e-5, 60.5, 434, 250, 460, 920, -0.106, 1.7e-7, 1, 1000, 0.8]), { bh: [[0, 0], [400, 0.5], [800, 0.95], [1500, 1.25], [3000, 1.45], [6000, 1.6], [12000, 1.72], [25000, 1.83], [60000, 1.97], [150000, 2.12], [400000, 2.4]] }),
   solid('stainless', 'metal', '스테인리스강', 'Stainless steel', '#b7c0c9', [7750, 193, 0.31, 1.7e-5, 15.1, 480, 207, 586, 1000, -0.1, 7.7e-7, 1, 1, 0.6]),
   solid('aluminum', 'metal', '알루미늄 합금', 'Aluminium alloy', '#c8ccd4', [2770, 71, 0.33, 2.3e-5, 144, 875, 280, 310, 500, -0.11, 4.3e-8, 1, 1, 0.2]),
   solid('titanium', 'metal', '티타늄 합금', 'Titanium alloy', '#a49e95', [4620, 96, 0.36, 9.4e-6, 21.9, 522, 930, 1070, 1400, -0.09, 1.7e-6, 1, 1, 0.5]),
   solid('copper', 'metal', '구리 합금', 'Copper alloy', '#c97b4a', [8300, 110, 0.34, 1.8e-5, 401, 385, 280, 430, 600, -0.1, 1.72e-8, 1, 1, 0.1]),
-  solid('castIron', 'metal', '회주철', 'Gray cast iron', '#6f7377', [7200, 110, 0.28, 1.1e-5, 52, 447, 150, 240, 400, -0.1, 9.6e-7, 1, 300, 0.8]),
+  withProps(solid('castIron', 'metal', '회주철', 'Gray cast iron', '#6f7377', [7200, 110, 0.28, 1.1e-5, 52, 447, 150, 240, 400, -0.1, 9.6e-7, 1, 300, 0.8]), { bh: [[0, 0], [1000, 0.38], [2000, 0.6], [4000, 0.8], [8000, 0.98], [16000, 1.15], [40000, 1.38], [100000, 1.6]] }),
   solid('magnesium', 'metal', '마그네슘 합금', 'Magnesium alloy', '#b9b4a6', [1800, 45, 0.35, 2.6e-5, 156, 1024, 150, 250, 380, -0.11, 4.4e-8, 1, 1, 0.3]),
-  solid('ferrite', 'magnetic', '연철(자성체)', 'Soft iron', '#5c6670', [7870, 200, 0.29, 1.2e-5, 80, 450, 50, 250, 0, -0.1, 1e-7, 1, 4000, 0.8]),
+  withProps(solid('ferrite', 'magnetic', '연철(자성체)', 'Soft iron', '#5c6670', [7870, 200, 0.29, 1.2e-5, 80, 450, 50, 250, 0, -0.1, 1e-7, 1, 4000, 0.8]), { bh: [[0, 0], [80, 0.4], [160, 0.8], [300, 1.1], [600, 1.3], [1200, 1.45], [3000, 1.58], [8000, 1.7], [20000, 1.82], [60000, 1.98], [200000, 2.2]] }),
   solid('magnetNdFeB', 'magnetic', 'NdFeB 자석', 'NdFeB magnet', '#7d5d8a', [7500, 160, 0.24, 5e-6, 9, 440, 80, 80, 0, -0.1, 1.5e-6, 1, 1.05, 0.8]),
   solid('concrete', 'other', '콘크리트', 'Concrete', '#a7a29a', [2300, 30, 0.18, 1.4e-5, 0.72, 780, 30, 3, 0, -0.1, 1e3, 4.5, 1, 0.9]),
   solid('abs', 'polymer', 'ABS 수지', 'ABS plastic', '#e9d8a6', [1040, 2.2, 0.35, 9e-5, 0.17, 1400, 40, 45, 0, -0.1, 1e14, 3, 1, 0.9]),
@@ -71,6 +72,7 @@ export function solverMaterial(m) {
     viscosity: m.viscosity, soundSpeed: m.soundSpeed, expansion: m.expansion, emissivity: m.emissivity,
     fatigueEf: m.fatigueEf ?? 0, fatigueC: m.fatigueC ?? 0, c10: m.c10 ?? 0, c01: m.c01 ?? 0, d1: m.d1 ?? 0,
     creepA: m.creepA ?? 0, creepN: m.creepN ?? 0, creepM: m.creepM ?? 0,
+    bh: (m.bh ?? []).filter((q) => Number.isFinite(q[0]) && Number.isFinite(q[1])).map((q) => [q[0], q[1]]),
     e1: m.e1 ?? 0, e2: m.e2 ?? 0, g12: m.g12 ?? 0, nu12: m.nu12 ?? 0, xt: m.xt ?? 0, xc: m.xc ?? 0, yt: m.yt ?? 0, yc: m.yc ?? 0, s12: m.s12 ?? 0,
   };
 }

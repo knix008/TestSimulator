@@ -146,6 +146,19 @@ export const SYSTEMS = {
     results: ['speed', 'pressureCell', 'temperatureCell', 'vorticity', 'surfacePressure', 'surfaceTemperature', 'streamlines'],
     outputs: ['drag', 'lift', 'cd', 'maxSpeed', 'maxFluidTemperature', 'pressureDrop'],
   },
+  // Gas dynamics: an ideal gas at a free-stream Mach number (external) or between total-pressure / velocity
+  // inlets and static-pressure outlets (internal); shocks, expansion, choking.
+  compressible: {
+    group: 'fluid', icon: 'simCompressible', analysis: 'compressible', bcs: ['inlet', 'pressureInlet', 'outlet'], enclosure: true,
+    settings: [
+      sel('flowType', 'external', ['external', 'internal']), { ...num('mach', 2, 'ratio', 0, 20, 0.1), if: 'flowType=external' }, { ...num('angle', 0, 'angle', -90, 90, 1), if: 'flowType=external' },
+      num('pressure', 101325, 'pressure', 1, 1e9, 1000), num('temperature', 20, 'temperature', -270, 5000, 5), num('gamma', 1.4, 'ratio', 1.01, 3, 0.01), num('gasConstant', 287.05, 'ratio', 1, 1e5, 1),
+      bool('viscous', false), bool('steady', true), { ...num('endTime', 0.01, 'time', 1e-9, 1e4, 0.001), if: '!steady' }, { ...int('maxSteps', 1500, 10, 200000), if: 'steady' },
+      num('cfl', 0.5, 'ratio', 0.05, 1, 0.05), num('cellSize', 0, 'length', 0, 1e6, 1), int('maxCells', 60000, 1000, 2000000), int('streamlines', 12, 2, 40), num('referenceArea', 0, 'area', 0, 1e12, 1),
+    ],
+    results: ['machCell', 'pressureCell', 'densityCell', 'temperatureCell', 'speed', 'surfacePressure', 'surfaceMach', 'streamlines'],
+    outputs: ['maxMach', 'drag', 'cd', 'wallPressure', 'massFlow', 'maxSpeed'],
+  },
   fsi: {
     group: 'fluid', icon: 'simFsi', analysis: 'fsi', bcs: ['inlet', 'outlet', 'fixed', 'displacement', 'frictionless', 'elastic', 'force', 'gravity'], enclosure: true, linearOnly: false,
     settings: [
@@ -173,9 +186,24 @@ export const SYSTEMS = {
   },
   magnetostatic: {
     group: 'electromagnetic', icon: 'simMagnetic', analysis: 'magnetostatic', bcs: ['coil', 'magnet'], enclosure: true, linearOnly: true,
-    settings: [],
-    results: ['fluxDensity', 'fieldStrength', 'coilCurrent', 'sliceFlux'],
+    // Nonlinear: materials with a B-H curve (Newton iterations); off: their constant permeability.
+    settings: [bool('nonlinear', true), int('maxIterations', 30, 1, 200)],
+    results: ['fluxDensity', 'fieldStrength', 'relPermeability', 'coilCurrent', 'sliceFlux'],
     outputs: ['inductance', 'maxFlux', 'energy', 'force'],
+  },
+  // Eddy currents at a frequency (coil currents are amplitudes); a sweep reports R, L and losses over frequency.
+  magneticHarmonic: {
+    group: 'electromagnetic', icon: 'simMagneticHarmonic', analysis: 'magneticHarmonic', bcs: ['coil', 'magnet', 'lamination'], enclosure: true, linearOnly: true,
+    settings: [num('frequency', 50, 'frequency', 1e-3, 1e7, 10), bool('sweep', false), { ...num('fmin', 10, 'frequency', 1e-3, 1e7, 10), if: 'sweep' }, { ...num('fmax', 1000, 'frequency', 1e-3, 1e7, 100), if: 'sweep' }, { ...int('points', 8, 2, 200), if: 'sweep' }, bool('nonlinear', true), int('maxIterations', 30, 1, 200)],
+    results: ['fluxDensity', 'fluxAnimation', 'eddyCurrent', 'lossDensity', 'totalCurrent', 'fieldStrength', 'relPermeability', 'sliceFlux'],
+    outputs: ['eddyLoss', 'acResistance', 'inductance', 'maxFlux', 'force'],
+  },
+  // Time stepping (backward Euler) with the coils' current following a waveform; Newton per step on B-H curves.
+  magneticTransient: {
+    group: 'electromagnetic', icon: 'simMagneticTransient', analysis: 'magneticTransient', bcs: ['coil', 'magnet', 'lamination'], enclosure: true, linearOnly: true,
+    settings: [num('endTime', 0.02, 'time', 1e-7, 1e4, 0.005), int('steps', 40, 1, 2000), sel('waveform', 'step', ['step', 'ramp', 'sine']), { ...num('rampTime', 0.005, 'time', 1e-9, 1e4, 0.001), if: 'waveform=ramp' }, { ...num('frequency', 50, 'frequency', 1e-3, 1e7, 10), if: 'waveform=sine' }, int('frames', 30, 2, 200), bool('nonlinear', true), int('maxIterations', 30, 1, 200)],
+    results: ['fluxDensity', 'fluxAnimation', 'eddyCurrent', 'lossDensity', 'totalCurrent', 'fieldStrength', 'relPermeability', 'sliceFlux'],
+    outputs: ['eddyLoss', 'inductance', 'maxFlux', 'force'],
   },
   acousticModal: {
     group: 'acoustic', icon: 'simAcoustic', analysis: 'acousticModal', bcs: ['acPressure'],
@@ -231,11 +259,15 @@ export const BCS = {
   surfaceCharge: { icon: 'bcSurfaceCharge', target: 'faces', cat: 'electric', fields: [num('value', 1e-6, 'surfaceCharge', -1e9, 1e9, 1e-7)] },
   coil: { icon: 'bcCoil', target: 'bodies', cat: 'magnetic', fields: [num('current', 1, 'current', -1e9, 1e9, 0.5), int('turns', 100, 1, 1e7), sel('kind', 'loop', ['loop', 'straight']), vec('axis', [0, 0, 1], 'ratio'), vec('direction', [0, 0, 1], 'ratio')] },
   magnet: { icon: 'bcMagnet', target: 'bodies', cat: 'magnetic', fields: [num('remanence', 1.2, 'flux', 0, 5, 0.05), vec('direction', [0, 0, 1], 'ratio')] },
+  // Laminated cores: no eddy currents in these bodies (their permeability and B-H curve still count).
+  lamination: { icon: 'bcLamination', target: 'bodies', cat: 'magnetic', fields: [] },
   acVelocity: { icon: 'bcAcVelocity', target: 'faces', cat: 'acoustic', solverType: 'velocity', fields: [num('value', 1e-3, 'velocity', -1e3, 1e3, 1e-4)] },
   acPressure: { icon: 'bcAcPressure', target: 'faces', cat: 'acoustic', solverType: 'pressure', fields: [num('value', 0, 'acousticPressure', -1e9, 1e9, 1)] },
   absorbing: { icon: 'bcAbsorbing', target: 'faces', cat: 'acoustic', fields: [num('impedance', 420, 'impedance', 1, 1e9, 10)] },
   inlet: { icon: 'bcInlet', target: 'faces', cat: 'fluid', fields: [bool('useVector', false), { ...num('speed', 1, 'velocity', -1e3, 1e3, 0.1), if: '!useVector' }, { ...vec('vector', [1, 0, 0], 'velocity'), if: 'useVector' }, num('temperature', 22, 'temperature', -273, 2000, 1)] },
   outlet: { icon: 'bcOutlet', target: 'faces', cat: 'fluid', fields: [] },
+  // Compressible flow: a reservoir's total pressure and temperature behind a face.
+  pressureInlet: { icon: 'bcPressureInlet', target: 'faces', cat: 'fluid', fields: [num('totalPressure', 200000, 'pressure', 1, 1e10, 10000), num('totalTemperature', 20, 'temperature', -270, 5000, 5)] },
 };
 
 export const BC_CATS = ['support', 'load', 'thermal', 'electric', 'magnetic', 'acoustic', 'fluid'];
@@ -290,6 +322,9 @@ export const RESULTS = {
   fluidPressure: q('result', 'fluidPressure', 'pressure', { signed: true, deform: true }),
   surfaceTemperature: q('result', 'temperature', 'temperature'),
   streamlines: q('streamlines', 'speed', 'velocity'),
+  machCell: q('fluid', 'mach', 'ratio'),
+  densityCell: q('fluid', 'density', 'density'),
+  surfaceMach: q('result', 'mach', 'ratio'),
   potential: q('result', 'potential', 'voltage'),
   efield: q('result', 'field', 'efield', { vector: 'fieldVector' }),
   sliceField: q('slice', 'field', 'efield'),
@@ -300,7 +335,12 @@ export const RESULTS = {
   fluxDensity: q('result', 'flux', 'flux', { vector: 'fluxVector' }),
   fieldStrength: q('result', 'fieldStrength', 'hfield'),
   coilCurrent: q('result', 'currentDensity', 'currentDensity'),
+  relPermeability: q('result', 'permeability', 'ratio'),
   sliceFlux: q('slice', 'flux', 'flux'),
+  fluxAnimation: q('magFrames', 'flux', 'flux', { animate: true }),
+  eddyCurrent: q('result', 'eddy', 'currentDensity'),
+  lossDensity: q('result', 'loss', 'jouleDensity'),
+  totalCurrent: q('result', 'currentDensity', 'currentDensity'),
   acousticMode: q('mode', 'field', 'ratio', { signed: true }),
   spl: q('result', 'spl', 'spl'),
   acousticPressure: q('result', 'pressure', 'acousticPressure'),
@@ -351,6 +391,7 @@ export const FOLLOW_UPS = {
   rigid: ['explicit', 'modal'],
   thermal: ['thermalStress', 'thermalTransient'],
   conduction: ['thermal'],
-  fluid: ['thermal', 'fsi'],
+  fluid: ['thermal', 'fsi', 'compressible'],
   acousticModal: ['acousticHarmonic'],
+  magnetostatic: ['magneticHarmonic', 'magneticTransient'],
 };

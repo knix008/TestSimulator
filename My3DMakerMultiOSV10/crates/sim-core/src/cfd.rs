@@ -11,29 +11,29 @@ use crate::sparse::{pcg, Csr};
 use crate::Ctx;
 use serde_json::{json, Value};
 
-const OPEN: u8 = 0;
-const FIXED: u8 = 1;
-const OUT: u8 = 2;
+pub(crate) const OPEN: u8 = 0;
+pub(crate) const FIXED: u8 = 1;
+pub(crate) const OUT: u8 = 2;
 
-struct Grid {
-    n: [usize; 3],
-    lo: V3,
-    h: f64,
+pub(crate) struct Grid {
+    pub(crate) n: [usize; 3],
+    pub(crate) lo: V3,
+    pub(crate) h: f64,
     /// Cell owner: 0 fluid, b + 1 for body b, u32::MAX outside the fluid (internal flow).
-    cell: Vec<u32>,
+    pub(crate) cell: Vec<u32>,
 }
 
 impl Grid {
-    fn c(&self, i: usize, j: usize, k: usize) -> usize { (k * self.n[1] + j) * self.n[0] + i }
-    fn fluid(&self, i: isize, j: isize, k: isize) -> Option<bool> {
+    pub(crate) fn c(&self, i: usize, j: usize, k: usize) -> usize { (k * self.n[1] + j) * self.n[0] + i }
+    pub(crate) fn fluid(&self, i: isize, j: isize, k: isize) -> Option<bool> {
         if i < 0 || j < 0 || k < 0 || i as usize >= self.n[0] || j as usize >= self.n[1] || k as usize >= self.n[2] { return None; }
         Some(self.cell[self.c(i as usize, j as usize, k as usize)] == 0)
     }
     /// Index of a face of direction d at (i, j, k) (i along d runs to n[d]).
-    fn fdims(&self, d: usize) -> [usize; 3] { let mut m = self.n; m[d] += 1; m }
-    fn f(&self, d: usize, i: usize, j: usize, k: usize) -> usize { let m = self.fdims(d); (k * m[1] + j) * m[0] + i }
-    fn centre(&self, i: usize, j: usize, k: usize) -> V3 { [self.lo[0] + (i as f64 + 0.5) * self.h, self.lo[1] + (j as f64 + 0.5) * self.h, self.lo[2] + (k as f64 + 0.5) * self.h] }
-    fn face_pos(&self, d: usize, i: usize, j: usize, k: usize) -> V3 {
+    pub(crate) fn fdims(&self, d: usize) -> [usize; 3] { let mut m = self.n; m[d] += 1; m }
+    pub(crate) fn f(&self, d: usize, i: usize, j: usize, k: usize) -> usize { let m = self.fdims(d); (k * m[1] + j) * m[0] + i }
+    pub(crate) fn centre(&self, i: usize, j: usize, k: usize) -> V3 { [self.lo[0] + (i as f64 + 0.5) * self.h, self.lo[1] + (j as f64 + 0.5) * self.h, self.lo[2] + (k as f64 + 0.5) * self.h] }
+    pub(crate) fn face_pos(&self, d: usize, i: usize, j: usize, k: usize) -> V3 {
         let mut p = [self.lo[0] + (i as f64 + 0.5) * self.h, self.lo[1] + (j as f64 + 0.5) * self.h, self.lo[2] + (k as f64 + 0.5) * self.h];
         p[d] -= 0.5 * self.h;
         p
@@ -45,7 +45,7 @@ impl Grid {
 struct Side { kind: String, vel: V3, temp: f64 }
 
 /// Trilinear sample of a staggered component at a point (grid units handled inside).
-fn sample_face(g: &Grid, d: usize, f: &[f64], p: V3) -> f64 {
+pub(crate) fn sample_face(g: &Grid, d: usize, f: &[f64], p: V3) -> f64 {
     let m = g.fdims(d);
     // Face d positions: along d at lo + i h; across at lo + (j + ½) h.
     let mut idx = [0.0; 3];
@@ -64,7 +64,7 @@ fn sample_face(g: &Grid, d: usize, f: &[f64], p: V3) -> f64 {
     v
 }
 
-fn sample_cell(g: &Grid, f: &[f64], p: V3, mask_fluid: bool) -> f64 {
+pub(crate) fn sample_cell(g: &Grid, f: &[f64], p: V3, mask_fluid: bool) -> f64 {
     let mut idx = [0.0; 3];
     for a in 0..3 { idx[a] = ((p[a] - g.lo[a]) / g.h - 0.5).clamp(0.0, (g.n[a] - 1) as f64); }
     let i0 = [idx[0].floor() as usize, idx[1].floor() as usize, idx[2].floor() as usize];
@@ -81,27 +81,11 @@ fn sample_cell(g: &Grid, f: &[f64], p: V3, mask_fluid: bool) -> f64 {
     if wsum > 1e-12 { v / wsum } else { f[g.c(i0[0], i0[1], i0[2])] }
 }
 
-pub fn run_fluid(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), String> {
-    run_fluid_with(model, out, ctx).map(|_| ())
-}
-
-/// The flow solution; returns the pressure (Pa, relative to the outlet) at every corner node of the bodies.
-pub fn run_fluid_with(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<Vec<f64>, String> {
-    let unit = model.unit();
+/// The flow grid: the box around the bodies with the enclosure padding (external flow) or the fluid
+/// body's box (internal), each cell marked fluid (0), body b (b + 1) or outside the fluid (u32::MAX).
+/// Returns the grid, the fluid body (internal flow) and the model size.
+pub(crate) fn build_grid(model: &Model, solids: &[Solid], internal: bool) -> Result<(Grid, Option<usize>, f64), String> {
     let s = &model.job.settings;
-    let internal = s.get("flowType").and_then(|v| v.as_str()) == Some("internal");
-    let solids: Vec<Solid> = model.bodies.iter().map(|b| Solid::new(&b.shape)).collect::<Result<_, _>>()?;
-    let fluid_mat = crate::model::material_of(&model.job, s.get("fluid").and_then(|v| v.as_str()).unwrap_or("air"));
-    let rho = if fluid_mat.density > 0.0 { fluid_mat.density } else { 1.225 };
-    let mu = if fluid_mat.viscosity > 0.0 { fluid_mat.viscosity } else { 1.81e-5 };
-    let nu = mu / rho;
-    let cp = if fluid_mat.specific_heat > 0.0 { fluid_mat.specific_heat } else { 1006.0 };
-    let kf = if fluid_mat.conductivity > 0.0 { fluid_mat.conductivity } else { 0.0262 };
-    let beta = if fluid_mat.expansion > 0.0 { fluid_mat.expansion } else { 3.4e-3 };
-    let thermal = model.setting_b("thermal", false);
-    let buoyancy = thermal && model.setting_b("buoyancy", true);
-    let turbulent = model.setting_s("turbulence", "laminar") == "turbulent";
-    let steady = model.setting_b("steady", true);
     // The fluid body for internal flow: the one named, or the first with a fluid material.
     let fluid_body = if internal {
         let named = s.get("fluidBody").and_then(|v| v.as_str()).and_then(|id| model.body_index(id));
@@ -131,13 +115,41 @@ pub fn run_fluid_with(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<Vec
         let p = g.centre(i, j, k);
         let c = g.c(i, j, k);
         if let Some(fb) = fluid_body {
-            g.cell[c] = if solids[fb].inside(p) { 0 } else { u32::MAX };
+            // A cell centre exactly on a shared face of a union (sdf = 0 inside it) counts as inside.
+            g.cell[c] = if solids[fb].sdf(p) < 1e-6 * h { 0 } else { u32::MAX };
             for (bi, sd) in solids.iter().enumerate() { if bi != fb && sd.inside(p) { g.cell[c] = bi as u32 + 1; } }
         } else {
             for (bi, sd) in solids.iter().enumerate() { if sd.inside(p) { g.cell[c] = bi as u32 + 1; break; } }
         }
     } } }
     if !g.cell.iter().any(|c| *c == 0) { return Err("fluid.noFluidCells".into()); }
+    Ok((g, fluid_body, size))
+}
+
+pub fn run_fluid(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), String> {
+    run_fluid_with(model, out, ctx).map(|_| ())
+}
+
+/// The flow solution; returns the pressure (Pa, relative to the outlet) at every corner node of the bodies.
+pub fn run_fluid_with(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<Vec<f64>, String> {
+    let unit = model.unit();
+    let s = &model.job.settings;
+    let internal = s.get("flowType").and_then(|v| v.as_str()) == Some("internal");
+    let solids: Vec<Solid> = model.bodies.iter().map(|b| Solid::new(&b.shape)).collect::<Result<_, _>>()?;
+    let fluid_mat = crate::model::material_of(&model.job, s.get("fluid").and_then(|v| v.as_str()).unwrap_or("air"));
+    let rho = if fluid_mat.density > 0.0 { fluid_mat.density } else { 1.225 };
+    let mu = if fluid_mat.viscosity > 0.0 { fluid_mat.viscosity } else { 1.81e-5 };
+    let nu = mu / rho;
+    let cp = if fluid_mat.specific_heat > 0.0 { fluid_mat.specific_heat } else { 1006.0 };
+    let kf = if fluid_mat.conductivity > 0.0 { fluid_mat.conductivity } else { 0.0262 };
+    let beta = if fluid_mat.expansion > 0.0 { fluid_mat.expansion } else { 3.4e-3 };
+    let thermal = model.setting_b("thermal", false);
+    let buoyancy = thermal && model.setting_b("buoyancy", true);
+    let turbulent = model.setting_s("turbulence", "laminar") == "turbulent";
+    let steady = model.setting_b("steady", true);
+    let (g, fluid_body, size) = build_grid(model, &solids, internal)?;
+    let (n, lo, h) = (g.n, g.lo, g.h);
+    let ncell = n[0] * n[1] * n[2];
     ctx.step(0.05, "progress.fluidGrid")?;
     // Domain sides: −x, +x, −y, +y, −z, +z.
     let names = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
@@ -535,7 +547,7 @@ pub fn run_fluid_with(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<Vec
         } }
     }
     let flow_dir = geom::normalize(if geom::norm(inlet_v) > 0.0 { inlet_v } else { [1.0, 0.0, 0.0] });
-    let a_ref = s.get("referenceArea").and_then(|v| v.as_f64()).map(|a| a * unit * unit);
+    let a_ref = s.get("referenceArea").and_then(|v| v.as_f64()).filter(|a| *a > 0.0).map(|a| a * unit * unit);
     let qdyn = 0.5 * rho * u_ref * u_ref;
     let body_forces: Vec<Value> = model.bodies.iter().enumerate().filter(|(bi, _)| Some(*bi) != fluid_body).map(|(bi, b)| {
         let f = forces[bi];
@@ -609,7 +621,7 @@ pub fn run_fluid_with(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<Vec
     Ok(psurf)
 }
 
-fn point_tri(p: V3, t: &[V3; 3]) -> f64 {
+pub(crate) fn point_tri(p: V3, t: &[V3; 3]) -> f64 {
     // Distance to the triangle's plane within its bounding box (enough to tell faces apart).
     let n = geom::normalize(geom::cross(geom::sub(t[1], t[0]), geom::sub(t[2], t[0])));
     let d = geom::dot(geom::sub(p, t[0]), n).abs();
@@ -619,7 +631,7 @@ fn point_tri(p: V3, t: &[V3; 3]) -> f64 {
 }
 
 /// RK2 streamlines seeded on the inlet faces (or the upstream plane): (points xyz, speed, offsets).
-fn streamlines(g: &Grid, vel: &[Vec<f64>], fk: &[Vec<u8>], fv: &[Vec<f64>], unit: f64, seeds: usize) -> (Vec<f64>, Vec<f64>, Vec<u32>) {
+pub(crate) fn streamlines(g: &Grid, vel: &[Vec<f64>], fk: &[Vec<u8>], fv: &[Vec<f64>], unit: f64, seeds: usize) -> (Vec<f64>, Vec<f64>, Vec<u32>) {
     let mut starts: Vec<V3> = Vec::new();
     for d in 0..3 {
         let m = g.fdims(d);

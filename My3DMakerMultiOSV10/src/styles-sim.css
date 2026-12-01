@@ -192,12 +192,13 @@
 .tool-body .tree-label { font-style: italic; opacity: 0.75; }
 .pick-probe #view-host canvas { cursor: crosshair; }
 
-/* Number inputs line up in every panel: [−][value (stretches)][unit (fixed width)][+], so values, units
-   and the + buttons sit in the same columns from row to row, whatever the unit. */
+/* Number inputs line up in every panel: [−][value (stretches)][unit][+], so values, units and the +
+   buttons sit in the same columns from row to row; the unit column is as wide as the panel's longest
+   unit (--unit-w, set by ui/unitwidth.js). */
 :is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper { display: flex; width: 100%; min-width: 0; }
 :is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper .stepper-value { flex: 1 1 auto; width: auto !important; min-width: 0; text-align: right; }
 :is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper .num-unit,
-:is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper .num-unit:empty { flex: none; width: 64px; min-width: 64px; padding: 0 4px 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; text-align: left; }
+:is(#right-panel, .data-tab, .study-tab, #left-panel) .stepper .num-unit:empty { flex: none; box-sizing: border-box; width: var(--unit-w, 40px); min-width: var(--unit-w, 40px); padding: 0 3px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; text-align: left; }
 .sd-control > .switch-wrap { margin-right: auto; }
 .sd-control select, .sd-control .sd-text { height: 28px; }
 
@@ -267,3 +268,13 @@
 #app.no-bottom #bottom-panel .problems-header .icon-button { width: 22px; height: 22px; }
 #app.no-bottom #bottom-panel .problems-header .icon { width: 14px; height: 14px; }
 
+
+/* Engineering Data: a material's B-H curve. */
+.bh-section { margin-top: 10px; max-width: 520px; }
+.bh-plot { display: block; margin: 6px 0; max-width: 100%; height: auto; }
+.bh-plot .bh-axis { fill: none; stroke: var(--border); stroke-width: 1; }
+.bh-plot .bh-curve { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.bh-plot text { fill: var(--muted, currentColor); font-size: 10px; }
+
+/* Start page examples: small pictures of one height in every row (rows with fewer tiles stay as low). */
+#start-page .sample-tile .sample-thumb, .start-page .sample-tile .sample-thumb { height: 72px; aspect-ratio: auto; object-fit: contain; }

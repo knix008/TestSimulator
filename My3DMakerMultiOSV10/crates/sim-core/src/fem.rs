@@ -1,4 +1,6 @@
-//! Finite element building blocks for 4- and 10-node tetrahedra: shape functions, quadrature,
+//! Finite element building blocks for 4- and 10-node tetrahedra, 8-node hexahedra and 6-node wedges
+//! (the parametric point is barycentric for tetrahedra, ξ η ζ for hexahedra, L1 L2 ζ for wedges): shape
+//! functions, quadrature,
 //! elasticity (stiffness, mass, thermal and body loads, stress recovery, geometric stiffness)
 //! and scalar fields (conduction, capacity).
 
@@ -64,16 +66,69 @@ pub struct Gp {
     pub dn: Vec<V3>,
 }
 
+/// Integration rule of an element of n nodes: tetrahedra by degree; hexahedra 2 × 2 × 2 Gauss; wedges the
+/// 3-point triangle rule × 2-point Gauss along ζ.
+pub fn rule_for(n: usize, degree: u8) -> Vec<Qp> {
+    let g = 1.0 / 3f64.sqrt();
+    match n {
+        8 => { let mut q = Vec::with_capacity(8); for &c in &[-g, g] { for &b in &[-g, g] { for &a in &[-g, g] { q.push(Qp { l: [a, b, c, 0.0], w: 1.0 }); } } } q }
+        6 => {
+            let mut q = Vec::with_capacity(6);
+            for &z in &[-g, g] { for (l1, l2) in [(2.0 / 3.0, 1.0 / 6.0), (1.0 / 6.0, 2.0 / 3.0), (1.0 / 6.0, 1.0 / 6.0)] { q.push(Qp { l: [l1, l2, z, 0.0], w: 1.0 / 6.0 }); } }
+            q
+        }
+        _ => rule(degree),
+    }
+}
+
 /// Integration points of an element (`x`: its node coordinates).
 pub fn points(x: &[V3], degree: u8) -> Result<Vec<Gp>, String> {
-    rule(degree).iter().map(|q| point(x, &q.l, q.w)).collect()
+    rule_for(x.len(), degree).iter().map(|q| point(x, &q.l, q.w)).collect()
+}
+
+/// Corner signs of the 8-node hexahedron (natural coordinates).
+pub const HEX_CORNERS: [[f64; 3]; 8] = [[-1.0, -1.0, -1.0], [1.0, -1.0, -1.0], [1.0, 1.0, -1.0], [-1.0, 1.0, -1.0], [-1.0, -1.0, 1.0], [1.0, -1.0, 1.0], [1.0, 1.0, 1.0], [-1.0, 1.0, 1.0]];
+
+/// Shape values and derivatives with respect to the parametric coordinates (3 per node).
+fn shape_xi(n: usize, l: &[f64; 4]) -> (Vec<f64>, Vec<[f64; 3]>) {
+    match n {
+        8 => {
+            let (x, y, z) = (l[0], l[1], l[2]);
+            let mut nv = vec![0.0; 8];
+            let mut d = vec![[0.0; 3]; 8];
+            for (a, c) in HEX_CORNERS.iter().enumerate() {
+                let (fx, fy, fz) = (1.0 + x * c[0], 1.0 + y * c[1], 1.0 + z * c[2]);
+                nv[a] = 0.125 * fx * fy * fz;
+                d[a] = [0.125 * c[0] * fy * fz, 0.125 * fx * c[1] * fz, 0.125 * fx * fy * c[2]];
+            }
+            (nv, d)
+        }
+        6 => {
+            let (l1, l2, z) = (l[0], l[1], l[2]);
+            let lam = [l1, l2, 1.0 - l1 - l2];
+            let dl = [[1.0, 0.0], [0.0, 1.0], [-1.0, -1.0]];
+            let mut nv = vec![0.0; 6];
+            let mut d = vec![[0.0; 3]; 6];
+            for i in 0..3 {
+                for (k, s) in [(0usize, -1.0f64), (3, 1.0)] {
+                    let fz = 0.5 * (1.0 + s * z);
+                    nv[i + k] = lam[i] * fz;
+                    d[i + k] = [dl[i][0] * fz, dl[i][1] * fz, lam[i] * 0.5 * s];
+                }
+            }
+            (nv, d)
+        }
+        _ => {
+            let (nv, dl) = shape(n, l);
+            // d/dξ_r = d/dL_{r+1} − d/dL_0
+            (nv, dl.iter().map(|d| [d[1] - d[0], d[2] - d[0], d[3] - d[0]]).collect())
+        }
+    }
 }
 
 pub fn point(x: &[V3], l: &[f64; 4], w: f64) -> Result<Gp, String> {
     let nn = x.len();
-    let (nv, dl) = shape(nn, l);
-    // d/dξ_r = d/dL_{r+1} − d/dL_0
-    let dxi: Vec<[f64; 3]> = dl.iter().map(|d| [d[1] - d[0], d[2] - d[0], d[3] - d[0]]).collect();
+    let (nv, dxi) = shape_xi(nn, l);
     let mut j = [[0.0; 3]; 3];
     for a in 0..nn { for r in 0..3 { for c in 0..3 { j[r][c] += dxi[a][r] * x[a][c]; } } }
     let (ji, det) = inv3(&j).ok_or_else(|| "mesh.degenerate".to_string())?;
@@ -82,8 +137,10 @@ pub fn point(x: &[V3], l: &[f64; 4], w: f64) -> Result<Gp, String> {
     Ok(Gp { w: w * det, n: nv, dn })
 }
 
-/// Barycentric coordinates of the element's nodes (corners, then mid-sides).
+/// Parametric coordinates of the element's nodes (corners, then mid-sides).
 pub fn node_coords(n: usize) -> Vec<[f64; 4]> {
+    if n == 8 { return HEX_CORNERS.iter().map(|c| [c[0], c[1], c[2], 0.0]).collect(); }
+    if n == 6 { return vec![[1.0, 0.0, -1.0, 0.0], [0.0, 1.0, -1.0, 0.0], [0.0, 0.0, -1.0, 0.0], [1.0, 0.0, 1.0, 0.0], [0.0, 1.0, 1.0, 0.0], [0.0, 0.0, 1.0, 0.0]]; }
     let mut v = vec![[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
     if n == 10 {
         for &(i, j) in crate::mesh::TET10_EDGES.iter() { let mut l = [0.0; 4]; l[i] = 0.5; l[j] = 0.5; v.push(l); }
@@ -125,6 +182,77 @@ pub fn mat6_vec(d: &[[f64; 6]; 6], e: &[f64; 6]) -> [f64; 6] {
     let mut s = [0.0; 6];
     for i in 0..6 { for j in 0..6 { s[i] += d[i][j] * e[j]; } }
     s
+}
+
+/// Extrapolation from the integration points (`rule_for(n, 2)`) to the nodes of a hexahedron or wedge: row a
+/// holds the weights of the point values at node a (the inverse of the shape values at the points).
+pub fn extrapolation(n: usize) -> Vec<Vec<f64>> {
+    let pts = rule_for(n, 2);
+    let m = pts.len();
+    // A[g][a] = N_a(ξ_g); E = A⁻¹ (square for these elements).
+    let a: Vec<f64> = pts.iter().flat_map(|q| shape_xi(n, &q.l).0).collect();
+    let mut e = vec![vec![0.0; m]; n];
+    for g in 0..m {
+        let mut col = vec![0.0; m];
+        col[g] = 1.0;
+        if let Some(x) = crate::dense::solve(&a, &col, m) { for k in 0..n { e[k][g] = x[k]; } }
+    }
+    e
+}
+
+/// Stiffness of an element: the hexahedron with incompatible modes (bending without shear locking), the
+/// others by Bᵀ D B at their integration points.
+pub fn element_stiffness(x: &[V3], d: &[[f64; 6]; 6]) -> Result<Vec<f64>, String> {
+    if x.len() == 8 { return hex8_incompatible(x, d); }
+    Ok(stiffness(&points(x, stiffness_degree(x.len()))?, d))
+}
+
+/// The 8-node hexahedron with Wilson–Taylor incompatible modes: three extra bubbles (1 − ξ², 1 − η²,
+/// 1 − ζ²) per displacement component, their derivatives taken with the centre Jacobian (scaled by
+/// det J₀ / det J, so the patch test passes), condensed out of the 24 × 24 stiffness.
+pub fn hex8_incompatible(x: &[V3], d: &[[f64; 6]; 6]) -> Result<Vec<f64>, String> {
+    // The centre Jacobian.
+    let (_, d0) = shape_xi(8, &[0.0; 4]);
+    let mut j0 = [[0.0; 3]; 3];
+    for a in 0..8 { for r in 0..3 { for c in 0..3 { j0[r][c] += d0[a][r] * x[a][c]; } } }
+    let (ji0, det0) = inv3(&j0).ok_or_else(|| "mesh.degenerate".to_string())?;
+    if det0 <= 0.0 { return Err("mesh.inverted".into()); }
+    let mut kcc = vec![0.0; 24 * 24];
+    let mut kci = vec![0.0; 24 * 9];
+    let mut kii = vec![0.0; 81];
+    for q in rule_for(8, 2) {
+        let gp = point(x, &q.l, q.w)?;
+        let det = gp.w / q.w;
+        // Bubble derivatives in x (3 bubbles), with the Taylor scaling.
+        let dpx: Vec<[f64; 3]> = (0..3).map(|k| {
+            let mut g = [0.0; 3];
+            g[k] = -2.0 * q.l[k];
+            let s = det0 / det;
+            [s * (ji0[0][0] * g[0] + ji0[0][1] * g[1] + ji0[0][2] * g[2]), s * (ji0[1][0] * g[0] + ji0[1][1] * g[1] + ji0[1][2] * g[2]), s * (ji0[2][0] * g[0] + ji0[2][1] * g[1] + ji0[2][2] * g[2])]
+        }).collect();
+        // B columns (6 strains) for a node / bubble derivative and a component.
+        let bcol = |dv: &[f64; 3], comp: usize| -> [f64; 6] {
+            let mut b = [0.0; 6];
+            b[comp] = dv[comp];
+            match comp { 0 => { b[3] = dv[1]; b[5] = dv[2]; } 1 => { b[3] = dv[0]; b[4] = dv[2]; } _ => { b[4] = dv[1]; b[5] = dv[0]; } }
+            b
+        };
+        let bc: Vec<[f64; 6]> = (0..24).map(|i| bcol(&gp.dn[i / 3], i % 3)).collect();
+        let bi: Vec<[f64; 6]> = (0..9).map(|i| bcol(&dpx[i / 3], i % 3)).collect();
+        let db: Vec<[f64; 6]> = bc.iter().map(|b| mat6_vec(d, b)).collect();
+        let dbi: Vec<[f64; 6]> = bi.iter().map(|b| mat6_vec(d, b)).collect();
+        let dot6 = |a: &[f64; 6], b: &[f64; 6]| (0..6).map(|k| a[k] * b[k]).sum::<f64>();
+        for i in 0..24 { for j in 0..24 { kcc[i * 24 + j] += gp.w * dot6(&bc[i], &db[j]); } for j in 0..9 { kci[i * 9 + j] += gp.w * dot6(&bc[i], &dbi[j]); } }
+        for i in 0..9 { for j in 0..9 { kii[i * 9 + j] += gp.w * dot6(&bi[i], &dbi[j]); } }
+    }
+    // K = Kcc − Kci Kii⁻¹ Kic.
+    let mut out = kcc;
+    for j in 0..24 {
+        let col: Vec<f64> = (0..9).map(|i| kci[j * 9 + i]).collect();
+        let y = crate::dense::solve(&kii, &col, 9).ok_or_else(|| "mesh.degenerate".to_string())?;
+        for i in 0..24 { out[i * 24 + j] -= (0..9).map(|k| kci[i * 9 + k] * y[k]).sum::<f64>(); }
+    }
+    Ok(out)
 }
 
 /// Element stiffness (3n × 3n, row-major) for an elasticity matrix `d`.
@@ -247,6 +375,45 @@ mod tests {
         assert!((gps[0].w - 1.0 / 6.0).abs() < 1e-12);
     }
 
+    /// A unit cube (hexahedron) and a unit wedge (half of it), slightly sheared so nothing is aligned.
+    fn hex() -> Vec<V3> { HEX_CORNERS.iter().map(|c| [0.5 * (c[0] + 1.0) + 0.1 * c[2], 0.5 * (c[1] + 1.0), 0.5 * (c[2] + 1.0)]).collect() }
+    fn wedge() -> Vec<V3> { vec![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0], [1.1, 0.0, 1.0], [0.1, 1.0, 1.0], [0.1, 0.0, 1.0]] }
+
+    #[test]
+    fn hexahedra_and_wedges_integrate_their_volume_and_pass_the_patch_test() {
+        for (x, vol) in [(hex(), 1.0), (wedge(), 0.5)] {
+            let gps = points(&x, 2).unwrap();
+            let v: f64 = gps.iter().map(|g| g.w).sum();
+            assert!((v - vol).abs() < 1e-12, "{v}");
+            // A linear field u = (x + 2y, z, 3x) gives exact constant strains.
+            let u: Vec<f64> = x.iter().flat_map(|p| [p[0] + 2.0 * p[1], p[2], 3.0 * p[0]]).collect();
+            for g in &gps { let e = strain(&g.dn, &u); assert!((e[0] - 1.0).abs() < 1e-12 && e[1].abs() < 1e-12 && (e[3] - 2.0).abs() < 1e-12 && (e[4] - 1.0).abs() < 1e-12 && (e[5] - 3.0).abs() < 1e-12, "{e:?}"); }
+            for (a, l) in node_coords(x.len()).iter().enumerate() { let g = point(&x, l, 1.0).unwrap(); assert!((g.n[a] - 1.0).abs() < 1e-12); }
+        }
+    }
+
+    #[test]
+    fn incompatible_hexahedron_is_rigid_free_and_bends_exactly() {
+        let x = hex();
+        let d = d_iso(1.0, 0.3);
+        let k = element_stiffness(&x, &d).unwrap();
+        // Rigid rotation: no force.
+        let u: Vec<f64> = x.iter().flat_map(|p| [-p[1], p[0], 0.0]).collect();
+        let f: Vec<f64> = (0..24).map(|i| (0..24).map(|j| k[i * 24 + j] * u[j]).sum()).collect();
+        assert!(f.iter().all(|v| v.abs() < 1e-12), "{f:?}");
+        // Pure bending of a straight cube (u = x·z, w = −x²/2): incompatible modes carry it with the bending
+        // energy alone, where a plain hexahedron locks (adds shear energy).
+        let c: Vec<V3> = HEX_CORNERS.iter().map(|c| [0.5 * (c[0] + 1.0), 0.5 * (c[1] + 1.0), 0.5 * (c[2] + 1.0)]).collect();
+        let d0 = d_iso(1.0, 0.0);
+        let ub: Vec<f64> = c.iter().flat_map(|p| [p[0] * (p[2] - 0.5), 0.0, -0.5 * p[0] * p[0]]).collect();
+        let energy = |k: &[f64]| 0.5 * (0..24).map(|i| ub[i] * (0..24).map(|j| k[i * 24 + j] * ub[j]).sum::<f64>()).sum::<f64>();
+        let exact = 0.5 * 1.0 * (1.0 / 12.0);
+        let e_im = energy(&element_stiffness(&c, &d0).unwrap());
+        let e_plain = energy(&stiffness(&points(&c, 2).unwrap(), &d0));
+        assert!((e_im - exact).abs() < 1e-9, "{e_im} vs {exact}");
+        assert!(e_plain > 1.3 * exact, "{e_plain}");
+    }
+
     #[test]
     fn mass_sums_to_volume() {
         let x = tet10(&unit_tet());
@@ -283,7 +450,22 @@ mod tests {
     }
 }
 
-// ───────────────────────── boundary triangles (3 or 6 nodes)
+// ───────────────────────── boundary faces: triangles (3 or 6 nodes) and quads (4 nodes, hex meshes)
+
+/// Integration points of a boundary face: a triangle (see `tri_points`) or a bilinear quad (2 × 2 Gauss).
+pub fn face_points(x: &[V3]) -> Vec<(f64, Vec<f64>)> {
+    if x.len() != 4 { return tri_points(x); }
+    let g = 1.0 / 3f64.sqrt();
+    let c = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
+    let mut out = Vec::with_capacity(4);
+    for &(s, t) in &[(-g, -g), (g, -g), (g, g), (-g, g)] {
+        let nv: Vec<f64> = c.iter().map(|q| 0.25 * (1.0 + s * q[0]) * (1.0 + t * q[1])).collect();
+        let (mut ds, mut dt) = ([0.0; 3], [0.0; 3]);
+        for a in 0..4 { for k in 0..3 { ds[k] += 0.25 * c[a][0] * (1.0 + t * c[a][1]) * x[a][k]; dt[k] += 0.25 * c[a][1] * (1.0 + s * c[a][0]) * x[a][k]; } }
+        out.push((crate::geom::norm(crate::geom::cross(ds, dt)), nv));
+    }
+    out
+}
 
 /// Integration points of a boundary triangle: (weight × area, shape values). Corners a, b, c, then
 /// mid-sides ab, bc, ca for a quadratic triangle (degree 4 rule).

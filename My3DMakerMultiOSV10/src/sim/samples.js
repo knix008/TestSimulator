@@ -35,6 +35,14 @@ export const SAMPLES = [
     addBc(s, 'force', { vector: [24000, 0, 0], faces: [face(b, [100, 0, 0], [1, 0, 0], 480)] });
     s.mesh.size = 0.004;
   }),
+  sample('hexPlateBending', 'structural', 'meshHex', ['육면체 메쉬 판 굽힘', '얇은 판을 1차 육면체(비적합 모드)와 표면 인플레이션 층으로 메쉬해 굽힘 처짐과 응력'], ['Hex-meshed plate in bending', 'A thin plate meshed with linear hexahedra (incompatible modes) and inflation layers at its faces: bending deflection and stress'], (p) => {
+    // 200 × 60 × 6 mm plate with a Ø20 hole, clamped at one end, a 300 N tip load.
+    const b = addBody(p, 'plateHole', { name: 'Plate', params: { width: 200, depth: 60, thickness: 6, holeDiameter: 20 } });
+    const s = addSystem(p, 'static');
+    addBc(s, 'fixed', { faces: [face(b, [-100, 0, 0], [-1, 0, 0], 360)] });
+    addBc(s, 'force', { vector: [0, 0, -300], faces: [face(b, [100, 0, 0], [1, 0, 0], 360)] });
+    Object.assign(s.mesh, { size: 0.003, method: 'hex', inflationLayers: 1, inflationFirst: 0.0015, inflationGrowth: 1 });
+  }),
   sample('bracket', 'structural', 'shapeBracket', ['L 브래킷', '벽에 고정된 브래킷 끝에 걸린 하중'], ['L bracket', 'A wall bracket loaded at its free leg'], (p) => {
     const b = addBody(p, 'lBracket', { name: 'Bracket', params: { width: 80, height: 80, thickness: 8, depth: 40, holeDiameter: 12 }, material: 'aluminum' });
     const s = addSystem(p, 'static');
@@ -261,8 +269,30 @@ export const SAMPLES = [
     const b = addBody(p, 'bentChannel', { name: 'Channel', params: { width: 30, legA: 150, legB: 150 }, material: 'water' });
     const s = addSystem(p, 'fluid');
     Object.assign(s.settings, { flowType: 'internal', fluid: 'water', inletVelocity: [0.2, 0, 0], maxSteps: 800, turbulence: 'turbulent' });
-    addBc(s, 'inlet', { speed: 0.2, faces: [face(b, [-15, 0, 0], [-1, 0, 0], 900)] });
-    addBc(s, 'outlet', { faces: [face(b, [0, 0, 150], [0, 0, 1], 900)] });
+    addBc(s, 'inlet', { speed: 0.2, faces: [face(b, [-150, 0, 0], [-1, 0, 0], 900)] });
+    addBc(s, 'outlet', { faces: [face(b, [45, 0, 195], [0, 0, 1], 900)] });
+  }),
+  sample('supersonicProjectile', 'fluid', 'simCompressible', ['초음속 발사체', '마하 2로 나는 원뿔 머리 발사체의 충격파, 팽창, 마하수와 항력'], ['Supersonic projectile', 'A cone-nosed projectile at Mach 2: shock, expansion, Mach number and drag'], (p) => {
+    // A cylinder (Ø20 × 50) with a 25 mm cone nose pointing upstream (−X).
+    const nose = addBody(p, 'cone', { name: 'Nose', params: { r1: 10, r2: 0, height: 25 }, position: [-27.5, 0, 0], rotation: [0, -90, 0] });
+    const body = addBody(p, 'cylinder', { name: 'Projectile', params: { radius: 10, height: 50 }, material: 'steel', position: [10, 0, 0], rotation: [0, -90, 0] });
+    body.ops = [{ op: 'union', tool: nose.id }];
+    nose.tool = true;
+    const s = addSystem(p, 'compressible');
+    Object.assign(s.settings, { flowType: 'external', mach: 2, pressure: 101325, temperature: 20, cellSize: 0.0025, maxCells: 60000, maxSteps: 600 });
+    s.enclosure.padding = 0.03;
+    // The flow uses its own grid; the body mesh only carries the surface results.
+    s.mesh.size = 0.004;
+  }),
+  sample('chokedNozzle', 'fluid', 'simCompressible', ['수축-확대 노즐의 초킹', '3 bar 저장조에서 대기로: 목에서 음속, 확대부의 초음속과 충격파, 질량 유량'], ['Choked converging–diverging nozzle', 'From a 3 bar reservoir to the atmosphere: sonic throat, supersonic expansion with a shock, mass flow'], (p) => {
+    // Revolved about Z: inlet Ø24, throat Ø10, exit Ø18.
+    const b = addBody(p, 'profileRevolve', { name: 'Nozzle gas', material: 'air' });
+    b.profile = [[0, -40], [12, -40], [12, -25], [5, -5], [9, 35], [0, 35]];
+    const s = addSystem(p, 'compressible');
+    Object.assign(s.settings, { flowType: 'internal', pressure: 101325, temperature: 20, cellSize: 0.0012, maxCells: 60000, maxSteps: 4000 });
+    addBc(s, 'pressureInlet', { totalPressure: 300000, totalTemperature: 20, faces: [face(b, [0, 0, -40], [0, 0, -1], 452.4)] });
+    addBc(s, 'outlet', { faces: [face(b, [0, 0, 35], [0, 0, 1], 254.5)] });
+    s.mesh.size = 0.003;
   }),
   // ── electromagnetic
   sample('capacitor', 'electromagnetic', 'shapeCapacitor', ['평행판 축전기', '두 전극 사이의 전위, 전기장, 정전 용량'], ['Parallel plates', 'Potential, field and capacitance between two electrodes'], (p) => {
@@ -299,6 +329,43 @@ export const SAMPLES = [
     addBc(s, 'magnet', { remanence: 1.2, direction: [0, 0, 1], bodies: [m.id] });
     s.mesh.size = 0.003; s.mesh.order = 1;
   }),
+  sample('saturatedCore', 'electromagnetic', 'simMagnetic', ['철심 전자석의 포화', 'B-H 곡선을 따라 포화되는 C형 철심과 공극의 자속, 흡인력, 인덕턴스'], ['Saturating electromagnet core', 'A C-shaped steel core on its B-H curve: flux in the core and the gap, pull and inductance'], (p) => {
+    // A C core (steel, nonlinear B-H) with a 4 mm air gap in its right leg; 5000 ampere-turns on the left leg.
+    const core = addBody(p, 'box', { name: 'Core', params: { width: 80, depth: 20, height: 20 }, material: 'steel', position: [0, 0, 30] });
+    const parts = [
+      addBody(p, 'box', { name: 'Left leg', params: { width: 20, depth: 20, height: 40 }, position: [-30, 0, 0] }),
+      addBody(p, 'box', { name: 'Bottom yoke', params: { width: 80, depth: 20, height: 20 }, position: [0, 0, -30] }),
+      addBody(p, 'box', { name: 'Upper pole', params: { width: 20, depth: 20, height: 18 }, position: [30, 0, 11] }),
+    ];
+    core.ops = parts.map((b) => ({ op: 'union', tool: b.id }));
+    for (const b of parts) b.tool = true;
+    const pole = addBody(p, 'box', { name: 'Lower pole', params: { width: 20, depth: 20, height: 18 }, material: 'steel', position: [30, 0, -11] });
+    const coil = addBody(p, 'coil', { name: 'Coil', params: { outer: 21, inner: 15, height: 34 }, material: 'copper', position: [-30, 0, 0] });
+    const s = addSystem(p, 'magnetostatic');
+    s.enclosure.padding = 0.025;
+    addBc(s, 'coil', { current: 10, turns: 500, kind: 'loop', axis: [0, 0, 1], bodies: [coil.id] });
+    s.mesh.size = 0.006; s.mesh.order = 1;
+    void pole;
+  }),
+  sample('inductionPlate', 'electromagnetic', 'simMagneticHarmonic', ['유도 가열 판', '1 kHz 코일 아래 알루미늄 판의 와전류, 손실 밀도와 표피 효과, 주파수에 따른 코일 저항과 인덕턴스'], ['Induction heated plate', 'Eddy currents, loss density and skin effect in an aluminium plate under a 1 kHz coil; coil resistance and inductance over frequency'], (p) => {
+    // A flat coil (300 ampere-turns amplitude) 6 mm above a 6 mm aluminium plate.
+    addBody(p, 'box', { name: 'Plate', params: { width: 90, depth: 90, height: 6 }, material: 'aluminum', position: [0, 0, 0] });
+    const coil = addBody(p, 'coil', { name: 'Coil', params: { outer: 28, inner: 18, height: 8 }, material: 'copper', position: [0, 0, 13] });
+    const s = addSystem(p, 'magneticHarmonic');
+    Object.assign(s.settings, { frequency: 1000, sweep: true, fmin: 50, fmax: 5000, points: 4 });
+    s.enclosure.padding = 0.02;
+    addBc(s, 'coil', { current: 10, turns: 30, kind: 'loop', axis: [0, 0, 1], bodies: [coil.id] });
+    s.mesh.size = 0.006; s.mesh.order = 1;
+  }),
+  sample('shieldedCoil', 'electromagnetic', 'simMagneticTransient', ['차폐 캔 속 코일의 계단 전류', '구리 차폐 캔에 와전류가 흘러 자기장이 늦게 새어 나감: 쇄교 자속, 유도 전압, 손실의 이력'], ['Coil in a shield can, switched on', 'Eddy currents in a copper can delay the field getting out: flux linkage, induced voltage and losses over time'], (p) => {
+    const coil = addBody(p, 'coil', { name: 'Coil', params: { outer: 16, inner: 12, height: 30 }, material: 'copper', position: [0, 0, 0] });
+    addBody(p, 'tube', { name: 'Shield can', params: { outer: 26, inner: 23, height: 50 }, material: 'copper', position: [0, 0, 0] });
+    const s = addSystem(p, 'magneticTransient');
+    Object.assign(s.settings, { endTime: 0.004, steps: 20, waveform: 'step', frames: 20 });
+    s.enclosure.padding = 0.02;
+    addBc(s, 'coil', { current: 2, turns: 100, kind: 'loop', axis: [0, 0, 1], bodies: [coil.id] });
+    s.mesh.size = 0.005; s.mesh.order = 1;
+  }),
   // ── acoustic
   sample('roomModes', 'acoustic', 'simAcoustic', ['공간 공명 모드', '벽이 단단한 상자 안 공기의 음향 모드'], ['Cavity modes', 'Acoustic modes of air in a rigid box'], (p) => {
     addBody(p, 'box', { name: 'Air volume', params: { width: 400, depth: 300, height: 250 }, material: 'air' });
@@ -318,8 +385,8 @@ export const SAMPLES = [
   sample('boltedJoint', 'structural', 'bcBolt', ['볼트 체결 겹치기 이음', '예하중 10 kN 볼트로 죈 두 판을 마찰 접촉으로 당김'], ['Bolted lap joint', 'Two plates clamped by a 10 kN bolt, pulled apart with frictional contact'], (p) => {
     const hole1 = addBody(p, 'cylinder', { name: 'Hole 1', params: { radius: 7, height: 12 }, position: [0, 0, 5] });
     const hole2 = addBody(p, 'cylinder', { name: 'Hole 2', params: { radius: 7, height: 12 }, position: [0, 0, 15] });
-    const head = addBody(p, 'cylinder', { name: 'Head', params: { radius: 11, height: 5 }, position: [0, 0, 22.5] });
-    const nut = addBody(p, 'cylinder', { name: 'Nut', params: { radius: 11, height: 5 }, position: [0, 0, -2.5] });
+    const head = addBody(p, 'prism', { name: 'Head', params: { sides: 6, radius: 10, height: 5 }, position: [0, 0, 22.5] });
+    const nut = addBody(p, 'prism', { name: 'Nut', params: { sides: 6, radius: 10, height: 5 }, position: [0, 0, -2.5] });
     const lower = addBody(p, 'box', { name: 'Lower plate', params: { width: 80, depth: 40, height: 10 }, position: [-20, 0, 5], material: 'aluminum' });
     const upper = addBody(p, 'box', { name: 'Upper plate', params: { width: 80, depth: 40, height: 10 }, position: [20, 0, 15], material: 'aluminum' });
     const bolt = addBody(p, 'cylinder', { name: 'Bolt', params: { radius: 5, height: 30 }, position: [0, 0, 10] });
@@ -576,8 +643,8 @@ export const SAMPLES = [
     const b = addBody(p, 'bentChannel', { name: 'Duct air', params: { width: 30, legA: 150, legB: 150 }, material: 'air' });
     const s = addSystem(p, 'acousticHarmonic');
     Object.assign(s.settings, { fmin: 100, fmax: 2500, points: 40 });
-    addBc(s, 'acVelocity', { value: 1e-3, faces: [face(b, [-15, 0, 0], [-1, 0, 0], 900)] });
-    addBc(s, 'absorbing', { impedance: 420, faces: [face(b, [0, 0, 150], [0, 0, 1], 900)] });
+    addBc(s, 'acVelocity', { value: 1e-3, faces: [face(b, [-150, 0, 0], [-1, 0, 0], 900)] });
+    addBc(s, 'absorbing', { impedance: 420, faces: [face(b, [45, 0, 195], [0, 0, 1], 900)] });
     s.mesh.size = 0.008;
   }),
   sample('twoRooms', 'acoustic', 'shapeBox', ['문으로 이어진 두 방', '문 하나로 이어진 두 방의 결합 음향 모드'], ['Two coupled rooms', 'Acoustic modes of two rooms joined by a doorway'], (p) => {

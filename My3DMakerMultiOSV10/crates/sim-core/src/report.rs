@@ -16,11 +16,31 @@ pub fn mesh_info(model: &Model, out: &mut Out) {
     let mut tris: Vec<u32> = Vec::new();
     let mut tri_face: Vec<u32> = Vec::new();
     let mut wall_tris: Vec<u32> = Vec::new();
+    // A hex mesh: triangle sides that are no element edge (the diagonals splitting its quad faces), as a
+    // bit mask per visible triangle (sides ab, bc, ca), hidden in the wireframe.
+    let cell_edges: Option<std::collections::HashSet<(u32, u32)>> = if mesh.cells.is_empty() { None } else {
+        let mut set = std::collections::HashSet::new();
+        for c in &mesh.cells {
+            let n = &c.nodes;
+            let pairs: &[(usize, usize)] = match n.len() {
+                8 => &[(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)],
+                6 => &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (0, 3), (1, 4), (2, 5)],
+                _ => &[(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)],
+            };
+            for &(a, b) in pairs { set.insert((n[a].min(n[b]), n[a].max(n[b]))); }
+        }
+        Some(set)
+    };
+    let mut tri_diag: Vec<u32> = Vec::new();
     for (ti, t) in mesh.tris.iter().enumerate() {
         let (r, o) = (mesh.tri_region[ti], mesh.tri_other[ti]);
         if model.is_body(r) {
             tris.extend_from_slice(t);
             tri_face.push(mesh.tri_face[ti]);
+            if let Some(set) = &cell_edges {
+                let m = [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].iter().enumerate().fold(0u32, |m, (k, &(a, b))| if set.contains(&(a.min(b), a.max(b))) { m } else { m | (1 << k) });
+                tri_diag.push(m);
+            }
         } else if r == model.air && o == NONE {
             wall_tris.extend_from_slice(t);
         }
@@ -64,11 +84,14 @@ pub fn mesh_info(model: &Model, out: &mut Out) {
     let tet_list: Vec<u32> = mesh.tets.iter().flat_map(|t| [t[0], t[1], t[2], t[3]]).collect();
     let tet_ref = out.u32s(&tet_list);
     let region_ref = out.u32s(&mesh.region);
+    let diag_ref = if cell_edges.is_some() { out.u32s(&tri_diag) } else { Value::Null };
+    let (n_tet, n_hex, n_wedge) = mesh.kinds();
     // The exact shape of each body for display, and where it sits on this mesh.
     let display = crate::display::display_info(model, out);
     out.set("mesh", json!({
-        "nodes": mesh.nnodes(), "corners": nc, "elements": mesh.tets.len() + mesh.members.iter().map(|m| m.elems.len()).sum::<usize>(), "order": mesh.order(), "size": mesh.h,
-        "positions": positions, "tris": tri_ref, "triFace": face_ref, "edges": edge_ref, "walls": wall_ref, "tets": tet_ref, "tetRegion": region_ref,
+        "nodes": mesh.nnodes(), "corners": nc, "elements": mesh.nelems() + mesh.members.iter().map(|m| m.elems.len()).sum::<usize>(), "order": mesh.order(), "size": mesh.h,
+        "positions": positions, "tris": tri_ref, "triFace": face_ref, "edges": edge_ref, "walls": wall_ref, "tets": tet_ref, "tetRegion": region_ref, "triDiag": diag_ref,
+        "kinds": { "tet": n_tet, "hex": n_hex, "wedge": n_wedge },
         "faces": faces,
         "bodies": model.bodies.iter().enumerate().map(|(i, b)| json!({ "id": b.id, "elements": per_body.get(i).copied().unwrap_or(0) })).collect::<Vec<_>>(),
         "airElements": if model.air != NONE { per_body.get(model.air as usize).copied().unwrap_or(0) } else { 0 },

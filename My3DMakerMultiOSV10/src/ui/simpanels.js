@@ -249,13 +249,17 @@ export function detailsHtml(ctx) {
         section('mesh', t('outline.mesh'), [
           row('grid', t('mesh.size'), numberControl(ctx, `systems.${s.id}.mesh.size`, s.mesh.size, 'length', { min: 0, step: 0.0005, label: t('mesh.size') })),
           `<p class="sd-help">${e(t('help.meshSize'))}</p>`,
-          row('order', t('mesh.order'), selectControl(`systems.${s.id}.mesh.order`, s.mesh.order, [[1, t('mesh.linear'), 'meshLinear'], [2, t('mesh.quadratic'), 'meshQuadratic']], 'order')),
+          row('meshHex', t('mesh.method'), selectControl(`systems.${s.id}.mesh.method`, s.mesh.method ?? 'tet', [['tet', t('mesh.tetrahedrons'), 'meshLinear'], ['hex', t('mesh.hexDominant'), 'meshHex']], 'meshHex')),
+          s.mesh.method === 'hex' ? `<p class="sd-help">${e(t('help.meshHex'))}</p>` : row('order', t('mesh.order'), selectControl(`systems.${s.id}.mesh.order`, s.mesh.order, [[1, t('mesh.linear'), 'meshLinear'], [2, t('mesh.quadratic'), 'meshQuadratic']], 'order')),
+          row('meshInflation', t('mesh.inflationLayers'), numberControl(ctx, `systems.${s.id}.mesh.inflationLayers`, s.mesh.inflationLayers ?? 0, 'count', { min: 0, max: 20, step: 1, integer: true, label: t('mesh.inflationLayers') })),
+          (s.mesh.inflationLayers ?? 0) > 0 ? row('thickness', t('mesh.inflationFirst'), numberControl(ctx, `systems.${s.id}.mesh.inflationFirst`, s.mesh.inflationFirst ?? 0, 'length', { min: 0, step: 0.0001, label: t('mesh.inflationFirst') })) : '',
+          (s.mesh.inflationLayers ?? 0) > 0 ? row('ratio', t('mesh.inflationGrowth'), numberControl(ctx, `systems.${s.id}.mesh.inflationGrowth`, s.mesh.inflationGrowth ?? 1.2, 'ratio', { min: 1, max: 3, step: 0.05, label: t('mesh.inflationGrowth') })) : '',
           row('grid', t('mesh.maxNodes'), numberControl(ctx, `systems.${s.id}.mesh.maxNodes`, s.mesh.maxNodes ?? 600000, 'count', { min: 1000, max: 5e6, step: 10000, integer: true, label: t('mesh.maxNodes') })),
         ].join('')),
         m ? section('statistics', t('mesh.statistics'), [
           info('dot', t('mesh.nodes'), m.nodes.toLocaleString()), info('dot', t('mesh.elements'), m.elements.toLocaleString()),
           m.beams ? info('beamRect', t('mesh.beams'), m.beams.toLocaleString()) : '', m.shells ? info('shellPlate', t('mesh.shells'), m.shells.toLocaleString()) : '',
-          info('dot', t('mesh.elementType'), m.order === 2 ? 'TET10' : 'TET4'), info('dot', t('mesh.qualityMin'), fmt(m.quality.min, 3)),
+          info('dot', t('mesh.elementType'), m.kinds && (m.kinds.hex || m.kinds.wedge) ? [['HEX8', m.kinds.hex], ['WEDGE6', m.kinds.wedge], ['TET4', m.kinds.tet]].filter((k) => k[1]).map((k) => `${k[0]} ${k[1].toLocaleString()}`).join(' · ') : m.order === 2 ? 'TET10' : 'TET4'), info('dot', t('mesh.qualityMin'), fmt(m.quality.min, 3)),
           info('dot', t('mesh.qualityAvg'), fmt(m.quality.avg, 3)), info('dot', t('mesh.aspectMax'), fmt(m.quality.aspectMax, 3)),
           `<div class="sd-hist">${m.quality.histogram.map((n, i) => `<span style="height:${Math.round((100 * n) / Math.max(1, ...m.quality.histogram))}%" title="${(i / 10).toFixed(1)}–${((i + 1) / 10).toFixed(1)}: ${n}"></span>`).join('')}</div>`,
         ].join('')) : '',
@@ -547,9 +551,23 @@ export function dataTabHtml(ctx) {
       ${row('rename', t('details.name'), textControl(`materials.${m.id}.name.${ctx.lang()}`, materialName(m, ctx.lang()), t('details.name')))}
       ${row('palette', t('data.color'), `<input type="color" data-mat-color="${e(m.id)}" value="${e(m.color ?? '#999999')}" />`)}
       <div class="data-grid">${props}</div>
+      ${bhSection(ctx, m)}
       <p class="sd-help">${e(t('data.help'))}</p>` : `<p class="muted">${e(t('data.pick'))}</p>`}</section>
   </div>`;
   void us;
+}
+
+/** A material's B-H curve: the points as a table and a small plot (shown for magnetic materials). */
+function bhSection(ctx, m) {
+  const pts = m.bh ?? [];
+  if (!pts.length && !(m.permeability > 1.5)) return '';
+  const W = 240; const H = 120;
+  const hMax = Math.max(1, ...pts.map((q) => q[0])); const bMax = Math.max(0.1, ...pts.map((q) => q[1]));
+  // H on a square-root axis so the knee shows.
+  const x = (h) => 30 + (W - 40) * Math.sqrt(Math.max(0, h) / hMax); const y = (b) => H - 18 - (H - 28) * (b / bMax);
+  const line = pts.map((q, i) => `${i ? 'L' : 'M'}${x(q[0]).toFixed(1)},${y(q[1]).toFixed(1)}`).join('');
+  const plot = pts.length > 1 ? `<svg class="bh-plot" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><path class="bh-axis" d="M30,10V${H - 18}H${W - 6}"/><path class="bh-curve" d="${line}"/><text x="4" y="14">${fmt(bMax, 3)} T</text><text x="${W - 6}" y="${H - 4}" text-anchor="end">H ${fmt(hMax, 3)} A/m</text></svg>` : '';
+  return `<section class="bh-section">${tableRows(ctx, `materials.${m.id}.bh`, pts, { key: 'bh', cols: [['h', 'hfield'], ['b', 'flux']] }, ctx.t('data.bhCurve'))}${plot}<p class="sd-help">${e(ctx.t('data.bhHelp'))}</p></section>`;
 }
 
 /** Engineering Data's left panel: the project's materials (with how many bodies use each) and the library. */

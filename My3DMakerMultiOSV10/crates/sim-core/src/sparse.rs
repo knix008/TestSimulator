@@ -428,6 +428,61 @@ pub fn cocg(ar: &Csr, ai: &Csr, b: &[C64], tol: f64, max_iter: usize) -> (Vec<C6
     (x, res < tol * 100.0)
 }
 
+/// COCG for A = Ar + i·Ai with a real SPD preconditioner applied to the real and imaginary parts alike
+/// (for eddy currents: IC(0) of K + ωM_σ, which keeps the iteration count close to the static one).
+pub fn cocg_pre(ar: &Csr, ai: &Csr, b: &[C64], pre: &dyn Precond, tol: f64, max_iter: usize, ctx: Option<(&mut Ctx, f64, f64)>) -> Result<(Vec<C64>, CgInfo), String> {
+    let n = ar.n;
+    let mv = |x: &[C64], y: &mut [C64]| {
+        for i in 0..n {
+            let mut s = C64::default();
+            for k in ar.rowptr[i]..ar.rowptr[i + 1] { s = s + C64::new(ar.val[k], ai.val[k]) * x[ar.col[k] as usize]; }
+            y[i] = s;
+        }
+    };
+    let (mut tr, mut ti, mut zr, mut zi) = (vec![0.0; n], vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+    let mut apply = |r: &[C64], z: &mut [C64]| {
+        for i in 0..n { tr[i] = r[i].re; ti[i] = r[i].im; }
+        pre.apply(&tr, &mut zr);
+        pre.apply(&ti, &mut zi);
+        for i in 0..n { z[i] = C64::new(zr[i], zi[i]); }
+    };
+    let bdot = |a: &[C64], b: &[C64]| a.iter().zip(b.iter()).fold(C64::default(), |s, (x, y)| s + *x * *y);
+    let norm = |a: &[C64]| a.iter().map(|v| v.re * v.re + v.im * v.im).sum::<f64>().sqrt();
+    let bnorm = norm(b);
+    let mut x = vec![C64::default(); n];
+    if bnorm == 0.0 { return Ok((x, CgInfo { iterations: 0, residual: 0.0, converged: true })); }
+    let mut r = b.to_vec();
+    let mut z = vec![C64::default(); n];
+    apply(&r, &mut z);
+    let mut p = z.clone();
+    let mut rz = bdot(&r, &z);
+    let mut ap = vec![C64::default(); n];
+    let mut ctx = ctx;
+    let mut res = 1.0;
+    for it in 0..max_iter {
+        if res <= tol { return Ok((x, CgInfo { iterations: it, residual: res, converged: true })); }
+        mv(&p, &mut ap);
+        let pap = bdot(&p, &ap);
+        if pap.abs() < 1e-300 || !pap.re.is_finite() { break; }
+        let alpha = rz / pap;
+        for i in 0..n { x[i] = x[i] + alpha * p[i]; r[i] = r[i] - alpha * ap[i]; }
+        res = norm(&r) / bnorm;
+        apply(&r, &mut z);
+        let rz2 = bdot(&r, &z);
+        if rz.abs() < 1e-300 { break; }
+        let beta = rz2 / rz;
+        rz = rz2;
+        for i in 0..n { p[i] = z[i] + beta * p[i]; }
+        if it % 25 == 0 {
+            if let Some((c, f0, f1)) = ctx.as_mut() {
+                let frac = ((-res.max(1e-300).log10()) / (-tol.log10())).clamp(0.0, 1.0);
+                c.step(*f0 + (*f1 - *f0) * frac, "progress.solve")?;
+            }
+        }
+    }
+    Ok((x, CgInfo { iterations: max_iter, residual: res, converged: res <= tol * 10.0 }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

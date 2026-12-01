@@ -9,6 +9,10 @@
 //!    nodes are smoothed; every move keeps all touching elements valid.
 //! 4. Boundary triangles are grouped into faces (feature angle), tiny faces merge into neighbours.
 //! 5. Second order: a mid-side node per edge, boundary mid-side nodes projected onto the surface.
+//! 6. Hex method: a cell belongs to a body as a whole (by its centre), and its six tetrahedra become one
+//!    8-node hexahedron for the solvers (`cells`); a cell the snapping distorted too much becomes two
+//!    wedges where it lies on the outer boundary, else stays six tetrahedra. Inflation: grid planes in
+//!    growing layers on both sides of each body plane (thin cells along the faces).
 
 use crate::geom::{cross, dot, norm, normalize, sub, Solid, V3};
 use std::collections::HashMap;
@@ -35,6 +39,17 @@ pub struct MeshOptions {
     pub max_nodes: usize,
     /// Region pairs (a, b) whose interface gets separate nodes for contact (index = contact number).
     pub split: Vec<(u32, u32)>,
+    /// Hexahedra (and wedges) for the solvers, built from the grid cells.
+    pub hex: bool,
+    /// Inflation layers along the body planes: (layers, first thickness, growth rate).
+    pub inflation: Option<(usize, f64, f64)>,
+}
+
+/// A solver element of a hex mesh: 8 (hexahedron), 6 (wedge) or 4 (tetrahedron) corner nodes.
+#[derive(Clone, Debug)]
+pub struct Cell {
+    pub nodes: Vec<u32>,
+    pub region: u32,
 }
 
 /// A node pair across a contact interface: `a` on the first body, `b` its copy on the second.
@@ -86,6 +101,12 @@ pub struct Mesh {
     pub contact_nodes: Vec<ContactNode>,
     /// Beams and shells (see members.rs); their nodes are corner nodes.
     pub members: Vec<crate::members::Member>,
+    /// Hex method: the solver elements (the tetrahedra above still describe the same volume, for
+    /// topology, sections and the analyses that take tetrahedra only). Empty: the tetrahedra are the elements.
+    pub cells: Vec<Cell>,
+    /// Hex mesh: the boundary triangle across each triangle's hidden diagonal (the two make a quad face),
+    /// NONE for a triangle of its own.
+    pub tri_pair: Vec<u32>,
 }
 
 impl Mesh {
@@ -93,16 +114,53 @@ impl Mesh {
 
     /// No solid elements (a model of beams and shells only).
     pub fn empty(h: f64) -> Mesh {
-        Mesh { nodes: Vec::new(), ncorner: 0, tets: Vec::new(), tet10: Vec::new(), region: Vec::new(), nregions: 0, nbodies: 0, tris: Vec::new(), tri_mid: Vec::new(), tri_region: Vec::new(), tri_other: Vec::new(), tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(), members: Vec::new() }
+        Mesh { nodes: Vec::new(), ncorner: 0, tets: Vec::new(), tet10: Vec::new(), region: Vec::new(), nregions: 0, nbodies: 0, tris: Vec::new(), tri_mid: Vec::new(), tri_region: Vec::new(), tri_other: Vec::new(), tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(), members: Vec::new(), cells: Vec::new(), tri_pair: Vec::new() }
     }
     pub fn nnodes(&self) -> usize { self.nodes.len() }
 
-    /// Element connectivity (4 or 10 nodes).
+    /// Number of solver elements (cells of a hex mesh, else tetrahedra).
+    pub fn nelems(&self) -> usize { if self.cells.is_empty() { self.tets.len() } else { self.cells.len() } }
+
+    /// Region of solver element e.
+    pub fn elem_region(&self, e: usize) -> u32 { if self.cells.is_empty() { self.region[e] } else { self.cells[e].region } }
+
+    /// Corner nodes of solver element e.
+    pub fn corners(&self, e: usize) -> Vec<u32> { if self.cells.is_empty() { self.tets[e].to_vec() } else { self.cells[e].nodes.clone() } }
+
+    /// The boundary polygons of the given triangles: a hex mesh's quad faces (two triangles, corners in
+    /// order, oriented like the first triangle) once each, the other triangles as they are.
+    pub fn face_polys(&self, tris: &[u32]) -> Vec<Vec<u32>> {
+        let mut out = Vec::with_capacity(tris.len());
+        let set: std::collections::HashSet<u32> = tris.iter().copied().collect();
+        for &ti in tris {
+            let t = self.tris[ti as usize];
+            let p = self.tri_pair.get(ti as usize).copied().unwrap_or(NONE);
+            if p == NONE || !set.contains(&p) { out.push(t.to_vec()); continue; }
+            if p < ti { continue; }
+            let o = self.tris[p as usize];
+            // The apex of each triangle is the node off the shared diagonal.
+            let k = (0..3).find(|&k| !o.contains(&t[k])).unwrap_or(0);
+            let w2 = *o.iter().find(|n| !t.contains(n)).unwrap_or(&o[0]);
+            out.push(vec![t[k], t[(k + 1) % 3], w2, t[(k + 2) % 3]]);
+        }
+        out
+    }
+
+    /// Solver elements by kind: (tetrahedra, hexahedra, wedges).
+    pub fn kinds(&self) -> (usize, usize, usize) {
+        if self.cells.is_empty() { return (self.tets.len(), 0, 0); }
+        let c = |n: usize| self.cells.iter().filter(|x| x.nodes.len() == n).count();
+        (c(4), c(8), c(6))
+    }
+
+    /// Element connectivity (4 or 10 nodes; a hex mesh's cells: 8, 6 or 4).
     pub fn element(&self, e: usize) -> Vec<u32> {
+        if !self.cells.is_empty() { return self.cells[e].nodes.clone(); }
         if self.tet10.is_empty() { self.tets[e].to_vec() } else { self.tet10[e].to_vec() }
     }
 
     pub fn elements(&self) -> Box<dyn Iterator<Item = Vec<u32>> + '_> {
+        if !self.cells.is_empty() { return Box::new(self.cells.iter().map(|c| c.nodes.clone())); }
         if self.tet10.is_empty() { Box::new(self.tets.iter().map(|t| t.to_vec())) } else { Box::new(self.tet10.iter().map(|t| t.to_vec())) }
     }
 
@@ -173,7 +231,7 @@ pub const TET_FACES: [[usize; 3]; 4] = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 
 /// Mid-side slots of a TET10 for each corner pair.
 pub const TET10_EDGES: [(usize, usize); 6] = [(0, 1), (1, 2), (0, 2), (0, 3), (1, 3), (2, 3)];
 
-fn axis_lines(lo: f64, hi: f64, planes: &[f64], h: f64, sizing: &[(f64, f64, f64)]) -> Vec<f64> {
+fn axis_lines(lo: f64, hi: f64, planes: &[f64], h: f64, sizing: &[(f64, f64, f64)], min_gap: f64) -> Vec<f64> {
     let len = hi - lo;
     let tol = len * 1e-9 + 1e-12;
     let mut br: Vec<f64> = vec![lo, hi];
@@ -185,7 +243,7 @@ fn axis_lines(lo: f64, hi: f64, planes: &[f64], h: f64, sizing: &[(f64, f64, f64
     // Breakpoints closer than a twentieth of an element merge (a sliver layer is worse than a tiny shift).
     let mut merged: Vec<f64> = Vec::new();
     for p in br {
-        if let Some(&last) = merged.last() { if p - last < 0.05 * h { continue; } }
+        if let Some(&last) = merged.last() { if p - last < min_gap { continue; } }
         merged.push(p);
     }
     if let Some(last) = merged.last_mut() { *last = hi; }
@@ -216,8 +274,19 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
     for k in 0..3 {
         let mut planes = Vec::new();
         for b in bodies { planes.extend_from_slice(&b.planes[k]); }
+        // Inflation: layers of growing thickness on both sides of each body plane.
+        let mut gap = 0.05 * h;
+        if let Some((layers, first, growth)) = opt.inflation {
+            let base: Vec<f64> = planes.clone();
+            for p in base {
+                let mut t = 0.0;
+                let mut dt = first;
+                for _ in 0..layers { t += dt; planes.push(p - t); planes.push(p + t); dt *= growth; }
+            }
+            gap = gap.min(0.5 * first);
+        }
         let sizing: Vec<(f64, f64, f64)> = bodies.iter().filter_map(|b| b.size.map(|s| (b.solid.bbox.0[k], b.solid.bbox.1[k], s))).collect();
-        lines.push(axis_lines(lo[k], hi[k], &planes, h, &sizing));
+        lines.push(axis_lines(lo[k], hi[k], &planes, h, &sizing, gap));
     }
     let (nx, ny, nz) = (lines[0].len(), lines[1].len(), lines[2].len());
     if nx * ny * nz > opt.max_nodes.saturating_mul(3) {
@@ -263,6 +332,8 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
     const PATHS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
     let mut tets: Vec<[u32; 4]> = Vec::new();
     let mut region: Vec<u32> = Vec::new();
+    // Hex method: each tetrahedron's grid cell, Kuhn path and whether its corners 1 and 2 were swapped.
+    let mut tet_cell: Vec<(u32, u8, bool)> = Vec::new();
     let total_cells = (nx - 1) * (ny - 1) * (nz - 1);
     let mut done = 0usize;
     for k in 0..nz - 1 {
@@ -278,7 +349,14 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
                     if (0..3).all(|q| cmid[q] >= a[q] - csize && cmid[q] <= c[q] + csize) { candidates.push(bi); }
                 }
                 if candidates.is_empty() && air == NONE { continue; }
-                for path in PATHS {
+                // Hex method: the whole cell belongs to the body containing its centre.
+                let cell_region = if opt.hex {
+                    let mut r = air;
+                    for &bi in &candidates { if bodies[bi].solid.sdf(cmid) < 1e-6 * csize { r = bi as u32; break; } }
+                    Some(r)
+                } else { None };
+                let cell_id = ((k * (ny - 1) + j) * (nx - 1) + i) as u32;
+                for (pi, path) in PATHS.into_iter().enumerate() {
                     let mut c = [0usize; 3];
                     let mut ids = [0u32; 4];
                     ids[0] = gid(i, j, k) as u32;
@@ -292,13 +370,14 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
                     // A tetrahedron belongs to a body when its centre lies inside it or just outside (within
                     // 0.15 of a cell): near curved surfaces most of such an element is inside, and leaving it
                     // out would leave a notch the snapping cannot close. Spikes this adds are snapped or removed.
-                    for &bi in &candidates { if bodies[bi].solid.sdf(cen) < 0.15 * csize { r = bi as u32; break; } }
+                    if let Some(cr) = cell_region { r = cr; } else { for &bi in &candidates { if bodies[bi].solid.sdf(cen) < 0.15 * csize { r = bi as u32; break; } } }
                     if r == NONE { continue; }
                     let v = volume(p[0], p[1], p[2], p[3]);
                     if v.abs() < 1e-12 * csize * csize * csize { continue; }
                     if v < 0.0 { ids.swap(1, 2); }
                     tets.push(ids);
                     region.push(r);
+                    if opt.hex { tet_cell.push((cell_id, pi as u8, v < 0.0)); }
                 }
             }
         }
@@ -326,7 +405,7 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
     let (tris, tri_region, tri_other) = boundary(&tets, &region);
     let mut mesh = Mesh {
         nodes, ncorner: 0, tets, tet10: Vec::new(), region, nregions: if air == NONE { nb } else { nb + 1 }, nbodies: nb,
-        tris, tri_mid: Vec::new(), tri_region, tri_other, tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(), members: Vec::new(),
+        tris, tri_mid: Vec::new(), tri_region, tri_other, tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(), members: Vec::new(), cells: Vec::new(), tri_pair: Vec::new(),
     };
     ctx.step(0.4, "progress.mesh")?;
     if opt.snap {
@@ -334,11 +413,14 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
         // elements flattened against a surface are dropped and the boundary found again.
         for round in 0..5 {
             let incident = node_tets(&mesh);
-            snap(&mut mesh, bodies, &hloc, &incident, air);
+            snap(&mut mesh, bodies, &hloc, &incident, air, opt.hex);
             // Spikes: elements near a surface with a corner still well outside their body (a node the
             // snapping could not move) go, so the surface is found again without them.
-            let spikes = drop_spikes(&mut mesh, bodies, &hloc, air) | drop_folds(&mut mesh, bodies, &hloc, air);
-            let dropped = drop_slivers(&mut mesh, air) || spikes;
+            // (Hex method: the cells stay whole; the snapping keeps every tetrahedron valid.)
+            let dropped = if opt.hex { drop_cell_slivers(&mut mesh, &mut tet_cell) } else {
+                let spikes = drop_spikes(&mut mesh, bodies, &hloc, air) | drop_folds(&mut mesh, bodies, &hloc, air);
+                drop_slivers(&mut mesh, air) || spikes
+            };
             if dropped {
                 let (tris, tri_region, tri_other) = boundary(&mesh.tets, &mesh.region);
                 mesh.tris = tris;
@@ -350,22 +432,148 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
         }
         // The faces that the last round's removals brought to the surface snap too.
         let incident = node_tets(&mesh);
-        snap(&mut mesh, bodies, &hloc, &incident, air);
+        snap(&mut mesh, bodies, &hloc, &incident, air, opt.hex);
         compact_nodes(&mut mesh, &mut hloc);
     }
     if !opt.split.is_empty() { split_interfaces(&mut mesh, &opt.split, &mut hloc); }
     mesh.ncorner = mesh.nodes.len();
     ctx.step(0.55, "progress.mesh")?;
-    if opt.smooth > 0 { let incident = node_tets(&mesh); smooth(&mut mesh, &incident, opt.smooth); }
+    // (Not for the hex method or inflation: the grid cells are already regular, and smoothing would
+    // undo the thin layers.)
+    if opt.smooth > 0 && !opt.hex && opt.inflation.is_none() { let incident = node_tets(&mesh); smooth(&mut mesh, &incident, opt.smooth); }
     ctx.step(0.65, "progress.mesh")?;
     group_faces(&mut mesh, bodies, air, opt.feature_angle);
-    if opt.snap { smooth_surface(&mut mesh, bodies, &hloc, air, 6); }
+    if opt.snap && !opt.hex && opt.inflation.is_none() { smooth_surface(&mut mesh, bodies, &hloc, air, 6); }
     ctx.step(0.75, "progress.mesh")?;
-    if opt.order == 2 { make_quadratic(&mut mesh, bodies, air); }
+    if opt.hex { build_cells(&mut mesh, &tet_cell); }
+    if opt.order == 2 && !opt.hex { make_quadratic(&mut mesh, bodies, air); }
     if !opt.split.is_empty() { pair_contact_nodes(&mut mesh, &opt.split); }
     if mesh.nodes.len() > opt.max_nodes * 2 { return Err("mesh.tooLarge".into()); }
     ctx.step(0.85, "progress.mesh")?;
     Ok(mesh)
+}
+
+/// Hex method: a cell with a flat element whose corners all lie on the surface goes whole (its six
+/// tetrahedra together, so the cells stay intact). Returns whether any went.
+fn drop_cell_slivers(mesh: &mut Mesh, tet_cell: &mut Vec<(u32, u8, bool)>) -> bool {
+    let mut on_boundary = vec![false; mesh.nodes.len()];
+    for t in &mesh.tris { for &n in t { on_boundary[n as usize] = true; } }
+    let bad: std::collections::HashSet<u32> = (0..mesh.tets.len()).filter(|&e| mesh.tets[e].iter().all(|&n| on_boundary[n as usize]) && mesh.quality(e) < 0.02).map(|e| tet_cell[e].0).collect();
+    if bad.is_empty() { return false; }
+    let keep: Vec<bool> = (0..mesh.tets.len()).map(|e| !bad.contains(&tet_cell[e].0)).collect();
+    let mut k = 0;
+    mesh.tets.retain(|_| { let r = keep[k]; k += 1; r });
+    k = 0;
+    mesh.region.retain(|_| { let r = keep[k]; k += 1; r });
+    k = 0;
+    tet_cell.retain(|_| { let r = keep[k]; k += 1; r });
+    true
+}
+
+/// The hex method's solver elements from the grid cells' six tetrahedra: a hexahedron when its Jacobian
+/// stays positive, else two wedges split along an axis whose two cut faces are on the outer boundary
+/// (conforming there), else the six tetrahedra.
+fn build_cells(mesh: &mut Mesh, tet_cell: &[(u32, u8, bool)]) {
+    const PATHS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    // Hexahedron corner order (natural coordinates) as grid bits x | y << 1 | z << 2.
+    const HEX_BITS: [usize; 8] = [0, 1, 3, 2, 4, 5, 7, 6];
+    let mut outer: std::collections::HashSet<[u32; 3]> = std::collections::HashSet::new();
+    for (ti, t) in mesh.tris.iter().enumerate() { if mesh.tri_other[ti] == NONE { let mut k = *t; k.sort_unstable(); outer.insert(k); } }
+    // Valid and not too distorted: every corner's Jacobian at least a tenth of the mean.
+    let good = |x: &[V3]| -> bool {
+        let Ok(pts) = crate::fem::points(x, 2) else { return false };
+        let rule = crate::fem::rule_for(x.len(), 2);
+        let mean = pts.iter().zip(&rule).map(|(p, q)| p.w / q.w).sum::<f64>() / pts.len() as f64;
+        mean > 0.0 && pts.iter().zip(&rule).all(|(p, q)| p.w / q.w > 0.1 * mean)
+            && crate::fem::node_coords(x.len()).iter().all(|l| crate::fem::point(x, l, 1.0).map(|g| g.w > 0.1 * mean).unwrap_or(false))
+    };
+    // First pass: each cell's corners (when all six tetrahedra are there) and whether it is a good hexahedron.
+    struct Group { start: usize, end: usize, corner: Option<[u32; 8]>, hex: bool }
+    let mut groups: Vec<Group> = Vec::new();
+    let mut e = 0;
+    while e < mesh.tets.len() {
+        let cid = tet_cell[e].0;
+        let mut end = e;
+        while end < mesh.tets.len() && tet_cell[end].0 == cid { end += 1; }
+        let mut corner = [NONE; 8];
+        if end - e == 6 {
+            for q in e..end {
+                let (_, pi, swapped) = tet_cell[q];
+                let t = mesh.tets[q];
+                let path = PATHS[pi as usize];
+                let (n1, n2) = if swapped { (t[2], t[1]) } else { (t[1], t[2]) };
+                corner[0] = t[0];
+                corner[7] = t[3];
+                corner[1 << path[0]] = n1;
+                corner[(1 << path[0]) | (1 << path[1])] = n2;
+            }
+        }
+        let corner = if end - e == 6 && !corner.contains(&NONE) { Some(corner) } else { None };
+        let hex = corner.map(|c| { let x: Vec<V3> = HEX_BITS.iter().map(|&b| mesh.nodes[c[b] as usize]).collect(); good(&x) }).unwrap_or(false);
+        groups.push(Group { start: e, end, corner, hex });
+        e = end;
+    }
+    // The cells on each side of every quad face (its four corners, sorted).
+    let face_key = |c: &[u32; 8], a: usize, side: usize| -> [u32; 4] {
+        let mut k = [0u32; 4];
+        let mut i = 0;
+        for b in 0..8usize { if (b >> a) & 1 == side { k[i] = c[b]; i += 1; } }
+        k.sort_unstable();
+        k
+    };
+    let mut across: HashMap<[u32; 4], Vec<usize>> = HashMap::new();
+    for (gi, g) in groups.iter().enumerate() {
+        if let Some(c) = &g.corner { for a in 0..3 { for side in 0..2 { across.entry(face_key(c, a, side)).or_default().push(gi); } } }
+    }
+    // Second pass: hexahedra; else two wedges along an axis whose two cut faces lie on the outer boundary or
+    // next to cells that are no hexahedra (their faces split by the same Kuhn diagonals); else tetrahedra.
+    let mut cells: Vec<Cell> = Vec::with_capacity(mesh.tets.len() / 6 + 1);
+    for (gi, g) in groups.iter().enumerate() {
+        let region = mesh.region[g.start];
+        let as_tets = |cells: &mut Vec<Cell>| for q in g.start..g.end { cells.push(Cell { nodes: mesh.tets[q].to_vec(), region }); };
+        let Some(corner) = g.corner else { as_tets(&mut cells); continue };
+        if g.hex { cells.push(Cell { nodes: HEX_BITS.iter().map(|&b| corner[b]).collect(), region }); continue; }
+        let mut done = false;
+        for a in 0..3 {
+            let (b, c) = ((a + 1) % 3, (a + 2) % 3);
+            let (ea, eb, ec) = (1usize << a, 1usize << b, 1usize << c);
+            let face_ok = |side: usize| -> bool {
+                let base = if side == 1 { ea } else { 0 };
+                let tri = |p: [usize; 3]| { let mut k = [corner[p[0]], corner[p[1]], corner[p[2]]]; k.sort_unstable(); outer.contains(&k) };
+                if tri([base, base | eb, base | eb | ec]) && tri([base, base | eb | ec, base | ec]) { return true; }
+                across.get(&face_key(&corner, a, side)).map(|list| list.iter().all(|&o| o == gi || !groups[o].hex)).unwrap_or(true)
+            };
+            if !(face_ok(0) && face_ok(1)) { continue; }
+            let mut wedges = Vec::new();
+            for tri in [[0, eb, eb | ec], [0, eb | ec, ec]] {
+                let mut w: Vec<u32> = tri.iter().map(|&q| corner[q]).chain(tri.iter().map(|&q| corner[q | ea])).collect();
+                let mut xw: Vec<V3> = w.iter().map(|&n| mesh.nodes[n as usize]).collect();
+                if !good(&xw) { w.swap(1, 2); w.swap(4, 5); xw = w.iter().map(|&n| mesh.nodes[n as usize]).collect(); }
+                if good(&xw) { wedges.push(w); }
+            }
+            if wedges.len() == 2 { for w in wedges { cells.push(Cell { nodes: w, region }); } done = true; break; }
+        }
+        if !done { as_tets(&mut cells); }
+    }
+    mesh.cells = cells;
+    // Boundary triangles that halve a quad face: the side that is no element edge is the diagonal.
+    let mut edges: std::collections::HashSet<(u32, u32)> = std::collections::HashSet::new();
+    for c in &mesh.cells {
+        let n = &c.nodes;
+        let pairs: &[(usize, usize)] = match n.len() {
+            8 => &[(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)],
+            6 => &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (0, 3), (1, 4), (2, 5)],
+            _ => &[(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)],
+        };
+        for &(a, b) in pairs { edges.insert((n[a].min(n[b]), n[a].max(n[b]))); }
+    }
+    let mut by_diag: HashMap<(u32, u32, u32, u32), Vec<u32>> = HashMap::new();
+    for (ti, t) in mesh.tris.iter().enumerate() {
+        let diag: Vec<(u32, u32)> = [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].iter().map(|&(a, b)| (a.min(b), a.max(b))).filter(|e| !edges.contains(e)).collect();
+        if diag.len() == 1 { by_diag.entry((diag[0].0, diag[0].1, mesh.tri_region[ti], mesh.tri_other[ti])).or_default().push(ti as u32); }
+    }
+    mesh.tri_pair = vec![NONE; mesh.tris.len()];
+    for list in by_diag.values() { if list.len() == 2 { mesh.tri_pair[list[0] as usize] = list[1]; mesh.tri_pair[list[1] as usize] = list[0]; } }
 }
 
 /// Gives the second body of each pair its own nodes along the interface.
@@ -431,16 +639,29 @@ fn pair_contact_nodes(mesh: &mut Mesh, pairs: &[(u32, u32)]) {
 /// Removes elements whose four corners all lie on the boundary and that have become flat
 /// (quality below 2 %). Returns whether any went.
 fn drop_slivers(mesh: &mut Mesh, air: u32) -> bool {
+    // Boundary: the bodies' surfaces and interfaces (not a hole in the air, which would let the removal
+    // spread round after round and eat the air, e.g. inside a coil's bore).
     let mut on_boundary = vec![false; mesh.nodes.len()];
-    for t in &mesh.tris { for &n in t { on_boundary[n as usize] = true; } }
+    for (ti, t) in mesh.tris.iter().enumerate() {
+        if air != NONE && mesh.tri_region[ti] == air && mesh.tri_other[ti] == NONE { continue; }
+        for &n in t { on_boundary[n as usize] = true; }
+    }
+    // Flat elements go. Inside an enclosure only those that cannot be integrated; the other flat body
+    // elements join the air: a hole there is an internal boundary the field equations see (a cut for
+    // magnetic flux).
+    let mut to_air = false;
     let keep: Vec<bool> = (0..mesh.tets.len()).map(|e| {
         let t = mesh.tets[e];
-        !(t.iter().all(|&n| on_boundary[n as usize]) && mesh.quality(e) < 0.02)
+        if !(t.iter().all(|&n| on_boundary[n as usize]) && mesh.quality(e) < 0.02) { return true; }
+        if air == NONE { return false; }
+        let p = |i: usize| mesh.nodes[t[i] as usize];
+        let l = (1..4).map(|i| norm(sub(p(i), p(0)))).fold(0.0, f64::max);
+        let ok = volume(p(0), p(1), p(2), p(3)) > 1e-9 * l * l * l;
+        if ok && mesh.region[e] != air { to_air = true; }
+        ok
     }).collect();
-    if keep.iter().all(|k| *k) { return false; }
-    // Flat elements go (even inside an enclosure: their volume is negligible, and a flat element cannot
-    // be integrated).
-    let _ = air;
+    if to_air { for e in 0..mesh.tets.len() { let t = mesh.tets[e]; if keep[e] && mesh.region[e] != air && t.iter().all(|&n| on_boundary[n as usize]) && mesh.quality(e) < 0.02 { mesh.region[e] = air; } } }
+    if keep.iter().all(|k| *k) { return to_air; }
     let mut tets = Vec::with_capacity(mesh.tets.len());
     let mut region = Vec::with_capacity(mesh.tets.len());
     for e in 0..mesh.tets.len() { if keep[e] { tets.push(mesh.tets[e]); region.push(mesh.region[e]); } }
@@ -719,19 +940,23 @@ fn node_tets(mesh: &Mesh) -> Vec<Vec<u32>> {
 
 /// Whether moving `node` to `p` keeps its elements valid. Elements whose four corners all lie on the
 /// boundary may flatten (they lie along the surface and are dropped afterwards, drop_slivers).
-fn valid_after(mesh: &Mesh, incident: &[u32], node: usize, p: V3, min_ratio: f64, orig: &[f64], on_boundary: &[bool]) -> bool {
+/// Whether moving `node` to `p` keeps its elements valid. Elements with every corner on a surface may
+/// turn slightly (they are dropped as slivers), except inside an enclosure (`strict`): there a dropped
+/// element leaves a hole in the air or a thin body, which the field equations see as a cut.
+fn valid_after(mesh: &Mesh, incident: &[u32], node: usize, p: V3, min_ratio: f64, orig: &[f64], on_boundary: &[bool], strict: bool, hex: bool) -> bool {
     for &e in incident {
         let t = mesh.tets[e as usize];
         let q: Vec<V3> = t.iter().map(|&i| if i as usize == node { p } else { mesh.nodes[i as usize] }).collect();
         let v = volume(q[0], q[1], q[2], q[3]);
         if v >= min_ratio * orig[e as usize] { continue; }
-        if t.iter().all(|&i| on_boundary[i as usize]) && v > -0.02 * orig[e as usize].abs() { continue; }
+        if !hex && t.iter().all(|&i| on_boundary[i as usize]) && v > if strict { 1e-3 * orig[e as usize].abs() } else { -0.02 * orig[e as usize].abs() } { continue; }
         return false;
     }
     true
 }
 
-fn snap(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], incident: &[Vec<u32>], air: u32) {
+/// `hex`: every element keeps a tenth of its volume (the hex method drops no slivers afterwards).
+fn snap(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], incident: &[Vec<u32>], air: u32, hex: bool) {
     let orig: Vec<f64> = (0..mesh.tets.len()).map(|e| mesh.tet_volume(e)).collect();
     let mut on_boundary = vec![false; mesh.nodes.len()];
     for t in &mesh.tris { for &n in t { on_boundary[n as usize] = true; } }
@@ -763,10 +988,10 @@ fn snap(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], incident: &[Vec<u32>
             if d.abs() < 1e-9 * hl || d.abs() > reach { continue; }
             let q = solid.project(p, hl * 1e-3);
             if norm(sub(q, p)) > reach { continue; }
-            let ratio = [0.15, 0.05, 0.01][pass];
+            let ratio: f64 = [0.15, 0.05, 0.01][pass];
             for f in [1.0, 0.75, 0.5, 0.25] {
                 let c = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f];
-                if valid_after(mesh, &incident[n], n, c, ratio, &orig, &on_boundary) { mesh.nodes[n] = c; break; }
+                if valid_after(mesh, &incident[n], n, c, if hex { ratio.max(0.1) } else { ratio }, &orig, &on_boundary, air != NONE, hex) { mesh.nodes[n] = c; break; }
             }
         }
     }
@@ -1003,7 +1228,7 @@ mod tests {
     fn solid(json: &str) -> Solid { Solid::new(&serde_json::from_str::<Node>(json).unwrap()).unwrap() }
 
     fn opts(size: f64) -> MeshOptions {
-        MeshOptions { size, order: 1, snap: true, smooth: 2, feature_angle: 35.0, enclosure: None, max_nodes: 2_000_000, split: vec![] }
+        MeshOptions { size, order: 1, snap: true, smooth: 2, feature_angle: 35.0, enclosure: None, max_nodes: 2_000_000, split: vec![], hex: false, inflation: None }
     }
 
     #[test]
@@ -1109,7 +1334,7 @@ mod debug_tests {
         crate::geom::grid_planes(&n, &mut planes);
         let b = BodyMesh { solid: &s, planes, size: None };
         let mut ctx = crate::Ctx::silent();
-        let o = MeshOptions { size: 0.8, order: 1, snap: true, smooth: 2, feature_angle: 35.0, enclosure: None, max_nodes: 2_000_000, split: vec![] };
+        let o = MeshOptions { size: 0.8, order: 1, snap: true, smooth: 2, feature_angle: 35.0, enclosure: None, max_nodes: 2_000_000, split: vec![], hex: false, inflation: None };
         let m = generate(&[b], &o, &mut ctx).unwrap();
         for f in &m.faces {
             let mut lo = [f64::INFINITY; 3]; let mut hi = [f64::NEG_INFINITY; 3];

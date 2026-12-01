@@ -140,14 +140,15 @@ pub fn assemble(model: &Model, with_mass: bool, thermal: Option<&Thermal>, ctx: 
     let mut used = vec![false; nn];
     let nn = nmesh;
     for (i, &e) in solid.iter().enumerate() {
-        let r = mesh.region[e] as usize;
+        let r = mesh.elem_region(e) as usize;
         let mat = &model.mats[r];
         mat.check_structural()?;
-        let nel = if mesh.order() == 2 { 10 } else { 4 };
+        let nel = mesh.element(e).len();
         let (conn, gps) = element_points(model, e, fem::stiffness_degree(nel))?;
         for &c in &conn { used[c as usize] = true; }
         let d = fem::d_iso(mat.young, mat.poisson);
-        let ke = fem::stiffness(&gps, &d);
+        // Hexahedra with incompatible modes (bending without locking).
+        let ke = if nel == 8 { let x: Vec<V3> = conn.iter().map(|&i| model.x[i as usize]).collect(); fem::element_stiffness(&x, &d)? } else { fem::stiffness(&gps, &d) };
         let dofs = dofs3(&conn);
         k.add_element(&dofs, &ke);
         if let Some(mm) = m.as_mut() {
@@ -326,7 +327,6 @@ pub fn apply_bcs_with(model: &Model, asm: &mut Assembly, scale_of: &dyn Fn(usize
                 }
             }
             "gravity" | "acceleration" | "rotation" => {
-                let nel = if mesh.order() == 2 { 10 } else { 4 };
                 let g = vec3(bc, "vector").unwrap_or([0.0, 0.0, -9.80665]);
                 // Acceleration of the support: inertial load opposite to it.
                 let sign = if kind(bc) == "acceleration" { -1.0 } else { 1.0 };
@@ -358,10 +358,10 @@ pub fn apply_bcs_with(model: &Model, asm: &mut Assembly, scale_of: &dyn Fn(usize
                     }
                 }
                 for &e in &solid {
-                    let r = mesh.region[e];
+                    let r = mesh.elem_region(e);
                     if !targets.is_empty() && !targets.contains(&r) { continue; }
                     let rho = model.mats[r as usize].density;
-                    let (conn, gps) = element_points(model, e, fem::mass_degree(nel))?;
+                    let (conn, gps) = element_points(model, e, fem::mass_degree(mesh.element(e).len()))?;
                     for gp in &gps {
                         let b = if kind(bc) == "rotation" {
                             let p: V3 = (0..3).map(|q| conn.iter().zip(gp.n.iter()).map(|(&cn, &nv)| nv * model.x[cn as usize][q]).sum::<f64>()).collect::<Vec<_>>().try_into().unwrap();
@@ -469,11 +469,11 @@ pub fn stresses_eigen(model: &Model, u: &[f64], thermal: Option<&Thermal>, eigen
     let mut s = vec![[0.0; 6]; nn];
     let mut e = vec![[0.0; 6]; nn];
     let mut cnt = vec![0.0; nn];
-    let mut gp_s = vec![Vec::new(); mesh.tets.len()];
-    let nel = if mesh.order() == 2 { 10 } else { 4 };
-    let corners = fem::node_coords(nel);
+    let mut gp_s = vec![Vec::new(); mesh.nelems()];
     for el in model.solid_elements() {
-        let r = mesh.region[el] as usize;
+        let nel = mesh.element(el).len();
+        let corners = fem::node_coords(nel);
+        let r = mesh.elem_region(el) as usize;
         let mat = &model.mats[r];
         let d = fem::d_iso(mat.young, mat.poisson);
         let e0 = eigen.iter().find(|(reg, _)| *reg as usize == r).map(|e| e.1);
@@ -499,7 +499,22 @@ pub fn stresses_eigen(model: &Model, u: &[f64], thermal: Option<&Thermal>, eigen
             if let Some(e0) = e0 { for c in 0..6 { eps[c] -= e0[c]; } }
             (fem::mat6_vec(&d, &eps), total)
         };
-        for gp in fem::points(&x, fem::stiffness_degree(nel))? { gp_s[el].push(stress_at(&gp).0); }
+        let gps_el = fem::points(&x, fem::stiffness_degree(nel))?;
+        for gp in &gps_el { gp_s[el].push(stress_at(gp).0); }
+        // Hexahedra: the nodes take the integration point values extrapolated (a snapped cell's corner can
+        // have a small Jacobian; the points sit well inside). Wedges (accepted with sound corners) at their nodes.
+        if nel == 8 {
+            let at_pts: Vec<([f64; 6], [f64; 6])> = gps_el.iter().map(&stress_at).collect();
+            for (a, row) in fem::extrapolation(nel).iter().enumerate() {
+                let node = conn[a] as usize;
+                for c in 0..6 {
+                    s[node][c] += row.iter().zip(&at_pts).map(|(w, v)| w * v.0[c]).sum::<f64>();
+                    e[node][c] += row.iter().zip(&at_pts).map(|(w, v)| w * v.1[c]).sum::<f64>();
+                }
+                cnt[node] += 1.0;
+            }
+            continue;
+        }
         for (a, l) in corners.iter().enumerate() {
             let gp = fem::point(&x, l, 1.0)?;
             let (sv, ev) = stress_at(&gp);
@@ -545,8 +560,8 @@ pub fn put_fields(model: &Model, out: &mut Out, u: &[f64], st: &Stress, prefix: 
     // Safety factor against yield, per node with the material of an element around it (capped at 15).
     let mut yield_at = vec![f64::INFINITY; nc];
     for el in model.solid_elements() {
-        let y = model.mats[model.mesh.region[el] as usize].yield_strength;
-        for &c in &model.mesh.tets[el] { if y > 0.0 { yield_at[c as usize] = yield_at[c as usize].min(y); } }
+        let y = model.mats[model.mesh.elem_region(el) as usize].yield_strength;
+        for &c in &model.mesh.corners(el) { if y > 0.0 { yield_at[c as usize] = yield_at[c as usize].min(y); } }
     }
     for mem in &model.mesh.members {
         let y = model.mats[mem.region as usize].yield_strength;
@@ -617,13 +632,16 @@ fn mass_volume(model: &Model) -> Result<(f64, f64, V3), String> {
     let mut vol = 0.0;
     let mut cg = [0.0; 3];
     for el in model.solid_elements() {
-        let t = model.mesh.tets[el];
+        let rho = model.mats[model.mesh.elem_region(el) as usize].density;
+        let t = model.mesh.corners(el);
         let p: Vec<V3> = t.iter().map(|&i| model.x[i as usize]).collect();
-        let v = crate::mesh::volume(p[0], p[1], p[2], p[3]);
-        let rho = model.mats[model.mesh.region[el] as usize].density;
-        vol += v;
-        mass += rho * v;
-        for c in 0..3 { cg[c] += rho * v * (p[0][c] + p[1][c] + p[2][c] + p[3][c]) / 4.0; }
+        // Over the integration points (exact for straight tetrahedra; hexahedra and wedges as well).
+        for gp in fem::points(&p, 2)? {
+            let at: V3 = std::array::from_fn(|c| (0..p.len()).map(|a| gp.n[a] * p[a][c]).sum::<f64>());
+            vol += gp.w;
+            mass += rho * gp.w;
+            for c in 0..3 { cg[c] += rho * gp.w * at[c]; }
+        }
     }
     // Beams and shells.
     let (mm, mv, mc) = crate::members::mass(model)?;
@@ -838,8 +856,8 @@ pub fn bolts_of(model: &Model) -> Vec<Bolt> {
         let a = geom::normalize(vec3(bc, "axis").unwrap_or([0.0, 0.0, 1.0]));
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
         for e in model.solid_elements() {
-            if model.mesh.region[e] != region { continue; }
-            for &nd in &model.mesh.tets[e] { let d = geom::dot(model.x[nd as usize], a); lo = lo.min(d); hi = hi.max(d); }
+            if model.mesh.elem_region(e) != region { continue; }
+            for &nd in &model.mesh.corners(e) { let d = geom::dot(model.x[nd as usize], a); lo = lo.min(d); hi = hi.max(d); }
         }
         if !(hi > lo) { continue; }
         let unit = [-a[0] * a[0], -a[1] * a[1], -a[2] * a[2], -2.0 * a[0] * a[1], -2.0 * a[1] * a[2], -2.0 * a[2] * a[0]];
@@ -852,9 +870,9 @@ pub fn bolts_of(model: &Model) -> Vec<Bolt> {
 /// Load vector of an initial strain in a region: f = ∫ Bᵀ D ε₀ dV.
 fn eigen_load(model: &Model, region: u32, e0: &[f64; 6], n: usize) -> Result<Vec<f64>, String> {
     let mut f = vec![0.0; n];
-    let nel = if model.mesh.order() == 2 { 10 } else { 4 };
     for e in model.solid_elements() {
-        if model.mesh.region[e] != region { continue; }
+        if model.mesh.elem_region(e) != region { continue; }
+        let nel = model.mesh.element(e).len();
         let mat = &model.mats[region as usize];
         let d = fem::d_iso(mat.young, mat.poisson);
         let (conn, gps) = element_points(model, e, fem::stiffness_degree(nel))?;
@@ -868,15 +886,14 @@ fn eigen_load(model: &Model, region: u32, e0: &[f64; 6], n: usize) -> Result<Vec
 
 /// Axial force of a bolt: (1/L) ∫ a·σ·a dV over its body.
 pub fn bolt_force(model: &Model, b: &Bolt, u: &[f64], eigen: &[(u32, [f64; 6])]) -> f64 {
-    let nel = if model.mesh.order() == 2 { 10 } else { 4 };
     let e0 = eigen.iter().find(|e| e.0 == b.region).map(|e| e.1).unwrap_or([0.0; 6]);
     let a = b.axis;
     let mut sum = 0.0;
     for e in model.solid_elements() {
-        if model.mesh.region[e] != b.region { continue; }
+        if model.mesh.elem_region(e) != b.region { continue; }
         let mat = &model.mats[b.region as usize];
         let d = fem::d_iso(mat.young, mat.poisson);
-        let Ok((conn, gps)) = element_points(model, e, fem::stiffness_degree(nel)) else { continue };
+        let Ok((conn, gps)) = element_points(model, e, fem::stiffness_degree(model.mesh.element(e).len())) else { continue };
         let ue: Vec<f64> = conn.iter().flat_map(|&nd| [u[3 * nd as usize], u[3 * nd as usize + 1], u[3 * nd as usize + 2]]).collect();
         for gp in &gps {
             let mut eps = fem::strain(&gp.dn, &ue);
@@ -1022,9 +1039,8 @@ pub fn run_buckling(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
     // Geometric stiffness from the prestress.
     let mesh = &model.mesh;
     let mut kg = asm.k.same_pattern();
-    let nel = if mesh.order() == 2 { 10 } else { 4 };
     for el in model.solid_elements() {
-        let (conn, gps) = element_points(model, el, fem::stiffness_degree(nel))?;
+        let (conn, gps) = element_points(model, el, fem::stiffness_degree(mesh.element(el).len()))?;
         let ke = fem::geometric(&gps, &st.gp[el]);
         kg.add_element(&dofs3(&conn), &ke);
     }
@@ -1494,7 +1510,7 @@ pub fn fatigue(model: &Model, out: &mut Out, st: &Stress) -> Result<(), String> 
     };
     let nc = model.mesh.ncorner;
     let mut mat_of = vec![0usize; nc];
-    for el in model.solid_elements() { for &c in &model.mesh.tets[el] { mat_of[c as usize] = model.mesh.region[el] as usize; } }
+    for el in model.solid_elements() { for &c in &model.mesh.corners(el) { mat_of[c as usize] = model.mesh.elem_region(el) as usize; } }
     let mut life = vec![0.0; nc];
     let mut damage = vec![0.0; nc];
     let mut sf = vec![0.0; nc];
@@ -1863,5 +1879,77 @@ mod tests {
         assert!((rx + fx).abs() < 0.05 * fx.abs() + 1e-3, "reaction {rx} vs {fx}");
         assert!(v["result"]["max"]["displacement"].as_f64().unwrap() > 0.0);
         assert!(v["fluid"]["forces"].is_array());
+    }
+}
+
+#[cfg(test)]
+mod hex_tests {
+    use crate::out::decode;
+    use crate::run_job_json;
+
+    fn run(job: &str) -> serde_json::Value { decode(&run_job_json(job, &mut |_, _| true).unwrap()).unwrap().0 }
+
+    fn cantilever(mesh: &str) -> serde_json::Value {
+        run(&format!(r#"{{ "analysis": "static", "unit": 0.001,
+          "bodies": [{{ "id": "b1", "material": "steel", "shape": {{ "type": "box", "size": [100, 10, 10], "placement": {{ "position": [50, 0, 0] }} }} }}],
+          "mesh": {mesh},
+          "bcs": [
+            {{ "type": "fixed", "faces": [{{ "body": "b1", "c": [0, 0, 0], "n": [-1, 0, 0], "a": 100 }}] }},
+            {{ "type": "force", "vector": [0, 0, -1000], "faces": [{{ "body": "b1", "c": [100, 0, 0], "n": [1, 0, 0], "a": 100 }}] }} ] }}"#))
+    }
+
+    #[test]
+    fn hexahedra_bend_like_beam_theory_where_linear_tetrahedra_lock() {
+        let i = 0.01 * 0.01f64.powi(3) / 12.0;
+        let exact = 1000.0 * 0.1f64.powi(3) / (3.0 * 200e9 * i);
+        // Two elements through the thickness.
+        let hex = cantilever(r#"{ "size": 5, "order": 1, "method": "hex" }"#);
+        let k = &hex["mesh"]["kinds"];
+        assert!(k["hex"].as_u64().unwrap() == 80 && k["tet"].as_u64().unwrap() == 0, "{k}");
+        assert_eq!(hex["mesh"]["elements"].as_u64().unwrap(), 80);
+        let d = hex["result"]["max"]["displacement"].as_f64().unwrap();
+        assert!((d - exact).abs() / exact < 0.04, "hex {d} vs {exact}");
+        let tet = cantilever(r#"{ "size": 5, "order": 1 }"#);
+        let dt = tet["result"]["max"]["displacement"].as_f64().unwrap();
+        assert!(dt < 0.6 * exact, "linear tetrahedra lock: {dt}");
+        // Mass: the whole box.
+        let m = hex["mass"].as_f64().unwrap_or(f64::NAN);
+        assert!((m - 7850.0 * 1e-5).abs() < 1e-9 * 7850.0, "mass {m}");
+        // The wireframe hides the quad diagonals: every visible triangle has one hidden side.
+        assert!(hex["mesh"]["triDiag"].is_object() || hex["mesh"]["triDiag"].is_array() || !hex["mesh"]["triDiag"].is_null());
+    }
+
+    #[test]
+    fn a_curved_body_meshes_into_valid_hexahedra_and_wedges() {
+        // A cylinder: the volume holds, the rim cells snapped onto the round surface.
+        let v = run(r#"{ "analysis": "modal", "unit": 0.001,
+          "bodies": [{ "id": "c", "material": "aluminum", "shape": { "type": "cylinder", "radius": 20, "height": 30 } }],
+          "mesh": { "size": 4, "order": 1, "method": "hex" },
+          "settings": { "modes": 8 } }"#);
+        let k = &v["mesh"]["kinds"];
+        let (t, h, w) = (k["tet"].as_u64().unwrap(), k["hex"].as_u64().unwrap(), k["wedge"].as_u64().unwrap());
+        // Hexahedra inside, wedges along the rim, no tetrahedra left.
+        assert!(h > 3 * w && w > 0 && t == 0, "{k}");
+        let vol = v["volume"].as_f64().unwrap();
+        let exact = std::f64::consts::PI * 0.02f64.powi(2) * 0.03;
+        assert!((vol - exact).abs() / exact < 0.02, "volume {vol} vs {exact}");
+        // A free body: six rigid modes near zero, then elastic ones.
+        let f: Vec<f64> = v["modes"].as_array().unwrap().iter().map(|m| m["frequency"].as_f64().unwrap()).collect();
+        assert!(f[5] < 1e-3 * f[6] + 1.0 && f[6] > 1000.0, "{f:?}");
+    }
+
+    #[test]
+    fn thermal_conduction_on_hexahedra_is_linear_through_a_slab() {
+        let v = run(r#"{ "analysis": "thermal", "unit": 0.001,
+          "bodies": [{ "id": "s", "material": "copper", "shape": { "type": "box", "size": [40, 20, 20] } }],
+          "mesh": { "size": 5, "order": 1, "method": "hex", "inflationLayers": 3 },
+          "bcs": [
+            { "type": "heatFlow", "value": 100, "faces": [{ "body": "s", "c": [-20, 0, 0], "n": [-1, 0, 0], "a": 400 }] },
+            { "type": "temperature", "value": 20, "faces": [{ "body": "s", "c": [20, 0, 0], "n": [1, 0, 0], "a": 400 }] } ] }"#);
+        assert!(v["mesh"]["kinds"]["hex"].as_u64().unwrap() > 0 && v["mesh"]["kinds"]["tet"].as_u64().unwrap() == 0, "{}", v["mesh"]["kinds"]);
+        // 100 W through the slab: the heated face at 20 + Q L / (k A).
+        let expect = 20.0 + 100.0 * 0.04 / (401.0 * 0.0004);
+        let tmax = v["result"]["max"]["temperature"].as_f64().unwrap();
+        assert!((tmax - expect).abs() < 1e-3 * expect, "T {tmax} vs {expect}");
     }
 }

@@ -76,6 +76,8 @@ pub struct Material {
     pub yt: f64,
     pub yc: f64,
     pub s12: f64,
+    /// A B-H curve, [H A/m, B T] points (nonlinear magnetostatics); empty: the constant permeability.
+    pub bh: Vec<[f64; 2]>,
 }
 
 impl Material {
@@ -100,6 +102,13 @@ pub struct MeshSpec {
     pub smooth: Option<u32>,
     pub feature_angle: Option<f64>,
     pub max_nodes: Option<usize>,
+    /// "hex": hexahedra (and wedges) for the analyses that take them; otherwise tetrahedra.
+    pub method: Option<String>,
+    /// Inflation layers along the body faces (0: none), the first layer's thickness (model units; 0: a
+    /// fifth of the element size) and the growth rate.
+    pub inflation_layers: Option<usize>,
+    pub inflation_first: Option<f64>,
+    pub inflation_growth: Option<f64>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -190,7 +199,8 @@ impl Model {
         let h = if job.mesh.size > 0.0 { job.mesh.size } else { size / 25.0 };
         let enclosure = if job.enclosure.enabled || needs_air(&job.analysis) {
             let p = job.enclosure.padding;
-            let pad = |i: usize| if p[i] > 0.0 { p[i] } else { 0.5 * size };
+            // Negative: flush with the bodies on that side (a symmetry or slab wall); zero: automatic.
+            let pad = |i: usize| if p[i] > 0.0 { p[i] } else if p[i] < 0.0 { 0.0 } else { 0.5 * size };
             Some(([lo[0] - pad(0), lo[1] - pad(2), lo[2] - pad(4)], [hi[0] + pad(1), hi[1] + pad(3), hi[2] + pad(5)]))
         } else { None };
         // Beams and shells are meshed as members; the solids by the solid mesher (its regions are then
@@ -210,15 +220,19 @@ impl Model {
             if a == b { return None; }
             Some((i, a, b))
         }).collect();
+        let hex = job.mesh.method.as_deref() == Some("hex") && hex_capable(&job.analysis);
         let opt = MeshOptions {
             size: h,
-            order: if job.mesh.order == 2 { 2 } else { 1 },
+            // Hexahedra are linear (with incompatible modes); only some analyses take them.
+            order: if job.mesh.order == 2 && !hex { 2 } else { 1 },
             snap: job.mesh.snap.unwrap_or(true),
             smooth: job.mesh.smooth.unwrap_or(2),
             feature_angle: job.mesh.feature_angle.unwrap_or(35.0),
             enclosure,
             max_nodes: job.mesh.max_nodes.unwrap_or(600_000),
             split: split.iter().map(|s| (s.1, s.2)).collect(),
+            hex,
+            inflation: job.mesh.inflation_layers.filter(|n| *n > 0).map(|n| (n.min(20), job.mesh.inflation_first.filter(|v| *v > 0.0).unwrap_or(h / 5.0), job.mesh.inflation_growth.filter(|v| *v >= 1.0).unwrap_or(1.2))),
         };
         let mut mesh = if bm.is_empty() { Mesh::empty(h) } else { mesh::generate(&bm, &opt, ctx)? };
         // Solid mesher regions (solids, then the air) → job bodies (the air after all bodies).
@@ -226,6 +240,7 @@ impl Model {
         let to_body = |r: u32| -> u32 { if r == NONE { NONE } else if r < nsolid { solid_ids[r as usize] as u32 } else { bodies.len() as u32 } };
         for r in mesh.region.iter_mut() { *r = to_body(*r); }
         for r in mesh.tri_region.iter_mut() { *r = to_body(*r); }
+        for c in mesh.cells.iter_mut() { c.region = to_body(c.region); }
         for r in mesh.tri_other.iter_mut() { *r = to_body(*r); }
         for f in mesh.faces.iter_mut() { f.region = to_body(f.region); f.other = to_body(f.other); }
         mesh.nbodies = bodies.len();
@@ -301,6 +316,20 @@ impl Model {
         let mut acc: HashMap<u32, (f64, V3)> = HashMap::new();
         let quad = self.mesh.order() == 2;
         for &f in faces {
+            // A hex mesh's quad faces: a quarter of the (bilinear) area at each corner.
+            if !self.mesh.tri_pair.is_empty() {
+                for poly in self.mesh.face_polys(&self.mesh.faces[f].tris) {
+                    let x: Vec<V3> = poly.iter().map(|&q| self.x[q as usize]).collect();
+                    let pts = crate::fem::face_points(&x);
+                    let nrm = if x.len() == 4 { geom::cross(geom::sub(x[2], x[0]), geom::sub(x[3], x[1])) } else { geom::cross(geom::sub(x[1], x[0]), geom::sub(x[2], x[0])) };
+                    let n = geom::normalize(nrm);
+                    for (a, &node) in poly.iter().enumerate() {
+                        let w: f64 = pts.iter().map(|(wt, nv)| wt * nv[a]).sum();
+                        let e = acc.entry(node).or_insert((0.0, [0.0; 3])); e.0 += w; for k in 0..3 { e.1[k] += n[k] * w; }
+                    }
+                }
+                continue;
+            }
             for &ti in &self.mesh.faces[f].tris {
                 let t = self.mesh.tris[ti as usize];
                 let (a, b, c) = (self.x[t[0] as usize], self.x[t[1] as usize], self.x[t[2] as usize]);
@@ -341,10 +370,10 @@ impl Model {
     }
 
     /// Element connectivity, region and its material.
-    pub fn elem(&self, e: usize) -> (Vec<u32>, u32) { (self.mesh.element(e), self.mesh.region[e]) }
+    pub fn elem(&self, e: usize) -> (Vec<u32>, u32) { (self.mesh.element(e), self.mesh.elem_region(e)) }
 
     /// Elements of solid bodies (not the air).
-    pub fn solid_elements(&self) -> Vec<usize> { (0..self.mesh.tets.len()).filter(|&e| self.is_body(self.mesh.region[e])).collect() }
+    pub fn solid_elements(&self) -> Vec<usize> { (0..self.mesh.nelems()).filter(|&e| self.is_body(self.mesh.elem_region(e))).collect() }
 
     pub fn setting_f(&self, key: &str, default: f64) -> f64 { self.job.settings.get(key).and_then(|v| v.as_f64()).unwrap_or(default) }
     pub fn setting_u(&self, key: &str, default: usize) -> usize { self.job.settings.get(key).and_then(|v| v.as_u64()).map(|v| v as usize).unwrap_or(default) }
@@ -368,8 +397,14 @@ impl Model {
     }
 }
 
+/// Analyses that assemble hexahedra and wedges (the structural and thermal ones); the others keep the
+/// tetrahedra a hex mesh is also made of.
+pub fn hex_capable(analysis: &str) -> bool {
+    matches!(analysis, "mesh" | "static" | "modal" | "buckling" | "harmonic" | "transient" | "spectrum" | "random" | "thermal" | "thermalTransient" | "thermalStress")
+}
+
 pub fn needs_air(analysis: &str) -> bool {
-    matches!(analysis, "electrostatic" | "magnetostatic")
+    matches!(analysis, "electrostatic" | "magnetostatic" | "magneticHarmonic" | "magneticTransient")
 }
 
 /// Reads a number from a JSON value.

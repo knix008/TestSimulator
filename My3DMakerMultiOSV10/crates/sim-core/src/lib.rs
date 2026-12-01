@@ -2,6 +2,7 @@
 //! `run_job_json` natively, the web build through WebAssembly (crates/sim-wasm); both return the
 //! same binary container (out.rs).
 pub mod cfd;
+pub mod compressible;
 pub mod dense;
 pub mod doe;
 pub mod eigen;
@@ -94,6 +95,7 @@ pub fn run_job_json(json: &str, progress: &mut dyn FnMut(f64, &str) -> bool) -> 
         "rigid" => ctx.sub(0.15, 1.0, |c| rigid::run_rigid(&model, &mut out, c))?,
         "topology" => ctx.sub(0.15, 1.0, |c| topo::run_topology(&model, &mut out, c))?,
         "fluid" => ctx.sub(0.15, 1.0, |c| cfd::run_fluid(&model, &mut out, c))?,
+        "compressible" => ctx.sub(0.15, 1.0, |c| compressible::run_compressible(&model, &mut out, c))?,
         "fsi" => ctx.sub(0.15, 1.0, |c| structural::run_fsi(&model, &mut out, c))?,
         "thermal" => { ctx.sub(0.15, 1.0, |c| fields::run_thermal(&model, &mut out, c))?; }
         "thermalTransient" => ctx.sub(0.15, 1.0, |c| fields::run_thermal_transient(&model, &mut out, c))?,
@@ -107,6 +109,8 @@ pub fn run_job_json(json: &str, progress: &mut dyn FnMut(f64, &str) -> bool) -> 
         "electrostatic" => ctx.sub(0.15, 1.0, |c| fields::run_electrostatic(&model, &mut out, c))?,
         "conduction" => ctx.sub(0.15, 1.0, |c| fields::run_conduction(&model, &mut out, c))?,
         "magnetostatic" => ctx.sub(0.15, 1.0, |c| magnetic::run_magnetostatic(&model, &mut out, c))?,
+        "magneticHarmonic" => ctx.sub(0.15, 1.0, |c| magnetic::run_magnetic_harmonic(&model, &mut out, c))?,
+        "magneticTransient" => ctx.sub(0.15, 1.0, |c| magnetic::run_magnetic_transient(&model, &mut out, c))?,
         "acousticModal" => ctx.sub(0.15, 1.0, |c| fields::run_acoustic_modal(&model, &mut out, c))?,
         "acousticHarmonic" => ctx.sub(0.15, 1.0, |c| fields::run_acoustic_harmonic(&model, &mut out, c))?,
         other => return Err(format!("job.unknownAnalysis:{other}")),

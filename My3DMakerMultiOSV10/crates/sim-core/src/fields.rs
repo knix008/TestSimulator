@@ -26,20 +26,18 @@ pub struct Scalar {
     pub elems: Vec<usize>,
 }
 
-fn nel(model: &Model) -> usize { if model.mesh.order() == 2 { 10 } else { 4 } }
-
 pub fn scalar_system(model: &Model, coef: &dyn Fn(u32) -> Option<(f64, f64)>, ctx: &mut Ctx) -> Result<Scalar, String> {
     let mesh = &model.mesh;
     let nn = mesh.nnodes();
-    let elems: Vec<usize> = (0..mesh.tets.len()).filter(|&e| coef(mesh.region[e]).is_some()).collect();
+    let elems: Vec<usize> = (0..mesh.nelems()).filter(|&e| coef(mesh.elem_region(e)).is_some()).collect();
     if elems.is_empty() { return Err("model.noElements".into()); }
     let mut k = Csr::pattern(nn, 1, &mut elems.iter().map(|&e| mesh.element(e)));
     let mut c = k.same_pattern();
     let mut used = vec![false; nn];
-    let n = nel(model);
     for (i, &e) in elems.iter().enumerate() {
-        let (kc, cc) = coef(mesh.region[e]).unwrap();
+        let (kc, cc) = coef(mesh.elem_region(e)).unwrap();
         let conn = mesh.element(e);
+        let n = conn.len();
         let x: Vec<V3> = conn.iter().map(|&q| model.x[q as usize]).collect();
         let dofs: Vec<usize> = conn.iter().map(|&q| q as usize).collect();
         for &d in &dofs { used[d] = true; }
@@ -61,6 +59,15 @@ fn face_tris(model: &Model, faces: &[usize]) -> Vec<(Vec<usize>, Vec<V3>)> {
     let mesh = &model.mesh;
     let mut out = Vec::new();
     for &f in faces {
+        // A hex mesh: its quad faces whole (bilinear), not as two triangles.
+        if !mesh.tri_pair.is_empty() {
+            for poly in mesh.face_polys(&mesh.faces[f].tris) {
+                let nodes: Vec<usize> = poly.iter().map(|&q| q as usize).collect();
+                let x = nodes.iter().map(|&q| model.x[q]).collect();
+                out.push((nodes, x));
+            }
+            continue;
+        }
         for &ti in &mesh.faces[f].tris {
             let t = mesh.tris[ti as usize];
             let mut nodes: Vec<usize> = t.iter().map(|&q| q as usize).collect();
@@ -77,7 +84,7 @@ fn robin(model: &Model, sys: &mut Scalar, faces: &[usize], h: f64, g: f64) {
     for (nodes, x) in face_tris(model, faces) {
         let m = nodes.len();
         let mut ke = vec![0.0; m * m];
-        for (w, nv) in fem::tri_points(&x) {
+        for (w, nv) in fem::face_points(&x) {
             for a in 0..m {
                 sys.f[nodes[a]] += w * g * nv[a];
                 for b in 0..m { ke[a * m + b] += w * h * nv[a] * nv[b]; }
@@ -99,10 +106,10 @@ fn fix_bodies(model: &Model, sys: &mut Scalar, bodies: &[u32], v: f64) {
 
 /// ∫ s N over the elements of the given regions (volume source s, per m³).
 fn volume_source(model: &Model, sys: &mut Scalar, regions: &[u32], s: &dyn Fn(usize) -> f64) -> Result<(), String> {
-    let n = nel(model);
     for &e in &sys.elems.clone() {
-        if !regions.contains(&model.mesh.region[e]) { continue; }
+        if !regions.contains(&model.mesh.elem_region(e)) { continue; }
         let conn = model.mesh.element(e);
+        let n = conn.len();
         let x: Vec<V3> = conn.iter().map(|&q| model.x[q as usize]).collect();
         let val = s(e);
         for gp in fem::points(&x, fem::mass_degree(n))? {
@@ -113,9 +120,9 @@ fn volume_source(model: &Model, sys: &mut Scalar, regions: &[u32], s: &dyn Fn(us
 }
 
 fn region_volume(model: &Model, r: u32) -> f64 {
-    (0..model.mesh.tets.len()).filter(|&e| model.mesh.region[e] == r).map(|e| {
-        let t = model.mesh.tets[e];
-        crate::mesh::volume(model.x[t[0] as usize], model.x[t[1] as usize], model.x[t[2] as usize], model.x[t[3] as usize])
+    (0..model.mesh.nelems()).filter(|&e| model.mesh.elem_region(e) == r).map(|e| {
+        let x: Vec<V3> = model.mesh.corners(e).iter().map(|&q| model.x[q as usize]).collect();
+        fem::points(&x, 2).map(|g| g.iter().map(|p| p.w).sum::<f64>()).unwrap_or(0.0)
     }).sum()
 }
 
@@ -138,12 +145,11 @@ pub fn gradient(model: &Model, elems: &[usize], u: &[f64], scale: &dyn Fn(u32) -
     let nn = mesh.nnodes();
     let mut g = vec![[0.0; 3]; nn];
     let mut cnt = vec![0.0; nn];
-    let n = nel(model);
-    let corners = fem::node_coords(n);
     for &e in elems {
         let conn = mesh.element(e);
+        let corners = fem::node_coords(conn.len());
         let x: Vec<V3> = conn.iter().map(|&q| model.x[q as usize]).collect();
-        let s = scale(mesh.region[e]);
+        let s = scale(mesh.elem_region(e));
         for (a, l) in corners.iter().enumerate() {
             let gp = fem::point(&x, l, 1.0)?;
             let mut v = [0.0; 3];
@@ -242,11 +248,11 @@ fn heat_balance(model: &Model, t: &[f64]) -> Value {
         let q = match kind(bc) {
             "convection" => {
                 let (h, ta) = (num(bc, "h", 10.0), num(bc, "ambient", 22.0));
-                face_tris(model, &faces).iter().map(|(nodes, x)| fem::tri_points(x).iter().map(|(w, nv)| { let tt: f64 = nodes.iter().zip(nv.iter()).map(|(&n, &v)| v * t[n]).sum(); w * h * (tt - ta) }).sum::<f64>()).sum::<f64>()
+                face_tris(model, &faces).iter().map(|(nodes, x)| fem::face_points(x).iter().map(|(w, nv)| { let tt: f64 = nodes.iter().zip(nv.iter()).map(|(&n, &v)| v * t[n]).sum(); w * h * (tt - ta) }).sum::<f64>()).sum::<f64>()
             }
             "radiation" => {
                 let (e, ta) = (num(bc, "emissivity", 0.8), num(bc, "ambient", 22.0) + KELVIN);
-                face_tris(model, &faces).iter().map(|(nodes, x)| fem::tri_points(x).iter().map(|(w, nv)| { let tt: f64 = nodes.iter().zip(nv.iter()).map(|(&n, &v)| v * t[n]).sum::<f64>() + KELVIN; w * e * SIGMA_SB * (tt.powi(4) - ta.powi(4)) }).sum::<f64>()).sum::<f64>()
+                face_tris(model, &faces).iter().map(|(nodes, x)| fem::face_points(x).iter().map(|(w, nv)| { let tt: f64 = nodes.iter().zip(nv.iter()).map(|(&n, &v)| v * t[n]).sum::<f64>() + KELVIN; w * e * SIGMA_SB * (tt.powi(4) - ta.powi(4)) }).sum::<f64>()).sum::<f64>()
             }
             _ => continue,
         };
@@ -393,7 +399,7 @@ pub fn run_electrostatic(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<
     for &el in &sys.elems {
         let conn = model.mesh.element(el);
         let x: Vec<V3> = conn.iter().map(|&q| model.x[q as usize]).collect();
-        let eps = coef(model.mesh.region[el]).unwrap().0;
+        let eps = coef(model.mesh.elem_region(el)).unwrap().0;
         for gp in fem::points(&x, fem::stiffness_degree(conn.len()))? {
             let mut g = [0.0; 3];
             for (b, &q) in conn.iter().enumerate() { for k in 0..3 { g[k] += gp.dn[b][k] * v[q as usize]; } }
@@ -434,12 +440,12 @@ pub fn run_conduction(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(),
     let v = ctx.sub(0.0, 0.4, |c| solve_scalar(model, &sys, None, &sys.f.clone(), c, 0.3, 0.9))?;
     let j = gradient(model, &sys.elems, &v, &|r| -sigma(r).map(|s| s.0).unwrap_or(0.0))?;
     // Joule heat per element (W/m³) at its centre, and the total power.
-    let mut joule = vec![0.0; model.mesh.tets.len()];
+    let mut joule = vec![0.0; model.mesh.nelems()];
     let mut power = 0.0;
     for &el in &sys.elems {
         let conn = model.mesh.element(el);
         let x: Vec<V3> = conn.iter().map(|&q| model.x[q as usize]).collect();
-        let s = sigma(model.mesh.region[el]).unwrap().0;
+        let s = sigma(model.mesh.elem_region(el)).unwrap().0;
         let mut q = 0.0;
         let mut vol = 0.0;
         for gp in fem::points(&x, fem::stiffness_degree(conn.len()))? {
@@ -464,7 +470,7 @@ pub fn run_conduction(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(),
     // Joule heat at the nodes (average of the elements around).
     let mut qn = vec![0.0; model.mesh.nnodes()];
     let mut cnt = vec![0.0; model.mesh.nnodes()];
-    for &el in &sys.elems { for &n in &model.mesh.tets[el] { qn[n as usize] += joule[el]; cnt[n as usize] += 1.0; } }
+    for &el in &sys.elems { for &n in &model.mesh.corners(el) { qn[n as usize] += joule[el]; cnt[n as usize] += 1.0; } }
     for i in 0..qn.len() { if cnt[i] > 0.0 { qn[i] /= cnt[i]; } }
     let (vmin, vmax) = minmax(&v, &sys.used);
     let vf = corner_f32(model, out, &v);

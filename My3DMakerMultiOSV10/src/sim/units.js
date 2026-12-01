@@ -43,6 +43,7 @@ export const KINDS = {
   resistance: K([1e3, 'mΩ'], [1, 'Ω']),
   capacitance: K([1e12, 'pF'], [1, 'F']),
   inductance: K([1e6, 'µH'], [1, 'H']),
+  linkage: K([1e3, 'mWb'], [1, 'Wb']),
   resistivity: K([1, 'Ω·m']),
   stiffness: K([1e-9, 'N/mm³'], [1, 'N/m³']),
   viscosity: K([1, 'Pa·s']),

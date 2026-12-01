@@ -274,7 +274,9 @@ export class SimView {
     this.edges = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0x1b1f24, transparent: true, opacity: 0.85 }));
     this.root.add(this.edges);
     const wp = new Float32Array(nt * 18);
-    for (let t = 0; t < nt; t++) for (const [k, [a, b]] of [[0, 1], [1, 2], [2, 0]].entries()) { for (let c = 0; c < 3; c++) { wp[18 * t + 6 * k + c] = p[9 * t + 3 * a + c]; wp[18 * t + 6 * k + 3 + c] = p[9 * t + 3 * b + c]; } }
+    // A hex mesh hides the diagonals of its quad faces (a zero-length segment).
+    const diag = mesh.triDiag;
+    for (let t = 0; t < nt; t++) for (const [k, [a, b0]] of [[0, 1], [1, 2], [2, 0]].entries()) { const b = diag && (diag[t] >> k) & 1 ? a : b0; for (let c = 0; c < 3; c++) { wp[18 * t + 6 * k + c] = p[9 * t + 3 * a + c]; wp[18 * t + 6 * k + 3 + c] = p[9 * t + 3 * b + c]; } }
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.BufferAttribute(wp, 3));
     this.wire = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x23272e, transparent: true, opacity: 0.35 }));
@@ -493,7 +495,8 @@ export class SimView {
     for (let i = 0; i < this.info.edges.length; i++) { const n = this.info.edges[i]; for (let c = 0; c < 3; c++) e.array[3 * i + c] = at(n, c); }
     e.needsUpdate = true;
     const w = this.wire.geometry.getAttribute('position');
-    for (let t = 0; t < tris.length / 3; t++) for (const [k, [a, b]] of [[0, 1], [1, 2], [2, 0]].entries()) { for (let c = 0; c < 3; c++) { w.array[18 * t + 6 * k + c] = at(tris[3 * t + a], c); w.array[18 * t + 6 * k + 3 + c] = at(tris[3 * t + b], c); } }
+    const diag = this.info.triDiag;
+    for (let t = 0; t < tris.length / 3; t++) for (const [k, [a, b0]] of [[0, 1], [1, 2], [2, 0]].entries()) { const b = diag && (diag[t] >> k) & 1 ? a : b0; for (let c = 0; c < 3; c++) { w.array[18 * t + 6 * k + c] = at(tris[3 * t + a], c); w.array[18 * t + 6 * k + 3 + c] = at(tris[3 * t + b], c); } }
     w.needsUpdate = true;
     this.geo.deform(v, s);
     if (this.hiddenBodies.size) this.paintFaces();

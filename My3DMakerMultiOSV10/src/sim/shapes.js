@@ -24,7 +24,7 @@ export const TEMPLATES = {
   cylinder: { icon: 'shapeCylinder', group: 'primitive', params: [P('radius', 20), P('height', 60)], make: (p) => cyl(p.radius, p.height) },
   tube: { icon: 'shapeTube', group: 'primitive', params: [P('outer', 25), P('inner', 20), P('height', 80)], make: (p) => ({ type: 'tube', outer: p.outer, inner: Math.min(p.inner, p.outer * 0.99), height: p.height }) },
   sphere: { icon: 'shapeSphere', group: 'primitive', params: [P('radius', 25)], make: (p) => ({ type: 'sphere', radius: p.radius }) },
-  cone: { icon: 'shapeCone', group: 'primitive', params: [P('r1', 25), P('r2', 10, 0), P('height', 50)], make: (p) => ({ type: 'cone', r1: p.r1, r2: p.r2, height: p.height }) },
+  cone: { icon: 'shapeCone', group: 'primitive', params: [P('r1', 25), P('r2', 0, 0), P('height', 50)], make: (p) => ({ type: 'cone', r1: p.r1, r2: p.r2, height: p.height }) },
   torus: { icon: 'shapeTorus', group: 'primitive', params: [P('major', 40), P('minor', 10)], make: (p) => ({ type: 'torus', major: p.major, minor: Math.min(p.minor, p.major * 0.95) }) },
   prism: { icon: 'shapePrism', group: 'primitive', params: [N('sides', 6, 3, 48), P('radius', 25), P('height', 40)], make: (p) => ({ type: 'extrude', points: polygonRegular(p.sides, p.radius, Math.PI / p.sides), height: p.height }) },
   plateHole: {
@@ -90,13 +90,27 @@ export const TEMPLATES = {
     },
   },
   pipe: { icon: 'shapePipe', group: 'part', params: [P('outer', 40), P('inner', 32), P('length', 300)], make: (p) => ({ type: 'union', children: [at({ type: 'tube', outer: p.outer / 2, inner: Math.min(p.inner, p.outer * 0.98) / 2, height: p.length }, [0, 0, 0], [0, 90, 0])] }) },
+  spring: {
+    icon: 'shapeCoil', group: 'part', params: [P('radius', 20), P('wire', 4), P('pitch', 10), P('turns', 5, 0.25, 0.25)],
+    make: (p) => ({ type: 'helix', radius: p.radius, wire: Math.min(p.wire, p.radius * 1.9), pitch: Math.max(p.pitch, p.wire * 1.05), turns: p.turns }),
+  },
   duct: {
     icon: 'shapeDuct', group: 'fluid', params: [P('width', 40), P('height', 40), P('length', 300)],
     make: (p) => box(p.length, p.width, p.height),
   },
   bentChannel: {
-    icon: 'shapeElbow', group: 'fluid', params: [P('width', 30), P('legA', 150), P('legB', 150)],
-    make: (p) => ({ type: 'union', children: [at(box(p.legA + p.width / 2, p.width, p.width), [(p.legA + p.width / 2) / 2 - p.width / 2, 0, 0]), at(box(p.width, p.width, p.legB + p.width / 2), [0, 0, (p.legB + p.width / 2) / 2 - p.width / 2])] }),
+    icon: 'shapeElbow', group: 'fluid', params: [P('width', 30), P('legA', 150), P('legB', 150), P('bend', 45)],
+    // Leg A along +X ending at x = 0, a 90° bend (centre-line radius R) turning up, leg B along +Z.
+    make: (p) => {
+      const w = p.width; const R = Math.max(p.bend ?? w * 1.5, w * 0.55);
+      const ring = at({ type: 'revolve', points: [[R - w / 2, -w / 2], [R + w / 2, -w / 2], [R + w / 2, w / 2], [R - w / 2, w / 2]] }, [0, 0, R], [90, 0, 0]);
+      const quadrant = at(box(R + w, w * 2, R + w), [(R + w) / 2, 0, R - (R + w) / 2]);
+      return { type: 'union', children: [
+        at(box(p.legA, w, w), [-p.legA / 2, 0, 0]),
+        { type: 'intersect', children: [ring, quadrant] },
+        at(box(w, w, p.legB), [R, 0, R + p.legB / 2]),
+      ] };
+    },
   },
   wing: {
     icon: 'shapeWing', group: 'fluid', params: [P('chord', 100), P('thickness', 12), P('span', 120), P('angle', 5, -30, 1)],
@@ -111,11 +125,12 @@ export const TEMPLATES = {
       return { type: 'union', children: [at({ type: 'extrude', points: pts, height: p.span }, [0, 0, 0], [90, p.angle, 0])] };
     },
   },
-  coil: { icon: 'shapeCoil', group: 'electromagnetic', params: [P('outer', 30), P('inner', 20), P('height', 40)], make: (p) => ({ type: 'tube', outer: p.outer, inner: Math.min(p.inner, p.outer * 0.98), height: p.height }) },
+  coil: { icon: 'shapeWinding', group: 'electromagnetic', params: [P('outer', 30), P('inner', 20), P('height', 40)], make: (p) => ({ type: 'tube', outer: p.outer, inner: Math.min(p.inner, p.outer * 0.98), height: p.height }) },
   magnetDisc: { icon: 'shapeMagnet', group: 'electromagnetic', params: [P('radius', 10), P('height', 8)], make: (p) => cyl(p.radius, p.height) },
   ePlates: {
     icon: 'shapeCapacitor', group: 'electromagnetic', params: [P('width', 40), P('thickness', 2), P('gap', 6)],
-    make: (p) => box(p.width, p.width, p.thickness),
+    // Two plates facing each other across the gap (Z).
+    make: (p) => ({ type: 'union', children: [at(box(p.width, p.width, p.thickness), [0, 0, (p.gap + p.thickness) / 2]), at(box(p.width, p.width, p.thickness), [0, 0, -(p.gap + p.thickness) / 2])] }),
   },
   // Profiles drawn as a table of points (model units): extruded along Z, or revolved around Z (r, z).
   profileExtrude: {
@@ -227,6 +242,7 @@ export function nodeBox(node) {
     case 'tube': lo = [-node.outer, -node.outer, -node.height / 2]; hi = [node.outer, node.outer, node.height / 2]; break;
     case 'sphere': lo = [-node.radius, -node.radius, -node.radius]; hi = [node.radius, node.radius, node.radius]; break;
     case 'cone': { const r = Math.max(node.r1, node.r2); lo = [-r, -r, -node.height / 2]; hi = [r, r, node.height / 2]; break; }
+    case 'helix': { const r = node.radius + node.wire / 2; const h = (node.pitch * node.turns) / 2 + node.wire / 2; lo = [-r, -r, -h]; hi = [r, r, h]; break; }
     case 'torus': { const r = node.major + node.minor; lo = [-r, -r, -node.minor]; hi = [r, r, node.minor]; break; }
     case 'extrude': { const xs = node.points.map((q) => q[0]); const ys = node.points.map((q) => q[1]); lo = [Math.min(...xs), Math.min(...ys), -node.height / 2]; hi = [Math.max(...xs), Math.max(...ys), node.height / 2]; break; }
     case 'revolve': { const r = Math.max(...node.points.map((q) => q[0])); const zs = node.points.map((q) => q[1]); lo = [-r, -r, Math.min(...zs)]; hi = [r, r, Math.max(...zs)]; break; }

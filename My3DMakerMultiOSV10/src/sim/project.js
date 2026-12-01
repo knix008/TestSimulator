@@ -45,7 +45,7 @@ export function addSystem(project, type, { name = '', from = null } = {}) {
   if (!def) throw new Error(`unknown system ${type}`);
   const sys = {
     id: newId('s'), type, name: name || '', settings: defaultSettings(type), bcs: [], contacts: [],
-    mesh: { size: 0, order: def.linearOnly ? 1 : 2 }, enclosure: { enabled: Boolean(def.enclosure && type !== 'fluid' && type !== 'fsi'), padding: 0 },
+    mesh: { size: 0, order: def.linearOnly ? 1 : 2 }, enclosure: { enabled: Boolean(def.enclosure && type !== 'fluid' && type !== 'fsi' && type !== 'compressible'), padding: 0 },
     probes: [], status: 'setup', position: null,
   };
   if (from) {
@@ -95,7 +95,7 @@ export function buildJob(project, sys, { analysis = null, preview = false } = {}
       return [side, { type: kind, velocity: kind === 'inlet' ? v : [0, 0, 0], temperature: settings.inletTemperature ?? 22 }];
     }));
   }
-  if (sys.type === 'fluid' || sys.type === 'fsi') {
+  if (sys.type === 'fluid' || sys.type === 'fsi' || sys.type === 'compressible') {
     // Unset sizes: the solver chooses them.
     if (!(settings.cellSize > 0)) delete settings.cellSize;
     if (!(settings.referenceArea > 0)) delete settings.referenceArea;
@@ -134,7 +134,12 @@ export function buildJob(project, sys, { analysis = null, preview = false } = {}
     unit: UNIT,
     bodies: bodies.map((b) => ({ id: b.id, name: b.name, material: b.material, shape: bodyNode(b, project), meshSize: b.meshSize > 0 ? b.meshSize / UNIT : null })),
     materials,
-    mesh: { size: preview ? previewSize(project) : size, order: preview ? 1 : sys.mesh?.order ?? 2, maxNodes: sys.mesh?.maxNodes ?? 600000 },
+    mesh: {
+      size: preview ? previewSize(project) : size, order: preview ? 1 : sys.mesh?.order ?? 2, maxNodes: sys.mesh?.maxNodes ?? 600000,
+      // Hexahedra (structural and thermal analyses) and inflation layers along the body faces.
+      ...(!preview && sys.mesh?.method === 'hex' ? { method: 'hex' } : {}),
+      ...(!preview && sys.mesh?.inflationLayers > 0 ? { inflationLayers: sys.mesh.inflationLayers, inflationFirst: (sys.mesh.inflationFirst ?? 0) / UNIT, inflationGrowth: sys.mesh.inflationGrowth ?? 1.2 } : {}),
+    },
     enclosure: { enabled: Boolean(sys.enclosure?.enabled) && !preview, padding: pad ? [pad, pad, pad, pad, pad, pad] : [0, 0, 0, 0, 0, 0] },
     bcs,
     contacts: (sys.contacts ?? []).filter((c) => !c.suppressed),
@@ -235,11 +240,12 @@ export function outputsOf(sys, result) {
     put('maxSpeed', result.fluid.max?.speed);
     if (result.fluid.thermal) put('maxFluidTemperature', result.fluid.max?.temperature);
     put('pressureDrop', result.fluid.pressureDrop);
+    if (result.fluid.compressible) { put('maxMach', result.fluid.max?.mach); put('wallPressure', result.fluid.max?.wallPressure); put('massFlow', result.fluid.massFlow); }
   }
   if (result.electric) { put('capacitance', result.electric.capacitance); put('energy', result.electric.energy); put('resistance', result.electric.resistance); put('power', result.electric.power); }
   put('maxField', r.max?.field);
   put('maxCurrentDensity', r.max?.currentDensity);
-  if (result.magnetic) { put('inductance', result.magnetic.inductance); put('energy', result.magnetic.energy); const f = result.magnetic.forces?.[0]?.force; if (f) put('force', Math.hypot(...f)); }
+  if (result.magnetic) { put('inductance', result.magnetic.inductance); put('energy', result.magnetic.energy); const f = result.magnetic.forces?.[0]?.force; if (f) put('force', Math.hypot(...f)); put('eddyLoss', result.magnetic.loss); put('acResistance', result.magnetic.resistance); }
   put('maxFlux', r.max?.flux);
   put('maxSpl', r.max?.spl);
   return out;
@@ -251,5 +257,5 @@ export const OUTPUT_KINDS = {
   frequency1: 'frequency', frequency2: 'frequency', criticalSpeed1: 'rpm', loadFactor1: 'ratio', minLife: 'life', peakFrequency: 'frequency', compliance: 'energy', keptFraction: 'ratio',
   drag: 'force', lift: 'force', cd: 'ratio', maxSpeed: 'velocity', maxFluidTemperature: 'temperature', pressureDrop: 'pressure',
   capacitance: 'capacitance', energy: 'energy', resistance: 'resistance', power: 'power', maxField: 'efield', maxCurrentDensity: 'currentDensity',
-  inductance: 'inductance', force: 'force', maxFlux: 'flux', maxSpl: 'spl',
+  inductance: 'inductance', force: 'force', maxFlux: 'flux', maxSpl: 'spl', eddyLoss: 'power', acResistance: 'resistance', maxMach: 'ratio', wallPressure: 'pressure', massFlow: 'flowRate',
 };
