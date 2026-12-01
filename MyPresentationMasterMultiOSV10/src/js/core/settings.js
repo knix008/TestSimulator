@@ -1,0 +1,73 @@
+// User settings (localStorage 'msm.settings').
+import { Emitter } from './util.js';
+
+export const DEFAULTS = {
+  lang: (typeof navigator !== 'undefined' && !(navigator.language || 'ko').startsWith('ko')) ? 'en' : 'ko',
+  uiTheme: 'dark',
+  customTheme: { bg: '#1f2430', text: '#d8dee9', accent: '#e07a5f' },   // the user theme (uiTheme 'custom')
+  showStart: true,
+  startAnim: true,
+  // start screen (package start): moving background and card board — see startSettings.js
+  startBgKind: 'stage',
+  startBgMotion: 'animated',
+  startBgSpeed: 100,
+  startBgTransparency: 0,
+  startCardTransparency: 15,
+  startBgShuffle: 0,
+  autosaveMin: 2,
+  author: '',
+  gridSize: 20,
+  snap: false,
+  smartGuides: true,
+  showGrid: false,
+  showRulers: true,
+  showGuides: true,
+  nudge: 1,
+  defaultFont: '',
+  defaultSize: '16:9',
+  defaultTheme: 'basic-white',
+  spell: true,
+  presenter: true,
+  laserColor: '#ff2a2a',
+  penColor: '#ff3b30',
+  endBlack: true,
+  autoHidePointer: true,
+  showMonitor: -1,
+  presenterMonitor: -1,
+  panels: { left: true, right: true, bottom: true, leftW: 230, rightW: 300, bottomH: 150 },
+  recent: [],
+  favorites: [],
+  welcomeSeen: false,
+  startLayout: null,
+  ai: { provider: 'ollama', ollamaUrl: 'http://localhost:11434', ollamaModel: '', openaiUrl: 'https://api.openai.com/v1', openaiKey: '', openaiModel: 'gpt-4o-mini', claudeKey: '', claudeModel: 'claude-opus-5-5', temperature: 0.7 },
+  db: { kind: 'sqlite', host: 'localhost', port: null, database: 'myspeech', user: '', password: '', file: '', owner: '' },
+  guides: [],
+  saveAlsoToDb: false,   // package collab: Save also stores the deck in the library (Settings › Database)
+  restoreTabs: true,      // package tabs: open the last session's documents again
+  dndMaxMB: 200,          // package dnd: dropped files larger than this ask first
+  openTabs: [],           // package tabs: [{ title, path, db, recoveryId, dirty, active }]
+};
+
+class Settings extends Emitter {
+  constructor() {
+    super();
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('msm.settings') || '{}') || {}; } catch { /* */ }
+    this.v = { ...structuredClone(DEFAULTS), ...saved };
+    this.v.ai = { ...DEFAULTS.ai, ...(saved.ai || {}) };
+    this.v.db = { ...DEFAULTS.db, ...(saved.db || {}) };
+    this.v.panels = { ...DEFAULTS.panels, ...(saved.panels || {}) };
+  }
+  get(k) { return this.v[k]; }
+  set(k, val) { this.v[k] = val; this.save(); this.emit('change', k, val); }
+  patch(k, obj) { this.v[k] = { ...this.v[k], ...obj }; this.save(); this.emit('change', k, this.v[k]); }
+  save() { try { localStorage.setItem('msm.settings', JSON.stringify(this.v)); } catch { /* */ } }
+  reset() { const keep = { recent: this.v.recent }; this.v = { ...structuredClone(DEFAULTS), ...keep }; this.save(); this.emit('change', '*'); }
+  addRecent(entry) {
+    const list = (this.v.recent || []).filter((r) => r.path !== entry.path);
+    list.unshift({ ...entry, time: Date.now() });
+    this.set('recent', list.slice(0, 20));
+  }
+}
+
+export const settings = new Settings();

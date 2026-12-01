@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MySpeechMaster presentation (.spch; older files .myspeech). Installed by the .deb / .rpm into
+     /usr/share/mime/packages (the shared-mime-info trigger runs update-mime-database); the icon
+     /usr/share/icons/hicolor/256x256/mimetypes/application-x-spch.png is installed next to it. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-spch">
+    <comment>MySpeechMaster presentation</comment>
+    <comment xml:lang="ko">MySpeechMaster 프레젠테이션</comment>
+    <sub-class-of type="application/zip"/>
+    <icon name="application-x-spch"/>
+    <glob pattern="*.spch"/>
+    <glob pattern="*.myspeech"/>
+  </mime-type>
+</mime-info>

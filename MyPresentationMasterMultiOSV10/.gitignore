@@ -1,0 +1,14 @@
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+# link to /assets made by src-tauri/build.rs (the desktop build embeds it at ./assets)
+src-tauri/frontend-extra/
+core/target/
+dist-web/
+/MySpeechMaster*.exe
+/MySpeechMaster*.msi
+/MySpeechMaster*.dmg
+/MySpeechMaster*.deb
+/MySpeechMaster*.AppImage
+test-results/
+*.log

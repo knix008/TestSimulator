@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>MySpeechMaster — Presenter View</title>
+  <link rel="stylesheet" href="./styles/chrome.css">
+  <link rel="stylesheet" href="./styles/app.css">
+  <link rel="stylesheet" href="./styles/presenter.css">
+</head>
+<body class="presenter">
+  <div id="pv">
+    <div id="pv-top">
+      <img src="./assets/icon.png" alt="" class="pv-logo"><span class="pv-title" id="pv-title">MySpeechMaster</span>
+      <span class="pv-spacer"></span>
+      <span class="pv-timer"><span id="pv-elapsed">00:00</span><button id="pv-pause" class="pv-mini"></button><button id="pv-reset" class="pv-mini"></button></span>
+      <span class="pv-clock" id="pv-clock"></span>
+      <button id="pv-end" class="pv-btn danger"></button>
+    </div>
+    <div id="pv-main">
+      <div class="pv-col pv-current"><div class="pv-label" id="pv-cur-label"></div><div class="pv-frame" id="pv-current"></div><div class="pv-step" id="pv-step"></div></div>
+      <div class="pv-col pv-side">
+        <div class="pv-label" id="pv-next-label"></div><div class="pv-frame small" id="pv-next"></div>
+        <div class="pv-label pv-notes-head"><span id="pv-notes-label"></span><span class="pv-spacer"></span><button id="pv-font-down" class="pv-mini">A−</button><button id="pv-font-up" class="pv-mini">A+</button></div>
+        <div id="pv-notes" class="pv-notes"></div>
+      </div>
+    </div>
+    <div id="pv-strip"></div>
+    <div id="pv-grid" class="pv-grid" hidden></div>
+    <div id="pv-bar">
+      <button id="pv-prev" class="pv-btn"></button>
+      <span id="pv-count" class="pv-count"></span>
+      <button id="pv-next-btn" class="pv-btn primary"></button>
+      <span class="pv-sep"></span>
+      <button id="pv-pen" class="pv-btn"></button><button id="pv-laser" class="pv-btn"></button><button id="pv-erase" class="pv-btn"></button>
+      <button id="pv-hl" class="pv-btn"></button><button id="pv-black" class="pv-btn"></button><button id="pv-white" class="pv-btn"></button>
+      <span class="pv-sep"></span>
+      <button id="pv-all" class="pv-btn"></button><button id="pv-zoom" class="pv-btn"></button><button id="pv-subs" class="pv-btn"></button>
+      <span class="pv-hint" id="pv-hint"></span>
+    </div>
+  </div>
+  <script src="./js/shared/themes.js"></script>
+  <script type="module" src="./js/show/presenter.js"></script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MySpeechMaster</title>
+  <link rel="icon" type="image/png" href="./assets/icon.png">
+  <link rel="stylesheet" href="./styles/chrome.css">
+  <link rel="stylesheet" href="./styles/app.css">
+  <link rel="stylesheet" href="./styles/collab.css">
+  <link rel="stylesheet" href="./styles/tabs.css">
+  <link rel="stylesheet" href="./styles/start.css">
+  <link rel="stylesheet" href="./styles/proof.css">
+  <link rel="stylesheet" href="./styles/show.css">
+  <link rel="stylesheet" href="./styles/cliplib.css">
+  <link rel="stylesheet" href="./styles/dnd.css">   <!-- package dnd: drop indicator -->
+  <link rel="stylesheet" href="./styles/pane.css">   <!-- Task Pane alignment (package start): keep last -->
+  <script>
+    // Saved theme / language from the first paint on, so the page does not flash the default.
+    try {
+      const s = JSON.parse(localStorage.getItem('msm.settings') || '{}');
+      const th = s.uiTheme || 'dark';
+      document.documentElement.setAttribute('data-theme', th);
+      document.documentElement.setAttribute('data-theme-kind', /light|paper|sky|mint|lavender|sakura|sand|latte|dawn|day|snow|lighter/.test(th) ? 'light' : 'dark');
+      document.documentElement.lang = s.lang || ((navigator.language || 'ko').startsWith('ko') ? 'ko' : 'en');
+    } catch { /* no storage */ }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <!-- Menu bar: brand · home · menus · document name · panel toggles (window buttons at the right) -->
+    <div id="menubar" role="menubar">
+      <div id="app-brand" class="app-brand">
+        <img src="./assets/icon.png" alt="" draggable="false">
+        <span class="app-brand-name">MySpeechMaster</span>
+        <span class="app-brand-ver" id="app-brand-ver">V1.0.0</span>
+      </div>
+      <button type="button" id="menubar-home" class="menubar-btn menubar-home" aria-pressed="false">
+        <span id="menubar-home-icon" class="mb-ico"></span><span data-i18n="home.button">홈</span>
+      </button>
+      <div id="menubar-menus" class="menubar-menus"></div>
+      <div id="titlebar-file" class="titlebar-file"></div>
+      <div class="menubar-panels" role="group">
+        <button type="button" class="menubar-panel-btn" id="btn-panel-left"></button>
+        <button type="button" class="menubar-panel-btn" id="btn-panel-bottom"></button>
+        <button type="button" class="menubar-panel-btn" id="btn-panel-right"></button>
+      </div>
+      <div id="win-ctrl-gutter"></div>
+    </div>
+    <div id="window-controls">
+      <button type="button" id="win-min" tabindex="-1"><svg viewBox="0 0 12 12"><rect x="1" y="5.5" width="10" height="1.2"/></svg></button>
+      <button type="button" id="win-max" tabindex="-1"><svg class="win-max-icon" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" stroke-width="1.2"/></svg><svg class="win-restore-icon" viewBox="0 0 12 12"><rect x="1.5" y="3.5" width="7" height="7" stroke-width="1.2"/><path d="M3.5 3.5V1.5h7v7h-2" stroke-width="1.2"/></svg></button>
+      <button type="button" id="win-close" tabindex="-1"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke-width="1.3"/></svg></button>
+    </div>
+
+    <!-- Toolbar (built by toolbar.js) -->
+    <div id="toolbar" role="toolbar"></div>
+
+
+    <!-- Start page (home) -->
+    <div id="start-page" hidden>
+      <canvas class="start-bg" aria-hidden="true"></canvas>
+      <div class="start-scroll" id="start-scroll"></div>
+    </div>
+
+    <div id="main-area">
+      <!-- Left: slides / outline -->
+      <aside id="left-panel" class="side-panel">
+        <div class="panel-header">
+          <span class="panel-icon" data-icon="compass"></span>
+          <span class="panel-title" data-i18n="panel.navigator" data-i18n-title="panel.navigatorTip">탐색기</span>
+          <button type="button" class="panel-hdr-btn panel-collapse-btn" data-fold="left"></button>
+        </div>
+        <!-- package cliplib: the panel is a stack of sections (editor/panelStack.js) — upper: slides / outline /
+             selection, lower: the image library (imglib/dock.js); each folds, the divider between them resizes. -->
+        <div class="panel-stack" id="left-stack">
+          <section class="stack-section" data-section="nav" id="nav-section">
+            <div class="stack-header"><span class="panel-icon" data-icon="slides"></span><span class="stack-title" data-i18n="cl.navSection" data-i18n-title="cl.navSectionTip">슬라이드·개요</span><button type="button" class="panel-hdr-btn stack-fold" data-stack-fold="nav"></button></div>
+            <div class="stack-body">
+            <div class="panel-tabs" role="tablist" id="left-tabs">
+              <button type="button" class="panel-tab active" role="tab" data-tab="slides"><span class="tab-ico" data-icon="slides"></span><span data-i18n="panel.tab.slides">슬라이드</span></button>
+              <button type="button" class="panel-tab" role="tab" data-tab="outline"><span class="tab-ico" data-icon="outline"></span><span data-i18n="panel.tab.outline">개요</span></button>
+              <button type="button" class="panel-tab" role="tab" data-tab="selection"><span class="tab-ico" data-icon="selPane"></span><span data-i18n="tx.selectionTab">선택</span></button>
+            </div>
+            <div class="panel-body">
+              <div id="slides-list" class="slides-list" tabindex="0"></div>
+              <div id="outline-view" class="outline-view" hidden></div>
+              <div id="selection-pane" class="selection-pane" hidden></div>
+            </div>
+            </div>
+          </section>
+          <div class="stack-divider" id="left-stack-divider" data-i18n-title="cl.divider"></div>
+          <section class="stack-section" data-section="imglib" id="imglib-section">
+            <div class="stack-header"><span class="panel-icon" data-icon="imgLib"></span><span class="stack-title" data-i18n="cl.title" data-i18n-title="cl.titleTip">이미지 라이브러리</span><button type="button" class="panel-hdr-btn stack-fold" data-stack-fold="imglib"></button></div>
+            <div class="stack-body" id="imglib-dock"></div>
+          </section>
+        </div>
+        <div class="panel-rail"><span class="panel-icon" data-icon="compass"></span><span class="panel-rail-title" data-i18n="panel.navigator">탐색기</span></div>
+      </aside>
+      <div class="panel-resize" id="left-resize" data-side="left"></div>
+
+      <section id="center">
+        <!-- Document tabs (editor/docTabs.js): between the side panels, right above the slide; one per
+             open document, "+" and "<" ">" at the right. The side panels start right under the toolbar. -->
+        <div id="doc-tabs-bar"><div id="doc-tabs" class="doc-tabs" role="tablist"></div></div>
+        <div id="editor-area">
+          <div id="ruler-corner"></div>
+          <div id="ruler-h" class="ruler"><canvas></canvas></div>
+          <div id="ruler-v" class="ruler"><canvas></canvas></div>
+          <div id="canvas-scroll" tabindex="-1">
+            <div id="canvas-stage">
+              <div id="canvas-slide-host"></div>
+              <div id="overlay-layer"></div>
+            </div>
+          </div>
+          <div id="sorter-view" class="sorter-view" hidden></div>
+          <div id="notes-page-view" class="notes-page-view" hidden></div>
+          <div id="empty-view" class="empty-view" hidden></div>
+        </div>
+        <div class="panel-resize horizontal" id="bottom-resize" data-side="bottom"></div>
+        <div id="bottom-panel">
+          <div class="bottom-tabs-row">
+            <div class="panel-tabs bottom-tabs" role="tablist" id="bottom-tabs">
+              <button type="button" class="panel-tab active" role="tab" data-tab="notes"><span class="tab-ico" data-icon="notes"></span><span data-i18n="bottom.notes">발표자 노트</span></button>
+              <button type="button" class="panel-tab" role="tab" data-tab="comments"><span class="tab-ico" data-icon="comment"></span><span data-i18n="bottom.comments">메모</span></button>
+              <button type="button" class="panel-tab" role="tab" data-tab="checker"><span class="tab-ico" data-icon="check"></span><span data-i18n="bottom.checker">검사</span></button>
+              <button type="button" class="panel-tab" role="tab" data-tab="versions"><span class="tab-ico" data-icon="history"></span><span data-i18n="bottom.versions">버전 기록</span></button>
+              <button type="button" class="panel-tab" role="tab" data-tab="revisions" hidden><span class="tab-ico" data-icon="compare"></span><span data-i18n="bottom.revisions">수정 내용</span></button>
+            </div>
+            <button type="button" class="panel-hdr-btn panel-collapse-btn" data-fold="bottom"></button>
+          </div>
+          <div class="bottom-body">
+            <div id="notes-pane" class="bottom-pane"><div id="notes-editor" class="notes-editor" contenteditable="true" spellcheck="true"></div></div>
+            <div id="comments-pane" class="bottom-pane" hidden></div>
+            <div id="checker-pane" class="bottom-pane" hidden></div>
+            <div id="versions-pane" class="bottom-pane" hidden></div>
+            <div id="revisions-pane" class="bottom-pane" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="panel-resize" id="right-resize" data-side="right"></div>
+      <!-- Right: inspector (Keynote style) -->
+      <aside id="right-panel" class="side-panel">
+        <div class="panel-header">
+          <span class="panel-icon" data-icon="sliders"></span>
+          <span class="panel-title" data-i18n="panel.taskPane" data-i18n-title="panel.taskPaneTip">작업 창</span>
+          <button type="button" class="panel-hdr-btn panel-collapse-btn" data-fold="right"></button>
+        </div>
+        <div class="panel-tabs" role="tablist" id="right-tabs">
+          <button type="button" class="panel-tab active" role="tab" data-tab="format"><span class="tab-ico" data-icon="format"></span><span data-i18n="insp.format">서식</span></button>
+          <button type="button" class="panel-tab" role="tab" data-tab="animate"><span class="tab-ico" data-icon="animate"></span><span data-i18n="insp.animate">애니메이션</span></button>
+          <button type="button" class="panel-tab" role="tab" data-tab="slide"><span class="tab-ico" data-icon="slide"></span><span data-i18n="insp.slide">슬라이드</span></button>
+          <button type="button" class="panel-tab" role="tab" data-tab="document"><span class="tab-ico" data-icon="document"></span><span data-i18n="insp.document">문서</span></button>
+          <button type="button" class="panel-tab" role="tab" data-tab="ai"><span class="tab-ico" data-icon="ai"></span><span>AI</span></button>
+          <button type="button" class="panel-tab" role="tab" data-tab="review"><span class="tab-ico" data-icon="proofSpell"></span><span data-i18n="insp.review">검토</span></button>
+        </div>
+        <div class="panel-body" id="inspector"></div>
+        <div class="panel-rail"><span class="panel-icon" data-icon="sliders"></span><span class="panel-rail-title" data-i18n="panel.taskPane">작업 창</span></div>
+      </aside>
+    </div>
+
+    <div id="status-bar">
+      <span class="status-item" id="st-slide"></span><span class="status-sep"></span>
+      <span class="status-item" id="st-sel"></span><span class="status-sep"></span>
+      <span class="status-item" id="st-theme"></span>
+      <span class="status-spacer" id="status-spacer"></span>
+      <span class="status-item status-btn" id="st-storage"></span><span class="status-sep"></span>
+      <span class="status-item status-btn" id="st-ai"></span><span class="status-sep"></span>
+      <span class="status-item status-btn" id="st-lang"></span><span class="status-sep"></span>
+      <span class="status-item" id="st-saved"></span><span class="status-sep"></span>
+      <span class="status-item status-btn" id="st-view"></span>
+      <span class="status-zoom"><button type="button" class="st-zbtn" id="st-zoom-out">−</button><input type="range" id="st-zoom" min="10" max="400" value="100"><button type="button" class="st-zbtn" id="st-zoom-in">+</button><span id="st-zoom-val">100%</span><button type="button" class="st-zbtn" id="st-fit" data-icon="fit"></button></span>
+      <!-- window size marker (dotted triangle), as in MyImageViewer; desktop only, hidden when maximized -->
+      <div class="win-resize-grip" id="win-resize-grip" role="presentation" data-i18n-title="win.resize" title="크기 조절">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="10" cy="2" r="1.15"/><circle cx="6" cy="6" r="1.15"/><circle cx="10" cy="6" r="1.15"/><circle cx="2" cy="10" r="1.15"/><circle cx="6" cy="10" r="1.15"/><circle cx="10" cy="10" r="1.15"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div id="dialog-root"></div>
+  <div id="context-menu"></div>
+  <div id="tooltip" class="tooltip"></div>
+  <div id="toast-host"></div>
+
+  <script src="./js/shared/themes.js"></script>
+  <script src="./js/shared/contextMenu.js"></script>
+  <script src="./js/shared/tabStrip.js"></script>
+  <script src="./js/shared/tooltip.js"></script>
+  <script src="./js/shared/dialogWindow.js"></script>
+  <script type="module" src="./js/editor/app.js"></script>
+</body>
+</html>

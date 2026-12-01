@@ -1,0 +1,22 @@
+// [Korean, English] pairs for the 'pptx' feature package. Merged into STRINGS by ../strings.js.
+export default {
+  'cmd.saveAsFormat': ['다른 형식으로 저장…', 'Save As Other Format…'],
+  'cmd.exportPpsx': ['PowerPoint 쇼 (.ppsx)', 'PowerPoint Show (.ppsx)'],
+  'cmd.exportPotx': ['PowerPoint 서식 파일 (.potx)', 'PowerPoint Template (.potx)'],
+  'cmd.exportOdp': ['OpenDocument 프레젠테이션 (.odp)', 'OpenDocument Presentation (.odp)'],
+  'cmd.exportPptxProtected': ['암호로 보호된 PowerPoint (.pptx)…', 'Password-Protected PowerPoint (.pptx)…'],
+  'cmd.importOther': ['PowerPoint·OpenDocument 파일 열기', 'Open PowerPoint / OpenDocument File'],
+  'fmt.pptx': ['PowerPoint 프레젠테이션 (.pptx)', 'PowerPoint Presentation (.pptx)'],
+  'fmt.ppsx': ['PowerPoint 쇼 (.ppsx)', 'PowerPoint Show (.ppsx)'],
+  'fmt.potx': ['PowerPoint 서식 파일 (.potx)', 'PowerPoint Template (.potx)'],
+  'fmt.odp': ['OpenDocument 프레젠테이션 (.odp)', 'OpenDocument Presentation (.odp)'],
+  'fmt.saveTitle': ['다른 형식으로 저장', 'Save As Other Format'],
+  'fmt.password': ['암호', 'Password'],
+  'fmt.password2': ['암호 확인', 'Confirm password'],
+  'fmt.pwHint': ['암호를 입력하면 파일이 암호화됩니다 (AES-256). 비워 두면 암호 없이 저장합니다. 잊어버린 암호는 복구할 수 없습니다.', 'A password encrypts the file (AES-256). Leave it empty to save without one. A forgotten password cannot be recovered.'],
+  'fmt.pwNoOdp': ['OpenDocument 형식은 암호 보호 없이 저장합니다.', 'OpenDocument files are saved without password protection.'],
+  'fmt.pwMismatch': ['두 암호가 같지 않습니다.', 'The passwords do not match.'],
+  'fmt.pwTitle': ['암호로 보호된 프레젠테이션', 'Protected Presentation'],
+  'fmt.pwNeeded': ['"{name}"은(는) 암호로 보호되어 있습니다. 열려면 암호를 입력하십시오.', '"{name}" is protected with a password. Enter it to open the file.'],
+  'fmt.pwWrong': ['암호가 올바르지 않습니다. 다시 입력하십시오.', 'The password is not correct. Try again.'],
+};

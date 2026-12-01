@@ -1,0 +1,207 @@
+// MySpeechMaster — main window entry point.
+import { store } from '../core/store.js';
+import { settings } from '../core/settings.js';
+import { setLang, t, applyI18n } from '../core/i18n.js';
+import { applyIcons } from './uiIcons.js';
+import { canvas } from './canvas.js';
+import { ui, bindStoreToUi } from './ui.js';
+import { buildMenubar, elementMenu, canvasMenu } from './menus.js';
+import { buildToolbar, updateToolbar } from './toolbar.js';
+import { initSlidesPanel } from './slidesPanel.js';
+import { initInspector } from './inspector.js';
+import { initTextPackage } from './textPackage.js';   // package text
+import { run, matchKey } from './commands.js';
+import { dialogOpen } from './dialogs.js';
+import { chartDataDialog } from './insertDialogs.js';
+import * as ops from './ops.js';
+import * as files from '../io/files.js';
+import * as P from '../io/platform.js';
+import { debounce } from '../core/util.js';
+import { showActive } from '../show/launch.js';
+import { initCollab } from '../db/collab.js';   // package collab
+import { sessions } from '../core/sessions.js';            // package tabs
+import { initDocTabs, isTabCommand } from './docTabs.js';   // package tabs
+import { initPictures } from '../pictures/picCommands.js';   // package pictures
+
+function desktopBridge() {
+  if (!P.isDesktop) return;
+  const T = window.__TAURI__;
+  // contextMenu.js draws menus in the menu overlay window through these
+  window.electronAPI = {
+    popupMenu: (data) => T.core.invoke('popup_menu_show', { payload: data }),
+    popupMenuHide: () => T.core.invoke('popup_menu_hide'),
+    popupMenuRefresh: (data) => T.core.invoke('popup_menu_refresh', { payload: data }),
+    popupMenuVisible: () => T.core.invoke('popup_menu_visible'),
+    onPopupMenuEvent: (cb) => { T.event.listen('popup-menu-event', (e) => cb(e.payload)); },
+  };
+}
+
+function keyboard() {
+  document.addEventListener('keydown', (e) => {
+    if (showActive() && document.getElementById('inline-show')) return;
+    if (dialogOpen() && !e.target.closest?.('#app')) return;
+    if (dialogOpen()) return;
+    const inField = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
+    const editing = !!canvas.editing;
+    const id = matchKey(e);
+    if (editing) {
+      // inside text: formatting shortcuts go through the app (consistent markup), the rest is typing
+      if (id && ['bold', 'italic', 'underline', 'sup', 'sub', 'bigger', 'smaller', 'alignTextL', 'alignTextC', 'alignTextR', 'alignTextJ', 'link', 'save', 'saveAs', 'print', 'playStart', 'playCurrent', 'find', 'replace', 'clearFormat'].includes(id) || isTabCommand(id)) { e.preventDefault(); run(id); }
+      return;
+    }
+    if (inField && !e.target.closest('#canvas-scroll')) {
+      if (id && (['save', 'saveAs', 'print', 'new', 'open'].includes(id) || isTabCommand(id))) { e.preventDefault(); run(id); }
+      return;
+    }
+    if (ui.homeOpen) { if (id && ['new', 'open', 'settings', 'guide', 'library', 'newFromTemplate'].includes(id) || isTabCommand(id)) { e.preventDefault(); run(id); } return; }
+    if (!store.doc) { if (id) { e.preventDefault(); run(id); } return; }
+    const sel = store.selected();
+    const typingStart = sel.length === 1 && sel[0].text && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+    // single-letter tools only with no modifier and nothing to type into
+    if (id && !(id === 'textBox' || id === 'line' || id === 'pen')) { e.preventDefault(); run(id); return; }
+    if (typingStart) {
+      canvas.beginEdit(sel[0].id);
+      const r = document.createRange(); r.selectNodeContents(canvas.editing.el); r.collapse(false);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      return;
+    }
+    if (id && (e.key.length === 1) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); run(id); return; }
+    const step = e.shiftKey ? 10 : settings.get('nudge') || 1;
+    switch (e.key) {
+      case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown':
+        if (sel.length) {
+          e.preventDefault();
+          const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+          ops.updateSel(t('i.position'), (x) => { if (!x.locked) ops.moveEl(x, dx, dy); }, 'nudge');
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { const s = store.doc.slides[store.slideIndex + 1]; if (s) store.goto(s.id); }
+        else { const s = store.doc.slides[store.slideIndex - 1]; if (s) store.goto(s.id); }
+        break;
+      case 'PageDown': { e.preventDefault(); const s = store.doc.slides[store.slideIndex + 1]; if (s) store.goto(s.id); break; }
+      case 'PageUp': { e.preventDefault(); const s = store.doc.slides[store.slideIndex - 1]; if (s) store.goto(s.id); break; }
+      case 'Backspace': if (sel.length) { e.preventDefault(); ops.deleteSelection(); } break;
+      case 'Escape':
+        if (canvas.tool) canvas.setTool(null);
+        else if (canvas.cropping) { canvas.cropping = null; canvas.drawOverlay(); }
+        else if (store.editingMaster) ui.toggleMaster();
+        else if (store.view !== 'normal') ui.setView('normal');
+        else store.select([]);
+        break;
+      case 'Tab': {
+        e.preventDefault();
+        const list = store.slide.elements;
+        if (!list.length) break;
+        const i = list.findIndex((x) => x.id === store.selection[0]);
+        const n = (i + (e.shiftKey ? -1 : 1) + list.length) % list.length;
+        store.select([list[n].id]);
+        break;
+      }
+      case 'Enter': case 'F2':
+        if (sel.length === 1 && (sel[0].text || sel[0].type === 'shape')) { e.preventDefault(); canvas.beginEdit(sel[0].id); }
+        break;
+      default:
+        // typing on a selected text object starts editing with that character
+        if (sel.length === 1 && sel[0].text && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          canvas.beginEdit(sel[0].id);
+          const r = document.createRange(); r.selectNodeContents(canvas.editing.el); r.collapse(false);
+          const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        }
+    }
+  });
+}
+
+function clipboardAndDrop() {
+  document.addEventListener('paste', async (e) => {
+    if (canvas.editing || dialogOpen() || e.target.closest?.('input, textarea, [contenteditable="true"]') || !store.doc || ui.homeOpen) return;
+    const items = [...(e.clipboardData?.files || [])];
+    // package dnd: pasted files go through the drop pipeline (every picture format, files as objects)
+    if (items.length) { e.preventDefault(); files.handleDrop(items.map((f) => (f.name ? f : new File([f], 'pasted.png', { type: f.type }))), null); return; }
+    const txt = e.clipboardData?.getData('text/plain');
+    if (txt && !ops.hasClip()) { e.preventDefault(); ops.insertText(txt); }
+  });
+  // package dnd: drops from outside (files, web pages, other programs) on the slide, the slide list and the window
+  import('../dnd/dnd.js').then((m) => m.initDnd(canvas));
+  if (P.isDesktop) {
+    // the OS drop gives paths (webview drag & drop is handled by Tauri on the desktop)
+    window.__TAURI__.event.listen('tauri://drag-drop', async (ev) => {
+      for (const p of ev.payload?.paths || []) {
+        if (/\.(spch|myspeech|pptx|ppsx|potx|pptm|ppsm|potm|odp|otp|ppt|pps|pot)$/i.test(p)) { await files.openPath(p); continue; }   // one tab each
+        if (!store.doc) continue;
+        const bytes = await P.readFile(p);
+        await files.handleDrop([new File([bytes], p.split(/[\\/]/).pop())], null);
+      }
+    }).catch(() => {});
+  }
+}
+
+async function closeGuard() {
+  // every open tab counts, not only the one in front
+  window.addEventListener('beforeunload', (e) => { if ((store.dirty || sessions.dirtyList().length) && !P.isDesktop) { e.preventDefault(); e.returnValue = ''; } });
+  if (!P.isDesktop) return;
+  const w = window.__TAURI__.window.getCurrentWindow();
+  await w.onCloseRequested(async (e) => {
+    e.preventDefault();
+    await ui.savePlace();
+    if (await files.confirmCloseAll()) { for (const s of sessions.list) s.patch({ dirty: false }); store.setDirty(false); files.saveOpenTabs(); w.destroy(); }
+  });
+}
+
+async function boot() {
+  desktopBridge();
+  setLang(settings.get('lang'));
+  P.setBackendLanguage(settings.get('lang'));
+  ui.setUiTheme(settings.get('uiTheme'));
+  applyI18n();
+  applyIcons();
+  window.ContextMenu?.init();
+  window.Tooltip?.init?.();
+  ui.initWindow();
+  buildMenubar();
+  buildToolbar();
+  document.getElementById('menubar-home-icon').innerHTML = (await import('./uiIcons.js')).icon('home');
+  document.getElementById('menubar-home').addEventListener('click', () => ui.toggleHome());
+  ui.initPanels();
+  for (const id of ['left-tabs', 'right-tabs']) window.TabStrip?.enhance(document.getElementById(id));
+  window.TabStrip?.enhance(document.getElementById('bottom-tabs'));
+  ui.initStatus();
+  ui.initNotes();
+  canvas.init();
+  import('./rulerMouse.js').then((m) => m.initRulerMouse(canvas));   // package start: mouse position on the rulers
+  initSlidesPanel();
+  await initInspector();
+  initTextPackage();   // package text
+  initPictures();   // package pictures: picture adjustments engine + styles
+  await import('../imglib/dock.js').then((m) => m.initImageLibrary()).catch((e) => console.error('image library', e));   // package cliplib: left panel stack + image library
+  bindStoreToUi();
+  initCollab();   // package collab: versions, co-authoring, comments, compare, protection
+  ui.refreshChrome = () => updateToolbar();
+  const tb = debounce(updateToolbar, 50);
+  store.on('change', tb); store.on('selection', tb); store.on('slide', tb); store.on('doc', tb); store.on('dirty', tb);
+  canvas.on('contextmenu', (e, el) => {
+    if (el && !store.selection.includes(el.id)) store.select([el.id]);
+    ContextMenu.show(e.clientX, e.clientY, el ? elementMenu(el) : canvasMenu());
+  });
+  canvas.on('editChart', (el) => chartDataDialog(el));
+  document.getElementById('slides-list').addEventListener('dblclick', (e) => { if (!e.target.closest('.thumb-row')) run('newSlide'); });
+  keyboard();
+  clipboardAndDrop();
+  closeGuard();
+  files.startAutosave();
+  ui.updateEmpty();
+  ui.updateStatus();
+  ui.setAiStatus('unknown');
+  initDocTabs();
+  // what to show first: last time's tabs and the files given at launch (one tab each),
+  // else the start page (or a new document)
+  let opened = await files.restoreOpenTabs().catch(() => 0);
+  for (const f of await P.launchFiles()) if (await files.openPath(f)) opened++;
+  if (opened) await ui.showHome(false);
+  else if (settings.get('showStart')) await ui.showHome(true);
+  else await files.newDocument();
+  requestAnimationFrame(() => ui.fitWindowMin());
+  setTimeout(() => files.recoverDialog(true), 1200);
+  import('../proof/proofInit.js').then((m) => m.initProof()).catch((e) => console.error(e));   // package proof
+  window.__msm = { store, canvas, ui, run, settings, files, ops, sessions };   // for tests and the docs picture script
+  document.body.dataset.ready = '1';
+}
+
+boot().catch((e) => { console.error(e); document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;left:10px;bottom:30px;color:#f87171;z-index:99999">${String(e.stack || e)}</pre>`); });

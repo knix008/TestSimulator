@@ -1,0 +1,59 @@
+// Document ⇄ bundle (Architecture.md §2): the JSON plus every media file the document uses.
+import { encodeBundle, decodeBundle } from './bundle.js';
+import { walkElements, normalizeDoc } from '../core/model.js';
+import { mediaPackageIds } from '../media/mediaModel.js';
+
+/** Media ids the document actually references (unused media are not saved). */
+export function usedMedia(doc) {
+  const ids = new Set();
+  const visit = (e) => {
+    if (e.media) ids.add(e.media);
+    if (e.fill?.type === 'image' && e.fill.media) ids.add(e.fill.media);
+    if (e.poster) ids.add(e.poster);
+    // pictures package: derived bitmap and background-removal mask
+    if (e.picOut?.media) ids.add(e.picOut.media);
+    if (e.pic?.bg?.mask) ids.add(e.pic.bg.mask);
+    // package dnd: attachment preview card, a converted picture's original file, an SVG's PNG copy
+    if (e.preview) ids.add(e.preview);
+    if (e.original) ids.add(e.original);
+    if (e.media && doc.media?.[`${e.media}#png`]) ids.add(`${e.media}#png`);
+  };
+  for (const s of doc.slides) {
+    walkElements(s.elements, visit);
+    if (s.background?.type === 'image') ids.add(s.background.media);
+    if (s.audio) ids.add(s.audio);
+  }
+  walkElements(doc.master.elements, visit);
+  if (doc.master.background?.type === 'image') ids.add(doc.master.background.media);
+  if (doc.theme.background?.type === 'image') ids.add(doc.theme.background.media);
+  for (const id of mediaPackageIds(doc)) ids.add(id);   // captions, posters, recordings, soundtrack
+  return ids;
+}
+
+/** store state → bundle bytes. `thumb`: optional PNG bytes for the file's thumbnail. */
+export function docToBundle(doc, media, thumb = null) {
+  const used = usedMedia(doc);
+  const json = { ...doc, media: {} };
+  const entries = [];
+  for (const id of used) {
+    const m = media.get(id);
+    if (!m) continue;
+    json.media[id] = { mime: m.mime, name: m.name || '' };
+    entries.push({ id, mime: m.mime, data: m.data });
+  }
+  if (thumb) entries.push({ id: '__thumb', mime: 'image/png', data: thumb });
+  return encodeBundle({ json: JSON.stringify(json), media: entries });
+}
+
+/** bundle bytes → { doc, media: Map } */
+export function bundleToDoc(bytes) {
+  const b = decodeBundle(bytes);
+  const doc = normalizeDoc(JSON.parse(b.json));
+  const media = new Map();
+  for (const m of b.media) {
+    if (m.id === '__thumb') continue;
+    media.set(m.id, { mime: m.mime, name: doc.media?.[m.id]?.name || '', data: m.data });
+    doc.media[m.id] = { mime: m.mime, name: doc.media?.[m.id]?.name || '' };
+  }
+  return { doc, media };
+}
