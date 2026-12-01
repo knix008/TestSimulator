@@ -9,4 +9,6 @@ if errorlevel 1 (
   exit /b 1
 )
 cargo xtask build web %*
-exit /b %ERRORLEVEL%
+set "RC=%ERRORLEVEL%"
+if not "%RC%"=="0" echo.& echo Failed with exit code %RC%.
+exit /b %RC%

@@ -9,4 +9,6 @@ if errorlevel 1 (
   exit /b 1
 )
 if /i "%~1"=="all" (cargo xtask clean --all) else (cargo xtask clean)
-exit /b %ERRORLEVEL%
+set "RC=%ERRORLEVEL%"
+if not "%RC%"=="0" echo.& echo Failed with exit code %RC%.
+exit /b %RC%

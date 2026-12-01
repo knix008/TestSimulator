@@ -1,3 +1,5 @@
+// MSVC link.exe prints "Creating library ….dll.lib" (localized) for the cdylib; that note is not a problem.
+#![allow(linker_messages)]
 // The core logic is crates/svgcore: the page runs it as WebAssembly; trace uses it here too.
 pub mod explorer;
 pub mod export;
