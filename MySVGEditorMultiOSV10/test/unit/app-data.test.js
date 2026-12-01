@@ -1,26 +1,16 @@
 // Tests of the app's data: both languages have the same keys and every key the code uses, every
 // icon the code names exists, and the sample drawings and library shapes are well-formed XML.
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import ko from '../src/i18n/ko.js';
-import en from '../src/i18n/en.js';
-import { ICON_NAMES } from '../src/icons.js';
-import { SAMPLES, SAMPLE_GROUPS } from '../src/domain/samples.js';
-import { LIBRARY, LIBRARY_GROUPS, libraryMarkup } from '../src/domain/library.js';
-import { TEMPLATES } from '../src/domain/templates.js';
+import { test, assert } from './harness.js';
+import ko from '../../src/i18n/ko.js';
+import en from '../../src/i18n/en.js';
+import { ICON_NAMES } from '../../src/icons.js';
+import { SAMPLES, SAMPLE_GROUPS } from '../../src/domain/samples.js';
+import { LIBRARY, LIBRARY_GROUPS, libraryMarkup } from '../../src/domain/library.js';
+import { TEMPLATES } from '../../src/domain/templates.js';
 
-const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
-const files = [];
-(function walk(dir) {
-  for (const name of fs.readdirSync(dir)) {
-    const full = path.join(dir, name);
-    if (fs.statSync(full).isDirectory()) { if (name !== 'i18n') walk(full); } else if (name.endsWith('.js')) files.push(full);
-  }
-}(src));
-const sources = files.map((file) => [file, fs.readFileSync(file, 'utf8')]);
+// The JavaScript sources (src/, i18n/ left out) as [[file, text]], from the test server.
+const sources = await (await fetch('/__test/sources')).json();
+const basename = (file) => file.split('/').pop();
 
 test('Korean and English have the same keys', () => {
   const a = Object.keys(ko);
@@ -32,8 +22,8 @@ test('Korean and English have the same keys', () => {
 test('every literal t(\'key\') in the code has a string', () => {
   const missing = [];
   for (const [file, text] of sources) {
-    for (const m of text.matchAll(/\bt\(\s*'([a-zA-Z][\w.-]*)'/g)) if (!(m[1] in ko)) missing.push(`${path.basename(file)}: ${m[1]}`);
-    for (const m of text.matchAll(/\blabel:\s*'((?:action|menu|panel|tool|filter|snap|image|transform)\.[\w.]+)'/g)) if (!(m[1] in ko)) missing.push(`${path.basename(file)}: ${m[1]}`);
+    for (const m of text.matchAll(/\bt\(\s*'([a-zA-Z][\w.-]*)'/g)) if (!(m[1] in ko)) missing.push(`${basename(file)}: ${m[1]}`);
+    for (const m of text.matchAll(/\blabel:\s*'((?:action|menu|panel|tool|filter|snap|image|transform)\.[\w.]+)'/g)) if (!(m[1] in ko)) missing.push(`${basename(file)}: ${m[1]}`);
   }
   assert.deepEqual([...new Set(missing)], []);
 });
@@ -64,8 +54,8 @@ test('every icon the code names exists', () => {
   const names = new Set(ICON_NAMES);
   const missing = new Set();
   for (const [file, text] of sources) {
-    for (const m of text.matchAll(/\bicon\(\s*'([A-Za-z0-9]+)'/g)) if (!names.has(m[1])) missing.add(`${path.basename(file)}: ${m[1]}`);
-    for (const m of text.matchAll(/\bicon:\s*'([A-Za-z0-9]+)'/g)) if (!names.has(m[1])) missing.add(`${path.basename(file)}: ${m[1]}`);
+    for (const m of text.matchAll(/\bicon\(\s*'([A-Za-z0-9]+)'/g)) if (!names.has(m[1])) missing.add(`${basename(file)}: ${m[1]}`);
+    for (const m of text.matchAll(/\bicon:\s*'([A-Za-z0-9]+)'/g)) if (!names.has(m[1])) missing.add(`${basename(file)}: ${m[1]}`);
   }
   const maps = sources.map(([, t]) => t).join('\n');
   for (const block of maps.matchAll(/(?:TOOL_ICONS|MENU_ICONS|TAG_ICONS|PLACE_ICONS)\s*=\s*\{([^}]+)\}/g)) for (const m of block[1].matchAll(/:\s*'([A-Za-z0-9]+)'/g)) if (!names.has(m[1])) missing.add(m[1]);
@@ -110,4 +100,14 @@ test('library shapes are well-formed in any default colours', () => {
     }
     assert.ok(LIBRARY_GROUPS.some((g) => g.id === item.group), item.id);
   }
+});
+
+test('every symbol group fills its rows of six; 100 or so emoji', () => {
+  for (const g of LIBRARY_GROUPS) {
+    const n = LIBRARY.filter((item) => item.group === g.id).length;
+    assert.ok(n > 0 && n % 6 === 0, `${g.id}: ${n} items`);
+  }
+  assert.equal(new Set(LIBRARY.map((item) => item.id)).size, LIBRARY.length, 'an id is used twice');
+  const emoji = LIBRARY.filter((item) => item.group === 'emoji').length;
+  assert.ok(emoji >= 96 && emoji <= 108, `emoji ${emoji}`);
 });

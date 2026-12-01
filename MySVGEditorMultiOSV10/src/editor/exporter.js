@@ -2,8 +2,7 @@
 // browser can write it) of the page, the drawing or the selection at any size, and as PDF (the
 // picture at print resolution, losslessly compressed, with its transparency).
 import { serializeSvg, stripEditorData, docSize } from './svgdoc.js';
-import { call } from './rustcore.js';
-import { fmt } from './geom.js';
+import { call, encodePixels } from './rustcore.js';
 
 /**
  * The document as text for saving or exporting.
@@ -93,63 +92,14 @@ export function pageArea(svg) {
 
 // ───────────────────────── PDF
 
-async function deflate(bytes) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
 /**
  * A one-page PDF of a canvas: page width × height in points, the picture losslessly compressed
- * (Flate) with its alpha as a soft mask. Returns the bytes.
+ * (Flate) with its alpha as a soft mask — written by the Rust core. Returns the bytes.
  */
 export async function canvasToPdf(canvas, pageWidthPt, pageHeightPt, { title = 'Drawing', author = '' } = {}) {
-  const w = canvas.width;
-  const h = canvas.height;
-  const data = canvas.getContext('2d').getImageData(0, 0, w, h).data;
-  const rgb = new Uint8Array(w * h * 3);
-  const alpha = new Uint8Array(w * h);
-  let opaque = true;
-  for (let i = 0, j = 0, k = 0; i < data.length; i += 4, j += 3, k += 1) {
-    rgb[j] = data[i]; rgb[j + 1] = data[i + 1]; rgb[j + 2] = data[i + 2];
-    alpha[k] = data[i + 3];
-    if (data[i + 3] !== 255) opaque = false;
-  }
-  const [rgbZ, alphaZ] = await Promise.all([deflate(rgb), opaque ? null : deflate(alpha)]);
-  const enc = new TextEncoder();
-  const chunks = [];
-  let length = 0;
-  const offsets = [];
-  const push = (part) => { const bytes = typeof part === 'string' ? enc.encode(part) : part; chunks.push(bytes); length += bytes.length; };
-  const object = (n, dict, stream) => {
-    offsets[n] = length;
-    push(`${n} 0 obj\n${dict}\n`);
-    if (stream) { push('stream\n'); push(stream); push('\nendstream\n'); }
-    push('endobj\n');
-  };
-  const pw = fmt(pageWidthPt, 3);
-  const ph = fmt(pageHeightPt, 3);
-  const content = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
-  const esc = (s) => String(s).replace(/[\\()]/g, (c) => `\\${c}`).replace(/[^\x20-\x7e]/g, '?');
-  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
-  object(1, '<< /Type /Catalog /Pages 2 0 R >>');
-  object(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-  object(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`);
-  object(4, `<< /Length ${content.length} >>`, enc.encode(content));
-  object(5, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${rgbZ.length}${alphaZ ? ' /SMask 6 0 R' : ''} >>`, rgbZ);
-  if (alphaZ) object(6, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${alphaZ.length} >>`, alphaZ);
-  const infoN = alphaZ ? 7 : 6;
+  const image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
   const date = `D:${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  object(infoN, `<< /Title (${esc(title)}) /Author (${esc(author)}) /Producer (MySVGEditor) /CreationDate (${date}) >>`);
-  const xref = length;
-  const count = infoN + 1;
-  let table = `xref\n0 ${count}\n0000000000 65535 f \n`;
-  for (let n = 1; n < count; n += 1) table += `${String(offsets[n]).padStart(10, '0')} 00000 n \n`;
-  push(table);
-  push(`trailer\n<< /Size ${count} /Root 1 0 R /Info ${infoN} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
-  const out = new Uint8Array(length);
-  let at = 0;
-  for (const c of chunks) { out.set(c, at); at += c.length; }
-  return out;
+  return encodePixels('pdf', image.width, image.height, new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength), { pageWidth: pageWidthPt, pageHeight: pageHeightPt, title, author, date });
 }

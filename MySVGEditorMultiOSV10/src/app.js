@@ -4,7 +4,6 @@
 // (Layers / Objects / Symbols / Explorer · Properties / Align / XML / Swatches / History), the bottom
 // panel (Source / Problems / Log), the status bar and the start page. State lives in `state`;
 // render*() draw it. Every change to a drawing is one undo step (commit).
-import appIconUrl from '../assets/icon-256.png';
 import { Canvas } from './editor/canvas.js';
 import { TOOLS, toolById, nodeTool, applyStar, gradientTool } from './editor/tools.js';
 import { SHAPE_IDS, shapePreview } from './editor/shapes.js';
@@ -43,8 +42,13 @@ import { libraryItem, libraryMarkup } from './domain/library.js';
 import * as native from './platform/native.js';
 import { openSettings, openAbout, openShortcuts } from './ui/appdialogs.js';
 import { openPrint } from './ui/printwindow.js';
+import { tauriApi } from './platform/tauriapi.js';
 
-const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
+// The app icon, served next to index.html (assets/).
+const appIconUrl = 'assets/icon-256.png';
+
+// buildinfo.js (written by `cargo xtask` next to index.html) carries the version from src-tauri/Cargo.toml.
+const VERSION = globalThis.__MYSVGEDITOR_BUILD__?.version ?? '1.0.0';
 const root = document.querySelector('#app');
 // Windows desktop: the title row's empty parts are a native caption (CSS app-region: drag; WebView2's
 // non-client regions, turned on by wry), so Windows itself moves the window, snaps it and maximizes or
@@ -1261,8 +1265,8 @@ function activate(doc) {
   saveSessionSoon();
 }
 
-async function newDocument({ width = state.settings.newWidth, height = state.settings.newHeight, unit = state.settings.newUnit, name = null, content = '' } = {}) {
-  const svg = parseSvg(newDocumentText({ width, height, unit, layerName: t('layer.defaultName', { n: 1 }), content }));
+async function newDocument({ width = state.settings.newWidth, height = state.settings.newHeight, unit = state.settings.newUnit, name = null, content = '', defs = '' } = {}) {
+  const svg = parseSvg(newDocumentText({ width, height, unit, layerName: t('layer.defaultName', { n: 1 }), content, defs }));
   const doc = makeDoc({ name: name ?? untitledName(state.docs.map((d) => d.name), t('doc.untitled')), svg });
   doc.blank = !content;
   addDocument(doc);
@@ -1273,7 +1277,10 @@ async function newDocument({ width = state.settings.newWidth, height = state.set
 async function newFromTemplate(id) {
   const tpl = templateById(id);
   if (!tpl) return;
-  const doc = await newDocument({ width: tpl.width, height: tpl.height, unit: tpl.unit });
+  // A starter layout in the template's units and the user's language (crates/svgcore/src/templates.rs);
+  // the blank canvas has none.
+  const start = core('templateContent', { id, width: tpl.width, height: tpl.height, lang: lang() });
+  const doc = await newDocument({ width: tpl.width, height: tpl.height, unit: tpl.unit, content: start?.body ?? '', defs: start?.defs ?? '' });
   doc.blank = false;
   notify('success', t('notice.newFrom', { name: tpl[lang()][0] }));
 }
@@ -2160,11 +2167,11 @@ async function cleanupDocument() {
 // ───────────────────────── clipboard
 
 async function readClipboard() {
-  try { return desktop ? await (await import('@tauri-apps/api/core')).invoke('clipboard_read') : await native.clipboardRead(); } catch { return ''; }
+  try { return desktop ? await (await tauriApi('core')).invoke('clipboard_read') : await native.clipboardRead(); } catch { return ''; }
 }
 
 async function copyText(text) {
-  if (desktop) return (await import('@tauri-apps/api/core')).invoke('clipboard_write', { text });
+  if (desktop) return (await tauriApi('core')).invoke('clipboard_write', { text });
   return native.clipboardWrite(text);
 }
 
@@ -2410,7 +2417,7 @@ async function exportAs(format, areaKind, dpi, background, quality) {
   const save = async (name, data, type) => {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer());
     if (desktop) {
-      const { save: saveDialog } = await import('@tauri-apps/plugin-dialog');
+      const { save: saveDialog } = await tauriApi('dialog');
       const ext = name.split('.').pop();
       const path = await saveDialog({ defaultPath: dir ? joinPath(dir, name) : name, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
       if (!path) return null;
@@ -2441,7 +2448,7 @@ async function exportAs(format, areaKind, dpi, background, quality) {
   if (desktop) {
     const info = format === 'pdf' ? null : RASTER_FORMATS[format] ?? RASTER_FORMATS.png;
     const ext = info ? info.ext : 'pdf';
-    const { save: saveDialog } = await import('@tauri-apps/plugin-dialog');
+    const { save: saveDialog } = await tauriApi('dialog');
     const name = `${base}.${ext}`;
     let path = await saveDialog({ defaultPath: dir ? joinPath(dir, name) : name, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
     if (!path) return;
@@ -3687,6 +3694,7 @@ const appApi = {
   showStartPage,
   newDocument,
   openSample,
+  newFromTemplate,
   openFile,
   loadDir,
   root,
@@ -3739,7 +3747,7 @@ async function boot() {
     if (state.settings.alwaysOnTop) native.setAlwaysOnTop(true).catch(() => {});
     loadPlaces();
     const allowed = new Set(['updateSettings', 'notify']);
-    import('@tauri-apps/api/event').then(({ listen }) => listen('app-call', (event) => {
+    tauriApi('event').then(({ listen }) => listen('app-call', (event) => {
       const { method, args } = event.payload ?? {};
       if (allowed.has(method)) appApi[method](...(args ?? []));
     }));
@@ -3764,7 +3772,7 @@ async function boot() {
   const startup = await native.startupFiles().catch(() => []);
   for (const path of startup) await openFile({ path });
   if (desktop) {
-    const { listen } = await import('@tauri-apps/api/event');
+    const { listen } = await tauriApi('event');
     listen('open-files', async (event) => { for (const path of event.payload ?? []) await openFile({ path }); });
   }
   state.showStart = startup.length ? false : (state.settings.showStartPage || !state.docs.length);

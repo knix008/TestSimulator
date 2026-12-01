@@ -25,14 +25,14 @@ export const create = (tag, attrs = {}) => {
 };
 
 /** A new document's source: width × height in `unit`, a white or transparent page, one layer. */
-export function newDocumentText({ width = 800, height = 600, unit = 'px', background = '', layerName = 'Layer 1', content = '' } = {}) {
+export function newDocumentText({ width = 800, height = 600, unit = 'px', background = '', layerName = 'Layer 1', content = '', defs = '' } = {}) {
   const w = fmt(width, 3);
   const h = fmt(height, 3);
   const size = unit === 'px' ? `width="${w}" height="${h}"` : `width="${w}${unit}" height="${h}${unit}"`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <svg xmlns="${SVG_NS}" xmlns:xlink="${XLINK_NS}" xmlns:inkscape="${INKSCAPE_NS}" xmlns:sodipodi="${SODIPODI_NS}" ${size} viewBox="0 0 ${w} ${h}" version="1.1">
   <sodipodi:namedview id="namedview1" pagecolor="${background || '#ffffff'}" inkscape:pageopacity="${background ? 1 : 0}" inkscape:document-units="${unit}"/>
-  <defs id="defs1"/>
+  ${defs ? `<defs id="defs1">${defs}</defs>` : '<defs id="defs1"/>'}
   <g inkscape:groupmode="layer" inkscape:label="${escapeXml(layerName)}" id="layer1">${content}</g>
 </svg>
 `;

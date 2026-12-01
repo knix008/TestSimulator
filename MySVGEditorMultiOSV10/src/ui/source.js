@@ -1,14 +1,12 @@
 // The Source panel: the document's SVG text in a code editor (XML highlighting, folding, search,
 // bracket matching). Edits go back into the drawing when they parse (live, after a short pause, or
 // with Apply); a parse error is shown with its line and the drawing stays as it was.
-import { EditorState, Compartment } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { xml } from '@codemirror/lang-xml';
-import { syntaxHighlighting, defaultHighlightStyle, foldGutter, foldKeymap, bracketMatching, indentOnInput, HighlightStyle } from '@codemirror/language';
-import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
-import { autocompletion, closeBrackets } from '@codemirror/autocomplete';
-import { tags } from '@lezer/highlight';
+// CodeMirror 6, one ES module in vendor/ (see vendor/codemirror.js for its versions).
+import {
+  EditorState, Compartment, EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection,
+  defaultKeymap, history, historyKeymap, indentWithTab, xml, syntaxHighlighting, defaultHighlightStyle, foldGutter, foldKeymap,
+  bracketMatching, indentOnInput, HighlightStyle, searchKeymap, highlightSelectionMatches, autocompletion, closeBrackets, tags,
+} from '../../vendor/codemirror.js';
 
 const darkHighlight = HighlightStyle.define([
   { tag: tags.tagName, color: '#7cc4ff' },

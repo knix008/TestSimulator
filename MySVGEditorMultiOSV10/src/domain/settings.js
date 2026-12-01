@@ -1,7 +1,12 @@
 // Preferences: one object in localStorage ("mysvgeditor.settings"), always read through
 // normalizeSettings so a missing, old or broken value falls back to its default.
-import { SHAPE_IDS } from '../editor/shapes.js';
 import { THEME_IDS, normalizeCustom } from '../themes.js';
+
+/**
+ * The shape tool's shapes (crates/svgcore/src/shapes.rs draws them). Listed here because the settings
+ * load before the Rust core; a unit test checks this list against the core's.
+ */
+export const SHAPE_KINDS = ['triangle', 'rightTriangle', 'diamond', 'parallelogram', 'trapezoid', 'hexagon', 'octagon', 'cross', 'arrowRight', 'arrowDouble', 'chevron', 'heart', 'cloud', 'callout', 'ring', 'crescent', 'lightning', 'cylinder'];
 
 export const STORAGE_KEY = 'mysvgeditor.settings';
 
@@ -157,7 +162,7 @@ function toolOptions(raw) {
   out.star.corners = clamp(out.star.corners, 3, 100, 5);
   out.star.ratio = clamp(out.star.ratio, 0.01, 1, 0.5, false);
   out.star.rounding = clamp(out.star.rounding, 0, 100, 0);
-  out.shape.kind = SHAPE_IDS.includes(out.shape.kind) ? out.shape.kind : 'triangle';
+  out.shape.kind = SHAPE_KINDS.includes(out.shape.kind) ? out.shape.kind : 'triangle';
   out.arc.kind = ['pie', 'arc', 'chord'].includes(out.arc.kind) ? out.arc.kind : 'pie';
   out.arc.start = clamp(out.arc.start, -360, 360, 0);
   out.arc.end = clamp(out.arc.end, -360, 360, 270);

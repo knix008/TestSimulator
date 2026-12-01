@@ -1,0 +1,23 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "MySVGEditor's project tool (cargo xtask): development server, web build, installers, samples, icons, clean-up and the tests. Replaces the former Node.js scripts."
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The DevTools protocol (headless Edge / Chrome, the desktop app's WebView2) over a WebSocket.
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+# The web app as a zip (release/MySVGEditor-Web-<version>.zip).
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# The icons: assets/icon.svg rendered to PNG and the installer pictures.
+resvg = { version = "0.45", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
+# The sample drawings (samples/*.svg) and the BMP writer.
+svgcore = { path = "../crates/svgcore" }
+
+[profile.release]
+opt-level = 1
+debug = false

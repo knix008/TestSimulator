@@ -1,10 +1,5 @@
-// One page, one window: the start page and the editor. Settings, About and the other
+// One page, one window: the start page and the editor (the style sheets are linked in index.html). Settings, About and the other
 // dialogs are panels over the page (ui/dialog.js), menus drop down inside it (ui/menu.js).
-import './styles.css';
-import './panels.css';
-import './settings.css';
-import './shell.css';
-import './canvas.css';
 import { loadSettings } from './domain/settings.js';
 import { setLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';

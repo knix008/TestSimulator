@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MySVGEditor unit tests</title>
+  </head>
+  <body>
+    <!-- `cargo xtask test --only unit` opens this page in a headless browser and reads window.__unit. -->
+    <script type="module">
+      import { run, setFile } from './harness.js';
+      const files = ['core', 'shapes', 'app-data'];
+      try {
+        for (const name of files) {
+          setFile(name);
+          await import(`./${name}.test.js`);
+        }
+        window.__unit = { done: true, results: await run() };
+      } catch (error) {
+        window.__unit = { done: true, error: String(error?.stack ?? error), results: [] };
+      }
+      document.body.textContent = JSON.stringify(window.__unit, null, 2);
+    </script>
+  </body>
+</html>

@@ -1,13 +1,12 @@
 // Unit tests of the pure editor modules: matrices, path data, colours, history, settings.
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import * as g from '../src/editor/geom.js';
-import * as p from '../src/editor/pathdata.js';
-import { parseColor, toHex, normalizeHex, rgbToHsl, hslToRgb, PALETTE } from '../src/editor/colors.js';
-import { History } from '../src/editor/history.js';
-import { normalizeSettings, DEFAULTS, TOOL_IDS } from '../src/domain/settings.js';
-import { TEMPLATES } from '../src/domain/templates.js';
-import { kindOf, untitledName, withExt, defaultExt } from '../src/domain/doctypes.js';
+import { test, assert } from './harness.js';
+import * as g from '../../src/editor/geom.js';
+import * as p from '../../src/editor/pathdata.js';
+import { parseColor, toHex, normalizeHex, rgbToHsl, hslToRgb, PALETTE } from '../../src/editor/colors.js';
+import { History } from '../../src/editor/history.js';
+import { normalizeSettings, DEFAULTS, TOOL_IDS } from '../../src/domain/settings.js';
+import { TEMPLATES } from '../../src/domain/templates.js';
+import { kindOf, untitledName, withExt, defaultExt } from '../../src/domain/doctypes.js';
 
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const nearPoint = (a, b, eps = 1e-6) => near(a.x, b.x, eps) && near(a.y, b.y, eps);

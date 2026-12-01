@@ -1,8 +1,8 @@
 // Ready-made shapes, arcs, tables and connectors (src/editor/shapes.js).
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { SHAPES, SHAPE_IDS, shapePath, shapePreview, arcPath, tableParts, edgePoint, connectorPath } from '../src/editor/shapes.js';
-import { pathBounds, normalize } from '../src/editor/pathdata.js';
+import { test, assert } from './harness.js';
+import { SHAPES, SHAPE_IDS, shapePath, shapePreview, arcPath, tableParts, edgePoint, connectorPath } from '../../src/editor/shapes.js';
+import { pathBounds, normalize } from '../../src/editor/pathdata.js';
+import { SHAPE_KINDS } from '../../src/domain/settings.js';
 
 test('shapes: all 18 draw a closed path that fills their box', () => {
   assert.equal(SHAPES.length, 18);
@@ -45,4 +45,8 @@ test('connectors: ends on the edges of the boxes, three styles', () => {
   assert.equal(connectorPath({ x: 0, y: 0 }, { x: 100, y: 40 }), 'M0 0L100 40');
   assert.equal(connectorPath({ x: 0, y: 0 }, { x: 100, y: 40 }, 'elbow'), 'M0 0H50V40H100');
   assert.match(connectorPath({ x: 0, y: 0 }, { x: 100, y: 40 }, 'curve'), /^M0 0C50 0 50 40 100 40$/);
+});
+
+test('shapes: the settings know the same shapes as the Rust core', () => {
+  assert.deepEqual(SHAPE_KINDS, SHAPE_IDS);
 });

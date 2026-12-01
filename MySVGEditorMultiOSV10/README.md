@@ -16,36 +16,45 @@ SVG 벡터 그림 편집기 — Windows, macOS, Linux (Tauri 2) 와 웹 브라�
 - **파일**: SVG·SVGZ 열기·저장(Inkscape SVG / 일반 SVG), 그림 열기·가져오기(끌어다 놓기·붙여넣기), 최적화된 SVG, PNG·JPEG·WebP·PDF 내보내기(범위·DPI·배경·품질), PNG 로 복사, **인쇄 창**(별도 창: 프린터 선택·매수·양면·컬러/흑백, 용지·사용자 지정 크기·방향·여백(네 방향 따로)·맞춤/실제 크기/배율·가운데·쪽 범위, 쪽마다 미리 보기, 인쇄를 누르면 고른 프린터로 바로 출력 — Windows 데스크톱; 그 밖에는 시스템 인쇄 창), 문서 속성(크기·단위·viewBox·페이지 색), 문서 정리, 바깥 변경 감지, 자동 저장, 지난 작업 다시 열기
 - **화면**: 제목 표시줄 없는 창(제목 줄 오른쪽에 왼쪽·아래·오른쪽 패널 접기/펴기 단추, 각 패널에도 접기/펴기), 모든 숫자 입력은 − 값(단위) + / 슬라이더는 양 끝에 − +, 테마 40개 + 사용자 정의, 한국어/영어, 설정 즉시 적용, 오른쪽 아래 크기 조절 마커
 - **시작 화면**: 서식 20가지, 예제 그림 32개(분류마다 8개, 미리 보기), 최근 파일·폴더, 움직이는 배경 24가지
-- **사용 설명서**(`doc/`, 한·영): 별도 창, 차례 목록, 그림 26장(`npm run guide-images` 가 실제 앱에서 찍음), 국기 단추로 언어 전환, 인쇄
+- **사용 설명서**(`doc/`, 한·영): 별도 창, 차례 목록, 그림 26장(`cargo xtask guide-images` 가 실제 앱에서 찍음), 국기 단추로 언어 전환, 인쇄
 
 ## 개발
 
-처음 한 번: Rust 와 WebAssembly 대상 — `rustup target add wasm32-unknown-unknown` (Rust 핵심이 웹 페이지 안에서 WebAssembly 로 돌아갑니다).
+Node.js 는 필요 없습니다. 빌드·실행·테스트는 모두 Rust 로 된 프로젝트 도구 `cargo xtask`(`xtask/`)가 합니다.
+화면은 브라우저가 직접 읽는 ES 모듈(`src/`)이라 묶는 과정(번들러)이 없고, CodeMirror 만 `vendor/codemirror.js` 한 파일로 들어 있습니다.
+
+처음 한 번:
 
 ```bash
-npm install
-npm start          # 데스크톱 (tauri dev) — 다른 프로그램이 쓰지 않는 포트(1496부터)를 골라 씁니다
-npm run dev        # 웹 (http://127.0.0.1:1496)
-npm test           # 단위 + Rust + GUI(헤드리스 Edge/Chrome, 실제 마우스·키 입력) + 데스크톱(Windows: 실제 앱·프린터 목록·PDF 로 인쇄) — 끝에 요약 표
-npm run guide-images  # 사용 설명서 그림 (npm run build:web 다음에)
-npm run samples    # src/domain/samples.js → samples/*.svg
-npm run build:icons
-npm run build:wasm  # Rust 핵심(crates/svgcore) → public/svgcore.wasm (dev·build:web·npm test 가 바뀌었을 때만 알아서 만듭니다)
-npm run clean      # 빌드·테스트 결과물(dist, release, test-results, src-tauri/gen, 루트의 설치 파일) 삭제
-npm run clean:all  # 위 + node_modules, src-tauri/target (다시 npm install 필요)
+rustup target add wasm32-unknown-unknown      # Rust 핵심이 웹 페이지 안에서 WebAssembly 로 돌아갑니다
+cargo install tauri-cli --version "^2" --locked   # cargo tauri (데스크톱 실행·설치 파일)
+```
+
+```bash
+cargo xtask start          # 데스크톱 (cargo tauri dev) — 다른 프로그램이 쓰지 않는 포트(1496부터)를 골라 씁니다. 페이지는 소스 그대로라 새로 고침(F5)하면 고친 내용이 바로 보입니다
+cargo xtask serve          # 웹 (http://127.0.0.1:1496 부터 빈 포트) · --dist 면 빌드한 dist/
+cargo xtask test           # 단위(헤드리스 브라우저) + Rust + GUI(헤드리스 Edge/Chrome, 실제 마우스·키 입력) + 데스크톱(Windows: 실제 앱·프린터 목록·PDF 로 인쇄) — 끝에 요약 표
+cargo xtask test --only unit,rust   # 고른 범주만 (--skip desktop · --shots · --filter 이름)
+cargo xtask guide-images   # 사용 설명서 그림 (웹 빌드를 만들어 찍습니다)
+cargo xtask samples        # Rust 핵심의 예제 그림 → samples/*.svg
+cargo xtask icons          # assets/icon.svg → 모든 아이콘과 설치 프로그램 그림 (resvg)
+cargo xtask wasm           # Rust 핵심(crates/svgcore) → public/svgcore.wasm (start·serve·web·test 가 바뀌었을 때만 알아서 만듭니다)
+cargo xtask web            # 웹 빌드 → dist/
+cargo xtask clean          # 빌드·테스트 결과물(dist, release, test-results, src-tauri/gen, 루트의 설치 파일) 삭제
+cargo xtask clean --all    # 위 + Rust 빌드 폴더(src-tauri/target, crates/*/target)
 ```
 
 ## 설치 파일
 
 ```bash
-npm run build:win      # MySVGEditor-Setup-<버전>.exe
-npm run build:mac      # .dmg
-npm run build:linux    # .deb / .rpm / .AppImage
-npm run build:webapp   # MySVGEditor-Web-<버전>.zip (아무 웹 서버에 풀면 됩니다)
-npm run build:all      # 이 OS 의 설치 파일 + 웹 앱
+cargo xtask build win      # MySVGEditor-Setup-<버전>.exe
+cargo xtask build mac      # .dmg
+cargo xtask build linux    # .deb / .rpm / .AppImage
+cargo xtask build web      # MySVGEditor-Web-<버전>.zip (아무 웹 서버에 풀면 됩니다)
+cargo xtask build all      # 이 OS 의 설치 파일 + 웹 앱
 ```
 
-만든 파일은 `release/` 와 프로젝트 루트에 복사됩니다. Tauri 는 교차 빌드를 하지 않으므로 macOS·Linux 설치 파일은 그 OS 에서 만들거나, GitHub Actions 의 `MySVGEditor builds` 워크플로(`.github/workflows/mysvgeditor.yml`)가 세 OS 에서 모두 만듭니다.
+버전은 `src-tauri/Cargo.toml` 한 곳에 있습니다. 만든 파일은 `release/` 와 프로젝트 루트에 복사됩니다. Tauri 는 교차 빌드를 하지 않으므로 macOS·Linux 설치 파일은 그 OS 에서 만들거나, GitHub Actions 의 `MySVGEditor builds` 워크플로(`.github/workflows/mysvgeditor.yml`)가 세 OS 에서 모두 만듭니다.
 
 ## 구조
 
@@ -54,14 +63,17 @@ npm run build:all      # 이 OS 의 설치 파일 + 웹 앱
 | 경로 | 내용 |
 | --- | --- |
 | `src/app.js` | 창(메뉴·도구 모음·도구 상자·옵션 막대·탭·팔레트·상태 표시줄), 명령, 문서, 실행 취소, 패널 연결 |
-| `crates/svgcore/` | Rust 핵심: 경로 데이터·노드 편집, 행렬, 불리언 연산·곡선 맞춤·선→경로, 추적, SVG 정리·들여쓰기·문제 검사 |
+| `crates/svgcore/` | Rust 핵심: 경로 데이터·노드 편집, 행렬, 불리언 연산·곡선 맞춤·선→경로, 추적, SVG 정리·들여쓰기·문제 검사, 색, 도형 18종, 예제 그림 32개, Markdown(설명서), 그림 파일(PNG·BMP·GIF·TIFF·ICO)·PDF 쓰기 |
 | `crates/svgwasm/` | 위 핵심을 페이지용 WebAssembly 로 (JSON 호출 + 드래그 중 쓰는 숫자 배열 인터페이스) |
 | `src/editor/` | 그림 엔진의 화면 쪽: 문서 구조, 스타일, 개체 연산, 캔버스, 도구 — 계산은 `rustcore.js` 로 Rust 핵심을 부릅니다 |
 | `src/ui/` | 패널, 속성 패널, 소스 편집기, 메뉴, 대화 상자, 시작 화면, 인쇄 창, 사용 설명서 |
-| `src/domain/` | 설정, 문서 종류, 서식, 예제 그림, 심볼 모음, 최근 항목 |
+| `src/domain/` | 설정, 문서 종류, 서식, 예제 그림 목록(그림은 Rust), 심볼 모음, 최근 항목 |
+| `src/platform/tauriapi.js` | Tauri 가 창마다 넣어 주는 `window.__TAURI__` (npm 패키지 없이) |
+| `vendor/` | CodeMirror 6 (ES 모듈 한 파일, MIT) |
+| `xtask/` | 프로젝트 도구(Rust): 개발 서버, 웹 빌드, 설치 파일, 예제·아이콘·설명서 그림, 테스트 실행기와 GUI·데스크톱 검사 |
 | `src/platform/native.js` | 데스크톱(Tauri 명령) / 웹(File System Access API) |
 | `src-tauri/` | Rust(데스크톱): 파일, 탐색기, 내보내기(resvg·image·svg2pdf), 그림 가져오기·추적 디코딩, 메모리 설정, 창 |
 | `doc/` | 사용 설명서 (한국어·영어) |
-| `test/` | 단위 테스트, GUI 검사, 데스크톱 검사(desktop.mjs) |
+| `test/unit/` | JavaScript 단위 테스트 (헤드리스 브라우저 안에서; GUI·데스크톱 검사는 `xtask/src/test/`) |
 
 © SHKWON (<knix008@naver.com>)

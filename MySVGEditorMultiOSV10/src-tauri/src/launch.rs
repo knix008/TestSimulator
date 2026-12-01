@@ -16,8 +16,9 @@ use std::sync::OnceLock;
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LaunchOptions {
-    /// GPU rendering where there is a GPU (inside the browser process: no GPU process of its own).
-    /// Off: software rendering, ~20 MB less.
+    /// GPU rendering when this computer has a hardware GPU (inside the browser process: no GPU
+    /// process of its own). Off, or no hardware GPU: software rendering (Chromium would otherwise
+    /// emulate a GPU in software, which costs more memory and time than drawing in software).
     pub hardware_acceleration: bool,
 }
 
@@ -58,8 +59,38 @@ pub fn save(app: &tauri::AppHandle, options: LaunchOptions) -> Result<(), String
     std::fs::write(&path, serde_json::to_string_pretty(&options).map_err(|error| error.to_string())?).map_err(|error| error.to_string())
 }
 
-/// The browser arguments for these options.
-pub fn args_for(options: LaunchOptions) -> String {
+static GPU: OnceLock<bool> = OnceLock::new();
+
+/// Does this computer have a hardware GPU? (Windows: a DXGI adapter that is not a software one, not
+/// the Microsoft Basic Render Driver, and has video memory of its own; other systems: assumed yes.)
+pub fn has_hardware_gpu() -> bool {
+    *GPU.get_or_init(detect_gpu)
+}
+
+#[cfg(windows)]
+fn detect_gpu() -> bool {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE};
+    let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else { return true };
+    let mut i = 0;
+    while let Ok(adapter) = unsafe { factory.EnumAdapters1(i) } {
+        i += 1;
+        let Ok(desc) = (unsafe { adapter.GetDesc1() }) else { continue };
+        let software = desc.Flags & (DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32) != 0;
+        // Microsoft Basic Render Driver (WARP): vendor 0x1414.
+        if !software && desc.VendorId != 0x1414 && desc.DedicatedVideoMemory > 0 {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(not(windows))]
+fn detect_gpu() -> bool {
+    true
+}
+
+/// The browser arguments for these options on a computer with (`gpu`) or without a hardware GPU.
+pub fn args_for(options: LaunchOptions, gpu: bool) -> String {
     let mut args = vec![
         // Tauri's own defaults (replaced when arguments are given, so repeated here).
         "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,Translate,OptimizationHints,MediaRouter".to_string(),
@@ -73,13 +104,13 @@ pub fn args_for(options: LaunchOptions) -> String {
         "--disable-component-update".to_string(),
     ];
     // The GPU process alone took ~200 MB; inside the browser process it costs a fraction of that.
-    args.push(if options.hardware_acceleration { "--in-process-gpu" } else { "--disable-gpu" }.to_string());
+    args.push(if options.hardware_acceleration && gpu { "--in-process-gpu" } else { "--disable-gpu" }.to_string());
     args.join(" ")
 }
 
 /// The arguments for this run: decided once, at the first window.
 pub fn browser_args(app: &tauri::AppHandle) -> &'static str {
-    ARGS.get_or_init(|| args_for(load(app)))
+    ARGS.get_or_init(|| args_for(load(app), has_hardware_gpu()))
 }
 
 #[cfg(test)]
@@ -88,10 +119,19 @@ mod tests {
 
     #[test]
     fn gpu_in_process_by_default_and_software_when_off() {
-        let args = args_for(LaunchOptions::default());
+        let args = args_for(LaunchOptions::default(), true);
         assert!(args.contains("--in-process-gpu") && !args.contains("--disable-gpu"));
         assert!(args.contains("--renderer-process-limit=1"));
-        assert!(args_for(LaunchOptions { hardware_acceleration: false }).contains("--disable-gpu"));
+        assert!(args_for(LaunchOptions { hardware_acceleration: false }, true).contains("--disable-gpu"));
+        // No hardware GPU: software rendering even with the option on.
+        let none = args_for(LaunchOptions::default(), false);
+        assert!(none.contains("--disable-gpu") && !none.contains("--in-process-gpu"));
+    }
+
+    #[test]
+    fn this_computer_is_asked_about_its_gpu() {
+        // Whatever the answer, asking twice gives the same one (it is decided once per run).
+        assert_eq!(has_hardware_gpu(), has_hardware_gpu());
     }
 
     #[test]

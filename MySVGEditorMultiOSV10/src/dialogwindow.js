@@ -10,6 +10,7 @@ import { setLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { loadSettings, normalizeSettings } from './domain/settings.js';
 import * as native from './platform/native.js';
+import { tauriApi } from './platform/tauriapi.js';
 
 const spec = window.__MYSVGEDITOR_DIALOG__;
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
@@ -22,7 +23,7 @@ function applyLook() {
 }
 
 async function callMain(method, ...args) {
-  const { emitTo } = await import('@tauri-apps/api/event');
+  const { emitTo } = await tauriApi('event');
   await emitTo('main', 'app-call', { method, args });
 }
 
@@ -42,7 +43,7 @@ let sent = false;
 async function finish(result) {
   if (sent) return;
   sent = true;
-  const [{ emitTo }, { getCurrentWindow }] = await Promise.all([import('@tauri-apps/api/event'), import('@tauri-apps/api/window')]);
+  const [{ emitTo }, { getCurrentWindow }] = await Promise.all([tauriApi('event'), tauriApi('window')]);
   await emitTo(spec.owner, 'dialog-result', { id: spec.id, result: result ?? null }).catch(() => {});
   await getCurrentWindow().destroy();
 }
@@ -51,7 +52,7 @@ async function main() {
   document.documentElement.classList.add('is-dialog-window');
   applyLook();
   // Alt+F4 or the taskbar: the same as Cancel.
-  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const { getCurrentWindow } = await tauriApi('window');
   getCurrentWindow().onCloseRequested((event) => { event.preventDefault(); finish('cancel'); });
   drawInWindow({
     drag: () => native.windowDrag(),

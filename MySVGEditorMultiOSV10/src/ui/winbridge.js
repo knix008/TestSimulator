@@ -3,6 +3,7 @@
 // window sends back with the "dialog-result" event before it closes. While it waits, this window is
 // dimmed; a click on it brings the dialog forward. In the browser the dialogs stay in the page.
 import * as native from '../platform/native.js';
+import { tauriApi } from '../platform/tauriapi.js';
 
 export const useWindows = () => native.desktop;
 
@@ -11,7 +12,7 @@ let listening = null;
 let waiting = [];
 
 async function currentWindow() {
-  const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+  const { getCurrentWebviewWindow } = await tauriApi('webviewWindow');
   return getCurrentWebviewWindow();
 }
 

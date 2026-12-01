@@ -3,16 +3,19 @@
 // the name and the window buttons, the dotted resize marker at the bottom right, the app's theme.
 // The guide itself (contents, text size, language, Print) is ui/guide.js. Settings are shared with the
 // main window through localStorage: a theme picked there shows here at once (storage event).
-import appIconUrl from '../assets/icon-256.png';
 import { showGuide } from './ui/guide.js';
 import { openPrint } from './ui/printwindow.js';
-import { helpText } from './help.js';
+import { helpText, loadHelp } from './help.js';
 import { escapeHtml } from './ui/dom.js';
 import { icon } from './icons.js';
 import { t, setLanguage, getLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { loadSettings, storeSettings } from './domain/settings.js';
 import * as native from './platform/native.js';
+import { tauriApi } from './platform/tauriapi.js';
+
+// The app icon, served next to index.html (assets/).
+const appIconUrl = 'assets/icon-256.png';
 
 const root = document.querySelector('#app');
 const desktop = native.desktop;
@@ -63,7 +66,7 @@ root.addEventListener('click', async (event) => {
   const win = event.target.closest('[data-window]');
   if (!win) return;
   if (win.dataset.window === 'close') {
-    if (desktop) (await import('@tauri-apps/api/window')).getCurrentWindow().close();
+    if (desktop) (await tauriApi('window')).getCurrentWindow().close();
     else globalThis.close();
   } else native.windowCommand(win.dataset.window);
 });
@@ -88,5 +91,6 @@ globalThis.addEventListener('storage', (event) => {
 });
 
 applyLook();
+await loadHelp();
 render();
 globalThis.__mysvgeditorGuide = { redraw: () => guide?.redraw() };

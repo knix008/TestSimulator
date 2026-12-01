@@ -166,14 +166,15 @@ function symbolsBody(app) {
   const style = { fill: s.defaultFill, stroke: s.defaultStroke, strokeWidth: 2 };
   const docSymbols = doc ? [...doc.svg.querySelectorAll('symbol[id]')] : [];
   const search = `<div class="search-box">${icon('search')}<input data-symbol-filter value="${escapeHtml(app.state.symbolFilter)}" placeholder="${escapeHtml(t('symbols.search'))}"/></div>`;
-  const tile = (it) => `<button class="symbol-tile" data-symbol="${it.id}" draggable="true" title="${escapeHtml(it[L])}"><svg viewBox="-4 -4 108 108" aria-hidden="true">${libraryMarkup(it, style)}</svg><span>${escapeHtml(it[L])}</span></button>`;
+  // Small tiles, six to a row (the name shows on hover): every library group fills its rows.
+  const tile = (it) => `<button class="symbol-tile" data-symbol="${it.id}" draggable="true" title="${escapeHtml(it[L])}" aria-label="${escapeHtml(it[L])}"><svg viewBox="-4 -4 108 108" aria-hidden="true">${libraryMarkup(it, style)}</svg></button>`;
   const groups = LIBRARY_GROUPS.map((g) => {
     const items = LIBRARY.filter((it) => it.group === g.id && (!filter || it.ko.toLowerCase().includes(filter) || it.en.toLowerCase().includes(filter) || it.id.toLowerCase().includes(filter)));
     if (!items.length) return '';
     const open = filter || !app.state.symbolClosed.has(g.id);
     return `<section class="symbol-group"><h4 data-symbol-group="${g.id}">${icon(open ? 'caretDown' : 'caretRight', 'icon tiny')}${icon(g.icon)}<span>${escapeHtml(g[L])}</span><small>${items.length}</small></h4>${open ? `<div class="symbol-grid">${items.map(tile).join('')}</div>` : ''}</section>`;
   }).join('');
-  const mine = docSymbols.length ? `<section class="symbol-group"><h4>${icon('symbolIcon')}<span>${escapeHtml(t('symbols.document'))}</span><small>${docSymbols.length}</small></h4><div class="symbol-grid">${docSymbols.map((sym) => `<button class="symbol-tile" data-doc-symbol="${escapeHtml(sym.id)}" title="${escapeHtml(labelOf(sym) || sym.id)}"><svg viewBox="${escapeHtml(sym.getAttribute('viewBox') || '0 0 100 100')}" aria-hidden="true"><use href="#${escapeHtml(sym.id)}"/></svg><span>${escapeHtml(labelOf(sym) || sym.id)}</span></button>`).join('')}</div></section>` : '';
+  const mine = docSymbols.length ? `<section class="symbol-group"><h4>${icon('symbolIcon')}<span>${escapeHtml(t('symbols.document'))}</span><small>${docSymbols.length}</small></h4><div class="symbol-grid">${docSymbols.map((sym) => `<button class="symbol-tile" data-doc-symbol="${escapeHtml(sym.id)}" title="${escapeHtml(labelOf(sym) || sym.id)}"><svg viewBox="${escapeHtml(sym.getAttribute('viewBox') || '0 0 100 100')}" aria-hidden="true"><use href="#${escapeHtml(sym.id)}"/></svg></button>`).join('')}</div></section>` : '';
   return `${search}<p class="muted small-note">${escapeHtml(t('symbols.note'))}</p>${mine}${groups || hint('info', t('symbols.none'))}`;
 }
 

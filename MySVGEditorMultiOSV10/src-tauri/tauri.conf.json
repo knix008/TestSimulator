@@ -2,12 +2,10 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "MySVGEditor",
   "mainBinaryName": "MySVGEditor",
-  "version": "../package.json",
   "identifier": "com.shkwon.mysvgeditor",
   "build": {
-    "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1496",
-    "beforeBuildCommand": "npm run build:web",
+    "beforeBuildCommand": "cargo xtask web",
     "frontendDist": "../dist"
   },
   "app": {
@@ -18,7 +16,8 @@
         "enable": true,
         "scope": []
       }
-    }
+    },
+    "withGlobalTauri": true
   },
   "bundle": {
     "active": true,

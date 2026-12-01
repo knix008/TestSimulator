@@ -1,12 +1,10 @@
 // The user's guide: contents on the left (a list of the sections, indented by level, the one being
 // read marked), the guide with its pictures on the right, and a bar with the text size (− 100 % +),
 // the language as two flags and Print (the print window: printer, page setup, preview).
-import DOMPurify from 'dompurify';
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
-import { markdownToHtml } from '../domain/render.js';
-import { markdownOutline } from '../domain/outline.js';
+import { call } from '../editor/rustcore.js';
 import { PREVIEW_CSS } from '../domain/previewcss.js';
 import { flagOf } from '../flags.js';
 import { withGuideImages } from '../help.js';
@@ -18,7 +16,9 @@ const GUIDE_CSS = `.markdown-body img { display: block; max-width: 100%; height:
 
 /** The guide as one page of its own (the frame, and the print window). */
 export function guideHtml(markdown, { dark = false, size = 100 } = {}) {
-  const body = withGuideImages(DOMPurify.sanitize(markdownToHtml(markdown, { lines: false })));
+  // Markdown → HTML by the Rust core (crates/svgcore/src/markdown.rs): raw HTML in the text is shown
+  // as text and script links are dropped, so the guide needs no separate sanitizer.
+  const body = withGuideImages(call('markdown', { text: markdown }));
   return `<!doctype html><html><head><meta charset="utf-8"><style>${PREVIEW_CSS} ${GUIDE_CSS} body { font-size: ${size}%; } .markdown-body { font-size: 1em; }</style></head><body class="preview-body style-github${dark ? ' dark' : ''}"><article class="markdown-body">${body}</article></body></html>`;
 }
 
@@ -42,7 +42,7 @@ export function showGuide(host, hooks) {
     const s = hooks.settings();
     const language = s.guideLanguage === 'en' ? 'en' : 'ko';
     const markdown = hooks.text(language);
-    headings = markdownOutline(markdown).filter((h) => h.level <= 3);
+    headings = call('markdownOutline', { text: markdown }).filter((h) => h.level <= 3);
     const flag = (lang) => `<button type="button" class="guide-flag ${language === lang ? 'active' : ''}" data-guide-lang="${lang}" aria-pressed="${language === lang}" title="${escapeHtml(t(lang === 'ko' ? 'guide.flagKo' : 'guide.flagEn'))}" aria-label="${escapeHtml(t(lang === 'ko' ? 'guide.flagKo' : 'guide.flagEn'))}">${flagOf(lang)}</button>`;
     host.innerHTML = `<div class="viewer-bar guide-bar">
         ${icon('userGuide')}<b class="viewer-title">${escapeHtml(t('action.userGuide'))}</b><span class="grow"></span>

@@ -592,10 +592,13 @@ async fn embed_picture(path: PathBuf, max_side: u32) -> Result<picture::Embedded
     blocking(move || picture::embed_file(&path, max_side)).await
 }
 
-/// The launch options (GPU rendering) as saved, and whether this run uses them.
+/// The launch options (GPU rendering) as saved, whether this computer has a hardware GPU, and
+/// whether this run draws with it.
 #[tauri::command]
-fn launch_options(app: AppHandle) -> launch::LaunchOptions {
-    launch::load(&app)
+fn launch_options(app: AppHandle) -> serde_json::Value {
+    let options = launch::load(&app);
+    let gpu = launch::has_hardware_gpu();
+    serde_json::json!({ "hardwareAcceleration": options.hardware_acceleration, "gpu": gpu, "gpuInUse": options.hardware_acceleration && gpu })
 }
 
 /// Saves the launch options; they take effect at the next start (the web views' arguments are fixed per run).

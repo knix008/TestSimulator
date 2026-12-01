@@ -7,6 +7,8 @@
 //!   svg_mat_mul(12 × f64), svg_mat_inv(6 × f64) → write 6 numbers to svg_mat_out() (no JSON: these run
 //!                                   thousands of times while dragging)
 //!   svg_trace(ptr, len, w, h, colors) → ptr   trace RGBA pixels (JSON result as for svg_call)
+//!   svg_encode(req, req_len, px, px_len) → ptr  RGBA pixels → a picture file (PNG, BMP, GIF, TIFF, ICO,
+//!                                   PDF); the result buffer is 0 + the file's bytes, or 1 + an error message
 //! src/editor/rustcore.js is the other side.
 
 use serde::de::DeserializeOwned;
@@ -14,7 +16,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use svgcore::geom::{self, Matrix, Pt};
-use svgcore::{geometry, pathdata as pd, svgtext, trace};
+use svgcore::{colors, geometry, markdown, pathdata as pd, raster, samples, shapes, svgtext, templates, trace};
 
 thread_local! {
     static LENS: RefCell<HashMap<usize, usize>> = RefCell::new(HashMap::new());
@@ -97,6 +99,48 @@ pub extern "C" fn svg_mat_inv(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) {
 pub unsafe extern "C" fn svg_trace(ptr: *const u8, len: usize, w: usize, h: usize, colors: usize) -> *mut u8 {
     let rgba = std::slice::from_raw_parts(ptr, len);
     reply(if rgba.len() == w * h * 4 { serde_json::to_value(trace::trace_pixels(rgba, w, h, colors)).map_err(|e| e.to_string()) } else { Err("bad pixel data".into()) })
+}
+
+/// A buffer of `status` (0 ok, 1 error) and then `body`.
+fn bytes_reply(result: Result<Vec<u8>, String>) -> *mut u8 {
+    let mut bytes = match result {
+        Ok(body) => {
+            let mut v = Vec::with_capacity(body.len() + 1);
+            v.push(0);
+            v.extend_from_slice(&body);
+            v
+        }
+        Err(e) => {
+            let mut v = vec![1];
+            v.extend_from_slice(e.as_bytes());
+            v
+        }
+    };
+    bytes.shrink_to_fit();
+    let (len, ptr) = (bytes.len(), bytes.as_mut_ptr());
+    std::mem::forget(bytes);
+    LENS.with(|l| l.borrow_mut().insert(ptr as usize, len));
+    ptr
+}
+
+/// # Safety
+/// `req`/`req_len`: a JSON request {format, width, height, …}; `px`/`px_len`: RGBA bytes; both from svg_alloc.
+#[no_mangle]
+pub unsafe extern "C" fn svg_encode(req: *const u8, req_len: usize, px: *const u8, px_len: usize) -> *mut u8 {
+    let request = std::slice::from_raw_parts(req, req_len);
+    let rgba = std::slice::from_raw_parts(px, px_len);
+    bytes_reply(serde_json::from_slice::<Value>(request).map_err(|e| format!("bad request: {e}")).and_then(|a| {
+        let (w, h) = (opt::<usize>(&a, "width", 0), opt::<usize>(&a, "height", 0));
+        match opt::<String>(&a, "format", String::new()).as_str() {
+            "png" => raster::encode_png(rgba, w, h),
+            "bmp" => raster::encode_bmp(rgba, w, h),
+            "gif" => raster::encode_gif(rgba, w, h, opt(&a, "transparent", true)),
+            "tiff" => raster::encode_tiff(rgba, w, h, opt(&a, "alpha", true)),
+            "ico" => raster::encode_ico(rgba, w, h),
+            "pdf" => raster::encode_pdf(rgba, w, h, opt(&a, "pageWidth", 595.0), opt(&a, "pageHeight", 842.0), &opt::<String>(&a, "title", "Drawing".into()), &opt::<String>(&a, "author", String::new()), &opt::<String>(&a, "date", String::new())),
+            other => Err(format!("unknown picture format {other}")),
+        }
+    }))
 }
 
 // ───────────────────────── the binary interface (no JSON) for what runs while drawing and dragging
@@ -446,6 +490,29 @@ fn call(method: &str, a: &Value) -> Result<Value, String> {
         "pretty" => out(svgtext::pretty(&arg::<String>(a, "text")?)),
         "check" => out(svgtext::check(&arg::<String>(a, "text")?)?),
         "roundNumbers" => out(svgtext::round_numbers(&arg::<String>(a, "text")?, precision())),
+        // colours
+        "parseColor" => out(colors::parse_color(&opt::<String>(a, "text", String::new()))),
+        "rgbToHsl" => out(colors::rgb_to_hsl(&arg(a, "c")?)),
+        "hslToRgb" => out(colors::hsl_to_rgb(arg(a, "h")?, arg(a, "s")?, arg(a, "l")?)),
+        "mixColors" => out(colors::mix(&arg(a, "a")?, &arg(a, "b")?, arg(a, "t")?)),
+        "luminance" => out(colors::luminance(&arg(a, "c")?)),
+        "palette" => out(colors::palette()),
+        // shapes
+        "shapeIds" => out(shapes::SHAPE_IDS),
+        "shapePath" => out(shapes::shape_path(&opt::<String>(a, "id", String::new()), arg(a, "x")?, arg(a, "y")?, arg(a, "w")?, arg(a, "h")?)),
+        "shapePreview" => out(shapes::shape_preview(&opt::<String>(a, "id", String::new()))),
+        "arcPath" => out(shapes::arc_path(arg(a, "x")?, arg(a, "y")?, arg(a, "w")?, arg(a, "h")?, arg(a, "start")?, arg(a, "end")?, &opt::<String>(a, "kind", "pie".into()))),
+        "tableParts" => out(shapes::table_parts(arg(a, "x")?, arg(a, "y")?, arg(a, "w")?, arg(a, "h")?, arg(a, "rows")?, arg(a, "cols")?)),
+        "edgePoint" => out(shapes::edge_point(&arg(a, "box")?, arg(a, "toward")?)),
+        "connectorPath" => out(shapes::connector_path(arg(a, "a")?, arg(a, "b")?, &opt::<String>(a, "style", "straight".into()))),
+        // sample drawings
+        "sampleList" => out(samples::list()),
+        "sample" => out(samples::make(&arg::<String>(a, "id")?).unwrap_or_default()),
+        "templateContent" => out(templates::content(&arg::<String>(a, "id")?, arg(a, "width")?, arg(a, "height")?, &opt::<String>(a, "lang", "en".into()))),
+        // Markdown (the user's guide)
+        "markdown" => out(markdown::to_html(&opt::<String>(a, "text", String::new()))),
+        "markdownOutline" => out(markdown::outline(&opt::<String>(a, "text", String::new()))),
+        "slugify" => out(markdown::slugify(&opt::<String>(a, "text", String::new()))),
         _ => Err(format!("unknown method {method}")),
     }
 }

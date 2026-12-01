@@ -3,7 +3,6 @@
 // board as MyUMLMaker: what to do (launcher tiles, recent files and folders), what to start
 // from (templates, sample documents) and the moving background. The program card on top stays put.
 // ui/startboard.js places the cards.
-import appIcon from '../../assets/icon-256.png';
 import { escapeHtml } from './dom.js';
 import { animationIcon, icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
@@ -13,6 +12,9 @@ import { ANIMATION_KINDS } from './background.js';
 import { baseName, kindOf, KINDS } from '../domain/doctypes.js';
 import { ANIMATION_INTERVALS } from '../domain/settings.js';
 import { switchFlag } from '../flags.js';
+
+// The app icon, served next to index.html (assets/).
+const appIcon = 'assets/icon-256.png';
 
 const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
 

@@ -1,17 +1,12 @@
 // The Rust core (crates/svgcore) as WebAssembly, loaded once before anything else runs (top-level
 // await) and called synchronously: path data and node editing, matrices, booleans, curve fitting,
-// stroke outlines, tracing, SVG text cleaning and checking. The desktop side links the same crate
-// natively. Built by scripts/build-wasm.mjs into public/svgcore.wasm (npm run build:wasm).
+// stroke outlines, tracing, SVG text cleaning and checking, colours, shapes, the sample drawings,
+// Markdown and the picture encoders. The desktop side links the same crate natively. Built by
+// `cargo xtask wasm` into public/svgcore.wasm.
 
 async function wasmBytes() {
-  // Node (the unit tests): read the file.
-  if (globalThis.process?.versions?.node && !globalThis.document) {
-    const fsName = 'node:fs/promises';
-    const fs = await import(/* @vite-ignore */ fsName);
-    return fs.readFile(new URL('../../public/svgcore.wasm', import.meta.url));
-  }
-  // The page (web build, development server, desktop): next to index.html.
-  const url = new URL('svgcore.wasm', globalThis.document?.baseURI ?? globalThis.location?.href);
+  // Next to index.html (web build, development server, desktop, the unit-test page in test/unit/).
+  const url = new URL('../../svgcore.wasm', import.meta.url);
   const response = await fetch(url);
   if (!response.ok) throw new Error(`The Rust core (${url}) could not be loaded: ${response.status}`);
   return response.arrayBuffer();
@@ -57,6 +52,30 @@ export function matInv(m) {
   x.svg_mat_inv(m.a, m.b, m.c, m.d, m.e, m.f);
   const o = matOut();
   return { a: o[0], b: o[1], c: o[2], d: o[3], e: o[4], f: o[5] };
+}
+
+/**
+ * RGBA pixels → a picture file made by the Rust core: format 'png' | 'bmp' | 'gif' | 'tiff' | 'ico' |
+ * 'pdf', with its options (gif: transparent; tiff: alpha; pdf: pageWidth, pageHeight in points,
+ * title, author, date). Returns the file's bytes; throws the core's error.
+ */
+export function encodePixels(format, width, height, rgba, options = {}) {
+  const pixels = rgba instanceof Uint8Array ? rgba : new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength);
+  const request = encoder.encode(JSON.stringify({ ...options, format, width, height }));
+  const req = x.svg_alloc(request.length);
+  new Uint8Array(x.memory.buffer, req, request.length).set(request);
+  const px = x.svg_alloc(pixels.length);
+  new Uint8Array(x.memory.buffer, px, pixels.length).set(pixels);
+  const res = x.svg_encode(req, request.length, px, pixels.length);
+  const len = x.svg_result_len(res);
+  const all = new Uint8Array(x.memory.buffer, res, len);
+  const ok = all[0] === 0;
+  const body = ok ? all.slice(1) : decoder.decode(all.subarray(1));
+  x.svg_free(req, request.length);
+  x.svg_free(px, pixels.length);
+  x.svg_free(res, len);
+  if (!ok) throw new Error(body);
+  return body;
 }
 
 /** Traces RGBA pixels: [{ d, fill }] (grid units), largest area first. */

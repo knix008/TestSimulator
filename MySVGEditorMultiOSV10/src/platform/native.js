@@ -2,6 +2,7 @@
 // browser (File System Access API where there is one, a file input and a download otherwise).
 // The rest of the app only sees these functions.
 import { OPEN_FILTERS, baseName, defaultExt, kindOf } from '../domain/doctypes.js';
+import { tauriApi } from './tauriapi.js';
 
 export const desktop = Boolean(globalThis.window?.__TAURI_INTERNALS__);
 
@@ -9,7 +10,7 @@ let tauri = null;
 async function api() {
   if (!tauri) {
     const [core, dialog, win, webview] = await Promise.all([
-      import('@tauri-apps/api/core'), import('@tauri-apps/plugin-dialog'), import('@tauri-apps/api/window'), import('@tauri-apps/api/webview'),
+      tauriApi('core'), tauriApi('dialog'), tauriApi('window'), tauriApi('webview'),
     ]);
     tauri = { core, dialog, win, webview };
   }
@@ -365,7 +366,7 @@ export async function windowOrigin() {
 
 /** Sends an event to one window (the menu window answering its owner). */
 export async function emitTo(label, name, payload) {
-  const { emitTo: send } = await import('@tauri-apps/api/event');
+  const { emitTo: send } = await tauriApi('event');
   return send(label, name, payload);
 }
 

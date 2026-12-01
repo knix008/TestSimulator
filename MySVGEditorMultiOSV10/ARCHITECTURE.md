@@ -5,24 +5,38 @@ window, or the user's guide window) and loads it. The desktop app is the same pa
 webview; `src/platform/native.js` is the only module that knows whether it runs in Tauri or in a
 browser.
 
+No Node.js, no bundler: the page is plain ES modules the browser loads itself (`index.html` links the
+style sheets; `buildinfo.js` carries the version), CodeMirror is one vendored module
+(`vendor/codemirror.js`), and the Tauri API is the `window.__TAURI__` object Tauri puts into every
+window (`app.withGlobalTauri`, used through `src/platform/tauriapi.js`). Everything around the app —
+the development server, the web build (`dist/` = the sources copied), installers, samples, icons,
+guide pictures and the test runner — is the Rust project tool `xtask/` (`cargo xtask …`).
+
 ## The Rust core (`crates/`)
 
 The logic is Rust; the page draws and wires events.
 - `crates/svgcore` — path data and the node model (parse, normalize, arcs, serialize, transform,
   bounds, flatten, length, nodes, insert / delete / node kinds, reverse, shapes, freehand), matrices
   (multiply, invert, decompose, transform attributes, angle snapping, the number format), boolean
-  operations with curve fitting, simplify / smooth / flatten, stroke to path, tracing, and SVG text
-  (lossless tree, cleaning, indenting, the problems check). Pure Rust, no Tauri.
-- `crates/svgwasm` — that crate as WebAssembly for the page (`scripts/build-wasm.mjs` →
-  `public/svgcore.wasm`). Two interfaces: `svg_call` (JSON, for everything) and a binary one for
+  operations with curve fitting, simplify / smooth / flatten, stroke to path, tracing, SVG text
+  (lossless tree, cleaning, indenting, the problems check), colours (`colors.rs`: CSS colours, HSL,
+  the palette), the shape tool's 18 shapes, arcs, tables and connectors (`shapes.rs`), the 32 sample
+  drawings (`samples.rs`, written number for number as the former JavaScript wrote them), Markdown
+  for the user's guide (`markdown.rs`, pulldown-cmark: heading ids, the outline, raw HTML shown as
+  text) and picture files from pixels (`raster.rs`: PNG, BMP, GIF with a median-cut palette, TIFF,
+  ICO and a one-page PDF). Pure Rust, no Tauri.
+- `crates/svgwasm` — that crate as WebAssembly for the page (`cargo xtask wasm` →
+  `public/svgcore.wasm`). Three interfaces: `svg_call` (JSON, for everything), a binary one for
   what runs while drawing and dragging (segments, nodes and points written as numbers straight
-  into its memory; see the comments in `svgwasm/src/lib.rs`). Matrix multiply / invert take plain
-  numbers.
-- `src/editor/rustcore.js` loads it once (top-level await, before the app runs) in the page and in
-  Node (unit tests), and calls it synchronously. `pathdata.js`, `geom.js`, `boolean.js`,
-  `stroke.js`, `trace.js`, `exporter.js` and `svgdoc.js` are its JavaScript faces with the
-  old names and object shapes (the node tool keeps its node objects: insertNode / setNodeKind write
-  the results back into them).
+  into its memory; see the comments in `svgwasm/src/lib.rs`), and `svg_encode` (RGBA pixels in,
+  file bytes out). Matrix multiply / invert take plain numbers.
+- `src/editor/rustcore.js` loads it once (top-level await, before the app runs; found next to
+  index.html from the module's own address) and calls it synchronously. `pathdata.js`, `geom.js`,
+  `boolean.js`, `stroke.js`, `trace.js`, `colors.js`, `shapes.js`, `rasterformats.js`,
+  `exporter.js`, `svgdoc.js`, `domain/samples.js` and `ui/guide.js` are its JavaScript faces with
+  the old names and object shapes (the node tool keeps its node objects: insertNode / setNodeKind
+  write the results back into them). `domain/settings.js` loads before the core, so it keeps its own
+  list of the shape ids (a unit test compares it with the core's).
 - `src-tauri` links `svgcore` too (tracing), and does what needs the system: files, rendering and
   encoding exports (resvg, image, ravif, svg2pdf), decoding pictures, the clipboard, windows.
 
@@ -143,31 +157,34 @@ The web build runs the same core (WebAssembly); only what needs the desktop side
 and PDF are rendered through a canvas and encoded by `editor/rasterformats.js`, and pictures are
 decoded by the browser before the core traces them.
 
-`test/desktop.mjs` checks the Rust side in the real app: booleans and stroke to path against the
-browser's own isPointInFill / isPointInStroke of the original shapes on a grid of ~3000 points,
-every export format by its file signature, trace, clean up with undo, the launch arguments (one
-renderer, no GPU process). paper.js is no longer a dependency.
+The desktop checks (`xtask/src/test/desktop.rs`) check the Rust side in the real app: booleans and
+stroke to path against the browser's own isPointInFill / isPointInStroke of the original shapes on a
+grid of ~3000 points, every export format by its file signature, trace, clean up with undo, the
+launch arguments (one renderer, no GPU process), and that no npm library is loaded.
 
 ## Export
 
 Desktop: the Rust side (above). Web: `editor/exporter.js`: plain SVG (editor data removed), optimized SVG (unused defs, empty groups,
 comments and metadata removed, numbers rounded), raster images (the drawing rendered through an
-`<img>` onto a canvas at the chosen DPI and background), and PDF (that picture, Flate-compressed
-with `CompressionStream`, its alpha as a soft mask, in a hand-written one-page PDF).
+`<img>` onto a canvas at the chosen DPI and background; PNG, JPEG and WebP by the canvas, BMP, GIF,
+TIFF and ICO by the Rust core from its pixels), and PDF (that picture, Flate-compressed, its alpha as
+a soft mask, in a one-page PDF written by the Rust core).
 
 ## Tests
 
-- `test/*.test.mjs` (node:test): matrices, paths, nodes, shapes, colours, history, settings,
+`cargo xtask test` runs four categories and prints one summary table (`xtask/src/test/`; a test
+report in `test-results/`):
+- unit — `test/unit/*.test.js`, ES modules run in a headless Edge / Chrome (`test/unit/index.html`,
+  a small `test` / `assert` harness): matrices, paths, nodes, shapes, colours, history, settings,
   templates; string parity and coverage, icon coverage, sample and library well-formedness.
-- `cargo test`: the Rust side.
-- `test/gui.mjs`: the web build in headless Edge / Chrome over the DevTools protocol, with real
-  mouse and key input — drawing with the tools, selecting, moving, resizing, grouping, aligning,
-  boolean operations, node editing, properties, layers, symbols, the source panel, export,
-  dialogs, themes, language and layout rules.
-- `test/desktop.mjs` (Windows): the built exe with a throw-away WebView2 profile — its windows, the
-  printer list, and printing through the real WebView2 print settings into PDF files (the
+- rust — `cargo test` of `crates/svgcore`, `src-tauri` and `xtask`.
+- gui (`gui.rs`) — the web build in headless Edge / Chrome over the DevTools protocol (`xtask/src/cdp.rs`,
+  a WebSocket client), with real mouse and key input — drawing with the tools, selecting, moving,
+  resizing, grouping, aligning, boolean operations, node editing, properties, layers, symbols, the
+  source panel, export, dialogs, themes, language and layout rules.
+- desktop (`desktop.rs`, Windows) — the built exe with a throw-away WebView2 profile — its windows,
+  the printer list, and printing through the real WebView2 print settings into PDF files (the
   `__MYSVGEDITOR_PRINT_TO__` hook) for A4, Letter landscape and the multi-page guide.
-- `npm test` runs all four and prints one summary table (`scripts/test.mjs`).
 
 ## Printing
 

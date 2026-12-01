@@ -299,6 +299,10 @@ html.is-guide #app.guide-window { height: 100vh; min-width: 0; display: grid; gr
 @container sidepanel (min-width: 430px) {
   .side-panel-host .ptab:not(.active) > .ptab-name { display: inline; }
 }
+/* The left and bottom panels' tabs are icons only, the chosen one too (the name shows on hover);
+   a count badge stays. */
+#left-panel .ptab, #bottom-panel .ptab { flex: none; padding: 0 9px; }
+#left-panel .ptab > .ptab-name, #bottom-panel .ptab > .ptab-name { display: none; }
 /* The panels' fold / unfold buttons look like the toolbar's buttons. */
 .panel-fold.tool-button { width: 30px; height: 30px; }
 .panel-fold.tool-button .icon { width: 18px; height: 18px; }

@@ -2,7 +2,6 @@
 // open*() is what the app calls: on the desktop each opens a window of its own (ui/winbridge.js) and
 // hands it plain data; render*() draws the dialog — in that window, or over the page in the browser.
 // Settings apply as they change (the settings window sends each change to the main window).
-import appIcon from '../../assets/icon-256.png';
 import { openDialog, confirmDialog } from './dialog.js';
 import { escapeHtml, keyLabel } from './dom.js';
 import { icon } from '../icons.js';
@@ -13,6 +12,9 @@ import { appInfo } from '../platform/native.js';
 import { runInWindow, useWindows } from './winbridge.js';
 import { intervalLabel } from './startpage.js';
 import { ANIMATION_KINDS } from './background.js';
+
+// The app icon, served next to index.html (assets/).
+const appIcon = 'assets/icon-256.png';
 
 const TABS = [
   ['general', 'gear'], ['appearance', 'palette'], ['custom', 'diagramThemes'], ['canvas', 'grid'], ['drawing', 'brush'], ['files', 'save'], ['start', 'home'],
@@ -230,11 +232,13 @@ export async function renderAbout({ version }) {
   const app = { version: () => version };
   const info = await appInfo().catch(() => null);
   const L = getLanguage();
-  const built = typeof __BUILD_DATE__ === 'string' ? new Date(__BUILD_DATE__) : null;
+  // buildinfo.js (written by `cargo xtask` next to index.html) says when and from which commit.
+  const build = globalThis.__MYSVGEDITOR_BUILD__ ?? {};
+  const built = build.date ? new Date(build.date) : null;
   const rows = [
     ['tag', t('about.version'), `v${app.version()}`],
     ['calendar', t('about.built'), built ? built.toLocaleString(L === 'ko' ? 'ko-KR' : 'en-US') : '—'],
-    ['hyperlink', t('about.commit'), info?.commit ?? (typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : '—')],
+    ['hyperlink', t('about.commit'), info?.commit ?? build.commit ?? '—'],
     ['server', t('about.platform'), info ? `${info.os} · ${info.arch}` : `${t('status.web')} · ${navigator.userAgent.match(/(Edg|Chrome|Firefox|Safari)\/[\d.]+/)?.[0] ?? ''}`],
     ['layers', t('about.runtime'), info ? `Tauri ${info.tauri} · ${info.profile}` : 'Web'],
     ['user', t('about.author'), 'SHKWON (knix008@naver.com)'],
@@ -248,7 +252,7 @@ export async function renderAbout({ version }) {
       <div class="about-section">${icon('info')}<span>${escapeHtml(t('about.build'))}</span></div>
       <dl class="about-table">${rows.map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${escapeHtml(label)}</span></dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd>`).join('')}</dl>
       <div class="about-section">${icon('star')}<span>${escapeHtml(t('about.libraries'))}</span></div>
-      <p class="about-description muted">Rust (resvg · i_overlay · svg2pdf · image) · CodeMirror 6 · marked · DOMPurify · Tauri 2 · Vite</p></div>`,
+      <p class="about-description muted">Rust (resvg · i_overlay · svg2pdf · image · pulldown-cmark) · CodeMirror 6 · Tauri 2</p></div>`,
     buttons: [{ id: 'ok', label: t('action.ok'), icon: 'check', primary: true }],
   });
 }
