@@ -120,3 +120,13 @@ body.doc-readonly #canvas-stage { cursor: default; }
 #st-libstale { position: relative; cursor: pointer; }
 #st-libstale svg { width: 15px; height: 15px; }
 #st-libstale .lib-stale-dot { position: absolute; right: -2px; top: -3px; min-width: 11px; height: 11px; border-radius: 6px; background: #f59e0b; color: #111; font-size: 9px; font-weight: 800; line-height: 11px; text-align: center; }
+
+/* memo edit history: who edited it, when, and what it said before */
+.cm-edited { display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; padding: 1px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); font-size: 11px; cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.cm-edited:hover, .cm-edited.on { background: var(--t-bg2, rgba(128,128,128,.15)); color: var(--t-text, inherit); }
+.cm-edited svg { width: 13px; height: 13px; flex: none; }
+.cm-history { margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--t-border, rgba(128,128,128,.4)); display: flex; flex-direction: column; gap: 6px; }
+.cm-hist-head { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.cm-hist-head .cm-avatar { width: 16px; height: 16px; font-size: 8px; }
+.cm-hist-prev { margin: 2px 0 0 22px; font-size: 12px; color: var(--text-muted); text-decoration: line-through; white-space: pre-wrap; word-break: break-word; }
+.cm-hist-tag { color: var(--text-muted); font-size: 11px; }

@@ -265,6 +265,51 @@ export async function run(url, test) {
       noErrors();
     });
 
+    await test('memo', 'anyone can edit a memo; each edit records who changed it and the history lists editors and the earlier text', async () => {
+      const memo = () => E(`JSON.stringify(__msm.store.doc.slides.flatMap((s) => s.comments).find((c) => c.text.startsWith('Check these figures')))`).then(JSON.parse);
+      const before = await memo();
+      ok(before && before.author === 'kim', `memo by kim: ${JSON.stringify(before)}`);
+      const n0 = (before.edits || []).length;
+      // lee (another user) edits kim's memo through the pane
+      await E(`__msm.settings.set('db', { ...(__msm.settings.get('db') || {}), owner: 'lee' })`);
+      await E('__msm.ui.setBottomTab("comments")');
+      await E(`(() => { const s = document.querySelectorAll('#comments-pane .cm-toolbar select')[0]; s.value = 'all'; s.dispatchEvent(new Event('change')); return 1; })()`);
+      await sleep(150);
+      const markEdit = `(() => { const card = [...document.querySelectorAll('#comments-pane .cm-thread')].find((x) => x.querySelector('.cm-text')?.textContent.startsWith('Check these figures')); const b = card && card.querySelector('.cm-entry .cm-acts .ibtn:not(.danger)'); if (!b) return false; b.setAttribute('data-test-edit2', '1'); return b.title; })()`;
+      ok(await E(markEdit) === 'Edit', 'lee sees Edit on kim\'s memo');
+      await click('[data-test-edit2="1"]');
+      await E(`(() => { const t = document.querySelector('#comments-pane .cm-thread textarea[data-draft^="edit:"]'); t.value = ''; return 1; })()`);
+      await typeIn('#comments-pane .cm-thread textarea[data-draft^="edit:"]', 'Check these figures with Lee');
+      await E(`document.querySelector('#comments-pane .cm-thread textarea[data-draft^="edit:"]').closest('.cm-reply-row').querySelector('.ibtn.primary').setAttribute('data-test-save2', '1')`);
+      await click('[data-test-save2="1"]');
+      const after = await memo();
+      ok(after.text === 'Check these figures with Lee', `text: ${after.text}`);
+      ok(after.author === 'kim', 'the author stays kim');
+      ok(after.edits.length === n0 + 1, `one more edit: ${JSON.stringify(after.edits)}`);
+      const last = after.edits.at(-1);
+      ok(last.by === 'lee' && last.prev === before.text && !Number.isNaN(Date.parse(last.time)), `edit record: ${JSON.stringify(last)}`);
+      // the row says who edited it; clicking it shows the history (newest first, then the creator)
+      const label = await E(`[...document.querySelectorAll('#comments-pane .cm-thread .cm-edited')].map((b) => b.textContent).find((x) => x.includes('lee')) || ''`);
+      ok(/Edited by lee/.test(label) && label.includes(`${n0 + 1} edits`), `label: ${label}`);
+      await E(`[...document.querySelectorAll('#comments-pane .cm-thread .cm-edited')].find((b) => b.textContent.includes('lee')).setAttribute('data-test-hist', '1')`);
+      await click('[data-test-hist="1"]');
+      const hist = JSON.parse(await E(`JSON.stringify([...document.querySelectorAll('#comments-pane .cm-history .cm-hist-row')].map((r) => ({ who: r.querySelector('.cm-author').textContent, prev: r.querySelector('.cm-hist-prev')?.textContent || null, origin: r.classList.contains('origin') })))`));
+      ok(hist.length === n0 + 2, `history rows: ${JSON.stringify(hist)}`);
+      ok(hist[0].who === 'lee' && hist[0].prev === before.text, `newest first: ${JSON.stringify(hist[0])}`);
+      ok(hist.at(-1).origin && hist.at(-1).who === 'kim', `creator last: ${JSON.stringify(hist.at(-1))}`);
+      // the same text again is not an edit; undo removes lee's edit and its record
+      await E(`(async () => { const m = await import('/js/db/comments.js'); const c = __msm.store.doc.slides.flatMap((s) => s.comments).find((x) => x.text === 'Check these figures with Lee'); m.editText(c.id, null, c.text); return 1; })()`);
+      ok((await memo()).edits.length === n0 + 1, 'unchanged text: no record');
+      // the history is saved with the document (.spch)
+      const kept = await E(`(async () => { const P = await import('/js/io/platform.js'); const { docToBundle, bundleToDoc } = await import('/js/io/document.js'); const bytes = await P.packBundle(docToBundle(__msm.store.doc, __msm.store.media)); const d = bundleToDoc(await P.openDocumentBytes(bytes, 'h.spch')).doc; const c = d.slides.flatMap((s) => s.comments).find((x) => x.text === 'Check these figures with Lee'); return c && c.edits ? c.edits.at(-1).by : null; })()`);
+      ok(kept === 'lee', `.spch keeps the history: ${kept}`);
+      await E('__msm.run("undo")');
+      const undone = await memo();
+      ok(undone.text === before.text && (undone.edits || []).length === n0, `undo: ${JSON.stringify(undone)}`);
+      await E(`__msm.settings.set('db', { ...(__msm.settings.get('db') || {}), owner: 'kim' })`);
+      noErrors();
+    });
+
     // ── version history ──
     await test('versions', 'saved versions are listed; the viewer window shows one read-only; restore brings it back', async () => {
       await E('__msm.run("saveVersion")');

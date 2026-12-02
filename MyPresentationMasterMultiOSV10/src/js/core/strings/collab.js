@@ -50,6 +50,7 @@ export default {
   'cm.deleteSlide': ['이 슬라이드의 메모 모두 삭제', 'Delete All on This Slide'], 'cm.deleteAll': ['문서의 메모 모두 삭제', 'Delete All in Document'], 'cm.move': ['메모 이동', 'Move Memo'],
   'cm.mentioned': ['{names} 님을 언급했습니다.', 'Mentioned {names}.'], 'cm.none': ['메모가 없습니다.', 'No memos.'], 'cm.replies': ['답글', 'replies'],
   'cm.object': ['개체', 'Object'], 'cm.point': ['위치', 'Position'], 'cm.resolved': ['해결됨', 'Resolved'], 'cm.replyPh': ['답글 (@이름으로 언급)…', 'Reply (@name to mention)…'],
+  'cm.editedBy': ['{name} 님이 수정함 · {time} (수정 {n}회)', 'Edited by {name} · {time} ({n} edits)'], 'cm.histShow': ['수정 기록 보기/숨기기', 'Show or hide the edit history'], 'cm.histBefore': ['수정 전 내용', 'Text before this edit'], 'cm.histCreated': ['처음 작성', 'Created'],
   'cm.new': ['새 메모', 'New Memo'], 'cm.prev': ['이전 메모', 'Previous memo'], 'cm.next': ['다음 메모', 'Next memo'],
   'cm.scopeSlide': ['이 슬라이드', 'This slide'], 'cm.scopeAll': ['모든 슬라이드', 'All slides'], 'cm.scope': ['범위', 'Scope'],
   'cm.fAll': ['모든 메모', 'All memos'], 'cm.fOpen': ['열린 메모', 'Open'], 'cm.fResolved': ['해결된 메모', 'Resolved'], 'cm.fMine': ['내 메모', 'Mine'], 'cm.fMentions': ['나를 언급', 'Mentioning me'], 'cm.filter': ['필터', 'Filter'],
