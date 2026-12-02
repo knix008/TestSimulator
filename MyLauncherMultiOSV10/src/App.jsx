@@ -401,6 +401,11 @@ export default function App() {
       case 'panel:bottom': saveSettings({ bottomCollapsed: !s.bottomCollapsed, bottomVisible: true }, { broadcast: false }); return;
       case 'showJobs': if (s.bottomCollapsed) saveSettings({ bottomCollapsed: false }, { broadcast: false }); if (app && app.job) setJobPick(app.job.id); return;
       case 'showJob': setJobPick(a.jobId); if (s.bottomCollapsed) saveSettings({ bottomCollapsed: false }, { broadcast: false }); return;
+      case 'cancelJob': {
+        const target = (app && app.job) || jobs.find((j) => j.status === 'running') || jobs.find((j) => j.status === 'queued');
+        if (target) call('jobs.cancel', { id: target.id }).then(loadJobs);
+        return;
+      }
       case 'clearJobs': call('jobs.clear').then(loadJobs); return;
       case 'cancelJobId': call('jobs.cancel', { id: a.jobId }).then(loadJobs); return;
       case 'openPath': if (a.path) call('os.reveal', { path: a.path }).catch(() => {}); return;
@@ -414,7 +419,6 @@ export default function App() {
         startJob(app, id === 'reinstall' ? 'install' : id); return;
       case 'launch': if (app.installed) launch(app); return;
       case 'uninstall': if (app.installed) openUninstall(app); return;
-      case 'cancelJob': if (app.job) call('jobs.cancel', { id: app.job.id }).then(loadJobs); return;
       case 'openRepo': openExternal(app.repoUrl); return;
       case 'openSourceDir': case 'openInstallDir': case 'openDataDir':
         call('apps.openFolder', { id: app.id, which: { openSourceDir: 'source', openInstallDir: 'install', openDataDir: 'data' }[id] }).catch((err) => setMessage(err.message)); return;
@@ -476,7 +480,7 @@ export default function App() {
       <MenuBar menus={menus} onAction={onAction} theme={s.theme} controls={s.toolbarVisible === false} panels={panels} startOpen={startOpen} />
       {s.toolbarVisible !== false && (
         <Toolbar onAction={onAction} settings={s} counts={counts} onSetting={(p) => saveSettings(p, { broadcast: false })}
-          state={{ app: selected, query, checking, refreshing, canUndo: undoRef.current.length > 0, canRedo: redoRef.current.length > 0 }} />
+          state={{ app: selected, query, checking, refreshing, anyJob: jobs.some(ACTIVE), canUndo: undoRef.current.length > 0, canRedo: redoRef.current.length > 0 }} />
       )}
       <div className="body">
         <div className="body-row">

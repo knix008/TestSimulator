@@ -50,6 +50,16 @@ export async function openBrowser({ width = 1400, height = 900 } = {}) {
   const b = {
     errors,
     js,
+    /** A PNG of the page, or of one element (selector), written to `file`. */
+    async shot(file, sel = null) {
+      const params = { format: 'png' };
+      if (sel) {
+        const r = await js(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height, scale: 1 }; })()`);
+        params.clip = r;
+      }
+      const res = await cdp('Page.captureScreenshot', params);
+      fs.writeFileSync(file, Buffer.from(res.result.data, 'base64'));
+    },
     /** The page's viewport (a window of that size). */
     async size(w, h = height) { await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(250); },
     async goto(url, wait = 2500) { await cdp('Page.navigate', { url }); await sleep(wait); },

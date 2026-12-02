@@ -63,7 +63,7 @@ export function JobsPanel({ jobs, jobId, onPick, collapsed, height, onAction, on
             <label className="check small"><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />{t('follow')}</label>
             <button className="icon-btn" title={t('copy_log')} onClick={() => writeClipboard(lines.map((l) => l.text).join('\n'))}><Icon name="copy" size={14} /></button>
             <button className="icon-btn" title={t('open_log')} onClick={() => onAction({ id: 'openPath', path: job.logFile })}><Icon name="fileText" size={14} /></button>
-            {(job.status === 'running' || job.status === 'queued') && <button className="icon-btn" title={t('cancel_job')} onClick={() => onAction({ id: 'cancelJobId', jobId: job.id })}><Icon name="stop" size={14} /></button>}
+            {(job.status === 'running' || job.status === 'queued') && <button className="icon-btn tb-stop" title={t('cancel_job')} onClick={() => onAction({ id: 'cancelJobId', jobId: job.id })}><Icon name="stopFill" size={14} /></button>}
           </>
         )}
         <button className="icon-btn" title={t('j_clear')} onClick={() => onAction('clearJobs')}><Icon name="trash" size={14} /></button>

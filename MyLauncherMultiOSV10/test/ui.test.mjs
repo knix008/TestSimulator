@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -87,4 +89,20 @@ test('the built page loads its assets by relative paths (Tauri and the web serve
   const html = read('dist/index.html');
   assert.ok(/src="\.\/assets\//.test(html));
   assert.ok(!/src="\/assets\//.test(html));
+});
+
+test('the web build has no warnings', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'mla-test-vite-'));
+  const r = spawnSync(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--outDir', out, '--emptyOutDir'], { cwd: root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
+  fs.rmSync(out, { recursive: true, force: true });
+  assert.equal(r.status, 0, r.stderr);
+  const warnings = `${r.stdout}\n${r.stderr}`.split('\n').filter((l) => /\(!\)|\bwarn(ing)?\b/i.test(l));
+  assert.deepEqual(warnings, []);
+});
+
+test('the Rust shell compiles without warnings', { skip: !fs.existsSync(path.join(root, 'src-tauri', 'target')) && 'the Rust shell was never built (npm start or npm run build:win first)' }, () => {
+  const r = spawnSync('cargo', ['check', '--quiet', '--message-format', 'short'], { cwd: path.join(root, 'src-tauri'), encoding: 'utf8', shell: process.platform === 'win32' });
+  assert.equal(r.status, 0, r.stderr);
+  const warnings = r.stderr.split('\n').filter((l) => /warning/i.test(l));
+  assert.deepEqual(warnings, []);
 });

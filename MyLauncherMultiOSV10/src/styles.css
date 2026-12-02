@@ -617,3 +617,13 @@ input[type="password"]:focus { border-color: var(--accent); }
 .log-line.log-dim { color: color-mix(in srgb, var(--fg) 72%, var(--bg)); }
 .log-line.log-cmd { color: var(--accent); }
 .log-line.log-ok { color: var(--ok); }
+
+/* The properties panel: every button's icon and label start at the left */
+.props .btn, .props .seg, .props .link-btn { justify-content: flex-start; text-align: left; }
+.props .props-actions .btn { padding: 0 12px; }
+.props .seg { padding: 0 10px; }
+
+/* Stop a running job: a red square, no outline; grey while there is nothing to stop */
+.tb-stop .icon-stopFill { color: var(--danger); }
+.tool-btn.tb-stop:disabled .icon-stopFill { color: var(--fg-muted); }
+.tool-btn.tb-stop:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 14%, transparent); }

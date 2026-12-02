@@ -6,7 +6,7 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
 import { Image } from '@tauri-apps/api/image';
 import { IconMenuItem, Menu, MenuItem, PredefinedMenuItem } from '@tauri-apps/api/menu';
-import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window';
+import { availableMonitors, getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -262,7 +262,6 @@ export function openPopup(kind, tab) {
 export { placeDropdown };
 
 async function workAreaAt(px, py) {
-  const { availableMonitors } = await import('@tauri-apps/api/window');
   const mons = await availableMonitors();
   const inside = (m, a) => px >= a.position.x / m.scaleFactor && px < (a.position.x + a.size.width) / m.scaleFactor
     && py >= a.position.y / m.scaleFactor && py < (a.position.y + a.size.height) / m.scaleFactor;

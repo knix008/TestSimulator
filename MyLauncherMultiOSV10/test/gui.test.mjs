@@ -241,8 +241,14 @@ t('uninstall dialog: the user-data choice follows the program setting', async ()
 });
 
 t('progress popup: a real job shows its steps; Cancel stops it and cleans up', async () => {
+  assert.equal(await b.js("document.querySelector('[data-cmd=cancelJob]').disabled"), true, 'stop is disabled without a job');
   await b.js(`window.__mla.action({ id: 'build', app: window.__mla.apps().find((a) => a.id === '${BETA}') })`);
   await b.until("document.querySelector('.dlg.job-progress')", 5000, 'the progress popup');
+  await b.until("!document.querySelector('[data-cmd=cancelJob]').disabled", 5000, 'stop enabled while the job runs');
+  const stop = await b.js("(() => { const i = document.querySelector('[data-cmd=cancelJob] .icon-stopFill'); const btn = i.closest('button'); return { fill: getComputedStyle(i).color, danger: getComputedStyle(document.documentElement).getPropertyValue('--danger').trim(), border: getComputedStyle(btn).borderColor }; })()");
+  const rgb = (hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`;
+  assert.equal(stop.fill, rgb(stop.danger), 'the stop square is red');
+  assert.match(stop.border, /rgba\(0, 0, 0, 0\)|transparent/, 'no outline colour');
   await b.until("[...document.querySelectorAll('.jp-stage')].some((x) => x.classList.contains('running') && /빌드|Build/.test(x.innerText))", 15000, 'the build step');
   assert.equal(await b.count('.jp-stage'), 3);
   assert.deepEqual(await b.audit('.dlg.job-progress'), []);

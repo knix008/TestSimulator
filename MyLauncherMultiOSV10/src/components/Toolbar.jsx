@@ -55,7 +55,7 @@ export function Toolbar({ onAction, settings, state, onSetting, counts }) {
       {btn('build', 'hammer', 'tb_build', 'tip_build', { disabled: !a || !a.supported || !a.buildable || busy })}
       {btn('launch', 'play', 'tb_launch', 'tip_launch', { disabled: !a || !a.installed })}
       {btn('uninstall', 'uninstall', 'tb_uninstall', 'tip_uninstall', { disabled: !a || !a.installed || busy })}
-      {btn('cancelJob', 'stop', 'tb_cancel', 'tip_cancel', { disabled: !busy, minor: true })}
+      {btn('cancelJob', 'stopFill', 'tb_cancel', 'tip_cancel', { disabled: !state.anyJob, minor: true, cls: 'tb-stop' })}
       <span className="tb-sep" />
       {btn('undo', 'undo', 'undo', 'tip_undo', { disabled: !state.canUndo, minor: true })}
       {btn('redo', 'redo', 'redo', 'tip_redo', { disabled: !state.canRedo, minor: true })}
