@@ -278,7 +278,7 @@ mod tests {
         }
     }
     #[test]
-    fn powerpoint_round_trip() {
+    fn pptx_round_trip() {
         for (e, o) in [("rotate", "up"), ("box", "right"), ("orbit", "down"), ("cube", "left"), ("ferrisWheel", "right"), ("flyThrough", "outBounce"), ("zoom", "in"), ("zoom", "zoomRotate"), ("wipe", "downRight"), ("split", "verticalIn"), ("reveal", "blackRight"), ("cut", "throughBlack"), ("randomBars", "vertical"), ("clock", "counterclockwise"), ("pageCurl", "singleRight"), ("wind", "left"), ("airplane", "right"), ("shred", "particlesOut"), ("transform", "words"), ("comb", "vertical")] {
             let (_, c, _) = native(e, o).unwrap();
             let name: String = c[1..].chars().take_while(|ch| !ch.is_whitespace() && *ch != '/' && *ch != '>').collect();

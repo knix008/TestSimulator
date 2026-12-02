@@ -24,11 +24,11 @@
 
 **EN** Insert › **Screen Recording…**. **Select Screen** picks a screen, window or tab; **Select Area** lets you drag the part to record on the preview. Choose audio, microphone and pointer, then Record → Stop → **Insert** to add it as a video. (Keep the app window open while recording an area.)
 
-## 라이브 비디오(라이브 카메라) / Live Video (라이브 카메라)
+## 라이브 비디오(카메라) / Live Video (Camera)
 
-**KO** 삽입 › 동영상 › [라이브 비디오(라이브 카메라)…]. 카메라를 고르고 거울 반전을 정하면 슬라이드에 카메라 개체가 생기고, 편집 화면과 쇼에서 실시간 영상이 보입니다. 서식 패널에서 카메라 바꾸기, 모양(기본 타원), 테두리, [스냅숏을 자리 그림으로]를 설정합니다. 미리 보기·내보내기·인쇄에는 자리 그림이 들어갑니다.
+**KO** 삽입 › 동영상 › [라이브 비디오(카메라)…]. 카메라를 고르고 거울 반전을 정하면 슬라이드에 카메라 개체가 생기고, 편집 화면과 쇼에서 실시간 영상이 보입니다. 서식 패널에서 카메라 바꾸기, 모양(기본 타원), 테두리, [스냅숏을 자리 그림으로]를 설정합니다. 미리 보기·내보내기·인쇄에는 자리 그림이 들어갑니다.
 
-**EN** Insert › Video › **Live Video (live camera)…**. Choose the camera and mirroring; the camera object shows the live feed in the editor and the show. The Format panel changes the camera, shape (oval by default), border and **Snapshot as Placeholder**. Thumbnails, export and print use the placeholder picture.
+**EN** Insert › Video › **Live Video (Camera)…**. Choose the camera and mirroring; the camera object shows the live feed in the editor and the show. The Format panel changes the camera, shape (oval by default), border and **Snapshot as Placeholder**. Thumbnails, export and print use the placeholder picture.
 
 ## 3D 모델 / 3D Models
 

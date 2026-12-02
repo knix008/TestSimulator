@@ -31,7 +31,7 @@ export const FORMAT_NAMES = { png: 'PNG', jpeg: 'JPEG', gif: 'GIF', webp: 'WebP'
 const asc = (u8, at, n) => { let s = ''; for (let i = 0; i < n && at + i < u8.length; i++) s += String.fromCharCode(u8[at + i]); return s; };
 const u32le = (u8, at) => (u8[at] | (u8[at + 1] << 8) | (u8[at + 2] << 16) | (u8[at + 3] << 24)) >>> 0;
 
-/** Picture / container format by the first bytes ('' = unknown). `name` breaks ties (TIFF vs RAW, zip vs Office). */
+/** Picture / container format by the first bytes ('' = unknown). `name` breaks ties (TIFF vs RAW, zip vs OOXML). */
 export function sniff(bytes, name = '') {
   const u8 = bytes || new Uint8Array(0);
   const ext = extOf(name);
@@ -136,7 +136,7 @@ export function formatSize(n) {
 // ── positions ──
 /**
  * Boxes for `sizes` [{w,h}] dropped at `at` (slide px; null = slide centre): the first one is centred on
- * the drop point, each next one `step` px lower-right (PowerPoint cascade); every box stays on the slide.
+ * the drop point, each next one `step` px lower-right (cascade); every box stays on the slide.
  */
 export function cascade(at, sizes, slide = { w: 1280, h: 720 }, step = 30) {
   const c = at || { x: slide.w / 2, y: slide.h / 2 };

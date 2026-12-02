@@ -1,11 +1,12 @@
 // TTS model catalog (package tts). DOM-free.
-// Models are NOT shipped with the app: they are downloaded on demand from Hugging Face
+// Models are NOT shipped with the app: they are downloaded on demand from the model host
 // (or from `settings.tts.baseUrl`, e.g. a mirror / the test server) into the app data folder
 // (desktop: <app data>/tts-models/<id>/) or the browser (IndexedDB, web build).
-// Sizes and SHA-256 hashes are the Hugging Face LFS ids of the pinned revisions.
-// Licence: Supertonic model weights — OpenRAIL-M (Supertone Inc.); the sherpa-onnx INT8
-// conversions by csukuangfj2 ship Supertone's MIT LICENSE for the code. The inference code
-// here is a port of Supertone's MIT example (supertonic.js).
+// Sizes and SHA-256 hashes are the model host's LFS ids of the pinned revisions.
+// Licence: neural voice model weights — OpenRAIL-M (see the model repository); the sherpa-onnx INT8
+// conversions by csukuangfj2 ship the model author's MIT LICENSE for the code. The inference code
+// here (neural.js) is a port of that MIT example code.
+// The model ids below are also the on-disk folder names of installed models, so they stay as they are.
 
 export const NEURAL_VOICE2_LANGS = ['ko', 'en', 'es', 'pt', 'fr'];
 export const NEURAL_VOICE3_LANGS = ['ko', 'en', 'ja', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'es', 'et', 'fi', 'fr', 'hi', 'hr', 'hu', 'id', 'it', 'lt', 'lv', 'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'tr', 'uk', 'vi'];
@@ -14,7 +15,7 @@ const f = (name, size, sha256) => ({ name, size, sha256 });
 
 export const MODELS = [
   {
-    id: 'supertonic3-int8', family: 'neural', label: 'Supertonic 3 INT8',
+    id: 'supertonic3-int8', family: 'neural', label: 'Neural Voice 3 INT8',
     repo: 'csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11', revision: 'main',
     langs: NEURAL_VOICE3_LANGS, speakers: 10, sampleRate: 44100, licence: 'OpenRAIL-M (model) · MIT (code)',
     files: [
@@ -28,7 +29,7 @@ export const MODELS = [
     ],
   },
   {
-    id: 'supertonic2-int8', family: 'neural', label: 'Supertonic 2 INT8',
+    id: 'supertonic2-int8', family: 'neural', label: 'Neural Voice 2 INT8',
     repo: 'csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06', revision: 'main',
     langs: NEURAL_VOICE2_LANGS, speakers: 10, sampleRate: 44100, licence: 'OpenRAIL-M (model) · MIT (code)',
     files: [
@@ -45,7 +46,7 @@ export const MODELS = [
 
 export const DEFAULT_MODEL = 'supertonic3-int8';
 
-/** Supertonic voice.bin keeps the speakers in sorted file order: 0–4 = F1–F5, 5–9 = M1–M5. */
+/** The model's voice.bin keeps the speakers in sorted file order: 0–4 = F1–F5, 5–9 = M1–M5. */
 export const SPEAKERS = [
   { id: 0, code: 'F1', gender: 'f', ko: '차분한 여성', en: 'Calm female' },
   { id: 1, code: 'F2', gender: 'f', ko: '밝고 경쾌한 여성', en: 'Bright, lively female' },

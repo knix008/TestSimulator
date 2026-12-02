@@ -13,7 +13,7 @@ pub mod import;
 pub mod ink; // package draw: ink ⇄ p14:contentPart + InkML
 pub mod ole; // package dnd: attached files as OLE Package objects
 pub mod timing;
-pub mod basic_project; // package macros: vbaProject.bin (MS-OVBA)
+pub mod basic_project; // package macros: vbaProject.bin (macro project format)
 pub mod transmap; // package limits: app transitions ⇄ standard PPTX transition XML
 pub mod tblstyles; // package tables: table style definitions (generated)
 

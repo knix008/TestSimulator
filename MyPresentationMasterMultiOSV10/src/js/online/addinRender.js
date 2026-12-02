@@ -1,5 +1,5 @@
 // Package online — drawing of the add-in elements as self-contained SVG (editor, thumbnails, show,
-// print, image / PDF export, and the PowerPoint picture fallback): live poll (bar / column / pie /
+// print, image / PDF export, and the PPTX picture fallback): live poll (bar / column / pie /
 // doughnut results, rating, word cloud, open text, voting QR code), QR code, timer, progress bar.
 // DOM-free (strings only), so the show windows and tests can use it.
 import { resolveColor, resolveFont } from '../core/model.js';

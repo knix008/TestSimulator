@@ -39,7 +39,7 @@
     "copyright": "Copyright (c) 2026 SHKWON (knix008@naver.com)",
     "category": "Productivity",
     "shortDescription": "Presentations",
-    "longDescription": "MySpeechMaster - make and present slide shows (PowerPoint / Keynote style), with PPTX import and export.",
+    "longDescription": "MySpeechMaster - make and present slide shows, posters, cards and letters, with PPTX import and export.",
     "fileAssociations": [
       {
         "ext": [
@@ -57,8 +57,8 @@
           "ppsx",
           "potx"
         ],
-        "name": "MySpeechMaster.PowerPoint",
-        "description": "PowerPoint Presentation",
+        "name": "MySpeechMaster.Pptx",
+        "description": "PPTX Presentation",
         "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "role": "Editor",
         "rank": "Alternate"
@@ -77,8 +77,8 @@
         "ext": [
           "ppt"
         ],
-        "name": "MySpeechMaster.PowerPoint97",
-        "description": "PowerPoint 97-2003 Presentation",
+        "name": "MySpeechMaster.Ppt97",
+        "description": "PPT 97-2003 Presentation",
         "mimeType": "application/vnd.ms-powerpoint",
         "role": "Viewer",
         "rank": "Alternate"

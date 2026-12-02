@@ -1,5 +1,5 @@
 // Save as PDF in the web build (package print): every printed sheet becomes a JPEG picture on a
-// PDF page of the paper's size. The desktop app asks WebView2 for a vector PDF instead
+// PDF page of the paper's size. The desktop app asks the Windows webview for a vector PDF instead
 // (printing.rs print_pdf) and only falls back to this.
 import { bytesToBase64 } from '../core/util.js';
 

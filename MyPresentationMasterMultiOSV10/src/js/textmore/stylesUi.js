@@ -1,4 +1,4 @@
-// Package textmore — Keynote's paragraph, character and list styles: a Task Pane (Format › Styles)
+// Package textmore — paragraph, character and list styles: a Task Pane (Format › Styles)
 // with the document's named styles drawn in their own look; click applies, and each style can be
 // updated from the selection (Redefine from Selection), renamed or deleted; New … from Selection.
 // The model lives in doc.namedStyles (tmModel.js); paragraphs carry pStyle / lStyle, runs cStyle.

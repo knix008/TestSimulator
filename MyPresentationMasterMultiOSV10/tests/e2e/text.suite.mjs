@@ -1,6 +1,6 @@
 // E2E for the 'text' package: equation editor (galleries, built-ins, symbols, double-click
 // edit, Format panel, MathML in editor / thumbnails / PNG export, OMML), Ink Equation through a
-// fake Ollama (vision and non-vision models), text effects and WordArt (styles, transform
+// fake local AI server (vision and non-vision models), text effects and Art Text (styles, transform
 // warp, shadow / glow / soft edges / reflection / bevel / 3-D), paragraph / tabs / ruler
 // indents / text box options / font / bullets / change case / replace fonts, Merge Shapes,
 // Edit Points, Break Apart, eyedropper, Format Painter, Selection Pane, Alt Text, Size and
@@ -244,13 +244,13 @@ export async function run(url, test) {
       noErrors();
     });
 
-    // ── text effects, WordArt, shape styles and effects ──
+    // ── text effects, Art Text, shape styles and effects ──
     const openDetails = async (id) => { await E(`(() => { const d = document.querySelector('#inspector details[data-id="${id}"]'); if (d && !d.open) d.querySelector('summary').click(); return !!d; })()`); await sleep(120); };
-    await test('effects', 'WordArt styles from the Format panel style the text (gradient fill, outline)', async () => {
+    await test('effects', 'Art Text styles from the Format panel style the text (gradient fill, outline)', async () => {
       await E('__tt.clear(); 1');
-      const id = await E('__tt.text("WordArt Title", 200, 120, 700)');
+      const id = await E('__tt.text("Art Text Title", 200, 120, 700)');
       await E(`__msm.store.select(['${id}']); __msm.ui.showInspector('format'); 1`); await sleep(300);
-      ok(await E('document.querySelectorAll("#inspector .wa-cell").length') === 20, 'twenty WordArt styles');
+      ok(await E('document.querySelectorAll("#inspector .wa-cell").length') === 20, 'twenty Art Text styles');
       await E('document.querySelectorAll("#inspector .wa-cell")[5].closest("button").scrollIntoView(); 1');
       await clickSel('#inspector .fx-cell:has(.wa-cell) ~ .fx-cell:nth-child(6)');
       const r = await E(`__tt.byId('${id}').text.paragraphs[0].runs[0]`);
@@ -258,7 +258,7 @@ export async function run(url, test) {
       ok(/background-clip:\s*text/.test(await E(`__tt.node('${id}').querySelector('.el-text-inner span').getAttribute('style')`)), 'gradient text CSS');
       noErrors();
     });
-    await test('effects', 'Transform (WordArt warp): Arch draws per-glyph warped SVG text; editing shows the plain text', async () => {
+    await test('effects', 'Transform (Art Text warp): Arch draws per-glyph warped SVG text; editing shows the plain text', async () => {
       const id = await E('__tt.el().id');
       await openDetails('tx-warp');
       ok(await E('document.querySelectorAll("#inspector details[data-id=tx-warp] .fx-cell").length') === 33, 'warp gallery');

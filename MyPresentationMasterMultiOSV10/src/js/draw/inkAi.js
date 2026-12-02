@@ -1,5 +1,5 @@
 // Ink to Text and Ink to Math (package draw): the selected ink (or all ink on the slide) is drawn
-// to a picture and read by the AI vision model of Settings › AI (Ollama vision model, Claude or an
+// to a picture and read by the AI vision model of Settings › AI (local AI server vision model, Claude or an
 // OpenAI-compatible server — the Ink Equation path of editor/equationEditor.js). The result can be
 // corrected, then replaces the ink with a text box / an equation at the same place.
 import { store } from '../core/store.js';

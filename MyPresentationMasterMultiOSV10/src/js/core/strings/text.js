@@ -21,10 +21,10 @@ export default {
   'eq.inkClear': ['지우기', 'Clear'], 'eq.inkRecognize': ['인식', 'Recognize'], 'eq.inkResult': ['인식된 LaTeX (고칠 수 있습니다)', 'Recognized LaTeX (you can correct it)'],
   'eq.inkWorking': ['인식하는 중…', 'Recognizing…'], 'eq.inkEmpty': ['먼저 수식을 쓰십시오.', 'Write an equation first.'],
   'eq.inkDone': ['{model} 모델이 인식했습니다.', 'Recognized by {model}.'], 'eq.inkDoneOther': ['설정된 {other} 모델은 그림을 못 읽어 {model} 모델로 인식했습니다.', 'The configured model {other} cannot read pictures; {model} recognized it.'],
-  'eq.inkNoVision': ['AI 모델 "{model}"은(는) 그림을 읽지 못합니다. llava 같은 비전 모델을 설치(ollama pull llava)하고 설정 › AI에서 고르거나, Claude를 사용하십시오.', 'The AI model "{model}" cannot read images. Install a vision model such as llava ("ollama pull llava") and choose it in Settings › AI, or use Claude.'],
+  'eq.inkNoVision': ['AI 모델 "{model}"은(는) 그림을 읽지 못합니다. llava 같은 비전 모델을 로컬 AI 서버에 설치하고 설정 › AI에서 고르거나, Claude를 사용하십시오.', 'The AI model "{model}" cannot read images. Install a vision model such as llava in the local AI server and choose it in Settings › AI, or use Claude.'],
   'eq.inkNoKey': ['Claude API 키가 없습니다 (설정 › AI).', 'The Claude API key is not set (Settings › AI).'],
-  'eq.inkNoModel': ['설치된 Ollama 모델이 없습니다. 예: ollama pull llava', 'No Ollama model is installed. For example: ollama pull llava'],
-  'eq.inkNoServer': ['Ollama 서버({url})에 연결할 수 없습니다: {msg}', 'Cannot reach the Ollama server ({url}): {msg}'],
+  'eq.inkNoModel': ['로컬 AI 서버에 설치된 모델이 없습니다. 예: llava 를 설치하십시오.', 'No model is installed in the local AI server. For example, install llava.'],
+  'eq.inkNoServer': ['로컬 AI 서버({url})에 연결할 수 없습니다: {msg}', 'Cannot reach the local AI server ({url}): {msg}'],
   'eq.inkModelRefused': ['모델 "{model}"이(가) 그림을 받지 않았습니다 (비전 모델이 아닐 수 있음): {msg}', 'The model "{model}" did not accept the picture (it may not be a vision model): {msg}'],
 
   // commands
@@ -49,7 +49,7 @@ export default {
   'tx.toFreeform': ['자유형으로 변환', 'Convert to Freeform'], 'tx.breakApart': ['분리', 'Break Apart'], 'tx.breakNothing': ['나눌 부분이 여러 개인 도형을 선택하십시오.', 'Select a shape made of several parts.'], 'tx.piece': ['조각', 'Piece'],
 
   // panels / inspector
-  'tx.shapeStyles': ['도형 스타일', 'Shape Styles'], 'tx.artTextStyles': ['WordArt 스타일', 'WordArt Styles'], 'tx.shapeTools': ['도형 도구', 'Shape Tools'], 'tx.moreText': ['단락 · 텍스트 상자', 'Paragraph · Text Box'],
+  'tx.shapeStyles': ['도형 스타일', 'Shape Styles'], 'tx.artTextStyles': ['아트 텍스트 스타일', 'Art Text Styles'], 'tx.shapeTools': ['도형 도구', 'Shape Tools'], 'tx.moreText': ['단락 · 텍스트 상자', 'Paragraph · Text Box'],
   'tx.ss_outline': ['색 윤곽선', 'Colored Outline'], 'tx.ss_fill': ['색 채우기', 'Colored Fill'], 'tx.ss_light': ['밝은 채우기', 'Light Fill'], 'tx.ss_subtle': ['미세 효과', 'Subtle Effect'], 'tx.ss_moderate': ['보통 효과', 'Moderate Effect'], 'tx.ss_intense': ['강한 효과', 'Intense Effect'],
   'tx.glow': ['네온', 'Glow'], 'tx.softEdges': ['부드러운 가장자리', 'Soft Edges'], 'tx.format3d': ['3차원 서식', '3-D Format'], 'tx.rotation3d': ['3차원 회전', '3-D Rotation'], 'tx.bevel': ['입체 효과', 'Bevel'],
   'tx.depth': ['깊이', 'Depth'], 'tx.contour': ['윤곽선', 'Contour'], 'tx.material': ['재질', 'Material'], 'tx.lighting': ['조명', 'Lighting'], 'tx.reset3d': ['3차원 원래대로', 'Reset 3-D'], 'tx.persp': ['원근', 'Persp.'],

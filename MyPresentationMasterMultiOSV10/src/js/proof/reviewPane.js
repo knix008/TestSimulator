@@ -1,5 +1,5 @@
 // The "Review" tab of the right panel (Review ribbon panes): Spelling,
-// Thesaurus, Smart Lookup, Design Ideas, Reading Order, Alt Text and Read Aloud. The pane
+// Thesaurus, Smart Lookup, design suggestions, Reading Order, Alt Text and Read Aloud. The pane
 // keeps its own DOM between inspector refreshes and redraws itself on document changes.
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';

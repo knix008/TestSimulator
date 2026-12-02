@@ -177,7 +177,7 @@ Several presentations can be open in one window. Each open document gets a tab i
 | Start screen **New Card** | Landscape card (7×5 in, 1050×750) |
 | Start screen **New Letter / Document** | A4 portrait (794×1123) |
 | **File › New from Template…** | Start from one of 40 templates |
-| **File › New from Document or Outline…** | Slides from the headings of a .docx, .md or .txt file |
+| **File › New from DOCX Document or Outline…** | Slides from the headings of a .docx, .md or .txt file |
 
 ![Portrait poster](images/en/poster-portrait.jpg)
 
@@ -187,9 +187,9 @@ Several presentations can be open in one window. Each open document gets a tab i
 
 ![Letter](images/en/letter.jpg)
 
-### New from Document or Outline
+### New from DOCX Document or Outline
 
-**File › New from Document or Outline…** reads a .docx, .md or .txt file: the Title style becomes the title slide, Heading 1 the slide titles, Heading 2 / 3 and list paragraphs bullet levels. Body paragraphs go to the **speaker notes**, become **bullets** or are **skipped**; choose the theme and **new presentation / insert after the current slide** (**File › Import › Slides from Document or Outline…** does the same).
+**File › New from DOCX Document or Outline…** reads a .docx, .md or .txt file: the Title style becomes the title slide, Heading 1 the slide titles, Heading 2 / 3 and list paragraphs bullet levels. Body paragraphs go to the **speaker notes**, become **bullets** or are **skipped**; choose the theme and **new presentation / insert after the current slide** (**File › Import › Slides from DOCX Document or Outline…** does the same).
 
 ### Slide size
 
@@ -437,7 +437,7 @@ Selecting an SVG picture shows the **Graphics** section of the Format tab (also 
 
 - **Insert › Picture…**: PNG, JPEG, GIF, WebP, SVG and many more ([below](#picture-formats)). You can also drop or paste a file onto the slide. A picture placeholder takes the picture in its place.
 - **File › Import › Images as Slides…**: one slide per picture.
-- Select a picture: the Format tab shows the **Picture** tools (Corrections, Color, Artistic Effects, Transparency, Remove Background, Quick Alpha, Set Transparent Color, Picture Styles, Picture Border, Picture Effects, Crop, Edit Mask, Compress Pictures, Change Picture, Reset, Save as Picture) and the **Adjust Picture** sliders (sharpness, brightness, contrast, saturation, temperature, transparency, recolor, artistic effect and intensity). The same commands are in **Format › Picture** and the picture's right-click menu.
+- Select a picture: the Format tab shows the **Picture** tools (Corrections, Color, Artistic Effects, Transparency, Remove Background, Color Eraser, Set Transparent Color, Picture Styles, Picture Border, Picture Effects, Crop, Edit Mask, Compress Pictures, Change Picture, Reset, Save as Picture) and the **Adjust Picture** sliders (sharpness, brightness, contrast, saturation, temperature, transparency, recolor, artistic effect and intensity). The same commands are in **Format › Picture** and the picture's right-click menu.
 - Nothing changes the original picture: **Reset Picture** brings it back.
 
 ![Adjust picture](images/en/picture.jpg)
@@ -459,10 +459,10 @@ The tool buttons open the **Format Picture** window. Its galleries are drawn fro
 
 **Picture Border**: colour, weight, dashes, compound type (Double, Thick Thin, Thin Thick, Triple). **Picture Effects**: 12 presets, shadow (outer / inner / perspective), reflection, glow, soft edges, bevel, 3-D rotation.
 
-### Remove Background and Quick Alpha
+### Remove Background and Color Eraser
 
 - **Remove Background** detects the foreground automatically and shows in magenta what goes. Fix it with **Mark Areas to Keep** (green pen) and **Mark Areas to Remove** (red pen); **Redraw Rectangle** limits the subject. **Keep Changes** applies, **Discard All Changes** removes the background removal.
-- **Quick Alpha**: on the slide, press on a colour and drag — the farther you drag, the more similar colour goes (magenta preview); `Alt`-drag removes that colour everywhere. Use **Reset · Done** on the bar or `Esc`.
+- **Color Eraser**: on the slide, press on a colour and drag — the farther you drag, the more similar colour goes (magenta preview); `Alt`-drag removes that colour everywhere. Use **Reset · Done** on the bar or `Esc`.
 
 ![Remove Background](images/en/remove-background.jpg)
 
@@ -525,13 +525,13 @@ The **Image Library** section at the bottom of the Navigator holds 648 original 
 ## 13. Tables
 
 - **Insert › Table…**: choose the number of **rows · columns**, or draw one with **Insert › Draw Table**.
-- Select a table and the Task Pane's Format tab shows the **Table Design · Borders · Shading & Effects · Rows & Columns · Cell · Data (smart table)** sections. The same commands are in **Format › Table** and the table's right-click menu.
+- Select a table and the Task Pane's Format tab shows the **Table Design · Borders · Shading & Effects · Rows & Columns · Cell · Data (calculated table)** sections. The same commands are in **Format › Table** and the table's right-click menu.
 
 ![Table Design](images/en/table.jpg)
 
 ### Table Styles
 
-Press the **Table Design › Table Styles** button (or **Format › Table › Table Styles…**). The gallery shows the 74 standard OOXML table styles (No Style, Best Match for Document, Light, Medium, Dark — accents 1–6) and 8 smart table styles, drawn with the current theme colours. The check boxes turn **Header Row, Total Row, Banded Rows, First Column, Last Column, Banded Columns** on and off. **Clear Table** removes the style and any shading or borders you set. New tables start with "Medium Style 2 - Accent 1".
+Press the **Table Design › Table Styles** button (or **Format › Table › Table Styles…**). The gallery shows the 74 standard OOXML table styles (No Style, Best Match for Document, Light, Medium, Dark — accents 1–6) and 8 Showcase table styles, drawn with the current theme colours. The check boxes turn **Header Row, Total Row, Banded Rows, First Column, Last Column, Banded Columns** on and off. **Clear Table** removes the style and any shading or borders you set. New tables start with "Medium Style 2 - Accent 1".
 
 ![Table Styles](images/en/table-styles.jpg)
 
@@ -548,7 +548,7 @@ Press the **Table Design › Table Styles** button (or **Format › Table › Ta
 - With **Draw Table** on, drag on an empty spot to draw a new table, drag along a table line to apply the pen to it, drag across a cell horizontally / vertically to split it, or diagonally for a diagonal line. With the **Eraser**, an inner line merges its two cells; outer lines and diagonals are removed. `Esc` ends the tool.
 - **Shading & Effects**: cell shading (with a button back to the style's shading), 12 cell bevels, table shadow and reflection.
 
-### Smart tables: formulas, formats, sort, highlighting
+### Calculated tables: formulas, formats, sort, highlighting
 
 - Type a formula starting with `=` in a cell: `=SUM(B2:B5)`, `=AVERAGE(…)`, `MIN`, `MAX`, `COUNT`, arithmetic, cell references (A1). Results recalculate when values change; editing the cell shows the formula again. **Insert Formula (Sum)** puts a total (etc.) under (or right of) the selected range.
 - **Cell Data Format…**: Automatic, Number (decimals, thousands separator), Currency ($ ₩ € £ ¥), Percentage, Date, Text.
@@ -689,7 +689,7 @@ Select a video or audio clip and the Format tab shows a **Playback** section.
 
 - **Insert › Audio › Record Audio…**: choose the microphone, watch the level meter, press **Record** (Pause / Resume as needed) and **Stop**. Listen, name it and press **Insert**.
 - **Insert › Screen Recording…**: **Select Screen** picks a screen, window or tab; **Select Area** lets you drag the part to record. Choose audio, microphone and pointer, then Record → Stop → **Insert** (a video). Keep the app window open while recording an area.
-- **Insert › Video › Live Video…**: choose the camera and mirroring; the camera object shows the live feed in the editor and the show. The Format tab changes the camera, shape (oval by default), border and **Snapshot as Placeholder**; thumbnails, export and print use the placeholder picture.
+- **Insert › Video › Live Video (Camera)…**: choose the camera and mirroring; the camera object shows the live feed in the editor and the show. The Format tab changes the camera, shape (oval by default), border and **Snapshot as Placeholder**; thumbnails, export and print use the placeholder picture.
 
 ![Record Audio](images/en/record-audio.jpg)
 
@@ -785,7 +785,7 @@ The Navigator's **Selection** tab (**View › Selection Pane**, `Alt+F10`) lists
 
 ### The Animate tab and the Animation Pane
 
-Select an object and open the Task Pane's **Animate** tab. The top picks **Entrance · Emphasis · Exit · Motion Paths** (Basic / Subtle / Moderate / Exciting / Builds); hovering a tile previews it. **More Entrance Effects… / More Emphasis Effects… / More Exit Effects… / More Motion Paths…** in the Animation menu show the same lists.
+Select an object and open the Task Pane's **Animate** tab. The top picks **Entrance · Emphasis · Exit · Motion Paths** (Basic / Subtle / Moderate / Exciting / Showcase Builds); hovering a tile previews it. **More Entrance Effects… / More Emphasis Effects… / More Exit Effects… / More Motion Paths…** in the Animation menu show the same lists.
 
 Below is the **Animation Pane** (**Animation › Animation Pane**): the click sequence and trigger sequences with timeline bars (drag = delay, drag the right edge = duration), `Ctrl` / `Shift` multi-select, drag to reorder, and the ▾ menu (On Click / With Previous / After Previous, Effect Options, Timing, Play From). **Preview** plays the slide; **Remove All Animations on Slide** clears them. A ★ next to a thumbnail marks a slide with animations.
 
@@ -808,7 +808,7 @@ Double-click a row or choose **Animation › Effect Options…** (**Timing and T
 
 ### Transitions and Transform
 
-Task Pane **Slide** tab (and under the Animate tab) › **Transition**, or **Animation › All Transitions…**. Choose from **Subtle / Exciting / Dynamic Content / More**, previewed on hover. Shred, Fracture, Crush, Origami, Page Curl and others are drawn with WebGL. The More category also has **Anagram** (the letters of one slide move to the same letters of the next), **Iris** (in / out), **Move In**, **Pivot**, **Fade and Move** and **Fade Through Color** (a colour below Effect Options); builds have **Anagram** too. Set **Effect Options, Duration, Sound** (loop until next sound) and **Advance** (on click / after a time), then **Apply to All**.
+Task Pane **Slide** tab (and under the Animate tab) › **Transition**, or **Animation › All Transitions…**. Choose from **Subtle / Exciting / Dynamic Content / Showcase**, previewed on hover. Shred, Fracture, Crush, Origami, Page Curl and others are drawn with WebGL. The Showcase category also has **Anagram** (the letters of one slide move to the same letters of the next), **Iris** (in / out), **Move In**, **Pivot**, **Fade and Move** and **Fade Through Color** (a colour below Effect Options); builds have **Anagram** too. Set **Effect Options, Duration, Sound** (loop until next sound) and **Advance** (on click / after a time), then **Apply to All**.
 
 **Transform**: duplicate a slide, move objects or change their size, rotation, colour or transparency on the copy, and set the copy's transition to **Transform** — the show then glides between the two slides. Objects pair up when one was duplicated from the other or when they have the same **name**. In **Effect Options** choose **Objects / Words / Characters**: with Words or Characters, text pairs up word by word or letter by letter and slides into place; unmatched words fade in or out.
 
@@ -870,12 +870,39 @@ Current slide, **next slide** (next build preview), **notes** (text size), elaps
 - **Swap Displays** at the top (**Slide Show › Swap Displays**) exchanges the show and presenter displays.
 - **Customize** turns the current slide, next slide, notes, clock, timer, ready-to-advance indicator and slide strip on or off, sizes and orders them and saves named layouts (Standard, Large Notes, Slides Only, Next Slide Focus built in). The indicator is red while builds run and green when you can advance.
 
+### Using a presenter remote (USB pointer)
+
+A wireless presenter remote with a USB receiver (laser and air-mouse pointers included) works as a keyboard and mouse, so there is nothing to install: plug it in. Its buttons use the default keys below; change them in **Settings › Presenter Remote** (**Slide Show › Presenter Remote…**).
+
+| Key the remote button sends | Action |
+|---|---|
+| `PageDown` `→` `↓` `Space` `Enter` `Tab` `N` | Next (one animation step or the next slide) |
+| `PageUp` `←` `↑` `Backspace` `Shift+Tab` `P` | Previous |
+| `.` or `B` / `,` or `W` | Black / white screen (press again to return) |
+| `F5` / `Shift+F5` | Editor: start from the beginning / current slide; in the show: end it (start / stop button) |
+| `Esc` | Closes the open help, zoom or pen; otherwise ends the show |
+| `L` / `D` or `Ctrl+P` | Laser pointer / pen on and off |
+| `E` | Erase all ink |
+| `Home` / `End` | First / last slide |
+| Media keys ⏭ / ⏮ / ⏯ / ⏹ | Next / previous / play or pause the notes narration or video / end the show |
+| Volume keys (option) | Volume down = next, volume up = previous, mute = black screen |
+| Wheel / click / pointer movement | Next and previous / next / shows the pointer and laser |
+
+- **Learn**: click **Learn** beside an action, then press the remote's button — its key is added to the action (and removed from any other). Remove one key with its `×`, all of them with **Clear**, and go back to the defaults with **Reset to Defaults**.
+- **Test**: click the test box and press a button to see the key received and the action it runs (`Esc` there does not close the window).
+- **Held Button Repeat Interval**: a held button advances once per interval (600 ms by default), so slides are not skipped. The wheel also moves one slide per interval.
+- **Laser Pointer Gesture**: a **Long Press** or **Double Press** of the **Gesture Button** (the black screen button by default) turns the laser pointer on and off. The button's own action then runs on release (after the double-press interval).
+- Switch **Use Media Keys**, **Use Volume Keys** and **Mouse Wheel Advances** on or off. With **Use a Presenter Remote** off only the show's built-in keys remain.
+- The same buttons work in the presenter view. In the desktop app the show window takes the keyboard when it opens, and keys left in the main window are forwarded to the show. Remotes differ in the keys they send: for a button that does nothing, check its key with **Test** and assign it with **Learn**.
+
+![Settings › Presenter Remote](images/en/settings-remote.jpg)
+
 ### Custom shows, Set Up Show, Reading View
 
 - **Slide Show › Custom Shows…**: new, edit, copy, remove, show — different sets of slides for different audiences from one document.
 - **Slide Show › Set Up Show…**: presented by a speaker / browsed by an individual (window) / browsed at a kiosk, slide range or custom show, loop, without narration / animation, pen / highlighter / laser colours, manual or timings, monitors.
 - **View › Reading View**: plays inside the window. The bar below has a menu (Full Screen, Copy Slide, Print, Edit Slides), Normal / Slide Sorter / Slide Show buttons and Full Screen.
-- **Set Up Show…** › "Pointer, exit and link options": Arrow Options (Automatic / Visible / Hidden), **Links Only** (slides advance only through hyperlinks and action buttons), **Require password to exit show** with the password (asked on Esc / End Show) and **Swap Displays**. In the show, right-click › **Pointer Options** has Arrow Options and the laser pointer colour.
+- **Set Up Show…** › "Pointer, exit and navigation options": Arrow Options (Automatic / Visible / Hidden), **Links Only** (slides advance only through hyperlinks and action buttons), **Require password to exit show** with the password (asked on Esc / End Show) and **Swap Displays**. In the show, right-click › **Pointer Options** has Arrow Options and the laser pointer colour.
 - **Rehearse Timings**: times every slide and asks to keep the timings at the end. **Clear Timings** removes them. For speech practice see [Rehearse with Coach](#rehearse-with-coach).
 
 ![Custom Shows](images/en/custom-shows.jpg)
@@ -908,7 +935,7 @@ The slide show can read each slide's **speaker notes** aloud with a natural **ne
 - **Turn it on**: **Slide Show › Read Aloud (TTS) › Narrate Notes (TTS)** (`Ctrl+Alt+T`), **Settings › Read Aloud**, or `T` during the show. `Shift+T` pauses and resumes. The show's right-click menu has **Narration**, **Pause Narration** and **Record Show with Narration**; the presenter view has the same buttons and highlights the sentence being read in the notes.
 - **How it reads**: sentence by sentence, with a pause between paragraphs. On a slide with builds, one notes paragraph is read per click and the click follows the speech; otherwise all notes are read and then the next slide comes. **Next / Previous** stops the reading and goes on with the new slide. A slide without notes stays for the seconds set in Settings (0 = until a click); a slide with its own recorded narration plays that recording. The next slide is prepared while the current one is read, so there are no gaps. Reading View is narrated too.
 - **Voice model**: the models are not part of the installer. When narration is turned on and the model is missing it is downloaded automatically (voice model v3, 145 MB, 31 languages; or voice model v2, 96 MB, Korean / English / Spanish / Portuguese / French) with a progress window (percent, speed, time left, **Cancel**; a stopped download resumes where it stopped). After that it works **offline**. Without a model and without a connection the system voices read instead, with a notice.
-- **Settings › Read Aloud**: on / off, engine (neural voice / system voices), voice model, **speaker** (10 voices) with **Preview**, language (automatic per sentence, or one language), speed, volume, pitch (system voices), quality, pause between paragraphs, what is read (notes only / slide text + notes / slide text only), one notes paragraph per click, time of slides without notes, automatic download, and the **voice models** list (size, languages, installed or partly downloaded, **Download / Resume**, **Delete**, **Open Folder** in the desktop app).
+- **Settings › Read Aloud**: on / off, engine (Neural voice model / System voices), voice model, **speaker** (10 voices) with **Preview**, language (automatic per sentence, or one language), speed, volume, pitch (system voices), quality, pause between paragraphs, what is read (notes only / slide text + notes / slide text only), one notes paragraph per click, time of slides without notes, automatic download, and the **voice models** list (size, languages, installed or partly downloaded, **Download / Resume**, **Delete**, **Open Folder** in the desktop app).
 - **Play notes while editing**: the **Play** button on the notes pane's bar (or **Review › Play Notes of This Slide**) reads the current slide's notes and highlights each sentence; click it again to stop.
 - **Recording**: **Slide Show › Read Aloud (TTS) › Save Narration to Slides** turns the narration into slide recordings (the deck then replays without TTS and keeps the timing in PPTX files). **File › Export › Movie with Narration (TTS)…** renders an MP4 (H.264) or WebM video in which each slide lasts as long as its narration. **Record Slide Show with Narration (Live)** records the running show (you pick the window / tab to capture) with the narration track and saves the video when you stop or the show ends.
 - Models: a neural voice model (OpenRAIL-M licence) in the sherpa-onnx INT8 conversion, run with onnxruntime-web (MIT) inside the app.
@@ -1100,20 +1127,20 @@ Context menus: the slide list and the slide sorter have **Export This Slide…**
 | Format | Contents |
 |---|---|
 | **PDF…** | The Export dialog with **PDF › Slides** chosen |
-| **PPTX (.pptx)…**, **Password-Protected PPTX (.pptx)…**, **PPSX Slide Show (.ppsx)**, **POTX Template (.potx)**, **OpenDocument Presentation (.odp)** | [chapter 26](#26-file-formats) |
+| **PPTX Presentation (.pptx)…**, **Password-Protected PPTX (.pptx)…**, **PPSX Show (.ppsx)**, **POTX Template (.potx)**, **OpenDocument Presentation (.odp)** | [chapter 26](#26-file-formats) |
 | **PNG Images… / JPEG Images…** | The Export dialog with **Pictures** (PNG / JPEG) chosen: one picture per slide, **Resolution** (0.5×–3×), JPEG **quality** |
 | **Web Page (HTML)…** | The Export dialog with **HTML › Presentation player** chosen: a single-file HTML slide show (keyboard navigation) |
 | **Movie (MP4/WebM)…** | Range, resolution (480p, 720p, 1080p, 4K), seconds for slides without timings, frame rate, format (MP4 H.264 when available, else WebM), recorded timings / narrations, media audio, transitions and animations |
 | **Animated GIF…** | Size, frames per second, loop (forever / once / n times), transitions and animations, slide range, dithering |
 | **Images (per Build)…** | PNG / JPEG, scale, one image per build stage; a folder on the desktop, a ZIP on the web |
 | **Outline Text…** | The Export dialog with **Markdown** chosen: titles, body text with its levels and notes (.md) |
-| **Create Handouts (DOCX)…** | The Export dialog with **DOCX › Handouts** chosen. Five page layouts (notes next to slides, blank lines next to slides, notes below slides, blank lines below slides, outline only), **Paste / Paste link** (the presentation's path under each picture), hidden slides optional → .docx |
+| **Create Handouts as a DOCX Document…** | The Export dialog with **DOCX › Handouts** chosen. Five page layouts (notes next to slides, blank lines next to slides, notes below slides, blank lines below slides, outline only), **Paste / Paste link** (the presentation's path under each picture), hidden slides optional → .docx |
 | **Package Presentation (Package for CD)…** | Package name; desktop: Copy to Folder or ZIP, web: ZIP. The .spch, an optional .pptx copy, a Links folder (linked videos, attached files and file hyperlinks, with the links pointing at the copies), a Fonts folder (only fonts whose licence allows it) and a README with the contents and every font's status |
-| **PPT 97-2003 (.ppt)…** | Slides, shapes, formatted text, pictures, solid backgrounds, hidden slides, notes |
+| **97-2003 Presentation (.ppt)…** | Slides, shapes, formatted text, pictures, solid backgrounds, hidden slides, notes |
 | **PDF (Options)…** | Range, include hidden slides / comments / ink, bookmarks (none / slides / sections), document structure tags for accessibility, PDF/A metadata with sRGB, standard / minimum size |
 | **XPS Document (.xps)… / OpenXPS Document (.oxps)…** | A vector fixed page per slide (shapes as paths, text as selectable, searchable glyphs in the embedded fonts, pictures as images) and a document outline |
 | **Outline / Rich Text Format (.rtf)…** | Titles = Heading 1, bullet levels = Heading 2 … |
-| **Picture Presentation (.pptx)…** | One picture per slide (notes and transitions kept) |
+| **PPTX Picture Presentation…** | One picture per slide (notes and transitions kept) |
 | **Strict Open XML Presentation…** | A .pptx in the Strict format |
 | **GIF · TIFF · BMP · SVG · EMF Pictures…** | One picture file per slide (SVG is vector) |
 
@@ -1149,13 +1176,13 @@ Movies and GIFs play the show frame by frame in a hidden page (every transition,
 |---|---|
 | MySpeechMaster document (`.spch`, `.myspeech`) | Itself |
 | PPTX Presentation (`.pptx`) | A new tab; Save asks where to save it as `.spch` instead of overwriting the original |
-| PPSX Slide Show (`.ppsx`) | Starts the slide show right away |
+| PPSX Show (`.ppsx`) | Starts the slide show right away |
 | POTX Template (`.potx`) | A new untitled presentation |
 | Password-protected PPTX file | A password box (a wrong password asks again) |
 | OpenDocument Presentation (`.odp`, also password-protected) | A new tab |
-| PPT 97-2003 (`.ppt`) | Slides, text (size, bold, italic, underline, colour, font, alignment, bullets), pictures, shapes, groups, freeforms, notes, hidden slides (best effort, no animations) |
+| 97-2003 Presentation (`.ppt`) | Slides, text (size, bold, italic, underline, colour, font, alignment, bullets), pictures, shapes, groups, freeforms, notes, hidden slides (best effort, no animations) |
 
-Files are recognised by their content, so a renamed file still opens. EMF / WMF / TIFF pictures inside a PPTX file are made visible, and embedded objects come in as attached-file objects. **File › Import** has **PPTX File (.pptx)…, Images as Slides…, Outline Text (.txt/.md)…, Slides from Document or Outline…**.
+Files are recognised by their content, so a renamed file still opens. EMF / WMF / TIFF pictures inside a PPTX file are made visible, and embedded objects come in as attached-file objects. **File › Import** has **PPTX File (.pptx)…, Images as Slides…, Outline Text (.txt/.md)…, Slides from DOCX Document or Outline…**.
 
 ### What comes in from PPTX files
 
@@ -1163,7 +1190,7 @@ Diagram graphics become a group of shapes exactly as the saving program drew the
 
 ### Save As Other Format and passwords
 
-**File › Save As Other Format…** lets you pick **PPTX Presentation (.pptx), PPSX Slide Show (.ppsx), POTX Template (.potx)** or **OpenDocument Presentation (.odp)** and press **Save**. The same formats are in **File › Export**.
+**File › Save As Other Format…** lets you pick **PPTX Presentation (.pptx), PPSX Show (.ppsx), POTX Template (.potx)** or **OpenDocument Presentation (.odp)** and press **Save**. The same formats are in **File › Export**.
 
 ![Save As Other Format](images/en/save-as-format.jpg)
 

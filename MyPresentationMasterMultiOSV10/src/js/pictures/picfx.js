@@ -1,5 +1,5 @@
-// Picture adjustments (PowerPoint "Corrections / Color / Artistic Effects / Transparency",
-// Keynote "Image" adjustments, Remove Background / Instant Alpha) as a pure pixel pipeline.
+// Picture adjustments (Corrections / Color / Artistic Effects / Transparency,
+// Adjust Image, Remove Background / Color Eraser) as a pure pixel pipeline.
 // DOM-free: works on { data: Uint8ClampedArray (RGBA), width, height } so it runs in the page,
 // in a Web Worker and in Node tests. The editor bakes the result into a derived bitmap
 // (element.picOut) so the editor, thumbnails, the show, image / PDF export and printing all
@@ -33,7 +33,7 @@ export const ARTISTIC = [
   { id: 'glowEdges', ko: '네온 효과', en: 'Glow Edges' },
 ];
 
-/** PowerPoint's Corrections gallery: sharpen/soften row, then 5 × 5 brightness × contrast. */
+/** The Corrections gallery: sharpen/soften row, then 5 × 5 brightness × contrast. */
 export const SHARPEN_PRESETS = [-50, -25, 0, 25, 50];
 export const BC_STEPS = [-40, -20, 0, 20, 40];
 export const SATURATION_PRESETS = [0, 33, 66, 100, 133, 166, 200, 300, 400];
@@ -125,7 +125,7 @@ export function kelvinRgb(k) {
   const c = (v) => Math.max(0, Math.min(255, v)) / 255;
   return [c(r), c(g), c(b)];
 }
-/** Channel gains for a colour temperature (PowerPoint: 4700 K cool … 11200 K warm). */
+/** Channel gains for a colour temperature (4700 K cool … 11200 K warm). */
 export function temperatureGains(k) {
   const ref = kelvinRgb(6500), w = kelvinRgb(13000 - k);   // mirrored: higher K → warmer look
   const g = [w[0] / ref[0], w[1] / ref[1], w[2] / ref[2]];
@@ -316,7 +316,7 @@ export function applySharpen(img, amount) {
   return img;
 }
 
-/** Brightness and contrast, −100..100 each (PowerPoint percentages). */
+/** Brightness and contrast, −100..100 each (percentages). */
 export function bcLut(brightness, contrast) {
   const lut = new Uint8ClampedArray(256);
   const b = (brightness || 0) / 100, c = Math.max(-1, Math.min(1, (contrast || 0) / 100));
@@ -584,7 +584,7 @@ export function applyArtistic(img, effect, amount = 50) {
 /** Colour distance tolerance 0..100 → squared RGB distance. */
 const tol2 = (t) => { const v = (Math.max(0, Math.min(100, t ?? 10)) / 100) * 255 * 1.2; return v * v; };
 
-/** Alpha (0..1 kept) from the picture's own colours: Set Transparent Color and Instant Alpha. */
+/** Alpha (0..1 kept) from the picture's own colours: Set Transparent Color and Color Eraser. */
 export function alphaFromColors(src, p) {
   const w = src.width, h = src.height, d = src.data, n = w * h;
   const keep = new Float32Array(n).fill(1);
@@ -672,7 +672,7 @@ export function workSide(pic) {
   return p.artistic ? 1600 : 2560;
 }
 
-// ───────────────────────── package designfile: Keynote Adjust Image ─────────────────────────
+// ───────────────────────── package designfile: Adjust Image ─────────────────────────
 // pic.adjust = { exposure −100..100 (±2 stops), highlights / shadows −100..100, black / white
 // (levels: input black and white points in % of the range), tint −100 (green) .. 100 (magenta),
 // denoise 0..100 } — applied after the corrections / colour; Auto Enhance sets them from the histogram.

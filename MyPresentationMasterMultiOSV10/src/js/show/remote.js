@@ -57,6 +57,8 @@ export function attachShowRemote(engine, send, win = window) {
     accept: (a, e) => {
       if (inField(e)) return false;
       if (engine.opts.live) return false;
+      // an open menu or dialog keeps its keys (Esc closes it, not the show)
+      if (win.ContextMenu?.isOpen?.() || win.document.querySelector('.dialog-overlay.visible, .show-tool-menu')) return false;
       if (engine.opts.kiosk || engine.opts.linksOnly) return a === 'end' || a === 'start' || a === 'startCurrent';
       if (engine.typed && /^(Enter|NumpadEnter|Backspace)$/.test(e.code || e.key)) return false;   // "number + Enter" goes to that slide
       return true;
@@ -78,6 +80,9 @@ export function attachShowRemote(engine, send, win = window) {
     if (!input.wheel()) e.stopPropagation();
   };
   win.addEventListener('keydown', onKey, true);
+  // a key event aimed at the window itself reaches its listeners in the order they were added:
+  // the engine's own key handler goes after this one, so a remote key is handled once
+  if (engine._key) { win.removeEventListener('keydown', engine._key); win.addEventListener('keydown', engine._key); }
   win.addEventListener('keyup', onUp, true);
   win.addEventListener('wheel', onWheel, { capture: true, passive: true });
   let done = false;
@@ -105,7 +110,8 @@ export function attachPresenterRemote(cfg0, cmd, { typing = () => false, overlay
     run: (a) => cmd('remote', { action: a }),
     accept: (a, e) => !inField(e) && !(typing() && /^(Enter|NumpadEnter|Backspace)$/.test(e.code || e.key)) && !(a === 'end' && overlayOpen()),
   });
-  const onKey = (e) => { if (e.defaultPrevented) return; const r = input.keydown(e); if (r?.handled) { e.preventDefault(); e.stopImmediatePropagation(); } };
+  // (an event aimed at the window itself would reach the view's own key map first: leave those to it)
+  const onKey = (e) => { if (e.defaultPrevented || e.target === win) return; const r = input.keydown(e); if (r?.handled) { e.preventDefault(); e.stopImmediatePropagation(); } };
   const onUp = (e) => { if (input.keyup(e)) { e.preventDefault(); e.stopImmediatePropagation(); } };
   win.addEventListener('keydown', onKey, true);
   win.addEventListener('keyup', onUp, true);

@@ -1,4 +1,4 @@
-// Remove Background (PowerPoint) — GrabCut: colour models (Gaussian mixtures) for the
+// Remove Background — GrabCut: colour models (Gaussian mixtures) for the
 // foreground and the background, and a min-cut of the pixel graph (Boykov–Kolmogorov
 // max-flow on the 8-connected grid), repeated a few times. Works on a downscaled copy
 // (≤ ~320 px); the mask is scaled back up when the picture is rendered. DOM-free.

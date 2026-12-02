@@ -1,4 +1,4 @@
-// Test files for the 'dnd' package, made in code (Word / Excel / CSV / pictures) plus the small picture
+// Test files for the 'dnd' package, made in code (DOCX / XLSX / CSV / pictures) plus the small picture
 // corpus in tests/fixtures/dnd (copied from MyPhotoManager's fixtures: the scene.* files are one picture
 // in several formats). writeCorpus(dir) puts every file into a scratch folder for the E2E drops.
 import fs from 'node:fs';

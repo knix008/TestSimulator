@@ -1,9 +1,9 @@
-// package tables: builds the table style catalogue from PowerPoint's own definitions.
+// package tables: builds the table style catalogue from the standard built-in definitions.
 //
-//   scripts/data/tableStyles.xml          ppt/tableStyles.xml of a deck where PowerPoint (COM) applied
-//                                         each of its 74 built-in styles (Table.ApplyStyle) and saved
-//   scripts/data/table-style-names.txt    {GUID}|English name|Korean name (Table.Style.Name in each UI)
-//   + the Keynote-like styles defined below (same OOXML vocabulary, our own GUIDs)
+//   scripts/data/tableStyles.xml          ppt/tableStyles.xml of a deck that uses each of the 74 standard
+//                                         built-in OOXML table styles
+//   scripts/data/table-style-names.txt    {GUID}|English name|Korean name
+//   + the app's own Showcase styles defined below (same OOXML vocabulary, our own GUIDs)
 //
 // Output:
 //   src/js/tables/styleData.js   compact part definitions for the renderer / gallery
@@ -18,7 +18,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const xml = fs.readFileSync(path.join(root, 'scripts/data/tableStyles.xml'), 'utf8');
 const names = new Map(fs.readFileSync(path.join(root, 'scripts/data/table-style-names.txt'), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { const [id, en, ko] = l.split('|'); return [id, { en, ko }]; }));
 
-// ── Keynote-like styles (Keynote's six table styles per theme, rebuilt on theme colours) ──
+// ── Showcase styles (eight table styles built on theme colours) ──
 const sf = (c) => `<a:solidFill>${c}</a:solidFill>`;
 const sc = (v, mods = '') => `<a:schemeClr val="${v}">${mods}</a:schemeClr>`;
 const ln = (w, fill) => `<a:ln w="${w}" cmpd="sng">${fill}</a:ln>`;
@@ -27,42 +27,42 @@ const bdr = (o) => `<a:tcBdr>${['left', 'right', 'top', 'bottom', 'insideH', 'in
 const tx = (b, color) => `<a:tcTxStyle${b ? ' b="on"' : ''}><a:fontRef idx="minor"><a:prstClr val="black"/></a:fontRef>${color}</a:tcTxStyle>`;
 const part = (tag, { t, border = {}, fill } = {}) => `<a:${tag}>${t || ''}<a:tcStyle>${bdr(border)}${fill === undefined ? '' : `<a:fill>${fill}</a:fill>`}</a:tcStyle></a:${tag}>`;
 const SHOWCASE = [
-  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000001}', en: 'Keynote Basic', ko: 'Keynote 기본',
+  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000001}', en: 'Showcase Basic', ko: '쇼케이스 기본',
     whole: { t: tx(false, sc('dk1')), border: { insideH: ln(12700, sf(sc('dk1', '<a:tint val="25000"/>'))), bottom: ln(12700, sf(sc('dk1', '<a:tint val="25000"/>'))) }, fill: '<a:noFill/>' },
     first: { t: tx(true, sc('dk1')), border: { bottom: ln(25400, sf(sc('dk1'))) }, fill: '<a:noFill/>' },
     last: { t: tx(true, sc('dk1')), border: { top: ln(25400, sf(sc('dk1'))) } },
     col: { t: tx(true, sc('dk1')) }, band: sf(sc('dk1', '<a:tint val="8000"/>')) },
-  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000002}', en: 'Keynote Gray', ko: 'Keynote 회색',
+  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000002}', en: 'Showcase Gray', ko: '쇼케이스 회색',
     whole: { t: tx(false, sc('dk1')), border: { insideH: ln(12700, sf(sc('lt1'))), insideV: ln(12700, sf(sc('lt1'))) }, fill: sf(sc('dk1', '<a:tint val="10000"/>')) },
     first: { t: tx(true, sc('lt1')), fill: sf(sc('dk1', '<a:tint val="75000"/>')) },
     last: { t: tx(true, sc('dk1')), border: { top: ln(25400, sf(sc('dk1'))) }, fill: sf(sc('dk1', '<a:tint val="25000"/>')) },
     col: { t: tx(true, sc('dk1')), fill: sf(sc('dk1', '<a:tint val="25000"/>')) }, band: sf(sc('dk1', '<a:tint val="18000"/>')) },
-  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000003}', en: 'Keynote Accent Header', ko: 'Keynote 강조 머리글',
+  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000003}', en: 'Showcase Accent Header', ko: '쇼케이스 강조 머리글',
     whole: { t: tx(false, sc('dk1')), border: { insideH: ln(12700, sf(sc('accent1', '<a:tint val="40000"/>'))), bottom: ln(12700, sf(sc('accent1'))) }, fill: '<a:noFill/>' },
     first: { t: tx(true, sc('lt1')), fill: sf(sc('accent1')) },
     last: { t: tx(true, sc('accent1')), border: { top: ln(25400, sf(sc('accent1'))) } },
     col: { t: tx(true, sc('accent1')) }, band: sf(sc('accent1', '<a:tint val="15000"/>')) },
-  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000004}', en: 'Keynote Dark', ko: 'Keynote 어둡게',
+  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000004}', en: 'Showcase Dark', ko: '쇼케이스 어둡게',
     whole: { t: tx(false, sc('lt1')), border: { insideH: ln(12700, sf(sc('dk1', '<a:tint val="70000"/>'))), insideV: ln(12700, sf(sc('dk1', '<a:tint val="70000"/>'))) }, fill: sf(sc('dk1', '<a:tint val="90000"/>')) },
     first: { t: tx(true, sc('lt1')), border: { bottom: ln(25400, sf(sc('accent1'))) }, fill: sf(sc('dk1')) },
     last: { t: tx(true, sc('lt1')), fill: sf(sc('dk1')) },
     col: { t: tx(true, sc('lt1')), fill: sf(sc('dk1')) }, band: sf(sc('dk1', '<a:tint val="80000"/>')) },
-  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000005}', en: 'Keynote Minimal', ko: 'Keynote 최소',
+  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000005}', en: 'Showcase Minimal', ko: '쇼케이스 최소',
     whole: { t: tx(false, sc('dk1')), border: { left: NOLN, right: NOLN, top: NOLN, bottom: NOLN, insideH: NOLN, insideV: NOLN }, fill: '<a:noFill/>' },
     first: { t: tx(true, sc('accent1')), border: { bottom: ln(12700, sf(sc('accent1'))) } },
     last: { t: tx(true, sc('dk1')), border: { top: ln(12700, sf(sc('dk1'))) } },
     col: { t: tx(true, sc('dk1')) }, band: sf(sc('dk1', '<a:tint val="6000"/>')) },
-  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000006}', en: 'Keynote Grid', ko: 'Keynote 격자',
+  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000006}', en: 'Showcase Grid', ko: '쇼케이스 격자',
     whole: { t: tx(false, sc('dk1')), border: Object.fromEntries(['left', 'right', 'top', 'bottom', 'insideH', 'insideV'].map((k) => [k, ln(12700, sf(sc('accent1', '<a:shade val="75000"/>')))])), fill: sf(sc('lt1')) },
     first: { t: tx(true, sc('lt1')), fill: sf(sc('accent1', '<a:shade val="75000"/>')) },
     last: { t: tx(true, sc('dk1')), border: { top: ln(38100, sf(sc('accent1', '<a:shade val="75000"/>'))) }, fill: sf(sc('accent1', '<a:tint val="20000"/>')) },
     col: { t: tx(true, sc('dk1')), fill: sf(sc('accent1', '<a:tint val="20000"/>')) }, band: sf(sc('accent1', '<a:tint val="10000"/>')) },
-  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000007}', en: 'Keynote Bold Color', ko: 'Keynote 굵은 색',
+  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000007}', en: 'Showcase Bold Color', ko: '쇼케이스 굵은 색',
     whole: { t: tx(false, sc('lt1')), border: { insideH: ln(12700, sf(sc('lt1'))), insideV: ln(12700, sf(sc('lt1'))) }, fill: sf(sc('accent2')) },
     first: { t: tx(true, sc('lt1')), fill: sf(sc('accent2', '<a:shade val="60000"/>')) },
     last: { t: tx(true, sc('lt1')), fill: sf(sc('accent2', '<a:shade val="60000"/>')) },
     col: { t: tx(true, sc('lt1')), fill: sf(sc('accent2', '<a:shade val="80000"/>')) }, band: sf(sc('accent2', '<a:tint val="80000"/>')) },
-  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000008}', en: 'Keynote Soft', ko: 'Keynote 부드럽게',
+  { id: '{7A1F3C10-4B2E-4C51-9E10-4B4559000008}', en: 'Showcase Soft', ko: '쇼케이스 부드럽게',
     whole: { t: tx(false, sc('dk1')), border: { insideH: ln(12700, sf(sc('lt1'))), insideV: ln(12700, sf(sc('lt1'))) }, fill: sf(sc('accent5', '<a:tint val="15000"/>')) },
     first: { t: tx(true, sc('dk1')), fill: sf(sc('accent5', '<a:tint val="45000"/>')) },
     last: { t: tx(true, sc('dk1')), fill: sf(sc('accent5', '<a:tint val="45000"/>')) },
@@ -95,7 +95,7 @@ function parse(src) {
 const child = (n, name) => n?.kids.find((k) => k.name === name);
 
 const EMU = 9525;
-const LNREF = { 1: 6350, 2: 12700, 3: 19050 };   // the Office theme line styles (a:lnStyleLst): 0.5 pt, 1 pt, 1.5 pt
+const LNREF = { 1: 6350, 2: 12700, 3: 19050 };   // the default theme line styles (a:lnStyleLst): 0.5 pt, 1 pt, 1.5 pt
 function lin2srgb(v) { const c = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; return Math.round(Math.max(0, Math.min(1, c)) * 255); }
 function color(n) {
   if (!n) return null;
@@ -171,7 +171,7 @@ for (const st of list.kids) {
     if (Object.keys(o).length) def.parts[p] = o;
   }
   // family / accent for the gallery
-  const m = /^(No Style|Themed Style \d|Light Style \d|Medium Style \d|Dark Style \d|Keynote)/.exec(nm.en);
+  const m = /^(No Style|Themed Style \d|Light Style \d|Medium Style \d|Dark Style \d|Showcase)/.exec(nm.en);
   def.family = nm.showcase ? 'showcase' : m ? m[1].split(' ')[0].toLowerCase().replace('no', 'none') : 'other';
   const a = /Accent (\d)/.exec(nm.en);
   def.accent = a ? Number(a[1]) : 0;
@@ -179,19 +179,19 @@ for (const st of list.kids) {
   const raw = all.slice(st.start, st.end).replace(/styleName="[^"]*"/, `styleName="${nm.en}"`);
   rust.push(`    ("${id}", r#"${raw}"#),`);
 }
-// gallery order: PowerPoint's (Best Match … ), Light, Medium, Dark, then Keynote
+// gallery order: the standard ones (Best Match … ), Light, Medium, Dark, then Showcase
 const order = ['none', 'themed', 'light', 'medium', 'dark', 'showcase'];
 out.sort((a, b) => order.indexOf(a.family) - order.indexOf(b.family) || a.en.localeCompare(b.en, 'en', { numeric: true }));
 const js = `// GENERATED by scripts/gen-table-styles.mjs — do not edit (package tables).
-// PowerPoint's 74 built-in table styles (definitions read from PowerPoint via COM) + Keynote-like styles.
+// The 74 built-in OOXML table styles + the app's own Showcase styles.
 // Part keys: tx { b, i, c } text, bd { l r t b h v d1 d2 } borders ('none' | { w px, c, cmpd }), f fill ('none' | colour).
 // Colours: scheme name (dk1 lt1 dk2 lt2 accent1…6) or #RRGGBB, then '/mod:val' (tint, shade, alpha, lumMod, lumOff).
 export const TABLE_STYLES = ${JSON.stringify(out)};
 `;
 fs.writeFileSync(path.join(root, 'src/js/tables/styleData.js'), js);
 const rs = `// GENERATED by scripts/gen-table-styles.mjs — do not edit (package tables).
-//! The <a:tblStyle> definitions of PowerPoint's built-in table styles (as PowerPoint writes them) and the
-//! app's Keynote-like styles; export writes the ones a deck uses to ppt/tableStyles.xml.
+//! The <a:tblStyle> definitions of the standard built-in table styles (as PPTX files carry them) and the
+//! app's showcase styles; export writes the ones a deck uses to ppt/tableStyles.xml.
 
 pub const DEFAULT_STYLE: &str = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}";
 
@@ -204,4 +204,4 @@ pub fn style_xml(id: &str) -> Option<&'static str> {
 }
 `;
 fs.writeFileSync(path.join(root, 'core/src/pptx/tblstyles.rs'), rs);
-console.log(`table styles: ${out.length} (${out.filter((s) => s.family !== 'showcase').length} PowerPoint, ${out.filter((s) => s.family === 'showcase').length} Keynote)`);
+console.log(`table styles: ${out.length} (${out.filter((s) => s.family !== 'showcase').length} standard, ${out.filter((s) => s.family === 'showcase').length} Showcase)`);

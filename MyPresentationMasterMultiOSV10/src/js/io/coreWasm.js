@@ -89,7 +89,7 @@ export async function loadCore(wasmBytesOrUrl) {
     exportAs: (bundle, { format = 'pptx', password = '', seed = randomSeed() } = {}) => call(OPS.exportAs, withOpts({ format, password, seed }, bundle)),
     /** 'myspeech' | 'pptx' | 'odp' | 'encrypted' | 'ppt' | 'unknown' */
     detect: (bytes) => new TextDecoder().decode(call(OPS.detect, bytes)),
-    /** package charts: chart model (+ template JSON) → Office chart template (.crtx) bytes */
+    /** package charts: chart model (+ template JSON) → chart template (.crtx) bytes */
     crtxWrite: (chart, template = null) => call(OPS.crtxWrite, new TextEncoder().encode(JSON.stringify({ chart, template }))),
     /** package charts: .crtx bytes → { chart, template } */
     crtxRead: (bytes) => JSON.parse(new TextDecoder().decode(call(OPS.crtxRead, bytes))),

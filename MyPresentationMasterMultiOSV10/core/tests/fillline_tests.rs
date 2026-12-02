@@ -1,5 +1,5 @@
 //! package fillline: fills, lines, colour transforms and the formula-engine preset shapes through
-//! PPTX — natively (the app's fidelity stash removed, i.e. what PowerPoint reads and writes).
+//! PPTX — natively (the app's fidelity stash removed, i.e. what the PPTX format itself carries).
 
 use myspeech_core::bundle::{self, Bundle, MediaEntry};
 use myspeech_core::{export_document, open_document};
@@ -27,7 +27,7 @@ fn deck(els: Vec<Value>) -> Vec<u8> {
     bundle::encode(&Bundle { json: serde_json::to_string(&doc).unwrap(), media: vec![MediaEntry { id: "img1".into(), mime: "image/png".into(), data: myspeech_core::png::poster(false) }] })
 }
 
-/// Removes the app's fidelity stash: what PowerPoint sees.
+/// Removes the app's fidelity stash: what other programs see.
 fn strip(pptx: &[u8]) -> Vec<u8> {
     let z = myspeech_core::zip::read(pptx).unwrap();
     let mut w = myspeech_core::zip::ZipWriter::new();

@@ -1,4 +1,4 @@
-// Co-authoring through the library database (PowerPoint co-authoring / Keynote collaboration):
+// Co-authoring through the library database :
 //  * presence: every open library deck sends a heartbeat (who, colour, slide / object being
 //    edited); the others are shown as avatars in the menu bar, on slide thumbnails and as a
 //    coloured frame "X is editing" around the object on the canvas;

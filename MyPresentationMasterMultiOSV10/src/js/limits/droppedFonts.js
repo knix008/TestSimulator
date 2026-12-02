@@ -1,7 +1,7 @@
 // package limits — a dropped font file (.ttf / .otf) is kept in the document: doc.embeddedFonts gets
 // { family, style, media, dropped: true } (the bytes as media), so the deck shows in it again when the .spch
 // is opened anywhere (designfile registers embedded fonts with FontFace on open), and Embed fonts in the
-// file (PowerPoint) includes it. Fonts whose licence forbids embedding (Restricted License) are only
+// file includes it. Fonts whose licence forbids embedding (Restricted License) are only
 // used in this window, as before. The document change joins the drop's own undo step.
 import { store } from '../core/store.js';
 import { fontInfo, embeddingAllowed } from '../designfile/fontEmbed.js';

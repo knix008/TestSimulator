@@ -24,8 +24,8 @@
         "ext": [
           "pptx"
         ],
-        "name": "MySpeechMaster.PowerPoint",
-        "description": "PowerPoint Presentation",
+        "name": "MySpeechMaster.Pptx",
+        "description": "PPTX Presentation",
         "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "role": "Editor",
         "rank": "Alternate"
@@ -34,8 +34,8 @@
         "ext": [
           "ppsx"
         ],
-        "name": "MySpeechMaster.PowerPointShow",
-        "description": "PowerPoint Slide Show",
+        "name": "MySpeechMaster.PptxShow",
+        "description": "PPSX Slide Show",
         "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
         "role": "Editor",
         "rank": "Alternate"
@@ -44,8 +44,8 @@
         "ext": [
           "potx"
         ],
-        "name": "MySpeechMaster.PowerPointTemplate",
-        "description": "PowerPoint Template",
+        "name": "MySpeechMaster.PptxTemplate",
+        "description": "POTX Template",
         "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.template",
         "role": "Editor",
         "rank": "Alternate"
@@ -54,8 +54,8 @@
         "ext": [
           "pptm"
         ],
-        "name": "MySpeechMaster.PowerPointMacro",
-        "description": "PowerPoint Macro-Enabled Presentation",
+        "name": "MySpeechMaster.PptxMacro",
+        "description": "PPTM Macro-Enabled Presentation",
         "mimeType": "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
         "role": "Editor",
         "rank": "Alternate"
@@ -64,8 +64,8 @@
         "ext": [
           "ppsm"
         ],
-        "name": "MySpeechMaster.PowerPointMacroShow",
-        "description": "PowerPoint Macro-Enabled Slide Show",
+        "name": "MySpeechMaster.PptxMacroShow",
+        "description": "PPSM Macro-Enabled Slide Show",
         "mimeType": "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
         "role": "Editor",
         "rank": "Alternate"
@@ -74,8 +74,8 @@
         "ext": [
           "potm"
         ],
-        "name": "MySpeechMaster.PowerPointMacroTemplate",
-        "description": "PowerPoint Macro-Enabled Template",
+        "name": "MySpeechMaster.PptxMacroTemplate",
+        "description": "POTM Macro-Enabled Template",
         "mimeType": "application/vnd.ms-powerpoint.template.macroEnabled.12",
         "role": "Editor",
         "rank": "Alternate"
@@ -106,8 +106,8 @@
           "pps",
           "pot"
         ],
-        "name": "MySpeechMaster.PowerPoint97",
-        "description": "PowerPoint 97-2003 Presentation",
+        "name": "MySpeechMaster.Ppt97",
+        "description": "PPT 97-2003 Presentation",
         "mimeType": "application/vnd.ms-powerpoint",
         "role": "Viewer",
         "rank": "Alternate"

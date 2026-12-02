@@ -130,7 +130,7 @@ export function makeElement(type, props = {}) {
       return { ...common, media: null, crop: { l: 0, t: 0, r: 0, b: 0 }, filters: {}, radius: 0, line: { color: '#000000', width: 0, dash: 'solid' }, mask: null, pic: null, picOut: null, original: null, ...props, id };  // pic / picOut: pictures package; original: package dnd
     case 'table':
       return { ...common, cols: [], rows: [], style: { ...TABLE_STYLE_DEFAULTS, styleId: '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}' }, ...props, id };   // package tables: styleId = Medium Style 2 - Accent 1
-    case 'worksheet':   // package tables: embedded Excel worksheet (Architecture.md Extension: tables)
+    case 'worksheet':   // package tables: embedded spreadsheet (XLSX) worksheet (Architecture.md Extension: tables)
       return { ...common, w: 400, h: 120, cells: [['']], colW: [], rowH: [], fmt: {}, look: {}, fontSize: 11, showGrid: true, showHeaders: false, ...props, id };
     case 'chart':
       return { ...common, w: 640, h: 400, chart: { kind: 'column', categories: [], series: [], title: '', legend: 'bottom', labels: false, stacked: false, gridlines: true }, ...props, id };
@@ -146,7 +146,7 @@ export function makeElement(type, props = {}) {
       return { ...common, w: 96, h: 96, icon: 'star', color: 'theme:accent1', ...props, id };
     case 'zoom':   // show package: Summary / Section / Slide Zoom (Architecture.md Extension: show)
       return { ...common, w: 320, h: 180, target: { kind: 'slide', id: null }, returnToZoom: true, zoomTransition: true, duration: 1, useBackground: false, image: null, line: { color: '#bfc5cc', width: 1, dash: 'solid' }, ...props, id };
-    case 'gallery':   // package designfile: Keynote image gallery (Architecture.md Extension: designfile)
+    case 'gallery':   // package designfile: image gallery (Architecture.md Extension: designfile)
       return { ...common, w: 480, h: 320, ...JSON.parse(JSON.stringify(GALLERY_DEFAULTS)), ...props, id };
     case 'group':
       return { ...common, children: [], ...props, id };
@@ -324,7 +324,7 @@ export function normalizeDoc(doc) {
   normalizeExtrasDoc(d);   // package extras: online video fields
   normalizeDesignfileDoc(d);   // package designfile: theme parts, galleries, object titles / captions, show options
   normalizeTextmoreDoc(d);   // package textmore: named text styles (doc.namedStyles)
-  normalizeMacrosDoc(d);   // package macros: doc.macros (VBA / JavaScript modules)
+  normalizeMacrosDoc(d);   // package macros: doc.macros (BASIC / JavaScript modules)
   normalizeOnlineDoc(d);   // package online: add-in elements (polls, QR codes, timers, progress bars)
   return d;
 }
@@ -363,7 +363,7 @@ export function cloneElement(el) {
   return c;
 }
 
-/** Duplicate a slide: new ids, but each element remembers its origin (`match`) for Magic Move. */
+/** Duplicate a slide: new ids, but each element remembers its origin (`match`) for the Transform transition. */
 export function cloneSlide(slide) {
   const c = deepClone(slide);
   c.id = uid('s');

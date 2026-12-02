@@ -1,7 +1,7 @@
 // Media in the slide show (one per ShowEngine, created lazily by engine.startMedia):
 // video / audio playback options (trim, fades, volume, start mode, full screen, hide while
 // not playing, loop, rewind, play across slides, bookmarks, captions, control bar), the
-// document soundtrack (Keynote) and recorded narrations / cameo / ink / timings
+// document soundtrack and recorded narrations / camera / ink / timings
 // (Record Slide Show).
 //
 // Events emitted on the engine (Architecture.md "Extension: media"):
@@ -209,7 +209,7 @@ export class ShowMedia {
     this.stopRecordingPlayback();
   }
 
-  // ── soundtrack (Keynote: Document › Soundtrack) ──
+  // ── soundtrack (Document › Soundtrack) ──
   startSoundtrack() {
     const st = this.doc.soundtrack;
     if (!st || st.mode === 'off' || !st.items?.length) return;
@@ -229,7 +229,7 @@ export class ShowMedia {
     a.play().catch(() => {});
   }
 
-  // ── recorded narration, cameo, ink and timings ──
+  // ── recorded narration, camera video, ink and timings ──
   setNarration(on) {
     this.narrationOn = !!on;
     if (this.narr) this.narr.muted = !this.narrationOn;
@@ -249,14 +249,14 @@ export class ShowMedia {
     }
     if (r.video && eng.mediaUrl(r.video)) {
       const v = this.holder.ownerDocument.createElement('video');
-      const cm = r.cameo || { x: 0.76, y: 0.72, w: 0.2 };
+      const cm = r.camera || { x: 0.76, y: 0.72, w: 0.2 };
       const W = this.doc.size.w, H = this.doc.size.h;
       const w = cm.w * W;
       v.src = eng.mediaUrl(r.video); v.muted = true; v.playsInline = true;
       v.style.cssText = `position:absolute;left:${cm.x * W}px;top:${cm.y * H}px;width:${w}px;height:${w * 0.75}px;object-fit:cover;z-index:6;pointer-events:none;${cm.shape === 'rect' ? 'border-radius:8px' : 'border-radius:50%'};border:3px solid #fff;box-shadow:0 4px 18px rgba(0,0,0,.4);transform:scaleX(-1)`;
       eng.stage.appendChild(v);
       v.play().catch(() => {});
-      this.cameo = v;
+      this.camVideo = v;
     }
     if (r.ink?.length) {
       const cv = this.holder.ownerDocument.createElement('canvas');
@@ -283,7 +283,7 @@ export class ShowMedia {
   }
   stopRecordingPlayback() {
     if (this.narr) { this.narr.pause(); this.narr.remove(); this.narr = null; }
-    if (this.cameo) { this.cameo.pause(); this.cameo.remove(); this.cameo = null; }
+    if (this.camVideo) { this.camVideo.pause(); this.camVideo.remove(); this.camVideo = null; }
     if (this.inkCv) { cancelAnimationFrame(this.inkRaf); this.inkCv.remove(); this.inkCv = null; }
   }
   clearTimers() { for (const x of this.timers) clearTimeout(x); this.timers = []; }

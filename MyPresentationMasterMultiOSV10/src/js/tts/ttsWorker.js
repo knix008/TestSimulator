@@ -1,4 +1,4 @@
-// Supertonic inference off the main thread (package tts): onnxruntime-web (WASM, one thread —
+// Neural voice inference off the main thread (package tts): onnxruntime-web (WASM, one thread —
 // the pages are not cross-origin isolated, so no SharedArrayBuffer is needed) in a module worker.
 // Messages: { id, type: 'load', model, files } → { id, ok, speakers, sampleRate }
 //           { id, type: 'synth', text, opts } → { id, ok, pcm (transferred), sampleRate }

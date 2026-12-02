@@ -1,9 +1,9 @@
 // E2E for the 'extras' package, driven through the real UI (CDP mouse / keys, menus, dialogs):
-// Convert to SmartArt (gallery, hover live preview, levels → hierarchy), Convert to Text / Shapes,
+// Convert to Diagram Graphic (gallery, hover live preview, levels → hierarchy), Convert to Text / Shapes,
 // the Insert Hyperlink dialog (web page + ScreenTip on selected text, e-mail, place in this
 // document, custom show, new document), Edit / Open / Copy / Remove Link from the context menu,
 // theme / followed link colours in the show, Online Video (thumbnail fetched through intercepted
-// requests, player in the show, offline notice), Create Handouts in Word (.docx download checked
+// requests, player in the show, offline notice), Create Handouts as a DOCX Document (.docx download checked
 // on disk) and Package Presentation (.zip download checked on disk).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,7 +12,7 @@ import { launch, page, sleep } from './cdp.mjs';
 import { readZip } from '../../src/js/io/zip.js';
 
 const ok = (cond, msg) => { if (!cond) throw new Error(msg || 'assertion failed'); };
-// a small JPEG (8 × 8 grey) standing in for the YouTube thumbnail
+// a small JPEG (8 × 8 grey) standing in for the video-sharing site thumbnail
 const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAAAAE//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9oACAEBAAAAEH//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/EH//2Q==', 'base64');
 const BIG_JPEG = Buffer.concat([JPEG.subarray(0, JPEG.length - 2), Buffer.alloc(3000, 0), JPEG.subarray(JPEG.length - 2)]);
 
@@ -90,11 +90,11 @@ export async function run(url, test) {
       noErrors();
     });
 
-    // ───────────── SmartArt ─────────────
-    await test('diagram', '[F:EXT-001] right-click › Convert to SmartArt: gallery tiles, hover live preview, Hierarchy keeps the bullet levels', async () => {
+    // ───────────── Diagram Graphic ─────────────
+    await test('diagram', '[F:EXT-001] right-click › Convert to Diagram Graphic: gallery tiles, hover live preview, Hierarchy keeps the bullet levels', async () => {
       await click(await E(`__xt.rect(__xt.node('${ids.text}'))`), 'text box');
       await rightClick(await E(`__xt.rect(__xt.node('${ids.text}'))`), 'text box');
-      await pick('Convert to SmartArt…');
+      await pick('Convert to Diagram Graphic…');
       await dlgOpen('diagram-convert');
       ok(await E('document.querySelectorAll("#diagram-convert-overlay .xsa-cell").length') >= 12, 'layout tiles');
       ok(await E('document.querySelectorAll("#diagram-convert-overlay .xsa-cell .slide").length') >= 12, 'each tile is a live picture of the text');
@@ -112,7 +112,7 @@ export async function run(url, test) {
       ok(g.children.filter((c) => c.type === 'line').length === 3, 'connectors between levels');
       ok(await E(`!!document.querySelector('#canvas-slide-host .el[data-id="${g.id}"] .el-shape')`), 'drawn on the slide');
       ids.sa = g.id;
-      // one undo step brings the text back, redo the SmartArt
+      // one undo step brings the text back, redo the diagram graphic
       await E('__msm.run("undo")'); await sleep(200);
       ok(await E(`!!__xt.el('${ids.text}')`) && !(await E(`!!__xt.el('${g.id}')`)), 'undo');
       await E('__msm.run("redo")'); await sleep(200);
@@ -120,10 +120,10 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('diagram', '[F:EXT-001][F:EXT-017] Change Layout (Format pane) and the PowerPoint data model keeps the levels', async () => {
+    await test('diagram', '[F:EXT-001][F:EXT-017] Change Layout (Format pane) and the PPTX data model keeps the levels', async () => {
       await E(`__msm.store.select(['${ids.sa}'])`); await sleep(200);
-      ok(await E('[...document.querySelectorAll("#inspector .insp-sec h4")].some((h) => /SmartArt Design/.test(h.textContent))'), 'SmartArt section in the Format pane');
-      await click(await E('__xt.rect([...document.querySelectorAll("#inspector button")].find((b) => /Change SmartArt Layout/.test(b.textContent)))'), 'Change Layout');
+      ok(await E('[...document.querySelectorAll("#inspector .insp-sec h4")].some((h) => /Diagram Graphic Design/.test(h.textContent))'), 'Diagram Graphic section in the Format pane');
+      await click(await E('__xt.rect([...document.querySelectorAll("#inspector button")].find((b) => /Change Diagram Graphic Layout/.test(b.textContent)))'), 'Change Layout');
       await dlgOpen('diagram-convert');
       await click(await E('__xt.inDlg(\'.xsa-cell[data-layout="verticalBullet"]\')'), 'vertical bullet tile');
       await click(await E('__xt.dlgBtn("Apply")'), 'Apply');
@@ -142,26 +142,26 @@ export async function run(url, test) {
     });
 
     await test('diagram', '[F:EXT-002] Convert to Text (context menu): a bulleted text box with the levels', async () => {
-      await rightClick(await E(`__xt.rect(__xt.node('${ids.sa}'))`), 'SmartArt');
+      await rightClick(await E(`__xt.rect(__xt.node('${ids.sa}'))`), 'Diagram Graphic');
       await pick('Convert to Text');
       const tb = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements.find((e) => e.type === "text" && e.text.paragraphs.length === 6)))');
       ok(tb, 'text box made');
       ok(tb.text.paragraphs.map((x) => `${x.runs[0].text}:${x.level}`).join(',') === 'Plan:0,Scope:1,Risks:2,Build:0,Ship:0,Beta:1', JSON.stringify(tb.text.paragraphs.map((x) => x.runs[0].text)));
-      ok(!(await E('__msm.store.slide.elements.some((e) => e.type === "group")')), 'no SmartArt left');
+      ok(!(await E('__msm.store.slide.elements.some((e) => e.type === "group")')), 'no diagram graphic left');
       ids.text = tb.id;
       noErrors();
     });
 
-    await test('diagram', '[F:EXT-003] Format › Convert to SmartArt (Basic Process), then Insert › SmartArt › Convert to Shapes: ungrouped shapes', async () => {
+    await test('diagram', '[F:EXT-003] Format › Convert to Diagram Graphic (Basic Process), then Insert › Diagram Graphic › Convert to Shapes: ungrouped shapes', async () => {
       await E(`__msm.store.select(['${ids.text}'])`); await sleep(150);
-      await menubar('format', 'Convert to SmartArt…');
+      await menubar('format', 'Convert to Diagram Graphic…');
       await dlgOpen('diagram-convert');
       await dbl(await E('__xt.inDlg(\'.xsa-cell[data-layout="basicProcess"]\')'), 'process tile (double-click converts)');
       await sleep(300);
       const g = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements.find((e) => e.type === "group")))');
       ok(g?.diagram?.variant === 'basicProcess', 'process');
       const n0 = await E('__msm.store.slide.elements.length');
-      await menubar('insert', 'SmartArt Diagram', 'Convert to Shapes');
+      await menubar('insert', 'Diagram Graphic', 'Convert to Shapes');
       const els = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements))');
       ok(!els.some((e) => e.type === 'group'), 'no group');
       ok(els.length === n0 - 1 + g.children.length, `${els.length} elements`);
@@ -351,7 +351,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('video', '[F:EXT-018] the online video goes out to PowerPoint and comes back', async () => {
+    await test('video', '[F:EXT-018] the online video goes out to a PPTX file and comes back', async () => {
       const back = await E(`(async () => { const P = await import('/js/io/platform.js'); const D = await import('/js/io/document.js'); const F = await import('/js/io/formats.js');
         const bytes = await P.packBundle(D.docToBundle(await F.forExport(__msm.store.doc), __msm.store.media), 'pptx');
         const { doc, media } = D.bundleToDoc(await P.openDocumentBytes(bytes, 'x.pptx'));
@@ -361,11 +361,11 @@ export async function run(url, test) {
     });
 
     // ───────────── File › Export ─────────────
-    await test('export', '[F:EXT-004] File › Export › Create Handouts in Microsoft Word: notes below slides, paste link → a .docx on disk', async () => {
+    await test('export', '[F:EXT-004] File › Export › Create Handouts as a DOCX Document: notes below slides, paste link → a .docx on disk', async () => {
       await E('__msm.store.change("title", (d) => { d.title = "Extras Deck"; d.slides[0].notes = "Say hello\\nand smile"; })');
-      await menubar('file', 'Export', 'Create Handouts in Microsoft Word…');
-      await dlgOpen('export-doc');   // package exportdoc: the item opens File › Export… with Word › Handouts chosen
-      ok(await E('document.querySelector("#export-doc-overlay .xd-fmt.active").dataset.format') === 'word', 'Word');
+      await menubar('file', 'Export', 'Create Handouts as a DOCX Document…');
+      await dlgOpen('export-doc');   // package exportdoc: the item opens File › Export… with DOCX › Handouts chosen
+      ok(await E('document.querySelector("#export-doc-overlay .xd-fmt.active").dataset.format') === 'word', 'DOCX');
       ok(await E('document.querySelectorAll("#export-doc-overlay [data-testid=xd-holayout] button").length') === 5, 'five layouts');
       ok(await E('[...document.querySelectorAll("#export-doc-overlay [data-testid=xd-holayout] button")].every((c) => c.querySelector("svg"))'), 'each with a picture');
       await click(await E('__xt.inDlg(\'[data-testid=xd-holayout] button[data-value="notesBelow"]\')'), 'notes below');
@@ -378,13 +378,13 @@ export async function run(url, test) {
       ok((doc.match(/<w:pageBreakBefore\/>/g) || []).length === 3, 'one slide per page');
       ok(doc.includes('Say hello') && doc.includes('and smile'), 'notes');
       ok((doc.match(/<w:hyperlink /g) || []).length === 4 && doc.includes('Extras Deck.spch'), 'paste link: the presentation under each slide');
-      ok(new TextDecoder().decode(z.get('[Content_Types].xml')).includes('wordprocessingml.document.main+xml'), 'Word content type');
+      ok(new TextDecoder().decode(z.get('[Content_Types].xml')).includes('wordprocessingml.document.main+xml'), 'DOCX content type');
       fs.copyFileSync(path.join(downloads, 'Extras Deck.docx'), path.join(os.tmpdir(), 'msm-extras-last-handouts.docx'));
       noErrors();
     });
 
     await test('export', '[F:EXT-004] the outline-only layout writes titles and bullets without pictures', async () => {
-      await menubar('file', 'Export', 'Create Handouts in Microsoft Word…');
+      await menubar('file', 'Export', 'Create Handouts as a DOCX Document…');
       await dlgOpen('export-doc');
       await click(await E('__xt.inDlg(\'[data-testid=xd-holayout] button[data-value="outline"]\')'), 'outline');
       fs.rmSync(path.join(downloads, 'Extras Deck.docx'), { force: true });

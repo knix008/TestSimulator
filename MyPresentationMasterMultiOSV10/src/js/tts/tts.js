@@ -1,5 +1,5 @@
 // Read aloud with a neural voice (package tts): settings, the synthesizer and the clip cache.
-// Engines: 'neural' (Supertonic 2 / 3 INT8 in onnxruntime-web, in a worker, offline once
+// Engines: 'neural' (neural voice model 2 / 3 INT8 in onnxruntime-web, in a worker, offline once
 // the model is downloaded) and 'system' (the OS voices through speechSynthesis — the fallback
 // when no model is installed). Tests inject a stub synthesizer (window.__msmTtsStub).
 import { settings } from '../core/settings.js';
@@ -14,12 +14,12 @@ export const TTS_DEFAULTS = {
   model: DEFAULT_MODEL,
   lang: 'auto',              // 'auto' (per sentence: Hangul → ko, …) or a language code
   fallbackLang: '',          // language of Latin-script text in 'auto' ('' = the UI language)
-  voice: 5,                  // Supertonic speaker id (0–9: F1–F5, M1–M5)
+  voice: 5,                  // neural voice speaker id (0–9: F1–F5, M1–M5)
   sysVoice: '',              // system voice name ('' = the default for the language)
   speed: 1,                  // 0.5 – 2
   pitch: 1,                  // system voices only
   volume: 1,                 // 0 – 1
-  quality: 5,                // Supertonic denoising steps (3 fast … 10 best)
+  quality: 5,                // neural voice denoising steps (3 fast … 10 best)
   gap: 0.5,                  // s between paragraphs
   source: 'notes',           // 'notes' | 'notesSlide' | 'slide'
   noNotesWait: 3,            // s a slide without anything to read stays (0 = wait for a click)
@@ -56,7 +56,7 @@ export function modelLang(modelId, lang) {
   return m.langs.includes('na') ? 'na' : 'en';
 }
 
-// ── Supertonic in a worker, one request at a time (priority first) ──
+// ── the neural voice model in a worker, one request at a time (priority first) ──
 let worker = null, workerModel = null, workerLoading = null, seq = 0;
 const pending = new Map();
 const queue = [];   // [{ prio, run, resolve, reject }]

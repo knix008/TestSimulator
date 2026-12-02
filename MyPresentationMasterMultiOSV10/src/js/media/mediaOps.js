@@ -151,7 +151,7 @@ export async function insertCaptions(id) {
 }
 export function removeCaptions(id) { changeEl(id, t('md.removeCaptions'), (x) => { x.captions = null; }); }
 
-// ── camera (Cameo / Live Video) ──
+// ── camera (Live Video) ──
 export function insertCamera(deviceId = '', opts = {}) {
   const d = store.doc;
   const w = Math.round(d.size.w * 0.25), h = Math.round(w * 0.75);

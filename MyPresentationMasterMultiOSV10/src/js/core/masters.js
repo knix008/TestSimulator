@@ -8,7 +8,7 @@
 // Inheritance: master text styles → master title / body placeholders → layout placeholders → slide
 // placeholders. Each child keeps `phSync` — the parent values it last took. When a parent changes,
 // syncMasters() writes the new value into every child property that still equals the old one (so a
-// property the user changed on the slide stays changed, like PowerPoint's per-property inheritance).
+// property the user changed on the slide stays changed: per-property inheritance).
 import { formatDate } from '../textmore/fields.js';   // package textmore: Date & Time formats
 import { uid, deepClone } from './util.js';
 import { deckTheme } from './deckThemes.js';
@@ -32,7 +32,7 @@ export const INSERT_PH = [
   { id: 'pic', ko: '그림', en: 'Picture' },
   { id: 'chart', ko: '차트', en: 'Chart' },
   { id: 'tbl', ko: '표', en: 'Table' },
-  { id: 'dgm', ko: 'SmartArt', en: 'SmartArt' },
+  { id: 'dgm', ko: '다이어그램 그래픽', en: 'Diagram Graphic' },
   { id: 'media', ko: '미디어', en: 'Media' },
   { id: 'clipArt', ko: '온라인 이미지', en: 'Online Image' },
 ];
@@ -47,7 +47,7 @@ const PROMPT = {
   pic: ['그림을 추가하려면 아이콘을 클릭하십시오', 'Click icon to add picture'],
   chart: ['차트를 추가하려면 아이콘을 클릭하십시오', 'Click icon to add chart'],
   tbl: ['표를 추가하려면 아이콘을 클릭하십시오', 'Click icon to add table'],
-  dgm: ['SmartArt 그래픽을 추가하려면 아이콘을 클릭하십시오', 'Click icon to add SmartArt graphic'],
+  dgm: ['다이어그램 그래픽을 추가하려면 아이콘을 클릭하십시오', 'Click icon to add a diagram graphic'],
   media: ['미디어를 추가하려면 아이콘을 클릭하십시오', 'Click icon to add media'],
   clipArt: ['온라인 그림을 추가하려면 아이콘을 클릭하십시오', 'Click icon to add online image'],
 };
@@ -347,7 +347,7 @@ export function slidePhFrom(m, lp) {
   return e;
 }
 
-/** Elements of a new slide on a layout (footers are added by Header & Footer, as in PowerPoint). */
+/** Elements of a new slide on a layout (footers are added by Header & Footer). */
 export function slideElementsFor(doc, masterId, layoutId) {
   const m = getMaster(doc, masterId);
   const l = getLayout(m, layoutId) || m?.layouts?.[0];
@@ -447,7 +447,7 @@ export function normalizeMasters(d) {
     const l = getLayout(m, s.layout);
     for (const e of s.elements || []) {
       if (!e.placeholder && !e.phType) continue;
-      const fresh = !e.phSync && e.phType;   // just imported: link by type + idx, as PowerPoint does
+      const fresh = !e.phSync && e.phType;   // just imported: link by type + idx (OOXML placeholder matching)
       if (l && (fresh || !l.elements.some((x) => x.placeholder === e.placeholder))) {
         const hit = l.elements.find((x) => x.placeholder && e.phIdx != null && x.phIdx === e.phIdx && phClass(x.phType) === phClass(e.phType || x.phType))
           || (fresh && phClass(e.phType) === 'title' ? l.elements.find((x) => x.placeholder && phClass(x.phType) === 'title') : null)
@@ -542,7 +542,7 @@ function syncStyle(ph, levels, n) {
   ph.phSync = { ...(ph.phSync || {}), lv: levels.map((x) => deepClone(x)) };
 }
 
-/** Slide footers are placeholders copied from the layout (as PowerPoint does); flags + text go to doc.headerFooter. */
+/** Slide footers are placeholders copied from the layout; flags + text go to doc.headerFooter. */
 export function applySlideFooters(d, slideIds, hf) {
   for (const s of d.slides) {
     if (!slideIds.includes(s.id)) continue;

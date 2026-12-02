@@ -1334,7 +1334,7 @@ impl<'a> Ex<'a> {
         };
         let name = s(el, "fileName").filter(|n| !n.is_empty()).unwrap_or("file.bin").to_string();
         // package limits: an embedded presentation (Paste Options › Embed) is the format's own embedded
-        // presentation object: the .pptx package part itself, progId PowerPoint.Show.12, shown as its slide
+        // presentation object: the .pptx package part itself with the presentation progId, shown as its slide
         if sd(el, "embedKind", "") == "presentation" && m.data.starts_with(b"PK") {
             let n = self.ole_out.len() + 1;
             let path = format!("embeddings/Presentation{n}.pptx");
@@ -1505,7 +1505,7 @@ impl<'a> Ex<'a> {
                 (String::new(), None)
             }
         } else if let Some(orig) = s(el, "original").filter(|o| matches!(self.media_mime(o).as_str(), "image/x-emf" | "image/emf" | "image/x-wmf" | "image/wmf" | "image/tiff")) {
-            // package dnd: a converted picture whose original PPTX reads (EMF / WMF / TIFF) goes out as the original
+            // package dnd: a converted picture whose original format PPTX readers accept (EMF / WMF / TIFF) goes out as the original
             (orig.to_string(), None)
         } else {
             (mid.to_string(), None)

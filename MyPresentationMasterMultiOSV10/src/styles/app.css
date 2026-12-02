@@ -1,5 +1,5 @@
 /* MySpeechMaster — app layout and components (chrome.css holds the shared MyImageViewer look) */
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg-primary); color: var(--text-primary); font-family: 'Segoe UI', 'Malgun Gothic', -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 13px; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg-primary); color: var(--text-primary); font-family: 'Segoe UI', 'Malgun Gothic', system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 13px; }
 #app { display: flex; flex-direction: column; height: 100vh; }
 button { font: inherit; }
 * { box-sizing: border-box; }
@@ -541,7 +541,7 @@ button.primary .btn-ico, button.primary > svg, .btn-icon.primary > svg {
 body:not(.frameless) .win-resize-grip { display: none; }
 #status-bar .win-resize-grip { align-self: stretch; height: auto; margin-right: -4px; padding-bottom: 2px; color: inherit; }
 
-/* ── package extras: Insert Hyperlink, Convert to SmartArt, Word handouts ── */
+/* ── package extras: Insert Hyperlink, Convert to Diagram Graphic, DOCX handouts ── */
 .xl-dialog { display: flex; flex-direction: column; gap: 8px; min-width: 640px; }
 .xl-main { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: start; }
 .xl-kinds { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }

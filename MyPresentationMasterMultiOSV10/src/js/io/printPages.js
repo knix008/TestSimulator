@@ -1,5 +1,5 @@
 // The printed sheets as DOM (package print): the print window's preview, the print view that
-// WebView2 / the browser prints, and the web PDF all draw from these. Pages are laid out in mm
+// the Windows webview / the browser prints, and the web PDF all draw from these. Pages are laid out in mm
 // (printSetup.js) and drawn in CSS px at 96 dpi; everything is inline-styled so a sheet can also
 // be serialised into an SVG picture (web PDF).
 import { notesHtml, splitRichNotes, notesRich, notesBodyOf } from '../textmore/notesRender.js';   // package textmore: rich notes pages

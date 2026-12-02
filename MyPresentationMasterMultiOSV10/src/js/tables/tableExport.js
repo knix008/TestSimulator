@@ -1,5 +1,5 @@
 // package tables: what the PPTX writer needs from the page (io/formats.forExport).
-//  * tables with Keynote extras PowerPoint has no style option for (several header / footer rows or
+//  * tables with Showcase extras the OOXML style options cannot express (several header / footer rows or
 //    header columns, an alternating row colour, conditional highlighting) get `_tblBake`: per cell the
 //    fill / text colour / bold those extras give, written as explicit cell formatting
 //  * worksheets get `_sheet` (values + formulas, the cached results) and `_sheetPng` (the picture)
@@ -17,7 +17,7 @@ const toHex = (css) => {
 
 export const needsBake = (e) => { const st = e.style || {}; return (st.header && (st.headerRows ?? 1) > 1) || (st.firstCol && (st.headerCols ?? 1) > 1) || (st.totalRow && (st.footerRows ?? 1) > 1) || !!st.bandColor || !!st.rules?.length; };
 
-/** Cells whose look differs from what PowerPoint's own style options give → explicit values. */
+/** Cells whose look differs from what the OOXML style options give → explicit values. */
 export function bakeTable(e, theme) {
   if (!needsBake(e)) return null;
   const st = e.style;

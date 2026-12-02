@@ -207,7 +207,7 @@ export function splitBetweenSlides(id) {
     const copy = deepClone(s);
     const ns = makeSlide(doc, s.layout, s.master ? { master: s.master } : {});
     ns.elements = copy.elements.map((e) => ({ ...e, id: uid('e') }));
-    // the copy keeps the title (with "(cont.)" like PowerPoint) and the second half of the text
+    // the copy keeps the title (with "(cont.)") and the second half of the text
     const nf = ns.elements.find((e) => e.placeholder === f.el.placeholder && e.text);
     if (nf) nf.text.paragraphs = deepClone(b);
     ns.elements = ns.elements.filter((e) => e.placeholder || e === nf);

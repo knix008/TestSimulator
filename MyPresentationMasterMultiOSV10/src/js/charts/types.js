@@ -1,4 +1,4 @@
-// package charts: the chart type catalogue (PowerPoint's Insert Chart gallery), sample data per
+// package charts: the chart type catalogue (the Insert Chart gallery), sample data per
 // type, the defaults of the chart model and its normalisation (legacy fields ↔ new fields).
 // Model reference: Architecture.md § Extension: charts.
 import { histogramBins } from './stats.js';
@@ -29,7 +29,7 @@ export const CHART_KINDS = [
 ];
 export const KIND_IDS = new Set(CHART_KINDS.map((k) => k.id));
 
-/** Kinds stored as Office 2016 chartex parts (cx:) in PPTX. */
+/** Kinds stored as OOXML chartex parts (cx:) in PPTX. */
 export const CHARTEX_KINDS = new Set(['histogram', 'pareto', 'boxWhisker', 'waterfall', 'funnel', 'treemap', 'sunburst', 'map']);
 /** Kinds with a category axis + value axis (cartesian plots). */
 export const CARTESIAN = new Set(['column', 'bar', 'line', 'area', 'scatter', 'bubble', 'stock', 'combo', 'histogram', 'pareto', 'boxWhisker', 'waterfall']);

@@ -4,7 +4,7 @@
 // every build and transition (CSS + WebGL) running without errors, Zoom objects, Action
 // Settings / Action Buttons, Custom Shows, Set Up Show, Reading View, show-time tools
 // (navigator, magnifier, help, pen / highlighter, keep ink), dynamic backgrounds, subtitles and
-// Keynote Live / Remote over a BroadcastChannel (the web build's stand-in for the LAN).
+// Present Online / Remote over a BroadcastChannel (the web build's stand-in for the LAN).
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { launch, page, sleep } from './cdp.mjs';
@@ -447,10 +447,10 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('transform', 'Morph by words and by characters moves each word / letter from its old place', async () => {
+    await test('transform', 'Transform by words and by characters moves each word / letter from its old place', async () => {
       await E(`(async () => { const m = await import('/js/core/model.js'); const o = __msm.ops;
         o.addSlide('blank');
-        const t = m.makeElement('text', { name: 'Morph text', x: 100, y: 100, w: 700, h: 120, text: m.textBody([m.paragraph('Hello brave world', {}, { size: 40 })]) });
+        const t = m.makeElement('text', { name: 'Transform text', x: 100, y: 100, w: 700, h: 120, text: m.textBody([m.paragraph('Hello brave world', {}, { size: 40 })]) });
         o.insertElement(t);
         __msm.run('duplicateSlide');
         const s = __msm.store.slide;
@@ -667,7 +667,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('live', 'Keynote Live (web): a viewer window follows the show, a remote window drives it', async () => {
+    await test('live', 'Present Online (web): a viewer window follows the show, a remote window drives it', async () => {
       await E('__msm.store.goto(__msm.store.doc.slides[0].id)');
       // the live dialog's buttons (a user gesture opens the windows)
       await E(`import('/js/editor/presentLive.js').then((k) => { k.liveDialog(); })`);

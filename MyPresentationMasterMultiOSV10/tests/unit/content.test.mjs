@@ -46,21 +46,21 @@ function checkDoc(item, lang) {
   const slideIds = new Set();
   const seen = (id, what) => { assert(id && !ids.has(id), `${where}: duplicate ${what} id ${id}`); ids.add(id); };
   walkElements(doc.master.elements, (e) => seen(e.id, 'master element'));
-  let animations = 0, morphs = 0;
+  let animations = 0, transforms = 0;
   for (const [si, s] of doc.slides.entries()) {
     const at = `${where} slide ${si + 1}`;
     assert(!slideIds.has(s.id), `${at}: duplicate slide id`); slideIds.add(s.id);
     assert(LAYOUT_IDS.has(s.layout), `${at}: layout ${s.layout}`);
     assert(TRANSITIONS.has(s.transition.effect), `${at}: transition ${s.transition.effect}`);
     if (s.transition.effect === 'transform') {
-      morphs++;
-      assert(si > 0, `${at}: morph on the first slide`);
+      transforms++;
+      assert(si > 0, `${at}: Transform on the first slide`);
       const prev = doc.slides[si - 1];
       const keys = new Set();
       walkElements(prev.elements, (e) => { keys.add(e.id); if (e.name) keys.add(`n:${e.name}`); });
       let shared = 0;
       walkElements(s.elements, (e) => { if ((e.match && keys.has(e.match)) || (e.name && keys.has(`n:${e.name}`))) shared++; });
-      assert(shared >= 2, `${at}: morph slide shares no elements with the previous slide`);
+      assert(shared >= 2, `${at}: Transform slide shares no elements with the previous slide`);
     }
     walkElements(s.elements, (e, parent) => {
       const en = `${at} element ${e.name || e.id} (${e.type})`;
@@ -105,7 +105,7 @@ function checkDoc(item, lang) {
     }
   }
   assert(JSON.parse(JSON.stringify(doc)).slides.length === doc.slides.length, `${where}: not JSON-safe`);
-  return { doc, animations, morphs };
+  return { doc, animations, transforms };
 }
 
 function checkCatalogue(list, what, { min }) {
@@ -209,9 +209,9 @@ export const tests = [
       let transformDecks = 0, animatedDecks = 0, chartKinds = new Set(), shapeKinds = new Set(), iconNames = new Set(), types = new Set();
       for (const s of SAMPLES) {
         for (const lang of ['ko', 'en']) {
-          const { doc, animations, morphs } = checkDoc(s, lang);
+          const { doc, animations, transforms } = checkDoc(s, lang);
           if (lang === 'ko') {
-            if (morphs) transformDecks++;
+            if (transforms) transformDecks++;
             if (animations) animatedDecks++;
             for (const sl of doc.slides) walkElements(sl.elements, (e) => {
               types.add(e.type);
@@ -232,7 +232,7 @@ export const tests = [
           if (lang === 'en') assert(!/[가-힣]/.test(JSON.stringify(doc.slides.map((x) => x.elements)).replace(/[ㄱ-ㆎ]/g, '')) || s.id === 'smp-hangul-history', `${s.id}: Korean text in the English build`);
         }
       }
-      assert(transformDecks >= 3, `only ${transformDecks} samples use morph`);
+      assert(transformDecks >= 3, `only ${transformDecks} samples use Transform`);
       assert(animatedDecks >= 20, `only ${animatedDecks} animated samples`);
       for (const k of ['column', 'bar', 'line', 'area', 'pie', 'doughnut']) assert(chartKinds.has(k), `no ${k} chart in the samples`);
       for (const ty of ['text', 'shape', 'line', 'table', 'chart', 'icon', 'group']) assert(types.has(ty), `no ${ty} element in the samples`);

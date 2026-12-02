@@ -1,5 +1,5 @@
 // Document tabs E2E (package tabs): several documents open at once, one tab each, driven with
-// the real mouse and keyboard over CDP in headless Edge/Chrome.
+// the real mouse and keyboard over CDP in a headless browser.
 import { launch, page, sleep } from './cdp.mjs';
 
 const ok = (cond, msg) => { if (!cond) throw new Error(msg || 'assertion failed'); };

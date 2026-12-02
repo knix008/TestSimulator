@@ -4,7 +4,7 @@
 // zoom, new window, arrange, notes page), show extras (reading view bar, pointer, Links Only, exit
 // password, swap displays, presenter layouts, teleprompter, camera background), Video Format, the
 // extra file formats (.ppt, RTF, XPS / OpenXPS, picture / strict PPTX, GIF / TIFF / BMP / SVG / EMF,
-// PDF options, Save a Copy, pinned recent files, embedded fonts) and the Keynote extras.
+// PDF options, Save a Copy, pinned recent files, embedded fonts) and the gallery / image extras.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -503,8 +503,8 @@ export async function run(url, runTest) {
     });
 
     // ───────────── File ─────────────
-    await test('file', '[F:DF-034] File › Export › PowerPoint 97-2003 writes a .ppt that opens again', async () => {
-      await menu('file', 'Export', 'PowerPoint 97-2003 (.ppt)…');
+    await test('file', '[F:DF-034] File › Export › 97-2003 Presentation writes a .ppt that opens again', async () => {
+      await menu('file', 'Export', '97-2003 Presentation (.ppt)…');
       const d = await download(/\.ppt$/);
       ok(d.buf.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])), 'CFB');
       const n = await E(`(async () => { const P = await import('/js/io/platform.js'); const { bundleToDoc } = await import('/js/io/document.js'); const b = Uint8Array.from(atob('${d.buf.toString('base64')}'), (c) => c.charCodeAt(0)); const { doc } = bundleToDoc(await P.openDocumentBytes(b, 'x.ppt')); return doc.slides.length; })()`);
@@ -530,8 +530,8 @@ export async function run(url, runTest) {
         noErrors();
       });
     }
-    await test('file', '[F:DF-038] PowerPoint Picture Presentation: every slide is one picture', async () => {
-      await menu('file', 'Export', 'PowerPoint Picture Presentation…');
+    await test('file', '[F:DF-038] PPTX Picture Presentation: every slide is one picture', async () => {
+      await menu('file', 'Export', 'PPTX Picture Presentation…');
       const d = await download(/\.pptx$/, 60000);
       const kinds = await E(`(async () => { const P = await import('/js/io/platform.js'); const { bundleToDoc } = await import('/js/io/document.js'); const b = Uint8Array.from(atob('${d.buf.toString('base64')}'), (c) => c.charCodeAt(0)); const { doc } = bundleToDoc(await P.openDocumentBytes(b, 'x.pptx')); return doc.slides.map((s) => s.elements.map((e) => e.type).join('+')); })()`);
       ok(kinds.length === 3 && kinds.every((k) => k === 'image'), kinds.join(','));
@@ -609,7 +609,7 @@ export async function run(url, runTest) {
       noErrors();
     });
 
-    // ───────────── Keynote extras ─────────────
+    // ───────────── gallery / image extras ─────────────
     await test('showcase', '[F:DF-049] [F:DF-050] Anagram transition (letters move) and Fade Through Color with its colour; Anagram build', async () => {
       await E('__msm.run("moreTransitions"); 1');
       await p.waitFor('!!document.querySelector("#moretransitions-overlay.visible .tr-tile[data-fx=anagram]")', 6000);

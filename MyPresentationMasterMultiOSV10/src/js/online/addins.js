@@ -1,4 +1,4 @@
-// Package online — the built-in add-ins (PowerPoint's Office Add-ins / Store equivalents) and their
+// Package online — the built-in add-ins and their
 // manager: Online Pictures (Openverse / Commons), Live Polls, QR Code, Timer / Countdown, Progress
 // Bar, Agenda (table of contents) and Lorem Ipsum. Each can be switched off in Insert › Add-ins ›
 // Manage Add-ins (setting `addins`), which hides its menu rows and disables its commands.

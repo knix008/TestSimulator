@@ -1,6 +1,6 @@
-// package dnd: "attached file" objects (PowerPoint: Insert › Object › Display as icon). The file's bytes are
+// package dnd: "attached file" objects (Insert › Object › Display as icon). The file's bytes are
 // document media; the slide shows a preview card (PNG media `preview`): the first PDF page, the first slide
-// of a presentation, the first page of a Word file, the first rows of a sheet, the first lines of a text
+// of a presentation, the first page of a DOCX file, the first rows of a sheet, the first lines of a text
 // file, a video frame, an audio waveform, the picture itself — or a large coloured icon by file type —
 // with the file name and size underneath. The card is a picture, so editor, show, export and print all draw it.
 import { store } from '../core/store.js';

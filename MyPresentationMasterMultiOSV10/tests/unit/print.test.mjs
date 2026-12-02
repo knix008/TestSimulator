@@ -32,7 +32,7 @@ export const tests = [
     assert.deepEqual(paperMm(S({ paper: 'a4', orient: 'portrait' })), { w: 210, h: 297 });
     assert.deepEqual(paperMm(S({ paper: 'a4', orient: 'landscape' })), { w: 297, h: 210 });
     const slide = paperMm(S({ paper: 'slide', orient: 'landscape' }), { w: 1280, h: 720 });
-    near(slide.w, 338.67); near(slide.h, 190.5);   // 13.333 × 7.5 in, as PowerPoint widescreen
+    near(slide.w, 338.67); near(slide.h, 190.5);   // 13.333 × 7.5 in, the standard widescreen size
     assert.deepEqual(paperMm(S({ paper: 'custom', customW: 100, customH: 150, orient: 'portrait' })), { w: 100, h: 150 });
     assert.deepEqual(paperMm(S({ paper: 'custom', customW: 100, customH: 150, orient: 'landscape' })), { w: 150, h: 100 });
   } },
@@ -109,15 +109,15 @@ export const tests = [
     assert.deepEqual(Object.keys(S()).sort(), Object.keys(DEFAULT_SETUP).sort());
   } },
   { name: 'persistence: app default ← document, range never kept, printer not in the document', run: () => {
-    const job = S({ printer: 'Office', range: 'custom', rangeText: '1-2', what: 'notes', paper: 'letter', copies: 3 });
+    const job = S({ printer: 'Front Desk', range: 'custom', rangeText: '1-2', what: 'notes', paper: 'letter', copies: 3 });
     const app = appDefaultOf(job), doc = docSetupOf(job);
-    assert.equal(app.printer, 'Office'); assert.ok(!('range' in app) && !('rangeText' in app));
+    assert.equal(app.printer, 'Front Desk'); assert.ok(!('range' in app) && !('rangeText' in app));
     assert.ok(!('printer' in doc) && !('range' in doc)); assert.equal(doc.what, 'notes');
     // JSON round trip (saved in localStorage / the .myspeech file)
     const back = resolveSetup({ appDefault: JSON.parse(JSON.stringify({ ...app, paper: 'a3', margin: 'wide' })), docSaved: JSON.parse(JSON.stringify(doc)) });
     assert.equal(back.paper, 'letter', 'the document wins over the app default');
     assert.equal(back.what, 'notes');
-    assert.equal(back.printer, 'Office', 'the printer comes from the app default'); assert.equal(back.range, 'all');
+    assert.equal(back.printer, 'Front Desk', 'the printer comes from the app default'); assert.equal(back.range, 'all');
     // an older / partial document setup: the app default fills what it does not say
     const part = resolveSetup({ appDefault: { margin: 'wide', paper: 'a3' }, docSaved: { paper: 'b5' } });
     assert.deepEqual([part.paper, part.margin], ['b5', 'wide']);

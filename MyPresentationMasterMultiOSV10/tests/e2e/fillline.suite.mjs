@@ -1,5 +1,5 @@
 // E2E of the fill / line package with the real mouse: the colour popup (theme tints, transparency,
-// More Colors, Keynote wheel / crayons / palettes, eyedropper), gradient stops on the stop bar,
+// More Colors, colour wheel / crayons / palettes, eyedropper), gradient stops on the stop bar,
 // presets, patterns, textures and picture tiling, slide background fill, Format Background, line
 // options (compound, dashes, caps, arrows, sketched), every new preset shape drawn on the canvas,
 // the shape library and My Shapes, and SVG graphics (fill / outline / styles / Convert to Shape).
@@ -120,7 +120,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('color', '[F:FL-013] Keynote colour wheel, crayons and palettes', async () => {
+    await test('color', '[F:FL-013] colour wheel, crayons and palettes', async () => {
       await clickSel('[data-testid=fl-fill-color]');
       await clickSel('[data-testid=fl-color-wheel]');
       await p.waitFor('!!document.querySelector("#fl-colors-overlay [data-testid=fl-wheel]")', 4000);
@@ -398,7 +398,7 @@ export async function run(url, test) {
     const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="5" y="5" width="40" height="40" fill="#ff0000" stroke="#000" stroke-width="2"/><circle cx="70" cy="70" r="25" fill="#0000ff"/><path d="M10 90 L40 60 L50 90 Z" fill="#00ff00"/></svg>';
     await test('graphics', '[F:FL-006][F:FL-007][F:FL-008][F:FL-009] Graphics Fill / Outline / Styles / Reset recolour an SVG picture', async () => {
       await E(`(() => { const id = __msm.store.addMedia(new TextEncoder().encode(${JSON.stringify(SVG)}), 'image/svg+xml', 'g.svg'); __msm.ops.insertImage(id, 300, 300); })()`);
-      await sleep(1200);   // inserting a picture opens Designer (Design Ideas) in the Task Pane: back to Format
+      await sleep(1200);   // inserting a picture opens Design Suggestions in the Task Pane: back to Format
       await E('import("./js/editor/inspector.js").then((m) => { m.showTab("format"); m.refreshInspector(); })');
       await p.waitFor('!!document.querySelector("[data-testid=fl-graphics-section]")', 4000);
       await sleep(300);
@@ -408,7 +408,7 @@ export async function run(url, test) {
       await p.waitFor(`__msm.store.selected()[0].media !== ${JSON.stringify(m0)}`, 5000);
       const txt = await E('new TextDecoder().decode(__msm.store.media.get(__msm.store.selected()[0].media).data)');
       ok((txt.match(/fill:\s*#7030a0/gi) || []).length === 3, `three parts recoloured: ${txt.slice(0, 300)}`);
-      ok(await E('__msm.store.media.has(__msm.store.selected()[0].media + "#png")'), 'PNG fallback for PowerPoint');
+      ok(await E('__msm.store.media.has(__msm.store.selected()[0].media + "#png")'), 'PNG fallback for the PPTX file');
       const backToFormat = async () => { await sleep(1200); await E('import("./js/editor/inspector.js").then((m) => { m.showTab("format"); m.refreshInspector(); })'); await p.waitFor('!!document.querySelector("[data-testid=fl-graphics-section]")', 4000); await sleep(300); };
       await backToFormat();
       await clickSel('[data-testid=fl-graphics-outline]');

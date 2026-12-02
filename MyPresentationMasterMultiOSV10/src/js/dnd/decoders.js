@@ -285,7 +285,7 @@ function jpegEnd(u8, start) {
   return null;
 }
 
-/** .cur → .ico bytes (the same container; Chromium only reads type 1). */
+/** .cur → .ico bytes (the same container; the browser engine only reads type 1). */
 export function curToIco(u8) { const c = u8.slice(); c[2] = 1; return c; }
 
 /** The image count of a TIFF (IFD chain length); 1 when it cannot be read. */

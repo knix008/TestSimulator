@@ -15,7 +15,7 @@ export const PROOF_DEFAULTS = {
   grammarAi: true,          // allow the AI grammar & style check (Spelling pane, Settings › AI provider)
   grammarAiAuto: false,     // run the AI grammar check of the slide automatically after editing
   koreanAi: true,           // allow the AI Korean spelling & spacing check
-  designSuggestAuto: true,       // open Design Ideas when a picture is inserted
+  designSuggestAuto: true,       // open design suggestions when a picture is inserted
   dictationEngine: 'browser',   // 'browser' (Web Speech API) | 'whisper' (OpenAI-compatible /audio/transcriptions)
   dictationLang: '',        // '' = the UI language
   whisperUrl: '',           // '' = the OpenAI-compatible URL of Settings › AI

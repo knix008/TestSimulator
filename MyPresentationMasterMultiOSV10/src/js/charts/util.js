@@ -83,7 +83,7 @@ export function axisScale(lo, hi, fixed = {}, maxTicks = 6) {
 }
 const roundSig = (v) => +v.toPrecision(12);
 
-// ── number formats (Excel format codes, a practical subset) ──────────────────────────────
+// ── number formats (spreadsheet format codes, a practical subset) ──────────────────────────────
 
 /** Plain number: thousands separators, automatic decimals. */
 export function fmtNum(v, dec) {
@@ -100,7 +100,7 @@ export function fmtNum(v, dec) {
 }
 
 /**
- * Format v with an Excel number format code ('General', '0.0', '#,##0', '0%', '0.00E+00',
+ * Format v with a spreadsheet number format code ('General', '0.0', '#,##0', '0%', '0.00E+00',
  * '"₩"#,##0', '$#,##0.00;[Red]-$#,##0.00' …). dec = decimals for 'General' (axis ticks).
  */
 export function fmtCode(v, code, dec) {

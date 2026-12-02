@@ -1,6 +1,6 @@
 // Package textmore — Outline View (left panel › Outline): a real outline editor. Every slide title
 // and every paragraph of the slide's text placeholders is one rich-text row (the runs keep their
-// formatting), with PowerPoint's keys: Enter (new paragraph / new slide), Ctrl+Enter, Tab / Shift+Tab
+// formatting), with the usual outline keys: Enter (new paragraph / new slide), Ctrl+Enter, Tab / Shift+Tab
 // (demote / promote; a title becomes a bullet and the slides merge, a top bullet becomes a slide),
 // Alt+Shift+↑/↓ (move), Alt+Shift+1 / Alt+Shift+A (titles only / all), Alt+Shift+− / + (collapse /
 // expand the slide), Backspace at the start of a row (join), Ctrl+B/I/U; collapse per slide and all,

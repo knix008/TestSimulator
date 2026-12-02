@@ -129,7 +129,7 @@ export async function run(url, test) {
       ok(await doc(`d.masters[0].layouts.find((l) => l.id === ${JSON.stringify(lid)}).elements.some((e) => e.phType === "title")`), 'with a title');
       await clickSel('#master-bar [data-ms-cmd="phInsert"]');
       await sleep(250);
-      ok((await menuItems()).includes('Picture') && (await menuItems()).includes('SmartArt'), 'placeholder types listed');
+      ok((await menuItems()).includes('Picture') && (await menuItems()).includes('Diagram Graphic'), 'placeholder types listed');
       await menuPick('Picture');
       const ph = await doc(`d.masters[0].layouts.find((l) => l.id === ${JSON.stringify(lid)}).elements.find((e) => e.phType === "pic")`);
       ok(ph && ph.type === 'image', 'picture placeholder inserted');
@@ -285,7 +285,7 @@ export async function run(url, test) {
       const lid = await doc('d.masters[0].layouts.find((l) => l.name === "Photo Layout").id');
       await clickSel(`#slides-list .ms-layout[data-ml="${lid}"]`);
       const L = `d.masters[0].layouts.find((l) => l.id === ${JSON.stringify(lid)})`;
-      const want = { 'Content': 'obj', 'Content (Vertical)': 'obj', 'Text': 'body', 'Text (Vertical)': 'body', 'Chart': 'chart', 'Table': 'tbl', 'SmartArt': 'dgm', 'Media': 'media', 'Online Image': 'clipArt' };
+      const want = { 'Content': 'obj', 'Content (Vertical)': 'obj', 'Text': 'body', 'Text (Vertical)': 'body', 'Chart': 'chart', 'Table': 'tbl', 'Diagram Graphic': 'dgm', 'Media': 'media', 'Online Image': 'clipArt' };
       for (const [label, ty] of Object.entries(want)) {
         const n0 = await doc(`${L}.elements.length`);
         await clickSel('#master-bar [data-ms-cmd="phInsert"]');

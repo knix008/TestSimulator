@@ -1,4 +1,4 @@
-// package tables: Keynote / Excel-style formulas and number formats (DOM-free, unit-tested).
+// package tables: spreadsheet-style formulas and number formats (DOM-free, unit-tested).
 //   =SUM(A1:A5)  =AVERAGE(B2:B9)  =MIN(…) =MAX(…) =COUNT(…) =A1*2+B3/4  =(A1+A2)^2  =10%  =IF(A1>5,"big","small")
 // References: column letters + row number (A1 = top-left cell), ranges A1:C3, absolute $A$1 accepted.
 // Values: numbers, strings, booleans; errors are strings starting with '#' (#DIV/0!, #REF!, #NAME?, #VALUE!, #CYCLE!).
@@ -172,7 +172,7 @@ export function parseNumber(s) {
   if (pct) v /= 100;
   return neg ? -v : v;
 }
-/** Dates typed into a cell (2026-12-02, 2026/12/2, 12/2/2026) → Excel serial day number | null. */
+/** Dates typed into a cell (2026-12-02, 2026/12/2, 12/2/2026) → spreadsheet serial day number | null. */
 export function parseDate(s) {
   const t = String(s ?? '').trim();
   let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t);

@@ -105,7 +105,7 @@ export async function openPath(path, { quiet = false } = {}) {
   const pg = progressBox(t('dlg.opening'), { cancellable: false });
   pg.set(null, baseName(path));
   try {
-    // package pptx: any format; protected PowerPoint files ask for their password
+    // package pptx: any format; protected PPTX files ask for their password
     const bundle = await F.withPassword((pw) => P.openDocumentPath(path, pw), baseName(path));
     if (!bundle) return false;
     const { doc, media } = bundleToDoc(bundle);
@@ -196,7 +196,7 @@ export async function saveAs(format = 'myspeech', { password = '' } = {}) {
   return writeTo(target, info ? format : 'myspeech', password);
 }
 
-/** package pptx: "Save As Other Format" — PowerPoint / Show / Template / OpenDocument, with a password. */
+/** package pptx: "Save As Other Format" — PPTX / Show / Template / OpenDocument, with a password. */
 export async function saveAsFormat(initial = 'pptx') {
   if (!store.doc) return false;
   const r = await F.saveFormatDialog(initial);
@@ -364,7 +364,7 @@ export function startAutosave() {
 
 /**
  * AutoSave: every changed document that already has its own .spch file on disk is written to
- * that file (desktop). Documents without a file — new ones, PowerPoint/ODP files, the web build,
+ * that file (desktop). Documents without a file — new ones, PPTX/ODP files, the web build,
  * read-only or encrypted ones — get a recovery copy instead, so nothing is lost and no file is
  * converted behind the user's back. The DB is written only under the save policy (active tab).
  */

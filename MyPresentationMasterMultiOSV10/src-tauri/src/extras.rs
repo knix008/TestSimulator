@@ -1,4 +1,4 @@
-//! Package extras: Package Presentation (PowerPoint "Package for CD", Keynote "Package") —
+//! Package extras: Package Presentation —
 //! the font files of the families a deck uses, with their embedding permission (OS/2 `fsType`),
 //! so the page can copy the installable / editable ones next to the presentation and list the rest.
 use serde::Serialize;

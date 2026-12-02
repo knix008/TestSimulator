@@ -6,23 +6,23 @@ export default {
   'cmd.moreExit': ['추가 끝내기 효과…', 'More Exit Effects…'], 'cmd.morePaths': ['추가 이동 경로…', 'More Motion Paths…'], 'cmd.moreTransitions': ['모든 전환 효과…', 'All Transitions…'],
   'cmd.actionSettings': ['실행 설정…', 'Action Settings…'], 'cmd.actionButton': ['실행 단추', 'Action Buttons'], 'cmd.customShows': ['사용자 지정 쇼…', 'Custom Shows…'],
   'cmd.readingView': ['읽기용 보기', 'Reading View'], 'cmd.zoom': ['확대/축소(Zoom)', 'Zoom'], 'cmd.zoomSummary': ['요약 확대/축소…', 'Summary Zoom…'], 'cmd.zoomSection': ['구역 확대/축소…', 'Section Zoom…'],
-  'cmd.zoomSlide': ['슬라이드 확대/축소…', 'Slide Zoom…'], 'cmd.subtitleSettings': ['자막 설정…', 'Subtitle Settings…'], 'cmd.presentLive': ['온라인 프레젠테이션(Keynote Live)…', 'Present Online (Keynote Live)…'],
+  'cmd.zoomSlide': ['슬라이드 확대/축소…', 'Slide Zoom…'], 'cmd.subtitleSettings': ['자막 설정…', 'Subtitle Settings…'], 'cmd.presentLive': ['온라인 프레젠테이션…', 'Present Online…'],
   'cmd.dynamicBackground': ['동적 배경', 'Dynamic Background'],
 
   // ── effect galleries ──
-  'cat.basic': ['기본', 'Basic'], 'cat.subtle': ['은은한 효과', 'Subtle'], 'cat.moderate': ['온화한 효과', 'Moderate'], 'cat.exciting': ['화려한 효과', 'Exciting'], 'cat.showcase': ['Keynote 빌드', 'Keynote Builds'],
+  'cat.basic': ['기본', 'Basic'], 'cat.subtle': ['은은한 효과', 'Subtle'], 'cat.moderate': ['온화한 효과', 'Moderate'], 'cat.exciting': ['화려한 효과', 'Exciting'], 'cat.showcase': ['쇼케이스 빌드', 'Showcase Builds'],
   'cat.lines': ['선 및 곡선', 'Lines & Curves'], 'cat.special': ['특수', 'Special'], 'cat.custom': ['사용자 지정', 'Custom'], 'cat.more': ['기타', 'More'],
-  'trcat.subtle': ['은은한 효과', 'Subtle'], 'trcat.exciting': ['화려한 효과', 'Exciting'], 'trcat.dynamic': ['동적 콘텐츠', 'Dynamic Content'], 'trcat.showcase': ['Keynote', 'Keynote'],
+  'trcat.subtle': ['은은한 효과', 'Subtle'], 'trcat.exciting': ['화려한 효과', 'Exciting'], 'trcat.dynamic': ['동적 콘텐츠', 'Dynamic Content'], 'trcat.showcase': ['쇼케이스', 'Showcase'],
   'anim.more.entrance': ['나타내기 효과', 'Entrance Effects'], 'anim.more.emphasis': ['강조 효과', 'Emphasis Effects'], 'anim.more.exit': ['끝내기 효과', 'Exit Effects'], 'anim.more.path': ['이동 경로', 'Motion Paths'],
 
-  // effects: PowerPoint entrance / exit
+  // effects: entrance / exit
   'fx.box': ['상자', 'Box'], 'fx.checkerboard': ['바둑판 무늬', 'Checkerboard'], 'fx.diamond': ['다이아몬드', 'Diamond'], 'fx.peek': ['살짝 나타나기', 'Peek In'], 'fx.plus': ['더하기 기호', 'Plus'],
   'fx.randomBars': ['임의 막대', 'Random Bars'], 'fx.strips': ['계단', 'Strips'], 'fx.wedge': ['쐐기', 'Wedge'], 'fx.wheel': ['시계 방향 회전', 'Wheel'], 'fx.expand': ['확대', 'Expand'],
   'fx.swivel': ['회전하며 나타나기', 'Swivel'], 'fx.basicZoom': ['기본 확대/축소', 'Basic Zoom'], 'fx.centerRevolve': ['가운데 회전', 'Center Revolve'], 'fx.compress': ['압축', 'Compress'],
   'fx.growTurn': ['커지며 회전', 'Grow & Turn'], 'fx.spinner': ['회전자', 'Spinner'], 'fx.stretch': ['늘이기', 'Stretch'], 'fx.basicSwivel': ['기본 회전', 'Basic Swivel'], 'fx.boomerang': ['부메랑', 'Boomerang'],
   'fx.credits': ['크레딧', 'Credits'], 'fx.curveUp': ['위로 휘어지기', 'Curve Up'], 'fx.pinwheel': ['바람개비', 'Pinwheel'], 'fx.spiral': ['나선형으로 나타나기', 'Spiral In'], 'fx.swish': ['스위시', 'Swish'],
   'fx.thread': ['실', 'Thread'], 'fx.whip': ['채찍', 'Whip'],
-  // Keynote builds
+  // showcase builds
   'fx.anvil': ['모루', 'Anvil'], 'fx.blast': ['폭발', 'Blast'], 'fx.confetti': ['색종이', 'Confetti'], 'fx.drift': ['이동 및 크기 조절', 'Drift and Scale'], 'fx.fadeScale': ['디졸브 및 크기 조절', 'Fade and Scale'],
   'fx.iris': ['조리개', 'Iris'], 'fx.keyboard': ['키보드', 'Keyboard'], 'fx.lineDraw': ['선 그리기', 'Line Draw'], 'fx.moveIn': ['이동해 들어오기', 'Move In'], 'fx.orbital': ['궤도', 'Orbital'], 'fx.pivot': ['피벗', 'Pivot'],
   'fx.puff': ['연기', 'Puff'], 'fx.scale': ['크기 조절', 'Scale'], 'fx.shimmer': ['반짝임', 'Shimmer'], 'fx.skid': ['미끄러지기', 'Skid'], 'fx.sparkle': ['불꽃', 'Sparkle'], 'fx.swoosh': ['휙', 'Swoosh'],
@@ -177,7 +177,7 @@ export default {
   'dyn.aurora': ['오로라', 'Aurora'], 'dyn.particles': ['입자', 'Particles'], 'dyn.blobs': ['방울', 'Blobs'], 'dyn.mountains': ['산', 'Mountains'], 'dyn.starfield': ['별빛', 'Starfield'], 'dyn.prism': ['프리즘', 'Prism'],
   'dyn.ripples': ['파문', 'Ripples'], 'dyn.rainbow': ['무지개', 'Rainbow'], 'dyn.glow': ['빛', 'Glow'], 'dyn.gridLines': ['격자선', 'Grid Lines'],
 
-  // Keynote Live / Remote
+  // Present Online / Remote
   'live.webOnly': ['네트워크(LAN)로 공개하려면 데스크톱 앱이 필요합니다. 웹 버전에서는 같은 브라우저의 다른 창에서 보기 창과 리모컨을 열 수 있습니다.', 'Hosting on the network (LAN) needs the desktop app. In the web version the viewer and the remote open in other windows of this browser.'],
   'live.openViewer': ['보기 창 열기', 'Open Viewer Window'], 'live.openRemote': ['리모컨 창 열기', 'Open Remote Window'], 'live.runningBc': ['진행 중: 다른 창이 쇼를 따라갑니다.', 'Running: other windows follow the show.'],
   'live.notRunning': ['아직 시작하지 않았습니다.', 'Not started yet.'], 'live.passcodeHint': ['비워 두면 누구나 볼 수 있습니다', 'Leave empty to let anyone watch'], 'live.intro': ['같은 네트워크의 사람들이 링크나 QR 코드로 브라우저에서 프레젠테이션을 봅니다. 휴대폰은 리모컨이 됩니다.', 'People on the same network watch in a browser through a link or QR code; a phone becomes the remote.'],

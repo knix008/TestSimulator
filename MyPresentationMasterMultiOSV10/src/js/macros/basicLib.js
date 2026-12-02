@@ -1,4 +1,4 @@
-// package macros: VBA runtime values, conversions, Format and the built-in functions
+// package macros: BASIC macro runtime values, conversions, Format and the built-in functions
 // (DOM-free). Values: number, string, boolean, Date, undefined = Empty, null = Null,
 // NOTHING, VArr (arrays), Collection, Dictionary and host (object model) objects.
 
@@ -46,7 +46,7 @@ export class VArr {
   }
   get(idx) { return this.data[this.offset(idx)]; }
   set(idx, v) { this.data[this.offset(idx)] = v; }
-  /** ReDim [Preserve]: only the last dimension keeps its values when preserving (as in VBA). */
+  /** ReDim [Preserve]: only the last dimension keeps its values when preserving (as in BASIC). */
   redim(dims, preserve) {
     const old = this;
     const next = new VArr(dims, this.fill);
@@ -151,7 +151,7 @@ export function parseDate(s) {
   let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?$/i.exec(t);
   if (m) return mk(+m[1], +m[2], +m[3], m[4], m[5], m[6], m[7]);
   m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?$/i.exec(t);
-  if (m) { let y = +m[3]; if (y < 100) y += y < 30 ? 2000 : 1900; return mk(y, +m[1], +m[2], m[4], m[5], m[6], m[7]); }   // VBA literals are m/d/y
+  if (m) { let y = +m[3]; if (y < 100) y += y < 30 ? 2000 : 1900; return mk(y, +m[1], +m[2], m[4], m[5], m[6], m[7]); }   // BASIC date literals are m/d/y
   m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i.exec(t);
   if (m) return mk(1899, 12, 30, m[1], m[2], m[3], m[4]);
   const mi = MONTHS.findIndex((x) => new RegExp(`\\b${x.slice(0, 3)}`, 'i').test(t));
@@ -257,7 +257,7 @@ export function toDate(v) {
   if (isObj(v)) return toDate(defaultValue(v));
   throw err(13);
 }
-/** Banker's rounding (VBA CInt / CLng / Round). */
+/** Banker's rounding (BASIC CInt / CLng / Round). */
 export function bankRound(n, digits = 0) {
   const f = 10 ** digits;
   const x = n * f;

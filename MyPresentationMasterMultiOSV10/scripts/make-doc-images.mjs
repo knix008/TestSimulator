@@ -387,6 +387,7 @@ function makeSteps({ E, shot, L, p, browser }) {
     }],
     ['settings-editing', async (n) => { await E('await D.settings("editing");'); await shot(n, { wait: 700 }); }],
     ['settings-show', async (n) => { await E('await D.settings("show");'); await shot(n, { wait: 700 }); }],
+    ['settings-remote', async (n) => { await E('await D.settings("remote"); setTimeout(() => D.lastDialog()?.querySelector(".rmt-test")?.scrollIntoView({ block: "start" }), 250);'); await shot(n, { wait: 800 }); }],   // package remote: Settings › Presenter Remote
     ['settings-proofing', async (n) => { await E('await D.settings("proofing");'); await shot(n, { wait: 700 }); }],
     ['settings-ai', async (n) => { await E('const { openSettings } = await import("/js/editor/settingsDialog.js"); await openSettings("ai");'); await shot(n, { wait: 700 }); }],
     ['settings-db', async (n) => { await E('const { openSettings } = await import("/js/editor/settingsDialog.js"); await openSettings("db");'); await shot(n, { wait: 700 }); }],
@@ -631,7 +632,7 @@ function makeSteps({ E, shot, L, p, browser }) {
         if (b) M.ops.updateEl(b.id, 'move', (x) => { x.x = 90; x.y = 560; x.w = 560; });
         M.ops.setSlideProp((x) => { x.transition.effect = 'transform'; x.transition.duration = 1; });
         M.store.select([]); await M.ui.showInspector('slide');
-        setTimeout(() => [...document.querySelectorAll('#inspector .effect-item')].find((x) => /모핑|Morph/.test(x.textContent))?.scrollIntoView({ block: 'center' }), 150);`);
+        setTimeout(() => [...document.querySelectorAll('#inspector .effect-item')].find((x) => /변형|Transform/.test(x.textContent))?.scrollIntoView({ block: 'center' }), 150);`);
       await shot(n, { wait: 800 });
     }],
     ['tut-09-animation', async (n) => {
@@ -680,7 +681,7 @@ function makeSteps({ E, shot, L, p, browser }) {
         M.ops.duplicateSlides(); D.setLines(D.ph('title').id, [D.L('숲은 우리 동네를 시원하게 합니다', 'Forests keep our street cool')]);
         M.ops.setSlideProp((x) => { x.transition.effect = 'transform'; x.transition.direction = 'words'; x.transition.duration = 1.2; });
         M.store.select([]); await M.ui.showInspector('slide');
-        setTimeout(() => [...document.querySelectorAll('#inspector .effect-item')].find((x) => /모핑|Morph/.test(x.textContent))?.scrollIntoView({ block: 'center' }), 200);`);
+        setTimeout(() => [...document.querySelectorAll('#inspector .effect-item')].find((x) => /변형|Transform/.test(x.textContent))?.scrollIntoView({ block: 'center' }), 200);`);
       await shot(n, { wait: 1000 });
     }],
     ['tut-20-live', async (n) => { await E('D.goto(0); M.run("presentLive");'); await shot(n, { wait: 1500 }); }],

@@ -1,6 +1,6 @@
-//! package charts: every chart kind through PPTX — classic `c:` charts and Office 2016 chartex
+//! package charts: every chart kind through PPTX — classic `c:` charts and the newer chartex
 //! parts (`cx:` in an mc:AlternateContent) with their embedded workbooks — both this app's own
-//! files (fidelity stash) and the native mapping PowerPoint sees (stash removed).
+//! files (fidelity stash) and the native mapping other programs see (stash removed).
 
 use myspeech_core::bundle::{self, Bundle};
 use myspeech_core::{export_document, open_document};
@@ -112,7 +112,7 @@ fn charts_every_kind_round_trips_natively_and_through_the_stash() {
     for (c, w) in own.iter().zip(&want) {
         assert_eq!(c["chart"]["kind"], w["kind"], "stash kind");
     }
-    // PowerPoint's view: native parts only
+    // the native view: native parts only
     let native = charts_of(&strip(&pptx));
     assert_eq!(native.len(), want.len(), "every chart imported natively");
     for (c, w) in native.iter().zip(&want) {

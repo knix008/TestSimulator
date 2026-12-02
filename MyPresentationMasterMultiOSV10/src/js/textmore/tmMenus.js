@@ -16,7 +16,7 @@ export const tmEquationMenu = (item) => sub(t('eq.conversions'), 'eqProfessional
 export const tmStyleMenu = (item) => sub(t('sty.menu'), 'styles', [item('stylesPane'), SEP, item('newParaStyle'), item('newCharStyle'), item('newListStyle')]);
 export const tmFieldItems = (item) => [item('slideNumberField'), item('slideCountField')];
 
-/** Context-menu rows for an element (SmartArt design). */
+/** Context-menu rows for an element (diagram design). */
 export function tmElementItems(el, item, parent = null) {
   if (isDiagram(el) || isDiagram(parent)) return [tmDiagramMenu(item), SEP];
   return [];

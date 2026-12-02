@@ -1,6 +1,6 @@
-//! Package draw: ink objects round-trip through PPTX as native PowerPoint ink (p14:contentPart +
+//! Package draw: ink objects round-trip through PPTX as native OOXML ink (p14:contentPart +
 //! InkML part, picture fallback). The native path is checked with the fidelity stash stripped; the
-//! file is written to target/test-out/ink.pptx for the PowerPoint check.
+//! file is written to target/test-out/ink.pptx for a manual check in another program.
 
 use myspeech_core::bundle::{self, Bundle};
 use myspeech_core::{export_document, open_document};
@@ -81,7 +81,7 @@ fn ink_round_trip_native_and_stash() {
     assert!(ink1.contains("value=\"#4472C4\"") || ink1.contains("value=\"#4472c4\""), "theme colour resolved");
     assert!(ink1.contains("name=\"inkEffects\" value=\"galaxy\""));
     let ink2 = String::from_utf8(z.get("ppt/ink/ink2.xml").unwrap().to_vec()).unwrap();
-    assert!(ink2.contains("value=\"maskPen\"") && !ink2.contains("value=\"pencil\""), "highlighter brush; the pencil as a pen (PowerPoint crashes on a guessed pencil brush)");
+    assert!(ink2.contains("value=\"maskPen\"") && !ink2.contains("value=\"pencil\""), "highlighter brush; the pencil as a pen (some programs close on a guessed pencil brush)");
     // fallback PNG
     let png_rel = rels.split("Target=\"../media/").nth(1).unwrap().split('"').next().unwrap();
     assert!(z.get(&format!("ppt/media/{png_rel}")).unwrap().starts_with(&[0x89, b'P', b'N', b'G']));
@@ -93,7 +93,7 @@ fn ink_round_trip_native_and_stash() {
     assert_eq!(back[0]["strokes"], orig[0]["strokes"], "stash round trip is exact");
     assert_eq!(back[0]["type"], "ink");
 
-    // native only (as PowerPoint would leave it): ink with the same strokes, places and timing
+    // native only (as another program would leave it): ink with the same strokes, places and timing
     let nat = els_of(&strip(&full));
     assert_eq!(nat.len(), 2, "both ink objects read back natively: {nat:?}");
     let a = &nat[0];
@@ -120,9 +120,9 @@ fn ink_round_trip_native_and_stash() {
     assert_eq!(b2[1]["tool"], "pen", "natively a pencil comes back as a pen");
 }
 
-/// Ink written by PowerPoint uses difference-encoded traces (', ") without separators.
+/// Ink written by other programs uses difference-encoded traces (', ") without separators.
 #[test]
-fn powerpoint_style_inkml_imports() {
+fn standard_inkml_imports() {
     let b = bundle::encode(&Bundle { json: serde_json::to_string(&doc()).unwrap(), media: vec![] });
     let full = strip(&export_document(&b, "pptx", None, b"").unwrap());
     let z = myspeech_core::zip::read(&full).unwrap();

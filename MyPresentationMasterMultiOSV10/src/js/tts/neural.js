@@ -1,5 +1,5 @@
-// Supertonic TTS inference (package tts) — a JavaScript port of the reference pipeline
-// (Supertone's MIT example code and sherpa-onnx's offline-tts-supertonic-impl.cc) for the
+// Neural voice model TTS inference (package tts) — a JavaScript port of the reference pipeline
+// (the model author's MIT example code and sherpa-onnx's offline TTS implementation) for the
 // sherpa-onnx INT8 model packages: duration_predictor / text_encoder / vector_estimator /
 // vocoder (.int8.onnx), tts.json, unicode_indexer.bin (int32 per UTF-16 code unit) and
 // voice.bin (6 × int64 dims header, then every speaker's style_ttl, then every style_dp).
@@ -82,7 +82,7 @@ export function normalRng(seed = 1) {
 }
 
 /**
- * A loaded Supertonic model. `files`: { dp, te, ve, voc (model bytes), ttsJson (object or text),
+ * A loaded neural voice model. `files`: { dp, te, ve, voc (model bytes), ttsJson (object or text),
  * indexer (bytes), voices (bytes) }. `ort`: the onnxruntime-web module.
  */
 export class NeuralVoiceModel {

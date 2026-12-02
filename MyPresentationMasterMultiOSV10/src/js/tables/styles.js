@@ -1,6 +1,6 @@
 // package tables: table style catalogue + per-cell look (fill, text colour / bold, borders) — DOM-free.
 // The parts follow OOXML table styles (wholeTbl, band1H/2H, band1V/2V, firstRow, lastRow, firstCol,
-// lastCol, nwCell, neCell, swCell, seCell) applied in PowerPoint's order; explicit cell fields win.
+// lastCol, nwCell, neCell, swCell, seCell) applied in the OOXML order; explicit cell fields win.
 import { TABLE_STYLES } from './styleData.js';
 import { resolveColor } from '../core/model.js';
 import { ownerMap, expandRect } from './grid.js';
@@ -89,7 +89,7 @@ export function tableLook(el, theme) {
   if (fR && hC) add('swCell', nR - 1, 0, nR - 1, 0);
   if (hR && lC) add('neCell', 0, nC - 1, 0, nC - 1);
   if (hR && hC) add('nwCell', 0, 0, 0, 0);
-  const bandFill = st.banded && st.bandColor ? st.bandColor : null;   // Keynote: alternating row colour
+  const bandFill = st.banded && st.bandColor ? st.bandColor : null;   // alternating row colour
   const border = (b) => (b === 'none' || !b ? null : { w: b.w, color: specColor(b.c, scheme) || '#000000', dash: 'solid', dbl: b.cmpd === 'dbl' });
   const looks = Array.from({ length: nR }, () => Array(nC).fill(null));
   for (let r = 0; r < nR; r++) for (let c = 0; c < nC; c++) {
@@ -144,13 +144,13 @@ export function tableLook(el, theme) {
     if (r1 + 1 < nR) { const [br, bc] = own[r1 + 1][c]; const B = looks[br][bc]; if (B && bc === c && (el.rows[br].cells[bc].colSpan || 1) === (cell.colSpan || 1)) pickEdge(A, 'b', B, 't'); }
     if (c1 + 1 < nC) { const [br, bc] = own[r][c1 + 1]; const B = looks[br][bc]; if (B && br === r && (el.rows[br].cells[bc].rowSpan || 1) === (cell.rowSpan || 1)) pickEdge(A, 'r', B, 'l'); }
   }
-  // Keynote conditional highlighting
+  // conditional highlighting
   if (st.rules?.length) applyRules(el, looks, theme);
   const bg = def?.bg ? specColor(def.bg, scheme) : null;
   return { looks, bg, def };
 }
 
-// ── conditional highlighting (Keynote) ──
+// ── conditional highlighting ──
 // rule = { range: 'B2:D9' | '' (whole table), op: 'gt'|'gte'|'lt'|'lte'|'eq'|'neq'|'between'|'contains'|'notContains'|'begins'|'ends'|'blank'|'notBlank',
 //          value, value2, fill: colour|null, color: colour|null, bold: bool, italic: bool }
 export const RULE_OPS = ['gt', 'gte', 'lt', 'lte', 'eq', 'neq', 'between', 'contains', 'notContains', 'begins', 'ends', 'blank', 'notBlank'];
@@ -197,7 +197,7 @@ function applyRules(el, looks, theme) {
   }
 }
 
-/** Gallery entries grouped like PowerPoint's (Best Match for Document = the theme's accents). */
+/** Gallery entries grouped by family (Best Match for Document = the theme's accents). */
 export function galleryGroups() {
   const fam = (f) => TABLE_STYLES.filter((s) => s.family === f);
   return [

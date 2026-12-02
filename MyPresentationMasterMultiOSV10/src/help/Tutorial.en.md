@@ -1,6 +1,6 @@
 # MySpeechMaster Tutorial — Your First Presentation
 
-Follow along for 10–15 minutes to learn the basics. You will build a talk for a community meeting, "Growing Our Neighbourhood Forest", present it, save it, export a PDF, put it in the library and let the AI draft a new deck (steps 1–16). Then you try the image library, an equation, Morph by word and Present Online (steps 17–20).
+Follow along for 10–15 minutes to learn the basics. You will build a talk for a community meeting, "Growing Our Neighbourhood Forest", present it, save it, export a PDF, put it in the library and let the AI draft a new deck (steps 1–16). Then you try the image library, an equation, Transform by word and Present Online (steps 17–20).
 
 For details see the [User's Guide](UsersGuide.en.md).
 
@@ -69,15 +69,15 @@ With nothing selected, open the Task Pane's **Document** tab and click **Forest*
 
 ![Design theme](images/en/tut-07-theme.jpg)
 
-## Step 8 — The Morph (Magic Move) transition
+## Step 8 — The Transform transition
 
 1. In the Navigator's slide list, select slide 2 and **Duplicate Slide** (`Ctrl+Shift+D`).
 2. On the new slide 3, move the "Goal: 300 trees" shape to the bottom left and make it wider.
-3. In the Task Pane's **Slide** tab › **Transition**, click **Morph (Magic Move)**. Leave **Effect Options** on **Objects**.
+3. In the Task Pane's **Slide** tab › **Transition**, click **Transform**. Leave **Effect Options** on **Objects**.
 
 In the show, the shape glides from its place on slide 2 to its place on slide 3. The transition name appears under the thumbnail.
 
-![Morph](images/en/tut-08-morph.jpg)
+![Transform](images/en/tut-08-transform.jpg)
 
 ## Step 9 — An animation
 
@@ -125,7 +125,7 @@ Press `F5` (or the green **Slide Show** button) to start from the beginning.
 
 ## Step 13 — Save
 
-Choose **File › Save** (`Ctrl+S`) and save as `Growing Our Neighbourhood Forest.spch`. `.spch` is the MySpeechMaster document format; pictures, notes and animations all go into the one file. To send it to PowerPoint, use **File › Save As Other Format…** and pick **PowerPoint Presentation (.pptx)**. (The web version downloads the file.)
+Choose **File › Save** (`Ctrl+S`) and save as `Growing Our Neighbourhood Forest.spch`. `.spch` is the MySpeechMaster document format; pictures, notes and animations all go into the one file. To share it as a PPTX file, use **File › Save As Other Format…** and pick **PPTX Presentation (.pptx)**. (The web version downloads the file.)
 
 ![Save](images/en/tut-13-save.jpg)
 
@@ -148,7 +148,7 @@ Choose **File › Save** (`Ctrl+S`) and save as `Growing Our Neighbourhood Fores
 Open **AI › Generate Presentation with AI…**. Type `Five benefits of urban forests` as the **topic** and `local residents` as the **audience**, choose the number of slides, tone, language and design theme, and click **Generate**.
 After a few seconds (or tens of seconds) a new document with titles, bullets and speaker notes opens in a new tab.
 
-> The default AI is Ollama on this computer. Install Ollama, run `ollama pull llama3.2`, then press **Test Connection** in **AI › AI Settings…**. OpenAI-compatible servers and Claude work too.
+> The default AI is a local AI server on this computer. Install a local AI server and pull a model in it (e.g. llama3.2), then press **Test Connection** in **AI › AI Settings…**. OpenAI-compatible servers and Claude work too.
 
 ![Generate with AI](images/en/tut-16-ai.jpg)
 
@@ -172,19 +172,19 @@ Pick the sum (∑) from the **Large Operator** button and change the LaTeX box t
 
 ![Equation](images/en/tut-18-equation.jpg)
 
-### Step 19 — Morph by word
+### Step 19 — Transform by word
 
 1. On a new slide (**Title Only**) type `Forests keep the city cool`.
 2. Duplicate the slide and change the copy's title to `Forests keep our street cool`.
-3. Set the copy's transition to **Morph** and choose **Words** in **Effect Options**.
+3. Set the copy's transition to **Transform** and choose **Words** in **Effect Options**.
 
 In the show the words that stay ("Forests keep", "cool") slide into place and only the changed words fade out and in. **Characters** moves letter by letter.
 
-![Morph by word](images/en/tut-19-morph-words.jpg)
+![Transform by word](images/en/tut-19-transform-words.jpg)
 
-### Step 20 — Present Online (Keynote Live)
+### Step 20 — Present Online
 
-Open **Slide Show › Present Online (Keynote Live)…**. In the desktop app a viewer link and QR code appear: phones and PCs on the same network follow the slides in their browser. Scan the phone-remote QR code to turn slides and read the notes on your phone. In the web version, **Open Viewer Window / Open Remote Window** try it in windows of the same browser.
+Open **Slide Show › Present Online…**. In the desktop app a viewer link and QR code appear: phones and PCs on the same network follow the slides in their browser. Scan the phone-remote QR code to turn slides and read the notes on your phone. In the web version, **Open Viewer Window / Open Remote Window** try it in windows of the same browser.
 
 ![Present Online](images/en/tut-20-live.jpg)
 

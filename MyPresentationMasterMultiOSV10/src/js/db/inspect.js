@@ -2,7 +2,7 @@
 //
 // inspectDoc(doc)             → [{ id, count, items: [text] }] for each category below
 // removeCategory(doc, id)     → removes that content (in place), returns how many things went
-// compatibilityIssues(doc)    → [{ feature, count, slides: [n] }] what PowerPoint (.pptx) loses
+// compatibilityIssues(doc)    → [{ feature, count, slides: [n] }] what a .pptx file loses
 // docStatistics(doc, media)   → slides, hidden, words, paragraphs, notes, comments, media count/bytes …
 
 const walk = (list, fn, parent = null) => { for (const e of list || []) { fn(e, parent); if (e.type === 'group') walk(e.children, fn, e); } };
@@ -18,7 +18,7 @@ const words = (s) => String(s || '').split(/\s+/).filter(Boolean).length;
 export const PROPERTY_FIELDS = ['subject', 'manager', 'company', 'category', 'keywords', 'comments', 'status', 'lastModifiedBy'];
 export const INSPECT_CATEGORIES = ['comments', 'properties', 'notes', 'hiddenSlides', 'offSlide', 'invisible', 'customData', 'recordings'];
 
-/** Elements wholly outside the slide (rotation ignored, like PowerPoint's inspector). */
+/** Elements wholly outside the slide (rotation ignored). */
 function isOffSlide(e, size) {
   return e.x + e.w <= 0 || e.y + e.h <= 0 || e.x >= size.w || e.y >= size.h;
 }
@@ -115,7 +115,7 @@ export function removeCategory(doc, id) {
   return n;
 }
 
-// ── compatibility with PowerPoint (.pptx) — what the core's exporter cannot keep (Architecture.md §3) ──
+// ── compatibility with the PPTX format — what the core's exporter cannot keep (Architecture.md §3) ──
 const PPTX_ENTRANCE = new Set(['appear', 'fade', 'fly', 'wipe', 'split', 'dissolve', 'zoom', 'pop', 'grow', 'float', 'rise', 'drop', 'bounce', 'spin']);
 const PPTX_EXIT = new Set(['disappear', 'fade', 'fly', 'wipe', 'split', 'dissolve', 'zoom', 'shrink', 'float', 'drop', 'spin']);
 const PPTX_EMPHASIS = new Set(['spin', 'grow', 'teeter', 'transparency', 'pulse']);

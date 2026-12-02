@@ -202,7 +202,7 @@ export async function run(url, test) {
       ok(JSON.stringify(await boxMemos()) === JSON.stringify(['Check these figures again']), JSON.stringify(await boxMemos()));
       noErrors();
     });
-    await test('memo', 'memos survive saving and reopening (.spch and PowerPoint, anchored to the shape)', async () => {
+    await test('memo', 'memos survive saving and reopening (.spch and PPTX, anchored to the shape)', async () => {
       const r = JSON.parse(await E(`(async () => {
         const P = await import('/js/io/platform.js'); const { docToBundle, bundleToDoc } = await import('/js/io/document.js');
         const spch = await P.packBundle(docToBundle(__msm.store.doc, __msm.store.media));
@@ -612,7 +612,7 @@ export async function run(url, test) {
       await click('#inspect-doc-overlay .dialog-close-btn');
       noErrors();
     });
-    await test('inspect', 'Check Compatibility lists icons lost in PowerPoint', async () => {
+    await test('inspect', 'Check Compatibility lists icons lost in a PPTX file', async () => {
       await E('__msm.ops.insertIcon("star")');
       await E('__msm.run("checkCompat")');
       await waitFor(p, '!!document.querySelector("#compat-overlay.visible .compat-row[data-feature=icon]")');

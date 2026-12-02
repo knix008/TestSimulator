@@ -1,7 +1,7 @@
 // Media package: camera / microphone for the app's own pages (Live Video, Record Audio,
-// Record Slide Show, Screen Recording with microphone) without WebView2 asking every time.
-// Only requests from the app origin are allowed; anything else keeps WebView2's default.
-// Screen capture (getDisplayMedia) keeps WebView2's own picker — the user chooses what to share.
+// Record Slide Show, Screen Recording with microphone) without the Windows webview asking every time.
+// Only requests from the app origin are allowed; anything else keeps the Windows webview's default.
+// Screen capture (getDisplayMedia) keeps the Windows webview's own picker — the user chooses what to share.
 
 /// True for the app's own pages (Tauri serves them from tauri.localhost on Windows,
 /// tauri://localhost on macOS / Linux).

@@ -172,7 +172,7 @@ export function answerText(poll, a) {
   return String(a ?? '');
 }
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-/** CSV of one or more polls: [{ slide (number), el }] → text (with a BOM so Excel reads UTF-8). */
+/** CSV of one or more polls: [{ slide (number), el }] → text (with a BOM so spreadsheet programs read UTF-8). */
 export function pollCsv(list, labels = {}) {
   const L = { slide: 'Slide', question: 'Question', type: 'Type', voter: 'Voter', answer: 'Answer', correct: 'Correct', time: 'Time', choice: 'Choice', count: 'Count', percent: 'Percent', average: 'Average', ...labels };
   const lines = [];

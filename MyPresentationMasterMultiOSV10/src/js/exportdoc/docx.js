@@ -1,8 +1,8 @@
-// Package exportdoc — Word document writer (DOM-free): a real .docx made from the slides' content.
+// Package exportdoc — DOCX document writer (DOM-free): a real .docx made from the slides' content.
 // Heading 1 per slide (bookmarked; the optional table of contents links to them), body paragraphs with
 // bullet / numbered lists and their levels (numbering.xml: one bullet definition, one numbered definition
-// per number style, a w:num per list so every list restarts), tables as Word tables (header row repeated,
-// gridSpan / vMerge spans), equations as Office Math (OMML), pictures and slide pictures embedded in
+// per number style, a w:num per list so every list restarts), tables as DOCX tables (header row repeated,
+// gridSpan / vMerge spans), equations as OOXML equations (OMML), pictures and slide pictures embedded in
 // word/media, hyperlinks (web, e-mail, files; links to other slides go to their bookmarks), speaker notes
 // in a "Speaker Notes" style, page size / orientation / margins, core and app properties.
 // buildDocx(deck, opts) → Uint8Array (stored ZIP, io/zip.js).

@@ -1,5 +1,5 @@
 // [Korean, English] pairs of the 'fillline' feature package (colour popup, More Colors, Format Shape ›
-// Fill & Line, Format Background, preset shapes, Keynote shape library, My Shapes, SVG graphics).
+// Fill & Line, Format Background, preset shapes, shape library, My Shapes, SVG graphics).
 // Merged into STRINGS by ../strings.js.
 export default {
   // colour popup / More Colors

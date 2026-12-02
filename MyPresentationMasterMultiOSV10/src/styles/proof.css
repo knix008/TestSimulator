@@ -114,7 +114,7 @@
 .ro-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ro-row .ibtn { height: 22px; min-width: 22px; padding: 0 3px; }
 
-/* designer */
+/* design suggestions */
 .suggest-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .suggest-card { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 2px solid var(--border); border-radius: 6px; background: var(--bg-tertiary); cursor: pointer; color: var(--text-primary); }
 .suggest-card:hover { border-color: var(--accent); }

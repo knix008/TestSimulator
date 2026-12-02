@@ -1,4 +1,4 @@
-// Keynote-style shape library (package fillline): 300+ original silhouette shapes in 13
+// Shape library (package fillline): 300+ original silhouette shapes in 13
 // categories, drawn in code from primitives on a 100 × 100 grid. DOM-free.
 //
 // A shape is a list of parts painted in order — filled outlines (all clockwise, so they unite under

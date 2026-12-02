@@ -1,6 +1,6 @@
 // Animations in the editor (Animations tab + Animation Pane, build inspector):
 // effect galleries with live previews (entrance / emphasis / exit / motion paths by category,
-// PowerPoint + Keynote), the Animation Pane (timeline bars, drag reorder, multi-select, Play
+// showcase builds), the Animation Pane (timeline bars, drag reorder, multi-select, Play
 // From, start / delay / duration), the Effect Options dialog (Effect / Timing / Text / Chart),
 // the Animation Painter, triggers (on click of an object, on a media bookmark) and the slide
 // transition panel with its own preview gallery.

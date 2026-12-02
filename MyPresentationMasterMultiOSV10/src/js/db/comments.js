@@ -1,4 +1,4 @@
-// Comments (PowerPoint modern comments / Keynote comments): threads with replies, resolve /
+// Comments: threads with replies, resolve /
 // reopen, @mentions, anchored to an object or to a point on the slide, the Comments pane (bottom
 // panel tab) with filter, previous / next, delete (this / all on the slide / all in the
 // document) and show / hide of the comment markers on the canvas.

@@ -305,7 +305,7 @@ export class Deck {
     return s;
   }
 
-  /** A copy of `slide` for a morph (Magic Move) transition; edit(elsByName) moves things. */
+  /** A copy of `slide` for a Transform transition; edit(elsByName) moves things. */
   transform(slide, edit, { notes = '', dur = 1.2 } = {}) {
     const c = cloneSlide(slide);
     c.animations = [];
@@ -488,7 +488,7 @@ export class Deck {
     return this.build(s, groups, 'rise');
   }
 
-  /** SmartArt-like horizontal process: steps [{ head, body }]. */
+  /** Diagram-like horizontal process: steps [{ head, body }]. */
   process({ title, steps, notes = '', transition, shape: kind = 'chevron' }) {
     const { W, H } = this, k = this.k;
     const els = this.header(title);
@@ -1468,7 +1468,7 @@ export function infographic(d, o) {
 
 // ── quiz ──
 
-/** Quiz question (+ optional morph reveal slide). o: { num, q, options: [4], answer (0..3), explain } */
+/** Quiz question (+ optional transform reveal slide). o: { num, q, options: [4], answer (0..3), explain } */
 Deck.prototype.quiz = function quiz({ num = 1, q, options, answer = 0, explain = '', reveal = true, notes = '' }) {
   const { W, H } = this, k = this.k;
   const labels = ['A', 'B', 'C', 'D'];

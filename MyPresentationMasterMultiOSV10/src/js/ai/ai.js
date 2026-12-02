@@ -1,4 +1,4 @@
-// AI providers: Ollama (local, default), OpenAI-compatible servers, Claude (Anthropic
+// AI providers: a local AI server (default), OpenAI-compatible servers, Claude (Anthropic
 // Messages API). All stream; the desktop sends requests through Rust (ai_http, no CORS),
 // the web build with fetch.
 import { settings } from '../core/settings.js';
@@ -64,9 +64,9 @@ export async function chat(messages, { system = '', onText, signal, json = false
     if (status >= 400) throw new Error(`HTTP ${status}`);
     return text;
   }
-  // Ollama (default)
+  // local AI server (default)
   const model = ai.localAiModel || (await localAiModels())[0];
-  if (!model) throw new Error('No Ollama model is installed (e.g. "ollama pull llama3.2").');
+  if (!model) throw new Error('No model is installed in the local AI server (install one such as llama3.2 there first).');
   const body = { model, stream: true, messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages], options: { temperature: ai.temperature ?? 0.7 } };
   if (json) body.format = 'json';
   const status = await aiHttp({

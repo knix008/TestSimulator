@@ -1,5 +1,5 @@
-// Web E2E: the real page in headless Edge/Chrome, driven over CDP. Each case asserts through
-// the page (window.__msm) and the DOM. A fake Ollama server answers the AI cases.
+// Web E2E: the real page in a headless browser, driven over CDP. Each case asserts through
+// the page (window.__msm) and the DOM. A fake local AI server answers the AI cases.
 import http from 'node:http';
 import { launch, page, sleep } from './cdp.mjs';
 
@@ -20,7 +20,7 @@ function fakeLocalAi() {
           if (/Return JSON: \{"title"/.test(prompt)) answer = JSON.stringify({ title: 'Green Transport', subtitle: 'Plan 2027', slides: [{ title: 'Why now', bullets: ['Air quality', 'Cost'], notes: 'Say why.', layout: 'title-content' }, { title: 'Plan', bullets: ['Buses', 'Bikes', 'Trains'], notes: '', layout: 'title-content' }, { title: 'Next steps', bullets: ['Pilot'], notes: '', layout: 'title-content' }] });
           else if (/speaker notes/i.test(prompt)) answer = 'These are the notes.';
           res.writeHead(200, { 'content-type': 'application/x-ndjson' });
-          // stream it in pieces like Ollama does
+          // stream it in pieces like the local AI server does
           const parts = answer.match(/.{1,12}/gs) || [''];
           for (const p of parts) res.write(`${JSON.stringify({ message: { role: 'assistant', content: p }, done: false })}\n`);
           res.end(`${JSON.stringify({ message: { role: 'assistant', content: '' }, done: true })}\n`);
@@ -269,7 +269,7 @@ export async function run(url, test) {
       ok(!(await E('!!document.getElementById("inline-show")')), 'show closed');
       noErrors();
     });
-    await test('show', 'Magic Move (morph) between duplicated slides', async () => {
+    await test('show', 'Transform between duplicated slides', async () => {
       await E(`(() => { __msm.ops.addSlide('blank'); __msm.ops.insertShape('ellipse', { x: 100, y: 100, w: 150, h: 150 }); __msm.run('duplicateSlide'); const s = __msm.store.slide; __msm.store.change('m', () => { s.elements[0].x = 900; s.elements[0].w = 250; s.transition.effect = 'transform'; s.transition.duration = 0.3; }); })()`);
       await E('__msm.store.goto(__msm.store.doc.slides[__msm.store.slideIndex - 1].id); __msm.run("playCurrent")');
       await sleep(500);
@@ -283,7 +283,7 @@ export async function run(url, test) {
       const r = await E(`(async () => { const P = await import('/js/io/platform.js'); const D = await import('/js/io/document.js'); const b = D.docToBundle(__msm.store.doc, __msm.store.media); const c = await P.core(); const z = c.pack(b); const back = D.bundleToDoc(c.unpack(z)); return { n: back.doc.slides.length, m: back.media.size, size: z.length, orig: __msm.store.doc.slides.length }; })()`);
       ok(r.n === r.orig && r.m >= 1 && r.size > 1000, JSON.stringify(r));
     });
-    await test('files', 'PowerPoint export and import keep slides, text and notes', async () => {
+    await test('files', 'PPTX export and import keep slides, text and notes', async () => {
       const r = await E(`(async () => { const P = await import('/js/io/platform.js'); const D = await import('/js/io/document.js'); const c = await P.core(); const pptx = c.exportPptx(D.docToBundle(__msm.store.doc, __msm.store.media)); const back = D.bundleToDoc(c.importPptx(pptx)); const notes = back.doc.slides.some(s => s.notes.includes('Remember the numbers')); const text = JSON.stringify(back.doc).includes('Quarterly Review'); return { n: back.doc.slides.length, orig: __msm.store.doc.slides.length, notes, text, size: pptx.length }; })()`);
       ok(r.n === r.orig && r.notes && r.text, JSON.stringify(r));
     });
@@ -321,7 +321,7 @@ export async function run(url, test) {
       await E('[...document.querySelectorAll(".dialog-overlay.visible .dialog-footer button")].at(-1).click()');
       await sleep(500);
     });
-    await test('ai', 'the AI panel connects to Ollama and lists a model', async () => {
+    await test('ai', 'the AI panel connects to the local AI server and lists a model', async () => {
       await E('__msm.ui.showInspector("ai")');
       await sleep(800);
       ok(await E('!!document.querySelector("#inspector .ai-dot.ok")'), 'connected');

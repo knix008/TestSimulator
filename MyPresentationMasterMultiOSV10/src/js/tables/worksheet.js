@@ -1,8 +1,8 @@
-// package tables: Insert › Table › Excel Spreadsheet — an embedded worksheet object.
+// package tables: Insert › Table › Spreadsheet (XLSX) — an embedded worksheet object.
 // Element `worksheet`: { cells: string[][] (typed input, '=…' formulas), colW: [px], rowH: [px],
 //   fmt: { 'B2': NumFmt }, look: { 'A1': { b, i, color, fill, align } }, fontSize: 11 (pt),
 //   showGrid: true, showHeaders: false }. Shown as a picture of the used range (scaled to the box);
-// PPTX: an embedded workbook (oleObj progId Excel.Sheet.12 + xlsx package) with a picture fallback.
+// PPTX: an embedded workbook (oleObj with the spreadsheet progId + xlsx package) with a picture fallback.
 import { evaluateGrid, formatValue, colName } from './formula.js';
 import { escapeHtml } from '../core/util.js';
 import { resolveColor } from '../core/model.js';

@@ -1,4 +1,4 @@
-// Start-up of the proofing package: squiggles, the dictionary in the background, Design Ideas
+// Start-up of the proofing package: squiggles, the dictionary in the background, design suggestions
 // on picture insert, and the hooks tests use (window.__msmProof).
 import { initSpell } from './spell.js';
 import { watchPictures } from './designSuggestPane.js';

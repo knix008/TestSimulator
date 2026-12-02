@@ -1,5 +1,5 @@
 //! package master: slide masters, slide layouts, master text styles, notes master and handout master
-//! through PPTX — the native mapping PowerPoint sees (stash removed) and this app's own files.
+//! through PPTX — the native mapping other programs see (stash removed) and this app's own files.
 //! Fixture: tests/fixtures/masters_doc.json (made by scripts/make-master-fixture.mjs from the page's model).
 
 use myspeech_core::bundle::{self, Bundle};
@@ -18,7 +18,7 @@ fn parts(pptx: &[u8]) -> Vec<(String, String)> {
 fn part<'a>(ps: &'a [(String, String)], name: &str) -> &'a str {
     &ps.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("missing {name}")).1
 }
-/// The package as PowerPoint re-saves it: without the MySpeechMaster stashes.
+/// The package as another program re-saves it: without the MySpeechMaster stashes.
 fn strip_stash(pptx: &[u8]) -> Vec<u8> {
     let z = myspeech_core::zip::read(pptx).unwrap();
     let mut w = myspeech_core::zip::ZipWriter::new();
@@ -57,9 +57,9 @@ fn ph_types(layout: &Value) -> Vec<String> {
 }
 
 #[test]
-fn masters_and_layouts_export_as_powerpoint_parts() {
+fn masters_and_layouts_export_as_standard_parts() {
     let pptx = export(&fixture());
-    // written for a manual / PowerPoint check: target/test-out/masters.pptx
+    // written for a manual check in another program: target/test-out/masters.pptx
     let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("test-out");
     let _ = std::fs::create_dir_all(&out);
     let _ = std::fs::write(out.join("masters.pptx"), &pptx);
@@ -102,7 +102,7 @@ fn masters_and_layouts_export_as_powerpoint_parts() {
     let s4 = part(&ps, "ppt/slides/_rels/slide4.xml.rels");
     let n4: usize = s4.split("slideLayouts/slideLayout").nth(1).unwrap().split('.').next().unwrap().parse().unwrap();
     assert!(n4 > 13, "slide 4 uses a layout of the second master");
-    // Header & Footer on slides: PowerPoint fields for the number and the automatic date, the footer text
+    // Header & Footer on slides: standard fields for the number and the automatic date, the footer text
     let s2 = part(&ps, "ppt/slides/slide2.xml");
     assert!(s2.contains("type=\"slidenum\"") && s2.contains("type=\"datetime1\"") && s2.contains("Confidential"));
     assert!(!part(&ps, "ppt/slides/slide1.xml").contains("Confidential"), "not on the title slide");
@@ -115,7 +115,7 @@ fn masters_and_layouts_export_as_powerpoint_parts() {
 }
 
 #[test]
-fn masters_and_layouts_come_back_from_a_powerpoint_file() {
+fn masters_and_layouts_come_back_from_another_programs_file() {
     let src = fixture();
     let doc = import(&strip_stash(&export(&src)));
     let ms = doc["masters"].as_array().unwrap();

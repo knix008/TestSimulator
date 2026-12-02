@@ -5,8 +5,8 @@ export default {
   'cmd.checkAsYouType': ['입력할 때 맞춤법 검사', 'Check Spelling as You Type'], 'cmd.proofLanguage': ['교정 언어 설정…', 'Set Proofing Language…'], 'cmd.proofLanguageAll': ['모든 텍스트의 언어 변경…', 'Change Language of All Text…'],
   'cmd.translate': ['번역…', 'Translate…'], 'cmd.translateDeck': ['프레젠테이션 전체 번역…', 'Translate Presentation…'], 'cmd.wordCount': ['단어 개수·통계', 'Word Count & Statistics'],
   'cmd.dictate': ['받아쓰기', 'Dictate'], 'cmd.readAloud': ['소리 내어 읽기', 'Read Aloud'], 'cmd.readAloudPane': ['소리 내어 읽기 설정', 'Read Aloud Options'],
-  'cmd.designSuggest': ['디자인 아이디어', 'Design Ideas'], 'cmd.accessibility': ['접근성 검사', 'Check Accessibility'], 'cmd.readingOrder': ['읽기 순서', 'Reading Order'], 'cmd.altText': ['대체 텍스트', 'Alt Text'],
-  'cmd.rehearseCoach': ['코치와 함께 리허설', 'Rehearse with Coach'], 'cmd.newFromOutline': ['Word·개요에서 새 프레젠테이션…', 'New from Word or Outline…'], 'cmd.insertFromOutline': ['Word·개요에서 슬라이드 삽입…', 'Slides from Word or Outline…'],
+  'cmd.designSuggest': ['디자인 제안', 'Design Suggestions'], 'cmd.accessibility': ['접근성 검사', 'Check Accessibility'], 'cmd.readingOrder': ['읽기 순서', 'Reading Order'], 'cmd.altText': ['대체 텍스트', 'Alt Text'],
+  'cmd.rehearseCoach': ['코치와 함께 리허설', 'Rehearse with Coach'], 'cmd.newFromOutline': ['DOCX 문서·개요에서 새 프레젠테이션…', 'New from DOCX Document or Outline…'], 'cmd.insertFromOutline': ['DOCX 문서·개요에서 슬라이드 삽입…', 'Slides from DOCX Document or Outline…'],
   'cmd.aiOrganize': ['AI 슬라이드 정리(구역)', 'AI Organize Slides'], 'cmd.aiAddSlide': ['AI 슬라이드 추가: 주제…', 'AI Add a Slide About…'], 'cmd.proofSettings': ['언어 교정 설정…', 'Proofing Options…'],
   'insp.review': ['검토', 'Review'], 'set.proofing': ['언어 교정', 'Proofing'], 'btn.add': ['추가', 'Add'],
 
@@ -27,7 +27,7 @@ export default {
   'proof.aiChecks': ['AI 검사 (설정 › AI 공급자)', 'AI checks (Settings › AI provider)'], 'proof.aiGrammarSlide': ['문법·문체: 이 슬라이드', 'Grammar & style: this slide'], 'proof.aiGrammarDeck': ['문법·문체: 전체', 'Grammar & style: whole deck'],
   'proof.aiKoreanSlide': ['한국어 맞춤법: 이 슬라이드', 'Korean spelling: this slide'], 'proof.aiKoreanDeck': ['한국어 맞춤법: 전체', 'Korean spelling: whole deck'],
   'proof.aiFound': ['AI가 {n}개를 찾았습니다(파란 물결 밑줄).', 'The AI found {n} issue(s) (blue wavy underline).'], 'proof.aiNone': ['AI가 찾은 문제가 없습니다.', 'The AI found no problems.'], 'proof.aiStopped': ['중지했습니다.', 'Stopped.'],
-  'proof.aiOffline': ['AI에 연결할 수 없습니다. 이 기능은 AI 공급자(설정 › AI: 로컬 Ollama, OpenAI 호환 서버 또는 Claude)가 필요합니다. 내장 영어 맞춤법 검사는 오프라인에서도 동작합니다.', 'The AI cannot be reached. This feature needs an AI provider (Settings › AI: local Ollama, an OpenAI-compatible server or Claude). The built-in English spelling check works offline.'],
+  'proof.aiOffline': ['AI에 연결할 수 없습니다. 이 기능은 AI 공급자(설정 › AI: 로컬 AI 서버, OpenAI 호환 서버 또는 Claude)가 필요합니다. 내장 영어 맞춤법 검사는 오프라인에서도 동작합니다.', 'The AI cannot be reached. This feature needs an AI provider (Settings › AI: a local AI server, an OpenAI-compatible server or Claude). The built-in English spelling check works offline.'],
   'proof.koreanNote': ['영어(en_US)와 한국어(hunspell-dict-ko)는 내장 Hunspell 사전으로 오프라인에서 검사합니다. AI 검사는 문맥에 따른 문법·문체·띄어쓰기를 더 찾아 줍니다.', 'English (en_US) and Korean (hunspell-dict-ko) are checked offline with built-in Hunspell dictionaries. The AI checks add context-aware grammar, style and spacing findings.'],
   'proof.customDict': ['사용자 사전', 'Custom dictionary'], 'proof.recheck': ['다시 검사', 'Check again'], 'proof.dictEmpty': ['사용자 사전이 비어 있습니다.', 'The custom dictionary is empty.'], 'proof.dictAddPh': ['추가할 단어', 'Word to add'],
   'proof.sec.spelling': ['맞춤법 검사', 'Spelling'], 'proof.set.asYouType': ['입력할 때 맞춤법 검사(빨간 물결 밑줄)', 'Check spelling as you type (red wavy underline)'], 'proof.set.asYouTypeHint': ['편집 화면에서 틀린 단어에 밑줄을 긋습니다.', 'Underlines misspelled words on the editing canvas.'],
@@ -64,7 +64,7 @@ export default {
   'a11y.tooMuchText': ['슬라이드 {n}: 글이 많습니다({words}단어).', 'Slide {n}: a lot of text ({words} words).'],
   'a11y.type.image': ['그림', 'Picture'], 'a11y.type.chart': ['차트', 'Chart'], 'a11y.type.media': ['동영상', 'Video'], 'a11y.type.icon': ['아이콘', 'Icon'], 'a11y.type.group': ['그룹(도해)', 'Group (diagram)'],
   'a11y.type.shape': ['도형', 'Shape'], 'a11y.type.text': ['텍스트 상자', 'Text box'], 'a11y.type.table': ['표', 'Table'], 'a11y.type.line': ['선', 'Line'], 'a11y.type.freeform': ['자유형', 'Freeform'],
-  'a11y.type.equation': ['수식', 'Equation'], 'a11y.type.model3d': ['3D 모델', '3D model'], 'a11y.type.camera': ['카메오', 'Cameo'],
+  'a11y.type.equation': ['수식', 'Equation'], 'a11y.type.model3d': ['3D 모델', '3D model'], 'a11y.type.camera': ['카메라', 'Camera'],
   'a11y.fix': ['고치기', 'Fix'], 'a11y.fix.autoDescribe': ['자동 설명', 'Describe automatically'], 'a11y.fix.describe': ['설명 추가…', 'Add a description…'], 'a11y.fix.decorative': ['장식용으로 표시', 'Mark as decorative'],
   'a11y.fix.addTitle': ['제목 추가…', 'Add a title…'], 'a11y.fix.hiddenTitle': ['숨긴 제목 추가…', 'Add a hidden title…'], 'a11y.fix.renameTitle': ['제목 바꾸기…', 'Rename the title…'],
   'a11y.fix.contrast': ['대비 높은 색 사용', 'Use a high-contrast colour'], 'a11y.fix.autoOrder': ['배치 순서로 정하기', 'Order by layout'], 'a11y.fix.openOrder': ['읽기 순서 창', 'Reading Order pane'],
@@ -106,15 +106,15 @@ export default {
   'coach.paceTip.fast': ['분당 {wpm}단어 — 빠릅니다. 숨을 고르고 핵심에서 잠시 멈추십시오.', '{wpm} words per minute — fast. Breathe and pause at key points.'],
   'coach.readingTip': ['슬라이드 {list} 에서 화면의 글을 거의 그대로 읽었습니다. 핵심만 화면에 두고 설명을 덧붙이십시오.', 'On slide(s) {list} you read the slide text almost word for word. Keep the key points on screen and explain them in your own words.'],
 
-  // designer
-  'designSuggest.hint': ['디자인 아이디어 {n}개 — 클릭하면 적용됩니다(실행 취소 가능).', '{n} design ideas — click one to apply it (undoable).'], 'designSuggest.empty': ['제목, 글머리 기호, 그림이나 차트를 넣으면 더 좋은 아이디어가 나옵니다.', 'Add a title, bullets, pictures or a chart for better ideas.'],
-  'designSuggest.master': ['마스터에는 디자인 아이디어를 쓸 수 없습니다.', 'Design Ideas are not available on the master.'], 'designSuggest.rank': ['AI로 순위 정하기', 'Rank with AI'], 'designSuggest.ranked': ['AI가 추천 순서로 정렬했습니다.', 'Sorted by the AI recommendation.'],
-  'designSuggest.auto': ['그림을 넣으면 디자인 아이디어 자동 표시', 'Show Design Ideas automatically when a picture is inserted'], 'designSuggest.apply': ['디자인: {name}', 'Design: {name}'], 'designSuggest.applied': ['디자인 "{name}" 을(를) 적용했습니다.', 'Applied the "{name}" design.'],
+  // design suggestions
+  'designSuggest.hint': ['디자인 제안 {n}개 — 클릭하면 적용됩니다(실행 취소 가능).', '{n} design suggestions — click one to apply it (undoable).'], 'designSuggest.empty': ['제목, 글머리 기호, 그림이나 차트를 넣으면 더 좋은 제안이 나옵니다.', 'Add a title, bullets, pictures or a chart for better suggestions.'],
+  'designSuggest.master': ['마스터에는 디자인 제안을 쓸 수 없습니다.', 'Design Suggestions are not available on the master.'], 'designSuggest.rank': ['AI로 순위 정하기', 'Rank with AI'], 'designSuggest.ranked': ['AI가 추천 순서로 정렬했습니다.', 'Sorted by the AI recommendation.'],
+  'designSuggest.auto': ['그림을 넣으면 디자인 제안 자동 표시', 'Show Design Suggestions automatically when a picture is inserted'], 'designSuggest.apply': ['디자인: {name}', 'Design: {name}'], 'designSuggest.applied': ['디자인 "{name}" 을(를) 적용했습니다.', 'Applied the "{name}" design.'],
 
   // organize / outline
   'org.tooFew': ['슬라이드가 2장 이상이어야 합니다.', 'Needs at least two slides.'], 'org.reorder': ['슬라이드 순서도 바꾸기', 'Also reorder the slides'], 'org.apply': ['적용', 'Apply'], 'org.done': ['구역 {n}개로 정리했습니다.', 'Organized into {n} sections.'],
   'org.aboutPrompt': ['어떤 내용의 슬라이드를 추가할까요?', 'What should the new slide be about?'], 'org.aboutHint': ['현재 슬라이드 다음에 제목·글머리 기호·발표자 노트가 있는 슬라이드를 만듭니다.', 'Adds a slide with a title, bullets and speaker notes after the current slide.'],
-  'outl.files': ['Word·Markdown·텍스트', 'Word, Markdown, text'], 'outl.failed': ['파일을 읽지 못했습니다:', 'Could not read the file:'], 'outl.bullets': ['개 항목', 'bullets'], 'outl.empty': ['슬라이드로 만들 내용이 없습니다.', 'Nothing to turn into slides.'],
+  'outl.files': ['DOCX·Markdown·텍스트', 'DOCX, Markdown, text'], 'outl.failed': ['파일을 읽지 못했습니다:', 'Could not read the file:'], 'outl.bullets': ['개 항목', 'bullets'], 'outl.empty': ['슬라이드로 만들 내용이 없습니다.', 'Nothing to turn into slides.'],
   'outl.count': ['{name}: 슬라이드 {n}장', '{name}: {n} slides'], 'outl.bodyAs': ['본문 단락', 'Body paragraphs'], 'outl.asNotes': ['발표자 노트로', 'As speaker notes'], 'outl.asBullets': ['글머리 기호로', 'As bullets'], 'outl.skip': ['넣지 않음', 'Skip'],
   'outl.target': ['만들 곳', 'Create'], 'outl.newDeck': ['새 프레젠테이션', 'A new presentation'], 'outl.insert': ['현재 슬라이드 다음에 삽입', 'Insert after the current slide'],
   // grammar
@@ -122,7 +122,7 @@ export default {
   'proof.kindGrammarRule': ['문법·문체', 'Grammar & style'], 'proof.grammarOff': ['문법 검사가 꺼져 있습니다(보기 › 문법 검사 또는 설정 › 언어 교정).', 'Grammar checking is off (View › Check Grammar or Settings › Proofing).'],
   'proof.sec.grammar': ['문법 및 문체', 'Grammar & style'], 'proof.set.grammar': ['문법 검사', 'Check grammar'], 'proof.set.grammarHint': ['보기 메뉴의 "문법 검사" 와 같은 설정입니다.', 'The same setting as View › Check Grammar.'],
   'proof.set.grammarAsYouType': ['입력할 때 문법 오류 표시(파란 물결 밑줄)', 'Mark grammar errors as you type (blue wavy underline)'],
-  'proof.set.grammarAi': ['AI 문법·문체 검사 사용', 'Use the AI grammar & style check'], 'proof.set.grammarAiHint': ['설정 › AI 공급자(기본: 로컬 Ollama)를 씁니다.', 'Uses the provider of Settings › AI (default: local Ollama).'],
+  'proof.set.grammarAi': ['AI 문법·문체 검사 사용', 'Use the AI grammar & style check'], 'proof.set.grammarAiHint': ['설정 › AI 공급자(기본: 로컬 AI 서버)를 씁니다.', 'Uses the provider of Settings › AI (default: local AI server).'],
   'proof.set.grammarAiAuto': ['편집 후 AI가 슬라이드를 자동 검사', 'Let the AI check the slide after each edit'], 'proof.set.grammarAiAutoHint': ['편집을 마치고 2.5초 뒤 현재 슬라이드를 검사합니다.', 'Checks the current slide 2.5 s after you finish editing.'],
   'proof.set.koreanAi': ['AI 한국어 맞춤법·띄어쓰기 검사 사용', 'Use the AI Korean spelling & spacing check'],
   'gram.group.grammar': ['문법 규칙', 'Grammar rules'], 'gram.group.punctuation': ['문장 부호·대문자', 'Punctuation & capitals'], 'gram.group.style': ['문체', 'Style'],

@@ -1,6 +1,6 @@
 //! package tables: `a:tbl` → `table` element (style GUID + options, spans, margins, `vert`, anchor,
 //! per-side borders incl. diagonals, bevels, fills, table effects) and embedded spreadsheet (XLSX) worksheets
-//! (`p:oleObj` progId `Excel.Sheet.*` with an xlsx package) → `worksheet` element.
+//! (`p:oleObj` with a spreadsheet progId and an xlsx package) → `worksheet` element.
 //! A child module of `import` (uses the importer's private helpers).
 
 use super::*;
@@ -118,7 +118,7 @@ impl Importer {
         Some(el)
     }
 
-    /// An embedded spreadsheet (XLSX) workbook (`Excel.Sheet.*`, xlsx package) → `worksheet` (cells as typed: formulas with '=').
+    /// An embedded spreadsheet (XLSX) workbook (spreadsheet progId, xlsx package) → `worksheet` (cells as typed: formulas with '=').
     #[allow(clippy::too_many_arguments)]
     pub(super) fn worksheet_from(&mut self, ole: &Node, cnv: Option<&Node>, ctx: &Ctx, xf: &Xf, xfr: Option<(f64, f64, f64, f64)>, rot: f64, fh: bool, fv: bool) -> Option<Value> {
         if !ole.attr("progId").map(|p| p.starts_with("Excel.Sheet")).unwrap_or(false) {

@@ -1,12 +1,12 @@
-// package macros: the PowerPoint-like object model macros see (JavaScript and VBA alike).
+// package macros: the presentation object model macros see (JavaScript and BASIC alike).
 // DOM-free: it edits a document JSON (normally the macro worker's copy of store.doc) and asks
 // `host` for everything outside it (message boxes, the slide show, the editor's selection).
 //
 //   const om = createObjectModel({ doc: () => currentDoc, host })
 //   om.root       Application members as globals (ActivePresentation, ActiveWindow, SlideShowWindows, …)
-//   om.constants  mso* / pp* constants (lower-case keys for VBA; jsConstants() for JavaScript)
+//   om.constants  mso* / pp* constants (lower-case keys for BASIC; jsConstants() for JavaScript)
 //
-// Units are PowerPoint's: positions and sizes in points (1 pt = 4/3 px), colours as RGB longs
+// Units are OOXML-style: positions and sizes in points (1 pt = 4/3 px), colours as RGB longs
 // (red + green·256 + blue·65536), collections 1-based. Objects keep ids, not JSON references, so
 // they stay valid when the host replaces the document (after Application.RunCommand).
 import { makeElement, makeSlide, makeTable, textBody, paragraph, resolveColor, walkElements, findElement } from '../core/model.js';
@@ -22,7 +22,7 @@ const tri = (b) => (b ? -1 : 0);   // msoTrue / msoFalse
 export function oerr(msg, n = 1004) { const e = new Error(msg); e.basicNumber = n; return e; }
 const sig = (cls, name, params) => { cls.prototype[name].params = params; };
 
-/** '#RRGGBB' ⇄ RGB long (VBA RGB(r, g, b) = r + g·256 + b·65536). */
+/** '#RRGGBB' ⇄ RGB long (BASIC RGB(r, g, b) = r + g·256 + b·65536). */
 export function hexToRgbLong(hex) {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(hex || ''));
   if (!m) return 0;
@@ -114,7 +114,7 @@ export const CONSTANTS = (() => {
   return c;
 })();
 
-/** Constants keyed in lower case (the VBA interpreter's table). */
+/** Constants keyed in lower case (the BASIC interpreter's table). */
 export function basicConstants() { return Object.fromEntries(Object.entries(CONSTANTS).map(([k, v]) => [k.toLowerCase(), v])); }
 
 // ───────────── context ─────────────
@@ -192,7 +192,7 @@ export class Presentation extends Base {
   set SlideHeight(v) { this.ctx.doc.size = { ...this.ctx.doc.size, h: Math.round(toPx(num(v))), preset: 'custom' }; this.ctx.mark(); }
   get PageSetup() { return new PageSetup(this.ctx); }
   get SlideMaster() { return new Master(this.ctx, null); }
-  get Designs() { return new SimpleCollection(this.ctx, () => (this.ctx.doc.masters || [{ id: null }]).map((m) => ({ Name: m.name || 'Office Theme', SlideMaster: new Master(this.ctx, m.id), __typeName: 'Design' })), 'Designs'); }
+  get Designs() { return new SimpleCollection(this.ctx, () => (this.ctx.doc.masters || [{ id: null }]).map((m) => ({ Name: m.name || 'Default Theme', SlideMaster: new Master(this.ctx, m.id), __typeName: 'Design' })), 'Designs'); }
   get SlideShowSettings() { return new SlideShowSettings(this.ctx); }
   get SlideShowWindow() { return this.Application.ActiveSlideShowWindow; }
   get SectionProperties() { return new SectionProperties(this.ctx); }
@@ -231,7 +231,7 @@ PageSetup.prototype.__typeName = 'PageSetup';
 class Master extends Base {
   constructor(ctx, id) { super(); this.ctx = ctx; this._id = id; }
   _m() { const ms = this.ctx.doc.masters || []; return ms.find((m) => m.id === this._id) || ms[0] || null; }
-  get Name() { return this._m()?.name || 'Office Theme'; }
+  get Name() { return this._m()?.name || 'Default Theme'; }
   get CustomLayouts() {
     return new SimpleCollection(this.ctx, () => (this._m()?.layouts || []).map((l) => new CustomLayout(this.ctx, this._m().id, l.id)), 'CustomLayouts');
   }
@@ -473,7 +473,7 @@ class SlideShowTransition extends Base {
   set AdvanceTime(v) { this._t.advance.after = num(v); this.ctx.mark(); }
   get EntryEffect() { const e = this._t.effect; const hit = Object.entries(EFFECTS).find(([, v]) => v === e); return hit ? Number(hit[0]) : 0; }
   set EntryEffect(v) { const e = EFFECTS[Math.round(num(v))]; if (!e) throw oerr('This transition effect is not available', 5); this._t.effect = e; this.ctx.mark(); }
-  /** The app's own transition name (fade, push, morph, …). */
+  /** The app's own transition name (fade, push, transform, …). */
   get Effect() { return this._t.effect; }
   set Effect(v) { this._t.effect = String(v); this.ctx.mark(); }
 }
@@ -1036,7 +1036,7 @@ class TextFrame extends Base {
 }
 TextFrame.prototype.__typeName = 'TextFrame';
 
-/** The text of a body as PowerPoint shows it: '\r' between paragraphs, '\v' for line breaks. */
+/** The text of a body as the object model shows it: '\r' between paragraphs, '\v' for line breaks. */
 function textOf(tb) { return (tb?.paragraphs || []).map((p) => (p.runs || []).map((r) => String(r.text ?? '').replace(/\n/g, '\v')).join('')).join('\r'); }
 
 /** Character map: [{ p, r, o }] for every character of textOf(tb) (paragraph marks: r = -1). */
@@ -1204,7 +1204,7 @@ class TextRange extends Base {
     const m = re.exec(text);
     return m ? new TextRange(this.ctx, this._host, a + m.index, m[0].length) : null;
   }
-  /** Replace(FindWhat, ReplaceWhat, After, MatchCase, WholeWords) → the replaced range or Nothing (first match, as PowerPoint). */
+  /** Replace(FindWhat, ReplaceWhat, After, MatchCase, WholeWords) → the replaced range or Nothing (first match). */
   Replace(what, repl, after, matchCase, wholeWords) {
     const hit = this.Find(what, after, matchCase, wholeWords);
     if (!hit) return null;
@@ -1271,7 +1271,7 @@ class ParagraphFormat extends Base {
   _each(fn) { this._r._save(() => { for (const p of this._r._paras()) fn(p); }); this.ctx.mark(); }
   get Alignment() { return ALIGN_OF[this._r._paras()[0]?.align] || 1; }
   set Alignment(v) { const a = ALIGN[Math.round(num(v))]; if (!a) throw oerr('Unknown alignment', 5); this._each((p) => { p.align = a; }); }
-  /** Points (PowerPoint uses lines when LineRuleBefore is true; this model keeps points). */
+  /** Points (lines when LineRuleBefore is true in the object model; this model keeps points). */
   get SpaceBefore() { return this._r._paras()[0]?.spaceBefore || 0; }
   set SpaceBefore(v) { this._each((p) => { p.spaceBefore = num(v); }); }
   get SpaceAfter() { return this._r._paras()[0]?.spaceAfter || 0; }

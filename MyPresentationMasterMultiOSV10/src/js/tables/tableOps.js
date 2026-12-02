@@ -1,4 +1,4 @@
-// package tables: commands on the selected table / cells (Table Design + Table Layout + Keynote table).
+// package tables: commands on the selected table / cells (Table Design + Table Layout + Showcase table).
 import { store } from '../core/store.js';
 import { t, getLang } from '../core/i18n.js';
 import { findElement, makeElement } from '../core/model.js';
@@ -6,7 +6,7 @@ import * as G from './grid.js';
 import { evaluateGrid, formatValue, literal, refName } from './formula.js';
 import { canvas } from '../editor/canvas.js';
 
-// ── cell selection (Keynote: table cells; PowerPoint: cell range) ──
+// ── cell selection (table cells / cell range) ──
 // tsel = { id, a: { r, c } anchor, f: { r, c } focus } — null when the whole table is selected
 export const tsel = { id: null, a: null, f: null };
 export function setCellSel(id, a, f = a) { tsel.id = id; tsel.a = a ? { ...a } : null; tsel.f = f ? { ...f } : null; canvas.drawOverlay?.(); store.emit('tableSel'); }
@@ -57,7 +57,7 @@ export function silentFix(fn) {
   canvas.render();
 }
 
-// ── formulas / number formats (Keynote) ──
+// ── formulas / number formats ──
 export const needsRecalc = (el) => el.rows.some((r) => r.cells.some((c) => c.raw != null || c.numFmt));
 /** Re-evaluates formula cells and number formats; the cell text shows the result. */
 export function recalc(el, lang = getLang()) {
@@ -130,7 +130,7 @@ export function insertCols(where) {
     const w0 = el.w;
     if (where === 'left') { G.insertCols(el, rect.c0, n, rect.c0); if (tsel.id === el.id) shiftSel(0, n); }
     else G.insertCols(el, rect.c1 + 1, n, rect.c1);
-    // PowerPoint keeps the table on the slide: shrink every column when it would run past the right edge
+    // keep the table on the slide: shrink every column when it would run past the right edge
     const room = store.doc.size.w - el.x;
     const tot = el.cols.reduce((s, w) => s + w, 0);
     if (tot > room && tot > w0) { const k = Math.max(room, w0) / tot; el.cols = el.cols.map((w) => w * k); }
@@ -198,7 +198,7 @@ export function selectRow() { const el = curTable(); if (!el) return; const r = 
 export function selectCol() { const el = curTable(); if (!el) return; const r = curRect(el); if (canvas.editing) canvas.endEdit(); store.select([el.id]); setCellSel(el.id, { r: 0, c: r.c0 }, { r: el.rows.length - 1, c: r.c1 }); }
 export function selectTable() { const el = curTable(); if (!el) return; if (canvas.editing) canvas.endEdit(); store.select([el.id]); setCellSel(el.id, { r: 0, c: 0 }, { r: el.rows.length - 1, c: el.cols.length - 1 }); }
 
-// ── Keynote ──
+// ── Showcase table ──
 export const sortBy = (asc) => T(t(asc ? 'cmd.tblSortAsc' : 'cmd.tblSortDesc'), (el, rect) => { G.sortRows(el, rect.c0, asc); });
 export const setNumFmt = (fmt) => T(t('tbl.numFmt'), (el, rect) => G.forCells(el, rect, (c) => {
   if (!fmt || fmt.kind === 'auto') { delete c.numFmt; if (c.raw != null && !String(c.raw).startsWith('=')) { G.setCellText(c, c.raw); delete c.raw; } return; }
@@ -206,7 +206,7 @@ export const setNumFmt = (fmt) => T(t('tbl.numFmt'), (el, rect) => G.forCells(el
   c.numFmt = { ...fmt };
 }));
 export function quickFormula(fn) {
-  // Keynote: the formula goes in the cell below a column of numbers (or right of a row)
+  // the formula goes in the cell below a column of numbers (or right of a row)
   const el = curTable();
   if (!el) return;
   const rect = curRect(el);

@@ -1,7 +1,7 @@
 // E2E for the package "limits" (closing the user guide's "Good to know and limits" items):
 // vector XPS / OpenXPS export (checked with Windows' own XPS reader when present), Paste Options ›
-// Embed as an embedded presentation object, SmartArt assistants placed beside their parent,
-// Keynote transitions → the closest PowerPoint transition, New Window as a full editing window on
+// Embed as an embedded presentation object, diagram graphic assistants placed beside their parent,
+// Showcase transitions → the closest standard PPTX transition, New Window as a full editing window on
 // the same document (shared undo, own selection, live sync through the main window's store).
 import { launch, page, sleep } from './cdp.mjs';
 import fs from 'node:fs';
@@ -142,7 +142,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('diagram', '[F:LIM-003] SmartArt Design › Add Assistant puts the assistant beside its parent (not as a child box), and the PowerPoint file has an asst point with the Organization Chart layout', async () => {
+    await test('diagram', '[F:LIM-003] Diagram Graphic Design › Add Assistant puts the assistant beside its parent (not as a child box), and the PPTX file has an asst point with the Organization Chart layout', async () => {
       const ids = await E(`(async () => {
         const { buildDiagram } = await import('./js/extras/diagram.js');
         const g = buildDiagram('orgChart', [{ text: 'Boss', level: 0 }, { text: 'Team A', level: 1 }, { text: 'Team B', level: 1 }], { x: 100, y: 60, w: 900, h: 520 });
@@ -165,7 +165,7 @@ export async function run(url, test) {
       const line = lay.boss.x + lay.boss.w / 2;
       ok(lay.asst.x + lay.asst.w <= line + 1 || lay.asst.x >= line - 1, 'beside the parent line');
       ok(lay.asst.dash !== 'dash', 'a normal box');
-      // the PowerPoint file (core in the page)
+      // the PPTX file (core in the page)
       const xml = await E(`(async () => {
         const { docToBundle } = await import('./js/io/document.js'); const F = await import('./js/io/formats.js'); const P = await import('./js/io/platform.js'); const { readZip } = await import('./js/io/zip.js');
         const bytes = await P.packBundle(docToBundle(await F.forExport(__msm.store.doc), __msm.store.media), 'pptx');

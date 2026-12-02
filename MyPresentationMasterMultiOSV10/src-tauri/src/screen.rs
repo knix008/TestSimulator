@@ -94,7 +94,7 @@ mod win {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
         if pid == std::process::id() {
-            return BOOL(1); // this program's own windows are not offered (as in PowerPoint)
+            return BOOL(1); // this program's own windows are not offered
         }
         let mut buf = [0u16; 512];
         let n = GetWindowTextW(hwnd, &mut buf);

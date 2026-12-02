@@ -1,6 +1,6 @@
 // Package online — live polls, host side (main window). While a poll is on the shown slide (or
 // collecting was started from the Task Pane) the audience answers from their phones:
-//   desktop: the Keynote Live LAN server (src-tauri/src/live.rs) serves vote.html at /vote, keeps the
+//   desktop: the Present Live LAN server (src-tauri/src/live.rs) serves vote.html at /vote, keeps the
 //            current poll (`live_event` kind 'poll') for GET /vote/poll and turns POST /vote/answer
 //            into the event `live-answer` here;
 //   web:     vote.html?bc=1 in other tabs / windows of this browser over the BroadcastChannel
@@ -31,7 +31,7 @@ export function findPoll(doc, id) { let hit = null; if (doc) walkAll(doc, (e) =>
 export function deckPolls(doc) { const out = []; if (!doc) return out; (doc.slides || []).forEach((s, i) => walkAll({ slides: [s] }, (e) => { if (e.type === 'addin' && e.addin === 'poll') out.push({ slide: i + 1, slideId: s.id, el: e }); })); return out; }
 const pollsEnabled = async () => (await import('./addins.js')).isEnabled('polls');
 
-/** Desktop: make sure the LAN server runs (reusing Keynote Live's); returns the voting address. */
+/** Desktop: make sure the LAN server runs (reusing Present Live's); returns the voting address. */
 export async function ensureServer() {
   if (!P.isDesktop) { setVoteUrl(getVoteUrl().url); server = { url: getVoteUrl().url, ours: false }; return server.url; }
   let info = await P.invoke('live_info').catch(() => ({ running: false }));

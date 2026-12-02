@@ -1,5 +1,5 @@
 // Package online — the audience's voting page (vote.html) for phones. Desktop app: served by the
-// Keynote Live LAN server (live.rs) — GET /vote/poll?since=N (long poll) → { seq, poll }, POST
+// Present Live LAN server (live.rs) — GET /vote/poll?since=N (long poll) → { seq, poll }, POST
 // /vote/answer { poll, voter, answer }. Web build (?bc=1): the presenting tab over the
 // BroadcastChannel 'myspeech-poll'. Each phone keeps a random voter id (localStorage), so a new
 // answer replaces its earlier one.

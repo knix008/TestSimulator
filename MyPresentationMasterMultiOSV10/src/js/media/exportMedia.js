@@ -1,6 +1,6 @@
 // File › Export: Movie (MP4 H.264 when the recorder supports it, else WebM) with transitions,
-// builds, videos, media sound, recorded narrations / ink / cameo and the soundtrack mixed with
-// WebAudio; Animated GIF (own encoder in a worker); Images (Keynote: one picture per slide or
+// builds, videos, media sound, recorded narrations / ink / camera video and the soundtrack mixed with
+// WebAudio; Animated GIF (own encoder in a worker); Images (one picture per slide or
 // per build stage).
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';
@@ -300,7 +300,7 @@ function frameKey(px) {
   return `${h1}`;
 }
 
-// ───────── Images (Keynote: Export › Images) ─────────
+// ───────── Images (Export › Images) ─────────
 export async function exportImageSequence() {
   const d = store.doc;
   const st = { range: 'all', from: 1, to: d.slides.length, hidden: false, format: 'png', scale: 1, builds: false, quality: 90 };

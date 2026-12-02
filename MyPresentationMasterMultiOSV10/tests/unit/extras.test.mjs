@@ -1,4 +1,4 @@
-// Package extras: SmartArt from bullets and back, Word handout .docx structure, Package
+// Package extras: diagram graphics from bullets and back, DOCX handout structure, Package
 // Presentation helpers (fonts, linked files, relinking, README), online video address parsing,
 // hyperlink model (mailto, file paths, hrefs, followed colour, anchors).
 import assert from 'node:assert/strict';
@@ -32,7 +32,7 @@ export const tests = [
     assert.deepEqual(n, [{ text: 'A', level: 0 }, { text: 'a1', level: 1 }, { text: 'B', level: 0 }, { text: 'b1', level: 1 }, { text: 'b2', level: 1 }]);
     assert.deepEqual(SA.nodeTree(n).map((t) => [t.text, t.children.map((c) => c.text)]), [['A', ['a1']], ['B', ['b1', 'b2']]]);
   } },
-  { name: '[F:EXT-001] every gallery layout builds a SmartArt group whose texts give the same nodes back', run: () => {
+  { name: '[F:EXT-001] every gallery layout builds a diagram graphic group whose texts give the same nodes back', run: () => {
     const nodes = SA.nodesFromText(bullets([['Plan', 0], ['scope', 1], ['risks', 2], ['Do', 0], ['Check', 0], ['measure', 1], ['Act', 0]]));
     assert.ok(SA.SA_LAYOUTS.length >= 12);
     for (const L of SA.SA_LAYOUTS) {
@@ -59,7 +59,7 @@ export const tests = [
     const hb = hz.children.filter((c) => c.saItem != null).sort((a, b) => a.saItem - b.saItem);
     assert.ok(hb[0].x < hb[1].x && hb[1].x < hb[2].x, 'deeper = further right');
   } },
-  { name: '[F:EXT-001] edited shape texts are what the SmartArt says (PowerPoint data model in step)', run: () => {
+  { name: '[F:EXT-001] edited shape texts are what the diagram graphic says (OOXML data model in step)', run: () => {
     const g = SA.buildDiagram('verticalBullet', SA.nodesFromText(bullets([['One', 0], ['x', 1], ['Two', 0]])), { x: 0, y: 0, w: 600, h: 400 });
     const first = g.children.find((c) => c.saItem === 0);
     first.text.paragraphs[0].runs[0].text = 'Uno';
@@ -69,7 +69,7 @@ export const tests = [
     assert.deepEqual(g.diagram.items, ['Uno', 'x', 'y', 'Two']);
     assert.deepEqual(g.diagram.levels, [0, 1, 1, 0]);
   } },
-  { name: '[F:EXT-002][F:EXT-003] SmartArt → text (bullets with levels) and → shapes (ungrouped, untagged, new ids)', run: () => {
+  { name: '[F:EXT-002][F:EXT-003] diagram graphic → text (bullets with levels) and → shapes (ungrouped, untagged, new ids)', run: () => {
     const nodes = SA.nodesFromText(bullets([['A', 0], ['a', 1], ['B', 0]]));
     const g = SA.buildDiagram('basicProcess', nodes, { x: 50, y: 60, w: 800, h: 300 });
     const tb = SA.diagramToTextElement(g);
@@ -80,8 +80,8 @@ export const tests = [
     assert.equal(shapes.length, g.children.length);
     assert.ok(shapes.every((s, i) => s.id !== g.children[i].id && s.saItem === undefined && s.saChildren === undefined && !s.diagram));
     assert.deepEqual(shapes.map((s) => s.x), g.children.map((s) => s.x), 'same places (absolute coordinates)');
-    // an imported SmartArt (items / levels, no tags) still converts
-    const imported = { type: 'group', name: 'SmartArt list', children: [], diagram: { kind: 'list', items: ['p', 'q'], levels: [0, 1] } };
+    // an imported diagram graphic (items / levels, no tags) still converts
+    const imported = { type: 'group', name: 'Diagram list', children: [], diagram: { kind: 'list', items: ['p', 'q'], levels: [0, 1] } };
     assert.deepEqual(SA.diagramNodes(imported), [{ text: 'p', level: 0 }, { text: 'q', level: 1 }]);
   } },
   { name: '[F:EXT-006] online video addresses and embed code are recognised', run: () => {
@@ -136,7 +136,7 @@ export const tests = [
     const dark = X.followedColor({ colors: { bg: '#111111', link: '#93c5fd' } });
     assert.notEqual(dark, derived);
   } },
-  { name: '[F:EXT-004] Word handouts: every layout is a complete .docx (parts, relationships, pictures, well-formed XML)', run: async () => {
+  { name: '[F:EXT-004] DOCX handouts: every layout is a complete .docx (parts, relationships, pictures, well-formed XML)', run: async () => {
     const slides = [1, 2, 3].map((n) => ({ number: n, title: `Title ${n} <&>`, notes: `Notes ${n}\nline two`, image: PNG, mime: 'image/png', outline: [{ text: `Point ${n}`, level: 0 }, { text: 'sub', level: 1 }] }));
     for (const layout of HANDOUT_LAYOUTS) {
       for (const link of [null, { path: 'C:\\Talks\\My Deck.spch' }]) {

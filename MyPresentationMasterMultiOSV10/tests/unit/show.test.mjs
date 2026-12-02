@@ -20,7 +20,7 @@ const HIGHLIGHT_COLORS = JSON.parse(fs.readFileSync(new URL('../../src/js/draw/d
 const textEl = (n, levels = []) => makeElement('text', { text: textBody(Array.from({ length: n }, (_, i) => ({ align: 'left', level: levels[i] || 0, bullet: null, lineHeight: 1.15, spaceBefore: 0, spaceAfter: 0, runs: [{ text: `Para ${i + 1}` }] }))) });
 
 export const tests = [
-  { name: 'the catalogue has PowerPoint + Keynote effects in every category, each with a name', run: () => {
+  { name: 'the catalogue has standard + Showcase effects in every category, each with a name', run: () => {
     assert.ok(C.ANIM_EFFECTS.entrance.length >= 60, `entrance ${C.ANIM_EFFECTS.entrance.length}`);
     assert.ok(C.ANIM_EFFECTS.exit.length >= 60, `exit ${C.ANIM_EFFECTS.exit.length}`);
     assert.ok(C.ANIM_EFFECTS.emphasis.length >= 28, `emphasis ${C.ANIM_EFFECTS.emphasis.length}`);
@@ -30,7 +30,7 @@ export const tests = [
     for (const id of [...Object.values(C.ANIM_EFFECTS).flat(), ...C.TRANSITIONS]) assert.ok(STRINGS[`fx.${id}`], `fx.${id}`);
     for (const k of ['entrance', 'exit', 'emphasis']) for (const c of Object.keys(C.effectsByCategory(k))) assert.ok(STRINGS[`cat.${c}`], `cat.${c}`);
   } },
-  { name: 'every transition of PowerPoint and Keynote is listed with an engine and its options have names', run: () => {
+  { name: 'every standard and Showcase transition is listed with an engine and its options have names', run: () => {
     for (const id of ['transform', 'fade', 'push', 'wipe', 'split', 'reveal', 'cut', 'randomBars', 'shape', 'uncover', 'cover', 'flash', 'fallOver', 'drape', 'curtains', 'wind', 'prestige', 'fracture', 'crush', 'peelOff', 'pageCurl', 'airplane', 'origami', 'dissolve', 'checker', 'blinds', 'clock', 'ripple', 'honeycomb', 'glitter', 'vortex', 'shred', 'switch', 'flip', 'gallery', 'cube', 'doors', 'box', 'comb', 'zoom', 'random', 'pan', 'ferrisWheel', 'conveyor', 'rotate', 'window', 'orbit', 'flyThrough',
       'clothesline', 'confetti', 'doorway', 'drop', 'fall', 'grid', 'mosaic', 'objectCube', 'objectFlip', 'objectPop', 'objectPush', 'objectRevolve', 'objectZoom', 'pageFlip', 'reflection', 'revolvingDoor', 'scale', 'shimmer', 'sparkle', 'swap', 'swing', 'swoosh', 'twirl', 'twist', 'colorPlanes', 'droplet']) {
       const info = C.transitionInfo(id);

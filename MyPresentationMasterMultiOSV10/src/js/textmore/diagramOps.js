@@ -1,7 +1,7 @@
-// Package textmore — SmartArt Design / Format editing (DOM-free, unit-tested). The extras package
-// builds a SmartArt group from nodes (extras/diagram.js: buildDiagram, diagramNodes); here the
+// Package textmore — Diagram Design / Format editing (DOM-free, unit-tested). The extras package
+// builds a diagram group from nodes (extras/diagram.js: buildDiagram, diagramNodes); here the
 // nodes are edited and the graphic is laid out again with its options kept:
-//   diagram.colors  colour scheme id (SA_COLORS)       diagram.style  SmartArt Style id (SA_STYLES)
+//   diagram.colors  colour scheme id (SA_COLORS)       diagram.style  Diagram Style id (SA_STYLES)
 //   diagram.rtl     Right to Left                      diagram.assist node indexes that are assistants
 // Node edits: addNode(nodes, i, where) where = after | before | above | below | assistant,
 // promoteNode, demoteNode, moveNode(±1), deleteNode. relayout(g, nodes, opts) → the new group.
@@ -23,7 +23,7 @@ export const SA_COLORS = [
   { id: 'dark', group: 'primary', ko: '어두운 색 1 윤곽선', en: 'Dark 1 Outline', fill: () => 'theme:text', text: 'theme:bg' },
   { id: 'light', group: 'primary', ko: '밝은 색', en: 'Light', fill: () => 'theme:bg', line: 'theme:text', text: 'theme:text' },
 ];
-/** SmartArt Styles gallery. */
+/** Diagram Styles gallery. */
 export const SA_STYLES = [
   { id: 'simple', ko: '단순형 채우기', en: 'Simple Fill', apply: (e) => { e.line = { ...(e.line || {}), color: '#ffffff', width: 1.5 }; } },
   { id: 'white', ko: '흰색 윤곽선', en: 'White Outline', apply: (e) => { e.line = { ...(e.line || {}), color: '#ffffff', width: 3 }; } },
@@ -106,13 +106,13 @@ export function deleteNode(nodes, i) {
   const n = nodes.map((x) => ({ ...x }));
   if (!n[i]) return { nodes: n, index: i };
   const end = subtreeEnd(n, i);
-  // the children move up one level (PowerPoint keeps them)
+  // the children move up one level (they are kept)
   for (let k = i + 1; k < end; k++) n[k].level = Math.max(n[i].level, n[k].level - 1);
   n.splice(i, 1);
   return { nodes: n, index: Math.max(0, Math.min(i, n.length - 1)) };
 }
 
-/** The SmartArt's nodes with their assistant marks. */
+/** The diagram's nodes with their assistant marks. */
 export function nodesOf(g) {
   const nodes = diagramNodes(g).map((x) => ({ text: x.text, level: x.level }));
   for (const k of g.diagram?.assist || []) if (nodes[k]) nodes[k].assistant = true;

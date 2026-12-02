@@ -3,7 +3,7 @@
 // DOM-free (unit-tested in Node).
 //
 // Slides and elements are matched by id first (copies of the same deck), then — for decks that
-// went through PowerPoint and came back with new ids — slides by title / content similarity and
+// went through another program and came back with new ids — slides by title / content similarity and
 // elements by name, by text and by kind + nearest position.
 import { stable, same } from './merge.js';
 

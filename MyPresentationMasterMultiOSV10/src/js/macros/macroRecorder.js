@@ -1,5 +1,5 @@
 // package macros: Record Macro — every edit made while recording is compared with the document
-// before it and written as object-model code (VBA or JavaScript): slides added / deleted / moved,
+// before it and written as object-model code (BASIC or JavaScript): slides added / deleted / moved,
 // shapes added / deleted / moved / resized / renamed / recoloured / retexted, notes, transitions,
 // hidden slides, backgrounds. Edits the object model cannot express are recorded as
 // Application.RunCommand "<command id>" when a command made them, else as a comment.

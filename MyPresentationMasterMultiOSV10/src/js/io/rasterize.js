@@ -33,7 +33,7 @@ export async function slideToCanvas(slide, doc, getMedia, width, { canvas = null
   el.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
   const html = new XMLSerializer().serializeToString(el);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${doc.size.w} ${doc.size.h}"><foreignObject x="0" y="0" width="${doc.size.w}" height="${doc.size.h}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${CSS}</style>${html}</div></foreignObject></svg>`;
-  // a data: URL, not a blob: URL — Chromium taints the canvas for foreignObject SVG from blobs
+  // a data: URL, not a blob: URL — the browser engine taints the canvas for foreignObject SVG from blobs
   const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   try {
     const img = new Image();

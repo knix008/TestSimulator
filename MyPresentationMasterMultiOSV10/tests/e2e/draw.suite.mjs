@@ -1,8 +1,8 @@
 // Package draw E2E: the Draw tab with real mouse / pen drags through CDP — pens (pressure),
 // highlighter, the three erasers, lasso select and move, the ruler (wheel rotation, straight
 // strokes), Ink to Shape for every shape kind, Convert to Shape, Ink Replay (progress), the
-// Replay build, Ink to Text / Math through a fake Ollama vision model (and the offline message),
-// pen presets, the Draw menu and PowerPoint export of native ink.
+// Replay build, Ink to Text / Math through a fake local AI server vision model (and the offline message),
+// pen presets, the Draw menu and PPTX export of native ink.
 import http from 'node:http';
 import { launch, page, sleep } from './cdp.mjs';
 
@@ -390,7 +390,7 @@ export async function run(url, test) {
       await barBtn('drawInkToText');
       await p.waitFor('document.querySelector("#inkai-overlay .ink-ai-status.err")', 8000);
       const msg = await E('document.querySelector("#inkai-overlay .ink-ai-status").textContent');
-      ok(/Cannot reach the Ollama server/.test(msg) && /offline/i.test(msg), msg);
+      ok(/Cannot reach the local AI server/.test(msg) && /offline/i.test(msg), msg);
       await E('document.querySelector("#inkai-overlay .dialog-close-btn").click(); 1');
       await sleep(200);
       await E(`__msm.settings.set('ai', { ...__msm.settings.get('ai'), localAiUrl: '${aiUrl}' }); 1`);
@@ -501,7 +501,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('pptx', '[F:DRAW-027] PowerPoint export writes native ink (InkML part + picture fallback) and reads it back as ink', async () => {
+    await test('pptx', '[F:DRAW-027] PPTX export writes native ink (InkML part + picture fallback) and reads it back as ink', async () => {
       await E('__dt.clear(); 1');
       await penBtn('p2');
       await drawSlide(Array.from({ length: 30 }, (_, i) => [300 + i * 12, 300 + Math.sin(i / 4) * 50]));

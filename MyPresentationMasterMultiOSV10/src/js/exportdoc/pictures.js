@@ -57,7 +57,7 @@ async function encodeCanvas(cv, fmt, quality, maxWidth) {
 }
 
 /**
- * opts: { doc, getMedia(id), format: 'png'|'jpeg'|'svg', raster: true (no SVG — Word), scale (1..3),
+ * opts: { doc, getMedia(id), format: 'png'|'jpeg'|'svg', raster: true (no SVG — DOCX), scale (1..3),
  *         maxWidth (px, 0 = none), quality (0..1), onProgress(i, n), signal }
  */
 export async function fillPictures(pics, opts) {

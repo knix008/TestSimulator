@@ -1,4 +1,4 @@
-// Fill and line painting (package fillline): PowerPoint Format Shape › Fill & Line in SVG.
+// Fill and line painting (package fillline): Format Shape › Fill & Line in SVG.
 //
 //   fillPaint(fill, ctx, id, geo)  → { defs, paint, body? }   solid · gradient (linear / radial /
 //                                    rectangular / path, any stops, focus, rotate with shape) ·
@@ -123,7 +123,7 @@ function imagePaint(fill, ctx, id, geo) {
   return { defs: `<pattern id="${id}" patternContentUnits="objectBoundingBox" width="1" height="1"><image href="${href}" width="1" height="1" preserveAspectRatio="${ar}"${opA}/></pattern>`, paint: `url(#${id})` };
 }
 
-/** The fill of the slide behind an element (PowerPoint "Slide background fill"). */
+/** The fill of the slide behind an element ("Slide background fill"). */
 export function slideBackgroundFill(ctx) {
   const doc = ctx.doc, slide = ctx.slide;
   if (!doc) return { type: 'solid', color: 'theme:bg' };
@@ -203,7 +203,7 @@ const SIZE = { sm: 2, med: 3, lg: 5 };
 /**
  * Arrow head in a local frame (tip / centre at 0,0, pointing +x; the line comes from −x):
  * { d, fill (false = stroked open arrow), trim (how much the line is shortened) }.
- * Width / length sizes 'sm' | 'med' | 'lg' (PowerPoint's 9 sizes) scale with the line width.
+ * Width / length sizes 'sm' | 'med' | 'lg' (the 9 OOXML sizes) scale with the line width.
  */
 export function arrowHead(kind, wSize = 'med', lenSize = 'med', lw = 1) {
   const base = Math.max(lw, 1.5);

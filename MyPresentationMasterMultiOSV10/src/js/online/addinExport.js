@@ -1,4 +1,4 @@
-// Package online — PowerPoint / ODP export of add-in elements: PowerPoint has no part for them, so
+// Package online — PPTX / ODP export of add-in elements: the format has no part for them, so
 // each one gets a picture of how it looks now (`poster`, a PNG media) that the core writes as the
 // fallback picture (descr "myspeech:addin"); this app's own files restore the element from the
 // fidelity stash. A progress bar on a slide master has no single picture (it differs per slide) and

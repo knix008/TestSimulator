@@ -1,5 +1,5 @@
 // Pattern fills (package fillline): every DrawingML preset pattern (ST_PresetPatternVal, 54 —
-// PowerPoint's gallery shows 48 of them) as an 8 × 8 bitmap (one byte per row, bit 7 = left).
+// the gallery shows 48 of them) as an 8 × 8 bitmap (one byte per row, bit 7 = left).
 // DOM-free.
 
 export const PATTERNS = [

@@ -1,5 +1,5 @@
 // AI "Organize slides" (order + sections), "Add a slide about…", and Create presentation
-// from a Word document / Markdown / text outline.
+// from a DOCX document / Markdown / text outline.
 import { store } from '../core/store.js';
 import { settings } from '../core/settings.js';
 import { t, getLang, L } from '../core/i18n.js';
@@ -82,9 +82,9 @@ ${deck}` }], { json: true, signal }));
   toast(t('ai.applied'), { kind: 'ok' });
 }
 
-// ── create from outline / Word ──
+// ── create from outline / DOCX ──
 
-/** File › New from Outline / Word document… (mode 'new') or Insert slides from outline (mode 'insert'). */
+/** File › New from Outline / DOCX document… (mode 'new') or Insert slides from outline (mode 'insert'). */
 export async function outlineDialog(mode = 'new') {
   const [f] = await P.pickFiles({ filters: [{ name: t('outl.files'), extensions: ['docx', 'md', 'markdown', 'txt'] }] });
   if (!f) return;

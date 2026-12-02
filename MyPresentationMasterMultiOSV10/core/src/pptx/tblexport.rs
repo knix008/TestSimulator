@@ -7,7 +7,7 @@
 //!   borders `lnL lnR lnT lnB lnTlToBr lnBlToTr` (width, dash, colour; width 0 = no line),
 //!   `cell3D` bevels, fills; Showcase extras (header/footer counts, alternating colour, conditional
 //!   highlighting) come baked by the page as `_tblBake` (explicit fills / text colours)
-//! * `worksheet` → `p:oleObj progId="Excel.Sheet.12"` + `ppt/embeddings/*.xlsx` (formulas with cached
+//! * `worksheet` → `p:oleObj` with the spreadsheet progId + `ppt/embeddings/*.xlsx` (formulas with cached
 //!   values) + the picture the page made (`_sheetPng`)
 //! A child module of `export` (it uses the exporter's private helpers).
 

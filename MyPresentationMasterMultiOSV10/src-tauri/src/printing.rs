@@ -1,8 +1,8 @@
 //! Printing straight to a chosen printer, without the system's print dialog (as MyImageViewer).
 //!
-//! Windows: WebView2 prints the print dialog's own window (`dialog-print-overlay`) — its print
+//! Windows: the Windows webview prints the print dialog's own window (`dialog-print-overlay`) — its print
 //! view is the slides / handouts / notes pages the dialog lays out — silently to a printer by
-//! name, or writes the same pages to a PDF file (also File › Export › PDF). Printers that ask for a file name (Microsoft Print
+//! name, or writes the same pages to a PDF file (also File › Export › PDF). Printers that ask for a file name ("Print
 //! to PDF, the XPS writer) get the PDF route: the page asks where to save first. Other systems
 //! have no printer list here, and the page falls back to the system print dialog.
 use serde::{Deserialize, Serialize};
@@ -88,7 +88,7 @@ pub fn is_file_port(port: &str) -> bool {
 
 const MM_PER_INCH: f64 = 25.4;
 
-/// Inches for WebView2, and the number of copies inside what a printer accepts.
+/// Inches for the Windows webview, and the number of copies inside what a printer accepts.
 pub fn job_values(job: &PrintJob) -> (f64, f64, i32) {
     (job.width_mm.max(10.0) / MM_PER_INCH, job.height_mm.max(10.0) / MM_PER_INCH, job.copies.clamp(1, 999))
 }
@@ -283,7 +283,7 @@ pub async fn print_direct(app: AppHandle, label: String, job: PrintJob) -> Resul
     platform::print(&window, job).await
 }
 
-/// Writes the same page to a PDF file (file printers such as Microsoft Print to PDF, and tests).
+/// Writes the same page to a PDF file (file printers such as the system's Print to PDF, and tests).
 #[tauri::command]
 pub async fn print_pdf(app: AppHandle, label: String, job: PrintJob, path: String) -> Result<(), String> {
     let window = print_window(&app, &label)?;
@@ -308,8 +308,8 @@ mod tests {
     fn the_page_sends_camel_case_and_defaults() {
         let job: PrintJob = serde_json::from_str(r#"{"widthMm":210,"heightMm":297}"#).unwrap();
         assert_eq!((job.copies, job.printer.as_str(), job.gray), (1, "", false));
-        let named: PrintJob = serde_json::from_str(r#"{"printer":"Office","copies":3,"widthMm":102,"heightMm":152,"gray":true}"#).unwrap();
-        assert_eq!((named.printer.as_str(), named.copies, named.gray), ("Office", 3, true));
+        let named: PrintJob = serde_json::from_str(r#"{"printer":"Front Desk","copies":3,"widthMm":102,"heightMm":152,"gray":true}"#).unwrap();
+        assert_eq!((named.printer.as_str(), named.copies, named.gray), ("Front Desk", 3, true));
     }
 
     #[test]

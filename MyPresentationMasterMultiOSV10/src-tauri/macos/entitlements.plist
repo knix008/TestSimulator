@@ -4,7 +4,7 @@
      device.camera / device.audio-input: the hardened runtime blocks the camera and microphone
      without them, even when the user allows access. network.client / network.server only take
      effect inside the App Sandbox (not used: the app opens and saves files anywhere); they are
-     listed so a sandboxed build keeps the AI proxy, the DB library and Keynote Live working. -->
+     listed so a sandboxed build keeps the AI proxy, the DB library and Present Live working. -->
 <plist version="1.0">
 <dict>
   <key>com.apple.security.device.camera</key>

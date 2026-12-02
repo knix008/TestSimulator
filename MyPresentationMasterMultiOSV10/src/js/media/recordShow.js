@@ -1,8 +1,8 @@
-// Record Slide Show (PowerPoint "Record" / Keynote "Record Slideshow"): the slides run in a
+// Record Slide Show: the slides run in a
 // recording window; per slide it records the narration (microphone), an optional camera
-// (cameo) video, ink / highlighter / laser with time stamps and the build-click timings.
+// (camera) video, ink / highlighter / laser with time stamps and the build-click timings.
 // Pause / resume, retake the current slide, clear the current / all recordings. Saved as
-// slide.recording = { media, video, duration, steps, ink, cameo } (Architecture.md).
+// slide.recording = { media, video, duration, steps, ink, camVideo } (Architecture.md).
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';
 import { escapeHtml } from '../core/util.js';
@@ -24,7 +24,7 @@ const STYLE = `
 .rs-stage{position:relative;background:#000;border-radius:6px;overflow:hidden}
 .rs-host{position:absolute;inset:0}
 .rs-ink{position:absolute;inset:0;width:100%;height:100%;z-index:20}
-.rs-cameo{position:absolute;z-index:21;object-fit:cover;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:move;transform:scaleX(-1);background:#111}
+.rs-camvideo{position:absolute;z-index:21;object-fit:cover;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:move;transform:scaleX(-1);background:#111}
 .rs-side{display:flex;flex-direction:column;gap:8px;min-width:0}
 .rs-time{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:12px}
 .rs-time b{font:600 20px/1.1 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
@@ -63,15 +63,15 @@ export async function recordShow({ from = 0 } = {}) {
   const SW = Math.round(H * doc.size.w / doc.size.h);
   const st = {
     state: 'idle', mic: null, cam: null, micOn: true, camOn: false, tool: null, color: '#ff3b30',
-    seg: null, results: new Map(), cameo: { x: 0.76, y: 0.72, w: 0.2, shape: 'ellipse' }, totalActive: 0, ac: null, an: null,
+    seg: null, results: new Map(), camera: { x: 0.76, y: 0.72, w: 0.2, shape: 'ellipse' }, totalActive: 0, ac: null, an: null,
   };
   if (typeof window !== 'undefined') window.__msmRecordShow = st;   // tests / diagnostics
   // ── UI ──
   const host = h('div', { class: 'rs-host' });
   const ink = h('canvas', { class: 'rs-ink', width: doc.size.w, height: doc.size.h });
-  const cameo = h('video', { class: 'rs-cameo', autoplay: true, playsinline: true, style: 'display:none' });
-  cameo.muted = true;
-  const stage = h('div', { class: 'rs-stage', style: `width:${SW}px;height:${H}px` }, host, ink, cameo);
+  const camVideo = h('video', { class: 'rs-camvideo', autoplay: true, playsinline: true, style: 'display:none' });
+  camVideo.muted = true;
+  const stage = h('div', { class: 'rs-stage', style: `width:${SW}px;height:${H}px` }, host, ink, camVideo);
   const stateLbl = h('span', { class: 'rs-state', text: t('md.rs.ready') });
   const slideT = h('b', { text: '0:00.0' }), totalT = h('b', { text: '0:00.0' });
   const slideNo = h('span', { text: '' });
@@ -131,27 +131,27 @@ export async function recordShow({ from = 0 } = {}) {
     } catch { st.mic = null; toast(t('md.micDenied'), { kind: 'error' }); }
   }
   async function openCam() {
-    if (!st.camOn) { st.cam?.getTracks().forEach((x) => x.stop()); st.camRaw?.getTracks().forEach((x) => x.stop()); camFx?.destroy(); camFx?.controls.remove(); camFx = null; st.cam = null; st.camRaw = null; cameo.style.display = 'none'; return; }
+    if (!st.camOn) { st.cam?.getTracks().forEach((x) => x.stop()); st.camRaw?.getTracks().forEach((x) => x.stop()); camFx?.destroy(); camFx?.controls.remove(); camFx = null; st.cam = null; st.camRaw = null; camVideo.style.display = 'none'; return; }
     try {
       st.cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } } });
       st.camRaw = st.cam; camFx = createCameraFx(st.camRaw); st.cam = camFx.stream; dfBar.appendChild(camFx.controls);   // package designfile: background blur / replace
-      cameo.srcObject = st.cam; cameo.play().catch(() => {});
-      placeCameo();
-      cameo.style.display = '';
+      camVideo.srcObject = st.cam; camVideo.play().catch(() => {});
+      placeCamVideo();
+      camVideo.style.display = '';
       warmUp(st.cam);
     } catch { st.camOn = false; camChk.querySelector('input').checked = false; toast(t('md.cameraDenied'), { kind: 'error' }); }
   }
-  function placeCameo() {
-    const w = st.cameo.w * SW;
-    Object.assign(cameo.style, { left: `${st.cameo.x * SW}px`, top: `${st.cameo.y * H}px`, width: `${w}px`, height: `${w * 0.75}px` });
+  function placeCamVideo() {
+    const w = st.camera.w * SW;
+    Object.assign(camVideo.style, { left: `${st.camera.x * SW}px`, top: `${st.camera.y * H}px`, width: `${w}px`, height: `${w * 0.75}px` });
   }
-  cameo.addEventListener('pointerdown', (ev) => {
+  camVideo.addEventListener('pointerdown', (ev) => {
     ev.preventDefault(); ev.stopPropagation();
-    const p0 = { x: ev.clientX, y: ev.clientY, cx: st.cameo.x, cy: st.cameo.y };
-    cameo.setPointerCapture(ev.pointerId);
-    const mv = (m) => { st.cameo.x = Math.min(1 - st.cameo.w, Math.max(0, p0.cx + (m.clientX - p0.x) / SW)); st.cameo.y = Math.min(1 - st.cameo.w * 0.75 * SW / H, Math.max(0, p0.cy + (m.clientY - p0.y) / H)); placeCameo(); };
-    const up = () => { cameo.removeEventListener('pointermove', mv); cameo.removeEventListener('pointerup', up); };
-    cameo.addEventListener('pointermove', mv); cameo.addEventListener('pointerup', up);
+    const p0 = { x: ev.clientX, y: ev.clientY, cx: st.camera.x, cy: st.camera.y };
+    camVideo.setPointerCapture(ev.pointerId);
+    const mv = (m) => { st.camera.x = Math.min(1 - st.camera.w, Math.max(0, p0.cx + (m.clientX - p0.x) / SW)); st.camera.y = Math.min(1 - st.camera.w * 0.75 * SW / H, Math.max(0, p0.cy + (m.clientY - p0.y) / H)); placeCamVideo(); };
+    const up = () => { camVideo.removeEventListener('pointermove', mv); camVideo.removeEventListener('pointerup', up); };
+    camVideo.addEventListener('pointermove', mv); camVideo.addEventListener('pointerup', up);
   });
 
   // ── segments: one per slide visit while recording ──
@@ -188,7 +188,7 @@ export async function recordShow({ from = 0 } = {}) {
     st.results.set(seg.slideId, {
       audio: seg.aChunks.length ? new Blob(seg.aChunks, { type: base(seg.audio?.mimeType || audioMime()) || 'audio/webm' }) : null,
       video: seg.vChunks.length ? new Blob(seg.vChunks, { type: base(seg.video?.mimeType || videoMime()) || 'video/webm' }) : null,
-      duration: Math.round(seg.active * 100) / 100, steps: seg.steps, ink: seg.ink, cameo: seg.video ? { ...st.cameo } : null,
+      duration: Math.round(seg.active * 100) / 100, steps: seg.steps, ink: seg.ink, camera: seg.video ? { ...st.camera } : null,
     });
   }
   function pauseSegment() {
@@ -359,9 +359,9 @@ export async function recordShow({ from = 0 } = {}) {
     const made = [];
     for (const [slideId, r] of entries) {
       if (!r) continue;
-      const rec = { duration: r.duration, steps: r.steps, ink: r.ink.map(({ erased, ...x }) => x), cameo: r.cameo || undefined };
+      const rec = { duration: r.duration, steps: r.steps, ink: r.ink.map(({ erased, ...x }) => x), camera: r.camera || undefined };
       if (r.audio?.size) rec.media = store.addMedia(new Uint8Array(await r.audio.arrayBuffer()), r.audio.type || 'audio/webm', `narration-${slideId}.webm`);
-      if (r.video?.size) rec.video = store.addMedia(new Uint8Array(await r.video.arrayBuffer()), r.video.type || 'video/webm', `cameo-${slideId}.webm`);
+      if (r.video?.size) rec.video = store.addMedia(new Uint8Array(await r.video.arrayBuffer()), r.video.type || 'video/webm', `camera-${slideId}.webm`);
       made.push([slideId, normalizeRecording(rec)]);
     }
     if (!made.length) return 0;

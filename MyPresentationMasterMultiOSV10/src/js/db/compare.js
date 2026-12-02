@@ -1,4 +1,4 @@
-// Review › Compare (PowerPoint "Compare" / "Revisions" pane): open a revised .myspeech / .pptx (or
+// Review › Compare (with a Revisions pane): open a revised .myspeech / .pptx (or
 // a saved version), list every difference, accept or reject each one (or all), end the review.
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';

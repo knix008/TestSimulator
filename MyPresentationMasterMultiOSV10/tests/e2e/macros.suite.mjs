@@ -1,9 +1,9 @@
-// E2E for the 'macros' package (PowerPoint Developer tab): the Developer menu, the Macros dialog
-// (Create / Run / Delete), the macro editor (typing VBA and JavaScript, Run, MsgBox answered with the
+// E2E for the 'macros' package (Developer menu): the Developer menu, the Macros dialog
+// (Create / Run / Delete), the macro editor (typing BASIC and JavaScript, Run, MsgBox answered with the
 // mouse, breakpoints from the gutter, Step Into, Locals, Immediate window, compile errors with line),
 // Record Macro (real edits → code → replay), the security message bar for a .pptm with macros
 // (Enable Content), Macro Security levels and the time limit, Action Settings › Run macro in the
-// slide show, and PowerPoint's "VB project" prompt when saving a deck with macros as .pptx.
+// slide show, and the macro-project prompt when saving a deck with macros as .pptx.
 // The macros run in the sandbox Web Worker of the real page. Real mouse clicks over CDP.
 import { launch, page, sleep } from './cdp.mjs';
 
@@ -87,7 +87,7 @@ export async function run(url, runTest) {
       noErrors();
     });
 
-    await test('macros', '[F:MAC-002] [F:MAC-003] Macros › Create opens the editor; a typed VBA macro runs, its MsgBox is answered with the mouse and the slide changes', async () => {
+    await test('macros', '[F:MAC-002] [F:MAC-003] Macros › Create opens the editor; a typed BASIC macro runs, its MsgBox is answered with the mouse and the slide changes', async () => {
       await pickMenu('developer', 'Macros…');
       await p.waitFor(`!!document.querySelector('#mac-macros-overlay.visible')`, 6000);
       await clickSel('#mac-macros-overlay .mac-name', 100);
@@ -95,15 +95,15 @@ export async function run(url, runTest) {
       await macBtn('#mac-macros-overlay', 'create');
       await p.waitFor(`!!document.querySelector('#mac-editor-overlay.visible .mac-ta')`, 6000);
       ok(await E(`/Sub SetTitle\\(\\)/.test(document.querySelector('#mac-editor-overlay .mac-ta').value)`), 'the new Sub is in the module');
-      await typeCode('Option Explicit\n\nSub SetTitle()\nDim n As Integer\nn = ActivePresentation.Slides.Count\nActivePresentation.Slides(1).Shapes.Title.TextFrame.TextRange.Text = "Set by VBA " & n\nIf MsgBox("Add a slide?", vbYesNo + vbQuestion, "Macro") = vbYes Then ActivePresentation.Slides.Add 2, ppLayoutText\nDebug.Print "slides:"; ActivePresentation.Slides.Count\nEnd Sub\n');
+      await typeCode('Option Explicit\n\nSub SetTitle()\nDim n As Integer\nn = ActivePresentation.Slides.Count\nActivePresentation.Slides(1).Shapes.Title.TextFrame.TextRange.Text = "Set by BASIC " & n\nIf MsgBox("Add a slide?", vbYesNo + vbQuestion, "Macro") = vbYes Then ActivePresentation.Slides.Add 2, ppLayoutText\nDebug.Print "slides:"; ActivePresentation.Slides.Count\nEnd Sub\n');
       ok(await E(`document.querySelector('#mac-editor-overlay .mac-pre .tk-k')?.textContent === 'Option'`), 'syntax colours');
-      ok(await E(`/Set by VBA/.test(__msm.store.doc.macros.modules[0].source)`), 'the source is saved into the document');
+      ok(await E(`/Set by BASIC/.test(__msm.store.doc.macros.modules[0].source)`), 'the source is saved into the document');
       await E(`(() => { const ta = document.querySelector('#mac-editor-overlay .mac-ta'); ta.focus(); ta.setSelectionRange(60, 60); return 1; })()`);
       await macBtn('#mac-editor-overlay', 'run');
       await p.waitFor(`!!document.querySelector('#mac-msgbox-overlay.visible')`, 8000);
       ok(/Add a slide\?/.test(await E(`document.querySelector('#mac-msgbox-overlay .mac-msg').textContent`)), 'MsgBox prompt');
       ok(await E(`document.querySelector('#mac-msgbox-overlay .dlg-title-text').textContent`) === 'Macro', 'MsgBox title');
-      ok(await title() === 'Set by VBA 1', `the change shows while the MsgBox waits: ${await title()}`);
+      ok(await title() === 'Set by BASIC 1', `the change shows while the MsgBox waits: ${await title()}`);
       await dlgBtn('mac-msgbox', 'Yes');
       await p.waitFor(`/Finished/.test([...document.querySelectorAll('#mac-editor-overlay .mac-out-line')].map((l) => l.textContent).join(' '))`, 8000);
       ok(await E('__msm.store.doc.slides.length') === 2, 'slide added');
@@ -111,7 +111,7 @@ export async function run(url, runTest) {
       // one undo step for the whole run
       await closeDialogs();
       await E('__msm.store.undo(); 1');
-      ok(await E('__msm.store.doc.slides.length') === 1 && await title() !== 'Set by VBA 1', 'one undo step');
+      ok(await E('__msm.store.doc.slides.length') === 1 && await title() !== 'Set by BASIC 1', 'one undo step');
       await E('__msm.store.redo(); 1');
       noErrors();
     });
@@ -222,7 +222,7 @@ export async function run(url, runTest) {
       noErrors();
     });
 
-    await test('macros', '[F:MAC-010] [F:MAC-011] Record Macro: edits made while recording become a VBA macro that replays them', async () => {
+    await test('macros', '[F:MAC-010] [F:MAC-011] Record Macro: edits made while recording become a BASIC macro that replays them', async () => {
       await pickMenu('developer', 'Record Macro…');
       await p.waitFor(`!!document.querySelector('#mac-record-overlay.visible')`, 6000);
       await E(`(() => { const i = document.querySelector('#mac-record-overlay .mac-rec-name'); i.value = 'RecBox'; return 1; })()`);
@@ -259,7 +259,7 @@ ${src}`);
       ok(opened, 'opened');
       await p.waitFor(`!!document.querySelector('#macro-bar')`, 6000);
       ok(/SECURITY WARNING/.test(await E(`document.querySelector('#macro-bar').textContent`)), 'bar text');
-      ok(await E(`__msm.store.doc.macros.modules[0].source.includes('Hello from pptm')`), 'the VBA module came out of vbaProject.bin');
+      ok(await E(`__msm.store.doc.macros.modules[0].source.includes('Hello from pptm')`), 'the BASIC module came out of vbaProject.bin');
       ok(await E(`!!__msm.store.media.get(__msm.store.doc.macros.vbaProject)`), 'vbaProject.bin kept as a binary part');
       const blocked = await E(`import('./js/macros/macroHost.js').then((h) => h.run('Hello')).then((r) => r.error?.kind || 'ran')`);
       ok(blocked === 'security', `blocked: ${blocked}`);

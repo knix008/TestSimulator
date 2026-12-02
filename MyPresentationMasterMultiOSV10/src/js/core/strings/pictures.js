@@ -13,7 +13,7 @@ export default {
   'pic.border': ['그림 테두리', 'Picture Border'],
   'pic.effects': ['그림 효과', 'Picture Effects'],
   'pic.removeBg': ['배경 제거', 'Remove Background'],
-  'pic.instantAlpha': ['인스턴트 알파', 'Instant Alpha'],
+  'pic.instantAlpha': ['색 지우개', 'Color Eraser'],
   'pic.setTransparent': ['투명한 색 설정', 'Set Transparent Color'],
   'pic.cropShape': ['도형에 맞춰 자르기', 'Crop to Shape'],
   'pic.cropAspect': ['가로 세로 비율', 'Aspect Ratio'],

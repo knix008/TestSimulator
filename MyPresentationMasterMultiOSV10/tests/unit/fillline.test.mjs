@@ -25,7 +25,7 @@ export const tests = [
       const c = 'theme:accent1;lumMod=0.75';
       assert(parseColor(c).base === 'theme:accent1' && parseColor(c).mods[0][1] === 0.75, 'parse');
       assert(formatColor('theme:accent1', [['lumMod', 1], ['lumOff', 0], ['alpha', 0.5]]) === 'theme:accent1;alpha=0.5', 'identity transforms dropped');
-      // PowerPoint: Accent 1 #4472C4, Darker 25 % = #2F5597; Lighter 80 % = #DAE3F3
+      // standard theme: Accent 1 #4472C4, Darker 25 % = #2F5597; Lighter 80 % = #DAE3F3
       assert(resolveColor(c, theme) === '#2f5597', `darker 25%: ${resolveColor(c, theme)}`);
       assert(resolveColor('theme:accent1;lumMod=0.2;lumOff=0.8', theme) === '#dae3f3', `lighter 80%: ${resolveColor('theme:accent1;lumMod=0.2;lumOff=0.8', theme)}`);
       assert(resolveColor('theme:accent1;alpha=0.5', theme) === '#4472c480', 'alpha → #RRGGBBAA');

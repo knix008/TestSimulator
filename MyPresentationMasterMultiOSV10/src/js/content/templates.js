@@ -154,7 +154,7 @@ export const TEMPLATES = [
   },
   {
     id: 'tpl-quiz', cat: 'education', ko: '퀴즈', en: 'Quiz', size: '16:9', theme: 'kids',
-    descKo: '4지선다 문제와 정답 공개 (모핑 전환)', descEn: 'Multiple-choice questions with a morph answer reveal',
+    descKo: '4지선다 문제와 정답 공개 (변형 전환)', descEn: 'Multiple-choice questions with a transform answer reveal',
     build(lang) {
       const t = tr(lang), d = deck(lang, t('퀴즈', 'Quiz'), 'kids', { cover: 'center', animate: true });
       d.cover({ kicker: t('퀴즈 시간', 'Quiz time'), title: t('퀴즈 제목', 'Quiz Title'), subtitle: t('문제 수 · 제한 시간', 'Questions · Time limit'), icon: 'question' });

@@ -5,7 +5,7 @@
 // Add-ins manager; Live Poll insert, the web voting page (vote.html?bc=1) answering over the
 // BroadcastChannel, live results in the show, reveal by clicking the poll, CSV, clear; QR code,
 // timer running in the show, progress bar on every slide, agenda + update, lorem ipsum; Task Pane
-// audit of the add-in sections; add-in pictures for PowerPoint and the round trip. MSM_NET=1 adds
+// audit of the add-in sections; add-in pictures for the PPTX file and the round trip. MSM_NET=1 adds
 // one smoke test against the real services.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -544,7 +544,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('export', '[F:ONL-021] PowerPoint: every add-in gets a fallback picture, and the .pptx round trip brings the poll / QR / timer back with their fields', async () => {
+    await test('export', '[F:ONL-021] PPTX: every add-in gets a fallback picture, and the .pptx round trip brings the poll / QR / timer back with their fields', async () => {
       const r = await E(`(async () => {
         const F = await import('/js/io/formats.js');
         const copy = await F.forExport(__msm.store.doc);

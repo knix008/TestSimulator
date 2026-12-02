@@ -67,7 +67,7 @@ export function downloadWithProgress(id) {
 }
 
 /**
- * Make sure the chosen engine can speak: Supertonic without its model downloads it now
+ * Make sure the chosen engine can speak: the neural voice without its model downloads it now
  * (Settings › Read Aloud › download automatically) or asks. → 'neural' | 'system' | 'stub' | 'none'.
  */
 export async function ensureVoice({ interactive = true } = {}) {
@@ -306,7 +306,7 @@ export async function exportNarratedMovie(preset = null) {
   const media = new Map();
   for (const sl of doc.slides) {
     const r = made.get(sl.id);
-    if (r) { const id = `tts-${sl.id}`; media.set(id, { mime: 'audio/wav', data: r.wav }); sl.recording = { media: id, video: null, duration: r.duration, steps: r.steps, ink: [], cameo: { x: 0.76, y: 0.72, w: 0.2, shape: 'ellipse' } }; }
+    if (r) { const id = `tts-${sl.id}`; media.set(id, { mime: 'audio/wav', data: r.wav }); sl.recording = { media: id, video: null, duration: r.duration, steps: r.steps, ink: [], camera: { x: 0.76, y: 0.72, w: 0.2, shape: 'ellipse' } }; }
     else if (sl.recording) sl.recording = null;
     if (!r && sl.transition?.advance?.after == null) sl.transition = { ...sl.transition, advance: { ...(sl.transition?.advance || {}), after: st.seconds } };
   }

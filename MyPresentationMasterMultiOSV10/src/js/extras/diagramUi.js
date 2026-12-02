@@ -1,6 +1,6 @@
-// Package extras — SmartArt commands: Convert to SmartArt (gallery of layouts drawn from the
-// selected bullets, live preview of the slide), Change Layout of a SmartArt graphic, Convert to
-// Text, Convert to Shapes; the SmartArt section of the Format pane.
+// Package extras — diagram graphic commands: Convert to Diagram Graphic (gallery of layouts drawn from the
+// selected bullets, live preview of the slide), Change Layout of a diagram graphic, Convert to
+// Text, Convert to Shapes; the diagram section of the Format pane.
 import { store } from '../core/store.js';
 import { t, L } from '../core/i18n.js';
 import { findElement } from '../core/model.js';
@@ -10,7 +10,7 @@ import { h, section, ibtn } from '../editor/controls.js';
 import { canvas } from '../editor/canvas.js';
 import { SA_LAYOUTS, saLayout, buildDiagram, nodesFromText, isDiagram, diagramNodes, diagramToTextElement, diagramToShapes } from './diagram.js';
 
-/** The element the commands work on: a SmartArt group, or a text-bearing object. */
+/** The element the commands work on: a diagram group, or a text-bearing object. */
 export function diagramSource() {
   if (!store.doc || !store.slide) return null;
   const id = canvas.editing?.id || store.selection[0];
@@ -49,7 +49,7 @@ function replaceElement(src, make, label) {
   return made;
 }
 
-/** Convert the selected text (or re-lay out the selected SmartArt) with a gallery layout. */
+/** Convert the selected text (or re-lay out the selected diagram) with a gallery layout. */
 export function convertToDiagram(layoutId, srcEl = null) {
   const src = srcEl || diagramSource();
   if (!src) { toast(t('xsa.selectText'), { kind: 'warn' }); return null; }
@@ -93,7 +93,7 @@ function miniSlide(group, w) {
   return box;
 }
 
-/** Convert to SmartArt / Change Layout gallery with a live preview of the slide. */
+/** Convert to Diagram Graphic / Change Layout gallery with a live preview of the slide. */
 export function diagramGallery() {
   const src = diagramSource();
   if (!src || (!isDiagram(src) && !nodesFromText(src.text || null).length)) { toast(t('xsa.selectText'), { kind: 'warn' }); return null; }
@@ -143,7 +143,7 @@ export function diagramGallery() {
   return ctx;
 }
 
-/** Format pane: the SmartArt section of a selected SmartArt graphic. */
+/** Format pane: the diagram section of a selected diagram graphic. */
 export function diagramSection(e) {
   if (!isDiagram(e)) return null;
   const lay = saLayout(e.diagram?.variant || e.diagram?.kind || 'list');

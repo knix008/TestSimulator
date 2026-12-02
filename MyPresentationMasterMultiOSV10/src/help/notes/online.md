@@ -71,23 +71,23 @@ other windows of the same browser (**Voting Page**); phones need the desktop app
 **한국어** — **삽입 › 추가 기능 › 추가 기능 관리…**에 내장 추가 기능 일곱 가지(온라인 그림·스톡 미디어, 실시간
 설문·퀴즈, QR 코드 생성기, 타이머·카운트다운, 진행 표시줄, 목차 생성기, 견본 텍스트)가 카드로 나옵니다. **사용**을
 끄면 그 추가 기능은 메뉴에서 사라지고 명령을 쓸 수 없게 되며, **열기**로 바로 실행합니다. 키나 계정이 필요 없습니다
-(PowerPoint의 Pexels 이미지 추가 기능 대신 Openverse를 씁니다).
+(공개 이미지 검색 서비스 Openverse를 씁니다).
 
 **English** — **Insert › Add-ins › Manage Add-ins…** lists the seven built-in add-ins as cards (Online Pictures &
 Stock Media, Live Polls & Quizzes, QR Code Generator, Timer / Countdown, Progress Bar, Agenda Generator, Lorem
 Ipsum). Turning **Enabled** off removes an add-in from the menus and disables its commands; **Open** runs it. No
-keys or accounts are needed (Openverse stands in for PowerPoint's Pexels add-in).
+keys or accounts are needed (pictures come from the open Openverse search).
 
 ## QR 코드 / QR Code
 
 **한국어** — **삽입 › 추가 기능 › QR 코드…**: 주소나 텍스트, 캡션, 오류 정정(낮음·중간·높음·최고), 모양(사각형·
 점·둥근 사각형)을 정하면 미리 보기가 바뀌고 **삽입**하면 QR 코드 개체가 됩니다. 서식 창에서 텍스트, 캡션, 코드 색,
-배경색, 여백을 바꿉니다. 그림처럼 인쇄·내보내기 되며 PowerPoint에는 그림으로 저장됩니다.
+배경색, 여백을 바꿉니다. 그림처럼 인쇄·내보내기 되며 PPTX 파일에는 그림으로 저장됩니다.
 
 **English** — **Insert › Add-ins › QR Code…**: enter the address or text, a caption, the error correction (low,
 medium, quartile, high) and the module style (square, dots, rounded); the preview follows and **Insert** adds a
 QR code object. The Format pane changes the text, caption, code colour, background and quiet zone. It prints and
-exports like a picture and is saved to PowerPoint as a picture.
+exports like a picture and is saved to PPTX files as a picture.
 
 ## 타이머·카운트다운 / Timer and Countdown
 

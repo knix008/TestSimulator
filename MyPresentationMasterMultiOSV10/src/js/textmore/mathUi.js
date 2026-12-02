@@ -133,7 +133,7 @@ export function initMath() {
     ed.el.addEventListener('dblclick', (e) => { const sp = e.target.closest?.('.tp-math'); if (sp) { e.preventDefault(); e.stopPropagation(); editInlineEquation(sp); } });
     ed.el.addEventListener('click', (e) => { ed.el.querySelectorAll('.tm-picked').forEach((x) => x.classList.remove('tm-picked')); const sp = e.target.closest?.('.tp-math'); if (sp) sp.classList.add('tm-picked'); });
     ed.el.addEventListener('keydown', (e) => {
-      // Alt+= : a new inline equation (PowerPoint's shortcut)
+      // Alt+= : a new inline equation (the usual shortcut)
       if (e.altKey && !e.ctrlKey && (e.key === '=' || e.code === 'Equal')) { e.preventDefault(); insertInlineEquation(); }
     });
   });

@@ -1,4 +1,4 @@
-// 3D animations (PowerPoint 3D model effects): Arrive, Turntable, Swing, Jump & Turn, Leave.
+// 3D animations (3D model effects): Arrive, Turntable, Swing, Jump & Turn, Leave.
 // For 'model3d' elements the model itself turns: the keyframes animate registered custom
 // properties (--m3d-yaw / -pitch / -lift / -scale) that media/live.js feeds into the WebGL
 // view every frame. Other elements get a CSS 3D (perspective) version of the same motion.

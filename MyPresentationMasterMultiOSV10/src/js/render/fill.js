@@ -1,7 +1,7 @@
 // Fill / line → CSS and SVG.
 import { resolveColor } from '../core/model.js';
 import { escapeHtml } from '../core/util.js';
-import { dynamicCss } from './dynamicBg.js';   // show package: Keynote dynamic backgrounds
+import { dynamicCss } from './dynamicBg.js';   // show package: dynamic backgrounds
 import { themeOf, backgroundOf } from '../core/masters.js';   // package master
 import { fillCssExt, fillPaint } from './paint.js';   // package fillline: pattern / texture / picture options / rect & path gradients
 

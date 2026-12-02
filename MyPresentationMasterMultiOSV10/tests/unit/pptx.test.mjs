@@ -1,6 +1,6 @@
 // Unit tests for package pptx: the wasm core's open / exportAs / detect ops (coreWasm.js) —
 // .pptx / .ppsx / .potx / password-protected .pptx / .odp, embedded chart workbooks, comments,
-// custom shows, SmartArt groups — and the DOM-free parts of io/formats.js.
+// custom shows, diagram graphic groups — and the DOM-free parts of io/formats.js.
 import { loadCore } from '../../src/js/io/coreWasm.js';
 import { encodeBundle, decodeBundle } from '../../src/js/io/bundle.js';
 
@@ -23,7 +23,7 @@ function doc() {
         elements: [
           { ...base('e1', 'text', 100, 100, 1000, 120), placeholder: 'title', fill: { type: 'none' }, text: body(para('Package 안녕')) },
           { ...base('e2', 'image', 600, 300, 100, 100), media: 'm1', crop: { l: 0, t: 0, r: 0, b: 0 }, filters: {}, radius: 0, line: null, mask: null },
-          { ...base('g1', 'group', 100, 300, 400, 100), name: 'SmartArt process', children: [
+          { ...base('g1', 'group', 100, 300, 400, 100), name: 'Diagram process', children: [
             { ...base('g1a', 'shape', 100, 300, 180, 100), shape: 'roundRect', adj: null, fill: { type: 'solid', color: 'theme:accent1' }, line: null, text: body(para('A')) },
             { ...base('g1b', 'shape', 320, 300, 180, 100), shape: 'roundRect', adj: null, fill: { type: 'solid', color: 'theme:accent2' }, line: null, text: body(para('B')) }] },
         ],
@@ -66,7 +66,7 @@ export const tests = [
       const core = await loadCore();
       const bytes = core.exportAs(bundle(), { format: 'pptx' });
       const text = new TextDecoder('latin1').decode(bytes);
-      assert((text.match(/ppt\/embeddings\/Microsoft_Excel_Worksheet\d\.xlsx/g) || []).length >= 8, 'embedded workbooks');
+      assert((text.match(/ppt\/embeddings\/Worksheet\d\.xlsx/g) || []).length >= 8, 'embedded workbooks');
       const d = openDoc(core, bytes);
       const charts = d.slides[1].elements.filter((e) => e.type === 'chart');
       assert(charts.map((c) => c.chart.kind).join() === KINDS.join(), `kinds ${charts.map((c) => c.chart.kind)}`);

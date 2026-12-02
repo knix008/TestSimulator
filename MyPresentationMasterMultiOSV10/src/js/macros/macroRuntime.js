@@ -1,4 +1,4 @@
-// package macros: runs one macro (JavaScript or VBA) against a document copy (DOM-free).
+// package macros: runs one macro (JavaScript or BASIC) against a document copy (DOM-free).
 // The macro worker (macroWorker.js) calls it with a host that relays to the editor; tests call it
 // directly. Breakpoints / stepping: `debug` = { breakpoints: Set('Module:line'), mode, pause(info) → action }.
 import { BasicVM, EndSignal, StopSignal, describe } from './basicInterp.js';
@@ -146,7 +146,7 @@ export async function runMacro({ doc, modules = [], entry, immediate = null, arg
     } catch (e) {
       if (e instanceof EndSignal) return { doc: cur, value: undefined, stopped: true };
       if (e instanceof StopSignal) {
-        // Stop / Debug.Assert: pause there when debugging, else report like VBA's break
+        // Stop / Debug.Assert: pause there when debugging, else report it as a break
         if (dbg) { await dbg.pause({ module: vm.curModule, line: e.line, locals: [], reason: 'stop' }); return { doc: cur, value: undefined }; }
         throw new MacroError('Execution interrupted (Stop statement)', { module: vm.curModule, line: e.line, kind: 'stop' });
       }

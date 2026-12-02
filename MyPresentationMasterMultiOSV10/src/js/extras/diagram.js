@@ -1,15 +1,15 @@
-// Package extras — SmartArt from bulleted text and back (DOM-free, testable in Node):
+// Package extras — diagram graphics from bulleted text and back (DOM-free, testable in Node):
 //   nodesFromText(textBody)            → [{ text, level }] (nested bullet levels, normalised)
-//   buildDiagram(layout, nodes, box)  → a SmartArt group element (shapes + connectors)
-//   diagramNodes(group)               → the nodes of a SmartArt group (diagram.items/levels, else its texts)
+//   buildDiagram(layout, nodes, box)  → a diagram group element (shapes + connectors)
+//   diagramNodes(group)               → the nodes of a diagram group (diagram.items/levels, else its texts)
 //   diagramToTextElement(group)       → a bulleted text box (Convert to Text)
-//   diagramToShapes(group)            → the group's shapes, ungrouped and no longer SmartArt
+//   diagramToShapes(group)            → the group's shapes, ungrouped and no longer a diagram
 // Hierarchy layouts make every bullet level a tree level; the other layouts draw the top-level
-// bullets as shapes and put the deeper levels inside them as bullets (as PowerPoint does).
+// bullets as shapes and put the deeper levels inside them as bullets.
 import { makeElement, textBody, paragraph, walkElements } from '../core/model.js';
 import { boundsOf, deepClone, uid } from '../core/util.js';
 
-/** The Convert to SmartArt gallery. `kind` is the model / PPTX kind; `ooxml` the built-in layout. */
+/** The Convert to Diagram Graphic gallery. `kind` is the model / PPTX kind; `ooxml` the built-in layout. */
 export const SA_LAYOUTS = [
   { id: 'verticalBullet', kind: 'list', ooxml: 'vList2', ko: '세로 글머리 기호 목록', en: 'Vertical Bullet List' },
   { id: 'blockList', kind: 'list', ooxml: 'default', ko: '기본 블록 목록', en: 'Basic Block List' },
@@ -168,7 +168,7 @@ export function buildDiagram(layoutId, nodes, box) {
     case 'orgChart': case 'horizontalHierarchy': {
       const horiz = L.id === 'horizontalHierarchy';
       const roots = nodeTree(list);
-      // package limits: assistants (PowerPoint's `asst` nodes) sit one row below their parent, beside its
+      // package limits: assistants (OOXML `asst` nodes) sit one row below their parent, beside its
       // connector line; the parent's other children move one row further down
       const rowOf = new Map();
       const setRows = (t, r) => {
@@ -195,7 +195,7 @@ export function buildDiagram(layoutId, nodes, box) {
         const kids = slotKids(t);
         if (kids.length) { const cs = kids.map(place); const regs = kids.filter((x) => !x.assistant).map((x) => pos.get(x)); c = regs.length ? (regs[0] + regs.at(-1)) / 2 : (cs[0] + cs.at(-1)) / 2; } else { c = (k + 0.5) * slot; k++; }
         pos.set(t, c);
-        // childless assistants: alternately left / right of the parent's line (left first, as PowerPoint)
+        // childless assistants: alternately left / right of the parent's line (left first)
         let side = -1;
         for (const a of t.children.filter((x) => x.assistant && !x.children.length)) { pos.set(a, c + side * (boxB * 0.75 + 8)); side = -side; }
         return c;
@@ -274,13 +274,13 @@ export function buildDiagram(layoutId, nodes, box) {
   return makeElement('group', { ...bb, name: `Diagram ${L.kind}`, children, diagram: { kind: L.kind, variant: L.id, items, levels, layout: `urn:microsoft.com/office/officeart/2005/8/layout/${L.ooxml}` } });
 }
 
-/** Is this element a SmartArt graphic? */
+/** Is this element a diagram graphic? */
 export const isDiagram = (e) => e?.type === 'group' && (!!e.diagram || /^Diagram\b/.test(e.name || ''));
 
 const paraText = (p) => (p?.runs || []).map((r) => r.text).join('').replace(/\s+/g, ' ').trim();
 
 /**
- * The nodes of a SmartArt group as they are now (the shapes' edited texts): item shapes carry
+ * The nodes of a diagram group as they are now (the shapes' edited texts): item shapes carry
  * `saItem` (their item index), bullet boxes `saChildren` (the item they belong to). Older groups
  * (no tags) use diagram.items / levels, else the texts of their shapes.
  */
@@ -309,7 +309,7 @@ export function diagramNodes(g) {
   return out;
 }
 
-/** Keep diagram.items / levels in step with the edited shape texts (before a PowerPoint export). */
+/** Keep diagram.items / levels in step with the edited shape texts (before a PPTX export). */
 export function syncDiagramItems(g) {
   if (!g.diagram || !(g.children || []).some((c) => c.saItem != null)) return g;
   const nodes = diagramNodes(g);
@@ -325,7 +325,7 @@ export function diagramToTextElement(g) {
   return makeElement('text', { name: (g.name || '').replace(/^Diagram\s*/, '') || 'Text', x: g.x, y: g.y, w: g.w, h: g.h, rot: g.rot || 0, text: textBody(paras.length ? paras : [paragraph('')], { autofit: 'shrink', vAlign: 'top' }) });
 }
 
-/** Convert to Shapes: copies of the group's children (new ids), free of the SmartArt marker. */
+/** Convert to Shapes: copies of the group's children (new ids), free of the diagram marker. */
 export function diagramToShapes(g) {
   return (g.children || []).map((c) => {
     const k = deepClone(c);

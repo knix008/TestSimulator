@@ -158,7 +158,7 @@ export async function run(url, test) {
       await E(`window.__msmTtsExtraModels = [${JSON.stringify(tinyModel)}]; 1`);
       await E(`__msm.run('ttsSettings'); 1`);
       await p.waitFor('!!document.querySelector("#settings-overlay .tts-model[data-model=tiny-test] .tts-dl-btn")', 8000);
-      ok(await E('document.querySelectorAll("#settings-overlay .tts-model").length') === 3, 'Supertonic 3, Supertonic 2 and the test model are listed');
+      ok(await E('document.querySelectorAll("#settings-overlay .tts-model").length') === 3, 'voice model 3, voice model 2 and the test model are listed');
       ok(/Not installed/.test(await E('document.querySelector("#settings-overlay .tts-model[data-model=tiny-test] .tts-model-status").textContent')), 'not installed');
       await clickSel('#settings-overlay .tts-model[data-model=tiny-test] .tts-dl-btn');
       await p.waitFor('!!document.querySelector("#tts-download-overlay.visible")', 5000);
@@ -210,7 +210,7 @@ export async function run(url, test) {
       await setTts({ on: false, model: 'supertonic2-int8', autoDownload: false });
       await E(`__msm.run('ttsNarrate'); 1`);
       await p.waitFor('[...document.querySelectorAll(".dialog-overlay.visible .dialog-footer button")].some((b) => /Use System Voices/.test(b.textContent))', 5000);
-      ok(/Supertonic 2 INT8 voice model \(9\d\.\d MB\)/.test(await E('document.querySelector(".dialog-overlay.visible .dlg-msg").textContent')), 'names the model and its size');
+      ok(/Neural Voice 2 INT8 voice model \(9\d\.\d MB\)/.test(await E('document.querySelector(".dialog-overlay.visible .dlg-msg").textContent')), 'names the model and its size');
       const btn = await E(`(() => { const b = [...document.querySelectorAll('.dialog-overlay.visible .dialog-footer button')].find((x) => /Use System Voices/.test(x.textContent)); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
       await click(btn.x, btn.y, { wait: 400 });
       await p.waitFor('/system voices read instead/.test(document.getElementById("toast-host")?.textContent || "")', 4000);
@@ -400,7 +400,7 @@ export async function run(url, test) {
       ok(rec[1] && rec[1].steps.length === 2 && rec[1].steps[0] > 1, `build clicks timed by the speech ${JSON.stringify(rec[1])}`);
       ok(rec[2] === null, 'no recording for the slide without notes');
       ok(await E('__msm.store.doc.settings.useRecordings') === true, 'recordings are used');
-      // PowerPoint export: the WAV is embedded as a hidden audio shape that plays on entry, the slide advances after the speech
+      // PPTX export: the WAV is embedded as a hidden audio shape that plays on entry, the slide advances after the speech
       const px = await E(`(async () => {
         const D = await import('/js/io/document.js'); const P = await import('/js/io/platform.js'); const Z = await import('/js/io/zip.js');
         const bytes = await P.packBundle(D.docToBundle(__msm.store.doc, __msm.store.media), 'pptx');
@@ -445,7 +445,7 @@ export async function run(url, test) {
       await installCapture();
       // a real click starts the show (the user activation lets it go full screen)
       await E(`(() => { const b = document.createElement('button'); b.id = 'tts-go'; b.textContent = 'go'; b.style.cssText = 'position:fixed;left:10px;top:200px;z-index:99999;width:80px;height:40px'; b.onclick = () => { b.remove(); __msm.store.goto(__msm.store.doc.slides[0].id); __msm.run('playStart'); }; document.body.appendChild(b); return 1; })()`);
-      // headless Edge refuses real full screen ("not granted"): record which element asks for it. The page root is
+      // the headless browser refuses real full screen ("not granted"): record which element asks for it. The page root is
       // full screen (not the show host), so the menu, tooltips and dialogs keep their z-order above the show instead
       // of staying behind a top-layer host.
       await E(`window.__fsAsk = []; window.__fsOrig = Element.prototype.requestFullscreen; Element.prototype.requestFullscreen = function () { window.__fsAsk.push(this === document.documentElement ? 'root' : (this.id || this.tagName)); return Promise.resolve(); }; 1`);
@@ -498,7 +498,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('notes', '[F:TTS-004] Review › Read Aloud uses the TTS voice (Supertonic / stub) with the word highlight on the slide', async () => {
+    await test('notes', '[F:TTS-004] Review › Read Aloud uses the TTS voice (neural voice model / stub) with the word highlight on the slide', async () => {
       await installStub(0.1);
       await E(`(async () => { const M = await import('/js/core/model.js'); __msm.store.goto(__msm.store.doc.slides[0].id); __msm.store.change('t', (d) => { const t = d.slides[0].elements.find((e) => e.placeholder === 'title'); t.text = M.textBody([M.paragraph('Read this title aloud please')]); }); __msm.store.select([]); return 1; })()`);
       const before = await E('window.__msmTtsStub.calls.length');

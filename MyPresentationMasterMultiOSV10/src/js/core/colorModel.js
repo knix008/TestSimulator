@@ -110,7 +110,7 @@ export function resolveModColor(c, resolveBase) {
   return rgbaToHex(applyMods(rgba, mods));
 }
 
-/** Theme colour variations as in the PowerPoint colour menu: 5 rows of [label key, mods]. */
+/** Theme colour variations of the colour menu: 5 rows of [label key, mods]. */
 export function tintRows(hex) {
   const c = hexToRgba(hex) || { r: 0, g: 0, b: 0 };
   const { l } = rgbToHsl(c.r, c.g, c.b);
@@ -119,7 +119,7 @@ export function tintRows(hex) {
   return [['lighter', 80, [['lumMod', 0.2], ['lumOff', 0.8]]], ['lighter', 60, [['lumMod', 0.4], ['lumOff', 0.6]]], ['lighter', 40, [['lumMod', 0.6], ['lumOff', 0.4]]], ['darker', 25, [['lumMod', 0.75]]], ['darker', 50, [['lumMod', 0.5]]]];
 }
 
-/** Brightness −1..1 (PowerPoint gradient stop "Brightness") → lumMod / lumOff transforms. */
+/** Brightness −1..1 (gradient stop "Brightness") → lumMod / lumOff transforms. */
 export function brightnessMods(v) {
   if (!v) return [];
   return v > 0 ? [['lumMod', 1 - v], ['lumOff', v]] : [['lumMod', 1 + v]];

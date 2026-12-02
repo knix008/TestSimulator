@@ -4,7 +4,7 @@
 // Rect = { r0, c0, r1, c1 } (inclusive grid positions). See Architecture.md "Extension: tables".
 import { textBody, paragraph, TABLE_STYLE_DEFAULTS } from '../core/model.js';
 
-export const DEFAULT_STYLE_ID = '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}';   // Medium Style 2 - Accent 1 (PowerPoint's default)
+export const DEFAULT_STYLE_ID = '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}';   // Medium Style 2 - Accent 1 (the OOXML default)
 export const STYLE_DEFAULTS = TABLE_STYLE_DEFAULTS;
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -72,7 +72,7 @@ export const rectOf = (a, b = a) => ({ r0: Math.min(a.r, b.r), c0: Math.min(a.c,
 export const fullRect = (el) => ({ r0: 0, c0: 0, r1: el.rows.length - 1, c1: el.cols.length - 1 });
 export const sameRect = (a, b) => !!a && !!b && a.r0 === b.r0 && a.c0 === b.c0 && a.r1 === b.r1 && a.c1 === b.c1;
 
-/** Grows a rect until no merged area crosses its edge (what PowerPoint selects when a drag touches a merged cell). */
+/** Grows a rect until no merged area crosses its edge (what is selected when a drag touches a merged cell). */
 export function expandRect(el, rect) {
   const own = ownerMap(el);
   let { r0, c0, r1, c1 } = rect;
@@ -379,7 +379,7 @@ export function marginPresetOf(inset) {
 }
 export function forCells(el, rect, fn) { for (const it of anchorsIn(el, expandRect(el, rect))) fn(it.cell, it.r, it.c); }
 
-// ── sort (Keynote) ──
+// ── sort ──
 const num = (s) => { const t = String(s).replace(/[,\s$€£¥₩%]/g, ''); return t !== '' && !Number.isNaN(Number(t)) ? Number(t) : null; };
 /** Sorts the body rows (not header / footer rows) by column c. Rows inside a vertical merge stay put. */
 export function sortRows(el, c, asc = true) {
@@ -426,12 +426,12 @@ export const looksTabular = (text) => /\t/.test(text || '') && String(text).trim
 
 const decode = (s) => s.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&').replace(/[ \t\r\n]+/g, (m) => (m.includes('\n') && !/^ +$/.test(m) ? ' ' : ' ')).trim();
 const cssColor = (s) => { if (!s) return null; s = s.trim(); if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase(); if (/^#[0-9a-f]{3}$/i.test(s)) return `#${[...s.slice(1)].map((x) => x + x).join('')}`.toLowerCase(); const m = /rgba?\((\d+)\D+(\d+)\D+(\d+)/i.exec(s); if (m) return `#${[m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, '0')).join('')}`; const named = { white: '#ffffff', black: '#000000', red: '#ff0000', yellow: '#ffff00', blue: '#0000ff', green: '#008000', gray: '#808080', grey: '#808080' }; return named[s.toLowerCase()] || null; };
-/** The first <table> of an HTML fragment (Excel, Word, web pages) → rows of { text, b, i, color, fill, colSpan, rowSpan, align }. */
+/** The first <table> of an HTML fragment (spreadsheets, word processors, web pages) → rows of { text, b, i, color, fill, colSpan, rowSpan, align }. */
 export function parseHtmlTable(html) {
   const m = /<table[\s\S]*?<\/table>/i.exec(String(html || ''));
   if (!m) return null;
   const body = m[0];
-  // Excel puts the cell look in <style> classes: .xl65 { background:#FFFF00; font-weight:700 }
+  // spreadsheet apps put the cell look in <style> classes: .xl65 { background:#FFFF00; font-weight:700 }
   const classes = {};
   for (const sm of String(html).matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)) classes[sm[1]] = sm[2];
   const rows = [];

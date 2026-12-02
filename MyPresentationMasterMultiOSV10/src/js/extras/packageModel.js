@@ -88,7 +88,7 @@ export function packageReadme({ name, files, links, fonts, lang = 'en', date = n
     L.push(`  ${f.family}${f.style ? ` (${f.style})` : ''}: ${st}`);
   }
   L.push('', ko ? '[여는 방법]' : '[How to open]');
-  L.push(ko ? `  MySpeechMaster에서 ${name}.spch 파일을 엽니다. PowerPoint에서는 .pptx 사본을 엽니다.` : `  Open ${name}.spch in MySpeechMaster, or the .pptx copy in PowerPoint.`);
+  L.push(ko ? `  MySpeechMaster에서 ${name}.spch 파일을 엽니다. 다른 프로그램에서는 .pptx 사본을 엽니다.` : `  Open ${name}.spch in MySpeechMaster, or the .pptx copy in another presentation program.`);
   L.push(ko ? '  Fonts 폴더의 글꼴은 설치한 뒤에 열면 같은 모양으로 보입니다. 연결된 파일은 Links 폴더에 있습니다.' : '  Install the fonts in the Fonts folder first so the slides look the same; linked files are in the Links folder.');
   return `${L.join('\r\n')}\r\n`;
 }

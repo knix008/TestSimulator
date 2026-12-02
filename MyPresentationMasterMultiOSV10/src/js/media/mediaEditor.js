@@ -1,5 +1,5 @@
 // Editor canvas extras of the media package: the playback bar under a selected video /
-// audio (play, seek, volume — PowerPoint shows the same bar), and the 3D model handles
+// audio (play, seek, volume), and the 3D model handles
 // (drag-to-rotate in the middle; Pan & Zoom mode: drag to pan, the side handle zooms).
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';
@@ -133,7 +133,7 @@ export function initMediaEditor() {
   });
   store.on('selection', () => {
     if (editorState.panZoom && !store.selection.includes(editorState.panZoom)) editorState.panZoom = null;
-    // a clip that is no longer selected stops (PowerPoint does the same)
+    // a clip that is no longer selected stops
     for (const [id, st] of editorPlayback) if (st.playing && !store.selection.includes(id)) { const n = editorNode(id); if (n) n.pause(); editorPlayback.delete(id); }
   });
   store.on('slide', () => editorPlayback.clear());

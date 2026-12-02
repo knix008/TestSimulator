@@ -1,4 +1,4 @@
-// Minimal Chrome DevTools Protocol driver for headless Edge / Chrome (Node 22: global WebSocket).
+// Minimal DevTools protocol driver for a headless browser (Node 22: global WebSocket).
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -52,7 +52,7 @@ function killAll() { for (const b of live) kill(b.proc, b.profile); live.clear()
 process.on('exit', killAll);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killAll(); process.exit(130); });
 
-// taskkill /T only finds children whose parent is still alive; Edge's crashpad / utility processes can outlive the
+// taskkill /T only finds children whose parent is still alive; the browser's crash-reporter / utility processes can outlive the
 // browser process, and child.kill() never reaches them. So also kill every process whose command line names our
 // temp profile (only ours: the profile dir is a fresh msm-cdp-* folder).
 function kill(proc, profile) {

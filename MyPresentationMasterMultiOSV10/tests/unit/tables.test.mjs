@@ -1,6 +1,6 @@
 // Package tables: merge / split / insert / delete math, border application on selections, formulas
-// and number formats, table style derivation from theme colours (PowerPoint's 74 styles + Keynote),
-// conditional highlighting, sort, paste parsers (TSV, Excel HTML), worksheet values, PPTX baking.
+// and number formats, table style derivation from theme colours (the 74 standard styles + Showcase),
+// conditional highlighting, sort, paste parsers (TSV, spreadsheet HTML), worksheet values, PPTX baking.
 import assert from 'node:assert/strict';
 import * as G from '../../src/js/tables/grid.js';
 import * as F from '../../src/js/tables/formula.js';
@@ -155,7 +155,7 @@ export const tests = [
     assert.equal(F.formatValue('#DIV/0!', { kind: 'number' }), '#DIV/0!');
     assert.equal(F.formatValue(0.1 + 0.2, null), '0.3');
   } },
-  { name: '[F:TBL-040][F:TBL-060] the style catalogue: PowerPoint\'s 74 built-in styles (GUIDs) + Keynote styles, every family, both languages', run: () => {
+  { name: '[F:TBL-040][F:TBL-060] the style catalogue: the 74 standard built-in styles (GUIDs) + Showcase styles, every family, both languages', run: () => {
     const pp = TABLE_STYLES.filter((s) => s.family !== 'showcase');
     assert.equal(pp.length, 74);
     assert.ok(TABLE_STYLES.filter((s) => s.family === 'showcase').length >= 6);
@@ -206,7 +206,7 @@ export const tests = [
     const ll = tableLook(old, theme).looks;
     assert.equal(ll[0][0].fill, '#ff0000');
     assert.equal(ll[1][0].borders.l.color, '#00ff00');
-    // Keynote style + header rows / columns / footer rows counts and alternating row colour
+    // Showcase style + header rows / columns / footer rows counts and alternating row colour
     const k = tbl(6, 3);
     k.style = { ...k.style, styleId: '{7A1F3C10-4B2E-4C51-9E10-4B4559000003}', header: true, headerRows: 2, totalRow: true, footerRows: 2, banded: true, bandColor: '#ffe4e6' };
     const kl = tableLook(k, theme).looks;
@@ -237,7 +237,7 @@ export const tests = [
     G.mergeCells(el, { r0: 1, c0: 0, r1: 2, c1: 0 });
     assert.equal(G.sortRows(el, 1, true), false, 'vertical merges are not sorted');
   } },
-  { name: '[F:TBL-057][F:TBL-058] paste parsers: TSV (quotes), Excel HTML (classes, spans, colours, alignment); fill grows the table; copy TSV / HTML', run: () => {
+  { name: '[F:TBL-057][F:TBL-058] paste parsers: TSV (quotes), spreadsheet HTML (classes, spans, colours, alignment); fill grows the table; copy TSV / HTML', run: () => {
     const tsv = G.parseTSV('a\t"b\tc"\n"x ""y"""\t2\r\n');
     assert.deepEqual(tsv.map((r) => r.map((c) => c.text)), [['a', 'b\tc'], ['x "y"', '2']]);
     const html = '<style>.xl65{color:#FF0000;font-weight:700}</style><table><tr><td class="xl65">H&amp;1</td><td style="background:#FFFF00;text-align:right">2</td></tr><tr><td rowspan=2>r</td><td><i>it</i></td></tr><tr><td>z</td></tr></table>';
@@ -277,7 +277,7 @@ export const tests = [
     assert.deepEqual(e.cells[1], ['=A1+B1', '']);
     assert.equal(e.colW.length, 2);
   } },
-  { name: '[F:TBL-059] PPTX baking: Keynote extras become explicit cell looks, plain styles need none', run: () => {
+  { name: '[F:TBL-059] PPTX baking: calculated-table extras become explicit cell looks, plain styles need none', run: () => {
     const el = tbl(4, 2);
     el.style = { ...el.style, styleId: '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}' };
     assert.equal(bakeTable(el, theme), null);
@@ -285,7 +285,7 @@ export const tests = [
     const b = bakeTable(el, theme);
     assert.equal(b[1][0].fill, '#4472c4');
     assert.equal(b[1][0].color, '#ffffff');
-    assert.equal(b[0][0], null, 'the first header row is PowerPoint\'s own');
+    assert.equal(b[0][0], null, 'the first header row is the PPTX format\'s own');
     el.style.headerRows = 1;
     el.style.rules = [{ range: '', op: 'eq', value: 'x', fill: '#00ff00' }];
     G.setCellText(el.rows[2].cells[1], 'x');

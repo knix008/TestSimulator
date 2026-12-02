@@ -27,7 +27,7 @@ pub fn next_mirror_label(existing: &[String]) -> String {
     format!("{MIRROR_PREFIX}{n}")
 }
 
-/// Opens a mirror window (mirror.html). Async: creating a window from a sync command deadlocks WebView2.
+/// Opens a mirror window (mirror.html). Async: creating a window from a sync command deadlocks the Windows webview.
 #[tauri::command]
 pub async fn df_mirror_open(app: AppHandle, title: Option<String>, edit: Option<String>) -> Result<String, String> {
     let labels: Vec<String> = app.webview_windows().keys().cloned().collect();

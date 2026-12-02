@@ -128,14 +128,14 @@ time, pace (words per minute, 100–165 is comfortable), words, filler words ("u
 language, reading the slide text aloud, inclusive-language suggestions, time and pace per slide, the transcript and **AI
 coaching tips**. The slide timings can be kept as with Rehearse Timings.
 
-## DOCX 문서·개요에서 만들기 / New from DOCX or Outline
+## DOCX 문서·개요에서 만들기 / New from DOCX Document or Outline
 
 **한국어.** **파일 › DOCX 문서·개요에서 새 프레젠테이션…** 에서 .docx, .md, .txt 파일을 고르면 제목 스타일은 제목 슬라이드,
 제목 1은 슬라이드 제목, 제목 2·3과 목록 단락은 글머리 기호 수준이 됩니다. 본문 단락은 발표자 노트·글머리 기호·제외 중에
 고르고, 테마와 "새 프레젠테이션 / 현재 슬라이드 다음에 삽입"을 고릅니다(가져오기 메뉴의 "DOCX 문서·개요에서 슬라이드
 삽입…" 도 같습니다).
 
-**English.** **File › New from DOCX or Outline…** reads a .docx, .md or .txt file: the Title style becomes the title
+**English.** **File › New from DOCX Document or Outline…** reads a .docx, .md or .txt file: the Title style becomes the title
 slide, Heading 1 the slide titles, Heading 2 / 3 and list paragraphs bullet levels. Body paragraphs go to the speaker
 notes, become bullets or are skipped; choose the theme and "new presentation / insert after the current slide" (Import
 › Slides from DOCX or Outline… does the same).

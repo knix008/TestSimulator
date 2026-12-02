@@ -2,14 +2,15 @@
 // Documents (.spch, recovery copies, versions) and saved settings are migrated here on load, so
 // old files keep opening; the old spellings below exist only to be read, never written.
 //
-//   documents: element field  `smartArt` → `diagram`, generated group name prefix → `Diagram`,
-//              element field  `designer` → `designSuggest`, transition effect → `transform`,
-//              macro module   lang → `basic`,
+//   documents: diagram graphic field → `diagram`, generated group name prefix → `Diagram`,
+//              design-suggestion marker → `designSuggest`, transition effect → `transform`,
+//              macro module   lang → `basic`, slide.recording camera placement → `camera`,
 //              theme colour / font / effect set ids (and their names) → `standard`, `standard2023`, `classic`
 //   settings:  ai.provider / ai.*Url / ai.*Model → `localAi`, tts.engine → `neural`,
-//              proof.designerAuto → `designSuggestAuto`
+//              proof auto-open flag → `designSuggestAuto`
 
-const OLD = Object.freeze({
+/** The old spellings (exported for the migration tests). */
+export const LEGACY = Object.freeze({
   diagramField: 'smartArt',
   diagramName: /^SmartArt\b/,
   suggestField: 'designer',
@@ -20,6 +21,7 @@ const OLD = Object.freeze({
   aiModel: 'ollamaModel',
   ttsEngine: 'supertonic',
   suggestAuto: 'designerAuto',
+  recordingCamera: 'cameo',
   themeSets: { office: ['standard', 'Standard'], office2023: ['standard2023', 'Standard 2023'], office2007: ['classic', 'Classic'] },
   themeSetNames: ['Office', 'Office 2023', 'Office 2007 - 2010'],
 });
@@ -42,19 +44,20 @@ function walk(v, fn, depth = 0) {
 export function migrateLegacyDoc(doc) {
   if (!doc || typeof doc !== 'object') return doc;
   walk(doc, (o) => {
-    rename(o, OLD.diagramField, 'diagram');
-    if (o.designSuggest === undefined && (o[OLD.suggestField] === 'decor' || o[OLD.suggestField] === 'item')) rename(o, OLD.suggestField, 'designSuggest');
-    if (o.type === 'group' && typeof o.name === 'string' && OLD.diagramName.test(o.name)) o.name = o.name.replace(OLD.diagramName, 'Diagram');
+    rename(o, LEGACY.diagramField, 'diagram');
+    if ('steps' in o || 'duration' in o) rename(o, LEGACY.recordingCamera, 'camera');   // slide.recording camera video placement
+    if (o.designSuggest === undefined && (o[LEGACY.suggestField] === 'decor' || o[LEGACY.suggestField] === 'item')) rename(o, LEGACY.suggestField, 'designSuggest');
+    if (o.type === 'group' && typeof o.name === 'string' && LEGACY.diagramName.test(o.name)) o.name = o.name.replace(LEGACY.diagramName, 'Diagram');
     for (const [idKey, nameKey] of [['colorSet', 'colorSetName'], ['fontSet', 'fontSetName'], ['effectSet', null]]) {
-      const hit = typeof o[idKey] === 'string' && Object.prototype.hasOwnProperty.call(OLD.themeSets, o[idKey]) ? OLD.themeSets[o[idKey]] : null;
+      const hit = typeof o[idKey] === 'string' && Object.prototype.hasOwnProperty.call(LEGACY.themeSets, o[idKey]) ? LEGACY.themeSets[o[idKey]] : null;
       if (!hit) continue;
       o[idKey] = hit[0];
-      if (nameKey && OLD.themeSetNames.includes(o[nameKey])) o[nameKey] = hit[1];
+      if (nameKey && LEGACY.themeSetNames.includes(o[nameKey])) o[nameKey] = hit[1];
     }
-    if (o.effect === OLD.transition && ('duration' in o || 'advance' in o || 'direction' in o || 'speed' in o)) o.effect = 'transform';
+    if (o.effect === LEGACY.transition && ('duration' in o || 'advance' in o || 'direction' in o || 'speed' in o)) o.effect = 'transform';
   });
-  for (const s of doc.slides || []) if (s?.transition?.effect === OLD.transition) s.transition.effect = 'transform';
-  for (const m of doc.macros?.modules || []) if (m && m.lang === OLD.macroLang) m.lang = 'basic';
+  for (const s of doc.slides || []) if (s?.transition?.effect === LEGACY.transition) s.transition.effect = 'transform';
+  for (const m of doc.macros?.modules || []) if (m && m.lang === LEGACY.macroLang) m.lang = 'basic';
   return doc;
 }
 
@@ -63,13 +66,13 @@ export function migrateLegacySettings(saved) {
   if (!saved || typeof saved !== 'object') return saved;
   const ai = saved.ai;
   if (ai && typeof ai === 'object') {
-    if (ai.provider === OLD.aiProvider) ai.provider = 'localAi';
-    rename(ai, OLD.aiUrl, 'localAiUrl');
-    rename(ai, OLD.aiModel, 'localAiModel');
+    if (ai.provider === LEGACY.aiProvider) ai.provider = 'localAi';
+    rename(ai, LEGACY.aiUrl, 'localAiUrl');
+    rename(ai, LEGACY.aiModel, 'localAiModel');
   }
   const tts = saved.tts;
-  if (tts && typeof tts === 'object' && tts.engine === OLD.ttsEngine) tts.engine = 'neural';
+  if (tts && typeof tts === 'object' && tts.engine === LEGACY.ttsEngine) tts.engine = 'neural';
   const proof = saved.proof;
-  if (proof && typeof proof === 'object') rename(proof, OLD.suggestAuto, 'designSuggestAuto');
+  if (proof && typeof proof === 'object') rename(proof, LEGACY.suggestAuto, 'designSuggestAuto');
   return saved;
 }

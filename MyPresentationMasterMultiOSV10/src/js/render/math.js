@@ -1,5 +1,5 @@
-// LaTeX (the subset PowerPoint's / Word's equation editor understands, plus the usual AMS
-// environments) → AST → MathML Core (rendered by WebView2 / WebKit) and OMML (Office Math, for
+// LaTeX (the subset OOXML equation editors understand, plus the usual AMS
+// environments) → AST → MathML Core (rendered by the system web view) and OMML (OOXML equations, for
 // PPTX). DOM-free, so the parser is unit-tested in Node.
 //
 //   latexToMathML(latex, { display = true }) → '<math …>…</math>'
@@ -580,7 +580,7 @@ function omml(n, ctx) {
   }
 }
 
-/** Office Math (OMML) for a LaTeX string: an m:oMathPara element with its namespace. */
+/** OOXML equation (OMML) for a LaTeX string: an m:oMathPara element with its namespace. */
 export function latexToOmml(latex) {
   let body;
   try { body = omml(parseLatex(latex), {}); } catch { body = run(String(latex ?? ''), { nor: true }); }

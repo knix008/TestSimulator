@@ -1,4 +1,4 @@
-// Package textmore — UnicodeMath (the "Linear" format of PowerPoint's / Word's equation editor,
+// Package textmore — UnicodeMath (the "Linear" format of OOXML equation editors,
 // Unicode Technical Note 28) ⇄ LaTeX (the app's equation source). DOM-free.
 //   unicodeMathToLatex('(a+b)/c')      → '\frac{a+b}{c}'
 //   latexToUnicodeMath('\frac{a+b}{c}') → '(a+b)/c'

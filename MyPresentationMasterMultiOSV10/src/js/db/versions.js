@@ -1,4 +1,4 @@
-// Version History (PowerPoint File › Info › Version History, Keynote "Browse All Versions"):
+// Version History (File › Info › Version History, Browse All Versions):
 //  * library decks: every save is a version in the database (db.rs myspeech_versions; web: IndexedDB);
 //  * local documents: autosaved versions per document — desktop in the app data folder
 //    (collab.rs), web in IndexedDB — written on every save and every autosave interval;

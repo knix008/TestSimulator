@@ -22,15 +22,15 @@ The user-guide text (Korean and English) is in `doc/UsersGuide.md` / `doc/UsersG
   quality, pauses, what is read, one notes paragraph per click, time of slides without notes, automatic download, voice
   model manager (download / resume / delete / open folder).
 - Play button on the notes bar / **Review › Play Notes of This Slide**, presenter-view narration buttons and sentence
-  highlight, Reading View. **Review › Read Aloud** speaks with the Supertonic voice when it is installed (word highlight
+  highlight, Reading View. **Review › Read Aloud** speaks with the neural voice model when it is installed (word highlight
   by time), else the system voices.
 - The web full-screen show makes the page root full screen (not the show host), so the app menu, tooltips, toasts and
   dialogs stay above the show. Presenter End while recording saves the recording before the show closes.
 
 ## Runtime and licences
 
-- Supertonic 3 INT8 (31 languages, 145.3 MB) and Supertonic 2 INT8 (ko/en/es/pt/fr, 96.4 MB) — the sherpa-onnx
-  conversions on Hugging Face (`csukuangfj2/…`); weights © Supertone Inc., OpenRAIL-M; example code MIT.
+- Neural voice model v3 INT8 (31 languages, 145.3 MB) and v2 INT8 (ko/en/es/pt/fr, 96.4 MB) — the sherpa-onnx
+  conversions (`csukuangfj2/…`); weights © Supertone Inc., OpenRAIL-M; example code MIT.
 - onnxruntime-web 1.31.1 (MIT, `src/vendor/onnxruntime-web/`, ~15 MB WASM) in a module worker, one thread (no
   cross-origin isolation needed) — identical in WebView2 and the web build; offline after the download.
 - Models are downloaded on demand: desktop `<app data>/tts-models/<id>/` (Rust, Range resume, SHA-256 checked),

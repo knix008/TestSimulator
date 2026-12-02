@@ -1,5 +1,5 @@
 //! package textmore: formatted speaker notes (slide.notesBody), text fields (a:fld datetime / slidenum)
-//! and inline equations (a14:m inside a paragraph) through PPTX — the native mapping PowerPoint sees
+//! and inline equations (a14:m inside a paragraph) through PPTX — the native mapping other programs see
 //! (fidelity stash removed) and this app's own round trip.
 #![recursion_limit = "256"]
 
@@ -74,7 +74,7 @@ fn textmore_notes_keep_their_formatting_in_pptx() {
     assert!(notes.contains("<a:hlinkClick r:id="), "link: {notes}");
     let rels = part(&pptx, "ppt/notesSlides/_rels/notesSlide1.xml.rels");
     assert!(rels.contains("https://example.com/") && rels.contains("notesMaster") && rels.contains("slides/slide1.xml"), "{rels}");
-    // PowerPoint's view (no stash): the body comes back with its runs
+    // the native view (no stash): the body comes back with its runs
     let d = doc_of(&open_document(&strip(&pptx), None).unwrap());
     let s = &d["slides"][0];
     assert_eq!(s["notes"], "Say this loudly\npoint\nsite");

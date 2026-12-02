@@ -1,4 +1,4 @@
-//! Native PowerPoint timing (Extension: show): every build / emphasis effect, triggers, text and
+//! Native PPTX timing (Extension: show): every build / emphasis effect, triggers, text and
 //! chart builds, media calls, narration, repeat / rewind / smoothing / after-effects. The
 //! fidelity stash is stripped first so the native `p:timing` mapping is what is checked.
 
@@ -60,7 +60,7 @@ fn doc() -> Value {
         "slides": [{ "id": "s1", "layout": "blank", "background": null, "hidden": false, "hideMaster": false, "elements": els, "notes": "",
             "transition": { "effect": "none", "duration": 0.7, "direction": "left", "advance": { "onClick": true, "after": null } }, "animations": anims,
             "comments": [{ "id": "k1", "author": "Kim", "text": "On the circle", "time": "2026-12-01T00:00:00.000Z", "x": 700, "y": 400, "target": "trg", "resolved": true, "mentions": [], "replies": [] }],
-            "recording": { "media": "nar", "video": null, "duration": 12, "steps": [], "ink": [], "cameo": null } }],
+            "recording": { "media": "nar", "video": null, "duration": 12, "steps": [], "ink": [], "camera": null } }],
         "media": { "mv": { "mime": "video/mp4", "name": "v.mp4" }, "nar": { "mime": "audio/mpeg", "name": "n.mp3" } },
         "settings": { "loop": false, "kiosk": false, "showNotesFont": 18, "usePresenter": true }
     })
@@ -147,8 +147,8 @@ fn native_timing_round_trip() {
     assert_eq!(v.iter().map(|a| a["effect"].as_str().unwrap()).collect::<Vec<_>>(), vec!["play", "pause"]);
 }
 
-/// Zoom (slide + section), a 3-D model and native SmartArt kinds; written to target/test-out for
-/// the PowerPoint check. The model is a real glTF sample when the sibling project has one.
+/// Zoom (slide + section), a 3-D model and native diagram graphic kinds; written to target/test-out for
+/// a manual check in another program. The model is a real glTF sample when the sibling project has one.
 #[test]
 fn objects_round_trip() {
     let glb = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../My3DObjectsMultiOSV10/samples/models/robot.glb"))
@@ -211,10 +211,10 @@ fn objects_round_trip() {
     assert_eq!(sas, vec!["list", "process", "cycle", "hierarchy"]);
 }
 
-/// A PowerPoint-authored bookmark trigger (target/test-out/reference2.pptx, made by PowerPoint
+/// A bookmark trigger authored in another program (target/test-out/reference2.pptx, made by another presentation program
 /// through COM when available) imports as trigger { kind: 'bookmark' } with the bookmark id.
 #[test]
-fn powerpoint_bookmark_trigger_imports() {
+fn bookmark_trigger_imports() {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("test-out").join("reference2.pptx");
     let Ok(data) = std::fs::read(&p) else { return };
     let bun = bundle::decode(&open_document(&data, None).unwrap()).unwrap();

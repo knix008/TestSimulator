@@ -1,5 +1,5 @@
 // Proofing package: Hunspell engine, document scanning and replacing, accessibility checker,
-// presenter coach analysis, Designer variants, Word/Markdown outline import, translation tags.
+// presenter coach analysis, Design Suggestions variants, DOCX/Markdown outline import, translation tags.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -181,7 +181,7 @@ export const tests = [
     assert.deepEqual(rep.readingSlides, [0]);
     assert.equal(rep.perSlide.length, 2);
   } },
-  { name: 'Designer makes at least 8 distinct variants for text, title-only, picture and chart slides; applying keeps content ids', run: () => {
+  { name: 'Design Suggestions makes at least 8 distinct variants for text, title-only, picture and chart slides; applying keeps content ids', run: () => {
     const d = deck([['Quarterly plan', ['Grow sales', 'Hire team', 'Open Seoul office', 'Launch app']]]);
     const s = d.slides[0];
     const v = designVariants(s, d);
@@ -216,7 +216,7 @@ export const tests = [
     assert.equal(Math.round(tb.cols[0]), 200);
     assert.equal(Math.round(tb.rows[0].h), 100);
   } },
-  { name: 'Word (.docx) outline: Title, Heading 1/2/3, list paragraphs and body text', run: async () => {
+  { name: 'DOCX (.docx) outline: Title, Heading 1/2/3, list paragraphs and body text', run: async () => {
     const styles = `<w:styles><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/></w:style><w:style w:type="paragraph" w:styleId="MyHead"><w:name w:val="Custom"/><w:basedOn w:val="Heading2"/></w:style></w:styles>`;
     const p = (style, text, num = '') => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${num}</w:pPr><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
     const docXml = `<w:document><w:body>${p('Title', 'Annual Report')}${p('Heading1', 'Results &amp; outlook')}${p('Heading2', 'Revenue up')}${p('MyHead', 'Costs down')}${p('', 'List item', '<w:numPr><w:ilvl w:val="1"/><w:numId w:val="3"/></w:numPr>')}${p('', 'A long body paragraph that should become speaker notes.')}${p('Heading1', 'Next steps')}${p('Heading2', 'Hire')}</w:body></w:document>`;

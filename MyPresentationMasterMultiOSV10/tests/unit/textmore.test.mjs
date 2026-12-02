@@ -1,6 +1,6 @@
 // Package textmore: outline edits (Enter / Tab / Shift+Tab / move / merge / paste), rich notes
 // model and migration, fields and date formats, UnicodeMath ⇄ LaTeX, AutoCorrect rules, sections,
-// named styles, SmartArt node edits and layout options, symbol search and codes.
+// named styles, diagram graphic node edits and layout options, symbol search and codes.
 import assert from 'node:assert/strict';
 import { newDoc, normalizeDoc, makeSlide, plainText } from '../../src/js/core/model.js';
 import * as O from '../../src/js/textmore/outlineModel.js';
@@ -244,7 +244,7 @@ export const tests = [
     S.deleteStyle(d, 'paragraph', st.id);
     assert.equal(p.pStyle, undefined); assert.equal(p.runs[0].color, '#654321');
   } },
-  { name: '[F:TXM-032][F:TXM-033][F:TXM-034][F:TXM-035][F:TXM-036] SmartArt Add Shape after / before / above / below / assistant', run() {
+  { name: '[F:TXM-032][F:TXM-033][F:TXM-034][F:TXM-035][F:TXM-036] Diagram Graphic Add Shape after / before / above / below / assistant', run() {
     const n = [{ text: 'A', level: 0 }, { text: 'B', level: 1 }, { text: 'C', level: 0 }];
     assert.deepEqual(SA.addNode(n, 0, 'after').nodes.map((x) => `${x.level}${x.text}`), ['0A', '1B', '0', '0C']);
     assert.deepEqual(SA.addNode(n, 2, 'before').nodes.map((x) => `${x.level}${x.text}`), ['0A', '1B', '0', '0C']);
@@ -253,7 +253,7 @@ export const tests = [
     const a = SA.addNode(n, 0, 'assistant');
     assert.equal(a.nodes[1].assistant, true); assert.equal(a.index, 1);
   } },
-  { name: '[F:TXM-037][F:TXM-038][F:TXM-039][F:TXM-040][F:TXM-041] SmartArt Promote / Demote / Move Up / Move Down / Delete keep the subtree', run() {
+  { name: '[F:TXM-037][F:TXM-038][F:TXM-039][F:TXM-040][F:TXM-041] Diagram Graphic Promote / Demote / Move Up / Move Down / Delete keep the subtree', run() {
     const n = [{ text: 'A', level: 0 }, { text: 'B', level: 1 }, { text: 'C', level: 0 }, { text: 'D', level: 1 }];
     assert.deepEqual(SA.demoteNode(n, 2).nodes.map((x) => x.level), [0, 1, 1, 2]);
     assert.deepEqual(SA.promoteNode(n, 1).nodes.map((x) => x.level), [0, 0, 0, 1]);
@@ -263,7 +263,7 @@ export const tests = [
     assert.deepEqual(dn.nodes.map((x) => x.text), ['C', 'D', 'A', 'B']); assert.equal(dn.index, 2);
     assert.deepEqual(SA.deleteNode(n, 0).nodes.map((x) => `${x.level}${x.text}`), ['0B', '0C', '1D']);
   } },
-  { name: '[F:TXM-042][F:TXM-044][F:TXM-045][F:TXM-046][F:TXM-058] SmartArt relayout keeps colours, style, right-to-left; reset clears them; layouts switch', run() {
+  { name: '[F:TXM-042][F:TXM-044][F:TXM-045][F:TXM-046][F:TXM-058] Diagram Graphic relayout keeps colours, style, right-to-left; reset clears them; layouts switch', run() {
     const g = buildDiagram('basicProcess', [{ text: 'A', level: 0 }, { text: 'B', level: 0 }, { text: 'C', level: 0 }], { x: 100, y: 100, w: 800, h: 300 });
     const xs = g.children.filter((c) => c.saItem != null).sort((a, b) => a.saItem - b.saItem).map((c) => c.x);
     const ng = SA.relayout(g, SA.nodesOf(g), { colors: 'accent2', style: 'intense', rtl: true });

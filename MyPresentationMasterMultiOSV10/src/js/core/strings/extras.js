@@ -1,11 +1,11 @@
-// [Korean, English] pairs for the 'extras' feature package (SmartArt conversions, Word handouts,
+// [Korean, English] pairs for the 'extras' feature package (diagram graphic conversions, DOCX handouts,
 // Package Presentation, online video, hyperlinks). Merged into STRINGS by ../strings.js.
 export default {
   // commands
-  'cmd.convertToDiagram': ['SmartArt로 변환…', 'Convert to SmartArt…'],
+  'cmd.convertToDiagram': ['다이어그램 그래픽으로 변환…', 'Convert to Diagram Graphic…'],
   'cmd.diagramToText': ['텍스트로 변환', 'Convert to Text'],
   'cmd.diagramToShapes': ['도형으로 변환', 'Convert to Shapes'],
-  'cmd.exportHandouts': ['Microsoft Word에서 유인물 만들기…', 'Create Handouts in Microsoft Word…'],
+  'cmd.exportHandouts': ['DOCX 문서로 유인물 만들기…', 'Create Handouts as a DOCX Document…'],
   'cmd.packagePresentation': ['프레젠테이션 패키지(CD용 패키지)…', 'Package Presentation (Package for CD)…'],
   'cmd.onlineVideo': ['온라인 비디오…', 'Online Video…'],
   'cmd.editLink': ['링크 편집…', 'Edit Link…'],
@@ -13,16 +13,16 @@ export default {
   'cmd.copyLink': ['링크 복사', 'Copy Link'],
   'cmd.removeLink': ['링크 제거', 'Remove Link'],
 
-  // SmartArt
+  // diagram graphics
   'xsa.selectText': ['글머리 기호 텍스트가 있는 텍스트 상자나 개체 틀을 먼저 선택하세요.', 'Select a text box or placeholder with bulleted text first.'],
   'xsa.noText': ['변환할 텍스트가 없습니다.', 'There is no text to convert.'],
-  'xsa.selectDiagram': ['SmartArt 그래픽을 먼저 선택하세요.', 'Select a SmartArt graphic first.'],
-  'xsa.changeLayout': ['SmartArt 레이아웃 변경…', 'Change SmartArt Layout…'],
+  'xsa.selectDiagram': ['다이어그램 그래픽을 먼저 선택하세요.', 'Select a diagram graphic first.'],
+  'xsa.changeLayout': ['다이어그램 그래픽 레이아웃 변경…', 'Change Diagram Graphic Layout…'],
   'xsa.livePreview': ['실시간 미리 보기', 'Live preview'],
   'xsa.convert': ['변환', 'Convert'],
   'xsa.apply': ['적용', 'Apply'],
   'xsa.info': ['항목 {n}개, 수준 {levels}개 — 하위 글머리 기호는 계층 수준이 됩니다.', '{n} items, {levels} levels — nested bullets become hierarchy levels.'],
-  'xsa.section': ['SmartArt 디자인', 'SmartArt Design'],
+  'xsa.section': ['다이어그램 그래픽 디자인', 'Diagram Graphic Design'],
   'xsa.layout': ['레이아웃', 'Layout'],
   'xsa.desc.list': ['순서가 없는 정보 블록이나 그룹화된 정보를 보여 줍니다.', 'Shows non-sequential or grouped blocks of information.'],
   'xsa.desc.process': ['작업, 프로세스 또는 워크플로의 진행 단계를 보여 줍니다.', 'Shows a progression or sequential steps in a task, process or workflow.'],
@@ -108,22 +108,22 @@ export default {
   'xov.posterOffline': ['미리 보기 그림을 가져올 수 없어 기본 그림을 사용합니다.', 'The thumbnail could not be fetched; a placeholder is used.'],
   'xov.replace': ['다른 온라인 비디오 삽입…', 'Insert Another Online Video…'],
 
-  // handouts (Word)
-  'xho.intro': ['슬라이드와 노트를 Microsoft Word 문서(.docx)로 내보냅니다.', 'Sends the slides and notes to a Microsoft Word document (.docx).'],
-  'xho.pageLayout': ['Microsoft Word의 페이지 레이아웃', 'Page layout in Microsoft Word'],
+  // handouts (DOCX)
+  'xho.intro': ['슬라이드와 노트를 DOCX 문서(.docx)로 내보냅니다.', 'Sends the slides and notes to a DOCX document (.docx).'],
+  'xho.pageLayout': ['DOCX 문서의 페이지 레이아웃', 'Page layout in the DOCX document'],
   'xho.notesNext': ['슬라이드 옆에 메모', 'Notes next to slides'],
   'xho.blankNext': ['슬라이드 옆에 빈 줄', 'Blank lines next to slides'],
   'xho.notesBelow': ['슬라이드 아래에 메모', 'Notes below slides'],
   'xho.blankBelow': ['슬라이드 아래에 빈 줄', 'Blank lines below slides'],
   'xho.outline': ['개요만', 'Outline only'],
-  'xho.addSlides': ['Word 문서에 슬라이드 추가', 'Add slides to Microsoft Word document'],
+  'xho.addSlides': ['DOCX 문서에 슬라이드 추가', 'Add slides to the DOCX document'],
   'xho.paste': ['붙여넣기', 'Paste'],
   'xho.pasteLink': ['연결하여 붙여넣기', 'Paste link'],
   'xho.linkNote': ['연결하여 붙여넣기는 각 슬라이드 그림 아래에 프레젠테이션 파일 경로(링크)를 넣습니다.', 'Paste link puts the presentation file path (a link) under each slide picture.'],
   'xho.slide': ['슬라이드', 'Slide'],
   'xho.linkedTo': ['연결:', 'Linked to:'],
   'xho.making': ['유인물 만드는 중', 'Creating handouts'],
-  'xho.writing': ['Word 문서 쓰는 중…', 'Writing the Word document…'],
+  'xho.writing': ['DOCX 문서 쓰는 중…', 'Writing the DOCX document…'],
   'xho.noSlides': ['내보낼 슬라이드가 없습니다.', 'There are no slides to export.'],
 
   // package presentation
@@ -133,7 +133,7 @@ export default {
   'xpk.folder': ['폴더로 복사', 'Copy to Folder'],
   'xpk.zip': ['ZIP 파일', 'ZIP file'],
   'xpk.include': ['포함', 'Include'],
-  'xpk.incPptx': ['PowerPoint 사본(.pptx)', 'PowerPoint copy (.pptx)'],
+  'xpk.incPptx': ['PPTX 사본(.pptx)', 'PPTX copy (.pptx)'],
   'xpk.incLinks': ['연결된 파일', 'Linked files'],
   'xpk.incFonts': ['사용한 글꼴 파일(라이선스가 허용할 때)', 'Font files used (when their license allows)'],
   'xpk.summary': ['연결된 파일 {links}개, 글꼴 {fonts}개', '{links} linked files, {fonts} fonts'],
@@ -142,7 +142,7 @@ export default {
   'xpk.making': ['프레젠테이션 패키지 만드는 중', 'Packaging the presentation'],
   'xpk.stepLinks': ['연결된 파일 복사 중…', 'Copying linked files…'],
   'xpk.stepDoc': ['프레젠테이션 저장 중…', 'Saving the presentation…'],
-  'xpk.stepPptx': ['PowerPoint 사본 만드는 중…', 'Making the PowerPoint copy…'],
+  'xpk.stepPptx': ['PPTX 사본 만드는 중…', 'Making the PPTX copy…'],
   'xpk.stepFonts': ['글꼴 확인 중…', 'Checking fonts…'],
   'xpk.stepReadme': ['안내 파일 쓰는 중…', 'Writing the README…'],
   'xpk.done': ['패키지를 만들었습니다: {path}', 'Package created: {path}'],

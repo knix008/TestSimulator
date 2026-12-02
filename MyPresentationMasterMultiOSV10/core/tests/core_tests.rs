@@ -197,7 +197,7 @@ fn check_xml(name: &str, data: &[u8]) {
     assert_eq!(depth, 0, "{name}: unbalanced");
 }
 
-/// The package without the MySpeechMaster fidelity stashes: what PowerPoint (or a file re-saved
+/// The package without the MySpeechMaster fidelity stashes: what another program (or a file re-saved
 /// by it) gives, so these tests check the native OOXML mapping.
 fn strip_stash(pptx: &[u8]) -> Vec<u8> {
     let z = myspeech_core::zip::read(pptx).expect("zip");
@@ -473,7 +473,7 @@ fn export_import_round_trip() {
     assert_eq!(anims[2]["repeat"], 2.0);
     assert_eq!(anims[3]["path"], "M 0 0 L 200 100");
 
-    // slide 2: hidden, morph, table, charts
+    // slide 2: hidden, transform, table, charts
     assert_eq!(slides[1]["hidden"], true);
     assert_eq!(slides[1]["hideMaster"], true);
     assert_eq!(slides[1]["transition"]["effect"], "transform");
@@ -531,7 +531,7 @@ fn export_import_round_trip() {
 #[test]
 fn import_rejects_bad_input() {
     let e = import_pptx(b"hello").unwrap_err();
-    assert!(e.contains("not a PowerPoint file"), "{e}");
+    assert!(e.contains("not a PPTX file"), "{e}");
     // a zip without a presentation
     let z = pack_document(&bundle::encode(&Bundle { json: "{}".into(), media: vec![] })).unwrap();
     let e = import_pptx(&z).unwrap_err();

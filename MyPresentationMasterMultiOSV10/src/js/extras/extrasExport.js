@@ -1,5 +1,5 @@
-// Package extras — File › Export: Create Handouts in Microsoft Word (.docx, five layouts, paste or
-// paste link) and Package Presentation (PowerPoint "Package for CD" / Keynote "Package"): a folder or
+// Package extras — File › Export: Create Handouts as a DOCX document (five layouts, paste or
+// paste link) and Package Presentation: a folder or
 // .zip with the presentation (.spch, optionally .pptx), every linked file, the font files the deck
 // uses (when their embedding permission allows; desktop) and a README, with a progress popup.
 import { store } from '../core/store.js';
@@ -24,7 +24,7 @@ const frow = (label, ...ctl) => h('div', { class: 'dlg-row' }, h('label', { clas
 
 const LAYOUT_ICONS = { notesNext: 'hoNotesNext', blankNext: 'hoBlankNext', notesBelow: 'hoNotesBelow', blankBelow: 'hoBlankBelow', outline: 'hoOutline' };
 
-/** File › Export › Create Handouts (Microsoft Word). */
+/** File › Export › Create Handouts (DOCX document). */
 export function handoutsDialog() {
   const st = { layout: 'notesNext', link: false, hidden: false };
   const cards = h('div', { class: 'xho-layouts', role: 'radiogroup', 'data-testid': 'xho-layouts' });
@@ -58,7 +58,7 @@ export async function exportHandouts({ layout = 'notesNext', link = false, hidde
   const slides = only || d.slides.filter((s) => hidden || !s.hidden);   // only: package exportdoc (any page range)
   if (!slides.length) { toast(t('xho.noSlides'), { kind: 'warn' }); return null; }
   const name = `${safe(d.title || baseName(store.filePath).replace(/\.\w+$/, ''))}.docx`;
-  target ||= await P.pickSavePath(name, [{ name: 'Word', extensions: ['docx'] }]);
+  target ||= await P.pickSavePath(name, [{ name: 'DOCX', extensions: ['docx'] }]);
   if (!target) return null;
   const pg = progressBox(t('xho.making'));
   try {
@@ -166,7 +166,7 @@ export async function packagePresentation(opts = {}) {
     const docCopy = map.size ? relinkDoc(d, map) : d;
     const spch = await P.packBundle(docToBundle(docCopy, store.media), 'myspeech');
     await put(`${name}.spch`, spch);
-    // 3. PowerPoint copy
+    // 3. PPTX copy
     if (opts.pptx !== false) {
       step(2, t('xpk.stepPptx'));
       const F = await import('../io/formats.js');

@@ -2,7 +2,7 @@
 //!
 //! * **Stash**: every element, slide and the document carry their MySpeechMaster JSON in an
 //!   `extLst` entry (`<p:ext uri="{MYSPEECH_EXT}"><msx:data xmlns:msx="urn:myspeechmaster:ext:1">`).
-//!   Other programs ignore unknown extensions (and drops them when it saves), so a file written here
+//!   Other programs ignore unknown extensions (and drop them when they save), so a file written here
 //!   and opened here again round-trips every field of every package exactly, while a file edited
 //!   in another program falls back to the native OOXML that is always written as well.
 //! * **Native mappings** of the extension fields the format defines: element effects (outer /

@@ -1,4 +1,4 @@
-// Draw mode (package draw): the PowerPoint Draw tab / Keynote drawing on the editing canvas —
+// Draw mode (package draw): drawing on the editing canvas —
 // pens, pencil, highlighter (pressure → width, smoothing), the three erasers, lasso select,
 // the on-slide ruler, Ink to Shape mode and the pen presets (settings 'drawPens').
 // The canvas hands pointer-downs to the active tool (tool.onDown, editor/canvas.js startDraw).

@@ -12,7 +12,7 @@ const DASH_CSS = { solid: 'solid', dash: 'dashed', longDash: 'dashed', dashDot: 
 const DASH_SVG = { dash: '6 3', longDash: '10 4', dashDot: '6 3 1 3', dot: '1.5 2', sysDot: '1.5 2', roundDot: '1.5 2', sysDash: '4 2' };
 const bcss = (b) => (b && b.w > 0 ? `${Math.max(b.dbl ? 3 : 0.5, +b.w.toFixed(2))}px ${b.dbl ? 'double' : DASH_CSS[b.dash] || 'solid'} ${b.color}` : '0 none transparent');
 
-/** Bevel recipes (PowerPoint Cell Bevel presets) as inset shadows. */
+/** Bevel recipes (Cell Bevel presets) as inset shadows. */
 export const BEVELS = ['circle', 'relaxedInset', 'cross', 'coolSlant', 'angle', 'softRound', 'convex', 'slope', 'divot', 'riblet', 'hardEdge', 'artDeco'];
 export function bevelCss(bv) {
   if (!bv?.kind || bv.kind === 'none') return '';

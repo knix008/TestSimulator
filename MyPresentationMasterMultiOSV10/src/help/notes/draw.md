@@ -38,18 +38,18 @@
 
 ## 잉크를 텍스트로·수식으로 / Ink to Text, Ink to Math
 
-**한국어** — 잉크를 선택하고(선택이 없으면 슬라이드의 모든 잉크) **잉크를 텍스트로** 또는 **잉크를 수식으로**를 누르면 설정 › AI 의 비전 모델(Ollama 비전 모델·Claude·OpenAI 호환)이 손글씨를 읽습니다. 창에서 결과를 고친 뒤 **잉크 바꾸기**를 누르면 같은 자리에 텍스트 상자 또는 수식이 들어갑니다. 서버에 연결할 수 없으면(오프라인) 이유와 함께 알려 주며, 결과를 직접 입력해 바꿀 수도 있습니다.
+**한국어** — 잉크를 선택하고(선택이 없으면 슬라이드의 모든 잉크) **잉크를 텍스트로** 또는 **잉크를 수식으로**를 누르면 설정 › AI 의 비전 모델(로컬 AI 서버 비전 모델·Claude·OpenAI 호환)이 손글씨를 읽습니다. 창에서 결과를 고친 뒤 **잉크 바꾸기**를 누르면 같은 자리에 텍스트 상자 또는 수식이 들어갑니다. 서버에 연결할 수 없으면(오프라인) 이유와 함께 알려 주며, 결과를 직접 입력해 바꿀 수도 있습니다.
 
-**English** — Select ink (none selected: all ink on the slide) and choose **Ink to Text** or **Ink to Math**: the vision model of Settings › AI (an Ollama vision model, Claude or an OpenAI-compatible server) reads the handwriting. Correct the result in the window and press **Replace Ink** to put a text box or an equation in its place. When the server cannot be reached (offline) the window says why; you can still type the result and replace the ink.
+**English** — Select ink (none selected: all ink on the slide) and choose **Ink to Text** or **Ink to Math**: the vision model of Settings › AI (a vision model on the local AI server, Claude or an OpenAI-compatible server) reads the handwriting. Correct the result in the window and press **Replace Ink** to put a text box or an equation in its place. When the server cannot be reached (offline) the window says why; you can still type the result and replace the ink.
 
 ## 잉크 재생·애니메이션 / Ink Replay, animations
 
-**한국어** — **잉크 재생**은 선택한 잉크(없으면 슬라이드의 잉크)를 그린 순서와 속도 그대로 다시 그립니다. 아래 막대에서 뒤로(이전 획)·재생/일시 중지·앞으로(다음 획)와 진행 막대를 씁니다. **다시 재생 애니메이션**은 선택한 잉크에 나타내기 효과 "다시 재생"을 넣고(길이 = 그린 시간), 끝내기 효과 "되감기"도 애니메이션 갤러리에 있습니다. Keynote 의 "선 그리기" 효과도 잉크에서는 획을 따라 그립니다. 슬라이드 쇼에서 펜·형광펜으로 그린 잉크를 유지하면 이 잉크 개체가 되어 다시 재생할 수 있습니다.
+**한국어** — **잉크 재생**은 선택한 잉크(없으면 슬라이드의 잉크)를 그린 순서와 속도 그대로 다시 그립니다. 아래 막대에서 뒤로(이전 획)·재생/일시 중지·앞으로(다음 획)와 진행 막대를 씁니다. **다시 재생 애니메이션**은 선택한 잉크에 나타내기 효과 "다시 재생"을 넣고(길이 = 그린 시간), 끝내기 효과 "되감기"도 애니메이션 갤러리에 있습니다. "선 그리기" 효과도 잉크에서는 획을 따라 그립니다. 슬라이드 쇼에서 펜·형광펜으로 그린 잉크를 유지하면 이 잉크 개체가 되어 다시 재생할 수 있습니다.
 
-**English** — **Ink Replay** redraws the selected ink (none: the slide's ink) in the order and pace it was drawn; the bar below has Rewind (previous stroke), Play / Pause, Forward (next stroke) and a progress slider. **Replay Animation** adds the entrance effect "Replay" to the selected ink (duration = the drawing time); the exit effect "Rewind" is in the animation gallery too, and Keynote's "Line Draw" also draws ink along its strokes. Ink kept from a slide show (pen / highlighter) becomes these ink objects, so it can be replayed.
+**English** — **Ink Replay** redraws the selected ink (none: the slide's ink) in the order and pace it was drawn; the bar below has Rewind (previous stroke), Play / Pause, Forward (next stroke) and a progress slider. **Replay Animation** adds the entrance effect "Replay" to the selected ink (duration = the drawing time); the exit effect "Rewind" is in the animation gallery too, and the "Line Draw" build also draws ink along its strokes. Ink kept from a slide show (pen / highlighter) becomes these ink objects, so it can be replayed.
 
 ## 잉크 개체 / Ink objects
 
-**한국어** — 잉크는 일반 개체처럼 선을 눌러 선택하고 옮기고 크기를 바꾸고 회전합니다. 서식 창의 **잉크** 구역에서 종류(펜·연필·형광펜), 색, 두께, 효과, 투명도를 바꾸고 재생·변환 단추를 씁니다. PowerPoint(.pptx)로 저장하면 PowerPoint 의 잉크(편집 가능한 잉크, 그림 대체 포함)로 저장되고, PowerPoint 에서 그린 잉크도 잉크로 열립니다. 연필 질감은 PowerPoint 에서 펜으로 보입니다.
+**한국어** — 잉크는 일반 개체처럼 선을 눌러 선택하고 옮기고 크기를 바꾸고 회전합니다. 서식 창의 **잉크** 구역에서 종류(펜·연필·형광펜), 색, 두께, 효과, 투명도를 바꾸고 재생·변환 단추를 씁니다. PPTX 파일로 저장하면 OOXML 잉크(편집 가능한 잉크, 그림 대체 포함)로 저장되고, 다른 프로그램에서 그린 잉크도 잉크로 열립니다. 연필 질감은 PPTX 파일에서 펜으로 저장됩니다.
 
-**English** — Click a stroke to select ink, then move, resize and rotate it like any object. The **Ink** section of the Format pane changes kind (pen / pencil / highlighter), colour, thickness, effect and transparency and has the replay and convert buttons. Saved as PowerPoint (.pptx), ink is written as PowerPoint ink (editable, with a picture fallback), and ink drawn in PowerPoint opens as ink. The pencil grain shows as a pen in PowerPoint.
+**English** — Click a stroke to select ink, then move, resize and rotate it like any object. The **Ink** section of the Format pane changes kind (pen / pencil / highlighter), colour, thickness, effect and transparency and has the replay and convert buttons. Saved as PPTX, ink is written as OOXML ink (editable, with a picture fallback), and ink drawn in other programs opens as ink. The pencil grain is saved as a pen in PPTX files.

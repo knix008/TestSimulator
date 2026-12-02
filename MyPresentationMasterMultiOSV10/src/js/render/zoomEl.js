@@ -1,4 +1,4 @@
-// PowerPoint Zoom objects (element type 'zoom'): a live thumbnail of the target slide or of
+// Zoom objects (element type 'zoom'): a live thumbnail of the target slide or of
 // the first slide of the target section (or a chosen picture). Clicking it in the slide show
 // zooms into the target (show/engine.js zoomInto).
 import { elementHtml } from './render.js';

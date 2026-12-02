@@ -1,5 +1,5 @@
-// Package pptx E2E: Save As Other Format (PowerPoint / Show / Template / OpenDocument, password),
-// opening protected PowerPoint files through the real file chooser and the password dialog,
+// Package pptx E2E: Save As Other Format (PPTX / PPSX Show / POTX Template / OpenDocument, password),
+// opening protected PPTX files through the real file chooser and the password dialog,
 // .ppsx starting its slide show, .potx opening as a new untitled deck, .odp round trip,
 // File menu / Export items. Real mouse clicks over CDP; no page errors allowed.
 import fs from 'node:fs';
@@ -84,7 +84,7 @@ export async function run(url, test) {
     });
 
     await test('menu', 'the File menu and Export submenu list the new formats', async () => {
-      const missing = await menu('file', ['Save As Other Format…', 'PowerPoint Show (.ppsx)', 'PowerPoint Template (.potx)', 'OpenDocument Presentation (.odp)', 'Password-Protected PowerPoint (.pptx)…']);
+      const missing = await menu('file', ['Save As Other Format…', 'PPSX Show (.ppsx)', 'POTX Template (.potx)', 'OpenDocument Presentation (.odp)', 'Password-Protected PPTX (.pptx)…']);
       ok(!missing.length, `missing menu items: ${missing.join(', ')}`);
       noErrors();
     });
@@ -170,7 +170,7 @@ export async function run(url, test) {
       const f = await waitFile('Formats Deck.pptx');
       const bytes = fs.readFileSync(f);
       ok(bytes[0] === 0x50 && bytes[1] === 0x4b, 'zip');
-      ok(bytes.includes(Buffer.from('ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx')), 'embedded workbook');
+      ok(bytes.includes(Buffer.from('ppt/embeddings/Worksheet1.xlsx')), 'embedded workbook');
       const names = bytes.toString('latin1');
       ok(/ppt\/media\/media\d+\.svg/.test(names) && /ppt\/media\/media\d+\.png/.test(names), 'icon exported as SVG + PNG picture');
       noErrors();

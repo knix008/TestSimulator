@@ -1,5 +1,5 @@
 // Settings › Proofing: spelling options, the custom dictionary, dictation (browser / Whisper),
-// read aloud and Design Ideas.
+// read aloud and design suggestions.
 import { settings } from '../core/settings.js';
 import { t, getLang } from '../core/i18n.js';
 import { h, check, select, ibtn } from '../editor/controls.js';

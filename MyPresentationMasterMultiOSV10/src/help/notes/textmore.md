@@ -1,4 +1,4 @@
-# textmore — 개요·노트·붙여넣기·필드·기호·수식·자동 고침·스타일·SmartArt / Outline, notes, paste, fields, symbols, equations, AutoCorrect, styles, SmartArt
+# textmore — 개요·노트·붙여넣기·필드·기호·수식·자동 고침·스타일·다이어그램 그래픽 / Outline, notes, paste, fields, symbols, equations, AutoCorrect, styles, 다이어그램 그래픽
 
 ## 개요 보기 / Outline View
 
@@ -8,9 +8,9 @@
 
 ## 서식 있는 발표자 노트 / Rich speaker notes
 
-**한국어** — 노트 창 위의 서식 막대로 굵게·기울임꼴·밑줄·취소선, 글자 크기, 글자 색, 강조 색, 글머리 기호, 번호 매기기, 들여쓰기/내어쓰기, 링크, 서식 지우기를 적용합니다(Ctrl+B/I/U/K, Tab/Shift+Tab). 보기 › 노트 페이지에서도 같은 노트를 같은 막대로 편집합니다. 서식은 발표자 보기, 노트 페이지 인쇄(긴 노트는 다음 페이지로 이어짐), HTML 내보내기, PowerPoint(.pptx) 저장·열기에서 유지됩니다.
+**한국어** — 노트 창 위의 서식 막대로 굵게·기울임꼴·밑줄·취소선, 글자 크기, 글자 색, 강조 색, 글머리 기호, 번호 매기기, 들여쓰기/내어쓰기, 링크, 서식 지우기를 적용합니다(Ctrl+B/I/U/K, Tab/Shift+Tab). 보기 › 노트 페이지에서도 같은 노트를 같은 막대로 편집합니다. 서식은 발표자 보기, 노트 페이지 인쇄(긴 노트는 다음 페이지로 이어짐), HTML 내보내기, PPTX 저장·열기에서 유지됩니다.
 
-**English** — The bar above the notes pane formats speaker notes: bold, italic, underline, strikethrough, font size, font colour, highlight, bullets, numbering, indent / outdent, links and Clear Formatting (Ctrl+B/I/U/K, Tab / Shift+Tab). View › Notes Page edits the same notes with the same bar. The formatting shows in Presenter View, on printed notes pages (long notes continue on the next page), in the HTML export and survives PowerPoint (.pptx) save and open.
+**English** — The bar above the notes pane formats speaker notes: bold, italic, underline, strikethrough, font size, font colour, highlight, bullets, numbering, indent / outdent, links and Clear Formatting (Ctrl+B/I/U/K, Tab / Shift+Tab). View › Notes Page edits the same notes with the same bar. The formatting shows in Presenter View, on printed notes pages (long notes continue on the next page), in the HTML export and survives PPTX save and open.
 
 ## 붙여넣기 옵션·선택하여 붙여넣기 / Paste Options and Paste Special
 
@@ -32,9 +32,9 @@
 
 ## 날짜·시간과 슬라이드 번호 필드 / Date & Time and slide number fields
 
-**한국어** — 삽입 › 날짜 및 시간에서 13가지 형식과 언어(국기 표시)를 고르고 **자동으로 업데이트**를 켜면 필드로, 끄면 고정 텍스트로 들어갑니다. 텍스트를 편집하는 중 **슬라이드 번호 필드**와 **슬라이드 수 필드**를 넣으면 어느 슬라이드에서나 그 번호와 전체 수가 바로 보입니다. 머리글/바닥글의 자동 날짜도 같은 형식·언어를 고릅니다. PowerPoint로 저장하면 `a:fld`(날짜·슬라이드 번호) 필드가 됩니다(슬라이드 수는 텍스트로 저장).
+**한국어** — 삽입 › 날짜 및 시간에서 13가지 형식과 언어(국기 표시)를 고르고 **자동으로 업데이트**를 켜면 필드로, 끄면 고정 텍스트로 들어갑니다. 텍스트를 편집하는 중 **슬라이드 번호 필드**와 **슬라이드 수 필드**를 넣으면 어느 슬라이드에서나 그 번호와 전체 수가 바로 보입니다. 머리글/바닥글의 자동 날짜도 같은 형식·언어를 고릅니다. PPTX 파일로 저장하면 `a:fld`(날짜·슬라이드 번호) 필드가 됩니다(슬라이드 수는 텍스트로 저장).
 
-**English** — Insert › Date & Time lists 13 formats in the language you pick (with flags); **Update automatically** inserts a field, otherwise fixed text. While typing, **Slide Number Field** and **Slide Count Field** show the slide's number and the slide count live. The Header & Footer date takes the same format and language. In PowerPoint files they are `a:fld` fields (the slide count is written as text).
+**English** — Insert › Date & Time lists 13 formats in the language you pick (with flags); **Update automatically** inserts a field, otherwise fixed text. While typing, **Slide Number Field** and **Slide Count Field** show the slide's number and the slide count live. The Header & Footer date takes the same format and language. In PPTX files they are `a:fld` fields (the slide count is written as text).
 
 ## 기호 / Symbol
 
@@ -44,9 +44,9 @@
 
 ## 수식: UnicodeMath와 텍스트 안 수식 / Equations: UnicodeMath and inline equations
 
-**한국어** — 수식 편집기에서 **LaTeX / UnicodeMath(선형)** 입력을 고르면 (a+b)/c, x^2, √(x), ∑_(i=1)^n▒x_i, \alpha 같은 선형 식을 바로 입력할 수 있고 전환하면 서로 변환됩니다. **전문가/선형** 표시는 서식 › 수식 변환에서도 바꿉니다. 텍스트를 편집하는 중 **Alt+=**(또는 삽입 › 텍스트 안에 수식 삽입)는 단락 안에 수식을 넣고, 두 번 클릭하면 편집합니다. PowerPoint 파일에서는 단락 안의 `a14:m` 수식이 됩니다.
+**한국어** — 수식 편집기에서 **LaTeX / UnicodeMath(선형)** 입력을 고르면 (a+b)/c, x^2, √(x), ∑_(i=1)^n▒x_i, \alpha 같은 선형 식을 바로 입력할 수 있고 전환하면 서로 변환됩니다. **전문가/선형** 표시는 서식 › 수식 변환에서도 바꿉니다. 텍스트를 편집하는 중 **Alt+=**(또는 삽입 › 텍스트 안에 수식 삽입)는 단락 안에 수식을 넣고, 두 번 클릭하면 편집합니다. PPTX 파일에서는 단락 안의 `a14:m` 수식이 됩니다.
 
-**English** — The equation editor takes **LaTeX or UnicodeMath (linear)** input — (a+b)/c, x^2, √(x), ∑_(i=1)^n▒x_i, \alpha — and converts between them when you switch. **Professional / Linear** display is also under Format › Equation Conversions. While typing, **Alt+=** (or Insert › Inline Equation in Text) puts an equation inside the paragraph; double-click it to edit. In PowerPoint files it is an `a14:m` equation inside the paragraph.
+**English** — The equation editor takes **LaTeX or UnicodeMath (linear)** input — (a+b)/c, x^2, √(x), ∑_(i=1)^n▒x_i, \alpha — and converts between them when you switch. **Professional / Linear** display is also under Format › Equation Conversions. While typing, **Alt+=** (or Insert › Inline Equation in Text) puts an equation inside the paragraph; double-click it to edit. In PPTX files it is an `a14:m` equation inside the paragraph.
 
 ## 자동 고침과 자동 맞춤 / AutoCorrect and AutoFit
 
@@ -56,12 +56,12 @@
 
 ## 단락·문자·목록 스타일 / Paragraph, character and list styles
 
-**한국어** — 서식 › 스타일 › 스타일 창(Keynote 방식)에는 문서의 단락 스타일, 문자 스타일, 목록 스타일이 그 모양대로 나옵니다. 누르면 적용되고, **새로 만들기**는 선택 영역의 서식으로 스타일을 만들며, **업데이트**는 선택 영역에 맞게 스타일을 고쳐 그 스타일을 쓰는 모든 텍스트를 바꿉니다. 오른쪽 클릭으로 이름 바꾸기·삭제(서식은 남음)를 합니다.
+**한국어** — 서식 › 스타일 › 스타일 창에는 문서의 단락 스타일, 문자 스타일, 목록 스타일이 그 모양대로 나옵니다. 누르면 적용되고, **새로 만들기**는 선택 영역의 서식으로 스타일을 만들며, **업데이트**는 선택 영역에 맞게 스타일을 고쳐 그 스타일을 쓰는 모든 텍스트를 바꿉니다. 오른쪽 클릭으로 이름 바꾸기·삭제(서식은 남음)를 합니다.
 
-**English** — Format › Styles › Styles Pane (Keynote style) lists the document's paragraph, character and list styles drawn in their own look. Click to apply; **New** creates a style from the selection; **Update** redefines the style from the selection and every text using it follows. Right-click to rename or delete (the formatting stays).
+**English** — Format › Styles › Styles Pane lists the document's paragraph, character and list styles drawn in their own look. Click to apply; **New** creates a style from the selection; **Update** redefines the style from the selection and every text using it follows. Right-click to rename or delete (the formatting stays).
 
-## SmartArt 디자인 / SmartArt Design
+## 다이어그램 그래픽 디자인 / 다이어그램 그래픽 Design
 
-**한국어** — SmartArt를 선택하면 서식 창의 **SmartArt 디자인** 구역과 오른쪽 클릭 › SmartArt 디자인에서 도형 추가(뒤·앞·위·아래·보조자), 수준 올리기/내리기, 위로/아래로 이동, 오른쪽에서 왼쪽, 레이아웃 전환(모든 레이아웃), **색 변경**·**SmartArt 스타일** 갤러리, **그래픽 원래대로**를 씁니다. **텍스트 창**은 항목을 개요처럼 편집합니다(Enter 추가, Tab/Shift+Tab 수준, Alt+Shift+↑/↓ 이동, 빈 줄에서 Backspace 삭제). 도형으로 변환·텍스트로 변환은 extras 패키지 기능입니다.
+**한국어** — 다이어그램 그래픽을 선택하면 서식 창의 **다이어그램 그래픽 디자인** 구역과 오른쪽 클릭 › 다이어그램 그래픽 디자인에서 도형 추가(뒤·앞·위·아래·보조자), 수준 올리기/내리기, 위로/아래로 이동, 오른쪽에서 왼쪽, 레이아웃 전환(모든 레이아웃), **색 변경**·**다이어그램 그래픽 스타일** 갤러리, **그래픽 원래대로**를 씁니다. **텍스트 창**은 항목을 개요처럼 편집합니다(Enter 추가, Tab/Shift+Tab 수준, Alt+Shift+↑/↓ 이동, 빈 줄에서 Backspace 삭제). 도형으로 변환·텍스트로 변환은 extras 패키지 기능입니다.
 
-**English** — With a SmartArt graphic selected, the **SmartArt Design** section of the Format pane and right-click › SmartArt Design add shapes (after, before, above, below, assistant), promote / demote, move up / down, switch Right to Left and the layout (every layout), open the **Change Colors** and **SmartArt Styles** galleries and **Reset Graphic**. The **Text Pane** edits the items as an outline (Enter adds, Tab / Shift+Tab change the level, Alt+Shift+Up/Down move, Backspace on an empty row deletes). Convert to Shapes / Text belong to the extras package.
+**English** — With a Diagram Graphic graphic selected, the **Diagram Graphic Design** section of the Format pane and right-click › Diagram Graphic Design add shapes (after, before, above, below, assistant), promote / demote, move up / down, switch Right to Left and the layout (every layout), open the **Change Colors** and **Diagram Graphic Styles** galleries and **Reset Graphic**. The **Text Pane** edits the items as an outline (Enter adds, Tab / Shift+Tab change the level, Alt+Shift+Up/Down move, Backspace on an empty row deletes). Convert to Shapes / Text belong to the extras package.

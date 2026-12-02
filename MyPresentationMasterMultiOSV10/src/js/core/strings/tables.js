@@ -1,5 +1,5 @@
-// [Korean, English] pairs for the 'tables' feature package (table styles, borders, cells, Keynote
-// table formulas / formats / rules, Excel worksheet object, paste from Excel). Merged into STRINGS by ../strings.js.
+// [Korean, English] pairs for the 'tables' feature package (table styles, borders, cells,
+// table formulas / formats / rules, spreadsheet (XLSX) object, paste from spreadsheets). Merged into STRINGS by ../strings.js.
 export default {
   'menu.table': ['표', 'Table'],
   // commands
@@ -39,7 +39,7 @@ export default {
   'cmd.tblSortAsc': ['오름차순 정렬', 'Sort Ascending'],
   'cmd.tblSortDesc': ['내림차순 정렬', 'Sort Descending'],
   'cmd.tblConditional': ['조건부 강조…', 'Conditional Highlighting…'],
-  'cmd.tblSheet': ['Excel 스프레드시트', 'Excel Spreadsheet'],
+  'cmd.tblSheet': ['스프레드시트(XLSX)', 'Spreadsheet (XLSX)'],
   'cmd.tblEditSheet': ['워크시트 편집…', 'Edit Worksheet…'],
   'cmd.tblPasteTable': ['표로 붙여넣기', 'Paste as Table'],
 
@@ -52,7 +52,7 @@ export default {
   'tbl.fam.light': ['밝게', 'Light'],
   'tbl.fam.medium': ['보통', 'Medium'],
   'tbl.fam.dark': ['어둡게', 'Dark'],
-  'tbl.fam.showcase': ['Keynote 표 스타일', 'Keynote Table Styles'],
+  'tbl.fam.showcase': ['쇼케이스 표 스타일', 'Showcase Table Styles'],
   'tbl.opt.header': ['머리글 행', 'Header Row'],
   'tbl.opt.totalRow': ['요약 행', 'Total Row'],
   'tbl.opt.banded': ['줄무늬 행', 'Banded Rows'],
@@ -129,7 +129,7 @@ export default {
   'tbl.va.top': ['위쪽 맞춤', 'Align Top'],
   'tbl.va.middle': ['가운데 맞춤', 'Center Vertically'],
   'tbl.va.bottom': ['아래쪽 맞춤', 'Align Bottom'],
-  'tbl.showcase': ['데이터(Keynote 표)', 'Data (Keynote table)'],
+  'tbl.showcase': ['데이터(계산 표)', 'Data (calculated table)'],
   'tbl.bandColor': ['교대 행 색상', 'Alternating Row Color'],
   'tbl.numFmt': ['데이터 형식', 'Data Format'],
   'tbl.nf.auto': ['자동', 'Automatic'],
@@ -169,7 +169,7 @@ export default {
   'tbl.op.ends': ['끝 문자', 'Ends with'],
   'tbl.op.blank': ['비어 있음', 'Is blank'],
   'tbl.op.notBlank': ['비어 있지 않음', 'Is not blank'],
-  'tbl.worksheet': ['Excel 워크시트', 'Excel Worksheet'],
+  'tbl.worksheet': ['스프레드시트(XLSX) 워크시트', 'Spreadsheet (XLSX) Worksheet'],
   'tbl.wsData': ['데이터', 'Data'],
   'tbl.wsGrid': ['눈금선 표시', 'Show gridlines'],
   'tbl.wsHeaders': ['행/열 머리글 표시', 'Show row and column headings'],

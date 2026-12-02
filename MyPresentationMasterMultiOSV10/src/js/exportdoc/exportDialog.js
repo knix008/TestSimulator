@@ -1,6 +1,6 @@
 // Package exportdoc — File › Export…: one dialog (an OS window on the desktop) for every export format
 // with a slide range that applies to all of them.
-//   Formats   HTML (document | presentation player), Word (document | handouts), PDF (slides | document |
+//   Formats   HTML (document | presentation player), DOCX (document | handouts), PDF (slides | document |
 //             notes pages | handouts | outline), Markdown, Pictures (PNG JPEG SVG GIF TIFF BMP EMF)
 //   Range     All / Current / Selected / Custom pages — a page-range field ("1-3, 5, 8-") and a picker of
 //             slide thumbnails with check boxes (Select All / None); a bad range marks the field (tooltip)
@@ -329,13 +329,13 @@ export async function runExport(st) {
   const kind = st.kinds?.[st.format] || 'document';
   const stem = safeName(d.title || stemOf(store.filePath), safeName(t('untitled')));
   // delegated formats
-  if (st.format === 'word' && kind === 'handouts') { const target = await savePath(`${stem}.docx`, [{ name: 'Word', extensions: ['docx'] }]); if (!target) return null; return (await import('../extras/extrasExport.js')).exportHandouts({ layout: st.handoutLayout, link: st.handoutLink, slides, target }); }
+  if (st.format === 'word' && kind === 'handouts') { const target = await savePath(`${stem}.docx`, [{ name: 'DOCX', extensions: ['docx'] }]); if (!target) return null; return (await import('../extras/extrasExport.js')).exportHandouts({ layout: st.handoutLayout, link: st.handoutLink, slides, target }); }
   if (st.format === 'images') return exportPictures(st, slides, stem);
   if (st.format === 'html' && kind === 'player') return exportPlayer(st, slides, stem);
   if (st.format === 'pdf' && kind !== 'document') return exportPdfKind(st, kind, slides, stem);
 
   const ext = st.format === 'html' ? 'html' : st.format === 'word' ? 'docx' : st.format === 'md' ? 'md' : 'pdf';
-  const filters = { html: P.FILTERS.html, docx: [{ name: 'Word', extensions: ['docx'] }], md: [{ name: 'Markdown', extensions: ['md'] }], pdf: P.FILTERS.pdf }[ext];
+  const filters = { html: P.FILTERS.html, docx: [{ name: 'DOCX', extensions: ['docx'] }], md: [{ name: 'Markdown', extensions: ['md'] }], pdf: P.FILTERS.pdf }[ext];
   const desktopPdfWindow = ext === 'pdf' && P.isDesktop && st.textPdf !== false;
   let target = desktopPdfWindow ? null : await savePath(`${stem}.${ext}`, filters);
   if (!target && !desktopPdfWindow) return null;

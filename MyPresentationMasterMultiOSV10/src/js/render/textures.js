@@ -1,4 +1,4 @@
-// Built-in texture fills (package fillline): PowerPoint's 24 textures re-created procedurally as
+// Built-in texture fills (package fillline): the 24 OOXML preset textures re-created procedurally as
 // seamless tiles (periodic noise, so the tile repeats without seams). DOM-free pixel generator;
 // textureTilePng() (browser) encodes a tile as PNG for the document's media.
 

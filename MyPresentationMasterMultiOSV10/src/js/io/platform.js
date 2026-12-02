@@ -34,18 +34,18 @@ export async function core() {
 
 // ── files ──
 // package pptx: every presentation format the core opens (by content)
-const PRES_FILTERS = [{ name: 'MySpeechMaster / PowerPoint / OpenDocument', extensions: ['spch', 'myspeech', 'pptx', 'ppsx', 'potx', 'pptm', 'ppsm', 'potm', 'odp', 'otp', 'ppt', 'pps', 'pot'] }];
+const PRES_FILTERS = [{ name: 'MySpeechMaster / PPTX / OpenDocument', extensions: ['spch', 'myspeech', 'pptx', 'ppsx', 'potx', 'pptm', 'ppsm', 'potm', 'odp', 'otp', 'ppt', 'pps', 'pot'] }];
 export const FILTERS = {
   presentation: PRES_FILTERS,
   myspeech: [{ name: 'MySpeechMaster', extensions: ['spch'] }],   // the native format (key kept; files are .spch)
-  pptx: [{ name: 'PowerPoint', extensions: ['pptx', 'ppsx', 'potx', 'ppt', 'pps', 'pot'] }],
-  pptxSave: [{ name: 'PowerPoint', extensions: ['pptx'] }],
-  ppsx: [{ name: 'PowerPoint Show', extensions: ['ppsx'] }],
-  potx: [{ name: 'PowerPoint Template', extensions: ['potx'] }],
+  pptx: [{ name: 'PPTX / PPT', extensions: ['pptx', 'ppsx', 'potx', 'ppt', 'pps', 'pot'] }],
+  pptxSave: [{ name: 'PPTX', extensions: ['pptx'] }],
+  ppsx: [{ name: 'PPSX Slide Show', extensions: ['ppsx'] }],
+  potx: [{ name: 'POTX Template', extensions: ['potx'] }],
   odp: [{ name: 'OpenDocument Presentation', extensions: ['odp'] }],
-  pptm: [{ name: 'PowerPoint Macro-Enabled', extensions: ['pptm'] }],   // package macros
-  ppsm: [{ name: 'PowerPoint Macro-Enabled Show', extensions: ['ppsm'] }],
-  potm: [{ name: 'PowerPoint Macro-Enabled Template', extensions: ['potm'] }],
+  pptm: [{ name: 'PPTM Macro-Enabled', extensions: ['pptm'] }],   // package macros
+  ppsm: [{ name: 'PPSM Macro-Enabled Show', extensions: ['ppsm'] }],
+  potm: [{ name: 'POTM Macro-Enabled Template', extensions: ['potm'] }],
   // package dnd: every picture format src/js/dnd/imageImport.js reads (detect.js IMAGE_EXTS)
   image: [{ name: 'Images', extensions: ['png', 'apng', 'jpg', 'jpeg', 'jpe', 'jfif', 'pjpeg', 'pjp', 'gif', 'webp', 'avif', 'bmp', 'dib', 'ico', 'cur', 'svg', 'svgz', 'tif', 'tiff', 'heic', 'heif', 'hif', 'jxl', 'tga', 'icb', 'vda', 'vst', 'psd', 'psb', 'emf', 'emz', 'wmf', 'wmz', 'dds', 'dng', 'cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'orf', 'rw2', 'raf', 'pef', 'srw', 'x3f', 'erf', 'kdc', 'mrw', '3fr', 'iiq', 'rwl', 'pcx', 'pnm', 'pbm', 'pgm', 'ppm', 'pam'] }],
   video: [{ name: 'Video', extensions: ['mp4', 'webm', 'm4v', 'mov'] }],
@@ -109,7 +109,7 @@ export async function writeFile(target, bytes, mime = 'application/octet-stream'
 export const joinPath = (dir, name) => `${dir.replace(/[\\/]+$/, '')}${dir.includes('\\') ? '\\' : '/'}${name}`;
 
 // documents: bundle in, bundle out
-// package pptx: any format by content (.myspeech .pptx .ppsx .potx .odp .ppt, protected PowerPoint
+// package pptx: any format by content (.myspeech .pptx .ppsx .potx .odp .ppt, protected PPTX
 // files with `password`); errors E_PASSWORD_REQUIRED / E_PASSWORD_WRONG ask for one.
 export async function openDocumentPath(path, password = '') { return toU8(await invoke('doc_open', { path, password: password || null })); }
 export async function openDocumentBytes(bytes, name = '', password = '') {
@@ -124,7 +124,7 @@ const SAVE_MIME = {
   pptm: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12', ppsm: 'application/vnd.ms-powerpoint.slideshow.macroEnabled.12', potm: 'application/vnd.ms-powerpoint.template.macroEnabled.12',   // package macros
   myspeech: 'application/x-myspeech',
 };
-/** format: myspeech | pptx | ppsx | potx | odp; `password` encrypts PowerPoint formats. */
+/** format: myspeech | pptx | ppsx | potx | odp; `password` encrypts the PPTX formats. */
 export async function saveDocument(target, format, bundle, password = '') {
   if (isDesktop && typeof target === 'string') { await invokeRaw('doc_save', bundle, { path: target, format, ...(password ? { password } : {}) }); return target; }
   const bytes = await packBundle(bundle, format, password);

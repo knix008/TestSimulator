@@ -1,7 +1,7 @@
 // Proofing package E2E: spelling (squiggles, right-click, F7 pane), AI grammar / Korean,
 // language, translate, word count, thesaurus, lookup, accessibility fixes, reading order (real
-// drag), Design Ideas, dictation and the presenter coach (mock recogniser), read aloud (mock
-// synthesis), outline / Word import through the real file chooser, AI organize / add slide.
+// drag), Design Suggestions, dictation and the presenter coach (mock recogniser), read aloud (mock
+// synthesis), outline / DOCX import through the real file chooser, AI organize / add slide.
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -303,7 +303,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('designSuggest', 'Design Ideas shows at least 8 live thumbnails; a click applies one and undo restores', async () => {
+    await test('designSuggest', 'Design Suggestions shows at least 8 live thumbnails; a click applies one and undo restores', async () => {
       await E(`(() => { __msm.ops.addSlide('title-content'); const s = __msm.store.slide; __msm.store.change('t', () => { s.elements[0].text.paragraphs[0].runs[0].text = 'Plan'; const p0 = s.elements[1].text.paragraphs[0]; s.elements[1].text.paragraphs = ['One', 'Two', 'Three'].map(x => ({ ...p0, runs: [{ ...p0.runs[0], text: x }] })); }); })()`);
       await E('(__msm.run("designSuggest"), 1)');
       await p.waitFor('document.querySelectorAll(".suggest-card .slide-scaled").length >= 8', 8000);
@@ -318,7 +318,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('designSuggest', 'inserting a picture opens Design Ideas automatically', async () => {
+    await test('designSuggest', 'inserting a picture opens Design Suggestions automatically', async () => {
       await E('(__msm.run("spelling"), 1)');
       await sleep(200);
       await E(`(async () => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAE0lEQVR4nGP4z8DwnwEJMBHmAABZ2wUDOUnc8QAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); await __msm.files.addImageBytes(png, 'dot.png'); })()`);
@@ -390,14 +390,14 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('outline', 'New from Word or Outline reads a .docx through the file chooser and builds slides', async () => {
+    await test('outline', 'New from DOCX Document or Outline reads a .docx through the file chooser and builds slides', async () => {
       const file = makeDocx(tmp);
       await p.send('Page.setInterceptFileChooserDialog', { enabled: true });
       const chosen = (() => { const pr = new Promise((res, rej) => { p.on('Page.fileChooserOpened', res); setTimeout(() => rej(new Error('the file chooser did not open')), 15000); }); pr.catch(() => {}); return pr; })();
       // through the File menu with real clicks (a file chooser needs a user gesture)
       await clickSel('#menubar-file');
       await p.waitFor('document.querySelectorAll("#context-menu .ctx-item").length > 3', 5000);
-      await clickText('#context-menu .ctx-item', 'New from Word or Outline');
+      await clickText('#context-menu .ctx-item', 'New from DOCX Document or Outline');
       const ev = await Promise.race([chosen, sleep(5000).then(() => null)]);
       ok(ev, 'file chooser opened');
       await p.send('DOM.setFileInputFiles', { files: [file], backendNodeId: ev.backendNodeId });

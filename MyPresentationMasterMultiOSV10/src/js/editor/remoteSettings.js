@@ -40,7 +40,7 @@ export function remoteSettingsRows({ srow, redraw }) {
       clear.dataset.action = a.id;
       clear.style.cssText += ';justify-content:flex-start;white-space:nowrap';
       list.append(
-        h('div', { class: 'rmt-action', 'data-action': a.id, style: 'display:flex;gap:8px;align-items:center;white-space:nowrap;font-weight:600', html: `${icon(a.icon)}<span>${actLabel(a.id)}</span>` }),
+        h('div', { class: 'rmt-action', 'data-action': a.id, style: 'display:flex;gap:8px;align-items:center;white-space:nowrap;font-weight:600', html: `${icon(a.icon).replace('<svg ', '<svg width="18" height="18" style="flex:none" ')}<span>${actLabel(a.id)}</span>` }),
         chips, learn, clear);
     }
   };
@@ -50,7 +50,7 @@ export function remoteSettingsRows({ srow, redraw }) {
   const testKey = h('b', { class: 'rmt-test-key', text: '—' });
   const testAct = h('b', { class: 'rmt-test-action', text: '—' });
   const test = h('div', { class: 'rmt-test', tabindex: '0', title: t('rmt.testTip'), style: 'display:grid;grid-template-columns:max-content minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;padding:10px 12px;margin:8px 0;border:1px dashed var(--border);border-radius:6px;cursor:text;outline-offset:2px' },
-    h('span', { style: 'display:flex;gap:8px;align-items:center;font-weight:600;white-space:nowrap', html: `${icon('remoteTest')}<span>${t('rmt.test')}</span>` }),
+    h('span', { style: 'display:flex;gap:8px;align-items:center;font-weight:600;white-space:nowrap', html: `${icon('remoteTest').replace('<svg ', '<svg width="18" height="18" style="flex:none" ')}<span>${t('rmt.test')}</span>` }),
     h('span', { style: 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, `${t('rmt.lastKey')}: `, testKey),
     h('span', { style: 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, `${t('rmt.action')}: `, testAct));
   test.addEventListener('pointerdown', () => { setTimeout(() => test.focus(), 0); hook(); });

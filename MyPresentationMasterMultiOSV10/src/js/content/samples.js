@@ -60,7 +60,7 @@ function fractionSlide(d, t) {
   return d.build(s, parts, 'spin');
 }
 
-/** Company pitch: big number + morph to a detail view. */
+/** Company pitch: big number + transform to a detail view. */
 function pitchTransform(d, t) {
   const s = d.bigNumber({ value: '1.2억', label: t('매년 버려지는 배달 용기 (개)', 'takeaway containers thrown away every year'), sub: t('국내 배달 시장 기준 추정치', 'Estimate for the Korean delivery market'), icon: 'recycle', notes: t('숫자를 말하고 잠시 멈추세요.', 'Say the number, then pause.') });
   if (d.lang !== 'ko') s.elements.find((e) => e.name === 'Number').text.paragraphs[0].runs[0].text = '120M';
@@ -76,7 +76,7 @@ function pitchTransform(d, t) {
     Object.assign(by.Glow, { x: 700, y: 120, w: 520, h: 520, opacity: 0.35 });
     Object.assign(by.Icon, { x: 880, y: 300, w: 160, h: 160 });
     c.elements.push(text(64, 440, 560, 200, [t('- 재사용률 3% 미만', '- Under 3% are reused'), t('- 1개 처리 비용 약 80원', '- About ₩80 to dispose of each'), t('- 소비자 72%가 대안을 원함', '- 72% of customers want an alternative')], { max: 22, bullets: true, after: 8, name: 'Facts' }));
-  }, { notes: t('같은 숫자가 왼쪽으로 이동하며 근거가 나타납니다 (모핑).', 'The number glides left and the facts appear (morph).') });
+  }, { notes: t('같은 숫자가 왼쪽으로 이동하며 근거가 나타납니다 (변형 전환).', 'The number glides left and the facts appear (Transform transition).') });
 }
 
 /** Character sheet for the comic sample. */
@@ -105,7 +105,7 @@ export const SAMPLES = [
   // ───────────────────────── business ─────────────────────────
   {
     id: 'smp-company-pitch', cat: 'business', ko: '스타트업 투자 피치', en: 'Startup Pitch Deck', size: '16:9', theme: 'aurora',
-    descKo: '재사용 용기 플랫폼 그린루프의 10장 투자 발표 (차트·표·모핑)', descEn: 'GreenLoop reusable-packaging pitch: 10 slides with charts, table and morph',
+    descKo: '재사용 용기 플랫폼 그린루프의 10장 투자 발표 (차트·표·변형 전환)', descEn: 'GreenLoop reusable-packaging pitch: 10 slides with charts, table and Transform transitions',
     build(lang) {
       const t = tr(lang), d = deck(lang, t('그린루프 투자 피치', 'GreenLoop Pitch'), 'aurora', { cover: 'split', transition: trans('push') });
       d.cover({ kicker: t('시리즈 A 투자 제안', 'Series A pitch'), title: t('그린루프', 'GreenLoop'), subtitle: t('배달 용기를 버리지 않고 돌려쓰는 도시', 'A city where takeaway boxes come back'), icon: 'recycle', date: t('2026년 12월 · 대표 한지수', 'December 2026 · Jisoo Han, CEO'), notes: t('안녕하세요, 그린루프 대표 한지수입니다. 오늘 3분 동안 배달 용기 문제를 해결하는 방법을 말씀드리겠습니다.', 'Hi, I am Jisoo, CEO of GreenLoop. In three minutes I will show how we fix takeaway waste.') });
@@ -136,8 +136,8 @@ export const SAMPLES = [
     },
   },
   {
-    id: 'smp-product-launch', cat: 'business', ko: '신제품 출시 발표', en: 'Product Launch Keynote', size: '16:9', theme: 'showroom',
-    descKo: '무선 이어폰 출시 키노트: 큰 숫자, 기능 카드, 사전 예약 차트', descEn: 'Wireless earbuds keynote: big number, feature cards, pre-order chart',
+    id: 'smp-product-launch', cat: 'business', ko: '신제품 출시 발표', en: 'Product Launch Presentation', size: '16:9', theme: 'showroom',
+    descKo: '무선 이어폰 출시 발표: 큰 숫자, 기능 카드, 사전 예약 차트', descEn: 'Wireless earbuds launch: big number, feature cards, pre-order chart',
     build(lang) {
       const t = tr(lang), d = deck(lang, t('신제품 출시', 'Product Launch'), 'showroom', { cover: 'center', transition: trans('fadeBlack', { dur: 1 }) });
       d.cover({ kicker: t('새로운 소리', 'Introducing'), title: 'Aero Buds 2', subtitle: t('하루 종일 잊고 지내는 이어폰', 'Earbuds you forget you are wearing'), icon: 'headphones', notes: t('조명을 낮추고 제품 이름을 천천히 말하세요.', 'Lights down; say the name slowly.') });
@@ -159,7 +159,7 @@ export const SAMPLES = [
       d.agenda({ title: t('오늘 할 일', 'Today'), items: [t('팀 소개와 자리 안내', 'Meet the team and your desk'), t('노트북과 계정 설정', 'Laptop and account setup'), t('점심: 팀 환영 식사', 'Lunch: team welcome meal'), t('업무 방식 설명', 'How we work'), t('첫 과제 받기', 'Your first task')], notes: t('하루 일정을 먼저 보여 줍니다.', 'Show the shape of the day first.') });
       d.team({ title: t('함께 일할 사람들', 'Your teammates'), people: [{ name: t('정다은', 'Daeun Jung'), role: t('팀장', 'Team lead'), bio: t('브랜드와 제품 디자인 총괄', 'Leads brand and product design') }, { name: t('김태호', 'Taeho Kim'), role: t('멘토', 'Your mentor'), bio: t('UX 리서치, 매주 1:1', 'UX research, weekly 1:1') }, { name: t('이유나', 'Yuna Lee'), role: t('디자이너', 'Designer'), bio: t('디자인 시스템 담당', 'Owns the design system') }, { name: t('최준', 'Jun Choi'), role: t('개발 파트너', 'Dev partner'), bio: t('프론트엔드 개발', 'Front-end engineering') }], notes: t('멘토는 첫 90일 동안 매주 만납니다.', 'The mentor meets you weekly for 90 days.') });
       d.cycle({ title: t('우리 팀의 한 주', 'Our weekly rhythm'), center: t('한 주', 'Week'), steps: [{ head: t('월: 계획', 'Mon: Plan'), body: t('주간 목표 정하기', 'Set weekly goals') }, { head: t('화–목: 제작', 'Tue–Thu: Make'), body: t('집중 시간 오전 10–12시', 'Focus time 10–12') }, { head: t('금: 리뷰', 'Fri: Review'), body: t('디자인 크리틱', 'Design critique') }, { head: t('금 오후: 회고', 'Fri pm: Retro'), body: t('좋았던 점·바꿀 점', 'Keep / change') }], notes: t('순환도는 클릭할 때마다 한 단계씩 나타납니다.', 'Each click reveals one step of the cycle.') });
-      d.grid({ title: t('사용하는 도구', 'Tools we use'), cells: [{ head: t('디자인', 'Design'), items: ['Figma', t('디자인 시스템 라이브러리', 'Design system library')], icon: 'palette' }, { head: t('소통', 'Chat'), items: [t('메신저 #design 채널', 'Messenger #design channel'), t('화상 회의', 'Video calls')], icon: 'chat' }, { head: t('업무 관리', 'Tasks'), items: [t('칸반 보드', 'Kanban board'), t('주간 목표 문서', 'Weekly goals doc')], icon: 'checklist' }, { head: t('자료', 'Docs'), items: [t('팀 위키', 'Team wiki'), t('브랜드 가이드', 'Brand guide')], icon: 'book' }], notes: t('계정은 오늘 오후까지 모두 열립니다.', 'All accounts will be ready this afternoon.') });
+      d.grid({ title: t('사용하는 도구', 'Tools we use'), cells: [{ head: t('디자인', 'Design'), items: [t('벡터 디자인 도구', 'Vector design tool'), t('디자인 시스템 라이브러리', 'Design system library')], icon: 'palette' }, { head: t('소통', 'Chat'), items: [t('메신저 #design 채널', 'Messenger #design channel'), t('화상 회의', 'Video calls')], icon: 'chat' }, { head: t('업무 관리', 'Tasks'), items: [t('칸반 보드', 'Kanban board'), t('주간 목표 문서', 'Weekly goals doc')], icon: 'checklist' }, { head: t('자료', 'Docs'), items: [t('팀 위키', 'Team wiki'), t('브랜드 가이드', 'Brand guide')], icon: 'book' }], notes: t('계정은 오늘 오후까지 모두 열립니다.', 'All accounts will be ready this afternoon.') });
       d.timeline({ title: t('첫 90일', 'Your first 90 days'), events: [{ date: t('1주', 'Week 1'), head: t('환경 설정, 제품 둘러보기', 'Setup and product tour') }, { date: t('30일', 'Day 30'), head: t('작은 개선 과제 완료', 'Ship a small improvement') }, { date: t('60일', 'Day 60'), head: t('기능 하나 맡아 디자인', 'Own a feature design') }, { date: t('90일', 'Day 90'), head: t('회고와 목표 설정', 'Review and next goals') }], notes: t('90일 뒤 함께 돌아봅니다.', 'We review together at day 90.') });
       d.closing({ title: t('함께해서 기뻐요!', 'Glad you are here!'), sub: t('궁금한 건 언제든 멘토에게', 'Ask your mentor anything, anytime'), contact: t('#design-onboarding 채널', '#design-onboarding channel'), icon: 'smile' });
       return d.done();
@@ -182,7 +182,7 @@ export const SAMPLES = [
   // ───────────────────────── education ─────────────────────────
   {
     id: 'smp-photosynthesis', cat: 'education', ko: '광합성 수업', en: 'Photosynthesis Lesson', size: '16:9', theme: 'mint',
-    descKo: '과정 도식(SmartArt 스타일), 순환도, 실험 차트, 퀴즈', descEn: 'SmartArt-style process, cycle, experiment chart and quiz',
+    descKo: '과정 도식(다이어그램 그래픽 스타일), 순환도, 실험 차트, 퀴즈', descEn: 'Diagram-style process, cycle, experiment chart and quiz',
     build(lang) {
       const t = tr(lang), d = deck(lang, t('광합성', 'Photosynthesis'), 'mint', { cover: 'split', style: 'side', transition: trans('reveal') });
       d.cover({ kicker: t('중학교 과학 2학년', 'Middle school science'), title: t('식물은 어떻게\n양분을 만들까?', 'How Do Plants Make Food?'), subtitle: t('광합성의 원리와 실험', 'Photosynthesis: idea and experiment'), icon: 'sprout', notes: t('창가의 화분을 보여 주며 시작하세요.', 'Start by pointing at a plant on the windowsill.') });
@@ -225,7 +225,7 @@ export const SAMPLES = [
   },
   {
     id: 'smp-fractions-quiz', cat: 'education', ko: '분수 퀴즈', en: 'Fractions Quiz', size: '16:9', theme: 'kids',
-    descKo: '원 그림으로 보는 분수와 정답 공개 모핑 퀴즈 4문제', descEn: 'Fraction pies and four quiz questions with morph reveals',
+    descKo: '원 그림으로 보는 분수와 정답 공개 변형 전환 퀴즈 4문제', descEn: 'Fraction pies and four quiz questions with transform reveals',
     build(lang) {
       const t = tr(lang), d = deck(lang, t('분수 퀴즈', 'Fractions Quiz'), 'kids', { cover: 'center' });
       d.cover({ kicker: t('수학 놀이 시간', 'Math game time'), title: t('분수 탐험대', 'Fraction Explorers'), subtitle: t('초등 3학년 · 4문제 도전!', 'Grade 3 · four questions!'), icon: 'puzzle', notes: t('모둠별로 점수를 기록하세요.', 'Keep score by team.') });
@@ -264,7 +264,7 @@ export const SAMPLES = [
       d.cover({ kicker: t('UX 디자이너', 'UX Designer'), title: t('김하늘', 'Haneul Kim'), subtitle: t('사람의 하루를 조금 더 쉽게 만드는 디자인', 'Design that makes someone’s day a little easier'), icon: 'palette', date: 'haneul.design · 2026', notes: t('30초 자기소개로 시작합니다.', 'Open with a 30-second intro.') });
       d.bullets({ title: t('안녕하세요', 'Hello'), items: [t('- 7년 차 UX 디자이너, 핀테크와 헬스케어 경험', '- UX designer for 7 years in fintech and health'), t('- 사용자 인터뷰 300회 이상 진행', '- Ran 300+ user interviews'), t('- 디자인 시스템 2개 구축', '- Built two design systems'), t('- 접근성(WCAG) 전문', '- Accessibility (WCAG) specialist')], side: { stat: '7', label: t('년의 경력', 'years of experience') } });
       d.timeline({ title: t('경력', 'Experience'), events: [{ date: '2019', head: t('시각디자인 학사', 'BFA, Visual Design') }, { date: '2019', head: t('페이랩 · 주니어 디자이너', 'PayLab · Junior designer') }, { date: '2022', head: t('메디온 · 프로덕트 디자이너', 'Medion · Product designer') }, { date: '2025', head: t('메디온 · 디자인 리드', 'Medion · Design lead') }] });
-      d.cards({ title: t('역량', 'Skills'), items: [{ icon: 'search', head: t('리서치', 'Research'), body: t('인터뷰, 사용성 테스트, 설문', 'Interviews, usability tests, surveys') }, { icon: 'layers', head: t('인터랙션', 'Interaction'), body: t('Figma, 프로토타입, 모션', 'Figma, prototyping, motion') }, { icon: 'accessibility', head: t('접근성', 'Accessibility'), body: t('스크린 리더 검증, 대비 기준', 'Screen-reader checks, contrast') }, { icon: 'code', head: t('협업', 'Collaboration'), body: t('HTML/CSS, 개발자와 페어링', 'HTML/CSS, pairing with devs') }] });
+      d.cards({ title: t('역량', 'Skills'), items: [{ icon: 'search', head: t('리서치', 'Research'), body: t('인터뷰, 사용성 테스트, 설문', 'Interviews, usability tests, surveys') }, { icon: 'layers', head: t('인터랙션', 'Interaction'), body: t('벡터 디자인, 프로토타입, 모션', 'Vector design, prototyping, motion') }, { icon: 'accessibility', head: t('접근성', 'Accessibility'), body: t('스크린 리더 검증, 대비 기준', 'Screen-reader checks, contrast') }, { icon: 'code', head: t('협업', 'Collaboration'), body: t('HTML/CSS, 개발자와 페어링', 'HTML/CSS, pairing with devs') }] });
       d.photo({ layout: 'trio', title: t('대표 프로젝트', 'Selected work'), pictures: ['city', 'field', 'night'], caption: [t('송금 앱 리디자인 — 완료율 +23%', 'Money transfer redesign — +23% completion'), t('병원 예약 — 전화 문의 −40%', 'Clinic booking — calls −40%'), t('야간 모드 — 눈 피로 불만 −60%', 'Night mode — eye-strain complaints −60%')] });
       d.kpis({ title: t('숫자로 보는 성과', 'Impact in numbers'), items: [{ value: '+23%', label: t('송금 완료율', 'Transfer completion'), icon: 'trend-up' }, { value: '−40%', label: t('콜센터 문의', 'Call-centre calls'), icon: 'phone' }, { value: '4.8', label: t('앱 평점', 'App rating'), icon: 'star' }] });
       d.closing({ title: t('함께 일하고 싶어요', 'Let’s work together'), sub: 'haneul@example.com · 010-0000-0000', contact: 'haneul.design · linkedin.com/in/haneul', icon: 'mail' });

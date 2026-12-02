@@ -1,4 +1,4 @@
-// File › Info (PowerPoint backstage "Info"): Protect Presentation, Inspect Presentation (Inspect
+// File › Info: Protect Presentation, Inspect Presentation (Inspect
 // Document, Check Compatibility, Check Accessibility), Version History and Properties — plus the
 // full Properties dialog (summary, custom properties, statistics) and the editing-time clock.
 import { store } from '../core/store.js';

@@ -58,7 +58,7 @@ pub fn detect(bytes: &[u8]) -> Kind {
 }
 
 /// Any presentation format the core knows (package pptx): .myspeech, .pptx / .ppsx / .potx,
-/// password-protected PowerPoint files, .odp, .ppt. Core errors starting with
+/// password-protected PPTX files, .odp, .ppt. Core errors starting with
 /// `E_PASSWORD_REQUIRED` / `E_PASSWORD_WRONG` reach the page unchanged (it asks for a password).
 pub fn open_bytes_with(bytes: &[u8], password: Option<&str>) -> Result<Vec<u8>, String> {
     match myspeech_core::detect_format(bytes) {
@@ -88,8 +88,8 @@ pub fn open_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
         Kind::MySpeech => myspeech_core::unpack_document(bytes),
         Kind::Pptx => myspeech_core::import_pptx(bytes),
         Kind::Unknown => Err(tr!(
-            "MySpeechMaster 문서(.spch)나 PowerPoint 문서(.pptx)가 아닙니다.",
-            "This is not a MySpeechMaster (.spch) or PowerPoint (.pptx) presentation."
+            "MySpeechMaster 문서(.spch)나 PPTX 파일(.pptx)이 아닙니다.",
+            "This is not a MySpeechMaster (.spch) or PPTX (.pptx) presentation."
         )),
     }
 }
@@ -340,7 +340,7 @@ mod tests {
     }
 
     /// Through the real core: a packed deck is detected as .myspeech and opens to the same bundle;
-    /// an exported .pptx is detected as PowerPoint and imports.
+    /// an exported .pptx is detected as PPTX and imports.
     #[test]
     fn core_round_trip_by_content() {
         let json = r#"{"format":"myspeech","version":1,"id":"d1","title":"시험","size":{"w":1280,"h":720,"preset":"16:9"},"slides":[{"id":"s1","layout":"blank","elements":[],"notes":"","animations":[],"comments":[]}],"media":{}}"#;

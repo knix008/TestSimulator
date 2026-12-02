@@ -1,6 +1,6 @@
 // [Korean, English] pairs for the 'textmore' feature package (outline editor, rich speaker notes,
 // paste options, reuse slides, sections, fields, symbols, UnicodeMath, AutoCorrect, named styles,
-// SmartArt editing). Merged into STRINGS by ../strings.js.
+// diagram graphic editing). Merged into STRINGS by ../strings.js.
 export default {
   // outline
   'cmd.olPromote': ['수준 올리기', 'Promote'],
@@ -181,8 +181,8 @@ export default {
   'sty.updateBtn': ['업데이트', 'Update'],
   'sty.renameBtn': ['이름 바꾸기', 'Rename'],
   'sty.deleteBtn': ['삭제', 'Delete'],
-  // SmartArt Design / Format
-  'sa.design': ['SmartArt 디자인', 'SmartArt Design'],
+  // Diagram Graphic Design / Format
+  'sa.design': ['다이어그램 그래픽 디자인', 'Diagram Graphic Design'],
   'cmd.saAddAfter': ['뒤에 도형 추가', 'Add Shape After'],
   'cmd.saAddBefore': ['앞에 도형 추가', 'Add Shape Before'],
   'cmd.saAddAbove': ['위에 도형 추가', 'Add Shape Above'],
@@ -196,7 +196,7 @@ export default {
   'cmd.saRtl': ['오른쪽에서 왼쪽', 'Right to Left'],
   'cmd.saTextPane': ['텍스트 창', 'Text Pane'],
   'cmd.saColors': ['색 변경', 'Change Colors'],
-  'cmd.saStyles': ['SmartArt 스타일', 'SmartArt Styles'],
+  'cmd.saStyles': ['다이어그램 그래픽 스타일', 'Diagram Graphic Styles'],
   'cmd.saReset': ['그래픽 원래대로', 'Reset Graphic'],
   'sa.typeText': ['[텍스트]', '[Text]'],
   'sa.after': ['뒤', 'After'], 'sa.before': ['앞', 'Before'], 'sa.above': ['위', 'Above'], 'sa.below': ['아래', 'Below'], 'sa.assistant': ['보조자', 'Assistant'],

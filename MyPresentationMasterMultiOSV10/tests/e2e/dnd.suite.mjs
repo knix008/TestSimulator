@@ -132,7 +132,7 @@ export async function run(url, test) {
       ok(gif === 'image/gif', 'the GIF keeps its bytes (animation)');
       noErrors();
     });
-    await test('formats', 'SVG keeps the vector and gets a PNG copy for PowerPoint', async () => {
+    await test('formats', 'SVG keeps the vector and gets a PNG copy for the PPTX file', async () => {
       const e = await E(`__dt.els().find((x) => x.name === 'drawing')`);   // the last format slide
       ok(await E(`__msm.store.media.get(${J(e.media)}).mime`) === 'image/svg+xml', 'svg media');
       const png = await E(`__dt.mediaSize(${J(`${e.media}#png`)})`);
@@ -239,7 +239,7 @@ export async function run(url, test) {
       await p.waitFor(`__dt.els()[0].display === 'icon'`, 15000);
       noErrors();
     });
-    await test('files', 'PowerPoint round trip: attachments become OLE Package objects, converted EMF pictures go out as the EMF original', async () => {
+    await test('files', 'PPTX round trip: attachments become OLE Package objects, converted EMF pictures go out as the EMF original', async () => {
       const r = await E(`(async () => {
         const { docToBundle } = await import('/js/io/document.js'); const P = await import('/js/io/platform.js');
         const all = __msm.store.doc.slides.flatMap((s) => s.elements);
@@ -321,7 +321,7 @@ export async function run(url, test) {
       ok(await E('__msm.store.doc.slides.length') === ids0.length, 'one undo step');
     });
     await test('slide list', 'a presentation dropped on the slide list inserts its slides there (Reuse Slides)', async () => {
-      // a 3-slide PowerPoint file made by the app itself
+      // a 3-slide PPTX file made by the app itself
       const b64 = await E(`(async () => { const { newDoc, makeSlide } = await import('/js/core/model.js'); const { docToBundle } = await import('/js/io/document.js'); const P = await import('/js/io/platform.js'); const d = newDoc({}); d.slides.push(makeSlide(d, 'title-content'), makeSlide(d, 'blank')); d.slides[0].elements[0].text.paragraphs[0].runs[0].text = 'Reused deck'; const bytes = await P.packBundle(docToBundle(d, new Map()), 'pptx'); let s = ''; for (const x of bytes) s += String.fromCharCode(x); return btoa(s); })()`);
       fs.writeFileSync(path.join(scratch, 'other.pptx'), Buffer.from(b64, 'base64'));
       F['other.pptx'] = path.join(scratch, 'other.pptx');

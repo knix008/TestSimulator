@@ -29,7 +29,7 @@ export function usedMedia(doc) {
   if (doc.theme.background?.type === 'image') ids.add(doc.theme.background.media);
   for (const id of mediaPackageIds(doc)) ids.add(id);   // captions, posters, recordings, soundtrack
   for (const f of doc.embeddedFonts || []) if (f?.media) ids.add(f.media);   // package designfile: embedded fonts
-  if (doc.macros?.vbaProject) ids.add(doc.macros.vbaProject);   // package macros: the VBA project (vbaProject.bin)
+  if (doc.macros?.vbaProject) ids.add(doc.macros.vbaProject);   // package macros: the BASIC macro project (vbaProject.bin)
   for (const s of doc.slides) walkElements(s.elements, (e) => { if (e.type === 'gallery') for (const im of e.images || []) if (im.media) ids.add(im.media); });   // package designfile: image galleries
   return ids;
 }

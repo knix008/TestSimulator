@@ -637,13 +637,13 @@ export function templateMenu(e, anchor) {
   ContextMenu.show(r.left, r.bottom + 2, items);
 }
 
-// ── Office chart template files (.crtx) ──
+// ── OOXML chart template files (.crtx) ──
 /** The .crtx bytes of a chart (its formatting; this app's template JSON in an extension). */
 export async function templateFileBytes(chart, name = 'Chart template') {
   const { core } = await import('../io/platform.js');
   return (await core()).crtxWrite(chart, { name, chart: chartFormatOf(chart) });
 }
-/** A template object from .crtx bytes (PowerPoint's own templates too). */
+/** A template object from .crtx bytes (templates saved by other presentation apps too). */
 export async function templateFromFile(bytes, name = 'Chart template') {
   const { core } = await import('../io/platform.js');
   const r = (await core()).crtxRead(bytes);

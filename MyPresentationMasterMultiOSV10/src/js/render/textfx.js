@@ -1,9 +1,9 @@
 // Text effects and shape effects: shadow (outer / inner / perspective), glow, soft edges,
 // reflection, bevel & 3-D format (SVG lighting filters), 3-D rotation (CSS perspective
-// transforms), text fill / outline, WordArt Transform (per-glyph warped SVG text), text
+// transforms), text fill / outline, art text Transform (per-glyph warped SVG text), text
 // direction, tab stops. Used by render.js / text.js for every mode (editor, thumbnails, show,
 // image / PDF export and print), so everything here is inline CSS / inline SVG.
-// The preset tables (shape styles, WordArt styles, shadow / glow / reflection / bevel /
+// The preset tables (shape styles, art text styles, shadow / glow / reflection / bevel /
 // 3-D rotation / transform galleries) live here too. DOM-free except measureText().
 import { resolveColor, resolveFont } from '../core/model.js';
 import { escapeHtml } from '../core/util.js';
@@ -97,7 +97,7 @@ export const WARPS = ['textPlain', 'textArchUp', 'textArchDown', 'textCircle', '
   'textInflateTop', 'textInflateBottom', 'textDeflateTop', 'textDeflateBottom', 'textSlantUp', 'textSlantDown', 'textChevron', 'textChevronInverted', 'textTriangle', 'textTriangleInverted',
   'textCanUp', 'textCanDown', 'textCurveUp', 'textCurveDown', 'textFadeRight', 'textFadeLeft', 'textFadeUp', 'textFadeDown', 'textCascadeUp', 'textCascadeDown', 'textRingInside', 'textRingOutside', 'textStop'];
 
-// Shape Styles: 7 colours × 6 intensities (PowerPoint's gallery)
+// Shape Styles: 7 colours × 6 intensities (the shape style gallery)
 const STYLE_COLORS = ['theme:text', 'theme:accent1', 'theme:accent2', 'theme:accent3', 'theme:accent4', 'theme:accent5', 'theme:accent6'];
 export const SHAPE_STYLES = [];
 for (const [row, kind] of ['outline', 'fill', 'light', 'subtle', 'moderate', 'intense'].entries()) {
@@ -136,7 +136,7 @@ export function shade(hex, k) {
   return `#${out.map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('')}`;
 }
 
-// WordArt styles: run props (+ text-level reflection / bevel)
+// Art text styles: run props (+ text-level reflection / bevel)
 export const ART_TEXT_STYLES = [
   { id: 'w1', run: { color: 'theme:text' } },
   { id: 'w2', run: { color: 'theme:accent1', shadow: { kind: 'outer', color: '#00000066', blur: 4, dx: 3, dy: 3 } } },
@@ -160,7 +160,7 @@ export const ART_TEXT_STYLES = [
   { id: 'w20', run: { color: '#212121', glow: { color: '#ffffff', size: 4 }, outline: { width: 0.75, color: '#ffffff' } } },
 ];
 const ART_TEXT_RUN_KEYS = ['color', 'fill', 'outline', 'shadow', 'glow'];
-/** Apply a WordArt style to a text body (all runs). */
+/** Apply an art text style to a text body (all runs). */
 export function applyArtText(tb, s) {
   for (const p of tb.paragraphs) for (const r of p.runs) {
     for (const k of ART_TEXT_RUN_KEYS) delete r[k];
@@ -428,7 +428,7 @@ export function runFxCss(r, base, theme, mediaUrl) {
   return s;
 }
 
-// ── text body: direction, columns, 3-D / reflection, WordArt warp ──
+// ── text body: direction, columns, 3-D / reflection, art text warp ──
 const DIR_CSS = {
   vert: 'writing-mode:vertical-rl;text-orientation:sideways;',
   vert270: 'writing-mode:vertical-rl;text-orientation:sideways;',
@@ -570,7 +570,7 @@ export function alignTabStops(root) {
   }
 }
 
-// ── WordArt Transform (warp) ──
+// ── Art text Transform (warp) ──
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 /** Warp map: (u, v) in 0..1 (across, down) → box px. a: amount 0..1. ctx: { line, lines }. */
 export function warpPoint(kind, u, v, W, H, a = 0.5, info = {}) {
@@ -644,7 +644,7 @@ export function warpPreviewSvg(kind, w = 56, h = 40, color = 'currentColor') {
 }
 
 /**
- * The text of a text body drawn with a WordArt warp: an SVG of the box size with one <text>
+ * The text of a text body drawn with an art text warp: an SVG of the box size with one <text>
  * per glyph under an affine map (the warp's local frame), so glyphs bend with the path.
  * Returns '' when the text is empty.
  */

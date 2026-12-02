@@ -1,7 +1,7 @@
-// package limits — Paste Options › Embed: the pasted objects become an embedded presentation object, as in
-// PowerPoint. The object holds a one-slide .pptx (the objects with their source formatting, the slide
+// package limits — Paste Options › Embed: the pasted objects become an embedded presentation object.
+// The object holds a one-slide .pptx (the objects with their source formatting, the slide
 // sized to them) and shows that slide's picture; double-click opens the embedded presentation in a new
-// tab. PowerPoint export writes it as an embedded `PowerPoint.Show.12` OLE object whose part is the
+// tab. PPTX export writes it as an embedded presentation OLE object (the ProgID the format expects) whose part is the
 // .pptx package itself (core pptx/export.rs ole_attachment, `embedKind: 'presentation'`).
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';

@@ -1,5 +1,5 @@
 // Package textmore — start-up wiring: AutoCorrect / paste / inline-equation hooks on the text
-// editor, the Task Pane panes (Reuse Slides, Styles, SmartArt Text Pane), Format pane sections.
+// editor, the Task Pane panes (Reuse Slides, Styles, diagram Text Pane), Format pane sections.
 import { store } from '../core/store.js';
 import { canvas } from '../editor/canvas.js';
 import { initAutoCorrectCanvas } from './autocorrectUi.js';

@@ -1,7 +1,7 @@
 // E2E of File › Export… (package exportdoc) with real mouse clicks: the toolbar button, the File menu,
 // the slide list / sorter / canvas / object context menus; every format through the web download path
 // (Page.setDownloadBehavior into a scratch folder) and the files checked on disk: Markdown with embedded
-// data: pictures or a .zip with the pictures, a Word .docx (parts, headings, tables, pictures), a
+// data: pictures or a .zip with the pictures, a DOCX document (parts, headings, tables, pictures), a
 // self-contained HTML page, PDF page counts; the range kinds (all / current / selected / custom with the
 // page field and the thumbnail picker) give exactly the chosen slides.
 import fs from 'node:fs';
@@ -212,10 +212,10 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('exportdoc', '[F:EXP-002] File › Export › Export as Word Document…: .docx parts, Heading 1 per slide, numbering, table, pictures, equation, contents', async () => {
-      await menu('file', 'Export', 'Export as Word Document…');
+    await test('exportdoc', '[F:EXP-002] File › Export › Export as DOCX Document…: .docx parts, Heading 1 per slide, numbering, table, pictures, equation, contents', async () => {
+      await menu('file', 'Export', 'Export as DOCX Document…');
       await dialogOpen();
-      ok(await E(`document.querySelector('#export-doc-overlay .xd-fmt.active').dataset.format`) === 'word' && await segOn('xd-kind') === 'document', 'Word document preset');
+      ok(await E(`document.querySelector('#export-doc-overlay .xd-fmt.active').dataset.format`) === 'word' && await segOn('xd-kind') === 'document', 'DOCX document preset');
       await clickSel('#export-doc-overlay [data-testid="xd-toc-box"]', { wait: 120 });
       await pickSeg('xd-orient', 'landscape');
       clearDl();
@@ -372,7 +372,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('exportdoc', '[F:EXP-011] pictures, presentation player and Word handouts follow the chosen range', async () => {
+    await test('exportdoc', '[F:EXP-011] pictures, presentation player and DOCX handouts follow the chosen range', async () => {
       const open = async (fmt, kind) => { await clickSel('#tb-exportDoc', { wait: 400 }); await dialogOpen(); await pickFormat(fmt); if (kind) await pickSeg('xd-kind', kind); await pickSeg('xd-range', 'custom'); await clickSel('#export-doc-overlay [data-testid="xd-range-text"]', { wait: 80 }); await E(`(() => { const i = document.querySelector('#export-doc-overlay [data-testid="xd-range-text"]'); i.select(); return 1; })()`); await p.type('2-3'); await sleep(150); clearDl(); await exportBtn(); await dialogGone(); };
       await open('images');
       const zip = await zipOf((await download(/\.zip$/)).buf);

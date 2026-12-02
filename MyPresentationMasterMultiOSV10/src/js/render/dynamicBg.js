@@ -1,4 +1,4 @@
-// Keynote Dynamic Backgrounds: animated slide backgrounds drawn on a canvas (Fill type
+// Dynamic Backgrounds: animated slide backgrounds drawn on a canvas (Fill type
 // 'dynamic' { style, colors: [c1, c2, c3], speed }). The slide show animates them; thumbnails,
 // the editor, printing and exports use a still frame (a data URL) — a CSS gradient in Node.
 import { resolveColor } from '../core/model.js';

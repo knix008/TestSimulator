@@ -1,4 +1,4 @@
-// Movie / GIF export: the real slide show (ShowEngine, its transitions incl. WebGL / Morph /
+// Movie / GIF export: the real slide show (ShowEngine, its transitions incl. WebGL / Transform /
 // object transitions, text builds by paragraph / word / letter, media, 3D models and their
 // animations, recordings, soundtrack) runs in this hidden page (export.html) on a VIRTUAL
 // CLOCK. performance.now, timers and requestAnimationFrame are replaced, every Web Animation

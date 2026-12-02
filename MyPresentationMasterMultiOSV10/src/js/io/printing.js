@@ -6,8 +6,8 @@
 //
 // What is printed is drawn by printPages.js from the settings (printSetup.js) — the preview, the
 // print view (@page size = the sheet) and the web PDF are the same sheets. Desktop: Print goes
-// straight to the chosen printer (WebView2 Print with copies, collation, two-sided, colour —
-// printing.rs), Save as PDF is WebView2 PrintToPdf. Web: the browser's print dialog and a PDF made
+// straight to the chosen printer (the Windows webview Print with copies, collation, two-sided, colour —
+// printing.rs), Save as PDF is the Windows webview PrintToPdf. Web: the browser's print dialog and a PDF made
 // of sheet pictures (printPdf.js). The last used settings are kept with the document (doc.print);
 // "Save as Default" keeps them for every document (settings 'printDefaults').
 import { store } from '../core/store.js';
@@ -447,7 +447,7 @@ export async function openPrint({ pdf = false, source = null, preset = null } = 
     printer: job.printer === '__system' ? '' : job.printer, copies: job.copies, widthMm: b.sheet.w, heightMm: b.sheet.h,
     gray: job.color !== 'color', color: job.color, collate: job.collate, duplex: duplexOk() ? job.duplex : 'none',
   });
-  /** The document keeps the settings it was last printed with (PowerPoint keeps them in the file too). */
+  /** The document keeps the settings it was last printed with (saved in the file). */
   function remember() {
     if (isDoc) { settings.set('printDocSetup', appDefaultOf(job)); return; }
     const cur = store.doc;
@@ -489,7 +489,7 @@ export async function openPrint({ pdf = false, source = null, preset = null } = 
   async function doPdf() {
     const name = `${(d.title || t('untitled')).replace(/[\\/:*?"<>|]+/g, '_')}.pdf`;
     try {
-      // WebView2 PrintToPdf (Windows). macOS / Linux have no print_pdf: the picture PDF below.
+      // the Windows webview PrintToPdf (Windows). macOS / Linux have no print_pdf: the picture PDF below.
       if (isWindow() && (direct || hook()?.pdfPath)) {
         const path = hook()?.pdfPath || await P.pickSavePath(name, P.FILTERS.pdf);
         if (!path) return false;

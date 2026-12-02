@@ -7,7 +7,7 @@ const finite = (v) => v != null && v !== '' && Number.isFinite(+v);
 /**
  * Stack series values per category. grouping: 'stacked' | 'percent'.
  * values: number[][] (series × category, null = gap) → [{ a, b }] per series/category (from a to b),
- * plus per-category totals. Negative values stack downward separately (Excel).
+ * plus per-category totals. Negative values stack downward separately.
  */
 export function stackValues(values, grouping = 'stacked') {
   const nC = Math.max(0, ...values.map((v) => v.length));
@@ -28,7 +28,7 @@ export function stackValues(values, grouping = 'stacked') {
   return { rows: out, max: Math.max(0, ...pos), min: Math.min(0, ...neg), totals: totPos.map((p, i) => p - totNeg[i]) };
 }
 
-/** Area / line stacking (running sum, negatives included like Excel's stacked line). */
+/** Area / line stacking (running sum, negatives included, as in a stacked line chart). */
 export function stackRunning(values, grouping = 'stacked') {
   const nC = Math.max(0, ...values.map((v) => v.length));
   const base = new Array(nC).fill(0);
@@ -68,7 +68,7 @@ export function quartile(sorted, q, method = 'exclusive') {
   return sorted[lo] + (lo + 1 < n ? (sorted[lo + 1] - sorted[lo]) * f : 0);
 }
 
-/** Box & whisker statistics (Excel): quartiles, whiskers within 1.5 × IQR, outliers, mean. */
+/** Box & whisker statistics: quartiles, whiskers within 1.5 × IQR, outliers, mean. */
 export function boxStats(values, method = 'exclusive') {
   const a = values.filter(finite).map(Number).sort((x, y) => x - y);
   if (!a.length) return null;
@@ -84,7 +84,7 @@ export function boxStats(values, method = 'exclusive') {
 }
 
 /**
- * Histogram bins (Excel): mode 'auto' (Scott's rule), 'width', 'count'; overflow / underflow
+ * Histogram bins: mode 'auto' (Scott's rule), 'width', 'count'; overflow / underflow
  * cut-offs (null = none). Bins are (a, b] except the first which is [a, b].
  * → [{ lo, hi, count, label, kind: 'under'|'bin'|'over' }]
  */

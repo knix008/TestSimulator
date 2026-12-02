@@ -1,4 +1,4 @@
-// package macros: VBA subset — tokenizer + recursive-descent parser (DOM-free; runs in the macro
+// package macros: BASIC macro subset — tokenizer + recursive-descent parser (DOM-free; runs in the macro
 // worker and in Node tests). The interpreter is basicInterp.js. Every node carries `line` (1-based
 // source line) so errors and the debugger can name the line.
 //
@@ -63,7 +63,7 @@ export function tokenize(src, module = '') {
       const m = (hex ? /^&[hH]([0-9A-Fa-f]+)[&%^]?/ : /^&[oO]([0-7]+)[&%^]?/).exec(s.slice(i));
       if (m) {
         let v = parseInt(m[1], hex ? 16 : 8);
-        // &HFFFF is -1 (Integer), &HFFFFFFFF& is -1 (Long), as in VBA
+        // &HFFFF is -1 (Integer), &HFFFFFFFF& is -1 (Long), as in BASIC
         if (!m[0].endsWith('&') && m[1].length <= 4 && v > 0x7fff && v <= 0xffff) v -= 0x10000;
         else if (v > 0x7fffffff && v <= 0xffffffff) v -= 0x100000000;
         push('num', v); i += m[0].length; continue;
@@ -185,7 +185,7 @@ class Parser {
   unsupported(tok) {
     const k = tok.v.toLowerCase();
     const what = UNSUPPORTED[k] || tok.v;
-    return this.err(SECURITY.has(k) ? `'${what}' is not available in macros: macros run in a sandbox without file or system access` : `'${what}' statement is not supported by the macro VBA subset`, tok);
+    return this.err(SECURITY.has(k) ? `'${what}' is not available in macros: macros run in a sandbox without file or system access` : `'${what}' statement is not supported by the BASIC macro subset`, tok);
   }
 
   enumDecl(vis) {
@@ -373,7 +373,7 @@ class Parser {
         this.next();
         if (!this.eat('error')) {
           if (this.is('local') && this.is('error', 1)) this.p += 2;
-          else throw this.err("'On … GoTo/GoSub' is not supported by the macro VBA subset");
+          else throw this.err("'On … GoTo/GoSub' is not supported by the BASIC macro subset");
         }
         if (this.eat('resume')) { this.want('next'); this.endStmt(); return { k: 'onerror', mode: 'next', line }; }
         this.want('goto');
@@ -665,7 +665,7 @@ class Parser {
     return args;
   }
 
-  // ── expressions (VBA precedence, lowest first) ──
+  // ── expressions (BASIC precedence, lowest first) ──
   expr() { return this.imp(); }
   imp() { let a = this.eqv(); while (this.is('imp')) { this.next(); a = { k: 'bin', op: 'imp', a, b: this.eqv(), line: a.line }; } return a; }
   eqv() { let a = this.xor(); while (this.is('eqv')) { this.next(); a = { k: 'bin', op: 'eqv', a, b: this.xor(), line: a.line }; } return a; }
@@ -733,7 +733,7 @@ class Parser {
       if (w === 'null') { this.next(); return { k: 'null', line }; }
       if (w === 'new') { this.next(); return { k: 'new', cls: this.typeName(), line }; }
       if (w === 'typeof') { this.next(); const a = this.postfix(false); this.want('is'); return { k: 'typeof', a, cls: this.typeName(), line }; }
-      if (w === 'addressof') throw this.err("'AddressOf' is not supported by the macro VBA subset");
+      if (w === 'addressof') throw this.err("'AddressOf' is not supported by the BASIC macro subset");
       if (['then', 'else', 'to', 'step', 'end', 'next', 'loop', 'and', 'or', 'not', 'mod', 'is', 'like', 'xor', 'eqv', 'imp'].includes(w)) throw this.err(`Expected: expression (found '${t.v}')`);
       this.next();
       return { k: 'id', name: t.v, line };
@@ -800,7 +800,7 @@ export function listProcedures(src, name = 'Module1') {
     const m = parseModule(src, name);
     return m.procs.map((p) => ({ name: p.name, kind: p.kind, line: p.line, private: p.isPrivate, runnable: p.kind === 'sub' && !p.isPrivate && p.params.every((x) => x.optional || x.paramArray) }));
   } catch {
-    // a module that does not compile still lists its Subs (as the VBA editor does)
+    // a module that does not compile still lists its Subs (as a BASIC editor does)
     const out = [];
     String(src || '').split(/\r?\n/).forEach((l, i) => {
       const m = /^\s*(?:(public|private)\s+)?(?:static\s+)?(sub|function)\s+([A-Za-z_][\w]*)\s*\(([^)]*)\)/i.exec(l);

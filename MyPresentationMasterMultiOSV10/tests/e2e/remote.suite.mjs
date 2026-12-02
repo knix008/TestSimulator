@@ -247,6 +247,7 @@ export async function run(url, test) {
       await sleep(400);
       await mouse('mouseWheel', st.cx, st.cy, { deltaX: 0, deltaY: 120 }); await sleep(300);
       ok(await eng('e.index') === 4, 'the next turn → the next slide');
+      await sleep(400);
       await mouse('mouseWheel', st.cx, st.cy, { deltaX: 0, deltaY: -120 }); await sleep(600);
       await mouse('mouseWheel', st.cx, st.cy, { deltaX: 0, deltaY: -120 }); await sleep(300);
       ok(await eng('e.index') === 2, `wheel up → back (${await eng('e.index')})`);

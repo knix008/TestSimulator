@@ -1,7 +1,7 @@
 # 표 (Tables) — 사용 설명서 메모 / User's guide notes
 
-패키지 tables: 표 디자인·레이아웃과 스마트 표 기능. 표를 선택하면 오른쪽 작업 창(서식 탭)에
-**표 디자인 · 테두리 · 음영 및 효과 · 행 및 열 · 셀 · 데이터(스마트 표)** 구역이 나옵니다. 같은 명령은
+패키지 tables: 표 디자인·레이아웃과 계산 표 기능. 표를 선택하면 오른쪽 작업 창(서식 탭)에
+**표 디자인 · 테두리 · 음영 및 효과 · 행 및 열 · 셀 · 데이터(계산 표)** 구역이 나옵니다. 같은 명령은
 **서식 › 표** 메뉴와 표의 오른쪽 클릭 메뉴에도 있습니다.
 
 ## 표 스타일 / Table Styles
@@ -56,10 +56,10 @@ Columns, Merge Cells (any rectangle), Split Cells (columns × rows). Rows grow w
 vertical and horizontal alignment. **Shading & Effects**: cell shading (with a button back to the style's shading), 12
 cell bevels, table shadow and reflection.
 
-## 스마트 표: 수식, 데이터 형식, 정렬, 조건부 강조 / Smart tables: formulas, formats, sort, highlighting
+## 계산 표: 수식, 데이터 형식, 정렬, 조건부 강조 / Calculated tables: formulas, formats, sort, highlighting
 
 **한국어** — 셀에 `=`로 시작하는 수식을 입력합니다: `=SUM(B2:B5)`, `=AVERAGE(…)`, `MIN`, `MAX`, `COUNT`, 사칙 연산,
-셀 참조(A1). 값이 바뀌면 자동으로 다시 계산되고, 셀을 다시 편집하면 수식이 보입니다. **데이터(스마트 표)** 구역의
+셀 참조(A1). 값이 바뀌면 자동으로 다시 계산되고, 셀을 다시 편집하면 수식이 보입니다. **데이터(계산 표)** 구역의
 수식 목록 + 단추는 선택한 범위 아래(또는 오른쪽)에 합계 등을 넣습니다. 데이터 형식: 자동, 숫자(소수 자릿수, 천 단위
 구분), 통화($ ₩ € £ ¥), 백분율, 날짜, 텍스트. 머리글 행·열과 꼬리말 행 개수(0~5), 교대 행 색상, 오름차순/내림차순
 정렬(머리글·꼬리말 행은 그대로), **조건부 강조…** 대화 상자에서 범위·조건(보다 큼, 사이, 포함 …)·채우기·글자 색·굵게
@@ -67,7 +67,7 @@ cell bevels, table shadow and reflection.
 
 **English** — Type a formula starting with `=` in a cell: `=SUM(B2:B5)`, `=AVERAGE(…)`, `MIN`, `MAX`, `COUNT`,
 arithmetic, cell references (A1). Results recalculate when values change; editing the cell shows the formula again.
-The formula list + button in **Data (smart table)** puts a total (etc.) under (or right of) the selected range. Data
+The formula list + button in **Data (calculated table)** puts a total (etc.) under (or right of) the selected range. Data
 formats: Automatic, Number (decimals, thousands separator), Currency ($ ₩ € £ ¥), Percentage, Date, Text. Header rows /
 columns and footer rows (0–5), Alternating Row Color, Sort Ascending / Descending (header and footer rows stay), and
 **Conditional Highlighting…** with rules (range, condition such as greater than, between, contains …, fill, text colour,
@@ -90,7 +90,7 @@ a new table when no cell is selected. **Insert › Paste as Table** does the sam
 ## PPTX 파일 / PPTX files
 
 **한국어** — 표 스타일(기본 제공 GUID와 tableStyles.xml), 스타일 옵션, 병합, 셀별 테두리(대각선 포함), 여백, 텍스트 방향,
-맞춤, 입체 효과, 음영, 표 효과가 PPTX로 저장되고 다시 열립니다. 스마트 표 전용 설정(여러 머리글 행, 교대 행 색상, 조건부
+맞춤, 입체 효과, 음영, 표 효과가 PPTX로 저장되고 다시 열립니다. 계산 표 전용 설정(여러 머리글 행, 교대 행 색상, 조건부
 강조)은 다른 프로그램에서도 같은 모양으로 보이도록 셀 서식으로도 저장됩니다.
 
 **English** — Table styles (built-in GUIDs and tableStyles.xml), style options, merges, per-side borders (diagonals too),

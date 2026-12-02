@@ -145,7 +145,7 @@ export function matchAction(cfg, e) {
 export function tokenLabel(tok) {
   const parts = String(tok).split('+');
   const base = parts.pop();
-  const NAMES = { ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', PageDown: 'Page Down', PageUp: 'Page Up', NumpadEnter: 'Enter (Num)', Backspace: 'Backspace',
+  const NAMES = { Space: 'Space', ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', PageDown: 'Page Down', PageUp: 'Page Up', NumpadEnter: 'Enter (Num)', Backspace: 'Backspace',
     MediaTrackNext: '⏭', MediaTrackPrevious: '⏮', MediaPlayPause: '⏯', MediaStop: '⏹', AudioVolumeUp: 'Vol +', AudioVolumeDown: 'Vol −', AudioVolumeMute: 'Mute' };
   let b = NAMES[base] || CODE_CHAR[base] || base;
   if (/^Key[A-Z]$/.test(base)) b = base.slice(3);

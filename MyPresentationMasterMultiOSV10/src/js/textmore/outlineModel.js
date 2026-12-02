@@ -1,6 +1,6 @@
 // Package textmore — the outline (Outline View) as rows over the document, and the outline edits
 // (DOM-free, unit-tested). A slide shows its title as one row ("t:<slide>") followed by one row per
-// paragraph of every text placeholder ("p:<slide>:<element>:<index>"), PowerPoint's order.
+// paragraph of every text placeholder ("p:<slide>:<element>:<index>"), in document order.
 //   outlineRows(doc)                 → rows [{ key, slideId, kind, elId, pi, level, para }]
 //   splitRow(doc, key, left, right)  Enter: body → new paragraph; title → new slide
 //   demote / promote(doc, key)       Tab / Shift+Tab (title ↔ body: merges / splits slides)
@@ -121,7 +121,7 @@ export function splitRow(doc, key, left, right, { ctrl = false } = {}) {
     setTitleRuns(doc, s, left);
     const ns = newSlideAfter(doc, s);
     setTitleRuns(doc, ns, right);
-    // a fresh slide keeps its empty body placeholder (PowerPoint), the cursor goes to its title
+    // a fresh slide keeps its empty body placeholder, the cursor goes to its title
     return { key: `t:${ns.id}`, caret: 'start' };
   }
   const e = elById(s, k.elId);

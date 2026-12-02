@@ -193,7 +193,7 @@ export function slideMediaSections(s) {
   if (mo.hasRecording(s)) {
     const parts = [`${t('i.duration')} ${fmtTime(rec.duration)}`];
     if (rec.media) parts.push(t('md.narrationShort'));
-    if (rec.video) parts.push(t('md.cameoShort'));
+    if (rec.video) parts.push(t('md.cameraShort'));
     if (rec.ink?.length) parts.push(t('md.inkShort', { n: rec.ink.length }));
     sec.append(h('div', { class: 'dlg-hint', style: 'margin:0 0 6px', text: parts.join(' · ') }));
     if (rec.media) sec.append(h('audio', { controls: true, src: store.mediaUrl(rec.media), style: 'width:100%;height:32px' }));

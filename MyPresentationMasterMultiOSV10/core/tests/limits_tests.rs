@@ -1,7 +1,7 @@
-//! package limits: Keynote transitions → the closest PowerPoint transition (and PowerPoint's own
-//! transition XML → the app's transitions), SmartArt assistants as `asst` points with the
-//! Organization Chart layout, and embedded presentations (Paste Options › Embed) as PowerPoint's
-//! embedded `PowerPoint.Show.12` package objects — this app's own files (stash) and what PowerPoint
+//! package limits: showcase transitions → the closest standard transition (and standard
+//! transition XML → the app's transitions), diagram graphic assistants as `asst` points with the
+//! Organization Chart layout, and embedded presentations (Paste Options › Embed) as standard
+//! embedded `PowerPoint.Show.12` package objects — this app's own files (stash) and what other programs
 //! sees (stash removed).
 
 use myspeech_core::bundle::{self, Bundle, MediaEntry};
@@ -64,7 +64,7 @@ fn part(pptx: &[u8], name: &str) -> String {
 }
 
 #[test]
-fn limits_showcase_transitions_become_the_closest_powerpoint_transition_and_stay_exact_here() {
+fn limits_showcase_transitions_become_the_closest_standard_transition_and_stay_exact_here() {
     let cases = [("anagram", "left", "<p159:morph option=\"byChar\"/>"), ("iris", "out", "<p:circle/>"), ("pivot", "downLeft", "<p:wedge/>"), ("objectCube", "left", "isContent=\"1\""), ("pageFlip", "right", "prst=\"pageCurlSingle\" invX=\"1\""), ("droplet", "left", "<p14:ripple/>"), ("reflection", "right", "<p14:gallery dir=\"r\"/>"), ("doorway", "left", "<p14:doors dir=\"vert\"/>"), ("fall", "left", "prst=\"fallOver\""), ("clothesline", "right", "<p14:conveyor dir=\"r\"/>")];
     let slides: Vec<Value> = cases.iter().enumerate().map(|(i, (e, d, _))| slide(&format!("s{i}"), tr(e, d), json!([]))).collect();
     let pptx = export_document(&deck(json!(slides), vec![], json!({})), "pptx", None, b"").unwrap();
@@ -74,7 +74,7 @@ fn limits_showcase_transitions_become_the_closest_powerpoint_transition_and_stay
         assert!(choice.contains(want), "{e}: {choice}");
         assert!(!choice.contains("<p:fade/></p:transition></mc:Choice>"), "{e} is not a plain fade");
     }
-    // this app reads the exact Keynote transition back (stash)
+    // this app reads the exact showcase transition back (stash)
     let d = doc_of(&open_document(&pptx, None).unwrap());
     for (i, (e, _, _)) in cases.iter().enumerate() {
         assert_eq!(d["slides"][i]["transition"]["effect"], *e);
@@ -82,7 +82,7 @@ fn limits_showcase_transitions_become_the_closest_powerpoint_transition_and_stay
 }
 
 #[test]
-fn limits_powerpoint_transitions_read_as_the_apps_own() {
+fn limits_standard_transitions_read_as_the_apps_own() {
     let cases = [("rotate", "up"), ("box", "right"), ("orbit", "down"), ("ferrisWheel", "right"), ("flyThrough", "outBounce"), ("zoom", "zoomRotate"), ("cut", "throughBlack"), ("randomBars", "vertical"), ("comb", "vertical"), ("clock", "counterclockwise"), ("vortex", "up"), ("switch", "right"), ("shape", "diamond"), ("wipe", "downRight"), ("pageCurl", "singleRight")];
     let slides: Vec<Value> = cases.iter().enumerate().map(|(i, (e, d))| slide(&format!("s{i}"), tr(e, d), json!([]))).collect();
     let pptx = export_document(&deck(json!(slides), vec![], json!({})), "pptx", None, b"").unwrap();
@@ -104,7 +104,7 @@ fn limits_diagram_assistant_is_an_asst_point_of_an_organization_chart() {
     let layout = part(&pptx, "ppt/diagrams/layout1.xml");
     assert!(layout.contains("ptType=\"asst\"") && layout.contains("ptType=\"nonAsst\""), "the layout has an assistant branch");
     assert!(layout.contains("uniqueId=\"urn:microsoft.com/office/officeart/2005/8/layout/orgChart1\""));
-    // PowerPoint's view (no stash): the assistant index comes back from the data model
+    // the native view (no stash): the assistant index comes back from the data model
     let d = doc_of(&open_document(&strip(&pptx), None).unwrap());
     let g = d["slides"][0]["elements"].as_array().unwrap().iter().find(|e| e["type"] == "group").unwrap();
     assert_eq!(g["diagram"]["kind"], "hierarchy");
@@ -123,7 +123,7 @@ fn sa_without_assist() -> Value {
 }
 
 #[test]
-fn limits_embedded_presentation_is_a_powerpoint_show_package_object() {
+fn limits_embedded_presentation_is_a_standard_show_package_object() {
     // the embedded .pptx: any PPTX made by the core
     let inner = export_document(&deck(json!([slide("s1", tr("none", "left"), json!([]))]), vec![], json!({})), "pptx", None, b"").unwrap();
     let el = base("emb", "attachment", json!({ "media": "mE", "preview": "mP", "fileName": "Embedded.pptx", "fileSize": inner.len(), "fileMime": "application/vnd.openxmlformats-officedocument.presentationml.presentation", "display": "preview", "embedKind": "presentation", "linkPath": null }));
@@ -133,12 +133,12 @@ fn limits_embedded_presentation_is_a_powerpoint_show_package_object() {
     let s = part(&pptx, "ppt/slides/slide1.xml");
     assert!(s.contains("progId=\"PowerPoint.Show.12\"") && !s.contains("showAsIcon"), "{s}");
     let rels = part(&pptx, "ppt/slides/_rels/slide1.xml.rels");
-    assert!(rels.contains("relationships/package\" Target=\"../embeddings/Microsoft_PowerPoint_Presentation1.pptx\""), "{rels}");
+    assert!(rels.contains("relationships/package\" Target=\"../embeddings/Presentation1.pptx\""), "{rels}");
     let ct = part(&pptx, "[Content_Types].xml");
-    assert!(ct.contains("/ppt/embeddings/Microsoft_PowerPoint_Presentation1.pptx\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation\""), "{ct}");
+    assert!(ct.contains("/ppt/embeddings/Presentation1.pptx\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation\""), "{ct}");
     let z = myspeech_core::zip::read(&pptx).unwrap();
-    assert_eq!(z.get("ppt/embeddings/Microsoft_PowerPoint_Presentation1.pptx").unwrap(), &inner[..], "the package part is the .pptx itself");
-    // PowerPoint's view: an embedded presentation again
+    assert_eq!(z.get("ppt/embeddings/Presentation1.pptx").unwrap(), &inner[..], "the package part is the .pptx itself");
+    // the native view: an embedded presentation again
     let b = bundle::decode(&open_document(&strip(&pptx), None).unwrap()).unwrap();
     let d: Value = serde_json::from_str(&b.json).unwrap();
     let a = d["slides"][0]["elements"].as_array().unwrap().iter().find(|e| e["type"] == "attachment").unwrap();
@@ -146,7 +146,7 @@ fn limits_embedded_presentation_is_a_powerpoint_show_package_object() {
     assert_eq!(b.media(a["media"].as_str().unwrap()).unwrap().data, inner);
 }
 
-// ───────────────────────── PowerPoint 97-2003 (.ppt): transitions and animations
+// ───────────────────────── 97-2003 presentations (.ppt): transitions and animations
 
 fn anim(id: &str, target: &str, kind: &str, effect: &str, start: &str, delay: f64, dur: f64, extra: Value) -> Value {
     let mut a = json!({ "id": id, "target": target, "kind": kind, "effect": effect, "start": start, "delay": delay, "duration": dur, "repeat": 1, "byParagraph": false });

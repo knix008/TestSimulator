@@ -1,5 +1,5 @@
 //! Format tests: package validation, charts with embedded workbooks, comments, custom shows,
-//! header/footer, .ppsx / .potx, password encryption, OpenDocument, SmartArt import, .ppt import.
+//! header/footer, .ppsx / .potx, password encryption, OpenDocument, diagram graphic import, .ppt import.
 
 use myspeech_core::bundle::{self, Bundle, MediaEntry};
 use myspeech_core::{call, detect_format, export_document, open_document};
@@ -146,7 +146,7 @@ fn pptx_package_is_valid_and_round_trips_extras() {
     validate_ooxml(&pptx);
     let z = myspeech_core::zip::read(&pptx).unwrap();
     for i in 1..=8 {
-        assert!(z.get(&format!("ppt/embeddings/Microsoft_Excel_Worksheet{i}.xlsx")).is_some(), "workbook {i}");
+        assert!(z.get(&format!("ppt/embeddings/Worksheet{i}.xlsx")).is_some(), "workbook {i}");
         let c = String::from_utf8(z.get(&format!("ppt/charts/chart{i}.xml")).unwrap().to_vec()).unwrap();
         assert!(c.contains("<c:externalData"), "externalData {i}");
     }
@@ -322,7 +322,7 @@ fn opendocument_round_trip() {
 
 #[test]
 fn diagram_drawing_import() {
-    // an exported deck + a SmartArt graphic frame whose drawing part holds two shapes
+    // an exported deck + a diagram graphic frame whose drawing part holds two shapes
     let b = bundle_bytes();
     let pptx = export_document(&b, "pptx", None, b"").unwrap();
     let z = myspeech_core::zip::read(&pptx).unwrap();
@@ -347,12 +347,12 @@ fn diagram_drawing_import() {
     w.add("ppt/diagrams/drawing99.xml", drawing.as_bytes(), true).unwrap();
     let x = w.finish().unwrap();
     let (d, _) = decode(&open_document(&x, None).unwrap());
-    let own = d["slides"][2]["elements"].as_array().unwrap().iter().find(|e| e["name"] == "Diagram process").expect("the app's SmartArt, exported natively").clone();
+    let own = d["slides"][2]["elements"].as_array().unwrap().iter().find(|e| e["name"] == "Diagram process").expect("the app's diagram graphic, exported natively").clone();
     assert_eq!(own["type"], "group");
     assert_eq!(own["children"].as_array().unwrap().len(), 2);
     let z = myspeech_core::zip::read(&pptx).unwrap();
     assert!(z.get("ppt/diagrams/data1.xml").is_some() && z.get("ppt/diagrams/drawing1.xml").is_some(), "native diagram parts");
-    let g = d["slides"][2]["elements"].as_array().unwrap().iter().find(|e| e["name"] == "Diagram 1").expect("smartart group").clone();
+    let g = d["slides"][2]["elements"].as_array().unwrap().iter().find(|e| e["name"] == "Diagram 1").expect("diagram group").clone();
     assert_eq!(g["type"], "group");
     assert_eq!(g["diagram"]["kind"], "process");
     assert_eq!(g["diagram"]["items"], json!(["Plan", "Do"]));
@@ -363,11 +363,11 @@ fn diagram_drawing_import() {
     assert!((kids[0]["y"].as_f64().unwrap() - 100.0).abs() < 0.5);
 }
 
-/// A .ppt made by PowerPoint from formats.pptx (scripts write it to target/test-out when
-/// PowerPoint is installed); skipped when absent.
+/// A .ppt made by another presentation program from formats.pptx (put it in target/test-out by
+/// hand); skipped when absent.
 #[test]
 fn legacy_ppt_import_when_available() {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("test-out").join("formats-by-powerpoint.ppt");
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("test-out").join("formats-by-other-program.ppt");
     let Ok(data) = std::fs::read(&p) else { return };
     assert_eq!(detect_format(&data), "ppt");
     let (d, bun) = decode(&open_document(&data, None).unwrap());
@@ -400,7 +400,7 @@ fn ext_doc() -> Value {
     d["slides"][2]["transition"] = json!({ "effect": "vortex", "duration": 2, "direction": "left", "advance": { "onClick": true, "after": null } });
     d["slides"][1]["transition"] = json!({ "effect": "fracture", "duration": 1.5, "direction": "left", "advance": { "onClick": true, "after": null } });
     d["slides"][0]["transition"] = json!({ "effect": "honeycomb", "duration": 1.5, "direction": "left", "advance": { "onClick": true, "after": null } });
-    d["slides"][2]["recording"] = json!({ "media": null, "video": null, "duration": 12, "steps": [1, 2], "ink": [], "cameo": null });
+    d["slides"][2]["recording"] = json!({ "media": null, "video": null, "duration": 12, "steps": [1, 2], "ink": [], "camera": null });
     d["slides"][2]["animations"] = json!([{ "id": "a1", "target": "fx", "kind": "entrance", "effect": "swivel", "start": "click", "duration": 1, "delay": 0, "repeat": 1, "byParagraph": true }]);
     d["soundtrack"] = json!({ "mode": "loop", "items": ["img"], "volume": 0.3 });
     d["proofLang"] = json!("ko-KR");

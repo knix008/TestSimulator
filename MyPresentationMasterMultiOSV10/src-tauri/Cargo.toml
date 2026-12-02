@@ -1,7 +1,7 @@
 [package]
 name = "myspeechmaster"
 version = "1.0.0"
-description = "MySpeechMaster - presentations (PowerPoint / Keynote style)"
+description = "MySpeechMaster - presentations, posters, cards and letters"
 authors = ["SHKWON <knix008@naver.com>"]
 edition = "2021"
 rust-version = "1.77"
@@ -24,22 +24,22 @@ base64 = "0.22"
 myspeech-core = { path = "../core" }
 # Telling a .myspeech from a .pptx by content (both are zip files)
 zip = { version = "2", default-features = false, features = ["deflate"] }
-# Installed font families (the page's queryLocalFonts() makes WebView2 ask for permission)
+# Installed font families (the page's queryLocalFonts() makes the Windows webview ask for permission)
 fontdb = "0.23"
 # package extras: font embedding permissions (OS/2 fsType) for Package Presentation — the version fontdb uses
 ttf-parser = "0.25"
 # DB library (Settings › Database): SQLite (default), MariaDB/MySQL, PostgreSQL through sqlx;
-# Microsoft SQL Server through tiberius (sqlx 0.8 has no MSSQL driver) on a tokio TCP stream.
+# SQL Server (MS-SQL) through tiberius (sqlx 0.8 has no MSSQL driver) on a tokio TCP stream.
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "any", "mysql", "postgres", "sqlite"] }
 tiberius = { version = "0.13", default-features = false, features = ["tds73", "rustls"] }
 tokio-util = { version = "0.7", features = ["compat"] }
 tokio = { version = "1", features = ["net", "sync", "time"] }
 # AI proxy (ai.rs): HTTP from Rust so the page is not stopped by CORS
 ureq = { version = "2", default-features = false, features = ["tls"] }
-# Keynote Live / Remote: a small HTTP server on the LAN (show package, live.rs)
+# Present Live / Remote: a small HTTP server on the LAN (show package, live.rs)
 tiny_http = { version = "0.12", default-features = false }
 
-# Printing straight to a printer / to PDF (WebView2 Print / PrintToPdf). The same versions as
+# Printing straight to a printer / to PDF (the Windows webview Print / PrintToPdf). The same versions as
 # Tauri's own webview2-com / windows (Cargo.lock), so the types match.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"

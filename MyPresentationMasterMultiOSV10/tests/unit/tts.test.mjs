@@ -1,9 +1,9 @@
 // Package tts: what a slide says (notes / slide text → sentences, build steps, languages), the
 // narration timing (= the slide time of recordings and movies), the model catalog, WAV helpers,
 // the download manager against a fake HTTP server (progress, Range resume after a broken
-// connection, cancel, checksum) and the Supertonic pipeline (text → ids, voice.bin, the four
+// connection, cancel, checksum) and the neural voice model pipeline (text → ids, voice.bin, the four
 // ONNX stages with a fake runtime). MSM_TTS_REAL=1 adds a real-model smoke test (downloads
-// Supertonic 2 INT8 to a scratch folder and synthesizes a sentence with onnxruntime-web).
+// neural voice model 2 INT8 to a scratch folder and synthesizes a sentence with onnxruntime-web).
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -108,7 +108,7 @@ export const tests = [
     assert.deepEqual(tm.itemStarts[0].map((x) => Math.round(x * 100) / 100), [0.3, 1.45]);
     assert.notEqual(clipKey('x', { lang: 'en', voice: 1, speed: 1 }), clipKey('x', { lang: 'en', voice: 2, speed: 1 }));
   } },
-  { name: '[F:TTS-016] catalog: Supertonic 3 (31 languages) is the default, Supertonic 2 the small one; Hugging Face URLs; 10 speakers', run() {
+  { name: '[F:TTS-016] catalog: voice model 3 (31 languages) is the default, voice model 2 the small one; model download URLs; 10 speakers', run() {
     assert.equal(DEFAULT_MODEL, 'supertonic3-int8');
     const s3 = MODELS.find((m) => m.id === 'supertonic3-int8'), s2 = MODELS.find((m) => m.id === 'supertonic2-int8');
     assert.equal(s3.langs.length, 31);
@@ -118,7 +118,7 @@ export const tests = [
     for (const m of MODELS) for (const f of m.files) assert.ok(f.size > 0 && (f.sha256 === null || /^[0-9a-f]{64}$/.test(f.sha256)), f.name);
     assert.equal(fileUrl(s2, s2.files[0]), 'https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06/resolve/main/duration_predictor.int8.onnx');
     assert.equal(fileUrl(s2, s2.files[0], 'http://127.0.0.1:9/'), 'http://127.0.0.1:9/csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06/resolve/main/duration_predictor.int8.onnx');
-    assert.equal(modelForLang('ja', 'supertonic2-int8').id, 'supertonic3-int8', 'Japanese needs Supertonic 3');
+    assert.equal(modelForLang('ja', 'supertonic2-int8').id, 'supertonic3-int8', 'Japanese needs voice model 3');
     assert.equal(modelForLang('ko', 'supertonic2-int8').id, 'supertonic2-int8');
     assert.equal(SPEAKERS.length, 10);
     assert.equal(speakerLabel(5, 'en'), 'Energetic male (M1)');
@@ -189,7 +189,7 @@ export const tests = [
     const m = speedMeter(10000);
     m(0, 1000); assert.equal(m(1000, 2000), 1000);
   } },
-  { name: '[F:TTS-016] Supertonic text: NFKD Hangul jamo, punctuation fixes, language tags, ids through the indexer', run() {
+  { name: '[F:TTS-016] neural voice text: NFKD Hangul jamo, punctuation fixes, language tags, ids through the indexer', run() {
     assert.equal(preprocessText('Hello — world', 'en'), '<en>Hello - world.</en>');
     assert.equal(preprocessText('“Quote” ,ok', 'en'), '<en>"Quote",ok.</en>');
     assert.equal(preprocessText('Hi 😀 there!', 'en'), '<en>Hi there!</en>');
@@ -207,7 +207,7 @@ export const tests = [
     const r1 = normalRng(3), r2 = normalRng(3);
     assert.equal(r1(), r2());
   } },
-  { name: '[F:TTS-016] Supertonic pipeline: voice.bin speakers, duration → latent length, N denoising steps, vocoder trimmed to the duration', async run() {
+  { name: '[F:TTS-016] neural voice pipeline: voice.bin speakers, duration → latent length, N denoising steps, vocoder trimmed to the duration', async run() {
     // voice.bin: 2 speakers, ttl [2,2,3], dp [2,1,2]
     const dims = [2, 2, 3, 2, 1, 2];
     const ttl = Float32Array.from({ length: 12 }, (_, i) => i), dp = Float32Array.from({ length: 4 }, (_, i) => 100 + i);
@@ -250,7 +250,7 @@ export const tests = [
     assert.ok(keys.length > 60);
     for (const k of keys) assert.ok(STRINGS[k][0] && STRINGS[k][1], k);
   } },
-  { name: '[F:TTS-016] real model (MSM_TTS_REAL=1): download Supertonic 2 INT8 to a scratch folder, synthesize Korean and English with onnxruntime-web', async run() {
+  { name: '[F:TTS-016] real model (MSM_TTS_REAL=1): download voice model 2 INT8 to a scratch folder, synthesize Korean and English with onnxruntime-web', async run() {
     if (process.env.MSM_TTS_REAL !== '1') return 'skip';
     const model = MODELS.find((m) => m.id === 'supertonic2-int8');
     const dir = process.env.MSM_TTS_DIR || path.join(os.tmpdir(), 'msm-tts-real');

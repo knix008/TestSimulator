@@ -197,7 +197,7 @@ export const tests = [
     const w = clone(cur);
     for (const c of ch) applyChange(w, c);
     assert.deepEqual(w.slides.map((s) => s.id), rev.slides.map((s) => s.id));
-    // new ids everywhere (as after a PowerPoint round trip)
+    // new ids everywhere (as after a round trip through another presentation program)
     const pp = clone(cur);
     pp.slides.forEach((s, i) => { s.id = `x${i}`; s.elements.forEach((e, k) => { e.id = `y${i}_${k}`; }); });
     const pairs = matchSlides(cur, pp);
@@ -251,7 +251,7 @@ export const tests = [
     assert.equal(d.slides.length, 2);
     assert.equal(d.author, '');
   } },
-  { name: 'compatibility lists what PowerPoint loses; statistics count words, notes and media', run: () => {
+  { name: 'compatibility lists what the PPTX format loses; statistics count words, notes and media', run: () => {
     const d = deck();
     d.slides[2].elements.push(makeElement('icon', { icon: 'star', x: 0, y: 0, w: 10, h: 10 }));
     d.slides[2].animations.push({ id: 'a', target: 'box', kind: 'entrance', effect: 'typewriter', start: 'click', duration: 1, delay: 0 });

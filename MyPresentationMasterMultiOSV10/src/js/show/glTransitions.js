@@ -1,5 +1,5 @@
 // WebGL slide transitions on bitmaps of both slides (Shred, Fracture, Crush, Peel Off,
-// Page Curl, Airplane, Origami, Dissolve, Ripple, Honeycomb, Glitter, Vortex, Wind; Keynote:
+// Page Curl, Airplane, Origami, Dissolve, Ripple, Honeycomb, Glitter, Vortex, Wind; showcase:
 // Confetti, Grid, Mosaic, Shimmer, Sparkle, Twist, Color Planes, Droplet).
 // Two programs: a full-screen fragment shader (two textures) and a "pieces" mesh shader that
 // moves / folds / flips the slide cut into strips, cells, shards or hexagons in 3D.

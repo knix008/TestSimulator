@@ -1,4 +1,4 @@
-// Package extras — Insert › Video › Online Video (PowerPoint / Keynote): a YouTube, Vimeo,
+// Package extras — Insert › Video › Online Video: a video-site,
 // Dailymotion or any embeddable address, or <iframe> embed code. The element shows its poster
 // frame (the provider's thumbnail, fetched in the page or — when CORS blocks it — through the
 // desktop's Rust fetch `dnd_fetch`; else a drawn placeholder) in the editor, thumbnails, export and

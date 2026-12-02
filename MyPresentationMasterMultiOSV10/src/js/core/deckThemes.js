@@ -1,5 +1,5 @@
 // Presentation themes (the look of the slides, not of the app). Each one: colours, fonts,
-// background and optional master decoration. Keynote-like names; all original designs.
+// background and optional master decoration. All original designs.
 
 const T = (id, ko, en, colors, fonts, background, decor = []) => ({ id, ko, en, colors, fonts, background, decor });
 const solid = (color) => ({ type: 'solid', color });
@@ -169,7 +169,7 @@ export function themeForDoc(id) {
 }
 
 // ── package designfile: theme Variants (Design › Variants) ──
-// Four variants per deck theme, as PowerPoint offers them: 0 = the theme as designed; 1 = the
+// Four variants per deck theme: 0 = the theme as designed; 1 = the
 // accents in another order on a tinted background; 2 = the light / dark counterpart; 3 = an
 // accent-coloured background. Each is { colors, background }.
 const hx = (c) => { const m = /^#([0-9a-f]{6})/i.exec(c || ''); return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : [0, 0, 0]; };

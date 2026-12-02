@@ -1,5 +1,5 @@
 // Media dialogs (OS windows on the desktop through openDialog): Trim Video / Audio,
-// Record Audio, Screen Recording, camera source picker and the Keynote soundtrack.
+// Record Audio, Screen Recording, camera source picker and the document soundtrack.
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';
 import { escapeHtml } from '../core/util.js';
@@ -384,7 +384,7 @@ export async function screenRecordingDialog() {
   return insertMediaBytes(new Uint8Array(await blob.arrayBuffer()), blob.type || 'video/webm', `${t('md.screenRecordingName')}.${extOf(blob.type)}`, 'video');
 }
 
-// ───────── Camera source (Cameo / Live Video) ─────────
+// ───────── Camera source (Live Video) ─────────
 export async function cameraPicker({ deviceId = '', mirror = true, title } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) { alertBox(t('md.noCamera'), { kind: 'error' }); return null; }
   const st = { deviceId, mirror };
@@ -418,7 +418,7 @@ export async function cameraPicker({ deviceId = '', mirror = true, title } = {})
   return ctx.result;
 }
 
-// ───────── Soundtrack (Keynote: Document › Soundtrack) ─────────
+// ───────── Soundtrack (Document › Soundtrack) ─────────
 export function soundtrackDialog() {
   const box = h('div', { class: 'dlg-form', style: 'width:520px' }, styleEl());
   const preview = h('audio', { controls: true, style: 'width:100%' });

@@ -1,8 +1,8 @@
 // Package tables E2E with the real mouse / keyboard through CDP: insert a table, select cells by
 // dragging / Shift+click / Shift+arrows, merge and split, the borders menu, the Table Styles
 // gallery and options, live column / row border resizing, Draw Borders and the Eraser, distribute,
-// cell formatting from the Task Pane, Keynote formulas (recalc) / number formats / sort /
-// conditional highlighting, paste of TSV and HTML tables, the Excel worksheet object, PPTX export.
+// cell formatting from the Task Pane, calculated-table formulas (recalc) / number formats / sort /
+// conditional highlighting, paste of TSV and HTML tables, the spreadsheet (XLSX) worksheet object, PPTX export.
 import { launch, page, sleep } from './cdp.mjs';
 import { AUDIT_JS } from './paneAudit.mjs';
 
@@ -100,7 +100,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('insert', '[F:TBL-040] Insert › Table: the new table has PowerPoint\'s default style (Medium Style 2 - Accent 1) drawn from the theme', async () => {
+    await test('insert', '[F:TBL-040] Insert › Table: the new table has the standard default style (Medium Style 2 - Accent 1) drawn from the theme', async () => {
       await newTable(4, 4);
       const st = await E('__tt.tbl().style');
       ok(st.styleId === '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}' && st.header && st.banded, JSON.stringify(st));
@@ -211,12 +211,12 @@ export async function run(url, test) {
       ok(st.totalRow && st.firstCol && st.bandedCols, JSON.stringify(st));
       const last = await E(`getComputedStyle(document.querySelector('#canvas-slide-host td[data-r="3"][data-c="2"]')).fontWeight`);
       ok(Number(last) >= 600 || last === 'bold' || await E('__tt.text(3, 2)') === '', `total row bold ${last}`);
-      // Keynote style + Clear Table
+      // Showcase style + Clear Table
       await E('__msm.run("tblStyles")');
       await p.waitFor('!!document.querySelector("#tblstyles-overlay.visible .tbl-style-cell")', 5000);
       const k = await E(`(() => { const b = document.querySelector('#tblstyles-overlay .tbl-style-cell[data-style="{7A1F3C10-4B2E-4C51-9E10-4B4559000003}"]'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
       await click(k.x, k.y, { wait: 400 });
-      ok(await E('__tt.tbl().style.styleId') === '{7A1F3C10-4B2E-4C51-9E10-4B4559000003}', 'Keynote style');
+      ok(await E('__tt.tbl().style.styleId') === '{7A1F3C10-4B2E-4C51-9E10-4B4559000003}', 'Showcase style');
       await E('__msm.run("tblClear")');
       ok(await E('__tt.tbl().style.styleId') === '{2D5ABB26-0587-4C30-8999-92F81FD0307C}', 'Clear Table = No Style, No Grid');
       await E('__msm.run("undo")');
@@ -407,7 +407,7 @@ export async function run(url, test) {
       await arrow('Escape');
       await sleep(250);
       ok(await E('__tt.text(3, 1)') === '105', `recalc ${await E('__tt.text(3, 1)')} B2=${await E('__tt.text(1, 1)')} ${await E('JSON.stringify(__tt.tbl().rows.map((r) => r.cells.map((c) => c.raw ?? null)))')}`);
-      // quick formula from the Task Pane (Keynote): AVERAGE of the column above
+      // quick formula from the Task Pane (calculated table): AVERAGE of the column above
       await E('import("./js/tables/tableOps.js").then((m) => { m.setCellSel(__tt.tbl().id, { r: 3, c: 2 }); return 1; })');
       await sleep(150);
       await E(`(() => { const s = __tt.paneRow('Formula').querySelector('select'); s.value = 'AVERAGE'; s.dispatchEvent(new Event('change')); return 1; })()`);
@@ -466,7 +466,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('paste', '[F:TBL-057][F:TBL-058][F:TBL-039] paste: TSV into the selected cells, an Excel HTML table as a new table, copy cells as TSV', async () => {
+    await test('paste', '[F:TBL-057][F:TBL-058][F:TBL-039] paste: TSV into the selected cells, a spreadsheet HTML table as a new table, copy cells as TSV', async () => {
       await newTable(3, 3);
       await E('import("./js/tables/tableOps.js").then((m) => { __msm.store.select([__tt.tbl().id]); m.setCellSel(__tt.tbl().id, { r: 1, c: 1 }); return 1; })');
       await sleep(100);
@@ -488,7 +488,7 @@ export async function run(url, test) {
       const pt = await E('(() => { const t = __tt.tables().at(-1); return [t.rows.length, t.cols.length, t.rows[0].cells[0].text.paragraphs[0].runs[0].text]; })()');
       ok(pt.join() === '2,2,a', `pasted table ${pt}`);
       await E('(() => { const t = __tt.tables().at(-1); __msm.store.change("rm", () => { __msm.store.slide.elements = __msm.store.slide.elements.filter((e) => e.id !== t.id); }); return 1; })()');
-      // an Excel HTML table with nothing selected → a new table with the bold / fill
+      // a spreadsheet HTML table with nothing selected → a new table with the bold / fill
       await E('import("./js/tables/tableOps.js").then((m) => { m.clearCellSel(); __msm.store.select([]); return 1; })');
       await paste({ 'text/html': '<html><style>.xl65{font-weight:700;background:#FFFF00}</style><body><table><tr><td class=xl65>Region</td><td class=xl65>Sales</td></tr><tr><td>East</td><td align=right>1,200</td></tr><tr><td colspan=2>note</td></tr></table></body></html>', 'text/plain': 'Region\tSales\nEast\t1,200\nnote\n' });
       await sleep(250);
@@ -498,7 +498,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('excel', '[F:TBL-037][F:TBL-038][F:TBL-061] Insert › Excel Spreadsheet: the worksheet editor (formulas) and the sheet on the slide', async () => {
+    await test('sheet', '[F:TBL-037][F:TBL-038][F:TBL-061] Insert › Spreadsheet (XLSX): the worksheet editor (formulas) and the sheet on the slide', async () => {
       await E('__tt.clear(); __msm.run("tblSheet"); 1');
       await p.waitFor('!!document.querySelector("#worksheet-overlay.visible [data-testid=ws-editor]")', 6000);
       ok(await E('__msm.store.slide.elements.some((e) => e.type === "worksheet")'), 'worksheet inserted');
@@ -554,7 +554,7 @@ export async function run(url, test) {
       await sleep(300);
       const a = await E(AUDIT_JS);
       ok(!a.problems.length, a.problems.slice(0, 8).join('\n'));
-      const noIcon = await E('[...document.querySelectorAll("#inspector .insp-sec")].filter((sec) => ["Table Design", "Borders", "Shading & Effects", "Rows & Columns", "Cell", "Data (Keynote table)"].includes(sec.querySelector("h4")?.textContent.trim())).flatMap((sec) => [...sec.querySelectorAll("button")]).filter((b) => b.offsetParent && !b.querySelector("svg") && !b.closest(".num-field") && !b.classList.contains("color-btn")).map((b) => b.title || b.textContent).slice(0, 5)');
+      const noIcon = await E('[...document.querySelectorAll("#inspector .insp-sec")].filter((sec) => ["Table Design", "Borders", "Shading & Effects", "Rows & Columns", "Cell", "Data (calculated table)"].includes(sec.querySelector("h4")?.textContent.trim())).flatMap((sec) => [...sec.querySelectorAll("button")]).filter((b) => b.offsetParent && !b.querySelector("svg") && !b.closest(".num-field") && !b.classList.contains("color-btn")).map((b) => b.title || b.textContent).slice(0, 5)');
       ok(!noIcon.length, `buttons without an icon: ${noIcon}`);
       noErrors();
     });

@@ -1,6 +1,6 @@
-// Package textmore — SmartArt Design / Format: Add Shape (after, before, above, below, assistant),
+// Package textmore — Diagram Design / Format: Add Shape (after, before, above, below, assistant),
 // Promote / Demote, Move Up / Down, Right to Left, Text Pane (an outline of the items), Layouts
-// (every SmartArt layout of the app), Change Colors and SmartArt Styles galleries, Reset Graphic.
+// (every diagram layout of the app), Change Colors and Diagram Styles galleries, Reset Graphic.
 // Conversions (to / from text, to shapes) stay in the extras package (extras/diagramUi.js).
 import { store } from '../core/store.js';
 import { t, L } from '../core/i18n.js';
@@ -15,7 +15,7 @@ import * as SA from './diagramOps.js';
 
 export const sa = { node: null, groupId: null };   // the node the Text Pane / commands work on
 
-/** The SmartArt group of the selection and the node index it points at. */
+/** The diagram group of the selection and the node index it points at. */
 export function target() {
   if (!store.slide) return null;
   const id = canvas.editing?.id || store.selection[0];
@@ -165,7 +165,7 @@ function designButtons() {
     ibtn('saRtl', t('sa.rtl'), () => saOps.rtl(), { title: t('cmd.saRtl') }));
 }
 
-/** Format pane: SmartArt Design section for a selected SmartArt graphic (or one of its shapes). */
+/** Format pane: Diagram Design section for a selected diagram graphic (or one of its shapes). */
 export function diagramDesignSection() {
   const tg = target();
   if (!tg) return null;

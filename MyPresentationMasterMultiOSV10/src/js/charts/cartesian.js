@@ -157,7 +157,7 @@ export function drawCartesian(ctx) {
   ctx.defs.push(`<clipPath id="${clipId}"><rect x="${n2(plot.x - 4)}" y="${n2(plot.y - 4)}" width="${n2(plot.w + 8)}" height="${n2(plot.h + 8)}"/></clipPath>`);
   const body = [], labels = [], over = [];
   const env = { ctx, D, S, plot, horiz, band, catA, valB, xPos, P, base, body, labels, over, ls, nC };
-  // bar-like groups first, then areas, then lines / markers (Excel's drawing order: area, bar, line, scatter)
+  // bar-like groups first, then areas, then lines / markers (the usual drawing order: area, bar, line, scatter)
   const order = (g) => (/area/i.test(g.type) ? 0 : /column|bar|hist|pareto|waterfall|box|volume/i.test(g.type) ? 1 : 2);
   const groups = [...D.groups].sort((a, b) => order(a) - order(b));
   const clusterGroups = groups.filter((g) => /^(column|bar)$/.test(g.type) || /^(stacked|percent)(Column|Bar)$/.test(g.type));

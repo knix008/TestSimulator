@@ -1,6 +1,6 @@
 //! package dnd: attached files → OLE Package objects (and back), converted pictures exported as their
 //! EMF / WMF / TIFF original, "Link to file" media as external links. Also checks the native mapping
-//! with the fidelity stash removed (what PowerPoint itself sees).
+//! with the fidelity stash removed (what other programs see).
 
 use myspeech_core::bundle::{self, Bundle, MediaEntry};
 use myspeech_core::{export_document, open_document};
@@ -106,7 +106,7 @@ fn dnd_attachment_exports_as_ole_package_and_comes_back() {
     assert_eq!(a["type"], "attachment");
     assert_eq!(bb.media(a["media"].as_str().unwrap()).unwrap().data, pdf);
     assert!(bb.media(a["preview"].as_str().unwrap()).is_some());
-    // PowerPoint's view (no stash): an attachment from the OLE object itself
+    // the native view (no stash): an attachment from the OLE object itself
     let (e, bb) = els(&open_document(&strip(&pptx), None).unwrap());
     let a = e.as_array().unwrap().iter().find(|x| x["type"] == "attachment").expect("attachment read natively");
     assert_eq!(a["fileName"], "보고서.pdf");

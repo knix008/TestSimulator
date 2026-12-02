@@ -1,6 +1,6 @@
 //! Live subtitles: speech recognition for the slide show (show package).
 //!
-//! WebView2 has no Web Speech recognition, so the desktop app recognises speech itself:
+//! the Windows webview has no Web Speech recognition, so the desktop app recognises speech itself:
 //! Shared by the show package (live subtitles) and the proof package (Dictation, Coach).
 //! * Windows — WinRT `Windows.Media.SpeechRecognition`, a continuous dictation session in the
 //!   chosen language: `speech_start { lang, interim? }` / `speech_stop`; events `speech-result`

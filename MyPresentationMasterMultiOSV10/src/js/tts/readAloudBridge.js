@@ -1,5 +1,5 @@
 // Review › Read Aloud (proof/speech.js) with the TTS engine (package tts): when Settings › Read
-// Aloud picks Supertonic and its model is installed, each paragraph is synthesized and played here,
+// Aloud picks the neural voice model and it is installed, each paragraph is synthesized and played here,
 // and the word being read is reported by time (character offsets spread over the clip) so the
 // canvas highlight keeps working. Otherwise null: speech.js keeps the system voices.
 import { ttsSettings, resolveEngine, synthClip } from './tts.js';

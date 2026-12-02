@@ -1,6 +1,6 @@
-// AI connections (Settings › AI): HTTP requests to a local Ollama server or an OpenAI-compatible
+// AI connections (Settings › AI): HTTP requests to a local AI server or an OpenAI-compatible
 // server, made here so the page is not stopped by CORS. The response comes back line by line over a
-// channel (Ollama streams NDJSON, OpenAI-compatible servers stream SSE "data:" lines); a request can
+// channel (the local AI server streams NDJSON, OpenAI-compatible servers stream SSE "data:" lines); a request can
 // be cancelled by its id.
 
 use std::collections::HashSet;

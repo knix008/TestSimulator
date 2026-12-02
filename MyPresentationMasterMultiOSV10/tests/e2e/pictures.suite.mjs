@@ -1,6 +1,6 @@
 // E2E for the 'pictures' package: Picture Format window (corrections / colour / artistic /
 // transparency / crop / styles galleries rendered from the picture), the derived bitmap used
-// by editor, thumbnails and export, Set Transparent Color and Instant Alpha on the slide,
+// by editor, thumbnails and export, Set Transparent Color and the alpha tool on the slide,
 // Remove Background (GrabCut) with marks, crop helpers, picture styles / border / effects,
 // Compress Pictures, Reset, Save as Picture, Photo Album and Screen Clipping.
 // Driven with real mouse events over CDP where the feature is a mouse feature.
@@ -174,7 +174,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('alpha', 'Instant Alpha: dragging over the red circle removes it (contiguous), Done ends the tool', async () => {
+    await test('alpha', 'alpha tool: dragging over the red circle removes it (contiguous), Done ends the tool', async () => {
       await E(`__msm.run('picReset'); 1`);
       await E(`__msm.run('picInstantAlpha'); 1`);
       await p.waitFor('!!document.getElementById("pic-mode-bar")');

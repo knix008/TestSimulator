@@ -30,7 +30,7 @@ const MB_BUTTONS = {
 };
 const MB_ICON = { 16: 'error', 32: 'help', 48: 'warning', 64: 'info' };
 const BTN_ICON = { ok: 'check', cancel: 'close', yes: 'check', no: 'close', abort: 'stop', retry: 'redo', ignore: 'macroStepOver' };
-/** VBA MsgBox(prompt, buttons, title) → vbOK (1) … vbNo (7). */
+/** BASIC MsgBox(prompt, buttons, title) → vbOK (1) … vbNo (7). */
 export function msgBox(prompt, buttons = 0, title = '') {
   const set = MB_BUTTONS[buttons & 7] || MB_BUTTONS[0];
   const ic = MB_ICON[buttons & 0x70] || 'info';
@@ -42,7 +42,7 @@ export function msgBox(prompt, buttons = 0, title = '') {
     buttons: set.map(([k, v], i) => ({ label: t(`mac.btn.${k}`), value: v, primary: i === def, icon: BTN_ICON[k], id: `mac-mb-${k}` })),
   }).result.then((v) => v ?? cancel);
 }
-/** VBA InputBox(prompt, title, default) → the text, '' when cancelled. */
+/** BASIC InputBox(prompt, title, default) → the text, '' when cancelled. */
 export function inputBox(prompt, title = '', def = '') {
   const inp = h('input', { type: 'text', class: 'mac-input' });
   inp.value = def;
@@ -98,7 +98,7 @@ export async function macrosDialog() {
   let sel = null;
   const langSeg = h('div', { class: 'seg mac-lang' });
   let newLang = 'basic';
-  for (const [v, label] of [['basic', 'VBA'], ['js', 'JavaScript']]) {
+  for (const [v, label] of [['basic', 'BASIC'], ['js', 'JavaScript']]) {
     const b = h('button', { type: 'button', 'data-lang': v, html: `${icon(v === 'js' ? 'macroModuleJs' : 'macroModuleBasic')}<span>${label}</span>`, title: t(`mac.lang.${v}`) });
     b.addEventListener('click', () => { newLang = v; langSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); });
     if (v === newLang) b.classList.add('on');
@@ -108,7 +108,7 @@ export async function macrosDialog() {
   const fill = () => {
     box.innerHTML = '';
     for (const m of list.filter((x) => x.runnable || x.kind === 'sub' || x.kind === 'function')) {
-      const row = h('div', { class: `mac-row${sel && full(sel) === full(m) ? ' on' : ''}`, role: 'option', 'data-macro': full(m), html: `${icon(m.lang === 'js' ? 'macroModuleJs' : 'macroModuleBasic')}<span class="mac-row-name">${escapeHtml(m.name)}</span><span class="mac-row-mod">${escapeHtml(m.module)} · ${m.lang === 'js' ? 'JS' : 'VBA'}</span>` });
+      const row = h('div', { class: `mac-row${sel && full(sel) === full(m) ? ' on' : ''}`, role: 'option', 'data-macro': full(m), html: `${icon(m.lang === 'js' ? 'macroModuleJs' : 'macroModuleBasic')}<span class="mac-row-name">${escapeHtml(m.name)}</span><span class="mac-row-mod">${escapeHtml(m.module)} · ${m.lang === 'js' ? 'JS' : 'BASIC'}</span>` });
       row.addEventListener('click', () => pick(m));
       row.addEventListener('dblclick', () => { pick(m); runSel(); });
       box.appendChild(row);
@@ -282,7 +282,7 @@ function codeEditor({ value, lang, onChange, onGutter }) {
   };
 }
 
-/** The procedure around a line: VBA Sub / JavaScript top-level function. */
+/** The procedure around a line: BASIC Sub / JavaScript top-level function. */
 function procAt(mod, line, macros) {
   const own = macros.filter((m) => m.module === mod.name).sort((a, b) => a.line - b.line);
   let hit = null;
@@ -338,7 +338,7 @@ export async function editorDialog({ module: modName = null, line = 0, autoStep 
     modList.innerHTML = '';
     for (const m of modulesOf(store.doc)) {
       const row = h('div', { class: `mac-mod${m.name === cur.name ? ' on' : ''}`, 'data-module': m.name, role: 'option', html: `${icon(m.lang === 'js' ? 'macroModuleJs' : m.kind === 'class' ? 'macroClass' : 'macroModuleBasic')}<span>${escapeHtml(m.name)}</span>` });
-      row.title = `${m.name} · ${m.lang === 'js' ? 'JavaScript' : m.kind === 'class' ? t('mac.classModule') : 'VBA'}`;
+      row.title = `${m.name} · ${m.lang === 'js' ? 'JavaScript' : m.kind === 'class' ? t('mac.classModule') : 'BASIC'}`;
       row.addEventListener('click', () => openModule(m.name));
       modList.appendChild(row);
     }
@@ -348,7 +348,7 @@ export async function editorDialog({ module: modName = null, line = 0, autoStep 
     cur = modulesOf(store.doc).find((m) => m.name === name) || cur;
     ed.set(cur.source, cur.lang);
     ed.setBps(H.getBreakpoints(cur.name));
-    langTag.textContent = cur.lang === 'js' ? 'JavaScript' : 'VBA';
+    langTag.textContent = cur.lang === 'js' ? 'JavaScript' : 'BASIC';
     langTag.className = `mac-langtag ${cur.lang}`;
     const p = H.runState()?.paused;
     ed.setCur(p && p.module === cur.name ? p.line : 0);
@@ -480,7 +480,7 @@ End Property
     const r = await H.run(null, { immediate: text, lang: cur.lang });
     if (r.error) print(`✖ ${r.error.message}`, 'err');
   });
-  // keys of the VBA editor
+  // keys of a BASIC editor
   body.addEventListener('keydown', (e) => {
     const k = e.key;
     if (k === 'F5') { e.preventDefault(); e.stopPropagation(); start(null); }
@@ -563,7 +563,7 @@ export async function recordDialog() {
   for (const i of [name, descr]) stopKeys(i);
   let lang = 'basic';
   const seg = h('div', { class: 'seg mac-lang' });
-  for (const [v, label] of [['basic', 'VBA'], ['js', 'JavaScript']]) {
+  for (const [v, label] of [['basic', 'BASIC'], ['js', 'JavaScript']]) {
     const b = h('button', { type: 'button', 'data-lang': v, html: `${icon(v === 'js' ? 'macroModuleJs' : 'macroModuleBasic')}<span>${label}</span>` });
     if (v === lang) b.classList.add('on');
     b.addEventListener('click', () => { lang = v; seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); });
@@ -584,7 +584,7 @@ export async function recordDialog() {
 // ───────────── save formats ─────────────
 const MACRO_FREE = new Set(['pptx', 'ppsx', 'potx', 'odp', 'ppt']);
 const MACRO_OF = { pptx: 'pptm', ppsx: 'ppsm', potx: 'potm', odp: 'pptm', ppt: 'pptm' };
-/** PowerPoint's prompt when a deck with macros is saved in a macro-free format. Resolves the format to
+/** The prompt when a deck with macros is saved in a macro-free format. Resolves the format to
  *  save (the macro-enabled one, or the same one without macros) or null (cancelled). */
 export async function macroSaveCheck(format) {
   if (!MACRO_FREE.has(format) || !hasMacros(store.doc)) return format;

@@ -2,7 +2,7 @@
 // editor (typing, Enter / Tab / Shift+Tab / Alt+Shift+arrows / Backspace, collapse, Show Formatting,
 // paste, drag), rich speaker notes and their bar, Paste Options and Paste Special, Reuse Slides,
 // sections, Date & Time / slide number fields, the Symbol browser, UnicodeMath and inline equations,
-// AutoCorrect / AutoFit, named styles and the SmartArt Design / Text Pane. No page errors anywhere.
+// AutoCorrect / AutoFit, named styles and the Diagram Graphic Design / Text Pane. No page errors anywhere.
 import { launch, page, sleep } from './cdp.mjs';
 import { AUDIT_JS } from './paneAudit.mjs';
 
@@ -648,20 +648,20 @@ export async function run(url, test) {
       noErrors();
     });
 
-    // ───────────── SmartArt ─────────────
-    await test('diagram', '[F:TXM-032][F:TXM-033][F:TXM-034][F:TXM-035][F:TXM-036][F:TXM-041] SmartArt Design from the context menu: add shapes after / before / above / below / assistant', async () => {
+    // ───────────── Diagram Graphic ─────────────
+    await test('diagram', '[F:TXM-032][F:TXM-033][F:TXM-034][F:TXM-035][F:TXM-036][F:TXM-041] Diagram Graphic Design from the context menu: add shapes after / before / above / below / assistant', async () => {
       await freshDeck();
       await E(`__msm.store.change('blank', (d) => { d.slides[0].elements = []; }); 1`);
       const id = await E(`__tm.text('CEO\\nCTO\\nCFO')`);
       await E(`(() => { const e = __tm.byId('${id}'); __msm.store.change('lv', () => { e.text.paragraphs[1].level = 1; e.text.paragraphs[2].level = 1; }); __msm.store.select([e.id]); return 1; })()`);
       await E(`import('/js/extras/diagramUi.js').then((m) => { m.convertToDiagram('orgChart'); })`); await sleep(400);
       const g = await E('__msm.store.selected()[0]');
-      ok(g?.diagram?.variant === 'orgChart', 'SmartArt');
+      ok(g?.diagram?.variant === 'orgChart', 'diagram graphic');
       const count = () => E(`__msm.store.slide.elements.find((e) => e.diagram).diagram.items.length`);
       const n0 = await count();
       const r = await E(`__tm.elRect(__msm.store.slide.elements.find((e) => e.diagram).id)`);
       await openMenuAt(r.cx, r.cy);
-      await pickMenu('SmartArt Design', { hover: true });
+      await pickMenu('Diagram Graphic Design', { hover: true });
       await pickMenu('Add Shape After'); await sleep(400);
       ok(await count() === n0 + 1, 'Add Shape After');
       for (const [label, cmd] of [['Add Shape Before', 'saAddBefore'], ['Add Shape Above', 'saAddAbove'], ['Add Shape Below', 'saAddBelow'], ['Add Assistant', 'saAddAssistant']]) {
@@ -705,10 +705,10 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('diagram', '[F:TXM-044][F:TXM-045][F:TXM-042][F:TXM-046][F:TXM-058] Change Colors / SmartArt Styles galleries, Right to Left, layouts, Reset Graphic', async () => {
+    await test('diagram', '[F:TXM-044][F:TXM-045][F:TXM-042][F:TXM-046][F:TXM-058] Change Colors / Diagram Graphic Styles galleries, Right to Left, layouts, Reset Graphic', async () => {
       const gid = await E(`__msm.store.slide.elements.find((e) => e.diagram).id`);
       await E(`__msm.store.select(['${gid}']); __msm.ui.showInspector('format'); 1`); await sleep(400);
-      ok(await E(`!!document.querySelector('#inspector .tm-sa-design')`), 'SmartArt Design section in the Format pane');
+      ok(await E(`!!document.querySelector('#inspector .tm-sa-design')`), 'Diagram Graphic Design section in the Format pane');
       await E(`[...document.querySelectorAll('#inspector .tm-sa-design .ibtn')].find((b) => /Colors/.test(b.textContent)).dataset.tmC = '1'; 1`);
       await clickSel('#inspector [data-tm-c="1"]');
       await p.waitFor('__tm.visible("sa-colors")', 4000);
@@ -731,13 +731,13 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('panes', 'Task Pane audit of the textmore panes: SmartArt Design, Text Pane, Styles, Reuse Slides (labels, columns, 26 px controls, nothing cut)', async () => {
+    await test('panes', 'Task Pane audit of the textmore panes: Diagram Graphic Design, Text Pane, Styles, Reuse Slides (labels, columns, 26 px controls, nothing cut)', async () => {
       await tidy();
       const audit = async (what) => { await sleep(500); const r = await E(AUDIT_JS); ok(!r.problems.length, `${what}: ${r.problems.slice(0, 6).join(' | ')}`); };
       await E(`__msm.store.select([__msm.store.slide.elements.find((e) => e.diagram).id]); __msm.ui.showInspector('format'); 1`);
-      await audit('Format › SmartArt Design');
+      await audit('Format › Diagram Graphic Design');
       await E(`__msm.ui.showInspector('saText'); 1`);
-      await audit('SmartArt Text Pane');
+      await audit('Diagram Graphic Text Pane');
       await E(`__msm.ui.showInspector('styles'); 1`);
       await audit('Styles');
       await E(`__msm.ui.showInspector('reuse'); 1`);

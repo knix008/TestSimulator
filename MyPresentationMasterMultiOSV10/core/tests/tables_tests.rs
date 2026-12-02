@@ -1,7 +1,7 @@
-//! package tables: native PowerPoint tables through PPTX (style GUID + options, ppt/tableStyles.xml,
+//! package tables: native PPTX tables through PPTX (style GUID + options, ppt/tableStyles.xml,
 //! spans / merges, per-side borders with dash and diagonals, margins, vertical text, anchor, bevels,
-//! fills, table effects, baked Keynote looks) and the embedded Excel worksheet (oleObj + xlsx with
-//! formulas) — this app's own files (stash) and what PowerPoint sees (stash removed).
+//! fills, table effects, baked showcase looks) and the embedded spreadsheet (XLSX) worksheet (oleObj + xlsx with
+//! formulas) — this app's own files (stash) and what other programs sees (stash removed).
 
 use myspeech_core::bundle::{self, Bundle};
 use myspeech_core::{export_document, open_document};
@@ -96,7 +96,7 @@ fn tables_native_xml_has_style_options_spans_borders_margins_and_bevels() {
     assert!(s.contains("marL=\"182880\" marR=\"182880\" marT=\"182880\" marB=\"182880\" vert=\"vert270\" anchor=\"b\""), "margins / vert / anchor");
     assert!(s.contains("<a:cell3D><a:bevel w=\"38100\" h=\"38100\" prst=\"circle\"/>"), "bevel");
     assert!(s.contains("<a:solidFill><a:srgbClr val=\"FFFF00\"/></a:solidFill></a:tcPr>"), "explicit fill");
-    assert!(s.contains("<a:solidFill><a:srgbClr val=\"123456\"/></a:solidFill></a:tcPr>"), "baked Keynote fill");
+    assert!(s.contains("<a:solidFill><a:srgbClr val=\"123456\"/></a:solidFill></a:tcPr>"), "baked showcase fill");
     let ts = part(&pptx, "ppt/tableStyles.xml");
     assert!(ts.contains("<a:tblStyle styleId=\"{0660B408-B3CF-4A94-85FC-2B1E0A45F4A2}\" styleName=\"Dark Style 2 - Accent 1/Accent 2\">"), "style definition: {}", &ts[..ts.len().min(400)]);
 }
@@ -110,7 +110,7 @@ fn tables_round_trip_natively_without_the_stash() {
     assert_eq!(t["id"], "t1");
     assert_eq!(t["style"]["headerRows"], 2);
     assert!(t.get("_tblBake").is_none(), "bake is export only");
-    // PowerPoint's view
+    // the native view
     let d = doc_of(&open_document(&strip(&pptx), None).unwrap());
     let t = d["slides"][0]["elements"].as_array().unwrap().iter().find(|e| e["type"] == "table").unwrap();
     let st = &t["style"];
@@ -135,27 +135,27 @@ fn tables_round_trip_natively_without_the_stash() {
 }
 
 #[test]
-fn tables_style_definitions_cover_all_74_powerpoint_styles() {
+fn tables_style_definitions_cover_all_74_standard_styles() {
     use myspeech_core::tblstyles::{style_xml, STYLES};
     assert!(STYLES.len() >= 82, "{}", STYLES.len());
     for g in ["{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}", "{2D5ABB26-0587-4C30-8999-92F81FD0307C}", "{5940675A-B579-460E-94D1-54222C63F5DA}", "{21E4AEA4-8DFA-4A89-87EB-49C32662AFE0}", "{46F890A9-2807-4EBB-B81D-B2AA78EC7F39}", "{7A1F3C10-4B2E-4C51-9E10-4B4559000001}"] {
         let x = style_xml(g).unwrap_or_else(|| panic!("{g}"));
         assert!(x.starts_with("<a:tblStyle ") && x.ends_with("</a:tblStyle>") && x.contains("<a:wholeTbl>"), "{g}");
     }
-    // the deck without tables still names PowerPoint's default
+    // the deck without tables still names the standard default
     let pptx = export_document(&deck(vec![]), "pptx", None, b"").unwrap();
     assert!(part(&pptx, "ppt/tableStyles.xml").contains("def=\"{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}\""));
 }
 
 #[test]
-fn tables_worksheet_is_an_embedded_excel_workbook_with_formulas() {
+fn tables_worksheet_is_an_embedded_xlsx_workbook_with_formulas() {
     let pptx = export_document(&deck(vec![sheet()]), "pptx", None, b"").unwrap();
     let s = part(&pptx, "ppt/slides/slide1.xml");
     assert!(s.contains("progId=\"Excel.Sheet.12\"") && s.contains("<p:embed/>"), "{s}");
     let rels = part(&pptx, "ppt/slides/_rels/slide1.xml.rels");
-    assert!(rels.contains("relationships/package\" Target=\"../embeddings/Microsoft_Excel_Sheet1.xlsx\""), "{rels}");
+    assert!(rels.contains("relationships/package\" Target=\"../embeddings/Sheet1.xlsx\""), "{rels}");
     let z = myspeech_core::zip::read(&pptx).unwrap();
-    let xlsx = z.get("ppt/embeddings/Microsoft_Excel_Sheet1.xlsx").unwrap().to_vec();
+    let xlsx = z.get("ppt/embeddings/Sheet1.xlsx").unwrap().to_vec();
     let xz = myspeech_core::zip::read(&xlsx).unwrap();
     let sh = String::from_utf8(xz.get("xl/worksheets/sheet1.xml").unwrap().to_vec()).unwrap();
     assert!(sh.contains("<c r=\"B3\"><f>SUM(B2:B2)</f><v>10</v></c>") && sh.contains("<f>B3*2</f><v>20</v>"), "{sh}");
@@ -164,7 +164,7 @@ fn tables_worksheet_is_an_embedded_excel_workbook_with_formulas() {
     assert!(styles.contains("formatCode=\"&quot;$&quot;#,##0.00\""), "{styles}");
     let ct = part(&pptx, "[Content_Types].xml");
     assert!(ct.contains("Extension=\"xlsx\""), "xlsx content type");
-    // PowerPoint's view → a worksheet element with the formulas
+    // the native view → a worksheet element with the formulas
     let d = doc_of(&open_document(&strip(&pptx), None).unwrap());
     let w = d["slides"][0]["elements"].as_array().unwrap().iter().find(|e| e["type"] == "worksheet").expect("worksheet");
     assert_eq!(w["cells"][2][1], "=SUM(B2:B2)");
@@ -177,18 +177,18 @@ fn tables_worksheet_is_an_embedded_excel_workbook_with_formulas() {
     assert!(w.get("_sheet").is_none() && w.get("_sheetPng").is_none());
 }
 
-/// MSM_TABLES_PPTX_OUT=<file>: writes the sample deck (stash removed) for checking in PowerPoint.
+/// MSM_TABLES_PPTX_OUT=<file>: writes the sample deck (stash removed) for checking in another presentation program.
 #[test]
-fn tables_sample_for_powerpoint() {
+fn tables_sample_for_external_check() {
     if let Ok(path) = std::env::var("MSM_TABLES_PPTX_OUT") {
         let pptx = export_document(&deck(vec![table(), sheet()]), "pptx", None, b"").unwrap();
         std::fs::write(path, strip(&pptx)).unwrap();
     }
 }
 
-/// MSM_TABLES_PPTX_IN=<file>: the sample deck after PowerPoint saved it — read natively.
+/// MSM_TABLES_PPTX_IN=<file>: the sample deck after another presentation program saved it — read natively.
 #[test]
-fn tables_read_powerpoint_saved_sample() {
+fn tables_read_externally_saved_sample() {
     if let Ok(path) = std::env::var("MSM_TABLES_PPTX_IN") {
         let d = doc_of(&open_document(&std::fs::read(path).unwrap(), None).unwrap());
         let els = d["slides"][0]["elements"].as_array().unwrap();
@@ -201,6 +201,6 @@ fn tables_read_powerpoint_saved_sample() {
         assert_eq!(t["rows"][1]["cells"][2]["text"]["dir"], "vert270");
         let w = els.iter().find(|e| e["type"] == "worksheet").expect("worksheet");
         assert_eq!(w["cells"][2][1], "=SUM(B2:B2)");
-        println!("PowerPoint-saved deck read back: {}", serde_json::to_string(&t["style"]).unwrap());
+        println!("externally saved deck read back: {}", serde_json::to_string(&t["style"]).unwrap());
     }
 }

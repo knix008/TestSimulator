@@ -1,5 +1,5 @@
 //! The DB library (save & share, Architecture.md §5): SQLite (the default, a file in
-//! Documents/MySpeechMaster), MariaDB, MySQL, PostgreSQL (sqlx) or Microsoft SQL Server (tiberius).
+//! Documents/MySpeechMaster), MariaDB, MySQL, PostgreSQL (sqlx) or SQL Server / MS-SQL (tiberius).
 //!
 //! Tables (created on first use, the same in every database):
 //!   myspeech_decks  (id, title, owner, shared, revision, updated, slides, thumb, data, deleted)
@@ -708,7 +708,7 @@ pub async fn test(config: &DbConfig) -> Result<String, String> {
     if sqlite {
         version = format!("SQLite {version}");
     }
-    // SQL Server: "Microsoft SQL Server 2022 (RTM) - 16.0…" then build details on more lines.
+    // SQL Server: the product name, "2022 (RTM) - 16.0…" then build details on more lines.
     Ok(version.lines().next().unwrap_or("").trim().to_string())
 }
 

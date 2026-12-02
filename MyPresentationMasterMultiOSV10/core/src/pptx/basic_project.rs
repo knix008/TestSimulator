@@ -468,13 +468,13 @@ fn norm(b: &[u8]) -> Vec<u8> {
 /// project code page, Attribute lines included); otherwise its `source` is written as Windows-1252.
 pub fn bin_for_export(doc: &Value, b: &Bundle) -> Option<Vec<u8>> {
     let macros = doc.get("macros")?;
-    let vba: Vec<&Value> = macros.get("modules").and_then(|m| m.as_array()).map(|a| a.iter().filter(|m| matches!(m.get("lang").and_then(|l| l.as_str()).unwrap_or("basic"), "basic" | "vba")).collect()).unwrap_or_default();
+    let basic_mods: Vec<&Value> = macros.get("modules").and_then(|m| m.as_array()).map(|a| a.iter().filter(|m| matches!(m.get("lang").and_then(|l| l.as_str()).unwrap_or("basic"), "basic" | "vba")).collect()).unwrap_or_default();
     let original = macros.get("vbaProject").and_then(|v| v.as_str()).and_then(|id| b.media(id)).map(|m| m.data.clone());
-    if vba.is_empty() {
+    if basic_mods.is_empty() {
         return None;
     }
     let codepage = macros.get("codepage").and_then(|c| c.as_u64()).unwrap_or(1252) as u16;
-    let mods: Vec<Module> = vba
+    let mods: Vec<Module> = basic_mods
         .iter()
         .map(|m| {
             let name = m.get("name").and_then(|n| n.as_str()).unwrap_or("Module1").to_string();

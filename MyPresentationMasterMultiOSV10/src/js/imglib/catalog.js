@@ -17,7 +17,7 @@ const CATS = [
   ['emoticons', '이모티콘', 'Emoticons', 'emo-smile', emoticonItems],
   ['hands', '손·하트', 'Hands & Hearts', 'hh-heart-red', handHeartItems],
   ['people', '사람·비즈니스', 'People & Business', 'people-presenter', PART_A.people],
-  ['office', '사무·교육', 'Office & Education', 'office-laptop', PART_A.office],
+  ['office', '사무·교육', 'Workplace & Education', 'office-laptop', PART_A.office],
   ['charts', '차트·데이터', 'Charts & Data', 'charts-bar-up', PART_A.charts],
   ['nature', '자연', 'Nature', 'nature-tree', PART_A.nature],
   ['weather', '날씨', 'Weather', 'weather-partly-cloudy', PART_A.weather],

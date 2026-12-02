@@ -236,7 +236,7 @@ async function applyOption(id) {
     if (id === 'dest') { const c = els; store.change(t('cmd.paste'), () => store.slide.elements.push(...c)); store.select(c.map((x) => x.id)); }
     else if (id === 'source') { const c = els.map((e) => resolveThemeRefs(e, clip.themeObj || store.doc.theme)); store.change(t('po.source'), () => store.slide.elements.push(...c)); store.select(c.map((x) => x.id)); }
     else if (id === 'embed') {
-      // package limits: a real embedded presentation object (PowerPoint's Embed)
+      // package limits: a real embedded presentation object (Embed)
       const c = els.map((e) => resolveThemeRefs(e, clip.themeObj || store.doc.theme));
       const { makeEmbeddedPresentation } = await import('../limits/embedObject.js');
       const g = await makeEmbeddedPresentation(c, { theme: clip.themeObj || null, getMedia });

@@ -1,5 +1,5 @@
-// package macros: tree-walking interpreter for the VBA subset parsed by basicParser.js (DOM-free).
-// Runs against the same PowerPoint-like object model as JavaScript macros (objectModel.js).
+// package macros: tree-walking interpreter for the BASIC macro subset parsed by basicParser.js (DOM-free).
+// Runs against the same presentation object model as JavaScript macros (objectModel.js).
 //
 //   const vm = new BasicVM({ modules: [{ name, source }], root, host, constants });
 //   await vm.run('Module1.MyMacro')              // or 'MyMacro'
@@ -269,7 +269,7 @@ export class BasicVM {
       return { v: new VArr(dims, () => this.emptyOf(t)), type: t, array: true, lazyNew: v.isNew ? t : null };
     }
     if (v.dims === 'dynamic') return { v: new VArr([]), type: v.type, array: true, dynamic: true };
-    // Dim x As New C: created on first use (as VBA does)
+    // Dim x As New C: created on first use (as BASIC does)
     return { v: v.isNew ? NOTHING : this.emptyOf(v.type), type: v.type, lazyNew: v.isNew ? v.type : null };
   }
 
@@ -511,7 +511,7 @@ export class BasicVM {
           if (it.sep === ',') out += '\t';
           else if (it.e) {
             const v = await this.value(it.e, frame).catch((e) => { if (e instanceof BasicError && e.number === 94) return 'Null'; throw e; });
-            // Print puts numbers between a sign position and a trailing space, as VBA does
+            // Print puts numbers between a sign position and a trailing space, as BASIC does
             out += typeof v === 'number' ? `${v >= 0 ? ' ' : ''}${toStr(v)} ` : toStr(isObj(v) && v !== NOTHING ? defaultValue(v) : v);
           }
         }

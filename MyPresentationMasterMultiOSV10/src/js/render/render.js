@@ -82,7 +82,7 @@ function textBlock(tb, ctx, rect, e) {
   const cols = tb.columns > 1 ? `column-count:${tb.columns};column-gap:${tb.colGap ?? 20}px;` : '';
   const fit = tb.fit && tb.fit < 1 ? `--fit:${tb.fit};` : '';
   const wrap = tb.wrap === false ? 'white-space:pre;' : 'white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all;';
-  // text direction, text 3-D / reflection, WordArt warp (text package: render/textfx.js)
+  // text direction, text 3-D / reflection, art text warp (text package: render/textfx.js)
   const tx = textBlockFx(tb, ctx.theme, rect);
   const tr = [e && (e.flipH || e.flipV) ? `scale(${e.flipH ? -1 : 1},${e.flipV ? -1 : 1})` : '', tx.transform].filter(Boolean).join(' ');
   const flip = tr ? `transform:${tr};` : '';
@@ -92,7 +92,7 @@ function textBlock(tb, ctx, rect, e) {
     + (warped ? `<div class="el-warp-host" style="position:absolute;left:${ins.l}px;top:${ins.t}px;right:${ins.r}px;bottom:${ins.b}px;pointer-events:none">${warped}</div>` : '') + '</div>';
 }
 
-// package master: the icons of an empty content / chart / table / SmartArt / media / online-image placeholder
+// package master: the icons of an empty content / chart / table / diagram / media / online-image placeholder
 const PH_ICONS = {
   tbl: '<rect x="3" y="5" width="18" height="14" rx="1.5" fill="#fff" stroke="#2563eb" stroke-width="1.6"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14" stroke="#2563eb" stroke-width="1.3"/>',
   chart: '<rect x="4" y="12" width="3.5" height="7" fill="#f59e0b"/><rect x="10" y="7" width="3.5" height="12" fill="#2563eb"/><rect x="16" y="10" width="3.5" height="9" fill="#10b981"/><path d="M3 19.5h18" stroke="#475569" stroke-width="1.4"/>',
@@ -133,7 +133,7 @@ export function elementHtml(e, ctx, offX = 0, offY = 0) {
     case 'line': inner = lineInner(e, ctx, id); break;
     case 'image': inner = pictureInner(e, ctx, id); break;   // pictures package (js/pictures/picRender.js)
     case 'table': inner = tableHtml(e, ctx); break;   // package tables (tables/tableRender.js)
-    case 'worksheet': inner = worksheetHtml(e, ctx); break;   // package tables: embedded Excel worksheet
+    case 'worksheet': inner = worksheetHtml(e, ctx); break;   // package tables: embedded spreadsheet (XLSX) worksheet
     case 'chart': inner = renderChart(e.chart, e.w, e.h, chartOpts(ctx, id)); break;
     case 'media': inner = mediaHtml(e, ctx); break;
     case 'camera': inner = cameraHtml(e, ctx); break;
@@ -146,7 +146,7 @@ export function elementHtml(e, ctx, offX = 0, offY = 0) {
     case 'zoom': inner = zoomInner(e, ctx); break;   // show package
     case 'attachment': inner = attachmentInner(e, ctx); break;   // package dnd
     case 'onlineVideo': inner = onlineVideoHtml(e, ctx); break;   // package extras
-    case 'gallery': inner = galleryInner(e, ctx); break;   // package designfile: Keynote image gallery
+    case 'gallery': inner = galleryInner(e, ctx); break;   // package designfile: image gallery
     case 'addin': inner = addinHtml(e, ctx); break;   // package online: poll / QR code / timer / progress bar
     default: inner = '';
   }

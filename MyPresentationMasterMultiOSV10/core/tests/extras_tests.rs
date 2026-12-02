@@ -1,6 +1,6 @@
 //! package extras: online video (videoFile link + poster), hyperlinks (ScreenTip, custom show,
-//! file, e-mail) and SmartArt levels (data model tree) through PPTX — both this app's own files
-//! (fidelity stash) and the native mapping PowerPoint sees (stash removed).
+//! file, e-mail) and diagram graphic levels (data model tree) through PPTX — both this app's own files
+//! (fidelity stash) and the native mapping other programs see (stash removed).
 
 use myspeech_core::bundle::{self, Bundle, MediaEntry};
 use myspeech_core::{export_document, open_document};
@@ -87,7 +87,7 @@ fn find<'a>(els: &'a Value, ty: &str) -> &'a Value {
 }
 
 #[test]
-fn extras_online_video_exports_as_powerpoint_online_media_and_imports_back() {
+fn extras_online_video_exports_as_standard_online_media_and_imports_back() {
     let pptx = export_document(&deck(), "pptx", None, b"").unwrap();
     let z = myspeech_core::zip::read(&pptx).unwrap();
     let s1 = String::from_utf8(z.get("ppt/slides/slide1.xml").unwrap().to_vec()).unwrap();
@@ -99,7 +99,7 @@ fn extras_online_video_exports_as_powerpoint_online_media_and_imports_back() {
     let ov = find(&d["slides"][0]["elements"], "onlineVideo");
     assert_eq!(ov["id"], "ov");
     assert_eq!(ov["start"], 12);
-    // PowerPoint's view: read natively from a:videoFile + the poster
+    // the native view: read natively from a:videoFile + the poster
     let (d, b) = doc_of(&open_document(&strip(&pptx), None).unwrap());
     let ov = find(&d["slides"][0]["elements"], "onlineVideo");
     assert_eq!(ov["provider"], "youtube");

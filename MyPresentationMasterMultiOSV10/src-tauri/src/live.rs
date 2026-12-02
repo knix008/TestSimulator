@@ -1,4 +1,4 @@
-//! Keynote Live / Present Online and Keynote Remote (show package).
+//! Present Live / Present Online and the phone remote (show package).
 //!
 //! A small HTTP server on the LAN (tiny_http, one thread per request):
 //!   GET  /              viewer page (live.html from the app's own assets)

@@ -1,7 +1,7 @@
-// Package extras — "Create Handouts in Microsoft Word" document writer (DOM-free, testable in Node).
+// Package extras — "Create Handouts" DOCX document writer (DOM-free, testable in Node).
 // buildHandoutDocx(opts) → .docx bytes (WordprocessingML: document, styles, settings, numbering-free
 // lists, relationships, core / app properties, slide pictures in word/media) written with the
-// stored-ZIP helper io/zip.js. Layouts are PowerPoint's five:
+// stored-ZIP helper io/zip.js. The five layouts:
 //   notesNext   Notes next to slides         blankNext   Blank lines next to slides
 //   notesBelow  Notes below slides           blankBelow  Blank lines below slides
 //   outline     Outline only

@@ -1,4 +1,4 @@
-// Package online — Insert › Add-ins › Live Poll (PowerPoint's Forms / Poll Everywhere add-in):
+// Package online — Insert › Add-ins › Live Poll:
 // the insert dialog (multiple choice, quiz, word cloud, rating, open text), the poll's Task Pane
 // section (question, choices + correct answers, chart, results mode, collect / reveal / reset /
 // CSV / voting page) and the CSV export of the results.

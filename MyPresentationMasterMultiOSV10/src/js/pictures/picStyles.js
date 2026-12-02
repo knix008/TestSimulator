@@ -1,4 +1,4 @@
-// Picture Styles (PowerPoint's 28-style gallery and a few Keynote frames) and the Picture
+// Picture Styles (the 28-style gallery and a few extra frames) and the Picture
 // Effects presets. A style only sets element fields that the renderer already draws:
 // `line` (border, with `compound`), `mask` / `radius` (frame shape), and the element effects
 // of Architecture.md › Extension: text (`shadow`, `glow`, `softEdge`, `reflection`,
@@ -46,7 +46,7 @@ export const PICTURE_STYLES = [
   { id: 'moderateFrameBlack', ko: '중간 프레임, 검정', en: 'Moderate Frame, Black', line: { color: K, width: px(12) }, shadow: SH(3, 4, 10) },
   { id: 'roundedRect', ko: '둥근 사각형', en: 'Rounded Rectangle', radius: 28 },
   { id: 'glowAccent', ko: '네온 테두리', en: 'Glow Frame', line: { color: 'theme:accent1', width: px(3) }, glow: { color: 'theme:accent1', size: px(11) } },
-  { id: 'polaroid', ko: '인스턴트 사진(Keynote)', en: 'Instant Photo (Keynote)', line: { color: '#fbfbf8', width: px(13) }, shadow: SH(2, 6, 12, '#00000059'), rot3d: { preset: null, x: 0, y: 0, z: 3, persp: 0 } },
+  { id: 'polaroid', ko: '인스턴트 사진', en: 'Instant Photo', line: { color: '#fbfbf8', width: px(13) }, shadow: SH(2, 6, 12, '#00000059'), rot3d: { preset: null, x: 0, y: 0, z: 3, persp: 0 } },
 ];
 
 /** Patch for a style (every style field present, null = none). */

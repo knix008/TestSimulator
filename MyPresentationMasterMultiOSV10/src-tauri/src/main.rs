@@ -9,7 +9,7 @@ mod docs;
 mod extras; // package extras: Package Presentation (font files, copying linked files)
 mod fonts;
 mod i18n;
-mod live; // show package: Keynote Live / Remote, open files and programs
+mod live; // show package: Present Live / Remote, open files and programs
 mod speech; // show package: live subtitles (WinRT speech recognition, Whisper endpoint)
 mod tts; // package tts: read-aloud model downloads (resume / cancel / progress)
 mod media_perm; // media package: camera / microphone for the app's own pages
@@ -109,7 +109,7 @@ fn launch_files(state: tauri::State<'_, LaunchFile>) -> Vec<String> {
 // ───────────────────────── documents
 
 /// Any presentation the core opens — .myspeech (unpacked), .pptx / .ppsx / .potx, protected
-/// PowerPoint files (with `password`), .odp, .ppt — told apart by content — as a bundle.
+/// PPTX files (with `password`), .odp, .ppt — told apart by content — as a bundle.
 #[tauri::command]
 async fn doc_open(path: String, password: Option<String>) -> Result<Response, String> {
     let bundle = blocking(move || docs::open_bytes_with(&docs::read_file(std::path::Path::new(&path))?, password.as_deref())).await?;
@@ -126,9 +126,9 @@ async fn doc_save(request: Request<'_>) -> Result<(), String> {
     blocking(move || {
         let (bytes, backup) = match format.as_str() {
             "pptx" if password.is_empty() => (myspeech_core::export_pptx(&bundle)?, false),
-            // package pptx: .ppsx / .potx / .odp and password-protected PowerPoint files
+            // package pptx: .ppsx / .potx / .odp and password-protected PPTX files
             "pptx" | "ppsx" | "potx" | "odp" | "pptm" | "ppsm" | "potm" => (myspeech_core::export_document(&bundle, &format, Some(&password), &docs::random_seed())?, false),
-            "ppt" => (myspeech_core::export_document(&bundle, "ppt", None, &[])?, false), // package designfile: PowerPoint 97-2003
+            "ppt" => (myspeech_core::export_document(&bundle, "ppt", None, &[])?, false), // package designfile: PPT 97-2003
             "myspeech" | "" => (myspeech_core::pack_document(&bundle)?, true),
             other => return Err(tr!("지원하지 않는 저장 형식입니다: {other}", "Unsupported save format: {other}")),
         };
@@ -221,7 +221,7 @@ fn list_monitors(app: AppHandle) -> Vec<serde_json::Value> {
 
 /// The display chosen in the settings (`index` >= 0), else automatic (-1 / missing): the
 /// audience goes to a display other than the primary one when the presenter view is on (the
-/// PowerPoint way), the presenter view to a display other than the audience's.
+/// usual way), the presenter view to a display other than the audience's.
 fn pick_monitor(app: &AppHandle, index: Option<i64>, avoid: Option<&tauri::Monitor>) -> Option<tauri::Monitor> {
     let all = app.available_monitors().unwrap_or_default();
     if let Some(m) = index.filter(|i| *i >= 0).and_then(|i| all.get(i as usize)) {
@@ -258,7 +258,7 @@ fn show_builder<'a>(app: &'a AppHandle, label: &'a str, page: &str, title: &str,
 /// Opens the slide show (`monitor` / `presenterMonitor`: list_monitors index, -1 = automatic):
 /// `audience` (show.html) full screen on `monitor`, and with `presenter`
 /// the presenter view (presenter.html) maximised on `presenterMonitor`. Async: a window created
-/// from a sync command deadlocks WebView2.
+/// from a sync command deadlocks the Windows webview.
 #[tauri::command]
 async fn show_open(app: AppHandle, monitor: Option<i64>, presenter: Option<bool>, presenter_monitor: Option<i64>) -> Result<(), String> {
     let with_presenter = presenter.unwrap_or(false);

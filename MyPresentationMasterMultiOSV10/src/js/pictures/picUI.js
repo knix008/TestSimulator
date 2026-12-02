@@ -212,7 +212,7 @@ export async function changePictureBytes(target, bytes, name) {
 }
 
 // ───────────────────────── Picture Effects / Border / Crop menus ─────────────────────────
-// Every row shows the selected picture itself with that border / effect / frame (as PowerPoint's
+// Every row shows the selected picture itself with that border / effect / frame (as the usual
 // galleries do). The menu icon is an inline SVG holding a small copy of the picture.
 const sw = (body) => `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
 const thumbCache = new Map();   // media id → data URL (null while it is made)

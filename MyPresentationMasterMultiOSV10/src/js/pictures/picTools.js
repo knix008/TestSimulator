@@ -1,6 +1,6 @@
 // Tools that work on the picture in place on the slide:
-// * Set Transparent Color (PowerPoint): click a colour of the picture → it becomes transparent.
-// * Instant Alpha (Keynote): click-drag over a colour; the drag distance sets how much of the
+// * Set Transparent Color: click a colour of the picture → it becomes transparent.
+// * Color Eraser: click-drag over a colour; the drag distance sets how much of the
 //   neighbouring colour goes too (live preview); Alt / Option-drag removes that colour everywhere.
 // Both are non-destructive: they only add settings to element.pic (the original media stays).
 import { store } from '../core/store.js';

@@ -1,6 +1,6 @@
 // Unit tests of the designfile package: Design tab theme parts (variants, colour / font / effect sets,
 // background styles, .thmx), colour views, slide size, galleries / titles, exports (RTF, Strict OOXML,
-// BMP / TIFF / EMF / GIF, PDF with options), font embedding, video format, Keynote effects, picture
+// BMP / TIFF / EMF / GIF, PDF with options), font embedding, video format, Showcase effects, picture
 // adjustments, recent pins, camera masks, and the core round trips (.ppt writer, PPTX native mappings).
 import assert from 'node:assert/strict';
 import { themeVariants, deckTheme, themeForDoc, DECK_THEMES } from '../../src/js/core/deckThemes.js';
@@ -127,7 +127,7 @@ export const tests = [
     TS.applyBackgroundStyle(th, 6); assert.equal(th.bgStyle, 6); assert.equal(th.background.type, 'gradient');
   } },
   { name: '[F:DF-008] .thmx: an OPC package with theme/theme/theme1.xml (12 colours, fonts with the Korean face, 3 effect styles)', async run() {
-    const th = theme(); TS.applyColorSet(th, TS.colorSetById('green')); TS.applyFontSet(th, TS.fontSetById('malgun')); TS.applyEffectSet(th, TS.effectSetById('office2007'));
+    const th = theme(); TS.applyColorSet(th, TS.colorSetById('green')); TS.applyFontSet(th, TS.fontSetById('malgun')); TS.applyEffectSet(th, TS.effectSetById('classic'));
     const bytes = await thmxBytes(th, { name: 'My Theme', json: { theme: th } });
     const z = await readZip(bytes);
     for (const p of ['[Content_Types].xml', '_rels/.rels', 'theme/theme/theme1.xml', 'myspeech/theme.json']) assert.ok(z.has(p), p);
@@ -150,8 +150,8 @@ export const tests = [
     assert.equal(parsed.effects.length, 3); assert.ok(parsed.effects[2].format3d?.bevel);
     const back = themeFromParsed(parsed, theme());
     assert.equal(back.colors.accent1, '#ad84c6'); assert.match(back.fonts.heading, /Gungsuh/);
-    const office = '<a:theme xmlns:a="x" name="Office Theme"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1></a:clrScheme><a:fontScheme name="Office"><a:majorFont><a:latin typeface="Calibri Light"/><a:ea typeface=""/><a:font script="Hang" typeface="맑은 고딕"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/></a:minorFont></a:fontScheme></a:themeElements></a:theme>';
-    const p2 = parseThemeXml(office);
+    const themeXml = '<a:theme xmlns:a="x" name="Standard Theme"><a:themeElements><a:clrScheme name="Standard"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1></a:clrScheme><a:fontScheme name="Standard"><a:majorFont><a:latin typeface="Calibri Light"/><a:ea typeface=""/><a:font script="Hang" typeface="맑은 고딕"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/></a:minorFont></a:fontScheme></a:themeElements></a:theme>';
+    const p2 = parseThemeXml(themeXml);
     assert.equal(p2.colors.text, '#000000'); assert.equal(p2.colors.bg2, '#e7e6e6'); assert.equal(p2.fonts.eaHeading, '맑은 고딕');
     assert.throws(() => parseThemeXml('<x/>'));
     void themeXml;
@@ -311,7 +311,7 @@ export const tests = [
     assert.deepEqual(targetSize(3840, 2160, 'hd'), { w: 1280, h: 720 }); assert.deepEqual(targetSize(640, 360, 'fullhd'), { w: 640, h: 360 }, 'never upscaled');
     assert.ok(RECOLORS.length >= 10);
   } },
-  { name: '[F:DF-049] [F:DF-050] Keynote transitions in the catalogue; Anagram pairs the same letters', run() {
+  { name: '[F:DF-049] [F:DF-050] Showcase transitions in the catalogue; Anagram pairs the same letters', run() {
     for (const id of DF_TRANSITIONS) { assert.ok(TRANSITIONS.includes(id), id); assert.equal(transitionInfo(id).category, 'showcase'); assert.ok(STRINGS[`fx.${id}`], id); }
     assert.deepEqual(transitionInfo('iris').opts, ['in', 'out'].length ? transitionInfo('iris').opts : null);
     assert.ok(effectInfo('entrance', 'anagram') && effectInfo('exit', 'anagram'));
@@ -359,7 +359,7 @@ export const tests = [
     assert.equal(togglePinRecent('C:/a.spch'), false);
     settings.set('recent', []);
   } },
-  { name: '[F:DF-034] .ppt writer (wasm core): PowerPoint 97-2003 file with slides, notes, pictures and hidden slides reads back', async run() {
+  { name: '[F:DF-034] .ppt writer (wasm core): 97-2003 presentation file with slides, notes, pictures and hidden slides reads back', async run() {
     const core = await loadCore();
     const d = newDoc({ title: 'PPT' });
     d.slides[0].elements[0].text = textBody([paragraph('Binary title')]);

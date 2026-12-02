@@ -1,7 +1,7 @@
-// Package macros: VBA tokenizer / parser / interpreter on a corpus of typical PowerPoint VBA macros,
+// Package macros: BASIC tokenizer / parser / interpreter on a corpus of typical presentation BASIC macros,
 // the object model, JavaScript macros (callable collections, stepping, sandbox), errors with line
 // numbers, the Record Macro diff, code pages, doc.macros normalisation and the macro-enabled
-// round trip through the wasm core (incl. a vbaProject.bin saved by PowerPoint — MS-OVBA).
+// round trip through the wasm core (incl. a vbaProject.bin saved by another presentation program — standard project compression).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,8 +24,8 @@ const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new
 
 const deck = () => normalizeDoc(newDoc({ title: 'Macro deck' }));
 
-/** Runs VBA source against a fresh deck (or `doc`); returns { doc, out, msgs }. */
-async function vba(source, entry = 'Main', { doc = deck(), answers = [], inputs = [] } = {}) {
+/** Runs BASIC source against a fresh deck (or `doc`); returns { doc, out, msgs }. */
+async function basic(source, entry = 'Main', { doc = deck(), answers = [], inputs = [] } = {}) {
   const out = [], msgs = [];
   const host = { print: (t, nl = true) => out.push(nl ? t : `${t}…`), msgBox: async (p, b, t) => { msgs.push({ p, b, t }); return answers.shift() ?? 1; }, inputBox: async (p) => { msgs.push({ p, input: true }); return inputs.shift() ?? ''; } };
   const r = await runMacro({ doc, modules: [{ name: 'Module1', lang: 'basic', source }], entry, host });
@@ -40,7 +40,7 @@ async function expectError(fn, re, line) {
   return e;
 }
 
-// ── a corpus of typical PowerPoint VBA macros ──
+// ── a corpus of typical presentation BASIC macros ──
 const CORPUS = {
   // the classic "change every font in the presentation"
   changeFonts: `Sub ChangeAllFonts()
@@ -259,19 +259,19 @@ export const tests = [
     run: async () => {
       const doc = deck();
       doc.slides[0].elements[0].text.paragraphs[0].runs[0].text = 'Macro demo';
-      let r = await vba(CORPUS.addSlides, 'AddAgenda', { doc });
+      let r = await basic(CORPUS.addSlides, 'AddAgenda', { doc });
       eq(r.doc.slides.length, 5, 'four slides added');
       eq(plainText(r.doc.slides[2].elements[0].text), '2. Market', 'title text');
       eq(plainText(r.doc.slides[1].elements[1].text), 'Point A\nPoint B', 'two paragraphs (vbCr)');
-      r = await vba(CORPUS.changeFonts, 'ChangeAllFonts', { doc: r.doc });
+      r = await basic(CORPUS.changeFonts, 'ChangeAllFonts', { doc: r.doc });
       const runs = r.doc.slides.flatMap((s) => s.elements).filter((e) => e.text && plainText(e.text)).flatMap((e) => e.text.paragraphs.flatMap((p) => p.runs));
       assert(runs.length > 5 && runs.every((x) => x.font === 'Arial' && x.size === 20), 'every run is Arial 20');
-      r = await vba(CORPUS.shapes, 'DrawBoxes', { doc: r.doc });
+      r = await basic(CORPUS.shapes, 'DrawBoxes', { doc: r.doc });
       const boxes = r.doc.slides[0].elements.filter((e) => /^Box\d\d$/.test(e.name));
       eq(boxes.map((b) => b.fill.color), ['#ff0000', '#ff0000', '#00b050', '#00b050', '#0070c0'], 'Select Case colours');
       eq(boxes[0].x, 20 / 0.75, 'points → px');
       eq(plainText(boxes[4].text), 'Step 5', 'string functions');
-      r = await vba(CORPUS.notes, 'StampNotes', { doc: r.doc, inputs: ['Kim'] });
+      r = await basic(CORPUS.notes, 'StampNotes', { doc: r.doc, inputs: ['Kim'] });
       eq(r.doc.slides[0].notes, 'Reviewed by Kim (first)', 'notes of slide 1');
       eq(r.doc.slides[4].notes, 'Reviewed by Kim', 'notes of slide 5');
       assert(r.msgs[0].input && r.msgs[0].p === 'Your name?', 'InputBox asked');
@@ -282,31 +282,31 @@ export const tests = [
     run: async () => {
       const doc = deck();
       doc.slides[0].elements[0].text.paragraphs[0].runs[0].text = 'One two  three';
-      let r = await vba(CORPUS.wordCount, 'Main', { doc });
+      let r = await basic(CORPUS.wordCount, 'Main', { doc });
       eq(r.out, ['Words: 3 '], 'Debug.Print');
       eq(r.msgs[0], { p: 'This presentation has 3 words.', b: 64, t: 'Word Count' }, 'MsgBox');
-      r = await vba(CORPUS.errors, 'SafeDelete');
+      r = await basic(CORPUS.errors, 'SafeDelete');
       eq(r.out, ['skipped:  9 ', 'done'], 'On Error Resume Next + Err');
-      r = await vba(CORPUS.handler, 'WithHandler');
+      r = await basic(CORPUS.handler, 'WithHandler');
       eq(r.out, ['error 11: Division by zero', 'resumed'], 'GoTo handler + Resume Next');
-      r = await vba(CORPUS.data, 'DataTypes');
+      r = await basic(CORPUS.data, 'DataTypes');
       eq(r.out, ['alpha,beta,gamma 5  2  3 True25%'], 'data types');
-      r = await vba(CORPUS.procs, 'Main');
+      r = await basic(CORPUS.procs, 'Main');
       eq(r.out, [' 13  6.5  55 '], 'ByRef, Optional, ParamArray, recursion');
       const d2 = deck(); d2.slides.push(...deck().slides, ...deck().slides);
-      r = await vba(CORPUS.hide, 'HideExtra', { doc: d2 });
+      r = await basic(CORPUS.hide, 'HideExtra', { doc: d2 });
       eq(r.doc.slides.map((s) => s.hidden), [false, false, true], 'Hidden + Exit For');
       const d3 = deck(); d3.slides[0].elements[0].text.paragraphs[0].runs[0].text = 'Macro and Macro';
-      r = await vba(CORPUS.replaceText, 'ReplaceEverywhere', { doc: d3 });
+      r = await basic(CORPUS.replaceText, 'ReplaceEverywhere', { doc: d3 });
       eq(plainText(r.doc.slides[0].elements[0].text), 'Automation and Automation', 'Replace loop until Nothing');
-      r = await vba('Sub A()\n  Dim r\n  r = MsgBox("Continue?", vbYesNo + vbQuestion)\n  If r = vbYes Then Debug.Print "yes" Else Debug.Print "no"\nEnd Sub', 'A', { answers: [7] });
+      r = await basic('Sub A()\n  Dim r\n  r = MsgBox("Continue?", vbYesNo + vbQuestion)\n  If r = vbYes Then Debug.Print "yes" Else Debug.Print "no"\nEnd Sub', 'A', { answers: [7] });
       eq(r.out, ['no'], 'vbYesNo answer');
     },
   },
   {
-    name: '[F:MAC-005] VBA built-ins: Format, InStr/InStrRev, Mid, CInt banker rounding, dates, Like, Hex',
+    name: '[F:MAC-005] BASIC built-ins: Format, InStr/InStrRev, Mid, CInt banker rounding, dates, Like, Hex',
     run: async () => {
-      const r = await vba(`Sub Main()
+      const r = await basic(`Sub Main()
     Debug.Print Format(1234.567, "#,##0.00"); "|"; Format(5, "000"); "|"; Format(0.5, "Percent"); "|"; Format(DateSerial(2024, 3, 5), "yyyy-mm-dd ddd")
     Debug.Print InStr("hello", "l"); InStr(4, "hello", "l"); InStrRev("hello", "l"); Mid("abcdef", 2, 3); Right("abc", 2); Len(Space(3))
     Debug.Print CInt(2.5); CInt(3.5); CLng("12"); CDbl("1.5") * 2; Int(-1.5); Fix(-1.5); 7 \\ 2; -7 Mod 3; Hex(255); Oct(8)
@@ -320,14 +320,14 @@ End Sub`);
     },
   },
   {
-    name: '[F:MAC-005] VBA run-time errors name the module and line; Option Explicit; unsupported objects',
+    name: '[F:MAC-005] BASIC run-time errors name the module and line; Option Explicit; unsupported objects',
     run: async () => {
-      await expectError(() => vba('Sub Main()\n  Dim x\n  x = ActivePresentation.Slides(9).Name\nEnd Sub'), /Run-time error '9'/, 3);
-      await expectError(() => vba('Option Explicit\nSub Main()\n  y = 1\nEnd Sub'), /Variable not defined: y/, 3);
-      await expectError(() => vba('Sub Main()\n  Dim fso\n  Set fso = CreateObject("Scripting.FileSystemObject")\nEnd Sub'), /sandbox/, 3);
-      await expectError(() => vba('Sub Main()\n  Call Nope\nEnd Sub'), /Sub or Function not defined/, 2);
-      await expectError(() => vba('Sub Main()\n  Dim a(1 To 2)\n  a(3) = 1\nEnd Sub'), /Subscript out of range/, 3);
-      await expectError(() => vba('Sub Main()\n  Dim s As Shape\n  s.Left = 1\nEnd Sub'), /Object variable/, 3);
+      await expectError(() => basic('Sub Main()\n  Dim x\n  x = ActivePresentation.Slides(9).Name\nEnd Sub'), /Run-time error '9'/, 3);
+      await expectError(() => basic('Option Explicit\nSub Main()\n  y = 1\nEnd Sub'), /Variable not defined: y/, 3);
+      await expectError(() => basic('Sub Main()\n  Dim fso\n  Set fso = CreateObject("Scripting.FileSystemObject")\nEnd Sub'), /sandbox/, 3);
+      await expectError(() => basic('Sub Main()\n  Call Nope\nEnd Sub'), /Sub or Function not defined/, 2);
+      await expectError(() => basic('Sub Main()\n  Dim a(1 To 2)\n  a(3) = 1\nEnd Sub'), /Subscript out of range/, 3);
+      await expectError(() => basic('Sub Main()\n  Dim s As Shape\n  s.Left = 1\nEnd Sub'), /Object variable/, 3);
     },
   },
   {
@@ -438,13 +438,13 @@ function helper(x) { return x * 21; }`;
     },
   },
   {
-    name: '[F:MAC-009] debugger: breakpoints and stepping in VBA and JavaScript; Immediate window; locals',
+    name: '[F:MAC-009] debugger: breakpoints and stepping in BASIC and JavaScript; Immediate window; locals',
     run: async () => {
       const doc = deck();
       const seen = [];
       const dbg = { breakpoints: new Set(['M:3']), mode: 'run', pause: async (i) => { seen.push([i.line, (i.locals || []).map((l) => `${l.name}=${l.value}`).join(',')]); return seen.length < 3 ? 'step' : 'continue'; } };
       await runMacro({ doc, modules: [{ name: 'M', lang: 'basic', source: 'Sub A()\n  Dim i As Integer\n  i = 5\n  i = i + 1\n  Debug.Print i\nEnd Sub' }], entry: 'A', host: { print: () => {} }, debug: dbg });
-      eq(seen, [[3, 'i=0'], [4, 'i=5'], [5, 'i=6']], 'VBA breakpoint then steps with locals');
+      eq(seen, [[3, 'i=0'], [4, 'i=5'], [5, 'i=6']], 'BASIC breakpoint then steps with locals');
       const js = [];
       await runMacro({ doc, modules: [{ name: 'J', lang: 'js', source: 'async function A() {\n  let a = 1;\n  a++;\n  Debug.Print(a);\n}' }], entry: 'A', host: { print: () => {} }, debug: { breakpoints: new Set(), mode: 'step', pause: async (i) => { js.push(i.line); return 'step'; } } });
       eq(js, [2, 3, 4], 'JavaScript stepping');
@@ -460,7 +460,7 @@ function helper(x) { return x * 21; }`;
     },
   },
   {
-    name: '[F:MAC-010] Record Macro: edits become VBA / JavaScript code that replays the same changes',
+    name: '[F:MAC-010] Record Macro: edits become BASIC / JavaScript code that replays the same changes',
     run: async () => {
       const before = deck();
       const after = JSON.parse(JSON.stringify(before));
@@ -469,7 +469,7 @@ function helper(x) { return x * 21; }`;
       after.slides[0].hidden = true;
       const basicLines = diffDocs(before, after, 'basic');
       assert(basicLines.some((l) => /AddShape\(msoShapeOval, 75, 75, 150, 90\)/.test(l)), basicLines.join('\n'));
-      const replay = await vba(`Sub Main()\n${basicLines.join('\n')}\nEnd Sub`, 'Main', { doc: JSON.parse(JSON.stringify(before)) });
+      const replay = await basic(`Sub Main()\n${basicLines.join('\n')}\nEnd Sub`, 'Main', { doc: JSON.parse(JSON.stringify(before)) });
       const s = replay.doc.slides[0];
       eq(plainText(s.elements[0].text), 'Recorded title', 'title replayed');
       eq(s.elements.find((e) => e.name === 'Sun')?.fill.color, '#ff8800', 'shape replayed');
@@ -510,7 +510,7 @@ function helper(x) { return x * 21; }`;
     },
   },
   {
-    name: '[F:MAC-012] .pptm round trip through the wasm core keeps VBA (from vbaProject.bin) and JavaScript (stash) macros',
+    name: '[F:MAC-012] .pptm round trip through the wasm core keeps BASIC (from vbaProject.bin) and JavaScript (stash) macros',
     run: async () => {
       const core = await loadCore(fs.readFileSync(path.join(root, 'src/wasm/myspeech_core.wasm')));
       const doc = deck();
@@ -524,15 +524,15 @@ function helper(x) { return x * 21; }`;
       assert(b.media.some((m) => m.id === 'vbaProject' && m.mime === 'application/vnd.ms-office.vbaProject'), 'the bin is a media part');
       const plain = core.exportAs(encodeBundle({ json: JSON.stringify(macrosForFormat(back, 'pptx')), media: b.media }), { format: 'pptx' });
       assert(!JSON.parse(decodeBundle(core.open(plain, {})).json).macros, 'pptx has no macros');
-      // a project saved by PowerPoint itself (core/tests/fixtures/vba, made over COM): MS-OVBA decompression
-      const fx = path.join(root, 'core/tests/fixtures/vba/sample-macros.pptm');
+      // a project saved by another presentation program (core/tests/fixtures/macros): standard project decompression
+      const fx = path.join(root, 'core/tests/fixtures/macros/sample-macros.pptm');
       if (fs.existsSync(fx)) {
         const pp = normalizeDoc(JSON.parse(decodeBundle(core.open(new Uint8Array(fs.readFileSync(fx)), {})).json));
         const all = pp.macros.modules.map((m) => m.source).join('\n');
         assert(/Sub MakeTitle\(\)/.test(all) && /Function Hello\(\)/.test(all), all);
         assert(pp.macros.modules.every((m) => m.attrs?.some((a) => /VB_Name/.test(a))), 'Attribute lines split off');
         const r = await runMacro({ doc: pp, modules: pp.macros.modules, entry: 'Tools.Hello', host: {} });
-        eq(r.value, 'generated by MySpeechMaster', 'the PowerPoint-saved module runs in the VBA interpreter');
+        eq(r.value, 'generated by MySpeechMaster', 'the module saved by another program runs in the BASIC interpreter');
       }
     },
   },
@@ -758,7 +758,7 @@ tests.push({
 
 // ── the in-page fallback stops every loop form at the time limit ──
 tests.push({
-  name: '[F:MAC-008] in-page fallback: the time limit stops every VBA loop form (empty bodies, GoTo, On Error Resume Next)',
+  name: '[F:MAC-008] in-page fallback: the time limit stops every BASIC loop form (empty bodies, GoTo, On Error Resume Next)',
   run: async () => {
     const { deadlineTick } = await import('../../src/js/macros/macroRuntime.js');
     const forms = {

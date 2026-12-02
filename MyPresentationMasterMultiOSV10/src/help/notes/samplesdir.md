@@ -18,10 +18,10 @@ inside the program; the web version reads it from `/samples`.
 ## 예제 다시 만들기 / Rebuilding the samples
 
 **한국어** — `npm run samples` 가 `src/js/content/samples.js` 의 생성기로 모든 예제를 두 언어로 만들어 저장(Save 와 같은 wasm 코어
-묶기)하고 미리보기 그림을 헤드리스 Edge 로 찍어 `samples/` 를 다시 씁니다(`npm run samples -- smp-a smp-b` 는 그 예제만).
+묶기)하고 미리보기 그림을 헤드리스 브라우저로 찍어 `samples/` 를 다시 씁니다(`npm run samples -- smp-a smp-b` 는 그 예제만).
 생성기를 고친 뒤에는 이 명령을 실행해야 하며, 단위 테스트가 파일이 생성기와 어긋나면 알려 줍니다.
 
 **English** — `npm run samples` builds every sample in both languages with the generators in `src/js/content/samples.js`,
-packs them as Save does (the wasm core) and takes the thumbnails in headless Edge, rewriting `samples/`
+packs them as Save does (the wasm core) and takes the thumbnails in a headless browser, rewriting `samples/`
 (`npm run samples -- smp-a smp-b` for just those). Run it after changing a generator; the unit tests say when the files no
 longer match the generators.

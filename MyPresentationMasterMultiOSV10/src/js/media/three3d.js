@@ -1,4 +1,4 @@
-// 3D models (PowerPoint 3D Models / Keynote 3D objects): loading (.glb .gltf .obj .stl .fbx)
+// 3D models: loading (.glb .gltf .obj .stl .fbx)
 // with the vendored three.js, and drawing a view into any 2D canvas. One shared WebGL
 // renderer draws every view (editor, show, thumbnails' snapshots), so many models on many
 // slides never run out of WebGL contexts.

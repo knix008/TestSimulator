@@ -8,7 +8,7 @@
 ;  2. A previous MySpeechMaster is removed completely: its uninstaller runs silently, then its
 ;     folder is deleted (only one installation at a time).
 ; After install: MySpeechMaster is offered in Explorer's "Open with" list for .pptx files, without
-; taking the default away from PowerPoint (Tauri's own file association would).
+; taking the default away from the user's current program (Tauri's own file association would).
 ; Uninstall: the "Open with" entry is removed. The template's "delete app data" box removes the
 ; two folders above.
 ;
@@ -59,7 +59,7 @@
 
 !macro NSIS_HOOK_POSTINSTALL
   ; .pptx: "Open with > MySpeechMaster" (OpenWithProgids), the default program stays as it is.
-  WriteRegStr SHCTX "Software\Classes\${MSP_PPTX_PROGID}" "" "PowerPoint Presentation (MySpeechMaster)"
+  WriteRegStr SHCTX "Software\Classes\${MSP_PPTX_PROGID}" "" "PPTX Presentation (MySpeechMaster)"
   WriteRegStr SHCTX "Software\Classes\${MSP_PPTX_PROGID}\DefaultIcon" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0"
   WriteRegStr SHCTX "Software\Classes\${MSP_PPTX_PROGID}\shell\open" "" "Open with ${PRODUCTNAME}"
   WriteRegStr SHCTX "Software\Classes\${MSP_PPTX_PROGID}\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""

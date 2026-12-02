@@ -1,5 +1,5 @@
 // Unit tests of the package "limits": vector XPS helpers (path data, colours, font obfuscation and
-// coverage), the New Window operation diffs, SmartArt assistant placement, the embedded-presentation
+// coverage), the New Window operation diffs, diagram graphic assistant placement, the embedded-presentation
 // model, and (MSM_NET=1 only) online-video posters from the real providers.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -108,7 +108,7 @@ export const tests = [
     const m4 = applyDiff(main2, { ...d3, removed: [] });
     assert.ok(m4.slides.some((s) => s.id === 'sMain'));
   } },
-  { name: '[F:LIM-003] SmartArt hierarchy: an assistant sits one row below its parent beside its line, the other children one row lower; connectors join them', run() {
+  { name: '[F:LIM-003] Diagram graphic hierarchy: an assistant sits one row below its parent beside its line, the other children one row lower; connectors join them', run() {
     const g = smartDoc();
     const box = (t) => g.children.find((c) => c.text?.paragraphs?.[0]?.runs?.[0]?.text === t);
     const root = box('Root'), helper = box('Helper'), a = box('A'), b = box('B');
@@ -117,7 +117,7 @@ export const tests = [
     assert.equal(a.y, b.y);
     const line = root.x + root.w / 2;
     assert.ok(helper.x + helper.w < line + 1 || helper.x > line - 1, 'beside the parent line (not under it)');
-    assert.ok(helper.x + helper.w / 2 < line, 'left of the line (PowerPoint puts the first assistant left)');
+    assert.ok(helper.x + helper.w / 2 < line, 'left of the line (the first assistant goes left, as the OOXML layout puts it)');
     assert.ok(!helper.line?.dash || helper.line.dash === 'solid', 'drawn as a normal box, not a dashed child');
     const lines = g.children.filter((c) => c.type === 'line');
     assert.ok(lines.some((l) => Math.abs(l.x - line) < 1 && l.w < 1 && l.y <= root.y + root.h + 1), 'vertical line down from the parent');
@@ -143,12 +143,12 @@ export const tests = [
     if (process.env.MSM_NET !== '1') return;   // network test: opt in
     const yt = parseVideoInput('https://www.youtube.com/watch?v=jNQXAC9IVRw');
     const meta = await (await fetch(oembedUrl(yt))).json();
-    assert.ok(meta.title && meta.thumbnail_url, 'YouTube oEmbed title + thumbnail');
+    assert.ok(meta.title && meta.thumbnail_url, 'video-sharing site oEmbed title + thumbnail');
     const img = await fetch(thumbnailUrls(yt)[1]);
-    assert.ok(img.ok && /^image\//.test(img.headers.get('content-type') || ''), 'YouTube thumbnail image');
+    assert.ok(img.ok && /^image\//.test(img.headers.get('content-type') || ''), 'video-sharing site thumbnail image');
     assert.ok((await img.arrayBuffer()).byteLength > 1200);
     const vm = parseVideoInput('https://vimeo.com/76979871');
     const vmeta = await (await fetch(oembedUrl(vm))).json();
-    assert.ok(vmeta.thumbnail_url, 'Vimeo oEmbed thumbnail');
+    assert.ok(vmeta.thumbnail_url, 'second video-sharing site oEmbed thumbnail');
   } },
 ];

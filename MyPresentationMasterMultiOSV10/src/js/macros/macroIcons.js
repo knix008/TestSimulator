@@ -23,7 +23,7 @@ export const MAC_ICONS = {
   macroBreakpoint: S(`<rect x="3" y="4" width="18" height="16" rx="2" fill="#f8fafc" stroke="${D}" stroke-width="1.2"/><circle cx="8" cy="12" r="3.2" fill="${R}"/><path d="M13 9h5M13 12h5M13 15h3" ${st(D, 1.4)}/>`),
   macroClearBp: S(`<circle cx="9" cy="12" r="5" fill="${R}"/><path d="m14.5 6.5 6 6m0-6-6 6" ${st(D, 1.8)}/>`),
   macroCompile: S(`${page('#ecfdf5')}<path d="m9 14.5 2.5 2.5 4.5-5" ${st(G, 2)}/>`),
-  macroModuleBasic: S(`${page()}${badge('VBA', B)}`),
+  macroModuleBasic: S(`${page()}${badge('BAS', B)}`),
   macroModuleJs: S(`${page()}${badge('JS', Y)}`),
   macroClass: S(`${page()}${badge('CLS', P)}`),
   macroRename: S(`<rect x="2.5" y="7" width="15" height="10" rx="2" fill="#e0f2fe" stroke="${C}" stroke-width="1.3"/><path d="M6 12h6" ${st(C, 1.6)}/><path d="M19 4v16M17 4h4M17 20h4" ${st(O, 1.6)}/>`),

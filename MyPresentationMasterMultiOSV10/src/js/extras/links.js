@@ -1,4 +1,4 @@
-// Package extras — Insert Hyperlink (PowerPoint's dialog): Link to Existing File or Web Page (with
+// Package extras — Insert Hyperlink dialog: Link to Existing File or Web Page (with
 // ScreenTip), Place in This Document (first / last / next / previous slide, slide titles, custom
 // shows with "show and return"), Create New Document (a new presentation, edited now in a new tab
 // or later) and E-mail Address (mailto with subject). Works on selected text while editing (run

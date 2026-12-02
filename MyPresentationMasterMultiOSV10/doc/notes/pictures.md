@@ -2,9 +2,9 @@
 
 ## 그림 서식 창 / Format Picture window
 
-**한국어** — 그림을 선택하면 오른쪽 서식 패널에 **그림** 도구(수정, 색, 꾸밈 효과, 투명도, 배경 제거, 빠른 알파, 투명한 색 설정, 그림 스타일, 테두리, 효과, 자르기, 마스크 편집, 그림 압축, 그림 바꾸기, 원래대로, 그림으로 저장)와 **그림 조정** 슬라이더(선명도, 밝기, 대비, 채도, 온도, 투명도, 다시 칠하기, 꾸밈 효과·강도)가 나타납니다. 같은 기능은 **서식 › 그림** 메뉴와 그림의 오른쪽 클릭 메뉴에도 있습니다. 도구 단추는 **그림 서식** 창을 엽니다. 창의 갤러리는 선택한 그림으로 직접 그린 미리 보기이며, 칸을 누르면 바로 적용됩니다(실행 취소 가능). 오른쪽에는 큰 미리 보기와 세부 슬라이더가 있습니다. 모든 조정은 원본 그림을 바꾸지 않으며 **그림 원래대로**로 되돌릴 수 있습니다.
+**한국어** — 그림을 선택하면 오른쪽 서식 패널에 **그림** 도구(수정, 색, 꾸밈 효과, 투명도, 배경 제거, 색 지우개, 투명한 색 설정, 그림 스타일, 테두리, 효과, 자르기, 마스크 편집, 그림 압축, 그림 바꾸기, 원래대로, 그림으로 저장)와 **그림 조정** 슬라이더(선명도, 밝기, 대비, 채도, 온도, 투명도, 다시 칠하기, 꾸밈 효과·강도)가 나타납니다. 같은 기능은 **서식 › 그림** 메뉴와 그림의 오른쪽 클릭 메뉴에도 있습니다. 도구 단추는 **그림 서식** 창을 엽니다. 창의 갤러리는 선택한 그림으로 직접 그린 미리 보기이며, 칸을 누르면 바로 적용됩니다(실행 취소 가능). 오른쪽에는 큰 미리 보기와 세부 슬라이더가 있습니다. 모든 조정은 원본 그림을 바꾸지 않으며 **그림 원래대로**로 되돌릴 수 있습니다.
 
-**English** — Select a picture: the Format pane shows the **Picture** tools (Corrections, Color, Artistic Effects, Transparency, Remove Background, Quick Alpha, Set Transparent Color, Picture Styles, Border, Effects, Crop, Edit Mask, Compress Pictures, Change Picture, Reset, Save as Picture) and the **Adjust Picture** sliders (sharpness, brightness, contrast, saturation, temperature, transparency, recolor, artistic effect and intensity). The same commands are in **Format › Picture** and the picture's right-click menu. The tool buttons open the **Format Picture** window; its galleries are rendered from your picture and apply with one click (undoable). The right side has a large preview and the fine sliders. Nothing changes the original picture: **Reset Picture** brings it back.
+**English** — Select a picture: the Format pane shows the **Picture** tools (Corrections, Color, Artistic Effects, Transparency, Remove Background, Color Eraser, Set Transparent Color, Picture Styles, Border, Effects, Crop, Edit Mask, Compress Pictures, Change Picture, Reset, Save as Picture) and the **Adjust Picture** sliders (sharpness, brightness, contrast, saturation, temperature, transparency, recolor, artistic effect and intensity). The same commands are in **Format › Picture** and the picture's right-click menu. The tool buttons open the **Format Picture** window; its galleries are rendered from your picture and apply with one click (undoable). The right side has a large preview and the fine sliders. Nothing changes the original picture: **Reset Picture** brings it back.
 
 ## 수정 / Corrections
 
@@ -24,11 +24,11 @@
 
 **English** — 22 effects (Marker, Pencil Grayscale, Pencil Sketch, Line Drawing, Chalk Sketch, Paint Strokes, Paint Brush, Glow Diffused, Blur, Light Screen, Watercolor Sponge, Film Grain, Mosaic Bubbles, Glass, Cement, Texturizer, Crisscross Etching, Pastels Smooth, Plastic Wrap, Cutout, Photocopy, Glow Edges) shown on your picture; **Intensity** sets the strength.
 
-## 투명도·배경 제거·빠른 알파 / Transparency, Remove Background, 빠른 알파
+## 투명도·배경 제거·색 지우개 / Transparency, Remove Background, Color Eraser
 
-**한국어** — **투명도** 탭에서 그림 전체의 투명도를 정합니다. **배경 제거**는 창을 열면 자동으로 전경을 찾고, 지워질 부분을 자홍색으로 보여 줍니다. **보관할 영역 표시**(초록 펜)·**제거할 영역 표시**(빨강 펜)로 그어 고치고, **사각형 다시 그리기**로 대상 범위를 정합니다. **변경 내용 유지**로 적용, **모든 변경 내용 취소**로 배경 제거를 없앱니다. **빠른 알파**는 슬라이드의 그림 위에서 지울 색을 누르고 끕니다. 멀리 끌수록 비슷한 색이 더 지워지며(미리 보기 자홍색), Alt를 누르고 끌면 그림 전체의 같은 색이 지워집니다. 위쪽 막대의 **원래대로**·**완료**를 쓰거나 Esc로 끝냅니다.
+**한국어** — **투명도** 탭에서 그림 전체의 투명도를 정합니다. **배경 제거**는 창을 열면 자동으로 전경을 찾고, 지워질 부분을 자홍색으로 보여 줍니다. **보관할 영역 표시**(초록 펜)·**제거할 영역 표시**(빨강 펜)로 그어 고치고, **사각형 다시 그리기**로 대상 범위를 정합니다. **변경 내용 유지**로 적용, **모든 변경 내용 취소**로 배경 제거를 없앱니다. **색 지우개**는 슬라이드의 그림 위에서 지울 색을 누르고 끕니다. 멀리 끌수록 비슷한 색이 더 지워지며(미리 보기 자홍색), Alt를 누르고 끌면 그림 전체의 같은 색이 지워집니다. 위쪽 막대의 **원래대로**·**완료**를 쓰거나 Esc로 끝냅니다.
 
-**English** — The **Transparency** tab sets the picture's transparency. **Remove Background** detects the foreground automatically and shows what goes in magenta; fix it with **Mark Areas to Keep** (green pen) and **Mark Areas to Remove** (red pen), **Redraw Rectangle** limits the subject. **Keep Changes** applies, **Discard All Changes** removes the background removal. **Quick Alpha**: on the slide, press on a color and drag — the farther you drag, the more similar color goes (magenta preview); Alt-drag removes that color everywhere. Use **Reset** / **Done** on the bar or Esc.
+**English** — The **Transparency** tab sets the picture's transparency. **Remove Background** detects the foreground automatically and shows what goes in magenta; fix it with **Mark Areas to Keep** (green pen) and **Mark Areas to Remove** (red pen), **Redraw Rectangle** limits the subject. **Keep Changes** applies, **Discard All Changes** removes the background removal. **Color Eraser**: on the slide, press on a color and drag — the farther you drag, the more similar color goes (magenta preview); Alt-drag removes that color everywhere. Use **Reset** / **Done** on the bar or Esc.
 
 ## 자르기 / Crop
 

@@ -1,4 +1,4 @@
-// Picture windows: Remove Background (PowerPoint), Compress Pictures, Save as Picture,
+// Picture windows: Remove Background, Compress Pictures, Save as Picture,
 // Photo Album (Insert › Photo Album) and Screenshot / Screen Clipping (Insert › Screenshot).
 import { store } from '../core/store.js';
 import { t, L } from '../core/i18n.js';

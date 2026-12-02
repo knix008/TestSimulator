@@ -1,7 +1,7 @@
 // Package exportdoc — the readable content of slides for document exports (DOM-free, testable in Node).
 //
 // deckContent(doc, slides, opts) walks every chosen slide in reading order (top to bottom, then left to
-// right) and returns a neutral structure the Markdown / HTML / Word writers share:
+// right) and returns a neutral structure the Markdown / HTML / DOCX writers share:
 //
 //   Deck  = { title, author, date, theme, size, slides: SlideC[] }
 //   SlideC = { id, number, title, hidden, section, blocks: Block[], notes: Para[], slidePic: Pic, text }

@@ -29,7 +29,7 @@ function remember(ch, font) { settings.set('recentSymbols', [{ ch, font: font ||
 /** Put a character where the user is typing (with a font when given). */
 export async function insertSymbol(ch, font = '') {
   remember(ch, font);
-  // a selected text object (no caret): the symbol goes at the end of its text, like PowerPoint's caret there
+  // a selected text object (no caret): the symbol goes at the end of its text, as if the caret were there
   if (!canvas.editing) {
     const sel = store.selected().find((e) => e.text);
     if (sel) {

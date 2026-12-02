@@ -3,7 +3,7 @@
 // tags). The cases run the real command (the same function the menu, toolbar and shortcut run)
 // and check its effect on the document, the settings or the DOM; mouse features use real CDP
 // mouse input. Downloads and file choosers are answered inside the page (no files on disk); a
-// fake Ollama server answers the AI cases; getDisplayMedia is a canvas stream (fake screen).
+// fake local AI server answers the AI cases; getDisplayMedia is a canvas stream (fake screen).
 // Bootstrap copied from web.suite.mjs.
 import http from 'node:http';
 import { launch, page, sleep } from './cdp.mjs';
@@ -228,7 +228,7 @@ export async function run(url, test) {
       ok(d.head.startsWith('PK') && d.size > 500, JSON.stringify(d));
       noErrors();
     });
-    await T('file', 'FILE-009', 'Import ▸ PowerPoint (.pptx) opens a .pptx through the file chooser in a new tab', async () => {
+    await T('file', 'FILE-009', 'Import ▸ PPTX (.pptx) opens a .pptx through the file chooser in a new tab', async () => {
       await E(`(async () => { const P = await import('/js/io/platform.js'); const D = await import('/js/io/document.js'); const c = await P.core(); window.__pptx = c.exportPptx(D.docToBundle(__msm.store.doc, __msm.store.media)); return 1; })()`);
       const n0 = await E('__msm.sessions.count');
       await E(`__cv.give([{ name: 'import-me.pptx', bytes: window.__pptx }]); __msm.run('importPptx'); 1`);
@@ -680,7 +680,7 @@ export async function run(url, test) {
       ok(await count() === n + 1 && await E('__msm.store.slide.elements.at(-1).type') === 'icon', 'icon inserted');
       noErrors();
     });
-    await T('insert', 'INS-016', 'Insert ▸ SmartArt: kind and items from the dialog become a group of shapes', async () => {
+    await T('insert', 'INS-016', 'Insert ▸ Diagram Graphic: kind and items from the dialog become a group of shapes', async () => {
       await cmd('diagram');
       await waitDlg('diagram');
       await setSelect('diagram', 'cycle');
@@ -742,7 +742,7 @@ export async function run(url, test) {
       ok(r.every(Boolean), JSON.stringify(r));
       noErrors();
     });
-    await T('insert', 'INS-022', 'Insert ▸ WordArt inserts styled title text', async () => {
+    await T('insert', 'INS-022', 'Insert ▸ Art Text inserts styled title text', async () => {
       const n = await count();
       await cmd('artText');
       ok(await count() === n + 1, 'inserted');
@@ -1466,7 +1466,7 @@ export async function run(url, test) {
         noErrors();
       });
     }
-    await T('formats', 'IO-005', 'Password-Protected PowerPoint opens Save As Other Format on .pptx with the password fields', async () => {
+    await T('formats', 'IO-005', 'Password-Protected PPTX opens Save As Other Format on .pptx with the password fields', async () => {
       await cmd('exportPptxProtected');
       await waitDlg('fmt-save');
       ok(await E('document.querySelectorAll("#fmt-save-overlay input[type=password]").length') >= 1, 'password fields');
@@ -1474,7 +1474,7 @@ export async function run(url, test) {
       await closeDlg('fmt-save');
       noErrors();
     });
-    await T('formats', 'IO-006', 'Open PowerPoint / OpenDocument File opens an .odp through the file chooser', async () => {
+    await T('formats', 'IO-006', 'Open PPTX / OpenDocument File opens an .odp through the file chooser', async () => {
       await E(`(async () => { const P = await import('/js/io/platform.js'); const D = await import('/js/io/document.js'); const c = await P.core(); window.__odp = c.exportAs ? c.exportAs(D.docToBundle(__msm.store.doc, __msm.store.media), 'odp') : null; return !!window.__odp; })()`);
       const n0 = await E('__msm.sessions.count');
       await E(`__cv.give([{ name: 'other.odp', bytes: window.__odp }]); __msm.run('importOther'); 1`);
@@ -1520,7 +1520,7 @@ export async function run(url, test) {
       ok(/a red box/.test(JSON.stringify((await byId(id)).alt || {})), JSON.stringify((await byId(id)).alt));
       noErrors();
     });
-    await T('proof', 'PRF-021', 'Slides from Word or Outline inserts slides from a Markdown outline', async () => {
+    await T('proof', 'PRF-021', 'Slides from DOCX Document or Outline inserts slides from a Markdown outline', async () => {
       const n = await E('__msm.store.doc.slides.length');
       await E(`__cv.give([{ name: 'o.md', type: 'text/markdown', bytes: new TextEncoder().encode('# Alpha\\n- one\\n# Beta\\n- two\\n') }]); 1`);
       await cmd('insertFromOutline');   // the file chooser first, then the import options

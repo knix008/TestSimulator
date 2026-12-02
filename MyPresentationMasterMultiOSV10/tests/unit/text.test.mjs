@@ -1,5 +1,5 @@
 // Unit tests for the 'text' package's DOM-free modules: LaTeX → MathML / OMML (render/math.js),
-// polygon booleans and path editing (render/pathBool.js), text effects / WordArt / tabs / change
+// polygon booleans and path editing (render/pathBool.js), text effects / Art Text / tabs / change
 // case (render/textfx.js).
 import { parseLatex, latexToMathML, latexToOmml, latexToText, attachOmml, mathAlnum } from '../../src/js/render/math.js';
 import { parsePath, serializePath, flattenCmds, booleanOp, fragment, ringArea, boundsOfRings, components, splitSubpaths, cmdsToNodes, nodesToCmds, splitSegment, setNodeType, arcToCubics, insideShape } from '../../src/js/render/pathBool.js';
@@ -151,7 +151,7 @@ export const tests = [
   } },
 
   // ── text effects ──
-  { name: 'WordArt warps: every kind maps the box to finite points; plain is the identity', run: () => {
+  { name: 'Art Text warps: every kind maps the box to finite points; plain is the identity', run: () => {
     assert(WARPS.length >= 30, `warps ${WARPS.length}`);
     for (const k of WARPS) for (const u of [0, 0.25, 0.5, 1]) for (const v of [0, 0.5, 1]) {
       const [x, y] = warpPoint(k, u, v, 300, 120, 0.5, { line: 0, lines: 3 });
@@ -200,7 +200,7 @@ export const tests = [
     assert(changeCaseText('Hello', 'toggle') === 'hELLO', 'toggle');
     assert(changeCaseText('straße', 'upper').length === 6, 'length kept');
   } },
-  { name: 'presets: 42 shape styles, 20 WordArt styles, 23 shadows, 9 reflections, 12 bevels, 3-D rotations', run: () => {
+  { name: 'presets: 42 shape styles, 20 Art Text styles, 23 shadows, 9 reflections, 12 bevels, 3-D rotations', run: () => {
     assert(SHAPE_STYLES.length === 42 && ART_TEXT_STYLES.length === 20, 'styles');
     assert(SHADOW_PRESETS.outer.length + SHADOW_PRESETS.inner.length + SHADOW_PRESETS.perspective.length === 23, 'shadows');
     assert(REFLECTION_PRESETS.length === 9 && Object.keys(BEVELS).length === 12 && ROT3D_PRESETS.length >= 25, 'galleries');
@@ -209,7 +209,7 @@ export const tests = [
     assert(e.fill.type === 'gradient' && e.shadow && e.format3d.bevel, 'intense');
     const tb = { paragraphs: [{ runs: [{ text: 'x', color: '#000' }] }] };
     applyArtText(tb, ART_TEXT_STYLES[6]);
-    assert(tb.paragraphs[0].runs[0].fill.type === 'gradient' && tb.reflection, 'WordArt 7');
+    assert(tb.paragraphs[0].runs[0].fill.type === 'gradient' && tb.reflection, 'Art Text 7');
   } },
   { name: 'element effects → CSS / SVG filters (shadow kinds, glow, soft edge, bevel, depth, 3-D rotation, reflection)', run: () => {
     assert(elementFx({}, theme) === null, 'none');

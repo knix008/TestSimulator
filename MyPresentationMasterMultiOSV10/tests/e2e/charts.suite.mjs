@@ -336,7 +336,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('template', 'Office chart template files (.crtx): export a chart, read it back and apply it to another chart', async () => {
+    await test('template', 'chart template files (.crtx): export a chart, read it back and apply it to another chart', async () => {
       await freshChart('bar.stacked');
       const r = await E(`(async () => {
         const m = await import('/js/charts/chartUi.js');

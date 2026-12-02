@@ -1,4 +1,4 @@
-// The Draw bar (package draw): PowerPoint's Draw tab under the toolbar — Select, Lasso Select,
+// The Draw bar (package draw): a Draw tab under the toolbar — Select, Lasso Select,
 // Eraser (stroke / point / segment), the pen gallery (pens, pencil, highlighters; a second click
 // on the active pen opens its thickness / colour / effect menu), Add Pen, Draw with Touch, Ruler,
 // Ink to Shape, Ink to Text, Ink to Math, Ink Replay, Replay animation and the drawing options.
@@ -178,7 +178,7 @@ export function buildDrawBar() {
     b.classList.toggle('active', draw.tool === 'pen' && draw.penId === p.id);
     b.addEventListener('mousedown', (e) => {
       e.preventDefault();
-      // a second press on the active pen opens its menu (as in PowerPoint)
+      // a second press on the active pen opens its menu
       if (draw.tool === 'pen' && draw.penId === p.id) { e.stopPropagation(); dropdown(b, () => penMenu(p)); }
     });
     b.addEventListener('click', () => { if (!(draw.tool === 'pen' && draw.penId === p.id) || !b.classList.contains('active')) selectPen(p.id); });

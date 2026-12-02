@@ -1,5 +1,5 @@
 // package tables: Table Styles gallery, Split Cells, Cell Margins, Number Format, Conditional
-// Highlighting and the Excel worksheet editor (dialogs open as OS windows via openDialog).
+// Highlighting and the spreadsheet (XLSX) worksheet editor (dialogs open as OS windows via openDialog).
 import { store } from '../core/store.js';
 import { t, getLang } from '../core/i18n.js';
 import { escapeHtml } from '../core/util.js';
@@ -75,7 +75,7 @@ export function marginsDialog() {
     buttons: [{ label: t('btn.cancel'), icon: 'close', value: null }, { label: t('btn.ok'), primary: true, icon: 'tblMargins', action: () => O.setMargins(ins) }] });
 }
 
-// ── Number Format (Keynote: Format › Cell) ──
+// ── Number Format (Format › Cell) ──
 export function numFmtControls(fmt, onChange) {
   const f = { kind: 'auto', decimals: 2, sep: true, symbol: '$', date: 'iso', ...(fmt || {}) };
   const kinds = NUMBER_FORMATS.map((k) => ({ value: k, label: t(`tbl.nf.${k}`) }));
@@ -96,7 +96,7 @@ export function numFmtDialog() {
     buttons: [{ label: t('btn.cancel'), icon: 'close', value: null }, { label: t('btn.ok'), primary: true, icon: 'tblNumFmt', action: () => O.setNumFmt(cur) }] });
 }
 
-// ── Conditional Highlighting (Keynote) ──
+// ── Conditional Highlighting ──
 export function rulesDialog() {
   const el = O.curTable();
   if (!el) return;
@@ -132,7 +132,7 @@ export function rulesDialog() {
     buttons: [{ label: t('btn.cancel'), icon: 'close', value: null }, { label: t('btn.apply'), primary: true, icon: 'tblRules', action: () => { O.setRules(rules.filter((r) => r.op).map((r) => ({ ...r, range: r.range && parseRef(r.range.split(':')[0]) ? r.range : '' }))); } }] });
 }
 
-// ── Excel worksheet editor ──
+// ── spreadsheet (XLSX) worksheet editor ──
 export function worksheetDialog(elIn) {
   const el = elIn || store.selected().find((x) => x.type === 'worksheet');
   if (!el) return;

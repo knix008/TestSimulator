@@ -1,7 +1,7 @@
 // package tables: mouse and keyboard on tables in the editing canvas —
 //   cell selection (drag across cells, Shift+click, Shift+arrows), live resizing of column / row
 //   borders, Draw Table / Draw Borders and Eraser tools, typing into cells, formulas while editing,
-//   copy / paste of cell ranges (TSV + HTML: Excel, Word, web pages).
+//   copy / paste of cell ranges (TSV + HTML: spreadsheets, word processors, web pages).
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';
 import { findElement, makeElement } from '../core/model.js';
@@ -367,7 +367,7 @@ function onKey(e) {
     return;
   }
   if (mod && !e.shiftKey && !e.altKey && (e.key === 'v' || e.key === 'V')) {
-    // let the browser raise the paste event (system clipboard: Excel, web pages …)
+    // let the browser raise the paste event (system clipboard: spreadsheets, web pages …)
     e.stopImmediatePropagation();
     pasteArmed = Date.now();
     return;
@@ -480,7 +480,7 @@ function onEditEnd() {
   if (typed || O.needsRecalc(el)) O.silentFix(() => { O.recalc(el); });
 }
 
-// ── rows grow with their text (as PowerPoint): row heights follow the rendered table ──
+// ── rows grow with their text: row heights follow the rendered table ──
 function fitTables() {
   if (!canvas.slideEl || !store.slide || canvas.editing) return;
   const fixes = [];

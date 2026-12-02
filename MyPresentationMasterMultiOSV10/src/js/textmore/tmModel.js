@@ -1,6 +1,6 @@
 // Package textmore — document-level model helpers (DOM-free, unit-tested):
 //   sections: sectionRange, removeSectionAndSlides, removeAllSections, moveSection, moveSectionBefore, SECTION_COLORS
-//   named text styles (Keynote paragraph / character / list styles): doc.namedStyles
+//   named text styles (paragraph / character / list styles): doc.namedStyles
 // Architecture.md › Extension: textmore.
 import { uid, deepClone } from '../core/util.js';
 import { normalizeNotes } from './notesModel.js';
@@ -80,7 +80,7 @@ export function moveSectionBefore(doc, secId, beforeId, defaultName = 'Default S
   return true;
 }
 
-// ───────────── named text styles (Keynote) ─────────────
+// ───────────── named text styles ─────────────
 
 const PARA_KEYS = ['align', 'lineHeight', 'lineExact', 'spaceBefore', 'spaceAfter', 'marL', 'indent'];
 const RUN_KEYS = ['font', 'size', 'b', 'i', 'u', 's', 'color', 'highlight', 'caps', 'smallCaps', 'spacing', 'baseline'];
@@ -190,7 +190,7 @@ export function deleteStyle(doc, kind, id) {
     }
   });
 }
-/** Does a paragraph differ from its style (Keynote shows the style name with an asterisk)? */
+/** Does a paragraph differ from its style (the style name is shown with an asterisk)? */
 export function styleOverridden(p, st) {
   if (!st) return false;
   for (const [k, v] of Object.entries(st.para || {})) if (JSON.stringify(p[k] ?? null) !== JSON.stringify(v)) return true;

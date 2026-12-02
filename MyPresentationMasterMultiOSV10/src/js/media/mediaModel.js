@@ -12,7 +12,7 @@ export const SOUNDTRACK_MODES = ['off', 'once', 'loop'];
 /** Video / camera frame shapes offered in the inspector (OOXML preset names, null = rectangle). */
 export const MEDIA_SHAPES = [null, 'roundRect', 'ellipse', 'triangle', 'diamond', 'hexagon', 'octagon', 'star5', 'heart', 'cloud', 'snip2SameRect', 'round2SameRect'];
 
-/** PowerPoint "3D Model Views" gallery: rotations in degrees (applied Y, then X, then Z). */
+/** "3D Model Views" gallery: rotations in degrees (applied Y, then X, then Z). */
 export const VIEW_PRESETS = [
   { id: 'front', ko: '정면', en: 'Front', rot: { x: 0, y: 0, z: 0 } },
   { id: 'back', ko: '뒷면', en: 'Back', rot: { x: 0, y: 180, z: 0 } },
@@ -110,7 +110,7 @@ export function normalizeRecording(r) {
     duration: Math.max(0, num(r.duration, 0)),
     steps: Array.isArray(r.steps) ? r.steps.filter((x) => Number.isFinite(x)).sort((a, b) => a - b) : [],
     ink: Array.isArray(r.ink) ? r.ink : [],
-    cameo: { x: 0.76, y: 0.72, w: 0.2, shape: 'ellipse', ...(r.cameo || {}) },
+    camera: { x: 0.76, y: 0.72, w: 0.2, shape: 'ellipse', ...(r.camera || {}) },
   };
 }
 
@@ -172,7 +172,7 @@ export function crossedBookmarks(e, t0, t1) {
   return (e.bookmarks || []).filter((b) => b.time > t0 && b.time <= t1);
 }
 
-/** "In click sequence" media get a 'media' / 'play' animation (PowerPoint keeps them in the
+/** "In click sequence" media get a 'media' / 'play' animation (PPTX keeps them in the
  *  animation list the same way); others lose it. Run inside a store change. */
 export function syncMediaSequence(slide, newId = () => `a${Math.random().toString(36).slice(2, 10)}`) {
   const want = new Map();
@@ -187,7 +187,7 @@ export function syncMediaSequence(slide, newId = () => `a${Math.random().toStrin
   return slide.animations;
 }
 
-/** "Play in Background" (PowerPoint audio preset). */
+/** "Play in Background" (audio preset). */
 export function applyBackgroundPreset(e) {
   e.startMode = 'auto'; e.autoplay = true; e.acrossSlides = true; e.loop = true; e.hideIcon = true; e.rewind = false;
   return e;

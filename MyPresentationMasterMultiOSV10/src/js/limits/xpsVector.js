@@ -419,7 +419,7 @@ export async function slidePage(svgText, ctx) {
 }
 
 // ── the document writer ──
-/** PNG bytes of an SVG document drawn at w × h (Chromium draws foreignObject from data: URLs). */
+/** PNG bytes of an SVG document drawn at w × h (the browser engine draws foreignObject from data: URLs). */
 export async function rasterSvg(svg, w, h) {
   const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   const img = new Image();

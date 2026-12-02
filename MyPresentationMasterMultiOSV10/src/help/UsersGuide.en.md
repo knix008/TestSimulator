@@ -1,7 +1,7 @@
 # MySpeechMaster User's Guide
 
 **MySpeechMaster V1.0.0** creates and presents slides, posters, cards and letters.
-It combines the PowerPoint and Keynote feature sets, opens and saves PowerPoint (`.pptx` `.ppsx` `.potx` `.ppt`) and OpenDocument (`.odp`) files, and adds an AI assistant, a database library (storing, sharing, co-authoring), spelling / translation / accessibility checks and an image library.
+It is a full presentation editor that opens and saves PPTX (`.pptx` `.ppsx` `.potx` `.ppt`) and OpenDocument (`.odp`) files, and adds an AI assistant, a database library (storing, sharing, co-authoring), spelling / translation / accessibility checks and an image library.
 The same screen runs as a desktop app on Windows, macOS and Linux, and in a web browser. Documents are saved as **`.spch`** files.
 
 New here? Start with the [Tutorial](Tutorial.en.md) (10–15 minutes).
@@ -18,21 +18,21 @@ New here? Start with the [Tutorial](Tutorial.en.md) (10–15 minutes).
 6. [Templates, samples, design themes](#6-templates-samples-design-themes)
 7. [Working with slides](#7-working-with-slides)
 8. [Text and paragraphs](#8-text-and-paragraphs)
-9. [Text effects, WordArt, equations](#9-text-effects-wordart-equations)
+9. [Text effects, Art Text, equations](#9-text-effects-art-text-equations)
 10. [Shapes, lines, pen](#10-shapes-lines-pen)
 11. [Pictures](#11-pictures)
 12. [Image library](#12-image-library)
 13. [Tables](#13-tables)
 14. [Charts](#14-charts)
-15. [SmartArt, icons and more](#15-smartart-icons-and-more)
+15. [Diagram Graphics, icons and more](#15-diagram-graphics-icons-and-more)
 16. [Media, 3D models, recording](#16-media-3d-models-recording)
 17. [Arrange, group, Selection Pane](#17-arrange-group-selection-pane)
 18. [Slide master and backgrounds](#18-slide-master-and-backgrounds)
 19. [Animations, transitions, Zoom, actions](#19-animations-transitions-zoom-actions)
-20. [Slide show, presenter view, Keynote Live](#20-slide-show-presenter-view-keynote-live)
+20. [Slide show, presenter view, Present Online](#20-slide-show-presenter-view-present-online)
 21. [Speaker notes and find](#21-speaker-notes-and-find)
 22. [Co-authoring, versions, comments, compare, protection](#22-co-authoring-versions-comments-compare-protection)
-23. [Review, language, speech, accessibility, Designer, Coach](#23-review-language-speech-accessibility-designer-coach)
+23. [Review, language, speech, accessibility, Design Suggestions, Coach](#23-review-language-speech-accessibility-design-suggestions-coach)
 24. [Printing](#24-printing)
 25. [Export](#25-export)
 26. [File formats](#26-file-formats)
@@ -90,7 +90,7 @@ The browser shows the same screen, with these differences:
 | Area | Description |
 |---|---|
 | **Menu bar** | The **Home** button and the **File · Edit · View · Insert · Draw · Design · Format · Arrange · Slide · Animation · Slide Show · Review · AI · Help** menus. The document title is in the middle, and while co-authoring the other people appear as coloured circles. The three buttons at the right end fold and unfold the **Navigator (left panel) · Bottom Panel · Task Pane (right panel)**. |
-| **Toolbar** | New, Open, Save, Print, Undo, Redo, **Format Painter**, **New Slide** (▾ layouts), **Layout**, Text Box, Shape, Picture, Table, Chart, SmartArt, Icon, Video, Line, Pen, **Draw Tab**, Bring to Front / Send to Back, Align, Group, the green **Slide Show** (▾ From Beginning, From Current Slide, Presenter View …), Presenter View and the AI menu. At the right: **Next Theme** (▾ app theme list, each theme previewed by its colour stripes), language (flag), Settings (the blue gear) and About. The toolbar is never clipped or wrapped. |
+| **Toolbar** | New, Open, Save, Print, Undo, Redo, **Format Painter**, **New Slide** (▾ layouts), **Layout**, Text Box, Shape, Picture, Table, Chart, Diagram Graphic, Icon, Video, Line, Pen, **Draw Tab**, Bring to Front / Send to Back, Align, Group, the green **Slide Show** (▾ From Beginning, From Current Slide, Presenter View …), Presenter View and the AI menu. At the right: **Next Theme** (▾ app theme list, each theme previewed by its colour stripes), language (flag), Settings (the blue gear) and About. The toolbar is never clipped or wrapped. |
 | **Document tabs** | One tab per open document. **+** opens a new tab, **< >** at the right end go to the previous / next tab ([chapter 4](#4-document-tabs)). |
 | **Navigator (left panel)** | The **Slides & Outline** section on top (**Slides · Outline · Selection** tabs) and the **Image Library** section below. Drag the divider between them to change their heights (double-click restores them); the fold button on a section's title collapses it. |
 | **Editing area** | The slide in the middle. The **rulers** (px) show a thin red line that follows the mouse; drag from a ruler to create a **guide**; **smart guides** show alignment while you move objects. |
@@ -118,8 +118,8 @@ Click **Home** in the menu bar (or the Home tab at the left of the tab strip) to
 ![Start screen](images/en/start-page.jpg)
 
 - **Program card**: name, version, description, a tip (**Next tip**), **User's Guide · Tutorial · New Presentation**.
-- **Get Started**: **Blank Presentation, Open… (.spch, .pptx), Import PowerPoint, Library (Database)…, Generate Presentation with AI…, New Poster, New Card, New Letter / Document, Templates, Sample Presentations, Settings…, Recover…**.
-- **Recent Files**: grouped under MySpeechMaster documents / PowerPoint files / other files. × removes an entry from the list, **Clear All** empties it (the files themselves stay). A file pinned with the pin button on its entry (or **File › Open Recent › Pin / Unpin**) stays on top under **Pinned** and survives Clear All.
+- **Get Started**: **Blank Presentation, Open… (.spch, .pptx), Import PPTX, Library (Database)…, Generate Presentation with AI…, New Poster, New Card, New Letter / Document, Templates, Sample Presentations, Settings…, Recover…**.
+- **Recent Files**: grouped under MySpeechMaster documents / PPTX files / other files. × removes an entry from the list, **Clear All** empties it (the files themselves stay). A file pinned with the pin button on its entry (or **File › Open Recent › Pin / Unpin**) stays on top under **Pinned** and survives Clear All.
 - **Templates**: five in each of 8 categories (Business, Education, Personal, Posters, Cards, Letters & Documents, Events, Creative), grouped under subheadings. Category buttons and the number at the right of each card title show the counts.
 - **What You Can Do**: tiles that jump to the main features.
 - **Samples**: finished samples in the same 8 categories × 5.
@@ -177,7 +177,7 @@ Several presentations can be open in one window. Each open document gets a tab i
 | Start screen **New Card** | Landscape card (7×5 in, 1050×750) |
 | Start screen **New Letter / Document** | A4 portrait (794×1123) |
 | **File › New from Template…** | Start from one of 40 templates |
-| **File › New from Word or Outline…** | Slides from the headings of a .docx, .md or .txt file |
+| **File › New from DOCX Document or Outline…** | Slides from the headings of a .docx, .md or .txt file |
 
 ![Portrait poster](images/en/poster-portrait.jpg)
 
@@ -187,9 +187,9 @@ Several presentations can be open in one window. Each open document gets a tab i
 
 ![Letter](images/en/letter.jpg)
 
-### New from Word or Outline
+### New from DOCX Document or Outline
 
-**File › New from Word or Outline…** reads a .docx, .md or .txt file: the Title style becomes the title slide, Heading 1 the slide titles, Heading 2 / 3 and list paragraphs bullet levels. Body paragraphs go to the **speaker notes**, become **bullets** or are **skipped**; choose the theme and **new presentation / insert after the current slide** (**File › Import › Slides from Word or Outline…** does the same).
+**File › New from DOCX Document or Outline…** reads a .docx, .md or .txt file: the Title style becomes the title slide, Heading 1 the slide titles, Heading 2 / 3 and list paragraphs bullet levels. Body paragraphs go to the **speaker notes**, become **bullets** or are **skipped**; choose the theme and **new presentation / insert after the current slide** (**File › Import › Slides from DOCX Document or Outline…** does the same).
 
 ### Slide size
 
@@ -239,15 +239,15 @@ The **Document** tab also edits the **theme colours** (bg, text, title, accent1�
 
 ### Design tab
 
-The **Design** menu on the menu bar is PowerPoint's Design tab.
+The **Design** menu on the menu bar holds the deck design commands.
 
 - **Themes** apply to the master of the current slide. **Apply Design to Selected Slides** gives only the slides selected in the slide list a new master with that design.
 - **Variants**: four versions of each theme (as designed, accents reordered, light / dark counterpart, accent background).
-- **Colors**: 26 Office colour sets in two columns. **Customize Colors…** sets the 12 theme colours (4 text / background, 6 accents, hyperlink, followed hyperlink) with a live sample, a name and Save. Saved sets appear at the top of **Colors** (× deletes one; **Edit Custom** edits / renames it).
+- **Colors**: 26 built-in colour sets in two columns. **Customize Colors…** sets the 12 theme colours (4 text / background, 6 accents, hyperlink, followed hyperlink) with a live sample, a name and Save. Saved sets appear at the top of **Colors** (× deletes one; **Edit Custom** edits / renames it).
 - **Fonts**: 30 heading / body pairs, Korean pairs included (Malgun Gothic, Nanum Gothic-Nanum Myeongjo, Batang-Dotum, HCR …). **Customize Fonts…** picks the Latin and the East Asian (Korean) heading and body faces separately.
-- **Effects**: the theme effect styles (subtle / moderate / intense) that shape styles and SmartArt use.
+- **Effects**: the theme effect styles (subtle / moderate / intense) that shape styles and Diagram Graphics use.
 - **Background Styles**: the 12 combinations of 4 theme colours × solid / subtle gradient / intense gradient; the submenu has **Apply to Selected Slides** and **Reset to the Theme Background**.
-- **Save Current Theme (.thmx)…** writes an Office theme file; **Browse for Themes…** applies the theme and design (master decoration, background, text styles) of a .thmx, .potx, .pptx or .spch file to the deck or to the selected slides.
+- **Save Current Theme (.thmx)…** writes a theme file; **Browse for Themes…** applies the theme and design (master decoration, background, text styles) of a .thmx, .potx, .pptx or .spch file to the deck or to the selected slides.
 - **Slide Size…**: units (cm / in / px), width and height, the first slide number, slide orientation and notes & handouts orientation. When the size changes choose **Maximize** (content as large as possible, may run past the edges) or **Ensure Fit** (scaled down to fit).
 
 ![Design › Colors](images/en/design-colors.jpg)
@@ -276,7 +276,7 @@ The **Design** menu on the menu bar is PowerPoint's Design tab.
 
 - **Outline**: the Navigator's **Outline** tab (**View › Outline**), a rich outline editor that keeps the formatting — see [Editing the outline](#editing-the-outline) below.
 - **Slide Sorter (Light Table)**: all slides in a grid; drag to reorder. Sections and transitions are shown.
-- **Notes Page**: the notes-master page with the slide picture and the notes box, edited in place. The bar above has previous / next, the page number and zoom (Fit Page, Fit Width, 50–200 %); `Ctrl`+wheel zooms and the wheel turns pages when the page fits. For **Reading View** see [chapter 20](#20-slide-show-presenter-view-keynote-live).
+- **Notes Page**: the notes-master page with the slide picture and the notes box, edited in place. The bar above has previous / next, the page number and zoom (Fit Page, Fit Width, 50–200 %); `Ctrl`+wheel zooms and the wheel turns pages when the page fits. For **Reading View** see [chapter 20](#20-slide-show-presenter-view-present-online).
 
 ![Outline](images/en/outline-view.jpg)
 
@@ -337,7 +337,7 @@ The Outline tab shows each slide's title and one row per paragraph of every text
 
 ### Paste Options and Paste Special
 
-- After a paste, the **Paste Options** button (or the `Ctrl` key) offers **Use Destination Theme · Keep Source Formatting · Picture · Keep Text Only · Embed**. **Embed** turns the pasted objects into an *embedded presentation object* as in PowerPoint (it holds a one-slide .pptx the size of the objects and shows that slide's picture); double-click it to open that presentation in a new tab, and saved to PowerPoint it is PowerPoint's own embedded presentation (PowerPoint.Show.12). Pasted slides offer destination theme / source formatting / picture, and text pasted while typing destination theme / source formatting / text only.
+- After a paste, the **Paste Options** button (or the `Ctrl` key) offers **Use Destination Theme · Keep Source Formatting · Picture · Keep Text Only · Embed**. **Embed** turns the pasted objects into an *embedded presentation object* (it holds a one-slide .pptx the size of the objects and shows that slide's picture); double-click it to open that presentation in a new tab, and saved as PPTX it is a standard embedded presentation object. Pasted slides offer destination theme / source formatting / picture, and text pasted while typing destination theme / source formatting / text only.
 - **Edit › Paste Special…** (`Ctrl+Alt+V`): MySpeechMaster objects, HTML, unformatted text, a PNG picture or an SVG picture. **Edit › Paste as Text Only** and `Ctrl+Shift+V` while typing paste plain text.
 
 ### AutoCorrect and AutoFit Options
@@ -347,7 +347,7 @@ The Outline tab shows each slide's title and one row per paragraph of every text
 
 ### Styles Pane
 
-**Format › Styles › Styles Pane** (Keynote style) lists the document's paragraph, character and list styles drawn in their own look. Click to apply; **New** (or **Create … Style from Selection**) creates a style from the selection; **Update** redefines the style from the selection and every text using it follows. Right-click to rename or delete (the formatting stays).
+**Format › Styles › Styles Pane** lists the document's paragraph, character and list styles drawn in their own look. Click to apply; **New** (or **Create … Style from Selection**) creates a style from the selection; **Update** redefines the style from the selection and every text using it follows. Right-click to rename or delete (the formatting stays).
 
 ### Date & Time, slide number fields, Symbol
 
@@ -357,15 +357,15 @@ The Outline tab shows each slide's title and one row per paragraph of every text
 
 ---
 
-## 9. Text effects, WordArt, equations
+## 9. Text effects, Art Text, equations
 
 ### Shape styles and effects
 
 The Format tab has **Shape Styles** (42: 7 colours × colored outline, colored fill, light fill, subtle, moderate, intense effect) and **Effects** (shadow: 9 outer, 9 inner, 5 perspective; glow; soft edges; 9 reflections; **3-D Format**: 12 bevels, depth, contour, material, lighting, angle; **3-D Rotation**: parallel / oblique / perspective presets plus X/Y/Z and perspective).
 
-### Text effects and WordArt
+### Text effects and Art Text
 
-Select an object with text and open **Format › Text Effects** (or **Text Effects** in the Format tab): 20 **WordArt styles**, **Text Fill** (solid, gradient, picture, none), **Text Outline**, shadow, glow, reflection, bevel, 3-D rotation and **Transform** (33 warps: arch, circle, button, waves, inflate, deflate, slant, chevron, triangle, can, curve, fade, cascade, ring, stop …, with an **Amount** slider). Transformed text bends glyph by glyph along the path; while you edit it shows as plain text. **Insert › WordArt** adds large decorative text directly.
+Select an object with text and open **Format › Text Effects** (or **Text Effects** in the Format tab): 20 **Art Text styles**, **Text Fill** (solid, gradient, picture, none), **Text Outline**, shadow, glow, reflection, bevel, 3-D rotation and **Transform** (33 warps: arch, circle, button, waves, inflate, deflate, slant, chevron, triangle, can, curve, fade, cascade, ring, stop …, with an **Amount** slider). Transformed text bends glyph by glyph along the path; while you edit it shows as plain text. **Insert › Art Text** adds large decorative text directly.
 
 ![Text effects](images/en/text-effects.jpg)
 
@@ -380,22 +380,22 @@ Select an object with text and open **Format › Text Effects** (or **Text Effec
 - Double-click an equation on the slide to edit it again. With an equation selected, the Format tab shows its LaTeX, the structure buttons, size, colour and style.
 - Input is **LaTeX or UnicodeMath (linear)**: with UnicodeMath type linear forms such as (a+b)/c, x^2, √(x), ∑_(i=1)^n▒x_i, \alpha; switching converts between them. **Professional / Linear** display is also under **Format › Equation Conversions**.
 - While typing, `Alt+=` (or **Insert › Inline Equation in Text**) puts an equation inside the paragraph; double-click it to edit.
-- Saved to PowerPoint, equations become Office Math (OMML) and stay editable there (inline ones inside their paragraph).
+- Saved as PPTX, equations become OOXML equations and stay editable in other programs (inline ones inside their paragraph).
 
 ![Equation editor](images/en/equation.jpg)
 
 ### Ink Equation
 
-**Insert › Ink Equation…** (or **Ink Equation…** in the equation editor): write the equation with the mouse or a pen and press **Recognize**; the provider of Settings › AI reads the picture into LaTeX. Ollama needs a model that can read images (llava, llama3.2-vision, qwen2.5vl, gemma3 …). When the chosen model cannot, another installed vision model is used; when none is installed you are told what to install. Claude works as it is. Correct the result if needed and press **Insert**.
+**Insert › Ink Equation…** (or **Ink Equation…** in the equation editor): write the equation with the mouse or a pen and press **Recognize**; the provider of Settings › AI reads the picture into LaTeX. A local AI server needs a model that can read images (llava, llama3.2-vision, qwen2.5vl, gemma3 …). When the chosen model cannot, another installed vision model is used; when none is installed you are told what to install. Claude works as it is. Correct the result if needed and press **Insert**.
 
 ---
 
 ## 10. Shapes, lines, pen
 
-- **Insert › Shape** or the toolbar shape button: Basic Shapes, Block Arrows, Flowchart, Stars and Banners, Callouts, Equation Shapes. Every PowerPoint preset is there (diagonal-corner rectangles, gears, funnel, ribbons, callouts 1–3, arrow callouts, flowchart storages …), with yellow adjust handles. Pick one, then drag on the slide.
-- **Insert › Shape › Shape Library…** (Keynote): 300+ shapes in 13 categories (objects, animals, nature, symbols, education, arts, science, people, places, transportation, work, food, activities), searchable in Korean and English; they insert as editable freeforms. **Save to My Shapes…** stores the selection under a name; **My Shapes…** inserts or removes them.
+- **Insert › Shape** or the toolbar shape button: Basic Shapes, Block Arrows, Flowchart, Stars and Banners, Callouts, Equation Shapes. Every standard OOXML preset shape is there (diagonal-corner rectangles, gears, funnel, ribbons, callouts 1–3, arrow callouts, flowchart storages …), with yellow adjust handles. Pick one, then drag on the slide.
+- **Insert › Shape › Shape Library…**: 300+ shapes in 13 categories (objects, animals, nature, symbols, education, arts, science, people, places, transportation, work, food, activities), searchable in Korean and English; they insert as editable freeforms. **Save to My Shapes…** stores the selection under a name; **My Shapes…** inserts or removes them.
 - Yellow handles change the shape (corner radius, arrow width …); the round handle on top rotates. `Shift` keeps the ratio, `Alt` resizes from the centre.
-- **Format** tab: **Fill** and **Line** ([below](#fill-line-and-the-colour-pop-up)), **Change Shape**, **Shape Styles**, **Effects** ([chapter 9](#9-text-effects-wordart-equations)).
+- **Format** tab: **Fill** and **Line** ([below](#fill-line-and-the-colour-pop-up)), **Change Shape**, **Shape Styles**, **Effects** ([chapter 9](#9-text-effects-art-text-equations)).
 - **Insert › Line**: **Line · Arrow · Double Arrow · Elbow Connector · Curved Connector**. Drop a connector end on a shape's connection point and it follows the shape. Choose the start / end arrowheads.
 - **Pen (Freeform)** (`P`): draw freely with the mouse; the stroke becomes a freeform shape.
 
@@ -407,19 +407,19 @@ Select an object with text and open **Format › Text Effects** (or **Text Effec
 
 ![Fill and the colour pop-up](images/en/fill-line.jpg)
 
-- **Colour pop-up**: every fill, line and text colour button opens it — the 10 theme colours with five tint / shade rows (Lighter 80/60/40 %, Darker 25/50 %), Standard Colors and Recent Colors. Theme picks follow the theme when it changes. The **Transparency** slider sets the transparency of the current colour and of the next pick. Buttons: **No Color**, **More Colors…** (Standard honeycomb; Custom: hue × saturation square with a luminance bar, Red / Green / Blue, Hue / Sat / Lum, Hex, transparency), **Color Wheel…** (Keynote's wheel with brightness, 48 crayons, palettes: Office, Apple, Crayons, Web Safe, Grayscale, Pastel, Earth Tones) and **Eyedropper**.
+- **Colour pop-up**: every fill, line and text colour button opens it — the 10 theme colours with five tint / shade rows (Lighter 80/60/40 %, Darker 25/50 %), Standard Colors and Recent Colors. Theme picks follow the theme when it changes. The **Transparency** slider sets the transparency of the current colour and of the next pick. Buttons: **No Color**, **More Colors…** (Standard honeycomb; Custom: hue × saturation square with a luminance bar, Red / Green / Blue, Hue / Sat / Lum, Hex, transparency), **Color Wheel…** (a colour wheel with brightness, 48 crayons, palettes: Standard, Classic, Crayons, Web Safe, Grayscale, Pastel, Earth Tones) and **Eyedropper**.
 - **Fill** (Format tab › Fill): No fill, Solid, Gradient, Picture or texture, Pattern, Slide background. **Gradient**: gallery (theme gradients and 24 presets), type (linear, radial, rectangular, path), direction, angle, the stop bar (click the bar to add a stop, drag to move it, Add / Remove buttons), the selected stop's colour, position, transparency and brightness, Rotate with shape. **Picture or texture**: a picture file, 24 textures, tiling (offsets, scale, alignment, mirror) or stretch offsets, transparency. **Pattern**: 54 patterns with foreground and background colour. **Slide background** shows the slide's background through the shape. Slide backgrounds ([chapter 18](#18-slide-master-and-backgrounds)) use the same fill types.
 - **Line** (Format tab › Line): No line, Solid line, Gradient line; colour and transparency; width; compound type (single, double, thick-thin, thin-thick, triple); dashes; cap (flat, round, square); join (round, bevel, miter); begin / end arrow type and size; **Sketched** style (curved, freehand, scribble — a hand-drawn look); Align inside.
 
 ### Graphics (SVG)
 
-Selecting an SVG picture shows the **Graphics** section of the Format tab (also **Format › Graphics**): **Graphics Fill**, **Graphics Outline** with width, **Graphics Styles** (28), **Convert to Shape** (each part of the SVG becomes a freeform in a group, keeping its fill and outline) and **Reset Graphic**. Recoloured graphics are saved to PowerPoint files as SVG plus a PNG copy.
+Selecting an SVG picture shows the **Graphics** section of the Format tab (also **Format › Graphics**): **Graphics Fill**, **Graphics Outline** with width, **Graphics Styles** (28), **Convert to Shape** (each part of the SVG becomes a freeform in a group, keeping its fill and outline) and **Reset Graphic**. Recoloured graphics are saved to PPTX files as SVG plus a PNG copy.
 
 ### Merge Shapes, Edit Points, Break Apart
 
 - Select two or more shapes and choose **Format (or Arrange) › Merge Shapes › Union · Combine · Fragment · Intersect · Subtract**. The result is a freeform with the formatting (and text) of the first shape picked; Subtract removes the others from the first one.
 - **Format › Edit Points**: drag points, click a segment to add a point, `Ctrl`+click a point to delete it; right-click a point for smooth / straight / corner point, add / delete point and open / close path; `Esc` ends.
-- **Format › Convert to Freeform**, and **Break Apart** (Keynote) splits a shape made of several parts into separate shapes.
+- **Format › Convert to Freeform**, and **Break Apart** splits a shape made of several parts into separate shapes.
 
 ### Draw tab (pens, ink)
 
@@ -427,7 +427,7 @@ Selecting an SVG picture shows the **Graphics** section of the Format tab (also 
 - Pick a pen and drag: the strokes become an ink object (pen pressure → width). Click the selected pen again for thickness, colour and effects (Rainbow, Galaxy, Gold, Silver, Bronze, Rose Gold, Lava, Ocean, Pearl).
 - Drag the **Ruler** to move it and turn it with the wheel (1°, Shift 15°); strokes along its edge come out straight.
 - With **Ink to Shape** on, lines, arrows, rectangles, triangles, circles, ellipses, diamonds, pentagons, hexagons, stars … become real shapes (recognised offline). **Ink to Text / Math** use the vision model of Settings › AI.
-- Click a stroke to select, move or resize ink; the **Ink** section of the Format pane changes colour, thickness and effect. **Ink Replay** redraws it in the order it was drawn, and the animations "Replay" and "Rewind" do it in the show. Saved as PowerPoint, ink stays PowerPoint ink.
+- Click a stroke to select, move or resize ink; the **Ink** section of the Format pane changes colour, thickness and effect. **Ink Replay** redraws it in the order it was drawn, and the animations "Replay" and "Rewind" do it in the show. Saved as PPTX, ink stays standard OOXML ink.
 
 ![Draw tab](images/en/draw-bar.jpg)
 
@@ -437,7 +437,7 @@ Selecting an SVG picture shows the **Graphics** section of the Format tab (also 
 
 - **Insert › Picture…**: PNG, JPEG, GIF, WebP, SVG and many more ([below](#picture-formats)). You can also drop or paste a file onto the slide. A picture placeholder takes the picture in its place.
 - **File › Import › Images as Slides…**: one slide per picture.
-- Select a picture: the Format tab shows the **Picture** tools (Corrections, Color, Artistic Effects, Transparency, Remove Background, Instant Alpha, Set Transparent Color, Picture Styles, Picture Border, Picture Effects, Crop, Edit Mask, Compress Pictures, Change Picture, Reset, Save as Picture) and the **Adjust Picture** sliders (sharpness, brightness, contrast, saturation, temperature, transparency, recolor, artistic effect and intensity). The same commands are in **Format › Picture** and the picture's right-click menu.
+- Select a picture: the Format tab shows the **Picture** tools (Corrections, Color, Artistic Effects, Transparency, Remove Background, Color Eraser, Set Transparent Color, Picture Styles, Picture Border, Picture Effects, Crop, Edit Mask, Compress Pictures, Change Picture, Reset, Save as Picture) and the **Adjust Picture** sliders (sharpness, brightness, contrast, saturation, temperature, transparency, recolor, artistic effect and intensity). The same commands are in **Format › Picture** and the picture's right-click menu.
 - Nothing changes the original picture: **Reset Picture** brings it back.
 
 ![Adjust picture](images/en/picture.jpg)
@@ -459,17 +459,17 @@ The tool buttons open the **Format Picture** window. Its galleries are drawn fro
 
 **Picture Border**: colour, weight, dashes, compound type (Double, Thick Thin, Thin Thick, Triple). **Picture Effects**: 12 presets, shadow (outer / inner / perspective), reflection, glow, soft edges, bevel, 3-D rotation.
 
-### Remove Background and Instant Alpha
+### Remove Background and Color Eraser
 
-- **Remove Background** (PowerPoint style) detects the foreground automatically and shows in magenta what goes. Fix it with **Mark Areas to Keep** (green pen) and **Mark Areas to Remove** (red pen); **Redraw Rectangle** limits the subject. **Keep Changes** applies, **Discard All Changes** removes the background removal.
-- **Instant Alpha** (Keynote style): on the slide, press on a colour and drag — the farther you drag, the more similar colour goes (magenta preview); `Alt`-drag removes that colour everywhere. Use **Reset · Done** on the bar or `Esc`.
+- **Remove Background** detects the foreground automatically and shows in magenta what goes. Fix it with **Mark Areas to Keep** (green pen) and **Mark Areas to Remove** (red pen); **Redraw Rectangle** limits the subject. **Keep Changes** applies, **Discard All Changes** removes the background removal.
+- **Color Eraser**: on the slide, press on a colour and drag — the farther you drag, the more similar colour goes (magenta preview); `Alt`-drag removes that colour everywhere. Use **Reset · Done** on the bar or `Esc`.
 
 ![Remove Background](images/en/remove-background.jpg)
 
 ### Crop
 
 - **Crop**: drag the black crop handles, drag inside to move the picture, then click **Crop** again to finish.
-- **Crop to Shape** (every shape), **Aspect Ratio** (1:1, 2:3, 3:2, 3:4, 4:3, 3:5, 5:3, 4:5, 5:4, 16:9, 9:16, 16:10, 10:16), **Fill** (covers the box), **Fit** (whole picture inside), **Edit Mask** (Keynote: move / resize the picture inside its mask).
+- **Crop to Shape** (every shape), **Aspect Ratio** (1:1, 2:3, 3:2, 3:4, 4:3, 3:5, 5:3, 4:5, 5:4, 16:9, 9:16, 16:10, 10:16), **Fill** (covers the box), **Fit** (whole picture inside), **Edit Mask** (move / resize the picture inside its mask).
 
 ![Crop](images/en/picture-crop.jpg)
 
@@ -489,7 +489,7 @@ The tool buttons open the **Format Picture** window. Its galleries are drawn fro
 
 **Insert › Screenshot**: on the Windows desktop the open windows of other programs are listed with previews; click one to insert its picture. **Screen Clipping…** hides this program, captures the whole screen and lets you drag the region to insert. On the web and other systems the browser's screen picker chooses a screen, window or tab, then the same clipping view inserts it.
 
-### Adjust Image and Image Gallery (Keynote)
+### Adjust Image and Image Gallery
 
 - Right-click a picture (or **Format › Adjust Image…**): exposure, highlights, shadows, levels (black / white point), tint, de-noise and **Auto Enhance** (values from the histogram).
 - **Insert › Image Gallery…** puts several pictures in one object; **Format › Edit Image Gallery…** sets order, captions, the picture shown, navigation (arrows / dots), fit and picture transition. In the show, click the arrows or dots or swipe to browse.
@@ -497,7 +497,7 @@ The tool buttons open the **Format Picture** window. Its galleries are drawn fro
 
 ### Picture formats
 
-Insert › Picture, drag & drop, paste, Images as Slides, Change Picture and picture fills / backgrounds take PNG / APNG, JPEG, GIF (animation kept), WebP (animated too), AVIF, BMP, ICO / CUR, SVG / SVGZ, TIFF (multi-page: pick a page or all pages), HEIC / HEIF, JPEG XL, TGA, Photoshop PSD / PSB (the flattened composite), EMF / WMF / EMZ / WMZ, DDS, camera RAW (DNG, CR2, CR3, NEF, ARW, ORF, RW2, RAF … — their embedded preview), PCX and PNM (PBM, PGM, PPM, PAM). Formats the screen cannot draw get a display copy and the original is kept in the document, so a PowerPoint save writes the EMF / WMF / TIFF original. EMF / WMF are drawn by Windows GDI on the Windows desktop and by a bundled renderer on the web.
+Insert › Picture, drag & drop, paste, Images as Slides, Change Picture and picture fills / backgrounds take PNG / APNG, JPEG, GIF (animation kept), WebP (animated too), AVIF, BMP, ICO / CUR, SVG / SVGZ, TIFF (multi-page: pick a page or all pages), HEIC / HEIF, JPEG XL, TGA, Photoshop PSD / PSB (the flattened composite), EMF / WMF / EMZ / WMZ, DDS, camera RAW (DNG, CR2, CR3, NEF, ARW, ORF, RW2, RAF … — their embedded preview), PCX and PNM (PBM, PGM, PPM, PAM). Formats the screen cannot draw get a display copy and the original is kept in the document, so a PPTX save writes the EMF / WMF / TIFF original. EMF / WMF are drawn by Windows GDI on the Windows desktop and by a bundled renderer on the web.
 
 ### Online Pictures and Stock Images
 
@@ -525,13 +525,13 @@ The **Image Library** section at the bottom of the Navigator holds 648 original 
 ## 13. Tables
 
 - **Insert › Table…**: choose the number of **rows · columns**, or draw one with **Insert › Draw Table**.
-- Select a table and the Task Pane's Format tab shows the **Table Design · Borders · Shading & Effects · Rows & Columns · Cell · Data (Keynote table)** sections. The same commands are in **Format › Table** and the table's right-click menu.
+- Select a table and the Task Pane's Format tab shows the **Table Design · Borders · Shading & Effects · Rows & Columns · Cell · Data (calculated table)** sections. The same commands are in **Format › Table** and the table's right-click menu.
 
 ![Table Design](images/en/table.jpg)
 
 ### Table Styles
 
-Press the **Table Design › Table Styles** button (or **Format › Table › Table Styles…**). The gallery shows PowerPoint's 74 built-in styles (No Style, Best Match for Document, Light, Medium, Dark — accents 1–6) and 8 Keynote table styles, drawn with the current theme colours. The check boxes turn **Header Row, Total Row, Banded Rows, First Column, Last Column, Banded Columns** on and off. **Clear Table** removes the style and any shading or borders you set. New tables start with "Medium Style 2 - Accent 1", like PowerPoint.
+Press the **Table Design › Table Styles** button (or **Format › Table › Table Styles…**). The gallery shows the 74 standard OOXML table styles (No Style, Best Match for Document, Light, Medium, Dark — accents 1–6) and 8 Showcase table styles, drawn with the current theme colours. The check boxes turn **Header Row, Total Row, Banded Rows, First Column, Last Column, Banded Columns** on and off. **Clear Table** removes the style and any shading or borders you set. New tables start with "Medium Style 2 - Accent 1".
 
 ![Table Styles](images/en/table-styles.jpg)
 
@@ -548,17 +548,17 @@ Press the **Table Design › Table Styles** button (or **Format › Table › Ta
 - With **Draw Table** on, drag on an empty spot to draw a new table, drag along a table line to apply the pen to it, drag across a cell horizontally / vertically to split it, or diagonally for a diagonal line. With the **Eraser**, an inner line merges its two cells; outer lines and diagonals are removed. `Esc` ends the tool.
 - **Shading & Effects**: cell shading (with a button back to the style's shading), 12 cell bevels, table shadow and reflection.
 
-### Keynote tables: formulas, formats, sort, highlighting
+### Calculated tables: formulas, formats, sort, highlighting
 
 - Type a formula starting with `=` in a cell: `=SUM(B2:B5)`, `=AVERAGE(…)`, `MIN`, `MAX`, `COUNT`, arithmetic, cell references (A1). Results recalculate when values change; editing the cell shows the formula again. **Insert Formula (Sum)** puts a total (etc.) under (or right of) the selected range.
 - **Cell Data Format…**: Automatic, Number (decimals, thousands separator), Currency ($ ₩ € £ ¥), Percentage, Date, Text.
 - Header rows / columns and footer rows (0–5), alternating row colour, **Sort Ascending / Descending** (header and footer rows stay) and **Conditional Highlighting…** (rules: range, condition such as greater than, between, contains …, fill, text colour, bold).
 
-### Excel spreadsheet and Paste as Table
+### Spreadsheet and Paste as Table
 
-- **Insert › Excel Spreadsheet** adds a worksheet object and opens its editor (formula bar, add rows / columns, bold / italic, data format, fill, gridlines and headings, preview). Edit it again with right-click › **Edit Worksheet…**. Saved as PowerPoint it is an embedded workbook (with formulas) that PowerPoint opens in Excel.
-- Pasting (`Ctrl+V`) a table from Excel, Word or a web page, or tab-separated text, fills the selected cells (the table grows as needed) or makes a new table when no cell is selected. **Insert › Paste as Table** does the same.
-- Table styles and options, merges, per-side borders (diagonals too), margins, text direction, alignment, bevels, shading and table effects are saved to and read from PowerPoint files. Keynote-only settings (several header rows, alternating row colour, conditional highlighting) are also written as cell formatting so PowerPoint shows the same look.
+- **Insert › Spreadsheet (XLSX)** adds a worksheet object and opens its editor (formula bar, add rows / columns, bold / italic, data format, fill, gridlines and headings, preview). Edit it again with right-click › **Edit Worksheet…**. Saved as PPTX it is an embedded XLSX workbook (with formulas) that other programs open in a spreadsheet application.
+- Pasting (`Ctrl+V`) a table from a spreadsheet, a word processor or a web page, or tab-separated text, fills the selected cells (the table grows as needed) or makes a new table when no cell is selected. **Insert › Paste as Table** does the same.
+- Table styles and options, merges, per-side borders (diagonals too), margins, text direction, alignment, bevels, shading and table effects are saved to and read from PPTX files. Settings that PPTX has no place for (several header rows, alternating row colour, conditional highlighting) are also written as cell formatting so other programs show the same look.
 
 ---
 
@@ -566,7 +566,7 @@ Press the **Table Design › Table Styles** button (or **Format › Table › Ta
 
 ### Insert Chart
 
-**Insert › Chart › Insert Chart…** opens the PowerPoint chart gallery. Pick a family on the left (**Column, Line, Pie, Bar, Area, X Y (Scatter), Map, Stock, Surface, Radar, Treemap, Sunburst, Histogram, Box & Whisker, Waterfall, Funnel, Combo, Templates**) and a subtype at the top (61 in all: clustered / stacked / 100 % stacked, 3-D, markers, smooth lines, bubble, pie of pie / bar of pie, four stock charts, wireframe and contour surfaces …); the preview shows it with sample data and **Insert** adds it. The **Insert › Chart** submenu and the toolbar chart button insert any subtype directly.
+**Insert › Chart › Insert Chart…** opens the chart gallery. Pick a family on the left (**Column, Line, Pie, Bar, Area, X Y (Scatter), Map, Stock, Surface, Radar, Treemap, Sunburst, Histogram, Box & Whisker, Waterfall, Funnel, Combo, Templates**) and a subtype at the top (61 in all: clustered / stacked / 100 % stacked, 3-D, markers, smooth lines, bubble, pie of pie / bar of pie, four stock charts, wireframe and contour surfaces …); the preview shows it with sample data and **Insert** adds it. The **Insert › Chart** submenu and the toolbar chart button insert any subtype directly.
 
 ![Insert Chart](images/en/chart-gallery.jpg)
 
@@ -577,13 +577,13 @@ With a chart selected the Task Pane's Format tab shows the **Chart Design · Cha
 - **Type** opens **Change Chart Type** (in the Combo family each series gets its chart type and **Secondary Axis**). **Stacked** turns a column / bar / line / area chart into its stacked form.
 - **Quick Layout** (11), **Chart Styles** (16) and **Change Colors** (4 colorful palettes and 13 monochromatic palettes from the theme accents) apply with a click on their preview. **Switch Row/Column** swaps series and categories.
 - **Select Data…** renames, reorders, adds, removes and hides series, edits and hides category labels, and sets **Show Empty Cells As** (gaps / zero / connect with line). **Chart Filters…** shows or hides series and categories.
-- **Save as Template…** stores the chart's formatting under a name; **Apply Template** or Change Chart Type › Templates applies it to another chart. **Format › Chart › Export Template File (.crtx)… / Open Template File (.crtx)…** exchange Office chart templates with PowerPoint and Excel.
+- **Save as Template…** stores the chart's formatting under a name; **Apply Template** or Change Chart Type › Templates applies it to another chart. **Format › Chart › Export Template File (.crtx)… / Open Template File (.crtx)…** exchange chart template files with other programs.
 
 ![Chart Design](images/en/chart-format.jpg)
 
 ### Edit Data
 
-**Edit Data…** (or double-click the chart) is a spreadsheet grid (columns A, B, C …): the first row holds the series names, the first column the categories. It takes formulas — `=SUM(B2:B5)`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `ROUND`, `ABS`, `SQRT`, `PRODUCT`, `+ − × ÷ ^ %` — and has a formula bar, `Enter` / `Tab` navigation, pasting of tab-separated tables (from Excel and others), **Add Row · Add Column · Delete Row · Delete Column** and a preview.
+**Edit Data…** (or double-click the chart) is a spreadsheet grid (columns A, B, C …): the first row holds the series names, the first column the categories. It takes formulas — `=SUM(B2:B5)`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `ROUND`, `ABS`, `SQRT`, `PRODUCT`, `+ − × ÷ ^ %` — and has a formula bar, `Enter` / `Tab` navigation, pasting of tab-separated tables (from spreadsheets and others), **Add Row · Add Column · Delete Row · Delete Column** and a preview.
 
 ![Edit Data](images/en/chart-data.jpg)
 
@@ -597,46 +597,46 @@ With a chart selected the Task Pane's Format tab shows the **Chart Design · Cha
   - **Data point**: colour, explosion, label and, for waterfalls, **Set as Total**. Per type: pie of pie, bubble scale, histogram / Pareto bins, box & whisker (quartiles, mean, outliers), waterfall connectors, treemap labels.
 - **Map charts**: put country names (Korean or English), ISO codes (KR, KOR, 410) or Korean province names in the categories; the offline map (177 countries, 17 provinces) is coloured by value.
 - Chart builds (**Effect Options › Chart**: by series, by category, by element) work for every chart type.
-- Saved as PowerPoint, classic charts become PowerPoint charts and histogram, Pareto, box & whisker, waterfall, funnel, treemap, sunburst and map become Office 2016 charts, each with its Excel data so PowerPoint's "Edit Data" works; charts made in PowerPoint open natively. Saved as OpenDocument (.odp) a chart takes the closest ODF chart type and comes back exactly when this app opens the file.
+- Saved as PPTX, classic charts become standard OOXML charts and histogram, Pareto, box & whisker, waterfall, funnel, treemap, sunburst and map become newer chart types, each with its embedded spreadsheet (XLSX) data so "Edit Data" works in other programs; charts made in other programs open natively. Saved as OpenDocument (.odp) a chart takes the closest ODF chart type and comes back exactly when this app opens the file.
 
 ---
 
-## 15. SmartArt, icons and more
+## 15. Diagram Graphics, icons and more
 
-- **SmartArt Diagram**: List, Process, Cycle, Hierarchy, Pyramid, Matrix, Timeline, Venn. Type the **items (one per line)** and they are drawn with theme-coloured shapes. The result is a group you can ungroup and edit.
+- **Diagram Graphic**: List, Process, Cycle, Hierarchy, Pyramid, Matrix, Timeline, Venn. Type the **items (one per line)** and they are drawn with theme-coloured shapes. The result is a group you can ungroup and edit.
 - **Icon…**: 192 line icons. Search with the **Search** box and change the colour in the **Format** tab. For more pictures use the [image library](#12-image-library).
 - **Hyperlink…** (`Ctrl+K`): select text or an object and under **Link to** pick **Existing File or Web Page** (address, Browse for File), **Place in This Document** (first / last / next / previous slide, slide titles, custom shows with "Show and return", with a slide preview), **Create New Document** (name and path; "edit now" opens it in a new tab) or **E-mail Address** (address and subject). **Text to display** replaces the selected words; **ScreenTip…** is shown when the pointer rests on the link in the editor and the show. Linked text uses the theme's hyperlink colour with an underline; links followed in the show turn the followed-hyperlink colour. Right-click menu: **Edit Link · Open Link · Copy Link · Remove Link**.
-- **Memo** ([chapter 22](#22-co-authoring-versions-comments-compare-protection)), **WordArt**, **Equation**, **Ink Equation…** ([chapter 9](#9-text-effects-wordart-equations)), **Symbol…**, **Date & Time**, **Slide Number**.
+- **Memo** ([chapter 22](#22-co-authoring-versions-comments-compare-protection)), **Art Text**, **Equation**, **Ink Equation…** ([chapter 9](#9-text-effects-art-text-equations)), **Symbol…**, **Date & Time**, **Slide Number**.
 
-![Insert SmartArt](images/en/smartart.jpg)
+![Insert Diagram Graphic](images/en/diagram-graphic.jpg)
 
-![SmartArt result](images/en/smartart-result.jpg)
+![Diagram Graphic result](images/en/diagram-graphic-result.jpg)
 
 ![Icons](images/en/icons.jpg)
 
-### SmartArt Design and Convert to SmartArt
+### Diagram Graphic Design and Convert to Diagram Graphic
 
-- With a SmartArt graphic selected, the **SmartArt Design** section of the Format tab (**Format › SmartArt Design**, right-click menu) has **Add Shape After / Before / Above / Below, Add Assistant, Promote / Demote, Move Up / Down, Right to Left, Delete Shape, Layout** (every layout), the **Change Colors** and **SmartArt Styles** galleries and **Reset Graphic**.
+- With a Diagram Graphic selected, the **Diagram Graphic Design** section of the Format tab (**Format › Diagram Graphic Design**, right-click menu) has **Add Shape After / Before / Above / Below, Add Assistant, Promote / Demote, Move Up / Down, Right to Left, Delete Shape, Layout** (every layout), the **Change Colors** and **Diagram Graphic Styles** galleries and **Reset Graphic**.
 - The **Text Pane** edits the items as an outline (`Enter` adds, `Tab` / `Shift+Tab` change the level, `Alt+Shift+↑/↓` move, `Backspace` on an empty row deletes).
-- Select a text box or placeholder with bullets and right-click › **Convert to SmartArt…** (also **Format › Convert to SmartArt…** and **Insert › SmartArt Diagram › Convert to SmartArt…**). Every tile of the gallery is drawn from your own text; hovering a tile shows a live preview of the whole slide on the right. Nested bullets become levels in the Hierarchy layouts and bullets inside their parent's shape in list and process layouts. Double-click a tile or press **Convert** (one undo step).
-- The other way round, **Convert to Text** makes a bulleted text box keeping the levels and **Convert to Shapes** ungroups it into editable shapes. Saved as PowerPoint, the levels stay the tree of the SmartArt data.
+- Select a text box or placeholder with bullets and right-click › **Convert to Diagram Graphic…** (also **Format › Convert to Diagram Graphic…** and **Insert › Diagram Graphic › Convert to Diagram Graphic…**). Every tile of the gallery is drawn from your own text; hovering a tile shows a live preview of the whole slide on the right. Nested bullets become levels in the Hierarchy layouts and bullets inside their parent's shape in list and process layouts. Double-click a tile or press **Convert** (one undo step).
+- The other way round, **Convert to Text** makes a bulleted text box keeping the levels and **Convert to Shapes** ungroups it into editable shapes. Saved as PPTX, the levels stay the tree of the OOXML diagram data.
 
 ### Drag & drop and attached files
 
 - Drag files from Explorer / Finder, pictures, links and text from a web browser, or text from another program onto the slide: each lands **where you drop it**. While dragging, the slide gets a dashed frame, the drop point a cross-hair, and a picture or placeholder under the pointer a green box with a label saying what will happen. Several files cascade 30 px apart, and one drop is one undo step.
-- By type: pictures → pictures, SVG → vector picture, video / audio → media, 3D models → 3D objects, CSV / TSV / Excel (.xlsx) → a table, Word (.docx) / .md / .txt → new slides from the outline, .html → a text box, presentations → a new tab, PDF and any other file → an attached-file object. A picture dragged from a web page is downloaded and inserted; a link becomes hyperlinked text. Font files (.ttf / .otf) are loaded for use in this window right away (they are not stored in the document — install them in the OS to keep them).
-- Hold `Shift` (or `Alt`) while dropping, or drop a picture on a picture, for the **drop menu**: Insert Here, Replace Picture, Set as Slide Background, Insert as Object (Icon / Preview), for a PDF Each Page as a Picture / Each Page as a New Slide, for table files Insert as Chart, for Word / text Insert as Text Box / Open as New Document, for presentations Open as New Document / Insert Slides, for video / audio Insert and Link to File, and Cancel. A picture dropped on an empty picture placeholder fills it without asking.
+- By type: pictures → pictures, SVG → vector picture, video / audio → media, 3D models → 3D objects, CSV / TSV / spreadsheet (.xlsx) → a table, DOCX document (.docx) / .md / .txt → new slides from the outline, .html → a text box, presentations → a new tab, PDF and any other file → an attached-file object. A picture dragged from a web page is downloaded and inserted; a link becomes hyperlinked text. Font files (.ttf / .otf) are loaded for use in this window right away (they are not stored in the document — install them in the OS to keep them).
+- Hold `Shift` (or `Alt`) while dropping, or drop a picture on a picture, for the **drop menu**: Insert Here, Replace Picture, Set as Slide Background, Insert as Object (Icon / Preview), for a PDF Each Page as a Picture / Each Page as a New Slide, for table files Insert as Chart, for DOCX / text Insert as Text Box / Open as New Document, for presentations Open as New Document / Insert Slides, for video / audio Insert and Link to File, and Cancel. A picture dropped on an empty picture placeholder fills it without asking.
 - Dropped on the **slide list** at the left, a green line shows where the new slides go (one per picture, one per PDF page, a presentation's slides, outline slides …).
-- **Insert › Object (Attach File)…**, or dropping a file such as a PDF or an archive, makes an **attached-file object**: a card with a preview (first PDF page, a presentation's first slide, a Word file's first page, the first rows of an Excel / CSV file, the first lines of a text file, a video frame, an audio waveform) or a coloured icon by type, with the file name, kind and size. The file itself is stored in the document. Double-click or right-click: **Open File, Save a Copy of the File…, Display as Preview / Display as Icon**. Saved as PowerPoint it is an embedded "Package" object.
+- **Insert › Object (Attach File)…**, or dropping a file such as a PDF or an archive, makes an **attached-file object**: a card with a preview (first PDF page, a presentation's first slide, a DOCX document's first page, the first rows of an XLSX / CSV file, the first lines of a text file, a video frame, an audio waveform) or a coloured icon by type, with the file name, kind and size. The file itself is stored in the document. Double-click or right-click: **Open File, Save a Copy of the File…, Display as Preview / Display as Icon**. Saved as PPTX it is an embedded "Package" object.
 - Files larger than **Settings › General › Drop file size warning (MB)** (200 MB by default) ask first (Skip Large Files / Insert Anyway); large or many files show a progress window (with Stop).
 
 ### Manage Add-ins
 
-**Insert › Add-ins › Manage Add-ins…** lists the seven built-in add-ins as cards (Online Pictures & Stock Media, Live Polls & Quizzes, QR Code Generator, Timer / Countdown, Progress Bar, Agenda Generator, Lorem Ipsum). Turning **Enabled** off removes an add-in from the menus and disables its commands; **Open** runs it. No keys or accounts are needed (Openverse stands in for PowerPoint's Pexels add-in).
+**Insert › Add-ins › Manage Add-ins…** lists the seven built-in add-ins as cards (Online Pictures & Stock Media, Live Polls & Quizzes, QR Code Generator, Timer / Countdown, Progress Bar, Agenda Generator, Lorem Ipsum). Turning **Enabled** off removes an add-in from the menus and disables its commands; **Open** runs it. No keys or accounts are needed.
 
 ### QR Code
 
-**Insert › Add-ins › QR Code…**: enter the address or text, a caption, the error correction (low, medium, quartile, high) and the module style (square, dots, rounded); the preview follows and **Insert** adds a QR code object. The Format pane changes the text, caption, code colour, background and quiet zone. It prints and exports like a picture and is saved to PowerPoint as a picture.
+**Insert › Add-ins › QR Code…**: enter the address or text, a caption, the error correction (low, medium, quartile, high) and the module style (square, dots, rounded); the preview follows and **Insert** adds a QR code object. The Format pane changes the text, caption, code colour, background and quiet zone. It prints and exports like a picture and is saved to PPTX as a picture.
 
 ### Timer and Countdown
 
@@ -683,13 +683,13 @@ Select a video or audio clip and the Format tab shows a **Playback** section.
 
 ### Online Video
 
-**Insert › Video › Online Video…**: paste a YouTube, Vimeo or Dailymotion address or embed code (`<iframe>`). The detected service and a preview appear and a start time in the address (t=…) is filled in. Set the start / end time, Start (When Clicked On / Automatically), Loop and Mute, then **Insert**. The editor, exports and print show the service's thumbnail as the poster frame; in the show the play button (or Automatically) starts the embedded player. The Format tab's **Online Video** section edits the address, times and start mode and refreshes the poster. Saved as PowerPoint it becomes a PowerPoint online video.
+**Insert › Video › Online Video…**: paste a video-sharing site address or embed code (`<iframe>`). The detected service and a preview appear and a start time in the address (t=…) is filled in. Set the start / end time, Start (When Clicked On / Automatically), Loop and Mute, then **Insert**. The editor, exports and print show the service's thumbnail as the poster frame; in the show the play button (or Automatically) starts the embedded player. The Format tab's **Online Video** section edits the address, times and start mode and refreshes the poster. Saved as PPTX it becomes a standard online video object.
 
 ### Record Audio, Screen Recording, Live Video
 
 - **Insert › Audio › Record Audio…**: choose the microphone, watch the level meter, press **Record** (Pause / Resume as needed) and **Stop**. Listen, name it and press **Insert**.
 - **Insert › Screen Recording…**: **Select Screen** picks a screen, window or tab; **Select Area** lets you drag the part to record. Choose audio, microphone and pointer, then Record → Stop → **Insert** (a video). Keep the app window open while recording an area.
-- **Insert › Video › Live Video (Cameo)…**: choose the camera and mirroring; the camera object shows the live feed in the editor and the show. The Format tab changes the camera, shape (oval by default), border and **Snapshot as Placeholder**; thumbnails, export and print use the placeholder picture.
+- **Insert › Video › Live Video (Camera)…**: choose the camera and mirroring; the camera object shows the live feed in the editor and the show. The Format tab changes the camera, shape (oval by default), border and **Snapshot as Placeholder**; thumbnails, export and print use the placeholder picture.
 
 ![Record Audio](images/en/record-audio.jpg)
 
@@ -714,7 +714,7 @@ Select a video or audio clip and the Format tab shows a **Playback** section.
 
 ### Soundtrack
 
-**Insert › Audio › Soundtrack…**, **Slide Show › Soundtrack…** or **Soundtrack** in the Document tab (Keynote style). Choose **Off / Play Once / Loop**, add audio files to the playlist and reorder them. It plays from the start of the show across all slides and is mixed into the movie export.
+**Insert › Audio › Soundtrack…**, **Slide Show › Soundtrack…** or **Soundtrack** in the Document tab. Choose **Off / Play Once / Loop**, add audio files to the playlist and reorder them. It plays from the start of the show across all slides and is mixed into the movie export.
 
 ![Soundtrack](images/en/soundtrack.jpg)
 
@@ -758,16 +758,16 @@ The Navigator's **Selection** tab (**View › Selection Pane**, `Alt+F10`) lists
 
 ## 18. Slide master and backgrounds
 
-- **View › Slide Master** (Keynote: Edit Master Slides) opens the Slide Master view on the layout the current slide uses. The left panel shows every **slide master** (large thumbnail) with its **layouts** below it; the number next to a layout is how many slides use it, and its tooltip lists them. Click a master or a layout to edit it on the slide area with the normal tools (text boxes, shapes, pictures, backgrounds…). Changes reach every slide that uses it at once.
-- The **Slide Master bar** above the slide: **Insert Slide Master**, **Insert Layout**, **Delete** (only masters / layouts no slide uses), **Rename**, **Preserve** (keep a master even when no slide uses it), **Insert Placeholder ▾** (Content, Content (Vertical), Text, Text (Vertical), Picture, Chart, Table, SmartArt, Media, Online Image — on layouts), the **Title** and **Footers** check boxes of the layout, **Master Text Styles…**, **Master Theme ▾** (each master can have its own theme), **Format Background…**, **Hide Background Graphics** (the layout does not show the master's shapes) and **Close Master View**. The same commands are under **Slide › Slide Master** and in the right-click menus of the tree and the slide; **Duplicate** and **Delete Unused Layouts** are in the tree's menu.
+- **View › Slide Master** opens the Slide Master view on the layout the current slide uses. The left panel shows every **slide master** (large thumbnail) with its **layouts** below it; the number next to a layout is how many slides use it, and its tooltip lists them. Click a master or a layout to edit it on the slide area with the normal tools (text boxes, shapes, pictures, backgrounds…). Changes reach every slide that uses it at once.
+- The **Slide Master bar** above the slide: **Insert Slide Master**, **Insert Layout**, **Delete** (only masters / layouts no slide uses), **Rename**, **Preserve** (keep a master even when no slide uses it), **Insert Placeholder ▾** (Content, Content (Vertical), Text, Text (Vertical), Picture, Chart, Table, Diagram Graphic, Media, Online Image — on layouts), the **Title** and **Footers** check boxes of the layout, **Master Text Styles…**, **Master Theme ▾** (each master can have its own theme), **Format Background…**, **Hide Background Graphics** (the layout does not show the master's shapes) and **Close Master View**. The same commands are under **Slide › Slide Master** and in the right-click menus of the tree and the slide; **Duplicate** and **Delete Unused Layouts** are in the tree's menu.
 - **Master text styles**: select the master's title or text placeholder and format it (font, size, colour, bold…), or open **Master Text Styles…** to set the title style and the nine body levels (font, size, colour, bold / italic, alignment, bullet, line spacing, space before / after, indents). Slide titles and texts follow, except what you formatted yourself on a slide.
-- **Placeholders** inherit position and formatting from their layout (and the layout from the master). Move or format one on a slide and it keeps your change; **Slide › Reset Slide** puts the layout's position and formatting back (and adds placeholders the layout gained). Text typed into an empty layout placeholder becomes its prompt on new slides. An empty content, chart, table, SmartArt, media or online-image placeholder on a slide shows icons — click one to make that object in the placeholder.
+- **Placeholders** inherit position and formatting from their layout (and the layout from the master). Move or format one on a slide and it keeps your change; **Slide › Reset Slide** puts the layout's position and formatting back (and adds placeholders the layout gained). Text typed into an empty layout placeholder becomes its prompt on new slides. An empty content, chart, table, Diagram Graphic, media or online-image placeholder on a slide shows icons — click one to make that object in the placeholder.
 - **New Slide** and **Layout** (toolbar, Slide menu, right-click, Slide tab) list the layouts of the slide's master with small pictures — other masters as sub-menus. Changing the layout moves the text, pictures and objects into the new placeholders of the same kind; nothing is lost.
 - **Insert › Header & Footer…**: on slides, the date (updated automatically or fixed), slide number and footer text, optionally not on title slides — **Apply** (selected slides) or **Apply to All**; the footer placeholders come from the layout. On **Notes and Handouts**: date, header, page number and footer.
 - **View › Notes Master** / **View › Handout Master**: the printed notes page and handout page. Turn the placeholders on or off (header, date, slide image, body, footer, page number), drag them with the mouse (the blue corner resizes), choose the orientation, the slides per handout page, the notes text font / size / colour and a background. The print window (File › Print, Notes Pages / Handouts) uses them.
 - **Hide Master Graphics** hides the master and layout decoration on one slide.
 - **Format › Format Background…**: turn off **Use theme background** and choose **Solid · Gradient · Picture · Dynamic**. **Apply to All** gives every slide the same background. In the Slide Master view it sets the master's or the layout's background.
-- PowerPoint files keep all of this: every master with its layouts (names, types, placeholders), master text styles, the notes and handout masters.
+- PPTX files keep all of this: every master with its layouts (names, types, placeholders), master text styles, the notes and handout masters.
 
 ![Slide master](images/en/slide-master.jpg)
 
@@ -785,7 +785,7 @@ The Navigator's **Selection** tab (**View › Selection Pane**, `Alt+F10`) lists
 
 ### The Animate tab and the Animation Pane
 
-Select an object and open the Task Pane's **Animate** tab. The top picks **Entrance · Emphasis · Exit · Motion Paths** (Basic / Subtle / Moderate / Exciting / Keynote builds); hovering a tile previews it. **More Entrance Effects… / More Emphasis Effects… / More Exit Effects… / More Motion Paths…** in the Animation menu show the same lists.
+Select an object and open the Task Pane's **Animate** tab. The top picks **Entrance · Emphasis · Exit · Motion Paths** (Basic / Subtle / Moderate / Exciting / Showcase Builds); hovering a tile previews it. **More Entrance Effects… / More Emphasis Effects… / More Exit Effects… / More Motion Paths…** in the Animation menu show the same lists.
 
 Below is the **Animation Pane** (**Animation › Animation Pane**): the click sequence and trigger sequences with timeline bars (drag = delay, drag the right edge = duration), `Ctrl` / `Shift` multi-select, drag to reorder, and the ▾ menu (On Click / With Previous / After Previous, Effect Options, Timing, Play From). **Preview** plays the slide; **Remove All Animations on Slide** clears them. A ★ next to a thumbnail marks a slide with animations.
 
@@ -806,15 +806,15 @@ Double-click a row or choose **Animation › Effect Options…** (**Timing and T
 - **Animation Painter** (`Alt+Shift+C`), then click another object to copy the animations.
 - Motion paths: 30 presets or a **Custom Path** (line / curve / freeform / scribble). Paths show on the slide (green start, red end); drag to move, **Edit Points · Reverse Path Direction · Lock Path**.
 
-### Transitions and Morph (Magic Move)
+### Transitions and Transform
 
-Task Pane **Slide** tab (and under the Animate tab) › **Transition**, or **Animation › All Transitions…**. Choose from **Subtle / Exciting / Dynamic Content / Keynote**, previewed on hover. Shred, Fracture, Crush, Origami, Page Curl and others are drawn with WebGL. The Keynote category also has **Anagram** (the letters of one slide move to the same letters of the next), **Iris** (in / out), **Move In**, **Pivot**, **Fade and Move** and **Fade Through Color** (a colour below Effect Options); builds have **Anagram** too. Set **Effect Options, Duration, Sound** (loop until next sound) and **Advance** (on click / after a time), then **Apply to All**.
+Task Pane **Slide** tab (and under the Animate tab) › **Transition**, or **Animation › All Transitions…**. Choose from **Subtle / Exciting / Dynamic Content / Showcase**, previewed on hover. Shred, Fracture, Crush, Origami, Page Curl and others are drawn with WebGL. The Showcase category also has **Anagram** (the letters of one slide move to the same letters of the next), **Iris** (in / out), **Move In**, **Pivot**, **Fade and Move** and **Fade Through Color** (a colour below Effect Options); builds have **Anagram** too. Set **Effect Options, Duration, Sound** (loop until next sound) and **Advance** (on click / after a time), then **Apply to All**.
 
-**Morph (Magic Move)**: duplicate a slide, move objects or change their size, rotation, colour or transparency on the copy, and set the copy's transition to **Morph** — the show then glides between the two slides. Objects pair up when one was duplicated from the other or when they have the same **name**. In **Effect Options** choose **Objects / Words / Characters**: with Words or Characters, text pairs up word by word or letter by letter and slides into place; unmatched words fade in or out.
+**Transform**: duplicate a slide, move objects or change their size, rotation, colour or transparency on the copy, and set the copy's transition to **Transform** — the show then glides between the two slides. Objects pair up when one was duplicated from the other or when they have the same **name**. In **Effect Options** choose **Objects / Words / Characters**: with Words or Characters, text pairs up word by word or letter by letter and slides into place; unmatched words fade in or out.
 
 ![Transitions](images/en/transitions.jpg)
 
-![Morph by word](images/en/tut-19-morph-words.jpg)
+![Transform by word](images/en/tut-19-transform-words.jpg)
 
 ### Zoom
 
@@ -830,7 +830,7 @@ Task Pane **Slide** tab (and under the Animate tab) › **Transition**, or **Ani
 
 ---
 
-## 20. Slide show, presenter view, Keynote Live
+## 20. Slide show, presenter view, Present Online
 
 | Command | Shortcut |
 |---|---|
@@ -870,12 +870,39 @@ Current slide, **next slide** (next build preview), **notes** (text size), elaps
 - **Swap Displays** at the top (**Slide Show › Swap Displays**) exchanges the show and presenter displays.
 - **Customize** turns the current slide, next slide, notes, clock, timer, ready-to-advance indicator and slide strip on or off, sizes and orders them and saves named layouts (Standard, Large Notes, Slides Only, Next Slide Focus built in). The indicator is red while builds run and green when you can advance.
 
+### Using a presenter remote (USB pointer)
+
+A wireless presenter remote with a USB receiver (laser and air-mouse pointers included) works as a keyboard and mouse, so there is nothing to install: plug it in. Its buttons use the default keys below; change them in **Settings › Presenter Remote** (**Slide Show › Presenter Remote…**).
+
+| Key the remote button sends | Action |
+|---|---|
+| `PageDown` `→` `↓` `Space` `Enter` `Tab` `N` | Next (one animation step or the next slide) |
+| `PageUp` `←` `↑` `Backspace` `Shift+Tab` `P` | Previous |
+| `.` or `B` / `,` or `W` | Black / white screen (press again to return) |
+| `F5` / `Shift+F5` | Editor: start from the beginning / current slide; in the show: end it (start / stop button) |
+| `Esc` | Closes the open help, zoom or pen; otherwise ends the show |
+| `L` / `D` or `Ctrl+P` | Laser pointer / pen on and off |
+| `E` | Erase all ink |
+| `Home` / `End` | First / last slide |
+| Media keys ⏭ / ⏮ / ⏯ / ⏹ | Next / previous / play or pause the notes narration or video / end the show |
+| Volume keys (option) | Volume down = next, volume up = previous, mute = black screen |
+| Wheel / click / pointer movement | Next and previous / next / shows the pointer and laser |
+
+- **Learn**: click **Learn** beside an action, then press the remote's button — its key is added to the action (and removed from any other). Remove one key with its `×`, all of them with **Clear**, and go back to the defaults with **Reset to Defaults**.
+- **Test**: click the test box and press a button to see the key received and the action it runs (`Esc` there does not close the window).
+- **Held Button Repeat Interval**: a held button advances once per interval (600 ms by default), so slides are not skipped. The wheel also moves one slide per interval.
+- **Laser Pointer Gesture**: a **Long Press** or **Double Press** of the **Gesture Button** (the black screen button by default) turns the laser pointer on and off. The button's own action then runs on release (after the double-press interval).
+- Switch **Use Media Keys**, **Use Volume Keys** and **Mouse Wheel Advances** on or off. With **Use a Presenter Remote** off only the show's built-in keys remain.
+- The same buttons work in the presenter view. In the desktop app the show window takes the keyboard when it opens, and keys left in the main window are forwarded to the show. Remotes differ in the keys they send: for a button that does nothing, check its key with **Test** and assign it with **Learn**.
+
+![Settings › Presenter Remote](images/en/settings-remote.jpg)
+
 ### Custom shows, Set Up Show, Reading View
 
 - **Slide Show › Custom Shows…**: new, edit, copy, remove, show — different sets of slides for different audiences from one document.
 - **Slide Show › Set Up Show…**: presented by a speaker / browsed by an individual (window) / browsed at a kiosk, slide range or custom show, loop, without narration / animation, pen / highlighter / laser colours, manual or timings, monitors.
 - **View › Reading View**: plays inside the window. The bar below has a menu (Full Screen, Copy Slide, Print, Edit Slides), Normal / Slide Sorter / Slide Show buttons and Full Screen.
-- **Set Up Show…** › "Pointer, exit and Keynote options": Arrow Options (Automatic / Visible / Hidden), **Links Only** (slides advance only through hyperlinks and action buttons), **Require password to exit show** with the password (asked on Esc / End Show) and **Swap Displays**. In the show, right-click › **Pointer Options** has Arrow Options and the laser pointer colour.
+- **Set Up Show…** › "Pointer, exit and navigation options": Arrow Options (Automatic / Visible / Hidden), **Links Only** (slides advance only through hyperlinks and action buttons), **Require password to exit show** with the password (asked on Esc / End Show) and **Swap Displays**. In the show, right-click › **Pointer Options** has Arrow Options and the laser pointer colour.
 - **Rehearse Timings**: times every slide and asks to keep the timings at the end. **Clear Timings** removes them. For speech practice see [Rehearse with Coach](#rehearse-with-coach).
 
 ![Custom Shows](images/en/custom-shows.jpg)
@@ -888,14 +915,14 @@ Current slide, **next slide** (next build preview), **notes** (text size), elaps
 
 ![Subtitle Settings](images/en/subtitles.jpg)
 
-### Present Online (Keynote Live) and the phone remote
+### Present Online and the phone remote
 
-**Slide Show › Present Online (Keynote Live)…**.
+**Slide Show › Present Online…**.
 
 - Desktop: a **viewer link + QR code** (optional passcode) and a **phone remote link + QR code** (pairing pin) on the local network. Viewers follow slides, builds, transitions and ink in any phone or PC browser; the remote does previous / next / go to / black and shows the notes.
 - Web version: they open only as other windows of the same browser (**Open Viewer Window / Open Remote Window**). Hosting on the network (LAN) needs the desktop app.
 
-![Present Online](images/en/keynote-live.jpg)
+![Present Online](images/en/present-online.jpg)
 
 ### Live Polls and Quizzes
 
@@ -903,23 +930,23 @@ Current slide, **next slide** (next build preview), **notes** (text size), elaps
 
 ### Narration with a neural voice (TTS)
 
-The slide show can read each slide's **speaker notes** aloud with a natural neural voice (**Supertonic**, by Supertone) and keep the slide on screen until everything is read, then move on by itself.
+The slide show can read each slide's **speaker notes** aloud with a natural **neural voice model** and keep the slide on screen until everything is read, then move on by itself.
 
 - **Turn it on**: **Slide Show › Read Aloud (TTS) › Narrate Notes (TTS)** (`Ctrl+Alt+T`), **Settings › Read Aloud**, or `T` during the show. `Shift+T` pauses and resumes. The show's right-click menu has **Narration**, **Pause Narration** and **Record Show with Narration**; the presenter view has the same buttons and highlights the sentence being read in the notes.
 - **How it reads**: sentence by sentence, with a pause between paragraphs. On a slide with builds, one notes paragraph is read per click and the click follows the speech; otherwise all notes are read and then the next slide comes. **Next / Previous** stops the reading and goes on with the new slide. A slide without notes stays for the seconds set in Settings (0 = until a click); a slide with its own recorded narration plays that recording. The next slide is prepared while the current one is read, so there are no gaps. Reading View is narrated too.
-- **Voice model**: the models are not part of the installer. When narration is turned on and the model is missing it is downloaded automatically (Supertonic 3, 145 MB, 31 languages; or Supertonic 2, 96 MB, Korean / English / Spanish / Portuguese / French) with a progress window (percent, speed, time left, **Cancel**; a stopped download resumes where it stopped). After that it works **offline**. Without a model and without a connection the system voices read instead, with a notice.
-- **Settings › Read Aloud**: on / off, engine (Supertonic / system voices), voice model, **speaker** (10 voices) with **Preview**, language (automatic per sentence, or one language), speed, volume, pitch (system voices), quality, pause between paragraphs, what is read (notes only / slide text + notes / slide text only), one notes paragraph per click, time of slides without notes, automatic download, and the **voice models** list (size, languages, installed or partly downloaded, **Download / Resume**, **Delete**, **Open Folder** in the desktop app).
+- **Voice model**: the models are not part of the installer. When narration is turned on and the model is missing it is downloaded automatically (voice model v3, 145 MB, 31 languages; or voice model v2, 96 MB, Korean / English / Spanish / Portuguese / French) with a progress window (percent, speed, time left, **Cancel**; a stopped download resumes where it stopped). After that it works **offline**. Without a model and without a connection the system voices read instead, with a notice.
+- **Settings › Read Aloud**: on / off, engine (Neural voice model / System voices), voice model, **speaker** (10 voices) with **Preview**, language (automatic per sentence, or one language), speed, volume, pitch (system voices), quality, pause between paragraphs, what is read (notes only / slide text + notes / slide text only), one notes paragraph per click, time of slides without notes, automatic download, and the **voice models** list (size, languages, installed or partly downloaded, **Download / Resume**, **Delete**, **Open Folder** in the desktop app).
 - **Play notes while editing**: the **Play** button on the notes pane's bar (or **Review › Play Notes of This Slide**) reads the current slide's notes and highlights each sentence; click it again to stop.
-- **Recording**: **Slide Show › Read Aloud (TTS) › Save Narration to Slides** turns the narration into slide recordings (the deck then replays without TTS and keeps the timing in PowerPoint). **File › Export › Movie with Narration (TTS)…** renders an MP4 (H.264) or WebM video in which each slide lasts as long as its narration. **Record Slide Show with Narration (Live)** records the running show (you pick the window / tab to capture) with the narration track and saves the video when you stop or the show ends.
-- Models: Supertone Supertonic (OpenRAIL-M licence) in the sherpa-onnx INT8 conversion, run with onnxruntime-web (MIT) inside the app.
+- **Recording**: **Slide Show › Read Aloud (TTS) › Save Narration to Slides** turns the narration into slide recordings (the deck then replays without TTS and keeps the timing in PPTX files). **File › Export › Movie with Narration (TTS)…** renders an MP4 (H.264) or WebM video in which each slide lasts as long as its narration. **Record Slide Show with Narration (Live)** records the running show (you pick the window / tab to capture) with the narration track and saves the video when you stop or the show ends.
+- Models: a neural voice model (OpenRAIL-M licence) in the sherpa-onnx INT8 conversion, run with onnxruntime-web (MIT) inside the app.
 
 ---
 
 ## 21. Speaker notes and find
 
 - **Speaker notes**: type them in the bottom panel's **Speaker Notes** tab. They feed the presenter view, notes printing and the AI notes writer. With nothing selected, **Edit Notes** in the Format tab opens them too.
-- The **formatting bar** above the notes: bold, italic, underline, strikethrough, font size, font colour, highlight, bullets, numbering, indent / outdent, links and Clear Formatting (`Ctrl+B/I/U/K`, `Tab` / `Shift+Tab`). **View › Notes Page** edits the same notes with the same bar. The formatting shows in the presenter view, on printed notes pages (long notes continue on the next page), in the HTML export and survives PowerPoint save and open.
-- **Check Document** (**Help › Check Document**, bottom **Checker** tab): finds empty titles, overflowing text, objects off the slide, pictures without alt text, very small text and slides with too much text. Click an entry to go to that slide. For the accessibility checker see [chapter 23](#23-review-language-speech-accessibility-designer-coach).
+- The **formatting bar** above the notes: bold, italic, underline, strikethrough, font size, font colour, highlight, bullets, numbering, indent / outdent, links and Clear Formatting (`Ctrl+B/I/U/K`, `Tab` / `Shift+Tab`). **View › Notes Page** edits the same notes with the same bar. The formatting shows in the presenter view, on printed notes pages (long notes continue on the next page), in the HTML export and survives PPTX save and open.
+- **Check Document** (**Help › Check Document**, bottom **Checker** tab): finds empty titles, overflowing text, objects off the slide, pictures without alt text, very small text and slides with too much text. Click an entry to go to that slide. For the accessibility checker see [chapter 23](#23-review-language-speech-accessibility-design-suggestions-coach).
 - **Find…** (`Ctrl+F`) / **Replace…** (`Ctrl+H`): **Match case · Whole words · Include notes**, **Find · Replace · Replace All**.
 
 ![Checker](images/en/checker.jpg)
@@ -932,7 +959,7 @@ The slide show can read each slide's **speaker notes** aloud with a natural neur
 
 ### Memos
 
-Unlike speaker notes, **a memo is a note attached to an object (shape, picture, table …) or to a slide**. Memos are saved in the document (`.spch`) and in PowerPoint files (`.pptx`, modern comments anchored to the shape) and are still there when the file is opened again.
+Unlike speaker notes, **a memo is a note attached to an object (shape, picture, table …) or to a slide**. Memos are saved in the document (`.spch`) and in PPTX files (`.pptx`, modern comments anchored to the shape) and are still there when the file is opened again.
 
 - **Add Memo**: right-click an object › **Add Memo**, or select it and choose **Review › Add Memo** (`Ctrl+Alt+M`, Insert › Memo). With nothing selected the memo belongs to the slide. Type in the box of the bottom **Memo List** tab and press **Send**. Typing `@` suggests library users and memo authors (any other `@name` works too).
 - An object with memos shows a **memo marker** (number) at its top right that moves with the object; clicking the marker opens the memo. Markers of slide memos can be dragged.
@@ -977,7 +1004,7 @@ Save to the library and share it as "Everyone can edit" (**File › Share…**):
 - **Password to Modify…**: without it the presentation opens read-only (**Enter Password** on the yellow bar).
 - **Mark as Final**: a red bar appears and editing is blocked; **Edit Anyway** removes the mark.
 - **Always Open Read-Only**: opens read-only; **Edit Anyway** on the bar enables editing.
-- For PowerPoint passwords see [chapter 26](#26-file-formats).
+- For PPTX passwords see [chapter 26](#26-file-formats).
 
 ![Encrypt with Password](images/en/protect-password.jpg)
 
@@ -985,7 +1012,7 @@ Save to the library and share it as "Everyone can edit" (**File › Share…**):
 
 - **File › Info › Info**: protection, inspection, the number of versions and a properties summary (slides, words, media size, created / modified, total editing time).
 - **Inspect Document…**: finds comments, document properties and personal information, speaker notes, hidden slides, off-slide content, invisible objects, custom data and recordings / ink, with **Remove All** per category (undoable). Use it before sharing.
-- **Check Compatibility…**: lists what changes or is lost when saving as PowerPoint (.pptx) — icons, some picture filters, animation effects PowerPoint lacks, newer transitions, comment replies / resolved state, the password to modify … — with slide numbers.
+- **Check Compatibility…**: lists what changes or is lost when saving as PPTX (.pptx) — icons, some picture filters, animation effects PPTX has no equivalent for, newer transitions, comment replies / resolved state, the password to modify … — with slide numbers.
 - **Properties…**: **Summary** (title, subject, author, manager, company, category, keywords, comments, status), **Custom** properties (text, number, date, yes/no) and **Statistics** (slides, hidden slides, words, paragraphs, notes, comments, objects, media size, created / modified, last modified by, total editing time).
 
 ![Info window](images/en/info-window.jpg)
@@ -996,7 +1023,7 @@ Save to the library and share it as "Everyone can edit" (**File › Share…**):
 
 ---
 
-## 23. Review, language, speech, accessibility, Designer, Coach
+## 23. Review, language, speech, accessibility, Design Suggestions, Coach
 
 These live in the **Review** menu and the Task Pane's **Review** tab (Spelling, Thesaurus, Smart Lookup, Design Ideas, Reading Order, Alt Text, Read Aloud).
 
@@ -1012,14 +1039,14 @@ These live in the **Review** menu and the Task Pane's **Review** tab (Spelling, 
 
 ### Language and translation
 
-- **Review › Language › Set Proofing Language…** marks the selected text with one of 33 languages (shown with flags) and can turn off "check spelling and grammar". **Change Language of All Text…** marks the whole deck. It is saved as PowerPoint's `lang` / `noProof`.
+- **Review › Language › Set Proofing Language…** marks the selected text with one of 33 languages (shown with flags) and can turn off "check spelling and grammar". **Change Language of All Text…** marks the whole deck. It is saved in PPTX as `lang` / `noProof`.
 - **Review › Translate… › Translate… / Translate Presentation…**: choose the target language (33) and the range (selection / current slide / whole deck) and the AI translates. Bold, italic, colour and paragraph formatting are kept, speaker notes can be included, and one Undo reverts it.
 
 ![Translate](images/en/translate.jpg)
 
 ### Thesaurus, Smart Lookup, Define, Word Count
 
-- Select a word and press `Shift+F7` (**Review › Thesaurus**) for synonyms by meaning and antonyms; click one to replace the word. English uses the built-in WordNet data offline; Korean and **Ask the AI for more** use the AI.
+- Select a word and press `Shift+F7` (**Review › Thesaurus**) for synonyms by meaning and antonyms; click one to replace the word. English uses the built-in thesaurus data offline; Korean and **Ask the AI for more** use the AI.
 - **Smart Lookup** gives an explanation, key facts and related topics, **Define** a dictionary entry; both can go to the notes or a new slide (AI needed).
 - **Review › Word Count & Statistics**: slides, hidden slides, words, characters (with / without spaces), paragraphs, notes words, sections, pictures, charts, tables, media, shapes and Korean words, an estimated speaking time and a per-slide table (click a row to go there).
 
@@ -1028,7 +1055,7 @@ These live in the **Review** menu and the Task Pane's **Review** tab (Spelling, 
 ### Dictate and Read Aloud
 
 - **Review › Dictate** types what you say into the text box being edited (or the selected box, or a new one). The bar at the top changes the language (flags) and stops. Say "period, comma, question mark, new line" for punctuation. The desktop uses Windows speech recognition, the web the browser's (Web Speech API); switch **Settings › Proofing › Speech recognition engine** to Whisper to use an OpenAI-compatible `/audio/transcriptions` server.
-- **Review › Read Aloud** (`Ctrl+Alt+Space`) reads the selected objects or the current slide in reading order and highlights the word being read. **Read Aloud Options**: language, voice, speed, read from here to the end, pause and previous / next paragraph. When **Settings › Read Aloud** uses Supertonic and its model is installed, Read Aloud speaks with that neural voice (speaker, speed and volume from there); otherwise it uses the system voices.
+- **Review › Read Aloud** (`Ctrl+Alt+Space`) reads the selected objects or the current slide in reading order and highlights the word being read. **Read Aloud Options**: language, voice, speed, read from here to the end, pause and previous / next paragraph. When **Settings › Read Aloud** uses the neural voice and its model is installed, Read Aloud speaks with that neural voice (speaker, speed and volume from there); otherwise it uses the system voices.
 
 ### Check Accessibility, Reading Order, Alt Text
 
@@ -1064,7 +1091,7 @@ These live in the **Review** menu and the Task Pane's **Review** tab (Spelling, 
 | **Page Setup** | **Paper**: A3, A4, A5, B4, B5 (ISO and JIS), Letter, Legal, Tabloid, Executive, Slide size, Custom (mm / in). **Orientation**, **Margins** (normal, narrow, wide, none, custom), **Center on page**, **Scale** (fit to page or 10–400 %) |
 | **Header & Footer** | **Date** (update automatically with a format, or fixed), **Page number** and its position (top / bottom × left / centre / right), **Header** and **Footer** text (`{title}` `{page}` `{pages}` `{date}`), **Apply to** (notes, handouts and outline, or all pages), **Watermark** (faint diagonal text) |
 
-- **Print**: on the desktop it goes straight to the chosen printer without a system dialog; printers that write a file (Microsoft Print to PDF) save a PDF instead. The web version uses the browser's print dialog, where copies and two-sided printing are chosen too.
+- **Print**: on the desktop it goes straight to the chosen printer without a system dialog; printers that write a file (a PDF printer) save a PDF instead. The web version uses the browser's print dialog, where copies and two-sided printing are chosen too.
 - **Save as PDF**: asks for a file name and writes a PDF at the paper size.
 - Notes that do not fit on one notes page continue on the following pages (the slide picture appears only on the first).
 - Printing or saving a PDF keeps those settings in the document, so the next print of that deck starts with them (the range and the printer are not kept). **Save as Default** makes them the starting point for every document; **Reset to Defaults** goes back to the original settings.
@@ -1077,14 +1104,14 @@ These live in the **Review** menu and the Task Pane's **Review** tab (Spelling, 
 
 ## 25. Export
 
-### The Export dialog (HTML, Word, PDF, Markdown, pictures)
+### The Export dialog (HTML, DOCX, PDF, Markdown, pictures)
 
-**File › Export › Export…**, the **Export** button on the toolbar (next to Print), or a context menu opens one dialog for every document format. The direct items **Export as HTML Document… / Word Document… / PDF… / Markdown…** open it with that format chosen.
+**File › Export › Export…**, the **Export** button on the toolbar (next to Print), or a context menu opens one dialog for every document format. The direct items **Export as HTML Document… / DOCX Document… / PDF… / Markdown…** open it with that format chosen.
 
 | Format | Type and options |
 |---|---|
 | **HTML** | **Document**: one readable, responsive web page — each slide's title, text (paragraphs, bullet / numbered lists by level, links), tables as HTML tables, equations as MathML, pictures / charts / diagrams as pictures, contents list and speaker notes (optional); colours and fonts from the deck's theme, a dark scheme and print rules. **Pictures**: *Embedded* (one self-contained file) or *Separate files* (`<name>_files/` next to the page). **Presentation player**: the slide-show page with transitions |
-| **Word** | **Document**: a real .docx — Heading 1 per slide (bookmarked), lists with their levels, tables (header row, merged cells), pictures, equations (Office Math), speaker notes in their own style, optional table of contents, each slide on a new page, paper / orientation / margins. **Handouts**: the five handout layouts |
+| **DOCX** | **Document**: a real .docx — Heading 1 per slide (bookmarked), lists with their levels, tables (header row, merged cells), pictures, equations (OOXML equations), speaker notes in their own style, optional table of contents, each slide on a new page, paper / orientation / margins. **Handouts**: the five handout layouts |
 | **PDF** | **Slides** (bookmarks, structure tags, PDF/A, comments, ink, quality), **Document** (the HTML document paginated; desktop: through the print window so the text can be selected, web: a picture PDF), **Notes pages**, **Handouts** (1–9 per page), **Outline**; paper, orientation and margins |
 | **Markdown** | Headings per slide, lists with levels, GFM tables, links, `$LaTeX$` equations, notes as block quotes, front matter (title, author, date). **Pictures**: *Embedded* as `data:` URIs — *Definitions at the end* (`![alt][img-…]` with the data at the end, so the text stays readable) or *Inline* — or *Separate files* in `<name>_images/` (desktop: the folder next to the .md; web: one .zip with the .md and the folder) |
 | **Pictures** | One picture per slide: PNG, JPEG, SVG, GIF, TIFF, BMP, EMF; resolution, JPEG quality |
@@ -1100,20 +1127,20 @@ Context menus: the slide list and the slide sorter have **Export This Slide…**
 | Format | Contents |
 |---|---|
 | **PDF…** | The Export dialog with **PDF › Slides** chosen |
-| **PowerPoint (.pptx)…**, **Password-Protected PowerPoint (.pptx)…**, **PowerPoint Show (.ppsx)**, **PowerPoint Template (.potx)**, **OpenDocument Presentation (.odp)** | [chapter 26](#26-file-formats) |
+| **PPTX Presentation (.pptx)…**, **Password-Protected PPTX (.pptx)…**, **PPSX Show (.ppsx)**, **POTX Template (.potx)**, **OpenDocument Presentation (.odp)** | [chapter 26](#26-file-formats) |
 | **PNG Images… / JPEG Images…** | The Export dialog with **Pictures** (PNG / JPEG) chosen: one picture per slide, **Resolution** (0.5×–3×), JPEG **quality** |
 | **Web Page (HTML)…** | The Export dialog with **HTML › Presentation player** chosen: a single-file HTML slide show (keyboard navigation) |
 | **Movie (MP4/WebM)…** | Range, resolution (480p, 720p, 1080p, 4K), seconds for slides without timings, frame rate, format (MP4 H.264 when available, else WebM), recorded timings / narrations, media audio, transitions and animations |
 | **Animated GIF…** | Size, frames per second, loop (forever / once / n times), transitions and animations, slide range, dithering |
-| **Images (per Build)…** | PNG / JPEG, scale, one image per build stage (Keynote style); a folder on the desktop, a ZIP on the web |
+| **Images (per Build)…** | PNG / JPEG, scale, one image per build stage; a folder on the desktop, a ZIP on the web |
 | **Outline Text…** | The Export dialog with **Markdown** chosen: titles, body text with its levels and notes (.md) |
-| **Create Handouts in Microsoft Word…** | The Export dialog with **Word › Handouts** chosen. Five page layouts (notes next to slides, blank lines next to slides, notes below slides, blank lines below slides, outline only), **Paste / Paste link** (the presentation's path under each picture), hidden slides optional → .docx |
+| **Create Handouts as a DOCX Document…** | The Export dialog with **DOCX › Handouts** chosen. Five page layouts (notes next to slides, blank lines next to slides, notes below slides, blank lines below slides, outline only), **Paste / Paste link** (the presentation's path under each picture), hidden slides optional → .docx |
 | **Package Presentation (Package for CD)…** | Package name; desktop: Copy to Folder or ZIP, web: ZIP. The .spch, an optional .pptx copy, a Links folder (linked videos, attached files and file hyperlinks, with the links pointing at the copies), a Fonts folder (only fonts whose licence allows it) and a README with the contents and every font's status |
-| **PowerPoint 97-2003 (.ppt)…** | Slides, shapes, formatted text, pictures, solid backgrounds, hidden slides, notes |
+| **97-2003 Presentation (.ppt)…** | Slides, shapes, formatted text, pictures, solid backgrounds, hidden slides, notes |
 | **PDF (Options)…** | Range, include hidden slides / comments / ink, bookmarks (none / slides / sections), document structure tags for accessibility, PDF/A metadata with sRGB, standard / minimum size |
 | **XPS Document (.xps)… / OpenXPS Document (.oxps)…** | A vector fixed page per slide (shapes as paths, text as selectable, searchable glyphs in the embedded fonts, pictures as images) and a document outline |
 | **Outline / Rich Text Format (.rtf)…** | Titles = Heading 1, bullet levels = Heading 2 … |
-| **PowerPoint Picture Presentation…** | One picture per slide (notes and transitions kept) |
+| **PPTX Picture Presentation…** | One picture per slide (notes and transitions kept) |
 | **Strict Open XML Presentation…** | A .pptx in the Strict format |
 | **GIF · TIFF · BMP · SVG · EMF Pictures…** | One picture file per slide (SVG is vector) |
 
@@ -1148,36 +1175,36 @@ Movies and GIFs play the show frame by frame in a hidden page (every transition,
 | Format | Opens as |
 |---|---|
 | MySpeechMaster document (`.spch`, `.myspeech`) | Itself |
-| PowerPoint Presentation (`.pptx`) | A new tab; Save asks where to save it as `.spch` instead of overwriting the original |
-| PowerPoint Show (`.ppsx`) | Starts the slide show right away |
-| PowerPoint Template (`.potx`) | A new untitled presentation |
-| Password-protected PowerPoint file | A password box (a wrong password asks again) |
+| PPTX Presentation (`.pptx`) | A new tab; Save asks where to save it as `.spch` instead of overwriting the original |
+| PPSX Show (`.ppsx`) | Starts the slide show right away |
+| POTX Template (`.potx`) | A new untitled presentation |
+| Password-protected PPTX file | A password box (a wrong password asks again) |
 | OpenDocument Presentation (`.odp`, also password-protected) | A new tab |
-| PowerPoint 97-2003 (`.ppt`) | Slides, text (size, bold, italic, underline, colour, font, alignment, bullets), pictures, shapes, groups, freeforms, notes, hidden slides (best effort, no animations) |
+| 97-2003 Presentation (`.ppt`) | Slides, text (size, bold, italic, underline, colour, font, alignment, bullets), pictures, shapes, groups, freeforms, notes, hidden slides (best effort, no animations) |
 
-Files are recognised by their content, so a renamed file still opens. EMF / WMF / TIFF pictures inside a PowerPoint file are made visible, and embedded objects come in as attached-file objects. **File › Import** has **PowerPoint File (.pptx)…, Images as Slides…, Outline Text (.txt/.md)…, Slides from Word or Outline…**.
+Files are recognised by their content, so a renamed file still opens. EMF / WMF / TIFF pictures inside a PPTX file are made visible, and embedded objects come in as attached-file objects. **File › Import** has **PPTX File (.pptx)…, Images as Slides…, Outline Text (.txt/.md)…, Slides from DOCX Document or Outline…**.
 
-### What comes in from PowerPoint
+### What comes in from PPTX files
 
-SmartArt becomes a group of shapes exactly as PowerPoint drew it, so every box stays editable. Charts use their saved values and fall back to the embedded Excel data. Notes, comments (with replies and resolved state), sections, hidden slides, custom shows, header & footer, slide size, equations, text effects (glow, shadow, reflection, 3-D), WordArt transforms, vertical text, tabs, picture corrections and artistic effects, video trim / fade / bookmarks and document properties come in as well.
+Diagram graphics become a group of shapes exactly as the saving program drew them, so every box stays editable. Charts use their saved values and fall back to the embedded spreadsheet (XLSX) data. Notes, comments (with replies and resolved state), sections, hidden slides, custom shows, header & footer, slide size, equations, text effects (glow, shadow, reflection, 3-D), Art Text transforms, vertical text, tabs, picture corrections and artistic effects, video trim / fade / bookmarks and document properties come in as well.
 
 ### Save As Other Format and passwords
 
-**File › Save As Other Format…** lets you pick **PowerPoint Presentation (.pptx), PowerPoint Show (.ppsx), PowerPoint Template (.potx)** or **OpenDocument Presentation (.odp)** and press **Save**. The same formats are in **File › Export**.
+**File › Save As Other Format…** lets you pick **PPTX Presentation (.pptx), PPSX Show (.ppsx), POTX Template (.potx)** or **OpenDocument Presentation (.odp)** and press **Save**. The same formats are in **File › Export**.
 
 ![Save As Other Format](images/en/save-as-format.jpg)
 
-- Type a **password** twice and the file is encrypted the way PowerPoint does it (AES-256, SHA-512) — PowerPoint opens it with the same password (**File › Export › Password-Protected PowerPoint (.pptx)…** does the same). Leave it empty to save without one. A document protected with Info › Encrypt with Password uses that password.
-- OpenDocument files can carry a password too (standard ODF encryption); PowerPoint itself cannot open password-protected ODP files.
-- Exported PowerPoint files keep notes, sections, hidden slides, notes and handout masters, custom shows, the slide number field, comments (modern format), document properties and the Excel data of every chart.
-- PowerPoint shows these as its own features: animations (entrance, emphasis, exit, motion paths, triggers, by paragraph / word / letter, chart builds by series, repeat, rewind, smooth start / end, dim after), media play / pause, recorded narration, Zoom objects, 3-D models, SmartArt (list, process, cycle, hierarchy — opened as SmartArt and laid out again when boxes are added), equations (OMML) and modern comments.
+- Type a **password** twice and the file is encrypted with the standard OOXML encryption (AES-256, SHA-512) — other presentation programs open it with the same password (**File › Export › Password-Protected PPTX (.pptx)…** does the same). Leave it empty to save without one. A document protected with Info › Encrypt with Password uses that password.
+- OpenDocument files can carry a password too (standard ODF encryption); some presentation programs cannot open password-protected ODP files.
+- Exported PPTX files keep notes, sections, hidden slides, notes and handout masters, custom shows, the slide number field, comments (modern format), document properties and the spreadsheet (XLSX) data of every chart.
+- Other presentation programs show these as their own features: animations (entrance, emphasis, exit, motion paths, triggers, by paragraph / word / letter, chart builds by series, repeat, rewind, smooth start / end, dim after), media play / pause, recorded narration, Zoom objects, 3-D models, Diagram Graphics (list, process, cycle, hierarchy — opened as editable OOXML diagrams and laid out again when boxes are added), OOXML equations and modern comments.
 - Opening the file in MySpeechMaster again brings every setting back exactly (effects, 3-D format, picture corrections, media settings, animations, transitions …). Check the differences first with **File › Info › Check Compatibility…**.
 
 ---
 
 ## 27. Autosave and recovery
 
-- **AutoSave** (Settings › General, on by default) — every **AutoSave every** minutes (default 10, 1–120) changed documents are saved. A document already saved as a .spch file is written to that file (desktop); a new document without a file, PowerPoint / ODP files, read-only or encrypted documents, and the web build keep a recovery copy instead (nothing is converted to another format behind your back). With database saving on, the database is written too.
+- **AutoSave** (Settings › General, on by default) — every **AutoSave every** minutes (default 10, 1–120) changed documents are saved. A document already saved as a .spch file is written to that file (desktop); a new document without a file, PPTX / ODP files, read-only or encrypted documents, and the web build keep a recovery copy instead (nothing is converted to another format behind your back). With database saving on, the database is written too.
 - Every **AutoRecover interval** (Settings › General, default 2 minutes, 0 = off) a recovery copy of every changed document is saved.
 - If the program closed without saving, the next start shows the recovery window. **Open** restores a document, 🗑 discards it; with more than one copy **Recover All** opens them all in tabs.
 - **File › Recover…** shows the list at any time. To go back to an earlier state, also see [Version History](#version-history).
@@ -1211,7 +1238,7 @@ Store presentations in a database instead of (or as well as) files, and share an
 | **SQLite3 (default)** | File location. Empty = `Documents/MySpeechMaster/library.db` |
 | MySQL / MariaDB | Host, port (3306), database name, user, password |
 | PostgreSQL | Host, port (5432), database name, user, password |
-| Microsoft SQL Server | Host, port (1433), database name, user, password |
+| SQL Server | Host, port (1433), database name, user, password |
 
 The **user name** is the owner and author name of your documents. **Test Connection** checks the settings; **Create Database** creates a server database that does not exist yet. The tables are created on first use. The web version uses browser storage (IndexedDB).
 
@@ -1223,11 +1250,11 @@ The **user name** is the owner and author name of your documents. **Test Connect
 
 ## 29. AI assistant
 
-The default is **Ollama** running on this computer (no key needed). An **OpenAI-compatible server** (URL + API key) or **Claude (Anthropic)** (API key) also work. Keys are stored only on this computer.
+The default is a **local AI server** running on this computer (no key needed). An **OpenAI-compatible server** (URL + API key) or **Claude (Anthropic)** (API key) also work. Keys are stored only on this computer.
 
 ### Setup
 
-1. Install [Ollama](https://ollama.com) and pull a model, e.g. `ollama pull llama3.2`.
+1. Install a local AI server and pull a model in it, e.g. llama3.2.
 2. **AI › AI Settings…**: choose the **AI provider**, set the **Server URL**, **Model** (**List Models** loads them) and **Creativity (temperature)**, then **Test Connection**.
 
 ![AI settings](images/en/settings-ai.jpg)
@@ -1246,7 +1273,7 @@ The default is **Ollama** running on this computer (no key needed). An **OpenAI-
 | **AI Chat** | The Task Pane's **AI** tab |
 | **AI Organize Slides** | Previews the sections and order the AI suggests and applies them (or only the sections) |
 | **AI Add a Slide About…** | A slide with a title, bullets and notes on your topic, after the current slide |
-| **Translate Presentation… · Design Ideas** | [chapter 23](#23-review-language-speech-accessibility-designer-coach) |
+| **Translate Presentation… · Design Suggestions** | [chapter 23](#23-review-language-speech-accessibility-design-suggestions-coach) |
 
 The text commands are also in the **AI** submenu of the right-click menu. A progress window with **Stop** shows while the AI works. The AI is also used by Ink Equation, translation, subtitle translation, Smart Lookup, alt text and coaching tips.
 
@@ -1397,23 +1424,23 @@ On macOS use `⌘` for `Ctrl` and `⌥` for `Alt`. **Help › Keyboard Shortcuts
 
 ## 32. Good to know and limits
 
-- **Keynote files (.key) cannot be opened.** The format is Apple's proprietary format. In Keynote use **File › Export To › PowerPoint** and open the result.
-- **PowerPoint 2016 and older do not show the comments.** Comments in exported PowerPoint files are written only in PowerPoint 365's modern format (also writing the old format made PowerPoint 365 show every comment twice). Files with old-style comments are still imported.
-- SmartArt (list, process, cycle, hierarchy) opens as SmartArt in PowerPoint too (a hierarchy **assistant** is an organization-chart assistant in PowerPoint as well). Pyramid, matrix, timeline and Venn diagrams are saved as shape groups.
-- Transitions, animations and picture filters PowerPoint lacks become PowerPoint's closest ones (e.g. the Keynote transitions Anagram → Morph by characters, Iris → Circle, Pivot → Wedge, Object Cube → Rotate, Page Flip → Page Curl); this app reopens them exactly — check with **Check Compatibility**.
-- **Sketched lines** show sketched in PowerPoint 365 but as plain lines in PowerPoint 2021 and older, which have no Sketched style.
-- **Pencil ink** is saved to PowerPoint files as pen ink (the paper grain is lost), because PowerPoint 365 closes while drawing pencil ink — even pencil ink it saved itself. This app reopens it as pencil.
-- The **Slide Count field** is written to PowerPoint files as text, because PowerPoint has no such field (the number does not change when slides are added in PowerPoint); reopened in this app it is a live field again. Dates and slide numbers stay fields in PowerPoint too.
-- PowerPoint may need an internet connection (Bing) the first time it draws a **map chart**; this app draws them with its offline map.
+- **Files of other programs whose format is not published (.key) cannot be opened.** Export them as PPTX in the program that made them and open the result.
+- **Older presentation programs do not show the comments.** Comments in exported PPTX files are written only in the modern comment format (also writing the old format made newer programs show every comment twice). Files with old-style comments are still imported.
+- Diagram Graphics (list, process, cycle, hierarchy) are saved as editable OOXML diagrams (a hierarchy **assistant** stays an organization-chart assistant). Pyramid, matrix, timeline and Venn diagrams are saved as shape groups.
+- Transitions, animations and picture filters PPTX has no equivalent for are saved as the closest standard ones (e.g. the transitions Anagram → Transform by characters, Iris → Circle, Pivot → Wedge, Object Cube → Rotate, Page Flip → Page Curl); this app reopens them exactly — check with **Check Compatibility**.
+- **Sketched lines** show sketched in newer presentation programs but as plain lines in older ones, which have no Sketched style.
+- **Pencil ink** is saved to PPTX files as pen ink (the paper grain is lost), because some presentation programs close while drawing pencil ink. This app reopens it as pencil.
+- The **Slide Count field** is written to PPTX files as text, because the format has no such field (the number does not change when slides are added in another program); reopened in this app it is a live field again. Dates and slide numbers stay fields in PPTX files too.
+- Other presentation programs may need an internet connection (an online map service) the first time they draw a **map chart**; this app draws them with its offline map.
 - **Package Presentation in the web version** cannot read linked files or font files, so it cannot copy them — the README only lists them (browsers do not let a web page read paths on the disk). Use the desktop app.
 - Dropped font files (.ttf / .otf) are kept in the document, so the deck shows in them on other computers too — except fonts whose licence forbids embedding (Restricted License), which are used in this window only.
 - Online videos need an internet connection in the show (offline, the poster and a notice are shown).
-- `.ppt` (PowerPoint 97-2003) files are read and written with their animations (entrance, emphasis, exit, triggers) and transitions. The 97-2003 format has no PowerPoint 2010+ transitions, so those are saved as the closest older one with a slow / medium / fast speed, and motion-path and media-action animations are not saved in it (save as .pptx). Password-protected ODP files do not open in PowerPoint.
+- `.ppt` (97-2003) files are read and written with their animations (entrance, emphasis, exit, triggers) and transitions. The 97-2003 format has no newer transitions, so those are saved as the closest older one with a slow / medium / fast speed, and motion-path and media-action animations are not saved in it (save as .pptx). Some presentation programs do not open password-protected ODP files.
 - **Korean dictation, subtitles and the Presenter Coach on the desktop** need the Windows Korean speech recognition language pack. Without it a message says how to install it (Settings › Time & language › Language & region › Korean › Language options › Speech). On macOS and Linux set a Whisper-compatible server.
 - **macOS Finder shows `.spch` files with the app icon.** Tauri's file association has no per-type icon (Windows and Linux show the document icon).
 - In the web version, Present Online opens only browser windows, and server databases, direct printing and the Windows screenshot list need the desktop app.
 - A forgotten Info › Encrypt with Password password cannot be recovered.
-- Ink Equation, Ink to Text / Math, translation, Smart Lookup, Define, the AI checks and coaching tips need the AI; with Ollama they need a vision model that can read pictures.
+- Ink Equation, Ink to Text / Math, translation, Smart Lookup, Define, the AI checks and coaching tips need the AI; with a local AI server they need a vision model that can read pictures.
 - **Dictionary licences**: the Korean spelling dictionary (hunspell-dict-ko) is distributed under **GPL-3.0** (some data under MPL-1.1/GPL-2.0/LGPL-2.1 and CC-BY-SA-4.0) and ships as separate data files (`assets/dict/ko.aff`, `ko.dic`) next to the program. The full licence texts are `assets/dict/LICENSE-ko.md` and `LICENSE-ko.GPL-3`. For the English dictionary (Hunspell en_US) and thesaurus (WordNet) see `LICENSE-en_US.txt` and `LICENSE-th_en_US_v2-WordNet.txt` in the same folder.
 
 ---
@@ -1421,13 +1448,13 @@ On macOS use `⌘` for `Ctrl` and `⌥` for `Alt`. **Help › Keyboard Shortcuts
 ## 33. Troubleshooting
 
 **The AI says "Cannot reach the AI server".**
-Check that Ollama is running (`ollama list`) and that the server URL (`http://localhost:11434`) and model in Settings › AI are right, then press **Test Connection**. For OpenAI-compatible servers and Claude, check the API key.
+Check that the local AI server is running and that the server URL (`http://localhost:11434`) and model in Settings › AI are right, then press **Test Connection**. For OpenAI-compatible servers and Claude, check the API key.
 
 **"Could not turn the AI answer into slides."**
 Small models sometimes get the format wrong. Try again, use a bigger model, or lower the creativity (0.3–0.5).
 
 **Ink Equation recognises nothing.**
-With Ollama, pull a model that reads images (`ollama pull llama3.2-vision` or similar).
+With a local AI server, pull a model that reads images (llama3.2-vision or similar).
 
 **The presenter view does not open on the web.**
 Allow pop-ups in the browser's address bar and press `Alt+F5` again.
@@ -1444,7 +1471,7 @@ It stays off while no database is set up or reachable. Make **Test Connection** 
 **The Conflicting Changes window appears.**
 A co-author changed the same property of the same object. Choose "Keep mine / Use theirs" for each change.
 
-**A file opened in PowerPoint looks a little different.**
+**A file opened in another presentation program looks a little different.**
 **File › Info › Check Compatibility…** lists what changes. Missing fonts are replaced by similar ones.
 
 **Text overflows its box.**
@@ -1463,7 +1490,7 @@ That happens in the web version or with a printer that writes to a file (PDF and
 
 ## 34. Macros (Developer)
 
-The **Developer** menu of the menu bar holds what PowerPoint's Developer tab offers. Macros are written in **VBA** (a subset of PowerPoint's language) or **JavaScript**; both use the same PowerPoint object model (`Application`, `ActivePresentation.Slides(i).Shapes(j).TextFrame.TextRange.Text`, `.Left/.Top/.Width/.Height` in points, `.Fill.ForeColor.RGB`, `Slides.Add`, `Shapes.AddShape/AddTextbox/AddPicture/AddLine/AddTable`, `SlideShowWindows(1).View` …). Macros are saved in the document (`.spch`, `.pptm`).
+The **Developer** menu of the menu bar holds the macro tools. Macros are written in **BASIC** (a BASIC dialect compatible with PPTM macro projects) or **JavaScript**; both use the common presentation object model (`Application`, `ActivePresentation.Slides(i).Shapes(j).TextFrame.TextRange.Text`, `.Left/.Top/.Width/.Height` in points, `.Fill.ForeColor.RGB`, `Slides.Add`, `Shapes.AddShape/AddTextbox/AddPicture/AddLine/AddTable`, `SlideShowWindows(1).View` …). Macros are saved in the document (`.spch`, `.pptm`).
 
 ### The Macros dialog (Alt+F8)
 
@@ -1472,27 +1499,27 @@ The **Developer** menu of the menu bar holds what PowerPoint's Developer tab off
 - **Run** — runs the selected macro. Everything a run changes is undone with one **Undo**.
 - **Step Into** — opens the macro editor paused on the first statement.
 - **Edit** — opens the editor at the macro.
-- **Create** — type a name, pick the **New macro language** (VBA / JavaScript) and click it: an empty macro is created and the editor opens.
+- **Create** — type a name, pick the **New macro language** (BASIC / JavaScript) and click it: an empty macro is created and the editor opens.
 - **Delete** — removes the selected procedure from its module.
 
 ### The macro editor (Alt+F11)
 
-Modules (VBA and JavaScript) on the left, the code with syntax colours in the middle, the **Immediate** and **Locals** windows below.
+Modules (BASIC and JavaScript) on the left, the code with syntax colours in the middle, the **Immediate** and **Locals** windows below.
 
 - **Run (F5)** — runs the macro around the cursor; while paused it reads **Continue**. **Stop** ends a running macro at once.
 - **Step Into (F8)**, **Step Over (Shift+F8)**, **Step Out (Ctrl+Shift+F8)** — the paused line is yellow and Locals shows the variables.
-- **Breakpoints** — click a line number or press **F9** (red dot); **Clear All Breakpoints**. The VBA `Stop` statement is a breakpoint too.
+- **Breakpoints** — click a line number or press **F9** (red dot); **Clear All Breakpoints**. The BASIC `Stop` statement is a breakpoint too.
 - **Immediate window** — `? expression` prints a value, a statement runs at once (in the paused procedure's scope while paused). `Debug.Print` and JavaScript `console.log` print here.
 - **Compile** — checks the module and marks the line of an error. Run-time errors name the module and line (`Run-time error '9': … (Module1, line 4)`) and the line is marked.
-- **VBA Module / Class Module / JavaScript Module / Rename Module / Delete Module**. In JavaScript too, the paused function's locals appear in Locals and the Immediate window, and Step Over / Step Out follow the call depth.
+- **BASIC Module / Class Module / JavaScript Module / Rename Module / Delete Module**. In JavaScript too, the paused function's locals appear in Locals and the Immediate window, and Step Over / Step Out follow the call depth.
 
-The VBA subset: `Sub`/`Function` (Optional, ByVal/ByRef, ParamArray), `Dim/Set/Const/Static/ReDim Preserve/Enum`, `If…ElseIf…Else` (single-line If too), `For…Next`, `For Each`, `Do…Loop While/Until`, `While…Wend`, `Select Case` (lists, `To`, `Is`), `With`, `Exit`, `On Error Resume Next / GoTo label / GoTo 0`, `Resume`, `GoTo`, `GoSub`/`Return`, the `Mid` statement, `LSet`/`RSet`, **class modules** (`New`, `Class_Initialize`/`Class_Terminate`, `Me`, `Property Get/Let/Set` — in standard modules too), **user-defined Types** (`Type`, arrays of Types, nested Types), `Debug.Print`, comments, line continuation (` _`), `:`; string, number and date functions (Len, Left, Mid, Right, InStr, Replace, Split, Join, UCase, Trim, Format, CStr, CInt, CDbl, Val, Round, Now, Date, DateAdd, DateDiff, RGB …), `MsgBox`/`InputBox`, `Collection`, `CreateObject("Scripting.Dictionary")`, `VBScript.RegExp`. Unsupported statements (file I/O `Open`, `Declare`, `Implements`, `Event` …) are compile errors with their line number.
+The BASIC macro language: `Sub`/`Function` (Optional, ByVal/ByRef, ParamArray), `Dim/Set/Const/Static/ReDim Preserve/Enum`, `If…ElseIf…Else` (single-line If too), `For…Next`, `For Each`, `Do…Loop While/Until`, `While…Wend`, `Select Case` (lists, `To`, `Is`), `With`, `Exit`, `On Error Resume Next / GoTo label / GoTo 0`, `Resume`, `GoTo`, `GoSub`/`Return`, the `Mid` statement, `LSet`/`RSet`, **class modules** (`New`, `Class_Initialize`/`Class_Terminate`, `Me`, `Property Get/Let/Set` — in standard modules too), **user-defined Types** (`Type`, arrays of Types, nested Types), `Debug.Print`, comments, line continuation (` _`), `:`; string, number and date functions (Len, Left, Mid, Right, InStr, Replace, Split, Join, UCase, Trim, Format, CStr, CInt, CDbl, Val, Round, Now, Date, DateAdd, DateDiff, RGB …), `MsgBox`/`InputBox`, `Collection`, `CreateObject("Scripting.Dictionary")`, `VBScript.RegExp`. Unsupported statements (file I/O `Open`, `Declare`, `Implements`, `Event` …) are compile errors with their line number.
 
 JavaScript macros: top-level functions are macros and collections are called like functions (`ActivePresentation.Slides(1).Shapes('Title 1')`). `MsgBox`/`InputBox` are awaited. `RGB`, `Debug.Print`, `console.log` and constants such as `msoShapeOval` are available.
 
 ### Record Macro
 
-**Developer › Record Macro…** — choose a name, the language (VBA / JavaScript) and a description, then **Start Recording**. A red **Recording macro · Stop** button appears in the status bar; your edits (slides added / deleted / moved, shapes added / deleted / moved / resized / renamed, fill, line, text, notes, transitions, hidden slides, backgrounds) are recorded as object-model code. Edits the object model cannot express are recorded as `Application.RunCommand "command"` or as a comment. Click the button (or **Developer › Stop Recording**) and the macro goes into a module.
+**Developer › Record Macro…** — choose a name, the language (BASIC / JavaScript) and a description, then **Start Recording**. A red **Recording macro · Stop** button appears in the status bar; your edits (slides added / deleted / moved, shapes added / deleted / moved / resized / renamed, fill, line, text, notes, transitions, hidden slides, backgrounds) are recorded as object-model code. Edits the object model cannot express are recorded as `Application.RunCommand "command"` or as a comment. Click the button (or **Developer › Stop Recording**) and the macro goes into a module.
 
 ### Macro security
 
@@ -1509,10 +1536,10 @@ Select a shape, open **Action Settings**, choose **Run macro** on the **Mouse Cl
 
 ### Macro-enabled files (.pptm / .ppsm / .potm)
 
-- Opening a PowerPoint `.pptm`, `.ppsm` or `.potm` extracts the VBA module sources from `vbaProject.bin` (MS-OVBA compression) into the editor, where they run with the VBA subset. Code pages such as Korean (949) are read correctly.
-- **Developer › Save as Macro-Enabled Presentation (.pptm)…**, or **.pptm / .ppsm / .potm** in **Save As Other Format**. When the VBA modules were not changed the original `vbaProject.bin` is written back unchanged; edited or new modules produce a new VBA project (PowerPoint recompiles it on open and runs it). JavaScript modules are stored as MySpeechMaster extension data that PowerPoint ignores and come back when the file is opened here.
-- Saving a deck with macros in a macro-free format such as `.pptx` asks, like PowerPoint, **"The following cannot be saved in a macro-free presentation: VB project and macros"** — **Save as .pptm** or **Save without Macros** (the macros are removed from that file).
-- Class modules run as in PowerPoint (`New`); `Class_Terminate` runs when the last reference is set to `Nothing` or when the macro ends. Create one with the editor's **Class Module** button.
+- Opening a `.pptm`, `.ppsm` or `.potm` file extracts the BASIC module sources from `vbaProject.bin` (the standard project compression) into the editor, where they run as BASIC macros. Code pages such as Korean (949) are read correctly.
+- **Developer › Save as Macro-Enabled Presentation (.pptm)…**, or **.pptm / .ppsm / .potm** in **Save As Other Format**. When the BASIC modules were not changed the original `vbaProject.bin` is written back unchanged; edited or new modules produce a new macro project (other programs recompile it on open and run it). JavaScript modules are stored as MySpeechMaster extension data that other programs ignore and come back when the file is opened here.
+- Saving a deck with macros in a macro-free format such as `.pptx` asks **"The following cannot be saved in a macro-free presentation: VB project and macros"** — **Save as .pptm** or **Save without Macros** (the macros are removed from that file).
+- Class modules run with `New`; `Class_Terminate` runs when the last reference is set to `Nothing` or when the macro ends. Create one with the editor's **Class Module** button.
 
 ---
 

@@ -61,7 +61,7 @@ export async function run(url, test) {
 
     await test('start', 'recent files are grouped under subheadings (not tabs) and can be removed one by one', async () => {
       const subs = await E(`[...document.querySelectorAll('.sp-card-recent .sp-sub')].map((x) => x.textContent)`);
-      ok(subs.length === 2 && /MySpeechMaster/.test(subs[0]) && /2$/.test(subs[0]) && /PowerPoint/.test(subs[1]), `subs ${subs}`);
+      ok(subs.length === 2 && /MySpeechMaster/.test(subs[0]) && /2$/.test(subs[0]) && /PPTX/.test(subs[1]), `subs ${subs}`);
       ok(!(await E('!!document.querySelector(".sp-card-recent [role=tab], .sp-card-recent .panel-tab")')), 'no tabs');
       await E(`document.querySelector('.sp-card-recent .sp-recent-item .ri-x').click()`);
       await sleep(150);

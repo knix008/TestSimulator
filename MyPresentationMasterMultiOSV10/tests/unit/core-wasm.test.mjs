@@ -106,7 +106,7 @@ export const tests = [
       const core = await loadCore();
       let msg = '';
       try { core.importPptx(new TextEncoder().encode('definitely not a pptx')); } catch (e) { msg = e.message; }
-      assert(/not a PowerPoint file/.test(msg), `message: ${msg}`);
+      assert(/not a PPTX file/.test(msg), `message: ${msg}`);
       msg = '';
       try { core.pack(new Uint8Array([1, 2, 3])); } catch (e) { msg = e.message; }
       assert(/bundle/.test(msg), `message: ${msg}`);

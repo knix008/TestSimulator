@@ -35,7 +35,7 @@ export const tests = [
     const n = normalizeDoc(JSON.parse(JSON.stringify(d)));
     assert.equal(n.slides[0].elements.length, 12);
   } },
-  { name: 'a duplicated slide keeps match ids for Magic Move and remaps animation targets', run: () => {
+  { name: 'a duplicated slide keeps match ids for Transform and remaps animation targets', run: () => {
     const d = newDoc();
     const s = d.slides[0];
     s.animations.push({ id: 'a', target: s.elements[0].id, kind: 'entrance', effect: 'fade', start: 'click' });

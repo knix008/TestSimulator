@@ -1,5 +1,5 @@
 // package macros: the document's macros (doc.macros — Architecture.md › Extension: macros) and the
-// VBA code pages (DOM-free).
+// BASIC macro code pages (DOM-free).
 //
 // doc.macros = { modules: [{ name, lang: 'basic' | 'js', kind: 'standard' | 'class' | 'document', source,
 //                attrs?: string[], stream?: string }], vbaProject: mediaId | null, projectName, codepage }
@@ -66,7 +66,7 @@ export function unencodable(text, cp = 1252) {
 
 const ATTR = /^Attribute\s+VB_\w+\s*=.*$/i;
 
-/** Splits the leading `Attribute VB_…` lines (hidden in the editor, as the VBA editor does). */
+/** Splits the leading `Attribute VB_…` lines (hidden in the editor). */
 export function splitAttributes(text) {
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
   const attrs = [];
@@ -89,7 +89,7 @@ export function fullModuleText(m) {
 
 export const MACRO_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
-/** normalizeDoc hook: a well-formed doc.macros (or none); module sources imported from a VBA project
+/** normalizeDoc hook: a well-formed doc.macros (or none); module sources imported from a macro project
  *  arrive as `raw` bytes in the project's code page and are decoded here. */
 export function normalizeMacrosDoc(d) {
   if (!d.macros) return;
@@ -123,7 +123,7 @@ export const hasMacros = (doc) => !!doc?.macros?.modules?.some((m) => String(m.s
 export const modulesOf = (doc) => doc?.macros?.modules || [];
 
 /** A copy of the document for a save format: macro-free formats lose the macros; macro-enabled ones
- *  get each VBA module's text in the project's code page (`encoded`) for vbaProject.bin. */
+ *  get each BASIC module's text in the project's code page (`encoded`) for vbaProject.bin. */
 export function macrosForFormat(doc, format) {
   if (!doc?.macros) return doc;
   const enabled = ['pptm', 'ppsm', 'potm', 'myspeech'].includes(format);

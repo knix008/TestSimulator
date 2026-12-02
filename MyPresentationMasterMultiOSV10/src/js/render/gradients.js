@@ -1,7 +1,7 @@
 // Gradient maths and presets (package fillline). DOM-free.
 import { hexToRgba, rgbaToHex } from '../core/colorModel.js';
 
-/** The 24 named preset gradients of PowerPoint / Office (stops: [pos 0..1, colour]). */
+/** The 24 named OOXML preset gradients (stops: [pos 0..1, colour]). */
 export const PRESET_GRADIENTS = [
   ['earlySunset', '이른 일몰', 'Early Sunset', 90, [[0, '#000082'], [0.3, '#66008f'], [0.645, '#ba0066'], [0.9, '#ff0000'], [1, '#ff8200']]],
   ['lateSunset', '늦은 일몰', 'Late Sunset', 90, [[0, '#000000'], [0.5, '#000040'], [0.75, '#400040'], [0.89, '#8f0040'], [1, '#f27300']]],
@@ -29,7 +29,7 @@ export const PRESET_GRADIENTS = [
   ['sapphire', '사파이어', 'Sapphire', 90, [[0, '#000082'], [0.13, '#0047ff'], [0.28, '#000082'], [0.42, '#0047ff'], [0.58, '#000082'], [0.72, '#0047ff'], [0.87, '#000082'], [1, '#0047ff']]],
 ].map(([id, ko, en, angle, stops]) => ({ id, ko, en, fill: { type: 'gradient', kind: 'linear', angle, rotWithShape: true, stops: stops.map(([pos, color]) => ({ pos, color })) } }));
 
-/** Theme-coloured variations (Light / Dark × direction) of a theme colour, like PowerPoint's gallery. */
+/** Theme-coloured variations (Light / Dark × direction) of a theme colour, as in the gradient gallery. */
 export function themeGradients(colorRef) {
   const v = (lm, lo) => `${colorRef};lumMod=${lm}${lo ? `;lumOff=${lo}` : ''}`;
   const light = [{ pos: 0, color: v(0.2, 0.8) }, { pos: 1, color: v(0.6, 0.4) }];
@@ -62,7 +62,7 @@ export function colorAt(stops, pos) {
   }
   return s.at(-1).color;
 }
-/** Inserts a stop at pos with the interpolated colour (PowerPoint "Add gradient stop"). Returns the new index. */
+/** Inserts a stop at pos with the interpolated colour ("Add gradient stop"). Returns the new index. */
 export function addStop(stops, pos, resolve = (c) => c) {
   const s = normStops(stops);
   const color = colorAt(s.map((x) => ({ ...x, color: resolve(x.color) })), pos);
@@ -73,7 +73,7 @@ export function addStop(stops, pos, resolve = (c) => c) {
 }
 
 /**
- * Linear gradient line in a w × h box for a CSS angle (0 = to top, 90 = to right), as PowerPoint
+ * Linear gradient line in a w × h box for a CSS angle (0 = to top, 90 = to right), as OOXML
  * with scaled="0": the line passes through the centre and spans the box's projection.
  */
 export function linearVector(cssAngle, w, h) {
@@ -86,7 +86,7 @@ export function linearVector(cssAngle, w, h) {
 export function radialRadius(fx, fy) {
   return Math.hypot(Math.max(fx, 1 - fx), Math.max(fy, 1 - fy));
 }
-/** Focus presets of the radial / rectangular / path gradients (PowerPoint "Direction"). */
+/** Focus presets of the radial / rectangular / path gradients ("Direction"). */
 export const FOCUS_PRESETS = [
   { id: 'center', x: 0.5, y: 0.5 }, { id: 'tl', x: 0, y: 0 }, { id: 'tr', x: 1, y: 0 }, { id: 'bl', x: 0, y: 1 }, { id: 'br', x: 1, y: 1 },
 ];

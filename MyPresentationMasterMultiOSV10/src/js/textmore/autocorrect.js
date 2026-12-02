@@ -23,7 +23,7 @@ export const AC_DEFAULTS = {
   autofit: true,         // the AutoFit Options button (text overflowing its placeholder)
 };
 
-/** The built-in replacement list (PowerPoint's symbols, common English and Korean typos). */
+/** The built-in replacement list (common symbols, common English and Korean typos). */
 export const AC_BUILTIN = [
   ['(c)', '©'], ['(C)', '©'], ['(r)', '®'], ['(R)', '®'], ['(tm)', '™'], ['(TM)', '™'], ['(e)', '€'], ['...', '…'],
   [':)', '☺'], [':-)', '☺'], [':(', '☹'], [':-(', '☹'], [':|', '😐'], ['<3', '♥'],

@@ -19,7 +19,7 @@ function parts(d, lang) {
   return { y: d.getFullYear(), M: d.getMonth() + 1, d: d.getDate(), H: d.getHours(), h12, m: pad(d.getMinutes()), s: pad(d.getSeconds()), ampm, MMMM: month('long'), MMM: month('short'), dddd: weekday('long') };
 }
 
-/** The 13 OOXML date / time formats, written the way PowerPoint writes them for the language. */
+/** The 13 OOXML date / time formats, written the usual way for the language. */
 export function formatDate(format, date = new Date(), lang = 'en-US') {
   const p = parts(date, lang);
   const L = String(lang || 'en-US').slice(0, 2);

@@ -1,6 +1,6 @@
 // Package exportdoc: the readable slide content (reading order, lists, tables with spans, links,
 // equations, pictures, notes), the slide range (All / Current / Selected / Custom pages) and the
-// Markdown / HTML / Word writers on a sample deck (embedded pictures, picture folders, valid .docx parts).
+// Markdown / HTML / DOCX writers on a sample deck (embedded pictures, picture folders, valid .docx parts).
 import assert from 'node:assert/strict';
 import { newDoc, makeElement, normalizeDoc, textBody, paragraph, makeTable, makeSlide } from '../../src/js/core/model.js';
 import { readZip } from '../../src/js/io/zip.js';
@@ -160,7 +160,7 @@ export const tests = [
     const frag = buildHtmlDocument(deck, { images: 'embed', fragment: true }).html;
     assert.ok(!frag.includes('<html') && frag.includes('<section class="slide"'));
   } },
-  { name: '[F:EXP-002] Word document: valid parts, Heading 1 per slide with bookmarks, numbering, tables with gridSpan / vMerge, OMML, pictures, notes, TOC, page setup', run: async () => {
+  { name: '[F:EXP-002] DOCX document: valid parts, Heading 1 per slide with bookmarks, numbering, tables with gridSpan / vMerge, OMML, pictures, notes, TOC, page setup', run: async () => {
     const d = sampleDeck();
     const deck = deckContent(d, d.slides.slice(0, 3));
     fakeFiles(picturesOf(deck));
@@ -186,7 +186,7 @@ export const tests = [
     assert.ok(text(files['[Content_Types].xml']).includes('/word/numbering.xml'));
     assert.ok(text(files['docProps/core.xml']).includes('<dc:title>Quarterly Review</dc:title>'));
   } },
-  { name: '[F:EXP-002] Word document: slide pictures only, page breaks, no notes', run: async () => {
+  { name: '[F:EXP-002] DOCX document: slide pictures only, page breaks, no notes', run: async () => {
     const d = sampleDeck();
     const deck = deckContent(d, d.slides.slice(0, 2), { notes: false });
     fakeFiles(picturesOf(deck, { slidesOnly: true }));

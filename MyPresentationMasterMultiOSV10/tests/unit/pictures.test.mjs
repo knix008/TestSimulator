@@ -89,7 +89,7 @@ export const tests = [
       assert.deepEqual(a.data, b.data, id);
     }
   } },
-  { name: 'Set Transparent Color and Instant Alpha (contiguous / every matching colour)', run: () => {
+  { name: 'Set Transparent Color and the alpha tool (contiguous / every matching colour)', run: () => {
     // two blue regions split by a red bar
     const im = img(30, 10, (x) => (x >= 13 && x < 17 ? [220, 30, 30] : [20, 90, 200]));
     const k1 = F.alphaFromColors(im, F.normPic({ transparentColor: { color: '#145ac8', tolerance: 5 } }));

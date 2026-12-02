@@ -1,5 +1,5 @@
-// package tables: Task Pane sections for tables (Table Design · Table Layout · Keynote table) and
-// the Excel worksheet object. One label column + one control column (styles/pane.css).
+// package tables: Task Pane sections for tables (Table Design · Table Layout · Showcase table) and
+// the spreadsheet (XLSX) worksheet object. One label column + one control column (styles/pane.css).
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';
 import { debounce } from '../core/util.js';
@@ -92,11 +92,11 @@ export function tableSections(e) {
     row(t('cmd.textAlign'), seg([{ value: 'left', icon: 'tAlignL', title: t('cmd.alignTextL') }, { value: 'center', icon: 'tAlignC', title: t('cmd.alignTextC') }, { value: 'right', icon: 'tAlignR', title: t('cmd.alignTextR') }, { value: 'justify', icon: 'tAlignJ', title: t('cmd.alignTextJ') }], tb.paragraphs?.[0]?.align || 'left', (v) => O.setHAlign(v))),
   );
 
-  // ── Keynote: header / footer counts, alternating rows, numbers, formulas, sort, rules ──
+  // ── Showcase: header / footer counts, alternating rows, numbers, formulas, sort, rules ──
   const nf = cell.numFmt || { kind: 'auto' };
   const fmt = D.numFmtControls(nf, (f) => O.setNumFmt(f));
   let fn = 'SUM';
-  const keynote = section(t('tbl.showcase'), 'tblFormula',
+  const showcase = section(t('tbl.showcase'), 'tblFormula',
     row(t('tbl.opt.headerRows'), numField(st.header ? st.headerRows ?? 1 : 0, { min: 0, max: 5, onChange: (v) => O.setCount('headerRows', v) })),
     row(t('tbl.opt.headerCols'), numField(st.firstCol ? st.headerCols ?? 1 : 0, { min: 0, max: 5, onChange: (v) => O.setCount('headerCols', v) })),
     row(t('tbl.opt.footerRows'), numField(st.totalRow ? st.footerRows ?? 1 : 0, { min: 0, max: 5, onChange: (v) => O.setCount('footerRows', v) })),
@@ -109,7 +109,7 @@ export function tableSections(e) {
     row(t('tbl.formula'), select(['SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'PRODUCT', 'MEDIAN'].filter((f) => FUNCTIONS.includes(f)).map((f) => ({ value: f, label: f })), fn, (v) => { fn = v; }), ibtn('tblFormula', '', () => O.quickFormula(fn), { title: t('cmd.tblFormula') })),
     row(t('tbl.sort'), ibrow(cmd('tblSortAsc', 'cmd.tblSortAsc', () => O.sortBy(true)), cmd('tblSortDesc', 'cmd.tblSortDesc', () => O.sortBy(false)), cmd('tblRules', 'cmd.tblConditional', () => D.rulesDialog()))),
   );
-  return [design, borders, effects, layout, cellSec, keynote];
+  return [design, borders, effects, layout, cellSec, showcase];
 }
 
 export function worksheetSections(e) {
