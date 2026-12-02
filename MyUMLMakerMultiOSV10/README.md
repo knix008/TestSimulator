@@ -4,7 +4,7 @@ Windows · macOS · Linux · 웹에서 쓰는 UML 모델링 프로그램입니�
 
 ![아이콘](assets/icon-256.png)
 
-- 버전: 1.0.0
+- 버전: 1.0.1
 - 사용법: [UsersGuide.md](UsersGuide.md) (English: [UsersGuide.en.md](UsersGuide.en.md))
 - 구조: [ARCHITECTURE.md](ARCHITECTURE.md)
 - 튜토리얼 문서: [docs/tutorial/README.md](docs/tutorial/README.md). 튜토리얼 동영상은 `npm run tutorial:video`로 `docs/video/MyUMLMaker-Tutorial.mp4`(+ 장 목록 `MyUMLMaker-Tutorial.json`)를 만듭니다. 동영상과 장 목록은 저장소에 함께 들어 있습니다. 앱에서는 시작 화면의 **사용 설명서 · 튜토리얼 문서 · 튜토리얼 동영상** 단추가 각각 별도의 창을 엽니다.
@@ -69,7 +69,7 @@ Windows · macOS · Linux · 웹에서 쓰는 UML 모델링 프로그램입니�
 - **문서 창** — 시작 화면의 **사용 설명서 · 튜토리얼 문서 · 튜토리얼 동영상** 단추(그리고 도움말 메뉴)가 각자의 OS 창을 엶: 장으로 이동, 한국어/English, 문서에서 찾기(`Ctrl+F`), 인쇄, 브라우저로 열기, 테마 색; 동영상은 재생 속도(0.5–2×) · 전체 화면 · 장 표시와 장 목록. 문서마다 창 하나(다시 고르면 그 창이 앞으로), 위치·크기 기억, 주 창과 함께 닫힘. 웹에서는 새 탭
 - **설정** — 일반 · 테마 · 글꼴 · 배경 · 시작 화면 · 다이어그램 · 데이터베이스 · 단축키 등, 다음 실행에 다시 쓰임
 - 접을 수 있는 패널, 상태 표시줄, **메뉴와 팝업은 독립 창**(메인 창과 함께 닫힘, ▸ 하위 메뉴는 포인터를 올리면 그 줄 옆에 열리고 `→` · `Enter`로 열고 `←` · `Esc`로 닫음), 오류 팝업(내용 복사), 심각한 오류는 `crash.log`
-- **여러 개 동시 실행** — 실행할 때마다 창이 하나씩 열림(다른 창과 겹치지 않게 비켜 열리고, 지난 세션 복원은 첫 창만), 타이틀 바에 `MyUMLMaker v1.0.0`, 창 위치·크기 기억, 프레젠테이션 모드
+- **여러 개 동시 실행** — 실행할 때마다 창이 하나씩 열림(다른 창과 겹치지 않게 비켜 열리고, 지난 세션 복원은 첫 창만), 타이틀 바에 `MyUMLMaker v1.0.1`, 창 위치·크기 기억, 프레젠테이션 모드
 
 ## 빠른 시작
 
@@ -84,7 +84,7 @@ npm run dev          # 웹 개발 서버 http://localhost:1450
 ## 빌드
 
 ```bash
-npm run build:win    # Windows NSIS 설치 파일  → release/MyUMLMaker-Setup-1.0.0.exe (+ 프로젝트 루트에 사본)
+npm run build:win    # Windows NSIS 설치 파일  → release/MyUMLMaker-Setup-1.0.1.exe (+ 프로젝트 루트에 사본)
 npm run build:mac    # macOS .app + .dmg       → release/
 npm run build:linux  # .deb · .rpm · .AppImage → release/
 npm run build:all    # 지금 OS에서 만들 수 있는 전부
@@ -199,7 +199,7 @@ SHKWON (knix008@naver.com)
 npm install
 npm start              # desktop app (tauri dev)
 npm run dev            # web dev server at http://localhost:1450
-npm run build:win      # Windows installer → release/ and ./MyUMLMaker-Setup-1.0.0.exe
+npm run build:win      # Windows installer → release/ and ./MyUMLMaker-Setup-1.0.1.exe
 npm run build:mac      # macOS .dmg
 npm run build:linux    # .deb · .rpm · .AppImage
 npm run build:all      # everything this OS can build

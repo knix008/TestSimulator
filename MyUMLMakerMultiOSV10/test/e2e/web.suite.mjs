@@ -88,7 +88,7 @@ export const cases = [
     assert.ok(await W(app, 'api.diagram().ownedViews.length >= 4'));
     await noError(app, 'template');
   } },
-  { group: '시작 페이지', name: '카드 보드: MyMind 와 같은 카드 7장, 겹치지 않고 가로로 넘치지 않는다', async run(app) {
+  { group: '시작 페이지', name: '카드 보드: MyMind 와 같은 카드 5장 + 고정된 프로그램 카드, 상단 버튼 3개는 한 줄, 겹치지 않고 가로로 넘치지 않는다', async run(app) {
     await startFresh(app);
     const info = await app.main.eval(`(() => {
       const cards = [...document.querySelectorAll('.start-board > .start-card')];
@@ -98,13 +98,18 @@ export const cases = [
       const scroll = document.querySelector('.start-scroll');
       return { ids: cards.map((c) => c.dataset.card), overlaps, overflow: scroll.scrollWidth - scroll.clientWidth,
         handles: document.querySelectorAll('.start-board [data-card-handle]').length, corners: document.querySelectorAll('.start-board [data-card-resize]').length,
-        translucent: getComputedStyle(cards[1]).backgroundColor, hero: rects[0].height, width: rects[0].width };
+        translucent: getComputedStyle(cards[1]).backgroundColor, hero: document.querySelector('.start-card.hero').getBoundingClientRect().height,
+        heroFixed: { inBoard: !!document.querySelector('.start-board .start-card.hero'), handle: !!document.querySelector('.start-card.hero [data-card-handle]'), corner: !!document.querySelector('.start-card.hero [data-card-resize]') },
+        tools: [...document.querySelectorAll('.start-tools > *')].map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }) };
     })()`);
-    assert.deepEqual(info.ids, ['hero', 'actions', 'recent', 'templates', 'samples', 'theme', 'background']);
+    assert.deepEqual(info.ids, ['actions', 'recent', 'templates', 'samples', 'background']);
+    assert.deepEqual(info.heroFixed, { inBoard: false, handle: false, corner: false }, 'the program card cannot be moved or resized');
+    assert.equal(info.tools.length, 3);
+    assert.ok(info.tools.every(([top, h]) => top === info.tools[0][0] && h === info.tools[0][1]), `the three top buttons line up: ${JSON.stringify(info.tools)}`);
     assert.equal(info.overlaps, 0, 'no card covers another');
     assert.ok(info.overflow <= 0, `no sideways scrolling (${info.overflow})`);
-    assert.equal(info.handles, 7);
-    assert.equal(info.corners, 7);
+    assert.equal(info.handles, 5);
+    assert.equal(info.corners, 5);
     assert.match(info.translucent, /color\(srgb .* \/ 0.8\)|rgba\(.*0.8\)/, `cards are translucent: ${info.translucent}`);
     assert.ok(info.hero < 180, `the title card is not taller than its content (${info.hero})`);
   } },
@@ -238,7 +243,7 @@ export const cases = [
   { group: '시작 페이지', name: '다시 그려도 스크롤 위치가 그대로이고, 끌지 않은 누름은 배치를 바꾸지 않는다', async run(app) {
     await startFresh(app);
     await app.main.eval(`document.querySelector('.start-scroll').scrollTop = 500, 1`);
-    const handle = await app.main.center('[data-card-handle="theme"]');
+    const handle = await app.main.center('[data-card-handle="background"]');
     const layout = await W(app, 'JSON.stringify(w.state.settings.startLayout)');
     await app.main.realClick(handle.x, handle.y);
     await sleep(200);
@@ -261,17 +266,9 @@ export const cases = [
     }
     await noError(app, 'launcher');
   } },
-  { group: '시작 페이지', name: '테마 카드: 어두운 20 · 밝은 20, 누르면 바뀌고 고른 타일이 표시된다', async run(app) {
+  { group: '시작 페이지', name: '테마 카드는 없다 (테마는 툴바의 테마 메뉴에서)', async run(app) {
     await startFresh(app);
-    const info = await app.main.eval(`({ dark: document.querySelectorAll('[data-theme-kind="dark"] [data-start="pick-theme"]').length, light: document.querySelectorAll('[data-theme-kind="light"] [data-start="pick-theme"]').length, chip: Boolean(document.querySelector('[data-start="pick-theme"] .st-theme-chip')) })`);
-    assert.deepEqual(info, { dark: 20, light: 20, chip: true });
-    const previous = await W(app, 'w.state.settings.theme');
-    await app.main.click('[data-start="pick-theme"][data-value="nord"]');
-    await sleep(300);
-    assert.deepEqual(await app.main.eval(`[document.documentElement.dataset.theme, document.documentElement.dataset.mode, document.querySelector('[data-start="pick-theme"][data-value="nord"]').classList.contains('on'), document.querySelector('[data-start="pick-theme"][data-value="nord"]').getAttribute('aria-checked')]`), ['nord', 'dark', true, 'true']);
-    await app.main.click(`[data-start="pick-theme"][data-value="${previous}"]`);
-    await sleep(200);
-    assert.equal(await W(app, 'w.state.settings.theme'), previous);
+    assert.equal(await app.main.eval(`document.querySelectorAll('.start-card.theme, [data-start="pick-theme"]').length`), 0);
   } },
   { group: '시작 페이지', name: '카드 불투명도 슬라이더가 바로 반영되고 저장된다', async run(app) {
     await startFresh(app);
@@ -290,10 +287,10 @@ export const cases = [
     await startFresh(app);
     await W(app, '(w.state.settings.startShowSamples = false, w.state.settings.startShowBackground = false, a.showStartPage(true), 1)');
     await sleep(300);
-    assert.deepEqual(await app.main.eval(`[...document.querySelectorAll('.start-board > .start-card')].map((c) => c.dataset.card)`), ['hero', 'actions', 'recent', 'templates', 'theme']);
+    assert.deepEqual(await app.main.eval(`[...document.querySelectorAll('.start-board > .start-card')].map((c) => c.dataset.card)`), ['actions', 'recent', 'templates']);
     await W(app, '(w.state.settings.startShowSamples = true, w.state.settings.startShowBackground = true, a.showStartPage(true), 1)');
     await sleep(300);
-    assert.equal(await app.main.eval(`document.querySelectorAll('.start-board > .start-card').length`), 7);
+    assert.equal(await app.main.eval(`document.querySelectorAll('.start-board > .start-card').length`), 5);
   } },
   { group: '자동 정렬', name: '툴바의 자동 정렬: 이름이 보이고, 시작 페이지에서는 카드를, 다이어그램에서는 노드를 정렬한다', async run(app) {
     await startFresh(app);
@@ -576,11 +573,11 @@ export const cases = [
     assert.ok(light.toolbarHues >= 5, `the toolbar is colourful: ${light.toolbarHues}`);
     assert.ok(light.primary, 'on the accent button the icon takes the button text colour');
     const previous = await W(app, 'w.state.settings.theme');
-    await app.main.click('[data-start="pick-theme"][data-value="nord"]');
+    await W(app, `a.updateSettings({ theme: 'nord' })`);
     await sleep(300);
     const dark = await colours();
     for (const tone of ['blue', 'red', 'green', 'amber']) assert.notEqual(dark.seen[tone], light.seen[tone], `${tone}: a brighter shade on dark themes`);
-    await app.main.click(`[data-start="pick-theme"][data-value="${previous}"]`);
+    await W(app, `a.updateSettings({ theme: ${JSON.stringify(previous)} })`);
     await sleep(200);
   } },
   { group: '아이콘', name: '패널·메뉴·팝업의 아이콘도 색이 있다 (예제 프로젝트 화면)', async run(app) {

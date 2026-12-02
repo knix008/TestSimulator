@@ -1,7 +1,7 @@
 // Start page: shown when the app starts (if enabled) and from the Home button. A moving
 // background behind a board of translucent cards that can be moved and resized: what to do
 // (launcher tiles, recent files and folders), what to start from (templates, the 40 sample
-// projects) and how it looks (theme, moving background). ui/startboard.js places the cards.
+// projects) and the moving background (themes are in the toolbar's theme menu). ui/startboard.js places the cards.
 import appIcon from '../../assets/icon-256.png';
 import { escapeHtml } from './dom.js';
 import { animationIcon, icon } from '../icons.js';
@@ -11,7 +11,6 @@ import { SAMPLE_GROUPS, SAMPLE_PROJECTS } from '../domain/samples/index.js';
 import { ANIMATION_KINDS } from './background.js';
 import { baseName } from '../domain/format.js';
 import { ANIMATION_INTERVALS } from '../domain/settings.js';
-import { DARK_THEMES, LIGHT_THEMES } from '../themes.js';
 import { switchFlag } from '../flags.js';
 
 const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
@@ -19,13 +18,14 @@ const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20
 /** "Every 30 s" / "Every 2 min" / "Off" for the automatic background change. */
 export const intervalLabel = (seconds) => (!seconds ? t('start.never') : seconds < 60 ? t('start.everySeconds', { n: seconds }) : t('start.everyMinutes', { n: seconds / 60 }));
 
-/** One card: its handle and title (none on a bare card), its body and its resize corner. */
-function card(id, glyph, title, body, { extra = '', bare = false, classes = '' } = {}) {
-  const handle = `<button type="button" class="card-handle" data-card-handle="${id}" title="${escapeHtml(t('start.moveCard'))}" aria-label="${escapeHtml(t('start.moveCard'))}">${icon('moveHandle')}</button>`;
-  return `<section class="start-card start-card-${id} ${id} ${classes} ${bare ? 'bare' : ''}" data-card="${id}" ${title ? `aria-label="${escapeHtml(title)}"` : ''}>
-    ${bare ? `<span class="card-handle-float">${handle}</span>` : `<h2>${handle}${icon(glyph)}<span class="start-card-title">${escapeHtml(title)}</span><span class="grow"></span>${extra}</h2>`}
+/** One card: its handle and title (none on a bare card), its body and its resize corner.
+ *  A fixed card (the program card) has neither handle nor corner: it cannot be moved or resized. */
+function card(id, glyph, title, body, { extra = '', bare = false, classes = '', fixed = false } = {}) {
+  const handle = fixed ? '' : `<button type="button" class="card-handle" data-card-handle="${id}" title="${escapeHtml(t('start.moveCard'))}" aria-label="${escapeHtml(t('start.moveCard'))}">${icon('moveHandle')}</button>`;
+  return `<section class="start-card start-card-${id} ${id} ${classes} ${bare ? 'bare' : ''} ${fixed ? 'fixed-card' : ''}" ${fixed ? `data-fixed-card="${id}"` : `data-card="${id}"`} ${title ? `aria-label="${escapeHtml(title)}"` : ''}>
+    ${bare ? (handle ? `<span class="card-handle-float">${handle}</span>` : '') : `<h2>${handle}${icon(glyph)}<span class="start-card-title">${escapeHtml(title)}</span><span class="grow"></span>${extra}</h2>`}
     <div class="card-body">${body}</div>
-    <span class="card-resize" data-card-resize="${id}" title="${escapeHtml(t('start.resizeCard'))}">${GRIP}</span>
+    ${fixed ? '' : `<span class="card-resize" data-card-resize="${id}" title="${escapeHtml(t('start.resizeCard'))}">${GRIP}</span>`}
   </section>`;
 }
 
@@ -74,13 +74,6 @@ function samplesBody(L) {
   }).join('')}</div>`;
 }
 
-function themeBody(settings, L) {
-  const themeTile = (theme) => `<button type="button" role="radio" aria-checked="${settings.theme === theme.id}" class="bg-tile st-theme-tile ${settings.theme === theme.id ? 'on' : ''}" data-start="pick-theme" data-value="${theme.id}" title="${escapeHtml(theme.name[L])}">
-    <span class="st-theme-chip" aria-hidden="true" style="background:${theme.swatch[0]};border-color:${theme.swatch[2]}"><i style="background:${theme.swatch[1]}"></i><i style="background:${theme.swatch[2]}"></i></span><span>${escapeHtml(theme.name[L])}</span></button>`;
-  const group = (kind, glyph, label, themes) => `<section class="sample-group" data-theme-kind="${kind}"><h3>${icon(glyph)}<span>${escapeHtml(label)}</span><span class="sample-count">${themes.length}</span></h3><div class="bg-grid st-theme-tiles" role="radiogroup" aria-label="${escapeHtml(label)}">${themes.map(themeTile).join('')}</div></section>`;
-  return `<div class="sample-groups">${group('dark', 'moon', t('start.themeDark'), DARK_THEMES)}${group('light', 'sun', t('start.themeLight'), LIGHT_THEMES)}</div>`;
-}
-
 function backgroundBody(settings) {
   return `<div class="anim-chips bg-grid" role="radiogroup">${ANIMATION_KINDS.map((kind) => `<button class="anim-chip bg-tile ${settings.animation === kind && settings.backgroundKind === 'animated' ? 'active on' : ''}" data-start="animation" data-value="${kind}" role="radio" aria-checked="${settings.animation === kind}" title="${escapeHtml(t(`animation.${kind}`))}">${icon(animationIcon(kind))}<span>${escapeHtml(t(`animation.${kind}`))}</span></button>`).join('')}</div>
     <div class="start-controls">
@@ -113,13 +106,13 @@ export function startPageHtml(app) {
       <button class="button primary big" data-start="tutorial" title="${escapeHtml(t('start.tutorialStart'))}">${icon('tutorial')}<span>${escapeHtml(t('start.tutorialStart'))}</span></button>
     </div>`;
   const templates = `<div class="template-grid">${TEMPLATES.map(([id, , glyph]) => tile('template', glyph, t(`template.${id}`), t(`template.${id}.desc`), { value: id, cls: 'start-tile template-tile' })).join('')}</div>`;
+  // The program card stays on top, outside the board: it is not moved or resized.
+  const heroCard = card('hero', '', '', hero, { bare: true, classes: 'start-hero', fixed: true });
   const cards = [
-    card('hero', '', '', hero, { bare: true, classes: 'start-hero' }),
     card('actions', 'launcher', t('start.actions'), actionsBody(L)),
     settings.startShowRecent === false && settings.startShowFolders === false ? '' : card('recent', 'recent', t('start.recentCard'), recentBody(app, settings)),
     card('templates', 'fileNew', t('start.new'), templates, { extra: `<span class="start-card-note">${TEMPLATES.length}</span>` }),
     settings.startShowSamples === false ? '' : card('samples', 'samples', t('start.samples'), samplesBody(L), { extra: `<span class="start-card-note">${SAMPLE_PROJECTS.length}</span>` }),
-    card('theme', 'palette', t('start.theme'), themeBody(settings, L), { extra: `<button class="start-btn small" data-start="theme-settings" title="${escapeHtml(t('start.tipTheme'))}">${icon('gear')}<span>${escapeHtml(t('start.themeSettings'))}</span></button>` }),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', t('start.background'), backgroundBody(settings)),
   ];
   return `
@@ -132,6 +125,7 @@ export function startPageHtml(app) {
           <button class="start-btn" data-start="arrange" title="${escapeHtml(t('start.arrangeTip'))}">${icon('launcher')}<span>${escapeHtml(t('start.arrange'))}</span></button>
         </div>
         ${settings.tutorialDone || settings.startShowTutorialBanner === false ? '' : `<div class="start-banner">${icon('bulb')}<span>${escapeHtml(t('start.tutorialBanner'))}</span><button class="small-button" data-start="tutorial" title="${escapeHtml(t('start.tutorialStart'))}">${icon('play')}<span>${escapeHtml(t('start.tutorialGo'))}</span></button></div>`}
+        ${heroCard}
         <div class="start-board">${cards.join('')}</div>
         <footer class="start-foot">
           ${icon('info')}<span class="grow">MyUMLMaker v${escapeHtml(version)}</span>

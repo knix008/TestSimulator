@@ -1338,20 +1338,43 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     assert.ok(seen.size >= 4, `${seen.size} different themes`);
     assert.match(await app.main.eval(`document.querySelector('#statusbar').textContent`), new RegExp(await app.main.eval(`(async () => (await import('/src/themes.js')).themeName(window.__myumlmaker.state.settings.theme, 'ko'))()`)), 'the status bar names the theme');
   } },
-  { group: '툴바', name: '테마 드롭다운 (독립 창): 다크 | 라이트 두 줄, 사용자 정의, 고르면 적용', async run(app) {
+  { group: '툴바', name: '테마 드롭다운 (메뉴, 창 아님): 위에 사용자 정의 테마·설정, 다크/라이트 묶음 20개씩, 화면 안, 고르면 적용', async run(app) {
     await closePopups(app);
+    let since = await now(app);
     await app.main.click('#toolbar [data-command="themeMenu"]');
-    const page = await app.popup('theme');
-    await expectPopupWindow(app, page, 'theme');
-    const info = await page.eval(`(() => { const cols = [...document.querySelectorAll('.picker-column')]; return { cols: cols.length, counts: cols.map((c) => c.querySelectorAll('[data-pick-theme]').length), lefts: cols.map((c) => Math.round(c.getBoundingClientRect().left)), custom: Boolean(document.querySelector('[data-pick-theme="custom"]')), second: cols[0].querySelectorAll('[data-pick-theme]')[1].dataset.pickTheme }; })()`);
-    assert.equal(info.cols, 2);
-    assert.deepEqual(info.counts, [20, 20]);
-    assert.ok(info.lefts[0] < info.lefts[1], 'side by side');
-    assert.ok(info.custom);
-    await page.click(`[data-pick-theme="${info.second}"]`);
+    let page = await menuWindow(app, since);
+    const top = await page.eval(`[...document.querySelectorAll('.popup-menu[data-level="0"] .menu-item')].map((i) => i.dataset.id)`);
+    assert.deepEqual(top.slice(0, 2), ['custom:theme-custom', 'custom:theme-custom-settings'], 'custom theme and its settings on top');
+    assert.ok(top.includes('submenu:themesDark') && top.includes('submenu:themesLight'), top.join());
+    assert.equal(await page.eval(`document.querySelectorAll('.popup-head, .picker-column').length`), 0, 'a menu, not a window with a title');
+    await page.click('[data-id="submenu:themesDark"]');
+    await page.waitFor(`Boolean(document.querySelector('.popup-menu[data-level="1"] .menu-item'))`, { timeout: 3000 });
+    await sleep(150);
+    const sub = await page.eval(`(() => {
+      const items = [...document.querySelectorAll('.popup-menu[data-level="1"] .menu-item')];
+      const r = document.querySelector('.popup-menu[data-level="1"]').getBoundingClientRect();
+      const x = window.screenX + r.left; const y = window.screenY + r.top;
+      return { count: items.length, swatches: items.filter((i) => i.querySelector('.theme-swatch i')).length, second: items[1].dataset.id,
+        inWindow: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1,
+        onScreen: x >= screen.availLeft - 1 && y >= screen.availTop - 1 && x + r.width <= screen.availLeft + screen.availWidth + 1 && y + r.height <= screen.availTop + screen.availHeight + 1 };
+    })()`);
+    assert.equal(sub.count, 20);
+    assert.equal(sub.swatches, 20, 'every theme row shows its colours');
+    assert.ok(sub.inWindow && sub.onScreen, `the menu stays on the screen: ${JSON.stringify(sub)}`);
+    await clickOn(page, `[data-id="${sub.second}"]`);
     page.close();
     await sleep(400);
-    assert.equal(await W(app, 'w.state.settings.theme'), info.second);
+    assert.equal(await W(app, 'w.state.settings.theme'), sub.second.slice('custom:theme:'.length));
+    // The custom theme's settings: the Settings window, Appearance › Custom (its colour editor).
+    since = await now(app);
+    await app.main.click('#toolbar [data-command="themeMenu"]');
+    page = await menuWindow(app, since);
+    await clickOn(page, '[data-id="custom:theme-custom-settings"]');
+    page.close();
+    const settings = await app.popup('settings');
+    await settings.waitFor(`Boolean(document.querySelector('[data-theme-group="custom"].active') && document.querySelector('[data-custom-color]'))`, { timeout: 5000 });
+    settings.close();
+    await closePopups(app);
     await W(app, `a.updateSettings({ theme: 'light' })`);
   } },
   { group: '툴바', name: '모든 테마에서 글자가 잘 보임 (실제 화면 색 대비)', async run(app) {

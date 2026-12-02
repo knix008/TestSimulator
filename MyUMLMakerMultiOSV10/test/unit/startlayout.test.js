@@ -110,10 +110,14 @@ test('the settings keep the layout and the opacity, and repair bad values', () =
   assert.equal(normalizeSettings({ startCardOpacity: 'x' }).startCardOpacity, 80);
 });
 
-test('the start page has MyMind\'s parts: cards, handles, corners, launcher, theme and background', () => {
+test('the start page has MyMind\'s parts: cards, handles, corners, launcher and background (no theme card)', () => {
   const page = fs.readFileSync(path.join(root, 'src/ui/startpage.js'), 'utf8');
-  for (const id of ['hero', 'actions', 'recent', 'templates', 'samples', 'theme', 'background']) assert.match(page, new RegExp(`card\\('${id}'`), `card ${id}`);
-  for (const part of ['data-card-handle', 'data-card-resize', 'start-tools', 'start-foot', 'data-sample-group', 'sample-count', 'pick-theme']) assert.ok(page.includes(part), part);
+  for (const id of ['hero', 'actions', 'recent', 'templates', 'samples', 'background']) assert.match(page, new RegExp(`card\\('${id}'`), `card ${id}`);
+  assert.ok(!/card\('theme'/.test(page) && !page.includes('pick-theme'), 'no theme card on the start page');
+  assert.match(page, /card\('hero'[^\n]*fixed: true/, 'the program card is fixed (no handle, no corner)');
+  const board = fs.readFileSync(path.join(root, 'src/ui/startboard.js'), 'utf8');
+  assert.ok(!/START_CARD_SPAN = \{[^}]*hero/.test(board), 'the program card is not on the movable board');
+  for (const part of ['data-card-handle', 'data-card-resize', 'start-tools', 'start-foot', 'data-sample-group', 'sample-count']) assert.ok(page.includes(part), part);
   const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
   for (const action of [...page.matchAll(/data-start="([\w-]+)"/g)].map((m) => m[1])) assert.ok(app.includes(`case '${action}':`), `app.js handles the start action ${action}`);
   for (const [action] of [['open'], ['import'], ['reverse'], ['textImport'], ['tutorial'], ['theme-settings'], ['language'], ['settings'], ['start-settings'], ['about'], ['exit']]) assert.ok(app.includes(`case '${action}':`), `app.js handles the launcher tile ${action}`);

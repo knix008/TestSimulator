@@ -2,7 +2,7 @@
   "name": "myumlmaker",
   "productName": "MyUMLMaker",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "UML modelling (StarUML style) for Web, Windows, macOS and Linux (Tauri) — model explorer, 29 kinds of diagrams, quick edit, code generation and reverse engineering, StarUML/Mermaid/PlantUML interop, HTML/Markdown docs",
   "author": "SHKWON <knix008@naver.com>",
   "type": "module",

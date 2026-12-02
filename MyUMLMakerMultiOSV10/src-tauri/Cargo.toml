@@ -1,6 +1,6 @@
 [package]
 name = "myumlmaker"
-version = "1.0.0"
+version = "1.0.1"
 description = "Cross-platform UML modelling (StarUML style)"
 authors = ["SHKWON <knix008@naver.com>"]
 edition = "2021"

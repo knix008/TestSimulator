@@ -40,7 +40,7 @@ import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
 import { PopupHost } from './platform/popups.js';
-import { applyFont, applyTheme, randomThemeId, resolveTheme, themeName } from './themes.js';
+import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, randomThemeId, resolveTheme, SYSTEM, themeName } from './themes.js';
 import { escapeHtml, frameThrottle, isMac, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
 import { startPageHtml } from './ui/startpage.js';
@@ -69,7 +69,7 @@ const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
 const popups = new PopupHost();
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.1';
 const measure = canvasMeasure();
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -1365,8 +1365,9 @@ const TOOLBAR = [
   ['alignMenu', 'layoutMenu', 'autoArrange'],
   ['zoom', 'fitPage', 'grid', 'rulers', 'minimap'],
   ['generateCode', 'reverse', 'validate'],
-  ['leftPanel', 'rightPanel', 'bottomPanel'],
 ];
+/** The panel toggles sit in the title row, just left of the minimize button. */
+const TITLE_PANEL_TOGGLES = ['leftPanel', 'rightPanel', 'bottomPanel'];
 /** Right end of the toolbar: tutorial, theme (random + dropdown), language, settings, about. */
 const TOOLBAR_RIGHT = ['tutorial', 'themeSplit', 'language', 'settings', 'about'];
 commands.lineStyleMenu = { icon: 'lineStyles', label: 'action.lineStyleMenu', enabled: () => selectedViews().some(M.isEdgeView), run: (context) => showMenu(menuItems(SUBMENUS.lineStyle.items), context?.anchor ?? anchorFor('lineStyleMenu'), 'context', { header: { icon: 'lineRectilinear', title: t('submenu.lineStyle') } }) };
@@ -1403,15 +1404,18 @@ function renderMenubar() {
   const menubar = root.querySelector('#menubar');
   const onStart = state.showStart || !activeTab();
   const home = `<button class="menubar-item menubar-home ${onStart ? 'current' : ''}" data-home title="${escapeHtml(t('tip.home'))}" aria-label="${escapeHtml(t('menu.home'))}" aria-pressed="${onStart}">${icon('home')}<span>${escapeHtml(t('menu.home'))}</span></button><span class="menubar-sep" aria-hidden="true"></span>`;
-  // No system title bar: this row starts with the icon, name and version, ends with the window buttons,
-  // and its empty parts move the window (double-click maximizes).
-  const brand = `<div class="app-brand" data-window-drag title="${escapeHtml(`MyUMLMaker v${VERSION}`)}"><img class="app-brand-icon" src="${APP_ICON}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MyUMLMaker</span><span class="app-brand-version" data-window-drag>v${escapeHtml(VERSION)}</span><span class="app-brand-project" data-window-drag><span class="app-brand-project-name" data-window-drag></span><span class="app-brand-dirty" data-window-drag>●</span></span></div>`;
+  // No system title bar: this row is icon · name · version, then Home … Help, then the project name,
+  // then (right) the panel toggles and the window buttons; its empty parts move the window (double-click maximizes).
+  const brand = `<div class="app-brand" data-window-drag title="${escapeHtml(`MyUMLMaker v${VERSION}`)}"><img class="app-brand-icon" src="${APP_ICON}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MyUMLMaker</span><span class="app-brand-version" data-window-drag>v${escapeHtml(VERSION)}</span></div>`;
+  const project = `<span class="app-brand-project" data-window-drag><span class="app-brand-project-name" data-window-drag></span><span class="app-brand-dirty" data-window-drag>●</span></span>`;
+  const panels = `<div class="title-panel-toggles" role="group" aria-label="${escapeHtml(t('menu.view'))}">${TITLE_PANEL_TOGGLES.map((id) => `<button class="tool-button title-toggle" data-command="${id}" title="${escapeHtml(commandTip(id))}" aria-label="${escapeHtml(t(commands[id].label))}">${icon(commands[id].icon)}</button>`).join('')}</div>`;
   const button = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}</button>`;
   const controls = desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : '';
   menubar.innerHTML = brand + home + Object.keys(MENUS).map((name) => `
     <button class="menubar-item ${state.openMenu === name ? 'open' : ''}" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${escapeHtml(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${escapeHtml(t(`menu.${name}`))}</span></button>`).join('')
-    + `<div class="menubar-drag" data-window-drag></div>${controls}`;
+    + `${project}<div class="menubar-drag" data-window-drag></div>${panels}${controls}`;
   renderTitleProject();
+  renderToolbarState();
 }
 
 /** The open project in the title bar, after the program name and version: a fixed width, … when longer, ● for unsaved changes. */
@@ -1491,7 +1495,7 @@ function renderToolbar() {
 const lastColors = { fillColor: '#fff2cc', lineColor: '#1f4e79' };
 
 function renderToolbarState() {
-  for (const element of root.querySelectorAll('#toolbar [data-command]')) {
+  for (const element of root.querySelectorAll('#toolbar [data-command], #menubar [data-command]')) {
     const id = element.dataset.command;
     element.disabled = !commandEnabled(id);
     element.title = commandTip(id);
@@ -1504,7 +1508,24 @@ function renderToolbarState() {
   if (zoom && document.activeElement !== zoom) zoom.value = `${zoomPercent()}%`;
 }
 
-/** The window can never be so narrow that toolbar buttons or menus are hidden. */
+/** The width a flex row needs: its fixed children, their margins, the gaps and its own padding and borders;
+ *  a growing child (the drag area, the toolbar's spacer) counts with its minimum width. */
+function rowNeed(row) {
+  if (!row) return 0;
+  const style = getComputedStyle(row);
+  const kids = [...row.children].filter((el) => getComputedStyle(el).display !== 'none' && !el.hidden);
+  const sum = kids.reduce((total, el) => {
+    const s = getComputedStyle(el);
+    const grows = parseFloat(s.flexGrow) > 0;
+    const width = grows ? parseFloat(s.minWidth) || 0 : Math.max(el.offsetWidth, el.scrollWidth);
+    return total + width + (parseFloat(s.marginLeft) || 0) + (parseFloat(s.marginRight) || 0);
+  }, 0);
+  const gap = parseFloat(style.columnGap) || 0;
+  return sum + gap * Math.max(0, kids.length - 1) + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+}
+
+/** The window can never be so narrow that toolbar buttons or menus are hidden: the minimum is
+ *  the wider of the title row and the toolbar, measured as laid out. */
 function updateMinimumWidth() {
   const left = root.querySelector('.toolbar-left');
   const right = root.querySelector('.toolbar-right');
@@ -1512,8 +1533,9 @@ function updateMinimumWidth() {
   requestAnimationFrame(() => {
     const toolbar = root.querySelector('#toolbar');
     const style = getComputedStyle(toolbar);
-    const menus = [...root.querySelectorAll('.app-brand, .menubar-item, .window-controls')].reduce((sum, el) => sum + el.offsetWidth + 2, 48);
-    const width = Math.ceil(Math.max(menus, left.scrollWidth + right.scrollWidth + 24 + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 2));
+    const inner = root.querySelector('.toolbar-inner');
+    const tools = rowNeed(inner) + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+    const width = Math.ceil(Math.max(rowNeed(root.querySelector('#menubar')), tools, 1000));
     if (Math.abs(width - state.minWidth) < 1) return;
     state.minWidth = width;
     document.documentElement.style.setProperty('--min-width', `${width}px`);
@@ -1890,7 +1912,6 @@ async function onStartAction(target) {
     case 'clear-folders': state.recentDirs = []; storeRecentDirs(globalThis.localStorage, []); return renderStartPage();
     case 'sample': return openSampleAsk(value);
     case 'arrange': return startCards?.arrange();
-    case 'pick-theme': return updateSettings({ theme: value });
     case 'theme-settings': return popups.open('settings', { tab: 'appearance' });
     case 'start-settings': return popups.open('settings', { tab: 'start' });
     case 'settings': return run('settings');
@@ -2064,10 +2085,37 @@ function applySettings(previous = {}) {
   updateMinimumWidth();
 }
 
-async function openThemePicker(anchor) {
+/** The theme dropdown: a menu (not a window), kept on the screen by the menu host. On top the custom
+ *  theme and its settings (Settings › Appearance › Custom), then System, the dark and light themes
+ *  as groups that open beside their rows, and a random pick. */
+function openThemePicker(anchor) {
   const element = root.querySelector('.split-button [data-command="themeMenu"]')?.closest('.split-button') ?? root.querySelector('[data-command="themeMenu"]');
-  const result = await popups.open('theme', { current: state.settings.theme }, { anchor: anchor ?? anchorBelow(element) });
-  if (result?.theme) updateSettings({ theme: result.theme });
+  const current = state.settings.theme;
+  const L = getLanguage();
+  const handlers = {
+    'custom:theme-custom': () => updateSettings({ theme: CUSTOM }),
+    'custom:theme-custom-settings': () => popups.open('settings', { tab: 'appearance', themeGroup: 'custom' }),
+    'custom:theme-system': () => updateSettings({ theme: SYSTEM }),
+  };
+  const themeItems = (list) => list.map((theme) => {
+    handlers[`custom:theme:${theme.id}`] = () => updateSettings({ theme: theme.id });
+    return { id: `custom:theme:${theme.id}`, label: themeName(theme.id, L), swatch: theme.swatch, checked: current === theme.id };
+  });
+  const dark = themeItems(DARK_THEMES);
+  const light = themeItems(LIGHT_THEMES);
+  const custom = resolveTheme(CUSTOM, prefersDark(), state.settings.customTheme);
+  const group = (key, glyph, title, children) => ({ id: `submenu:${key}`, label: title, icon: glyph, submenu: true, children, checked: children.some((item) => item.checked) });
+  const items = [
+    { id: 'custom:theme-custom', label: t('theme.customUse'), swatch: custom.swatch, checked: current === CUSTOM },
+    { id: 'custom:theme-custom-settings', label: t('theme.customSettings'), icon: 'gear' },
+    { separator: true },
+    { id: 'custom:theme-system', label: themeName(SYSTEM, L), icon: 'sun', checked: current === SYSTEM },
+    group('themesDark', 'moon', t('theme.darkGroup', { count: DARK_THEMES.length }), dark),
+    group('themesLight', 'sun', t('theme.lightGroup', { count: LIGHT_THEMES.length }), light),
+    { separator: true },
+    ...menuItems(['theme']),
+  ];
+  return showMenu(items, anchor ?? anchorBelow(element), 'theme', { handlers, header: { icon: 'palette', title: t('theme.pickTitle') } });
 }
 
 // ───────────────────────── progress
@@ -3983,7 +4031,6 @@ function bindEvents() {
     updateTabNav();
     root.style.setProperty('--bottom-height', `${bottomHeight()}px`);
     if (state.presenting) renderPresentation();
-    if (desktop && state.minWidth && window.innerWidth < state.minWidth - 1) native.setMinimumSize(state.minWidth, 600).catch(() => {});
   }));
 
   document.addEventListener('keydown', onKeyDown, true);

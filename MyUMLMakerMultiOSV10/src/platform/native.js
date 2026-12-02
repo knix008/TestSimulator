@@ -3,7 +3,7 @@
 // otherwise, IndexedDB for large data). Everything platform-specific is here.
 import { convertFileSrc, invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { emitTo as tauriEmitTo, listen as tauriListen } from '@tauri-apps/api/event';
-import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { t } from '../i18n.js';
 import { idbDelete, idbGet, idbSet } from './idb.js';
@@ -314,12 +314,12 @@ function fontInstalled(family) {
 
 export const setWindowTheme = (dark) => (isDesktop() ? getCurrentWindow().setTheme(dark ? 'dark' : 'light').catch(() => {}) : Promise.resolve());
 
+/** The smallest the page may be (logical px). The Rust side adds the frameless window's invisible
+ *  border to the OS minimum (otherwise edge drags stop 16 px short and the page flickers back), grows
+ *  a narrower window at once and holds the minimum against Snap / SetWindowPos too. */
 export async function setMinimumSize(width, height) {
   if (!isDesktop()) return;
-  const appWindow = getCurrentWindow();
-  await appWindow.setMinSize(new LogicalSize(width, height));
-  // An already narrower window grows to the new minimum at once.
-  if (window.innerWidth < width - 1) await appWindow.setSize(new LogicalSize(width, Math.max(height, window.innerHeight)));
+  await invoke('window_min_size', { width, height });
 }
 
 /** The computer's printers: { printers, defaultPrinter }; none in the browser and outside Windows. */

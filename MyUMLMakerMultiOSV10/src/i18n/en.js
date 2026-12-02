@@ -1515,6 +1515,8 @@ export default {
   'theme.darkGroup': "Dark ({count})",
   'theme.lightGroup': "Light ({count})",
   'theme.pickTitle': "Choose a theme",
+  'theme.customUse': "Custom theme",
+  'theme.customSettings': "Custom theme settings…",
   // ── tip
   'tip.bgInterval': "While the start page is open, switch to another background after this time",
   'tip.bgRandom': "Pick a different moving background at random every time the program starts",

@@ -1515,6 +1515,8 @@ export default {
   'theme.darkGroup': "다크 ({count})",
   'theme.lightGroup': "라이트 ({count})",
   'theme.pickTitle': "테마 고르기",
+  'theme.customUse': "사용자 정의 테마",
+  'theme.customSettings': "사용자 정의 테마 설정…",
   // ── tip
   'tip.bgInterval': "시작 페이지가 열려 있는 동안 정한 시간마다 배경을 다른 것으로 자동으로 바꿉니다",
   'tip.bgRandom': "프로그램을 시작할 때마다 다른 움직이는 배경을 무작위로 고릅니다",

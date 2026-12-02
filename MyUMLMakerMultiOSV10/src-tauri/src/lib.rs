@@ -43,7 +43,7 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + 
         .map_err(|error| tr!("작업 실행 실패: {error}", "The task failed: {error}"))?
 }
 
-/// "MyUMLMaker v1.0.0" — shown in the title bar of every window.
+/// "MyUMLMaker v1.0.1" — shown in the title bar of every window.
 fn app_title(info: &tauri::PackageInfo) -> String {
     format!("MyUMLMaker v{}", info.version)
 }
@@ -473,6 +473,54 @@ fn window_drag(window: WebviewWindow, edge: Option<String>) -> Result<(), String
     }
 }
 
+/// The page's smallest size (logical px), set by the page from its measured title row and toolbar.
+static MIN_PAGE_SIZE: Mutex<Option<(f64, f64)>> = Mutex::new(None);
+/// The frameless window's invisible resize border (outer − inner, logical px), last seen while not maximized.
+static FRAME_EXTRA: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
+
+/// Sets the main window's minimum to the page's measured need. On a frameless Windows window the
+/// OS minimum binds the OUTER rect (with the invisible 8 px borders), so the border is added:
+/// otherwise an edge drag stops 16 px under the need and the window jumps back (the flicker).
+#[tauri::command]
+fn window_min_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    let width = width.max(1.0);
+    let height = height.max(1.0);
+    *MIN_PAGE_SIZE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((width, height));
+    let (extra_w, extra_h) = frame_extra(&window);
+    window
+        .set_min_size(Some(tauri::LogicalSize::new(width + extra_w, height + extra_h)))
+        .map_err(|error| error.to_string())?;
+    hold_min_size(&window);
+    Ok(())
+}
+
+fn frame_extra(window: &WebviewWindow) -> (f64, f64) {
+    let mut stored = FRAME_EXTRA.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if !window.is_maximized().unwrap_or(false) && !window.is_minimized().unwrap_or(false) {
+        if let (Ok(outer), Ok(inner), Ok(scale)) = (window.outer_size(), window.inner_size(), window.scale_factor()) {
+            *stored = (
+                f64::from(outer.width.saturating_sub(inner.width)) / scale,
+                f64::from(outer.height.saturating_sub(inner.height)) / scale,
+            );
+        }
+    }
+    *stored
+}
+
+/// Grows the window back to the minimum when something other than an edge drag (Snap, SetWindowPos,
+/// a smaller saved size) made it smaller; the OS minimum alone does not hold those.
+fn hold_min_size(window: &WebviewWindow) {
+    let Some((min_w, min_h)) = *MIN_PAGE_SIZE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) else { return };
+    if window.is_maximized().unwrap_or(false) || window.is_minimized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false) {
+        return;
+    }
+    let (Ok(inner), Ok(scale)) = (window.inner_size(), window.scale_factor()) else { return };
+    let size = inner.to_logical::<f64>(scale);
+    if size.width + 0.5 < min_w || size.height + 0.5 < min_h {
+        let _ = window.set_size(tauri::LogicalSize::new(size.width.max(min_w), size.height.max(min_h)));
+    }
+}
+
 /// Called by a popup page once it has drawn itself.
 #[tauri::command]
 fn popup_ready(window: WebviewWindow) {
@@ -732,10 +780,11 @@ pub fn run() {
             }
             // Closing the main window ends the app: the popups and the document windows go with it.
             let handle = app.handle().clone();
-            main.on_window_event(move |event| {
-                if let tauri::WindowEvent::Destroyed = event {
-                    handle.exit(0);
-                }
+            let held = main.clone();
+            main.on_window_event(move |event| match event {
+                tauri::WindowEvent::Destroyed => handle.exit(0),
+                tauri::WindowEvent::Resized(_) => hold_min_size(&held),
+                _ => {}
             });
             Ok(())
         })
@@ -763,6 +812,7 @@ pub fn run() {
             open_popup,
             popup_ready,
             window_drag,
+            window_min_size,
             place_popup,
             hide_popup,
             close_popup,
