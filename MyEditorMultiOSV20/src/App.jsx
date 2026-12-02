@@ -28,7 +28,7 @@ import { Outline } from './components/Outline';
 import { MarkdownWysiwyg } from './components/MarkdownWysiwyg';
 import { dockerfileCompletion, kubernetesCompletion } from './lib/devops';
 import { fileToDataUrl, isImageFile, isImageName, resolveImageSrc, analyzeImage, encodeImage, icoDisplaySrc } from './lib/images';
-import { buildCodePrintHtmlAsync, highlightCodeLinesAsync, printOptsOf, pageSizeMm } from './lib/print';
+import { buildCodePrintHtmlAsync, buildPagedDocHtml, highlightCodeLinesAsync, printOptsOf } from './lib/print';
 import { withProgress, yieldToUi } from './lib/progress';
 import { renderMarkdown } from './lib/markdown';
 import { applyDiagnostics, clearDiagnostics, countDiagnostics, nextDiagnostic } from './lib/lint';
@@ -346,20 +346,13 @@ export default function App() {
         report({ message: t('prog_print_pages'), value: 0.7 });
         return buildCodePrintHtmlAsync({ title, path: doc.path || doc.name, lang: doc.langName, text, lineHtml, opts: printOpts }, (v) => report({ value: v, message: t('prog_print_pages') }));
       }
-      const paper = pageSizeMm(printOpts);
-      const css = `html,body{margin:0}body{font-family:Segoe UI,Malgun Gothic,Apple SD Gothic Neo,Noto Sans KR,Helvetica,Arial,sans-serif;color:#111;font-size:12pt;line-height:1.55}
-h1{font-size:1.8em;border-bottom:1px solid #999;padding-bottom:4px}h2{font-size:1.45em;border-bottom:1px solid #bbb;padding-bottom:3px}h3{font-size:1.2em}
-pre,code{font-family:Cascadia Mono,Consolas,D2Coding,Menlo,monospace;font-size:10.5pt}pre{background:#f4f4f4;border:1px solid #ddd;border-radius:4px;padding:8px;white-space:pre-wrap;word-break:break-all;break-inside:avoid}
-img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{border-collapse:collapse}.md table td,.md table th{border:1px solid #bbb;padding:3px 8px}blockquote{border-left:3px solid #999;margin:0;padding:2px 12px;color:#444}
-.pic{display:flex;justify-content:center}.title{font-size:10pt;color:#666;border-bottom:1px solid #ccc;margin-bottom:12px;padding-bottom:4px}
-.page{width:${paper.w}mm;min-height:${paper.h}mm;box-sizing:border-box;padding:${printOpts.printMargin}mm;background:#fff}
-@page{size:${paper.w}mm ${paper.h}mm;margin:0}
-@media screen{body{background:#b7b7b7;padding:14px 0 22px}.page{box-shadow:0 3px 14px rgba(0,0,0,.32);margin:0 auto 22px}}
-@media print{body{background:#fff;padding:0}.page{box-shadow:none;margin:0;width:auto}}`;
-      return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head><body class="paged"><div class="page"><div class="title">${esc(doc.path || doc.name)}</div>${body}</div></body></html>`;
+      return { body };
     });
-    html = built;
-    const job = { html, title, code: isCode, text: isCode ? text : undefined, path: doc.path || doc.name, lang: isCode ? doc.langName : undefined, lineHtml };
+    const header = doc.path || doc.name;
+    const job = built && typeof built === 'object'
+      ? { body: built.body, header, html: buildPagedDocHtml({ title, header, body: built.body, opts: printOpts }), title, path: doc.path || doc.name }
+      : { html: built, title, code: isCode, text: isCode ? text : undefined, path: doc.path || doc.name, header, lang: isCode ? doc.langName : undefined, lineHtml };
+    html = job.html;
     if (openPrintWindow(job)) return;
     const ok = await ask({ type: 'printPreview', ...job });
     if (ok) printHtml((ok && ok.html) || html, t('print_title'), { print: t('print_title'), close: t('cancel') }, ok && typeof ok === 'object' ? ok : undefined);
@@ -2429,7 +2422,7 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
       {dialog && dialog.type === 'language' && <LanguagePicker current={(getDoc(dialog.docId) || {}).language || 'auto'} onClose={closeDialog} onPick={(name) => { closeDialog(); setDocLanguage(dialog.docId, name); }} />}
       {dialog && dialog.type === 'encoding' && <EncodingPicker title={t('reopen_as')} encodings={(info && info.encodings) || []} current={cur && cur.encoding} onClose={closeDialog} onPick={(id) => { closeDialog(); reopenWith(activeIdRef.current, id); }} />}
       {dialog && dialog.type === 'install' && <InstallDialog tool={dialog.tool} jobId={dialog.jobId} installRuntime={!!dialog.installRuntime} doneLabel={t('inst_use')} onResult={closeDialog} />}
-      {dialog && dialog.type === 'printPreview' && <PrintPreviewDialog html={dialog.html} title={dialog.title} path={dialog.path} lang={dialog.lang} text={dialog.text} lineHtml={dialog.lineHtml} code={dialog.code} settings={settings} onPrintOpts={changeSettings} onResult={closeDialog} />}
+      {dialog && dialog.type === 'printPreview' && <PrintPreviewDialog html={dialog.html} body={dialog.body} header={dialog.header} docCss={dialog.docCss} title={dialog.title} path={dialog.path} lang={dialog.lang} text={dialog.text} lineHtml={dialog.lineHtml} code={dialog.code} settings={settings} onPrintOpts={changeSettings} onResult={closeDialog} />}
       {dialog && dialog.type === 'imageExport' && <ImageExportDialog src={dialog.src} alt={dialog.alt} onResult={closeDialog} />}
       {dialog && dialog.type === 'mdImage' && <ImageDialog base={cur && cur.path ? dirName(cur.path) : folder || ''} home={info && info.home} sep={(info && info.sep) || '/'}
         onResult={(text) => { closeDialog(); if (!text) return; withView((vw) => { const r = vw.state.selection.main; vw.dispatch({ changes: { from: r.from, to: r.to, insert: text }, selection: { anchor: r.from + text.length }, scrollIntoView: true }); }); }} />}

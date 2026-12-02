@@ -104,3 +104,26 @@ test('the desktop print dialog is a separate window, not an overlay on the edito
   assert.match(preview, /print-pv-side/);
   assert.match(preview, /embedded=\{embedded\}/);
 });
+
+test('a rendered document gets the title line from page settings, margins on every printed sheet', async () => {
+  const { buildPagedDocHtml, previewFrameHtml, HELP_PRINT_CSS } = await import('../src/lib/print.js');
+  const html = buildPagedDocHtml({ title: 'a.md', header: 'My <Title>', body: '<p>x</p>', opts: printOptsOf({ printMargin: 15 }) });
+  assert.match(html, /<div class="title">My &lt;Title&gt;<\/div>/);
+  assert.match(html, /@page\{size:210mm 297mm;margin:15mm\}/);
+  assert.equal(isPagedPrint(html), true);
+  const none = buildPagedDocHtml({ title: 'a.md', header: '', body: '<p>x</p>', opts: {} });
+  assert.doesNotMatch(none, /class="title"/);
+  const help = buildPagedDocHtml({ title: 'h', header: 'h', body: '<section class="chapter"></section>', opts: {}, css: HELP_PRINT_CSS });
+  assert.match(help, /section\.chapter\{break-before:page\}/);
+  // the preview frames the sheets with space on every side, on screen only
+  const framed = previewFrameHtml(html, 28);
+  assert.match(framed, /@media screen\{[^<]*body\{padding:28px!important/);
+  assert.match(framed, /margin:0 auto 28px!important/);
+});
+
+test('the help prints through the print window, not the system dialog', () => {
+  const src = fs.readFileSync(path.join(root, 'src', 'components', 'HelpWindow.jsx'), 'utf8');
+  assert.doesNotMatch(src, /contentWindow\.print\(/);
+  assert.match(src, /openPrintWindow\(job\)/);
+  assert.match(src, /<PrintPreviewDialog/);
+});

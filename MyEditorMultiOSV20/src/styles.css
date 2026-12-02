@@ -535,9 +535,17 @@ html, body, #root { height: 100%; }
 .print-pv-opts .check { font-size: 12px; color: var(--fg); }
 .print-pv-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
 .print-pv-sheet.paged { background: transparent; box-shadow: none; }
-.print-pv-stage { flex: 1; min-height: 0; overflow: auto; background: color-mix(in srgb, #000 22%, var(--bg)); padding: 20px; }
-.print-pv-scale { margin: 0 auto; }
+/* the sheets centred both ways; margin:auto (not justify/align) keeps the far edges scrollable when zoomed in */
+.print-pv-stage { flex: 1; min-height: 0; overflow: auto; background: #b7b7b7; padding: 4px; display: flex; box-sizing: border-box; }
+.print-pv-scale { margin: auto; flex: none; }
+.print-title-box { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 4px 0 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); box-sizing: border-box; }
+.print-title-box:focus-within { border-color: var(--accent); }
+.print-title-box > svg { color: var(--accent); flex: none; }
+.print-title-box input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 12.5px; }
+.print-title-box button { flex: none; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--danger, #d1242f); cursor: pointer; }
+.print-title-box button:hover { background: var(--bg-hover); }
 .print-pv-sheet { background: #fff; box-shadow: 0 2px 18px rgba(0, 0, 0, 0.35); transform-origin: top left; }
+.print-pv-stage.framed { padding: 28px; }
 .print-pv-sheet iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 .print-pv-sheet.landscape { box-shadow: 0 2px 18px rgba(0, 0, 0, 0.35); }
 .print-pv-side { width: 260px; flex: none; overflow: auto; padding: 10px 14px 16px; border-left: 1px solid var(--border); background: var(--bg-elev); box-sizing: border-box; }
@@ -1131,3 +1139,7 @@ body.dragging-y { cursor: row-resize; }
 .print-grp.print-pv-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px; }
 .print-grp.print-pv-opts > h4 { grid-column: 1 / -1; }
 .print-grp.print-pv-opts .check span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a number setting on one line: the label on the left, − value + on the right (the steppers line up in one column) */
+.print-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); justify-items: start; align-items: center; margin-top: 6px; }
+.print-pv-side .print-row > label { margin: 0; }
+.print-row > .print-seg { justify-self: stretch; }

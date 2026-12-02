@@ -114,7 +114,7 @@ const codeLine = Decoration.line({ class: 'md-code-line' });
 const codeFenceLine = Decoration.line({ class: 'md-code-line md-code-fence' });
 const headingLine = (n) => Decoration.line({ class: `md-heading-line md-h${n}` });
 
-function build(view) {
+function build(view, touched = true) {
   const { state } = view;
   const tree = syntaxTree(state);
   const decos = [];
@@ -128,9 +128,11 @@ function build(view) {
     images.push(deco.range(from, to));
   };
 
-  // Lines touched by the selection show their raw syntax.
+  // Lines touched by the selection show their raw syntax — only while the
+  // editor has focus: a file just opened has its cursor at 0, and its first
+  // line (usually the "# title") would otherwise stay raw.
   const cursorLines = new Set();
-  for (const r of state.selection.ranges) {
+  for (const r of view.hasFocus && touched ? state.selection.ranges : []) {
     const a = doc.lineAt(r.from).number, b = doc.lineAt(r.to).number;
     for (let n = a; n <= b; n++) cursorLines.add(n);
   }
@@ -259,9 +261,11 @@ function build(view) {
 
 export const markdownLive = [
   ViewPlugin.fromClass(class {
-    constructor(view) { Object.assign(this, build(view)); }
+    constructor(view) { this.touched = false; Object.assign(this, build(view, false)); }
     update(u) {
-      if (u.docChanged || u.viewportChanged || u.selectionSet || syntaxTree(u.state) !== syntaxTree(u.startState)) Object.assign(this, build(u.view));
+      // The cursor reveals raw syntax only once the user has put it somewhere (a click, an arrow key, typing).
+      if (!this.touched && u.transactions.some((tr) => tr.isUserEvent('select') || tr.isUserEvent('input') || tr.isUserEvent('delete') || tr.isUserEvent('move') || tr.isUserEvent('undo') || tr.isUserEvent('redo'))) this.touched = true;
+      if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.state) !== syntaxTree(u.startState)) Object.assign(this, build(u.view, this.touched));
     }
   }, { decorations: (v) => v.decorations, provide: (plugin) => EditorView.atomicRanges.of((view) => { const v = view.plugin(plugin); return v ? v.images : Decoration.none; }) }),
   EditorView.baseTheme({

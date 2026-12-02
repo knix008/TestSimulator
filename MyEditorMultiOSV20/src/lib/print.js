@@ -321,6 +321,44 @@ export async function buildCodePrintHtmlAsync({ title, path, lang, text, lineHtm
   return wrapPrintHtml(title, o, bodyClass(o), pages.join(''));
 }
 
+// A rendered document (Markdown, a picture, the help) on paper: the title
+// line (`header`, empty = none) over `body`. The text flows from sheet to
+// sheet; printed, @page gives every sheet the margin, on screen one sheet
+// grows with the text. `css` adds rules for the body (the help's chapters).
+export function buildPagedDocHtml({ title, header, body, opts, css = '' }) {
+  const o = { ...PRINT_DEFAULTS, ...opts };
+  const paper = pageSizeMm(o);
+  const m = marginMm(o);
+  const style = `html,body{margin:0}body{font-family:Segoe UI,Malgun Gothic,Apple SD Gothic Neo,Noto Sans KR,Helvetica,Arial,sans-serif;color:#111;font-size:12pt;line-height:1.55}
+h1{font-size:1.8em;border-bottom:1px solid #999;padding-bottom:4px}h2{font-size:1.45em;border-bottom:1px solid #bbb;padding-bottom:3px}h3{font-size:1.2em}
+pre,code{font-family:Cascadia Mono,Consolas,D2Coding,Menlo,monospace;font-size:10.5pt}pre{background:#f4f4f4;border:1px solid #ddd;border-radius:4px;padding:8px;white-space:pre-wrap;word-break:break-all;break-inside:avoid}
+img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{border-collapse:collapse}.md table td,.md table th{border:1px solid #bbb;padding:3px 8px}blockquote{border-left:3px solid #999;margin:0;padding:2px 12px;color:#444}
+.pic{display:flex;justify-content:center}.title{font-size:10pt;color:#666;border-bottom:1px solid #ccc;margin-bottom:12px;padding-bottom:4px}
+.page{width:${paper.w}mm;min-height:${paper.h}mm;box-sizing:border-box;padding:${m}mm;background:#fff}
+@page{size:${paper.w}mm ${paper.h}mm;margin:${m}mm}
+@media screen{body{background:#b7b7b7;padding:14px 0 22px}.page{box-shadow:0 3px 14px rgba(0,0,0,.32);margin:0 auto 22px}}
+@media print{-webkit-print-color-adjust:exact;print-color-adjust:exact;body{background:#fff;padding:0}.page{box-shadow:none;margin:0;width:auto;min-height:0;padding:0}}
+${css}`;
+  const head = header ? `<div class="title">${esc(header)}</div>` : '';
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(header || title || '')}</title><style>${style}</style></head><body class="paged"><div class="page">${head}${body}</div></body></html>`;
+}
+
+// The help's own look on paper: a contents page, every chapter on a new sheet.
+export const HELP_PRINT_CSS = `body{color:#1f2328;line-height:1.65;font-size:11pt}
+h1{font-size:20pt;border-bottom:1px solid #d0d7de}h2{font-size:15pt;margin-top:1.6em;border-bottom:1px solid #d0d7de}h3{font-size:12.5pt}
+section.chapter{break-before:page}ol.toc{font-size:12pt;line-height:2}
+img{border:1px solid #d0d7de;border-radius:6px}th,td{border:1px solid #d0d7de;padding:4px 8px}
+code{background:#f6f8fa;padding:1px 4px;border-radius:4px}pre{background:#f6f8fa;border-color:#d0d7de;border-radius:6px}
+kbd{border:1px solid #d0d7de;border-bottom-width:2px;border-radius:4px;padding:0 4px;font-size:.9em}blockquote{border-left-color:#0969da;margin:8px 0;padding:4px 12px;background:#f6f8fa;color:inherit}`;
+
+// The preview's own frame around the sheets: the stage colour shows on every
+// side (`pad` px), the sheets centred. Only on screen; the printout is unchanged.
+export function previewFrameHtml(html, pad = 28) {
+  const rule = `<style data-preview>@media screen{html,body{background:transparent!important}body{padding:${pad}px!important;margin:0!important}body.paged .page{margin:0 auto ${pad}px!important}body.paged .page:last-child{margin-bottom:0!important}}</style>`;
+  const s = String(html || '');
+  return /<\/head>/i.test(s) ? s.replace(/<\/head>/i, () => `${rule}</head>`) : rule + s;
+}
+
 export function isPagedPrint(html) {
   return /\bpaged\b/.test(String(html || '').match(/<body[^>]*class="([^"]*)"/)?.[1] || '');
 }

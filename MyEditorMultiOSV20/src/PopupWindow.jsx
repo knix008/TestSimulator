@@ -83,7 +83,7 @@ export function PopupWindow({ kind, tab = '' }) {
   if (!settings) return <div className="popup-loading" />;
   if (kind === 'about') return <AboutDialog embedded info={info} onClose={close} />;
   if (kind === 'shortcuts') return <ShortcutsDialog embedded onClose={close} />;
-  if (kind === 'help') return <Suspense fallback={<div className="popup-loading" />}><HelpWindow initialId={tab} onClose={close} /></Suspense>;
+  if (kind === 'help') return <Suspense fallback={<div className="popup-loading" />}><HelpWindow initialId={tab} onClose={close} settings={settings} onSettings={change} /><ProgressHost /></Suspense>;
   if (kind === 'print') return <PrintPopup settings={settings} onPrintOpts={change} onClose={close} />;
   // A rescan / install in this window: the main window's toolbar label follows (it re-reads the backend's list).
   return <SettingsDialog embedded initialTab={showTab} settings={settings} encodings={(info && info.encodings) || []} shells={shells} formatDir={folder} tools={tools} onTools={(x) => { setTools(x); sendSettingsPatch({ formatToolsAt: Date.now() }); }} onChange={change} onClose={close} />;
@@ -100,7 +100,7 @@ function PrintPopup({ settings, onPrintOpts, onClose }) {
   if (!job) return <div className="popup-loading" />;
   return (
     <>
-      <PrintPreviewDialog embedded html={job.html} title={job.title} path={job.path} lang={job.lang} text={job.text} lineHtml={job.lineHtml} code={job.code} settings={settings} onPrintOpts={onPrintOpts} onResult={onClose} />
+      <PrintPreviewDialog embedded html={job.html} body={job.body} header={job.header} docCss={job.docCss} title={job.title} path={job.path} lang={job.lang} text={job.text} lineHtml={job.lineHtml} code={job.code} settings={settings} onPrintOpts={onPrintOpts} onResult={onClose} />
       <ProgressHost />
     </>
   );

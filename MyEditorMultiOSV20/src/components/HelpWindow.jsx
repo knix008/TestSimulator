@@ -4,7 +4,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t, useLanguage, setLanguage } from '../lib/i18n';
 import { Dialog } from '../dialogs/Dialogs';
-import { openExternal } from '../lib/backend';
+import { openExternal, openPrintWindow, printHtml } from '../lib/backend';
+import { buildPagedDocHtml, printOptsOf, HELP_PRINT_CSS } from '../lib/print';
+import { withProgress } from '../lib/progress';
+import { PrintPreviewDialog } from '../dialogs/PrintPreviewDialog';
 import { helpChapters, helpChapter, helpHtml, searchHelp } from '../help';
 import { Icon, Flag } from './Icons';
 import { SizeGrip } from './StatusBar';
@@ -15,30 +18,25 @@ const FONT_MAX = 24;
 const FONT_DEFAULT = 15;
 const storedFont = () => { const n = Number(typeof localStorage !== 'undefined' && localStorage.getItem(FONT_KEY)); return n >= FONT_MIN && n <= FONT_MAX ? n : FONT_DEFAULT; };
 
-// Prints the whole help: a contents page, then every chapter starting on a new page, in a hidden frame
-// (the help images resolve against this page; lazy loading is switched off so every picture is there), then the system print dialog.
-function printAllHelp(title, chapters) {
-  const toc = `<h1>${title}</h1><ol class="toc">${chapters.map((c) => `<li>${c.title}</li>`).join('')}</ol>`;
-  const html = toc + chapters.map((c) => `<section class="chapter">${helpHtml(c).replace(/ loading="lazy"/g, '')}</section>`).join('');
-  const frame = document.createElement('iframe');
-  frame.setAttribute('aria-hidden', 'true');
-  Object.assign(frame.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0' });
-  document.body.appendChild(frame);
-  const doc = frame.contentDocument;
-  doc.open();
-  doc.write(`<!doctype html><html><head><meta charset="utf-8"><base href="${document.baseURI}"><title>${title.replace(/</g, '&lt;')}</title><style>
-    body{font-family:Segoe UI,Malgun Gothic,Apple SD Gothic Neo,sans-serif;color:#1f2328;line-height:1.65;font-size:11pt;margin:16mm}
-    h1{font-size:20pt;border-bottom:1px solid #d0d7de;padding-bottom:4px}h2{font-size:15pt;margin-top:1.6em;border-bottom:1px solid #d0d7de}h3{font-size:12.5pt}
-    section.chapter{break-before:page}ol.toc{font-size:12pt;line-height:2}
-    img{max-width:100%;border:1px solid #d0d7de;border-radius:6px;break-inside:avoid}table{border-collapse:collapse}th,td{border:1px solid #d0d7de;padding:4px 8px}
-    code{background:#f6f8fa;padding:1px 4px;border-radius:4px}pre{background:#f6f8fa;padding:8px;border-radius:6px;white-space:pre-wrap}
-    kbd{border:1px solid #d0d7de;border-bottom-width:2px;border-radius:4px;padding:0 4px;font-size:.9em}blockquote{border-left:3px solid #0969da;margin:8px 0;padding:4px 12px;background:#f6f8fa}
-  </style></head><body>${html}</body></html>`);
-  doc.close();
-  const go = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } finally { setTimeout(() => frame.remove(), 1000); } };
-  const imgs = [...doc.images].filter((i) => !i.complete);
-  if (!imgs.length) setTimeout(go, 50);
-  else { let left = imgs.length; const done = () => { if (--left === 0) go(); }; imgs.forEach((i) => { i.addEventListener('load', done); i.addEventListener('error', done); }); }
+// The whole help for the print window (the same one as File › Print): a contents page, then every chapter
+// on a new sheet. Pictures go in as data URLs — the printout is written to a temporary file, where the
+// app's own image addresses would not resolve; lazy loading is off so every picture is on paper.
+async function toDataUrl(url) {
+  const blob = await (await fetch(url)).blob();
+  return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
+}
+export async function buildHelpPrintJob(title, chapters, report) {
+  const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const toc = `<h1>${esc(title)}</h1><ol class="toc">${chapters.map((c) => `<li>${esc(c.title)}</li>`).join('')}</ol>`;
+  let body = toc + chapters.map((c) => `<section class="chapter">${helpHtml(c).replace(/ loading="lazy"/g, '')}</section>`).join('');
+  const urls = [...new Set([...body.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith('data:')))];
+  const map = new Map();
+  for (let i = 0; i < urls.length; i++) {
+    try { map.set(urls[i], await toDataUrl(new URL(urls[i], document.baseURI).href)); } catch { /* left as is */ }
+    if (report) report((i + 1) / Math.max(1, urls.length));
+  }
+  body = body.replace(/(<img[^>]+src=")([^"]+)(")/g, (m, p, u, q) => (map.has(u) ? p + map.get(u) + q : m));
+  return { body, header: title, title, path: title, docCss: HELP_PRINT_CSS };
 }
 
 // Wraps every match of `word` in the article's text in <mark>.
@@ -66,7 +64,7 @@ function markMatches(root, word) {
   }
 }
 
-export function HelpWindow({ initialId = '', onClose }) {
+export function HelpWindow({ initialId = '', onClose, settings, onSettings }) {
   const lang = useLanguage();
   const HELP_CHAPTERS = helpChapters(lang);
   const [id, setId] = useState(() => helpChapter(lang, initialId).id);
@@ -74,6 +72,13 @@ export function HelpWindow({ initialId = '', onClose }) {
   const [fontSize, setFontSize] = useState(storedFont);
   const changeFont = (n) => { const v = Math.max(FONT_MIN, Math.min(FONT_MAX, n)); setFontSize(v); try { localStorage.setItem(FONT_KEY, String(v)); } catch { /* private mode */ } };
   const article = useRef(null);
+  const [printJob, setPrintJob] = useState(null);   // the print preview in this page (the web version has no print window)
+  const printAll = async () => {
+    const title = `${t('appName')} — ${t('help_menu')}`;
+    const job = await withProgress({ title: t('prog_print'), message: t('prog_print_build'), detail: title, delay: 0 }, ({ report }) => buildHelpPrintJob(title, HELP_CHAPTERS, (v) => report({ value: v })));
+    job.html = buildPagedDocHtml({ title, header: job.header, body: job.body, opts: printOptsOf(settings), css: job.docCss });
+    if (!openPrintWindow(job)) setPrintJob(job);
+  };
   const chapter = helpChapter(lang, id);   // the same number in the other language when the UI language changes
   const index = HELP_CHAPTERS.indexOf(chapter);
   const html = useMemo(() => helpHtml(chapter), [chapter]);
@@ -140,7 +145,7 @@ export function HelpWindow({ initialId = '', onClose }) {
         </span>
         <button type="button" className="btn small help-font-reset" disabled={fontSize === FONT_DEFAULT} onClick={() => changeFont(FONT_DEFAULT)}><Icon name="zoomReset" size={13} />{t('help_font_reset')}</button>
         <span className="spacer" />
-        <button type="button" className="btn help-print" onClick={() => printAllHelp(`${t('appName')} — ${t('help_menu')}`, HELP_CHAPTERS)}><Icon name="print" size={14} />{t('help_print')}</button>
+        <button type="button" className="btn help-print" onClick={() => { printAll().catch(() => {}); }}><Icon name="print" size={14} />{t('help_print')}</button>
       </div>
       <div className="help-layout">
         <nav className="help-nav" aria-label={t('help_menu')}>
@@ -179,6 +184,10 @@ export function HelpWindow({ initialId = '', onClose }) {
         </div>
       </div>
       <SizeGrip />
+      {printJob && (
+        <PrintPreviewDialog {...printJob} settings={settings || {}} onPrintOpts={onSettings}
+          onResult={(ok) => { setPrintJob(null); if (ok) printHtml(ok.html, t('print_title'), { print: t('print_title'), close: t('cancel') }, ok); }} />
+      )}
     </Dialog>
   );
 }
