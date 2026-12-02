@@ -415,6 +415,7 @@ async function execute(items, target, choice, pg) {
         case 'font': {
           const family = await useFont(it.name, bytes);
           notes.push(family ? t('dnd.fontLoaded', { family }) : t('dnd.fontFailed', { name: it.name }));
+          if (family) await import('../limits/droppedFonts.js').then((m) => m.keepDroppedFont(bytes, family, it.name)).catch(() => {});   // package limits: kept in the document
           entries.push({ el: await attach(it, bytes) });
           break;
         }
@@ -631,6 +632,7 @@ export function initDnd(canvas) {
   scroll.addEventListener('dblclick', async (e) => {
     const hit = canvas.hitElement(e);
     if (!hit || hit.type !== 'attachment') return;
+    if (hit.embedKind === 'presentation') { (await import('../limits/embedObject.js')).openEmbedded(hit); return; }   // package limits: embedded presentation → new tab
     const { attachmentItems } = await import('./attachment.js');
     window.ContextMenu.show(e.clientX, e.clientY, attachmentItems(hit, icon));
   });

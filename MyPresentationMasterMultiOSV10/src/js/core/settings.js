@@ -14,7 +14,9 @@ export const DEFAULTS = {
   startBgTransparency: 0,
   startCardTransparency: 15,
   startBgShuffle: 0,
-  autosaveMin: 2,
+  autosaveMin: 2,          // recovery copies (AutoRecover) every n minutes, 0 = off
+  autoSave: true,          // AutoSave: write open documents to their own file every autoSaveMin minutes
+  autoSaveMin: 10,         // (user rule: default 10 minutes, changeable in Settings › General)
   author: '',
   gridSize: 20,
   snap: false,
@@ -64,9 +66,11 @@ class Settings extends Emitter {
   save() { try { localStorage.setItem('msm.settings', JSON.stringify(this.v)); } catch { /* */ } }
   reset() { const keep = { recent: this.v.recent }; this.v = { ...structuredClone(DEFAULTS), ...keep }; this.save(); this.emit('change', '*'); }
   addRecent(entry) {
+    const old = (this.v.recent || []).find((r) => r.path === entry.path);
     const list = (this.v.recent || []).filter((r) => r.path !== entry.path);
-    list.unshift({ ...entry, time: Date.now() });
-    this.set('recent', list.slice(0, 20));
+    list.unshift({ ...entry, ...(old?.pinned ? { pinned: true } : {}), time: Date.now() });
+    let unpinned = 0;
+    this.set('recent', list.filter((r) => r.pinned || unpinned++ < 20));   // pinned files are kept: package designfile
   }
 }
 

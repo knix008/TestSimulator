@@ -13,9 +13,14 @@ import { bytesToBase64, Emitter } from '../core/util.js';
 import { usedMedia } from '../io/document.js';
 import * as P from '../io/platform.js';
 import { ShowEngine } from './engine.js';
-import { showOrder, inkToFreeforms } from './customShows.js';
+import { dfShowOptions } from '../designfile/showExtras.js';   // package designfile
+import { showOrder } from './customShows.js';
+import { showStrokesToInk } from '../draw/inkGeom.js';
+import { inkPrefs } from './inkTools.js';   // package draw: kept show ink becomes ink objects
+import { makeElement } from '../core/model.js';
 import { showMenuItems } from './showMenu.js';
 import { confirmBox, toast } from '../editor/dialogs.js';
+import { attachNarration, ttsShowLabels } from '../tts/narration.js';   // package tts: show narration
 
 let active = null;     // { kind: 'desktop'|'inline', engine?, opts }
 let wired = false;
@@ -33,6 +38,9 @@ export function showLabels() {
     highlighterColor: t('show.highlighterColor'), clearInk: t('show.clearInk'), showInk: t('show.showInk'), screen: t('show.screen'), black: t('show.black'), white: t('show.white'),
     subtitles: t('show.subtitles'), help: t('show.help'), close: t('btn.close'), slide: t('show.slide'), hiddenMark: t('show.hiddenMark'), keys,
     subsUnavailable: t('show.subsUnavailable'), subsDenied: t('show.subsDenied'),
+    more: t('show.more'), customColor: t('show.customColor'), arrowOptions: t('show.arrowOptions'), pointerShape: t('show.pointerShape'),
+    ...ttsShowLabels(t),   // package tts
+    ptr_auto: t('show.ptr.auto'), ptr_visible: t('show.ptr.visible'), ptr_hidden: t('show.ptr.hidden'), shape_arrow: t('show.shape.arrow'), shape_dot: t('show.shape.dot'), shape_crosshair: t('show.shape.crosshair'), shape_hand: t('show.shape.hand'),
   };
 }
 
@@ -43,13 +51,18 @@ export function showOptions(doc, opts = {}) {
   const order = opts.single ? null : showOrder(doc, { customShow: opts.customShow, range: opts.customShow ? null : s.range });
   const labels = showLabels();
   const sub = settings.get('subtitles') || {};
+  const ink = inkPrefs(settings);   // Settings › Slide Show: pointer & ink tools
+  const df = dfShowOptions(doc);
   return {
-    laserColor: s.laserColor || settings.get('laserColor'), penColor: s.penColor || settings.get('penColor'), highlighterColor: s.highlighterColor || '#ffeb3b',
+    laserColor: s.laserColor || ink.laserColor, penColor: s.penColor || ink.penColor, highlighterColor: s.highlighterColor || ink.hlColor,
+    penWidth: ink.penWidth, hlWidth: ink.hlWidth, hlOpacity: ink.hlOpacity, laserSize: ink.laserSize, laserTrail: ink.laserTrail, pointerShape: ink.pointerShape, defaultTool: ink.defaultTool,
     endBlack: settings.get('endBlack'), kiosk: type === 'kiosk', loop: !!s.loop || type === 'kiosk', windowed: type === 'window',
     noNarration: !!s.noNarration, noAnimation: !!s.noAnimation, useTimings: s.useTimings !== false, kioskIdle: s.kioskIdle || 300,
     order, labels,
     subtitles: { spoken: sub.spoken || (document.documentElement.lang === 'en' ? 'en-US' : 'ko-KR'), target: sub.target || 'same', position: sub.position || 'bottom', size: sub.size || 30, engine: sub.engine || 'auto', endpoint: sub.endpointUrl ? { url: sub.endpointUrl, key: sub.endpointKey || '', model: sub.endpointModel || '' } : null, labels: { unavailable: labels.subsUnavailable, denied: labels.subsDenied } },
     autoSubtitles: !!sub.always,
+    ...df,   // package designfile: pointer, Links Only, exit password, labels
+    pointer: df.pointer && df.pointer !== 'auto' ? df.pointer : ink.pointer,   // the deck's Arrow Options win over the app default
   };
 }
 
@@ -101,6 +114,11 @@ async function wire() {
 
 function openLink(l) {
   if (!l) return;
+  if (l.kind === 'macro') { import('../macros/macroHost.js').then((m) => m.runFromShow(l.macro)).catch((e) => toast(String(e?.message || e), { kind: 'error' })); return; }   // package macros
+  if (l.kind === 'file' && /\.(spch|myspeech|pptx|ppsx|potx|odp|ppt)$/i.test(l.path || '')) {   // package extras: a linked presentation opens in a new tab
+    import('../extras/links.js').then((m) => m.openLinkedPresentation(l.path)).catch((e) => toast(String(e?.message || e), { kind: 'error' }));
+    return;
+  }
   if (l.kind === 'file' || l.kind === 'program') {
     if (!P.isDesktop) { toast(t('msg.desktopOnlyRun'), { kind: 'warn' }); return; }
     P.invoke('show_open_path', { path: l.path }).catch((e) => toast(String(e?.message || e), { kind: 'error' }));
@@ -117,9 +135,10 @@ async function finish(p) {
   if (was.kind === 'desktop') { try { await P.invoke('show_close'); } catch { /* */ } }
   if (p?.index != null && store.doc?.slides[p.index]) store.goto(store.doc.slides[p.index].id);
   const ink = p?.ink ? Object.entries(p.ink).filter(([, v]) => v?.length) : [];
-  if (ink.length && !was.opts?.single) {
-    const keep = await confirmBox(t('show.keepInk'), { kind: 'info', buttons: [{ label: t('show.discardInk'), value: false, icon: 'trash' }, { label: t('show.keepInkBtn'), primary: true, value: true, icon: 'pen' }] });
-    if (keep) store.change(t('show.keepInkBtn'), (doc) => { for (const [sid, strokes] of ink) { const s = doc.slides.find((x) => x.id === sid); if (s) s.elements.push(...inkToFreeforms(strokes)); } });
+  const keepPref = inkPrefs(settings).keepInk;
+  if (ink.length && !was.opts?.single && keepPref !== 'discard') {
+    const keep = keepPref === 'keep' ? true : await confirmBox(t('show.keepInk'), { kind: 'info', buttons: [{ label: t('show.discardInk'), value: false, icon: 'trash' }, { label: t('show.keepInkBtn'), primary: true, value: true, icon: 'pen' }] });
+    if (keep) store.change(t('show.keepInkBtn'), (doc) => { for (const [sid, strokes] of ink) { const s = doc.slides.find((x) => x.id === sid); if (s) s.elements.push(...showStrokesToInk(strokes).map((f) => makeElement('ink', f))); } });
   }
   if (was.opts?.rehearse && p?.timings) {
     const total = Object.values(p.timings).reduce((a, b) => a + b, 0);
@@ -136,8 +155,11 @@ function inlineShow(opts) {
   document.body.appendChild(host);
   const p = payload(opts);
   const engine = new ShowEngine(host, store.doc, (id) => store.mediaUrl(id), { from: p.from, rehearse: p.rehearse, ...p.opts, labels: p.labels });
+  if (!opts.single) attachNarration(engine);   // package tts: notes read aloud (also Reading View)
   active = { kind: 'inline', engine, opts };
   let presenterWin = null;
+  // package designfile: the presenter pop-up opens before full screen — requestFullscreen uses up the click's user activation, after which the browser blocks window.open
+  if (opts.presenter && !opts.single && !P.isDesktop) presenterWin = window.open('presenter.html', 'msm-presenter', 'width=1200,height=800');
   const stop = async () => {
     if (!active || active.engine !== engine) return;
     const res = { index: engine.index, timings: engine.timings, ink: Object.fromEntries(engine.ink) };
@@ -168,9 +190,10 @@ function inlineShow(opts) {
   const unsub = [];
   engine.on('state', (s) => { P.emitEvent('show-state', s); showBus.emit('state', s); });
   engine.on('ink', (i) => { P.emitEvent('show-ink', i); showBus.emit('ink', i); });
+  engine.on('prefs', (pr) => rememberInk(pr));
   showBus.emit('start', { kind: 'inline' });
   if (opts.presenter && !opts.single) {
-    presenterWin = window.open('presenter.html', 'msm-presenter', 'width=1200,height=800');
+    presenterWin ||= window.open('presenter.html', 'msm-presenter', 'width=1200,height=800');
     if (!presenterWin) toast(t('msg.presenterUnavailable'));
     P.listenEvent('show-hello', () => P.emitEvent('show-load', payload(opts))).then((u) => unsub.push(u));
     P.listenEvent('show-cmd', (c) => command(engine, c, stop)).then((u) => unsub.push(u));
@@ -187,6 +210,11 @@ export function command(engine, c, stop) {
   else if (c.cmd === 'white') engine.setMode(engine.mode === 'white' ? null : 'white');
   else if (c.cmd === 'pen' || c.cmd === 'laser' || c.cmd === 'eraser' || c.cmd === 'highlighter') engine.setTool(c.cmd);
   else if (c.cmd === 'penColor') engine.setPenColor(c.color);
+  else if (c.cmd === 'hlColor') engine.setHighlighterColor(c.color);
+  else if (c.cmd === 'inkOption') engine.setInkOption(c.key, c.value);
+  else if (c.cmd === 'stroke') engine.addStroke(c.stroke);
+  else if (c.cmd === 'eraseAt') engine.eraseAt(c.p, 20, c.prev || null);
+  else if (c.cmd === 'arrow') { if (engine.tool) engine.setTool(engine.tool); }
   else if (c.cmd === 'clearInk') engine.clearInk();
   else if (c.cmd === 'laserAt') engine.showLaser(c.p);
   else if (c.cmd === 'ink') engine.setInk(c.slide, c.strokes);
@@ -195,8 +223,10 @@ export function command(engine, c, stop) {
   else if (c.cmd === 'subtitles') engine.toggleSubtitles(c.on);
   else if (c.cmd === 'lastViewed') engine.followLink({ kind: 'lastViewed' });
   else if (c.cmd === 'customShow') engine.playCustomShow(c.id, true);
+  else if (/^tts/.test(c.cmd || '')) engine.narrator?.command(c);   // package tts: tts, ttsPause, ttsRecord
   else if (c.cmd === 'narration') engine.media?.setNarration(c.on ?? !engine.media.narrationOn);   // media package
-  else if (c.cmd === 'end') stop();
+  else if (c.cmd === 'macroDoc' && c.doc) { if (c.media?.length) engine.addMedia?.(c.media); engine.doc = c.doc; engine.enter(Math.min(engine.index, c.doc.slides.length - 1), { transition: false, built: true }); }   // package macros: a macro changed the deck during the show
+  else if (c.cmd === 'end') (engine.requestExit ? engine.requestExit(stop) : stop());   // requestExit: package designfile (exit password)
 }
 
 /** Send a command to the running show (inline engine or the audience window). */
@@ -206,6 +236,9 @@ export function sendShowCommand(c) {
   else P.emitEvent('show-cmd', c);
   return true;
 }
+
+/** Pointer / ink changes made during a show are remembered (Settings › Slide Show). */
+export function rememberInk(pr) { if (pr) settings.set('showInk', { ...(settings.get('showInk') || {}), ...pr }); }
 
 export const showActive = () => !!active;
 export const activeEngine = () => (active?.kind === 'inline' ? active.engine : null);

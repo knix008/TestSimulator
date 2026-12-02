@@ -60,9 +60,16 @@ fn with_source(mut b: Bundle, src: Value) -> Result<Bundle, String> {
 fn pptx_kind(data: &[u8]) -> &'static str {
     let Ok(z) = zip::read(data) else { return "pptx" };
     let ct = z.get("[Content_Types].xml").map(|c| String::from_utf8_lossy(c).into_owned()).unwrap_or_default();
-    if ct.contains("presentationml.slideshow.main") || ct.contains("ms-powerpoint.slideshow.macroEnabled.main") {
+    // package macros: the macro-enabled kinds keep their own name (.pptm / .ppsm / .potm)
+    if ct.contains("ms-powerpoint.slideshow.macroEnabled.main") {
+        "ppsm"
+    } else if ct.contains("ms-powerpoint.template.macroEnabled.main") {
+        "potm"
+    } else if ct.contains("ms-powerpoint.presentation.macroEnabled.main") {
+        "pptm"
+    } else if ct.contains("presentationml.slideshow.main") {
         "ppsx"
-    } else if ct.contains("presentationml.template.main") || ct.contains("ms-powerpoint.template.macroEnabled.main") {
+    } else if ct.contains("presentationml.template.main") {
         "potx"
     } else {
         "pptx"
@@ -74,7 +81,7 @@ pub fn open(data: &[u8], password: Option<&str>) -> Result<Bundle, String> {
         "myspeech" => pack::unpack(data),
         "pptx" => {
             let kind = pptx_kind(data);
-            with_source(pptx::import::import(data)?, json!({ "format": kind, "encrypted": false, "slideshow": kind == "ppsx", "template": kind == "potx" }))
+            with_source(pptx::import::import(data)?, json!({ "format": kind, "encrypted": false, "slideshow": kind == "ppsx" || kind == "ppsm", "template": kind == "potx" || kind == "potm" }))
         }
         "odp" if zip::read(data).map(|z| odfcrypt::is_encrypted(&z)).unwrap_or(false) => {
             let plain = odfcrypt::decrypt(data, password.filter(|p| !p.is_empty()))?;
@@ -91,7 +98,7 @@ pub fn open(data: &[u8], password: Option<&str>) -> Result<Bundle, String> {
                 return Err("the protected file is not a PowerPoint presentation".into());
             }
             let kind = pptx_kind(&plain);
-            with_source(pptx::import::import(&plain)?, json!({ "format": kind, "encrypted": true, "slideshow": kind == "ppsx", "template": kind == "potx" }))
+            with_source(pptx::import::import(&plain)?, json!({ "format": kind, "encrypted": true, "slideshow": kind == "ppsx" || kind == "ppsm", "template": kind == "potx" || kind == "potm" }))
         }
         "ppt" => with_source(ppt::import(data)?, json!({ "format": "ppt", "encrypted": false, "slideshow": false, "template": false })),
         _ => Err("This is not a presentation MySpeechMaster can open (.myspeech, .pptx, .ppsx, .potx, .odp, .ppt).".into()),
@@ -102,7 +109,7 @@ pub fn export(b: &Bundle, format: &str, password: Option<&str>, seed: &[u8]) -> 
     let pw = password.filter(|p| !p.is_empty());
     match format {
         "myspeech" => pack::pack(b),
-        "pptx" | "ppsx" | "potx" => {
+        "pptx" | "ppsx" | "potx" | "pptm" | "ppsm" | "potm" => {   // pptm / ppsm / potm: package macros
             let bytes = pptx::export::export_as(b, format)?;
             match pw {
                 Some(p) => offcrypto::encrypt(&bytes, p, seed),
@@ -116,6 +123,7 @@ pub fn export(b: &Bundle, format: &str, password: Option<&str>, seed: &[u8]) -> 
                 None => Ok(bytes),
             }
         }
+        "ppt" => crate::ppt_write::export(b), // package designfile: PowerPoint 97-2003
         f => Err(format!("unsupported format: {f}")),
     }
 }

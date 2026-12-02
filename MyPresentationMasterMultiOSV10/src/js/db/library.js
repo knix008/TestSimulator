@@ -25,6 +25,7 @@ export const isDbConfigured = () => dbConfigured(settings.get('db'), P.isDesktop
 export const dbSavePlanNow = () => dbSavePlan({ alsoToDb: !!settings.get('saveAlsoToDb'), configured: isDbConfigured(), dbRef: store.dbRef });
 /** A library deck as a bundle (encrypted decks: `password`, else asked); null = cancelled. */
 export const loadDeck = (id, opts) => backend.load(id, opts);
+export const listDecks = () => backend.list();   // package textmore: Reuse Slides from a library deck
 
 // ── backend ──
 const backend = {

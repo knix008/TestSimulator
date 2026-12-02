@@ -17,6 +17,7 @@ import * as ops from './ops.js';
 import { paraFormat } from './commands.js';
 import * as P from '../io/platform.js';
 import { mimeOfName } from '../core/util.js';
+import { masterElementLists } from '../core/masters.js';   // package master
 
 const PX = 96 / 72;
 const form = (...rows) => h('div', { class: 'dlg-form' }, ...rows);
@@ -327,7 +328,8 @@ export function fontsInUse(doc = store.doc) {
     for (const tb of bodies) for (const p of tb?.paragraphs || []) for (const r of p.runs) if (r.font && !r.font.startsWith('theme:')) add(r.font);
   });
   for (const s of doc.slides) visit(s.elements);
-  visit(doc.master.elements);
+  for (const list of masterElementLists(doc)) visit(list);   // package master
+  for (const m of doc.masters || []) for (const L of [m.textStyles.title, ...m.textStyles.body]) if (L.font && !L.font.startsWith('theme:')) add(L.font);
   return [...set.keys()].sort((a, b) => a.localeCompare(b));
 }
 /** Replace one font with another everywhere (runs, tables, master, theme). Returns the count. */
@@ -338,7 +340,8 @@ export function replaceFont(doc, from, to) {
     for (const tb of bodies) for (const p of tb?.paragraphs || []) for (const r of p.runs) if (r.font === from) { r.font = to; n++; }
   });
   for (const s of doc.slides) fix(s.elements);
-  fix(doc.master.elements);
+  for (const list of masterElementLists(doc)) fix(list);   // package master: masters, layouts, text styles
+  for (const m of doc.masters || []) for (const L of [m.textStyles.title, ...m.textStyles.body]) if (L.font === from) { L.font = to; n++; }
   if (doc.theme.fonts.heading === from) { doc.theme.fonts.heading = to; n++; }
   if (doc.theme.fonts.body === from) { doc.theme.fonts.body = to; n++; }
   return n;

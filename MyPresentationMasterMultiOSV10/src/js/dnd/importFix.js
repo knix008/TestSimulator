@@ -3,6 +3,7 @@
 // and keeps the file's own bytes in `original`, so saving to PPTX again can write the original.
 import { uid } from '../core/util.js';
 import { walkElements } from '../core/model.js';
+import { masterElementLists, masterBackgrounds } from '../core/masters.js';   // package master
 
 export const DISPLAYABLE = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp', 'image/avif', 'image/bmp', 'image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon']);
 const EXT = { 'image/x-emf': 'emf', 'image/emf': 'emf', 'image/x-wmf': 'wmf', 'image/wmf': 'wmf', 'image/tiff': 'tif', 'image/heic': 'heic', 'image/heif': 'heic', 'image/jxl': 'jxl', 'image/x-tga': 'tga', 'image/vnd.adobe.photoshop': 'psd' };
@@ -16,7 +17,7 @@ export async function convertImportedPictures(doc, media) {
     else if (!media.has(e.original)) e.original = null;
   };
   for (const s of doc.slides) walkElements(s.elements, relink);
-  walkElements(doc.master?.elements || [], relink);
+  for (const list of doc.masters ? masterElementLists(doc) : [doc.master?.elements || []]) walkElements(list, relink);   // package master
   const todo = [...media].filter(([id, m]) => /^image\//.test(m.mime) && !DISPLAYABLE.has(m.mime) && !id.includes('#'));
   if (!todo.length) return 0;
   const { importPicture } = await import('./imageImport.js');
@@ -39,7 +40,7 @@ export async function convertImportedPictures(doc, media) {
     if (e.fill?.type === 'image' && map.has(e.fill.media)) e.fill.media = map.get(e.fill.media).id;
   };
   for (const s of doc.slides) { walkElements(s.elements, visit); if (s.background?.type === 'image' && map.has(s.background.media)) s.background.media = map.get(s.background.media).id; }
-  walkElements(doc.master?.elements || [], visit);
-  if (doc.master?.background?.type === 'image' && map.has(doc.master.background.media)) doc.master.background.media = map.get(doc.master.background.media).id;
+  for (const list of doc.masters ? masterElementLists(doc) : [doc.master?.elements || []]) walkElements(list, visit);   // package master
+  for (const bg of doc.masters ? masterBackgrounds(doc) : [doc.master?.background]) if (bg?.type === 'image' && map.has(bg.media)) bg.media = map.get(bg.media).id;
   return map.size;
 }

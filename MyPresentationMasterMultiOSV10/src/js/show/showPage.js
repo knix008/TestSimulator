@@ -4,9 +4,10 @@ import { ShowEngine } from './engine.js';
 import { emitEvent, listenEvent, isDesktop, openExternal } from '../io/platform.js';
 import { base64ToBytes } from '../core/util.js';
 import { normalizeDoc } from '../core/model.js';
-import { command } from './launch.js';
+import { command, rememberInk } from './launch.js';
 import { showMenuItems } from './showMenu.js';
 import { renderCoachHud } from '../proof/coachHud.js';
+import { attachNarration } from '../tts/narration.js';   // package tts: show narration
 
 const host = document.getElementById('show');
 let engine = null;
@@ -25,9 +26,12 @@ listenEvent('show-load', (p) => {
   const urls = new Map();
   for (const m of p.media || []) urls.set(m.id, URL.createObjectURL(new Blob([base64ToBytes(m.b64)], { type: m.mime })));
   engine = new ShowEngine(host, normalizeDoc(p.doc), (id) => urls.get(id) || '', { from: p.from, rehearse: p.rehearse, ...p.opts, labels: p.labels || p.opts?.labels });
+  engine.addMedia = (list) => { for (const m of list || []) if (!urls.has(m.id)) urls.set(m.id, URL.createObjectURL(new Blob([base64ToBytes(m.b64)], { type: m.mime }))); };   // package macros: pictures a macro adds during the show
+  if (!p.single) attachNarration(engine);   // package tts
   engine.on('exit', stop);
   engine.on('state', (s) => emitEvent('show-state', s));
   engine.on('ink', (i) => emitEvent('show-ink', i));
+  engine.on('prefs', (pr) => rememberInk(pr));   // the same localStorage settings as the main window
   engine.on('pointer', (pt) => emitEvent('show-pointer', pt));
   engine.on('subtitle', (s) => emitEvent('show-subtitle', s));
   engine.on('link', (l) => { if (isDesktop) emitEvent('show-link', l); else if (l.url) openExternal(l.url); });

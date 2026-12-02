@@ -6,13 +6,14 @@
 // (navigator, magnifier, help, pen / highlighter, keep ink), dynamic backgrounds, subtitles and
 // Keynote Live / Remote over a BroadcastChannel (the web build's stand-in for the LAN).
 import http from 'node:http';
+import zlib from 'node:zlib';
 import { launch, page, sleep } from './cdp.mjs';
 
 const ok = (cond, msg) => { if (!cond) throw new Error(msg || 'assertion failed'); };
 
 const HELPERS = `
 window.__sh = {
-  rect(sel, root = document) { const el = typeof sel === 'string' ? root.querySelector(sel) : sel; if (!el) return null; el.scrollIntoView?.({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2 }; },
+  rect(sel, root = document) { const el = typeof sel === 'string' ? root.querySelector(sel) : sel; this.last = el; if (!el) return null; el.scrollIntoView?.({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2 }; },
   btn(text, root = document) { const b = [...root.querySelectorAll('button')].find((x) => x.textContent.trim() === text || x.title === text); return b ? this.rect(b) : null; },
   dlgBtn(text) { const b = [...document.querySelectorAll('.dialog-overlay.visible .dialog-footer button')].find((x) => x.textContent.trim() === text); return b ? this.rect(b) : null; },
   slideNode(id) { return document.querySelector('#canvas-slide-host .el[data-id="' + id + '"]'); },
@@ -39,6 +40,19 @@ export async function run(url, test) {
     const mouse = async (type, x, y, buttons = 0, extra = {}) => p.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? (buttons ? 'left' : 'none') : (extra.button || 'left'), buttons, clickCount: type === 'mouseMoved' ? 0 : (extra.clickCount || 1), ...extra });
     const click = async (x, y, mods = 0) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, 1, { modifiers: mods }); await mouse('mouseReleased', x, y, 0, { modifiers: mods }); await sleep(160); };
     const clickR = async (r, what, mods = 0) => { ok(r, `not found: ${what}`); await click(r.cx, r.cy, mods); };
+    // re-measure right before the click until the target is really the element under the pointer
+    // (the pane redraws after changes and keeps its scroll position, so a stale rectangle can hit another tile)
+    const clickQ = async (expr, what, mods = 0) => {
+      for (let i = 0; i < 20; i++) {
+        const r = await E(expr);
+        ok(r || i < 19, `not found: ${what}`);
+        await sleep(i ? 120 : 60);
+        const hit = await E(`(() => { const el = __sh.last; if (!el || !el.isConnected) return null; const b = el.getBoundingClientRect(); const x = b.left + b.width / 2, y = b.top + b.height / 2; const h = document.elementFromPoint(x, y); return h && (h === el || el.contains(h)) ? { cx: x, cy: y } : null; })()`);
+        if (r && hit && Math.abs(hit.cx - r.cx) < 1 && Math.abs(hit.cy - r.cy) < 1) { await click(hit.cx, hit.cy, mods); return; }
+      }
+      const why = await E(`(() => { const el = __sh.last; if (!el) return 'no element'; const b = el.getBoundingClientRect(); const h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return JSON.stringify({ rect: [b.left, b.top, b.width, b.height], hit: h ? h.tagName + '.' + h.className + '#' + h.id : null, conn: el.isConnected }); })()`);
+      throw new Error(`could not click ${what}: ${why}`);
+    };
     const dblR = async (r, what) => { ok(r, `not found: ${what}`); await mouse('mouseMoved', r.cx, r.cy); for (const n of [1, 2]) { await mouse('mousePressed', r.cx, r.cy, 1, { clickCount: n }); await mouse('mouseReleased', r.cx, r.cy, 0, { clickCount: n }); } await sleep(250); };
     const drag = async (a, z, n = 12) => {
       await mouse('mouseMoved', a.x, a.y);
@@ -74,7 +88,7 @@ export async function run(url, test) {
 
     await test('gallery', 'Animate tab: effect tiles by category, hover previews and clicks add animations', async () => {
       await E(`__msm.store.select(['${ids.shape}'])`);
-      await clickR(await E('__sh.rect(\'#right-tabs .panel-tab[data-tab="animate"]\')'), 'animate tab');
+      await clickQ('__sh.rect(\'#right-tabs .panel-tab[data-tab="animate"]\')', 'animate tab');
       await sleep(300);
       ok(await E('document.querySelectorAll("#inspector .fx-tile[data-kind=entrance]").length') >= 60, 'entrance tiles');
       ok(await E('document.querySelectorAll("#inspector .gallery-head").length') >= 5, 'category heads');
@@ -85,19 +99,19 @@ export async function run(url, test) {
         await mouse('mouseMoved', r.cx, r.cy); await sleep(120);
       }
       await sleep(900);
-      await clickR(await E('__sh.rect(\'#inspector .fx-tile[data-fx="fly"]\')'), 'fly');
+      await clickQ('__sh.rect(\'#inspector .fx-tile[data-fx="fly"]\')', 'fly');
       await sleep(300);
       let a = await anims();
       ok(a.length === 1 && a[0].effect === 'fly' && a[0].kind === 'entrance' && a[0].direction, JSON.stringify(a));
       // emphasis / exit / paths through the kind buttons
-      const kind = (i) => E(`__sh.rect([...document.querySelectorAll("#inspector .fx-kinds .seg button")][${i}])`);
-      await clickR(await kind(1), 'emphasis'); await sleep(250);
-      await clickR(await E('__sh.rect(\'#inspector .fx-tile[data-fx="fillColor"]\')'), 'fill color');
-      await clickR(await kind(2), 'exit'); await sleep(250);
-      await clickR(await E('__sh.rect(\'#inspector .fx-tile[data-fx="crumble"]\')'), 'crumble');
-      await clickR(await kind(3), 'paths'); await sleep(250);
+      const kind = (i) => `__sh.rect([...document.querySelectorAll("#inspector .fx-kinds .seg button")][${i}])`;
+      await clickQ(kind(1), 'emphasis'); await sleep(250);
+      await clickQ('__sh.rect(\'#inspector .fx-tile[data-fx="fillColor"]\')', 'fill color');
+      await clickQ(kind(2), 'exit'); await sleep(250);
+      await clickQ('__sh.rect(\'#inspector .fx-tile[data-fx="crumble"]\')', 'crumble');
+      await clickQ(kind(3), 'paths'); await sleep(250);
       ok(await E('document.querySelectorAll("#inspector .fx-tile[data-kind=path]").length') >= 25, 'path tiles');
-      await clickR(await E('__sh.rect(\'#inspector .fx-tile[data-fx="heart"]\')'), 'heart path');
+      await clickQ('__sh.rect(\'#inspector .fx-tile[data-fx="heart"]\')', 'heart path');
       a = await anims();
       ok(a.map((x) => `${x.kind}:${x.effect}`).join(',') === 'entrance:fly,emphasis:fillColor,exit:crumble,path:heart', a.map((x) => x.effect).join(','));
       ok(a[3].path && a[3].path.startsWith('M0 0'), 'path stored');
@@ -112,24 +126,22 @@ export async function run(url, test) {
       await sleep(300);
       ok(await E('document.querySelectorAll("#inspector .ap-row").length') === 4, 'rows');
       ok(await E('document.querySelectorAll("#inspector .ap-row .an-bar").length') === 4, 'bars');
-      const rows = await E('[...document.querySelectorAll("#inspector .ap-row .an-name")].map((n) => __sh.rect(n))');
-      await click(rows[0].cx, rows[0].cy);
+      await clickQ('__sh.rect([...document.querySelectorAll("#inspector .ap-row .an-name")][0])', 'row 1');
       await sleep(150);
-      const row3 = await E('__sh.rect([...document.querySelectorAll("#inspector .ap-row .an-name")][2])');
-      await click(row3.cx, row3.cy, 2 /* Ctrl */);
+      await clickQ('__sh.rect([...document.querySelectorAll("#inspector .ap-row .an-name")][2])', 'row 3', 2 /* Ctrl */);
       await sleep(200);
       ok(await E('document.querySelectorAll("#inspector .ap-row.on").length') === 2, 'two selected');
       // the selection's start from the row menu
-      await clickR(await E('__sh.rect("#inspector .ap-row.on .an-menu")'), 'row menu');
+      await clickQ('__sh.rect("#inspector .ap-row.on .an-menu")', 'row menu');
       await sleep(200);
       const withItem = await E(`(() => { const it = [...document.querySelectorAll('#context-menu .ctx-item, .ctx-menu .ctx-item, #context-menu [role=menuitem], #context-menu div')].find((x) => /With Previous/.test(x.textContent) && x.children.length < 6); return it ? __sh.rect(it) : null; })()`);
       ok(withItem, 'With Previous in the menu');
       await click(withItem.cx, withItem.cy);
       await sleep(250);
       let a = await anims();
-      ok(a[0].start === 'with' && a[2].start === 'with' && a[1].start === 'click', a.map((x) => x.start).join(','));
+      ok(a[0].start === 'with' && a[2].start === 'with' && a[1].start === 'click', a.map((x) => x.effect + ':' + x.start).join(','));
       // drag the second bar to the right: delay grows
-      await clickR(await E('__sh.rect([...document.querySelectorAll("#inspector .ap-row .an-name")][1])'), 'row 2');
+      await clickQ('__sh.rect([...document.querySelectorAll("#inspector .ap-row .an-name")][1])', 'row 2');
       const bar = await E('__sh.rect([...document.querySelectorAll("#inspector .ap-row .an-bar")][1])');
       await drag({ x: bar.x + 3, y: bar.cy }, { x: bar.x + 3 + 72, y: bar.cy });
       a = await anims();
@@ -151,7 +163,9 @@ export async function run(url, test) {
       // selecting an object may bring up the Format tab: back to the pane
       await E('__msm.run("animPane")');
       await sleep(300);
-      await dblR(await E(`__sh.rect('#inspector .ap-row[data-id="${id}"] .an-name')`), 'row');
+      // a double click on the row (the row redraws after the first click: both clicks re-measured)
+      await clickQ(`__sh.rect('#inspector .ap-row[data-id="${id}"] .an-name')`, 'row');
+      await clickQ(`__sh.rect('#inspector .ap-row[data-id="${id}"] .an-name')`, 'row again');
       await sleep(400);
       ok(await E('!!document.getElementById("effectoptions-overlay")'), 'dialog open');
       ok(await E('document.querySelectorAll("#effectoptions-overlay .dlg-tab").length') === 3, 'Effect / Timing / Text tabs');
@@ -159,11 +173,11 @@ export async function run(url, test) {
         const s1 = sel('Sound'); s1.value = 'b:chime'; s1.dispatchEvent(new Event('change'));
         const s2 = sel('After animation'); s2.value = 'dim'; s2.dispatchEvent(new Event('change'));
         const s3 = sel('Animate text'); s3.value = 'word'; s3.dispatchEvent(new Event('change')); return 1; })()`);
-      await clickR(await E('__sh.rect([...document.querySelectorAll("#effectoptions-overlay .dlg-tab")][1])'), 'Timing tab');
+      await clickQ('__sh.rect([...document.querySelectorAll("#effectoptions-overlay .dlg-tab")][1])', 'Timing tab');
       await E(`(() => { const r = [...document.querySelectorAll('#effectoptions-overlay .dlg-row')].find((x) => x.querySelector('.dlg-label')?.textContent === 'Repeat'); const s = r.querySelector('select'); s.value = 'click'; s.dispatchEvent(new Event('change')); return 1; })()`);
-      await clickR(await E('__sh.rect([...document.querySelectorAll("#effectoptions-overlay .dlg-tab")][2])'), 'Text tab');
+      await clickQ('__sh.rect([...document.querySelectorAll("#effectoptions-overlay .dlg-tab")][2])', 'Text tab');
       await E(`(() => { const r = [...document.querySelectorAll('#effectoptions-overlay .dlg-row')].find((x) => x.querySelector('.dlg-label')?.textContent === 'Group text'); const s = r.querySelector('select'); s.value = '1'; s.dispatchEvent(new Event('change')); return 1; })()`);
-      await clickR(await E('__sh.dlgBtn("OK")'), 'OK');
+      await clickQ('__sh.dlgBtn("OK")', 'OK');
       await sleep(300);
       const a = (await anims()).find((x) => x.id === id);
       ok(a.sound?.name === 'chime' && a.after?.kind === 'dim' && a.textBy === 'word' && a.repeat === 'click' && a.textLevel === 1, JSON.stringify(a));
@@ -272,7 +286,7 @@ export async function run(url, test) {
     });
 
     await test('transitions', 'transition gallery: categories, options, sound; a WebGL transition in the show', async () => {
-      await clickR(await E('__sh.rect(\'#right-tabs .panel-tab[data-tab="slide"]\')'), 'slide tab');
+      await clickQ('__sh.rect(\'#right-tabs .panel-tab[data-tab="slide"]\')', 'slide tab');
       await sleep(250);
       ok(await E('document.querySelectorAll("#inspector .trans-grid .tr-tile").length') >= 10, 'tiles');
       const segs = await E('[...document.querySelectorAll("#inspector .insp-sec")].find((s) => s.querySelector(".trans-grid"))?.querySelectorAll(":scope > .seg button").length');
@@ -280,8 +294,8 @@ export async function run(url, test) {
       await E('[...document.querySelectorAll("#inspector .insp-sec")].find((s) => s.querySelector(".trans-grid")).querySelectorAll(":scope > .seg button")[1].click()');
       await sleep(250);
       const r = await E('__sh.rect(\'#inspector .tr-tile[data-fx="shred"]\')');
-      await mouse('mouseMoved', r.cx, r.cy); await sleep(600);
-      await click(r.cx, r.cy);
+      await mouse('mouseMoved', r.cx, r.cy); await sleep(1300);   // live preview plays, then the tile is clicked
+      await clickQ(`__sh.rect('#inspector .tr-tile[data-fx="shred"]')`, 'shred');
       await sleep(200);
       ok(await E('__msm.store.slide.transition.effect') === 'shred', 'shred chosen');
       // play it: slide 2 → slide 1 via the show
@@ -299,8 +313,8 @@ export async function run(url, test) {
       await E(`__sh.mods().then(({ d }) => { d.insertSlideZoom(); })`);
       await sleep(400);
       ok(await E('!!document.getElementById("zoompick-overlay")'), 'dialog');
-      await clickR(await E('__sh.rect(document.querySelectorAll("#zoompick-overlay .zp-item input")[3])'), 'slide 4 checkbox');
-      await clickR(await E('__sh.dlgBtn("Insert")'), 'insert');
+      await clickQ('__sh.rect(document.querySelectorAll("#zoompick-overlay .zp-item input")[3])', 'slide 4 checkbox');
+      await clickQ('__sh.dlgBtn("Insert")', 'insert');
       await sleep(300);
       const z = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements.find((e) => e.type === "zoom") || null))');
       ok(z && z.target.kind === 'slide' && z.target.id === (await E('__msm.store.doc.slides[3].id')), JSON.stringify(z));
@@ -308,7 +322,7 @@ export async function run(url, test) {
       await E('__msm.store.change("z", () => { __msm.store.slide.animations = []; __msm.store.slide.elements.find((e) => e.type === "zoom").duration = 0.3; })');
       await E('__msm.run("playCurrent")');
       await sleep(800);
-      await clickR(await E(`__sh.rect(__sh.showNode('${z.id}'))`), 'zoom in show');
+      await clickQ(`__sh.rect(__sh.showNode('${z.id}'))`, 'zoom in show');
       await sleep(900);
       const idx = await E(`(async () => { const { l } = await __sh.mods(); return l.activeEngine()?.index; })()`);
       ok(idx === 3, `zoomed to slide 4 (${idx})`);
@@ -325,14 +339,14 @@ export async function run(url, test) {
       await sleep(400);
       ok(await E('!!document.getElementById("actionsettings-overlay")'), 'dialog');
       ok(await E('document.querySelectorAll("#actionsettings-overlay .dlg-tab").length') === 2, 'mouse click / mouse over tabs');
-      await clickR(await E('__sh.rect(document.querySelector("#actionsettings-overlay input[value=link]"))'), 'hyperlink radio');
+      await clickQ('__sh.rect(document.querySelector("#actionsettings-overlay input[value=link]"))', 'hyperlink radio');
       await E(`(() => { const s = document.querySelector('#actionsettings-overlay .dlg-row select'); s.value = 'slide'; s.dispatchEvent(new Event('change')); const s2 = document.querySelector('#actionsettings-overlay .act-extra select'); s2.value = __msm.store.doc.slides[2].id; s2.dispatchEvent(new Event('change')); return 1; })()`);
-      await clickR(await E('__sh.dlgBtn("OK")'), 'OK');
+      await clickQ('__sh.dlgBtn("OK")', 'OK');
       await sleep(300);
       const act = await E(`JSON.parse(JSON.stringify(__msm.store.slide.elements.find((e) => e.id === '${ids.shape}').actions))`);
       ok(act?.click?.kind === 'slide', JSON.stringify(act));
       await E('__msm.run("playCurrent")'); await sleep(700);
-      await clickR(await E(`__sh.rect(__sh.showNode('${ids.shape}'))`), 'shape in show');
+      await clickQ(`__sh.rect(__sh.showNode('${ids.shape}'))`, 'shape in show');
       await sleep(400);
       ok(await E(`(async () => { const { l } = await __sh.mods(); return l.activeEngine()?.index; })()`) === 2, 'jumped to slide 3');
       await key('Escape'); await sleep(300);
@@ -348,8 +362,8 @@ export async function run(url, test) {
       const boxes = await E('[...document.querySelectorAll("#customshowedit-overlay .cs-col")[0].querySelectorAll("input")].map((x) => __sh.rect(x))');
       ok(boxes.length === 4, `slides ${boxes.length}`);
       await click(boxes[3].cx, boxes[3].cy); await click(boxes[1].cx, boxes[1].cy);
-      await clickR(await E('__sh.btn("Add", document.getElementById("customshowedit-overlay"))'), 'Add');
-      await clickR(await E('__sh.dlgBtn("OK")'), 'OK');
+      await clickQ('__sh.btn("Add", document.getElementById("customshowedit-overlay"))', 'Add');
+      await clickQ('__sh.dlgBtn("OK")', 'OK');
       await sleep(300);
       const cs = await E('JSON.parse(JSON.stringify(__msm.store.doc.customShows))');
       ok(cs.length === 1 && cs[0].slides.length === 2, JSON.stringify(cs));
@@ -365,17 +379,17 @@ export async function run(url, test) {
       await E('__msm.run("setupShow")');
       await sleep(500);
       ok(await E('!!document.getElementById("setupshow-overlay")'), 'dialog');
-      await clickR(await E('__sh.rect(document.querySelector("#setupshow-overlay input[name=ss-type][value=window]"))'), 'window');
-      await clickR(await E('__sh.rect(document.querySelector("#setupshow-overlay input[name=ss-range][value=range]"))'), 'range');
-      await clickR(await E('__sh.rect([...document.querySelectorAll("#setupshow-overlay label.dlg-check")].find((l) => /without animation/.test(l.textContent)).querySelector("input"))'), 'no animation');
-      await clickR(await E('__sh.dlgBtn("OK")'), 'OK');
+      await clickQ('__sh.rect(document.querySelector("#setupshow-overlay input[name=ss-type][value=window]"))', 'window');
+      await clickQ('__sh.rect(document.querySelector("#setupshow-overlay input[name=ss-range][value=range]"))', 'range');
+      await clickQ('__sh.rect([...document.querySelectorAll("#setupshow-overlay label.dlg-check")].find((l) => /without animation/.test(l.textContent)).querySelector("input"))', 'no animation');
+      await clickQ('__sh.dlgBtn("OK")', 'OK');
       await sleep(300);
       const st = await E('JSON.parse(JSON.stringify(__msm.store.doc.settings))');
       ok(st.showType === 'window' && st.range.kind === 'range' && st.noAnimation === true, JSON.stringify(st));
       // browsed by an individual: the show runs in a window with a navigation bar
       await E('__msm.run("playStart")'); await sleep(700);
       ok(await E('!!document.querySelector("#inline-show.reading-view .show-navbar")'), 'window with nav bar');
-      await clickR(await E('__sh.rect("#inline-show .nav-next")'), 'next');
+      await clickQ('__sh.rect("#inline-show .nav-next")', 'next');
       await sleep(400);
       await key('Escape'); await sleep(300);
       await E('__msm.store.change("reset", (d) => { Object.assign(d.settings, { showType: "speaker", range: { kind: "all" }, noAnimation: false }); })');
@@ -389,7 +403,7 @@ export async function run(url, test) {
       await E('__msm.store.goto(__msm.store.doc.slides[2].id); __msm.run("playCurrent")'); await sleep(700);
       await key('g'); await sleep(300);
       ok(await E('document.querySelectorAll("#inline-show .nav-thumb").length') === 4, 'all slides grid');
-      await clickR(await E('__sh.rect(document.querySelectorAll("#inline-show .nav-thumb")[3])'), 'thumb 4');
+      await clickQ('__sh.rect(document.querySelectorAll("#inline-show .nav-thumb")[3])', 'thumb 4');
       await sleep(500);
       ok(await E(`(async () => { const { l } = await __sh.mods(); return l.activeEngine()?.index; })()`) === 3, 'went to slide 4');
       await key('+'); await sleep(150);
@@ -410,9 +424,10 @@ export async function run(url, test) {
       const before = await E('__msm.store.doc.slides[3].elements.length');
       await key('Escape'); await sleep(500);
       ok(await E('!!document.querySelector(".dialog-overlay.visible")'), 'keep ink? asked');
-      await clickR(await E('__sh.dlgBtn("Keep")'), 'Keep');
+      await clickQ('__sh.dlgBtn("Keep")', 'Keep');
       await sleep(300);
-      ok(await E('__msm.store.doc.slides[3].elements.length') === before + 2, 'ink kept as freeforms');
+      ok(await E('__msm.store.doc.slides[3].elements.length') === before + 2, 'ink kept');
+      ok(await E('__msm.store.doc.slides[3].elements.slice(-2).map((e) => e.type + ":" + e.strokes?.[0]?.tool).join()') === 'ink:pen,ink:highlighter', 'kept as ink objects (package draw)');   // [F:DRAW-026]
       noErrors();
     });
 
@@ -422,7 +437,7 @@ export async function run(url, test) {
       ok(await E('__msm.store.slide.background?.type') === 'dynamic', 'fill set');
       ok(await E('/url\\("data:image/.test(document.querySelector("#canvas-slide-host .slide").style.background)'), 'still frame');
       ok(await E('document.querySelectorAll("#inspector .dyn-tile").length') >= 12, 'style tiles');
-      await clickR(await E('__sh.rect(\'#inspector .dyn-tile[data-style="aurora"]\')'), 'aurora');
+      await clickQ('__sh.rect(\'#inspector .dyn-tile[data-style="aurora"]\')', 'aurora');
       await sleep(200);
       ok(await E('__msm.store.slide.background.style') === 'aurora', 'aurora');
       await E('__msm.run("playCurrent")'); await sleep(800);
@@ -459,7 +474,7 @@ export async function run(url, test) {
       await E('__msm.run("subtitleSettings")'); await sleep(400);
       ok(await E('!!document.getElementById("subtitles-overlay")'), 'dialog');
       ok(await E('document.querySelectorAll("#subtitles-overlay .sub-lang").length') >= 30, 'language buttons');
-      await clickR(await E('__sh.dlgBtn("Cancel")'), 'cancel');
+      await clickQ('__sh.dlgBtn("Cancel")', 'cancel');
       await E(`__msm.settings.set('subtitles', { spoken: 'en-US', target: 'same', position: 'bottom', size: 28, engine: 'endpoint', endpointUrl: '${whisperUrl}', endpointModel: 'whisper-1' })`);
       await E('__msm.run("playCurrent")'); await sleep(700);
       await key('j');
@@ -470,6 +485,188 @@ export async function run(url, test) {
       await E(`__msm.settings.set('subtitles', {})`);
       noErrors();
     });
+    // one screen pixel (CDP screenshot of a 1×1 clip, PNG decoded here)
+    const px = async (x, y) => {
+      const r = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1, scale: 1 } });
+      const buf = Buffer.from(r.data, 'base64');
+      let o = 8, idat = [], ct = 6;
+      while (o < buf.length) { const len = buf.readUInt32BE(o); const type = buf.toString('ascii', o + 4, o + 8); if (type === 'IHDR') ct = buf[o + 8 + 9]; if (type === 'IDAT') idat.push(buf.subarray(o + 8, o + 8 + len)); o += 12 + len; }
+      const raw = zlib.inflateSync(Buffer.concat(idat));
+      return { r: raw[1], g: raw[2], b: raw[3], ct };
+    };
+
+    await test('ink', 'pointer & ink tools: show toolbar menu, pen colour / width swatches, chisel highlighter multiplied over text, laser trail, eraser, arrow options, remembered', async () => {
+      await E(`(async () => { const m = await import('/js/core/model.js'); const o = __msm.ops; o.addSlide('blank');
+        __msm.store.change('bg', () => { __msm.store.slide.background = { type: 'solid', color: '#ffffff' }; __msm.store.slide.transition.effect = 'none'; });
+        const t = m.makeElement('text', { name: 'Ink text', x: 200, y: 250, w: 880, h: 160, text: m.textBody([m.paragraph('MMMMMMMMMMMM', {}, { size: 72, color: '#000000', b: true })]) });
+        o.insertElement(t); __msm.settings.set('showInk', {}); return 1; })()`);
+      await E('__msm.run("playCurrent")'); await sleep(800);
+      const eng = (expr) => E(`(async () => { const { l } = await __sh.mods(); const e = l.activeEngine(); return ${expr}; })()`);
+      const st = await E('__sh.rect("#inline-show .show-stage")');
+      const k = st.w / 1280;
+      const S = (x, y) => ({ x: st.x + x * k, y: st.y + y * k });
+      await mouse('mouseMoved', st.x + 100, st.y + 100); await sleep(300);
+      ok(await E('getComputedStyle(document.querySelector("#inline-show .show-toolbar")).opacity') === '1', 'toolbar appears with the mouse');
+      // pen: colour and width from the swatches
+      await clickQ('__sh.rect("#inline-show .stb-tools")', 'tools button');
+      await clickQ(`__sh.rect('#inline-show .sw-pen[data-color="#0099ff"]')`, 'blue pen');
+      await clickQ('__sh.rect("#inline-show .stb-tools")', 'tools button');
+      await clickQ(`__sh.rect('#inline-show .wd-pen[data-width="10"]')`, 'width 10');
+      await mouse('mouseMoved', S(640, 600).x, S(640, 600).y); await sleep(100);
+      ok(await eng('e.tool') === 'pen', 'pen selected');
+      await drag(S(100, 600), S(500, 650));
+      let ink = await eng('e.ink.get(e.slide.id)');
+      ok(ink.length === 1 && ink[0].kind === 'pen' && ink[0].color === '#0099ff' && ink[0].width === 10, JSON.stringify(ink.map((s) => [s.kind, s.color, s.width])));
+      // a dark pixel of the text before highlighting
+      let dark = null;
+      for (let x = 230; x < 600 && !dark; x += 3) { const q = await px(S(x, 330).x, S(x, 330).y); if (q.r < 60 && q.g < 60 && q.b < 60) dark = { x, y: 330 }; }
+      ok(dark, 'a text pixel');
+      let white = null;
+      for (let x = 1090; x > 900 && !white; x -= 5) { const q = await px(S(x, 330).x, S(x, 330).y); if (q.r > 240 && q.g > 240 && q.b > 240) white = { x, y: 330 }; }
+      ok(white, 'a background pixel next to the text');
+      // highlighter: yellow, wide, over the text line
+      await clickQ('__sh.rect("#inline-show .stb-tools")', 'tools button');
+      await clickQ('__sh.rect("#inline-show .t-hl")', 'highlighter');
+      await clickQ('__sh.rect("#inline-show .stb-tools")', 'tools button');
+      await clickQ(`__sh.rect('#inline-show .sw-hl[data-color="#ffff00"]')`, 'yellow');
+      await clickQ('__sh.rect("#inline-show .stb-tools")', 'tools button');
+      await clickQ(`__sh.rect('#inline-show .wd-hl[data-width="36"]')`, 'width 36');
+      await mouse('mouseMoved', S(640, 600).x, S(640, 600).y); await sleep(100);
+      await drag(S(180, 330), S(1120, 330), 20);
+      ink = await eng('e.ink.get(e.slide.id)');
+      ok(ink.length === 2 && ink[1].kind === 'highlighter' && ink[1].color === '#ffff00' && ink[1].width === 36 && ink[1].alpha === 0.45, JSON.stringify(ink.map((s) => [s.kind, s.color, s.width, s.alpha])));
+      ok(await E('getComputedStyle(document.querySelector("#inline-show canvas.ink-hl")).mixBlendMode') === 'multiply', 'highlighter canvas multiplies');
+      const tq = await px(S(dark.x, dark.y).x, S(dark.x, dark.y).y), bq = await px(S(white.x, white.y).x, S(white.x, white.y).y);
+      ok(tq.r < 90 && tq.g < 90 && tq.b < 90, `text under the highlighter stays dark ${JSON.stringify(tq)}`);
+      ok(bq.r > 200 && bq.g > 200 && bq.b < 190 && bq.b > 60, `background under it turns translucent yellow ${JSON.stringify(bq)}`);
+      // laser with a trail
+      await clickQ('__sh.rect("#inline-show .stb-tools")', 'tools button');
+      await clickQ('__sh.rect("#inline-show .t-laser")', 'laser');
+      for (let i = 0; i < 12; i++) { const q = S(300 + i * 40, 500); await mouse('mouseMoved', q.x, q.y); await sleep(16); }
+      ok(await E(`(() => { const c = document.querySelector('#inline-show canvas.laser-trail'); if (!c) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i]) n++; return n; })()`) > 20, 'laser trail painted');
+      ok(await E('document.querySelector("#inline-show").style.cursor') === 'none', 'laser hides the arrow');
+      // eraser: sweep over the pen stroke
+      await clickQ('__sh.rect("#inline-show .stb-tools")', 'tools button');
+      await clickQ('__sh.rect("#inline-show .t-eraser")', 'eraser');
+      await drag(S(300, 560), S(300, 700));
+      ink = await eng('e.ink.get(e.slide.id).map((s) => s.kind)');
+      ok(ink.join() === 'highlighter', `pen stroke erased (${ink})`);
+      // arrow options and pointer shape from the More menu
+      await clickQ('__sh.rect("#inline-show .stb-tools")', 'tools button');
+      await clickQ('__sh.rect("#inline-show .t-arrow")', 'arrow');
+      await clickQ('__sh.rect("#inline-show .stb-more")', 'more');
+      await clickQ('__sh.rect("#inline-show .ps-crosshair")', 'crosshair');
+      ok(await E('document.querySelector("#inline-show").style.cursor') === 'crosshair', 'pointer shape');
+      await clickQ('__sh.rect("#inline-show .stb-more")', 'more');
+      await clickQ('__sh.rect("#inline-show .p-hidden")', 'hidden');
+      ok(await E('document.querySelector("#inline-show").style.cursor') === 'none', 'pointer hidden');
+      const prefs = await E('JSON.parse(JSON.stringify(__msm.settings.get("showInk")))');
+      ok(prefs.penColor === '#0099ff' && prefs.penWidth === 10 && prefs.hlWidth === 36 && prefs.pointer === 'hidden' && prefs.pointerShape === 'crosshair', `remembered ${JSON.stringify(prefs)}`);
+      // keyboard: Ctrl+P / Ctrl+I / Ctrl+L / Ctrl+A
+      for (const [kk, want] of [['p', 'pen'], ['i', 'highlighter'], ['l', 'laser'], ['a', null]]) { await E(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${kk}', ctrlKey: true }))`); await sleep(60); ok(await eng('e.tool') === want, `Ctrl+${kk.toUpperCase()} → ${want}`); }
+      // end: keep → a highlighter ink object, the document is changed
+      await E('__msm.store.setDirty(false)');
+      await key('Escape'); await sleep(500);
+      await clickQ('__sh.dlgBtn("Keep")', 'Keep');
+      await sleep(300);
+      const kept = await E(`JSON.parse(JSON.stringify(__msm.store.slide.elements.filter((e) => e.type === 'ink').map((e) => e.strokes[0])))`);
+      ok(kept.length === 1 && kept[0].tool === 'highlighter' && kept[0].opacity === 0.45 && kept[0].color === '#ffff00', JSON.stringify(kept.map((s) => [s.tool, s.opacity, s.color])));
+      ok(await E('__msm.store.dirty') === true, 'kept ink marks the document changed');
+      ok(await E(`/mix-blend-mode:multiply/.test(document.querySelector('#canvas-slide-host .el-ink, #canvas-slide-host .el[data-id] svg')?.closest('.el')?.innerHTML || [...document.querySelectorAll('#canvas-slide-host .el')].map((n) => n.innerHTML).join(''))`), 'highlighter ink object multiplies in the editor');
+      await E(`__msm.settings.set('showInk', {})`);
+      noErrors();
+    });
+
+    await test('ink', 'Settings › Slide Show defaults (tool, colours, pointer, keep ink) are applied; the Slide Show tab shows them', async () => {
+      await E(`__msm.settings.set('showInk', { defaultTool: 'highlighter', hlColor: '#00ff00', hlOpacity: 0.35, pointer: 'visible', pointerShape: 'hand', keepInk: 'discard', laserSize: 24 })`);
+      const before = await E('__msm.store.slide.elements.length');
+      await E('__msm.run("playCurrent")'); await sleep(800);
+      const e = await E(`(async () => { const { l } = await __sh.mods(); const e = l.activeEngine(); return { tool: e.tool, c: e.opts.highlighterColor, a: e.opts.hlOpacity, ptr: e.opts.pointer, shape: e.opts.pointerShape, laser: e.laser.style.width }; })()`);
+      ok(e.tool === 'highlighter' && e.c === '#00ff00' && e.a === 0.35 && e.ptr === 'visible' && e.shape === 'hand' && e.laser === '24px', JSON.stringify(e));
+      const st = await E('__sh.rect("#inline-show .show-stage")');
+      await drag({ x: st.x + 200, y: st.y + 200 }, { x: st.x + 500, y: st.y + 220 });
+      await E(`(async () => { const { l } = await __sh.mods(); l.activeEngine().setTool('highlighter'); })()`);
+      ok(await E('document.querySelector("#inline-show").style.cursor') === 'pointer', 'hand pointer');
+      await key('Escape'); await sleep(500);
+      ok(!(await E('!!document.querySelector(".dialog-overlay.visible")')), 'keep ink: discard → no question');
+      ok(await E('__msm.store.slide.elements.length') === before, 'ink discarded');
+      await E('__msm.run("settings")'); await sleep(400);
+      await clickQ(`__sh.rect([...document.querySelectorAll('#settings-overlay .dlg-tab')].find((b) => /Slide Show/.test(b.textContent)))`, 'Slide Show tab');
+      ok(await E('document.querySelectorAll("#settings-overlay .ink-pen-colors button").length') >= 12, 'pen colours in settings');
+      ok(await E('document.querySelectorAll("#settings-overlay .ink-hl-colors button").length') >= 5, 'highlighter colours in settings');
+      await E('document.querySelector("#settings-overlay .dialog-close-btn").click()'); await sleep(200);
+      await E(`__msm.settings.set('showInk', {})`);
+      noErrors();
+    });
+
+    await test('ink', 'ink in the document: close asks to save, reopen, Delete All Ink, undo, Hide Ink, the selection pane ink filter', async () => {
+      await E(`(async () => { const m = await import('/js/core/model.js'); const g = await import('/js/draw/inkGeom.js');
+        const k = await import('/js/show/inkDoc.js');
+        const f = g.showStrokesToInk([{ kind: 'highlighter', color: '#ffff00', width: 26, alpha: 0.45, pts: [{ x: 100, y: 100 }, { x: 400, y: 110 }] }, { kind: 'pen', color: '#ff0000', width: 4, pts: [{ x: 100, y: 300 }, { x: 300, y: 350 }] }]);
+        __msm.store.change('ink', (d) => { k.removeInk(d); d.slides[0].elements.push(...f.map((x) => m.makeElement('ink', x))); d.slides[1].elements.push(m.makeElement('ink', f[1])); }); return 1; })()`);
+      ok(await E('__msm.store.dirty') === true, 'changed');
+      await E('void __msm.run("close"); 1'); await sleep(400);   // (the question keeps the close pending: not awaited)
+      ok(await E('!!document.getElementById("unsaved-save")'), "closing asks Save / Don't Save / Cancel");
+      await clickQ('__sh.rect("#unsaved-cancel")', 'Cancel');
+      await sleep(200);
+      // save through the core and open the bytes again (the test path for files)
+      const n0 = await E(`(async () => { const P = await import('/js/io/platform.js'); const D = await import('/js/io/document.js'); const c = await P.core(); window.__savedInk = c.pack(D.docToBundle(__msm.store.doc, __msm.store.media)); return __msm.store.doc.slides.flatMap((s) => s.elements).filter((e) => e.type === 'ink').length; })()`);
+      ok(n0 === 3, `ink objects ${n0}`);
+      await E('__msm.store.setDirty(false); __msm.run("close")'); await sleep(400);
+      await E(`__msm.files.openBytes(window.__savedInk, 'ink.myspeech')`); await sleep(800);
+      ok(await E(`__msm.store.doc.slides.flatMap((s) => s.elements).filter((e) => e.type === 'ink').length`) === 3, 'ink saved with the document');
+      await E('__msm.store.goto(__msm.store.doc.slides[0].id)');
+      await E('__msm.ui.setLeftTab("selection")'); await sleep(200);
+      await clickQ('__sh.rect("#selpane-ink")', 'ink filter');
+      ok(await E('document.querySelectorAll("#selection-pane .sp-row").length') === 2, 'selection pane lists only ink');
+      await clickQ('__sh.rect("#selpane-ink")', 'ink filter off');
+      await E('__msm.ui.setLeftTab("slides")');
+      await E('__msm.run("hideInk")'); await sleep(200);
+      ok(await E(`document.querySelectorAll('#canvas-slide-host .el-ink').length`) === 0 && await E('__msm.store.doc.settings.hideInk') === true, 'Hide Ink');
+      await E('__msm.run("hideInk")'); await sleep(200);
+      ok(await E(`document.querySelectorAll('#canvas-slide-host .el-ink').length`) === 2, 'Show Ink');
+      await E('__msm.run("deleteSlideInk")'); await sleep(200);
+      ok(await E(`__msm.store.doc.slides.flatMap((s) => s.elements).filter((e) => e.type === 'ink').length`) === 1, 'Delete All Ink on This Slide');
+      await E('__msm.store.undo()'); await sleep(100);
+      await E('__msm.run("deleteAllInk")'); await sleep(200);
+      ok(await E(`__msm.store.doc.slides.flatMap((s) => s.elements).filter((e) => e.type === 'ink').length`) === 0, 'Delete All Ink (all slides)');
+      ok(await E('__msm.store.dirty') === true, 'deleting ink is a change');
+      await E('__msm.store.undo()'); await sleep(100);
+      ok(await E(`__msm.store.doc.slides.flatMap((s) => s.elements).filter((e) => e.type === 'ink').length`) === 3, 'undo brings the ink back');
+      noErrors();
+    });
+
+    await test('ink', 'presenter view: pen colour from its swatches, drawing on the preview reaches the audience; eraser', async () => {
+      await E('__msm.store.goto(__msm.store.doc.slides[0].id)');
+      await p.send('Runtime.evaluate', { expression: `import('/js/show/launch.js').then((l) => l.startShow({ from: 0, presenter: true }))`, userGesture: true, awaitPromise: true });
+      await sleep(2000);
+      const pv = await page(b, /presenter\.html/);
+      await pv.waitFor('!!document.querySelector("#pv-current .slide")', 10000);
+      const R = async (sel) => pv.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+      const pm = (type, x, y, buttons = 0) => pv.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: 1 });
+      const pclick = async (sel) => { const r = await R(sel); await pm('mouseMoved', r.cx, r.cy); await pm('mousePressed', r.cx, r.cy, 1); await pm('mouseReleased', r.cx, r.cy, 0); await sleep(250); };
+      await pclick('#pv-pen');
+      await pclick('#pv-inkopt');
+      await pclick('.pv-ink-menu .pvi-pen[data-color="#00b050"]');
+      await sleep(400);
+      ok(await E(`(async () => { const { l } = await __sh.mods(); const e = l.activeEngine(); return e.tool + ' ' + e.opts.penColor; })()`) === 'pen #00b050', 'pen colour from the presenter swatches');
+      const c = await R('#pv-current .slide');
+      await pm('mouseMoved', c.x + c.w * 0.2, c.y + c.h * 0.5); await pm('mousePressed', c.x + c.w * 0.2, c.y + c.h * 0.5, 1);
+      for (let i = 1; i <= 10; i++) { await pm('mouseMoved', c.x + c.w * (0.2 + i * 0.04), c.y + c.h * 0.5, 1); await sleep(16); }
+      await pm('mouseReleased', c.x + c.w * 0.6, c.y + c.h * 0.5, 0);
+      await sleep(500);
+      const strokes = await E(`(async () => { const { l } = await __sh.mods(); const e = l.activeEngine(); return (e.ink.get(e.slide.id) || []).map((s) => s.color + ':' + Math.round(s.pts.at(-1).x)); })()`);
+      ok(strokes.length === 1 && strokes[0].startsWith('#00b050:') && Math.abs(Number(strokes[0].split(':')[1]) - 768) < 40, `stroke on the audience screen ${strokes}`);
+      await pclick('#pv-eraser');
+      await pm('mouseMoved', c.x + c.w * 0.4, c.y + c.h * 0.4); await pm('mousePressed', c.x + c.w * 0.4, c.y + c.h * 0.4, 1); await pm('mouseMoved', c.x + c.w * 0.4, c.y + c.h * 0.6, 1); await pm('mouseReleased', c.x + c.w * 0.4, c.y + c.h * 0.6, 0);
+      await sleep(500);
+      ok(await E(`(async () => { const { l } = await __sh.mods(); const e = l.activeEngine(); return (e.ink.get(e.slide.id) || []).length; })()`) === 0, 'presenter eraser');
+      pv.close();
+      await E(`(async () => { const { l } = await __sh.mods(); l.activeEngine().clearInk(); l.sendShowCommand({ cmd: 'end' }); })()`); await sleep(600);
+      if (await E('!!document.querySelector(".dialog-overlay.visible")')) await E('document.querySelector(".dialog-overlay.visible .dialog-close-btn").click()');
+      noErrors();
+    });
+
     await test('live', 'Keynote Live (web): a viewer window follows the show, a remote window drives it', async () => {
       await E('__msm.store.goto(__msm.store.doc.slides[0].id)');
       // the live dialog's buttons (a user gesture opens the windows)
@@ -477,9 +674,9 @@ export async function run(url, test) {
       await sleep(500);
       ok(await E('!!document.getElementById("keynotelive-overlay")'), 'live dialog');
       ok(/desktop/i.test(await E('document.querySelector("#keynotelive-overlay .dlg-hint").textContent')), 'says LAN hosting needs the desktop app');
-      await clickR(await E('__sh.btn("Open Viewer Window", document.getElementById("keynotelive-overlay"))'), 'open viewer');
+      await clickQ('__sh.btn("Open Viewer Window", document.getElementById("keynotelive-overlay"))', 'open viewer');
       await sleep(800);
-      await clickR(await E('__sh.btn("Open Remote Window", document.getElementById("keynotelive-overlay"))'), 'open remote');
+      await clickQ('__sh.btn("Open Remote Window", document.getElementById("keynotelive-overlay"))', 'open remote');
       await sleep(1500);
       await E('document.querySelector("#keynotelive-overlay .dialog-close-btn").click()');
       const viewer = await page(b, /live\.html/);

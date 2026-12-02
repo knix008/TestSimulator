@@ -73,6 +73,9 @@ pub struct PrinterList {
     pub duplex_printers: Vec<String>,
     /// False where printing straight to a printer is not available (not Windows).
     pub direct: bool,
+    /// macOS / Linux: `print_direct` opens the system print dialog for the print window
+    /// (WKWebView ignores the page's window.print(); WebKitGTK's own dialog is used too).
+    pub system_dialog: bool,
 }
 
 /// Whether a printer port asks for a file name instead of printing (PORTPROMPT:, FILE:).
@@ -145,7 +148,7 @@ mod platform {
                 String::new()
             };
             names.sort_by_key(|name| name.to_lowercase());
-            PrinterList { printers: names, default_printer, file_printers, duplex_printers, direct: true }
+            PrinterList { printers: names, default_printer, file_printers, duplex_printers, direct: true, system_dialog: false }
         }
     }
 
@@ -253,11 +256,13 @@ mod platform {
     use super::*;
 
     pub fn printers() -> PrinterList {
-        PrinterList::default()
+        PrinterList { system_dialog: true, ..PrinterList::default() }
     }
 
-    pub async fn print(_window: &WebviewWindow, _job: PrintJob) -> Result<(), String> {
-        Err("direct-unavailable".to_string())
+    /// The system print dialog for that window (macOS: a sheet on it; Linux: GTK's dialog).
+    /// Printer, copies and two-sided are chosen there; the job's values are not applied.
+    pub async fn print(window: &WebviewWindow, _job: PrintJob) -> Result<(), String> {
+        window.print().map_err(|e| e.to_string())
     }
 
     pub async fn print_to_pdf(_window: &WebviewWindow, _job: PrintJob, _path: String) -> Result<(), String> {
@@ -339,5 +344,6 @@ mod tests {
         assert!(list.file_printers.iter().all(|name| list.printers.contains(name)));
         assert!(list.duplex_printers.iter().all(|name| list.printers.contains(name) && !list.file_printers.contains(name)));
         assert_eq!(list.direct, cfg!(windows));
+        assert_eq!(list.system_dialog, !cfg!(windows));
     }
 }

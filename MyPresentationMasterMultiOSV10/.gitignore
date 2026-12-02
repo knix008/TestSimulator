@@ -1,7 +1,8 @@
 node_modules/
 src-tauri/target/
 src-tauri/gen/
-# link to /assets made by src-tauri/build.rs (the desktop build embeds it at ./assets)
+# links to /assets and /samples made by src-tauri/build.rs (the desktop build embeds them at ./assets, ./samples)
+# (/samples itself is source: the sample .spch files, thumbnails and index.json are tracked — npm run samples)
 src-tauri/frontend-extra/
 core/target/
 dist-web/

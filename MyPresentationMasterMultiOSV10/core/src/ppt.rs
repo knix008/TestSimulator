@@ -196,6 +196,9 @@ struct Im {
     pictures: Vec<u8>,
     bse: Vec<(u8, u32)>,
     links: HashMap<u32, String>,
+    // package limits: shape id → element id and the legacy AnimationInfoAtoms of the current slide
+    spids: HashMap<u32, String>,
+    legacy_anims: Vec<(u32, Vec<u8>)>,
 }
 
 #[derive(Clone, Copy)]
@@ -651,6 +654,11 @@ impl Im {
             String::from_utf16_lossy(&u)
         });
         let id = self.id("e");
+        // package limits: animations target shapes by their shape id
+        self.spids.insert(u32_at(fsp, 0), id.clone());
+        if let Some(ai) = recs.iter().find(|(h, _)| h.ty == OA_CLIENT_DATA).and_then(|(_, cd)| find(cd, 0x1014)).and_then(|(_, ac)| find(ac, 0x0FF1)) {
+            self.legacy_anims.push((u32_at(fsp, 0), ai.1.to_vec()));
+        }
         let mut el = json!({
             "id": id, "name": name.unwrap_or_default(), "x": r2(x), "y": r2(y), "w": r2(w.max(0.0)), "h": r2(h.max(0.0)),
             "rot": r2(rot.rem_euclid(360.0)), "flipH": flags & 0x40 != 0, "flipV": flags & 0x80 != 0,
@@ -902,6 +910,8 @@ pub fn import(data: &[u8]) -> Result<Bundle, String> {
         pictures: c.get("Pictures").map(|p| p.to_vec()).unwrap_or_default(),
         bse: Vec::new(),
         links: HashMap::new(),
+        spids: HashMap::new(),
+        legacy_anims: Vec::new(),
     };
     // user edits → persist directory (older edits first, newer override)
     let mut edit_off = if cu.len() >= 20 { u32_at(cu, 16) } else { 0 };
@@ -1051,7 +1061,20 @@ pub fn import(data: &[u8]) -> Result<Bundle, String> {
         if h.ty != RT_SLIDE {
             continue;
         }
+        im.spids.clear();
+        im.legacy_anims.clear();
         let (els, bg, _) = im.drawing(&body, &texts, false);
+        // package limits: transition and animations
+        let transition = find(&body, RT_SLIDE_SHOW_INFO).map(|(_, b)| crate::ppt_anim::transition_json(b)).unwrap_or_else(|| json!({ "effect": "none", "duration": 0.7, "direction": "left", "advance": { "onClick": true, "after": null } }));
+        let animations = {
+            let spids = im.spids.clone();
+            let legacy = std::mem::take(&mut im.legacy_anims);
+            let tags = find(&body, 0x1388).map(|(_, b)| b.to_vec());
+            let mut n = 0u64;
+            let base = im.counter;
+            let a = crate::ppt_anim::animations(tags.as_deref(), &legacy, &|sp: &str| sp.parse::<u32>().ok().and_then(|k| spids.get(&k).cloned()), &mut || { n += 1; format!("ap{}_{n}", base) }, sw, sh);
+            a
+        };
         let mut notes = String::new();
         let mut hidden = false;
         let mut hide_master = false;
@@ -1092,8 +1115,8 @@ pub fn import(data: &[u8]) -> Result<Bundle, String> {
         let id = im.id("s");
         slides.push(json!({
             "id": id, "layout": layout, "background": bg.unwrap_or(Value::Null), "hidden": hidden, "hideMaster": hide_master,
-            "elements": els, "notes": notes, "transition": { "effect": "none", "duration": 0.7, "direction": "left", "advance": { "onClick": true, "after": null } },
-            "animations": [], "comments": []
+            "elements": els, "notes": notes, "transition": transition,
+            "animations": animations, "comments": []
         }));
     }
     if slides.is_empty() {

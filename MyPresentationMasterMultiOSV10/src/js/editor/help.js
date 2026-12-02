@@ -10,6 +10,7 @@ import { COMMANDS, keyLabel } from './commands.js';
 import { appInfo, platformName, isDesktop } from '../io/platform.js';
 import { renderScaled } from '../render/render.js';
 import { openBuilt } from '../io/files.js';
+import { sampleThumbUrl as sampleThumbUrlOf } from '../content/sampleFiles.js';   // samples are files in /samples
 
 // ── tiny Markdown → HTML (headings, lists, tables, images, code, emphasis, links, quotes) ──
 export function markdown(md, base = '') {
@@ -104,8 +105,24 @@ export async function aboutDialog() {
 
 // ── templates / samples ──
 async function content() {
-  const [tpl, smp] = await Promise.all([import('../content/templates.js'), import('../content/samples.js')]);
-  return { TEMPLATES: tpl.TEMPLATES, CATS: tpl.TEMPLATE_CATS, SAMPLES: smp.SAMPLES };
+  // the samples are real files in /samples (content/sampleFiles.js); templates are built in code
+  const [tpl, smp] = await Promise.all([import('../content/templates.js'), import('../content/sampleFiles.js')]);
+  return { TEMPLATES: tpl.TEMPLATES, CATS: tpl.TEMPLATE_CATS, SAMPLES: await smp.sampleList() };
+}
+/** Open a gallery item: a sample opens its file as an untitled copy, a template is built. */
+export async function openGalleryItem(it) {
+  if (it.sample) return (await import('../content/sampleFiles.js')).openSample(it, getLang());
+  return openBuilt(it.build(getLang()), { title: L(it) });
+}
+/** A sample's thumbnail picture, fitted in the box (the size comes from samples/index.json). */
+function sampleThumb(item, boxW, boxH, url) {
+  const k = Math.min(boxW / (item.width || 1280), boxH / (item.height || 720));
+  const img = h('img', { class: 'sample-thumb', alt: '', draggable: 'false', src: url });
+  img.width = Math.round((item.width || 1280) * k);
+  img.height = Math.round((item.height || 720) * k);
+  img.decoding = 'async';
+  img.style.display = 'block';
+  return img;
 }
 const thumbCache = new Map();
 export function itemThumb(item, width) {
@@ -137,11 +154,10 @@ export async function galleryDialog(kind = 'templates', cat = 'all') {
     for (const it of items.filter((x) => current === 'all' || x.cat === current)) {
       const card = h('div', { class: 'pick-card', title: getLang() === 'ko' ? it.descKo : it.descEn });
       const prev = h('div', { class: 'pc-prev', style: 'height:118px;display:flex;align-items:center;justify-content:center;background:#e5e7eb' });
-      const th = itemThumb(it, 0);
-      void th;
       prev.appendChild(fitThumb(it, 168, 112));
+      card.dataset.id = it.id;
       card.append(prev, h('div', { class: 'pc-name', text: L(it) }), h('div', { class: 'pc-sub', text: getLang() === 'ko' ? it.descKo : it.descEn }));
-      card.addEventListener('click', async () => { const doc = it.build(getLang()); if (await openBuilt(doc, { title: L(it) })) ctx.close(); });
+      card.addEventListener('click', async () => { if (await openGalleryItem(it)) ctx.close(); });
       grid.appendChild(card);
     }
   };
@@ -150,6 +166,11 @@ export async function galleryDialog(kind = 'templates', cat = 'all') {
 }
 /** A thumbnail that fits a box whatever the page orientation (posters, cards, letters). */
 export function fitThumb(item, boxW, boxH) {
+  if (item.sample) {
+    const n = sampleThumb(item, boxW, boxH, sampleThumbUrlOf(item));
+    n.style.boxShadow = '0 1px 4px rgba(0,0,0,.35)';
+    return n;
+  }
   let doc;
   try { doc = item.build(getLang()); } catch { return h('div'); }
   const k = Math.min(boxW / doc.size.w, boxH / doc.size.h);
@@ -163,32 +184,29 @@ export const templatesDialog = (cat) => galleryDialog('templates', cat);
 export const samplesDialog = (cat) => galleryDialog('samples', cat);
 
 /**
- * The tutorial popup at startup (My3DBlender style): the tutorial's own result on the left,
- * what it is and what it teaches on the right, "Show this at startup" under them (also in
- * Settings › General). `force` opens it even when it is switched off (start page Tutorial card).
+ * The welcome window at startup — the same window as MyUMLMaker's (src/popup.js renderWelcome):
+ * program icon, name and version, the welcome text; three pointers (tutorial, samples, user's
+ * guide); "Show this at startup" (also in Settings › General); Later | Open a Sample | Start the
+ * Tutorial. No screen picture. `force` opens it even when switched off (Help › Welcome Window).
  */
 export function welcomeDialog(force = false) {
   if (!force && settings.get('welcomeSeen')) return;
-  const lang = getLang() === 'ko' ? 'ko' : 'en';
-  const pic = new URL(`help/images/${lang}/tut-11-show.jpg`, location.href).href;   // absolute: dialogs are about:blank windows
-  const steps = ['tut.l1', 'tut.l2', 'tut.l3', 'tut.l4', 'tut.l5', 'tut.l6'];
   const show = h('input', { type: 'checkbox', 'data-testid': 'tutorial-ask-show' });
   show.checked = !settings.get('welcomeSeen');
   show.addEventListener('change', () => settings.set('welcomeSeen', !show.checked));
-  const body = h('div', { class: 'tutorial-ask', 'data-testid': 'tutorial-ask' },
-    h('div', { class: 'tutorial-ask-main' },
-      h('figure', { class: 'tutorial-ask-pic' },
-        h('img', { src: pic, alt: t('tut.picture'), title: t('tut.picture'), draggable: 'false' }),
-        h('figcaption', { text: t('tut.picture') })),
-      h('div', { class: 'tutorial-ask-text' },
-        h('strong', { text: t('tut.question') }),
-        h('p', { text: t('tut.about') }),
-        h('ul', {}, ...steps.map((k, i) => h('li', {}, h('span', { class: 'tut-num', text: String(i + 1) }), h('span', { text: t(k) })))),
-        h('p', { class: 'tutorial-ask-more', html: `${icon('help')}<span>${escapeHtml(t('tut.more'))}</span>` }))),
-    h('label', { class: 'tutorial-ask-show' }, show, h('span', { text: t('tut.showAtStart') })));
-  openDialog({ id: 'welcome', title: t('cmd.tutorial'), icon: 'lightbulb', size: 'l', className: 'tutorial-ask-box', body, buttons: [
-    { label: t('cmd.guide'), icon: 'help', left: true, action: () => { setTimeout(() => openGuide('guide'), 80); } },
-    { label: t('tut.later'), icon: 'clock', value: null },
+  const appIcon = new URL('assets/icon.png', location.href).href;   // absolute: dialogs are about:blank windows
+  const point = (ic, key) => h('li', { html: `${icon(ic)}<span>${escapeHtml(t(key))}</span>` });
+  const body = h('div', { class: 'welcome', 'data-testid': 'tutorial-ask' },
+    h('div', { class: 'about-top' },
+      h('img', { class: 'about-icon small', src: appIcon, alt: '', draggable: 'false', 'data-testid': 'tutorial-ask-appicon' }),
+      h('div', { class: 'about-text' },
+        h('div', { class: 'about-name', html: `MySpeechMaster <span class="about-version">v1.0.0</span>` }),
+        h('p', { class: 'about-description', text: t('tut.welcomeText') }))),
+    h('ul', { class: 'welcome-list' }, point('lightbulb', 'tut.whereTutorial'), point('sample', 'tut.whereSamples'), point('help', 'tut.whereGuide')),
+    h('label', { class: 'welcome-again', title: t('tut.showAtStartTip') }, show, h('span', { text: t('tut.showAtStart') })));
+  openDialog({ id: 'welcome', title: t('tut.welcomeTitle'), icon: 'lightbulb', size: 'm', className: 'welcome-box', body, buttons: [
+    { label: t('tut.later'), icon: 'close', left: true, value: null },
+    { label: t('tut.sample'), icon: 'sample', action: () => { setTimeout(() => samplesDialog(), 80); } },
     { label: t('tut.start'), primary: true, icon: 'play', action: () => { setTimeout(() => openGuide('tutorial'), 80); } },
   ] });
 }

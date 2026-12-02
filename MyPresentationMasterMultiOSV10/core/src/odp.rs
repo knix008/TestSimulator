@@ -609,6 +609,30 @@ impl<'a> Ex<'a> {
                 }
                 out.push_str("</draw:g>");
             }
+            // package draw: ink → one path per stroke (centre line in the pen colour and width) in a group
+            "ink" => {
+                let view = el.get("view");
+                let (w, h) = (fd(el, "w", 1.0).max(0.01), fd(el, "h", 1.0).max(0.01));
+                let (vw, vh) = (view.map(|v| fd(v, "w", w)).unwrap_or(w).max(0.01), view.map(|v| fd(v, "h", h)).unwrap_or(h).max(0.01));
+                let k = ((w / vw) * (h / vh)).abs().sqrt();
+                let _ = write!(out, "<draw:g{name}>");
+                for s in arr(el, "strokes") {
+                    let pts = arr(s, "pts");
+                    if pts.len() < 2 {
+                        continue;
+                    }
+                    let d: Vec<String> = pts.iter().enumerate().filter_map(|(i, q)| {
+                        let a = q.as_array()?;
+                        Some(format!("{}{} {}", if i == 0 { "M" } else { "L" }, (a.first()?.as_f64()? * 100.0).round() / 100.0, (a.get(1)?.as_f64()? * 100.0).round() / 100.0))
+                    }).collect();
+                    let hl = sd(s, "tool", "pen") == "highlighter";
+                    let line = serde_json::json!({ "color": sd(s, "color", "#000000"), "width": fd(s, "width", 3.0) * k, "dash": "solid" });
+                    let pseudo = serde_json::json!({ "type": "freeform", "opacity": fd(s, "opacity", if hl { 0.5 } else { 1.0 }) * fd(el, "opacity", 1.0), "fill": { "type": "none" }, "line": line });
+                    let st = self.graphic_style(&pseudo, None);
+                    let _ = write!(out, "<draw:path draw:style-name=\"{st}\"{ga} svg:viewBox=\"0 0 {} {}\" svg:d=\"{}\"/>", (vw * 100.0).round() / 100.0, (vh * 100.0).round() / 100.0, esc(&d.join(" ")));
+                }
+                out.push_str("</draw:g>");
+            }
             "equation" => {
                 let st = self.graphic_style(el, Some("middle"));
                 let _ = write!(out, "<draw:frame draw:style-name=\"{st}\"{name}{ga}><draw:text-box><text:p>{}</text:p></draw:text-box></draw:frame>", odf_text(sd(el, "latex", "")));
@@ -672,32 +696,53 @@ impl<'a> Ex<'a> {
         self.objects += 1;
         let dir = format!("Object {}", self.objects);
         let kind = sd(&ch, "kind", "column");
+        // package charts: the closest ODF chart class for every kind (the exact model rides in
+        // `Object N/myspeech-chart.json`, read back by this app)
         let class = match kind {
             "line" => "chart:line",
             "area" => "chart:area",
-            "pie" => "chart:circle",
+            "pie" | "ofPie" | "sunburst" => "chart:circle",
             "doughnut" => "chart:ring",
             "scatter" => "chart:scatter",
+            "bubble" => "chart:bubble",
+            "radar" if sd(&ch, "radarStyle", "marker") == "filled" => "chart:filled-radar",
             "radar" => "chart:radar",
+            "stock" => "chart:stock",
+            "surface" => "chart:surface",
+            "combo" => "chart:bar",
             _ => "chart:bar",
         };
         let grid = crate::pptx::chart::chart_grid(&ch);
-        let nser = grid.first().map(|r| r.len().saturating_sub(1)).unwrap_or(0);
+        let nser = arr(&ch, "series").len();
         let ncat = grid.len().saturating_sub(1);
+        let width = grid.first().map(|r| r.len().saturating_sub(1)).unwrap_or(0);
         let mut series = String::new();
         let theme = self.theme.clone();
         for i in 0..nser {
-            let col = crate::xlsx::col_letter(i + 1);
+            let col = crate::xlsx::col_letter(crate::pptx::chart::val_col(&ch, i));
             let se = arr(&ch, "series").get(i).cloned().unwrap_or(Value::Null);
-            let color = s(&se, "color").map(|c| c.to_string()).unwrap_or_else(|| format!("theme:accent{}", i % 6 + 1));
-            let (h, _) = hex_and_alpha(&color, &theme);
-            let _ = write!(
-                series,
-                "<chart:series chart:style-name=\"ser{i}\" chart:class=\"{class}\" chart:attached-axis=\"primary-y\" chart:values-cell-range-address=\"local-table.${col}$2:.${col}${}\" chart:label-cell-address=\"local-table.${col}$1\">{}</chart:series>",
-                ncat + 1,
-                if kind == "scatter" { format!("<chart:domain table:cell-range-address=\"local-table.$A$2:.$A${}\"/>", ncat + 1) } else { String::new() }
-            );
-            let _ = h;
+            // combo: each series keeps its own class; secondary series on the secondary y axis
+            let sclass = if kind == "combo" {
+                match sd(&se, "type", "column") {
+                    t if t.contains("ine") => "chart:line",
+                    t if t.contains("rea") => "chart:area",
+                    _ => "chart:bar",
+                }
+            } else {
+                class
+            };
+            let axis = if b(&se, "secondary") { "secondary-y" } else { "primary-y" };
+            let last = ncat + 1;
+            let (values, domains) = if kind == "bubble" {
+                // ODF bubble: the values are the sizes; the domains are the y and then the x values
+                let sc = crate::xlsx::col_letter(crate::pptx::chart::val_col(&ch, i) + 1);
+                (format!("local-table.${sc}$2:.${sc}${last}"), format!("<chart:domain table:cell-range-address=\"local-table.${col}$2:.${col}${last}\"/><chart:domain table:cell-range-address=\"local-table.$A$2:.$A${last}\"/>"))
+            } else if kind == "scatter" {
+                (format!("local-table.${col}$2:.${col}${last}"), format!("<chart:domain table:cell-range-address=\"local-table.$A$2:.$A${last}\"/>"))
+            } else {
+                (format!("local-table.${col}$2:.${col}${last}"), String::new())
+            };
+            let _ = write!(series, "<chart:series chart:style-name=\"ser{i}\" chart:class=\"{sclass}\" chart:attached-axis=\"{axis}\" chart:values-cell-range-address=\"{values}\" chart:label-cell-address=\"local-table.${col}$1\">{domains}</chart:series>");
         }
         let mut ser_styles = String::new();
         for i in 0..nser {
@@ -707,7 +752,7 @@ impl<'a> Ex<'a> {
             let _ = write!(ser_styles, "<style:style style:name=\"ser{i}\" style:family=\"chart\"><style:graphic-properties draw:fill-color=\"{h}\" svg:stroke-color=\"{h}\"/></style:style>");
         }
         let mut table = String::new();
-        let _ = write!(table, "<table:table table:name=\"local-table\"><table:table-header-columns><table:table-column/></table:table-header-columns><table:table-columns><table:table-column table:number-columns-repeated=\"{}\"/></table:table-columns>", nser.max(1));
+        let _ = write!(table, "<table:table table:name=\"local-table\"><table:table-header-columns><table:table-column/></table:table-header-columns><table:table-columns><table:table-column table:number-columns-repeated=\"{}\"/></table:table-columns>", width.max(1));
         for (ri, row) in grid.iter().enumerate() {
             if ri == 0 {
                 table.push_str("<table:table-header-rows>");
@@ -743,23 +788,52 @@ impl<'a> Ex<'a> {
                 _ => "bottom",
             }),
         };
-        let stacked = if b(&ch, "stacked") { " chart:stacked=\"true\"" } else { "" };
-        let vertical = if kind == "bar" { " chart:vertical=\"true\"" } else { "" };
+        let grouping = sd(&ch, "grouping", if b(&ch, "stacked") { "stacked" } else { "standard" });
+        let mut stacked = String::new();
+        match grouping {
+            "stacked" => stacked.push_str(" chart:stacked=\"true\""),
+            "percent" => stacked.push_str(" chart:stacked=\"true\" chart:percentage=\"true\""),
+            _ => {}
+        }
+        if b(&ch, "threeD") || (kind == "surface" && !sd(&ch, "surfaceStyle", "surface").starts_with("contour")) {
+            stacked.push_str(" chart:three-dimensional=\"true\"");
+            if grouping == "standard" && matches!(kind, "column" | "line" | "area") {
+                stacked.push_str(" chart:deep=\"true\"");
+            }
+        }
+        if kind == "line" && ch.get("markers").and_then(|m| m.as_bool()) == Some(false) {
+            stacked.push_str(" chart:symbol-type=\"none\"");
+        } else if matches!(kind, "line" | "scatter" | "radar") {
+            stacked.push_str(" chart:symbol-type=\"automatic\"");
+        }
+        if kind == "scatter" && sd(&ch, "scatterStyle", "marker").starts_with("smooth") {
+            stacked.push_str(" chart:interpolation=\"cubic-spline\"");
+        }
+        if kind == "stock" && sd(&ch, "stockStyle", "hlc").contains('o') {
+            stacked.push_str(" chart:japanese-candle-stick=\"true\"");
+        }
+        if kind == "stock" && sd(&ch, "stockStyle", "hlc").starts_with('v') {
+            stacked.push_str(" chart:stock-with-volume=\"true\"");
+        }
+        let vertical = if kind == "bar" || kind == "funnel" { " chart:vertical=\"true\"" } else { "" };
         let labels = if b(&ch, "labels") { " chart:data-label-number=\"value\"" } else { "" };
         let grid_lines = if ch.get("gridlines").and_then(|g| g.as_bool()).unwrap_or(true) { "<chart:grid chart:class=\"major\"/>" } else { "" };
-        let axes = if matches!(kind, "pie" | "doughnut") {
+        let secondary_axis = if arr(&ch, "series").iter().any(|x| b(x, "secondary")) { "<chart:axis chart:dimension=\"y\" chart:name=\"secondary-y\"/>" } else { "" };
+        let axes = if matches!(kind, "pie" | "doughnut" | "ofPie" | "sunburst") {
             format!("<chart:axis chart:dimension=\"x\"><chart:categories table:cell-range-address=\"local-table.$A$2:.$A${}\"/></chart:axis><chart:axis chart:dimension=\"y\"/>", ncat + 1)
         } else {
-            format!("<chart:axis chart:dimension=\"x\" chart:name=\"primary-x\"><chart:categories table:cell-range-address=\"local-table.$A$2:.$A${}\"/></chart:axis><chart:axis chart:dimension=\"y\" chart:name=\"primary-y\">{grid_lines}</chart:axis>", ncat + 1)
+            format!("<chart:axis chart:dimension=\"x\" chart:name=\"primary-x\"><chart:categories table:cell-range-address=\"local-table.$A$2:.$A${}\"/></chart:axis><chart:axis chart:dimension=\"y\" chart:name=\"primary-y\">{grid_lines}</chart:axis>{secondary_axis}", ncat + 1)
         };
         let content = format!(
             "{HEAD}<office:document-content {NS} office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"pa\" style:family=\"chart\"><style:chart-properties{stacked}{vertical}{labels}/></style:style>{ser_styles}</office:automatic-styles><office:body><office:chart><chart:chart svg:width=\"{}\" svg:height=\"{}\" chart:class=\"{class}\">{title}{legend}<chart:plot-area chart:style-name=\"pa\" table:cell-range-address=\"local-table.$A$1:.${}${}\" chart:data-source-has-labels=\"both\">{axes}{series}</chart:plot-area>{table}</chart:chart></office:chart></office:body></office:document-content>",
             cm(fd(el, "w", 400.0)),
             cm(fd(el, "h", 300.0)),
-            crate::xlsx::col_letter(nser),
+            crate::xlsx::col_letter(width),
             ncat + 1
         );
         self.files.push((format!("{dir}/content.xml"), content.into_bytes(), "text/xml".into()));
+        // package charts: the exact chart for this app (ODF has no Office 2016 kinds, combo types …)
+        self.files.push((format!("{dir}/myspeech-chart.json"), serde_json::to_vec(&ch).unwrap_or_default(), "application/json".into()));
         let styles = format!("{HEAD}<office:document-styles {NS} office:version=\"1.3\"><office:styles/></office:document-styles>");
         self.files.push((format!("{dir}/styles.xml"), styles.into_bytes(), "text/xml".into()));
         let st = self.graphic_style(el, None);
@@ -849,8 +923,9 @@ impl<'a> Ex<'a> {
         let pres_settings = format!("<presentation:settings{}{}>{shows}</presentation:settings>", if b(&settings, "loop") { " presentation:endless=\"true\"" } else { "" }, if b(&settings, "kiosk") { " presentation:full-screen=\"true\" presentation:pause=\"PT0S\"" } else { "" });
         // master page (decoration elements)
         let mut master_body = String::new();
-        let master = doc.get("master").cloned().unwrap_or(Value::Null);
-        for el in arr(&master, "elements") {
+        // package master: the first slide master (its decoration; placeholders are not drawn on slides)
+        let master = doc.get("master").or_else(|| doc.pointer("/masters/0")).cloned().unwrap_or(Value::Null);
+        for el in arr(&master, "elements").iter().filter(|e| e.get("placeholder").is_none()) {
             self.element(el, &mut master_body);
         }
         let theme_bg = doc.get("theme").and_then(|t| t.get("background")).cloned().unwrap_or(Value::Null);
@@ -1601,15 +1676,23 @@ impl Im {
     }
 
     fn chart(&self, dir: &str) -> Option<Value> {
+        // package charts: this app's exact chart when it wrote the file
+        if let Some(j) = self.zip.get(&format!("{dir}/myspeech-chart.json")).and_then(|b| serde_json::from_slice::<Value>(b).ok()).filter(|v| v.is_object()) {
+            return Some(j);
+        }
         let root = xml::parse(self.zip.get(&format!("{dir}/content.xml"))?).ok()?;
         let ch = root.find("chart:chart")?;
-        let kind = match ch.attr("chart:class").unwrap_or("chart:bar") {
+        let class = ch.attr("chart:class").unwrap_or("chart:bar");
+        let kind = match class {
             "chart:line" => "line",
             "chart:area" => "area",
             "chart:circle" => "pie",
             "chart:ring" => "doughnut",
-            "chart:scatter" | "chart:bubble" => "scatter",
+            "chart:scatter" => "scatter",
+            "chart:bubble" => "bubble",
             "chart:radar" | "chart:filled-radar" => "radar",
+            "chart:stock" => "stock",
+            "chart:surface" => "surface",
             _ => "column",
         };
         // local table
@@ -1631,25 +1714,71 @@ impl Im {
         let st_name = ch.find("chart:plot-area").and_then(|p| p.attr("chart:style-name")).map(|s| s.to_string());
         let mut stacked = false;
         let mut vertical = false;
+        let mut percent = false;
+        let mut three_d = false;
+        let mut candle = false;
+        let mut volume = false;
         if let Some(sn) = &st_name {
             let mut sts = Vec::new();
             root.find_all("style:style", &mut sts);
             if let Some(s_) = sts.iter().find(|s_| s_.attr("style:name") == Some(sn.as_str())) {
                 if let Some(cp) = s_.child("style:chart-properties") {
                     stacked = cp.attr("chart:stacked") == Some("true") || cp.attr("chart:percentage") == Some("true");
+                    percent = cp.attr("chart:percentage") == Some("true");
                     vertical = cp.attr("chart:vertical") == Some("true");
+                    three_d = cp.attr("chart:three-dimensional") == Some("true");
+                    candle = cp.attr("chart:japanese-candle-stick") == Some("true");
+                    volume = cp.attr("chart:stock-with-volume") == Some("true");
                 }
             }
         }
         let kind = if kind == "column" && vertical { "bar" } else { kind };
         let nser = grid.first().map(|r| r.len().saturating_sub(1)).unwrap_or(0);
         let categories: Vec<String> = grid.iter().skip(1).map(|r| r.first().cloned().unwrap_or_default()).collect();
-        let series: Vec<Value> = (0..nser)
-            .map(|i| {
-                let vals: Vec<Value> = grid.iter().skip(1).map(|r| r.get(i + 1).and_then(|v| v.trim().parse::<f64>().ok()).map(|v| json!(v)).unwrap_or(Value::Null)).collect();
-                json!({ "name": grid[0].get(i + 1).cloned().unwrap_or_default(), "values": vals })
-            })
-            .collect();
+        // package charts: series by their cell ranges (bubble: values = sizes, domains y then x;
+        // secondary axis); else one series per table column
+        let col_of = |addr: &str| -> Option<usize> {
+            let a = addr.rsplit('.').next()?.split(':').next()?.trim_start_matches('$');
+            let letters: String = a.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+            let mut n = 0usize;
+            for c in letters.bytes() {
+                n = n * 26 + (c.to_ascii_uppercase() - b'A' + 1) as usize;
+            }
+            n.checked_sub(1)
+        };
+        let column = |c: usize| -> Vec<Value> { grid.iter().skip(1).map(|r| r.get(c).and_then(|v| v.trim().parse::<f64>().ok()).map(|v| json!(v)).unwrap_or(Value::Null)).collect() };
+        let mut sers: Vec<&Node> = Vec::new();
+        ch.find_all("chart:series", &mut sers);
+        let series: Vec<Value> = if !sers.is_empty() {
+            sers.iter()
+                .filter_map(|se| {
+                    let vc = col_of(se.attr("chart:values-cell-range-address")?)?;
+                    let doms: Vec<usize> = se.children_named("chart:domain").filter_map(|d| d.attr("table:cell-range-address").and_then(col_of)).collect();
+                    let name_col = se.attr("chart:label-cell-address").and_then(col_of);
+                    let mut o = if kind == "bubble" && !doms.is_empty() {
+                        json!({ "name": grid[0].get(name_col.unwrap_or(doms[0])).cloned().unwrap_or_default(), "values": column(doms[0]), "sizes": column(vc) })
+                    } else {
+                        json!({ "name": grid[0].get(name_col.unwrap_or(vc)).cloned().unwrap_or_default(), "values": column(vc) })
+                    };
+                    if se.attr("chart:attached-axis") == Some("secondary-y") {
+                        o["secondary"] = json!(true);
+                    }
+                    if let Some(sc) = se.attr("chart:class").filter(|c| *c != class) {
+                        o["type"] = json!(match sc { "chart:line" => "lineMarkers", "chart:area" => "area", _ => "column" });
+                    }
+                    Some(o)
+                })
+                .collect()
+        } else {
+            (0..nser).map(|i| json!({ "name": grid[0].get(i + 1).cloned().unwrap_or_default(), "values": column(i + 1) })).collect()
+        };
+        let mixed = series.iter().any(|x| x.get("type").is_some());
+        let kind = if mixed { "combo" } else { kind };
+        let series: Vec<Value> = if mixed {
+            series.into_iter().map(|mut x| { if x.get("type").is_none() { x["type"] = json!(match class { "chart:line" => "lineMarkers", "chart:area" => "area", _ => "column" }); } x }).collect()
+        } else {
+            series
+        };
         let title = ch.child("chart:title").map(|t| t.text()).unwrap_or_default();
         let legend = match ch.child("chart:legend").and_then(|l| l.attr("chart:legend-position")) {
             None if ch.child("chart:legend").is_none() => "none",
@@ -1659,7 +1788,23 @@ impl Im {
             _ => "bottom",
         };
         let gridlines = ch.find("chart:grid").is_some();
-        Some(json!({ "kind": kind, "categories": categories, "series": series, "title": title, "legend": legend, "labels": false, "stacked": stacked, "gridlines": gridlines }))
+        let mut out = json!({ "kind": kind, "categories": categories, "series": series, "title": title, "legend": legend, "labels": false, "stacked": stacked && !percent, "gridlines": gridlines });
+        if percent {
+            out["grouping"] = json!("percent");
+        }
+        if three_d && matches!(kind, "column" | "bar" | "line" | "area" | "pie") {
+            out["threeD"] = json!(true);
+        }
+        if class == "chart:filled-radar" {
+            out["radarStyle"] = json!("filled");
+        }
+        if kind == "stock" {
+            out["stockStyle"] = json!(match (volume, candle) { (true, true) => "vohlc", (true, false) => "vhlc", (false, true) => "ohlc", _ => "hlc" });
+        }
+        if kind == "surface" && !three_d {
+            out["surfaceStyle"] = json!("contour");
+        }
+        Some(out)
     }
 
     fn page_props(&mut self, st: Option<&str>) -> (Option<Value>, Value, bool, bool) {

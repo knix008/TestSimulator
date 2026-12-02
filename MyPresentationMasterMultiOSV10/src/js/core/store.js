@@ -4,6 +4,7 @@
 import { Emitter, uid } from './util.js';
 import { History } from './history.js';
 import { newDoc, normalizeDoc, findElement, slideIndex } from './model.js';
+import { pseudoSlide, syncMasters, linkMasterAlias, getMaster, getLayout } from './masters.js';   // package master
 
 export class Store extends Emitter {
   constructor() {
@@ -31,11 +32,16 @@ export class Store extends Emitter {
 
   /** The master shown as a slide (its elements are edited in place). */
   masterSlide() {
+    // package master: the selected master or layout of the Slide Master view (store.masterRef)
     const d = this.doc;
-    if (!this._master || this._master.elements !== d.master.elements) {
-      this._master = { id: '__master', layout: 'blank', background: d.master.background, elements: d.master.elements, notes: '', transition: { effect: 'none', duration: 0, advance: { onClick: true } }, animations: [], comments: [], isMaster: true };
+    const m = getMaster(d, this.masterRef?.master);
+    const ref = { master: m.id, layout: this.masterRef?.layout && getLayout(m, this.masterRef.layout) ? this.masterRef.layout : null };
+    const key = `${ref.master}|${ref.layout}`;
+    if (!this._master || this._master._key !== key) {
+      this._master = pseudoSlide(() => this.doc, ref);
+      Object.defineProperty(this._master, '_key', { value: key, enumerable: false });
     }
-    this._master.background = d.master.background;
+    this.masterRef = ref;
     return this._master;
   }
 
@@ -71,6 +77,7 @@ export class Store extends Emitter {
     if (this.readOnly && !force) { this.emit('readOnlyBlocked', label); return; }
     const before = this._extra();
     const result = fn(this.doc);
+    syncMasters(this.doc);   // package master: master / layout changes reach the slides in the same undo step
     this.doc.modified = new Date().toISOString();
     // the undo step restores the selection of the time before the change
     if (this.history.last) this.history.last.extra = JSON.stringify(before);
@@ -87,7 +94,7 @@ export class Store extends Emitter {
   redo() { if (this.readOnly) { this.emit('readOnlyBlocked', 'redo'); return; } this._apply(this.history.redo()); }
   _apply(r) {
     if (!r) return;
-    this.doc = r.doc;
+    this.doc = linkMasterAlias(r.doc);   // package master: doc.master alias (not saved)
     this._master = null;
     if (r.extra) {
       if (this.doc.slides.some((s) => s.id === r.extra.slideId)) this.slideId = r.extra.slideId;

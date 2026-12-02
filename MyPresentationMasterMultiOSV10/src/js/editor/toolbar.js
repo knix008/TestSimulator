@@ -10,11 +10,11 @@ import * as ops from './ops.js';
 import { ui } from './ui.js';
 
 const GROUPS = [
-  ['new', 'open', 'save', 'print'],
+  ['new', 'open', 'save', 'print', 'exportDoc'],   // exportDoc: package exportdoc (File › Export…)
   ['undo', 'redo', 'formatPainter'],   // formatPainter: package text
-  [{ split: 'newSlide', menu: () => menus.layoutItems((l) => ops.addSlide(l)) }, { id: 'layout', icon: 'layout', label: 'cmd.layout', menu: () => menus.layoutItems((l) => ops.setLayout(l)) }],
+  [{ split: 'newSlide', menu: () => menus.layoutItems((l, m) => ops.addSlide(l, { master: m })) }, { id: 'layout', icon: 'layout', label: 'cmd.layout', menu: () => menus.layoutItems((l, m) => ops.setLayout(l, undefined, m)) }],
   ['textBox', { id: 'shapeMenu', icon: 'shape', label: 'cmd.shape', menu: menus.shapeMenu }, 'image', 'table', { id: 'chartMenu', icon: 'chart', label: 'cmd.chart', menu: menus.chartMenu },
-    { id: 'smartMenu', icon: 'smartart', label: 'cmd.smartart', menu: menus.smartMenu }, 'icon', 'video', { split: 'line', menu: () => ['line', 'arrow', 'doubleArrow', 'elbow', 'curved'].map((id) => menuItem(id)) }, 'pen'],
+    { id: 'smartMenu', icon: 'smartart', label: 'cmd.smartart', menu: menus.smartMenu }, 'icon', 'video', { split: 'line', menu: () => ['line', 'arrow', 'doubleArrow', 'elbow', 'curved'].map((id) => menuItem(id)) }, 'pen', 'drawTab'],   // drawTab: package draw
   ['front', 'back', { id: 'alignMenu', icon: 'alignC', label: 'cmd.align', menu: () => ['alignL', 'alignC', 'alignR', 'alignT', 'alignM', 'alignB', 'distH', 'distV'].map((id) => menuItem(id)) }, 'group'],
   [{ split: 'playStart', play: true, menu: () => ['playStart', 'playCurrent', 'presenterView', 'rehearse', 'setupShow'].map((id) => menuItem(id)) }, 'presenterView'],
   [{ id: 'aiMenu', icon: 'ai', label: 'menu.ai', menu: () => menus.menubarDefs().find((m) => m.id === 'ai').items() }],

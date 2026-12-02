@@ -26,6 +26,8 @@ myspeech-core = { path = "../core" }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 # Installed font families (the page's queryLocalFonts() makes WebView2 ask for permission)
 fontdb = "0.23"
+# package extras: font embedding permissions (OS/2 fsType) for Package Presentation — the version fontdb uses
+ttf-parser = "0.25"
 # DB library (Settings › Database): SQLite (default), MariaDB/MySQL, PostgreSQL through sqlx;
 # Microsoft SQL Server through tiberius (sqlx 0.8 has no MSSQL driver) on a tokio TCP stream.
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "any", "mysql", "postgres", "sqlite"] }
@@ -42,6 +44,11 @@ tiny_http = { version = "0.12", default-features = false }
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security", "Win32_Graphics_Dwm", "Win32_Storage_Xps", "Win32_UI_WindowsAndMessaging", "Win32_System_WinRT", "Win32_System_DataExchange", "Foundation", "Foundation_Collections", "Globalization", "Media", "Media_SpeechRecognition"] }   # WinRT speech: show package (speech.rs)
+
+# Linux: getUserMedia is off in WebKitGTK until its settings turn it on (media_perm.rs).
+# The same webkit2gtk that wry / Tauri use (Cargo.lock), so the types match.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "2.0", features = ["v2_4"] }
 
 [dev-dependencies]
 tempfile = "3"

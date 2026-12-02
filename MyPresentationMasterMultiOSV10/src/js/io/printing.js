@@ -88,7 +88,7 @@ const DOC_BASE = { orient: 'portrait', hfScope: 'all', header: '{title}', pageNu
  * source: null = the open presentation; or a document source (printDoc.js docSource) — the user's
  * guide / tutorial print through this same window with the page options that fit a document.
  */
-export async function openPrint({ pdf = false, source = null } = {}) {
+export async function openPrint({ pdf = false, source = null, preset = null } = {}) {   // preset: package exportdoc (what / range / paper … of an export)
   const isDoc = source?.kind === 'doc';
   if (!isDoc && !store.doc) return;
   const d = isDoc ? { title: source.title, slides: [], customShows: [], size: { w: 1280, h: 720 }, print: null } : store.doc;
@@ -99,6 +99,7 @@ export async function openPrint({ pdf = false, source = null } = {}) {
     : resolveSetup({ appDefault: settings.get('printDefaults'), docSaved: d.print, docPortrait: d.size.h > d.size.w });
   if (isDoc) job = normalizeSetup({ ...job, what: 'slides', scaleMode: 'percent' });
   if (S && store.slideSelection.length > 1) job.range = 'selection';
+  if (preset) job = normalizeSetup({ ...job, ...preset });   // package exportdoc
   let printers = { printers: [], defaultPrinter: '', filePrinters: [], duplexPrinters: [], direct: false };
   if (P.isDesktop) { try { printers = { ...printers, ...(await P.invoke('list_printers')) }; } catch { /* no printers */ } }
   const direct = P.isDesktop && printers.direct;
@@ -462,6 +463,7 @@ export async function openPrint({ pdf = false, source = null } = {}) {
     if (fileLike && direct) return doPdf();
     const m = await mountSheet();
     await waitImages(m.sheet);
+    let keepSheet = false;
     try {
       if (hook()?.onPrint) { await hook().onPrint(pjob(m.built), m.sheet); remember(); return true; }
       if (direct && job.printer !== '__system' && isWindow()) {
@@ -470,16 +472,25 @@ export async function openPrint({ pdf = false, source = null } = {}) {
         remember();
         return true;
       }
+      // macOS / Linux: the system print dialog of this window (WKWebView ignores window.print()).
+      // That dialog prints after this returns, so the sheet (hidden on screen) and the window stay.
+      if (printers.systemDialog && isWindow()) {
+        keepSheet = true;
+        await P.invoke('print_direct', { label: 'dialog-print-overlay', job: pjob(m.built) });
+        remember();
+        return false;
+      }
       ctx.el.ownerDocument.defaultView.print();
       remember();
       return true;
-    } catch (e) { alertBox(String(e.message || e), { kind: 'error' }); return false; } finally { unmount(m); }
+    } catch (e) { alertBox(String(e.message || e), { kind: 'error' }); return false; } finally { if (!keepSheet) unmount(m); }
   }
 
   async function doPdf() {
     const name = `${(d.title || t('untitled')).replace(/[\\/:*?"<>|]+/g, '_')}.pdf`;
     try {
-      if (isWindow()) {
+      // WebView2 PrintToPdf (Windows). macOS / Linux have no print_pdf: the picture PDF below.
+      if (isWindow() && (direct || hook()?.pdfPath)) {
         const path = hook()?.pdfPath || await P.pickSavePath(name, P.FILTERS.pdf);
         if (!path) return false;
         const m = await mountSheet();

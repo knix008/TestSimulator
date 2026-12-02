@@ -14,12 +14,17 @@ mod odfcrypt;
 mod odp;
 mod open;
 mod ppt;
+mod ppt_anim; // package limits: .ppt transitions and animations
+mod ppt_pp10; // package limits: .ppt animations (writing the PP10 time-node tree)
+mod ppt_write; // package designfile: PowerPoint 97-2003 writer
 mod xlsx;
 mod pack;
 #[doc(hidden)]
 pub mod png;
 mod pptx;
 pub use pptx::ole; // package dnd: OLE Package embeddings (tests, desktop)
+pub use pptx::vba; // package macros: vbaProject.bin (tests)
+pub use pptx::tblstyles; // package tables: table style definitions (tests)
 pub mod xml;
 pub mod zip;
 
@@ -92,7 +97,7 @@ fn split_opts(input: &[u8]) -> Result<(serde_json::Value, &[u8]), String> {
 
 /// Dispatch by op code (the wasm ABI numbering): 1 pack, 2 unpack, 3 export_pptx, 4 import_pptx,
 /// 5 open (opts `{ password }`), 6 export (opts `{ format, password, seed }` — seed hex),
-/// 7 detect (→ UTF-8 format name).
+/// 7 detect (→ UTF-8 format name), 8 chart template write, 9 chart template read (package charts).
 pub fn call(op: u32, input: &[u8]) -> Result<Vec<u8>, String> {
     match op {
         1 => pack_document(input),
@@ -109,6 +114,13 @@ pub fn call(op: u32, input: &[u8]) -> Result<Vec<u8>, String> {
             export_document(data, o.get("format").and_then(|f| f.as_str()).unwrap_or("pptx"), o.get("password").and_then(|p| p.as_str()), &seed)
         }
         7 => Ok(detect_format(input).as_bytes().to_vec()),
+        // package charts: chart templates — 8 chart JSON `{ chart, template }` → .crtx, 9 .crtx → `{ chart, template }` JSON
+        8 => {
+            let v: serde_json::Value = serde_json::from_slice(input).map_err(|e| e.to_string())?;
+            let t = v.get("template").filter(|t| !t.is_null());
+            pptx::crtx::write(v.get("chart").unwrap_or(&serde_json::Value::Null), t)
+        }
+        9 => pptx::crtx::read(input).map(|v| v.to_string().into_bytes()),
         _ => Err(format!("unknown op {op}")),
     }
 }

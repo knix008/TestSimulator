@@ -11,6 +11,11 @@ import { DYNAMIC_BACKGROUNDS, dynamicCss, defaultDynamicFill } from '../../src/j
 import { fillCss } from '../../src/js/render/fill.js';
 import { renderChart, sampleChart } from '../../src/js/render/charts.js';
 import { STRINGS } from '../../src/js/core/strings.js';
+import { chiselPath, inkPrefs, INK_DEFAULTS, HL_SWATCHES, PEN_SWATCHES, pointerCursor } from '../../src/js/show/inkTools.js';
+import { removeInk } from '../../src/js/show/inkDoc.js';
+import fs from 'node:fs';
+// drawMode.js needs a DOM: its highlighter colours are read from the source
+const HIGHLIGHT_COLORS = JSON.parse(fs.readFileSync(new URL('../../src/js/draw/drawMode.js', import.meta.url), 'utf8').match(/HIGHLIGHT_COLORS = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
 
 const textEl = (n, levels = []) => makeElement('text', { text: textBody(Array.from({ length: n }, (_, i) => ({ align: 'left', level: levels[i] || 0, bullet: null, lineHeight: 1.15, spaceBefore: 0, spaceAfter: 0, runs: [{ text: `Para ${i + 1}` }] }))) });
 
@@ -165,5 +170,34 @@ export const tests = [
     assert.ok(/gradient/.test(dynamicCss(f, newDoc().theme)), 'Node: gradient stand-in');
     assert.ok(/gradient/.test(fillCss(f, newDoc().theme)));
     void textFromPlain; void sampleChart;
+  } },
+  { name: 'chisel highlighter: a flat nib swept along the stroke (wide across, thin along the nib)', run: () => {
+    const d = chiselPath([[0, 0], [100, 0]], 20);
+    assert.ok(/^M/.test(d) && (d.match(/Z/g) || []).length === 4, 'nib + two swept parallelograms + nib');
+    const ys = d.match(/-?\d+(\.\d+)?/g).map(Number).filter((_, i) => i % 2 === 1);
+    assert.ok(Math.max(...ys) - Math.min(...ys) > 12, 'wide across a horizontal stroke');
+    assert.equal(chiselPath([], 10), '');
+    assert.ok(chiselPath([{ x: 5, y: 5 }], 10).endsWith('Z'), 'a dot is the nib');
+  } },
+  { name: 'pointer & ink preferences: defaults, older keys, colour choices shared with the Draw tab, cursors', run: () => {
+    const fake = (v) => ({ get: (k) => v[k] });
+    assert.deepEqual(inkPrefs(fake({})), { ...INK_DEFAULTS, penColor: INK_DEFAULTS.penColor, laserColor: INK_DEFAULTS.laserColor });
+    assert.equal(inkPrefs(fake({ penColor: '#123456', showInk: { hlWidth: 36 } })).penColor, '#123456');
+    assert.equal(inkPrefs(fake({ showInk: { hlWidth: 36 } })).hlWidth, 36);
+    assert.deepEqual(HL_SWATCHES, HIGHLIGHT_COLORS, 'the same highlighter colours in the show and the Draw tab');
+    for (const c of ['#ffff00', '#00ff00', '#ff66cc', '#0066ff', '#ff6600']) assert.ok(HL_SWATCHES.includes(c), c);
+    assert.ok(PEN_SWATCHES.length >= 12);
+    assert.equal(pointerCursor('hand'), 'pointer'); assert.equal(pointerCursor('crosshair'), 'crosshair'); assert.ok(pointerCursor('dot').startsWith('url('));
+  } },
+  { name: 'delete all ink: this slide or all slides, also inside groups, with the ink animations', run: () => {
+    const d = newDoc(); d.slides.push(makeSlide(d, 'blank'));
+    const ink = (id) => ({ id, type: 'ink', x: 0, y: 0, w: 10, h: 10, strokes: [] });
+    d.slides[0].elements.push(ink('i1'), { id: 'g', type: 'group', x: 0, y: 0, w: 1, h: 1, children: [ink('i2'), makeElement('shape', { id: 's1' })] });
+    d.slides[0].animations = [{ id: 'a', target: 'i1', kind: 'entrance', effect: 'replay' }, { id: 'b', target: 's1', kind: 'entrance', effect: 'fade' }];
+    d.slides[1].elements.push(ink('i3'));
+    assert.equal(removeInk(d, [d.slides[1].id]), 1);
+    assert.equal(removeInk(d), 2);
+    assert.deepEqual(d.slides[0].animations.map((x) => x.id), ['b']);
+    assert.equal(d.slides[0].elements.find((e) => e.id === 'g').children.length, 1);
   } },
 ];

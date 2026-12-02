@@ -100,7 +100,7 @@ export default {
   'tx.colCount': ['단 개수', 'Number'], 'tx.colSpacing': ['단 간격', 'Column Spacing'], 'tx.wrapInShape': ['도형의 텍스트 배치', 'Wrap text in shape'], 'tx.selectText': ['텍스트가 있는 개체를 선택하십시오.', 'Select an object with text.'],
   'tx.replaceFontsTitle': ['글꼴 바꾸기', 'Replace Fonts'], 'tx.replaceFrom': ['바꿀 글꼴', 'Replace'], 'tx.replaceWith': ['새 글꼴', 'With'], 'tx.replace': ['바꾸기', 'Replace'],
   'tx.fontsReplaced': ['{from} → {to}: {n}곳을 바꿨습니다.', '{from} → {to}: replaced in {n} places.'],
-  'tx.changeCase': ['대/소문자 바꾸기', 'Change Case'], 'tx.case_sentence': ['문장의 첫 글자를 대문자로', 'Sentence case.'], 'tx.case_lower': ['모두 소문자로', 'lowercase'], 'tx.case_upper': ['모두 대문자로', 'UPPERCASE'],
+  'tx.changeCase': ['대/소문자 바꾸기', 'Change Case'], 'tx.caseShort': ['대/소문자', 'Case'], 'tx.case_sentence': ['문장의 첫 글자를 대문자로', 'Sentence case.'], 'tx.case_lower': ['모두 소문자로', 'lowercase'], 'tx.case_upper': ['모두 대문자로', 'UPPERCASE'],
   'tx.case_capitalize': ['각 단어를 대문자로 시작', 'Capitalize Each Word'], 'tx.case_toggle': ['대/소문자 전환', 'tOGGLE cASE'],
   'tx.charSpacing': ['문자 간격', 'Character Spacing'], 'tx.sp_veryTight': ['매우 좁게', 'Very Tight'], 'tx.sp_tight': ['좁게', 'Tight'], 'tx.sp_normal': ['표준', 'Normal'], 'tx.sp_loose': ['넓게', 'Loose'], 'tx.sp_veryLoose': ['매우 넓게', 'Very Loose'],
   'tx.moreSpacing': ['기타 간격…', 'More Spacing…'],

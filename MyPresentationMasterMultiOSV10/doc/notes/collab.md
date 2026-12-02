@@ -121,7 +121,8 @@ comments, objects, media size, created / modified, last modified by, total editi
 저장」**(기본: 꺼짐)을 켜면 같은 저장이 라이브러리(DB)에도 저장합니다 — 처음엔 새 항목, 그다음엔 같은 항목을 고칩니다.
 DB가 설정되지 않았거나 연결할 수 없으면 이 항목은 꺼진 채로 바꿀 수 없습니다. 이 항목이 꺼져 있으면 라이브러리에서 연
 문서도 저장은 파일에만 합니다(처음엔 다른 이름으로 저장). 그러면 상태 표시줄에 DB 아이콘(!)이 보여 라이브러리 사본이 파일보다
-오래되었음을 알리고, 누르면 라이브러리에 저장합니다. DB 저장이 실패해도 파일은 저장되고 경고만 보입니다. **파일 › 라이브러리에 저장** 은 그대로 있습니다.
+오래되었음을 알리고, 누르면 라이브러리에 저장합니다. DB 저장이 실패해도 파일은 저장되고 경고만 보입니다. **파일 › 라이브러리에 저장** 은 그대로 있습니다. 공동 작업(함께 편집 표시·동기화·
+자동 저장)도 이 항목이 켜져 있을 때만 동작하며, 꺼져 있으면 DB에 자동으로 쓰지 않습니다(검토 메뉴의 두 항목은 흐리게, 툴팁에 이유).
 
 **English** — MySpeechMaster documents are now saved as **`.spch`** files and show their own document icon in the file
 manager (a folded-corner page with the slide board and an "SPCH" label). Older `.myspeech` files still open and are saved
@@ -131,4 +132,17 @@ a new entry the first time, then the same entry is updated. The box is disabled 
 reached. With the box off, Save writes only the file even for a deck opened from the library (Save As the first time);
 the status bar then shows a database icon (!) meaning the library copy is older than the file — click it to save to the
 library. If the database part fails, the
-file is still saved and a warning is shown. **File › Save to Library** stays as before.
+file is still saved and a warning is shown. **File › Save to Library** stays as before. Co-authoring (presence, sync,
+AutoSave) also runs only while the box is on; when it is off nothing is written to the database automatically (the two
+Review menu items are greyed out with the reason as tooltip).
+
+## 메모(개체에 붙는 쪽지) / Memos attached to objects
+
+**한국어** — 개체를 오른쪽 단추로 눌러 **메모 추가 / 메모 보기 / 메모 삭제**, **검토 › 메모 추가**(`Ctrl+Alt+M`). 메모는 `.spch` 와
+`.pptx`(도형에 붙은 최신 메모)에 저장됩니다. **메모 목록** 탭: 범위 이 슬라이드 / 모든 슬라이드 / 이 개체, 줄마다 개체 이름·슬라이드
+번호·내용·작성자·시각, 그 자리 편집, 삭제, 이 개체 / 이 슬라이드 / 모든 메모 삭제(확인, 실행 취소 가능).
+
+**English** — Right-click an object › **Add Memo / View Memos / Delete Memos**, **Review › Add Memo** (`Ctrl+Alt+M`). Memos are saved in
+`.spch` and `.pptx` (modern comments anchored to the shape). **Memo List** tab: scope this slide / all slides / this object; each row
+shows the object name, slide number, text, author and time; edit in place, delete, delete all of the object / slide / document
+(with a question, undoable).

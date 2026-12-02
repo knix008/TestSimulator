@@ -5,7 +5,7 @@
 //   const core = await loadCore();               // or loadCore(bytes | URL | string url)
 //   const zip = core.pack(bundleU8);              // Uint8Array; throws Error(message) on failure
 
-const OPS = { pack: 1, unpack: 2, exportPptx: 3, importPptx: 4, open: 5, exportAs: 6, detect: 7 };
+const OPS = { pack: 1, unpack: 2, exportPptx: 3, importPptx: 4, open: 5, exportAs: 6, detect: 7, crtxWrite: 8, crtxRead: 9 };   // 8 / 9: package charts
 const DEFAULT_URL = new URL('../../wasm/myspeech_core.wasm', import.meta.url);
 
 async function wasmBytes(src) {
@@ -89,6 +89,10 @@ export async function loadCore(wasmBytesOrUrl) {
     exportAs: (bundle, { format = 'pptx', password = '', seed = randomSeed() } = {}) => call(OPS.exportAs, withOpts({ format, password, seed }, bundle)),
     /** 'myspeech' | 'pptx' | 'odp' | 'encrypted' | 'ppt' | 'unknown' */
     detect: (bytes) => new TextDecoder().decode(call(OPS.detect, bytes)),
+    /** package charts: chart model (+ template JSON) → Office chart template (.crtx) bytes */
+    crtxWrite: (chart, template = null) => call(OPS.crtxWrite, new TextEncoder().encode(JSON.stringify({ chart, template }))),
+    /** package charts: .crtx bytes → { chart, template } */
+    crtxRead: (bytes) => JSON.parse(new TextDecoder().decode(call(OPS.crtxRead, bytes))),
   };
   if (!wasmBytesOrUrl) shared = api;
   return api;

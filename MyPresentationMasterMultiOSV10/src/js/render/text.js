@@ -4,6 +4,8 @@
 import { escapeHtml } from '../core/util.js';
 import { resolveColor, resolveFont } from '../core/model.js';
 import { runFxCss, layoutTabs, fontCss } from './textfx.js';
+import { linkAnchorAttrs } from '../extras/extrasModel.js';   // package extras
+import { atomRunHtml } from '../textmore/atoms.js';   // package textmore: fields, inline equations
 
 const ROMAN = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
 function roman(n) { let s = ''; for (const [v, r] of ROMAN) while (n >= v) { s += r; n -= v; } return s; }
@@ -110,7 +112,7 @@ export function paragraphStyle(p, marker, firstRun, theme) {
 }
 
 /** HTML of a text body (paragraph divs only). `prompt`: grey text shown when empty. */
-export function textHtml(tb, theme, { prompt = '', mediaUrl = globalThis.__msmMediaUrl } = {}) {
+export function textHtml(tb, theme, { prompt = '', mediaUrl = globalThis.__msmMediaUrl, fields = null } = {}) {   // fields: package textmore
   if (!tb) return '';
   const paras = tb.paragraphs || [];
   const empty = !paras.some((p) => p.runs.some((r) => r.text));
@@ -121,7 +123,7 @@ export function textHtml(tb, theme, { prompt = '', mediaUrl = globalThis.__msmMe
   }
   const marks = markers(paras);
   return paras.map((p, i) => {
-    const runs = p.runs.filter((r, j) => r.text || j === 0);
+    const runs = p.runs.filter((r, j) => r.text || r.field || r.math || j === 0);
     // tab stops: each '\t' becomes a spacer as wide as the way to its stop (text package)
     let tabs = null, ti = 0;
     if (runs.some((r) => r.text && r.text.includes('\t'))) {
@@ -132,10 +134,11 @@ export function textHtml(tb, theme, { prompt = '', mediaUrl = globalThis.__msmMe
       tabs = layoutTabs(segs, Math.max(0, start), p.tabs, tb.defTab || 96);
     }
     const inner = runs.map((r) => {
+      if (r.field || r.math) return atomRunHtml(r, runStyle(r, theme), escapeHtml(JSON.stringify(runProps(r))), fields);   // package textmore
       if (!r.text) return '';
       let html = escapeHtml(r.text).replace(/\n/g, '<br>');
       if (tabs) html = html.replace(/\t/g, () => { const st = tabs.stops[ti] || { pos: 0, align: 'l' }; return `<span class="tp-tab" data-stop="${st.pos.toFixed(2)}" data-al="${st.align}" style="display:inline-block;tab-size:0;text-indent:0;letter-spacing:0;width:calc(${(tabs[ti++] || 8).toFixed(1)}px * var(--fit, 1))">\t</span>`; });
-      if (r.link) html = `<a class="tl" data-href="${escapeHtml(r.link)}" style="color:inherit">${html}</a>`;
+      if (r.link) html = `<a ${linkAnchorAttrs(r.link, theme, escapeHtml)}>${html}</a>`;   // package extras: theme hyperlink colour, ScreenTip
       return `<span style="${runStyle(r, theme)}" data-r="${escapeHtml(JSON.stringify(runProps(r)))}">${html}</span>`;
     }).join('');
     const bullet = marks[i] && inlineBullet(p) ? bulletBox(p, marks[i], theme, mediaUrl) : '';
@@ -162,7 +165,8 @@ export function bulletBox(p, marker, theme, mediaUrl) {
 
 const RUN_KEYS = ['b', 'i', 'u', 's', 'font', 'size', 'color', 'highlight', 'baseline', 'link', 'spacing', 'caps', 'shadow', 'outline',
   'glow', 'fill', 'smallCaps', 'uColor', 'baselineOffset',   // text effects, font dialog (package text)
-  'lang', 'noProof'];   // proofing language (BCP 47) and "do not check spelling" (package proof)
+  'lang', 'noProof',   // proofing language (BCP 47) and "do not check spelling" (package proof)
+  'field', 'math', 'cStyle'];   // package textmore: date / slide-number fields, inline equations, character style
 function runProps(r) { const o = {}; for (const k of RUN_KEYS) if (r[k] !== undefined && r[k] !== null && r[k] !== false && r[k] !== '') o[k] = r[k]; return o; }
 function paraProps(p) { const { runs, ...rest } = p; return rest; }
 
@@ -204,6 +208,7 @@ export function parseTextDom(root, prevBody) {
     let p = { ...props };
     const x = { ...explicit };
     if (isRun) { try { p = { ...JSON.parse(node.dataset.r), ...explicit }; } catch { /* */ } }
+    if (isRun && (p.field || p.math)) { out.push({ ...p, text: node.dataset.t ?? node.textContent, atom: true }); return; }   // package textmore: a field / an inline equation is one run
     const set = (k, v) => { p[k] = v; x[k] = v; };
     if (tag === 'B' || tag === 'STRONG') set('b', true);
     if (tag === 'I' || tag === 'EM') set('i', true);
@@ -211,7 +216,8 @@ export function parseTextDom(root, prevBody) {
     if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') set('s', true);
     if (tag === 'SUP') set('baseline', 'super');
     if (tag === 'SUB') set('baseline', 'sub');
-    if (tag === 'A' && (node.dataset.href || node.getAttribute('href'))) set('link', node.dataset.href || node.getAttribute('href'));
+    if (tag === 'A' && node.dataset.link) { try { set('link', JSON.parse(node.dataset.link)); } catch { /* */ } }   // package extras: link objects
+    else if (tag === 'A' && (node.dataset.href || node.getAttribute('href'))) set('link', node.dataset.href || node.getAttribute('href'));
     if (tag === 'FONT') {
       if (node.getAttribute('color')) set('color', node.getAttribute('color'));
       if (node.getAttribute('face')) set('font', node.getAttribute('face'));
@@ -250,7 +256,7 @@ export function parseTextDom(root, prevBody) {
     const merged = [];
     for (const r of runs) {
       const last = merged.at(-1);
-      if (last && sameProps(last, r)) last.text += r.text; else merged.push({ ...r });
+      if (last && !last.atom && !r.atom && sameProps(last, r)) last.text += r.text; else merged.push({ ...r });   // atom: package textmore
     }
     if (!merged.length) merged.push({ ...base, text: '' });
     paras.push({ align: 'left', level: 0, bullet: null, lineHeight: 1.15, spaceBefore: 0, spaceAfter: 0, ...pProps, runs: merged.map(cleanRun) });
@@ -259,7 +265,7 @@ export function parseTextDom(root, prevBody) {
 }
 
 function cleanRun(r) { const o = { text: r.text }; for (const k of RUN_KEYS) if (r[k] !== undefined && r[k] !== null && r[k] !== false && r[k] !== '') o[k] = r[k]; return o; }
-function sameProps(a, b) { return RUN_KEYS.every((k) => (a[k] ?? null) === (b[k] ?? null)); }
+function sameProps(a, b) { return RUN_KEYS.every((k) => (a[k] ?? null) === (b[k] ?? null) || (a[k] && b[k] && typeof a[k] === 'object' && JSON.stringify(a[k]) === JSON.stringify(b[k]))); }
 
 /** Apply properties to every run (whole-element formatting from the inspector / toolbar). */
 export function setRunProps(tb, props, { paragraphIndexes = null } = {}) {

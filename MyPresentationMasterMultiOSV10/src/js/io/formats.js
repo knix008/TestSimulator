@@ -7,6 +7,7 @@ import { store } from '../core/store.js';
 import { escapeHtml } from '../core/util.js';
 import { openDialog } from '../editor/dialogs.js';
 import { icon } from '../editor/uiIcons.js';
+import { masterElementLists } from '../core/masters.js';   // package master
 
 /** Extensions MySpeechMaster opens (by content; the extension only picks the dialog filter). */
 export const NATIVE_EXT = 'spch';
@@ -21,6 +22,11 @@ export const SAVE_FORMATS = [
   { id: 'ppsx', ext: 'ppsx', icon: 'fmtShow', label: 'fmt.ppsx', password: true, mime: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow' },
   { id: 'potx', ext: 'potx', icon: 'fmtTemplate', label: 'fmt.potx', password: true, mime: 'application/vnd.openxmlformats-officedocument.presentationml.template' },
   { id: 'odp', ext: 'odp', icon: 'fmtOdp', label: 'fmt.odp', password: true, mime: 'application/vnd.oasis.opendocument.presentation' },
+  // package macros: macro-enabled PowerPoint (vbaProject.bin)
+  { id: 'pptm', ext: 'pptm', icon: 'fmtPptm', label: 'fmt.pptm', password: true, mime: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12' },
+  { id: 'ppsm', ext: 'ppsm', icon: 'fmtPpsm', label: 'fmt.ppsm', password: true, mime: 'application/vnd.ms-powerpoint.slideshow.macroEnabled.12' },
+  { id: 'potm', ext: 'potm', icon: 'fmtPotm', label: 'fmt.potm', password: true, mime: 'application/vnd.ms-powerpoint.template.macroEnabled.12' },
+  { id: 'ppt', ext: 'ppt', icon: 'dfPpt', label: 'fmt.dfPpt', password: false, mime: 'application/vnd.ms-powerpoint' },   // package designfile: PowerPoint 97-2003 (core/src/ppt_write.rs)
 ];
 export const formatInfo = (id) => SAVE_FORMATS.find((f) => f.id === id) || null;
 
@@ -144,16 +150,24 @@ export async function forExport(doc) {
   let math = null;
   try { math = await import('../render/math.js'); } catch { return doc; }
   const copy = JSON.parse(JSON.stringify(doc));
-  const icons = [];
+  let smartArt = null;
+  try { smartArt = await import('../extras/smartArt.js'); } catch { /* */ }   // package extras
+  const icons = [], inks = [];
   const walk = (list) => {
     for (const e of list || []) {
       if (e.type === 'equation' && e.latex) { try { e.omml = math.latexToOmml(e.latex); } catch { /* keep the LaTeX text fallback */ } }
+      if (e.text?.paragraphs) for (const p of e.text.paragraphs) for (const r of p.runs || []) if (r.math?.latex) { try { r.math.omml = math.latexToOmml(r.math.latex); } catch { /* */ } }   // package textmore: inline equations (a14:m in the paragraph)
       if (e.type === 'icon') icons.push(e);
+      if (e.type === 'ink') inks.push(e);   // package draw: the PowerPoint Fallback picture
+      if (e.type === 'group' && e.smartArt && smartArt) smartArt.syncSmartArtItems(e);   // package extras: data model = the edited texts
       if (e.children) walk(e.children);
     }
   };
   for (const s of copy.slides || []) walk(s.elements);
-  walk(copy.master?.elements);
+  (await import('../designfile/keynoteUi.js')).galleriesForExport(copy);   // package designfile: image galleries → picture (+ the gallery in its stash)
+  try { (await import('../textmore/fields.js')).refreshDocFields(copy, { lang: document.documentElement.lang || 'en' }); } catch { /* */ }   // package textmore: field runs carry their current text
+  try { const nm = await import('../textmore/notesModel.js'); for (const s of copy.slides || []) if (s.notesBody) s.notesBody = nm.notesBodyOf(s); } catch { /* */ }   // package textmore: notes rewritten as plain text by other features win over a stale body
+  for (const list of copy.masters ? masterElementLists(copy) : [copy.master?.elements]) walk(list);   // package master
   // icons: an SVG (the picture PowerPoint shows as an icon) + a PNG fallback, both in the colour
   if (icons.length) {
     try {
@@ -166,6 +180,20 @@ export async function forExport(doc) {
       }
     } catch (err) { console.warn('icon export', err); }
   }
+  // package draw: ink → a PNG of the strokes for the picture PowerPoint shows when it cannot read ink
+  if (inks.length) {
+    try {
+      const { inkSvg } = await import('../render/ink.js');
+      const { resolveColor } = await import('../core/model.js');
+      for (const e of inks) {
+        const svg = inkSvg(e, { resolve: (c) => resolveColor(c, copy.theme), idPrefix: `x${e.id}`, hit: false }).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+        try { e._inkPng = await svgToPngBase64(svg, Math.max(4, Math.round(e.w * 2)), Math.max(4, Math.round(e.h * 2))); } catch { /* the core draws one */ }
+      }
+    } catch (err) { console.warn('ink export', err); }
+  }
+  // package tables: Keynote table looks as explicit cell formatting, worksheet pictures + cached values
+  try { await (await import('../tables/tableExport.js')).prepareTablesForExport(copy, (await import('../core/i18n.js')).getLang()); } catch (err) { console.warn('table export', err); }
+  try { await (await import('../online/addinExport.js')).prepareAddinsForExport(copy); } catch (err) { console.warn('add-in export', err); }   // package online: poll / QR / timer / progress pictures
   return copy;
 }
 

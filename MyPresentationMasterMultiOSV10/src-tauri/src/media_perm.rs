@@ -40,9 +40,33 @@ pub fn allow_media(window: &tauri::WebviewWindow) {
     });
 }
 
-/// macOS / Linux: the system / webview asks the user as usual.
-#[cfg(not(windows))]
+/// macOS: WKWebView asks the system (the Info.plist usage strings are shown once).
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn allow_media(_window: &tauri::WebviewWindow) {}
+
+/// Linux: WebKitGTK ships with getUserMedia (media stream) and MSE switched off.
+#[cfg(target_os = "linux")]
+pub fn allow_media(window: &tauri::WebviewWindow) {
+    use webkit2gtk::{SettingsExt, WebViewExt};
+    let _ = window.with_webview(|webview| {
+        if let Some(settings) = webview.inner().settings() {
+            settings.set_enable_media_stream(true);
+            settings.set_enable_mediasource(true);
+        }
+    });
+}
+
+/// macOS / Linux (the builder's permission handler): camera and microphone for the app's own
+/// pages; anything else gets the webview's default (WebKitGTK denies unhandled requests).
+#[cfg(not(windows))]
+pub fn decide(webview: &tauri::Webview, kind: tauri::webview::PermissionKind) -> tauri::webview::PermissionResponse {
+    use tauri::webview::{PermissionKind, PermissionResponse};
+    let ours = webview.url().map(|u| is_app_origin(u.as_str())).unwrap_or(false);
+    match kind {
+        PermissionKind::Camera | PermissionKind::Microphone if ours => PermissionResponse::Allow,
+        _ => PermissionResponse::Default,
+    }
+}
 
 #[cfg(test)]
 mod tests {

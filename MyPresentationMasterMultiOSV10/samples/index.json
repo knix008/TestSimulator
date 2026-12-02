@@ -1,0 +1,972 @@
+{
+  "format": "myspeech-samples",
+  "version": 1,
+  "langs": [
+    "ko",
+    "en"
+  ],
+  "categories": [
+    {
+      "id": "business",
+      "ko": "비즈니스",
+      "en": "Business"
+    },
+    {
+      "id": "education",
+      "ko": "교육",
+      "en": "Education"
+    },
+    {
+      "id": "personal",
+      "ko": "개인",
+      "en": "Personal"
+    },
+    {
+      "id": "poster",
+      "ko": "포스터",
+      "en": "Posters"
+    },
+    {
+      "id": "card",
+      "ko": "카드",
+      "en": "Cards"
+    },
+    {
+      "id": "letter",
+      "ko": "편지·문서",
+      "en": "Letters & Documents"
+    },
+    {
+      "id": "event",
+      "ko": "행사",
+      "en": "Events"
+    },
+    {
+      "id": "creative",
+      "ko": "크리에이티브",
+      "en": "Creative"
+    }
+  ],
+  "samples": [
+    {
+      "id": "smp-company-pitch",
+      "cat": "business",
+      "ko": "스타트업 투자 피치",
+      "en": "Startup Pitch Deck",
+      "descKo": "재사용 용기 플랫폼 그린루프의 10장 투자 발표 (차트·표·모핑)",
+      "descEn": "GreenLoop reusable-packaging pitch: 10 slides with charts, table and morph",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 10,
+        "en": 10
+      },
+      "files": {
+        "ko": "smp-company-pitch.ko.spch",
+        "en": "smp-company-pitch.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-company-pitch.ko.png",
+        "en": "thumbs/smp-company-pitch.en.png"
+      }
+    },
+    {
+      "id": "smp-quarterly-results",
+      "cat": "business",
+      "ko": "3분기 실적 보고",
+      "en": "Q3 Results Review",
+      "descKo": "가상의 가전 회사 3분기 실적: 지표, 추세·지역 차트, 표",
+      "descEn": "Q3 review of a fictional appliance maker: KPIs, trend and regional charts, table",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 7,
+        "en": 7
+      },
+      "files": {
+        "ko": "smp-quarterly-results.ko.spch",
+        "en": "smp-quarterly-results.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-quarterly-results.ko.png",
+        "en": "thumbs/smp-quarterly-results.en.png"
+      }
+    },
+    {
+      "id": "smp-product-launch",
+      "cat": "business",
+      "ko": "신제품 출시 발표",
+      "en": "Product Launch Keynote",
+      "descKo": "무선 이어폰 출시 키노트: 큰 숫자, 기능 카드, 사전 예약 차트",
+      "descEn": "Wireless earbuds keynote: big number, feature cards, pre-order chart",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 7,
+        "en": 7
+      },
+      "files": {
+        "ko": "smp-product-launch.ko.spch",
+        "en": "smp-product-launch.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-product-launch.ko.png",
+        "en": "thumbs/smp-product-launch.en.png"
+      }
+    },
+    {
+      "id": "smp-team-onboarding",
+      "cat": "business",
+      "ko": "신규 입사자 온보딩",
+      "en": "New Hire Onboarding",
+      "descKo": "첫날 안내: 팀 소개, 업무 주기(순환도), 도구, 90일 계획",
+      "descEn": "Day-one guide: team, weekly cycle diagram, tools and 90-day plan",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 7,
+        "en": 7
+      },
+      "files": {
+        "ko": "smp-team-onboarding.ko.spch",
+        "en": "smp-team-onboarding.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-team-onboarding.ko.png",
+        "en": "thumbs/smp-team-onboarding.en.png"
+      }
+    },
+    {
+      "id": "smp-esg-report",
+      "cat": "business",
+      "ko": "ESG 지속가능성 보고",
+      "en": "Sustainability Report",
+      "descKo": "탄소 배출 영역 차트, 전략 피라미드, 목표 표",
+      "descEn": "Emissions area chart, strategy pyramid and targets table",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 6,
+        "en": 6
+      },
+      "files": {
+        "ko": "smp-esg-report.ko.spch",
+        "en": "smp-esg-report.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-esg-report.ko.png",
+        "en": "thumbs/smp-esg-report.en.png"
+      }
+    },
+    {
+      "id": "smp-photosynthesis",
+      "cat": "education",
+      "ko": "광합성 수업",
+      "en": "Photosynthesis Lesson",
+      "descKo": "과정 도식(SmartArt 스타일), 순환도, 실험 차트, 퀴즈",
+      "descEn": "SmartArt-style process, cycle, experiment chart and quiz",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 8,
+        "en": 8
+      },
+      "files": {
+        "ko": "smp-photosynthesis.ko.spch",
+        "en": "smp-photosynthesis.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-photosynthesis.ko.png",
+        "en": "thumbs/smp-photosynthesis.en.png"
+      }
+    },
+    {
+      "id": "smp-solar-system",
+      "cat": "education",
+      "ko": "태양계 탐험",
+      "en": "Exploring the Solar System",
+      "descKo": "행성 궤도 그림, 행성 비교 표, 지름 차트, 퀴즈",
+      "descEn": "Orbit illustration, planet table, diameter chart and quiz",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 7,
+        "en": 7
+      },
+      "files": {
+        "ko": "smp-solar-system.ko.spch",
+        "en": "smp-solar-system.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-solar-system.ko.png",
+        "en": "thumbs/smp-solar-system.en.png"
+      }
+    },
+    {
+      "id": "smp-hangul-history",
+      "cat": "education",
+      "ko": "한글의 역사",
+      "en": "The Story of Hangul",
+      "descKo": "훈민정음 창제 연표, 제자 원리 카드, 인용과 표",
+      "descEn": "Timeline of Hunminjeongeum, design principles, quote and table",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 6,
+        "en": 6
+      },
+      "files": {
+        "ko": "smp-hangul-history.ko.spch",
+        "en": "smp-hangul-history.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-hangul-history.ko.png",
+        "en": "thumbs/smp-hangul-history.en.png"
+      }
+    },
+    {
+      "id": "smp-fractions-quiz",
+      "cat": "education",
+      "ko": "분수 퀴즈",
+      "en": "Fractions Quiz",
+      "descKo": "원 그림으로 보는 분수와 정답 공개 모핑 퀴즈 4문제",
+      "descEn": "Fraction pies and four quiz questions with morph reveals",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 11,
+        "en": 11
+      },
+      "files": {
+        "ko": "smp-fractions-quiz.ko.spch",
+        "en": "smp-fractions-quiz.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-fractions-quiz.ko.png",
+        "en": "thumbs/smp-fractions-quiz.en.png"
+      }
+    },
+    {
+      "id": "smp-climate-data",
+      "cat": "education",
+      "ko": "데이터로 보는 기후 변화",
+      "en": "Climate Change in Data",
+      "descKo": "기온·해수면·배출원 차트와 비교 슬라이드",
+      "descEn": "Temperature, sea level and emissions charts plus a comparison",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 6,
+        "en": 6
+      },
+      "files": {
+        "ko": "smp-climate-data.ko.spch",
+        "en": "smp-climate-data.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-climate-data.ko.png",
+        "en": "thumbs/smp-climate-data.en.png"
+      }
+    },
+    {
+      "id": "smp-portfolio",
+      "cat": "personal",
+      "ko": "UX 디자이너 포트폴리오",
+      "en": "UX Designer Portfolio",
+      "descKo": "경력 타임라인, 역량 카드, 프로젝트 사진, 성과 지표",
+      "descEn": "Career timeline, skill cards, project frames and results",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 7,
+        "en": 7
+      },
+      "files": {
+        "ko": "smp-portfolio.ko.spch",
+        "en": "smp-portfolio.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-portfolio.ko.png",
+        "en": "thumbs/smp-portfolio.en.png"
+      }
+    },
+    {
+      "id": "smp-jeju-trip",
+      "cat": "personal",
+      "ko": "제주 여행 일지",
+      "en": "Jeju Travel Journal",
+      "descKo": "3박 4일 제주 여행: 그림 사진, 일정, 경비 차트",
+      "descEn": "Four days in Jeju: drawn photos, itinerary and spending chart",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 7,
+        "en": 7
+      },
+      "files": {
+        "ko": "smp-jeju-trip.ko.spch",
+        "en": "smp-jeju-trip.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-jeju-trip.ko.png",
+        "en": "thumbs/smp-jeju-trip.en.png"
+      }
+    },
+    {
+      "id": "smp-family-2026",
+      "cat": "personal",
+      "ko": "우리 가족 2026",
+      "en": "Our Family 2026",
+      "descKo": "계절별 가족 앨범: 전체 화면 그림, 세 장 배치, 가족의 한마디",
+      "descEn": "Seasonal family album: full-bleed scenes, trios and family quotes",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 7,
+        "en": 7
+      },
+      "files": {
+        "ko": "smp-family-2026.ko.spch",
+        "en": "smp-family-2026.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-family-2026.ko.png",
+        "en": "thumbs/smp-family-2026.en.png"
+      }
+    },
+    {
+      "id": "smp-bibimbap-recipe",
+      "cat": "personal",
+      "ko": "전주식 비빔밥 레시피",
+      "en": "Bibimbap Recipe",
+      "descKo": "요리 정보 타일, 재료, 6단계 조리법, 영양 차트",
+      "descEn": "Info tiles, ingredients, six-step method and nutrition chart",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 7,
+        "en": 7
+      },
+      "files": {
+        "ko": "smp-bibimbap-recipe.ko.spch",
+        "en": "smp-bibimbap-recipe.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-bibimbap-recipe.ko.png",
+        "en": "thumbs/smp-bibimbap-recipe.en.png"
+      }
+    },
+    {
+      "id": "smp-fitness-plan",
+      "cat": "personal",
+      "ko": "10km 달리기 도전 계획",
+      "en": "10K Running Plan",
+      "descKo": "목표 카드, 주간 훈련 표, 거리 추이 차트, 습관 체크",
+      "descEn": "Goal cards, weekly schedule table, distance chart and habits",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 6,
+        "en": 6
+      },
+      "files": {
+        "ko": "smp-fitness-plan.ko.spch",
+        "en": "smp-fitness-plan.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-fitness-plan.ko.png",
+        "en": "thumbs/smp-fitness-plan.en.png"
+      }
+    },
+    {
+      "id": "smp-poster-film-festival",
+      "cat": "poster",
+      "ko": "영화제 포스터 (세로)",
+      "en": "Film Festival Poster (Portrait)",
+      "descKo": "한강 야외 영화제 세로 포스터",
+      "descEn": "Portrait poster for an open-air riverside film festival",
+      "size": "poster-portrait",
+      "width": 1080,
+      "height": 1528,
+      "slides": {
+        "ko": 1,
+        "en": 1
+      },
+      "files": {
+        "ko": "smp-poster-film-festival.ko.spch",
+        "en": "smp-poster-film-festival.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-poster-film-festival.ko.png",
+        "en": "thumbs/smp-poster-film-festival.en.png"
+      }
+    },
+    {
+      "id": "smp-poster-summer-sale",
+      "cat": "poster",
+      "ko": "여름 세일 포스터 (가로)",
+      "en": "Summer Sale Poster (Landscape)",
+      "descKo": "최대 50% 할인 가로 포스터",
+      "descEn": "Landscape poster for an up-to-50% summer sale",
+      "size": "poster-landscape",
+      "width": 1528,
+      "height": 1080,
+      "slides": {
+        "ko": 1,
+        "en": 1
+      },
+      "files": {
+        "ko": "smp-poster-summer-sale.ko.spch",
+        "en": "smp-poster-summer-sale.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-poster-summer-sale.ko.png",
+        "en": "thumbs/smp-poster-summer-sale.en.png"
+      }
+    },
+    {
+      "id": "smp-poster-research",
+      "cat": "poster",
+      "ko": "학술 포스터: 미세플라스틱",
+      "en": "Research Poster: Microplastics",
+      "descKo": "한강 미세플라스틱 조사 A3 학술 포스터 (차트·표 포함)",
+      "descEn": "A3 academic poster on microplastics in the Han River (chart and table)",
+      "size": "a3-portrait",
+      "width": 1123,
+      "height": 1587,
+      "slides": {
+        "ko": 1,
+        "en": 1
+      },
+      "files": {
+        "ko": "smp-poster-research.ko.spch",
+        "en": "smp-poster-research.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-poster-research.ko.png",
+        "en": "thumbs/smp-poster-research.en.png"
+      }
+    },
+    {
+      "id": "smp-poster-jazz-night",
+      "cat": "poster",
+      "ko": "재즈 나이트 공연 포스터",
+      "en": "Jazz Night Concert Poster",
+      "descKo": "어두운 보랏빛 재즈 공연 세로 포스터",
+      "descEn": "Dark purple portrait poster for a jazz night",
+      "size": "poster-portrait",
+      "width": 1080,
+      "height": 1528,
+      "slides": {
+        "ko": 1,
+        "en": 1
+      },
+      "files": {
+        "ko": "smp-poster-jazz-night.ko.spch",
+        "en": "smp-poster-jazz-night.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-poster-jazz-night.ko.png",
+        "en": "thumbs/smp-poster-jazz-night.en.png"
+      }
+    },
+    {
+      "id": "smp-poster-earth-day",
+      "cat": "poster",
+      "ko": "지구의 날 캠페인 포스터 (가로)",
+      "en": "Earth Day Campaign Poster (Landscape)",
+      "descKo": "불 끄기 캠페인 A3 가로 포스터",
+      "descEn": "A3 landscape poster for a lights-off campaign",
+      "size": "a3-landscape",
+      "width": 1587,
+      "height": 1123,
+      "slides": {
+        "ko": 1,
+        "en": 1
+      },
+      "files": {
+        "ko": "smp-poster-earth-day.ko.spch",
+        "en": "smp-poster-earth-day.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-poster-earth-day.ko.png",
+        "en": "thumbs/smp-poster-earth-day.en.png"
+      }
+    },
+    {
+      "id": "smp-newyear-2027",
+      "cat": "card",
+      "ko": "2027 정미년 연하장",
+      "en": "2027 New Year Card",
+      "descKo": "해돋이·산·구름 장식의 2027년(양의 해) 연하장, 안쪽 인사말 포함",
+      "descEn": "2027 (Year of the Sheep) greeting card with sunrise, mountains and clouds, plus inside message",
+      "size": "card-landscape",
+      "width": 1050,
+      "height": 750,
+      "slides": {
+        "ko": 2,
+        "en": 2
+      },
+      "files": {
+        "ko": "smp-newyear-2027.ko.spch",
+        "en": "smp-newyear-2027.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-newyear-2027.ko.png",
+        "en": "thumbs/smp-newyear-2027.en.png"
+      }
+    },
+    {
+      "id": "smp-birthday-card",
+      "cat": "card",
+      "ko": "엄마 생신 카드",
+      "en": "Birthday Card for Mom",
+      "descKo": "풍선과 케이크 그림의 생일 카드, 안쪽 편지 포함",
+      "descEn": "Balloons-and-cake birthday card with a letter inside",
+      "size": "card-portrait",
+      "width": 750,
+      "height": 1050,
+      "slides": {
+        "ko": 2,
+        "en": 2
+      },
+      "files": {
+        "ko": "smp-birthday-card.ko.spch",
+        "en": "smp-birthday-card.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-birthday-card.ko.png",
+        "en": "thumbs/smp-birthday-card.en.png"
+      }
+    },
+    {
+      "id": "smp-wedding-invitation",
+      "cat": "card",
+      "ko": "모바일 청첩장",
+      "en": "Wedding Invitation",
+      "descKo": "반지·나뭇잎 장식의 청첩장과 약도·회신 안내",
+      "descEn": "Rings-and-leaves invitation with map sketch and RSVP",
+      "size": "card-portrait",
+      "width": 750,
+      "height": 1050,
+      "slides": {
+        "ko": 2,
+        "en": 2
+      },
+      "files": {
+        "ko": "smp-wedding-invitation.ko.spch",
+        "en": "smp-wedding-invitation.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-wedding-invitation.ko.png",
+        "en": "thumbs/smp-wedding-invitation.en.png"
+      }
+    },
+    {
+      "id": "smp-thankyou-teacher",
+      "cat": "card",
+      "ko": "선생님께 감사 엽서",
+      "en": "Thank-You Postcard to a Teacher",
+      "descKo": "꽃다발 그림과 손편지가 있는 스승의 날 엽서",
+      "descEn": "Teacher’s Day postcard with a bouquet and handwritten note",
+      "size": "postcard",
+      "width": 1134,
+      "height": 756,
+      "slides": {
+        "ko": 1,
+        "en": 1
+      },
+      "files": {
+        "ko": "smp-thankyou-teacher.ko.spch",
+        "en": "smp-thankyou-teacher.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-thankyou-teacher.ko.png",
+        "en": "thumbs/smp-thankyou-teacher.en.png"
+      }
+    },
+    {
+      "id": "smp-christmas-card",
+      "cat": "card",
+      "ko": "크리스마스 카드",
+      "en": "Christmas Card",
+      "descKo": "트리·장식·눈송이 크리스마스 카드와 안쪽 메시지",
+      "descEn": "Tree, ornaments and snowflakes card with inside message",
+      "size": "card-landscape",
+      "width": 1050,
+      "height": 750,
+      "slides": {
+        "ko": 2,
+        "en": 2
+      },
+      "files": {
+        "ko": "smp-christmas-card.ko.spch",
+        "en": "smp-christmas-card.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-christmas-card.ko.png",
+        "en": "thumbs/smp-christmas-card.en.png"
+      }
+    },
+    {
+      "id": "smp-letter-partnership",
+      "cat": "letter",
+      "ko": "업무 제휴 제안서한",
+      "en": "Partnership Proposal Letter",
+      "descKo": "레터헤드가 있는 A4 공식 제휴 제안 서한",
+      "descEn": "A4 formal partnership proposal on letterhead",
+      "size": "a4-portrait",
+      "width": 794,
+      "height": 1123,
+      "slides": {
+        "ko": 1,
+        "en": 1
+      },
+      "files": {
+        "ko": "smp-letter-partnership.ko.spch",
+        "en": "smp-letter-partnership.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-letter-partnership.ko.png",
+        "en": "thumbs/smp-letter-partnership.en.png"
+      }
+    },
+    {
+      "id": "smp-cover-letter",
+      "cat": "letter",
+      "ko": "데이터 분석가 커버 레터",
+      "en": "Data Analyst Cover Letter",
+      "descKo": "지원자 이름 머리글의 레터 크기 커버 레터",
+      "descEn": "Letter-size cover letter with the applicant name as header",
+      "size": "letter-portrait",
+      "width": 816,
+      "height": 1056,
+      "slides": {
+        "ko": 1,
+        "en": 1
+      },
+      "files": {
+        "ko": "smp-cover-letter.ko.spch",
+        "en": "smp-cover-letter.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-cover-letter.ko.png",
+        "en": "thumbs/smp-cover-letter.en.png"
+      }
+    },
+    {
+      "id": "smp-notice-maintenance",
+      "cat": "letter",
+      "ko": "아파트 승강기 점검 안내",
+      "en": "Elevator Maintenance Notice",
+      "descKo": "일시·대상·문의 표가 있는 관리사무소 공지문",
+      "descEn": "Building notice with a details table, instructions and seal",
+      "size": "a4-portrait",
+      "width": 794,
+      "height": 1123,
+      "slides": {
+        "ko": 1,
+        "en": 1
+      },
+      "files": {
+        "ko": "smp-notice-maintenance.ko.spch",
+        "en": "smp-notice-maintenance.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-notice-maintenance.ko.png",
+        "en": "thumbs/smp-notice-maintenance.en.png"
+      }
+    },
+    {
+      "id": "smp-certificate-award",
+      "cat": "letter",
+      "ko": "과학 경진대회 상장",
+      "en": "Science Fair Certificate",
+      "descKo": "가로 A4 상장: 테두리, 인장 리본, 서명란",
+      "descEn": "Landscape A4 award: border, seal ribbon and signatures",
+      "size": "a4",
+      "width": 1123,
+      "height": 794,
+      "slides": {
+        "ko": 1,
+        "en": 1
+      },
+      "files": {
+        "ko": "smp-certificate-award.ko.spch",
+        "en": "smp-certificate-award.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-certificate-award.ko.png",
+        "en": "thumbs/smp-certificate-award.en.png"
+      }
+    },
+    {
+      "id": "smp-newsletter-school",
+      "cat": "letter",
+      "ko": "학교 소식지 12월호",
+      "en": "School Newsletter — December",
+      "descKo": "2쪽 학교 소식지: 주요 기사, 기사 상자, 일정 표, 알림",
+      "descEn": "Two-page school newsletter: lead story, boxes, events and notes",
+      "size": "a4-portrait",
+      "width": 794,
+      "height": 1123,
+      "slides": {
+        "ko": 2,
+        "en": 2
+      },
+      "files": {
+        "ko": "smp-newsletter-school.ko.spch",
+        "en": "smp-newsletter-school.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-newsletter-school.ko.png",
+        "en": "thumbs/smp-newsletter-school.en.png"
+      }
+    },
+    {
+      "id": "smp-year-end-party",
+      "cat": "event",
+      "ko": "송년회 초대",
+      "en": "Year-End Party Invitation",
+      "descKo": "회사 송년회 초대 슬라이드: 일시, 순서, 드레스 코드, 회신",
+      "descEn": "Company year-end party: when, programme, dress code and RSVP",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 5,
+        "en": 5
+      },
+      "files": {
+        "ko": "smp-year-end-party.ko.spch",
+        "en": "smp-year-end-party.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-year-end-party.ko.png",
+        "en": "thumbs/smp-year-end-party.en.png"
+      }
+    },
+    {
+      "id": "smp-design-workshop",
+      "cat": "event",
+      "ko": "디자인 씽킹 워크숍",
+      "en": "Design Thinking Workshop",
+      "descKo": "하루 워크숍 진행 자료: 목표, 일정표, 5단계 과정, 회고",
+      "descEn": "One-day workshop deck: goals, schedule, five-stage process and retro",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 6,
+        "en": 6
+      },
+      "files": {
+        "ko": "smp-design-workshop.ko.spch",
+        "en": "smp-design-workshop.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-design-workshop.ko.png",
+        "en": "thumbs/smp-design-workshop.en.png"
+      }
+    },
+    {
+      "id": "smp-award-night",
+      "cat": "event",
+      "ko": "올해의 직원 시상식",
+      "en": "Employee Awards Night",
+      "descKo": "부문별 수상자 발표 (큰 글씨, 확대 애니메이션)",
+      "descEn": "Winners by category with big type and zoom builds",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 7,
+        "en": 7
+      },
+      "files": {
+        "ko": "smp-award-night.ko.spch",
+        "en": "smp-award-night.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-award-night.ko.png",
+        "en": "thumbs/smp-award-night.en.png"
+      }
+    },
+    {
+      "id": "smp-ai-webinar",
+      "cat": "event",
+      "ko": "업무용 AI 웨비나",
+      "en": "AI at Work Webinar",
+      "descKo": "발표자 소개, 목차, 사례 차트, 실습 단계, 질의응답",
+      "descEn": "Speakers, agenda, adoption chart, hands-on steps and Q&A",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 7,
+        "en": 7
+      },
+      "files": {
+        "ko": "smp-ai-webinar.ko.spch",
+        "en": "smp-ai-webinar.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-ai-webinar.ko.png",
+        "en": "thumbs/smp-ai-webinar.en.png"
+      }
+    },
+    {
+      "id": "smp-school-festival",
+      "cat": "event",
+      "ko": "한빛 축제 안내",
+      "en": "Hanbit School Festival",
+      "descKo": "학교 축제 프로그램 카드, 부스 배치도, 시간표",
+      "descEn": "Festival programme cards, booth map and timetable",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 5,
+        "en": 5
+      },
+      "files": {
+        "ko": "smp-school-festival.ko.spch",
+        "en": "smp-school-festival.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-school-festival.ko.png",
+        "en": "thumbs/smp-school-festival.en.png"
+      }
+    },
+    {
+      "id": "smp-photo-story-seasons",
+      "cat": "creative",
+      "ko": "사계절 사진 이야기",
+      "en": "Four Seasons Photo Story",
+      "descKo": "그림으로 그린 사계절 풍경과 짧은 글 (디졸브 전환)",
+      "descEn": "Drawn four-season scenes with short texts (dissolve transitions)",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 6,
+        "en": 6
+      },
+      "files": {
+        "ko": "smp-photo-story-seasons.ko.spch",
+        "en": "smp-photo-story-seasons.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-photo-story-seasons.ko.png",
+        "en": "thumbs/smp-photo-story-seasons.en.png"
+      }
+    },
+    {
+      "id": "smp-storyboard-ad",
+      "cat": "creative",
+      "ko": "30초 광고 스토리보드",
+      "en": "30-Second Ad Storyboard",
+      "descKo": "텀블러 광고 9컷 스토리보드: 샷, 동작, 대사",
+      "descEn": "Nine-frame tumbler ad storyboard: shots, action and lines",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 4,
+        "en": 4
+      },
+      "files": {
+        "ko": "smp-storyboard-ad.ko.spch",
+        "en": "smp-storyboard-ad.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-storyboard-ad.ko.png",
+        "en": "thumbs/smp-storyboard-ad.en.png"
+      }
+    },
+    {
+      "id": "smp-moodboard-cafe",
+      "cat": "creative",
+      "ko": "동네 카페 브랜드 무드 보드",
+      "en": "Neighbourhood Café Mood Board",
+      "descKo": "카페 브랜딩 무드 보드: 장면, 색상 견본, 키워드, 글꼴 방향",
+      "descEn": "Café branding board: scenes, swatches, keywords and type direction",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 4,
+        "en": 4
+      },
+      "files": {
+        "ko": "smp-moodboard-cafe.ko.spch",
+        "en": "smp-moodboard-cafe.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-moodboard-cafe.ko.png",
+        "en": "thumbs/smp-moodboard-cafe.en.png"
+      }
+    },
+    {
+      "id": "smp-comic-cat",
+      "cat": "creative",
+      "ko": "네 컷 만화: 고양이와 월요일",
+      "en": "Comic: The Cat and Monday",
+      "descKo": "말풍선·생각 풍선과 배경 그림이 있는 네 컷 만화 2편",
+      "descEn": "Two four-panel comics with speech and thought balloons",
+      "size": "16:9",
+      "width": 1280,
+      "height": 720,
+      "slides": {
+        "ko": 4,
+        "en": 4
+      },
+      "files": {
+        "ko": "smp-comic-cat.ko.spch",
+        "en": "smp-comic-cat.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-comic-cat.ko.png",
+        "en": "thumbs/smp-comic-cat.en.png"
+      }
+    },
+    {
+      "id": "smp-infographic-coffee",
+      "cat": "creative",
+      "ko": "인포그래픽: 우리는 커피를 얼마나 마실까",
+      "en": "Infographic: How Much Coffee We Drink",
+      "descKo": "세로형 인포그래픽: 숫자 요약, 막대 차트, 건강한 커피 습관",
+      "descEn": "Tall infographic: stats, bar chart and healthy coffee habits",
+      "size": "9:16",
+      "width": 720,
+      "height": 1280,
+      "slides": {
+        "ko": 1,
+        "en": 1
+      },
+      "files": {
+        "ko": "smp-infographic-coffee.ko.spch",
+        "en": "smp-infographic-coffee.en.spch"
+      },
+      "thumbs": {
+        "ko": "thumbs/smp-infographic-coffee.ko.png",
+        "en": "thumbs/smp-infographic-coffee.en.png"
+      }
+    }
+  ]
+}

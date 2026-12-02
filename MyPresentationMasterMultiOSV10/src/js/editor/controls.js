@@ -95,51 +95,26 @@ const STANDARD = ['#000000', '#404040', '#7f7f7f', '#bfbfbf', '#ffffff', '#c0000
   '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0', '#f472b6', '#fb923c', '#a3e635', '#22d3ee', '#a78bfa'];
 
 /** Colour well: theme colours, standard colours, recent, custom, none. */
+let _label = null;   // package fillline: colorLabel, loaded with the picker
+import('./colorPicker.js').then((m) => { _label = m.colorLabel; }).catch(() => {});
 export function colorButton(value, onChange, { allowNone = true, allowTheme = true } = {}) {
   const theme = store.doc?.theme;
   const b = h('button', { type: 'button', class: 'color-btn' });
   const paint = (v) => {
-    const c = v ? resolveColor(v, theme) : null;
-    b.innerHTML = `<span class="sw"><i style="background:${c || 'transparent'}"></i></span><span class="cname">${escapeHtml(v ? (v.startsWith('theme:') ? v.slice(6) : c) : t('i.none'))}</span>`;
+    const c = v ? resolveColor(v, store.doc?.theme || theme) : null;
+    const name = v ? (_label ? _label(v) : (v.startsWith('theme:') ? v.slice(6) : c)) : t('i.none');   // package fillline: "Accent 1, Darker 25%"
+    b.innerHTML = `<span class="sw"><i style="background:${c || 'transparent'}"></i></span><span class="cname">${escapeHtml(name)}</span>`;
+    b.title = name;
   };
   paint(value);
   b.addEventListener('mousedown', (e) => e.preventDefault());
+  // package fillline: the full colour popup (theme tints, standard, recent, transparency, More Colors, eyedropper)
   b.addEventListener('click', () => {
-    const pop = h('div', { class: 'color-pop' });
-    const pick = (v) => { paint(v); onChange(v); p.close(); if (v && !v.startsWith('theme:')) remember(v); };
-    if (allowTheme && theme) {
-      pop.appendChild(h('div', { class: 'cp-head', text: t('i.themeColors') }));
-      const g = h('div', { class: 'cp-grid' });
-      for (const k of THEME_COLOR_KEYS) g.appendChild(h('div', { class: 'cp-cell', title: k, style: `background:${theme.colors[k]}`, onclick: () => pick(`theme:${k}`) }));
-      pop.appendChild(g);
-    }
-    pop.appendChild(h('div', { class: 'cp-head', text: t('i.color') }));
-    const g2 = h('div', { class: 'cp-grid' });
-    for (const c of STANDARD) g2.appendChild(h('div', { class: 'cp-cell', title: c, style: `background:${c}`, onclick: () => pick(c) }));
-    pop.appendChild(g2);
-    const rec = recent();
-    if (rec.length) {
-      pop.appendChild(h('div', { class: 'cp-head', text: '★' }));
-      const g3 = h('div', { class: 'cp-grid' });
-      for (const c of rec) g3.appendChild(h('div', { class: 'cp-cell', title: c, style: `background:${c}`, onclick: () => pick(c) }));
-      pop.appendChild(g3);
-    }
-    const custom = h('input', { type: 'color', style: 'width:60px;height:26px;padding:0;border:none;background:none' });
-    const cur = value ? resolveColor(value, theme) : '#000000';
-    custom.value = /^#[0-9a-f]{6}/i.test(cur) ? cur.slice(0, 7) : '#000000';
-    custom.addEventListener('change', () => pick(custom.value));
-    const alpha = h('input', { type: 'range', min: 0, max: 100, value: 100, style: 'flex:1', title: t('i.opacity') });
-    const applyAlpha = h('button', { type: 'button', class: 'ibtn', text: '%' , title: t('i.opacity'), onclick: () => { const a = Math.round(Number(alpha.value) * 2.55).toString(16).padStart(2, '0'); pick(`${custom.value}${a === 'ff' ? '' : a}`); } });
-    pop.appendChild(h('div', { style: 'display:flex;gap:6px;align-items:center;margin-top:8px' }, custom, alpha, applyAlpha));
-    // Eyedropper (text package): a colour from anywhere on screen, else from the slide
-    const dropper = ibtn('eyedropper', t('tx.eyedropper'), async () => {
-      p.close();
-      const { pickScreenColor } = await import('./colorTools.js');
-      const c = await pickScreenColor(b.ownerDocument.defaultView);
-      if (c) { paint(c); onChange(c); remember(c); }
-    }, { cls: 'cp-eyedropper' });
-    pop.appendChild(h('div', { style: 'margin-top:6px;display:flex;gap:4px;flex-wrap:wrap' }, dropper, allowNone ? ibtn('eyeOff', t('i.none'), () => pick(null)) : null));
-    const p = popover(b, pop);
+    import('./colorPicker.js').then(({ colorPopup }) => colorPopup(b, {
+      value, allowNone, allowTheme,
+      onPick: (v) => { value = v; paint(v); onChange(v); },
+      onLive: (v) => { paint(v); },
+    }));
   });
   b.set = paint;
   return b;

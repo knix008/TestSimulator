@@ -2,6 +2,7 @@
 // model3d elements, the document soundtrack and slide recordings (Architecture.md §1
 // "Extension: media"), WebVTT parsing, bookmarks, click-sequence media animations and the
 // timing a slide takes in a movie / GIF export.
+import { masterElementLists } from '../core/masters.js';   // package master
 
 export const VOLUME_LEVELS = { low: 0.25, medium: 0.5, high: 1, mute: 0 };
 export const START_MODES = ['sequence', 'auto', 'click'];
@@ -98,7 +99,7 @@ export function normalizeMediaDoc(d) {
     visit(s.elements);
     if (s.recording) s.recording = normalizeRecording(s.recording);
   }
-  visit(d.master?.elements);
+  for (const list of d.masters ? masterElementLists(d) : [d.master?.elements]) visit(list);   // package master
   return d;
 }
 
@@ -122,7 +123,7 @@ export function mediaPackageIds(doc) {
     if (s.recording?.media) ids.add(s.recording.media);
     if (s.recording?.video) ids.add(s.recording.video);
   }
-  visit(doc.master?.elements);
+  for (const list of doc.masters ? masterElementLists(doc) : [doc.master?.elements]) visit(list);   // package master
   for (const id of doc.soundtrack?.items || []) ids.add(id);
   return ids;
 }

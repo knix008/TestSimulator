@@ -6,6 +6,7 @@ import { bytesToBase64 } from '../core/util.js';
 import { alignTabStops } from '../render/textfx.js';
 
 const CSS = `.slide .tp{margin:0}.el-text-inner .tp::marker{color:var(--marker-color);font-size:var(--marker-size)}.slide .img-ph,.slide .video-badge,.slide .audio-badge{display:none}*{box-sizing:border-box}`;
+export { CSS as RASTER_CSS };   // package textmore: Paste Special › Picture (SVG)
 const dataUrlCache = new WeakMap();
 
 function dataUrlOf(m) {

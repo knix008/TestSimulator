@@ -65,9 +65,9 @@
 .cl-sec-ico { display: inline-flex; width: 16px; height: 16px; flex: none; }
 .cl-sec-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cl-sec-n { flex: none; font-weight: 500; opacity: .8; }
-.cl-grid { display: grid; gap: 4px; grid-auto-rows: var(--cl-tile, 34px); }
+.cl-grid { display: grid; gap: 4px; grid-auto-rows: var(--cl-tile, 24px); }
 .cl-tile {
-  position: relative; min-width: 0; padding: 3px; border: 1px solid transparent; border-radius: 6px; cursor: pointer;
+  position: relative; min-width: 0; padding: 2px; border: 1px solid transparent; border-radius: 5px; cursor: pointer;
   background: var(--bg-primary); display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
 .cl-tile:hover { border-color: var(--accent); background: var(--btn-hover); }

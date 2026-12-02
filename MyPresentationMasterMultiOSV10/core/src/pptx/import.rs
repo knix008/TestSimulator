@@ -12,6 +12,10 @@ use crate::zip::{self, Zip};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
+#[path = "tblimport.rs"]
+mod tblimport; // package tables: native tables and embedded worksheets
+mod masters; // package master: every slide master, its layouts, text styles, notes / handout masters
+
 #[derive(Clone, Debug)]
 struct Rel {
     ty: String,
@@ -44,6 +48,36 @@ fn resolve(base_part: &str, target: &str) -> String {
         }
     }
     parts.join("/")
+}
+
+/// package extras: (provider, video id) of an online-video player address.
+fn online_video_id(url: &str) -> (&'static str, String) {
+    let lower = url.to_ascii_lowercase();
+    let after = |key: &str| -> String {
+        lower.find(key).map(|i| url[i + key.len()..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect()).unwrap_or_default()
+    };
+    if lower.contains("youtube.com/") || lower.contains("youtube-nocookie.com/") || lower.contains("youtu.be/") {
+        for k in ["/embed/", "watch?v=", "youtu.be/", "/shorts/", "/v/"] {
+            let id = after(k);
+            if !id.is_empty() {
+                return ("youtube", id);
+            }
+        }
+    }
+    if lower.contains("vimeo.com/") {
+        let id = after("/video/");
+        let id = if id.is_empty() { after("vimeo.com/") } else { id };
+        if !id.is_empty() && id.chars().all(|c| c.is_ascii_digit()) {
+            return ("vimeo", id);
+        }
+    }
+    if lower.contains("dailymotion.com/") {
+        let id = after("/video/");
+        if !id.is_empty() {
+            return ("dailymotion", id);
+        }
+    }
+    ("other", String::new())
 }
 
 fn percent_decode(s: &str) -> String {
@@ -318,6 +352,10 @@ impl ThemeInfo {
                 _ => {}
             }
         }
+        // package fillline: a theme colour with lumMod / lumOff / alpha … keeps its reference and transforms
+        if let (Some(t), Some(m)) = (theme_ref, super::fillline::theme_mods_of(c)) {
+            return Some(format!("theme:{t};{m}"));
+        }
         if let (Some(t), false, true) = (theme_ref, modified, a >= 0.998) {
             return Some(format!("theme:{t}"));
         }
@@ -534,6 +572,9 @@ struct Importer {
     default_lvls: Lvls,
     media_ids: HashMap<String, String>,
     sld_id_map: HashMap<String, String>,
+    /// package master: reading a master / layout / notes or handout master (placeholders stay, with
+    /// their type / idx, empty footers too, sample text dropped)
+    tpl: bool,
 }
 
 fn fnv(data: &[u8]) -> u64 {
@@ -575,6 +616,7 @@ pub fn import(data: &[u8]) -> Result<Bundle, String> {
         default_lvls: empty_lvls(),
         media_ids: HashMap::new(),
         sld_id_map: HashMap::new(),
+        tpl: false,
     };
     im.run()
 }
@@ -646,7 +688,10 @@ impl Importer {
 
     // ----------------------------------------------------------------------------- fills & lines
 
+    /// package fillline: DrawingML fill → model fill (gradient kinds and focus, pattern, picture tile /
+    /// stretch offsets / transparency).
     fn fill_of(&mut self, n: &Node, ctx: &Ctx, ph: Option<&str>) -> Option<Value> {
+        use super::fillline as fl;
         for c in n.elements() {
             match c.name.as_str() {
                 "a:noFill" => return Some(json!({ "type": "none" })),
@@ -654,32 +699,34 @@ impl Importer {
                     let col = self.theme.color_in(c, ph).unwrap_or_else(|| "#000000".into());
                     return Some(json!({ "type": "solid", "color": col }));
                 }
-                "a:gradFill" => {
-                    let mut stops = Vec::new();
-                    if let Some(gs) = c.child("a:gsLst") {
-                        for g in gs.children_named("a:gs") {
-                            let col = self.theme.color_in(g, ph).unwrap_or_else(|| "#000000".into());
-                            stops.push(json!({ "pos": (g.attr_f("pos").unwrap_or(0.0) / 100000.0).clamp(0.0, 1.0), "color": col }));
-                        }
-                    }
-                    stops.sort_by(|a, b| fd(a, "pos", 0.0).partial_cmp(&fd(b, "pos", 0.0)).unwrap_or(std::cmp::Ordering::Equal));
-                    if let Some(p) = c.child("a:path") {
-                        let _ = p;
-                        return Some(json!({ "type": "gradient", "kind": "radial", "angle": 0, "stops": stops }));
-                    }
-                    let ang = c.child("a:lin").and_then(|l| l.attr_f("ang")).unwrap_or(0.0) / 60000.0;
-                    let css = ((ang + 90.0).rem_euclid(360.0) * 100.0).round() / 100.0;
-                    return Some(json!({ "type": "gradient", "kind": "linear", "angle": css, "stops": stops }));
-                }
+                "a:gradFill" => return Some(self.grad_of(c, ph)),
                 "a:blipFill" => {
-                    let rid = c.child("a:blip").and_then(|b| b.attr("r:embed"));
+                    let blip = c.child("a:blip");
+                    let rid = blip.and_then(|b| b.attr("r:embed"));
                     let Some(mid) = self.rel_media(ctx, rid) else { return Some(json!({ "type": "none" })) };
-                    let mode = if c.child("a:tile").is_some() { "tile" } else { "stretch" };
-                    return Some(json!({ "type": "image", "media": mid, "mode": mode }));
+                    let mut f = json!({ "type": "image", "media": mid.clone(), "mode": "stretch" });
+                    if let Some(t) = c.child("a:tile") {
+                        f["mode"] = json!("tile");
+                        f["tile"] = fl::tile_of(t);
+                        if let Some((w, h)) = self.media.iter().find(|m| m.id == mid).and_then(|m| fl::image_size(&m.data)) {
+                            f["imgW"] = json!(w);
+                            f["imgH"] = json!(h);
+                        }
+                    } else if let Some(st) = c.child("a:stretch").and_then(fl::stretch_of) {
+                        f["stretch"] = st;
+                    }
+                    if let Some(a) = blip.and_then(|b| b.child("a:alphaModFix")).and_then(|a| a.attr_f("amt")) {
+                        f["transparency"] = json!(((1.0 - a / 100000.0) * 1000.0).round() / 1000.0);
+                    }
+                    if c.attr("rotWithShape") == Some("0") {
+                        f["rotWithShape"] = json!(false);
+                    }
+                    return Some(f);
                 }
                 "a:pattFill" => {
-                    let col = c.child("a:fgClr").and_then(|f| self.theme.color_in(f, ph)).unwrap_or_else(|| "#000000".into());
-                    return Some(json!({ "type": "solid", "color": col }));
+                    let fg = c.child("a:fgClr").and_then(|f| self.theme.color_in(f, ph)).unwrap_or_else(|| "#000000".into());
+                    let bg = c.child("a:bgClr").and_then(|f| self.theme.color_in(f, ph)).unwrap_or_else(|| "#ffffff".into());
+                    return Some(json!({ "type": "pattern", "pattern": fl::pattern_name(c.attr("prst").unwrap_or("pct5")), "fg": fg, "bg": bg }));
                 }
                 _ => {}
             }
@@ -687,49 +734,99 @@ impl Importer {
         None
     }
 
+    /// `a:gradFill` → { type: 'gradient', kind, angle, focus?, stops, rotWithShape }.
+    fn grad_of(&self, c: &Node, ph: Option<&str>) -> Value {
+        let mut stops = Vec::new();
+        if let Some(gs) = c.child("a:gsLst") {
+            for g in gs.children_named("a:gs") {
+                let col = self.theme.color_in(g, ph).unwrap_or_else(|| "#000000".into());
+                stops.push(json!({ "pos": (g.attr_f("pos").unwrap_or(0.0) / 100000.0).clamp(0.0, 1.0), "color": col }));
+            }
+        }
+        stops.sort_by(|a, b| fd(a, "pos", 0.0).partial_cmp(&fd(b, "pos", 0.0)).unwrap_or(std::cmp::Ordering::Equal));
+        let (kind, angle, focus) = super::fillline::grad_kind_of(c);
+        let mut f = json!({ "type": "gradient", "kind": kind, "angle": angle, "stops": stops });
+        if let Some((x, y)) = focus {
+            f["focus"] = json!({ "x": x, "y": y });
+        }
+        if c.attr("rotWithShape") == Some("0") {
+            f["rotWithShape"] = json!(false);
+        }
+        f
+    }
+
+    /// package fillline: `a:ln` → model line (width, colour or gradient, dash, cap, join, compound,
+    /// alignment, arrow types and sizes, sketched style).
     fn line_of(&self, ln: Option<&Node>, style_color: Option<String>, style_w: Option<f64>) -> Value {
+        use super::fillline as fl;
         let mut color = style_color.clone();
         let mut width = if style_color.is_some() { style_w.unwrap_or(1.0) } else { 0.0 };
-        let mut dash = "solid";
-        let mut head = "none";
-        let mut tail = "none";
+        let mut out = json!({ "dash": "solid", "head": "none", "tail": "none" });
         if let Some(l) = ln {
             if let Some(w) = l.attr_f("w") {
                 width = w / EMU;
             }
             if l.child("a:noFill").is_some() {
                 width = 0.0;
-            } else if let Some(sf) = l.child("a:solidFill").or_else(|| l.child("a:gradFill").and_then(|g| g.find("a:gs"))) {
+            } else if let Some(sf) = l.child("a:solidFill") {
                 color = self.theme.color_in(sf, style_color.as_deref());
+                if l.attr_f("w").is_none() && width == 0.0 {
+                    width = 1.0;
+                }
+            } else if let Some(g) = l.child("a:gradFill") {
+                let gf = self.grad_of(g, style_color.as_deref());
+                color = arr(&gf, "stops").first().and_then(|s| s.get("color")).and_then(|c| c.as_str()).map(|c| c.to_string()).or(color);
+                out["fill"] = gf;
                 if l.attr_f("w").is_none() && width == 0.0 {
                     width = 1.0;
                 }
             }
             if let Some(d) = l.child("a:prstDash").and_then(|d| d.attr("val")) {
-                dash = match d {
-                    "dash" | "sysDash" => "dash",
-                    "dot" | "sysDot" => "dot",
-                    "dashDot" | "sysDashDot" | "sysDashDotDot" => "dashDot",
-                    "lgDash" | "lgDashDot" | "lgDashDotDot" => "longDash",
-                    _ => "solid",
-                };
+                out["dash"] = json!(fl::dash_from_ooxml(d));
             }
-            let end = |tag: &str| match l.child(tag).and_then(|e| e.attr("type")) {
-                Some("arrow") => "arrow",
-                Some("triangle") => "triangle",
-                Some("stealth") => "stealth",
-                Some("oval") => "oval",
-                Some("diamond") => "diamond",
-                _ => "none",
-            };
-            head = end("a:headEnd");
-            tail = end("a:tailEnd");
+            if let Some(c) = l.attr("cap") {
+                out["cap"] = json!(fl::cap_from_ooxml(c));
+            }
+            if let Some(c) = l.attr("cmpd") {
+                out["compound"] = json!(fl::compound_from_ooxml(c));
+            }
+            if l.attr("algn") == Some("in") {
+                out["align"] = json!("in");
+            }
+            if l.child("a:bevel").is_some() {
+                out["join"] = json!("bevel");
+            } else if l.child("a:miter").is_some() {
+                out["join"] = json!("miter");
+            }
+            for (tag, k, wk, lk) in [("a:headEnd", "head", "headW", "headLen"), ("a:tailEnd", "tail", "tailW", "tailLen")] {
+                if let Some(e) = l.child(tag) {
+                    let t = match e.attr("type") {
+                        Some("arrow") => "arrow",
+                        Some("triangle") => "triangle",
+                        Some("stealth") => "stealth",
+                        Some("oval") => "oval",
+                        Some("diamond") => "diamond",
+                        _ => "none",
+                    };
+                    out[k] = json!(t);
+                    if t != "none" {
+                        out[wk] = json!(fl::arrow_size(e.attr("w").unwrap_or("med")));
+                        out[lk] = json!(fl::arrow_size(e.attr("len").unwrap_or("med")));
+                    }
+                }
+            }
+            if let Some((kind, seed)) = fl::sketch_of(l) {
+                if kind != "none" {
+                    out["sketch"] = json!(kind);
+                    if let Some(sd) = seed {
+                        out["sketchSeed"] = json!(sd);
+                    }
+                }
+            }
         }
-        json!({
-            "color": color.unwrap_or_else(|| "theme:text".into()),
-            "width": (width * 100.0).round() / 100.0,
-            "dash": dash, "head": head, "tail": tail
-        })
+        out["color"] = json!(color.unwrap_or_else(|| "theme:text".into()));
+        out["width"] = json!((width * 100.0).round() / 100.0);
+        out
     }
 
     /// (fill color, line color, line width px, font color) from `<p:style>`.
@@ -778,7 +875,30 @@ impl Importer {
     }
 
     fn link_of(&self, h: &Node, ctx: &Ctx) -> Option<Value> {
+        let mut l = self.link_of_inner(h, ctx)?;
+        // package extras: ScreenTip
+        if let Some(tip) = h.attr("tooltip").filter(|t| !t.is_empty()) {
+            l["tip"] = json!(tip);
+        }
+        Some(l)
+    }
+
+    fn link_of_inner(&self, h: &Node, ctx: &Ctx) -> Option<Value> {
         let action = h.attr("action").unwrap_or("");
+        // package extras: custom show (index into p:custShowLst, resolved to an id after it is read)
+        if let Some(q) = action.strip_prefix("ppaction://customshow?") {
+            let mut id = 0usize;
+            let mut ret = false;
+            for part in q.split('&') {
+                let (k, v) = part.split_once('=').unwrap_or((part, ""));
+                match k {
+                    "id" => id = v.parse().unwrap_or(0),
+                    "return" => ret = v == "true" || v == "1",
+                    _ => {}
+                }
+            }
+            return Some(json!({ "kind": "customShow", "showIndex": id, "returnAfter": ret }));
+        }
         if let Some(j) = action.strip_prefix("ppaction://hlinkshowjump?jump=") {
             let kind = match j {
                 "nextslide" => "next",
@@ -797,6 +917,17 @@ impl Importer {
         }
         if action.starts_with("ppaction://") && !action.is_empty() && rel.ty != "hyperlink" {
             return None;
+        }
+        // package extras: links to local files (file:// or a relative / absolute path)
+        let tg = rel.target.as_str();
+        let has_scheme = tg.find(':').map(|i| i > 1 && tg[..i].chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))).unwrap_or(false);
+        if let Some(p) = tg.strip_prefix("file:///").or_else(|| tg.strip_prefix("file://")) {
+            let p = percent_decode(p);
+            let p = if p.len() > 2 && p.as_bytes()[1] == b':' { p.replace('/', "\\") } else if p.starts_with('/') { p } else { format!("/{p}") };
+            return Some(json!({ "kind": "file", "path": p }));
+        }
+        if !has_scheme && !tg.starts_with('#') {
+            return Some(json!({ "kind": "file", "path": percent_decode(tg) }));
         }
         Some(json!({ "kind": "url", "url": rel.target }))
     }
@@ -938,7 +1069,7 @@ impl Importer {
             }
             if let Some(l) = rp.child("a:hlinkClick").and_then(|h| self.link_of(h, ctx)) {
                 // run links are URL strings when they are web links (see Architecture.md §3)
-                if s(&l, "kind") == Some("url") {
+                if s(&l, "kind") == Some("url") && l.get("tip").is_none() {
                     run["link"] = json!(s(&l, "url").unwrap_or(""));
                 } else {
                     run["link"] = l;
@@ -974,7 +1105,29 @@ impl Importer {
                 match c.name.as_str() {
                     "a:r" | "a:fld" => {
                         let t = c.child("a:t").map(|t| t.text()).unwrap_or_default();
-                        runs.push(self.run_of(c.child("a:rPr"), t, &l, ctx));
+                        let mut run = self.run_of(c.child("a:rPr"), t, &l, ctx);
+                        // package textmore: date / slide-number fields stay fields
+                        if c.name == "a:fld" {
+                            if let Some(f) = field_of(c.attr("type").unwrap_or(""), c.child("a:rPr").and_then(|r| r.attr("lang"))) {
+                                run["field"] = f;
+                            }
+                        }
+                        runs.push(run);
+                    }
+                    "mc:AlternateContent" => {
+                        // package textmore: an inline equation (a14:m) inside the paragraph
+                        let fb = c.child("mc:Fallback").and_then(|f| f.child("a:r"));
+                        let fb_text = fb.and_then(|r| r.child("a:t")).map(|t| t.text()).unwrap_or_default();
+                        if let Some(m) = c.child("mc:Choice").and_then(|ch| ch.find("a14:m")) {
+                            let math = m.find("m:oMath").unwrap_or(m);
+                            let latex = ext::omml_to_latex(math).trim().to_string();
+                            let mut run = self.run_of(fb.and_then(|r| r.child("a:rPr")), if fb_text.is_empty() { latex.clone() } else { fb_text }, &l, ctx);
+                            run["math"] = json!({ "latex": latex });
+                            runs.push(run);
+                        } else if let Some(r) = fb {
+                            let t = r.child("a:t").map(|t| t.text()).unwrap_or_default();
+                            runs.push(self.run_of(r.child("a:rPr"), t, &l, ctx));
+                        }
                     }
                     "a:br" => {
                         if let Some(last) = runs.last_mut() {
@@ -996,7 +1149,7 @@ impl Importer {
                         o.as_object_mut().map(|m| m.remove("text"));
                         o
                     };
-                    strip(prev) == strip(&r)
+                    strip(prev) == strip(&r) && r.get("field").is_none() && r.get("math").is_none() && prev.get("field").is_none() && prev.get("math").is_none()
                 });
                 if same == Some(true) {
                     let last = joined.last_mut().unwrap();
@@ -1165,6 +1318,27 @@ impl Importer {
                     }
                     continue;
                 }
+                // package draw: ink (p14:contentPart → InkML part) in the Choice branch; the stash of
+                // files written by this app sits in the Fallback picture
+                if let Some(cp) = c.child("mc:Choice").and_then(|ch| ch.elements().find(|e| e.name.rsplit(':').next() == Some("contentPart"))) {
+                    if let Some(mut el) = self.ink(cp, ctx, xf) {
+                        if let Some(st) = ext::read_own_stash(c.child("mc:Fallback").and_then(|f| f.child("p:pic")).and_then(|p| p.path("p:nvPicPr/p:nvPr"))) {
+                            ext::apply_stash(&mut el, st);
+                        }
+                        out.push(el);
+                        continue;
+                    }
+                }
+                // package charts: an Office 2016 chart (cx:chart → chartex part) in the Choice branch
+                if let Some(gf) = c.child("mc:Choice").and_then(|ch| ch.child("p:graphicFrame")).filter(|g| g.find("cx:chart").is_some()) {
+                    if let Some(mut el) = self.frame(gf, ctx, xf) {
+                        if let Some(st) = ext::read_own_stash(gf.path("p:nvGraphicFramePr/p:nvPr")) {
+                            ext::apply_stash(&mut el, st);
+                        }
+                        out.push(el);
+                        continue;
+                    }
+                }
                 // an equation (a14:m) in the Choice branch
                 if let Some(sp) = c.child("mc:Choice").and_then(|ch| ch.child("p:sp")).filter(|sp| sp.find("a14:m").is_some()) {
                     if let Some(el) = self.equation(sp, ctx, xf) {
@@ -1190,6 +1364,7 @@ impl Importer {
                 "p:pic" => self.pic(node, ctx, xf, inh, skip_ph),
                 "p:graphicFrame" => self.frame(node, ctx, xf),
                 "p:grpSp" => self.group(node, ctx, xf, inh, spmap, skip_ph),
+                "p:contentPart" | "p14:contentPart" => self.ink(node, ctx, xf), // package draw
                 _ => None,
             };
             if let Some(mut el) = r {
@@ -1205,6 +1380,10 @@ impl Importer {
                 if let Some(st) = ext::read_own_stash(nv) {
                     self.remap_stash_media(&mut el, st);
                 }
+                if self.tpl {
+                    masters::tpl_fix(&mut el, node); // package master
+                }
+                masters::field_fix(&mut el, node); // package master: slide number / date fields of footers
                 let spid = node.find("p:cNvPr").and_then(|n| n.attr("id"));
                 if let (Some(spid), Some(id)) = (spid, s(&el, "id")) {
                     spmap.insert(spid.to_string(), id.to_string());
@@ -1256,6 +1435,32 @@ impl Importer {
         Some(el)
     }
 
+    /// package draw: a content part with an InkML part → `ink` element (strokes fitted into its xfrm).
+    fn ink(&mut self, cp: &Node, ctx: &Ctx, xf: &Xf) -> Option<Value> {
+        let rid = cp.attr("r:id")?;
+        let rel = ctx.rels.get(rid)?.clone();
+        if rel.external {
+            return None;
+        }
+        let root = self.xml(&rel.target)?;
+        let nv = cp.elements().find(|e| e.name.rsplit(':').next() == Some("nvContentPartPr"));
+        let cnv = nv.and_then(|n| n.elements().find(|e| e.name.rsplit(':').next() == Some("cNvPr")));
+        let (xfr, rot, fh, fv) = Self::xfrm_of(cp.elements().find(|e| e.name.rsplit(':').next() == Some("xfrm")));
+        let mut el = self.base("ink", cnv, xf, xfr, rot, fh, fv, ctx);
+        let (w, h) = if xfr.is_some() { (Some(fd(&el, "w", 0.0)), Some(fd(&el, "h", 0.0))) } else { (None, None) };
+        let f = super::ink::ink_fields(&root, w, h)?;
+        for k in ["w", "h", "view", "strokes"] {
+            el[k] = f[k].clone();
+        }
+        // the frame holds the points; the drawn lines reach half their width beyond it
+        el["x"] = json!(((fd(&el, "x", 0.0) + fd(&f, "dx", 0.0)) * 100.0).round() / 100.0);
+        el["y"] = json!(((fd(&el, "y", 0.0) + fd(&f, "dy", 0.0)) * 100.0).round() / 100.0);
+        if el["name"].as_str().map(|n| n.is_empty()).unwrap_or(true) {
+            el["name"] = json!("Ink");
+        }
+        Some(el)
+    }
+
     /// `a14:m` equation shape → `equation` element (LaTeX from the OMML; `omml` kept).
     fn equation(&mut self, sp: &Node, ctx: &Ctx, xf: &Xf) -> Option<Value> {
         let nv = sp.child("p:nvSpPr");
@@ -1297,7 +1502,7 @@ impl Importer {
             if matches!(t.as_str(), "dt" | "ftr" | "sldNum" | "hdr") {
                 // footer placeholders only when they carry text
                 let has = sp.child("p:txBody").map(|t| !t.text().trim().is_empty()).unwrap_or(false);
-                if !has {
+                if !has && !self.tpl {
                     return None;
                 }
             }
@@ -1331,7 +1536,7 @@ impl Importer {
             el["locked"] = json!(locked);
             return Some(el);
         }
-        if descr == "myspeech:picture-placeholder" {
+        if descr == "myspeech:picture-placeholder" || ph_ty.as_deref() == Some("pic") {   // package master: PowerPoint's empty picture placeholders too
             let mut el = self.base("image", cnv, xf, xfr, rot, fh, fv, ctx);
             el["media"] = Value::Null;
             el["crop"] = json!({ "l": 0, "t": 0, "r": 0, "b": 0 });
@@ -1340,6 +1545,13 @@ impl Importer {
             el["line"] = json!({ "color": "#000000", "width": 0, "dash": "solid", "head": "none", "tail": "none" });
             el["mask"] = Value::Null;
             el["placeholder"] = json!("picture");
+            if let Some(t) = &ph_ty {
+                // package master: an empty picture placeholder of a slide / layout
+                el["phType"] = json!(t);
+                if let Some(i) = ph_idx.as_deref().and_then(|i| i.parse::<i64>().ok()) {
+                    el["phIdx"] = json!(i);
+                }
+            }
             return Some(el);
         }
         let is_line = cust.is_none() && matches!(prst, "line" | "straightConnector1") || prst.starts_with("bentConnector") || prst.starts_with("curvedConnector");
@@ -1350,7 +1562,7 @@ impl Importer {
             el["locked"] = json!(locked);
             return Some(el);
         }
-        let fill = sp_pr.and_then(|s| self.fill_of(s, ctx, None));
+        let fill = if sp.attr("useBgFill") == Some("1") { Some(json!({ "type": "slideBg" })) } else { sp_pr.and_then(|s| self.fill_of(s, ctx, None)) };   // package fillline: slide background fill
         let fill = fill.unwrap_or_else(|| match &style_fill {
             Some(Some(c)) => json!({ "type": "solid", "color": c }),
             _ => json!({ "type": "none" }),
@@ -1382,6 +1594,13 @@ impl Importer {
             };
             if let Some(r) = role {
                 el["placeholder"] = json!(r);
+            } else {
+                // package master: content / chart / table / SmartArt / media / online-image placeholders
+                el["placeholder"] = json!(format!("ph{}", ph_idx.as_deref().unwrap_or("")));
+            }
+            el["phType"] = json!(t);
+            if let Some(i) = ph_idx.as_deref().and_then(|i| i.parse::<i64>().ok()) {
+                el["phIdx"] = json!(i);
             }
         }
         match ty {
@@ -1393,6 +1612,17 @@ impl Importer {
             }
             "shape" => {
                 el["shape"] = json!(prst);
+                // package fillline: formula-engine presets read every adjustment (normalised over its range)
+                if let Some(names) = super::presets::preset_adj(prst) {
+                    let av = geom_prst.and_then(|g| g.child("a:avLst"));
+                    let raw = |n: &str| av.and_then(|a| a.children_named("a:gd").find(|g| g.attr("name") == Some(n))).and_then(|g| g.attr("fmla")?.strip_prefix("val ")?.trim().parse::<f64>().ok());
+                    if names.iter().any(|(n, _, _)| raw(n).is_some()) {
+                        let defaults: Vec<Option<f64>> = names.iter().map(|(n, _, _)| raw(n)).collect();
+                        el["adj"] = json!(names.iter().zip(defaults.iter()).map(|((_, lo, hi), v)| match v { Some(v) => json!((((v - lo) / (hi - lo)).clamp(0.0, 1.0) * 1e6).round() / 1e6), None => Value::Null }).collect::<Vec<_>>());
+                    } else {
+                        el["adj"] = Value::Null;
+                    }
+                } else {
                 // adj is mapped only for the corner family (see export::corner_adj_name)
                 let adj = super::export::corner_adj_name(prst).and_then(|name| {
                     geom_prst?.child("a:avLst")?.children_named("a:gd").find(|g| g.attr("name") == Some(name))?
@@ -1402,6 +1632,7 @@ impl Importer {
                     Some(v) => json!([(v / 10.0).round() / 10000.0]),
                     None => Value::Null,
                 };
+                }
             }
             _ => {}
         }
@@ -1484,6 +1715,33 @@ impl Importer {
         // video / audio
         let vfile = nv_pr.and_then(|n| n.child("a:videoFile").or_else(|| n.child("a:audioFile")).or_else(|| n.child("a:quickTimeFile")));
         if let Some(vf) = vfile {
+            // package extras: an online video (the video relationship is an external http(s) address)
+            if let Some(rel) = vf.attr("r:link").and_then(|r| ctx.rels.get(r)).filter(|r| r.external && (r.target.starts_with("http://") || r.target.starts_with("https://") || r.target.starts_with("//"))) {
+                let mut el = self.base("onlineVideo", cnv, xf, xfr, rot, fh, fv, ctx);
+                let embed = if rel.target.starts_with("//") { format!("https:{}", rel.target) } else { rel.target.clone() };
+                let (provider, vid) = online_video_id(&embed);
+                el["embed"] = json!(embed.clone());
+                el["url"] = json!(match provider {
+                    "youtube" => format!("https://www.youtube.com/watch?v={vid}"),
+                    "vimeo" => format!("https://vimeo.com/{vid}"),
+                    _ => embed.clone(),
+                });
+                el["provider"] = json!(provider);
+                el["videoId"] = json!(vid);
+                el["title"] = json!(cnv.and_then(|c| c.attr("title")).unwrap_or(""));
+                el["poster"] = self.rel_media(ctx, blip.and_then(|b| b.attr("r:embed"))).map(Value::String).unwrap_or(Value::Null);
+                el["start"] = json!(0);
+                el["end"] = Value::Null;
+                if let Some(t) = nv_pr.and_then(|n| n.find("p14:media")).and_then(|m| m.child("p14:trim")) {
+                    el["start"] = json!(t.attr_f("st").unwrap_or(0.0) / 1000.0);
+                    if let Some(e) = t.attr_f("end") {
+                        el["end"] = json!(e / 1000.0);
+                    }
+                }
+                el["startMode"] = json!("click");
+                el.as_object_mut().map(|o| o.remove("link"));
+                return Some(el);
+            }
             let mut media_rid = None;
             if let Some(m) = nv_pr.and_then(|n| n.find("p14:media")) {
                 media_rid = m.attr("r:embed").map(|s| s.to_string());
@@ -1580,6 +1838,10 @@ impl Importer {
         el["locked"] = json!(nv.and_then(|n| n.path("p:cNvPicPr/a:picLocks")).and_then(|l| l.attr_bool("noMove")).unwrap_or(false));
         if ph.map(|p| p.attr("type") == Some("pic")).unwrap_or(false) {
             el["placeholder"] = json!("picture");
+            el["phType"] = json!("pic"); // package master
+            if let Some(i) = ph.and_then(|p| p.attr("idx")).and_then(|i| i.parse::<i64>().ok()) {
+                el["phIdx"] = json!(i);
+            }
         }
         if let Some(spp) = sp_pr {
             self.effects_of(spp, &mut el);
@@ -1592,63 +1854,7 @@ impl Importer {
         let (xfr, rot, fh, fv) = Self::xfrm_of(n.child("p:xfrm"));
         let gd = n.path("a:graphic/a:graphicData")?;
         if let Some(tbl) = gd.child("a:tbl") {
-            let mut el = self.base("table", cnv, xf, xfr, rot, fh, fv, ctx);
-            let cols: Vec<f64> = tbl.child("a:tblGrid").map(|g| g.children_named("a:gridCol").map(|c| px(c.attr_f("w").unwrap_or(0.0) * xf.ax)).collect()).unwrap_or_default();
-            let ncol = cols.len();
-            let mut border: Option<(String, f64)> = None;
-            let mut rows = Vec::new();
-            let mut base = self.default_lvls.clone();
-            for l in base.iter_mut() {
-                if l.size.is_none() {
-                    l.size = Some(18.0);
-                }
-            }
-            for tr in tbl.children_named("a:tr") {
-                let mut cells = Vec::new();
-                for tc in tr.children_named("a:tc") {
-                    let tc_pr = tc.child("a:tcPr");
-                    let anchor = tc_pr.and_then(|p| p.attr("anchor"));
-                    let mut tb = match tc.child("a:txBody") {
-                        Some(t) => self.text_body(t, ctx, &base, anchor, "top"),
-                        None => json!({ "paragraphs": [{ "align": "left", "level": 0, "bullet": null, "lineHeight": 1.2, "spaceBefore": 0, "spaceAfter": 0, "runs": [{ "text": "", "size": 18 }] }], "vAlign": "top", "autofit": "none", "wrap": true, "columns": 1 }),
-                    };
-                    let m = |k: &str, d: f64| px(tc_pr.and_then(|p| p.attr_f(k)).unwrap_or(d));
-                    tb["inset"] = json!({ "l": m("marL", 91440.0), "t": m("marT", 45720.0), "r": m("marR", 91440.0), "b": m("marB", 45720.0) });
-                    tb["vAlign"] = json!(match anchor {
-                        Some("ctr") => "middle",
-                        Some("b") => "bottom",
-                        _ => "top",
-                    });
-                    let fill = tc_pr.and_then(|p| self.fill_of(p, ctx, None)).unwrap_or(Value::Null);
-                    if border.is_none() {
-                        if let Some(l) = tc_pr.and_then(|p| p.child("a:lnL").or_else(|| p.child("a:lnT"))) {
-                            if l.child("a:noFill").is_some() {
-                                border = Some(("#000000".into(), 0.0));
-                            } else if let Some(c) = l.child("a:solidFill").and_then(|f| self.theme.color_in(f, None)) {
-                                border = Some((c, px(l.attr_f("w").unwrap_or(12700.0))));
-                            }
-                        }
-                    }
-                    let merged = tc.attr_bool("hMerge").unwrap_or(false) || tc.attr_bool("vMerge").unwrap_or(false);
-                    cells.push(json!({
-                        "text": tb, "fill": fill,
-                        "rowSpan": tc.attr_f("rowSpan").unwrap_or(1.0).max(1.0),
-                        "colSpan": tc.attr_f("gridSpan").unwrap_or(1.0).max(1.0),
-                        "merged": merged
-                    }));
-                }
-                while cells.len() < ncol {
-                    cells.push(json!({ "text": { "paragraphs": [{ "align": "left", "level": 0, "bullet": null, "lineHeight": 1.2, "spaceBefore": 0, "spaceAfter": 0, "runs": [{ "text": "", "size": 18 }] }], "vAlign": "top", "inset": { "l": 9.6, "t": 4.8, "r": 9.6, "b": 4.8 }, "autofit": "none", "wrap": true, "columns": 1 }, "fill": null, "rowSpan": 1, "colSpan": 1, "merged": false }));
-                }
-                rows.push(json!({ "h": px(tr.attr_f("h").unwrap_or(370840.0) * xf.ay), "cells": cells }));
-            }
-            let tp = tbl.child("a:tblPr");
-            let flag = |k: &str| tp.and_then(|p| p.attr_bool(k)).unwrap_or(false);
-            let (bc, bw) = border.unwrap_or(("#bfc5cc".into(), 1.0));
-            el["cols"] = json!(cols);
-            el["rows"] = json!(rows);
-            el["style"] = json!({ "header": flag("firstRow"), "banded": flag("bandRow"), "firstCol": flag("firstCol"), "borderColor": bc, "borderWidth": bw, "accent": "theme:accent1" });
-            return Some(el);
+            return self.table_from(tbl, cnv, ctx, xf, xfr, rot, fh, fv); // package tables (tblimport.rs)
         }
         if gd.attr("uri") == Some("http://schemas.openxmlformats.org/drawingml/2006/diagram") || gd.child("dgm:relIds").is_some() {
             return self.smartart(gd, cnv, ctx, xf, xfr, rot, fh, fv);
@@ -1669,7 +1875,23 @@ impl Importer {
             el["chart"] = chart;
             return Some(el);
         }
+        // package charts: chartex part (histogram, Pareto, box & whisker, waterfall, funnel, treemap, sunburst, map)
+        if let Some(ch) = gd.child("cx:chart") {
+            let rel = ch.attr("r:id").and_then(|r| ctx.rels.get(r))?.clone();
+            let root = self.xml(&rel.target)?;
+            let theme = self.theme.clone();
+            let crels = self.rels(&rel.target);
+            let grid = crels.values().find(|r| r.ty == "package" && !r.external).and_then(|r| self.zip.get(&r.target)).and_then(|b| crate::xlsx::read(b).ok());
+            let chart = super::chartex::chartex_from_xml(&root, &|c: &Node| theme.color_in(c, None), grid.as_deref())?;
+            let mut el = self.base("chart", cnv, xf, xfr, rot, fh, fv, ctx);
+            el["chart"] = chart;
+            return Some(el);
+        }
         // package dnd: embedded OLE objects (Package files, Office documents …) → attachment elements
+        // package tables: an embedded Excel worksheet → worksheet element
+        if let Some(el) = gd.find("p:oleObj").and_then(|ole| self.worksheet_from(ole, cnv, ctx, xf, xfr, rot, fh, fv)) {
+            return Some(el);
+        }
         if let Some(ole) = gd.find("p:oleObj") {
             return self.ole_attachment(gd, ole, cnv, ctx, xf, xfr, rot, fh, fv);
         }
@@ -1722,6 +1944,11 @@ impl Importer {
         el["fileMime"] = json!(mime);
         el["display"] = json!(if ole.attr_bool("showAsIcon").unwrap_or(false) { "icon" } else { "preview" });
         el["linkPath"] = Value::Null;
+        // package limits: PowerPoint's embedded presentations / slides (the part is the package itself)
+        if ole.attr("progId").map(|p| p.starts_with("PowerPoint.Show") || p.starts_with("PowerPoint.Slide")).unwrap_or(false) && el["fileName"].as_str().map(|n| n.ends_with(".pptx") || n.ends_with(".sldx")).unwrap_or(false) {
+            el["embedKind"] = json!("presentation");
+            el["display"] = json!("preview");
+        }
         Some(el)
     }
 
@@ -1742,20 +1969,46 @@ impl Importer {
         if drawing_path.is_none() {
             drawing_path = dm_path.as_ref().map(|p| p.replace("/data", "/drawing")).filter(|p| self.zip.get(p).is_some());
         }
-        let items: Vec<String> = dm
+        // items and their tree depth (package extras: smartArt.levels) from the data model
+        // package limits: assistants (`type="asst"`) are nodes too; their item indexes → smartArt.assist
+        let (items, levels, assist): (Vec<String>, Vec<usize>, Vec<usize>) = dm
             .as_ref()
             .map(|d| {
                 let mut pts = Vec::new();
                 d.find_all("dgm:pt", &mut pts);
-                pts.iter()
-                    .filter(|p| matches!(p.attr("type"), None | Some("node")))
-                    .map(|p| p.child("dgm:t").map(|t| {
+                let mut cx = Vec::new();
+                d.find_all("dgm:cxn", &mut cx);
+                let parent: HashMap<String, String> = cx
+                    .iter()
+                    .filter(|c| matches!(c.attr("type"), None | Some("parOf")))
+                    .filter_map(|c| Some((c.attr("destId")?.to_string(), c.attr("srcId")?.to_string())))
+                    .collect();
+                let nodes: std::collections::HashSet<String> = pts.iter().filter(|p| matches!(p.attr("type"), None | Some("node") | Some("asst"))).filter_map(|p| p.attr("modelId").map(|s| s.to_string())).collect();
+                let depth = |id: &str| {
+                    let mut n = 0usize;
+                    let mut cur = id.to_string();
+                    while let Some(p) = parent.get(&cur) {
+                        if !nodes.contains(p) || n > 16 {
+                            break;
+                        }
+                        n += 1;
+                        cur = p.clone();
+                    }
+                    n
+                };
+                let list: Vec<(String, usize, bool)> = pts
+                    .iter()
+                    .filter(|p| matches!(p.attr("type"), None | Some("node") | Some("asst")))
+                    .map(|p| (p.child("dgm:t").map(|t| {
                         let mut ps = Vec::new();
                         t.find_all("a:p", &mut ps);
                         ps.iter().map(|q| q.text()).collect::<Vec<_>>().join("\n")
-                    }).unwrap_or_default())
-                    .filter(|t| !t.trim().is_empty())
-                    .collect()
+                    }).unwrap_or_default(), depth(p.attr("modelId").unwrap_or("")), p.attr("type") == Some("asst")))
+                    .filter(|(t, _, _)| !t.trim().is_empty())
+                    .collect();
+                let assist = list.iter().enumerate().filter(|(_, x)| x.2).map(|(i, _)| i).collect();
+                let (items, levels) = list.into_iter().map(|(t, l, _)| (t, l)).unzip();
+                (items, levels, assist)
             })
             .unwrap_or_default();
         let layout = ids
@@ -1809,7 +2062,10 @@ impl Importer {
             el["name"] = json!(format!("SmartArt {kind}"));
         }
         el["children"] = json!(children);
-        el["smartArt"] = json!({ "kind": kind, "items": items, "layout": layout });
+        el["smartArt"] = json!({ "kind": kind, "items": items, "levels": levels, "layout": layout });
+        if !assist.is_empty() {
+            el["smartArt"]["assist"] = json!(assist);
+        }
         Some(el)
     }
 
@@ -1943,6 +2199,17 @@ impl Importer {
             Some("d") | Some("rd") | Some("ld") => "down",
             _ => "left",
         };
+        // package limits: PowerPoint's transition elements → the app transition + option
+        for br in [choice, Some(t)].into_iter().flatten() {
+            if let Some(e) = br.elements().find(|e| e.name != "p:sndAc" && e.name != "p:extLst") {
+                let get = |k: &str| e.attr(k).map(|v| v.to_string());
+                if let Some((eff, o)) = super::transmap::from_native(&e.name, &get) {
+                    tr["effect"] = json!(eff);
+                    tr["direction"] = json!(o);
+                    return tr;
+                }
+            }
+        }
         // richer p14 / p159 effect from the Choice branch first
         if let Some(c) = choice {
             if let Some(e) = c.elements().next() {
@@ -2094,6 +2361,50 @@ impl Importer {
             }
         }
         out
+    }
+
+    /// package textmore: the notes as a TextBody (runs, bullets, links) — `slide.notesBody`.
+    fn notes_body_of(&self, ctx: &Ctx) -> Option<Value> {
+        let rel = ctx.rels.values().find(|r| r.ty == "notesSlide")?;
+        let root = self.xml(&rel.target)?;
+        let nctx = self.ctx(&rel.target);
+        let mut sps = Vec::new();
+        root.find_all("p:sp", &mut sps);
+        let sp = sps.into_iter().find(|sp| sp.find("p:ph").map(|p| p.attr("type") == Some("body")).unwrap_or(false))?;
+        let tx = sp.child("p:txBody")?;
+        let base: Lvls = (0..9).map(|_| Lvl { size: Some(12.0), ..Lvl::default() }).collect();
+        let mut tb = self.text_body(tx, &nctx, &base, None, "top");
+        // the notes' own default (12 pt, no bullets) is left implicit
+        if let Some(ps) = tb.get_mut("paragraphs").and_then(|v| v.as_array_mut()) {
+            for p in ps.iter_mut() {
+                if let Some(rs) = p.get_mut("runs").and_then(|v| v.as_array_mut()) {
+                    for r in rs.iter_mut() {
+                        if let Some(o) = r.as_object_mut() {
+                            if o.get("size").and_then(|v| v.as_f64()) == Some(12.0) {
+                                o.remove("size");
+                            }
+                            for k in ["b", "i", "u", "s"] {
+                                if o.get(k) == Some(&json!(false)) {
+                                    o.remove(k);
+                                }
+                            }
+                            if o.get("baseline") == Some(&json!(0)) {
+                                o.remove("baseline");
+                            }
+                        }
+                    }
+                }
+            }
+            // trailing empty paragraphs (the plain-text notes trim them too)
+            while ps.len() > 1 && ps.last().map(|p| arr(p, "runs").iter().all(|r| sd(r, "text", "").is_empty())).unwrap_or(false) {
+                ps.pop();
+            }
+        }
+        if let Some(o) = tb.as_object_mut() {
+            o.insert("inset".into(), json!({ "l": 0, "t": 0, "r": 0, "b": 0 }));
+            o.insert("autofit".into(), json!("none"));
+        }
+        Some(tb)
     }
 
     fn notes_of(&self, ctx: &Ctx) -> String {
@@ -2298,6 +2609,13 @@ impl Importer {
         }
         Self::fix_connectors(&mut Value::Array(master_els.clone()), &master_spmap);
 
+        // package master: all masters with their layouts; notes and handout masters
+        let mst = self.read_masters(&pres, &pres_ctx);
+        let notes_master = self.read_page_master(&pres, &pres_ctx, "notes");
+        let handout_master = self.read_page_master(&pres, &pres_ctx, "handout");
+        let first_theme = self.theme.clone();
+        let first_defaults = self.default_lvls.clone();
+
         // comment authors (legacy commentAuthors.xml and modern authors.xml)
         let mut authors: HashMap<String, String> = HashMap::new();
         for r in pres_ctx.rels.values().filter(|r| r.ty == "commentAuthors" || r.ty == "authors") {
@@ -2322,11 +2640,21 @@ impl Importer {
             let layout_tree = layout.as_ref().and_then(|l| l.path("p:cSld/p:spTree")).cloned();
             let mut inh = base_inh.clone();
             inh.layout = self.ph_defs(layout_tree.as_ref());
+            // package master: the slide's master / layout (its shapes are drawn from the layout, not copied)
+            let mref = layout_path.as_ref().and_then(|lp| mst.layouts.get(lp));
+            if let Some(r) = mref {
+                inh = r.inh.clone();
+                self.default_lvls = r.defaults.clone();
+                self.theme = r.theme.clone();
+            } else {
+                self.default_lvls = first_defaults.clone();
+                self.theme = first_theme.clone();
+            }
             let c_sld = sld.child("p:cSld");
             let show_master = sld.attr("showMasterSp") != Some("0");
             let mut els = Vec::new();
             let mut spmap = HashMap::new();
-            if show_master && layout.as_ref().map(|l| l.attr("showMasterSp") != Some("0")).unwrap_or(true) {
+            if mref.is_none() && show_master && layout.as_ref().map(|l| l.attr("showMasterSp") != Some("0")).unwrap_or(true) {
                 if let Some(lt) = &layout_tree {
                     let mut lm = HashMap::new();
                     let mut lels = Vec::new();
@@ -2409,14 +2737,20 @@ impl Importer {
                 let w = Node { name: "w".into(), attrs: vec![], children: vec![crate::xml::Child::El(Node { name: "p:nvPr".into(), attrs: vec![], children: vec![crate::xml::Child::El(l.clone())] })] };
                 ext::read_own_stash(w.child("p:nvPr"))
             });
+            let (slide_master, slide_layout) = match mref {
+                Some(r) => (json!(r.master), json!(r.layout)),
+                None => (Value::Null, json!(layout_kind)),
+            };
             slides.push(json!({
                 "id": id,
-                "layout": layout_kind,
+                "master": slide_master,
+                "layout": slide_layout,
                 "background": bg.unwrap_or(Value::Null),
                 "hidden": sld.attr("show") == Some("0"),
                 "hideMaster": !show_master,
                 "elements": els_v,
                 "notes": notes,
+                "notesBody": self.notes_body_of(&ctx).filter(|_| !notes.is_empty()),
                 "transition": transition,
                 "animations": anims,
                 "comments": comments
@@ -2433,6 +2767,9 @@ impl Importer {
                 }
             }
         }
+
+        self.theme = first_theme; // package master: the document theme is the first master's
+        self.default_lvls = first_defaults;
 
         // sections
         let mut sections = Vec::new();
@@ -2459,6 +2796,33 @@ impl Importer {
                     .map(|l| l.children_named("p:sld").filter_map(|x| x.attr("r:id").and_then(|r| pres_ctx.rels.get(r)).and_then(|r| self.slide_ids.get(&r.target)).map(|i| json!(i))).collect())
                     .unwrap_or_default();
                 custom_shows.push(json!({ "id": self.new_id("c"), "name": cs.attr("name").unwrap_or("Custom Show"), "slides": ids }));
+            }
+        }
+        // package extras: custom-show hyperlinks carry the show's index until the shows have ids
+        fn fix_show_links(v: &mut Value, ids: &[String]) {
+            match v {
+                Value::Object(o) => {
+                    if o.get("kind").and_then(|k| k.as_str()) == Some("customShow") {
+                        if let Some(i) = o.remove("showIndex").and_then(|i| i.as_u64()) {
+                            o.insert("show".into(), ids.get(i as usize).map(|s| json!(s)).unwrap_or(Value::Null));
+                        }
+                    }
+                    for (_, c) in o.iter_mut() {
+                        fix_show_links(c, ids);
+                    }
+                }
+                Value::Array(a) => {
+                    for c in a {
+                        fix_show_links(c, ids);
+                    }
+                }
+                _ => {}
+            }
+        }
+        {
+            let ids: Vec<String> = custom_shows.iter().filter_map(|c| s(c, "id").map(|x| x.to_string())).collect();
+            for sl in slides.iter_mut() {
+                fix_show_links(sl, &ids);
             }
         }
         // section zooms: section GUID → section id
@@ -2537,6 +2901,18 @@ impl Importer {
             if let Some(sp) = pp.child("p:showPr") {
                 settings["loop"] = json!(sp.attr_bool("loop").unwrap_or(false));
                 settings["kiosk"] = json!(sp.child("p:kiosk").is_some());
+                // package designfile: pen / laser colours (p14:laserClr)
+                let hex_of = |n: Option<&Node>| n.and_then(|c| c.child("a:srgbClr")).and_then(|c| c.attr("val")).map(|v| format!("#{}", v.to_ascii_lowercase()));
+                if let Some(c) = hex_of(sp.child("p:penClr")) {
+                    settings["penColor"] = json!(c);
+                }
+                if let Some(lst) = sp.child("p:extLst") {
+                    for e in lst.children_named("p:ext") {
+                        if let Some(c) = hex_of(e.child("p14:laserClr")) {
+                            settings["laserColor"] = json!(c);
+                        }
+                    }
+                }
             }
         }
 
@@ -2549,7 +2925,8 @@ impl Importer {
                 "bg": c("bg1"), "text": c("tx1"), "title": c("tx2"),
                 "accent1": c("accent1"), "accent2": c("accent2"), "accent3": c("accent3"),
                 "accent4": c("accent4"), "accent5": c("accent5"), "accent6": c("accent6"),
-                "link": c("hlink")
+                "link": c("hlink"),
+                "folLink": if th.scheme.contains_key(th.mapped("folHlink")) { c("folHlink") } else { c("hlink") }
             },
             "fonts": { "heading": th.major, "body": th.minor },
             "background": theme_bg
@@ -2563,6 +2940,7 @@ impl Importer {
             "size": { "w": self.sw, "h": self.sh, "preset": preset },
             "theme": theme,
             "master": { "background": master_bg.unwrap_or(Value::Null), "elements": master_els },
+            "masters": mst.list,
             "sections": sections,
             "slides": slides,
             "media": Value::Object(self.media_meta.clone()),
@@ -2574,6 +2952,17 @@ impl Importer {
         let mut doc = doc;
         if let Some(hf) = header_footer {
             doc["headerFooter"] = hf;
+        }
+        if let Some(nm) = notes_master {
+            doc["notesMaster"] = nm;
+        }
+        if let Some(hm) = handout_master {
+            doc["handoutMaster"] = hm;
+        }
+        if doc["masters"].as_array().map(|a| !a.is_empty()).unwrap_or(false) {
+            if let Some(o) = doc.as_object_mut() {
+                o.remove("master"); // the first master is masters[0]
+            }
         }
         if let Some(mut st) = doc_stash {
             if let Some(o) = st.as_object_mut() {
@@ -2591,13 +2980,59 @@ impl Importer {
                 o.remove("sections");
                 o.remove("customShows");
             }
-            ext::apply_stash_keep(&mut doc, st, &["slides", "master", "media", "sections", "customShows"]);
+            // package master: a stash without masters (older files) keeps the natively read ones
+            let mut keep = vec!["slides", "master", "media", "sections", "customShows"];
+            for k in ["masters", "notesMaster", "handoutMaster"] {
+                if st.get(k).is_none() {
+                    keep.push(k);
+                }
+            }
+            ext::apply_stash_keep(&mut doc, st, &keep);
             // sections / custom shows reference slide ids: keep the stashed ones when the
             // slides kept theirs (stash restored), else the natively read ones
+        }
+        // package macros: the VBA project (ppt/vbaProject.bin) stays a binary part (media "vbaProject");
+        // its modules come from the part, JavaScript macros from the app's stash
+        let vba_rel = self.rels(&pres_path).values().find(|r| r.ty == "vbaProject" && !r.external).map(|r| r.target.clone());
+        if let Some(bin) = vba_rel.and_then(|t| self.zip.get(&t).map(|b| b.to_vec())) {
+            const VBA_MIME: &str = "application/vnd.ms-office.vbaProject";
+            let id = "vbaProject".to_string();
+            self.media.retain(|m| m.id != id);
+            self.media.push(MediaEntry { id: id.clone(), mime: VBA_MIME.into(), data: bin.clone() });
+            if let Some(o) = doc.get_mut("media").and_then(|m| m.as_object_mut()) {
+                o.insert(id.clone(), json!({ "mime": VBA_MIME, "name": "vbaProject.bin" }));
+            }
+            let stashed = doc.get("macros").cloned().unwrap_or(Value::Null);
+            let js: Vec<Value> = stashed.get("modules").and_then(|m| m.as_array()).map(|a| a.iter().filter(|m| m.get("lang").and_then(|l| l.as_str()) == Some("js")).cloned().collect()).unwrap_or_default();
+            let mut m = match super::vba::read_project(&bin) {
+                Ok(p) => super::vba::macros_json(&p, &id),
+                Err(e) => json!({ "vbaProject": id, "modules": [], "error": e }),
+            };
+            if let Some(mods) = m.get_mut("modules").and_then(|x| x.as_array_mut()) {
+                mods.extend(js);
+            }
+            doc["macros"] = m;
         }
         let json = serde_json::to_string(&doc).map_err(|e| e.to_string())?;
         Ok(Bundle { json, media: std::mem::take(&mut self.media) })
     }
+}
+
+
+/// package textmore: an OOXML field type → the app's field (`datetime1`…`datetime13`, `slidenum`).
+fn field_of(ty: &str, lang: Option<&str>) -> Option<Value> {
+    if ty == "slidenum" {
+        return Some(json!({ "kind": "slidenum" }));
+    }
+    if let Some(n) = ty.strip_prefix("datetime") {
+        let k = if n.is_empty() { 1 } else { n.parse::<u32>().ok().filter(|v| (1..=13).contains(v))? };
+        let mut f = json!({ "kind": "datetime", "format": format!("datetime{k}") });
+        if let Some(l) = lang {
+            f["lang"] = json!(l);
+        }
+        return Some(f);
+    }
+    None
 }
 
 #[cfg(test)]

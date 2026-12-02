@@ -5,7 +5,7 @@ import { uid, debounce, escapeHtml } from '../core/util.js';
 import { resolveColor, LAYOUTS, THEME_COLOR_KEYS, SLIDE_SIZES, docStats, walkElements } from '../core/model.js';
 import { DECK_THEMES } from '../core/deckThemes.js';
 import { commonRunProp } from '../render/text.js';
-import { CHART_KINDS } from '../render/charts.js';
+import { chartSections } from '../charts/chartUi.js';   // package charts
 import { SHAPES, shapeIconSvg } from '../render/shapes.js';
 import { ANIM_EFFECTS, TRANSITIONS, DIRECTIONS, DIRECTIONAL } from '../show/effects.js';
 import { icon } from './uiIcons.js';
@@ -16,6 +16,11 @@ import * as ops from './ops.js';
 import { layoutIcon } from './menus.js';
 import { listFonts } from '../io/platform.js';
 import { chartDataDialog, slideSizeDialog, linkDialog } from './insertDialogs.js';
+import { linkSummary } from '../extras/links.js';   // package extras
+import { onlineVideoSection } from '../extras/onlineVideo.js';   // package extras
+import { pollSections } from '../online/pollUi.js';   // package online
+import { addinSections } from '../online/addins.js';   // package online
+import { smartArtSection } from '../extras/smartArtUi.js';   // package extras
 import { renderAiPanel } from '../ai/aiPanel.js';
 import { mediaSections, cameraSections, modelSections, slideMediaSections, documentMediaSections } from '../media/mediaInspector.js';   // package media
 import { autoShowProperties, slidePropsPart, multiHint, objectStateSection, typeParts, initPaneTidy } from './inspectorExtra.js';   // package start
@@ -24,6 +29,13 @@ import { shapeStylesSection, shapeEffectsSection, textEffectsSection, textMoreSe
 import { equationSection } from './equationEditor.js';   // package text
 import { animateTabParts, animPaneParts, transitionPanel, initAnimEditor } from './animPane.js';   // package show
 import { zoomSection, dynamicBackgroundRows, defaultDynamicFill, actionSettingsDialog } from './showDialogs.js';   // package show
+import { inkSections } from '../draw/inkInspector.js';   // package draw
+import { backgroundOf, masterOf } from '../core/masters.js';   // package master
+import { layoutGallery } from './masterView.js';   // package master
+import { fillSectionFL, lineSectionFL, backgroundRowsFL } from './fillLinePane.js';   // package fillline
+import { graphicsSection } from './graphicsPane.js';   // package fillline: SVG graphics
+import { TM_PANES, mountPane as mountTmPane, tmFormatSections } from '../textmore/tmInit.js';   // package textmore
+import { tableSections, worksheetSections } from '../tables/tablePane.js';   // package tables
 
 let tab = 'format';
 let fonts = [];
@@ -57,11 +69,47 @@ export function refreshInspector() {
   if (!store.doc) { el.innerHTML = ''; return; }
   if (tab === 'ai') { if (!el.querySelector('.ai-panel')) { el.innerHTML = ''; el.appendChild(renderAiPanel()); } return; }
   if (tab === 'review') { import('../proof/reviewPane.js').then((m) => { if (host() === el) m.mountReview(el); }); return; }   // package proof
-  const scroll = el.scrollTop;
+  if (TM_PANES.includes(tab)) { if (!el.querySelector('.tm-pane')) el.innerHTML = ''; mountTmPane(tab, el); return; }   // package textmore: Reuse Slides, Styles, SmartArt Text Pane
+  // The pane keeps its scroll position (user rule: choosing something in it must not move the
+  // contents up). The position is remembered per tab from the user's own scrolling and put back
+  // after the redraw — again on the next frames, because sections added asynchronously (other
+  // packages, galleries) make the pane tall enough only a moment later.
+  keepScroll(el);
+  const scroll = paneScroll[tab] ?? el.scrollTop;
+  restoring = true;
+  restoreTarget = scroll;
   el.innerHTML = '';
   const parts = tab === 'format' ? formatTab() : tab === 'animate' ? animateTab() : tab === 'animpane' ? animateTab() : tab === 'slide' ? slideTab() : documentTab();   // animpane: package show
   el.append(...parts.filter(Boolean));
   el.scrollTop = scroll;
+  restoreApplied = el.scrollTop;
+  const seq = ++restoreSeq;
+  const again = () => { if (seq === restoreSeq && host() === el && Math.abs(el.scrollTop - scroll) > 1) { el.scrollTop = scroll; restoreApplied = el.scrollTop; } };
+  requestAnimationFrame(() => { again(); requestAnimationFrame(again); });
+  setTimeout(again, 120);
+  setTimeout(() => { again(); if (seq === restoreSeq) restoring = false; }, 400);
+}
+const paneScroll = {};
+let restoring = false, restoreSeq = 0, scrollWired = false, restoreTarget = 0, restoreApplied = 0;
+function keepScroll(el) {
+  if (scrollWired) return;
+  scrollWired = true;
+  // only the user's scrolling counts (wheel, scroll bar, keys); a redraw's own reset is ignored
+  const mark = () => { restoring = false; restoreSeq++; };
+  el.addEventListener('wheel', mark, { passive: true });
+  el.addEventListener('pointerdown', (e) => { if (e.target === el) mark(); });
+  el.addEventListener('keydown', (e) => { if (/^(PageUp|PageDown|Home|End|ArrowUp|ArrowDown)$/.test(e.key) && e.target === el) mark(); });
+  el.addEventListener('scroll', () => {
+    if (restoring) {
+      // our own restore (or its clamp while the pane is still short) is ignored; any other scroll during the
+      // restore window (a section scrolled into view, focus moving, the scroll bar) wins and is remembered —
+      // before, the restore timers snapped it back, so a button moved away between pointing at it and the click
+      const max = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (Math.abs(el.scrollTop - Math.min(restoreTarget, max)) <= 1 || Math.abs(el.scrollTop - restoreApplied) <= 1) return;
+      mark();
+    }
+    paneScroll[tab] = el.scrollTop;
+  }, { passive: true });
 }
 
 const sel = () => store.selected();
@@ -82,14 +130,21 @@ function formatTab() {
   if (els.some((x) => x.text) || canvas.editing) { const te = els.find((x) => x.text) || e; out.push(textMoreSection(te), h('div', { class: 'tx-effects-anchor' }), textEffectsSection(te)); }   // package text
   if (types.has('equation') && els.length === 1) out.push(equationSection(e));   // package text
   if (types.has('image')) out.push(...pictureSections(els.find((x) => x.type === 'image') || e, imageSection));   // package pictures
-  if (types.has('table')) out.push(tableSection(e));
-  if (types.has('chart')) out.push(chartSection(e));
+  if (types.has('image')) { const gs = graphicsSection(els.find((x) => x.type === 'image') || e, section); if (gs) out.push(gs); }   // package fillline
+  if (types.has('table')) out.push(...tableSections(els.find((x) => x.type === 'table') || e));   // package tables (tables/tablePane.js)
+  if (types.has('worksheet') && els.length === 1) out.push(...worksheetSections(e));   // package tables
+  if (types.has('chart')) out.push(...chartSections(e));   // package charts: Chart Design · Chart Elements · Format
   if (types.has('media')) out.push(...mediaSections(e));   // media package
   if (types.has('camera') && els.length === 1) out.push(...cameraSections(e));
   if (types.has('model3d') && els.length === 1) out.push(...modelSections(e));
   if (types.has('icon')) out.push(section(t('i.color'), 'icons', row(t('i.color'), colorButton(e.color, (v) => upd(t('i.color'), (x) => { if (x.type === 'icon') x.color = v || 'theme:text'; }), { allowNone: false }))));
   if (types.has('shape') && els.length === 1) out.push(shapeSwapSection(e));
   if (types.has('zoom') && els.length === 1) out.push(zoomSection(e, { section }));   // package show
+  if (types.has('onlineVideo') && els.length === 1) out.push(onlineVideoSection(e));   // package extras
+  if (types.has('addin') && els.length === 1) out.push(...(e.addin === 'poll' ? pollSections(e) : addinSections(e)));   // package online
+  if (els.length === 1 && smartArtSection(e)) out.push(smartArtSection(e));   // package extras
+  out.push(...tmFormatSections());   // package textmore: SmartArt Design
+  if (types.has('ink')) out.push(...inkSections(els));   // package draw
   out.unshift(multiHint(els)); out.push(...typeParts(els, { fillSection, lineSection, shown: out }));   // package start
   if ([...types].some((x) => ['shape', 'freeform', 'text', 'image', 'icon'].includes(x))) out.push(shapeToolsSection(els));   // package text
   out.push(shapeEffectsSection(e), arrangeSection(e), objectStateSection(els), linkSection(e));
@@ -120,6 +175,9 @@ function styleSection() {
 }
 
 function fillSection(e) {
+  return fillSectionFL(e, section);   // package fillline: Format Shape › Fill (every PowerPoint fill type)
+}
+function fillSectionBasic(e) {   // (before package fillline)
   const f = e.fill || { type: 'none' };
   const out = section(t('i.fill'), 'background', row(t('i.fill'), seg([
     { value: 'none', label: t('i.none') }, { value: 'solid', label: t('i.solid') }, { value: 'gradient', label: t('i.gradient') }, { value: 'image', label: t('i.picture') },
@@ -147,6 +205,7 @@ function setFillType(v) {
 }
 
 function lineSection(e) {
+  if (e.type !== 'image') return lineSectionFL(e, section);   // package fillline: Format Shape › Line
   const ln = e.line || { width: 0 };
   const out = section(t('i.line'), 'line',
     row(t('i.color'), colorButton(ln.width ? ln.color : null, (v) => upd(t('i.line'), (x) => { x.line = { ...(x.line || {}), color: v || x.line?.color || '#000000', width: v ? Math.max(1, x.line?.width || 0) : 0 }; }))),
@@ -244,21 +303,6 @@ function tableSection(e) {
   );
 }
 
-function chartSection(e) {
-  const c = e.chart;
-  const C = (label, fn) => ops.updateEl(e.id, label, (x) => fn(x.chart));
-  return section(t('i.chart'), 'chart',
-    row(t('i.chartKind'), select(CHART_KINDS.map((k) => ({ value: k.id, label: L(k) })), c.kind, (v) => C(t('i.chartKind'), (x) => { x.kind = v; }))),
-    row(t('i.chartTitle'), h('input', { type: 'text', value: c.title || '', onchange: (ev) => C(t('i.chartTitle'), (x) => { x.title = ev.target.value; }), onkeydown: (ev) => ev.stopPropagation() })),
-    row(t('i.legend'), select(['bottom', 'right', 'top', 'none'].map((v) => ({ value: v, label: t(`legend.${v}`) })), c.legend || 'bottom', (v) => C(t('i.legend'), (x) => { x.legend = v; }))),
-    row('', check(t('i.labels'), c.labels, (v) => C(t('i.labels'), (x) => { x.labels = v; }))),
-    row('', check(t('i.stacked'), c.stacked, (v) => C(t('i.stacked'), (x) => { x.stacked = v; }))),
-    row('', check(t('i.gridlines'), c.gridlines !== false, (v) => C(t('i.gridlines'), (x) => { x.gridlines = v; }))),
-    ...c.series.map((s, i) => row(s.name || `#${i + 1}`, colorButton(s.color || `theme:accent${(i % 6) + 1}`, (v) => C(t('i.color'), (x) => { x.series[i].color = v ? resolveColor(v, store.doc.theme) : undefined; }), { allowNone: false }))),
-    row('', ibtn('table', t('i.editData'), () => chartDataDialog(e))),
-  );
-}
-
 function shapeSwapSection(e) {
   const btn = ibtn('', t('i.changeShape'), (ev) => {
     const items = SHAPES.map((s) => ({ label: L(s), icon: shapeIconSvg(s.id), action: () => upd(t('i.changeShape'), (x) => { if (x.type === 'shape') { x.shape = s.id; x.adj = null; } }) }));
@@ -306,7 +350,7 @@ function cmdBtn(id) {
 
 function linkSection(e) {
   const l = e.link;
-  return section(t('i.link'), 'link', row(t('i.link'), h('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px', text: l ? (l.kind === 'url' ? l.url : l.kind === 'slide' ? `${t('i.linkSlide')} ${store.doc.slides.findIndex((s) => s.id === l.slide) + 1}` : l.kind) : t('i.none') }), ibtn('link', '', () => linkDialog(), { title: t('cmd.link') }), ibtn('action', '', () => actionSettingsDialog(e.id), { title: t('cmd.actionSettings') })));   // action: package show
+  return section(t('i.link'), 'link', row(t('i.link'), h('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px', text: l ? linkSummary(e) : t('i.none'), title: l?.tip || '' }), ibtn('link', '', () => linkDialog(), { title: t('cmd.link') }), ibtn('action', '', () => actionSettingsDialog(e.id), { title: t('cmd.actionSettings') })));   // action: package show
 }
 
 // ───────────── Animate ─────────────
@@ -324,7 +368,7 @@ function slideTab() {
       it.addEventListener('click', () => ops.setLayout(l.id));
       grid.appendChild(it);
     }
-    out.push(section(t('i.layout'), 'layout', grid, h('div', { class: 'ibtn-row', style: 'margin-top:6px' }, ibtn('refresh', t('cmd.resetSlide'), () => run('resetSlide')))));
+    out.push(section(t('i.layout'), 'layout', store.doc.masters ? layoutGallery(s, (l, m) => ops.setLayout(l, [s.id], m)) : grid, h('div', { class: 'ibtn-row', style: 'margin-top:6px' }, ibtn('refresh', t('cmd.resetSlide'), () => run('resetSlide')))));
   }
   out.push(backgroundSection(s));
   if (!s.isMaster) {
@@ -342,12 +386,13 @@ export function backgroundSection(s, { forDialog = false } = {}) {
   const bg = s.background;
   const doc = store.doc;
   const B = (label, fn) => {
-    if (s.isMaster) store.change(label, (d) => { fn(d.master); });
+    if (s.isMaster) store.change(label, () => { fn(s); });   // package master: the master or layout shown (store.masterSlide)
     else ops.setSlideProp((x) => fn(x), label, [s.id]);
   };
   const out = section(t('i.background'), 'background');
-  out.append(row('', check(t('i.useMasterBg'), !bg, (v) => B(t('i.background'), (x) => { x.background = v ? null : JSON.parse(JSON.stringify(doc.master.background || doc.theme.background)); }))));
-  if (bg) {
+  out.append(row('', check(t('i.useMasterBg'), !bg, (v) => B(t('i.background'), (x) => { x.background = v ? null : JSON.parse(JSON.stringify(backgroundOf(doc, { ...s, background: null }) || doc.theme.background)); }))));
+  if (bg) out.append(...backgroundRowsFL(s, bg, B, { dynamicRows: dynamicBackgroundRows, defaultDynamic: defaultDynamicFill }));   // package fillline: Format Background
+  if (bg && false) {
     out.append(row(t('i.fill'), seg([{ value: 'solid', label: t('i.solid') }, { value: 'gradient', label: t('i.gradient') }, { value: 'image', label: t('i.picture') }, { value: 'dynamic', label: t('dyn.title') }], bg.type, (v) => {
       if (v === 'image') { import('../io/files.js').then((m) => m.pickImageForBackground(s)); return; }
       if (v === 'dynamic') { B(t('i.background'), (x) => { x.background = defaultDynamicFill(); }); return; }   // package show: Keynote dynamic backgrounds

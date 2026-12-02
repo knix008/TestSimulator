@@ -12,6 +12,7 @@ import { icon } from '../editor/uiIcons.js';
 import { ShowEngine } from '../show/engine.js';
 import { fmtTime, drawInkAt } from './showMedia.js';
 import { normalizeRecording } from './mediaModel.js';
+import { createTeleprompter, createCameraFx } from '../designfile/recordExtras.js';   // package designfile: teleprompter, camera background
 
 const STYLE = `
 .rs-wrap{display:grid;grid-template-columns:1fr 230px;gap:10px;padding:10px 12px}
@@ -98,6 +99,11 @@ export async function recordShow({ from = 0 } = {}) {
   const side = h('div', { class: 'rs-side' }, stateLbl, h('div', { class: 'rs-time' }, h('span', { text: t('md.rs.slideTime') }), slideT, h('span', { text: t('md.rs.totalTime') }), totalT), meter, slideNo, h('div', { class: 'dlg-label', text: t('md.notes') }), notes, h('div', { class: 'rs-nav' }, prevBtn, nextBtn),
     h('div', { class: 'dlg-hint dlg-hint-full', text: t('md.rs.hint') }));
   const body = h('div', {}, h('style', { text: STYLE }), bar, h('div', { class: 'rs-wrap' }, stage, side));
+  // package designfile: teleprompter over the stage + camera background controls
+  const tp = createTeleprompter({ stage, getState: () => st.state });
+  const dfBar = h('div', { class: 'rs-bar df-rs-bar' }, tp.controls);
+  body.insertBefore(dfBar, body.children[2]);
+  let camFx = null;
 
   // ── engine (the slides as the audience will see them) ──
   let engine = null;
@@ -111,6 +117,7 @@ export async function recordShow({ from = 0 } = {}) {
     const slide = doc.slides[s.index];
     slideNo.textContent = s.ended ? t('show.end') : `${t('menu.slide')} ${s.index + 1} / ${doc.slides.length}${s.steps > 1 ? ` · ${t('md.rs.build')} ${s.step}/${s.steps - 1}` : ''}`;
     notes.textContent = slide?.notes || '';
+    tp.setText(slide?.notes || '');   // package designfile
     if (st.seg && st.seg.slideId !== slide?.id && !s.ended) { /* handled in go() */ }
   }
 
@@ -124,9 +131,10 @@ export async function recordShow({ from = 0 } = {}) {
     } catch { st.mic = null; toast(t('md.micDenied'), { kind: 'error' }); }
   }
   async function openCam() {
-    if (!st.camOn) { st.cam?.getTracks().forEach((x) => x.stop()); st.cam = null; cameo.style.display = 'none'; return; }
+    if (!st.camOn) { st.cam?.getTracks().forEach((x) => x.stop()); st.camRaw?.getTracks().forEach((x) => x.stop()); camFx?.destroy(); camFx?.controls.remove(); camFx = null; st.cam = null; st.camRaw = null; cameo.style.display = 'none'; return; }
     try {
       st.cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } } });
+      st.camRaw = st.cam; camFx = createCameraFx(st.camRaw); st.cam = camFx.stream; dfBar.appendChild(camFx.controls);   // package designfile: background blur / replace
       cameo.srcObject = st.cam; cameo.play().catch(() => {});
       placeCameo();
       cameo.style.display = '';
@@ -383,6 +391,7 @@ export async function recordShow({ from = 0 } = {}) {
   engine?.destroy();
   st.mic?.getTracks().forEach((x) => x.stop());
   st.cam?.getTracks().forEach((x) => x.stop());
+  st.camRaw?.getTracks().forEach((x) => x.stop()); camFx?.destroy(); tp.destroy();   // package designfile
   st.ac?.close().catch(() => {});
   if (n) toast(t('md.rs.saved', { n }), { kind: 'ok' });
   return n;

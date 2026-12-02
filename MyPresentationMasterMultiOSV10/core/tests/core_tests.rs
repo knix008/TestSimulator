@@ -374,7 +374,8 @@ fn export_import_round_trip() {
     assert_eq!(doc["theme"]["colors"]["accent2"], "#ed7d31");
     assert_eq!(doc["theme"]["fonts"]["heading"], "Georgia");
     assert_eq!(doc["settings"]["loop"], true);
-    assert_eq!(doc["master"]["elements"].as_array().unwrap().len(), 1);
+    // package master: the master decoration is in masters[0] (next to its placeholders)
+    assert_eq!(doc["masters"][0]["elements"].as_array().unwrap().iter().filter(|e| e.get("placeholder").is_none()).count(), 1);
     assert_eq!(doc["sections"].as_array().unwrap().len(), 2);
     let slides = doc["slides"].as_array().unwrap();
     assert_eq!(slides.len(), 3);
@@ -451,7 +452,10 @@ fn export_import_round_trip() {
     assert_eq!(bun.media.iter().find(|m| m.id == vid).unwrap().mime, "video/mp4");
 
     assert_eq!(slides[0]["notes"], "First note line\nSecond line & more");
-    assert_eq!(slides[0]["layout"], "title");
+    // package master: slides point at a layout of their master by id
+    let lay = doc["masters"][0]["layouts"].as_array().unwrap().iter().find(|l| l["id"] == slides[0]["layout"]).unwrap();
+    assert_eq!(lay["type"], "title");
+    assert_eq!(slides[0]["master"], doc["masters"][0]["id"]);
     assert_eq!(slides[0]["background"]["type"], "gradient");
     assert!((slides[0]["background"]["angle"].as_f64().unwrap() - 180.0).abs() < 0.01);
     assert_eq!(slides[0]["transition"]["effect"], "push");

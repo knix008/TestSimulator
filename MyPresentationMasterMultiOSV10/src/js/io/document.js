@@ -2,6 +2,7 @@
 import { encodeBundle, decodeBundle } from './bundle.js';
 import { walkElements, normalizeDoc } from '../core/model.js';
 import { mediaPackageIds } from '../media/mediaModel.js';
+import { masterElementLists, masterBackgrounds } from '../core/masters.js';   // package master
 
 /** Media ids the document actually references (unused media are not saved). */
 export function usedMedia(doc) {
@@ -23,10 +24,13 @@ export function usedMedia(doc) {
     if (s.background?.type === 'image') ids.add(s.background.media);
     if (s.audio) ids.add(s.audio);
   }
-  walkElements(doc.master.elements, visit);
-  if (doc.master.background?.type === 'image') ids.add(doc.master.background.media);
+  for (const list of doc.masters ? masterElementLists(doc) : [doc.master.elements]) walkElements(list, visit);   // package master: masters, layouts, notes / handout masters
+  for (const bg of doc.masters ? masterBackgrounds(doc) : [doc.master.background]) if (bg?.type === 'image') ids.add(bg.media);
   if (doc.theme.background?.type === 'image') ids.add(doc.theme.background.media);
   for (const id of mediaPackageIds(doc)) ids.add(id);   // captions, posters, recordings, soundtrack
+  for (const f of doc.embeddedFonts || []) if (f?.media) ids.add(f.media);   // package designfile: embedded fonts
+  if (doc.macros?.vbaProject) ids.add(doc.macros.vbaProject);   // package macros: the VBA project (vbaProject.bin)
+  for (const s of doc.slides) walkElements(s.elements, (e) => { if (e.type === 'gallery') for (const im of e.images || []) if (im.media) ids.add(im.media); });   // package designfile: image galleries
   return ids;
 }
 

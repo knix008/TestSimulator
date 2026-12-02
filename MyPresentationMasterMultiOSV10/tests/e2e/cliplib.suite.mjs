@@ -32,12 +32,19 @@ export async function run(url, test) {
       await sleep(250);
     };
     const rect = (sel) => E(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2, b: r.bottom, r: r.right }; })()`);
-    const tile = async (id) => { await E(`document.querySelector('#cl-scroll .cl-tile[data-id="${id}"]').scrollIntoView({ block: 'center' })`); await sleep(150); return rect(`#cl-scroll .cl-tile[data-id="${id}"]`); };
+    const tile = async (id) => { const sel = `#cl-scroll .cl-tile[data-id="${id}"]`; await E(`document.querySelector('${sel}').scrollIntoView({ block: 'center' })`); await sleep(150); return { ...(await rect(sel)), sel }; };
     const menuRow = (text) => E(`(() => { const rows = [...document.querySelectorAll('#context-menu .ctx-item')].filter((r) => r.getClientRects().length); const hit = rows.find((r) => (r.querySelector('.ctx-label')?.textContent || '').trim() === ${JSON.stringify(text)}); if (!hit) return null; const r = hit.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     let lastMenuAt = null;
-    const openMenuAt = async (x, y) => {
-      lastMenuAt = { x, y };
-      for (let i = 0; i < 3; i++) {
+    // `sel`: the element to right-click; it is measured again before every attempt and must be the element under
+    // the pointer (the headless window is sometimes resized for a moment, which moves the panel and closes the menu)
+    const openMenuAt = async (x, y, sel = null) => {
+      lastMenuAt = { x, y, sel };
+      for (let i = 0; i < 4; i++) {
+        if (sel) {
+          const r = await E(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const q = el.getBoundingClientRect(); const cx = q.left + q.width / 2, cy = q.top + q.height / 2; return { cx, cy, hit: !!document.elementFromPoint(cx, cy)?.closest(${JSON.stringify(sel)}) }; })()`);
+          if (r) { x = r.cx; y = r.cy; }
+          if (r && !r.hit) { await E(`window.ContextMenu?.hide?.(); 1`); await sleep(150); continue; }
+        }
         await click(x, y, { button: 'right', wait: 350 });
         if (await E(`(() => { const m = document.getElementById('context-menu'); return !!m && getComputedStyle(m).display !== 'none' && [...m.querySelectorAll('.ctx-item')].some((r) => r.getClientRects().length); })()`)) return;
         await E(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`);
@@ -51,7 +58,7 @@ export async function run(url, test) {
       for (let i = 0; i < 4; i++) {
         let r = await menuRow(text);
         // headless only: the menu is sometimes closed again right after it opened — open it once more
-        if (!r && lastMenuAt) { await openMenuAt(lastMenuAt.x, lastMenuAt.y); r = await menuRow(text); }
+        if (!r && lastMenuAt) { await openMenuAt(lastMenuAt.x, lastMenuAt.y, lastMenuAt.sel); r = await menuRow(text); }
         ok(r, `menu row "${text}": ${await E("[...document.querySelectorAll('#context-menu .ctx-label')].map((x) => x.textContent).join('|')")}`);
         const under = await E(`(() => { const el = document.elementFromPoint(${r.x}, ${r.y}); return (el?.closest('.ctx-item')?.querySelector('.ctx-label')?.textContent || '').trim(); })()`);
         if (under === text) { await click(r.x, r.y, { wait: 300 }); return; }
@@ -305,7 +312,7 @@ export async function run(url, test) {
       await E(`(async () => { (await import('/js/imglib/dock.js')).setCategory('backgrounds'); return 1; })()`);
       await sleep(400);
       const t = await tile('backgrounds-starry');
-      await openMenuAt(t.cx, t.cy);
+      await openMenuAt(t.cx, t.cy, t.sel);
       const icons = await E(`[...document.querySelectorAll('#context-menu .ctx-item')].filter((r) => r.getClientRects().length).map((r) => !!r.querySelector('.ctx-icon svg'))`);
       ok(icons.length >= 4 && icons.every(Boolean), `menu icons ${icons}`);
       await pickMenu('Set as Slide Background');
@@ -325,7 +332,7 @@ export async function run(url, test) {
       await E(`(async () => { (await import('/js/imglib/dock.js')).setCategory('icons'); return 1; })()`);
       await sleep(400);
       const t = await tile('icons-mono-rocket');
-      await openMenuAt(t.cx, t.cy);
+      await openMenuAt(t.cx, t.cy, t.sel);
       await pickMenu('Insert as Editable Shape (Recolorable)');
       const r = await E(`(() => { const e = __msm.store.slide.elements.at(-1); return { type: e.type, rule: e.fillRule, fill: e.fill, closed: e.closed, path: e.path.slice(0, 20), w: e.w, h: e.h }; })()`);
       ok(r.type === 'freeform' && r.rule === 'evenodd' && r.fill.type === 'solid' && r.closed && /^M/.test(r.path), JSON.stringify(r));
@@ -339,7 +346,7 @@ export async function run(url, test) {
       await sleep(400);
       for (const id of ['food-pizza', 'food-coffee']) {
         const t = await tile(id);
-        await openMenuAt(t.cx, t.cy);
+        await openMenuAt(t.cx, t.cy, t.sel);
         await pickMenu('Add to Favorites');
         await p.waitFor(`((__msm.settings.get('imgLib') || {}).favs || []).includes('${id}')`, 4000).catch(() => {});
       }
@@ -351,7 +358,7 @@ export async function run(url, test) {
       // copy → paste
       const n0 = await E('__msm.store.slide.elements.length');
       const t = await tile('food-coffee');
-      await openMenuAt(t.cx, t.cy);
+      await openMenuAt(t.cx, t.cy, t.sel);
       await pickMenu('Copy');
       await E('__msm.ops.paste()');
       await sleep(200);
@@ -370,7 +377,7 @@ export async function run(url, test) {
       ok(!a.bad.length, `two favourites fill the row: ${a.bad.join('; ')}`);
       // remove one
       const t2 = await tile('food-pizza');
-      await openMenuAt(t2.cx, t2.cy);
+      await openMenuAt(t2.cx, t2.cy, t2.sel);
       await pickMenu('Remove from Favorites');
       ok(await E(`[...document.querySelectorAll('#cl-scroll .cl-tile')].map((t) => t.dataset.id).join()`) === 'food-coffee', 'removed');
       noErrors();

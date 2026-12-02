@@ -18,6 +18,7 @@ import { openDialog, toast } from './dialogs.js';
 import * as ops from './ops.js';
 import { canvas } from './canvas.js';
 import { ui } from './ui.js';
+import { dfTransitionRows } from '../designfile/keynoteFx.js';   // package designfile
 import { drawCustomPath, pathAnimationFromDrawing, editPoints, reverseSelectedPath, toggleLock, motionPath, initMotionPaths } from './motionPath.js';
 
 const KINDS = ['entrance', 'emphasis', 'exit', 'path'];
@@ -166,7 +167,12 @@ function updateAnims(label, ids, fn, mergeKey) {
 }
 // the inspector skips refreshes while it has the focus: the pane's own edits refresh it
 let refreshT = 0;
-function refreshSoon() { clearTimeout(refreshT); refreshT = setTimeout(refresh, 30); }
+// only when the inspector will not redraw by itself: one change = one redraw (a second redraw
+// right after the first moved tiles under the pointer and swallowed clicks)
+function refreshSoon() {
+  clearTimeout(refreshT);
+  refreshT = setTimeout(() => { const insp = document.getElementById('inspector'); if (insp && insp.contains(document.activeElement)) refresh(); }, 30);
+}
 function removeAnims(ids) {
   ops.setSlideProp((sl) => { sl.animations = sl.animations.filter((x) => !ids.includes(x.id)); }, t('i.remove'));
   for (const id of ids) paneSel.delete(id);
@@ -596,6 +602,7 @@ export function transitionPanel() {
   const info = transitionInfo(tr.effect);
   if (tr.effect !== 'none') {
     if (info?.opts) out.append(row(t('cmd.effectOptions'), select(info.opts.map((v) => ({ value: v, label: optLabel(v) })), tr.direction || info.def, (v) => T(t('cmd.effectOptions'), (x) => { x.direction = v; }))));
+    out.append(...dfTransitionRows(tr, T, row));   // package designfile: Fade Through Color's colour
     out.append(row(t('i.duration'), numField(tr.duration, { min: 0.01, max: 59, step: 0.25, decimals: 2, unit: 's', onChange: (v) => T(t('i.duration'), (x) => { x.duration = v; }) })));
   }
   const soundOpts = [{ value: '', label: t('anim.noSound') }, { value: 'stop', label: t('anim.stopSound') }, ...SOUNDS.map((x) => ({ value: `b:${x}`, label: t(`snd.${x}`) })), ...Object.entries(store.doc.media || {}).filter(([, m]) => /^audio\//.test(m.mime)).map(([id, m]) => ({ value: `m:${id}`, label: `♪ ${m.name || id}` }))];
@@ -604,7 +611,7 @@ export function transitionPanel() {
   if (tr.sound && tr.sound.name !== 'stop') out.append(row('', check(t('anim.loopSound'), tr.loopSound, (v) => T(t('anim.sound'), (x) => { x.loopSound = v; }))));
   out.append(
     row(t('i.advance'), check(t('i.onClick'), tr.advance.onClick !== false, (v) => T(t('i.advance'), (x) => { x.advance.onClick = v; }))),
-    row('', check(t('i.after'), tr.advance.after != null, (v) => T(t('i.advance'), (x) => { x.advance.after = v ? 5 : null; })), tr.advance.after != null ? numField(tr.advance.after, { min: 0, max: 3600, step: 0.5, decimals: 2, unit: 's', width: 110, onChange: (v) => T(t('i.advance'), (x) => { x.advance.after = v; }) }) : null),
+    row('', check(t('i.advAfter'), tr.advance.after != null, (v) => T(t('i.advance'), (x) => { x.advance.after = v ? 5 : null; })), tr.advance.after != null ? numField(tr.advance.after, { min: 0, max: 3600, step: 0.5, decimals: 2, unit: 's', width: 110, onChange: (v) => T(t('i.advance'), (x) => { x.advance.after = v; }) }) : null),
     h('div', { class: 'ibtn-row', style: 'margin-top:6px;flex-wrap:wrap' },
       ibtn('check', t('cmd.applyTransAll'), () => store.change(t('cmd.applyTransAll'), (d) => { for (const x of d.slides) x.transition = deepClone(s.transition); })),
       ibtn('play', t('cmd.previewAnim'), () => import('../show/launch.js').then((m) => m.startShow({ from: store.slideIndex, single: true, previewTransition: true }))),

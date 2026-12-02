@@ -9,9 +9,9 @@ const sub = (label, ic, items) => ({ label, icon: icon(ic), submenu: items });
 /** Insert: Video ▸ (file, live camera), Audio ▸ (file, record), Screen Recording, 3D Model. */
 export function mediaInsertItems() {
   return [
-    sub(t('md.menuVideo'), 'video', [item('video'), item('cameraInsert')]),
+    sub(t('md.menuVideo'), 'video', [item('video'), item('onlineVideo'), item('stockVideos'), item('cameraInsert')]),   // onlineVideo: package extras; stockVideos: package online
     sub(t('md.menuAudio'), 'audio', [item('audio'), item('recordAudio'), SEP, item('soundtrack')]),
-    item('screenRecording'), item('model3d'),
+    item('screenRecording'), item('model3d'), item('online3d'),   // online3d: package online
   ];
 }
 /** Slide Show: Record ▸, Clear ▸, Use recorded timings and narrations. */

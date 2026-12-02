@@ -1,5 +1,6 @@
 // Exports: PDF (print engine), PNG / JPEG images, a self-contained HTML player, a WebM movie
 // and the outline as text.
+import { slideNotesHtml } from '../textmore/notesRender.js';   // package textmore: formatted notes in the HTML export
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';
 import { escapeHtml, bytesToBase64 } from '../core/util.js';
@@ -82,7 +83,7 @@ export async function exportHtml() {
       if (pg.signal.aborted) return;
       pg.set(i / o.slides.length, t('dlg.rendering', { n: i + 1, total: o.slides.length }));
       const png = await slideToPng(o.slides[i], d, getMedia, Math.round(d.size.w * o.scale), 'image/jpeg', 0.9);
-      slides.push({ img: `data:image/jpeg;base64,${bytesToBase64(png)}`, notes: o.slides[i].notes || '', fx: o.slides[i].transition?.effect || 'none', after: o.slides[i].transition?.advance?.after ?? null });
+      slides.push({ img: `data:image/jpeg;base64,${bytesToBase64(png)}`, notes: o.slides[i].notes || '', nh: slideNotesHtml(o.slides[i], { theme: d.theme }), fx: o.slides[i].transition?.effect || 'none', after: o.slides[i].transition?.advance?.after ?? null });
     }
     const html = playerHtml(d.title || t('untitled'), d.size, slides);
     await P.writeFile(target, new TextEncoder().encode(html), 'text/html');
@@ -90,7 +91,7 @@ export async function exportHtml() {
   } catch (e) { alertBox(String(e.message || e), { kind: 'error' }); } finally { pg.close(); }
 }
 
-function playerHtml(title, size, slides) {
+export function playerHtml(title, size, slides) {   // exported: package exportdoc (File › Export… › HTML › Presentation player)
   const data = JSON.stringify(slides).replace(/</g, '\\u003c');
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
 <style>html,body{margin:0;height:100%;background:#111;color:#eee;font-family:Segoe UI,Malgun Gothic,sans-serif;overflow:hidden}
@@ -102,7 +103,7 @@ button{background:#333;color:#fff;border:1px solid #555;border-radius:6px;height
 <script>const S=${data};let i=0,timer=null;const fr=document.getElementById('frame');
 function show(k,dir){if(k<0||k>=S.length)return;const im=new Image();im.src=S[k].img;im.style.opacity=0;const fx=S[k].fx;if(fx==='push'||fx==='cover')im.style.transform='translateX('+(dir<0?'-':'')+'100%)';if(fx==='zoom')im.style.transform='scale(.5)';fr.appendChild(im);requestAnimationFrame(()=>requestAnimationFrame(()=>{im.style.opacity=1;im.style.transform='none';}));
 setTimeout(()=>{while(fr.children.length>1)fr.firstChild.remove();},fx==='none'?0:650);if(fx==='none'){im.style.transition='none';}
-i=k;document.getElementById('n').textContent=(i+1)+' / '+S.length;document.getElementById('notes').textContent=S[i].notes;clearTimeout(timer);if(S[i].after!=null)timer=setTimeout(()=>show(i+1,1),S[i].after*1000);}
+i=k;document.getElementById('n').textContent=(i+1)+' / '+S.length;document.getElementById('notes').innerHTML=S[i].nh||'';clearTimeout(timer);if(S[i].after!=null)timer=setTimeout(()=>show(i+1,1),S[i].after*1000);}
 document.getElementById('p').onclick=()=>show(i-1,-1);document.getElementById('x').onclick=()=>show(i+1,1);fr.onclick=()=>show(i+1,1);
 document.getElementById('f').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 document.getElementById('o').onclick=()=>{const n=document.getElementById('notes');n.style.display=n.style.display==='block'?'none':'block';};

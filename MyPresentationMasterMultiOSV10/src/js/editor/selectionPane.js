@@ -23,6 +23,7 @@ export function displayName(e, i = 0) {
   return `${t(`tx.type_${e.type}`) || e.type} ${i + 1}`;
 }
 
+let inkOnly = false;   // package show: list only ink objects
 export function renderSelectionPane() {
   const el = host();
   if (!el || el.hidden) return;
@@ -36,15 +37,18 @@ export function renderSelectionPane() {
     btn('eye', t('tx.showAll'), () => setAllHidden(false), 'selpane-showall'),
     btn('eyeOff', t('tx.hideAll'), () => setAllHidden(true), 'selpane-hideall'),
     btn('forward', '', () => ops.zOrder('forward')), btn('backward', '', () => ops.zOrder('backward')),
+    btn('drawTab', t('ink.filter'), () => { inkOnly = !inkOnly; renderSelectionPane(); }, 'selpane-ink'),   // package show: find ink objects
   );
+  bar.querySelector('#selpane-ink').classList.toggle('on', inkOnly);
   bar.lastChild.title = t('cmd.backward'); bar.lastChild.previousSibling.title = t('cmd.forward');
   el.appendChild(bar);
   const list = document.createElement('div');
   list.className = 'sp-list';
   list.setAttribute('role', 'tree');
+  const hasInkIn = (e) => e.type === 'ink' || (e.type === 'group' && (e.children || []).some(hasInkIn));
   const addRows = (els, depth, parent) => {
     // front first: the reverse of the array order
-    [...els].reverse().forEach((e, ri) => {
+    [...els].filter((e) => !inkOnly || hasInkIn(e)).reverse().forEach((e, ri) => {
       const idxInList = els.length - 1 - ri;
       const row = document.createElement('div');
       row.className = `sp-row${store.selection.includes(e.id) ? ' on' : ''}${e.hidden ? ' is-hidden' : ''}${e.locked ? ' is-locked' : ''}`;

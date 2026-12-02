@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <title>MySpeechMaster</title>
+  <link rel="stylesheet" href="./styles/chrome.css">
+  <link rel="stylesheet" href="./styles/app.css">
+  <link rel="stylesheet" href="./styles/designfile.css">
+</head>
+<body class="df-mirror-page">
+  <div id="mw">
+    <div id="mw-top"><img src="./assets/icon.png" alt="" class="mw-logo"><span id="mw-title" class="mw-title">MySpeechMaster</span><span id="mw-badge" class="mw-badge"></span><span class="mw-sp"></span>
+      <label class="mw-follow"><input type="checkbox" id="mw-follow" checked><span id="mw-follow-l"></span></label>
+      <button type="button" id="mw-prev" class="mw-btn"></button><span id="mw-count" class="mw-count"></span><button type="button" id="mw-next" class="mw-btn"></button>
+      <button type="button" id="mw-goto" class="mw-btn"></button>
+    </div>
+    <div id="mw-main"><div id="mw-strip"></div><div id="mw-stage"><div id="mw-slide"></div></div></div>
+    <div id="mw-notes"></div>
+  </div>
+  <div id="context-menu"></div>
+  <script src="./js/shared/themes.js"></script>
+  <script src="./js/shared/contextMenu.js"></script>
+  <script type="module" src="./js/designfile/mirrorPage.js"></script>
+</body>
+</html>

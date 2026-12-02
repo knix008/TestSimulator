@@ -186,6 +186,8 @@ export async function save() {
 
 export async function saveAs(format = 'myspeech', { password = '' } = {}) {
   if (!store.doc) return false;
+  format = await (await import('../macros/macroUi.js')).macroSaveCheck(format);   // package macros: "VB project" warning for macro-free formats
+  if (!format) return false;
   const info = F.formatInfo(format);   // package pptx: pptx / ppsx / potx / odp
   const ext = info ? info.ext : F.NATIVE_EXT;   // .spch (older files: .myspeech, still opened)
   const name = `${(store.doc.title || stem(store.filePath) || t('untitled')).replace(/[\\/:*?"<>|]+/g, '_')}.${ext}`;
@@ -202,21 +204,26 @@ export async function saveAsFormat(initial = 'pptx') {
   return saveAs(r.format, { password: r.password });
 }
 
-async function writeTo(target, format, password = '') {
-  const pg = progressBox(t('dlg.saving'), { cancellable: false });
+async function writeTo(target, format, password = '', { quiet = false } = {}) {
+  const pg = quiet ? { set() {}, close() {} } : progressBox(t('dlg.saving'), { cancellable: false });
   pg.set(null, typeof target === 'string' ? baseName(target) : target.download);
   // the tab being saved (the user may switch tabs while the file is written)
   const sess = sessions.active || sessions.adopt();
   try {
-    const bundle = docToBundle(format === 'myspeech' ? store.doc : await F.forExport(store.doc), store.media, format === 'myspeech' ? await thumbBytes() : null);
+    const dfx = store.doc.settings?.embedFonts ? await import('../designfile/exportsMore.js') : null;   // package designfile: Embed fonts in the file
+    if (dfx && format === 'myspeech') await dfx.prepareEmbeddedFonts();
+    const bundle = docToBundle(format === 'myspeech' ? store.doc : (await import('../macros/macroModel.js')).macrosForFormat(await F.forExport(store.doc), format), store.media, format === 'myspeech' ? await thumbBytes() : null);   // macrosForFormat: package macros
     // package collab: Encrypt with Password → the .myspeech is encrypted in the page
-    const written = format === 'myspeech' && store.encryptPassword ? await (await import('../db/protect.js')).saveEncrypted(target, bundle) : await P.saveDocument(target, format, bundle, F.passwordFor(format, password));
+    const pw = F.passwordFor(format, password);
+    const written = format === 'myspeech' && store.encryptPassword ? await (await import('../db/protect.js')).saveEncrypted(target, bundle)
+      : dfx && ['pptx', 'ppsx', 'potx'].includes(format) && !pw ? await P.writeFile(target, await dfx.pptxWithFonts(await P.packBundle(bundle, format)), 'application/vnd.openxmlformats-officedocument.presentationml.presentation')   // package designfile: fonts in the PPTX
+        : await P.saveDocument(target, format, bundle, pw);
     if (format === 'myspeech') {
       if (typeof target === 'string') { sess.patch({ filePath: target }); settings.addRecent({ path: target, name: baseName(target) }); }
       if (sess.active) store.setDirty(false); else sess.patch({ dirty: false });
       P.recoveryDelete(sess.recoveryId).catch(() => {});
     }
-    toast(t('msg.saved', { name: baseName(written) }), { kind: 'ok' });
+    if (!quiet) toast(t('msg.saved', { name: baseName(written) }), { kind: 'ok' });
     store.emit('dirty', store.dirty);
     return true;
   } catch (e) {
@@ -286,7 +293,7 @@ export async function pickImageForBackground(slide) {
   if (!f) return;
   const id = await pictureId(f);
   if (!id) return;
-  if (slide.isMaster) store.change(t('i.background'), (d) => { d.master.background = { type: 'image', media: id, mode: 'cover' }; });
+  if (slide.isMaster) store.change(t('i.background'), () => { slide.background = { type: 'image', media: id, mode: 'cover' }; });   // package master: the master / layout shown
   else ops.setSlideProp((s) => { s.background = { type: 'image', media: id, mode: 'cover' }; }, t('i.background'), [slide.id]);
 }
 
@@ -344,11 +351,52 @@ async function convertPictures(doc, media) {
 
 // ── autosave / recovery ──
 let timer = null;
+let saveTimer = null;
 export function startAutosave() {
   clearInterval(timer);
+  clearInterval(saveTimer);
   const min = Number(settings.get('autosaveMin')) || 0;
-  if (!min) return;
-  timer = setInterval(() => autosaveAll(), min * 60000);
+  if (min) timer = setInterval(() => autosaveAll(), min * 60000);
+  // AutoSave (user rule: on by default, every 10 minutes, set in Settings › General)
+  const smin = Math.max(1, Math.min(120, Number(settings.get('autoSaveMin')) || 10));
+  if (settings.get('autoSave') !== false) saveTimer = setInterval(() => autoSaveFiles(), smin * 60000);
+}
+
+/**
+ * AutoSave: every changed document that already has its own .spch file on disk is written to
+ * that file (desktop). Documents without a file — new ones, PowerPoint/ODP files, the web build,
+ * read-only or encrypted ones — get a recovery copy instead, so nothing is lost and no file is
+ * converted behind the user's back. The DB is written only under the save policy (active tab).
+ */
+export async function autoSaveFiles() {
+  let saved = 0, recovered = 0;
+  for (const s of sessions.list.length ? sessions.list : []) {
+    if (!s.doc || !s.dirty) continue;
+    const path = s.filePath;
+    const canFile = P.isDesktop && typeof path === 'string' && F.isNative(path) && !s.get('readOnly') && !s.get('encryptPassword') && !s.get('pptxSource');
+    try {
+      if (canFile) {
+        if (s.active) {
+          if (await writeTo(path, 'myspeech', '', { quiet: true })) saved++;
+          const lib = await import('../db/library.js');
+          if (lib.dbSavePlanNow() !== 'none') await lib.saveToLibrary({ quiet: true, afterFile: true });
+        } else {
+          await P.saveDocument(path, 'myspeech', docToBundle(s.doc, s.media, null), '');
+          s.patch({ dirty: false });
+          P.recoveryDelete(s.recoveryId).catch(() => {});
+          saved++;
+        }
+      } else {
+        await P.recoverySave(s.recoveryId, sessions.titleOf(s, t('untitled')), docToBundle(s.doc, s.media));
+        recovered++;
+      }
+    } catch (e) { console.warn('autosave', e); }
+  }
+  if (saved || recovered) {
+    const el = document.getElementById('st-saved');
+    if (el) el.textContent = t(saved ? 'st.autoSavedFile' : 'st.autosaved', { time: new Date().toLocaleTimeString() });
+  }
+  return { saved, recovered };
 }
 
 /** Recovery copies of every open document with unsaved changes (each tab has its own id). */

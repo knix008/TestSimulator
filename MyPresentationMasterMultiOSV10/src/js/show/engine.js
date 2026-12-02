@@ -7,14 +7,19 @@
 // Used by show.html (audience window), the web build (in the main page), Reading View and the
 // Keynote Live viewer.
 import { renderSlide } from '../render/render.js';
+import { chartPartCounts } from '../charts/types.js';   // package charts
+import { dfEngineHooks } from '../designfile/showExtras.js';   // package designfile
 import { playBuild, splitText, playTransition } from './effects.js';
 import { buildSteps, triggerSequences, stepTimeline, animDuration, paragraphGroups, animUnits, textLevelOf } from './catalog.js';
 import { playSound, stopSounds } from './sounds.js';
 import { morphTextAnims } from './morphText.js';
+import { buildShowToolbar, drawShowStroke, LaserTrail, pointerCursor, INK_DEFAULTS } from './inkTools.js';
 import { Emitter, formatTime } from '../core/util.js';
 import { walkElements, resolveColor, plainText } from '../core/model.js';
 import { startDynamic } from '../render/dynamicBg.js';
 import { ShowMedia } from '../media/showMedia.js';   // media package: playback options, soundtrack, recordings
+import { bindShowLayer, markVisited } from '../extras/onlineVideoRender.js';   // package extras
+import { bindAddins } from '../online/addinShow.js';   // package online
 
 export { buildSteps };
 
@@ -38,7 +43,7 @@ export class ShowEngine extends Emitter {
     this.host = host;
     this.doc = doc;
     this.mediaUrl = mediaUrl;
-    this.opts = { interactive: true, endBlack: true, laserColor: '#ff2a2a', penColor: '#ff3b30', highlighterColor: '#ffeb3b', useTimings: true, ...opts };
+    this.opts = { interactive: true, endBlack: true, laserColor: '#ff2a2a', penColor: '#ff3b30', highlighterColor: INK_DEFAULTS.hlColor, penWidth: INK_DEFAULTS.penWidth, hlWidth: INK_DEFAULTS.hlWidth, hlOpacity: INK_DEFAULTS.hlOpacity, laserSize: INK_DEFAULTS.laserSize, laserTrail: true, pointerShape: 'arrow', useTimings: true, ...opts };
     const from = Math.max(0, Math.min(doc.slides.length - 1, opts.from || 0));
     const given = Array.isArray(opts.order) && opts.order.length;
     this.order = given ? opts.order.slice() : doc.slides.map((s, i) => i).filter((i) => !doc.slides[i].hidden || i === from);
@@ -62,6 +67,7 @@ export class ShowEngine extends Emitter {
     this.trigPos = new Map();
     this.zoomK = 1; this.zoomAt = { x: 0, y: 0 };
     this.mediaBytes = new Map();
+    dfEngineHooks(this);   // package designfile: pointer options, Links Only, exit password, ready indicator, galleries, Reading View bar
     this.build();
     this.on('bookmark', (b) => { if (!this.fireTrigger(`bm:${b.target}:${b.bookmark}`) && b.name) this.fireTrigger(`bm:${b.target}:${b.name}`); });
     if (!opts.live) this.prefetchMedia();
@@ -76,6 +82,12 @@ export class ShowEngine extends Emitter {
     this.stage.className = 'show-stage';
     this.stage.style.cssText = `position:absolute;width:${this.doc.size.w}px;height:${this.doc.size.h}px;transform-origin:0 0;overflow:hidden;background:#000`;
     h.appendChild(this.stage);
+    // highlighter ink: its own canvas, multiplied with the slide so the text under it stays readable
+    this.hlCanvas = document.createElement('canvas');
+    this.hlCanvas.className = 'ink-hl';
+    this.hlCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;mix-blend-mode:multiply';
+    this.stage.appendChild(this.hlCanvas);
+    this.hlCanvas.width = this.doc.size.w; this.hlCanvas.height = this.doc.size.h;
     this.inkCanvas = document.createElement('canvas');
     this.inkCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';
     this.stage.appendChild(this.inkCanvas);
@@ -84,7 +96,8 @@ export class ShowEngine extends Emitter {
     this.cover.style.cssText = 'position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;color:#888;font:20px Segoe UI,Malgun Gothic,sans-serif';
     h.appendChild(this.cover);
     this.laser = document.createElement('div');
-    this.laser.style.cssText = `position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:${this.opts.laserColor};box-shadow:0 0 14px 6px ${this.opts.laserColor}aa;z-index:9;display:none;pointer-events:none`;
+    this.styleLaser();
+    this.trail = new LaserTrail(h);
     h.appendChild(this.laser);
     this.gotoBox = document.createElement('div');
     this.gotoBox.style.cssText = 'position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);z-index:10;background:#000c;color:#fff;font:bold 48px Segoe UI,sans-serif;padding:10px 28px;border-radius:12px;display:none';
@@ -98,6 +111,9 @@ export class ShowEngine extends Emitter {
     this._ro = new ResizeObserver(() => this.fit());
     this._ro.observe(h);
     if (this.opts.interactive && !this.opts.live) this.bindInput();
+    if (this.opts.interactive && !this.opts.live && !this.opts.windowed && !this.opts.kiosk && !this.opts.single) this.toolbar = buildShowToolbar(this, this.opts.labels || {});
+    if (this.opts.defaultTool && this.opts.defaultTool !== 'arrow' && !this.opts.live) this.setTool(this.opts.defaultTool, true);
+    this.applyPointer();
     if (this.opts.previewTransition && this.index > 0) { const cur = this.index; this.enter(cur - 1, { transition: false, built: true }).then(() => this.enter(cur)); }
     else this.enter(this.index, { transition: false, startStep: this.opts.playFrom || 0 });
     if (this.opts.kiosk) this.armIdle();
@@ -579,14 +595,39 @@ export class ShowEngine extends Emitter {
     if (m) this.cover.textContent = '';
     this.emitState();
   }
-  setTool(tool) {
-    this.tool = this.tool === tool ? null : tool;
+  /** keep = select it even when it is the current tool (menus), else a second press goes back to the arrow */
+  setTool(tool, keep = false) {
+    this.tool = keep ? (tool || null) : (this.tool === tool ? null : tool);
     this.laser.style.display = 'none';
-    this.host.style.cursor = this.tool === 'pen' || this.tool === 'highlighter' ? 'crosshair' : this.tool === 'laser' ? 'none' : this.tool === 'eraser' ? 'cell' : '';
+    this.trail?.clear();
+    this.applyPointer();
+    this.toolbar?.paint();
     this.emitState();
   }
-  setPenColor(c) { this.opts.penColor = c; if (this.tool !== 'pen') this.setTool('pen'); else this.emitState(); }
-  setHighlighterColor(c) { this.opts.highlighterColor = c; if (this.tool !== 'highlighter') this.setTool('highlighter'); else this.emitState(); }
+  /** Cursor for the tool, or the pointer shape / Arrow Options (automatic / visible / hidden). */
+  applyPointer() {
+    const t = this.tool;
+    this.host.style.cursor = t === 'pen' || t === 'highlighter' ? 'crosshair' : t === 'laser' ? 'none' : t === 'eraser' ? 'cell' : this.opts.pointer === 'hidden' ? 'none' : pointerCursor(this.opts.pointerShape);
+  }
+  styleLaser() {
+    const c = this.opts.laserColor, z = this.opts.laserSize || 16;
+    this.laser.style.cssText = `position:absolute;width:${z}px;height:${z}px;margin:${-z / 2}px 0 0 ${-z / 2}px;border-radius:50%;background:${c};box-shadow:0 0 ${Math.round(z * 0.8)}px ${Math.round(z / 3)}px ${c}aa;z-index:9;display:none;pointer-events:none`;
+  }
+  /** Change an ink / pointer option during the show; 'prefs' lets the app remember it. */
+  setInkOption(k, v) {
+    this.opts[k] = v;
+    if (k === 'laserColor' || k === 'laserSize') this.styleLaser();
+    const map = { highlighterColor: 'hlColor' };
+    this.emit('prefs', { [map[k] || k]: v });
+    this.toolbar?.paint();
+    this.emitState();
+  }
+  setPenColor(c) { this.setInkOption('penColor', c); if (this.tool !== 'pen') this.setTool('pen', true); }
+  setHighlighterColor(c) { this.setInkOption('highlighterColor', c); if (this.tool !== 'highlighter') this.setTool('highlighter', true); }
+  /** A finished stroke from the presenter view (slide px). */
+  addStroke(stroke) { if (!stroke?.pts?.length) return; const list = this.ink.get(this.slide.id) || []; list.push(stroke); this.ink.set(this.slide.id, list); this.drawInk(); this.emit('ink', { slide: this.slide.id, strokes: list }); }
+  /** Stroke eraser at a slide point (presenter view). */
+  eraseAt(p, r = 20, prev = null) { const list = this.ink.get(this.slide.id) || []; const n = list.length; for (let i = list.length - 1; i >= 0; i--) if (strokeNear(list[i], prev || p, p, r)) list.splice(i, 1); if (list.length !== n) { this.drawInk(); this.emit('ink', { slide: this.slide.id, strokes: list }); } }
   clearInk() { this.ink.delete(this.slide.id); this.drawInk(); this.emit('ink', { slide: this.slide.id, strokes: [] }); }
   toggleInk(v = !this.inkVisible) { this.inkVisible = v; this.drawInk(); this.emitState(); }
 
@@ -612,7 +653,7 @@ export class ShowEngine extends Emitter {
   }
 
   emitState() {
-    this.emit('state', { index: this.index, slideId: this.slide?.id, step: this.step, steps: this.steps.length, ended: this.ended, mode: this.mode, tool: this.tool, elapsed: (performance.now() - this.started) / 1000, zoom: this.zoomK, inkVisible: this.inkVisible, subtitles: !!this.subs?.on, order: this.order, navigator: !!this.navigatorEl });
+    this.emit('state', { index: this.index, slideId: this.slide?.id, step: this.step, steps: this.steps.length, ended: this.ended, mode: this.mode, tool: this.tool, elapsed: (performance.now() - this.started) / 1000, zoom: this.zoomK, inkVisible: this.inkVisible, subtitles: !!this.subs?.on, order: this.order, navigator: !!this.navigatorEl, penColor: this.opts.penColor, highlighterColor: this.opts.highlighterColor, penWidth: this.opts.penWidth, hlWidth: this.opts.hlWidth, hlOpacity: this.opts.hlOpacity, laserColor: this.opts.laserColor });
     if (this.navCount) this.navCount.textContent = `${this.order.indexOf(this.index) + 1} / ${this.order.length}`;
   }
 
@@ -646,10 +687,11 @@ export class ShowEngine extends Emitter {
     h.addEventListener('wheel', (e) => {
       if (e.ctrlKey) { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? 1.25 : 0.8, e); return; }
       if (this.navigatorEl || e.target.closest?.('.show-overlay')) return;
+      if (this.opts.linksOnly) return;   // package designfile: Keynote Links Only
       if (e.deltaY > 0) this.next(); else this.prev();
     }, { passive: false });
     let hideT = null;
-    h.addEventListener('mousemove', () => { if (this.tool) return; h.style.cursor = ''; clearTimeout(hideT); hideT = setTimeout(() => { if (!this.tool && !this.opts.windowed) h.style.cursor = 'none'; }, 2500); });
+    h.addEventListener('mousemove', () => { if (this.tool) return; h.style.cursor = this.opts.pointer === 'hidden' ? 'none' : pointerCursor(this.opts.pointerShape); clearTimeout(hideT); if (this.opts.pointer === 'visible') return; hideT = setTimeout(() => { if (!this.tool && !this.opts.windowed) h.style.cursor = 'none'; }, 2500); });   // pointer: package designfile (Arrow Options)
   }
   bindHover(layer) {
     // Action Settings › Mouse Over, and the hand cursor over clickable objects
@@ -661,6 +703,8 @@ export class ShowEngine extends Emitter {
       const hv = el.actions?.hover;
       if (hv && ((hv.kind && hv.kind !== 'none') || hv.sound || hv.highlight)) node.addEventListener('pointerenter', () => { if (!this.tool) this.runAction(hv, el, node); });
     }
+    bindShowLayer(this, layer);   // package extras: online video players, followed hyperlinks
+    bindAddins(this, layer);   // package online: timers run, polls update live
   }
   destroy() {
     this.media?.destroy();
@@ -682,7 +726,7 @@ export class ShowEngine extends Emitter {
     if (k === 'Enter' && this.typed) { const n = Number(this.typed) - 1; this.typed = ''; this.gotoBox.style.display = 'none'; this.goto(n); return; }
     if (this.typed && k !== 'Backspace') { this.typed = ''; this.gotoBox.style.display = 'none'; }
     if (this.navigatorEl) { if (k === 'Escape' || k === 'g' || k === 'G' || k === '-') { e.preventDefault(); this.toggleNavigator(false); } return; }
-    if (this.opts.kiosk && k !== 'Escape') return;
+    if ((this.opts.kiosk || this.opts.linksOnly) && k !== 'Escape') return;   // linksOnly: package designfile
     if (e.ctrlKey || e.metaKey) {
       const lk = k.toLowerCase();
       const m = { p: 'pen', i: 'highlighter', e: 'eraser', l: 'laser' }[lk];
@@ -746,6 +790,7 @@ export class ShowEngine extends Emitter {
   }
   onDown(e) {
     if (e.button !== 0) return;
+    if (this.host.querySelector('.show-tool-menu') && !e.target.closest?.('.show-tool-menu')) return;   // a click outside the tools menu only closes it
     if (this.opts.kiosk) this.armIdle();
     if (e.target.closest?.('.show-navbar, .show-overlay')) return;
     if (this.tool === 'pen' || this.tool === 'eraser' || this.tool === 'highlighter') { this.startInk(e); return; }
@@ -756,7 +801,13 @@ export class ShowEngine extends Emitter {
       const chain = [];
       for (let n = node; n; n = n.parentElement?.closest?.('.el[data-id]')) chain.push(n);
       const runLink = e.target.closest?.('a.tl');
-      if (runLink) { this.emit('link', { kind: 'url', url: runLink.dataset.href }); return; }
+      if (runLink) {   // package extras: link objects (slides, custom shows, files …), followed colour
+        let lo = null;
+        try { lo = runLink.dataset.link ? JSON.parse(runLink.dataset.link) : null; } catch { /* */ }
+        markVisited(this, runLink.dataset.href, this.host);
+        if (lo && lo.kind && lo.kind !== 'url') this.followLink(lo); else this.emit('link', { kind: 'url', url: runLink.dataset.href });
+        return;
+      }
       for (const n of chain) {
         const el = this.findEl(n.dataset.id);
         if (!el) continue;
@@ -765,11 +816,11 @@ export class ShowEngine extends Emitter {
         const act = el.actions?.click;
         if (act && act.kind && act.kind !== 'none') { this.runAction(act, el, n); return; }
         if (act && (act.sound || act.highlight)) this.runAction(act, el, n);
-        if (el.link) { this.followLink(el.link); return; }
+        if (el.link) { markVisited(this, el.link, this.host); this.followLink(el.link); return; }
       }
       if (e.target.closest('video, audio, .media-bar')) return;
     }
-    if (this.opts.kiosk) return;
+    if (this.opts.kiosk || this.opts.linksOnly) return;   // linksOnly: package designfile
     if (this.slide.transition?.advance?.onClick === false && this.step + 1 >= this.steps.length) return;
     this.next();
   }
@@ -800,6 +851,7 @@ export class ShowEngine extends Emitter {
       case 'lastViewed': { const i = this.history.pop(); if (i != null) this.enter(i, { built: true }).then(() => { this.history.pop(); }); break; }
       case 'customShow': this.playCustomShow(l.show, l.returnAfter !== false); break;
       case 'end': this.emit('exit'); break;
+      case 'macro': this.emit('link', { kind: 'macro', macro: l.macro }); break;   // package macros: Action Settings › Run macro
       default: break;
     }
   }
@@ -809,6 +861,7 @@ export class ShowEngine extends Emitter {
       const r = this.host.getBoundingClientRect();
       this.laser.style.display = 'block';
       this.laser.style.left = `${e.clientX - r.left}px`; this.laser.style.top = `${e.clientY - r.top}px`;
+      if (this.opts.laserTrail !== false) this.trail.add(e.clientX - r.left, e.clientY - r.top, this.opts.laserColor, this.opts.laserSize || 16);
       this.emit('pointer', { x: this.lastPointer.x / this.doc.size.w, y: this.lastPointer.y / this.doc.size.h });
     }
   }
@@ -824,33 +877,35 @@ export class ShowEngine extends Emitter {
     this.ink.set(this.slide.id, strokes);
     const erase = this.tool === 'eraser';
     const hl = this.tool === 'highlighter';
-    const stroke = { color: hl ? this.opts.highlighterColor : this.opts.penColor, width: hl ? 22 : 5, alpha: hl ? 0.45 : 1, kind: hl ? 'highlighter' : 'pen', pts: [this.toSlide(e)] };
+    const stroke = { color: hl ? this.opts.highlighterColor : this.opts.penColor, width: hl ? (this.opts.hlWidth || 18) : (this.opts.penWidth || 4), alpha: hl ? (this.opts.hlOpacity ?? 0.45) : 1, kind: hl ? 'highlighter' : 'pen', pts: [this.inkPt(e)] };   // inkPt: package draw (pressure + time)
     if (!erase) strokes.push(stroke);
+    let lastP = this.toSlide(e);
     const tgt = this.host;
     try { tgt.setPointerCapture(e.pointerId); } catch { /* */ }
     const mv = (ev) => {
       const p = this.toSlide(ev);
-      if (erase) { const before = strokes.length; for (let i = strokes.length - 1; i >= 0; i--) if (strokes[i].pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 20)) strokes.splice(i, 1); if (strokes.length !== before) this.drawInk(); return; }
-      stroke.pts.push(p); this.drawInk();
+      if (erase) { const before = strokes.length; for (let i = strokes.length - 1; i >= 0; i--) if (strokeNear(strokes[i], lastP || p, p, 20)) strokes.splice(i, 1); lastP = p; if (strokes.length !== before) this.drawInk(); return; }
+      stroke.pts.push(this.inkPt(ev)); this.drawInk();
     };
     const up = () => { tgt.removeEventListener('pointermove', mv); tgt.removeEventListener('pointerup', up); this.emit('ink', { slide: this.slide.id, strokes }); };
     tgt.addEventListener('pointermove', mv);
     tgt.addEventListener('pointerup', up);
   }
+  /** package draw: a show ink point with pressure and time (kept ink becomes ink objects with Replay). */
+  inkPt(ev) { return { ...this.toSlide(ev), p: ev.pointerType === 'mouse' || !(ev.pressure > 0) ? 0.5 : Math.round(ev.pressure * 100) / 100, t: Math.round(ev.timeStamp || performance.now()) }; }
   setInk(slideId, strokes) { this.ink.set(slideId, strokes); this.drawInk(); }
   drawInk() {
-    const g = this.inkCanvas.getContext('2d');
+    const g = this.inkCanvas.getContext('2d'), hg = this.hlCanvas.getContext('2d');
     g.clearRect(0, 0, this.inkCanvas.width, this.inkCanvas.height);
+    hg.clearRect(0, 0, this.hlCanvas.width, this.hlCanvas.height);
     if (!this.inkVisible) return;
     for (const s of this.ink.get(this.slide?.id) || []) {
-      g.globalAlpha = s.alpha ?? 1;
-      g.globalCompositeOperation = s.kind === 'highlighter' ? 'multiply' : 'source-over';
-      g.strokeStyle = s.color; g.lineWidth = s.width || 5; g.lineCap = s.kind === 'highlighter' ? 'butt' : 'round'; g.lineJoin = 'round';
-      g.beginPath();
-      s.pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
-      g.stroke();
+      // highlighter: one translucent chisel-tip fill per stroke on the multiply canvas; pen: on top
+      const c = s.kind === 'highlighter' ? hg : g;
+      c.globalAlpha = s.alpha ?? 1;
+      drawShowStroke(c, s);
     }
-    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1; hg.globalAlpha = 1;
   }
   hasInk() { for (const v of this.ink.values()) if (v.length) return true; return false; }
 
@@ -926,12 +981,17 @@ export class ShowEngine extends Emitter {
   setSubtitleLayout(pos) { this.subLayout = pos; this.fit(); }
 }
 
+/** Does a stroke pass within r of the segment a→b (a fast eraser sweep skips no stroke)? */
+function strokeNear(s, a, b, r) {
+  const lim = r + (s.width || 4) / 2, dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
+  return s.pts.some((q) => { const k = L ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / L)) : 0; return Math.hypot(q.x - (a.x + dx * k), q.y - (a.y + dy * k)) < lim; });
+}
+
 function escapeText(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 /** Chart parts of a chart animation (unit index → CSS selector, or 'bg' for the background). */
 export function chartUnits(a, el) {
-  const nS = el.chart?.series?.length || 0, nC = el.chart?.categories?.length || 0;
-  const pie = ['pie', 'doughnut'].includes(el.chart?.kind);
+  const { nS, nC, pie } = chartPartCounts(el.chart);   // package charts: visible series / categories of every chart type
   const out = [];
   if (a.chartBackground !== false) out.push('bg');
   if (pie) { for (let c = 0; c < nC; c++) out.push(`[data-c="${c}"]`); return out; }

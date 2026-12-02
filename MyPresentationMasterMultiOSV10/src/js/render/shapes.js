@@ -12,6 +12,8 @@
 //   noFill?,  true when `d` is an open outline that must only be stroked (brackets, braces, arc)
 // }
 import { actionButtonGeometry } from './actionButtons.js';   // show package: Action Buttons
+import { OOXML_SHAPES } from './ooxmlShapes.data.js';   // package fillline: exact DrawingML presets
+import { isOoxmlShape, ooxmlGeometry, ooxmlHandles, ooxmlDefaultAdj } from './ooxmlGeom.js';   // package fillline
 
 export const SHAPES = [
   // basic
@@ -126,8 +128,6 @@ export const SHAPES = [
   { id: 'wedgeRoundRectCallout', cat: 'callouts', ko: '둥근 사각형 설명선', en: 'Rounded Rectangular Callout', adj: [0.36, 0.8] },
   { id: 'wedgeEllipseCallout', cat: 'callouts', ko: '타원형 설명선', en: 'Oval Callout', adj: [0.36, 0.8] },
   { id: 'cloudCallout', cat: 'callouts', ko: '구름 모양 설명선', en: 'Cloud Callout', adj: [0.36, 0.8] },
-  { id: 'borderCallout1', cat: 'callouts', ko: '설명선: 선', en: 'Callout: Line', adj: [0.3, 0.8] },
-  { id: 'accentCallout1', cat: 'callouts', ko: '설명선: 강조선', en: 'Callout: Line with Accent Bar', adj: [0.3, 0.8] },
   // math
   { id: 'mathPlus', cat: 'math', ko: '더하기 기호', en: 'Plus Sign', adj: [0.235] },
   { id: 'mathMinus', cat: 'math', ko: '빼기 기호', en: 'Minus Sign', adj: [0.235] },
@@ -135,6 +135,8 @@ export const SHAPES = [
   { id: 'mathDivide', cat: 'math', ko: '나누기 기호', en: 'Division Sign', adj: [0.235] },
   { id: 'mathEqual', cat: 'math', ko: '같음 기호', en: 'Equal', adj: [0.235, 0.118] },
   { id: 'mathNotEqual', cat: 'math', ko: '같지 않음 기호', en: 'Not Equal', adj: [0.235, 0.118] },
+  // package fillline: the remaining DrawingML presets, drawn with their exact formulas (render/ooxmlGeom.js)
+  ...Object.entries(OOXML_SHAPES).map(([id, d]) => ({ id, cat: d.cat, ko: d.ko, en: d.en, adj: ooxmlDefaultAdj(id), ooxml: true })),
 ];
 
 export const SHAPE_CATS = [
@@ -1174,6 +1176,7 @@ function build(id, w, h, adj) {
 /** SVG geometry of a preset shape. Unknown ids fall back to a rectangle. */
 export function shapeGeometry(id, w, h, adj) {
   if (typeof id === 'string' && id.startsWith('actionButton')) return actionButtonGeometry(id, w, h);   // show package
+  if (isOoxmlShape(id)) return ooxmlShapeGeometry(id, w, h, adj);   // package fillline
   const { g, w: W, h: H2 } = build(id, w, h, adj);
   const xf = g.xf || null;
   const out = { d: g.d.str(xf) };
@@ -1196,6 +1199,7 @@ export function shapeGeometry(id, w, h, adj) {
  * Two-value handles (callout tips) also carry { index2, toAdj2 } for the second adjustment.
  */
 export function adjHandles(id, w, h, adj) {
+  if (isOoxmlShape(id)) return ooxmlHandles(id, w, h, adj).map((hd) => ({ ...hd, toAdj: (px, py) => clamp01(hd.toAdj(px, py)), ...(hd.toAdj2 ? { toAdj2: (px, py) => clamp01(hd.toAdj2(px, py)) } : {}) }));   // package fillline
   const { g } = build(id, w, h, adj);
   const xf = g.xf || null;
   return (g.handles || []).map((hd) => {
@@ -1229,6 +1233,21 @@ export function shapeIconSvg(id, size = 24) {
   const sz = typeof size === 'number' ? size : String(size).replace(/"/g, '');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">`
     + `<g transform="translate(${ox} ${oy})"><path d="${g.d}" fill="${fill}" fill-opacity="0.18"/>${extra}</g></svg>`;
+}
+
+// package fillline: formula-engine presets → the shapeGeometry contract (+ `layers`, every DrawingML path
+// with its own fill mode and stroke flag; `extra` keeps the shaded / outline-only paths for older readers)
+function ooxmlShapeGeometry(id, w, h, adj) {
+  const g = ooxmlGeometry(id, w, h, adj);
+  const W = Math.max(0, fin(+w, 0)), H2 = Math.max(0, fin(+h, 0));
+  const main = g.layers.find((l) => l.fill === 'norm');
+  const out = { d: g.d, layers: g.layers };
+  const extra = g.layers.filter((l) => l !== main && l.fill !== 'norm').map((l) => ({ d: l.d, fill: /^darken/.test(l.fill) ? 'darken' : /^lighten/.test(l.fill) ? 'lighten' : 'none' }));
+  if (extra.length) out.extra = extra;
+  if (!main) out.noFill = true;
+  const x = clamp(fin(g.text.x), 0, W), y = clamp(fin(g.text.y), 0, H2);
+  out.text = { x, y, w: clamp(fin(g.text.w), 0, W - x), h: clamp(fin(g.text.h), 0, H2 - y) };
+  return out;
 }
 
 /** Look up shape metadata. */

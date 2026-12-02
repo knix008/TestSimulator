@@ -87,7 +87,7 @@ export async function run(url, test) {
       await E(`document.querySelector('.sp-card-templates .sp-filter button[data-cat="all"]').click()`);
       await sleep(200);
       // the data agrees
-      const data = await E(`Promise.all([import('/js/content/templates.js'), import('/js/content/samples.js')]).then(([a, b]) => a.TEMPLATE_CATS.map((c) => [a.TEMPLATES.filter((x) => x.cat === c.id).length, b.SAMPLES.filter((x) => x.cat === c.id).length]))`);
+      const data = await E(`Promise.all([import('/js/content/templates.js'), import('/js/content/sampleFiles.js').then((m) => m.sampleList())]).then(([a, smp]) => a.TEMPLATE_CATS.map((c) => [a.TEMPLATES.filter((x) => x.cat === c.id).length, smp.filter((x) => x.cat === c.id).length]))`);   // samples: samples/index.json
       ok(new Set(data.map((x) => x[0])).size === 1 && new Set(data.map((x) => x[1])).size === 1, `data ${JSON.stringify(data)}`);
       noErrors();
     });
@@ -132,19 +132,21 @@ export async function run(url, test) {
 
     await test('start', 'window size changes never move, reflow or rescale the cards', async () => {
       const before = await cells();
-      const { windowId } = await p.send('Browser.getWindowForTarget');
+      // headless windows ignore Browser.setWindowBounds: resize the page's viewport instead
+      await p.unpinViewport();   // cdp.mjs pins the viewport; this case resizes the real window
       for (const [w, h] of [[1000, 700], [1800, 1000], [1500, 950]]) {
-        await p.send('Browser.setWindowBounds', { windowId, bounds: { width: w, height: h } });
+        await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
         await sleep(400);
         const now = await cells();
         ok(JSON.stringify(now) === JSON.stringify(before), `at ${w}×${h}: ${JSON.stringify(now)} vs ${JSON.stringify(before)}`);
       }
       // smaller window → the board scrolls
-      await p.send('Browser.setWindowBounds', { windowId, bounds: { width: 1000, height: 700 } });
+      await p.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 700, deviceScaleFactor: 1, mobile: false });
       await sleep(400);
       ok(await E('(() => { const s = document.querySelector(".start-scroll"); return s.scrollWidth > s.clientWidth; })()'), 'horizontal scroll at 1000 px');
-      await p.send('Browser.setWindowBounds', { windowId, bounds: { width: 1500, height: 950 } });
+      await p.send('Emulation.clearDeviceMetricsOverride');
       await sleep(400);
+      await p.pinViewport();
       noErrors();
     });
 
@@ -264,6 +266,7 @@ export async function run(url, test) {
       await sleep(80);
       let r = await E(`({ h: document.getElementById('ruler-h').classList.contains('has-mouse'), v: document.getElementById('ruler-v').classList.contains('has-mouse'), hx: +document.getElementById('ruler-h').dataset.mouse, vy: +document.getElementById('ruler-v').dataset.mouse,
         lx: document.querySelector('#ruler-h .ruler-mouse').getBoundingClientRect().left, ty: document.querySelector('#ruler-v .ruler-mouse').getBoundingClientRect().top })`);
+      ok(await E(`getComputedStyle(document.querySelector('#ruler-h .ruler-mouse')).backgroundColor`) === 'rgb(232, 17, 35)' && await E(`getComputedStyle(document.querySelector('#ruler-v .ruler-mouse')).backgroundColor`) === 'rgb(232, 17, 35)', 'the mouse-position lines are red (user rule)');
       ok(r.h && r.v, `shown ${JSON.stringify(r)}`);
       ok(Math.abs(r.hx - 200) < 2 && Math.abs(r.vy - 100) < 2, `units ${r.hx},${r.vy}`);
       ok(Math.abs(r.lx - pt.x) < 1.5 && Math.abs(r.ty - pt.y) < 1.5, `line at the pointer ${r.lx},${r.ty} vs ${pt.x},${pt.y}`);
@@ -347,7 +350,7 @@ export async function run(url, test) {
       await p.click(pt.x, pt.y);
       await sleep(300);
       ok(await E(`__msm.store.selection[0]`) === ids.shape, 'clicked shape is selected');
-      const chk = (label) => E(`(() => { const l = [...document.querySelectorAll('#inspector label.dlg-check')].find((x) => x.textContent.trim().startsWith('${label}')); l.querySelector('input').click(); return 1; })()`);
+      const chk = (label) => E(`(() => { const l = [...document.querySelectorAll('#inspector label.dlg-check')].find((x) => x.textContent.trim().startsWith('${label}')); if (!l) throw new Error('no check box ${label}: ' + [...document.querySelectorAll('#inspector label.dlg-check')].map((x) => x.textContent.trim()).join(' | ')); l.querySelector('input').click(); return 1; })()`);
       await chk('Flip horizontal');
       await sleep(120);
       ok(await E('__msm.store.selected()[0].flipH') === true, 'flipH');
@@ -427,6 +430,81 @@ export async function run(url, test) {
       await E(`__msm.ui.setLanguage('en').then(() => 1)`);
       await E(`__msm.settings.patch('panels', { right: true, rightW: 300 }); __msm.ui.applyPanels(); 1`);
       ok(!problems.length, `${problems.length} layout problems:\n${problems.slice(0, 25).join('\n')}`);
+      noErrors();
+    });
+
+    // ── menu bar and toolbar never clip; every menu stays reachable ──
+    const BARS_JS = `(() => {
+      const out = [];
+      const minW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--min-app-w')) || 0;
+      for (const id of ['menubar', 'toolbar']) {
+        const bar = document.getElementById(id);
+        const br = bar.getBoundingClientRect();
+        const kids = [...bar.children].filter((c) => c.getClientRects().length && getComputedStyle(c).visibility !== 'hidden');
+        const items = id === 'menubar' ? kids.flatMap((c) => (c.id === 'menubar-menus' ? [...c.children].filter((x) => x.getClientRects().length) : [c])) : kids;
+        for (const c of items) {
+          const r = c.getBoundingClientRect();
+          if (r.width < 1) continue;
+          if (r.right > Math.min(br.right, innerWidth) + 0.5 || r.left < br.left - 0.5) out.push(id + ' item clipped: ' + (c.id || c.className) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + ' bar ..' + Math.round(Math.min(br.right, innerWidth)));
+        }
+        const rs = items.map((c) => [c, c.getBoundingClientRect()]).filter(([, r]) => r.width >= 1).sort((a, b) => a[1].left - b[1].left);
+        for (let i = 1; i < rs.length; i++) if (rs[i][1].left < rs[i - 1][1].right - 0.5) out.push(id + ' overlap: ' + (rs[i - 1][0].id || rs[i - 1][0].className) + ' / ' + (rs[i][0].id || rs[i][0].className));
+        if (id === 'toolbar' && bar.scrollWidth > bar.clientWidth + 1) out.push('toolbar content wider than the bar');
+      }
+      if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page wider than the window');
+      const btns = [...document.querySelectorAll('#menubar-menus > .menubar-btn:not(#menubar-more)')];
+      const more = document.getElementById('menubar-more');
+      for (const b of btns) if (!b.getClientRects().length && !(b.classList.contains('mb-overflow') && more && !more.hidden && more.getClientRects().length)) out.push('menu unreachable: ' + b.id);
+      return { out, minW, fit: document.getElementById('menubar-menus').dataset.fit };
+    })()`;
+    await test('menubar', 'menu bar and toolbar: nothing clipped or overlapping at the minimum, 1280, 1500 and 1920 px (Korean, English); every menu reachable', async () => {
+      const problems = [];
+      await p.unpinViewport();
+      for (const lang of ['ko', 'en']) {
+        await E(`__msm.ui.setLanguage('${lang}').then(() => __msm.ui.fitWindowMin())`);
+        await sleep(300);
+        const minW = Math.ceil(await E(`__msm.ui.fitWindowMin()`));
+        for (const w of [minW, 1280, 1500, 1920].filter((x) => x >= minW)) {
+          await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
+          await sleep(350);
+          const r = await E(BARS_JS);
+          for (const x of r.out) problems.push(`${lang} ${w}px (${r.fit}): ${x}`);
+        }
+      }
+      await p.send('Emulation.clearDeviceMetricsOverride');
+      await p.pinViewport();
+      await E(`__msm.ui.setLanguage('en').then(() => 1)`);
+      ok(!problems.length, problems.slice(0, 20).join('\n'));
+      noErrors();
+    });
+    await test('menubar', 'narrow window: menus go icon-only, then into "»" which opens them; Alt+letter opens a menu that is in "»"', async () => {
+      await p.unpinViewport();
+      await p.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(400);
+      const st = await E(`({ hidden: [...document.querySelectorAll('#menubar-menus > .mb-overflow')].map((b) => b.id.replace('menubar-', '')), iconOnly: document.querySelectorAll('#menubar-menus > .mb-icon-only').length, more: !document.getElementById('menubar-more').hidden })`);
+      ok(st.more && st.hidden.length > 0 && st.iconOnly > 0, JSON.stringify(st));
+      const r = (await E(BARS_JS)).out.filter((x) => /^menubar|menu unreachable/.test(x));
+      ok(!r.length, r.join('\n'));
+      // » lists exactly the hidden menus
+      const m = await center('#menubar-more');
+      await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: m.x, y: m.y, button: 'left', buttons: 1, clickCount: 1 });
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: m.x, y: m.y, button: 'left', clickCount: 1 });
+      await sleep(300);
+      const labels = await E(`[...document.querySelectorAll('#context-menu .ctx-label')].filter((x) => x.getClientRects().length).map((x) => x.textContent.trim())`);
+      const want = await E(`(async () => { const { STRINGS } = await import('/js/core/strings.js'); const { menubarDefs } = await import('/js/editor/menus.js'); const h = ${JSON.stringify(st.hidden)}; return menubarDefs().filter((d) => h.includes(d.id)).map((d) => STRINGS[d.label][1]); })()`);
+      ok(JSON.stringify(labels.slice(0, want.length)) === JSON.stringify(want), `» ${labels} vs ${want}`);
+      await E('window.ContextMenu.hide(); 1');
+      // Alt+letter on a menu inside »
+      const id = st.hidden[st.hidden.length - 1];
+      const key = await E(`import('/js/editor/menubarFit.js').then((f) => [...f.menuMnemonics()].find(([, v]) => v === '${id}')[0])`);
+      await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: key.toLowerCase(), code: `Key${key}`, modifiers: 1, windowsVirtualKeyCode: key.charCodeAt(0) });
+      await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: key.toLowerCase(), code: `Key${key}`, modifiers: 1, windowsVirtualKeyCode: key.charCodeAt(0) });
+      await sleep(300);
+      ok(await E('window.ContextMenu.isOpen() && document.querySelectorAll("#context-menu .ctx-label").length > 2'), `Alt+${key} opens ${id}`);
+      await E('window.ContextMenu.hide(); 1');
+      await p.send('Emulation.clearDeviceMetricsOverride');
+      await p.pinViewport();
+      await sleep(300);
       noErrors();
     });
   } finally {

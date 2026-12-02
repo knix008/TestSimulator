@@ -9,6 +9,7 @@ import { makeElement, makeSlide, plainText, titleElement, walkElements } from '.
 import { SOUNDS } from '../show/catalog.js';
 import { playSound } from '../show/sounds.js';
 import { makeCustomShow, copyCustomShow } from '../show/customShows.js';
+import { inkPrefs } from '../show/inkTools.js';
 import { SPOKEN_LANGS, SUBTITLE_LANGS, SUBTITLE_ENGINES, speechRecognitionAvailable } from '../show/subtitles.js';
 import { ACTION_BUTTONS } from '../render/actionButtons.js';
 import { DYNAMIC_BACKGROUNDS, DYNAMIC_DEFAULT_COLORS, drawDynamic, defaultDynamicFill } from '../render/dynamicBg.js';
@@ -18,6 +19,8 @@ import { openDialog, toast } from './dialogs.js';
 import { icon, flag } from './uiIcons.js';
 import * as ops from './ops.js';
 import * as P from '../io/platform.js';
+import { setupShowExtras, prepareSetupExtras, applySetupExtras } from '../designfile/setupExtras.js';   // package designfile
+import { macroNames } from '../macros/macroList.js';   // package macros: Run macro
 
 const form = (...rows) => h('div', { class: 'dlg-form' }, ...rows);
 const frow = (label, ...ctl) => h('div', { class: 'dlg-row' }, h('label', { class: 'dlg-label', text: label }), h('div', { class: 'dlg-ctl' }, ...ctl));
@@ -53,7 +56,7 @@ export function actionSettingsDialog(elId) {
   const soundOpts = [{ value: 'stop', label: t('anim.stopSound') }, ...SOUNDS.map((s) => ({ value: `b:${s}`, label: t(`snd.${s}`) })), ...Object.entries(store.doc.media || {}).filter(([, m]) => /^audio\//.test(m.mime)).map(([id, m]) => ({ value: `m:${id}`, label: `♪ ${m.name || id}` }))];
   for (const which of ['click', 'hover']) {
     const a = st[which];
-    const mode = a.kind === 'program' ? 'program' : a.kind && a.kind !== 'none' ? 'link' : 'none';
+    const mode = a.kind === 'program' ? 'program' : a.kind === 'macro' ? 'macro' : a.kind && a.kind !== 'none' ? 'link' : 'none';   // macro: package macros
     const linkKind = LINK_KINDS.includes(a.kind) ? a.kind : 'next';
     const name = `act-${which}`;
     const linkSel = select(LINK_KINDS.map((k) => ({ value: k, label: t(`act.${k}`) })), linkKind, (v) => { a.kind = v; sync(); });
@@ -73,6 +76,12 @@ export function actionSettingsDialog(elId) {
       const sel = await P.nativeDialog.open({ multiple: false });
       if (sel) { a.progPath = typeof sel === 'string' ? sel : sel.path; prog.value = a.progPath; }
     });
+    // package macros: Run macro (the document's macros; the macro security rules apply in the show)
+    const macs = macroNames(store.doc);
+    if (a.kind === 'macro' && a.macro && !macs.includes(a.macro)) macs.unshift(a.macro);
+    const macroSel = select(macs.length ? macs.map((m) => ({ value: m, label: m })) : [{ value: '', label: t('mac.none') }], a.kind === 'macro' ? a.macro || macs[0] || '' : macs[0] || '', (v) => { a.macroName = v; });
+    macroSel.classList.add('act-macro');
+    if (!macs.length) macroSel.disabled = true;
     const sndVal = !a.sound ? '' : a.sound.name === 'stop' ? 'stop' : a.sound.media ? `m:${a.sound.media}` : `b:${a.sound.name}`;
     let soundOn = !!a.sound;
     const sndSel = select(soundOpts, sndVal || 'b:chime', (v) => { a.sound = v === 'stop' ? { name: 'stop' } : v.startsWith('m:') ? { media: v.slice(2) } : { name: v.slice(2) }; });
@@ -82,7 +91,7 @@ export function actionSettingsDialog(elId) {
       if (a.kind === 'slide') extra.append(frow(t('i.linkSlide'), slideSel));
       if (a.kind === 'customShow') extra.append(frow(t('show.customShows'), csSel), frow('', csRet));
       if (a.kind === 'url') extra.append(frow(t('i.linkUrl'), url));
-      if (a.kind === 'file') extra.append(frow(t('act.file'), path, browse));
+      if (a.kind === 'file') extra.append(frow(t('act.fileLabel'), path, browse));
     };
     st[which]._mode = mode;
     const page = form(
@@ -90,6 +99,7 @@ export function actionSettingsDialog(elId) {
       frow('', radio(name, 'link', mode, t('act.hyperlink'), () => { a._mode = 'link'; a.kind = linkSel.value; sync(); }), linkSel),
       extra,
       frow('', radio(name, 'program', mode, t('act.runProgram'), () => { a._mode = 'program'; })), frow('', prog, progBrowse),
+      frow('', radio(name, 'macro', mode, t('act.runMacro'), () => { a._mode = 'macro'; a.macroName ??= macroSel.value; })), frow('', macroSel),   // package macros
       frow('', check(t('act.playSound'), soundOn, (v) => { soundOn = v; if (v && !a.sound) a.sound = { name: 'chime' }; if (!v) delete a.sound; }), sndSel, ibtn('play', '', () => playSound(a.sound || { name: 'chime' }, (id) => store.mediaUrl(id)), { title: t('cmd.previewAnim') })),
       frow('', check(t('act.highlight'), !!a.highlight, (v) => { a.highlight = v; })),
       P.isDesktop ? null : h('div', { class: 'dlg-hint', text: t('act.webNote') }),
@@ -107,6 +117,7 @@ export function actionSettingsDialog(elId) {
   }
   const finalAct = (a) => {
     if (a._mode === 'none') return a.sound || a.highlight ? { kind: 'none', ...(a.sound ? { sound: a.sound } : {}), highlight: !!a.highlight } : null;
+    if (a._mode === 'macro') { const mm = a.macroName ?? a.macro ?? ''; if (!mm) return null; const o = { kind: 'macro', macro: mm, highlight: !!a.highlight }; if (a.sound) o.sound = a.sound; return o; }   // package macros
     const out = { kind: a._mode === 'program' ? 'program' : a.kind, highlight: !!a.highlight };
     if (a.sound) out.sound = a.sound;
     if (out.kind === 'slide') out.slide = a.slide || store.doc.slides[0].id;
@@ -234,7 +245,7 @@ export async function setupShowDialog() {
   const st = {
     type: s.showType || (s.kiosk ? 'kiosk' : 'speaker'), range: { kind: 'all', from: 1, to: d.slides.length, show: null, ...(s.range || {}) },
     loop: !!s.loop, noNarration: !!s.noNarration, noAnimation: !!s.noAnimation, useTimings: s.useTimings !== false,
-    penColor: s.penColor || settings.get('penColor'), laserColor: s.laserColor || settings.get('laserColor'), highlighterColor: s.highlighterColor || '#ffeb3b',
+    penColor: s.penColor || inkPrefs(settings).penColor, laserColor: s.laserColor || inkPrefs(settings).laserColor, highlighterColor: s.highlighterColor || inkPrefs(settings).hlColor,
     presenter: s.usePresenter !== false, mon: String(settings.get('showMonitor')), pmon: String(settings.get('presenterMonitor')),
   };
   if (!st.range.to) st.range.to = d.slides.length;
@@ -267,11 +278,16 @@ export async function setupShowDialog() {
       frow(t('dlg.presenterDisplay'), select(mOpts, st.pmon, (v) => { st.pmon = v; })),
       check(t('dlg.presenterOn'), st.presenter, (v) => { st.presenter = v; }),
       h('div', { class: 'ibtn-row' }, ibtn('subtitles', t('cmd.subtitleSettings'), () => subtitleSettingsDialog()))),
+    ...setupShowExtras(st),   // package designfile: pointer, Links Only, exit password, Swap Displays
   );
-  return openDialog({ id: 'setupshow', title: t('dlg.setupTitle'), icon: 'monitor', size: 'l', body, buttons: [{ label: t('btn.cancel'), value: null }, { label: t('btn.ok'), primary: true, action: () => {
+  return openDialog({ id: 'setupshow', title: t('dlg.setupTitle'), icon: 'monitor', size: 'l', body, buttons: [{ label: t('btn.cancel'), value: null }, { label: t('btn.ok'), primary: true, action: async () => {
+    await prepareSetupExtras(st);   // package designfile
     settings.set('showMonitor', Number(st.mon)); settings.set('presenterMonitor', Number(st.pmon));
     store.change(t('dlg.setupTitle'), (doc) => {
-      Object.assign(doc.settings, { showType: st.type, kiosk: st.type === 'kiosk', loop: st.loop || st.type === 'kiosk', range: st.range, noNarration: st.noNarration, noAnimation: st.noAnimation, useTimings: st.useTimings, penColor: st.penColor, laserColor: st.laserColor, highlighterColor: st.highlighterColor, usePresenter: st.presenter });
+      Object.assign(doc.settings, { showType: st.type, kiosk: st.type === 'kiosk', loop: st.loop || st.type === 'kiosk', range: st.range, noNarration: st.noNarration, noAnimation: st.noAnimation, useTimings: st.useTimings, usePresenter: st.presenter });
+      const ip = inkPrefs(settings);
+      for (const [k, v, def] of [['penColor', st.penColor, ip.penColor], ['laserColor', st.laserColor, ip.laserColor], ['highlighterColor', st.highlighterColor, ip.hlColor]]) { if (v && v !== def) doc.settings[k] = v; else delete doc.settings[k]; }
+      applySetupExtras(doc, st);   // package designfile
     });
   } }] });
 }

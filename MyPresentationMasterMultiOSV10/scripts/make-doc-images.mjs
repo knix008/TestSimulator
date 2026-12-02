@@ -49,13 +49,14 @@ const HELPERS = String.raw`
     }
   };
   H.openSample = async (id, mod = 'samples') => {
-    const m = await import('/js/content/' + mod + '.js');
-    const list = mod === 'samples' ? m.SAMPLES : m.TEMPLATES;
+    // samples are real files in /samples (opened as an untitled copy, as the gallery does); templates are built
+    const sf = mod === 'samples' ? await import('/js/content/sampleFiles.js') : null;
+    const list = sf ? await sf.sampleList() : (await import('/js/content/templates.js')).TEMPLATES;
     const it = list.find((x) => x.id === id);
     if (!it) throw new Error('no ' + id);
     H.trimTabs(3);
     M.store.setDirty(false);
-    await M.files.openBuilt(it.build(H.lang));
+    if (sf) { if (!(await sf.openSample(it, H.lang))) throw new Error('could not open ' + id); } else await M.files.openBuilt(it.build(H.lang));
     M.store.setDirty(false);
     return M.store.doc.slides.length;
   };
@@ -157,7 +158,7 @@ async function main() {
         count++;
         console.log(`  ${lang}  ${name}.jpg`);
       };
-      const reset = () => E('D.closeAll(); D.restoreBottom(); D.clSearch(""); M.ui.setView("normal"); M.ui.setLeftTab("slides"); M.ui.setBottomTab("notes"); M.ui.showInspector("format"); if (M.store.editingMaster) M.ui.toggleMaster(); M.store.select([]);');
+      const reset = () => E('D.closeAll(); D.restoreBottom(); D.clSearch(""); if ((await import("/js/imglib/dock.js")).prefs().cat !== "all") (await import("/js/imglib/dock.js")).setCategory("all"); M.ui.setView("normal"); M.ui.setLeftTab("slides"); M.ui.setBottomTab("notes"); M.ui.showInspector("format"); if (M.store.editingMaster) M.ui.toggleMaster(); M.store.select([]);');
       const L = (ko, en) => (lang === 'ko' ? ko : en);
       const steps = makeSteps({ E, shot, reset, L, p, browser, lang, url });
       for (const [name, fn] of steps) {
@@ -245,14 +246,19 @@ function makeSteps({ E, shot, L, p, browser }) {
     ['slide-tab-layouts', async (n) => { await sample('smp-team-onboarding'); await E('D.goto(1); await M.ui.showInspector("slide");'); await shot(n, { wait: 700 }); }],
     ['new-slide-menu', async (n) => { await E('D.tbMenu("newSlide") ; const a = document.querySelector("#toolbar .split-arrow"); a?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));'); await shot(n); }],
     ['outline-view', async (n) => {
-      await E(`await D.newDoc({ theme: 'classic' });
+      await E(`await D.newDoc({ theme: 'basic-black' });
         D.setLines(D.ph('title').id, [D.L('한글의 역사', 'The Story of Hangul')]); D.setLines(D.ph('subtitle').id, [D.L('세종대왕과 훈민정음', 'King Sejong and Hunminjeongeum')]);
         const add = (title, lines) => { M.ops.addSlide('title-content'); D.setLines(D.ph('title').id, [title]); D.setLines(D.ph('body').id, lines); };
         add(D.L('왜 만들었을까?', 'Why was it made?'), D.L('한자는 배우기 어려웠습니다|백성이 쉽게 쓰는 글자가 필요했습니다', 'Chinese characters were hard to learn|People needed letters that were easy to write').split('|'));
         add(D.L('만든 원리', 'How it works'), D.L('자음: 발음 기관의 모양|모음: 하늘·땅·사람|28자로 시작', 'Consonants: shapes of the speech organs|Vowels: heaven, earth, people|It began with 28 letters').split('|'));
         add(D.L('오늘의 한글', 'Hangul today'), D.L('1997년 유네스코 세계기록유산|10월 9일 한글날', 'UNESCO Memory of the World (1997)|Hangul Day: 9 October').split('|'));
-        M.ui.setLeftTab('outline'); D.goto(2);`);
-      await shot(n, { wait: 700 });
+        M.ui.setLeftTab('outline'); D.goto(2);
+        // a wide Navigator with the image library folded, as one works in the outline
+        const r = document.documentElement; D._lw = r.style.getPropertyValue('--left-w'); r.style.setProperty('--left-w', '520px');
+        const f = document.querySelectorAll('#left-stack .stack-fold'); f[f.length - 1]?.click();
+        setTimeout(() => M.canvas.fit(), 80);`);
+      await shot(n, { wait: 900 });
+      await E(`const f = document.querySelectorAll('#left-stack .stack-fold'); f[f.length - 1]?.click(); document.documentElement.style.setProperty('--left-w', D._lw || ''); setTimeout(() => M.canvas.fit(), 60);`);
     }],
     ['sorter-view', async (n) => {
       await sample('smp-hangul-history');
@@ -295,20 +301,17 @@ function makeSteps({ E, shot, L, p, browser }) {
       await shot(n, { wait: 600 });
       await E('if (M.canvas.cropping) M.run("crop");');
     }],
-    ['table', async (n) => {
-      await E(`await D.newDoc({ theme: 'corporate' }); M.ops.setLayout('title-only'); D.setLines(D.ph('title').id, [D.L('분기별 판매 계획', 'Quarterly sales plan')]);
-        const t = M.ops.insertTable(4, 4);
-        const data = [[D.L('지역', 'Region'), 'Q1', 'Q2', 'Q3'], [D.L('서울', 'North'), '120', '135', '150'], [D.L('부산', 'South'), '80', '95', '110'], [D.L('대구', 'West'), '60', '72', '90']];
-        M.ops.updateEl(t.id, 'table', (x) => { x.rows.forEach((r, ri) => r.cells.forEach((c, ci) => { const p = c.text.paragraphs[0]; p.runs = [{ ...(p.runs[0] || {}), text: data[ri][ci] }]; })); });
-        M.store.select([t.id]); await M.ui.showInspector('format');`);
-      await shot(n, { wait: 700 });
-    }],
     ['chart-data', async (n) => {
       await sample('smp-quarterly-results');
       await E('const i = D.slideWith("chart"); D.goto(i); const id = D.select((e) => e.type === "chart"); await M.ui.showInspector("format"); M.canvas.emit("editChart", M.store.selected()[0]);');
       await shot(n, { wait: 800 });
     }],
-    ['chart-format', async (n) => { await E('const i = D.slideWith("chart"); D.goto(i); D.select((e) => e.type === "chart"); await M.ui.showInspector("format");'); await shot(n, { wait: 700 }); }],
+    ['chart-format', async (n) => {
+      await E('D.closeAll(); const i = D.slideWith("chart"); D.goto(i); D.select((e) => e.type === "chart"); await M.ui.showInspector("format");');
+      await sleep(700);
+      await E(`const h = [...document.querySelectorAll('#inspector .insp-sec > h4')].find((x) => /^\\s*(차트 디자인|Chart Design)/i.test(x.textContent)); h?.scrollIntoView({ block: 'start' });`);
+      await shot(n, { wait: 500 });
+    }],
     ['smartart', async (n) => { await E('await D.newDoc({ theme: "fresh" }); M.ops.setLayout("title-only"); M.run("smartart");'); await shot(n, { wait: 600 }); }],
     ['smartart-result', async (n) => {
       await E(`D.setLines(D.ph('title').id, [D.L('프로젝트 진행 단계', 'Project phases')]); M.ops.insertSmartArt('process', D.L('조사,기획,디자인,개발,출시', 'Research,Plan,Design,Build,Launch').split(',')); M.store.select([]);`);
@@ -450,7 +453,7 @@ function makeSteps({ E, shot, L, p, browser }) {
         await dock.focusImageLibrary();
         const c1 = await D.pick(D.L('케이크', 'birthday cake')); if (c1) dock.insertItem(c1, { x: 470, y: 440 });
         const c2 = await D.pick(D.L('풍선', 'balloons')); if (c2) dock.insertItem(c2, { x: 830, y: 420 });
-        D.clSearch(D.L('생일', 'birthday'));
+        D.clSearch(''); dock.setCategory('holidays');   // a full category: rows of 8 small tiles
         document.activeElement?.blur?.(); M.store.select([]); await new Promise((r) => setTimeout(r, 800)); await M.ui.showInspector('format');`);
       await shot(n, { wait: 1200 });
     }],
@@ -528,6 +531,73 @@ function makeSteps({ E, shot, L, p, browser }) {
       await shot(n, { wait: 2200 });
     }],
 
+    // ── welcome window, tables, charts, fill & line, Design tab, Draw tab ──
+    ['welcome', async (n) => {
+      // as at the first start: the start screen behind it, "Show this at startup" ticked
+      await E('M.store.setDirty(false); await M.ui.showHome(true); M.settings.set("welcomeSeen", false); M.run("welcome");');
+      await shot(n, { wait: 1200 });
+      await E('M.settings.set("welcomeSeen", true); D.closeAll(); await M.ui.showHome(false);');
+    }],
+    ['table-styles', async (n) => {
+      await E(`await D.newDoc({ theme: 'corporate' }); M.ops.setLayout('title-only'); D.setLines(D.ph('title').id, [D.L('분기별 판매 계획', 'Quarterly sales plan')]);
+        const t = M.ops.insertTable(5, 4);
+        const data = [[D.L('지역', 'Region'), 'Q1', 'Q2', 'Q3'], [D.L('서울', 'North'), '120', '135', '150'], [D.L('부산', 'South'), '80', '95', '110'], [D.L('대구', 'West'), '60', '72', '90'], [D.L('합계', 'Total'), '260', '302', '350']];
+        M.ops.updateEl(t.id, 'table', (x) => { x.rows.forEach((r, ri) => r.cells.forEach((c, ci) => { const p = c.text.paragraphs[0]; p.runs = [{ ...(p.runs[0] || {}), text: data[ri][ci] }]; })); });
+        M.store.select([t.id]); await M.ui.showInspector('format'); M.run('tblStyles');`);
+      await shot(n, { wait: 1200 });
+    }],
+    ['table', async (n) => {
+      await E(`D.select((e) => e.type === 'table'); await M.ui.showInspector('format');`);
+      await sleep(700);
+      await E(`const h = [...document.querySelectorAll('#inspector .insp-sec > h4')].find((x) => /^\\s*(표 디자인|Table Design)/i.test(x.textContent)); h?.scrollIntoView({ block: 'start' });`);
+      await shot(n, { wait: 500 });
+    }],
+    ['chart-gallery', async (n) => { await sample('smp-quarterly-results'); await E('M.run("chartInsert");'); await shot(n, { wait: 1300 }); }],
+    ['fill-line', async (n) => {
+      await E(`await D.newDoc({ theme: 'ocean' }); M.ops.setLayout('blank');
+        const a = M.ops.insertShape('roundRect', { x: 160, y: 170, w: 420, h: 300 });
+        M.ops.updateEl(a.id, 'fill', (x) => { x.fill = { type: 'gradient', kind: 'linear', angle: 45, stops: [{ pos: 0, color: 'theme:accent1' }, { pos: 1, color: 'theme:accent3' }] }; x.line = { ...(x.line || {}), color: 'theme:accent2', width: 4 }; });
+        M.store.select([a.id]); await M.ui.showInspector('format');
+        await new Promise((r) => setTimeout(r, 400));
+        document.querySelector('[data-testid=fl-fill-section]')?.scrollIntoView({ block: 'start' });`);
+      await sleep(400);
+      const r = await E('const b = document.querySelector("[data-testid=fl-fill-color]") || document.querySelector("[data-testid=fl-fill-section] .color-btn, [data-testid=fl-fill-section] button[data-color]"); if (!b) return null; b.scrollIntoView({ block: "center" }); const q = b.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 };');
+      if (r) await p.click(r.x, r.y);
+      await shot(n, { wait: 900 });
+    }],
+    ['design-colors', async (n) => {
+      await sample('smp-company-pitch');
+      await E('D.goto(1); D.menu("design"); await new Promise((r) => setTimeout(r, 300)); D.subMenu(D.L("색", "Colors"));');
+      await shot(n, { wait: 900 });
+    }],
+    ['draw-bar', async (n) => {
+      await E(`await D.newDoc({ theme: 'basic-white' }); M.ops.setLayout('title-only'); D.setLines(D.ph('title').id, [D.L('손으로 그린 계획', 'A hand-drawn plan')]); M.store.select([]); D.fit();
+        const m = await import('/js/draw/drawMode.js'); if (!m.draw.open) m.setOpen(true);`);
+      await sleep(400);
+      const pen = async (i) => {
+        const r = await E(`const b = document.querySelectorAll('#draw-bar [data-pen]')[${i}]; if (!b) return null; const q = b.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 };`);
+        if (r) await p.click(r.x, r.y);
+        await sleep(250);
+      };
+      const stroke = async (pts) => {
+        const s = [];
+        for (const [x, y] of pts) s.push(await E(`const r = document.getElementById('canvas-slide-host').getBoundingClientRect(); const z = M.canvas.zoom; return { x: r.left + ${x} * z, y: r.top + ${y} * z };`));
+        const mv = (type, q, b) => p.send('Input.dispatchMouseEvent', { type, x: q.x, y: q.y, button: type === 'mouseMoved' && !b ? 'none' : 'left', buttons: b, clickCount: type === 'mouseMoved' ? 0 : 1 });
+        await mv('mouseMoved', s[0], 0); await mv('mousePressed', s[0], 1);
+        for (let i = 1; i < s.length; i++) { await mv('mouseMoved', s[i], 1); await sleep(5); }
+        await mv('mouseReleased', s[s.length - 1], 0); await sleep(200);
+      };
+      const wave = (x0, y0, w, amp, n = 40) => Array.from({ length: n + 1 }, (_, i) => [x0 + (w * i) / n, y0 + Math.sin((i / n) * Math.PI * 3) * amp]);
+      const circle = (cx, cy, r, n = 48) => Array.from({ length: n + 1 }, (_, i) => [cx + Math.cos((i / n) * Math.PI * 2.05) * r, cy + Math.sin((i / n) * Math.PI * 2.05) * r * 0.8]);
+      await pen(0); await stroke(wave(160, 330, 520, 40));
+      await pen(1); await stroke(circle(900, 380, 130));
+      await pen(2); await stroke([[760, 560], [860, 600], [980, 590], [1100, 560]]);
+      await pen(4); await stroke(wave(170, 470, 480, 6, 20));
+      await E('M.store.select([]);');
+      await shot(n, { wait: 700 });
+      await E('const m = await import("/js/draw/drawMode.js"); m.setOpen(false);');
+    }],
+
     // ───────────── tutorial ─────────────
     ['tut-01-start', async (n) => { await E('M.store.setDirty(false); await M.ui.showHome(true);'); await shot(n, { wait: 900 }); }],
     ['tut-02-new', async (n) => { await E('M.store.setDirty(false); await M.ui.showHome(false); M.store.setDirty(false); M.run("new");'); await sleep(500); await E('D.fit();'); await shot(n, { wait: 600 }); }],
@@ -578,7 +648,7 @@ function makeSteps({ E, shot, L, p, browser }) {
     ['tut-11-show', async (n) => { await inlineShow(n, 'playStart', 0); }],
     ['tut-12-presenter', async (n) => { await E('D.goto(1);'); await presenter(n); }],
     ['tut-13-save', async (n) => { await E('D.menu("file");'); await shot(n, { wait: 600 }); }],
-    ['tut-14-pdf', async (n) => { await E('M.run("exportPdf")'); await shot(n, { wait: 1300 }); }],
+    ['tut-14-pdf', async (n) => { await E('window.ContextMenu?.hide?.(); M.run("exportPdf")'); await shot(n, { wait: 2500 }); }],   // File › Export › PDF… = the Export dialog (package exportdoc)
     ['tut-15-library', async (n) => { await E('const lib = await import("/js/db/library.js"); await lib.saveToLibrary({ quiet: true }); M.run("library");'); await shot(n, { wait: 1200 }); }],
     ['tut-16-ai', async (n) => {
       await E(`M.run('aiGenerate'); await new Promise((r) => setTimeout(r, 200)); const ta = document.querySelector('#ai-gen-overlay textarea'); if (ta) ta.value = D.L('도시 숲이 주는 다섯 가지 혜택', 'Five benefits of urban forests'); const inp = document.querySelector('#ai-gen-overlay input[type=text]'); if (inp) inp.value = D.L('동네 주민', 'local residents');`);
@@ -592,7 +662,7 @@ function makeSteps({ E, shot, L, p, browser }) {
         await dock.focusImageLibrary();
         const t1 = await D.pick(D.L('나무', 'tree')); if (t1) dock.insertItem(t1, { x: 470, y: 430 });
         const t2 = await D.pick(D.L('새', 'bird')); if (t2) dock.insertItem(t2, { x: 830, y: 400 });
-        D.clSearch(D.L('나무', 'tree'));
+        D.clSearch(''); dock.setCategory('nature');
         await new Promise((r) => setTimeout(r, 800)); await M.ui.showInspector('format');
         const sel = M.store.selected()[0]; document.activeElement?.blur?.();`);
       await shot(n, { wait: 1200 });

@@ -13,6 +13,16 @@ import { wrapEffects, textBlockFx, warpSvg } from './textfx.js';
 import { latexToMathML } from './math.js';
 import { pictureInner } from '../pictures/picRender.js';
 import { mediaHtml, cameraHtml, model3dHtml } from '../media/mediaRender.js';
+import { inkInner } from './ink.js';   // package draw
+import { underlay, themeOf, promptFor, sampleFor } from '../core/masters.js';   // package master
+import { onlineVideoHtml } from '../extras/onlineVideoRender.js';   // package extras
+import { shapeSvg, lineSvg, freeformSvg, textFrameSvg, needsSvgFrame } from './paint.js';   // package fillline
+import { tableHtml } from '../tables/tableRender.js';   // package tables
+import { worksheetHtml } from '../tables/worksheet.js';   // package tables
+import { formatDate } from '../textmore/fields.js';   // package textmore
+import { linearText } from '../textmore/unicodeMath.js';   // package textmore: Linear equations
+import { bwApply, bwRoot, galleryInner, objLabelsHtml, slideNumberOf } from '../designfile/renderHooks.js';   // package designfile
+import { addinHtml } from '../online/addinRender.js';   // package online
 
 let _inst = 0;
 
@@ -24,17 +34,22 @@ let _inst = 0;
  */
 export function renderSlide(slide, doc, opts = {}) {
   const mode = opts.mode || 'thumb';
-  const ctx = { ...opts, mode, doc, theme: doc.theme, prefix: `r${++_inst}`, mediaUrl: opts.mediaUrl || (() => '') };
+  // package master: the slide's master may carry its own theme; master / layout views show sample text
+  const theme = doc.masters ? (slide?.isMaster ? (doc.masters.find((m) => m.id === slide.masterId)?.theme || doc.theme) : themeOf(doc, slide)) : doc.theme;
+  const ctx = { ...opts, mode, doc, theme, slide, prefix: `r${++_inst}`, mediaUrl: opts.mediaUrl || (() => ''), masterView: !!slide?.isMaster, slideNo: slide && !slide.isMaster ? slideNumberOf(doc, slide) : 0 };   // package designfile: Number slides from
+  if (theme !== doc.theme) ctx.doc = { ...doc, theme };
   const root = document.createElement('div');
   root.className = `slide slide-${mode}`;
   root.style.cssText = `position:relative;width:${doc.size.w}px;height:${doc.size.h}px;overflow:hidden;background:${backgroundCss(slide, doc, ctx.mediaUrl)};`;
   root.dataset.slide = slide?.id || '';
+  if (ctx.colorMode && ctx.colorMode !== 'color') bwRoot(root, ctx.colorMode);   // package designfile: Grayscale / Black and White
   if (!slide) return root;
-  if (!slide.isMaster && !slide.hideMaster && doc.master?.elements?.length) {
+  const under = doc.masters ? underlay(doc, slide) : (!slide.isMaster && !slide.hideMaster ? doc.master?.elements || [] : []);   // package master: master + layout shapes
+  if (under.length) {
     const m = document.createElement('div');
     m.className = 'slide-master';
     m.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
-    m.innerHTML = doc.master.elements.map((e) => elementHtml(e, { ...ctx, master: true })).join('');
+    m.innerHTML = under.map((e) => elementHtml(e, { ...ctx, master: true, masterView: false })).join('');
     root.appendChild(m);
   }
   const layer = document.createElement('div');
@@ -59,7 +74,10 @@ function boxStyle(e, offX = 0, offY = 0) {
 function textBlock(tb, ctx, rect, e) {
   if (!tb) return '';
   const ins = tb.inset || { l: 10, t: 6, r: 10, b: 6 };
-  const prompt = ctx.mode === 'edit' && e?.placeholder && isTextEmpty(tb) ? (PLACEHOLDER_PROMPTS[e.placeholder]?.[ctx.lang || 'en'] || '') : '';
+  if (ctx.masterView && e?.placeholder && isTextEmpty(tb)) tb = masterSample(tb, e, ctx);   // package master: sample text of the master / layout
+  else if (e?.field === 'datetime' && ctx.slideNo) tb = withText(tb, formatDate(e.dateFormat || ctx.doc?.headerFooter?.dateFormat || 'datetime1', new Date(), e.dateLang || ctx.doc?.headerFooter?.dateLang || (ctx.lang === 'ko' ? 'ko-KR' : 'en-US')));   // automatic date (Header & Footer; format: package textmore)
+  else if (e?.placeholder === 'number' && ctx.slideNo && /^\d*$/.test((tb.paragraphs || []).map((p) => p.runs.map((r) => r.text).join('')).join(''))) tb = withText(tb, String(ctx.slideNo));   // slide number field
+  const prompt = ctx.mode === 'edit' && e?.placeholder && isTextEmpty(tb) ? (e.phType || e.prompt ? promptFor(e, ctx.lang || 'en') : (PLACEHOLDER_PROMPTS[e.placeholder]?.[ctx.lang || 'en'] || '')) : '';
   const va = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[tb.vAlign || 'top'];
   const cols = tb.columns > 1 ? `column-count:${tb.columns};column-gap:${tb.colGap ?? 20}px;` : '';
   const fit = tb.fit && tb.fit < 1 ? `--fit:${tb.fit};` : '';
@@ -70,13 +88,42 @@ function textBlock(tb, ctx, rect, e) {
   const flip = tr ? `transform:${tr};` : '';
   const warped = tb.warp?.kind && tb.warp.kind !== 'textPlain' && !prompt ? warpSvg(tb, ctx.theme, rect.w - ins.l - ins.r, rect.h - ins.t - ins.b, { mediaUrl: ctx.mediaUrl, idPrefix: `${ctx.prefix}-${e?.id || 'c'}-wp` }) : '';
   return `<div class="el-text${warped ? ' el-warped' : ''}" style="position:absolute;left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;display:flex;flex-direction:column;justify-content:${va};padding:${ins.t}px ${ins.r}px ${ins.b}px ${ins.l}px;box-sizing:border-box;${tx.outer}${flip}${fit}">${tx.defs}`
-    + `<div class="el-text-inner" style="${wrap}${cols}font-family:${escapeHtml(resolveFont(null, ctx.theme) || 'sans-serif')};${warped ? 'visibility:hidden;' : ''}">${textHtml(tb, ctx.theme, { prompt, mediaUrl: ctx.mediaUrl, tabsFrom: 0 })}</div>`
+    + `<div class="el-text-inner" style="${wrap}${cols}font-family:${escapeHtml(resolveFont(null, ctx.theme) || 'sans-serif')};${warped ? 'visibility:hidden;' : ''}">${textHtml(tb, ctx.theme, { prompt, mediaUrl: ctx.mediaUrl, tabsFrom: 0, fields: ctx.slideNo ? { slideNo: ctx.slideNo, slideCount: ctx.doc?.slides?.length || 0, lang: ctx.lang } : null })}</div>`
     + (warped ? `<div class="el-warp-host" style="position:absolute;left:${ins.l}px;top:${ins.t}px;right:${ins.r}px;bottom:${ins.b}px;pointer-events:none">${warped}</div>` : '') + '</div>';
 }
 
+// package master: the icons of an empty content / chart / table / SmartArt / media / online-image placeholder
+const PH_ICONS = {
+  tbl: '<rect x="3" y="5" width="18" height="14" rx="1.5" fill="#fff" stroke="#2563eb" stroke-width="1.6"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14" stroke="#2563eb" stroke-width="1.3"/>',
+  chart: '<rect x="4" y="12" width="3.5" height="7" fill="#f59e0b"/><rect x="10" y="7" width="3.5" height="12" fill="#2563eb"/><rect x="16" y="10" width="3.5" height="9" fill="#10b981"/><path d="M3 19.5h18" stroke="#475569" stroke-width="1.4"/>',
+  dgm: '<rect x="2.5" y="9" width="5" height="6" rx="1" fill="#22c55e"/><rect x="9.5" y="9" width="5" height="6" rx="1" fill="#16a34a"/><rect x="16.5" y="9" width="5" height="6" rx="1" fill="#15803d"/>',
+  pic: '<rect x="3" y="5" width="18" height="14" rx="2" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.4"/><circle cx="8.5" cy="9.5" r="1.8" fill="#f59e0b"/><path d="M4 18l5-5 3.5 3.5L16 12l4 6z" fill="#16a34a"/>',
+  clipArt: '<circle cx="12" cy="12" r="8.5" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.4"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17" fill="none" stroke="#0284c7" stroke-width="1.2"/>',
+  media: '<rect x="3" y="5" width="18" height="14" rx="2" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/><path d="M10 9l5 3-5 3z" fill="#7c3aed"/>',
+  icon: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" fill="#f59e0b" stroke="#b45309" stroke-width=".8"/>',
+};
+const PH_ACTS = { obj: ['tbl', 'chart', 'dgm', 'pic', 'clipArt', 'media', 'icon'], chart: ['chart'], tbl: ['tbl'], dgm: ['dgm'], media: ['media'], clipArt: ['clipArt'] };
+function phInsertIcons(e, ctx) {
+  if (ctx.mode !== 'edit' || ctx.masterView || !e.placeholder || !PH_ACTS[e.phType] || !e.text || !isTextEmpty(e.text)) return '';
+  const btns = PH_ACTS[e.phType].map((a) => `<button type="button" class="ph-act" data-ph-act="${a}" data-ph-el="${e.id}"><svg viewBox="0 0 24 24" width="30" height="30">${PH_ICONS[a]}</svg></button>`).join('');
+  return `<div class="ph-insert" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-10%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:70%;z-index:2">${btns}</div>`;
+}
+
+/** package master: a master / layout placeholder shows its sample text ("Click to edit Master title style", levels). */
+function masterSample(tb, e, ctx) {
+  return { ...tb, paragraphs: tb.paragraphs.map((p) => ({ ...p, runs: [{ ...(p.runs[0] || {}), text: sampleFor(e, p.level || 0, ctx.lang || 'en') }] })) };
+}
+function withText(tb, text) {
+  const p = tb.paragraphs?.[0] || { runs: [{}] };
+  return { ...tb, paragraphs: [{ ...p, runs: [{ ...(p.runs[0] || {}), text }] }] };
+}
+
 export function elementHtml(e, ctx, offX = 0, offY = 0) {
+  if (e.type === 'ink' && ctx.doc?.settings?.hideInk) return '';   // show package: Review › Hide Ink (saved with the document)
   if (e.hidden && ctx.mode !== 'edit') return '';
-  const attrs = `class="el el-${e.type}${e.placeholder ? ' el-ph' : ''}${e.hidden ? ' el-hidden' : ''}${e.locked ? ' el-locked' : ''}" data-id="${e.id}"`;
+  let bwF = e._bwFilter || '';   // package designfile: the element's grayscale setting in a colour view
+  if (ctx.colorMode && ctx.colorMode !== 'color' && !e._bwDone) { const r = bwApply(e, ctx.colorMode, ctx.theme); if (!r) return ''; e = { ...r.el, _bwDone: true }; bwF = r.filter; }
+  const attrs = `class="el el-${e.type}${e.placeholder ? ' el-ph' : ''}${e.hidden ? ' el-hidden' : ''}${e.locked ? ' el-locked' : ''}" data-id="${e.id}"${e.link?.tip ? ` title="${escapeHtml(e.link.tip)}"` : ''}`;   // ScreenTip: package extras
   const style = boxStyle(e, offX, offY);
   const id = `${ctx.prefix}-${e.id}`;
   let inner = '';
@@ -85,22 +132,27 @@ export function elementHtml(e, ctx, offX = 0, offY = 0) {
     case 'text': inner = textBoxInner(e, ctx); break;
     case 'line': inner = lineInner(e, ctx, id); break;
     case 'image': inner = pictureInner(e, ctx, id); break;   // pictures package (js/pictures/picRender.js)
-    case 'table': inner = tableInner(e, ctx); break;
+    case 'table': inner = tableHtml(e, ctx); break;   // package tables (tables/tableRender.js)
+    case 'worksheet': inner = worksheetHtml(e, ctx); break;   // package tables: embedded Excel worksheet
     case 'chart': inner = renderChart(e.chart, e.w, e.h, chartOpts(ctx, id)); break;
     case 'media': inner = mediaHtml(e, ctx); break;
     case 'camera': inner = cameraHtml(e, ctx); break;
     case 'model3d': inner = model3dHtml(e, ctx); break;
     case 'freeform': inner = freeformInner(e, ctx, id); break;
     case 'equation': inner = equationInner(e, ctx); break;
+    case 'ink': inner = inkInner(e, ctx, id); break;   // package draw (render/ink.js)
     case 'icon': inner = iconSvg(e.icon, resolveColor(e.color, ctx.theme), '100%'); break;
     case 'group': inner = (e.children || []).map((c) => elementHtml(c, ctx, e.x, e.y)).join(''); break;
     case 'zoom': inner = zoomInner(e, ctx); break;   // show package
     case 'attachment': inner = attachmentInner(e, ctx); break;   // package dnd
+    case 'onlineVideo': inner = onlineVideoHtml(e, ctx); break;   // package extras
+    case 'gallery': inner = galleryInner(e, ctx); break;   // package designfile: Keynote image gallery
+    case 'addin': inner = addinHtml(e, ctx); break;   // package online: poll / QR code / timer / progress bar
     default: inner = '';
   }
   // shadow / glow / soft edges / reflection / bevel / 3-D (text package: render/textfx.js)
-  const wrapped = wrapEffects(e, ctx, inner);
-  return `<div ${attrs} style="${style}">${wrapped}</div>`;
+  const wrapped = wrapEffects(e, ctx, inner) + phInsertIcons(e, ctx) + objLabelsHtml(e, ctx);   // object title & caption: package designfile
+  return `<div ${attrs} style="${style}${bwF ? `filter:${bwF};` : ''}">${wrapped}</div>`;
 }
 
 // package dnd: an attached file — its preview card picture (or, without one, a plain icon and the name)
@@ -121,6 +173,7 @@ function mixGrid(text) { return text && text.length >= 7 ? `${text.slice(0, 7)}3
 
 function shapeInner(e, ctx, id) {
   const g = shapeGeometry(e.shape || 'rect', e.w, e.h, e.adj);
+  if (e.fill || e.line) return shapeSvg(e, ctx, id, g) + textBlock(e.text, ctx, g.text || { x: 0, y: 0, w: e.w, h: e.h }, e);   // package fillline: every fill & line option
   const { defs, paint } = svgPaint(e.fill, ctx.theme, `${id}-f`, ctx.mediaUrl);
   const ln = e.line || {};
   const lw = ln.width || 0;
@@ -138,6 +191,7 @@ function shapeInner(e, ctx, id) {
 }
 
 function textBoxInner(e, ctx) {
+  if (needsSvgFrame(e)) return textFrameSvg(e, ctx, `${ctx.prefix}-${e.id}`) + textBlock(e.text, ctx, { x: 0, y: 0, w: e.w, h: e.h }, e);   // package fillline
   const bg = fillCss(e.fill, ctx.theme, ctx.mediaUrl);
   const ln = e.line || {};
   const border = ln.width > 0 ? `border:${ln.width}px ${ln.dash && ln.dash !== 'solid' ? 'dashed' : 'solid'} ${resolveColor(ln.color, ctx.theme)};` : '';
@@ -159,6 +213,7 @@ function lineInner(e, ctx, id) {
   if (kind === 'elbow') path = `M${x1},${y1} L${x2 / 2},${y1} L${x2 / 2},${y2} L${x2},${y2}`;
   else if (kind === 'curved') path = `M${x1},${y1} C${x2 / 2},${y1} ${x2 / 2},${y2} ${x2},${y2}`;
   else path = `M${x1},${y1} L${x2},${y2}`;
+  return lineSvg(e, ctx, id, path);   // package fillline: caps, joins, compound, gradient, sketched, sized arrow heads
   return `<svg class="el-svg" width="${e.w + pad * 2}" height="${e.h + pad * 2}" viewBox="${-pad} ${-pad} ${e.w + pad * 2} ${e.h + pad * 2}" style="position:absolute;left:${-pad}px;top:${-pad}px;overflow:visible">`
     + (defs ? `<defs>${defs}</defs>` : '')
     + `<path d="${path}" fill="none" stroke="${color}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${start ? ` marker-start="${start}"` : ''}${end ? ` marker-end="${end}"` : ''}/>`
@@ -234,6 +289,7 @@ function withColor(tb, color, bold) {
 }
 
 function freeformInner(e, ctx, id) {
+  if (e.fill || e.line) return freeformSvg(e, ctx, id) + (e.text ? textBlock(e.text, ctx, { x: 0, y: 0, w: e.w, h: e.h }, e) : '');   // package fillline
   const ln = e.line || {};
   const lw = ln.width || 0;
   const stroke = lw > 0 ? resolveColor(ln.color, ctx.theme) : 'none';
@@ -249,7 +305,7 @@ function equationInner(e, ctx) {
   const color = resolveColor(e.color || 'theme:text', ctx.theme);
   const jc = { left: 'flex-start', right: 'flex-end' }[e.align] || 'center';
   return `<div class="el-eq" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:${jc};color:${color};font-size:${e.fontSize || 28}pt;line-height:1.2;font-family:'Cambria Math','STIX Two Math','Latin Modern Math','Noto Sans Math',math,serif;white-space:nowrap">`
-    + `${latexToMathML(e.latex || '', { display: e.display !== false }).replace('<math ', '<math style="font-family:inherit;margin:0" ')}</div>`;
+    + `${e.format === 'linear' ? `<span class="eq-linear" style="font-style:italic">${escapeHtml(linearText(e.latex || ''))}</span>` : latexToMathML(e.latex || '', { display: e.display !== false }).replace('<math ', '<math style="font-family:inherit;margin:0" ')}</div>`;   // format linear: package textmore (UnicodeMath)
 }
 
 /** Shrink-to-fit: find the --fit factor that makes the text fit its box (call after mount). */

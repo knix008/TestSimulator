@@ -1,27 +1,29 @@
 use std::path::{Path, PathBuf};
 
 fn main() {
-    // The page asks for ./assets/icon.png. The files live at the project root, not under src/.
-    // A link named frontend-extra/assets is walked with src/ and embedded at that same URL.
-    link_root_assets();
+    // The page asks for ./assets/icon.png and ./samples/index.json. Both folders live at the
+    // project root, not under src/. Links named frontend-extra/assets and frontend-extra/samples
+    // are walked with src/ and embedded at those same URLs.
+    link_root_folder("assets", "app icons");
+    link_root_folder("samples", "sample presentations (npm run samples)");
     tauri_build::build()
 }
 
-fn link_root_assets() {
+fn link_root_folder(name: &str, what: &str) {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    let assets = manifest
+    let target = manifest
         .parent()
         .expect("src-tauri parent")
-        .join("assets");
-    if !assets.is_dir() {
+        .join(name);
+    if !target.is_dir() {
         panic!(
-            "app icons are missing at {} — they belong at the project root, not under src/",
-            assets.display()
+            "the {what} are missing at {} — they belong at the project root, not under src/",
+            target.display()
         );
     }
 
     let extra = manifest.join("frontend-extra");
-    let link = extra.join("assets");
+    let link = extra.join(name);
     std::fs::create_dir_all(&extra).expect("create frontend-extra");
     remove_link_only(&link);
 
@@ -30,18 +32,18 @@ fn link_root_assets() {
     let status = std::process::Command::new("node")
         .arg("-e")
         .arg("require('fs').symlinkSync(process.argv[1], process.argv[2], process.platform === 'win32' ? 'junction' : 'dir')")
-        .arg(&assets)
+        .arg(&target)
         .arg(&link)
         .status()
-        .expect("run node to link assets");
+        .unwrap_or_else(|e| panic!("run node to link {name}: {e}"));
     if !status.success() {
-        panic!("could not link {} to {}", link.display(), assets.display());
+        panic!("could not link {} to {}", link.display(), target.display());
     }
 
-    println!("cargo:rerun-if-changed={}", assets.display());
+    println!("cargo:rerun-if-changed={}", target.display());
 }
 
-/// Remove a previous junction or symlink. Never walk into it: that would delete the real assets/.
+/// Remove a previous junction or symlink. Never walk into it: that would delete the real assets/ or samples/.
 fn remove_link_only(path: &Path) {
     let meta = match std::fs::symlink_metadata(path) {
         Ok(meta) => meta,
@@ -55,7 +57,7 @@ fn remove_link_only(path: &Path) {
         let result = std::fs::remove_file(path);
         result.unwrap_or_else(|e| {
             panic!(
-                "could not remove the old assets link at {} ({e}). It was left in place so the real assets folder is not deleted.",
+                "could not remove the old link at {} ({e}). It was left in place so the real folder is not deleted.",
                 path.display()
             )
         });

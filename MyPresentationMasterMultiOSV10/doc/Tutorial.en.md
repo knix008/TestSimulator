@@ -8,6 +8,10 @@ For details see the [User's Guide](UsersGuide.en.md).
 
 ## Step 1 — The start screen
 
+The first start opens the **Welcome window** over the start screen. **Start the Tutorial** opens this tutorial, **Open a Sample** a finished sample, and **Later** just closes it (**Help › Welcome Window** brings it back).
+
+![Welcome window](images/en/welcome.jpg)
+
 MySpeechMaster opens on the start screen. You can come back any time with **Home** at the left of the menu bar (or the Home tab at the left of the tab strip).
 Click **Blank Presentation** on the **Get Started** card. (The New Presentation toolbar button and `Ctrl+N` do the same.)
 
@@ -61,7 +65,7 @@ Type `Why do we need a forest?` as the title, click the content box and type fou
 
 ## Step 7 — A design theme
 
-With nothing selected, open the Task Pane's **Document** tab and click **Forest** under **Design Theme**. The colours, fonts and backgrounds of every slide change at once. (**Format › Design Theme** does the same.)
+With nothing selected, open the Task Pane's **Document** tab and click **Forest** under **Design Theme**. The colours, fonts and backgrounds of every slide change at once. (**Design › Themes** and **Format › Design Theme** do the same.)
 
 ![Design theme](images/en/tut-07-theme.jpg)
 
@@ -127,7 +131,7 @@ Choose **File › Save** (`Ctrl+S`) and save as `Growing Our Neighbourhood Fores
 
 ## Step 14 — Export a PDF
 
-**File › Export › PDF…** opens the print window in PDF mode. Choose **Print what** (full page slides, notes pages, handouts, outline), **Paper** and **Orientation**, check the preview and click **Save as PDF**.
+**File › Export › PDF…** (or the **Export** button on the toolbar) opens the Export dialog with **PDF** chosen. Pick the type (**Slides**, **Document**, **Notes pages**, **Handouts**, **Outline**), the **Slides** to include (all, current, selected or custom pages), **Paper** and **Orientation**, then click **Export**. To check every page first, use **File › Print** and **Save as PDF** there.
 
 ![Export PDF](images/en/tut-14-pdf.jpg)
 
@@ -155,7 +159,7 @@ After a few seconds (or tens of seconds) a new document with titles, bullets and
 ### Step 17 — The image library
 
 Create a new document with **+** › **New Blank Presentation** on the tab strip and type `Let's plant together!` as the title.
-Type `tree` in the search box of the **Image Library** at the bottom of the Navigator and drag the tree picture onto the slide. Then search for `bird` and add the bird. Inserted pictures are normal pictures: resize them and use the picture formatting.
+In the **Image Library** at the bottom of the Navigator pick **Nature** with the category button at the top (or type `tree` in the search box) and drag the tree picture onto the slide. Then search for `bird` and add the bird. Inserted pictures are normal pictures: resize them and use the picture formatting.
 
 > Right-click a picture in the library for **Add to Favorites**, **Set as Slide Background** and **Insert as Editable Shape** (one-colour icons).
 

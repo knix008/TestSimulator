@@ -115,7 +115,14 @@
 .sp-slider output { min-width: 38px; font-family: Consolas, monospace; color: var(--text-primary); }
 
 /* rulers: the mouse position (package start) */
-.ruler .ruler-mouse { position: absolute; pointer-events: none; background: var(--accent, #0078d4); z-index: 2; display: none; }
+.ruler .ruler-mouse { position: absolute; pointer-events: none; background: #e81123; box-shadow: 0 0 0 0.5px rgba(232, 17, 35, .35); z-index: 2; display: none; }   /* red mouse-position line (user rule) */
 #ruler-h .ruler-mouse { top: 0; bottom: 0; width: 1px; }
 #ruler-v .ruler-mouse { left: 0; right: 0; height: 1px; }
 .ruler.has-mouse .ruler-mouse { display: block; }
+
+/* menu bar that never clips (menubarFit.js): icon-only menus, then the » menu */
+#menubar-menus .menubar-btn.mb-icon-only { padding: 0 6px; }
+#menubar-menus .menubar-btn.mb-icon-only > span:not(.mb-ico) { display: none; }
+#menubar-menus .menubar-btn.mb-overflow { display: none; }
+#menubar-menus .menubar-more .mb-ico svg { fill: none; }
+#menubar { min-width: 0; overflow: hidden; }

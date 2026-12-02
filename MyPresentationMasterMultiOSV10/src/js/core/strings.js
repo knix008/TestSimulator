@@ -31,7 +31,7 @@ export const STRINGS = {
   'cmd.textBox': ['텍스트 상자', 'Text Box'], 'cmd.shape': ['도형', 'Shape'], 'cmd.image': ['그림…', 'Picture…'], 'cmd.table': ['표…', 'Table…'], 'cmd.chart': ['차트', 'Chart'],
   'cmd.video': ['동영상…', 'Video…'], 'cmd.audio': ['오디오…', 'Audio…'], 'cmd.icon': ['아이콘…', 'Icon…'], 'cmd.line': ['선', 'Line'], 'cmd.arrow': ['화살표', 'Arrow'], 'cmd.doubleArrow': ['양쪽 화살표', 'Double Arrow'],
   'cmd.elbow': ['꺾인 연결선', 'Elbow Connector'], 'cmd.curved': ['곡선 연결선', 'Curved Connector'], 'cmd.pen': ['펜(자유형)', 'Pen (Freeform)'], 'cmd.polygon': ['다각형', 'Polygon'],
-  'cmd.smartart': ['SmartArt 다이어그램', 'SmartArt Diagram'], 'cmd.symbol': ['기호…', 'Symbol…'], 'cmd.link': ['하이퍼링크…', 'Hyperlink…'], 'cmd.comment': ['메모', 'Comment'],
+  'cmd.smartart': ['SmartArt 다이어그램', 'SmartArt Diagram'], 'cmd.symbol': ['기호…', 'Symbol…'], 'cmd.link': ['하이퍼링크…', 'Hyperlink…'], 'cmd.comment': ['메모', 'Memo'],
   'cmd.date': ['날짜 및 시간', 'Date & Time'], 'cmd.slideNumber': ['슬라이드 번호', 'Slide Number'], 'cmd.wordart': ['WordArt', 'WordArt'], 'cmd.equation': ['수식', 'Equation'],
   'cmd.bold': ['굵게', 'Bold'], 'cmd.italic': ['기울임꼴', 'Italic'], 'cmd.underline': ['밑줄', 'Underline'], 'cmd.strike': ['취소선', 'Strikethrough'],
   'cmd.sup': ['위 첨자', 'Superscript'], 'cmd.sub': ['아래 첨자', 'Subscript'], 'cmd.bigger': ['글꼴 크게', 'Bigger'], 'cmd.smaller': ['글꼴 작게', 'Smaller'],
@@ -66,7 +66,7 @@ export const STRINGS = {
   // panels
   'panel.slides': ['슬라이드', 'Slides'], 'panel.tab.slides': ['슬라이드', 'Slides'], 'panel.tab.outline': ['개요', 'Outline'], 'panel.inspector': ['서식', 'Inspector'],
   'insp.format': ['서식', 'Format'], 'insp.animate': ['애니메이션', 'Animate'], 'insp.slide': ['슬라이드', 'Slide'], 'insp.document': ['문서', 'Document'],
-  'bottom.notes': ['발표자 노트', 'Speaker Notes'], 'bottom.comments': ['메모', 'Comments'], 'bottom.checker': ['검사', 'Checker'],
+  'bottom.notes': ['발표자 노트', 'Speaker Notes'], 'bottom.comments': ['메모 목록', 'Memo List'], 'bottom.checker': ['검사', 'Checker'],
   'notes.placeholder': ['발표자 노트를 입력하십시오', 'Click to add speaker notes'],
   'panel.fold': ['패널 접기', 'Collapse Panel'], 'panel.unfold': ['패널 펼치기', 'Expand Panel'],
 
@@ -98,7 +98,7 @@ export const STRINGS = {
   'i.link': ['링크', 'Link'], 'i.linkNone': ['없음', 'None'], 'i.linkUrl': ['웹 주소', 'Web address'], 'i.linkSlide': ['슬라이드', 'Slide'],
   'i.layout': ['레이아웃', 'Layout'], 'i.background': ['배경', 'Background'], 'i.useMasterBg': ['테마 배경 사용', 'Use theme background'], 'i.applyAll': ['모두 적용', 'Apply to All'],
   'i.transition': ['전환', 'Transition'], 'i.effect': ['효과', 'Effect'], 'i.duration': ['시간', 'Duration'], 'i.direction': ['방향', 'Direction'], 'i.delay': ['지연', 'Delay'],
-  'i.advance': ['다음 슬라이드로', 'Advance'], 'i.onClick': ['클릭할 때', 'On click'], 'i.after': ['다음 시간 후', 'After'],
+  'i.advance': ['다음 슬라이드로', 'Advance'], 'i.onClick': ['클릭할 때', 'On click'], 'i.advAfter': ['다음 시간 후', 'After'],
   'i.hiddenSlide': ['슬라이드 숨기기', 'Hide slide'], 'i.hideMaster': ['마스터 그래픽 숨기기', 'Hide master graphics'],
   'i.theme': ['디자인 테마', 'Design Theme'], 'i.themeColors': ['테마 색', 'Theme Colors'], 'i.themeFonts': ['테마 글꼴', 'Theme Fonts'], 'i.heading': ['제목', 'Heading'], 'i.body': ['본문', 'Body'],
   'i.slideSize': ['슬라이드 크기', 'Slide Size'], 'i.docInfo': ['문서 정보', 'Document Info'], 'i.title': ['제목', 'Title'], 'i.author': ['작성자', 'Author'], 'i.stats': ['통계', 'Statistics'],
@@ -153,7 +153,7 @@ export const STRINGS = {
   // settings
   'set.title': ['설정', 'Settings'], 'set.general': ['일반', 'General'], 'set.theme': ['테마', 'Theme'], 'set.editing': ['편집', 'Editing'], 'set.show': ['슬라이드 쇼', 'Slide Show'],
   'set.ai': ['AI', 'AI'], 'set.db': ['데이터베이스', 'Database'], 'set.language': ['언어', 'Language'], 'set.startScreen': ['시작할 때 시작 화면 보이기', 'Show the start screen at startup'],
-  'set.startBg': ['시작 화면 배경 움직임', 'Animated start screen background'], 'set.autosave': ['자동 저장(복구) 간격', 'Autosave (recovery) interval'], 'set.minutes': ['분', 'min'], 'set.seconds': ['초', 's'],
+  'set.startBg': ['시작 화면 배경 움직임', 'Animated start screen background'], 'set.autosave': ['자동 복구 정보 저장 간격', 'AutoRecover interval'], 'set.minutes': ['분', 'min'], 'set.seconds': ['초', 's'],
   'set.author': ['작성자 이름', 'Author name'], 'set.recent': ['최근 파일 기록', 'Recent files'], 'set.clearRecent': ['최근 기록 지우기', 'Clear history'], 'set.resetAll': ['모든 설정 초기화', 'Reset All Settings'],
   'set.darkThemes': ['어두운 테마', 'Dark themes'], 'set.lightThemes': ['밝은 테마', 'Light themes'],
   'set.gridSize': ['격자 간격', 'Grid spacing'], 'set.snap': ['격자에 맞춤', 'Snap to grid'], 'set.smartGuides': ['스마트 안내선 표시', 'Show smart guides'], 'set.nudge': ['방향키 이동 거리', 'Arrow key nudge'],
@@ -214,7 +214,7 @@ export const STRINGS = {
   'msg.checkOffSlide': ['슬라이드 {n}: "{name}" 이(가) 슬라이드 밖에 있습니다.', 'Slide {n}: "{name}" is off the slide.'], 'msg.checkNoAlt': ['슬라이드 {n}: 그림에 대체 텍스트(이름)가 없습니다.', 'Slide {n}: a picture has no alt text (name).'],
   'msg.checkSmallFont': ['슬라이드 {n}: 글자 크기 {size}pt 는 발표에서 읽기 어렵습니다.', 'Slide {n}: {size}pt text is hard to read in a presentation.'], 'msg.checkTooMuch': ['슬라이드 {n}: 글이 많습니다({words}단어).', 'Slide {n}: a lot of text ({words} words).'],
   'msg.dropFiles': ['그림·동영상·오디오·프레젠테이션 파일을 놓으십시오', 'Drop pictures, video, audio or presentations'],
-  'msg.commentPh': ['메모 입력…', 'Add a comment…'], 'msg.noComments': ['이 슬라이드에 메모가 없습니다.', 'No comments on this slide.'],
+  'msg.commentPh': ['메모 입력…', 'Add a memo…'], 'msg.noComments': ['이 슬라이드에 메모가 없습니다.', 'No memos on this slide.'],
   'msg.newSection': ['새 구역', 'New Section'], 'msg.sectionName': ['구역 이름', 'Section name'], 'msg.defaultSection': ['기본 구역', 'Default Section'],
   'msg.presenterUnavailable': ['발표자 보기는 데스크톱 앱이나 팝업 허용이 필요합니다.', 'Presenter view needs the desktop app or allowed pop-ups.'],
   'msg.closeMaster': ['마스터 편집 중입니다. 모든 슬라이드에 보이는 장식을 고칩니다.', 'Editing the master: these graphics show on every slide.'],
@@ -254,4 +254,48 @@ import S_tabs from './strings/tabs.js';
 import S_cliplib from './strings/cliplib.js';
 import S_print from './strings/print.js';
 import S_dnd from './strings/dnd.js';
+import S_extras from './strings/extras.js';   // package extras
 Object.assign(STRINGS, S_text, S_pictures, S_media, S_show, S_collab, S_pptx, S_proof, S_start, S_tabs, S_cliplib, S_print, S_dnd);
+import S_draw from './strings/draw.js';   // package draw
+Object.assign(STRINGS, S_draw);
+Object.assign(STRINGS, S_extras);   // package extras
+import S_master from './strings/master.js';   // package master
+Object.assign(STRINGS, S_master);   // package master
+import S_charts from './strings/charts.js';   // package charts
+Object.assign(STRINGS, S_charts);   // package charts
+// ── package textmore ──
+import S_textmore from './strings/textmore.js';
+Object.assign(STRINGS, S_textmore);
+// ── end textmore ──
+// ── package tables ──
+import S_tables from './strings/tables.js';
+Object.assign(STRINGS, S_tables);
+// ── end tables ──
+// ── package fillline ──
+import S_fillline from './strings/fillline.js';
+Object.assign(STRINGS, S_fillline);
+// ── end fillline ──
+// ── package designfile ──
+import S_designfile from './strings/designfile.js';
+Object.assign(STRINGS, S_designfile);
+// ── end designfile ──
+// ── package limits ──
+import S_limits from './strings/limits.js';
+Object.assign(STRINGS, S_limits);
+// ── end limits ──
+// ── package online ──
+import S_online from './strings/online.js';
+Object.assign(STRINGS, S_online);
+// ── end online ──
+// ── package macros ──
+import S_macros from './strings/macros.js';
+Object.assign(STRINGS, S_macros);
+// ── end macros ──
+// ── package exportdoc ──
+import S_exportdoc from './strings/exportdoc.js';
+Object.assign(STRINGS, S_exportdoc);
+// ── end exportdoc ──
+// ── package tts ──
+import S_tts from './strings/tts.js';
+Object.assign(STRINGS, S_tts);
+// ── end tts ──

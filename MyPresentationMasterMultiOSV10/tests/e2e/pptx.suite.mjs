@@ -43,7 +43,7 @@ export async function run(url, test) {
     const openThroughChooser = async (file) => {
       await p.send('DOM.enable');
       await p.send('Page.setInterceptFileChooserDialog', { enabled: true });
-      const chooser = new Promise((res) => p.on('Page.fileChooserOpened', res));
+      const chooser = (() => { const pr = new Promise((res, rej) => { p.on('Page.fileChooserOpened', res); setTimeout(() => rej(new Error('the file chooser did not open')), 15000); }); pr.catch(() => {}); return pr; })();
       p.send('Runtime.evaluate', { expression: '__msm.run("open"); 1', userGesture: true }).catch(() => {});
       const ev = await Promise.race([chooser, sleep(15000).then(() => { throw new Error(`no file chooser | ${p.errors.slice(-2)}`); })]);
       await p.send('DOM.setFileInputFiles', { files: [file], backendNodeId: ev.backendNodeId });

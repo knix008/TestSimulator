@@ -90,6 +90,7 @@ fn canonical_prefix(uri: &str) -> Option<&'static str> {
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
         | "http://purl.oclc.org/ooxml/officeDocument/relationships" => "r",
         "http://schemas.openxmlformats.org/drawingml/2006/chart" | "http://purl.oclc.org/ooxml/drawingml/chart" => "c",
+        "http://schemas.microsoft.com/office/drawing/2014/chartex" => "cx", // package charts
         "http://schemas.microsoft.com/office/powerpoint/2010/main" => "p14",
         "http://schemas.microsoft.com/office/powerpoint/2012/main" => "p15",
         "http://schemas.microsoft.com/office/powerpoint/2015/09/main" => "p159",

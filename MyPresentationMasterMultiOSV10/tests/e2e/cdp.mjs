@@ -33,22 +33,44 @@ export async function launch({ width = 1500, height = 950, headless = true, extr
   const proc = spawn(exe, args, { stdio: 'ignore', detached: false, windowsHide: true });
   let ver = null;
   for (let i = 0; i < 100 && !ver; i++) { await sleep(100); try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); } catch { /* not yet */ } }
-  if (!ver) { kill(proc); throw new Error('browser did not start'); }
-  const browser = { port, proc, profile };
+  if (!ver) { kill(proc, profile); throw new Error('browser did not start'); }
+  const browser = { port, proc, profile, width, height };
+  live.add(browser);
   browser.close = async () => {
     try { const ws = new WebSocket(ver.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; setTimeout(r, 1000); }); ws.send(JSON.stringify({ id: 1, method: 'Browser.close' })); await sleep(300); ws.close(); } catch { /* */ }
-    kill(proc);
+    kill(proc, profile);
+    live.delete(browser);
     await sleep(200);
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ }
   };
   return browser;
 }
 
-function kill(proc) {
+// Browsers still open when the runner exits (a suite threw before its finally, Ctrl+C, a crash) are killed too.
+const live = new Set();
+function killAll() { for (const b of live) kill(b.proc, b.profile); live.clear(); }
+process.on('exit', killAll);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killAll(); process.exit(130); });
+
+// taskkill /T only finds children whose parent is still alive; Edge's crashpad / utility processes can outlive the
+// browser process, and child.kill() never reaches them. So also kill every process whose command line names our
+// temp profile (only ours: the profile dir is a fresh msm-cdp-* folder).
+function kill(proc, profile) {
   try {
     if (process.platform === 'win32') execFileSync('C:/Windows/System32/taskkill.exe', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
     else proc.kill('SIGKILL');
   } catch { /* gone */ }
+  if (!profile || !path.basename(profile).startsWith('msm-cdp-')) return;
+  const tag = path.basename(profile);
+  try {
+    if (process.platform === 'win32') {
+      execFileSync('C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+        `Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%${tag}%' AND (Name='msedge.exe' OR Name='chrome.exe')" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`],
+      { stdio: 'ignore', windowsHide: true, timeout: 15000 });
+    } else {
+      execFileSync('pkill', ['-9', '-f', tag], { stdio: 'ignore' });
+    }
+  } catch { /* none left */ }
 }
 
 /** Attach to the first page target (or one whose url matches). */
@@ -79,7 +101,34 @@ export async function page(browser, match = null) {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Log.enable');
+  // Pin the viewport: on Windows the headless window is sometimes resized by itself (seen: 1476×858 → 1476×824 on
+  // an idle about:blank page after ~30 s, more often while other browsers run). That moved every panel between a
+  // measurement and the click, and the resize closed open menus. Tests that resize the window on purpose call
+  // p.unpinViewport() first and p.pinViewport() afterwards.
+  let pinned = null;
+  const measure = async () => { const r = await send('Runtime.evaluate', { expression: '[innerWidth, innerHeight]', returnByValue: true }); const [width, height] = r.result.value || []; return width && height ? { width, height } : null; };
+  const pinViewport = async (size = null) => {
+    let s = size || pinned;
+    if (!s) {
+      // right after the start the window can still have its default size (500×320): wait for the launch size
+      const big = (x) => x && (!browser.width || (x.width >= browser.width * 0.8 && x.height >= browser.height * 0.7));
+      for (let i = 0; i < 30 && !big(s); i++) { if (i) await sleep(100); s = await measure(); }
+      if (!big(s) && browser.width) {
+        // the window kept its default size (seen in full runs: 500×320, so dialogs lay outside the page): size it
+        try { const { windowId } = await send('Browser.getWindowForTarget'); await send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } }); await send('Browser.setWindowBounds', { windowId, bounds: { width: browser.width, height: browser.height } }); } catch { /* */ }
+        for (let i = 0; i < 20 && !big(s); i++) { await sleep(100); s = await measure(); }
+        if (!big(s)) s = { width: browser.width - 24, height: browser.height - 92 };
+      }
+    }
+    if (!s) return;
+    pinned = s;
+    await send('Emulation.setDeviceMetricsOverride', { width: s.width, height: s.height, deviceScaleFactor: 1, mobile: false });
+  };
+  // only the main page (no `match`); pop-up windows a test attaches to keep the size the app gave them
+  if (!match) { try { await pinViewport(); } catch { /* not supported: leave it */ } }
   const p = {
+    pinViewport: async () => { pinned = null; await pinViewport(); },
+    unpinViewport: async () => { await send('Emulation.clearDeviceMetricsOverride'); },
     send, errors,
     on: (ev, fn) => { if (!handlers.has(ev)) handlers.set(ev, []); handlers.get(ev).push(fn); },
     async goto(url) { await send('Page.navigate', { url }); await sleep(300); },

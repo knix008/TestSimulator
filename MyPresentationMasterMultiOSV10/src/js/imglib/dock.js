@@ -94,7 +94,7 @@ export function setAsBackground(it) {
   if (!store.doc || !it) return;
   const media = mediaFor(it);
   const fill = { type: 'image', media, mode: it.kind === 'frame' ? 'stretch' : 'cover' };
-  if (store.editingMaster) store.change(t('cl.setBg'), (d) => { d.master.background = fill; });
+  if (store.editingMaster) store.change(t('cl.setBg'), () => { store.slide.background = fill; });   // package master: the master / layout shown
   else ops.setSlideProp((s) => { s.background = fill; }, t('cl.setBg'), [store.slideId]);
   noteRecent(it);
   toast(t('cl.bgDone'));

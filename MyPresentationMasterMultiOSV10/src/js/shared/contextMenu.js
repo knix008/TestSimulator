@@ -46,7 +46,16 @@ window.ContextMenu = (() => {
     });
     window.addEventListener('blur', _onBlur);
     // (the popup page is resized to the work area right before a menu is shown)
-    if (!document.documentElement.classList.contains('popup-host')) window.addEventListener('resize', hide);
+    // Only a real size change closes it: the webview also fires `resize` with the same size when the
+    // window is activated / focused again, which closed a menu right after it opened (no row could be picked).
+    if (!document.documentElement.classList.contains('popup-host')) {
+      let vw = window.innerWidth, vh = window.innerHeight;
+      window.addEventListener('resize', () => {
+        const changed = window.innerWidth !== vw || window.innerHeight !== vh;
+        vw = window.innerWidth; vh = window.innerHeight;
+        if (changed) hide();
+      });
+    }
 
     // Detached popup window (Electron): clicks come back by id
     if (_remote()) {
@@ -203,6 +212,24 @@ window.ContextMenu = (() => {
     if (top  < 0) top  = 4;
     el.style.left = `${left}px`;
     el.style.top  = `${top}px`;
+    // the rows can still grow a moment later (icons, fonts): a long menu (Format) then ran off the bottom of
+    // the window and its last rows could not be reached. Place it again once it has its final size.
+    if (!el._refit) {
+      el._refit = true;
+      const again = () => {
+        if (el.style.display === 'none') return;
+        const r = el.getBoundingClientRect();
+        if (r.bottom <= window.innerHeight && r.right <= window.innerWidth && el.scrollHeight <= window.innerHeight - 8) return;
+        _fitColumns(el);
+        const q = el.getBoundingClientRect();
+        let l2 = q.left, t2 = q.top;
+        if (l2 + q.width > window.innerWidth) l2 = window.innerWidth - q.width - 4;
+        if (t2 + q.height > window.innerHeight) t2 = window.innerHeight - q.height - 4;
+        el.style.left = `${Math.max(4, l2)}px`;
+        el.style.top = `${Math.max(4, t2)}px`;
+      };
+      requestAnimationFrame(() => { again(); setTimeout(() => { again(); el._refit = false; }, 150); });
+    }
   }
 
   function _runAction(item) {

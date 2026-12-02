@@ -1,0 +1,56 @@
+// [Korean, English] pairs of the 'fillline' feature package (colour popup, More Colors, Format Shape ›
+// Fill & Line, Format Background, preset shapes, Keynote shape library, My Shapes, SVG graphics).
+// Merged into STRINGS by ../strings.js.
+export default {
+  // colour popup / More Colors
+  'fl.standardColors': ['표준 색', 'Standard Colors'], 'fl.recentColors': ['최근에 사용한 색', 'Recent Colors'],
+  'fl.lighter': ['{n}% 더 밝게', 'Lighter {n}%'], 'fl.darker': ['{n}% 더 어둡게', 'Darker {n}%'],
+  'fl.transparency': ['투명도', 'Transparency'], 'fl.noColor': ['색 없음', 'No Color'], 'fl.moreColors': ['다른 색…', 'More Colors…'],
+  'fl.colorWheel': ['색상환…', 'Color Wheel…'], 'fl.colors': ['색', 'Colors'], 'fl.new': ['새 색', 'New'], 'fl.current': ['현재 색', 'Current'],
+  'fl.tabStandard': ['표준', 'Standard'], 'fl.tabCustom': ['사용자 지정', 'Custom'], 'fl.tabWheel': ['색상환', 'Wheel'], 'fl.tabCrayons': ['크레용', 'Crayons'], 'fl.tabPalettes': ['팔레트', 'Palettes'],
+  'fl.red': ['빨강', 'Red'], 'fl.green': ['녹색', 'Green'], 'fl.blue': ['파랑', 'Blue'], 'fl.hue': ['색상', 'Hue'], 'fl.sat': ['채도', 'Sat'], 'fl.lum': ['광도', 'Lum'], 'fl.hex': ['16진수', 'Hex'],
+  'fl.brightness': ['밝기', 'Brightness'],
+  // fill
+  'fl.noFill': ['채우기 없음', 'No fill'], 'fl.solidFill': ['단색 채우기', 'Solid fill'], 'fl.gradientFill': ['그라데이션 채우기', 'Gradient fill'],
+  'fl.pictureFill': ['그림 또는 질감 채우기', 'Picture or texture fill'], 'fl.patternFill': ['패턴 채우기', 'Pattern fill'], 'fl.slideBgFill': ['슬라이드 배경 채우기', 'Slide background fill'],
+  'fl.presetGradients': ['기본 설정 그라데이션', 'Preset gradients'], 'fl.presets': ['갤러리', 'Gallery'], 'fl.presetsShort': ['기본 설정', 'Presets'], 'fl.themeGradients': ['테마 그라데이션', 'Theme Gradients'],
+  'fl.gradType': ['종류', 'Type'], 'fl.linear': ['선형', 'Linear'], 'fl.radial': ['방사형', 'Radial'], 'fl.rectangular': ['사각형', 'Rectangular'], 'fl.path': ['경로', 'Path'],
+  'fl.direction': ['방향', 'Direction'], 'fl.stops': ['중지점', 'Stops'], 'fl.stop': ['중지점', 'Stop'],
+  'fl.addStop': ['중지점 추가', 'Add gradient stop'], 'fl.removeStop': ['중지점 제거', 'Remove gradient stop'], 'fl.stopPosition': ['중지점 위치', 'Stop position'],
+  'fl.position': ['위치', 'Position'], 'fl.rotWithShape': ['도형과 함께 회전', 'Rotate with shape'],
+  'fl.from.center': ['가운데에서', 'From Center'], 'fl.from.tl': ['왼쪽 위 모서리에서', 'From Top Left Corner'], 'fl.from.tr': ['오른쪽 위 모서리에서', 'From Top Right Corner'],
+  'fl.from.bl': ['왼쪽 아래 모서리에서', 'From Bottom Left Corner'], 'fl.from.br': ['오른쪽 아래 모서리에서', 'From Bottom Right Corner'],
+  'fl.pictureSource': ['원본', 'Source'], 'fl.insertPicture': ['삽입…', 'Insert…'], 'fl.texture': ['질감', 'Texture'],
+  'fl.tile': ['그림을 질감으로 바둑판식 배열', 'Tile picture as texture'], 'fl.offsetX': ['오프셋 X', 'Offset X'], 'fl.offsetY': ['오프셋 Y', 'Offset Y'],
+  'fl.scaleX': ['배율 X', 'Scale X'], 'fl.scaleY': ['배율 Y', 'Scale Y'], 'fl.alignment': ['맞춤', 'Alignment'], 'fl.mirror': ['대칭', 'Mirror'],
+  'fl.algn.tl': ['왼쪽 위', 'Top left'], 'fl.algn.t': ['위쪽', 'Top'], 'fl.algn.tr': ['오른쪽 위', 'Top right'], 'fl.algn.l': ['왼쪽', 'Left'], 'fl.algn.ctr': ['가운데', 'Center'],
+  'fl.algn.r': ['오른쪽', 'Right'], 'fl.algn.bl': ['왼쪽 아래', 'Bottom left'], 'fl.algn.b': ['아래쪽', 'Bottom'], 'fl.algn.br': ['오른쪽 아래', 'Bottom right'],
+  'fl.mirror.none': ['없음', 'None'], 'fl.mirror.x': ['가로', 'Horizontal'], 'fl.mirror.y': ['세로', 'Vertical'], 'fl.mirror.xy': ['모두', 'Both'],
+  'fl.offL': ['왼쪽', 'Left'], 'fl.offR': ['오른쪽', 'Right'], 'fl.offT': ['위쪽', 'Top'], 'fl.offB': ['아래쪽', 'Bottom'],
+  'fl.pattern': ['패턴', 'Pattern'], 'fl.foreground': ['전경색', 'Foreground'], 'fl.background': ['배경색', 'Background'],
+  'fl.hideBgGraphics': ['배경 그래픽 숨기기', 'Hide background graphics'], 'fl.resetBg': ['배경 원래대로', 'Reset Background'],
+  // line
+  'fl.noLine': ['선 없음', 'No line'], 'fl.solidLine': ['실선', 'Solid line'], 'fl.gradientLine': ['그라데이션 선', 'Gradient line'],
+  'fl.compound': ['겹선', 'Compound'], 'fl.cmpd.single': ['단순형', 'Single'], 'fl.cmpd.double': ['이중', 'Double'], 'fl.cmpd.thickThin': ['굵고 얇음', 'Thick Thin'],
+  'fl.cmpd.thinThick': ['얇고 굵음', 'Thin Thick'], 'fl.cmpd.triple': ['삼중', 'Triple'],
+  'fl.cap': ['끝 모양', 'Cap'], 'fl.cap.flat': ['평면', 'Flat'], 'fl.cap.round': ['원형', 'Round'], 'fl.cap.square': ['사각형', 'Square'],
+  'fl.join': ['연결', 'Join'], 'fl.join.round': ['둥글게', 'Round'], 'fl.join.bevel': ['빗면', 'Bevel'], 'fl.join.miter': ['각지게', 'Miter'],
+  'fl.beginArrow': ['머리 유형', 'Begin type'], 'fl.endArrow': ['꼬리 유형', 'End type'], 'fl.arrowSize': ['화살표 크기', 'Arrow size'],
+  'fl.beginSize': ['머리 크기', 'Begin size'], 'fl.endSize': ['꼬리 크기', 'End size'],
+  'fl.size.sm': ['작게', 'Small'], 'fl.size.med': ['중간', 'Medium'], 'fl.size.lg': ['크게', 'Large'],
+  'fl.sketched': ['스케치', 'Sketched'], 'fl.sketch.none': ['없음', 'None'], 'fl.sketch.curved': ['곡선', 'Curved'], 'fl.sketch.freehand': ['자유형', 'Freehand'], 'fl.sketch.scribble': ['낙서', 'Scribble'],
+  'fl.alignInside': ['안쪽에 맞춤', 'Align inside'],
+  'pic.dash.longDashDotDot': ['긴 파선-점선-점선', 'Long Dash Dot Dot'], 'pic.dash.sysDash': ['사각 점선', 'Square Dot'], 'pic.dash.sysDashDot': ['파선-사각 점', 'Dash Square Dot'],
+  'pic.dash.sysDashDotDot': ['파선-사각 점-점', 'Dash Square Dot Dot'], 'pic.dash.sparseDot': ['넓은 점선', 'Sparse Dot'],
+  // shapes, library, My Shapes
+  'cmd.shapeLibrary': ['도형 라이브러리…', 'Shape Library…'], 'cmd.myShapes': ['내 도형…', 'My Shapes…'], 'cmd.saveToMyShapes': ['내 도형에 저장…', 'Save to My Shapes…'],
+  'fl.shapeLibrary': ['도형 라이브러리', 'Shape Library'], 'fl.myShapes': ['내 도형', 'My Shapes'], 'fl.myShape': ['내 도형', 'My Shape'], 'fl.shapeName': ['도형 이름', 'Shape name'],
+  'fl.savedToMyShapes': ['"{name}"을(를) 내 도형에 저장했습니다.', 'Saved "{name}" to My Shapes.'], 'fl.searchShapes': ['도형 검색(예: 고양이, car)', 'Search shapes (e.g. cat, 자동차)'],
+  'fl.allShapes': ['모든 도형', 'All Shapes'], 'fl.noMyShapes': ['저장한 도형이 없습니다. 도형을 선택하고 "내 도형에 저장"을 누르세요.', 'No saved shapes yet. Select shapes and choose "Save to My Shapes".'],
+  'fl.noShapesFound': ['찾는 도형이 없습니다.', 'No shapes found.'], 'fl.removeFromMyShapes': ['내 도형에서 제거', 'Remove from My Shapes'],
+  // graphics (SVG)
+  'cmd.moreColors': ['다른 채우기 색…', 'More Fill Colors…'], 'cmd.convertToShape': ['도형으로 변환', 'Convert to Shape'],
+  'cmd.graphicsFill': ['그래픽 채우기…', 'Graphics Fill…'], 'cmd.graphicsOutline': ['그래픽 윤곽선…', 'Graphics Outline…'], 'cmd.graphicsStyles': ['그래픽 스타일', 'Graphics Styles'], 'cmd.graphicsReset': ['그래픽 원래대로', 'Reset Graphic'],
+  'fl.graphics': ['그래픽', 'Graphics'], 'fl.graphicsFill': ['그래픽 채우기', 'Graphics Fill'], 'fl.graphicsOutline': ['그래픽 윤곽선', 'Graphics Outline'], 'fl.graphicsStyles': ['그래픽 스타일', 'Graphics Styles'],
+  'fl.graphicsReset': ['원래대로', 'Reset Graphic'], 'fl.noSvgSelected': ['SVG 그래픽을 선택하세요.', 'Select an SVG graphic first.'], 'fl.graphic': ['그래픽', 'Graphic'],
+};

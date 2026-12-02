@@ -6,7 +6,7 @@
 // draw exactly the same pixels. Architecture.md › Extension: pictures.
 
 // ───────────────────────── tables ─────────────────────────
-export const PIC_DEFAULTS = { sharpen: 0, brightness: 0, contrast: 0, saturation: 100, temperature: 6500, recolor: null, transparentColor: null, transparency: 0, artistic: null, alpha: [], bg: null };
+export const PIC_DEFAULTS = { sharpen: 0, brightness: 0, contrast: 0, saturation: 100, temperature: 6500, recolor: null, transparentColor: null, transparency: 0, artistic: null, alpha: [], bg: null, adjust: null };   // adjust: package designfile (Keynote Adjust Image)
 
 export const ARTISTIC = [
   { id: 'marker', ko: '마커', en: 'Marker' },
@@ -75,7 +75,8 @@ export function needsFx(e) {
   if (!p || !e.media) return false;
   return (isNum(p.sharpen) && p.sharpen !== 0) || (isNum(p.brightness) && p.brightness !== 0) || (isNum(p.contrast) && p.contrast !== 0)
     || (isNum(p.saturation) && p.saturation !== 100) || (isNum(p.temperature) && p.temperature !== 6500) || !!p.recolor
-    || !!p.transparentColor || (isNum(p.transparency) && p.transparency > 0) || !!p.artistic || (p.alpha && p.alpha.length > 0) || !!p.bg?.mask;
+    || !!p.transparentColor || (isNum(p.transparency) && p.transparency > 0) || !!p.artistic || (p.alpha && p.alpha.length > 0) || !!p.bg?.mask
+    || hasAdjust(p.adjust);   // package designfile
 }
 
 /** Resolve a colour reference ('theme:accent1' or '#hex') with the theme's colours. */
@@ -91,7 +92,7 @@ export function picKey(e, colors) {
   const p = normPic(e.pic);
   const rc = p.recolor ? { ...p.recolor } : null;
   if (rc?.kind === 'duotone') { rc.c = duotoneColors(rc, colors); delete rc.color; }
-  const parts = [e.media, p.sharpen, p.brightness, p.contrast, p.saturation, p.temperature, rc, p.transparentColor, p.transparency, p.artistic, p.alpha, p.bg?.mask || null];
+  const parts = [e.media, p.sharpen, p.brightness, p.contrast, p.saturation, p.temperature, rc, p.transparentColor, p.transparency, p.artistic, p.alpha, p.bg?.mask || null, ...(hasAdjust(p.adjust) ? [p.adjust] : [])];   // adjust: package designfile
   return `v1|${JSON.stringify(parts)}`;
 }
 
@@ -137,6 +138,7 @@ export function approxCss(pic) {
   const p = normPic(pic);
   const f = [];
   if (p.brightness) f.push(`brightness(${100 + p.brightness}%)`);
+  if (hasAdjust(p.adjust) && p.adjust.exposure) f.push(`brightness(${Math.round(100 * 2 ** (p.adjust.exposure / 50))}%)`);   // package designfile
   if (p.contrast) f.push(`contrast(${100 + p.contrast}%)`);
   if (p.saturation !== 100) f.push(`saturate(${p.saturation}%)`);
   if (p.recolor?.kind === 'grayscale' || p.recolor?.kind === 'bw' || p.recolor?.kind === 'duotone') f.push('grayscale(100%)');
@@ -642,6 +644,7 @@ export function processImage(img, pic, opts = {}) {
   if (p.sharpen) out = applySharpen(out, p.sharpen);
   if (p.brightness || p.contrast || p.saturation !== 100 || p.temperature !== 6500 || p.recolor) out = applyColor(out, p, opts.colors);
   if (p.artistic?.effect) out = applyArtistic(out, p.artistic.effect, p.artistic.amount ?? 50);
+  if (hasAdjust(p.adjust)) out = applyAdjust(out, p.adjust);   // package designfile: exposure, levels, highlights / shadows, tint, de-noise
   const n = out.width * out.height, d = out.data;
   const keep = src ? alphaFromColors(src, p) : null;
   const bg = opts.bgMask ? scaleMask(opts.bgMask.data, opts.bgMask.width, opts.bgMask.height, out.width, out.height) : null;
@@ -667,4 +670,84 @@ export function needsAlpha(pic, srcHasAlpha) {
 export function workSide(pic) {
   const p = normPic(pic);
   return p.artistic ? 1600 : 2560;
+}
+
+// ───────────────────────── package designfile: Keynote Adjust Image ─────────────────────────
+// pic.adjust = { exposure −100..100 (±2 stops), highlights / shadows −100..100, black / white
+// (levels: input black and white points in % of the range), tint −100 (green) .. 100 (magenta),
+// denoise 0..100 } — applied after the corrections / colour; Auto Enhance sets them from the histogram.
+export const ADJUST_DEFAULTS = { exposure: 0, highlights: 0, shadows: 0, black: 0, white: 100, tint: 0, denoise: 0 };
+export function hasAdjust(a) {
+  if (!a || typeof a !== 'object') return false;
+  return Object.entries(ADJUST_DEFAULTS).some(([k, v]) => isNum(a[k]) && a[k] !== v);
+}
+/** Tone curve (0..255 → 0..255) of exposure, levels, shadows and highlights. */
+export function adjustLut(a) {
+  const p = { ...ADJUST_DEFAULTS, ...(a || {}) };
+  const lut = new Uint8ClampedArray(256);
+  const gain = 2 ** (p.exposure / 50);
+  const b0 = Math.max(0, Math.min(0.98, p.black / 100)), w0 = Math.max(b0 + 0.02, Math.min(1, p.white / 100));
+  const s = p.shadows / 100, hl = p.highlights / 100;
+  for (let v = 0; v < 256; v++) {
+    let x = v / 255;
+    x = (x - b0) / (w0 - b0);
+    x = Math.max(0, Math.min(1, x)) * gain;
+    x = Math.max(0, Math.min(1, x));
+    x += s * 0.45 * x * (1 - x) ** 2 * 6.75;          // peaks at x = 1/3
+    x += hl * 0.45 * x * x * (1 - x) * 6.75;          // peaks at x = 2/3
+    lut[v] = Math.round(Math.max(0, Math.min(1, x)) * 255);
+  }
+  return lut;
+}
+/** Edge-preserving 3×3 smoothing (neighbours closer than a colour threshold), blended by `amount`. */
+export function denoise(img, amount) {
+  const k = Math.max(0, Math.min(100, amount)) / 100;
+  if (!k) return img;
+  const { width: w, height: h } = img;
+  const s = img.data, out = new Uint8ClampedArray(s);
+  const th = 12 + k * 60;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const o = (y * w + x) * 4;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const q = ((y + dy) * w + x + dx) * 4;
+      if (Math.abs(s[q] - s[o]) + Math.abs(s[q + 1] - s[o + 1]) + Math.abs(s[q + 2] - s[o + 2]) > th * 3) continue;
+      r += s[q]; g += s[q + 1]; b += s[q + 2]; n++;
+    }
+    out[o] = s[o] + (r / n - s[o]) * k; out[o + 1] = s[o + 1] + (g / n - s[o + 1]) * k; out[o + 2] = s[o + 2] + (b / n - s[o + 2]) * k;
+  }
+  return makeImage(w, h, out);
+}
+export function applyAdjust(img, a) {
+  const p = { ...ADJUST_DEFAULTS, ...(a || {}) };
+  let out = p.denoise ? denoise(img, p.denoise) : img;
+  const lut = adjustLut(p);
+  const d = out.data, n = out.width * out.height;
+  const tn = p.tint / 100;
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    let r = lut[d[j]], g = lut[d[j + 1]], b = lut[d[j + 2]];
+    if (tn) { r = clamp255(r * (1 + tn * 0.12)); g = clamp255(g * (1 - tn * 0.15)); b = clamp255(b * (1 + tn * 0.12)); }
+    d[j] = r; d[j + 1] = g; d[j + 2] = b;
+  }
+  return out;
+}
+/** Auto Enhance: levels from the 0.5 % / 99.5 % luminance percentiles, exposure towards a mid-grey
+ *  mean, shadows / highlights recovery, a little denoise for dark pictures. */
+export function autoEnhanceParams(img) {
+  const d = img.data, n = img.width * img.height;
+  const hist = new Uint32Array(256);
+  let sum = 0;
+  const step = Math.max(1, Math.floor(n / 200000));
+  let m = 0;
+  for (let i = 0; i < n; i += step) { const j = i * 4; const L = Math.round(0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]); hist[L]++; sum += L; m++; }
+  const pct = (p) => { let acc = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= m * p) return v; } return 255; };
+  const lo = pct(0.005), hi = pct(0.995);
+  const mean = sum / Math.max(1, m);
+  const black = Math.round(Math.min(30, (lo / 255) * 100));
+  const white = Math.round(Math.max(70, (hi / 255) * 100));
+  const stretched = ((mean / 255) - black / 100) / Math.max(0.05, (white - black) / 100);
+  const exposure = Math.round(Math.max(-40, Math.min(40, Math.log2(0.48 / Math.max(0.05, stretched)) * 50 * 0.6)));
+  const darkShare = hist.slice(0, 64).reduce((a, b) => a + b, 0) / Math.max(1, m);
+  const brightShare = hist.slice(200).reduce((a, b) => a + b, 0) / Math.max(1, m);
+  return { exposure, black, white, shadows: Math.round(Math.min(40, darkShare * 80)), highlights: Math.round(-Math.min(40, brightShare * 80)), tint: 0, denoise: mean < 70 ? 20 : 0 };
 }

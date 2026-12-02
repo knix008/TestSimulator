@@ -167,3 +167,28 @@ export function themeForDoc(id) {
   const t = deckTheme(id);
   return { id: t.id, name: t.en, colors: { ...t.colors }, fonts: { ...t.fonts }, background: JSON.parse(JSON.stringify(t.background)) };
 }
+
+// ── package designfile: theme Variants (Design › Variants) ──
+// Four variants per deck theme, as PowerPoint offers them: 0 = the theme as designed; 1 = the
+// accents in another order on a tinted background; 2 = the light / dark counterpart; 3 = an
+// accent-coloured background. Each is { colors, background }.
+const hx = (c) => { const m = /^#([0-9a-f]{6})/i.exec(c || ''); return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : [0, 0, 0]; };
+const toHx = (r) => `#${r.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
+const mixHx = (a, b, k) => { const A = hx(a), B = hx(b); return toHx(A.map((v, i) => v + (B[i] - v) * k)); };
+const lum = (c) => { const [r, g, b] = hx(c).map((v) => v / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+export function themeVariants(id) {
+  const t = id && typeof id === 'object' ? id : deckTheme(id);
+  const c = t.colors;
+  const dark = lum(c.bg) < 0.4;
+  const v0 = { colors: { ...c }, background: JSON.parse(JSON.stringify(t.background)) };
+  const rot = { ...c, accent1: c.accent2, accent2: c.accent3, accent3: c.accent4, accent4: c.accent5, accent5: c.accent6, accent6: c.accent1 };
+  const tint = dark ? mixHx(c.bg, c.accent2, 0.18) : mixHx(c.bg, c.accent2, 0.1);
+  const v1 = { colors: { ...rot, bg: tint }, background: { type: 'solid', color: tint } };
+  const inv = dark
+    ? { ...c, bg: '#f7f7f5', bg2: mixHx('#f7f7f5', c.accent1, 0.1), text: mixHx(c.bg, '#000000', 0.25), title: mixHx(c.bg, '#000000', 0.1), link: mixHx(c.link, '#000000', 0.35) }
+    : { ...c, bg: mixHx(c.title, '#000000', 0.55), bg2: mixHx(c.title, '#000000', 0.35), text: '#f1f5f9', title: '#ffffff', link: mixHx(c.link, '#ffffff', 0.45) };
+  const v2 = { colors: inv, background: { type: 'gradient', kind: 'linear', angle: 135, stops: [{ pos: 0, color: inv.bg }, { pos: 1, color: inv.bg2 }] } };
+  const acc = mixHx(c.accent1, '#000000', lum(c.accent1) > 0.45 ? 0.45 : 0.15);
+  const v3 = { colors: { ...c, bg: acc, bg2: mixHx(acc, '#000000', 0.3), text: '#ffffff', title: '#ffffff', accent1: c.accent2, accent2: c.accent3, link: mixHx(c.link, '#ffffff', 0.55) }, background: { type: 'gradient', kind: 'linear', angle: 160, stops: [{ pos: 0, color: acc }, { pos: 1, color: mixHx(acc, '#000000', 0.3) }] } };
+  return [v0, v1, v2, v3];
+}

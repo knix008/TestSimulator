@@ -3,6 +3,7 @@
 // categories and effect options, the motion-path presets and the path geometry helpers
 // (parse / sample / reverse / transform). Labels: STRINGS `fx.<id>` (kind specific `fx.x.<id>` /
 // `fx.e.<id>` when the exit / emphasis name differs), options: `opt.<value>`.
+import { chartPartCounts } from '../charts/types.js';   // package charts
 
 /** Effect option sets (Animation.direction / Transition.direction values). */
 export const OPTION_SETS = {
@@ -42,6 +43,7 @@ const BUILDS = [
   ['peek', 'nx', 'basic', 'dir4', 'down'], ['plus', 'nx', 'basic', 'io', 'in'], ['randomBars', 'nx', 'basic', 'hv', 'horizontal'],
   ['split', 'nx', 'basic', 'split', 'verticalOut'], ['strips', 'nx', 'basic', 'diag', 'downRight'], ['wedge', 'nx', 'basic'],
   ['wheel', 'nx', 'basic', 'spokes', '1'], ['wipe', 'nx', 'basic', 'dir4', 'down'],
+  ['replay', 'n', 'basic'], ['rewind', 'x', 'basic'],   // package draw: Ink Replay / Rewind (timestamps of the ink)
   // Subtle
   ['expand', 'nx', 'subtle'], ['fade', 'nx', 'subtle'], ['swivel', 'nx', 'subtle', 'hv', 'horizontal'], ['zoom', 'nx', 'subtle', 'zoomKind', 'objectCenter'],
   ['blur', 'nx', 'subtle'],
@@ -61,6 +63,7 @@ const BUILDS = [
   ['skid', 'nx', 'keynote', 'lr', 'left'], ['sparkle', 'nx', 'keynote'], ['swoosh', 'nx', 'keynote'], ['twirl', 'nxe', 'keynote'], ['vanish', 'x', 'keynote'],
   ['crumble', 'x', 'keynote'], ['fireworks', 'n', 'keynote'], ['comet', 'nx', 'keynote'], ['flame', 'x', 'keynote'], ['gridBuild', 'nx', 'keynote'],
   ['clothesline', 'nx', 'keynote', 'lr', 'left'],
+  ['anagram', 'nx', 'keynote'],   // package designfile: Anagram build
 ];
 // emphasis: [id, category, params] — params: amount (unit), color
 const EMPHASIS = [
@@ -133,6 +136,9 @@ const TRANS = [
   ['sparkle', 'keynote', null, null, 'gl'], ['swap', 'keynote', 'lr', 'left', 'css'], ['swing', 'keynote', 'lr', 'left', 'css'], ['swoosh', 'keynote', null, null, 'css'],
   ['twirl', 'keynote', null, null, 'css'], ['twist', 'keynote', 'lr', 'left', 'gl'], ['colorPlanes', 'keynote', 'dir4', 'left', 'gl'], ['droplet', 'keynote', null, null, 'gl'],
   ['checkerboard', 'keynote', null, null, 'css'],
+  // package designfile: Keynote Iris / Move In / Pivot / Fade and Move / Fade Through Color / Anagram
+  ['iris', 'keynote', 'io', 'out', 'css'], ['moveIn', 'keynote', 'dir4', 'left', 'css'], ['pivot', 'keynote', 'corner', 'downLeft', 'css'],
+  ['fadeMove', 'keynote', 'dir4', 'left', 'css'], ['fadeThroughColor', 'keynote', null, null, 'css'], ['anagram', 'keynote', null, null, 'css'],
 ];
 export const TRANSITIONS = TRANS.map((x) => x[0]);
 export const TRANSITION_CATEGORIES = ['subtle', 'exciting', 'dynamic', 'keynote'];
@@ -335,8 +341,7 @@ function rawPreset(id, S, dir) {
 export function animUnits(a, el) {
   if (!el) return 1;
   if (el.type === 'chart' && a.chartBy && a.chartBy !== 'one') {
-    const nS = el.chart?.series?.length || 0, nC = el.chart?.categories?.length || 0;
-    const pie = ['pie', 'doughnut'].includes(el.chart?.kind);
+    const { nS, nC, pie } = chartPartCounts(el.chart);   // package charts: visible series / categories of every chart type
     let n = 1;
     if (a.chartBy === 'series') n = pie ? nC : nS;
     else if (a.chartBy === 'category') n = pie ? nC : nC;

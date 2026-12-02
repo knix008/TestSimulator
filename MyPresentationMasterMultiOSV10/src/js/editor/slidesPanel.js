@@ -8,16 +8,29 @@ import { plainText, textFromPlain, slideIndex, titleElement, isTextEmpty } from 
 import * as ops from './ops.js';
 import { slideThumbMenu } from './menus.js';
 import { promptBox } from './dialogs.js';
+import { renderMasterTree } from './masterView.js';   // package master
+import { masterOf, getLayout } from '../core/masters.js';   // package master
+import { initOutlineView, renderOutlineView } from '../textmore/outlineView.js';   // package textmore
+import { sectionMenu, decorateSectionRow, sorterSectionHead } from '../textmore/sectionsUi.js';   // package textmore
+/** package master: what of the master / layout a slide thumbnail depends on. */
+function masterKey(slide) {
+  const d = store.doc;
+  if (!d.masters) return JSON.stringify(d.master);
+  const m = masterOf(d, slide);
+  const l = getLayout(m, slide.layout);
+  return `${JSON.stringify(m.theme)}|${JSON.stringify(m.background)}|${JSON.stringify(m.elements.filter((e) => !e.placeholder))}|${JSON.stringify(l?.background)}|${l?.hideMasterShapes}|${JSON.stringify(l?.elements.filter((e) => !e.placeholder))}`;
+}
 
 const $ = (id) => document.getElementById(id);
 const thumbCache = new Map();   // slide id → { json, node }
 const collapsed = new Set();
+export const sectionsCollapsed = collapsed;   // package textmore: Collapse All / Expand All sections
 
 function thumb(slide, width) {
-  const key = `${width}|${store.doc.theme.id}|${JSON.stringify(slide)}|${JSON.stringify(store.doc.master)}|${store.doc.size.w}x${store.doc.size.h}`;
+  const key = `${width}|${JSON.stringify(store.doc.theme)}|${store.colorMode || ''}|${store.doc.settings.firstSlideNum}|${JSON.stringify(slide)}|${masterKey(slide)}|${store.doc.size.w}x${store.doc.size.h}`;
   const hit = thumbCache.get(`${slide.id}@${width}`);
   if (hit && hit.key === key) return hit.node;
-  const node = renderScaled(slide, store.doc, width, { mode: 'thumb', mediaUrl: (id) => store.mediaUrl(id), lang: getLang() });
+  const node = renderScaled(slide, store.doc, width, { mode: 'thumb', mediaUrl: (id) => store.mediaUrl(id), lang: getLang(), colorMode: store.colorMode });   // colorMode: package designfile
   thumbCache.set(`${slide.id}@${width}`, { key, node });
   return node;
 }
@@ -32,6 +45,7 @@ export function renderSlidesList() {
   const box = $('slides-list');
   if (!store.doc || !box) return;
   const width = Math.max(80, box.clientWidth - 40);
+  if (store.editingMaster && store.doc.masters) { renderMasterTree(box, width); return; }   // package master: masters and their layouts
   const frag = document.createDocumentFragment();
   const starts = sectionStarts();
   let curSec = null;
@@ -47,11 +61,9 @@ export function renderSlidesList() {
       row.addEventListener('dblclick', async () => { const n = await promptBox(t('msg.sectionName'), sec.name, { title: t('cmd.renameSection') }); if (n) store.change(t('cmd.renameSection'), (d) => { d.sections.find((x) => x.id === sec.id).name = n; }); });
       row.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        ContextMenu.show(e.clientX, e.clientY, [
-          { label: t('cmd.renameSection'), icon: '', action: () => row.dispatchEvent(new MouseEvent('dblclick')) },
-          { label: t('cmd.removeSection'), icon: '', action: () => store.change(t('cmd.removeSection'), (d) => { d.sections = d.sections.filter((x) => x.id !== sec.id); }) },
-        ]);
+        ContextMenu.show(e.clientX, e.clientY, sectionMenu(sec, () => row.dispatchEvent(new MouseEvent('dblclick'))));   // package textmore: the full section menu
       });
+      decorateSectionRow(row, sec);   // package textmore: colour, drag to move
       frag.appendChild(row);
     }
     if (curSec && collapsed.has(curSec.id)) return;
@@ -172,40 +184,10 @@ export function initSlidesPanel() {
   store.on('change', re); store.on('slide', re); store.on('slideSelection', re); store.on('doc', () => { thumbCache.clear(); re(); }); store.on('refit', re);
 }
 
-// ── outline ──
+// ── outline ── (package textmore: a rich outline editor — textmore/outlineView.js)
 export function renderOutline() {
-  const box = $('outline-view');
-  if (!store.doc || box.hidden) return;
-  if (box.contains(document.activeElement)) return;   // do not re-render under the caret
-  box.innerHTML = '';
-  store.doc.slides.forEach((s, i) => {
-    const title = titleElement(s);
-    const body = s.elements.find((e) => (e.placeholder === 'body' || e.placeholder === 'subtitle') && e.text) || s.elements.find((e) => e.text && e !== title && !isTextEmpty(e.text));
-    const wrap = document.createElement('div');
-    wrap.className = `ol-slide${s.id === store.slideId ? ' current' : ''}`;
-    wrap.innerHTML = `<div class="ol-num">${i + 1}</div><div><div class="ol-title" contenteditable="${title ? 'true' : 'false'}"></div><div class="ol-body" contenteditable="${body ? 'true' : 'false'}"></div></div>`;
-    const tEl = wrap.querySelector('.ol-title'), bEl = wrap.querySelector('.ol-body');
-    tEl.textContent = title ? plainText(title.text) : t('untitled');
-    bEl.textContent = body ? body.text.paragraphs.map((p) => '  '.repeat(p.level || 0) + p.runs.map((r) => r.text).join('')).join('\n') : '';
-    tEl.addEventListener('focus', () => store.goto(s.id));
-    bEl.addEventListener('focus', () => store.goto(s.id));
-    tEl.addEventListener('blur', () => {
-      if (!title) return;
-      const v = tEl.textContent;
-      if (v === plainText(title.text)) return;
-      store.change(t('i.text'), () => { const p0 = title.text.paragraphs[0]; title.text.paragraphs = [{ ...p0, runs: [{ ...p0.runs[0], text: v }] }]; });
-    });
-    bEl.addEventListener('blur', () => {
-      if (!body) return;
-      const lines = bEl.innerText.replace(/\n$/, '').split('\n');
-      const proto = body.text.paragraphs[0];
-      store.change(t('i.text'), () => {
-        body.text.paragraphs = lines.map((l) => ({ ...proto, level: Math.floor(/^\s*/.exec(l)[0].length / 2), runs: [{ ...proto.runs[0], text: l.trim() }] }));
-      });
-    });
-    tEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); bEl.focus(); } });
-    box.appendChild(wrap);
-  });
+  initOutlineView();
+  renderOutlineView();
 }
 
 // ── sorter (light table) ──
@@ -224,6 +206,8 @@ export function renderSorter() {
     b.className = 'thumb-box';
     b.appendChild(thumb(s, w));
     const sec = store.doc.sections.find((x) => x.start === s.id);
+    if (sec) grid.appendChild(sorterSectionHead(sec));   // package textmore: section header with its colour
+    it.style.setProperty('--sec-color', sorterSectionHead.colorFor(s.id));
     const cap = document.createElement('div');
     cap.className = 'cap';
     cap.innerHTML = `<b>${i + 1}</b>${sec ? `<span>§ ${escapeHtml(sec.name)}</span>` : ''}${s.transition.effect !== 'none' ? `<span>⇄ ${escapeHtml(t(`fx.${s.transition.effect}`))}</span>` : ''}${s.transition.advance.after ? `<span>⏱ ${s.transition.advance.after}s</span>` : ''}`;

@@ -62,14 +62,14 @@ export async function run(url, test) {
       ok(await E('!document.querySelector(".sp-card-hero .mover, .sp-card-hero .sp-resize")'), 'the program card is fixed (user rule: no move / resize markers)');
     });
     await test('content', 'at least 40 templates and about 40 samples, posters both ways, a New Year card', async () => {
-      const r = await E(`Promise.all([import('/js/content/templates.js'), import('/js/content/samples.js')]).then(([a,b]) => ({ t: a.TEMPLATES.length, s: b.SAMPLES.length, ids: [...a.TEMPLATES, ...b.SAMPLES].map(x=>x.id+':'+x.size) }))`);
+      const r = await E(`Promise.all([import('/js/content/templates.js'), import('/js/content/sampleFiles.js').then((m) => m.sampleList())]).then(([a,smp]) => ({ t: a.TEMPLATES.length, s: smp.length, ids: [...a.TEMPLATES, ...smp].map(x=>x.id+':'+x.size) }))`);   // samples: samples/index.json
       ok(r.t >= 40, `templates ${r.t}`);
       ok(r.s >= 38, `samples ${r.s}`);
       ok(r.ids.some((x) => /poster-portrait|a3-portrait/.test(x)) && r.ids.some((x) => /poster-landscape|a3-landscape/.test(x)), 'posters');
       ok(r.ids.some((x) => /newyear/i.test(x)), 'new year card');
     });
     await test('content', 'every template and sample opens and renders', async () => {
-      const r = await E(`(async () => { const [a,b] = await Promise.all([import('/js/content/templates.js'), import('/js/content/samples.js')]); const { renderSlide } = await import('/js/render/render.js'); let n = 0; for (const it of [...a.TEMPLATES, ...b.SAMPLES]) { for (const lang of ['ko','en']) { const d = it.build(lang); for (const s of d.slides) { renderSlide(s, d, { mode: 'thumb' }); n++; } } } return n; })()`);
+      const r = await E(`(async () => { const [a,sf] = await Promise.all([import('/js/content/templates.js'), import('/js/content/sampleFiles.js')]); const { renderSlide } = await import('/js/render/render.js'); let n = 0; for (const it of a.TEMPLATES) { for (const lang of ['ko','en']) { const d = it.build(lang); for (const s of d.slides) { renderSlide(s, d, { mode: 'thumb' }); n++; } } } for (const it of await sf.sampleList()) { for (const lang of ['ko','en']) { const { doc: d } = await sf.readSample(it, lang); for (const s of d.slides) { renderSlide(s, d, { mode: 'thumb' }); n++; } } } return n; })()`);   // samples are read from their files
       ok(r > 200, `slides rendered ${r}`);
       noErrors();
     });
@@ -361,14 +361,14 @@ export async function run(url, test) {
       await E(`__msm.ui.setUiTheme('${a}')`);
     });
     await test('menus', 'every menu bar menu opens and lists its rows', async () => {
-      const ids = await E('[...document.querySelectorAll("#menubar-menus .menubar-btn")].map(b => b.id)');
+      const ids = await E('[...document.querySelectorAll("#menubar-menus .menubar-btn:not(#menubar-more)")].map(b => b.id)');
       for (const id of ids) {
         await E(`document.getElementById('${id}').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
         await sleep(120);
         ok(await E('document.querySelectorAll("#context-menu .ctx-item").length') > 2, `${id} rows`);
         await E('ContextMenu.hide()');
       }
-      ok(ids.length === 12 && ids.includes('menubar-review'), `menus ${ids.length}`);   // (package collab: + Review)
+      ok(ids.length >= 13 && ids.includes('menubar-review') && ids.includes('menubar-draw'), `menus ${ids.length}`);   // (package collab: + Review; package draw: + Draw; other packages may add menus)
       noErrors();
     });
     await test('menus', 'toolbar fits its window: no clipped buttons', async () => {

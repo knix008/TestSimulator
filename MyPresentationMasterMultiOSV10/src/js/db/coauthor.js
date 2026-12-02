@@ -17,7 +17,8 @@ import * as CS from './collabStore.js';
 import { merge3 } from './merge.js';
 import { openDialog, toast } from '../editor/dialogs.js';
 import { icon } from '../editor/uiIcons.js';
-import { currentUser, loadDeck, saveToLibrary } from './library.js';
+import { currentUser, loadDeck, saveToLibrary, isDbConfigured } from './library.js';
+import { coauthorEnabled } from './savePolicy.js';
 import { sessions } from '../core/sessions.js';
 
 const PALETTE = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#84cc16'];
@@ -49,7 +50,11 @@ export const onPresence = (fn) => { listeners.add(fn); return () => listeners.de
 const notify = () => { for (const fn of listeners) try { fn(state.others); } catch (e) { console.error(e); } };
 
 const myColor = () => opts().color || colorOf(currentUser());
-const active = () => !!(store.doc && store.dbRef && store.dbRef.id);
+/** Co-authoring runs only when the user lets saves use the database (Settings › Database › "Also save
+ *  to the database", and a database is configured). Otherwise it is idle: no heartbeats, no polling,
+ *  no automatic saves — the library is written only by the explicit Save to Library / Share. */
+export const enabled = () => coauthorEnabled({ alsoToDb: !!settings.get('saveAlsoToDb'), configured: isDbConfigured() });
+const active = () => enabled() && !!(store.doc && store.dbRef && store.dbRef.id);
 const writable = () => active() && (store.dbRef.owner === currentUser() || store.dbRef.shared >= 2 || !store.dbRef.owner);
 
 /** Called by library.js after a save: the saved document is the new base. */
@@ -68,6 +73,7 @@ export const othersOn = (slideId) => state.others.filter((o) => o.slide === slid
 const tabKey = (s) => `${state.session}-${s ? s.id : 'main'}`;
 /** Every open tab bound to a library deck: [{ key, deck, slide, sel, active }]. */
 function boundTabs() {
+  if (!enabled()) return [];
   const list = sessions.list.length ? sessions.list : [null];
   const out = [];
   for (const s of list) {
@@ -224,7 +230,7 @@ export function conflictDialog(conflicts, theirs, by) {
 // ── AutoSave of shared decks ──
 let saving = false;
 const autoSave = debounce(async () => {
-  if (!active() || !store.dirty || !writable() || !opts().autoSync || saving || store.readOnly) return;
+  if (!active() || !store.dirty || !writable() || !opts().autoSync || saving || store.readOnly) return;   // active() includes the DB setting
   if ((await import('../editor/canvas.js')).canvas.editing) { autoSave(); return; }
   if (store.dbRef.shared < 2 && !state.others.length) return; // a private deck nobody else has open: normal saving
   saving = true;
@@ -256,6 +262,8 @@ export function restart() {
 
 let lastDeck = null;
 export function initCoauthor() {
+  // the DB setting decides whether co-authoring runs at all
+  settings.on('change', (k) => { if (k === 'saveAlsoToDb' || k === 'db' || k === '*') { if (!enabled()) beating.clear(); restart(); } });
   store.on('doc', () => {
     lastDeck = store.dbRef?.id || null;
     // store.coBase (JSON of the document at store.dbRef.revision) is a per-document store field, so

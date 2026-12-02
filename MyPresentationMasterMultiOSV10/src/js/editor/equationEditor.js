@@ -13,6 +13,8 @@ import { h, numField, seg, ibtn, colorButton, section, row } from './controls.js
 import { icon } from './uiIcons.js';
 import * as ops from './ops.js';
 import { aiHttp } from '../io/platform.js';
+import { unicodeMathToLatex, latexToUnicodeMath } from '../textmore/unicodeMath.js';   // package textmore
+import { eqInputSeg, eqFormatSeg } from '../textmore/mathUi.js';   // package textmore
 
 const E = (tpl) => ({ tex: tpl });
 export const EQ_GALLERIES = [
@@ -158,7 +160,7 @@ function fitBox(el) {
 /** Insert a new equation element. */
 export function insertEquation(latex, opts = {}) {
   const d = store.doc;
-  const el = makeElement('equation', { latex, fontSize: opts.fontSize || 28, color: opts.color || 'theme:text', display: opts.display !== false, align: opts.align || 'center', name: t('cmd.equation'), x: d.size.w / 2 - 210, y: d.size.h / 2 - 45 });
+  const el = makeElement('equation', { latex, fontSize: opts.fontSize || 28, color: opts.color || 'theme:text', display: opts.display !== false, align: opts.align || 'center', name: t('cmd.equation'), x: d.size.w / 2 - 210, y: d.size.h / 2 - 45, ...(opts.format === 'linear' ? { format: 'linear' } : {}) });   // format: package textmore
   try { fitBox(el); } catch { /* no layout */ }
   return ops.insertElement(el, { label: t('cmd.equation') });
 }
@@ -167,14 +169,14 @@ export function updateEquation(id, patch, label = t('cmd.equation'), mergeKey) {
 }
 
 /** The equation editor dialog. el: an equation element to edit (else a new one is inserted). */
-export function openEquationEditor(el = null, initial = null) {
-  const st = { latex: el ? el.latex : (initial ?? ''), fontSize: el?.fontSize || 28, color: el?.color || 'theme:text', display: el ? el.display !== false : true, align: el?.align || 'center' };
+export function openEquationEditor(el = null, initial = null, xopts = {}) {   // xopts.onDone(latex): package textmore (inline equations in text)
+  const st = { latex: el ? el.latex : (initial ?? ''), fontSize: el?.fontSize || 28, color: el?.color || 'theme:text', display: el ? el.display !== false : true, align: el?.align || 'center', input: settings.get('eqInput') === 'unicode' ? 'unicode' : 'latex', format: el?.format === 'linear' ? 'linear' : 'professional' };   // input / format: package textmore
   const ta = h('textarea', { class: 'dlg-text eq-input', spellcheck: 'false', placeholder: 'x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}' });
-  ta.value = st.latex;
+  ta.value = st.input === 'unicode' ? latexToUnicodeMath(st.latex) : st.latex;   // package textmore
   const preview = h('div', { class: 'eq-preview' });
   const err = h('div', { class: 'dlg-hint eq-status' });
   const draw = () => {
-    st.latex = ta.value;
+    st.latex = st.input === 'unicode' ? unicodeMathToLatex(ta.value) : ta.value;   // package textmore: UnicodeMath (Linear) input
     const color = st.color.startsWith('theme:') ? store.doc.theme.colors[st.color.slice(6)] : st.color;
     preview.style.color = color;
     // the preview sits on the slide's own background colour, so theme text colours stay readable
@@ -192,7 +194,9 @@ export function openEquationEditor(el = null, initial = null) {
     h('label', { class: 'dlg-label', text: t('i.size') }), numField(st.fontSize, { min: 8, max: 200, unit: 'pt', width: 120, onChange: (v) => { st.fontSize = v; draw(); } }),
     h('label', { class: 'dlg-label', text: t('i.color') }), h('div', { style: 'width:130px' }, colorButton(st.color, (v) => { st.color = v || 'theme:text'; draw(); }, { allowNone: false })),
     seg([{ value: true, label: t('eq.display'), title: t('eq.displayHint') }, { value: false, label: t('eq.inline'), title: t('eq.inlineHint') }], st.display, (v) => { st.display = v; draw(); }),
-    seg([{ value: 'left', icon: 'tAlignL', title: t('cmd.alignTextL') }, { value: 'center', icon: 'tAlignC', title: t('cmd.alignTextC') }, { value: 'right', icon: 'tAlignR', title: t('cmd.alignTextR') }], st.align, (v) => { st.align = v; }));
+    seg([{ value: 'left', icon: 'tAlignL', title: t('cmd.alignTextL') }, { value: 'center', icon: 'tAlignC', title: t('cmd.alignTextC') }, { value: 'right', icon: 'tAlignR', title: t('cmd.alignTextR') }], st.align, (v) => { st.align = v; }),
+    // package textmore: the input format (LaTeX / UnicodeMath) and Professional / Linear display
+    eqInputSeg(st, ta, draw), xopts.onDone ? null : eqFormatSeg(st));
   const body = h('div', { class: 'eq-editor' },
     structureBar(pick),
     h('div', { class: 'eq-label', text: t('eq.latex') }), ta,
@@ -205,7 +209,8 @@ export function openEquationEditor(el = null, initial = null) {
     { label: t('btn.cancel'), value: null },
     { label: t(el ? 'btn.ok' : 'btn.insert'), primary: true, icon: 'equation', action: () => {
       if (!st.latex.trim()) { toast(t('eq.empty')); return false; }
-      if (el) updateEquation(el.id, { latex: st.latex, fontSize: st.fontSize, color: st.color, display: st.display, align: st.align });
+      if (xopts.onDone) { xopts.onDone(st.latex); return true; }   // package textmore: an inline equation run
+      if (el) updateEquation(el.id, { latex: st.latex, fontSize: st.fontSize, color: st.color, display: st.display, align: st.align, format: st.format });
       else insertEquation(st.latex, st);
       return true;
     } },
@@ -280,24 +285,24 @@ export function cleanLatexAnswer(s) {
   return (lines.length > 1 && lines.some((l) => /\\|[=^_]/.test(l)) ? lines.find((l) => /\\|[=^_]/.test(l)) : lines.join(' ')).trim();
 }
 /** Recognise a PNG (base64, no data: prefix) as LaTeX with the configured AI provider. */
-export async function recognizeInk(b64, { signal } = {}) {
+export async function recognizeInk(b64, { signal, prompt = INK_PROMPT, clean = cleanLatexAnswer } = {}) {   // prompt / clean: package draw (Ink to Text)
   const m = await inkModel();
   const ai = settings.get('ai') || {};
   if (m.provider === 'ollama') {
     let text = '';
     const status = await aiHttp({ url: `${m.url}/api/chat`, method: 'POST', signal, headers: [['content-type', 'application/json']],
-      body: JSON.stringify({ model: m.model, stream: true, options: { temperature: 0 }, messages: [{ role: 'user', content: INK_PROMPT, images: [b64] }] }),
+      body: JSON.stringify({ model: m.model, stream: true, options: { temperature: 0 }, messages: [{ role: 'user', content: prompt, images: [b64] }] }),
       onLine: (line) => { if (!line.trim()) return; try { const ev = JSON.parse(line); if (ev.error) throw new Error(ev.error); text += ev.message?.content || ''; } catch (e) { if (e.message && !/JSON/.test(e.message)) throw e; } } });
     if (status >= 400) throw new Error(`HTTP ${status}`);
-    return { latex: cleanLatexAnswer(text), model: m.model, substituted: m.substituted };
+    return { latex: clean(text), text, model: m.model, substituted: m.substituted };
   }
   const { chat } = await import('../ai/ai.js');
   const content = m.provider === 'claude'
-    ? [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: b64 } }, { type: 'text', text: INK_PROMPT }]
-    : [{ type: 'text', text: INK_PROMPT }, { type: 'image_url', image_url: { url: `data:image/png;base64,${b64}` } }];
+    ? [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: b64 } }, { type: 'text', text: prompt }]
+    : [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:image/png;base64,${b64}` } }];
   try {
     const text = await chat([{ role: 'user', content }], { signal, maxTokens: 1500 });
-    return { latex: cleanLatexAnswer(text), model: m.model };
+    return { latex: clean(text), text, model: m.model };
   } catch (e) {
     const msg = String(e.message || e);
     if (/image|vision|multimodal|content type|400/i.test(msg)) throw new Error(t('eq.inkModelRefused', { model: m.model || ai.openaiModel || '', msg }));

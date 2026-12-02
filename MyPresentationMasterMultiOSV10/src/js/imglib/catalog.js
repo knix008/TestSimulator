@@ -10,7 +10,7 @@ import { DECOR } from './decor.js';
 export const COLUMN_STEPS = [3, 4, 6, 8, 12];
 export const ROW_UNIT = 24;
 /** Smallest tile edge (px) before the dock drops to fewer columns. */
-export const MIN_TILE = 30;   // small tiles: emoticons and icons were shown far too big (user)
+export const MIN_TILE = 22;   // small tiles: emoticons and icons were shown far too big (user, twice) — 8 columns at the default width
 
 // [id, ko, en, icon item id, builder]
 const CATS = [

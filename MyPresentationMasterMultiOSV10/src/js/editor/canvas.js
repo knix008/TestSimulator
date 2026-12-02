@@ -108,7 +108,7 @@ class Canvas extends Emitter {
     const s = store.slide;
     const d = store.doc;
     if (!s || !d) { this.host.innerHTML = ''; this.slideEl = null; return; }
-    const el = renderSlide(s, d, { mode: 'edit', mediaUrl: (id) => store.mediaUrl(id), lang: getLang() });
+    const el = renderSlide(s, d, { mode: 'edit', mediaUrl: (id) => store.mediaUrl(id), lang: getLang(), colorMode: store.colorMode });   // colorMode: package designfile (View › Grayscale / Black and White)
     el.style.transformOrigin = '0 0';
     el.style.transform = `scale(${this.zoom})`;
     this.host.replaceChildren(el);
@@ -308,6 +308,7 @@ class Canvas extends Emitter {
     const p = this.toSlide(e);
     if (this.tool) { this.startDraw(e, p); return; }
     const hit = this.hitElement(e);
+    if (this.tableHook?.(e, hit, p)) return;   // package tables: cells, border resizing, Draw Table / Eraser (tables/tableCanvas.js)
     if (this.cropping && (!hit || hit.id !== this.cropping)) { this.cropping = null; this.drawOverlay(); }
     if (!hit) {
       if (!e.shiftKey && !e.ctrlKey) store.select([]);
@@ -381,7 +382,7 @@ class Canvas extends Emitter {
     const d = store.doc, th = 6 / this.zoom;
     const xs = [0, d.size.w / 2, d.size.w], ys = [0, d.size.h / 2, d.size.h];
     for (const g of d.settings.guides || []) (g.axis === 'v' ? xs : ys).push(g.pos);
-    if (settings.get('smartGuides')) {
+    if (settings.get('snapObjects') ?? settings.get('smartGuides')) {   // package designfile: Grid and Guides › Snap objects to other objects
       for (const o of store.slide.elements) {
         if (ignore.includes(o.id) || o.hidden) continue;
         const ob = boundsOf([o]);
@@ -400,8 +401,9 @@ class Canvas extends Emitter {
     return { dx, dy, lx, ly };
   }
 
-  showGuides(lx, ly) {
+  showGuides(lx, ly, force = false) {
     this.overlay.querySelectorAll('.guide-line').forEach((g) => g.remove());
+    if (!force && settings.get('smartGuides') === false) return;   // package designfile: Display smart guides off
     const hostL = this.host.offsetLeft, hostT = this.host.offsetTop, z = this.zoom, d = store.doc;
     if (lx !== null && lx !== undefined) { const g = document.createElement('div'); g.className = 'guide-line v'; g.style.cssText = `left:${hostL + lx * z}px;top:${hostT}px;height:${d.size.h * z}px`; this.overlay.appendChild(g); }
     if (ly !== null && ly !== undefined) { const g = document.createElement('div'); g.className = 'guide-line h'; g.style.cssText = `top:${hostT + ly * z}px;left:${hostL}px;width:${d.size.w * z}px`; this.overlay.appendChild(g); }
@@ -651,6 +653,7 @@ class Canvas extends Emitter {
   }
   startDraw(e, p0) {
     const tool = this.tool;
+    if (tool.onDown) { tool.onDown(e, p0); return; }   // package draw: pens, erasers, lasso (draw/drawMode.js)
     if (tool.kind === 'pen') { this.drawPen(e, p0, tool); return; }
     const ghost = document.createElement('div');
     ghost.className = 'marquee';
@@ -722,6 +725,7 @@ class Canvas extends Emitter {
   dragGuide(e, g, isNew = false) {
     e.stopPropagation();
     e.preventDefault();
+    if (!isNew && settings.get('lockGuides')) return;   // package designfile: Lock guides
     const d = store.doc;
     let pos = g.pos;
     const target = e.target;
@@ -729,7 +733,7 @@ class Canvas extends Emitter {
     const mv = (ev) => {
       const p = this.toSlide(ev);
       pos = Math.round(g.axis === 'v' ? p.x : p.y);
-      this.showGuides(g.axis === 'v' ? pos : null, g.axis === 'h' ? pos : null);
+      this.showGuides(g.axis === 'v' ? pos : null, g.axis === 'h' ? pos : null, true);
     };
     const up = (ev) => {
       target.removeEventListener('pointermove', mv);
@@ -844,6 +848,7 @@ class Canvas extends Emitter {
         this.indentAtCaret(e.shiftKey ? -1 : 1); return;
       }
       if (e.key === 'Tab' && cell) { e.preventDefault(); this.nextCell(e.shiftKey ? -1 : 1); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') return;   // package extras: Ctrl+K (hyperlink) reaches the app's shortcut handler
       e.stopPropagation();
     };
     const onInput = () => { this.renumber(); this.liveResize(); this.emit('textInput'); };

@@ -1,0 +1,108 @@
+// package charts: builds src/js/charts/geodata.js — simplified outlines for the Map chart.
+//
+//   node scripts/make-chart-geodata.mjs <countries-110m.json> <codes.json> <skorea_provinces_geo_simple.json>
+//
+// Sources (download them yourself; nothing is fetched here):
+//   world-atlas@2.0.2/countries-110m.json   (Natural Earth 1:110m, public domain; ISC packaging)
+//   i18n-iso-countries@7.11.0/codes.json     (ISO 3166 alpha-2 / alpha-3 / numeric)
+//   southkorea/southkorea-maps kostat/2013/json/skorea_provinces_geo_simple.json (KOSTAT provinces)
+// Outlines are Douglas-Peucker simplified and stored as encoded polylines (lon/lat × 10 for the
+// world, × 100 for Korea). Korean country names come from Intl.DisplayNames.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const [worldPath, codesPath, krPath] = process.argv.slice(2);
+if (!worldPath || !codesPath || !krPath) { console.error('usage: node scripts/make-chart-geodata.mjs <countries-110m.json> <codes.json> <korea.json>'); process.exit(2); }
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function encodeNum(v) {
+  let n = v < 0 ? ~(v << 1) : v << 1;
+  let s = '';
+  while (n >= 0x20) { s += String.fromCharCode((0x20 | (n & 0x1f)) + 63); n >>= 5; }
+  return s + String.fromCharCode(n + 63);
+}
+function encodeRing(pts, k) {
+  let px = 0, py = 0, s = '';
+  for (const [x, y] of pts) {
+    const qx = Math.round(x * k), qy = Math.round(y * k);
+    s += encodeNum(qx - px) + encodeNum(qy - py);
+    px = qx; py = qy;
+  }
+  return s;
+}
+function dp(pts, tol) {
+  if (pts.length < 4) return pts;
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    let best = -1, bi = -1;
+    const [x1, y1] = pts[a], [x2, y2] = pts[b];
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+    for (let i = a + 1; i < b; i++) { const d = L < 1e-12 ? Math.hypot(pts[i][0] - x1, pts[i][1] - y1) : Math.abs(dy * pts[i][0] - dx * pts[i][1] + x2 * y1 - y2 * x1) / L; if (d > best) { best = d; bi = i; } }
+    if (best > tol) { keep[bi] = 1; stack.push([a, bi], [bi, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+const area = (r) => { let s = 0; for (let i = 0; i < r.length; i++) { const [x1, y1] = r[i], [x2, y2] = r[(i + 1) % r.length]; s += x1 * y2 - x2 * y1; } return Math.abs(s / 2); };
+
+function simplifyRings(rings, tol, minArea) {
+  const out = [];
+  const all = rings.map((r) => ({ r, a: area(r) })).sort((x, y) => y.a - x.a);
+  for (const [i, { r, a }] of all.entries()) {
+    if (i > 0 && a < minArea) continue;
+    let s = dp(r, tol);
+    if (s.length < 4) s = r.length > 4 ? dp(r, tol / 4) : r;
+    if (s.length >= 3) out.push(s);
+  }
+  return out;
+}
+
+// ── world (TopoJSON) ──
+const topo = JSON.parse(fs.readFileSync(worldPath, 'utf8'));
+const { scale, translate } = topo.transform;
+const arcs = topo.arcs.map((arc) => { let x = 0, y = 0; return arc.map(([dx, dy]) => { x += dx; y += dy; return [x * scale[0] + translate[0], y * scale[1] + translate[1]]; }); });
+const arcPts = (i) => (i >= 0 ? arcs[i] : arcs[~i].slice().reverse());
+const ringOf = (ids) => { const out = []; ids.forEach((id, j) => { const p = arcPts(id); out.push(...(j ? p.slice(1) : p)); }); return out; };
+const codes = JSON.parse(fs.readFileSync(codesPath, 'utf8'));
+const byNum = new Map(codes.map(([a2, a3, n]) => [n, { a2, a3 }]));
+const koNames = new Intl.DisplayNames(['ko'], { type: 'region' });
+const world = [];
+for (const g of topo.objects.countries.geometries) {
+  const polys = g.type === 'Polygon' ? [g.arcs] : g.type === 'MultiPolygon' ? g.arcs : [];
+  const rings = polys.map((p) => ringOf(p[0]));   // outer rings only
+  const simple = simplifyRings(rings, 0.15, 0.4);
+  if (!simple.length) continue;
+  const c = byNum.get(String(g.id).padStart(3, '0')) || {};
+  const en = g.properties?.name || '';
+  let ko = en;
+  try { if (c.a2) ko = koNames.of(c.a2) || en; } catch { /* */ }
+  world.push([c.a2 || '', c.a3 || '', String(g.id || ''), en, ko, simple.map((r) => encodeRing(r, 10)).join(' ')]);
+}
+
+// ── Korea provinces (GeoJSON) ──
+const kr = JSON.parse(fs.readFileSync(krPath, 'utf8'));
+const SHORT = { 충청북도: '충북', 충청남도: '충남', 전라북도: '전북', 전라남도: '전남', 경상북도: '경북', 경상남도: '경남', 제주특별자치도: '제주', 세종특별자치시: '세종', 강원도: '강원', 경기도: '경기' };
+const korea = [];
+for (const f of kr.features) {
+  const g = f.geometry;
+  const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+  const rings = polys.map((p) => p[0]);
+  const simple = simplifyRings(rings, 0.012, 0.0015);
+  const ko = f.properties.name, en = f.properties.name_eng;
+  const short = SHORT[ko] || ko.replace(/(특별시|광역시|특별자치시|특별자치도)$/, '');
+  korea.push([f.properties.code, ko, en, short, simple.map((r) => encodeRing(r, 100)).join(' ')]);
+}
+
+const out = `// package charts: simplified outlines for the Map chart — GENERATED by scripts/make-chart-geodata.mjs.
+// World: Natural Earth 1:110m countries (public domain) via world-atlas; ISO codes via i18n-iso-countries.
+// Korea: KOSTAT 2013 provinces via southkorea-maps. Rings are encoded polylines of lon/lat
+// (× 10 world, × 100 Korea), outer rings only, space separated.
+/** [alpha2, alpha3, numeric, English name, Korean name, rings] */
+export const WORLD = ${JSON.stringify(world)};
+/** [code, Korean name, English name, short Korean name, rings] */
+export const KOREA = ${JSON.stringify(korea)};
+`;
+fs.writeFileSync(path.join(root, 'src', 'js', 'charts', 'geodata.js'), out.replace(/\],\[/g, '],\n['));
+console.log(`world ${world.length} countries, korea ${korea.length} provinces, ${(out.length / 1024).toFixed(1)} KB`);

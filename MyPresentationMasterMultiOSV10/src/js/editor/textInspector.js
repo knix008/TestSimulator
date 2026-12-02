@@ -224,7 +224,7 @@ export function textMoreSection(e) {
       paraFormat(lineSpacingProps(v));
     })),
     row(t('tx.charSpacing'), select(SPACING_PRESETS.map(([k, v]) => ({ value: String(v), label: t(`tx.sp_${k}`) })), String(sp ?? 0), (v) => setCharSpacing(Number(v)))),
-    row(t('tx.changeCase'), select([{ value: '', label: '—' }, ...CASES.map((c) => ({ value: c, label: t(`tx.case_${c}`) }))], '', (v) => { if (v) changeCase(v); })),
+    row(t('tx.caseShort'), select([{ value: '', label: '—' }, ...CASES.map((c) => ({ value: c, label: t(`tx.case_${c}`) }))], '', (v) => { if (v) changeCase(v); })),
   );
   if (tb) {
     out.append(

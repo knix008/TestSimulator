@@ -15,10 +15,12 @@
     "build:wasm": "node scripts/build-wasm.mjs",
     "docs:sync": "node scripts/sync-docs.mjs",
     "docs:images": "node scripts/make-doc-images.mjs",
+    "samples": "node scripts/make-samples.mjs",
     "stamp": "node scripts/stamp-version.mjs",
     "build:win": "node scripts/stamp-version.mjs && node scripts/build-wasm.mjs && node scripts/sync-docs.mjs && tauri build --bundles nsis && node scripts/copy-installer.mjs nsis",
     "build:mac": "node scripts/stamp-version.mjs && node scripts/build-wasm.mjs && node scripts/sync-docs.mjs && tauri build --bundles dmg && node scripts/copy-installer.mjs dmg",
-    "build:linux": "node scripts/stamp-version.mjs && node scripts/build-wasm.mjs && node scripts/sync-docs.mjs && tauri build --bundles deb,appimage && node scripts/copy-installer.mjs deb",
+    "build:linux": "node scripts/stamp-version.mjs && node scripts/build-wasm.mjs && node scripts/sync-docs.mjs && tauri build --bundles deb,appimage && node scripts/copy-installer.mjs deb && node scripts/copy-installer.mjs appimage",
+    "build:mac:universal": "node scripts/stamp-version.mjs && node scripts/build-wasm.mjs && node scripts/sync-docs.mjs && tauri build --bundles dmg --target universal-apple-darwin && node scripts/copy-installer.mjs dmg",
     "build:web": "node scripts/build-wasm.mjs && node scripts/sync-docs.mjs && node scripts/build-web.mjs",
     "tauri": "tauri"
   },

@@ -41,8 +41,26 @@ window.__md = {
   el() { return __msm.store.selected()[0]; },
   node(id) { return document.querySelector('#canvas-slide-host .el[data-id="' + id + '"]'); },
   rect(sel, root = document) { const el = typeof sel === 'string' ? root.querySelector(sel) : sel; if (!el) return null; el.scrollIntoView?.({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2 }; },
+  // like rect(), but waits until the element stops moving (a dialog / bar still opening) and is the element under
+  // its centre; a failure says what is there instead
+  async hit(sel, root = document) {
+    let last = null;
+    for (let i = 0; i < 30; i++) {
+      const el = typeof sel === 'string' ? root.querySelector(sel) : sel;
+      const r = el && this.rect(el);
+      if (r) {
+        const top = document.elementFromPoint(r.cx, r.cy);
+        r.hit = !!top && (el === top || el.contains(top));
+        r.under = top ? top.tagName + '.' + (top.getAttribute('class') || '') + '#' + top.id : 'none';
+        if (r.hit && last && Math.abs(last.cx - r.cx) < 0.5 && Math.abs(last.cy - r.cy) < 0.5) return r;
+        last = r;
+      }
+      await new Promise((res) => setTimeout(res, 100));
+    }
+    return last;
+  },
   check(text) { const l = [...document.querySelectorAll('#inspector label.dlg-check')].find((x) => x.textContent.trim() === text); return l ? this.rect(l.querySelector('input')) : null; },
-  btn(text, root = '#inspector') { const b = [...document.querySelectorAll(root + ' button')].find((x) => x.textContent.trim() === text || x.title === text); return b ? this.rect(b) : null; },
+  btn(text, root = '#inspector') { const b = [...document.querySelectorAll(root + ' button')].find((x) => x.textContent.trim() === text || x.title === text); return b ? this.hit(b) : null; },
   painted(canvas) { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const g = c.getContext('2d'); g.drawImage(canvas, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 0) n++; return n; },
 };
 1`;
@@ -60,7 +78,7 @@ export async function run(url, test) {
     const noErrors = () => { const e = errorsSince(); ok(!e.length, `page errors:\n${e.join('\n')}`); };
     const mouse = async (type, x, y, buttons = 0, extra = {}) => p.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? (buttons ? 'left' : 'none') : (extra.button || 'left'), buttons, clickCount: type === 'mouseMoved' ? 0 : 1, ...extra });
     const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, 1); await mouse('mouseReleased', x, y, 0); await sleep(150); };
-    const clickR = async (r, what) => { ok(r, `not found: ${what}`); await click(r.cx, r.cy); };
+    const clickR = async (r, what) => { ok(r, `not found: ${what}`); ok(r.hit !== false, `${what} is not under the pointer (${r.under} at ${Math.round(r.cx)},${Math.round(r.cy)}; viewport ${await E('innerWidth + "x" + innerHeight')})`); await click(r.cx, r.cy); };
     const drag = async (a, z, n = 12) => {
       await mouse('mouseMoved', a.x, a.y);
       await mouse('mousePressed', a.x, a.y, 1);
@@ -117,7 +135,8 @@ export async function run(url, test) {
       await clickR(await E('__md.btn("Trim…")'), 'Trim…');
       await p.waitFor('!!document.querySelector("#media-trim-overlay .md-h.s")', 8000);
       await sleep(600);
-      const s = await E('__md.rect("#media-trim-overlay .md-h.s")'), en = await E('__md.rect("#media-trim-overlay .md-h.e")'), strip = await E('__md.rect("#media-trim-overlay .md-strip")');
+      const s = await E('__md.hit("#media-trim-overlay .md-h.s")'), en = await E('__md.hit("#media-trim-overlay .md-h.e")'), strip = await E('__md.rect("#media-trim-overlay .md-strip")');
+      ok(s?.hit && en?.hit, `trim handles under the pointer: ${s?.under} / ${en?.under}`);
       await drag({ x: s.cx, y: s.cy }, { x: strip.x + strip.w * 0.2, y: s.cy });
       await drag({ x: en.cx, y: en.cy }, { x: strip.x + strip.w * 0.8, y: en.cy });
       await clickR(await E('__md.btn("Preview", "#media-trim-overlay")'), 'preview');
@@ -133,7 +152,8 @@ export async function run(url, test) {
     await test('playback', 'the editor playback bar plays the clip; a bookmark is added at the playhead', async () => {
       await E('__msm.canvas.drawOverlay(); 1');
       await sleep(200);
-      const bar = await E('__md.rect(".media-bar-editor .mb-play")');
+      const bar = await E('__md.hit(".media-bar-editor .mb-play")');
+      ok(bar?.hit, `play button under the pointer: ${bar?.under}`);
       await clickR(bar, 'play button');
       await p.waitFor(`(() => { const v = document.querySelector('#canvas-slide-host [data-media-el="${videoId}"]'); return v && !v.paused && v.currentTime > 0; })()`, 6000);
       await sleep(300);
@@ -154,7 +174,8 @@ export async function run(url, test) {
     });
 
     await test('context', 'the object context menu has the media commands', async () => {
-      const r = await E(`__md.rect(__md.node(${JSON.stringify(videoId)}))`);
+      const r = await E(`__md.hit(__md.node(${JSON.stringify(videoId)}))`);
+      ok(r?.hit, `video under the pointer: ${r?.under}`);
       await mouse('mouseMoved', r.cx, r.cy);
       await mouse('mousePressed', r.cx, r.cy, 2, { button: 'right' });
       await mouse('mouseReleased', r.cx, r.cy, 0, { button: 'right' });
@@ -213,7 +234,8 @@ export async function run(url, test) {
       await E('__msm.canvas.drawOverlay(); 1');
       await sleep(150);
       const before = (await el()).orbit;
-      const h = await E('__md.rect(".m3d-rot-handle")');
+      const h = await E('__md.hit(".m3d-rot-handle")');
+      ok(h?.hit, `3D rotate handle under the pointer: ${h?.under}`);
       await drag({ x: h.cx, y: h.cy }, { x: h.cx + 80, y: h.cy + 30 });
       const after = (await el()).orbit;
       ok(after.y !== before.y && after.x !== before.x, `${JSON.stringify(before)} → ${JSON.stringify(after)}`);

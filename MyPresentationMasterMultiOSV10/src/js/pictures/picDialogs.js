@@ -15,6 +15,7 @@ import { selPics, setPic, cssNode, cleanPic } from './picUI.js';
 import { vectorSvg } from './vectorSvg.js';
 import { compressPlan, remapPoint, buildAlbum, rebuildAlbum, ALBUM_LAYOUTS, ALBUM_FRAMES } from './picModel.js';
 import { applyDeckTheme } from '../core/model.js';
+import { masterElementLists } from '../core/masters.js';   // package master
 
 const form = (...rows) => h('div', { class: 'dlg-form' }, ...rows);
 const frow = (label, ...ctl) => h('div', { class: 'dlg-row' }, h('label', { class: 'dlg-label', text: label }), h('div', { class: 'dlg-ctl' }, ...ctl));
@@ -154,9 +155,9 @@ export async function compressPictures({ onlySel = true, deleteCrop = true, ppi 
   else {
     const visit = (e) => { if (e.type === 'image' && e.media) targets.push(e.id); };
     for (const s of doc.slides) walkElements(s.elements, visit);
-    walkElements(doc.master.elements, visit);
+    for (const list of masterElementLists(doc)) walkElements(list, visit);   // package master
   }
-  const find = (id) => { for (const s of [...doc.slides, { elements: doc.master.elements }]) { const f = findElement(s, id); if (f) return f.el; } return null; };
+  const find = (id) => { for (const s of [...doc.slides, ...masterElementLists(doc).map((elements) => ({ elements }))]) { const f = findElement(s, id); if (f) return f.el; } return null; };
   const pg = progressBox(t('pic.compress'));
   let before = 0, after = 0, done = 0;
   const updates = [];

@@ -3,6 +3,8 @@
 // highlighter, eraser, ink colours, show / hide ink), screen (black / white), subtitles, help.
 // Used by the inline show (launch.js) and the audience window (showPage.js); labels come
 // translated from the main window (launch.js showLabels()).
+import { dfPointerItems } from '../designfile/showExtras.js';   // package designfile
+import { ttsMenuItems } from '../tts/narration.js';   // package tts
 const PEN_COLORS = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#00c7be', '#007aff', '#5856d6', '#af52de', '#ffffff', '#000000'];
 const HL_COLORS = ['#ffeb3b', '#7cfc00', '#00e5ff', '#ff80ab', '#ffab40'];
 const sw = (c) => `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="${c}" stroke="#8888" stroke-width="1"/></svg>`;
@@ -59,14 +61,16 @@ export function showMenuItems(engine, stop, L) {
       { label: L.highlighterColor, icon: sw(engine.opts.highlighterColor), submenu: HL_COLORS.map((c) => ({ label: c, icon: sw(c), checked: engine.opts.highlighterColor === c, action: () => engine.setHighlighterColor(c) })) },
       { label: L.clearInk, icon: I.erase, action: () => engine.clearInk() },
       { label: L.showInk, icon: I.ink, checked: engine.inkVisible, action: () => engine.toggleInk() },
+      ...dfPointerItems(engine),   // package designfile: Arrow Options, laser colour
     ] },
     { label: L.screen, icon: I.screen, submenu: [
       { label: L.black, icon: I.screen, checked: engine.mode === 'black', action: () => engine.setMode(engine.mode === 'black' ? null : 'black') },
       { label: L.white, icon: I.white, checked: engine.mode === 'white', action: () => engine.setMode(engine.mode === 'white' ? null : 'white') },
     ] },
     { label: L.subtitles, icon: I.subs, checked: !!engine.subs?.on, action: () => engine.toggleSubtitles() },
+    ...ttsMenuItems(engine, L),   // package tts: narration on / off, pause, live recording
     { label: L.help, icon: I.help, action: () => engine.toggleHelp(true) },
     SEP,
-    { label: L.exit, icon: I.end, danger: true, action: stop },
+    { label: L.exit, icon: I.end, danger: true, action: () => (engine.requestExit ? engine.requestExit(stop) : stop()) },   // requestExit: package designfile (exit password)
   ];
 }

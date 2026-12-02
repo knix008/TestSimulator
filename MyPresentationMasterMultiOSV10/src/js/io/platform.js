@@ -43,6 +43,9 @@ export const FILTERS = {
   ppsx: [{ name: 'PowerPoint Show', extensions: ['ppsx'] }],
   potx: [{ name: 'PowerPoint Template', extensions: ['potx'] }],
   odp: [{ name: 'OpenDocument Presentation', extensions: ['odp'] }],
+  pptm: [{ name: 'PowerPoint Macro-Enabled', extensions: ['pptm'] }],   // package macros
+  ppsm: [{ name: 'PowerPoint Macro-Enabled Show', extensions: ['ppsm'] }],
+  potm: [{ name: 'PowerPoint Macro-Enabled Template', extensions: ['potm'] }],
   // package dnd: every picture format src/js/dnd/imageImport.js reads (detect.js IMAGE_EXTS)
   image: [{ name: 'Images', extensions: ['png', 'apng', 'jpg', 'jpeg', 'jpe', 'jfif', 'pjpeg', 'pjp', 'gif', 'webp', 'avif', 'bmp', 'dib', 'ico', 'cur', 'svg', 'svgz', 'tif', 'tiff', 'heic', 'heif', 'hif', 'jxl', 'tga', 'icb', 'vda', 'vst', 'psd', 'psb', 'emf', 'emz', 'wmf', 'wmz', 'dds', 'dng', 'cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'orf', 'rw2', 'raf', 'pef', 'srw', 'x3f', 'erf', 'kdc', 'mrw', '3fr', 'iiq', 'rwl', 'pcx', 'pnm', 'pbm', 'pgm', 'ppm', 'pam'] }],
   video: [{ name: 'Video', extensions: ['mp4', 'webm', 'm4v', 'mov'] }],
@@ -118,6 +121,7 @@ const SAVE_MIME = {
   ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
   potx: 'application/vnd.openxmlformats-officedocument.presentationml.template',
   odp: 'application/vnd.oasis.opendocument.presentation',
+  pptm: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12', ppsm: 'application/vnd.ms-powerpoint.slideshow.macroEnabled.12', potm: 'application/vnd.ms-powerpoint.template.macroEnabled.12',   // package macros
   myspeech: 'application/x-myspeech',
 };
 /** format: myspeech | pptx | ppsx | potx | odp; `password` encrypts PowerPoint formats. */

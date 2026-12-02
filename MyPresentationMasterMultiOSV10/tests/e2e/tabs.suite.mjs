@@ -68,7 +68,7 @@ export async function run(url, test) {
     });
 
     await test('open', 'three documents open in three tabs: a blank one, a sample and a .myspeech file', async () => {
-      await E(`(async () => { const { SAMPLES } = await import('/js/content/samples.js'); await __msm.files.openBuilt(SAMPLES[0].build('en'), { title: 'Beta' }); })()`);
+      await E(`(async () => { const sf = await import('/js/content/sampleFiles.js'); const it = { ...(await sf.sampleList())[0], en: 'Beta' }; if (!(await sf.openSample(it, 'en'))) throw new Error('sample file did not open'); })()`);   // samples are files in /samples
       await sleep(300);
       // a real .myspeech file (bytes made by the core), opened like a picked file
       await E(`(async () => {
@@ -238,7 +238,7 @@ export async function run(url, test) {
       await E('__msm.run("new")');
       await sleep(300);
       ok((await tabsState()).titles.length === 3, 'New always adds a tab');
-      await E(`(async () => { const { SAMPLES } = await import('/js/core/model.js').then(() => import('/js/content/samples.js')); await __msm.files.openBuilt(SAMPLES[1].build('en'), { title: 'Delta' }); })()`);
+      await E(`(async () => { const sf = await import('/js/content/sampleFiles.js'); const it = { ...(await sf.sampleList())[1], en: 'Delta' }; if (!(await sf.openSample(it, 'en'))) throw new Error('sample file did not open'); })()`);
       await sleep(300);
       const s = await tabsState();
       ok(JSON.stringify(s.titles) === JSON.stringify(['Gamma', 'Alpha', 'Delta']), JSON.stringify(s));

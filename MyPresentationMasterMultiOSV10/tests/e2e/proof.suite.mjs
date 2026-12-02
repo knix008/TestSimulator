@@ -245,7 +245,8 @@ export async function run(url, test) {
       await p.waitFor('document.querySelectorAll(".proof-chip").length >= 3', 8000);
       ok(/Offline thesaurus/.test(await E('document.querySelector(".review-body").textContent')), 'offline thesaurus used');
       // exact chip ("ample", not a longer word containing it); keep the text selection until the click
-      const chip = await E(`(() => { const el = [...document.querySelectorAll('.proof-chip')].find((x) => x.textContent.trim() === 'ample'); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+      // measured until it stays put and is the element under its centre (the pane can still be laying out its chips)
+      const chip = await E(`(async () => { let last = null; for (let i = 0; i < 30; i++) { const el = [...document.querySelectorAll('.proof-chip')].find((x) => x.textContent.trim() === 'ample'); if (el) { if (!last) el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const c = [r.left + r.width / 2, r.top + r.height / 2]; const top = document.elementFromPoint(c[0], c[1]); if (last && Math.abs(last[0] - c[0]) < 0.5 && Math.abs(last[1] - c[1]) < 0.5 && top && (top === el || el.contains(top))) return c; last = c; } await new Promise((res) => setTimeout(res, 100)); } return last; })()`);
       ok(chip, 'ample chip');
       const underChip = await E(`(() => { const el = document.elementFromPoint(${chip[0]}, ${chip[1]}); return el ? el.tagName + '.' + el.className + '#' + el.id + ' in ' + (el.closest('[id]')?.id || '') : 'none'; })()`);
       await click(chip[0], chip[1]);
@@ -392,7 +393,7 @@ export async function run(url, test) {
     await test('outline', 'New from Word or Outline reads a .docx through the file chooser and builds slides', async () => {
       const file = makeDocx(tmp);
       await p.send('Page.setInterceptFileChooserDialog', { enabled: true });
-      const chosen = new Promise((res) => p.on('Page.fileChooserOpened', res));
+      const chosen = (() => { const pr = new Promise((res, rej) => { p.on('Page.fileChooserOpened', res); setTimeout(() => rej(new Error('the file chooser did not open')), 15000); }); pr.catch(() => {}); return pr; })();
       // through the File menu with real clicks (a file chooser needs a user gesture)
       await clickSel('#menubar-file');
       await p.waitFor('document.querySelectorAll("#context-menu .ctx-item").length > 3', 5000);
@@ -472,11 +473,12 @@ export async function run(url, test) {
       await p.waitFor('!!document.querySelector("#settings-overlay .proof-dict-list")', 5000);
       ok(/Kwonsoft/.test(await E('document.querySelector("#settings-overlay .proof-dict-list").textContent')), 'custom word listed');
       await clickSel('#settings-overlay .settings-row input[type=checkbox]');
-      await sleep(400);
+      await p.waitFor(`(CSS.highlights.get('msm-spell')?.size || 0) === 0`, 5000).catch(() => {});
       ok(await hlSize('msm-spell') === 0, 'squiggles off');
       await clickSel('#settings-overlay .settings-row input[type=checkbox]');
       await clickSel('#settings-overlay .dialog-close-btn');
-      await sleep(400);
+      // the check runs again when the page is idle: wait for it instead of a fixed pause
+      await p.waitFor(`(CSS.highlights.get('msm-spell')?.size || 0) >= 1`, 8000).catch(() => {});
       ok(await hlSize('msm-spell') >= 1, 'squiggles back');
       noErrors();
     });

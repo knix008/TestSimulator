@@ -9,6 +9,7 @@ import * as ops from '../editor/ops.js';
 import * as P from '../io/platform.js';
 import { toast, alertBox } from '../editor/dialogs.js';
 import { syncMediaSequence, addBookmark, removeBookmark, srtToVtt, modelFormatOf, mediaMimeOfName, applyBackgroundPreset, applyNoStylePreset, soundtrackDefaults, model3dDefaults } from './mediaModel.js';
+import { masterElementLists } from '../core/masters.js';   // package master
 
 export const CAPTION_FILTERS = [{ name: 'WebVTT / SRT', extensions: ['vtt', 'srt'] }];
 export const MODEL_FILTERS = [{ name: '3D', extensions: ['glb', 'gltf', 'obj', 'stl', 'fbx'] }];
@@ -23,8 +24,7 @@ export function locate(id) {
 export function changeEl(id, label, fn, mergeKey) {
   store.change(label, (doc) => {
     for (const s of doc.slides) { const f = findElement(s, id); if (f) { fn(f.el, s); return; } }
-    const m = findElement({ elements: doc.master.elements }, id);
-    if (m) fn(m.el, null);
+    for (const elements of masterElementLists(doc)) { const m = findElement({ elements }, id); if (m) { fn(m.el, null); return; } }   // package master
   }, { mergeKey });
 }
 

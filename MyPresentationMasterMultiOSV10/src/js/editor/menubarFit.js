@@ -1,0 +1,141 @@
+// Menu bar that never clips (package start; user rule: nothing in the menu / tool bars is cut).
+// As the window narrows: 1. the document name shrinks (ellipsis, CSS), 2. menus turn
+// icon-only from the right (name + Alt key in the tooltip), 3. trailing menus move into a
+// "»" menu that opens them as submenus. Brand, Home, panel toggles and window buttons always
+// stay. Alt+letter opens any menu, also one that is inside "»".
+import { t, getLang } from '../core/i18n.js';
+import { STRINGS } from '../core/strings.js';
+import { icon } from './uiIcons.js';
+
+const $ = (id) => document.getElementById(id);
+const MORE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7l5 5-5 5M13 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TITLE_MIN = 24;   // px kept for the document name ("…")
+let defsFn = null;
+let mnemonics = new Map();   // letter → menu id
+
+/** Alt letters: the first letter of each menu's English name that is still free. */
+export function assignMnemonics(defs) {
+  const used = new Map();
+  for (const m of defs) {
+    const en = (STRINGS[m.label]?.[1] || m.id).replace(/[^A-Za-z]/g, '').toUpperCase();
+    const ch = [...en].find((c) => !used.has(c)) || [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find((c) => !used.has(c));
+    used.set(ch, m.id);
+  }
+  return used;
+}
+
+function menuButtons() { return [...$('menubar-menus').querySelectorAll(':scope > .menubar-btn:not(#menubar-more)')]; }
+
+function moreButton() {
+  let b = document.querySelector('#menubar-more');
+  if (b) return b;
+  b = document.createElement('button');
+  b.type = 'button';
+  b.id = 'menubar-more';
+  b.className = 'menubar-btn menubar-more';
+  b.setAttribute('aria-haspopup', 'menu');
+  b.innerHTML = `<span class="mb-ico">${MORE_SVG}</span>`;
+  b.addEventListener('mousedown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (b.classList.contains('is-open')) { window.ContextMenu?.hide(); return; }
+    openMore();
+  });
+  b.addEventListener('click', (e) => e.stopPropagation());
+  $('menubar-menus').appendChild(b);
+  return b;
+}
+
+function defsById() { return new Map((defsFn?.() || []).map((m) => [m.id, m])); }
+
+function openMore(focusId = null) {
+  const b = moreButton();
+  const defs = defsById();
+  const hidden = menuButtons().filter((x) => x.classList.contains('mb-overflow')).map((x) => x.id.replace(/^menubar-/, ''));
+  const r = b.getBoundingClientRect();
+  b.classList.add('is-open');
+  const onHide = () => b.classList.remove('is-open');
+  if (focusId && defs.get(focusId)) { window.ContextMenu?.show(r.left, r.bottom + 2, defs.get(focusId).items(), { onHide }); return; }
+  const items = hidden.map((id) => defs.get(id)).filter(Boolean).map((m) => ({ label: t(m.label), icon: icon(m.icon), submenu: () => m.items() }));
+  window.ContextMenu?.show(r.left, r.bottom + 2, items, { onHide });
+}
+
+/** Width the menu bar needs with every menu icon-only and the rest in "»" (for the window minimum). */
+export function menubarMinWidth() {
+  const bar = $('menubar');
+  if (!bar) return 0;
+  let fixed = 0;
+  for (const c of bar.children) if (c.id !== 'menubar-menus' && c.id !== 'titlebar-file' && c.getClientRects().length) fixed += c.getBoundingClientRect().width;
+  const cs = getComputedStyle(bar);
+  return Math.ceil(fixed + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + TITLE_MIN + 34 * 4);   // room for a few icon menus + "»"
+}
+
+/** Lays the menus out for the current width. */
+export function fitMenubar() {
+  const bar = $('menubar'), box = $('menubar-menus');
+  if (!bar || !box) return;
+  const btns = menuButtons();
+  if (!btns.length) return;
+  const more = moreButton();
+  const defs = defsById();
+  for (const b of btns) {
+    b.classList.remove('mb-icon-only', 'mb-overflow');
+    const id = b.id.replace(/^menubar-/, '');
+    const m = defs.get(id);
+    const key = [...mnemonics].find(([, v]) => v === id)?.[0];
+    if (m) b.title = `${t(m.label)}${key ? ` (Alt+${key})` : ''}`;
+  }
+  more.hidden = true;
+  more.title = getLang() === 'ko' ? '나머지 메뉴' : 'More menus';
+  // room for the menus = bar − everything else − a little for the document name
+  const cs = getComputedStyle(bar);
+  let other = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + TITLE_MIN;
+  for (const c of bar.children) if (c !== box && c.id !== 'titlebar-file' && c.getClientRects().length) other += c.getBoundingClientRect().width + 1;
+  const room = bar.clientWidth - other;
+  const fits = () => box.scrollWidth <= room - 2;   // sub-pixel widths: keep 2 px spare
+  // 1. icon-only, from the right
+  for (let i = btns.length - 1; i >= 0 && !fits(); i--) btns[i].classList.add('mb-icon-only');
+  // 2. trailing menus into "»"
+  if (!fits()) {
+    more.hidden = false;
+    for (let i = btns.length - 1; i >= 0 && !fits(); i--) btns[i].classList.add('mb-overflow');
+  }
+  box.dataset.fit = `${btns.filter((b) => !b.classList.contains('mb-icon-only')).length}/${btns.filter((b) => !b.classList.contains('mb-overflow')).length}/${btns.length}`;
+}
+
+let wired = false;
+/** Starts the fitting (after buildMenubar) and the Alt+letter keys. */
+export function initMenubarFit(menubarDefs) {
+  defsFn = menubarDefs;
+  mnemonics = assignMnemonics(menubarDefs());
+  fitMenubar();
+  if (wired) return;
+  wired = true;
+  let queued = false;
+  const run = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fitMenubar(); }); };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(run).observe($('menubar'));
+  new MutationObserver(run).observe($('menubar'), { childList: true, subtree: false });
+  new MutationObserver(run).observe($('menubar-menus'), { childList: true });
+  window.addEventListener('resize', run);
+  // the window minimum follows the toolbar when packages add or remove toolbar items
+  let minQ = null;
+  const tb = document.getElementById('toolbar');
+  if (tb) new MutationObserver(() => { clearTimeout(minQ); minQ = setTimeout(() => import('./ui.js').then(({ ui }) => ui.fitWindowMin()), 150); }).observe(tb, { childList: true, subtree: true });
+  document.addEventListener('keydown', (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !/^Key[A-Z]$/.test(e.code)) return;
+    const id = mnemonics.get(e.code.slice(3));
+    if (!id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openMenuById(id);
+  }, true);
+}
+
+/** Opens a menu bar menu, wherever it is (on the bar or inside "»"). */
+export function openMenuById(id) {
+  const btn = $(`menubar-${id}`);
+  if (!btn) return false;
+  if (btn.classList.contains('mb-overflow')) { openMore(id); return true; }
+  btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+  return true;
+}
+export const menuMnemonics = () => new Map(mnemonics);

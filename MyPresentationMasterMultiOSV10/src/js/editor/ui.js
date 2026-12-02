@@ -63,6 +63,7 @@ export const ui = {
   },
   toggleMaster() {
     if (canvas.editing) canvas.endEdit();
+    if (!store.editingMaster && store.doc?.masters) { const s = store.slide; store.masterRef = { master: s?.master, layout: s?.layout }; store._master = null; }   // package master: open on the current slide's layout
     store.editingMaster = !store.editingMaster;
     store.selection = [];
     if (store.editingMaster) { store.view = 'normal'; $('sorter-view').hidden = true; $('notes-page-view').hidden = true; toast(t('msg.closeMaster')); }
@@ -79,10 +80,8 @@ export const ui = {
     page.appendChild(renderScaled(s, store.doc, 640, { mode: 'thumb', mediaUrl: (id) => store.mediaUrl(id) }));
     const notes = document.createElement('div');
     notes.className = 'np-notes';
-    notes.contentEditable = 'true';
-    notes.textContent = s.notes || '';
-    notes.addEventListener('input', debounce(() => store.change(t('bottom.notes'), () => { s.notes = notes.innerText; }, { mergeKey: `notes-${s.id}`, silent: true }), 400));
     page.appendChild(notes);
+    import('../textmore/notesUi.js').then((m) => m.mountNotesPage(notes, s.id));   // package textmore: rich notes with a formatting bar
     host.appendChild(page);
   },
   setLeftTab(tab) {
@@ -251,21 +250,8 @@ export const ui = {
 
   // ── notes ──
   initNotes() {
-    const ed = $('notes-editor');
-    ed.dataset.placeholder = t('notes.placeholder');
-    const save = debounce(() => {
-      const s = store.slide;
-      if (!s || s.isMaster) return;
-      const v = ed.innerText.replace(/\n$/, '');
-      if (v === s.notes) return;
-      store.change(t('bottom.notes'), () => { s.notes = v; }, { mergeKey: `notes-${s.id}`, silent: true });
-      renderSlidesList();
-    }, 350);
-    ed.addEventListener('input', save);
-    ed.addEventListener('blur', () => save.flush());
-    ed.addEventListener('keydown', (e) => e.stopPropagation());
-    const load = () => { if (document.activeElement === ed) return; ed.textContent = store.slide?.notes || ''; ed.contentEditable = store.slide?.isMaster ? 'false' : 'true'; };
-    store.on('slide', load); store.on('change', load); store.on('doc', load);
+    // package textmore: rich speaker notes (bold / italic / lists / size / colour / links) with a formatting bar
+    return import('../textmore/notesUi.js').then((m) => m.initRichNotes());
   },
 
   // ── comments ──
@@ -351,6 +337,14 @@ export const ui = {
       w.onResized(debounce(() => { upd(); this.savePlace(); }, 200));
       w.onMoved(debounce(() => this.savePlace(), 400));
       upd();
+      // macOS / Linux: app-region: drag (CSS) moves the frameless window only in WebView2
+      if (!/Windows/i.test(navigator.userAgent)) {
+        $('menubar').addEventListener('mousedown', (e) => {
+          if (e.button !== 0 || e.detail > 1 || e.target.closest('button, input, select, textarea, a, .menubar-panels')) return;
+          e.preventDefault();
+          w.startDragging().catch(() => {});
+        });
+      }
       // bottom-right size marker: the OS resizes the window (minimum size and snapping stay intact)
       $('win-resize-grip')?.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 || document.body.classList.contains('maximized')) return;
@@ -374,11 +368,13 @@ export const ui = {
   /** Minimum window width = the toolbar's own width (nothing may ever be clipped). */
   async fitWindowMin() {
     const bar = $('toolbar');
-    let need = 8;
-    for (const c of bar.children) need += c.classList.contains('toolbar-spacer') ? 8 : c.getBoundingClientRect().width + 1;
-    const mb = $('menubar');
-    let needMb = 150;
-    for (const c of mb.children) if (c.id !== 'titlebar-file') needMb += c.getBoundingClientRect().width;
+    // every item with its margins, the gaps between them, the bar's padding and border (package start: was short by ~35 px)
+    const bcs = getComputedStyle(bar);
+    const kids = [...bar.children].filter((c) => c.getClientRects().length);
+    let need = parseFloat(bcs.paddingLeft) + parseFloat(bcs.paddingRight) + parseFloat(bcs.borderLeftWidth) + parseFloat(bcs.borderRightWidth) + (parseFloat(bcs.columnGap) || 0) * Math.max(0, kids.length - 1) + 2;
+    for (const c of kids) { const s = getComputedStyle(c); need += (c.classList.contains('toolbar-spacer') ? 8 : c.getBoundingClientRect().width) + parseFloat(s.marginLeft) + parseFloat(s.marginRight); }
+    // the menu bar folds (icon-only menus, then »): it needs only its fixed parts (package start)
+    const needMb = (await import('./menubarFit.js')).menubarMinWidth();
     const minW = Math.ceil(Math.max(need, needMb, 1100));
     document.documentElement.style.setProperty('--min-app-w', `${minW}px`);
     if (isDesktop) {

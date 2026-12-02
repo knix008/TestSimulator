@@ -17,6 +17,11 @@ export function dbConfigured(cfg, isDesktop) {
   return !!(String(c.host || '').trim() && String(c.database || '').trim());
 }
 
+/** Co-authoring (presence, sync, AutoSave) uses the database, so it runs only under the same rule. */
+export function coauthorEnabled({ alsoToDb = false, configured = false } = {}) {
+  return !!(alsoToDb && configured);
+}
+
 /** 'update' (the bound row), 'create' (a new row), or 'none' (file only). */
 export function dbSavePlan({ alsoToDb = false, configured = false, dbRef = null } = {}) {
   if (!alsoToDb || !configured) return 'none';

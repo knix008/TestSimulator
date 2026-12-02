@@ -91,7 +91,10 @@ async function insertString(s) {
   ops.insertText(s);
 }
 
-export function linkDialog() {
+// package extras: the full Insert Hyperlink dialog (web page / file, place in this document, new document,
+// e-mail, ScreenTip, selected text) — extras/links.js. linkDialogBasic is the old object-only form.
+export function linkDialog(kind) { return import('../extras/links.js').then((m) => m.hyperlinkDialog(kind)); }
+export function linkDialogBasic() {
   const el = store.selected()[0];
   if (!el) return;
   const cur = el.link || null;
@@ -114,6 +117,9 @@ export function sizeOptions() {
   return Object.entries(SIZE_GROUPS).flatMap(([, keys]) => keys.map((k) => ({ value: k, label: `${SIZE_LABEL[k] || k} — ${SLIDE_SIZES[k].w}×${SLIDE_SIZES[k].h}` }))).concat([{ value: 'custom', label: 'Custom' }]);
 }
 export function slideSizeDialog() {
+  return import('../designfile/designUi.js').then((m) => m.slideSizeDialog());   // package designfile: units, Number slides from, notes orientation, Maximize / Ensure Fit
+}
+export function slideSizeDialogOld() {
   const d = store.doc;
   const st = { preset: d.size.preset || 'custom', w: d.size.w, h: d.size.h, mode: 'fit' };
   const wf = numField(st.w, { min: 100, max: 10000, unit: 'px', onChange: (v) => { st.w = v; st.preset = 'custom'; } });
@@ -185,39 +191,8 @@ export function findReplace(replace) {
   ] });
 }
 
-export function chartDataDialog(el) {
-  const c = JSON.parse(JSON.stringify(el.chart));
-  const table = h('table', { class: 'shortcut-table', style: 'font-size:12px' });
-  const draw = () => {
-    table.innerHTML = '';
-    const head = h('tr', {}, h('td', { html: '<b>#</b>' }), ...c.series.map((s, si) => h('td', {}, inp(s.name, (v) => { c.series[si].name = v; }))));
-    table.appendChild(head);
-    c.categories.forEach((cat, ri) => {
-      table.appendChild(h('tr', {}, h('td', {}, inp(cat, (v) => { c.categories[ri] = v; })), ...c.series.map((s, si) => h('td', {}, inp(s.values[ri] ?? '', (v) => { c.series[si].values[ri] = v === '' ? null : Number(v); }, 'number')))));
-    });
-  };
-  const inp = (v, on, type = 'text') => { const i = h('input', { type, value: v ?? '', style: 'width:100%;height:26px' }); i.addEventListener('change', () => on(i.value)); i.addEventListener('keydown', (e) => e.stopPropagation()); return i; };
-  draw();
-  const paste = h('textarea', { class: 'dlg-text', placeholder: 'Ctrl+V', style: 'min-height:60px' });
-  paste.addEventListener('keydown', (e) => e.stopPropagation());
-  paste.addEventListener('paste', (e) => {
-    const txt = e.clipboardData.getData('text');
-    const rows = txt.trim().split(/\r?\n/).map((l) => l.split(/\t|,/));
-    if (rows.length < 2) return;
-    e.preventDefault();
-    c.series = rows[0].slice(1).map((name, i) => ({ name, values: rows.slice(1).map((r) => Number(r[i + 1]) || 0) }));
-    c.categories = rows.slice(1).map((r) => r[0]);
-    draw();
-  });
-  const body = h('div', {}, h('div', { class: 'dlg-hint', style: 'margin-bottom:6px', text: t('dlg.chartHint') }), h('div', { style: 'max-height:340px;overflow:auto' }, table),
-    h('div', { class: 'ibtn-row', style: 'margin:8px 0' },
-      ibtn('plus', t('dlg.addRow'), () => { c.categories.push(`${c.categories.length + 1}`); c.series.forEach((s) => s.values.push(0)); draw(); }),
-      ibtn('plus', t('dlg.addCol'), () => { c.series.push({ name: `S${c.series.length + 1}`, values: c.categories.map(() => 0) }); draw(); }),
-      ibtn('minus', t('dlg.delRow'), () => { if (c.categories.length > 1) { c.categories.pop(); c.series.forEach((s) => s.values.pop()); draw(); } }),
-      ibtn('minus', t('dlg.delCol'), () => { if (c.series.length > 1) { c.series.pop(); draw(); } })),
-    paste);
-  openDialog({ id: 'chartdata', title: t('dlg.chartData'), icon: 'chart', size: 'l', body, buttons: [{ label: t('btn.cancel'), value: null }, { label: t('btn.apply'), primary: true, action: () => { ops.updateEl(el.id, t('i.editData'), (x) => { x.chart = c; }); } }] });
-}
+// package charts: Edit Data is the spreadsheet grid with formulas (charts/chartUi.js)
+export function chartDataDialog(el) { return import('../charts/chartUi.js').then((m) => m.editDataDialog(el)); }
 
 export async function setupShowDialog() { return (await import('./showDialogs.js')).setupShowDialog(); }   // package show: full Set Up Show
 export async function setupShowDialogBasic() {

@@ -7,6 +7,9 @@
 //!   GET  /deck?code=    the deck: JSON { doc, media: [{ id, mime, b64 }], title } (viewer passcode)
 //!   GET  /poll?since=N&code=&pin=   long poll (≤ 20 s): { seq, events: [{ seq, kind, data }], state }
 //!   POST /cmd?pin=      a remote command (JSON) → event `live-cmd` to the main window
+//!   GET  /vote          audience voting page (vote.html, package online: live polls)
+//!   GET  /vote/poll?since=N   long poll (≤ 20 s) for the current poll: { seq, poll } (no passcode)
+//!   POST /vote/answer   { poll, voter, answer } → event `live-answer` to the main window
 //! The page pushes the deck (`live_deck`, raw body) and every show state / ink change
 //! (`live_event`). Viewers need the optional passcode; the remote needs the 4-digit pairing pin.
 use serde_json::{json, Value};
@@ -40,6 +43,8 @@ struct Events {
     seq: u64,
     list: VecDeque<(u64, String, String)>, // (seq, kind, json)
     state: String,
+    poll: String,  // package online: the poll the voters see (JSON, `null` when none)
+    poll_seq: u64, // seq of the last poll event
 }
 
 /// The computer's LAN address (the route to the internet picks it; nothing is sent).
@@ -169,10 +174,49 @@ fn handle(mut req: tiny_http::Request, sh: Arc<Shared>, app: AppHandle) {
                 Err(_) => send(req, 400, "application/json", br#"{"error":"json"}"#.to_vec()),
             }
         }
+        // package online: the audience's voting page and its poll / answer endpoints (no passcode:
+        // anybody who can see the QR code on the slide may answer)
+        (tiny_http::Method::Get, "/vote") | (tiny_http::Method::Get, "/vote.html") => asset(req, &app, "vote.html"),
+        (tiny_http::Method::Get, "/vote/poll") => {
+            let since: u64 = q.get("since").and_then(|s| s.parse().ok()).unwrap_or(0);
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let mut ev = sh.events.lock().unwrap();
+            while ev.poll_seq <= since && Instant::now() < deadline {
+                let left = deadline.saturating_duration_since(Instant::now());
+                ev = sh.cv.wait_timeout(ev, left).unwrap().0;
+            }
+            let body = vote_poll_json(&ev);
+            drop(ev);
+            send(req, 200, "application/json", body.into_bytes())
+        }
+        (tiny_http::Method::Post, "/vote/answer") => {
+            let mut body = String::new();
+            let _ = req.as_reader().take(16 * 1024).read_to_string(&mut body);
+            match parse_answer(&body) {
+                Some(v) => {
+                    let _ = app.emit_to("main", "live-answer", v);
+                    send(req, 200, "application/json", b"{}".to_vec())
+                }
+                None => send(req, 400, "application/json", br#"{"error":"answer"}"#.to_vec()),
+            }
+        }
         // the app's own files (js, styles, assets, vendor, wasm …): the pages reuse the renderer
         (tiny_http::Method::Get, p) if !p.ends_with(".html") || p == "/live.html" || p == "/remote.html" => asset(req, &app, p.trim_start_matches('/')),
         _ => send(req, 404, "text/plain", b"not found".to_vec()),
     }
+}
+
+/// package online: `{ seq, poll }` for GET /vote/poll.
+fn vote_poll_json(ev: &Events) -> String {
+    json!({ "seq": ev.poll_seq, "poll": serde_json::from_str::<Value>(&ev.poll).unwrap_or(Value::Null) }).to_string()
+}
+/// package online: a voter's answer — a JSON object with a string `poll` and `voter` (≤ 80 chars).
+fn parse_answer(body: &str) -> Option<Value> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    let ok = v.get("poll").and_then(|p| p.as_str()).map(|p| !p.is_empty() && p.len() <= 80).unwrap_or(false)
+        && v.get("voter").and_then(|p| p.as_str()).map(|p| !p.is_empty() && p.len() <= 80).unwrap_or(false)
+        && v.get("answer").is_some();
+    if ok { Some(json!({ "poll": v["poll"], "voter": v["voter"], "answer": v["answer"] })) } else { None }
 }
 
 fn asset(req: tiny_http::Request, app: &AppHandle, path: &str) {
@@ -279,6 +323,10 @@ fn push(sh: &Shared, kind: &str, data: &str) {
     if kind == "state" {
         ev.state = data.to_string();
     }
+    if kind == "poll" {
+        ev.poll = data.to_string();
+        ev.poll_seq = seq;
+    }
     ev.list.push_back((seq, kind.to_string(), data.to_string()));
     while ev.list.len() > 300 {
         ev.list.pop_front();
@@ -328,6 +376,23 @@ mod tests {
         assert_eq!(ev.seq, 350);
         assert_eq!(ev.list.len(), 300);
         assert_eq!(ev.state, "{\"i\":348}");
+    }
+    #[test]
+    fn vote_poll_and_answers() {
+        let sh = Shared { deck: Mutex::new(vec![]), events: Mutex::new(Events::default()), cv: Condvar::new(), passcode: Mutex::new(String::new()), pin: "1234".into(), viewers: Mutex::new(Default::default()) };
+        let v0: Value = serde_json::from_str(&vote_poll_json(&sh.events.lock().unwrap())).unwrap();
+        assert!(v0["poll"].is_null() && v0["seq"] == 0);
+        push(&sh, "state", "{}");
+        push(&sh, "poll", r#"{"id":"e1","kind":"choice"}"#);
+        push(&sh, "ink", "{}");
+        let ev = sh.events.lock().unwrap();
+        assert_eq!(ev.poll_seq, 2);
+        let v: Value = serde_json::from_str(&vote_poll_json(&ev)).unwrap();
+        assert_eq!(v["poll"]["id"], "e1");
+        assert!(parse_answer(r#"{"poll":"e1","voter":"v1","answer":[0],"extra":1}"#).unwrap().get("extra").is_none());
+        assert!(parse_answer(r#"{"poll":"","voter":"v1","answer":1}"#).is_none());
+        assert!(parse_answer(r#"{"poll":"e1","answer":1}"#).is_none());
+        assert!(parse_answer("not json").is_none());
     }
     #[test]
     fn lan_ip_is_an_address() {

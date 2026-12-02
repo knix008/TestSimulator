@@ -5,13 +5,14 @@
 // Templates and Samples (grouped by category, the same number in each), What you can do, and
 // the moving background (24 scenes, motion, another background, automatic change, speed,
 // background and card transparency). Themes are chosen in the menu bar / Settings.
+import { togglePinRecent } from '../designfile/recentPins.js';   // package designfile
 import { t, getLang, L } from '../core/i18n.js';
 import { settings } from '../core/settings.js';
 import { escapeHtml } from '../core/util.js';
 import { icon } from './uiIcons.js';
 import { run } from './commands.js';
 import * as files from '../io/files.js';
-import { fitThumb, galleryDialog, welcomeDialog } from './help.js';
+import { fitThumb, galleryDialog, welcomeDialog, openGalleryItem } from './help.js';
 import { openBuilt } from '../io/files.js';
 import { newDoc } from '../core/model.js';
 import { startBoard, MOVE_SVG, GRIP_SVG } from './startBoard.js';
@@ -50,7 +51,7 @@ async function doRender() {
   if (!root) return;
   wire();
   const { TEMPLATES, TEMPLATE_CATS } = await import('../content/templates.js');
-  const { SAMPLES } = await import('../content/samples.js');
+  const SAMPLES = await (await import('../content/sampleFiles.js')).sampleList();   // real files in /samples
   const scroll = { x: root.scrollLeft, y: root.scrollTop };
   board?.destroy();
   root.innerHTML = '';
@@ -189,9 +190,9 @@ function recentKind(p) { return /\.(spch|myspeech)$/i.test(p) ? 'docs' : /\.(ppt
 function recentBody(list) {
   const box = h('div', 'sp-recent');
   if (!list.length) { box.innerHTML = `<div class="sp-empty">${icon('info')}<span>${escapeHtml(t('sp.noRecent'))}</span></div>`; return box; }
-  const groups = [['docs', 'document', 'sp.recentDocs'], ['pptx', 'pptx', 'sp.recentPptx'], ['other', 'folder', 'sp.recentOther']];
+  const groups = [['pinned', 'dfPin', 'df.pinned'], ['docs', 'document', 'sp.recentDocs'], ['pptx', 'pptx', 'sp.recentPptx'], ['other', 'folder', 'sp.recentOther']];   // pinned: package designfile
   for (const [kind, ic, label] of groups) {
-    const items = list.filter((r) => recentKind(r.path || '') === kind);
+    const items = list.filter((r) => (kind === 'pinned' ? r.pinned : !r.pinned && recentKind(r.path || '') === kind));
     if (!items.length) continue;
     const head = h('div', 'sp-sub');
     head.innerHTML = `${icon(ic)}<span>${escapeHtml(t(label))}</span><span class="cnt">${items.length}</span>`;
@@ -199,9 +200,10 @@ function recentBody(list) {
     for (const r of items) {
       const it = h('div', 'sp-recent-item');
       it.title = r.path;
-      it.innerHTML = `<span class="ri-ico">${icon(kind === 'pptx' ? 'pptx' : 'document')}</span><span class="ri-name">${escapeHtml(r.name || r.path)}</span><span class="ri-path">${escapeHtml(String(r.path).replace(/[\\/][^\\/]*$/, ''))}</span><button type="button" class="ri-x" title="${escapeHtml(t('sp.removeRecent'))}">${icon('close')}</button>`;
+      it.innerHTML = `<span class="ri-ico">${icon(recentKind(r.path || '') === 'pptx' ? 'pptx' : 'document')}</span><span class="ri-name">${escapeHtml(r.name || r.path)}</span><span class="ri-path">${escapeHtml(String(r.path).replace(/[\\/][^\\/]*$/, ''))}</span><button type="button" class="ri-pin${r.pinned ? ' on' : ''}" title="${escapeHtml(t(r.pinned ? 'df.unpin' : 'df.pin'))}">${icon(r.pinned ? 'dfUnpin' : 'dfPin')}</button><button type="button" class="ri-x" title="${escapeHtml(t('sp.removeRecent'))}">${icon('close')}</button>`;   // ri-pin: package designfile
       it.addEventListener('click', (e) => {
         if (e.target.closest('.ri-x')) { settings.set('recent', (settings.get('recent') || []).filter((x) => x.path !== r.path)); refreshCard('recent'); return; }
+        if (e.target.closest('.ri-pin')) { togglePinRecent(r.path); refreshCard('recent'); return; }   // package designfile
         files.openRecent(r);
       });
       box.appendChild(it);
@@ -210,7 +212,7 @@ function recentBody(list) {
   return box;
 }
 function recentExtra(list) {
-  const b = btn('trash', t('sp.clearRecent'), () => { settings.set('recent', []); refreshCard('recent'); }, { act: 'clear-recent' });
+  const b = btn('trash', t('sp.clearRecent'), () => { settings.set('recent', (settings.get('recent') || []).filter((x) => x.pinned)); refreshCard('recent'); }, { act: 'clear-recent' });   // pinned files stay: package designfile
   b.classList.add('sp-extra', 'small', 'danger');
   b.disabled = !list.length;
   return b;
@@ -252,7 +254,7 @@ function groupedGallery(items, cats, cur, onCat, kind) {
       const name = h('div', 'st-name');
       name.textContent = L(it);
       th.append(prev, name);
-      th.addEventListener('click', () => openBuilt(it.build(getLang()), { title: L(it) }));
+      th.addEventListener('click', () => openGalleryItem(it));   // a sample opens its file as an untitled copy
       row.appendChild(th);
     }
     g.appendChild(row);

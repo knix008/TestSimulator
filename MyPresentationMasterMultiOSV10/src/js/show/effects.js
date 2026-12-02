@@ -3,8 +3,10 @@
 // transitions.js (CSS) and glTransitions.js (WebGL); the catalogue (names, categories, options,
 // path presets, step model) in catalog.js. Shared by the slide show, the gallery previews and
 // the movie export.
+import { anagramBuild } from '../designfile/keynoteFx.js';   // package designfile
 import { ANIM_EFFECTS, OPTION_SETS, effectInfo, samplePath } from './catalog.js';
 import { EFFECTS_3D, is3dEffect, frames3d } from '../media/effects3d.js';
+import { replayInk } from '../render/ink.js';   // package draw: Ink Replay / Line Draw on ink
 export { ANIM_EFFECTS, TRANSITIONS, OPTION_SETS } from './catalog.js';
 export { runTransition, playTransition } from './transitions.js';
 
@@ -269,6 +271,7 @@ export function animFrames(a, box, size) {
     }
     case 'clothesline': { const s = dir === 'right' ? 1 : -1; frames = seq([{ transform: `translate(${s * size.w}px, 0px) rotate(${-s * 25}deg)`, transformOrigin: '50% 0%' }, { transform: `translate(0px, 0px) rotate(${s * 12}deg)`, transformOrigin: '50% 0%', offset: 0.6 }, { transform: 'translate(0px, 0px) rotate(-5deg)', transformOrigin: '50% 0%', offset: 0.8 }, { transform: 'translate(0px, 0px) rotate(0deg)', transformOrigin: '50% 0%' }]); break; }
     case 'lineDraw': special = 'lineDraw'; frames = [{ opacity: 1 }, { opacity: 1 }]; break;
+    case 'replay': case 'rewind': special = 'inkReplay'; frames = pair({ clipPath: 'inset(0% 100% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }); opts.easing = 'linear'; break;   // package draw
     case 'keyboard': frames = enter ? [{ transform: 'translate(0px, -30px) scale(1.4)', opacity: 0 }, { transform: 'translate(0px, 4px) scale(0.95)', opacity: 1, offset: 0.6 }, { transform: 'translate(0px, 0px) scale(1)', opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }]; break;
     case 'shimmer':
       if (kind === 'emphasis') { frames = [{ transform: 'skewX(0deg)', filter: 'brightness(1)' }, { transform: 'skewX(-8deg)', filter: 'brightness(1.5)', offset: 0.3 }, { transform: 'skewX(6deg)', filter: 'brightness(1.2)', offset: 0.6 }, { transform: 'skewX(0deg)', filter: 'brightness(1)' }]; break; }
@@ -391,6 +394,7 @@ export function playBuild(a, target, ctx) {
   const { box, size } = ctx;
   const { frames, options, special } = animFrames(a, box, size);
   const timing = { ...options, delay: (ctx.delay || 0) + (options.delay || 0) };
+  if (a.effect === 'anagram') return anagramBuild(a, target, ctx, timing);   // package designfile: Keynote Anagram build
   const enter = a.kind === 'entrance';
   const color = ctx.resolveColor ? ctx.resolveColor(a.color || '#e53935') : (a.color || '#e53935');
   const T = (el, fr, extra = {}) => el.animate(fr, { ...timing, ...extra });
@@ -435,8 +439,10 @@ export function playBuild(a, target, ctx) {
       const R = rng(9);
       return [T(target, frames), ...particles(ctx.node, 16, () => ({ css: `left:${Math.round(R() * bw)}px;top:${Math.round(bh * (0.3 + R() * 0.7))}px;width:6px;height:6px;border-radius:50%;background:#ffb300;box-shadow:0 0 10px #ff6f00`, frames: [{ transform: 'translate(0px, 0px)', opacity: 1 }, { transform: `translate(${Math.round((R() - 0.5) * 40)}px, ${Math.round(-80 - R() * 120)}px)`, opacity: 0 }], delay: R() * 0.6 }), { ...timing, duration: timing.duration * 0.5 })];
     }
+    case 'inkReplay': return replayInk(target, ctx.box, timing, { enter, resolve: ctx.resolveColor }) || [T(target, frames)];   // package draw
     case 'lineDraw': {
-      const paths = [...target.querySelectorAll('svg path:not(.line-hit), svg polygon, svg circle, svg rect, svg line, svg polyline')];
+      if (ctx.box?.type === 'ink') { const r = replayInk(target, ctx.box, timing, { enter, uniform: true, resolve: ctx.resolveColor }); if (r) return r; }   // package draw: ink draws along its strokes
+      const paths =[...target.querySelectorAll('svg path:not(.line-hit), svg polygon, svg circle, svg rect, svg line, svg polyline')];
       if (!paths.length) return [T(target, enter ? [{ clipPath: 'inset(0% 100% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }] : [{ clipPath: 'inset(0% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 100%)' }])];
       const out = [];
       for (const p of paths) {

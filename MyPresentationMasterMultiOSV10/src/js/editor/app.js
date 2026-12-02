@@ -22,9 +22,10 @@ import { initCollab } from '../db/collab.js';   // package collab
 import { sessions } from '../core/sessions.js';            // package tabs
 import { initDocTabs, isTabCommand } from './docTabs.js';   // package tabs
 import { initPictures } from '../pictures/picCommands.js';   // package pictures
+import { EDITWIN } from '../limits/editWindow.js';   // package limits: a second editing window (New Window)
 
 function desktopBridge() {
-  if (!P.isDesktop) return;
+  if (!P.isDesktop || EDITWIN) return;   // package limits: a second window draws its menus in the page
   const T = window.__TAURI__;
   // contextMenu.js draws menus in the menu overlay window through these
   window.electronAPI = {
@@ -46,7 +47,7 @@ function keyboard() {
     const id = matchKey(e);
     if (editing) {
       // inside text: formatting shortcuts go through the app (consistent markup), the rest is typing
-      if (id && ['bold', 'italic', 'underline', 'sup', 'sub', 'bigger', 'smaller', 'alignTextL', 'alignTextC', 'alignTextR', 'alignTextJ', 'link', 'save', 'saveAs', 'print', 'playStart', 'playCurrent', 'find', 'replace', 'clearFormat'].includes(id) || isTabCommand(id)) { e.preventDefault(); run(id); }
+      if (id && ['bold', 'italic', 'underline', 'sup', 'sub', 'bigger', 'smaller', 'alignTextL', 'alignTextC', 'alignTextR', 'alignTextJ', 'link', 'save', 'saveAs', 'print', 'playStart', 'playCurrent', 'find', 'replace', 'clearFormat', 'pasteSpecial', 'inlineEquation'].includes(id) || isTabCommand(id)) { e.preventDefault(); run(id); }
       return;
     }
     if (inField && !e.target.closest('#canvas-scroll')) {
@@ -138,6 +139,7 @@ async function closeGuard() {
   window.addEventListener('beforeunload', (e) => { if ((store.dirty || sessions.dirtyList().length) && !P.isDesktop) { e.preventDefault(); e.returnValue = ''; } });
   if (!P.isDesktop) return;
   const w = window.__TAURI__.window.getCurrentWindow();
+  if (EDITWIN) { await w.onCloseRequested(() => { w.destroy(); }); return; }   // package limits: the main window owns the document
   await w.onCloseRequested(async (e) => {
     e.preventDefault();
     await ui.savePlace();
@@ -166,9 +168,12 @@ async function boot() {
   ui.initNotes();
   canvas.init();
   import('./rulerMouse.js').then((m) => m.initRulerMouse(canvas));   // package start: mouse position on the rulers
+  await import('../tables/tableCanvas.js').then((m) => m.initTableCanvas()).catch((e) => console.error('tables', e));   // package tables: cells, borders, Draw Table, paste
   initSlidesPanel();
+  import('./masterView.js').then((m) => m.initMasterView()).catch((e) => console.error('master view', e));   // package master
   await initInspector();
   initTextPackage();   // package text
+  await import('../textmore/tmInit.js').then((m) => m.initTextmore()).catch((e) => console.error('textmore', e));   // package textmore
   initPictures();   // package pictures: picture adjustments engine + styles
   await import('../imglib/dock.js').then((m) => m.initImageLibrary()).catch((e) => console.error('image library', e));   // package cliplib: left panel stack + image library
   bindStoreToUi();
@@ -185,21 +190,31 @@ async function boot() {
   keyboard();
   clipboardAndDrop();
   closeGuard();
-  files.startAutosave();
+  if (!EDITWIN) files.startAutosave();   // package limits: a second window does not autosave (the main window does)
   ui.updateEmpty();
   ui.updateStatus();
   ui.setAiStatus('unknown');
   initDocTabs();
   // what to show first: last time's tabs and the files given at launch (one tab each),
   // else the start page (or a new document)
+  if (EDITWIN) await import('../limits/editWindow.js').then((m) => m.startSecondary());   // package limits: the document comes from the main window
+  else {
   let opened = await files.restoreOpenTabs().catch(() => 0);
   for (const f of await P.launchFiles()) if (await files.openPath(f)) opened++;
+  // macOS: documents opened from Finder while running (or just after start) arrive as an event
+  const openLater = async () => { for (const f of await P.launchFiles()) if (await files.openPath(f)) await ui.showHome(false); };
+  if (P.isDesktop) P.listenEvent('open-files', () => { openLater().catch((e) => console.error(e)); }).then(() => openLater()).catch(() => {});
   if (opened) await ui.showHome(false);
   else if (settings.get('showStart')) await ui.showHome(true);
   else await files.newDocument();
+  }
   requestAnimationFrame(() => ui.fitWindowMin());
-  setTimeout(() => files.recoverDialog(true), 1200);
+  if (!EDITWIN) setTimeout(() => files.recoverDialog(true), 1200);
   import('../proof/proofInit.js').then((m) => m.initProof()).catch((e) => console.error(e));   // package proof
+  await import('../draw/drawInit.js').then((m) => m.initDraw()).catch((e) => console.error('draw', e));   // package draw: Draw tab, ink
+  await import('../designfile/dfInit.js').then((m) => m.initDesignfile()).catch((e) => console.error('designfile', e));   // package designfile: colour views, notes page, embedded fonts
+  await import('../online/onlineInit.js').then((m) => m.initOnline()).catch((e) => console.error('online', e));   // package online: live polls
+  await import('../macros/macroUi.js').then((m) => m.initMacroUi()).catch((e) => console.error('macros', e));   // package macros: security bar
   window.__msm = { store, canvas, ui, run, settings, files, ops, sessions };   // for tests and the docs picture script
   document.body.dataset.ready = '1';
 }

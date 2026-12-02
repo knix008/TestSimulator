@@ -5,6 +5,7 @@
 import { resolveColor } from '../core/model.js';
 import { escapeHtml } from '../core/util.js';
 import { shapeGeometry } from '../render/shapes.js';
+import { videoFxCss } from '../designfile/videoFormat.js';   // package designfile
 
 const esc = escapeHtml;
 const live = (mode) => mode === 'edit' || mode === 'show';
@@ -26,7 +27,8 @@ function frame(e, ctx) {
       border = `<svg width="${e.w}" height="${e.h}" style="position:absolute;left:0;top:0;overflow:visible;pointer-events:none"><path d="${d}" fill="none" stroke="${c}" stroke-width="${ln.width}"/></svg>`;
     } else border = `<div style="position:absolute;inset:0;border:${ln.width}px ${ln.dash && ln.dash !== 'solid' ? 'dashed' : 'solid'} ${c};${radius}box-sizing:border-box;pointer-events:none"></div>`;
   }
-  return { open: `<div class="el-media-frame" style="position:absolute;inset:0;overflow:hidden;${radius}${clip}">`, close: `</div>${border}` };
+  const vfx = e.type === 'media' ? videoFxCss(e, ctx.theme, `${ctx.prefix || 'v'}-${e.id}`) : { filter: '', defs: '' };   // package designfile: Video Corrections / Color
+  return { open: `${vfx.defs}<div class="el-media-frame" style="position:absolute;inset:0;overflow:hidden;${radius}${clip}${vfx.filter ? `filter:${vfx.filter};` : ''}">`, close: `</div>${border}` };
 }
 
 export const AUDIO_ICON = '<svg class="audio-icon" viewBox="0 0 48 48" width="100%" height="100%"><defs><linearGradient id="aig" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><rect x="2" y="2" width="44" height="44" rx="10" fill="url(#aig)"/><path d="M11 19h7l9-7v24l-9-7h-7z" fill="#fff"/><path d="M31 18a8 8 0 0 1 0 12M34.5 14a13 13 0 0 1 0 20" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';

@@ -2,12 +2,14 @@
 // WebView2 / the browser prints, and the web PDF all draw from these. Pages are laid out in mm
 // (printSetup.js) and drawn in CSS px at 96 dpi; everything is inline-styled so a sheet can also
 // be serialised into an SVG picture (web PDF).
+import { notesHtml, splitRichNotes, notesRich, notesBodyOf } from '../textmore/notesRender.js';   // package textmore: rich notes pages
 import { plainText, titleElement } from '../core/model.js';
 import { renderSlide } from '../render/render.js';
 import {
   PX_PER_MM as P, HF_BAND, paperMm, marginsMm, contentBox, placeSlide, nUpLayout, handoutGrid, gridCells,
   formatDate, fillFields, hfApplies, colorFilter, splitToFit,
 } from './printSetup.js';
+import { notesLayout, drawMasterPage } from './printMasters.js';   // package master: notes / handout masters
 
 const FONT = "'Segoe UI','Malgun Gothic','Apple SD Gothic Neo',sans-serif";
 const DRAFT_CSS = '.pp-draft .slide *{filter:none!important;box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important}';
@@ -62,7 +64,7 @@ export function mkBox(doc, mm) {
 /** One slide drawn into rect (mm) of page p, with the job's ink / background / comment options. */
 function drawSlide(doc, d, setup, p, s, r, opt, frame = setup.frame) {
   const src = setup.ink ? s : { ...s, elements: s.elements.filter((e) => !e.ink) };
-  const el = renderSlide(src, d, { mode: 'print', mediaUrl: opt.mediaUrl || (() => '') });
+  const el = renderSlide(src, d, { mode: 'print', mediaUrl: opt.mediaUrl || (() => ''), colorMode: setup.color !== 'color' ? setup.color : null });   // colorMode: package designfile — per-object grayscale settings
   if (!setup.background) {
     el.style.background = '#fff';
     el.querySelector('.slide-master')?.remove();
@@ -165,28 +167,36 @@ function buildPages(d, setup, slides, pageMm, opt) {
     }
   } else if (setup.what === 'notes') {
     // long notes go on to further pages (the slide picture only on the first)
-    const css = `font-family:${FONT};font-size:${setup.notesFont}pt;line-height:1.45;white-space:pre-wrap;word-break:break-word`;
-    const fitter = textFitter(doc, box.w * P, css);
+    // package master: slide picture, notes box and text style from the notes master (doc.notesMaster)
+    const nl = notesLayout(d, box, setup.notesFont);
+    const nb = nl.body || { x: box.x, w: box.w };
+    const css = nl.font ? `font-family:${nl.font.family};font-size:${nl.font.size}pt;color:${nl.font.color};line-height:1.45;white-space:pre-wrap;word-break:break-word`
+      : `font-family:${FONT};font-size:${setup.notesFont}pt;line-height:1.45;white-space:pre-wrap;word-break:break-word`;
+    const fitter = textFitter(doc, nb.w * P, css);
+    const fitterFull = textFitter(doc, box.w * P, css);   // package master: continuation pages use the whole width
     try {
       for (const s of slides) {
         let p = newPage();
-        const top2 = { x: box.x, y: box.y, w: box.w, h: box.h * 0.46 };
-        const r = drawSlide(doc, d, setup, p, s, placeSlide(top2, nat, { center: true }), opt);
-        const y0 = r.y + r.h + 6;
-        const first = Math.max(0, box.y + box.h - y0) * P, full = box.h * P;
-        const parts = splitToFit(s.notes || '', (text, i) => fitter.fits(text, i === 0 ? first : full));
+        const top2 = nl.slide || { x: box.x, y: box.y, w: box.w, h: box.h * 0.46 };
+        const r = nl.slide === null ? { x: box.x, y: box.y, w: 0, h: -6 } : drawSlide(doc, d, setup, p, s, placeSlide(top2, nat, { center: true }), opt);
+        const y0 = nl.body ? nl.body.y : r.y + r.h + 6;
+        const first = Math.max(0, nl.body ? nl.body.h : box.y + box.h - y0) * P, full = box.h * P;
+        drawMasterPage(doc, d, 'notes', p, box, { number: numberOf(s), now: opt.now, lang: opt.lang, mediaUrl: opt.mediaUrl });
+        // package textmore: formatted notes split by paragraph, plain notes as before
+        const rich = notesRich(s) ? splitRichNotes(doc, notesBodyOf(s), nb.w * P, css, first, full, d.theme) : null;
+        const parts = rich || splitToFit(s.notes || '', (text, i) => (i === 0 ? fitter : fitterFull).fits(text, i === 0 ? first : full));
         parts.forEach((part, i) => {
           if (i > 0) { p = newPage(); p.classList.add('pp-notes-cont'); }
           const n = doc.createElement('div');
           n.className = 'pp-notes';
           const y = i === 0 ? y0 : box.y;
-          n.style.cssText = `position:absolute;left:${box.x * P}px;width:${box.w * P}px;top:${y * P}px;height:${(i === 0 ? first : full)}px;overflow:hidden;${css}`;
-          n.textContent = part;
+          n.style.cssText = `position:absolute;left:${(i === 0 ? nb.x : box.x) * P}px;width:${(i === 0 ? nb.w : box.w) * P}px;top:${y * P}px;height:${(i === 0 ? first : full)}px;overflow:hidden;${css}`;
+          if (rich) n.innerHTML = notesHtml({ paragraphs: part }, { theme: d.theme }); else n.textContent = part;
           p.appendChild(n);
         });
         commentPages(s, numberOf(s));
       }
-    } finally { fitter.done(); }
+    } finally { fitter.done(); fitterFull.done(); }
   } else if (setup.what === 'handouts') {
     const per = setup.perPage;
     const grid = handoutGrid(per, box);
@@ -194,6 +204,7 @@ function buildPages(d, setup, slides, pageMm, opt) {
     const cells = gridCells(box, grid, setup.handoutOrder, gap);
     for (let i = 0; i < Math.max(1, slides.length); i += per) {
       const p = newPage();
+      drawMasterPage(doc, d, 'handout', p, box, { number: i / per + 1, now: opt.now, lang: opt.lang, mediaUrl: opt.mediaUrl });   // package master
       slides.slice(i, i + per).forEach((s, j) => {
         const c = cells[j];
         const area = grid.lines ? { x: c.x, y: c.y, w: c.w * 0.48, h: c.h } : c;

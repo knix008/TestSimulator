@@ -21,6 +21,25 @@ export const tests = [
     }
     fail([...new Set(missing)], 'missing string keys');
   } },
+  { group: 'i18n', name: 'no string key is defined twice (a later copy silently replaces the earlier text)', run: async () => {
+    // inside one file a repeated key overwrites the first one; across files only the deliberate overrides below may repeat
+    const OVERRIDES = new Set(['cmd.exportMovie', 'panel.slides', 'panel.inspector', 'cmd.panelLeft', 'cmd.panelRight']);
+    const dir = path.join(src, 'js', 'core', 'strings');
+    const files = [path.join(src, 'js', 'core', 'strings.js'), ...fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => path.join(dir, f))];
+    const where = new Map();
+    const dups = [];
+    for (const f of files) {
+      const seen = new Set();
+      for (const m of read(f).matchAll(/'([A-Za-z0-9_.\-]+)':\s*\[/g)) {
+        const k = m[1];
+        if (seen.has(k)) dups.push(`${path.basename(f)}: ${k} (twice in the same file)`);
+        else if (where.has(k) && !OVERRIDES.has(k)) dups.push(`${k} (${where.get(k)} and ${path.basename(f)})`);
+        seen.add(k);
+        if (!where.has(k)) where.set(k, path.basename(f));
+      }
+    }
+    fail(dups, 'duplicate string keys');
+  } },
   { group: 'i18n', name: 'every string has a Korean and an English text', run: async () => {
     const { STRINGS } = await imp('js/core/strings.js');
     fail(Object.entries(STRINGS).filter(([, v]) => !Array.isArray(v) || v.length !== 2 || !v[0] || !v[1]).map(([k]) => k), 'incomplete strings');
@@ -88,6 +107,18 @@ export const tests = [
   { group: 'files', name: 'the wasm core is built', run: async () => {
     const f = path.join(src, 'wasm', 'myspeech_core.wasm');
     if (!fs.existsSync(f) || fs.statSync(f).size < 10000) throw new Error('src/wasm/myspeech_core.wasm is missing (npm run build:wasm)');
+  } },
+  // package samplesdir: the samples are files in /samples (npm run samples), read by the app at runtime
+  { group: 'files', name: 'every sample in samples/index.json exists (ko / en .spch and thumbnails)', run: async () => {
+    const dir = path.join(root, 'samples');
+    if (!fs.existsSync(path.join(dir, 'index.json'))) throw new Error('samples/index.json is missing (npm run samples)');
+    const ix = JSON.parse(read(path.join(dir, 'index.json')));
+    if (!Array.isArray(ix.samples) || ix.samples.length < 40) throw new Error(`samples/index.json lists ${ix.samples?.length} samples`);
+    const missing = [];
+    for (const s of ix.samples) for (const lang of ['ko', 'en']) for (const rel of [s.files?.[lang], s.thumbs?.[lang]]) {
+      if (!rel || !fs.existsSync(path.join(dir, rel)) || !fs.statSync(path.join(dir, rel)).size) missing.push(`${s.id} ${lang}: ${rel}`);
+    }
+    fail(missing, 'missing sample files (npm run samples)');
   } },
   { group: 'docs', name: 'doc/ has the user guide and tutorial in Korean and English with pictures', run: async () => {
     const need = ['UsersGuide.md', 'UsersGuide.en.md', 'Tutorial.md', 'Tutorial.en.md'];

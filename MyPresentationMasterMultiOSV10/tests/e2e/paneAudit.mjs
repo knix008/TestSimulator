@@ -87,7 +87,7 @@ export const AUDIT_JS = `(() => {
   for (const b of root.querySelectorAll('button, .ibtn, .effect-item, .layout-item')) {
     if (!vis(b) || !b.textContent.trim() || b.matches('.color-btn')) continue;   // a colour value may end in …
     const lab = b.querySelector(':scope > span:not(:empty)') || b;
-    if ((cut(lab) || cut(b)) && cutN++ < 4) out.push('cut label: ' + name(b) + ' ' + JSON.stringify(b.textContent.trim().slice(0, 30)));
+    if ((cut(lab) || cut(b)) && !(b.title && b.title.includes(b.textContent.trim().slice(0, 12))) && cutN++ < 4) out.push('cut label (no tooltip): ' + name(b) + ' ' + JSON.stringify(b.textContent.trim().slice(0, 30)));
   }
   // tab strip: every tab label whole, and no tab shown half (it is either in view or scrolled away)
   const strip = document.getElementById('right-tabs');
@@ -115,6 +115,28 @@ export const AUDIT_JS = `(() => {
     if (!vis(el) || keep(el)) continue;
     const tx = own(el);
     if (tx.length >= 30 && /[.。!?]$|니다\\.?$/.test(tx) && !(/\\d/.test(tx) && tx.length <= 40) && hintN++ < 4) out.push('sentence shown (make it a tooltip): ' + name(el) + ' ' + JSON.stringify(tx.slice(0, 40)));
+  }
+  // buttons: every label on ONE line, icon + label left-aligned (user rule)
+  const textRects = (el) => { const rs = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.textContent.trim() || n.parentElement.closest('svg, [class*="prev"], .tab-ico, .an-k')) continue; const rg = document.createRange(); rg.selectNodeContents(n); for (const r of rg.getClientRects()) if (r.width > 0.5) rs.push(r); } return rs; };
+  let btnN = 0;
+  for (const b of root.querySelectorAll('button, .ibtn, .effect-item, .layout-item')) {
+    if (!vis(b) || b.closest('.num-field') || b.matches('.color-btn')) continue;
+    const txt = textRects(b).length ? [...b.querySelectorAll('*'), b].flatMap((e) => [...e.childNodes]).filter((n) => n.nodeType === 3 && !n.parentElement.closest('svg, [class*="prev"], .tab-ico, .an-k')).map((n) => n.textContent).join('').trim() : '';
+    if (txt.length < 2) continue;
+    const rs = textRects(b);
+    const tops = [...new Set(rs.map((r) => Math.round(r.top / 3)))];
+    if (tops.length > 1 && btnN++ < 6) out.push('label on ' + tops.length + ' lines: ' + name(b) + ' ' + JSON.stringify(txt.slice(0, 30)));
+    if (b.matches('button, .ibtn')) {
+      const cs = getComputedStyle(b);
+      const start = b.getBoundingClientRect().left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+      const kids = [...b.children].filter((k) => vis(k)).map((k) => k.getBoundingClientRect().left);
+      const first = Math.min(...kids, ...rs.map((r) => r.left));
+      if (first - start > 2.5 && btnN++ < 6) out.push('not left-aligned (' + (first - start).toFixed(1) + 'px in): ' + name(b) + ' ' + JSON.stringify(txt.slice(0, 30)));
+    } else {
+      // gallery cell: its name starts at the left of its line
+      const sp = [...b.querySelectorAll('span')].find((s) => vis(s) && s.textContent.trim() && !s.querySelector('span, svg'));
+      if (sp) { const r0 = textRects(sp)[0]; if (r0 && r0.left - sp.getBoundingClientRect().left > 2.5 && btnN++ < 6) out.push('cell name not left-aligned: ' + name(b) + ' ' + JSON.stringify(txt.slice(0, 30))); }
+    }
   }
   return { problems: out };
 })()`;

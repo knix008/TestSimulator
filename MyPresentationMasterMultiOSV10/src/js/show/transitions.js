@@ -3,6 +3,7 @@
 // glTransitions.js on bitmaps of both slides. Option values (tr.direction) are the side the
 // new slide comes from (catalog.js OPTION_SETS).
 import { transitionInfo, RANDOM_POOL } from './catalog.js';
+import { runDfTransition } from '../designfile/keynoteFx.js';   // package designfile
 
 const vec = (d) => ({ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], upLeft: [-1, -1], upRight: [1, -1], downLeft: [-1, 1], downRight: [1, 1] }[d] || [1, 0]);
 const EASE = 'cubic-bezier(.45,0,.2,1)';
@@ -70,6 +71,8 @@ function contentOf(layer) { return [...layer.querySelectorAll(':scope > .slide-l
  * @returns Animation[] (await their .finished; the engine may .finish() them)
  */
 export function runTransition(tr, outEl, inEl, size) {
+  const dfx = runDfTransition(tr, outEl, inEl, size);   // package designfile: Iris, Move In, Pivot, Fade and Move, Fade Through Color, Anagram
+  if (dfx) return dfx;
   const dur = Math.max(0.05, tr.duration ?? 0.7) * 1000;
   const o = { duration: dur, easing: EASE, fill: 'both' };
   const info = transitionInfo(tr.effect) || {};

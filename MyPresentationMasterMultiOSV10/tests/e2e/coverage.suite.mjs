@@ -252,20 +252,22 @@ export async function run(url, test) {
       ok(/First topic/.test(await E('JSON.stringify(__msm.store.doc.slides.at(-2))')) && /point c/.test(await E('JSON.stringify(__msm.store.doc.slides.at(-1))')), 'outline text');
       noErrors();
     });
-    await T('file', 'FILE-012', 'Export ▸ PDF opens the print window in PDF mode with a page preview', async () => {
+    await T('file', 'FILE-012', 'Export ▸ PDF opens File › Export… with PDF › Slides and writes a PDF', async () => {
+      await E('__cv.downloads.length = 0; 1');
       await cmd('exportPdf');
-      await waitDlg('print');
-      await p.waitFor('!!document.querySelector("#print-overlay .pp-page")', 10000);
-      ok(/PDF/i.test(await E('document.querySelector("#print-overlay").textContent')), 'PDF wording');
-      await closeDlg('print');
+      await waitDlg('export-doc');   // package exportdoc: File › Export… › PDF › Slides
+      ok(await E('document.querySelector("#export-doc-overlay .xd-fmt.active").dataset.format') === 'pdf' && await E('document.querySelector("#export-doc-overlay [data-testid=xd-kind] button.on").dataset.value') === 'slides', 'PDF › Slides preset');
+      await primary('export-doc');
+      const d = await lastDownload(/\.pdf$/, 30000);
+      ok(d.head.startsWith('%PDF'), `PDF ${JSON.stringify(d.head)}`);
       noErrors();
     });
     for (const [id, cmdId, re, magic] of [['FILE-014', 'exportPng', /\.png$/, '\x89PNG'], ['FILE-015', 'exportJpg', /\.jpg$/, '\xff\xd8']]) {
       await T('file', id, `Export ▸ ${cmdId === 'exportPng' ? 'PNG' : 'JPEG'} Images writes one picture per slide`, async () => {
         await E('__cv.downloads.length = 0; 1');
         await cmd(cmdId);
-        await waitDlg('export-opts');
-        await primary('export-opts');
+        await waitDlg('export-doc');   // package exportdoc: File › Export… › Pictures
+        await primary('export-doc');
         // several slides → one .zip of pictures (a single slide downloads the picture itself)
         await p.waitFor(`__cv.downloads.filter((x) => (${re}.test(x.name) || /\\.zip$/.test(x.name)) && x.size > 0).length >= 1`, 20000);
         const r = await E(`(() => { const d = __cv.downloads.at(-1); const ext = ${JSON.stringify(cmdId === 'exportPng' ? 'png' : 'jpg')};
@@ -280,8 +282,8 @@ export async function run(url, test) {
     }
     await T('file', 'FILE-016', 'Export ▸ Web Page writes a self-contained HTML player with the slides as pictures', async () => {
       await cmd('exportHtml');
-      await waitDlg('export-opts');
-      await primary('export-opts');
+      await waitDlg('export-doc');   // package exportdoc: File › Export… › HTML › Presentation player
+      await primary('export-doc');
       const d = await lastDownload(/\.html$/, 30000);
       ok(/<html/i.test(d.text) && d.size > 3000, `${d.size} ${d.text.slice(0, 80)}`);
       noErrors();
@@ -289,7 +291,9 @@ export async function run(url, test) {
     await T('file', 'FILE-018', 'Export ▸ Outline Text writes the slide titles, bullets and notes as Markdown', async () => {
       await E(`__msm.store.change('n', () => { const s = __msm.store.doc.slides[1]; s.notes = 'outline note'; const t = s.elements.find((e) => e.placeholder === 'title'); t.text.paragraphs[0].runs = [{ text: 'Outline Title' }]; })`);
       await cmd('exportOutline');
-      const d = await lastDownload(/\.md$/);
+      await waitDlg('export-doc');   // package exportdoc: File › Export… › Markdown
+      await primary('export-doc');
+      const d = await lastDownload(/\.md$/, 30000);
       ok(/# 2\. Outline Title/.test(d.text) && /> outline note/.test(d.text), d.text.slice(0, 300));
       noErrors();
     });
@@ -554,6 +558,12 @@ export async function run(url, test) {
     await T('view', 'VIEW-005', 'View ▸ Slide Master edits the master; its shapes show on every slide', async () => {
       await cmd('viewMaster');
       ok(await E('__msm.store.editingMaster') === true, 'master');
+      // the view opens on the current slide's layout (package master); the master itself is the top row of the tree
+      await sleep(250);
+      const mr = await E('__cv.rect("#slides-list .ms-master")');
+      ok(mr, 'master row in the tree');
+      await click(mr.cx, mr.cy);
+      await p.waitFor('__msm.store.masterRef && !__msm.store.masterRef.layout', 3000);
       await E(`__msm.ops.insertShape('star5', { x: 20, y: 20, w: 60, h: 60 }); 1`);
       await cmd('viewMaster');
       ok(await E('__msm.store.doc.master.elements.some((e) => e.shape === "star5")'), 'master element');
@@ -686,18 +696,28 @@ export async function run(url, test) {
       await E('__msm.store.select([]); 1');
       await cmd('symbol');
       await waitDlg('symbol');
-      const ch = await E('document.querySelector("#symbol-overlay .gallery-cell").textContent');
-      await E('document.querySelector("#symbol-overlay .gallery-cell").click(); 1');
-      await sleep(200);
-      ok((await E('__cv.text(__msm.store.slide.elements.at(-1))')).includes(ch), `symbol ${ch}`);
+      // the Symbol dialog (package textmore): click a cell of the grid, then Insert (the dialog stays open)
+      const n0 = await count();
+      await p.waitFor('!!document.querySelector("#symbol-overlay .tm-sym-cell[data-cp=\\"b1\\"]")', 4000);
+      const cr = await E('__cv.rect("#symbol-overlay .tm-sym-cell[data-cp=\\"b1\\"]")');
+      await click(cr.cx, cr.cy);
+      ok(await E('!!document.querySelector("#symbol-overlay .tm-sym-cell.on[data-cp=\\"b1\\"]")'), 'cell picked');
+      const ib = await E('__cv.rect("#symbol-overlay .dialog-footer button.primary")');
+      await click(ib.cx, ib.cy); await sleep(250);
+      ok(await count() === n0 + 1 && (await E('__cv.text(__msm.store.slide.elements.at(-1))')).includes('±'), `symbol ± inserted: ${await E('__cv.text(__msm.store.slide.elements.at(-1))')}`);
+      await closeDlg('symbol');
       noErrors();
     });
     await T('insert', 'INS-018', 'Insert ▸ Hyperlink sets a web link on the selected object', async () => {
       const id = await shape('rect', { x: 50, y: 50, w: 80, h: 50 });
       await cmd('link');
-      await waitDlg('link');
-      await E(`(() => { const i = [...document.querySelectorAll('#link-overlay input[type=text], #link-overlay input[type=url]')][0]; i.value = 'https://example.com/'; i.dispatchEvent(new Event('input')); return 1; })()`);
-      await primary('link');
+      // the Insert Hyperlink dialog (package extras) opens on "Existing File or Web Page"
+      await waitDlg('hyperlink');
+      const ar = await E('__cv.rect("#hyperlink-overlay [data-testid=xl-address]")');
+      await click(ar.cx, ar.cy);
+      await p.type('https://example.com/'); await sleep(100);
+      await primary('hyperlink');
+      await dlgGone('hyperlink');
       ok((await byId(id)).link?.url === 'https://example.com/', JSON.stringify((await byId(id)).link));
       noErrors();
     });
@@ -705,10 +725,15 @@ export async function run(url, test) {
       await E('__msm.store.select([]); 1');
       await cmd('date');
       await waitDlg('datetime');
-      // the ISO format row (the row's text also holds the icon's "31")
-      const iso = await E('new Date().toISOString().slice(0, 10)');
-      ok(await E(`(() => { const b = [...document.querySelectorAll('#datetime-overlay button.ibtn')].find((x) => x.textContent.trim().endsWith('${iso}')); if (!b) return false; b.click(); return true; })()`), `ISO row ${iso}`);
-      await sleep(200);
+      // the Date & Time dialog (package textmore): click the "December 2, 2026" format row, then Insert
+      const iso = await E('new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })');
+      const fr = await E(`(() => { const b = [...document.querySelectorAll('#datetime-overlay .tm-dt-opt')].find((x) => x.textContent.trim() === '${iso}'); return b ? __cv.rect(b) : null; })()`);
+      ok(fr, `date row ${iso}: ${await E('[...document.querySelectorAll("#datetime-overlay .tm-dt-opt")].map((x) => x.textContent).join("|")')}`);
+      await click(fr.cx, fr.cy);
+      ok(await E(`document.querySelector('#datetime-overlay .tm-dt-opt.on')?.textContent.trim() === '${iso}'`), 'row picked');
+      const ib = await E('__cv.rect("#datetime-overlay .dialog-footer button.primary")');
+      await click(ib.cx, ib.cy);
+      await dlgGone('datetime');
       ok(await E('__cv.text(__msm.store.slide.elements.at(-1))') === iso, `inserted ${await E('__cv.text(__msm.store.slide.elements.at(-1))')}`);
     });
     await T('insert', 'INS-021', 'Insert ▸ Slide Number adds a number placeholder to every slide', async () => {
@@ -938,8 +963,13 @@ export async function run(url, test) {
     await T('slide', 'SLD-006', 'Slide Size: a preset resizes the document', async () => {
       await cmd('slideSize');
       await waitDlg('slidesize');
-      await setSelect('slidesize', '4:3');
+      ok(await setSelect('slidesize', '4:3'), 'preset select');
       await primary('slidesize');
+      // the new Slide Size dialog (package designfile) then asks how to scale the content: Ensure Fit
+      await p.waitFor('[...document.querySelectorAll(".dialog-overlay.visible .dialog-footer button.primary")].some((b) => b.textContent.trim() === "Ensure Fit")', 6000);
+      const fb = await E('(() => { const b = [...document.querySelectorAll(".dialog-overlay.visible .dialog-footer button.primary")].find((x) => x.textContent.trim() === "Ensure Fit"); return __cv.rect(b); })()');
+      await click(fb.cx, fb.cy);
+      await p.waitFor('__msm.store.doc.size.preset === "4:3"', 4000).catch(() => {});
       const s = await E('__msm.store.doc.size');
       ok(Math.abs(s.w / s.h - 4 / 3) < 0.01 && s.preset === '4:3', JSON.stringify(s));
       await cmd('undo');
@@ -1377,18 +1407,51 @@ export async function run(url, test) {
       ok(await E('__msm.store.doc.slides.every((s) => !s.comments.length)'), 'none left');
       noErrors();
     });
-    await T('collab', 'COL-021', 'Sync Now on a library deck says it is up to date', async () => {
+    // Review menu rows, driven with real clicks: the row is measured again right before the click and must be
+    // the element under the pointer (the menu can still settle just after it opened)
+    const reviewRow = async (label) => {
+      await E('window.ContextMenu?.hide?.(); 1');
+      const mb = await E('__cv.rect("#menubar-review")');
+      await click(mb.cx, mb.cy); await sleep(300);
+      return E(`(() => { const r = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.getClientRects().length && (x.querySelector('.ctx-label')?.textContent || '').trim() === ${JSON.stringify(label)}); if (!r) return null; r.scrollIntoView({ block: 'nearest' }); const q = r.getBoundingClientRect(); return { x: q.left + Math.min(60, q.width / 2), y: q.top + q.height / 2, disabled: r.classList.contains('disabled') || r.getAttribute('aria-disabled') === 'true', title: r.title || '' }; })()`);
+    };
+    const clickReviewRow = async (label) => {
+      for (let i = 0; i < 4; i++) {
+        const r = await reviewRow(label);
+        ok(r && !r.disabled, `enabled row ${label}`);
+        const under = await E(`(document.elementFromPoint(${r.x}, ${r.y})?.closest('.ctx-item')?.querySelector('.ctx-label')?.textContent || '').trim()`);
+        if (under === label) { await click(r.x, r.y); await sleep(250); return; }
+      }
+      ok(false, `menu row ${label} never settled under the pointer`);
+    };
+    // Save policy (user rule): co-authoring uses the database only when "Also save to the database" is on
+    await T('collab', 'COL-021', 'Sync Now: disabled with the save-policy tooltip while "Also save to the database" is off; on a library deck with it on it says up to date', async () => {
       await E(`import('/js/db/library.js').then((m) => m.saveToLibrary({ quiet: true }))`);
-      ok(await enabled('syncNow'), 'enabled for a library deck');
-      await cmd('syncNow'); await sleep(400);
-      ok(/up to date/i.test(await E('document.getElementById("toast-host").textContent')), await E('document.getElementById("toast-host").textContent'));
+      await E(`__msm.settings.set('saveAlsoToDb', false); 1`);
+      const off = await reviewRow('Sync Now');
+      ok(off && off.disabled && /Also save to the database/.test(off.title), `off: ${JSON.stringify(off)}`);
+      await E(`__msm.settings.set('saveAlsoToDb', true); 1`);
+      try {
+        ok(await enabled('syncNow'), 'enabled for a library deck with the setting on');
+        await clickReviewRow('Sync Now');
+        await p.waitFor('/up to date/i.test(document.getElementById("toast-host").textContent)', 4000).catch(() => {});
+        ok(/up to date/i.test(await E('document.getElementById("toast-host").textContent')), await E('document.getElementById("toast-host").textContent'));
+      } finally { await E(`window.ContextMenu?.hide?.(); __msm.settings.set('saveAlsoToDb', false); 1`); }
       noErrors();
     });
-    await T('collab', 'COL-022', 'Co-authoring AutoSave toggles the collab setting', async () => {
-      const a = await E('(__msm.settings.get("collab") || {}).autoSync !== false');
-      await cmd('autoSync');
-      ok(await E('(__msm.settings.get("collab") || {}).autoSync !== false') === !a, 'toggled');
-      await cmd('autoSync');
+    await T('collab', 'COL-022', 'Co-authoring AutoSave: disabled with the save-policy tooltip while "Also save to the database" is off; with it on the menu row toggles the setting', async () => {
+      await E(`__msm.settings.set('saveAlsoToDb', false); 1`);
+      const off = await reviewRow('Co-authoring AutoSave');
+      ok(off && off.disabled && /Also save to the database/.test(off.title), `off: ${JSON.stringify(off)}`);
+      await E(`__msm.settings.set('saveAlsoToDb', true); 1`);
+      try {
+        const a = await E('(__msm.settings.get("collab") || {}).autoSync !== false');
+        await clickReviewRow('Co-authoring AutoSave');
+        ok(await E('(__msm.settings.get("collab") || {}).autoSync !== false') === !a, 'toggled');
+        await clickReviewRow('Co-authoring AutoSave');
+        ok(await E('(__msm.settings.get("collab") || {}).autoSync !== false') === a, 'toggled back');
+      } finally { await E(`window.ContextMenu?.hide?.(); __msm.settings.set('saveAlsoToDb', false); 1`); }
+      noErrors();
     });
 
     // ───────────────────────── File formats ─────────────────────────

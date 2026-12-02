@@ -5,16 +5,22 @@ import { t } from '../core/i18n.js';
 import { uid, deepClone, boundsOf, clamp } from '../core/util.js';
 import { makeElement, makeSlide, cloneSlide, cloneElement, findElement, walkElements, layoutElements, makeTable, paragraph, textBody, textFromPlain, applyDeckTheme, isTextEmpty } from '../core/model.js';
 import { setRunProps, setParaProps } from '../render/text.js';
+import { applyLayout, getMaster, masterOf, BUILTIN_TYPE } from '../core/masters.js';   // package master
 
 export const slide = () => store.slide;
 export const sel = () => store.selected();
 
 // ── slides ──
-export function addSlide(layout, { after = store.slideId, select = true } = {}) {
+export function addSlide(layout, { after = store.slideId, select = true, master = null } = {}) {
   let id;
   store.change(t('cmd.newSlide'), (doc) => {
     const cur = doc.slides.find((s) => s.id === after);
-    const s = makeSlide(doc, layout || (cur && cur.layout === 'title' ? 'title-content' : cur?.layout) || 'title-content');
+    // package master: the new slide uses the master of the current slide (or the one picked) and, after
+    // a title slide, the master's "Title and Content" layout
+    const m = master ? getMaster(doc, master) : masterOf(doc, cur);
+    const curL = cur && m?.layouts.find((l) => l.id === cur.layout);
+    const next = layout || (curL ? (curL.type === 'title' ? (m.layouts.find((l) => l.type === 'obj')?.id || curL.id) : curL.id) : 'title-content');
+    const s = makeSlide(doc, next, { master: m?.id });
     const idx = doc.slides.findIndex((x) => x.id === after);
     doc.slides.splice(idx + 1, 0, s);
     id = s.id;
@@ -74,7 +80,20 @@ export function toggleHidden(ids = store.slideSelection) {
 }
 
 /** Change the layout: placeholders are re-created, text already typed is carried over by kind. */
-export function setLayout(layout, ids = store.slideSelection) {
+export function setLayout(layout, ids = store.slideSelection, masterId = null, { reset = false } = {}) {
+  // package master: placeholders come from the master's layout and are re-mapped by type (core/masters.js)
+  if (store.doc?.masters) {
+    store.change(reset ? t('cmd.resetSlide') : t('cmd.layout'), (doc) => {
+      for (const s of doc.slides) {
+        if (!ids.includes(s.id)) continue;
+        const m = getMaster(doc, masterId || s.master);
+        const want = reset ? s.layout : layout;
+        const l = m.layouts.find((x) => x.id === want) || m.layouts.find((x) => x.type === BUILTIN_TYPE[want]) || m.layouts.find((x) => x.id === s.layout) || m.layouts[0];
+        applyLayout(doc, s, m.id, l.id, { reset });
+      }
+    });
+    return;
+  }
   store.change(t('cmd.layout'), (doc) => {
     for (const s of doc.slides) {
       if (!ids.includes(s.id)) continue;
@@ -93,7 +112,10 @@ export function setLayout(layout, ids = store.slideSelection) {
   });
 }
 
-export function resetSlide(ids = store.slideSelection) { const s = store.doc.slides.find((x) => x.id === ids[0]); if (s) setLayout(s.layout, ids); }
+export function resetSlide(ids = store.slideSelection) {
+  if (store.doc?.masters) { setLayout(null, ids, null, { reset: true }); return; }   // package master: each slide back to its own layout
+  const s = store.doc.slides.find((x) => x.id === ids[0]); if (s) setLayout(s.layout, ids);
+}
 
 export function addSection(name, at = store.slideId) {
   store.change(t('cmd.addSection'), (doc) => {
@@ -327,7 +349,7 @@ export function copySel() {
   if (!els.length) return false;
   const media = {};
   for (const e of els) walkElements([e], (x) => { if (x.media) media[x.media] = store.media.get(x.media); if (x.fill?.media) media[x.fill.media] = store.media.get(x.fill.media); });
-  _clip = { kind: 'elements', els: deepClone(els), media, theme: store.doc.theme.id };
+  _clip = { kind: 'elements', els: deepClone(els), media, theme: store.doc.theme.id, themeObj: deepClone(store.doc.theme) };   // themeObj: package textmore (Keep Source Formatting)
   try { navigator.clipboard?.writeText(els.map((e) => (e.text ? e.text.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join('\n') : '')).filter(Boolean).join('\n')).catch(() => {}); } catch { /* */ }
   return true;
 }
@@ -336,8 +358,10 @@ export function copySlides(ids = store.slideSelection) {
   const slides = store.doc.slides.filter((s) => ids.includes(s.id));
   const media = {};
   for (const s of slides) walkElements(s.elements, (x) => { if (x.media) media[x.media] = store.media.get(x.media); });
-  _clip = { kind: 'slides', slides: deepClone(slides), media };
+  _clip = { kind: 'slides', slides: deepClone(slides), media, themeObj: deepClone(store.doc.theme), docId: store.doc.id };   // themeObj / docId: package textmore
 }
+/** package textmore: the app clipboard (Paste Options / Paste Special). */
+export function getClip() { return _clip; }
 export function hasClip() { return !!_clip; }
 /** Puts elements that are not on a slide on the app clipboard (package cliplib: Copy from the image library). */
 export function setElementClip(els, media = {}) { _clip = { kind: 'elements', els: deepClone(els), media, theme: store.doc?.theme.id }; }

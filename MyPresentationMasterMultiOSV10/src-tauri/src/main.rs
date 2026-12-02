@@ -3,15 +3,19 @@
 mod ai;
 mod collab;
 mod db;
+mod designfile; // package designfile: New Window (mirror), Arrange All / Cascade, Swap Displays
 mod dnd; // package dnd: web pictures, attached files, EMF / WMF
 mod docs;
+mod extras; // package extras: Package Presentation (font files, copying linked files)
 mod fonts;
 mod i18n;
 mod live; // show package: Keynote Live / Remote, open files and programs
 mod speech; // show package: live subtitles (WinRT speech recognition, Whisper endpoint)
+mod tts; // package tts: read-aloud model downloads (resume / cancel / progress)
 mod media_perm; // media package: camera / microphone for the app's own pages
 mod place;
 mod printing;
+mod samples_dir; // package samplesdir: /samples is embedded at ./samples (tests only)
 mod screen; // pictures package: Insert › Screenshot / Screen Clipping
 mod window_icon;
 
@@ -123,7 +127,8 @@ async fn doc_save(request: Request<'_>) -> Result<(), String> {
         let (bytes, backup) = match format.as_str() {
             "pptx" if password.is_empty() => (myspeech_core::export_pptx(&bundle)?, false),
             // package pptx: .ppsx / .potx / .odp and password-protected PowerPoint files
-            "pptx" | "ppsx" | "potx" | "odp" => (myspeech_core::export_document(&bundle, &format, Some(&password), &docs::random_seed())?, false),
+            "pptx" | "ppsx" | "potx" | "odp" | "pptm" | "ppsm" | "potm" => (myspeech_core::export_document(&bundle, &format, Some(&password), &docs::random_seed())?, false),
+            "ppt" => (myspeech_core::export_document(&bundle, "ppt", None, &[])?, false), // package designfile: PowerPoint 97-2003
             "myspeech" | "" => (myspeech_core::pack_document(&bundle)?, true),
             other => return Err(tr!("지원하지 않는 저장 형식입니다: {other}", "Unsupported save format: {other}")),
         };
@@ -655,6 +660,11 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
     if let Some((r, g, b)) = place::background(&cfg) {
         builder = builder.background_color(tauri::window::Color(r, g, b, 255));
     }
+    // macOS / Linux: camera and microphone for the app's pages (Windows: media_perm::allow_media)
+    #[cfg(not(windows))]
+    {
+        builder = builder.on_permission_request(|webview, kind| media_perm::decide(&webview, kind));
+    }
     builder
         // window.open("about:blank#dialog-…") from the page = one of its dialogs; anything
         // else is not ours to open.
@@ -907,12 +917,24 @@ fn main() {
             live::live_event,
             live::show_open_path,
             dnd::dnd_fetch,
+            extras::extras_font_files,
+            extras::extras_copy_file,
             dnd::dnd_open_temp,
             dnd::dnd_metafile,
             speech::speech_start,
             speech::speech_stop,
             speech::speech_check,
             speech::speech_transcribe,
+            designfile::df_mirror_open,
+            designfile::df_windows_arrange,
+            designfile::df_show_swap_displays,
+            tts::tts_models_dir,
+            tts::tts_model_info,
+            tts::tts_download,
+            tts::tts_download_cancel,
+            tts::tts_mark_installed,
+            tts::tts_delete,
+            tts::tts_delete_file,
         ])
         .on_window_event(|window, event| {
             if !matches!(event, tauri::WindowEvent::Destroyed) {
@@ -955,6 +977,18 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running MySpeechMaster");
+        .build(tauri::generate_context!())
+        .expect("error while running MySpeechMaster")
+        .run(|_app, _event| {
+            // macOS hands Finder's "Open" / double-clicked documents over as an event, not as
+            // arguments: queued like launch arguments, and the page is told to take them.
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                let paths: Vec<String> = urls.iter().filter_map(|u| u.to_file_path().ok()).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()).collect();
+                if !paths.is_empty() {
+                    _app.state::<LaunchFile>().0.lock().unwrap_or_else(|p| p.into_inner()).extend(paths);
+                    let _ = _app.emit_to(MAIN, "open-files", ());
+                }
+            }
+        });
 }

@@ -1,7 +1,7 @@
 {
   "identifier": "default",
   "description": "MySpeechMaster main window, its menu overlay (context menus / drop-downs past the window edge), dialog windows and the slide show windows (audience, presenter)",
-  "windows": ["main", "menu-overlay", "audience", "presenter", "dialog-*"],
+  "windows": ["main", "menu-overlay", "audience", "presenter", "dialog-*", "mirror-*"],
   "permissions": [
     "core:default",
     "core:window:allow-minimize",
@@ -30,6 +30,7 @@
     "core:window:allow-set-title",
     "core:event:default",
     "core:webview:allow-internal-toggle-devtools",
+    "core:webview:allow-print",
     "dialog:default",
     "opener:default"
   ]

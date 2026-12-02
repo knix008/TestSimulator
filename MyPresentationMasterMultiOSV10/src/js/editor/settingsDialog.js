@@ -12,10 +12,13 @@ import { sizeOptions } from './insertDialogs.js';
 import { listFonts, isDesktop } from '../io/platform.js';
 import { testConnection, listModels } from '../ai/ai.js';
 import { proofSettingsRows } from '../proof/proofSettingsPane.js';   // package proof
+import { autoCorrectSettingsRows } from '../textmore/autocorrectUi.js';   // package textmore
 import { testDb, createDb, describeDb } from '../db/library.js';
 import { startAutosave } from '../io/files.js';
+import { showInkSettingsRows } from './showInkSettings.js';   // package show: pointer & ink tools
+import { ttsSettingsRows } from '../tts/ttsSettings.js';   // package tts: Read Aloud (TTS)
 
-const TABS = [['general', 'settings', 'set.general'], ['start', 'startSettings', 'set.startTab'], ['theme', 'theme', 'set.theme'], ['editing', 'pen', 'set.editing'], ['show', 'play', 'set.show'], ['ai', 'ai', 'set.ai'], ['proofing', 'proofSpell', 'set.proofing'], ['db', 'db', 'set.db']];
+const TABS = [['general', 'settings', 'set.general'], ['start', 'startSettings', 'set.startTab'], ['theme', 'theme', 'set.theme'], ['editing', 'pen', 'set.editing'], ['show', 'play', 'set.show'], ['ai', 'ai', 'set.ai'], ['proofing', 'proofSpell', 'set.proofing'], ['tts', 'ttsNarrate', 'tts.tab'], ['db', 'db', 'set.db']];
 
 const srow = (label, hint, ...ctl) => h('div', { class: 'settings-row', style: 'display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)' },
   h('div', {}, h('div', { style: 'font-weight:600', text: label }), hint ? h('div', { class: 'dlg-hint', text: hint }) : null),
@@ -41,6 +44,8 @@ export async function openSettings(tab = 'general') {
         srow(t('set.startScreen'), '', check('', settings.get('showStart'), (v) => settings.set('showStart', v))),
         srow(t('tut.showAtStart'), t('cmd.tutorial'), check('', !settings.get('welcomeSeen'), (v) => settings.set('welcomeSeen', !v))),
         srow(t('tabs.restore'), t('tabs.restoreHint'), check('', settings.get('restoreTabs') !== false, (v) => settings.set('restoreTabs', v))),   // package tabs
+        srow(t('set.autoSave'), t('set.autoSaveTip'), check('', settings.get('autoSave') !== false, (v) => { settings.set('autoSave', v); startAutosave(); })),
+        srow(t('set.autoSaveMin'), '', numField(Number(settings.get('autoSaveMin')) || 10, { min: 1, max: 120, unit: t('set.minutes'), width: 150, onChange: (v) => { settings.set('autoSaveMin', v); startAutosave(); } })),
         srow(t('set.autosave'), '', numField(settings.get('autosaveMin'), { min: 0, max: 60, unit: t('set.minutes'), width: 150, onChange: (v) => { settings.set('autosaveMin', v); startAutosave(); } })),
         srow(t('dnd.maxMB'), '', numField(settings.get('dndMaxMB') ?? 200, { min: 1, max: 4096, unit: 'MB', width: 150, onChange: (v) => settings.set('dndMaxMB', v) })),   // package dnd
         srow(t('set.author'), '', text(settings.get('author'), (v) => settings.set('author', v))),
@@ -117,9 +122,8 @@ export async function openSettings(tab = 'general') {
       return [
         srow(t('set.showPresenter'), '', check('', settings.get('presenter'), (v) => settings.set('presenter', v))),
         srow(t('set.endBlack'), '', check('', settings.get('endBlack'), (v) => settings.set('endBlack', v))),
-        srow(t('set.laserColor'), '', h('input', { type: 'color', value: settings.get('laserColor'), onchange: (e) => settings.set('laserColor', e.target.value) })),
-        srow(t('set.penColor'), '', h('input', { type: 'color', value: settings.get('penColor'), onchange: (e) => settings.set('penColor', e.target.value) })),
         srow(t('cmd.setupShow'), '', ibtn('monitor', t('cmd.setupShow'), () => import('./insertDialogs.js').then((m) => m.setupShowDialog()))),
+        ...showInkSettingsRows(srow),   // package show
       ];
     },
     ai() {
@@ -156,7 +160,8 @@ export async function openSettings(tab = 'general') {
         h('div', { class: 'dlg-hint', style: 'margin-top:10px', text: t('set.aiHint') }),
       ];
     },
-    proofing() { return proofSettingsRows({ srow, frow, redraw }); },   // package proof
+    tts() { return ttsSettingsRows({ srow, frow, redraw }); },   // package tts
+    proofing() { return [...proofSettingsRows({ srow, frow, redraw }), ...autoCorrectSettingsRows({ srow, frow, redraw })]; },   // package proof; AutoCorrect: package textmore
     db() {
       // package collab: Save writes the file; this box makes it also store the deck in the library
       const also = check(t('set.saveAlsoToDb'), settings.get('saveAlsoToDb'), (v) => settings.set('saveAlsoToDb', v));

@@ -110,7 +110,7 @@ export function comparePresentations(cur, other) {
   if (!same(cur.theme, other.theme)) add({ kind: 'theme', data: clone(other.theme), detail: other.theme?.name || '' });
   if (!same(cur.size, other.size)) add({ kind: 'size', data: clone(other.size), detail: `${other.size.w}×${other.size.h}` });
   if ((cur.title || '') !== (other.title || '')) add({ kind: 'title', data: other.title || '', detail: other.title || '' });
-  if (!same(cur.master, other.master)) add({ kind: 'master', data: clone(other.master) });
+  if (!same(cur.masters || cur.master, other.masters || other.master)) add({ kind: 'master', data: clone(other.masters || other.master) });   // package master: every master and layout
   // removed slides
   cur.slides.forEach((s, i) => { if (!matchedCur.has(s.id)) add({ kind: 'slideRemoved', slideId: s.id, slideNo: i + 1, detail: slideTitle(s) }); });
   // added slides (placed after the slide before them in `other`)
@@ -188,7 +188,7 @@ export function applyChange(doc, c) {
     case 'theme': { const prev = clone(doc.theme); doc.theme = clone(c.data); return { prev }; }
     case 'size': { const prev = clone(doc.size); doc.size = clone(c.data); return { prev }; }
     case 'title': { const prev = doc.title; doc.title = c.data; return { prev }; }
-    case 'master': { const prev = clone(doc.master); doc.master = clone(c.data); return { prev }; }
+    case 'master': { const prev = clone(doc.masters || doc.master); if (Array.isArray(c.data) && doc.masters) doc.masters = clone(c.data); else doc.master = clone(c.data); return { prev }; }
     case 'slideRemoved': {
       const i = doc.slides.findIndex((s) => s.id === c.slideId);
       if (i < 0 || doc.slides.length <= 1) return null;
@@ -262,7 +262,7 @@ export function revertChange(doc, c, rec) {
     case 'theme': doc.theme = rec.prev; return;
     case 'size': doc.size = rec.prev; return;
     case 'title': doc.title = rec.prev; return;
-    case 'master': doc.master = rec.prev; return;
+    case 'master': if (Array.isArray(rec.prev) && doc.masters) doc.masters = rec.prev; else doc.master = rec.prev; return;
     case 'slideRemoved': doc.slides.splice(Math.min(rec.index, doc.slides.length), 0, rec.prev); return;
     case 'slideAdded': doc.slides = doc.slides.filter((s) => s.id !== rec.added); return;
     case 'slideMoved': {

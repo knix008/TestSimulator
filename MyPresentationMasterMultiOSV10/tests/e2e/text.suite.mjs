@@ -108,7 +108,17 @@ export async function run(url, test) {
           for (let k = 0; k < 12 && !nx; k++) { await mouse('mouseMoved', r.x - 4 + (k % 2) * 8, r.y); await sleep(250); nx = await find(rows[i + 1]); }
           ok(nx, `sub-menu of ${label} did not open`);
           await mouse('mouseMoved', r.x + 30, r.y); await sleep(150);
-        } else await click(r.x, r.y);
+        } else {
+          // measured again right before the click; the row must be the element under the pointer (the menu can
+          // still settle just after it opened)
+          for (let k = 0; k < 6; k++) {
+            const under = await E(`(document.elementFromPoint(${r.x}, ${r.y})?.closest('.ctx-item')?.querySelector('.ctx-label')?.textContent || '').trim()`);
+            if (under === label) break;
+            await sleep(150);
+            r = (await find(label)) || r;
+          }
+          await click(r.x, r.y);
+        }
       }
       await sleep(250);
     };

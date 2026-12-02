@@ -76,11 +76,12 @@
     swatchSvg: (id) => {
       const th = BY_ID[id];
       if (!th) return '';
+      // three colour stripes (background, bar, accent) in a rounded box, like the theme lists of
+      // the user's other apps (MyUMLMaker .theme-swatch); the old tiny dot was hard to see (user)
       const [bg, bar, accent] = th.swatch;
-      return `<svg viewBox="0 0 16 16" class="theme-swatch"><rect x="1" y="2" width="14" height="12" rx="2" fill="${bg}"/>`
-        + `<rect x="1" y="2" width="14" height="4" rx="2" fill="${bar}"/><rect x="1" y="5" width="14" height="1" fill="${bar}"/>`
-        + `<circle cx="11.5" cy="10.5" r="2" fill="${accent}"/>`
-        + `<rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="rgba(128,128,128,.6)" stroke-width="1"/></svg>`;
+      return `<svg viewBox="0 0 36 16" class="theme-swatch"><defs><clipPath id="tsw-${id}"><rect x=".5" y=".5" width="35" height="15" rx="3.5"/></clipPath></defs>`
+        + `<g clip-path="url(#tsw-${id})"><rect width="12" height="16" fill="${bg}"/><rect x="12" width="12" height="16" fill="${bar}"/><rect x="24" width="12" height="16" fill="${accent}"/></g>`
+        + `<rect x=".5" y=".5" width="35" height="15" rx="3.5" fill="none" stroke="rgba(128,128,128,.55)" stroke-width="1"/></svg>`;
     },
   };
 

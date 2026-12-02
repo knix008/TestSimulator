@@ -225,6 +225,9 @@ const BUILD_PRESETS: &[(&str, i64, &str)] = &[
     ("pop", 53, "fade"),
     ("expand", 55, ""),
     ("flip", 56, ""),
+    // package draw: Ink Replay / Rewind go to PowerPoint as a wipe (the stash keeps the effect)
+    ("replay", 22, "wipe(right)"),
+    ("rewind", 22, "wipe(left)"),
 ];
 
 /// Emphasis effects: (catalog id, presetID).

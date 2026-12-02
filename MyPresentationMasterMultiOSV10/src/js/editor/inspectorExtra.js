@@ -13,9 +13,11 @@ import { TRANSITIONS } from '../show/effects.js';
 import { h, section, row, numField, select, check, ibtn, colorButton } from './controls.js';
 import * as ops from './ops.js';
 import { hintsToTips } from './paneTips.js';
+import { masterOf, layoutName } from '../core/masters.js';   // package master
+import { getLang } from '../core/i18n.js';   // package master
 
 /** Types the inspector shows with its own sections. */
-export const KNOWN_TYPES = new Set(['shape', 'text', 'line', 'image', 'table', 'chart', 'media', 'freeform', 'icon', 'group']);
+export const KNOWN_TYPES = new Set(['shape', 'text', 'line', 'image', 'table', 'chart', 'media', 'freeform', 'icon', 'group', 'worksheet']);   // worksheet: package tables
 /** Fields every element has (shown in Arrange / Effects / Link), never in the generic section. */
 const COMMON = new Set(['id', 'type', 'name', 'x', 'y', 'w', 'h', 'rot', 'flipH', 'flipV', 'opacity', 'locked', 'hidden', 'placeholder', 'link', 'shadow', 'reflection', 'fill', 'line', 'text', 'keepRatio', 'children', 'media']);
 
@@ -23,7 +25,8 @@ const COMMON = new Set(['id', 'type', 'name', 'x', 'y', 'w', 'h', 'rot', 'flipH'
 export function autoShowProperties(ui, currentTab) {
   if (!store.doc || !store.selection.length) return;
   if (ui.homeOpen) return;
-  const keep = currentTab === 'format' || currentTab === 'animate' || currentTab === 'review';   // review: package proof panes select objects themselves
+  const keep = currentTab === 'format' || currentTab === 'animate' || currentTab === 'review'   // review: package proof panes select objects themselves
+    || ['saText', 'styles', 'reuse'].includes(currentTab);   // package textmore panes work on the selection themselves
   if (keep && ui.panelOpen('right')) return;
   ui.showInspector(keep ? currentTab : 'format');
 }
@@ -35,7 +38,8 @@ export function slidePropsPart(backgroundSection) {
   const out = [];
   if (!s.isMaster) {
     const sec = section(t('ip.slideProps'), 'slide',
-      row(t('ip.layout'), select(LAYOUTS.map((l) => ({ value: l.id, label: L(l) })), s.layout, (v) => ops.setLayout(v, [s.id]))),
+      row(t('ip.layout'), store.doc.masters ? select(masterOf(store.doc, s).layouts.map((l) => ({ value: l.id, label: layoutName(l, getLang()) })), s.layout, (v) => ops.setLayout(v, [s.id], s.master))   // package master
+        : select(LAYOUTS.map((l) => ({ value: l.id, label: L(l) })), s.layout, (v) => ops.setLayout(v, [s.id]))),
       row(t('ip.transition'), select(TRANSITIONS.map((fx) => ({ value: fx, label: t(`fx.${fx}`) })), s.transition?.effect || 'none', (v) => ops.setSlideProp((x) => { x.transition.effect = v; }, t('i.transition'), [s.id]))),
       row(t('i.duration'), numField(s.transition?.duration ?? 0.7, { min: 0.1, max: 10, step: 0.1, decimals: 1, unit: 's', onChange: (v) => ops.setSlideProp((x) => { x.transition.duration = v; }, t('i.duration'), [s.id]) })),
       row('', check(t('i.hiddenSlide'), !!s.hidden, () => ops.toggleHidden([s.id]))),
@@ -139,49 +143,75 @@ export function tidyPane(root = document.getElementById('inspector')) {
     }
     if (!lab.title) lab.title = lab.textContent.trim();
   }
+  // Buttons: icon + label left-aligned on ONE line (pane.css). A row of buttons drops columns,
+  // down to one per row, until every label fits; a label that still can't fit a full-width
+  // button ends in … with the whole text as tooltip (last resort — listed in window.__paneCut).
   const cut = (el) => el && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 0.5;
-  const label = (b) => b.querySelector(':scope > span') || b;
-  // button rows: even rows, and never so many columns that a label is cut
-  for (const rowEl of root.querySelectorAll('.ibtn-row')) {
-    rowEl.classList.remove('wrap-text');
+  const label = (b) => b.querySelector(':scope > span:not(.tab-ico):not(:empty)') || b;
+  const isCut = (b) => cut(label(b)) || cut(b);
+  // the label = text outside icons; a button's natural width = icon + label + padding
+  const labelText = (b) => [...b.querySelectorAll('*'), b].flatMap((e) => [...e.childNodes]).filter((n) => n.nodeType === 3 && !n.parentElement.closest('svg')).map((n) => n.textContent).join('').trim();
+  const natural = (b) => { const txt = labelText(b); const sp = label(b); const tw = txt ? (sp !== b ? sp.scrollWidth : txt.length * 8) : 0; return txt ? Math.max(26, tw + (b.querySelector('svg') ? 20 : 0) + 16) : 28; };
+  // buttons with a real label (not − / +, not a lone B / I glyph) are laid out icon + label, left
+  for (const b of root.querySelectorAll('button, .ibtn')) {
+    if (b.closest('.num-field') || b.matches('.color-btn, .tabstrip-btn')) continue;
+    b.classList.toggle('has-label', labelText(b).length >= 2);
+  }
+  const groups = new Set(root.querySelectorAll('.ibtn-row'));
+  for (const g of root.querySelectorAll('*')) {
+    if (groups.has(g) || g.matches('.seg, .effect-grid, .trans-grid, .layout-grid, .style-swatches, .theme-cards') || !g.getClientRects().length) continue;
+    const kids = [...g.children].filter((k) => k.getClientRects().length);
+    if (kids.length >= 2 && getComputedStyle(g).display.includes('grid') && kids.every((k) => k.matches('button, .ibtn')) && kids.some((k) => k.textContent.trim())) groups.add(g);
+  }
+  for (const rowEl of groups) {
     const kids = [...rowEl.children].filter((k) => k.getClientRects().length);
     const n = kids.length;
     if (!n) continue;
+    const isRow = rowEl.classList.contains('ibtn-row');
+    const setCols = (c) => { if (isRow) rowEl.style.setProperty('--cols', String(c)); else rowEl.style.gridTemplateColumns = `repeat(${c}, minmax(0, 1fr))`; };
     const W = rowEl.clientWidth || root.clientWidth;
-    const min = Math.max(28, ...kids.map((k) => { const txt = k.querySelector('span')?.textContent.trim() || (k.matches('.ibtn') ? '' : k.textContent.trim()); return txt ? Math.min(150, 30 + txt.length * 8) : 28; }));
-    const maxCols = Math.max(1, Math.min(n, Math.floor((W + 4) / (min + 4))));
+    const min = Math.max(28, ...kids.map(natural));
     const even = (c) => Math.ceil(n / Math.ceil(n / c));
-    let cols = even(maxCols);
+    let cols = isRow ? even(Math.max(1, Math.min(n, Math.floor((W + 4) / (min + 4))))) : Math.max(1, getComputedStyle(rowEl).gridTemplateColumns.split(' ').length);
     for (;;) {
-      rowEl.style.setProperty('--cols', String(cols));
-      const buttons = kids.filter((k) => k.matches('button, .ibtn'));
-      if (!buttons.some((b) => cut(label(b))) || cols === 1) break;
+      setCols(cols);
+      if (!kids.some((b) => b.matches('button, .ibtn') && isCut(b)) || cols === 1) break;
       cols = even(cols - 1);
     }
-    if (kids.some((b) => cut(label(b)))) rowEl.classList.add('wrap-text');   // one per row and still too long: wrap the words
   }
-  // segmented buttons: one row if every label fits, else a balanced grid of equal cells
+  // galleries (layouts, effects, transitions, 3D views): fewer, wider cells until the names fit — at least 2 a row
+  for (const g of root.querySelectorAll('*')) {
+    const kids = [...g.children].filter((k) => k.getClientRects().length && k.matches('.effect-item, .layout-item'));
+    if (kids.length < 3 || !getComputedStyle(g).display.includes('grid')) continue;
+    let cols = getComputedStyle(g).gridTemplateColumns.split(' ').length;
+    while (cols > 2 && kids.some((k) => [...k.querySelectorAll('span')].some((sp) => !sp.querySelector('span, svg') && sp.textContent.trim() && cut(sp)))) {
+      cols--;
+      g.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    }
+  }
+  // segmented buttons: one row if every label fits, else a balanced grid (2×2 …), labels on one line
   for (const seg of root.querySelectorAll('.seg')) {
     seg.classList.remove('seg-wrap', 'wrap-text');
     seg.style.removeProperty('--cols');
     const btns = [...seg.children].filter((b) => b.getClientRects().length);
     const n = btns.length;
-    if (n < 2 || !btns.some(cut)) continue;
-    const need = Math.max(...btns.map((b) => b.scrollWidth));
-    const W = seg.clientWidth;
-    let cols = 1;
-    for (let r = 2; r <= n; r++) { const c = Math.ceil(n / r); if ((W - (c - 1)) / c >= need) { cols = c; break; } }
+    if (n < 2 || !btns.some(isCut)) continue;
     seg.classList.add('seg-wrap');
-    seg.style.setProperty('--cols', String(cols));
-    if (btns.some(cut)) seg.classList.add('wrap-text');
+    for (let r = 2; r <= n; r++) {
+      seg.style.setProperty('--cols', String(Math.ceil(n / r)));
+      if (!btns.some(isCut)) break;
+    }
   }
   // colour wells: the value as tooltip (the name may be hidden or cut)
   for (const cb of root.querySelectorAll('.color-btn')) { const v = cb.querySelector('.cname')?.textContent.trim(); if (v && cb.title !== v) cb.title = v; }
-  // single buttons (not in a row) whose label is cut: let the words wrap
-  for (const b of root.querySelectorAll('.ibtn')) {
-    b.classList.remove('wrap-text');
-    if (!b.closest('.ibtn-row') && cut(label(b))) b.classList.add('wrap-text');
+  // last resort: what is still cut gets its full text as tooltip, and is listed for the report
+  const still = [];
+  for (const b of root.querySelectorAll('button, .ibtn, .effect-item, .layout-item')) {
+    if (!b.getClientRects().length || b.matches('.color-btn')) continue;
+    const txt = b.textContent.trim();
+    if (txt && isCut(b)) { if (!b.title) b.title = txt; still.push(txt); }
   }
+  window.__paneCut = still;
 }
 
 /** Task Pane tab strip: if the tabs don't all fit, the tabs that are not selected show just their

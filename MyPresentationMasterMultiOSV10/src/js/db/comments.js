@@ -16,7 +16,7 @@ import { confirmBox, toast } from '../editor/dialogs.js';
 import { colorOf, initials } from './coauthor.js';
 import * as CS from './collabStore.js';
 
-export const view = { filter: 'all', scope: 'slide', activeId: null, drafts: new Map(), editing: null };
+export const view = { filter: 'all', scope: 'slide', objectId: null, activeId: null, drafts: new Map(), editing: null };
 const me = () => { const d = settings.get('db') || {}; return d.owner || settings.get('author') || 'Me'; };
 export const markersShown = () => (settings.get('collab') || {}).showMarkers !== false;
 export function setMarkers(on) { settings.patch('collab', { showMarkers: on }); store.emit('slide'); }
@@ -276,7 +276,8 @@ function threadCard(entry, showSlide) {
   const card = document.createElement('div');
   card.className = `cm-thread${c.resolved ? ' resolved' : ''}${view.activeId === c.id ? ' active' : ''}`;
   card.dataset.id = c.id;
-  const anchorLabel = c.target ? (findElement(entry.slide, c.target)?.el?.name || t('cm.object')) : t('cm.point');
+  const tgt = c.target ? findElement(entry.slide, c.target)?.el : null;
+  const anchorLabel = c.target ? (tgt?.name || tgt?.type || t('cm.object')) : t('cm.slideMemo');
   const entryHtml = (it, isReply) => `<div class="cm-entry${isReply ? ' reply' : ''}" data-reply="${isReply ? escapeHtml(it.id) : ''}">${avatar(it.author)}<div class="cm-body"><div class="cm-head"><span class="cm-author">${escapeHtml(it.author)}</span><span class="cm-time">${escapeHtml(when(it.time))}</span><span class="cm-acts"></span></div><div class="cm-text">${markup(it.text, it.mentions)}</div></div></div>`;
   card.innerHTML = `<div class="cm-meta">${showSlide ? `<span class="badge">${escapeHtml(t('co.slideN', { n: slideNo }))}</span>` : ''}<span class="badge ${c.target ? 'amber' : ''}">${icon(c.target ? 'shape' : 'comment')}${escapeHtml(anchorLabel)}</span>${c.resolved ? `<span class="badge green">${icon('check')}${escapeHtml(t('cm.resolved'))}</span>` : ''}</div>`
     + entryHtml(c, false) + (c.replies || []).map((r) => entryHtml(r, true)).join('');
@@ -314,6 +315,8 @@ function threadCard(entry, showSlide) {
 /** Draws the Comments pane (#comments-pane). Keeps drafts and the focused box across redraws. */
 export function renderCommentsPane(pane = document.querySelector('#comments-pane')) {
   if (!pane || pane.hidden || !store.doc) return;
+  // "this object" follows the slide: another slide shows that slide's memos again
+  if (view.scope === 'object' && view.objectId && !findElement(store.slide, view.objectId)) { view.scope = 'slide'; view.objectId = null; }
   const focused = document.activeElement?.dataset?.draft;
   const caret = focused ? document.activeElement.selectionStart : 0;
   pane.innerHTML = '';
@@ -334,7 +337,7 @@ export function renderCommentsPane(pane = document.querySelector('#comments-pane
     btn('comment', t('cm.new'), () => { const ta = pane.querySelector('.cm-new textarea'); ta?.focus(); }),
     iconBtn('chevronLeft', t('cm.prev'), () => navigate(-1)),
     iconBtn('chevronRight', t('cm.next'), () => navigate(1)),
-    sel([['slide', t('cm.scopeSlide')], ['all', t('cm.scopeAll')]], view.scope, (v) => { view.scope = v; renderCommentsPane(); }, t('cm.scope')),
+    sel([['slide', t('cm.scopeSlide')], ['all', t('cm.scopeAll')], ['object', t('cm.scopeObject')]], view.scope, (v) => { view.scope = v; if (v === 'object') view.objectId = store.selection[0] || view.objectId; renderCommentsPane(); }, t('cm.scope')),
     sel([['all', t('cm.fAll')], ['open', t('cm.fOpen')], ['resolved', t('cm.fResolved')], ['mine', t('cm.fMine')], ['mentions', t('cm.fMentions')]], view.filter, (v) => { view.filter = v; renderCommentsPane(); }, t('cm.filter')),
   );
   const markers = btn(markersShown() ? 'eye' : 'eyeOff', t('cm.markers'), () => setMarkers(!markersShown()));
@@ -344,8 +347,9 @@ export function renderCommentsPane(pane = document.querySelector('#comments-pane
     const r = del.getBoundingClientRect();
     window.ContextMenu.show(r.left, r.bottom + 2, [
       { label: t('cm.deleteThis'), icon: icon('comment'), disabled: !view.activeId, action: () => deleteComment(view.activeId) },
-      { label: t('cm.deleteSlide'), icon: icon('slide'), action: () => deleteAllOnSlide() },
-      { label: t('cm.deleteAll'), icon: icon('trash'), action: async () => { if (await confirmBox(t('cm.deleteAllConfirm'))) deleteAllInDoc(); } },
+      { label: t('cm.deleteObject'), icon: icon('shape'), disabled: !objectForDelete(), action: () => confirmDeleteObject(objectForDelete()) },
+      { label: t('cm.deleteSlide'), icon: icon('slide'), action: () => confirmDeleteSlide() },
+      { label: t('cm.deleteAll'), icon: icon('trash'), action: () => confirmDeleteAll() },
     ]);
   }, 'danger');
   del.classList.add('cm-delete');
@@ -356,15 +360,16 @@ export function renderCommentsPane(pane = document.querySelector('#comments-pane
   // threads
   const list = document.createElement('div');
   list.className = 'cm-list';
-  const entries = allComments().filter((x) => view.scope === 'all' || x.slide.id === store.slideId);
-  if (!entries.length) list.innerHTML = `<div class="dlg-hint cm-empty">${icon('info')} ${escapeHtml(view.scope === 'all' ? t('cm.none') : t('msg.noComments'))}</div>`;
-  for (const e of entries) list.appendChild(threadCard(e, view.scope === 'all'));
+  const objId = view.scope === 'object' ? (view.objectId || store.selection[0] || null) : null;
+  const entries = allComments().filter((x) => (view.scope === 'all' ? true : view.scope === 'object' ? !!objId && x.c.target === objId : x.slide.id === store.slideId));
+  if (!entries.length) list.innerHTML = `<div class="dlg-hint cm-empty">${icon('info')} ${escapeHtml(view.scope === 'object' && !objId ? t('cm.noObject') : view.scope === 'slide' ? t('msg.noComments') : t('cm.none'))}</div>`;
+  for (const e of entries) list.appendChild(threadCard(e, true));
   // new comment
   const add = document.createElement('div');
   add.className = 'cm-add cm-new';
-  const target = store.selection[0] ? findElement(store.slide, store.selection[0])?.el : null;
+  const target = (objId || store.selection[0]) ? findElement(store.slide, objId || store.selection[0])?.el : null;
   const box = mentionBox(target ? t('cm.newOnObject', { name: target.name || target.type }) : t('msg.commentPh'), 'new');
-  const post = btn('comment', t('btn.send'), () => { if (addComment(box.textarea.value)) box.clear(); }, 'primary');
+  const post = btn('comment', t('btn.send'), () => { if (addComment(box.textarea.value, objId ? { target: objId } : {})) box.clear(); }, 'primary');
   post.classList.add('cm-post');
   box.addEventListener('submit', () => post.click());
   add.append(box, post);
@@ -375,10 +380,53 @@ export function renderCommentsPane(pane = document.querySelector('#comments-pane
   }
 }
 
-/** Insert › Comment: opens the pane and focuses the new-comment box (anchored to the selection). */
-export async function newComment() {
+// ── memos of one object (the element context menu: Add / View / Delete Memos) ──
+/** The memos attached to an element (on the current slide). */
+export function memosOf(elId) {
+  const s = store.slide;
+  return elId && s ? (s.comments || []).filter((c) => c.target === elId) : [];
+}
+function objectForDelete() {
+  const id = view.scope === 'object' ? (view.objectId || store.selection[0]) : (findComment(view.activeId)?.c.target || store.selection[0]);
+  return id && memosOf(id).length ? id : null;
+}
+/** Review › New Memo (Ctrl+Alt+M), context menu › Add Memo: a memo on the selected object (or the slide). */
+export async function newMemo() {
   const { ui } = await import('../editor/ui.js');
-  view.scope = 'slide';
+  view.scope = store.selection[0] ? 'object' : 'slide';
+  view.objectId = store.selection[0] || null;
   ui.setBottomTab('comments');
   setTimeout(() => document.querySelector('#comments-pane .cm-new textarea')?.focus(), 40);
 }
+/** Context menu › View Memos: the list narrowed to that object, its first memo opened. */
+export async function viewMemos(elId) {
+  const { ui } = await import('../editor/ui.js');
+  view.scope = 'object';
+  view.objectId = elId;
+  ui.setBottomTab('comments');
+  const first = memosOf(elId)[0];
+  if (first) activate(first.id); else renderCommentsPane();
+}
+export async function confirmDeleteObject(elId) {
+  const list = memosOf(elId);
+  if (!list.length) return false;
+  const el = findElement(store.slide, elId)?.el;
+  if (!(await confirmBox(t('cm.deleteObjectConfirm', { n: list.length, name: el?.name || el?.type || '' })))) return false;
+  store.change(t('cm.deleteObject'), () => { store.slide.comments = store.slide.comments.filter((c) => c.target !== elId); });
+  view.activeId = null;
+  return true;
+}
+export async function confirmDeleteSlide() {
+  const n = (store.slide?.comments || []).length;
+  if (!n || !(await confirmBox(t('cm.deleteSlideConfirm', { n })))) return false;
+  deleteAllOnSlide();
+  return true;
+}
+export async function confirmDeleteAll() {
+  if (!(await confirmBox(t('cm.deleteAllConfirm')))) return false;
+  deleteAllInDoc();
+  return true;
+}
+
+/** Insert › Comment: opens the pane and focuses the new-comment box (anchored to the selection). */
+export async function newComment() { return newMemo(); }

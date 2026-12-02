@@ -1,11 +1,14 @@
 // Presenter view: current slide (live), next slide, notes, timer, clock, slide strip and
 // the controls. Commands go to the audience ('show-cmd'); its state comes back ('show-state').
+import { slideNotesHtml } from '../textmore/notesRender.js';   // package textmore
 import { emitEvent, listenEvent } from '../io/platform.js';
 import { base64ToBytes, formatTime } from '../core/util.js';
 import { normalizeDoc } from '../core/model.js';
 import { renderSlide } from '../render/render.js';
 import { buildSteps } from './engine.js';
+import { presenterInk } from './presenterInk.js';   // pen / highlighter / eraser on the preview, colours
 import { icon } from '../editor/uiIcons.js';
+import { presenterTts } from '../tts/presenterTts.js';   // package tts: narration buttons, sentence highlight
 
 const $ = (id) => document.getElementById(id);
 let doc = null, urls = new Map(), state = { index: 0, step: 0, steps: 1 }, lang = 'ko';
@@ -42,6 +45,8 @@ function draw() {
   scaled(cur, $('pv-current'));
   // builds not yet shown are hidden in the current preview (what the audience sees)
   buildState($('pv-current'), cur, state.step);
+  pvInk?.paint();
+  const sw = $('pv-inkopt').querySelector('.pv-sw'); if (sw) sw.style.background = state.tool === 'highlighter' ? state.highlighterColor : state.penColor;
   const order = visibleOrder();
   const pos = order.indexOf(state.index);
   const nextIdx = state.step + 1 < state.steps ? state.index : order[pos + 1];
@@ -50,11 +55,11 @@ function draw() {
   if (nextIdx != null) buildState($('pv-next'), doc.slides[nextIdx], nextIdx === state.index ? state.step + 1 : 0, '0');
   if (nextIdx == null) $('pv-next').innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#888">${L('쇼의 끝', 'End of Show')}</div>`;
   $('pv-next-label').textContent = state.step + 1 < state.steps ? L('다음 빌드', 'Next Build') : L('다음 슬라이드', 'Next Slide');
-  $('pv-notes').textContent = cur.notes || '';
+  $('pv-notes').innerHTML = slideNotesHtml(cur, { theme: doc.theme });   // package textmore: formatted notes
   $('pv-count').textContent = `${visibleOrder().indexOf(state.index) + 1} / ${visibleOrder().length}`;
   $('pv-step').textContent = state.steps > 1 ? `${L('빌드', 'Build')} ${state.step} / ${state.steps - 1}` : '';
   $('pv-cur-label').textContent = state.ended ? L('쇼의 끝', 'End of Show') : L('현재 슬라이드', 'Current Slide');
-  for (const [id, on] of [['pv-pen', state.tool === 'pen'], ['pv-laser', state.tool === 'laser'], ['pv-black', state.mode === 'black'], ['pv-white', state.mode === 'white'], ['pv-hl', state.tool === 'highlighter'], ['pv-subs', !!state.subtitles], ['pv-zoom', zoomMode || state.zoom > 1], ['pv-all', !$('pv-grid').hidden]]) $(id).classList.toggle('on', !!on);
+  for (const [id, on] of [['pv-pen', state.tool === 'pen'], ['pv-laser', state.tool === 'laser'], ['pv-black', state.mode === 'black'], ['pv-white', state.mode === 'white'], ['pv-hl', state.tool === 'highlighter'], ['pv-eraser', state.tool === 'eraser'], ['pv-subs', !!state.subtitles], ['pv-zoom', zoomMode || state.zoom > 1], ['pv-all', !$('pv-grid').hidden]]) $(id).classList.toggle('on', !!on);
   $('pv-pause').innerHTML = icon(pauseAt ? 'play' : 'pause'); $('pv-pause').title = pauseAt ? L('다시 시작', 'Resume') : L('일시 정지', 'Pause');
   for (const th of document.querySelectorAll('.pv-thumb')) th.classList.toggle('on', Number(th.dataset.i) === state.index);
   document.querySelector('.pv-thumb.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -87,6 +92,8 @@ function labels() {
   set('pv-black', 'blackScreen', '', L('검은 화면 (B)', 'Black Screen (B)'));
   set('pv-white', 'whiteScreen', '', L('흰 화면 (W)', 'White Screen (W)'));
   set('pv-hl', 'highlight', '', L('형광펜 (I)', 'Highlighter (I)'));
+  set('pv-eraser', 'eraser', '', L('지우개', 'Eraser'));
+  $('pv-inkopt').innerHTML = '<span class="pv-sw" style="display:inline-block;width:16px;height:16px;border-radius:50%;border:2px solid #fff;background:#ff3b30"></span>'; $('pv-inkopt').title = L('잉크 색과 굵기', 'Ink colour and width');
   set('pv-all', 'sorter', '', L('모든 슬라이드 보기 (G)', 'See All Slides (G)'));
   set('pv-zoom', 'zoomIn', '', L('슬라이드 확대 (+)', 'Zoom into the Slide (+)'));
   set('pv-subs', 'subtitles', '', L('자막 켜기/끄기 (J)', 'Toggle Subtitles (J)'));
@@ -129,6 +136,10 @@ $('pv-black').addEventListener('click', () => cmd('black'));
 $('pv-white').addEventListener('click', () => cmd('white'));
 // show package: highlighter, see all slides, zoom into the slide, subtitles
 $('pv-hl').addEventListener('click', () => cmd('highlighter'));
+$('pv-eraser').addEventListener('click', () => cmd('eraser'));
+const pvInk = presenterInk($('pv-current'), () => state, () => doc, cmd);
+$('pv-inkopt').addEventListener('click', (e) => pvInk.menu(e.currentTarget));
+listenEvent('show-ink', (i) => { if (i?.slide) pvInk.set(i.slide, i.strokes); });
 $('pv-subs').addEventListener('click', () => cmd('subtitles'));
 function toggleGrid(on = $('pv-grid').hidden) {
   const g = $('pv-grid');
@@ -184,6 +195,7 @@ addEventListener('keydown', (e) => {
   const map = { i: 'highlighter', I: 'highlighter', j: 'subtitles', J: 'subtitles', ArrowRight: 'next', ArrowDown: 'next', PageDown: 'next', ' ': 'next', Enter: 'next', ArrowLeft: 'prev', ArrowUp: 'prev', PageUp: 'prev', Backspace: 'prev', b: 'black', B: 'black', w: 'white', W: 'white', l: 'laser', L: 'laser', d: 'pen', D: 'pen', e: 'clearInk', E: 'clearInk', m: 'narration', M: 'narration', Escape: 'end' };
   if (map[e.key]) { e.preventDefault(); cmd(map[e.key]); }
 });
+presenterTts({ after: $('pv-subs'), notes: $('pv-notes'), lang: () => lang });   // package tts
 addEventListener('resize', () => draw());
 setInterval(tick, 500);
 emitEvent('show-hello', { role: 'presenter' });

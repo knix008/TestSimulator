@@ -119,8 +119,8 @@ export const tests = [
       if (c > 3) assert((w - 4 * (c - 1)) / c >= MIN_TILE, `tile at ${w}`);
       prev = c;
     }
-    assert(columnsFor(214) === 6 && columnsFor(408) === 12, `${columnsFor(214)} ${columnsFor(408)}`);
-    assert((214 - 4 * 5) / 6 <= 40, 'tiles stay small (emoticons were far too big)');
+    assert(columnsFor(214) === 8 && columnsFor(408) === 12, `${columnsFor(214)} ${columnsFor(408)}`);
+    assert((214 - 4 * 7) / 8 <= 26, 'tiles stay small (emoticons were far too big — user asked twice)');
   } },
   { name: 'search matches Korean and English names, keywords and category names; all words must match', run: () => {
     const en = search('heart').map((x) => x.id), ko = search('하트').map((x) => x.id);

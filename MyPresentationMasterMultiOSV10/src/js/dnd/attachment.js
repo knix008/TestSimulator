@@ -237,6 +237,7 @@ export async function setDisplay(el, display) {
 export async function openAttachment(el) {
   const m = store.media.get(el.media);
   if (!m) { alertBox(t('dnd.attachMissing'), { kind: 'error' }); return; }
+  if (el.embedKind === 'presentation') { await (await import('../limits/embedObject.js')).openEmbedded(el); return; }   // package limits
   if (P.isDesktop) {
     try { await P.invokeRaw('dnd_open_temp', m.data, { name: el.fileName || 'file' }); }
     catch (e) { alertBox(t('dnd.openFailed', { msg: e.message || e }), { kind: 'error' }); }
@@ -261,7 +262,7 @@ export async function saveAttachmentCopy(el) {
 /** Context-menu rows for an attachment (right-click, double-click). */
 export function attachmentItems(el, icon) {
   return [
-    { label: t('dnd.openFile'), icon: icon('dndOpenFile'), action: () => openAttachment(el) },
+    { label: el.embedKind === 'presentation' ? t('lim.openEmbedded') : t('dnd.openFile'), icon: icon('dndOpenFile'), action: () => openAttachment(el) },   // package limits: embedded presentation
     { label: t('dnd.saveCopy'), icon: icon('saveAs'), action: () => saveAttachmentCopy(el) },
     { label: t('dnd.showPreview'), icon: icon('dndPreview'), checked: el.display !== 'icon', action: () => setDisplay(el, 'preview') },
     { label: t('dnd.showIcon'), icon: icon('attachFile'), checked: el.display === 'icon', action: () => setDisplay(el, 'icon') },

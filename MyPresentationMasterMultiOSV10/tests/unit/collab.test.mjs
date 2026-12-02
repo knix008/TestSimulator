@@ -8,7 +8,7 @@ import { isEncrypted, encryptBytes, decryptBytes, readHeader, hashPassword, veri
 import { inspectDoc, removeCategory, compatibilityIssues, docStatistics } from '../../src/js/db/inspect.js';
 import { Store } from '../../src/js/core/store.js';
 import STR from '../../src/js/core/strings/collab.js';
-import { dbConfigured, dbSavePlan } from '../../src/js/db/savePolicy.js';
+import { dbConfigured, dbSavePlan, coauthorEnabled } from '../../src/js/db/savePolicy.js';
 import { DEFAULTS } from '../../src/js/core/settings.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -295,6 +295,10 @@ export const tests = [
     assert.equal(dbSavePlan({ alsoToDb: true, configured: true, dbRef: { id: 'd1', revision: 1 } }), 'update', 'second save: the same row');
     assert.equal(dbSavePlan({ alsoToDb: false, configured: true, dbRef: { id: 'd1' } }), 'none', 'setting off: Save never writes the DB, even for a library deck');
     assert.equal(dbSavePlan({ alsoToDb: true, configured: false, dbRef: { id: 'd1' } }), 'none');
+    assert.equal(coauthorEnabled({}), false, 'co-authoring idle by default');
+    assert.equal(coauthorEnabled({ alsoToDb: true, configured: false }), false);
+    assert.equal(coauthorEnabled({ alsoToDb: false, configured: true }), false);
+    assert.equal(coauthorEnabled({ alsoToDb: true, configured: true }), true);
     assert.equal(dbConfigured({}, false), true, 'web: IndexedDB');
     assert.equal(dbConfigured({ kind: 'sqlite', file: '' }, true), true, 'desktop SQLite (default file)');
     assert.equal(dbConfigured({ kind: 'mysql', host: 'db', database: '' }, true), false);

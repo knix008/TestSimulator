@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS: merged by the Tauri bundler into the app's Info.plist (it reads src-tauri/Info.plist).
+     Without these strings macOS ends the app the first time the page asks for the camera /
+     microphone (Live Video, Record Audio, Record Slide Show, Dictation, live subtitles) and
+     never shows the Local Network prompt for Keynote Live / Remote. -->
+<plist version="1.0">
+<dict>
+  <key>NSCameraUsageDescription</key>
+  <string>MySpeechMaster uses the camera for Live Video on slides and for recording a slide show.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>MySpeechMaster uses the microphone for recorded narration, dictation, presenter coaching and live subtitles.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>MySpeechMaster shares a running slide show with viewers and remotes on your local network (Keynote Live / Remote).</string>
+</dict>
+</plist>

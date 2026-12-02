@@ -34,21 +34,26 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('tutorial', 'the tutorial popup at startup: picture, what it teaches, show-at-startup, Start / Later / Guide', async () => {
+    await test('tutorial', 'the tutorial popup at startup: program icon and information (MyUMLMaker style), no screen picture, what it teaches, show-at-startup, Later / Sample / Start', async () => {
       await p.waitFor('!!document.querySelector("[data-testid=tutorial-ask]")', 6000);
-      await p.waitFor('(() => { const i = document.querySelector(".tutorial-ask-pic img"); return i && i.complete && i.naturalWidth > 0; })()', 6000);
-      ok(await E('document.querySelectorAll(".tutorial-ask-text li").length') === 6, 'six things it teaches');
-      ok(await E('/Would you like to run the tutorial/.test(document.querySelector(".tutorial-ask-text strong").textContent)'), 'question');
-      const btns = await E('[...document.querySelectorAll(".tutorial-ask-box .dialog-footer button")].map((b) => b.textContent.trim() + (b.querySelector("svg") ? "+icon" : ""))');
-      ok(btns.length === 3 && btns.every((x) => x.endsWith('+icon')) && btns.some((x) => /Start the Tutorial/.test(x)), `buttons ${btns}`);
+      ok(!(await E('!!document.querySelector(".tutorial-ask-pic, [data-testid=tutorial-ask] img:not(.about-icon)")')), 'no screen picture in the popup (user rule)');
+      ok(await E('document.querySelectorAll(".welcome-list li").length') === 3, 'three pointers: tutorial / samples / guide');
+      // MyUMLMaker style header: program icon, name + version, description (user rule)
+      await p.waitFor('(() => { const i = document.querySelector("[data-testid=tutorial-ask-appicon]"); return i && i.complete && i.naturalWidth > 0; })()', 6000);
+      ok(/MySpeechMaster/.test(await E('document.querySelector(".about-name").textContent')) && /v1\.0\.0/.test(await E('document.querySelector(".about-name").textContent')), 'name and version');
+      ok((await E('document.querySelector(".about-description").textContent')).length > 20, 'program description');
+      ok(await E('document.querySelectorAll(".welcome-list li svg").length') === 3, 'pointers have icons');
+      ok(await E('/Welcome to MySpeechMaster/.test(document.querySelector(".welcome-box .dialog-title, .welcome-box").textContent)'), 'welcome title');
+      const btns = await E('[...document.querySelectorAll(".welcome-box .dialog-footer button")].map((b) => b.textContent.trim() + (b.querySelector("svg") ? "+icon" : ""))');
+      ok(btns.length === 3 && btns.every((x) => x.endsWith('+icon')) && btns.some((x) => /Start the Tutorial/.test(x)) && btns.some((x) => /Open a Sample/.test(x)), `buttons ${btns}`);
       // no wide gap between the content and the buttons
-      const gap = await E('(() => { const a = document.querySelector(".tutorial-ask-show").getBoundingClientRect(); const f = document.querySelector(".tutorial-ask-box .dialog-footer").getBoundingClientRect(); return f.top - a.bottom; })()');
+      const gap = await E('(() => { const a = document.querySelector(".welcome-again").getBoundingClientRect(); const f = document.querySelector(".welcome-box .dialog-footer").getBoundingClientRect(); return f.top - a.bottom; })()');
       ok(gap < 40, `gap above the buttons ${gap}px`);
       const box = await E('document.querySelector("[data-testid=tutorial-ask-show]").checked');
       ok(box === true, 'show at startup is on');
       await E('document.querySelector("[data-testid=tutorial-ask-show]").click()');
       ok(await E('__msm.settings.get("welcomeSeen")') === true, 'unticking saves it');
-      await E('[...document.querySelectorAll(".tutorial-ask-box .dialog-footer button")].find((b) => /Start the Tutorial/.test(b.textContent)).click()');
+      await E('[...document.querySelectorAll(".welcome-box .dialog-footer button")].find((b) => /Start the Tutorial/.test(b.textContent)).click()');
       await p.waitFor('!!document.querySelector(".help-box")', 6000);
       ok(await E('/Tutorial/.test(document.querySelector(".help-box .dialog-title, .help-box").textContent)'), 'tutorial window');
       await p.key('Escape');
@@ -160,6 +165,51 @@ export async function run(url, test) {
       await sleep(300);
       await E('document.querySelectorAll(".dialog-overlay.visible .dialog-close-btn").forEach((b) => b.click())');
       noErrors();
+    });
+
+    await test('pane', 'choosing something in the right panel keeps its scroll position (contents do not jump up)', async () => {
+      if (await E('!document.getElementById("start-page").hidden')) { await E('__msm.run("new")'); await p.waitFor('document.getElementById("start-page").hidden', 8000); }
+      await E('(() => { const el = __msm.ops.insertShape ? __msm.ops.insertShape("rect") : null; return 1; })()');
+      await E('(() => { if (!__msm.store.selected().length) { const e = __msm.store.slide.elements.find((x) => x.type === "shape" || x.text); if (e) __msm.store.select([e.id]); } return 1; })()');
+      await sleep(600);
+      const pane = '#inspector';
+      await E(`(() => { const el = document.querySelector('${pane}'); el.dispatchEvent(new WheelEvent('wheel', { deltaY: 400, bubbles: true })); el.scrollTop = 420; return 1; })()`);
+      await sleep(200);
+      const before = await E(`document.querySelector('${pane}').scrollTop`);
+      ok(before > 100, `pane scrolls (${before})`);
+      // pick a control that is visible in the scrolled pane and change it with a real click
+      const target = await E(`(() => { const el = document.querySelector('${pane}'); const r0 = el.getBoundingClientRect(); const c = [...el.querySelectorAll('button, .gallery-cell, input[type=checkbox]')].find((b) => { const r = b.getBoundingClientRect(); return r.top > r0.top + 40 && r.bottom < r0.bottom - 20 && r.width > 10 && !b.disabled && !/delete|trash|remove/i.test(b.className + b.title); }); if (!c) return null; const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, what: c.className + ' ' + (c.title || c.textContent || '').slice(0, 30) }; })()`);
+      ok(target, 'a control in view');
+      await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: target.x, y: target.y, button: 'left', buttons: 1, clickCount: 1 });
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: target.x, y: target.y, button: 'left', clickCount: 1 });
+      await sleep(700);
+      const after = await E(`document.querySelector('${pane}').scrollTop`);
+      ok(Math.abs(after - before) <= 2, `scroll kept after clicking ${target.what}: ${before} → ${after}`);
+      await p.key('Escape');
+      await E('document.querySelectorAll(".dialog-overlay.visible .dialog-close-btn").forEach((b) => b.click()); 1');
+    });
+
+    await test('autosave', 'AutoSave is on by default every 10 minutes, set in Settings › General; on the web it keeps a recovery copy', async () => {
+      ok(await E('__msm.settings.get("autoSave")') !== false && Number(await E('__msm.settings.get("autoSaveMin")')) === 10, 'default on, 10 min');
+      await E('__msm.run("settings")');
+      await p.waitFor('!!document.querySelector("#settings-overlay")', 5000);
+      await sleep(300);
+      const rows = await E('[...document.querySelectorAll("#settings-overlay .settings-row")].map((r) => r.textContent.trim())');
+      ok(rows.some((x) => /^AutoSave/.test(x)) && rows.some((x) => /^AutoSave every/.test(x)), `settings rows ${rows.slice(0, 8)}`);
+      // change the interval through the field (number input) and check it is kept
+      await E(`(() => { const r = [...document.querySelectorAll('#settings-overlay .settings-row')].find((x) => /^AutoSave every/.test(x.textContent.trim())); const i = r.querySelector('input'); i.value = '3'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+      await sleep(200);
+      ok(Number(await E('__msm.settings.get("autoSaveMin")')) === 3, 'interval changed to 3');
+      await p.key('Escape');
+      await sleep(200);
+      await E('document.querySelectorAll(".dialog-overlay.visible .dialog-close-btn").forEach((b) => b.click()); 1');
+      // a changed document without a file: AutoSave keeps a recovery copy (the web build has no file to write)
+      if (await E('!document.getElementById("start-page").hidden')) { await E('__msm.run("new")'); await p.waitFor('document.getElementById("start-page").hidden', 8000); }
+      await E('__msm.store.change("title", (d) => { d.title = "AutoSave test"; }); 1');
+      const r = await E('__msm.files.autoSaveFiles().then((x) => JSON.stringify(x))');
+      const res = JSON.parse(r);
+      ok(res.saved === 0 && res.recovered >= 1, `autosave result ${r}`);
+      ok(await E('__msm.store.dirty') === true, 'a recovery copy does not mark the document saved');
     });
 
     await test('window', 'the dotted-triangle size marker sits at the bottom-right corner (desktop frameless window; hidden on the web and when maximized)', async () => {

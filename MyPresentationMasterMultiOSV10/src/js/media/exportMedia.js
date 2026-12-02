@@ -17,6 +17,9 @@ const safe = (s) => String(s || t('untitled')).replace(/[\\/:*?"<>|]+/g, '_');
 const frow = (label, ...ctl) => h('div', { class: 'dlg-row' }, h('label', { class: 'dlg-label', text: label }), h('div', { class: 'dlg-ctl' }, ...ctl));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const RESOLUTIONS = { '480p': 480, '720p': 720, '1080p': 1080, '4k': 2160 };
+// package tts: a movie of a prepared copy of the deck (narration recordings + their media) instead of store.doc
+let exportSource = null;
+export async function withExportSource(src, fn) { exportSource = src; try { return await fn(); } finally { exportSource = null; } }
 
 /** Slides of a range choice. */
 function pickSlides(st) {
@@ -39,7 +42,7 @@ function rangeRows(st) {
 // ───────── the show, frame by frame (export.html on a virtual clock) ─────────
 /** Document copy for an export: chosen slides, no loop / kiosk, options applied. */
 function exportDoc(slides, { anims = true, useRec = true } = {}) {
-  const d = JSON.parse(JSON.stringify(store.doc));
+  const d = JSON.parse(JSON.stringify(exportSource?.doc || store.doc));   // package tts: exportSource
   const ids = new Set(slides.map((s) => s.id));
   d.slides = d.slides.filter((s) => ids.has(s.id));
   for (const s of d.slides) {
@@ -73,7 +76,7 @@ async function openFrame(d) {
 async function runShow(slides, { width, height, fps, seconds, anims, useRec, audio, signal }, onFrame) {
   const d = exportDoc(slides, { anims, useRec });
   const media = new Map();
-  for (const id of usedMedia(d)) { const m = store.media.get(id); if (m) media.set(id, { mime: m.mime, data: m.data }); }
+  for (const id of usedMedia(d)) { const m = exportSource?.media?.get(id) || store.media.get(id); if (m) media.set(id, { mime: m.mime, data: m.data }); }
   const f = await openFrame(d);
   try {
     return await f.contentWindow.__msmExport.run({ doc: d, media, width, height, fps, seconds, audio, estimate: estimateSeconds(d, seconds), signal, clickGap: 1 }, onFrame);

@@ -33,6 +33,10 @@ pub fn element_stash(el: &Value) -> Value {
         m.remove("children");
         m.remove("_iconSvg");
         m.remove("_iconPng");
+        m.remove("_inkPng"); // package draw: the Fallback picture, made again on export
+        m.remove("_tblBake"); // package tables: baked Keynote looks, the worksheet picture and cached values
+        m.remove("_sheetPng");
+        m.remove("_sheet");
     }
     o
 }

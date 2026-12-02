@@ -77,7 +77,7 @@ export async function run(url, test) {
       await sleep(150);
       ok(await E('__msm.store.selection.length') === 1, 'title selected');
       await E(`__msm.store.change('people', (d) => { d.author = 'Lee Min'; })`);
-      await menu('review', 'Comment');
+      await menu('review', 'Add Memo');
       await sleep(200);
       ok(await E('!document.getElementById("comments-pane").hidden'), 'comments pane open');
       await typeIn('#comments-pane .cm-new textarea', 'Please check this @Le');
@@ -126,12 +126,12 @@ export async function run(url, test) {
       ok(Math.abs(moved.x - (c2.x + 200)) < 8 && Math.abs(moved.y - (c2.y + 100)) < 8, `moved ${c2.x},${c2.y} → ${moved.x},${moved.y}`);
       await E(`(() => { const s = document.querySelectorAll('#comments-pane .cm-toolbar select')[0]; s.value = 'all'; s.dispatchEvent(new Event('change')); })()`);
       ok(await E('document.querySelectorAll("#comments-pane .cm-thread").length') === 2, 'all slides list');
-      await menu('review', 'Next Comment');
+      await menu('review', 'Next Memo');
       const at1 = await E('__msm.store.slideIndex');
-      await menu('review', 'Next Comment');
+      await menu('review', 'Next Memo');
       const at2 = await E('__msm.store.slideIndex');
       ok(at1 !== at2 && [0, 2].includes(at1) && [0, 2].includes(at2), `navigation ${at1} → ${at2}`);
-      await click('#comments-pane .cm-toolbar .ibtn[title="Previous comment"]');
+      await click('#comments-pane .cm-toolbar .ibtn[title="Previous memo"]');
       ok(await E('__msm.store.slideIndex') === at1, 'previous');
       noErrors();
     });
@@ -147,9 +147,121 @@ export async function run(url, test) {
       const pick = await E(`(() => { const it = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.textContent.includes('Delete All on This Slide')); if (!it) return false; it.setAttribute('data-test-pick', '1'); return true; })()`);
       ok(pick, 'delete menu');
       await E(`document.querySelector('[data-test-pick="1"]').click()`);
+      await waitFor(p, '!!document.querySelector(".dialog-overlay.visible .dlg-msg")');
+      await E('[...document.querySelectorAll(".dialog-overlay.visible .dialog-footer button")].at(-1).click()');
       await sleep(200);
       ok(await E('__msm.store.slide.comments.length') === 0, 'deleted on slide');
       ok(await E('__msm.store.doc.slides[0].comments.length') === 1, 'other slide kept');
+      noErrors();
+    });
+
+    // ── memos attached to objects (right-click › Add Memo / View Memos / Delete Memos, the Memo List) ──
+    const ctxPick = async (label) => {
+      await sleep(250);
+      const found = await E(`(() => { const it = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.querySelector('.ctx-label')?.textContent.trim() === ${JSON.stringify(label)}); if (!it) return false; it.setAttribute('data-test-ctx', '1'); return !it.classList.contains('disabled'); })()`);
+      ok(found, `context menu item ${label}`);
+      await click('[data-test-ctx="1"]');
+      await E(`document.querySelector('[data-test-ctx]')?.removeAttribute('data-test-ctx')`);
+      await sleep(250);
+    };
+    const rightClick = async (sx, sy) => {
+      const [x, y] = await screenOf(sx, sy);
+      await mouse(p, 'mouseMoved', x, y, { buttons: 0 });
+      await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', buttons: 2, clickCount: 1 });
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', buttons: 0, clickCount: 1 });
+    };
+    const confirmOk = async () => {
+      await waitFor(p, '!!document.querySelector(".dialog-overlay.visible .dlg-msg")');
+      await E('[...document.querySelectorAll(".dialog-overlay.visible .dialog-footer button")].at(-1).click()');
+      await sleep(250);
+    };
+    const boxMemos = () => E(`__msm.store.slide.comments.filter((c) => { const e = __msm.store.slide.elements.find((x) => x.name === 'Box Memo'); return e && c.target === e.id; }).map((c) => c.text)`);
+    await test('memo', 'right-click a shape › Add Memo attaches a memo to it; the marker follows the shape; inline edit', async () => {
+      await E(`(() => { __msm.store.goto(__msm.store.doc.slides[0].id); const e = __msm.ops.insertShape('rect', { x: 760, y: 420, w: 220, h: 130 }); __msm.store.change('n', () => { __msm.store.slide.elements.find((x) => x.id === e.id).name = 'Box Memo'; }); __msm.store.select([]); })()`);
+      await sleep(200);
+      await rightClick(870, 485);
+      await ctxPick('Add Memo');
+      await waitFor(p, '!!document.querySelector("#comments-pane .cm-new textarea")');
+      ok(await E('document.querySelector("#comments-pane .cm-new textarea").placeholder.includes("Box Memo")'), 'the new memo goes to the shape');
+      await typeIn('#comments-pane .cm-new textarea', 'Check these figures');
+      await click('#comments-pane .cm-post');
+      ok(JSON.stringify(await boxMemos()) === JSON.stringify(['Check these figures']), JSON.stringify(await boxMemos()));
+      const pin0 = await E(`(() => { const p = [...document.querySelectorAll('#overlay-layer .comment-pin.anchored')].at(-1).getBoundingClientRect(); return [p.left, p.top]; })()`);
+      await E(`__msm.store.change('m', () => { __msm.store.slide.elements.find((x) => x.name === 'Box Memo').x -= 200; })`);
+      await sleep(200);
+      const pin1 = await E(`(() => { const p = [...document.querySelectorAll('#overlay-layer .comment-pin.anchored')].at(-1).getBoundingClientRect(); return [p.left, p.top]; })()`);
+      ok(pin1[0] < pin0[0] - 50 && Math.abs(pin1[1] - pin0[1]) < 2, `marker moved with the shape ${pin0} → ${pin1}`);
+      // the row shows the object name and the slide number; edit it inline
+      ok(await E('[...document.querySelectorAll("#comments-pane .cm-thread .cm-meta")].some((m) => m.textContent.includes("Box Memo") && m.textContent.includes("Slide 1"))'), 'row: object name + slide number');
+      await E(`[...document.querySelectorAll('#comments-pane .cm-thread')].find((x) => x.textContent.includes('Check these figures')).querySelector('.cm-acts .ibtn').setAttribute('data-test-edit', '1')`);
+      await click('[data-test-edit="1"]');
+      await E(`(() => { const t = document.querySelector('#comments-pane .cm-thread .cm-reply-row textarea[data-draft^="edit:"]'); t.value = ''; return 1; })()`);
+      await typeIn('#comments-pane .cm-thread textarea[data-draft^="edit:"]', 'Check these figures again');
+      await E(`document.querySelector('#comments-pane .cm-thread textarea[data-draft^="edit:"]').closest('.cm-reply-row').querySelector('.ibtn.primary').setAttribute('data-test-save', '1')`);
+      await click('[data-test-save="1"]');
+      ok(JSON.stringify(await boxMemos()) === JSON.stringify(['Check these figures again']), JSON.stringify(await boxMemos()));
+      noErrors();
+    });
+    await test('memo', 'memos survive saving and reopening (.spch and PowerPoint, anchored to the shape)', async () => {
+      const r = JSON.parse(await E(`(async () => {
+        const P = await import('/js/io/platform.js'); const { docToBundle, bundleToDoc } = await import('/js/io/document.js');
+        const spch = await P.packBundle(docToBundle(__msm.store.doc, __msm.store.media));
+        const a = bundleToDoc(await P.openDocumentBytes(spch, 'memo.spch')).doc;
+        const pptx = await P.packBundle(docToBundle(__msm.store.doc, __msm.store.media), 'pptx');
+        const b = bundleToDoc(await P.openDocumentBytes(pptx, 'memo.pptx')).doc;
+        const find = (d) => { for (const s of d.slides) for (const c of s.comments) if (c.text === 'Check these figures again') { const e = s.elements.find((x) => x.id === c.target); return { target: e ? e.name : null }; } return null; };
+        return JSON.stringify({ spch: find(a), pptx: find(b) });
+      })()`));
+      ok(r.spch && r.spch.target === 'Box Memo', `.spch: ${JSON.stringify(r.spch)}`);
+      ok(r.pptx && r.pptx.target === 'Box Memo', `.pptx: ${JSON.stringify(r.pptx)}`);
+      // and through the real open path: the reopened document still has the memo on the shape
+      const b64 = await E(`(async () => { const P = await import('/js/io/platform.js'); const { docToBundle } = await import('/js/io/document.js'); const bytes = await P.packBundle(docToBundle(__msm.store.doc, __msm.store.media)); let s = ''; for (const x of bytes) s += String.fromCharCode(x); return btoa(s); })()`);
+      const file = path.join(downloads, 'Memo Deck.spch');
+      fs.writeFileSync(file, Buffer.from(b64, 'base64'));
+      await p.send('Page.setInterceptFileChooserDialog', { enabled: true });
+      const chooser = new Promise((res) => p.on('Page.fileChooserOpened', res));
+      E('__msm.run("open")').catch(() => {});
+      const ev = await chooser;
+      await p.send('DOM.setFileInputFiles', { files: [file], backendNodeId: ev.backendNodeId });
+      await waitFor(p, '__msm.store.doc && __msm.store.doc.slides[0].comments.some((c) => c.text === "Check these figures again")', 20000);
+      await p.send('Page.setInterceptFileChooserDialog', { enabled: false });
+      await E(`__msm.store.goto(__msm.store.doc.slides[0].id)`);
+      ok(JSON.stringify(await boxMemos()) === JSON.stringify(['Check these figures again']), 'reopened: on the shape');
+      noErrors();
+    });
+    await test('memo', 'View Memos lists the object\'s memos; delete one, delete all of the object (undo), delete all memos (undo)', async () => {
+      const at = await E(`(() => { const e = __msm.store.slide.elements.find((x) => x.name === 'Box Memo'); return [e.x + e.w / 2, e.y + e.h / 2]; })()`);
+      // a second memo on the shape
+      await rightClick(at[0], at[1]);
+      await sleep(250);
+      await ctxPick('Add Memo');
+      await typeIn('#comments-pane .cm-new textarea', 'Second memo');
+      await click('#comments-pane .cm-post');
+      ok((await boxMemos()).length === 2, 'two memos');
+      await rightClick(at[0], at[1]);
+      await ctxPick('View Memos');
+      ok(await E('document.querySelectorAll("#comments-pane .cm-toolbar select")[0].value') === 'object', 'list narrowed to the object');
+      ok(await E('document.querySelectorAll("#comments-pane .cm-thread").length') === 2, 'its two memos');
+      // delete one row
+      await E(`[...document.querySelectorAll('#comments-pane .cm-thread')].find((x) => x.textContent.includes('Second memo')).querySelector('.cm-entry .cm-acts .ibtn.danger').setAttribute('data-test-del', '1')`);
+      await click('[data-test-del="1"]');
+      ok(JSON.stringify(await boxMemos()) === JSON.stringify(['Check these figures again']), 'one deleted');
+      // context menu › Delete Memos (all of the object), with a question; undo brings them back
+      await rightClick(at[0], at[1]);
+      await ctxPick('Delete Memos');
+      await confirmOk();
+      ok((await boxMemos()).length === 0, 'object memos deleted');
+      await E('__msm.run("undo")');
+      ok((await boxMemos()).length === 1, 'undo');
+      // the pane's Delete › Delete All in Document, with a question; undo
+      await E('__msm.ui.setBottomTab("comments")');
+      await click('#comments-pane .cm-delete');
+      await sleep(200);
+      await E(`[...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.textContent.includes('Delete All in Document')).click()`);
+      await confirmOk();
+      ok(await E('__msm.store.doc.slides.every((s) => !s.comments.length)'), 'all memos deleted');
+      await E('__msm.run("undo")');
+      ok((await boxMemos()).length === 1, 'undo restores them');
       noErrors();
     });
 
@@ -213,6 +325,24 @@ export async function run(url, test) {
       await waitFor(pb, `__msm.store.dbRef && __msm.store.dbRef.id === ${JSON.stringify(deckId)}`);
       // kim's page in front again (a background tab draws no new frames: dialogs wait for one)
       await p.send('Page.bringToFront');
+      // the DB setting is off by default: co-authoring is idle (no heartbeats, no automatic saves)
+      ok(await E('__msm.settings.get("saveAlsoToDb") === false') && await pb.eval('__msm.settings.get("saveAlsoToDb") === false'), 'both off by default');
+      const revBefore = await E(`import('/js/io/platform.js').then((P) => P.idbGet('library', ${JSON.stringify(deckId)})).then((r) => r.revision)`);
+      await pb.eval(`__msm.store.change('edit', (d) => { d.slides[1].notes = 'idle change'; })`);
+      await sleep(6000);
+      ok(await E(`import('/js/io/platform.js').then((P) => P.idbGet('library', ${JSON.stringify(deckId)})).then((r) => r.revision)`) === revBefore, 'no automatic DB write although the deck is shared for editing');
+      const rows = await E(`(async () => { const r = await new Promise((res) => { const q = indexedDB.open('myspeechmaster-collab'); q.onsuccess = () => { const t = q.result.transaction('presence').objectStore('presence').getAll(); t.onsuccess = () => res(t.result); }; }); return r.length; })()`);
+      ok(rows === 0, `no heartbeats written (${rows})`);
+      ok(await E('!document.querySelector("#collab-avatars .co-avatar-btn")'), 'no avatars');
+      // the Review menu's AutoSave toggle is disabled, with the reason as its tooltip
+      await E(`document.getElementById('menubar-review').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
+      await sleep(250);
+      const toggle = await E(`(() => { const it = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.textContent.includes('Co-authoring AutoSave')); return it ? { disabled: it.classList.contains('disabled'), title: it.title } : null; })()`);
+      await E('ContextMenu.hide()');
+      ok(toggle && toggle.disabled && /Also save to the database/.test(toggle.title), JSON.stringify(toggle));
+      // turning the setting on in both windows starts co-authoring
+      await E(`__msm.settings.set('saveAlsoToDb', true)`);
+      await pb.eval(`__msm.settings.set('saveAlsoToDb', true)`);
       await waitFor(p, 'document.querySelectorAll("#collab-avatars .co-avatar-btn").length === 1', 20000);
       await waitFor(pb, 'document.querySelectorAll("#collab-avatars .co-avatar-btn").length === 1', 20000);
       ok((await E('document.querySelector("#collab-avatars .co-avatar").title')) === 'lee', 'kim sees lee');
@@ -283,6 +413,7 @@ export async function run(url, test) {
       await sleep(300);
       pb.close(); pb = null;
       await E(`__msm.settings.patch('collab', { autoSync: true, pollSec: 3 })`);
+      await E(`__msm.settings.set('saveAlsoToDb', false)`);   // back to the default for the tests below
       noErrors();
     });
 
@@ -370,7 +501,7 @@ export async function run(url, test) {
       // open it through the real file chooser
       await p.send('DOM.enable');
       await p.send('Page.setInterceptFileChooserDialog', { enabled: true });
-      const chooser = new Promise((res) => p.on('Page.fileChooserOpened', res));
+      const chooser = (() => { const pr = new Promise((res, rej) => { p.on('Page.fileChooserOpened', res); setTimeout(() => rej(new Error('the file chooser did not open')), 15000); }); pr.catch(() => {}); return pr; })();
       E('__msm.run("open")').catch(() => {});
       const ev = await chooser;
       await p.send('DOM.setFileInputFiles', { files: [file], backendNodeId: ev.backendNodeId });
@@ -405,7 +536,7 @@ export async function run(url, test) {
     });
     await test('compare', 'Review › Compare… opens a real file (here the encrypted one) and lists its differences', async () => {
       await E(`__msm.store.change('t', (d) => { d.slides[0].notes = 'changed after saving'; d.title = 'Secret Deck 2'; })`);
-      const chooser = new Promise((res) => p.on('Page.fileChooserOpened', res));
+      const chooser = (() => { const pr = new Promise((res, rej) => { p.on('Page.fileChooserOpened', res); setTimeout(() => rej(new Error('the file chooser did not open')), 15000); }); pr.catch(() => {}); return pr; })();
       E('__msm.run("compare")').catch(() => {});
       const ev = await chooser;
       await p.send('DOM.setFileInputFiles', { files: [path.join(downloads, 'Secret Deck.spch')], backendNodeId: ev.backendNodeId });
@@ -486,7 +617,7 @@ export async function run(url, test) {
       const old = path.join(downloads, 'Old Deck.myspeech');
       fs.writeFileSync(old, Buffer.from(b64, 'base64'));
       await p.send('Page.setInterceptFileChooserDialog', { enabled: true });
-      const chooser = new Promise((res) => p.on('Page.fileChooserOpened', res));
+      const chooser = (() => { const pr = new Promise((res, rej) => { p.on('Page.fileChooserOpened', res); setTimeout(() => rej(new Error('the file chooser did not open')), 15000); }); pr.catch(() => {}); return pr; })();
       E('__msm.run("open")').catch(() => {});
       const ev = await chooser;
       ok(/spch/.test(await E(`(() => { const i = [...document.querySelectorAll('input[type=file]')].at(-1); return i ? i.accept : '.spch'; })()`)), 'the open dialog offers .spch');

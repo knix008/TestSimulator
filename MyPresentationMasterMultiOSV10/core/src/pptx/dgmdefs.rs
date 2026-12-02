@@ -12,6 +12,7 @@ pub fn layout_id(kind: &str) -> (&'static str, &'static str) {
         "process" => ("process1", "process"),
         "cycle" => ("cycle1", "cycle"),
         "hierarchy" => ("hierarchy1", "hierarchy"),
+        "orgChart" => ("orgChart1", "hierarchy"), // package limits: a hierarchy with assistants
         _ => ("default", "list"),
     }
 }
@@ -32,9 +33,47 @@ fn text_node(name: &str, ty: &str, style: &str) -> String {
     )
 }
 
+/// package limits: the hierarchy definition with an assistant branch (`asst` points beside their
+/// parent, connected from its bottom centre to their side; normal children below them).
+fn org_chart_body() -> String {
+    let s = shape("");
+    let tn = |name: &str| text_node(name, "roundRect", if name == "node1" { "node0" } else { "node1" }).replace("axis=\"desOrSelf\"", "axis=\"self\"");
+    // a connector from the parent's bottom centre: to the child's top (`tCtr`) or the assistant's side
+    let conn = |name: &str, end: &str| format!("<dgm:layoutNode name=\"{name}\"><dgm:alg type=\"conn\"><dgm:param type=\"dim\" val=\"1D\"/><dgm:param type=\"endSty\" val=\"noArr\"/><dgm:param type=\"connRout\" val=\"bend\"/><dgm:param type=\"begPts\" val=\"bCtr\"/><dgm:param type=\"endPts\" val=\"{end}\"/>{}</dgm:alg><dgm:shape type=\"conn\" r:blip=\"\"><dgm:adjLst/></dgm:shape><dgm:presOf axis=\"self\"/><dgm:constrLst><dgm:constr type=\"h\" refType=\"w\" fact=\"0.05\"/><dgm:constr type=\"begPad\"/><dgm:constr type=\"endPad\"/></dgm:constrLst><dgm:ruleLst/></dgm:layoutNode>", if end == "tCtr" { "<dgm:param type=\"bendPt\" val=\"end\"/>" } else { "" });
+    let hc = |name: &str, inner: String| format!("<dgm:layoutNode name=\"{name}\"><dgm:alg type=\"hierChild\"><dgm:param type=\"linDir\" val=\"fromL\"/></dgm:alg>{s}<dgm:presOf/><dgm:constrLst/><dgm:ruleLst/>{inner}</dgm:layoutNode>");
+    let ac = |name: &str, inner: String| format!("<dgm:layoutNode name=\"{name}\"><dgm:alg type=\"hierChild\"><dgm:param type=\"chAlign\" val=\"l\"/><dgm:param type=\"linDir\" val=\"fromL\"/><dgm:param type=\"secChAlign\" val=\"t\"/><dgm:param type=\"secLinDir\" val=\"fromT\"/></dgm:alg>{s}<dgm:presOf/><dgm:constrLst/><dgm:ruleLst/>{inner}</dgm:layoutNode>");
+    // non-assistant children (rep1, recursive) and assistants (rep2, recursive): each a hierRoot with its
+    // own non-assistant and assistant branches, as the hierRoot algorithm expects (root, children, assistants)
+    let rep1 = format!(
+        "<dgm:forEach name=\"rep1\" axis=\"ch\" ptType=\"nonAsst\"><dgm:forEach name=\"rep1c\" axis=\"precedSib\" ptType=\"parTrans\" st=\"-1\" cnt=\"1\">{}</dgm:forEach><dgm:layoutNode name=\"hierRoot2\"><dgm:alg type=\"hierRoot\"/>{s}<dgm:presOf/><dgm:constrLst/><dgm:ruleLst/>{}{}{}</dgm:layoutNode></dgm:forEach>",
+        conn("conn", "tCtr"),
+        tn("node2"),
+        hc("hierChild3", "<dgm:forEach name=\"rep1r\" ref=\"rep1\"/>".into()),
+        ac("asstChild3", "<dgm:forEach name=\"rep2r\" ref=\"rep2\"/>".into())
+    );
+    let rep2 = format!(
+        "<dgm:forEach name=\"rep2\" axis=\"ch\" ptType=\"asst\"><dgm:forEach name=\"rep2c\" axis=\"precedSib\" ptType=\"parTrans\" st=\"-1\" cnt=\"1\">{}</dgm:forEach><dgm:layoutNode name=\"asstRoot1\"><dgm:alg type=\"hierRoot\"/>{s}<dgm:presOf/><dgm:constrLst/><dgm:ruleLst/>{}{}{}</dgm:layoutNode></dgm:forEach>",
+        conn("asstConn", "midL midR"),
+        tn("asst1"),
+        hc("asstChild2", "<dgm:forEach name=\"rep1a\" ref=\"rep1\"/>".into()),
+        ac("asstChild4", "<dgm:forEach name=\"rep2a\" ref=\"rep2\"/>".into())
+    );
+    format!(
+        "<dgm:layoutNode name=\"hierChild1\"><dgm:varLst><dgm:chPref val=\"1\"/><dgm:dir/><dgm:animOne val=\"branch\"/><dgm:animLvl val=\"lvl\"/><dgm:resizeHandles/></dgm:varLst><dgm:alg type=\"hierChild\"><dgm:param type=\"linDir\" val=\"fromL\"/></dgm:alg>{s}<dgm:presOf/><dgm:constrLst><dgm:constr type=\"primFontSz\" for=\"des\" ptType=\"node\" op=\"equ\" val=\"65\"/><dgm:constr type=\"w\" for=\"des\" forName=\"node1\" refType=\"w\"/><dgm:constr type=\"h\" for=\"des\" forName=\"node1\" refType=\"w\" refFor=\"des\" refForName=\"node1\" fact=\"0.6\"/><dgm:constr type=\"w\" for=\"des\" forName=\"node2\" refType=\"w\" refFor=\"des\" refForName=\"node1\"/><dgm:constr type=\"h\" for=\"des\" forName=\"node2\" refType=\"h\" refFor=\"des\" refForName=\"node1\"/><dgm:constr type=\"w\" for=\"des\" forName=\"asst1\" refType=\"w\" refFor=\"des\" refForName=\"node1\"/><dgm:constr type=\"h\" for=\"des\" forName=\"asst1\" refType=\"h\" refFor=\"des\" refForName=\"node1\"/><dgm:constr type=\"sibSp\" refType=\"w\" refFor=\"des\" refForName=\"node1\" fact=\"0.1\"/><dgm:constr type=\"secSibSp\" refType=\"w\" refFor=\"des\" refForName=\"node1\" fact=\"0.1\"/><dgm:constr type=\"sp\" for=\"des\" forName=\"hierRoot1\" refType=\"h\" refFor=\"des\" refForName=\"node1\" fact=\"0.5\"/><dgm:constr type=\"sp\" for=\"des\" forName=\"hierRoot2\" refType=\"sp\" refFor=\"des\" refForName=\"hierRoot1\"/><dgm:constr type=\"sp\" for=\"des\" forName=\"asstRoot1\" refType=\"sp\" refFor=\"des\" refForName=\"hierRoot1\"/></dgm:constrLst><dgm:ruleLst/><dgm:forEach name=\"Name0\" axis=\"ch\"><dgm:forEach name=\"Name1\" axis=\"self\" ptType=\"node\"><dgm:layoutNode name=\"hierRoot1\"><dgm:alg type=\"hierRoot\"/>{s}<dgm:presOf/><dgm:constrLst><dgm:constr type=\"bendDist\" for=\"des\" ptType=\"parTrans\" refType=\"sp\" fact=\"0.5\"/></dgm:constrLst><dgm:ruleLst/>{}{}{}</dgm:layoutNode></dgm:forEach></dgm:forEach></dgm:layoutNode>",
+        tn("node1"),
+        hc("hierChild2", rep1),
+        ac("asstChild1", rep2)
+    )
+}
+
 pub fn layout_def(kind: &str) -> String {
     let (id, cat) = layout_id(kind);
-    let body = match kind {
+    let body = if kind == "orgChart" { org_chart_body() } else { layout_def_body(kind) };
+    format!("{HEAD}<dgm:layoutDef {NS} uniqueId=\"urn:microsoft.com/office/officeart/2005/8/layout/{id}\"><dgm:title val=\"\"/><dgm:desc val=\"\"/><dgm:catLst><dgm:cat type=\"{cat}\" pri=\"1000\"/></dgm:catLst>{body}</dgm:layoutDef>")
+}
+
+fn layout_def_body(kind: &str) -> String {
+    match kind {
         "process" => format!(
             "<dgm:layoutNode name=\"Name0\"><dgm:varLst><dgm:dir/><dgm:resizeHandles val=\"exact\"/></dgm:varLst><dgm:alg type=\"lin\"><dgm:param type=\"linDir\" val=\"fromL\"/><dgm:param type=\"nodeVertAlign\" val=\"mid\"/></dgm:alg>{}<dgm:presOf/><dgm:constrLst><dgm:constr type=\"w\" for=\"ch\" forName=\"node\" refType=\"w\"/><dgm:constr type=\"h\" for=\"ch\" forName=\"node\" refType=\"w\" refFor=\"ch\" refForName=\"node\" fact=\"0.6\"/><dgm:constr type=\"w\" for=\"ch\" forName=\"sibTrans\" refType=\"w\" refFor=\"ch\" refForName=\"node\" fact=\"0.4\"/><dgm:constr type=\"h\" for=\"ch\" forName=\"sibTrans\" refType=\"h\" refFor=\"ch\" refForName=\"node\" fact=\"0.4\"/><dgm:constr type=\"primFontSz\" for=\"ch\" forName=\"node\" op=\"equ\" val=\"65\"/></dgm:constrLst><dgm:ruleLst/><dgm:forEach name=\"Name1\" axis=\"ch\" ptType=\"node\">{}<dgm:forEach name=\"Name2\" axis=\"followSib\" ptType=\"sibTrans\" cnt=\"1\"><dgm:layoutNode name=\"sibTrans\" styleLbl=\"sibTrans2D1\"><dgm:alg type=\"tx\"/>{}<dgm:presOf axis=\"self\"/><dgm:constrLst/><dgm:ruleLst/></dgm:layoutNode></dgm:forEach></dgm:forEach></dgm:layoutNode>",
             shape(""),
@@ -59,8 +98,7 @@ pub fn layout_def(kind: &str) -> String {
             text_node("node", "rect", "node1"),
             shape("")
         ),
-    };
-    format!("{HEAD}<dgm:layoutDef {NS} uniqueId=\"urn:microsoft.com/office/officeart/2005/8/layout/{id}\"><dgm:title val=\"\"/><dgm:desc val=\"\"/><dgm:catLst><dgm:cat type=\"{cat}\" pri=\"1000\"/></dgm:catLst>{body}</dgm:layoutDef>")
+    }
 }
 
 fn style_lbl(name: &str, ln: u32, fill: u32, font: &str) -> String {

@@ -62,27 +62,14 @@
 #right-panel .insp-ctl > :not(input, select, textarea, button, label, .num-field, .seg, .color-btn, .ibtn-row, .insp-grid2, .insp-grid4, .dlg-check, [class*="grid"], [style*="grid"], details) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 16px; }
 #right-panel .ibtn-row > .dlg-hint { text-align: right; }
 
-/* labels on buttons are never cut (tidyPane): segments that don't fit become a balanced grid of
-   equal cells; a button whose words still don't fit wraps them */
 #right-panel .seg.seg-wrap { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); height: auto; gap: 1px; background: var(--border); }
 #right-panel .seg.seg-wrap button { border: none; }
-#right-panel :is(.seg.wrap-text button, .ibtn-row.wrap-text .ibtn > span, .ibtn.wrap-text > span) { white-space: normal; overflow: visible; text-overflow: clip; line-height: 14px; }
-#right-panel .seg.wrap-text button { height: auto; min-height: calc(var(--pane-h) - 2px); padding: 3px 4px; }
-#right-panel :is(.ibtn-row.wrap-text .ibtn, .ibtn.wrap-text) { height: auto; min-height: var(--pane-h); padding-top: 3px; padding-bottom: 3px; }
 #right-panel .ibtn > span { text-overflow: clip; }
 /* tab strip: when the tabs don't all fit, tabs that are not selected show only their icon */
 #right-tabs.compact .panel-tab:not(.active) > span:not(.tab-ico) { display: none; }
 #right-tabs.compact .panel-tab:not(.active) { padding: 0 7px; }
-/* gallery cells (effects, transitions, 3D views, layouts): names wrap instead of ending in … */
-#right-panel :is(.layout-item, .effect-item) > span:not([class*="prev"]):not(.an-k) { white-space: normal; text-overflow: clip; overflow: visible; overflow-wrap: anywhere; word-break: keep-all; line-height: 13px; text-align: center; max-width: 100%; }
 #right-panel .proof-grid { align-items: stretch; }
-#right-panel .proof-grid .ibtn { height: auto; min-height: var(--pane-h); }
 #right-tabs .panel-tab.ts-off { position: absolute; left: -9999px; visibility: hidden; pointer-events: none; }
-/* a row with a button whose words wrapped: all its buttons take the same (taller) height */
-#right-panel :has(> .ibtn.wrap-text) { align-items: stretch; }
-#right-panel :has(> .ibtn.wrap-text) > .ibtn { height: auto; min-height: var(--pane-h); }
-/* inline nowrap / … on gallery labels (3D views) gives way: names wrap */
-#right-panel .effect-item > span[style*="ellipsis"] { white-space: normal !important; text-overflow: clip !important; overflow: visible !important; line-height: 12px; text-align: center; }
 /* number + preset list (font size): the number keeps room for its digits, the list is a narrow drop-down */
 #right-panel .insp-ctl > .num-field + select { flex: 0 0 62px; }
 /* a number field sharing its row keeps room for its digits; the neighbour (colour, list) narrows */
@@ -98,3 +85,11 @@
 /* two number fields side by side (X/Y, W/H, zoom): slimmer − / + so the digits keep their room */
 #right-panel :is(.insp-grid2, .insp-grid4) .num-field button { width: 15px; }
 #right-panel :is(.insp-grid2, .insp-grid4) .num-field .unit { padding-right: 2px; }
+/* user rule: every button with a label shows icon then label LEFT-aligned on ONE line
+   (tidyPane marks them .has-label and narrows button rows until each label fits) */
+#right-panel :is(button, .ibtn).has-label { justify-content: flex-start !important; text-align: left !important; white-space: nowrap !important; }
+#right-panel :is(button, .ibtn).has-label > span { white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#right-panel .seg button.has-label { display: flex; align-items: center; gap: 4px; padding: 0 6px; line-height: 16px; text-overflow: ellipsis; }
+#right-panel .seg button.has-label svg { margin-top: 0; flex: none; }
+#right-panel .seg.seg-wrap { height: auto; }
+#right-panel :is(.effect-item, .layout-item) > span:not([class*="prev"]):not(.an-k) { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; text-align: left !important; align-self: stretch; max-width: 100%; }

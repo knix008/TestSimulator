@@ -121,7 +121,7 @@ export default {
 
   // Action Settings / Action Buttons
   'act.tab.click': ['마우스 클릭', 'Mouse Click'], 'act.tab.hover': ['마우스 오버', 'Mouse Over'], 'act.none': ['없음', 'None'], 'act.hyperlink': ['하이퍼링크', 'Hyperlink to'], 'act.runProgram': ['프로그램 실행', 'Run program'],
-  'act.playSound': ['소리 재생', 'Play sound'], 'act.highlight': ['클릭할 때 강조', 'Highlight click'], 'act.browse': ['찾아보기…', 'Browse…'], 'act.file': ['파일', 'File'], 'act.showReturn': ['보고 돌아오기', 'Show and return'],
+  'act.playSound': ['소리 재생', 'Play sound'], 'act.highlight': ['클릭할 때 강조', 'Highlight click'], 'act.browse': ['찾아보기…', 'Browse…'], 'act.fileLabel': ['파일', 'File'], 'act.showReturn': ['보고 돌아오기', 'Show and return'],
   'act.pathHint': ['열 파일의 경로', 'Path of the file to open'], 'act.programHint': ['실행할 프로그램의 경로', 'Path of the program to run'],
   'act.webNote': ['웹 버전은 파일 열기·프로그램 실행을 할 수 없습니다(데스크톱 앱 필요).', 'The web version cannot open files or run programs (needs the desktop app).'],
   'act.next': ['다음 슬라이드', 'Next Slide'], 'act.prev': ['이전 슬라이드', 'Previous Slide'], 'act.first': ['첫째 슬라이드', 'First Slide'], 'act.last': ['마지막 슬라이드', 'Last Slide'], 'act.lastViewed': ['마지막으로 본 슬라이드', 'Last Slide Viewed'],
@@ -157,6 +157,16 @@ export default {
   'sub.engine.endpoint': ['Whisper 호환 주소', 'Whisper-compatible endpoint'], 'sub.endpointUrl': ['음성 인식 주소', 'Transcription endpoint'], 'sub.endpointKey': ['API 키', 'API key'], 'sub.endpointModel': ['모델', 'Model'],
   'sub.check': ['확인', 'Check'], 'sub.systemOk': ['{lang} 음성 인식을 사용할 수 있습니다.', 'Speech recognition for {lang} is available.'], 'sub.webOk': ['이 브라우저의 음성 인식을 사용합니다.', "This browser's speech recognition is used."],
   'sub.useEndpoint': ['Whisper 호환 주소로 음성 인식을 합니다.', 'The Whisper-compatible endpoint is used.'],
+  'show.more': ['기타', 'More'], 'show.customColor': ['사용자 지정 색', 'Custom colour'], 'show.arrowOptions': ['화살표 옵션', 'Arrow Options'], 'show.pointerShape': ['포인터 모양', 'Pointer shape'],
+  'show.ptr.auto': ['자동', 'Automatic'], 'show.ptr.visible': ['표시', 'Visible'], 'show.ptr.hidden': ['숨기기', 'Hidden'],
+  'show.shape.arrow': ['화살표', 'Arrow'], 'show.shape.dot': ['점', 'Dot'], 'show.shape.crosshair': ['십자', 'Crosshair'], 'show.shape.hand': ['손', 'Hand'],
+  'ink.set.title': ['포인터와 잉크', 'Pointer and ink'], 'ink.set.defaultTool': ['쇼 시작 도구', 'Tool at the start of a show'], 'ink.set.penColor': ['펜 색', 'Pen colour'], 'ink.set.penWidth': ['펜 굵기', 'Pen width'],
+  'ink.set.hlColor': ['형광펜 색', 'Highlighter colour'], 'ink.set.hlWidth': ['형광펜 굵기', 'Highlighter width'], 'ink.set.hlOpacity': ['형광펜 불투명도', 'Highlighter opacity'], 'ink.set.laserColor': ['레이저 포인터 색', 'Laser pointer colour'],
+  'ink.set.laserSize': ['레이저 포인터 크기', 'Laser pointer size'], 'ink.set.laserTrail': ['레이저 꼬리 표시', 'Laser trail'], 'ink.set.pointer': ['마우스 포인터', 'Mouse pointer'], 'ink.set.pointerShape': ['포인터 모양', 'Pointer shape'],
+  'ink.set.keepInk': ['쇼를 마칠 때 잉크', 'Ink when the show ends'], 'ink.keep.ask': ['물어보기', 'Ask'], 'ink.keep.keep': ['항상 유지', 'Always keep'], 'ink.keep.discard': ['항상 삭제', 'Always discard'],
+  'ink.tool.arrow': ['화살표', 'Arrow'], 'ink.tool.pen': ['펜', 'Pen'], 'ink.tool.highlighter': ['형광펜', 'Highlighter'], 'ink.tool.laser': ['레이저 포인터', 'Laser pointer'],
+  'ink.deleteAll': ['모든 잉크 삭제(모든 슬라이드)', 'Delete All Ink (All Slides)'], 'ink.deleteSlide': ['이 슬라이드의 모든 잉크 삭제', 'Delete All Ink on This Slide'],
+  'ink.hide': ['잉크 숨기기', 'Hide Ink'], 'ink.filter': ['잉크만', 'Ink only'],
   // Zoom
   'zoom.noSections': ['구역이 없습니다. 먼저 구역을 추가하십시오.', 'There are no sections. Add sections first.'], 'zoom.summaryTitle': ['요약', 'Summary'], 'zoom.summarySection': ['요약 구역', 'Summary Section'],
   'zoom.options': ['확대/축소 옵션', 'Zoom Options'], 'zoom.target': ['대상', 'Target'], 'zoom.return': ['확대/축소로 돌아가기', 'Return to Zoom'], 'zoom.transition': ['확대/축소 전환', 'Zoom Transition'],
