@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MyLauncher",
+  "version": "1.0.0",
+  "identifier": "com.shkwon.mylauncher",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://127.0.0.1:5280",
+    "beforeDevCommand": "",
+    "beforeBuildCommand": "node scripts/sync-tauri-icons.mjs && node scripts/stage-tauri-sidecar.mjs --with-deps && npm run build"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "deb", "appimage", "app", "dmg"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "sidecar/": "app/"
+    },
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "displayLanguageSelector": true,
+        "customLanguageFiles": {
+          "Hebrew": "nsis/Hebrew.nsh"
+        },
+        "languages": ["Korean", "English", "Japanese", "SimpChinese", "TradChinese", "Spanish", "French", "German", "Italian", "Portuguese", "Russian", "Hebrew"]
+      }
+    },
+    "category": "DeveloperTool",
+    "shortDescription": "Build, install and update programs from GitHub",
+    "longDescription": "MyLauncher fetches programs from GitHub repositories, sets up their build tools, builds them, runs their installers, checks for updates and removes them with or without their user data.",
+    "copyright": "Copyright © 2026 SHKWON",
+    "publisher": "SHKWON"
+  }
+}

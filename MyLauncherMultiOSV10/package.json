@@ -1,0 +1,66 @@
+{
+  "name": "mylauncher",
+  "productName": "MyLauncher",
+  "version": "1.0.0",
+  "description": "MyLauncher — fetches programs from GitHub repositories, sets up their build tools, builds them, installs them (the user goes through the installer), checks for updates and installs them automatically, removes them with or without their user data. Windows, macOS, Linux (Tauri) and the web.",
+  "author": {
+    "name": "SHKWON",
+    "email": "knix008@naver.com"
+  },
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "postinstall": "node scripts/generate-icons.mjs --if-needed && node scripts/generate-build-info.mjs",
+    "prepare:assets": "node scripts/generate-icons.mjs --if-needed && node scripts/sync-public-svgs.mjs && node scripts/generate-build-info.mjs",
+    "start": "npm run prepare:assets && node scripts/dev.mjs desktop",
+    "dev": "npm run prepare:assets && node scripts/dev.mjs web",
+    "prebuild": "npm run prepare:assets",
+    "build": "vite build",
+    "build:web": "npm run prepare:assets && vite build",
+    "build:win": "node scripts/platform-build.mjs win",
+    "build:linux": "node scripts/platform-build.mjs linux",
+    "build:mac": "node scripts/platform-build.mjs mac",
+    "tauri:build": "tauri build",
+    "web": "npm run build && node server/server.js",
+    "web:serve": "node server/server.js",
+    "generate:icons": "node scripts/generate-icons.mjs",
+    "test": "node --test --test-concurrency=1 --test-reporter ./test/reporter.mjs test/*.test.mjs",
+    "test:tap": "node --test test/*.test.mjs",
+    "clean": "node scripts/clean.mjs",
+    "clean:all": "node scripts/clean.mjs --all",
+    "help:media": "node scripts/make-help-media.mjs",
+    "pretest": "npm run build --silent",
+    "test:unit": "node --test --test-concurrency=1 --test-reporter ./test/reporter.mjs test/core.test.mjs test/manager.test.mjs test/pipeline.test.mjs test/server.test.mjs test/ui.test.mjs test/jsx-imports.test.mjs",
+    "test:gui": "npm run build --silent && node --test --test-reporter ./test/reporter.mjs test/gui.test.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/plugin-dialog": "^2.8.3",
+    "@tauri-apps/plugin-opener": "^2.7.2",
+    "marked": "^18.4.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.3",
+    "@vitejs/plugin-react": "^4.3.1",
+    "sharp": "^0.33.4",
+    "vite": "^5.4.1"
+  },
+  "homepage": "https://github.com/knix008/TestSimulator",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/knix008/TestSimulator.git"
+  },
+  "keywords": [
+    "launcher",
+    "package-manager",
+    "installer",
+    "github",
+    "tauri"
+  ],
+  "allowScripts": {
+    "sharp@0.33.5": true,
+    "esbuild@0.21.5": true
+  }
+}
