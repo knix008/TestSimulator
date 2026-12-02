@@ -396,7 +396,7 @@ function makeSteps({ E, shot, L, p, browser }) {
     ['app-theme', async (n) => {
       await E('M.ui.setUiTheme(window.Themes.ofKind("light")[0].id); document.getElementById("tb-theme-list").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));');
       await shot(n, { wait: 700 });
-      await E('window.ContextMenu?.hide(); M.ui.setUiTheme("dark");');
+      await E('(await import("/js/editor/themePicker.js")).closeThemePicker(); M.ui.setUiTheme("dark");');
     }],
     ['help-window', async (n) => { await E('M.run("guide")'); await shot(n, { wait: 1300 }); }],
 

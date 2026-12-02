@@ -186,7 +186,7 @@ export const samplesDialog = (cat) => galleryDialog('samples', cat);
 /**
  * The welcome window at startup — the same window as MyUMLMaker's (src/popup.js renderWelcome):
  * program icon, name and version, the welcome text; three pointers (tutorial, samples, user's
- * guide); "Show this at startup" (also in Settings › General); Later | Open a Sample | Start the
+ * guide); "Show this again on the start screen" (also Settings › Start Screen); shown automatically only while the start screen is open; Later | Open a Sample | Start the
  * Tutorial. No screen picture. `force` opens it even when switched off (Help › Welcome Window).
  */
 let welcomeShownOnce = false;

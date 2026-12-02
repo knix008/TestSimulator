@@ -130,10 +130,10 @@ Click **Home** in the menu bar (or the Home tab at the left of the tab strip) to
 
 ### Welcome window
 
-The first start opens the **Welcome window** over the start screen (the same window as MyUMLMaker's): the program icon, name and version, the welcome text, three pointers (**Tutorial**: Help › Tutorial, or "Tutorial" on the start screen / **Samples**: Start screen › Samples, or File › Samples / **User's guide**: Help › User's Guide), a **Show this at startup** box and the buttons **Later · Open a Sample · Start the Tutorial**.
+When the program starts and **the start screen is showing**, the **Welcome window** opens over it (never over an open document, and once per launch): the program icon, name and version, the welcome text, three pointers (**Tutorial**: Help › Tutorial, or "Tutorial" on the start screen / **Samples**: Start screen › Samples, or File › Samples / **User's guide**: Help › User's Guide), a **Show this again on the start screen** box and the buttons **Later · Open a Sample · Start the Tutorial**.
 
 - **Start the Tutorial** opens the tutorial window, **Open a Sample** the samples gallery; **Later** just closes the window.
-- Untick **Show this at startup** and it no longer opens at startup; turn it on again in **Settings › General**.
+- Untick **Show this again on the start screen** and it no longer opens; switch it on or off again with **Show the tutorial welcome window on the start screen** in **Settings › Start Screen**.
 - **Help › Welcome Window** opens it any time.
 
 ![Welcome window](images/en/welcome.jpg)
@@ -1295,8 +1295,8 @@ Quick buttons (Rewrite, Shorten, Expand, Spelling, Write Notes, Translate, Summa
 
 | Tab | Items |
 |---|---|
-| **General** | Language (한국어/English), show the start screen at startup, Show this at startup (the [Welcome window](#welcome-window)), **Reopen last documents**, autosave (recovery) interval, author name, recent files (clear history), drop file size warning (MB) |
-| **Start Screen** | Moving background (30 scenes), animated / still / off, another background, change automatically, speed, background transparency, card transparency, defaults, reset card layout |
+| **General** | Language (한국어/English), show the start screen at startup, **Reopen last documents**, autosave (recovery) interval, author name, recent files (clear history), drop file size warning (MB) |
+| **Start Screen** | Show the start screen at startup, **Show the tutorial welcome window on the start screen** (the [Welcome window](#welcome-window)), moving background (30 scenes), animated / still / off, another background, change automatically, speed, background transparency, card transparency, defaults, reset card layout |
 | **Theme** | **Custom Theme** (background, text and accent colours), 40 app themes (20 dark / 20 light) |
 | **Editing** | New document size, new document theme, grid spacing, snap to grid, smart guides, arrow-key nudge distance, spelling underline |
 | **Slide Show** | Use Presenter View, end with black slide, laser pointer colour, pen colour, Set Up Show… |
@@ -1320,7 +1320,14 @@ Quick buttons (Rewrite, Shorten, Expand, Spelling, Write Notes, Translate, Summa
 
 ### App themes and the custom theme
 
-The palette button at the right of the toolbar is **Next Theme**; the ▾ next to it is the theme list (**Custom Theme** and **Custom Theme Settings…** on top, then the dark / light themes in two columns — the colour stripes before each name preview the theme's background, text and accent). The same list is in **View › App Theme**.
+The palette button at the right of the toolbar is **Next Theme**; the ▾ next to it opens the **Choose a Theme** panel:
+
+- A title bar (**Choose a Theme**, × to close), then **Follow System** (switches with the operating system's light / dark setting) and **Custom Theme** on top.
+- Below them two columns, **Dark themes (20)** | **Light themes (20)** — the colour stripes before each name preview the theme's background, bar and accent, and the theme in use has a check mark.
+- Clicking a theme applies it at once and the panel stays open, so themes can be compared; the arrow keys move through them too.
+- At the bottom **Custom Theme Settings** (Settings › Theme), **Random Theme** and **Close**. `Esc`, clicking ▾ again or clicking outside also close it.
+
+The same list is in the **View › App Theme** menu.
 The **Custom Theme** (Settings › Theme) builds the whole program's colours — menus and dialog windows included — from just **Background · Text · Accent** and applies them at once: **Use Custom Theme**, **Start from Current Theme** (begin with the colours of the theme in use), **Default Colours**.
 The flag button switches between 한국어 and English.
 

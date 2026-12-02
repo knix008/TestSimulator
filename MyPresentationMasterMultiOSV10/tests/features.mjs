@@ -1084,7 +1084,7 @@ export const COVERAGE = {
   'VIEW-019': ['web:start:panels left and right panels have umbrella titles and icons (also the collapsed rails and toggles)'],
   'VIEW-021': ['web:settings app theme cycles through the theme list'],
   'VIEW-022': ['web:tabs:menu the tab context menu duplicates a tab; Home tab shows the start page'],
-  'VIEW-023': ['web:settings app theme cycles through the theme list', 'web:ui:theme the theme drop-down stays open'],
+  'VIEW-023': ['web:settings app theme cycles through the theme list', 'web:ui:theme the theme picker'],
   'VIEW-024': ['web:ui:theme choosing Custom Theme applies its colours', 'web:ui:theme Custom Theme Settings… opens Settings › Theme'],
   'VIEW-025': ['web:settings language switch to Korean and back updates menus', 'web:cliplib:cliplib Korean UI'],
   'VIEW-026': ['web:start:rulers the mouse position shows on both rulers, in slide units, also while dragging'],
@@ -1179,7 +1179,7 @@ export const COVERAGE = {
   // ── Help ──
   'HELP-001': ['web:help the user guide window shows the guide with a table of contents'],
   'HELP-002': ['web:ui:tutorial the tutorial popup at startup'],
-  'HELP-020': ['web:ui:tutorial the tutorial popup at startup'],
+  'HELP-020': ['web:ui:tutorial the tutorial popup at startup', 'web:ui:tutorial the welcome popup shows only on the start screen'],
   'FILE-090': ['web:ui:autosave AutoSave is on by default'],
   'HELP-004': ['web:help templates and samples galleries open', 'web:samplesdir:samplesdir Help › Sample Presentations opens the Samples dialog'],
   'HELP-005': ['web:help templates and samples galleries open'],
