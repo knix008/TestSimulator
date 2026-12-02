@@ -2,7 +2,7 @@
 
 ## Checking
 
-MyLauncher checks every repository at the interval in **Settings › Updates** (60 minutes by default) and at start (can be turned off). **Check** on the toolbar or <kbd>F5</kbd> checks at any time.
+MyLauncher checks every repository at the interval in **Settings › Updates** (60 minutes by default) and at start (can be turned off). **Refresh** on the toolbar or a view's head, or <kbd>F5</kbd>, checks at any time. The installed programs are also compared with the repositories in the background every minute.
 
 ![Update settings](images/settings-updates.png)
 *Figure: Settings › Updates*

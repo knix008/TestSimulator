@@ -59,8 +59,11 @@ export default async function* reporter(source) {
     const d = ev.data || {};
     if (d.details && d.details.type === 'suite') continue;
     const file = d.file ? path.basename(d.file) : 'tests';
-    if (d.nesting === 0 && String(d.name || '') === d.file) continue;
-    if (/\.(mjs|js|cjs)$/.test(String(d.name || '')) && d.nesting === 0) continue;
+    const fileLevel = d.nesting === 0 && (String(d.name || '') === d.file || /\.(mjs|js|cjs)$/.test(String(d.name || '')));
+    // The file itself: only reported when it failed (a syntax error, a crash before its tests ran) — a
+    // suite that could not run must never disappear from the summary.
+    if (fileLevel && (ev.type === 'test:pass' || (suites.has(file) && suites.get(file).some((x) => x.status === 'fail')))) continue;
+    if (fileLevel) d.name = 'the suite could not run';
     const skip = d.skip || (d.details && d.details.skip);
     const status = ev.type === 'test:fail' ? 'fail' : skip ? 'skip' : 'pass';
     const reason = status === 'fail' ? failReason(d.details && d.details.error) : status === 'skip' ? (typeof skip === 'string' ? skip : 'skipped') : '';

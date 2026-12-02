@@ -11,6 +11,14 @@ import './styles.css';
 
 startDesktop();
 
+// No browser / WebView menu on a right-click: the app shows its own menus (programs, repositories). Text
+// fields and selectable text (logs, the guide) keep it for copy / paste.
+document.addEventListener('contextmenu', (e) => {
+  const el = e.target;
+  if (el && el.closest && el.closest('input, textarea, [contenteditable="true"], .selectable')) return;
+  e.preventDefault();
+});
+
 // The shell hands the saved session to the page (window.__MLA_SESSION__), so the first frame already has the
 // saved theme and language.
 const boot = typeof window !== 'undefined' ? window.__MLA_SESSION__ : null;

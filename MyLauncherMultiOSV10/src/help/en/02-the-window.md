@@ -11,7 +11,7 @@ The window has no OS title bar: the top row is the title bar. Drag the name or a
 
 | Menu | Contains |
 |---|---|
-| File | Add repository, check for updates, mark new programs as seen, settings, build tools, exit |
+| File | Add repository, refresh, mark new programs as seen, settings, build tools, exit |
 | Edit | Undo, redo (program settings) |
 | Program | Install · update · build · run · uninstall · cancel of the chosen program, folders, favourite · hide |
 | View | The views, grid / list, toolbar · status bar · panels, programs for other OSes · hidden ones |
@@ -27,7 +27,7 @@ The three panel buttons at the right fold the left, right and bottom panels; the
 | Button | Does |
 |---|---|
 | Repository | Add a repository |
-| Check | Look for new programs and updates in every repository (<kbd>F5</kbd>) |
+| Refresh | Read every repository again for new programs and updates, and compare the installed programs (in the background, <kbd>F5</kbd>) |
 | Install / Update / Reinstall | Fetch, build and install the chosen program |
 | Build | Build without installing |
 | Run · Uninstall · Cancel | Run or uninstall the installed program, cancel the running job |

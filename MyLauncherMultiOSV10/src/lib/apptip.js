@@ -9,6 +9,7 @@ export function appTooltip(a) {
   lines.push(`${t('p_kind')}: ${a.kindLabel || a.kind || '—'}${a.windowsOnly ? ` (${t('os_win')})` : ''}`);
   lines.push(`${t('p_repo_version')}: ${a.version ? `v${a.version}` : '—'}`);
   lines.push(`${t('p_installed')}: ${a.installed ? (a.installed.version ? `v${a.installed.version}` : '✓') : t('p_not_installed')}`);
+  if (a.installed && a.compare) lines.push(`${t('cmp_title')}: ${t(`cmp_${a.compare.state}`)}`);
   const state = [];
   if (a.job) state.push(t(a.job.status === 'queued' ? 'badge_queued' : 'badge_running'));
   if (a.update) state.push(t('badge_update'));

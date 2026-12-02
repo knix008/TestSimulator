@@ -65,6 +65,14 @@ function exeOfEntry(e, hints = []) {
   return '';
 }
 
+/** When a file was last written (ms), or 0. The program file's time is when it was installed. */
+function mtimeOf(p) { try { return p ? fs.statSync(p).mtimeMs : 0; } catch { return 0; } }
+/** Windows InstallDate (YYYYMMDD) → ms at the end of that day, or 0. */
+function installDate(d) {
+  const m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(d || ''));
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59).getTime() : 0;
+}
+
 // ── Finding an app's installation ───────────────────────
 
 function namesOf(app) {
@@ -89,7 +97,8 @@ function findInstalled(app, recorded, { fresh = false } = {}) {
     let e = recorded && recorded.key ? list.find((x) => x.key === recorded.key) : null;
     if (!e) e = list.find((x) => wanted.has(normName(x.name)));
     if (!e) return null;
-    return { method: 'installer', name: e.name, version: e.version || '', location: String(e.location || '').replace(/"/g, '').replace(/[\\/]+$/, ''), exe: exeOfEntry(e, namesOf(app)), uninstall: e.uninstall || '', quietUninstall: e.quiet || '', key: e.key, publisher: e.publisher || '' };
+    const exe = exeOfEntry(e, namesOf(app));
+    return { method: 'installer', name: e.name, version: e.version || '', installedAt: mtimeOf(exe) || installDate(e.date), location: String(e.location || '').replace(/"/g, '').replace(/[\\/]+$/, ''), exe, uninstall: e.uninstall || '', quietUninstall: e.quiet || '', key: e.key, publisher: e.publisher || '' };
   }
   if (IS_MAC) {
     const cands = [];
@@ -101,7 +110,7 @@ function findInstalled(app, recorded, { fresh = false } = {}) {
     const plist = path.join(hit, 'Contents', 'Info.plist');
     const r = runSync('defaults', ['read', plist, 'CFBundleShortVersionString'], { timeout: 5000 });
     if (r.code === 0) version = r.stdout.trim();
-    return { method: 'app', location: hit, exe: hit, version, name: path.basename(hit, '.app') };
+    return { method: 'app', location: hit, exe: hit, version, name: path.basename(hit, '.app'), installedAt: mtimeOf(path.join(hit, 'Contents', 'Info.plist')) };
   }
   // Linux: the package recorded at install time, else a package named like the app.
   const pkgs = [];
@@ -113,7 +122,7 @@ function findInstalled(app, recorded, { fresh = false } = {}) {
       if (r.code === 0 && /install ok installed/.test(r.stdout)) {
         const files = runSync('dpkg', ['-L', pkg], { timeout: 5000 }).stdout.split('\n');
         const exe = files.find((f) => /^\/usr\/bin\//.test(f) && isFile(f)) || '';
-        return { method: 'deb', pkg, version: r.stdout.split('\t')[1] || '', exe, location: exe ? path.dirname(exe) : '' };
+        return { method: 'deb', pkg, version: r.stdout.split('\t')[1] || '', exe, location: exe ? path.dirname(exe) : '', installedAt: mtimeOf(`/var/lib/dpkg/info/${pkg}.list`) || mtimeOf(exe) };
       }
     }
     if (which('rpm')) {
@@ -121,7 +130,7 @@ function findInstalled(app, recorded, { fresh = false } = {}) {
       if (r.code === 0) {
         const files = runSync('rpm', ['-ql', pkg], { timeout: 5000 }).stdout.split('\n');
         const exe = files.find((f) => /^\/usr\/bin\//.test(f) && isFile(f)) || '';
-        return { method: 'rpm', pkg, version: r.stdout.trim(), exe, location: exe ? path.dirname(exe) : '' };
+        return { method: 'rpm', pkg, version: r.stdout.trim(), exe, location: exe ? path.dirname(exe) : '', installedAt: mtimeOf(exe) };
       }
     }
   }

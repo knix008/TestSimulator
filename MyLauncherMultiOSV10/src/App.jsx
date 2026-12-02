@@ -54,6 +54,7 @@ export default function App() {
   const [jobPick, setJobPick] = useState('');
   const [message, setMessage] = useState('');
   const [checking, setChecking] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // The start screen: shown at launch unless turned off (its own check box), toggled by 시작 on the menu bar.
   const [startOpen, setStartOpen] = useState(() => { const b = window.__MLA_SESSION__; return !b || b.showStartOnLaunch !== false; });
@@ -155,6 +156,7 @@ export default function App() {
           for (const e of r.events) {
             if (e.type === 'new-apps') toast({ level: 'info', icon: 'sparkle', text: t('t_new_apps', { n: e.names.length, names: e.names.slice(0, 4).join(', ') + (e.names.length > 4 ? ' …' : '') }), actions: [{ label: t('t_view'), icon: 'eye', action: 'view:new' }], sticky: true });
             if (e.type === 'updates') toast({ level: 'info', icon: 'update', text: t('t_updates', { n: e.names.length, names: e.names.slice(0, 4).join(', ') + (e.names.length > 4 ? ' …' : '') }), actions: [{ label: t('t_view'), icon: 'eye', action: 'view:updates' }], sticky: true });
+            if (e.type === 'refresh') setRefreshing(!!e.running);
             if (e.type === 'checked') {
               setChecking(false);
               if (e.error) setMessage(t('t_check_err', { msg: e.error }));
@@ -295,7 +297,9 @@ export default function App() {
     if (!a) return [];
     const busy = !!a.job;
     return [
-      a.update ? { id: 'update', label: t('update'), icon: 'update', disabled: busy || !a.supported } : a.installed ? { id: 'reinstall', label: t('reinstall'), icon: 'packageDown', disabled: busy || !a.supported } : { id: 'install', label: t('install'), icon: 'packageDown', disabled: busy || !a.supported || !a.buildable },
+      // An installed program can always be installed again (also when an update is waiting).
+      ...(a.update ? [{ id: 'update', label: t('update'), icon: 'update', disabled: busy || !a.supported }] : []),
+      a.installed ? { id: 'reinstall', label: t('reinstall'), icon: 'packageDown', disabled: busy || !a.supported || !a.buildable } : { id: 'install', label: t('install'), icon: 'packageDown', disabled: busy || !a.supported || !a.buildable },
       { id: 'build', label: t('build_only'), icon: 'hammer', disabled: busy || !a.supported || !a.buildable },
       { id: 'launch', label: t('launch'), icon: 'play', disabled: !a.installed, shortcut: 'Enter' },
       { id: 'uninstall', label: t('uninstall'), icon: 'uninstall', disabled: !a.installed || busy, shortcut: 'Delete' },
@@ -321,7 +325,7 @@ export default function App() {
   const menus = [
     { id: 'file', labelKey: 'm_file', icon: 'fileText', items: () => [
       { id: 'addSource', label: t('add_source'), icon: 'github', shortcut: 'Ctrl+N' },
-      { id: 'checkAll', label: t('check_all'), icon: 'refresh', shortcut: 'F5' },
+      { id: 'refresh', label: t('refresh'), icon: 'refresh', shortcut: 'F5' },
       { id: 'markAllSeen', label: t('mark_all_seen'), icon: 'sparkle', disabled: !counts.isNew },
       { sep: true },
       { id: 'settings', label: t('settings_menu'), icon: 'settings', shortcut: 'Ctrl+,' },
@@ -382,6 +386,7 @@ export default function App() {
       case 'sourceFilter': setStartOpen(false); saveSettings({ sourceFilter: a.value, view: s.view === 'installed' || s.view === 'updates' ? 'catalog' : s.view }, { broadcast: false }); return;
       case 'addSource': setDialog({ kind: 'add' }); return;
       case 'checkAll': checkAll(); return;
+      case 'refresh': setRefreshing(true); call('apps.refresh').catch((err) => { setRefreshing(false); setMessage(err.message); }); return;
       case 'markAllSeen': call('apps.seen', { ids: 'all' }).then(loadApps); return;
       case 'settings': if (!openPopup('settings', '')) setDialog({ kind: 'settings' }); return;
       case 'about': if (!openPopup('about', '')) setDialog({ kind: 'about' }); return;
@@ -429,7 +434,7 @@ export default function App() {
       const inField = e.target.closest && e.target.closest('input, textarea, select');
       const ctrl = e.ctrlKey || e.metaKey;
       const act = (x) => { e.preventDefault(); onActionRef.current(x); };
-      if (e.key === 'F5') return act('checkAll');
+      if (e.key === 'F5') return act('refresh');
       if (e.key === 'F1') return act('usage');
       if (ctrl && e.key === ',') return act('settings');
       if (ctrl && (e.key === 'n' || e.key === 'N')) return act('addSource');
@@ -471,7 +476,7 @@ export default function App() {
       <MenuBar menus={menus} onAction={onAction} theme={s.theme} controls={s.toolbarVisible === false} panels={panels} startOpen={startOpen} />
       {s.toolbarVisible !== false && (
         <Toolbar onAction={onAction} settings={s} counts={counts} onSetting={(p) => saveSettings(p, { broadcast: false })}
-          state={{ app: selected, query, checking, canUndo: undoRef.current.length > 0, canRedo: redoRef.current.length > 0 }} />
+          state={{ app: selected, query, checking, refreshing, canUndo: undoRef.current.length > 0, canRedo: redoRef.current.length > 0 }} />
       )}
       <div className="body">
         <div className="body-row">
@@ -485,10 +490,10 @@ export default function App() {
             )}
           <div className="center">
             {view === 'installed'
-              ? <Installed apps={shown} selected={selectedId} onAction={onAction} menuFor={appMenu} tileSize={s.tileSize || 100} />
+              ? <Installed apps={shown} selected={selectedId} onAction={onAction} menuFor={appMenu} tileSize={s.tileSize || 100} refreshing={refreshing} />
               : view === 'updates'
-                ? <Updates apps={shown} selected={selectedId} onAction={onAction} menuFor={appMenu} />
-                : <Catalog apps={shown} layout={s.layout} selected={selectedId} onAction={onAction} menuFor={appMenu} emptyText={empty}
+                ? <Updates apps={shown} selected={selectedId} onAction={onAction} menuFor={appMenu} refreshing={refreshing} />
+                : <Catalog apps={shown} layout={s.layout} selected={selectedId} onAction={onAction} menuFor={appMenu} emptyText={empty} refreshing={refreshing}
                     title={`${titles[view] || t('v_catalog')}${sourceName ? ` — ${sourceName}` : ''}`}
                     extra={view === 'new' && shown.length ? <button className="btn small-btn" onClick={() => onAction('markAllSeen')}><Icon name="check" size={13} /><span>{t('mark_all_seen')}</span></button> : null} />}
           </div>
@@ -504,7 +509,7 @@ export default function App() {
         <JobsPanel jobs={jobs} jobId={jobPick || (jobs[0] && jobs[0].id) || ''} onPick={setJobPick} collapsed={!!s.bottomCollapsed} height={s.bottomHeight || 210}
           onAction={onAction} onResize={(h) => setSettings((prev) => ({ ...prev, bottomHeight: h }))} />
         {startOpen && (
-          <StartPage settings={s} apps={apps} sources={sources} onAction={onAction} onSettings={(p) => saveSettings(p, { broadcast: false })}
+          <StartPage settings={s} apps={apps} sources={sources} onAction={onAction} menuFor={appMenu} onSettings={(p) => saveSettings(p, { broadcast: false })}
             onScreen={(p) => saveSettings({ startScreen: { ...(s.startScreen || {}), ...p } }, { broadcast: false })} />
         )}
         <Toasts toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((x) => x.id !== id))} onAction={onAction} />

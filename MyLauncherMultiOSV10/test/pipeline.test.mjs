@@ -145,13 +145,20 @@ test('a failing build stops with its exit code and keeps the installed version',
   assert.ok((await app()).installed);
 });
 
-test('a running build can be cancelled', async () => {
+test('cancelling removes everything the job downloaded and built, with a clean-up stage', async () => {
   await api.call('apps.settings', { id: appId, patch: { buildCommand: 'node slow.js' } });
-  const job = await api.call('jobs.start', { id: appId, action: 'build' });
+  const job = await api.call('jobs.start', { id: appId, action: 'install' });
+  const work = (await api.call('apps.get', { id: appId })).sourceDir;
   await sleep(1500);
+  assert.ok(fs.existsSync(work), 'the source was fetched');
   assert.equal(await api.call('jobs.cancel', { id: job.id }), true);
   const done = await waitJob(job.id, 15000);
   assert.equal(done.status, 'cancelled');
+  assert.equal(fs.existsSync(work), false, 'the work folder is gone');
+  assert.deepEqual(done.stages.map((s) => `${s.id}:${s.status}`), ['tools:done', 'source:done', 'build:cancelled', 'install:pending', 'verify:pending', 'cleanup:done']);
+  const log = await api.call('jobs.log', { id: job.id, since: 0 });
+  assert.ok(log.lines.some((l) => /^Removed \d+ items/.test(l.text)));
+  assert.ok((await app()).installed, 'the installed version is kept');
   await api.call('apps.settings', { id: appId, patch: { buildCommand: 'node build.js' } });
 });
 

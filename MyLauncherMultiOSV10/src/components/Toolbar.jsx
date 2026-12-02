@@ -37,7 +37,7 @@ export function Toolbar({ onAction, settings, state, onSetting, counts }) {
   const btn = (id, icon, label, tip, { disabled = false, on = false, cls = '', minor = false } = {}) => (
     <button key={id} data-cmd={id} className={`tool-btn tb-labeled ${minor ? 'minor' : ''} ${on ? 'on' : ''} ${cls}`} title={t(tip)} aria-label={t(label)} disabled={disabled}
       onMouseDown={(e) => e.preventDefault()} onClick={() => onAction(id)}>
-      <Icon name={icon} size={17} /><Widest k={label} className="tb-label-text" />
+      <Icon name={icon} size={17} className={id === 'refresh' && on ? 'spin' : ''} /><Widest k={label} className="tb-label-text" />
     </button>
   );
   const a = state.app;
@@ -47,7 +47,7 @@ export function Toolbar({ onAction, settings, state, onSetting, counts }) {
   return (
     <div className="icon-toolbar">
       {btn('addSource', 'github', 'tb_add', 'tip_add')}
-      {btn('checkAll', 'refresh', 'tb_check', 'tip_check', { on: state.checking, minor: true })}
+      {btn('refresh', 'refresh', 'refresh', 'tip_refresh', { on: state.refreshing, disabled: state.refreshing })}
       <span className="tb-sep" />
       {a && a.installed && !a.update
         ? btn('reinstall', 'packageDown', 'reinstall', 'tip_install', { disabled: !a.supported || busy })

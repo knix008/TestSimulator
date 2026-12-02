@@ -11,7 +11,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { IS_WIN, IS_MAC, OS_KEY, ARCH, which, runSync, runStream, download, httpJson, isFile, isDir, exists, childEnv, checkCancel, humanSize, dirSize } = require('./util');
+const { IS_WIN, IS_MAC, OS_KEY, ARCH, which, runSync, runStream, download, httpJson, isFile, isDir, exists, childEnv, checkCancel, humanSize, dirSize, removeWithProgress } = require('./util');
 const { extractAny, extractZip } = require('./archive');
 
 const NODE_ARCH = ARCH === 'arm64' ? 'arm64' : 'x64';
@@ -397,10 +397,25 @@ function createTools({ toolsDir, getSettings = () => ({}) }) {
     if (!tool) throw new Error(`Unknown tool: ${id}`);
     if (!tool.os.includes(OS_KEY)) throw new Error(`${tool.label} is not needed on this OS`);
     busy.add(id);
+    const c = ctxFor(ctx);
+    const dir = tool.portable ? managedDir(c, id) : '';
+    const existed = !!dir && exists(dir);
     try {
-      const c = ctxFor(ctx);
       c.log(`── ${tool.label}: installing`);
-      await tool.install(c);
+      try {
+        await tool.install(c);
+      } catch (err) {
+        // Cancelled: the partial download, the half-unpacked folder and a tool folder this install created go.
+        if ((c.signal && c.signal.cancelled) || (err && err.code === 'ECANCELLED')) {
+          if (ctx.onCleanup) ctx.onCleanup();
+          const targets = [path.join(toolsDir, '.downloads'), dir && `${dir}.new`, dir && !existed ? dir : ''].filter(Boolean);
+          for (const target of targets) {
+            await removeWithProgress(target, (done, total, name) => c.progress(total ? done / total : -1, name ? `${done + 1} / ${total} · ${name}` : '')).catch(() => {});
+          }
+          c.log(`── ${tool.label}: the partial download was removed`);
+        }
+        throw err;
+      }
       pathCache.at = 0;
       cache = null;
       const st = status(id, ctx.need);

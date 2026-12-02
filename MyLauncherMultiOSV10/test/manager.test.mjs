@@ -39,7 +39,9 @@ function fakeRepo(files) {
     tree: async () => ({ changed: true, etag: '', truncated: false, entries: treeOf() }),
     raw: async (_o, _r, _ref, file) => { if (!(file in state.files)) throw new Error('404'); return Buffer.from(state.files[file]); },
     commitInfo: async (_o, _r, s) => ({ sha: s, date: '2026-12-02T00:00:00Z', message: 'change' }),
+    lastCommitFor: async (_o, _r, _b, sub) => ({ sha: 'x', date: state.lastChange[sub] || '2026-01-01T00:00:00Z', message: 'change' }),
   });
+  state.lastChange = {};
   return { push(changes) { Object.assign(state.files, changes); head++; } };
 }
 
@@ -166,4 +168,26 @@ test('the default repository is registered once per installation; one the user r
   again.ensureDefaultSource('https://github.com/knix008/TestSimulator');
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(again.listSources().length, 0);
+});
+
+test('installed from elsewhere: a folder changed after the installation is an update, even with the same version', async () => {
+  fakeRepo({ 'package.json': '{}', ...tauriApp('Gamma', '1.0.0'), ...tauriApp('Delta', '1.0.0') });
+  const realFind = osi.findInstalled;
+  const installedAt = Date.parse('2026-11-10T00:00:00Z');
+  osi.findInstalled = (a) => (a.meta && /Gamma|Delta/.test(a.meta.productName) ? { method: 'installer', key: `K-${a.meta.productName}`, version: '1.0.0', location: `C:/${a.meta.productName}`, installedAt } : null);
+  try {
+    const { manager } = setup();
+    // Gamma's folder changed after the installation, Delta's before it.
+    const g = gh;
+    const orig = g.lastCommitFor;
+    g.lastCommitFor = async (_o, _r, _b, sub) => ({ sha: 'x', date: sub === 'Gamma' ? '2026-11-20T00:00:00Z' : '2026-11-01T00:00:00Z', message: '' });
+    await manager.addSource({ url: 'me/mono' });
+    manager.refresh();
+    await new Promise((r) => setTimeout(r, 400));
+    const by = Object.fromEntries(manager.listApps().map((a) => [a.path, a.compare]));
+    assert.equal(by.Gamma.state, 'update');
+    assert.equal(by.Gamma.by, 'date');
+    assert.equal(by.Delta.state, 'latest');
+    g.lastCommitFor = orig;
+  } finally { osi.findInstalled = realFind; }
 });

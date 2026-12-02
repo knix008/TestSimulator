@@ -215,6 +215,32 @@ async function download(url, dest, { headers = {}, onProgress = () => {}, signal
   } finally { if (signal) signal.onCancel = null; }
 }
 
+/**
+ * Removes a folder piece by piece so the progress can be shown: the entries two levels deep, then the ones
+ * a level deep, then the folder. onProgress(done, total, name). Files a killed build still holds for a moment
+ * are retried. Returns the number of entries removed.
+ */
+async function removeWithProgress(dir, onProgress = () => {}) {
+  if (!exists(dir)) return 0;
+  const items = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory() && !e.isSymbolicLink()) {
+      try { for (const c of fs.readdirSync(p)) items.push(path.join(p, c)); } catch { /* unreadable: removed with its parent */ }
+    }
+    items.push(p);
+  }
+  let done = 0;
+  for (const p of items) {
+    onProgress(done, items.length, path.relative(dir, p));
+    await fs.promises.rm(p, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+    done++;
+  }
+  await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+  onProgress(items.length, items.length, '');
+  return items.length;
+}
+
 function humanSize(n) {
   if (!Number.isFinite(n)) return '';
   if (n < 1024) return `${n} B`;
@@ -248,5 +274,5 @@ module.exports = {
   homedir, defaultConfigDir, defaultInstallRoot, slug, normName,
   exists, isDir, isFile, readJson, writeJsonAtomic, dirSize,
   quoteArg, commandLine, childEnv, which, runSync, runStream, killTree,
-  Cancelled, checkCancel, httpGet, httpJson, download, humanSize, openExternal, revealPath,
+  Cancelled, checkCancel, httpGet, httpJson, download, humanSize, openExternal, revealPath, removeWithProgress,
 };

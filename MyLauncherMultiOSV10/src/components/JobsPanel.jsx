@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { t, useLanguage, locale, jobTitle } from '../lib/i18n';
 import { call, writeClipboard } from '../lib/backend';
 import { Icon } from './Icons';
+import { lineKind } from '../lib/logline';
 import { CollapseButton } from './PanelRail';
 
 const STATUS_ICON = { queued: 'clock', running: 'refresh', done: 'check', failed: 'warning', cancelled: 'stop' };
@@ -65,7 +66,7 @@ export function JobsPanel({ jobs, jobId, onPick, collapsed, height, onAction, on
             {(job.status === 'running' || job.status === 'queued') && <button className="icon-btn" title={t('cancel_job')} onClick={() => onAction({ id: 'cancelJobId', jobId: job.id })}><Icon name="stop" size={14} /></button>}
           </>
         )}
-        <button className="icon-btn" title={t('j_clear')} onClick={() => onAction('clearJobs')}><Icon name="eraser" size={14} /></button>
+        <button className="icon-btn" title={t('j_clear')} onClick={() => onAction('clearJobs')}><Icon name="trash" size={14} /></button>
         <CollapseButton side="bottom" collapsed={collapsed} onClick={() => onAction('panel:bottom')} />
       </div>
       {!collapsed && (
@@ -79,7 +80,7 @@ export function JobsPanel({ jobs, jobId, onPick, collapsed, height, onAction, on
                   <span className="ellipsis">{jobTitle(j)}</span>
                   <span className="job-sub ellipsis">
                     {j.status === 'running'
-                      ? `${t(`st_${j.stage || 'tools'}`)}${j.progress && j.progress.text ? ` · ${j.progress.text}` : ''}`
+                      ? `${j.cancelling ? t('j_cancelling') + ' · ' : ''}${t(`st_${j.stage || 'tools'}`)}${j.progress && j.progress.text ? ` · ${j.progress.text}` : ''}`
                       : `${t(`j_${j.status}`)} · ${hms(j.endedAt || j.queuedAt)}${j.error ? ` · ${j.error}` : ''}`}
                   </span>
                 </span>
