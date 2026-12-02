@@ -679,10 +679,197 @@ fn local_dofs(u: &[f64], dofs: &[usize], ax: &[V3; 3]) -> Vec<f64> {
 
 /// Section forces of a beam element at its two ends in local axes: [N (tension +), Vy, Vz, T, My, Mz].
 pub fn beam_forces(u: &[f64], dofs: &[usize], ax: &[V3; 3], e: f64, nu: f64, s: &Props, l: f64) -> [[f64; 6]; 2] {
-    let ul = local_dofs(u, dofs, ax);
+    beam_end_forces(&local_dofs(u, dofs, ax), e, nu, s, l)
+}
+
+/// Section forces at the ends from the element's local displacements.
+fn beam_end_forces(ul: &[f64], e: f64, nu: f64, s: &Props, l: f64) -> [[f64; 6]; 2] {
     let (k, _, _) = beam_local(e, nu, 0.0, s, l, 0.0);
     let f: Vec<f64> = (0..12).map(|i| (0..12).map(|j| k[i][j] * ul[j]).sum()).collect();
     [[-f[0], f[1], f[2], f[3], f[4], f[5]], [f[6], f[7], f[8], f[9], f[10], f[11]]]
+}
+
+// ───────────────────────── large rotations (corotational)
+
+pub type M3 = [[f64; 3]; 3];
+
+/// Rotation matrix of a rotation vector (Rodrigues).
+pub fn rot_matrix(t: V3) -> M3 {
+    let a2 = dot(t, t);
+    let a = a2.sqrt();
+    let (s, c) = if a < 1e-6 { (1.0 - a2 / 6.0, 0.5 - a2 / 24.0) } else { (a.sin() / a, (1.0 - a.cos()) / a2) };
+    let k = [[0.0, -t[2], t[1]], [t[2], 0.0, -t[0]], [-t[1], t[0], 0.0]];
+    let mut r = [[0.0; 3]; 3];
+    for i in 0..3 { for j in 0..3 {
+        let kk: f64 = (0..3).map(|m| k[i][m] * k[m][j]).sum();
+        r[i][j] = if i == j { 1.0 } else { 0.0 } + s * k[i][j] + c * kk;
+    } }
+    r
+}
+
+/// Rotation vector of a rotation matrix (angles below π).
+pub fn rot_vector(r: &M3) -> V3 {
+    let w = [r[2][1] - r[1][2], r[0][2] - r[2][0], r[1][0] - r[0][1]];
+    let cos = ((r[0][0] + r[1][1] + r[2][2] - 1.0) / 2.0).clamp(-1.0, 1.0);
+    let sin = 0.5 * norm(w);
+    let a = sin.atan2(cos);
+    let f = if sin < 1e-6 { 0.5 * (1.0 + a * a / 6.0) } else { 0.5 * a / sin };
+    w.map(|v| v * f)
+}
+
+pub fn mat_vec(m: &M3, v: V3) -> V3 { [0, 1, 2].map(|i| m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2]) }
+pub fn mat_mul(a: &M3, b: &M3) -> M3 { [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum())) }
+
+/// A node's rotation `r` seen from an element's current axes `ax`, relative to its initial axes `ax0`
+/// (rows): the rotation vector of A R A0ᵀ.
+fn relative_rotation(ax: &[V3; 3], r: &M3, ax0: &[V3; 3]) -> V3 {
+    let ra: [V3; 3] = [0, 1, 2].map(|j| mat_vec(r, ax0[j]));
+    let l: M3 = [0, 1, 2].map(|i| [0, 1, 2].map(|j| dot(ax[i], ra[j])));
+    rot_vector(&l)
+}
+
+/// One member element seen from its own axes: the axes (rows) and the element's displacements in them.
+/// Small rotations: the initial axes and the displacements turned into them. Large (corotational): the
+/// axes follow the element and the displacements are what is left once its rigid motion is taken out —
+/// a beam's stretch and its ends' rotations against the axes, a shell's in-plane strain and its corners'
+/// rotations against its plane. The rotation unknowns are rotation vectors.
+fn local_state(model: &Model, kind: &Kind, el: &[u32; 3], dofs: &[usize], u: &[f64], large: bool) -> ([V3; 3], Vec<f64>) {
+    local_state_with(model, kind, el, dofs, u, large, None)
+}
+
+/// As `local_state`; `rots` (the rotation matrices of the rotation nodes, and the number of mesh nodes)
+/// in place of the rotation vectors in `u`.
+fn local_state_with(model: &Model, kind: &Kind, el: &[u32; 3], dofs: &[usize], u: &[f64], large: bool, rots: Option<(&[M3], usize)>) -> ([V3; 3], Vec<f64>) {
+    let g = |d: usize| u.get(d).copied().unwrap_or(0.0);
+    let rm = |d: usize| -> M3 { match rots { Some((r, nm)) => r[d / 3 - nm], None => rot_matrix([g(d), g(d + 1), g(d + 2)]) } };
+    let moved = |p: V3, k: usize| -> V3 { [p[0] + g(dofs[k]), p[1] + g(dofs[k + 1]), p[2] + g(dofs[k + 2])] };
+    match kind {
+        Kind::Beam { y, .. } => {
+            let (xa, xb) = (model.x[el[0] as usize], model.x[el[1] as usize]);
+            let ax0 = beam_axes(xa, xb, *y);
+            if !large { return (ax0, local_dofs(u, dofs, &ax0)); }
+            let (ra, rb) = (rm(dofs[3]), rm(dofs[9]));
+            let (pa, pb) = (moved(xa, 0), moved(xb, 6));
+            // The section's y axis: the mean of the two ends' turned y axes.
+            let q = geom::scale(geom::add(mat_vec(&ra, ax0[1]), mat_vec(&rb, ax0[1])), 0.5);
+            let ax = beam_axes(pa, pb, q);
+            let stretch = norm(sub(pb, pa)) - norm(sub(xb, xa));
+            let mut ul = vec![0.0; 12];
+            ul[0] = -0.5 * stretch;
+            ul[6] = 0.5 * stretch;
+            ul[3..6].copy_from_slice(&relative_rotation(&ax, &ra, &ax0));
+            ul[9..12].copy_from_slice(&relative_rotation(&ax, &rb, &ax0));
+            (ax, ul)
+        }
+        Kind::Shell { .. } => {
+            let x = [model.x[el[0] as usize], model.x[el[1] as usize], model.x[el[2] as usize]];
+            let (ax0, p0) = shell_frame(x);
+            if !large { return (ax0, local_dofs(u, dofs, &ax0)); }
+            let (ax, p) = shell_frame([moved(x[0], 0), moved(x[1], 6), moved(x[2], 12)]);
+            let mut ul = vec![0.0; 18];
+            for n in 0..3 {
+                ul[6 * n] = p[n][0] - p0[n][0];
+                ul[6 * n + 1] = p[n][1] - p0[n][1];
+                let r = rm(dofs[6 * n + 3]);
+                ul[6 * n + 3..6 * n + 6].copy_from_slice(&relative_rotation(&ax, &r, &ax0));
+            }
+            (ax, ul)
+        }
+    }
+}
+
+/// A member element ready for repeated internal force evaluations: its dofs and local stiffness, the
+/// section (beams) or laminate (shells), the initial corner coordinates in its plane (shells), its lumped
+/// translational mass per node and the rotary inertia per node (kg, kg·m²).
+pub struct Prepared {
+    pub dofs: Vec<usize>,
+    member: usize,
+    elem: usize,
+    kl: Mat,
+    section: Option<Props>,
+    lam: Option<Laminate>,
+    p0: [[f64; 2]; 3],
+    len: f64,
+    pub mass: f64,
+    pub inertia: f64,
+}
+
+pub fn prepare(model: &Model, nmesh: usize, rot: &[u32]) -> Result<Vec<Prepared>, String> {
+    let unit = model.unit();
+    let mut out = Vec::new();
+    for (mi, mem) in model.mesh.members.iter().enumerate() {
+        let mat = &model.mats[mem.region as usize];
+        mat.check_structural()?;
+        for (ei, el) in mem.elems.iter().enumerate() {
+            let dofs = elem_dofs(el, nmesh, rot);
+            out.push(match &mem.kind {
+                Kind::Beam { section, .. } => {
+                    let s = section.props(unit)?;
+                    let l = norm(sub(model.x[el[1] as usize], model.x[el[0] as usize]));
+                    let (kl, _, _) = beam_local(mat.young, mat.poisson, 0.0, &s, l, 0.0);
+                    let m = mat.density * s.a * l / 2.0;
+                    Prepared { dofs, member: mi, elem: ei, kl, section: Some(s), lam: None, p0: [[0.0; 2]; 3], len: l, mass: m, inertia: mat.density * (s.iy + s.iz) * l / 2.0 }
+                }
+                Kind::Shell { thickness, layup, xref } => {
+                    let x = [model.x[el[0] as usize], model.x[el[1] as usize], model.x[el[2] as usize]];
+                    let (ax, p) = shell_frame(x);
+                    let lam = laminate(mat, thickness * unit, layup, unit, ply_angle0(&ax, *xref));
+                    let (kl, area) = shell_local(&lam, &p);
+                    let m = mat.density * lam.t * area / 3.0;
+                    let len = (0..3).map(|i| norm(sub(x[(i + 1) % 3], x[i]))).fold(f64::INFINITY, f64::min);
+                    let inertia = m * lam.t * lam.t / 12.0;
+                    Prepared { dofs, member: mi, elem: ei, kl, section: None, lam: Some(lam), p0: p, len, mass: m, inertia }
+                }
+            });
+        }
+    }
+    Ok(out)
+}
+
+impl Prepared {
+    /// The shortest side (m): a beam's length, a shell triangle's shortest edge.
+    pub fn size(&self) -> f64 { self.len }
+
+    /// An upper bound of the element's highest natural frequency (rad/s) with lumped masses `mass`
+    /// (translations) and `inertia` (rotations) at its nodes (Gershgorin on M^-1/2 K M^-1/2).
+    pub fn omega_max(&self, mass: f64, inertia: f64) -> f64 {
+        let n = self.kl.len();
+        let m = |i: usize| if i % 6 < 3 { mass } else { inertia }.max(1e-300);
+        (0..n).map(|i| (0..n).map(|j| self.kl[i][j].abs() / (m(i) * m(j)).sqrt()).sum::<f64>()).fold(0.0, f64::max).sqrt()
+    }
+}
+
+/// Internal force (global axes, the element's dofs) and, with `tangent`, the tangent stiffness (flat,
+/// row-major) of a prepared member element at displacements `u`; `large`: corotational.
+pub fn internal(model: &Model, pe: &Prepared, u: &[f64], large: bool, tangent: bool) -> (Vec<f64>, Option<Vec<f64>>) {
+    internal_with(model, pe, u, large, tangent, None)
+}
+
+/// As `internal`, corotational, with the rotation nodes' rotation matrices (and the number of mesh nodes).
+pub fn internal_rot(model: &Model, pe: &Prepared, u: &[f64], rots: &[M3], nmesh: usize) -> Vec<f64> {
+    internal_with(model, pe, u, true, false, Some((rots, nmesh))).0
+}
+
+fn internal_with(model: &Model, pe: &Prepared, u: &[f64], large: bool, tangent: bool, rots: Option<(&[M3], usize)>) -> (Vec<f64>, Option<Vec<f64>>) {
+    let mem = &model.mesh.members[pe.member];
+    let el = &mem.elems[pe.elem];
+    let (ax, ul) = local_state_with(model, &mem.kind, el, &pe.dofs, u, large, rots);
+    let n = ul.len();
+    let fl: Vec<f64> = (0..n).map(|i| (0..n).map(|j| pe.kl[i][j] * ul[j]).sum()).collect();
+    let mut f = vec![0.0; n];
+    for b in 0..n / 3 { for c in 0..3 { f[3 * b + c] = (0..3).map(|r| ax[r][c] * fl[3 * b + r]).sum(); } }
+    if !tangent { return (f, None); }
+    let mut k = pe.kl.clone();
+    if large {
+        // The geometric stiffness of the current axial force (beams) or membrane forces (shells).
+        let kg = match (&pe.section, &pe.lam) {
+            (Some(s), _) => { let mat = &model.mats[mem.region as usize]; beam_local(mat.young, mat.poisson, 0.0, s, pe.len, fl[6]).2 }
+            (_, Some(lam)) => { let (em, ka) = shell_strains(&pe.p0, &ul); shell_geometric(&pe.p0, lam.forces(em, ka)) }
+            _ => zeros(n),
+        };
+        for i in 0..n { for j in 0..n { k[i][j] += kg[i][j]; } }
+    }
+    (f, Some(flat(&to_global(&k, &ax))))
 }
 
 /// Stresses at the member nodes (averaged over their elements): shells the surface with the larger
@@ -693,6 +880,15 @@ pub fn stresses(model: &Model, u: &[f64], s: &mut [[f64; 6]], eps: &mut [[f64; 6
 
 /// As `stresses`, less the thermal strain of a temperature rise `dt` at each node.
 pub fn stresses_thermal(model: &Model, u: &[f64], s: &mut [[f64; 6]], eps: &mut [[f64; 6]], has_solid: &[bool], dt: Option<&dyn Fn(usize) -> f64>) -> Result<(), String> {
+    stresses_with(model, u, s, eps, has_solid, dt, false)
+}
+
+/// As `stresses`, the displacements taken as large rotations (corotational) with `large`.
+pub fn stresses_large(model: &Model, u: &[f64], s: &mut [[f64; 6]], eps: &mut [[f64; 6]], has_solid: &[bool], large: bool) -> Result<(), String> {
+    stresses_with(model, u, s, eps, has_solid, None, large)
+}
+
+fn stresses_with(model: &Model, u: &[f64], s: &mut [[f64; 6]], eps: &mut [[f64; 6]], has_solid: &[bool], dt: Option<&dyn Fn(usize) -> f64>, large: bool) -> Result<(), String> {
     if model.mesh.members.is_empty() { return Ok(()); }
     let (rot, _) = rotation_nodes(&model.mesh);
     let nmesh = model.mesh.nnodes();
@@ -706,11 +902,11 @@ pub fn stresses_thermal(model: &Model, u: &[f64], s: &mut [[f64; 6]], eps: &mut 
         for el in &mem.elems {
             let dofs = elem_dofs(el, nmesh, &rot);
             let per_node: Vec<(u32, [f64; 6])> = match &mem.kind {
-                Kind::Beam { section, y } => {
+                Kind::Beam { section, .. } => {
                     let sp = section.props(unit)?;
                     let (xa, xb) = (model.x[el[0] as usize], model.x[el[1] as usize]);
-                    let ax = beam_axes(xa, xb, *y);
-                    let f = beam_forces(u, &dofs, &ax, e, nu, &sp, norm(sub(xb, xa)));
+                    let (ax, ul) = local_state(model, &mem.kind, el, &dofs, u, large);
+                    let f = beam_end_forces(&ul, e, nu, &sp, norm(sub(xb, xa)));
                     let n_th = dt.map_or(0.0, |d| e * sp.a * mat.cte * 0.5 * (d(el[0] as usize) + d(el[1] as usize)));
                     [0usize, 1].iter().map(|&k| {
                         let [n, _, _, t, my, mz] = f[k];
@@ -723,9 +919,10 @@ pub fn stresses_thermal(model: &Model, u: &[f64], s: &mut [[f64; 6]], eps: &mut 
                 }
                 Kind::Shell { thickness, layup, xref } => {
                     let x = [model.x[el[0] as usize], model.x[el[1] as usize], model.x[el[2] as usize]];
-                    let (ax, p) = shell_frame(x);
-                    let lam = laminate(mat, thickness * unit, layup, unit, ply_angle0(&ax, *xref));
-                    let (mut em, ka) = shell_strains(&p, &local_dofs(u, &dofs, &ax));
+                    let (ax0, p) = shell_frame(x);
+                    let lam = laminate(mat, thickness * unit, layup, unit, ply_angle0(&ax0, *xref));
+                    let (ax, ul) = local_state(model, &mem.kind, el, &dofs, u, large);
+                    let (mut em, ka) = shell_strains(&p, &ul);
                     if let Some(d) = dt { let th = mat.cte * el.iter().map(|&n| d(n as usize)).sum::<f64>() / 3.0; em[0] -= th; em[1] -= th; }
                     let (s, _) = shell_stress(&lam, em, ka);
                     let g = plane_to_global(s, &ax);
@@ -850,6 +1047,51 @@ pub fn thermal_loads(model: &Model, dt: &dyn Fn(usize) -> f64, f: &mut [f64]) ->
 }
 
 /// Mass (kg), volume (m³) and the first moment of mass (kg·m, for the centre of gravity) of the members.
+/// Mass (kg), first moment (kg·m) and second moment ∫ x xᵀ dm (kg·m²) of each member's body:
+/// (region, mass, first, second). Beams as lines with their section's own second moments, shells as
+/// surfaces with their thickness's.
+pub fn mass_moments(model: &Model) -> Result<Vec<(u32, f64, V3, M3)>, String> {
+    let u = model.unit();
+    let mut out: Vec<(u32, f64, V3, M3)> = Vec::new();
+    for mem in &model.mesh.members {
+        let rho = model.mats[mem.region as usize].density;
+        let (mut m, mut f, mut s) = (0.0, [0.0; 3], [[0.0; 3]; 3]);
+        for el in &mem.elems {
+            match &mem.kind {
+                Kind::Beam { section, y } => {
+                    let p = section.props(u)?;
+                    let (a, b) = (model.x[el[0] as usize], model.x[el[1] as usize]);
+                    let l = norm(sub(b, a));
+                    let me = rho * p.a * l;
+                    m += me;
+                    for k in 0..3 { f[k] += me * 0.5 * (a[k] + b[k]); }
+                    let ax = beam_axes(a, b, *y);
+                    for i in 0..3 { for j in 0..3 {
+                        s[i][j] += me * ((a[i] * a[j] + b[i] * b[j]) / 3.0 + (a[i] * b[j] + b[i] * a[j]) / 6.0)
+                            + rho * l * (p.iz * ax[1][i] * ax[1][j] + p.iy * ax[2][i] * ax[2][j]);
+                    } }
+                }
+                Kind::Shell { thickness, .. } => {
+                    let x = [model.x[el[0] as usize], model.x[el[1] as usize], model.x[el[2] as usize]];
+                    let nrm = cross(sub(x[1], x[0]), sub(x[2], x[0]));
+                    let area = 0.5 * norm(nrm);
+                    let t = thickness * u;
+                    let me = rho * t * area;
+                    m += me;
+                    let c: V3 = [0, 1, 2].map(|k| x[0][k] + x[1][k] + x[2][k]);
+                    for k in 0..3 { f[k] += me * c[k] / 3.0; }
+                    let n = normalize(nrm);
+                    for i in 0..3 { for j in 0..3 {
+                        s[i][j] += me / 12.0 * (x.iter().map(|q| q[i] * q[j]).sum::<f64>() + c[i] * c[j]) + me * t * t / 12.0 * n[i] * n[j];
+                    } }
+                }
+            }
+        }
+        out.push((mem.region, m, f, s));
+    }
+    Ok(out)
+}
+
 pub fn mass(model: &Model) -> Result<(f64, f64, V3), String> {
     let (mut m, mut v, mut c) = (0.0, 0.0, [0.0; 3]);
     let u = model.unit();
@@ -1331,5 +1573,137 @@ mod thermal_tests {
         let sp = plate["result"]["max"]["vonMises"].as_f64().unwrap();
         let exact = e * a * dt / (1.0 - nu);
         assert!((sp - exact).abs() / exact < 1e-3, "plate {sp} vs {exact}");
+    }
+}
+
+#[cfg(test)]
+mod large_tests {
+    use crate::out::decode;
+    use crate::run_job_json;
+    use serde_json::Value;
+
+    fn run(job: &str) -> Value { decode(&run_job_json(job, &mut |_, _| true).unwrap_or_else(|e| panic!("job failed: {e}"))).unwrap().0 }
+
+    const EI_BEAM: f64 = 200e9 * 1e-8 / 12.0; // 10 × 10 mm steel
+    /// Tip drop / L of a cantilever under a fixed-direction tip load P L² / EI = 2 (elastica).
+    const DROP_2: f64 = 0.4935;
+
+    fn tip_drop(v: &Value) -> f64 {
+        let probe = &v["nonlinear"]["probes"][0]["displacement"];
+        probe.as_array().unwrap().last().unwrap().as_f64().unwrap()
+    }
+
+    fn beam(analysis: &str, load: f64, settings: &str) -> Value {
+        run(&format!(r#"{{ "analysis": "{analysis}", "unit": 0.001,
+          "bodies": [{{ "id": "b", "material": "steel", "shape": {{ "type": "beam", "length": 1000, "section": {{ "kind": "rect", "width": 10, "height": 10 }}, "placement": {{ "position": [500, 0, 0] }} }} }}],
+          "mesh": {{ "size": 40 }},
+          "bcs": [ {{ "type": "fixed", "faces": [{{ "body": "b", "c": [0, 0, 0], "n": [-1, 0, 0], "a": 100 }}] }},
+                   {{ "type": "force", "vector": [0, 0, {load}], "faces": [{{ "body": "b", "c": [1000, 0, 0], "n": [1, 0, 0], "a": 100 }}] }} ],
+          "probes": [[1000, 0, 0]],
+          "settings": {{ {settings} }} }}"#))
+    }
+
+    #[test]
+    fn a_beam_in_the_nonlinear_analysis_matches_the_linear_one_for_small_loads() {
+        let lin = beam("static", -1.0, "");
+        let nl = beam("nonlinear", -1.0, r#""steps": 2"#);
+        let (a, b) = (lin["result"]["max"]["displacement"].as_f64().unwrap(), nl["result"]["max"]["displacement"].as_f64().unwrap());
+        assert!((a - b).abs() / a < 1e-6, "linear {a} nonlinear {b}");
+        let (sa, sb) = (lin["result"]["max"]["vonMises"].as_f64().unwrap(), nl["result"]["max"]["vonMises"].as_f64().unwrap());
+        assert!((sa - sb).abs() / sa < 1e-6, "stress {sa} {sb}");
+    }
+
+    #[test]
+    fn a_beam_bends_to_the_elastica_with_large_deflection() {
+        let p = 2.0 * EI_BEAM;
+        let v = beam("nonlinear", -p, r#""largeDeflection": true, "steps": 10"#);
+        let tip = v["nonlinear"]["probes"][0]["point"].clone();
+        assert_eq!(tip[0].as_f64().unwrap(), 1000.0);
+        // The total displacement of the tip: drop 0.4935 L and pull-in 0.1597 L.
+        let d = tip_drop(&v);
+        let exact = (DROP_2.powi(2) + 0.1597f64.powi(2)).sqrt();
+        assert!((d - exact).abs() / exact < 0.02, "tip {d} vs {exact}");
+        // Small-deflection theory would say P L³ / 3EI = 0.667 L.
+        let lin = beam("nonlinear", -p, r#""steps": 1"#);
+        assert!((tip_drop(&lin) - 2.0 / 3.0).abs() < 0.01, "{}", tip_drop(&lin));
+        // The root moment is P times the shortened lever arm (1 − 0.1597) L.
+        let s = v["result"]["max"]["vonMises"].as_f64().unwrap();
+        let sigma = p * (1.0 - 0.1597) * 0.005 / (1e-8 / 12.0);
+        assert!((s - sigma).abs() / sigma < 0.03, "root stress {s} vs {sigma}");
+    }
+
+    /// Peak tip drop (m) and its time of a cantilever under gravity switched on at t = 0 (explicit).
+    fn drop_under_gravity(body: &str, tip_face: &str, end: f64) -> (f64, f64) {
+        let v = run(&format!(r#"{{ "analysis": "explicit", "unit": 0.001, "bodies": [{body}], "mesh": {{ "size": 40 }},
+          "bcs": [ {{ "type": "fixed", "faces": [{tip_face}] }}, {{ "type": "gravity", "vector": [0, 0, -9.81] }} ],
+          "probes": [[1000, 0, 0]], "settings": {{ "endTime": {end}, "frames": 200 }} }}"#));
+        let times: Vec<f64> = v["explicit"]["probeTimes"].as_array().unwrap().iter().map(|t| t.as_f64().unwrap()).collect();
+        let z: Vec<f64> = v["explicit"]["probes"][0]["history"][2].as_array().unwrap().iter().map(|t| t.as_f64().unwrap()).collect();
+        let k = (0..z.len()).min_by(|&a, &b| z[a].partial_cmp(&z[b]).unwrap()).unwrap();
+        (-z[k], times[k])
+    }
+
+    #[test]
+    fn beams_and_shells_swing_in_the_explicit_analysis() {
+        // Suddenly loaded: twice the static drop, at half the first period.
+        let beam = r#"{ "id": "b", "material": "steel", "shape": { "type": "beam", "length": 1000, "section": { "kind": "rect", "width": 10, "height": 10 }, "placement": { "position": [500, 0, 0] } } }"#;
+        let (d, t) = drop_under_gravity(beam, r#"{ "body": "b", "c": [0, 0, 0], "n": [-1, 0, 0], "a": 100 }"#, 0.075);
+        let q = 7850.0 * 1e-4 * 9.81;
+        let stat = q / (8.0 * EI_BEAM);
+        let half = 0.5 / (1.875f64.powi(2) / (2.0 * std::f64::consts::PI) * (EI_BEAM / (7850.0 * 1e-4)).sqrt());
+        assert!((d - 2.0 * stat).abs() / (2.0 * stat) < 0.08, "beam peak {d} vs {}", 2.0 * stat);
+        assert!((t - half).abs() / half < 0.08, "beam peak at {t} vs {half}");
+        let shell = r#"{ "id": "s", "material": "steel", "shape": { "type": "shellPlate", "width": 1000, "depth": 50, "thickness": 5, "placement": { "position": [500, 0, 0] } } }"#;
+        let (d, t) = drop_under_gravity(shell, r#"{ "body": "s", "c": [0, 0, 0], "n": [-1, 0, 0], "a": 250 }"#, 0.15);
+        let ei = 200e9 * 0.05 * 0.005f64.powi(3) / 12.0;
+        let ra = 7850.0 * 0.05 * 0.005;
+        let stat = ra * 9.81 / (8.0 * ei);
+        let half = 0.5 / (1.875f64.powi(2) / (2.0 * std::f64::consts::PI) * (ei / ra).sqrt());
+        assert!((d - 2.0 * stat).abs() / (2.0 * stat) < 0.08, "shell peak {d} vs {}", 2.0 * stat);
+        assert!((t - half).abs() / half < 0.08, "shell peak at {t} vs {half}");
+    }
+
+    #[test]
+    fn a_beam_swings_as_a_rigid_pendulum() {
+        // As the solid bar of the rigid tests: 200 mm, 10 × 10 mm, hinged at its top end, 10° off vertical.
+        let v = run(r#"{ "analysis": "rigid", "unit": 0.001,
+          "bodies": [{ "id": "rod", "material": "steel", "shape": { "type": "beam", "length": 200, "section": { "kind": "rect", "width": 10, "height": 10 }, "placement": { "position": [17.36, 0, -98.48], "rotation": [0, 80, 0] } } }],
+          "mesh": { "size": 10 },
+          "bcs": [ { "type": "joint", "joint": "revolute", "bodies": ["rod"], "point": [0, 0, 0], "axis": [0, 1, 0] }, { "type": "gravity", "vector": [0, 0, -9.80665] } ],
+          "settings": { "endTime": 2.0, "frames": 400 } }"#);
+        let m = v["rigid"]["bodies"][0]["mass"].as_f64().unwrap();
+        assert!((m - 7850.0 * 1e-4 * 0.2).abs() < 1e-9, "mass {m}");
+        let iyy = v["rigid"]["bodies"][0]["inertia"][1][1].as_f64().unwrap();
+        let exact_i = m * (0.04 / 12.0 + 1e-4 / 12.0);
+        assert!((iyy - exact_i).abs() / exact_i < 1e-6, "inertia {iyy} vs {exact_i}");
+        let h = v["rigid"]["history"].as_array().unwrap();
+        let x: Vec<f64> = h.iter().map(|p| p["bodies"][0]["position"][0].as_f64().unwrap()).collect();
+        let t: Vec<f64> = h.iter().map(|p| p["time"].as_f64().unwrap()).collect();
+        let mut cross = Vec::new();
+        for i in 1..x.len() { if x[i - 1] > 0.0 && x[i] <= 0.0 { cross.push(t[i - 1] + (t[i] - t[i - 1]) * x[i - 1] / (x[i - 1] - x[i])); } }
+        assert!(cross.len() >= 2, "crossings {cross:?}");
+        let exact = 2.0 * std::f64::consts::PI * ((0.04f64 / 3.0 + 1e-4 / 12.0) / (9.80665 * 0.1)).sqrt();
+        let period = cross[1] - cross[0];
+        assert!((period - exact).abs() / exact < 0.03, "period {period} vs {exact}");
+        // The animation moves the beam's nodes: its free end swings through the bottom.
+        assert!(v["result"]["max"]["displacement"].as_f64().unwrap() > 0.03);
+    }
+
+    #[test]
+    fn a_shell_strip_bends_to_the_elastica_with_large_deflection() {
+        // A narrow 1000 × 50 × 5 mm strip bends as a beam (its free sides curl the other way): E b t³ / 12.
+        let d = 200e9 * 0.005f64.powi(3) / 12.0 * 0.05;
+        let p = 2.0 * d;
+        let v = run(&format!(r#"{{ "analysis": "nonlinear", "unit": 0.001,
+          "bodies": [{{ "id": "s", "material": "steel", "shape": {{ "type": "shellPlate", "width": 1000, "depth": 50, "thickness": 5, "placement": {{ "position": [500, 0, 0] }} }} }}],
+          "mesh": {{ "size": 25 }},
+          "bcs": [ {{ "type": "fixed", "faces": [{{ "body": "s", "c": [0, 0, 0], "n": [-1, 0, 0], "a": 250 }}] }},
+                   {{ "type": "force", "vector": [0, 0, {}], "faces": [{{ "body": "s", "c": [1000, 0, 0], "n": [1, 0, 0], "a": 250 }}] }} ],
+          "probes": [[1000, 0, 0]],
+          "settings": {{ "largeDeflection": true, "steps": 10 }} }}"#, -p));
+        let t = tip_drop(&v);
+        let exact = (DROP_2.powi(2) + 0.1597f64.powi(2)).sqrt();
+        // Near the clamp the curl is held: a little stiffer there.
+        assert!((t - exact).abs() / exact < 0.03, "tip {t} vs {exact}");
     }
 }

@@ -96,6 +96,9 @@ export function defaultSettings(language = 'ko') {
     leftWidth: 280,
     // The left panel: FeatureManager tree above, PropertyManager below; the share of the height the PropertyManager gets.
     leftPmRatio: 0.55,
+    // The Model tab's tools in the left panel: their height above the outline, and whether they are unfolded.
+    leftToolsHeight: 300,
+    leftToolsOpen: true,
     rightWidth: 340,
     lastDirectory: null,
     restoreSession: false,
@@ -243,6 +246,8 @@ export function normalizeSettings(raw = {}, language) {
   s.leftWidth = clamp(s.leftWidth, PANEL_MIN.left, 600, base.leftWidth);
   // A fraction (clamp() rounds to whole numbers, so not through it).
   s.leftPmRatio = Number.isFinite(Number(s.leftPmRatio)) ? Math.min(0.85, Math.max(0.15, Number(s.leftPmRatio))) : base.leftPmRatio;
+  s.leftToolsHeight = Math.round(clamp(s.leftToolsHeight, 90, 2000, base.leftToolsHeight));
+  s.leftToolsOpen = s.leftToolsOpen !== false;
   s.rightWidth = clamp(s.rightWidth, PANEL_MIN.right, 700, base.rightWidth);
   s.bottomHeight = clamp(s.bottomHeight, PANEL_MIN.bottom, 2000, base.bottomHeight);
   s.dateFormat = DATE_FORMATS.includes(s.dateFormat) ? s.dateFormat : base.dateFormat;

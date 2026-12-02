@@ -11,7 +11,7 @@ The solvers are written in Rust. The desktop app (Windows, macOS, Linux) runs th
 - **Menu bar**: Start, File, Edit, View, Insert, Solve, Tools, Help, with the window buttons at the right.
 - **Toolbar**: new project, open, save, print, export, undo/redo, generate mesh, solve, stop, view direction, display style, animation, unit system, theme, language, settings, about. When the window is narrow the names go and the icons stay.
 - **Workspace tabs**: Project, Model, Engineering Data, Design Exploration.
-- **Left panel**: the outline (Model tab) or the toolbox (Project tab).
+- **Left panel**: on the Model tab the **Tools** on top (the Geometry, Setup, Mesh, Solution and Display tabs with their buttons) and the outline below. Drag the line between them to resize the tools, and fold them with the ˄ button in their head. With the left panel collapsed the tools move to a ribbon above the 3D view. On the Project tab it holds the toolbox.
 - **Right panel (Properties)**: the properties and settings of the selection (dimensions, material, load values, analysis settings, result display).
 - **Bottom panel (Output)**: messages, graph, table.
 - Each panel has an icon, a title and a collapse button in its head; collapsed, only the expand button and a vertical title stay. The three buttons at the right of the menu bar (left of the window buttons) collapse and expand the left, bottom and right panels. Drag the lines between panels to resize them.
@@ -49,7 +49,7 @@ The mark at the right of a cell is its state: green tick done, grey question mar
 
 ## 4. Geometry
 
-Add bodies from the **Geometry** ribbon of the **Model** tab:
+Add bodies from **Geometry** in the **Tools** at the left of the **Model** tab:
 
 - Primitives: box, cylinder, tube, sphere, cone, torus, prism
 - Parts: plate with hole, L bracket, I-beam, channel, flange, stepped shaft, heat sink, pipe
@@ -93,7 +93,7 @@ The mesher splits a rectilinear grid into tetrahedra and moves the boundary node
 
 ![Setting up a load](images/en/setup.png)
 
-The **Setup** ribbon shows only the conditions the active system understands. A new condition is selected in the outline; **click faces** in the 3D view to add them or take them out. Conditions on bodies take their bodies in the details.
+The **Setup** tools show only the conditions the active system understands. A new condition is selected in the outline; **click faces** in the 3D view to add them or take them out. Conditions on bodies take their bodies in the details.
 
 | Category | Conditions |
 |---|---|

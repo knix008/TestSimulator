@@ -34,6 +34,7 @@ fn hex_stiffness(h: f64, nu: f64) -> Vec<f64> {
 pub fn run_topology(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), String> {
     let s = &model.job.settings;
     let body = s.get("body").and_then(|v| v.as_str()).and_then(|id| model.body_index(id)).unwrap_or(0) as usize;
+    if model.mesh.members.iter().any(|m| m.region as usize == body) { return run_members(model, out, ctx, body); }
     let solid = crate::geom::Solid::new(&model.bodies[body].shape)?;
     let (lo, hi) = solid.bbox;
     let ext = geom::sub(hi, lo);
@@ -217,6 +218,157 @@ pub fn run_topology(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
     Ok(())
 }
 
+/// Topology of a beam or shell body: SIMP on its elements (a density per beam element or shell
+/// triangle scales its stiffness) in the model's own assembly, the other bodies kept as they are. The
+/// kept elements are the surface: shell triangles as thin slabs, beam elements as boxes of their section.
+fn run_members(model: &Model, out: &mut Out, ctx: &mut Ctx, body: usize) -> Result<(), String> {
+    use crate::members::{beam_axes, Kind};
+    let base = ctx.sub(0.0, 0.1, |c| crate::structural::assemble(model, false, None, c))?;
+    if !base.fixed.iter().zip(base.unused.iter()).any(|(f, u)| *f && !u) { return Err("topology.noSupport".into()); }
+    if base.f.iter().all(|x| *x == 0.0) { return Err("topology.noLoad".into()); }
+    let nmesh = model.mesh.nnodes();
+    let unit = model.unit();
+    // The design elements (in the order members::elements gives them) and their volume and centre.
+    let all = crate::members::elements(model, nmesh, &base.rot, None)?;
+    struct D { k: usize, vol: f64, c: V3, nodes: Vec<u32>, member: usize, elem: usize }
+    let mut design: Vec<D> = Vec::new();
+    let mut idx = 0;
+    for (mi, m) in model.mesh.members.iter().enumerate() {
+        for (ei, el) in m.elems.iter().enumerate() {
+            if m.region as usize == body {
+                let nodes: Vec<u32> = el.iter().copied().filter(|&v| v != crate::mesh::NONE).collect();
+                let x: Vec<V3> = nodes.iter().map(|&n| model.x[n as usize]).collect();
+                let c = geom::scale(x.iter().fold([0.0; 3], |a, p| geom::add(a, *p)), 1.0 / x.len() as f64);
+                let vol = match &m.kind {
+                    Kind::Beam { section, .. } => section.props(unit)?.a * geom::norm(geom::sub(x[1], x[0])),
+                    Kind::Shell { thickness, .. } => thickness * unit * 0.5 * geom::norm(geom::cross(geom::sub(x[1], x[0]), geom::sub(x[2], x[0]))),
+                };
+                design.push(D { k: idx, vol, c, nodes, member: mi, elem: ei });
+            }
+            idx += 1;
+        }
+    }
+    let ne = design.len();
+    if ne < 4 { return Err("topology.tooFewCells".into()); }
+    // The rest of the model: everything less the design elements.
+    let mut k_rest = base.k.clone();
+    for d in &design { let e = &all[d.k]; k_rest.add_element(&e.dofs, &e.k.iter().map(|v| -v).collect::<Vec<_>>()); }
+    // Elements at supports and loads stay.
+    let mut touched = vec![false; model.mesh.nnodes()];
+    for bc in &model.job.bcs {
+        if !enabled(bc) || !matches!(kind(bc), "fixed" | "displacement" | "force" | "pressure" | "moment" | "bearing") { continue; }
+        for n in model.mesh.face_nodes(&model.faces_of(bc)) { if let Some(t) = touched.get_mut(n as usize) { *t = true; } }
+    }
+    let frozen: Vec<bool> = design.iter().map(|d| d.nodes.iter().any(|&n| touched[n as usize])).collect();
+    let vf = model.setting_f("volumeFraction", 0.4).clamp(0.05, 0.95);
+    let penal = model.setting_f("penalty", 3.0);
+    let rmin = model.setting_f("filterRadius", 1.5).max(1.0) * model.mesh.h * unit;
+    let max_iter = model.setting_u("iterations", 40).clamp(1, 300);
+    let (move_lim, emin) = (0.2, 1e-6);
+    let mut rho: Vec<f64> = (0..ne).map(|i| if frozen[i] { 1.0 } else { vf }).collect();
+    // Filter neighbours by distance (a grid of the centres, cells of the filter radius).
+    let mut grid: HashMap<(i64, i64, i64), Vec<usize>> = HashMap::new();
+    let key = |p: V3| ((p[0] / rmin).floor() as i64, (p[1] / rmin).floor() as i64, (p[2] / rmin).floor() as i64);
+    for (i, d) in design.iter().enumerate() { grid.entry(key(d.c)).or_default().push(i); }
+    let neighbours: Vec<Vec<(usize, f64)>> = design.iter().map(|d| {
+        let (a, b, c) = key(d.c);
+        let mut v = Vec::new();
+        for i in a - 1..=a + 1 { for j in b - 1..=b + 1 { for k in c - 1..=c + 1 {
+            for &q in grid.get(&(i, j, k)).map(|x| x.as_slice()).unwrap_or(&[]) {
+                let dist = geom::norm(geom::sub(design[q].c, d.c));
+                if dist < rmin { v.push((q, rmin - dist)); }
+            }
+        } } }
+        v
+    }).collect();
+    let v_design: f64 = design.iter().zip(frozen.iter()).filter(|(_, f)| !**f).map(|(d, _)| d.vol).sum::<f64>().max(1e-300);
+    let mut history = Vec::new();
+    let mut asm = base.clone();
+    for it in 0..max_iter {
+        asm.k = k_rest.clone();
+        for (i, d) in design.iter().enumerate() {
+            let s = emin + rho[i].powf(penal) * (1.0 - emin);
+            let e = &all[d.k];
+            asm.k.add_element(&e.dofs, &e.k.iter().map(|v| v * s).collect::<Vec<_>>());
+        }
+        let u = crate::structural::solve_static(model, &asm, &mut Ctx::silent())?;
+        let compliance: f64 = base.f.iter().zip(u.iter()).map(|(a, b)| a * b).sum();
+        // Sensitivities per unit volume (elements differ in size).
+        let dc: Vec<f64> = design.iter().enumerate().map(|(i, d)| {
+            let e = &all[d.k];
+            let ue: Vec<f64> = e.dofs.iter().map(|&q| u[q]).collect();
+            let n = ue.len();
+            let mut en = 0.0;
+            for a in 0..n { let mut s = 0.0; for b in 0..n { s += e.k[a * n + b] * ue[b]; } en += ue[a] * s; }
+            -penal * rho[i].powf(penal - 1.0) * (1.0 - emin) * en / d.vol.max(1e-300)
+        }).collect();
+        let dcf: Vec<f64> = (0..ne).map(|i| {
+            let (mut num_, mut den) = (0.0, 0.0);
+            for &(q, w) in &neighbours[i] { num_ += w * rho[q] * dc[q]; den += w; }
+            num_ / (rho[i].max(1e-3) * den.max(1e-300))
+        }).collect();
+        let (mut l1, mut l2) = (1e-30f64, 1e30f64);
+        let mut new = rho.clone();
+        while (l2 - l1) / (l1 + l2) > 1e-4 {
+            let lm = (l1 * l2).sqrt();
+            let mut vol = 0.0;
+            for i in 0..ne {
+                if frozen[i] { new[i] = 1.0; continue; }
+                let b = (-dcf[i] / lm).max(0.0).sqrt();
+                new[i] = (rho[i] * b).clamp((rho[i] - move_lim).max(1e-3), (rho[i] + move_lim).min(1.0));
+                vol += new[i] * design[i].vol;
+            }
+            if vol > vf * v_design { l1 = lm; } else { l2 = lm; }
+        }
+        let change = new.iter().zip(rho.iter()).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        rho = new;
+        let volume = (0..ne).filter(|&i| !frozen[i]).map(|i| rho[i] * design[i].vol).sum::<f64>() / v_design;
+        history.push(json!({ "iteration": it + 1, "compliance": compliance, "volume": volume, "change": change }));
+        ctx.step(0.1 + 0.85 * (it + 1) as f64 / max_iter as f64, "progress.topology")?;
+        if change < 0.01 && it > 5 { break; }
+    }
+    let threshold = model.setting_f("threshold", 0.5);
+    // The kept elements as triangles (model units).
+    let mut tris: Vec<f64> = Vec::new();
+    let mut push = |t: [V3; 3]| for p in t { for k in 0..3 { tris.push(p[k] / unit); } };
+    for (i, d) in design.iter().enumerate() {
+        if rho[i] < threshold { continue; }
+        let m = &model.mesh.members[d.member];
+        let el = m.elems[d.elem];
+        match &m.kind {
+            Kind::Shell { thickness, .. } => {
+                let x = [model.x[el[0] as usize], model.x[el[1] as usize], model.x[el[2] as usize]];
+                let n = geom::normalize(geom::cross(geom::sub(x[1], x[0]), geom::sub(x[2], x[0])));
+                let o = geom::scale(n, 0.5 * thickness * unit);
+                push([geom::add(x[0], o), geom::add(x[1], o), geom::add(x[2], o)]);
+                push([geom::sub(x[0], o), geom::sub(x[2], o), geom::sub(x[1], o)]);
+            }
+            Kind::Beam { section, y } => {
+                let (a, b) = (model.x[el[0] as usize], model.x[el[1] as usize]);
+                let ax = beam_axes(a, b, *y);
+                let (mut w, mut h) = (0.0f64, 0.0f64);
+                for p in &section.outline() { w = w.max(p[0].abs()); h = h.max(p[1].abs()); }
+                let (w, h) = (w * unit, h * unit);
+                let corner = |end: V3, sy: f64, sz: f64| geom::add(end, geom::add(geom::scale(ax[1], sy * w), geom::scale(ax[2], sz * h)));
+                let ring = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+                let ca: Vec<V3> = ring.iter().map(|&(p, q)| corner(a, p, q)).collect();
+                let cb: Vec<V3> = ring.iter().map(|&(p, q)| corner(b, p, q)).collect();
+                for k in 0..4 { let k2 = (k + 1) % 4; push([ca[k], ca[k2], cb[k2]]); push([ca[k], cb[k2], cb[k]]); }
+                push([ca[0], ca[2], ca[1]]); push([ca[0], ca[3], ca[2]]);
+                push([cb[0], cb[1], cb[2]]); push([cb[0], cb[2], cb[3]]);
+            }
+        }
+    }
+    let kept = (0..ne).filter(|&i| rho[i] >= threshold).map(|i| design[i].vol).sum::<f64>() / design.iter().map(|d| d.vol).sum::<f64>().max(1e-300);
+    let dv = out.f32s(&rho);
+    let tv = out.f32s(&tris);
+    out.set("topology", json!({
+        "elementDensity": dv, "surface": tv, "threshold": threshold, "history": history, "cells": ne,
+        "volumeFraction": vf, "keptFraction": kept, "body": model.bodies[body].id, "members": true,
+    }));
+    Ok(())
+}
+
 /// Marching tetrahedra (six Kuhn tetrahedra per cell) on nodal values: triangles (x y z × 3 each).
 pub fn iso_surface(val: &[f64], nd: [usize; 3], lo: V3, h: f64, iso: f64) -> Vec<f64> {
     const PATHS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
@@ -284,5 +436,32 @@ mod tests {
         assert!((vol - 0.4).abs() < 0.02, "volume {vol}");
         assert!(c1 < c0, "compliance {c0} → {c1}");
         assert!(v["topology"]["surface"]["n"].as_u64().unwrap() > 0);
+    }
+
+    #[test]
+    fn a_shell_plate_keeps_its_load_path() {
+        // A 120 × 60 × 2 mm shell cantilever loaded in plane at the middle of its free edge: 40 % kept.
+        let job = r#"{ "analysis": "topology", "unit": 0.001,
+          "bodies": [{ "id": "s", "material": "steel", "shape": { "type": "shellPlate", "width": 120, "depth": 60, "thickness": 2, "placement": { "position": [60, 0, 0] } } }],
+          "mesh": { "size": 4 },
+          "bcs": [
+            { "type": "fixed", "faces": [{ "body": "s", "c": [0, 0, 0], "n": [-1, 0, 0], "a": 120 }] },
+            { "type": "force", "vector": [0, -1000, 0], "faces": [{ "body": "s", "c": [120, 0, 0], "n": [1, 0, 0], "a": 120 }] }
+          ], "settings": { "iterations": 30, "volumeFraction": 0.4 } }"#;
+        let (v, bin) = decode(&run_job_json(job, &mut |_, _| true).unwrap()).unwrap();
+        let t = &v["topology"];
+        assert_eq!(t["members"], true);
+        let h = t["history"].as_array().unwrap();
+        let (c0, c1) = (h[0]["compliance"].as_f64().unwrap(), h.last().unwrap()["compliance"].as_f64().unwrap());
+        let vol = h.last().unwrap()["volume"].as_f64().unwrap();
+        assert!((vol - 0.4).abs() < 0.02, "volume {vol}");
+        // Uniform 40 % material is a poor use of it: the optimised layout is stiffer for the same volume.
+        assert!(c1 < 0.8 * c0, "compliance {c0} → {c1}");
+        let kept = t["keptFraction"].as_f64().unwrap();
+        assert!(kept > 0.3 && kept < 0.6, "kept {kept}");
+        // Close to a 0/1 layout.
+        let rho = crate::out::read_f32(&bin, &t["elementDensity"]);
+        assert!(rho.iter().filter(|r| **r > 0.9).count() > 50 && rho.iter().filter(|r| **r < 0.1).count() > 50, "not 0/1");
+        assert!(t["surface"]["n"].as_u64().unwrap() > 0);
     }
 }

@@ -370,7 +370,12 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
                     // A tetrahedron belongs to a body when its centre lies inside it or just outside (within
                     // 0.15 of a cell): near curved surfaces most of such an element is inside, and leaving it
                     // out would leave a notch the snapping cannot close. Spikes this adds are snapped or removed.
-                    if let Some(cr) = cell_region { r = cr; } else { for &bi in &candidates { if bodies[bi].solid.sdf(cen) < 0.15 * csize { r = bi as u32; break; } } }
+                    // (Also when a wall thinner than a cell passes through it off its centre: left out, it
+                    // would leave a hole through the wall that the snapping squeezes into a crack.)
+                    if let Some(cr) = cell_region { r = cr; } else { for &bi in &candidates {
+                        let s = bodies[bi].solid;
+                        if s.sdf(cen) < 0.15 * csize || ((0..4).any(|v| s.sdf([0, 1, 2].map(|k| 0.5 * (cen[k] + p[v][k]))) < -0.05 * csize)) { r = bi as u32; break; }
+                    } }
                     if r == NONE { continue; }
                     let v = volume(p[0], p[1], p[2], p[3]);
                     if v.abs() < 1e-12 * csize * csize * csize { continue; }
@@ -413,7 +418,14 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
         // elements flattened against a surface are dropped and the boundary found again.
         for round in 0..5 {
             let incident = node_tets(&mesh);
-            snap(&mut mesh, bodies, &hloc, &incident, air, opt.hex);
+            let stuck = snap(&mut mesh, bodies, &hloc, &incident, air, opt.hex);
+            // (The inner nodes around surface nodes that could not move make room, and those try again.)
+            if !opt.hex && opt.inflation.is_none() && stuck.iter().any(|s| *s) {
+                let mut room = vec![false; mesh.nodes.len()];
+                for n in 0..room.len() { if stuck[n] { for &e in &incident[n] { for &m in &mesh.tets[e as usize] { room[m as usize] = true; } } } }
+                smooth(&mut mesh, &incident, 2, Some(&room));
+                let _ = snap(&mut mesh, bodies, &hloc, &incident, air, opt.hex);
+            }
             // Spikes: elements near a surface with a corner still well outside their body (a node the
             // snapping could not move) go, so the surface is found again without them.
             // (Hex method: the cells stay whole; the snapping keeps every tetrahedron valid.)
@@ -432,7 +444,7 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
         }
         // The faces that the last round's removals brought to the surface snap too.
         let incident = node_tets(&mesh);
-        snap(&mut mesh, bodies, &hloc, &incident, air, opt.hex);
+        let _ = snap(&mut mesh, bodies, &hloc, &incident, air, opt.hex);
         compact_nodes(&mut mesh, &mut hloc);
     }
     if !opt.split.is_empty() { split_interfaces(&mut mesh, &opt.split, &mut hloc); }
@@ -440,10 +452,17 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
     ctx.step(0.55, "progress.mesh")?;
     // (Not for the hex method or inflation: the grid cells are already regular, and smoothing would
     // undo the thin layers.)
-    if opt.smooth > 0 && !opt.hex && opt.inflation.is_none() { let incident = node_tets(&mesh); smooth(&mut mesh, &incident, opt.smooth); }
+    if opt.smooth > 0 && !opt.hex && opt.inflation.is_none() { let incident = node_tets(&mesh); smooth(&mut mesh, &incident, opt.smooth, None); }
     ctx.step(0.65, "progress.mesh")?;
     group_faces(&mut mesh, bodies, air, opt.feature_angle);
-    if opt.snap && !opt.hex && opt.inflation.is_none() { smooth_surface(&mut mesh, bodies, &hloc, air, 6); }
+    if opt.snap && !opt.hex && opt.inflation.is_none() {
+        // Edge nodes land on the edges; the triangles then lie on their true faces, so the faces are
+        // grouped again and the edges straightened once more.
+        untooth(&mut mesh);
+        smooth_surface(&mut mesh, bodies, &hloc, air, 6, 0.15, false);
+        group_faces(&mut mesh, bodies, air, opt.feature_angle);
+        smooth_surface(&mut mesh, bodies, &hloc, air, 3, 0.3, true);
+    }
     ctx.step(0.75, "progress.mesh")?;
     if opt.hex { build_cells(&mut mesh, &tet_cell); }
     if opt.order == 2 && !opt.hex { make_quadratic(&mut mesh, bodies, air); }
@@ -638,6 +657,18 @@ fn pair_contact_nodes(mesh: &mut Mesh, pairs: &[(u32, u32)]) {
 
 /// Removes elements whose four corners all lie on the boundary and that have become flat
 /// (quality below 2 %). Returns whether any went.
+/// Whether each element has a face on the boundary (`tris`; not the enclosure's outer walls). Only
+/// such an element may flatten or go: one spanning a thin wall with no face on its surface would leave
+/// a crack inside the material.
+fn skin_elements(mesh: &Mesh, air: u32) -> Vec<bool> {
+    let mut faces: std::collections::HashSet<[u32; 3]> = std::collections::HashSet::with_capacity(mesh.tris.len());
+    for (ti, t) in mesh.tris.iter().enumerate() {
+        if air != NONE && mesh.tri_region[ti] == air && mesh.tri_other[ti] == NONE { continue; }
+        let mut k = *t; k.sort_unstable(); faces.insert(k);
+    }
+    mesh.tets.iter().map(|t| TET_FACES.iter().any(|lf| { let mut k = [t[lf[0]], t[lf[1]], t[lf[2]]]; k.sort_unstable(); faces.contains(&k) })).collect()
+}
+
 fn drop_slivers(mesh: &mut Mesh, air: u32) -> bool {
     // Boundary: the bodies' surfaces and interfaces (not a hole in the air, which would let the removal
     // spread round after round and eat the air, e.g. inside a coil's bore).
@@ -650,9 +681,10 @@ fn drop_slivers(mesh: &mut Mesh, air: u32) -> bool {
     // elements join the air: a hole there is an internal boundary the field equations see (a cut for
     // magnetic flux).
     let mut to_air = false;
+    let skin = skin_elements(mesh, air);
     let keep: Vec<bool> = (0..mesh.tets.len()).map(|e| {
         let t = mesh.tets[e];
-        if !(t.iter().all(|&n| on_boundary[n as usize]) && mesh.quality(e) < 0.02) { return true; }
+        if !(skin[e] && t.iter().all(|&n| on_boundary[n as usize]) && mesh.quality(e) < 0.02) { return true; }
         if air == NONE { return false; }
         let p = |i: usize| mesh.nodes[t[i] as usize];
         let l = (1..4).map(|i| norm(sub(p(i), p(0)))).fold(0.0, f64::max);
@@ -660,7 +692,7 @@ fn drop_slivers(mesh: &mut Mesh, air: u32) -> bool {
         if ok && mesh.region[e] != air { to_air = true; }
         ok
     }).collect();
-    if to_air { for e in 0..mesh.tets.len() { let t = mesh.tets[e]; if keep[e] && mesh.region[e] != air && t.iter().all(|&n| on_boundary[n as usize]) && mesh.quality(e) < 0.02 { mesh.region[e] = air; } } }
+    if to_air { for e in 0..mesh.tets.len() { let t = mesh.tets[e]; if keep[e] && skin[e] && mesh.region[e] != air && t.iter().all(|&n| on_boundary[n as usize]) && mesh.quality(e) < 0.02 { mesh.region[e] = air; } } }
     if keep.iter().all(|k| *k) { return to_air; }
     let mut tets = Vec::with_capacity(mesh.tets.len());
     let mut region = Vec::with_capacity(mesh.tets.len());
@@ -804,9 +836,13 @@ fn boundary(tets: &[[u32; 4]], region: &[u32]) -> (Vec<[u32; 3]>, Vec<u32>, Vec<
 
 /// Evens out the surface after the faces are known: nodes inside a face move towards the average of
 /// their neighbours on that face and back onto the true surface (no bumps from uneven triangles); nodes
-/// on an edge between two faces move along it towards their two edge neighbours, and on a convex edge
-/// (a cylinder's rim) land exactly on the edge curve. Corners stay. Every move keeps the elements valid.
-fn smooth_surface(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, rounds: usize) {
+/// on a convex edge move along it towards their two edge neighbours and land exactly on the edge curve;
+/// nodes on a concave edge go onto the meeting of the two faces' tangent planes (a straight line instead
+/// of a zigzag), corner nodes where three faces meet. Every move keeps the elements valid.
+/// `floor`: a move may not bring the node's worst element below this quality (or its present one).
+/// `edges_only`: only nodes on concave edges and corners move (a second pass after the faces were
+/// grouped again).
+fn smooth_surface(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, rounds: usize, floor: f64, edges_only: bool) {
     if mesh.faces.is_empty() { return; }
     let nn = mesh.nodes.len();
     // Faces and solid side of each surface node (only outer surfaces: not between two bodies).
@@ -847,42 +883,89 @@ fn smooth_surface(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, 
             edge_nbrs[b as usize].push(a);
         }
     }
+    // (Same order every run: the lists came from a hash map.)
+    for v in face_nbrs.iter_mut().chain(edge_nbrs.iter_mut()) { v.sort_unstable(); }
     let mut node_tris: Vec<Vec<u32>> = vec![Vec::new(); nn];
     for (ti, t) in mesh.tris.iter().enumerate() { for &n in t { node_tris[n as usize].push(ti as u32); } }
     let incident = node_tets(mesh);
+    // Each face's geometric patch: edge nodes go onto the true meeting of their faces' surfaces.
+    let fpatch = face_patches(mesh, bodies, air);
     for _ in 0..rounds {
         let orig: Vec<f64> = (0..mesh.tets.len()).map(|e| mesh.tet_volume(e)).collect();
+        // Surface nodes an element kept from moving: their inner neighbours make room afterwards.
+        let mut stuck = vec![false; nn];
         for n in 0..nn {
             if blocked[n] || node_body[n] == NONE { continue; }
             let solid = bodies[node_body[n] as usize].solid;
             let p = mesh.nodes[n];
             let hl = hloc[n].max(0.5 * mesh.h);
             let avg = |list: &[u32]| -> V3 { let mut c = [0.0; 3]; for &m in list { for k in 0..3 { c[k] += mesh.nodes[m as usize][k]; } } c.map(|v| v / list.len() as f64) };
+            // Moves onto the meeting of tangent planes (concave edges, corners) must keep the elements good.
+            let mut floor = floor;
+            let mut pats: Vec<u32> = node_faces[n].iter().map(|&f| fpatch.get(f as usize).copied().unwrap_or(crate::geom::NO_PATCH)).collect();
+            pats.sort_unstable();
+            pats.dedup();
+            let exact = node_faces[n].len() >= 2 && pats.len() == node_faces[n].len() && !pats.contains(&crate::geom::NO_PATCH);
+            // (An edge node may lie up to an element off its edge where the grid missed it.)
+            let meet = if exact { solid.meet_patches(p, &pats, mesh.h.max(hl)) } else { None };
             let target = match node_faces[n].len() {
-                1 if face_nbrs[n].len() >= 3 => {
+                // On an edge or a corner whose faces' surfaces are known: exactly onto their meeting.
+                _ if meet.is_some() => meet.unwrap(),
+                1 if face_nbrs[n].len() >= 3 && !edges_only => {
                     let c = avg(&face_nbrs[n]);
                     let mid = [0, 1, 2].map(|k| p[k] + 0.5 * (c[k] - p[k]));
-                    solid.project(mid, hl * 1e-3)
+                    // Onto the face's own surface (the nearest body surface may be the next face's).
+                    let own = fpatch.get(node_faces[n][0] as usize).copied().unwrap_or(crate::geom::NO_PATCH);
+                    onto_patch(solid, mid, own, hl * 1e-3).filter(|q| norm(sub(*q, mid)) < 0.5 * hl).unwrap_or_else(|| solid.project(mid, hl * 1e-3))
                 }
-                2 if edge_nbrs[n].len() == 2 => {
+                // On a convex edge (a cylinder's rim): towards its two edge neighbours, then from outside
+                // the corner onto the surface, whose nearest point there is on the edge curve.
+                // (Convex or not from the two faces' tangent planes; unclear: whether a point outside the
+                // node is farther from the surface than a concave corner would let it be.)
+                2 if edge_nbrs[n].len() == 2 && {
+                    let pl: Vec<(V3, f64, V3)> = node_faces[n].iter().filter_map(|&f| face_plane(mesh, solid, &node_tris[n], f, hl)).collect();
+                    let by_planes = if pl.len() == 2 { edge_convex(&pl[0], &pl[1], 0.02 * hl) } else { None };
+                    by_planes.unwrap_or_else(|| {
+                        let mut m = [0.0; 3];
+                        for &t in &node_tris[n] { let (nr, _, _) = tri_normal_area(mesh, &mesh.tris[t as usize]); for k in 0..3 { m[k] += nr[k]; } }
+                        let m = normalize(m);
+                        solid.sdf([0, 1, 2].map(|k| p[k] + m[k] * 0.3 * hl)) > 0.25 * hl
+                    })
+                } => {
+                    if edges_only { continue; }
                     let c = avg(&edge_nbrs[n]);
                     let mid = [0, 1, 2].map(|k| p[k] + 0.5 * (c[k] - p[k]));
-                    // The two faces' normals at this node: their sum points out of a convex edge.
                     let mut m = [0.0; 3];
                     for &t in &node_tris[n] { let (nr, _, _) = tri_normal_area(mesh, &mesh.tris[t as usize]); for k in 0..3 { m[k] += nr[k]; } }
                     let m = normalize(m);
                     let out = [0, 1, 2].map(|k| mid[k] + m[k] * 0.3 * hl);
-                    if solid.sdf(out) > 0.2 * hl {
-                        // Convex: from outside the corner the nearest surface point is on the edge.
-                        solid.project(out, hl * 1e-3)
-                    } else { continue; }
+                    if solid.sdf(out) <= 0.2 * hl { continue; }
+                    let q = solid.project(out, hl * 1e-3);
+                    q
+                }
+                // On a concave edge (where nothing outside is nearest to it) or at a corner of three or
+                // more faces: onto the meeting of the faces' tangent planes there.
+                k if k >= 2 => {
+                    let planes: Vec<(V3, f64)> = node_faces[n].iter().filter_map(|&f| face_plane(mesh, solid, &node_tris[n], f, hl)).map(|x| (x.0, x.1)).collect();
+                    // A node of a zigzag lies within an element of its edge; one farther off is inside a
+                    // face with a stray triangle of the other (it would be dragged across the face).
+                    let nb: Vec<u32> = face_nbrs[n].iter().chain(edge_nbrs[n].iter()).copied().collect();
+                    let le = if nb.is_empty() { hl } else { nb.iter().map(|&m| norm(sub(mesh.nodes[m as usize], p))).sum::<f64>() / nb.len() as f64 };
+                    floor = 0.15;
+                    let start = if k == 2 && edge_nbrs[n].len() == 2 { let c = avg(&edge_nbrs[n]); [0, 1, 2].map(|q| p[q] + 0.5 * (c[q] - p[q])) } else { p };
+                    // (On curved faces the planes' meeting lies a little off the surface: back onto it.)
+                    match meet_planes(&planes, start) { Some(q) if norm(sub(q, p)) <= le => solid.project(q, hl * 1e-3), _ => continue }
                 }
                 _ => continue,
             };
-            if norm(sub(target, p)) > hl { continue; }
+            if norm(sub(target, p)) > if meet.is_some() { mesh.h.max(hl) } else { hl } { continue; }
             if solid.sdf(target).abs() > 0.05 * hl { continue; }
             let _ = (&orig, &on_boundary);
-            if worst_quality(mesh, &incident[n], n, target) < worst_quality(mesh, &incident[n], n, p).min(0.15) { continue; }
+            // Onto a true edge the elements under it may get flatter (a crisp edge is worth it), within reason.
+            let now = worst_quality(mesh, &incident[n], n, p).min(if meet.is_some() { floor.min(0.08) } else { floor });
+            // An edge node that cannot go all the way goes part of it (closer to the edge is better).
+            let parts: &[f64] = if meet.is_some() { &[1.0, 0.7, 0.4] } else { &[1.0] };
+            let Some(target) = parts.iter().map(|&f| [0, 1, 2].map(|k| p[k] + f * (target[k] - p[k]))).find(|c| worst_quality(mesh, &incident[n], n, *c) >= now) else { stuck[n] = true; continue };
             // Every surface triangle at the node still faces out of the body.
             let faces_out = node_tris[n].iter().all(|&t| {
                 let tri = mesh.tris[t as usize];
@@ -894,9 +977,213 @@ fn smooth_surface(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, 
             });
             if faces_out { mesh.nodes[n] = target; }
         }
+        // The inner nodes make room (the next round can take the edge nodes further).
+        if stuck.iter().any(|s| *s) {
+            let mut room = vec![false; nn];
+            for n in 0..nn { if stuck[n] { for &e in &incident[n] { for &m in &mesh.tets[e as usize] { room[m as usize] = true; } } } }
+            smooth(mesh, &incident, 1, Some(&room));
+        }
     }
     // Face centroids, normals and areas follow the moved nodes.
     refresh_faces(mesh);
+}
+
+/// The geometric patch most of each face's triangles lie on (NO_PATCH: none, a triangle mesh body).
+fn face_patches(mesh: &Mesh, bodies: &[BodyMesh], air: u32) -> Vec<u32> {
+    let mut votes: Vec<HashMap<u32, usize>> = vec![HashMap::new(); mesh.faces.len()];
+    for (ti, t) in mesh.tris.iter().enumerate() {
+        let (r, o) = (mesh.tri_region[ti], mesh.tri_other[ti]);
+        let body = if r != air && r != NONE { r } else { o };
+        if body == NONE || body == air || body as usize >= bodies.len() { continue; }
+        let f = mesh.tri_face[ti];
+        if f == NONE { continue; }
+        let (_, _, c) = tri_normal_area(mesh, t);
+        *votes[f as usize].entry(bodies[body as usize].solid.patch(c)).or_default() += 1;
+    }
+    votes.into_iter().map(|v| v.into_iter().max_by_key(|x| (x.1, std::cmp::Reverse(x.0))).map(|x| x.0).unwrap_or(crate::geom::NO_PATCH)).collect()
+}
+
+/// Straightens the borders between faces before their nodes go onto the true edges: a triangle with two
+/// sides on the border to the same other face (a tooth of a zigzag border on the grid) joins that face.
+/// The border gets shorter each time, and no triangle ends up with all three corners on the edge curve
+/// (it would be flattened there). Faces of a few triangles stay whole.
+fn untooth(mesh: &mut Mesh) {
+    let nt = mesh.tris.len();
+    if mesh.tri_face.len() != nt || mesh.faces.is_empty() { return; }
+    let mut edges: HashMap<(u32, u32, u32, u32), Vec<u32>> = HashMap::with_capacity(nt * 2);
+    for (ti, t) in mesh.tris.iter().enumerate() {
+        for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+            edges.entry((a.min(b), a.max(b), mesh.tri_region[ti], mesh.tri_other[ti])).or_default().push(ti as u32);
+        }
+    }
+    let mut count = vec![0usize; mesh.faces.len()];
+    for &f in &mesh.tri_face { if f != NONE { count[f as usize] += 1; } }
+    let mut changed_any = false;
+    for _ in 0..20 {
+        let mut changed = false;
+        for ti in 0..nt {
+            let fa = mesh.tri_face[ti];
+            if fa == NONE || count[fa as usize] <= 4 { continue; }
+            let t = mesh.tris[ti];
+            let mut other: [(u32, usize); 3] = [(NONE, 0); 3];
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                let Some(list) = edges.get(&(a.min(b), a.max(b), mesh.tri_region[ti], mesh.tri_other[ti])) else { continue };
+                for &tj in list {
+                    let fb = mesh.tri_face[tj as usize];
+                    if tj as usize == ti || fb == fa || fb == NONE { continue; }
+                    if let Some(s) = other.iter_mut().find(|s| s.0 == fb || s.0 == NONE) { s.0 = fb; s.1 += 1; }
+                }
+            }
+            if let Some(&(fb, _)) = other.iter().find(|s| s.0 != NONE && s.1 >= 2) {
+                mesh.tri_face[ti] = fb;
+                count[fa as usize] -= 1;
+                count[fb as usize] += 1;
+                changed = true;
+            }
+        }
+        if !changed { break; }
+        changed_any = true;
+    }
+    if !changed_any { return; }
+    for f in mesh.faces.iter_mut() { f.tris.clear(); }
+    for ti in 0..nt { let f = mesh.tri_face[ti]; if f != NONE { mesh.faces[f as usize].tris.push(ti as u32); } }
+    refresh_faces(mesh);
+}
+
+/// Moves p onto a patch's own surface (Newton steps along its gradient); None: no such surface.
+fn onto_patch(solid: &Solid, p: V3, patch: u32, eps: f64) -> Option<V3> {
+    let mut x = p;
+    for _ in 0..4 {
+        let f = solid.patch_surface(x, patch)?;
+        if f.abs() < eps * 1e-3 { break; }
+        let mut g = [0.0; 3];
+        for k in 0..3 {
+            let (mut a, mut b) = (x, x);
+            a[k] += eps;
+            b[k] -= eps;
+            g[k] = (solid.patch_surface(a, patch)? - solid.patch_surface(b, patch)?) / (2.0 * eps);
+        }
+        let gg = dot(g, g);
+        if gg < 1e-12 { return None; }
+        x = [0, 1, 2].map(|k| x[k] - g[k] * f / gg);
+    }
+    Some(x)
+}
+
+/// How well the outer surface follows the bodies (`solids[r]`: body r's shape; None: not checked):
+/// `off` the farthest surface node from its body's surface, `edge_off` the farthest node on a feature
+/// edge (between two faces) from that edge — both per element size —, `folded` surface triangles
+/// turned against the body, `wrong` triangles lying on another geometric patch than most of their face
+/// (a sliver of one face poking into the next), `tilted` triangles turned more than 35° from the
+/// surface under them (a bevel cut across an edge, a crumpled spot).
+#[derive(Default, Debug, Clone, Copy)]
+pub struct SurfaceCheck { pub off: f64, pub edge_off: f64, pub folded: usize, pub wrong: usize, pub tilted: usize }
+
+pub fn surface_check(mesh: &Mesh, solids: &[Option<&Solid>], air: u32) -> SurfaceCheck {
+    let mut sc = SurfaceCheck::default();
+    let outer = |ti: usize| -> Option<&Solid> {
+        let (r, o) = (mesh.tri_region[ti], mesh.tri_other[ti]);
+        if !(o == NONE || o == air) { return None; }
+        solids.get(r as usize).copied().flatten()
+    };
+    let h = mesh.h;
+    let mut patch = vec![crate::geom::NO_PATCH; mesh.tris.len()];
+    let mut votes: HashMap<u32, HashMap<u32, usize>> = HashMap::new();
+    for (ti, t) in mesh.tris.iter().enumerate() {
+        let Some(sd) = outer(ti) else { continue };
+        let x = [mesh.nodes[t[0] as usize], mesh.nodes[t[1] as usize], mesh.nodes[t[2] as usize]];
+        for p in &x { sc.off = sc.off.max(sd.sdf(*p).abs() / h); }
+        let (nrm, _, c) = tri_normal_area(mesh, t);
+        let cosd = dot(nrm, normalize(sd.gradient(sd.project(c, h * 1e-3), h * 1e-3)));
+        if cosd < 0.0 { sc.folded += 1; } else if cosd < 0.819 { sc.tilted += 1; }
+        patch[ti] = sd.patch(c);
+        if let Some(&f) = mesh.tri_face.get(ti) { *votes.entry(f).or_default().entry(patch[ti]).or_default() += 1; }
+    }
+    let major: HashMap<u32, u32> = votes.into_iter().filter_map(|(f, v)| v.into_iter().max_by_key(|x| (x.1, std::cmp::Reverse(x.0))).map(|x| (f, x.0))).collect();
+    for ti in 0..mesh.tris.len() {
+        if patch[ti] == crate::geom::NO_PATCH { continue; }
+        if let Some(m) = mesh.tri_face.get(ti).and_then(|f| major.get(f)) { if *m != patch[ti] { sc.wrong += 1; } }
+    }
+    // Feature-edge nodes: on two faces; their distance to each face's tangent plane there.
+    if mesh.tri_face.len() == mesh.tris.len() {
+        let mut node_tris: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (ti, t) in mesh.tris.iter().enumerate() { if outer(ti).is_some() { for &n in t { node_tris.entry(n).or_default().push(ti as u32); } } }
+        for (&n, ts) in &node_tris {
+            let mut fs: Vec<u32> = ts.iter().map(|&t| mesh.tri_face[t as usize]).collect();
+            fs.sort_unstable();
+            fs.dedup();
+            if fs.len() != 2 { continue; }
+            let Some(sd) = outer(ts[0] as usize) else { continue };
+            let p = mesh.nodes[n as usize];
+            let mut worst = 0.0f64;
+            for &f in &fs {
+                if let Some((nrm, d, _)) = face_plane(mesh, sd, ts, f, h) { worst = worst.max((dot(nrm, p) - d).abs()); }
+            }
+            sc.edge_off = sc.edge_off.max(worst / h);
+        }
+    }
+    sc
+}
+
+/// The tangent plane (unit normal n, offset n·x) of face `f` near a node: the true surface at its
+/// triangles there (their centres projected onto the body; a projection that landed on another face,
+/// across a concave edge, is left out).
+fn face_plane(mesh: &Mesh, solid: &crate::geom::Solid, tris: &[u32], f: u32, hl: f64) -> Option<(V3, f64, V3)> {
+    let (mut nsum, mut psum, mut w) = ([0.0; 3], [0.0; 3], 0.0);
+    for &t in tris {
+        if mesh.tri_face[t as usize] != f { continue; }
+        let (nr, area, cen) = tri_normal_area(mesh, &mesh.tris[t as usize]);
+        let q = solid.project(cen, hl * 1e-3);
+        let g = normalize(solid.gradient(q, hl * 1e-3));
+        if dot(g, nr) < 0.7 { continue; }
+        for k in 0..3 { nsum[k] += area * g[k]; psum[k] += area * q[k]; }
+        w += area;
+    }
+    if w <= 0.0 { return None; }
+    let n = normalize(nsum);
+    let c = psum.map(|v| v / w);
+    Some((n, dot(n, c), c))
+}
+
+/// Whether the edge between two faces (their tangent planes with a point on each, outward normals) is
+/// convex — each face behind the other's plane — (Some(true)), concave (Some(false)) or unclear.
+fn edge_convex(a: &(V3, f64, V3), b: &(V3, f64, V3), tol: f64) -> Option<bool> {
+    let (sa, sb) = (dot(a.0, b.2) - a.1, dot(b.0, a.2) - b.1);
+    if sa < -tol && sb < -tol { Some(true) } else if sa > tol && sb > tol { Some(false) } else { None }
+}
+
+/// The point nearest `start` on two planes (their line), or where three meet (a corner); planes nearly
+/// parallel to an earlier one are left out. None: fewer than two distinct planes.
+fn meet_planes(planes: &[(V3, f64)], start: V3) -> Option<V3> {
+    let mut list: Vec<(V3, f64)> = Vec::new();
+    for &(n, d) in planes { if list.iter().all(|(m, _)| dot(*m, n).abs() < 0.97) { list.push((n, d)); } }
+    match list.len() {
+        0 | 1 => None,
+        2 => {
+            let ((a, da), (b, db)) = (list[0], list[1]);
+            let ab = dot(a, b);
+            let det = 1.0 - ab * ab;
+            if det < 1e-3 { return None; }
+            let (ra, rb) = (da - dot(a, start), db - dot(b, start));
+            let (x, y) = ((ra - ab * rb) / det, (rb - ab * ra) / det);
+            Some([0, 1, 2].map(|k| start[k] + x * a[k] + y * b[k]))
+        }
+        _ => {
+            // The best conditioned three.
+            let det3 = |a: V3, b: V3, c: V3| dot(a, cross(b, c));
+            let mut best: Option<(f64, [usize; 3])> = None;
+            for i in 0..list.len() { for j in i + 1..list.len() { for k in j + 1..list.len() {
+                let d = det3(list[i].0, list[j].0, list[k].0).abs();
+                if best.map_or(true, |b| d > b.0) { best = Some((d, [i, j, k])); }
+            } } }
+            let (d, [i, j, k]) = best?;
+            if d < 0.05 { return None; }
+            let ((a, da), (b, db), (c, dc)) = (list[i], list[j], list[k]);
+            let det = det3(a, b, c);
+            let (bc, ca, ab) = (cross(b, c), cross(c, a), cross(a, b));
+            Some([0, 1, 2].map(|q| (da * bc[q] + db * ca[q] + dc * ab[q]) / det))
+        }
+    }
 }
 
 /// The worst quality of a node's elements with the node at `pos` (0 or less when one turns over).
@@ -943,23 +1230,25 @@ fn node_tets(mesh: &Mesh) -> Vec<Vec<u32>> {
 /// Whether moving `node` to `p` keeps its elements valid. Elements with every corner on a surface may
 /// turn slightly (they are dropped as slivers), except inside an enclosure (`strict`): there a dropped
 /// element leaves a hole in the air or a thin body, which the field equations see as a cut.
-fn valid_after(mesh: &Mesh, incident: &[u32], node: usize, p: V3, min_ratio: f64, orig: &[f64], on_boundary: &[bool], strict: bool, hex: bool) -> bool {
+fn valid_after(mesh: &Mesh, incident: &[u32], node: usize, p: V3, min_ratio: f64, orig: &[f64], on_boundary: &[bool], skin: &[bool], strict: bool, hex: bool) -> bool {
     for &e in incident {
         let t = mesh.tets[e as usize];
         let q: Vec<V3> = t.iter().map(|&i| if i as usize == node { p } else { mesh.nodes[i as usize] }).collect();
         let v = volume(q[0], q[1], q[2], q[3]);
         if v >= min_ratio * orig[e as usize] { continue; }
-        if !hex && t.iter().all(|&i| on_boundary[i as usize]) && v > if strict { 1e-3 * orig[e as usize].abs() } else { -0.02 * orig[e as usize].abs() } { continue; }
+        if !hex && skin[e as usize] && t.iter().all(|&i| on_boundary[i as usize]) && v > if strict { 1e-3 * orig[e as usize].abs() } else { -0.02 * orig[e as usize].abs() } { continue; }
         return false;
     }
     true
 }
 
 /// `hex`: every element keeps a tenth of its volume (the hex method drops no slivers afterwards).
-fn snap(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], incident: &[Vec<u32>], air: u32, hex: bool) {
+/// Returns the nodes an element kept from reaching their surface.
+fn snap(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], incident: &[Vec<u32>], air: u32, hex: bool) -> Vec<bool> {
     let orig: Vec<f64> = (0..mesh.tets.len()).map(|e| mesh.tet_volume(e)).collect();
     let mut on_boundary = vec![false; mesh.nodes.len()];
     for t in &mesh.tris { for &n in t { on_boundary[n as usize] = true; } }
+    let skin = skin_elements(mesh, air);
     // The body each boundary node lies on (the lowest body index among its solid sides).
     let mut target = vec![NONE; mesh.nodes.len()];
     for (ti, t) in mesh.tris.iter().enumerate() {
@@ -974,6 +1263,19 @@ fn snap(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], incident: &[Vec<u32>
     for (ti, t) in mesh.tris.iter().enumerate() {
         if mesh.tri_other[ti] == NONE && mesh.tri_region[ti] == air { for &n in t { target[n as usize] = NONE; } }
     }
+    // Which way each node's surface faces (out of its body): in a wall thinner than a cell the nearest
+    // surface can be the wall's other side, and a node taken there would fold the surface through it.
+    let mut facing = vec![[0.0; 3]; mesh.nodes.len()];
+    for (ti, t) in mesh.tris.iter().enumerate() {
+        let (r, o) = (mesh.tri_region[ti], mesh.tri_other[ti]);
+        let (nr, area, _) = tri_normal_area(mesh, t);
+        for &n in t {
+            let b = target[n as usize];
+            let s = if r == b { 1.0 } else if o == b { -1.0 } else { continue };
+            for k in 0..3 { facing[n as usize][k] += s * area * nr[k]; }
+        }
+    }
+    let mut stuck = vec![false; mesh.nodes.len()];
     for pass in 0..3 {
         for n in 0..mesh.nodes.len() {
             let b = target[n];
@@ -986,27 +1288,54 @@ fn snap(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], incident: &[Vec<u32>
             // next to a body's own grid planes the local spacing can be tiny).
             let reach = 1.2 * hl.max(0.5 * mesh.h);
             if d.abs() < 1e-9 * hl || d.abs() > reach { continue; }
-            let q = solid.project(p, hl * 1e-3);
+            let mut q = solid.project(p, hl * 1e-3);
+            let fa = facing[n];
+            if norm(fa) > 0.0 {
+                let fa = normalize(fa);
+                if dot(normalize(solid.gradient(q, hl * 1e-3)), fa) < 0.0 {
+                    // The nearest surface faces the other way (the far side of a thin wall): the surface on
+                    // the node's own side instead, along the way it faces (inside → outside).
+                    let steps = 24;
+                    let at = |s: f64| [0, 1, 2].map(|k| p[k] + s * fa[k]);
+                    let mut best: Option<(f64, f64)> = None;
+                    for i in 0..steps {
+                        let (s0, s1) = (-reach + 2.0 * reach * i as f64 / steps as f64, -reach + 2.0 * reach * (i + 1) as f64 / steps as f64);
+                        if solid.sdf(at(s0)) < 0.0 && solid.sdf(at(s1)) >= 0.0 && best.map_or(true, |b| s0.abs().min(s1.abs()) < b.0.abs().min(b.1.abs())) { best = Some((s0, s1)); }
+                    }
+                    let Some((mut s0, mut s1)) = best else { continue };
+                    for _ in 0..30 { let m = 0.5 * (s0 + s1); if solid.sdf(at(m)) < 0.0 { s0 = m; } else { s1 = m; } }
+                    q = solid.project(at(0.5 * (s0 + s1)), hl * 1e-3);
+                    if dot(normalize(solid.gradient(q, hl * 1e-3)), fa) < 0.0 { continue; }
+                }
+            }
             if norm(sub(q, p)) > reach { continue; }
             let ratio: f64 = [0.15, 0.05, 0.01][pass];
+            let mut whole = false;
             for f in [1.0, 0.75, 0.5, 0.25] {
                 let c = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f];
-                if valid_after(mesh, &incident[n], n, c, if hex { ratio.max(0.1) } else { ratio }, &orig, &on_boundary, air != NONE, hex) { mesh.nodes[n] = c; break; }
+                if valid_after(mesh, &incident[n], n, c, if hex { ratio.max(0.1) } else { ratio }, &orig, &on_boundary, &skin, air != NONE, hex) { mesh.nodes[n] = c; whole = f == 1.0; break; }
             }
+            stuck[n] = !whole;
         }
     }
+    stuck
 }
 
-fn smooth(mesh: &mut Mesh, incident: &[Vec<u32>], passes: u32) {
+/// `only`: just these nodes may move (inner ones next to surface nodes that need room; the rest of the
+/// mesh is left alone, which is much cheaper). None: every inner node.
+
+fn smooth(mesh: &mut Mesh, incident: &[Vec<u32>], passes: u32, only: Option<&[bool]>) {
     let mut on_boundary = vec![false; mesh.nodes.len()];
     for t in &mesh.tris { for &n in t { on_boundary[n as usize] = true; } }
+    // The nodes that may move: inner ones (of elements touching the surface only, when asked).
+    let mut active = only.map_or_else(|| vec![true; mesh.nodes.len()], |o| o.to_vec());
+    for n in 0..active.len() { if on_boundary[n] { active[n] = false; } }
     let mut nbrs: Vec<Vec<u32>> = vec![Vec::new(); mesh.nodes.len()];
-    for t in &mesh.tets { for &a in t { for &b in t { if a != b { nbrs[a as usize].push(b); } } } }
+    for t in &mesh.tets { for &a in t { if !active[a as usize] { continue; } for &b in t { if a != b { nbrs[a as usize].push(b); } } } }
     for v in nbrs.iter_mut() { v.sort_unstable(); v.dedup(); }
     for _ in 0..passes {
-        let cur: Vec<f64> = (0..mesh.tets.len()).map(|e| mesh.tet_volume(e)).collect();
         for n in 0..mesh.nodes.len() {
-            if on_boundary[n] || nbrs[n].is_empty() { continue; }
+            if !active[n] || nbrs[n].is_empty() { continue; }
             let mut c = [0.0; 3];
             for &m in &nbrs[n] { for k in 0..3 { c[k] += mesh.nodes[m as usize][k]; } }
             for k in 0..3 { c[k] /= nbrs[n].len() as f64; }
@@ -1025,7 +1354,6 @@ fn smooth(mesh: &mut Mesh, incident: &[Vec<u32>], passes: u32) {
                 }
                 w
             };
-            let _ = &cur;
             if worst(q) > worst(p) { mesh.nodes[n] = q; }
         }
     }
@@ -1120,7 +1448,7 @@ fn group_faces(mesh: &mut Mesh, bodies: &[BodyMesh], air: u32, feature_angle: f6
             // A strip narrower than about a third of an element is a snapping leftover, not a face.
             let narrow = perimeter > 0.0 && 2.0 * areas[fi] / perimeter < 0.35 * mesh.h;
             if !small && !narrow { continue; }
-            if let Some((&g, _)) = shared.iter().max_by(|a, b| a.1.partial_cmp(b.1).unwrap()) {
+            if let Some((&g, _)) = shared.iter().max_by(|a, b| a.1.partial_cmp(b.1).unwrap().then(b.0.cmp(a.0))) {
                 let moved = std::mem::take(&mut faces[fi]);
                 for &t in &moved { face_of[t as usize] = g; }
                 faces[g as usize].extend(moved);
@@ -1177,6 +1505,16 @@ fn make_quadratic(mesh: &mut Mesh, bodies: &[BodyMesh], air: u32) {
         tet10.push(e10);
     }
     let mut tri_mid = Vec::with_capacity(mesh.tris.len());
+    // The geometric patches on each side of a surface edge (two on a feature edge).
+    let fpatch = if mesh.tri_face.len() == mesh.tris.len() { face_patches(mesh, bodies, air) } else { Vec::new() };
+    let mut edge_patches: HashMap<(u32, u32), Vec<u32>> = HashMap::new();
+    for (ti, t) in mesh.tris.iter().enumerate() {
+        let Some(&p) = mesh.tri_face.get(ti).and_then(|&f| fpatch.get(f as usize)) else { continue };
+        for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+            let v = edge_patches.entry((a.min(b), a.max(b))).or_default();
+            if !v.contains(&p) { v.push(p); }
+        }
+    }
     for (ti, t) in mesh.tris.iter().enumerate() {
         let mut m = [0u32; 3];
         for (s, (a, b)) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].into_iter().enumerate() {
@@ -1190,9 +1528,20 @@ fn make_quadratic(mesh: &mut Mesh, bodies: &[BodyMesh], air: u32) {
                 let p = mesh.nodes[id as usize];
                 let len = norm(sub(mesh.nodes[a as usize], mesh.nodes[b as usize]));
                 let d = solid.sdf(p);
-                if d.abs() > 1e-9 * len && d.abs() < 0.15 * len {
-                    let q = solid.project(p, len * 1e-3);
-                    if norm(sub(q, p)) < 0.15 * len { mesh.nodes[id as usize] = q; }
+                let pats = edge_patches.get(&(a.min(b), a.max(b))).cloned().unwrap_or_default();
+                let known = !pats.is_empty() && !pats.contains(&crate::geom::NO_PATCH);
+                // (A chord of a rim lies on the flat face, so it looks on the surface: it still has to bow
+                // out onto the edge.)
+                let feature = known && pats.len() == 2;
+                if (d.abs() > 1e-9 * len || feature) && d.abs() < 0.15 * len {
+                    // On a feature edge onto the meeting of its two faces' surfaces, inside a face onto
+                    // that face's own surface (the nearest body surface may belong to the next face).
+                    let q = match pats.len() {
+                        2 if known => solid.meet_patches(p, &pats, 0.15 * len),
+                        1 if known => onto_patch(solid, p, pats[0], len * 1e-3),
+                        _ => None,
+                    }.unwrap_or_else(|| solid.project(p, len * 1e-3));
+                    if norm(sub(q, p)) < 0.15 * len && solid.sdf(q).abs() < 1e-3 * len { mesh.nodes[id as usize] = q; }
                 }
             }
         }
@@ -1324,6 +1673,69 @@ mod tests {
         assert!(m.faces.iter().any(|f| f.region == 1 && f.other == NONE));
         assert!(m.faces.iter().any(|f| f.region == 0 && f.other == 1));
     }
+
+    fn tube_mesh(outer: f64, inner: f64, height: f64, size: f64, order: u8) -> (Solid, Mesh) {
+        let json = format!(r#"{{"type":"tube","outer":{outer},"inner":{inner},"height":{height}}}"#);
+        let s = solid(&json);
+        let n: Node = serde_json::from_str(&json).unwrap();
+        let mut planes = [vec![], vec![], vec![]];
+        crate::geom::grid_planes(&n, &mut planes);
+        let mut o = opts(size);
+        o.order = order;
+        let m = generate(&[BodyMesh { solid: &s, planes, size: None }], &o, &mut crate::Ctx::silent()).unwrap();
+        (s, m)
+    }
+
+    #[test]
+    fn round_edges_lie_on_the_true_edges() {
+        // A disc with a hole: where the flat faces meet the round ones the edge nodes lie on the circles
+        // (no notches or bevels), no surface triangle is turned away from the surface under it, and
+        // every face is one geometric patch.
+        let (s, m) = tube_mesh(70.0, 30.0, 12.0, 8.0, 2);
+        let sc = surface_check(&m, &[Some(&s)], NONE);
+        assert!(sc.edge_off < 0.2, "edge nodes {} h off their edges", sc.edge_off);
+        assert_eq!((sc.folded, sc.tilted, sc.wrong), (0, 0, 0), "{sc:?}");
+        assert_eq!(m.faces.len(), 4);
+        // A mid-side node between two rim nodes lies on the rim circle too (not on the chord), except in
+        // the few elements that bowing would turn inside out (they keep straight sides).
+        let on_rim = |p: V3| { let r = (p[0] * p[0] + p[1] * p[1]).sqrt(); (p[2].abs() - 6.0).abs() < 1e-6 && ((r - 70.0).abs() < 1e-6 || (r - 30.0).abs() < 1e-6) };
+        let (mut worst, mut rims, mut straight) = (0.0f64, 0, 0);
+        for (t, mid) in m.tris.iter().zip(&m.tri_mid) {
+            for (k, (a, b)) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].into_iter().enumerate() {
+                let (pa, pb, pm) = (m.nodes[a as usize], m.nodes[b as usize], m.nodes[mid[k] as usize]);
+                if !(on_rim(pa) && on_rim(pb)) { continue; }
+                rims += 1;
+                let r = (pm[0] * pm[0] + pm[1] * pm[1]).sqrt();
+                let off = (r - 70.0).abs().min((r - 30.0).abs()).max((pm[2].abs() - 6.0).abs());
+                if off > 1e-6 { straight += 1; }
+                worst = worst.max(off);
+            }
+        }
+        assert!(rims > 50, "rim edges {rims}");
+        assert!(straight * 30 <= rims, "{straight} of {rims} rim mid-side nodes off the circles");
+        // Those stay within a chord's sag (edges of about one element, 8, on radius 30).
+        assert!(worst < 8.0 * 8.0 / (8.0 * 30.0), "a rim mid-side node {worst} off");
+    }
+
+    #[test]
+    fn a_wall_thinner_than_a_cell_has_no_cracks() {
+        // A pipe wall of 5 at element size 6: no boundary triangle inside the wall (a crack the snapping
+        // squeezed out of a hole) and none turned against the surface.
+        let (s, m) = tube_mesh(30.0, 25.0, 60.0, 6.0, 1);
+        let deep = m.tris.iter().filter(|t| { let c = [0, 1, 2].map(|k| (m.nodes[t[0] as usize][k] + m.nodes[t[1] as usize][k] + m.nodes[t[2] as usize][k]) / 3.0); s.sdf(c) < -0.2 * 6.0 }).count();
+        assert_eq!(deep, 0, "boundary triangles inside the wall");
+        let sc = surface_check(&m, &[Some(&s)], NONE);
+        assert_eq!((sc.folded, sc.tilted), (0, 0), "{sc:?}");
+        assert!(m.tets.iter().enumerate().all(|(e, _)| m.tet_volume(e) > 0.0));
+    }
+
+    #[test]
+    fn the_same_input_gives_the_same_mesh() {
+        let (_, a) = tube_mesh(40.0, 25.0, 40.0, 3.0, 2);
+        let (_, b) = tube_mesh(40.0, 25.0, 40.0, 3.0, 2);
+        assert_eq!(a.nodes, b.nodes);
+        assert_eq!(a.tri_face, b.tri_face);
+    }
 }
 
 #[cfg(test)]
@@ -1349,4 +1761,5 @@ mod debug_tests {
             println!("ntri {} area {:.2} n {:?} lo {:?} hi {:?} maxsdf {:.3}", f.tris.len(), f.area, f.normal.map(|v| (v * 100.0).round() / 100.0), lo.map(|v| (v * 100.0).round() / 100.0), hi.map(|v| (v * 100.0).round() / 100.0), maxd);
         }
     }
+
 }

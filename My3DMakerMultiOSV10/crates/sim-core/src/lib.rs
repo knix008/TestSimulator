@@ -86,7 +86,7 @@ pub fn run_job_json(json: &str, progress: &mut dyn FnMut(f64, &str) -> bool) -> 
     let model = ctx.sub(0.0, 0.15, |c| Model::build(job, c))?;
     report::mesh_info(&model, &mut out);
     // Beams and shells take part in the linear structural and the thermal analyses.
-    if !model.mesh.members.is_empty() && !matches!(analysis.as_str(), "mesh" | "static" | "modal" | "buckling" | "harmonic" | "transient" | "spectrum" | "random" | "rotor" | "thermal" | "thermalTransient" | "thermalStress") {
+    if !model.mesh.members.is_empty() && !matches!(analysis.as_str(), "mesh" | "static" | "modal" | "buckling" | "harmonic" | "transient" | "spectrum" | "random" | "rotor" | "thermal" | "thermalTransient" | "thermalStress" | "nonlinear" | "explicit" | "rigid" | "topology") {
         return Err(format!("member.analysis:{analysis}"));
     }
     match analysis.as_str() {

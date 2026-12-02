@@ -80,6 +80,12 @@ pub fn run_rigid(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), Stri
         // ∫ x xᵀ dV over a tetrahedron = V/20 (Σ xₐ xₐᵀ + s sᵀ).
         for i in 0..3 { for j in 0..3 { second[r][i][j] += rho * vol / 20.0 * (p.iter().map(|q| q[i] * q[j]).sum::<f64>() + s[i] * s[j]); } }
     }
+    // Beams and shells.
+    for (r, m, f1, s2) in crate::members::mass_moments(model)? {
+        let r = r as usize;
+        mass[r] += m;
+        for i in 0..3 { first[r][i] += f1[i]; for j in 0..3 { second[r][i][j] += s2[i][j]; } }
+    }
     let mut bodies: Vec<Body> = (0..nb).map(|r| {
         let m = mass[r].max(1e-30);
         let cg = geom::scale(first[r], 1.0 / m);
@@ -156,6 +162,7 @@ pub fn run_rigid(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), Stri
     let nc = mesh.ncorner;
     let mut node_body = vec![usize::MAX; nc];
     for e in model.solid_elements() { for &n in &mesh.tets[e] { if node_body[n as usize] == usize::MAX { node_body[n as usize] = mesh.region[e] as usize; } } }
+    for m in &mesh.members { for e in &m.elems { for &n in e { if n != crate::mesh::NONE && node_body[n as usize] == usize::MAX { node_body[n as usize] = m.region as usize; } } } }
     // Default probe: the node farthest from the first joint (or from the first body's centre).
     let probes = model.probe_nodes(|| {
         let origin = joints.first().map(|j| geom::add(bodies[j.a].cg0, j.ra)).unwrap_or(bodies[0].cg0);

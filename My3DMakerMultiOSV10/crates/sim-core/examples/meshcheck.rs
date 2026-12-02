@@ -1,5 +1,6 @@
 // cargo run --release --example meshcheck -- <dir>: meshes every job and prints how far the surface
-// nodes are from the true surface (in local element sizes) and the worst element quality.
+// nodes are from the true surface (in local element sizes), the worst element quality and the surface
+// check (edge nodes off their true edges, triangles on the wrong patch or turned from the surface).
 fn main() {
     let dir = std::env::args().nth(1).expect("dir");
     let mut files: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "json")).collect();
@@ -37,6 +38,10 @@ fn main() {
             if sim_core::geom::dot(nrm, g) < 0.0 { flipped += 1; }
         }
         let qmin = (0..m.tets.len()).map(|e| m.quality(e)).fold(1.0, f64::min);
-        println!("{:<16} h {:>6.2} worst {:>5.2} h  off-surface nodes {:>4} (outside {:>4})  q min {:.3}  flipped {} tiny {}", f.file_stem().unwrap().to_string_lossy(), h, worst, bad, out_n, qmin, flipped, tiny);
+        // (By the model's bodies: beams and shells have no solid, and the solid regions are numbered without them.)
+        let own: Vec<Option<sim_core::geom::Solid>> = model.bodies.iter().map(|b| if sim_core::members::is_member(&b.shape) { None } else { sim_core::geom::Solid::new(&b.shape).ok() }).collect();
+        let refs: Vec<Option<&sim_core::geom::Solid>> = own.iter().map(|s| s.as_ref()).collect();
+        let sc = sim_core::mesh::surface_check(m, &refs, model.air);
+        println!("{:<16} h {:>6.2} worst {:>5.2} h  off-surface nodes {:>4} (outside {:>4})  q min {:.3}  flipped {} tiny {}  edge {:.2} h  wrong patch {}  tilted {}", f.file_stem().unwrap().to_string_lossy(), h, worst, bad, out_n, qmin, flipped, tiny, sc.edge_off, sc.wrong, sc.tilted);
     }
 }

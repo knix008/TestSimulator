@@ -280,3 +280,22 @@
 
 /* Start page examples: small pictures of one height in every row (rows with fewer tiles stay as low). */
 #start-page .sample-tile .sample-thumb, .start-page .sample-tile .sample-thumb { height: 72px; aspect-ratio: auto; object-fit: contain; }
+
+/* Model tab: the tools in the left panel above the outline — the tool tabs as a row of small icons with
+   their names, the buttons five to a row at any panel width (small icons, names under them). */
+#left-panel .lt-body { flex: none; min-height: 90px; overflow-y: auto; padding: 5px 6px 6px; scrollbar-width: thin; }
+#left-panel .lt-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--hairline, var(--border)); }
+#left-panel .lt-tab { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 3px 1px 2px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+#left-panel .lt-tab .icon { width: 16px; height: 16px; flex: none; }
+#left-panel .lt-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.72em; line-height: 1.2; }
+#left-panel .lt-tab:hover { background: var(--hover); color: var(--text); }
+#left-panel .lt-tab.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+#left-panel .lt-tab.active span { font-weight: 600; }
+#left-panel .lt-buttons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; align-items: start; }
+#left-panel .lt-buttons .cm-sep { grid-column: 1 / -1; width: auto; height: 1px; margin: 2px 2px; }
+#left-panel .lt-buttons .cm-button { min-width: 0; max-width: none; gap: 2px; padding: 3px 1px 2px; border-radius: 6px; }
+#left-panel .lt-buttons .cm-button .icon { width: 18px; height: 18px; flex: none; }
+#left-panel .lt-buttons .cm-button span { max-width: 100%; font-size: 0.72em; line-height: 1.15; overflow-wrap: anywhere; }
+#left-panel .lt-empty { margin: 6px 2px; color: var(--muted); font-size: 0.85em; }
+#left-panel .tools-split { flex: none; }
+#left-panel .lp-subhead { border-top: 1px solid var(--border); }
