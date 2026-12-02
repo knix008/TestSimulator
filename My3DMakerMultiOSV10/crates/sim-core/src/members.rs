@@ -859,6 +859,35 @@ fn internal_with(model: &Model, pe: &Prepared, u: &[f64], large: bool, tangent: 
     let mut f = vec![0.0; n];
     for b in 0..n / 3 { for c in 0..3 { f[3 * b + c] = (0..3).map(|r| ax[r][c] * fl[3 * b + r]).sum(); } }
     if !tangent { return (f, None); }
+    if large && rots.is_none() && pe.section.is_some() {
+        // The corotational beam tangent: central differences of the internal force (the turning of the frame
+        // with the displacements is in it, so Newton converges quadratically, also near limit points),
+        // symmetrised for the solvers.
+        let ue: Vec<f64> = pe.dofs.iter().map(|&d| u.get(d).copied().unwrap_or(0.0)).collect();
+        let loc: Vec<usize> = (0..n).collect();
+        let size = (0..el.len()).flat_map(|a| (0..el.len()).map(move |b| (a, b))).filter(|(a, b)| a < b && (el[*a] as usize) < model.x.len() && (el[*b] as usize) < model.x.len())
+            .map(|(a, b)| norm(sub(model.x[el[a] as usize], model.x[el[b] as usize]))).fold(0.0, f64::max).max(1e-9);
+        let force = |v: &[f64]| -> Vec<f64> {
+            let (ax, ul) = local_state_with(model, &mem.kind, el, &loc, v, true, None);
+            let fl: Vec<f64> = (0..n).map(|i| (0..n).map(|j| pe.kl[i][j] * ul[j]).sum()).collect();
+            let mut g = vec![0.0; n];
+            for b in 0..n / 3 { for c in 0..3 { g[3 * b + c] = (0..3).map(|r| ax[r][c] * fl[3 * b + r]).sum(); } }
+            g
+        };
+        let mut kg = vec![0.0; n * n];
+        let mut v = ue.clone();
+        for j in 0..n {
+            let h = if j % 6 < 3 { 1e-6 * size } else { 1e-6 };
+            v[j] = ue[j] + h;
+            let fp = force(&v);
+            v[j] = ue[j] - h;
+            let fm = force(&v);
+            v[j] = ue[j];
+            for i in 0..n { kg[i * n + j] = (fp[i] - fm[i]) / (2.0 * h); }
+        }
+        for i in 0..n { for j in 0..i { let s = 0.5 * (kg[i * n + j] + kg[j * n + i]); kg[i * n + j] = s; kg[j * n + i] = s; } }
+        return (f, Some(kg));
+    }
     let mut k = pe.kl.clone();
     if large {
         // The geometric stiffness of the current axial force (beams) or membrane forces (shells).

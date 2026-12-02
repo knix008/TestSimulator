@@ -2,8 +2,11 @@
 //
 // Everything is in millimetres. A drawing sheet (drawingSvg) is already drawn at its real size, so on
 // its own paper size with no margins at 1:1 it prints to scale; "fit" scales it into the printable area.
-// A part or assembly is a picture of the 3D view under a title line.
+// A part or assembly is a picture of the 3D view under a title line. A report is laid out anew on the
+// paper (print/report-pages.js), over as many pages as it needs, with its own paper, header, page
+// numbers and parts.
 import { PRINT_KEY } from '../domain/settings.js';
+import { REPORT_PARTS } from './report-pages.js';
 
 /** Paper sizes, portrait (width < height), mm. */
 export const PAPERS = {
@@ -23,6 +26,7 @@ export const CAPTURE_DPI = 200;
 
 const COMMON = { printer: '', copies: 1, color: 'color', framing: 'screen' };
 const MODEL = { paper: 'A4', orientation: 'landscape', margin: 'normal' };
+const REPORT = { paper: 'A4', orientation: 'portrait', margin: 'normal', header: true, pageNumbers: true, include: Object.fromEntries(REPORT_PARTS.map((p) => [p, true])) };
 
 /** A setup with every field valid. */
 export function normalizeSetup(raw = {}) {
@@ -37,6 +41,9 @@ export function normalizeSetup(raw = {}) {
     margin: r.margin in MARGINS ? r.margin : MODEL.margin,
     scale: r.scale === 'fit' ? 'fit' : 'actual',
     framing: r.framing === 'model' ? 'model' : 'screen',
+    header: r.header !== false,
+    pageNumbers: r.pageNumbers !== false,
+    include: Object.fromEntries(REPORT_PARTS.map((p) => [p, r.include?.[p] !== false])),
   };
 }
 
@@ -56,7 +63,9 @@ export function storeSetup(storage, setup, mode) {
     const old = loadStored(storage);
     const keep = { printer: s.printer, copies: s.copies, color: s.color, framing: s.framing };
     const model = mode === 'model' ? { paper: s.paper, orientation: s.orientation, margin: s.margin } : { paper: old.paper, orientation: old.orientation, margin: old.margin };
-    storage?.setItem(PRINT_KEY, JSON.stringify({ ...keep, ...model }));
+    // A report keeps its own paper and choices (a portrait report and a landscape model picture do not mix).
+    const report = mode === 'report' ? { paper: s.paper, orientation: s.orientation, margin: s.margin, header: s.header, pageNumbers: s.pageNumbers, include: s.include } : old.report;
+    storage?.setItem(PRINT_KEY, JSON.stringify({ ...keep, ...model, ...(report ? { report } : {}) }));
     return true;
   } catch {
     return false;
@@ -65,10 +74,12 @@ export function storeSetup(storage, setup, mode) {
 
 /**
  * The paper a document opens with. A drawing: its own sheet size, landscape, no margins, 1:1 — the sheet
- * prints to scale. A model: the stored paper. Printer, copies and colour are always the stored ones.
+ * prints to scale. A model: the stored paper. A report: its stored paper and choices (A4 portrait at
+ * first). Printer, copies and colour are always the stored ones.
  */
 export function initialSetup(stored, { mode, sheet } = {}) {
   const base = normalizeSetup(stored);
+  if (mode === 'report') return normalizeSetup({ ...base, ...REPORT, ...(stored?.report ?? {}) });
   if (mode !== 'drawing') return base;
   return { ...base, paper: sheet in PAPERS ? sheet : 'A3', orientation: 'landscape', margin: 'none', scale: 'actual' };
 }

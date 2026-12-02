@@ -37,6 +37,10 @@ export const ICONS_SIMX = {
   // supports and loads
   bcFixed: '<path d="M4 18h16"/>' + hatch + '<path d="M8 18V6h8v12"/>',
   bcDisplacement: '<rect x="4" y="8" width="9" height="9" rx="1"/><rect x="11" y="6" width="9" height="9" rx="1" stroke-dasharray="2 2"/><path d="M7 4h6M11 2l2 2-2 2"/>',
+  bcCyclic: '<path d="M12 12 12 3.5A8.5 8.5 0 0 1 19.4 7.8z"/><path d="M5 9a8 8 0 0 0 1.6 9.2M9 20.5a8 8 0 0 0 7.5-1.2" stroke-dasharray="2 2"/><path d="M14.8 17.6l1.9 1.3-.6 2.2"/>',
+  bcSymmetry: '<path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7 4 12l5 5z"/><path d="M15 7l5 5-5 5z"/>',
+  bcBushing: '<rect x="2.5" y="8" width="5" height="8" rx="1"/><rect x="16.5" y="8" width="5" height="8" rx="1"/><path d="M7.5 12h1.5l1.5-3 3 6 1.5-3h1.5"/>',
+  bcPointMass: '<circle cx="12" cy="9" r="4.5"/><path d="M12 13.5v3M7 20h10M9 16.5h6"/>',
   bcFrictionless: '<path d="M4 18h16"/><circle cx="8" cy="15.5" r="2"/><circle cx="16" cy="15.5" r="2"/><rect x="5" y="6" width="14" height="7.5" rx="1"/>',
   bcElastic: '<rect x="5" y="4" width="14" height="6" rx="1"/><path d="M8 10l-2 2 4 2-4 2 4 2-2 2M16 10l-2 2 4 2-4 2 4 2-2 2"/>',
   bcForce: '<path d="M12 3v14"/><path d="M8 13l4 4 4-4"/><path d="M5 21h14"/>',

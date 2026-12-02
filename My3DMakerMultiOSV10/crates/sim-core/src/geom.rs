@@ -413,11 +413,14 @@ fn patch_of(c: &Compiled, p: V3) -> (f64, u32) {
     }
 }
 
-/// The surface of leaf `leaf`'s face `local` (see patch_of) as a signed distance, outward positive.
+/// The surface of leaf `leaf`'s face `local` (see patch_of) as a signed distance, positive out of the body.
 fn patch_surf(c: &Compiled, p: V3, leaf: u32, local: u32) -> Option<f64> {
     let q = if c.identity { p } else { rot_apply_t(&c.r, sub(p, c.t)) };
-    if let Prim::Union(ch) | Prim::Subtract(ch) | Prim::Intersect(ch) = &c.prim {
-        return ch.iter().find_map(|x| patch_surf(x, q, leaf, local));
+    match &c.prim {
+        Prim::Union(ch) | Prim::Intersect(ch) => return ch.iter().find_map(|x| patch_surf(x, q, leaf, local)),
+        // A cut's faces face the other way (out of the body is into the cutting tool).
+        Prim::Subtract(ch) => return ch.iter().enumerate().find_map(|(i, x)| patch_surf(x, q, leaf, local).map(|d| if i == 0 { d } else { -d })),
+        _ => {}
     }
     if c.leaf != leaf { return None; }
     let rr = (q[0] * q[0] + q[1] * q[1]).sqrt();

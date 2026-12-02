@@ -1,5 +1,5 @@
-// The analysis report: an A4 page (SVG, for the print window and PDF) and an HTML document, with the
-// project, the system, its model (bodies, materials, mesh, conditions), the picture of the current
+// The analysis report: its content for the print window's pages (laid out there on the chosen paper)
+// and an HTML document, with the project, the system, its model (bodies, materials, mesh, conditions), the picture of the current
 // result with its colour scale, the result summary and the charts.
 import { BCS, SYSTEMS, STEPPED_BCS, loadStepsOf, stepFactorOf } from './catalog.js';
 import { OUTPUT_KINDS, outputsOf } from './project.js';
@@ -35,55 +35,28 @@ export function reportData(ctx, sys) {
   return { title: p.name || t('tabs.untitled', { n: 1 }), system: sys ? `${sys.name || t(`sys.${sys.type}`)} (${t(`sys.${sys.type}`)})` : '', date: new Date().toLocaleString(ctx.lang() === 'en' ? 'en-US' : 'ko-KR'), outputs, model, bcs, charts: r ? chartsOf(sys, r) : [] };
 }
 
-/** One A4 page as SVG (mm). image: data URL of the 3D view; legend: { title, unit, min, max, colormap, format }. */
-export function reportSvg(ctx, sys, { image = null, legend = null } = {}) {
+/**
+ * What the print window lays out on its pages (print/report-pages.js), all plain data: the title lines,
+ * the picture of the 3D view (image: a data URL, aspect: its width / height) with its colour scale
+ * (legend: { title, unit, min, max, colormap, bands, reverse, format }), the tables and the charts as SVG.
+ */
+export function reportContent(ctx, sys, { image = null, aspect = 1.6, legend = null } = {}) {
   const d = reportData(ctx, sys);
-  const W = 210; const H = 297;
-  const out = [];
-  let y = 18;
-  out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`);
-  out.push(`<text x="14" y="${y}" font-size="7" font-weight="700" fill="#111">${e(d.title)}</text>`);
-  out.push(`<text x="${W - 14}" y="${y}" font-size="3.2" text-anchor="end" fill="#555">${e(d.date)}</text>`);
-  y += 6;
-  out.push(`<text x="14" y="${y}" font-size="4.2" fill="#2b4a8b">${e(d.system)}</text>`);
-  y += 4;
-  out.push(`<line x1="14" y1="${y}" x2="${W - 14}" y2="${y}" stroke="#2b4a8b" stroke-width="0.4"/>`);
-  y += 4;
-  if (image) {
-    out.push(`<image href="${image}" x="14" y="${y}" width="${legend ? 150 : 182}" height="100" preserveAspectRatio="xMidYMid meet"/>`);
-    out.push(`<rect x="14" y="${y}" width="${legend ? 150 : 182}" height="100" fill="none" stroke="#ccc" stroke-width="0.25"/>`);
-    if (legend) {
-      out.push(`<text x="168" y="${y + 4}" font-size="3" font-weight="700">${e(legend.title)}</text><text x="168" y="${y + 8}" font-size="2.6" fill="#555">${e(legend.unit)}</text>`);
-      for (let i = 0; i < 9; i++) {
-        const tt = (8 - i) / 8;
-        const v = legend.min + tt * (legend.max - legend.min);
-        out.push(`<rect x="168" y="${y + 11 + i * 9}" width="6" height="8.6" fill="${cssColor(legend.reverse ? 1 - tt : tt, legend.colormap, legend.bands)}"/><text x="176" y="${y + 16.5 + i * 9}" font-size="2.7">${e(legend.format(v))}</text>`);
-      }
-    }
-    y += 106;
-  }
-  const table = (title, rows, cols = [60, 122]) => {
-    if (!rows.length) return;
-    out.push(`<text x="14" y="${y}" font-size="3.8" font-weight="700" fill="#2b4a8b">${e(title)}</text>`);
-    y += 2;
-    for (const r of rows) {
-      if (y > H - 20) return;
-      out.push(`<rect x="14" y="${y}" width="${cols[0] + cols[1]}" height="5.4" fill="${(rows.indexOf(r) % 2) ? '#f4f6fa' : '#fff'}"/><text x="16" y="${y + 3.8}" font-size="2.9">${e(r[0])}</text><text x="${16 + cols[0]}" y="${y + 3.8}" font-size="2.9">${e(String(r[1]).slice(0, 110))}</text>`);
-      y += 5.4;
-    }
-    y += 5;
+  const stops = legend ? Array.from({ length: 9 }, (_, i) => {
+    const tt = (8 - i) / 8;
+    return { color: cssColor(legend.reverse ? 1 - tt : tt, legend.colormap, legend.bands), label: legend.format(legend.min + tt * (legend.max - legend.min)) };
+  }) : [];
+  return {
+    title: d.title, system: d.system, date: d.date, footer: `My3DMaker · ${d.title}`,
+    image: image ? { url: image, aspect } : null,
+    legend: legend ? { title: legend.title, unit: legend.unit, stops } : null,
+    tables: [
+      { id: 'results', title: ctx.t('report.results'), rows: d.outputs },
+      { id: 'model', title: ctx.t('report.model'), rows: d.model },
+      { id: 'conditions', title: ctx.t('report.conditions'), rows: d.bcs },
+    ],
+    charts: d.charts.map((c) => ({ svg: lineChart(c, { t: ctx.t, units: ctx.units(), width: 640, height: 260 }) })),
   };
-  table(ctx.t('report.results'), d.outputs);
-  table(ctx.t('report.model'), d.model);
-  table(ctx.t('report.conditions'), d.bcs);
-  for (const c of d.charts.slice(0, 1)) {
-    if (y > H - 80) break;
-    const svg = lineChart(c, { t: ctx.t, units: ctx.units(), width: 640, height: 260 }).replace('<svg ', `<svg x="14" y="${y}" width="182" height="74" `);
-    out.push(svg);
-    y += 78;
-  }
-  out.push(`<text x="${W / 2}" y="${H - 8}" font-size="2.6" text-anchor="middle" fill="#888">My3DMaker · ${e(d.title)}</text>`);
-  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}mm" height="${H}mm" font-family="Roboto, 'Noto Sans KR', sans-serif">${out.join('')}</svg>`, sheetW: W, sheetH: H };
 }
 
 /** A stand-alone HTML report. */

@@ -124,6 +124,9 @@ export function buildJob(project, sys, { analysis = null, preview = false } = {}
       delete out.atCentroid;
       if (b.type === 'remoteDisplacement') for (const k of ['x', 'y', 'z', 'rx', 'ry', 'rz']) if (out[k] === null || out[k] === undefined || out[k] === '') delete out[k];
     }
+    if (b.type === 'cyclic' && Array.isArray(out.origin)) out.origin = out.origin.map((v) => v / UNIT);
+    // A point mass's location in model units (at the faces' centroid when asked).
+    if (b.type === 'pointMass' && Array.isArray(out.location)) out.location = out.location.map((v) => v / UNIT);
     if (b.type === 'inlet') { if (!out.useVector) delete out.vector; delete out.useVector; }
     if (b.type === 'displacement') for (const k of ['x', 'y', 'z']) if (out[k] === null || out[k] === undefined || out[k] === '') delete out[k];
     return out;
@@ -224,6 +227,8 @@ export function outputsOf(sys, result) {
   put('minSafety', r.max?.safety);
   put('maxPlasticStrain', r.max?.plasticStrain);
   put('maxCreepStrain', r.max?.creepStrain);
+  // Arc length: the load factor at the first limit point (collapse or snap-through).
+  if (result.nonlinear?.arcLength) put('limitLoadFactor', result.nonlinear.limitLoad);
   if (result.bolts?.length) put('boltForce', result.bolts[0].force);
   put('mass', result.mass);
   put('maxTemperature', r.max?.temperature ?? result.thermal?.max?.temperature);
@@ -257,7 +262,7 @@ export function outputsOf(sys, result) {
 /** Output quantity → unit kind (for display). */
 export const OUTPUT_KINDS = {
   boltForce: 'force', maxCreepStrain: 'strain', maxDisplacement: 'displacement', maxVonMises: 'stress', minSafety: 'ratio', maxPlasticStrain: 'strain', mass: 'mass', maxTemperature: 'temperature', minTemperature: 'temperature',
-  frequency1: 'frequency', frequency2: 'frequency', criticalSpeed1: 'rpm', loadFactor1: 'ratio', minLife: 'life', peakFrequency: 'frequency', compliance: 'energy', keptFraction: 'ratio',
+  frequency1: 'frequency', frequency2: 'frequency', criticalSpeed1: 'rpm', loadFactor1: 'ratio', limitLoadFactor: 'ratio', minLife: 'life', peakFrequency: 'frequency', compliance: 'energy', keptFraction: 'ratio',
   drag: 'force', lift: 'force', cd: 'ratio', maxSpeed: 'velocity', maxFluidTemperature: 'temperature', pressureDrop: 'pressure',
   capacitance: 'capacitance', energy: 'energy', resistance: 'resistance', power: 'power', maxField: 'efield', maxCurrentDensity: 'currentDensity',
   inductance: 'inductance', force: 'force', maxFlux: 'flux', maxSpl: 'spl', eddyLoss: 'power', acResistance: 'resistance', maxMach: 'ratio', wallPressure: 'pressure', massFlow: 'flowRate', globalMaxVonMises: 'stress',

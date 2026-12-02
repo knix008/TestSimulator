@@ -208,14 +208,19 @@ impl Model {
         let solid_ids: Vec<usize> = (0..bodies.len()).filter(|&i| !crate::members::is_member(&bodies[i].shape)).collect();
         // A thin curved body (a coil's wall thinner than an element and a half) gets elements of 0.6 of its
         // thickness: with one element across, the triangles of its two sides join across the wall and the
-        // surface comes out crumpled. Bodies of boxes need none (grid planes run through their faces). The
-        // grid refines whole slabs across the domain, so the sizes grow until the mesh would be at most
-        // 2.5 times as large.
+        // surface comes out crumpled. A wall thinner than one element (a shield can, a coil around a core
+        // leg) needs more — 0.45 of it, down to a fifth of the element size: there a node in the middle of
+        // the wall otherwise lies on both its sides, and wherever it goes a triangle crosses the wall.
+        // Bodies of boxes need none (grid planes run through their faces). The grid refines whole slabs
+        // across the domain, so the sizes grow until the mesh would be at most 2.5 times as large (5 times
+        // for walls thinner than an element).
         let autos: Vec<Option<f64>> = {
-            let base: Vec<Option<f64>> = solid_ids.iter().map(|&i| {
+            let thin: Vec<Option<(f64, bool)>> = solid_ids.iter().map(|&i| {
                 let b = &bodies[i];
                 if b.mesh_size.filter(|v| *v > 0.0).is_some() || geom::boxes_only(&b.shape) { None } else { thin_size(&solids[i], h) }
             }).collect();
+            let base: Vec<Option<f64>> = thin.iter().map(|t| t.map(|x| x.0)).collect();
+            let cap = if thin.iter().any(|t| t.map_or(false, |x| x.1)) { 5.0 } else { 2.5 };
             let ext: V3 = match enclosure { Some((a, c)) => [c[0] - a[0], c[1] - a[1], c[2] - a[2]], None => [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]] };
             let growth = |f: f64| -> f64 {
                 (0..3).map(|k| {
@@ -228,13 +233,29 @@ impl Model {
                 }).product()
             };
             let mut f = 1.0;
-            while growth(f) > 2.5 && f < 3.0 { f *= 1.1; }
+            while growth(f) > cap && f < 3.0 { f *= 1.1; }
             base.iter().map(|a| a.map(|sz| sz * f).filter(|sz| *sz < h)).collect()
         };
+        // Cracks: a finer grid around each front; a crack plane (and a straight front) square to an axis
+        // becomes a grid plane, so the elements meet along it without moving any node.
+        let cracks = crate::fracture::cracks_of(&job, &bodies, h)?;
+        let mut refine = Vec::new();
+        let mut crack_regions = Vec::new();
+        let mut crack_planes: Vec<(usize, usize, f64)> = Vec::new();
+        for cr in &cracks {
+            let si = solid_ids.iter().position(|&i| i == cr.body).ok_or("bc.crackBody")?;
+            let (lo, hi) = crate::fracture::front_box(cr, solids[cr.body].bbox);
+            refine.push((lo, hi, cr.size));
+            crack_regions.push((cr.clone(), si as u32));
+            let axis = |v: V3| (0..3).find(|&k| v[k].abs() > 1.0 - 1e-9);
+            if let Some(k) = axis(cr.n) { crack_planes.push((si, k, cr.o[k])); }
+            if cr.shape == crate::fracture::Shape::Straight { if let Some(k) = axis(cr.d) { crack_planes.push((si, k, cr.o[k] + cr.a * cr.d[k])); } }
+        }
         let bm: Vec<BodyMesh> = solid_ids.iter().enumerate().map(|(si, &i)| {
             let (b, s) = (&bodies[i], &solids[i]);
             let mut planes = [Vec::new(), Vec::new(), Vec::new()];
             if geom::axis_aligned(&b.shape) { geom::grid_planes(&b.shape, &mut planes); }
+            for &(cs, k, v) in &crack_planes { if cs == si { planes[k].push(v); } }
             BodyMesh { solid: s, planes, size: b.mesh_size.filter(|v| *v > 0.0).or(autos[si]) }
         }).collect();
         // Contacts other than bonded: (job contact index, solid a, solid b) — numbered among the solids.
@@ -245,7 +266,7 @@ impl Model {
             if a == b { return None; }
             Some((i, a, b))
         }).collect();
-        let hex = job.mesh.method.as_deref() == Some("hex") && hex_capable(&job.analysis);
+        let hex = job.mesh.method.as_deref() == Some("hex") && hex_capable(&job.analysis) && cracks.is_empty();
         let opt = MeshOptions {
             size: h,
             // Hexahedra are linear (with incompatible modes); only some analyses take them.
@@ -257,6 +278,8 @@ impl Model {
             max_nodes: job.mesh.max_nodes.unwrap_or(600_000),
             split: split.iter().map(|s| (s.1, s.2)).collect(),
             hex,
+            refine,
+            cracks: crack_regions,
             inflation: job.mesh.inflation_layers.filter(|n| *n > 0).map(|n| (n.min(20), job.mesh.inflation_first.filter(|v| *v > 0.0).unwrap_or(h / 5.0), job.mesh.inflation_growth.filter(|v| *v >= 1.0).unwrap_or(1.2))),
         };
         let mut mesh = if bm.is_empty() { Mesh::empty(h) } else { mesh::generate(&bm, &opt, ctx)? };
@@ -336,6 +359,15 @@ impl Model {
 
     /// Area-weighted nodal weights of faces (consistent for linear and quadratic triangles, in m²):
     /// node → weight, plus the area-weighted unit normal per node.
+    /// As `face_weights`, each face held along its own (mean) normal: a plane such as a symmetry plane,
+    /// whose jagged edges on a body turned to the grid would otherwise tilt their nodes' normals.
+    pub fn plane_weights(&self, faces: &[usize]) -> Vec<(u32, f64, V3)> {
+        faces.iter().flat_map(|&f| {
+            let n = geom::normalize(self.mesh.faces[f].normal);
+            self.face_weights(&[f]).into_iter().map(move |(node, w, _)| (node, w, n))
+        }).collect()
+    }
+
     pub fn face_weights(&self, faces: &[usize]) -> Vec<(u32, f64, V3)> {
         let u = self.unit();
         let mut acc: HashMap<u32, (f64, V3)> = HashMap::new();
@@ -423,8 +455,10 @@ impl Model {
 }
 
 /// The element size a thin curved body needs (see Model::build): 0.6 of its thickness (twice the deepest
-/// point inside, sampled), no smaller than a third of the element size; None when it is thick enough.
-fn thin_size(s: &Solid, h: f64) -> Option<f64> {
+/// point inside, sampled), no smaller than a third of the element size — for a wall thinner than an
+/// element 0.45 of it, no smaller than a fifth; None when it is thick enough.
+/// (size, whether the wall is thinner than one element)
+fn thin_size(s: &Solid, h: f64) -> Option<(f64, bool)> {
     let (lo, hi) = s.bbox;
     let n = 28;
     let mut depth: f64 = 0.0;
@@ -434,7 +468,7 @@ fn thin_size(s: &Solid, h: f64) -> Option<f64> {
     } } }
     let thickness = 2.0 * depth;
     if thickness <= 0.0 || thickness >= 1.5 * h { return None; }
-    Some((0.6 * thickness).max(h / 3.0))
+    if thickness < 1.05 * h { Some(((0.45 * thickness).max(h / 5.0), true)) } else { Some(((0.6 * thickness).max(h / 3.0), false)) }
 }
 
 /// Analyses that assemble hexahedra and wedges (the structural and thermal ones); the others keep the

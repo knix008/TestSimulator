@@ -7,6 +7,8 @@ import * as native from '../platform/native.js';
 let seq = 0;
 let worker = null;
 const waiting = new Map();
+/** The newest job of each `supersede` kind (its op). */
+const latest = new Map();
 
 function webWorker() {
   if (worker) return worker;
@@ -29,13 +31,20 @@ function webWorker() {
 
 /**
  * Runs `job` (an object). onProgress(fraction 0…1, message key). `signal.cancel()` stops it.
- * Resolves with the decoded result; rejects with an Error whose message is a key ("cancelled", "mesh.tooLarge" …).
+ * `supersede`: a kind of job (the preview mesh) of which only the newest matters — an older one of the
+ * same kind that has not started yet is dropped ('superseded'), one running on the desktop is stopped.
+ * Resolves with the decoded result; rejects with an Error whose message is a key ("cancelled", "superseded", "mesh.tooLarge" …).
  */
-export function runJob(job, { onProgress = null, signal = null } = {}) {
+export function runJob(job, { onProgress = null, signal = null, supersede = null } = {}) {
   const op = `sim-${Date.now().toString(36)}-${(++seq).toString(36)}`;
   const text = JSON.stringify(job);
+  const older = supersede ? latest.get(supersede) : null;
+  if (supersede) latest.set(supersede, op);
+  const forget = () => { if (supersede && latest.get(supersede) === op) latest.delete(supersede); };
   if (native.isDesktop()) {
     let unlisten = null;
+    // The older job of this kind stops (the newer one is all that is wanted).
+    if (older) native.invoke('cancel_simulation', { op: older }).catch(() => {});
     const done = (async () => {
       unlisten = await native.listen('sim-progress', (p) => { if (p.op === op) onProgress?.(p.fraction, p.key); });
       if (signal) signal.cancel = () => native.invoke('cancel_simulation', { op }).catch(() => {});
@@ -46,6 +55,7 @@ export function runJob(job, { onProgress = null, signal = null } = {}) {
         throw new Error(native.errorText(error));
       } finally {
         unlisten?.();
+        forget();
       }
     })();
     return done;
@@ -53,7 +63,9 @@ export function runJob(job, { onProgress = null, signal = null } = {}) {
   return new Promise((resolve, reject) => {
     const w = webWorker();
     const id = op;
-    waiting.set(id, { resolve: (buf) => { try { resolve(decodeResult(buf)); } catch (e) { reject(e); } }, reject, onProgress });
+    waiting.set(id, { resolve: (buf) => { forget(); try { resolve(decodeResult(buf)); } catch (e) { reject(e); } }, reject: (e) => { forget(); reject(e); }, onProgress });
+    // The older job of this kind is skipped when it has not started (the worker reads this first).
+    if (older && waiting.has(older)) w.postMessage({ skip: older });
     if (signal) {
       // A WebAssembly job cannot be interrupted from outside: the worker is replaced.
       signal.cancel = () => {

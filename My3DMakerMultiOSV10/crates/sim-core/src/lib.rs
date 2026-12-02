@@ -2,6 +2,8 @@
 //! `run_job_json` natively, the web build through WebAssembly (crates/sim-wasm); both return the
 //! same binary container (out.rs).
 pub mod cfd;
+pub mod cyclic;
+pub mod fracture;
 pub mod compressible;
 pub mod dense;
 pub mod doe;

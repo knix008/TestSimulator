@@ -80,22 +80,55 @@ pub fn add_pilots(model: &Model, pilots: &[Pilot], k: &mut Csr, fint: Option<(&m
     }
 }
 
-/// The remote points of a job (remote displacements, and remote forces with rigid behaviour).
+/// The remote points of a job: remote displacements, remote forces with rigid behaviour, point masses
+/// (at their point, carried by their faces), and bushings (one point on each body's faces, the spring
+/// between them).
 fn plan_pilots(model: &Model, nn: usize) -> Vec<Pilot> {
     let e_ref = model.mats.iter().map(|m| m.young).fold(0.0, f64::max);
     let h = model.mesh.h * model.unit();
     let mut out = Vec::new();
     for (i, bc) in model.job.bcs.iter().enumerate() {
         if !enabled(bc) { continue; }
-        let rigid = kind(bc) == "remoteDisplacement" || (kind(bc) == "remoteForce" && bc.get("behavior").and_then(|v| v.as_str()) == Some("rigid"));
-        if !rigid { continue; }
+        let rigid = matches!(kind(bc), "remoteDisplacement" | "pointMass") || (kind(bc) == "remoteForce" && bc.get("behavior").and_then(|v| v.as_str()) == Some("rigid"));
         let faces = model.faces_of(bc);
         if faces.is_empty() { continue; }
-        let point = geom::scale(vec3(bc, "point").unwrap_or_else(|| centroid_of(model, &faces)), model.unit());
-        let links = model.face_weights(&faces).into_iter().map(|(n, w, _)| (n, 100.0 * e_ref * w.max(0.05 * h * h) / h)).collect();
-        out.push(Pilot { bc: i, node: nn + 2 * out.len(), point, links });
+        let link = |faces: &[usize]| -> Vec<(u32, f64)> { model.face_weights(faces).into_iter().map(|(n, w, _)| (n, 100.0 * e_ref * w.max(0.05 * h * h) / h)).collect() };
+        if kind(bc) == "bushing" {
+            for group in bushing_groups(model, &faces) {
+                let point = geom::scale(centroid_of(model, &group), model.unit());
+                out.push(Pilot { bc: i, node: nn + 2 * out.len(), point, links: link(&group) });
+            }
+            continue;
+        }
+        if !rigid { continue; }
+        let atc = kind(bc) == "pointMass" && bc.get("atCentroid").and_then(|v| v.as_bool()).unwrap_or(true);
+        let given = if atc { None } else { vec3(bc, if kind(bc) == "pointMass" { "location" } else { "point" }) };
+        let point = geom::scale(given.unwrap_or_else(|| centroid_of(model, &faces)), model.unit());
+        out.push(Pilot { bc: i, node: nn + 2 * out.len(), point, links: link(&faces) });
     }
     out
+}
+
+/// A bushing's faces split by body: the first body's and the second's (Err when not exactly two bodies).
+pub fn bushing_groups(model: &Model, faces: &[usize]) -> Vec<Vec<usize>> {
+    let mut groups: Vec<(u32, Vec<usize>)> = Vec::new();
+    for &f in faces {
+        let r = model.mesh.faces[f].region;
+        match groups.iter_mut().find(|g| g.0 == r) { Some(g) => g.1.push(f), None => groups.push((r, vec![f])) }
+    }
+    if groups.len() == 2 { groups.into_iter().map(|g| g.1).collect() } else { Vec::new() }
+}
+
+/// The point masses of a job: (mass kg, point m, rotary inertia about it kg·m² on x, y, z).
+pub fn point_masses(model: &Model) -> Vec<(f64, V3, V3)> {
+    model.job.bcs.iter().filter(|bc| enabled(bc) && kind(bc) == "pointMass").filter_map(|bc| {
+        let faces = model.faces_of(bc);
+        if faces.is_empty() { return None; }
+        let atc = bc.get("atCentroid").and_then(|v| v.as_bool()).unwrap_or(true);
+        let given = if atc { None } else { vec3(bc, if kind(bc) == "pointMass" { "location" } else { "point" }) };
+        let point = geom::scale(given.unwrap_or_else(|| centroid_of(model, &faces)), model.unit());
+        Some((num(bc, "mass", 0.0).max(0.0), point, vec3(bc, "inertia").unwrap_or([0.0; 3])))
+    }).collect()
 }
 
 /// Area centroid of faces (model units).
@@ -141,7 +174,12 @@ pub fn assemble(model: &Model, with_mass: bool, thermal: Option<&Thermal>, ctx: 
     let solid = model.solid_elements();
     // Contact pairs couple nodes that share no element: they join the pattern as two-node elements;
     // remote points as (face node, pilot U, pilot θ) triples.
-    let links: Vec<Vec<u32>> = pilots.iter().flat_map(|p| p.links.iter().map(move |&(nd, _)| vec![nd, p.node as u32, p.node as u32 + 1])).collect();
+    let mut links: Vec<Vec<u32>> = pilots.iter().flat_map(|p| p.links.iter().map(move |&(nd, _)| vec![nd, p.node as u32, p.node as u32 + 1])).collect();
+    // Cyclic symmetry: each node of the high cut face tied to its low-face triangle.
+    let cyclic = crate::cyclic::plan(model)?;
+    if let Some(cy) = &cyclic { links.extend(cy.pattern_lists()); }
+    // A bushing's two points: their translations and rotations are coupled by its springs.
+    for pair in pilots.windows(2) { if pair[0].bc == pair[1].bc { links.push(vec![pair[0].node as u32, pair[0].node as u32 + 1, pair[1].node as u32, pair[1].node as u32 + 1]); } }
     let member_lists = crate::members::pattern_lists(model, nmesh, &rot);
     let mut k = Csr::pattern(nn, 3, &mut solid.iter().map(|&e| mesh.element(e)).chain(mesh.contact_nodes.iter().map(|c| vec![c.a, c.b])).chain(links.into_iter()).chain(member_lists.into_iter()));
     let mut m = if with_mass { Some(k.same_pattern()) } else { None };
@@ -200,9 +238,18 @@ pub fn assemble(model: &Model, with_mass: bool, thermal: Option<&Thermal>, ctx: 
     for node in 0..nn { if !used[node] { for c in 0..3 { fixed[3 * node + c] = true; unused[3 * node + c] = true; } } }
     add_pilots(model, &pilots, &mut k, None);
     if let Some(mm) = m.as_mut() {
-        // Pilot nodes get a small mass (and rotary inertia) so the mass matrix stays definite.
+        // Pilot nodes get a small mass (and rotary inertia) so the mass matrix stays definite; a point mass
+        // its mass and rotary inertia.
         let avg = mm.diag().iter().take(3 * nmesh).sum::<f64>() / (3 * nmesh).max(1) as f64;
-        for p in &pilots { for d in 0..6 { mm.add(3 * p.node + d, 3 * p.node + d, 1e-6 * avg); } }
+        for p in &pilots {
+            for d in 0..6 { mm.add(3 * p.node + d, 3 * p.node + d, 1e-6 * avg); }
+            let bc = &model.job.bcs[p.bc];
+            if kind(bc) == "pointMass" {
+                let m0 = num(bc, "mass", 0.0).max(0.0);
+                let j = vec3(bc, "inertia").unwrap_or([0.0; 3]);
+                for d in 0..3 { mm.add(3 * p.node + d, 3 * p.node + d, m0); mm.add(3 * (p.node + 1) + d, 3 * (p.node + 1) + d, j[d].max(0.0)); }
+            }
+        }
     }
     let mut xs = model.x.clone();
     let mut rot_at = vec![[0.0; 3]; nrot];
@@ -211,6 +258,10 @@ pub fn assemble(model: &Model, with_mass: bool, thermal: Option<&Thermal>, ctx: 
     for p in &pilots { xs.push(p.point); xs.push(p.point); }
     let mut asm = Assembly { k, m, f, fixed, values, n, unused, xs, pilots, rot };
     apply_bcs(model, &mut asm, 1.0, ctx)?;
+    // Cyclic symmetry, every sector alike (harmonic index 0); a modal analysis ties each index itself.
+    if let Some(cy) = &cyclic {
+        if model.job.analysis != "modal" { let rows = cy.rows(0, asm.n); cy.add_penalty(&mut asm.k, &rows); }
+    }
     contact_springs(model, &mut asm);
     Ok(asm)
 }
@@ -235,7 +286,22 @@ pub fn apply_bcs_with(model: &Model, asm: &mut Assembly, scale_of: &dyn Fn(usize
         let scale = scale_of(bi);
         let faces = model.faces_of(bc);
         match kind(bc) {
-            "frictionless" | "elastic" if loads_only => {}
+            "frictionless" | "symmetry" | "elastic" | "bushing" if loads_only => {}
+            "bushing" => {
+                // Springs between the two bodies' points: translational (N/m) and rotational (N·m/rad), each axis.
+                let ps: Vec<&Pilot> = asm.pilots.iter().filter(|p| std::ptr::eq(&model.job.bcs[p.bc], bc)).collect();
+                if ps.len() != 2 { return Err("bc.bushingBodies".into()); }
+                let kt = vec3(bc, "springStiffness").unwrap_or([1e6; 3]);
+                let kr = vec3(bc, "rotationalStiffness").unwrap_or([0.0; 3]);
+                for (off, kk) in [(0usize, kt), (1, kr)] {
+                    for c in 0..3 {
+                        let (a, b) = (3 * (ps[0].node + off) + c, 3 * (ps[1].node + off) + c);
+                        let s = kk[c].max(0.0);
+                        if s == 0.0 { continue; }
+                        asm.k.add(a, a, s); asm.k.add(b, b, s); asm.k.add(a, b, -s); asm.k.add(b, a, -s);
+                    }
+                }
+            }
             "fixed" => {
                 // Beams and shells are clamped: their rotations too.
                 let nmesh = mesh.nnodes();
@@ -255,12 +321,14 @@ pub fn apply_bcs_with(model: &Model, asm: &mut Assembly, scale_of: &dyn Fn(usize
                     }
                 }
             }
-            "frictionless" | "elastic" => {
-                // A stiff (or the given) spring normal to the face; elastic: all directions scaled by area.
+            "frictionless" | "symmetry" | "elastic" => {
+                // A stiff (or the given) spring normal to the face; elastic: all directions scaled by area. A
+                // symmetry plane holds the normal displacement like a frictionless support.
                 let e_ref = model.mats.iter().map(|m| m.young).fold(0.0, f64::max);
                 let h = mesh.h * model.unit();
-                for (node, w, nrm) in model.face_weights(&faces) {
-                    if kind(bc) == "frictionless" {
+                let wts = if kind(bc) == "symmetry" { model.plane_weights(&faces) } else { model.face_weights(&faces) };
+                for (node, w, nrm) in wts {
+                    if kind(bc) != "elastic" {
                         let s = 1e3 * e_ref * w.max(h * h * 0.05) / h;
                         add_diag_block(&mut asm.k, node as usize, nrm, s);
                     } else {
@@ -366,6 +434,13 @@ pub fn apply_bcs_with(model: &Model, asm: &mut Assembly, scale_of: &dyn Fn(usize
                             } else { geom::scale(g, sign) };
                             for q in 0..3 { asm.f[3 * nd + q] += scale * share * b[q]; }
                         }
+                    }
+                }
+                // Point masses: their weight (or inertial force) at their point.
+                if kind(bc) != "rotation" && targets.is_empty() {
+                    for p in asm.pilots.iter().filter(|p| kind(&model.job.bcs[p.bc]) == "pointMass") {
+                        let m0 = num(&model.job.bcs[p.bc], "mass", 0.0).max(0.0);
+                        for q in 0..3 { asm.f[3 * p.node + q] += scale * m0 * sign * g[q]; }
                     }
                 }
                 for &e in &solid {
@@ -624,7 +699,7 @@ pub fn reactions_with_pilots(model: &Model, pilots: &[Pilot], r: &[f64]) -> Valu
 pub fn reactions_from(model: &Model, residual: &[f64]) -> Value {
     let mut list = Vec::new();
     for bc in &model.job.bcs {
-        if !enabled(bc) || !matches!(kind(bc), "fixed" | "displacement" | "frictionless" | "elastic") { continue; }
+        if !enabled(bc) || !matches!(kind(bc), "fixed" | "displacement" | "frictionless" | "symmetry" | "elastic") { continue; }
         let faces = model.faces_of(bc);
         let nodes = model.mesh.face_nodes(&faces);
         let mut r = [0.0; 3];
@@ -662,6 +737,8 @@ fn mass_volume(model: &Model) -> Result<(f64, f64, V3), String> {
     mass += mm;
     vol += mv;
     for c in 0..3 { cg[c] += mc[c]; }
+    // Point masses.
+    for (m0, p, _) in point_masses(model) { mass += m0; for c in 0..3 { cg[c] += m0 * p[c]; } }
     for c in 0..3 { cg[c] /= mass.max(1e-300); }
     Ok((mass, vol, cg))
 }
@@ -812,6 +889,7 @@ fn run_static_steps(model: &Model, out: &mut Out, ctx: &mut Ctx, nsteps: usize) 
     let units = if bolts.is_empty() { Vec::new() } else { ctx.sub(0.3, 0.4, |c| bolt_units(model, &asm, &bolts, c))? };
     let mut steps = Vec::with_capacity(nsteps);
     let mut last = None;
+    let mut last_u = Vec::new();
     for k in 1..=nsteps {
         let tf = thermal_bc.map(|i| step_factor(&model.job.bcs[i], k)).unwrap_or(1.0);
         let (fk, vk) = step_loads(model, &mut asm, &|bi| step_factor(&model.job.bcs[bi], k))?;
@@ -837,6 +915,7 @@ fn run_static_steps(model: &Model, out: &mut Out, ctx: &mut Ctx, nsteps: usize) 
         steps.push(json!({ "step": k, "time": k as f64, "result": res, "reactions": reac, "strainEnergy": energy, "bolts": bolt_rows,
             "factors": model.job.bcs.iter().map(|b| json!({ "id": b.get("id").cloned().unwrap_or(Value::Null), "factor": step_factor(b, k) })).collect::<Vec<_>>() }));
         last = Some(st);
+        last_u = u;
         ctx.step(lo + 0.55 / nsteps as f64, "progress.loadStep")?;
     }
     // The last step is the result.
@@ -847,6 +926,11 @@ fn run_static_steps(model: &Model, out: &mut Out, ctx: &mut Ctx, nsteps: usize) 
     if !bolts.is_empty() { out.set("bolts", fin["bolts"].clone()); }
     let maxes: Vec<Value> = steps.iter().map(|s| json!({ "time": s["time"], "displacement": s["result"]["max"]["displacement"], "vonMises": s["result"]["max"]["vonMises"], "safety": s["result"]["max"]["safety"] })).collect();
     out.set("loadSteps", json!({ "count": nsteps, "steps": steps, "max": maxes }));
+    // Cracks: at the last step (the J-integral leaves out thermal strains).
+    if !model.mesh.crack_pairs.is_empty() {
+        if uniform.is_some() { return Err("crack.thermal".into()); }
+        crate::fracture::evaluate(model, &last_u, out)?;
+    }
     summary(model, out)?;
     if model.setting_b("fatigue", false) { if let Some(st) = last { fatigue(model, out, &st)?; } }
     Ok(())
@@ -864,6 +948,8 @@ fn step_loads(model: &Model, asm: &mut Assembly, scale_of: &dyn Fn(usize) -> f64
 
 pub fn run_static(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), String> {
     let nsteps = model.setting_u("loadSteps", 1).clamp(1, 100);
+    // The crack's J-integral is for a linear elastic solution.
+    if has_nonlinear_contact(model) && !model.mesh.crack_pairs.is_empty() { return Err("crack.contact".into()); }
     if has_nonlinear_contact(model) && uniform_temperature(model).is_none() {
         // Contact that can open or slide: an elastic nonlinear (Newton) solution with the same supports and loads.
         out.note("contact.nonlinearPath");
@@ -896,6 +982,11 @@ pub fn run_static(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), Str
     out.set("reactions", reactions(model, &asm, &u));
     let energy = 0.5 * u.iter().zip(asm.f.iter()).map(|(a, b)| a * b).sum::<f64>();
     out.set("strainEnergy", json!(energy));
+    // Cracks: the J-integral leaves out thermal strains.
+    if !model.mesh.crack_pairs.is_empty() {
+        if uniform.is_some() { return Err("crack.thermal".into()); }
+        crate::fracture::evaluate(model, &u, out)?;
+    }
     summary(model, out)?;
     if model.setting_b("fatigue", false) { fatigue(model, out, &st)?; }
     Ok(())
@@ -1033,13 +1124,19 @@ pub fn run_thermal_stress(model: &Model, temps: &[f64], out: &mut Out, ctx: &mut
 /// Lowest modes of the supported structure. Returns (ω², B-normalised shapes, mass matrix).
 pub fn modes(_model: &Model, asm: &Assembly, nev: usize, ctx: &mut Ctx) -> Result<(Vec<f64>, Vec<Vec<f64>>), String> {
     let m = asm.m.as_ref().ok_or("modal.noMass")?;
-    let mut k = asm.k.clone();
+    modes_of(&asm.k, m, &asm.fixed, &asm.unused, &asm.xs, nev, ctx)
+}
+
+/// The lowest nev eigenpairs (ω², shape) of K φ = ω² M φ with the given supports.
+pub fn modes_of(k0: &Csr, m: &Csr, fixed: &[bool], unused: &[bool], xs: &[V3], nev: usize, ctx: &mut Ctx) -> Result<(Vec<f64>, Vec<Vec<f64>>), String> {
+    let n = k0.n;
+    let mut k = k0.clone();
     let mut mm = m.clone();
-    let mut dummy = vec![0.0; asm.n];
-    let zero = vec![0.0; asm.n];
-    k.constrain(&asm.fixed, &zero, &mut dummy);
-    mm.zero_fixed(&asm.fixed, 0.0);
-    let supported = asm.fixed.iter().zip(asm.unused.iter()).any(|(f, u)| *f && !u);
+    let mut dummy = vec![0.0; n];
+    let zero = vec![0.0; n];
+    k.constrain(fixed, &zero, &mut dummy);
+    mm.zero_fixed(fixed, 0.0);
+    let supported = fixed.iter().zip(unused.iter()).any(|(f, u)| *f && !u);
     // Free structures: a small shift makes K + σM definite (the rigid modes come out near 0 Hz).
     let sigma = if supported { 0.0 } else {
         let dk: f64 = k.diag().iter().sum();
@@ -1047,12 +1144,12 @@ pub fn modes(_model: &Model, asm: &Assembly, nev: usize, ctx: &mut Ctx) -> Resul
         1e-6 * dk / dm.max(1e-300)
     };
     let ks = if sigma > 0.0 { k.axpy(sigma, &mm) } else { k.clone() };
-    let pre = crate::sparse::precond(&ks, &asm.xs, 3);
-    let mask: Vec<bool> = asm.fixed.iter().map(|f| !f).collect();
+    let pre = crate::sparse::precond(&ks, xs, 3);
+    let mask: Vec<bool> = fixed.iter().map(|f| !f).collect();
     let a = |x: &[f64], y: &mut [f64]| ks.matvec(x, y);
     let b = |x: &[f64], y: &mut [f64]| mm.matvec(x, y);
     let t = |x: &[f64], y: &mut [f64]| pre.apply(x, y);
-    let e = lobpcg(&a, &b, &t, asm.n, nev, &mask, 1e-6, 600, ctx, 0.35, 0.85)?;
+    let e = lobpcg(&a, &b, &t, n, nev, &mask, 1e-6, 600, ctx, 0.35, 0.85)?;
     if !e.converged && e.values.is_empty() { return Err("eigen.noConvergence".into()); }
     Ok((e.values.iter().map(|v| (v - sigma).max(0.0)).collect(), e.vectors))
 }
@@ -1061,6 +1158,7 @@ fn rigid_vector(n: usize, dir: V3) -> Vec<f64> { (0..n).map(|i| dir[i % 3]).coll
 
 pub fn run_modal(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), String> {
     let nev = model.setting_u("modes", 6).clamp(1, 40);
+    if let Some(cy) = crate::cyclic::plan(model)? { return run_modal_cyclic(model, &cy, nev, out, ctx); }
     let asm = assemble(model, true, None, ctx)?;
     let (w2, shapes) = modes(model, &asm, nev, ctx)?;
     ctx.step(0.9, "progress.results")?;
@@ -1091,6 +1189,80 @@ pub fn run_modal(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), Stri
     Ok(())
 }
 
+/// Modes of a cyclic sector: nev of every harmonic index k = 0 … N/2 (the pair of a doubled index
+/// counted once), all sorted by frequency. Participation is that of the whole part (index 0 only: the
+/// others move no mass along an axis on the whole).
+fn run_modal_cyclic(model: &Model, cy: &crate::cyclic::Cyclic, nev: usize, out: &mut Out, ctx: &mut Ctx) -> Result<(), String> {
+    let asm = ctx.sub(0.0, 0.15, |c| assemble(model, true, None, c))?;
+    let m = asm.m.as_ref().ok_or("modal.noMass")?;
+    let n = asm.n;
+    let kmax = cy.sectors / 2;
+    let mut found: Vec<(f64, usize, Vec<f64>)> = Vec::new();
+    for k in 0..=kmax {
+        let rows = cy.rows(k, n);
+        let (f0, f1) = (0.15 + 0.75 * k as f64 / (kmax + 1) as f64, 0.15 + 0.75 * (k + 1) as f64 / (kmax + 1) as f64);
+        if !cy.doubled(k) {
+            let mut kk = asm.k.clone();
+            cy.add_penalty(&mut kk, &rows);
+            let (w2, ph) = ctx.sub(f0, f1, |c| modes_of(&kk, m, &asm.fixed, &asm.unused, &asm.xs, nev, c))?;
+            for (a, b) in w2.into_iter().zip(ph) { found.push((a, k, b)); }
+        } else {
+            // Two real copies (cos, sin): each frequency comes twice; one of each pair is kept.
+            let mut k2 = cy.doubled_matrix(&asm.k, true);
+            cy.add_penalty(&mut k2, &rows);
+            let m2 = cy.doubled_matrix(m, false);
+            let fixed2: Vec<bool> = asm.fixed.iter().chain(asm.fixed.iter()).copied().collect();
+            let unused2: Vec<bool> = asm.unused.iter().chain(asm.unused.iter()).copied().collect();
+            // The second copy placed well away: the preconditioner groups nodes by position and must not
+            // merge the two copies (it then stalls).
+            let span = asm.xs.iter().fold(0.0f64, |m, p| m.max(p[0].abs()).max(p[1].abs()).max(p[2].abs()));
+            let xs2: Vec<V3> = asm.xs.iter().copied().chain(asm.xs.iter().map(|p| [p[0] + 10.0 * span + 1.0, p[1], p[2]])).collect();
+            let (w2, ph) = ctx.sub(f0, f1, |c| modes_of(&k2, &m2, &fixed2, &unused2, &xs2, 2 * nev, c))?;
+            let mut kept = 0;
+            let mut last = -1.0f64;
+            for (a, b) in w2.into_iter().zip(ph) {
+                if last >= 0.0 && (a - last).abs() <= 1e-3 * a.abs().max(1e-12) { continue; }
+                last = a;
+                // The copy that moves most is the shape shown.
+                let (c, s) = (&b[..n], &b[n..]);
+                let nc: f64 = c.iter().map(|v| v * v).sum();
+                let ns: f64 = s.iter().map(|v| v * v).sum();
+                found.push((a, k, if nc >= ns { c.to_vec() } else { s.to_vec() }));
+                kept += 1;
+                if kept == nev { break; }
+            }
+        }
+    }
+    found.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    ctx.step(0.92, "progress.results")?;
+    let (mass, _, _) = mass_volume(model)?;
+    let mut list = Vec::new();
+    let mut cum = [0.0; 3];
+    for (i, (l, k, phi)) in found.iter().enumerate() {
+        let f = l.sqrt() / (2.0 * std::f64::consts::PI);
+        let mut part = [0.0; 3];
+        let mut eff = [0.0; 3];
+        if *k == 0 {
+            let mphi = m.mul(phi);
+            for (c, dir) in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].iter().enumerate() {
+                let mut r = rigid_vector(n, *dir);
+                for v in r.iter_mut().skip(3 * model.mesh.nnodes()) { *v = 0.0; }
+                part[c] = mphi.iter().zip(r.iter()).map(|(a, b)| a * b).sum::<f64>();
+                eff[c] = part[c] * part[c];
+                cum[c] += eff[c];
+            }
+        }
+        let shape = shape_field(model, phi);
+        let field = out.f32s(&shape.0);
+        let vec = out.f32s(&shape.1);
+        list.push(json!({ "mode": i + 1, "frequency": f, "harmonic": k, "participation": part, "effectiveMass": eff, "cumulative": [cum[0] / mass, cum[1] / mass, cum[2] / mass], "field": field, "vector": vec }));
+    }
+    out.set("modes", Value::Array(list));
+    out.set("cyclic", json!({ "sectors": cy.sectors, "ties": cy.links.len() }));
+    summary(model, out)?;
+    Ok(())
+}
+
 /// A mode shape scaled to a maximum displacement of 1: (magnitude per corner node, xyz per corner node).
 fn shape_field(model: &Model, phi: &[f64]) -> (Vec<f64>, Vec<f64>) {
     let nc = model.mesh.ncorner;
@@ -1104,6 +1276,23 @@ pub fn run_buckling(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
     let asm = ctx.sub(0.0, 0.3, |c| assemble(model, false, None, c))?;
     let u = ctx.sub(0.0, 0.3, |c| solve_static(model, &asm, c))?;
     let st = stresses(model, &u, None)?;
+    let e = buckling_modes(model, &asm, &u, &st, nev, ctx)?;
+    let mut list = Vec::new();
+    for (i, (factor, phi)) in e.iter().enumerate() {
+        let shape = shape_field(model, phi);
+        let field = out.f32s(&shape.0);
+        let vec = out.f32s(&shape.1);
+        list.push(json!({ "mode": i + 1, "factor": if factor.is_finite() { json!(factor) } else { Value::Null }, "field": field, "vector": vec }));
+    }
+    out.set("modes", Value::Array(list));
+    let res = put_fields(model, out, &u, &st, "");
+    out.set("result", res);
+    summary(model, out)?;
+    Ok(())
+}
+
+/// The linear buckling load factors (∞ where none) and mode shapes of the prestress of `u`.
+pub fn buckling_modes(model: &Model, asm: &Assembly, u: &[f64], st: &Stress, nev: usize, ctx: &mut Ctx) -> Result<Vec<(f64, Vec<f64>)>, String> {
     // Geometric stiffness from the prestress.
     let mesh = &model.mesh;
     let mut kg = asm.k.same_pattern();
@@ -1113,7 +1302,7 @@ pub fn run_buckling(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
         kg.add_element(&dofs3(&conn), &ke);
     }
     // Beams (axial force) and shells (membrane forces).
-    for el in crate::members::elements(model, mesh.nnodes(), &asm.rot, Some(&u))? { kg.add_element(&el.dofs, &el.k); }
+    for el in crate::members::elements(model, mesh.nnodes(), &asm.rot, Some(u))? { kg.add_element(&el.dofs, &el.k); }
     let mut k = asm.k.clone();
     let mut dummy = vec![0.0; asm.n];
     let zero = vec![0.0; asm.n];
@@ -1126,19 +1315,7 @@ pub fn run_buckling(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
     let b = |x: &[f64], y: &mut [f64]| k.matvec(x, y);
     let t = |x: &[f64], y: &mut [f64]| pre.apply(x, y);
     let e = lobpcg(&a, &b, &t, asm.n, nev, &mask, 1e-6, 800, ctx, 0.35, 0.9)?;
-    let mut list = Vec::new();
-    for (i, (mu, phi)) in e.values.iter().zip(e.vectors.iter()).enumerate() {
-        let factor = if *mu < 0.0 { -1.0 / mu } else { f64::INFINITY };
-        let shape = shape_field(model, phi);
-        let field = out.f32s(&shape.0);
-        let vec = out.f32s(&shape.1);
-        list.push(json!({ "mode": i + 1, "factor": if factor.is_finite() { json!(factor) } else { Value::Null }, "field": field, "vector": vec }));
-    }
-    out.set("modes", Value::Array(list));
-    let res = put_fields(model, out, &u, &st, "");
-    out.set("result", res);
-    summary(model, out)?;
-    Ok(())
+    Ok(e.values.iter().zip(e.vectors.into_iter()).map(|(mu, phi)| (if *mu < 0.0 { -1.0 / mu } else { f64::INFINITY }, phi)).collect())
 }
 
 /// Mode superposition data shared by harmonic, spectrum and random vibration.
@@ -1845,6 +2022,98 @@ mod tests {
         crate::out::decode(&run_job_json(&job, &mut |_, _| true).unwrap()).unwrap().0
     }
     const TIP: &str = r#""faces": [{ "body": "b1", "c": [100, 0, 0], "n": [1, 0, 0], "a": 100 }]"#;
+
+    fn beam_analysis(analysis: &str, bcs: &str, settings: &str) -> serde_json::Value {
+        let job = format!(r#"{{ "analysis": "{analysis}", "unit": 0.001,
+          "bodies": [{{ "id": "b1", "material": "steel", "shape": {{ "type": "box", "size": [100, 10, 10], "placement": {{ "position": [50, 0, 0] }} }} }}],
+          "mesh": {{ "size": 2.5, "order": 2 }},
+          "bcs": [ {{ "id": "s1", "type": "fixed", "faces": [{{ "body": "b1", "c": [0, 0, 0], "n": [-1, 0, 0], "a": 100 }}] }}{bcs} ],
+          "settings": {{ {settings} }} }}"#);
+        crate::out::decode(&run_job_json(&job, &mut |_, _| true).unwrap()).unwrap().0
+    }
+
+    #[test]
+    fn a_tip_point_mass_lowers_the_first_frequency_as_a_spring_and_mass_would() {
+        // The tip stiffness k from a static tip load, the beam's own mass mb: f = √(k / (m + 0.2357 mb)) / 2π.
+        let st = beam_with(&format!(r#"{{ "type": "force", "vector": [0, 0, -100], {TIP} }}"#), "");
+        let k = 100.0 / st["result"]["max"]["displacement"].as_f64().unwrap();
+        let mb = st["mass"].as_f64().unwrap();
+        let m = 0.5;
+        let v = beam_analysis("modal", &format!(r#", {{ "type": "pointMass", "mass": {m}, "atCentroid": true, {TIP} }}"#), r#""modes": 2"#);
+        let f = v["modes"][0]["frequency"].as_f64().unwrap();
+        let expect = (k / (m + 0.2357 * mb)).sqrt() / (2.0 * std::f64::consts::PI);
+        assert!((f - expect).abs() / expect < 0.03, "f {f} expected {expect}");
+        // Its mass counts in the model's.
+        assert!((v["mass"].as_f64().unwrap() - (mb + m)).abs() < 1e-6 * (mb + m) + 1e-9, "mass {}", v["mass"]);
+    }
+
+    #[test]
+    fn a_point_mass_weighs_its_mass_times_gravity() {
+        let m = 2.0;
+        let weighed = beam_analysis("static", &format!(r#", {{ "type": "pointMass", "mass": {m}, "atCentroid": true, {TIP} }}, {{ "type": "gravity", "vector": [0, 0, -9.80665] }}"#), "");
+        let own = beam_analysis("static", r#", { "type": "gravity", "vector": [0, 0, -9.80665] }"#, "");
+        let tip = beam_with(&format!(r#"{{ "type": "force", "vector": [0, 0, {}], {TIP} }}"#, -m * 9.80665), "");
+        let d = |v: &serde_json::Value| v["result"]["max"]["displacement"].as_f64().unwrap();
+        // Superposition: the point mass's weight adds the tip force's deflection to the beam's own.
+        assert!((d(&weighed) - (d(&own) + d(&tip))).abs() / d(&weighed) < 0.02, "{} vs {} + {}", d(&weighed), d(&own), d(&tip));
+        assert!((weighed["reactions"][0]["force"][2].as_f64().unwrap() - (weighed["mass"].as_f64().unwrap() * 9.80665)).abs() < 0.02 * m * 9.80665);
+    }
+
+    #[test]
+    fn symmetry_planes_give_the_exact_uniaxial_stretch() {
+        // A block on three symmetry planes, pulled on its +X face: uniform stress σ = p, stretch pL/E.
+        let p = 10e6;
+        let job = format!(r#"{{ "analysis": "static", "unit": 0.001,
+          "bodies": [{{ "id": "b", "material": "steel", "shape": {{ "type": "box", "size": [20, 10, 10], "placement": {{ "position": [10, 5, 5] }} }} }}],
+          "mesh": {{ "size": 2.5, "order": 2 }},
+          "bcs": [
+            {{ "id": "x", "type": "symmetry", "faces": [{{ "body": "b", "c": [0, 5, 5], "n": [-1, 0, 0], "a": 100 }}] }},
+            {{ "id": "y", "type": "symmetry", "faces": [{{ "body": "b", "c": [10, 0, 5], "n": [0, -1, 0], "a": 200 }}] }},
+            {{ "id": "z", "type": "symmetry", "faces": [{{ "body": "b", "c": [10, 5, 0], "n": [0, 0, -1], "a": 200 }}] }},
+            {{ "id": "p", "type": "pressure", "value": {}, "faces": [{{ "body": "b", "c": [20, 5, 5], "n": [1, 0, 0], "a": 100 }}] }} ],
+          "settings": {{}} }}"#, -p);
+        let v = crate::out::decode(&run_job_json(&job, &mut |_, _| true).unwrap()).unwrap().0;
+        let mat = crate::materials::library("steel").unwrap();
+        // The far corner: stretched pL/E along X, drawn in by Poisson on Y and Z (10 mm from their planes).
+        let (e, nu) = (mat.young, mat.poisson);
+        let d = v["result"]["max"]["displacement"].as_f64().unwrap();
+        // (Displacements in metres.)
+        let expect = p / e * (0.020f64.powi(2) + 2.0 * (nu * 0.010).powi(2)).sqrt();
+        assert!((d - expect).abs() / expect < 0.02, "corner moved {d} m expected {expect}");
+        let s = v["result"]["max"]["vonMises"].as_f64().unwrap();
+        assert!((s - p).abs() / p < 0.02, "σ {s} expected {p}");
+    }
+
+    fn bushed(faces: &str) -> Result<Vec<u8>, String> { bushed_in("static", faces) }
+    fn bushed_in(analysis: &str, faces: &str) -> Result<Vec<u8>, String> {
+        // Two blocks 2 mm apart: A held at its far end, B pulled at its far end, a bushing across the gap.
+        let job = format!(r#"{{ "analysis": "{analysis}", "unit": 0.001,
+          "bodies": [{{ "id": "a", "material": "steel", "shape": {{ "type": "box", "size": [20, 10, 10], "placement": {{ "position": [10, 0, 0] }} }} }},
+                     {{ "id": "b", "material": "steel", "shape": {{ "type": "box", "size": [20, 10, 10], "placement": {{ "position": [32, 0, 0] }} }} }}],
+          "mesh": {{ "size": 2.5, "order": 2 }},
+          "bcs": [
+            {{ "id": "fix", "type": "fixed", "faces": [{{ "body": "a", "c": [0, 0, 0], "n": [-1, 0, 0], "a": 100 }}] }},
+            {{ "id": "k", "type": "bushing", "springStiffness": [1e5, 1e5, 1e5], "rotationalStiffness": [100, 100, 100], "faces": [{faces}] }},
+            {{ "id": "f", "type": "force", "vector": [100, 0, 0], "faces": [{{ "body": "b", "c": [42, 0, 0], "n": [1, 0, 0], "a": 100 }}] }} ],
+          "settings": {{}} }}"#);
+        run_job_json(&job, &mut |_, _| true)
+    }
+
+    #[test]
+    fn a_bushing_carries_the_load_across_its_spring() {
+        let v = crate::out::decode(&bushed(r#"{ "body": "a", "c": [20, 0, 0], "n": [1, 0, 0], "a": 100 }, { "body": "b", "c": [22, 0, 0], "n": [-1, 0, 0], "a": 100 }"#).unwrap()).unwrap().0;
+        // The steel blocks hardly stretch: B moves by about F/k = 1 mm (displacements in metres).
+        let d = v["result"]["max"]["displacement"].as_f64().unwrap();
+        assert!((d - 1e-3).abs() < 3e-5, "B moved {d} m, expected about 0.001");
+        assert!((v["reactions"][0]["force"][0].as_f64().unwrap() + 100.0).abs() < 1.0, "{}", v["reactions"][0]["force"]);
+        // Faces on one body only: no bushing.
+        let one = bushed(r#"{ "body": "a", "c": [20, 0, 0], "n": [1, 0, 0], "a": 100 }"#);
+        assert_eq!(one.err().as_deref(), Some("bc.bushingBodies"));
+        // The nonlinear solution (its tangent carries the bushing too) agrees.
+        let nl = crate::out::decode(&bushed_in("nonlinear", r#"{ "body": "a", "c": [20, 0, 0], "n": [1, 0, 0], "a": 100 }, { "body": "b", "c": [22, 0, 0], "n": [-1, 0, 0], "a": 100 }"#).unwrap()).unwrap().0;
+        let dn = nl["result"]["max"]["displacement"].as_f64().unwrap();
+        assert!((dn - d).abs() / d < 0.01, "nonlinear {dn} vs linear {d}");
+    }
 
     #[test]
     fn remote_force_at_the_face_matches_a_force() {

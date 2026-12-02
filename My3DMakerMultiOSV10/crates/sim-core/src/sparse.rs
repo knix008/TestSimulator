@@ -730,3 +730,92 @@ pub fn solve_mesh(a: &Csr, b: &[f64], x: &[[f64; 3]], ndof: usize, ctx: &mut Ctx
     if !info.converged { return Err("solver.noConvergence".into()); }
     Ok(u)
 }
+
+/// Restarted GMRES, right preconditioned, for systems that need not be positive definite (the
+/// tangent stiffness past a limit point); `x` holds the start and the result.
+pub fn gmres(a: &Csr, b: &[f64], x: &mut [f64], m: &dyn Precond, tol: f64, restart: usize, max_iter: usize) -> CgInfo {
+    let n = a.n;
+    let dot = |p: &[f64], q: &[f64]| p.iter().zip(q.iter()).map(|(u, v)| u * v).sum::<f64>();
+    let bnorm = dot(b, b).sqrt();
+    if bnorm == 0.0 {
+        x.iter_mut().for_each(|v| *v = 0.0);
+        return CgInfo { iterations: 0, residual: 0.0, converged: true };
+    }
+    let mut total = 0;
+    let mut res;
+    let mut r = vec![0.0; n];
+    let mut w = vec![0.0; n];
+    let mut z = vec![0.0; n];
+    while total < max_iter {
+        a.matvec(x, &mut r);
+        for i in 0..n { r[i] = b[i] - r[i]; }
+        let beta = dot(&r, &r).sqrt();
+        res = beta / bnorm;
+        if res <= tol { return CgInfo { iterations: total, residual: res, converged: true }; }
+        let mut v: Vec<Vec<f64>> = vec![r.iter().map(|q| q / beta).collect()];
+        let mut h = vec![vec![0.0; restart]; restart + 1];
+        let (mut cs, mut sn) = (vec![0.0; restart], vec![0.0; restart]);
+        let mut g = vec![0.0; restart + 1];
+        g[0] = beta;
+        let mut k = 0;
+        while k < restart && total < max_iter {
+            m.apply(&v[k], &mut z);
+            a.matvec(&z, &mut w);
+            // Modified Gram-Schmidt.
+            for j in 0..=k {
+                let hj = dot(&w, &v[j]);
+                h[j][k] = hj;
+                for i in 0..n { w[i] -= hj * v[j][i]; }
+            }
+            let hn = dot(&w, &w).sqrt();
+            h[k + 1][k] = hn;
+            // Givens rotations.
+            for j in 0..k {
+                let t = cs[j] * h[j][k] + sn[j] * h[j + 1][k];
+                h[j + 1][k] = -sn[j] * h[j][k] + cs[j] * h[j + 1][k];
+                h[j][k] = t;
+            }
+            let d = (h[k][k] * h[k][k] + hn * hn).sqrt().max(1e-300);
+            cs[k] = h[k][k] / d;
+            sn[k] = hn / d;
+            h[k][k] = d;
+            h[k + 1][k] = 0.0;
+            g[k + 1] = -sn[k] * g[k];
+            g[k] *= cs[k];
+            total += 1;
+            k += 1;
+            res = g[k].abs() / bnorm;
+            if res <= tol || hn <= 1e-300 { break; }
+            v.push(w.iter().map(|q| q / hn).collect());
+        }
+        // y from the triangular system, x += M⁻¹ V y.
+        let mut y = vec![0.0; k];
+        for i in (0..k).rev() {
+            let mut s = g[i];
+            for j in i + 1..k { s -= h[i][j] * y[j]; }
+            y[i] = s / h[i][i];
+        }
+        let mut vy = vec![0.0; n];
+        for j in 0..k { for i in 0..n { vy[i] += y[j] * v[j][i]; } }
+        m.apply(&vy, &mut z);
+        for i in 0..n { x[i] += z[i]; }
+        if res <= tol { break; }
+    }
+    a.matvec(x, &mut r);
+    let true_res = (0..n).map(|i| (b[i] - r[i]).powi(2)).sum::<f64>().sqrt() / bnorm;
+    CgInfo { iterations: total, residual: true_res, converged: true_res <= tol * 10.0 }
+}
+
+/// Solves a mesh system that may be indefinite: conjugate gradients first, GMRES when they break down.
+pub fn solve_indefinite(a: &Csr, b: &[f64], pre: &dyn Precond) -> Result<Vec<f64>, String> {
+    let mut x = vec![0.0; a.n];
+    if let Ok(info) = pcg(a, b, &mut x, pre, 1e-9, 20000.max(a.n / 2), None) {
+        if info.converged { return Ok(x); }
+    }
+    let mut x = vec![0.0; a.n];
+    // Near a limit point the system is nearly singular: a long Krylov basis, and an inexact solve is
+    // still a good Newton step.
+    let info = gmres(a, b, &mut x, pre, 1e-10, a.n.clamp(1, 150), 20000.max(a.n));
+    if info.residual > 1e-6 || x.iter().any(|v| !v.is_finite()) { return Err("solver.noConvergence".into()); }
+    Ok(x)
+}

@@ -42,6 +42,17 @@ const T = {
   'mprint.kind.part': ['부품', 'Part'],
   'mprint.kind.assembly': ['어셈블리', 'Assembly'],
   'mprint.kind.drawing': ['도면', 'Drawing'],
+  'mprint.sectionContent': ['내용', 'Contents'],
+  'mprint.sectionPage': ['쪽', 'Pages'],
+  'mprint.part.image': ['결과 그림', 'Result picture'],
+  'mprint.part.legend': ['색 막대', 'Colour scale'],
+  'mprint.part.results': ['결과 요약', 'Result summary'],
+  'mprint.part.model': ['모델 정보', 'Model'],
+  'mprint.part.conditions': ['하중과 경계 조건', 'Loads and boundary conditions'],
+  'mprint.part.charts': ['그래프', 'Charts'],
+  'mprint.header': ['머리글(제목·날짜)', 'Header (title, date)'],
+  'mprint.pageNumbers': ['쪽 번호', 'Page numbers'],
+  'mprint.pageCount': ['{n}쪽', '{n} page(s)'],
 };
 
 export const ko = Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v[0]]));

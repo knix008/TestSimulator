@@ -75,7 +75,7 @@ export function fieldRows(ctx, base, obj, f, labelKey) {
 const FIELD_ICONS = {
   modes: 'simModal', steps: 'steps', endTime: 'clock', fmin: 'frequency', fmax: 'frequency', points: 'chartLine', damping: 'damper', vector: 'arrowVector', value: 'smartDim',
   direction: 'arrowVector', axis: 'axis', origin: 'origin', omega: 'rotate', h: 'bcConvection', ambient: 'thermometer', emissivity: 'sun', current: 'bcCurrent', turns: 'bcCoil',
-  remanence: 'bcMagnet', plasticity: 'simNonlinear', largeDeflection: 'bend', referenceTemperature: 'thermometer', volumeFraction: 'percent', iterations: 'repeat',
+  remanence: 'bcMagnet', plasticity: 'simNonlinear', largeDeflection: 'bend', arcLength: 'simBuckling', imperfection: 'smartDim', arcSteps: 'steps', referenceTemperature: 'thermometer', volumeFraction: 'percent', iterations: 'repeat',
   inletVelocity: 'arrowVector', turbulence: 'vortex', thermal: 'simThermal', buoyancy: 'arrowUp', fluid: 'droplet', flowType: 'simFluid', cellSize: 'grid', maxCells: 'grid',
   history: 'chartLine', spectrum: 'chartLine', psd: 'chartLine', speed: 'arrowVector', temperature: 'thermometer', friction: 'bcFrictionless', impedance: 'bcAbsorbing',
 };

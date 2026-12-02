@@ -166,3 +166,42 @@ test('STL round trip', () => {
   assert.equal(parseStl(new TextEncoder().encode(text)).length, 36);
   assert.equal(MATERIALS.length, 24);
 });
+
+test('cyclic symmetry, point mass and bushing go from the project to the solver in model units', () => {
+  const p = createProject('Sector');
+  // A 45° sector of an annulus (bore 40, outside 100, 8 thick), outlined in XY and extruded.
+  const a = Math.PI / 4;
+  const arc = (r, rev) => { const pts = Array.from({ length: 25 }, (_, i) => { const t = (a * i) / 24; return [r * Math.cos(t), r * Math.sin(t)]; }); return rev ? pts.reverse() : pts; };
+  const b = addBody(p, 'profileExtrude', { params: { height: 8 } });
+  b.profile = [...arc(50), ...arc(20, true)];
+  const s = addSystem(p, 'modal');
+  s.settings.modes = 1;
+  s.mesh.size = 0.004;
+  const rc = (20 * Math.sin(a / 2)) / (a / 2);
+  addBc(s, 'fixed', { faces: [{ body: b.id, c: [rc * Math.cos(a / 2), rc * Math.sin(a / 2), 0], n: [-Math.cos(a / 2), -Math.sin(a / 2), 0], a: 20 * a * 8 }] });
+  addBc(s, 'cyclic', { sectors: 8, axis: [0, 0, 1], origin: [0, 0, 0], faces: [{ body: b.id, c: [35, 0, 0], n: [0, -1, 0], a: 240 }, { body: b.id, c: [35 * Math.cos(a), 35 * Math.sin(a), 0], n: [-Math.sin(a), Math.cos(a), 0], a: 240 }] });
+  const job = buildJob(p, s);
+  assert.deepEqual(job.bcs.find((x) => x.type === 'cyclic').origin, [0, 0, 0]);
+  const r = solve(job);
+  // Every harmonic index 0 … 4 of the eight sectors, one mode each, sorted by frequency.
+  const ks = r.modes.map((m) => m.harmonic).sort();
+  assert.deepEqual(ks, [0, 1, 2, 3, 4]);
+  assert.ok(r.modes.every((m, i) => i === 0 || m.frequency >= r.modes[i - 1].frequency));
+  // A point mass's location (m on screen) reaches the solver in model units (mm).
+  const pm = addBc(s, 'pointMass', { mass: 1, atCentroid: false, location: [0.03, 0.01, 0], faces: [{ body: b.id, c: [50, 0, 0], n: [1, 0, 0], a: 8 }] });
+  assert.deepEqual(buildJob(p, s).bcs.find((x) => x.id === pm.id).location.map((v) => Math.round(v)), [30, 10, 0]);
+});
+
+test('the arc length setting and its imperfection reach the solver, and the limit load becomes an output', () => {
+  const p = createProject('Column');
+  const b = addBody(p, 'box', { params: { size: [0.01, 0.01, 0.2] } });
+  const s = addSystem(p, 'nonlinear');
+  Object.assign(s.settings, { arcLength: true, imperfection: 0.002, largeDeflection: true, plasticity: false });
+  addBc(s, 'fixed', { faces: [{ body: b.id, c: [0, 0, -100], n: [0, 0, -1], a: 100 }] });
+  const job = buildJob(p, s);
+  // Metres on screen, millimetres for the solver.
+  assert.equal(Math.round(job.settings.imperfection * 1000) / 1000, 2);
+  assert.equal(job.settings.arcLength, true);
+  assert.equal(outputsOf(s, { result: {}, nonlinear: { arcLength: true, limitLoad: 0.62 } }).limitLoadFactor, 0.62);
+  assert.equal(outputsOf(s, { result: {}, nonlinear: { arcLength: false, limitLoad: 0.62 } }).limitLoadFactor, undefined);
+});

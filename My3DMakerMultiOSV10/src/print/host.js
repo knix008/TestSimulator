@@ -8,7 +8,8 @@
 
 /**
  * deps: { popups, viewport(), info() → { mode, name, kindLabel, material, sheet },
- *         drawing() → { svg, sheetW, sheetH }, saveExport(name, type, bytes, mime), showError(key, error, context), safeName() }
+ *         drawing() → { svg, sheetW, sheetH }, report() → the report's content (sim/report.js reportContent),
+ *         saveExport(name, type, bytes, mime), showError(key, error, context), safeName() }
  */
 export function createPrintHost(deps) {
   let running = false;
@@ -62,12 +63,13 @@ export function createPrintHost(deps) {
 
   async function renderOne(req) {
     if (req.type === 'drawing') return { ...(await deps.drawing()) };
+    if (req.type === 'report') return { ...(await deps.report()) };
     const w = Math.max(16, Math.min(8192, Math.round(Number(req.w) || 0)));
     const h = Math.max(16, Math.min(8192, Math.round(Number(req.h) || 0)));
     return { url: captureModel(w, h, req.framing === 'model' ? 'model' : 'screen') };
   }
 
-  /** The print window asks: { gen, request: { type: 'drawing' } | { type: 'model', w, h, key } }. The newest wins. */
+  /** The print window asks: { gen, request: { type: 'drawing' | 'report' } | { type: 'model', w, h, key } }. The newest wins. */
   async function render(data) {
     if (data?.request) queue = [data.request];
     if (running) return;

@@ -26,8 +26,6 @@ export function placeDrawingSvg(svg, place) {
  *   content: drawing → { svg, sheetW, sheetH }; model → { url } (null while the picture is on its way)
  */
 export function pageSvg({ mode, geometry, setup, content, info = {}, t = (k) => k, date = '' }) {
-  const { width: W, height: H } = geometry;
-  const mono = setup.color === 'mono';
   let body = '';
   if (mode === 'drawing') {
     if (content?.svg) {
@@ -49,6 +47,13 @@ export function pageSvg({ mode, geometry, setup, content, info = {}, t = (k) => 
       ${content?.url ? `<image href="${esc(content.url)}" x="${n(picture.x)}" y="${n(picture.y)}" width="${n(picture.w)}" height="${n(picture.h)}" preserveAspectRatio="xMidYMid meet"/>` : `<text x="${n(picture.x + picture.w / 2)}" y="${n(picture.y + picture.h / 2)}" font-family="sans-serif" font-size="5" fill="#888" text-anchor="middle">${esc(t('mprint.preparing'))}</text>`}
       <rect x="${n(picture.x)}" y="${n(picture.y)}" width="${n(picture.w)}" height="${n(picture.h)}" fill="none" stroke="#000" stroke-width="0.25"/>`;
   }
+  return pageFrame(geometry, setup, body);
+}
+
+/** A page: the paper (white) in millimetres with `body` on it, grey in black-and-white. */
+export function pageFrame(geometry, setup, body) {
+  const { width: W, height: H } = geometry;
+  const mono = setup.color === 'mono';
   return `<svg xmlns="http://www.w3.org/2000/svg" class="print-page-svg" viewBox="0 0 ${n(W)} ${n(H)}" width="${Math.round(W * PX_PER_MM)}" height="${Math.round(H * PX_PER_MM)}">
   <filter id="print-mono" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/></filter>
   <rect x="0" y="0" width="${n(W)}" height="${n(H)}" fill="#fff"/>

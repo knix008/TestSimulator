@@ -15,7 +15,7 @@ import { SAMPLES, SAMPLE_GROUPS, buildSample } from './sim/samples.js';
 import { resultItems, chartsOf, displayOf, stepView } from './sim/results.js';
 import { CAD_EXTENSIONS, cadBodies, cadKind, readCad } from './sim/cad/index.js';
 import { runJob, solverInfo } from './sim/engine.js';
-import { reportHtml, reportSvg } from './sim/report.js';
+import { reportHtml, reportContent } from './sim/report.js';
 import { fmt, toDisplay, toSI, unitLabel, SYSTEMS as UNIT_SYSTEMS, SYSTEM_SHORT } from './sim/units.js';
 import { createModel } from './app-model.js';
 import { outlineHtml, detailsHtml, toolboxHtml, schematicHtml, dataTabHtml, studyTabHtml, dataListHtml, studyTreeHtml, contactLabel } from './ui/simpanels.js';
@@ -90,6 +90,7 @@ const selected = () => state.sel;
 function resultTitle(sys, item) {
   if (item.mode) {
     if (item.quantity === 'bucklingMode') return t('res.bucklingModeN', { n: item.index + 1, f: item.mode.factor === null ? '—' : fmt(item.mode.factor, 4) });
+    if (item.mode.harmonic !== undefined) return t('res.modeHarmonicN', { n: item.index + 1, f: fmt(item.mode.frequency, 4), k: item.mode.harmonic });
     return t('res.modeN', { n: item.index + 1, f: fmt(item.mode.frequency, 4) });
   }
   return t(`res.${item.quantity}`);
@@ -789,17 +790,20 @@ function printReport() {
     printHost = createPrintHost({
       popups, safeName, saveExport, showError,
       viewport: () => null,
-      info: () => ({ mode: 'drawing', kind: 'drawing', name: state.project?.name ?? '', kindLabel: t('print.kindReport'), sheet: 'A4', sheetW: 210, sheetH: 297 }),
-      drawing: async () => {
+      // The report is laid out in the print window on the paper chosen there, over as many pages as it needs.
+      info: () => ({ mode: 'report', kind: 'report', name: state.project?.name ?? '', kindLabel: t('print.kindReport') }),
+      report: async () => {
         const sys = activeSystem();
-        let image = null; let legend = null;
+        let image = null; let legend = null; let aspect = 1.6;
         if (model.view && model.view.mesh) {
           image = model.view.snapshot('image/png');
+          const r = model.view.canvas?.getBoundingClientRect();
+          if (r?.width && r?.height) aspect = r.width / r.height;
           const c = model.view.contour;
           const d = model.shown?.display;
           if (c && d) legend = { title: model.shown.item ? resultTitle(systemById(model.shown.sysId), model.shown.item) : '', unit: unitLabel(d.kind, units()), min: c.min, max: c.max, colormap: c.colormap, bands: c.bands, reverse: d.reverse, format: (v) => fmt(toDisplay(d.kind, v, units())) };
         }
-        return reportSvg(ctx, sys, { image, legend });
+        return reportContent(ctx, sys, { image, aspect, legend });
       },
     });
     popups.on('print-render', (data) => printHost.render(data));
@@ -890,6 +894,17 @@ function studyChart() {
 
 const sysOpen = () => Boolean(state.project) && !state.showStart;
 const hasSystem = () => Boolean(activeSystem());
+/** The selected body (null: none selected). */
+const selectedBody = () => (state.sel.kind === 'body' ? state.project?.bodies.find((b) => b.id === state.sel.id) ?? null : null);
+/** The selected body, condition or contact (what can be suppressed), else null. */
+const suppressible = () => {
+  const { kind, id } = state.sel;
+  const sys = activeSystem();
+  if (kind === 'body') return selectedBody();
+  if (kind === 'bc') return sys?.bcs.find((b) => b.id === id) ?? null;
+  if (kind === 'contact') return sys?.contacts.find((c) => c.id === id) ?? null;
+  return null;
+};
 const solvedNow = () => Boolean(activeSystem()?.result);
 const tabCmd = (tab, glyph) => ({ icon: glyph, label: `tab.${tab}`, enabled: sysOpen, checked: () => sysOpen() && state.tab === tab, run: () => setTab(tab) });
 const tplCmd = (id) => ({ icon: TEMPLATES[id].icon, label: `tpl.${id}`, enabled: sysOpen, run: () => (id === 'stl' ? importStl() : addTemplateBody(id)) });
@@ -937,7 +952,20 @@ const commands = {
   stopSolve: { icon: 'stop', label: 'cmd.stopSolve', enabled: () => Boolean(state.solving), run: stopSolve },
   addContact: { icon: 'simContact', label: 'cmd.addContact', enabled: () => Boolean(activeSystem() && SYSTEMS[activeSystem().type].contacts), run: addContact },
   autoContacts: { icon: 'magic', label: 'cmd.autoContacts', enabled: () => Boolean(activeSystem() && SYSTEMS[activeSystem().type].contacts), run: autoContacts },
-  clearFaces: { icon: 'trash', label: 'action.clear', enabled: () => state.sel.kind === 'bc', run: () => { const bc = activeSystem()?.bcs.find((b) => b.id === state.sel.id); if (bc) change('op.pickFace', () => { bc.faces = []; }); } },
+  // The selected body: hidden, shown alone, all shown again (as on its right-click menu).
+  hideBody: { icon: 'eyeOff', label: 'action.hideBody', enabled: () => state.sel.kind === 'body', checked: () => Boolean(selectedBody()?.hidden), run: () => { const b = selectedBody(); if (b) { b.hidden = !b.hidden; model.paintSetup(); model.rescale(); renderLeft(); renderToolbarState(); } } },
+  isolateBody: { icon: 'target', label: 'ctx.isolateBody', enabled: () => state.sel.kind === 'body', run: () => { const b = selectedBody(); if (!b) return; for (const x of state.project.bodies) x.hidden = x.id !== b.id; model.paintSetup(); model.rescale(); renderLeft(); renderToolbarState(); } },
+  showAllBodies: { icon: 'eye', label: 'ctx.showAllBodies', enabled: () => Boolean(state.project?.bodies.some((b) => b.hidden)), run: () => { for (const b of state.project.bodies) b.hidden = false; model.paintSetup(); model.rescale(); renderLeft(); renderToolbarState(); } },
+  // The selected body, condition or contact switched off (kept, but left out of the analysis) and on again.
+  suppressSel: { icon: 'suppress', label: 'ctx.suppress', enabled: () => Boolean(suppressible()), checked: () => Boolean(suppressible()?.suppressed), run: () => { const kind = state.sel.kind; const id = state.sel.id; const sysId = activeSystem()?.id; change('op.edit', (p) => { const list = kind === 'body' ? p.bodies : kind === 'bc' ? p.systems.find((s) => s.id === sysId)?.bcs : p.systems.find((s) => s.id === sysId)?.contacts; const x = list?.find((y) => y.id === id); if (x) x.suppressed = !x.suppressed; }, { geometry: kind === 'body' }); } },
+  // The active system's analysis settings and mesh settings in the properties panel.
+  analysisSettings: { icon: 'analysisSettings', label: 'cmd.analysisSettings', enabled: hasSystem, checked: () => state.sel.kind === 'settings', run: () => select({ kind: 'settings', id: activeSystem().id }) },
+  meshSettings: { icon: 'gear', label: 'cmd.meshSettings', enabled: hasSystem, checked: () => state.sel.kind === 'mesh', run: () => select({ kind: 'mesh', id: activeSystem().id }) },
+  ...Object.fromEntries([1, 2].map((k) => [`meshOrder:${k}`, { icon: k === 1 ? 'meshLinear' : 'meshQuadratic', label: k === 1 ? 'mesh.linear' : 'mesh.quadratic',
+    enabled: () => { const s = activeSystem(); return Boolean(s) && !(k === 2 && SYSTEMS[s.type].linearOnly) && s.mesh.method !== 'hex'; },
+    checked: () => activeSystem()?.mesh.order === k,
+    run: () => { const id = activeSystem().id; change('op.edit', (p) => { const s = p.systems.find((x) => x.id === id); if (s) s.mesh.order = k; }); } }])),
+  clearFaces: { icon: 'eraser', label: 'cmd.clearFaces', enabled: () => state.sel.kind === 'bc', run: () => { const bc = activeSystem()?.bcs.find((b) => b.id === state.sel.id); if (bc) change('op.pickFace', () => { bc.faces = []; }); } },
   animate: { icon: 'play', label: 'cmd.animate', enabled: () => model.shown?.kind === 'result', checked: () => state.animate, run: () => (state.animate ? model.stopAnimation() : model.startAnimation()) },
   zoomFit: { icon: 'zoomFit', label: 'view.fit', key: 'F', enabled: () => state.tab === 'model', run: () => model.view?.setView('iso') },
   perspective: { icon: 'perspective', label: 'view.perspective', enabled: () => state.tab === 'model', checked: () => Boolean(state.settings.perspectiveView), run: () => { updateSettings({ perspectiveView: !state.settings.perspectiveView }); model.view?.setPerspective(state.settings.perspectiveView); } },
@@ -1204,11 +1232,16 @@ function renderWsTabs() {
 
 /** The ribbon above the 3D view (Model tab): tabs of command buttons. */
 const RIBBON = {
-  geometry: () => [...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === 'primitive').map((k) => `tpl:${k}`), '|', ...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === 'profile').map((k) => `tpl:${k}`), '|', ...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === 'part').map((k) => `tpl:${k}`), '|', ...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === 'member').map((k) => `tpl:${k}`), '|', ...Object.keys(TEMPLATES).filter((k) => ['fluid', 'electromagnetic'].includes(TEMPLATES[k].group)).map((k) => `tpl:${k}`), '|', 'importStl', 'importCad', '|', 'bool:subtract', 'bool:union', 'bool:intersect', '|', 'duplicateBody', 'deleteSelection'],
-  setup: () => { const sys = activeSystem(); if (!sys) return []; const allowed = SYSTEMS[sys.type].bcs; return [...BC_CATS.flatMap((c) => { const ids = allowed.filter((b) => BCS[b].cat === c).map((b) => `bc:${b}`); return ids.length ? ['|', ...ids] : []; }).slice(1), ...(SYSTEMS[sys.type].contacts ? ['|', 'addContact', 'autoContacts'] : [])]; },
-  mesh: () => ['generateMesh', '|', 'style:shadedEdges', 'style:mesh', 'style:wireframe'],
-  solution: () => ['solve', 'solveAll', 'stopSolve', '|', 'animate', 'showMaxMin', 'showUndeformed', '|', 'sectionPlane', 'showArrows', 'addProbe', 'showProbes', '|', 'exportCsv', 'exportImage', 'exportStl', 'print', 'exportReport'],
-  display: () => ['view:iso', 'view:front', 'view:top', 'view:right', 'zoomFit', 'perspective', '|', 'showGrid', 'showRulers', 'addLight', '|', 'style:shadedEdges', 'style:shaded', 'style:mesh', 'style:wireframe', 'style:translucent'],
+  // (Groups that fill the five-to-a-row grid of the left panel: shapes and profiles, parts, beams and shells
+  // with the fluid and electromagnetic bodies, import with the booleans, and the selected body's tools.)
+  geometry: () => {
+    const of = (...groups) => Object.keys(TEMPLATES).filter((k) => groups.includes(TEMPLATES[k].group)).map((k) => `tpl:${k}`);
+    return [...of('primitive', 'profile'), '|', ...of('part'), '|', ...of('member', 'fluid', 'electromagnetic'), '|', 'importStl', 'importCad', 'bool:subtract', 'bool:union', 'bool:intersect', '|', 'duplicateBody', 'deleteSelection', 'hideBody', 'isolateBody', 'showAllBodies'];
+  },
+  setup: () => { const sys = activeSystem(); if (!sys) return []; const allowed = SYSTEMS[sys.type].bcs; return [...BC_CATS.flatMap((c) => { const ids = allowed.filter((b) => BCS[b].cat === c).map((b) => `bc:${b}`); return ids.length ? ['|', ...ids] : []; }).slice(1), '|', ...(SYSTEMS[sys.type].contacts ? ['addContact', 'autoContacts'] : []), 'analysisSettings', 'clearFaces', 'suppressSel']; },
+  mesh: () => ['generateMesh', 'meshSettings', 'meshOrder:1', 'meshOrder:2', 'sectionPlane', '|', 'style:shadedEdges', 'style:shaded', 'style:mesh', 'style:wireframe', 'style:translucent'],
+  solution: () => ['solve', 'solveAll', 'stopSolve', 'animate', 'showMaxMin', '|', 'showUndeformed', 'sectionPlane', 'showArrows', 'addProbe', 'showProbes', '|', 'exportCsv', 'exportImage', 'exportStl', 'print', 'exportReport'],
+  display: () => ['view:iso', 'view:front', 'view:top', 'view:right', 'zoomFit', '|', 'perspective', 'showGrid', 'showRulers', 'addLight', 'units', '|', 'style:shadedEdges', 'style:shaded', 'style:mesh', 'style:wireframe', 'style:translucent'],
 };
 
 /** Icons of the ribbon tabs. */
@@ -1270,11 +1303,12 @@ function renderLeft() {
   const toolScroll = panel.querySelector('.lt-body')?.scrollTop ?? 0;
   if (toolsInLeft()) {
     // Model tab: the tools above (their own head with the panel's collapse button, a fold toggle and a
-    // splitter for their height), the outline below.
+    // splitter for the most height they take — a tab with fewer tools takes less, no empty rows), the
+    // outline below.
     const open = state.settings.leftToolsOpen !== false;
     const fold = `<button class="icon-button" data-left-tools-fold title="${escapeHtml(t(open ? 'tools.fold' : 'tools.unfold'))}" aria-label="${escapeHtml(t(open ? 'tools.fold' : 'tools.unfold'))}" aria-expanded="${open}">${icon(open ? 'chevronUp' : 'chevronDown')}</button>`;
     panel.innerHTML = `${panelHead('toolbox', t('panel.tools'), 'leftPanel', 'panelLeftClose', 'panel.collapseLeft', fold)}`
-      + (open ? `<div class="lt-body" style="height:${state.settings.leftToolsHeight}px">${paletteHtml(true)}</div><div class="splitter horizontal tools-split" data-split="tools" role="separator" aria-label="${escapeHtml(t('tools.resize'))}"></div>` : '')
+      + (open ? `<div class="lt-body" style="max-height:${state.settings.leftToolsHeight}px">${paletteHtml(true)}</div><div class="splitter horizontal tools-split" data-split="tools" role="separator" aria-label="${escapeHtml(t('tools.resize'))}"></div>` : '')
       + `<div class="lp-head lp-subhead">${icon(glyph)}<b>${escapeHtml(title)}</b></div><div class="lp-body" data-panel="left">${body}</div>`;
     const lt = panel.querySelector('.lt-body');
     if (lt) lt.scrollTop = toolScroll;
@@ -1356,6 +1390,12 @@ function tableHtml(sys) {
   if (r.modes?.length && r.modes[0].factor !== undefined) parts.push(tbl([t('col.mode'), t('res.loadFactor')], r.modes.map((m) => [m.mode, m.factor === null ? '—' : fmt(m.factor, 5)])));
   const ls = r.loadSteps;
   if (ls?.max?.length > 1) parts.push(tbl([t('axis.step'), `${t('col.time')} (s)`, `${t('out.maxDisplacement')} (${unitLabel('displacement', us)})`, `${t('out.maxVonMises')} (${unitLabel('stress', us)})`, t('out.minSafety')], ls.max.map((m, i) => [i + 1, fmt(m.time), fmt(toDisplay('displacement', m.displacement, us)), fmt(toDisplay('stress', m.vonMises, us)), fmt(m.safety, 3)])));
+  const nl = r.nonlinear;
+  if (nl?.arcLength) {
+    const rows = [[t('res.limitLoad'), nl.limitLoad === null || nl.limitLoad === undefined ? t('res.noLimit') : fmt(nl.limitLoad, 4)], [t('res.finalLoad'), `${fmt(nl.finalLoad, 4)}${nl.complete ? '' : ` (${t('res.arcStopped')})`}`]];
+    if (nl.imperfection) rows.push([t('set.imperfection'), `${fmt(toDisplay('displacement', nl.imperfection.amplitude * UNIT, us))} ${unitLabel('displacement', us)}`], [t('out.loadFactor1'), nl.imperfection.bucklingFactor === null ? '—' : fmt(nl.imperfection.bucklingFactor, 4)]);
+    parts.push(tbl([t('col.quantity'), t('col.value')], rows));
+  }
   if (r.rotor?.critical?.length) parts.push(tbl([t('col.mode'), t('col.whirl'), `${t('col.criticalSpeed')} (rpm)`, `${t('res.frequency')} (Hz)`], r.rotor.critical.map((c) => [c.mode, t(`whirl.${c.whirl}`), fmt(c.rpm, 5), fmt(c.frequency, 4)])));
   if (r.reactions?.length) parts.push(tbl([t('col.support'), `Fx (${unitLabel('force', us)})`, `Fy`, `Fz`, `|F|`], r.reactions.map((x, i) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t(`bc.${bc?.type ?? 'fixed'}`) || `#${i + 1}`, ...x.force.map((v) => fmt(v)), fmt(Math.hypot(...x.force))]; })));
   if (r.bolts?.length) parts.push(tbl([t('col.bolt'), `${t('col.boltForce')} (${unitLabel('force', us)})`, `${t('col.boltAdjustment')} (${unitLabel('displacement', us)})`], r.bolts.map((x) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t('bc.boltPretension'), fmt(toDisplay('force', x.force, us)), x.adjustment === undefined ? '—' : fmt(toDisplay('displacement', x.adjustment, us))]; })));
@@ -2015,7 +2055,8 @@ function bindEvents() {
     if ((which === 'left' && !state.settings.showLeftPanel) || (which === 'right' && !state.settings.showRightPanel)) return;
     const start = { x: event.clientX, y: event.clientY, left: state.settings.leftWidth, right: state.settings.rightWidth, bottom: state.settings.bottomHeight };
     if (which === 'tools') {
-      // The left panel's tools against the outline below them (the outline keeps at least a few rows).
+      // The left panel's tools against the outline below them (the outline keeps at least a few rows). The
+      // height is the most the tools take: a tab with fewer tools takes only what it needs.
       const box = split.previousElementSibling;
       const panel = root.querySelector('#left-panel');
       const startH = box.getBoundingClientRect().height;
@@ -2024,7 +2065,7 @@ function bindEvents() {
         move: (e) => {
           const max = Math.max(TOOLS_MIN_HEIGHT, panel.getBoundingClientRect().height - 140);
           const h = Math.round(Math.max(TOOLS_MIN_HEIGHT, Math.min(max, startH + e.clientY - start.y)));
-          box.style.height = `${h}px`;
+          box.style.maxHeight = `${h}px`;
           updateSettings({ leftToolsHeight: h }, { quiet: true });
         },
       });

@@ -43,6 +43,10 @@ pub struct MeshOptions {
     pub hex: bool,
     /// Inflation layers along the body planes: (layers, first thickness, growth rate).
     pub inflation: Option<(usize, f64, f64)>,
+    /// Boxes (lo, hi) with a smaller element size (the grid refines the slabs across them).
+    pub refine: Vec<(V3, V3, f64)>,
+    /// Cracks cut into the mesh, each with the (solid) region it cuts.
+    pub cracks: Vec<(crate::fracture::Crack, u32)>,
 }
 
 /// A solver element of a hex mesh: 8 (hexahedron), 6 (wedge) or 4 (tetrahedron) corner nodes.
@@ -107,6 +111,8 @@ pub struct Mesh {
     /// Hex mesh: the boundary triangle across each triangle's hidden diagonal (the two make a quad face),
     /// NONE for a triangle of its own.
     pub tri_pair: Vec<u32>,
+    /// Each crack's face node pairs (corner nodes: the negative side's, then its copy on the positive side).
+    pub crack_pairs: Vec<Vec<(u32, u32)>>,
 }
 
 impl Mesh {
@@ -114,7 +120,7 @@ impl Mesh {
 
     /// No solid elements (a model of beams and shells only).
     pub fn empty(h: f64) -> Mesh {
-        Mesh { nodes: Vec::new(), ncorner: 0, tets: Vec::new(), tet10: Vec::new(), region: Vec::new(), nregions: 0, nbodies: 0, tris: Vec::new(), tri_mid: Vec::new(), tri_region: Vec::new(), tri_other: Vec::new(), tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(), members: Vec::new(), cells: Vec::new(), tri_pair: Vec::new() }
+        Mesh { nodes: Vec::new(), ncorner: 0, tets: Vec::new(), tet10: Vec::new(), region: Vec::new(), nregions: 0, nbodies: 0, tris: Vec::new(), tri_mid: Vec::new(), tri_region: Vec::new(), tri_other: Vec::new(), tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(), members: Vec::new(), cells: Vec::new(), tri_pair: Vec::new(), crack_pairs: Vec::new() }
     }
     pub fn nnodes(&self) -> usize { self.nodes.len() }
 
@@ -285,7 +291,8 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
             }
             gap = gap.min(0.5 * first);
         }
-        let sizing: Vec<(f64, f64, f64)> = bodies.iter().filter_map(|b| b.size.map(|s| (b.solid.bbox.0[k], b.solid.bbox.1[k], s))).collect();
+        let mut sizing: Vec<(f64, f64, f64)> = bodies.iter().filter_map(|b| b.size.map(|s| (b.solid.bbox.0[k], b.solid.bbox.1[k], s))).collect();
+        sizing.extend(opt.refine.iter().map(|(a, b, s)| (a[k], b[k], *s)));
         lines.push(axis_lines(lo[k], hi[k], &planes, h, &sizing, gap));
     }
     let (nx, ny, nz) = (lines[0].len(), lines[1].len(), lines[2].len());
@@ -410,7 +417,7 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
     let (tris, tri_region, tri_other) = boundary(&tets, &region);
     let mut mesh = Mesh {
         nodes, ncorner: 0, tets, tet10: Vec::new(), region, nregions: if air == NONE { nb } else { nb + 1 }, nbodies: nb,
-        tris, tri_mid: Vec::new(), tri_region, tri_other, tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(), members: Vec::new(), cells: Vec::new(), tri_pair: Vec::new(),
+        tris, tri_mid: Vec::new(), tri_region, tri_other, tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(), members: Vec::new(), cells: Vec::new(), tri_pair: Vec::new(), crack_pairs: Vec::new(),
     };
     ctx.step(0.4, "progress.mesh")?;
     if opt.snap {
@@ -465,6 +472,10 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
     }
     ctx.step(0.75, "progress.mesh")?;
     if opt.hex { build_cells(&mut mesh, &tet_cell); }
+    if !opt.cracks.is_empty() {
+        mesh.crack_pairs = crate::fracture::cut(&mut mesh, &opt.cracks)?;
+        mesh.ncorner = mesh.nodes.len();
+    }
     if opt.order == 2 && !opt.hex { make_quadratic(&mut mesh, bodies, air); }
     if !opt.split.is_empty() { pair_contact_nodes(&mut mesh, &opt.split); }
     if mesh.nodes.len() > opt.max_nodes * 2 { return Err("mesh.tooLarge".into()); }
@@ -1075,9 +1086,10 @@ fn onto_patch(solid: &Solid, p: V3, patch: u32, eps: f64) -> Option<V3> {
 /// edge (between two faces) from that edge — both per element size —, `folded` surface triangles
 /// turned against the body, `wrong` triangles lying on another geometric patch than most of their face
 /// (a sliver of one face poking into the next), `tilted` triangles turned more than 35° from the
-/// surface under them (a bevel cut across an edge, a crumpled spot).
+/// surface under them (a bevel cut across an edge, a crumpled spot), `slivers` surface triangles of next
+/// to no width (invisible, but their elements are flat).
 #[derive(Default, Debug, Clone, Copy)]
-pub struct SurfaceCheck { pub off: f64, pub edge_off: f64, pub folded: usize, pub wrong: usize, pub tilted: usize }
+pub struct SurfaceCheck { pub off: f64, pub edge_off: f64, pub folded: usize, pub wrong: usize, pub tilted: usize, pub slivers: usize }
 
 pub fn surface_check(mesh: &Mesh, solids: &[Option<&Solid>], air: u32) -> SurfaceCheck {
     let mut sc = SurfaceCheck::default();
@@ -1093,16 +1105,34 @@ pub fn surface_check(mesh: &Mesh, solids: &[Option<&Solid>], air: u32) -> Surfac
         let Some(sd) = outer(ti) else { continue };
         let x = [mesh.nodes[t[0] as usize], mesh.nodes[t[1] as usize], mesh.nodes[t[2] as usize]];
         for p in &x { sc.off = sc.off.max(sd.sdf(*p).abs() / h); }
-        let (nrm, _, c) = tri_normal_area(mesh, t);
-        let cosd = dot(nrm, normalize(sd.gradient(sd.project(c, h * 1e-3), h * 1e-3)));
-        if cosd < 0.0 { sc.folded += 1; } else if cosd < 0.819 { sc.tilted += 1; }
+        let (_, _, c) = tri_normal_area(mesh, t);
         patch[ti] = sd.patch(c);
         if let Some(&f) = mesh.tri_face.get(ti) { *votes.entry(f).or_default().entry(patch[ti]).or_default() += 1; }
     }
     let major: HashMap<u32, u32> = votes.into_iter().filter_map(|(f, v)| v.into_iter().max_by_key(|x| (x.1, std::cmp::Reverse(x.0))).map(|x| (f, x.0))).collect();
-    for ti in 0..mesh.tris.len() {
-        if patch[ti] == crate::geom::NO_PATCH { continue; }
-        if let Some(m) = mesh.tri_face.get(ti).and_then(|f| major.get(f)) { if *m != patch[ti] { sc.wrong += 1; } }
+    // Each triangle against the surface of its own face's patch (the nearest surface can be the next
+    // face's: a thin sliver along a rim lies in its flat face but nearest to the round one).
+    let eps = h * 1e-4;
+    let own_normal = |sd: &Solid, own: u32, c: V3| -> Option<V3> {
+        let mut g = [0.0; 3];
+        for k in 0..3 { let (mut a, mut b) = (c, c); a[k] += eps; b[k] -= eps; g[k] = (sd.patch_surface(a, own)? - sd.patch_surface(b, own)?) / (2.0 * eps); }
+        (norm(g) > 1e-9).then(|| normalize(g))
+    };
+    for (ti, t) in mesh.tris.iter().enumerate() {
+        let Some(sd) = outer(ti) else { continue };
+        let (nrm, area, c) = tri_normal_area(mesh, t);
+        let own = mesh.tri_face.get(ti).and_then(|f| major.get(f)).copied().unwrap_or(crate::geom::NO_PATCH);
+        let g = own_normal(sd, own, c).unwrap_or_else(|| normalize(sd.gradient(sd.project(c, h * 1e-3), h * 1e-3)));
+        // (Slivers, next to no width, have no meaningful direction: they are counted apart.)
+        let x = [mesh.nodes[t[0] as usize], mesh.nodes[t[1] as usize], mesh.nodes[t[2] as usize]];
+        let l2: f64 = (0..3).map(|i| { let d = sub(x[i], x[(i + 1) % 3]); dot(d, d) }).sum();
+        let shape = if l2 > 0.0 { 4.0 * 3f64.sqrt() * area / l2 } else { 0.0 };
+        if shape < 0.05 { sc.slivers += 1; } else {
+            let cosd = dot(nrm, g);
+            if cosd < 0.0 { sc.folded += 1; } else if cosd < 0.819 { sc.tilted += 1; }
+        }
+        // On another patch than its face's: unless it lies on its own face's surface anyway.
+        if patch[ti] != crate::geom::NO_PATCH && own != crate::geom::NO_PATCH && own != patch[ti] && sd.patch_surface(c, own).map_or(true, |d| d.abs() > 0.02 * h) { sc.wrong += 1; }
     }
     // Feature-edge nodes: on two faces; their distance to each face's tangent plane there.
     if mesh.tri_face.len() == mesh.tris.len() {
@@ -1582,7 +1612,7 @@ mod tests {
     fn solid(json: &str) -> Solid { Solid::new(&serde_json::from_str::<Node>(json).unwrap()).unwrap() }
 
     fn opts(size: f64) -> MeshOptions {
-        MeshOptions { size, order: 1, snap: true, smooth: 2, feature_angle: 35.0, enclosure: None, max_nodes: 2_000_000, split: vec![], hex: false, inflation: None }
+        MeshOptions { size, order: 1, snap: true, smooth: 2, feature_angle: 35.0, enclosure: None, max_nodes: 2_000_000, split: vec![], hex: false, inflation: None, refine: vec![], cracks: vec![] }
     }
 
     #[test]
@@ -1751,7 +1781,7 @@ mod debug_tests {
         crate::geom::grid_planes(&n, &mut planes);
         let b = BodyMesh { solid: &s, planes, size: None };
         let mut ctx = crate::Ctx::silent();
-        let o = MeshOptions { size: 0.8, order: 1, snap: true, smooth: 2, feature_angle: 35.0, enclosure: None, max_nodes: 2_000_000, split: vec![], hex: false, inflation: None };
+        let o = MeshOptions { size: 0.8, order: 1, snap: true, smooth: 2, feature_angle: 35.0, enclosure: None, max_nodes: 2_000_000, split: vec![], hex: false, inflation: None, refine: vec![], cracks: vec![] };
         let m = generate(&[b], &o, &mut ctx).unwrap();
         for f in &m.faces {
             let mut lo = [f64::INFINITY; 3]; let mut hi = [f64::NEG_INFINITY; 3];

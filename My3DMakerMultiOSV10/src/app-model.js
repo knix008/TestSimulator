@@ -57,7 +57,8 @@ export function createModel(ctx) {
     const job = buildJob(p, sys, { analysis: 'mesh', preview: true });
     const mine = (meshJob = Symbol('mesh'));
     try {
-      const r = await runJob(job);
+      // Only the newest preview matters: older ones not started yet are skipped (rapid edits do not queue up).
+      const r = await runJob(job, { supersede: 'setup-mesh' });
       if (mine !== meshJob) return;
       state.setupMesh = { key, info: r.mesh };
       if (!shownResult()) showSetup();

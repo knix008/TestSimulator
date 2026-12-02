@@ -59,6 +59,23 @@ try {
     console.log(`${ok ? '✔' : '✘'} ${name}${ok ? '' : `: got ${value.slice(0, 200)}`} [${Date.now() - t0} ms]`);
     if (!ok) failed = true;
   }
+  // The print window: a window of its own (its own WebView), the report laid out over its pages, a printer
+  // choice (or the note that the system dialog chooses), and Save as PDF giving as many pages as the preview.
+  {
+    const t0 = Date.now();
+    let value = '';
+    try {
+      await page.eval(`(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; s.dirty=false; await a.openSample('cantilever'); await a.solve(); a.select({kind:'result', id:s.project.systems[0].id+':vonMises'}); a.setTab('model'); await new Promise(r=>setTimeout(r,500)); window.__my3dmaker.run('print'); return 1 })()`, 120000);
+      const pt = await waitTarget(port, (t) => t.type === 'page' && t.title === 'popup-print', 30000);
+      const pp = new Page(pt);
+      await pp.open();
+      value = String(await pp.eval(`(async()=>{ const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); for(let i=0;i<150&&!document.querySelector('.preview-page svg image');i++) await w8(200); let bytes=null; window.__my3dmakerPdfHook=async(b)=>{ bytes=b; }; document.querySelector('[data-action="print-pdf"]').click(); for(let i=0;i<150&&!bytes;i++) await w8(200); const pages=document.querySelectorAll('.preview-page').length; const pdf=bytes?(new TextDecoder('latin1').decode(bytes).match(/\\/Type \\/Page /g)||[]).length:-1; const printer=Boolean(document.querySelector('[data-print-key="printer"]')||document.querySelector('.print-note')); document.querySelector('[data-action="close"]').click(); return [pages>0, pdf===pages, printer].join(':') })()`, 90000));
+      pp.close();
+    } catch (e) { value = `error: ${e.message}`; }
+    const ok = /^true:true:true$/.test(value);
+    console.log(`${ok ? '✔' : '✘'} desktop: the print window opens on its own with the report's pages${ok ? '' : `: got ${value.slice(0, 200)}`} [${Date.now() - t0} ms]`);
+    if (!ok) failed = true;
+  }
   await page.screenshot(path.join(out, 'desktop.png')).catch(() => {});
   page.close();
 } catch (e) {

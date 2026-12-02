@@ -215,9 +215,55 @@ pub fn solve(model: &Model, out: &mut Out, ctx: &mut Ctx, large: bool, plastic: 
     // Stresses at the integration points of the last converged state (for the creep rate).
     let mut last_s: Vec<[f64; 6]> = vec![[0.0; 6]; elems.len() * ngp];
     let fixed_free: Vec<bool> = base.fixed.iter().zip(base.unused.iter()).map(|(f, u)| *f && !*u).collect();
-    while lam < 1.0 - 1e-12 || (creep_on && tc < t_creep * (1.0 - 1e-9)) {
+    // Arc length: the load factor is an unknown of each step, bound with the displacement increment to a
+    // fixed length (Crisfield), so the solution follows the path past limit points (snap-through,
+    // collapse) where the load falls while the displacement grows.
+    let arc = model.setting_b("arcLength", false);
+    if arc && (two_phase || creep_on) { return Err("nonlinear.arcLengthPhases".into()); }
+    // The reference load: the loads and, for an imperfect structure, a load that alone would bend it into
+    // its first buckling mode with the given amplitude (the imperfection, at full load).
+    let mut fref = fext.clone();
+    let mut imperfection = Value::Null;
+    let amp = if arc { model.setting_f("imperfection", 0.0).max(0.0) * model.unit() } else { 0.0 };
+    if amp > 0.0 {
+        let u_lin = structural::solve_static(model, &base, &mut Ctx::silent())?;
+        let st_lin = structural::stresses(model, &u_lin, None)?;
+        let modes = structural::buckling_modes(model, &base, &u_lin, &st_lin, 1, &mut Ctx::silent())?;
+        if let Some((factor, phi)) = modes.into_iter().next() {
+            let peak = (0..mesh.nnodes()).map(|i| (phi[3 * i].powi(2) + phi[3 * i + 1].powi(2) + phi[3 * i + 2].powi(2)).sqrt()).fold(0.0, f64::max);
+            if peak > 0.0 {
+                let shape: Vec<f64> = phi.iter().map(|v| v * amp / peak).collect();
+                let kf = base.k.mul(&shape);
+                for i in 0..n { if !base.fixed[i] { fref[i] += kf[i]; } }
+                imperfection = json!({ "amplitude": amp / model.unit(), "bucklingFactor": if factor.is_finite() { json!(factor) } else { Value::Null } });
+            }
+        }
+    }
+    // Past a limit point (or a bifurcation) the tangent is indefinite: such solves use the linear stiffness
+    // as preconditioner (made when first needed).
+    let make_pre = || {
+        let mut k0 = base.k.clone();
+        let mut dummy = vec![0.0; n];
+        k0.constrain(&base.fixed, &vec![0.0; n], &mut dummy);
+        crate::sparse::precond(&k0, &base.xs, 3)
+    };
+    let mut pre_lin = if arc { Some(make_pre()) } else { None };
+    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b.iter()).map(|(x, y)| x * y).sum::<f64>();
+    let mut arc_dl = 0.0f64;
+    let mut prev_du: Option<Vec<f64>> = None;
+    let arc_steps_max = model.setting_u("arcSteps", 100).clamp(5, 5000);
+    let mut arc_steps = 0usize;
+    let mut arc_fails = 0usize;
+    let mut lam_hist = vec![0.0f64];
+    let mut limit_load: Option<f64> = None;
+    while (!arc && lam < 1.0 - 1e-12) || (arc && lam < 1.0 - 1e-9 && arc_steps < arc_steps_max) || (creep_on && tc < t_creep * (1.0 - 1e-9)) {
         let creeping = lam >= 1.0 - 1e-12;
-        let target = if creeping { 1.0 } else { (lam + dl).min(1.0) };
+        let mut target = if creeping { 1.0 } else if arc { lam } else { (lam + dl).min(1.0) };
+        let u_start = if arc { u.clone() } else { Vec::new() };
+        let mut step_dl = arc_dl;
+        // The last arc step runs to the full load under load control.
+        let mut load_ctrl = !arc;
+        let mut pred_dlam = 0.0f64;
         // The starting state of the step: in the creep phase with the creep of this time step added
         // (explicit, Norton time hardening; the step shrinks until no point creeps more than half its
         // elastic strain).
@@ -350,7 +396,7 @@ pub fn solve(model: &Model, out: &mut Out, ctx: &mut Ctx, large: bool, plastic: 
             // Element forces only (reactions of spring supports are their springs' forces).
             let fint_el = fint.clone();
             // Supports given as springs in the linear assembly (frictionless, elastic): their K − K_elements part.
-            add_support_springs(model, &mut kt, &mut fint, &trial_u)?;
+            add_support_springs(model, &base.pilots, &mut kt, &mut fint, &trial_u)?;
             structural::add_pilots(model, &base.pilots, &mut kt, Some((&mut fint, &trial_u)));
             // Contact.
             let dbg = std::env::var_os("SIM_NL_DEBUG").is_some();
@@ -423,8 +469,8 @@ pub fn solve(model: &Model, out: &mut Out, ctx: &mut Ctx, large: bool, plastic: 
                 }
             }
             let lf = load_at(target);
-            let mut r: Vec<f64> = (0..n).map(|i| lf * fext[i] - fint[i]).collect();
-            let fnorm = (0..n).filter(|&i| !base.fixed[i]).map(|i| (lf * fext[i]).powi(2)).sum::<f64>().sqrt().max(elem_norm2.sqrt() * 1e-3).max(1e-9 * e_ref * h * h);
+            let mut r: Vec<f64> = (0..n).map(|i| lf * fref[i] - fint[i]).collect();
+            let fnorm = (0..n).filter(|&i| !base.fixed[i]).map(|i| (lf * fref[i]).powi(2)).sum::<f64>().sqrt().max(elem_norm2.sqrt() * 1e-3).max(1e-9 * e_ref * h * h);
             let rnorm = (0..n).filter(|&i| !base.fixed[i]).map(|i| r[i] * r[i]).sum::<f64>().sqrt();
             let du_target: Vec<f64> = (0..n).map(|i| if base.fixed[i] { lf * targets[i] - trial_u[i] } else { 0.0 }).collect();
             let disp_done = du_target.iter().all(|v| v.abs() < 1e-14);
@@ -438,9 +484,57 @@ pub fn solve(model: &Model, out: &mut Out, ctx: &mut Ctx, large: bool, plastic: 
                 last_s = new_s.clone();
                 break;
             }
-            kt.constrain(&base.fixed, &du_target, &mut r);
-            let du = crate::sparse::solve_mesh(&kt, &r, &base.xs, 3, &mut Ctx::silent(), 0.0, 1.0).map_err(|e| if e == "solver.notPositive" { "nonlinear.unstable".to_string() } else { e })?;
-            for i in 0..n { trial_u[i] += du[i]; }
+            if !load_ctrl {
+                let pre = pre_lin.as_deref().unwrap();
+                // The reference load's increment, the prescribed displacements scaling with it.
+                let tf: Vec<f64> = (0..n).map(|i| if base.fixed[i] { targets[i] } else { 0.0 }).collect();
+                let ktf = kt.mul(&tf);
+                let fr: Vec<f64> = (0..n).map(|i| if base.fixed[i] { targets[i] } else { fref[i] - ktf[i] }).collect();
+                kt.constrain(&base.fixed, &vec![0.0; n], &mut r);
+                let Ok(duf) = crate::sparse::solve_indefinite(&kt, &fr, pre) else { break };
+                if it == 0 {
+                    // Predictor: along the tangent, the way the last step went.
+                    let nf = dot(&duf, &duf).sqrt().max(1e-300);
+                    if arc_dl == 0.0 { arc_dl = dl * nf; step_dl = arc_dl; }
+                    let mut dlam = step_dl / nf;
+                    if let Some(p) = &prev_du { if dot(p, &duf) < 0.0 { dlam = -dlam; } }
+                    if lam + dlam >= 1.0 { dlam = 1.0 - lam; load_ctrl = true; }
+                    for i in 0..n { trial_u[i] += dlam * duf[i]; }
+                    target = lam + dlam;
+                    pred_dlam = dlam;
+                } else {
+                    // Corrector: the load factor change that keeps the step on the arc.
+                    let Ok(dur) = crate::sparse::solve_indefinite(&kt, &r, pre) else { break };
+                    let old: Vec<f64> = (0..n).map(|i| trial_u[i] - u_start[i]).collect();
+                    let a: Vec<f64> = (0..n).map(|i| old[i] + dur[i]).collect();
+                    let (a1, a2, a3) = (dot(&duf, &duf), 2.0 * dot(&duf, &a), dot(&a, &a) - step_dl * step_dl);
+                    let disc = a2 * a2 - 4.0 * a1 * a3;
+                    if disc < 0.0 || a1 <= 0.0 { break; }
+                    let roots = [(-a2 + disc.sqrt()) / (2.0 * a1), (-a2 - disc.sqrt()) / (2.0 * a1)];
+                    // The root nearer the linearised one (the correction normal to the step so far).
+                    let od = dot(&old, &duf);
+                    let s_lin = if od.abs() > 1e-300 { -dot(&old, &dur) / od } else { 0.0 };
+                    let s = if (roots[0] - s_lin).abs() <= (roots[1] - s_lin).abs() { roots[0] } else { roots[1] };
+                    for i in 0..n { trial_u[i] += dur[i] + s * duf[i]; }
+                    target += s;
+                    // A corrector that runs far from the predictor: the arc is too long here.
+                    if (target - lam).abs() > 4.0 * pred_dlam.abs().max(1e-12) { break; }
+                }
+            } else {
+                kt.constrain(&base.fixed, &du_target, &mut r);
+                let du = match pre_lin.as_deref() {
+                    Some(pre) => match crate::sparse::solve_indefinite(&kt, &r, pre) { Ok(d) => d, Err(_) => break },
+                    None => match crate::sparse::solve_mesh(&kt, &r, &base.xs, 3, &mut Ctx::silent(), 0.0, 1.0) {
+                        Ok(d) => d,
+                        Err(e) if e == "solver.notPositive" => {
+                            let pre = pre_lin.insert(make_pre());
+                            crate::sparse::solve_indefinite(&kt, &r, pre.as_ref()).map_err(|_| "nonlinear.unstable".to_string())?
+                        }
+                        Err(e) => return Err(e),
+                    },
+                };
+                for i in 0..n { trial_u[i] += du[i]; }
+            }
             trial_state = new_state;
             if trial_u.iter().any(|v| !v.is_finite()) { break; }
         }
@@ -476,8 +570,26 @@ pub fn solve(model: &Model, out: &mut Out, ctx: &mut Ctx, large: bool, plastic: 
             for (pi, &pn) in probes.iter().enumerate() { pcurve[pi].push((u[3 * pn].powi(2) + u[3 * pn + 1].powi(2) + u[3 * pn + 2].powi(2)).sqrt()); }
             curve.push(json!({ "load": lam, "displacement": pd, "reaction": reaction }));
             history.push(json!({ "load": lam, "iterations": iters, "residual": last_res }));
-            ctx.step(0.3 + if creep_on { 0.3 } else { 0.65 } * lam, "progress.nonlinear")?;
+            if arc {
+                prev_du = Some((0..n).map(|i| u[i] - u_start[i]).collect());
+                arc_steps += 1;
+                arc_fails = 0;
+                // Longer arcs while the steps converge quickly, shorter when slowly.
+                arc_dl = step_dl * (6.0 / iters.max(1) as f64).sqrt().clamp(0.5, 1.5);
+                // The first limit point: the load factor peaks.
+                let k = lam_hist.len();
+                if limit_load.is_none() && k >= 2 && lam_hist[k - 1] > lam && lam_hist[k - 1] > lam_hist[k - 2] && lam_hist[k - 1] > 0.0 { limit_load = Some(lam_hist[k - 1]); }
+                lam_hist.push(lam);
+            }
+            let done = if arc { (arc_steps as f64 / arc_steps_max as f64).max(lam).clamp(0.0, 1.0) } else { lam };
+            ctx.step(0.3 + if creep_on { 0.3 } else { 0.65 } * done, "progress.nonlinear")?;
             if bisections > 0 && dl < 1.0 / nsteps as f64 { dl = (dl * 1.5).min(1.0 / nsteps as f64); }
+        } else if arc {
+            // A shorter arc; before the first arc is known, a smaller first load step.
+            if arc_dl == 0.0 { dl *= 0.5; } else { arc_dl *= 0.5; }
+            arc_fails += 1;
+            history.push(json!({ "load": target, "iterations": iters, "residual": last_res, "bisected": true }));
+            if arc_fails > 10 { return Err("nonlinear.noConvergence".into()); }
         } else {
             bisections += 1;
             dl *= 0.5;
@@ -522,12 +634,13 @@ pub fn solve(model: &Model, out: &mut Out, ctx: &mut Ctx, large: bool, plastic: 
     let st = Stress { s, e: e6, gp: Vec::new() };
     // Mesh nodes: element forces less the loads; pilot nodes: their coupling forces less the loads.
     let nmesh3 = 3 * mesh.nnodes();
-    let residual: Vec<f64> = (0..n).map(|i| if i < nmesh3 { last_fint_el[i] } else { last_fint[i] } - fext[i]).collect();
+    let lf_end = load_at(lam);
+    let residual: Vec<f64> = (0..n).map(|i| if i < nmesh3 { last_fint_el[i] } else { last_fint[i] } - lf_end * fref[i]).collect();
     out.set("reactions", structural::reactions_with_pilots(model, &base.pilots, &residual));
     if !bolt_list.is_empty() {
         out.set("bolts", serde_json::Value::Array(bolt_list.iter().map(|b| json!({ "id": b.id, "force": structural::bolt_force(model, b, &u, &eigen), "length": b.length })).collect()));
     }
-    out.set("strainEnergy", json!(0.5 * u.iter().zip(fext.iter()).map(|(a, b)| a * b).sum::<f64>()));
+    out.set("strainEnergy", json!(0.5 * lf_end * u.iter().zip(fref.iter()).map(|(a, b)| a * b).sum::<f64>()));
     let mut res = structural::put_fields(model, out, &u, &st, "");
     let pf = out.f32s(&pe[..mesh.ncorner]);
     res["fields"]["plasticStrain"] = pf;
@@ -540,20 +653,52 @@ pub fn solve(model: &Model, out: &mut Out, ctx: &mut Ctx, large: bool, plastic: 
     }
     out.set("result", res);
     out.set("nonlinear", json!({ "curve": curve, "history": history, "probe": probe, "probePoint": mesh.nodes[probe], "largeDeflection": large, "plasticity": plastic, "contactPairs": pairs.len(),
+        "arcLength": arc, "limitLoad": limit_load, "finalLoad": lam, "complete": lam >= 1.0 - 1e-9, "imperfection": imperfection,
         "probes": probes.iter().zip(pcurve.iter()).map(|(&pn, h)| json!({ "node": pn, "point": mesh.nodes[pn], "displacement": h })).collect::<Vec<_>>() }));
     structural::summary(model, out)?;
     Ok(st)
 }
 
-/// Frictionless and elastic supports are springs: their contribution to K and to the internal force.
-fn add_support_springs(model: &Model, kt: &mut Csr, fint: &mut [f64], u: &[f64]) -> Result<(), String> {
+/// Frictionless, symmetry and elastic supports, and bushings, are springs: their contribution to K and
+/// to the internal force.
+fn add_support_springs(model: &Model, pilots: &[structural::Pilot], kt: &mut Csr, fint: &mut [f64], u: &[f64]) -> Result<(), String> {
     let e_ref = model.mats.iter().map(|m| m.young).fold(0.0, f64::max);
     let h = model.mesh.h * model.unit();
+    // Cyclic symmetry ties (every sector alike).
+    if let Some(cy) = crate::cyclic::plan(model)? {
+        for row in cy.rows(0, u.len()) {
+            let g: f64 = row.iter().map(|&(d, v)| v * u[d]).sum();
+            for &(a, va) in &row {
+                fint[a] += cy.penalty * va * g;
+                for &(b, vb) in &row { kt.add(a, b, cy.penalty * va * vb); }
+            }
+        }
+    }
     for bc in &model.job.bcs {
-        if !enabled(bc) || !matches!(kind(bc), "frictionless" | "elastic") { continue; }
+        if !enabled(bc) { continue; }
+        if kind(bc) == "bushing" {
+            // Between its two points: translations (N/m) and rotations (N·m/rad), each axis.
+            let ps: Vec<&structural::Pilot> = pilots.iter().filter(|p| std::ptr::eq(&model.job.bcs[p.bc], bc)).collect();
+            if ps.len() != 2 { return Err("bc.bushingBodies".into()); }
+            let kt3 = crate::model::vec3(bc, "springStiffness").unwrap_or([1e6; 3]);
+            let kr3 = crate::model::vec3(bc, "rotationalStiffness").unwrap_or([0.0; 3]);
+            for (off, kk) in [(0usize, kt3), (1, kr3)] {
+                for c in 0..3 {
+                    let (a, b) = (3 * (ps[0].node + off) + c, 3 * (ps[1].node + off) + c);
+                    let s = kk[c].max(0.0);
+                    if s == 0.0 { continue; }
+                    let f = s * (u[a] - u[b]);
+                    fint[a] += f; fint[b] -= f;
+                    kt.add(a, a, s); kt.add(b, b, s); kt.add(a, b, -s); kt.add(b, a, -s);
+                }
+            }
+            continue;
+        }
+        if !matches!(kind(bc), "frictionless" | "symmetry" | "elastic") { continue; }
         let faces = model.faces_of(bc);
-        for (node, w, nrm) in model.face_weights(&faces) {
-            let s = if kind(bc) == "frictionless" { 1e3 * e_ref * w.max(h * h * 0.05) / h } else { crate::model::num(bc, "stiffness", 1e9) * w };
+        let wts = if kind(bc) == "symmetry" { model.plane_weights(&faces) } else { model.face_weights(&faces) };
+        for (node, w, nrm) in wts {
+            let s = if kind(bc) != "elastic" { 1e3 * e_ref * w.max(h * h * 0.05) / h } else { crate::model::num(bc, "stiffness", 1e9) * w };
             let nd = node as usize;
             let un = u[3 * nd] * nrm[0] + u[3 * nd + 1] * nrm[1] + u[3 * nd + 2] * nrm[2];
             for i in 0..3 {
@@ -588,6 +733,75 @@ mod tests {
             {{ "type": "force", "vector": [{force}, 0, 0], "faces": [{{ "body": "b1", "c": [50, 0, 0], "n": [1, 0, 0], "a": 100 }}] }}
           ], "settings": {{ {settings} }} }}"#);
         decode(&run_job_json(&job, &mut |_, _| true).unwrap()).unwrap().0
+    }
+
+    /// A shallow arch of two clamped beams (span 2 × 500 mm, rise 25 mm), loaded or pushed down at its crown.
+    fn arch(bcs: &str, settings: &str) -> Result<serde_json::Value, String> {
+        let (l, h) = (500.0f64, 25.0f64);
+        let ang = (h / l).atan().to_degrees();
+        let len = l.hypot(h);
+        let job = format!(r#"{{ "analysis": "nonlinear", "unit": 0.001,
+          "bodies": [
+            {{ "id": "a", "material": "steel", "shape": {{ "type": "beam", "length": {len}, "section": {{ "kind": "rect", "width": 10, "height": 10 }}, "placement": {{ "position": [{}, 0, {}], "rotation": [0, {}, 0] }} }} }},
+            {{ "id": "b", "material": "steel", "shape": {{ "type": "beam", "length": {len}, "section": {{ "kind": "rect", "width": 10, "height": 10 }}, "placement": {{ "position": [{}, 0, {}], "rotation": [0, {ang}, 0] }} }} }}],
+          "mesh": {{ "size": 25 }},
+          "bcs": [ {{ "type": "fixed", "faces": [{{ "body": "a", "c": [{}, 0, 0], "n": [-1, 0, 0], "a": 100 }}, {{ "body": "b", "c": [{l}, 0, 0], "n": [1, 0, 0], "a": 100 }}] }}{bcs} ],
+          "probes": [[0, 0, {h}]],
+          "settings": {{ "largeDeflection": true, "plasticity": false, {settings} }} }}"#, -l / 2.0, h / 2.0, -ang, l / 2.0, h / 2.0, -l);
+        run_job_json(&job, &mut |_, _| true).map(|b| decode(&b).unwrap().0)
+    }
+
+    #[test]
+    fn the_arc_length_method_follows_a_snap_through_past_its_limit_load() {
+        let crown = r#""faces": [{ "body": "a", "c": [0, 0, 25], "n": [1, 0, 0.05], "a": 100 }]"#;
+        // The true peak: the crown pushed down step by step (displacement control passes the limit).
+        let mut peak = 0.0f64;
+        for d in [6.0, 8.0, 10.0, 11.0, 12.0, 13.0, 14.0, 16.0] {
+            let v = arch(&format!(r#", {{ "id": "push", "type": "displacement", "z": {}, {crown} }}"#, -d * 1e-3), r#""steps": 10"#).unwrap();
+            let f = v["reactions"].as_array().unwrap().iter().find(|r| r["id"] == "push").unwrap()["force"][2].as_f64().unwrap();
+            peak = peak.max(f.abs());
+        }
+        // Twice that load under load control: no static solution near the arch (it snaps through).
+        let p = 2.0 * peak;
+        let load = format!(r#", {{ "id": "p", "type": "force", "vector": [0, 0, {}], {crown} }}"#, -p);
+        // With the arc length the load factor rises to the limit, then falls while the crown goes on down.
+        let v = arch(&load, r#""steps": 8, "arcLength": true, "arcSteps": 30"#).unwrap();
+        let nl = &v["nonlinear"];
+        assert_eq!(nl["arcLength"], true);
+        let limit = nl["limitLoad"].as_f64().expect("a limit point") * p;
+        assert!((limit - peak).abs() / peak < 0.03, "limit load {limit} N vs the displacement-controlled peak {peak} N");
+        let loads: Vec<f64> = nl["curve"].as_array().unwrap().iter().map(|c| c["load"].as_f64().unwrap()).collect();
+        let lim = nl["limitLoad"].as_f64().unwrap();
+        let at = loads.iter().position(|&l| l == lim).unwrap();
+        assert!(loads[at..].iter().any(|&l| l < 0.8 * lim), "the load never fell after the limit: {loads:?}");
+        // The crown goes on down through the snap and the arch carries the full load inverted.
+        let drops: Vec<f64> = nl["probes"][0]["displacement"].as_array().unwrap().iter().map(|c| c.as_f64().unwrap()).collect();
+        assert!(drops.windows(2).skip(at).all(|w| w[1] >= w[0]), "the crown went back up: {drops:?}");
+        assert_eq!(nl["complete"], true);
+        assert!(*drops.last().unwrap() > 0.04, "inverted crown {drops:?}");
+    }
+
+    #[test]
+    fn an_imperfect_column_bends_out_near_its_euler_load_with_the_arc_length() {
+        // A cantilever column (1 m, 10 × 10 mm) pushed down with twice its Euler load, 1 mm imperfect.
+        let ei = 200e9 * 1e-8 / 12.0;
+        let pcr = std::f64::consts::PI.powi(2) * ei / (4.0 * 1.0f64.powi(2));
+        let job = format!(r#"{{ "analysis": "nonlinear", "unit": 0.001,
+          "bodies": [{{ "id": "c", "material": "steel", "shape": {{ "type": "beam", "length": 1000, "section": {{ "kind": "rect", "width": 10, "height": 10 }}, "placement": {{ "position": [0, 0, 500], "rotation": [0, -90, 0] }} }} }}],
+          "mesh": {{ "size": 50 }},
+          "bcs": [ {{ "type": "fixed", "faces": [{{ "body": "c", "c": [0, 0, 0], "n": [0, 0, -1], "a": 100 }}] }},
+                   {{ "type": "force", "vector": [0, 0, {}], "faces": [{{ "body": "c", "c": [0, 0, 1000], "n": [0, 0, 1], "a": 100 }}] }} ],
+          "probes": [[0, 0, 1000]],
+          "settings": {{ "largeDeflection": true, "plasticity": false, "steps": 10, "arcLength": true, "imperfection": 1, "arcSteps": 40 }} }}"#, -2.0 * pcr);
+        let v = decode(&run_job_json(&job, &mut |_, _| true).unwrap()).unwrap().0;
+        let nl = &v["nonlinear"];
+        assert!((nl["imperfection"]["bucklingFactor"].as_f64().unwrap() - 0.5).abs() < 0.01, "{}", nl["imperfection"]);
+        // Where the top has swung out by 0.3 m, the elastica carries about 1.06 Pcr (half the load).
+        let c = nl["curve"].as_array().unwrap();
+        let tip: Vec<f64> = nl["probes"][0]["displacement"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        let k = tip.iter().position(|&d| d > 0.3).expect("the column bends out");
+        let lam = c[k]["load"].as_f64().unwrap();
+        assert!(lam > 0.5 && lam < 0.56, "load factor {lam} at a {} m swing", tip[k]);
     }
 
     #[test]

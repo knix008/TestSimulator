@@ -413,6 +413,11 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
     if kind == "menu" || kind == "progress" || kind == "theme" {
         builder = builder.always_on_top(true);
     }
+    // The print window is a window of its own: on the taskbar, resized and maximised like any other (its
+    // preview follows), never smaller than its settings and a readable page.
+    if kind == "print" {
+        builder = builder.resizable(true).maximizable(true).minimizable(true).skip_taskbar(false).min_inner_size(820.0, 560.0);
+    }
     // A menu holds its open submenus as panels side by side (popup.js): the window is transparent
     // and each panel draws its own shadow. macOS needs Tauri's private API for that and keeps an
     // opaque window.

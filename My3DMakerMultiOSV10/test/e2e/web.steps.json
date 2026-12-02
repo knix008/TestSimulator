@@ -27,7 +27,7 @@
   },
   {
     "name": "mesh: the setup mesh is made",
-    "eval": "Boolean(window.__my3dmaker.state.setupMesh?.info?.faces?.length)",
+    "eval": "(async()=>{ for (let i=0;i<100&&!window.__my3dmaker.state.setupMesh?.info?.faces?.length;i++) await new Promise(r=>setTimeout(r,50)); return Boolean(window.__my3dmaker.state.setupMesh?.info?.faces?.length) })()",
     "expect": "true",
     "until": "Boolean(window.__my3dmaker.state.setupMesh?.info)",
     "wait": 300,
@@ -59,9 +59,14 @@
     "expect": "true"
   },
   {
-    "name": "panels: one font size in the left and right panels",
-    "eval": "(()=>{ const sizes = new Set(); for (const el of document.querySelectorAll('#left-panel *, #right-panel *')) { if ([...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || ['INPUT','SELECT'].includes(el.tagName)) sizes.add(getComputedStyle(el).fontSize + '|' + getComputedStyle(el).fontFamily); } return sizes.size })()",
+    "name": "panels: one font size in the left and right panels (the tool names aside)",
+    "eval": "(()=>{ const sizes = new Set(); for (const el of document.querySelectorAll('#left-panel *:not(.lt-body *), #right-panel *')) { if ([...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || ['INPUT','SELECT'].includes(el.tagName)) sizes.add(getComputedStyle(el).fontSize + '|' + getComputedStyle(el).fontFamily); } return sizes.size })()",
     "expect": "^1$"
+  },
+  {
+    "name": "tools: every tool name on one line",
+    "eval": "(async()=>{ const a=window.__my3dmaker.actions; a.setTab('model'); await new Promise(r=>setTimeout(r,200)); const two=[]; const was=window.__my3dmaker.state.cmTab; for (const tab of ['geometry','setup','mesh','solution','display']) { document.querySelector('#left-panel [data-cm-tab=\"'+tab+'\"]').click(); await new Promise(r=>setTimeout(r,80)); for (const sp of document.querySelectorAll('#left-panel .lt-body span')) { const lh=parseFloat(getComputedStyle(sp).lineHeight); if (sp.getBoundingClientRect().height > lh * 1.5) two.push(sp.textContent); } } document.querySelector('#left-panel [data-cm-tab=\"'+was+'\"]')?.click(); await new Promise(r=>setTimeout(r,80)); return String(two.length) })()",
+    "expect": "^0$"
   },
   {
     "name": "results: reactions in the table",
@@ -248,5 +253,49 @@
     "name": "edit: the view menu deletes the selected body from anywhere",
     "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('plateHole'); a.setTab('model'); await a.meshActive(); await new Promise(r=>setTimeout(r,500)); const open=app.popups.open; const menus=[]; let pick=null; app.popups.open=async(kind,data)=>{ menus.push((data.items||[]).map(i=>i.id).filter(Boolean)); return pick?{id:pick}:null; }; try { const cv=app.model.view.canvas; const r=cv.getBoundingClientRect(); const fire=()=>cv.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+15,clientY:r.top+15,button:2})); const w=(ms)=>new Promise(r=>setTimeout(r,ms)); a.select({kind:'project', id:null}); fire(); await w(100); const b=s.project.bodies[0]; a.select({kind:'body', id:b.id}); fire(); await w(100); pick='custom:deleteSel'; fire(); await w(300); const gone=s.project.bodies.length; a.undo(); await w(200); return [menus[0].includes('custom:deleteSel'), menus[1].includes('custom:deleteSel') && menus[1].includes('custom:duplicateSel'), gone, s.project.bodies.length].join(':') } finally { app.popups.open=open; } })()",
     "expect": "^false:true:0:1$"
+  },
+  {
+    "name": "print: Ctrl+P opens the report (a key press, as a person would: a browser opens windows only then)",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('cantilever'); await a.solve(); a.select({kind:'result', id:s.project.systems[0].id+':vonMises'}); a.setTab('model'); await new Promise(r=>setTimeout(r,500)); document.activeElement?.blur?.(); return 'ready' })()",
+    "expect": "^ready$",
+    "keys": [
+      {
+        "key": "p",
+        "code": "KeyP",
+        "keyCode": 80,
+        "modifiers": 2
+      }
+    ],
+    "wait": 300
+  },
+  {
+    "name": "print: the report opens in a window of its own, laid out anew for the paper and the parts chosen there",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); let win=null; for(let i=0;i<80;i++){ win=app.popups.windows.get('print'); if(win && win.document?.querySelector('.preview-page svg image')) break; await w8(200); } if(!win) return 'no window'; const d=win.document; const pages=()=>d.querySelectorAll('.preview-page').length; const frame=Boolean(document.querySelector('.web-popup-print')); d.querySelector('[data-key=\\\"orientation\\\"][data-value=\\\"portrait\\\"]').click(); await w8(300); const p0=pages(); d.querySelector('[data-key=\\\"orientation\\\"][data-value=\\\"landscape\\\"]').click(); await w8(300); const p1=pages(); const count=d.querySelector('#print-page-count').textContent; d.querySelector('[data-print-part=\\\"image\\\"]').click(); await w8(300); const noImage=!d.querySelector('.preview-page svg image'); d.querySelector('[data-print-part=\\\"image\\\"]').click(); d.querySelector('[data-key=\\\"orientation\\\"][data-value=\\\"portrait\\\"]').click(); await w8(300); d.querySelector('[data-action=\\\"close\\\"]').click(); await w8(600); return [frame, p1>p0, count.includes(String(p1)), noImage, win.closed, app.popups.isOpen('print')].join(':') })()",
+    "expect": "^false:true:true:true:true:false$"
+  },
+  {
+    "name": "tools: the selected body, condition and mesh tools work from the left panel",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); s.dirty=false; await a.openSample('contactBlocks'); a.setTab('model'); await w8(300); const b=s.project.bodies[0]; a.select({kind:'body', id:b.id}); app.run('hideBody'); const hid=b.hidden===true; app.run('showAllBodies'); const shown=!s.project.bodies.some(x=>x.hidden); app.run('isolateBody'); const iso=s.project.bodies.filter(x=>x.hidden).length===s.project.bodies.length-1; app.run('showAllBodies'); app.run('suppressSel'); const sup=s.project.bodies[0].suppressed===true; app.run('undo'); const unsup=!s.project.bodies[0].suppressed; const sys=s.project.systems[0]; app.run('meshOrder:1'); const o1=s.project.systems[0].mesh.order===1; app.run('meshOrder:2'); const o2=s.project.systems[0].mesh.order===2; app.run('analysisSettings'); const st=s.sel.kind==='settings'; app.run('meshSettings'); const ms=s.sel.kind==='mesh'; const bc=s.project.systems[0].bcs[0]; a.select({kind:'bc', id:bc.id}); const nf=bc.faces.length; app.run('clearFaces'); const cleared=s.project.systems[0].bcs[0].faces.length===0 && nf>0; app.run('undo'); return [hid,shown,iso,sup,unsup,o1,o2,st,ms,cleared].join(':') })()",
+    "expect": "^true(:true){9}$"
+  },
+  {
+    "name": "tools: on a structural system the Setup, Mesh, Solution and Display tools fill their rows of five",
+    "eval": "(async()=>{ const app=window.__my3dmaker; app.state.dirty=false; await app.actions.openSample('cantilever'); app.actions.setTab('model'); await new Promise(r=>setTimeout(r,300)); const out=[]; for (const tab of ['setup','mesh','solution','display']) { document.querySelector('#left-panel [data-cm-tab=\\\"'+tab+'\\\"]').click(); await new Promise(r=>setTimeout(r,80)); let groups=[], cur=0; for (const e of document.querySelectorAll('#left-panel .lt-buttons > *')) { if (e.classList.contains('cm-sep')) { groups.push(cur); cur=0; } else cur++; } groups.push(cur); out.push(groups.every(g=>g%5===0)); } document.querySelector('#left-panel [data-cm-tab=\\\"geometry\\\"]').click(); return out.join(':') })()",
+    "expect": "^true:true:true:true$"
+  },
+  {
+    "name": "panels: no button text runs out of its button (every analysis system, both languages)",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); const bad=new Set(); const scan=()=>{ for (const el of document.querySelectorAll('#right-panel button, #left-panel button, .sys-block button, #toolbar button')) { const r=el.getBoundingClientRect(); if (!r.width) continue; if (el.scrollWidth > el.clientWidth + 1 || [...el.querySelectorAll('span')].some(sp=>{ const q=sp.getBoundingClientRect(); return q.width && (q.right > r.right + 1 || q.left < r.left - 1); })) bad.add(el.textContent.trim().slice(0,40)); } }; for (const lang of ['ko','en']) { a.updateSettings({ language: lang }); s.dirty=false; await a.openSample('cantilever'); for (const k of Object.keys(app.commands).filter(k=>k.startsWith('sys:'))) a.addSystemOf(k.slice(4)); a.setTab('project'); await w8(200); for (const sys of s.project.systems) { a.select({kind:'system', id: sys.id}); await w8(30); scan(); } a.setTab('model'); await w8(150); for (const sys of s.project.systems.slice(0, 6)) { for (const kind of ['settings','mesh']) { a.select({kind, id: sys.id}); await w8(30); scan(); } } } a.updateSettings({ language: 'ko' }); return JSON.stringify([...bad]) })()",
+    "expect": "^\\[\\]$"
+  },
+  {
+    "name": "geometry: a dragged body keeps its outline box and handles with it when dropped (before its new mesh comes)",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); s.dirty=false; await a.openSample('contactBlocks'); a.setTab('model'); await w8(600); const b=s.project.bodies[1]; a.select({kind:'body', id:b.id}); const v=app.model.view; for (let i=0;i<100&&!(v.moveBox&&v.moverAnchor);i++) await w8(50); const c0=v.moverAnchor.position.clone(); v.mover.dispatchEvent({type:'dragging-changed', value:true}); v.moverAnchor.position.x += 20; v.mover.dispatchEvent({type:'objectChange'}); v.mover.dispatchEvent({type:'dragging-changed', value:false}); await w8(20); const now=[Math.round(v.moverAnchor.position.x - c0.x), Math.round(v.moveBox.position.x)]; for (let i=0;i<40&&v.activeOffset;i++) await w8(100); const after=Math.round(v.moverAnchor.position.x - c0.x); a.undo(); await w8(300); return [...now, after].join(':') })()",
+    "expect": "^20:20:20$"
+  },
+  {
+    "name": "structural: a point mass, a symmetry plane and a bushing from the Setup tools",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); s.dirty=false; await a.openSample('modalBeam'); a.setTab('model'); await w8(300); const f0=(await a.solve()).modes[0].frequency; document.querySelector('#left-panel [data-cm-tab=\\\"setup\\\"]').click(); await w8(100); const tools=['bc:pointMass','bc:symmetry','bc:bushing'].map(id=>Boolean(document.querySelector('#left-panel [data-command=\\\"'+id+'\\\"]'))); a.addCondition('pointMass'); const sys=s.project.systems[0]; const pm=sys.bcs.at(-1); const info=s.setupMesh.info; const i=info.faces.findIndex(fc=>fc.n[0]>0.9); a.facePicked({ face:i, body: info.faces[i].body, sig: app.model.sigOf(i, info) }); a.change('op.edit', ()=>{ pm.mass=2; }); const f1=(await a.solve()).modes[0].frequency; a.undo(); a.undo(); a.undo(); return [tools.join(','), f1 < 0.6*f0].join(':') })()",
+    "expect": "^true,true,true:true$"
   }
 ]

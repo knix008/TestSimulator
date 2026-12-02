@@ -59,6 +59,7 @@ Add bodies from **Geometry** in the **Tools** at the left of the **Model** tab:
 - **Import CAD (STEP, IGES)**: the solids of STEP (AP203, AP214, AP242; .step, .stp) and IGES (.iges, .igs) files as bodies. Planes, cylinders, cones, spheres, tori, B-splines (rational too), surfaces of revolution and extrusion, assembly placements (one part used several times too), part and instance names and units (mm, m, inch …) are read. Curved faces are cut into triangles whose chords stay within 0.1 % of the model size; an edge two faces share is divided the same way on both, so the solid comes out closed. Dropping a file on the window or opening it works too.
 - **Import STL**: a closed triangle mesh (binary or text)
 - **Boolean operation**: subtract another body (the tool) from a body, unite with it, or keep only the overlap. Tool bodies are not meshed on their own.
+- **The chosen body**: duplicate, delete, hide, show only this body, show all (the last row of the Geometry tools).
 
 Choose a body in the outline: the details show its name, material, suppression, local element size, dimensions, position and rotation. Change values with − / + or by typing. The eye hides a body. Touching bodies share nodes and are bonded.
 
@@ -82,7 +83,7 @@ Pick a project material on the left and edit its properties on the right. The li
 
 ## 6. Mesh
 
-Choose **Mesh** in the outline to set the element size, element order and maximum nodes. Size 0 is automatic (a 25th of the model). **Generate mesh** builds it and shows the node and element counts, element quality, aspect ratio and the quality histogram.
+The **Mesh** tools generate the mesh, open its settings, switch between linear and quadratic elements, cut a section (to see the mesh inside) and change the display style. Choose **Mesh** in the outline to set the element size, element order and maximum nodes. Size 0 is automatic (a 25th of the model). **Generate mesh** builds it and shows the node and element counts, element quality, aspect ratio and the quality histogram.
 
 - **Linear (TET4)**: fast. Explicit dynamics and magnetostatics use linear elements.
 - **Quadratic (TET10)**: better stresses and frequencies; mid-side nodes follow curved surfaces.
@@ -93,12 +94,12 @@ The mesher splits a rectilinear grid into tetrahedra and moves the boundary node
 
 ![Setting up a load](images/en/setup.png)
 
-The **Setup** tools show only the conditions the active system understands. A new condition is selected in the outline; **click faces** in the 3D view to add them or take them out. Conditions on bodies take their bodies in the details.
+The **Setup** tools show only the conditions the active system understands. Their last row holds add contact and automatic contacts (structural analyses), analysis settings, clear the faces (of the chosen condition) and suppress (leave the chosen body, condition or contact out of the analysis for a while). A new condition is selected in the outline; **click faces** in the 3D view to add them or take them out. Conditions on bodies take their bodies in the details.
 
 | Category | Conditions |
 |---|---|
-| Supports | fixed, displacement, frictionless, elastic, remote displacement |
-| Loads | force, remote force, bolt pretension, pressure, moment, bearing load, gravity, acceleration, rotational velocity, thermal condition |
+| Supports | fixed, displacement, frictionless, symmetry (half and quarter models), cyclic symmetry (one sector of a part repeated N times about an axis: pick its two cut faces; a modal analysis finds the modes of every harmonic index 0 … N/2 and names each with its index), elastic, remote displacement, bushing (faces on two bodies joined by translational and rotational springs) |
+| Loads | force, remote force, point mass (a lumped mass carried by faces: it counts in the frequencies and in gravity), bolt pretension, pressure, moment, bearing load, gravity, acceleration, rotational velocity, thermal condition |
 | Explicit | initial velocity, rigid wall |
 | Rotordynamics | disk (mass, polar inertia Ip, diametral inertia Id), bearing (lateral stiffness and damping, axial stiffness), fixed, displacement |
 | Rigid body dynamics | joint (revolute, spherical, fixed), spring and damper, initial velocity, initial angular velocity, force, moment, gravity |
@@ -110,7 +111,9 @@ The **Setup** tools show only the conditions the active system understands. A ne
 
 Colours: supports blue, loads red, thermal orange, electric purple, magnetic teal, acoustic pink, fluid green; the selected condition deep blue.
 
-**Contacts**: touching bodies are bonded by default. A contact can be bonded, no separation, frictionless, rough or frictional; frictionless and frictional are solved by the nonlinear static analysis. **Find contacts** finds the touching body pairs in the mesh.
+**Contacts**: touching bodies are bonded by default. A contact can be bonded, no separation, frictionless, rough or frictional; frictionless and frictional are solved by the nonlinear static analysis.
+
+**Post-buckling (nonlinear buckling)**: turn on the **arc length** in the nonlinear analysis settings and the load factor becomes an unknown too, so the solution follows the path past limit points where the load peaks (collapse, snap-through). Turn on large deflection with it; the **imperfection** is the size of a deflection in the shape of the first buckling mode (at full load). The table gives the **limit load factor** at the first limit point and the graph the load–displacement curve. The run ends when the load factor reaches 1 or at the **maximum arc steps**. **Find contacts** finds the touching body pairs in the mesh.
 
 **Load steps**: set **Number of steps** above 1 in a static structural system's analysis settings and the loads, displacements, gravity, acceleration, rotational velocity and thermal condition get **Step multipliers** in their details, one row a step. At the end of each step the condition's value is multiplied by its factor (0 switches it off for the step, a negative factor reverses it, later steps without an entry keep the last one). The stiffness is built once and each step is solved for its own loads; the steps end at 1, 2, 3 … s. The **Load steps** example shows a bracket load that changes over three steps.
 
@@ -124,7 +127,7 @@ Colours: supports blue, loads red, thermal orange, electric purple, magnetic tea
 | Modal, buckling, acoustic modes | LOBPCG eigensolver |
 | Harmonic, spectrum, random | mode superposition |
 | Transient structural | Newmark average acceleration |
-| Nonlinear | Newton–Raphson, J2 plasticity, total Lagrangian large deflection, hyperelasticity (Mooney–Rivlin), Norton creep, penalty contact, step bisection |
+| Nonlinear | Newton–Raphson, J2 plasticity, total Lagrangian large deflection, hyperelasticity (Mooney–Rivlin), Norton creep, penalty contact, step bisection, arc length (Crisfield: past limit points and snap-through into the post-buckling path, an imperfection in the shape of the first buckling mode, the limit load factor) |
 | Fatigue | stress-life (S-N) and strain-life (ε-N, Neuber), mean stress corrections, rainflow counting of load histories |
 | Explicit | central differences, corotational tetrahedra, plasticity, erosion, body-to-body contact, mass scaling |
 | Rotordynamics | a shaft of beams with disks and bearings, the gyroscopic matrix; at each speed the eigenvalues of the state equations reduced to the standstill modes give the Campbell diagram (forward and backward whirl) and the critical speeds (where a whirl meets the 1× line) |
@@ -150,7 +153,7 @@ Choose a result under **Solution**: the 3D view shows the contours, the colour s
 
 ![Modal result](images/en/modal.png)
 
-The **Graph** tab shows frequency response, phase, displacement and temperature histories, load–displacement, creep displacement, rainflow cycles, rigid body rotation angles, centre of gravity travel and joint forces, maximum displacement, stress and reactions per step, energies, compliance convergence, the flow residual and natural frequencies. The **Table** tab lists modes (frequency, effective mass, cumulative share), buckling factors, the maxima per step, reactions, heat out, drag and lift, magnetic forces, terminal currents and the summary values.
+The **Graph** tab shows frequency response, phase, displacement and temperature histories, load–displacement, creep displacement, rainflow cycles, rigid body rotation angles, centre of gravity travel and joint forces, maximum displacement, stress and reactions per step, energies, compliance convergence, the flow residual and natural frequencies. The **Table** tab lists modes (frequency, effective mass, cumulative share), buckling factors, the arc length's limit load factor, the maxima per step, reactions, heat out, drag and lift, magnetic forces, terminal currents and the summary values.
 
 ![Flow result](images/en/fluid.png)
 
@@ -167,7 +170,15 @@ The **Graph** tab shows frequency response, phase, displacement and temperature 
 
 - Project file: `.my3d` (JSON). Results are not stored; a reopened project shows its systems as **out of date**.
 - Export: report (HTML), CSV (result values and chart data), picture (PNG), optimised topology (STL)
-- **Print report** (Ctrl+P): an A4 report — the current result picture, its colour scale, the result summary, the model, the conditions and a chart — previewed, printed or saved as PDF.
+- **Print report** (Ctrl+P): the analysis report previewed, printed or saved as PDF in a print window of its own, which can be resized and maximised (on the web it opens as a separate browser window).
+  - **Settings on the left**:
+    - **Printer**: the printer and the number of copies, or the system print dialog. On the web the browser's print dialog chooses.
+    - **Paper**: size (A4, A3, Letter …), orientation (portrait, landscape) and margins.
+    - **Contents**: the result picture, the colour scale, the result summary, the model, the loads and boundary conditions, the charts — each in or out.
+    - **Pages**: the header (title, date) and the page numbers.
+    - **Output**: colour or black and white.
+  - **Preview on the right**: every page, laid out anew for the paper chosen. What does not fit goes on to the next page; a table that goes on is marked "(continued)". The page count is shown below.
+  - The choices are kept for the next time.
 
 ## 12. Settings
 

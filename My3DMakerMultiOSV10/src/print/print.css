@@ -22,3 +22,8 @@
   /* The page svg fills the @page box; a drawing's own nested svg keeps its place (inline style). */
   .print-sheet .print-page > svg { display: block; width: 100%; height: 100%; }
 }
+/* A report: its pages one under the other in the preview (scrolls when there are several). */
+.mprint-view .preview-pages { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 20px; box-sizing: border-box; }
+.mprint-view .preview-page { flex: none; }
+.mprint-view .preview-page svg { display: block; background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3); }
+.popup-print .print-page-count { white-space: nowrap; font-variant-numeric: tabular-nums; }

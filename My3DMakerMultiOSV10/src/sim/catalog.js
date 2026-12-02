@@ -20,8 +20,10 @@ const bool = (key, def) => ({ key, type: 'bool', def });
 const vec = (key, def, kind) => ({ key, type: 'vector', def, kind });
 const table = (key, def, cols) => ({ key, type: 'table', def, cols });
 
-const STRUCT_BCS = ['fixed', 'displacement', 'frictionless', 'elastic', 'remoteDisplacement', 'force', 'pressure', 'moment', 'bearing', 'remoteForce', 'gravity', 'acceleration', 'rotation', 'thermal'];
-const SUPPORTS = ['fixed', 'displacement', 'frictionless', 'elastic', 'remoteDisplacement'];
+const STRUCT_BCS = ['fixed', 'displacement', 'frictionless', 'symmetry', 'cyclic', 'elastic', 'remoteDisplacement', 'bushing', 'force', 'pressure', 'moment', 'bearing', 'remoteForce', 'pointMass', 'gravity', 'acceleration', 'rotation', 'thermal'];
+const SUPPORTS = ['fixed', 'displacement', 'frictionless', 'symmetry', 'cyclic', 'elastic', 'remoteDisplacement', 'bushing'];
+// Vibration analyses: the supports and point masses (they change the frequencies).
+const VIBRATION_BCS = [...SUPPORTS, 'pointMass'];
 // Static analyses also take bolt pretension.
 const STATIC_BCS = [...STRUCT_BCS, 'boltPretension'];
 const THERMAL_BCS = ['temperature', 'convection', 'heatFlux', 'heatFlow', 'radiation', 'heatGeneration', 'heatPower', 'bodyTemperature'];
@@ -55,9 +57,11 @@ export const SYSTEMS = {
   nonlinear: {
     group: 'structural', icon: 'simNonlinear', analysis: 'nonlinear', bcs: STATIC_BCS, contacts: true,
     settings: [int('steps', 10, 1, 200), bool('plasticity', true), bool('largeDeflection', false), int('maxIterations', 25, 3, 100), num('tolerance', 0.005, 'ratio', 1e-5, 0.1, 0.001),
-      bool('creep', false), { ...num('creepTime', 3.6e6, 'time', 1, 1e10, 3600), if: 'creep' }, { ...int('creepSteps', 20, 1, 1000), if: 'creep' }],
+      bool('creep', false), { ...num('creepTime', 3.6e6, 'time', 1, 1e10, 3600), if: 'creep' }, { ...int('creepSteps', 20, 1, 1000), if: 'creep' },
+      // Arc length: past limit points (buckling, snap-through, collapse), with an imperfection in the first buckling mode.
+      bool('arcLength', false), { ...num('imperfection', 0.001, 'length', 0, 10, 0.0001), if: 'arcLength' }, { ...int('arcSteps', 100, 5, 5000), if: 'arcLength' }],
     results: ['displacement', 'ux', 'uy', 'uz', 'vonMises', 'plasticStrain', 'creepStrain', 'principal1', 'principal3', 'strain', 'safety'],
-    outputs: ['maxDisplacement', 'maxVonMises', 'maxPlasticStrain', 'maxCreepStrain'],
+    outputs: ['maxDisplacement', 'maxVonMises', 'maxPlasticStrain', 'maxCreepStrain', 'limitLoadFactor'],
   },
   topology: {
     group: 'optimization', icon: 'simTopology', analysis: 'topology', bcs: ['fixed', 'force', 'pressure'],
@@ -66,7 +70,7 @@ export const SYSTEMS = {
     outputs: ['compliance', 'keptFraction'],
   },
   modal: {
-    group: 'dynamics', icon: 'simModal', analysis: 'modal', bcs: SUPPORTS, contacts: true,
+    group: 'dynamics', icon: 'simModal', analysis: 'modal', bcs: VIBRATION_BCS, contacts: true,
     settings: [int('modes', 6, 1, 40)],
     results: ['mode'],
     outputs: ['frequency1', 'frequency2', 'mass'],
@@ -97,13 +101,13 @@ export const SYSTEMS = {
     outputs: ['maxDisplacement', 'maxVonMises'],
   },
   spectrum: {
-    group: 'dynamics', icon: 'simSpectrum', analysis: 'spectrum', bcs: SUPPORTS, contacts: true,
+    group: 'dynamics', icon: 'simSpectrum', analysis: 'spectrum', bcs: VIBRATION_BCS, contacts: true,
     settings: [int('modes', 12, 1, 60), vec('direction', [0, 0, 1], 'ratio'), sel('combination', 'srss', ['srss', 'cqc']), { ...num('damping', 0.05, 'ratio', 0, 0.5, 0.005), if: 'combination=cqc' }, table('spectrum', [[1, 2], [10, 20], [30, 20], [100, 5]], [['frequency', 'frequency'], ['acceleration', 'acceleration']])],
     results: ['displacement', 'vonMises'],
     outputs: ['maxDisplacement', 'maxVonMises'],
   },
   random: {
-    group: 'dynamics', icon: 'simRandom', analysis: 'random', bcs: SUPPORTS, contacts: true,
+    group: 'dynamics', icon: 'simRandom', analysis: 'random', bcs: VIBRATION_BCS, contacts: true,
     settings: [int('modes', 12, 1, 60), num('damping', 0.02, 'ratio', 0, 0.5, 0.005), vec('direction', [0, 0, 1], 'ratio'), bool('crossTerms', true), table('psd', [[20, 0.01], [80, 0.04], [350, 0.04], [2000, 0.007]], [['frequency', 'frequency'], ['psd', 'psd']])],
     results: ['displacement', 'vonMises'],
     outputs: ['maxDisplacement', 'maxVonMises'],
@@ -235,6 +239,14 @@ export const BCS = {
   fixed: { icon: 'bcFixed', target: 'faces', cat: 'support', fields: [] },
   displacement: { icon: 'bcDisplacement', target: 'faces', cat: 'support', fields: [{ key: 'x', type: 'optional', def: 0, kind: 'displacement' }, { key: 'y', type: 'optional', def: null, kind: 'displacement' }, { key: 'z', type: 'optional', def: null, kind: 'displacement' }] },
   frictionless: { icon: 'bcFrictionless', target: 'faces', cat: 'support', fields: [] },
+  // A symmetry plane of the model: the faces keep their normal displacement zero (half or quarter models).
+  symmetry: { icon: 'bcSymmetry', target: 'faces', cat: 'support', fields: [] },
+  // Cyclic symmetry: one sector of N about an axis; the faces are its two cut faces.
+  cyclic: { icon: 'bcCyclic', target: 'faces', cat: 'support', fields: [int('sectors', 8, 2, 720), vec('axis', [0, 0, 1], 'ratio'), vec('origin', [0, 0, 0], 'length')] },
+  // Springs between two bodies: faces of the first and of the second body, their centroids joined.
+  bushing: { icon: 'bcBushing', target: 'faces', cat: 'support', fields: [vec('springStiffness', [1e6, 1e6, 1e6], 'springRate'), vec('rotationalStiffness', [0, 0, 0], 'moment')] },
+  // A mass carried by faces (a motor, an instrument), at their centroid or a given point.
+  pointMass: { icon: 'bcPointMass', target: 'faces', cat: 'load', fields: [num('mass', 1, 'mass', 0, 1e9, 0.1), bool('atCentroid', true), { ...vec('location', [0, 0, 0], 'length'), if: '!atCentroid' }, vec('inertia', [0, 0, 0], 'ratio')] },
   elastic: { icon: 'bcElastic', target: 'faces', cat: 'support', fields: [num('stiffness', 1e9, 'stiffness', 0, 1e20, 1e8)] },
   force: { icon: 'bcForce', target: 'faces', cat: 'load', fields: [vec('vector', [0, 0, -1000], 'force')] },
   remoteForce: { icon: 'bcRemoteForce', target: 'faces', cat: 'load', fields: [sel('behavior', 'deformable', ['deformable', 'rigid']), bool('atCentroid', false), { ...vec('point', [0, 0, 0], 'length'), if: '!atCentroid' }, vec('vector', [0, 0, -1000], 'force'), vec('moment', [0, 0, 0], 'moment')] },

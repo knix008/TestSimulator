@@ -96,7 +96,7 @@ export function defaultSettings(language = 'ko') {
     leftWidth: 280,
     // The left panel: FeatureManager tree above, PropertyManager below; the share of the height the PropertyManager gets.
     leftPmRatio: 0.55,
-    // The Model tab's tools in the left panel: their height above the outline, and whether they are unfolded.
+    // The Model tab's tools in the left panel: the most height they take above the outline, and whether they are unfolded.
     leftToolsHeight: 300,
     leftToolsOpen: true,
     rightWidth: 340,

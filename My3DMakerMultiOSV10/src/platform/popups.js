@@ -42,11 +42,20 @@ export function popupParams(kind) {
   }
 }
 
+/**
+ * Popups that get a browser window of their own on the web instead of a frame over the page: the print
+ * window (page setup beside a large preview, printed by the browser from that window alone). When the
+ * browser blocks the window, the frame is used after all.
+ */
+export const WINDOW_KINDS = ['print'];
+
 export class PopupHost {
   constructor() {
     this.actions = new Map();
     this.pending = new Map();
     this.frames = new Map();
+    /** Web: popups in a browser window of their own (WINDOW_KINDS). */
+    this.windows = new Map();
     // Web: hidden frames kept loaded for the next time (progress) — the page cannot load a frame while a long job holds it.
     this.parked = new Map();
     /** Frames instead of OS windows on the desktop (tutorial recording). */
@@ -139,10 +148,29 @@ export class PopupHost {
       // delay (progress): the window is shown by the backend after that long, unless hidden before.
       invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true, delay: Math.max(0, Math.round(delay)) })
         .catch((error) => { this.settle(kind, null); this.actions.get('error')?.(error); });
-    } else {
+    } else if (!(WINDOW_KINDS.includes(kind) && !this.inline && this.openWindow(kind, size))) {
       this.openFrame(kind, anchor, delay);
     }
     return result;
+  }
+
+  /** Web: the popup in a browser window of its own, centred over this one. False when the browser refused it. */
+  openWindow(kind, size) {
+    const old = this.windows.get(kind);
+    if (old && !old.closed) { old.postMessage({ my3dmakerHost: true, type: 'refresh' }, location.origin); old.focus(); return true; }
+    const left = Math.round(window.screenX + Math.max(0, (window.outerWidth - size.width) / 2));
+    const top = Math.round(window.screenY + Math.max(0, (window.outerHeight - size.height) / 2));
+    let win = null;
+    try { win = window.open(`${location.pathname}?popup=${kind}`, `my3dmaker-${kind}`, `popup=yes,width=${size.width},height=${size.height},left=${left},top=${top}`); } catch { win = null; }
+    if (!win) return false;
+    this.windows.set(kind, win);
+    // Closed by its own close box: the popup is over (no result).
+    const watch = setInterval(() => {
+      if (!win.closed) return;
+      clearInterval(watch);
+      if (this.windows.get(kind) === win) { this.windows.delete(kind); this.settle(kind, null); }
+    }, 400);
+    return true;
   }
 
   /** Creates a hidden popup ahead of time so it opens instantly later (menus). */
@@ -171,6 +199,11 @@ export class PopupHost {
 
   /** Sends a message to an open popup. */
   post(kind, message) {
+    const win = this.windows.get(kind);
+    if (win && !win.closed) {
+      win.postMessage({ my3dmakerHost: true, ...message }, location.origin);
+      return Promise.resolve();
+    }
     const frame = this.frames.get(kind);
     if (frame) {
       frame.querySelector('iframe')?.contentWindow?.postMessage({ my3dmakerHost: true, ...message }, location.origin);
@@ -182,6 +215,11 @@ export class PopupHost {
 
   close(kind) {
     this.settle(kind, null);
+    if (this.windows.has(kind)) {
+      this.windows.get(kind).close();
+      this.windows.delete(kind);
+      return Promise.resolve();
+    }
     if (this.frames.has(kind)) {
       this.removeFrame(kind);
       return Promise.resolve();
@@ -208,7 +246,7 @@ export class PopupHost {
   }
 
   isOpen(kind) {
-    return this.pending.has(kind) || this.frames.has(kind);
+    return this.pending.has(kind) || this.frames.has(kind) || Boolean(this.windows.get(kind) && !this.windows.get(kind).closed);
   }
 
   // ───────────────────────── frames (web, tutorial)
@@ -285,6 +323,12 @@ export class PopupHost {
   }
 
   frameMessage(kind, type, data = {}) {
+    // A popup in a window of its own: only closing concerns this page (it places and sizes itself).
+    const win = this.windows.get(kind);
+    if (win) {
+      if (type === 'close' || type === 'hide') { this.settle(kind, null); win.close(); this.windows.delete(kind); }
+      return;
+    }
     const frame = this.frames.get(kind);
     if (!frame) return;
     if (type === 'ready') frame.style.visibility = '';

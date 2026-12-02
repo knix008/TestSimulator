@@ -247,6 +247,8 @@ export class SimView {
     this.info = mesh;
     this.nodeBody = null;
     this.offsetMesh = false;
+    // A new mesh has every body where the project puts it: a body dragged before it came is no longer offset.
+    this.activeOffset = null;
     this.geo.dispose();
     if (!mesh) { this.mesh = null; this.render(); return; }
     // The display surfaces, when every body has one (else the mesh shows the shape).
@@ -838,6 +840,9 @@ export class SimView {
         // The whole body follows the handles, not only its box.
         this.offsetBody(t.body, d.toArray());
         this.moveTarget.onMove?.(d.toArray());
+        // Drawn again now: the handles were drawn (their 'change') before the body and its box moved, which
+        // then lagged a step behind them.
+        this.render();
       });
     }
     if (this.moveBox) { this.overlay.remove(this.moveBox); this.moveBox.geometry.dispose(); this.moveBox.material.dispose(); this.moveBox = null; }
@@ -857,6 +862,14 @@ export class SimView {
     this.moveBox.renderOrder = 9;
     this.moveBox.userData.moveBox = true;
     this.overlay.add(this.moveBox);
+    // Just dropped, the body is drawn where it was dropped while its new mesh is being made, but the target
+    // still describes the old mesh: the handles and the box go where the body is (else they jump back and
+    // follow only when the mesh comes).
+    if (this.activeOffset && this.activeOffset.id === target.body) {
+      const [dx, dy, dz] = this.activeOffset.d;
+      this.moverAnchor.position.add(new THREE.Vector3(dx, dy, dz));
+      this.moveBox.position.set(dx, dy, dz);
+    }
     this.render();
   }
 
@@ -865,6 +878,7 @@ export class SimView {
    * triangles in the mesh styles. null puts every body back.
    */
   offsetBody(id, d) {
+    this.activeOffset = id && d ? { id, d: [...d] } : null;
     this.geo.offsetBody(id, d);
     if (this.mesh && (this.offsetMesh || d)) {
       const pos = this.mesh.geometry.getAttribute('position');

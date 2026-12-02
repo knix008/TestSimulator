@@ -2,15 +2,18 @@
 // Save as PDF / Print / Close below. Runs inside popup.js, which supplies the frame and controls (`api`).
 //
 // What goes on the page comes from the main window (print/host.js): this window asks for it
-// ('print-render') — the drawing's sheet SVG, or a picture of the 3D view at the pixel size of the
-// page's picture box (asked again when the paper changes) — and draws the page (print/sheet.js).
+// ('print-render') — the drawing's sheet SVG, a picture of the 3D view at the pixel size of the
+// page's picture box (asked again when the paper changes), or the analysis report's content — and draws
+// the page (print/sheet.js). A report is laid out here on the chosen paper over as many pages as it
+// needs (print/report-pages.js); the preview shows them all, and they all print.
 // Printing: the desktop app prints straight to a chosen printer (WebView2) or opens the system dialog;
 // the web build prints this frame (window.print()). Save as PDF: WebView2's (vector) PDF of the same
 // page on the desktop, a PDF of the page as a picture on the web (print/pdf.js).
 import { segGlyph } from '../ui/seg-icons.js';
 import * as native from '../platform/native.js';
 import { captureSize, drawingPlacement, initialSetup, loadStored, MARGINS, modelBoxes, normalizeSetup, pageGeometry, PAPERS, storeSetup } from './layout.js';
-import { pageSvg } from './sheet.js';
+import { pageFrame, pageSvg } from './sheet.js';
+import { layoutReport } from './report-pages.js';
 import { pdfFromJpegPages } from './pdf.js';
 import './print.css';
 
@@ -35,6 +38,7 @@ const geometry = (api) => pageGeometry(ui(api).setup);
 function requestOf(api) {
   const i = info(api);
   if (i.mode === 'drawing') return { type: 'drawing', key: 'drawing' };
+  if (i.mode === 'report') return { type: 'report', key: 'report' };
   const size = captureSize(modelBoxes(geometry(api)).picture);
   const framing = ui(api).setup.framing;
   return { type: 'model', key: `${size.key}:${framing}`, w: size.w, h: size.h, framing };
@@ -42,6 +46,17 @@ function requestOf(api) {
 
 function contentOf(api) {
   return ui(api).content.get(requestOf(api).key) ?? null;
+}
+
+/** Every page to print, as SVG (a report: as many as it needs; anything else: one). */
+function pagesOf(api) {
+  const i = info(api);
+  if (i.mode !== 'report') return [svgOf(api)];
+  const u = ui(api);
+  const g = geometry(api);
+  const content = contentOf(api);
+  if (!content) return [pageFrame(g, u.setup, '')];
+  return layoutReport(content, g.area, u.setup, api.t).map((p) => pageFrame(g, u.setup, p.body));
 }
 
 function svgOf(api) {
@@ -99,8 +114,19 @@ function draw(api) {
     ]
     : [`<div class="row print-note">${icon('info')}<span class="muted">${escapeHtml(t(api.desktop ? 'mprint.systemDialogOnly' : 'mprint.browserDialog'))}</span></div>`];
   const drawing = i.mode === 'drawing';
+  const report = i.mode === 'report';
   let scaleRows = [];
-  if (drawing) {
+  if (report) {
+    // What the report holds, and its page furniture.
+    const part = (key, glyph) => api.toggle(key, t(`mprint.part.${key}`), glyph, o.include[key], 'data-print-part');
+    scaleRows = [
+      section(api, 'list', t('mprint.sectionContent'), [part('image', 'picture'), part('legend', 'contour'), part('results', 'table'), part('model', 'geometry'), part('conditions', 'bcFixed'), part('charts', 'chartLine')]),
+      section(api, 'pageSetup', t('mprint.sectionPage'), [
+        api.toggle('header', t('mprint.header'), 'docProps', o.header, 'data-print-flag'),
+        api.toggle('pageNumbers', t('mprint.pageNumbers'), 'reportPages', o.pageNumbers, 'data-print-flag'),
+      ]),
+    ];
+  } else if (drawing) {
     const place = drawingPlacement(i.sheetW ?? 420, i.sheetH ?? 297, g, o.scale);
     scaleRows = [
       row('scaleTool', t('mprint.scale'), seg(api, 'scale', [['actual', t('mprint.scale.actual')], ['fit', t('mprint.scale.fit')]], o.scale)),
@@ -123,7 +149,7 @@ function draw(api) {
           row('pageSetup', t('mprint.orientation'), seg(api, 'orientation', [['portrait', t('mprint.portrait')], ['landscape', t('mprint.landscape')]], o.orientation)),
           row('fitPage', t('mprint.margin'), seg(api, 'margin', Object.keys(MARGINS).map((m) => [m, t(`mprint.margin.${m}`)]), o.margin)),
         ])}
-        ${section(api, drawing ? 'drawing' : 'view3d', t(drawing ? 'mprint.sectionScale' : 'mprint.sectionPicture'), scaleRows)}
+        ${report ? scaleRows.join('') : section(api, drawing ? 'drawing' : 'view3d', t(drawing ? 'mprint.sectionScale' : 'mprint.sectionPicture'), scaleRows)}
         ${section(api, 'palette', t('mprint.sectionOutput'), [
           row('palette', t('mprint.color'), seg(api, 'color', [['color', t('mprint.color.color')], ['mono', t('mprint.color.mono')]], o.color)),
         ])}
@@ -131,8 +157,9 @@ function draw(api) {
       <div class="print-preview" id="print-preview"></div>
     </div>
     <div class="print-sheet" aria-hidden="true"></div>`,
-    foot: `<span class="mprint-doc" title="${escapeHtml(i.name ?? '')}">${icon(drawing ? 'drawing' : i.kind === 'assembly' ? 'assembly' : 'part')}<span>${escapeHtml(i.name ?? '')}</span></span>
+    foot: `<span class="mprint-doc" title="${escapeHtml(i.name ?? '')}">${icon(report ? 'exportReport' : drawing ? 'drawing' : i.kind === 'assembly' ? 'assembly' : 'part')}<span>${escapeHtml(i.name ?? '')}</span></span>
       <span class="muted print-paper-size" id="print-paper-size">${escapeHtml(`${o.paper} · ${mm(g.width)} × ${mm(g.height)} mm`)}</span>
+      <span class="muted print-page-count" id="print-page-count"></span>
       <span class="muted print-status" id="print-status"></span>
       <span class="grow"></span>
       ${button('print-pdf', t('mprint.savePdf'), 'exportFile', '', '', u.busy ? 'disabled' : '')}
@@ -169,7 +196,16 @@ function drawPreview(api) {
   const u = ui(api);
   const area = api.root.querySelector('#print-preview');
   if (!area) return;
-  area.innerHTML = `<div class="preview-stage">${svgOf(api)}</div>`;
+  const pages = pagesOf(api);
+  if (pages.length > 1 || info(api).mode === 'report') {
+    // A report: its pages one under the other, each as large as fits the preview's height and width.
+    area.innerHTML = `<div class="preview-pages">${pages.map((p, i) => `<div class="preview-page" data-page="${i + 1}">${p}</div>`).join('')}</div>`;
+    fitPages(area);
+  } else {
+    area.innerHTML = `<div class="preview-stage">${pages[0]}</div>`;
+  }
+  const count = api.root.querySelector('#print-page-count');
+  if (count) count.textContent = info(api).mode === 'report' ? api.t('mprint.pageCount', { n: pages.length }) : '';
   const key = requestOf(api).key;
   const status = api.root.querySelector('#print-status');
   if (status) {
@@ -180,7 +216,21 @@ function drawPreview(api) {
   fitPreview(area);
 }
 
+/** Each preview page as large as the preview area allows (a whole page in view), centred. */
+function fitPages(area) {
+  const box = area.getBoundingClientRect();
+  for (const page of area.querySelectorAll('.preview-page')) {
+    const svg = page.querySelector('svg');
+    if (!svg) continue;
+    const w = Number(svg.getAttribute('width'));
+    const h = Number(svg.getAttribute('height'));
+    const scale = Math.max(0.05, Math.min((box.width - 40) / w, (box.height - 40) / h));
+    Object.assign(svg.style, { width: `${Math.round(w * scale)}px`, height: `${Math.round(h * scale)}px` });
+  }
+}
+
 function fitPreview(area) {
+  if (area.querySelector('.preview-pages')) { fitPages(area); return; }
   const stage = area.querySelector('.preview-stage');
   const svg = stage?.querySelector('svg');
   if (!svg) return;
@@ -229,7 +279,7 @@ function job(api) {
 /** Puts the page into the (print-only) sheet. */
 function fillSheet(api) {
   const holder = api.root.querySelector('.print-sheet');
-  if (holder) holder.innerHTML = `<div class="print-page">${svgOf(api)}</div>`;
+  if (holder) holder.innerHTML = pagesOf(api).map((p) => `<div class="print-page">${p}</div>`).join('');
   setPageStyle(geometry(api));
 }
 
@@ -281,15 +331,18 @@ function svgToJpeg(svg, widthPx, heightPx) {
   });
 }
 
-/** The page as a PDF of one picture (the web's Save as PDF; the desktop's fallback). 200 dpi, long side ≤ 6000 px. */
+/** The pages as a PDF of pictures, one per page (the web's Save as PDF; the desktop's fallback). 200 dpi, long side ≤ 6000 px. */
 export async function rasterPdf(api) {
   const g = geometry(api);
   const dpi = Math.min(200, 6000 / (Math.max(g.width, g.height) / 25.4));
   const w = Math.round((g.width / 25.4) * dpi);
   const h = Math.round((g.height / 25.4) * dpi);
-  const svg = svgOf(api).replace(/^<svg([^>]*?) width="\d+" height="\d+"/, `<svg$1 width="${w}" height="${h}"`);
-  const jpeg = await svgToJpeg(svg, w, h);
-  return pdfFromJpegPages([{ jpeg, width: w, height: h, widthMm: g.width, heightMm: g.height }], { title: info(api).name ?? '' });
+  const pages = [];
+  for (const page of pagesOf(api)) {
+    const svg = page.replace(/^<svg([^>]*?) width="\d+" height="\d+"/, `<svg$1 width="${w}" height="${h}"`);
+    pages.push({ jpeg: await svgToJpeg(svg, w, h), width: w, height: h, widthMm: g.width, heightMm: g.height });
+  }
+  return pdfFromJpegPages(pages, { title: info(api).name ?? '' });
 }
 
 function toBase64(bytes) {
@@ -341,6 +394,8 @@ export function printPopupAction(kind, target, api, type = 'click') {
   }
   if (type === 'change') {
     if (target.dataset.printKey) { change(api, { [target.dataset.printKey]: target.value }); return true; }
+    if (target.dataset.printPart) { change(api, { include: { ...ui(api).setup.include, [target.dataset.printPart]: target.checked } }); return true; }
+    if (target.dataset.printFlag) { change(api, { [target.dataset.printFlag]: target.checked }); return true; }
     return false;
   }
   if (type === 'input') return false;

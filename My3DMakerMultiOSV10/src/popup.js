@@ -38,7 +38,9 @@ const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 
 function send(type, data) {
   if (desktop) return native.emitTo('main', 'popup-message', { kind, type, data }).catch(() => {});
-  globalThis.parent?.postMessage({ my3dmaker: true, kind, type, data }, location.origin);
+  // A frame talks to the page around it; a window of its own (the web's print window) to the page that opened it.
+  const host = globalThis.opener && !globalThis.opener.closed ? globalThis.opener : globalThis.parent;
+  host?.postMessage({ my3dmaker: true, kind, type, data }, location.origin);
   return Promise.resolve();
 }
 const result = (data) => send('result', data);
