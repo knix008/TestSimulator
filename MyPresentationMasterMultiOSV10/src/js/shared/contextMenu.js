@@ -192,19 +192,23 @@ window.ContextMenu = (() => {
    * extra columns instead of being clipped. Multi-column needs a fixed height,
    * so it is only applied once we know the natural height does not fit.
    */
-  function _fitColumns(el) {
+  function _fitColumns(el, avail = window.innerHeight - 8) {
     el.classList.remove('is-columns');
     el.style.height = '';
-    const avail = window.innerHeight - 8;
     if (el.scrollHeight <= avail) return;
     el.style.height = `${avail}px`;
     el.classList.add('is-columns');
   }
 
-  function _place(el, x, y) {
+  function _place(el, x, y, anchored = false) {
     el.style.display = 'block';
-    _fitColumns(el);
-    const rect = el.getBoundingClientRect();
+    // a menu opened under a menu-bar title never moves up over the bar: it would cover its own title, so the
+    // release of the press that opened it landed on a menu row and closed the menu again (View, Format with a
+    // short window). Too tall for the room below → more columns there.
+    _fitColumns(el, anchored ? Math.max(120, window.innerHeight - y - 4) : undefined);
+    // the layout size, not getBoundingClientRect(): the opening animation scales the menu to 96 %, so a long menu
+    // (Format) measured 4 % short, was not moved up, and its last rows ran off the bottom of the window
+    const rect = { width: el.offsetWidth, height: el.offsetHeight };
     let left = x, top = y;
     if (left + rect.width  > window.innerWidth)  left = window.innerWidth  - rect.width  - 4;
     if (top  + rect.height > window.innerHeight) top  = window.innerHeight - rect.height - 4;
@@ -212,24 +216,6 @@ window.ContextMenu = (() => {
     if (top  < 0) top  = 4;
     el.style.left = `${left}px`;
     el.style.top  = `${top}px`;
-    // the rows can still grow a moment later (icons, fonts): a long menu (Format) then ran off the bottom of
-    // the window and its last rows could not be reached. Place it again once it has its final size.
-    if (!el._refit) {
-      el._refit = true;
-      const again = () => {
-        if (el.style.display === 'none') return;
-        const r = el.getBoundingClientRect();
-        if (r.bottom <= window.innerHeight && r.right <= window.innerWidth && el.scrollHeight <= window.innerHeight - 8) return;
-        _fitColumns(el);
-        const q = el.getBoundingClientRect();
-        let l2 = q.left, t2 = q.top;
-        if (l2 + q.width > window.innerWidth) l2 = window.innerWidth - q.width - 4;
-        if (t2 + q.height > window.innerHeight) t2 = window.innerHeight - q.height - 4;
-        el.style.left = `${Math.max(4, l2)}px`;
-        el.style.top = `${Math.max(4, t2)}px`;
-      };
-      requestAnimationFrame(() => { again(); setTimeout(() => { again(); el._refit = false; }, 150); });
-    }
   }
 
   function _runAction(item) {
@@ -461,7 +447,8 @@ window.ContextMenu = (() => {
     if (typeof items === 'function') items = items();
     _closeFrom(0);
     _fill(_menu, items, 0);
-    _place(_menu, x, y);
+    const bar = document.getElementById('menubar');
+    _place(_menu, x, y, !!bar && bar.getClientRects().length > 0 && y <= bar.getBoundingClientRect().bottom + 8);
     _active = true;
   }
 

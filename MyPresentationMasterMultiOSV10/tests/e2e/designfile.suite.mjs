@@ -370,7 +370,13 @@ export async function run(url, runTest) {
       await click(st.cx, st.cy, { right: true, wait: 400 });
       await walk(['Pointer Options', 'Arrow Options', 'Visible']);
       await mouse('mouseMoved', st.cx + 5, st.cy); await sleep(150);
-      ok(await E('document.getElementById("inline-show").style.cursor') === '', 'arrow visible');
+      // visible = an arrow cursor (the show draws the chosen pointer shape: 'default' for the arrow), and it stays
+      // visible when the mouse rests (Automatic hides it after a few seconds)
+      const cur1 = await E('document.getElementById("inline-show").style.cursor');
+      ok(cur1 !== 'none', `arrow visible: ${JSON.stringify(cur1)}`);
+      await sleep(2900);
+      const cur2 = await E('document.getElementById("inline-show").style.cursor');
+      ok(cur2 !== 'none', `arrow stays visible while the mouse rests: ${JSON.stringify(cur2)}`);
       await p.key('Escape', 'Escape');
       await p.waitFor('!!document.querySelector("#inline-show .df-exitpw input")', 5000);
       await clickSel('#inline-show .df-exitpw input');

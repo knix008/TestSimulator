@@ -395,6 +395,7 @@ kbd { font-family: inherit; font-size: 11.5px; background: var(--bg-tertiary); b
 .dlg-hint svg, .dlg-msg svg, .dlg-ctl > svg { width: 14px; height: 14px; vertical-align: -2px; flex: none; }
 .dlg-msg-row .dlg-msg-icon svg { width: 32px; height: 32px; }
 body:has(#inline-show) #context-menu, body:has(#inline-show) .ctx-submenu { z-index: 70010; }
+body:has(#inline-show) .dialog-overlay, body:has(#inline-show) #toast-host, body:has(#inline-show) #tooltip { z-index: 70020; }   /* package tts: popups opened from the show */
 
 /* Colored icons on accent-filled (primary) buttons: the icon sits on a light chip so it never
    melts into the button color, whatever the theme accent is. currentColor parts use the accent. */

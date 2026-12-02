@@ -183,7 +183,7 @@ function inlineShow(opts) {
   }
   if (!opts.windowed) {
     if (P.isDesktop) window.__TAURI__.window.getCurrentWindow().setFullscreen(true).catch(() => {});
-    else host.requestFullscreen?.().catch(() => {});
+    else document.documentElement.requestFullscreen?.().catch(() => {});   // package tts: the whole page, so the app menu / tooltips / dialogs stay above the show (not hidden behind a top-layer host)
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && active?.engine === engine && !P.isDesktop && document.body.contains(host)) stop(); }, { once: false });
   }
   if (p.opts.autoSubtitles) engine.toggleSubtitles(true);
@@ -226,7 +226,7 @@ export function command(engine, c, stop) {
   else if (/^tts/.test(c.cmd || '')) engine.narrator?.command(c);   // package tts: tts, ttsPause, ttsRecord
   else if (c.cmd === 'narration') engine.media?.setNarration(c.on ?? !engine.media.narrationOn);   // media package
   else if (c.cmd === 'macroDoc' && c.doc) { if (c.media?.length) engine.addMedia?.(c.media); engine.doc = c.doc; engine.enter(Math.min(engine.index, c.doc.slides.length - 1), { transition: false, built: true }); }   // package macros: a macro changed the deck during the show
-  else if (c.cmd === 'end') (engine.requestExit ? engine.requestExit(stop) : stop());   // requestExit: package designfile (exit password)
+  else if (c.cmd === 'end') { const go = () => (engine.requestExit ? engine.requestExit(stop) : stop()); if (engine.narrator?.recording()) engine.narrator.finishRecording().then(go); else go(); }   // package tts: a live recording is saved first   // requestExit: package designfile (exit password)
 }
 
 /** Send a command to the running show (inline engine or the audience window). */

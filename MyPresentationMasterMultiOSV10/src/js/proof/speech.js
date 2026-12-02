@@ -19,6 +19,8 @@ import { slideTextBodies, paraText } from './proofCore.js';
 import { readingOrderOf } from './a11yCore.js';
 import { canvasRange, setHighlight } from './spell.js';
 import * as P from '../io/platform.js';
+import { neuralReader } from '../tts/readAloudBridge.js';   // package tts: the Supertonic voice when installed
+import { ttsSettings } from '../tts/tts.js';   // package tts
 
 // ── recognisers ──
 
@@ -282,7 +284,7 @@ export function voicesFor(lang) {
 
 export function readAloud(scope = null) {
   const sy = synth();
-  if (!sy || typeof SpeechSynthesisUtterance === 'undefined') { alertBox(t('speech.noSynth'), { kind: 'warn' }); return false; }
+  if ((!sy || typeof SpeechSynthesisUtterance === 'undefined') && ttsSettings().engine === 'system') { alertBox(t('speech.noSynth'), { kind: 'warn' }); return false; }   // package tts: Supertonic needs no system voice
   if (reading) { stopReading(); return false; }
   if (canvas.editing) canvas.endEdit();
   const sc = scope || (store.selection.length ? 'selection' : 'slide');
@@ -299,9 +301,16 @@ function speakNext() {
   const R = reading;
   if (!R) return;
   if (R.i >= R.queue.length) { stopReading(); return; }
+  // package tts: Settings › Read Aloud decides the voice (Supertonic when installed, else the system voices below)
+  if (R.neural === undefined) { neuralReader().then((n) => { if (reading !== R) { n?.destroy(); return; } if (!n && !synth()) { alertBox(t('speech.noSynth'), { kind: 'warn' }); stopReading(); return; } R.neural = n; speakNext(); }).catch(() => { R.neural = null; speakNext(); }); return; }
   const seg = R.queue[R.i];
   if (store.slide?.id !== seg.slideId) store.goto(seg.slideId);
   store.select([seg.elId]);
+  if (R.neural) {
+    const markN = (start, len) => { const r = canvasRange(seg.elId, seg.cell, seg.para, start, start + len); setHighlight('msm-read', r ? [r] : []); R.word = { start, len }; };
+    R.utter = R.neural.speak(seg, { onWord: markN, onEnd: () => { if (reading !== R) return; R.i++; speakNext(); emitRead(); }, onError: (m) => { toast(`${t('speech.error')} (${m})`, { kind: 'error' }); stopReading(); } });
+    return;
+  }
   const p = proofSettings();
   const u = new SpeechSynthesisUtterance(seg.text);
   u.lang = seg.lang;
@@ -329,6 +338,7 @@ function speakNext() {
 export function pauseReading() {
   const R = reading;
   if (!R) return;
+  if (R.neural) { R.paused = !R.paused; if (R.paused) R.utter?.pause(); else R.utter?.resume(); emitRead(); return; }   // package tts
   if (R.paused) { R.paused = false; synth().resume(); if (!synth().speaking) speakNext(); }
   else { R.paused = true; synth().pause(); }
   emitRead();
@@ -338,12 +348,13 @@ export function skipReading(dir) {
   if (!R) return;
   R.i = Math.max(0, Math.min(R.queue.length - 1, R.i + dir));
   R.paused = false;
-  synth().cancel();
+  if (R.neural) R.utter?.stop(); else synth().cancel();   // package tts
   setTimeout(() => { if (reading === R) { speakNext(); emitRead(); } }, 30);
 }
 export function stopReading() {
   const was = reading;
   reading = null;
+  if (was?.neural) { try { was.utter?.stop(); was.neural.destroy(); } catch { /* */ } }   // package tts
   try { synth()?.cancel(); } catch { /* */ }
   setHighlight('msm-read', []);
   if (was) emitRead();

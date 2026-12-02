@@ -459,6 +459,7 @@ export async function run(url, test) {
       const id = await E('__tt.clear(); __tt.text("name\tfield", 100, 100, 600)');
       await E(`__msm.store.select(['${id}']); 1`); await sleep(150);
       await menu('format', 'Font…');
+      await p.waitFor('!!document.querySelector("#fontdlg-overlay.visible")', 6000).catch(() => {});
       await E(`(() => { const ov = document.querySelector('#fontdlg-overlay'); const u = [...ov.querySelectorAll('select')][2]; u.value = 'dbl'; u.dispatchEvent(new Event('change')); const c = [...ov.querySelectorAll('.tx-checks input')][4]; c.click(); })()`);
       await footer('fontdlg'); await sleep(500);
       let r = await E(`__tt.byId('${id}').text.paragraphs[0].runs[0]`);

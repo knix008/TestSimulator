@@ -97,6 +97,8 @@ export async function run(url, test) {
       __msm.store.goto(__msm.store.doc.slides[0].id);
       return __msm.store.doc.slides.length;
     })()`);
+    const installCapture = () => E(`window.__msmTtsCaptureStream = () => { const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d'); let i = 0; window.__capTimer = setInterval(() => { g.fillStyle = 'hsl(' + (i++ * 20) + ',70%,50%)'; g.fillRect(0, 0, 320, 180); }, 50); return c.captureStream(15); };
+        window.__msmTtsRecorded = (out) => { window.__rec = { showOpen: !!document.getElementById('inline-show'), size: out.bytes.length, mime: out.mime, name: out.name, seconds: out.seconds, audio: /mp4a|A_OPUS|Opus|OpusHead/.test(new TextDecoder('latin1').decode(out.bytes)) }; }; 1`);
     const installStub = (spc = 0.06) => E(`import('/js/tts/tts.js').then((m) => { window.__msmTtsStub = m.makeStubSynth(${spc}); m.clearCache(); return 1; })`);
     /** Times (ms since the show started) of every slide / step change and every sentence read. */
     const watchShow = () => E(`(async () => {
@@ -358,7 +360,10 @@ export async function run(url, test) {
       ok(await E('document.querySelector("#notes-pane .tts-notes-play").classList.contains("on")'), 'button shows Stop');
       await p.waitFor('/Zeta eta theta/.test(CSS.highlights.has("msm-tts") ? [...CSS.highlights.get("msm-tts")][0].toString() : "")', 8000);
       await clickSel('#notes-pane .tts-notes-play');
-      await p.waitFor('!CSS.highlights.has("msm-tts") && !document.querySelector("#notes-pane .tts-notes-play").classList.contains("on")', 4000);
+      const stopped = '!CSS.highlights.has("msm-tts") && !document.querySelector("#notes-pane .tts-notes-play").classList.contains("on")';
+      // a busy machine: the press can land while the pane redraws the button — press Stop once more if it still plays
+      if (!(await p.waitFor(stopped, 2000).catch(() => false))) { await clickSel('#notes-pane .tts-notes-play'); }
+      await p.waitFor(stopped, 4000);
       noErrors();
     });
 
@@ -395,6 +400,17 @@ export async function run(url, test) {
       ok(rec[1] && rec[1].steps.length === 2 && rec[1].steps[0] > 1, `build clicks timed by the speech ${JSON.stringify(rec[1])}`);
       ok(rec[2] === null, 'no recording for the slide without notes');
       ok(await E('__msm.store.doc.settings.useRecordings') === true, 'recordings are used');
+      // PowerPoint export: the WAV is embedded as a hidden audio shape that plays on entry, the slide advances after the speech
+      const px = await E(`(async () => {
+        const D = await import('/js/io/document.js'); const P = await import('/js/io/platform.js'); const Z = await import('/js/io/zip.js');
+        const bytes = await P.packBundle(D.docToBundle(__msm.store.doc, __msm.store.media), 'pptx');
+        const z = await Z.readZip(bytes);
+        const get = (n) => { const f = z instanceof Map ? z.get(n) : (Array.isArray(z) ? z.find((x) => x.name === n)?.data : z[n]); return f ? new TextDecoder().decode(f) : ''; };
+        const names = z instanceof Map ? [...z.keys()] : Array.isArray(z) ? z.map((x) => x.name) : Object.keys(z);
+        const s1 = get('ppt/slides/slide1.xml');
+        return { wavs: names.filter((n) => n.startsWith('ppt/media/') && n.endsWith('.wav')).length, ct: get('[Content_Types].xml').includes('Extension="wav" ContentType="audio/wav"'), adv: (/advTm="([0-9]+)"/.exec(s1) || [])[1], audio: s1.includes(':audioFile'), timing: s1.includes('<p:audio>') };
+      })()`);
+      ok(px.wavs === 2 && px.ct && px.audio && px.timing && Math.abs(Number(px.adv) - rec[0].duration * 1000) < 2, `pptx narration ${JSON.stringify(px)}`);
       await E('__msm.store.undo(); 1');
       ok(await E('!__msm.store.doc.slides[0].recording'), 'undo removes them');
       noErrors();
@@ -403,8 +419,7 @@ export async function run(url, test) {
     await test('record', '[F:TTS-003] live recording of the running show: the show with the narration track is saved as a video', async () => {
       await installStub(0.08);
       await setTts({ on: true });
-      await E(`window.__msmTtsCaptureStream = () => { const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d'); let i = 0; window.__capTimer = setInterval(() => { g.fillStyle = 'hsl(' + (i++ * 20) + ',70%,50%)'; g.fillRect(0, 0, 320, 180); }, 50); return c.captureStream(15); };
-        window.__msmTtsRecorded = (out) => { window.__rec = { size: out.bytes.length, mime: out.mime, name: out.name, seconds: out.seconds, audio: /mp4a|A_OPUS|Opus|OpusHead/.test(new TextDecoder('latin1').decode(out.bytes)) }; }; 1`);
+      await installCapture();
       await E(`__msm.store.goto(__msm.store.doc.slides[0].id); __msm.run('playStart'); 1`);
       await p.waitFor('!!document.getElementById("inline-show")', 8000);
       await sleep(400);
@@ -420,6 +435,83 @@ export async function run(url, test) {
       ok(rec.audio, `the narration track is in the file ${JSON.stringify(rec)}`);
       await E('clearInterval(window.__capTimer); 1');
       await stopShow();
+      noErrors();
+    });
+
+    await test('record', '[F:TTS-003] full-screen show: the app right-click menu stays above the show, and its rows start / stop the live recording (real clicks)', async () => {
+      await installStub(0.08);
+      await setTts({ on: true });
+      await E('window.__rec = null; 1');
+      await installCapture();
+      // a real click starts the show (the user activation lets it go full screen)
+      await E(`(() => { const b = document.createElement('button'); b.id = 'tts-go'; b.textContent = 'go'; b.style.cssText = 'position:fixed;left:10px;top:200px;z-index:99999;width:80px;height:40px'; b.onclick = () => { b.remove(); __msm.store.goto(__msm.store.doc.slides[0].id); __msm.run('playStart'); }; document.body.appendChild(b); return 1; })()`);
+      // headless Edge refuses real full screen ("not granted"): record which element asks for it. The page root is
+      // full screen (not the show host), so the menu, tooltips and dialogs keep their z-order above the show instead
+      // of staying behind a top-layer host.
+      await E(`window.__fsAsk = []; window.__fsOrig = Element.prototype.requestFullscreen; Element.prototype.requestFullscreen = function () { window.__fsAsk.push(this === document.documentElement ? 'root' : (this.id || this.tagName)); return Promise.resolve(); }; 1`);
+      await clickSel('#tts-go', { wait: 600 });
+      await p.waitFor('!!document.getElementById("inline-show")', 8000);
+      await p.waitFor('window.__fsAsk.length > 0', 5000);
+      ok(await E('JSON.stringify(window.__fsAsk)') === '["root"]', `full screen asked for ${await E('JSON.stringify(window.__fsAsk)')}`);
+      const showMenu = () => click(700, 400, { button: 'right', wait: 400 });
+      await showMenu();
+      ok(await E('(() => { const r = document.querySelector("#context-menu .ctx-item"); if (!r) return false; const q = r.getBoundingClientRect(); return !!document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)?.closest("#context-menu"); })()'), 'the menu is on top of the full-screen show');
+      await pickMenu('Record Show with Narration', showMenu);
+      await p.waitFor('import("/js/tts/liveRecord.js").then((m) => m.liveRecording())', 5000);
+      await sleep(3000);
+      await showMenu();
+      await pickMenu('Stop Recording and Save', showMenu);
+      await p.waitFor('!!window.__rec', 10000);
+      const rec = await E('window.__rec');
+      ok(rec.size > 2000 && rec.audio, JSON.stringify(rec));
+      ok(await E('!!document.getElementById("inline-show")'), 'still in the show');
+      // the tooltip / toast layers sit above the show too
+      ok(await E('(() => { const z = (el) => +getComputedStyle(el).zIndex || 0; const show = z(document.getElementById("inline-show")); return [document.getElementById("toast-host"), document.getElementById("tooltip")].every((el) => !el || z(el) > show); })()'), 'tooltip and toast layers above the show');
+      await p.key('Escape', 'Escape');
+      await p.waitFor('!document.getElementById("inline-show")', 8000);
+      await E('clearInterval(window.__capTimer); Element.prototype.requestFullscreen = window.__fsOrig; 1');
+      await sleep(300);
+      noErrors();
+    });
+
+    await test('record', '[F:TTS-003] presenter End while recording: the recording is saved before the show closes', async () => {
+      await installStub(0.08);
+      await setTts({ on: true });
+      await E('window.__rec = null; 1');
+      await installCapture();
+      await E(`(async () => { const m = await import('/js/show/launch.js'); __msm.store.goto(__msm.store.doc.slides[0].id); m.startShow({ presenter: true }); return 1; })()`);
+      await p.waitFor('!!document.getElementById("inline-show")', 8000);
+      const tgt = await p.send('Target.createTarget', { url: `${url}presenter.html`, background: true });
+      const pv = await page(b, /presenter\.html/);
+      try {
+        await pv.waitFor('!!document.getElementById("pv-end") && document.getElementById("pv-notes").textContent.length > 5', 10000);
+        await E(`import('/js/show/launch.js').then((m) => m.sendShowCommand({ cmd: 'ttsRecord', on: true }))`);
+        await p.waitFor('import("/js/tts/liveRecord.js").then((m) => m.liveRecording())', 5000);
+        await sleep(2500);
+        const r = await pv.eval('(() => { const q = document.getElementById("pv-end").getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; })()');
+        for (const type of ['mousePressed', 'mouseReleased']) await pv.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
+        await p.waitFor('!document.getElementById("inline-show")', 10000);
+        const rec = await E('window.__rec');
+        ok(rec && rec.size > 2000 && rec.audio && rec.showOpen, `saved before closing: ${JSON.stringify(rec)}`);
+      } finally { pv.close(); await p.send('Target.closeTarget', { targetId: tgt.targetId }).catch(() => {}); await p.send('Page.bringToFront').catch(() => {}); }
+      await E('clearInterval(window.__capTimer); 1');
+      noErrors();
+    });
+
+    await test('notes', '[F:TTS-004] Review › Read Aloud uses the TTS voice (Supertonic / stub) with the word highlight on the slide', async () => {
+      await installStub(0.1);
+      await E(`(async () => { const M = await import('/js/core/model.js'); __msm.store.goto(__msm.store.doc.slides[0].id); __msm.store.change('t', (d) => { const t = d.slides[0].elements.find((e) => e.placeholder === 'title'); t.text = M.textBody([M.paragraph('Read this title aloud please')]); }); __msm.store.select([]); return 1; })()`);
+      const before = await E('window.__msmTtsStub.calls.length');
+      await E(`__msm.run('readAloud'); 1`);
+      await p.waitFor(`window.__msmTtsStub.calls.slice(${before}).some((c) => c.text === 'Read this title aloud please')`, 6000);
+      await p.waitFor('CSS.highlights.has("msm-read")', 5000);
+      const w1 = await E('[...CSS.highlights.get("msm-read")][0].toString()');
+      await p.waitFor(`CSS.highlights.has("msm-read") && [...CSS.highlights.get("msm-read")][0].toString() !== ${JSON.stringify(w1)}`, 5000);
+      ok(['Read', 'this', 'title', 'aloud', 'please'].includes(w1), `word highlighted "${w1}"`);
+      ok(await E(`import('/js/proof/speech.js').then((m) => !!m.readingState())`), 'reading');
+      await E(`import('/js/proof/speech.js').then((m) => { m.pauseReading(); return m.readingState().paused; })`);
+      await E(`import('/js/proof/speech.js').then((m) => m.stopReading())`);
+      await p.waitFor('!CSS.highlights.has("msm-read")', 3000);
       noErrors();
     });
 

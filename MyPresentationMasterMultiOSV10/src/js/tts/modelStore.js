@@ -169,7 +169,8 @@ export async function readModelFiles(id) {
 /** Desktop: show the model folder in Explorer / Finder. */
 export async function openFolder(id) {
   if (!P.isDesktop) return false;
-  const dir = id ? (await desktopInfo(id)).dir : await P.invoke('tts_models_dir');
+  const info = id ? await desktopInfo(id) : null;
+  const dir = info && (info.installed || info.partial) ? info.dir : await P.invoke('tts_models_dir');   // (a model not downloaded yet: the models folder)
   await P.invoke('plugin:opener|reveal_item_in_dir', { paths: [dir] }).catch(async () => P.invoke('plugin:opener|reveal_item_in_dir', { path: dir }));
   return true;
 }

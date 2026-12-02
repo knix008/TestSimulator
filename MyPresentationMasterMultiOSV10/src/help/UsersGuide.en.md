@@ -901,6 +901,18 @@ Current slide, **next slide** (next build preview), **notes** (text size), elaps
 
 **Insert › Add-ins › Live Poll / Quiz…**: choose the type (multiple choice, quiz, word cloud, rating, open text), the question, the choices (one per line), the quiz answer, the results chart (bar, column, pie, doughnut), several answers, results (show live / hide until revealed) and the voting QR code, then **Insert**. Everything can be changed later in the Format pane's **Live Poll** section (add / remove choices, mark correct answers); the **Audience Answers** section has **Collect / Stop**, **Reveal**, **Voting Page**, **CSV** and **Clear**. In the desktop app, when the poll slide comes up in the slide show, people on the same network scan the QR code on the slide with their phones (address `http://<this computer>:8730/vote`) and answer; the results are drawn on the slide live and saved in the document. For a quiz or a "hide until revealed" poll, clicking the poll in the show reveals the results / the answer, and the phones show whether they were right. One answer per phone (a new one replaces it); a word cloud takes the chosen number of words per person. Save the results with **Add-ins › Export Poll Results (CSV)…** or the poll's right-click menu. The web version is a demo where answers come only from other windows of the same browser (**Voting Page**); phones need the desktop app.
 
+### Narration with a neural voice (TTS)
+
+The slide show can read each slide's **speaker notes** aloud with a natural neural voice (**Supertonic**, by Supertone) and keep the slide on screen until everything is read, then move on by itself.
+
+- **Turn it on**: **Slide Show › Read Aloud (TTS) › Narrate Notes (TTS)** (`Ctrl+Alt+T`), **Settings › Read Aloud**, or `T` during the show. `Shift+T` pauses and resumes. The show's right-click menu has **Narration**, **Pause Narration** and **Record Show with Narration**; the presenter view has the same buttons and highlights the sentence being read in the notes.
+- **How it reads**: sentence by sentence, with a pause between paragraphs. On a slide with builds, one notes paragraph is read per click and the click follows the speech; otherwise all notes are read and then the next slide comes. **Next / Previous** stops the reading and goes on with the new slide. A slide without notes stays for the seconds set in Settings (0 = until a click); a slide with its own recorded narration plays that recording. The next slide is prepared while the current one is read, so there are no gaps. Reading View is narrated too.
+- **Voice model**: the models are not part of the installer. When narration is turned on and the model is missing it is downloaded automatically (Supertonic 3, 145 MB, 31 languages; or Supertonic 2, 96 MB, Korean / English / Spanish / Portuguese / French) with a progress window (percent, speed, time left, **Cancel**; a stopped download resumes where it stopped). After that it works **offline**. Without a model and without a connection the system voices read instead, with a notice.
+- **Settings › Read Aloud**: on / off, engine (Supertonic / system voices), voice model, **speaker** (10 voices) with **Preview**, language (automatic per sentence, or one language), speed, volume, pitch (system voices), quality, pause between paragraphs, what is read (notes only / slide text + notes / slide text only), one notes paragraph per click, time of slides without notes, automatic download, and the **voice models** list (size, languages, installed or partly downloaded, **Download / Resume**, **Delete**, **Open Folder** in the desktop app).
+- **Play notes while editing**: the **Play** button on the notes pane's bar (or **Review › Play Notes of This Slide**) reads the current slide's notes and highlights each sentence; click it again to stop.
+- **Recording**: **Slide Show › Read Aloud (TTS) › Save Narration to Slides** turns the narration into slide recordings (the deck then replays without TTS and keeps the timing in PowerPoint). **File › Export › Movie with Narration (TTS)…** renders an MP4 (H.264) or WebM video in which each slide lasts as long as its narration. **Record Slide Show with Narration (Live)** records the running show (you pick the window / tab to capture) with the narration track and saves the video when you stop or the show ends.
+- Models: Supertone Supertonic (OpenRAIL-M licence) in the sherpa-onnx INT8 conversion, run with onnxruntime-web (MIT) inside the app.
+
 ---
 
 ## 21. Speaker notes and find
@@ -1015,7 +1027,7 @@ These live in the **Review** menu and the Task Pane's **Review** tab (Spelling, 
 ### Dictate and Read Aloud
 
 - **Review › Dictate** types what you say into the text box being edited (or the selected box, or a new one). The bar at the top changes the language (flags) and stops. Say "period, comma, question mark, new line" for punctuation. The desktop uses Windows speech recognition, the web the browser's (Web Speech API); switch **Settings › Proofing › Speech recognition engine** to Whisper to use an OpenAI-compatible `/audio/transcriptions` server.
-- **Review › Read Aloud** (`Ctrl+Alt+Space`) reads the selected objects or the current slide in reading order and highlights the word being read. **Read Aloud Options**: language, voice, speed, read from here to the end, pause and previous / next paragraph.
+- **Review › Read Aloud** (`Ctrl+Alt+Space`) reads the selected objects or the current slide in reading order and highlights the word being read. **Read Aloud Options**: language, voice, speed, read from here to the end, pause and previous / next paragraph. When **Settings › Read Aloud** uses Supertonic and its model is installed, Read Aloud speaks with that neural voice (speaker, speed and volume from there); otherwise it uses the system voices.
 
 ### Check Accessibility, Reading Order, Alt Text
 
@@ -1365,6 +1377,7 @@ On macOS use `⌘` for `Ctrl` and `⌥` for `Alt`. **Help › Keyboard Shortcuts
 |---|---|
 | Spelling / Thesaurus | `F7` / `Shift+F7` |
 | Read Aloud | `Ctrl+Alt+Space` |
+| Narrate Notes (TTS) on / off | `Ctrl+Alt+T` (in the show: `T`, pause `Shift+T`) |
 | From Beginning / From Current Slide / Presenter View | `F5` / `Shift+F5` / `Alt+F5` |
 | Keys during the show | see [chapter 20](#keys-during-the-show) |
 

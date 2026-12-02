@@ -72,9 +72,7 @@ pub fn tts_models_dir(app: AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 pub fn tts_model_info(app: AppHandle, model: String) -> Result<ModelInfo, String> {
-    let dir = model_dir(&app, &model)?;
-    let _ = fs::create_dir_all(&dir);
-    Ok(info_of(&dir))
+    Ok(info_of(&model_dir(&app, &model)?))
 }
 
 #[derive(Deserialize, Clone)]

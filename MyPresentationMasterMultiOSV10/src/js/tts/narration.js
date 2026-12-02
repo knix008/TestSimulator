@@ -36,7 +36,13 @@ export class Narrator {
       if (e.shiftKey) this.togglePause(); else this.toggle();
     };
     window.addEventListener('keydown', this._key);
-    engine.on('state', (st) => { if (st.ended) this.silence(); });
+    // the end of the show also ends a live recording (saved while the window is still there)
+    engine.on('state', (st) => { if (st.ended) { this.silence(); if (liveRecording()) stopLiveRecording().catch((err) => console.warn('tts record', err)); } });
+    const origEmit = engine.emit.bind(engine);
+    engine.emit = (ev, ...a) => {
+      if (ev === 'exit' && liveRecording()) { stopLiveRecording().catch((err) => console.warn('tts record', err)).finally(() => origEmit('exit', ...a)); return; }
+      return origEmit(ev, ...a);
+    };
     engine.narrator = this;
   }
 
@@ -147,6 +153,11 @@ export class Narrator {
       p.groups.forEach((g) => g.items.forEach((it) => synthClip(it.speak, it.lang, this.s, 10, this.engineInfo).catch(() => {})));
     }
   }
+
+  /** A live recording runs (show menu › Record Show with Narration). */
+  recording() { return liveRecording(); }
+  /** Stop and save the live recording (before the show window closes). */
+  finishRecording() { return liveRecording() ? stopLiveRecording().catch((err) => console.warn('tts record', err)) : Promise.resolve(null); }
 
   silence() { this.token++; this.player.stop(); this.current = null; }
 

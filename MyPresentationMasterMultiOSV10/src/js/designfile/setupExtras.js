@@ -62,7 +62,7 @@ export async function swapDisplays() {
     try {
       const det = await window.getScreenDetails();
       const other = det.screens.find((x) => x !== det.currentScreen) || det.currentScreen;
-      await host.requestFullscreen({ screen: other });
+      await document.documentElement.requestFullscreen({ screen: other });   // package tts: the page (menus stay visible)
       toast(t('df.swapped'), { kind: 'ok' });
       return;
     } catch { /* fall through */ }

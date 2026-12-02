@@ -47,8 +47,11 @@ export function dfPointerItems(engine) {
   ];
 }
 export function setPointerMode(engine, m) {
-  engine.opts.pointer = m;
-  if (!engine.tool) engine.host.style.cursor = m === 'hidden' ? 'none' : '';
+  // one implementation with the show toolbar's More › Arrow Options (show package): the engine stores the option
+  // (and remembers it as a preference) and draws the cursor for the current pointer shape
+  if (typeof engine.setInkOption === 'function') engine.setInkOption('pointer', m); else engine.opts.pointer = m;
+  if (typeof engine.applyPointer === 'function') engine.applyPointer();
+  else if (!engine.tool) engine.host.style.cursor = m === 'hidden' ? 'none' : '';
 }
 export function setLaserColor(engine, c) {
   engine.opts.laserColor = c;
@@ -211,5 +214,5 @@ function extendNavBar(engine) {
 function toggleFull(engine) {
   const el = engine.host;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  else el.requestFullscreen?.().catch(() => {});
+  else (el.ownerDocument || document).documentElement.requestFullscreen?.().catch(() => {});   // package tts: the page, so menus / dialogs stay visible
 }

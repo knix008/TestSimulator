@@ -131,10 +131,15 @@ export async function run(url, test) {
       await clickSel('#menubar-insert', 350);
       const row = await E(`(() => { const r = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.querySelector('.ctx-label')?.textContent.trim() === 'Chart'); if (!r) return null; const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
       ok(row, 'Chart row');
-      await mouse('mouseMoved', row.x - 20, row.y);
-      await mouse('mouseMoved', row.x, row.y);
-      await sleep(500);
-      await sleep(300);
+      // hover until the sub-menu shows (the row is measured again each time: the menu is still settling just
+      // after it opened — its opening animation scales it)
+      for (let k = 0; k < 8; k++) {
+        const r2 = await E(`(() => { const r = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.querySelector('.ctx-label')?.textContent.trim() === 'Chart'); if (!r) return null; const b = r.getBoundingClientRect(); return { x: b.left + Math.min(60, b.width / 2), y: b.top + b.height / 2 }; })()`) || row;
+        await mouse('mouseMoved', r2.x - 4 + (k % 2) * 8, r2.y);
+        await sleep(350);
+        if (await E(`[...document.querySelectorAll('.ctx-submenu .ctx-label')].some((x) => x.textContent.trim() === 'Waterfall')`)) break;
+      }
+      await sleep(200);
       const labels = await E(`[...document.querySelectorAll('.ctx-submenu .ctx-label')].map((x) => x.textContent.trim())`);
       ok(labels.includes('Insert Chart…') && labels.includes('Waterfall') && labels.includes('X Y (Scatter)') && labels.includes('Combo'), `submenu ${labels.slice(0, 40)}`);
       await p.key('Escape'); await sleep(150); await p.key('Escape'); await sleep(150);

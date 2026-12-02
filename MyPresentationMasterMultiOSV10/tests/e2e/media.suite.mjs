@@ -88,6 +88,8 @@ export async function run(url, test) {
     };
     const el = () => E('JSON.parse(JSON.stringify(__md.el() || null))');
     let videoId = null;
+    // a case that failed half-way must not leave its dialog over the next one (it covered the 3D handles)
+    { const rawTest = test; test = (g, n, fn) => rawTest(g, n, g === 'setup' ? fn : async () => { await E(`(async () => { for (let i = 0; i < 4 && document.querySelector('.dialog-overlay.visible'); i++) { document.querySelectorAll('.dialog-overlay.visible .dialog-close-btn').forEach((b) => b.click()); await new Promise((r) => setTimeout(r, 150)); } window.ContextMenu?.hide?.(); return 1; })()`).catch(() => {}); await fn(); }); }
     const window_log = [];
 
     await test('setup', 'boot, a new document and the test helpers', async () => {
@@ -191,8 +193,10 @@ export async function run(url, test) {
       await p.waitFor('!!document.querySelector("#record-audio-overlay .md-btns")', 5000);
       await sleep(800);
       await clickR(await E('__md.btn("Record", "#record-audio-overlay")'), 'record');
-      await sleep(1500);
+      // the meter follows the fake microphone once the audio graph runs (slower while the machine is busy)
+      await p.waitFor('parseFloat(document.querySelector("#record-audio-overlay .md-meter i").style.width) > 0', 8000).catch(() => {});
       ok(await E('parseFloat(document.querySelector("#record-audio-overlay .md-meter i").style.width) > 0'), 'level meter moves');
+      await sleep(800);
       await clickR(await E('__md.btn("Stop", "#record-audio-overlay")'), 'stop');
       await p.waitFor('document.querySelector("#record-audio-overlay audio")?.style.display === ""', 5000);
       await clickR(await E('__md.rect("#record-audio-overlay .dialog-footer button.primary")'), 'insert');
