@@ -22,6 +22,11 @@ export default defineConfig({
     proxy: webProxy,
     // Build output and smoke screenshots must not trigger dev reloads.
     watch: { ignored: ['**/release/**', '**/dist/**', '**/.smoke/**', '**/build/**', '**/src-tauri/**'] },
+    // Startup: transform the app's module graph as soon as the server is up (tauri dev compiles the Rust side
+    // meanwhile), so the window's first load does not wait for every module to be transformed on request.
+    warmup: { clientFiles: ['./src/main.jsx', './src/App.jsx', './src/PopupWindow.jsx'] },
   },
+  // Look for dependencies from the app's entry only (not every HTML file in the project, such as samples/ or build output).
+  optimizeDeps: { entries: ['index.html'] },
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 1500 },
 });

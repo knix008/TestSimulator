@@ -8,7 +8,8 @@ import { isElectron, getWindowSize, setWindowSize } from '../lib/backend';
 import { Icon } from './Icons';
 import { ContextMenu } from './ContextMenu';
 
-function SizeGrip() {
+// The dotted triangle at a window's lower-right corner: drag it to resize the window (main window, Help window).
+export function SizeGrip() {
   const start = useRef(null);
   const onDown = async (e) => {
     e.preventDefault();

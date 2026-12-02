@@ -23,6 +23,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { t, useLanguage } from '../lib/i18n';
 import { call } from '../lib/backend';
 import { Icon } from './Icons';
+import { CollapseButton } from './PanelRail';
 import { ContextMenu } from './ContextMenu';
 import { AnsiText } from '../lib/ansi.jsx';
 import { Prompt } from './Prompt';
@@ -284,7 +285,7 @@ function TerminalView({ term, active, onExit, prompt, env, termEol, termCr, term
 }
 
 export function TerminalPanel({
-  terms, activeId, shells, onActivate, onNew, onClose, onHide, onExit, onSettings, height, onResizeStart,
+  terms, activeId, shells, onActivate, onNew, onClose, onHide, onExit, collapsed = false, onCollapse, onSettings, height, onResizeStart,
   prompt, env, termEol, termCr, termColor = true,
   panel = 'terminal', panels, onPanel,
   lintDoc, lint, lintEnabled, onLintGoto, onLintRefresh, onLintSettings,
@@ -303,7 +304,7 @@ export function TerminalPanel({
   const lintCount = lint && lint.total ? lint.total : 0;
   const mode = (id) => `panel-mode ${tab === id ? 'active' : ''}`;
   return (
-    <div className="term-panel" style={{ height }}>
+    <div className={`term-panel${collapsed ? ' collapsed' : ''}`} style={collapsed ? undefined : { height }}>
       <div className="h-splitter" onMouseDown={onResizeStart} />
       <div className="term-head">
         <div className="panel-modes" role="tablist" data-tab={tab}>
@@ -329,13 +330,14 @@ export function TerminalPanel({
           </>
         )}
         <span className="spacer" />
-        {tab === 'log' && onLogClear && <button className="btn small" onClick={onLogClear}>{t('log_clear')}</button>}
+        {tab === 'log' && onLogClear && <button className="btn small" onClick={onLogClear}><Icon name="trash" size={13} />{t('log_clear')}</button>}
         {tab === 'terminal' && onSettings && <button className="icon-btn" title={t('term_settings')} onClick={onSettings}><Icon name="settings" size={14} /></button>}
         {tab === 'lint' && onLintSettings && <button className="icon-btn" title={t('lint_settings')} onClick={onLintSettings}><Icon name="settings" size={14} /></button>}
-        <button className="icon-btn" title={t('term_hide')} onClick={onHide}><Icon name="close" size={15} /></button>
+        {/* far right: fold the panel to this tab row, or open it again (the title bar has the same toggle) */}
+        {onCollapse ? <CollapseButton side="bottom" collapsed={collapsed} onClick={onCollapse} /> : <button className="icon-btn" title={t('term_hide')} onClick={onHide}><Icon name="close" size={15} /></button>}
       </div>
       <div className="term-body">
-        {tab === 'terminal' && terms.length === 0 && <div className="sb-empty"><Icon name="terminal" size={26} /><p>{t('term_empty')}</p><button className="btn" onClick={() => onNew()}>{t('term_new')}</button></div>}
+        {tab === 'terminal' && terms.length === 0 && <div className="sb-empty"><Icon name="terminal" size={26} /><p>{t('term_empty')}</p><button className="btn" onClick={() => onNew()}><Icon name="terminalPlus" size={14} />{t('term_new')}</button></div>}
         {tab === 'terminal' && terms.map((tm) => <TerminalView key={tm.id} term={tm} active={tm.id === activeId} onExit={onExit} prompt={prompt} env={env} termEol={termEol} termCr={termCr} termColor={termColor} />)}
         {tab === 'log' && <LogPanel entries={logEntries || []} />}
         {tab === 'lint' && <LintPanel doc={lintDoc} lint={lint} enabled={lintEnabled} onGoto={onLintGoto} onRefresh={onLintRefresh} />}

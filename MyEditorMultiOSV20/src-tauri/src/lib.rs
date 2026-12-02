@@ -10,14 +10,22 @@ use std::io::{BufRead, BufReader};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 use tauri::{Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
+// The Node service starts in the background while the window is already on screen.
+// `service`: Ok(None) while it starts, Ok(Some((port, token))) once it is ready, Err(message) when it failed.
+// The session file format the service writes (core/session.js DEFAULTS.sessionVersion).
+const SESSION_VERSION: u64 = 9;
+
+// The Node service starts in the background while the window is already on screen.
 struct Host {
-    port: u16,
-    token: String,
+    service: Mutex<Result<Option<(u16, String)>, String>>,
+    service_ready: Condvar,
+    exiting: AtomicBool,
     child: Mutex<Option<Child>>,
     pending: Mutex<Vec<String>>,
     ready: Mutex<bool>,
@@ -262,6 +270,7 @@ fn theme_color(session: &Value) -> (u8, u8, u8) {
 
 fn kill_host(app: &tauri::AppHandle) {
     let Some(host) = app.try_state::<Host>() else { return };
+    host.exiting.store(true, Ordering::SeqCst);   // a service still starting kills itself when it comes up
     let child = host.child.lock().ok().and_then(|mut slot| slot.take());
     drop(host);
     if let Some(mut child) = child {
@@ -270,13 +279,24 @@ fn kill_host(app: &tauri::AppHandle) {
     }
 }
 
+// The renderer asks for the service's address; this waits (off the main thread) until the service is up.
 #[tauri::command]
-fn host_info(host: tauri::State<'_, Host>) -> HostInfo {
-    HostInfo {
-        port: host.port,
-        token: host.token.clone(),
-        platform: platform_name().to_string(),
-    }
+async fn host_info(app: tauri::AppHandle) -> Result<HostInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let host = app.state::<Host>();
+        let mut service = host.service.lock().map_err(|e| e.to_string())?;
+        loop {
+            match &*service {
+                Ok(Some((port, token))) => {
+                    return Ok(HostInfo { port: *port, token: token.clone(), platform: platform_name().to_string() });
+                }
+                Err(msg) => return Err(msg.clone()),
+                Ok(None) => service = host.service_ready.wait(service).map_err(|e| e.to_string())?,
+            }
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -297,30 +317,69 @@ fn boot(app: &mut tauri::App) -> Result<(), String> {
     let _ = fs::create_dir_all(&config);
     let cwd = std::env::current_dir().unwrap_or_else(|_| root.clone());
     let pending = files_from_args(&std::env::args().collect::<Vec<_>>(), &cwd);
-    let (child, port, token) = start_service(&root, &node, &config)?;
-    if cfg!(debug_assertions) {
-        eprintln!("[myeditor] service http://127.0.0.1:{port}");
-    }
-    let script = format!(
-        "window.__MED_HOST__={{port:{port},token:\"{token}\",platform:\"{platform}\"}};",
-        platform = platform_name()
-    );
+    // Startup: the window is built and shown right away; the Node service starts at the same time on its own
+    // thread. The renderer gets the port and token through `host_info`, which waits until the service is ready.
+    let session = read_session(&config);
+    // The saved session goes to the page with the window, so the first frame has the saved theme, language and
+    // start page without waiting for the service. Only a file already in the current format (older ones are migrated
+    // by the service) and not too large (drafts of untitled documents can be big).
+    let handed = if session.get("sessionVersion").and_then(|v| v.as_u64()).unwrap_or(0) >= SESSION_VERSION {
+        serde_json::to_string(&session).ok().filter(|text| text.len() <= 2 * 1024 * 1024).unwrap_or_else(|| "null".into())
+    } else {
+        "null".into()
+    };
+    let script = format!("window.__MED_HOST__={{platform:\"{platform}\"}};window.__MED_SESSION__={handed};", platform = platform_name());
     app.manage(Host {
-        port,
-        token,
-        child: Mutex::new(Some(child)),
+        service: Mutex::new(Ok(None)),
+        service_ready: Condvar::new(),
+        exiting: AtomicBool::new(false),
+        child: Mutex::new(None),
         pending: Mutex::new(pending),
         ready: Mutex::new(false),
     });
+    {
+        let handle = app.handle().clone();
+        let (root, node, config) = (root.clone(), node.clone(), config.clone());
+        std::thread::spawn(move || {
+            let result = start_service(&root, &node, &config);
+            let host = handle.state::<Host>();
+            match result {
+                Ok((mut child, port, token)) => {
+                    if host.exiting.load(Ordering::SeqCst) {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return;
+                    }
+                    if cfg!(debug_assertions) {
+                        eprintln!("[myeditor] service http://127.0.0.1:{port}");
+                    }
+                    if let Ok(mut slot) = host.child.lock() {
+                        *slot = Some(child);
+                    }
+                    if let Ok(mut service) = host.service.lock() {
+                        *service = Ok(Some((port, token)));
+                    }
+                    host.service_ready.notify_all();
+                }
+                Err(msg) => {
+                    if let Ok(mut service) = host.service.lock() {
+                        *service = Err(msg.clone());
+                    }
+                    host.service_ready.notify_all();
+                    let _ = handle.dialog().message(&msg).title("MyEditor").blocking_show();
+                    handle.exit(1);
+                }
+            }
+        });
+    }
 
-    let session = read_session(&config);
     let (r, g, b) = theme_color(&session);
     let bounds = session.get("windowBounds").cloned().unwrap_or(Value::Null);
     let width = bounds.get("width").and_then(|v| v.as_f64()).unwrap_or(1200.0).max(640.0);
     let height = bounds.get("height").and_then(|v| v.as_f64()).unwrap_or(780.0).max(600.0);
     let maximized = bounds.get("maximized").and_then(|v| v.as_bool()).unwrap_or(false);
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("My Editor")
+        .title("MyEditor")
         .inner_size(width, height)
         .min_inner_size(640.0, 600.0)
         .decorations(false)
@@ -355,7 +414,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![host_info, renderer_ready])
         .setup(|app| {
             if let Err(err) = boot(app) {
-                let _ = app.dialog().message(&err).title("My Editor").blocking_show();
+                let _ = app.dialog().message(&err).title("MyEditor").blocking_show();
                 return Err(Box::new(std::io::Error::new(std::io::ErrorKind::Other, err)));
             }
             Ok(())

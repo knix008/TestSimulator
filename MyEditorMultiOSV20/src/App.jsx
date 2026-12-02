@@ -14,7 +14,7 @@ import { EditorView } from '@codemirror/view';
 import { indentSelection } from '@codemirror/commands';
 import { t, setLanguage, getLanguage, useLanguage } from './lib/i18n';
 import { applyTheme, nextThemeId, themeById, setCustomThemes } from './themes';
-import { SETTINGS_DEFAULTS, pickSettings, toggleBottomPanel, hideBottomPanel, activeBottomTab, mdColWeights, equalMdContent } from './lib/settings';
+import { SETTINGS_DEFAULTS, SESSION_VERSION, pickSettings, toggleBottomPanel, hideBottomPanel, activeBottomTab, visibleBottomTabs, mdColWeights, equalMdContent } from './lib/settings';
 import {
   call, isElectron, nativeDialog, setDialogFallback, writeClipboardText, readClipboardText, onOpenFiles, onOsFileDrop, rendererReady, pathForFile,
   onCloseRequest, replyClose, onWindowFocus, setWindowTitle, windowControl, quitApp, isMac, openPopup, openHelp, openPrintWindow, warmPopups, sendSettingsPatch, onSettingsPatch, printHtml,
@@ -50,6 +50,9 @@ import { SearchPanel } from './components/SearchPanel';
 import { StatusBar } from './components/StatusBar';
 import { TerminalPanel } from './components/TerminalPanel';
 import { StartPage } from './components/StartPage';
+import { PanelRail, CollapseButton } from './components/PanelRail';
+import { PropertiesPanel } from './components/PropertiesPanel';
+import buildInfo from './build-info.json';
 import { Tutorial } from './components/Tutorial';
 import { Icon, LangIcon } from './components/Icons';
 import { ContextMenu } from './components/ContextMenu';
@@ -762,6 +765,14 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
     return i;
   };
 
+  // New documents nobody has typed in: no file, no text, not edited, and not shown in another pane than the active one.
+  const pristineUntitled = () => docsRef.current.filter((d) => {
+    if (d.path || d.untitledNo == null || d.dirty || d.kind) return false;
+    const st = getState(d.id);
+    if (!st || st.doc.length) return false;
+    return !panesRef.current.some((p, i) => i !== activePaneRef.current && p.docId === d.id);
+  }).map((d) => d.id);
+
   const addDoc = (meta, text, { activateIt = true, dirty = false, selection } = {}) => {
     const id = nextDocId++;
     const doc = { id, path: null, name: '', encoding: settingsRef.current.defaultEncoding, eol: settingsRef.current.defaultEol, language: null, langName: null, dirty, readonly: false, mtime: null, size: 0, missing: false, untitledNo: null, ...meta };
@@ -769,11 +780,14 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
     statesRef.current.set(id, state);
     savedRef.current.set(id, dirty ? null : state.doc);
     if (dirty && meta.savedText !== undefined) savedRef.current.set(id, newDocState(meta.savedText).doc);
-    setDocs((ds) => [...ds, doc]);
+    // Opening a file replaces an untouched new document (untitled, empty, unchanged) that no other pane shows.
+    const drop = meta.path && activateIt ? pristineUntitled() : [];
+    setDocs((ds) => [...ds.filter((d) => !drop.includes(d.id)), doc]);
     applyLanguage(doc);
     if (doc.readonly) dispatchTo(id, { effects: readOnlyEffect(true) });
     fillEmptyPane(id);
     if (activateIt) activate(id);
+    for (const gone of drop) { statesRef.current.delete(gone); savedRef.current.delete(gone); checkedRef.current.delete(gone); hexRef.current.delete(gone); }
     return doc;
   };
 
@@ -1152,11 +1166,19 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
     (async () => {
       let session = {};
       let appInfo = null;
-      try { appInfo = await call('app.info'); session = await call('session.get'); } catch (e) { console.error(e); }
+      // Startup: the desktop shell hands over the saved session it read itself (window.__MED_SESSION__, only when it is
+      // already in the current format), so the first frame has the right theme, language and start page without waiting
+      // for the Node service, which is still starting. Older files still go through session.get (the service migrates them).
+      // (Only on the first load: the shell's script runs again on a reload, with the session as it was at startup.)
+      const firstLoad = typeof performance === 'undefined' || !performance.getEntriesByType || (performance.getEntriesByType('navigation')[0] || {}).type !== 'reload';
+      const handed = typeof window !== 'undefined' && firstLoad ? window.__MED_SESSION__ : null;
+      const infoP = call('app.info').catch((e) => { console.error(e); return null; });
+      try { session = handed && Number(handed.sessionVersion) >= SESSION_VERSION ? handed : await call('session.get'); } catch (e) { console.error(e); }
       if (cancelled) return;
-      setInfo(appInfo);
+      const hostPlatform = typeof window !== 'undefined' && window.__MED_HOST__ && window.__MED_HOST__.platform;
+      if (hostPlatform) hostIsWindows = hostPlatform === 'win32';
+      infoP.then((info) => { if (cancelled || !info) return; setInfo(info); if (info.platform) hostIsWindows = info.platform === 'win32'; });
       call('term.shells').then(setShells).catch(() => {});
-      if (appInfo && appInfo.platform) hostIsWindows = appInfo.platform === 'win32';
       const s = pickSettings(session);
       settingsRef.current = s; setSettingsState(s);
       // The running service may still be on the previous default (fully opaque).
@@ -1314,7 +1336,7 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
   // External modifications: check the active document when the window regains focus.
   useEffect(() => onWindowFocus(() => { if (activeIdRef.current != null) checkExternal(activeIdRef.current); }), []);   // eslint-disable-line react-hooks/exhaustive-deps
   // Window title.
-  useEffect(() => { setWindowTitle(activeDoc ? `${activeDoc.dirty ? '● ' : ''}${activeDoc.name} — My Editor` : 'My Editor'); }, [activeDoc && activeDoc.name, activeDoc && activeDoc.dirty]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setWindowTitle(activeDoc ? `${activeDoc.dirty ? '● ' : ''}${activeDoc.name} — ${t('appName')} v${buildInfo.version}` : `${t('appName')} v${buildInfo.version}`); }, [activeDoc && activeDoc.name, activeDoc && activeDoc.dirty]);   // eslint-disable-line react-hooks/exhaustive-deps
   // The web version draws its own file dialog.
   useEffect(() => {
     setDialogFallback((kind, opts) => new Promise((resolve) => setDialog({ type: 'file', kind, opts, resolve })));
@@ -1402,7 +1424,7 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
         return true;
       }
       if (id === 'delete') {
-        const r = await confirm(t('delete_title'), t('delete_msg', { name: node.name }), [{ id: 'yes', label: t('delete'), kind: 'danger' }, { id: 'cancel', label: t('cancel') }]);
+        const r = await confirm(t('delete_title'), t('delete_msg', { name: node.name }), [{ id: 'yes', label: t('delete'), kind: 'danger', icon: 'trash' }, { id: 'cancel', label: t('cancel') }]);
         if (r !== 'yes') return false;
         await call('fs.remove', { path: p });
         const open = docsRef.current.find((d) => samePath(d.path, p));
@@ -1513,6 +1535,15 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
     if (id.startsWith('md:heading:')) return withView((vw) => md.heading(vw, Number(id.slice(11))));
     if (id === 'md:image') { setDialog({ type: 'mdImage' }); return undefined; }
     if (id.startsWith('split:')) { setSplit(id.slice(6)); return undefined; }
+    // Title bar: collapse / expand the left, right and bottom panels (a hidden panel is shown, expanded).
+    if (id === 'panel:left') { const s = settingsRef.current; changeSettings(s.sidebarVisible ? { sidebarCollapsed: !s.sidebarCollapsed } : { sidebarVisible: true, sidebarCollapsed: false }); return undefined; }
+    if (id === 'panel:right') { const s = settingsRef.current; changeSettings(s.propsVisible ? { propsCollapsed: !s.propsCollapsed } : { propsVisible: true, propsCollapsed: false }); return undefined; }   // the properties panel
+    if (id === 'panel:bottom') {
+      const s = settingsRef.current;
+      if (visibleBottomTabs(s).length) changeSettings({ bottomCollapsed: !s.bottomCollapsed });
+      else { changeSettings({ bottomCollapsed: false }); action(`toggle${activeBottomTab(s) === 'log' ? 'Log' : activeBottomTab(s) === 'lint' ? 'LintPanel' : 'Terminal'}`); }
+      return undefined;
+    }
     if (id === 'toggleStructure') { const d = getDoc(activeIdRef.current); if (d && (isBinaryImageName(d.name) || isMediaName(d.name) || d.kind === 'media')) return undefined; toggleSetting(d && d.langName === 'Markdown' ? 'mdOutline' : 'minimap'); return undefined; }   // toolbar: the minimap, or a Markdown document's structure panel — not for a picture or a recording. SVG is a text document.
     // The toolbar's split button (and Ctrl+\) steps through the layouts: one → left / right → top / bottom → four → one.
     if (id === 'toggleSplit') { const st = settingsRef.current; setSplit('multi', st.split === 'multi' ? Math.min(9, (st.paneCount || 2) + 1) : 2); return undefined; }   // one more pane per press
@@ -1757,6 +1788,11 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
   const sc = (win, mac) => (isMac ? (mac || win.replace('Ctrl', '⌘')) : win);
   const cur = activeDoc;
   const isMarkdown = !!cur && cur.langName === 'Markdown';
+  const panelStates = {
+    left: { open: !!settings.sidebarVisible && !settings.sidebarCollapsed },
+    right: { open: !!settings.propsVisible && !settings.propsCollapsed },
+    bottom: { open: visibleBottomTabs(settings).length > 0 && !settings.bottomCollapsed },
+  };
   const isHtml = !!cur && cur.langName === 'HTML';
   const isSvg = !!cur && isSvgName(cur.name);                 // SVG source on the left, live picture in the preview pane
   const isBinaryImage = !!cur && isBinaryImageName(cur.name); // PNG · JPEG · GIF · WebP · AVIF · … — the picture (or hex), no minimap
@@ -1811,7 +1847,7 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
       { sep: true },
       { header: t('recent') },
       ...(recent.length ? recent.slice(0, 10).map((p) => ({ id: `recent:${p}`, label: baseName(p), meta: dirName(p), icon: 'clock', remove: `recentRemove:${p}`, removeTip: t('recent_remove') })) : [{ id: 'recentNone', icon: 'clock', label: t('recent_empty'), disabled: true }]),
-      ...(recent.length ? [{ id: 'recentClear', label: t('recent_clear'), icon: 'eraser' }] : []),
+      ...(recent.length ? [{ id: 'recentClear', label: t('recent_clear'), icon: 'trash' }] : []),
       { sep: true },
       { id: 'exit', icon: 'exit', label: t('exit'), shortcut: isMac ? '⌘Q' : 'Alt+F4' },
     ] },
@@ -1879,9 +1915,8 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
       { id: 'lintPanel', icon: 'list', label: t('lint_panel'), disabled: !settings.lint },
     ] },
     { id: 'view', label: t('m_view'), labelKey: 'm_view', icon: 'eye', items: () => [
-      { id: 'showStart', icon: 'home', label: t('start_title'), checked: startOpen },
-      { sep: true },
       { id: 'toggle:sidebarVisible', icon: 'sidebar', label: t('sidebar'), checked: settings.sidebarVisible, shortcut: sc('Ctrl+B') },
+      { id: 'toggle:propsVisible', icon: 'properties', label: t('props_title'), checked: !!settings.propsVisible },
       { id: 'toggle:toolbarVisible', icon: 'toolbar', label: t('toolbar'), checked: settings.toolbarVisible },
       { id: 'toggle:statusBarVisible', icon: 'statusbar', label: t('statusbar'), checked: settings.statusBarVisible },
       { id: 'toggle:indentGuides', icon: 'indentGuides', label: t('indent_guides'), checked: settings.indentGuides !== false },
@@ -1920,12 +1955,12 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
     ] },
     { id: 'enc', label: t('m_enc'), labelKey: 'm_enc', icon: 'encoding', items: () => [
       { header: t('enc_current') },
-      ...((info && info.encodings) || []).map((e) => ({ id: `enc:${e.id}`, icon: 'encoding', label: e.label, checked: !!cur && cur.encoding === e.id, radio: true })),
+      ...((info && info.encodings) || []).map((e) => ({ id: `enc:${e.id}`, iconEl: <LangIcon name={`enc:${e.id}`} />, badge: `enc:${e.id}`, label: e.label, checked: !!cur && cur.encoding === e.id, radio: true })),
       { sep: true },
       { id: 'reopenPicker', label: `${t('reopen_as')}…`, icon: 'reload', disabled: !cur || !cur.path },
       { sep: true },
       { header: t('eol') },
-      ...EOLS.map((e) => ({ id: `eol:${e}`, icon: 'eol', label: t(`eol_${e}`), checked: !!cur && cur.eol === e, radio: true })),
+      ...EOLS.map((e) => ({ id: `eol:${e}`, iconEl: <LangIcon name={`eol:${e}`} />, badge: `eol:${e}`, label: t(`eol_${e}`), checked: !!cur && cur.eol === e, radio: true })),
     ] },
     { id: 'help', label: t('m_help'), labelKey: 'm_help', icon: 'help', items: () => [
       { id: 'openHelp', icon: 'help', label: t('help_menu'), shortcut: 'F1' },
@@ -2123,6 +2158,17 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
     window.addEventListener('mouseup', up);
   };
 
+  // The properties panel's left edge: dragging it widens the panel (the editor gets the rest).
+  const onPropsResizeDown = (e) => {
+    e.preventDefault();
+    const x0 = e.clientX, w0 = settingsRef.current.propsWidth || 300;
+    const move = (ev) => setSettings({ propsWidth: Math.max(220, Math.min(620, w0 - (ev.clientX - x0))) });
+    document.body.classList.add('dragging');
+    const up = () => { document.body.classList.remove('dragging'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); call('session.save', { propsWidth: settingsRef.current.propsWidth }).catch(() => {}); };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+
   // ── smoke-test / automation hook ──
   useEffect(() => {
     window.__med = {
@@ -2183,17 +2229,18 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
 
   return (
     <div className="app">
-      <MenuBar menus={menus} onAction={action} theme={settings.theme} controls={!settings.toolbarVisible} startOpen={startOpen} />
+      <MenuBar menus={menus} onAction={action} theme={settings.theme} controls={!settings.toolbarVisible} startOpen={startOpen} panels={panelStates} />
       {settings.toolbarVisible && <Toolbar onAction={action} onSetting={changeSettings} settings={settings} state={toolbarState} />}
       <div className="body">
         {/* sidebar + editor side by side; the bottom panel below spans the whole window */}
         <div className="body-row">
-        {settings.sidebarVisible && (
+        {settings.sidebarVisible && settings.sidebarCollapsed && <PanelRail side="left" icon="folder" title={t('sb_title')} onExpand={() => changeSettings({ sidebarCollapsed: false })} />}
+        {settings.sidebarVisible && !settings.sidebarCollapsed && (
           <>
             <div className="sidebar-column" ref={sidebarColumnRef} style={{ width: Math.max(sidebarWidth, sidebarMin), minWidth: sidebarMin, '--search-share': settings.searchVisible ? settings.searchRatio : 0 }}>
               <Sidebar onMinWidth={onSidebarMin} folder={folder} activePath={cur && cur.path} openPaths={openPaths} showHidden={showHidden} searchOn={settings.searchVisible} onToggleSearch={() => (settings.searchVisible ? changeSettings({ searchVisible: false }) : findInFiles())}
                 onToggleHidden={() => changeSettings({ treeShowHidden: !showHidden })} onOpenFile={(p) => openPath(p)} onOpenFolder={openFolderDialog}
-                onCloseFolder={() => action('closeFolder')} onAction={sidebarAction} refreshKey={sbRefresh} />
+                onCloseFolder={() => action('closeFolder')} onAction={sidebarAction} refreshKey={sbRefresh} onCollapse={() => changeSettings({ sidebarCollapsed: true })} />
               {settings.searchVisible && (
                 <SearchPanel folder={folder} request={searchRequest} searchOpen={searchOpenDocs} onOpen={openSearchHit} onClose={() => changeSettings({ searchVisible: false })}
                   onResizeStart={onSearchResizeStart} />
@@ -2272,10 +2319,11 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
                               fontFamily={settings.fontFamily} fontSize={settings.fontSize} lineHeight={settings.lineHeight} />
                           </div>
                         )}
-                        {showMd && <div className="v-splitter" onMouseDown={onMdSplitDown} />}
-                        {showMd && (
+                        {showMd && settings.previewCollapsed && <PanelRail side="right" icon="eye" title={t('md_preview')} onExpand={() => changeSettings({ previewCollapsed: false })} />}
+                        {showMd && !settings.previewCollapsed && <div className="v-splitter" onMouseDown={onMdSplitDown} />}
+                        {showMd && !settings.previewCollapsed && (
                           <div className="md-col" data-col="preview" style={{ flex: `${colW.preview} 1 0%` }}>
-                            <div className="md-col-head"><span className="md-col-title ellipsis">{t('md_preview')}</span><span className="spacer" /><button type="button" className="icon-btn md-close" title={t('close')} aria-label={t('close')} onClick={() => changeSettings({ mdPreview: false })}><Icon name="close" size={13} /></button></div>
+                            <div className="md-col-head"><Icon name="eye" size={14} className="panel-title-icon" /><span className="md-col-title ellipsis">{t('md_preview')}</span><span className="spacer" /><CollapseButton side="right" onClick={() => changeSettings({ previewCollapsed: true })} /></div>
                             <Preview view={paneView} docVersion={docVersion} cursorPos={i === activePane ? cursor.pos : paneView.state.selection.main.head} onAction={action} onSaveImage={saveImage} onMessage={setMessage} base={previewBase} width={previewWidth} />
                           </div>
                         )}
@@ -2285,11 +2333,16 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
                         <EditorPane initialState={initialState} onView={(v) => onPaneView(p.key, v)} onDropFiles={dropFiles} contextItems={editorContextItems} onAction={action}
                           fontFamily={settings.fontFamily} fontSize={settings.fontSize} lineHeight={settings.lineHeight} empty={!docs.length || p.docId == null || (pd && (pd.kind === 'hex' || pd.kind === 'media'))}
                           minimap={settings.minimap && !(pd && isBinaryImageName(pd.name))} version={`${p.docId}:${docVersion}:${settings.theme}:${cursor.line}`} />
-                        {(showHtml || showSvg) && (
+                        {(showHtml || showSvg) && settings.previewCollapsed && <PanelRail side="right" icon="eye" title={t('md_preview')} onExpand={() => changeSettings({ previewCollapsed: false })} />}
+                        {(showHtml || showSvg) && !settings.previewCollapsed && (
                           <>
                             <div className="v-splitter" onMouseDown={onPreviewSplitDown} />
-                            {showHtml && <HtmlPreview view={paneView} docVersion={docVersion} base={previewBase} name={pd.name} width={previewWidth} />}
-                            {showSvg && <ImagePreview view={paneView} docVersion={docVersion} path={pd.path} name={pd.name} mtime={pd.mtime} width={previewWidth} />}
+                            {/* the right panel: a header (icon, title, collapse) over the HTML page or the SVG picture */}
+                            <div className="pv-col" style={{ flex: `0 0 ${previewWidth}` }}>
+                              <div className="md-col-head"><Icon name="eye" size={14} className="panel-title-icon" /><span className="md-col-title ellipsis">{t('md_preview')}</span><span className="spacer" /><CollapseButton side="right" onClick={() => changeSettings({ previewCollapsed: true })} /></div>
+                              {showHtml && <HtmlPreview view={paneView} docVersion={docVersion} base={previewBase} name={pd.name} width={null} />}
+                              {showSvg && <ImagePreview view={paneView} docVersion={docVersion} path={pd.path} name={pd.name} mtime={pd.mtime} width={null} />}
+                            </div>
                           </>
                         )}
                       </>
@@ -2337,6 +2390,13 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
           </div>
         </div>
         </div>
+        {/* the right panel: properties of the document and of the symbol under the cursor */}
+        {settings.propsVisible && settings.propsCollapsed && <PanelRail side="right" icon="properties" title={t('props_title')} onExpand={() => changeSettings({ propsCollapsed: false })} />}
+        {settings.propsVisible && !settings.propsCollapsed && (
+          <PropertiesPanel doc={cur} view={cur && cur.kind !== 'hex' && cur.kind !== 'media' ? view : null} docVersion={docVersion} cursorPos={cursor.pos} settings={settings} onSettings={changeSettings}
+            onAction={action} menuItems={{ lang: () => menus.find((m) => m.id === 'lang').items(), enc: () => menus.find((m) => m.id === 'enc').items() }}
+            lint={cur ? cur.lint : null} width={settings.propsWidth || 300} onCollapse={() => changeSettings({ propsCollapsed: true })} onResizeStart={onPropsResizeDown} />
+        )}
         </div>
         {startOpen && (
           <StartPage settings={settings} recent={recent} onAction={action} onSettings={changeSettings} onScreen={(patch) => changeSettings({ startScreen: { ...(settings.startScreen || {}), ...patch } })} />
@@ -2344,10 +2404,10 @@ img{max-width:100%;height:auto;page-break-inside:avoid;break-inside:avoid}table{
         {tutorialOn && <Tutorial onPlace={onTutorialPlace} onClose={() => setTutorialOn(false)} />}
         {(settings.showTerminal || settings.showLog || settings.showLint) && (
           <TerminalPanel terms={terms} activeId={activeTerm} shells={shells} height={settings.termHeight} onResizeStart={onTermResizeStart}
-            onActivate={setActiveTerm} onNew={(shell) => newTerminal(shell)} onClose={closeTerminal} onHide={() => changeSettings(hideBottomPanel())}
+            onActivate={setActiveTerm} onNew={(shell) => newTerminal(shell)} onClose={closeTerminal} onHide={() => changeSettings(hideBottomPanel())} collapsed={!!settings.bottomCollapsed} onCollapse={() => changeSettings({ bottomCollapsed: !settings.bottomCollapsed })}
             onExit={reviveTerminal} onSettings={() => action('termSettings')} prompt={settings.prompt} env={termEnv} termEol={settings.termEol} termCr={settings.termCr} termColor={settings.termColor !== false}
             panel={activeBottomTab(settings)} panels={{ terminal: !!settings.showTerminal, log: !!settings.showLog, lint: !!settings.showLint }}
-            onPanel={(tab) => { changeSettings({ bottomTab: tab }); if (tab === 'terminal' && !terms.length) newTerminal(); if (tab === 'lint' && settings.lint && activeIdRef.current != null) runLint(activeIdRef.current); }}
+            onPanel={(tab) => { changeSettings({ bottomTab: tab, bottomCollapsed: false }); if (tab === 'terminal' && !terms.length) newTerminal(); if (tab === 'lint' && settings.lint && activeIdRef.current != null) runLint(activeIdRef.current); }}
             lintDoc={cur} lint={cur ? cur.lint : null} lintEnabled={!!settings.lint}
             onLintGoto={(d) => { withView((vw) => { const ln = Math.min(Math.max(1, d.line || 1), vw.state.doc.lines); const line = vw.state.doc.line(ln); const pos = Math.min(line.from + Math.max(0, (d.col || 1) - 1), line.to); vw.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'center' }) }); vw.focus(); }); }}
             onLintRefresh={() => { if (activeIdRef.current != null) runLint(activeIdRef.current); }} onLintSettings={() => action('lintSettings')}

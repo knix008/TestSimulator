@@ -80,9 +80,9 @@ export function InstallDialog({ tool, jobId: jobId0, onResult, onApplied, doneLa
   return (
     <Dialog title={title} icon={state === 'done' ? 'check' : state === 'failed' ? 'warning' : 'download'} kind={state === 'failed' ? 'danger' : 'info'} width={640} onClose={() => { if (running) call('install.cancel', { id: jobId }).catch(() => {}); onResult(state === 'done'); }}
       footer={running
-        ? <button className="btn" onClick={() => call('install.cancel', { id: jobId }).catch(() => {})}>{t('cancel')}</button>
+        ? <button className="btn" onClick={() => call('install.cancel', { id: jobId }).catch(() => {})}><Icon name="close" size={14} />{t('cancel')}</button>
         : <>
-            {canRetry && <button className="btn primary" onClick={retry}>{t('inst_retry')}</button>}
+            {canRetry && <button className="btn primary" onClick={retry}><Icon name="refresh" size={14} />{t('inst_retry')}</button>}
             <button className={canRetry ? 'btn' : 'btn primary'} onClick={() => onResult(state === 'done')}>{state === 'done' ? (doneLabel || t('close')) : t('close')}</button>
           </>}>
       <div className="inst">

@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
 import { Image } from '@tauri-apps/api/image';
-import { CheckMenuItem, IconMenuItem, Menu, MenuItem, PredefinedMenuItem } from '@tauri-apps/api/menu';
+import { IconMenuItem, Menu, MenuItem, PredefinedMenuItem } from '@tauri-apps/api/menu';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { open, save } from '@tauri-apps/plugin-dialog';
@@ -15,7 +15,7 @@ const POPUPS = {
   settings: { width: 1000, height: 1000 },
   about: { width: 560, height: 340 },
   shortcuts: { width: 1000, height: 780 },
-  print: { width: 1100, height: 800, resizable: true },
+  print: { width: 1180, height: 900 },   // fixed size: printer · page settings on the left fit without a scroll bar
   help: { width: 1180, height: 820, resizable: true },
 };
 const POPUP_LABELS = Object.keys(POPUPS);
@@ -247,6 +247,8 @@ function pngBytes(b64) {
   return out;
 }
 
+const IS_WINDOWS = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
+
 function accelerator(shortcut) {
   if (!shortcut) return undefined;
   const s = String(shortcut).replace(/^Ctrl\+/, 'CmdOrCtrl+').replace(/\+\+$/, '+Plus');
@@ -259,11 +261,18 @@ export async function popupMenu(items, pos) {
   for (const it of items || []) {
     if (it.sep) { built.push(await PredefinedMenuItem.new({ item: 'Separator' })); continue; }
     if (it.header) { built.push(await MenuItem.new({ text: String(it.header), enabled: false })); continue; }
-    const shortcut = accelerator(it.shortcut);
-    const text = `${it.label}${it.meta ? `  (${it.meta})` : ''}`;
+    const label = `${it.label}${it.meta ? `  (${it.meta})` : ''}`;
     const action = () => { picked = it.id; };
+    // The on / chosen state is a check mark at the RIGHT end of the item, the icon stays as it is (a native check item
+    // could not show an icon, and its mark sits on the left). Windows right-aligns the text after a tab (the shortcut
+    // column), so a checked item writes "shortcut ✓" there itself; elsewhere the mark follows the label.
+    let text = label;
+    let shortcut = accelerator(it.shortcut);
+    if (it.checked) {
+      if (IS_WINDOWS) { text = `${label}\t${it.shortcut ? `${it.shortcut}    ` : ''}✓`; shortcut = undefined; }
+      else text = `${label}    ✓`;
+    }
     const base = { text, enabled: !it.disabled, accelerator: shortcut, action };
-    if (it.radio || it.checked !== undefined) { built.push(await CheckMenuItem.new({ ...base, checked: !!it.checked })); continue; }
     let icon;
     if (it.png) { try { icon = await Image.fromBytes(pngBytes(it.png)); } catch { icon = undefined; } }
     built.push(icon ? await IconMenuItem.new({ ...base, icon }) : await MenuItem.new(base));

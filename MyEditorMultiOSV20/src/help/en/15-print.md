@@ -26,7 +26,15 @@ The print settings (paper · header · syntax highlighting and so on) apply only
 ## The print preview window
 
 ![Print preview](images/print-preview.png)
-*Figure: Print preview — zoom and options at the top, pages in the middle, printer settings on the right*
+*Figure: The print window — printer and page settings on the left, the preview on the right*
+
+The **left** side of the print window holds the settings and the **right** side shows the preview.
+
+- **Printer**: choose the printer (the default one is marked), copies (− n +), colour / black and white.
+- **Page**: paper size (A4 · Letter · Legal · A5), orientation (portrait / landscape), margins (mm). Code and text documents also have the font size (pt) and line spacing.
+- **Contents (code)**: the check boxes in the table below (file name · line numbers · page numbers · date · border · syntax colours · colour · zebra rows · gutter shading · wrap).
+
+Changes show in the preview at once and are saved under Settings › Print too. The print window has a fixed size, and **Fit** shows one whole page.
 
 **Top row**
 

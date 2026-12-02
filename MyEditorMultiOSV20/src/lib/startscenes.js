@@ -8,7 +8,11 @@ export const START_SCENE_IDS = [
   'glyphs', 'memory',
 ];
 
-const LEGACY_SPEED = { off: 0, slow: 20, medium: 55, fast: 100 };
+// Older names of the overall speed, on the 100% scale (100 = the designed pace).
+const LEGACY_SPEED = { off: 0, slow: 100, medium: 100, fast: 100 };
+/** The overall speed: 100% is the designed pace of every scene, like the three part speeds. */
+export const MOTION_DEFAULT = 100;
+export const MOTION_MAX = 100;   // 0–100%: 100% is the designed pace and the fastest
 
 /**
  * The parts of a scene that move on their own clock, each with its own speed.
@@ -21,20 +25,20 @@ export const START_SPEED_CHANNELS = [
   { id: 'sky', key: 'skySpeed', label: 'start.speed.sky' },
 ];
 
-/** A channel speed is a percent of the scene's own pace, 0 (held) through 300. */
-export const CHANNEL_MAX = 300;
+/** A channel speed is a percent of the scene's own pace, 0 (held) through 100 (the designed pace, the fastest). */
+export const CHANNEL_MAX = 100;
 export const CHANNEL_DEFAULT = 100;
 
 export function startSceneId(id) {
   return START_SCENE_IDS.includes(id) ? id : 'terminal';
 }
 
-/** Overall motion as a percent, 0 (still) through 100. Older names map onto the same pace. */
+/** Overall motion as a percent of the designed pace, 0 (still) through MOTION_MAX. Older names map onto the same pace. */
 export function startSpeedPercent(value) {
   if (typeof value === 'string' && value in LEGACY_SPEED) return LEGACY_SPEED[value];
   const n = Math.round(Number(value));
-  if (!Number.isFinite(n)) return 20;
-  return Math.max(0, Math.min(100, n));
+  if (!Number.isFinite(n)) return MOTION_DEFAULT;
+  return Math.max(0, Math.min(MOTION_MAX, n));
 }
 
 /** A channel percent, 0 through CHANNEL_MAX. Missing values are the scene's own pace. */
@@ -45,9 +49,9 @@ export function channelPercent(value) {
   return Math.max(0, Math.min(CHANNEL_MAX, n));
 }
 
-/** 0 holds one frame. 20 (the default) is one shared pace on every scene; 100 is five times that. */
+/** 0 holds one frame; 100 (the default and the most) is one shared pace on every scene, 50 is half of it. */
 export function motionScale(percent) {
-  return startSpeedPercent(percent) / 20;
+  return startSpeedPercent(percent) / 100;
 }
 
 /**

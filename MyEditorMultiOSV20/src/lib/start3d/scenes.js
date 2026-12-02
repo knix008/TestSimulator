@@ -6,6 +6,8 @@
 import { modelMatrix } from './gl.js';
 import { box, MeshBuilder, seeds, solid, tube } from './meshes.js';
 import { TERRAIN } from './terrain.js';
+import { codeScenes } from './codescenes.js';
+import { START_SCENE_IDS as START_ORDER } from '../startscenes.js';
 
 const TAU = Math.PI * 2;
 // One pace for every scene. Scenery sweeps past at SWEEP radians per clock
@@ -137,84 +139,6 @@ const BRACE_L = [' ##', '#  ', '#  ', '#  ', ' ##'];
 const BRACE_R = ['## ', '  #', '  #', '  #', '## '];
 
 const SCENES = {
-  terminal: {
-    build(kit, rnd) {
-      const b = new MeshBuilder();
-      const n = 16;
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * TAU;
-        const r = 18;
-        box(b, [Math.cos(a) * r, 0, Math.sin(a) * r], [5.4, 4.6, 0.45], FRAME, { yaw: a, win: 1, rnd });
-      }
-      return { phase: rnd() * TAU, panes: kit.mesh(b), carets: kit.cloud(seeds(220, 11)), dust: kit.cloud(seeds(360, 12)) };
-    },
-    draw(k, s, t, tone) {
-      const env = { ...codeLight(tone, [12, 48]), winTime: t.objects };
-      const { a, eye, dir } = fly(s, t, 7, 12, 2.15, 0.2);
-      const out = [Math.cos(a), 0, Math.sin(a)];
-      const sky = beginScene(k, tone, t, eye, [eye[0] + out[0] * 10, 2.05, eye[2] + out[2] * 10], env, { stars: 0.25, glow: 0.15, sunSize: 0.012 });
-      const draw = () => panes(k, s.panes, env, tone, STRC);
-      k.beginMirror();
-      k.sky(sky);
-      draw();
-      k.endMirror();
-      k.water({
-        uSpan: 160, uWave: 0.02, uRipple: 0.04, uTime: t.objects, uSun: env.sun, uSunColor: [0.4, 1, 0.6],
-        uDeep: [0.02, 0.04, 0.05], uShallow: [0.03, 0.08, 0.07], uZenith: sky.uZenith, uHorizon: sky.uHorizon,
-        uFog: env.fog, uFogRange: env.fogRange, uMirror: 0.72, uSpec: 0.8, uShine: 180,
-      });
-      draw();
-      k.points(s.carets, { uShape: 1, uCenter: ahead(eye, dir, 8, 0.4), uBox: [14, 5, 14], uVel: [0, -1.4, 0], uTime: t.objects, uSize: 0.28, uColorA: STRC, uColorB: [0.7, 1, 0.75], uAlpha: 0.85 });
-      k.points(s.dust, { uCenter: eye, uBox: [20, 6, 20], uVel: [0.15, 0.05, 0], uTwinkle: 0.5, uTime: t.objects, uSize: 0.05, uColorA: [0.7, 0.9, 0.8], uColorB: TYC, uAlpha: 0.6 });
-    },
-  },
-
-  coderain: {
-    build: (kit, rnd) => ({ phase: rnd() * TAU, rain: kit.cloud(seeds(1600, 31)), glow: kit.cloud(seeds(240, 32)) }),
-    draw(k, s, t, tone) {
-      const { accent } = tone;
-      const env = codeLight(tone, [20, 90]);
-      const { eye, dir } = fly(s, t, 6, 14, 7, 1.2);
-      beginScene(k, tone, t, eye, ahead(eye, dir, 16, -1), env, { stars: 0.15, haze: 0.08, zenith: [0.0, 0.02, 0.03], horizon: [0.02, 0.08, 0.05] });
-      gridFloor(k, env, tone, 240, 3);
-      const green = mix(STRC, accent, 0.25);
-      k.points(s.rain, { uShape: 1, uCenter: eye, uBox: [28, 22, 36], uVel: [0, -11, 0], uRise: 0.55, uTime: t.objects, uSize: 0.42, uColorA: green, uColorB: [0.15, 0.55, 0.32], uAlpha: 0.9 });
-      k.points(s.glow, { uCenter: [eye[0], 1, eye[2]], uBox: [30, 2, 30], uTwinkle: 0.7, uTime: t.objects, uSize: 0.08, uColorA: green, uColorB: [0.8, 1, 0.7], uAlpha: 0.7 });
-    },
-  },
-
-  circuit: {
-    build: (kit, rnd) => ({
-      phase: rnd() * TAU,
-      pads: kit.mesh((() => {
-        const b = new MeshBuilder();
-        for (let i = 0; i < 40; i++) {
-          const x = (rnd() - 0.5) * 80;
-          const z = (rnd() - 0.5) * 80;
-          box(b, [x, 0, z], [0.7 + rnd() * 0.6, 0.12, 0.7 + rnd() * 0.6], rnd() < 0.5 ? TYC : NUMC, { rnd });
-        }
-        return b;
-      })()),
-      packets: [0, 1, 2, 3].map((i) => kit.cloud(seeds(160, 40 + i))),
-    }),
-    draw(k, s, t, tone) {
-      const { accent } = tone;
-      const env = codeLight(tone, [25, 140]);
-      const { eye, dir } = fly(s, t, 28, 18, 3.2, 0.3);
-      beginScene(k, tone, t, eye, ahead(eye, dir, 14, -2.2), env, { stars: 0.2, horizon: [0.05, 0.12, 0.1] }, { fov: 1.0 });
-      k.terrain({ mode: TERRAIN.flat }, {
-        ...light(env),
-        uLow: [0.04, 0.07, 0.06], uMid: [0.04, 0.07, 0.06], uHigh: [0.05, 0.09, 0.07], uPeak: [0.05, 0.09, 0.07],
-        uLines: 1.35, uLineGap: 2, uLineColor: mix([0.15, 0.85, 0.55], accent, 0.35), uSpan: 400,
-      });
-      k.solid(s.pads, { ...light(env), uEmit: 0.55, uTint: [1, 1, 1] });
-      const lane = { uCenter: [0, 0.3, 0], uBox: [90, 0.2, 90], uLane: 4, uLaneY: 0.25, uTime: t.objects, uSize: 0.16, uFadeFar: 120 };
-      [[14, 0], [-11, 0], [0, 13], [0, -10]].forEach((vel, i) => {
-        k.points(s.packets[i], { ...lane, uVel: [vel[0], 0, vel[1]], uColorA: i % 2 ? FNC : TYC, uColorB: accent });
-      });
-    },
-  },
-
   racks: {
     build(kit, rnd) {
       const b = new MeshBuilder();
@@ -238,21 +162,6 @@ const SCENES = {
     },
   },
 
-  git: {
-    build: (kit, rnd) => ({ phase: rnd() * TAU, commits: kit.cloud(seeds(80, 61)) }),
-    draw(k, s, t, tone) {
-      const { accent } = tone;
-      const env = codeLight(tone, [20, 80]);
-      const { eye } = fly(s, t, 20, 14, 5.5, 1.6);
-      beginScene(k, tone, t, eye, [0, 0.5, 0], env, { stars: 0.7, nebula: 0.25 });
-      const colors = [accent, STRC, FNC, TYC, NUMC, KW];
-      colors.forEach((color, i) => {
-        k.ribbon({ uMode: 0, uIndex: i, uRadius: 4.5 + i * 0.85, uWidth: 0.55, uTime: t.objects, uSun: env.sun, uColorA: color, uColorB: mix(color, [1, 1, 1], 0.35), uAlpha: 0.8 }, { blend: 'add' });
-      });
-      k.points(s.commits, { uCenter: [0, 0.4, 0], uBox: [16, 6, 16], uSwirl: 0.15, uTime: t.objects, uSize: 0.28, uColorA: [1, 1, 1], uColorB: accent, uTwinkle: 0.35 });
-    },
-  },
-
   tokens: {
     build(kit, rnd) {
       const b = new MeshBuilder();
@@ -270,18 +179,6 @@ const SCENES = {
       beginScene(k, tone, t, eye, [0, 1.6, 0], env, { stars: 0.3 });
       gridFloor(k, env, tone, 180, 2);
       k.solid(s.tokens, { ...light(env), uEmit: 0.35, uTint: [1, 1, 1] });
-    },
-  },
-
-  binary: {
-    build: (kit, rnd) => ({ phase: rnd() * TAU, bits: kit.cloud(seeds(900, 71)), sparks: kit.cloud(seeds(400, 72)) }),
-    draw(k, s, t, tone) {
-      const { accent } = tone;
-      const env = codeLight(tone, [16, 70]);
-      const { eye, dir } = fly(s, t, 8, 14, 6, 1);
-      beginScene(k, tone, t, eye, ahead(eye, dir, 14), env, { stars: 0.4 });
-      k.points(s.bits, { uShape: 1, uCenter: [0, 6, 0], uBox: [26, 14, 26], uVel: [0, -2.5, 0], uTime: t.objects, uSize: 0.32, uColorA: [0.85, 0.92, 1], uColorB: mix(STRC, accent, 0.3), uAlpha: 0.85 });
-      k.points(s.sparks, { uShape: 5, uCenter: [0, 6, 0], uBox: [26, 14, 26], uVel: [0.4, 0.2, 0], uTwinkle: 0.6, uTime: t.objects, uSize: 0.12, uColorA: FNC, uColorB: accent, uAlpha: 0.7 });
     },
   },
 
@@ -434,23 +331,6 @@ const SCENES = {
     },
   },
 
-  debug: {
-    build: (kit, rnd) => ({ phase: rnd() * TAU, breaks: kit.cloud(seeds(70, 121)), caret: kit.cloud(seeds(12, 122)) }),
-    draw(k, s, t, tone) {
-      const { accent } = tone;
-      const env = codeLight(tone, [12, 55]);
-      const { eye, dir } = fly(s, t, 22, 16, 1.7, 0.12);
-      beginScene(k, tone, t, eye, ahead(eye, dir, 14, 0.15), env, { stars: 0.15, horizon: [0.08, 0.05, 0.08] }, { fov: 1.02 });
-      k.terrain({ mode: TERRAIN.flat }, {
-        ...light(env),
-        uLow: [0.05, 0.05, 0.07], uMid: [0.05, 0.05, 0.07], uHigh: [0.05, 0.05, 0.07], uPeak: [0.05, 0.05, 0.07],
-        uLines: 1.5, uLineGap: 1.15, uLineColor: mix([0.25, 0.32, 0.42], accent, 0.25), uSpan: 260,
-      });
-      k.points(s.breaks, { uCenter: [0, 0.35, 0], uBox: [60, 0.15, 60], uBlink: 1, uTime: t.objects, uSize: 0.2, uColorA: ERRC, uColorB: [1, 0.55, 0.3], uFadeFar: 80 });
-      k.points(s.caret, { uShape: 1, uCenter: ahead(eye, dir, 5, -0.7), uBox: [0.15, 0.7, 0.15], uTime: t.objects, uSize: 0.55, uColorA: [0.75, 1, 0.85], uColorB: [0.75, 1, 0.85], uAlpha: 0.95 });
-    },
-  },
-
   containers: {
     build(kit, rnd) {
       const b = new MeshBuilder();
@@ -485,27 +365,6 @@ const SCENES = {
         k.ribbon({ uMode: 0, uIndex: i + 2, uRadius: 2.2 + i * 0.7, uWidth: 0.28, uTime: t.objects, uSun: env.sun, uColorA: color, uColorB: [1, 1, 1], uAlpha: 0.75 }, { blend: 'add' });
       });
       k.points(s.photons, { uCenter: [0, 0, 0], uBox: [16, 8, 16], uSwirl: 0.4, uVel: [0, 0.4, 0], uTime: t.objects, uSize: 0.06, uTwinkle: 0.7, uColorA: [1, 1, 1], uColorB: accent });
-    },
-  },
-
-  hex: {
-    build(kit, rnd) {
-      const b = new MeshBuilder();
-      for (let row = 0; row < 18; row++) {
-        for (let col = 0; col < 22; col++) {
-          const hot = rnd() < 0.22;
-          box(b, [(col - 11) * 0.72, 0, (row - 9) * 0.72], [0.52, 0.16 + (hot ? 0.12 : 0), 0.52], hot ? SYNTAX[Math.floor(rnd() * SYNTAX.length)] : FRAME, { rnd });
-        }
-      }
-      return { phase: rnd() * TAU, cells: kit.mesh(b), scan: kit.cloud(seeds(40, 141)) };
-    },
-    draw(k, s, t, tone) {
-      const { accent } = tone;
-      const env = codeLight(tone, [10, 40]);
-      const { eye } = fly(s, t, 9, 8, 5.2, 0.35);
-      beginScene(k, tone, t, eye, [0, 0.1, 0], env, { stars: 0.2 }, { fov: 0.9 });
-      k.solid(s.cells, { ...light(env), uEmit: 0.4, uTint: [1, 1, 1] });
-      k.points(s.scan, { uShape: 1, uCenter: [Math.sin(t.objects * 0.15) * 6, 0.5, 0], uBox: [0.4, 0.3, 14], uTime: t.objects, uSize: 0.2, uColorA: mix(accent, [1, 1, 1], 0.3), uColorB: TYC, uAlpha: 0.8 });
     },
   },
 
@@ -615,63 +474,17 @@ const SCENES = {
     },
   },
 
-  memory: {
-    build(kit, rnd) {
-      const kinds = ['cube', 'ico', 'octa', 'torus', 'tetra'];
-      const solids = kinds.map((kind) => {
-        const b = new MeshBuilder();
-        solid(b, kind, [1, 1, 1], rnd);
-        return kit.mesh(b);
-      });
-      const items = Array.from({ length: 16 }, (_, i) => ({
-        kind: i % kinds.length,
-        orbit: 4 + rnd() * 7,
-        angle: rnd() * TAU,
-        y: 1.4 + rnd() * 3.5,
-        size: 0.7 + rnd() * 0.9,
-        spin: 0.25 + rnd() * 0.45,
-        color: i % SYNTAX.length,
-        phase: rnd() * TAU,
-      }));
-      return { phase: rnd() * TAU, solids, items };
-    },
-    draw(k, s, t, tone) {
-      const { accent } = tone;
-      const env = codeLight(tone, [14, 50]);
-      const { eye } = fly(s, t, 14, 10, 4.5, 0.8);
-      const sky = beginScene(k, tone, t, eye, [0, 2, 0], env, { stars: 0.6, nebula: 0.2 });
-      const draw = () => {
-        for (const item of s.items) {
-          const ang = item.angle + t.objects * 0.08 * (item.orbit < 7 ? 1 : -0.6);
-          const pos = [Math.cos(ang) * item.orbit, item.y + Math.sin(t.objects * 0.5 + item.phase) * 0.35, Math.sin(ang) * item.orbit];
-          modelMatrix(k.model, pos, t.objects * item.spin + item.phase, t.objects * item.spin * 0.6, 0, item.size);
-          k.solid(s.solids[item.kind], {
-            ...light(env),
-            uTint: SYNTAX[item.color],
-            uEmit: 0.28,
-            uRim: mix(accent, [1, 1, 1], 0.45),
-          }, { model: k.model });
-        }
-      };
-      k.beginMirror();
-      k.sky(sky);
-      draw();
-      k.endMirror();
-      k.water({
-        uSpan: 120, uWave: 0, uRipple: 0, uTime: t.objects, uSun: env.sun, uSunColor: [1, 1, 1],
-        uDeep: [0.025, 0.03, 0.05], uShallow: [0.04, 0.045, 0.07], uZenith: sky.uZenith, uHorizon: sky.uHorizon,
-        uFog: env.fog, uFogRange: env.fogRange, uMirror: 0.5, uSpec: 0.35, uShine: 320,
-      });
-      draw();
-    },
-  },
 };
+
+// The scenes that draw text, code and hardware (codescenes.js), with the helpers above.
+Object.assign(SCENES, codeScenes({ KW, STRC, NUMC, FNC, TYC, CMC, ERRC, FRAME, SYNTAX, mix, fly, beginScene, codeLight, light, gridFloor, ahead }));
 
 export function sceneOf(id) {
   return SCENES[id] ?? SCENES.terminal;
 }
 
-export const SCENE_IDS = Object.keys(SCENES);
+// In the designed order (startscenes.js); a scene missing from SCENES, or an extra one, shows up in the test.
+export const SCENE_IDS = Object.keys(SCENES).sort((x, y) => START_ORDER.indexOf(x) - START_ORDER.indexOf(y));
 
 /** Free the buffers a scene's build made. */
 export function releaseScene(kit, state) {

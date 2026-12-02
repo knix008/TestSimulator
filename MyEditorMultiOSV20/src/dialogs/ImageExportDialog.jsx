@@ -5,6 +5,7 @@
 // result is the encoded data URL and a file name; the caller asks where to
 // save it.
 import React, { useEffect, useState } from 'react';
+import { Icon } from '../components/Icons';
 import { t, useLanguage } from '../lib/i18n';
 import { analyzeImage, encodeImage } from '../lib/images';
 import { Dialog } from './Dialogs';
@@ -46,7 +47,7 @@ export function ImageExportDialog({ src, alt, onResult }) {
 
   return (
     <Dialog title={t('imgx_title')} icon="fileImage" kind="info" width={520} onClose={() => onResult(null)} onEnter={ok}
-      footer={<><button className="btn" onClick={() => onResult(null)}>{t('cancel')}</button><button className="btn primary" disabled={!info || busy} onClick={ok}>{t('save')}</button></>}>
+      footer={<><button className="btn" onClick={() => onResult(null)}><Icon name="close" size={14} />{t('cancel')}</button><button className="btn primary" disabled={!info || busy} onClick={ok}><Icon name="save" size={14} />{t('save')}</button></>}>
       <div className="form-grid settings-grid">
         <label />
         <div className="img-preview imgx-preview"><img src={src} alt="" /></div>

@@ -41,6 +41,12 @@ const DEFAULTS = {
   reloadChangedFiles: true,
   confirmClose: true,
   sidebarVisible: true,
+  sidebarCollapsed: false, // left panel folded to a rail
+  previewCollapsed: false, // right panel (preview) folded to a rail
+  bottomCollapsed: false,  // bottom panel folded to its tab row
+  propsVisible: true,      // right panel: properties of the document and of the symbol at the cursor
+  propsCollapsed: false,
+  propsWidth: 300,
   treeShowHidden: false,   // the folder tree shows hidden files
   sidebarWidth: 240,
   searchVisible: false,    // the search section under the folder tree
@@ -56,6 +62,8 @@ const DEFAULTS = {
   autoIndent: true,        // Enter keeps the indentation; Tab inserts spaces (insertSpaces) or a tab, tabSize wide
   lint: true,              // run the language's checker in the background and mark its findings
   autocomplete: true,      // completion popup while typing (the language's completions + words of the document)
+  columnRuler: true,       // a vertical line after column rulerColumn (src/lib/ruler.js)
+  rulerColumn: 80,
   minimap: true,           // the document drawn small at the right edge of the editor (click / hover to go there)
   formatters: {},          // language name → formatter id ('auto' = first installed, 'indent' = editor re-indent only, 'none')
   linters: {},             // language name → linter id ('auto' = first installed, 'none' = off for that language)
@@ -74,7 +82,7 @@ const DEFAULTS = {
   showLint: false,         // toolbar Problems
   bottomTab: 'terminal',   // which of the open bottom tabs is in front
   termHeight: 195,         // ~8 output lines (12.5px × 1.45) + header, splitter, padding
-  sessionVersion: 7,       // see the migrations in load()
+  sessionVersion: 9,       // see the migrations in load()
   termCwd: '',             // where new terminals start; '' = the folder open in the sidebar (else the document's folder)
   termShell: '',           // shell of a new terminal (id from term.shells); '' = the first one offered
   termColor: true,         // terminal output in colour (ANSI + error / warning / link highlighting); false = plain
@@ -107,7 +115,8 @@ const DEFAULTS = {
   activeTab: 0,
   recent: [],        // most recent first, absolute paths
   themeBg: '#12161c',
-  startScreen: { scene: 'terminal', transparency: 80, motion: 20, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100 },
+  startLayout: null,      // the start page cards (src/lib/startlayout.js): null = the default arrangement
+  startScreen: { scene: 'terminal', transparency: 80, motion: 100, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100 },
 };
 
 const MAX_RECENT = 12;
@@ -155,6 +164,17 @@ function createSession(configDir) {
     if (savedVersion < 7 && data.startScreen && typeof data.startScreen === 'object' && data.startScreen.transparency === 0) {
       data.startScreen = { ...data.startScreen, transparency: DEFAULTS.startScreen.transparency };
       migratedStart = true;
+    }
+    // v8: every start-page speed is relative to 100% (the designed pace). The overall speed used to be 20 = that pace.
+    if (savedVersion < 8 && data.startScreen && typeof data.startScreen === 'object' && Number.isFinite(Number(data.startScreen.motion)) && data.startScreen.motion !== '') {
+      data.startScreen = { ...data.startScreen, motion: Math.max(0, Math.min(100, Math.round(Number(data.startScreen.motion) * 5))) };
+      migratedStart = true;
+    }
+    // v9: every start-page speed is 0–100% (100% = the designed pace, the fastest). Faster saved values come down to 100.
+    if (savedVersion < 9 && data.startScreen && typeof data.startScreen === 'object') {
+      const sc = { ...data.startScreen };
+      for (const k of ['motion', 'cameraSpeed', 'objectSpeed', 'skySpeed']) if (Number(sc[k]) > 100) { sc[k] = 100; migratedStart = true; }
+      data.startScreen = sc;
     }
     data.sessionVersion = DEFAULTS.sessionVersion;
     if (migratedStart) write();

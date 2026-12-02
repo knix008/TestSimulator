@@ -25,9 +25,9 @@ export function LintPanel({ doc, lint, enabled, onGoto, onRefresh }) {
   } else if (lint && lint.pending && !items.length) {
     body = <div className="sb-empty"><Icon name="lint" size={26} /><p>{t('lint_tab_running')}</p></div>;
   } else if (lint && lint.error_msg && !items.length) {
-    body = <div className="sb-empty"><Icon name="lint" size={26} /><p>{lint.error_msg}</p><button className="btn" onClick={onRefresh}>{t('lint_tab_refresh')}</button></div>;
+    body = <div className="sb-empty"><Icon name="lint" size={26} /><p>{lint.error_msg}</p><button className="btn" onClick={onRefresh}><Icon name="refresh" size={14} />{t('lint_tab_refresh')}</button></div>;
   } else if (!lint || !lint.tool) {
-    body = <div className="sb-empty"><Icon name="lint" size={26} /><p>{t('st_lint_none')}</p><button className="btn" onClick={onRefresh}>{t('lint_tab_refresh')}</button></div>;
+    body = <div className="sb-empty"><Icon name="lint" size={26} /><p>{t('st_lint_none')}</p><button className="btn" onClick={onRefresh}><Icon name="refresh" size={14} />{t('lint_tab_refresh')}</button></div>;
   } else if (!items.length) {
     body = <div className="sb-empty"><Icon name="lint" size={26} /><p>{t('lint_tab_clean')}</p></div>;
   } else {
@@ -52,7 +52,7 @@ export function LintPanel({ doc, lint, enabled, onGoto, onRefresh }) {
         {summary ? <span className="muted">{summary}{lint && lint.pending ? ` · ${t('lint_tab_running')}` : ''}</span> : null}
         <span className="spacer" />
         {enabled && doc && doc.kind !== 'hex' && (
-          <button className="btn small" onClick={onRefresh}>{t('lint_tab_refresh')}</button>
+          <button className="btn small" onClick={onRefresh}><Icon name="refresh" size={13} />{t('lint_tab_refresh')}</button>
         )}
       </div>
       {body}

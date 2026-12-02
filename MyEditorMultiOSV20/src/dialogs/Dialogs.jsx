@@ -77,6 +77,9 @@ export function Dialog({ title, icon, kind = '', width, onClose, children, foote
 }
 
 // buttons: [{ id, label, kind: 'primary' | 'danger' | '' }] → resolve(id); close = 'cancel'
+// The icon of a confirm button, by its id (a button may also bring its own: { icon }).
+export const BUTTON_ICONS = { ok: 'check', yes: 'check', save: 'save', discard: 'trash', cancel: 'close', no: 'close', keep: 'check', reinstall: 'refresh' };
+
 export function ConfirmDialog({ title, message, icon = 'warning', kind = 'danger', buttons, detail, width = 460, onResult }) {
   useLanguage();
   const primary = buttons.find((b) => b.kind === 'primary') || buttons[0];
@@ -85,7 +88,7 @@ export function ConfirmDialog({ title, message, icon = 'warning', kind = 'danger
       <p className="pre">{message}</p>
       {detail && <pre className="detail">{detail}</pre>}
       <div className="dlg-footer inner">
-        {buttons.map((b) => <button key={b.id} className={`btn ${b.kind || ''}`} onClick={() => onResult(b.id)}>{b.label}</button>)}
+        {buttons.map((b) => <button key={b.id} className={`btn ${b.kind || ''}`} onClick={() => onResult(b.id)}><Icon name={b.icon || BUTTON_ICONS[b.id] || 'check'} size={14} />{b.label}</button>)}
       </div>
     </Dialog>
   );
@@ -103,7 +106,7 @@ export function ErrorDialog({ title, message, error, onClose }) {
   const copy = async () => { await writeClipboardText(`${title}\n${message}\n\n${detail}`); setCopied(true); setTimeout(() => setCopied(false), 1500); };
   return (
     <Dialog title={title || t('error_title')} icon="warning" kind="error" width={520} onClose={onClose} onEnter={onClose}
-      footer={<><button className="btn" onClick={copy}>{copied ? t('copied_details') : t('copy_details')}</button><span className="spacer" /><button className="btn primary" onClick={onClose}>{t('ok')}</button></>}>
+      footer={<><button className="btn" onClick={copy}><Icon name="copy" size={14} />{copied ? t('copied_details') : t('copy_details')}</button><span className="spacer" /><button className="btn primary" onClick={onClose}><Icon name="check" size={14} />{t('ok')}</button></>}>
       <p className="pre">{message || t('error_unexpected')}</p>
       {detail && <><div className="muted small">{t('error_details')}</div><pre className="detail">{detail}</pre></>}
     </Dialog>
@@ -115,7 +118,7 @@ export function AboutDialog({ info, onClose, embedded = false }) {
   const bi = info && info.buildInfo;
   return (
     <Dialog modal={false} embedded={embedded} title={t('about_title')} icon="info" kind="info" width={520} onClose={onClose} onEnter={onClose}
-      footer={<button className="btn primary" onClick={onClose}>{t('ok')}</button>}>
+      footer={<button className="btn primary" onClick={onClose}><Icon name="check" size={14} />{t('ok')}</button>}>
       <div className="about">
         <img src="./icon.svg" alt="" width={72} height={72} />
         <div className="about-text selectable">
@@ -145,7 +148,7 @@ export function GotoLineDialog({ lines, current, onGo, onClose }) {
   };
   return (
     <Dialog title={t('goto_line_title')} icon="hash" kind="info" width={360} onClose={onClose} onEnter={go}
-      footer={<><button className="btn" onClick={onClose}>{t('cancel')}</button><button className="btn primary" onClick={go}>{t('go')}</button></>}>
+      footer={<><button className="btn" onClick={onClose}><Icon name="close" size={14} />{t('cancel')}</button><button className="btn primary" onClick={go}><Icon name="check" size={14} />{t('go')}</button></>}>
       <div className="form-row">
         <span className="muted small">{t('goto_line_hint', { n: lines })}</span>
         <input value={v} onChange={(e) => setV(e.target.value)} onFocus={(e) => e.target.select()} spellCheck={false} />
@@ -161,7 +164,7 @@ export function PromptDialog({ title, label, initial = '', okLabel, icon = 'rena
   const ok = () => { if (!err && v.trim()) onResult(v.trim()); };
   return (
     <Dialog title={title} icon={icon} kind="info" width={420} onClose={() => onResult(null)} onEnter={ok}
-      footer={<><button className="btn" onClick={() => onResult(null)}>{t('cancel')}</button><button className="btn primary" disabled={!!err || !v.trim()} onClick={ok}>{okLabel || t('ok')}</button></>}>
+      footer={<><button className="btn" onClick={() => onResult(null)}><Icon name="close" size={14} />{t('cancel')}</button><button className="btn primary" disabled={!!err || !v.trim()} onClick={ok}><Icon name="check" size={14} />{okLabel || t('ok')}</button></>}>
       <div className="form-row">
         <span className="muted small">{label}</span>
         <input value={v} onChange={(e) => setV(e.target.value)} onFocus={(e) => { const i = e.target.value.lastIndexOf('.'); e.target.setSelectionRange(0, i > 0 ? i : e.target.value.length); }} spellCheck={false} />
@@ -251,7 +254,7 @@ export function ShortcutsDialog({ onClose, embedded = false }) {
   const col = (list) => list.map(([k, v]) => <React.Fragment key={k}><kbd>{k.replace(/Ctrl/g, navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')}</kbd><span>{label(v)}</span></React.Fragment>);
   return (
     <Dialog modal={false} embedded={embedded} title={t('shortcuts_title')} icon="keyboard" kind="info" className="shortcuts" width={ncol === 3 ? 1150 : 960} onClose={onClose} onEnter={onClose}
-      footer={<button className="btn primary" onClick={onClose}>{t('ok')}</button>}>
+      footer={<button className="btn primary" onClick={onClose}><Icon name="check" size={14} />{t('ok')}</button>}>
       <div className="shortcut-cols selectable" style={{ gridTemplateColumns: `repeat(${ncol}, 1fr)` }}>
         {parts.map((part, i) => <div key={i} className="shortcut-grid">{col(part)}</div>)}
       </div>

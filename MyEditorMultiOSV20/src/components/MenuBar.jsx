@@ -1,5 +1,5 @@
 // The top of the window, two rows:
-//   menu bar   — app icon and name (My Editor V1.1) on the left, then the menus
+//   menu bar   — app icon, name and version (MyEditor v<version>) on the left, then the menus
 //                (파일 · 편집 · 찾기 · 편집기 · 보기 · 언어 · 인코딩 · 도움말, each
 //                with an icon), and on the desktop minimize / maximize / close
 //                on the right. The icon, name and the empty stretch are the
@@ -23,6 +23,7 @@ import { Icon, Flag } from './Icons';
 import { ContextMenu } from './ContextMenu';
 import { Widest } from './Widest';
 import { withMenuIcons } from '../lib/menuicons';
+import buildInfo from '../build-info.json';
 
 function WindowButtons() {
   const [max, setMax] = useState(false);
@@ -40,6 +41,27 @@ function WindowButtons() {
       <button className="win-btn win-close" title={t('win_close')} aria-label={t('win_close')} onClick={() => windowControl('close')}>
         <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.1"><path d="M.5.5l9 9M9.5.5l-9 9" /></svg>
       </button>
+    </span>
+  );
+}
+
+// Left, right and bottom panels: collapse / expand, just left of the window's minimize button.
+// `panels`: { left, right, bottom } → { open, disabled }.
+function PanelToggles({ panels, onAction }) {
+  useLanguage();
+  const items = [['left', 'panelLeft', 'panel_left'], ['right', 'panelRight', 'panel_right'], ['bottom', 'panelBottom', 'panel_bottom']];
+  return (
+    <span className="panel-toggles">
+      {items.map(([id, icon, label]) => {
+        const p = (panels && panels[id]) || {};
+        const tip = `${t(label)} — ${t(p.open ? 'panel_collapse' : 'panel_expand')}`;
+        return (
+          <button key={id} type="button" className={`win-btn panel-toggle ${p.open ? 'on' : ''}`} data-panel={id} title={tip} aria-label={tip} aria-pressed={p.open ? 'true' : 'false'}
+            disabled={!!p.disabled} onMouseDown={(e) => e.preventDefault()} onClick={() => onAction(`panel:${id}`)}>
+            <Icon name={icon} size={15} />
+          </button>
+        );
+      })}
     </span>
   );
 }
@@ -92,7 +114,7 @@ export function AppControls({ onAction, theme, compact = false }) {   // compact
 }
 
 // menus: [{ id, label, icon, items: () => [...] }]
-export function MenuBar({ menus, onAction, theme, controls = false, startOpen = false }) {
+export function MenuBar({ menus, onAction, theme, controls = false, startOpen = false, panels = null }) {
   useLanguage();
   // The window must stay wide enough for the menus (and the app controls when the icon toolbar is hidden).
   useLayoutEffect(() => { syncWindowMinWidth(); });
@@ -127,7 +149,7 @@ export function MenuBar({ menus, onAction, theme, controls = false, startOpen = 
     <div className="toolbar menubar" onDoubleClick={onDouble}>
       <span className="tb-brand" data-tauri-drag-region>
         <img src="./icon.svg" alt="" width={16} height={16} className="tb-logo" draggable={false} />
-        <span className="tb-title">{t('appName')}</span>
+        <span className="tb-title">{t('appName')} v{buildInfo.version}</span>
       </span>
       <button type="button" className={`menu-btn start-nav ${startOpen ? 'open' : ''}`} title={t('tip_start')} aria-pressed={startOpen ? 'true' : 'false'}
         onMouseDown={(e) => e.preventDefault()} onClick={() => onAction('showStart')}>
@@ -144,6 +166,7 @@ export function MenuBar({ menus, onAction, theme, controls = false, startOpen = 
       </span>
       <span className="tb-spacer" data-tauri-drag-region />
       {controls && <AppControls onAction={onAction} theme={theme} />}
+      <PanelToggles panels={panels} onAction={onAction} />
       {isElectron && <WindowButtons />}
       {current && (
         <ContextMenu anchorEl={open.el} x={0} y={0} items={current.items()} className="menu-drop" onClose={() => setOpen(null)}

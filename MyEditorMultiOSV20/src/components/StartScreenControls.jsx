@@ -2,9 +2,19 @@
 // shared by the start page itself and Settings › 시작 화면.
 import React, { useRef } from 'react';
 import { t, useLanguage } from '../lib/i18n';
+import { Icon } from './Icons';
+import { SETTINGS_DEFAULTS } from '../lib/settings';
 import { CHANNEL_MAX, START_SCENE_IDS, START_SPEED_CHANNELS, startSceneId } from '../lib/startscenes';
 
-export const SPEED_DEFAULTS = { motion: 20, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100 };
+// Every background has its own icon (Icons.jsx), shown left of its name, both left-aligned.
+export const SCENE_ICONS = {
+  terminal: 'terminal', coderain: 'sceneRain', circuit: 'sceneCircuit', racks: 'server', git: 'gitBranch', tokens: 'sceneTokens', binary: 'binary',
+  keyboard: 'keyboard', chip: 'sceneChip', network: 'sceneNetwork', stack: 'sceneStack', ast: 'sceneTree', debug: 'lint', containers: 'sceneBox',
+  fiber: 'sceneFiber', hex: 'sceneHex', pipeline: 'scenePipeline', repo: 'sceneRepo', api: 'sceneApi', glyphs: 'sceneGlyphs', memory: 'sceneMemory',
+};
+const SPEED_ICONS = { transparency: 'eye', motion: 'play', cameraSpeed: 'zoomIn', objectSpeed: 'sceneBox', skySpeed: 'star' };
+
+export const SPEED_DEFAULTS = { motion: 100, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100 };   // every speed: 100% = the designed pace
 
 export function screenOf(settings) {
   return settings && settings.startScreen && typeof settings.startScreen === 'object' ? settings.startScreen : {};
@@ -28,7 +38,7 @@ function SpeedRow({ id, label, value, max, step, onChange }) {
   const ratio = `${(value / max) * 100}%`;
   return (
     <div className="start-speed" data-speed={id}>
-      <span className="start-speed-label">{label}</span>
+      <span className="start-speed-label"><Icon name={SPEED_ICONS[id] || 'circle'} size={14} /><span>{label}</span></span>
       <div className="start-speed-control">
         <button type="button" className="start-speed-step" aria-label={`${label} ${t('start_speed_down')}`} title={t('start_speed_down')} disabled={value <= 0} onClick={() => onChange(Math.max(0, value - step))}>−</button>
         <div className="start-speed-track" ref={track} role="slider" tabIndex={0} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} aria-label={label}
@@ -50,21 +60,30 @@ function SpeedRow({ id, label, value, max, step, onChange }) {
   );
 }
 
+/** Puts every background setting back: the scene, transparency, overall speed and the three part speeds. */
+export const startScreenDefaults = () => ({ ...SETTINGS_DEFAULTS.startScreen });
+
+/** The reset button: on the start page it sits in the background card's title bar, right-aligned. */
+export function StartScreenReset({ onScreen }) {
+  useLanguage();
+  return <button type="button" className="start-screen-reset" title={t('start_reset_tip')} onClick={() => onScreen(startScreenDefaults())}><Icon name="reload" size={13} /><span>{t('start_reset')}</span></button>;
+}
+
 /** Scene buttons, then the transparency / speed sliders and their reset. `onScreen` takes a startScreen patch. */
-export function StartScreenControls({ settings, onScreen }) {
+export function StartScreenControls({ settings, onScreen, reset = true }) {
   useLanguage();
   const screen = screenOf(settings);
   const scene = startSceneId(screen.scene);
   const speeds = [
     ['transparency', t('start_transparency'), percent(screen.transparency, 80, 100), 100, 5],
-    ['motion', t('start_motion'), percent(screen.motion, 20, 100), 100, 5],
-    ...START_SPEED_CHANNELS.map((ch) => [ch.key, t(ch.key === 'cameraSpeed' ? 'start_speed_camera' : ch.key === 'objectSpeed' ? 'start_speed_objects' : 'start_speed_sky'), percent(screen[ch.key], 100, CHANNEL_MAX), CHANNEL_MAX, 10]),
+    ['motion', t('start_motion'), percent(screen.motion, 100, CHANNEL_MAX), CHANNEL_MAX, 5],
+    ...START_SPEED_CHANNELS.map((ch) => [ch.key, t(ch.key === 'cameraSpeed' ? 'start_speed_camera' : ch.key === 'objectSpeed' ? 'start_speed_objects' : 'start_speed_sky'), percent(screen[ch.key], 100, CHANNEL_MAX), CHANNEL_MAX, 5]),
   ];
   return (
     <>
       <div className="start-scenes">
         {START_SCENE_IDS.map((id) => (
-          <button key={id} type="button" className={`start-scene${scene === id ? ' on' : ''}`} data-scene={id} aria-pressed={scene === id ? 'true' : 'false'} onClick={() => onScreen({ scene: id })}>{t(`start_scene_${id}`)}</button>
+          <button key={id} type="button" className={`start-scene${scene === id ? ' on' : ''}`} data-scene={id} aria-pressed={scene === id ? 'true' : 'false'} title={t(`start_scene_${id}`)} onClick={() => onScreen({ scene: id })}><Icon name={SCENE_ICONS[id] || 'fileImage'} size={15} /><span className="start-scene-name">{t(`start_scene_${id}`)}</span></button>
         ))}
       </div>
       <div className="start-speeds">
@@ -73,7 +92,7 @@ export function StartScreenControls({ settings, onScreen }) {
             <SpeedRow key={key} id={key} label={label} value={value} max={max} step={step} onChange={(n) => onScreen({ [key]: n })} />
           ))}
         </div>
-        <button type="button" className="start-speed-reset" onClick={() => onScreen({ ...SPEED_DEFAULTS })}>{t('start_speed_reset')}</button>
+        {reset && <StartScreenReset onScreen={onScreen} />}
       </div>
     </>
   );

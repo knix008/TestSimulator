@@ -51,9 +51,11 @@ export function EditorPane({ initialState, onView, onDropFiles, contextItems, on
         const v = viewRef.current;
         setCtx({ x: e.clientX, y: e.clientY, pos: v ? v.posAtCoords({ x: e.clientX, y: e.clientY }) : null });
       }}>
-      <div className="editor-body">
-        <div className="cm-host" ref={hostRef} />
-        {minimap && !empty && view && <Minimap view={view} version={version} />}
+      <div className={`editor-body${minimap && !empty ? ' has-minimap' : ''}`}>
+        <div className="cm-host" ref={hostRef}>
+          {/* inside the code area, left of the editor's own scroll bar (Minimap.jsx places it) */}
+          {minimap && !empty && view && <Minimap view={view} version={version} />}
+        </div>
       </div>
       {ctx && (
         <ContextMenu x={ctx.x} y={ctx.y} items={contextItems(ctx.pos)} onClose={() => setCtx(null)}

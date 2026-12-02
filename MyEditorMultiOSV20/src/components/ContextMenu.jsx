@@ -97,12 +97,13 @@ export function ContextMenu({ x, y, items, onPick, onAction, onClose, anchorEl, 
         : (
           <button key={it.id} className={`ctx-item ${it.checked ? 'checked' : ''}`} role="menuitem" disabled={it.disabled}
             onClick={() => { if (!it.disabled) onPick(it.id); }}>
-            <span className="ctx-icon">{it.iconEl ? it.iconEl : it.icon ? <Icon name={it.icon} size={14} /> : it.checked ? <Icon name={it.radio ? 'circle' : 'check'} size={it.radio ? 10 : 14} /> : null}</span>
+            <span className="ctx-icon">{it.iconEl ? it.iconEl : it.icon ? <Icon name={it.icon} size={14} /> : null}</span>
             {it.swatch && <span className="theme-swatch" style={{ background: `linear-gradient(135deg, ${it.swatchBg} 50%, ${it.swatch} 50%)` }} />}
             <span className="ctx-label">{it.label}</span>
-            {(it.iconEl || it.icon) && it.checked && <Icon name="check" size={14} className="ctx-check" />}
             {it.meta && <span className="ctx-meta">{it.meta}</span>}
             {it.shortcut && <span className="ctx-shortcut">{it.shortcut}</span>}
+            {/* the on / chosen state: a check mark at the right end (every item keeps the slot, so the marks line up) */}
+            <span className="ctx-check" aria-hidden={it.checked ? undefined : 'true'}>{it.checked ? <Icon name="check" size={14} /> : null}</span>
             {it.remove && <span className="ctx-remove" role="button" title={it.removeTip || ''} onClick={(e) => { e.stopPropagation(); (onAction || onPick)(it.remove); }}><Icon name="close" size={12} /></span>}
           </button>
         ))}

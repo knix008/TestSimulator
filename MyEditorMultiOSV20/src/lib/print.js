@@ -248,7 +248,7 @@ function codeCss(o) {
 body{font-family:Segoe UI,Malgun Gothic,Apple SD Gothic Neo,Noto Sans KR,Helvetica,Arial,sans-serif;color:#1f2328;font-size:12pt}
 table.code{width:100%;border-collapse:collapse;font-family:${font}Cascadia Mono,Consolas,D2Coding,Menlo,monospace;font-size:${pt}pt}
 table.code td{vertical-align:top;padding:1px 8px;white-space:${wrap ? 'pre-wrap' : 'pre'};word-break:${wrap ? 'break-all' : 'normal'};line-height:${lh}}
-table.code td.ln{color:#8b949e;text-align:right;user-select:none;width:1%;border-right:1px solid #d0d7de${gutter ? ';background:#f6f8fa' : ''}}
+table.code td.ln{color:#8b949e;text-align:right;user-select:none;width:1%;white-space:pre;word-break:normal;border-right:1px solid #d0d7de${gutter ? ';background:#f6f8fa' : ''}}
 table.code tr.z td{background:#f6f8fa}
 table.code tr.z td.ln{background:${gutter ? '#eef1f4' : '#f6f8fa'}}
 .k{color:#6f42c1;font-weight:600}.s{color:#0a3069}.n{color:#0550ae}.c{color:#6e7781;font-style:italic}

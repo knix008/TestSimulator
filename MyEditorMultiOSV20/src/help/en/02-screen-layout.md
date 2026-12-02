@@ -121,7 +121,8 @@ The **Folder tree** panel is on the left of the window (show / hide with Ctrl+B 
 Below the tab bar is where you actually write (the editing engine is CodeMirror 6).
 
 - The left margin (gutter) holds **line numbers**, **▾ marks** that fold and unfold code, and **coloured dots** reporting code check results (red error · yellow warning · blue info).
-- In code documents, a **minimap** at the right edge shows the whole document small. Dragging or clicking it moves there.
+- In code documents, a **minimap** inside the editing area, **just left of the vertical scroll bar**, shows the whole document small. Dragging or clicking it moves there.
+- A **vertical ruler at column 80** shows when lines get too long. Turn it on or off and change its column with **Show the column ruler · Ruler column** under Settings › General › Display (or in the properties panel).
 - The line with the cursor is lightly highlighted, and matching brackets are highlighted too.
 - For Markdown · HTML · SVG documents, turning on the preview and similar views adds columns beside the editor within the same window.
 - A picture file shows the picture instead of the editor, a binary file shows the hex view, and audio · video show a player in this place ([HTML · SVG · images · binary](10-html-svg-images-binary.md)).
@@ -132,6 +133,22 @@ You can also split the editing area into several panes ([Split panes](11-split-p
 ## Bottom panel
 
 The three tabs **Terminal · Log · Problems** share one panel, which when open spans **from the left edge of the window to the right edge**, including below the folder tree. Open it with the Terminal · Log · Problems buttons on the toolbar or from the View menu. Pressing the button of the tab already in front again closes the panel. Drag the panel's top border to change its height. See [Terminal and log](14-terminal-and-log.md) for details, and [Format and lint](12-format-and-lint.md) for Problems.
+
+## Folding panels and the properties panel
+
+Just left of the window's minimize button are three buttons: the **left panel** (folder tree), the **right panel** (properties) and the **bottom panel** (terminal · log · problems). Each press folds or unfolds that panel; a hidden panel appears unfolded. The **right end** of every panel header has a fold button with the same icon (not an ×).
+
+- A folded **left or right panel** becomes a narrow rail with only its icon and its title written vertically. Click the rail to unfold it.
+- A folded **bottom panel** keeps only its Terminal · Log · Problems tab row. Clicking a tab unfolds it; terminals keep running while folded.
+- The Markdown · HTML · SVG **preview** folds to a rail with the same button in its header.
+
+The **properties panel** (right panel, View › Properties) shows information about the code you are working on. Drag its left edge to change its width.
+
+- **Document**: name · folder, **language · encoding · line ending** (change them right here), **indent** (spaces / tabs) · **tab size** · **word wrap** · **ruler**, size, state (saved · modified · new document · read-only), problem count (opens the Problems panel).
+- **Symbol**: with the cursor on the name of a variable, function, method, class, parameter or property you see its kind, **where it is defined** (click to go there), the declaration, keyword, type and initial value, and for a function its **signature · parameters · return statements · body lines**; its scope (whole file / in a function / in a class) and **every place it is used** (marked def · write · read; click to go there). **Go to definition**; **Select all** selects every use at once for editing (renaming, for example).
+- **Selection**: characters, words and lines of the selection and its range.
+
+Symbols are found exactly in languages with a syntax parser — JavaScript, TypeScript, Python, Java, C, C++, Go, Rust, PHP and more. In other documents the panel shows where the word under the cursor appears.
 
 ## Status bar
 

@@ -2,6 +2,9 @@
 // The session file is the source of truth; these fill in until it loads.
 import { PROMPT_DEFAULT } from './prompt.js';
 
+// The session file format core/session.js writes (its DEFAULTS.sessionVersion; test/settings-cases keeps them equal).
+export const SESSION_VERSION = 9;
+
 export const SETTINGS_DEFAULTS = {
   language: 'ko',
   theme: 'midnight',
@@ -20,6 +23,8 @@ export const SETTINGS_DEFAULTS = {
   bracketMatching: true,
   foldGutter: true,
   minimap: true,
+  columnRuler: true,       // a vertical line after column rulerColumn (lib/ruler.js)
+  rulerColumn: 80,
   defaultEncoding: 'utf8',
   defaultLanguage: 'auto', // language of a new untitled document: auto (by what is typed / extension when saved) | plain | a language name
   defaultEol: 'lf',
@@ -33,6 +38,12 @@ export const SETTINGS_DEFAULTS = {
   reloadChangedFiles: true,
   confirmClose: true,
   sidebarVisible: true,
+  sidebarCollapsed: false, // left panel folded to a rail (title bar / its header)
+  previewCollapsed: false, // right panel (Markdown · HTML · SVG preview) folded to a rail
+  bottomCollapsed: false,  // bottom panel folded to its tab row
+  propsVisible: true,      // right panel: properties of the document and of the symbol at the cursor
+  propsCollapsed: false,
+  propsWidth: 300,
   treeShowHidden: false,   // the folder tree shows hidden (dot) files
   sidebarWidth: 240,
   searchVisible: false,
@@ -88,7 +99,8 @@ export const SETTINGS_DEFAULTS = {
   printPaper: 'a4',        // a4 · letter · legal · a5
   printLandscape: false,   // page orientation
   printMargin: 12,         // page margin in mm
-  startScreen: { scene: 'terminal', transparency: 80, motion: 20, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100 },
+  startLayout: null,      // the start page cards (lib/startlayout.js): null = the default arrangement
+  startScreen: { scene: 'terminal', transparency: 80, motion: 100, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100 },
 };
 
 export const SETTING_KEYS = Object.keys(SETTINGS_DEFAULTS);
@@ -98,7 +110,7 @@ export const SETTING_KEYS = Object.keys(SETTINGS_DEFAULTS);
 // and not the window layout (sidebar, panes, terminal…, set from the View menu).
 export const RESET_KEYS = [
   'theme', 'fontFamily', 'fontSize', 'lineHeight', 'autoSave', 'autoSaveDelay', 'defaultLanguage', 'treeShowHidden', 'tabSize', 'insertSpaces', 'wordWrap', 'lineNumbers', 'showWhitespace', 'indentGuides', 'highlightActiveLine',
-  'autoCloseBrackets', 'bracketMatching', 'foldGutter', 'minimap', 'defaultEncoding', 'defaultEol', 'eolOnSave', 'trimTrailingOnSave', 'finalNewlineOnSave',
+  'autoCloseBrackets', 'bracketMatching', 'foldGutter', 'minimap', 'columnRuler', 'rulerColumn', 'defaultEncoding', 'defaultEol', 'eolOnSave', 'trimTrailingOnSave', 'finalNewlineOnSave',
   'restoreSession', 'showStartOnLaunch', 'reloadChangedFiles', 'confirmClose', 'mdWysiwyg', 'spellCheck', 'spellCodeAll', 'autoIndent', 'lint', 'autocomplete',
   'formatters', 'linters', 'formatOnSave', 'termCwd', 'termShell', 'termColor', 'termEol', 'termCr', 'prompt',
   'printHeader', 'printLineNumbers', 'printBorder', 'printPageNumbers', 'printDate',

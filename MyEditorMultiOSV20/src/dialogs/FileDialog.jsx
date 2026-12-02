@@ -75,8 +75,8 @@ export function FileDialog({ kind, startPath, defaultName, sep, onResult }) {
         footer={<>
           {kind === 'save' && <label className="fd-name"><span className="muted small">{t('fd_name')}</span><input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); finish(); } }} spellCheck={false} /></label>}
           <span className="spacer" />
-          <button className="btn" onClick={() => onResult(null)}>{t('cancel')}</button>
-          <button className="btn primary" onClick={finish} disabled={kind === 'save' ? !name.trim() : kind === 'open' ? !selected.size : false}>{kind === 'save' ? t('save') : kind === 'openFolder' ? t('fd_select') : t('fd_open')}</button>
+          <button className="btn" onClick={() => onResult(null)}><Icon name="close" size={14} />{t('cancel')}</button>
+          <button className="btn primary" onClick={finish} disabled={kind === 'save' ? !name.trim() : kind === 'open' ? !selected.size : false}><Icon name={kind === 'save' ? 'save' : kind === 'openFolder' ? 'folderOpen' : 'fileOpen'} size={14} />{kind === 'save' ? t('save') : kind === 'openFolder' ? t('fd_select') : t('fd_open')}</button>
         </>}>
         <div className="fd-top">
           <button className="icon-btn" title={t('fd_up')} disabled={!parent} onClick={() => parent && go(parent)}><Icon name="folderUp" size={16} /></button>

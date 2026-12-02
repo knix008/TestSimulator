@@ -9,6 +9,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t, useLanguage } from '../lib/i18n';
 import { call } from '../lib/backend';
+import { CollapseButton } from './PanelRail';
 import { Icon } from './Icons';
 import { ContextMenu } from './ContextMenu';
 
@@ -39,7 +40,7 @@ function fileIcon(name) {
 // A node: { path, name, isDir, children: null | [], open, loading, error }
 // The tree is a mutable object graph; `tick` forces a re-render after a
 // mutation (copying the root would freeze fields that later loads change).
-export function Sidebar({ folder, activePath, openPaths, onOpenFile, onOpenFolder, onCloseFolder, onError, onAction, width, showHidden, onToggleHidden, refreshKey, searchOn, onToggleSearch, onMinWidth }) {
+export function Sidebar({ folder, activePath, openPaths, onOpenFile, onOpenFolder, onCloseFolder, onError, onAction, width, showHidden, onToggleHidden, refreshKey, searchOn, onToggleSearch, onMinWidth, onCollapse }) {
   const lang = useLanguage();
   // The narrowest the panel may get: the header with its title and every icon button visible (measured
   // after each render that could change it — the language, the buttons — and reported to the app).
@@ -198,7 +199,7 @@ export function Sidebar({ folder, activePath, openPaths, onOpenFile, onOpenFolde
   return (
     <div className="sidebar" style={width ? { width } : undefined}>
       <div className="sb-head" ref={headRef}>
-        <span className="panel-title">{t('sb_title')}</span>
+        <span className="panel-title"><Icon name="folder" size={15} className="panel-title-icon" />{t('sb_title')}</span>
         <span className="spacer" />
         <button className={`icon-btn ${searchOn ? 'on' : ''}`} title={t('search_title')} onClick={onToggleSearch}><Icon name="search" size={15} /></button>
         <button className="icon-btn" title={t('sb_open')} onClick={onOpenFolder}><Icon name="folderOpen" size={15} /></button>
@@ -206,7 +207,8 @@ export function Sidebar({ folder, activePath, openPaths, onOpenFile, onOpenFolde
         <button className="icon-btn" title={t('sb_expand')} disabled={!root} onClick={expandAll}><Icon name="chevronDown" size={15} /></button>
         <button className="icon-btn" title={t('sb_collapse')} disabled={!root} onClick={collapseAll}><Icon name="chevronUp" size={15} /></button>
         <button className={`icon-btn ${showHidden ? 'on' : ''}`} title={t('sb_hidden')} onClick={onToggleHidden}><Icon name={showHidden ? 'eye' : 'eyeOff'} size={15} /></button>
-        <button className="icon-btn" title={t('close_folder')} disabled={!root} onClick={onCloseFolder}><Icon name="close" size={15} /></button>
+        <button className="icon-btn" title={t('close_folder')} disabled={!root} onClick={onCloseFolder}><Icon name="closeAll" size={15} /></button>
+        {onCollapse && <CollapseButton side="left" onClick={onCollapse} />}
       </div>
       {root && (
         <div className="sb-filter">

@@ -104,9 +104,9 @@ The same sliders as the Background group on the start page (see [Getting started
 
 - 21 scenes (Terminal by default)
 - Background transparency (%) 0 – 100, default 80
-- Overall speed (%) 0 – 100, default 20
-- Camera · Objects · Sky and light (%) 0 – 300, default 100
-- **Reset speeds**: returns the four speed values to their defaults
+- Overall speed (%) 0 – 100, default 100 (every speed: 100% = the designed pace)
+- Camera · Objects · Sky and light (%) 0 – 100, default 100
+- **Reset**: returns the scene, the transparency and the four speeds to their defaults
 
 ## Theme
 

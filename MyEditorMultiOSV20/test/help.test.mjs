@@ -79,7 +79,10 @@ test('settings has a start page tab with the launch option and the background co
   const dlg = read('src', 'dialogs', 'SettingsDialog.jsx');
   assert.match(dlg, /\['start', t\('set_start_tab'\)\]/);
   assert.match(dlg, /tab === 'start'[\s\S]*?<Check id="showStartOnLaunch"[\s\S]*?<StartScreenControls/);
-  assert.match(read('src', 'components', 'StartPage.jsx'), /<StartScreenControls settings=\{settings\} onScreen=\{onScreen\} \/>/);
+  // On the start page the reset sits in the background card's title bar, not under the sliders.
+  const start = read('src', 'components', 'StartPage.jsx');
+  assert.match(start, /extra=\{<StartScreenReset onScreen=\{onScreen\} \/>\}/);
+  assert.match(start, /<StartScreenControls settings=\{settings\} onScreen=\{onScreen\} reset=\{false\} \/>/);
   const i18n = read('src', 'lib', 'i18n.js');
   assert.match(i18n, /set_start_tab: '시작 화면'/);
   assert.match(i18n, /set_start_tab: 'Start page'/);

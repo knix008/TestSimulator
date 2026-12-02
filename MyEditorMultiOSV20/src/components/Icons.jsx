@@ -155,6 +155,27 @@ const paths = {
   eol: <><path d="M20 5v6a2 2 0 0 1-2 2H5" /><path d="M8 10l-3 3 3 3" /></>,
   spaces: <><path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3" /></>,
   tab: <><path d="M4 12h13M13 8l4 4-4 4M21 6v12" /></>,
+  // start page backgrounds (StartScreenControls SCENE_ICONS)
+  sceneCircuit: <><path d="M4 6h6l3 3h7M4 12h10M4 18h5l3-3h8" /><circle cx="20" cy="9" r="1.5" /><circle cx="16" cy="12" r="1.5" /><circle cx="20" cy="15" r="1.5" /></>,
+  sceneChip: <><rect x="6" y="6" width="12" height="12" rx="1.5" /><rect x="9.5" y="9.5" width="5" height="5" /><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3" /></>,
+  sceneNetwork: <><circle cx="12" cy="5" r="2.5" /><circle cx="5" cy="18" r="2.5" /><circle cx="19" cy="18" r="2.5" /><path d="M11 7.2L6.2 15.8M13 7.2l4.8 8.6M7.5 18h9" /></>,
+  sceneStack: <><path d="M12 3l9 5-9 5-9-5 9-5z" /><path d="M3 13l9 5 9-5" /><path d="M3 17.5l9 4.5 9-4.5" /></>,
+  sceneTree: <><circle cx="12" cy="4.5" r="2" /><circle cx="6" cy="12" r="2" /><circle cx="18" cy="12" r="2" /><circle cx="4" cy="19.5" r="2" /><circle cx="9" cy="19.5" r="2" /><path d="M10.7 6L7.3 10.4M13.3 6l3.4 4.4M5.3 13.9l-.6 3.7M6.8 13.8l1.5 3.8" /></>,
+  sceneBox: <><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></>,
+  sceneFiber: <><path d="M3 7c5 0 7 10 18 10M3 12c6 0 9 0 18 0M3 17c5 0 7-10 18-10" /><circle cx="21" cy="7" r=".8" /><circle cx="21" cy="12" r=".8" /><circle cx="21" cy="17" r=".8" /></>,
+  sceneHex: <><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5L12 2.5z" /><path d="M9 9v6M9 12h3M12 9v6M15 9l-1.5 6" /></>,
+  scenePipeline: <><rect x="2.5" y="9" width="5" height="6" rx="1" /><rect x="9.5" y="9" width="5" height="6" rx="1" /><rect x="16.5" y="9" width="5" height="6" rx="1" /><path d="M7.5 12h2M14.5 12h2" /></>,
+  sceneRepo: <><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z" /><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6M9 10h4" /></>,
+  sceneApi: <><path d="M8 6l-5 6 5 6M16 6l5 6-5 6" /><circle cx="9" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="15" cy="12" r="1" /></>,
+  sceneGlyphs: <><path d="M4 19l4-14 4 14M5.2 15h5.6" /><path d="M14 8h6M17 8v11M14 19h6" /></>,
+  sceneMemory: <><rect x="3" y="7" width="18" height="10" rx="1.5" /><path d="M7 10v4M11 10v4M15 10v4M6 17v3M10 17v3M14 17v3M18 17v3" /></>,
+  sceneTokens: <><path d="M8 4c-2 0-3 1-3 3v2c0 1.5-1 3-2 3 1 0 2 1.5 2 3v2c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2c0 1.5 1 3 2 3-1 0-2 1.5-2 3v2c0 2-1 3-3 3" /></>,
+  sceneRain: <><path d="M6 3v4M6 10v2M11 5v6M11 14v3M16 3v3M16 9v5M16 17v4M20 6v4" /></>,
+  // panel collapse / expand (title bar and panel headers)
+  properties: <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></>,
+  panelLeft: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /><path d="M5.5 8h1.5M5.5 11h1.5" /></>,
+  panelRight: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /><path d="M17 8h1.5M17 11h1.5" /></>,
+  panelBottom: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 14h18" /><path d="M7 17h3M12 17h3" /></>,
   gitBranch: <><circle cx="6" cy="5" r="2.5" /><circle cx="6" cy="19" r="2.5" /><circle cx="18" cy="8" r="2.5" /><path d="M6 7.5v9M18 10.5c0 4-12 2-12 6" /></>,
   spell: <><path d="M3 17l3.5-10L10 17M4.6 13.5h3.8" /><path d="M12 13.5l2.5 2.5L21 9.5" /><path d="M3 21h18" /></>,
   autocomplete: <><path d="M4 5h9" /><path d="M4 9h5" /><path d="M4 13h6" /><path d="M4 17h4" /><rect x="11" y="10" width="10" height="11" rx="1.5" /><path d="M14 14h4M14 17h4" /></>,
@@ -209,6 +230,12 @@ export function Flag({ country, width = 22, className = '' }) {
 // back to grey with the first letters of the name).
 const DARK = '#1b1e24';
 const LANG_BADGES = {
+  // encodings (menu 인코딩): one badge each
+  'enc:utf8': ['U8', '#2563eb'], 'enc:utf8bom': ['U8B', '#1d4ed8'], 'enc:utf16le': ['16L', '#7c3aed'], 'enc:utf16be': ['16B', '#6d28d9'],
+  'enc:cp949': ['한', '#0f766e'], 'enc:shiftjis': ['日', '#dc2626'], 'enc:gb18030': ['简', '#b45309'], 'enc:big5': ['繁', '#c2410c'],
+  'enc:windows1252': ['W1', '#475569'], 'enc:iso88591': ['L1', '#64748b'], 'enc:koi8r': ['Я', '#0369a1'],
+  // line endings
+  'eol:lf': ['LF', '#0891b2'], 'eol:crlf': ['CRLF', '#4f46e5'], 'eol:cr': ['CR', '#9333ea'],
   JavaScript: ['JS', '#f7df1e', DARK], TypeScript: ['TS', '#3178c6'], JSX: ['JSX', '#61dafb', DARK], TSX: ['TSX', '#3178c6'],
   HTML: ['<>', '#e34c26'], CSS: ['CSS', '#264de4'], SCSS: ['SCSS', '#c6538c'], Sass: ['Sass', '#c6538c'], LESS: ['LESS', '#1d365d'], Stylus: ['Styl', '#ff6347'],
   JSON: ['{ }', '#cbcb41', DARK], 'JSON-LD': ['{LD}', '#cbcb41', DARK], Markdown: ['M↓', '#519aba'], XML: ['XML', '#0060ac'], YAML: ['YML', '#cb171e'], TOML: ['TOML', '#9c4221'],

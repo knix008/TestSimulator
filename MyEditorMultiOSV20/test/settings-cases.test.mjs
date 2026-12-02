@@ -87,7 +87,7 @@ test('session defaults keep the three bottom-panel flags off', () => {
   assert.equal(DEFAULTS.showTerminal, false);
   assert.equal(DEFAULTS.showLog, false);
   assert.equal(DEFAULTS.showLint, false);
-  assert.equal(DEFAULTS.sessionVersion, 7);
+  assert.equal(DEFAULTS.sessionVersion, 9);   // v9: start-page speeds 0–100%
 });
 
 test('markdown content columns open at the same weight and keep the structure weight', () => {
@@ -118,4 +118,15 @@ test('always-show-start-page is off by default and offered in settings and on th
   assert.match(read('../src/dialogs/SettingsDialog.jsx'), /<Check id="showStartOnLaunch"/);
   assert.match(read('../src/components/StartPage.jsx'), /onSettings\(\{ showStartOnLaunch: e\.target\.checked \}\)/);
   assert.match(read('../src/App.jsx'), /if \(!tabs\.length \|\| s\.showStartOnLaunch\) setStartOpen\(true\)/);
+});
+
+test('the session format version is the same in the UI, the Node service and the desktop shell (startup hand-over)', async () => {
+  const { SESSION_VERSION } = await import('../src/lib/settings.js');
+  const fs = await import('node:fs');
+  const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+  assert.equal(SESSION_VERSION, DEFAULTS.sessionVersion);
+  const rust = read('../src-tauri/src/lib.rs');
+  assert.match(rust, new RegExp(`const SESSION_VERSION: u64 = ${SESSION_VERSION};`));
+  assert.ok(rust.includes('window.__MED_SESSION__={handed};'), 'the shell hands the session to the page');
+  assert.ok(read('../src/App.jsx').includes("handed && Number(handed.sessionVersion) >= SESSION_VERSION ? handed : await call('session.get')"), 'the page uses it when current');
 });

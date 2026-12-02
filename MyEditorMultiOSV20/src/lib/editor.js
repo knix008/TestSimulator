@@ -15,6 +15,7 @@ import { tags as t, tagHighlighter } from '@lezer/highlight';
 import { spellChecker } from './spell';
 import { lintExtension } from './lint';
 import { indentGuides as indentGuidesExt } from './indentguides';
+import { columnRuler, rulerColumnOf } from './ruler';
 
 // ── Compartments (reconfigured from the settings) ──
 export const comp = {
@@ -33,6 +34,7 @@ export const comp = {
   autoIndent: new Compartment(),
   autocomplete: new Compartment(),
   indentGuides: new Compartment(),
+  ruler: new Compartment(),
 };
 
 // ── Syntax colours → CSS variables set by src/themes.js ──
@@ -143,6 +145,7 @@ export function baseExtensions(settings, { onChange, onUpdate }) {
     comp.autoIndent.of(autoIndentConfig(settings)),
     comp.autocomplete.of(autocompleteConfig(settings)),
     comp.indentGuides.of(settings.indentGuides === false ? [] : indentGuidesExt()),
+    comp.ruler.of(columnRuler(rulerColumnOf(settings))),
     EditorView.updateListener.of((u) => {
       if (u.docChanged && onChange) onChange(u);
       if (onUpdate && (u.docChanged || u.selectionSet || u.focusChanged)) onUpdate(u);
@@ -182,6 +185,7 @@ export function settingsEffects(settings) {
     comp.autoIndent.reconfigure(autoIndentConfig(settings)),
     comp.autocomplete.reconfigure(autocompleteConfig(settings)),
     comp.indentGuides.reconfigure(settings.indentGuides === false ? [] : indentGuidesExt()),
+    comp.ruler.reconfigure(columnRuler(rulerColumnOf(settings))),
   ];
 }
 

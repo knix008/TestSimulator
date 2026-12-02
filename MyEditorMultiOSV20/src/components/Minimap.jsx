@@ -1,4 +1,5 @@
-// Minimap at the right edge of an editor pane: the whole document drawn
+// Minimap inside the code area of an editor pane, just left of its vertical
+// scroll bar (and above the horizontal one): the whole document drawn
 // small on a canvas — one 1×2 px block per character, in the syntax colours
 // of the theme — with the lines currently on screen marked. Dragging on it
 // scrolls the editor along with the pointer (the band follows the mouse,
@@ -14,6 +15,19 @@ import { highlightTree } from '@lezer/highlight';
 import { minimapHighlighter } from '../lib/editor';
 
 export const MINIMAP_WIDTH = 96;
+
+/** Keeps the map inside the code area: right of it is the vertical scroll bar, under it the horizontal one. */
+export function scrollbarInsets(sd) {
+  return { right: Math.max(0, sd.offsetWidth - sd.clientWidth), bottom: Math.max(0, sd.offsetHeight - sd.clientHeight) };
+}
+function placeInside(canvas, sd) {
+  const { right, bottom } = scrollbarInsets(sd);
+  const r = `${right}px`, b = `${bottom}px`;
+  if (canvas.style.right !== r) canvas.style.right = r;
+  if (canvas.style.bottom !== b) canvas.style.bottom = b;
+  const h = `calc(100% - ${bottom}px)`;   // a canvas is a replaced element: top + bottom alone do not stretch it
+  if (canvas.style.height !== h) canvas.style.height = h;
+}
 const LINE_H = 2;          // px per line
 const CHAR_W = 1;          // px per character
 const TAB = 4;
@@ -28,6 +42,7 @@ export function Minimap({ view, version }) {
     raf.current = 0;
     const canvas = canvasRef.current;
     if (!canvas || !view || !view.dom.isConnected) return;
+    placeInside(canvas, view.scrollDOM);
     const dpr = window.devicePixelRatio || 1;
     const W = canvas.clientWidth, H = canvas.clientHeight;
     if (!W || !H) return;

@@ -156,11 +156,31 @@ test('session: a saved fully opaque background becomes the 80% default once', ()
   }));
   const s = createSession(dir);
   assert.equal(s.get().startScreen.transparency, 80);
-  assert.equal(s.get().sessionVersion, 7);
+  assert.equal(s.get().sessionVersion, 9);
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'session.json'), 'utf8'));
   assert.equal(saved.startScreen.transparency, 80);
   s.save({ startScreen: { ...s.get().startScreen, transparency: 0 } });
   assert.equal(createSession(dir).get().startScreen.transparency, 0);
+});
+
+test('session v8: the overall start-page speed moves to the 100% scale once (old 20 = the designed pace = 100)', () => {
+  const dir = path.join(tmp, 'cfg-motion');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({
+    sessionVersion: 7,
+    startScreen: { scene: 'chip', transparency: 60, motion: 20, cameraSpeed: 150, objectSpeed: 70, skySpeed: 100 },
+  }));
+  const s = createSession(dir);
+  assert.equal(s.get().startScreen.motion, 100);
+  assert.equal(s.get().startScreen.cameraSpeed, 100, 'v9: a part speed above 100% comes down to 100');
+  assert.equal(s.get().startScreen.objectSpeed, 70);
+  assert.equal(s.get().startScreen.transparency, 60);
+  s.save({ startScreen: { ...s.get().startScreen, motion: 40 } });
+  assert.equal(createSession(dir).get().startScreen.motion, 40, 'migrated only once');
+  const fast = path.join(tmp, 'cfg-motion-fast');
+  fs.mkdirSync(fast, { recursive: true });
+  fs.writeFileSync(path.join(fast, 'session.json'), JSON.stringify({ sessionVersion: 7, startScreen: { motion: 100 } }));
+  assert.equal(createSession(fast).get().startScreen.motion, 100, 'capped at 100%');
 });
 
 test('session: terminal / theme / preview defaults', () => {

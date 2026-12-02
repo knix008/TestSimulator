@@ -1,6 +1,7 @@
 // Progress popup for a long job (print preview, hex, a large open / save).
 // Shown by withProgress() in lib/progress.js; the host sits above other dialogs.
 import React, { useEffect, useState } from 'react';
+import { Icon } from '../components/Icons';
 import { t, useLanguage } from '../lib/i18n';
 import { getProgress, subscribeProgress } from '../lib/progress';
 import { Dialog } from './Dialogs';
@@ -12,7 +13,7 @@ export function ProgressDialog({ title, message, detail, value, onCancel }) {
   return (
     <Dialog title={title || t('prog_title')} icon="clock" kind="info" className="progress-dlg" width={420}
       closable={cancellable} onClose={() => { if (cancellable) onCancel(); }}
-      footer={cancellable ? <button className="btn" onClick={onCancel}>{t('cancel')}</button> : null}>
+      footer={cancellable ? <button className="btn" onClick={onCancel}><Icon name="close" size={14} />{t('cancel')}</button> : null}>
       <div className="prog">
         <div className="inst-head">
           <span className="inst-spinner" />

@@ -34,7 +34,7 @@ When on, spaces show as middle dots and tabs as arrows, and whitespace left at l
 
 ### Minimap
 
-A picture at the right edge of the editor of code documents that draws the whole document small (a small coloured block per character, in the theme's syntax colours). The part currently visible on screen is marked with a band.
+A picture inside the editing area of code documents, just left of the vertical scroll bar, that draws the whole document small (a small coloured block per character, in the theme's syntax colours). The part currently visible on screen is marked with a band.
 
 - **Clicking** scrolls to that position and moves the cursor to that line.
 - **Dragging** scrolls the editor along with the mouse (it keeps following even outside the minimap).

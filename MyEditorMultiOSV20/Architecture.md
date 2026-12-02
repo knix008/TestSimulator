@@ -1,4 +1,4 @@
-# My Editor — 아키텍처
+# MyEditor — 아키텍처 (v1.0.2)
 
 ![전체 구조](assets/docs/architecture.svg)
 
@@ -68,6 +68,7 @@ MyEditorMultiOSV20/
 - `api.js` 의 메서드 테이블(`app.info`, `session.*`, `recent.*`, `file.*`, `fs.*`, `os.*`, `clipboard.*`)이 두 호스트의 공통 계약입니다. 오류는 `serializeError` 로 code · path · stack 을 담아 전달됩니다.
 
 ### src-tauri/ 와 host/
+- **시작 순서**(빠르게 뜨도록): `lib.rs` 의 `boot()` 는 창을 **먼저 만들어 바로 보이고**, Node 서비스는 **별도 스레드에서 동시에** 띄웁니다. 렌더러는 `invoke('host_info')` 로 포트·토큰을 받는데, 이 명령은 서비스가 준비될 때까지(오류면 그 메시지로) 기다립니다. 또 셸이 읽은 `session.json` 이 현재 형식(`SESSION_VERSION`, JS·Node·Rust 세 곳이 같아야 함 — 테스트로 확인)이면 `window.__MED_SESSION__` 으로 페이지에 넘겨, 첫 화면이 서비스를 기다리지 않고 저장된 테마·언어·시작 화면으로 그려집니다(새로 고침 때는 쓰지 않음). 릴리스 빌드에서 창의 웹뷰는 약 0.59 → 0.45초, 화면 표시는 약 1.08 → 0.91초(따뜻한 시작). 남는 시간은 WebView2 자체 시작(약 0.45초)과 번들 로드입니다. 개발 모드는 `vite.config.mjs` 의 `server.warmup` 으로 첫 로드가 약 3.0 → 1.5초.
 - `lib.rs` 는 프레임 없는 창을 만들고 Node 사이드카(`host/desktop.js`)를 띄웁니다. 사이드카는 `MED_READY` 로 포트와 토큰을 알리고, 렌더러는 그 주소로 `POST /api/<name>` 을 호출합니다. 명령줄로 넘긴 파일은 그 프로세스의 창에서 엽니다. 이미 실행 중인 창이 있어도 새 프로세스가 따로 뜹니다.
 - 설정·정보·단축키·인쇄 미리보기는 렌더러가 Tauri 웹뷰 창으로 엽니다. 설정 창은 닫아도 숨기기만 해서 다시 열 때 바로 나타납니다.
 - 네이티브 열기/저장/폴더 대화상자는 Tauri dialog 플러그인으로 엽니다.
@@ -84,6 +85,15 @@ MyEditorMultiOSV20/
 - **Markdown WYSIWYG**(`mdlive.js`)는 ViewPlugin 이 보이는 범위의 구문 트리를 훑어 `Decoration.replace`(기호 숨김 · 위젯) 와 `Decoration.line`(제목/인용/코드 줄 스타일) 을 만듭니다. 선택 영역이 닿은 줄은 원본을 그대로 보여 줍니다. 이미지(`Image` 노드와 `<img>` HTMLTag/HTMLBlock)는 커서 줄에서도 항상 ImageWidget 으로 바뀌고, 같은 범위를 `EditorView.atomicRanges` 로도 제공해 커서 이동·삭제가 그림 단위로 이루어집니다. 로컬 이미지는 렌더러가 직접 읽을 수 없으므로(file:// · dev 서버 · 웹) `file.dataUrl` 로 받아 옵니다.
 - **외부 변경 감지**: 창 포커스 · 탭 활성화 시 `file.stat` 으로 mtime/size 를 비교합니다(1.5초 스로틀).
 - **세션 저장**은 1초 디바운스로, 탭 목록 · 커서 · dirty 문서의 초안을 씁니다.
+- **새 문서 대체**: `addDoc` 은 파일을 열 때(`meta.path` + 활성화) 손대지 않은 새 문서(경로 없음 · 빈 텍스트 · dirty 아님 · 다른 창에 안 보임)를 `pristineUntitled()` 로 찾아 같은 `setDocs` 안에서 빼고 새 탭을 넣습니다.
+- **미니맵**(`components/Minimap.jsx`)은 `.cm-host` 안에 절대 위치로 놓인 canvas 입니다. 그릴 때마다 `scrollbarInsets(scrollDOM)`(offsetWidth − clientWidth 등)로 오른쪽 · 아래 여백을 맞춰 세로 스크롤바 바로 왼쪽에 서고, canvas 는 대체 요소라 top+bottom 만으로는 늘어나지 않으므로 높이를 `calc(100% − 아래 스크롤바)` 로 줍니다. 본문은 `.has-minimap .cm-content { padding-right }` 로 그만큼 비켜 줍니다.
+- **컬럼 기준선**(`lib/ruler.js`)은 Compartment 하나에 든 ViewPlugin 입니다. `scrollDOM` 안에 1px 세로선을 두고 `contentDOM.offsetLeft + 내용·줄의 왼쪽 여백 + defaultCharacterWidth × N` 에 놓습니다(`rulerColumnOf(settings)` = `columnRuler` · `rulerColumn`).
+- **속성 패널**(`components/PropertiesPanel.jsx`, 오른쪽 패널)은 커서 · 문서가 바뀐 뒤 120ms 에 `lib/symbols.js` 의 `symbolAt(state)` · `selectionInfo(state)` 를 부릅니다. `symbols.js` 는 언어마다 다른 Lezer 노드 이름(`VariableDefinition` · `Definition` · `DefName` · `BoundIdentifier` · `InitDeclarator` 아래 `Identifier` · `AssignStatement` 왼쪽의 `VariableName` …)을 표로 정리해 정의를 찾고, 부모 노드로 종류(변수 · 함수 · 메서드 · 클래스 · 형식 · 매개변수 · 속성)를, 함수 노드에서 매개변수 목록 · 시그니처(머리부터 본문 앞까지) · return 수 · 줄 범위를, 조상으로 범위를 구합니다. 사용 위치는 같은 텍스트의 이름 노드 전체(정의/쓰기/읽기 구분)이고, 트리가 없으면 단어 경계 정규식으로 찾습니다. 문서 설정(언어 · 인코딩 · 줄 끝)은 메뉴와 같은 항목 함수(`menus` 의 `lang` · `enc`)를 그대로 써서 같은 동작을 냅니다.
+- **패널 접기**: 설정 `sidebarCollapsed` · `propsVisible`/`propsCollapsed` · `previewCollapsed` · `bottomCollapsed`. 제목 표시줄의 `PanelToggles`(MenuBar)는 `panel:left|right|bottom` 동작을 보내고, 패널 머리의 `CollapseButton` 과 접힌 막대 `PanelRail`(`components/PanelRail.jsx`)은 같은 아이콘(`panelLeft` · `panelRight` · `panelBottom`)을 씁니다. 접힌 아래 패널은 `.term-panel.collapsed` 로 본문을 숨겨 터미널 프로세스는 그대로 살아 있습니다.
+- **메뉴의 체크 표시**: 켜짐/선택 상태는 항목 오른쪽 끝의 ✓ 입니다. 페이지 안 메뉴(`ContextMenu.jsx`)는 모든 항목이 오른쪽에 같은 폭의 `.ctx-check` 칸을 가져 표시가 한 줄로 맞습니다. 네이티브 메뉴(`tauri-host.js` popupMenu)는 Tauri 의 `CheckMenuItem` 이 아이콘을 가질 수 없고 표시도 왼쪽이라 쓰지 않고, 항목은 늘 `IconMenuItem`/`MenuItem` 입니다. 체크된 항목은 Windows 에서 글자에 탭 + "단축키 ✓" 를 넣어(탭 뒤는 단축키 열에 오른쪽 정렬) 오른쪽에 보이게 하고, 다른 OS 에서는 이름 뒤에 ✓ 를 붙입니다.
+- **시작 화면**: `StartPage.jsx` 는 MyCommandCenter 와 같은 카드 보드(`lib/startboard.js` = DOM · 끌기 · 크기 조절, `lib/startlayout.js` = 순수 배치 계산 · 3열 · 20px 행 · 겹치지 않게 압축 · 행 높이 맞춤)이고 배치는 설정 `startLayout` 에 저장됩니다. 배경 장면은 `lib/start3d/scenes.js` + `codescenes.js`(3×5 블록 글꼴 `text()` 로 글자·숫자를 상자로 만들어 터미널 · 코드 비 · 이진수 · 디버거 · 16진수 장면에 씀). `meshes.js` 의 `box()` 는 yaw 로 로컬 x 축을 (cos yaw, sin yaw) 에 놓습니다. 바닥에 누운 글자는 +z 쪽에서 −z 방향으로 봐야 바로 읽힙니다. 속도는 모두 0–100%, 100% = 기본 빠르기(`startscenes.js` `motionScale = 퍼센트/100`, `CHANNEL_MAX = MOTION_MAX = 100`). 세션 v8 은 예전 전체 속도(20 = 기본)를 ×5, v9 는 100 을 넘는 저장값을 100 으로 내립니다.
+- **인쇄 창**(`dialogs/PrintPreviewDialog.jsx`): 왼쪽 열(프린터 · 매수 · 컬러 / 용지 · 방향 · 여백 · 글꼴 크기 · 줄 간격 · 인쇄 내용), 오른쪽 미리보기(iframe 을 용지 크기로 그린 뒤 scale). 페이지 설정을 바꾸면 `buildCodePrintHtmlAsync` 로 다시 만듭니다. 데스크톱 인쇄 창은 크기 고정(1180×900, `tauri-host.js` POPUPS), 맞춤 배율은 쪽 하나의 폭과 높이에 모두 맞춥니다.
+- **도움말 창**(`components/HelpWindow.jsx`): 위쪽 막대의 언어는 그 창 안에서만 `setLanguage` 로 바꾸고(별도 창이라 메인 창은 그대로), 글자 크기는 `localStorage` 의 `med.helpFontSize`, 인쇄는 목차 + 모든 장의 HTML(지연 로드 해제, 장마다 새 쪽)을 숨은 iframe 에 넣어 `print()`. 오른쪽 아래 마커는 상태 표시줄과 같은 `SizeGrip`(현재 창 크기를 바꿈).
 
 ## 2. 흐름
 

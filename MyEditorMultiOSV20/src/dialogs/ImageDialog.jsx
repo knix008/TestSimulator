@@ -4,6 +4,7 @@
 // Base64 data URL — set the alt text and, optionally, a width. The result is
 // the Markdown / <img> text to insert.
 import React, { useEffect, useState } from 'react';
+import { Icon } from '../components/Icons';
 import { t, useLanguage } from '../lib/i18n';
 import { isElectron, nativeDialog } from '../lib/backend';
 import { resolveImageSrc, isRemote, mimeOfName } from '../lib/images';
@@ -85,12 +86,12 @@ export function ImageDialog({ base, home, sep, onResult }) {
   return (
     <>
       <Dialog title={t('img_title')} icon="fileImage" kind="info" width={520} onClose={() => onResult(null)} onEnter={ok}
-        footer={<><button className="btn" onClick={() => onResult(null)}>{t('cancel')}</button><button className="btn primary" disabled={!src.trim() || busy || (preview && preview.error && mode === 'embed')} onClick={ok}>{t('img_insert')}</button></>}>
+        footer={<><button className="btn" onClick={() => onResult(null)}><Icon name="close" size={14} />{t('cancel')}</button><button className="btn primary" disabled={!src.trim() || busy || (preview && preview.error && mode === 'embed')} onClick={ok}><Icon name="fileImage" size={14} />{t('img_insert')}</button></>}>
         <div className="form-grid settings-grid">
           <label>{t('img_file')}</label>
           <span className="row">
             <input className="mono" value={src} placeholder={t('img_file_hint')} spellCheck={false} onChange={(e) => pick(e.target.value)} style={{ flex: 1, minWidth: 0 }} />
-            <button className="btn" onClick={doBrowse}>{t('set_browse')}</button>
+            <button className="btn" onClick={doBrowse}><Icon name="folderOpen" size={14} />{t('set_browse')}</button>
           </span>
           <label>{t('img_alt')}</label>
           <input value={alt} onChange={(e) => { setAlt(e.target.value); setAltTouched(true); }} spellCheck={false} />

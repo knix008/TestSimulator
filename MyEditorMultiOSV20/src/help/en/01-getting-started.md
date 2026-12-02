@@ -8,7 +8,7 @@ The start page is a guide screen shown in place of the editing area. It opens in
 
 - The program starts and **no document was restored** — the first run, the last session ended with every tab closed, or session restore is turned off in Settings.
 - With **Always show the start page on launch** turned on, the start page appears first on every launch, even when documents from the previous session were restored (off by default).
-- At any time, the **Start** button (house icon) at the left of the menu bar or **View › Start page** opens it, and pressing it again closes it. The View menu item shows a check mark while the page is open.
+- At any time, the **Start** button (house icon) at the left of the menu bar opens it, and pressing it again closes it.
 
 Buttons that move on to editing — creating a new document, opening a file, opening a recent file — close the start page automatically and return to the editor. Documents that were open stay where they were, behind it.
 
@@ -16,6 +16,8 @@ Buttons that move on to editing — creating a new document, opening a file, ope
 *Figure: The start page — from the left, Begin · What you can do · Recent files · Background*
 
 At the top are the program name (My Editor V1.1) and the line "Create or open a document, then continue with preview, structure and the terminal." Below them, four groups sit side by side.
+
+The start page is a **card board**. The title card at the top (MyEditor with its version · Guide · About · Tutorial) stays put; the cards below it (Begin · What you can do · Recent files · Background) move by the **handle (⠿)** left of their title and resize by their lower-right **corner**. Double-clicking the corner fits the card to its content again, and **Arrange cards** at the top right puts every card back in the default arrangement. The arrangement is kept for the next launch.
 
 ## The Begin column
 
@@ -68,7 +70,7 @@ Below it, the star-shaped **Tip.** card shows a short hint that changes every da
 - A Markdown tab enables Preview, WYSIWYG and Structure.
 - An HTML tab enables Preview and Run.
 - Terminal, Log and Problems are tabs of one bottom panel.
-- The Start button or View › Start page shows and hides this page.
+- The Start button on the menu bar shows and hides this page.
 
 ## Background
 
@@ -81,17 +83,17 @@ There are 21 **scene** buttons. The scene you press becomes the background immed
 
 Terminal · Code rain · Circuit · Racks · Branches · Tokens · Binary · Keyboard · Chip · Network · Call stack · Syntax tree · Debugger · Containers · Fiber · Hex · Pipeline · Repository · API · Glyphs · Memory
 
-Below them are five sliders. Dragging or clicking a slider changes its value, and the − / + buttons on either side change it one step at a time (5% for transparency and overall speed, 10% for the others). When a slider has focus, ← → ↑ ↓ move one step, and Home / End jump to the minimum / maximum.
+Every scene button has its own icon. Below them are five sliders. Dragging or clicking a slider changes its value, and the − / + buttons on either side change it one step at a time (5% at a time). All four speeds run 0–100%, where **100% = the scene's designed pace** (the fastest); 50% is half speed and 0% holds still. When a slider has focus, ← → ↑ ↓ move one step, and Home / End jump to the minimum / maximum.
 
 | Slider | Range | Default | Meaning |
 |---|---|---|---|
 | Background transparency (%) | 0 – 100 | 80 | How much the picture shows through |
-| Overall speed (%) | 0 – 100 | 20 | The speed of all motion |
-| Camera (%) | 0 – 300 | 100 | How fast the viewpoint moves |
-| Objects (%) | 0 – 300 | 100 | How fast the objects in the scene move |
-| Sky and light (%) | 0 – 300 | 100 | How fast the sky and light change |
+| Overall speed (%) | 0 – 100 | 100 | The speed of all motion |
+| Camera (%) | 0 – 100 | 100 | How fast the viewpoint moves |
+| Objects (%) | 0 – 100 | 100 | How fast the objects in the scene move |
+| Sky and light (%) | 0 – 100 | 100 | How fast the sky and light change |
 
-**Reset speeds** returns the overall, camera, objects and sky values to their initial values (the scene and transparency are kept). The same sliders are also on the Settings › Start page tab (see [Settings](17-settings.md)).
+**Reset** at the right of the card's title bar puts the scene, the background transparency and all four speeds back to their initial values. The same sliders are also on the Settings › Start page tab (see [Settings](17-settings.md)).
 
 > Tip: If the moving background distracts you, lower the overall speed to 0. The picture stays, frozen in place.
 
@@ -133,6 +135,8 @@ The tutorial covers these 19 steps:
 - **Previous / next buttons**: at the bottom of the text are buttons labelled with the previous and next chapter names, and an "n / total" page number.
 - **Alt+← / Alt+→**: move to the previous / next chapter with the keyboard.
 - A link to another chapter in the text opens that chapter; a web address opens in the system browser.
+
+The Help window's **top bar**: **Language** (한국어 / English — only the Help window changes), **Font size** (− px +, Default size — kept for next time) and **Print the whole help** (a contents page and every chapter with its pictures, each chapter on a new page). Drag the **dotted triangle at the lower-right corner** to resize the Help window.
 
 ## Suggested first steps
 

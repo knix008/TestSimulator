@@ -197,7 +197,7 @@ export function SettingsDialog({ settings, encodings, shells = [], formatDir = '
   const browseTermCwd = async () => { try { const p = await nativeDialog('openFolder', { defaultPath: settings.termCwd || undefined }); if (p) onChange({ termCwd: p }); } catch { /* cancelled */ } };
   return (
     <Dialog modal={false} embedded={embedded} title={t('settings_title')} icon="settings" kind="info" className="settings" width={980} onClose={onClose} onEnter={onClose}
-      footer={<><button className="btn" onClick={() => setAskReset(true)} title={t('set_reset_tip')}>{t('set_reset')}</button><span className="spacer" /><button className="btn primary" onClick={onClose}>{t('ok')}</button></>}>
+      footer={<><button className="btn" onClick={() => setAskReset(true)} title={t('set_reset_tip')}><Icon name="reload" size={14} />{t('set_reset')}</button><span className="spacer" /><button className="btn primary" onClick={onClose}><Icon name="check" size={14} />{t('ok')}</button></>}>
       <div className="settings-tabs">
         {tabs.map(([id, label]) => <button key={id} className={`settings-tab ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>{label}</button>)}
       </div>
@@ -313,6 +313,10 @@ export function SettingsDialog({ settings, encodings, shells = [], formatDir = '
             <label />
             <Check id="minimap" label={t('set_minimap')} settings={settings} onChange={onChange} />
             <label />
+            <Check id="columnRuler" label={t('set_column_ruler')} settings={settings} onChange={onChange} />
+            <label>{t('set_ruler_column')}</label>
+            <Stepper value={Number(settings.rulerColumn) || 80} onChange={(n) => onChange({ rulerColumn: n })} min={1} max={400} unit={t('set_ruler_unit')} />
+            <label />
             <Check id="showWhitespace" label={t('set_show_ws')} settings={settings} onChange={onChange} />
             <label />
             <Check id="highlightActiveLine" label={t('set_active_line')} settings={settings} onChange={onChange} />
@@ -414,7 +418,7 @@ export function SettingsDialog({ settings, encodings, shells = [], formatDir = '
       {tab === 'format' && (
         <div className="settings-format">
           <label className="check settings-check"><input type="checkbox" checked={!!settings.formatOnSave} onChange={(e) => onChange({ formatOnSave: e.target.checked })} /><span>{t('set_format_on_save')}</span></label>
-          <p className="muted small">{t('set_format_hint')} <button className="btn small" onClick={() => { setRescan(true); setTools(null); }}>{t('fmt_rescan')}</button></p>
+          <p className="muted small">{t('set_format_hint')} <button className="btn small" onClick={() => { setRescan(true); setTools(null); }}><Icon name="refresh" size={14} />{t('fmt_rescan')}</button></p>
           {installMsg && <div className="danger small">{installMsg}</div>}
           <div className="format-grid">
             {!tools && <span className="muted small">…</span>}
@@ -460,7 +464,7 @@ export function SettingsDialog({ settings, encodings, shells = [], formatDir = '
         <div className="settings-format">
           <label className="check settings-check"><input type="checkbox" checked={!!settings.lint} onChange={(e) => onChange({ lint: e.target.checked })} /><span>{t('set_lint')}</span></label>
           {/* the code checkers (lint): one dropdown per language — auto (the first installed), a tool, or off */}
-          <p className="muted small">{t('set_linters_hint')} <button className="btn small" onClick={() => { setLintRefresh(true); setLinters(null); }}>{t('fmt_rescan')}</button></p>
+          <p className="muted small">{t('set_linters_hint')} <button className="btn small" onClick={() => { setLintRefresh(true); setLinters(null); }}><Icon name="refresh" size={14} />{t('fmt_rescan')}</button></p>
           {installMsg && <div className="danger small">{installMsg}</div>}
           <div className="format-grid">
             {!linters && <span className="muted small">…</span>}
@@ -562,7 +566,7 @@ export function SettingsDialog({ settings, encodings, shells = [], formatDir = '
           <label>{t('set_term_cwd')}</label>
           <span className="row">
             <input type="text" className="mono" title={t('set_term_cwd_hint')} value={settings.termCwd || ''} placeholder={t('set_term_cwd_default')} spellCheck={false} onChange={(e) => onChange({ termCwd: e.target.value })} style={{ flex: 1, minWidth: 0 }} />
-            {isElectron && <button className="btn" onClick={browseTermCwd} style={{ flex: 'none', whiteSpace: 'nowrap' }}>{t('set_browse')}</button>}
+            {isElectron && <button className="btn" onClick={browseTermCwd} style={{ flex: 'none', whiteSpace: 'nowrap' }}><Icon name="folderOpen" size={14} />{t('set_browse')}</button>}
           </span>
         </div>
         <div className="settings-section">{t('set_prompt')}</div>

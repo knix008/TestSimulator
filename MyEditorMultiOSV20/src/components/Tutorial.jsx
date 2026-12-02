@@ -90,11 +90,11 @@ export function Tutorial({ onPlace, onClose }) {
         <p className="tutorial-text">{t(`tut_${step.id}_text`)}</p>
         <div className="tutorial-sub">{t('tut_in_chapter', { n: chapterSteps.indexOf(step) + 1, total: chapterSteps.length })}</div>
         <div className="tutorial-buttons">
-          <button type="button" className="btn" disabled={index === 0} onClick={() => go(index - 1)}>{t('tut_prev')}</button>
-          <button type="button" className={`btn${auto ? ' on' : ''}`} onClick={() => setAuto((v) => !v)}>{t(auto ? 'tut_pause' : 'tut_auto')}</button>
+          <button type="button" className="btn" disabled={index === 0} onClick={() => go(index - 1)}><Icon name="chevronLeft" size={14} />{t('tut_prev')}</button>
+          <button type="button" className={`btn${auto ? ' on' : ''}`} onClick={() => setAuto((v) => !v)}><Icon name={auto ? 'pause' : 'play'} size={14} />{t(auto ? 'tut_pause' : 'tut_auto')}</button>
           {index === TUTORIAL_STEPS.length - 1
-            ? <button type="button" className="btn primary" onClick={onClose}>{t('tut_finish')}</button>
-            : <button type="button" className="btn primary" onClick={() => go(index + 1)}>{t('tut_next')}</button>}
+            ? <button type="button" className="btn primary" onClick={onClose}><Icon name="check" size={14} />{t('tut_finish')}</button>
+            : <button type="button" className="btn primary" onClick={() => go(index + 1)}><Icon name="chevronRight" size={14} />{t('tut_next')}</button>}
         </div>
       </div>
     </>
