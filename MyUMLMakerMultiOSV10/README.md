@@ -92,7 +92,11 @@ npm run build:web    # 웹 빌드 → dist/ (아무 정적 웹 서버에 올리�
 npm run build:docs   # UsersGuide*.md · docs/tutorial/README*.md → docs/*.html, public/docs/
 npm run build:icons  # 앱·문서 아이콘과 설치 프로그램 그림 다시 만들기
 npm run samples      # samples/ 예제 다시 만들기
+npm run clean        # 빌드·시험 산출물 지우기: dist/ · src-tauri/gen/ · test-results/ · 루트 *.log
+npm run clean:all    # 위 + src-tauri/target/ · release/ · 루트 설치 파일 사본 · node_modules/ (다시 npm install)
 ```
+
+두 명령 모두 `-- --dry-run`을 붙이면 지우지 않고 지울 목록만 보여 줍니다. 파일이 사용 중이라 못 지우면 앱·개발 서버·시험을 닫고 다시 실행합니다.
 
 Tauri는 교차 빌드를 하지 않으므로 각 OS 설치 파일은 그 OS에서 만듭니다. 설치 파일은 `release/`에 만들어지고 프로젝트 루트에도 사본이 놓입니다. 설치 파일에는 사용 설명서(HTML, 한국어·영어), 튜토리얼 문서와 그림, 튜토리얼 동영상(`docs/video/`, 만들어 두었을 때), 예제가 함께 들어갑니다. `docs/video/` 폴더는 동영상이 없어도 저장소에 있으므로(`.gitkeep`) 새로 받은 소스도 그대로 빌드됩니다.
 
