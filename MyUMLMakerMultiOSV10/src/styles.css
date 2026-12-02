@@ -6,8 +6,8 @@
   --font-style: normal;
   --radius: 8px;
   --min-width: 1100px;
-  --left-width: 236px;
-  --right-width: 236px;
+  --left-width: 300px;
+  --right-width: 300px;
   --row-height: 26px;
   --bar: var(--accent);
   --bar-critical: #e5484d;
@@ -129,8 +129,9 @@ html.is-popup #app { min-width: 0; display: block; }
 .tab-close:hover, .tab-add:hover, .tab-scroll:hover:not(:disabled), .icon-button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .icon-button:disabled { opacity: 0.35; cursor: default; }
 .icon-button.active { color: var(--accent); }
-.tab-add { align-self: center; }
-.tab-nav { display: none; align-items: center; gap: 2px; margin-left: auto; padding-left: 6px; border-left: 1px solid var(--border); }
+/* + sits at the right end, just left of ‹ › (shown when the tabs overflow). */
+.tab-add { align-self: center; margin-left: auto; }
+.tab-nav { display: none; align-items: center; gap: 2px; padding-left: 6px; border-left: 1px solid var(--border); }
 #tabs.overflow .tab-nav { display: inline-flex; }
 .tab-scroll:disabled { opacity: 0.35; cursor: default; }
 
@@ -1431,9 +1432,7 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .window-controls { display: flex; align-items: stretch; flex: none; }
 /* Left / right / bottom panel toggles: in the title row, just left of minimize. */
 .title-panel-toggles { display: flex; align-items: center; gap: 2px; flex: none; padding: 0 6px; margin-left: auto; }
-/* The same size as the toolbar's buttons (.tool-button: 30 × 30, 19 px icon), in red. */
-.title-panel-toggles .tool-button .icon, .title-panel-toggles .tool-button .icon[data-tone] { color: var(--tone-red, #dc2626) !important; }
-.title-panel-toggles .tool-button.active { background: color-mix(in srgb, var(--tone-red, #dc2626) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone-red, #dc2626) 45%, transparent); }
+/* (.tool-button: the same size as the toolbar's buttons.) */
 .window-button { display: inline-grid; place-items: center; width: 46px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); cursor: default; }
 .window-button svg { width: 15px; height: 15px; }
 .window-button:hover { background: var(--hover); }
@@ -1727,3 +1726,36 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .theme-section { margin-top: 10px; }
 .theme-section:first-child { margin-top: 0; }
 .theme-section .section-title { margin-bottom: 4px; }
+/* Fold / unfold buttons of the left, right and bottom panels: shaped like the toolbar's buttons (30 × 30, 19 px icon), red. */
+.icon-button.panel-fold, .rail-button.panel-fold { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer; }
+.panel-fold .icon, .panel-fold .icon[data-tone] { width: 19px !important; height: 19px !important; color: var(--tone-red, #dc2626) !important; }
+.icon-button.panel-fold:hover, .rail-button.panel-fold:hover { background: color-mix(in srgb, var(--tone-red, #dc2626) 12%, transparent); border-color: transparent; }
+.panel-fold:focus-visible { outline: 2px solid var(--accent); }
+/* Settings › Appearance on one screen: themes (left, 4 columns) | custom theme editor (right). */
+.settings-appearance { height: 100%; }
+.appearance-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 0 20px; height: 100%; min-height: 0; }
+.appearance-themes, .appearance-custom { min-width: 0; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.appearance-custom { padding-left: 20px; border-left: 1px solid var(--hairline, var(--border)); }
+.appearance-grid .theme-section { margin-top: 6px; }
+.appearance-grid .theme-section:first-child { margin-top: 0; }
+.appearance-grid .section-title { margin: 0 0 3px; }
+.appearance-grid .theme-head { min-height: 0; padding: 0; border-bottom: 0; }
+.appearance-grid .theme-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 6px; margin-top: 0; }
+.appearance-grid .theme-row { height: 27px; gap: 6px; padding: 0 6px; border-bottom: 0; border-radius: 6px; font-size: 0.88em; min-width: 0; }
+.appearance-grid .theme-row .theme-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appearance-grid .theme-row .theme-swatch i { width: 8px; height: 15px; }
+.appearance-grid .theme-row .icon.check { width: 14px; height: 14px; flex: none; }
+.appearance-grid .theme-row.compact { height: 28px; width: auto; display: inline-flex; }
+.appearance-custom .custom-actions { flex-wrap: wrap; row-gap: 4px; min-height: 0; padding: 0 0 4px; white-space: normal; }
+.appearance-custom .color-grid { grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.appearance-custom .color-row { display: grid !important; grid-template-columns: minmax(0, 1fr) auto !important; gap: 6px; min-height: 30px; padding: 1px 0; }
+.appearance-custom .color-row .row-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9em; }
+.appearance-custom .color-row code { display: none; }
+.appearance-custom .color-row input[type="color"] { width: 34px; height: 22px; }
+.appearance-custom .theme-preview { flex-wrap: wrap; row-gap: 4px; white-space: normal; }
+/* Menu grid sections (theme menu): a heading, then items in columns filled top to bottom. */
+.menu-grid-title { display: flex; align-items: center; gap: 6px; padding: 6px 10px 3px; font-size: 0.8em; font-weight: 600; color: var(--muted); }
+.menu-grid-title .icon { width: 14px; height: 14px; }
+.menu-grid { display: grid; grid-template-columns: repeat(var(--menu-cols, 2), minmax(150px, auto)); grid-template-rows: repeat(var(--menu-rows, 10), auto); grid-auto-flow: column; column-gap: 4px; }
+.menu-grid .menu-item { height: 26px; }
+.menu-item .theme-swatch i { width: 7px; height: 14px; }

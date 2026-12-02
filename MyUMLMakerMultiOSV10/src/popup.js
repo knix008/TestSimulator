@@ -312,7 +312,8 @@ function themeRow(theme, active) {
   </button>`;
 }
 
-/** Every theme at once, one section after another (no sub-tabs): System, Dark, Light and the custom theme's editor. */
+/** Every theme at once, nothing hidden (no sub-tabs, no scrolling): the themes on the left (System, then Dark and
+ *  Light in four columns each), the custom theme's editor on the right. */
 function settingsAppearance() {
   const current = s().theme;
   const section = (id, glyph, title, body) => `<section class="theme-section" data-theme-section="${id}"><h3 class="section-title">${icon(glyph)}<span>${escapeHtml(title)}</span></h3>${body}</section>`;
@@ -320,10 +321,10 @@ function settingsAppearance() {
   const system = `<div class="row theme-head"><button class="theme-row compact ${current === SYSTEM ? 'active' : ''}" data-setting="theme" data-value="${SYSTEM}" title="${escapeHtml(themeName(SYSTEM, L()))}">${icon('sun')}<span class="theme-name">${escapeHtml(themeName(SYSTEM, L()))}</span>${current === SYSTEM ? icon('check', 'icon check') : ''}</button></div>`;
   const darkLabel = t('settings.themeDark', { count: DARK_THEMES.length });
   const lightLabel = t('settings.themeLight', { count: LIGHT_THEMES.length });
-  return section('system', 'sun', themeName(SYSTEM, L()), system)
-    + section('dark', 'moon', darkLabel, list(DARK_THEMES, darkLabel))
-    + section('light', 'sun', lightLabel, list(LIGHT_THEMES, lightLabel))
-    + section('custom', 'palette', t('settings.themeCustom'), customThemeEditor());
+  return `<div class="appearance-grid">
+    <div class="appearance-themes">${section('system', 'sun', themeName(SYSTEM, L()), system)}${section('dark', 'moon', darkLabel, list(DARK_THEMES, darkLabel))}${section('light', 'sun', lightLabel, list(LIGHT_THEMES, lightLabel))}</div>
+    <div class="appearance-custom">${section('custom', 'palette', t('settings.themeCustom'), customThemeEditor())}</div>
+  </div>`;
 }
 
 /** Custom theme: dark/light, the editable colours, copy from the current theme; a warning when text would be hard to read. */
@@ -337,8 +338,8 @@ function customThemeEditor() {
       <span class="grow"></span>
       <button class="button small" data-action="copy-theme" title="${escapeHtml(t('settings.copyTheme'))}">${icon('copy')}<span>${escapeHtml(t('settings.copyTheme'))}</span></button>
     </div>
-    <div class="color-grid">${CUSTOM_KEYS.map((key) => `<label class="row color-row" title="${escapeHtml(t(`colorKey.${key}`))}">
-      <span class="row-label">${icon('palette')}<span>${escapeHtml(t(`colorKey.${key}`))}</span></span>
+    <div class="color-grid">${CUSTOM_KEYS.map((key) => `<label class="row color-row" title="${escapeHtml(`${t(`colorKey.${key}`)} ${custom[key]}`)}">
+      <span class="row-label"><span>${escapeHtml(t(`colorKey.${key}`))}</span></span>
       <span class="row-control"><code>${escapeHtml(custom[key])}</code><input type="color" data-custom-color="${key}" value="${escapeHtml(custom[key])}" aria-label="${escapeHtml(t(`colorKey.${key}`))}" /></span>
     </label>`).join('')}</div>
     <div class="row theme-preview" style="background:${custom.bg};color:${custom.text};border-color:${custom.border}">
@@ -724,15 +725,27 @@ if (kind === 'menu' && menuGlass) document.documentElement.classList.add('menu-g
 let menuPanels = [];
 let menuTimer = 0;
 
+/** A grid section of a menu: a heading, then its items in columns filled top to bottom (the theme menu: Dark, Light). */
+function menuGridHtml(item) {
+  const columns = Math.max(1, item.columns ?? 2);
+  const rows = Math.ceil(item.items.length / columns);
+  return `<div class="menu-grid-title">${icon(item.icon)}<span>${escapeHtml(item.label)}</span></div>
+    <div class="menu-grid" role="group" aria-label="${escapeHtml(item.label)}" style="--menu-cols:${columns};--menu-rows:${rows}">${item.items.map((child) => menuItemHtml(child, -1)).join('')}</div>`;
+}
+
 function menuPanelHtml(items, level, label) {
   return `<div class="popup-menu" role="menu" data-level="${level}" aria-label="${escapeHtml(label ?? '')}">${items.map((item, index) => (item.separator
     ? '<div class="menu-sep" role="separator"></div>'
-    : `<button class="menu-item ${item.danger ? 'danger' : ''} ${item.submenu ? 'has-sub' : ''}" role="menuitem" data-index="${index}" data-id="${escapeHtml(item.id)}" ${item.submenu ? 'aria-haspopup="menu" aria-expanded="false"' : ''} ${item.disabled ? 'disabled aria-disabled="true"' : ''} title="${escapeHtml(item.label)}">
+    : item.grid ? menuGridHtml(item) : menuItemHtml(item, index))).join('')}</div>`;
+}
+
+function menuItemHtml(item, index) {
+  return `<button class="menu-item ${item.danger ? 'danger' : ''} ${item.submenu ? 'has-sub' : ''}" role="menuitem" data-index="${index}" data-id="${escapeHtml(item.id)}" ${item.submenu ? 'aria-haspopup="menu" aria-expanded="false"' : ''} ${item.disabled ? 'disabled aria-disabled="true"' : ''} title="${escapeHtml(item.label)}">
         <span class="menu-icon">${Array.isArray(item.swatch) ? `<span class="theme-swatch">${item.swatch.map((color) => `<i style="background:${escapeHtml(color)}"></i>`).join('')}</span>` : icon(item.icon)}</span>
         <span class="menu-label">${escapeHtml(item.label)}</span>
         <span class="menu-key">${escapeHtml(item.shortcut ?? '')}</span>
         <span class="menu-check">${item.submenu ? icon('chevronRight') : item.checked ? icon('check') : ''}</span>
-      </button>`)).join('')}</div>`;
+      </button>`;
 }
 
 /** Adds a panel (hidden until placed) and measures it. */

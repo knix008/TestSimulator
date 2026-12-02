@@ -1622,7 +1622,7 @@ function renderToolbox() {
   const compact = state.settings.toolboxCompact;
   if (!state.settings.showLeftPanel) {
     panel.innerHTML = `<div class="panel-rail">
-      <button class="rail-button expand" data-command="leftPanel" title="${escapeHtml(t('panel.expandLeft'))}" aria-label="${escapeHtml(t('panel.expandLeft'))}">${icon('chevronRight')}<span class="rail-label">${escapeHtml(t('panel.expand'))}</span></button>
+      <button class="rail-button expand panel-fold" data-command="leftPanel" title="${escapeHtml(t('panel.expandLeft'))}" aria-label="${escapeHtml(t('panel.expandLeft'))}">${icon('panelLeft')}<span class="rail-label">${escapeHtml(t('panel.expand'))}</span></button>
       <div class="rail-title" title="${escapeHtml(t('panel.toolbox'))}">${icon('toolbox')}<span>${escapeHtml(t('panel.toolboxShort'))}</span></div>
       <button class="rail-button ${state.tool ? '' : 'active'}" data-command="tool:pointer" title="${escapeHtml(commandTip('tool:pointer'))}">${icon('pointer')}</button>
       ${diagram ? toolboxFor(diagram._type).flatMap(([, , , tools]) => tools).slice(0, 8).map((tool) => `<button class="rail-button ${state.tool?.id === tool.id ? 'active' : ''}" data-tool="${escapeHtml(tool.id)}" title="${escapeHtml(lang() === 'ko' ? tool.ko : tool.en)}">${icon(tool.icon)}</button>`).join('') : ''}
@@ -1645,7 +1645,7 @@ function renderToolbox() {
   panel.innerHTML = `
     <div class="panel-header">${icon('toolbox')}<span>${escapeHtml(t('panel.toolbox'))}</span>
       <button class="icon-button ${compact ? 'active' : ''}" data-toolbox-compact title="${escapeHtml(t('toolbox.compact'))}" aria-pressed="${compact}">${icon('gridView')}</button>
-      <button class="icon-button" data-command="leftPanel" title="${escapeHtml(t('panel.collapseLeft'))}" aria-label="${escapeHtml(t('panel.collapseLeft'))}">${icon('chevronLeft')}</button></div>
+      <button class="icon-button panel-fold" data-command="leftPanel" title="${escapeHtml(t('panel.collapseLeft'))}" aria-label="${escapeHtml(t('panel.collapseLeft'))}">${icon('panelLeft')}</button></div>
     ${diagram ? `<div class="toolbox-diagram" title="${escapeHtml(typeLabel(diagram._type, lang()))}">${icon(def.icon)}<span>${escapeHtml(typeLabel(diagram._type, lang()))}</span></div>` : ''}
     <div class="shapes-tools">
       <label class="search-box" title="${escapeHtml(t('toolbox.searchTip'))}">${icon('search')}<input id="toolbox-search" type="search" value="${escapeHtml(state.toolboxQuery)}" placeholder="${escapeHtml(t('toolbox.search'))}" aria-label="${escapeHtml(t('toolbox.searchTip'))}" /></label>
@@ -1663,7 +1663,7 @@ function renderRight() {
   if (!state.settings.showRightPanel) {
     explorerView = null;
     panel.innerHTML = `<div class="panel-rail">
-      <button class="rail-button expand" data-command="rightPanel" title="${escapeHtml(t('panel.expandRight'))}" aria-label="${escapeHtml(t('panel.expandRight'))}">${icon('chevronLeft')}<span class="rail-label">${escapeHtml(t('panel.expand'))}</span></button>
+      <button class="rail-button expand panel-fold" data-command="rightPanel" title="${escapeHtml(t('panel.expandRight'))}" aria-label="${escapeHtml(t('panel.expandRight'))}">${icon('panelRight')}<span class="rail-label">${escapeHtml(t('panel.expand'))}</span></button>
       <div class="rail-title" title="${escapeHtml(t('panel.explorer'))}">${icon('umlModel')}<span>${escapeHtml(t('panel.explorerShort'))}</span></div></div>`;
     return;
   }
@@ -1672,7 +1672,7 @@ function renderRight() {
       <div class="panel-header">${icon('umlModel')}<span>${escapeHtml(t('panel.explorer'))}</span>
         <button class="icon-button" data-command="addDiagram" title="${escapeHtml(t('action.addDiagram'))}">${icon('dgAdd')}</button>
         <button class="icon-button" data-command="addElement" title="${escapeHtml(t('action.addElement'))}">${icon('plus')}</button>
-        <button class="icon-button" data-command="rightPanel" title="${escapeHtml(t('panel.collapseRight'))}" aria-label="${escapeHtml(t('panel.collapseRight'))}">${icon('chevronRight')}</button></div>
+        <button class="icon-button panel-fold" data-command="rightPanel" title="${escapeHtml(t('panel.collapseRight'))}" aria-label="${escapeHtml(t('panel.collapseRight'))}">${icon('panelRight')}</button></div>
       <div id="explorer" class="explorer"></div>
       <div class="splitter horizontal" data-split="explorer" title="${escapeHtml(t('tip.panelSplitter'))}" role="separator" aria-orientation="horizontal"></div>
       <div id="editor-tabs" class="editor-tabs" role="tablist"></div>
@@ -1720,7 +1720,7 @@ function renderEditors() {
     return;
   }
   if (state.rightTab === 'outline' && !isMindMap()) state.rightTab = 'properties';
-  tabsHost.innerHTML = editorTabs().map(([id, glyph]) => `<button class="editor-tab ${state.rightTab === id ? 'active' : ''}" data-editor-tab="${id}" role="tab" aria-selected="${state.rightTab === id}" title="${escapeHtml(t(`editors.${id}`))}">${icon(glyph)}<span>${escapeHtml(t(`editors.${id}`))}</span></button>`).join('');
+  tabsHost.innerHTML = editorTabs().map(([id, glyph]) => `<button class="editor-tab ${state.rightTab === id ? 'active' : ''}" data-editor-tab="${id}" role="tab" aria-selected="${state.rightTab === id}" title="${escapeHtml(t(`editors.${id}`))}" aria-label="${escapeHtml(t(`editors.${id}`))}">${icon(glyph)}<span>${escapeHtml(t(`editors.short.${id}`))}</span></button>`).join('');
   const tab = activeTab();
   root.querySelector('#datalists').innerHTML = datalistsHtml(appApi);
   if (!tab) { host.innerHTML = `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('editors.noProject'))}</span></p>`; return; }
@@ -2086,8 +2086,8 @@ function applySettings(previous = {}) {
 }
 
 /** The theme dropdown: a menu (not a window), kept on the screen by the menu host. On top the custom
- *  theme and its settings (Settings › Appearance › Custom), then System, the dark and light themes
- *  as groups that open beside their rows, and a random pick. */
+ *  theme and its settings (Settings › Appearance › Custom), then System, all dark themes in two columns,
+ *  all light themes in two columns below them, and a random pick. */
 function openThemePicker(anchor) {
   const element = root.querySelector('.split-button [data-command="themeMenu"]')?.closest('.split-button') ?? root.querySelector('[data-command="themeMenu"]');
   const current = state.settings.theme;
@@ -2104,7 +2104,8 @@ function openThemePicker(anchor) {
   const dark = themeItems(DARK_THEMES);
   const light = themeItems(LIGHT_THEMES);
   const custom = resolveTheme(CUSTOM, prefersDark(), state.settings.customTheme);
-  const group = (key, glyph, title, children) => ({ id: `submenu:${key}`, label: title, icon: glyph, submenu: true, children, checked: children.some((item) => item.checked) });
+  // Every theme shown at once (no submenus): Dark, then Light, each in two columns.
+  const group = (key, glyph, title, children) => ({ id: `grid:${key}`, grid: true, columns: 2, label: title, icon: glyph, items: children });
   const items = [
     { id: 'custom:theme-custom', label: t('theme.customUse'), swatch: custom.swatch, checked: current === CUSTOM },
     { id: 'custom:theme-custom-settings', label: t('theme.customSettings'), icon: 'gear' },
@@ -3057,7 +3058,7 @@ function renderBottomTabs(panel) {
   const html = `<div class="bottom-tabbar" role="tablist" aria-label="${escapeHtml(t('problems.title'))}">
       <button class="bottom-tab" role="tab" aria-selected="false" data-command="bottomPanel" title="${escapeHtml(tip)}">${icon('problems')}<span>${escapeHtml(t('problems.title'))}</span><span class="problem-count error">${icon('error')}<b>${counts.error}</b></span><span class="problem-count warning">${icon('warning')}<b>${counts.warning}</b></span></button>
       <span class="grow"></span>
-      <button class="icon-button" data-command="bottomPanel" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">${icon('chevronUp')}</button>
+      <button class="icon-button panel-fold" data-command="bottomPanel" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">${icon('panelBottom')}</button>
     </div>`;
   if (panel.dataset.folded !== html) { panel.innerHTML = html; panel.dataset.folded = html; panel.dataset.lang = ''; }
 }
@@ -3083,7 +3084,7 @@ function renderProblems() {
         <span class="grow"></span>
         <span class="problems-meta" id="problems-meta"></span>
         <button class="button small" data-problem-run title="${escapeHtml(t('problems.runNowTip'))}" aria-label="${escapeHtml(t('problems.runNow'))}">${icon('validate')}<span>${escapeHtml(t('problems.runNow'))}</span></button>
-        <button class="icon-button" data-command="bottomPanel" title="${escapeHtml(`${t('problems.close')} (${keyLabel('Ctrl+J')})`)}" aria-label="${escapeHtml(t('problems.close'))}">${icon('close')}</button>
+        <button class="icon-button panel-fold" data-command="bottomPanel" title="${escapeHtml(`${t('problems.close')} (${keyLabel('Ctrl+J')})`)}" aria-label="${escapeHtml(t('problems.close'))}">${icon('panelBottom')}</button>
       </div>
       <div class="problems-list" tabindex="0" role="listbox" aria-label="${escapeHtml(t('problems.list'))}">
         <div class="problem-row head" aria-hidden="true"><span class="cell sev"></span><span class="cell msg">${escapeHtml(t('problems.colMessage'))}</span><span class="cell el">${escapeHtml(t('problems.colElement'))}</span><span class="cell type">${escapeHtml(t('problems.colType'))}</span><span class="cell dg">${escapeHtml(t('problems.colDiagrams'))}</span><span class="cell rule">${escapeHtml(t('problems.colRule'))}</span></div>

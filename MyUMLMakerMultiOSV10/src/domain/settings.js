@@ -19,7 +19,7 @@ export const ZOOM = { min: 50, max: 200, step: 10 };
 export const CANVAS_ZOOM = { min: 10, max: 800, steps: [10, 15, 20, 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600, 800] };
 /** Narrowest side panels that still show all of their content. */
 /** The left and right panels always have the same width (one value, either splitter changes both). */
-export const PANEL_MIN = { left: 240, right: 240, bottom: 90 };
+export const PANEL_MIN = { left: 300, right: 300, bottom: 90 };
 export const PANEL_MAX = 600;
 /** The bottom (Problems) panel is never taller than this share of the window. */
 export const BOTTOM_MAX_SHARE = 0.6;
@@ -97,8 +97,8 @@ export function defaultSettings(language = 'ko') {
     // The bottom panel (Problems: background model check, IDE style).
     showBottomPanel: true,
     bottomHeight: 180,
-    leftWidth: 240,
-    rightWidth: 240,
+    leftWidth: 300,
+    rightWidth: 300,
     lastDirectory: null,
     restoreSession: false,
     confirmDelete: true,

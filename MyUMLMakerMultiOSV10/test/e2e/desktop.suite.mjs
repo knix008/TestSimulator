@@ -837,9 +837,9 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     assert.ok(min >= floor - 1, `never narrower than its minimum (${min} ≥ ${floor})`);
     const clipped = await app.main.eval(`[...document.querySelectorAll('#left-panel .stencil-toggle span, #left-panel .panel-header span, #left-panel .tool-item span')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis').map((e) => e.textContent)`);
     assert.deepEqual(clipped, [], 'all labels fit at the minimum width');
-    await W(app, `(a.updateSettings({ leftWidth: 240 }), 1)`);
+    await W(app, `(a.updateSettings({ leftWidth: 300 }), 1)`);
   } },
-  { group: '창', name: '좌우 패널 폭은 같다 (어느 쪽 경계를 끌어도 둘 다), 우측 내용은 최소 폭에서도 잘리지 않음, 제목 줄 패널 버튼은 툴바 버튼과 같은 크기·빨간색', async run(app) {
+  { group: '창', name: '좌우 패널 폭은 같다 (어느 쪽 경계를 끌어도 둘 다), 우측 내용은 최소 폭에서도 잘리지 않음, 패널의 접기·펴기 버튼은 툴바 버튼 모양·빨간색', async run(app) {
     await freshSample(app);
     await W(app, `(a.updateSettings({ showLeftPanel: true, showRightPanel: true }), 1)`);
     await sleep(300);
@@ -851,21 +851,42 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await sleep(300);
     const [left2, right2] = await widths();
     assert.ok(right2 > right + 50 && Math.abs(left2 - right2) <= 1, `the right splitter widens both: ${left2} / ${right2}`);
-    await W(app, `(a.updateSettings({ leftWidth: 240, rightWidth: 240 }), 1)`);
+    await W(app, `(a.updateSettings({ leftWidth: 300, rightWidth: 300 }), 1)`);
     await sleep(300);
     [left, right] = await widths();
     assert.ok(Math.abs(left - right) <= 1, `${left} / ${right}`);
+    // At the minimum width every tab of the right panel shows its whole (short) label, in Korean and in English.
+    for (const language of ['ko', 'en']) {
+      await W(app, `(a.updateSettings({ language: '${language}' }), 1)`);
+      await sleep(400);
+      const tabs = await app.main.eval(`(() => { const host = document.querySelector('#editor-tabs'); const labels = [...host.querySelectorAll('.editor-tab > span')].filter((x) => x.offsetWidth); return { overflow: host.scrollWidth - host.clientWidth, labels: labels.map((x) => x.textContent), cut: labels.filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent), right: document.querySelector('#right-panel').offsetWidth }; })()`);
+      assert.ok(tabs.overflow <= 1 && tabs.cut.length === 0 && tabs.labels.length >= 4, `${language}: all right panel tabs fit: ${JSON.stringify(tabs)}`);
+      assert.ok(tabs.labels.every((x) => x.length <= 7), `${language}: short labels ${tabs.labels}`);
+    }
+    await W(app, `(a.updateSettings({ language: 'ko' }), 1)`);
+    await sleep(300);
     const clipped = await app.main.eval(`[...document.querySelectorAll('#right-panel .panel-header span, #right-panel .tree-row .name, #right-panel button span, #right-panel label')].filter((e) => e.offsetWidth > 0 && e.scrollWidth > e.clientWidth + 1 && !['ellipsis'].includes(getComputedStyle(e).textOverflow)).map((e) => e.textContent.trim()).slice(0, 8)`);
     assert.deepEqual(clipped, [], 'right panel labels fit at the minimum width');
     assert.ok(await app.main.eval(`document.querySelector('#right-panel').scrollWidth <= document.querySelector('#right-panel').clientWidth + 1`), 'no sideways overflow in the right panel');
-    const look = await app.main.eval(`(() => { const tb = document.querySelector('#toolbar .tool-button').getBoundingClientRect(); const tbIcon = document.querySelector('#toolbar .tool-button .icon').getBoundingClientRect(); return [...document.querySelectorAll('#menubar .title-panel-toggles .tool-button')].map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector('.icon'); const ir = i.getBoundingClientRect(); return { same: Math.round(r.width) === Math.round(tb.width) && Math.round(r.height) === Math.round(tb.height) && Math.round(ir.width) === Math.round(tbIcon.width), color: getComputedStyle(i).color, red: getComputedStyle(document.documentElement).getPropertyValue('--tone-red').trim() }; }); })()`);
-    assert.equal(look.length, 3);
-    for (const b of look) {
-      assert.ok(b.same, `toolbar button size: ${JSON.stringify(look)}`);
+    // Fold / unfold buttons in the panels: toolbar button shape, red. Title-row toggles: toolbar button size.
+    const look = await app.main.eval(`(() => {
+      const tb = document.querySelector('#toolbar .tool-button').getBoundingClientRect();
+      const tbIcon = document.querySelector('#toolbar .tool-button .icon').getBoundingClientRect();
+      const shape = (b) => { const r = b.getBoundingClientRect(); const ir = b.querySelector('.icon').getBoundingClientRect(); return Math.round(r.width) === Math.round(tb.width) && Math.round(r.height) === Math.round(tb.height) && Math.round(ir.width) === Math.round(tbIcon.width); };
+      const folds = [...document.querySelectorAll('#left-panel .panel-fold, #right-panel .panel-fold, #bottom-panel .panel-fold')].filter((b) => b.offsetWidth);
+      const svg = (b) => b.querySelector('svg').innerHTML.replace(/\s+/g, '');
+      return { folds: folds.map((b) => ({ where: b.closest('aside, section')?.id, shape: shape(b), sameIcon: svg(b) === svg(document.querySelector('#menubar .title-panel-toggles [data-command="' + b.dataset.command + '"]')), color: getComputedStyle(b.querySelector('.icon')).color })),
+        title: [...document.querySelectorAll('#menubar .title-panel-toggles .tool-button')].map(shape) };
+    })()`);
+    assert.deepEqual(look.folds.map((b) => b.where).sort(), ['bottom-panel', 'left-panel', 'right-panel'], JSON.stringify(look));
+    for (const b of look.folds) {
+      assert.ok(b.shape, `toolbar button shape: ${JSON.stringify(b)}`);
+      assert.ok(b.sameIcon, `the same icon as the title-row toggle: ${JSON.stringify(b)}`);
       const nums = (b.color.match(/[d.]+/g) ?? []).map(Number);
       const [r, g, bl] = b.color.startsWith('color(') ? nums.map((n) => n * 255) : nums;
       assert.ok(r > 180 && g < 130 && bl < 130, `red: ${b.color}`);
     }
+    assert.deepEqual(look.title, [true, true, true], 'title-row toggles are toolbar-sized');
   } },
   { group: '창', name: '다이어그램 탭이 넘치면 스크롤바 대신 오른쪽 끝에 ‹ › 버튼 (넘칠 때만, 실제 마우스)', async run(app) {
     await freshProject(app);
@@ -876,6 +897,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await sleep(500);
     const full = await nav();
     assert.equal(full.tabs, 31, 'a tab per diagram');
+    assert.ok(await app.main.eval(`(() => { const add = document.querySelector('#tabs .tab-add').getBoundingClientRect(); const nav = document.querySelector('#tabs .tab-nav').getBoundingClientRect(); return add.right <= nav.left + 1 && nav.left - add.right < 16; })()`), 'the + button sits just left of ‹');
     assert.ok(full.overflow && full.overflowClass && full.shown, `‹ › appear when the tabs overflow ${JSON.stringify(full)}`);
     assert.ok(full.navRight < 12 && full.scrollbar === 0, `at the right end, no scroll bar ${JSON.stringify(full)}`);
     assert.ok(full.scroll > 0, 'the new (active) tab was scrolled into view');
@@ -1374,33 +1396,36 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     assert.ok(seen.size >= 4, `${seen.size} different themes`);
     assert.match(await app.main.eval(`document.querySelector('#statusbar').textContent`), new RegExp(await app.main.eval(`(async () => (await import('/src/themes.js')).themeName(window.__myumlmaker.state.settings.theme, 'ko'))()`)), 'the status bar names the theme');
   } },
-  { group: '툴바', name: '테마 드롭다운 (메뉴, 창 아님): 위에 사용자 정의 테마·설정, 다크/라이트 묶음 20개씩, 화면 안, 고르면 적용', async run(app) {
+  { group: '툴바', name: '테마 드롭다운 (메뉴, 창 아님, 하위 메뉴 없음): 위에 사용자 정의 테마·설정, 다크 2열, 그 아래 라이트 2열, 화면 안, 고르면 적용', async run(app) {
     await closePopups(app);
     let since = await now(app);
     await app.main.click('#toolbar [data-command="themeMenu"]');
     let page = await menuWindow(app, since);
-    const top = await page.eval(`[...document.querySelectorAll('.popup-menu[data-level="0"] .menu-item')].map((i) => i.dataset.id)`);
-    assert.deepEqual(top.slice(0, 2), ['custom:theme-custom', 'custom:theme-custom-settings'], 'custom theme and its settings on top');
-    assert.ok(top.includes('submenu:themesDark') && top.includes('submenu:themesLight'), top.join());
-    assert.equal(await page.eval(`document.querySelectorAll('.popup-head, .picker-column').length`), 0, 'a menu, not a window with a title');
-    await page.click('[data-id="submenu:themesDark"]');
-    await page.waitFor(`Boolean(document.querySelector('.popup-menu[data-level="1"] .menu-item'))`, { timeout: 3000 });
-    await sleep(150);
-    const sub = await page.eval(`(() => {
-      const items = [...document.querySelectorAll('.popup-menu[data-level="1"] .menu-item')];
-      const r = document.querySelector('.popup-menu[data-level="1"]').getBoundingClientRect();
-      const x = window.screenX + r.left; const y = window.screenY + r.top;
-      return { count: items.length, swatches: items.filter((i) => i.querySelector('.theme-swatch i')).length, second: items[1].dataset.id,
-        inWindow: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1,
-        onScreen: x >= screen.availLeft - 1 && y >= screen.availTop - 1 && x + r.width <= screen.availLeft + screen.availWidth + 1 && y + r.height <= screen.availTop + screen.availHeight + 1 };
+    const info = await page.eval(`(() => {
+      const ids = [...document.querySelectorAll('.popup-menu[data-level="0"] .menu-item')].map((i) => i.dataset.id);
+      const grids = [...document.querySelectorAll('.menu-grid')].map((g) => { const items = [...g.querySelectorAll('.menu-item')]; const rects = items.map((i) => i.getBoundingClientRect()); const lefts = [...new Set(rects.map((r) => Math.round(r.left)))]; return { label: g.getAttribute('aria-label'), count: items.length, swatches: items.filter((i) => i.querySelector('.theme-swatch i')).length, lefts: lefts.length, downFirst: Math.round(rects[0].left) === Math.round(rects[1].left) && rects[1].top > rects[0].top, top: g.getBoundingClientRect().top, second: items[1].dataset.id }; });
+      const m = document.querySelector('.popup-menu').getBoundingClientRect();
+      const x = window.screenX + m.left; const y = window.screenY + m.top;
+      return { ids, grids, submenus: document.querySelectorAll('.has-sub').length, onScreen: x >= screen.availLeft - 1 && y >= screen.availTop - 1 && x + m.width <= screen.availLeft + screen.availWidth + 1 && y + m.height <= screen.availTop + screen.availHeight + 1, inWindow: m.bottom <= innerHeight + 1 && m.right <= innerWidth + 1 };
     })()`);
-    assert.equal(sub.count, 20);
-    assert.equal(sub.swatches, 20, 'every theme row shows its colours');
-    assert.ok(sub.inWindow && sub.onScreen, `the menu stays on the screen: ${JSON.stringify(sub)}`);
-    await clickOn(page, `[data-id="${sub.second}"]`);
+    assert.deepEqual(info.ids.slice(0, 2), ['custom:theme-custom', 'custom:theme-custom-settings'], 'custom theme and its settings on top');
+    assert.equal(info.submenus, 0, 'no submenus');
+    assert.equal(await page.eval(`document.querySelectorAll('.popup-head, .picker-column').length`), 0, 'a menu, not a window with a title');
+    assert.equal(info.grids.length, 2, 'dark and light');
+    const [dark, light] = info.grids;
+    assert.ok(/다크|Dark/.test(dark.label) && /라이트|Light/.test(light.label), JSON.stringify(info.grids));
+    for (const g of info.grids) {
+      assert.equal(g.count, 20);
+      assert.equal(g.swatches, 20, 'every theme row shows its colours');
+      assert.equal(g.lefts, 2, `two columns: ${JSON.stringify(g)}`);
+      assert.ok(g.downFirst, 'filled top to bottom');
+    }
+    assert.ok(light.top > dark.top, 'light below dark');
+    assert.ok(info.onScreen && info.inWindow, `the menu stays on the screen: ${JSON.stringify(info)}`);
+    await clickOn(page, `[data-id="${dark.second}"]`);
     page.close();
-    await sleep(400);
-    assert.equal(await W(app, 'w.state.settings.theme'), sub.second.slice('custom:theme:'.length));
+    // Applying a theme redraws the whole window: wait for it rather than a fixed pause.
+    await app.main.waitFor(`window.__myumlmaker.state.settings.theme === ${JSON.stringify(dark.second.slice('custom:theme:'.length))}`, { timeout: 5000, message: 'the picked theme is applied' });
     // The custom theme's settings: the Settings window, Appearance › Custom (its colour editor).
     since = await now(app);
     await app.main.click('#toolbar [data-command="themeMenu"]');
@@ -2707,6 +2732,26 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     assert.deepEqual(look.sections, ['system', 'dark', 'light', 'custom']);
     assert.deepEqual([look.dark, look.light], [20, 20]);
     assert.ok(look.custom >= 10, 'custom colours');
+    // Nothing on the page is hidden or cut, in Korean and in English.
+    for (const language of ['ko', 'en']) {
+      await W(app, `(a.updateSettings({ language: '${language}' }), 1)`);
+      await page.waitFor(`/${language === 'ko' ? '다크' : 'Dark'}/.test(document.querySelector('[data-theme-section="dark"] .section-title')?.textContent ?? '')`, { timeout: 5000, message: `settings in ${language}` });
+      await sleep(200);
+      const fit = await page.eval(`(() => {
+        const body = document.querySelector('.popup-body').getBoundingClientRect();
+        const cols = [...document.querySelectorAll('.appearance-themes, .appearance-custom')];
+        const scroll = cols.map((c) => [c.scrollHeight - c.clientHeight, c.scrollWidth - c.clientWidth]);
+        const outside = [...document.querySelectorAll('.settings-appearance .theme-row, .settings-appearance .color-row, .settings-appearance .theme-preview, .settings-appearance .custom-actions button')].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > body.bottom + 1 || r.right > body.right + 1 || r.top < body.top - 1; }).map((e) => e.textContent.trim().slice(0, 20));
+        const cut = [...document.querySelectorAll('.settings-appearance .theme-name, .settings-appearance .color-row .row-label > span, .settings-appearance .section-title span')].filter((e) => e.offsetWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim());
+        return { cols: cols.length, scroll, outside, cut };
+      })()`);
+      assert.equal(fit.cols, 2, 'themes | custom theme side by side');
+      assert.ok(fit.scroll.every(([h, w]) => h <= 1 && w <= 1), `${language}: no scrolling in Appearance: ${JSON.stringify(fit.scroll)}`);
+      assert.deepEqual(fit.outside, [], `${language}: everything inside the window`);
+      assert.deepEqual(fit.cut, [], `${language}: no label cut off`);
+    }
+    await W(app, `(a.updateSettings({ language: 'ko' }), 1)`);
+    await sleep(300);
     // The close (×) turns red under the real mouse.
     const x = await page.center('.popup-head [data-action="close"]');
     await page.mouse('mouseMoved', x.x, x.y, { button: 'none' });
