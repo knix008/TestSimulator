@@ -30,7 +30,7 @@ const text = (v, on, type = 'text') => { const i = h('input', { type, value: v ?
 export async function openSettings(tab = 'general') {
   const fonts = await listFonts();
   const startPage = await import('./startPage.js');   // Start Screen tab (package start)
-  const tabsEl = h('div', { class: 'dlg-tabs', role: 'tablist' });
+  const tabsEl = h('div', { class: 'dlg-tabs dlg-tabs-wrap', role: 'tablist' });
   const panes = h('div', { style: 'height:470px;overflow:hidden;position:relative' });
   const make = {
     general() {
@@ -43,7 +43,6 @@ export async function openSettings(tab = 'general') {
       return [
         srow(t('set.language'), '', langRow),
         srow(t('set.startScreen'), '', check('', settings.get('showStart'), (v) => settings.set('showStart', v))),
-        srow(t('tut.showAtStart'), t('cmd.tutorial'), check('', !settings.get('welcomeSeen'), (v) => settings.set('welcomeSeen', !v))),
         srow(t('tabs.restore'), t('tabs.restoreHint'), check('', settings.get('restoreTabs') !== false, (v) => settings.set('restoreTabs', v))),   // package tabs
         srow(t('set.autoSave'), t('set.autoSaveTip'), check('', settings.get('autoSave') !== false, (v) => { settings.set('autoSave', v); startAutosave(); })),
         srow(t('set.autoSaveMin'), '', numField(Number(settings.get('autoSaveMin')) || 10, { min: 1, max: 120, unit: t('set.minutes'), width: 150, onChange: (v) => { settings.set('autoSaveMin', v); startAutosave(); } })),
@@ -57,6 +56,7 @@ export async function openSettings(tab = 'general') {
       startPage.setBg.onChange = () => { if (panes.isConnected && tabBtns.start?.classList.contains('active')) redraw('start'); };
       return [
         srow(t('set.startScreen'), '', check('', settings.get('showStart'), (v) => settings.set('showStart', v))),
+        srow(t('tut.showOnStart'), '', Object.assign(check('', !settings.get('welcomeSeen'), (v) => settings.set('welcomeSeen', !v)), { title: t('tut.showAtStartTip') })),   // the tutorial welcome window (start screen only)
         h('div', { class: 'gallery-head', text: t('bg.card') }),
         startPage.backgroundBody(),
         srow(t('set.startLayout'), t('set.startLayoutHint'), ibtn('resetLayout', t('sp.resetLayout'), () => import('./commands.js').then((m) => m.run('resetStartLayout')))),
@@ -215,6 +215,6 @@ export async function openSettings(tab = 'general') {
     { label: t('btn.close'), primary: true, icon: 'close', value: null },
   ] });
   ctx.body.style.padding = '0';
-  window.TabStrip?.enhance(tabsEl);
+  // (no TabStrip scroll arrows: the Settings tabs wrap so every tab stays visible)
   redraw(tab);
 }

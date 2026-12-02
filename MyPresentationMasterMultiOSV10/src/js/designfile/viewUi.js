@@ -129,7 +129,7 @@ function mirrorPayload() {
   const d = store.doc;
   const media = [];
   for (const id of usedMedia(d)) { const m = store.media.get(id); if (m) media.push({ id, mime: m.mime, b64: bytesToBase64(m.data) }); }
-  return { doc: d, media, slide: store.slideIndex, lang: getLang(), theme: settings.get('uiTheme'), title: d.title || t('untitled') };
+  return { doc: d, media, slide: store.slideIndex, lang: getLang(), theme: (settings.get('uiTheme') === 'system' ? document.documentElement.getAttribute('data-theme') : settings.get('uiTheme')), title: d.title || t('untitled') };
 }
 let sentMedia = new Set();
 function wireMirror() {

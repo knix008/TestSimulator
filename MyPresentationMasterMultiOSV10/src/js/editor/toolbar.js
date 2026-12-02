@@ -85,7 +85,8 @@ export function buildToolbar() {
   caret.type = 'button'; caret.className = 'toolbar-btn caret-btn'; caret.id = 'tb-theme-list';
   caret.innerHTML = icon('caret');
   tip(caret, t('cmd.uiTheme'));
-  caret.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); dropdown(caret, menus.uiThemeMenu); });
+  // the theme picker panel (MyUMLMaker style): stays open while themes are tried
+  caret.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); import('./themePicker.js').then((m) => m.openThemePicker(caret)); });
   const lang = document.createElement('button');
   lang.type = 'button'; lang.className = 'toolbar-btn'; lang.id = 'tb-lang';
   const other = getLang() === 'ko' ? 'en' : 'ko';

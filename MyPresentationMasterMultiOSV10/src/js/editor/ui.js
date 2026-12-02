@@ -179,6 +179,18 @@ export const ui = {
       applyCustomVars(colors, root);
       root.setAttribute('data-theme', CUSTOM_ID);
       root.setAttribute('data-theme-kind', customKind(colors));
+    } else if (id === 'system') {
+      // follow the OS light / dark setting (theme picker › System); re-applied when the OS changes
+      settings.set('uiTheme', 'system');
+      const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches !== false;
+      const sysId = T.normalize(dark ? 'dark' : 'light');
+      applyCustomVars(null, root);
+      root.setAttribute('data-theme', sysId);
+      root.setAttribute('data-theme-kind', T.kindOf(sysId));
+      if (!this._sysWatch && window.matchMedia) {
+        this._sysWatch = true;
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (settings.get('uiTheme') === 'system') this.setUiTheme('system'); });
+      }
     } else {
       id = T.normalize(id);
       settings.set('uiTheme', id);
@@ -189,7 +201,9 @@ export const ui = {
     canvas.drawRulers();
     this.updateStatus();
   },
-  nextUiTheme() { const cur = settings.get('uiTheme'); this.setUiTheme(cur === CUSTOM_ID ? window.Themes.default : window.Themes.next(cur)); },
+  nextUiTheme() { const cur = settings.get('uiTheme'); this.setUiTheme(cur === CUSTOM_ID || cur === 'system' ? window.Themes.next(document.documentElement.getAttribute('data-theme') || window.Themes.default) : window.Themes.next(cur)); },
+  /** The theme id other windows (show, reading view) should use: 'system' resolved to the shown theme. */
+  shownTheme() { const cur = settings.get('uiTheme'); return cur === 'system' ? document.documentElement.getAttribute('data-theme') : cur; },
   /** Saves the user theme's colours and switches to it. */
   setCustomTheme(colors) { settings.set('customTheme', readCustom(colors)); this.setUiTheme(CUSTOM_ID); },
   async setLanguage(lang) {

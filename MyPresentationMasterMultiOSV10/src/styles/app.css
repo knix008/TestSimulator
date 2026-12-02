@@ -306,6 +306,7 @@ body.no-rulers #editor-area { grid-template-columns: 0 1fr; grid-template-rows: 
 .dialog-footer .spacer { flex: 1; }
 .dialog-box textarea.dlg-text { width: 100%; min-height: 110px; padding: 6px 8px; resize: vertical; }
 .dlg-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); padding: 0 12px; }
+.dlg-tabs.dlg-tabs-wrap { flex-wrap: wrap; gap: 0 2px; }   /* Settings: every tab visible, wrapping to a second row instead of scrolling */
 .dlg-tab { height: 34px; padding: 0 12px; border: none; background: transparent; color: var(--text-secondary); cursor: pointer; border-bottom: 2px solid transparent; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; }
 .dlg-tab svg { width: 15px; height: 15px; }
 .dlg-tab.active { color: var(--text-primary); border-bottom-color: var(--accent); }
@@ -600,3 +601,36 @@ body:not(.frameless) .win-resize-grip { display: none; }
 .ctx-item .ctx-icon svg.theme-swatch, svg.theme-swatch { width: 33px !important; height: 15px !important; flex: none; }
 .settings-lang-btn svg.theme-swatch { width: 33px !important; height: 15px !important; }
 .custom-theme-swatch svg.theme-swatch { width: 48px !important; height: 22px !important; }
+
+/* ── theme picker panel (toolbar theme drop-down; MyUMLMaker style): title bar, System / Custom,
+   dark | light columns, Edit Custom / Random / Close ── */
+.theme-picker { position: fixed; z-index: 50020; width: 520px; display: flex; flex-direction: column; background: var(--context-bg); border: 1px solid var(--context-border); border-radius: 8px; box-shadow: 0 8px 28px var(--shadow); color: var(--text-primary); font-size: 13px; overflow: hidden; animation: contextFadeIn 0.1s ease; -webkit-app-region: no-drag; app-region: no-drag; }
+.theme-picker .tp-head { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 14px; border-bottom: 1px solid var(--border); background: var(--bg-tertiary); }
+.theme-picker .tp-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; flex: 1; min-width: 0; font-size: 13px; font-weight: 600; }
+.theme-picker .tp-head h2 svg { width: 17px; height: 17px; flex: none; }
+.theme-picker .tp-x { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; border: 0; border-radius: 5px; background: none; color: var(--text-secondary); cursor: pointer; }
+.theme-picker .tp-x:hover { background: #e81123; color: #fff; }
+.theme-picker .tp-x svg { width: 14px; height: 14px; }
+.theme-picker .tp-body { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; }
+.theme-picker .tp-top { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.theme-picker .tp-top .tp-item { height: 30px; border: 1px solid var(--border); }
+.theme-picker .tp-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.theme-picker .tp-column h3 { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .02em; }
+.theme-picker .tp-column h3 svg { width: 14px; height: 14px; flex: none; }
+.theme-picker .tp-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.theme-picker .tp-item:hover { background: var(--bg-hover, var(--context-hover)); }
+.theme-picker .tp-item:focus-visible:not(.active) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.theme-picker .tp-item.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+.theme-picker .tp-swatch { display: inline-flex; flex: none; }
+.theme-picker .tp-swatch svg { width: 33px; height: 15px; display: block; }
+.theme-picker .tp-top .tp-swatch svg[viewBox="0 0 24 24"] { width: 17px; height: 17px; }
+.theme-picker .tp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.theme-picker .tp-check { display: inline-flex; flex: none; }
+.theme-picker .tp-check svg { width: 14px; height: 14px; }
+.theme-picker .tp-foot { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-top: 1px solid var(--border); background: var(--bg-tertiary); }
+.theme-picker .tp-grow { flex: 1; }
+.theme-picker .tp-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--context-bg); color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.theme-picker .tp-btn:hover { background: var(--bg-hover, var(--context-hover)); }
+.theme-picker .tp-btn svg { width: 15px; height: 15px; flex: none; }
+.theme-picker .tp-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.theme-picker .tp-btn.primary svg { background: #fff; color: var(--accent); border-radius: 4px; padding: 2px; box-sizing: content-box; width: 12px; height: 12px; }

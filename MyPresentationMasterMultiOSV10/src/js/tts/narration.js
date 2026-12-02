@@ -44,6 +44,12 @@ export class Narrator {
       return origEmit(ev, ...a);
     };
     engine.narrator = this;
+    // a presenter view that connects while a sentence is being read (opened late, reloaded) gets the
+    // narration state at once — on / off and the sentence to highlight — not only at the next sentence
+    this.dead = false;
+    this._unhello = null;
+    P.listenEvent('show-hello', () => { for (const ms of [50, 600]) setTimeout(() => this.announce(), ms); })
+      .then((u) => { if (this.dead) u?.(); else this._unhello = u; }).catch(() => {});
   }
 
   async prepare() {
@@ -189,9 +195,15 @@ export class Narrator {
 
   state() { return { on: this.on, paused: this.paused, engine: this.engineInfo?.engine || null, fallback: !!this.engineInfo?.fallback, current: this.current, index: this.engine.index }; }
   emit() {
+    if (this.dead) return;   // a closed show says nothing more (its last state went out when it fell silent)
     const st = this.state();
     this.engine.emit('tts', st);
     try { P.emitEvent('show-tts', st)?.catch?.(() => {}); } catch { /* */ }
+  }
+  /** The current state to the presenter view only (no 'tts' event on the engine). */
+  announce() {
+    if (this.dead) return;
+    try { P.emitEvent('show-tts', this.state())?.catch?.(() => {}); } catch { /* */ }
   }
 
   showError(msg) {
@@ -219,6 +231,9 @@ export class Narrator {
   destroy() {
     if (liveRecording()) stopLiveRecording().catch((e) => console.warn('tts record', e));
     this.silence();
+    this.dead = true;
+    try { this._unhello?.(); } catch { /* */ }
+    this._unhello = null;
     window.removeEventListener('keydown', this._key);
     this.player.destroy();
     this.engine.armAuto = this.origArm;

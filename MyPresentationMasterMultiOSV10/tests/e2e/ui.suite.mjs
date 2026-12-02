@@ -63,15 +63,79 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('theme', 'the theme drop-down stays open after the click is released (real mouse)', async () => {
+    const pickerOpen = () => E('(() => { const m = document.getElementById("theme-picker"); return !!m && m.getBoundingClientRect().height > 100; })()');
+    await test('theme', 'the theme picker (MyUMLMaker style) stays open after the click is released and lists System, Custom, dark | light (real mouse)', async () => {
       await clickSel('#tb-theme-list');
       await sleep(400);
-      ok(await menuOpen(), 'menu closed after the release');
-      const labels = await ctxLabels();
-      ok(labels[0] === 'Custom Theme' && /^Custom Theme Settings/.test(labels[1]), `custom theme items first: ${labels.slice(0, 3)}`);
-      ok(await E('document.querySelectorAll("#context-menu .ctx-item").length') >= 22, 'dark + light themes listed');
+      ok(await pickerOpen(), 'picker closed after the release');
+      ok(/Choose a Theme/.test(await E('document.querySelector("#theme-picker .tp-head").textContent')), 'title bar');
+      const top = await E('[...document.querySelectorAll("#theme-picker .tp-top .tp-item")].map((b) => b.textContent.trim())');
+      ok(top.length === 2 && /Follow System/.test(top[0]) && /Custom Theme/.test(top[1]), `System and Custom on top: ${top}`);
+      const heads = await E('[...document.querySelectorAll("#theme-picker .tp-column h3")].map((h) => h.textContent.trim())');
+      ok(heads.length === 2 && /Dark themes \(20\)/.test(heads[0]) && /Light themes \(20\)/.test(heads[1]), `two columns: ${heads}`);
+      ok(await E('document.querySelectorAll("#theme-picker .tp-column .tp-item svg.theme-swatch").length') === 40, 'every theme with its swatch');
+      ok(await E('document.querySelectorAll("#theme-picker .tp-column h3 svg").length') === 2, 'column icons');
+      const foot = await E('[...document.querySelectorAll("#theme-picker .tp-foot .tp-btn")].map((b) => b.textContent.trim() + (b.querySelector("svg") ? "+icon" : ""))');
+      ok(foot.length === 3 && foot.every((x) => x.endsWith('+icon')) && /Custom Theme Settings/.test(foot[0]) && /Random/.test(foot[1]) && /Close/.test(foot[2]), `footer ${foot}`);
+      // picking a theme applies it and the panel stays open with the check moved
+      await clickSel('#theme-picker .tp-item[data-theme="nord"]');
+      await sleep(250);
+      ok(await E('document.documentElement.dataset.theme') === 'nord', 'nord applied');
+      ok(await pickerOpen(), 'still open after picking');
+      ok(await E('document.querySelector("#theme-picker .tp-item.active").dataset.theme') === 'nord', 'check moved');
+      ok(await E('(() => { const r = document.getElementById("theme-picker").getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()'), 'inside the window');
+      // Random picks another theme; System follows the OS; Esc closes
+      await clickSel('#theme-picker .tp-foot [data-act="random"]');
+      await sleep(200);
+      ok(await E('__msm.settings.get("uiTheme")') !== 'nord', 'random theme');
+      await clickSel('#theme-picker .tp-item[data-theme="system"]');
+      await sleep(200);
+      ok(await E('__msm.settings.get("uiTheme")') === 'system', 'system saved');
+      ok(await E(`document.documentElement.dataset.theme === (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')`), 'system follows the OS');
       await p.key('Escape');
       await sleep(200);
+      ok(!(await pickerOpen()), 'Esc closes');
+      // the caret toggles it; the Close button closes it
+      await clickSel('#tb-theme-list'); await sleep(250);
+      ok(await pickerOpen(), 'reopened');
+      await clickSel('#tb-theme-list'); await sleep(250);
+      ok(!(await pickerOpen()), 'second click closes');
+      await clickSel('#tb-theme-list'); await sleep(250);
+      await clickSel('#theme-picker .tp-foot [data-act="close"]'); await sleep(200);
+      ok(!(await pickerOpen()), 'Close button closes');
+      await E('__msm.ui.setUiTheme("dark")');
+      noErrors();
+    });
+
+    await test('tutorial', 'the welcome popup shows only on the start screen; its switch is in Settings › Start Screen', async () => {
+      // with a document open the popup never appears (even when switched on)
+      await E('__msm.settings.set("welcomeSeen", false)');
+      await E('__msm.run("new")');
+      await p.waitFor('!document.body.classList.contains("home-open")', 8000);
+      await E(`import('/js/editor/help.js').then((m) => { m.welcomeDialog(); return 1; })`);
+      await sleep(400);
+      ok(!(await E('!!document.querySelector("[data-testid=tutorial-ask]")')), 'not over a document');
+      // Settings › Start Screen has the switch (General no longer does)
+      await E('__msm.run("settings")');
+      await p.waitFor('!!document.querySelector("#settings-overlay.visible")', 5000);
+      const leaf = (re) => `[...document.querySelectorAll('#settings-overlay *')].find((e) => e.children.length === 0 && ${re}.test(e.textContent))`;
+      ok(!(await E(`!!${leaf('/tutorial welcome window/i')}`)), 'not in General');
+      await E(`[...document.querySelectorAll('#settings-overlay .dlg-tab')].find((b) => /Start Screen/.test(b.textContent)).setAttribute('data-test-st', '1')`);
+      await clickSel('[data-test-st="1"]');
+      await sleep(300);
+      const row = await E(`(() => { const lab = ${leaf('/Show the tutorial welcome window on the start screen/')}; if (!lab) return null; let r = lab; while (r && !r.querySelector('input[type=checkbox]')) r = r.parentElement; const c = r && r.querySelector('input[type=checkbox]'); if (!c) return null; c.setAttribute('data-test-wc', '1'); return c.checked; })()`);
+      ok(row === true, `switch in Start Screen, on: ${row}`);
+      await clickSel('[data-test-wc="1"]');
+      await sleep(150);
+      ok(await E('__msm.settings.get("welcomeSeen")') === true, 'switching it off is saved');
+      await clickSel('[data-test-wc="1"]');
+      await sleep(150);
+      ok(await E('__msm.settings.get("welcomeSeen")') === false, 'on again');
+      await p.key('Escape');
+      await sleep(200);
+      await E('document.querySelectorAll(".dialog-overlay.visible .dialog-close-btn").forEach((b) => b.click())');
+      await E('__msm.settings.set("welcomeSeen", true)');
+      noErrors();
     });
 
     await test('theme', 'the other toolbar drop-downs stay open too', async () => {
@@ -90,8 +154,10 @@ export async function run(url, test) {
     await test('theme', 'choosing Custom Theme applies its colours (also to menus) and the toolbar button steps out of it', async () => {
       await clickSel('#tb-theme-list');
       await sleep(300);
-      await E('[...document.querySelectorAll("#context-menu .ctx-item")].find((e) => e.textContent.trim() === "Custom Theme").click()');
+      await clickSel('#theme-picker .tp-item[data-theme="custom"]');
       await sleep(300);
+      await p.key('Escape');
+      await sleep(150);
       ok(await E('document.documentElement.dataset.theme') === 'custom', 'data-theme custom');
       ok(await E('__msm.settings.get("uiTheme")') === 'custom', 'saved');
       const bg = await E('getComputedStyle(document.documentElement).getPropertyValue("--t-bg0").trim()');
@@ -107,7 +173,7 @@ export async function run(url, test) {
     await test('theme', 'Custom Theme Settings… opens Settings › Theme, where the colours are edited and applied at once', async () => {
       await clickSel('#tb-theme-list');
       await sleep(300);
-      await E('[...document.querySelectorAll("#context-menu .ctx-item")].find((e) => /^Custom Theme Settings/.test(e.textContent.trim())).click()');
+      await clickSel('#theme-picker .tp-foot [data-act="custom"]');
       await p.waitFor('!!document.querySelector("#settings-overlay .custom-theme-box")', 5000);
       ok(await E('[...document.querySelectorAll("#settings-overlay .dlg-tab")].some((b) => b.classList.contains("active") && /Theme/.test(b.textContent))'), 'theme tab active');
       ok(await E('document.querySelectorAll("#settings-overlay .custom-theme-color").length') === 3, '3 colour inputs');

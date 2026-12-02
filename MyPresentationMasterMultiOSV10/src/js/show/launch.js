@@ -81,7 +81,7 @@ function payload(opts) {
   return {
     doc, media, from, rehearse: !!opts.rehearse, single: !!opts.single,
     opts: { ...o, autoplay: !!opts.single, playFrom: opts.playFrom || 0, previewTransition: !!opts.previewTransition }, labels: o.labels, lang: document.documentElement.lang,
-    theme: settings.get('uiTheme'),
+    theme: (settings.get('uiTheme') === 'system' ? document.documentElement.getAttribute('data-theme') : settings.get('uiTheme')),   // 'system' resolved to the theme shown
   };
 }
 
@@ -151,6 +151,10 @@ async function finish(p) {
 }
 
 function inlineShow(opts) {
+  // one show at a time: a show started while another runs in the page (Reading View, Play from Start with
+  // Narration, a remote's start key…) ends that one first — otherwise its host, narration and remote keys
+  // would stay behind with no way to close them (its stop() only acts while it is the active show)
+  if (active?.kind === 'inline' && active.stop) active.stop();
   const host = document.createElement('div');
   host.id = 'inline-show';
   if (opts.windowed) host.classList.add('reading-view');

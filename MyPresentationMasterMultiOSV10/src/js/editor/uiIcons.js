@@ -330,6 +330,8 @@ export const ICONS = {
   dynBg: S(`<rect x="2" y="4" width="20" height="16" rx="2" fill="${P}"/><path d="M2 14c4-4 7 3 11-1s6-2 9 0v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="${C}"/><circle cx="16" cy="8.5" r="2.2" fill="${Y}"/><path d="M2 11c4-3 7 2 11-1s6-1 9 0" ${st('#fff', 1.2)} stroke-opacity=".7"/>`),
   // ── end show ──
   // ── package collab ──
+  sun: S(`<circle cx="12" cy="12" r="4.6" fill="#fde68a" stroke="${Y}" stroke-width="1.6"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7" ${st(Y, 1.7)}/>`),
+  moon: S(`<path d="M20 14.6A8.6 8.6 0 1 1 9.4 4a7 7 0 0 0 10.6 10.6z" fill="#c7d2fe" stroke="#6366f1" stroke-width="1.6" stroke-linejoin="round"/>`),
   history: S(`<circle cx="13" cy="12" r="8.5" fill="#dbeafe" stroke="${B}" stroke-width="1.6"/><path d="M13 7.5V12l3.2 2" ${st(B, 1.8)}/><path d="M2.5 8.5 4.6 12l3-2.6" ${st(O, 1.8)}/><path d="M4.6 12a8.5 8.5 0 0 1 .3-2.3" ${st(O, 1.8)}/>`),
   shieldLock: S(`<path d="M12 2.5 20 5.5v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z" fill="${B}"/><rect x="8.5" y="11" width="7" height="5.5" rx="1" fill="${Y}"/><path d="M10 11V9.5a2 2 0 0 1 4 0V11" ${st('#fff', 1.5)}/>`),
   final: S(`<path d="M6 2.5h8l4.5 4.5v14.5H6z" fill="#fff" stroke="${D}" stroke-width="1.2"/><circle cx="15.5" cy="16" r="5" fill="${R}"/><path d="M13 16l1.8 1.8 3.2-3.4" ${st('#fff', 1.6)}/><path d="M8.5 8h5M8.5 11h6" ${st(N, 1.3)}/>`),

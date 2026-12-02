@@ -189,8 +189,14 @@ export const samplesDialog = (cat) => galleryDialog('samples', cat);
  * guide); "Show this at startup" (also in Settings › General); Later | Open a Sample | Start the
  * Tutorial. No screen picture. `force` opens it even when switched off (Help › Welcome Window).
  */
+let welcomeShownOnce = false;
 export function welcomeDialog(force = false) {
-  if (!force && settings.get('welcomeSeen')) return;
+  if (!force) {
+    // automatic: only on the start screen (never over an open document), once per launch (user)
+    if (settings.get('welcomeSeen') || welcomeShownOnce) return;
+    if (!document.body.classList.contains('home-open')) return;
+    welcomeShownOnce = true;
+  }
   const show = h('input', { type: 'checkbox', 'data-testid': 'tutorial-ask-show' });
   show.checked = !settings.get('welcomeSeen');
   show.addEventListener('change', () => settings.set('welcomeSeen', !show.checked));

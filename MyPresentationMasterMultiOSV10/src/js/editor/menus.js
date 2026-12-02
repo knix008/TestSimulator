@@ -117,6 +117,7 @@ export function uiThemeMenu() {
   const col = (kind) => T.ofKind(kind).map((th) => ({ label: T.label(th.id, t), icon: T.swatchSvg(th.id), checked: settings.get('uiTheme') === th.id, action: () => ui.setUiTheme(th.id) }));
   // the user theme and its settings on top (as in MyImageViewer), then dark | light
   return [
+    { label: t('theme.system'), icon: icon('monitor'), checked: settings.get('uiTheme') === 'system', action: () => ui.setUiTheme('system') },
     { label: t('theme.custom'), icon: customSwatch(settings.get('customTheme')), checked: settings.get('uiTheme') === CUSTOM_ID, action: () => ui.setUiTheme(CUSTOM_ID) },
     { label: `${t('theme.customSettings')}…`, icon: icon('settings'), action: () => import('./settingsDialog.js').then((m) => m.openSettings('theme')) },
     { separator: true },
