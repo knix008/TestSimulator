@@ -1107,6 +1107,8 @@ export const cases = [
     assert.ok(await guide.eval(`document.querySelector('.viewer-frame').contentWindow.scrollY > 200`), 'a chapter can be picked');
     await guide.eval(`(window.__myumlmakerViewer.runFind('StarUML', true), 1)`);
     assert.match(await guide.eval(`document.querySelector('[data-find-count]').textContent`), /^1\/\d+$/, 'find in page');
+    // Each language choice shows its own flag (Korea · United Kingdom).
+    assert.deepEqual(await guide.eval(`[...document.querySelectorAll('[data-viewer="lang"]')].map((b) => [b.dataset.value, Boolean(b.querySelector('svg.flag')), b.querySelector('svg.flag')?.getBoundingClientRect().width > 10])`), [['ko', true, true], ['en', true, true]], 'flags on the language buttons');
     await guide.click('[data-viewer="lang"][data-value="en"]');
     await guide.waitFor(`/User's Guide/i.test(document.querySelector('.viewer-frame').contentDocument?.querySelector('h1')?.textContent ?? '')`, { timeout: 10000, message: 'the English guide' });
     // Choosing it again reuses the tab.

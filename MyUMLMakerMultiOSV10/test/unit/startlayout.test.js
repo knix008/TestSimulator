@@ -122,3 +122,10 @@ test('the start page has MyMind\'s parts: cards, handles, corners, launcher and 
   for (const action of [...page.matchAll(/data-start="([\w-]+)"/g)].map((m) => m[1])) assert.ok(app.includes(`case '${action}':`), `app.js handles the start action ${action}`);
   for (const [action] of [['open'], ['import'], ['reverse'], ['textImport'], ['tutorial'], ['theme-settings'], ['language'], ['settings'], ['start-settings'], ['about'], ['exit']]) assert.ok(app.includes(`case '${action}':`), `app.js handles the launcher tile ${action}`);
 });
+
+test('the guide pages show a flag on their language link', () => {
+  for (const name of ['UsersGuide.html', 'UsersGuide.en.html', 'Tutorial.html', 'Tutorial.en.html']) {
+    const html = fs.readFileSync(path.join(root, 'docs', name), 'utf8');
+    assert.match(html, /<a class="lang"[^>]*><svg class="flag"/, name);
+  }
+});

@@ -882,7 +882,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     for (const b of look.folds) {
       assert.ok(b.shape, `toolbar button shape: ${JSON.stringify(b)}`);
       assert.ok(b.sameIcon, `the same icon as the title-row toggle: ${JSON.stringify(b)}`);
-      const nums = (b.color.match(/[d.]+/g) ?? []).map(Number);
+      const nums = (b.color.match(/[\d.]+/g) ?? []).map(Number);
       const [r, g, bl] = b.color.startsWith('color(') ? nums.map((n) => n * 255) : nums;
       assert.ok(r > 180 && g < 130 && bl < 130, `red: ${b.color}`);
     }
@@ -2978,6 +2978,8 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await clickOn(page, '[data-viewer="find-prev"]');
     assert.match(await page.eval(`document.querySelector('[data-find-count]').textContent`), /^1\//, 'previous match');
     // Language: the English page.
+    // Each language choice shows its own flag (Korea · United Kingdom).
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('[data-viewer="lang"]')].map((b) => [b.dataset.value, Boolean(b.querySelector('svg.flag')), b.querySelector('svg.flag')?.getBoundingClientRect().width > 10])`), [['ko', true, true], ['en', true, true]], 'flags on the language buttons');
     await clickOn(page, '[data-viewer="lang"][data-value="en"]');
     await page.waitFor(`/User's Guide/i.test(document.querySelector('.viewer-frame').contentDocument?.querySelector('h1')?.textContent ?? '') && document.querySelectorAll('[data-viewer-chapter] option').length > 20`, { timeout: 15000, message: 'the English guide' });
     assert.ok(await page.eval(`document.querySelector('[data-viewer="lang"][data-value="en"]').classList.contains('active')`));

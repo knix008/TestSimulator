@@ -16,6 +16,7 @@ import { DIAGRAM_THEME_LIST } from './render/diagram-themes.js';
 import { ICON_GROUPS, LIBRARY_ICONS, loadMyIcons, removeMyIcon, storeMyIcons } from './domain/iconlib.js';
 import * as native from './platform/native.js';
 import { POPUPS, popupParams } from './platform/popups.js';
+import { languageFlag } from './flags.js';
 import {
   applyFont, applyTheme, contrast, CUSTOM, CUSTOM_KEYS, customFrom, DARK_THEMES, LIGHT_THEMES, resolveTheme, SYSTEM, themeName,
 } from './themes.js';
@@ -152,7 +153,7 @@ const numberField = (key, value, min, max, step, unit, label) => stepperHtml({
 const toggle = (key, label, glyph, checked = s()[key], attr = 'data-toggle') => row(glyph, label, `<label class="switch-wrap" title="${escapeHtml(label)}"><input type="checkbox" ${attr}="${key}" ${checked ? 'checked' : ''} aria-label="${escapeHtml(label)}" /><span class="switch" aria-hidden="true"></span></label>`);
 
 const segmented = (key, options, current, attr = 'data-setting') => `<span class="segmented" role="radiogroup">${options.map(([value, label, glyph]) => `
-  <button class="segment ${String(current) === String(value) ? 'active' : ''}" role="radio" aria-checked="${String(current) === String(value)}" ${attr}="${key}" data-value="${escapeHtml(value)}" title="${escapeHtml(label)}">${glyph ? icon(glyph) : ''}${escapeHtml(label)}</button>`).join('')}</span>`;
+  <button class="segment ${String(current) === String(value) ? 'active' : ''}" role="radio" aria-checked="${String(current) === String(value)}" ${attr}="${key}" data-value="${escapeHtml(value)}" title="${escapeHtml(label)}">${glyph?.startsWith('flag:') ? languageFlag(glyph.slice(5)) : glyph ? icon(glyph) : ''}${escapeHtml(label)}</button>`).join('')}</span>`;
 
 const select = (attrName, key, options, current, label, extra = '') => `<select ${attrName}="${key}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${extra}>${options.map(([value, text, glyph]) => `<option value="${escapeHtml(value)}"${glyph ? ` data-icon="${glyph}"` : ''} ${String(current) === String(value) ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select>`;
 
@@ -278,7 +279,7 @@ function renderSettings() {
 
 function settingsGeneral() {
   return [
-    row('globe', t('settings.language'), segmented('language', [['ko', '한국어'], ['en', 'English']], s().language)),
+    row('globe', t('settings.language'), segmented('language', [['ko', '한국어', 'flag:ko'], ['en', 'English', 'flag:en']], s().language)),
     toggle('restoreSession', t('settings.restoreSession'), 'refresh'),
     toggle('confirmDelete', t('settings.confirmDelete'), 'trash'),
     toggle('statusClock', t('settings.statusClock'), 'clock'),
@@ -1516,7 +1517,7 @@ function renderDocument() {
       ${row('umlPackage', t('report.scope'), segmented('scope', [['all', t('report.scopeAll')], ...(p.root ? [['selection', p.root.name]] : [])], d.scope, 'data-doc-seg'))}
       ${row('template', t('report.template'), select('data-doc-select', 'template', REPORT_TEMPLATE_IDS.map((id) => [id, t(`report.template.${id}`)]), d.template, t('report.template')))}
       ${row('list', t('report.sections'), `<span class="doc-sections">${checks}</span>`)}
-      ${row('globe', t('report.language'), segmented('language', [['ko', '한국어'], ['en', 'English']], d.language, 'data-doc-seg'))}
+      ${row('globe', t('report.language'), segmented('language', [['ko', '한국어', 'flag:ko'], ['en', 'English', 'flag:en']], d.language, 'data-doc-seg'))}
       ${row('file', t('report.format'), segmented('format', DOC_FORMATS, d.format, 'data-doc-seg'))}
       ${row('edit', t('report.docTitle'), text('title', t('report.docTitle')))}
       ${row('user', t('report.author'), text('author', t('report.author')))}

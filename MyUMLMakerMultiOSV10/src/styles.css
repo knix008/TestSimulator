@@ -534,6 +534,8 @@ html.is-popup, html.is-popup body { background: var(--surface); overflow: hidden
 .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .segment { display: inline-flex; align-items: center; gap: 4px; padding: 3px 11px; border: 0; background: var(--surface); cursor: pointer; border-right: 1px solid var(--border); white-space: nowrap; }
 .segment .icon { width: 14px; height: 14px; }
+/* Language choices show the language's flag (document windows, settings). */
+.segment .flag { flex: none; width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
 .segment:last-child { border-right: 0; }
 .segment.active { background: var(--accent); color: var(--accent-text); }
 .switch-wrap { position: relative; display: inline-flex; cursor: pointer; }
@@ -1523,6 +1525,8 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .bg-image-size { color: var(--muted); font-size: 0.86em; white-space: nowrap; }
 .bg-segments .segment { display: inline-flex; align-items: center; gap: 4px; }
 .bg-segments .segment .icon { width: 14px; height: 14px; }
+/* Language choices show the language's flag (document windows, settings). */
+.segment .flag { flex: none; width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
 .bg-hint { margin: 6px 0 2px; color: var(--muted); font-size: 0.86em; white-space: normal; }
 .props .bg-controls .prop-control { flex-wrap: wrap; }
 .props .bg-controls .bg-segments { flex-wrap: wrap; }
