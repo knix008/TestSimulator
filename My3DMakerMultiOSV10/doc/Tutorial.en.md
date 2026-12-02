@@ -12,13 +12,13 @@ Starting from an empty project, this tutorial finds the static stress of an L br
 ## 2. Geometry
 
 1. Click the **Geometry** cell: the **Model** tab opens.
-2. Click **Geometry › L bracket** in the ribbon.
+2. Click **Geometry › L bracket** in the **Tools** at the left.
 3. In the Properties panel on the right, under **Dimensions**, set width 80, height 80, thickness 8, depth 40, hole diameter 12 (with − / + or by typing).
 4. Set **Material** to **Aluminium alloy**.
 
 ## 3. Support and load
 
-1. Click **Setup › Fixed support** in the ribbon.
+1. Click **Setup › Fixed support** in the **Tools** at the left.
 2. In the 3D view click the back face of the upright leg (the large face towards −X). It turns deep blue and the outline shows **Fixed support (1)**. Click a wrong face again to take it out.
 3. Add a **Force** and click the end face of the horizontal leg (the small face towards +X).
 4. Set **Components Z** to −800 N.

@@ -651,16 +651,21 @@ impl<'a> Nearest<'a> {
     }
 
     /// (triangle, barycentric weights) of the nearest point, preferring triangles facing like `n`.
-    fn find(&self, p: V3, n: V3) -> Option<(usize, [f64; 3])> {
+    fn find(&self, p: V3, n: V3) -> Option<(usize, [f64; 3])> { self.find_where(p, n, &|_| true, 64) }
+
+    /// As `find`, among the triangles whose face passes `keep`, searching `rings` cells around `p` (with
+    /// fewer than 64, only there: None when none is that close).
+    fn find_where(&self, p: V3, n: V3, keep: &dyn Fn(u32) -> bool, rings: i32) -> Option<(usize, [f64; 3])> {
         if self.tris.is_empty() { return None; }
         let c = [(p[0] / self.cell).floor() as i32, (p[1] / self.cell).floor() as i32, (p[2] / self.cell).floor() as i32];
         let mut best: Option<(f64, usize, [f64; 3])> = None;
-        for r in 0..64i32 {
+        for r in 0..rings {
             for x in -r..=r { for y in -r..=r { for z in -r..=r {
                 if x.abs().max(y.abs()).max(z.abs()) != r { continue; }
                 let Some(list) = self.cells.get(&(c[0] + x, c[1] + y, c[2] + z)) else { continue };
                 for &ti in list {
                     let t = &self.tris[ti as usize];
+                    if !keep(t.2) { continue; }
                     let (q, w) = closest_on_triangle(p, self.nodes[t.0[0] as usize], self.nodes[t.0[1] as usize], self.nodes[t.0[2] as usize]);
                     let d = norm(sub(p, q)) + if dot(t.1, n) < 0.0 { self.cell } else { 0.0 };
                     if best.map(|b| d < b.0).unwrap_or(true) { best = Some((d, ti as usize, w)); }
@@ -668,9 +673,10 @@ impl<'a> Nearest<'a> {
             } } }
             if let Some(b) = best { if b.0 <= r as f64 * self.cell { break; } }
         }
-        if best.is_none() {
+        if best.is_none() && rings >= 64 {
             // Far from every cell: all triangles.
             for (ti, t) in self.tris.iter().enumerate() {
+                if !keep(t.2) { continue; }
                 let (q, w) = closest_on_triangle(p, self.nodes[t.0[0] as usize], self.nodes[t.0[1] as usize], self.nodes[t.0[2] as usize]);
                 let d = norm(sub(p, q));
                 if best.map(|b| d < b.0).unwrap_or(true) { best = Some((d, ti, w)); }
@@ -740,12 +746,27 @@ pub fn display_info(model: &Model, out: &mut Out) -> Value {
                 (*t, normalize(cross(sub(b, a), sub(c, a))), mesh.tri_face[ti])
             }).collect();
         if tris.is_empty() { continue; }
+        // The geometric patch of each face (most of its triangles'), so a display triangle takes a face
+        // of its own patch: near an edge the nearest mesh triangle can be the neighbouring face's, and
+        // its colour (a support, a load) would show on the wrong side as a stray triangle.
+        let solid = Solid::new(&body.shape).ok();
+        let mut votes: HashMap<u32, HashMap<u32, usize>> = HashMap::new();
+        if let Some(sd) = &solid {
+            for t in &tris {
+                let c = scale(add(add(mesh.nodes[t.0[0] as usize], mesh.nodes[t.0[1] as usize]), mesh.nodes[t.0[2] as usize]), 1.0 / 3.0);
+                *votes.entry(t.2).or_default().entry(sd.patch(c)).or_default() += 1;
+            }
+        }
+        let face_patch: HashMap<u32, u32> = votes.into_iter().filter_map(|(f, v)| v.into_iter().max_by_key(|x| (x.1, std::cmp::Reverse(x.0))).map(|x| (f, x.0))).collect();
+        let patches: std::collections::HashSet<u32> = face_patch.values().copied().collect();
         let near = Nearest::new(&mesh.nodes, tris);
         let nv = s.tris.len() * 3;
         let mut nodes = Vec::with_capacity(nv * 3);
         let mut weights = Vec::with_capacity(nv * 3);
         let mut tri_face = Vec::with_capacity(s.tris.len());
         let mut memo: HashMap<[u64; 3], ([u32; 3], [f64; 3])> = HashMap::new();
+        // Display triangles with no face of their own patch on the mesh (a face lost in the meshing).
+        let mut strays = 0usize;
         for t in &s.tris {
             let tn = tri_normal(t);
             for v in t {
@@ -758,7 +779,12 @@ pub fn display_info(model: &Model, out: &mut Out) -> Value {
                 weights.extend_from_slice(&ws);
             }
             let c = scale(add(add(t[0].p, t[1].p), t[2].p), 1.0 / 3.0);
-            tri_face.push(near.find(c, tn).map(|(ti, _)| near.tris[ti].2).unwrap_or(NONE));
+            let own = solid.as_ref().map(|sd| sd.patch(c)).filter(|&p| p != geom::NO_PATCH);
+            // Only patches the mesh has a face of, looked for nearby (a couple of elements).
+            let mine = own.filter(|p| patches.contains(p)).and_then(|p| near.find_where(c, tn, &|f| face_patch.get(&f) == Some(&p), 3));
+            if own.is_some() && mine.is_none() { strays += 1; }
+            let hit = mine.or_else(|| near.find(c, tn));
+            tri_face.push(hit.map(|(ti, _)| near.tris[ti].2).unwrap_or(NONE));
         }
         list.push(json!({
             "body": body.id,
@@ -768,6 +794,7 @@ pub fn display_info(model: &Model, out: &mut Out) -> Value {
             "nodes": out.u32s(&nodes),
             "weights": out.f32s(&weights),
             "triFace": out.u32s(&tri_face),
+            "strays": strays,
         }));
     }
     Value::Array(list)

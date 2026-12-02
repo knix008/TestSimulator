@@ -157,7 +157,7 @@ const RESULT_ICONS = {
   efield: 'arrowVector', fluxDensity: 'bcMagnet', density: 'simTopology', spl: 'simAcoustic', acousticMode: 'simAcoustic', plasticStrain: 'simNonlinear',
 };
 
-function contactLabel(ctx, c) {
+export function contactLabel(ctx, c) {
   const name = (id) => ctx.state.project.bodies.find((b) => b.id === id)?.name ?? '?';
   return `${ctx.t(`opt.${c.type}`)} — ${name(c.a)} / ${name(c.b)}`;
 }

@@ -53,19 +53,41 @@ pub fn run_explicit(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
         dt = dt.min(dt_e * scale.sqrt());
         tets.push(Tet { n, dm_inv, v0, region: r });
     }
+    // Beams and shells: corotational, elastic, lumped mass; the rotary inertia raised to m L² / 12 so
+    // that the rotations do not set the time step.
+    let nmesh = mesh.nnodes();
+    let (rot_of, nrot) = crate::members::rotation_nodes(mesh);
+    let members = crate::members::prepare(model, nmesh, &rot_of)?;
+    let mut inertia = vec![0.0; nrot];
+    for pe in &members {
+        let j = pe.inertia.max(pe.mass * pe.size().powi(2) / 12.0);
+        let w = pe.omega_max(pe.mass, j);
+        if w > 0.0 { dt = dt.min(safety * 2.0 / w); }
+        for b in 0..pe.dofs.len() / 6 {
+            mass[pe.dofs[6 * b] / 3] += pe.mass;
+            physical += pe.mass;
+            inertia[pe.dofs[6 * b + 3] / 3 - nmesh] += j;
+        }
+    }
+    if tets.is_empty() && members.is_empty() { return Err("model.noElements".into()); }
     let added_fraction = added / physical.max(1e-300);
     if added_fraction > 0.05 { out.note(&format!("explicit.addedMass:{:.1}", 100.0 * added_fraction)); }
     let steps = ((t_end / dt).ceil() as usize).max(1);
     if steps > 2_000_000 { return Err("explicit.tooManySteps".into()); }
     // Supports, gravity, initial velocity, the rigid wall.
     let mut fixed = vec![false; 3 * nn];
+    let mut rfixed = vec![false; nrot];
     let mut v = vec![0.0; 3 * nn];
     let mut gravity = [0.0; 3];
     let mut wall: Option<(V3, V3, f64)> = None;
     for bc in &model.job.bcs {
         if !enabled(bc) { continue; }
         match kind(bc) {
-            "fixed" => for node in mesh.face_nodes(&model.faces_of(bc)) { if (node as usize) < nn { for c in 0..3 { fixed[3 * node as usize + c] = true; } } },
+            "fixed" => for node in mesh.face_nodes(&model.faces_of(bc)) {
+                if (node as usize) < nn { for c in 0..3 { fixed[3 * node as usize + c] = true; } }
+                // Beams and shells are clamped.
+                if let Some(&r) = rot_of.get(node as usize) { if r != crate::mesh::NONE { rfixed[r as usize] = true; } }
+            },
             "gravity" => gravity = vec3(bc, "vector").unwrap_or([0.0, 0.0, -9.80665]),
             "velocity" => {
                 let vel = vec3(bc, "vector").unwrap_or([0.0; 3]);
@@ -73,6 +95,10 @@ pub fn run_explicit(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
                 for e in model.solid_elements() {
                     if !bodies.is_empty() && !bodies.contains(&mesh.region[e]) { continue; }
                     for &n in &mesh.tets[e] { for c in 0..3 { v[3 * n as usize + c] = vel[c]; } }
+                }
+                for m in &mesh.members {
+                    if !bodies.is_empty() && !bodies.contains(&m.region) { continue; }
+                    for e in &m.elems { for &n in e { if n != crate::mesh::NONE { for c in 0..3 { v[3 * n as usize + c] = vel[c]; } } } }
                 }
             }
             "wall" => {
@@ -109,6 +135,25 @@ pub fn run_explicit(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
     // Kinetic energy at the start; internal energy by the work of the internal forces.
     let mut internal = 0.0;
     let mut half_v = v.clone();
+    // Member rotations: each rotation node's rotation matrix, angular velocity and moment.
+    let mut rmat = vec![crate::dense::identity3(); nrot];
+    let mut omega = vec![[0.0f64; 3]; nrot];
+    let mut fr = vec![[0.0f64; 3]; nrot];
+    let mut uvec = vec![0.0; 3 * nmesh];
+    // Von Mises at the member nodes (displacements x − x0, rotations rmat).
+    let member_vm = |x: &[f64], rmat: &[crate::members::M3]| -> Result<Vec<(usize, f64)>, String> {
+        if members.is_empty() { return Ok(Vec::new()); }
+        let mut uf = vec![0.0; 3 * (nmesh + nrot)];
+        for i in 0..3 * nn { uf[i] = x[i] - x0[i]; }
+        for (r, m) in rmat.iter().enumerate() { uf[3 * (nmesh + r)..3 * (nmesh + r) + 3].copy_from_slice(&crate::members::rot_vector(m)); }
+        let mut sm = vec![[0.0; 6]; nmesh];
+        let mut em = vec![[0.0; 6]; nmesh];
+        let mut on = vec![false; nmesh];
+        for pe in &members { for b in 0..pe.dofs.len() / 6 { on[pe.dofs[6 * b] / 3] = true; } }
+        let has_solid: Vec<bool> = on.iter().map(|o| !o).collect();
+        crate::members::stresses_large(model, &uf, &mut sm, &mut em, &has_solid, true)?;
+        Ok((0..nmesh).filter(|&i| on[i]).map(|i| (i, fem::von_mises(&sm[i]))).collect())
+    };
     for step in 0..=steps {
         // Internal forces (corotational).
         for q in f.iter_mut() { *q = 0.0; }
@@ -142,6 +187,16 @@ pub fn run_explicit(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
             for c in 0..3 {
                 for i in 0..3 { f[3 * t.n[c + 1] + i] += h[i][c]; }
                 for i in 0..3 { f[3 * t.n[0] + i] -= h[i][c]; }
+            }
+        }
+        if !members.is_empty() {
+            for q in fr.iter_mut() { *q = [0.0; 3]; }
+            for i in 0..3 * nn { uvec[i] = x[i] - x0[i]; }
+            for pe in &members {
+                let fe = crate::members::internal_rot(model, pe, &uvec, &rmat, nmesh);
+                for (a, &q) in pe.dofs.iter().enumerate() {
+                    if q < 3 * nmesh { f[q] -= fe[a]; } else { fr[q / 3 - nmesh][q % 3] -= fe[a]; }
+                }
             }
         }
         // Gravity and the wall.
@@ -180,6 +235,7 @@ pub fn run_explicit(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
             let mut cnt = vec![0.0; nn];
             for (ti, t) in tets.iter().enumerate() { if alive[ti] { for &i in &t.n { vmn[i] += vm_el[ti]; cnt[i] += 1.0; } } }
             for i in 0..nn { if cnt[i] > 0.0 { vmn[i] /= cnt[i]; } }
+            for (i, s) in member_vm(&x, &rmat)? { if cnt[i] == 0.0 { vmn[i] = s; } }
             let mut pe = vec![0.0; nn];
             let mut pc = vec![0.0; nn];
             for (ti, t) in tets.iter().enumerate() { for &i in &t.n { pe[i] += state[ti].alpha; pc[i] += 1.0; } }
@@ -188,7 +244,8 @@ pub fn run_explicit(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
             let vv = out.f32s(&vmn);
             let pv = out.f32s(&pe);
             frames.push(json!({ "time": step as f64 * dt, "vector": dv, "vonMises": vv, "plasticStrain": pv }));
-            let kinetic: f64 = (0..nn).map(|i| 0.5 * mass[i] * (v[3 * i].powi(2) + v[3 * i + 1].powi(2) + v[3 * i + 2].powi(2))).sum();
+            let kinetic: f64 = (0..nn).map(|i| 0.5 * mass[i] * (v[3 * i].powi(2) + v[3 * i + 1].powi(2) + v[3 * i + 2].powi(2))).sum::<f64>()
+                + (0..nrot).map(|r| 0.5 * inertia[r] * geom::dot(omega[r], omega[r])).sum::<f64>();
             energy.push(json!({ "time": step as f64 * dt, "kinetic": kinetic, "internal": internal }));
             contact_force_hist.push(json!({ "time": step as f64 * dt, "force": wall_force }));
             ctx.step(0.2 + 0.75 * step as f64 / steps as f64, "progress.explicit")?;
@@ -209,6 +266,15 @@ pub fn run_explicit(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
                 v[k] = half_v[k];
             }
         }
+        // Rotations: ω(n+½) = ω(n−½) + dt M / J (isotropic J: no gyroscopic moment), R ← exp(dt ω) R.
+        for r in 0..nrot {
+            if rfixed[r] || inertia[r] <= 0.0 { omega[r] = [0.0; 3]; continue; }
+            let hstep = if step == 0 { 0.5 * dt } else { dt };
+            for c in 0..3 { omega[r][c] += hstep * fr[r][c] / inertia[r]; }
+            let dth = omega[r].map(|q| q * dt);
+            internal -= geom::dot(fr[r], dth);
+            rmat[r] = crate::members::mat_mul(&crate::members::rot_matrix(dth), &rmat[r]);
+        }
         if x.iter().any(|q| !q.is_finite()) { return Err("explicit.unstable".into()); }
     }
     if distorted > 0 { out.note(&format!("explicit.distorted:{distorted}")); }
@@ -221,6 +287,7 @@ pub fn run_explicit(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), S
     for (ti, t) in tets.iter().enumerate() { if alive[ti] { for &i in &t.n { s[i][0] += vm_el[ti]; cnt[i] += 1.0; } } }
     // The final von Mises as a uniaxial state (the field writer computes von Mises from it).
     for i in 0..s.len() { if cnt[i] > 0.0 { s[i][0] /= cnt[i]; } }
+    for (i, vm) in member_vm(&x, &rmat)? { if cnt[i] == 0.0 { s[i][0] = vm; } }
     let st = crate::structural::Stress { s, e: vec![[0.0; 6]; mesh.nnodes()], gp: Vec::new() };
     let res = crate::structural::put_fields(model, out, &ufull, &st, "");
     out.set("result", res);

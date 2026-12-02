@@ -430,7 +430,8 @@ pub fn cocg(ar: &Csr, ai: &Csr, b: &[C64], tol: f64, max_iter: usize) -> (Vec<C6
 
 /// COCG for A = Ar + i·Ai with a real SPD preconditioner applied to the real and imaginary parts alike
 /// (for eddy currents: IC(0) of K + ωM_σ, which keeps the iteration count close to the static one).
-pub fn cocg_pre(ar: &Csr, ai: &Csr, b: &[C64], pre: &dyn Precond, tol: f64, max_iter: usize, ctx: Option<(&mut Ctx, f64, f64)>) -> Result<(Vec<C64>, CgInfo), String> {
+/// `x0`: a starting guess (the previous answer of a sequence of close systems), else zero.
+pub fn cocg_pre(ar: &Csr, ai: &Csr, b: &[C64], x0: Option<&[C64]>, pre: &dyn Precond, tol: f64, max_iter: usize, ctx: Option<(&mut Ctx, f64, f64)>) -> Result<(Vec<C64>, CgInfo), String> {
     let n = ar.n;
     let mv = |x: &[C64], y: &mut [C64]| {
         for i in 0..n {
@@ -453,12 +454,17 @@ pub fn cocg_pre(ar: &Csr, ai: &Csr, b: &[C64], pre: &dyn Precond, tol: f64, max_
     if bnorm == 0.0 { return Ok((x, CgInfo { iterations: 0, residual: 0.0, converged: true })); }
     let mut r = b.to_vec();
     let mut z = vec![C64::default(); n];
+    if let Some(x0) = x0 {
+        x.copy_from_slice(x0);
+        mv(&x, &mut z);
+        for i in 0..n { r[i] = r[i] - z[i]; }
+    }
     apply(&r, &mut z);
     let mut p = z.clone();
     let mut rz = bdot(&r, &z);
     let mut ap = vec![C64::default(); n];
     let mut ctx = ctx;
-    let mut res = 1.0;
+    let mut res = norm(&r) / bnorm;
     for it in 0..max_iter {
         if res <= tol { return Ok((x, CgInfo { iterations: it, residual: res, converged: true })); }
         mv(&p, &mut ap);

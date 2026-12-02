@@ -166,9 +166,14 @@
     "expect": "^50:0$"
   },
   {
-    "name": "ribbon: every tab has an icon",
-    "eval": "[...document.querySelectorAll('.cm-tab')].map(b=>Boolean(b.querySelector('svg.icon, .icon'))).join(',')",
+    "name": "tools: every tool tab has an icon",
+    "eval": "[...document.querySelectorAll('#left-panel .lt-tab')].map(b=>Boolean(b.querySelector('svg.icon, .icon'))).join(',')",
     "expect": "^true(,true){4}$"
+  },
+  {
+    "name": "tools: in the left panel on the Model tab, above the view when it is collapsed",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const w=(ms)=>new Promise(r=>setTimeout(r,ms)); a.setTab('model'); await w(200); const inLeft=Boolean(document.querySelector('#left-panel .lt-body [data-command]')) && document.querySelector('#palette-host').hidden; app.run('leftPanel'); await w(200); const above=!document.querySelector('#palette-host').hidden && Boolean(document.querySelector('#palette-host [data-command]')); app.run('leftPanel'); await w(200); a.setTab('project'); await w(200); const project=!document.querySelector('#left-panel .lt-body') && document.querySelector('#palette-host').hidden; a.setTab('model'); await w(200); return [inLeft, above, project].join(':') })()",
+    "expect": "^true:true:true$"
   },
   {
     "name": "load steps: a condition lists its multiplier per step",
@@ -238,5 +243,10 @@
     "eval": "(async()=>{ const s=window.__my3dmaker.state; s.bottomTab='table'; window.__my3dmaker.actions.updateSettings({}); await new Promise(r=>setTimeout(r,300)); return String(document.querySelectorAll('.bottom-tables table').length) })()",
     "expect": "^[2-9]$",
     "shot": "rotor-table"
+  },
+  {
+    "name": "edit: the view menu deletes the selected body from anywhere",
+    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('plateHole'); a.setTab('model'); await a.meshActive(); await new Promise(r=>setTimeout(r,500)); const open=app.popups.open; const menus=[]; let pick=null; app.popups.open=async(kind,data)=>{ menus.push((data.items||[]).map(i=>i.id).filter(Boolean)); return pick?{id:pick}:null; }; try { const cv=app.model.view.canvas; const r=cv.getBoundingClientRect(); const fire=()=>cv.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+15,clientY:r.top+15,button:2})); const w=(ms)=>new Promise(r=>setTimeout(r,ms)); a.select({kind:'project', id:null}); fire(); await w(100); const b=s.project.bodies[0]; a.select({kind:'body', id:b.id}); fire(); await w(100); pick='custom:deleteSel'; fire(); await w(300); const gone=s.project.bodies.length; a.undo(); await w(200); return [menus[0].includes('custom:deleteSel'), menus[1].includes('custom:deleteSel') && menus[1].includes('custom:duplicateSel'), gone, s.project.bodies.length].join(':') } finally { app.popups.open=open; } })()",
+    "expect": "^false:true:0:1$"
   }
 ]

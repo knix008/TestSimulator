@@ -118,6 +118,16 @@ fn bh_eval(c: &[[f64; 2]], b: f64) -> (f64, f64) {
 
 pub fn bh_h(c: &[[f64; 2]], b: f64) -> f64 { bh_eval(c, b).0 }
 
+/// B at field strength H on a B-H curve (its inverse: H(B) rises monotonically).
+pub fn bh_b(c: &[[f64; 2]], h: f64) -> f64 {
+    let h = h.abs();
+    let mut hi = 1.0;
+    while bh_h(c, hi) < h && hi < 1e4 { hi *= 2.0; }
+    let mut lo = 0.0;
+    for _ in 0..60 { let mid = 0.5 * (lo + hi); if bh_h(c, mid) < h { lo = mid; } else { hi = mid; } }
+    0.5 * (lo + hi)
+}
+
 /// dH/dB on the curve.
 pub fn bh_slope(c: &[[f64; 2]], b: f64) -> f64 { bh_eval(c, b).1 }
 
@@ -198,6 +208,94 @@ fn edge_mass(g: &[V3; 4], vol: f64, ee: &[(u32, f64); 6]) -> [f64; 36] {
         }
     }
     me
+}
+
+/// Auxiliary-space (Hiptmair–Xu) preconditioner of an SPD edge system A: IC(0) on the edges plus two
+/// corrections solved in nodal spaces — the gradients of nodal scalars (G, the near-kernel of curl that
+/// IC(0) barely reduces) and nodal vector fields interpolated onto the edges (Π, the smooth fields that
+/// large ν contrasts such as iron in air leave behind) — with the two-level mesh preconditioner on
+/// Gᵀ A G and Πᵀ A Π. Additive, so symmetric (for CG and COCG alike).
+struct AuxPre {
+    smoother: Pre,
+    /// Edge: its lower and higher node and the vector between them.
+    edges: Vec<(u32, u32, V3)>,
+    fixed: Vec<bool>,
+    nn: usize,
+    scalar: Box<dyn crate::sparse::Precond>,
+    vector: Box<dyn crate::sparse::Precond>,
+}
+
+impl AuxPre {
+    fn new(sys: &EdgeSys, model: &Model, a: &Csr) -> AuxPre {
+        let mesh = &model.mesh;
+        let nn = mesh.ncorner;
+        let mut edges = vec![(0u32, 0u32, [0.0; 3]); sys.nedge];
+        for (e, t) in mesh.tets.iter().enumerate() {
+            for (k, &(i, j)) in EDGES.iter().enumerate() {
+                let (na, nb) = (t[i].min(t[j]), t[i].max(t[j]));
+                edges[sys.elem_edges[e][k].0 as usize] = (na, nb, geom::sub(model.x[nb as usize], model.x[na as usize]));
+            }
+        }
+        let fixed = sys.fixed.clone();
+        let mut s = Csr::pattern(nn, 1, &mut mesh.tets.iter().map(|t| t.to_vec()));
+        let mut v = Csr::pattern(nn, 3, &mut mesh.tets.iter().map(|t| t.to_vec()));
+        // Gᵀ A G and Πᵀ A Π, row by row of A (a row's entries gathered before they go in).
+        let mut srow: Vec<(usize, f64)> = Vec::new();
+        for i in 0..a.n {
+            if fixed[i] { continue; }
+            let (ia, ib, ti) = edges[i];
+            let (ia, ib) = (ia as usize, ib as usize);
+            srow.clear();
+            let mut vrow: HashMap<usize, [f64; 9]> = HashMap::new();
+            for k in a.rowptr[i]..a.rowptr[i + 1] {
+                let j = a.col[k] as usize;
+                if fixed[j] || a.val[k] == 0.0 { continue; }
+                let val = a.val[k];
+                let (ja, jb, tj) = edges[j];
+                srow.push((jb as usize, val));
+                srow.push((ja as usize, -val));
+                for nj in [ja as usize, jb as usize] {
+                    let blk = vrow.entry(nj).or_insert([0.0; 9]);
+                    for c in 0..3 { for d in 0..3 { blk[c * 3 + d] += 0.25 * ti[c] * tj[d] * val; } }
+                }
+            }
+            for &(nj, val) in &srow { s.add(ib, nj, val); s.add(ia, nj, -val); }
+            for (nj, blk) in vrow {
+                for ni in [ia, ib] { for c in 0..3 { for d in 0..3 { v.add(3 * ni + c, 3 * nj + d, blk[c * 3 + d]); } } }
+            }
+        }
+        // Nodes with every edge fixed (on the walls) keep a unit diagonal.
+        for m in [&mut s, &mut v] {
+            let d = m.diag();
+            let dmax = d.iter().cloned().fold(0.0, f64::max).max(1e-300);
+            for (i, x) in d.iter().enumerate() { if *x <= 1e-14 * dmax { m.add(i, i, dmax); } }
+        }
+        let xs: Vec<V3> = model.x[..nn].to_vec();
+        AuxPre { smoother: Pre::new(a), edges, fixed, nn, scalar: crate::sparse::precond(&s, &xs, 1), vector: crate::sparse::precond(&v, &xs, 3) }
+    }
+}
+
+impl crate::sparse::Precond for AuxPre {
+    fn apply(&self, r: &[f64], z: &mut [f64]) {
+        self.smoother.apply(r, z);
+        let nn = self.nn;
+        let (mut rs, mut rv) = (vec![0.0; nn], vec![0.0; 3 * nn]);
+        for (e, &(a, b, t)) in self.edges.iter().enumerate() {
+            if self.fixed[e] { continue; }
+            let (a, b) = (a as usize, b as usize);
+            rs[b] += r[e];
+            rs[a] -= r[e];
+            for c in 0..3 { let x = 0.5 * t[c] * r[e]; rv[3 * a + c] += x; rv[3 * b + c] += x; }
+        }
+        let (mut zs, mut zv) = (vec![0.0; nn], vec![0.0; 3 * nn]);
+        self.scalar.apply(&rs, &mut zs);
+        self.vector.apply(&rv, &mut zv);
+        for (e, &(a, b, t)) in self.edges.iter().enumerate() {
+            if self.fixed[e] { continue; }
+            let (a, b) = (a as usize, b as usize);
+            z[e] += zs[b] - zs[a] + 0.5 * (0..3).map(|c| t[c] * (zv[3 * a + c] + zv[3 * b + c])).sum::<f64>();
+        }
+    }
 }
 
 /// The edge-element (Whitney) system on the corner tetrahedra shared by the static, harmonic and
@@ -367,7 +465,7 @@ impl EdgeSys {
     /// As `solve`; a linear system keeps its matrix and preconditioner in `cache` for the next call (time
     /// steps with the same matrix).
     #[allow(clippy::too_many_arguments)]
-    fn solve_cached(&self, model: &Model, f: &[f64], s: Option<&Csr>, mut sol: Vec<f64>, max_iter: usize, ctx: &mut Ctx, from: f64, to: f64, cache: &mut Option<(Csr, Pre)>) -> Result<Solved, String> {
+    fn solve_cached(&self, model: &Model, f: &[f64], s: Option<&Csr>, mut sol: Vec<f64>, max_iter: usize, ctx: &mut Ctx, from: f64, to: f64, cache: &mut Option<(Csr, AuxPre)>) -> Result<Solved, String> {
         let (ne, nedge) = (self.ne, self.nedge);
         let nonlinear = self.has_curves();
         let max_iter = if nonlinear { max_iter.max(1) } else { 1 };
@@ -422,7 +520,7 @@ impl EdgeSys {
             if let Some(s) = s { a = a.axpy(1.0, s); }
             let mut rhs = r.clone();
             a.constrain(&self.fixed, &zero, &mut rhs);
-            let pre = Pre::new(&a);
+            let pre = AuxPre::new(self, model, &a);
             if prev_rn.is_finite() { let ratio = rn / prev_rn; eta = (0.9 * ratio * ratio).max(0.9 * eta * eta).min(0.1); }
             // Linear: the gradient (gauge) part converges slowly but does not change B, a moderate tolerance.
             let tol = if nonlinear { eta.max(0.5 * target / rn).max(1e-4) } else { lin_tol };
@@ -612,41 +710,67 @@ pub fn run_magnetic_harmonic(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Res
     let mut solve_at = |f: f64, ctx: &mut Ctx, p0: f64, p1: f64| -> Result<(Vec<f64>, Vec<f64>, Vec<f64>, usize, bool), String> {
         let w = 2.0 * std::f64::consts::PI * f;
         let mut nu: Vec<f64> = (0..ne).map(|e| sys.nu_at(model, e, 0.0).0).collect();
+        let curved: Vec<usize> = (0..ne).filter(|&e| sys.curved[e]).collect();
+        let mut anderson = Anderson::new(4);
+        // The previous round's answer starts the next.
+        let mut last: Option<Vec<C64>> = None;
+        let mut prev_change = if sys.has_curves() { f64::INFINITY } else { 0.0 };
+        let mut pre_cache: Option<AuxPre> = None;
         let iters = if sys.has_curves() { max_iter } else { 1 };
         let span = (p1 - p0) / iters as f64;
         let (mut its, mut converged) = (0usize, !sys.has_curves());
         loop {
             let mut ar = sys.stiffness(&nu).axpy(sys.eps, &sys.m);
             let mut ai = msig.scaled(w);
-            // Preconditioner: IC(0) of K + εM + ωM_σ (real, SPD).
-            let mut p = ar.axpy(1.0, &ai);
-            let mut d1 = vec![0.0; nedge];
-            p.constrain(&sys.fixed, &zero, &mut d1);
+            // Preconditioner: auxiliary-space on K + εM + ωM_σ (real, SPD); the rounds of the B-H
+            // loop rebuild it every fourth round only (ν moves little between them).
             let mut d2 = vec![0.0; nedge];
             ar.constrain(&sys.fixed, &zero, &mut d2);
             ai.zero_fixed(&sys.fixed, 0.0);
-            let pre = Pre::new(&p);
+            if its % 4 == 0 {
+                let mut p = ar.axpy(1.0, &ai);
+                let mut d1 = vec![0.0; nedge];
+                p.constrain(&sys.fixed, &zero, &mut d1);
+                pre_cache = Some(AuxPre::new(&sys, model, &p));
+            }
+            let pre = pre_cache.as_ref().unwrap();
             let q0 = p0 + span * its as f64;
-            let (x, info) = cocg_pre(&ar, &ai, &rhs, &pre, 1e-6, 40000, Some((ctx, q0, q0 + span)))?;
+            // While ν is still far off a rough answer does; the last rounds are solved fully.
+            let tol = if prev_change > 0.1 { 1e-4 } else { 1e-6 };
+            let (x, info) = cocg_pre(&ar, &ai, &rhs, last.as_deref(), pre, tol, 40000, Some((ctx, q0, q0 + span)))?;
             if std::env::var_os("SIM_EIG_DEBUG").is_some() { eprintln!("eddy f {f} cocg {} residual {:.2e}", info.iterations, info.residual); }
             if !info.converged && info.residual > 1e-4 { return Err("solver.noConvergence".into()); }
             cg_total += info.iterations;
             its += 1;
             let re: Vec<f64> = x.iter().map(|v| v.re).collect();
             let im: Vec<f64> = x.iter().map(|v| v.im).collect();
+            last = Some(x);
             if !sys.has_curves() { return Ok((re, im, nu, its, true)); }
-            // Effective ν at the amplitude of B; geometric relaxation (ν spans orders of magnitude).
+            // Effective ν at the amplitude of B.
             let mut change: f64 = 0.0;
-            for e in 0..ne {
-                if !sys.curved[e] { continue; }
+            let mut gx = Vec::with_capacity(curved.len());
+            for &e in &curved {
                 let (br, bi) = (sys.elem_b(&re, e), sys.elem_b(&im, e));
                 let amp = (dot(br, br) + dot(bi, bi)).sqrt();
-                let target = sys.nu_at(model, e, amp).0;
+                // H = ν B kept, B read off the curve: exact where the coil sets H, contracting (by
+                // 1 − μ_diff/μ_secant) where the circuit sets B; ν(B) itself would swing between deep
+                // saturation and the steep part of the curve.
+                let h = nu[e] * amp;
+                let b = bh_b(&model.mats[model.mesh.region[e] as usize].bh, h);
+                let target = if b > 1e-9 { h / b } else { sys.nu_at(model, e, 0.0).0 };
                 change = change.max((target / nu[e]).ln().abs());
-                nu[e] = (nu[e] * target).sqrt();
+                gx.push(target.ln());
             }
-            if change < 0.02 { converged = true; }
+            if std::env::var_os("SIM_EIG_DEBUG").is_some() { eprintln!("nu change {change:.4}"); }
+            prev_change = change;
+            // Settled: done once the answer is a full solve; else one more, full, with this ν.
+            if change < 0.02 && tol <= 1e-6 { converged = true; }
             if converged || its >= iters { return Ok((re, im, nu, its, converged)); }
+            if change < 0.02 { continue; }
+            // Anderson mixing of ln ν (the plain update contracts only slowly in saturation).
+            let x: Vec<f64> = curved.iter().map(|&e| nu[e].ln()).collect();
+            let next = anderson.step(&x, &gx);
+            for (k, &e) in curved.iter().enumerate() { nu[e] = next[k].exp(); }
         }
     };
     let w0 = 2.0 * std::f64::consts::PI;
@@ -733,6 +857,43 @@ pub fn run_magnetic_harmonic(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Res
     Ok(())
 }
 
+/// Anderson acceleration of a fixed-point iteration x = g(x) (type II, depth m), safeguarded: a mixed
+/// step more than six times the plain one's size restarts it with the plain one.
+struct Anderson { m: usize, xs: Vec<Vec<f64>>, gs: Vec<Vec<f64>> }
+
+impl Anderson {
+    fn new(m: usize) -> Anderson { Anderson { m, xs: Vec::new(), gs: Vec::new() } }
+
+    fn step(&mut self, x: &[f64], g: &[f64]) -> Vec<f64> {
+        self.xs.push(x.to_vec());
+        self.gs.push(g.to_vec());
+        if self.xs.len() > self.m + 1 { self.xs.remove(0); self.gs.remove(0); }
+        let k = self.xs.len();
+        if k < 2 { return g.to_vec(); }
+        let f = |i: usize| -> Vec<f64> { self.gs[i].iter().zip(&self.xs[i]).map(|(a, b)| a - b).collect() };
+        let fk = f(k - 1);
+        // Differences of the residuals and of g between successive rounds.
+        let df: Vec<Vec<f64>> = (0..k - 1).map(|i| { let (a, b) = (f(i + 1), f(i)); a.iter().zip(&b).map(|(p, q)| p - q).collect() }).collect();
+        let dg: Vec<Vec<f64>> = (0..k - 1).map(|i| self.gs[i + 1].iter().zip(&self.gs[i]).map(|(p, q)| p - q).collect()).collect();
+        let n = df.len();
+        // Least squares min |fk − ΔF γ| by the normal equations (lightly regularised).
+        let mut a = vec![0.0; n * n];
+        let mut r = vec![0.0; n];
+        for i in 0..n { r[i] = dot_v(&df[i], &fk); for j in 0..n { a[i * n + j] = dot_v(&df[i], &df[j]); } }
+        let tr = (0..n).map(|i| a[i * n + i]).sum::<f64>().max(1e-300);
+        for i in 0..n { a[i * n + i] += 1e-10 * tr; }
+        let Some(gam) = crate::dense::solve(&a, &r, n) else { return g.to_vec(); };
+        let mut out = g.to_vec();
+        for i in 0..n { for (o, d) in out.iter_mut().zip(&dg[i]) { *o -= gam[i] * d; } }
+        let plain = fk.iter().map(|v| v * v).sum::<f64>().sqrt();
+        let mixed = out.iter().zip(x).map(|(a, b)| (a - b) * (a - b)).sum::<f64>().sqrt();
+        if !mixed.is_finite() || mixed > 6.0 * plain { self.xs.clear(); self.gs.clear(); return g.to_vec(); }
+        // No element moves more than e² from its plain update.
+        for (o, p) in out.iter_mut().zip(g) { *o = o.clamp(p - 2.0, p + 2.0); }
+        out
+    }
+}
+
 fn dot_v(a: &[f64], b: &[f64]) -> f64 { a.iter().zip(b).map(|(x, y)| x * y).sum() }
 
 /// The coils' current over time as a fraction of their given current.
@@ -777,7 +938,7 @@ pub fn run_magnetic_transient(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Re
     let mut fhist: Vec<[Vec<f64>; 3]> = f0v.iter().map(|v| [vec![v[0]], vec![v[1]], vec![v[2]]]).collect();
     let mut frames = Vec::new();
     let (mut cg, mut newton, mut all_converged) = (0usize, 0usize, true);
-    let mut cache: Option<(Csr, Pre)> = None;
+    let mut cache: Option<(Csr, AuxPre)> = None;
     let mut be = be0;
     let mut da = vec![0.0; nedge];
     for k in 1..=steps {
@@ -1034,6 +1195,51 @@ mod eddy_tests {
         assert!((l1 - l_static).abs() / l_static < 0.01, "{l1} vs {l_static}");
     }
 
+    /// A soft-iron rod (μr 4000, conducting) in the solenoid at `current` A, mesh `size`.
+    fn iron(current: f64, size: f64) -> serde_json::Value {
+        let job = format!(r#"{{ "analysis": "magneticHarmonic", "unit": 0.001,
+          "bodies": [
+            {{ "id": "coil", "material": "copper", "meshSize": 6, "shape": {{ "type": "tube", "outer": 22, "inner": 18, "height": 100 }} }},
+            {{ "id": "rod", "material": "ferrite", "shape": {{ "type": "cylinder", "radius": 8, "height": 60 }} }}
+          ],
+          "enclosure": {{ "enabled": true, "padding": [30, 30, 30, 30, 40, 40] }},
+          "mesh": {{ "size": {size}, "order": 1 }},
+          "settings": {{ "frequency": 50 }},
+          "bcs": [ {{ "type": "coil", "bodies": ["coil"], "current": {current}, "turns": 200, "axis": [0, 0, 1] }} ] }}"#);
+        decode(&run_job_json(&job, &mut |_, _| true).unwrap()).unwrap().0
+    }
+
+    #[test]
+    fn an_iron_core_is_solved_in_few_iterations() {
+        // Iron among air (ν 4000 times apart): the auxiliary-space preconditioner keeps COCG short
+        // (IC(0) alone took over 6000 iterations here).
+        let v = iron(1.0, 6.0);
+        let m = &v["magnetic"];
+        assert_eq!(m["converged"], true);
+        assert!(m["iterations"].as_u64().unwrap() < 800, "COCG {}", m["iterations"]);
+        // The core multiplies the air coil's inductance; it is lossy at 50 Hz.
+        let air = job("magneticHarmonic", r#"{ "frequency": 50 }"#, "abs");
+        let (l, l0) = (m["inductance"].as_f64().unwrap(), air["magnetic"]["inductance"].as_f64().unwrap());
+        assert!(l > 1.5 * l0, "L {l} vs air {l0}");
+        assert!(m["loss"].as_f64().unwrap() > 0.0);
+    }
+
+    #[test]
+    fn a_saturated_iron_core_settles() {
+        // 8000 ampere-turns drive the rod deep into saturation: the effective ν must settle (it used to
+        // swing between 0.5 T and 4 T), and the inductance falls below the unsaturated one.
+        let sat = iron(40.0, 10.0);
+        let lin = iron(1.0, 10.0);
+        let m = &sat["magnetic"];
+        assert_eq!(m["converged"], true, "{m}");
+        assert!(m["nonlinearIterations"].as_u64().unwrap() < 25, "{}", m["nonlinearIterations"]);
+        let (ls, l1) = (m["inductance"].as_f64().unwrap(), lin["magnetic"]["inductance"].as_f64().unwrap());
+        assert!(ls < 0.99 * l1, "saturated {ls} vs {l1}");
+        // Peak flux density of saturated soft iron: about 2 T, not the 4 T of a linear core.
+        let b = sat["result"]["max"]["flux"].as_f64().unwrap();
+        assert!(b > 1.5 && b < 2.8, "B {b}");
+    }
+
     #[test]
     fn a_sine_drive_reaches_the_harmonic_losses() {
         let harm = job("magneticHarmonic", r#"{ "frequency": 200 }"#, "aluminum");
@@ -1043,3 +1249,4 @@ mod eddy_tests {
         assert!((pt - ph).abs() / ph < 0.1, "transient {pt} harmonic {ph}");
     }
 }
+

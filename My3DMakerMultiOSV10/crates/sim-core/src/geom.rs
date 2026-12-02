@@ -153,6 +153,62 @@ impl Solid {
     /// mantle or cap, a run of smoothly joined profile edges…). NO_PATCH for triangle meshes.
     pub fn patch(&self, p: V3) -> u32 { patch_of(&self.root, p).1 }
 
+    /// Signed distance from p to the whole surface a patch lies on (a cylinder's mantle as an endless
+    /// cylinder, a cap as its plane…), ignoring the rest of the body: where two patches' surfaces meet
+    /// is the true edge between them. None: no such patch (or a triangle mesh).
+    pub fn patch_surface(&self, p: V3, patch: u32) -> Option<f64> {
+        if patch == NO_PATCH { return None; }
+        patch_surf(&self.root, p, patch / 64, patch % 64)
+    }
+
+    /// The point nearest `p` on the meeting of the patches' surfaces (two: their edge, three: a corner),
+    /// by Newton steps. None: a patch without a surface, surfaces meeting at a shallow angle (a smooth
+    /// joint has no edge to find) or no meeting near p (within `reach`).
+    pub fn meet_patches(&self, p: V3, patches: &[u32], reach: f64) -> Option<V3> {
+        let m = patches.len();
+        if !(2..=3).contains(&m) { return None; }
+        let eps = reach * 1e-5;
+        let mut x = p;
+        for it in 0..12 {
+            let mut f = [0.0; 3];
+            let mut g = [[0.0; 3]; 3];
+            for i in 0..m {
+                f[i] = self.patch_surface(x, patches[i])?;
+                for k in 0..3 {
+                    let (mut a, mut b) = (x, x);
+                    a[k] += eps;
+                    b[k] -= eps;
+                    g[i][k] = (self.patch_surface(a, patches[i])? - self.patch_surface(b, patches[i])?) / (2.0 * eps);
+                }
+                let l = norm(g[i]);
+                if l < 1e-9 { return None; }
+                // Unit gradients: f becomes a distance along them.
+                g[i] = scale(g[i], 1.0 / l);
+                f[i] /= l;
+            }
+            if f.iter().take(m).all(|v| v.abs() < reach * 1e-7) && it > 0 { break; }
+            // Minimum-norm step: dx = −Gᵀ (G Gᵀ)⁻¹ f.
+            let step = if m == 2 {
+                let (a, b) = (g[0], g[1]);
+                let ab = dot(a, b);
+                let det = 1.0 - ab * ab;
+                // Faces closer than about 15° to tangent: no clear edge (a smooth joint). A sharp wedge (the
+                // faces turned against each other, a trailing edge) has one, however thin.
+                if det < if ab > 0.0 { 0.067 } else { 0.002 } { return None; }
+                let (y0, y1) = ((f[0] - ab * f[1]) / det, (f[1] - ab * f[0]) / det);
+                [0, 1, 2].map(|k| -(y0 * a[k] + y1 * b[k]))
+            } else {
+                let det = dot(g[0], cross(g[1], g[2]));
+                if det.abs() < 0.05 { return None; }
+                let (c12, c20, c01) = (cross(g[1], g[2]), cross(g[2], g[0]), cross(g[0], g[1]));
+                [0, 1, 2].map(|k| -(f[0] * c12[k] + f[1] * c20[k] + f[2] * c01[k]) / det)
+            };
+            x = add(x, step);
+            if norm(sub(x, p)) > reach { return None; }
+        }
+        if (0..m).all(|i| self.patch_surface(x, patches[i]).map_or(false, |v| v.abs() < reach * 1e-4)) { Some(x) } else { None }
+    }
+
     pub fn gradient(&self, p: V3, eps: f64) -> V3 {
         let mut g = [0.0; 3];
         for k in 0..3 {
@@ -355,6 +411,73 @@ fn patch_of(c: &Compiled, p: V3) -> (f64, u32) {
         }
         Prim::Intersect(ch) => ch.iter().map(|x| patch_of(x, q)).max_by(|a, b| a.0.partial_cmp(&b.0).unwrap()).unwrap_or((d, NO_PATCH)),
     }
+}
+
+/// The surface of leaf `leaf`'s face `local` (see patch_of) as a signed distance, outward positive.
+fn patch_surf(c: &Compiled, p: V3, leaf: u32, local: u32) -> Option<f64> {
+    let q = if c.identity { p } else { rot_apply_t(&c.r, sub(p, c.t)) };
+    if let Prim::Union(ch) | Prim::Subtract(ch) | Prim::Intersect(ch) = &c.prim {
+        return ch.iter().find_map(|x| patch_surf(x, q, leaf, local));
+    }
+    if c.leaf != leaf { return None; }
+    let rr = (q[0] * q[0] + q[1] * q[1]).sqrt();
+    let cap = |i: u32, h: f64| if i == 0 { -q[2] - h } else { q[2] - h };
+    Some(match &c.prim {
+        Prim::Box(h) => { let k = (local / 2) as usize; if k > 2 { return None; } if local % 2 == 1 { q[k] - h[k] } else { -q[k] - h[k] } }
+        Prim::Cylinder(r, h) => match local { 0 => rr - r, 1 | 2 => cap(local - 1, *h), _ => return None },
+        Prim::Tube(ro, ri, h) => match local { 0 => rr - ro, 1 => ri - rr, 2 | 3 => cap(local - 2, *h), _ => return None },
+        Prim::Sphere(r) => norm(q) - r,
+        Prim::Torus(rm, rn) => ((rr - rm).powi(2) + q[2] * q[2]).sqrt() - rn,
+        Prim::Cone(r1, r2, h) => match local {
+            0 => {
+                let (a, b) = ([*r1, -h], [*r2, *h]);
+                let e = [b[0] - a[0], b[1] - a[1]];
+                let l = (e[0] * e[0] + e[1] * e[1]).sqrt();
+                ((rr - a[0]) * e[1] - (q[2] - a[1]) * e[0]) / l
+            }
+            1 | 2 => cap(local - 1, *h),
+            _ => return None,
+        },
+        Prim::Helix(r, a, pitch, turns) => {
+            let tau = 2.0 * std::f64::consts::PI;
+            match local {
+                0 => norm(sub(helix_at(helix_nearest(q, *r, *pitch, *turns), *r, *pitch, *turns), q)) - a,
+                1 | 2 => {
+                    let t = if local == 1 { 0.0 } else { tau * turns };
+                    let d1 = normalize([-r * t.sin(), r * t.cos(), pitch / tau]);
+                    dot(sub(q, helix_at(t, *r, *pitch, *turns)), d1) * if local == 1 { -1.0 } else { 1.0 }
+                }
+                _ => return None,
+            }
+        }
+        Prim::Extrude(poly, h) => match local {
+            0 | 1 => cap(local, *h),
+            _ => run_distance(poly, &c.edge_patch, local - 2, [q[0], q[1]])?,
+        },
+        Prim::Revolve(poly) => run_distance(poly, &c.edge_patch, local, [rr, q[2]])?,
+        Prim::Mesh(_) | Prim::Union(_) | Prim::Subtract(_) | Prim::Intersect(_) => return None,
+    })
+}
+
+/// Signed distance (outside positive) to the line of the profile edge of run `run` nearest to p.
+fn run_distance(poly: &[[f64; 2]], runs: &[u32], run: u32, p: [f64; 2]) -> Option<f64> {
+    let n = poly.len();
+    let area: f64 = (0..n).map(|i| { let (a, b) = (poly[i], poly[(i + 1) % n]); a[0] * b[1] - b[0] * a[1] }).sum();
+    let mut best: Option<(f64, f64)> = None;
+    for i in 0..n {
+        if runs.get(i) != Some(&run) { continue; }
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        let e = [b[0] - a[0], b[1] - a[1]];
+        let w = [p[0] - a[0], p[1] - a[1]];
+        let ee = e[0] * e[0] + e[1] * e[1];
+        if ee <= 0.0 { continue; }
+        let t = ((w[0] * e[0] + w[1] * e[1]) / ee).clamp(0.0, 1.0);
+        let d = (w[0] - e[0] * t).powi(2) + (w[1] - e[1] * t).powi(2);
+        // Outward normal: right of the edge for a counter-clockwise profile.
+        let s = (w[0] * e[1] - w[1] * e[0]) / ee.sqrt() * area.signum();
+        if best.map_or(true, |x| d < x.0) { best = Some((d, s)); }
+    }
+    best.map(|x| x.1)
 }
 
 fn eval(c: &Compiled, p: V3) -> f64 {
@@ -846,5 +969,23 @@ mod helix_patch_tests {
         let s = crate::geom::Solid::new(&n).unwrap();
         let (start, end, wire) = (s.patch([16.0, 0.0, -20.0]), s.patch([16.0, 0.0, 20.0]), s.patch([17.0, 0.0, 0.0]));
         assert!(start != end && start != wire && end != wire, "{start} {end} {wire}");
+    }
+
+    #[test]
+    fn patch_meetings_are_the_true_edges_and_corners() {
+        use crate::geom::*;
+        let node = |j: &str| -> Node { serde_json::from_str(j).unwrap() };
+        // A cylinder's rim: the mantle (0) and the top cap (2) meet on the circle r = 5, z = 5.
+        let c = Solid::new(&node(r#"{"type":"cylinder","radius":5,"height":10}"#)).unwrap();
+        let p = c.meet_patches([4.2, 1.0, 4.4], &[0, 2], 2.0).expect("rim");
+        assert!(((p[0] * p[0] + p[1] * p[1]).sqrt() - 5.0).abs() < 1e-6 && (p[2] - 5.0).abs() < 1e-6, "{p:?}");
+        // A box corner: three sides.
+        let b = Solid::new(&node(r#"{"type":"box","size":[4,6,8]}"#)).unwrap();
+        let q = b.meet_patches([1.7, 2.6, 3.5], &[1, 3, 5], 2.0).expect("corner");
+        assert!(norm(sub(q, [2.0, 3.0, 4.0])) < 1e-6, "{q:?}");
+        // Mantle and the bottom cap's far side do not meet near the top: none within reach.
+        assert!(c.meet_patches([4.2, 1.0, 4.4], &[0, 1], 2.0).is_none());
+        // A body without patches (a triangle mesh has none) gives none either.
+        assert!(c.patch_surface([0.0; 3], NO_PATCH).is_none());
     }
 }

@@ -173,6 +173,10 @@ export class SimView {
     tex.colorSpace = THREE.SRGBColorSpace;
     this.scene.background = tex;
     this.textColor = text;
+    // A dark background: the wireframe's lines are drawn light.
+    const lum = 0.2126 * bottom.r + 0.7152 * bottom.g + 0.0722 * bottom.b;
+    this.darkBg = lum < 0.35;
+    this.applyLineColors();
     this.drawTriad();
     this.render();
   }
@@ -239,6 +243,7 @@ export class SimView {
   setMesh(mesh, bodies = []) {
     this.clearResultObjects();
     if (this.mesh) { this.root.remove(this.mesh, this.edges, this.wire); this.mesh.geometry.dispose(); }
+    if (this.wireFaces) { this.root.remove(this.wireFaces); this.wireFaces.geometry.dispose(); this.wireFaces.material.dispose(); this.wireFaces = null; }
     this.info = mesh;
     this.nodeBody = null;
     this.offsetMesh = false;
@@ -355,6 +360,52 @@ export class SimView {
     this.mesh.material.opacity = s === 'translucent' ? 0.35 : 1;
     this.mesh.material.depthWrite = s !== 'translucent';
     this.mesh.material.needsUpdate = true;
+    this.applyLineColors();
+    this.paintOverlay();
+  }
+
+  /** Line colours for the style and the background: over the surface dark; the wireframe alone (lines on
+   * the background) dark on a light background, light on a dark one, and stronger. */
+  applyLineColors() {
+    if (!this.edges || !this.wire) return;
+    const bare = this.style === 'wireframe';
+    const light = bare && this.darkBg;
+    this.edges.material.color.set(light ? 0xe9eef5 : 0x1b1f24);
+    this.edges.material.opacity = bare ? 1 : 0.85;
+    this.wire.material.color.set(light ? 0xc9d2de : 0x23272e);
+    this.wire.material.opacity = bare ? (light ? 0.55 : 0.5) : 0.35;
+    this.edges.material.needsUpdate = true;
+    this.wire.material.needsUpdate = true;
+  }
+
+  /** Wireframe: the surface is not drawn, so the faces with a colour (selection, conditions, hover) show
+   * as a see-through overlay of their own. */
+  paintOverlay() {
+    if (!this.mesh) return;
+    if (!this.wireFaces) {
+      const g = new THREE.BufferGeometry();
+      this.wireFaces = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+      this.wireFaces.renderOrder = 5;
+      this.root.add(this.wireFaces);
+    }
+    const on = this.style === 'wireframe';
+    this.wireFaces.visible = on;
+    if (!on) return;
+    const pos = this.mesh.geometry.getAttribute('position').array;
+    const col = this.mesh.geometry.getAttribute('color').array;
+    const tris = [];
+    for (let t = 0; t < this.faceOfTri.length; t++) {
+      const f = this.faceOfTri[t];
+      if ((this.faceColors.get(f) || f === this.hover) && !this.hiddenBodies.has(this.faceBody[f])) tris.push(t);
+    }
+    const p = new Float32Array(tris.length * 9);
+    const c = new Float32Array(tris.length * 9);
+    tris.forEach((t, i) => { p.set(pos.subarray(9 * t, 9 * t + 9), 9 * i); c.set(col.subarray(9 * t, 9 * t + 9), 9 * i); });
+    const g = this.wireFaces.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    g.computeBoundingSphere();
+    this.wireFaces.material.clippingPlanes = this.mesh.material.clippingPlanes;
   }
 
   setHiddenBodies(ids) { this.hiddenBodies = new Set(ids); this.paintFaces(); this.render(); }
@@ -398,6 +449,7 @@ export class SimView {
       this.hidWasSet = this.hiddenBodies.size > 0;
     }
     if (this.geo.available) this.geo.paint({ faceColors: this.faceColors, hover: this.hover, hidden: this.hiddenBodies, contour: this.contour, bodyColor: this.bodyColor, mapColor, bcColors: BC_COLORS });
+    this.paintOverlay();
   }
 
   currentPos(i) { return this.deformedPositions ? this.deformedPositions[i] : this.basePositions[i]; }
@@ -408,7 +460,8 @@ export class SimView {
     const m = new THREE.Vector2(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(m, this.camera);
     if (this.geo.visible) return this.geo.pick(this.ray, this.contour);
-    if (!this.mesh.visible) return null;
+    // Wireframe: the surface is not drawn but is still what a click picks.
+    if (!this.mesh.visible && this.style !== 'wireframe') return null;
     const hits = this.ray.intersectObject(this.mesh, false);
     for (const h of hits) {
       const t = h.faceIndex;

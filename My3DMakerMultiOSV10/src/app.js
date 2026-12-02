@@ -18,7 +18,7 @@ import { runJob, solverInfo } from './sim/engine.js';
 import { reportHtml, reportSvg } from './sim/report.js';
 import { fmt, toDisplay, toSI, unitLabel, SYSTEMS as UNIT_SYSTEMS, SYSTEM_SHORT } from './sim/units.js';
 import { createModel } from './app-model.js';
-import { outlineHtml, detailsHtml, toolboxHtml, schematicHtml, dataTabHtml, studyTabHtml, dataListHtml, studyTreeHtml } from './ui/simpanels.js';
+import { outlineHtml, detailsHtml, toolboxHtml, schematicHtml, dataTabHtml, studyTabHtml, dataListHtml, studyTreeHtml, contactLabel } from './ui/simpanels.js';
 import { watchUnitWidths } from './ui/unitwidth.js';
 import { lineChart, heatMap } from './ui/charts.js';
 import { startPageHtml } from './ui/startpage.js';
@@ -1214,16 +1214,37 @@ const RIBBON = {
 /** Icons of the ribbon tabs. */
 const RIBBON_ICONS = { geometry: 'geometry', setup: 'bcFixed', mesh: 'mesh', solution: 'contour', display: 'eye' };
 
-function renderRibbon() {
-  requestAnimationFrame(updateTabStrips);
-  const host = root.querySelector('#palette-host');
-  host.hidden = !state.project || state.showStart || state.tab !== 'model';
-  if (host.hidden) { host.innerHTML = ''; return; }
+/** Whether the Model tab's tools sit in the left panel (above the outline); with the left panel
+ * collapsed they go back above the 3D view, so they are always at hand. */
+/** The least height of the left panel's tools (the tab row and a row of buttons). */
+const TOOLS_MIN_HEIGHT = 90;
+
+const toolsInLeft = () => state.tab === 'model' && state.settings.showLeftPanel;
+
+/** The tool tabs and their buttons: `side` the left panel's compact form (small icons in a grid, the
+ * tabs as an icon row with the open tab's name), else the ribbon above the view. */
+function paletteHtml(side) {
   const tabs = Object.keys(RIBBON);
   if (!tabs.includes(state.cmTab)) state.cmTab = 'geometry';
   const ids = RIBBON[state.cmTab]();
-  host.innerHTML = `<div class="cm-tab-row">${tabStrip(tabs.map((id) => `<button class="cm-tab ${state.cmTab === id ? 'active' : ''}" data-cm-tab="${id}">${icon(RIBBON_ICONS[id] ?? 'dot')}<span>${escapeHtml(t(`cm.${id}`))}</span></button>`).join(''), 'cm-strip')}</div>
-    <div class="cm-buttons">${ids.map((id) => (id === '|' ? '<span class="cm-sep"></span>' : commands[id] ? `<button class="cm-button" data-command="${id}" title="${escapeHtml(commandTip(id))}">${icon(commands[id].icon)}<span>${escapeHtml(t(commands[id].label))}</span></button>` : '')).join('')}</div>`;
+  const button = (id) => `<button class="cm-button" data-command="${id}" title="${escapeHtml(commandTip(id))}">${icon(commands[id].icon)}<span>${escapeHtml(t(commands[id].label))}</span></button>`;
+  const buttons = ids.map((id) => (id === '|' ? '<span class="cm-sep"></span>' : commands[id] ? button(id) : '')).join('');
+  if (side) {
+    const tabRow = tabs.map((id) => `<button class="lt-tab ${state.cmTab === id ? 'active' : ''}" data-cm-tab="${id}" title="${escapeHtml(t(`cm.${id}`))}" aria-label="${escapeHtml(t(`cm.${id}`))}">${icon(RIBBON_ICONS[id] ?? 'dot')}<span>${escapeHtml(t(`cm.${id}`))}</span></button>`).join('');
+    return `<div class="lt-tabs" role="tablist">${tabRow}</div><div class="lt-buttons">${buttons || `<p class="lt-empty">${escapeHtml(t('tools.noneHere'))}</p>`}</div>`;
+  }
+  return `<div class="cm-tab-row">${tabStrip(tabs.map((id) => `<button class="cm-tab ${state.cmTab === id ? 'active' : ''}" data-cm-tab="${id}">${icon(RIBBON_ICONS[id] ?? 'dot')}<span>${escapeHtml(t(`cm.${id}`))}</span></button>`).join(''), 'cm-strip')}</div>
+    <div class="cm-buttons">${buttons}</div>`;
+}
+
+function renderRibbon() {
+  requestAnimationFrame(updateTabStrips);
+  const host = root.querySelector('#palette-host');
+  host.hidden = !state.project || state.showStart || state.tab !== 'model' || toolsInLeft();
+  host.innerHTML = host.hidden ? '' : paletteHtml(false);
+  // In the left panel (when it is already drawn; renderLeft draws it otherwise).
+  const side = root.querySelector('#left-panel .lt-body');
+  if (side && toolsInLeft() && state.project && !state.showStart) side.innerHTML = paletteHtml(true);
   renderToolbarState();
 }
 
@@ -1246,7 +1267,21 @@ function renderLeft() {
   if (!state.settings.showLeftPanel) { panel.innerHTML = panelRail('leftPanel', 'panelLeftOpen', glyph, title, 'panel.expandLeft'); return; }
   const body = state.tab === 'project' ? toolboxHtml(ctx) : state.tab === 'model' ? outlineHtml(ctx) : state.tab === 'data' ? dataListHtml(ctx) : studyTreeHtml(ctx);
   const scroll = panel.querySelector('.lp-body')?.scrollTop ?? 0;
-  panel.innerHTML = `${panelHead(glyph, title, 'leftPanel', 'panelLeftClose', 'panel.collapseLeft')}<div class="lp-body" data-panel="left">${body}</div>`;
+  const toolScroll = panel.querySelector('.lt-body')?.scrollTop ?? 0;
+  if (toolsInLeft()) {
+    // Model tab: the tools above (their own head with the panel's collapse button, a fold toggle and a
+    // splitter for their height), the outline below.
+    const open = state.settings.leftToolsOpen !== false;
+    const fold = `<button class="icon-button" data-left-tools-fold title="${escapeHtml(t(open ? 'tools.fold' : 'tools.unfold'))}" aria-label="${escapeHtml(t(open ? 'tools.fold' : 'tools.unfold'))}" aria-expanded="${open}">${icon(open ? 'chevronUp' : 'chevronDown')}</button>`;
+    panel.innerHTML = `${panelHead('toolbox', t('panel.tools'), 'leftPanel', 'panelLeftClose', 'panel.collapseLeft', fold)}`
+      + (open ? `<div class="lt-body" style="height:${state.settings.leftToolsHeight}px">${paletteHtml(true)}</div><div class="splitter horizontal tools-split" data-split="tools" role="separator" aria-label="${escapeHtml(t('tools.resize'))}"></div>` : '')
+      + `<div class="lp-head lp-subhead">${icon(glyph)}<b>${escapeHtml(title)}</b></div><div class="lp-body" data-panel="left">${body}</div>`;
+    const lt = panel.querySelector('.lt-body');
+    if (lt) lt.scrollTop = toolScroll;
+    renderToolbarState();
+  } else {
+    panel.innerHTML = `${panelHead(glyph, title, 'leftPanel', 'panelLeftClose', 'panel.collapseLeft')}<div class="lp-body" data-panel="left">${body}</div>`;
+  }
   panel.querySelector('.lp-body').scrollTop = scroll;
 }
 
@@ -1728,7 +1763,7 @@ function toolboxMenu(event, type) {
 
 function rightPanelMenu(event) {
   const entries = ['undo', 'redo', '-'];
-  if (['body', 'bc', 'contact', 'system'].includes(state.sel.kind)) entries.push('deleteSelection');
+  if (['body', 'bc', 'contact', 'system', 'probe', 'light'].includes(state.sel.kind)) entries.push('deleteSelection');
   if (state.sel.kind === 'body') entries.push('duplicateBody');
   if (['system', 'settings', 'solution', 'mesh'].includes(state.sel.kind)) entries.push('solve', 'generateMesh');
   if (state.sel.kind === 'result') entries.push('animate', 'exportCsv', 'exportImage');
@@ -1763,10 +1798,37 @@ function bottomPanelMenu(event) {
   return contextMenu(event, entries);
 }
 
+/** The display name of the selected item that can be deleted (null: nothing deletable is selected). */
+function selectedItem() {
+  const { kind, id } = state.sel;
+  const p = state.project;
+  const sys = activeSystem();
+  if (!p || !commands.deleteSelection.enabled()) return null;
+  switch (kind) {
+    case 'body': return p.bodies.find((b) => b.id === id)?.name ?? null;
+    case 'bc': { const bc = sys?.bcs.find((b) => b.id === id); return bc ? bc.name || t(`bc.${bc.type}`) : null; }
+    case 'contact': { const c = sys?.contacts.find((x) => x.id === id); return c ? contactLabel({ state, t }, c) : null; }
+    case 'probe': return sys?.probes?.find((q) => q.id === id)?.name ?? null;
+    case 'light': return (p.lights ?? []).find((l) => l.id === id)?.name ?? null;
+    case 'system': { const x = systemById(id); return x ? x.name || t(`sys.${x.type}`) : null; }
+    default: return null;
+  }
+}
+
 function viewMenu(event) {
   const hit = model.view?.pickAt(event);
   const result = model.shown?.kind === 'result';
   const entries = [];
+  // The selected item can be deleted (a body also duplicated) wherever the view is right-clicked — over
+  // empty space, another body or a hole in it — not only over the item itself (that body's own entries
+  // follow below).
+  const sel = state.sel;
+  const picked = selectedItem();
+  if (picked && !(sel.kind === 'body' && !result && hit?.body === sel.id)) {
+    if (sel.kind === 'body') entries.push({ id: 'duplicateSel', label: t('cmd.duplicateBody'), icon: 'copy', run: () => run('duplicateBody') });
+    entries.push({ id: 'deleteSel', label: t(sel.kind === 'body' ? 'ctx.deleteBody' : 'ctx.deleteItem', { name: picked }), icon: 'trash', run: () => deleteSelection() });
+    entries.push('-');
+  }
   if (result) {
     entries.push('animate', 'showMaxMin', 'showUndeformed', '-', 'sectionPlane', 'showArrows');
     if (hit) entries.push({ id: 'probeHere', label: t('ctx.probeHere'), icon: 'probe', run: () => addProbeAt(hit.point) });
@@ -1774,7 +1836,6 @@ function viewMenu(event) {
   }
   else if (hit) {
     const b = state.project.bodies.find((x) => x.id === hit.body);
-    const sel = state.sel;
     const bc = sel.kind === 'bc' ? activeSystem()?.bcs.find((x) => x.id === sel.id) : null;
     if (bc && BCS[bc.type].target.includes('faces')) {
       const has = bc.faces.some((f) => model.faceOf(f, state.setupMesh?.info) === hit.face);
@@ -1850,6 +1911,7 @@ function bindEvents() {
     if (tabScroll) { const items = tabScroll.parentElement.querySelector('.tab-strip-items'); items.scrollBy({ left: Number(tabScroll.dataset.tabScroll) * Math.max(120, items.clientWidth * 0.6), behavior: 'smooth' }); setTimeout(updateTabStrips, 350); return undefined; }
     const cmTab = target.closest('[data-cm-tab]');
     if (cmTab) { state.cmTab = cmTab.dataset.cmTab; return renderRibbon(); }
+    if (target.closest('[data-left-tools-fold]')) { updateSettings({ leftToolsOpen: state.settings.leftToolsOpen === false }, { quiet: true }); return renderLeft(); }
     const eye = target.closest('[data-eye]');
     if (eye) { event.stopPropagation(); const b = state.project.bodies.find((x) => x.id === eye.dataset.eye); if (b) { b.hidden = !b.hidden; model.paintSetup(); if (model.shown?.kind === 'result') model.rescale(); renderLeft(); } return undefined; }
     const selRow = target.closest('[data-sel]');
@@ -1952,6 +2014,21 @@ function bindEvents() {
     const which = split.dataset.split;
     if ((which === 'left' && !state.settings.showLeftPanel) || (which === 'right' && !state.settings.showRightPanel)) return;
     const start = { x: event.clientX, y: event.clientY, left: state.settings.leftWidth, right: state.settings.rightWidth, bottom: state.settings.bottomHeight };
+    if (which === 'tools') {
+      // The left panel's tools against the outline below them (the outline keeps at least a few rows).
+      const box = split.previousElementSibling;
+      const panel = root.querySelector('#left-panel');
+      const startH = box.getBoundingClientRect().height;
+      return pointerDrag(event, {
+        cursor: 'ns-resize',
+        move: (e) => {
+          const max = Math.max(TOOLS_MIN_HEIGHT, panel.getBoundingClientRect().height - 140);
+          const h = Math.round(Math.max(TOOLS_MIN_HEIGHT, Math.min(max, startH + e.clientY - start.y)));
+          box.style.height = `${h}px`;
+          updateSettings({ leftToolsHeight: h }, { quiet: true });
+        },
+      });
+    }
     pointerDrag(event, {
       cursor: which === 'bottom' ? 'ns-resize' : 'ew-resize',
       move: (e) => {

@@ -158,7 +158,10 @@ pub fn solve(model: &Model, out: &mut Out, ctx: &mut Ctx, large: bool, plastic: 
         Elem { conn, dofs, gps, region: mesh.region[e] as usize }
     }).collect();
     if elems.iter().any(|e| e.gps.is_empty()) { return Err("mesh.degenerate".into()); }
-    let ngp = elems[0].gps.len();
+    let ngp = elems.first().map_or(0, |e| e.gps.len());
+    // Beams and shells: elastic, corotational with large deflection.
+    let members = crate::members::prepare(model, mesh.nnodes(), &base.rot)?;
+    if elems.is_empty() && members.is_empty() { return Err("model.noElements".into()); }
     let mut state = vec![State::default(); elems.len() * ngp];
     // Contact pairs (penalty).
     let e_ref = model.mats.iter().map(|m| m.young).fold(0.0, f64::max);
@@ -336,6 +339,12 @@ pub fn solve(model: &Model, out: &mut Out, ctx: &mut Ctx, large: bool, plastic: 
                 for (a, &q) in el.dofs.iter().enumerate() { fint[q] += fe[a]; }
                 elem_norm2 += fe.iter().map(|v| v * v).sum::<f64>();
             }
+            for pe in &members {
+                let (fe, ke) = crate::members::internal(model, pe, &trial_u, large, true);
+                if let Some(ke) = ke { kt.add_element(&pe.dofs, &ke); }
+                for (a, &q) in pe.dofs.iter().enumerate() { fint[q] += fe[a]; }
+                elem_norm2 += fe.iter().map(|v| v * v).sum::<f64>();
+            }
             // An element turned inside out (hyperelastic J ≤ 0): the step is too large.
             if bad { break; }
             // Element forces only (reactions of spring supports are their springs' forces).
@@ -508,6 +517,8 @@ pub fn solve(model: &Model, out: &mut Out, ctx: &mut Ctx, large: bool, plastic: 
         for &c in &el.conn { let c = c as usize; for q in 0..6 { s[c][q] += sa[q]; e6[c][q] += ea[q]; } pe[c] += aa; ce[c] += ca; cnt[c] += 1.0; }
     }
     for i in 0..nn { if cnt[i] > 0.0 { for q in 0..6 { s[i][q] /= cnt[i]; e6[i][q] /= cnt[i]; } pe[i] /= cnt[i]; ce[i] /= cnt[i]; } }
+    let has_solid: Vec<bool> = cnt.iter().map(|c| *c > 0.0).collect();
+    crate::members::stresses_large(model, &u, &mut s, &mut e6, &has_solid, large)?;
     let st = Stress { s, e: e6, gp: Vec::new() };
     // Mesh nodes: element forces less the loads; pilot nodes: their coupling forces less the loads.
     let nmesh3 = 3 * mesh.nnodes();

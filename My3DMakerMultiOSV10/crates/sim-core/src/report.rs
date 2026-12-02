@@ -88,6 +88,10 @@ pub fn mesh_info(model: &Model, out: &mut Out) {
     let (n_tet, n_hex, n_wedge) = mesh.kinds();
     // The exact shape of each body for display, and where it sits on this mesh.
     let display = crate::display::display_info(model, out);
+    // How well the surface follows the bodies (see mesh::surface_check).
+    let solids: Vec<Option<crate::geom::Solid>> = model.bodies.iter().map(|b| if crate::members::is_member(&b.shape) { None } else { crate::geom::Solid::new(&b.shape).ok() }).collect();
+    let refs: Vec<Option<&crate::geom::Solid>> = solids.iter().map(|s| s.as_ref()).collect();
+    let sc = crate::mesh::surface_check(mesh, &refs, model.air);
     out.set("mesh", json!({
         "nodes": mesh.nnodes(), "corners": nc, "elements": mesh.nelems() + mesh.members.iter().map(|m| m.elems.len()).sum::<usize>(), "order": mesh.order(), "size": mesh.h,
         "positions": positions, "tris": tri_ref, "triFace": face_ref, "edges": edge_ref, "walls": wall_ref, "tets": tet_ref, "tetRegion": region_ref, "triDiag": diag_ref,
@@ -101,6 +105,7 @@ pub fn mesh_info(model: &Model, out: &mut Out) {
         "quality": { "min": if q.is_empty() { 1.0 } else { q.iter().cloned().fold(f64::INFINITY, f64::min) }, "avg": if q.is_empty() { 1.0 } else { avg }, "histogram": hist,
                      "aspectMax": ar.iter().cloned().fold(0.0, f64::max), "aspectAvg": ar.iter().sum::<f64>() / ar.len().max(1) as f64 },
         "contacts": mesh.contact_nodes.len(),
+        "surfaceCheck": { "offSurface": sc.off, "edgeOff": sc.edge_off, "folded": sc.folded, "wrongSide": sc.wrong, "tilted": sc.tilted },
         "display": display,
     }));
 }
