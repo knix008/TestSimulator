@@ -75,7 +75,7 @@ and **End Review**. Accepting can be undone.
 * **쓰기 암호** — 암호 없이 열면 읽기 전용(노란 막대의 「암호 입력」으로 풀기).
 * **최종본으로 표시** — 빨간 막대가 뜨고 편집이 막힙니다. 「편집」을 누르면 최종본 표시가 풀립니다.
 * **항상 읽기 전용으로 열기** — 열 때 읽기 전용, 막대의 「편집」으로 편집.
-PowerPoint 파일(.pptx)의 암호는 PowerPoint 저장 대화 상자 쪽에서 다룹니다.
+PPTX 파일(.pptx)의 암호는 PPTX 저장 대화 상자 쪽에서 다룹니다.
 
 **English** — **File › Info › Protect Presentation** (or the File › Info window):
 * **Encrypt with Password** — the saved `.myspeech` is encrypted with AES-256 (PBKDF2, 250 000 rounds); opening
@@ -85,19 +85,19 @@ PowerPoint 파일(.pptx)의 암호는 PowerPoint 저장 대화 상자 쪽에서 
 * **Password to Modify** — without it the presentation opens read-only ("Enter Password" on the yellow bar).
 * **Mark as Final** — a red bar appears and editing is blocked; **Edit Anyway** removes the mark.
 * **Always Open Read-Only** — opens read-only; **Edit Anyway** on the bar enables editing.
-PowerPoint (.pptx) passwords are handled by the PowerPoint save options.
+PPTX passwords are handled by the PPTX save options.
 
 ## 문서 검사 · 호환성 검사 / Inspect Document, Check Compatibility
 
 **한국어** — **파일 › 정보 › 문서 검사** 는 메모, 문서 속성·개인 정보, 발표자 노트, 숨긴 슬라이드, 슬라이드 밖
 콘텐츠, 숨긴 개체, 사용자 지정 데이터, 녹음·녹화·잉크를 찾아 항목마다 **모두 제거** 할 수 있습니다(실행 취소 가능).
-**호환성 검사** 는 PowerPoint(.pptx)로 저장할 때 바뀌거나 없어지는 기능(아이콘, 일부 그림 필터, PowerPoint 에
+**호환성 검사** 는 PPTX 파일로 저장할 때 바뀌거나 없어지는 기능(아이콘, 일부 그림 필터, PPTX 형식에
 없는 애니메이션, 새 전환, 메모 답글·해결 상태, 쓰기 암호 …)을 슬라이드 번호와 함께 보여 줍니다.
 
 **English** — **File › Info › Inspect Document** finds comments, document properties and personal information,
 speaker notes, hidden slides, off-slide content, invisible objects, custom data, and recordings / ink, with
 **Remove All** per category (undoable). **Check Compatibility** lists what changes or is lost when saving as
-PowerPoint (.pptx) — icons, some picture filters, animation effects PowerPoint lacks, newer transitions,
+PPTX — icons, some picture filters, animation effects the PPTX format lacks, newer transitions,
 comment replies / resolved state, the password to modify … — with slide numbers.
 
 ## 정보 · 문서 속성 / Info, Properties

@@ -1,5 +1,5 @@
 //! Developer tool: `cargo run --example pptrecs -- <file.ppt> [min-depth-filter]` — the record tree
-//! of the PowerPoint Document stream (type, instance, length; atoms with their first bytes).
+//! of the main document stream (type, instance, length; atoms with their first bytes).
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let data = std::fs::read(&a[1]).expect("read");

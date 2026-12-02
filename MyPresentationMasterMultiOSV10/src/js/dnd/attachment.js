@@ -204,7 +204,7 @@ export async function filePreview(name, bytes, mime = '') {
 export function kindLabel(name) {
   const ext = extOf(name);
   const k = classify(name).kind;
-  const key = { pdf: 'dnd.kindPdf', docx: 'dnd.kindWord', sheet: 'dnd.kindSheet', csv: 'dnd.kindSheet', tsv: 'dnd.kindSheet', presentation: 'dnd.kindPresentation', video: 'dnd.kindVideo', audio: 'dnd.kindAudio', image: 'dnd.kindImage', font: 'dnd.kindFont', model3d: 'dnd.kindModel', outline: 'dnd.kindText', html: 'dnd.kindText' }[k];
+  const key = { pdf: 'dnd.kindPdf', docx: 'dnd.kindDocx', sheet: 'dnd.kindSheet', csv: 'dnd.kindSheet', tsv: 'dnd.kindSheet', presentation: 'dnd.kindPresentation', video: 'dnd.kindVideo', audio: 'dnd.kindAudio', image: 'dnd.kindImage', font: 'dnd.kindFont', model3d: 'dnd.kindModel', outline: 'dnd.kindText', html: 'dnd.kindText' }[k];
   return key ? t(key) : ext ? t('dnd.kindFile', { ext: ext.toUpperCase() }) : t('dnd.kindGeneric');
 }
 

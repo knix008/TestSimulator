@@ -1,11 +1,11 @@
-//! package macros: VBA projects (`ppt/vbaProject.bin`, [MS-OVBA]).
+//! package macros: BASIC macro projects (`ppt/vbaProject.bin`, the macro project format spec).
 //!
 //! * [`decompress`] / [`compress`] — the MS-OVBA 2.4.1 RLE-LZ77 "CompressedContainer"
 //! * [`read_project`] — the `VBA/dir` stream → project name, code page and every module's source
 //!   bytes (in the project's code page; the page decodes them — Architecture.md › Extension: macros)
 //! * [`write_project`] — a new compound file (`PROJECT`, `PROJECTwm`, `VBA/_VBA_PROJECT`, `VBA/dir`,
 //!   module streams) for macros edited in MySpeechMaster. `_VBA_PROJECT` carries version 0xFFFF, so the
-//!   Office host recompiles the sources (no performance cache is written).
+//!   host application recompiles the sources (no performance cache is written).
 //! * [`macros_json`] / [`bin_for_export`] — the document model side (`doc.macros`).
 
 use crate::bundle::Bundle;
@@ -29,7 +29,7 @@ fn copy_token_help(difference: usize) -> (u16, u16, u32) {
 /// CompressedContainer → bytes.
 pub fn decompress(data: &[u8]) -> Result<Vec<u8>, String> {
     if data.is_empty() || data[0] != 0x01 {
-        return Err("VBA: not a compressed container (signature byte)".into());
+        return Err("macro project: not a compressed container (signature byte)".into());
     }
     let mut out: Vec<u8> = Vec::with_capacity(data.len() * 3);
     let mut p = 1usize;
@@ -59,7 +59,7 @@ pub fn decompress(data: &[u8]) -> Result<Vec<u8>, String> {
                     p += 1;
                 } else {
                     if p + 2 > chunk_end {
-                        return Err("VBA: truncated copy token".into());
+                        return Err("macro project: truncated copy token".into());
                     }
                     let token = u16::from_le_bytes([data[p], data[p + 1]]);
                     p += 2;
@@ -67,7 +67,7 @@ pub fn decompress(data: &[u8]) -> Result<Vec<u8>, String> {
                     let length = (token & length_mask) as usize + 3;
                     let offset = ((token & offset_mask) >> (16 - bits)) as usize + 1;
                     if offset > out.len() - start {
-                        return Err("VBA: copy token points before the chunk".into());
+                        return Err("macro project: copy token points before the chunk".into());
                     }
                     let from = out.len() - offset;
                     for k in 0..length {
@@ -188,7 +188,7 @@ fn utf16(b: &[u8]) -> String {
 /// Reads `vbaProject.bin`: the project name, code page and module sources.
 pub fn read_project(bin: &[u8]) -> Result<Project, String> {
     let c = cfb::read(bin)?;
-    let dir_c = c.get("VBA/dir").ok_or("VBA: the dir stream is missing")?;
+    let dir_c = c.get("VBA/dir").ok_or("macro project: the dir stream is missing")?;
     let dir = decompress(dir_c)?;
     let mut proj = Project { codepage: 1252, ..Default::default() };
     struct M {
@@ -268,8 +268,8 @@ pub fn read_project(bin: &[u8]) -> Result<Project, String> {
     let project_text = c.get("PROJECT").map(latin).unwrap_or_default();
     for m in mods {
         let stream = m.stream_u.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| m.stream.clone());
-        let raw = c.get(&format!("VBA/{stream}")).or_else(|| c.get(&format!("VBA/{}", m.stream))).ok_or_else(|| format!("VBA: the stream of module {} is missing", m.name))?;
-        let text = raw.get(m.offset as usize..).ok_or("VBA: bad module offset")?;
+        let raw = c.get(&format!("VBA/{stream}")).or_else(|| c.get(&format!("VBA/{}", m.stream))).ok_or_else(|| format!("macro project: the stream of module {} is missing", m.name))?;
+        let text = raw.get(m.offset as usize..).ok_or("macro project: bad module offset")?;
         let source = decompress(text)?;
         let name = m.name_u.clone().filter(|s| !s.is_empty()).unwrap_or(m.name.clone());
         let kind = if m.kind == "class" && project_text.lines().any(|l| l.trim().to_ascii_lowercase().starts_with(&format!("document={}/", m.name.to_ascii_lowercase()))) { "document".to_string() } else { m.kind };
@@ -288,7 +288,7 @@ fn rec(out: &mut Vec<u8>, id: u16, data: &[u8]) {
 fn utf16le(s: &str) -> Vec<u8> {
     s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect()
 }
-/// Names are written in the code page when they are ASCII (always the case for VBA identifiers we create).
+/// Names are written in the code page when they are ASCII (always the case for BASIC identifiers we create).
 fn mbcs(s: &str) -> Vec<u8> {
     s.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'_' }).collect()
 }
@@ -448,7 +448,7 @@ pub fn macros_json(p: &Project, media_id: &str) -> Value {
     let modules: Vec<Value> = p
         .modules
         .iter()
-        .map(|m| json!({ "name": m.name, "lang": "vba", "kind": m.kind, "source": lossy(&m.source, p.codepage), "raw": b64(&m.source), "codepage": p.codepage, "stream": m.stream }))
+        .map(|m| json!({ "name": m.name, "lang": "basic", "kind": m.kind, "source": lossy(&m.source, p.codepage), "raw": b64(&m.source), "codepage": p.codepage, "stream": m.stream }))
         .collect();
     json!({ "vbaProject": media_id, "projectName": p.name, "codepage": p.codepage, "modules": modules })
 }
@@ -462,13 +462,13 @@ fn norm(b: &[u8]) -> Vec<u8> {
     v
 }
 
-/// The vbaProject.bin to write for a macro-enabled save: the original part when its VBA modules are
-/// unchanged, a new project when they were edited (or created in MySpeechMaster), None without VBA.
-/// Each VBA module of `doc.macros.modules` should carry `encoded` (base64 of its full text in the
+/// The vbaProject.bin to write for a macro-enabled save: the original part when its BASIC modules are
+/// unchanged, a new project when they were edited (or created in MySpeechMaster), None without BASIC modules.
+/// Each BASIC module of `doc.macros.modules` should carry `encoded` (base64 of its full text in the
 /// project code page, Attribute lines included); otherwise its `source` is written as Windows-1252.
 pub fn bin_for_export(doc: &Value, b: &Bundle) -> Option<Vec<u8>> {
     let macros = doc.get("macros")?;
-    let vba: Vec<&Value> = macros.get("modules").and_then(|m| m.as_array()).map(|a| a.iter().filter(|m| m.get("lang").and_then(|l| l.as_str()).unwrap_or("vba") == "vba").collect()).unwrap_or_default();
+    let vba: Vec<&Value> = macros.get("modules").and_then(|m| m.as_array()).map(|a| a.iter().filter(|m| matches!(m.get("lang").and_then(|l| l.as_str()).unwrap_or("basic"), "basic" | "vba")).collect()).unwrap_or_default();
     let original = macros.get("vbaProject").and_then(|v| v.as_str()).and_then(|id| b.media(id)).map(|m| m.data.clone());
     if vba.is_empty() {
         return None;

@@ -31,7 +31,7 @@ const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 
 export const FORMATS = [
   { id: 'html', icon: 'xdHtmlDoc', label: 'xd.fHtml', tip: 'xd.fHtmlTip', kinds: ['document', 'player'] },
-  { id: 'word', icon: 'xdWordDoc', label: 'xd.fWord', tip: 'xd.fWordTip', kinds: ['document', 'handouts'] },
+  { id: 'word', icon: 'xdWordDoc', label: 'xd.fDocx', tip: 'xd.fDocxTip', kinds: ['document', 'handouts'] },
   { id: 'pdf', icon: 'xdPdfDoc', label: 'xd.fPdf', tip: 'xd.fPdfTip', kinds: ['slides', 'document', 'notes', 'handouts', 'outline'] },
   { id: 'md', icon: 'xdMarkdown', label: 'xd.fMd', tip: 'xd.fMdTip', kinds: ['document'] },
   { id: 'images', icon: 'xdImages', label: 'xd.fImages', tip: 'xd.fImagesTip', kinds: [] },

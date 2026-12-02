@@ -19,7 +19,7 @@ import { slideTextBodies, paraText } from './proofCore.js';
 import { readingOrderOf } from './a11yCore.js';
 import { canvasRange, setHighlight } from './spell.js';
 import * as P from '../io/platform.js';
-import { neuralReader } from '../tts/readAloudBridge.js';   // package tts: the Supertonic voice when installed
+import { neuralReader } from '../tts/readAloudBridge.js';   // package tts: the neural voice model when installed
 import { ttsSettings } from '../tts/tts.js';   // package tts
 
 // ── recognisers ──
@@ -170,7 +170,7 @@ const VOICE_CMDS = [
   [/^(question mark|물음표)$/i, { text: '?' }], [/^(exclamation (mark|point)|느낌표)$/i, { text: '!' }],
   [/^(colon|콜론)$/i, { text: ':' }],
 ];
-/** Spoken text → { text } or { para } (punctuation commands as in Office dictation). */
+/** Spoken text → { text } or { para } (spoken punctuation commands). */
 export function dictationCommand(spoken) {
   const s = spoken.trim();
   for (const [re, v] of VOICE_CMDS) if (re.test(s)) return v;
@@ -284,7 +284,7 @@ export function voicesFor(lang) {
 
 export function readAloud(scope = null) {
   const sy = synth();
-  if ((!sy || typeof SpeechSynthesisUtterance === 'undefined') && ttsSettings().engine === 'system') { alertBox(t('speech.noSynth'), { kind: 'warn' }); return false; }   // package tts: Supertonic needs no system voice
+  if ((!sy || typeof SpeechSynthesisUtterance === 'undefined') && ttsSettings().engine === 'system') { alertBox(t('speech.noSynth'), { kind: 'warn' }); return false; }   // package tts: the neural voice model needs no system voice
   if (reading) { stopReading(); return false; }
   if (canvas.editing) canvas.endEdit();
   const sc = scope || (store.selection.length ? 'selection' : 'slide');
@@ -301,7 +301,7 @@ function speakNext() {
   const R = reading;
   if (!R) return;
   if (R.i >= R.queue.length) { stopReading(); return; }
-  // package tts: Settings › Read Aloud decides the voice (Supertonic when installed, else the system voices below)
+  // package tts: Settings › Read Aloud decides the voice (the neural voice model when installed, else the system voices below)
   if (R.neural === undefined) { neuralReader().then((n) => { if (reading !== R) { n?.destroy(); return; } if (!n && !synth()) { alertBox(t('speech.noSynth'), { kind: 'warn' }); stopReading(); return; } R.neural = n; speakNext(); }).catch(() => { R.neural = null; speakNext(); }); return; }
   const seg = R.queue[R.i];
   if (store.slide?.id !== seg.slideId) store.goto(seg.slideId);

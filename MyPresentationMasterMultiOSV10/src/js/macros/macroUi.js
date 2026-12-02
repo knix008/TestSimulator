@@ -12,7 +12,7 @@ import { h } from '../editor/controls.js';
 import * as H from './macroHost.js';
 import { hasMacros, modulesOf, nextModuleName, macroTemplate, removeProcedure, MACRO_NAME, unencodable } from './macroModel.js';
 import { listMacros } from './macroRuntime.js';
-import { parseModule } from './vbaParser.js';
+import { parseModule } from './basicParser.js';
 
 const form = (...rows) => h('div', { class: 'dlg-form' }, ...rows);
 const frow = (label, ...ctl) => h('div', { class: 'dlg-row' }, h('label', { class: 'dlg-label', text: label }), h('div', { class: 'dlg-ctl' }, ...ctl));
@@ -97,9 +97,9 @@ export async function macrosDialog() {
   const desc = h('div', { class: 'mac-desc' });
   let sel = null;
   const langSeg = h('div', { class: 'seg mac-lang' });
-  let newLang = 'vba';
-  for (const [v, label] of [['vba', 'VBA'], ['js', 'JavaScript']]) {
-    const b = h('button', { type: 'button', 'data-lang': v, html: `${icon(v === 'js' ? 'macroModuleJs' : 'macroModuleVba')}<span>${label}</span>`, title: t(`mac.lang.${v}`) });
+  let newLang = 'basic';
+  for (const [v, label] of [['basic', 'VBA'], ['js', 'JavaScript']]) {
+    const b = h('button', { type: 'button', 'data-lang': v, html: `${icon(v === 'js' ? 'macroModuleJs' : 'macroModuleBasic')}<span>${label}</span>`, title: t(`mac.lang.${v}`) });
     b.addEventListener('click', () => { newLang = v; langSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); });
     if (v === newLang) b.classList.add('on');
     langSeg.appendChild(b);
@@ -108,7 +108,7 @@ export async function macrosDialog() {
   const fill = () => {
     box.innerHTML = '';
     for (const m of list.filter((x) => x.runnable || x.kind === 'sub' || x.kind === 'function')) {
-      const row = h('div', { class: `mac-row${sel && full(sel) === full(m) ? ' on' : ''}`, role: 'option', 'data-macro': full(m), html: `${icon(m.lang === 'js' ? 'macroModuleJs' : 'macroModuleVba')}<span class="mac-row-name">${escapeHtml(m.name)}</span><span class="mac-row-mod">${escapeHtml(m.module)} · ${m.lang === 'js' ? 'JS' : 'VBA'}</span>` });
+      const row = h('div', { class: `mac-row${sel && full(sel) === full(m) ? ' on' : ''}`, role: 'option', 'data-macro': full(m), html: `${icon(m.lang === 'js' ? 'macroModuleJs' : 'macroModuleBasic')}<span class="mac-row-name">${escapeHtml(m.name)}</span><span class="mac-row-mod">${escapeHtml(m.module)} · ${m.lang === 'js' ? 'JS' : 'VBA'}</span>` });
       row.addEventListener('click', () => pick(m));
       row.addEventListener('dblclick', () => { pick(m); runSel(); });
       box.appendChild(row);
@@ -178,7 +178,7 @@ export function addMacro(lang, name, description = '', body = null) {
   store.change(t('mac.create'), (d) => {
     d.macros ||= { modules: [], vbaProject: null, projectName: 'VBAProject', codepage: 1252 };
     let m = d.macros.modules.find((x) => x.lang === lang && x.kind === 'standard');
-    if (!m) { m = { name: nextModuleName(d, lang), lang, kind: 'standard', source: lang === 'vba' ? 'Option Explicit\n' : '// JavaScript macros: every top-level function is a macro (Developer › Macros)\n' }; d.macros.modules.push(m); }
+    if (!m) { m = { name: nextModuleName(d, lang), lang, kind: 'standard', source: lang === 'basic' ? 'Option Explicit\n' : '// JavaScript macros: every top-level function is a macro (Developer › Macros)\n' }; d.macros.modules.push(m); }
     const text = body ?? macroTemplate(lang, name, description);
     const src = m.source.replace(/\s*$/, '');
     const line = src.split('\n').length + 2;
@@ -195,7 +195,7 @@ export function reportError(e) {
 }
 
 // ───────────── code editor (textarea + colour overlay) ─────────────
-const VBA_KW = new Set('and as boolean byref byval call case const currency date debug declare dim do double each else elseif empty end enum eqv erase error exit explicit false for function get global gosub goto if imp in integer is let like long loop me mod new next not nothing null object on option optional or paramarray preserve private property public redim rem resume return select set single static step stop string sub then to true type typeof until variant wend while with xor'.split(' '));
+const BASIC_KW = new Set('and as boolean byref byval call case const currency date debug declare dim do double each else elseif empty end enum eqv erase error exit explicit false for function get global gosub goto if imp in integer is let like long loop me mod new next not nothing null object on option optional or paramarray preserve private property public redim rem resume return select set single static step stop string sub then to true type typeof until variant wend while with xor'.split(' '));
 const JS_KW = new Set('async await break case catch class const continue debugger default delete do else export extends false finally for function if in instanceof let new null of return static super switch this throw true try typeof undefined var void while with yield'.split(' '));
 
 export function highlight(code, lang) {
@@ -211,7 +211,7 @@ export function highlight(code, lang) {
     else if (str) out += `<span class="tk-s">${esc(tok)}</span>`;
     else if (numb) out += `<span class="tk-n">${esc(tok)}</span>`;
     else if (id) {
-      const kw = lang === 'js' ? JS_KW.has(id) : VBA_KW.has(id.toLowerCase());
+      const kw = lang === 'js' ? JS_KW.has(id) : BASIC_KW.has(id.toLowerCase());
       const obj = /^(Application|ActivePresentation|ActiveWindow|SlideShowWindows|Presentations|MsgBox|InputBox|Debug|RGB|console)$/.test(id);
       const k = /^(mso|pp|vb)[A-Z]/.test(id);
       out += kw ? `<span class="tk-k">${esc(tok)}</span>` : obj ? `<span class="tk-o">${esc(tok)}</span>` : k ? `<span class="tk-x">${esc(tok)}</span>` : esc(tok);
@@ -297,7 +297,7 @@ export async function editorDialog({ module: modName = null, line = 0, autoStep 
   if (editorCtx) { editorCtx.close(null); editorCtx = null; }
   store.doc.macros ||= null;
   if (!modulesOf(store.doc).length) {
-    store.change(t('mac.newModule'), (d) => { d.macros = { modules: [{ name: 'Module1', lang: 'vba', kind: 'standard', source: 'Option Explicit\n\nSub Macro1()\n    MsgBox "Hello from " & ActivePresentation.Name\nEnd Sub\n' }], vbaProject: null, projectName: 'VBAProject', codepage: 1252 }; });
+    store.change(t('mac.newModule'), (d) => { d.macros = { modules: [{ name: 'Module1', lang: 'basic', kind: 'standard', source: 'Option Explicit\n\nSub Macro1()\n    MsgBox "Hello from " & ActivePresentation.Name\nEnd Sub\n' }], vbaProject: null, projectName: 'VBAProject', codepage: 1252 }; });
     H.markOwn();
   }
   let cur = modulesOf(store.doc).find((m) => m.name === modName) || modulesOf(store.doc)[0];
@@ -337,7 +337,7 @@ export async function editorDialog({ module: modName = null, line = 0, autoStep 
   const fillMods = () => {
     modList.innerHTML = '';
     for (const m of modulesOf(store.doc)) {
-      const row = h('div', { class: `mac-mod${m.name === cur.name ? ' on' : ''}`, 'data-module': m.name, role: 'option', html: `${icon(m.lang === 'js' ? 'macroModuleJs' : m.kind === 'class' ? 'macroClass' : 'macroModuleVba')}<span>${escapeHtml(m.name)}</span>` });
+      const row = h('div', { class: `mac-mod${m.name === cur.name ? ' on' : ''}`, 'data-module': m.name, role: 'option', html: `${icon(m.lang === 'js' ? 'macroModuleJs' : m.kind === 'class' ? 'macroClass' : 'macroModuleBasic')}<span>${escapeHtml(m.name)}</span>` });
       row.title = `${m.name} · ${m.lang === 'js' ? 'JavaScript' : m.kind === 'class' ? t('mac.classModule') : 'VBA'}`;
       row.addEventListener('click', () => openModule(m.name));
       modList.appendChild(row);
@@ -407,7 +407,7 @@ export async function editorDialog({ module: modName = null, line = 0, autoStep 
     store.change(t('mac.newModule'), (d) => {
       d.macros ||= { modules: [], vbaProject: null, projectName: 'VBAProject', codepage: 1252 };
       name = nextModuleName(d, lang, kind);
-      if (kind === 'class') { d.macros.modules.push({ name, lang: 'vba', kind: 'class', source: `Option Explicit
+      if (kind === 'class') { d.macros.modules.push({ name, lang: 'basic', kind: 'class', source: `Option Explicit
 
 Private mValue As Variant
 
@@ -456,8 +456,8 @@ End Property
     btn('macroClearBp', t('mac.clearBp'), () => { H.clearBreakpoints(); ed.setBps([]); }, { id: 'clearbp' }),
     btn('macroCompile', t('mac.compile'), compile, { id: 'compile' }),
     h('span', { class: 'mac-sep' }),
-    btn('macroModuleVba', t('mac.addVba'), () => addModule('vba'), { id: 'addvba' }),
-    btn('macroClass', t('mac.addClass'), () => addModule('vba', 'class'), { id: 'addclass' }),
+    btn('macroModuleBasic', t('mac.addBasic'), () => addModule('basic'), { id: 'addbasic' }),
+    btn('macroClass', t('mac.addClass'), () => addModule('basic', 'class'), { id: 'addclass' }),
     btn('macroModuleJs', t('mac.addJs'), () => addModule('js'), { id: 'addjs' }),
     btn('macroRename', t('mac.renameModule'), renameModule, { id: 'rename' }),
     btn('trash', t('mac.deleteModule'), deleteModule, { id: 'delmod' }),
@@ -561,10 +561,10 @@ export async function recordDialog() {
   name.value = `Macro${n}`;
   const descr = h('input', { type: 'text', class: 'mac-rec-desc' });
   for (const i of [name, descr]) stopKeys(i);
-  let lang = 'vba';
+  let lang = 'basic';
   const seg = h('div', { class: 'seg mac-lang' });
-  for (const [v, label] of [['vba', 'VBA'], ['js', 'JavaScript']]) {
-    const b = h('button', { type: 'button', 'data-lang': v, html: `${icon(v === 'js' ? 'macroModuleJs' : 'macroModuleVba')}<span>${label}</span>` });
+  for (const [v, label] of [['basic', 'VBA'], ['js', 'JavaScript']]) {
+    const b = h('button', { type: 'button', 'data-lang': v, html: `${icon(v === 'js' ? 'macroModuleJs' : 'macroModuleBasic')}<span>${label}</span>` });
     if (v === lang) b.classList.add('on');
     b.addEventListener('click', () => { lang = v; seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); });
     seg.appendChild(b);

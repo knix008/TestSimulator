@@ -47,8 +47,8 @@ fn deck() -> Vec<u8> {
                 ])) })),
                 base("b1", "shape", json!({ "shape": "rect", "adj": null, "fill": { "type": "solid", "color": "#cccccc" }, "line": { "color": "#000000", "width": 0, "dash": "solid", "head": "none", "tail": "none" }, "text": null,
                     "link": { "kind": "customShow", "show": "c1", "returnAfter": true, "tip": "Jump to the short show" } })),
-                base("sa", "group", json!({ "x": 100, "y": 200, "w": 650, "h": 300, "name": "SmartArt hierarchy",
-                    "smartArt": { "kind": "hierarchy", "variant": "orgChart", "items": ["CEO", "CTO", "Dev", "CFO"], "levels": [0, 1, 2, 1], "layout": "urn:microsoft.com/office/officeart/2005/8/layout/hierarchy1" },
+                base("sa", "group", json!({ "x": 100, "y": 200, "w": 650, "h": 300, "name": "Diagram hierarchy",
+                    "diagram": { "kind": "hierarchy", "variant": "orgChart", "items": ["CEO", "CTO", "Dev", "CFO"], "levels": [0, 1, 2, 1], "layout": "urn:microsoft.com/office/officeart/2005/8/layout/hierarchy1" },
                     "children": [shape("n0", 100, "CEO", json!({ "saItem": 0 })), shape("n1", 300, "CTO", json!({ "saItem": 1 })), shape("n2", 450, "Dev", json!({ "saItem": 2 })), shape("n3", 600, "CFO", json!({ "saItem": 3 }))] })),
               ] },
             { "id": "s2", "layout": "blank", "background": null, "hidden": false, "hideMaster": false, "notes": "", "animations": [], "comments": [],
@@ -138,7 +138,7 @@ fn extras_hyperlinks_keep_screentips_custom_shows_files_and_email() {
 }
 
 #[test]
-fn extras_smartart_levels_make_the_data_model_tree() {
+fn extras_diagram_levels_make_the_data_model_tree() {
     let pptx = export_document(&deck(), "pptx", None, b"").unwrap();
     let z = myspeech_core::zip::read(&pptx).unwrap();
     let data = String::from_utf8(z.get("ppt/diagrams/data1.xml").unwrap().to_vec()).unwrap();
@@ -158,6 +158,6 @@ fn extras_smartart_levels_make_the_data_model_tree() {
     assert_eq!(parent_of(&id_of("CTO")), id_of("CEO"));
     let (d, _) = doc_of(&open_document(&strip(&pptx), None).unwrap());
     let g = find(&d["slides"][0]["elements"], "group");
-    assert_eq!(g["smartArt"]["items"], json!(["CEO", "CTO", "Dev", "CFO"]));
-    assert_eq!(g["smartArt"]["levels"], json!([0, 1, 2, 1]));
+    assert_eq!(g["diagram"]["items"], json!(["CEO", "CTO", "Dev", "CFO"]));
+    assert_eq!(g["diagram"]["levels"], json!([0, 1, 2, 1]));
 }

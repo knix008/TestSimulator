@@ -1,4 +1,4 @@
-//! Minimal SpreadsheetML workbook for chart data (the embedded workbook PowerPoint opens with
+//! Minimal SpreadsheetML workbook for chart data (the embedded workbook opened with
 //! "Edit Data"), and a reader for the same kind of sheet (first worksheet, shared / inline
 //! strings, numbers).
 

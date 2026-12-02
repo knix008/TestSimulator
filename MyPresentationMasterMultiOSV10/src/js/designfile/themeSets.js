@@ -1,4 +1,4 @@
-// package designfile — theme parts of the Design tab (PowerPoint Design › Variants / Colors /
+// package designfile — theme parts of the Design tab (Design › Variants / Colors /
 // Fonts / Effects / Background Styles). DOM-free (tests run in Node).
 //
 //   theme.colors   bg (lt1), text (dk1), title (dk2), bg2 (lt2), accent1..6, link (hlink), folLink (folHlink)
@@ -28,11 +28,11 @@ const CS = (id, ko, en, hex) => {
   const v = hex.split(' ').map((x) => `#${x.toLowerCase()}`);
   return { id, ko, en, slots: Object.fromEntries(SLOTS.map((s, i) => [s.slot, v[i]])) };
 };
-// dk1 lt1 dk2 lt2 accent1..6 hlink folHlink (Office colour sets + a few Korean palettes)
+// dk1 lt1 dk2 lt2 accent1..6 hlink folHlink (standard colour sets + a few Korean palettes)
 export const COLOR_SETS = [
-  CS('office', 'Office', 'Office', '000000 FFFFFF 44546A E7E6E6 4472C4 ED7D31 A5A5A5 FFC000 5B9BD5 70AD47 0563C1 954F72'),
-  CS('office2023', 'Office 2023', 'Office 2023', '000000 FFFFFF 0E2841 E8E8E8 156082 E97132 196B24 0F9ED5 A02B93 4EA72E 467886 96607D'),
-  CS('office2007', 'Office 2007 - 2010', 'Office 2007 - 2010', '000000 FFFFFF 1F497D EEECE1 4F81BD C0504D 9BBB59 8064A2 4BACC6 F79646 0000FF 800080'),
+  CS('standard', '표준', 'Standard', '000000 FFFFFF 44546A E7E6E6 4472C4 ED7D31 A5A5A5 FFC000 5B9BD5 70AD47 0563C1 954F72'),
+  CS('standard2023', '표준 2023', 'Standard 2023', '000000 FFFFFF 0E2841 E8E8E8 156082 E97132 196B24 0F9ED5 A02B93 4EA72E 467886 96607D'),
+  CS('classic', '클래식', 'Classic', '000000 FFFFFF 1F497D EEECE1 4F81BD C0504D 9BBB59 8064A2 4BACC6 F79646 0000FF 800080'),
   CS('grayscale', '회색조', 'Grayscale', '000000 FFFFFF 000000 F8F8F8 DDDDDD B2B2B2 969696 808080 5F5F5F 4D4D4D 5F5F5F 919191'),
   CS('blueWarm', '따뜻한 파랑', 'Blue Warm', '000000 FFFFFF 242852 ACCBF9 4A66AC 629DD1 297FD5 7F8FA9 5AA2AE 9D90A0 9454C3 3EBBF0'),
   CS('blue', '파랑', 'Blue', '000000 FFFFFF 17406D DBEFF9 0F6FC6 009DD9 0BD0D9 10CF9B 7CCA62 A5C249 F49100 85DFD0'),
@@ -61,8 +61,8 @@ export const COLOR_SETS = [
 const FS = (id, ko, en, latinHeading, latinBody, eaHeading = '맑은 고딕', eaBody = eaHeading, generic = 'sans-serif') => ({ id, ko, en, latinHeading, latinBody, eaHeading, eaBody, generic });
 // heading / body (Latin) + East Asian (Korean) faces
 export const FONT_SETS = [
-  FS('office', 'Office', 'Office', 'Calibri Light', 'Calibri'),
-  FS('office2007', 'Office 2007 - 2010', 'Office 2007 - 2010', 'Cambria', 'Calibri'),
+  FS('standard', '표준', 'Standard', 'Calibri Light', 'Calibri'),
+  FS('classic', '클래식', 'Classic', 'Cambria', 'Calibri'),
   FS('calibri', 'Calibri', 'Calibri', 'Calibri', 'Calibri'),
   FS('arial', 'Arial', 'Arial', 'Arial', 'Arial', '굴림', '굴림'),
   FS('corbel', 'Corbel', 'Corbel', 'Corbel', 'Corbel'),
@@ -99,8 +99,8 @@ const sh = (blur, dist, alpha = 0x40, color = '#000000') => ({ kind: 'outer', co
 const bevel = (kind, w = 6, h = 6, material = 'plastic', lighting = 'threePt') => ({ bevel: { kind, w, h }, bevelB: null, depth: null, contour: null, material, lighting, lightAngle: 0 });
 const E = (id, ko, en, styles) => ({ id, ko, en, styles });
 export const EFFECT_SETS = [
-  E('office', 'Office', 'Office', [{}, {}, { shadow: sh(8, 3, 0x63) }]),
-  E('office2007', 'Office 2007 - 2010', 'Office 2007 - 2010', [{ shadow: sh(5, 3, 0x59) }, { shadow: sh(5, 3, 0x59) }, { shadow: sh(5, 3, 0x59), format3d: bevel('circle', 8, 8) }]),
+  E('standard', '표준', 'Standard', [{}, {}, { shadow: sh(8, 3, 0x63) }]),
+  E('classic', '클래식', 'Classic', [{ shadow: sh(5, 3, 0x59) }, { shadow: sh(5, 3, 0x59) }, { shadow: sh(5, 3, 0x59), format3d: bevel('circle', 8, 8) }]),
   E('subtleSolids', '미묘한 단색', 'Subtle Solids', [{}, {}, { shadow: sh(5, 2, 0x50) }]),
   E('bandedEdge', '띠 모양 가장자리', 'Banded Edge', [{}, { format3d: bevel('angle', 4, 4) }, { format3d: bevel('riblet', 8, 6, 'warmMatte') }]),
   E('smokeyGlass', '연기 유리', 'Smokey Glass', [{ shadow: sh(4, 2, 0x33) }, { shadow: sh(10, 4, 0x4d), softEdge: 0 }, { shadow: sh(16, 6, 0x66), format3d: bevel('softRound', 10, 6, 'translucentPowder') }]),
@@ -123,8 +123,8 @@ export const effectSetById = (id) => EFFECT_SETS.find((s) => s.id === id) || nul
 const isDark = (c) => luminance(c || '#ffffff') < 0.35;
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
-/** Theme colours of a colour set. A theme with a dark background keeps it dark (lt/dk swapped), as
- *  PowerPoint does for a dark background style. */
+/** Theme colours of a colour set. A theme with a dark background keeps it dark (lt/dk swapped), the
+ *  usual rule for a dark background style. */
 export function colorsFromSet(set, { dark = false } = {}) {
   const s = set.slots;
   const c = { accent1: s.accent1, accent2: s.accent2, accent3: s.accent3, accent4: s.accent4, accent5: s.accent5, accent6: s.accent6, link: s.hlink, folLink: s.folHlink };

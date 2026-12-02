@@ -15,7 +15,7 @@ import * as ops from './ops.js';
 import * as files from '../io/files.js';
 import { ui } from './ui.js';
 import { sessions } from '../core/sessions.js';   // package tabs
-import { SMARTART_KINDS, smartArtDialog } from './insertDialogs.js';
+import { DIAGRAM_KINDS, diagramDialog } from './insertDialogs.js';
 import { spellContextItems } from '../proof/spell.js';   // package proof
 import { pictureMenu, screenshotMenu } from '../pictures/picCommands.js';   // package pictures
 import { mediaInsertItems, mediaShowItems, mediaElementItems } from '../media/mediaMenus.js';   // package media
@@ -24,9 +24,9 @@ import { actionButtonItems } from './showDialogs.js';   // package show
 import { attachmentItems } from '../dnd/attachment.js';   // package dnd
 import { layoutMenuItems, masterThemeMenu } from './masterView.js';   // package master
 import { linkMenuItems } from '../extras/links.js';   // package extras
-import { smartArtMenuItems } from '../extras/smartArtUi.js';   // package extras
+import { diagramMenuItems } from '../extras/diagramUi.js';   // package extras
 import { drawMenuItems, inkContextItems } from '../draw/drawMenu.js';   // package draw
-import { tmSectionMenu, tmStyleMenu, tmSmartArtMenu, tmEquationMenu, tmFieldItems, tmElementItems } from '../textmore/tmMenus.js';   // package textmore
+import { tmSectionMenu, tmStyleMenu, tmDiagramMenu, tmEquationMenu, tmFieldItems, tmElementItems } from '../textmore/tmMenus.js';   // package textmore
 import { findElement as findElementTm } from '../core/model.js';   // package textmore
 import { recentPinItems } from '../designfile/recentPins.js';   // package designfile
 import { designMenuItems, dfViewItems, dfFileExportItems, dfFileItems, dfElementItems, dfShowItems, dfFormatItems, dfInsertItems } from '../designfile/designMenu.js';   // package designfile
@@ -54,7 +54,7 @@ function proofReviewItems() {
     { label: t('proof.language'), icon: icon('proofLang'), submenu: [item('proofLanguage'), item('proofLanguageAll'), { separator: true }, item('checkAsYouType'), item('checkGrammar'), item('proofSettings')] },
     { label: t('cmd.translate'), icon: icon('translate'), submenu: [item('translate'), item('translateDeck')] }, item('wordCount'), { separator: true },
     item('accessibility'), item('altText'), item('readingOrder'), { separator: true },
-    item('dictate'), item('readAloud'), item('readAloudPane'), item('ttsPlayNotes'), { separator: true }, item('designer'), item('rehearseCoach')];
+    item('dictate'), item('readAloud'), item('readAloudPane'), item('ttsPlayNotes'), { separator: true }, item('designSuggest'), item('rehearseCoach')];
 }
 // ── end proof ──
 const sub = (label, ic, items) => ({ label, icon: icon(ic), submenu: items });
@@ -80,7 +80,7 @@ export function layoutItems(onPick) {
 export function masterMenuItems() {
   return [item('viewMaster'), item('viewNotesMaster'), item('viewHandoutMaster'), SEP,
     item('masterInsert'), item('layoutInsert'), item('masterDuplicate'), item('masterDelete'), item('masterRename'), item('masterPreserve'), item('masterDeleteUnused'), SEP,
-    sub(t('cmd.phInsert'), 'msPlaceholder', [item('phInsert'), item('phObjVert'), item('phBody'), item('phBodyVert'), item('phPic'), item('phChart'), item('phTable'), item('phSmartArt'), item('phMedia'), item('phOnline')]),
+    sub(t('cmd.phInsert'), 'msPlaceholder', [item('phInsert'), item('phObjVert'), item('phBody'), item('phBodyVert'), item('phPic'), item('phChart'), item('phTable'), item('phDiagram'), item('phMedia'), item('phOnline')]),
     item('layoutTitle'), item('layoutFooters'), SEP, item('masterTextStyles'), sub(t('cmd.masterTheme'), 'theme', masterThemeMenu), item('masterBackground'), item('masterHideBg'), SEP, item('headerFooter'), item('masterClose')];
 }
 // ── end master ──
@@ -95,7 +95,7 @@ export function shapeMenu() {
   return SHAPE_CATS.map((c) => ({
     label: L(c), icon: shapeIconSvg(SHAPES.find((s) => s.cat === c.id)?.id || 'rect'),
     submenu: SHAPES.filter((s) => s.cat === c.id).map((s) => ({ label: L(s), icon: shapeIconSvg(s.id), action: () => canvas.setTool({ kind: 'shape', shape: s.id }) })),
-  })).concat([SEP, item('shapeLibrary'), item('myShapes'), item('saveToMyShapes')]);   // package fillline: Keynote shape library, My Shapes
+  })).concat([SEP, item('shapeLibrary'), item('myShapes'), item('saveToMyShapes')]);   // package fillline: shape library, My Shapes
 }
 /** package charts: chart commands (element context menu, Format › Chart). */
 export function chartContextItems() {
@@ -107,7 +107,7 @@ export function chartMenu() {
   return [item('chartInsert'), SEP, ...CHART_FAMILIES.map((f) => ({ label: L(f), icon: icon('chart'), submenu: f.types.map((ty) => ({ label: L(ty), icon: icon('chart'), action: () => ops.insertChart(sampleChart(ty.id)) })) }))];
 }
 export function smartMenu() {
-  return SMARTART_KINDS.map((k) => ({ label: L(k), icon: icon('smartart'), action: () => smartArtDialog(k.id) }));
+  return DIAGRAM_KINDS.map((k) => ({ label: L(k), icon: icon('diagram'), action: () => diagramDialog(k.id) }));
 }
 export function deckThemeMenu() {
   return DECK_THEMES.map((th) => ({ label: L(th), icon: `<svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" fill="${th.colors.bg}" stroke="#8888"/><rect x="4" y="8" width="11" height="2.5" fill="${th.colors.title}"/><rect x="4" y="13" width="4" height="3" fill="${th.colors.accent1}"/><rect x="9" y="13" width="4" height="3" fill="${th.colors.accent2}"/><rect x="14" y="13" width="4" height="3" fill="${th.colors.accent3}"/></svg>`, checked: store.doc?.theme.id === th.id, action: () => ops.setDeckTheme(th.id) }));
@@ -161,20 +161,20 @@ export function menubarDefs() {
     ] },
     { id: 'insert', label: 'menu.insert', icon: 'plus', items: () => [
       sub(t('cmd.newSlide'), 'newSlide', () => [...layoutItems((l, m) => ops.addSlide(l, { master: m })), SEP, item('reuseSlides')]), item('reuseSlides'), item('duplicateSlide'), SEP,   // Reuse Slides: package textmore
-      item('textBox'), sub(t('cmd.shape'), 'shape', shapeMenu), item('image'), ...(onlEnabled('onlinePictures') ? [item('onlinePictures'), item('stockImages')] : []), item('photoAlbum'), item('editPhotoAlbum'), sub(t('pic.screenshot'), 'picScreenshot', () => screenshotMenu(item)), item('table'), item('tblDrawTable'), item('tblExcel'), item('tblPasteTable'), sub(t('cmd.chart'), 'chart', chartMenu),   // tblDrawTable … tblPasteTable: package tables
-      sub(t('cmd.smartart'), 'smartart', () => [...smartMenu(), SEP, item('convertToSmartArt'), item('smartArtToText'), item('smartArtToShapes')]), item('icon'), item('imageLibrary'), ...mediaInsertItems(), ...dfInsertItems(), item('insertObject'), sub(t('onl.addins'), 'onlAddins', () => addinMenuItems(item)), SEP,   // dfInsertItems: package designfile (Image Gallery)
+      item('textBox'), sub(t('cmd.shape'), 'shape', shapeMenu), item('image'), ...(onlEnabled('onlinePictures') ? [item('onlinePictures'), item('stockImages')] : []), item('photoAlbum'), item('editPhotoAlbum'), sub(t('pic.screenshot'), 'picScreenshot', () => screenshotMenu(item)), item('table'), item('tblDrawTable'), item('tblSheet'), item('tblPasteTable'), sub(t('cmd.chart'), 'chart', chartMenu),   // tblDrawTable … tblPasteTable: package tables
+      sub(t('cmd.diagram'), 'diagram', () => [...smartMenu(), SEP, item('convertToDiagram'), item('diagramToText'), item('diagramToShapes')]), item('icon'), item('imageLibrary'), ...mediaInsertItems(), ...dfInsertItems(), item('insertObject'), sub(t('onl.addins'), 'onlAddins', () => addinMenuItems(item)), SEP,   // dfInsertItems: package designfile (Image Gallery)
       sub(t('cmd.line'), 'line', [item('line'), item('arrow'), item('doubleArrow'), item('elbow'), item('curved')]), item('pen'), SEP,
       sub(t('cmd.zoom'), 'zoomSlide', [item('zoomSummary'), item('zoomSection'), item('zoomSlide')]), sub(t('cmd.actionButton'), 'action', actionButtonItems), item('actionSettings'), SEP,   // package show
-      item('link'), item('comment'), item('wordart'), item('equation'), item('inlineEquation'), item('inkEquation'), item('symbol'), item('date'), item('slideNumber'), ...tmFieldItems(item), item('headerFooter'),   // inline equation, fields: package textmore
+      item('link'), item('comment'), item('artText'), item('equation'), item('inlineEquation'), item('inkEquation'), item('symbol'), item('date'), item('slideNumber'), ...tmFieldItems(item), item('headerFooter'),   // inline equation, fields: package textmore
     ] },
     { id: 'draw', label: 'menu.draw', icon: 'drawTab', items: drawMenuItems },   // package draw: the Draw tab
     { id: 'design', label: 'menu.dfDesign', icon: 'dfDesignTab', items: designMenuItems },   // package designfile: the Design tab
     { id: 'format', label: 'menu.format', icon: 'format', items: () => [
       sub(t('cmd.font'), 'bold', [item('bold'), item('italic'), item('underline'), item('strike'), item('sup'), item('sub'), SEP, item('bigger'), item('smaller'), item('clearFormat')]),
       sub(t('cmd.textAlign'), 'tAlignL', [item('alignTextL'), item('alignTextC'), item('alignTextR'), item('alignTextJ')]),
-      item('bullets'), item('numbering'), item('indent'), item('outdent'), item('convertToSmartArt'), ...textFormatMenu(), SEP,
-      tmStyleMenu(item), tmSmartArtMenu(item), tmEquationMenu(item), item('autoCorrectOptions'), SEP,   // package textmore
-      item('copyStyle'), item('pasteStyle'), item('formatPainter'), sub(t('tx.eyedropper'), 'eyedropper', eyedropperMenu), SEP, sub(t('menu.table'), 'table', () => tableMenuItems(item)), sub(t('tx.mergeShapes'), 'mergeShapes', mergeMenu), item('editPoints'), item('toFreeform'), item('breakApart'), SEP, item('crop'), item('replaceImage'), sub(t('pic.picture'), 'picFormat', () => pictureMenu(item)), sub(t('fl.graphics'), 'flGraphicsStyles', () => [item('graphicsFill'), item('graphicsOutline'), item('graphicsStyles'), item('convertToShape'), item('graphicsReset')]), item('moreColors'), SEP, sub(t('cmd.chart'), 'chart', chartContextItems), sub(t('cmd.deckTheme'), 'theme', deckThemeMenu), item('background'), item('designer'), SEP, ...dfFormatItems(),   // dfFormatItems: package designfile
+      item('bullets'), item('numbering'), item('indent'), item('outdent'), item('convertToDiagram'), ...textFormatMenu(), SEP,
+      tmStyleMenu(item), tmDiagramMenu(item), tmEquationMenu(item), item('autoCorrectOptions'), SEP,   // package textmore
+      item('copyStyle'), item('pasteStyle'), item('formatPainter'), sub(t('tx.eyedropper'), 'eyedropper', eyedropperMenu), SEP, sub(t('menu.table'), 'table', () => tableMenuItems(item)), sub(t('tx.mergeShapes'), 'mergeShapes', mergeMenu), item('editPoints'), item('toFreeform'), item('breakApart'), SEP, item('crop'), item('replaceImage'), sub(t('pic.picture'), 'picFormat', () => pictureMenu(item)), sub(t('fl.graphics'), 'flGraphicsStyles', () => [item('graphicsFill'), item('graphicsOutline'), item('graphicsStyles'), item('convertToShape'), item('graphicsReset')]), item('moreColors'), SEP, sub(t('cmd.chart'), 'chart', chartContextItems), sub(t('cmd.deckTheme'), 'theme', deckThemeMenu), item('background'), item('designSuggest'), SEP, ...dfFormatItems(),   // dfFormatItems: package designfile
     ] },
     { id: 'arrange', label: 'menu.arrange', icon: 'front', items: () => [
       item('front'), item('forward'), item('backward'), item('back'), SEP,
@@ -190,16 +190,16 @@ export function menubarDefs() {
     { id: 'animation', label: 'menu.animation', icon: 'animate', items: () => [item('addAnim'), item('moreEntrance'), item('moreEmphasis'), item('moreExit'), item('morePaths'),   // package show
       sub(t('mp.custom'), 'pathCurve', [item('pathLine'), item('pathCurve'), item('pathFreeform'), item('pathScribble')]), item('editPathPoints'), item('reversePath'), item('lockPath'), SEP,
       item('effectOptions'), item('animTiming'), item('animPane'), item('animPainter'), SEP, item('playFrom'), item('previewAnim'), item('removeAnims'), SEP, item('transition'), item('moreTransitions')] },
-    { id: 'show', label: 'menu.show', icon: 'play', items: () => [item('playStart'), item('playCurrent'), item('presenterView'), item('readingView'), item('customShows'), item('keynoteLive'), item('subtitleSettings'), SEP,   // reading view … subtitles: package show
-      item('rehearse'), item('rehearseCoach'), item('clearTimings'), ...mediaShowItems(), sub(t('tts.menu'), 'ttsNarrate', [item('ttsNarrate'), item('ttsPlayFromStart'), item('ttsRecordLive'), SEP, item('ttsSaveNarration'), item('ttsExportMovie'), SEP, item('ttsSettings')]), item('setupShow'), ...dfShowItems(), SEP, item('hideSlide')] },   // dfShowItems: package designfile
+    { id: 'show', label: 'menu.show', icon: 'play', items: () => [item('playStart'), item('playCurrent'), item('presenterView'), item('readingView'), item('customShows'), item('presentLive'), item('subtitleSettings'), SEP,   // reading view … subtitles: package show
+      item('rehearse'), item('rehearseCoach'), item('clearTimings'), ...mediaShowItems(), sub(t('tts.menu'), 'ttsNarrate', [item('ttsNarrate'), item('ttsPlayFromStart'), item('ttsRecordLive'), SEP, item('ttsSaveNarration'), item('ttsExportMovie'), SEP, item('ttsSettings')]), item('setupShow'), item('remoteSettings'), ...dfShowItems(), SEP, item('hideSlide')] },   // dfShowItems: package designfile; remoteSettings: package remote
     // Review (package collab: comments, compare, versions, co-authoring — other packages may add rows)
     { id: 'review', label: 'menu.review', icon: 'comment', items: () => [...proofReviewItems(), SEP, ...collabReviewItems(), SEP, item('deleteSlideInk'), item('deleteAllInk'), item('hideInk')] },   // ink items: package show
     // package macros: the Developer tab (macros, macro editor, recorder, macro security)
-    { id: 'developer', label: 'menu.developer', icon: 'developerTab', items: () => [item('macros'), item('vbaEditor'), SEP, store._macroRec ? item('stopRecording') : item('recordMacro'), SEP, item('macroSecurity'), item('enableMacros'), SEP, item('actionSettings'), item('saveAsMacro')].filter(Boolean) },
+    { id: 'developer', label: 'menu.developer', icon: 'developerTab', items: () => [item('macros'), item('basicEditor'), SEP, store._macroRec ? item('stopRecording') : item('recordMacro'), SEP, item('macroSecurity'), item('enableMacros'), SEP, item('actionSettings'), item('saveAsMacro')].filter(Boolean) },
     { id: 'ai', label: 'menu.ai', icon: 'ai', items: () => [
       item('aiGenerate'), SEP, item('aiRewrite'), item('aiShorten'), item('aiExpand'), item('aiFix'), sub(t('cmd.aiTranslate'), 'translate', [item('aiToKo'), item('aiToEn')]), SEP,
       item('aiNotes'), item('aiNotesAll'), item('aiSummary'), item('aiTitles'), item('aiQuiz'), item('aiChat'), SEP,
-      item('aiOrganize'), item('aiAddSlide'), item('translateDeck'), item('designer'), SEP, item('aiSettings'),
+      item('aiOrganize'), item('aiAddSlide'), item('translateDeck'), item('designSuggest'), SEP, item('aiSettings'),
     ] },
     { id: 'help', label: 'menu.help', icon: 'help', items: () => [item('welcome'), item('guide'), item('tutorial'), item('shortcuts'), SEP, item('templates'), item('samples'), item('checkDoc'), SEP, item('dbSettings'), item('aiSettings'), SEP, item('about')] },
   ];
@@ -248,9 +248,9 @@ export function elementMenu(el) {
   items.push(...tableContextItems(el, item));   // package tables
   if (el.type === 'image') items.push(item('crop'), item('replaceImage'), sub(t('pic.picture'), 'picFormat', () => pictureMenu(item)), item('picSaveAs'), item('convertToShape'), SEP);   // convertToShape: package fillline
   else items.push(item('picSaveAs'), SEP);   // pictures package: Save as Picture for any object
-  if (['image', 'chart', 'table', 'media', 'icon', 'group', 'shape'].includes(el.type)) items.push(item('altText'), item('designer'), SEP);   // package proof
-  items.push(...smartArtMenuItems(el, item));   // package extras: Convert to SmartArt / Text / Shapes
-  items.push(...tmElementItems(el, item, store.slide ? (findElementTm(store.slide, el.id)?.parent || null) : null));   // package textmore: SmartArt Design
+  if (['image', 'chart', 'table', 'media', 'icon', 'group', 'shape'].includes(el.type)) items.push(item('altText'), item('designSuggest'), SEP);   // package proof
+  items.push(...diagramMenuItems(el, item));   // package extras: Convert to Diagram Graphic / Text / Shapes
+  items.push(...tmElementItems(el, item, store.slide ? (findElementTm(store.slide, el.id)?.parent || null) : null));   // package textmore: Diagram Graphic Design
   if (el.type === 'onlineVideo') items.push(item('onlineVideo', { label: t('xov.replace') }), SEP);   // package extras
   items.push(...addinContextItems(el, item));   // package online: poll rows
   if (el.type === 'chart') items.push(...chartContextItems(), SEP);   // package charts

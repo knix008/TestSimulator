@@ -23,11 +23,11 @@ check as you type) are in **Settings › Proofing**.
 
 **한국어.** **검토 › 언어 › 교정 언어 설정…** 은 선택한 텍스트(편집 중이면 선택 영역)의 교정 언어를 국기와 함께
 33개 언어 중에서 고르고, "맞춤법 및 문법 검사 안 함"을 지정합니다. **모든 텍스트의 언어 변경…** 은 문서의 모든
-텍스트에 한 언어를 지정합니다. 교정 언어는 PowerPoint 파일의 `lang` / `noProof` 로 저장됩니다.
+텍스트에 한 언어를 지정합니다. 교정 언어는 PPTX 파일의 `lang` / `noProof` 로 저장됩니다.
 
 **English.** **Review › Language › Set Proofing Language…** marks the selected text (or the selection while editing)
 with one of 33 languages, shown with flags, and can turn off "check spelling and grammar". **Change Language of All
-Text…** marks every text of the deck. The language is saved as PowerPoint's `lang` / `noProof`.
+Text…** marks every text of the deck. The language is saved as the PPTX `lang` / `noProof`.
 
 ## 번역 / Translate
 
@@ -102,14 +102,14 @@ order by layout, header row, unmerge, enlarge, insert captions …). The **Readi
 readers read by dragging rows or with the arrows — the stacking order does not change. The **Alt Text** pane writes a
 description or marks an object decorative; charts and tables can be described automatically, other objects with the AI.
 
-## 디자인 아이디어 / Design Ideas
+## 디자인 제안 / 디자인 제안
 
-**한국어.** **검토 › 디자인 아이디어**(서식·AI 메뉴, 개체 오른쪽 클릭에도 있음)는 현재 슬라이드의 제목·글머리 기호·그림·
+**한국어.** **검토 › 디자인 제안**(서식·AI 메뉴, 개체 오른쪽 클릭에도 있음)는 현재 슬라이드의 제목·글머리 기호·그림·
 차트/표/미디어를 분석해 테마 색으로 8개 이상의 배치(강조선, 왼쪽 패널, 위쪽 띠, 카드, 번호 목록, 갈매기형 단계,
 타임라인, 어두운 배경, 그림 왼쪽/오른쪽/전체 배경/원형 등)를 미리 보기로 보여 줍니다. 클릭하면 적용되고 실행 취소할 수
 있습니다. 오프라인에서 동작하며 **AI로 순위 정하기** 는 선택 사항입니다. 그림을 넣으면 자동으로 열립니다(끌 수 있음).
 
-**English.** **Review › Design Ideas** (also in the Format and AI menus and on the object right-click menu) analyses the
+**English.** **Review › Design Suggestions** (also in the Format and AI menus and on the object right-click menu) analyses the
 current slide's title, bullets, pictures and charts / tables / media and shows at least 8 layouts in the deck's theme
 colours as live thumbnails (accent line, side panel, top band, cards, numbered list, chevron process, timeline, dark,
 picture left / right / full bleed / circle …). A click applies one; Undo reverts it. It works offline; **Rank with AI** is
@@ -128,17 +128,17 @@ time, pace (words per minute, 100–165 is comfortable), words, filler words ("u
 language, reading the slide text aloud, inclusive-language suggestions, time and pace per slide, the transcript and **AI
 coaching tips**. The slide timings can be kept as with Rehearse Timings.
 
-## Word·개요에서 만들기 / New from Word or Outline
+## DOCX 문서·개요에서 만들기 / New from DOCX or Outline
 
-**한국어.** **파일 › Word·개요에서 새 프레젠테이션…** 에서 .docx, .md, .txt 파일을 고르면 제목 스타일은 제목 슬라이드,
+**한국어.** **파일 › DOCX 문서·개요에서 새 프레젠테이션…** 에서 .docx, .md, .txt 파일을 고르면 제목 스타일은 제목 슬라이드,
 제목 1은 슬라이드 제목, 제목 2·3과 목록 단락은 글머리 기호 수준이 됩니다. 본문 단락은 발표자 노트·글머리 기호·제외 중에
-고르고, 테마와 "새 프레젠테이션 / 현재 슬라이드 다음에 삽입"을 고릅니다(가져오기 메뉴의 "Word·개요에서 슬라이드
+고르고, 테마와 "새 프레젠테이션 / 현재 슬라이드 다음에 삽입"을 고릅니다(가져오기 메뉴의 "DOCX 문서·개요에서 슬라이드
 삽입…" 도 같습니다).
 
-**English.** **File › New from Word or Outline…** reads a .docx, .md or .txt file: the Title style becomes the title
+**English.** **File › New from DOCX or Outline…** reads a .docx, .md or .txt file: the Title style becomes the title
 slide, Heading 1 the slide titles, Heading 2 / 3 and list paragraphs bullet levels. Body paragraphs go to the speaker
 notes, become bullets or are skipped; choose the theme and "new presentation / insert after the current slide" (Import
-› Slides from Word or Outline… does the same).
+› Slides from DOCX or Outline… does the same).
 
 ## AI 슬라이드 정리·슬라이드 추가 / AI Organize slides, Add a slide about…
 
@@ -168,13 +168,13 @@ for This Rule and the options. The View menu also has the "Check Spelling as You
 ## 오프라인 사전·데스크톱 음성 / Offline dictionaries, desktop speech
 
 **한국어.** 한국어 맞춤법은 내장 hunspell-dict-ko 사전으로 오프라인에서 검사합니다(조사·어미·합성어 포함, 처음 한국어를
-검사할 때 불러옵니다). 영어 동의어 사전은 내장 WordNet(MyThes) 사전을 오프라인으로 쓰고, "AI에게 더 묻기" 로 AI 결과를
+검사할 때 불러옵니다). 영어 동의어 사전은 내장 동의어 데이터(MyThes) 사전을 오프라인으로 쓰고, "AI에게 더 묻기" 로 AI 결과를
 더할 수 있습니다(한국어 동의어는 AI). 데스크톱에서는 받아쓰기와 발표 코치가 Windows 음성 인식을 사용합니다 — 그
 언어의 Windows 음성 인식 언어 팩이 없으면(예: 한국어) 설치 방법을 알려 줍니다. 데스크톱 발표 코치의 실시간 표시는 청중
 창에 나타납니다.
 
 **English.** Korean spelling is checked offline with the built-in hunspell-dict-ko dictionary (particles, endings and
-compounds; loaded the first time Korean text is checked). The English thesaurus uses the built-in WordNet (MyThes) data
+compounds; loaded the first time Korean text is checked). The English thesaurus uses the built-in thesaurus data (MyThes) data
 offline; "Ask the AI for more" adds AI results (Korean synonyms come from the AI). On the desktop, Dictate and the
 Presenter Coach use Windows speech recognition — when the Windows speech language pack for the language is missing
 (e.g. Korean) a message says how to install it. On the desktop the Coach's live feedback appears in the audience window.

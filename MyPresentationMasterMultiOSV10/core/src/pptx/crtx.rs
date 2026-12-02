@@ -1,8 +1,8 @@
-//! Chart templates (package charts): a chart model ⇄ Office chart template (.crtx) — an OPC
-//! package whose main part is the chart (`chart/chart.xml`, or `chart/chartEx.xml` for Office 2016
-//! kinds) with its chart style and colour parts, as Office writes to Templates\Charts. The app's
+//! Chart templates (package charts): a chart model ⇄ chart template (.crtx) — an OPC
+//! package whose main part is the chart (`chart/chart.xml`, or `chart/chartEx.xml` for extended
+//! kinds) with its chart style and colour parts. The app's
 //! own template fields (formatting with no OOXML form) ride in an extension of the chart part
-//! (`c:extLst` / `cx:extLst`, uri EXT_URI) that Office ignores.
+//! (`c:extLst` / `cx:extLst`, uri EXT_URI) that other programs ignore.
 
 use super::chart::{chart_from_xml, chart_xml};
 use super::chartex;

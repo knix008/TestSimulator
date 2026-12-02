@@ -1,6 +1,6 @@
-// Graphics (SVG pictures) — package fillline: PowerPoint's Graphics Format tab.
+// Graphics (SVG pictures) — package fillline: the Graphics Format tab.
 //   Graphics Fill / Graphics Outline recolour every part of an SVG picture (a new SVG media file,
-//   so PowerPoint receives the recoloured graphic too), Graphics Styles apply fill + outline
+//   so other PPTX readers receive the recoloured graphic too), Graphics Styles apply fill + outline
 //   presets, Reset Graphic restores the original, Convert to Shape turns the SVG into editable
 //   freeform shapes (a group when there are several) keeping their fills and outlines.
 import { store } from '../core/store.js';
@@ -75,7 +75,7 @@ export function recolorSvg(text, { fill = null, outline = null } = {}) {
   } finally { done(); }
 }
 
-/** SVG text → PNG bytes (the raster copy PowerPoint shows when it cannot read the SVG). */
+/** SVG text → PNG bytes (the raster copy PPTX readers show when they cannot read the SVG). */
 async function rasterize(text, w, h) {
   const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
   try {
@@ -118,7 +118,7 @@ export const graphicsFill = (color) => applyGraphics({ fill: color }, t('fl.grap
 export const graphicsOutline = (color, width) => applyGraphics({ outline: color || 'none', ...(width != null ? { outlineWidth: width } : {}) }, t('fl.graphicsOutline'));
 export const resetGraphic = () => applyGraphics({ fill: null, outline: null, style: null }, t('fl.graphicsReset'));
 
-/** Graphics Styles: fill / outline presets (PowerPoint's gallery: Fill, Outline, Fill + Dark Outline, …). */
+/** Graphics Styles: fill / outline presets (gallery: Fill, Outline, Fill + Dark Outline, …). */
 export const GRAPHICS_STYLES = [
   ...['text', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'].map((k) => ({ id: `fill-${k}`, fill: `theme:${k}`, outline: 'none' })),
   ...['text', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'].map((k) => ({ id: `outline-${k}`, fill: '#ffffff', outline: `theme:${k}`, outlineWidth: 2 })),

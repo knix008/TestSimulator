@@ -120,7 +120,7 @@ fn sample_doc() -> Value {
         "hidden": true, "hideMaster": true,
         "elements": [table, chart("c1", "column", 520.0), chart("c2", "line", 830.0)],
         "notes": "",
-        "transition": { "effect": "morph", "duration": 2, "direction": "left", "advance": { "onClick": true, "after": null } },
+        "transition": { "effect": "transform", "duration": 2, "direction": "left", "advance": { "onClick": true, "after": null } },
         "animations": [], "comments": []
     });
     let chart_els: Vec<Value> = ["pie", "doughnut", "bar", "area", "scatter", "radar"].iter().enumerate()
@@ -476,7 +476,7 @@ fn export_import_round_trip() {
     // slide 2: hidden, morph, table, charts
     assert_eq!(slides[1]["hidden"], true);
     assert_eq!(slides[1]["hideMaster"], true);
-    assert_eq!(slides[1]["transition"]["effect"], "morph");
+    assert_eq!(slides[1]["transition"]["effect"], "transform");
     assert_eq!(slides[1]["background"]["type"], "image");
     let t = &slides[1]["elements"][0];
     assert_eq!(t["type"], "table");

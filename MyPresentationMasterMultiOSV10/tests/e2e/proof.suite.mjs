@@ -68,7 +68,7 @@ export async function run(url, test) {
   try {
     p = await page(b);
     await p.goto(url);
-    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', ai: { provider: 'ollama', ollamaUrl: '${aiUrl}', ollamaModel: '' } })); indexedDB.deleteDatabase('myspeechmaster'); Storage.prototype.setItem = () => {}; 1`);
+    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', ai: { provider: 'localAi', localAiUrl: '${aiUrl}', localAiModel: '' } })); indexedDB.deleteDatabase('myspeechmaster'); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     const errorsSince = () => { const e = p.errors.filter((x) => !/favicon|help\/.*\.md/.test(x)); p.errors.length = 0; return e; };
@@ -303,27 +303,27 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('designer', 'Design Ideas shows at least 8 live thumbnails; a click applies one and undo restores', async () => {
+    await test('designSuggest', 'Design Ideas shows at least 8 live thumbnails; a click applies one and undo restores', async () => {
       await E(`(() => { __msm.ops.addSlide('title-content'); const s = __msm.store.slide; __msm.store.change('t', () => { s.elements[0].text.paragraphs[0].runs[0].text = 'Plan'; const p0 = s.elements[1].text.paragraphs[0]; s.elements[1].text.paragraphs = ['One', 'Two', 'Three'].map(x => ({ ...p0, runs: [{ ...p0.runs[0], text: x }] })); }); })()`);
-      await E('(__msm.run("designer"), 1)');
-      await p.waitFor('document.querySelectorAll(".designer-card .slide-scaled").length >= 8', 8000);
+      await E('(__msm.run("designSuggest"), 1)');
+      await p.waitFor('document.querySelectorAll(".suggest-card .slide-scaled").length >= 8', 8000);
       const before = await E('JSON.stringify(__msm.store.slide.elements)');
-      await clickSel('.designer-card[data-variant="cards"]');
+      await clickSel('.suggest-card[data-variant="cards"]');
       await sleep(300);
-      ok(await E('__msm.store.slide.elements.filter(e => e.designer === "item").length') === 3, 'cards applied');
+      ok(await E('__msm.store.slide.elements.filter(e => e.designSuggest === "item").length') === 3, 'cards applied');
       await E('(__msm.run("undo"), 1)');
       ok(await E('JSON.stringify(__msm.store.slide.elements)') === before, 'undo');
       await clickText('.review-body .ibtn', 'Rank with AI');
-      await p.waitFor('document.querySelector(".designer-card")?.dataset.variant === "dark"', 8000);
+      await p.waitFor('document.querySelector(".suggest-card")?.dataset.variant === "dark"', 8000);
       noErrors();
     });
 
-    await test('designer', 'inserting a picture opens Design Ideas automatically', async () => {
+    await test('designSuggest', 'inserting a picture opens Design Ideas automatically', async () => {
       await E('(__msm.run("spelling"), 1)');
       await sleep(200);
       await E(`(async () => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAE0lEQVR4nGP4z8DwnwEJMBHmAABZ2wUDOUnc8QAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); await __msm.files.addImageBytes(png, 'dot.png'); })()`);
-      await p.waitFor('document.querySelector(".review-mode.active")?.dataset.mode === "designer"', 5000);
-      await p.waitFor('document.querySelectorAll(".designer-card").length >= 8', 5000);
+      await p.waitFor('document.querySelector(".review-mode.active")?.dataset.mode === "designSuggest"', 5000);
+      await p.waitFor('document.querySelectorAll(".suggest-card").length >= 8', 5000);
       noErrors();
     });
 

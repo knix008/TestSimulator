@@ -1,9 +1,9 @@
 // package macros: runs one macro (JavaScript or VBA) against a document copy (DOM-free).
 // The macro worker (macroWorker.js) calls it with a host that relays to the editor; tests call it
 // directly. Breakpoints / stepping: `debug` = { breakpoints: Set('Module:line'), mode, pause(info) → action }.
-import { VbaVM, EndSignal, StopSignal, describe } from './vbaInterp.js';
-import { VbaError, toStr, defaultValue, isObj, NOTHING, vbaFormat, VB_CONSTANTS } from './vbaLib.js';
-import { VbaSyntaxError } from './vbaParser.js';
+import { BasicVM, EndSignal, StopSignal, describe } from './basicInterp.js';
+import { BasicError, toStr, defaultValue, isObj, NOTHING, basicFormat, VB_CONSTANTS } from './basicLib.js';
+import { BasicSyntaxError } from './basicParser.js';
 import { createObjectModel, CONSTANTS, hexToRgbLong } from './objectModel.js';
 import { instrumentJs, scanJs, wrap, unwrap } from './jsMacro.js';
 
@@ -51,7 +51,7 @@ export function textOf(v) {
 
 /** Every macro of the document's modules: [{ module, name, lang, line, runnable }]. */
 export async function listMacros(modules) {
-  const { listProcedures } = await import('./vbaParser.js');
+  const { listProcedures } = await import('./basicParser.js');
   const { listJsMacros } = await import('./jsMacro.js');
   const out = [];
   for (const m of modules || []) {
@@ -88,7 +88,7 @@ function checkJsSource(src, name) {
 /**
  * Runs a macro. opts:
  *   doc        document JSON (edited in place; the result is the same object unless a command replaced it)
- *   modules    [{ name, lang: 'vba' | 'js', source }]
+ *   modules    [{ name, lang: 'basic' | 'js', source }]
  *   entry      'Module.Macro' | 'Macro' | null (immediate: `immediate` text)
  *   host       see objectModel.js + { msgBox, inputBox, print(text, newline), runCommand(id, doc) → Promise<doc|null> }
  *   debug      { breakpoints: Set<'Module:line'>, mode: 'run'|'step'|'over'|'out', pause(info) → Promise<'continue'|'step'|'over'|'out'|'stop'>, stopped }
@@ -107,7 +107,7 @@ export async function runMacro({ doc, modules = [], entry, immediate = null, arg
   // which module holds the entry
   const target = entry ? findEntry(modules, entry) : null;
   if (entry && !target) throw new MacroError(`The macro "${entry}" was not found`, { kind: 'compile' });
-  const lang = forceLang || target?.lang || 'vba';
+  const lang = forceLang || target?.lang || 'basic';
   const pauseAt = async (module, line, extra) => {
     if (!dbg) return;
     if (dbg.stopped) throw new EndSignal();
@@ -121,12 +121,12 @@ export async function runMacro({ doc, modules = [], entry, immediate = null, arg
     dbg.depth = depth;
   };
 
-  if (lang === 'vba') {
-    const vbaMods = modules.filter((m) => m.lang !== 'js');
+  if (lang === 'basic') {
+    const basicMods = modules.filter((m) => m.lang !== 'js');
     let vm;
     try {
-      vm = new VbaVM({
-        modules: vbaMods.map((m) => ({ name: m.name, source: m.source, kind: m.kind })),
+      vm = new BasicVM({
+        modules: basicMods.map((m) => ({ name: m.name, source: m.source, kind: m.kind })),
         root: om.root, constants: om.constants,
         host: {
           msgBox: (p, b, t) => host.msgBox?.(p, b, t) ?? 1,
@@ -229,7 +229,7 @@ export async function runMacro({ doc, modules = [], entry, immediate = null, arg
     if (e instanceof EndSignal) return { doc: cur, value: undefined, stopped: true };
     if (e?.abort) throw new MacroError(e.message, { module: loc.module, line: loc.line, kind: e.kind });
     if (e instanceof MacroError) { if (!e.line) { e.module ||= loc.module; e.line = loc.line; } throw e; }
-    throw new MacroError(`${e?.name && e.name !== 'Error' ? `${e.name}: ` : ''}${e?.message || e}`, { module: loc.module, line: loc.line, number: e?.vbaNumber || 0 });
+    throw new MacroError(`${e?.name && e.name !== 'Error' ? `${e.name}: ` : ''}${e?.message || e}`, { module: loc.module, line: loc.line, number: e?.basicNumber || 0 });
   }
 }
 
@@ -245,7 +245,7 @@ function findEntry(modules, entry) {
     } else {
       const re = new RegExp(`^\\s*(?:public\\s+|private\\s+)?(?:static\\s+)?(?:sub|function)\\s+(${want.replace(/[^\w]/g, '')})\\b`, 'im');
       const hit = re.exec(m.source || '');
-      if (hit) return { module: m, name: hit[1], lang: 'vba' };
+      if (hit) return { module: m, name: hit[1], lang: 'basic' };
     }
   }
   return null;
@@ -254,8 +254,8 @@ function findEntry(modules, entry) {
 function toMacroError(e) {
   if (e instanceof MacroError) return e;
   if (e?.abort) return new MacroError(e.message, { module: e.module || '', line: e.line || 0, kind: e.kind || 'timeout' });
-  if (e instanceof VbaSyntaxError) return new MacroError(e.message.startsWith('Compile error') ? e.message : `Compile error: ${e.message}`, { module: e.module, line: e.line, kind: 'compile' });
-  if (e instanceof VbaError) return new MacroError(`Run-time error '${e.number}': ${e.description || e.message}`, { module: e.module, line: e.line, number: e.number });
+  if (e instanceof BasicSyntaxError) return new MacroError(e.message.startsWith('Compile error') ? e.message : `Compile error: ${e.message}`, { module: e.module, line: e.line, kind: 'compile' });
+  if (e instanceof BasicError) return new MacroError(`Run-time error '${e.number}': ${e.description || e.message}`, { module: e.module, line: e.line, number: e.number });
   return new MacroError(String(e?.message || e), { module: e?.module || '', line: e?.line || 0 });
 }
 
@@ -271,7 +271,7 @@ function jsGlobals(om, host, loc, run) {
     MsgBox: (prompt, buttons = 0, title = '') => Promise.resolve(host.msgBox?.(textOf(prompt), Number(buttons) || 0, textOf(title)) ?? 1),
     InputBox: (prompt, title = '', def = '') => Promise.resolve(host.inputBox?.(textOf(prompt), textOf(title), textOf(def)) ?? ''),
     RGB: (r, g2, b) => hexToRgbLong(`#${[r, g2, b].map((x) => Math.max(0, Math.min(255, Math.round(Number(x) || 0))).toString(16).padStart(2, '0')).join('')}`),
-    Format: (v, f) => vbaFormat(unwrap(v), f),
+    Format: (v, f) => basicFormat(unwrap(v), f),
     Debug: { Print: print, Assert: (c) => { if (!c) throw new MacroError('Debug.Assert failed', { module: loc.module, line: loc.line }); } },
     console: { log: print, info: print, warn: (...a) => host.print?.(`⚠ ${a.map((x) => textOf(x)).join(' ')}`, true), error: (...a) => host.print?.(`✖ ${a.map((x) => textOf(x)).join(' ')}`, true), debug: print },
     Run: (name, ...a) => run(name, a),

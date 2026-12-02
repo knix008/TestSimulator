@@ -183,7 +183,7 @@ const countWords = (s) => {
   return n;
 };
 
-/** Statistics like PowerPoint's Properties › Statistics and Word Count. */
+/** Statistics (Properties › Statistics) and word count. */
 export function wordStats(doc) {
   const per = [];
   const tot = { slides: doc.slides.length, hiddenSlides: 0, words: 0, chars: 0, charsNoSpaces: 0, paragraphs: 0, lines: 0, notesWords: 0, notesPages: 0, images: 0, charts: 0, tables: 0, media: 0, shapes: 0, textBoxes: 0, korean: 0, latin: 0, sections: (doc.sections || []).length };

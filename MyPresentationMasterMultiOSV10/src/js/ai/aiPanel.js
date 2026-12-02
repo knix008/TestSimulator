@@ -44,7 +44,7 @@ export function renderAiPanel() {
 
   const drawStatus = async () => {
     const ai = settings.get('ai');
-    status.innerHTML = `<span class="ai-dot"></span>${escapeHtml(ai.provider)} · ${escapeHtml(ai.provider === 'ollama' ? ai.ollamaModel || 'auto' : ai.provider === 'openai' ? ai.openaiModel : ai.claudeModel)}<button type="button" class="ibtn" style="margin-left:auto;height:22px">${icon('settings')}</button>`;
+    status.innerHTML = `<span class="ai-dot"></span>${escapeHtml(ai.provider)} · ${escapeHtml(ai.provider === 'localAi' ? ai.localAiModel || 'auto' : ai.provider === 'openai' ? ai.openaiModel : ai.claudeModel)}<button type="button" class="ibtn" style="margin-left:auto;height:22px">${icon('settings')}</button>`;
     status.querySelector('button').addEventListener('click', () => import('../editor/settingsDialog.js').then((m) => m.openSettings('ai')));
     const r = await testConnection();
     status.querySelector('.ai-dot').classList.add(r.ok ? 'ok' : 'bad');

@@ -2,7 +2,7 @@
 // * TrueType files of the fonts the deck uses are found locally (desktop: the system font files via
 //   extras_font_files; web: Local Font Access when the user allows it) and embedded only when the
 //   font's OS/2 fsType allows it (not Restricted License, not bitmap-only).
-// * PPTX: ppt/fonts/fontN.fntdata (Embedded OpenType, uncompressed — the form PowerPoint reads),
+// * PPTX: ppt/fonts/fontN.fntdata (Embedded OpenType, uncompressed — the form PPTX readers expect),
 //   p:embeddedFontLst + p:presentation embedTrueTypeFonts="1", the font relationships and the
 //   application/x-fontdata content type.
 // * .spch: doc.embeddedFonts = [{ family, style, media }] with the TrueType bytes as media; the page
@@ -75,7 +75,7 @@ export function permissionName(fsType) {
   return 'installable';
 }
 
-/** Embedded OpenType around a TrueType file: version 0x00020002 (the header PowerPoint writes in
+/** Embedded OpenType around a TrueType file: version 0x00020002 (the header PPTX writers use in
  *  .fntdata), no MicroType Express compression, no XOR. */
 export function toEot(ttf, info = fontInfo(ttf)) {
   const str = (s) => { const out = new Uint8Array(s.length * 2); for (let i = 0; i < s.length; i++) { out[i * 2] = s.charCodeAt(i) & 255; out[i * 2 + 1] = s.charCodeAt(i) >> 8; } return out; };

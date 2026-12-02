@@ -3,7 +3,7 @@
 import http from 'node:http';
 import { launch, page, sleep } from './cdp.mjs';
 
-function fakeOllama() {
+function fakeLocalAi() {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
       res.setHeader('Access-Control-Allow-Origin', '*');
@@ -36,14 +36,14 @@ function fakeOllama() {
 const ok = (cond, msg) => { if (!cond) throw new Error(msg || 'assertion failed'); };
 
 export async function run(url, test) {
-  const ai = await fakeOllama();
+  const ai = await fakeLocalAi();
   const aiUrl = `http://127.0.0.1:${ai.address().port}`;
   const b = await launch({ width: 1500, height: 950 });
   let p;
   try {
     p = await page(b);
     await p.goto(url);
-    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', ai: { provider: 'ollama', ollamaUrl: '${aiUrl}', ollamaModel: '' } })); indexedDB.deleteDatabase('myspeechmaster'); Storage.prototype.setItem = () => {}; 1`);
+    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', ai: { provider: 'localAi', localAiUrl: '${aiUrl}', localAiModel: '' } })); indexedDB.deleteDatabase('myspeechmaster'); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     const errorsSince = () => { const e = p.errors.filter((x) => !/favicon|help\/.*\.md/.test(x)); p.errors.length = 0; return e; };
@@ -105,7 +105,7 @@ export async function run(url, test) {
       await E('__msm.store.goto(__msm.store.doc.slides[0].id)');
       const n = await E(`(async () => { const ch = await import('/js/render/charts.js'); const o = __msm.ops;
         o.insertText('Hello'); o.insertShape('star5'); o.insertShape('rightArrow'); o.insertLine('arrow'); o.insertTable(3,3); o.insertChart(ch.sampleChart('pie')); o.insertIcon('star');
-        o.insertSmartArt('process', ['A','B','C']); o.insertSmartArt('cycle', ['A','B','C','D']); o.insertSmartArt('hierarchy', ['Boss','A','B']);
+        o.insertDiagram('process', ['A','B','C']); o.insertDiagram('cycle', ['A','B','C','D']); o.insertDiagram('hierarchy', ['Boss','A','B']);
         const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAE0lEQVR4nGP4z8DwnwEJMBHmAABZ2wUDOUnc8QAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
         await __msm.files.addImageBytes(png, 'dot.png');
         return __msm.store.slide.elements.length; })()`);
@@ -270,7 +270,7 @@ export async function run(url, test) {
       noErrors();
     });
     await test('show', 'Magic Move (morph) between duplicated slides', async () => {
-      await E(`(() => { __msm.ops.addSlide('blank'); __msm.ops.insertShape('ellipse', { x: 100, y: 100, w: 150, h: 150 }); __msm.run('duplicateSlide'); const s = __msm.store.slide; __msm.store.change('m', () => { s.elements[0].x = 900; s.elements[0].w = 250; s.transition.effect = 'morph'; s.transition.duration = 0.3; }); })()`);
+      await E(`(() => { __msm.ops.addSlide('blank'); __msm.ops.insertShape('ellipse', { x: 100, y: 100, w: 150, h: 150 }); __msm.run('duplicateSlide'); const s = __msm.store.slide; __msm.store.change('m', () => { s.elements[0].x = 900; s.elements[0].w = 250; s.transition.effect = 'transform'; s.transition.duration = 0.3; }); })()`);
       await E('__msm.store.goto(__msm.store.doc.slides[__msm.store.slideIndex - 1].id); __msm.run("playCurrent")');
       await sleep(500);
       await E('window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }))');

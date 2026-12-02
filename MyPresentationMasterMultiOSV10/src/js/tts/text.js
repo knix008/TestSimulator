@@ -120,4 +120,4 @@ export function narrationTiming(plan, durations, { gap = 0.5, sentenceGap = 0.15
 }
 
 /** Cache key of one clip. */
-export const clipKey = (text, o) => `${o.engine || 'supertonic'}|${o.model || ''}|${o.lang}|${o.voice}|${o.speed}|${o.steps || ''}|${text}`;
+export const clipKey = (text, o) => `${o.engine || 'neural'}|${o.model || ''}|${o.lang}|${o.voice}|${o.speed}|${o.steps || ''}|${text}`;

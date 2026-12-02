@@ -58,7 +58,7 @@ fn doc() -> Value {
     let s2 = json!({ "id": "s2", "layout": "blank", "background": { "type": "solid", "color": "#202020" }, "hidden": true, "hideMaster": false,
         "elements": charts, "notes": "", "transition": { "effect": "fade", "duration": 0.7, "direction": "left", "advance": { "onClick": true, "after": null } }, "animations": [], "comments": [] });
     let s3 = json!({ "id": "s3", "layout": "title-content", "background": null, "hidden": false, "hideMaster": false,
-        "elements": [el("g1", "group", 100.0, 100.0, 600.0, 200.0, json!({ "name": "SmartArt process", "children": [
+        "elements": [el("g1", "group", 100.0, 100.0, 600.0, 200.0, json!({ "name": "Diagram process", "children": [
             el("g1a", "shape", 100.0, 100.0, 250.0, 200.0, json!({ "shape": "roundRect", "adj": null, "fill": { "type": "solid", "color": "theme:accent1" }, "line": null, "text": tb("Step 1") })),
             el("g1b", "shape", 450.0, 100.0, 250.0, 200.0, json!({ "shape": "roundRect", "adj": null, "fill": { "type": "solid", "color": "theme:accent2" }, "line": null, "text": tb("Step 2") }))
         ] }))],
@@ -321,7 +321,7 @@ fn opendocument_round_trip() {
 }
 
 #[test]
-fn smartart_drawing_import() {
+fn diagram_drawing_import() {
     // an exported deck + a SmartArt graphic frame whose drawing part holds two shapes
     let b = bundle_bytes();
     let pptx = export_document(&b, "pptx", None, b"").unwrap();
@@ -347,15 +347,15 @@ fn smartart_drawing_import() {
     w.add("ppt/diagrams/drawing99.xml", drawing.as_bytes(), true).unwrap();
     let x = w.finish().unwrap();
     let (d, _) = decode(&open_document(&x, None).unwrap());
-    let own = d["slides"][2]["elements"].as_array().unwrap().iter().find(|e| e["name"] == "SmartArt process").expect("the app's SmartArt, exported natively").clone();
+    let own = d["slides"][2]["elements"].as_array().unwrap().iter().find(|e| e["name"] == "Diagram process").expect("the app's SmartArt, exported natively").clone();
     assert_eq!(own["type"], "group");
     assert_eq!(own["children"].as_array().unwrap().len(), 2);
     let z = myspeech_core::zip::read(&pptx).unwrap();
     assert!(z.get("ppt/diagrams/data1.xml").is_some() && z.get("ppt/diagrams/drawing1.xml").is_some(), "native diagram parts");
     let g = d["slides"][2]["elements"].as_array().unwrap().iter().find(|e| e["name"] == "Diagram 1").expect("smartart group").clone();
     assert_eq!(g["type"], "group");
-    assert_eq!(g["smartArt"]["kind"], "process");
-    assert_eq!(g["smartArt"]["items"], json!(["Plan", "Do"]));
+    assert_eq!(g["diagram"]["kind"], "process");
+    assert_eq!(g["diagram"]["items"], json!(["Plan", "Do"]));
     let kids = g["children"].as_array().unwrap();
     assert_eq!(kids.len(), 2);
     assert_eq!(kids[1]["text"]["paragraphs"][0]["runs"][0]["text"], "Do");
@@ -390,7 +390,7 @@ fn ext_doc() -> Value {
     els.push(el("fx", "shape", 800.0, 100.0, 200.0, 150.0, json!({ "shape": "ellipse", "adj": null, "fill": { "type": "solid", "color": "#336699" }, "line": null, "text": text,
         "glow": { "color": "#ffc000", "size": 10 }, "softEdge": 5, "shadow": { "kind": "inner", "color": "#00000080", "blur": 6, "dx": 3, "dy": 3 },
         "rot3d": { "preset": "perspectiveRight", "x": 20, "y": 10, "z": 0, "persp": 45 }, "format3d": { "bevel": { "kind": "circle", "w": 6, "h": 6 }, "bevelB": null, "depth": { "size": 10, "color": "#ff0000" }, "contour": null, "material": "metal", "lighting": "balanced", "lightAngle": 0 },
-        "alt": { "text": "A blue ellipse", "decorative": false }, "designer": "decor" })));
+        "alt": { "text": "A blue ellipse", "decorative": false }, "designSuggest": "decor" })));
     els.push(el("pic2", "image", 100.0, 400.0, 200.0, 150.0, json!({ "media": "img", "crop": { "l": -0.1, "t": 0, "r": 0, "b": 0 }, "filters": {}, "radius": 0, "mask": "ellipse", "line": { "color": "#000000", "width": 4, "dash": "solid", "compound": "dbl" },
         "pic": { "brightness": 20, "contrast": -10, "saturation": 150, "temperature": 8000, "sharpen": 25, "recolor": { "kind": "bw", "level": 50 }, "transparency": 30, "artistic": { "effect": "pencilSketch", "amount": 40 } } })));
     els.push(el("eq", "equation", 400.0, 400.0, 300.0, 100.0, json!({ "latex": "\\frac{a}{b}", "fontSize": 28, "color": "theme:text", "display": true, "align": "center",

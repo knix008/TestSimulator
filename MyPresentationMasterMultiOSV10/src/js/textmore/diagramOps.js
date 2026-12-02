@@ -1,15 +1,15 @@
 // Package textmore — SmartArt Design / Format editing (DOM-free, unit-tested). The extras package
-// builds a SmartArt group from nodes (extras/smartArt.js: buildSmartArt, smartArtNodes); here the
+// builds a SmartArt group from nodes (extras/diagram.js: buildDiagram, diagramNodes); here the
 // nodes are edited and the graphic is laid out again with its options kept:
-//   smartArt.colors  colour scheme id (SA_COLORS)       smartArt.style  SmartArt Style id (SA_STYLES)
-//   smartArt.rtl     Right to Left                      smartArt.assist node indexes that are assistants
+//   diagram.colors  colour scheme id (SA_COLORS)       diagram.style  SmartArt Style id (SA_STYLES)
+//   diagram.rtl     Right to Left                      diagram.assist node indexes that are assistants
 // Node edits: addNode(nodes, i, where) where = after | before | above | below | assistant,
 // promoteNode, demoteNode, moveNode(±1), deleteNode. relayout(g, nodes, opts) → the new group.
-import { buildSmartArt, smartArtNodes, saLayout, SA_LAYOUTS, isSmartArt } from '../extras/smartArt.js';
+import { buildDiagram, diagramNodes, saLayout, SA_LAYOUTS, isDiagram } from '../extras/diagram.js';
 import { walkElements } from '../core/model.js';
 import { deepClone } from '../core/util.js';
 
-export { SA_LAYOUTS, isSmartArt, smartArtNodes };
+export { SA_LAYOUTS, isDiagram, diagramNodes };
 
 const ACC = ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'];
 /** Change Colors gallery: [id, fill(i, n) → color, line, text]. */
@@ -114,8 +114,8 @@ export function deleteNode(nodes, i) {
 
 /** The SmartArt's nodes with their assistant marks. */
 export function nodesOf(g) {
-  const nodes = smartArtNodes(g).map((x) => ({ text: x.text, level: x.level }));
-  for (const k of g.smartArt?.assist || []) if (nodes[k]) nodes[k].assistant = true;
+  const nodes = diagramNodes(g).map((x) => ({ text: x.text, level: x.level }));
+  for (const k of g.diagram?.assist || []) if (nodes[k]) nodes[k].assistant = true;
   return nodes;
 }
 
@@ -124,7 +124,7 @@ export function nodeIndexOfShape(g, shape) {
   if (!shape || shape.saItem == null) return -1;
   const tagged = (g.children || []).filter((c) => c.saItem != null && c.text?.paragraphs).sort((a, b) => a.saItem - b.saItem);
   if (!tagged.length) return -1;
-  const hier = g.smartArt?.kind === 'hierarchy';
+  const hier = g.diagram?.kind === 'hierarchy';
   let idx = 0;
   const text = (p) => (p?.runs || []).map((r) => r.text).join('').replace(/\s+/g, ' ').trim();
   for (const s of tagged) {
@@ -141,24 +141,24 @@ export function nodeIndexOfShape(g, shape) {
 
 /** Lay the graphic out again from nodes, keeping its layout, colours, style, direction and assistants. */
 export function relayout(g, nodes, { variant, colors, style, rtl, reset = false } = {}) {
-  const sa = g.smartArt || {};
-  const lay = saLayout(variant || sa.variant || sa.kind || (g.name || '').replace(/^SmartArt\s*/, '') || 'list');
+  const sa = g.diagram || {};
+  const lay = saLayout(variant || sa.variant || sa.kind || (g.name || '').replace(/^Diagram\s*/, '') || 'list');
   const list = nodes.length ? nodes : [{ text: ' ', level: 0 }];
-  const ng = buildSmartArt(lay.id, list.map((x) => ({ text: x.text || ' ', level: x.level, assistant: !!x.assistant })), { x: g.x, y: g.y, w: g.w, h: g.h });
+  const ng = buildDiagram(lay.id, list.map((x) => ({ text: x.text || ' ', level: x.level, assistant: !!x.assistant })), { x: g.x, y: g.y, w: g.w, h: g.h });
   ng.id = g.id;
-  for (const k of ['name', 'rot', 'opacity', 'alt', 'locked', 'hidden', 'link']) if (g[k] !== undefined && !(k === 'name' && /^SmartArt\b/.test(g.name || ''))) ng[k] = deepClone(g[k]);
+  for (const k of ['name', 'rot', 'opacity', 'alt', 'locked', 'hidden', 'link']) if (g[k] !== undefined && !(k === 'name' && /^Diagram\b/.test(g.name || ''))) ng[k] = deepClone(g[k]);
   const opts = reset ? {} : { colors: colors ?? sa.colors ?? null, style: style ?? sa.style ?? null, rtl: rtl ?? !!sa.rtl };
-  ng.smartArt.colors = opts.colors || null;
-  ng.smartArt.style = opts.style || null;
-  ng.smartArt.rtl = !!opts.rtl;
-  ng.smartArt.assist = reset ? [] : list.map((x, i) => (x.assistant ? i : -1)).filter((i) => i >= 0);
+  ng.diagram.colors = opts.colors || null;
+  ng.diagram.style = opts.style || null;
+  ng.diagram.rtl = !!opts.rtl;
+  ng.diagram.assist = reset ? [] : list.map((x, i) => (x.assistant ? i : -1)).filter((i) => i >= 0);
   decorate(ng);
   return ng;
 }
 
 /** Colours, style, assistants and direction drawn onto the built shapes. */
 export function decorate(g) {
-  const sa = g.smartArt || {};
+  const sa = g.diagram || {};
   const items = (g.children || []).filter((c) => c.saItem != null).sort((a, b) => a.saItem - b.saItem);
   const scheme = SA_COLORS.find((c) => c.id === sa.colors);
   if (scheme) {

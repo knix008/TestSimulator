@@ -1,4 +1,4 @@
-// Rehearse with Coach (PowerPoint Presenter Coach): runs a rehearsal slide show while a
+// Rehearse with Coach: runs a rehearsal slide show while a
 // speech recogniser listens, shows live pace / filler feedback over the show (web / in-page
 // show) and ends with a report: pace, fillers, repetitive language, reading the slides,
 // inclusive language, timings per slide — plus AI tips when an AI provider is available.

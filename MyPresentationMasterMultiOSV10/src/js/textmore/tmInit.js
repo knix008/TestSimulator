@@ -14,12 +14,12 @@ export const TM_PANES = ['reuse', 'styles', 'saText'];
 export function mountPane(tab, el) {
   if (tab === 'reuse') return import('./reuseSlides.js').then((m) => m.mountReusePane(el));
   if (tab === 'styles') return import('./stylesUi.js').then((m) => m.mountStylesPane(el));
-  if (tab === 'saText') return import('./smartArtEdit.js').then((m) => m.mountTextPane(el));
+  if (tab === 'saText') return import('./diagramEdit.js').then((m) => m.mountTextPane(el));
   return null;
 }
 
 let designSection = null;
-import('./smartArtEdit.js').then((m) => { designSection = m.smartArtDesignSection; });
+import('./diagramEdit.js').then((m) => { designSection = m.diagramDesignSection; });
 /** Format pane sections of this package for the selection. */
 export function tmFormatSections() {
   const out = [];
@@ -39,7 +39,7 @@ export function initTextmore() {
   // checked / enabled states the command table reads synchronously
   window.__msmOutlineFmt = () => ol.showFormatting;
   window.__msmPasteOpts = () => hasPasteOptions();
-  import('./smartArtEdit.js').then((m) => { window.__msmSaRtl = () => !!m.target()?.g.smartArt?.rtl; window.__msmSaLayouts = () => m.layoutMenuItems(); });
+  import('./diagramEdit.js').then((m) => { window.__msmSaRtl = () => !!m.target()?.g.diagram?.rtl; window.__msmSaLayouts = () => m.layoutMenuItems(); });
   import('../editor/commands.js').then((m) => { window.__msmItem = (id) => m.item(id); });
   window.__msmTextmore = { store };
 }

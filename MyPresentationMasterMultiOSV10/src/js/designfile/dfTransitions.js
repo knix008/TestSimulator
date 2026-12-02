@@ -1,4 +1,4 @@
-// package designfile — Keynote effects: the Anagram transition (letters of the outgoing slide move to
+// package designfile — extra effects: the Anagram transition (letters of the outgoing slide move to
 // the same letters of the incoming slide) and Anagram build (the letters of a text arrive from
 // shuffled places), Iris / Move In / Pivot / Fade and Move as slide transitions, and Fade Through
 // Color with a colour option (tr.color).

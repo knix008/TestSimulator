@@ -117,7 +117,7 @@ export async function run(url, runTest) {
     });
 
     await test('macros', '[F:MAC-004] [F:MAC-007] a JavaScript module: the macro runs with callable collections and await MsgBox', async () => {
-      await E('__msm.run("vbaEditor")');
+      await E('__msm.run("basicEditor")');
       await p.waitFor(`!!document.querySelector('#mac-editor-overlay.visible')`, 6000);
       await macBtn('#mac-editor-overlay', 'addjs');
       await p.waitFor(`document.querySelector('#mac-editor-overlay .mac-langtag').textContent === 'JavaScript'`, 4000);
@@ -134,7 +134,7 @@ export async function run(url, runTest) {
     });
 
     await test('macros', '[F:MAC-009] breakpoint from the gutter, Step Into, Locals, Continue; the Immediate window evaluates', async () => {
-      await E('__msm.run("vbaEditor")');
+      await E('__msm.run("basicEditor")');
       await p.waitFor(`!!document.querySelector('#mac-editor-overlay.visible')`, 6000);
       await clickSel(`#mac-editor-overlay .mac-mod[data-module="Module1"]`, 300);
       await typeCode('Sub Counter()\nDim i As Integer, total As Integer\nFor i = 1 To 3\ntotal = total + i\nNext\nDebug.Print "total"; total\nEnd Sub\n');
@@ -165,7 +165,7 @@ export async function run(url, runTest) {
     });
 
     await test('macros', '[F:MAC-005] compile and run-time errors are reported with their line, which the editor marks', async () => {
-      await E('__msm.run("vbaEditor")');
+      await E('__msm.run("basicEditor")');
       await p.waitFor(`!!document.querySelector('#mac-editor-overlay.visible')`, 6000);
       await clickSel(`#mac-editor-overlay .mac-mod[data-module="Module1"]`, 300);
       await typeCode('Sub Broken()\nDim x\nx = 1\nIf x Then\nx = 2\nEnd Sub\n');
@@ -252,7 +252,7 @@ ${src}`);
         const { docToBundle } = await import('./js/io/document.js');
         const { macrosForFormat } = await import('./js/macros/macroModel.js');
         const d = JSON.parse(JSON.stringify(__msm.store.doc));
-        d.macros = { modules: [{ name: 'Module1', lang: 'vba', kind: 'standard', source: 'Sub Hello()\\n    ActivePresentation.Slides(1).Shapes.Title.TextFrame.TextRange.Text = "Hello from pptm"\\nEnd Sub\\n' }], vbaProject: null, projectName: 'VBAProject', codepage: 1252 };
+        d.macros = { modules: [{ name: 'Module1', lang: 'basic', kind: 'standard', source: 'Sub Hello()\\n    ActivePresentation.Slides(1).Shapes.Title.TextFrame.TextRange.Text = "Hello from pptm"\\nEnd Sub\\n' }], vbaProject: null, projectName: 'VBAProject', codepage: 1252 };
         const bytes = await P.packBundle(docToBundle(macrosForFormat(d, 'pptm'), __msm.store.media), 'pptm');
         return __msm.files.openBytes(bytes, 'downloaded.pptm');
       })()`);
@@ -291,7 +291,7 @@ ${src}`);
 
     await test('macros', '[F:MAC-013] Action Settings › Run macro: clicking the shape in the slide show runs the macro', async () => {
       await E(`import('./js/macros/macroHost.js').then((h) => { h.enableContent(); return 1; })`);   // this tab came from a .pptm
-      await E(`(() => { __msm.store.change('m', (d) => { d.macros ||= { modules: [{ name: 'Module1', lang: 'vba', kind: 'standard', source: '' }], vbaProject: null, projectName: 'VBAProject', codepage: 1252 }; d.macros.modules[0].source += '\\nSub NextSlide()\\n    ActivePresentation.Slides(1).Shapes.Title.TextFrame.TextRange.Text = "clicked in show " & SlideShowWindows.Count\\nEnd Sub\\n'; }); __msm.store.goto(__msm.store.doc.slides[0].id); __msm.store.change('button', (d) => { d.slides[0].elements.push({ ...d.slides[0].elements[0], id: 'macbtn', type: 'shape', shape: 'rect', placeholder: undefined, name: 'Macro Button', x: 40, y: 40, w: 160, h: 70, actions: undefined, fill: { type: 'solid', color: '#22c55e' }, line: { color: '#000000', width: 0 }, text: { ...d.slides[0].elements[0].text, paragraphs: [{ ...d.slides[0].elements[0].text.paragraphs[0], runs: [{ text: 'Run' }] }] } }); }); __msm.store.selection = ['macbtn']; __msm.store.emit('selection'); return 1; })()`);
+      await E(`(() => { __msm.store.change('m', (d) => { d.macros ||= { modules: [{ name: 'Module1', lang: 'basic', kind: 'standard', source: '' }], vbaProject: null, projectName: 'VBAProject', codepage: 1252 }; d.macros.modules[0].source += '\\nSub NextSlide()\\n    ActivePresentation.Slides(1).Shapes.Title.TextFrame.TextRange.Text = "clicked in show " & SlideShowWindows.Count\\nEnd Sub\\n'; }); __msm.store.goto(__msm.store.doc.slides[0].id); __msm.store.change('button', (d) => { d.slides[0].elements.push({ ...d.slides[0].elements[0], id: 'macbtn', type: 'shape', shape: 'rect', placeholder: undefined, name: 'Macro Button', x: 40, y: 40, w: 160, h: 70, actions: undefined, fill: { type: 'solid', color: '#22c55e' }, line: { color: '#000000', width: 0 }, text: { ...d.slides[0].elements[0].text, paragraphs: [{ ...d.slides[0].elements[0].text.paragraphs[0], runs: [{ text: 'Run' }] }] } }); }); __msm.store.selection = ['macbtn']; __msm.store.emit('selection'); return 1; })()`);
       await E('__msm.run("actionSettings")');
       await p.waitFor(`!!document.querySelector('#actionsettings-overlay.visible')`, 6000);
       await clickSel(`#actionsettings-overlay input[type=radio][value="macro"]`, 150);
@@ -329,14 +329,14 @@ ${src}`);
     });
 
     await test('macros', '[F:MAC-017] [F:MAC-018] a class module made in the editor: New, Property Get / Let, Class_Initialize; a Type and GoSub in the caller', async () => {
-      await E('__msm.run("vbaEditor")');
+      await E('__msm.run("basicEditor")');
       await p.waitFor(`!!document.querySelector('#mac-editor-overlay.visible')`, 6000);
       await macBtn('#mac-editor-overlay', 'addclass');
       await p.waitFor(`[...document.querySelectorAll('#mac-editor-overlay .mac-mod')].some((m) => /^Class[0-9]/.test(m.dataset.module))`, 4000);
       const cls = await E(`[...document.querySelectorAll('#mac-editor-overlay .mac-mod')].map((m) => m.dataset.module).find((n) => /^Class[0-9]/.test(n))`);
       ok(await E(`__msm.store.doc.macros.modules.find((m) => m.name === '${cls}').kind`) === 'class', 'class module');
       await typeCode('Private mCount As Long\nPrivate Sub Class_Initialize()\nmCount = 10\nEnd Sub\nPublic Property Get Count() As Long\nCount = mCount\nEnd Property\nPublic Property Let Count(v As Long)\nmCount = v\nEnd Property\nPublic Function Twice() As Long\nTwice = Me.Count * 2\nEnd Function\n');
-      await macBtn('#mac-editor-overlay', 'addvba');
+      await macBtn('#mac-editor-overlay', 'addbasic');
       await p.waitFor(`document.querySelector('#mac-editor-overlay .mac-mod.on')?.dataset.module !== '${cls}'`, 4000);
       await typeCode(`Type Pair\nA As Long\nB As String\nEnd Type\nSub UseClass()\nDim c As ${cls}, pr As Pair, n As Long\nSet c = New ${cls}\nc.Count = c.Count + 1\npr.A = c.Twice\nGoSub Bump\npr.B = "ok"\nActivePresentation.Slides(1).Shapes.Title.TextFrame.TextRange.Text = pr.B & " " & pr.A & " " & n\nExit Sub\nBump:\nn = n + 5\nReturn\nEnd Sub\n`);
       await macBtn('#mac-editor-overlay', 'run');
@@ -346,7 +346,7 @@ ${src}`);
     });
 
     await test('macros', '[F:MAC-019] JavaScript debugging in the editor: the Immediate window reads the paused function\'s locals; Step Over skips the called function', async () => {
-      await E('__msm.run("vbaEditor")');
+      await E('__msm.run("basicEditor")');
       await p.waitFor(`!!document.querySelector('#mac-editor-overlay.visible')`, 6000);
       await macBtn('#mac-editor-overlay', 'addjs');
       await p.waitFor(`document.querySelector('#mac-editor-overlay .mac-langtag').textContent === 'JavaScript'`, 4000);
@@ -372,7 +372,7 @@ ${src}`);
     await test('macros', '[F:MAC-020] a picture added by a macro during the slide show reaches the show (and its bytes go with the doc update for the audience window)', async () => {
       await E(`import('./js/macros/macroHost.js').then((h) => { h.enableContent(); return 1; })`);
       const png = await E(`(() => { const c = document.createElement('canvas'); c.width = 40; c.height = 20; const g = c.getContext('2d'); g.fillStyle = '#e11d48'; g.fillRect(0, 0, 40, 20); return c.toDataURL('image/png'); })()`);
-      await E(`(() => { __msm.store.change('m', (d) => { d.macros ||= { modules: [{ name: 'Module1', lang: 'vba', kind: 'standard', source: '' }], vbaProject: null, projectName: 'VBAProject', codepage: 1252 }; d.macros.modules[0].source += '\\nSub AddPic()\\n    ActivePresentation.Slides(1).Shapes.AddPicture("${png}", msoFalse, msoTrue, 10, 10, 60, 30).Name = "MacroPic"\\nEnd Sub\\n'; }); __msm.store.goto(__msm.store.doc.slides[0].id); return 1; })()`);
+      await E(`(() => { __msm.store.change('m', (d) => { d.macros ||= { modules: [{ name: 'Module1', lang: 'basic', kind: 'standard', source: '' }], vbaProject: null, projectName: 'VBAProject', codepage: 1252 }; d.macros.modules[0].source += '\\nSub AddPic()\\n    ActivePresentation.Slides(1).Shapes.AddPicture("${png}", msoFalse, msoTrue, 10, 10, 60, 30).Name = "MacroPic"\\nEnd Sub\\n'; }); __msm.store.goto(__msm.store.doc.slides[0].id); return 1; })()`);
       await E('__msm.run("playStart")');
       await p.waitFor(`!!document.getElementById('inline-show')`, 6000);
       await sleep(800);

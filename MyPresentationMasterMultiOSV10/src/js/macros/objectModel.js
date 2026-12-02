@@ -19,7 +19,7 @@ const toPx = (pt) => Number(pt) / PT;
 const num = (v, name = 'value') => { const n = Number(typeof v === 'boolean' ? (v ? -1 : 0) : v); if (!Number.isFinite(n)) throw oerr(`${name} must be a number`, 13); return n; };
 const truthy = (v) => v === true || (typeof v === 'number' && v !== 0) || (typeof v === 'string' && /^(true|-?1)$/i.test(v));
 const tri = (b) => (b ? -1 : 0);   // msoTrue / msoFalse
-export function oerr(msg, n = 1004) { const e = new Error(msg); e.vbaNumber = n; return e; }
+export function oerr(msg, n = 1004) { const e = new Error(msg); e.basicNumber = n; return e; }
 const sig = (cls, name, params) => { cls.prototype[name].params = params; };
 
 /** '#RRGGBB' ⇄ RGB long (VBA RGB(r, g, b) = r + g·256 + b·65536). */
@@ -90,7 +90,7 @@ export const CONSTANTS = (() => {
     ppAutoSizeNone: 0, ppAutoSizeShapeToFitText: 1, msoAutoSizeNone: 0, msoAutoSizeShapeToFitText: 1, msoAutoSizeTextToFitShape: 2,
     msoBringToFront: 0, msoSendToBack: 1, msoBringForward: 2, msoSendBackward: 3, msoFlipHorizontal: 0, msoFlipVertical: 1,
     msoAutoShape: 1, msoCallout: 2, msoChart: 3, msoComment: 4, msoFreeform: 5, msoGroup: 6, msoEmbeddedOLEObject: 7, msoLine: 9, msoPicture: 13, msoPlaceholder: 14,
-    msoTextEffect: 15, msoMedia: 16, msoTextBox: 17, msoTable: 19, msoInk: 22, msoSmartArt: 24, msoGraphic: 28,
+    msoTextEffect: 15, msoMedia: 16, msoTextBox: 17, msoTable: 19, msoInk: 22, msoDiagram: 24, msoGraphic: 28,
     msoLineSolid: 1, msoLineSquareDot: 2, msoLineRoundDot: 3, msoLineDash: 4, msoLineDashDot: 5, msoLineDashDotDot: 6, msoLineLongDash: 7, msoLineLongDashDot: 8,
     msoArrowheadNone: 1, msoArrowheadTriangle: 2, msoArrowheadOpen: 3, msoArrowheadStealth: 4, msoArrowheadDiamond: 5, msoArrowheadOval: 6,
     msoThemeColorDark1: 1, msoThemeColorLight1: 2, msoThemeColorDark2: 3, msoThemeColorLight2: 4, msoThemeColorAccent1: 5, msoThemeColorAccent2: 6, msoThemeColorAccent3: 7,
@@ -115,7 +115,7 @@ export const CONSTANTS = (() => {
 })();
 
 /** Constants keyed in lower case (the VBA interpreter's table). */
-export function vbaConstants() { return Object.fromEntries(Object.entries(CONSTANTS).map(([k, v]) => [k.toLowerCase(), v])); }
+export function basicConstants() { return Object.fromEntries(Object.entries(CONSTANTS).map(([k, v]) => [k.toLowerCase(), v])); }
 
 // ───────────── context ─────────────
 class Ctx {
@@ -641,7 +641,7 @@ function msoType(e) {
   if (e.placeholder) return 14;
   switch (e.type) {
     case 'shape': return 1; case 'text': return 17; case 'line': return 9; case 'image': return 13; case 'table': return 19; case 'chart': return 3;
-    case 'group': return e.smartArt ? 24 : 6; case 'media': return 16; case 'freeform': return 5; case 'icon': return 28; case 'ink': return 22; default: return 1;
+    case 'group': return e.diagram ? 24 : 6; case 'media': return 16; case 'freeform': return 5; case 'icon': return 28; case 'ink': return 22; default: return 1;
   }
 }
 
@@ -700,7 +700,7 @@ export class Shape extends Base {
   get HasTable() { return tri(this._el.type === 'table'); }
   get Table() { const e = this._el; if (e.type !== 'table') throw oerr('This shape is not a table', -2147188160); return new Table(this.ctx, this); }
   get HasChart() { return tri(this._el.type === 'chart'); }
-  get HasSmartArt() { return tri(!!this._el.smartArt); }
+  get HasDiagram() { return tri(!!this._el.diagram); }
   get Tags() { return new Tags(this.ctx, () => (this._el.tags ||= {})); }
   get GroupItems() { const e = this._el; if (e.type !== 'group') throw oerr('This shape is not a group', -2147188160); return new SimpleCollection(this.ctx, () => (this._el.children || []).map((c) => new Shape(this.ctx, this._owner, c.id)), 'GroupShapes'); }
   get ParentGroup() { const h = this._hit; if (!h?.parent) throw oerr('This shape is not in a group', -2147188160); return new Shape(this.ctx, this._owner, h.parent.id); }
@@ -1376,5 +1376,5 @@ export function createObjectModel({ getDoc, host = {} }) {
     get Windows() { return app.Windows; },
     get CommandBars() { return app.CommandBars; },
   };
-  return { ctx, app, root, constants: vbaConstants() };
+  return { ctx, app, root, constants: basicConstants() };
 }

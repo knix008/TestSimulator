@@ -60,7 +60,7 @@ export function proofSettingsRows({ srow, frow, redraw }) {
       frow(t('set.aiModel'), field(p.whisperModel, (v) => setProof({ whisperModel: v || 'whisper-1' }))),
       h('div', { class: 'dlg-hint', text: t('proof.set.whisperHint') }),
     ] : []),
-    h('div', { class: 'gallery-head', text: t('cmd.designer') }),
-    srow(t('designer.auto'), '', check('', p.designerAuto, (v) => setProof({ designerAuto: v }))),
+    h('div', { class: 'gallery-head', text: t('cmd.designSuggest') }),
+    srow(t('designSuggest.auto'), '', check('', p.designSuggestAuto, (v) => setProof({ designSuggestAuto: v }))),
   ];
 }

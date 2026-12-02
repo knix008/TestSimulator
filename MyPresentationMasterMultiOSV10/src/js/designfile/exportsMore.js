@@ -1,5 +1,5 @@
 // package designfile — more File › Save As / Export formats:
-//   PowerPoint 97-2003 (.ppt, core ppt writer), Outline / RTF, XPS / OpenXPS, PowerPoint Picture
+//   97-2003 presentation (.ppt, core ppt writer), Outline / RTF, XPS / OpenXPS, PPTX Picture
 //   Presentation, Strict Open XML (.pptx), slide pictures as GIF / TIFF / BMP / SVG / EMF, PDF with
 //   options (bookmarks, tags, PDF/A-1b metadata, hidden slides / comments / ink), Save a Copy, and
 //   embedding the deck's TrueType fonts (PPTX and .spch).
@@ -36,7 +36,7 @@ export function pickSlides({ range = 'all', hidden = false } = {}) {
 const slideTitle = (s, i) => { const te = titleElement(s); const tx = te ? plainText(te.text).split(/\r?\n/)[0].trim() : ''; return tx || `${t('menu.slide')} ${i + 1}`; };
 const slideText = (s) => { const out = []; walkElements(s.elements, (e) => { if (e.text) out.push(plainText(e.text)); if (e.altText || e.alt) out.push(e.altText || e.alt); }); return out.join('\n').trim(); };
 
-// ── .ppt (PowerPoint 97-2003) ──
+// ── .ppt (97-2003 binary presentation) ──
 export async function saveAsPpt() {
   const files = await import('../io/files.js');
   return files.saveAs('ppt');
@@ -128,7 +128,7 @@ function rangeDialog(title, ic, extra = null) {
   return openDialog({ id: 'df-range', title, icon: ic, size: 'm', body, buttons: [{ label: t('btn.cancel'), value: null }, { label: t('btn.export'), primary: true, icon: 'export', action: () => ({ ...st, slides: pickSlides(st) }) }] }).result;
 }
 
-// ── PowerPoint Picture Presentation ──
+// ── PPTX Picture Presentation ──
 /** A copy of the deck where each slide is one picture (notes, transitions and timings kept). */
 export async function pictureDeck(slides, { scale = 2, onProgress = () => {} } = {}) {
   const d = store.doc;
@@ -342,7 +342,7 @@ export async function prepareEmbeddedFonts() {
 /** PPTX bytes with the fonts embedded. */
 export async function pptxWithFonts(bytes) {
   const { found } = await collectFonts();
-  // package limits: dropped font files kept in the document go into the PowerPoint file too
+  // package limits: dropped font files kept in the document go into the PPTX file too
   for (const f of store.doc.embeddedFonts || []) {
     const m = f.dropped && store.media.get(f.media);
     if (!m || found.some((x) => x.family === f.family && x.style === f.style)) continue;

@@ -1,7 +1,7 @@
 // package designfile — Record Slide Show additions:
 //  * Teleprompter: the speaker notes scroll at an adjustable speed in a band at the top of the
 //    recording stage (where the camera is), running while recording.
-//  * Camera background: blur or replace the background of the cameo video.
+//  * Camera background: blur or replace the background of the camera video.
 //    - Blur uses the platform's on-device segmentation when the camera track offers it
 //      (MediaStreamTrack `backgroundBlur`, e.g. Windows Studio Effects) — no model is shipped.
 //    - Otherwise a simple person segmentation: the background is learned from a few frames without
@@ -67,7 +67,7 @@ const hexRgb = (c) => { const m = /^#?([0-9a-f]{6})/i.exec(c || ''); const n = m
 
 /**
  * Wraps a camera stream: returns { stream, setMode, learn, controls, destroy, info }.
- * `stream` is what the cameo shows and records (the processed canvas, or the raw stream with the
+ * `stream` is what the camera shows and records (the processed canvas, or the raw stream with the
  * platform blur on).
  */
 export function createCameraFx(raw, { mode = localStorage.getItem('msm.camFx') || 'off' } = {}) {

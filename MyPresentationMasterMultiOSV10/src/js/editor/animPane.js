@@ -1,4 +1,4 @@
-// Animations in the editor (PowerPoint Animations tab + Animation Pane, Keynote Build inspector):
+// Animations in the editor (Animations tab + Animation Pane, build inspector):
 // effect galleries with live previews (entrance / emphasis / exit / motion paths by category,
 // PowerPoint + Keynote), the Animation Pane (timeline bars, drag reorder, multi-select, Play
 // From, start / delay / duration), the Effect Options dialog (Effect / Timing / Text / Chart),
@@ -18,7 +18,7 @@ import { openDialog, toast } from './dialogs.js';
 import * as ops from './ops.js';
 import { canvas } from './canvas.js';
 import { ui } from './ui.js';
-import { dfTransitionRows } from '../designfile/keynoteFx.js';   // package designfile
+import { dfTransitionRows } from '../designfile/dfTransitions.js';   // package designfile
 import { drawCustomPath, pathAnimationFromDrawing, editPoints, reverseSelectedPath, toggleLock, motionPath, initMotionPaths } from './motionPath.js';
 
 const KINDS = ['entrance', 'emphasis', 'exit', 'path'];
@@ -32,7 +32,7 @@ let painter = null;
 let pxPerSec = 36;
 const refresh = () => import('./inspector.js').then((m) => m.refreshInspector());
 
-/** Display name of an effect (kind specific where PowerPoint names exit / emphasis differently). */
+/** Display name of an effect (kind specific where exit / emphasis names differ). */
 export function fxLabel(kind, id) {
   const k = { exit: 'x', emphasis: 'e', path: 'p' }[kind];
   if (k && STRINGS[`fx.${k}.${id}`]) return t(`fx.${k}.${id}`);
@@ -92,7 +92,7 @@ export function transitionTile(id, onPick, { on = false } = {}) {
         const pic = (bg, txt) => { const c = document.createElement('canvas'); c.width = 128; c.height = 72; const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, 128, 72); g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 64, 38); return c; };
         const r = runGlTransition(tr, pic('#3b82f6', 'A'), pic('#f97316', 'B'), size, stage);
         if (r) anims = [r];
-      } else if (id === 'morph') {
+      } else if (id === 'transform') {
         anims = [B.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 900 })];
       } else anims = runTransition(tr, A, B, size);
     } catch { anims = []; }
@@ -106,7 +106,7 @@ export function transitionTile(id, onPick, { on = false } = {}) {
   return tile;
 }
 
-/** PowerPoint AutoPreview: play the effect once on the canvas. */
+/** AutoPreview: play the effect once on the canvas. */
 function autoPreview(a) {
   requestAnimationFrame(() => {
     const node = document.querySelector(`#canvas-stage .slide-layer .el[data-id="${CSS.escape(a.target)}"]`);
@@ -564,7 +564,7 @@ function radio(name, value, cur, label, onPick) {
   return h('label', { class: 'dlg-check', style: 'display:flex;gap:6px;align-items:center;font-size:12px;cursor:pointer' }, inp, label);
 }
 
-/** PowerPoint "More Entrance Effects…" etc.: every effect of a kind by category, with previews. */
+/** "More Entrance Effects…" etc.: every effect of a kind by category, with previews. */
 export function moreEffectsDialog(kind = galleryKind) {
   const st = { pick: null };
   const body = h('div', { class: 'fx-more' });

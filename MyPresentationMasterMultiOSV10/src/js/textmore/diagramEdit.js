@@ -1,7 +1,7 @@
 // Package textmore — SmartArt Design / Format: Add Shape (after, before, above, below, assistant),
 // Promote / Demote, Move Up / Down, Right to Left, Text Pane (an outline of the items), Layouts
 // (every SmartArt layout of the app), Change Colors and SmartArt Styles galleries, Reset Graphic.
-// Conversions (to / from text, to shapes) stay in the extras package (extras/smartArtUi.js).
+// Conversions (to / from text, to shapes) stay in the extras package (extras/diagramUi.js).
 import { store } from '../core/store.js';
 import { t, L } from '../core/i18n.js';
 import { escapeHtml, debounce } from '../core/util.js';
@@ -11,7 +11,7 @@ import { h, section, row, ibtn, select } from '../editor/controls.js';
 import { icon } from '../editor/uiIcons.js';
 import { openDialog, toast } from '../editor/dialogs.js';
 import { canvas } from '../editor/canvas.js';
-import * as SA from './smartArtOps.js';
+import * as SA from './diagramOps.js';
 
 export const sa = { node: null, groupId: null };   // the node the Text Pane / commands work on
 
@@ -23,15 +23,15 @@ export function target() {
   const f = findElement(store.slide, id);
   if (!f) return null;
   let g = f.el, shape = null;
-  if (f.parent && SA.isSmartArt(f.parent)) { g = f.parent; shape = f.el; }
-  if (!SA.isSmartArt(g)) return null;
+  if (f.parent && SA.isDiagram(f.parent)) { g = f.parent; shape = f.el; }
+  if (!SA.isDiagram(g)) return null;
   const nodes = SA.nodesOf(g);
   let i = shape ? SA.nodeIndexOfShape(g, shape) : -1;
   if (i < 0 && sa.groupId === g.id && sa.node != null) i = sa.node;
   if (i < 0 || i >= nodes.length) i = nodes.length - 1;
   return { g, nodes, i };
 }
-export const isSmartArtTarget = () => !!target();
+export const isDiagramTarget = () => !!target();
 
 /** Replace the group by a new layout of `nodes` (one undo step) and select the node `index`. */
 function commit(label, tg, nodes, index, opts = {}, { keepEdit = false, mergeKey = null } = {}) {
@@ -52,7 +52,7 @@ function commit(label, tg, nodes, index, opts = {}, { keepEdit = false, mergeKey
 }
 function nodeOp(label, fn) {
   const tg = target();
-  if (!tg) { toast(t('xsa.selectSmartArt'), { kind: 'warn' }); return null; }
+  if (!tg) { toast(t('xsa.selectDiagram'), { kind: 'warn' }); return null; }
   const r = fn(tg.nodes, tg.i);
   return commit(label, tg, r.nodes, r.index);
 }
@@ -67,7 +67,7 @@ export const saOps = {
   moveUp: () => nodeOp(t('cmd.saMoveUp'), (n, i) => SA.moveNode(n, i, -1)),
   moveDown: () => nodeOp(t('cmd.saMoveDown'), (n, i) => SA.moveNode(n, i, 1)),
   remove: () => nodeOp(t('cmd.saDeleteShape'), (n, i) => SA.deleteNode(n, i)),
-  rtl() { const tg = target(); if (tg) commit(t('cmd.saRtl'), tg, tg.nodes, tg.i, { rtl: !tg.g.smartArt?.rtl }); },
+  rtl() { const tg = target(); if (tg) commit(t('cmd.saRtl'), tg, tg.nodes, tg.i, { rtl: !tg.g.diagram?.rtl }); },
   layout(variant) { const tg = target(); if (tg) commit(t('xsa.changeLayout'), tg, tg.nodes, tg.i, { variant }); },
   colors(id) { const tg = target(); if (tg) commit(t('cmd.saColors'), tg, tg.nodes, tg.i, { colors: id }); },
   style(id) { const tg = target(); if (tg) commit(t('cmd.saStyles'), tg, tg.nodes, tg.i, { style: id }); },
@@ -88,9 +88,9 @@ function preview(g, opts, w = 120) {
 }
 function gallery(kind) {
   const tg = target();
-  if (!tg) { toast(t('xsa.selectSmartArt'), { kind: 'warn' }); return null; }
+  if (!tg) { toast(t('xsa.selectDiagram'), { kind: 'warn' }); return null; }
   const list = kind === 'colors' ? SA.SA_COLORS : SA.SA_STYLES;
-  const cur = kind === 'colors' ? tg.g.smartArt?.colors : tg.g.smartArt?.style;
+  const cur = kind === 'colors' ? tg.g.diagram?.colors : tg.g.diagram?.style;
   const grid = h('div', { class: 'tm-sa-gallery', 'data-testid': `sa-${kind}` });
   for (const it of list) {
     const b = h('button', { type: 'button', class: `tm-sa-cell${cur === it.id ? ' on' : ''}`, 'data-id': it.id, title: L(it) }, preview(tg.g, kind === 'colors' ? { colors: it.id } : { style: it.id }), h('span', { class: 'tm-sa-cap', text: L(it) }));
@@ -105,8 +105,8 @@ export const stylesGallery = () => gallery('styles');
 
 export function layoutMenuItems() {
   const tg = target();
-  const cur = tg?.g.smartArt?.variant;
-  return SA.SA_LAYOUTS.map((l) => ({ label: L(l), icon: icon('smartart'), checked: cur === l.id, action: () => saOps.layout(l.id) }));
+  const cur = tg?.g.diagram?.variant;
+  return SA.SA_LAYOUTS.map((l) => ({ label: L(l), icon: icon('diagram'), checked: cur === l.id, action: () => saOps.layout(l.id) }));
 }
 
 // ───────────── Text Pane ─────────────
@@ -119,7 +119,7 @@ export function mountTextPane(el) {
   const keep = fa && fa.closest?.('.tm-sa-row') && el.contains(fa) ? { i: Number(fa.dataset.i), a: fa.selectionStart, b: fa.selectionEnd } : null;
   el.innerHTML = '';
   const tg = target();
-  if (!tg) { el.appendChild(h('div', { class: 'insp-empty', html: `${icon('smartart')}<br>${escapeHtml(t('xsa.selectSmartArt'))}` })); return; }
+  if (!tg) { el.appendChild(h('div', { class: 'insp-empty', html: `${icon('diagram')}<br>${escapeHtml(t('xsa.selectDiagram'))}` })); return; }
   sa.groupId = tg.g.id;
   const list = h('div', { class: 'tm-sa-text', 'data-testid': 'sa-textpane' });
   const focusRow = (i) => requestAnimationFrame(() => { const inp = el.querySelectorAll('.tm-sa-row input')[i]; inp?.focus(); inp?.setSelectionRange?.(inp.value.length, inp.value.length); });
@@ -166,11 +166,11 @@ function designButtons() {
 }
 
 /** Format pane: SmartArt Design section for a selected SmartArt graphic (or one of its shapes). */
-export function smartArtDesignSection() {
+export function diagramDesignSection() {
   const tg = target();
   if (!tg) return null;
   const sec = section(t('sa.design'), 'saDesign',
-    row(t('xsa.layout'), select(SA.SA_LAYOUTS.map((l) => ({ value: l.id, label: L(l) })), tg.g.smartArt?.variant || '', (v) => saOps.layout(v))),
+    row(t('xsa.layout'), select(SA.SA_LAYOUTS.map((l) => ({ value: l.id, label: L(l) })), tg.g.diagram?.variant || '', (v) => saOps.layout(v))),
     designButtons(),
     h('div', { class: 'ibtn-row' },
       ibtn('saColors', t('sa.colorsBtn'), () => colorsGallery(), { title: t('cmd.saColors') }),

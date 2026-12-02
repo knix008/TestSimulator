@@ -383,7 +383,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('keynote', '[F:TBL-053][F:TBL-032] formulas: =SUM / =AVERAGE / arithmetic are evaluated and recalculated when a number changes', async () => {
+    await test('showcase', '[F:TBL-053][F:TBL-032] formulas: =SUM / =AVERAGE / arithmetic are evaluated and recalculated when a number changes', async () => {
       await newTable(4, 3);
       await fillTable([['Item', 'Q1', 'Q2'], ['A', '10', '20'], ['B', '5', '7'], ['Total', '', '']]);
       const cell = await td(3, 1);
@@ -416,7 +416,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('keynote', '[F:TBL-054][F:TBL-033] number formats: currency / percentage / date from the Task Pane', async () => {
+    await test('showcase', '[F:TBL-054][F:TBL-033] number formats: currency / percentage / date from the Task Pane', async () => {
       await E('import("./js/tables/tableOps.js").then((m) => { m.setCellSel(__tt.tbl().id, { r: 1, c: 1 }, { r: 3, c: 1 }); return 1; })');
       await sleep(150);
       await E(`(() => { const s = __tt.paneRow('Data Format').querySelector('select'); s.value = 'currency'; s.dispatchEvent(new Event('change')); return 1; })()`);
@@ -437,7 +437,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('keynote', '[F:TBL-034][F:TBL-035][F:TBL-036][F:TBL-055][F:TBL-056] sort, conditional highlighting (dialog), header/footer counts, alternating row colour', async () => {
+    await test('showcase', '[F:TBL-034][F:TBL-035][F:TBL-036][F:TBL-055][F:TBL-056] sort, conditional highlighting (dialog), header/footer counts, alternating row colour', async () => {
       await newTable(5, 2);
       await fillTable([['Name', 'Score'], ['Kim', '70'], ['Lee', '95'], ['Park', '82'], ['Sum', '']]);
       await E(`(() => { const s = __tt.paneRow('Footer rows'); return 1; })()`);
@@ -499,7 +499,7 @@ export async function run(url, test) {
     });
 
     await test('excel', '[F:TBL-037][F:TBL-038][F:TBL-061] Insert › Excel Spreadsheet: the worksheet editor (formulas) and the sheet on the slide', async () => {
-      await E('__tt.clear(); __msm.run("tblExcel"); 1');
+      await E('__tt.clear(); __msm.run("tblSheet"); 1');
       await p.waitFor('!!document.querySelector("#worksheet-overlay.visible [data-testid=ws-editor]")', 6000);
       ok(await E('__msm.store.slide.elements.some((e) => e.type === "worksheet")'), 'worksheet inserted');
       // type into B2 and a formula into A5
@@ -522,7 +522,7 @@ export async function run(url, test) {
       await newTable(3, 3);
       await E(`(() => { const id = __tt.tbl().id; __msm.store.change('prep', () => { const t = __msm.store.slide.elements.find((e) => e.id === id); t.style.styleId = '{0660B408-B3CF-4A94-85FC-2B1E0A45F4A2}'; t.style.lastCol = true; t.rows[0].cells[0].colSpan = 2; t.rows[0].cells[1].merged = true; t.rows[1].cells[1].borders = { b: { color: '#ff0000', width: 4, dash: 'dash' }, d1: { color: '#0000ff', width: 2, dash: 'solid' } }; t.rows[2].cells[1].borders = { t: { color: '#ff0000', width: 4, dash: 'dash' } }; t.rows[1].cells[2].text.dir = 'vert270'; t.rows[1].cells[2].text.inset = { l: 19.2, r: 19.2, t: 19.2, b: 19.2 }; t.rows[2].cells[2].bevel = { kind: 'circle', w: 4, h: 4 }; }); return 1; })()`);
       await E(`(() => { const id = __tt.tbl().id; __msm.store.change('extras', () => { const t = __msm.store.slide.elements.find((e) => e.id === id); t.style.rules = [{ range: '', op: 'eq', value: 'x', fill: '#00ff00' }]; t.rows[2].cells[2].text.paragraphs[0].runs[0].text = 'x'; }); return 1; })()`);
-      await E('__msm.run("tblExcel"); 1');
+      await E('__msm.run("tblSheet"); 1');
       await p.waitFor('!!document.querySelector("#worksheet-overlay.visible")', 6000);
       await E('document.querySelector("#worksheet-overlay .dialog-close-btn").click(); 1');
       await sleep(200);

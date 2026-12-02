@@ -46,7 +46,7 @@ export async function ensureServer() {
 }
 async function maybeStopServer() {
   if (!P.isDesktop || !server?.ours || manual || showActive()) return;
-  const kl = await import('../editor/keynoteLive.js').catch(() => null);
+  const kl = await import('../editor/presentLive.js').catch(() => null);
   if (kl?.liveRunning()) return;
   try { await P.invoke('live_stop'); } catch { /* */ }
   server = null;

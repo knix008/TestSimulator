@@ -9,6 +9,7 @@ import { buildSteps } from './engine.js';
 import { presenterInk } from './presenterInk.js';   // pen / highlighter / eraser on the preview, colours
 import { icon } from '../editor/uiIcons.js';
 import { presenterTts } from '../tts/presenterTts.js';   // package tts: narration buttons, sentence highlight
+import { attachPresenterRemote } from './remote.js';   // package remote: presenter remotes (USB pointers)
 
 const $ = (id) => document.getElementById(id);
 let doc = null, urls = new Map(), state = { index: 0, step: 0, steps: 1 }, lang = 'ko';
@@ -123,6 +124,8 @@ listenEvent('show-load', (p) => {
   labels();
   strip();
   draw();
+  attachPresenterRemote(p.opts?.remote, cmd, { typing: () => !!typed, overlayOpen: () => !$('pv-grid').hidden });   // package remote
+  try { window.focus(); } catch { /* */ }
 });
 listenEvent('show-state', (s) => { if (!s) return; state = s; draw(); });
 listenEvent('show-end', () => window.close());

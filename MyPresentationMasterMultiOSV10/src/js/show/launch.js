@@ -5,7 +5,7 @@
 // the presenter view in a pop-up window over a BroadcastChannel.
 // Reading View and "Browsed by an individual (window)" run inside the main window with a
 // navigation bar. Set Up Show (doc.settings) decides the type, slides / custom show, looping,
-// narration, animation and timings. showBus re-emits every show's state for Keynote Live.
+// narration, animation and timings. showBus re-emits every show's state for Present Online.
 import { store } from '../core/store.js';
 import { settings } from '../core/settings.js';
 import { t } from '../core/i18n.js';
@@ -21,6 +21,7 @@ import { makeElement } from '../core/model.js';
 import { showMenuItems } from './showMenu.js';
 import { confirmBox, toast } from '../editor/dialogs.js';
 import { attachNarration, ttsShowLabels } from '../tts/narration.js';   // package tts: show narration
+import { attachShowRemote, runRemoteAction } from './remote.js';   // package remote: presenter remotes (USB pointers)
 
 let active = null;     // { kind: 'desktop'|'inline', engine?, opts }
 let wired = false;
@@ -61,6 +62,7 @@ export function showOptions(doc, opts = {}) {
     order, labels,
     subtitles: { spoken: sub.spoken || (document.documentElement.lang === 'en' ? 'en-US' : 'ko-KR'), target: sub.target || 'same', position: sub.position || 'bottom', size: sub.size || 30, engine: sub.engine || 'auto', endpoint: sub.endpointUrl ? { url: sub.endpointUrl, key: sub.endpointKey || '', model: sub.endpointModel || '' } : null, labels: { unavailable: labels.subsUnavailable, denied: labels.subsDenied } },
     autoSubtitles: !!sub.always,
+    remote: settings.get('remote') || null,   // package remote: Settings › Presenter Remote
     ...df,   // package designfile: pointer, Links Only, exit password, labels
     pointer: df.pointer && df.pointer !== 'auto' ? df.pointer : ink.pointer,   // the deck's Arrow Options win over the app default
   };
@@ -175,6 +177,7 @@ function inlineShow(opts) {
   };
   active.stop = stop;
   engine.on('exit', stop);
+  if (!opts.single) attachShowRemote(engine, (c) => command(engine, c, stop));   // package remote
   engine.on('link', (l) => openLink(l));
   engine.on('menu', (e) => window.ContextMenu?.show(e.clientX, e.clientY, showMenuItems(engine, stop, p.labels)));
   if (opts.single) {
@@ -200,7 +203,7 @@ function inlineShow(opts) {
   }
 }
 
-/** A command from the presenter view / Keynote Remote / Live host. */
+/** A command from the presenter view / phone remote / Live host. */
 export function command(engine, c, stop) {
   if (!c) return;
   if (c.cmd === 'next') engine.next();
@@ -225,6 +228,7 @@ export function command(engine, c, stop) {
   else if (c.cmd === 'customShow') engine.playCustomShow(c.id, true);
   else if (/^tts/.test(c.cmd || '')) engine.narrator?.command(c);   // package tts: tts, ttsPause, ttsRecord
   else if (c.cmd === 'narration') engine.media?.setNarration(c.on ?? !engine.media.narrationOn);   // media package
+  else if (c.cmd === 'remote') runRemoteAction(engine, c.action, (x) => command(engine, x, stop));   // package remote: a remote button pressed in the presenter / main window
   else if (c.cmd === 'macroDoc' && c.doc) { if (c.media?.length) engine.addMedia?.(c.media); engine.doc = c.doc; engine.enter(Math.min(engine.index, c.doc.slides.length - 1), { transition: false, built: true }); }   // package macros: a macro changed the deck during the show
   else if (c.cmd === 'end') { const go = () => (engine.requestExit ? engine.requestExit(stop) : stop()); if (engine.narrator?.recording()) engine.narrator.finishRecording().then(go); else go(); }   // package tts: a live recording is saved first   // requestExit: package designfile (exit password)
 }

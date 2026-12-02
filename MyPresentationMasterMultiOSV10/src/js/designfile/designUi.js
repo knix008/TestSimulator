@@ -52,7 +52,7 @@ function changeTheme(label, fn) {
   store.change(label, (d) => {
     const th = editableTheme(d, id);
     fn(th, d);
-    // shape styles / SmartArt that refer to a theme effect style follow the new effects
+    // shape styles / diagram graphics that refer to a theme effect style follow the new effects
     for (const list of elementsUsing(d, id)) walkElements(list, (e) => { if (e.effectRef) applyThemeEffectTo(e, th); });
   });
   store.emit('slide');
@@ -119,7 +119,7 @@ export function colorsMenu() {
     out.push(SEP);
   }
   out.push({ columns: [
-    { title: 'Office', items: COLOR_SETS.slice(0, 13).map((s) => ({ label: L(s), icon: colorSetSvg(s.slots), checked: cur === s.id, action: () => applyColors(s.id) })) },
+    { title: L({ ko: '표준', en: 'Standard' }), items: COLOR_SETS.slice(0, 13).map((s) => ({ label: L(s), icon: colorSetSvg(s.slots), checked: cur === s.id, action: () => applyColors(s.id) })) },
     { title: '', items: COLOR_SETS.slice(13).map((s) => ({ label: L(s), icon: colorSetSvg(s.slots), checked: cur === s.id, action: () => applyColors(s.id) })) },
   ] });
   out.push(SEP, { label: t('cmd.dfCustomizeColors'), icon: icon('dfColors'), action: () => customizeColorsDialog() });
@@ -133,7 +133,7 @@ export function fontsMenu() {
   const row = (s) => ({ label: `${L(s)}  ·  ${s.latinHeading} / ${s.latinBody}${s.eaHeading ? ` · ${s.eaHeading}` : ''}`, icon: fontSvg(s), checked: cur === s.id, action: () => applyFonts(s.id) });
   const out = [];
   if (custom.length) { for (const s of custom) out.push({ ...row(s), remove: { title: t('btn.delete'), action: () => deleteCustomFonts(s.id) } }); out.push(SEP); }
-  out.push({ columns: [{ title: 'Office', items: FONT_SETS.slice(0, 15).map(row) }, { title: '', items: FONT_SETS.slice(15).map(row) }] });
+  out.push({ columns: [{ title: L({ ko: '표준', en: 'Standard' }), items: FONT_SETS.slice(0, 15).map(row) }, { title: '', items: FONT_SETS.slice(15).map(row) }] });
   out.push(SEP, { label: t('cmd.dfCustomizeFonts'), icon: icon('dfFonts'), action: () => customizeFontsDialog() });
   if (custom.length) out.push({ label: t('df.editCustom'), icon: icon('pen'), submenu: custom.map((s) => ({ label: s.en, icon: fontSvg(s), action: () => customizeFontsDialog(s.id) })) });
   return out;
@@ -163,7 +163,7 @@ export function applyDesign(themeId) {
   });
   store.emit('slide');
 }
-/** Apply a design to the selected slides only: a new master with that theme (PowerPoint's
+/** Apply a design to the selected slides only: a new master with that theme (the
  *  "Apply to Selected Slides"); the slides keep their layout types and content. */
 export function applyDesignToSelected(themeId, slideIds = store.slideSelection?.length ? store.slideSelection : [store.slideId]) {
   let newId = null;
@@ -298,7 +298,7 @@ export async function saveCurrentTheme() {
   const decor = m ? m.elements.filter((e) => !e.placeholder) : [];
   const json = { format: 'myspeech-theme', version: 1, theme: th, decor: decor.filter((e) => !e.media && !(e.fill?.type === 'image')), size: store.doc.size };
   const bytes = await thmxBytes(th, { name: th.name || 'MySpeechMaster', json });
-  const target = await P.pickSavePath(`${(th.name || 'Theme').replace(/[\\/:*?"<>|]+/g, '_')}.thmx`, [{ name: 'Office Theme', extensions: ['thmx'] }]);
+  const target = await P.pickSavePath(`${(th.name || 'Theme').replace(/[\\/:*?"<>|]+/g, '_')}.thmx`, [{ name: L({ ko: '테마 파일', en: 'Theme File' }), extensions: ['thmx'] }]);
   if (!target) return null;
   await P.writeFile(target, bytes, 'application/vnd.ms-officetheme');
   toast(t('df.themeSaved'), { kind: 'ok' });

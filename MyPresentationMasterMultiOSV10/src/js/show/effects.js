@@ -1,9 +1,9 @@
-// Effect engine for object animations (builds): every PowerPoint entrance / emphasis / exit
-// effect, the Keynote builds and motion paths, as Web Animations. Slide transitions live in
+// Effect engine for object animations (builds): every entrance / emphasis / exit
+// effect, the showcase builds and motion paths, as Web Animations. Slide transitions live in
 // transitions.js (CSS) and glTransitions.js (WebGL); the catalogue (names, categories, options,
 // path presets, step model) in catalog.js. Shared by the slide show, the gallery previews and
 // the movie export.
-import { anagramBuild } from '../designfile/keynoteFx.js';   // package designfile
+import { anagramBuild } from '../designfile/dfTransitions.js';   // package designfile
 import { ANIM_EFFECTS, OPTION_SETS, effectInfo, samplePath } from './catalog.js';
 import { EFFECTS_3D, is3dEffect, frames3d } from '../media/effects3d.js';
 import { replayInk } from '../render/ink.js';   // package draw: Ink Replay / Line Draw on ink
@@ -28,7 +28,7 @@ function linearSupported() {
   return linearOk;
 }
 /**
- * Easing for the animation's timing options: smooth start / smooth end (seconds, PowerPoint
+ * Easing for the animation's timing options: smooth start / smooth end (seconds, as in
  * acceleration / deceleration) and bounce end (seconds), as a CSS linear() curve where supported.
  */
 export function timingEasing(a, fallback) {
@@ -246,7 +246,7 @@ export function animFrames(a, box, size) {
       if (kind === 'emphasis') frames = [{ transform: 'scale(1)' }, { transform: 'scale(1.25)', offset: 0.4 }, { transform: 'scale(0.95)', offset: 0.75 }, { transform: 'scale(1)' }];
       else frames = enter ? [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1.15)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }] : [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.15)', opacity: 1, offset: 0.3 }, { transform: 'scale(0)', opacity: 0 }];
       break;
-    // ── Keynote builds ──
+    // ── showcase builds ──
     case 'anvil': frames = [{ transform: `translate(0px, ${Math.round(-(box.y + box.h + 40))}px) scale(1, 1)`, offset: 0 }, { transform: 'translate(0px, 0px) scale(1.08, 0.86)', offset: 0.62 }, { transform: 'translate(0px, 0px) scale(0.97, 1.04)', offset: 0.8 }, { transform: 'translate(0px, 0px) scale(1, 1)' }]; opts.easing = 'linear'; special = 'dust'; break;
     case 'cube': { const ax = dy ? 'X' : 'Y', s = dx || -dy; const org = ax === 'Y' ? (s < 0 ? '0% 50%' : '100% 50%') : (s < 0 ? '50% 100%' : '50% 0%'); frames = pair({ transform: `${P}rotate${ax}(${(ax === 'Y' ? 1 : -1) * s * 90}deg)`, transformOrigin: org, opacity: 0.2 }, { transform: `${P}rotate${ax}(0deg)`, transformOrigin: org, opacity: 1 }); break; }
     case 'drift': frames = pair({ transform: `translate(${dx * 160}px, ${dy * 160}px) scale(0.6)`, opacity: 0 }, { transform: ID, opacity: 1 }); opts.easing = 'cubic-bezier(.1,.8,.25,1)'; break;
@@ -394,7 +394,7 @@ export function playBuild(a, target, ctx) {
   const { box, size } = ctx;
   const { frames, options, special } = animFrames(a, box, size);
   const timing = { ...options, delay: (ctx.delay || 0) + (options.delay || 0) };
-  if (a.effect === 'anagram') return anagramBuild(a, target, ctx, timing);   // package designfile: Keynote Anagram build
+  if (a.effect === 'anagram') return anagramBuild(a, target, ctx, timing);   // package designfile: Anagram build
   const enter = a.kind === 'entrance';
   const color = ctx.resolveColor ? ctx.resolveColor(a.color || '#e53935') : (a.color || '#e53935');
   const T = (el, fr, extra = {}) => el.animate(fr, { ...timing, ...extra });

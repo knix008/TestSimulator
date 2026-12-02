@@ -259,7 +259,7 @@ export const ui = {
   renderComments() { renderCommentsPane($('comments-pane')); },
   newComment() { collabNewComment(); },
 
-  // ── document checker (accessibility / readability, like PowerPoint's checker) ──
+  // ── document checker (accessibility / readability) ──
   runChecker(showPanel = true) {
     if (showPanel) { this.setBottomTab('checker'); return; }
     const pane = $('checker-pane');

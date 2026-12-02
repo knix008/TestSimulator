@@ -5,7 +5,7 @@ export default {
   'cmd.checkAsYouType': ['입력할 때 맞춤법 검사', 'Check Spelling as You Type'], 'cmd.proofLanguage': ['교정 언어 설정…', 'Set Proofing Language…'], 'cmd.proofLanguageAll': ['모든 텍스트의 언어 변경…', 'Change Language of All Text…'],
   'cmd.translate': ['번역…', 'Translate…'], 'cmd.translateDeck': ['프레젠테이션 전체 번역…', 'Translate Presentation…'], 'cmd.wordCount': ['단어 개수·통계', 'Word Count & Statistics'],
   'cmd.dictate': ['받아쓰기', 'Dictate'], 'cmd.readAloud': ['소리 내어 읽기', 'Read Aloud'], 'cmd.readAloudPane': ['소리 내어 읽기 설정', 'Read Aloud Options'],
-  'cmd.designer': ['디자인 아이디어', 'Design Ideas'], 'cmd.accessibility': ['접근성 검사', 'Check Accessibility'], 'cmd.readingOrder': ['읽기 순서', 'Reading Order'], 'cmd.altText': ['대체 텍스트', 'Alt Text'],
+  'cmd.designSuggest': ['디자인 아이디어', 'Design Ideas'], 'cmd.accessibility': ['접근성 검사', 'Check Accessibility'], 'cmd.readingOrder': ['읽기 순서', 'Reading Order'], 'cmd.altText': ['대체 텍스트', 'Alt Text'],
   'cmd.rehearseCoach': ['코치와 함께 리허설', 'Rehearse with Coach'], 'cmd.newFromOutline': ['Word·개요에서 새 프레젠테이션…', 'New from Word or Outline…'], 'cmd.insertFromOutline': ['Word·개요에서 슬라이드 삽입…', 'Slides from Word or Outline…'],
   'cmd.aiOrganize': ['AI 슬라이드 정리(구역)', 'AI Organize Slides'], 'cmd.aiAddSlide': ['AI 슬라이드 추가: 주제…', 'AI Add a Slide About…'], 'cmd.proofSettings': ['언어 교정 설정…', 'Proofing Options…'],
   'insp.review': ['검토', 'Review'], 'set.proofing': ['언어 교정', 'Proofing'], 'btn.add': ['추가', 'Add'],
@@ -107,9 +107,9 @@ export default {
   'coach.readingTip': ['슬라이드 {list} 에서 화면의 글을 거의 그대로 읽었습니다. 핵심만 화면에 두고 설명을 덧붙이십시오.', 'On slide(s) {list} you read the slide text almost word for word. Keep the key points on screen and explain them in your own words.'],
 
   // designer
-  'designer.hint': ['디자인 아이디어 {n}개 — 클릭하면 적용됩니다(실행 취소 가능).', '{n} design ideas — click one to apply it (undoable).'], 'designer.empty': ['제목, 글머리 기호, 그림이나 차트를 넣으면 더 좋은 아이디어가 나옵니다.', 'Add a title, bullets, pictures or a chart for better ideas.'],
-  'designer.master': ['마스터에는 디자인 아이디어를 쓸 수 없습니다.', 'Design Ideas are not available on the master.'], 'designer.rank': ['AI로 순위 정하기', 'Rank with AI'], 'designer.ranked': ['AI가 추천 순서로 정렬했습니다.', 'Sorted by the AI recommendation.'],
-  'designer.auto': ['그림을 넣으면 디자인 아이디어 자동 표시', 'Show Design Ideas automatically when a picture is inserted'], 'designer.apply': ['디자인: {name}', 'Design: {name}'], 'designer.applied': ['디자인 "{name}" 을(를) 적용했습니다.', 'Applied the "{name}" design.'],
+  'designSuggest.hint': ['디자인 아이디어 {n}개 — 클릭하면 적용됩니다(실행 취소 가능).', '{n} design ideas — click one to apply it (undoable).'], 'designSuggest.empty': ['제목, 글머리 기호, 그림이나 차트를 넣으면 더 좋은 아이디어가 나옵니다.', 'Add a title, bullets, pictures or a chart for better ideas.'],
+  'designSuggest.master': ['마스터에는 디자인 아이디어를 쓸 수 없습니다.', 'Design Ideas are not available on the master.'], 'designSuggest.rank': ['AI로 순위 정하기', 'Rank with AI'], 'designSuggest.ranked': ['AI가 추천 순서로 정렬했습니다.', 'Sorted by the AI recommendation.'],
+  'designSuggest.auto': ['그림을 넣으면 디자인 아이디어 자동 표시', 'Show Design Ideas automatically when a picture is inserted'], 'designSuggest.apply': ['디자인: {name}', 'Design: {name}'], 'designSuggest.applied': ['디자인 "{name}" 을(를) 적용했습니다.', 'Applied the "{name}" design.'],
 
   // organize / outline
   'org.tooFew': ['슬라이드가 2장 이상이어야 합니다.', 'Needs at least two slides.'], 'org.reorder': ['슬라이드 순서도 바꾸기', 'Also reorder the slides'], 'org.apply': ['적용', 'Apply'], 'org.done': ['구역 {n}개로 정리했습니다.', 'Organized into {n} sections.'],

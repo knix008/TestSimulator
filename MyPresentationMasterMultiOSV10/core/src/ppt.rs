@@ -1,4 +1,4 @@
-//! PowerPoint 97-2003 binary presentations (`.ppt`, [MS-PPT] + [MS-ODRAW]) → bundle.
+//! Binary presentations (`.ppt`, binary presentation format spec + binary drawing format spec) → bundle.
 //!
 //! Best effort import: the persist directory of the current edit is followed to the document,
 //! slides and notes; every slide's OfficeArt drawing gives shapes (preset geometry, fill, line,
@@ -893,10 +893,10 @@ fn fd_w(l: &Value) -> f64 {
 
 pub fn import(data: &[u8]) -> Result<Bundle, String> {
     let c = cfb::read(data)?;
-    let doc = c.get("PowerPoint Document").ok_or("not a PowerPoint 97-2003 presentation")?.to_vec();
+    let doc = c.get("PowerPoint Document").ok_or("not a binary .ppt presentation")?.to_vec();
     let cu = c.get("Current User").unwrap_or(&[]);
     if cu.len() >= 16 && u32_at(cu, 12) == 0xF3D1C4DF {
-        return Err("this PowerPoint 97-2003 file is password protected (RC4); save it as .pptx in PowerPoint first".into());
+        return Err("this .ppt file is password protected (RC4); save it as .pptx first".into());
     }
     let mut im = Im {
         doc,
@@ -965,7 +965,7 @@ pub fn import(data: &[u8]) -> Result<Bundle, String> {
     }
     let (dh, dbody) = im.persist_obj(doc_ref).map(|(h, b)| (h, b.to_vec())).ok_or("document container not found")?;
     if dh.ty != RT_DOCUMENT {
-        return Err("damaged PowerPoint 97-2003 file (no document container)".into());
+        return Err("damaged .ppt file (no document container)".into());
     }
     let (mut sw, mut sh) = (1280.0, 720.0);
     if let Some((_, da)) = find(&dbody, RT_DOCUMENT_ATOM) {
@@ -1120,7 +1120,7 @@ pub fn import(data: &[u8]) -> Result<Bundle, String> {
         }));
     }
     if slides.is_empty() {
-        return Err("no slides were found in this PowerPoint 97-2003 file".into());
+        return Err("no slides were found in this .ppt file".into());
     }
     let ratio = sw / sh;
     let preset = if (ratio - 16.0 / 9.0).abs() < 0.01 { "16:9" } else if (ratio - 4.0 / 3.0).abs() < 0.01 { "4:3" } else if (ratio - 1.6).abs() < 0.01 { "16:10" } else { "custom" };
@@ -1134,7 +1134,7 @@ pub fn import(data: &[u8]) -> Result<Bundle, String> {
         "format": "myspeech", "version": 1, "id": im.id("d"), "title": title, "author": "",
         "created": "2026-01-01T00:00:00.000Z", "modified": "2026-01-01T00:00:00.000Z",
         "size": { "w": sw, "h": sh, "preset": preset },
-        "theme": { "id": "imported", "name": "PowerPoint 97-2003",
+        "theme": { "id": "imported", "name": "Imported .ppt",
                    "colors": { "bg": sch[0], "text": sch[1], "title": sch[3], "accent1": sch[4], "accent2": sch[5], "accent3": sch[6], "accent4": sch[7], "accent5": "#5b9bd5", "accent6": "#70ad47", "link": sch[6] },
                    "fonts": { "heading": font, "body": font }, "background": master_bg.clone().unwrap_or(json!({ "type": "solid", "color": sch[0] })) },
         "master": { "background": master_bg.unwrap_or(Value::Null), "elements": [] },

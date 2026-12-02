@@ -1,5 +1,6 @@
 // User settings (localStorage 'msm.settings').
 import { Emitter } from './util.js';
+import { migrateLegacySettings } from './legacyNames.js';
 
 export const DEFAULTS = {
   lang: (typeof navigator !== 'undefined' && !(navigator.language || 'ko').startsWith('ko')) ? 'en' : 'ko',
@@ -41,7 +42,7 @@ export const DEFAULTS = {
   favorites: [],
   welcomeSeen: false,
   startLayout: null,
-  ai: { provider: 'ollama', ollamaUrl: 'http://localhost:11434', ollamaModel: '', openaiUrl: 'https://api.openai.com/v1', openaiKey: '', openaiModel: 'gpt-4o-mini', claudeKey: '', claudeModel: 'claude-opus-5-5', temperature: 0.7 },
+  ai: { provider: 'localAi', localAiUrl: 'http://localhost:11434', localAiModel: '', openaiUrl: 'https://api.openai.com/v1', openaiKey: '', openaiModel: 'gpt-4o-mini', claudeKey: '', claudeModel: 'claude-opus-5-5', temperature: 0.7 },
   db: { kind: 'sqlite', host: 'localhost', port: null, database: 'myspeech', user: '', password: '', file: '', owner: '' },
   guides: [],
   saveAlsoToDb: false,   // package collab: Save also stores the deck in the library (Settings › Database)
@@ -54,7 +55,7 @@ class Settings extends Emitter {
   constructor() {
     super();
     let saved = {};
-    try { saved = JSON.parse(localStorage.getItem('msm.settings') || '{}') || {}; } catch { /* */ }
+    try { saved = migrateLegacySettings(JSON.parse(localStorage.getItem('msm.settings') || '{}') || {}); } catch { /* */ }
     this.v = { ...structuredClone(DEFAULTS), ...saved };
     this.v.ai = { ...DEFAULTS.ai, ...(saved.ai || {}) };
     this.v.db = { ...DEFAULTS.db, ...(saved.db || {}) };

@@ -1,7 +1,7 @@
-//! Complete DrawingML diagram definitions (ECMA-376 Part 1 §21.4) for the SmartArt kinds the
+//! Complete DrawingML diagram definitions (ECMA-376 Part 1 §21.4) for the diagram graphic kinds the
 //! app exports: layout definitions (layout nodes, algorithms, constraints, rules, iteration), the
 //! quick style and the colour definition. They use the standard uniqueIds of the matching
-//! built-in layouts, so PowerPoint lays the diagram out again when nodes are added or removed.
+//! built-in layouts, so readers lay the diagram out again when nodes are added or removed.
 
 const NS: &str = "xmlns:dgm=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
 const HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";

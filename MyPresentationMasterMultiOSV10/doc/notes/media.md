@@ -24,11 +24,11 @@
 
 **EN** Insert › **Screen Recording…**. **Select Screen** picks a screen, window or tab; **Select Area** lets you drag the part to record on the preview. Choose audio, microphone and pointer, then Record → Stop → **Insert** to add it as a video. (Keep the app window open while recording an area.)
 
-## 라이브 비디오(카메오) / Live Video (Cameo)
+## 라이브 비디오(라이브 카메라) / Live Video (라이브 카메라)
 
-**KO** 삽입 › 동영상 › [라이브 비디오(카메오)…]. 카메라를 고르고 거울 반전을 정하면 슬라이드에 카메라 개체가 생기고, 편집 화면과 쇼에서 실시간 영상이 보입니다. 서식 패널에서 카메라 바꾸기, 모양(기본 타원), 테두리, [스냅숏을 자리 그림으로]를 설정합니다. 미리 보기·내보내기·인쇄에는 자리 그림이 들어갑니다.
+**KO** 삽입 › 동영상 › [라이브 비디오(라이브 카메라)…]. 카메라를 고르고 거울 반전을 정하면 슬라이드에 카메라 개체가 생기고, 편집 화면과 쇼에서 실시간 영상이 보입니다. 서식 패널에서 카메라 바꾸기, 모양(기본 타원), 테두리, [스냅숏을 자리 그림으로]를 설정합니다. 미리 보기·내보내기·인쇄에는 자리 그림이 들어갑니다.
 
-**EN** Insert › Video › **Live Video (Cameo)…**. Choose the camera and mirroring; the camera object shows the live feed in the editor and the show. The Format panel changes the camera, shape (oval by default), border and **Snapshot as Placeholder**. Thumbnails, export and print use the placeholder picture.
+**EN** Insert › Video › **Live Video (live camera)…**. Choose the camera and mirroring; the camera object shows the live feed in the editor and the show. The Format panel changes the camera, shape (oval by default), border and **Snapshot as Placeholder**. Thumbnails, export and print use the placeholder picture.
 
 ## 3D 모델 / 3D Models
 
@@ -42,7 +42,7 @@
 
 **EN** Slide Show › **Record Slide Show** › from Current Slide / from Beginning. In the recording window choose microphone and camera, press **Record**, then →/Space for the next build or slide and ← for the previous one. Pen, highlighter, laser pointer, eraser and colour are recorded with their timing. Pause / Resume, **Retake Slide**, and clear the recording of this slide or of all slides. **Save and Close** stores narration, camera, ink and timings per slide. With **Use Recorded Timings and Narrations** on, the show plays them automatically; in the presenter view **M** turns narration off / on.
 
-## 사운드트랙 / Soundtrack (Keynote)
+## 사운드트랙 / Soundtrack
 
 **KO** 삽입 › 오디오 › [사운드트랙…] 또는 문서 패널의 [사운드트랙]. 끔 / 한 번 재생 / 반복을 고르고 오디오 파일을 재생 목록에 넣어 순서를 바꿉니다. 쇼 시작부터 모든 슬라이드에서 재생되고 동영상 내보내기에도 섞입니다.
 
@@ -50,6 +50,6 @@
 
 ## 내보내기 / Export: Movie, Animated GIF, Images
 
-**KO** 파일 › 내보내기 › [동영상(MP4/WebM)…]: 범위, 해상도(480p·720p·1080p·4K), 녹화가 없는 슬라이드의 초, 프레임 수, 형식(가능하면 MP4 H.264, 아니면 WebM), 녹화된 시간·내레이션 사용, 미디어 소리, 전환·애니메이션 포함을 고릅니다. 쇼를 숨은 창에서 프레임마다 그대로 재생해(모든 전환·빌드·3D·동영상·소리) 인코딩하며, 진행 창에서 중지할 수 있습니다. [움직이는 GIF…]: 크기, 초당 프레임, 반복(계속/한 번/횟수), 전환·애니메이션, 슬라이드 범위, 디더링. [이미지 시퀀스(빌드 단계별)…]: PNG/JPEG, 배율, 빌드 단계마다 이미지(Keynote 방식); 데스크톱은 폴더, 웹은 ZIP.
+**KO** 파일 › 내보내기 › [동영상(MP4/WebM)…]: 범위, 해상도(480p·720p·1080p·4K), 녹화가 없는 슬라이드의 초, 프레임 수, 형식(가능하면 MP4 H.264, 아니면 WebM), 녹화된 시간·내레이션 사용, 미디어 소리, 전환·애니메이션 포함을 고릅니다. 쇼를 숨은 창에서 프레임마다 그대로 재생해(모든 전환·빌드·3D·동영상·소리) 인코딩하며, 진행 창에서 중지할 수 있습니다. [움직이는 GIF…]: 크기, 초당 프레임, 반복(계속/한 번/횟수), 전환·애니메이션, 슬라이드 범위, 디더링. [이미지 시퀀스(빌드 단계별)…]: PNG/JPEG, 배율, 빌드 단계마다 이미지; 데스크톱은 폴더, 웹은 ZIP.
 
-**EN** File › Export › **Movie (MP4/WebM)…**: range, resolution (480p, 720p, 1080p, 4K), seconds for slides without timings, frame rate, format (MP4 H.264 when available, else WebM), recorded timings / narrations, media audio, transitions and animations. The show is played frame by frame in a hidden page (every transition, build, 3D model, video and sound) and encoded; Stop in the progress window cancels. **Animated GIF…**: size, frames per second, loop (forever / once / n times), transitions and animations, slide range, dithering. **Images (per Build)…**: PNG / JPEG, scale, one image per build stage (Keynote style); a folder on the desktop, a ZIP on the web.
+**EN** File › Export › **Movie (MP4/WebM)…**: range, resolution (480p, 720p, 1080p, 4K), seconds for slides without timings, frame rate, format (MP4 H.264 when available, else WebM), recorded timings / narrations, media audio, transitions and animations. The show is played frame by frame in a hidden page (every transition, build, 3D model, video and sound) and encoded; Stop in the progress window cancels. **Animated GIF…**: size, frames per second, loop (forever / once / n times), transitions and animations, slide range, dithering. **Images (per Build)…**: PNG / JPEG, scale, one image per build stage; a folder on the desktop, a ZIP on the web.

@@ -17,7 +17,7 @@ export async function neuralReader() {
   const s = ttsSettings();
   if (s.engine === 'system') return null;
   const eng = await resolveEngine(s);
-  if (eng.engine !== 'supertonic' && eng.engine !== 'stub') return null;
+  if (eng.engine !== 'neural' && eng.engine !== 'stub') return null;
   const player = new ClipPlayer({ volume: s.volume });
   return {
     engine: eng.engine,

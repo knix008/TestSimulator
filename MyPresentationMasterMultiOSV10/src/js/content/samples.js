@@ -61,10 +61,10 @@ function fractionSlide(d, t) {
 }
 
 /** Company pitch: big number + morph to a detail view. */
-function pitchMorph(d, t) {
+function pitchTransform(d, t) {
   const s = d.bigNumber({ value: '1.2억', label: t('매년 버려지는 배달 용기 (개)', 'takeaway containers thrown away every year'), sub: t('국내 배달 시장 기준 추정치', 'Estimate for the Korean delivery market'), icon: 'recycle', notes: t('숫자를 말하고 잠시 멈추세요.', 'Say the number, then pause.') });
   if (d.lang !== 'ko') s.elements.find((e) => e.name === 'Number').text.paragraphs[0].runs[0].text = '120M';
-  d.morph(s, (by, c) => {
+  d.transform(s, (by, c) => {
     Object.assign(by.Number, { x: 64, y: 60, w: 520, h: 200 });
     by.Number.text.paragraphs[0].align = 'left';
     by.Number.text.paragraphs[0].runs[0].size = 96;
@@ -109,7 +109,7 @@ export const SAMPLES = [
     build(lang) {
       const t = tr(lang), d = deck(lang, t('그린루프 투자 피치', 'GreenLoop Pitch'), 'aurora', { cover: 'split', transition: trans('push') });
       d.cover({ kicker: t('시리즈 A 투자 제안', 'Series A pitch'), title: t('그린루프', 'GreenLoop'), subtitle: t('배달 용기를 버리지 않고 돌려쓰는 도시', 'A city where takeaway boxes come back'), icon: 'recycle', date: t('2026년 12월 · 대표 한지수', 'December 2026 · Jisoo Han, CEO'), notes: t('안녕하세요, 그린루프 대표 한지수입니다. 오늘 3분 동안 배달 용기 문제를 해결하는 방법을 말씀드리겠습니다.', 'Hi, I am Jisoo, CEO of GreenLoop. In three minutes I will show how we fix takeaway waste.') });
-      pitchMorph(d, t);
+      pitchTransform(d, t);
       d.cards({ title: t('해결책: 돌려쓰는 용기', 'Solution: boxes that return'), items: [{ icon: 'phone-mobile', head: t('앱에서 선택', 'Choose in the app'), body: t('주문할 때 재사용 용기를 고르면 보증금 0원', 'Pick a reusable box at checkout — no deposit') }, { icon: 'recycle', head: t('어디서나 반납', 'Return anywhere'), body: t('편의점·지하철역 1,200곳의 반납함', '1,200 drop boxes at stores and stations') }, { icon: 'shield-check', head: t('위생 세척', 'Certified washing'), body: t('7단계 세척과 검사, 추적 QR', '7-step wash, inspection and a tracking QR') }], notes: t('고객은 앱에서 한 번 누르면 끝입니다.', 'For customers it is one tap.') });
       d.kpis({ title: t('시장 규모', 'Market size'), items: [{ value: t('2.1조', '$1.6B'), label: t('국내 배달 용기 시장', 'Korean takeaway packaging'), icon: 'globe' }, { value: t('6,800억', '$520M'), label: t('수도권 유효 시장', 'Seoul metro (serviceable)'), icon: 'map-pin' }, { value: t('420억', '$32M'), label: t('3년 목표 매출', '3-year revenue target'), icon: 'target' }], foot: t('출처: 2025 포장재 산업 보고서, 자체 추정', 'Source: 2025 packaging industry report, our estimates'), notes: t('수도권부터 시작해 전국으로 확장합니다.', 'We start in Seoul and expand nationwide.') });
       d.chartSlide({ title: t('성장 지표', 'Traction'), chart: { kind: 'column', categories: [t('1월', 'Jan'), t('3월', 'Mar'), t('5월', 'May'), t('7월', 'Jul'), t('9월', 'Sep'), t('11월', 'Nov')], series: [{ name: t('월간 회수 용기 (천 개)', 'Boxes returned (k/month)'), values: [12, 26, 48, 81, 130, 196] }, { name: t('제휴 식당 (곳)', 'Partner restaurants'), values: [40, 85, 140, 210, 320, 450] }], legend: 'bottom', labels: false }, points: [t('11개월 만에 회수량 16배', '16× more returns in 11 months'), t('반납률 94%', '94% return rate'), t('식당 이탈률 2% 미만', 'Under 2% restaurant churn')], notes: t('반납률 94%가 핵심입니다.', 'The 94% return rate is the key number.') });

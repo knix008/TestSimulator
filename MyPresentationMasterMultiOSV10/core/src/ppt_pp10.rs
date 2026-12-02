@@ -1,5 +1,5 @@
-//! package limits: writing a slide's animations into a PowerPoint 97-2003 file as the PowerPoint
-//! 2002+ time-node tree ([MS-PPT] `___PPT10` programmable tag: ExtTimeNodeContainer 0xF144,
+//! package limits: writing a slide's animations into a binary .ppt file as the
+//! 2002+ time-node tree (binary presentation format spec `___PPT10` programmable tag: ExtTimeNodeContainer 0xF144,
 //! TimeNodeAtom 0xF127, TimePropertyList 0xF13D, TimeConditionContainer 0xF125, behaviours).
 //! The tree is the binary form of PresentationML's `p:timing`: the PPTX writer's timing XML
 //! (`pptx::timing::timing_full`) is converted element by element. Behaviours covered: set,
@@ -191,7 +191,7 @@ fn tn_rec(el: &crate::xml::Node, grps: &HashMap<String, u32>) -> Option<Vec<u8>>
         };
         props.push(tv_int(11, c));
     }
-    // build group: unique per effect of a shape (PowerPoint drops a second effect with the same one)
+    // build group: unique per effect of a shape (readers drop a second effect with the same one)
     if let Some(v) = ctn.attr("id").and_then(|i| grps.get(i)).map(|g| *g as i32).or_else(|| ctn.attr("grpId").and_then(|v| v.parse::<i32>().ok())) {
         props.push(tv_int(19, v));
     }
@@ -203,7 +203,7 @@ fn tn_rec(el: &crate::xml::Node, grps: &HashMap<String, u32>) -> Option<Vec<u8>>
                 parts.push(cond(inst, c));
             }
         }
-        // an interactive sequence: PowerPoint repeats its trigger as the "next" condition
+        // an interactive sequence: readers repeat its trigger as the "next" condition
         if ctn.attr("nodeType") == Some("interactiveSeq") && el.child("p:nextCondLst").is_none() {
             if let Some(c) = ctn.child("p:stCondLst").and_then(|l| l.child("p:cond")) {
                 parts.push(cond(3, c));
@@ -219,7 +219,7 @@ fn tn_rec(el: &crate::xml::Node, grps: &HashMap<String, u32>) -> Option<Vec<u8>>
     if let Some(es) = ctn.child("p:endSync") {
         conds.push(cond(5, es));
     }
-    // PowerPoint's order: conditions before the children of a group, after the behaviour of a behaviour node
+    // the standard order: conditions before the children of a group, after the behaviour of a behaviour node
     if cb.is_none() {
         parts.append(&mut conds);
     }
@@ -289,7 +289,7 @@ fn tn_rec(el: &crate::xml::Node, grps: &HashMap<String, u32>) -> Option<Vec<u8>>
     let had_kids = !kids.is_empty();
     let mut added = 0;
     for k in kids {
-        // an empty main sequence (only triggered effects) is left out, as PowerPoint does
+        // an empty main sequence (only triggered effects) is left out, as other programs do
         if k.child("p:cTn").map(|c| c.attr("nodeType") == Some("mainSeq") && c.child("p:childTnLst").map(|l| l.elements().count() == 0).unwrap_or(true)).unwrap_or(false) {
             continue;
         }
@@ -298,7 +298,7 @@ fn tn_rec(el: &crate::xml::Node, grps: &HashMap<String, u32>) -> Option<Vec<u8>>
             added += 1;
         }
     }
-    // an effect (or group) none of whose behaviours could be written is left out: PowerPoint drops
+    // an effect (or group) none of whose behaviours could be written is left out: readers drop
     // the rest of the sequence after an effect without behaviours
     if kind == 0 && had_kids && added == 0 {
         return None;

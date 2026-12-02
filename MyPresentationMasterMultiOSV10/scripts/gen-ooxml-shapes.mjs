@@ -3,8 +3,8 @@
 //   src/js/render/ooxmlShapes.data.js   guide formulas, handles, text rectangle and paths
 //   core/src/pptx/presets.rs            adjustment names and ranges (PPTX <a:avLst> ⇄ el.adj)
 //
-// Input: presetShapeDefinitions.xml (ECMA-376 Part 1, the copy LibreOffice ships in
-// oox/source/drawingml/customshapes/presetShapeDefinitions.xml).
+// Input: presetShapeDefinitions.xml (ECMA-376 Part 1, the presetShapeDefinitions.xml
+// that accompanies the standard).
 //   node scripts/gen-ooxml-shapes.mjs <path to presetShapeDefinitions.xml>
 //
 // el.adj of these shapes is normalised: adj[i] = (raw - lo) / (hi - lo) with the [lo, hi] range

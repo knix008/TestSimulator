@@ -68,7 +68,7 @@ export function downloadWithProgress(id) {
 
 /**
  * Make sure the chosen engine can speak: Supertonic without its model downloads it now
- * (Settings › Read Aloud › download automatically) or asks. → 'supertonic' | 'system' | 'stub' | 'none'.
+ * (Settings › Read Aloud › download automatically) or asks. → 'neural' | 'system' | 'stub' | 'none'.
  */
 export async function ensureVoice({ interactive = true } = {}) {
   const s = ttsSettings();
@@ -81,7 +81,7 @@ export async function ensureVoice({ interactive = true } = {}) {
     go = await confirmBox(t('tts.needModel', { name: m.label, size: fmtSize(modelBytes(m)) }), { kind: 'info', title: t('tts.title'),
       buttons: [{ label: t('tts.useSystem'), value: false, icon: 'proofRead' }, { label: t('tts.download'), primary: true, value: true, icon: 'ttsDownload' }] });
   }
-  if (go && await downloadWithProgress(m.id)) return 'supertonic';
+  if (go && await downloadWithProgress(m.id)) return 'neural';
   if (hasSystemVoices()) { toast(t('tts.usingSystem'), { kind: 'warn', ms: 5000 }); return 'system'; }
   toast(t('tts.noVoice'), { kind: 'error', ms: 5000 });
   return 'none';
@@ -192,7 +192,7 @@ export async function previewVoice(text) {
   stopNotes();
   const s = ttsSettings();
   const info = await resolveEngine(s);
-  if (info.fallback && s.engine === 'supertonic') { const ok = await ensureVoice(); if (ok !== 'supertonic') return; }
+  if (info.fallback && s.engine === 'neural') { const ok = await ensureVoice(); if (ok !== 'neural') return; }
   const lang = s.lang === 'auto' ? (getLang() === 'en' ? 'en' : 'ko') : s.lang;
   const sample = text || (lang === 'ko' ? '안녕하세요. 발표자 노트를 이 목소리로 읽어 드립니다.' : 'Hello. Your speaker notes will be read in this voice.');
   const player = new ClipPlayer({ volume: s.volume, pitch: s.pitch, rate: s.speed, sysVoice: s.sysVoice });
@@ -266,7 +266,7 @@ export async function saveNarrationToSlides({ slides = null, ask = true } = {}) 
     return 0;
   } finally { pg.close(); }
 }
-async function isNeuralReady() { const e = await resolveEngine(); return e.engine === 'supertonic' || e.engine === 'stub'; }
+async function isNeuralReady() { const e = await resolveEngine(); return e.engine === 'neural' || e.engine === 'stub'; }
 
 /** File › Export › Movie with Narration (TTS)…: the show rendered offline, slide time = speech length. */
 export async function exportNarratedMovie(preset = null) {

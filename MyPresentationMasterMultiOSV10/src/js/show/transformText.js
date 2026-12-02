@@ -1,7 +1,7 @@
-// Morph by words / characters (PowerPoint Morph › Words / Characters): the text of a matched
+// Transform by words / characters (Transform › Words / Characters): the text of a matched
 // object is cut into word or letter runs on both slides, equal runs are paired (nearest in
 // reading order) and each one flies from its old place, size and colour to the new one; only
-// runs without a partner fade out / in. The object's shape morphs from the old box.
+// runs without a partner fade out / in. The object's shape transforms from the old box.
 import { splitText } from './effects.js';
 
 const textRoot = (node) => node.querySelector('.el-text-inner') || node;
@@ -33,7 +33,7 @@ export function pairTokens(oldTexts, newTexts) {
  * @param o / e  old / new element models   @param oldNode / newNode their DOM nodes (same stage)
  * @param by 'word' | 'letter'   @param stage the show stage   @param scale stage scale
  */
-export function morphTextAnims(o, e, oldNode, newNode, by, stage, scale, dur, ease) {
+export function transformTextAnims(o, e, oldNode, newNode, by, stage, scale, dur, ease) {
   const anims = [];
   const opt = { duration: dur, easing: ease, fill: 'both' };
   const sr = stage.getBoundingClientRect();

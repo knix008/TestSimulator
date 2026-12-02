@@ -31,7 +31,7 @@ export const tests = [
     for (const k of ['entrance', 'exit', 'emphasis']) for (const c of Object.keys(C.effectsByCategory(k))) assert.ok(STRINGS[`cat.${c}`], `cat.${c}`);
   } },
   { name: 'every transition of PowerPoint and Keynote is listed with an engine and its options have names', run: () => {
-    for (const id of ['morph', 'fade', 'push', 'wipe', 'split', 'reveal', 'cut', 'randomBars', 'shape', 'uncover', 'cover', 'flash', 'fallOver', 'drape', 'curtains', 'wind', 'prestige', 'fracture', 'crush', 'peelOff', 'pageCurl', 'airplane', 'origami', 'dissolve', 'checker', 'blinds', 'clock', 'ripple', 'honeycomb', 'glitter', 'vortex', 'shred', 'switch', 'flip', 'gallery', 'cube', 'doors', 'box', 'comb', 'zoom', 'random', 'pan', 'ferrisWheel', 'conveyor', 'rotate', 'window', 'orbit', 'flyThrough',
+    for (const id of ['transform', 'fade', 'push', 'wipe', 'split', 'reveal', 'cut', 'randomBars', 'shape', 'uncover', 'cover', 'flash', 'fallOver', 'drape', 'curtains', 'wind', 'prestige', 'fracture', 'crush', 'peelOff', 'pageCurl', 'airplane', 'origami', 'dissolve', 'checker', 'blinds', 'clock', 'ripple', 'honeycomb', 'glitter', 'vortex', 'shred', 'switch', 'flip', 'gallery', 'cube', 'doors', 'box', 'comb', 'zoom', 'random', 'pan', 'ferrisWheel', 'conveyor', 'rotate', 'window', 'orbit', 'flyThrough',
       'clothesline', 'confetti', 'doorway', 'drop', 'fall', 'grid', 'mosaic', 'objectCube', 'objectFlip', 'objectPop', 'objectPush', 'objectRevolve', 'objectZoom', 'pageFlip', 'reflection', 'revolvingDoor', 'scale', 'shimmer', 'sparkle', 'swap', 'swing', 'swoosh', 'twirl', 'twist', 'colorPlanes', 'droplet']) {
       const info = C.transitionInfo(id);
       assert.ok(info, id);

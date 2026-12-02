@@ -1,11 +1,11 @@
-//! package tables: native PowerPoint tables (`a:tbl`) and the embedded Excel worksheet object.
+//! package tables: native PPTX tables (`a:tbl`) and the embedded spreadsheet (XLSX) worksheet object.
 //!
-//! * table style by GUID (`a:tableStyleId`; PowerPoint's built-in GUIDs and the app's Keynote-like
+//! * table style by GUID (`a:tableStyleId`; the built-in GUIDs and the app's showcase
 //!   styles, whose definitions go to `ppt/tableStyles.xml`), style options (`firstRow` … `bandCol`),
 //!   table effects (`a:effectLst` in `a:tblPr`)
 //! * per cell: `gridSpan` / `rowSpan` / `hMerge` / `vMerge`, `marL/R/T/B`, `vert`, `anchor`,
 //!   borders `lnL lnR lnT lnB lnTlToBr lnBlToTr` (width, dash, colour; width 0 = no line),
-//!   `cell3D` bevels, fills; Keynote extras (header/footer counts, alternating colour, conditional
+//!   `cell3D` bevels, fills; Showcase extras (header/footer counts, alternating colour, conditional
 //!   highlighting) come baked by the page as `_tblBake` (explicit fills / text colours)
 //! * `worksheet` → `p:oleObj progId="Excel.Sheet.12"` + `ppt/embeddings/*.xlsx` (formulas with cached
 //!   values) + the picture the page made (`_sheetPng`)
@@ -106,7 +106,7 @@ impl<'a> Ex<'a> {
                     }
                     None => {}
                 }
-                // baked Keynote looks (explicit fill / text colour / bold) for this cell
+                // baked showcase looks (explicit fill / text colour / bold) for this cell
                 let bk = bake.get(r).and_then(|x| x.get(c)).filter(|v| v.is_object()).cloned();
                 let mut tb = cell.get("text").cloned().unwrap_or(Value::Null);
                 if let Some(bk) = &bk {
@@ -222,14 +222,14 @@ impl<'a> Ex<'a> {
         );
     }
 
-    /// `worksheet` → embedded Excel workbook (OLE) shown as its picture.
+    /// `worksheet` → embedded spreadsheet (XLSX) workbook (OLE) shown as its picture.
     pub(super) fn worksheet_ole(&mut self, p: &mut Part, el: &Value, id: u32, out: &mut String) {
         let xlsx = sheet_xlsx(el).unwrap_or_default();
         let mut k = 1;
-        while self.files.iter().any(|(n, _)| n == &format!("ppt/embeddings/Microsoft_Excel_Sheet{k}.xlsx")) {
+        while self.files.iter().any(|(n, _)| n == &format!("ppt/embeddings/Sheet{k}.xlsx")) {
             k += 1;
         }
-        let path = format!("embeddings/Microsoft_Excel_Sheet{k}.xlsx");
+        let path = format!("embeddings/Sheet{k}.xlsx");
         self.defaults.entry("xlsx".into()).or_insert(crate::xlsx::CT_XLSX.into());
         self.files.push((format!("ppt/{path}"), xlsx));
         let rid = p.rels.add("package", &format!("{}{path}", p.up), false);
@@ -256,7 +256,7 @@ impl<'a> Ex<'a> {
     }
 }
 
-/// `ppt/tableStyles.xml`: the definitions of every table style the deck uses (PowerPoint's own XML).
+/// `ppt/tableStyles.xml`: the definitions of every table style the deck uses (standard PPTX XML).
 pub(super) fn table_styles_xml(doc: &Value) -> String {
     let mut used: Vec<String> = Vec::new();
     fn walk(list: &[Value], used: &mut Vec<String>) {

@@ -6,6 +6,7 @@ import { MAC_ICONS } from '../macros/macroIcons.js';   // package macros
 import { ONLINE_ICONS } from '../online/onlineIcons.js';   // package online
 import { EXPORTDOC_ICONS } from '../exportdoc/exportIcons.js';   // package exportdoc
 import { TTS_ICONS } from '../tts/ttsIcons.js';   // package tts
+import { REMOTE_ICONS } from '../show/remoteIcons.js';   // package remote
 const S = (body) => `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
 const B = '#3b82f6', G = '#22c55e', R = '#ef4444', Y = '#f59e0b', P = '#a855f7', C = '#06b6d4', K = '#ec4899', O = '#f97316', N = '#94a3b8', D = '#64748b';
 const st = (c, w = 1.8) => `fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
@@ -32,7 +33,7 @@ export const ICONS = {
   icons: S(`<path d="m12 2.5 2.9 5.9 6.6 1-4.8 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.5 9.4l6.6-1z" fill="${Y}" stroke="#d97706" stroke-width="1"/>`),
   line: S(`<path d="M4 20 20 4" ${st(D, 2.2)}/><circle cx="4" cy="20" r="2.2" fill="${B}"/><path d="m14 4h6v6" ${st(B, 2.2)}/>`),
   pen: S(`<path d="M15.5 3.5l5 5L9 20H4v-5z" fill="${O}"/><path d="M13.5 5.5l5 5" ${st('#fff', 1.3)}/><path d="M4 15l5 5" ${st('#7c2d12', 1.3)}/>`),
-  smartart: S(`<rect x="8.5" y="2.5" width="7" height="5" rx="1" fill="${P}"/><rect x="2.5" y="16.5" width="7" height="5" rx="1" fill="${B}"/><rect x="14.5" y="16.5" width="7" height="5" rx="1" fill="${G}"/><path d="M12 7.5v4.5M6 16.5V12h12v4.5" ${st(D, 1.4)}/>`),
+  diagram: S(`<rect x="8.5" y="2.5" width="7" height="5" rx="1" fill="${P}"/><rect x="2.5" y="16.5" width="7" height="5" rx="1" fill="${B}"/><rect x="14.5" y="16.5" width="7" height="5" rx="1" fill="${G}"/><path d="M12 7.5v4.5M6 16.5V12h12v4.5" ${st(D, 1.4)}/>`),
   link: S(`<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" ${st(B, 2)}/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" ${st(C, 2)}/>`),
   comment: S(`<path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h13A2.5 2.5 0 0 1 21 5.5v9a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4h0.5A2.5 2.5 0 0 1 3 14.5z" fill="${Y}"/><path d="M7 8h10M7 12h7" ${st('#78350f', 1.5)}/>`),
   front: S(`<rect x="3" y="3" width="11" height="11" rx="1" fill="#cbd5e1" stroke="${D}"/><rect x="9" y="9" width="12" height="12" rx="1" fill="${B}"/>`),
@@ -151,7 +152,7 @@ export const ICONS = {
   symbol: S(`<text x="3" y="18" font-size="17" font-family="Georgia" fill="${P}">Ω</text><circle cx="18.5" cy="6" r="2.5" fill="${Y}"/>`),
   date: S(`<rect x="3" y="4.5" width="18" height="16" rx="2" fill="#fff" stroke="${R}" stroke-width="1.4"/><rect x="3" y="4.5" width="18" height="5" rx="2" fill="${R}"/><path d="M8 2.5v4M16 2.5v4" ${st(D, 1.8)}/><text x="8.2" y="18" font-size="7.5" font-weight="700" fill="${D}" font-family="Arial">31</text>`),
   slideNumber: S(`<rect x="2" y="4" width="20" height="14" rx="2" fill="#e0e7ff" stroke="${B}" stroke-width="1.3"/><text x="13.5" y="16" font-size="7" font-weight="700" fill="${B}" font-family="Arial">#</text>`),
-  wordart: S(`<text x="1.5" y="18" font-size="16" font-weight="900" font-family="Arial Black, Arial" fill="${O}" stroke="${R}" stroke-width=".8">A</text><text x="12" y="18" font-size="13" font-weight="900" font-family="Arial" fill="${B}">a</text>`),
+  artText: S(`<text x="1.5" y="18" font-size="16" font-weight="900" font-family="Arial Black, Arial" fill="${O}" stroke="${R}" stroke-width=".8">A</text><text x="12" y="18" font-size="13" font-weight="900" font-family="Arial" fill="${B}">a</text>`),
   spell: S(`<path d="M3 15l3.5-10L10 15M4.3 11.5h4.4" ${st(D, 1.8)}/><path d="m12 15 3 3 6-7" ${st(G, 2.2)}/>`),
   translate: S(`<rect x="2" y="3" width="12" height="12" rx="2" fill="${B}"/><text x="4.3" y="12.5" font-size="8.5" font-weight="700" fill="#fff" font-family="Arial">가</text><rect x="10" y="9" width="12" height="12" rx="2" fill="${O}"/><text x="13" y="18.5" font-size="8.5" font-weight="700" fill="#fff" font-family="Arial">A</text>`),
   magic: S(`<path d="m4 20 11-11" ${st(D, 2.4)}/><path d="m15 9 2-2" ${st(Y, 3)}/><path d="M18 3l.8 1.7 1.7.8-1.7.8L18 8l-.8-1.7-1.7-.8 1.7-.8zM9 3l.6 1.2L11 5l-1.4.6L9 7l-.6-1.4L7 5l1.4-.8zM20 12l.6 1.2 1.4.6-1.4.6L20 16l-.6-1.6-1.4-.6 1.4-.6z" fill="${P}"/>`),
@@ -173,7 +174,7 @@ export const ICONS = {
   gradient: S(`<defs><linearGradient id="grd" x1="0" x2="1"><stop offset="0" stop-color="${B}"/><stop offset="1" stop-color="${K}"/></linearGradient></defs><rect x="2.5" y="5" width="19" height="14" rx="2" fill="url(#grd)"/>`),
   shadow: S(`<rect x="6" y="6" width="14" height="14" rx="2" fill="#475569" fill-opacity=".45"/><rect x="3" y="3" width="14" height="14" rx="2" fill="${B}"/>`),
   replaceAll: S(`<path d="M4 7h12l-3-3M20 17H8l3 3" ${st(P, 2)}/>`),
-  morph: S(`<rect x="2.5" y="8" width="7" height="7" rx="1" fill="${B}"/><circle cx="17.5" cy="11.5" r="4.5" fill="${P}"/><path d="M10.5 11.5h2.5" ${st(D, 1.6)} stroke-dasharray="1.5 1.5"/>`),
+  transform: S(`<rect x="2.5" y="8" width="7" height="7" rx="1" fill="${B}"/><circle cx="17.5" cy="11.5" r="4.5" fill="${P}"/><path d="M10.5 11.5h2.5" ${st(D, 1.6)} stroke-dasharray="1.5 1.5"/>`),
   // ── package text ──
   eqFrac: S(`<rect x="8" y="2.5" width="8" height="7" rx="1" fill="none" stroke="${B}" stroke-width="1.4" stroke-dasharray="2 1.4"/><path d="M4 12h16" ${st(D, 2)}/><rect x="8" y="14.5" width="8" height="7" rx="1" fill="none" stroke="${O}" stroke-width="1.4" stroke-dasharray="2 1.4"/>`),
   eqScript: S(`<rect x="3" y="8" width="10" height="12" rx="1" fill="none" stroke="${B}" stroke-width="1.5" stroke-dasharray="2 1.4"/><rect x="15" y="3" width="6" height="6" rx="1" fill="${O}" fill-opacity=".85"/>`),
@@ -218,7 +219,7 @@ export const ICONS = {
   warpFx: S(`<path d="M3 9c3-5 15-5 18 0" ${st(B, 1.6)}/><path d="M3 19c3-5 15-5 18 0" ${st(B, 1.6)}/><text x="5.5" y="17" font-size="9" font-weight="800" font-family="Arial" fill="${O}" transform="rotate(-8 12 14)">abc</text>`),
   textFill: S(`<text x="3" y="17" font-size="16" font-weight="900" font-family="Arial" fill="${B}">A</text><rect x="2" y="19.5" width="20" height="3" rx="1" fill="${O}"/>`),
   textOutline: S(`<text x="3" y="17" font-size="16" font-weight="900" font-family="Arial" fill="none" stroke="${B}" stroke-width="1.2">A</text><rect x="2" y="19.5" width="20" height="3" rx="1" fill="${K}"/>`),
-  wordartStyles: S(`<rect x="1.5" y="3" width="21" height="18" rx="2" fill="#fff7ed" stroke="${O}" stroke-width="1.2"/><text x="4" y="17" font-size="14" font-weight="900" font-family="Arial Black, Arial" fill="${O}" stroke="${R}" stroke-width=".6">Aa</text>`),
+  artTextStyles: S(`<rect x="1.5" y="3" width="21" height="18" rx="2" fill="#fff7ed" stroke="${O}" stroke-width="1.2"/><text x="4" y="17" font-size="14" font-weight="900" font-family="Arial Black, Arial" fill="${O}" stroke="${R}" stroke-width=".6">Aa</text>`),
   shapeStyles: S(`<rect x="2" y="3" width="9" height="8" rx="1.5" fill="${B}"/><rect x="13" y="3" width="9" height="8" rx="1.5" fill="#fff" stroke="${O}" stroke-width="1.6"/><rect x="2" y="13" width="9" height="8" rx="1.5" fill="${G}" fill-opacity=".45" stroke="${G}"/><rect x="13" y="13" width="9" height="8" rx="1.5" fill="${P}"/>`),
   tabLeft: S(`<path d="M8 4v14h10" ${st(B, 2.4)}/><path d="M3 21h18" ${st(N, 1.2)}/>`),
   tabCenter: S(`<path d="M12 4v14M5 18h14" ${st(B, 2.4)}/><path d="M3 21h18" ${st(N, 1.2)}/>`),
@@ -358,7 +359,7 @@ export const ICONS = {
   proofCount: S(`<rect x="2.5" y="4" width="19" height="16" rx="2" fill="#ecfeff" stroke="${C}" stroke-width="1.4"/><text x="4.5" y="15.5" font-size="9.5" font-weight="700" font-family="Arial" fill="${C}">123</text><path d="M5 18h14" ${st(O, 1.6)}/>`),
   proofMic: S(`<rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="${R}"/><path d="M5 11a7 7 0 0 0 14 0" ${st(D, 1.8)}/><path d="M12 18v3.5M8.5 21.5h7" ${st(D, 1.8)}/><path d="M10.5 6h3M10.5 9h3" ${st('#fff', 1.2)}/>`),
   proofRead: S(`<path d="M3 9h4l5-4.5v15L7 15H3z" fill="${B}"/><path d="M15.5 8.5a5 5 0 0 1 0 7" ${st(G, 2)}/><path d="M18.5 5.5a9 9 0 0 1 0 13" ${st(C, 2)}/>`),
-  proofDesigner: S(`<rect x="2.5" y="3.5" width="12" height="9" rx="1.5" fill="#ede9fe" stroke="${P}" stroke-width="1.3"/><rect x="4" y="5" width="4" height="6" fill="${P}"/><rect x="9.5" y="11.5" width="12" height="9" rx="1.5" fill="#fce7f3" stroke="${K}" stroke-width="1.3"/><rect x="11" y="13" width="9" height="2.5" fill="${K}"/><path d="M19 2.5l.8 1.7 1.7.8-1.7.8L19 7.5l-.8-1.7-1.7-.8 1.7-.8z" fill="${Y}"/>`),
+  proofDesignSuggest: S(`<rect x="2.5" y="3.5" width="12" height="9" rx="1.5" fill="#ede9fe" stroke="${P}" stroke-width="1.3"/><rect x="4" y="5" width="4" height="6" fill="${P}"/><rect x="9.5" y="11.5" width="12" height="9" rx="1.5" fill="#fce7f3" stroke="${K}" stroke-width="1.3"/><rect x="11" y="13" width="9" height="2.5" fill="${K}"/><path d="M19 2.5l.8 1.7 1.7.8-1.7.8L19 7.5l-.8-1.7-1.7-.8 1.7-.8z" fill="${Y}"/>`),
   proofA11y: S(`<circle cx="12" cy="12" r="10" fill="${B}"/><circle cx="12" cy="6.3" r="1.7" fill="#fff"/><path d="M6.5 9.3 12 10.5l5.5-1.2M12 10.5v4l-2.5 5M12 14.5l2.5 5" ${st('#fff', 1.7)}/>`),
   proofOrder: S(`<rect x="8" y="3" width="13" height="4.5" rx="1" fill="${B}"/><rect x="8" y="9.75" width="13" height="4.5" rx="1" fill="${G}"/><rect x="8" y="16.5" width="13" height="4.5" rx="1" fill="${O}"/><text x="2" y="7.3" font-size="5.5" font-weight="700" font-family="Arial" fill="${D}">1</text><text x="2" y="14" font-size="5.5" font-weight="700" font-family="Arial" fill="${D}">2</text><text x="2" y="20.8" font-size="5.5" font-weight="700" font-family="Arial" fill="${D}">3</text>`),
   proofAlt: S(`<rect x="2.5" y="4" width="13" height="11" rx="1.5" fill="#e0f2fe" stroke="${C}" stroke-width="1.3"/><circle cx="6.5" cy="8" r="1.5" fill="${Y}"/><path d="M3.5 14l4-4 3 3 2-2 3 3" fill="${G}"/><rect x="10" y="13" width="12" height="8" rx="1.5" fill="${P}"/><text x="11.3" y="19.6" font-size="6" font-weight="700" font-family="Arial" fill="#fff">ALT</text>`),
@@ -702,6 +703,9 @@ export const ICONS = {
   // ── package tts ──
   ...TTS_ICONS,   // tts/ttsIcons.js
   // ── end tts ──
+  // ── package remote ──
+  ...REMOTE_ICONS,   // show/remoteIcons.js
+  // ── end remote ──
 };
 
 /** An icon's markup; '' for unknown names. */

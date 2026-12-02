@@ -1,10 +1,10 @@
-// [Korean, English] pairs for the 'exportdoc' feature package (File › Export…: HTML, Word, PDF,
+// [Korean, English] pairs for the 'exportdoc' feature package (File › Export…: HTML, DOCX, PDF,
 // Markdown and pictures with a slide range). Merged into STRINGS by ../strings.js.
 export default {
   // commands
   'cmd.exportDoc': ['내보내기…', 'Export…'],
   'cmd.exportDocHtml': ['HTML 문서로 내보내기…', 'Export as HTML Document…'],
-  'cmd.exportDocWord': ['Word 문서로 내보내기…', 'Export as Word Document…'],
+  'cmd.exportDocDocx': ['DOCX 문서로 내보내기…', 'Export as DOCX Document…'],
   'cmd.exportDocPdf': ['PDF로 내보내기…', 'Export as PDF…'],
   'cmd.exportDocMarkdown': ['Markdown으로 내보내기…', 'Export as Markdown…'],
   'cmd.exportThisSlide': ['이 슬라이드 내보내기…', 'Export This Slide…'],
@@ -15,12 +15,12 @@ export default {
   'xd.title': ['내보내기', 'Export'],
   'xd.format': ['형식', 'Format'],
   'xd.fHtml': ['HTML', 'HTML'],
-  'xd.fWord': ['Word', 'Word'],
+  'xd.fDocx': ['DOCX', 'DOCX'],
   'xd.fPdf': ['PDF', 'PDF'],
   'xd.fMd': ['Markdown', 'Markdown'],
   'xd.fImages': ['그림', 'Pictures'],
   'xd.fHtmlTip': ['웹 페이지(.html): 읽기 좋은 문서 또는 프레젠테이션 재생기', 'Web page (.html): a readable document or a presentation player'],
-  'xd.fWordTip': ['Word 문서(.docx): 제목·본문·목록·표·그림·메모가 있는 문서 또는 유인물', 'Word document (.docx): headings, text, lists, tables, pictures and notes — or handouts'],
+  'xd.fDocxTip': ['DOCX 문서(.docx): 제목·본문·목록·표·그림·메모가 있는 문서 또는 유인물', 'DOCX document (.docx): headings, text, lists, tables, pictures and notes — or handouts'],
   'xd.fPdfTip': ['PDF(.pdf): 슬라이드, 문서, 슬라이드 노트, 유인물 또는 개요', 'PDF (.pdf): slides, document, notes pages, handouts or outline'],
   'xd.fMdTip': ['Markdown(.md): 제목·목록·표·링크·수식·그림(포함 또는 별도 파일)', 'Markdown (.md): headings, lists, tables, links, equations and pictures (embedded or separate files)'],
   'xd.fImagesTip': ['슬라이드마다 그림 하나(PNG·JPEG·SVG·GIF·TIFF·BMP·EMF)', 'One picture per slide (PNG, JPEG, SVG, GIF, TIFF, BMP, EMF)'],

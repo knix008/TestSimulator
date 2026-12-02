@@ -1,4 +1,4 @@
-// WebGL slide transitions on bitmaps of both slides (PowerPoint: Shred, Fracture, Crush, Peel Off,
+// WebGL slide transitions on bitmaps of both slides (Shred, Fracture, Crush, Peel Off,
 // Page Curl, Airplane, Origami, Dissolve, Ripple, Honeycomb, Glitter, Vortex, Wind; Keynote:
 // Confetti, Grid, Mosaic, Shimmer, Sparkle, Twist, Color Planes, Droplet).
 // Two programs: a full-screen fragment shader (two textures) and a "pieces" mesh shader that

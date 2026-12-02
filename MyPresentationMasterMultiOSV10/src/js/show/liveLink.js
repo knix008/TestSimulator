@@ -1,4 +1,4 @@
-// Transport of Keynote Live / Remote pages: HTTP long polling against the desktop app's LAN
+// Transport of the Present Online / phone remote pages: HTTP long polling against the desktop app's LAN
 // server (src-tauri/src/live.rs), or — in the web build — a BroadcastChannel to the presenting
 // tab (`?bc=1`). Same message shapes either way:
 //   events  { kind: 'deck' | 'state' | 'ink' | 'end', data }

@@ -1,4 +1,4 @@
-// Keynote Live / Present Online + Keynote Remote, host side (main window).
+// Present Online + phone remote, host side (main window).
 // Desktop: live.rs serves the viewer page and the phone remote on the LAN (link + QR code,
 // optional viewer passcode, 4-digit pairing pin for the remote). Web build: the same pages
 // open in other browser windows / tabs and follow over a BroadcastChannel (no LAN hosting).
@@ -92,7 +92,7 @@ export async function stopLive() {
   live = null;
 }
 
-/** File › Keynote Live / Slide Show › Present Online dialog. */
+/** Slide Show › Present Online dialog. */
 export async function liveDialog() {
   const body = h('div', { class: 'live-dlg' });
   const st = { passcode: '' };
@@ -132,6 +132,6 @@ export async function liveDialog() {
   };
   await render();
   const timer = setInterval(() => { if (live?.kind === 'lan' && body.isConnected) P.invoke('live_info').then((i) => { const n = body.querySelector('.live-card .dlg-hint'); if (n && i?.running) n.firstChild && (n.innerHTML = `${escapeHtml(t('live.viewerCount', { n: i.viewers || 0 }))}${i.passcode ? ` · ${escapeHtml(t('live.passcode'))}: <b>${escapeHtml(i.passcode)}</b>` : ''}`); }).catch(() => {}); }, 3000);
-  return openDialog({ id: 'keynotelive', title: t('cmd.keynoteLive'), icon: 'liveOn', size: 'l', body, onClose: () => clearInterval(timer), buttons: [{ label: t('btn.close'), value: null }] });
+  return openDialog({ id: 'presentlive', title: t('cmd.presentLive'), icon: 'liveOn', size: 'l', body, onClose: () => clearInterval(timer), buttons: [{ label: t('btn.close'), value: null }] });
 }
 void check;

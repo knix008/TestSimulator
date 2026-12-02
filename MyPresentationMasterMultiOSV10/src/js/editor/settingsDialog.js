@@ -17,8 +17,9 @@ import { testDb, createDb, describeDb } from '../db/library.js';
 import { startAutosave } from '../io/files.js';
 import { showInkSettingsRows } from './showInkSettings.js';   // package show: pointer & ink tools
 import { ttsSettingsRows } from '../tts/ttsSettings.js';   // package tts: Read Aloud (TTS)
+import { remoteSettingsRows } from './remoteSettings.js';   // package remote: presenter remotes (USB pointers)
 
-const TABS = [['general', 'settings', 'set.general'], ['start', 'startSettings', 'set.startTab'], ['theme', 'theme', 'set.theme'], ['editing', 'pen', 'set.editing'], ['show', 'play', 'set.show'], ['ai', 'ai', 'set.ai'], ['proofing', 'proofSpell', 'set.proofing'], ['tts', 'ttsNarrate', 'tts.tab'], ['db', 'db', 'set.db']];
+const TABS = [['general', 'settings', 'set.general'], ['start', 'startSettings', 'set.startTab'], ['theme', 'theme', 'set.theme'], ['editing', 'pen', 'set.editing'], ['show', 'play', 'set.show'], ['remote', 'remote', 'rmt.tab'], ['ai', 'ai', 'set.ai'], ['proofing', 'proofSpell', 'set.proofing'], ['tts', 'ttsNarrate', 'tts.tab'], ['db', 'db', 'set.db']];
 
 const srow = (label, hint, ...ctl) => h('div', { class: 'settings-row', style: 'display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)' },
   h('div', {}, h('div', { style: 'font-weight:600', text: label }), hint ? h('div', { class: 'dlg-hint', text: hint }) : null),
@@ -148,19 +149,20 @@ export async function openSettings(tab = 'general') {
       const cur = ai[`${prov}Model`] || '';
       if (cur) modelSel.appendChild(h('option', { value: cur, text: cur }));
       const fields = h('div', { class: 'dlg-form', style: 'margin-top:10px' });
-      if (prov === 'ollama') fields.append(frow(t('set.aiUrl'), text(ai.ollamaUrl, set('ollamaUrl'))));
+      if (prov === 'localAi') fields.append(frow(t('set.aiUrl'), text(ai.localAiUrl, set('localAiUrl'))));
       if (prov === 'openai') fields.append(frow(t('set.aiUrl'), text(ai.openaiUrl, set('openaiUrl'))), frow(t('set.aiKey'), text(ai.openaiKey, set('openaiKey'), 'password')));
       if (prov === 'claude') fields.append(frow(t('set.aiKey'), text(ai.claudeKey, set('claudeKey'), 'password')));
       fields.append(frow(t('set.aiModel'), modelSel, ibtn('refresh', t('set.aiLoadModels'), fillModels)));
       if (prov !== 'claude') fields.append(frow(t('set.aiTemp'), numField(ai.temperature ?? 0.7, { min: 0, max: 2, step: 0.1, decimals: 1, onChange: set('temperature') })));
       fields.append(frow('', ibtn('plug', t('btn.test'), async () => { const r = await testConnection(); result.textContent = r.ok ? t('set.aiOk', { info: r.info }) : r.info; ui.setAiStatus(r.ok ? 'ok' : 'bad', r.info); })), result);
       return [
-        frow(t('set.aiProvider'), select([{ value: 'ollama', label: t('set.aiOllama') }, { value: 'openai', label: t('set.aiOpenAI') }, { value: 'claude', label: t('set.aiClaude') }], prov, (v) => { set('provider')(v); redraw('ai'); })),
+        frow(t('set.aiProvider'), select([{ value: 'localAi', label: t('set.aiLocalAi') }, { value: 'openai', label: t('set.aiOpenAI') }, { value: 'claude', label: t('set.aiClaude') }], prov, (v) => { set('provider')(v); redraw('ai'); })),
         fields,
         h('div', { class: 'dlg-hint', style: 'margin-top:10px', text: t('set.aiHint') }),
       ];
     },
     tts() { return ttsSettingsRows({ srow, frow, redraw }); },   // package tts
+    remote() { return remoteSettingsRows({ srow, redraw }); },   // package remote
     proofing() { return [...proofSettingsRows({ srow, frow, redraw }), ...autoCorrectSettingsRows({ srow, frow, redraw })]; },   // package proof; AutoCorrect: package textmore
     db() {
       // package collab: Save writes the file; this box makes it also store the deck in the library
@@ -179,7 +181,7 @@ export async function openSettings(tab = 'general') {
       const db = settings.get('db');
       const set = (k) => (v) => settings.patch('db', { [k]: k === 'port' ? (v ? Number(v) : null) : v });
       const result = h('div', { class: 'dlg-hint', style: 'min-height:18px' });
-      const kinds = [{ value: 'sqlite', label: 'SQLite3 (default)' }, { value: 'mysql', label: 'MySQL' }, { value: 'mariadb', label: 'MariaDB' }, { value: 'postgres', label: 'PostgreSQL' }, { value: 'mssql', label: 'Microsoft SQL Server' }];
+      const kinds = [{ value: 'sqlite', label: 'SQLite3 (default)' }, { value: 'mysql', label: 'MySQL' }, { value: 'mariadb', label: 'MariaDB' }, { value: 'postgres', label: 'PostgreSQL' }, { value: 'mssql', label: 'MS-SQL' }];
       const defPort = { mysql: 3306, mariadb: 3306, postgres: 5432, mssql: 1433 };
       const form = h('div', { class: 'dlg-form' }, frow(t('set.dbKind'), select(kinds, db.kind, (v) => { settings.patch('db', { kind: v, port: defPort[v] || null }); redraw('db'); })));
       if (db.kind === 'sqlite') form.append(frow(t('set.dbFile'), text(db.file, set('file')), ibtn('folder', t('btn.browse'), async () => {

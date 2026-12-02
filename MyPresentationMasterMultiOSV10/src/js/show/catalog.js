@@ -1,5 +1,5 @@
-// Effect catalogue (DOM-free): every object animation (PowerPoint entrance / emphasis / exit /
-// motion paths + Keynote builds), every slide transition (PowerPoint + Keynote), their gallery
+// Effect catalogue (DOM-free): every object animation (entrance / emphasis / exit /
+// motion paths + showcase builds), every slide transition, their gallery
 // categories and effect options, the motion-path presets and the path geometry helpers
 // (parse / sample / reverse / transform). Labels: STRINGS `fx.<id>` (kind specific `fx.x.<id>` /
 // `fx.e.<id>` when the exit / emphasis name differs), options: `opt.<value>`.
@@ -30,13 +30,13 @@ export const OPTION_SETS = {
   flyThrough: ['in', 'inBounce', 'out', 'outBounce'],
   fade: ['smoothly', 'throughBlack'],
   cut: ['plain', 'throughBlack'],
-  morph: ['objects', 'words', 'characters'],
+  transform: ['objects', 'words', 'characters'],
   reveal: ['smoothlyLeft', 'smoothlyRight', 'blackLeft', 'blackRight'],
 };
 
 // [id, kinds (n entrance · x exit · e emphasis), category, option set, default option]
 const BUILDS = [
-  // PowerPoint · Basic
+  // Basic
   ['appear', 'n', 'basic'], ['disappear', 'x', 'basic'],
   ['blinds', 'nx', 'basic', 'hv', 'horizontal'], ['box', 'nx', 'basic', 'io', 'in'], ['checkerboard', 'nx', 'basic', 'hv', 'horizontal'],
   ['circle', 'nx', 'basic', 'io', 'in'], ['diamond', 'nx', 'basic', 'io', 'in'], ['dissolve', 'nx', 'basic'], ['fly', 'nx', 'basic', 'dir8', 'down'],
@@ -55,15 +55,15 @@ const BUILDS = [
   ['basicSwivel', 'nx', 'exciting', 'hv', 'horizontal'], ['boomerang', 'nx', 'exciting'], ['bounce', 'nx', 'exciting'], ['credits', 'nx', 'exciting'],
   ['curveUp', 'nx', 'exciting'], ['drop', 'nx', 'exciting'], ['flip', 'nx', 'exciting'], ['pinwheel', 'nx', 'exciting'], ['spiral', 'nx', 'exciting'],
   ['swish', 'nx', 'exciting'], ['thread', 'nx', 'exciting'], ['whip', 'nx', 'exciting'], ['pop', 'nx', 'exciting'], ['typewriter', 'n', 'exciting'],
-  // Keynote builds
-  ['anvil', 'n', 'keynote'], ['blast', 'nx', 'keynote'], ['confetti', 'nx', 'keynote'], ['cube', 'nx', 'keynote', 'dir4', 'left'],
-  ['drift', 'nx', 'keynote', 'dir4', 'left'], ['fadeScale', 'nx', 'keynote', 'io', 'in'], ['iris', 'nx', 'keynote', 'io', 'out'], ['keyboard', 'n', 'keynote'],
-  ['lineDraw', 'nx', 'keynote'], ['moveIn', 'nx', 'keynote', 'dir4', 'left'], ['orbital', 'nx', 'keynote'], ['pivot', 'nx', 'keynote', 'corner', 'downLeft'],
-  ['puff', 'nx', 'keynote'], ['push', 'nx', 'keynote', 'dir4', 'left'], ['scale', 'nx', 'keynote', 'io', 'in'], ['shimmer', 'nxe', 'keynote'],
-  ['skid', 'nx', 'keynote', 'lr', 'left'], ['sparkle', 'nx', 'keynote'], ['swoosh', 'nx', 'keynote'], ['twirl', 'nxe', 'keynote'], ['vanish', 'x', 'keynote'],
-  ['crumble', 'x', 'keynote'], ['fireworks', 'n', 'keynote'], ['comet', 'nx', 'keynote'], ['flame', 'x', 'keynote'], ['gridBuild', 'nx', 'keynote'],
-  ['clothesline', 'nx', 'keynote', 'lr', 'left'],
-  ['anagram', 'nx', 'keynote'],   // package designfile: Anagram build
+  // showcase builds
+  ['anvil', 'n', 'showcase'], ['blast', 'nx', 'showcase'], ['confetti', 'nx', 'showcase'], ['cube', 'nx', 'showcase', 'dir4', 'left'],
+  ['drift', 'nx', 'showcase', 'dir4', 'left'], ['fadeScale', 'nx', 'showcase', 'io', 'in'], ['iris', 'nx', 'showcase', 'io', 'out'], ['keyboard', 'n', 'showcase'],
+  ['lineDraw', 'nx', 'showcase'], ['moveIn', 'nx', 'showcase', 'dir4', 'left'], ['orbital', 'nx', 'showcase'], ['pivot', 'nx', 'showcase', 'corner', 'downLeft'],
+  ['puff', 'nx', 'showcase'], ['push', 'nx', 'showcase', 'dir4', 'left'], ['scale', 'nx', 'showcase', 'io', 'in'], ['shimmer', 'nxe', 'showcase'],
+  ['skid', 'nx', 'showcase', 'lr', 'left'], ['sparkle', 'nx', 'showcase'], ['swoosh', 'nx', 'showcase'], ['twirl', 'nxe', 'showcase'], ['vanish', 'x', 'showcase'],
+  ['crumble', 'x', 'showcase'], ['fireworks', 'n', 'showcase'], ['comet', 'nx', 'showcase'], ['flame', 'x', 'showcase'], ['gridBuild', 'nx', 'showcase'],
+  ['clothesline', 'nx', 'showcase', 'lr', 'left'],
+  ['anagram', 'nx', 'showcase'],   // package designfile: Anagram build
 ];
 // emphasis: [id, category, params] — params: amount (unit), color
 const EMPHASIS = [
@@ -72,7 +72,7 @@ const EMPHASIS = [
   ['lighten', 'subtle'], ['objectColor', 'subtle', 'color'], ['pulse', 'subtle'], ['colorPulse', 'subtle', 'color'], ['teeter', 'subtle'], ['underline', 'subtle'],
   ['growWithColor', 'moderate', 'color'], ['shimmer', 'moderate'], ['jiggle', 'moderate'], ['color', 'moderate', 'angle'], ['flash', 'moderate'],
   ['blink', 'exciting'], ['boldReveal', 'exciting'], ['wave', 'exciting'],
-  ['bounce', 'keynote'], ['flip', 'keynote'], ['pop', 'keynote'], ['twirl', 'keynote'],
+  ['bounce', 'showcase'], ['flip', 'showcase'], ['pop', 'showcase'], ['twirl', 'showcase'],
 ];
 
 /** Motion-path presets (≥ 20): id → generator(size) → SVG path relative to the start point. */
@@ -94,7 +94,7 @@ export const ANIM_EFFECTS = {
   exit: BUILDS.filter((b) => b[1].includes('x')).map((b) => b[0]),
   path: Object.keys(PATH_PRESETS),
 };
-export const BUILD_CATEGORIES = ['basic', 'subtle', 'moderate', 'exciting', 'keynote'];
+export const BUILD_CATEGORIES = ['basic', 'subtle', 'moderate', 'exciting', 'showcase'];
 export const PATH_CATEGORIES = ['basic', 'lines', 'special', 'custom'];
 
 /** { category, opts: [values], def } of an effect of a kind. */
@@ -110,10 +110,10 @@ export function effectsByCategory(kind) {
   return out;
 }
 
-// [id, category, option set, default, engine]   engine: css | gl | dyn (content only) | obj (Keynote object transitions)
+// [id, category, option set, default, engine]   engine: css | gl | dyn (content only) | obj (object transitions)
 const TRANS = [
   ['none', 'subtle', null, null, 'css'],
-  ['morph', 'subtle', 'morph', 'objects', 'css'], ['fade', 'subtle', 'fade', 'smoothly', 'css'], ['fadeBlack', 'subtle', null, null, 'css'], ['push', 'subtle', 'dir4', 'up', 'css'],
+  ['transform', 'subtle', 'transform', 'objects', 'css'], ['fade', 'subtle', 'fade', 'smoothly', 'css'], ['fadeBlack', 'subtle', null, null, 'css'], ['push', 'subtle', 'dir4', 'up', 'css'],
   ['wipe', 'subtle', 'dir8', 'left', 'css'], ['split', 'subtle', 'split', 'verticalOut', 'css'], ['reveal', 'subtle', 'reveal', 'smoothlyLeft', 'css'],
   ['cut', 'subtle', 'cut', 'plain', 'css'], ['randomBars', 'subtle', 'hv', 'vertical', 'css'], ['shape', 'subtle', 'shape', 'circle', 'css'],
   ['uncover', 'subtle', 'dir8', 'left', 'css'], ['cover', 'subtle', 'dir8', 'left', 'css'], ['flash', 'subtle', null, null, 'css'],
@@ -128,25 +128,25 @@ const TRANS = [
   ['zoom', 'exciting', 'zoomTr', 'in', 'css'], ['random', 'exciting', null, null, 'css'],
   ['pan', 'dynamic', 'dir4', 'up', 'dyn'], ['ferrisWheel', 'dynamic', 'lr', 'right', 'dyn'], ['conveyor', 'dynamic', 'lr', 'right', 'dyn'], ['rotate', 'dynamic', 'dir4', 'right', 'dyn'],
   ['window', 'dynamic', 'hv', 'vertical', 'dyn'], ['orbit', 'dynamic', 'dir4', 'right', 'dyn'], ['flyThrough', 'dynamic', 'flyThrough', 'in', 'dyn'],
-  ['clothesline', 'keynote', 'lr', 'left', 'css'], ['confetti', 'keynote', null, null, 'gl'], ['doorway', 'keynote', null, null, 'css'], ['drop', 'keynote', null, null, 'css'],
-  ['fall', 'keynote', null, null, 'css'], ['grid', 'keynote', null, null, 'gl'], ['mosaic', 'keynote', 'lr', 'left', 'gl'], ['objectCube', 'keynote', 'dir4', 'left', 'obj'],
-  ['objectFlip', 'keynote', 'dir4', 'left', 'obj'], ['objectPop', 'keynote', null, null, 'obj'], ['objectPush', 'keynote', 'dir4', 'left', 'obj'],
-  ['objectRevolve', 'keynote', 'lr', 'left', 'obj'], ['objectZoom', 'keynote', null, null, 'obj'], ['pageFlip', 'keynote', 'lr', 'left', 'css'],
-  ['reflection', 'keynote', null, null, 'css'], ['revolvingDoor', 'keynote', 'dir4', 'left', 'css'], ['scale', 'keynote', null, null, 'css'], ['shimmer', 'keynote', null, null, 'gl'],
-  ['sparkle', 'keynote', null, null, 'gl'], ['swap', 'keynote', 'lr', 'left', 'css'], ['swing', 'keynote', 'lr', 'left', 'css'], ['swoosh', 'keynote', null, null, 'css'],
-  ['twirl', 'keynote', null, null, 'css'], ['twist', 'keynote', 'lr', 'left', 'gl'], ['colorPlanes', 'keynote', 'dir4', 'left', 'gl'], ['droplet', 'keynote', null, null, 'gl'],
-  ['checkerboard', 'keynote', null, null, 'css'],
-  // package designfile: Keynote Iris / Move In / Pivot / Fade and Move / Fade Through Color / Anagram
-  ['iris', 'keynote', 'io', 'out', 'css'], ['moveIn', 'keynote', 'dir4', 'left', 'css'], ['pivot', 'keynote', 'corner', 'downLeft', 'css'],
-  ['fadeMove', 'keynote', 'dir4', 'left', 'css'], ['fadeThroughColor', 'keynote', null, null, 'css'], ['anagram', 'keynote', null, null, 'css'],
+  ['clothesline', 'showcase', 'lr', 'left', 'css'], ['confetti', 'showcase', null, null, 'gl'], ['doorway', 'showcase', null, null, 'css'], ['drop', 'showcase', null, null, 'css'],
+  ['fall', 'showcase', null, null, 'css'], ['grid', 'showcase', null, null, 'gl'], ['mosaic', 'showcase', 'lr', 'left', 'gl'], ['objectCube', 'showcase', 'dir4', 'left', 'obj'],
+  ['objectFlip', 'showcase', 'dir4', 'left', 'obj'], ['objectPop', 'showcase', null, null, 'obj'], ['objectPush', 'showcase', 'dir4', 'left', 'obj'],
+  ['objectRevolve', 'showcase', 'lr', 'left', 'obj'], ['objectZoom', 'showcase', null, null, 'obj'], ['pageFlip', 'showcase', 'lr', 'left', 'css'],
+  ['reflection', 'showcase', null, null, 'css'], ['revolvingDoor', 'showcase', 'dir4', 'left', 'css'], ['scale', 'showcase', null, null, 'css'], ['shimmer', 'showcase', null, null, 'gl'],
+  ['sparkle', 'showcase', null, null, 'gl'], ['swap', 'showcase', 'lr', 'left', 'css'], ['swing', 'showcase', 'lr', 'left', 'css'], ['swoosh', 'showcase', null, null, 'css'],
+  ['twirl', 'showcase', null, null, 'css'], ['twist', 'showcase', 'lr', 'left', 'gl'], ['colorPlanes', 'showcase', 'dir4', 'left', 'gl'], ['droplet', 'showcase', null, null, 'gl'],
+  ['checkerboard', 'showcase', null, null, 'css'],
+  // package designfile: Iris / Move In / Pivot / Fade and Move / Fade Through Color / Anagram
+  ['iris', 'showcase', 'io', 'out', 'css'], ['moveIn', 'showcase', 'dir4', 'left', 'css'], ['pivot', 'showcase', 'corner', 'downLeft', 'css'],
+  ['fadeMove', 'showcase', 'dir4', 'left', 'css'], ['fadeThroughColor', 'showcase', null, null, 'css'], ['anagram', 'showcase', null, null, 'css'],
 ];
 export const TRANSITIONS = TRANS.map((x) => x[0]);
-export const TRANSITION_CATEGORIES = ['subtle', 'exciting', 'dynamic', 'keynote'];
+export const TRANSITION_CATEGORIES = ['subtle', 'exciting', 'dynamic', 'showcase'];
 export function transitionInfo(id) {
   const x = TRANS.find((y) => y[0] === id);
   return x ? { category: x[1], opts: x[2] ? OPTION_SETS[x[2]] : null, def: x[3], engine: x[4] } : null;
 }
-export const RANDOM_POOL = TRANS.filter((x) => x[0] !== 'none' && x[0] !== 'random' && x[0] !== 'morph' && x[0] !== 'cut').map((x) => x[0]);
+export const RANDOM_POOL = TRANS.filter((x) => x[0] !== 'none' && x[0] !== 'random' && x[0] !== 'transform' && x[0] !== 'cut').map((x) => x[0]);
 
 /** Built-in sounds (synthesised with Web Audio by sounds.js). */
 export const SOUNDS = ['applause', 'arrow', 'bomb', 'breeze', 'camera', 'cashRegister', 'chime', 'click', 'coin', 'drumRoll', 'explosion', 'hammer',

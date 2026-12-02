@@ -1,7 +1,7 @@
 //! Compound File Binary format ([MS-CFB]) — reader and writer.
 //!
 //! Used for encrypted OOXML packages ([MS-OFFCRYPTO]: `EncryptionInfo` + `EncryptedPackage`)
-//! and legacy PowerPoint 97-2003 files (`PowerPoint Document`, `Current User`, `Pictures`).
+//! and legacy binary .ppt files (`PowerPoint Document`, `Current User`, `Pictures`).
 //! Streams are addressed by their full path, storages separated by `/`
 //! (e.g. `\u{6}DataSpaces/Version`).
 

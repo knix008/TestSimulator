@@ -1,18 +1,18 @@
 // Slide show engine: renders slides full screen, runs builds (animations) step by step —
 // text by paragraph level / word / letter, chart parts, triggers (click on an object, media
 // bookmarks), repeats, rewind, after-animation effects, sounds — transitions (CSS, WebGL and
-// Morph / Magic Move), Zoom (summary / section / slide), actions (mouse click / mouse over),
+// Transform), Zoom (summary / section / slide), actions (mouse click / mouse over),
 // custom shows, last viewed, auto-advance, kiosk, pen / highlighter / eraser / laser, slide
 // navigator, magnifier, keyboard help, black / white screen, subtitles, dynamic backgrounds.
 // Used by show.html (audience window), the web build (in the main page), Reading View and the
-// Keynote Live viewer.
+// Present Online viewer.
 import { renderSlide } from '../render/render.js';
 import { chartPartCounts } from '../charts/types.js';   // package charts
 import { dfEngineHooks } from '../designfile/showExtras.js';   // package designfile
 import { playBuild, splitText, playTransition } from './effects.js';
 import { buildSteps, triggerSequences, stepTimeline, animDuration, paragraphGroups, animUnits, textLevelOf } from './catalog.js';
 import { playSound, stopSounds } from './sounds.js';
-import { morphTextAnims } from './morphText.js';
+import { transformTextAnims } from './transformText.js';
 import { buildShowToolbar, drawShowStroke, LaserTrail, pointerCursor, INK_DEFAULTS } from './inkTools.js';
 import { Emitter, formatTime } from '../core/util.js';
 import { walkElements, resolveColor, plainText } from '../core/model.js';
@@ -269,7 +269,7 @@ export class ShowEngine extends Emitter {
     if (transition && prevLayer && tr.sound) { if (tr.sound.name === 'stop') stopSounds(); else playSound(tr.sound, this.mediaUrl, { loop: !!tr.loopSound }); }
     if (viaZoom && prevLayer) await viaZoom(prevLayer, layer);
     else if (transition && prevLayer && tr.effect && tr.effect !== 'none' && !back) {
-      if (tr.effect === 'morph') await this.morph(prevSlide, prevLayer, slide, layer, tr);
+      if (tr.effect === 'transform') await this.transform(prevSlide, prevLayer, slide, layer, tr);
       else {
         const anims = await playTransition(tr, prevLayer, layer, this.doc.size, { stage: this.stage, snapshot: (which) => this.snapshot(which === 'from' ? prevSlide : slide, which === 'from' ? prevStep + 1 : 0) });
         this.busy = anims;
@@ -313,7 +313,7 @@ export class ShowEngine extends Emitter {
     }
   }
 
-  async morph(fromSlide, fromLayer, toSlide, toLayer, tr) {
+  async transform(fromSlide, fromLayer, toSlide, toLayer, tr) {
     const dur = (tr.duration || 1) * 1000;
     const key = (e) => e.match || e.id;
     const fromEls = new Map();
@@ -328,8 +328,8 @@ export class ShowEngine extends Emitter {
       if (o) {
         const oldNode = fromLayer.querySelector(`.el[data-id="${CSS.escape(o.id)}"]`);
         if (textMode && o.text && e.text && oldNode && !e.rot && !o.rot) {
-          // Morph › Words / Characters: every word / letter moves on its own
-          anims.push(...morphTextAnims(o, e, oldNode, node, tr.direction === 'characters' ? 'letter' : 'word', this.stage, this.stage.getBoundingClientRect().width / this.doc.size.w, dur, ease));
+          // Transform › Words / Characters: every word / letter moves on its own
+          anims.push(...transformTextAnims(o, e, oldNode, node, tr.direction === 'characters' ? 'letter' : 'word', this.stage, this.stage.getBoundingClientRect().width / this.doc.size.w, dur, ease));
           continue;
         }
         const textChanged = textMode && o.text && e.text && plainText(o.text) !== plainText(e.text);
@@ -657,7 +657,7 @@ export class ShowEngine extends Emitter {
     if (this.navCount) this.navCount.textContent = `${this.order.indexOf(this.index) + 1} / ${this.order.length}`;
   }
 
-  /** Follow another show's state (Keynote Live viewers, the presenter's mirror). */
+  /** Follow another show's state (Present Online viewers, the presenter's mirror). */
   async follow(s) {
     // a newer state while catching up: hurry the running animations (a hidden viewer tab barely animates)
     if (!s || this._following) { this._pendingFollow = s; if (s) this.finishBusy(); return; }
@@ -687,7 +687,7 @@ export class ShowEngine extends Emitter {
     h.addEventListener('wheel', (e) => {
       if (e.ctrlKey) { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? 1.25 : 0.8, e); return; }
       if (this.navigatorEl || e.target.closest?.('.show-overlay')) return;
-      if (this.opts.linksOnly) return;   // package designfile: Keynote Links Only
+      if (this.opts.linksOnly) return;   // package designfile: Links Only
       if (e.deltaY > 0) this.next(); else this.prev();
     }, { passive: false });
     let hideT = null;

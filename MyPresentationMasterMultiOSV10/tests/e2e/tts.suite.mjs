@@ -37,14 +37,14 @@ export async function run(url, test) {
   const b = await launch({ width: 1500, height: 950, extraArgs: ['--autoplay-policy=no-user-gesture-required'] });
   const sha = async (u8) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', u8))].map((x) => x.toString(16).padStart(2, '0')).join('');
   const tinyFiles = { 'a.bin': new Uint8Array(1_200_000).map((_, i) => (i * 13) & 255), 'b.bin': new Uint8Array(300_000).map((_, i) => (i * 7) & 255) };
-  const tinyModel = { id: 'tiny-test', family: 'supertonic', label: 'Tiny Test Model', repo: 'test/tiny', revision: 'main', langs: ['en', 'ko'], speakers: 2, licence: 'test',
+  const tinyModel = { id: 'tiny-test', family: 'neural', label: 'Tiny Test Model', repo: 'test/tiny', revision: 'main', langs: ['en', 'ko'], speakers: 2, licence: 'test',
     files: [{ name: 'a.bin', size: tinyFiles['a.bin'].length, sha256: await sha(tinyFiles['a.bin']) }, { name: 'b.bin', size: tinyFiles['b.bin'].length, sha256: await sha(tinyFiles['b.bin']) }] };
   const host = await fakeHost(tinyFiles);
   let p;
   try {
     p = await page(b);
     await p.goto(url);
-    const seed = { welcomeSeen: true, lang: 'en', autosaveMin: 0, autoSave: false, showStart: false, presenter: false, tts: { on: false, engine: 'supertonic', model: 'supertonic3-int8', voice: 6, gap: 0.3, noNotesWait: 1, autoDownload: true, baseUrl: host.base, fallbackLang: 'en' } };
+    const seed = { welcomeSeen: true, lang: 'en', autosaveMin: 0, autoSave: false, showStart: false, presenter: false, tts: { on: false, engine: 'neural', model: 'supertonic3-int8', voice: 6, gap: 0.3, noNotesWait: 1, autoDownload: true, baseUrl: host.base, fallbackLang: 'en' } };
     await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', ${JSON.stringify(JSON.stringify(seed))}); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
@@ -148,7 +148,7 @@ export async function run(url, test) {
       await sleep(300);
       ok(await E('__msm.settings.get("tts").engine') === 'system', 'engine saved');
       ok(await E('/Pitch/.test(document.querySelector("#settings-overlay").textContent)'), 'pitch for system voices');
-      await setTts({ engine: 'supertonic' });
+      await setTts({ engine: 'neural' });
       await E(`document.querySelectorAll('#settings-overlay .dialog-close-btn').forEach((b) => b.click()); 1`);
       await sleep(300);
       noErrors();
@@ -201,7 +201,7 @@ export async function run(url, test) {
       await p.waitFor('!document.querySelector("#tts-download-overlay")', 20000);
       ok(await E(`import('/js/tts/modelStore.js').then((m) => m.isInstalled('tiny-test'))`) === true, 'downloaded on its own');
       ok(await E('__msm.settings.get("tts").on') === true, 'narration is on');
-      ok(await E(`import('/js/tts/tts.js').then((m) => m.resolveEngine()).then((e) => e.engine)`) === 'supertonic', 'the neural engine is used once the model is there');
+      ok(await E(`import('/js/tts/tts.js').then((m) => m.resolveEngine()).then((e) => e.engine)`) === 'neural', 'the neural engine is used once the model is there');
       await E(`import('/js/tts/modelStore.js').then((m) => m.deleteModel('tiny-test'))`);
       noErrors();
     });

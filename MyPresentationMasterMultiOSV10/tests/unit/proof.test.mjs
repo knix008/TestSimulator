@@ -8,7 +8,7 @@ import { SpellEngine, tokenize, editDistance, adjacentKeys, casePattern } from '
 import { findSpellingIssues, applyReplacement, replaceInParagraph, replaceAllWord, wordLang, wordStats, setAllRuns, paraText } from '../../src/js/proof/proofCore.js';
 import { checkAccessibility, applyFix, contrastRatio, readingOrderOf, visualOrder, autoDescription } from '../../src/js/proof/a11yCore.js';
 import { analyzeRehearsal, countFillers, repetitive, readingRatio, inclusiveHints, paceOf } from '../../src/js/proof/coachCore.js';
-import { designVariants, applyVariant, analyzeSlide, fitInto } from '../../src/js/proof/designer.js';
+import { designVariants, applyVariant, analyzeSlide, fitInto } from '../../src/js/proof/designSuggest.js';
 import { parseDocxStyles, parseDocxParagraphs, outlineFromParagraphs, markdownToOutline, docxToOutline } from '../../src/js/proof/outlineImport.js';
 
 import { LANGUAGES, langFlag, langInfo } from '../../src/js/proof/languages.js';
@@ -190,13 +190,13 @@ export const tests = [
     const titleId = s.elements[0].id;
     for (const x of v) assert.ok(x.slide.elements.some((e) => e.id === titleId), `${x.id} keeps the title`);
     const cards = v.find((x) => x.id === 'cards');
-    assert.equal(cards.slide.elements.filter((e) => e.designer === 'item').length, 4);
+    assert.equal(cards.slide.elements.filter((e) => e.designSuggest === 'item').length, 4);
     applyVariant(d, s.id, cards);
     // the bullets come back from the cards for the next variant
     assert.equal(analyzeSlide(d.slides[0]).bodyParas.length, 4);
     const v2 = designVariants(d.slides[0], d);
     applyVariant(d, s.id, v2.find((x) => x.id === 'accent-line'));
-    assert.ok(!d.slides[0].elements.some((e) => e.designer === 'item'));
+    assert.ok(!d.slides[0].elements.some((e) => e.designSuggest === 'item'));
     assert.equal(d.slides[0].elements.find((e) => e.placeholder === 'body').text.paragraphs.length, 4);
     // title only
     const t = makeSlide(d, 'title-only'); t.elements[0].text.paragraphs[0].runs[0].text = 'Hello';

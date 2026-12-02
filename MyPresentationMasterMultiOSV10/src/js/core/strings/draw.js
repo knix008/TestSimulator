@@ -29,7 +29,7 @@ export default {
   'draw.recognizing': ['AI 가 손글씨를 읽는 중…', 'The AI is reading the handwriting…'], 'draw.recognizeAgain': ['다시 인식', 'Recognize Again'],
   'draw.recognizedText': ['인식된 텍스트 (고칠 수 있습니다)', 'Recognized text (you can correct it)'], 'draw.textResult': ['인식된 텍스트', 'Recognized text'], 'draw.mathResult': ['인식된 LaTeX', 'Recognized LaTeX'],
   'draw.replaceInk': ['잉크 바꾸기', 'Replace Ink'], 'draw.nothingRecognized': ['바꿀 내용이 없습니다. 인식하거나 직접 입력하십시오.', 'Nothing to insert. Recognize or type it.'],
-  'draw.aiOffline': ['손글씨 인식은 설정 › AI 의 비전 모델(Ollama 비전 모델·Claude·OpenAI 호환)을 씁니다. 연결이 없으면(오프라인) 인식할 수 없으니 결과를 직접 입력해도 됩니다.', 'Handwriting recognition uses the vision model of Settings › AI (an Ollama vision model, Claude or an OpenAI-compatible server). Without a connection (offline) it cannot recognize — you can still type the result.'],
+  'draw.aiOffline': ['손글씨 인식은 설정 › AI 의 비전 모델(로컬 AI 서버의 비전 모델·Claude·OpenAI 호환)을 씁니다. 연결이 없으면(오프라인) 인식할 수 없으니 결과를 직접 입력해도 됩니다.', 'Handwriting recognition uses the vision model of Settings › AI (a vision model on the local AI server, Claude or an OpenAI-compatible server). Without a connection (offline) it cannot recognize — you can still type the result.'],
   'draw.noInk': ['이 슬라이드에 잉크가 없습니다.', 'There is no ink on this slide.'],
   'draw.replay': ['잉크 재생', 'Ink Replay'], 'draw.play': ['재생', 'Play'], 'draw.pause': ['일시 중지', 'Pause'], 'draw.rewind': ['뒤로', 'Rewind'], 'draw.forward': ['앞으로', 'Forward'],
   'draw.addReplayAnim': ['다시 재생 애니메이션', 'Replay Animation'],

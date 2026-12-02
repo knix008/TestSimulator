@@ -3,7 +3,7 @@
 //   samples/thumbs/<id>.<lang>.png                  first-slide thumbnails (the gallery and the start page show these)
 //   samples/index.json                              the catalogue the app reads (src/js/content/sampleFiles.js)
 // The generators stay in src/js/content/samples.js (+ build.js); only this script runs them.
-// The page is opened in headless Edge (tests/e2e/cdp.mjs) so every sample is built, rendered and
+// The page is opened in a headless browser (tests/e2e/cdp.mjs) so every sample is built, rendered and
 // packed by the app's own code.
 //   npm run samples                 all samples
 //   npm run samples -- smp-a smp-b  only these ids (index.json is still rewritten for all)

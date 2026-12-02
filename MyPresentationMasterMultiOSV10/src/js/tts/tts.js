@@ -1,5 +1,5 @@
 // Read aloud with a neural voice (package tts): settings, the synthesizer and the clip cache.
-// Engines: 'supertonic' (Supertonic 2 / 3 INT8 in onnxruntime-web, in a worker, offline once
+// Engines: 'neural' (Supertonic 2 / 3 INT8 in onnxruntime-web, in a worker, offline once
 // the model is downloaded) and 'system' (the OS voices through speechSynthesis — the fallback
 // when no model is installed). Tests inject a stub synthesizer (window.__msmTtsStub).
 import { settings } from '../core/settings.js';
@@ -10,7 +10,7 @@ import { tonePcm } from './wav.js';
 
 export const TTS_DEFAULTS = {
   on: false,                 // narrate the slide show (also toggled in the show: T)
-  engine: 'supertonic',      // 'supertonic' | 'system'
+  engine: 'neural',      // 'neural' | 'system'
   model: DEFAULT_MODEL,
   lang: 'auto',              // 'auto' (per sentence: Hangul → ko, …) or a language code
   fallbackLang: '',          // language of Latin-script text in 'auto' ('' = the UI language)
@@ -38,12 +38,12 @@ export function setTts(patch) { settings.set('tts', { ...(settings.get('tts') ||
 
 const stub = () => (typeof window !== 'undefined' ? window.__msmTtsStub : null);
 
-/** The engine that will speak now: 'stub' | 'supertonic' | 'system' (+ why, when it fell back). */
+/** The engine that will speak now: 'stub' | 'neural' | 'system' (+ why, when it fell back). */
 export async function resolveEngine(s = ttsSettings()) {
   if (stub()) return { engine: 'stub' };
   if (s.engine === 'system') return { engine: 'system' };
   const m = findModel(s.model) || modelById(DEFAULT_MODEL);
-  if (await isInstalled(m.id)) return { engine: 'supertonic', model: m.id };
+  if (await isInstalled(m.id)) return { engine: 'neural', model: m.id };
   return { engine: hasSystemVoices() ? 'system' : 'none', fallback: true, model: m.id };
 }
 export const hasSystemVoices = () => typeof window !== 'undefined' && !!window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined';
@@ -101,7 +101,7 @@ function enqueue(prio, run) { return new Promise((resolve, reject) => { queue.pu
 /** Warm the model up (loads it into the worker). */
 export async function warmUp(s = ttsSettings()) {
   const e = await resolveEngine(s);
-  if (e.engine === 'supertonic') await enqueue(100, () => loadModel(e.model));
+  if (e.engine === 'neural') await enqueue(100, () => loadModel(e.model));
   return e;
 }
 
@@ -122,7 +122,7 @@ export function synthClip(text, lang, s = ttsSettings(), prio = 0, engine = null
   let p;
   const eng = engine?.engine || (stub() ? 'stub' : s.engine);
   if (eng === 'stub') p = Promise.resolve(stub().synth(text, { lang, voice: s.voice, speed: s.speed })).then((r) => ({ kind: 'pcm', ...r, duration: r.pcm.length / r.sampleRate }));
-  else if (eng === 'supertonic') {
+  else if (eng === 'neural') {
     const modelId = o.model;
     p = enqueue(prio, async () => {
       await loadModel(modelId);

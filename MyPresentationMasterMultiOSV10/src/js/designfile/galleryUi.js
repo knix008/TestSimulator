@@ -1,5 +1,5 @@
-// package designfile — Keynote objects: Image Gallery (several pictures in one object, captions,
-// arrows / dots / swipe in the show), Object Title & Caption (Keynote 12+), Adjust Image (exposure,
+// package designfile — gallery objects: Image Gallery (several pictures in one object, captions,
+// arrows / dots / swipe in the show), Object Title & Caption, Adjust Image (exposure,
 // highlights / shadows, levels, tint, de-noise, Auto Enhance — operations in pictures/picfx.js).
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';
@@ -98,7 +98,7 @@ export function titleCaptionDialog() {
   } }] }).result;
 }
 
-// ── Adjust Image (Keynote) ──
+// ── Adjust Image ──
 async function imageDataOf(e) {
   const url = store.mediaUrl(e.media);
   if (!url) return null;

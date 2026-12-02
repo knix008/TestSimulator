@@ -1,8 +1,8 @@
-//! package limits: slide transitions and animations of PowerPoint 97-2003 files ([MS-PPT]).
+//! package limits: slide transitions and animations of binary .ppt files (binary presentation format spec).
 //!
 //! * Transitions: `SlideShowSlideInfoAtom` (effect type + direction + speed, advance on click /
 //!   after time) ⇄ the app's `slide.transition`.
-//! * Animations (PowerPoint 2002+): the slide's `SlideProgTagsContainer` holds a `___PPT10` binary
+//! * Animations (format version 2002+): the slide's `SlideProgTagsContainer` holds a `___PPT10` binary
 //!   tag whose blob carries the time-node tree (`ExtTimeNodeContainer` 0xF144, `TimeNodeAtom`
 //!   0xF127, `TimePropertyList` 0xF13D / `TimeVariant` 0xF142, `TimeConditionContainer` 0xF125 /
 //!   `TimeConditionAtom` 0xF128, behaviours with `ClientVisualElementContainer` 0xF13C /
@@ -130,7 +130,7 @@ pub fn transition_to(effect: &str, o: &str) -> Option<(u8, u8)> {
         "iris" => (27, 0),
         "clock" | "pivot" => if o == "wedge" || effect == "pivot" { (19, 0) } else { (26, 1) },
         "push" | "pan" | "colorPlanes" | "objectPush" | "conveyor" | "clothesline" => (20, d4(o)),
-        "fade" | "morph" | "anagram" => (23, 0),
+        "fade" | "transform" | "anagram" => (23, 0),
         // 3-D and other transitions the 97-2003 format never had: a push from that side
         _ => (20, d4(o)),
     })
@@ -446,7 +446,7 @@ mod tests {
         let t = json!({ "effect": "push", "direction": "down", "duration": 1.0, "advance": { "onClick": true, "after": 4 } });
         let (time, dir, ty, flags, speed) = transition_fields(&t, false);
         assert_eq!((time, dir, ty, flags, speed), (4000, 3, 20, 0x401, 0));
-        // PowerPoint's own atom for that transition (from a file it saved)
+        // the format's own atom for that transition (from a reference file)
         let atom = [0xa0, 0x0f, 0, 0, 0, 0, 0, 0, 3, 0x14, 0x01, 0x04, 0, 0, 0, 0];
         let j = transition_json(&atom);
         assert_eq!(j["effect"], "push");

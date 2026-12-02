@@ -1,7 +1,7 @@
 // [Korean, English] pairs. Keep both; tests/static checks every t('…') key exists here.
 export const STRINGS = {
   'app.name': ['MySpeechMaster', 'MySpeechMaster'],
-  'app.desc': ['프레젠테이션·포스터·카드·편지를 만들고 발표합니다. PowerPoint 호환, AI 도우미, DB 저장·공유.', 'Create and present slides, posters, cards and letters. PowerPoint compatible, AI assistant, database storage and sharing.'],
+  'app.desc': ['프레젠테이션·포스터·카드·편지를 만들고 발표합니다. PPTX 호환, AI 도우미, DB 저장·공유.', 'Create and present slides, posters, cards and letters. PPTX-compatible, AI assistant, database storage and sharing.'],
   'home.button': ['홈', 'Home'],
   'untitled': ['제목 없음', 'Untitled'],
 
@@ -14,8 +14,8 @@ export const STRINGS = {
   'cmd.open': ['열기…', 'Open…'], 'cmd.openRecent': ['최근 파일', 'Open Recent'], 'cmd.clearRecent': ['최근 목록 지우기', 'Clear Recent'],
   'cmd.library': ['라이브러리(DB)…', 'Library (Database)…'], 'cmd.save': ['저장', 'Save'], 'cmd.saveAs': ['다른 이름으로 저장…', 'Save As…'],
   'cmd.saveToDb': ['라이브러리에 저장', 'Save to Library'], 'cmd.share': ['공유…', 'Share…'],
-  'cmd.import': ['가져오기', 'Import'], 'cmd.importPptx': ['PowerPoint 파일(.pptx)…', 'PowerPoint File (.pptx)…'], 'cmd.importImages': ['이미지를 슬라이드로…', 'Images as Slides…'], 'cmd.importOutline': ['개요 텍스트(.txt/.md)…', 'Outline Text (.txt/.md)…'],
-  'cmd.export': ['내보내기', 'Export'], 'cmd.exportPdf': ['PDF…', 'PDF…'], 'cmd.exportPptx': ['PowerPoint(.pptx)…', 'PowerPoint (.pptx)…'], 'cmd.exportPng': ['PNG 이미지…', 'PNG Images…'], 'cmd.exportJpg': ['JPEG 이미지…', 'JPEG Images…'],
+  'cmd.import': ['가져오기', 'Import'], 'cmd.importPptx': ['PPTX 파일(.pptx)…', 'PPTX File (.pptx)…'], 'cmd.importImages': ['이미지를 슬라이드로…', 'Images as Slides…'], 'cmd.importOutline': ['개요 텍스트(.txt/.md)…', 'Outline Text (.txt/.md)…'],
+  'cmd.export': ['내보내기', 'Export'], 'cmd.exportPdf': ['PDF…', 'PDF…'], 'cmd.exportPptx': ['PPTX 프레젠테이션(.pptx)…', 'PPTX Presentation (.pptx)…'], 'cmd.exportPng': ['PNG 이미지…', 'PNG Images…'], 'cmd.exportJpg': ['JPEG 이미지…', 'JPEG Images…'],
   'cmd.exportHtml': ['웹 페이지(HTML)…', 'Web Page (HTML)…'], 'cmd.exportMovie': ['동영상(WebM)…', 'Movie (WebM)…'], 'cmd.exportOutline': ['개요 텍스트…', 'Outline Text…'],
   'cmd.print': ['인쇄…', 'Print…'], 'cmd.recover': ['복구…', 'Recover…'], 'cmd.properties': ['문서 속성…', 'Properties…'], 'cmd.close': ['문서 닫기', 'Close Document'], 'cmd.exit': ['끝내기', 'Exit'],
   'cmd.undo': ['실행 취소', 'Undo'], 'cmd.redo': ['다시 실행', 'Redo'], 'cmd.cut': ['잘라내기', 'Cut'], 'cmd.copy': ['복사', 'Copy'], 'cmd.paste': ['붙여넣기', 'Paste'],
@@ -31,8 +31,8 @@ export const STRINGS = {
   'cmd.textBox': ['텍스트 상자', 'Text Box'], 'cmd.shape': ['도형', 'Shape'], 'cmd.image': ['그림…', 'Picture…'], 'cmd.table': ['표…', 'Table…'], 'cmd.chart': ['차트', 'Chart'],
   'cmd.video': ['동영상…', 'Video…'], 'cmd.audio': ['오디오…', 'Audio…'], 'cmd.icon': ['아이콘…', 'Icon…'], 'cmd.line': ['선', 'Line'], 'cmd.arrow': ['화살표', 'Arrow'], 'cmd.doubleArrow': ['양쪽 화살표', 'Double Arrow'],
   'cmd.elbow': ['꺾인 연결선', 'Elbow Connector'], 'cmd.curved': ['곡선 연결선', 'Curved Connector'], 'cmd.pen': ['펜(자유형)', 'Pen (Freeform)'], 'cmd.polygon': ['다각형', 'Polygon'],
-  'cmd.smartart': ['SmartArt 다이어그램', 'SmartArt Diagram'], 'cmd.symbol': ['기호…', 'Symbol…'], 'cmd.link': ['하이퍼링크…', 'Hyperlink…'], 'cmd.comment': ['메모', 'Memo'],
-  'cmd.date': ['날짜 및 시간', 'Date & Time'], 'cmd.slideNumber': ['슬라이드 번호', 'Slide Number'], 'cmd.wordart': ['WordArt', 'WordArt'], 'cmd.equation': ['수식', 'Equation'],
+  'cmd.diagram': ['다이어그램 그래픽', 'Diagram Graphic'], 'cmd.symbol': ['기호…', 'Symbol…'], 'cmd.link': ['하이퍼링크…', 'Hyperlink…'], 'cmd.comment': ['메모', 'Memo'],
+  'cmd.date': ['날짜 및 시간', 'Date & Time'], 'cmd.slideNumber': ['슬라이드 번호', 'Slide Number'], 'cmd.artText': ['아트 텍스트', 'Art Text'], 'cmd.equation': ['수식', 'Equation'],
   'cmd.bold': ['굵게', 'Bold'], 'cmd.italic': ['기울임꼴', 'Italic'], 'cmd.underline': ['밑줄', 'Underline'], 'cmd.strike': ['취소선', 'Strikethrough'],
   'cmd.sup': ['위 첨자', 'Superscript'], 'cmd.sub': ['아래 첨자', 'Subscript'], 'cmd.bigger': ['글꼴 크게', 'Bigger'], 'cmd.smaller': ['글꼴 작게', 'Smaller'],
   'cmd.alignTextL': ['왼쪽 맞춤', 'Align Left'], 'cmd.alignTextC': ['가운데 맞춤', 'Center'], 'cmd.alignTextR': ['오른쪽 맞춤', 'Align Right'], 'cmd.alignTextJ': ['양쪽 맞춤', 'Justify'],
@@ -132,7 +132,7 @@ export const STRINGS = {
   'dlg.findTitle': ['찾기 및 바꾸기', 'Find & Replace'], 'dlg.findWhat': ['찾을 내용', 'Find what'], 'dlg.replaceWith': ['바꿀 내용', 'Replace with'], 'dlg.matchCase': ['대/소문자 구분', 'Match case'], 'dlg.wholeWord': ['단어 단위로', 'Whole words'],
   'dlg.inNotes': ['노트 포함', 'Include notes'], 'dlg.found': ['{n}개 찾음', '{n} found'], 'dlg.replaced': ['{n}개 바꿈', '{n} replaced'], 'dlg.notFound': ['찾을 수 없습니다.', 'Not found.'],
   'dlg.iconTitle': ['아이콘 삽입', 'Insert Icon'], 'dlg.shapeTitle': ['도형', 'Shapes'], 'dlg.symbolTitle': ['기호 삽입', 'Insert Symbol'], 'dlg.search': ['검색', 'Search'],
-  'dlg.smartTitle': ['SmartArt 삽입', 'Insert SmartArt'], 'dlg.smartItems': ['항목(한 줄에 하나)', 'Items (one per line)'],
+  'dlg.smartTitle': ['다이어그램 그래픽 삽입', 'Insert Diagram Graphic'], 'dlg.smartItems': ['항목(한 줄에 하나)', 'Items (one per line)'],
   'dlg.bgTitle': ['배경 서식', 'Format Background'], 'dlg.propsTitle': ['문서 속성', 'Properties'], 'dlg.recoverTitle': ['문서 복구', 'Recover Documents'], 'dlg.recoverEmpty': ['복구할 문서가 없습니다.', 'Nothing to recover.'],
   'dlg.recoverFound': ['저장하지 않고 닫힌 문서가 있습니다. 복구하시겠습니까?', 'Documents were closed without saving. Recover them?'],
   'dlg.setupTitle': ['쇼 설정', 'Set Up Show'], 'dlg.display': ['발표 화면', 'Show on'], 'dlg.presenterOn': ['발표자 보기 사용', 'Use Presenter View'], 'dlg.presenterDisplay': ['발표자 화면', 'Presenter view on'],
@@ -160,9 +160,9 @@ export const STRINGS = {
   'set.defaultFont': ['기본 글꼴', 'Default font'], 'set.defaultSize': ['새 문서 슬라이드 크기', 'New document size'], 'set.defaultTheme': ['새 문서 디자인 테마', 'New document theme'], 'set.spell': ['맞춤법 검사(밑줄)', 'Spell check (underline)'],
   'set.showPresenter': ['발표자 보기 사용', 'Use Presenter View'], 'set.laserColor': ['레이저 포인터 색', 'Laser pointer color'], 'set.penColor': ['펜 색', 'Pen color'], 'set.endBlack': ['끝에 검은 화면 표시', 'End with black slide'],
   'set.showCursor': ['마우스 포인터 자동 숨김', 'Auto-hide pointer'],
-  'set.aiProvider': ['AI 연결', 'AI provider'], 'set.aiOllama': ['Ollama(로컬, 기본)', 'Ollama (local, default)'], 'set.aiOpenAI': ['OpenAI 호환 서버', 'OpenAI-compatible server'], 'set.aiClaude': ['Claude(Anthropic)', 'Claude (Anthropic)'],
+  'set.aiProvider': ['AI 연결', 'AI provider'], 'set.aiLocalAi': ['로컬 AI 서버(기본)', 'Local AI server (default)'], 'set.aiOpenAI': ['OpenAI 호환 서버', 'OpenAI-compatible server'], 'set.aiClaude': ['Claude(Anthropic)', 'Claude (Anthropic)'],
   'set.aiUrl': ['서버 주소', 'Server URL'], 'set.aiKey': ['API 키', 'API key'], 'set.aiModel': ['모델', 'Model'], 'set.aiTemp': ['창의성(temperature)', 'Creativity (temperature)'], 'set.aiLoadModels': ['모델 목록', 'List Models'],
-  'set.aiHint': ['Ollama 가 설치되어 있으면 키 없이 바로 쓸 수 있습니다(ollama pull llama3.2 등). 키는 이 컴퓨터에만 저장됩니다.', 'With Ollama installed it works without a key (e.g. ollama pull llama3.2). Keys are stored only on this computer.'],
+  'set.aiHint': ['로컬 AI 서버가 설치되어 있으면 키 없이 바로 쓸 수 있습니다(서버에 llama3.2 같은 모델을 설치). 키는 이 컴퓨터에만 저장됩니다.', 'With a local AI server installed it works without a key (install a model such as llama3.2 in the server). Keys are stored only on this computer.'],
   'set.aiOk': ['연결되었습니다: {info}', 'Connected: {info}'],
   'set.dbKind': ['DB 종류', 'Database'], 'set.dbHost': ['호스트', 'Host'], 'set.dbPort': ['포트', 'Port'], 'set.dbName': ['DB 이름', 'Database name'], 'set.dbUser': ['사용자', 'User'], 'set.dbPassword': ['암호', 'Password'],
   'set.dbFile': ['SQLite 파일', 'SQLite file'], 'set.dbFileDefault': ['기본 위치(문서/MySpeechMaster/library.db)', 'Default (Documents/MySpeechMaster/library.db)'], 'set.dbCreate': ['DB 만들기', 'Create Database'],
@@ -184,7 +184,7 @@ export const STRINGS = {
   'ai.tone': ['어조', 'Tone'], 'ai.lang': ['언어', 'Language'], 'ai.withNotes': ['발표자 노트 포함', 'Include speaker notes'], 'ai.generating': ['AI가 작성 중…', 'AI is writing…'],
   'ai.toneProfessional': ['전문적', 'Professional'], 'ai.toneFriendly': ['친근한', 'Friendly'], 'ai.toneInspiring': ['영감을 주는', 'Inspiring'], 'ai.toneAcademic': ['학술적', 'Academic'],
   'ai.noSelection': ['텍스트가 있는 개체를 먼저 선택하십시오.', 'Select an object with text first.'], 'ai.failed': ['AI 요청 실패: {msg}', 'AI request failed: {msg}'],
-  'ai.notConnected': ['AI 서버에 연결할 수 없습니다. 설정 › AI 에서 Ollama 주소와 모델을 확인하십시오.', 'Cannot reach the AI server. Check the Ollama URL and model in Settings › AI.'],
+  'ai.notConnected': ['AI 서버에 연결할 수 없습니다. 설정 › AI 에서 로컬 AI 서버 주소와 모델을 확인하십시오.', 'Cannot reach the AI server. Check the local AI server URL and model in Settings › AI.'],
   'ai.badJson': ['AI 응답을 슬라이드로 바꾸지 못했습니다. 다시 시도해 보십시오.', 'Could not turn the AI answer into slides. Please try again.'],
   'ai.quick.rewrite': ['다시 쓰기', 'Rewrite'], 'ai.quick.shorten': ['줄이기', 'Shorten'], 'ai.quick.expand': ['늘리기', 'Expand'], 'ai.quick.fix': ['맞춤법', 'Fix'],
   'ai.quick.notes': ['노트 쓰기', 'Notes'], 'ai.quick.translate': ['번역', 'Translate'], 'ai.quick.summary': ['요약', 'Summary'], 'ai.quick.titles': ['제목 제안', 'Titles'],
@@ -199,10 +199,10 @@ export const STRINGS = {
   'sp.guideSub': ['기능 설명서 창', 'Feature guide window'], 'sp.tutorialSub': ['5분 따라 하기', '5-minute walkthrough'], 'sp.settingsSub': ['언어, 테마, AI, DB', 'Language, theme, AI, database'],
   'sp.newPoster': ['새 포스터', 'New Poster'], 'sp.newCard': ['새 카드', 'New Card'], 'sp.newLetter': ['새 편지·문서', 'New Letter / Document'],
   'cat.all': ['전체', 'All'], 'cat.business': ['비즈니스', 'Business'], 'cat.education': ['교육', 'Education'], 'cat.personal': ['개인', 'Personal'], 'cat.poster': ['포스터', 'Posters'], 'cat.card': ['카드', 'Cards'], 'cat.letter': ['편지·문서', 'Letters & Docs'], 'cat.event': ['행사', 'Events'], 'cat.creative': ['창작', 'Creative'],
-  'feat.edit': ['슬라이드 편집', 'Slide Editing'], 'feat.editSub': ['텍스트·도형·그림·표·차트', 'Text, shapes, pictures, tables, charts'], 'feat.anim': ['애니메이션', 'Animations'], 'feat.animSub': ['빌드·전환·매직 무브', 'Builds, transitions, Magic Move'],
-  'feat.show': ['발표', 'Presenting'], 'feat.showSub': ['발표자 보기·레이저·펜', 'Presenter view, laser, pen'], 'feat.pptx': ['PowerPoint 호환', 'PowerPoint Compatible'], 'feat.pptxSub': ['.pptx 열기·저장', 'Open and save .pptx'],
+  'feat.edit': ['슬라이드 편집', 'Slide Editing'], 'feat.editSub': ['텍스트·도형·그림·표·차트', 'Text, shapes, pictures, tables, charts'], 'feat.anim': ['애니메이션', 'Animations'], 'feat.animSub': ['빌드·전환·변형', 'Builds, transitions, Transform'],
+  'feat.show': ['발표', 'Presenting'], 'feat.showSub': ['발표자 보기·레이저·펜', 'Presenter view, laser, pen'], 'feat.pptx': ['PPTX 호환', 'PPTX-Compatible'], 'feat.pptxSub': ['.pptx 열기·저장', 'Open and save .pptx'],
   'feat.export': ['내보내기', 'Export'], 'feat.exportSub': ['PDF·이미지·HTML·동영상', 'PDF, images, HTML, movie'], 'feat.print': ['인쇄', 'Print'], 'feat.printSub': ['슬라이드·노트·유인물', 'Slides, notes, handouts'],
-  'feat.ai': ['AI 도우미', 'AI Assistant'], 'feat.aiSub': ['Ollama·OpenAI·Claude', 'Ollama, OpenAI, Claude'], 'feat.db': ['DB 저장·공유', 'Database Library'], 'feat.dbSub': ['SQLite·MySQL·MariaDB·PostgreSQL·MS-SQL', 'SQLite, MySQL, MariaDB, PostgreSQL, MS SQL'],
+  'feat.ai': ['AI 도우미', 'AI Assistant'], 'feat.aiSub': ['로컬 AI 서버·클라우드 AI', 'Local AI server, cloud AI'], 'feat.db': ['DB 저장·공유', 'Database Library'], 'feat.dbSub': ['SQLite·MySQL·MariaDB·PostgreSQL·MS-SQL', 'SQLite, MySQL, MariaDB, PostgreSQL, MS SQL'],
   'feat.master': ['슬라이드 마스터', 'Slide Master'], 'feat.masterSub': ['테마 40종·레이아웃', '40 themes, layouts'], 'feat.collab': ['메모·검사', 'Comments & Checks'], 'feat.collabSub': ['메모, 문서 검사', 'Comments, document checker'],
 
   // misc / messages
@@ -231,7 +231,7 @@ export const STRINGS = {
   // effects
   'fx.none': ['없음', 'None'], 'fx.fade': ['밝기 변화', 'Fade'], 'fx.fadeBlack': ['검정으로 밝기 변화', 'Fade Through Black'], 'fx.push': ['밀어내기', 'Push'], 'fx.wipe': ['닦아내기', 'Wipe'], 'fx.split': ['나누기', 'Split'],
   'fx.reveal': ['나타내기', 'Reveal'], 'fx.cover': ['덮기', 'Cover'], 'fx.uncover': ['벗기기', 'Uncover'], 'fx.zoom': ['확대/축소', 'Zoom'], 'fx.dissolve': ['디졸브', 'Dissolve'], 'fx.cube': ['큐브', 'Cube'],
-  'fx.flip': ['뒤집기', 'Flip'], 'fx.doors': ['문', 'Doors'], 'fx.gallery': ['갤러리', 'Gallery'], 'fx.morph': ['모핑(매직 무브)', 'Morph (Magic Move)'], 'fx.rotate': ['회전', 'Rotate'], 'fx.swap': ['교환', 'Swap'],
+  'fx.flip': ['뒤집기', 'Flip'], 'fx.doors': ['문', 'Doors'], 'fx.gallery': ['갤러리', 'Gallery'], 'fx.transform': ['변형', 'Transform'], 'fx.rotate': ['회전', 'Rotate'], 'fx.swap': ['교환', 'Swap'],
   'fx.blinds': ['블라인드', 'Blinds'], 'fx.checker': ['바둑판', 'Checkerboard'], 'fx.clock': ['시계', 'Clock'], 'fx.shape': ['원형', 'Circle'],
   'fx.appear': ['나타내기', 'Appear'], 'fx.fly': ['날아오기', 'Fly In'], 'fx.float': ['떠오르기', 'Float'], 'fx.grow': ['커지기', 'Grow'], 'fx.bounce': ['바운드', 'Bounce'], 'fx.spin': ['회전', 'Spin'],
   'fx.blur': ['흐리게', 'Blur'], 'fx.drop': ['떨어지기', 'Drop'], 'fx.pop': ['튀어나오기', 'Pop'], 'fx.rise': ['올라오기', 'Rise Up'], 'fx.typewriter': ['타자기', 'Typewriter'],
@@ -299,3 +299,7 @@ Object.assign(STRINGS, S_exportdoc);
 import S_tts from './strings/tts.js';
 Object.assign(STRINGS, S_tts);
 // ── end tts ──
+// ── package remote ──
+import S_remote from './strings/remote.js';
+Object.assign(STRINGS, S_remote);
+// ── end remote ──

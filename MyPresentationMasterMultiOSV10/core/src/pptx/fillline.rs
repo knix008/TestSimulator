@@ -136,7 +136,7 @@ pub fn arrow_size(v: &str) -> &'static str {
 pub const SKETCH_URI: &str = "{C807C97D-BFC1-408E-A445-0C87EB9F89A2}";
 pub const NS_ASK: &str = "http://schemas.microsoft.com/office/drawing/2018/sketchyshapes";
 
-/// `a:ln` extension of a sketched line (PowerPoint 365 Sketched style).
+/// `a:ln` extension of a sketched line (Sketched style).
 pub fn sketch_ext(kind: &str, seed: u32) -> String {
     let t = match kind {
         "curved" => "lineSketchCurved",

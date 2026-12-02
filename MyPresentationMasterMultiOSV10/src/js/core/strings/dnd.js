@@ -60,7 +60,7 @@ export default {
   'dnd.attachMissing': ['첨부 파일 데이터가 없습니다.', 'The attached file data is missing.'],
   'dnd.openFailed': ['파일을 열지 못했습니다: {msg}', 'Could not open the file: {msg}'],
   'dnd.kindPdf': ['PDF 문서', 'PDF document'],
-  'dnd.kindWord': ['Word 문서', 'Word document'],
+  'dnd.kindDocx': ['DOCX 문서', 'DOCX document'],
   'dnd.kindSheet': ['스프레드시트', 'Spreadsheet'],
   'dnd.kindPresentation': ['프레젠테이션', 'Presentation'],
   'dnd.kindVideo': ['동영상', 'Video'],

@@ -2,10 +2,10 @@
 // (DOM-free). Values: number, string, boolean, Date, undefined = Empty, null = Null,
 // NOTHING, VArr (arrays), Collection, Dictionary and host (object model) objects.
 
-export class VbaError extends Error {
+export class BasicError extends Error {
   constructor(number, description, line = 0) {
     super(description);
-    this.name = 'VbaError';
+    this.name = 'BasicError';
     this.number = number;
     this.description = description;
     this.line = line;
@@ -18,7 +18,7 @@ export const ERR = {
   449: 'Argument not optional', 450: 'Wrong number of arguments or invalid property assignment', 457: 'This key is already associated with an element of this collection',
   5941: 'The requested member of the collection does not exist', 1004: 'Application-defined or object-defined error',
 };
-export const err = (n, extra = '') => new VbaError(n, extra ? `${ERR[n] || 'Error'}: ${extra}` : (ERR[n] || 'Application-defined or object-defined error'));
+export const err = (n, extra = '') => new BasicError(n, extra ? `${ERR[n] || 'Error'}: ${extra}` : (ERR[n] || 'Application-defined or object-defined error'));
 
 export const NOTHING = Object.freeze({ __nothing: true, toString: () => 'Nothing' });
 export const isNothing = (v) => v === NOTHING;
@@ -421,7 +421,7 @@ const NAMED_DATE = {
   'short date': (d) => formatDatePattern(d, 'yyyy-mm-dd'), 'long time': (d) => formatDatePattern(d, 'h:nn:ss AM/PM'), 'medium time': (d) => formatDatePattern(d, 'hh:nn AM/PM'),
   'short time': (d) => formatDatePattern(d, 'hh:nn'),
 };
-export function vbaFormat(v, pat) {
+export function basicFormat(v, pat) {
   if (v === null) return '';
   if (pat === undefined || pat === MISSING || pat === '') return toStr(v);
   const p = toStr(pat);
@@ -583,7 +583,7 @@ export const BUILTINS = {
   cvar: (a) => a[0],
   val: (a) => { const m = /^\s*([+-]?(\d[\d ]*\.?\d*|\.\d+)([eE][+-]?\d+)?|&H[0-9A-F]+|&O[0-7]+)/i.exec(str(a[0])); if (!m) return 0; const t = m[1].replace(/ /g, ''); return /^&H/i.test(t) ? parseInt(t.slice(2), 16) : /^&O/i.test(t) ? parseInt(t.slice(2), 8) : Number(t); },
   str: (a) => { const n = num(a[0]); return (n >= 0 ? ' ' : '') + fmtNumber(n); },
-  format: (a) => vbaFormat(a[0], a[1]),
+  format: (a) => basicFormat(a[0], a[1]),
   formatnumber: (a) => { const d = opt(a[1]) ? int(a[1]) : 2; return formatNumberPattern(num(a[0]), `#,##0${d > 0 ? `.${'0'.repeat(d)}` : ''}`); },
   formatpercent: (a) => { const d = opt(a[1]) ? int(a[1]) : 2; return formatNumberPattern(num(a[0]), `0${d > 0 ? `.${'0'.repeat(d)}` : ''}%`); },
   formatcurrency: (a) => { const d = opt(a[1]) ? int(a[1]) : 2; return formatNumberPattern(num(a[0]), `$#,##0${d > 0 ? `.${'0'.repeat(d)}` : ''}`); },

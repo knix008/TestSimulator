@@ -1,22 +1,22 @@
 # 표 (Tables) — 사용 설명서 메모 / User's guide notes
 
-패키지 tables: PowerPoint 표 디자인·레이아웃과 Keynote 표 기능. 표를 선택하면 오른쪽 작업 창(서식 탭)에
-**표 디자인 · 테두리 · 음영 및 효과 · 행 및 열 · 셀 · 데이터(Keynote 표)** 구역이 나옵니다. 같은 명령은
+패키지 tables: 표 디자인·레이아웃과 스마트 표 기능. 표를 선택하면 오른쪽 작업 창(서식 탭)에
+**표 디자인 · 테두리 · 음영 및 효과 · 행 및 열 · 셀 · 데이터(스마트 표)** 구역이 나옵니다. 같은 명령은
 **서식 › 표** 메뉴와 표의 오른쪽 클릭 메뉴에도 있습니다.
 
 ## 표 스타일 / Table Styles
 
 **한국어** — 작업 창 **표 디자인 › 표 스타일** 단추(또는 서식 › 표 › 표 스타일…)를 누르면 갤러리가 열립니다.
-PowerPoint의 기본 제공 스타일 74가지(스타일 없음, 문서에 가장 적합, 밝게, 보통, 어둡게 — 강조 1~6)와 Keynote
+OOXML 기본 제공 스타일 74가지(스타일 없음, 문서에 가장 적합, 밝게, 보통, 어둡게 — 강조 1~6)와 추가
 표 스타일 8가지가 현재 테마 색으로 그려집니다. 아래 확인란으로 머리글 행, 요약 행, 줄무늬 행, 첫째 열, 마지막 열,
-줄무늬 열을 켜고 끕니다. **표 지우기**는 스타일과 직접 지정한 음영·테두리를 없앱니다. 새 표는 PowerPoint처럼
+줄무늬 열을 켜고 끕니다. **표 지우기**는 스타일과 직접 지정한 음영·테두리를 없앱니다. 새 표는
 "보통 스타일 2 - 강조 1"로 시작합니다.
 
 **English** — In the Task Pane choose **Table Design › Table Styles** (or Format › Table › Table Styles…). The gallery
-shows PowerPoint's 74 built-in styles (No Style, Best Match for Document, Light, Medium, Dark — accents 1–6) and 8 Keynote
+shows the 74 built-in OOXML styles (No Style, Best Match for Document, Light, Medium, Dark — accents 1–6) and 8 extra
 table styles, drawn with the current theme colours. The check boxes turn Header Row, Total Row, Banded Rows, First Column,
 Last Column and Banded Columns on and off. **Clear Table** removes the style and any shading or borders you set. New
-tables start with "Medium Style 2 - Accent 1", like PowerPoint.
+tables start with "Medium Style 2 - Accent 1".
 
 ## 테두리, 표 그리기, 지우개 / Borders, Draw Table, Eraser
 
@@ -56,10 +56,10 @@ Columns, Merge Cells (any rectangle), Split Cells (columns × rows). Rows grow w
 vertical and horizontal alignment. **Shading & Effects**: cell shading (with a button back to the style's shading), 12
 cell bevels, table shadow and reflection.
 
-## Keynote 표: 수식, 데이터 형식, 정렬, 조건부 강조 / Keynote tables: formulas, formats, sort, highlighting
+## 스마트 표: 수식, 데이터 형식, 정렬, 조건부 강조 / Smart tables: formulas, formats, sort, highlighting
 
 **한국어** — 셀에 `=`로 시작하는 수식을 입력합니다: `=SUM(B2:B5)`, `=AVERAGE(…)`, `MIN`, `MAX`, `COUNT`, 사칙 연산,
-셀 참조(A1). 값이 바뀌면 자동으로 다시 계산되고, 셀을 다시 편집하면 수식이 보입니다. **데이터(Keynote 표)** 구역의
+셀 참조(A1). 값이 바뀌면 자동으로 다시 계산되고, 셀을 다시 편집하면 수식이 보입니다. **데이터(스마트 표)** 구역의
 수식 목록 + 단추는 선택한 범위 아래(또는 오른쪽)에 합계 등을 넣습니다. 데이터 형식: 자동, 숫자(소수 자릿수, 천 단위
 구분), 통화($ ₩ € £ ¥), 백분율, 날짜, 텍스트. 머리글 행·열과 꼬리말 행 개수(0~5), 교대 행 색상, 오름차순/내림차순
 정렬(머리글·꼬리말 행은 그대로), **조건부 강조…** 대화 상자에서 범위·조건(보다 큼, 사이, 포함 …)·채우기·글자 색·굵게
@@ -67,33 +67,33 @@ cell bevels, table shadow and reflection.
 
 **English** — Type a formula starting with `=` in a cell: `=SUM(B2:B5)`, `=AVERAGE(…)`, `MIN`, `MAX`, `COUNT`,
 arithmetic, cell references (A1). Results recalculate when values change; editing the cell shows the formula again.
-The formula list + button in **Data (Keynote table)** puts a total (etc.) under (or right of) the selected range. Data
+The formula list + button in **Data (smart table)** puts a total (etc.) under (or right of) the selected range. Data
 formats: Automatic, Number (decimals, thousands separator), Currency ($ ₩ € £ ¥), Percentage, Date, Text. Header rows /
 columns and footer rows (0–5), Alternating Row Color, Sort Ascending / Descending (header and footer rows stay), and
 **Conditional Highlighting…** with rules (range, condition such as greater than, between, contains …, fill, text colour,
 bold).
 
-## Excel 스프레드시트와 붙여넣기 / Excel spreadsheet and paste
+## 스프레드시트(XLSX)와 붙여넣기 / Spreadsheet (XLSX) and paste
 
-**한국어** — **삽입 › Excel 스프레드시트**는 슬라이드에 워크시트 개체를 넣고 편집기를 엽니다(수식 입력줄, 행·열 추가,
+**한국어** — **삽입 › 스프레드시트(XLSX)**는 슬라이드에 워크시트 개체를 넣고 편집기를 엽니다(수식 입력줄, 행·열 추가,
 굵게·기울임, 데이터 형식, 채우기, 눈금선·머리글 표시, 미리 보기). 다시 편집하려면 개체를 오른쪽 클릭 › 워크시트
-편집…. PPTX로 저장하면 PowerPoint에서 Excel로 열리는 포함된 통합 문서(수식 포함)가 됩니다. Excel·Word·웹 페이지의 표나
+편집…. PPTX로 저장하면 스프레드시트 프로그램으로 열리는 포함된 통합 문서(XLSX, 수식 포함)가 됩니다. 스프레드시트·DOCX 문서·웹 페이지의 표나
 탭으로 구분된 텍스트를 붙여넣으면(Ctrl+V) 선택한 셀부터 채우거나(표가 모자라면 늘어남), 셀이 선택되지 않았으면 새 표가
 됩니다. **삽입 › 표로 붙여넣기**도 있습니다.
 
-**English** — **Insert › Excel Spreadsheet** adds a worksheet object and opens its editor (formula bar, add rows /
+**English** — **Insert › Spreadsheet (XLSX)** adds a worksheet object and opens its editor (formula bar, add rows /
 columns, bold / italic, data format, fill, gridlines and headings, preview). Edit it again with right-click › Edit
-Worksheet…. Saved as PPTX it is an embedded workbook (with formulas) that PowerPoint opens in Excel. Pasting (Ctrl+V) a
-table from Excel, Word or a web page, or tab-separated text, fills the selected cells (the table grows as needed) or makes
+Worksheet…. Saved as PPTX it is an embedded XLSX workbook (with formulas) that opens in a spreadsheet program. Pasting (Ctrl+V) a
+table from a spreadsheet, a DOCX document or a web page, or tab-separated text, fills the selected cells (the table grows as needed) or makes
 a new table when no cell is selected. **Insert › Paste as Table** does the same from the menu.
 
-## PowerPoint 파일 / PowerPoint files
+## PPTX 파일 / PPTX files
 
 **한국어** — 표 스타일(기본 제공 GUID와 tableStyles.xml), 스타일 옵션, 병합, 셀별 테두리(대각선 포함), 여백, 텍스트 방향,
-맞춤, 입체 효과, 음영, 표 효과가 PPTX로 저장되고 다시 열립니다. Keynote 전용 설정(여러 머리글 행, 교대 행 색상, 조건부
-강조)은 PowerPoint에서 같은 모양으로 보이도록 셀 서식으로도 저장됩니다.
+맞춤, 입체 효과, 음영, 표 효과가 PPTX로 저장되고 다시 열립니다. 스마트 표 전용 설정(여러 머리글 행, 교대 행 색상, 조건부
+강조)은 다른 프로그램에서도 같은 모양으로 보이도록 셀 서식으로도 저장됩니다.
 
 **English** — Table styles (built-in GUIDs and tableStyles.xml), style options, merges, per-side borders (diagonals too),
-margins, text direction, alignment, bevels, shading and table effects are saved to and read from PPTX. Keynote-only
+margins, text direction, alignment, bevels, shading and table effects are saved to and read from PPTX. Smart-table-only
 settings (several header rows, alternating row colour, conditional highlighting) are also written as cell formatting so
-PowerPoint shows the same look.
+other programs show the same look.

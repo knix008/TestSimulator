@@ -10,8 +10,8 @@ import { formatDate, fieldText, applyFields, refreshDocFields, DATE_FORMATS } fr
 import { unicodeMathToLatex, latexToUnicodeMath } from '../../src/js/textmore/unicodeMath.js';
 import { correctTyped, listPrefix, smartQuote, splitParagraphs, AC_BUILTIN } from '../../src/js/textmore/autocorrect.js';
 import * as S from '../../src/js/textmore/tmModel.js';
-import * as SA from '../../src/js/textmore/smartArtOps.js';
-import { buildSmartArt } from '../../src/js/extras/smartArt.js';
+import * as SA from '../../src/js/textmore/diagramOps.js';
+import { buildDiagram } from '../../src/js/extras/diagram.js';
 import { charName, searchChars, parseCharCode, BLOCKS } from '../../src/js/textmore/symbolData.js';
 import { STRINGS } from '../../src/js/core/strings.js';
 import fs from 'node:fs';
@@ -264,7 +264,7 @@ export const tests = [
     assert.deepEqual(SA.deleteNode(n, 0).nodes.map((x) => `${x.level}${x.text}`), ['0B', '0C', '1D']);
   } },
   { name: '[F:TXM-042][F:TXM-044][F:TXM-045][F:TXM-046][F:TXM-058] SmartArt relayout keeps colours, style, right-to-left; reset clears them; layouts switch', run() {
-    const g = buildSmartArt('basicProcess', [{ text: 'A', level: 0 }, { text: 'B', level: 0 }, { text: 'C', level: 0 }], { x: 100, y: 100, w: 800, h: 300 });
+    const g = buildDiagram('basicProcess', [{ text: 'A', level: 0 }, { text: 'B', level: 0 }, { text: 'C', level: 0 }], { x: 100, y: 100, w: 800, h: 300 });
     const xs = g.children.filter((c) => c.saItem != null).sort((a, b) => a.saItem - b.saItem).map((c) => c.x);
     const ng = SA.relayout(g, SA.nodesOf(g), { colors: 'accent2', style: 'intense', rtl: true });
     const items = ng.children.filter((c) => c.saItem != null).sort((a, b) => a.saItem - b.saItem);
@@ -273,10 +273,10 @@ export const tests = [
     assert.ok(items[0].x > items[2].x && xs[0] < xs[2], 'right to left mirrors the order');
     assert.equal(ng.id, g.id);
     const again = SA.relayout(ng, SA.nodesOf(ng), {});
-    assert.equal(again.smartArt.colors, 'accent2', 'kept on the next layout');
+    assert.equal(again.diagram.colors, 'accent2', 'kept on the next layout');
     const reset = SA.relayout(ng, SA.nodesOf(ng), { reset: true });
-    assert.equal(reset.smartArt.colors, null); assert.equal(reset.smartArt.rtl, false);
-    for (const lay of SA.SA_LAYOUTS) assert.equal(SA.relayout(g, SA.nodesOf(g), { variant: lay.id }).smartArt.variant, lay.id);
+    assert.equal(reset.diagram.colors, null); assert.equal(reset.diagram.rtl, false);
+    for (const lay of SA.SA_LAYOUTS) assert.equal(SA.relayout(g, SA.nodesOf(g), { variant: lay.id }).diagram.variant, lay.id);
     assert.equal(SA.nodeIndexOfShape(g, g.children.find((c) => c.saItem === 1)), 1);
   } },
   { name: '[F:TXM-053] symbols: names (table + Hangul / CJK), search by name / code, character codes, blocks', run() {

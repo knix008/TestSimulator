@@ -21,7 +21,7 @@ import { sessions } from '../core/sessions.js';   // package tabs
 import * as collab from '../db/collab.js';         // package collab
 import * as pic from '../pictures/picCommands.js';  // package pictures
 import * as txp from './textPackage.js';            // package text
-import * as xsa from '../extras/smartArtUi.js';    // package extras: SmartArt conversions
+import * as xsa from '../extras/diagramUi.js';    // package extras: diagram graphic conversions
 import * as xl from '../extras/links.js';            // package extras: hyperlinks
 import * as dm from '../draw/drawMode.js';          // package draw
 import * as tbo from '../tables/tableOps.js';       // package tables
@@ -30,15 +30,15 @@ const draw = dm.draw;
 const hasInk = () => !!store.slide?.elements?.some((e) => e.type === 'ink');
 const penOf = (tool) => (draw.pens.find((p) => p.tool === tool) || dm.addPen(tool)).id;
 const isDesktopApp = () => !!window.__TAURI__?.core;
-// package textmore: lazily loaded modules and the SmartArt test
+// package textmore: lazily loaded modules and the diagram graphic test
 const tmPaste = () => import('../textmore/paste.js');
 const tmFields = () => import('../textmore/fieldsUi.js');
 const tmOl = () => import('../textmore/outlineView.js');
 const tmSec = () => import('../textmore/sectionsUi.js');
 const tmMath = () => import('../textmore/mathUi.js');
 const tmSty = () => import('../textmore/stylesUi.js');
-const tmSa = () => import('../textmore/smartArtEdit.js');
-const isSa = () => !!store.doc && !ui.homeOpen && xsa.isSmartArtSelected();
+const tmSa = () => import('../textmore/diagramEdit.js');
+const isSa = () => !!store.doc && !ui.homeOpen && xsa.isDiagramSelected();
 
 const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
 export const MOD = isMac ? '⌘' : 'Ctrl';
@@ -148,13 +148,13 @@ export const COMMANDS = {
   elbow: { label: 'cmd.elbow', icon: 'connector', when: hasDoc, run: () => canvas.setTool({ kind: 'line', lineKind: 'elbow' }) },
   curved: { label: 'cmd.curved', icon: 'connector', when: hasDoc, run: () => canvas.setTool({ kind: 'line', lineKind: 'curved' }) },
   pen: { label: 'cmd.pen', icon: 'pen', key: 'P', when: hasDoc, run: () => canvas.setTool({ kind: 'pen' }) },
-  smartart: { label: 'cmd.smartart', icon: 'smartart', when: hasDoc, run: () => dlg.smartArtDialog() },
+  diagram: { label: 'cmd.diagram', icon: 'diagram', when: hasDoc, run: () => dlg.diagramDialog() },
   symbol: { label: 'cmd.symbol', icon: 'symbol', when: hasDoc, run: () => import('../textmore/symbols.js').then((m) => m.symbolDialog()) },   // full Unicode browser: package textmore
   link: { label: 'cmd.link', icon: 'link', key: 'Mod+K', when: hasSel, run: () => dlg.linkDialog() },
   comment: { label: 'cmd.comment', icon: 'comment', when: hasDoc, run: () => ui.newComment() },
   date: { label: 'cmd.date', icon: 'date', when: hasDoc, run: () => tmFields().then((m) => m.dateTimeDialog()) },   // fields: package textmore
   slideNumber: { label: 'cmd.slideNumber', icon: 'slideNumber', when: hasDoc, run: () => (canvas.editing ? tmFields().then((m) => m.insertSlideNumberField()) : dlg.insertSlideNumber()) },   // a field at the caret: package textmore
-  wordart: { label: 'cmd.wordart', icon: 'wordart', when: hasDoc, run: () => dlg.insertWordArt() },
+  artText: { label: 'cmd.artText', icon: 'artText', when: hasDoc, run: () => dlg.insertArtText() },
   equation: { label: 'cmd.equation', icon: 'equation', when: hasDoc, run: () => dlg.equationDialog() },
   // format
   bold: { label: 'cmd.bold', icon: 'bold', key: 'Mod+B', when: hasText, run: () => textFormat({ b: 'toggle' }) },
@@ -344,7 +344,7 @@ export const COMMANDS = {
   zoomSection: { label: 'cmd.zoomSection', icon: 'zoomSection', when: hasDoc, run: () => import('./showDialogs.js').then((m) => m.insertSectionZoom()) },
   zoomSlide: { label: 'cmd.zoomSlide', icon: 'zoomSlide', when: hasDoc, run: () => import('./showDialogs.js').then((m) => m.insertSlideZoom()) },
   subtitleSettings: { label: 'cmd.subtitleSettings', icon: 'subtitles', run: () => import('./showDialogs.js').then((m) => m.subtitleSettingsDialog()) },
-  keynoteLive: { label: 'cmd.keynoteLive', icon: 'liveOn', when: hasDoc, run: () => import('./keynoteLive.js').then((m) => m.liveDialog()) },
+  presentLive: { label: 'cmd.presentLive', icon: 'liveOn', when: hasDoc, run: () => import('./presentLive.js').then((m) => m.liveDialog()) },
   dynamicBackground: { label: 'cmd.dynamicBackground', icon: 'dynBg', when: hasDoc, run: () => { import('../render/dynamicBg.js').then((m) => ops.setSlideProp((s) => { s.background = m.defaultDynamicFill(); }, t('cmd.dynamicBackground'))); ui.showInspector('slide'); } },
   deleteAllInk: { label: 'ink.deleteAll', icon: 'trash', when: () => hasDoc() && store.doc.slides.some((s) => s.elements.some((e) => e.type === 'ink')), run: () => import('../show/inkDoc.js').then((m) => m.deleteAllInk(store, t('ink.deleteAll'))) },
   deleteSlideInk: { label: 'ink.deleteSlide', icon: 'eraser', when: () => hasDoc() && hasInk(), run: () => import('../show/inkDoc.js').then((m) => m.deleteAllInk(store, t('ink.deleteSlide'), [store.slideId])) },
@@ -400,7 +400,7 @@ export const COMMANDS = {
   dictate: { label: 'cmd.dictate', icon: 'proofMic', when: hasDoc, run: () => import('../proof/speech.js').then((m) => m.toggleDictation()) },
   readAloud: { label: 'cmd.readAloud', icon: 'proofRead', key: 'Mod+Alt+Space', when: hasDoc, run: () => import('../proof/speech.js').then((m) => m.readAloud()) },
   readAloudPane: { label: 'cmd.readAloudPane', icon: 'proofRead', when: hasDoc, run: () => import('../proof/reviewPane.js').then((m) => m.showReviewPane('readAloud')) },
-  designer: { label: 'cmd.designer', icon: 'proofDesigner', when: hasDoc, run: () => import('../proof/reviewPane.js').then((m) => m.showReviewPane('designer')) },
+  designSuggest: { label: 'cmd.designSuggest', icon: 'proofDesignSuggest', when: hasDoc, run: () => import('../proof/reviewPane.js').then((m) => m.showReviewPane('designSuggest')) },
   accessibility: { label: 'cmd.accessibility', icon: 'proofA11y', when: hasDoc, run: () => ui.setBottomTab('checker') },
   readingOrder: { label: 'cmd.readingOrder', icon: 'proofOrder', when: hasDoc, run: () => import('../proof/reviewPane.js').then((m) => m.showReviewPane('readingOrder')) },
   altText: { label: 'cmd.altText', icon: 'proofAlt', when: hasDoc, run: () => import('../proof/reviewPane.js').then((m) => m.showReviewPane('altText')) },
@@ -485,7 +485,7 @@ export const COMMANDS = {
   phPic: { label: 'cmd.phPic', icon: 'image', when: msOnLayout, run: () => mv().then((m) => m.insertPlaceholder('pic')) },
   phChart: { label: 'cmd.phChart', icon: 'chart', when: msOnLayout, run: () => mv().then((m) => m.insertPlaceholder('chart')) },
   phTable: { label: 'cmd.phTable', icon: 'table', when: msOnLayout, run: () => mv().then((m) => m.insertPlaceholder('tbl')) },
-  phSmartArt: { label: 'cmd.phSmartArt', icon: 'smartart', when: msOnLayout, run: () => mv().then((m) => m.insertPlaceholder('dgm')) },
+  phDiagram: { label: 'cmd.phDiagram', icon: 'diagram', when: msOnLayout, run: () => mv().then((m) => m.insertPlaceholder('dgm')) },
   phMedia: { label: 'cmd.phMedia', icon: 'video', when: msOnLayout, run: () => mv().then((m) => m.insertPlaceholder('media')) },
   phOnline: { label: 'cmd.phOnline', icon: 'msPhOnline', when: msOnLayout, run: () => mv().then((m) => m.insertPlaceholder('clipArt')) },
   layoutTitle: { label: 'cmd.layoutTitle', icon: 'msPhText', when: msOnLayout, checked: () => !!msTarget()?.showTitle, run: () => mv().then((m) => m.setLayoutTitle(!msTarget()?.showTitle)) },
@@ -548,9 +548,9 @@ export const COMMANDS = {
   saReset: { label: 'cmd.saReset', icon: 'saReset', when: isSa, run: () => tmSa().then((m) => m.saOps.reset()) },
   // ── end textmore ──
   // ── package extras ──
-  convertToSmartArt: { label: 'cmd.convertToSmartArt', icon: 'saConvert', when: () => hasDoc() && xsa.canConvertToSmartArt(), run: () => xsa.smartArtGallery() },
-  smartArtToText: { label: 'cmd.smartArtToText', icon: 'saToText', when: () => hasDoc() && xsa.isSmartArtSelected(), run: () => xsa.smartArtToText() },
-  smartArtToShapes: { label: 'cmd.smartArtToShapes', icon: 'saToShapes', when: () => hasDoc() && xsa.isSmartArtSelected(), run: () => xsa.smartArtToShapesCmd() },
+  convertToDiagram: { label: 'cmd.convertToDiagram', icon: 'saConvert', when: () => hasDoc() && xsa.canConvertToDiagram(), run: () => xsa.diagramGallery() },
+  diagramToText: { label: 'cmd.diagramToText', icon: 'saToText', when: () => hasDoc() && xsa.isDiagramSelected(), run: () => xsa.diagramToText() },
+  diagramToShapes: { label: 'cmd.diagramToShapes', icon: 'saToShapes', when: () => hasDoc() && xsa.isDiagramSelected(), run: () => xsa.diagramToShapesCmd() },
   exportHandouts: { label: 'cmd.exportHandouts', icon: 'wordDoc', when: hasDoc, run: () => xdx().then((m) => m.exportDialog({ format: 'word', kind: 'handouts' })) },   // package exportdoc: the Export dialog
   packagePresentation: { label: 'cmd.packagePresentation', icon: 'packageCd', when: hasDoc, run: () => import('../extras/extrasExport.js').then((m) => m.packageDialog()) },
   onlineVideo: { label: 'cmd.onlineVideo', icon: 'onlineVideo', when: hasDoc, run: () => import('../extras/onlineVideo.js').then((m) => m.onlineVideoDialog()) },
@@ -607,8 +607,8 @@ export const COMMANDS = {
   tblSortAsc: { label: 'cmd.tblSortAsc', icon: 'tblSortAsc', when: () => hasDoc() && tbo.isTable(), run: () => tbo.sortBy(true) },
   tblSortDesc: { label: 'cmd.tblSortDesc', icon: 'tblSortDesc', when: () => hasDoc() && tbo.isTable(), run: () => tbo.sortBy(false) },
   tblConditional: { label: 'cmd.tblConditional', icon: 'tblRules', when: () => hasDoc() && tbo.isTable(), run: () => tbd().then((m) => m.rulesDialog()) },
-  tblExcel: { label: 'cmd.tblExcel', icon: 'tblExcel', when: hasDoc, run: () => import('../tables/worksheet.js').then((m) => { const el = tbo.insertWorksheet(m); tbd().then((d) => d.worksheetDialog(el)); }) },
-  tblEditSheet: { label: 'cmd.tblEditSheet', icon: 'tblExcel', when: () => hasDoc() && store.selected().some((e) => e.type === 'worksheet'), run: () => tbd().then((m) => m.worksheetDialog()) },
+  tblSheet: { label: 'cmd.tblSheet', icon: 'tblSheet', when: hasDoc, run: () => import('../tables/worksheet.js').then((m) => { const el = tbo.insertWorksheet(m); tbd().then((d) => d.worksheetDialog(el)); }) },
+  tblEditSheet: { label: 'cmd.tblEditSheet', icon: 'tblSheet', when: () => hasDoc() && store.selected().some((e) => e.type === 'worksheet'), run: () => tbd().then((m) => m.worksheetDialog()) },
   tblPasteTable: { label: 'cmd.tblPasteTable', icon: 'tblPaste', when: hasDoc, run: () => import('../tables/tableCanvas.js').then((m) => m.pasteFromClipboard()) },
   // ── end tables ──
   // ── package charts ──
@@ -688,7 +688,7 @@ export const COMMANDS = {
   // ── end online ──
   // ── package macros ──
   macros: { label: 'cmd.macros', icon: 'macros', key: 'Alt+F8', when: hasDoc, run: () => mcu().then((m) => m.macrosDialog()) },
-  vbaEditor: { label: 'cmd.vbaEditor', icon: 'macroEditor', key: 'Alt+F11', when: hasDoc, run: () => mcu().then((m) => m.editorDialog()) },
+  basicEditor: { label: 'cmd.basicEditor', icon: 'macroEditor', key: 'Alt+F11', when: hasDoc, run: () => mcu().then((m) => m.editorDialog()) },
   recordMacro: { label: 'cmd.recordMacro', icon: 'macroRecord', when: () => hasDoc() && !store._macroRec, run: () => mcu().then((m) => m.recordDialog()) },
   stopRecording: { label: 'cmd.stopRecording', icon: 'macroStop', when: () => !!store._macroRec, run: () => import('../macros/macroRecorder.js').then((m) => m.stopRecording()) },
   macroSecurity: { label: 'cmd.macroSecurity', icon: 'macroShield', run: () => mcu().then((m) => m.securityDialog()) },
@@ -698,7 +698,7 @@ export const COMMANDS = {
   // ── package exportdoc ──
   exportDoc: { label: 'cmd.exportDoc', icon: 'xdExport', when: hasDoc, run: () => xdx().then((m) => m.exportDialog()) },
   exportDocHtml: { label: 'cmd.exportDocHtml', icon: 'xdHtmlDoc', when: hasDoc, run: () => xdx().then((m) => m.exportDialog({ format: 'html', kind: 'document' })) },
-  exportDocWord: { label: 'cmd.exportDocWord', icon: 'xdWordDoc', when: hasDoc, run: () => xdx().then((m) => m.exportDialog({ format: 'word', kind: 'document' })) },
+  exportDocWord: { label: 'cmd.exportDocDocx', icon: 'xdWordDoc', when: hasDoc, run: () => xdx().then((m) => m.exportDialog({ format: 'word', kind: 'document' })) },
   exportDocPdf: { label: 'cmd.exportDocPdf', icon: 'xdPdfDoc', when: hasDoc, run: () => xdx().then((m) => m.exportDialog({ format: 'pdf' })) },
   exportDocMarkdown: { label: 'cmd.exportDocMarkdown', icon: 'xdMarkdown', when: hasDoc, run: () => xdx().then((m) => m.exportDialog({ format: 'md' })) },
   exportThisSlide: { label: 'cmd.exportThisSlide', icon: 'xdThisSlide', when: hasDoc, run: () => xdx().then((m) => m.exportDialog({ range: 'current' })) },
@@ -714,6 +714,9 @@ export const COMMANDS = {
   ttsExportMovie: { label: 'cmd.ttsExportMovie', icon: 'ttsMovie', when: hasDoc, run: () => ttsu().then((m) => m.exportNarratedMovie()) },
   ttsSettings: { label: 'cmd.ttsSettings', icon: 'ttsModel', run: () => openSettings('tts') },
   // ── end tts ──
+  // ── package remote ──
+  remoteSettings: { label: 'cmd.remoteSettings', icon: 'remote', run: () => openSettings('remote') },   // Settings › Presenter Remote (USB pointers)
+  // ── end remote ──
 };
 // package online: add-in modules, the enabled add-ins (setting `addins`) and the selected poll
 const onlPic = () => import('../online/onlinePictures.js');
@@ -722,14 +725,14 @@ const onlPoll = () => import('../online/pollUi.js');
 const onlOn = (id) => (settings.get('addins') || {})[id] !== false;
 const onlPollSel = () => { const e = store.selected()[0]; return e?.type === 'addin' && e.addin === 'poll' ? e : null; };
 const onlHasPolls = () => !!store.doc?.slides.some((s) => s.elements.some((e) => e.type === 'addin' && e.addin === 'poll'));
-// package designfile: modules of the Design / View / File / Video / Keynote commands
+// package designfile: modules of the Design / View / File / Video / gallery commands
 const dfd = () => import('../designfile/designUi.js');
 const dfv = () => import('../designfile/viewUi.js');
 const dfvid = () => import('../designfile/videoUi.js');
 const dfx = () => import('../designfile/exportsMore.js');
 const xdx = () => import('../exportdoc/exportDialog.js');   // package exportdoc: File › Export…
 const ttsu = () => import('../tts/ttsUi.js');   // package tts: read aloud (TTS)
-const dfk = () => import('../designfile/keynoteUi.js');
+const dfk = () => import('../designfile/galleryUi.js');
 // package charts: the chart UI module, the selected chart, and the galleries opened from a menu
 const chu = () => import('../charts/chartUi.js');
 function hasChartSel() { return hasDoc() && store.selected().some((e) => e.type === 'chart'); }

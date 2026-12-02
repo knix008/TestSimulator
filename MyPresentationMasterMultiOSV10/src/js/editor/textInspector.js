@@ -1,5 +1,5 @@
 // Format panel sections of the text package: Shape Styles (42), Shape Effects (shadow, glow,
-// soft edges, reflection, bevel, 3-D format, 3-D rotation), WordArt Styles (20) and Text
+// soft edges, reflection, bevel, 3-D format, 3-D rotation), Art Text Styles (20) and Text
 // Effects (fill, outline, shadow, glow, reflection, bevel, 3-D rotation, Transform), more text
 // options (character spacing, change case, line spacing, direction, columns, dialogs) and
 // shape tools (Merge Shapes, Edit Points, Convert to Freeform, Break Apart).
@@ -8,7 +8,7 @@ import { t } from '../core/i18n.js';
 import { escapeHtml } from '../core/util.js';
 import { resolveColor } from '../core/model.js';
 import { commonRunProp } from '../render/text.js';
-import { SHAPE_STYLES, applyShapeStyle, WORDART_STYLES, wordArtRunProps, SHADOW_PRESETS, GLOW_SIZES, GLOW_COLORS, REFLECTION_PRESETS, SOFT_EDGE_SIZES,
+import { SHAPE_STYLES, applyShapeStyle, ART_TEXT_STYLES, artTextRunProps, SHADOW_PRESETS, GLOW_SIZES, GLOW_COLORS, REFLECTION_PRESETS, SOFT_EDGE_SIZES,
   BEVELS, MATERIALS, LIGHTINGS, ROT3D_PRESETS, WARPS, warpPreviewSvg, rot3dCss, runFxCss } from '../render/textfx.js';
 import { h, section, row, numField, select, ibtn, range, colorButton } from './controls.js';
 import { icon } from './uiIcons.js';
@@ -147,7 +147,7 @@ export function shapeEffectsSection(e) {
   );
 }
 
-// ── WordArt and Text Effects ──
+// ── Art Text and Text Effects ──
 export function textEffectsSection(e) {
   const tb = e.text || null;
   const theme = store.doc.theme;
@@ -155,17 +155,17 @@ export function textEffectsSection(e) {
   const R = (k, label) => (v, mk) => { if (canvas.editing) applyRunProps({ [k]: v }, label); else ops.formatText({ [k]: v }, label); void mk; };
   const T = (k, label) => (v, mk) => upd(label, (x) => { if (!x.text) return; if (v === null || v === undefined) delete x.text[k]; else x.text[k] = v; }, mk);
   const waCell = (s) => {
-    const css = runFxCss(wordArtRunProps(s), {}, theme).join(';');
+    const css = runFxCss(artTextRunProps(s), {}, theme).join(';');
     const col = s.run.color ? resolveColor(s.run.color === 'transparent' ? '#ffffff00' : s.run.color, theme) : '';
     return `<span class="wa-cell" style="${col ? `color:${col};` : ''}${css}">A</span>`;
   };
   const fill = r('fill');
   const fillKind = fill?.type || 'solid';
   const out = section(t('tx.textEffects'), 'textEffects',
-    h('div', { class: 'eq-label', text: t('tx.wordartStyles') }),
-    gallery(WORDART_STYLES, { cols: 5, cell: waCell, title: (s) => `WordArt ${s.id.slice(1)}`, onPick: (s) => {
-      if (canvas.editing) applyRunProps(wordArtRunProps(s), t('tx.wordartStyles'));
-      else upd(t('tx.wordartStyles'), (x) => { if (x.text) applyWordArtTo(x.text, s); });
+    h('div', { class: 'eq-label', text: t('tx.artTextStyles') }),
+    gallery(ART_TEXT_STYLES, { cols: 5, cell: waCell, title: (s) => `${t('tx.artTextStyles')} ${s.id.slice(1)}`, onPick: (s) => {
+      if (canvas.editing) applyRunProps(artTextRunProps(s), t('tx.artTextStyles'));
+      else upd(t('tx.artTextStyles'), (x) => { if (x.text) applyArtTextTo(x.text, s); });
     } }),
     details('tx-fill', t('tx.textFill'), 'textFill',
       row(t('i.fill'), select([{ value: 'solid', label: t('i.solid') }, { value: 'gradient', label: t('i.gradient') }, { value: 'image', label: t('i.picture') }, { value: 'none', label: t('i.none') }], fill ? fillKind : 'solid', (v) => {
@@ -195,8 +195,8 @@ export function textEffectsSection(e) {
   );
   return out;
 }
-function applyWordArtTo(tb, s) {
-  for (const p of tb.paragraphs) for (const r of p.runs) Object.assign(r, wordArtRunProps(s));
+function applyArtTextTo(tb, s) {
+  for (const p of tb.paragraphs) for (const r of p.runs) Object.assign(r, artTextRunProps(s));
   for (const p of tb.paragraphs) for (const r of p.runs) for (const k of Object.keys(r)) if (r[k] === null) delete r[k];
   if (s.text?.reflection) tb.reflection = { ...s.text.reflection }; else delete tb.reflection;
   if (s.text?.format3d) tb.format3d = JSON.parse(JSON.stringify(s.text.format3d)); else delete tb.format3d;

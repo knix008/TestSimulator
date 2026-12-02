@@ -35,7 +35,7 @@ export function selectTarget(masterId, layoutId = null) {
   store.selection = [];
   store.emit('slide'); store.emit('selection');
 }
-/** Entering the view shows the master / layout of the current slide (as PowerPoint does). */
+/** Entering the view shows the master / layout of the current slide. */
 export function enterMasterView() {
   const s = store.doc?.slides.find((x) => x.id === store.slideId) || store.doc?.slides[0];
   if (s) store.masterRef = { master: s.master, layout: s.layout };
@@ -176,7 +176,7 @@ export function insertMaster() {
   let id;
   change(t('cmd.masterInsert'), (d) => {
     const m = makeMaster(d.size, { decor: [], name: null });
-    m.preserve = true;   // a master inserted by hand is kept even while no slide uses it (as in PowerPoint)
+    m.preserve = true;   // a master inserted by hand is kept even while no slide uses it
     d.masters.push(m);
     id = m.id;
   });
@@ -338,7 +338,7 @@ export function insertPlaceholder(kind) {
 export function placeholderMenu() {
   return INSERT_PH.map((p) => ({ label: L(p), icon: icon(PH_ICON[p.id] || 'msPlaceholder'), action: () => insertPlaceholder(p.id) }));
 }
-const PH_ICON = { obj: 'msPhContent', objVert: 'msPhContent', body: 'msPhText', bodyVert: 'msPhText', pic: 'image', chart: 'chart', tbl: 'table', dgm: 'smartart', media: 'video', clipArt: 'msPhOnline' };
+const PH_ICON = { obj: 'msPhContent', objVert: 'msPhContent', body: 'msPhText', bodyVert: 'msPhText', pic: 'image', chart: 'chart', tbl: 'table', dgm: 'diagram', media: 'video', clipArt: 'msPhOnline' };
 
 /** Theme of the selected master: the first master's is the document theme. */
 export function masterThemeMenu() {
@@ -453,7 +453,7 @@ export function layoutGallery(slide, onPick) {
   return wrap;
 }
 
-// ── placeholder content icons on slides (table, chart, SmartArt, picture, online image, media, icon) ──
+// ── placeholder content icons on slides (table, chart, diagram graphic, picture, online image, media, icon) ──
 function fitInto(e, box) {
   const k = Math.min(box.w / Math.max(1, e.w), box.h / Math.max(1, e.h));
   const keep = e.type === 'table' || e.type === 'chart' ? null : k;
@@ -511,7 +511,7 @@ export async function placeholderAction(phId, act) {
   if (act === 'tbl') { const el = makeElement('table', { x: ph.x, y: ph.y, w: ph.w, h: Math.min(ph.h, 40 * 4), ...makeTable(4, 3, ph.w, Math.min(ph.h, 160)), name: t('cmd.table') }); replacePh(phId, el, label); return; }
   if (act === 'chart') { const { sampleChart } = await import('../render/charts.js'); const el = makeElement('chart', { x: ph.x, y: ph.y, w: ph.w, h: ph.h, chart: sampleChart('column'), name: t('cmd.chart') }); replacePh(phId, el, label); return; }
   adoptNext(phId, label);
-  if (act === 'dgm') return (await import('./insertDialogs.js')).smartArtDialog();
+  if (act === 'dgm') return (await import('./insertDialogs.js')).diagramDialog();
   if (act === 'pic') return (await import('../io/files.js')).insertImageDialog();
   if (act === 'media') return (await import('../io/files.js')).insertMediaDialog('video');
   if (act === 'icon') return (await import('./insertDialogs.js')).iconDialog();

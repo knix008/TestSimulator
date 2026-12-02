@@ -9,7 +9,7 @@ export default {
   'save.alsoDb': ['DB에도 저장했습니다 (개정 {rev}).', 'Also saved to the database (revision {rev}).'],
   'save.dbFailed': ['파일은 저장했지만 DB 저장에 실패했습니다: {msg}', 'The file was saved, but saving to the database failed: {msg}'],
 
-  // memos attached to objects (the app's 메모; PowerPoint comments)
+  // memos attached to objects (the app's 메모; PPTX comments)
   'cmd.addMemo': ['메모 추가', 'Add Memo'], 'cmd.viewMemos': ['메모 보기', 'View Memos'], 'cmd.deleteElementMemos': ['메모 삭제', 'Delete Memos'],
   'cm.scopeObject': ['이 개체', 'This object'], 'cm.deleteObject': ['이 개체의 메모 모두 삭제', 'Delete All Memos of This Object'],
   'cm.deleteObjectConfirm': ['「{name}」의 메모 {n}개를 모두 삭제할까요?', 'Delete all {n} memos of "{name}"?'],
@@ -133,15 +133,15 @@ export default {
   'insp2.recordings': ['녹음·녹화·잉크', 'Recordings and Ink'], 'insp2.recordingsSub': ['슬라이드 내레이션, 녹화, 남겨 둔 잉크', 'Slide narration, recordings and kept ink'],
 
   // compatibility
-  'compat.title': ['호환성 검사', 'Compatibility Checker'], 'compat.hint': ['PowerPoint(.pptx)로 저장하면 아래 기능은 바뀌거나 없어집니다.', 'Saving as PowerPoint (.pptx) changes or loses these features.'],
+  'compat.title': ['호환성 검사', 'Compatibility Checker'], 'compat.hint': ['PPTX 파일로 저장하면 아래 기능은 바뀌거나 없어집니다.', 'Saving as a PPTX file changes or loses these features.'],
   'compat.none': ['호환성 문제가 없습니다.', 'No compatibility issues were found.'], 'compat.count': ['{n}곳', '{n} occurrence(s)'], 'compat.slides': ['슬라이드 {list}', 'slides {list}'],
-  'compat.icon': ['아이콘은 PowerPoint 에서 보이지 않는 사각형이 됩니다 (MySpeechMaster 로 다시 열면 복원).', 'Icons become invisible rectangles in PowerPoint (restored when reopened here).'],
+  'compat.icon': ['아이콘은 PPTX 파일에서 보이지 않는 사각형이 됩니다 (MySpeechMaster 로 다시 열면 복원).', 'Icons become invisible rectangles in the PPTX file (restored when reopened here).'],
   'compat.imageFilter': ['채도·세피아·흐림 그림 필터는 저장되지 않습니다.', 'Saturation, sepia and blur picture filters are not kept.'],
-  'compat.animation': ['일부 애니메이션 효과는 가장 가까운 PowerPoint 효과(주로 페이드)로 바뀝니다.', 'Some animation effects become the nearest PowerPoint effect (mostly Fade).'],
-  'compat.transition2010': ['모핑·큐브 등 새 전환은 PowerPoint 2007 이하에서 기본 전환으로 보입니다.', 'Morph, cube and other newer transitions show as a basic transition in PowerPoint 2007 and older.'],
-  'compat.commentReplies': ['메모 답글은 이전 PowerPoint 메모 형식에서 따로 된 메모가 됩니다.', 'Memo replies become separate memos in the legacy PowerPoint memo format.'],
-  'compat.commentResolved': ['해결 표시는 이전 PowerPoint 메모 형식에 없습니다.', 'The resolved state does not exist in legacy PowerPoint memos.'],
-  'compat.modifyPassword': ['쓰기 암호는 PowerPoint 쓰기 보호로 바뀌지 않을 수 있습니다.', 'The password to modify may not carry over as PowerPoint write protection.'],
-  'compat.markFinal': ['최종본 표시는 PowerPoint 의 「최종본으로 표시」 속성으로 저장됩니다.', 'Mark as Final is saved as PowerPoint\'s Mark as Final property.'],
-  'compat.customData': ['문서의 사용자 지정 데이터는 PowerPoint 에 저장되지 않습니다.', 'Custom document data is not saved to PowerPoint.'],
+  'compat.animation': ['일부 애니메이션 효과는 PPTX 형식의 가장 가까운 효과(주로 페이드)로 바뀝니다.', 'Some animation effects become the nearest effect of the PPTX format (mostly Fade).'],
+  'compat.transition2010': ['변형·큐브 등 새 전환은 이전 버전의 프레젠테이션 프로그램에서 기본 전환으로 보입니다.', 'Transform, cube and other newer transitions show as a basic transition in older presentation programs.'],
+  'compat.commentReplies': ['메모 답글은 이전 PPTX 메모 형식에서 따로 된 메모가 됩니다.', 'Memo replies become separate memos in the legacy PPTX memo format.'],
+  'compat.commentResolved': ['해결 표시는 이전 PPTX 메모 형식에 없습니다.', 'The resolved state does not exist in legacy PPTX memos.'],
+  'compat.modifyPassword': ['쓰기 암호는 PPTX 쓰기 보호로 바뀌지 않을 수 있습니다.', 'The password to modify may not carry over as PPTX write protection.'],
+  'compat.markFinal': ['최종본 표시는 PPTX 파일의 「최종본으로 표시」 속성으로 저장됩니다.', 'Mark as Final is saved as the Mark as Final property of the PPTX file.'],
+  'compat.customData': ['문서의 사용자 지정 데이터는 PPTX 파일에 저장되지 않습니다.', 'Custom document data is not saved to the PPTX file.'],
 };

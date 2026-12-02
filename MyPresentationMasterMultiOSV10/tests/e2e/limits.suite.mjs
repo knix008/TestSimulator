@@ -142,10 +142,10 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('smartart', '[F:LIM-003] SmartArt Design › Add Assistant puts the assistant beside its parent (not as a child box), and the PowerPoint file has an asst point with the Organization Chart layout', async () => {
+    await test('diagram', '[F:LIM-003] SmartArt Design › Add Assistant puts the assistant beside its parent (not as a child box), and the PowerPoint file has an asst point with the Organization Chart layout', async () => {
       const ids = await E(`(async () => {
-        const { buildSmartArt } = await import('./js/extras/smartArt.js');
-        const g = buildSmartArt('orgChart', [{ text: 'Boss', level: 0 }, { text: 'Team A', level: 1 }, { text: 'Team B', level: 1 }], { x: 100, y: 60, w: 900, h: 520 });
+        const { buildDiagram } = await import('./js/extras/diagram.js');
+        const g = buildDiagram('orgChart', [{ text: 'Boss', level: 0 }, { text: 'Team A', level: 1 }, { text: 'Team B', level: 1 }], { x: 100, y: 60, w: 900, h: 520 });
         __msm.store.change('sa seed', () => __msm.store.slide.elements.push(g));
         const root = g.children.find((c) => c.saItem === 0);
         __msm.store.select([root.id]);
@@ -154,11 +154,11 @@ export async function run(url, test) {
       await E('__msm.run("saAddAssistant"); 1');
       await sleep(300);
       const lay = await E(`(() => {
-        const g = __msm.store.slide.elements.find((e) => e.smartArt && e.smartArt.kind === 'hierarchy');
+        const g = __msm.store.slide.elements.find((e) => e.diagram && e.diagram.kind === 'hierarchy');
         const box = (t) => g.children.find((c) => c.saItem != null && (c.text?.paragraphs?.[0]?.runs?.[0]?.text || '').trim() === t);
         const asst = g.children.find((c) => c.saAssistant);
         const boss = box('Boss'), a = box('Team A');
-        return { assist: g.smartArt.assist, asst: asst && { x: asst.x, y: asst.y, w: asst.w, h: asst.h, dash: asst.line?.dash }, boss: { x: boss.x, y: boss.y, w: boss.w, h: boss.h }, a: { y: a.y } };
+        return { assist: g.diagram.assist, asst: asst && { x: asst.x, y: asst.y, w: asst.w, h: asst.h, dash: asst.line?.dash }, boss: { x: boss.x, y: boss.y, w: boss.w, h: boss.h }, a: { y: a.y } };
       })()`);
       ok(lay.assist?.length === 1 && lay.asst, `assistant node: ${JSON.stringify(lay)}`);
       ok(lay.asst.y > lay.boss.y + lay.boss.h - 1 && lay.a.y > lay.asst.y + lay.asst.h - 1, 'assistant row between the parent and the other children');

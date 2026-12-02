@@ -61,7 +61,7 @@ export function parseDocxParagraphs(docXml, styles = new Map()) {
 /**
  * Paragraphs → outline items for ops.insertOutlineSlides:
  * [{ title, subtitle?, bullets: [{ text, level }], notes, layout? }]
- * opts.bodyAs: 'notes' (default, like PowerPoint keeps slides short) | 'bullets' | 'skip'
+ * opts.bodyAs: 'notes' (default, keeps slides short) | 'bullets' | 'skip'
  */
 export function outlineFromParagraphs(paras, { bodyAs = 'notes' } = {}) {
   const items = [];

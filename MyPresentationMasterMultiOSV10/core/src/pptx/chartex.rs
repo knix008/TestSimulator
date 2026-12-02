@@ -1,4 +1,4 @@
-//! Office 2016 charts (package charts): histogram, Pareto, box & whisker, waterfall, funnel,
+//! Extended charts (chartex) (package charts): histogram, Pareto, box & whisker, waterfall, funnel,
 //! treemap, sunburst and region map ⇄ `cx:chartSpace` parts (chartex, content type
 //! `application/vnd.ms-office.chartex+xml`). The data sits in `cx:chartData` (string / number
 //! dimensions with the embedded workbook formulas, several `cx:lvl` for hierarchies, leaf first);
@@ -21,7 +21,7 @@ pub const CT_COLORS: &str = "application/vnd.ms-office.chartcolorstyle+xml";
 pub const RT_STYLE: &str = "http://schemas.microsoft.com/office/2011/relationships/chartStyle";
 pub const RT_COLORS: &str = "http://schemas.microsoft.com/office/2011/relationships/chartColorStyle";
 
-/// The chart style part PowerPoint requires next to a chartex part (plain style entries).
+/// The chart style part required next to a chartex part (plain style entries).
 pub fn style_xml() -> String {
     let names = [
         "axisTitle", "categoryAxis", "chartArea", "dataLabel", "dataLabelCallout", "dataPoint", "dataPoint3D", "dataPointLine", "dataPointMarker", "dataPointWireframe", "dataTable", "downBar", "dropLine", "errorBar", "floor", "gridlineMajor",
@@ -48,7 +48,7 @@ pub fn colors_xml() -> String {
 pub fn is_chartex(kind: &str) -> bool {
     matches!(kind, "histogram" | "pareto" | "boxWhisker" | "waterfall" | "funnel" | "treemap" | "sunburst" | "map")
 }
-/// The mc:Choice requirement (namespace prefix, uri) a PowerPoint version needs to show the kind.
+/// The mc:Choice requirement (namespace prefix, uri) a reader needs to show the kind.
 pub fn requires(kind: &str) -> (&'static str, &'static str) {
     match kind {
         "funnel" => ("cx2", "http://schemas.microsoft.com/office/drawing/2015/10/21/chartex"),

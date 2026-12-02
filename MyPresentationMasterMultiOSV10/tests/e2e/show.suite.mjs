@@ -265,7 +265,7 @@ export async function run(url, test) {
         const pic = (bg) => { const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; const g = cv.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, 320, 180); return cv; };
         let css = 0, webgl = 0, fails = [];
         for (const id of c.TRANSITIONS) {
-          if (id === 'morph' || id === 'none') continue;
+          if (id === 'transform' || id === 'none') continue;
           const info = c.transitionInfo(id);
           for (const dir of (info.opts || [undefined]).slice(0, 2)) {
             stage.innerHTML = ''; const a = mk('#36c'), b = mk('#c63');
@@ -447,14 +447,14 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('morph', 'Morph by words and by characters moves each word / letter from its old place', async () => {
+    await test('transform', 'Morph by words and by characters moves each word / letter from its old place', async () => {
       await E(`(async () => { const m = await import('/js/core/model.js'); const o = __msm.ops;
         o.addSlide('blank');
         const t = m.makeElement('text', { name: 'Morph text', x: 100, y: 100, w: 700, h: 120, text: m.textBody([m.paragraph('Hello brave world', {}, { size: 40 })]) });
         o.insertElement(t);
         __msm.run('duplicateSlide');
         const s = __msm.store.slide;
-        __msm.store.change('m', () => { const e = s.elements[0]; e.x = 300; e.y = 400; e.text.paragraphs[0].runs[0].text = 'brave new world'; e.text.paragraphs[0].runs[0].color = '#ff0000'; s.transition = { effect: 'morph', duration: 1.2, direction: 'words', advance: { onClick: true, after: null } }; });
+        __msm.store.change('m', () => { const e = s.elements[0]; e.x = 300; e.y = 400; e.text.paragraphs[0].runs[0].text = 'brave new world'; e.text.paragraphs[0].runs[0].color = '#ff0000'; s.transition = { effect: 'transform', duration: 1.2, direction: 'words', advance: { onClick: true, after: null } }; });
         __msm.store.goto(__msm.store.doc.slides[__msm.store.slideIndex - 1].id); return 1; })()`);
       await E('__msm.run("playCurrent")'); await sleep(700);
       await key('ArrowRight'); await sleep(300);
@@ -670,15 +670,15 @@ export async function run(url, test) {
     await test('live', 'Keynote Live (web): a viewer window follows the show, a remote window drives it', async () => {
       await E('__msm.store.goto(__msm.store.doc.slides[0].id)');
       // the live dialog's buttons (a user gesture opens the windows)
-      await E(`import('/js/editor/keynoteLive.js').then((k) => { k.liveDialog(); })`);
+      await E(`import('/js/editor/presentLive.js').then((k) => { k.liveDialog(); })`);
       await sleep(500);
-      ok(await E('!!document.getElementById("keynotelive-overlay")'), 'live dialog');
-      ok(/desktop/i.test(await E('document.querySelector("#keynotelive-overlay .dlg-hint").textContent')), 'says LAN hosting needs the desktop app');
-      await clickQ('__sh.btn("Open Viewer Window", document.getElementById("keynotelive-overlay"))', 'open viewer');
+      ok(await E('!!document.getElementById("presentlive-overlay")'), 'live dialog');
+      ok(/desktop/i.test(await E('document.querySelector("#presentlive-overlay .dlg-hint").textContent')), 'says LAN hosting needs the desktop app');
+      await clickQ('__sh.btn("Open Viewer Window", document.getElementById("presentlive-overlay"))', 'open viewer');
       await sleep(800);
-      await clickQ('__sh.btn("Open Remote Window", document.getElementById("keynotelive-overlay"))', 'open remote');
+      await clickQ('__sh.btn("Open Remote Window", document.getElementById("presentlive-overlay"))', 'open remote');
       await sleep(1500);
-      await E('document.querySelector("#keynotelive-overlay .dialog-close-btn").click()');
+      await E('document.querySelector("#presentlive-overlay .dialog-close-btn").click()');
       const viewer = await page(b, /live\.html/);
       const remote = await page(b, /remote\.html/);
       await viewer.waitFor('!!document.querySelector("#show .slide-layer")', 10000);
@@ -696,7 +696,7 @@ export async function run(url, test) {
       ok(vs === ms, `viewer follows (${vs} vs ${ms})`);
       ok(await remote.eval('document.getElementById("rm-count").textContent.length > 0'), 'remote shows the count');
       await key('Escape'); await sleep(300);
-      await E(`import('/js/editor/keynoteLive.js').then((k) => k.stopLive())`);
+      await E(`import('/js/editor/presentLive.js').then((k) => k.stopLive())`);
       viewer.close(); remote.close();
       noErrors();
     });

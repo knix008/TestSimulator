@@ -91,13 +91,13 @@ export async function run(url, test) {
     });
 
     // ───────────── SmartArt ─────────────
-    await test('smartart', '[F:EXT-001] right-click › Convert to SmartArt: gallery tiles, hover live preview, Hierarchy keeps the bullet levels', async () => {
+    await test('diagram', '[F:EXT-001] right-click › Convert to SmartArt: gallery tiles, hover live preview, Hierarchy keeps the bullet levels', async () => {
       await click(await E(`__xt.rect(__xt.node('${ids.text}'))`), 'text box');
       await rightClick(await E(`__xt.rect(__xt.node('${ids.text}'))`), 'text box');
       await pick('Convert to SmartArt…');
-      await dlgOpen('smartart-convert');
-      ok(await E('document.querySelectorAll("#smartart-convert-overlay .xsa-cell").length') >= 12, 'layout tiles');
-      ok(await E('document.querySelectorAll("#smartart-convert-overlay .xsa-cell .slide").length') >= 12, 'each tile is a live picture of the text');
+      await dlgOpen('diagram-convert');
+      ok(await E('document.querySelectorAll("#diagram-convert-overlay .xsa-cell").length') >= 12, 'layout tiles');
+      ok(await E('document.querySelectorAll("#diagram-convert-overlay .xsa-cell .slide").length') >= 12, 'each tile is a live picture of the text');
       ok(/6 items, 3 levels/.test(await E('document.querySelector("[data-testid=xsa-info]").textContent')), 'item / level count');
       await hover(await E('__xt.inDlg(\'.xsa-cell[data-layout="basicCycle"]\')'), 'cycle tile');
       ok(await E('document.querySelector("[data-testid=xsa-preview]").dataset.layout') === 'basicCycle', 'hover previews the layout');
@@ -106,8 +106,8 @@ export async function run(url, test) {
       await click(await E('__xt.dlgBtn("Convert")'), 'Convert');
       await sleep(300);
       const g = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements.find((e) => e.type === "group")))');
-      ok(g && g.smartArt.kind === 'hierarchy' && g.smartArt.variant === 'orgChart', JSON.stringify(g?.smartArt));
-      ok(JSON.stringify(g.smartArt.items) === JSON.stringify(['Plan', 'Scope', 'Risks', 'Build', 'Ship', 'Beta']) && JSON.stringify(g.smartArt.levels) === '[0,1,2,0,0,1]', JSON.stringify(g.smartArt));
+      ok(g && g.diagram.kind === 'hierarchy' && g.diagram.variant === 'orgChart', JSON.stringify(g?.diagram));
+      ok(JSON.stringify(g.diagram.items) === JSON.stringify(['Plan', 'Scope', 'Risks', 'Build', 'Ship', 'Beta']) && JSON.stringify(g.diagram.levels) === '[0,1,2,0,0,1]', JSON.stringify(g.diagram));
       ok(!(await E(`!!__xt.el('${ids.text}')`)), 'the text box was replaced');
       ok(g.children.filter((c) => c.type === 'line').length === 3, 'connectors between levels');
       ok(await E(`!!document.querySelector('#canvas-slide-host .el[data-id="${g.id}"] .el-shape')`), 'drawn on the slide');
@@ -120,28 +120,28 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('smartart', '[F:EXT-001][F:EXT-017] Change Layout (Format pane) and the PowerPoint data model keeps the levels', async () => {
+    await test('diagram', '[F:EXT-001][F:EXT-017] Change Layout (Format pane) and the PowerPoint data model keeps the levels', async () => {
       await E(`__msm.store.select(['${ids.sa}'])`); await sleep(200);
       ok(await E('[...document.querySelectorAll("#inspector .insp-sec h4")].some((h) => /SmartArt Design/.test(h.textContent))'), 'SmartArt section in the Format pane');
       await click(await E('__xt.rect([...document.querySelectorAll("#inspector button")].find((b) => /Change SmartArt Layout/.test(b.textContent)))'), 'Change Layout');
-      await dlgOpen('smartart-convert');
+      await dlgOpen('diagram-convert');
       await click(await E('__xt.inDlg(\'.xsa-cell[data-layout="verticalBullet"]\')'), 'vertical bullet tile');
       await click(await E('__xt.dlgBtn("Apply")'), 'Apply');
       await sleep(300);
       const g = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements.find((e) => e.type === "group")))');
-      ok(g.smartArt.variant === 'verticalBullet' && g.smartArt.kind === 'list', JSON.stringify(g.smartArt));
-      ok(JSON.stringify(g.smartArt.levels) === '[0,1,2,0,0,1]', 'levels kept');
+      ok(g.diagram.variant === 'verticalBullet' && g.diagram.kind === 'list', JSON.stringify(g.diagram));
+      ok(JSON.stringify(g.diagram.levels) === '[0,1,2,0,0,1]', 'levels kept');
       ids.sa = g.id;
       // PPTX through the wasm core: levels survive (data model tree)
       const back = await E(`(async () => { const P = await import('/js/io/platform.js'); const D = await import('/js/io/document.js'); const F = await import('/js/io/formats.js');
         const bytes = await P.packBundle(D.docToBundle(await F.forExport(__msm.store.doc), __msm.store.media), 'pptx');
         const { doc } = D.bundleToDoc(await P.openDocumentBytes(bytes, 'x.pptx'));
-        const g = doc.slides[0].elements.find((e) => e.type === 'group'); return g.smartArt; })()`);
+        const g = doc.slides[0].elements.find((e) => e.type === 'group'); return g.diagram; })()`);
       ok(JSON.stringify(back.levels) === '[0,1,2,0,0,1]' && back.items[2] === 'Risks', JSON.stringify(back));
       noErrors();
     });
 
-    await test('smartart', '[F:EXT-002] Convert to Text (context menu): a bulleted text box with the levels', async () => {
+    await test('diagram', '[F:EXT-002] Convert to Text (context menu): a bulleted text box with the levels', async () => {
       await rightClick(await E(`__xt.rect(__xt.node('${ids.sa}'))`), 'SmartArt');
       await pick('Convert to Text');
       const tb = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements.find((e) => e.type === "text" && e.text.paragraphs.length === 6)))');
@@ -152,14 +152,14 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('smartart', '[F:EXT-003] Format › Convert to SmartArt (Basic Process), then Insert › SmartArt › Convert to Shapes: ungrouped shapes', async () => {
+    await test('diagram', '[F:EXT-003] Format › Convert to SmartArt (Basic Process), then Insert › SmartArt › Convert to Shapes: ungrouped shapes', async () => {
       await E(`__msm.store.select(['${ids.text}'])`); await sleep(150);
       await menubar('format', 'Convert to SmartArt…');
-      await dlgOpen('smartart-convert');
+      await dlgOpen('diagram-convert');
       await dbl(await E('__xt.inDlg(\'.xsa-cell[data-layout="basicProcess"]\')'), 'process tile (double-click converts)');
       await sleep(300);
       const g = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements.find((e) => e.type === "group")))');
-      ok(g?.smartArt?.variant === 'basicProcess', 'process');
+      ok(g?.diagram?.variant === 'basicProcess', 'process');
       const n0 = await E('__msm.store.slide.elements.length');
       await menubar('insert', 'SmartArt Diagram', 'Convert to Shapes');
       const els = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements))');

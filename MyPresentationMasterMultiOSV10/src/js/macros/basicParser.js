@@ -1,5 +1,5 @@
 // package macros: VBA subset — tokenizer + recursive-descent parser (DOM-free; runs in the macro
-// worker and in Node tests). The interpreter is vbaInterp.js. Every node carries `line` (1-based
+// worker and in Node tests). The interpreter is basicInterp.js. Every node carries `line` (1-based
 // source line) so errors and the debugger can name the line.
 //
 // Supported: Option Explicit/Compare/Base, Dim/Private/Public/Static/Global/ReDim [Preserve]/Const,
@@ -11,10 +11,10 @@
 // End, Stop, Erase, comments (' and Rem), line continuation ( _), ':' statement separator.
 // Everything else (file I/O, Declare, Type, Property, …) is a compile error with its line number.
 
-export class VbaSyntaxError extends Error {
+export class BasicSyntaxError extends Error {
   constructor(msg, line, module = '') {
     super(msg);
-    this.name = 'VbaSyntaxError';
+    this.name = 'BasicSyntaxError';
     this.line = line;
     this.module = module;
   }
@@ -45,7 +45,7 @@ export function tokenize(src, module = '') {
     if (c === '"') {
       let j = i + 1, v = '';
       for (;;) {
-        if (j >= s.length || s[j] === '\n') throw new VbaSyntaxError('Expected: end of string (")', line, module);
+        if (j >= s.length || s[j] === '\n') throw new BasicSyntaxError('Expected: end of string (")', line, module);
         if (s[j] === '"') { if (s[j + 1] === '"') { v += '"'; j += 2; continue; } break; }
         v += s[j++];
       }
@@ -93,7 +93,7 @@ export function tokenize(src, module = '') {
     if (two === '<>' || two === '<=' || two === '>=' || two === ':=' || two === '=<' || two === '=>') { push('op', two === '=<' ? '<=' : two === '=>' ? '>=' : two); i += 2; continue; }
     if (c === ':') { push('nl', ':'); i++; continue; }
     if ('+-*/\\^&=<>(),.;!'.includes(c)) { push('op', c); i++; continue; }
-    throw new VbaSyntaxError(`Invalid character '${c}'`, line, module);
+    throw new BasicSyntaxError(`Invalid character '${c}'`, line, module);
   }
   if (out.length && out[out.length - 1].t !== 'nl') push('nl', '\n');
   out.push({ t: 'eof', v: null, line, sp: false });
@@ -120,7 +120,7 @@ class Parser {
   get cur() { return this.tk[this.p]; }
   peek(n = 1) { return this.tk[this.p + n]; }
   next() { return this.tk[this.p++]; }
-  err(msg, tok = this.cur) { return new VbaSyntaxError(msg, tok?.line ?? 0, this.module); }
+  err(msg, tok = this.cur) { return new BasicSyntaxError(msg, tok?.line ?? 0, this.module); }
   is(word, n = 0) { return kw(this.tk[this.p + n], word); }
   isOp(v, n = 0) { const t = this.tk[this.p + n]; return t && t.t === 'op' && t.v === v; }
   atEnd() { const t = this.cur; return t.t === 'nl' || t.t === 'eof'; }
@@ -769,7 +769,7 @@ class Parser {
   }
 }
 
-/** Parses one module's source. Throws VbaSyntaxError("…", line). */
+/** Parses one module's source. Throws BasicSyntaxError("…", line). */
 export function parseModule(src, name = 'Module1') {
   const p = new Parser(tokenize(src, name), name);
   return p.moduleBody();

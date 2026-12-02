@@ -18,7 +18,7 @@ export function grayOf(c) {
 const WHITE = '#ffffff', BLACK = '#000000', GRAY = '#7f7f7f';
 
 /** The setting that applies in a view: 'auto' becomes gray (Grayscale) or black-and-white (pure B&W);
- *  pictures and media stay grayscale in the B&W view (as PowerPoint draws them). */
+ *  pictures and media stay grayscale in the B&W view. */
 export function effectiveMode(e, view) {
   const m = BW_MODES.includes(e?.bwMode) ? e.bwMode : 'auto';
   if (m !== 'auto') return m;

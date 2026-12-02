@@ -17,7 +17,7 @@ import { GifWriter } from '../../src/js/media/gifEncoder.js';
 import { buildPdf, pdfString, srgbIcc } from '../../src/js/designfile/pdfAdvanced.js';
 import { fontInfo, embeddingAllowed, toEot, fromEot, embedFontsInPptx, fontsUsed, permissionName } from '../../src/js/designfile/fontEmbed.js';
 import { videoFxCss, VIDEO_STYLES, applyVideoStyle, targetSize, RECOLORS } from '../../src/js/designfile/videoFormat.js';
-import { matchLetters, DF_TRANSITIONS } from '../../src/js/designfile/keynoteFx.js';
+import { matchLetters, DF_TRANSITIONS } from '../../src/js/designfile/dfTransitions.js';
 import { transitionInfo, TRANSITIONS, effectInfo } from '../../src/js/show/catalog.js';
 import { adjustLut, applyAdjust, autoEnhanceParams, hasAdjust, needsFx, picKey, makeImage, ADJUST_DEFAULTS } from '../../src/js/pictures/picfx.js';
 import { personMask, keyMask } from '../../src/js/designfile/camMask.js';
@@ -78,7 +78,7 @@ export const tests = [
     assert.equal(th.colors.accent1, '#0f6fc6'); assert.equal(th.colors.bg, '#ffffff'); assert.equal(th.colors.title, '#17406d'); assert.equal(th.colors.folLink, '#85dfd0');
     assert.equal(th.colorSet, 'blue'); assert.equal(th.background.color, '#ffffff');
     const dark = themeForDoc('basic-black');
-    TS.applyColorSet(dark, TS.colorSetById('office'));
+    TS.applyColorSet(dark, TS.colorSetById('standard'));
     assert.ok(parseInt(dark.colors.bg.slice(1, 3), 16) < 128, 'dark background kept dark');
     assert.equal(dark.colors.text, '#ffffff');
   } },
@@ -312,7 +312,7 @@ export const tests = [
     assert.ok(RECOLORS.length >= 10);
   } },
   { name: '[F:DF-049] [F:DF-050] Keynote transitions in the catalogue; Anagram pairs the same letters', run() {
-    for (const id of DF_TRANSITIONS) { assert.ok(TRANSITIONS.includes(id), id); assert.equal(transitionInfo(id).category, 'keynote'); assert.ok(STRINGS[`fx.${id}`], id); }
+    for (const id of DF_TRANSITIONS) { assert.ok(TRANSITIONS.includes(id), id); assert.equal(transitionInfo(id).category, 'showcase'); assert.ok(STRINGS[`fx.${id}`], id); }
     assert.deepEqual(transitionInfo('iris').opts, ['in', 'out'].length ? transitionInfo('iris').opts : null);
     assert.ok(effectInfo('entrance', 'anagram') && effectInfo('exit', 'anagram'));
     const L = (s, y = 0) => [...s].map((ch, i) => ({ ch, x: i * 10, y, w: 9, h: 12, style: '' }));

@@ -242,15 +242,15 @@ export function equationSection(e) {
 
 // ── Ink Equation ──
 const VISION_NAMES = /llava|bakllava|vision|moondream|minicpm-v|qwen2(\.5)?-?vl|gemma3|llama4|granite3\.2-vision|mistral-small3\.1|pixtral|cogvlm|internvl/i;
-async function ollamaInfo(url, model) {
+async function localAiInfo(url, model) {
   let buf = '';
   try {
     await aiHttp({ url: `${url}/api/show`, method: 'POST', headers: [['content-type', 'application/json']], body: JSON.stringify({ model, name: model }), onLine: (l) => { buf += `${l}\n`; } });
     return JSON.parse(buf);
   } catch { return null; }
 }
-async function ollamaIsVision(url, model) {
-  const info = await ollamaInfo(url, model);
+async function localAiIsVision(url, model) {
+  const info = await localAiInfo(url, model);
   if (info) {
     if (Array.isArray(info.capabilities)) return info.capabilities.includes('vision');
     if (info.projector_info || (info.details?.families || []).some((f) => /clip|mllama/i.test(f))) return true;
@@ -262,18 +262,18 @@ async function ollamaIsVision(url, model) {
 /** Which model would read the picture: { provider, model } or throws a clear message. */
 export async function inkModel() {
   const ai = settings.get('ai') || {};
-  const provider = ai.provider || 'ollama';
+  const provider = ai.provider || 'localAi';
   if (provider === 'claude') { if (!ai.claudeKey) throw new Error(t('eq.inkNoKey')); return { provider, model: ai.claudeModel || 'claude-opus-5-5' }; }
   if (provider === 'openai') return { provider, model: ai.openaiModel || 'gpt-4o-mini' };
-  const url = String(ai.ollamaUrl || 'http://localhost:11434').replace(/\/+$/, '');
+  const url = String(ai.localAiUrl || 'http://localhost:11434').replace(/\/+$/, '');
   let models = [];
   let buf = '';
   try { await aiHttp({ url: `${url}/api/tags`, method: 'GET', onLine: (l) => { buf += `${l}\n`; } }); models = (JSON.parse(buf).models || []).map((m) => m.name); } catch (e) { throw new Error(t('eq.inkNoServer', { url, msg: String(e.message || e) })); }
-  const chosen = ai.ollamaModel || models[0];
+  const chosen = ai.localAiModel || models[0];
   if (!chosen) throw new Error(t('eq.inkNoModel'));
-  if (await ollamaIsVision(url, chosen)) return { provider, model: chosen, url };
+  if (await localAiIsVision(url, chosen)) return { provider, model: chosen, url };
   // another installed model that can see
-  for (const m of models) if (m !== chosen && await ollamaIsVision(url, m)) return { provider, model: m, url, substituted: chosen };
+  for (const m of models) if (m !== chosen && await localAiIsVision(url, m)) return { provider, model: m, url, substituted: chosen };
   throw new Error(t('eq.inkNoVision', { model: chosen }));
 }
 const INK_PROMPT = 'This image is a handwritten mathematical expression. Transcribe it to LaTeX. Reply with the LaTeX only — no $ signs, no code fences, no explanation.';
@@ -288,7 +288,7 @@ export function cleanLatexAnswer(s) {
 export async function recognizeInk(b64, { signal, prompt = INK_PROMPT, clean = cleanLatexAnswer } = {}) {   // prompt / clean: package draw (Ink to Text)
   const m = await inkModel();
   const ai = settings.get('ai') || {};
-  if (m.provider === 'ollama') {
+  if (m.provider === 'localAi') {
     let text = '';
     const status = await aiHttp({ url: `${m.url}/api/chat`, method: 'POST', signal, headers: [['content-type', 'application/json']],
       body: JSON.stringify({ model: m.model, stream: true, options: { temperature: 0 }, messages: [{ role: 'user', content: prompt, images: [b64] }] }),

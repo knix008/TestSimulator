@@ -1,4 +1,4 @@
-// Offline English thesaurus: LibreOffice MyThes th_en_US_v2 (WordNet 2.1 data, Princeton
+// Offline English thesaurus: MyThes th_en_US_v2 (WordNet 2.1 data, Princeton
 // licence in assets/dict/LICENSE-th_en_US_v2-WordNet.txt). DOM-free parser; the 18 MB file
 // is fetched only the first time the Thesaurus pane looks up an English word.
 //

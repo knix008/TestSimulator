@@ -6,13 +6,13 @@ export default {
   'cmd.moreExit': ['추가 끝내기 효과…', 'More Exit Effects…'], 'cmd.morePaths': ['추가 이동 경로…', 'More Motion Paths…'], 'cmd.moreTransitions': ['모든 전환 효과…', 'All Transitions…'],
   'cmd.actionSettings': ['실행 설정…', 'Action Settings…'], 'cmd.actionButton': ['실행 단추', 'Action Buttons'], 'cmd.customShows': ['사용자 지정 쇼…', 'Custom Shows…'],
   'cmd.readingView': ['읽기용 보기', 'Reading View'], 'cmd.zoom': ['확대/축소(Zoom)', 'Zoom'], 'cmd.zoomSummary': ['요약 확대/축소…', 'Summary Zoom…'], 'cmd.zoomSection': ['구역 확대/축소…', 'Section Zoom…'],
-  'cmd.zoomSlide': ['슬라이드 확대/축소…', 'Slide Zoom…'], 'cmd.subtitleSettings': ['자막 설정…', 'Subtitle Settings…'], 'cmd.keynoteLive': ['온라인 프레젠테이션(Keynote Live)…', 'Present Online (Keynote Live)…'],
+  'cmd.zoomSlide': ['슬라이드 확대/축소…', 'Slide Zoom…'], 'cmd.subtitleSettings': ['자막 설정…', 'Subtitle Settings…'], 'cmd.presentLive': ['온라인 프레젠테이션(Keynote Live)…', 'Present Online (Keynote Live)…'],
   'cmd.dynamicBackground': ['동적 배경', 'Dynamic Background'],
 
   // ── effect galleries ──
-  'cat.basic': ['기본', 'Basic'], 'cat.subtle': ['은은한 효과', 'Subtle'], 'cat.moderate': ['온화한 효과', 'Moderate'], 'cat.exciting': ['화려한 효과', 'Exciting'], 'cat.keynote': ['Keynote 빌드', 'Keynote Builds'],
+  'cat.basic': ['기본', 'Basic'], 'cat.subtle': ['은은한 효과', 'Subtle'], 'cat.moderate': ['온화한 효과', 'Moderate'], 'cat.exciting': ['화려한 효과', 'Exciting'], 'cat.showcase': ['Keynote 빌드', 'Keynote Builds'],
   'cat.lines': ['선 및 곡선', 'Lines & Curves'], 'cat.special': ['특수', 'Special'], 'cat.custom': ['사용자 지정', 'Custom'], 'cat.more': ['기타', 'More'],
-  'trcat.subtle': ['은은한 효과', 'Subtle'], 'trcat.exciting': ['화려한 효과', 'Exciting'], 'trcat.dynamic': ['동적 콘텐츠', 'Dynamic Content'], 'trcat.keynote': ['Keynote', 'Keynote'],
+  'trcat.subtle': ['은은한 효과', 'Subtle'], 'trcat.exciting': ['화려한 효과', 'Exciting'], 'trcat.dynamic': ['동적 콘텐츠', 'Dynamic Content'], 'trcat.showcase': ['Keynote', 'Keynote'],
   'anim.more.entrance': ['나타내기 효과', 'Entrance Effects'], 'anim.more.emphasis': ['강조 효과', 'Emphasis Effects'], 'anim.more.exit': ['끝내기 효과', 'Exit Effects'], 'anim.more.path': ['이동 경로', 'Motion Paths'],
 
   // effects: PowerPoint entrance / exit

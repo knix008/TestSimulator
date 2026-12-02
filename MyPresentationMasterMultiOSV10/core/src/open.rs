@@ -95,7 +95,7 @@ pub fn open(data: &[u8], password: Option<&str>) -> Result<Bundle, String> {
             let c = cfb::read(data)?;
             let plain = offcrypto::decrypt(&c, password.filter(|p| !p.is_empty()))?;
             if detect(&plain) != "pptx" {
-                return Err("the protected file is not a PowerPoint presentation".into());
+                return Err("the protected file is not a PPTX presentation".into());
             }
             let kind = pptx_kind(&plain);
             with_source(pptx::import::import(&plain)?, json!({ "format": kind, "encrypted": true, "slideshow": kind == "ppsx" || kind == "ppsm", "template": kind == "potx" || kind == "potm" }))
@@ -123,7 +123,7 @@ pub fn export(b: &Bundle, format: &str, password: Option<&str>, seed: &[u8]) -> 
                 None => Ok(bytes),
             }
         }
-        "ppt" => crate::ppt_write::export(b), // package designfile: PowerPoint 97-2003
+        "ppt" => crate::ppt_write::export(b), // package designfile: binary .ppt
         f => Err(format!("unsupported format: {f}")),
     }
 }

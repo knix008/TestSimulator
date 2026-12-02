@@ -1,5 +1,5 @@
-// Insert / format dialogs: table, icon, SmartArt, symbol, hyperlink, slide size, background,
-// find & replace, chart data, show setup, equation, date, slide number, WordArt, properties.
+// Insert / format dialogs: table, icon, diagram graphic, symbol, hyperlink, slide size, background,
+// find & replace, chart data, show setup, equation, date, slide number, art text, properties.
 import { store } from '../core/store.js';
 import { settings } from '../core/settings.js';
 import { t, L, getLang } from '../core/i18n.js';
@@ -61,18 +61,18 @@ export function iconDialog() {
   const ctx = openDialog({ id: 'icons', title: t('dlg.iconTitle'), icon: 'icons', size: 'l', body, buttons: [{ label: t('btn.close'), value: null }] });
 }
 
-export const SMARTART_KINDS = [
+export const DIAGRAM_KINDS = [
   { id: 'list', ko: '목록', en: 'List' }, { id: 'process', ko: '프로세스', en: 'Process' }, { id: 'cycle', ko: '주기', en: 'Cycle' },
   { id: 'hierarchy', ko: '계층 구조', en: 'Hierarchy' }, { id: 'pyramid', ko: '피라미드', en: 'Pyramid' }, { id: 'matrix', ko: '행렬', en: 'Matrix' },
   { id: 'timeline', ko: '시간 표시 막대', en: 'Timeline' }, { id: 'venn', ko: '벤 다이어그램', en: 'Venn' },
 ];
-export function smartArtDialog(kind = 'process') {
+export function diagramDialog(kind = 'process') {
   const st = { kind };
   const ta = h('textarea', { class: 'dlg-text', style: 'min-height:160px' });
   ta.value = getLang() === 'ko' ? '계획\n실행\n검토\n개선' : 'Plan\nDo\nCheck\nAct';
   ta.addEventListener('keydown', (e) => e.stopPropagation());
-  const body = form(frow(t('cmd.smartart'), select(SMARTART_KINDS.map((k) => ({ value: k.id, label: L(k) })), kind, (v) => { st.kind = v; })), h('div', { class: 'dlg-row top' }, h('label', { class: 'dlg-label', text: t('dlg.smartItems') }), h('div', { class: 'dlg-ctl' }, ta)));
-  openDialog({ id: 'smartart', title: t('dlg.smartTitle'), icon: 'smartart', size: 'm', body, buttons: [{ label: t('btn.cancel'), value: null }, { label: t('btn.insert'), primary: true, icon: 'smartart', action: () => { const items = ta.value.split('\n').map((s) => s.trim()).filter(Boolean); if (items.length) ops.insertSmartArt(st.kind, items); } }] });
+  const body = form(frow(t('cmd.diagram'), select(DIAGRAM_KINDS.map((k) => ({ value: k.id, label: L(k) })), kind, (v) => { st.kind = v; })), h('div', { class: 'dlg-row top' }, h('label', { class: 'dlg-label', text: t('dlg.smartItems') }), h('div', { class: 'dlg-ctl' }, ta)));
+  openDialog({ id: 'diagram', title: t('dlg.smartTitle'), icon: 'diagram', size: 'm', body, buttons: [{ label: t('btn.cancel'), value: null }, { label: t('btn.insert'), primary: true, icon: 'diagram', action: () => { const items = ta.value.split('\n').map((s) => s.trim()).filter(Boolean); if (items.length) ops.insertDiagram(st.kind, items); } }] });
 }
 
 const SYMBOLS = '←↑→↓↔↕⇐⇒⇔∀∂∃∅∇∈∉∑∏√∝∞∠∧∨∩∪∫≈≠≡≤≥⊂⊃⊆⊇⊕⊗°±×÷¹²³½¼¾€£¥₩©®™§¶•…‰′″αβγδεζηθλμπρστφχψωΓΔΘΛΞΠΣΦΨΩ★☆♠♣♥♦✓✔✕✗☐☑☒♪♫☀☁☂☎✈⚑⚠⚡☺☹❤✿❄☯';
@@ -233,9 +233,9 @@ export function insertSlideNumber() {
   });
 }
 
-export function insertWordArt() {
+export function insertArtText() {
   const el = ops.insertText(getLang() === 'ko' ? '멋진 제목' : 'Great Title');
-  ops.updateEl(el.id, t('cmd.wordart'), (x) => {
+  ops.updateEl(el.id, t('cmd.artText'), (x) => {
     x.w = 700; x.x = (store.doc.size.w - 700) / 2;
     for (const p of x.text.paragraphs) { p.align = 'center'; for (const r of p.runs) Object.assign(r, { size: 66, b: true, color: 'theme:accent2', shadow: true, outline: { width: 2, color: '#ffffff' }, font: 'theme:heading' }); }
   });

@@ -65,12 +65,12 @@ export async function chat(messages, { system = '', onText, signal, json = false
     return text;
   }
   // Ollama (default)
-  const model = ai.ollamaModel || (await ollamaModels())[0];
+  const model = ai.localAiModel || (await localAiModels())[0];
   if (!model) throw new Error('No Ollama model is installed (e.g. "ollama pull llama3.2").');
   const body = { model, stream: true, messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages], options: { temperature: ai.temperature ?? 0.7 } };
   if (json) body.format = 'json';
   const status = await aiHttp({
-    url: `${trimUrl(ai.ollamaUrl || 'http://localhost:11434')}/api/chat`, method: 'POST', signal,
+    url: `${trimUrl(ai.localAiUrl || 'http://localhost:11434')}/api/chat`, method: 'POST', signal,
     headers: [['content-type', 'application/json']], body: JSON.stringify(body),
     onLine: (line) => { if (!line.trim()) return; try { const ev = JSON.parse(line); if (ev.error) throw new Error(ev.error); push(ev.message?.content || ''); } catch (e) { if (e.message && !/JSON/.test(e.message)) throw e; } },
   });
@@ -85,16 +85,16 @@ async function getJson(url, headers = []) {
   return JSON.parse(buf);
 }
 
-export async function ollamaModels(url) {
+export async function localAiModels(url) {
   const ai = settings.get('ai');
-  const j = await getJson(`${trimUrl(url || ai.ollamaUrl || 'http://localhost:11434')}/api/tags`);
+  const j = await getJson(`${trimUrl(url || ai.localAiUrl || 'http://localhost:11434')}/api/tags`);
   return (j.models || []).map((m) => m.name);
 }
 
 /** Models offered by the configured provider. */
 export async function listModels() {
   const ai = settings.get('ai');
-  if (ai.provider === 'ollama') return ollamaModels();
+  if (ai.provider === 'localAi') return localAiModels();
   if (ai.provider === 'openai') {
     const j = await getJson(`${trimUrl(ai.openaiUrl)}/models`, ai.openaiKey ? [['authorization', `Bearer ${ai.openaiKey}`]] : []);
     return (j.data || []).map((m) => m.id).sort();

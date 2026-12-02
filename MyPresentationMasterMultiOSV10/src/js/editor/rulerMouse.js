@@ -1,4 +1,4 @@
-// The mouse position on the rulers (PowerPoint style): a hairline on the horizontal and the
+// The mouse position on the rulers: a hairline on the horizontal and the
 // vertical ruler follows the pointer over the slide area — also while dragging, resizing or
 // drawing, when the pointer may leave the area. The rulers are in slide px, so the line sits
 // at the pointer's slide coordinate; that value is also kept in data-mouse (for tests).

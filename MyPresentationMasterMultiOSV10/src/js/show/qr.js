@@ -1,5 +1,5 @@
 // QR Code encoder (ISO/IEC 18004): byte mode, error correction L / M / Q / H, versions 1–40,
-// automatic version and mask. DOM-free. Used for the Keynote Live / Remote links.
+// automatic version and mask. DOM-free. Used for the Present Online / phone remote links.
 const ECC_PER_BLOCK = {
   L: [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
   M: [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],

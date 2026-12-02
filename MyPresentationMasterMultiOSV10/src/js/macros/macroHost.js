@@ -264,7 +264,7 @@ async function handleCall(c, fn, args, doc) {
   }
 }
 /** App commands a macro may not run (files, database, network, AI, printing, the app itself). */
-export const BLOCKED_COMMANDS = /^(new|open|save|export|import|library|share|print|exit|close|recover|properties|settings|ai|db|keynoteLive|dfSave|dfExport|df.*Pdf|translate|checkDoc|about|guide|tutorial|welcome|macro|recordMacro|stopRecording|vbaEditor)/i;
+export const BLOCKED_COMMANDS = /^(new|open|save|export|import|library|share|print|exit|close|recover|properties|settings|ai|db|presentLive|dfSave|dfExport|df.*Pdf|translate|checkDoc|about|guide|tutorial|welcome|macro|recordMacro|stopRecording|basicEditor)/i;
 
 async function uiCall(fn, args) {
   try {

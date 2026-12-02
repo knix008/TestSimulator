@@ -49,7 +49,7 @@ export default {
   'tx.toFreeform': ['자유형으로 변환', 'Convert to Freeform'], 'tx.breakApart': ['분리', 'Break Apart'], 'tx.breakNothing': ['나눌 부분이 여러 개인 도형을 선택하십시오.', 'Select a shape made of several parts.'], 'tx.piece': ['조각', 'Piece'],
 
   // panels / inspector
-  'tx.shapeStyles': ['도형 스타일', 'Shape Styles'], 'tx.wordartStyles': ['WordArt 스타일', 'WordArt Styles'], 'tx.shapeTools': ['도형 도구', 'Shape Tools'], 'tx.moreText': ['단락 · 텍스트 상자', 'Paragraph · Text Box'],
+  'tx.shapeStyles': ['도형 스타일', 'Shape Styles'], 'tx.artTextStyles': ['WordArt 스타일', 'WordArt Styles'], 'tx.shapeTools': ['도형 도구', 'Shape Tools'], 'tx.moreText': ['단락 · 텍스트 상자', 'Paragraph · Text Box'],
   'tx.ss_outline': ['색 윤곽선', 'Colored Outline'], 'tx.ss_fill': ['색 채우기', 'Colored Fill'], 'tx.ss_light': ['밝은 채우기', 'Light Fill'], 'tx.ss_subtle': ['미세 효과', 'Subtle Effect'], 'tx.ss_moderate': ['보통 효과', 'Moderate Effect'], 'tx.ss_intense': ['강한 효과', 'Intense Effect'],
   'tx.glow': ['네온', 'Glow'], 'tx.softEdges': ['부드러운 가장자리', 'Soft Edges'], 'tx.format3d': ['3차원 서식', '3-D Format'], 'tx.rotation3d': ['3차원 회전', '3-D Rotation'], 'tx.bevel': ['입체 효과', 'Bevel'],
   'tx.depth': ['깊이', 'Depth'], 'tx.contour': ['윤곽선', 'Contour'], 'tx.material': ['재질', 'Material'], 'tx.lighting': ['조명', 'Lighting'], 'tx.reset3d': ['3차원 원래대로', 'Reset 3-D'], 'tx.persp': ['원근', 'Persp.'],

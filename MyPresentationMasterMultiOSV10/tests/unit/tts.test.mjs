@@ -12,10 +12,10 @@ import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { newDoc, normalizeDoc, makeSlide, makeElement, textBody, paragraph } from '../../src/js/core/model.js';
 import { splitSentences, planSlide, narrationTiming, detectLang, speakable, notesParagraphs, slideTextParagraphs, clipKey } from '../../src/js/tts/text.js';
-import { MODELS, DEFAULT_MODEL, SPEAKERS, fileUrl, modelForLang, modelBytes, speakerLabel, SUPERTONIC3_LANGS } from '../../src/js/tts/catalog.js';
+import { MODELS, DEFAULT_MODEL, SPEAKERS, fileUrl, modelForLang, modelBytes, speakerLabel, NEURAL_VOICE3_LANGS } from '../../src/js/tts/catalog.js';
 import { encodeWav, decodeWav, resample, mixTimeline, normalize, tonePcm } from '../../src/js/tts/wav.js';
 import { downloadModel, memoryStorage, sha256Hex, speedMeter } from '../../src/js/tts/download.js';
-import { preprocessText, textToIds, parseVoiceBin, parseIndexer, chunkText, normalRng, SupertonicModel } from '../../src/js/tts/supertonic.js';
+import { preprocessText, textToIds, parseVoiceBin, parseIndexer, chunkText, normalRng, NeuralVoiceModel } from '../../src/js/tts/neural.js';
 import { STRINGS } from '../../src/js/core/strings.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -122,7 +122,7 @@ export const tests = [
     assert.equal(modelForLang('ko', 'supertonic2-int8').id, 'supertonic2-int8');
     assert.equal(SPEAKERS.length, 10);
     assert.equal(speakerLabel(5, 'en'), 'Energetic male (M1)');
-    assert.ok(SUPERTONIC3_LANGS.every((l) => /^[a-z]{2}$/.test(l)));
+    assert.ok(NEURAL_VOICE3_LANGS.every((l) => /^[a-z]{2}$/.test(l)));
   } },
   { name: 'WAV: encode / decode round trip, resample, timeline mix, normalise, test tone', run() {
     const pcm = new Float32Array([0, 0.5, -0.5, 1, -1]);
@@ -231,7 +231,7 @@ export const tests = [
     } } };
     const idx = new Uint8Array(65536 * 4);
     const cfg = { ae: { sample_rate: 1000, base_chunk_size: 512 }, ttl: { chunk_compress_factor: 6, latent_dim: 24 } };
-    const m = await SupertonicModel.load(ort, { dp: new Uint8Array([1]), te: new Uint8Array([2]), ve: new Uint8Array([3]), voc: new Uint8Array([4]), ttsJson: JSON.stringify(cfg), indexer: idx, voices: vb });
+    const m = await NeuralVoiceModel.load(ort, { dp: new Uint8Array([1]), te: new Uint8Array([2]), ve: new Uint8Array([3]), voc: new Uint8Array([4]), ttsJson: JSON.stringify(cfg), indexer: idx, voices: vb });
     assert.equal(m.speakerCount, 2);
     const r = await m.synth('Hi', { lang: 'en', sid: 1, speed: 1, steps: 4 });
     // duration 2 s at 1000 Hz → 2000 samples (the vocoder gave ceil(2000/3072) * 3072)
@@ -271,7 +271,7 @@ export const tests = [
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.wasmPaths = pathToFileURL(path.join(root, 'src/vendor/onnxruntime-web/')).href;
     const rd = (f) => new Uint8Array(fs.readFileSync(fp(f)));
-    const m = await SupertonicModel.load(ort, { dp: rd('duration_predictor.int8.onnx'), te: rd('text_encoder.int8.onnx'), ve: rd('vector_estimator.int8.onnx'), voc: rd('vocoder.int8.onnx'), ttsJson: fs.readFileSync(fp('tts.json'), 'utf8'), indexer: rd('unicode_indexer.bin'), voices: rd('voice.bin') });
+    const m = await NeuralVoiceModel.load(ort, { dp: rd('duration_predictor.int8.onnx'), te: rd('text_encoder.int8.onnx'), ve: rd('vector_estimator.int8.onnx'), voc: rd('vocoder.int8.onnx'), ttsJson: fs.readFileSync(fp('tts.json'), 'utf8'), indexer: rd('unicode_indexer.bin'), voices: rd('voice.bin') });
     for (const [text, lang] of [['안녕하세요. 발표를 시작하겠습니다.', 'ko'], ['Hello, welcome to the presentation.', 'en']]) {
       const r = await m.synth(text, { lang, sid: 5 });
       const sec = r.pcm.length / r.sampleRate;

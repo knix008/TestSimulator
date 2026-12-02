@@ -1,4 +1,4 @@
-// package designfile — Office theme files: Save Current Theme (.thmx) and Browse for Themes.
+// package designfile — theme files: Save Current Theme (.thmx) and Browse for Themes.
 // A .thmx is an OPC package whose main part is theme/theme/theme1.xml (a:theme, ECMA-376 §20.1.6).
 // The theme's MySpeechMaster JSON (background, decoration) rides along in myspeech/theme.json so a
 // theme saved here comes back exactly. Also: a ZIP writer with deflate (CompressionStream).
@@ -51,7 +51,7 @@ export function themeXml(theme, name = theme?.name || 'MySpeechMaster') {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<a:theme xmlns:a="${NS_A}" name="${esc(name)}"><a:themeElements>`
     + `<a:clrScheme name="${esc(String(clrName).replace(/^custom:/, ''))}">${clr}</a:clrScheme>`
     + `<a:fontScheme name="${esc(String(fontName).replace(/^custom:/, ''))}">${font('majorFont', f.latinHeading, f.eaHeading)}${font('minorFont', f.latinBody, f.eaBody)}</a:fontScheme>`
-    + `<a:fmtScheme name="${esc(theme?.effectSet || 'Office')}"><a:fillStyleLst>${fills}</a:fillStyleLst><a:lnStyleLst>${ln(6350)}${ln(12700)}${ln(19050)}</a:lnStyleLst>`
+    + `<a:fmtScheme name="${esc(theme?.effectSet || 'Standard')}"><a:fillStyleLst>${fills}</a:fillStyleLst><a:lnStyleLst>${ln(6350)}${ln(12700)}${ln(19050)}</a:lnStyleLst>`
     + `<a:effectStyleLst>${[0, 1, 2].map((i) => effectStyleXml(fx[i] || {})).join('')}</a:effectStyleLst><a:bgFillStyleLst>${bgFills}</a:bgFillStyleLst></a:fmtScheme>`
     + '</a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>';
 }
@@ -93,7 +93,7 @@ function parseShadow(x, inner_) {
 }
 /** a:theme XML → { name, colors, fonts { latinHeading, latinBody, eaHeading, eaBody }, effects[3], colorSetName, fontSetName }. */
 export function parseThemeXml(xml) {
-  if (!/<a:theme\b/.test(xml || '')) throw new Error('not an Office theme (a:theme)');
+  if (!/<a:theme\b/.test(xml || '')) throw new Error('not a theme file (a:theme)');
   const name = attr(/<a:theme\b[^>]*>/.exec(xml)[0], 'name') || 'Theme';
   const scheme = /<a:clrScheme\b[^>]*>([\s\S]*?)<\/a:clrScheme>/.exec(xml);
   const slots = {};

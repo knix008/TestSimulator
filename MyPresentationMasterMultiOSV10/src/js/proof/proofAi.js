@@ -1,4 +1,4 @@
-// AI parts of proofing (Settings › AI provider: Ollama by default, OpenAI-compatible, Claude):
+// AI parts of proofing (Settings › AI provider: local AI server by default, or a cloud provider):
 // grammar & style and Korean spelling checks, thesaurus, Smart Lookup / Define, and
 // translation of a selection, a slide or the whole deck that keeps the run formatting.
 import { store } from '../core/store.js';

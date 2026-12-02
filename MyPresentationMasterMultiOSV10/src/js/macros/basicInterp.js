@@ -1,16 +1,16 @@
-// package macros: tree-walking interpreter for the VBA subset parsed by vbaParser.js (DOM-free).
+// package macros: tree-walking interpreter for the VBA subset parsed by basicParser.js (DOM-free).
 // Runs against the same PowerPoint-like object model as JavaScript macros (objectModel.js).
 //
-//   const vm = new VbaVM({ modules: [{ name, source }], root, host, constants });
+//   const vm = new BasicVM({ modules: [{ name, source }], root, host, constants });
 //   await vm.run('Module1.MyMacro')              // or 'MyMacro'
 //   host: { msgBox(prompt, buttons, title) → Promise<number>, inputBox(prompt, title, def) → Promise<string>,
 //           print(text), hook?(stmt, frame, vm) → Promise (debugger: breakpoints / stepping) }
 //   root: object model globals (Application, ActivePresentation, …) — members resolved case-insensitively.
-import { parseModule, parseImmediate, VbaSyntaxError } from './vbaParser.js';
+import { parseModule, parseImmediate, BasicSyntaxError } from './basicParser.js';
 import {
-  VbaError, err, NOTHING, MISSING, VArr, Collection, Dictionary, RegExpObj, toNum, toStr, toBool, toDate, coerce, defaultFor,
+  BasicError, err, NOTHING, MISSING, VArr, Collection, Dictionary, RegExpObj, toNum, toStr, toBool, toDate, coerce, defaultFor,
   isObj, defaultValue, bankRound, likeToRegExp, BUILTINS, ZERO_ARG, MIN_ARGS, VB_CONSTANTS, dateToOa, oaToDate, numericString,
-} from './vbaLib.js';
+} from './basicLib.js';
 
 class ExitSignal { constructor(what) { this.what = what; } }
 class GotoSignal { constructor(label, line) { this.label = label; this.line = line; } }
@@ -88,7 +88,7 @@ const hostArgs = (list) => {
   return a;
 };
 
-export class VbaVM {
+export class BasicVM {
   constructor({ modules = [], root = {}, host = {}, constants = {}, maxDepth = 400 } = {}) {
     this.host = host;
     this.root = root;
@@ -113,7 +113,7 @@ export class VbaVM {
   addModule(name, source, kind = 'standard') {
     let ast;
     try { ast = parseModule(source, name); } catch (e) {
-      if (e instanceof VbaSyntaxError) { e.message = `Compile error: ${e.message}`; throw e; }
+      if (e instanceof BasicSyntaxError) { e.message = `Compile error: ${e.message}`; throw e; }
       throw e;
     }
     const mod = { name, ast, vars: new Map(), procs: new Map(), props: new Map(), consts: new Map(), explicit: ast.explicit, compareText: ast.compareText, base: ast.base, initialized: false, isClass: kind === 'class' };
@@ -123,12 +123,12 @@ export class VbaVM {
       p.labels = labelsOf(p.body);
       if (p.kind === 'get' || p.kind === 'let' || p.kind === 'set') {
         const pr = mod.props.get(k) || {};
-        if (pr[p.kind] || mod.procs.has(k)) throw new VbaSyntaxError(`Compile error: Ambiguous name detected: ${p.name}`, p.line, name);
+        if (pr[p.kind] || mod.procs.has(k)) throw new BasicSyntaxError(`Compile error: Ambiguous name detected: ${p.name}`, p.line, name);
         pr[p.kind] = p;
         mod.props.set(k, pr);
         continue;
       }
-      if (mod.procs.has(k) || mod.props.has(k)) throw new VbaSyntaxError(`Compile error: Ambiguous name detected: ${p.name}`, p.line, name);
+      if (mod.procs.has(k) || mod.props.has(k)) throw new BasicSyntaxError(`Compile error: Ambiguous name detected: ${p.name}`, p.line, name);
       mod.procs.set(k, p);
     }
     for (const t of ast.types) this.types.set(t.name.toLowerCase(), t);
@@ -184,11 +184,11 @@ export class VbaVM {
     return null;
   }
 
-  /** Runs a macro by name ('Module.Sub' or 'Sub'). Resolves the return value; throws VbaError with .line / .module. */
+  /** Runs a macro by name ('Module.Sub' or 'Sub'). Resolves the return value; throws BasicError with .line / .module. */
   async run(name, args = []) {
     await this.initModules();
     const p = this.findProc(name);
-    if (!p) throw Object.assign(new VbaError(35, `Sub or Function not defined: ${name}`), { line: 0, module: '' });
+    if (!p) throw Object.assign(new BasicError(35, `Sub or Function not defined: ${name}`), { line: 0, module: '' });
     try {
       return await this.callProc(p, args.map((v) => ({ value: v })), null);
     } catch (e) {
@@ -201,13 +201,13 @@ export class VbaVM {
   }
 
   decorate(e) {
-    if (e instanceof ExitSignal) return Object.assign(new VbaError(5, 'Exit outside a block'), { line: this.curLine, module: this.curModule });
-    if (e instanceof GotoSignal) return Object.assign(new VbaError(5, `Label not defined: ${e.label}`), { line: e.line || this.curLine, module: this.curModule });
-    if (e instanceof ResumeSignal) return Object.assign(new VbaError(20, 'Resume without error'), { line: this.curLine, module: this.curModule });
-    if (e instanceof VbaError || e instanceof VbaSyntaxError) { e.line ||= this.curLine; e.module ||= this.curModule; return e; }
+    if (e instanceof ExitSignal) return Object.assign(new BasicError(5, 'Exit outside a block'), { line: this.curLine, module: this.curModule });
+    if (e instanceof GotoSignal) return Object.assign(new BasicError(5, `Label not defined: ${e.label}`), { line: e.line || this.curLine, module: this.curModule });
+    if (e instanceof ResumeSignal) return Object.assign(new BasicError(20, 'Resume without error'), { line: this.curLine, module: this.curModule });
+    if (e instanceof BasicError || e instanceof BasicSyntaxError) { e.line ||= this.curLine; e.module ||= this.curModule; return e; }
     if (e instanceof StopSignal || e instanceof EndSignal) return e;
     if (e?.abort) return e;
-    const v = new VbaError(e?.vbaNumber || 1004, String(e?.message || e));
+    const v = new BasicError(e?.basicNumber || 1004, String(e?.message || e));
     v.line = this.curLine; v.module = this.curModule;
     return v;
   }
@@ -275,7 +275,7 @@ export class VbaVM {
 
   newObject(cls) {
     const c = String(cls || '').toLowerCase();
-    if (c === 'collection' || c === 'vba.collection') return new Collection();
+    if (c === 'collection' || c === 'basic.collection') return new Collection();
     if (c === 'dictionary' || c === 'scripting.dictionary') return new Dictionary();
     if (c === 'regexp' || c === 'vbscript.regexp') return new RegExpObj();
     const klass = this.modules.get(c);
@@ -346,7 +346,7 @@ export class VbaVM {
       } catch (e) {
         if (e instanceof GotoSignal) {
           const i = body.findIndex((s) => s.k === 'label' && s.name === e.label);
-          if (i < 0) { const x = new VbaSyntaxError(`Compile error: Label not defined: ${e.label}`, e.line, frame.mod.name); throw x; }
+          if (i < 0) { const x = new BasicSyntaxError(`Compile error: Label not defined: ${e.label}`, e.line, frame.mod.name); throw x; }
           start = i + 1;
           continue;
         }
@@ -375,8 +375,8 @@ export class VbaVM {
         }
         if (e instanceof ExitSignal || e instanceof EndSignal || e instanceof ResumeSignal || e instanceof StopSignal || e instanceof ReturnSignal) throw e;
         if (e?.abort) throw e;   // time limit / Stop from the editor: On Error cannot catch it
-        if (e instanceof VbaSyntaxError) throw e;
-        const ve = e instanceof VbaError ? e : Object.assign(new VbaError(e?.vbaNumber || 1004, String(e?.message || e)), {});
+        if (e instanceof BasicSyntaxError) throw e;
+        const ve = e instanceof BasicError ? e : Object.assign(new BasicError(e?.basicNumber || 1004, String(e?.message || e)), {});
         ve.line ||= s.line;
         ve.module ||= frame.mod.name;
         const owner = frame;
@@ -406,7 +406,7 @@ export class VbaVM {
   async runHandler(frame) {
     const body = frame.proc.body;
     const i = body.findIndex((s) => s.k === 'label' && s.name === frame.handler);
-    if (i < 0) throw new VbaSyntaxError(`Compile error: Label not defined: ${frame.handler}`, frame.line, frame.mod.name);
+    if (i < 0) throw new BasicSyntaxError(`Compile error: Label not defined: ${frame.handler}`, frame.line, frame.mod.name);
     await this.execBody(body, frame, i + 1);
   }
 
@@ -510,7 +510,7 @@ export class VbaVM {
         for (const it of s.items) {
           if (it.sep === ',') out += '\t';
           else if (it.e) {
-            const v = await this.value(it.e, frame).catch((e) => { if (e instanceof VbaError && e.number === 94) return 'Null'; throw e; });
+            const v = await this.value(it.e, frame).catch((e) => { if (e instanceof BasicError && e.number === 94) return 'Null'; throw e; });
             // Print puts numbers between a sign position and a trailing space, as VBA does
             out += typeof v === 'number' ? `${v >= 0 ? ' ' : ''}${toStr(v)} ` : toStr(isObj(v) && v !== NOTHING ? defaultValue(v) : v);
           }
@@ -522,7 +522,7 @@ export class VbaVM {
       case 'gosub': {
         const body = frame.proc?.body || [];
         const i = body.findIndex((x) => x.k === 'label' && x.name === s.label);
-        if (i < 0) throw new VbaSyntaxError(`Compile error: Label not defined: ${s.label}`, s.line, frame.mod.name);
+        if (i < 0) throw new BasicSyntaxError(`Compile error: Label not defined: ${s.label}`, s.line, frame.mod.name);
         frame.gosub++;
         try { await this.execBody(body, frame, i + 1); } catch (e) { if (!(e instanceof ReturnSignal)) throw e; } finally { frame.gosub--; }
         return;
@@ -540,7 +540,7 @@ export class VbaVM {
       case 'end': this.stopped = true; throw new EndSignal();
       case 'stop': throw new StopSignal(s.line);
       case 'nop': case 'label': return;
-      default: throw new VbaSyntaxError(`Statement '${s.k}' is not supported`, s.line, frame.mod.name);
+      default: throw new BasicSyntaxError(`Statement '${s.k}' is not supported`, s.line, frame.mod.name);
     }
   }
 
@@ -620,13 +620,13 @@ export class VbaVM {
         // Property Let / Set (of the object's class, or of a standard module)
         const pr = (frame.inst && this.findProp(k, frame.inst)) || this.findProp(k);
         if (pr && frame.proc?.name.toLowerCase() !== k) return this.callProp(pr, isSet ? 'set' : 'let', [], frame, pr === this.findProp(k, frame.inst) ? frame.inst : null, value);
-        if (this.findProc(target.name) && frame.proc?.name.toLowerCase() !== k) throw new VbaSyntaxError(`Compile error: Expected Function or variable (${target.name} is a procedure)`, target.line, frame.mod.name);
+        if (this.findProc(target.name) && frame.proc?.name.toLowerCase() !== k) throw new BasicSyntaxError(`Compile error: Expected Function or variable (${target.name} is a procedure)`, target.line, frame.mod.name);
         if (memberKey(this.root, target.name)) { const key = memberKey(this.root, target.name); this.root[key] = value; return; }
-        if (frame.mod.explicit) throw new VbaSyntaxError(`Compile error: Variable not defined: ${target.name}`, target.line, frame.mod.name);
+        if (frame.mod.explicit) throw new BasicSyntaxError(`Compile error: Variable not defined: ${target.name}`, target.line, frame.mod.name);
         slot = { v: undefined, type: null };
         frame.vars.set(k, slot);
       }
-      if (slot.konst) throw new VbaSyntaxError(`Compile error: Assignment to constant not permitted: ${target.name}`, target.line, frame.mod.name);
+      if (slot.konst) throw new BasicSyntaxError(`Compile error: Assignment to constant not permitted: ${target.name}`, target.line, frame.mod.name);
       if (slot.array && !(value instanceof VArr) && !slot.dynamic) throw err(13, 'cannot assign to an array');
       const old = slot.v;
       slot.v = value instanceof VArr ? this.copyValue(value) : (slot.type && !isSet && !(value instanceof Udt) ? coerce(value, slot.type) : value);
@@ -720,9 +720,9 @@ export class VbaVM {
   }
 
   hostError(e, name) {
-    if (e instanceof VbaError) return e;
+    if (e instanceof BasicError) return e;
     const m = String(e?.message || e);
-    const v = new VbaError(e?.vbaNumber || (e instanceof TypeError ? 438 : 1004), m.toLowerCase().includes(String(name).toLowerCase()) ? m : `${name}: ${m}`);
+    const v = new BasicError(e?.basicNumber || (e instanceof TypeError ? 438 : 1004), m.toLowerCase().includes(String(name).toLowerCase()) ? m : `${name}: ${m}`);
     return v;
   }
 
@@ -836,7 +836,7 @@ export class VbaVM {
         throw err(5);
       }
       case 'bin': return this.binary(n, frame);
-      default: throw new VbaSyntaxError(`Unexpected expression '${n.k}'`, n.line, frame.mod.name);
+      default: throw new BasicSyntaxError(`Unexpected expression '${n.k}'`, n.line, frame.mod.name);
     }
   }
 
@@ -848,7 +848,7 @@ export class VbaVM {
       if (slot.lazyNew && slot.v === NOTHING && !slot.array) slot.v = await this.newObject(slot.lazyNew);
       return slot.v;
     }
-    if (k === 'me') { if (!frame.inst) throw new VbaSyntaxError("Compile error: Invalid use of Me keyword (only in a class module)", n.line, frame.mod.name); return frame.inst; }
+    if (k === 'me') { if (!frame.inst) throw new BasicSyntaxError("Compile error: Invalid use of Me keyword (only in a class module)", n.line, frame.mod.name); return frame.inst; }
     if (frame.inst) {
       const cp = frame.inst.__cls.procs.get(k);
       if (cp) return this.callProc(cp, [], frame, frame.inst);
@@ -860,7 +860,7 @@ export class VbaVM {
     if (k === 'err') return this.errObj;
     if (k === 'debug') return this.debugObj;
     const p = this.findProc(name);
-    if (p) { if (p.kind === 'sub') throw new VbaSyntaxError(`Compile error: Expected Function or variable (${name} is a Sub)`, n.line, frame.mod.name); return this.callProc(p, [], frame); }
+    if (p) { if (p.kind === 'sub') throw new BasicSyntaxError(`Compile error: Expected Function or variable (${name} is a Sub)`, n.line, frame.mod.name); return this.callProc(p, [], frame); }
     const mod = this.modules.get(k);
     if (mod) return { __module: mod, __typeName: 'Module' };
     if (k in this.constants) return this.constants[k];
@@ -871,7 +871,7 @@ export class VbaVM {
       if (MIN_ARGS[k]) throw err(449, name);
       return BUILTINS[k]([], this.ctx(frame));
     }
-    if (frame.mod.explicit) throw new VbaSyntaxError(`Compile error: Variable not defined: ${name}`, n.line, frame.mod.name);
+    if (frame.mod.explicit) throw new BasicSyntaxError(`Compile error: Variable not defined: ${name}`, n.line, frame.mod.name);
     // an undeclared variable is Empty (and becomes a local)
     frame.vars.set(k, { v: undefined, type: null });
     return undefined;
@@ -884,7 +884,7 @@ export class VbaVM {
     const k = name.toLowerCase();
     const slot = this.lookupSlot(name, frame);
     if (slot && !slot.isReturn) {
-      if (!argNodes.length && statement) { if (isObj(slot.v) && slot.v.__default) return this.invokeMember(slot.v, slot.v.__default, [], frame, true); throw new VbaSyntaxError(`Compile error: Expected Sub, Function or Property (${name} is a variable)`, node.line, frame.mod.name); }
+      if (!argNodes.length && statement) { if (isObj(slot.v) && slot.v.__default) return this.invokeMember(slot.v, slot.v.__default, [], frame, true); throw new BasicSyntaxError(`Compile error: Expected Sub, Function or Property (${name} is a variable)`, node.line, frame.mod.name); }
       return this.indexValue(slot.v, argNodes, frame);
     }
     if (frame.inst) {
@@ -895,7 +895,7 @@ export class VbaVM {
     }
     const p = this.findProc(name);
     if (p) {
-      if (!statement && p.kind === 'sub') throw new VbaSyntaxError(`Compile error: Expected Function or variable (${name} is a Sub)`, node.line, frame.mod.name);
+      if (!statement && p.kind === 'sub') throw new BasicSyntaxError(`Compile error: Expected Function or variable (${name} is a Sub)`, node.line, frame.mod.name);
       const args = await this.evalArgs(argNodes, frame);
       return this.callProc(p, args, frame);
     }
@@ -913,7 +913,7 @@ export class VbaVM {
     if (k in this.constants) return this.indexValue(this.constants[k], argNodes, frame);
     const mod = this.modules.get(k);
     if (mod) return { __module: mod };
-    throw new VbaSyntaxError(`Compile error: Sub or Function not defined: ${name}`, node.line, frame.mod.name);
+    throw new BasicSyntaxError(`Compile error: Sub or Function not defined: ${name}`, node.line, frame.mod.name);
   }
 
   /** obj.name(args) — module members, host methods / properties, then indexing of the result. */
@@ -940,7 +940,7 @@ export class VbaVM {
       const cp = obj.__cls.procs.get(k);
       if (cp) {
         if (cp.isPrivate) throw err(438, `${obj.__typeName}.${name}`);
-        if (!statement && cp.kind === 'sub') throw new VbaSyntaxError(`Compile error: Expected Function or variable (${name} is a Sub)`, frame.line, frame.mod.name);
+        if (!statement && cp.kind === 'sub') throw new BasicSyntaxError(`Compile error: Expected Function or variable (${name} is a Sub)`, frame.line, frame.mod.name);
         return this.callProc(cp, await this.evalArgs(argNodes, frame), frame, obj);
       }
       const pr = this.findProp(k, obj);
@@ -1145,7 +1145,7 @@ function makeErrObject() {
     Clear() { e.Number = 0; e.Description = ''; e.Source = ''; e.Line = 0; },
     Raise(number, source, description) {
       const n = toNum(number);
-      throw Object.assign(new VbaError(n, description !== undefined ? toStr(description) : (n >= 513 ? 'Application-defined or object-defined error' : err(n).description)), { source: source !== undefined ? toStr(source) : '' });
+      throw Object.assign(new BasicError(n, description !== undefined ? toStr(description) : (n >= 513 ? 'Application-defined or object-defined error' : err(n).description)), { source: source !== undefined ? toStr(source) : '' });
     },
   };
   e.Raise.params = ['Number', 'Source', 'Description', 'HelpFile', 'HelpContext'];

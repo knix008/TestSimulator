@@ -8,21 +8,21 @@ import { renderSlide } from '../render/render.js';
 import { openDialog, toast } from '../editor/dialogs.js';
 import { h, section, ibtn } from '../editor/controls.js';
 import { canvas } from '../editor/canvas.js';
-import { SA_LAYOUTS, saLayout, buildSmartArt, nodesFromText, isSmartArt, smartArtNodes, smartArtToTextElement, smartArtToShapes } from './smartArt.js';
+import { SA_LAYOUTS, saLayout, buildDiagram, nodesFromText, isDiagram, diagramNodes, diagramToTextElement, diagramToShapes } from './diagram.js';
 
 /** The element the commands work on: a SmartArt group, or a text-bearing object. */
-export function smartArtSource() {
+export function diagramSource() {
   if (!store.doc || !store.slide) return null;
   const id = canvas.editing?.id || store.selection[0];
   if (!id) return null;
   const f = findElement(store.slide, id);
   if (!f) return null;
   let el = f.el;
-  if (f.parent && isSmartArt(f.parent)) el = f.parent;
+  if (f.parent && isDiagram(f.parent)) el = f.parent;
   return el;
 }
-export const canConvertToSmartArt = () => { const e = smartArtSource(); return !!e && (isSmartArt(e) || (!!e.text && nodesFromText(e.text).length > 0)); };
-export const isSmartArtSelected = () => isSmartArt(smartArtSource());
+export const canConvertToDiagram = () => { const e = diagramSource(); return !!e && (isDiagram(e) || (!!e.text && nodesFromText(e.text).length > 0)); };
+export const isDiagramSelected = () => isDiagram(diagramSource());
 
 /** The box a converted graphic gets: the text object's box (at least a usable size, kept on the slide). */
 function targetBox(src) {
@@ -31,7 +31,7 @@ function targetBox(src) {
   const x = Math.min(Math.max(0, src.x - (w - src.w) / 2), S.w - w), y = Math.min(Math.max(0, src.y - (h - src.h) / 2), S.h - h);
   return { x, y, w, h };
 }
-function nodesOf(src) { return isSmartArt(src) ? smartArtNodes(src) : nodesFromText(src.text); }
+function nodesOf(src) { return isDiagram(src) ? diagramNodes(src) : nodesFromText(src.text); }
 
 /** Replace `src` on the current slide by `make(src)` (one undo step). */
 function replaceElement(src, make, label) {
@@ -50,33 +50,33 @@ function replaceElement(src, make, label) {
 }
 
 /** Convert the selected text (or re-lay out the selected SmartArt) with a gallery layout. */
-export function convertToSmartArt(layoutId, srcEl = null) {
-  const src = srcEl || smartArtSource();
+export function convertToDiagram(layoutId, srcEl = null) {
+  const src = srcEl || diagramSource();
   if (!src) { toast(t('xsa.selectText'), { kind: 'warn' }); return null; }
   const nodes = nodesOf(src);
   if (!nodes.length) { toast(t('xsa.noText'), { kind: 'warn' }); return null; }
   if (canvas.editing) canvas.endEdit();
   const fresh = findElement(store.slide, src.id)?.el || src;
-  const box = isSmartArt(fresh) ? { x: fresh.x, y: fresh.y, w: fresh.w, h: fresh.h } : targetBox(fresh);
+  const box = isDiagram(fresh) ? { x: fresh.x, y: fresh.y, w: fresh.w, h: fresh.h } : targetBox(fresh);
   return replaceElement(fresh, (old) => {
-    const g = buildSmartArt(layoutId, nodesOf(old), box);
-    if (old.name && !isSmartArt(old) && !old.placeholder) g.name = `SmartArt ${saLayout(layoutId).kind}`;
+    const g = buildDiagram(layoutId, nodesOf(old), box);
+    if (old.name && !isDiagram(old) && !old.placeholder) g.name = `Diagram ${saLayout(layoutId).kind}`;
     for (const k of ['opacity', 'alt']) if (old[k] !== undefined) g[k] = old[k];
     return g;
-  }, isSmartArt(fresh) ? t('xsa.changeLayout') : t('cmd.convertToSmartArt'));
+  }, isDiagram(fresh) ? t('xsa.changeLayout') : t('cmd.convertToDiagram'));
 }
 
-export function smartArtToText() {
-  const src = smartArtSource();
-  if (!isSmartArt(src)) { toast(t('xsa.selectSmartArt'), { kind: 'warn' }); return null; }
+export function diagramToText() {
+  const src = diagramSource();
+  if (!isDiagram(src)) { toast(t('xsa.selectDiagram'), { kind: 'warn' }); return null; }
   if (canvas.editing) canvas.endEdit();
-  return replaceElement(src, (g) => smartArtToTextElement(g), t('cmd.smartArtToText'));
+  return replaceElement(src, (g) => diagramToTextElement(g), t('cmd.diagramToText'));
 }
-export function smartArtToShapesCmd() {
-  const src = smartArtSource();
-  if (!isSmartArt(src)) { toast(t('xsa.selectSmartArt'), { kind: 'warn' }); return null; }
+export function diagramToShapesCmd() {
+  const src = diagramSource();
+  if (!isDiagram(src)) { toast(t('xsa.selectDiagram'), { kind: 'warn' }); return null; }
   if (canvas.editing) canvas.endEdit();
-  return replaceElement(src, (g) => smartArtToShapes(g), t('cmd.smartArtToShapes'));
+  return replaceElement(src, (g) => diagramToShapes(g), t('cmd.diagramToShapes'));
 }
 
 // ───────────── gallery dialog ─────────────
@@ -86,7 +86,7 @@ function miniSlide(group, w) {
   const k = w / doc.size.w;
   const box = h('div', { class: 'xsa-mini', style: `position:relative;width:${w}px;height:${Math.round(doc.size.h * k)}px;overflow:hidden;border-radius:3px;background:#fff` });
   const pad = 0.06;
-  const scaled = buildSmartArt(group.smartArt.variant, group._nodes, { x: doc.size.w * pad, y: doc.size.h * pad, w: doc.size.w * (1 - 2 * pad), h: doc.size.h * (1 - 2 * pad) });
+  const scaled = buildDiagram(group.diagram.variant, group._nodes, { x: doc.size.w * pad, y: doc.size.h * pad, w: doc.size.w * (1 - 2 * pad), h: doc.size.h * (1 - 2 * pad) });
   const el = renderSlide({ id: 'xsa-prev', elements: [scaled], background: null, hideMaster: true }, doc, { mode: 'thumb', mediaUrl: (id) => store.mediaUrl(id) });
   el.style.cssText += `;position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${k})`;
   box.appendChild(el);
@@ -94,20 +94,20 @@ function miniSlide(group, w) {
 }
 
 /** Convert to SmartArt / Change Layout gallery with a live preview of the slide. */
-export function smartArtGallery() {
-  const src = smartArtSource();
-  if (!src || (!isSmartArt(src) && !nodesFromText(src.text || null).length)) { toast(t('xsa.selectText'), { kind: 'warn' }); return null; }
+export function diagramGallery() {
+  const src = diagramSource();
+  if (!src || (!isDiagram(src) && !nodesFromText(src.text || null).length)) { toast(t('xsa.selectText'), { kind: 'warn' }); return null; }
   const nodes = nodesOf(src);
-  const changing = isSmartArt(src);
+  const changing = isDiagram(src);
   const box = changing ? { x: src.x, y: src.y, w: src.w, h: src.h } : targetBox(src);
-  const st = { layout: changing ? (src.smartArt?.variant || saLayout(src.smartArt?.kind || 'list').id) : 'verticalBullet' };
+  const st = { layout: changing ? (src.diagram?.variant || saLayout(src.diagram?.kind || 'list').id) : 'verticalBullet' };
   const grid = h('div', { class: 'xsa-grid', 'data-testid': 'xsa-grid' });
   const big = h('div', { class: 'xsa-preview', 'data-testid': 'xsa-preview' });
   const nameEl = h('div', { class: 'xsa-name', style: 'font-weight:600;margin:6px 0 2px' });
   const descEl = h('div', { class: 'dlg-hint', style: 'max-width:420px' });
   const drawBig = (id) => {
     const doc = store.doc;
-    const g = buildSmartArt(id, nodes, box);
+    const g = buildDiagram(id, nodes, box);
     const slide = { ...store.slide, elements: store.slide.elements.map((e) => (e.id === src.id ? g : e)) };
     const w = 420, k = w / doc.size.w;
     big.replaceChildren();
@@ -122,7 +122,7 @@ export function smartArtGallery() {
     descEl.textContent = t(`xsa.desc.${L0.kind}`);
   };
   for (const lay of SA_LAYOUTS) {
-    const g = buildSmartArt(lay.id, nodes, box);
+    const g = buildDiagram(lay.id, nodes, box);
     g._nodes = nodes;
     const cell = h('button', { type: 'button', class: `xsa-cell${lay.id === st.layout ? ' active' : ''}`, 'data-layout': lay.id, title: L(lay) }, miniSlide(g, 112), h('span', { class: 'xsa-cap', text: L(lay) }));
     cell.addEventListener('mouseenter', () => drawBig(lay.id));
@@ -136,28 +136,28 @@ export function smartArtGallery() {
   const levels = Math.max(...nodes.map((n) => n.level)) + 1;
   const info = h('div', { class: 'dlg-hint', 'data-testid': 'xsa-info', text: t('xsa.info', { n: nodes.length, levels }) });
   const body = h('div', { class: 'xsa-dialog' }, h('div', { class: 'xsa-left' }, grid), h('div', { class: 'xsa-right' }, h('div', { class: 'dlg-hint', text: t('xsa.livePreview') }), big, nameEl, descEl, info));
-  const ctx = openDialog({ id: 'smartart-convert', title: changing ? t('xsa.changeLayout') : t('cmd.convertToSmartArt'), icon: 'saConvert', size: 'l', body, buttons: [
+  const ctx = openDialog({ id: 'diagram-convert', title: changing ? t('xsa.changeLayout') : t('cmd.convertToDiagram'), icon: 'saConvert', size: 'l', body, buttons: [
     { label: t('btn.cancel'), value: null },
-    { label: changing ? t('xsa.apply') : t('xsa.convert'), primary: true, icon: 'saConvert', id: 'xsa-ok', action: () => { convertToSmartArt(st.layout, src); return st.layout; } },
+    { label: changing ? t('xsa.apply') : t('xsa.convert'), primary: true, icon: 'saConvert', id: 'xsa-ok', action: () => { convertToDiagram(st.layout, src); return st.layout; } },
   ] });
   return ctx;
 }
 
 /** Format pane: the SmartArt section of a selected SmartArt graphic. */
-export function smartArtSection(e) {
-  if (!isSmartArt(e)) return null;
-  const lay = saLayout(e.smartArt?.variant || e.smartArt?.kind || 'list');
-  return section(t('xsa.section'), 'smartart',
+export function diagramSection(e) {
+  if (!isDiagram(e)) return null;
+  const lay = saLayout(e.diagram?.variant || e.diagram?.kind || 'list');
+  return section(t('xsa.section'), 'diagram',
     h('div', { class: 'insp-row' }, h('label', { text: t('xsa.layout') }), h('div', { class: 'insp-ctl', text: L(lay) })),
     h('div', { class: 'ibtn-row', style: 'flex-wrap:wrap;gap:4px' },
-      ibtn('saConvert', t('xsa.changeLayout'), () => smartArtGallery()),
-      ibtn('saToText', t('cmd.smartArtToText'), () => smartArtToText()),
-      ibtn('saToShapes', t('cmd.smartArtToShapes'), () => smartArtToShapesCmd())));
+      ibtn('saConvert', t('xsa.changeLayout'), () => diagramGallery()),
+      ibtn('saToText', t('cmd.diagramToText'), () => diagramToText()),
+      ibtn('saToShapes', t('cmd.diagramToShapes'), () => diagramToShapesCmd())));
 }
 
 /** Context-menu rows (item = commands.item). */
-export function smartArtMenuItems(el, item) {
-  if (isSmartArt(el)) return [item('convertToSmartArt', { label: t('xsa.changeLayout') }), item('smartArtToText'), item('smartArtToShapes'), { separator: true }];
-  if (el?.text && nodesFromText(el.text).length) return [item('convertToSmartArt'), { separator: true }];
+export function diagramMenuItems(el, item) {
+  if (isDiagram(el)) return [item('convertToDiagram', { label: t('xsa.changeLayout') }), item('diagramToText'), item('diagramToShapes'), { separator: true }];
+  if (el?.text && nodesFromText(el.text).length) return [item('convertToDiagram'), { separator: true }];
   return [];
 }

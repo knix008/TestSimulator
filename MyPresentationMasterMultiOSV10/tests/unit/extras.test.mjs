@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { newDoc, makeElement, normalizeDoc, textBody, paragraph, resolveColor } from '../../src/js/core/model.js';
 import { usedMedia } from '../../src/js/io/document.js';
 import { readZip } from '../../src/js/io/zip.js';
-import * as SA from '../../src/js/extras/smartArt.js';
+import * as SA from '../../src/js/extras/diagram.js';
 import * as X from '../../src/js/extras/extrasModel.js';
 import { buildHandoutDocx, HANDOUT_LAYOUTS, fileUri } from '../../src/js/extras/handoutsDocx.js';
 import { STRINGS } from '../../src/js/core/strings.js';
@@ -36,53 +36,53 @@ export const tests = [
     const nodes = SA.nodesFromText(bullets([['Plan', 0], ['scope', 1], ['risks', 2], ['Do', 0], ['Check', 0], ['measure', 1], ['Act', 0]]));
     assert.ok(SA.SA_LAYOUTS.length >= 12);
     for (const L of SA.SA_LAYOUTS) {
-      const g = SA.buildSmartArt(L.id, nodes, { x: 100, y: 100, w: 1000, h: 500 });
+      const g = SA.buildDiagram(L.id, nodes, { x: 100, y: 100, w: 1000, h: 500 });
       assert.equal(g.type, 'group');
-      assert.equal(g.smartArt.kind, L.kind);
-      assert.equal(g.smartArt.variant, L.id);
-      assert.deepEqual(g.smartArt.levels, nodes.map((x) => x.level));
-      assert.ok(SA.isSmartArt(g));
-      assert.deepEqual(SA.smartArtNodes(g), nodes, L.id);
+      assert.equal(g.diagram.kind, L.kind);
+      assert.equal(g.diagram.variant, L.id);
+      assert.deepEqual(g.diagram.levels, nodes.map((x) => x.level));
+      assert.ok(SA.isDiagram(g));
+      assert.deepEqual(SA.diagramNodes(g), nodes, L.id);
       for (const c of g.children) assert.ok(Number.isFinite(c.x + c.y + c.w + c.h), `${L.id} finite boxes`);
     }
   } },
   { name: '[F:EXT-001] hierarchy layouts: every bullet level is a tree level (connectors between levels)', run: () => {
     const nodes = SA.nodesFromText(bullets([['CEO', 0], ['CTO', 1], ['Dev', 2], ['QA', 2], ['CFO', 1]]));
-    const g = SA.buildSmartArt('orgChart', nodes, { x: 0, y: 0, w: 1000, h: 600 });
+    const g = SA.buildDiagram('orgChart', nodes, { x: 0, y: 0, w: 1000, h: 600 });
     const boxes = g.children.filter((c) => c.saItem != null).sort((a, b) => a.saItem - b.saItem);
     assert.equal(boxes.length, 5);
     assert.ok(boxes[0].y < boxes[1].y && boxes[1].y < boxes[2].y, 'deeper = lower');
     assert.equal(boxes[2].y, boxes[3].y);
     assert.equal(boxes[1].y, boxes[4].y);
     assert.equal(g.children.filter((c) => c.type === 'line').length, 4, 'one connector per child');
-    const hz = SA.buildSmartArt('horizontalHierarchy', nodes, { x: 0, y: 0, w: 1000, h: 600 });
+    const hz = SA.buildDiagram('horizontalHierarchy', nodes, { x: 0, y: 0, w: 1000, h: 600 });
     const hb = hz.children.filter((c) => c.saItem != null).sort((a, b) => a.saItem - b.saItem);
     assert.ok(hb[0].x < hb[1].x && hb[1].x < hb[2].x, 'deeper = further right');
   } },
   { name: '[F:EXT-001] edited shape texts are what the SmartArt says (PowerPoint data model in step)', run: () => {
-    const g = SA.buildSmartArt('verticalBullet', SA.nodesFromText(bullets([['One', 0], ['x', 1], ['Two', 0]])), { x: 0, y: 0, w: 600, h: 400 });
+    const g = SA.buildDiagram('verticalBullet', SA.nodesFromText(bullets([['One', 0], ['x', 1], ['Two', 0]])), { x: 0, y: 0, w: 600, h: 400 });
     const first = g.children.find((c) => c.saItem === 0);
     first.text.paragraphs[0].runs[0].text = 'Uno';
     const box = g.children.find((c) => c.saChildren === 0);
     box.text.paragraphs.push(paragraph('y', { level: 0 }));
-    SA.syncSmartArtItems(g);
-    assert.deepEqual(g.smartArt.items, ['Uno', 'x', 'y', 'Two']);
-    assert.deepEqual(g.smartArt.levels, [0, 1, 1, 0]);
+    SA.syncDiagramItems(g);
+    assert.deepEqual(g.diagram.items, ['Uno', 'x', 'y', 'Two']);
+    assert.deepEqual(g.diagram.levels, [0, 1, 1, 0]);
   } },
   { name: '[F:EXT-002][F:EXT-003] SmartArt → text (bullets with levels) and → shapes (ungrouped, untagged, new ids)', run: () => {
     const nodes = SA.nodesFromText(bullets([['A', 0], ['a', 1], ['B', 0]]));
-    const g = SA.buildSmartArt('basicProcess', nodes, { x: 50, y: 60, w: 800, h: 300 });
-    const tb = SA.smartArtToTextElement(g);
+    const g = SA.buildDiagram('basicProcess', nodes, { x: 50, y: 60, w: 800, h: 300 });
+    const tb = SA.diagramToTextElement(g);
     assert.equal(tb.type, 'text');
     assert.deepEqual(tb.text.paragraphs.map((p) => [p.runs[0].text, p.level, !!p.bullet]), [['A', 0, true], ['a', 1, true], ['B', 0, true]]);
     assert.deepEqual([tb.x, tb.y, tb.w, tb.h], [g.x, g.y, g.w, g.h]);
-    const shapes = SA.smartArtToShapes(g);
+    const shapes = SA.diagramToShapes(g);
     assert.equal(shapes.length, g.children.length);
-    assert.ok(shapes.every((s, i) => s.id !== g.children[i].id && s.saItem === undefined && s.saChildren === undefined && !s.smartArt));
+    assert.ok(shapes.every((s, i) => s.id !== g.children[i].id && s.saItem === undefined && s.saChildren === undefined && !s.diagram));
     assert.deepEqual(shapes.map((s) => s.x), g.children.map((s) => s.x), 'same places (absolute coordinates)');
     // an imported SmartArt (items / levels, no tags) still converts
-    const imported = { type: 'group', name: 'SmartArt list', children: [], smartArt: { kind: 'list', items: ['p', 'q'], levels: [0, 1] } };
-    assert.deepEqual(SA.smartArtNodes(imported), [{ text: 'p', level: 0 }, { text: 'q', level: 1 }]);
+    const imported = { type: 'group', name: 'SmartArt list', children: [], diagram: { kind: 'list', items: ['p', 'q'], levels: [0, 1] } };
+    assert.deepEqual(SA.diagramNodes(imported), [{ text: 'p', level: 0 }, { text: 'q', level: 1 }]);
   } },
   { name: '[F:EXT-006] online video addresses and embed code are recognised', run: () => {
     const y = X.parseVideoInput('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m5s');
@@ -192,7 +192,7 @@ export const tests = [
     assert.ok(E.packageReadme({ name: 'D', files: [], links: [], fonts: [], lang: 'ko' }).includes('패키지'));
   } },
   { name: '[F:EXT-005][F:EXT-004] the extras strings exist in Korean and English', run: () => {
-    for (const k of ['cmd.convertToSmartArt', 'cmd.exportHandouts', 'cmd.packagePresentation', 'cmd.onlineVideo', 'cmd.editLink', 'cmd.removeLink', 'xho.notesNext', 'xho.outline', 'xl.kindEmail', 'xsa.desc.hierarchy', 'xpk.intro', 'xov.offline'].filter((k) => k !== 'xov.offline')) {
+    for (const k of ['cmd.convertToDiagram', 'cmd.exportHandouts', 'cmd.packagePresentation', 'cmd.onlineVideo', 'cmd.editLink', 'cmd.removeLink', 'xho.notesNext', 'xho.outline', 'xl.kindEmail', 'xsa.desc.hierarchy', 'xpk.intro', 'xov.offline'].filter((k) => k !== 'xov.offline')) {
       assert.ok(Array.isArray(STRINGS[k]) && STRINGS[k][0] && STRINGS[k][1], k);
     }
   } },

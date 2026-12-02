@@ -1,4 +1,4 @@
-// package designfile — Set Up Show additions: Arrow Options, Keynote "Links Only", "Require password to
+// package designfile — Set Up Show additions: Arrow Options, "Links Only", "Require password to
 // exit show", Swap Displays; and Swap Displays for a running show.
 import { store } from '../core/store.js';
 import { settings } from '../core/settings.js';

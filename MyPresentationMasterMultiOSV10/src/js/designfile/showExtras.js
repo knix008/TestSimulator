@@ -1,6 +1,6 @@
 // package designfile — slide show extras: Arrow Options (pointer automatic / visible / hidden) and the
-// laser colour, Keynote "Links Only" presentations, Keynote "Require password to exit show", the
-// ready-to-advance state for the presenter display, Keynote image galleries in the show, the Reading
+// laser colour, "Links Only" presentations, "Require password to exit show", the
+// ready-to-advance state for the presenter display, image galleries in the show, the Reading
 // View bar (menu, view buttons, full screen), and Swap Displays.
 import { t } from '../core/i18n.js';
 

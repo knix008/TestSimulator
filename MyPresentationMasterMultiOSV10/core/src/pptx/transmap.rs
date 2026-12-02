@@ -1,8 +1,8 @@
-//! Package limits: every slide transition of the app ⇄ PowerPoint's own transition XML.
+//! Package limits: every slide transition of the app ⇄ the format's own transition XML.
 //!
-//! The element names / attributes are exactly what PowerPoint 365 writes for each `PpEntryEffect`
-//! (collected via COM: one slide per effect, saved by PowerPoint). Transitions PowerPoint does not
-//! have (Keynote's) go out as the closest PowerPoint transition; the slide's fidelity stash keeps
+//! The element names / attributes are exactly what is written for each standard entry effect
+//! (collected from reference files: one slide per effect). Transitions the format does not
+//! have (the app-only ones) go out as the closest standard transition; the slide's fidelity stash keeps
 //! the exact one for this app.
 //!
 //! `native(effect, option)` → `(requires, choice element, fallback element)`: `requires` is the
@@ -49,14 +49,14 @@ fn std(el: String) -> (&'static str, String, String) {
     ("p14", el.clone(), el)
 }
 
-/// The PowerPoint transition for an app transition `effect` with its option `o` (the model's
+/// The standard PPTX transition for an app transition `effect` with its option `o` (the model's
 /// `transition.direction`). `None` only for `none`.
 pub fn native(effect: &str, o: &str) -> Option<(&'static str, String, String)> {
     let s = side(o);
     Some(match effect {
         "none" => return None,
-        // ── PowerPoint's own ──
-        "morph" => ("p159", format!("<p159:morph option=\"{}\"/>", match o { "words" => "byWord", "characters" => "byChar", _ => "byObject" }), "<p:fade/>".into()),
+        // ── standard PPTX ──
+        "transform" => ("p159", format!("<p159:morph option=\"{}\"/>", match o { "words" => "byWord", "characters" => "byChar", _ => "byObject" }), "<p:fade/>".into()),
         "fade" => std(if o == "throughBlack" { "<p:fade thruBlk=\"1\"/>".into() } else { "<p:fade/>".into() }),
         "fadeBlack" => std("<p:fade thruBlk=\"1\"/>".into()),
         "push" => std(format!("<p:push{}/>", dir_attr(four(o), "l"))),
@@ -142,7 +142,7 @@ pub fn native(effect: &str, o: &str) -> Option<(&'static str, String, String)> {
         ),
         "warp" => p14("<p14:warp dir=\"in\"/>".into(), "<p:zoom dir=\"in\"/>"),
         "prism" => p14(format!("<p14:prism{}/>", dir_attr(four(o), "l")), "<p:fade/>"),
-        // ── Keynote's (closest PowerPoint transition; the stash keeps the exact one) ──
+        // ── the app's own (closest standard transition; the stash keeps the exact one) ──
         "confetti" => p14("<p14:glitter/>".into(), "<p:dissolve/>"),
         "doorway" => p14("<p14:doors dir=\"vert\"/>".into(), "<p:split orient=\"vert\"/>"),
         "drop" => std("<p:cover dir=\"d\"/>".into()),
@@ -170,7 +170,7 @@ pub fn native(effect: &str, o: &str) -> Option<(&'static str, String, String)> {
     })
 }
 
-/// The app transition (`effect`, `direction` option) of a PowerPoint transition element (Choice
+/// The app transition (`effect`, `direction` option) of a standard PPTX transition element (Choice
 /// branch first). `None` for elements this table does not know.
 pub fn from_native(name: &str, attr: &dyn Fn(&str) -> Option<String>) -> Option<(&'static str, String)> {
     let a = |k: &str| attr(k).unwrap_or_default();
@@ -196,7 +196,7 @@ pub fn from_native(name: &str, attr: &dyn Fn(&str) -> Option<String>) -> Option<
     let hv = |d: &str| -> String { if d == "vert" { "vertical".into() } else { "horizontal".into() } };
     let on = |k: &str| matches!(a(k).as_str(), "1" | "true");
     Some(match name {
-        "p159:morph" => ("morph", match a("option").as_str() { "byWord" => "words", "byChar" => "characters", _ => "objects" }.into()),
+        "p159:morph" => ("transform", match a("option").as_str() { "byWord" => "words", "byChar" => "characters", _ => "objects" }.into()),
         "p:fade" => if on("thruBlk") { ("fadeBlack", "left".into()) } else { ("fade", "smoothly".into()) },
         "p:push" => ("push", dir4(&d)),
         "p:wipe" => ("wipe", dir4(&d)),
@@ -279,7 +279,7 @@ mod tests {
     }
     #[test]
     fn powerpoint_round_trip() {
-        for (e, o) in [("rotate", "up"), ("box", "right"), ("orbit", "down"), ("cube", "left"), ("ferrisWheel", "right"), ("flyThrough", "outBounce"), ("zoom", "in"), ("zoom", "zoomRotate"), ("wipe", "downRight"), ("split", "verticalIn"), ("reveal", "blackRight"), ("cut", "throughBlack"), ("randomBars", "vertical"), ("clock", "counterclockwise"), ("pageCurl", "singleRight"), ("wind", "left"), ("airplane", "right"), ("shred", "particlesOut"), ("morph", "words"), ("comb", "vertical")] {
+        for (e, o) in [("rotate", "up"), ("box", "right"), ("orbit", "down"), ("cube", "left"), ("ferrisWheel", "right"), ("flyThrough", "outBounce"), ("zoom", "in"), ("zoom", "zoomRotate"), ("wipe", "downRight"), ("split", "verticalIn"), ("reveal", "blackRight"), ("cut", "throughBlack"), ("randomBars", "vertical"), ("clock", "counterclockwise"), ("pageCurl", "singleRight"), ("wind", "left"), ("airplane", "right"), ("shred", "particlesOut"), ("transform", "words"), ("comb", "vertical")] {
             let (_, c, _) = native(e, o).unwrap();
             let name: String = c[1..].chars().take_while(|ch| !ch.is_whitespace() && *ch != '/' && *ch != '>').collect();
             let attrs: Vec<(String, String)> = c.split(' ').skip(1).filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.to_string(), v.trim_end_matches("/>").trim_matches('"').to_string())).collect();

@@ -137,7 +137,7 @@ export function shade(hex, k) {
 }
 
 // WordArt styles: run props (+ text-level reflection / bevel)
-export const WORDART_STYLES = [
+export const ART_TEXT_STYLES = [
   { id: 'w1', run: { color: 'theme:text' } },
   { id: 'w2', run: { color: 'theme:accent1', shadow: { kind: 'outer', color: '#00000066', blur: 4, dx: 3, dy: 3 } } },
   { id: 'w3', run: { color: 'theme:accent2', outline: { width: 1.5, color: '#ffffff' }, shadow: { kind: 'outer', color: '#00000080', blur: 2, dx: 2, dy: 2 } } },
@@ -159,11 +159,11 @@ export const WORDART_STYLES = [
   { id: 'w19', run: { fill: { type: 'gradient', kind: 'linear', angle: 180, stops: [{ pos: 0, color: '#b2ebf2' }, { pos: 1, color: '#006064' }] }, shadow: { kind: 'outer', color: '#00000080', blur: 3, dx: 3, dy: 3 } } },
   { id: 'w20', run: { color: '#212121', glow: { color: '#ffffff', size: 4 }, outline: { width: 0.75, color: '#ffffff' } } },
 ];
-const WORDART_RUN_KEYS = ['color', 'fill', 'outline', 'shadow', 'glow'];
+const ART_TEXT_RUN_KEYS = ['color', 'fill', 'outline', 'shadow', 'glow'];
 /** Apply a WordArt style to a text body (all runs). */
-export function applyWordArt(tb, s) {
+export function applyArtText(tb, s) {
   for (const p of tb.paragraphs) for (const r of p.runs) {
-    for (const k of WORDART_RUN_KEYS) delete r[k];
+    for (const k of ART_TEXT_RUN_KEYS) delete r[k];
     Object.assign(r, JSON.parse(JSON.stringify(s.run)));
     if (r.color === 'transparent') { r.color = '#ffffff00'; }
   }
@@ -171,7 +171,7 @@ export function applyWordArt(tb, s) {
   tb.format3d = s.text?.format3d ? JSON.parse(JSON.stringify(s.text.format3d)) : null;
   tb.rot3d = s.text?.rot3d ? { ...s.text.rot3d } : null;
 }
-export function wordArtRunProps(s) { const o = {}; for (const k of WORDART_RUN_KEYS) o[k] = null; Object.assign(o, JSON.parse(JSON.stringify(s.run))); if (o.color === 'transparent') o.color = '#ffffff00'; return o; }
+export function artTextRunProps(s) { const o = {}; for (const k of ART_TEXT_RUN_KEYS) o[k] = null; Object.assign(o, JSON.parse(JSON.stringify(s.run))); if (o.color === 'transparent') o.color = '#ffffff00'; return o; }
 
 // ── element effects ──
 function shadowFilterCss(sh, theme) {

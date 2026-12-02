@@ -1,7 +1,7 @@
 // Renders the .spch document icon:
 //   assets/document.svg → src-tauri/icons/document.png (256²), document.ico (16–256, PNG entries),
 //                          document.icns (16–1024, PNG entries)
-// Rasterized by headless Edge / Chrome (no image libraries); ICO / ICNS are packed here.
+// Rasterized by a headless browser (no image libraries); ICO / ICNS are packed here.
 //   node scripts/render-doc-icon.mjs
 import fs from 'node:fs';
 import path from 'node:path';

@@ -1,9 +1,9 @@
 // Package extras — SmartArt from bulleted text and back (DOM-free, testable in Node):
 //   nodesFromText(textBody)            → [{ text, level }] (nested bullet levels, normalised)
-//   buildSmartArt(layout, nodes, box)  → a SmartArt group element (shapes + connectors)
-//   smartArtNodes(group)               → the nodes of a SmartArt group (smartArt.items/levels, else its texts)
-//   smartArtToTextElement(group)       → a bulleted text box (Convert to Text)
-//   smartArtToShapes(group)            → the group's shapes, ungrouped and no longer SmartArt
+//   buildDiagram(layout, nodes, box)  → a SmartArt group element (shapes + connectors)
+//   diagramNodes(group)               → the nodes of a SmartArt group (diagram.items/levels, else its texts)
+//   diagramToTextElement(group)       → a bulleted text box (Convert to Text)
+//   diagramToShapes(group)            → the group's shapes, ungrouped and no longer SmartArt
 // Hierarchy layouts make every bullet level a tree level; the other layouts draw the top-level
 // bullets as shapes and put the deeper levels inside them as bullets (as PowerPoint does).
 import { makeElement, textBody, paragraph, walkElements } from '../core/model.js';
@@ -91,9 +91,9 @@ function connector(x1, y1, x2, y2, horizontal = false) {
 /**
  * Lay out `nodes` with a gallery layout in `box` ({ x, y, w, h }) → group element (children first
  * the item shapes in item order, then connectors / decoration), with
- * smartArt = { kind, variant, items, levels, layout }.
+ * diagram = { kind, variant, items, levels, layout }.
  */
-export function buildSmartArt(layoutId, nodes, box) {
+export function buildDiagram(layoutId, nodes, box) {
   const L = saLayout(layoutId);
   const list = nodes.length ? nodes : [{ text: ' ', level: 0 }];
   const { x: X, y: Y, w: W, h: H } = box;
@@ -271,21 +271,21 @@ export function buildSmartArt(layoutId, nodes, box) {
   const children = [...shapes, ...deco];
   const bb = boundsOf(children);
   const items = list.map((x) => x.text), levels = list.map((x) => x.level);
-  return makeElement('group', { ...bb, name: `SmartArt ${L.kind}`, children, smartArt: { kind: L.kind, variant: L.id, items, levels, layout: `urn:microsoft.com/office/officeart/2005/8/layout/${L.ooxml}` } });
+  return makeElement('group', { ...bb, name: `Diagram ${L.kind}`, children, diagram: { kind: L.kind, variant: L.id, items, levels, layout: `urn:microsoft.com/office/officeart/2005/8/layout/${L.ooxml}` } });
 }
 
 /** Is this element a SmartArt graphic? */
-export const isSmartArt = (e) => e?.type === 'group' && (!!e.smartArt || /^SmartArt\b/.test(e.name || ''));
+export const isDiagram = (e) => e?.type === 'group' && (!!e.diagram || /^Diagram\b/.test(e.name || ''));
 
 const paraText = (p) => (p?.runs || []).map((r) => r.text).join('').replace(/\s+/g, ' ').trim();
 
 /**
  * The nodes of a SmartArt group as they are now (the shapes' edited texts): item shapes carry
  * `saItem` (their item index), bullet boxes `saChildren` (the item they belong to). Older groups
- * (no tags) use smartArt.items / levels, else the texts of their shapes.
+ * (no tags) use diagram.items / levels, else the texts of their shapes.
  */
-export function smartArtNodes(g) {
-  const sa = g.smartArt || {};
+export function diagramNodes(g) {
+  const sa = g.diagram || {};
   const tagged = (g.children || []).filter((c) => c.saItem != null && c.text?.paragraphs).sort((a, b) => a.saItem - b.saItem);
   if (tagged.length) {
     const hier = sa.kind === 'hierarchy';
@@ -309,27 +309,27 @@ export function smartArtNodes(g) {
   return out;
 }
 
-/** Keep smartArt.items / levels in step with the edited shape texts (before a PowerPoint export). */
-export function syncSmartArtItems(g) {
-  if (!g.smartArt || !(g.children || []).some((c) => c.saItem != null)) return g;
-  const nodes = smartArtNodes(g);
-  g.smartArt.items = nodes.map((x) => x.text);
-  g.smartArt.levels = nodes.map((x) => x.level);
+/** Keep diagram.items / levels in step with the edited shape texts (before a PowerPoint export). */
+export function syncDiagramItems(g) {
+  if (!g.diagram || !(g.children || []).some((c) => c.saItem != null)) return g;
+  const nodes = diagramNodes(g);
+  g.diagram.items = nodes.map((x) => x.text);
+  g.diagram.levels = nodes.map((x) => x.level);
   return g;
 }
 
 /** Convert to Text: a bulleted text box in the group's place. */
-export function smartArtToTextElement(g) {
-  const nodes = smartArtNodes(g);
+export function diagramToTextElement(g) {
+  const nodes = diagramNodes(g);
   const paras = nodes.map((n) => paragraph(n.text, { align: 'left', level: n.level, bullet: { type: 'char', char: n.level ? '–' : '•' } }, { size: Math.max(14, 28 - n.level * 4), color: 'theme:text' }));
-  return makeElement('text', { name: (g.name || '').replace(/^SmartArt\s*/, '') || 'Text', x: g.x, y: g.y, w: g.w, h: g.h, rot: g.rot || 0, text: textBody(paras.length ? paras : [paragraph('')], { autofit: 'shrink', vAlign: 'top' }) });
+  return makeElement('text', { name: (g.name || '').replace(/^Diagram\s*/, '') || 'Text', x: g.x, y: g.y, w: g.w, h: g.h, rot: g.rot || 0, text: textBody(paras.length ? paras : [paragraph('')], { autofit: 'shrink', vAlign: 'top' }) });
 }
 
 /** Convert to Shapes: copies of the group's children (new ids), free of the SmartArt marker. */
-export function smartArtToShapes(g) {
+export function diagramToShapes(g) {
   return (g.children || []).map((c) => {
     const k = deepClone(c);
-    walkElements([k], (e) => { e.id = uid('e'); delete e.smartArt; delete e.saItem; delete e.saChildren; });
+    walkElements([k], (e) => { e.id = uid('e'); delete e.diagram; delete e.saItem; delete e.saChildren; });
     return k;
   });
 }

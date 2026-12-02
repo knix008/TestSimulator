@@ -1,4 +1,4 @@
-//! package dnd: attached files as OLE "Package" objects (PowerPoint: Insert › Object › Create from file,
+//! package dnd: attached files as OLE "Package" objects (Insert › Object › Create from file,
 //! Display as icon). The embedding part `ppt/embeddings/oleObjectN.bin` is a compound file with the
 //! OLE1 native stream `\x01Ole10Native` (file name + bytes), `\x01CompObj` and `\x03ObjInfo`; its root
 //! CLSID is the Packager's {0003000C-0000-0000-C000-000000000046}.

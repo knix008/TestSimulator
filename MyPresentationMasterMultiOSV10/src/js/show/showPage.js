@@ -8,6 +8,7 @@ import { command, rememberInk } from './launch.js';
 import { showMenuItems } from './showMenu.js';
 import { renderCoachHud } from '../proof/coachHud.js';
 import { attachNarration } from '../tts/narration.js';   // package tts: show narration
+import { attachShowRemote } from './remote.js';   // package remote: presenter remotes (USB pointers)
 
 const host = document.getElementById('show');
 let engine = null;
@@ -29,6 +30,8 @@ listenEvent('show-load', (p) => {
   engine.addMedia = (list) => { for (const m of list || []) if (!urls.has(m.id)) urls.set(m.id, URL.createObjectURL(new Blob([base64ToBytes(m.b64)], { type: m.mime }))); };   // package macros: pictures a macro adds during the show
   if (!p.single) attachNarration(engine);   // package tts
   engine.on('exit', stop);
+  if (!p.single) attachShowRemote(engine, (c) => command(engine, c, stop));   // package remote
+  try { window.focus(); host.tabIndex = -1; host.style.outline = 'none'; host.focus({ preventScroll: true }); } catch { /* */ }   // package remote: the remote's keys reach this window
   engine.on('state', (s) => emitEvent('show-state', s));
   engine.on('ink', (i) => emitEvent('show-ink', i));
   engine.on('prefs', (pr) => rememberInk(pr));   // the same localStorage settings as the main window
@@ -37,7 +40,7 @@ listenEvent('show-load', (p) => {
   engine.on('link', (l) => { if (isDesktop) emitEvent('show-link', l); else if (l.url) openExternal(l.url); });
   engine.on('menu', (e) => window.ContextMenu?.show(e.clientX, e.clientY, showMenuItems(engine, stop, p.labels || {})));
   if (p.opts?.autoSubtitles) engine.toggleSubtitles(true);
-  // the main window may still be busy when the first state goes out (Keynote Live, presenter): say it again
+  // the main window may still be busy when the first state goes out (Present Online, presenter): say it again
   for (const ms of [700, 2000]) setTimeout(() => engine?.emitState(), ms);
 });
 listenEvent('show-cmd', (c) => { if (engine) command(engine, c, stop); });

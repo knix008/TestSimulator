@@ -1,4 +1,4 @@
-// Live subtitles during the slide show (PowerPoint "Always Use Subtitles").
+// Live subtitles during the slide show ("Always Use Subtitles").
 // Recognition engines, in this order (Subtitle Settings › engine 'auto'):
 //   desktop / Windows → WinRT speech recognition in Rust (src-tauri/src/speech.rs, events
 //                       `speech-result` / `speech-error`);

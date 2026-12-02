@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import { parsePath, cmdsToXaml, pathToXaml, transformCmds, xamlColor, obfuscateFont, fontGuidName, cmapCovers, familyList, fontStore } from '../../src/js/limits/xpsVector.js';
 import { diffSnapshots, applyDiff, emptyDiff } from '../../src/js/limits/editWindow.js';
 import { History } from '../../src/js/core/history.js';
-import { buildSmartArt } from '../../src/js/extras/smartArt.js';
-import { relayout, nodesOf } from '../../src/js/textmore/smartArtOps.js';
+import { buildDiagram } from '../../src/js/extras/diagram.js';
+import { relayout, nodesOf } from '../../src/js/textmore/diagramOps.js';
 import { newDoc, makeElement, normalizeDoc } from '../../src/js/core/model.js';
 import { fontInfo } from '../../src/js/designfile/fontEmbed.js';
 import { parseVideoInput, thumbnailUrls, oembedUrl } from '../../src/js/extras/extrasModel.js';
@@ -15,8 +15,8 @@ import { STRINGS } from '../../src/js/core/strings.js';
 
 const smartDoc = () => {
   const nodes = [{ text: 'Root', level: 0 }, { text: 'Helper', level: 1, assistant: true }, { text: 'A', level: 1 }, { text: 'B', level: 1 }];
-  const g = buildSmartArt('orgChart', nodes, { x: 0, y: 0, w: 900, h: 500 });
-  g.smartArt.assist = [1];
+  const g = buildDiagram('orgChart', nodes, { x: 0, y: 0, w: 900, h: 500 });
+  g.diagram.assist = [1];
   return relayout(g, nodesOf(g));
 };
 
@@ -122,10 +122,10 @@ export const tests = [
     const lines = g.children.filter((c) => c.type === 'line');
     assert.ok(lines.some((l) => Math.abs(l.x - line) < 1 && l.w < 1 && l.y <= root.y + root.h + 1), 'vertical line down from the parent');
     assert.ok(lines.some((l) => l.h < 1 && Math.abs(l.y - (helper.y + helper.h / 2)) < 1), 'horizontal line to the assistant');
-    assert.deepEqual(g.smartArt.assist, [1]);
+    assert.deepEqual(g.diagram.assist, [1]);
     // horizontal hierarchy too
     const nodes = [{ text: 'R', level: 0 }, { text: 'H', level: 1, assistant: true }, { text: 'C', level: 1 }];
-    const hg = buildSmartArt('horizontalHierarchy', nodes, { x: 0, y: 0, w: 900, h: 500 });
+    const hg = buildDiagram('horizontalHierarchy', nodes, { x: 0, y: 0, w: 900, h: 500 });
     const hb = (t) => hg.children.find((c) => c.text?.paragraphs?.[0]?.runs?.[0]?.text === t);
     assert.ok(hb('H').x > hb('R').x && hb('C').x > hb('H').x, 'columns: root, assistant, children');
 

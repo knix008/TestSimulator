@@ -75,7 +75,7 @@ pub(super) fn dedupe_keys(els: &mut [Value]) {
     }
 }
 
-/// A master / layout placeholder keeps its formatting but not PowerPoint's sample text
+/// A master / layout placeholder keeps its formatting but not the standard sample text
 /// ("Click to edit Master title style") — unless the layout sets a custom prompt.
 pub(super) fn tpl_fix(el: &mut Value, node: &Node) {
     if el.get("phType").is_none() {
@@ -97,7 +97,7 @@ pub(super) fn tpl_fix(el: &mut Value, node: &Node) {
     }
 }
 
-/// Footer placeholders with a PowerPoint field: `field: 'slidenum'` (the number follows the slide) or
+/// Footer placeholders with a PPTX field: `field: 'slidenum'` (the number follows the slide) or
 /// `'datetime'` (today's date).
 pub(super) fn field_fix(el: &mut Value, node: &Node) {
     if el.get("phType").is_none() {

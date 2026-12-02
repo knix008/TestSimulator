@@ -8,7 +8,7 @@ import { launch, page, sleep } from './cdp.mjs';
 
 const ok = (cond, msg) => { if (!cond) throw new Error(msg || 'assertion failed'); };
 
-function fakeOllama() {
+function fakeLocalAi() {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
       res.setHeader('Access-Control-Allow-Origin', '*');
@@ -51,7 +51,7 @@ window.__dt = {
 1`;
 
 export async function run(url, test) {
-  const ai = await fakeOllama();
+  const ai = await fakeLocalAi();
   const aiUrl = `http://127.0.0.1:${ai.address().port}`;
   const b = await launch({ width: 1500, height: 950 });
   let p;
@@ -59,7 +59,7 @@ export async function run(url, test) {
     p = await page(b);
     await p.goto(url);
     await p.waitFor('document.body.dataset.ready === "1"', 20000);
-    await p.eval(`__msm.settings.save = () => {}; localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0, showStart: false, ai: { provider: 'ollama', ollamaUrl: '${aiUrl}', ollamaModel: 'llava:7b' } })); Storage.prototype.setItem = () => {}; 1`);
+    await p.eval(`__msm.settings.save = () => {}; localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0, showStart: false, ai: { provider: 'localAi', localAiUrl: '${aiUrl}', localAiModel: 'llava:7b' } })); Storage.prototype.setItem = () => {}; 1`);
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     const errorsSince = () => { const e = p.errors.filter((x) => !/favicon|help\/.*\.md|11434|ERR_CONNECTION_REFUSED|requestIdleCallback/.test(x)); p.errors.length = 0; return e; };
@@ -382,7 +382,7 @@ export async function run(url, test) {
     });
 
     await test('ai', '[F:DRAW-022] offline: no AI server gives a clear message (and the result can still be typed)', async () => {
-      await E(`__msm.settings.set('ai', { ...__msm.settings.get('ai'), ollamaUrl: 'http://127.0.0.1:9' }); 1`);
+      await E(`__msm.settings.set('ai', { ...__msm.settings.get('ai'), localAiUrl: 'http://127.0.0.1:9' }); 1`);
       await penBtn('p1');
       await drawSlide(seg([300, 400], [500, 420], 10));
       await barBtn('drawSelect');
@@ -393,7 +393,7 @@ export async function run(url, test) {
       ok(/Cannot reach the Ollama server/.test(msg) && /offline/i.test(msg), msg);
       await E('document.querySelector("#inkai-overlay .dialog-close-btn").click(); 1');
       await sleep(200);
-      await E(`__msm.settings.set('ai', { ...__msm.settings.get('ai'), ollamaUrl: '${aiUrl}' }); 1`);
+      await E(`__msm.settings.set('ai', { ...__msm.settings.get('ai'), localAiUrl: '${aiUrl}' }); 1`);
       errorsSince();
     });
 

@@ -2,13 +2,13 @@
 //!
 //! * **Stash**: every element, slide and the document carry their MySpeechMaster JSON in an
 //!   `extLst` entry (`<p:ext uri="{MYSPEECH_EXT}"><msx:data xmlns:msx="urn:myspeechmaster:ext:1">`).
-//!   PowerPoint ignores unknown extensions (and drops them when it saves), so a file written here
+//!   Other programs ignore unknown extensions (and drops them when it saves), so a file written here
 //!   and opened here again round-trips every field of every package exactly, while a file edited
-//!   in PowerPoint falls back to the native OOXML that is always written as well.
-//! * **Native mappings** of the extension fields PowerPoint understands: element effects (outer /
+//!   in another program falls back to the native OOXML that is always written as well.
+//! * **Native mappings** of the extension fields the format defines: element effects (outer /
 //!   inner / perspective shadow, glow, soft edges, reflection size, 3-D format and rotation), Alt
 //!   Text, run language / proofing / underline / strike / caps / glow, paragraph indents / exact
-//!   spacing / tabs, WordArt warps, vertical text, column spacing, picture corrections / recolor /
+//!   spacing / tabs, art text warps, vertical text, column spacing, picture corrections / recolor /
 //!   transparency / artistic effects, media trim / fade / bookmarks, equations (`a14:m`).
 
 use super::*;
@@ -34,7 +34,7 @@ pub fn element_stash(el: &Value) -> Value {
         m.remove("_iconSvg");
         m.remove("_iconPng");
         m.remove("_inkPng"); // package draw: the Fallback picture, made again on export
-        m.remove("_tblBake"); // package tables: baked Keynote looks, the worksheet picture and cached values
+        m.remove("_tblBake"); // package tables: baked showcase looks, the worksheet picture and cached values
         m.remove("_sheetPng");
         m.remove("_sheet");
     }

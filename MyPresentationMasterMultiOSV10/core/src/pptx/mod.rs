@@ -1,7 +1,7 @@
 //! PPTX (OOXML PresentationML) export and import.
 
 pub mod chart;
-pub mod chartex; // package charts: Office 2016 chartex parts
+pub mod chartex; // package charts: extended chartex parts
 pub mod crtx; // package charts: chart templates (.crtx)
 pub mod dgmdefs;
 pub mod ext;
@@ -13,8 +13,8 @@ pub mod import;
 pub mod ink; // package draw: ink ⇄ p14:contentPart + InkML
 pub mod ole; // package dnd: attached files as OLE Package objects
 pub mod timing;
-pub mod vba; // package macros: vbaProject.bin (MS-OVBA)
-pub mod transmap; // package limits: app transitions ⇄ PowerPoint transition XML
+pub mod basic_project; // package macros: vbaProject.bin (MS-OVBA)
+pub mod transmap; // package limits: app transitions ⇄ standard PPTX transition XML
 pub mod tblstyles; // package tables: table style definitions (generated)
 
 pub const EMU: f64 = 9525.0;

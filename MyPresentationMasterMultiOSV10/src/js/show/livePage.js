@@ -1,4 +1,4 @@
-// Keynote Live viewer (live.html): follows the presenter's show — slides, builds, transitions,
+// Present Online viewer (live.html): follows the presenter's show — slides, builds, transitions,
 // black / white screen and ink — over the LAN (desktop app) or a BroadcastChannel (web build).
 import { ShowEngine } from './engine.js';
 import { liveLink, deckMedia } from './liveLink.js';

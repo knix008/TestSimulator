@@ -25,7 +25,7 @@ export function designMenuItems() {
     SEP,
     item('dfCustomizeColors'), item('dfCustomizeFonts'), SEP,
     item('dfSaveTheme'), item('dfBrowseThemes'), item('dfBrowseThemesSelected'), SEP,
-    item('slideSize'), item('background'), item('designer'),
+    item('slideSize'), item('background'), item('designSuggest'),
   ].filter(Boolean);
 }
 /** View: colour views, Grid and Guides, Zoom, windows. */

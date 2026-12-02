@@ -7,7 +7,7 @@ import { ownerMap, expandRect } from './grid.js';
 import { literal, parseRange } from './formula.js';
 
 export { TABLE_STYLES };
-export const STYLE_FAMILIES = ['none', 'themed', 'light', 'medium', 'dark', 'keynote'];
+export const STYLE_FAMILIES = ['none', 'themed', 'light', 'medium', 'dark', 'showcase'];
 const BY_ID = new Map(TABLE_STYLES.map((s) => [s.id.toUpperCase(), s]));
 export const styleById = (id) => (id ? BY_ID.get(String(id).toUpperCase()) || null : null);
 export const styleName = (s, lang = 'en') => (s ? (lang === 'ko' ? s.ko : s.en) : '');
@@ -206,7 +206,7 @@ export function galleryGroups() {
     { id: 'light', items: fam('light') },
     { id: 'medium', items: fam('medium') },
     { id: 'dark', items: fam('dark') },
-    { id: 'keynote', items: fam('keynote') },
+    { id: 'showcase', items: fam('showcase') },
   ];
 }
 

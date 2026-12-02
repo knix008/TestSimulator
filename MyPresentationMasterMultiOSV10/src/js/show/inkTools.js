@@ -1,4 +1,4 @@
-// Slide show pointer & ink tools (PowerPoint Pointer Options): laser pointer (colour, size, trail),
+// Slide show pointer & ink tools (Pointer Options): laser pointer (colour, size, trail),
 // pen (colours, widths), highlighter (chisel tip, translucent, multiply so text stays readable),
 // eraser, erase all, arrow options (automatic / visible / hidden) and pointer shapes; the
 // floating show toolbar at the bottom-left with the tools menu and colour swatches.
@@ -174,7 +174,7 @@ export function buildShowToolbar(engine, L = {}) {
   const swatch = (c, on, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = `sw ${cls}`; b.dataset.color = c; b.title = c; b.style.cssText = `width:22px;height:22px;border-radius:50%;background:${c};border:2px solid ${on ? '#3b82f6' : '#666'};cursor:pointer;padding:0;outline:${on ? '2px solid #fff' : 'none'}`; b.addEventListener('click', (e) => { e.stopPropagation(); fn(c); }); return b; };
   const custom = (value, fn, cls) => { const i = document.createElement('input'); i.type = 'color'; i.className = cls; i.value = /^#[0-9a-f]{6}$/i.test(value) ? value : '#ff0000'; i.title = L.customColor || 'Custom colour'; i.style.cssText = 'width:30px;height:24px;border:0;background:none;padding:0;cursor:pointer'; i.addEventListener('input', () => fn(i.value)); i.addEventListener('pointerdown', (e) => e.stopPropagation()); return i; };
   const widthBtn = (w, on, fn, cls, hl) => { const b = document.createElement('button'); b.type = 'button'; b.className = `wd ${cls}`; b.dataset.width = w; b.title = `${w}px`; b.style.cssText = `width:30px;height:26px;border-radius:6px;border:1px solid ${on ? '#3b82f6' : '#555'};background:${on ? '#1e3a5f' : '#2b2f35'};display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0`; b.innerHTML = `<span style="display:block;width:18px;height:${Math.max(1, Math.min(14, w / (hl ? 2.6 : 1.3)))}px;border-radius:2px;background:#ddd"></span>`; b.addEventListener('click', (e) => { e.stopPropagation(); fn(w); }); return b; };
-  const refresh = () => { close(); paintBtn(); };   // a choice closes the menu (PowerPoint)
+  const refresh = () => { close(); paintBtn(); };   // a choice closes the menu
   function toolsMenu(m) {
     const o = engine.opts, tool = engine.tool;
     m.append(

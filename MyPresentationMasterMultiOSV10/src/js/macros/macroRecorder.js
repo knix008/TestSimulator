@@ -19,7 +19,7 @@ const LAYOUT_OF_TYPE = { title: 'ppLayoutTitle', obj: 'ppLayoutText', twoObj: 'p
 const pt = (px) => Math.round(px * 0.75 * 100) / 100;
 
 /** Starts recording into a new macro. */
-export function startRecording({ name, lang = 'vba', description = '' }) {
+export function startRecording({ name, lang = 'basic', description = '' }) {
   if (rec) return;
   rec = { name, lang, description, before: clone(store.doc), lines: [], lastCmd: null, offs: [] };
   rec.offs.push(store.on('change', (label) => onChange(label)));
@@ -112,7 +112,7 @@ function shapeRef(slideIdx, list, el, lang) {
 }
 
 /** Statements turning `a` into `b`; null when the change is outside the object model. */
-export function diffDocs(a, b, lang = 'vba') {
+export function diffDocs(a, b, lang = 'basic') {
   const out = [];
   const js = lang === 'js';
   const S = (vb, jsLine) => out.push(js ? jsLine : vb);

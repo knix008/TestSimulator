@@ -3,7 +3,7 @@
 // Messages: { id, type: 'load', model, files } → { id, ok, speakers, sampleRate }
 //           { id, type: 'synth', text, opts } → { id, ok, pcm (transferred), sampleRate }
 import * as ort from '../../vendor/onnxruntime-web/ort.wasm.min.mjs';
-import { SupertonicModel } from './supertonic.js';
+import { NeuralVoiceModel } from './neural.js';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.proxy = false;
@@ -19,7 +19,7 @@ self.onmessage = async (e) => {
       if (modelId !== e.data.model || !model) {
         await model?.release();
         model = null;
-        model = await SupertonicModel.load(ort, e.data.files);
+        model = await NeuralVoiceModel.load(ort, e.data.files);
         modelId = e.data.model;
       }
       self.postMessage({ id, ok: true, speakers: model.speakerCount, sampleRate: model.sampleRate });

@@ -153,7 +153,7 @@ const altOf = (e) => {
 };
 const textsIn = (e, out = []) => { if (e.text) out.push(plainText(e.text)); for (const c of e.children || []) textsIn(c, out); return out; };
 const isDiagram = (g) => {
-  if (g.smartArt) return true;
+  if (g.diagram) return true;
   let shapes = 0;
   const walk = (list) => { for (const c of list || []) { if (c.type === 'group') walk(c.children); else if (c.type !== 'text' || !c.text) shapes++; } };
   walk(g.children);

@@ -21,8 +21,8 @@ export function ttsSettingsRows({ srow, frow, redraw }) {
   const onBox = check('', s.on, async (v) => { set({ on: v }); if (v) { await ensureVoice(); redraw('tts'); } });
   onBox.classList.add('tts-enable');
   rows.push(srow(t('tts.enable'), t('tts.enableHint'), onBox));
-  rows.push(srow(t('tts.engine'), '', select([{ value: 'supertonic', label: t('tts.engineSupertonic') }, { value: 'system', label: t('tts.engineSystem') }], s.engine, (v) => set({ engine: v }, true))));
-  if (s.engine === 'supertonic') {
+  rows.push(srow(t('tts.engine'), '', select([{ value: 'neural', label: t('tts.engineNeuralVoice') }, { value: 'system', label: t('tts.engineSystem') }], s.engine, (v) => set({ engine: v }, true))));
+  if (s.engine === 'neural') {
     rows.push(srow(t('tts.model'), '', select(allModels().map((m) => ({ value: m.id, label: `${m.label} · ${fmtSize(modelBytes(m))} · ${t('tts.langCount', { n: m.langs.length })}` })), model.id, (v) => set({ model: v }, true))));
     rows.push(srow(t('tts.voice'), '', select(SPEAKERS.slice(0, model.speakers || 10).map((v) => ({ value: String(v.id), label: `${getLang() === 'en' ? v.en : v.ko} (${v.code})` })), String(s.voice), (v) => set({ voice: Number(v) })),
       ibtn('ttsPreview', t('tts.preview'), () => previewVoice(), { cls: 'tts-preview' })));
@@ -41,7 +41,7 @@ export function ttsSettingsRows({ srow, frow, redraw }) {
     sel.addEventListener('keydown', (e) => e.stopPropagation());
     rows.push(srow(t('tts.voice'), hasSystemVoices() ? '' : t('speech.noSynth'), sel, ibtn('ttsPreview', t('tts.preview'), () => previewVoice(), { cls: 'tts-preview' })));
   }
-  const langs = s.engine === 'supertonic' ? model.langs : Object.keys(LANG_NAMES);
+  const langs = s.engine === 'neural' ? model.langs : Object.keys(LANG_NAMES);
   rows.push(srow(t('tts.language'), t('tts.languageHint'), select([{ value: 'auto', label: t('tts.langAuto') }, ...langs.map((c) => ({ value: c, label: langName(c) }))], langs.includes(s.lang) ? s.lang : 'auto', (v) => set({ lang: v }))));
   rows.push(srow(t('tts.speed'), '', numField(s.speed, { min: 0.5, max: 2, step: 0.05, decimals: 2, unit: '×', width: 150, onChange: (v) => set({ speed: v }) })));
   rows.push(srow(t('tts.volume'), '', numField(Math.round((s.volume ?? 1) * 100), { min: 0, max: 100, step: 5, unit: '%', width: 150, onChange: (v) => set({ volume: v / 100 }) })));

@@ -1,4 +1,4 @@
-// Accessibility checker (PowerPoint's Check Accessibility), DOM-free and unit tested:
+// Accessibility checker (Check Accessibility), DOM-free and unit tested:
 // missing alt text, missing / duplicate slide titles, low-contrast text (WCAG 2 ratio),
 // reading order, table header rows, merged cells, hard-to-read font sizes, media without
 // captions, objects off the slide, overflowing text, too much text — each with Fix actions.
@@ -99,7 +99,7 @@ const NEEDS_ALT = new Set(['image', 'chart', 'media', 'icon', 'group', 'model3d'
 const hasAlt = (e) => !!(e.alt?.text?.trim() || e.alt?.decorative);
 export const hasCaptions = (e) => !!(e.captions || e.subtitles || (Array.isArray(e.tracks) && e.tracks.length) || e.captionsBurnedIn);
 
-/** A short automatic description for charts, tables, icons and SmartArt-like groups (Fix › Describe automatically). */
+/** A short automatic description for charts, tables, icons and diagram-like groups (Fix › Describe automatically). */
 export function autoDescription(e, lang = 'en') {
   const ko = lang === 'ko';
   if (e.type === 'chart') {

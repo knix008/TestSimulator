@@ -478,7 +478,7 @@ export function parseOutline(text) {
   return items;
 }
 
-export function insertSmartArt(kind, items) {
+export function insertDiagram(kind, items) {
   const d = store.doc;
   const accentKeys = ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'];
   const n = Math.max(1, items.length);
@@ -546,6 +546,6 @@ export function insertSmartArt(kind, items) {
     });
   }
   const bb = boundsOf(children);
-  const g = makeElement('group', { ...bb, name: `SmartArt ${kind}`, children });
-  return insertElement(g, { label: t('cmd.smartart') });
+  const g = makeElement('group', { ...bb, name: `Diagram ${kind}`, children });
+  return insertElement(g, { label: t('cmd.diagram') });
 }

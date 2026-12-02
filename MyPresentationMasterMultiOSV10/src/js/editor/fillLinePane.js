@@ -1,5 +1,5 @@
-// Format Shape › Fill & Line and Format Background (package fillline) — the PowerPoint task pane
-// sections and Keynote's Fill / Border options:
+// Format Shape › Fill & Line and Format Background (package fillline) — the task pane
+// sections and the Fill / Border options:
 //   Fill: No fill · Solid (colour, transparency) · Gradient (preset gallery, type linear / radial /
 //   rectangular / path, direction, angle, a stop bar with any number of stops — add, remove, drag —
 //   per-stop colour / position / transparency / brightness, rotate with shape) · Picture or texture
@@ -89,7 +89,7 @@ export async function textureFill(id, prev = {}) {
   const media = store.addMedia(bytes, 'image/png', `${id}.png`);
   return { type: 'image', media, mode: 'tile', texture: id, imgW: TEXTURE_SIZE, imgH: TEXTURE_SIZE, tile: { ox: 0, oy: 0, sx: 1, sy: 1, algn: 'tl', mirror: 'none' }, transparency: prev.transparency || 0, rotWithShape: true };
 }
-/** Picks a picture file → an image fill (stretched, as PowerPoint inserts it). */
+/** Picks a picture file → an image fill (stretched, the usual default). */
 export async function pictureFill(prev = {}) {
   const P = await import('../io/platform.js');
   const [f] = await P.pickFiles({ filters: P.FILTERS.image });
@@ -276,7 +276,7 @@ export function fillRows(fill, apply, opts = {}) {
   const f = fill || { type: 'none' };
   const types = FILL_TYPES.filter(([v]) => !(opts.background && (v === 'slideBg' || v === 'none')));
   const sg = seg(types.map(([v, ic, key]) => ({ value: v, icon: ic, title: t(key) })), f.type === 'dynamic' ? '' : f.type, async (v) => {
-    // Picture or texture fill starts with the first texture (as PowerPoint); Insert… picks a picture
+    // Picture or texture fill starts with the first texture; Insert… picks a picture
     if (v === 'image') { if (f.type === 'image') return; const nf = await textureFill('papyrus', f); apply(t('fl.pictureFill'), () => nf); return; }
     apply(t('i.fill'), (old) => convertFill(old, v));
   });

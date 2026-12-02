@@ -1,9 +1,9 @@
-// Slide transitions (PowerPoint + Keynote) between two slide layers. CSS / Web Animations
+// Slide transitions between two slide layers. CSS / Web Animations
 // for most; the WebGL ones (Shred, Fracture, Crush, Origami, Page Curl …) run in
 // glTransitions.js on bitmaps of both slides. Option values (tr.direction) are the side the
 // new slide comes from (catalog.js OPTION_SETS).
 import { transitionInfo, RANDOM_POOL } from './catalog.js';
-import { runDfTransition } from '../designfile/keynoteFx.js';   // package designfile
+import { runDfTransition } from '../designfile/dfTransitions.js';   // package designfile
 
 const vec = (d) => ({ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], upLeft: [-1, -1], upRight: [1, -1], downLeft: [-1, 1], downRight: [1, 1] }[d] || [1, 0]);
 const EASE = 'cubic-bezier(.45,0,.2,1)';
@@ -249,7 +249,7 @@ export function runTransition(tr, outEl, inEl, size) {
       }
       break;
     }
-    // ── Keynote object transitions: every object moves on its own ──
+    // ── object transitions: every object moves on its own ──
     case 'objectCube': case 'objectFlip': case 'objectPop': case 'objectPush': case 'objectRevolve': case 'objectZoom': {
       const bg = inEl.cloneNode(false);
       bg.style.background = inEl.style.background;
@@ -277,7 +277,7 @@ export function runTransition(tr, outEl, inEl, size) {
       });
       break;
     }
-    case 'morph': break;   // handled by the show engine (Magic Move)
+    case 'transform': break;   // handled by the show engine
     case 'none': break;
     default: fadeIn();
   }

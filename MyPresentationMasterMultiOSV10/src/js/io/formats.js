@@ -150,8 +150,8 @@ export async function forExport(doc) {
   let math = null;
   try { math = await import('../render/math.js'); } catch { return doc; }
   const copy = JSON.parse(JSON.stringify(doc));
-  let smartArt = null;
-  try { smartArt = await import('../extras/smartArt.js'); } catch { /* */ }   // package extras
+  let diagram = null;
+  try { diagram = await import('../extras/diagram.js'); } catch { /* */ }   // package extras
   const icons = [], inks = [];
   const walk = (list) => {
     for (const e of list || []) {
@@ -159,12 +159,12 @@ export async function forExport(doc) {
       if (e.text?.paragraphs) for (const p of e.text.paragraphs) for (const r of p.runs || []) if (r.math?.latex) { try { r.math.omml = math.latexToOmml(r.math.latex); } catch { /* */ } }   // package textmore: inline equations (a14:m in the paragraph)
       if (e.type === 'icon') icons.push(e);
       if (e.type === 'ink') inks.push(e);   // package draw: the PowerPoint Fallback picture
-      if (e.type === 'group' && e.smartArt && smartArt) smartArt.syncSmartArtItems(e);   // package extras: data model = the edited texts
+      if (e.type === 'group' && e.diagram && diagram) diagram.syncDiagramItems(e);   // package extras: data model = the edited texts
       if (e.children) walk(e.children);
     }
   };
   for (const s of copy.slides || []) walk(s.elements);
-  (await import('../designfile/keynoteUi.js')).galleriesForExport(copy);   // package designfile: image galleries → picture (+ the gallery in its stash)
+  (await import('../designfile/galleryUi.js')).galleriesForExport(copy);   // package designfile: image galleries → picture (+ the gallery in its stash)
   try { (await import('../textmore/fields.js')).refreshDocFields(copy, { lang: document.documentElement.lang || 'en' }); } catch { /* */ }   // package textmore: field runs carry their current text
   try { const nm = await import('../textmore/notesModel.js'); for (const s of copy.slides || []) if (s.notesBody) s.notesBody = nm.notesBodyOf(s); } catch { /* */ }   // package textmore: notes rewritten as plain text by other features win over a stale body
   for (const list of copy.masters ? masterElementLists(copy) : [copy.master?.elements]) walk(list);   // package master

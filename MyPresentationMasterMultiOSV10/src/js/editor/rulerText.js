@@ -1,4 +1,4 @@
-// Indent markers and tab stops on the horizontal ruler (PowerPoint): for the text being edited
+// Indent markers and tab stops on the horizontal ruler: for the text being edited
 // (or the one selected text object) the ruler shows the text column, the first-line indent (▽),
 // the hanging indent (△), the left indent (▭, moves both) and the tab stops. Drag them to
 // change the paragraph; click the lower half of the ruler to add a tab stop of the kind chosen

@@ -1,5 +1,5 @@
 // package macros: the runnable macros of a document, synchronously (Action Settings › Run macro).
-import { listProcedures } from './vbaParser.js';
+import { listProcedures } from './basicParser.js';
 import { listJsMacros } from './jsMacro.js';
 
 /** ['Module.Name', …] — public Subs / top-level functions without required arguments. */

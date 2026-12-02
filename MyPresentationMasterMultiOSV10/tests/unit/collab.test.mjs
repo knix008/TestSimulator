@@ -255,7 +255,7 @@ export const tests = [
     const d = deck();
     d.slides[2].elements.push(makeElement('icon', { icon: 'star', x: 0, y: 0, w: 10, h: 10 }));
     d.slides[2].animations.push({ id: 'a', target: 'box', kind: 'entrance', effect: 'typewriter', start: 'click', duration: 1, delay: 0 });
-    d.slides[1].transition.effect = 'morph';
+    d.slides[1].transition.effect = 'transform';
     d.protection.final = true;
     const f = compatibilityIssues(d).map((x) => x.feature);
     for (const k of ['icon', 'animation', 'transition2010', 'markFinal']) assert.ok(f.includes(k), k);

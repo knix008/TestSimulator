@@ -1,7 +1,7 @@
 // package macros: the document's macros (doc.macros — Architecture.md › Extension: macros) and the
 // VBA code pages (DOM-free).
 //
-// doc.macros = { modules: [{ name, lang: 'vba' | 'js', kind: 'standard' | 'class' | 'document', source,
+// doc.macros = { modules: [{ name, lang: 'basic' | 'js', kind: 'standard' | 'class' | 'document', source,
 //                attrs?: string[], stream?: string }], vbaProject: mediaId | null, projectName, codepage }
 
 const LABEL = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 1250: 'windows-1250', 1251: 'windows-1251', 1252: 'windows-1252', 1253: 'windows-1253', 1254: 'windows-1254', 1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 1258: 'windows-1258', 65001: 'utf-8', 20127: 'us-ascii', 28591: 'iso-8859-1' };
@@ -100,15 +100,15 @@ export function normalizeMacrosDoc(d) {
   m.codepage = Number(m.codepage) || 1252;
   const seen = new Set();
   m.modules = m.modules.filter((x) => x && typeof x === 'object').map((x, i) => {
-    const mod = { name: String(x.name || `Module${i + 1}`), lang: x.lang === 'js' ? 'js' : 'vba', kind: ['standard', 'class', 'document'].includes(x.kind) ? x.kind : 'standard', source: String(x.source ?? ''), ...(x.attrs ? { attrs: x.attrs } : {}), ...(x.stream ? { stream: x.stream } : {}) };
-    if (x.raw && mod.lang === 'vba') {
+    const mod = { name: String(x.name || `Module${i + 1}`), lang: x.lang === 'js' ? 'js' : 'basic', kind: ['standard', 'class', 'document'].includes(x.kind) ? x.kind : 'standard', source: String(x.source ?? ''), ...(x.attrs ? { attrs: x.attrs } : {}), ...(x.stream ? { stream: x.stream } : {}) };
+    if (x.raw && mod.lang === 'basic') {
       try {
         const text = decodeCodepage(b64ToBytes(x.raw), Number(x.codepage) || m.codepage);
         const sp = splitAttributes(text);
         mod.attrs = sp.attrs;
         mod.source = sp.source.replace(/\n+$/, '\n');
       } catch { /* keep the lossy text */ }
-    } else if (mod.lang === 'vba' && !x.attrs && /^\s*Attribute\s+VB_/i.test(mod.source)) {
+    } else if (mod.lang === 'basic' && !x.attrs && /^\s*Attribute\s+VB_/i.test(mod.source)) {
       const sp = splitAttributes(mod.source);
       mod.attrs = sp.attrs;
       mod.source = sp.source;
@@ -130,11 +130,11 @@ export function macrosForFormat(doc, format) {
   if (!enabled) { const c = { ...doc }; delete c.macros; return c; }
   if (format === 'myspeech') return doc;
   const cp = doc.macros.codepage || 1252;
-  return { ...doc, macros: { ...doc.macros, modules: doc.macros.modules.map((m) => (m.lang === 'vba' ? { ...m, encoded: bytesToB64(encodeCodepage(fullModuleText(m), cp)) } : m)) } };
+  return { ...doc, macros: { ...doc.macros, modules: doc.macros.modules.map((m) => (m.lang === 'basic' ? { ...m, encoded: bytesToB64(encodeCodepage(fullModuleText(m), cp)) } : m)) } };
 }
 
 /** The next free module name: Module1, Module2 … (JsModule1 … for JavaScript, Class1 … for classes). */
-export function nextModuleName(doc, lang = 'vba', kind = 'standard') {
+export function nextModuleName(doc, lang = 'basic', kind = 'standard') {
   const base = lang === 'js' ? 'JsModule' : kind === 'class' ? 'Class' : 'Module';
   const used = new Set(modulesOf(doc).map((m) => m.name.toLowerCase()));
   for (let i = 1; ; i++) if (!used.has(`${base}${i}`.toLowerCase())) return `${base}${i}`;

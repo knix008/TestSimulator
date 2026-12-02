@@ -163,7 +163,7 @@ struct Ex<'a> {
     theme_colors: HashMap<String, String>,
     main_ct: &'static str,
     diagram_n: u32,
-    native_smartart: bool,
+    native_diagram: bool,
     legacy_comments: bool,
     native_hierarchy: bool,
     /// package dnd: OLE embeddings written (path relative to `ppt/`, attachment media id)
@@ -216,7 +216,7 @@ pub fn export_as(b: &Bundle, kind: &str) -> Result<Vec<u8>, String> {
             _ => CT_PRES,
         },
         diagram_n: 0,
-        native_smartart: true,
+        native_diagram: true,
         legacy_comments: false,
         native_hierarchy: true,
         ole_out: Vec::new(),
@@ -851,7 +851,7 @@ impl<'a> Ex<'a> {
                 out.replace_range(start + i..start + i + 8, &format!("<p:spPr bwMode=\"{bw}\">"));
             }
         }
-        // fidelity stash (ignored by PowerPoint) in this element's own nvPr
+        // fidelity stash (ignored by other programs) in this element's own nvPr
         let st = ext::stash_xml(&ext::element_stash(el));
         let tail = &out[start..];
         let a = tail.find("<p:nvPr/>");
@@ -929,9 +929,9 @@ impl<'a> Ex<'a> {
             "table" => self.table(p, el, id, out),
             "worksheet" => self.worksheet_ole(p, el, id, out), // package tables
             "chart" => self.chart(p, el, id, out),
-            "group" if self.smartart_kind(el).is_some() && self.native_smartart => self.smartart(p, el, id, out),
+            "group" if self.diagram_kind(el).is_some() && self.native_diagram => self.diagram(p, el, id, out),
             "group" => {
-                let sa = if s(el, "name").map(|n| n.starts_with("SmartArt")).unwrap_or(false) || el.get("smartArt").map(|v| v.is_object()).unwrap_or(false) { Some("myspeech:smartart") } else { None };
+                let sa = if s(el, "name").map(|n| n.starts_with("Diagram")).unwrap_or(false) || el.get("diagram").map(|v| v.is_object()).unwrap_or(false) { Some("myspeech:diagram") } else { None };
                 let cnv = self.cnvpr(p, el, id, "Group", sa, "");
                 let x = emu(fd(el, "x", 0.0));
                 let y = emu(fd(el, "y", 0.0));
@@ -962,9 +962,9 @@ impl<'a> Ex<'a> {
         }
     }
 
-    /// SmartArt kinds written as native diagrams (the others stay groups).
-    fn smartart_kind(&self, el: &Value) -> Option<&'static str> {
-        let k = el.get("smartArt").and_then(|x| s(x, "kind")).map(|k| k.to_string()).or_else(|| s(el, "name").and_then(|n| n.strip_prefix("SmartArt ")).map(|k| k.to_string()))?;
+    /// diagram graphic kinds written as native diagrams (the others stay groups).
+    fn diagram_kind(&self, el: &Value) -> Option<&'static str> {
+        let k = el.get("diagram").and_then(|x| s(x, "kind")).map(|k| k.to_string()).or_else(|| s(el, "name").and_then(|n| n.strip_prefix("Diagram ")).map(|k| k.to_string()))?;
         Some(match k.as_str() {
             "list" => "list",
             "process" => "process",
@@ -974,22 +974,22 @@ impl<'a> Ex<'a> {
         })
     }
 
-    /// Native SmartArt: data model, layout / style / colour parts and the drawing (the group's
-    /// shapes, so PowerPoint shows exactly what the app drew).
-    fn smartart(&mut self, p: &mut Part, el: &Value, id: u32, out: &mut String) {
-        // hierarchy: PowerPoint rejected our hierarchy layout definition (it fell back to its own
+    /// Native diagram graphics: data model, layout / style / colour parts and the drawing (the group's
+    /// shapes, so readers show exactly what the app drew).
+    fn diagram(&mut self, p: &mut Part, el: &Value, id: u32, out: &mut String) {
+        // hierarchy: a reference reader rejected our hierarchy layout definition (it fell back to its own
         // list layout and hid the child nodes), so a hierarchy goes out as a flat list of all
         // boxes; the app's own structure comes back through the fidelity stash
-        let kind = match self.smartart_kind(el).unwrap_or("list") {
+        let kind = match self.diagram_kind(el).unwrap_or("list") {
             "hierarchy" if !self.native_hierarchy => "list",
             k => k,
         };
         // package limits: a hierarchy with assistants uses the Organization Chart layout (assistant branch)
-        let has_asst = kind == "hierarchy" && el.pointer("/smartArt/assist").and_then(|v| v.as_array()).map(|a| a.iter().any(|v| v.as_u64().map(|i| i > 0).unwrap_or(false))).unwrap_or(false);
+        let has_asst = kind == "hierarchy" && el.pointer("/diagram/assist").and_then(|v| v.as_array()).map(|a| a.iter().any(|v| v.as_u64().map(|i| i > 0).unwrap_or(false))).unwrap_or(false);
         let layout_kind = if has_asst { "orgChart" } else { kind };
         let (lo, cat) = super::dgmdefs::layout_id(layout_kind);
-        // texts: smartArt.items, else the shapes' texts in order
-        let mut items: Vec<String> = el.get("smartArt").map(|x| arr(x, "items").iter().filter_map(|v| v.as_str().map(|t| t.to_string())).collect()).unwrap_or_default();
+        // texts: diagram.items, else the shapes' texts in order
+        let mut items: Vec<String> = el.get("diagram").map(|x| arr(x, "items").iter().filter_map(|v| v.as_str().map(|t| t.to_string())).collect()).unwrap_or_default();
         if items.is_empty() {
             for c in arr(el, "children") {
                 if let Some(tb) = c.get("text").filter(|t| t.is_object()) {
@@ -1015,9 +1015,9 @@ impl<'a> Ex<'a> {
         let mut pts = format!("<dgm:pt modelId=\"{doc}\" type=\"doc\"><dgm:prSet loTypeId=\"urn:microsoft.com/office/officeart/2005/8/layout/{lo}\" loCatId=\"{cat}\" qsTypeId=\"urn:microsoft.com/office/officeart/2005/8/quickstyle/simple1\" qsCatId=\"simple\" csTypeId=\"urn:microsoft.com/office/officeart/2005/8/colors/accent1_2\" csCatId=\"accent1\"/><dgm:spPr/>{empty_t}</dgm:pt>");
         let mut cxns = String::new();
         let mut node_ids: Vec<String> = Vec::new();
-        // package extras: smartArt.levels (one per item, 0 = top) give the data model's tree;
+        // package extras: diagram.levels (one per item, 0 = top) give the data model's tree;
         // without them a hierarchy hangs every item under the first, other kinds are flat
-        let levels: Vec<usize> = el.get("smartArt").map(|x| arr(x, "levels").iter().map(|v| v.as_f64().unwrap_or(0.0).max(0.0) as usize).collect()).unwrap_or_default();
+        let levels: Vec<usize> = el.get("diagram").map(|x| arr(x, "levels").iter().map(|v| v.as_f64().unwrap_or(0.0).max(0.0) as usize).collect()).unwrap_or_default();
         let leveled = levels.len() == items.len() && levels.iter().any(|&l| l > 0);
         let mut stack: Vec<(usize, String)> = Vec::new();   // (level, model id) of the open parents
         let mut child_count: HashMap<String, usize> = HashMap::new();
@@ -1025,8 +1025,8 @@ impl<'a> Ex<'a> {
         for (i, t) in items.iter().enumerate() {
             let nid = g(&format!("n{i}"));
             let (cid, par, sib) = (g(&format!("c{i}")), g(&format!("p{i}")), g(&format!("s{i}")));
-            // package limits: hierarchy assistants are `asst` points (PowerPoint places them beside the parent)
-            let asst = if kind == "hierarchy" && i > 0 && el.pointer("/smartArt/assist").and_then(|v| v.as_array()).map(|a| a.iter().any(|v| v.as_u64() == Some(i as u64))).unwrap_or(false) { " type=\"asst\"" } else { "" };
+            // package limits: hierarchy assistants are `asst` points (readers place them beside the parent)
+            let asst = if kind == "hierarchy" && i > 0 && el.pointer("/diagram/assist").and_then(|v| v.as_array()).map(|a| a.iter().any(|v| v.as_u64() == Some(i as u64))).unwrap_or(false) { " type=\"asst\"" } else { "" };
             let _ = write!(pts, "<dgm:pt modelId=\"{nid}\"{asst}><dgm:prSet phldrT=\"[Text]\"/><dgm:spPr/>{}</dgm:pt>", tx(t));
             let _ = write!(pts, "<dgm:pt modelId=\"{par}\" type=\"parTrans\" cxnId=\"{cid}\"><dgm:prSet/><dgm:spPr/>{empty_t}</dgm:pt><dgm:pt modelId=\"{sib}\" type=\"sibTrans\" cxnId=\"{cid}\"><dgm:prSet/><dgm:spPr/>{empty_t}</dgm:pt>");
             let src = if leveled {
@@ -1101,7 +1101,7 @@ impl<'a> Ex<'a> {
         );
     }
 
-    /// An icon as PowerPoint stores icons: a picture with the SVG (`asvg:svgBlip`) and a PNG
+    /// An icon as PPTX files store icons: a picture with the SVG (`asvg:svgBlip`) and a PNG
     /// fallback (both made by the page, `formats.forExport`); descr keeps name and colour.
     fn icon_pic(&mut self, p: &mut Part, el: &Value, id: u32, out: &mut String) {
         let svg = sd(el, "_iconSvg", "").as_bytes().to_vec();
@@ -1129,7 +1129,7 @@ impl<'a> Ex<'a> {
         );
     }
 
-    /// package draw: ink as PowerPoint writes it — `p14:contentPart` (InkML part) in the Choice, a
+    /// package draw: ink as PPTX files carry it — `p14:contentPart` (InkML part) in the Choice, a
     /// picture of the strokes in the Fallback (`_inkPng` from the page, else drawn here).
     fn ink(&mut self, p: &mut Part, el: &Value, id: u32, out: &mut String) {
         let theme = |c: &str| -> String {
@@ -1142,7 +1142,7 @@ impl<'a> Ex<'a> {
         if strokes.is_empty() {
             return;
         }
-        // PowerPoint fits the bounds of the trace points (not of the drawn lines) into the content
+        // Readers fit the bounds of the trace points (not of the drawn lines) into the content
         // part's frame: the frame is the points' bounds, kept where it is on the slide through the
         // element's rotation / flips. The Fallback picture shows the whole element box.
         let (x0, y0, x1, y1) = super::ink::point_box(&strokes);
@@ -1208,7 +1208,7 @@ impl<'a> Ex<'a> {
         p.rels.add("image", &format!("{}{rel}", p.up), false)
     }
 
-    /// Summary / Section / Slide Zoom (PowerPoint 2016 `pslz` / `psez`) with a picture + slide
+    /// Summary / Section / Slide Zoom (`pslz` / `psez`) with a picture + slide
     /// jump fallback.
     fn zoom(&mut self, p: &mut Part, el: &Value, id: u32, out: &mut String) {
         let target = el.get("target").cloned().unwrap_or(Value::Null);
@@ -1305,7 +1305,7 @@ impl<'a> Ex<'a> {
         Some(rel)
     }
 
-    /// Element types PowerPoint has no part for (camera, 3-D model, …): their `poster` picture,
+    /// Element types PPTX has no part for (camera, 3-D model, …): their `poster` picture,
     /// else an empty frame; the stash keeps the element itself.
     fn poster_pic(&mut self, p: &mut Part, el: &Value, id: u32, out: &mut String) {
         let ty = sd(el, "type", "object").to_string();
@@ -1333,11 +1333,11 @@ impl<'a> Ex<'a> {
             return self.poster_pic(p, &e, id, out);
         };
         let name = s(el, "fileName").filter(|n| !n.is_empty()).unwrap_or("file.bin").to_string();
-        // package limits: an embedded presentation (Paste Options › Embed) is PowerPoint's own embedded
+        // package limits: an embedded presentation (Paste Options › Embed) is the format's own embedded
         // presentation object: the .pptx package part itself, progId PowerPoint.Show.12, shown as its slide
         if sd(el, "embedKind", "") == "presentation" && m.data.starts_with(b"PK") {
             let n = self.ole_out.len() + 1;
-            let path = format!("embeddings/Microsoft_PowerPoint_Presentation{n}.pptx");
+            let path = format!("embeddings/Presentation{n}.pptx");
             self.add(&format!("ppt/{path}"), m.data.clone(), Some("application/vnd.openxmlformats-officedocument.presentationml.presentation"));
             self.ole_out.push((path.clone(), mid.clone()));
             let rid = p.rels.add("http://schemas.openxmlformats.org/officeDocument/2006/relationships/package", &format!("{}{path}", p.up), false);
@@ -1412,7 +1412,7 @@ impl<'a> Ex<'a> {
             _ => {
                 let prst = s(el, "shape").filter(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_alphanumeric())).unwrap_or("rect");
                 // Only the corner family is mapped (shapes.js: radius = adj × min(w, h), same as OOXML);
-                // other presets keep PowerPoint's defaults.
+                // other presets keep the standard defaults.
                 let mut av = String::new();
                 // package fillline: formula-engine presets carry every adjustment (normalised 0..1 over a range)
                 if let Some(names) = super::presets::preset_adj(prst) {
@@ -1446,7 +1446,7 @@ impl<'a> Ex<'a> {
         let cnv = self.cnvpr(p, el, id, if ty == "text" { "TextBox" } else { "Shape" }, descr.as_deref(), "");
         let mut txb = el.get("text").filter(|t| t.is_object()).map(|t| self.txbody(p, t, "p:txBody", if ty == "text" { 1 } else { 0 }));
         if s(el, "placeholder") == Some("number") {
-            // the number becomes PowerPoint's slide number field
+            // the number becomes the standard slide number field
             if let Some(t) = txb.as_mut() {
                 if let (Some(a), Some(b_)) = (t.find("<a:r>"), t.find("</a:r>")) {
                     let run = t[a..b_ + 6].to_string();
@@ -1456,7 +1456,7 @@ impl<'a> Ex<'a> {
             }
         }
         if !p.tpl && s(el, "field") == Some("datetime") {
-            // package master: an automatic date (Header & Footer) is PowerPoint's date field
+            // package master: an automatic date (Header & Footer) is the standard date field
             if let Some(t) = txb.as_mut() {
                 if !t.contains("<a:fld") {
                     if let Some(i) = t.find("<a:endParaRPr") {
@@ -1505,7 +1505,7 @@ impl<'a> Ex<'a> {
                 (String::new(), None)
             }
         } else if let Some(orig) = s(el, "original").filter(|o| matches!(self.media_mime(o).as_str(), "image/x-emf" | "image/emf" | "image/x-wmf" | "image/wmf" | "image/tiff")) {
-            // package dnd: a converted picture whose original PowerPoint reads (EMF / WMF / TIFF) goes out as the original
+            // package dnd: a converted picture whose original PPTX reads (EMF / WMF / TIFF) goes out as the original
             (orig.to_string(), None)
         } else {
             (mid.to_string(), None)
@@ -1514,7 +1514,7 @@ impl<'a> Ex<'a> {
         let Some(rel) = rel else {
             // missing picture: an empty frame keeps position and size
             let cnv = self.cnvpr(p, el, id, "Picture", Some("myspeech:picture-placeholder"), "");
-            // package master: an empty picture placeholder is a real one (PowerPoint shows its icon)
+            // package master: an empty picture placeholder is a real one (readers show its icon)
             let (phx, lock) = match Self::ph_dyn(el, p.tpl) {
                 Some(x) => (x, "<a:spLocks noGrp=\"1\"/>"),
                 None => (String::new(), ""),
@@ -1635,7 +1635,7 @@ impl<'a> Ex<'a> {
         );
     }
 
-    /// package extras: an online video as PowerPoint writes one — `a:videoFile r:link` to the
+    /// package extras: an online video as PPTX files carry one — `a:videoFile r:link` to the
     /// player address (external relationship), the poster frame as the picture, trim in `p14:media`.
     fn online_video(&mut self, p: &mut Part, el: &Value, id: u32, out: &mut String) {
         let embed = s(el, "embed").filter(|u| !u.trim().is_empty()).or_else(|| s(el, "url")).unwrap_or("").trim().to_string();
@@ -1692,15 +1692,15 @@ impl<'a> Ex<'a> {
         let ch = el.get("chart").cloned().unwrap_or(Value::Null);
         self.chart_n += 1;
         let n_ = self.chart_n;
-        // embedded workbook: "Edit Data" in PowerPoint opens it
+        // embedded workbook: "Edit Data" opens it
         let wb = crate::xlsx::write(&super::chart::chart_grid(&ch)).ok();
         let mut cr = Rels::default();
         let wb_rid = wb.map(|bytes| {
             self.defaults.entry("xlsx".into()).or_insert(crate::xlsx::CT_XLSX.into());
-            self.files.push((format!("ppt/embeddings/Microsoft_Excel_Worksheet{n_}.xlsx"), bytes));
-            cr.add("package", &format!("../embeddings/Microsoft_Excel_Worksheet{n_}.xlsx"), false)
+            self.files.push((format!("ppt/embeddings/Worksheet{n_}.xlsx"), bytes));
+            cr.add("package", &format!("../embeddings/Worksheet{n_}.xlsx"), false)
         });
-        // package charts: Office 2016 kinds (histogram, Pareto, box & whisker, waterfall, funnel,
+        // package charts: extended (chartex) kinds (histogram, Pareto, box & whisker, waterfall, funnel,
         // treemap, sunburst, map) as a chartex part in an mc:AlternateContent
         let kind = ch.get("kind").and_then(|k| k.as_str()).unwrap_or("column").to_string();
         if super::chartex::is_chartex(&kind) {
@@ -1709,7 +1709,7 @@ impl<'a> Ex<'a> {
                 super::chartex::chartex_xml(&ch, &|c: &str| this.clr(c, 1.0), wb_rid.as_deref())
             };
             self.add(&format!("ppt/charts/chartEx{n_}.xml"), xml.into_bytes(), Some(super::chartex::CT_CHARTEX));
-            // PowerPoint refuses a chartex part without its style and colour parts
+            // readers refuse a chartex part without its style and colour parts
             self.add(&format!("ppt/charts/style{n_}.xml"), super::chartex::style_xml().into_bytes(), Some(super::chartex::CT_STYLE));
             self.add(&format!("ppt/charts/colors{n_}.xml"), super::chartex::colors_xml().into_bytes(), Some(super::chartex::CT_COLORS));
             cr.add(super::chartex::RT_STYLE, &format!("style{n_}.xml"), false);
@@ -1723,7 +1723,7 @@ impl<'a> Ex<'a> {
             let ns_cx = super::chartex::NS_CX;
             let _ = write!(
                 out,
-                "<mc:AlternateContent xmlns:mc=\"{NS_MC}\"><mc:Choice xmlns:{pre}=\"{uri}\" Requires=\"{pre}\"><p:graphicFrame><p:nvGraphicFramePr>{cnv}<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"{ns_cx}\"><cx:chart xmlns:cx=\"{ns_cx}\" r:id=\"{rid}\"/></a:graphicData></a:graphic></p:graphicFrame></mc:Choice><mc:Fallback><p:sp><p:nvSpPr>{cnv}<p:cNvSpPr><a:spLocks noTextEdit=\"1\"/></p:cNvSpPr><p:nvPr/></p:nvSpPr><p:spPr>{}<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr vertOverflow=\"clip\" horzOverflow=\"clip\"/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"1100\"/><a:t>This chart isn't available in your version of PowerPoint.</a:t></a:r></a:p></p:txBody></p:sp></mc:Fallback></mc:AlternateContent>",
+                "<mc:AlternateContent xmlns:mc=\"{NS_MC}\"><mc:Choice xmlns:{pre}=\"{uri}\" Requires=\"{pre}\"><p:graphicFrame><p:nvGraphicFramePr>{cnv}<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"{ns_cx}\"><cx:chart xmlns:cx=\"{ns_cx}\" r:id=\"{rid}\"/></a:graphicData></a:graphic></p:graphicFrame></mc:Choice><mc:Fallback><p:sp><p:nvSpPr>{cnv}<p:cNvSpPr><a:spLocks noTextEdit=\"1\"/></p:cNvSpPr><p:nvPr/></p:nvSpPr><p:spPr>{}<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr vertOverflow=\"clip\" horzOverflow=\"clip\"/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"1100\"/><a:t>This chart isn't available in your version of PPTX.</a:t></a:r></a:p></p:txBody></p:sp></mc:Fallback></mc:AlternateContent>",
                 self.xfrm(el, "p:xfrm"),
                 self.xfrm(el, "a:xfrm")
             );
@@ -1784,7 +1784,7 @@ impl<'a> Ex<'a> {
             return if attrs.is_empty() { String::new() } else { format!("<p:transition{attrs}/>") };
         }
         let dir = sd(t, "direction", "left");
-        // package limits: every app transition → PowerPoint's own XML (Keynote ones → the closest)
+        // package limits: every app transition → standard PPTX XML (the app-only ones → the closest)
         if let Some((req, ext_el, std_el)) = super::transmap::native(effect, dir) {
             let ns = match req {
                 "p159" => format!(" xmlns:p159=\"{NS_P159}\""),
@@ -1821,7 +1821,7 @@ impl<'a> Ex<'a> {
             _ => "<p:fade/>".to_string(),
         };
         let (req, ext_el) = match effect {
-            "morph" => ("p159", "<p159:morph option=\"byObject\"/>".to_string()),
+            "transform" => ("p159", "<p159:morph option=\"byObject\"/>".to_string()),
             "cube" => ("p14", format!("<p14:prism dir=\"{side}\"/>")),
             "flip" => ("p14", format!("<p14:flip dir=\"{lr}\"/>")),
             "doors" => ("p14", "<p14:doors dir=\"vert\"/>".to_string()),
@@ -1829,7 +1829,7 @@ impl<'a> Ex<'a> {
             "swap" => ("p14", format!("<p14:switch dir=\"{lr}\"/>")),
             "rotate" => ("p14", format!("<p14:vortex dir=\"{side}\"/>")),
             "reveal" => ("p14", format!("<p14:reveal dir=\"{lr}\"/>")),
-            // PowerPoint 2010 / 2013 transitions under their OOXML names
+            // newer (p14 / p15) transitions under their OOXML names
             "vortex" => ("p14", format!("<p14:vortex dir=\"{side}\"/>")),
             "ripple" => ("p14", "<p14:ripple/>".to_string()),
             "honeycomb" => ("p14", "<p14:honeycomb/>".to_string()),
@@ -2361,13 +2361,13 @@ impl<'a> Ex<'a> {
             let creation_id = 1000 + num as u64 * 7919;
             let mut slide_ext = format!("<p:ext uri=\"{{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}}\"><p14:creationId xmlns:p14=\"{NS_P14}\" val=\"{creation_id}\"/></p:ext>");
             if !cms.is_empty() {
-                // modern comments only: PowerPoint 365 shows a legacy copy as a second set of comments
+                // modern comments only: readers show a legacy copy as a second set of comments
                 if self.legacy_comments {
                     let xml = self.comments_xml(cms, &mut authors);
                     self.add(&format!("ppt/comments/comment{num}.xml"), xml.into_bytes(), Some(CT_COMMENTS));
                     p.rels.add("comments", &format!("../comments/comment{num}.xml"), false);
                 }
-                // modern comments (PowerPoint 365): threads, replies, resolved state
+                // modern comments: threads, replies, resolved state
                 let sld_id = 255 + num as u64;
                 let name = format!("modernComment_{sld_id:X}_{}.xml", Self::guid(&format!("mc{num}")).trim_matches(|c| c == '{' || c == '}').replace('-', "").chars().take(8).collect::<String>());
                 let mx = self.modern_comments_xml(cms, sld_id, creation_id, &mut modern_authors, &p.ids);
@@ -2394,9 +2394,9 @@ impl<'a> Ex<'a> {
         pr.add("presProps", "presProps.xml", false);
         pr.add("viewProps", "viewProps.xml", false);
         pr.add("tableStyles", "tableStyles.xml", false);
-        // package macros: the VBA project of a macro-enabled presentation
+        // package macros: the BASIC macro project of a macro-enabled presentation
         if self.macro_enabled {
-            if let Some(bin) = super::vba::bin_for_export(doc, self.bundle) {
+            if let Some(bin) = super::basic_project::bin_for_export(doc, self.bundle) {
                 pr.add("http://schemas.microsoft.com/office/2006/relationships/vbaProject", "vbaProject.bin", false);
                 self.add("ppt/vbaProject.bin", bin, Some(CT_VBA_PROJECT));
             }
@@ -2470,7 +2470,7 @@ impl<'a> Ex<'a> {
             if let Some(o) = st.as_object_mut() {
                 o.remove("slides");
                 o.remove("master");
-                // package macros: a macro-free file carries no macros (PowerPoint's "VB project" warning)
+                // package macros: a macro-free file carries no macros (readers warn about a macro project)
                 if !self.macro_enabled {
                     o.remove("macros");
                 } else if let Some(Value::Array(mods)) = o.get_mut("macros").and_then(|m| m.get_mut("modules")) {
@@ -2604,7 +2604,7 @@ impl<'a> Ex<'a> {
             self.add("docProps/custom.xml", cx.into_bytes(), Some("application/vnd.openxmlformats-officedocument.custom-properties+xml"));
             root.add("custom-properties", "docProps/custom.xml", false);
         }
-        // (no docProps thumbnail: PowerPoint rejected packages carrying a PNG thumbnail part)
+        // (no docProps thumbnail: a reference reader rejected packages carrying a PNG thumbnail part)
 
         // content types
         let mut ct = format!("{XML_HEAD}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>");

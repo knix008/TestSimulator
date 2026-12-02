@@ -1,4 +1,4 @@
-// Right panel (Keynote-style inspector): Format · Animate · Slide · Document · AI.
+// Right panel (inspector): Format · Animate · Slide · Document · AI.
 import { store } from '../core/store.js';
 import { t, L, getLang } from '../core/i18n.js';
 import { uid, debounce, escapeHtml } from '../core/util.js';
@@ -20,7 +20,7 @@ import { linkSummary } from '../extras/links.js';   // package extras
 import { onlineVideoSection } from '../extras/onlineVideo.js';   // package extras
 import { pollSections } from '../online/pollUi.js';   // package online
 import { addinSections } from '../online/addins.js';   // package online
-import { smartArtSection } from '../extras/smartArtUi.js';   // package extras
+import { diagramSection } from '../extras/diagramUi.js';   // package extras
 import { renderAiPanel } from '../ai/aiPanel.js';
 import { mediaSections, cameraSections, modelSections, slideMediaSections, documentMediaSections } from '../media/mediaInspector.js';   // package media
 import { autoShowProperties, slidePropsPart, multiHint, objectStateSection, typeParts, initPaneTidy } from './inspectorExtra.js';   // package start
@@ -69,7 +69,7 @@ export function refreshInspector() {
   if (!store.doc) { el.innerHTML = ''; return; }
   if (tab === 'ai') { if (!el.querySelector('.ai-panel')) { el.innerHTML = ''; el.appendChild(renderAiPanel()); } return; }
   if (tab === 'review') { import('../proof/reviewPane.js').then((m) => { if (host() === el) m.mountReview(el); }); return; }   // package proof
-  if (TM_PANES.includes(tab)) { if (!el.querySelector('.tm-pane')) el.innerHTML = ''; mountTmPane(tab, el); return; }   // package textmore: Reuse Slides, Styles, SmartArt Text Pane
+  if (TM_PANES.includes(tab)) { if (!el.querySelector('.tm-pane')) el.innerHTML = ''; mountTmPane(tab, el); return; }   // package textmore: Reuse Slides, Styles, diagram graphic Text Pane
   // The pane keeps its scroll position (user rule: choosing something in it must not move the
   // contents up). The position is remembered per tab from the user's own scrolling and put back
   // after the redraw — again on the next frames, because sections added asynchronously (other
@@ -142,8 +142,8 @@ function formatTab() {
   if (types.has('zoom') && els.length === 1) out.push(zoomSection(e, { section }));   // package show
   if (types.has('onlineVideo') && els.length === 1) out.push(onlineVideoSection(e));   // package extras
   if (types.has('addin') && els.length === 1) out.push(...(e.addin === 'poll' ? pollSections(e) : addinSections(e)));   // package online
-  if (els.length === 1 && smartArtSection(e)) out.push(smartArtSection(e));   // package extras
-  out.push(...tmFormatSections());   // package textmore: SmartArt Design
+  if (els.length === 1 && diagramSection(e)) out.push(diagramSection(e));   // package extras
+  out.push(...tmFormatSections());   // package textmore: Diagram Graphic Design
   if (types.has('ink')) out.push(...inkSections(els));   // package draw
   out.unshift(multiHint(els)); out.push(...typeParts(els, { fillSection, lineSection, shown: out }));   // package start
   if ([...types].some((x) => ['shape', 'freeform', 'text', 'image', 'icon'].includes(x))) out.push(shapeToolsSection(els));   // package text
@@ -175,7 +175,7 @@ function styleSection() {
 }
 
 function fillSection(e) {
-  return fillSectionFL(e, section);   // package fillline: Format Shape › Fill (every PowerPoint fill type)
+  return fillSectionFL(e, section);   // package fillline: Format Shape › Fill (every OOXML fill type)
 }
 function fillSectionBasic(e) {   // (before package fillline)
   const f = e.fill || { type: 'none' };
@@ -246,7 +246,7 @@ function textSection(e) {
     row('', h('div', { class: 'ibtn-row' },
       ibtn('', 'Aa', () => textFormat({ caps: !r('caps') }), { title: 'CAPS', cls: r('caps') ? 'on' : '' }),
       ibtn('shadow', '', () => textFormat({ shadow: !r('shadow') }), { title: t('i.shadow'), cls: r('shadow') ? 'on' : '' }),
-      ibtn('wordart', '', () => textFormat({ outline: r('outline') ? null : { width: 1.5, color: '#000000' } }), { title: 'Outline', cls: r('outline') ? 'on' : '' }))),
+      ibtn('artText', '', () => textFormat({ outline: r('outline') ? null : { width: 1.5, color: '#000000' } }), { title: 'Outline', cls: r('outline') ? 'on' : '' }))),
   );
   if (e.text) {
     out.append(
@@ -395,7 +395,7 @@ export function backgroundSection(s, { forDialog = false } = {}) {
   if (bg && false) {
     out.append(row(t('i.fill'), seg([{ value: 'solid', label: t('i.solid') }, { value: 'gradient', label: t('i.gradient') }, { value: 'image', label: t('i.picture') }, { value: 'dynamic', label: t('dyn.title') }], bg.type, (v) => {
       if (v === 'image') { import('../io/files.js').then((m) => m.pickImageForBackground(s)); return; }
-      if (v === 'dynamic') { B(t('i.background'), (x) => { x.background = defaultDynamicFill(); }); return; }   // package show: Keynote dynamic backgrounds
+      if (v === 'dynamic') { B(t('i.background'), (x) => { x.background = defaultDynamicFill(); }); return; }   // package show: dynamic backgrounds
       B(t('i.background'), (x) => { const c = x.background.color || x.background.stops?.[0]?.color || '#ffffff'; x.background = v === 'solid' ? { type: 'solid', color: c } : { type: 'gradient', kind: 'linear', angle: 135, stops: [{ pos: 0, color: c }, { pos: 1, color: 'theme:accent1' }] }; });
     })));
     if (bg.type === 'solid') out.append(row(t('i.color'), colorButton(bg.color, (v) => B(t('i.background'), (x) => { x.background.color = v || '#ffffff'; }), { allowNone: false })));
@@ -412,7 +412,7 @@ export function backgroundSection(s, { forDialog = false } = {}) {
   return out;
 }
 
-function transitionSection() { return transitionPanel(); }   // package show: every PowerPoint / Keynote transition (editor/animPane.js)
+function transitionSection() { return transitionPanel(); }   // package show: every transition (editor/animPane.js)
 
 // ───────────── Document ─────────────
 function documentTab() {

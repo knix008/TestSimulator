@@ -3,7 +3,7 @@
 // case (render/textfx.js).
 import { parseLatex, latexToMathML, latexToOmml, latexToText, attachOmml, mathAlnum } from '../../src/js/render/math.js';
 import { parsePath, serializePath, flattenCmds, booleanOp, fragment, ringArea, boundsOfRings, components, splitSubpaths, cmdsToNodes, nodesToCmds, splitSegment, setNodeType, arcToCubics, insideShape } from '../../src/js/render/pathBool.js';
-import { warpPoint, WARPS, layoutTabs, changeCaseText, SHAPE_STYLES, WORDART_STYLES, SHADOW_PRESETS, REFLECTION_PRESETS, ROT3D_PRESETS, BEVELS, elementFx, rot3dCss, runFxCss, applyShapeStyle, applyWordArt, textBlockFx, extrudeSvg } from '../../src/js/render/textfx.js';
+import { warpPoint, WARPS, layoutTabs, changeCaseText, SHAPE_STYLES, ART_TEXT_STYLES, SHADOW_PRESETS, REFLECTION_PRESETS, ROT3D_PRESETS, BEVELS, elementFx, rot3dCss, runFxCss, applyShapeStyle, applyArtText, textBlockFx, extrudeSvg } from '../../src/js/render/textfx.js';
 import { EQ_GALLERIES_TEX } from './text.fixtures.mjs';
 
 const assert = (c, m) => { if (!c) throw new Error(m); };
@@ -201,14 +201,14 @@ export const tests = [
     assert(changeCaseText('straße', 'upper').length === 6, 'length kept');
   } },
   { name: 'presets: 42 shape styles, 20 WordArt styles, 23 shadows, 9 reflections, 12 bevels, 3-D rotations', run: () => {
-    assert(SHAPE_STYLES.length === 42 && WORDART_STYLES.length === 20, 'styles');
+    assert(SHAPE_STYLES.length === 42 && ART_TEXT_STYLES.length === 20, 'styles');
     assert(SHADOW_PRESETS.outer.length + SHADOW_PRESETS.inner.length + SHADOW_PRESETS.perspective.length === 23, 'shadows');
     assert(REFLECTION_PRESETS.length === 9 && Object.keys(BEVELS).length === 12 && ROT3D_PRESETS.length >= 25, 'galleries');
     const e = { fill: { type: 'none' }, line: { width: 0 }, text: { paragraphs: [{ runs: [{ text: 'x' }] }] } };
     applyShapeStyle(e, SHAPE_STYLES.at(-1), theme);
     assert(e.fill.type === 'gradient' && e.shadow && e.format3d.bevel, 'intense');
     const tb = { paragraphs: [{ runs: [{ text: 'x', color: '#000' }] }] };
-    applyWordArt(tb, WORDART_STYLES[6]);
+    applyArtText(tb, ART_TEXT_STYLES[6]);
     assert(tb.paragraphs[0].runs[0].fill.type === 'gradient' && tb.reflection, 'WordArt 7');
   } },
   { name: 'element effects → CSS / SVG filters (shadow kinds, glow, soft edge, bevel, depth, 3-D rotation, reflection)', run: () => {

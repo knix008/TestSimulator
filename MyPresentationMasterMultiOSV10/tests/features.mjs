@@ -92,13 +92,13 @@ export const FEATURES = [
   F('INS-013', 'Insert', 'elbow', '꺾인 연결선', 'Elbow Connector'),
   F('INS-014', 'Insert', 'curved', '곡선 연결선', 'Curved Connector'),
   F('INS-015', 'Insert', 'pen', '펜(자유형)', 'Pen (Freeform)'),
-  F('INS-016', 'Insert', 'smartart', 'SmartArt 다이어그램', 'SmartArt Diagram'),
+  F('INS-016', 'Insert', 'diagram', 'SmartArt 다이어그램', 'SmartArt Diagram'),
   F('INS-017', 'Insert', 'symbol', '기호', 'Symbol'),
   F('INS-018', 'Insert', 'link', '하이퍼링크', 'Hyperlink'),
   F('INS-019', 'Insert', 'comment', '메모', 'Comment'),
   F('INS-020', 'Insert', 'date', '날짜 및 시간', 'Date & Time'),
   F('INS-021', 'Insert', 'slideNumber', '슬라이드 번호', 'Slide Number'),
-  F('INS-022', 'Insert', 'wordart', 'WordArt', 'WordArt'),
+  F('INS-022', 'Insert', 'artText', 'WordArt', 'WordArt'),
   F('INS-023', 'Insert', 'equation', '수식', 'Equation'),
   F('FMT-001', 'Format', 'bold', '굵게', 'Bold'),
   F('FMT-002', 'Format', 'italic', '기울임꼴', 'Italic'),
@@ -275,7 +275,7 @@ export const FEATURES = [
   F('SHOW-012', 'Slide Show', 'zoomSection', '구역 확대/축소', 'Section Zoom'),
   F('SHOW-013', 'Slide Show', 'zoomSlide', '슬라이드 확대/축소', 'Slide Zoom'),
   F('SHOW-014', 'Slide Show', 'subtitleSettings', '자막 설정', 'Subtitle Settings'),
-  F('SHOW-015', 'Slide Show', 'keynoteLive', '온라인 프레젠테이션(Keynote Live)', 'Present Online (Keynote Live)'),
+  F('SHOW-015', 'Slide Show', 'presentLive', '온라인 프레젠테이션(Keynote Live)', 'Present Online (Keynote Live)'),
   F('SHOW-016', 'Slide Show', 'dynamicBackground', '동적 배경', 'Dynamic Background'),
   F('COL-001', 'Collaboration', 'info', '정보', 'Info'),
   F('COL-002', 'Collaboration', 'versionHistory', '버전 기록', 'Version History'),
@@ -319,7 +319,7 @@ export const FEATURES = [
   F('PRF-012', 'Proofing', 'dictate', '받아쓰기', 'Dictate'),
   F('PRF-013', 'Proofing', 'readAloud', '소리 내어 읽기', 'Read Aloud'),
   F('PRF-014', 'Proofing', 'readAloudPane', '소리 내어 읽기 설정', 'Read Aloud Options'),
-  F('PRF-015', 'Proofing', 'designer', '디자인 아이디어', 'Design Ideas'),
+  F('PRF-015', 'Proofing', 'designSuggest', '디자인 아이디어', 'Design Ideas'),
   F('PRF-016', 'Proofing', 'accessibility', '접근성 검사', 'Check Accessibility'),
   F('PRF-017', 'Proofing', 'readingOrder', '읽기 순서', 'Reading Order'),
   F('PRF-018', 'Proofing', 'altText', '대체 텍스트', 'Alt Text'),
@@ -586,9 +586,9 @@ export const FEATURES = [
   F('CLIP-013', 'Image Library', null, '타일 크기·열 수(3/4/6/8/12)', 'Tile sizes and columns (3/4/6/8/12)'),
   F('START-013', 'Start Screen', null, '시작 화면 순서(프로그램·시작하기·최근 파일)', 'Start screen order (program card, Get Started, Recent)'),
   // ── package extras (tests carry "[F:EXT-0xx]" tags: tests/unit/extras.test.mjs, tests/e2e/extras.suite.mjs, core Rust tests) ──
-  F('EXT-001', 'Insert', 'convertToSmartArt', 'SmartArt로 변환(갤러리·실시간 미리 보기·하위 수준=계층)', 'Convert to SmartArt (gallery, live preview, nested bullets = levels)'),
-  F('EXT-002', 'Insert', 'smartArtToText', 'SmartArt → 텍스트로 변환', 'SmartArt → Convert to Text'),
-  F('EXT-003', 'Insert', 'smartArtToShapes', 'SmartArt → 도형으로 변환(그룹 해제된 도형)', 'SmartArt → Convert to Shapes (ungrouped shapes)'),
+  F('EXT-001', 'Insert', 'convertToDiagram', 'SmartArt로 변환(갤러리·실시간 미리 보기·하위 수준=계층)', 'Convert to SmartArt (gallery, live preview, nested bullets = levels)'),
+  F('EXT-002', 'Insert', 'diagramToText', 'SmartArt → 텍스트로 변환', 'SmartArt → Convert to Text'),
+  F('EXT-003', 'Insert', 'diagramToShapes', 'SmartArt → 도형으로 변환(그룹 해제된 도형)', 'SmartArt → Convert to Shapes (ungrouped shapes)'),
   F('EXT-004', 'File', 'exportHandouts', 'Microsoft Word에서 유인물 만들기(5가지 레이아웃, 붙여넣기/연결)', 'Create Handouts in Microsoft Word (5 layouts, paste / paste link)'),
   F('EXT-005', 'File', 'packagePresentation', '프레젠테이션 패키지(폴더/ZIP, 연결 파일, 글꼴, 안내 파일)', 'Package Presentation (folder / ZIP, linked files, fonts, README)'),
   F('EXT-006', 'Media', 'onlineVideo', '온라인 비디오(YouTube·Vimeo·퍼가기 코드, 포스터 프레임)', 'Online Video (YouTube, Vimeo, embed code, poster frame)'),
@@ -714,7 +714,7 @@ export const FEATURES = [
   F('MST-012', 'Slide', 'phPic', '개체 틀 삽입: 그림', 'Insert Placeholder: Picture'),
   F('MST-013', 'Slide', 'phChart', '개체 틀 삽입: 차트', 'Insert Placeholder: Chart'),
   F('MST-014', 'Slide', 'phTable', '개체 틀 삽입: 표', 'Insert Placeholder: Table'),
-  F('MST-015', 'Slide', 'phSmartArt', '개체 틀 삽입: SmartArt', 'Insert Placeholder: SmartArt'),
+  F('MST-015', 'Slide', 'phDiagram', '개체 틀 삽입: SmartArt', 'Insert Placeholder: SmartArt'),
   F('MST-016', 'Slide', 'phMedia', '개체 틀 삽입: 미디어', 'Insert Placeholder: Media'),
   F('MST-017', 'Slide', 'phOnline', '개체 틀 삽입: 온라인 이미지', 'Insert Placeholder: Online Image'),
   F('MST-018', 'Slide', 'layoutTitle', '레이아웃 제목 확인란', 'Layout Title check box'),
@@ -774,7 +774,7 @@ export const FEATURES = [
   F('TBL-034', 'Format', 'tblSortAsc', '오름차순 정렬', 'Sort Ascending'),
   F('TBL-035', 'Format', 'tblSortDesc', '내림차순 정렬', 'Sort Descending'),
   F('TBL-036', 'Format', 'tblConditional', '조건부 강조(규칙)', 'Conditional Highlighting (rules)'),
-  F('TBL-037', 'Insert', 'tblExcel', 'Excel 스프레드시트 삽입(포함된 워크시트)', 'Insert Excel Spreadsheet (embedded worksheet)'),
+  F('TBL-037', 'Insert', 'tblSheet', 'Excel 스프레드시트 삽입(포함된 워크시트)', 'Insert Excel Spreadsheet (embedded worksheet)'),
   F('TBL-038', 'Insert', 'tblEditSheet', '워크시트 편집(수식 입력줄, 서식)', 'Edit Worksheet (formula bar, formats)'),
   F('TBL-039', 'Edit', 'tblPasteTable', '표로 붙여넣기', 'Paste as Table'),
   F('TBL-040', 'Format', null, '표 스타일을 테마 색에서 파생(PowerPoint 정의)', 'Table styles derived from the theme colours (PowerPoint definitions)'),
@@ -975,7 +975,7 @@ export const FEATURES = [
   // ── package macros (tests carry "[F:MAC-0xx]" tags: tests/unit/macros.test.mjs, tests/e2e/macros.suite.mjs; Rust: COVERAGE) ──
   F('MAC-001', 'Developer', null, '개발 도구 메뉴(매크로·편집기·기록·보안)', 'Developer menu (macros, editor, recorder, security)'),
   F('MAC-002', 'Developer', 'macros', '매크로 대화 상자(목록·실행·한 단계씩·편집·만들기·삭제)', 'Macros dialog (list, Run, Step Into, Edit, Create, Delete)'),
-  F('MAC-003', 'Developer', 'vbaEditor', '매크로 편집기(구문 색·줄 번호·실행·중지)', 'Macro editor (syntax colours, line numbers, Run, Stop)'),
+  F('MAC-003', 'Developer', 'basicEditor', '매크로 편집기(구문 색·줄 번호·실행·중지)', 'Macro editor (syntax colours, line numbers, Run, Stop)'),
   F('MAC-004', 'Developer', null, '모듈 추가·이름 바꾸기·삭제(VBA·JavaScript)', 'Add / rename / delete modules (VBA, JavaScript)'),
   F('MAC-005', 'Developer', null, 'VBA 하위 집합 해석기(Sub/Function·제어문·With·On Error·내장 함수)', 'VBA subset interpreter (Sub/Function, control flow, With, On Error, built-ins)'),
   F('MAC-006', 'Developer', null, 'PowerPoint 개체 모델(Application·Slides·Shapes·TextRange·Fill·SlideShowWindows)', 'PowerPoint object model (Application, Slides, Shapes, TextRange, Fill, SlideShowWindows)'),
@@ -1025,6 +1025,17 @@ export const FEATURES = [
   F('TTS-015', 'Slide Show', null, '읽기용 보기에서도 노트 읽어 주기', 'Narration in Reading View'),
   F('TTS-016', 'Slide Show', null, 'Supertonic 2/3 INT8 엔진(onnxruntime-web, 31개 언어, 화자 10명, 오프라인)', 'Supertonic 2 / 3 INT8 engine (onnxruntime-web, 31 languages, 10 speakers, offline)'),
   // ── end tts ──
+  // ── package remote (tests carry "[F:RMT-0xx]" tags: tests/unit/remote.test.mjs, tests/e2e/remote.suite.mjs) ──
+  F('RMT-001', 'Slide Show', 'remoteSettings', '설정 › 프레젠테이션 리모컨: 사용, 동작별 키, 익히기(단추를 눌러 키 기록), 기본값, 시험 상자', 'Settings › Presenter Remote: on/off, keys per action, Learn (press the button to record its key), defaults, test box'),
+  F('RMT-002', 'Slide Show', null, '프레젠테이션 리모컨(USB 포인터)으로 쇼 조작: 다음·이전(애니메이션 포함)·검은/흰 화면·첫/마지막 슬라이드·펜·레이저', 'Drive the show with a presenter remote (USB pointer): next / previous (with builds), black / white screen, first / last slide, pen, laser'),
+  F('RMT-003', 'Slide Show', null, '시작/끝 단추: 편집기에서 F5·Shift+F5(또는 익힌 키)로 시작, 쇼에서는 같은 단추·Esc로 끝내기', 'Start / stop button: F5 / Shift+F5 (or a learned key) starts in the editor; the same button or Esc ends a running show'),
+  F('RMT-004', 'Slide Show', null, '누르고 있는 단추의 키 반복 억제(반복 간격마다 한 번)', 'Held-button key repeat debounced (once per repeat interval)'),
+  F('RMT-005', 'Slide Show', null, '미디어 키(다음·이전·재생/일시 정지·정지)와 음량 키(옵션)', 'Media keys (next, previous, play/pause, stop) and volume keys (option)'),
+  F('RMT-006', 'Slide Show', null, '레이저 포인터 제스처: 단추 길게 누르기 또는 두 번 누르기', 'Laser pointer gesture: long press or double press of a button'),
+  F('RMT-007', 'Slide Show', null, '에어 마우스 포인터: 휠로 넘기기(한 번에 한 장), 움직이면 포인터·레이저 표시', 'Air-mouse pointers: wheel advances (one slide per turn), movement shows the pointer / laser'),
+  F('RMT-008', 'Slide Show', null, '발표자 보기와 데스크톱 쇼 창에서도 리모컨, 주 창에 남은 키는 쇼로 전달', 'Remote in the presenter view and the desktop show window; keys left in the main window are forwarded'),
+  F('RMT-009', 'Slide Show', null, '키 인식: 물리 키 코드(자판 배열·한글 입력기 무관), Num Lock 꺼진 숫자 패드', 'Key recognition: physical key codes (any layout, Korean IME), keypad with Num Lock off'),
+  // ── end remote ──
 ];
 
 export const COVERAGE = {
@@ -1094,7 +1105,7 @@ export const COVERAGE = {
   'INS-023': ['web:text:equation Insert › Equation opens the editor', 'web:text:equation Insert makes an equation object rendered as MathML'],
   'INS-024': ['js:shapes shape catalogue: unique ids, categories, names', 'js:shapes gallery icons are small well-formed svgs', 'web:objects every object type can be inserted and rendered'],
   'INS-025': ['js:charts chart kinds and samples', 'js:charts every kind renders well-formed svg', 'js:pptx charts: all 8 kinds round-trip'],
-  'INS-026': ['web:objects every object type can be inserted and rendered', 'rust:core smartart_drawing_import'],
+  'INS-026': ['web:objects every object type can be inserted and rendered', 'rust:core diagram_drawing_import'],
   'INS-027': ['web:show:actions Action Settings: hyperlink to a slide on click; Action Buttons insert with their action', 'js:show action buttons and dynamic backgrounds render'],
   'INS-028': ['js:icons icon catalogue: about 120+ icons', 'js:icons iconSvg builds a balanced svg'],
   // ── Format ──
@@ -1151,7 +1162,7 @@ export const COVERAGE = {
   'SHOW-017': ['web:show the slide show runs builds, advances, goes back and ends'],
   'SHOW-018': ['web:show:transitions every CSS transition and every WebGL transition runs to the end', 'js:show every transition of PowerPoint and Keynote is listed with an engine'],
   'SHOW-019': ['web:show Magic Move (morph) between duplicated slides', 'js:model a duplicated slide keeps match ids for Magic Move'],
-  'SHOW-020': ['web:show:morph Morph by words and by characters'],
+  'SHOW-020': ['web:show:transform Morph by words and by characters'],
   'SHOW-021': ['web:show:showtools during the show: navigator, magnifier, keyboard help, pen + highlighter, keep ink', 'js:show ink strokes become freeform elements'],
   'SHOW-022': ['web:show:transitions transition gallery: categories, options, sound'],
   'SHOW-023': ['js:show QR codes: versions, sizes and SVG'],
@@ -1340,7 +1351,7 @@ export const COVERAGE = {
   'IO-012': ['rust:core password_protected_odp'],
   'IO-013': ['rust:core legacy_ppt_import_when_available'],
   'IO-014': ['web:pptx:pptx plain .pptx export keeps an embedded chart workbook', 'rust:core chart_values_come_from_the_workbook_when_caches_are_missing', 'rust:core workbook_round_trip'],
-  'IO-015': ['rust:core smartart_drawing_import'],
+  'IO-015': ['rust:core diagram_drawing_import'],
   'IO-016': ['rust:core extension_fields_round_trip_exactly_through_the_stash', 'js:pptx exportAs pptx / ppsx / potx: detect, _source and the round trip of extras'],
   'IO-017': ['rust:core extension_fields_map_to_native_ooxml', 'rust:core pptx_package_is_valid_and_round_trips_extras'],
   'IO-018': ['rust:core native_timing_round_trip'],
@@ -1361,7 +1372,7 @@ export const COVERAGE = {
   'PRF-012': ['web:proof:speech Dictate types recognised speech into the text box'],
   'PRF-013': ['web:proof:speech Read Aloud speaks the slide in reading order'],
   'PRF-014': ['web:proof:speech Read Aloud speaks the slide in reading order'],
-  'PRF-015': ['web:proof:designer Design Ideas shows at least 8 live thumbnails', 'js:proof Designer makes at least 8 distinct variants'],
+  'PRF-015': ['web:proof:designSuggest Design Ideas shows at least 8 live thumbnails', 'js:proof Designer makes at least 8 distinct variants'],
   'PRF-016': ['web:proof:accessibility the checker lists issues by severity and Fix buttons repair them', 'js:proof accessibility: alt text, titles'],
   'PRF-017': ['web:proof:accessibility Reading Order pane', 'js:proof reading order is separate from z-order'],
   'PRF-019': ['web:proof:coach Rehearse with Coach', 'js:proof presenter coach'],
@@ -1378,7 +1389,7 @@ export const COVERAGE = {
   'PRF-031': ['js:proof at least 20 languages, each with a flag and a name'],
   'PRF-032': ['js:proof Word (.docx) outline', 'web:proof:outline New from Word or Outline reads a .docx'],
   'PRF-033': ['js:proof Markdown / plain outline import', 'js:model outline text becomes slides with nested bullets'],
-  'PRF-034': ['web:proof:designer inserting a picture opens Design Ideas automatically'],
+  'PRF-034': ['web:proof:designSuggest inserting a picture opens Design Ideas automatically'],
   // ── Document tabs ──
   'TAB-001': ['web:tabs:open the "+" menu offers new / template / open / library / samples / start page and makes a new tab'],
   'TAB-002': ['web:tabs:keys Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+1 / Ctrl+9 switch tabs', 'js:tabs tabs reorder and Ctrl+Tab cycles'],
@@ -1469,7 +1480,7 @@ export const COVERAGE = {
   'CLIP-013': ['js:cliplib columns by width', 'web:cliplib:cliplib rows are always full: tiles at panel widths'],
   'START-013': ['js:start start board: default layout', 'web:start:start default layout: program card full width, Get started 2/3 + Recent 1/3', 'web:start:start at the default layout every card shows all of its content'],
   // package extras: the core's PPTX tests (core/tests/extras_tests.rs); the other EXT ids are tagged in their test names
-  'EXT-017': ['rust:core extras_smartart_levels_make_the_data_model_tree'],
+  'EXT-017': ['rust:core extras_diagram_levels_make_the_data_model_tree'],
   'EXT-018': ['rust:core extras_online_video_exports_as_powerpoint_online_media_and_imports_back'],
   'EXT-019': ['rust:core extras_hyperlinks_keep_screentips_custom_shows_files_and_email'],
   // ── package master ──
@@ -1571,7 +1582,7 @@ export const COVERAGE = {
   'DF-034': ['rust:core ppt_writer_output_reads_back', 'rust:core persist_directory_and_user_edit_are_consistent'],
   // ── end designfile ──
   // ── package limits ──
-  'LIM-006': ['rust:core limits_keynote_transitions_become_the_closest_powerpoint_transition'],
+  'LIM-006': ['rust:core limits_showcase_transitions_become_the_closest_powerpoint_transition'],
   'LIM-007': ['rust:core limits_powerpoint_transitions_read_as_the_apps_own'],
   'LIM-010': ['rust:core limits_ppt_from_powerpoint_reads_like_its_pptx', 'rust:core legacy_atoms_become_ordered_entrance_builds', 'rust:core slide_show_info_fields'],
   'LIM-011': ['rust:core limits_ppt_writes_and_reads_transitions_and_animations', 'rust:core legacy_transitions_round_trip'],
@@ -1581,7 +1592,7 @@ export const COVERAGE = {
   // ── end online ──
   // ── package macros ──
   'MAC-004': ['web:macros [F:MAC-004]', 'js:macros [F:MAC-007]'],
-  'MAC-016': ['rust:core spec_example_decompresses', 'rust:core compress_round_trips', 'rust:core project_write_read', 'rust:core powerpoint_made_vba_project_decompresses', 'rust:core pptm_writes_a_vba_project_part_with_content_type_and_relationship', 'rust:core an_unchanged_project_is_written_back_byte_for_byte'],
+  'MAC-016': ['rust:core spec_example_decompresses', 'rust:core compress_round_trips', 'rust:core project_write_read', 'rust:core powerpoint_made_basic_project_decompresses', 'rust:core pptm_writes_a_basic_project_part_with_content_type_and_relationship', 'rust:core an_unchanged_project_is_written_back_byte_for_byte'],
   'MAC-012': ['rust:core macro_free_formats_drop_the_project_and_the_macros', 'rust:core ppsm_and_potm_keep_their_kind', 'rust:core a_password_protected_pptm_round_trips'],
   // ── end macros ──
 };

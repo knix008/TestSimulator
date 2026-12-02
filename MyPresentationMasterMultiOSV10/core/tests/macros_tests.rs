@@ -12,7 +12,7 @@ fn tb(text: &str) -> Value {
             "vAlign": "top", "inset": { "l": 10, "t": 6, "r": 10, "b": 6 }, "autofit": "none", "wrap": true, "columns": 1 })
 }
 
-const VBA_SRC: &str = "Sub SetTitle()\r\n    ActivePresentation.Slides(1).Shapes(1).TextFrame.TextRange.Text = \"Set by VBA\"\r\nEnd Sub\r\n\r\nFunction Twice(x)\r\n    Twice = x * 2\r\nEnd Function\r\n";
+const BASIC_SRC: &str = "Sub SetTitle()\r\n    ActivePresentation.Slides(1).Shapes(1).TextFrame.TextRange.Text = \"Set by VBA\"\r\nEnd Sub\r\n\r\nFunction Twice(x)\r\n    Twice = x * 2\r\nEnd Function\r\n";
 const JS_SRC: &str = "async function Hello() {\n  await MsgBox('Hello from JavaScript');\n}\n";
 
 fn doc(modules: Value) -> Value {
@@ -49,8 +49,8 @@ fn part<'a>(z: &'a zip::Zip, name: &str) -> String {
 }
 
 #[test]
-fn pptm_writes_a_vba_project_part_with_content_type_and_relationship() {
-    let d = doc(json!([{ "name": "Module1", "lang": "vba", "kind": "standard", "source": VBA_SRC }, { "name": "JsTools", "lang": "js", "kind": "standard", "source": JS_SRC }]));
+fn pptm_writes_a_basic_project_part_with_content_type_and_relationship() {
+    let d = doc(json!([{ "name": "Module1", "lang": "basic", "kind": "standard", "source": BASIC_SRC }, { "name": "JsTools", "lang": "js", "kind": "standard", "source": JS_SRC }]));
     let bytes = export_document(&bundle_of(&d, vec![]), "pptm", None, &[]).unwrap();
     let z = zip::read(&bytes).unwrap();
     let ct = part(&z, "[Content_Types].xml");
@@ -59,7 +59,7 @@ fn pptm_writes_a_vba_project_part_with_content_type_and_relationship() {
     let rels = part(&z, "ppt/_rels/presentation.xml.rels");
     assert!(rels.contains("http://schemas.microsoft.com/office/2006/relationships/vbaProject") && rels.contains("Target=\"vbaProject.bin\""), "{rels}");
     let bin = z.get("ppt/vbaProject.bin").unwrap();
-    let p = vba::read_project(bin).unwrap();
+    let p = basic_project::read_project(bin).unwrap();
     assert_eq!(p.modules.len(), 1, "only VBA modules go into the project");
     let src = String::from_utf8_lossy(&p.modules[0].source);
     assert!(src.starts_with("Attribute VB_Name = \"Module1\""), "{src}");
@@ -69,7 +69,7 @@ fn pptm_writes_a_vba_project_part_with_content_type_and_relationship() {
     let mods = back["macros"]["modules"].as_array().unwrap();
     assert_eq!(mods.len(), 2);
     assert_eq!(mods[0]["name"], "Module1");
-    assert_eq!(mods[0]["lang"], "vba");
+    assert_eq!(mods[0]["lang"], "basic");
     assert!(mods[0]["source"].as_str().unwrap().contains("Function Twice(x)"));
     assert_eq!(mods[1]["lang"], "js");
     assert_eq!(mods[1]["source"], JS_SRC);
@@ -87,7 +87,7 @@ fn open_document_json(bytes: &[u8]) -> String {
 
 #[test]
 fn an_unchanged_project_is_written_back_byte_for_byte() {
-    let d = doc(json!([{ "name": "Module1", "lang": "vba", "kind": "standard", "source": VBA_SRC }]));
+    let d = doc(json!([{ "name": "Module1", "lang": "basic", "kind": "standard", "source": BASIC_SRC }]));
     let first = export_document(&bundle_of(&d, vec![]), "pptm", None, &[]).unwrap();
     let bin1 = zip::read(&first).unwrap().get("ppt/vbaProject.bin").unwrap().to_vec();
     let (back, b) = reopen(&first);
@@ -105,13 +105,13 @@ fn an_unchanged_project_is_written_back_byte_for_byte() {
     let third = export_document(&bundle_of(&edited, b.media.clone()), "pptm", None, &[]).unwrap();
     let bin3 = zip::read(&third).unwrap().get("ppt/vbaProject.bin").unwrap().to_vec();
     assert_ne!(bin1, bin3);
-    let p = vba::read_project(&bin3).unwrap();
+    let p = basic_project::read_project(&bin3).unwrap();
     assert!(String::from_utf8_lossy(&p.modules[0].source).contains("Sub Other()"));
 }
 
 #[test]
 fn macro_free_formats_drop_the_project_and_the_macros() {
-    let d = doc(json!([{ "name": "Module1", "lang": "vba", "kind": "standard", "source": VBA_SRC }, { "name": "JsTools", "lang": "js", "kind": "standard", "source": JS_SRC }]));
+    let d = doc(json!([{ "name": "Module1", "lang": "basic", "kind": "standard", "source": BASIC_SRC }, { "name": "JsTools", "lang": "js", "kind": "standard", "source": JS_SRC }]));
     for fmt in ["pptx", "ppsx", "potx"] {
         let bytes = export_document(&bundle_of(&d, vec![]), fmt, None, &[]).unwrap();
         let z = zip::read(&bytes).unwrap();
@@ -124,7 +124,7 @@ fn macro_free_formats_drop_the_project_and_the_macros() {
 
 #[test]
 fn ppsm_and_potm_keep_their_kind() {
-    let d = doc(json!([{ "name": "Module1", "lang": "vba", "kind": "standard", "source": VBA_SRC }]));
+    let d = doc(json!([{ "name": "Module1", "lang": "basic", "kind": "standard", "source": BASIC_SRC }]));
     for (fmt, ct, show, tpl) in [("ppsm", "slideshow.macroEnabled.main", true, false), ("potm", "template.macroEnabled.main", false, true)] {
         let bytes = export_document(&bundle_of(&d, vec![]), fmt, None, &[]).unwrap();
         let z = zip::read(&bytes).unwrap();
@@ -139,7 +139,7 @@ fn ppsm_and_potm_keep_their_kind() {
 
 #[test]
 fn a_password_protected_pptm_round_trips() {
-    let d = doc(json!([{ "name": "Module1", "lang": "vba", "kind": "standard", "source": VBA_SRC }]));
+    let d = doc(json!([{ "name": "Module1", "lang": "basic", "kind": "standard", "source": BASIC_SRC }]));
     let bytes = export_document(&bundle_of(&d, vec![]), "pptm", Some("pw"), &[7; 16]).unwrap();
     assert!(open_document(&bytes, None).is_err());
     let v: Value = serde_json::from_str(&bundle::decode(&open_document(&bytes, Some("pw")).unwrap()).unwrap().json).unwrap();
@@ -147,19 +147,19 @@ fn a_password_protected_pptm_round_trips() {
     assert!(v["macros"]["modules"][0]["source"].as_str().unwrap().contains("SetTitle"));
 }
 
-/// A vbaProject.bin saved by PowerPoint itself (tests/fixtures/vba/, made with PowerPoint over COM):
+/// A vbaProject.bin saved by another presentation program (tests/fixtures/vba/):
 /// the module sources decompress (MS-OVBA) and the part survives an export unchanged.
 #[test]
-fn powerpoint_made_vba_project_decompresses() {
+fn foreign_basic_project_decompresses() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vba");
-    let pptm = dir.join("powerpoint-macros.pptm");
+    let pptm = dir.join("sample-macros.pptm");
     let Ok(bytes) = std::fs::read(&pptm) else {
         eprintln!("(no {} — skipped)", pptm.display());
         return;
     };
     let z = zip::read(&bytes).unwrap();
     let bin = z.get("ppt/vbaProject.bin").expect("vbaProject.bin").to_vec();
-    let p = vba::read_project(&bin).unwrap();
+    let p = basic_project::read_project(&bin).unwrap();
     let all: String = p.modules.iter().map(|m| String::from_utf8_lossy(&m.source).into_owned()).collect();
     assert!(all.contains("Attribute VB_Name"), "{all}");
     assert!(all.contains("Sub MakeTitle"), "{all}");
@@ -173,11 +173,11 @@ fn powerpoint_made_vba_project_decompresses() {
     assert_eq!(zip::read(&out).unwrap().get("ppt/vbaProject.bin").unwrap(), &bin[..], "PowerPoint's own project is written back unchanged");
 }
 
-/// Writes a sample .pptm for checking the generated project in PowerPoint (MSM_VBA_OUT=<path>).
+/// Writes a sample .pptm for checking the generated project in PowerPoint (MSM_BASIC_OUT=<path>).
 #[test]
 fn write_sample_pptm_for_powerpoint_check() {
-    let Ok(out) = std::env::var("MSM_VBA_OUT") else { return };
-    let d = doc(json!([{ "name": "Module1", "lang": "vba", "kind": "standard", "source": VBA_SRC }, { "name": "Tools", "lang": "vba", "kind": "standard", "source": "Function Hello()\r\n    Hello = \"generated by MySpeechMaster\"\r\nEnd Function\r\n\r\nSub MakeTitle()\r\n    ActivePresentation.Slides(1).Shapes(1).TextFrame.TextRange.Text = \"Made by MakeTitle\"\r\nEnd Sub\r\n" }]));
+    let Ok(out) = std::env::var("MSM_BASIC_OUT") else { return };
+    let d = doc(json!([{ "name": "Module1", "lang": "basic", "kind": "standard", "source": BASIC_SRC }, { "name": "Tools", "lang": "basic", "kind": "standard", "source": "Function Hello()\r\n    Hello = \"generated by MySpeechMaster\"\r\nEnd Function\r\n\r\nSub MakeTitle()\r\n    ActivePresentation.Slides(1).Shapes(1).TextFrame.TextRange.Text = \"Made by MakeTitle\"\r\nEnd Sub\r\n" }]));
     let bytes = export_document(&bundle_of(&d, vec![]), "pptm", None, &[]).unwrap();
     std::fs::write(out, bytes).unwrap();
 }

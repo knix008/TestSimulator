@@ -1,20 +1,20 @@
-// Designer / Design Ideas (PowerPoint): rule-based layout variants of the current slide built
+// Design suggestions: rule-based layout variants of the current slide built
 // from its content (title, bullets, pictures, charts / tables / media / diagrams) and the deck
 // theme. DOM-free and offline; the pane draws live thumbnails and applies one (undoable).
 //
-// Elements a variant adds carry `designer: 'decor'` (bands, frames, number circles — dropped
-// when another variant is applied) or `designer: 'item'` (a bullet paragraph turned into its
+// Elements a variant adds carry `designSuggest: 'decor'` (bands, frames, number circles — dropped
+// when another variant is applied) or `designSuggest: 'item'` (a bullet paragraph turned into its
 // own card / chevron — read back as bullets by the next variant).
 import { deepClone, uid } from '../core/util.js';
 import { makeElement, textBody, paragraph, titleElement, isTextEmpty, plainText, walkElements } from '../core/model.js';
 
 const VISUAL = new Set(['chart', 'table', 'media', 'group', 'equation', 'model3d', 'camera']);
 
-/** Split a slide into what Designer works with. */
+/** Split a slide into what design suggestions work with. */
 export function analyzeSlide(slide) {
-  const els = slide.elements.filter((e) => e.designer !== 'decor');
-  const items = els.filter((e) => e.designer === 'item').sort((a, b) => (Math.abs(a.y - b.y) > 12 ? a.y - b.y : a.x - b.x));
-  const rest = els.filter((e) => e.designer !== 'item');
+  const els = slide.elements.filter((e) => e.designSuggest !== 'decor');
+  const items = els.filter((e) => e.designSuggest === 'item').sort((a, b) => (Math.abs(a.y - b.y) > 12 ? a.y - b.y : a.x - b.x));
+  const rest = els.filter((e) => e.designSuggest !== 'item');
   const title = titleElement({ elements: rest.filter((e) => !e.locked && !e.hidden) });
   const texts = rest.filter((e) => e !== title && !e.locked && !e.hidden && e.text && (e.type === 'text' || e.type === 'shape') && !isTextEmpty(e.text) && (e.type === 'text' || e.placeholder));
   const bodies = texts.sort((a, b) => plainText(b.text).length - plainText(a.text).length).slice(0, 2).sort((a, b) => a.x - b.x || a.y - b.y);
@@ -68,7 +68,7 @@ function grid(list, x, y, w, h, gap, opts) {
 }
 
 const decor = (shape, x, y, w, h, color, extra = {}) => makeElement('shape', {
-  name: 'Design', designer: 'decor', shape, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h),
+  name: 'Design', designSuggest: 'decor', shape, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h),
   fill: { type: 'solid', color }, line: { color, width: 0, dash: 'solid', head: 'none', tail: 'none' }, text: null, ...extra,
 });
 
@@ -87,10 +87,10 @@ function bodyBox(P, k) {
   return base;
 }
 
-/** Turn bullet paragraphs into designer items (cards, chevrons …). */
+/** Turn bullet paragraphs into suggestion items (cards, chevrons …). */
 function itemsFrom(P, shape, color, k, { textColor = '#ffffff', size = 20 } = {}) {
   return P.bodyParas.map((p, i) => makeElement('shape', {
-    name: `Item ${i + 1}`, designer: 'item', shape, fill: { type: 'solid', color: typeof color === 'function' ? color(i) : color },
+    name: `Item ${i + 1}`, designSuggest: 'item', shape, fill: { type: 'solid', color: typeof color === 'function' ? color(i) : color },
     line: { color: '#00000000', width: 0, dash: 'solid', head: 'none', tail: 'none' },
     text: textBody([{ ...deepClone(p), bullet: null, level: 0, align: 'center', runs: p.runs.map((r) => ({ ...deepClone(r), color: textColor, size: Math.round((r.size ? Math.min(r.size, size) : size) * k) })) }], { vAlign: 'middle', autofit: 'shrink', inset: { l: 12, t: 8, r: 12, b: 8 } }),
   }));
@@ -328,7 +328,7 @@ export function designVariants(slide, doc) {
     walkElements(S.elements, (e) => ids.add(e.id));
     S.animations = (S.animations || []).filter((a) => ids.has(a.target));
     if (S.readingOrder) S.readingOrder = S.readingOrder.filter((id) => ids.has(id));
-    S.designerVariant = v.id;
+    S.designSuggestVariant = v.id;
     out.push({ id: v.id, name: v.name, slide: S });
   }
   return out;
@@ -360,7 +360,7 @@ export function applyVariant(doc, slideId, variant) {
   s.background = v.background ? deepClone(v.background) : null;
   s.animations = deepClone(v.animations || []);
   if (v.readingOrder) s.readingOrder = [...v.readingOrder]; else delete s.readingOrder;
-  s.designerVariant = v.designerVariant;
+  s.designSuggestVariant = v.designSuggestVariant;
   return true;
 }
 

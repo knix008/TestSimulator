@@ -1,5 +1,5 @@
 // package designfile — renderer hooks (render/render.js): colour views (Grayscale / Black and White),
-// Keynote image galleries, object titles & captions (Keynote 12+), "Number slides from".
+// image galleries, object titles & captions, "Number slides from".
 import { resolveColor, resolveFont } from '../core/model.js';
 import { escapeHtml } from '../core/util.js';
 import { bwApply as bwApplyRaw, bwBackgroundFilter } from './grayscale.js';
@@ -27,7 +27,7 @@ export function bwRoot(root, view) {
   root.dataset.colorMode = view;
 }
 
-// ── image gallery (Keynote): several pictures in one object, arrows / swipe in the show, captions ──
+// ── image gallery: several pictures in one object, arrows / swipe in the show, captions ──
 const ARROW = (dir) => `<svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="11" fill="#000a"/><path d="${dir < 0 ? 'M14 6l-6 6 6 6' : 'M10 6l6 6-6 6'}" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export function galleryInner(e, ctx) {
   const imgs = e.images || [];
@@ -44,7 +44,7 @@ export function galleryInner(e, ctx) {
   return `<div class="el-gallery" data-index="${idx}" data-count="${imgs.length}" data-transition="${escapeHtml(e.transition || 'slide')}" style="position:absolute;inset:0;overflow:hidden;background:${resolveColor(e.background || '#000000', ctx.theme)}">${pics}${cap}${arrows}${dots}</div>`;
 }
 
-// ── object title & caption (Keynote 12+): text above / below any object ──
+// ── object title & caption: text above / below any object ──
 function label(e, ctx, which) {
   const o = which === 'title' ? e.objTitle : e.objCaption;
   if (!o || o.on === false || !o.text) return '';

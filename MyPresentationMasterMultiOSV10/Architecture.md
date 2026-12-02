@@ -1,6 +1,6 @@
 # MySpeechMaster — Architecture
 
-MySpeechMaster 1.0.0 is a presentation program (PowerPoint + Keynote feature set) for Windows, macOS,
+MySpeechMaster 1.0.0 is a presentation program (PPTX / ODP compatible) for Windows, macOS,
 Linux and the Web. The desktop app is a Tauri 2 shell; the GUI, popup and documentation style
 follow MyImageViewerMutlOSV10.
 
@@ -17,9 +17,9 @@ MyPresentationMasterMultiOSV10/
     js/core        model, history, store, i18n, settings (DOM-free modules, testable in Node)
     js/render      slide renderer (DOM/SVG), shapes, charts, text, export to image
     js/editor      canvas, thumbnails, inspector, menus, toolbar, dialogs, views
-    js/show        slide show engine (transitions, builds, magic move), presenter
+    js/show        slide show engine (transitions, builds, Transform), presenter
     js/io          bundle format, file open/save, PPTX bridge, PDF/image/HTML/video export
-    js/ai          AI providers (Ollama default, OpenAI-compatible, Claude) and AI features
+    js/ai          AI providers (local AI server default, OpenAI-compatible, Claude) and AI features
     js/db          DB library (desktop: Rust; web: IndexedDB)
     wasm/          myspeech_core.wasm (built from core/ by scripts/build-wasm.mjs)
   doc/             UsersGuide(.en).md, Tutorial(.en).md, images/
@@ -116,12 +116,12 @@ Effects (ids):
 * path: `line arc circle custom`
 * transitions: `none fade fadeBlack push wipe split reveal cover uncover zoom dissolve cube flip
   doors gallery morph rotate swap blinds checker clock shape`
-  (`morph` = Keynote Magic Move / PowerPoint Morph: elements with the same `name`, or
+  (`morph` = the Transform transition: elements with the same `name`, or
   the same id in a duplicated slide, tween position, size, rotation, opacity and colour.)
 
 ### Extension: text
 
-Equations, text effects / WordArt, paragraph layout, merge shapes, edit points, alt text.
+Equations, text effects / Art Text, paragraph layout, merge shapes, edit points, alt text.
 Implemented in `src/js/render/{math,textfx,pathBool}.js` (DOM-free) and `src/js/editor/text*.js`,
 `equationEditor.js`, `selectionPane.js`, `editPoints.js`, `rulerText.js`.
 
@@ -132,13 +132,13 @@ Implemented in `src/js/render/{math,textfx,pathBool}.js` (DOM-free) and `src/js/
   display: true /* true = display style (limits above/below), false = inline style */,
   align: 'center' /* 'left'|'center'|'right' inside the box */, omml?: '<m:oMathPara …>' }
 ```
-Rendered as MathML (`latexToMathML(latex, { display })` in `render/math.js`). OMML for PPTX:
+Rendered as MathML (`latexToMathML(latex, { display })` in `render/math.js`). OOXML equations for PPTX:
 `latexToOmml(latex)` (same module) returns `<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath>…</m:oMath></m:oMathPara>`.
 Exporters (`io/exporters.js` / `io/files.js` before handing the bundle to the core) attach
 `el.omml = latexToOmml(el.latex)` to every equation element — `attachOmml(docCopy)` in the same
 module does it for a whole document — so the pptx exporter only wraps it in
 `mc:AlternateContent`/`a14:m` (fallback: a picture or `latexToText(latex)`). On import an `a14:m` equation
-becomes an `equation` element whose `latex` comes from the OMML (or the fallback text).
+becomes an `equation` element whose `latex` comes from the OOXML equations (or the fallback text).
 
 **Element effects** (any element type: shape, text, freeform, image, icon, chart …; units px / deg)
 
@@ -149,7 +149,7 @@ becomes an `equation` element whose `latex` comes from the OMML (or the fallback
 | `softEdge` | number (radius px, 0 = none) — a:softEdge rad |
 | `reflection` | `{ opacity 0..1 (start alpha), gap px (distance), size 0..100 (% of the height shown) }` — a:reflection stA/dist/endPos |
 | `format3d` | `{ bevel: { kind, w, h } \| null, bevelB: { kind, w, h } \| null, depth: { size, color } \| null, contour: { size, color } \| null, material, lighting, lightAngle }` — a:sp3d + a:lightRig. `kind` = OOXML bevel preset: `circle relaxedInset cross coolSlant angle softRound convex slope divot riblet hardEdge artDeco`; `material` = OOXML prstMaterial: `matte warmMatte plastic metal darkEdge softEdge flat wireframe powder translucentPowder clear softmetal`; `lighting` = OOXML lightRig rig: `threePt balanced soft harsh flood contrasting morning sunrise sunset chilly freezing flat twoPt glow brightRoom`; `lightAngle` deg |
-| `rot3d` | `{ preset, x, y, z, persp }` — PowerPoint's 3-D Rotation: `x` = X rotation (about the vertical axis, OOXML camera rot `lon`), `y` = Y rotation (about the horizontal axis, `lat`), `z` = Z rotation (`rev`), `persp` = perspective field of view in deg (0 = orthographic, OOXML `fov`); `preset` = OOXML camera preset name (`orthographicFront`, `isometricLeftDown`, `perspectiveRight`, `obliqueTopLeft` …, see `ROT3D_PRESETS` in render/textfx.js) |
+| `rot3d` | `{ preset, x, y, z, persp }` — OOXML 3-D Rotation: `x` = X rotation (about the vertical axis, OOXML camera rot `lon`), `y` = Y rotation (about the horizontal axis, `lat`), `z` = Z rotation (`rev`), `persp` = perspective field of view in deg (0 = orthographic, OOXML `fov`); `preset` = OOXML camera preset name (`orthographicFront`, `isometricLeftDown`, `perspectiveRight`, `obliqueTopLeft` …, see `ROT3D_PRESETS` in render/textfx.js) |
 | `alt` | `{ text, decorative: false }` — Alt Text (OOXML cNvPr `descr`, decorative = a16 decorative ext) |
 
 **Freeform additions**: `fillRule: 'nonzero'|'evenodd'` (merged shapes and broken-apart paths use
@@ -160,7 +160,7 @@ Path commands written by merge / edit points: absolute `M L C Z` only (0..1000 b
 
 | field | value |
 |---|---|
-| `warp` | `{ kind, amount }` — WordArt Transform; `kind` = OOXML prstTxWarp name (`textPlain textArchUp textArchDown textCircle textButton textWave1 textWave2 textDoubleWave1 textInflate textDeflate textInflateTop textInflateBottom textDeflateTop textDeflateBottom textSlantUp textSlantDown textChevron textChevronInverted textTriangle textTriangleInverted textCanUp textCanDown textCurveUp textCurveDown textFadeRight textFadeLeft textFadeUp textFadeDown textCascadeUp textCascadeDown textRingInside textRingOutside textStop`), `amount` 0..1 (adj1 / 100000-scaled curvature, 0.5 = default) |
+| `warp` | `{ kind, amount }` — Art Text Transform; `kind` = OOXML prstTxWarp name (`textPlain textArchUp textArchDown textCircle textButton textWave1 textWave2 textDoubleWave1 textInflate textDeflate textInflateTop textInflateBottom textDeflateTop textDeflateBottom textSlantUp textSlantDown textChevron textChevronInverted textTriangle textTriangleInverted textCanUp textCanDown textCurveUp textCurveDown textFadeRight textFadeLeft textFadeUp textFadeDown textCascadeUp textCascadeDown textRingInside textRingOutside textStop`), `amount` 0..1 (adj1 / 100000-scaled curvature, 0.5 = default) |
 | `dir` | `'horz'|'vert'|'vert270'|'wordArtVert'|'eaVert'` — OOXML bodyPr `vert` (rotate 90°, rotate 270°, stacked, East Asian vertical) |
 | `columns`, `colGap` | column count; spacing between columns px (default 20) — bodyPr numCol / spcCol |
 | `inset` | `{ l, t, r, b }` px (existing) — bodyPr lIns/tIns/rIns/bIns |
@@ -235,7 +235,7 @@ Code: `src/js/media/` (model helpers `mediaModel.js` — defaults and `normalize
 
 `media` element (video / audio), all fields always present after normalisation:
 
-| field | type / values | PowerPoint |
+| field | type / values | PPTX |
 |---|---|---|
 | `kind` | `'video' \| 'audio'` | |
 | `media` | media id | `p14:media` |
@@ -255,9 +255,9 @@ Code: `src/js/media/` (model helpers `mediaModel.js` — defaults and `normalize
 start: 'click'|'with'|'after', delay, duration: 0 }` (`syncMediaSequence()` keeps one `play` per such element).
 The show engine hands `kind: 'media'` animations to `ShowMedia.action()`.
 
-`camera` element (Cameo / Keynote Live Video): `{ deviceId: '' (default camera), mirror: true, mask: 'ellipse'|null|preset,
+`camera` element (live camera / live video): `{ deviceId: '' (default camera), mirror: true, mask: 'ellipse'|null|preset,
 radius, line, poster }` — live feed in edit / show, `poster` (or a placeholder picture) in thumbnails / export / print.
-PPTX: export as a picture of `poster` with `descr="myspeech:camera"` (PowerPoint cameo XML is undocumented).
+PPTX: export as a picture of `poster` with `descr="myspeech:camera"` (the live-camera XML of other programs is undocumented).
 
 `model3d` element: `{ media, format: 'glb'|'gltf'|'obj'|'stl'|'fbx', orbit: { x, y, z } (deg, applied Y then X
 then Z), zoom (1 = fit, 0.1..8), pan: { x, y } (fraction of the frame), view: VIEW_PRESETS id | 'custom',
@@ -277,10 +277,10 @@ duration (s), steps: [s of each build click], ink: InkEvent[], cameo: { x, y, w 
 'ellipse'|'rect' } }`; InkEvent = `{ t, kind: 'stroke', id, color, width, highlighter, pts: [{x,y,t}] }` |
 `{ t, kind: 'laser', color, pts }` | `{ t, kind: 'erase', id }` | `{ t, kind: 'clear' }` (slide px, s from slide start).
 With `settings.useRecordings` the show plays the narration (`settings.playNarrations`, presenter key **M**
-toggles live via `show-cmd { cmd: 'narration', on? }`), cameo and ink and advances after `duration`
+toggles live via `show-cmd { cmd: 'narration', on? }`), the camera picture and ink and advances after `duration`
 (unless `transition.advance.after` is set). PPTX: narration as a slide `p:audio` + timing `advTm`.
 
-Document: `soundtrack = { mode: 'off'|'once'|'loop', items: [media ids], volume }` (Keynote soundtrack),
+Document: `soundtrack = { mode: 'off'|'once'|'loop', items: [media ids], volume }` (soundtrack),
 `settings.useRecordings` (default true), `settings.playNarrations` (default true).
 
 Show engine coupling (`show/engine.js`, small hooks): `startMedia(layer)` → `ShowMedia.enter`, before the old
@@ -313,20 +313,20 @@ picture HTML used by render.js for every mode), `picStyles.js`, `picModel.js`, `
 |---|---|
 | `pic` | `{ sharpen, brightness, contrast, saturation, temperature, recolor, transparentColor, transparency, artistic, alpha, bg }` — non-destructive settings, defaults omitted (see below). `null` = none |
 | `pic.sharpen` | −100..100 (%; < 0 = Soften). OOXML `a14:imgEffect/a14:sharpenSoften amount` = value × 1000 |
-| `pic.brightness`, `pic.contrast` | −100..100 (%) — PowerPoint Corrections (`a14:brightnessContrast bright/contrast` × 1000; legacy `a:lum bright/contrast` × 1000) |
+| `pic.brightness`, `pic.contrast` | −100..100 (%) — OOXML picture corrections (`a14:brightnessContrast bright/contrast` × 1000; legacy `a:lum bright/contrast` × 1000) |
 | `pic.saturation` | 0..400 (%, 100 = unchanged) — `a14:saturation sat` × 1000 |
 | `pic.temperature` | 1500..11500 K (6500 = unchanged; lower = cooler / bluer, higher = warmer) — `a14:colorTemperature colorTemp` |
-| `pic.recolor` | `null` \| `{ kind: 'grayscale' }` (`a:grayscl`) \| `{ kind: 'sepia' }` \| `{ kind: 'washout' }` (PowerPoint: `a:lum bright=70000 contrast=-70000`) \| `{ kind: 'bw', level: 25|50|75 }` (`a:biLevel thresh` = level × 1000) \| `{ kind: 'duotone', color: 'theme:accent1'|'#RRGGBB', tone: 'dark'|'light' }` or `{ kind: 'duotone', dark, light }` (`a:duotone` with the two colours; dark = color mixed 72 % to black → color, light = color → 85 % to white) |
+| `pic.recolor` | `null` \| `{ kind: 'grayscale' }` (`a:grayscl`) \| `{ kind: 'sepia' }` \| `{ kind: 'washout' }` (OOXML: `a:lum bright=70000 contrast=-70000`) \| `{ kind: 'bw', level: 25|50|75 }` (`a:biLevel thresh` = level × 1000) \| `{ kind: 'duotone', color: 'theme:accent1'|'#RRGGBB', tone: 'dark'|'light' }` or `{ kind: 'duotone', dark, light }` (`a:duotone` with the two colours; dark = color mixed 72 % to black → color, light = color → 85 % to white) |
 | `pic.transparentColor` | `{ color: '#RRGGBB', tolerance: 0..100 }` — Set Transparent Color (`a:clrChange` clrFrom = color, clrTo alpha 0) |
 | `pic.transparency` | 0..100 (%) — picture transparency (`a:alphaModFix amt` = (100 − value) × 1000) |
 | `pic.artistic` | `{ effect, amount: 0..100 }` — Artistic Effects; `effect` ∈ `marker pencilGrayscale pencilSketch lineDrawing chalkSketch paintStrokes paintBrush glowDiffused blur lightScreen watercolorSponge filmGrain mosaicBubbles glass cement texturizer crisscrossEtching pastelsSmooth plasticWrap cutout photocopy glowEdges` (OOXML `a14:artistic<Name>` with its first parameter scaled from amount) |
-| `pic.alpha` | `[{ x, y, tolerance: 0..100, contiguous: true }]` — Keynote Instant Alpha seeds; x / y are fractions (0..1) of the whole uncropped picture; `contiguous: false` = every matching colour |
+| `pic.alpha` | `[{ x, y, tolerance: 0..100, contiguous: true }]` — Quick Alpha seeds; x / y are fractions (0..1) of the whole uncropped picture; `contiguous: false` = every matching colour |
 | `pic.bg` | `{ mask: mediaId, rect: { l, t, r, b }, keep: Stroke[], remove: Stroke[] }` — Remove Background. `mask` = grey PNG (≈ 320 px, white = keep, scaled to the picture with a soft edge); `rect` fractions outside which everything is background; strokes = `[x0, y0, x1, y1, …]` fractions (marks to keep / remove). OOXML `a14:imgEffect/a14:backgroundRemoval` (t/b/l/r × 1000 of rect, `a14:foregroundMark` / `a14:backgroundMark` from the strokes) |
-| `picOut` | `{ media, key }` — derived bitmap: the whole uncropped picture with every `pic` setting applied (PNG when it has transparency, else JPEG), ≤ 2560 px (1600 px with an artistic effect). The renderer shows it while `key === picKey(e, theme.colors)`; otherwise the original with a CSS approximation until `picEngine.reconcile()` recomputes it. Exporters may write `picOut.media` as the blip when a setting has no OOXML form (e.g. Instant Alpha); the original stays in `media` |
+| `picOut` | `{ media, key }` — derived bitmap: the whole uncropped picture with every `pic` setting applied (PNG when it has transparency, else JPEG), ≤ 2560 px (1600 px with an artistic effect). The renderer shows it while `key === picKey(e, theme.colors)`; otherwise the original with a CSS approximation until `picEngine.reconcile()` recomputes it. Exporters may write `picOut.media` as the blip when a setting has no OOXML form (e.g. Quick Alpha); the original stays in `media` |
 | `picStyle` | id of the last applied Picture Style (`PICTURE_STYLES` in picStyles.js; informational, the style's look lives in the fields below) |
 | `crop` | `{ l, t, r, b }` fractions; may be **negative** (Fit = the whole picture inside the box with empty margins) — OOXML `a:srcRect` (× 100000, negative allowed) |
 | `mask`, `maskAdj` | crop to shape: any shapes.js preset id plus `round2DiagRect` / `snip2DiagRect` (drawn by picRender.js); `maskAdj` = adj values (OOXML `a:prstGeom` + `a:avLst`) |
-| `line.compound` | `'dbl'|'thickThin'|'thinThick'|'tri'` (missing = single) — OOXML `a:ln cmpd`; picture borders are centred on the frame edge like PowerPoint |
+| `line.compound` | `'dbl'|'thickThin'|'thinThick'|'tri'` (missing = single) — OOXML `a:ln cmpd`; picture borders are centred on the frame edge as OOXML renderers draw them |
 | `natW`, `natH` | natural pixel size of `media` (set on insert / change / compress) |
 
 **Photo Album** (Edit Photo Album): `doc.settings.photoAlbum = { layout: 'fit'|'1'|'2'|'4'|'1t'|'2t'|'4t', frame: 'rect'|'rounded'|'simpleWhite'|'simpleBlack'|'compoundBlack'|'centerShadow'|'softEdge', captions, bw, theme, title, items: [{ kind: 'pic', media, name, w, h, rot, brightness, contrast } | { kind: 'text', text }] }`;
@@ -344,7 +344,7 @@ Linux) the page uses `getDisplayMedia`.
 
 ### Extension: proof
 
-Spelling, language, translation, accessibility, Designer, speech. Code in `src/js/proof/`
+Spelling, language, translation, accessibility, Design Suggestions, speech. Code in `src/js/proof/`
 (DOM-free: `spellEngine.js`, `proofCore.js`, `a11yCore.js`, `coachCore.js`, `designer.js`,
 `outlineImport.js`, `languages.js`; UI: `spell.js`, `reviewPane.js`, `spellPane.js`,
 `lookupPane.js`, `designerPane.js`, `accessibility.js`, `speech.js`, `coach.js`, `proofDialogs.js`,
@@ -374,15 +374,15 @@ text"). PPTX: the `lang` of `p:txStyles` / default text style, or ignore.
 
 | field | value | PPTX |
 |---|---|---|
-| `readingOrder` | `string[]` of top-level element ids in the order screen readers / Read Aloud read them; ids not in the list follow in z-order; missing or `[]` = z-order. Separate from the z-order (array order of `elements`), which it never changes. | PowerPoint's reading order *is* the `p:spTree` order, so it cannot be stored separately: on export either ignore it or (optional) write the shapes in reading order only when the slide has no overlapping shapes; on import leave it unset |
-| `designerVariant` | id of the Design Ideas variant last applied (`'cards'`, `'side-panel'`, `'media-left'` …) — informational, to mark the current card | ignore |
+| `readingOrder` | `string[]` of top-level element ids in the order screen readers / Read Aloud read them; ids not in the list follow in z-order; missing or `[]` = z-order. Separate from the z-order (array order of `elements`), which it never changes. | In PPTX the reading order *is* the `p:spTree` order, so it cannot be stored separately: on export either ignore it or (optional) write the shapes in reading order only when the slide has no overlapping shapes; on import leave it unset |
+| `designerVariant` | id of the Design Suggestions variant last applied (`'cards'`, `'side-panel'`, `'media-left'` …) — informational, to mark the current card | ignore |
 
 **Element fields**
 
 | field | value | PPTX |
 |---|---|---|
 | `alt` | `{ text, decorative }` — the same field as *Extension: text* (Alt Text); the checker and the Alt Text / Reading Order panes read and write it | `p:cNvPr/@descr`, a16 `decorative` |
-| `designer` | `'decor'` = a shape added by a Design Ideas variant (bands, frames, number circles; removed when another variant is applied) · `'item'` = a bullet paragraph Design Ideas turned into its own shape (card / chevron; read back as bullets by the next variant); missing = ordinary element | ignore on export (they are ordinary shapes); not set on import |
+| `designer` | `'decor'` = a shape added by a Design Suggestions variant (bands, frames, number circles; removed when another variant is applied) · `'item'` = a bullet paragraph Design Suggestions turned into its own shape (card / chevron; read back as bullets by the next variant); missing = ordinary element | ignore on export (they are ordinary shapes); not set on import |
 | `captionsBurnedIn` | video only: `true` = the captions are part of the picture (the accessibility checker then does not ask for a `captions` track) | ignore |
 
 Video captions themselves use *Extension: media*'s `captions` (media id of a WebVTT file);
@@ -412,7 +412,7 @@ co-authoring / Inspect Document (`src/js/db/`; defaults in `normalizeDoc`).
 | `mentions` | `[name]` found as `@name` in `text` | `p188:txBody` mention runs (`ac:mention`) or plain text |
 | `replies` | `[{ id, author, text, time, mentions }]` (oldest first) | `p188:replyLst/p188:reply` |
 
-Legacy PowerPoint comments (`p:cmLst`) have no replies / resolved state: export them as separate
+Legacy PPTX comments (`p:cmLst`) have no replies / resolved state: export them as separate
 comments (replies after their parent) if only the legacy format is written.
 
 **Document properties** — `doc.properties`:
@@ -429,7 +429,7 @@ comments (replies after their parent) if only the legacy format is written.
 * `readOnlyRecommended` (Always Open Read-Only) — PPTX: extended property `DocSecurity` with bit 2
   set in `docProps/app.xml` (write 2; read `DocSecurity & 2`).
 * `modify` (Password to Modify) — salt / hash are base64, PBKDF2-SHA256 over the UTF-8 password,
-  `iter` iterations, 32-byte hash. Not convertible to PowerPoint's `p:modifyVerifier` (SHA-512
+  `iter` iterations, 32-byte hash. Not convertible to the PPTX `p:modifyVerifier` (SHA-512
   spin count over UTF-16); on PPTX export drop it (the Compatibility Checker says so), on import of
   a `p:modifyVerifier` set nothing (the page cannot verify it).
 * The open password (Encrypt with Password) is never in the document: the page holds it in memory
@@ -477,7 +477,7 @@ Windows hooks.nsh sets `HKCU|HKLM\Software\Classes\MySpeechMaster.Presentation\D
 `$INSTDIR\spch.ico` (removed on uninstall); deb / rpm install `/usr/share/mime/packages/
 myspeechmaster-spch.xml` (`*.spch`, `*.myspeech`, icon `application-x-spch`) and
 `/usr/share/icons/hicolor/256x256/mimetypes/application-x-spch.png`. macOS: the icns ships as a
-resource, but Tauri's file association has no per-type icon, so Finder shows the app icon.
+resource, but Tauri's file association has no per-type icon, so the macOS file manager shows the app icon.
 
 **Sample files (`/samples`, package samplesdir)**: the 40 samples are real files at the project root —
 `samples/<id>.ko.spch`, `samples/<id>.en.spch` (packed by the wasm core like Save, with the `__thumb`),
@@ -485,7 +485,7 @@ resource, but Tauri's file association has no per-type icon, so Finder shows the
 (`{ format: 'myspeech-samples', version: 1, langs, categories: [{id, ko, en}], samples: [{ id, cat, ko, en,
 descKo, descEn, size, width, height, slides: {ko, en}, files: {ko, en}, thumbs: {ko, en} }] }`).
 `scripts/make-samples.mjs` (`npm run samples`) writes them from the generators `content/samples.js` +
-`content/build.js` in headless Edge; the page never imports the generators — `content/sampleFiles.js`
+`content/build.js` in a headless browser; the page never imports the generators — `content/sampleFiles.js`
 fetches `./samples/…`, opens the bytes with the core and loads an untitled copy (new id, `origin: 'built'`,
 no path) into a new tab. `server.js` serves `/samples` from the root, `build-web.mjs` copies it to
 `dist-web/samples`, and `src-tauri/build.rs` links it as `frontend-extra/samples` (junction / symlink,
@@ -533,7 +533,7 @@ page: `src/js/io/formats.js`). New document fields (all optional):
 | `doc.customShows` | `[{ id, name, slides: [slideId] }]` (Custom Slide Shows, in order) | `p:custShowLst/p:custShow` (slides by relationship) / `presentation:show presentation:pages` |
 | `doc.headerFooter` | `{ slideNumber, footer, date, header }` booleans (master Header & Footer flags) | slide master `p:hf` |
 | element `placeholder` | also `'date'`, `'footer'`, `'number'` (slide number: the text is the number, exported as an `a:fld type="slidenum"`) | `p:ph type="dt"|"ftr"|"sldNum"` / `presentation:class` |
-| group `smartArt` | `{ kind: 'process'|'cycle'|'hierarchy'|'pyramid'|'matrix'|'venn'|'timeline'|'list', items: [text], layout: OOXML layout uniqueId }` — set on import of a SmartArt graphic frame (the drawing part's shapes are the group's children, editable as usual) | `dgm:relIds` + `ppt/diagrams/drawingN.xml` (dsp) |
+| group `smartArt` | `{ kind: 'process'|'cycle'|'hierarchy'|'pyramid'|'matrix'|'venn'|'timeline'|'list', items: [text], layout: OOXML layout uniqueId }` — set on import of a diagram graphic frame (the drawing part's shapes are the group's children, editable as usual) | `dgm:relIds` + `ppt/diagrams/drawingN.xml` (dsp) |
 | slide `comments[]` | collab threads; legacy export (`p:cmLst`, replies written after their parent); import reads legacy and modern (`p188`) comments with replies / `resolved` | |
 | `_source` (transient) | `{ format: 'pptx'|'ppsx'|'potx'|'odp'|'ppt', encrypted, slideshow, template }` added by the core's `open`; `formats.takeSource()` removes it before the document is loaded (`.ppsx` starts the show, `.potx` opens untitled) | |
 
@@ -541,7 +541,7 @@ Fidelity: every element, slide and the document are also written as JSON into a 
 `extLst` entry (`<p:ext uri="{6F7A1B52-3D9C-4E21-9A55-4D5953504545}"><msx:data
 xmlns:msx="urn:myspeechmaster:ext:1">`), with `_mediaIds` (package path → original media id). Files
 written by MySpeechMaster therefore come back exactly (every package's fields, ids, animations,
-transition names…); PowerPoint ignores the entry and drops it when it saves, so its files use the
+transition names…); other programs ignore the entry and drop it when they save, so their files use the
 native mapping below. The stash replaces the natively read object (children / elements stay as read).
 
 Native mapping of the other packages' fields (export and import): element `shadow.kind`
@@ -555,28 +555,28 @@ picture `pic` (`a14:imgProps` brightness/contrast, saturation, temperature, shar
 effects; `a:grayscl`, `a:biLevel`, `a:duotone`, washout `a:lum`, transparency `a:alphaModFix`,
 `a:clrChange`), `maskAdj`, `line.compound` (`cmpd`); media `start`/`end` (`p14:trim`), `fadeIn`/`fadeOut`
 (`p14:fade`), `bookmarks` (`p14:bmkLst`); `equation` (`el.omml`, attached by `formats.forExport()`,
-in `mc:AlternateContent` → `a14:m`, LaTeX text fallback; import converts OMML to LaTeX);
-`camera` / `model3d` / other types without a PowerPoint part: a picture of `poster` (else an empty
+in `mc:AlternateContent` → `a14:m`, LaTeX text fallback; import converts OOXML equations to LaTeX);
+`camera` / `model3d` / other types without a PPTX part: a picture of `poster` (else an empty
 frame) with `descr="myspeech:<type>"`; collab `properties` / `protection.final` /
 `readOnlyRecommended` → `docProps/core.xml`, `app.xml` (`Manager`, `Company`, `TotalTime`,
 `DocSecurity`), `custom.xml` (`_MarkAsFinal` + custom properties).
 
 Native mapping, show / media / collab (core `pptx/timing.rs`, `export.rs`): full `p:timing` — every
-catalog build / emphasis effect has a PowerPoint presetID/class/subtype (table in timing.rs;
-Keynote-only effects use the nearest PowerPoint behaviour), click / with / after, delay, duration,
+catalog build / emphasis effect has an OOXML presetID/class/subtype (table in timing.rs;
+effects without a preset use the nearest OOXML behaviour), click / with / after, delay, duration,
 repeat (count, `indefinite` + `p:endCondLst` for click / slide), `rewind` (`fill="remove"`),
 `smoothStart`/`smoothEnd` (`accel`/`decel`), after-effects (dim `p:animClr`, hide), click triggers
 (`interactiveSeq`), text builds (`bldP build="p" bldLvl`, `p:txEl/p:pRg` units, `p:iterate wd|lt`),
 chart builds (`bldGraphic`/`a:bldChart`), motion paths (`pathEditMode` fixed / relative), media
 calls (`presetClass="mediacall"` play / pause / stop), `p:video`/`p:audio` media nodes (volume,
-mute, loop, hidden when stopped), autoplay media; media-bookmark triggers (`p:tgtEl/p14:bmkTgt bmkName`, the whole `p:timing` in an `mc:AlternateContent` whose Fallback omits those sequences — as PowerPoint writes it; the media `p:ext` uri is `{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}`); slide `recording.media` → a hidden audio shape
+mute, loop, hidden when stopped), autoplay media; media-bookmark triggers (`p:tgtEl/p14:bmkTgt bmkName`, the whole `p:timing` in an `mc:AlternateContent` whose Fallback omits those sequences — as the OOXML extension is written; the media `p:ext` uri is `{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}`); slide `recording.media` → a hidden audio shape
 played at slide start + `advTm`. Zoom elements →
 `mc:AlternateContent` `pslz:sldZm` / `psez:sectionZm` (cId = slide `p14:creationId`, sections by GUID)
 with a picture + `hlinksldjump` fallback; `model3d` (glb) → `am3d:model3d` (rot from `orbit`, camera
-distance from `zoom`, `poster` raster) with a picture fallback; SmartArt groups of kind list /
+distance from `zoom`, `poster` raster) with a picture fallback; Diagram Graphic groups of kind list /
 process / cycle / hierarchy → native diagrams (data model + minimal layout / style / colour parts +
 the group's shapes as the drawing part); modern comments (`modernComment_*.xml` + `authors.xml`,
-replies, `status="resolved"`, position, shape anchors via `ac:deMkLst/ac:spMk` + the shape's `a16:creationId`, which every exported shape carries); the legacy `p:cmLst` copy is no longer written (PowerPoint 365 showed it as a second set of comments) but is still imported. SmartArt layout / style / colour parts are complete ECMA-376 definitions (`pptx/dgmdefs.rs`, uniqueIds default / process1 / cycle1 / hierarchy1 (hierarchy: hierChild / hierRoot algorithms with bent `conn` connectors, two levels with recursion); PowerPoint re-lays them out when nodes are added (verified via COM), quickstyle simple1, colors accent1_2).
+replies, `status="resolved"`, position, shape anchors via `ac:deMkLst/ac:spMk` + the shape's `a16:creationId`, which every exported shape carries); the legacy `p:cmLst` copy is no longer written (programs that read modern comments showed it as a second set of comments) but is still imported. Diagram Graphic layout / style / colour parts are complete ECMA-376 definitions (`pptx/dgmdefs.rs`, uniqueIds default / process1 / cycle1 / hierarchy1 (hierarchy: hierChild / hierRoot algorithms with bent `conn` connectors, two levels with recursion); other programs re-lay them out when nodes are added, quickstyle simple1, colors accent1_2).
 ODP: a password encrypts every stream (ODF 1.2 manifest encryption: deflate, AES-256-CBC,
 PBKDF2-HMAC-SHA1 100 000 iterations over the SHA-256 start key, one salt per file so the key is derived once, an IV per stream, sha256-1k checksum); import decrypts (per-stream salts too).
 
@@ -596,7 +596,7 @@ Animation = { id, target, kind: 'entrance'|'emphasis'|'exit'|'path'|'media',
                               //   '1'|'2'|'3'|'4'|'8' (wheel spokes), 'objectCenter'|'slideCenter', 'cw'|'ccw', …
   repeat: number | 'click' | 'slide',   // n times, until next click, until end of slide
   rewind: false,              // return to the state before the effect when done
-  smoothStart: 0, smoothEnd: 0, bounceEnd: 0,   // s (PowerPoint accel / decel / bounce end)
+  smoothStart: 0, smoothEnd: 0, bounceEnd: 0,   // s (OOXML accel / decel / bounce end)
   after: null | { kind: 'dim', color } | { kind: 'hide' } | { kind: 'hideOnClick' },
   sound: null | { name: <built-in id, SOUNDS> } | { media: <audio media id> } | { name: 'stop' },
   textBy: 'all'|'word'|'letter', textDelay: 10 /* % of duration between words / letters */,
@@ -625,7 +625,7 @@ Transition += { effect: <TRANSITIONS id>, direction: <option value>, sound: null
   (click / slide: `indefinite` + `p:endCondLst`), `rewind` ↔ `fill="remove"`, `smoothStart`/`smoothEnd` ↔
   `accel`/`decel` (fractions of duration), `bounceEnd` ↔ `p14:bounceEnd`, `trigger` ↔ `p:stCondLst evt="onClick"`
   with `p:tgtEl` / `evt="onMediaBookmark"`, `chartBy` ↔ `bldGraphic` `bldSub` `a:bldChart bld="series|category|seriesEl|categoryEl"`,
-  sound ↔ `p:stSnd`. Paths: PowerPoint stores motion paths relative to the slide size (`path="M 0 0 L 0.25 0.1 E"`);
+  sound ↔ `p:stSnd`. Paths: PPTX stores motion paths relative to the slide size (`path="M 0 0 L 0.25 0.1 E"`);
   convert px ↔ fractions with the slide size; `pathLocked` ↔ `pathEditMode="fixed|relative"`.
 
 Element type `zoom` (Summary / Section / Slide Zoom):
@@ -663,13 +663,13 @@ doc.settings += { showType: 'speaker'|'window'|'kiosk',      // p:showPr (browse
   penColor?, laserColor?, highlighterColor?, kioskIdle: 300 /* s */ }
 ```
 
-Fill type `dynamic` (Keynote Dynamic Backgrounds, slide / master / theme background):
+Fill type `dynamic` (Dynamic Backgrounds, slide / master / theme background):
 `{ type: 'dynamic', style: 'gradientFlow'|'waves'|'waveLine'|'bokeh'|'aurora'|'particles'|'blobs'|'mountains'|
 'starfield'|'prism'|'ripples'|'rainbow'|'glow'|'gridLines', colors: [c1, c2, c3], speed: 1 }` — animated in the show
 (render/dynamicBg.js), a still frame elsewhere. PPTX: no equivalent — export a picture fill of the still
 frame (`dynamicCss`) and keep the fill in `descr`/extension so it comes back.
 
-Keynote Live (desktop, src-tauri/src/live.rs): commands `live_start { passcode, port }` → `{ url, remoteUrl, pin, ip, port, viewers }`,
+Present Online (desktop, src-tauri/src/live.rs): commands `live_start { passcode, port }` → `{ url, remoteUrl, pin, ip, port, viewers }`,
 `live_stop`, `live_info`, `live_deck` (raw JSON `{ doc, media: [{ id, mime, b64 }] }`), `live_event { kind: 'state'|'ink'|'end', json }`;
 event `live-cmd` (remote → main). `show_open_path { path }` opens a file / program with the OS (Action Settings).
 Pages: `live.html` (viewer), `remote.html` (phone remote), transport `show/liveLink.js` (HTTP long poll, or
@@ -715,7 +715,7 @@ never stored in the document. All lengths in **mm**.
 |---|---|---|
 | `what` | `'slides'`\|`'notes'`\|`'handouts'`\|`'outline'` (`'slides'`) | `@prnWhat`: `slides`, `notes`, `outline`, `handouts1`…`handouts9` (with `perPage`) |
 | `perPage` | 1, 2, 3, 4, 6, 9 (6) — handout slides per page | part of `@prnWhat` |
-| `handoutOrder` | `'horizontal'`\|`'vertical'` | – (PowerPoint: Handout Master order) |
+| `handoutOrder` | `'horizontal'`\|`'vertical'` | – (PPTX: Handout Master order) |
 | `placement` | `'center'`\|`'top'` — slide in its handout cell | – |
 | `notesFont` | pt, 6–48 (12) | – |
 | `outlineLevel` | `'all'`\|`'titles'` | – |
@@ -758,7 +758,7 @@ Apache-2.0, UTIF2 MIT, pako MIT, rtf.js 3.0.9 EMFJS / WMFJS MIT — EMF / WMF in
 without GDI; EMFJS patched for EMR_POLYBEZIER16, see `rtfjs/NOTICE.txt`), Rust `src-tauri/src/dnd.rs`,
 core `core/src/pptx/ole.rs`.
 
-New element type **`attachment`** (PowerPoint "Insert Object … Display as icon"):
+New element type **`attachment`** (an OOXML embedded object displayed as an icon):
 
 ```js
 { type: 'attachment', x, y, w: 240, h: 200,      // common fields as every element
@@ -776,9 +776,9 @@ showAsIcon="1" r:id` (relationship `oleObject` → `ppt/embeddings/oleObjectN.bi
 `application/vnd.openxmlformats-officedocument.oleObject`) with `p:embed` and a `p:pic` of the `preview` PNG.
 The `.bin` is a compound file (root CLSID {0003000C-0000-0000-C000-000000000046}) with `\x01Ole10Native`
 (OLE1 Package: ANSI label / path / temp path, the bytes, then the Unicode copies), `\x01CompObj`, `\x03ObjInfo`;
-PowerPoint shows it as an embedded "Package" object (checked via COM). `_mediaIds` maps
+Other programs show it as an embedded "Package" object. `_mediaIds` maps
 `ppt/embeddings/oleObjectN.bin` → the attachment's media id. Import: every `p:oleObj` becomes an
-`attachment` (Package → the packaged file and its name; other embeddings, e.g. Office documents → the part
+`attachment` (Package → the packaged file and its name; other embeddings, e.g. DOCX / XLSX documents → the part
 itself), preview = the object's picture.
 
 Picture elements (`type: 'image'`) gain **`original: mediaId | null`** (default `null`): when a picture had to be
@@ -786,8 +786,8 @@ converted to be drawn (EMF, WMF, TIFF, HEIC/HEIF, AVIF without engine support, J
 PNM, camera RAW → embedded JPEG, CUR), `media` is the display copy (PNG, or JPEG for photos without
 transparency) and `original` the file's bytes (mime `image/x-emf`, `image/x-wmf`, `image/tiff`, `image/heic`,
 `image/jxl`, `image/x-tga`, `image/vnd.adobe.photoshop`, `image/vnd-ms.dds`, `image/x-pcx`,
-`image/x-portable-anymap`, `image/x-raw`, `image/x-icon`). PPTX export should write `original` when PowerPoint
-reads that format (EMF, WMF, TIFF — PowerPoint's own EMF/WMF round-trip) and `media` otherwise (implemented in
+`image/x-portable-anymap`, `image/x-raw`, `image/x-icon`). PPTX export should write `original` when the PPTX
+format carries it (EMF, WMF, TIFF — the usual EMF/WMF round-trip) and `media` otherwise (implemented in
 `pic()`; such a file then carries only the original — on open the page relinks `media` to it and converts it
 again, `importFix.js`). Pictures inside
 an opened PPTX / ODP / PPT that the webview cannot draw are converted the same way on open (`importFix.js`:
@@ -808,12 +808,12 @@ Command: `insertObject` (Insert › Object (Attach File)…).
 
 ### Extension: extras
 
-SmartArt conversions, Word handouts, Package Presentation, online video, hyperlinks. Code: `src/js/extras/`
+Diagram Graphic conversions, DOCX handouts, Package Presentation, online video, hyperlinks. Code: `src/js/extras/`
 (`extrasModel.js` DOM-free model helpers, called by `normalizeDoc` / `makeElement` / render; `smartArt.js` +
 `smartArtUi.js`; `handoutsDocx.js` + `packageModel.js` + `extrasExport.js`; `onlineVideo.js` +
 `onlineVideoRender.js`; `links.js`), Rust `src-tauri/src/extras.rs`, core `pptx/{export,import}.rs`.
 
-**SmartArt group** (`type: 'group'`), `smartArt` = `{ kind, variant, items: [text], levels: [int], layout }`:
+**Diagram Graphic group** (`type: 'group'`), `smartArt` = `{ kind, variant, items: [text], levels: [int], layout }`:
 
 | field | value | PPTX |
 |---|---|---|
@@ -822,9 +822,9 @@ SmartArt conversions, Word handouts, Package Presentation, online video, hyperli
 | `items` / `levels` | node texts in document order and their depth (0 = top; consecutive, no jumps) | `dgm:pt` + `dgm:cxn` tree: an item's parent is the nearest earlier item with a smaller level; import computes `levels` from the cxn tree |
 | `layout` | OOXML layout uniqueId (`urn:microsoft.com/office/officeart/2005/8/layout/<id>`) | `r:lo` |
 
-Children of a converted SmartArt: item shapes carry `saItem` (index into `items`); bullet boxes of the list
+Children of a converted Diagram Graphic: item shapes carry `saItem` (index into `items`); bullet boxes of the list
 layouts carry `saChildren` (the item they belong to). `smartArtNodes()` reads the current (edited) texts back,
-`formats.forExport()` calls `syncSmartArtItems()` so the PowerPoint data model matches what was typed. Hierarchy
+`formats.forExport()` calls `syncSmartArtItems()` so the OOXML diagram data model matches what was typed. Hierarchy
 layouts make every level a tree level (elbow connectors); other layouts draw the top level as shapes and put the
 deeper levels in them as bullets. Convert to Text → a `text` element with bullets per level; Convert to Shapes →
 the children (new ids, `saItem` / `saChildren` / `smartArt` removed) spliced into the slide.
@@ -856,7 +856,7 @@ ttf-parser); `extras_copy_file { from, to }` (creates the folder). Online-video 
 
 ### Extension: draw
 
-The Draw tab (PowerPoint) / Keynote drawing: `src/js/draw/` (`inkGeom.js` and `recognize.js` are
+The Draw tab and ink: `src/js/draw/` (`inkGeom.js` and `recognize.js` are
 DOM-free), the renderer `src/js/render/ink.js`, the core `core/src/pptx/ink.rs`.
 
 **New element type `ink`** (one ink object = a group of strokes drawn together)
@@ -891,10 +891,10 @@ DOM-free), the renderer `src/js/render/ink.js`, the core `core/src/pptx/ink.rs`.
 `io/formats.js forExport`, else the core rasterises; the fidelity stash sits in this picture's `p:nvPr`).
 InkML: one context (X / Y integer 1/1000 cm, F 0..32767, T ms), one brush per stroke (`width` / `height` cm,
 `color`, `transparency` 0..255, highlighter `tip=rectangle` + `rasterOp=maskPen`, effect pens `inkEffects=<effect>`;
-pencil is written as a pen — PowerPoint crashes on a guessed pencil brush), traces `x y f t, …` in slide
-positions with `timeOffset`. PowerPoint fits the bounds of the trace points into `p14:xfrm`, so the frame is the
+pencil is written as a pen — some programs crash on a guessed pencil brush), traces `x y f t, …` in slide
+positions with `timeOffset`. Readers fit the bounds of the trace points into `p14:xfrm`, so the frame is the
 points' bounds; import maps the points' bounds into the frame and grows the box by half the drawn widths.
-Import also reads PowerPoint's difference-encoded traces (`'` first and `"` second differences, `!`, `?`, `*`).
+Import also reads InkML difference-encoded traces (`'` first and `"` second differences, `!`, `?`, `*`).
 
 ### Extension: master
 
@@ -936,7 +936,7 @@ title / body placeholders (a format change on the placeholder is a style change)
 key). A property is taken from the parent only while it still equals the value recorded in `phSync`, so a
 property changed on the slide stays (per-property inheritance). **Reset Slide** = `applyLayout(…, { reset: true })`
 (full copy, adds placeholders the layout gained). **Layout change** re-maps placeholders by type group (title /
-text / picture / chart / table / SmartArt / media / online image / footers), keeps ids, text, pictures and the
+text / picture / chart / table / Diagram Graphic / media / online image / footers), keeps ids, text, pictures and the
 user's own formatting; content without a place stays as an ordinary object.
 
 **Rendering**: under a slide = master shapes (unless `layout.hideMasterShapes` or `slide.hideMaster`) + layout
@@ -1022,7 +1022,7 @@ chart = {
   quickLayout: n,            // last applied Quick Layout (informative)
 }
 Axis = { show: true, title: '', min: null, max: null, major: null, minor: null, logBase: null, reverse: false,
-         numFmt: 'General' /* Excel format code */, crosses: 'auto'|'min'|'max'|number, labelPos: 'nextTo'|'low'|'high'|'none',
+         numFmt: 'General' /* spreadsheet number-format code */, crosses: 'auto'|'min'|'max'|number, labelPos: 'nextTo'|'low'|'high'|'none',
          majorGrid: false (y: true), minorGrid: false, majorTick: 'out'|'in'|'cross'|'none', minorTick: 'none'…,
          line: { color, width } | null }
          // crosses on x = value where the category axis crosses the value axis; on y = category number (1-based) /
@@ -1041,7 +1041,7 @@ Series = { name, values: [], color?, color2? (gradient end), fillType?: 'solid'|
 ```
 
 Chart templates (Save as Template): `settings.chartTemplates = [{ id, name, chart: <format fields, series formats> }]`.
-Office template files: `core/src/pptx/crtx.rs` (wasm ops 8 `crtxWrite({ chart, template })` / 9 `crtxRead(bytes)` →
+Chart template files (.crtx): `core/src/pptx/crtx.rs` (wasm ops 8 `crtxWrite({ chart, template })` / 9 `crtxRead(bytes)` →
 `{ chart, template }`): an OPC package whose main part is `chart/chart.xml` (or `chart/chartEx.xml`) with style /
 colour parts; the app's template JSON rides in a chart-part extension (uri `{6F7A1B52-3D9C-4E21-9A55-4D5953504546}`).
 ODP (`core/src/odp.rs`): each chart object gets the closest ODF class (bar / line / area / circle / ring / scatter /
@@ -1054,18 +1054,18 @@ scatter/bubble/radar/stock/surface, 3-D variants, combo = several plot groups, s
 bars, data table, labels, dPt, view3D, styles as `c:style` + `mc:AlternateContent` c14 style); histogram, pareto,
 boxWhisker, waterfall, funnel, treemap, sunburst, map as `cx:chartSpace` parts (`application/vnd.ms-office.chartex+xml`,
 graphic frame in `mc:AlternateContent Requires="cx1|cx2|cx4"`). Both carry the embedded workbook (sheet layout of
-`sheet.js`); chartex parts also get the `chartStyle` / `chartColorStyle` parts PowerPoint requires. Hidden
+`sheet.js`); chartex parts also get the `chartStyle` / `chartColorStyle` parts readers require. Hidden
 series go to the c15 `filteredXxxSeries` extension, hidden categories are left out of the `c:f` union
 references. Fields with no OOXML equivalent (Chart Style number beyond c:style, colour set, formulas, quick
 layout, map colours …) come back exactly for this app's own files through the element stash in `p:nvPr`.
 
 ### Extension: tables
 
-PowerPoint / Keynote tables (`src/js/tables/`: `grid.js` model operations, `styles.js` + generated
+Tables and smart tables (`src/js/tables/`: `grid.js` model operations, `styles.js` + generated
 `styleData.js` style catalogue, `formula.js`, `tableRender.js`, `tableCanvas.js` mouse / keyboard,
 `tableOps.js` commands, `tablePane.js` Task Pane, `tableDialogs.js`, `worksheet.js`, `tableExport.js`;
 core `pptx/tblexport.rs`, `pptx/tblimport.rs`, generated `pptx/tblstyles.rs`; generator
-`scripts/gen-table-styles.mjs` from `scripts/data/tableStyles.xml`, which PowerPoint wrote via COM).
+`scripts/gen-table-styles.mjs` from `scripts/data/tableStyles.xml` (the built-in OOXML table style definitions).
 
 **Table element** (`type: 'table'`) — `cols: [px]`, `rows: [{ h /* px */, cells: Cell[] }]`; every row has
 `cols.length` cells; a merged area belongs to its top-left cell (`rowSpan`, `colSpan`), the covered
@@ -1080,10 +1080,10 @@ style = {
                               // (header/banded/firstCol + accent / borderColor / borderWidth below)
   header, totalRow, banded, firstCol, lastCol, bandedCols,   // style options = PPTX tblPr firstRow, lastRow,
                                                                // bandRow, firstCol, lastCol, bandCol
-  headerRows: 1, headerCols: 1, footerRows: 1,  // Keynote counts (0–5) of header rows / header columns /
+  headerRows: 1, headerCols: 1, footerRows: 1,  // smart-table counts (0–5) of header rows / header columns /
                                                 // footer rows the firstRow / firstCol / lastRow parts cover
-  bandColor: null | colour,   // Keynote alternating row colour (replaces band1H's fill)
-  rules: [Rule],              // Keynote conditional highlighting
+  bandColor: null | colour,   // smart-table alternating row colour (replaces band1H's fill)
+  rules: [Rule],              // smart-table conditional highlighting
   accent, borderColor, borderWidth   // legacy look only
 }
 Rule = { range: 'B2:D9' | '' /* whole table */, op: 'gt'|'gte'|'lt'|'lte'|'eq'|'neq'|'between'|'contains'|
@@ -1095,7 +1095,7 @@ Cell = { text: TextBody, fill: Fill|null /* null = the style's */, rowSpan, colS
             //                 compound?: 'dbl' }; a missing side = the style's line
   bevel?: { kind: 'circle'|'relaxedInset'|'cross'|'coolSlant'|'angle'|'softRound'|'convex'|'slope'|'divot'|
                   'riblet'|'hardEdge'|'artDeco', w, h /* px */ },     // PPTX a:tcPr/a:cell3D/a:bevel
-  raw?: string,      // Keynote: what was typed when the cell shows a computed value — a formula '=SUM(A1:A5)'
+  raw?: string,      // smart table: what was typed when the cell shows a computed value — a formula '=SUM(A1:A5)'
                      // or a number in a formatted cell; text then holds the formatted result
   value?: number|string|boolean,   // the last computed value (sort, rules)
   numFmt?: { kind: 'auto'|'number'|'currency'|'percent'|'date'|'text', decimals, sep: bool,
@@ -1106,11 +1106,11 @@ Cell text: `text.inset` = cell margins (PPTX `marL/marR/marT/marB`), `text.vAlig
 Formulas: references A1 (column letters, row numbers from the top-left cell), ranges, `$` allowed;
 SUM AVERAGE MIN MAX COUNT COUNTA PRODUCT MEDIAN ROUND ROUNDUP ROUNDDOWN INT ABS SQRT POWER MOD IF AND OR
 NOT CONCAT LEN UPPER LOWER PI; + − × ÷ ^ % &, comparisons; errors `#DIV/0!` `#REF!` `#NAME?` `#VALUE!`
-`#CYCLE!`; recalculated after every edit. Dates are Excel serial day numbers.
+`#CYCLE!`; recalculated after every edit. Dates are spreadsheet serial day numbers.
 
-**Styles**: `styleId` is a PowerPoint built-in table style GUID (all 74, e.g. Medium Style 2 - Accent 1
+**Styles**: `styleId` is an OOXML built-in table style GUID (all 74, e.g. Medium Style 2 - Accent 1
 `{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}` = default of new tables, No Style, No Grid
-`{2D5ABB26-0587-4C30-8999-92F81FD0307C}` = Clear Table / drawn tables) or one of the app's Keynote-like
+`{2D5ABB26-0587-4C30-8999-92F81FD0307C}` = Clear Table / drawn tables) or one of the app's extra
 styles `{7A1F3C10-4B2E-4C51-9E10-4B45590000nn}` (nn = 01…08). The look is computed from the theme colours
 (dk1/lt1 = darker/lighter of text and background, accents) with OOXML part order wholeTbl, band1V/2V,
 band1H/2H, lastCol, firstCol, lastRow, firstRow, corner cells; explicit cell fields win; a shared edge
@@ -1118,13 +1118,13 @@ shows one line (explicit beats style, then the heavier). Unknown GUIDs from othe
 without a style.
 
 **PPTX** (core): `a:tbl` with `a:tblPr` options, `a:effectLst`, `a:tableStyleId`; `ppt/tableStyles.xml`
-holds PowerPoint's own definitions of every style the deck uses; per cell `lnL lnR lnT lnB lnTlToBr
+holds the OOXML definitions of every style the deck uses; per cell `lnL lnR lnT lnB lnTlToBr
 lnBlToTr` (explicit sides only; width 0 → `a:noFill`), `cell3D`, explicit fill, margins, `vert`, `anchor`.
-Keynote extras PowerPoint has no option for (headerRows/headerCols/footerRows > 1, bandColor, rules) are
+Smart-table extras PPTX has no option for (headerRows/headerCols/footerRows > 1, bandColor, rules) are
 baked by the page into the transient `_tblBake` (per cell `{ fill, color, b, force }`), written as explicit
 cell formatting; transient fields are not stashed.
 
-**Worksheet element** (`type: 'worksheet'`, Insert › Table › Excel Spreadsheet) —
+**Worksheet element** (`type: 'worksheet'`, Insert › Table › Spreadsheet (XLSX)) —
 `{ cells: string[][] /* typed input, '=…' formulas */, colW: [px], rowH: [px], fmt: { 'B2': NumFmt },
 look: { 'A1': { b, i, color, fill, align } }, fontSize: 11 /* pt */, showGrid: true, showHeaders: false }`,
 drawn as the used range scaled to the box. PPTX: `p:oleObj progId="Excel.Sheet.12"` + `p:embed`, part
@@ -1135,7 +1135,7 @@ worksheet (other OLE objects stay attachments).
 
 ### Extension: designfile
 
-Design tab, View tab extras, record / show extras, Video Format, more file formats, Keynote extras.
+Design tab, View tab extras, record / show extras, Video Format, more file formats, more extras.
 Code: `src/js/designfile/` (DOM-free: `themeSets.js`, `thmx.js`, `grayscale.js`, `dfModel.js`,
 `exportCore.js`, `imgEncoders.js`, `pdfAdvanced.js`, `fontEmbed.js`, `videoFormat.js`, `camMask.js`),
 `core/src/ppt_write.rs` (.ppt), `src-tauri/src/designfile.rs` (windows). Defaults: `dfModel.js`
@@ -1168,11 +1168,11 @@ Elements:
 |---|---|
 | `bwMode` | absent = `'auto'`; `'gray' 'ltGray' 'invGray' 'grayWhite' 'blackGray' 'blackWhite' 'black' 'white' 'hidden'` — OOXML ST_BlackWhiteMode, written as `p:spPr bwMode` (first spPr of the element). Used by View › Grayscale / Black and White and by grayscale / B&W printing (`renderSlide(…, { colorMode: 'gray'|'bw' })`) |
 | `effectRef` | 1 \| 2 \| 3 — the element's shadow / glow / soft edge / reflection / 3-D come from `theme.effects[n−1]` (set by shape styles; re-applied when the Effects gallery changes) |
-| `objTitle`, `objCaption` | `null \| { text, on: true, size /* pt */, color: 'theme:text', align: 'left'|'center'|'right', bold, italic }` — Keynote object title (above) / caption (below) |
-| `videoFx` (media, video) | `{ brightness: −100..100, contrast: −100..100, saturation: 0..400 /* % */, recolor: null \| { kind: 'gray'|'sepia'|'washout'|'black'|'duotone', color? }, style: <VIDEO_STYLES id> \| null }` — the style itself is written into `mask`/`radius`/`line`/`shadow`/`glow`/`softEdge`/`reflection`/`format3d`/`rot3d`. PPTX: stash (PowerPoint's `a:blip` lum / duotone for videos map 1:1: brightness/contrast ↔ `a:lum bright/contrast` ×1000, recolor ↔ `a:grayscl` / `a:duotone`) |
+| `objTitle`, `objCaption` | `null \| { text, on: true, size /* pt */, color: 'theme:text', align: 'left'|'center'|'right', bold, italic }` — object title (above) / caption (below) |
+| `videoFx` (media, video) | `{ brightness: −100..100, contrast: −100..100, saturation: 0..400 /* % */, recolor: null \| { kind: 'gray'|'sepia'|'washout'|'black'|'duotone', color? }, style: <VIDEO_STYLES id> \| null }` — the style itself is written into `mask`/`radius`/`line`/`shadow`/`glow`/`softEdge`/`reflection`/`format3d`/`rot3d`. PPTX: stash (the OOXML `a:blip` lum / duotone for videos map 1:1: brightness/contrast ↔ `a:lum bright/contrast` ×1000, recolor ↔ `a:grayscl` / `a:duotone`) |
 | `pic.adjust` (image) | `null \| { exposure: −100..100, highlights: −100..100, shadows: −100..100, black: 0..90, white: 10..100 /* levels, % */, tint: −100..100, denoise: 0..100 }` (pictures/picfx.js `applyAdjust`) |
 
-Element type `gallery` (Keynote Image Gallery):
+Element type `gallery` (Image Gallery):
 ```js
 { type: 'gallery', images: [{ media, caption: '', alt: '' }], index: 0 /* picture shown */, fit: 'cover'|'contain',
   showCaption: true, nav: 'both'|'arrows'|'dots'|'none', transition: 'slide'|'fade', background: '#000000', captionColor: '#ffffff' }
@@ -1182,7 +1182,7 @@ Export (PPTX / ODP / PPT, `io/formats.js forExport`): a picture of `images[index
 
 Transitions: `iris` (direction `in`|`out`), `moveIn` (`left`|`right`|`up`|`down`), `pivot` (`upLeft`|`upRight`|`downLeft`|`downRight`),
 `fadeMove` (dir4), `fadeThroughColor` (+ `transition.color` '#rrggbb'), `anagram`. Build effect `anagram`
-(entrance and exit). PPTX: PowerPoint has none of these — write `p:fade` (fadeThroughColor: `p:fade thruBlk="1"`), keep the id in the stash.
+(entrance and exit). PPTX has none of these — write `p:fade` (fadeThroughColor: `p:fade thruBlk="1"`), keep the id in the stash.
 
 Document:
 ```js
@@ -1190,8 +1190,8 @@ doc.settings += {
   firstSlideNum: 1,            // Slide Size › Number slides from (p:presentation firstSlideNum)
   notesOrientation?: 'portrait'|'landscape',
   pointer: 'auto'|'visible'|'hidden',   // Arrow Options in the show
-  linksOnly: false,            // Keynote "Links Only": advance only through links / action buttons (PPTX presProps p:browse)
-  exitPassword: null | { salt, hash /* sha-256 hex of salt + ':' + password */ },   // Keynote "Require password to exit"
+  linksOnly: false,            // "Links Only": advance only through links / action buttons (PPTX presProps p:browse)
+  exitPassword: null | { salt, hash /* sha-256 hex of salt + ':' + password */ },   // "Require password to exit"
   embedFonts: false,           // embed the deck's TrueType fonts (.spch / PPTX)
 }
 doc.embeddedFonts = [{ family, style: 'regular'|'bold'|'italic'|'boldItalic', media /* font/ttf media id */ }]
@@ -1209,11 +1209,11 @@ View state: `store.colorMode` = null | 'gray' | 'bw'.
 Desktop commands (src-tauri/src/designfile.rs): `df_mirror_open { title }` → label `mirror-N` (mirror.html, a synchronised
 read-only window: events `df-mirror-hello` / `df-mirror-load` / `df-mirror-doc` / `df-mirror-slide` / `df-mirror-goto`),
 `df_windows_arrange { mode: 'all'|'cascade' }`, `df_show_swap_displays` (audience ⇄ presenter displays).
-Core: `export(bundle, 'ppt')` = PowerPoint 97-2003 writer (core/src/ppt_write.rs).
+Core: `export(bundle, 'ppt')` = 97-2003 (.ppt) writer (core/src/ppt_write.rs).
 
 ### Extension: fillline
 
-Format Shape › Fill & Line, the colour popup, the formula-engine presets, the Keynote shape
+Format Shape › Fill & Line, the colour popup, the formula-engine presets, the shape
 library and SVG graphics (src/js/core/colorModel.js, src/js/render/{paint,gradients,patterns,textures,
 ooxmlGeom,shapeLibrary}.js, src/js/editor/{colorPicker,fillLinePane,shapeLibraryUi,graphicsSvg,graphicsPane}.js;
 PPTX: core/src/pptx/{fillline,presets}.rs). All fields are optional; absent = the earlier behaviour.
@@ -1227,7 +1227,7 @@ mod   = lumMod | lumOff | satMod | satOff | tint | shade   (fractions: 0.75 = 75
 e.g. 'theme:accent1;lumMod=0.75' (Accent 1, Darker 25 %), 'theme:accent2;lumMod=0.4;lumOff=0.6'
 (Lighter 60 %), 'theme:text;alpha=0.5', '#ff0000;lumMod=0.5'
 ```
-Transforms apply in the written order (HSL luminance/saturation like PowerPoint). `resolveColor()` returns
+Transforms apply in the written order (HSL luminance/saturation as in OOXML). `resolveColor()` returns
 `#RRGGBB` / `#RRGGBBAA`. PPTX: `a:schemeClr`/`a:srgbClr` with `a:lumMod`, `a:lumOff`, `a:satMod`, `a:satOff`,
 `a:tint`, `a:shade`, `a:alpha` children; on import a scheme colour whose children are only these keeps
 the reference (other transforms are baked into `#hex` as before). Gradient-stop *transparency* = `alpha`,
@@ -1275,7 +1275,7 @@ Heads: `head` = path start, `tail` = path end; types none/arrow/triangle/stealth
 algn="in"` + fill + `a:prstDash` + `a:round|a:bevel|a:miter lim="800000"` + `a:headEnd/a:tailEnd type w len` +
 sketched style `a:extLst/a:ext uri="{C807C97D-BFC1-408E-A445-0C87EB9F89A2}"/ask:lineSketchStyleProps sd=seed`
 (`xmlns:ask="http://schemas.microsoft.com/office/drawing/2018/sketchyshapes"`) with `ask:type/ask:lineSketch
-Curved|Freehand|Scribble` (PowerPoint versions without Sketched style show a plain line).
+Curved|Freehand|Scribble` (programs without the Sketched style show a plain line).
 
 **Formula-engine presets** — 51 more OOXML presets (snip2DiagRect, snipRoundRect, round2DiagRect,
 nonIsoscelesTrapezoid, pieWedge, funnel, gear6, gear9, cornerTabs, plaqueTabs, squareTabs, chartPlus,
@@ -1297,14 +1297,14 @@ els: Element[] /* relative to 0,0 */, created }]`), not in the document.
 
 **SVG graphics** — an `image` whose media is `image/svg+xml` may carry `graphic: { original /* media id of
 the untouched SVG */, fill?: Color, outline?: Color|'none', outlineWidth? /* px */, style? }`; `media` is
-then a recoloured SVG (with its `<id>#png` raster copy) — PowerPoint gets it as `asvg:svgBlip` + PNG.
+then a recoloured SVG (with its `<id>#png` raster copy) — PPTX gets it as `asvg:svgBlip` + PNG.
 Convert to Shape replaces the picture by freeforms (a `group` when several).
 
 ### Extension: textmore
 
 Outline editor, rich speaker notes, Paste Options / Paste Special, Reuse Slides, sections, text
 fields, the Symbol browser, UnicodeMath and inline equations, AutoCorrect / AutoFit, named styles
-(Keynote), SmartArt Design / Format editing. Code: `src/js/textmore/*` (DOM-free model parts:
+(Styles Pane), Diagram Graphic Design / Format editing. Code: `src/js/textmore/*` (DOM-free model parts:
 `notesModel.js`, `fields.js`, `unicodeMath.js`, `autocorrect.js`, `tmModel.js`, `outlineModel.js`,
 `smartArtOps.js`, `symbolData.js`).
 
@@ -1323,7 +1323,7 @@ gets the paragraphs (runs, bullets, levels, hyperlinks through the notes part's 
 | field | value |
 |---|---|
 | `field` | `{ kind: 'datetime', format: 'datetime1'…'datetime13', lang: BCP 47 }` · `{ kind: 'slidenum' }` · `{ kind: 'slidecount' }` — a field; `text` holds the last value shown (renderers recompute it: `applyFields`/`fieldText` in fields.js; `refreshDocFields(doc)` before export). PPTX: `datetime*` / `slidenum` ↔ `<a:fld type=…>` (lang → rPr lang); `slidecount` has no OOXML field and is written as its text. A field run is one unit (never merged with neighbours). |
-| `math` | `{ latex, omml? }` — an inline equation in the paragraph; `text` = its UnicodeMath (linear) form. Drawn as MathML (`atoms.js`). PPTX: `mc:AlternateContent` › `mc:Choice Requires="a14"` › `a14:m` › `m:oMath` inside the `a:p`, fallback `a:r` with the linear text; `omml` is attached by `formats.forExport` (`latexToOmml`). Import: `latex` from the OMML. |
+| `math` | `{ latex, omml? }` — an inline equation in the paragraph; `text` = its UnicodeMath (linear) form. Drawn as MathML (`atoms.js`). PPTX: `mc:AlternateContent` › `mc:Choice Requires="a14"` › `a14:m` › `m:oMath` inside the `a:p`, fallback `a:r` with the linear text; `omml` is attached by `formats.forExport` (`latexToOmml`). Import: `latex` from the OOXML equations. |
 | `cStyle` | id of the character style the run uses (named styles) |
 
 **Paragraph additions**: `pStyle` (paragraph style id), `lStyle` (list style id).
@@ -1342,8 +1342,8 @@ styles (the formatting itself is).
 **Equation element** — `format: 'linear'` (optional; absent = professional): drawn as one line of
 UnicodeMath text instead of MathML.
 
-**Group (SmartArt)** — `smartArt` gains `colors` (Change Colors id: `colorful1…4`, `accent1…6`,
-`accent1Outline…accent6Outline`, `dark`, `light`), `style` (SmartArt Style id: `simple white subtle
+**Group (Diagram Graphic)** — `smartArt` gains `colors` (Change Colors id: `colorful1…4`, `accent1…6`,
+`accent1Outline…accent6Outline`, `dark`, `light`), `style` (Diagram Graphic Style id: `simple white subtle
 moderate intense polished inset cartoon bevel glow`), `rtl: boolean`, `assist: number[]` (node indexes
 that are assistants). These are applied after each layout (`smartArtOps.relayout` → `decorate`); Reset
 Graphic clears them. Group `embedded: true` = a Paste Options › Embed group.
@@ -1379,9 +1379,9 @@ Default sizes (px): poll 760 × 430, QR 220 × 220, timer 260 × 110, progress s
 self-contained SVG (`svg.addin-svg`; `data-poll`, `data-timer`, `data-progress="i/n"` attributes), in the editor,
 thumbnails, show, print and image / PDF export.
 
-**PPTX / ODP**: PowerPoint has no part for these. `formats.forExport()` gives each add-in element (except progress
+**PPTX / ODP**: PPTX has no part for these. `formats.forExport()` gives each add-in element (except progress
 bars on masters, which differ per slide) a `poster` = PNG media of its current drawing; the core writes it like the
-other types without a PowerPoint part (picture of `poster`, `descr="myspeech:addin"`) and the fidelity stash brings
+other types without a PPTX part (picture of `poster`, `descr="myspeech:addin"`) and the fidelity stash brings
 the element back exactly (round trip tested in tests/e2e/online.suite.mjs). A native mapping is not needed.
 
 **Pictures / videos / models from the search** — the inserted `image` / `media` (video) / `model3d` element gets:
@@ -1397,8 +1397,8 @@ Desktop fetches through `dnd_fetch` (Rust, no CORS); web with `fetch`. Setting `
 overrides the endpoints (tests); `onlineSearch: { source, license, ccOnly, caption }` remembers the dialog choices.
 
 **Live polls** — while a poll is on the shown slide (or "Collect" in the Task Pane) answers are taken:
-desktop: the Keynote Live server (`src-tauri/src/live.rs`, started on demand when a show of a deck with polls
-starts, stopped afterwards unless Keynote Live uses it) serves `GET /vote` (vote.html), `GET /vote/poll?since=N`
+desktop: the Present Online server (`src-tauri/src/live.rs`, started on demand when a show of a deck with polls
+starts, stopped afterwards unless Present Online uses it) serves `GET /vote` (vote.html), `GET /vote/poll?since=N`
 (long poll ≤ 20 s → `{ seq, poll }`, the page pushes it with `live_event { kind: 'poll', json }`; no passcode) and
 `POST /vote/answer { poll, voter, answer }` → event `live-answer` to the main window. The QR code on the slide is
 `http://<LAN IP>:<port>/vote`. Web build: `vote.html?bc=1` over the BroadcastChannel `myspeech-poll`
@@ -1427,17 +1427,17 @@ whose `r:id` is a `…/relationships/package` relationship to `ppt/embeddings/Mi
 (the package itself, content type `application/vnd.openxmlformats-officedocument.presentationml.presentation`); import:
 any `PowerPoint.Show*` / `PowerPoint.Slide*` object with a `.pptx` / `.sldx` part → `embedKind: 'presentation'`.
 
-**SmartArt assistants** (`group.smartArt.assist: [item index]`, Extension: textmore) are now laid out by the hierarchy
+**Diagram Graphic assistants** (`group.smartArt.assist: [item index]`, Extension: textmore) are now laid out by the hierarchy
 layouts (`orgChart`, `horizontalHierarchy`): one row below the parent, beside its connector (first assistant left,
 then right), the parent's other children one row lower; two straight `line` children connect them; the item shape
 carries `saAssistant: true` (not dashed / shrunk any more for hierarchies). PPTX: the item is a `<dgm:pt type="asst">`
 (connected from its parent like a node) and the diagram uses the Organization Chart layout id `orgChart1` with an
 assistant branch (`forEach ptType="asst"` / `"nonAsst"`); import reads `type="asst"` back into `smartArt.assist`.
 
-**Transitions**: every `slide.transition.effect` has a PowerPoint form (`pptx/transmap.rs`, taken from what PowerPoint
-writes for each `PpEntryEffect`); Keynote-only effects go out as the closest one (e.g. anagram → `p159:morph
+**Transitions**: every `slide.transition.effect` has a PPTX form (`pptx/transmap.rs`, following the OOXML transition elements
+for each `PpEntryEffect`); effects PPTX lacks go out as the closest one (e.g. anagram → `p159:morph
 option="byChar"`, iris → `p:circle`, pivot → `p:wedge`, objectCube → `p14:prism isContent`, pageFlip → `p15:prstTrans
-pageCurlSingle`, droplet → `p14:ripple`); the slide stash keeps the exact effect. Import maps PowerPoint's elements to
+pageCurlSingle`, droplet → `p14:ripple`); the slide stash keeps the exact effect. Import maps the OOXML elements to
 the app's effect + `direction` option (rotate / box / orbit = `p14:prism` isContent / isInverted, ferrisWheel, flyThrough
 in / inBounce / out / outBounce, zoom = `p14:warp`, `p:newsflash` = zoom zoomRotate, cut / randomBars / comb / random …).
 
@@ -1468,24 +1468,24 @@ TimeConditionAtom object / event / id / delay; VisualShapeAtom shape ids; scale 
 `pptx::timing::animations_from`; files without it use the shapes' legacy `AnimationInfoAtom` (entrance builds in
 orderID order). Export writes the transition into `SlideShowSlideInfoAtom` (newer effects → the closest legacy one)
 and converts the PPTX writer's `p:timing` into the binary tree (set, animEffect, anim with time/value/formula lists,
-animScale, animRot, animClr; build groups renumbered per shape — PowerPoint drops a second effect sharing one;
+animScale, animRot, animClr; build groups renumbered per shape — readers drop a second effect sharing one;
 `BuildListContainer` items; an effect none of whose behaviours can be written — motion path, media — is left out).
 
 ### Extension: macros
 
-PowerPoint macros (Developer menu): src/js/macros/{vbaParser,vbaLib,vbaInterp,objectModel,jsMacro,macroRuntime,
-macroWorker,macroHost,macroUi,macroRecorder,macroModel,macroList,macroIcons}.js; core/src/pptx/vba.rs (MS-OVBA).
+Macros (Developer menu): src/js/macros/{vbaParser,vbaLib,vbaInterp,objectModel,jsMacro,macroRuntime,
+macroWorker,macroHost,macroUi,macroRecorder,macroModel,macroList,macroIcons}.js; core/src/pptx/vba.rs (standard project compression).
 
 ```js
 Doc.macros?: {                       // absent = no macros
-  modules: [{ name,                  // unique, VBA identifier rules
+  modules: [{ name,                  // unique, BASIC identifier rules
               lang: 'vba' | 'js',
               kind: 'standard' | 'class' | 'document',   // 'class' modules run (New, Class_Initialize/Terminate, Property procedures); 'document' modules are kept
               source,                // the code without the leading `Attribute VB_…` lines ('\n' line ends)
-              attrs?: string[],      // VBA: those Attribute lines (written back to vbaProject.bin)
-              stream?: string }],    // VBA: the module's stream name in vbaProject.bin
+              attrs?: string[],      // BASIC: those Attribute lines (written back to vbaProject.bin)
+              stream?: string }],    // BASIC: the module's stream name in vbaProject.bin
   vbaProject: mediaId | null,        // the original ppt/vbaProject.bin (bundle media, mime application/vnd.ms-office.vbaProject)
-  projectName: 'VBAProject', codepage: 1252 }   // project name / Windows code page of the VBA sources
+  projectName: 'VBAProject', codepage: 1252 }   // project name / Windows code page of the BASIC sources
 Action (Extension: show) += { kind: 'macro', macro: 'Module.Name' | 'Name' }   // Action Settings › Run macro
 ```
 
@@ -1493,13 +1493,13 @@ Action (Extension: show) += { kind: 'macro', macro: 'Module.Name' | 'Name' }   /
   `http://schemas.microsoft.com/office/2006/relationships/vbaProject` → `ppt/vbaProject.bin` becomes media id `vbaProject`;
   every module of its `VBA/dir` stream arrives as `{ name, lang: 'vba', kind, source (Latin-1 text), raw (base64 of the
   decompressed source bytes), codepage, stream }`; the page decodes `raw` with the code page (normalizeMacrosDoc) and
-  splits the Attribute lines. JavaScript modules come from the document stash (`doc.macros` minus VBA modules).
+  splits the Attribute lines. JavaScript modules come from the document stash (`doc.macros` minus BASIC modules).
   `_source.format` is `pptm` / `ppsm` / `potm` (slideshow / template flags as for ppsx / potx).
 * Export: `pptm` / `ppsm` / `potm` use the macroEnabled main content types, write `ppt/vbaProject.bin`
-  (Override `application/vnd.ms-office.vbaProject`) and the relationship above when there is a VBA module. Each VBA module
+  (Override `application/vnd.ms-office.vbaProject`) and the relationship above when there is a BASIC module. Each BASIC module
   should carry `encoded` (base64 of `Attribute` lines + CRLF source in the project code page; the page adds it in
-  `macrosForFormat`). When every VBA module equals the original project's module, the original bin is written unchanged;
-  otherwise a new project (PROJECT, PROJECTwm, VBA/_VBA_PROJECT version 0xFFFF, VBA/dir, compressed module streams) is
+  `macrosForFormat`). When every BASIC module equals the original project's module, the original bin is written unchanged;
+  otherwise a new project (`PROJECT`, `PROJECTwm`, `VBA/_VBA_PROJECT` version 0xFFFF, `VBA/dir`, compressed module streams) is
   written. The stash keeps `doc.macros` (without `raw` / `encoded`) only for macro-enabled kinds; `pptx` / `ppsx` / `potx`
   drop `macros` entirely (the page asks first: "VB project" prompt). `.odp` / `.ppt` never carry macros.
 * `.spch`: `doc.macros` in document.json, the bin as media (usedMedia includes `macros.vbaProject`).
@@ -1510,7 +1510,7 @@ Action (Extension: show) += { kind: 'macro', macro: 'Module.Name' | 'Name' }   /
 
 ### Extension: exportdoc
 
-File › Export… — HTML / Word / PDF / Markdown / pictures with one slide range. Code: `src/js/exportdoc/`
+File › Export… — HTML / DOCX / PDF / Markdown / pictures with one slide range. Code: `src/js/exportdoc/`
 (`content.js`, `markdown.js`, `htmldoc.js`, `docx.js` are DOM-free; `pictures.js`, `exportDialog.js` run in the page).
 **No document fields** (nothing to round-trip to PPTX). App setting `exportDoc` (not in the document) remembers the
 dialog's options: `{ format: 'html'|'word'|'pdf'|'md'|'images', kinds: { html: 'document'|'player', word:
@@ -1526,7 +1526,7 @@ textPdf }` (the range is never remembered).
   cols, rows: [[{ t: 'cell', paras, colSpan, rowSpan, header } | { t: 'vcont', colSpan }]] }`, `{ t: 'math', latex }`,
   pictures `{ t: 'pic', req: 'media'|'element'|'slide', alt, w, h, file? }`. Reading order: top to bottom (8 px bands),
   then left to right; the title element is the heading; footer / date / number placeholders, lines and media are skipped;
-  SmartArt and drawn groups become one picture (alt = their text).
+  Diagram Graphic and drawn groups become one picture (alt = their text).
 * `chooseSlides(doc, { range: 'all'|'current'|'selected'|'custom', text, picked, hidden, currentId, selection })` →
   `{ slides, numbers, errors }` (custom text via `printSetup.parseRange`; hidden slides are left out of All only).
 * Reused: `designfile/exportsMore.pdfBytes(st)` takes `st.slides`, `extras/extrasExport.exportHandouts({ slides })`,
@@ -1544,14 +1544,14 @@ name `tts-narration-<slideId>.wav`), `duration` = the narration length in second
 0.6 s), `steps` = the build-click times in seconds (start of notes paragraph group 1, 2, …), and sets
 `doc.settings.useRecordings = true` — so the PPTX round trip of recordings covers it (narration audio + slide timing).
 
-* Runtime: **Supertonic** (Supertone, 66 M parameters) INT8 ONNX models as converted by sherpa-onnx
+* Runtime: **neural voice model** (66 M parameters) INT8 ONNX models as converted by sherpa-onnx
   (`csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11` — 31 languages, 145.3 MB; `…-supertonic-tts-int8-2026-03-06`
-  — Supertonic 2, ko/en/es/pt/fr, 96.4 MB; 10 speakers F1–F5, M1–M5; 44.1 kHz) run by **onnxruntime-web 1.31.1** (WASM,
+  — neural voice model 2, ko/en/es/pt/fr, 96.4 MB; 10 speakers F1–F5, M1–M5; 44.1 kHz) run by **onnxruntime-web 1.31.1** (WASM,
   one thread, `src/vendor/onnxruntime-web/`, MIT) in a module worker (`ttsWorker.js`) — the same code in WebView2 and the
   web build, offline once downloaded. `supertonic.js` ports the reference pipeline: NFKD text + language tags →
   `unicode_indexer.bin` ids → duration predictor → text encoder → N flow-matching steps of the vector estimator
   (`quality`) → vocoder, cut to the predicted length. Licences: model weights OpenRAIL-M (Supertone), example code MIT.
-* Models are **not** shipped: `catalog.js` pins each file's size and SHA-256 (Hugging Face LFS id). Desktop: Rust
+* Models are **not** shipped: `catalog.js` pins each file's size and SHA-256 (model-hub LFS id). Desktop: Rust
   `src-tauri/src/tts.rs` downloads into `<app data>/tts-models/<id>/` (`MYSPEECH_DATA_DIR` moves app data) with Range
   resume (`<file>.part`), cancel and `tts-download` progress events; commands `tts_models_dir`, `tts_model_info`,
   `tts_download`, `tts_download_cancel`, `tts_mark_installed` (writes `.manifest.json` after the page checked the
@@ -1614,21 +1614,21 @@ PPTX mapping clarifications (core behaviour the page can rely on):
 * `.myspeech`: media ids are percent-encoded in `media/<id>` entry names; mime comes back from
   `doc.media[id].mime`.
 * Gradient `angle` is the CSS angle (0 = to top, 90 = to right), as in render/fill.js.
-* `lineHeight` ⇄ OOXML line spacing: `spcPct = lineHeight / 1.2` (PowerPoint "single" ≈ CSS 1.2).
+* `lineHeight` ⇄ OOXML line spacing: `spcPct = lineHeight / 1.2` (OOXML "single" ≈ CSS 1.2).
 * `adj` is written / read only for the corner family (`roundRect`, `round1Rect`, `round2SameRect`,
   `snip1Rect`, `snip2SameRect`: corner = adj × min(w, h), same as OOXML); other shapes export an
   empty `avLst` and import `adj: null`.
 * Image `filters` are CSS factors (brightness / contrast 1 = unchanged, grayscale ≥ 0.5 → `a:grayscl`).
 * Animation `direction` = the side an effect comes from (exit: goes to): `left`, `right`, `top`/`up`,
-  `bottom`/`down`. Effects without a PowerPoint preset are exported as the nearest one (e.g. blur,
+  `bottom`/`down`. Effects without an OOXML preset are exported as the nearest one (e.g. blur,
   typewriter → fade) and come back under that name.
-* Transitions without a PowerPoint 2007 element (morph, cube, flip, doors, gallery, swap, rotate,
+* Transitions without an ECMA-376 1st-edition element (morph, cube, flip, doors, gallery, swap, rotate,
   reveal) are written as `mc:AlternateContent` (p14 / p159) with a plain fallback; durations use `p14:dur`.
 * Run links: imported web links are plain URL strings (`run.link = 'https://…'`, as render/text.js
   uses them); slide / next / prev … links stay objects. Export accepts both forms.
 * SVG images: PPTX needs a raster copy. If the bundle carries media `<id>#png`, the picture uses it
   with the SVG as `asvg:svgBlip`; otherwise an empty frame of the same size is written.
-* `icon` elements export as PowerPoint icons: a picture with the SVG (`asvg:svgBlip`) and a PNG fallback blip, both made by `formats.forExport()` in the colour (`el._iconSvg`, `el._iconPng` base64; not stashed), `descr="myspeech:icon:<name>:<color>"` restores the icon on import (other SVG pictures import as images); without `_iconSvg` (bundles not prepared by the page) the old invisible rectangle with the same descr is written.
+* `icon` elements export as PPTX icons: a picture with the SVG (`asvg:svgBlip`) and a PNG fallback blip, both made by `formats.forExport()` in the colour (`el._iconSvg`, `el._iconPng` base64; not stashed), `descr="myspeech:icon:<name>:<color>"` restores the icon on import (other SVG pictures import as images); without `_iconSvg` (bundles not prepared by the page) the old invisible rectangle with the same descr is written.
 * Import: ids are new (`s…`, `e…`, `a…`), media become `m1`, `m2` …; a layout's own (non-placeholder)
   shapes are copied onto each slide as locked elements; slide-master shapes go to `doc.master.elements`;
   empty run properties are filled from the placeholder / master text styles (size, color, font).
@@ -1681,7 +1681,7 @@ values URI-encoded) and/or answer with raw bytes (`tauri::ipc::Response`).
 | `speech_stop` | – | – |
 | `speech_check` | `{ lang }` | `{ ok, engine: 'windows'|'endpoint', message?, languages: [tag] }` — no microphone opened |
 | `speech_transcribe` | raw audio body, headers `url`, `key`, `model`, `language`, `mime` | text — Whisper-compatible `POST …/v1/audio/transcriptions` (multipart), any OS |
-| `live_start` / `live_stop` / `live_info` / `live_deck` / `live_event` / `show_open_path` | see Extension: show | Keynote Live / Remote, open a file or program |
+| `live_start` / `live_stop` / `live_info` / `live_deck` / `live_event` / `show_open_path` | see Extension: show | Present Online / Remote, open a file or program |
 | `live_event { kind: 'poll', json }` | see Extension: online | the poll the audience's phones see (GET /vote/poll); answers come back as the event `live-answer` |
 | popup / dialog commands | as MyImageViewer main.rs | |
 

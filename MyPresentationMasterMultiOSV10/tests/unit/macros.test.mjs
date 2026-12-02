@@ -5,9 +5,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tokenize, parseModule, listProcedures, VbaSyntaxError } from '../../src/js/macros/vbaParser.js';
-import { VbaVM } from '../../src/js/macros/vbaInterp.js';
-import { vbaFormat, bankRound, likeToRegExp } from '../../src/js/macros/vbaLib.js';
+import { tokenize, parseModule, listProcedures, BasicSyntaxError } from '../../src/js/macros/basicParser.js';
+import { BasicVM } from '../../src/js/macros/basicInterp.js';
+import { basicFormat, bankRound, likeToRegExp } from '../../src/js/macros/basicLib.js';
 import { createObjectModel, CONSTANTS, hexToRgbLong, rgbLongToHex } from '../../src/js/macros/objectModel.js';
 import { runMacro, listMacros } from '../../src/js/macros/macroRuntime.js';
 import { scanJs, instrumentJs, listJsMacros } from '../../src/js/macros/jsMacro.js';
@@ -28,7 +28,7 @@ const deck = () => normalizeDoc(newDoc({ title: 'Macro deck' }));
 async function vba(source, entry = 'Main', { doc = deck(), answers = [], inputs = [] } = {}) {
   const out = [], msgs = [];
   const host = { print: (t, nl = true) => out.push(nl ? t : `${t}…`), msgBox: async (p, b, t) => { msgs.push({ p, b, t }); return answers.shift() ?? 1; }, inputBox: async (p) => { msgs.push({ p, input: true }); return inputs.shift() ?? ''; } };
-  const r = await runMacro({ doc, modules: [{ name: 'Module1', lang: 'vba', source }], entry, host });
+  const r = await runMacro({ doc, modules: [{ name: 'Module1', lang: 'basic', source }], entry, host });
   return { doc: r.doc, out, msgs };
 }
 async function expectError(fn, re, line) {
@@ -248,7 +248,7 @@ export const tests = [
       ]) {
         let e = null;
         try { parseModule(src, 'M'); } catch (x) { e = x; }
-        assert(e instanceof VbaSyntaxError, `no error for ${src}`);
+        assert(e instanceof BasicSyntaxError, `no error for ${src}`);
         assert(re.test(e.message), `${e.message}`);
         assert(e.line === line, `line ${e.line} for ${src}`);
       }
@@ -314,7 +314,7 @@ export const tests = [
     Debug.Print StrReverse("abc"); LCase("ABC"); StrComp("a", "B", vbTextCompare); IsNumeric("12.5"); IsNumeric("x"); TypeName(1.5); TypeName("s")
 End Sub`);
       eq(r.out, ['1,234.57|005|50.00%|2024-03-05 Tue', ' 3  4  4 bcdbc 3 ', ' 2  4  12  3 -2 -1  3 -1 FF10', ' 2024  60 SundayDec', 'cbaabc-1 TrueFalseDoubleString'], 'built-ins');
-      eq(vbaFormat(3.14159, '0.00'), '3.14', 'Format');
+      eq(basicFormat(3.14159, '0.00'), '3.14', 'Format');
       eq(bankRound(0.125, 2), 0.12, 'banker');
       assert(likeToRegExp('[A-C]#?').test('B7x') && !likeToRegExp('[!A-C]*').test('Abc'), 'Like');
     },
@@ -443,16 +443,16 @@ function helper(x) { return x * 21; }`;
       const doc = deck();
       const seen = [];
       const dbg = { breakpoints: new Set(['M:3']), mode: 'run', pause: async (i) => { seen.push([i.line, (i.locals || []).map((l) => `${l.name}=${l.value}`).join(',')]); return seen.length < 3 ? 'step' : 'continue'; } };
-      await runMacro({ doc, modules: [{ name: 'M', lang: 'vba', source: 'Sub A()\n  Dim i As Integer\n  i = 5\n  i = i + 1\n  Debug.Print i\nEnd Sub' }], entry: 'A', host: { print: () => {} }, debug: dbg });
+      await runMacro({ doc, modules: [{ name: 'M', lang: 'basic', source: 'Sub A()\n  Dim i As Integer\n  i = 5\n  i = i + 1\n  Debug.Print i\nEnd Sub' }], entry: 'A', host: { print: () => {} }, debug: dbg });
       eq(seen, [[3, 'i=0'], [4, 'i=5'], [5, 'i=6']], 'VBA breakpoint then steps with locals');
       const js = [];
       await runMacro({ doc, modules: [{ name: 'J', lang: 'js', source: 'async function A() {\n  let a = 1;\n  a++;\n  Debug.Print(a);\n}' }], entry: 'A', host: { print: () => {} }, debug: { breakpoints: new Set(), mode: 'step', pause: async (i) => { js.push(i.line); return 'step'; } } });
       eq(js, [2, 3, 4], 'JavaScript stepping');
       const out = [];
-      await runMacro({ doc, modules: [{ name: 'M', lang: 'vba', source: 'Function Twice(x)\n  Twice = x * 2\nEnd Function' }], immediate: '? Twice(21); ActivePresentation.Slides.Count', host: { print: (t) => out.push(t) }, lang: 'vba' });
+      await runMacro({ doc, modules: [{ name: 'M', lang: 'basic', source: 'Function Twice(x)\n  Twice = x * 2\nEnd Function' }], immediate: '? Twice(21); ActivePresentation.Slides.Count', host: { print: (t) => out.push(t) }, lang: 'basic' });
       eq(out, [' 42  1 '], 'Immediate window');
       const stopDbg = { breakpoints: new Set(['M:2']), mode: 'run', pause: async () => 'stop' };
-      const r = await runMacro({ doc, modules: [{ name: 'M', lang: 'vba', source: 'Sub A()\n  Debug.Print 1\nEnd Sub' }], entry: 'A', host: { print: () => { throw new Error('ran'); } }, debug: stopDbg });
+      const r = await runMacro({ doc, modules: [{ name: 'M', lang: 'basic', source: 'Sub A()\n  Debug.Print 1\nEnd Sub' }], entry: 'A', host: { print: () => { throw new Error('ran'); } }, debug: stopDbg });
       assert(r.stopped, 'Stop from the debugger');
       const lines = scanJs('const o = {\n  a: 1,\n};\nif (x)\n  y();\nfoo()\n  .bar();').lines.filter((l) => l.ok).map((l) => l.line);
       eq(lines, [1, 4, 6], 'statement starts only (object literal, braceless if, chained call skipped)');
@@ -467,9 +467,9 @@ function helper(x) { return x * 21; }`;
       after.slides[0].elements[0].text.paragraphs[0].runs[0].text = 'Recorded title';
       after.slides[0].elements.push(makeElement('shape', { shape: 'ellipse', name: 'Sun', x: 100, y: 100, w: 200, h: 120, fill: { type: 'solid', color: '#ff8800' } }));
       after.slides[0].hidden = true;
-      const vbaLines = diffDocs(before, after, 'vba');
-      assert(vbaLines.some((l) => /AddShape\(msoShapeOval, 75, 75, 150, 90\)/.test(l)), vbaLines.join('\n'));
-      const replay = await vba(`Sub Main()\n${vbaLines.join('\n')}\nEnd Sub`, 'Main', { doc: JSON.parse(JSON.stringify(before)) });
+      const basicLines = diffDocs(before, after, 'basic');
+      assert(basicLines.some((l) => /AddShape\(msoShapeOval, 75, 75, 150, 90\)/.test(l)), basicLines.join('\n'));
+      const replay = await vba(`Sub Main()\n${basicLines.join('\n')}\nEnd Sub`, 'Main', { doc: JSON.parse(JSON.stringify(before)) });
       const s = replay.doc.slides[0];
       eq(plainText(s.elements[0].text), 'Recorded title', 'title replayed');
       eq(s.elements.find((e) => e.name === 'Sun')?.fill.color, '#ff8800', 'shape replayed');
@@ -479,10 +479,10 @@ function helper(x) { return x * 21; }`;
       eq(r.doc.slides[0].elements.find((e) => e.name === 'Sun')?.w, 200, 'JavaScript replay');
       const moved = JSON.parse(JSON.stringify(after));
       moved.slides[0].elements.at(-1).x = 400;
-      eq(diffDocs(after, moved, 'vba'), ['ActivePresentation.Slides(1).Shapes("Sun").Left = 300'], 'a move');
+      eq(diffDocs(after, moved, 'basic'), ['ActivePresentation.Slides(1).Shapes("Sun").Left = 300'], 'a move');
       const animated = JSON.parse(JSON.stringify(after));
       animated.slides[0].animations.push({ id: 'a1', target: 'x', kind: 'entrance', effect: 'fade' });
-      eq(diffDocs(after, animated, 'vba'), null, 'not expressible → RunCommand / note');
+      eq(diffDocs(after, animated, 'basic'), null, 'not expressible → RunCommand / note');
     },
   },
   {
@@ -493,7 +493,7 @@ function helper(x) { return x * 21; }`;
       eq(decodeCodepage(bytes, 949), ko, 'cp949');
       eq(decodeCodepage(encodeCodepage('café', 1252), 1252), 'café', 'cp1252');
       const raw = Buffer.from(encodeCodepage('Attribute VB_Name = "Module1"\r\nSub Hi()\r\n    MsgBox "한글"\r\nEnd Sub\r\n', 949)).toString('base64');
-      const d = { macros: { codepage: 949, modules: [{ name: 'Module1', lang: 'vba', kind: 'standard', source: '?', raw, codepage: 949 }] } };
+      const d = { macros: { codepage: 949, modules: [{ name: 'Module1', lang: 'basic', kind: 'standard', source: '?', raw, codepage: 949 }] } };
       normalizeMacrosDoc(d);
       eq(d.macros.modules[0].attrs, ['Attribute VB_Name = "Module1"'], 'attributes split off');
       assert(d.macros.modules[0].source.startsWith('Sub Hi()\n    MsgBox "한글"'), d.macros.modules[0].source);
@@ -502,9 +502,9 @@ function helper(x) { return x * 21; }`;
       const doc = { title: 'x', macros: d.macros };
       assert(!('macros' in macrosForFormat(doc, 'pptx')), 'pptx drops macros');
       assert(macrosForFormat(doc, 'pptm').macros.modules[0].encoded, 'pptm carries the encoded text');
-      eq(removeProcedure('Sub A()\nEnd Sub\n\nSub B()\n  x\nEnd Sub\n', 'vba', 'A').trim(), 'Sub B()\n  x\nEnd Sub', 'delete a Sub');
+      eq(removeProcedure('Sub A()\nEnd Sub\n\nSub B()\n  x\nEnd Sub\n', 'basic', 'A').trim(), 'Sub B()\n  x\nEnd Sub', 'delete a Sub');
       eq(removeProcedure('async function A() {\n  if (x) { y(); }\n}\nfunction B() {}\n', 'js', 'A').trim(), 'function B() {}', 'delete a function');
-      const nd = normalizeDoc({ ...deck(), macros: { modules: [{ name: 'M', lang: 'js', source: 'function Go() {}\nfunction need(a) {}' }, { name: 'V', lang: 'vba', source: 'Sub Hello()\nEnd Sub\nPrivate Sub Hidden()\nEnd Sub' }] } });
+      const nd = normalizeDoc({ ...deck(), macros: { modules: [{ name: 'M', lang: 'js', source: 'function Go() {}\nfunction need(a) {}' }, { name: 'V', lang: 'basic', source: 'Sub Hello()\nEnd Sub\nPrivate Sub Hidden()\nEnd Sub' }] } });
       eq(macroNames(nd), ['M.Go', 'V.Hello'], 'runnable macro names');
       eq((await listMacros(nd.macros.modules)).length, 3, 'listMacros (private excluded)');
     },
@@ -514,18 +514,18 @@ function helper(x) { return x * 21; }`;
     run: async () => {
       const core = await loadCore(fs.readFileSync(path.join(root, 'src/wasm/myspeech_core.wasm')));
       const doc = deck();
-      doc.macros = { modules: [{ name: 'Module1', lang: 'vba', kind: 'standard', source: 'Sub Hi()\n    MsgBox "Hi"\nEnd Sub\n' }, { name: 'Js', lang: 'js', kind: 'standard', source: 'function Go() {}\n' }], vbaProject: null, projectName: 'VBAProject', codepage: 1252 };
+      doc.macros = { modules: [{ name: 'Module1', lang: 'basic', kind: 'standard', source: 'Sub Hi()\n    MsgBox "Hi"\nEnd Sub\n' }, { name: 'Js', lang: 'js', kind: 'standard', source: 'function Go() {}\n' }], vbaProject: null, projectName: 'VBAProject', codepage: 1252 };
       const exp = macrosForFormat(doc, 'pptm');
       const bytes = core.exportAs(encodeBundle({ json: JSON.stringify(exp), media: [] }), { format: 'pptm' });
       const b = decodeBundle(core.open(bytes, {}));
       const back = normalizeDoc(JSON.parse(b.json));
-      eq(back.macros.modules.map((m) => [m.name, m.lang]), [['Module1', 'vba'], ['Js', 'js']], 'modules');
+      eq(back.macros.modules.map((m) => [m.name, m.lang]), [['Module1', 'basic'], ['Js', 'js']], 'modules');
       assert(back.macros.modules[0].source.includes('MsgBox "Hi"'), back.macros.modules[0].source);
       assert(b.media.some((m) => m.id === 'vbaProject' && m.mime === 'application/vnd.ms-office.vbaProject'), 'the bin is a media part');
       const plain = core.exportAs(encodeBundle({ json: JSON.stringify(macrosForFormat(back, 'pptx')), media: b.media }), { format: 'pptx' });
       assert(!JSON.parse(decodeBundle(core.open(plain, {})).json).macros, 'pptx has no macros');
       // a project saved by PowerPoint itself (core/tests/fixtures/vba, made over COM): MS-OVBA decompression
-      const fx = path.join(root, 'core/tests/fixtures/vba/powerpoint-macros.pptm');
+      const fx = path.join(root, 'core/tests/fixtures/vba/sample-macros.pptm');
       if (fs.existsSync(fx)) {
         const pp = normalizeDoc(JSON.parse(decodeBundle(core.open(new Uint8Array(fs.readFileSync(fx)), {})).json));
         const all = pp.macros.modules.map((m) => m.source).join('\n');
@@ -539,9 +539,9 @@ function helper(x) { return x * 21; }`;
 ];
 
 // ── class modules, properties, Types, GoSub, Mid / LSet / RSet ──
-async function vbaMods(mods, entry, doc = deck()) {
+async function basicMods(mods, entry, doc = deck()) {
   const out = [];
-  const r = await runMacro({ doc, modules: mods.map((m) => ({ lang: 'vba', kind: 'standard', ...m })), entry, host: { print: (t) => out.push(t), msgBox: async () => 1 } });
+  const r = await runMacro({ doc, modules: mods.map((m) => ({ lang: 'basic', kind: 'standard', ...m })), entry, host: { print: (t) => out.push(t), msgBox: async () => 1 } });
   return { out, doc: r.doc, value: r.value };
 }
 const PERSON = `Option Explicit
@@ -611,7 +611,7 @@ tests.push(
   {
     name: '[F:MAC-017] class modules: New, Class_Initialize / Terminate, Property Get / Let, Me, private members, collections of objects',
     run: async () => {
-      const r = await vbaMods([{ name: 'Person', kind: 'class', source: PERSON }, { name: 'Module1', source: `Sub Main()
+      const r = await basicMods([{ name: 'Person', kind: 'class', source: PERSON }, { name: 'Module1', source: `Sub Main()
     Dim p As Person, q As New Person, people As New Collection, x
     Set p = New Person
     p.Name = "Kim": p.Age = 17
@@ -632,10 +632,10 @@ tests.push(
 End Sub` }], 'Main');
       // Dim … As New creates the object on first use; Set p = Nothing keeps it while the collection holds it
       eq(r.out, ['init', 'Hi Lee, I am Kim (adult)| 18 |Person|True', 'init', 'Kim:', 'Park:t1', 'err  5 empty name', 'end', 'bye Park', 'bye Kim'], 'class run');
-      const r2 = await vbaMods([{ name: 'Person', kind: 'class', source: PERSON }, { name: 'Module1', source: 'Sub Main()\n  Dim p As Person\n  Set p = New Person\n  p.Name = "Solo"\n  Set p = Nothing\n  Debug.Print "after"\nEnd Sub' }], 'Main');
+      const r2 = await basicMods([{ name: 'Person', kind: 'class', source: PERSON }, { name: 'Module1', source: 'Sub Main()\n  Dim p As Person\n  Set p = New Person\n  p.Name = "Solo"\n  Set p = Nothing\n  Debug.Print "after"\nEnd Sub' }], 'Main');
       eq(r2.out, ['init', 'bye Solo', 'after'], 'the last reference released → Class_Terminate');
-      await expectError(() => vbaMods([{ name: 'Person', kind: 'class', source: PERSON }, { name: 'Module1', source: 'Sub Main()\n  Dim p As New Person\n  Debug.Print p.Describe()\nEnd Sub' }], 'Main'), /doesn't support|Describe/, 3);
-      await expectError(() => vbaMods([{ name: 'Module1', source: 'Sub Main()\n  Debug.Print Me.Name\nEnd Sub' }], 'Main'), /Me keyword/, 2);
+      await expectError(() => basicMods([{ name: 'Person', kind: 'class', source: PERSON }, { name: 'Module1', source: 'Sub Main()\n  Dim p As New Person\n  Debug.Print p.Describe()\nEnd Sub' }], 'Main'), /doesn't support|Describe/, 3);
+      await expectError(() => basicMods([{ name: 'Module1', source: 'Sub Main()\n  Debug.Print Me.Name\nEnd Sub' }], 'Main'), /Me keyword/, 2);
     },
   },
   {
@@ -643,7 +643,7 @@ End Sub` }], 'Main');
     run: async () => {
       const doc = deck();
       doc.slides[0].elements[0].text.paragraphs[0].runs[0].text = 'one two three';
-      const r = await vbaMods([{ name: 'SlideStats', kind: 'class', source: SLIDESTATS }, { name: 'Module1', source: `Private mLimit As Integer
+      const r = await basicMods([{ name: 'SlideStats', kind: 'class', source: SLIDESTATS }, { name: 'Module1', source: `Private mLimit As Integer
 Property Get Limit() As Integer
     Limit = mLimit
 End Property
@@ -663,7 +663,7 @@ End Sub` }], 'Main', doc);
   {
     name: '[F:MAC-018] user-defined Types: fields, nested Types, arrays of Types, ReDim Preserve, value copies, ByVal',
     run: async () => {
-      const r = await vbaMods([{ name: 'Module1', source: `Type Point
+      const r = await basicMods([{ name: 'Module1', source: `Type Point
     X As Double
     Y As Double
 End Type
@@ -704,7 +704,7 @@ End Sub` }], 'Main');
   {
     name: '[F:MAC-018] GoSub / Return, the Mid statement, LSet / RSet',
     run: async () => {
-      const r = await vbaMods([{ name: 'Module1', source: `Sub Main()
+      const r = await basicMods([{ name: 'Module1', source: `Sub Main()
     Dim s As String, n As Integer, pad As String
     n = 1
     GoSub Twice
@@ -727,7 +727,7 @@ Twice:
     Return
 End Sub` }], 'Main');
       eq(r.out, ['n= 4 ', 'Jello There', '[ab   ]', '[   cd]', '[abcde]'], 'statements');
-      await expectError(() => vbaMods([{ name: 'Module1', source: 'Sub Main()\n  Return\nEnd Sub' }], 'Main'), /Return without GoSub/, 2);
+      await expectError(() => basicMods([{ name: 'Module1', source: 'Sub Main()\n  Return\nEnd Sub' }], 'Main'), /Return without GoSub/, 2);
     },
   },
 );
@@ -778,7 +778,7 @@ tests.push({
       const t0 = Date.now();
       const tick = deadlineTick(() => Date.now() - t0, () => 300);
       let e = null;
-      try { await runMacro({ doc: deck(), modules: [{ name: 'M', lang: 'vba', kind: 'standard', source: `Sub Spin()\n${body}\nEnd Sub` }], entry: 'Spin', host: {}, tick }); } catch (x) { e = x; }
+      try { await runMacro({ doc: deck(), modules: [{ name: 'M', lang: 'basic', kind: 'standard', source: `Sub Spin()\n${body}\nEnd Sub` }], entry: 'Spin', host: {}, tick }); } catch (x) { e = x; }
       assert(e && e.kind === 'timeout', `${name}: ${e ? e.message : 'not stopped'}`);
       assert(Date.now() - t0 < 5000, `${name}: stopped late (${Date.now() - t0} ms)`);
     }

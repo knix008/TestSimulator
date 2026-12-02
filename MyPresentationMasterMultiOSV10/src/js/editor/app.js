@@ -188,6 +188,7 @@ async function boot() {
   canvas.on('editChart', (el) => chartDataDialog(el));
   document.getElementById('slides-list').addEventListener('dblclick', (e) => { if (!e.target.closest('.thumb-row')) run('newSlide'); });
   keyboard();
+  import('../show/remoteEditor.js').then((m) => m.installEditorRemote(run)).catch((e) => console.error('remote', e));   // package remote: learned start keys, keys forwarded to a desktop show
   clipboardAndDrop();
   closeGuard();
   if (!EDITWIN) files.startAutosave();   // package limits: a second window does not autosave (the main window does)

@@ -1,4 +1,4 @@
-//! Package designfile: PowerPoint 97-2003 (.ppt) writer ([MS-PPT] binary format, [MS-ODRAW] drawings,
+//! Package designfile: Binary .ppt writer (binary presentation format spec, binary drawing format spec drawings,
 //! [MS-CFB] container). Writes the slides with their shapes (preset geometry, solid fills, lines,
 //! text with bold / italic / underline / size / colour / font / alignment / bullets), pictures (PNG /
 //! JPEG blips in the Pictures stream), solid slide backgrounds, hidden slides and speaker notes,
@@ -52,7 +52,7 @@ const OA_CLIENT_TEXTBOX: u16 = 0xF00D;
 const OA_CLIENT_ANCHOR: u16 = 0xF010;
 const OA_CLIENT_DATA: u16 = 0xF011;
 
-// Default records as PowerPoint 2016 writes them (DocumentTextInfo defaults, drawing-group options,
+// Default records as current presentation programs write them (DocumentTextInfo defaults, drawing-group options,
 // main-master text styles): (record type, recInstance, body hex).
 const PP_DOC_TEXT: &[(u16, u16, &str)] = &[
     (0x0FD2, 3, "01000000"),
@@ -427,7 +427,7 @@ impl<'a> W<'a> {
         }
         let mut sp = vec![rec(2, spt, OA_FSP, &[u32le(spid), u32le(flags)].concat()), Self::fopt(&mut props)];
         let r = [(y * K).round() as i32, (x * K).round() as i32, ((x + w) * K).round() as i32, ((y + h.max(0.0)) * K).round() as i32];
-        // SmallRectStruct (as PowerPoint writes it) when the values fit, else RectStruct
+        // SmallRectStruct (as PPTX files carry it) when the values fit, else RectStruct
         let anchor: Vec<u8> = if r.iter().all(|v| *v >= i16::MIN as i32 && *v <= i16::MAX as i32) { r.iter().flat_map(|v| (*v as i16).to_le_bytes()).collect() } else { r.iter().flat_map(|v| v.to_le_bytes()).collect() };
         sp.push(rec(0, 0, OA_CLIENT_ANCHOR, &anchor));
         if let Some(t) = text {
@@ -602,7 +602,7 @@ pub fn export(bundle: &Bundle) -> Result<Vec<u8>, String> {
         parts.push(w.drawing(dg, arr(s, "elements"), own_bg, None, (sw, sh)));
         dg += 1;
         parts.push(w.color_scheme(1));
-        // package limits: animations as the PowerPoint 2002+ time-node tree (___PPT10 programmable tag)
+        // package limits: animations as the 2002+ time-node tree (___PPT10 programmable tag)
         if let Some(tags) = crate::ppt_pp10::pp10_tags(arr(s, "animations"), &w.spid_of, sw, sh) {
             parts.push(tags);
         }
@@ -760,7 +760,7 @@ pub fn export(bundle: &Bundle) -> Result<Vec<u8>, String> {
     if !pictures.is_empty() {
         streams.push(("Pictures".to_string(), pictures));
     }
-    // PowerPoint's CLSID {64818D10-4F9B-11CF-86EA-00AA00B929E8} on the root storage
+    // The presentation CLSID {64818D10-4F9B-11CF-86EA-00AA00B929E8} on the root storage
     let clsid = [0x10, 0x8D, 0x81, 0x64, 0x9B, 0x4F, 0xCF, 0x11, 0x86, 0xEA, 0x00, 0xAA, 0x00, 0xB9, 0x29, 0xE8];
     Ok(cfb::write_with_clsid(&streams, clsid))
 }

@@ -48,7 +48,7 @@ export class Narrator {
 
   async prepare() {
     this.engineInfo = await resolveEngine(this.s);
-    if (this.engineInfo.engine === 'supertonic') warmUp(this.s).catch(() => {});
+    if (this.engineInfo.engine === 'neural') warmUp(this.s).catch(() => {});
     this.emit();
     this.showBadge();
   }

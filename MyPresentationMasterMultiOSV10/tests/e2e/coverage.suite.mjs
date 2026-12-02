@@ -10,7 +10,7 @@ import { launch, page, sleep } from './cdp.mjs';
 
 const ok = (cond, msg) => { if (!cond) throw new Error(msg || 'assertion failed'); };
 
-function fakeOllama() {
+function fakeLocalAi() {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
       res.setHeader('Access-Control-Allow-Origin', '*');
@@ -124,7 +124,7 @@ __cv.install();
 1`;
 
 export async function run(url, test) {
-  const ai = await fakeOllama();
+  const ai = await fakeLocalAi();
   const aiUrl = `http://127.0.0.1:${ai.address().port}`;
   const b = await launch({ width: 1500, height: 950, extraArgs: ['--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   let p;
@@ -135,7 +135,7 @@ export async function run(url, test) {
     // overwrite the settings written below if it finished after them
     await p.waitFor('document.body.dataset.ready === "1"', 20000);
     await sleep(300);
-    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0, ai: { provider: 'ollama', ollamaUrl: '${aiUrl}', ollamaModel: '' } })); indexedDB.deleteDatabase('myspeechmaster'); Storage.prototype.setItem = () => {}; 1`);   // the old page saves its settings on unload: no more writes from it
+    await p.eval(`localStorage.clear(); localStorage.setItem('msm.settings', JSON.stringify({ welcomeSeen: true, lang: 'en', autosaveMin: 0, ai: { provider: 'localAi', localAiUrl: '${aiUrl}', localAiModel: '' } })); indexedDB.deleteDatabase('myspeechmaster'); Storage.prototype.setItem = () => {}; 1`);   // the old page saves its settings on unload: no more writes from it
     await p.goto(url);
     const E = (expr) => p.eval(expr);
     const errorsSince = () => { const e = p.errors.filter((x) => !/favicon|help\/.*\.md|11434|ERR_CONNECTION_REFUSED|play\(\) request was interrupted|AbortError|NotAllowedError|requestIdleCallback/.test(x)); p.errors.length = 0; return e; };
@@ -681,12 +681,12 @@ export async function run(url, test) {
       noErrors();
     });
     await T('insert', 'INS-016', 'Insert ▸ SmartArt: kind and items from the dialog become a group of shapes', async () => {
-      await cmd('smartart');
-      await waitDlg('smartart');
-      await setSelect('smartart', 'cycle');
-      await E(`(() => { const t = document.querySelector('#smartart-overlay textarea'); t.value = 'Plan\\nDo\\nCheck\\nAct'; t.dispatchEvent(new Event('input')); return 1; })()`);
+      await cmd('diagram');
+      await waitDlg('diagram');
+      await setSelect('diagram', 'cycle');
+      await E(`(() => { const t = document.querySelector('#diagram-overlay textarea'); t.value = 'Plan\\nDo\\nCheck\\nAct'; t.dispatchEvent(new Event('input')); return 1; })()`);
       const n = await count();
-      await primary('smartart');
+      await primary('diagram');
       ok(await count() === n + 1, 'inserted');
       const e = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements.at(-1)))');
       ok(e.type === 'group' && /Plan/.test(JSON.stringify(e)) && /Act/.test(JSON.stringify(e)), JSON.stringify(e).slice(0, 200));
@@ -744,7 +744,7 @@ export async function run(url, test) {
     });
     await T('insert', 'INS-022', 'Insert ▸ WordArt inserts styled title text', async () => {
       const n = await count();
-      await cmd('wordart');
+      await cmd('artText');
       ok(await count() === n + 1, 'inserted');
       const e = await E('JSON.parse(JSON.stringify(__msm.store.slide.elements.at(-1)))');
       ok(/Great Title/.test(JSON.stringify(e)) && e.text.paragraphs[0].runs[0].size >= 40, JSON.stringify(e.text.paragraphs[0].runs[0]));

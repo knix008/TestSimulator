@@ -1,6 +1,6 @@
-//! Package draw: `ink` elements ⇄ PowerPoint ink.
+//! Package draw: `ink` elements ⇄ PPTX ink.
 //!
-//! PowerPoint 2010+ stores ink as `mc:AlternateContent` with a `p14:contentPart` in the Choice
+//! PPTX stores ink as `mc:AlternateContent` with a `p14:contentPart` in the Choice
 //! (its `r:id` points to an InkML part, `/ppt/ink/inkN.xml`, content type
 //! `application/inkml+xml`, relationship type `…/relationships/customXml`) and a picture in the
 //! Fallback for older readers. The InkML traces carry X / Y (1/1000 cm), F (pressure 0…32767) and
@@ -78,7 +78,7 @@ fn pressure_width(base: f64, p: f64, tool: &str) -> f64 {
     }
 }
 
-/// Bounds of the trace points alone (element px) → (x0, y0, x1, y1): PowerPoint fits these into
+/// Bounds of the trace points alone (element px) → (x0, y0, x1, y1): Readers fit these into
 /// the content part's frame.
 pub fn point_box(strokes: &[Stroke]) -> (f64, f64, f64, f64) {
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
@@ -111,11 +111,11 @@ pub fn inkml(strokes: &[Stroke], dx: f64, dy: f64) -> String {
             defs.push_str("<inkml:brushProperty name=\"tip\" value=\"rectangle\"/><inkml:brushProperty name=\"rasterOp\" value=\"maskPen\"/><inkml:brushProperty name=\"ignorePressure\" value=\"1\"/>");
         } else if s.tool == "pencil" {
             // A pencil goes out as a pen; the fidelity stash keeps the pencil for this app.
-            // package limits (investigated 2026-12): PowerPoint's own pencil brush is a bare
-            // `inkEffects="pencil"` (PowerPoint 365 16.0.20625 re-saves our file with exactly that and
+            // package limits (investigated 2026-12): The format's own pencil brush is a bare
+            // `inkEffects="pencil"` (a reference program re-saves our file with exactly that and
             // drops anchorX / anchorY / scaleFactor), but that build exits while drawing ANY pencil
             // ink — also the file it saved itself, opened normally — while galaxy / rainbow … inks
-            // open fine. Writing pencil would make users' PowerPoint crash, so it stays a pen.
+            // open fine. Writing pencil would crash other programs, so it stays a pen.
         } else if s.effect != "none" && !s.effect.is_empty() {
             let _ = write!(defs, "<inkml:brushProperty name=\"inkEffects\" value=\"{}\"/>", esc(&s.effect));
         }
@@ -463,7 +463,7 @@ pub fn ink_fields(inkml: &Node, w: Option<f64>, h: Option<f64>) -> Option<Value>
     if traces.is_empty() {
         return None;
     }
-    // PowerPoint fits the bounds of the points into the frame; the element box is then grown by
+    // Readers fit the bounds of the points into the frame; the element box is then grown by
     // half the drawn width of the strokes (as this app draws ink)
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     let mut t0 = f64::MAX;

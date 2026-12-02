@@ -21,7 +21,7 @@ const ELEMENT_TYPES = new Set(['shape', 'text', 'line', 'image', 'table', 'chart
 const SHAPE_IDS = new Set(SHAPES.map((s) => s.id));
 const CHART_IDS = new Set(CHART_KINDS.map((k) => k.id));
 const LAYOUT_IDS = new Set(LAYOUTS.map((l) => l.id));
-const TRANSITIONS = new Set('none fade fadeBlack push wipe split reveal cover uncover zoom dissolve cube flip doors gallery morph rotate swap blinds checker clock shape'.split(' '));
+const TRANSITIONS = new Set('none fade fadeBlack push wipe split reveal cover uncover zoom dissolve cube flip doors gallery transform rotate swap blinds checker clock shape'.split(' '));
 const EFFECTS = {
   entrance: new Set('appear fade fly float zoom grow wipe split bounce spin dissolve blur drop pop rise typewriter'.split(' ')),
   emphasis: new Set('pulse spin grow teeter color transparency flash wave jiggle bold'.split(' ')),
@@ -52,7 +52,7 @@ function checkDoc(item, lang) {
     assert(!slideIds.has(s.id), `${at}: duplicate slide id`); slideIds.add(s.id);
     assert(LAYOUT_IDS.has(s.layout), `${at}: layout ${s.layout}`);
     assert(TRANSITIONS.has(s.transition.effect), `${at}: transition ${s.transition.effect}`);
-    if (s.transition.effect === 'morph') {
+    if (s.transition.effect === 'transform') {
       morphs++;
       assert(si > 0, `${at}: morph on the first slide`);
       const prev = doc.slides[si - 1];
@@ -206,12 +206,12 @@ export const tests = [
   {
     name: 'samples: every build in Korean and English is a valid, finished document',
     run: async () => {
-      let morphDecks = 0, animatedDecks = 0, chartKinds = new Set(), shapeKinds = new Set(), iconNames = new Set(), types = new Set();
+      let transformDecks = 0, animatedDecks = 0, chartKinds = new Set(), shapeKinds = new Set(), iconNames = new Set(), types = new Set();
       for (const s of SAMPLES) {
         for (const lang of ['ko', 'en']) {
           const { doc, animations, morphs } = checkDoc(s, lang);
           if (lang === 'ko') {
-            if (morphs) morphDecks++;
+            if (morphs) transformDecks++;
             if (animations) animatedDecks++;
             for (const sl of doc.slides) walkElements(sl.elements, (e) => {
               types.add(e.type);
@@ -232,7 +232,7 @@ export const tests = [
           if (lang === 'en') assert(!/[가-힣]/.test(JSON.stringify(doc.slides.map((x) => x.elements)).replace(/[ㄱ-ㆎ]/g, '')) || s.id === 'smp-hangul-history', `${s.id}: Korean text in the English build`);
         }
       }
-      assert(morphDecks >= 3, `only ${morphDecks} samples use morph`);
+      assert(transformDecks >= 3, `only ${transformDecks} samples use morph`);
       assert(animatedDecks >= 20, `only ${animatedDecks} animated samples`);
       for (const k of ['column', 'bar', 'line', 'area', 'pie', 'doughnut']) assert(chartKinds.has(k), `no ${k} chart in the samples`);
       for (const ty of ['text', 'shape', 'line', 'table', 'chart', 'icon', 'group']) assert(types.has(ty), `no ${ty} element in the samples`);

@@ -2,7 +2,7 @@
 // repetitive language, reading the slide text aloud, inclusive-language hints and timings.
 import { tokenize } from './spellEngine.js';
 
-export const PACE = { slow: 100, fast: 165 };   // words per minute (PowerPoint Presenter Coach uses about the same band)
+export const PACE = { slow: 100, fast: 165 };   // words per minute (a common comfortable speaking band)
 
 const FILLERS = {
   en: ['um', 'umm', 'uh', 'uhm', 'erm', 'er', 'ah', 'hmm', 'like', 'basically', 'actually', 'literally', 'you know', 'i mean', 'kind of', 'sort of', 'so yeah', 'okay so', 'you see', 'right'],

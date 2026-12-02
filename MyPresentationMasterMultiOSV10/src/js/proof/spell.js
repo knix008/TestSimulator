@@ -1,5 +1,5 @@
 // Spell checking in the editor: loads the bundled Hunspell en_US dictionary
-// (assets/dict, SCOWL / LibreOffice, see LICENSE-en_US.txt), draws red squiggles under
+// (assets/dict, SCOWL word lists, see LICENSE-en_US.txt), draws red squiggles under
 // misspelled words on the canvas (CSS Custom Highlight API — the text DOM is not touched, so
 // editing and parseTextDom are unaffected), blue squiggles under AI grammar / Korean
 // findings, and offers suggestions in the right-click menu.

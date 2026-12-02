@@ -1,4 +1,4 @@
-// package designfile — presenter display customisation (Keynote "Customize Presenter Display"):
+// package designfile — presenter display customisation ("Customize Presenter Display"):
 // choose and arrange the panels (current slide, next slide, notes, clock, timer, ready-to-advance
 // indicator, slide strip), size them, keep named layouts; Swap Displays. Loaded by presenter.html.
 import { emitEvent, listenEvent, isDesktop, invoke } from '../io/platform.js';

@@ -6,10 +6,10 @@
 //! titles, axes (scaling, log, reverse, number formats, crossing, tick marks, label positions,
 //! gridlines, axis titles), legend, data labels (chart, series and point level), data table, error
 //! bars, trendlines, up/down bars, high-low / drop / series lines, per-point formatting and the
-//! 3-D view. Office 2016 chartex kinds live in `chartex.rs`.
+//! 3-D view. Extended (chartex) kinds live in `chartex.rs`.
 //!
 //! Data is cached in the chart XML and written to an embedded workbook (`chart_grid` →
-//! crate::xlsx) so PowerPoint's "Edit Data" works; import reads the caches and falls back to the
+//! crate::xlsx) so "Edit Data" works in other programs; import reads the caches and falls back to the
 //! embedded workbook through the `c:f` formulas. Model reference: Architecture.md § Extension: charts.
 
 use crate::json::*;
@@ -1802,7 +1802,7 @@ pub fn chart_from_xml(root: &Node, color: &dyn Fn(&Node) -> Option<String>, grid
     }
     if first.name == "c:radarChart" {
         let mut st = ival(Some(first), "c:radarStyle").unwrap_or_else(|| "marker".into());
-        // PowerPoint writes "Radar" as radarStyle marker with the markers switched off
+        // "Radar" is written as radarStyle marker with the markers switched off
         if st == "marker" && !series.is_empty() && series.iter().all(|s| s.get("marker").and_then(|m| m.get("symbol")).and_then(|v| v.as_str()) == Some("none")) {
             st = "standard".into();
             for s in series.iter_mut() {

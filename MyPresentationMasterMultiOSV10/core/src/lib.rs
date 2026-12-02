@@ -16,14 +16,14 @@ mod open;
 mod ppt;
 mod ppt_anim; // package limits: .ppt transitions and animations
 mod ppt_pp10; // package limits: .ppt animations (writing the PP10 time-node tree)
-mod ppt_write; // package designfile: PowerPoint 97-2003 writer
+mod ppt_write; // package designfile: binary .ppt writer
 mod xlsx;
 mod pack;
 #[doc(hidden)]
 pub mod png;
 mod pptx;
 pub use pptx::ole; // package dnd: OLE Package embeddings (tests, desktop)
-pub use pptx::vba; // package macros: vbaProject.bin (tests)
+pub use pptx::basic_project; // package macros: vbaProject.bin (tests)
 pub use pptx::tblstyles; // package tables: table style definitions (tests)
 pub mod xml;
 pub mod zip;
@@ -66,7 +66,7 @@ pub fn import_pptx(pptx: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// What a file is, by content: `myspeech`, `pptx` (also .ppsx / .potx), `odp`, `encrypted`
-/// (password-protected OOXML), `ppt` (PowerPoint 97-2003) or `unknown`.
+/// (password-protected OOXML), `ppt` (binary .ppt) or `unknown`.
 pub fn detect_format(data: &[u8]) -> &'static str {
     open::detect(data)
 }

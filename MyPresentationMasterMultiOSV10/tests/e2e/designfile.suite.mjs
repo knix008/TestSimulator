@@ -610,7 +610,7 @@ export async function run(url, runTest) {
     });
 
     // ───────────── Keynote extras ─────────────
-    await test('keynote', '[F:DF-049] [F:DF-050] Anagram transition (letters move) and Fade Through Color with its colour; Anagram build', async () => {
+    await test('showcase', '[F:DF-049] [F:DF-050] Anagram transition (letters move) and Fade Through Color with its colour; Anagram build', async () => {
       await E('__msm.run("moreTransitions"); 1');
       await p.waitFor('!!document.querySelector("#moretransitions-overlay.visible .tr-tile[data-fx=anagram]")', 6000);
       for (const fx of ['iris', 'moveIn', 'pivot', 'fadeMove', 'fadeThroughColor']) ok(await E(`!!document.querySelector('#moretransitions-overlay .tr-tile[data-fx="${fx}"]')`), fx);
@@ -634,7 +634,7 @@ export async function run(url, runTest) {
       noErrors();
     });
     let picId = null;
-    await test('keynote', '[F:DF-051] [F:DF-052] Adjust Image: exposure slider and Auto Enhance on a picture', async () => {
+    await test('showcase', '[F:DF-051] [F:DF-052] Adjust Image: exposure slider and Auto Enhance on a picture', async () => {
       picId = await E(`(async () => { const r = await fetch('data:image/png;base64,' + '${fs.readFileSync(path.join(tmp, 'dark.png')).toString('base64')}'); const bytes = new Uint8Array(await r.arrayBuffer()); const { makeElement } = await import('/js/core/model.js'); const mid = __msm.store.addMedia(bytes, 'image/png', 'dark.png'); const el = makeElement('image', { media: mid, x: 80, y: 420, w: 200, h: 125 }); __msm.ops.insertElement(el); return el.id; })()`);
       await sleep(400);
       await ctxMenu(`#canvas-slide-host .el[data-id="${picId}"]`, 'Adjust Image…');
@@ -648,7 +648,7 @@ export async function run(url, runTest) {
       noErrors();
     });
     let galId = null;
-    await test('keynote', '[F:DF-053] [F:DF-054] Image Gallery: insert two pictures, edit captions and order, swipe / arrows in the show', async () => {
+    await test('showcase', '[F:DF-053] [F:DF-054] Image Gallery: insert two pictures, edit captions and order, swipe / arrows in the show', async () => {
       await withFiles([path.join(tmp, 'red.png'), path.join(tmp, 'blue.png')], () => menu('insert', 'Image Gallery…'));
       await p.waitFor('__msm.store.selected()[0]?.type === "gallery"', 8000);
       galId = await E('__msm.store.selected()[0].id');
@@ -676,7 +676,7 @@ export async function run(url, runTest) {
       await p.waitFor('!document.getElementById("inline-show")', 6000);
       noErrors();
     });
-    await test('keynote', '[F:DF-055] Object Title & Caption shows text above / below the object', async () => {
+    await test('showcase', '[F:DF-055] Object Title & Caption shows text above / below the object', async () => {
       // the top-most object whose centre is not covered by another one (an earlier case put a gallery over the shape)
       const tgt = await E(`(() => { for (const e of [...__msm.store.slide.elements].reverse()) { const el = document.querySelector('#canvas-slide-host .el[data-id="' + e.id + '"]'); if (!el) continue; const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; if (r.width > 20 && document.elementFromPoint(x, y)?.closest('.el')?.dataset.id === e.id) return { id: e.id, x, y }; } return null; })()`);
       ok(tgt, 'an object to click');

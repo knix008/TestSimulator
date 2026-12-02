@@ -306,11 +306,11 @@ export class Deck {
   }
 
   /** A copy of `slide` for a morph (Magic Move) transition; edit(elsByName) moves things. */
-  morph(slide, edit, { notes = '', dur = 1.2 } = {}) {
+  transform(slide, edit, { notes = '', dur = 1.2 } = {}) {
     const c = cloneSlide(slide);
     c.animations = [];
     c.notes = notes;
-    c.transition = trans('morph', { dur });
+    c.transition = trans('transform', { dur });
     const by = {};
     for (const e of c.elements) if (e.name) by[e.name] = e;
     edit(by, c);
@@ -1485,7 +1485,7 @@ Deck.prototype.quiz = function quiz({ num = 1, q, options, answer = 0, explain =
   const s = this.page({ elements: els, notes, layout: 'blank', transition: trans('zoom', { dur: 0.6 }) });
   if (this.animate) opts.forEach((o2, i) => s.animations.push(anim(o2, 'pop', { start: i ? 'after' : 'click', dur: 0.3 })));
   if (!reveal) return s;
-  return this.morph(s, (by, c) => {
+  return this.transform(s, (by, c) => {
     labels.forEach((l, i) => {
       const e = by[`Option ${l}`];
       if (i === answer) { e.shadow = { color: '#00000055', blur: 18, dx: 0, dy: 8 }; e.line = { color: '#ffffff', width: 5, dash: 'solid', head: 'none', tail: 'none' }; }

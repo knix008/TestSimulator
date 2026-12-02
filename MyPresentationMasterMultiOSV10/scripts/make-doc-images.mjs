@@ -2,7 +2,7 @@
 //   node scripts/make-doc-images.mjs            Korean and English
 //   node scripts/make-doc-images.mjs ko         one language
 //   MSM_DOC_ONLY=<regex>                        only the pictures whose name matches
-// Drives the web build (server.js) in headless Edge / Chrome with tests/e2e/cdp.mjs.
+// Drives the web build (server.js) in a headless browser with tests/e2e/cdp.mjs.
 // The page exposes window.__msm = { store, canvas, ui, run, settings, files, ops }.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -312,9 +312,9 @@ function makeSteps({ E, shot, L, p, browser }) {
       await E(`const h = [...document.querySelectorAll('#inspector .insp-sec > h4')].find((x) => /^\\s*(차트 디자인|Chart Design)/i.test(x.textContent)); h?.scrollIntoView({ block: 'start' });`);
       await shot(n, { wait: 500 });
     }],
-    ['smartart', async (n) => { await E('await D.newDoc({ theme: "fresh" }); M.ops.setLayout("title-only"); M.run("smartart");'); await shot(n, { wait: 600 }); }],
-    ['smartart-result', async (n) => {
-      await E(`D.setLines(D.ph('title').id, [D.L('프로젝트 진행 단계', 'Project phases')]); M.ops.insertSmartArt('process', D.L('조사,기획,디자인,개발,출시', 'Research,Plan,Design,Build,Launch').split(',')); M.store.select([]);`);
+    ['diagram-graphic', async (n) => { await E('await D.newDoc({ theme: "fresh" }); M.ops.setLayout("title-only"); M.run("diagram");'); await shot(n, { wait: 600 }); }],
+    ['diagram-graphic-result', async (n) => {
+      await E(`D.setLines(D.ph('title').id, [D.L('프로젝트 진행 단계', 'Project phases')]); M.ops.insertDiagram('process', D.L('조사,기획,디자인,개발,출시', 'Research,Plan,Design,Build,Launch').split(',')); M.store.select([]);`);
       await shot(n, { wait: 600 });
     }],
     ['icons', async (n) => { await E('M.run("icon")'); await shot(n, { wait: 700 }); }],
@@ -332,7 +332,7 @@ function makeSteps({ E, shot, L, p, browser }) {
     }],
     ['transitions', async (n) => {
       await sample('smp-solar-system');
-      await E('D.goto(1); M.ops.setSlideProp((x) => { x.transition.effect = "morph"; x.transition.duration = 1.2; }); await M.ui.showInspector("slide"); setTimeout(() => document.querySelector("#inspector .effect-item.active, #inspector .effect-item.on")?.scrollIntoView({ block: "center" }), 150);');
+      await E('D.goto(1); M.ops.setSlideProp((x) => { x.transition.effect = "transform"; x.transition.duration = 1.2; }); await M.ui.showInspector("slide"); setTimeout(() => document.querySelector("#inspector .effect-item.active, #inspector .effect-item.on")?.scrollIntoView({ block: "center" }), 150);');
       await shot(n, { wait: 800 });
     }],
     ['animations', async (n) => {
@@ -416,7 +416,7 @@ function makeSteps({ E, shot, L, p, browser }) {
     // ── text effects, equations ──
     ['text-effects', async (n) => {
       await E(`await D.newDoc({ theme: 'gradient-dusk' }); M.ops.setLayout('blank');
-        await (await import('/js/editor/insertDialogs.js')).insertWordArt();
+        await (await import('/js/editor/insertDialogs.js')).insertArtText();
         const el = M.store.selected()[0] || M.store.slide.elements[M.store.slide.elements.length - 1];
         M.ops.updateEl(el.id, 'warp', (x) => { x.y = 170; x.h = 300; x.text.autofit = 'none'; x.text.warp = { kind: 'textWave1', amount: 0.5 }; });
         M.store.select([el.id]); M.run('textEffectsPanel');`);
@@ -488,7 +488,7 @@ function makeSteps({ E, shot, L, p, browser }) {
     }],
     ['custom-shows', async (n) => { await E('M.run("customShows");'); await shot(n, { wait: 900 }); }],
     ['subtitles', async (n) => { await E('M.run("subtitleSettings");'); await shot(n, { wait: 900 }); }],
-    ['keynote-live', async (n) => { await E('D.goto(0); M.run("keynoteLive");'); await shot(n, { wait: 1500 }); }],
+    ['present-online', async (n) => { await E('D.goto(0); M.run("presentLive");'); await shot(n, { wait: 1500 }); }],
     ['dynamic-background', async (n) => {
       await sample('smp-company-pitch');
       await E('D.goto(0); M.run("dynamicBackground"); M.store.select([]); await M.ui.showInspector("slide"); D.scrollInsp(/배경|Background/);');
@@ -512,7 +512,7 @@ function makeSteps({ E, shot, L, p, browser }) {
     // ── file formats ──
     ['save-as-format', async (n) => { await E('M.run("saveAsFormat");'); await shot(n, { wait: 900 }); }],
 
-    // ── proofing, language, accessibility, designer ──
+    // ── proofing, language, accessibility, design suggestions ──
     ['spelling', async (n) => {
       await E(`await D.newDoc({ theme: 'basic-white' }); M.ops.setLayout('title-content');
         D.setLines(D.ph('title').id, ['Our recieve process']);
@@ -527,7 +527,7 @@ function makeSteps({ E, shot, L, p, browser }) {
       await E(`await D.newDoc({ theme: 'corporate' }); M.ops.setLayout('title-content');
         D.setLines(D.ph('title').id, [D.L('새 고객 지원 체계', 'Our new customer support')]);
         D.setLines(D.ph('body').id, D.L('24시간 채팅 상담|첫 응답 5분 이내|전담 매니저 배정|만족도 조사 매월 공개', 'Chat support around the clock|First reply within 5 minutes|A dedicated manager for every account|Monthly satisfaction report').split('|'));
-        M.store.select([]); M.run('designer');`);
+        M.store.select([]); M.run('designSuggest');`);
       await shot(n, { wait: 2200 });
     }],
 
@@ -625,11 +625,11 @@ function makeSteps({ E, shot, L, p, browser }) {
       await shot(n, { wait: 700 });
     }],
     ['tut-07-theme', async (n) => { await E('M.ops.setDeckTheme("forest"); M.store.select([]); await M.ui.showInspector("document");'); await shot(n, { wait: 800 }); }],
-    ['tut-08-morph', async (n) => {
+    ['tut-08-transform', async (n) => {
       await E(`M.ops.duplicateSlides();
         const b = M.store.slide.elements.find((e) => e.name === 'Badge');
         if (b) M.ops.updateEl(b.id, 'move', (x) => { x.x = 90; x.y = 560; x.w = 560; });
-        M.ops.setSlideProp((x) => { x.transition.effect = 'morph'; x.transition.duration = 1; });
+        M.ops.setSlideProp((x) => { x.transition.effect = 'transform'; x.transition.duration = 1; });
         M.store.select([]); await M.ui.showInspector('slide');
         setTimeout(() => [...document.querySelectorAll('#inspector .effect-item')].find((x) => /모핑|Morph/.test(x.textContent))?.scrollIntoView({ block: 'center' }), 150);`);
       await shot(n, { wait: 800 });
@@ -654,7 +654,7 @@ function makeSteps({ E, shot, L, p, browser }) {
       await E(`M.run('aiGenerate'); await new Promise((r) => setTimeout(r, 200)); const ta = document.querySelector('#ai-gen-overlay textarea'); if (ta) ta.value = D.L('도시 숲이 주는 다섯 가지 혜택', 'Five benefits of urban forests'); const inp = document.querySelector('#ai-gen-overlay input[type=text]'); if (inp) inp.value = D.L('동네 주민', 'local residents');`);
       await shot(n, { wait: 600 });
     }],
-    // extra tutorial steps: image library, equation, Morph by word, Keynote Live (one deck, built step by step)
+    // extra tutorial steps: image library, equation, Transform by word, Present Online (one deck, built step by step)
     ['tut-17-image-library', async (n) => {
       await E(`await D.newDoc({ theme: 'forest' }); M.ops.setLayout('title-only'); D.setLines(D.ph('title').id, [D.L('함께 심어요!', "Let's plant together!")]);
         M.store.change('title', (d) => { d.title = D.L('우리 동네 숲 가꾸기 — 더 해 보기', 'Growing Our Neighbourhood Forest — more'); });
@@ -675,15 +675,15 @@ function makeSteps({ E, shot, L, p, browser }) {
         M.store.select([]); m.openEquationEditor(el || null, el ? null : 'C=\\\\sum_{t=1}^{n} 0.5\\\\,B_t');`);
       await shot(n, { wait: 1000 });
     }],
-    ['tut-19-morph-words', async (n) => {
+    ['tut-19-transform-words', async (n) => {
       await E(`D.closeAll(); M.ops.addSlide('title-only'); D.setLines(D.ph('title').id, [D.L('숲은 도시를 시원하게 합니다', 'Forests keep the city cool')]);
         M.ops.duplicateSlides(); D.setLines(D.ph('title').id, [D.L('숲은 우리 동네를 시원하게 합니다', 'Forests keep our street cool')]);
-        M.ops.setSlideProp((x) => { x.transition.effect = 'morph'; x.transition.direction = 'words'; x.transition.duration = 1.2; });
+        M.ops.setSlideProp((x) => { x.transition.effect = 'transform'; x.transition.direction = 'words'; x.transition.duration = 1.2; });
         M.store.select([]); await M.ui.showInspector('slide');
         setTimeout(() => [...document.querySelectorAll('#inspector .effect-item')].find((x) => /모핑|Morph/.test(x.textContent))?.scrollIntoView({ block: 'center' }), 200);`);
       await shot(n, { wait: 1000 });
     }],
-    ['tut-20-live', async (n) => { await E('D.goto(0); M.run("keynoteLive");'); await shot(n, { wait: 1500 }); }],
+    ['tut-20-live', async (n) => { await E('D.goto(0); M.run("presentLive");'); await shot(n, { wait: 1500 }); }],
   ];
 }
 

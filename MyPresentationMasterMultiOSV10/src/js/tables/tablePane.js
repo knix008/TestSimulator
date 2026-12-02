@@ -96,7 +96,7 @@ export function tableSections(e) {
   const nf = cell.numFmt || { kind: 'auto' };
   const fmt = D.numFmtControls(nf, (f) => O.setNumFmt(f));
   let fn = 'SUM';
-  const keynote = section(t('tbl.keynote'), 'tblFormula',
+  const keynote = section(t('tbl.showcase'), 'tblFormula',
     row(t('tbl.opt.headerRows'), numField(st.header ? st.headerRows ?? 1 : 0, { min: 0, max: 5, onChange: (v) => O.setCount('headerRows', v) })),
     row(t('tbl.opt.headerCols'), numField(st.firstCol ? st.headerCols ?? 1 : 0, { min: 0, max: 5, onChange: (v) => O.setCount('headerCols', v) })),
     row(t('tbl.opt.footerRows'), numField(st.totalRow ? st.footerRows ?? 1 : 0, { min: 0, max: 5, onChange: (v) => O.setCount('footerRows', v) })),
@@ -113,8 +113,8 @@ export function tableSections(e) {
 }
 
 export function worksheetSections(e) {
-  return [section(t('tbl.worksheet'), 'tblExcel',
-    row(t('tbl.wsData'), ibrow(ibtn('tblExcel', t('cmd.tblEditSheet'), () => D.worksheetDialog(e)))),
+  return [section(t('tbl.worksheet'), 'tblSheet',
+    row(t('tbl.wsData'), ibrow(ibtn('tblSheet', t('cmd.tblEditSheet'), () => D.worksheetDialog(e)))),
     row('', check(t('tbl.wsGrid'), e.showGrid !== false, (v) => store.change(t('tbl.wsGrid'), () => { const x = store.selected().find((y) => y.id === e.id); if (x) x.showGrid = v; }))),
     row('', check(t('tbl.wsHeaders'), !!e.showHeaders, (v) => store.change(t('tbl.wsHeaders'), () => { const x = store.selected().find((y) => y.id === e.id); if (x) x.showHeaders = v; }))),
   )];

@@ -64,7 +64,7 @@ fn part(pptx: &[u8], name: &str) -> String {
 }
 
 #[test]
-fn limits_keynote_transitions_become_the_closest_powerpoint_transition_and_stay_exact_here() {
+fn limits_showcase_transitions_become_the_closest_powerpoint_transition_and_stay_exact_here() {
     let cases = [("anagram", "left", "<p159:morph option=\"byChar\"/>"), ("iris", "out", "<p:circle/>"), ("pivot", "downLeft", "<p:wedge/>"), ("objectCube", "left", "isContent=\"1\""), ("pageFlip", "right", "prst=\"pageCurlSingle\" invX=\"1\""), ("droplet", "left", "<p14:ripple/>"), ("reflection", "right", "<p14:gallery dir=\"r\"/>"), ("doorway", "left", "<p14:doors dir=\"vert\"/>"), ("fall", "left", "prst=\"fallOver\""), ("clothesline", "right", "<p14:conveyor dir=\"r\"/>")];
     let slides: Vec<Value> = cases.iter().enumerate().map(|(i, (e, d, _))| slide(&format!("s{i}"), tr(e, d), json!([]))).collect();
     let pptx = export_document(&deck(json!(slides), vec![], json!({})), "pptx", None, b"").unwrap();
@@ -93,9 +93,9 @@ fn limits_powerpoint_transitions_read_as_the_apps_own() {
 }
 
 #[test]
-fn limits_smartart_assistant_is_an_asst_point_of_an_organization_chart() {
-    let sa = base("sa", "group", json!({ "x": 100, "y": 100, "w": 700, "h": 400, "name": "SmartArt hierarchy",
-        "smartArt": { "kind": "hierarchy", "variant": "orgChart", "items": ["Root", "Helper", "A", "B"], "levels": [0, 1, 1, 1], "assist": [1], "layout": "urn:microsoft.com/office/officeart/2005/8/layout/hierarchy1" },
+fn limits_diagram_assistant_is_an_asst_point_of_an_organization_chart() {
+    let sa = base("sa", "group", json!({ "x": 100, "y": 100, "w": 700, "h": 400, "name": "Diagram hierarchy",
+        "diagram": { "kind": "hierarchy", "variant": "orgChart", "items": ["Root", "Helper", "A", "B"], "levels": [0, 1, 1, 1], "assist": [1], "layout": "urn:microsoft.com/office/officeart/2005/8/layout/hierarchy1" },
         "children": [shape("n0", "Root", 0), shape("n1", "Helper", 1), shape("n2", "A", 2), shape("n3", "B", 3)] }));
     let pptx = export_document(&deck(json!([slide("s1", tr("none", "left"), json!([sa]))]), vec![], json!({})), "pptx", None, b"").unwrap();
     let data = part(&pptx, "ppt/diagrams/data1.xml");
@@ -107,9 +107,9 @@ fn limits_smartart_assistant_is_an_asst_point_of_an_organization_chart() {
     // PowerPoint's view (no stash): the assistant index comes back from the data model
     let d = doc_of(&open_document(&strip(&pptx), None).unwrap());
     let g = d["slides"][0]["elements"].as_array().unwrap().iter().find(|e| e["type"] == "group").unwrap();
-    assert_eq!(g["smartArt"]["kind"], "hierarchy");
-    assert_eq!(g["smartArt"]["assist"], json!([1]));
-    assert_eq!(g["smartArt"]["items"], json!(["Root", "Helper", "A", "B"]));
+    assert_eq!(g["diagram"]["kind"], "hierarchy");
+    assert_eq!(g["diagram"]["assist"], json!([1]));
+    assert_eq!(g["diagram"]["items"], json!(["Root", "Helper", "A", "B"]));
     // a hierarchy without assistants keeps the plain hierarchy layout
     let mut plain = sa_without_assist();
     plain["id"] = json!("sb");
@@ -117,8 +117,8 @@ fn limits_smartart_assistant_is_an_asst_point_of_an_organization_chart() {
     assert!(part(&pptx2, "ppt/diagrams/data1.xml").contains("layout/hierarchy1") && !part(&pptx2, "ppt/diagrams/data1.xml").contains("type=\"asst\""));
 }
 fn sa_without_assist() -> Value {
-    base("sa", "group", json!({ "x": 100, "y": 100, "w": 700, "h": 400, "name": "SmartArt hierarchy",
-        "smartArt": { "kind": "hierarchy", "variant": "orgChart", "items": ["Root", "A"], "levels": [0, 1], "layout": "urn:microsoft.com/office/officeart/2005/8/layout/hierarchy1" },
+    base("sa", "group", json!({ "x": 100, "y": 100, "w": 700, "h": 400, "name": "Diagram hierarchy",
+        "diagram": { "kind": "hierarchy", "variant": "orgChart", "items": ["Root", "A"], "levels": [0, 1], "layout": "urn:microsoft.com/office/officeart/2005/8/layout/hierarchy1" },
         "children": [shape("n0", "Root", 0), shape("n2", "A", 1)] }))
 }
 
@@ -201,8 +201,8 @@ fn limits_ppt_writes_and_reads_transitions_and_animations() {
 }
 
 #[test]
-fn limits_ppt_from_powerpoint_reads_like_its_pptx() {
-    // tests/fixtures/ppt-anim-ref.ppt: a deck PowerPoint built and saved itself (entrance / emphasis /
+fn limits_ppt_from_other_program_reads_like_its_pptx() {
+    // tests/fixtures/ppt-anim-ref.ppt: a deck built and saved by another presentation program (entrance / emphasis /
     // exit effects, a trigger, transitions); the animations read exactly as from its .pptx twin
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/ppt-anim-ref.ppt");
     let Ok(data) = std::fs::read(&p) else { return };

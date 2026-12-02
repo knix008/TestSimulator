@@ -244,7 +244,7 @@ export function insertWorksheet(sheet) {
   const sz = sheetSize(e);
   const k = Math.min(1.6, 560 / sz.w);
   const el = makeElement('worksheet', { ...e, w: Math.round(sz.w * k), h: Math.round(sz.h * k), x: Math.round((store.doc.size.w - sz.w * k) / 2), y: Math.round((store.doc.size.h - sz.h * k) / 2), name: t('tbl.worksheet') });
-  store.change(t('cmd.tblExcel'), () => { store.slide.elements.push(el); });
+  store.change(t('cmd.tblSheet'), () => { store.slide.elements.push(el); });
   store.select([el.id]);
   return el;
 }

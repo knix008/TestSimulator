@@ -1,5 +1,5 @@
 // package master: reads a .pptx with the core (wasm) and prints its slide masters, layouts and
-// placeholders (names, types) — for checking files PowerPoint saved. node scripts/check-master-pptx.mjs <file.pptx>
+// placeholders (names, types) — for checking files other programs saved. node scripts/check-master-pptx.mjs <file.pptx>
 import fs from 'node:fs';
 import { loadCore } from '../src/js/io/coreWasm.js';
 import { decodeBundle } from '../src/js/io/bundle.js';

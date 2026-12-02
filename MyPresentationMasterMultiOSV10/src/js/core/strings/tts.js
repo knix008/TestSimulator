@@ -17,7 +17,7 @@ export default {
   'tts.enable': ['슬라이드 쇼에서 노트 읽어 주기', 'Narrate the notes in slide shows'],
   'tts.enableHint': ['켜면 노트를 다 읽을 때까지 슬라이드가 머문 뒤 넘어갑니다. 쇼에서 T 키로 켜고 끕니다.', 'The slide stays until its notes are read, then the show moves on. T turns it on or off in the show.'],
   'tts.engine': ['엔진', 'Engine'],
-  'tts.engineSupertonic': ['Supertonic(신경망, 오프라인)', 'Supertonic (neural, offline)'],
+  'tts.engineNeuralVoice': ['Supertonic(신경망, 오프라인)', 'Supertonic (neural, offline)'],
   'tts.engineSystem': ['시스템 음성', 'System voices'],
   'tts.model': ['음성 모델', 'Voice model'],
   'tts.voice': ['화자', 'Speaker'],

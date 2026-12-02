@@ -649,17 +649,17 @@ export async function run(url, test) {
     });
 
     // ───────────── SmartArt ─────────────
-    await test('smartart', '[F:TXM-032][F:TXM-033][F:TXM-034][F:TXM-035][F:TXM-036][F:TXM-041] SmartArt Design from the context menu: add shapes after / before / above / below / assistant', async () => {
+    await test('diagram', '[F:TXM-032][F:TXM-033][F:TXM-034][F:TXM-035][F:TXM-036][F:TXM-041] SmartArt Design from the context menu: add shapes after / before / above / below / assistant', async () => {
       await freshDeck();
       await E(`__msm.store.change('blank', (d) => { d.slides[0].elements = []; }); 1`);
       const id = await E(`__tm.text('CEO\\nCTO\\nCFO')`);
       await E(`(() => { const e = __tm.byId('${id}'); __msm.store.change('lv', () => { e.text.paragraphs[1].level = 1; e.text.paragraphs[2].level = 1; }); __msm.store.select([e.id]); return 1; })()`);
-      await E(`import('/js/extras/smartArtUi.js').then((m) => { m.convertToSmartArt('orgChart'); })`); await sleep(400);
+      await E(`import('/js/extras/diagramUi.js').then((m) => { m.convertToDiagram('orgChart'); })`); await sleep(400);
       const g = await E('__msm.store.selected()[0]');
-      ok(g?.smartArt?.variant === 'orgChart', 'SmartArt');
-      const count = () => E(`__msm.store.slide.elements.find((e) => e.smartArt).smartArt.items.length`);
+      ok(g?.diagram?.variant === 'orgChart', 'SmartArt');
+      const count = () => E(`__msm.store.slide.elements.find((e) => e.diagram).diagram.items.length`);
       const n0 = await count();
-      const r = await E(`__tm.elRect(__msm.store.slide.elements.find((e) => e.smartArt).id)`);
+      const r = await E(`__tm.elRect(__msm.store.slide.elements.find((e) => e.diagram).id)`);
       await openMenuAt(r.cx, r.cy);
       await pickMenu('SmartArt Design', { hover: true });
       await pickMenu('Add Shape After'); await sleep(400);
@@ -669,27 +669,27 @@ export async function run(url, test) {
         await E(`__msm.run('${cmd}')`); await sleep(300);
         ok(await count() === before + 1, label);
       }
-      ok(await E(`(__msm.store.slide.elements.find((e) => e.smartArt).smartArt.assist || []).length`) === 1, 'assistant marked');
+      ok(await E(`(__msm.store.slide.elements.find((e) => e.diagram).diagram.assist || []).length`) === 1, 'assistant marked');
       const before = await count();
       await E(`__msm.run('saDeleteShape')`); await sleep(300);
       ok(await count() === before - 1, 'Delete Shape');
       noErrors();
     });
 
-    await test('smartart', '[F:TXM-043][F:TXM-037][F:TXM-038][F:TXM-039][F:TXM-040] the Text Pane: type, Enter adds, Tab demotes, Shift+Tab promotes, Alt+Shift+arrows move', async () => {
+    await test('diagram', '[F:TXM-043][F:TXM-037][F:TXM-038][F:TXM-039][F:TXM-040] the Text Pane: type, Enter adds, Tab demotes, Shift+Tab promotes, Alt+Shift+arrows move', async () => {
       await tidy();
-      const gid = await E(`__msm.store.slide.elements.find((e) => e.smartArt).id`);
+      const gid = await E(`__msm.store.slide.elements.find((e) => e.diagram).id`);
       await E(`__msm.store.select(['${gid}']); 1`); await sleep(500);
       await E(`__msm.run('saTextPane')`); await sleep(500);
-      ok(await E(`!!document.querySelector('#inspector [data-testid="sa-textpane"]')`), `Text Pane ${await E(`JSON.stringify([__msm.store.selection, __msm.store.selected()[0]?.type, !!__msm.store.selected()[0]?.smartArt, document.querySelector('#inspector')?.textContent.slice(0, 200)])`)}`);
-      const levels = () => E(`__msm.store.slide.elements.find((e) => e.smartArt).smartArt.levels`);
-      const items = () => E(`__msm.store.slide.elements.find((e) => e.smartArt).smartArt.items`);
+      ok(await E(`!!document.querySelector('#inspector [data-testid="sa-textpane"]')`), `Text Pane ${await E(`JSON.stringify([__msm.store.selection, __msm.store.selected()[0]?.type, !!__msm.store.selected()[0]?.diagram, document.querySelector('#inspector')?.textContent.slice(0, 200)])`)}`);
+      const levels = () => E(`__msm.store.slide.elements.find((e) => e.diagram).diagram.levels`);
+      const items = () => E(`__msm.store.slide.elements.find((e) => e.diagram).diagram.items`);
       await clickSel('#inspector .tm-sa-row:first-child input');
       await key('a', ['ctrl']); await type('Boss', 15); await sleep(700);
       ok((await items())[0] === 'Boss', `typed ${await items()}`);
       const n = (await items()).length;
       await key('Enter');
-      ok(await until(`__msm.store.slide.elements.find((e) => e.smartArt).smartArt.items.length === ${n + 1}`), `Enter adds a shape: items=${await items()} focus=${await E('document.activeElement?.tagName + "/" + document.activeElement?.dataset?.i + "/" + document.activeElement?.value')} tab=${await E('document.querySelector("#inspector").textContent.slice(0, 80)')}`);
+      ok(await until(`__msm.store.slide.elements.find((e) => e.diagram).diagram.items.length === ${n + 1}`), `Enter adds a shape: items=${await items()} focus=${await E('document.activeElement?.tagName + "/" + document.activeElement?.dataset?.i + "/" + document.activeElement?.value')} tab=${await E('document.querySelector("#inspector").textContent.slice(0, 80)')}`);
       await sleep(300);
       await type('Deputy', 15); await sleep(700);
       const i = (await items()).indexOf('Deputy');
@@ -705,28 +705,28 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('smartart', '[F:TXM-044][F:TXM-045][F:TXM-042][F:TXM-046][F:TXM-058] Change Colors / SmartArt Styles galleries, Right to Left, layouts, Reset Graphic', async () => {
-      const gid = await E(`__msm.store.slide.elements.find((e) => e.smartArt).id`);
+    await test('diagram', '[F:TXM-044][F:TXM-045][F:TXM-042][F:TXM-046][F:TXM-058] Change Colors / SmartArt Styles galleries, Right to Left, layouts, Reset Graphic', async () => {
+      const gid = await E(`__msm.store.slide.elements.find((e) => e.diagram).id`);
       await E(`__msm.store.select(['${gid}']); __msm.ui.showInspector('format'); 1`); await sleep(400);
       ok(await E(`!!document.querySelector('#inspector .tm-sa-design')`), 'SmartArt Design section in the Format pane');
       await E(`[...document.querySelectorAll('#inspector .tm-sa-design .ibtn')].find((b) => /Colors/.test(b.textContent)).dataset.tmC = '1'; 1`);
       await clickSel('#inspector [data-tm-c="1"]');
       await p.waitFor('__tm.visible("sa-colors")', 4000);
       await clickSel('#sa-colors-overlay .tm-sa-cell[data-id="accent3"]'); await sleep(400);
-      const sa = () => E(`__msm.store.slide.elements.find((e) => e.smartArt).smartArt`);
+      const sa = () => E(`__msm.store.slide.elements.find((e) => e.diagram).diagram`);
       ok((await sa()).colors === 'accent3', 'colours');
       await E(`__msm.run('saStyles')`);
       await p.waitFor('__tm.visible("sa-styles")', 4000);
       await clickSel('#sa-styles-overlay .tm-sa-cell[data-id="polished"]'); await sleep(400);
       ok((await sa()).style === 'polished', 'style');
-      ok(await E(`__msm.store.slide.elements.find((e) => e.smartArt).children.filter((c) => c.saItem != null).every((c) => c.fill.color === 'theme:accent3' && c.format3d)`), 'drawn with both');
-      await E(`__msm.store.select([__msm.store.slide.elements.find((e) => e.smartArt).id]); 1`);
+      ok(await E(`__msm.store.slide.elements.find((e) => e.diagram).children.filter((c) => c.saItem != null).every((c) => c.fill.color === 'theme:accent3' && c.format3d)`), 'drawn with both');
+      await E(`__msm.store.select([__msm.store.slide.elements.find((e) => e.diagram).id]); 1`);
       await E(`__msm.run('saRtl')`); await sleep(300);
       ok((await sa()).rtl === true, 'right to left');
-      await E(`__msm.store.select([__msm.store.slide.elements.find((e) => e.smartArt).id]); __msm.ui.showInspector('format'); 1`); await sleep(400);
+      await E(`__msm.store.select([__msm.store.slide.elements.find((e) => e.diagram).id]); __msm.ui.showInspector('format'); 1`); await sleep(400);
       await E(`(() => { const s = document.querySelector('#inspector .tm-sa-design select'); s.value = 'basicCycle'; s.dispatchEvent(new Event('change')); return 1; })()`); await sleep(400);
       ok((await sa()).variant === 'basicCycle' && (await sa()).colors === 'accent3', 'layout switched, colours kept');
-      await E(`__msm.store.select([__msm.store.slide.elements.find((e) => e.smartArt).id]); __msm.run('saReset')`); await sleep(300);
+      await E(`__msm.store.select([__msm.store.slide.elements.find((e) => e.diagram).id]); __msm.run('saReset')`); await sleep(300);
       ok(!(await sa()).colors && !(await sa()).style && !(await sa()).rtl, 'reset');
       noErrors();
     });
@@ -734,7 +734,7 @@ export async function run(url, test) {
     await test('panes', 'Task Pane audit of the textmore panes: SmartArt Design, Text Pane, Styles, Reuse Slides (labels, columns, 26 px controls, nothing cut)', async () => {
       await tidy();
       const audit = async (what) => { await sleep(500); const r = await E(AUDIT_JS); ok(!r.problems.length, `${what}: ${r.problems.slice(0, 6).join(' | ')}`); };
-      await E(`__msm.store.select([__msm.store.slide.elements.find((e) => e.smartArt).id]); __msm.ui.showInspector('format'); 1`);
+      await E(`__msm.store.select([__msm.store.slide.elements.find((e) => e.diagram).id]); __msm.ui.showInspector('format'); 1`);
       await audit('Format › SmartArt Design');
       await E(`__msm.ui.showInspector('saText'); 1`);
       await audit('SmartArt Text Pane');

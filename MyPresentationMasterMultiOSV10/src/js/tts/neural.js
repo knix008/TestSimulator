@@ -7,7 +7,7 @@
 // The ONNX runtime is injected (`ort`: onnxruntime-web in the page, the same package in Node
 // tests), so this module has no DOM or file-system access of its own. DOM-free.
 
-export const SUPERTONIC_LANGS = ['en', 'ko', 'ja', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'es', 'et', 'fi', 'fr', 'hi', 'hr', 'hu', 'id', 'it',
+export const NEURAL_VOICE_LANGS = ['en', 'ko', 'ja', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'es', 'et', 'fi', 'fr', 'hi', 'hr', 'hu', 'id', 'it',
   'lt', 'lv', 'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'tr', 'uk', 'vi', 'na'];
 
 const MIN_DURATION = 0.1;      // s: no zero-length audio
@@ -85,9 +85,9 @@ export function normalRng(seed = 1) {
  * A loaded Supertonic model. `files`: { dp, te, ve, voc (model bytes), ttsJson (object or text),
  * indexer (bytes), voices (bytes) }. `ort`: the onnxruntime-web module.
  */
-export class SupertonicModel {
+export class NeuralVoiceModel {
   static async load(ort, files, { onProgress } = {}) {
-    const m = new SupertonicModel();
+    const m = new NeuralVoiceModel();
     m.ort = ort;
     const cfg = typeof files.ttsJson === 'string' ? JSON.parse(files.ttsJson) : files.ttsJson instanceof Uint8Array || files.ttsJson instanceof ArrayBuffer ? JSON.parse(new TextDecoder().decode(files.ttsJson)) : files.ttsJson;
     m.sampleRate = cfg.ae.sample_rate;

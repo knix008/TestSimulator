@@ -1,4 +1,4 @@
-// Keynote Remote (remote.html) for a phone: current and next slide, presenter notes, timer,
+// Phone remote (remote.html): current and next slide, presenter notes, timer,
 // previous / next, go to a slide, black screen — over the LAN (desktop app, pairing pin) or a
 // BroadcastChannel (web build).
 import { liveLink, deckMedia } from './liveLink.js';

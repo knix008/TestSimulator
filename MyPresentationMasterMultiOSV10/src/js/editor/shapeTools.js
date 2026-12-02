@@ -1,5 +1,5 @@
 // Merge Shapes (Union, Combine, Fragment, Intersect, Subtract), Convert to Freeform, Break
-// Apart (Keynote) and Edit Points (drag points and handles, add / delete points, smooth /
+// Apart and Edit Points (drag points and handles, add / delete points, smooth /
 // straight / corner points, open / close path).
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';
@@ -113,7 +113,7 @@ export function toFreeformSel() {
   store.change(t('tx.toFreeform'), () => { for (const e of els) { const f = findElement(store.slide, e.id); if (f) convertToFreeform(f.el); } });
 }
 
-/** Keynote "Break Apart": every closed sub-path of a freeform (or a shape) becomes its own shape. */
+/** "Break Apart": every closed sub-path of a freeform (or a shape) becomes its own shape. */
 export function breakApart() {
   const els = store.selected().filter((e) => (e.type === 'freeform' || e.type === 'shape') && !e.locked);
   if (!els.length) { toast(t('tx.breakNothing')); return []; }

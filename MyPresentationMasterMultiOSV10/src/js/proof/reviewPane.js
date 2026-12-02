@@ -1,4 +1,4 @@
-// The "Review" tab of the right panel (PowerPoint's Review ribbon panes): Spelling,
+// The "Review" tab of the right panel (Review ribbon panes): Spelling,
 // Thesaurus, Smart Lookup, Design Ideas, Reading Order, Alt Text and Read Aloud. The pane
 // keeps its own DOM between inspector refreshes and redraws itself on document changes.
 import { store } from '../core/store.js';
@@ -15,7 +15,7 @@ export const MODES = [
   ['spelling', 'proofSpell', 'cmd.spelling'],
   ['thesaurus', 'proofThesaurus', 'cmd.thesaurus'],
   ['lookup', 'proofLookup', 'cmd.smartLookup'],
-  ['designer', 'proofDesigner', 'cmd.designer'],
+  ['designSuggest', 'proofDesignSuggest', 'cmd.designSuggest'],
   ['readingOrder', 'proofOrder', 'cmd.readingOrder'],
   ['altText', 'proofAlt', 'cmd.altText'],
   ['readAloud', 'proofRead', 'cmd.readAloud'],
@@ -91,7 +91,7 @@ const PANES = {
   spelling: (el, o) => renderSpelling(el, o),
   thesaurus: (el, o) => renderThesaurus(el, o),
   lookup: (el, o) => renderLookup(el, o),
-  designer: (el, o) => import('./designerPane.js').then((m) => m.renderDesigner(el, o)),
+  designSuggest: (el, o) => import('./designSuggestPane.js').then((m) => m.renderDesignSuggest(el, o)),
   readingOrder: (el, o) => import('./accessibility.js').then((m) => m.renderReadingOrder(el, o)),
   altText: (el, o) => import('./accessibility.js').then((m) => m.renderAltText(el, o)),
   readAloud: (el, o) => import('./speech.js').then((m) => m.renderReadAloud(el, o)),

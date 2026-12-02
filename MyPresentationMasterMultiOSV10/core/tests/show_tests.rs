@@ -155,7 +155,7 @@ fn objects_round_trip() {
         .unwrap_or_else(|_| b"glTF\x02\x00\x00\x00\x0c\x00\x00\x00".to_vec());
     let png = myspeech_core::png::encode_rgb(4, 4, &[180u8; 48]);
     let shape = |id: &str, x: f64, t: &str| el(id, "shape", x, 300.0, json!({ "w": 150, "h": 80, "shape": "roundRect", "adj": null, "fill": { "type": "solid", "color": "theme:accent1" }, "line": null, "text": { "paragraphs": [para(t, 0)], "vAlign": "middle", "inset": { "l": 2, "t": 2, "r": 2, "b": 2 }, "autofit": "none", "wrap": true, "columns": 1 } }));
-    let sa = |id: &str, kind: &str, y: f64| el(id, "group", 100.0, y, json!({ "name": format!("SmartArt {kind}"), "w": 500, "h": 80, "smartArt": { "kind": kind, "items": ["A", "B", "C"] }, "children": [shape(&format!("{id}a"), 100.0, "A"), shape(&format!("{id}b"), 280.0, "B"), shape(&format!("{id}c"), 460.0, "C")] }));
+    let sa = |id: &str, kind: &str, y: f64| el(id, "group", 100.0, y, json!({ "name": format!("Diagram {kind}"), "w": 500, "h": 80, "diagram": { "kind": kind, "items": ["A", "B", "C"] }, "children": [shape(&format!("{id}a"), 100.0, "A"), shape(&format!("{id}b"), 280.0, "B"), shape(&format!("{id}c"), 460.0, "C")] }));
     let mut d = doc();
     d["slides"][0]["animations"] = json!([]);
     d["slides"][0]["recording"] = Value::Null;
@@ -207,7 +207,7 @@ fn objects_round_trip() {
     let m = els.iter().find(|e| e["type"] == "model3d").expect("model3d");
     assert!((m["orbit"]["x"].as_f64().unwrap() - 30.0).abs() < 0.01);
     assert!(m["media"].is_string() && m["poster"].is_string());
-    let sas: Vec<String> = doc["slides"][1]["elements"].as_array().unwrap().iter().chain(doc["slides"][2]["elements"].as_array().unwrap()).filter_map(|e| e["smartArt"]["kind"].as_str().map(|s| s.to_string())).collect();
+    let sas: Vec<String> = doc["slides"][1]["elements"].as_array().unwrap().iter().chain(doc["slides"][2]["elements"].as_array().unwrap()).filter_map(|e| e["diagram"]["kind"].as_str().map(|s| s.to_string())).collect();
     assert_eq!(sas, vec!["list", "process", "cycle", "hierarchy"]);
 }
 

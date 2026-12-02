@@ -510,7 +510,7 @@ impl Inherit {
     }
 }
 
-/// A SmartArt drawing tree (dsp:) with PresentationML names, so the shape reader can take it.
+/// A diagram graphic drawing tree (dsp:) with PresentationML names, so the shape reader can take it.
 fn rename_dsp(n: &Node) -> Node {
     let name = match n.name.as_str() {
         "dsp:spTree" => "p:spTree".to_string(),
@@ -598,7 +598,7 @@ fn base36(mut v: u64, len: usize) -> String {
 }
 
 pub fn import(data: &[u8]) -> Result<Bundle, String> {
-    let zip = zip::read(data).map_err(|e| format!("not a PowerPoint file: {e}"))?;
+    let zip = zip::read(data).map_err(|e| format!("not a PPTX file: {e}"))?;
     let h = fnv(data);
     let mut im = Importer {
         zip,
@@ -1329,7 +1329,7 @@ impl Importer {
                         continue;
                     }
                 }
-                // package charts: an Office 2016 chart (cx:chart → chartex part) in the Choice branch
+                // package charts: an extended chart (cx:chart → chartex part) in the Choice branch
                 if let Some(gf) = c.child("mc:Choice").and_then(|ch| ch.child("p:graphicFrame")).filter(|g| g.find("cx:chart").is_some()) {
                     if let Some(mut el) = self.frame(gf, ctx, xf) {
                         if let Some(st) = ext::read_own_stash(gf.path("p:nvGraphicFramePr/p:nvPr")) {
@@ -1536,7 +1536,7 @@ impl Importer {
             el["locked"] = json!(locked);
             return Some(el);
         }
-        if descr == "myspeech:picture-placeholder" || ph_ty.as_deref() == Some("pic") {   // package master: PowerPoint's empty picture placeholders too
+        if descr == "myspeech:picture-placeholder" || ph_ty.as_deref() == Some("pic") {   // package master: the standard empty picture placeholders too
             let mut el = self.base("image", cnv, xf, xfr, rot, fh, fv, ctx);
             el["media"] = Value::Null;
             el["crop"] = json!({ "l": 0, "t": 0, "r": 0, "b": 0 });
@@ -1595,7 +1595,7 @@ impl Importer {
             if let Some(r) = role {
                 el["placeholder"] = json!(r);
             } else {
-                // package master: content / chart / table / SmartArt / media / online-image placeholders
+                // package master: content / chart / table / diagram graphic / media / online-image placeholders
                 el["placeholder"] = json!(format!("ph{}", ph_idx.as_deref().unwrap_or("")));
             }
             el["phType"] = json!(t);
@@ -1857,7 +1857,7 @@ impl Importer {
             return self.table_from(tbl, cnv, ctx, xf, xfr, rot, fh, fv); // package tables (tblimport.rs)
         }
         if gd.attr("uri") == Some("http://schemas.openxmlformats.org/drawingml/2006/diagram") || gd.child("dgm:relIds").is_some() {
-            return self.smartart(gd, cnv, ctx, xf, xfr, rot, fh, fv);
+            return self.diagram(gd, cnv, ctx, xf, xfr, rot, fh, fv);
         }
         if let Some(ch) = gd.child("c:chart") {
             let rel = ch.attr("r:id").and_then(|r| ctx.rels.get(r))?.clone();
@@ -1887,8 +1887,8 @@ impl Importer {
             el["chart"] = chart;
             return Some(el);
         }
-        // package dnd: embedded OLE objects (Package files, Office documents …) → attachment elements
-        // package tables: an embedded Excel worksheet → worksheet element
+        // package dnd: embedded OLE objects (Package files, documents …) → attachment elements
+        // package tables: an embedded spreadsheet (XLSX) worksheet → worksheet element
         if let Some(el) = gd.find("p:oleObj").and_then(|ole| self.worksheet_from(ole, cnv, ctx, xf, xfr, rot, fh, fv)) {
             return Some(el);
         }
@@ -1944,7 +1944,7 @@ impl Importer {
         el["fileMime"] = json!(mime);
         el["display"] = json!(if ole.attr_bool("showAsIcon").unwrap_or(false) { "icon" } else { "preview" });
         el["linkPath"] = Value::Null;
-        // package limits: PowerPoint's embedded presentations / slides (the part is the package itself)
+        // package limits: embedded presentations / slides (the part is the package itself)
         if ole.attr("progId").map(|p| p.starts_with("PowerPoint.Show") || p.starts_with("PowerPoint.Slide")).unwrap_or(false) && el["fileName"].as_str().map(|n| n.ends_with(".pptx") || n.ends_with(".sldx")).unwrap_or(false) {
             el["embedKind"] = json!("presentation");
             el["display"] = json!("preview");
@@ -1952,10 +1952,10 @@ impl Importer {
         Some(el)
     }
 
-    /// SmartArt: the pre-rendered drawing part (dsp:) becomes a group of shapes; without one,
+    /// Diagram graphics: the pre-rendered drawing part (dsp:) becomes a group of shapes; without one,
     /// the data model's text points are laid out as a list.
     #[allow(clippy::too_many_arguments)]
-    fn smartart(&mut self, gd: &Node, cnv: Option<&Node>, ctx: &Ctx, xf: &Xf, xfr: Option<(f64, f64, f64, f64)>, rot: f64, fh: bool, fv: bool) -> Option<Value> {
+    fn diagram(&mut self, gd: &Node, cnv: Option<&Node>, ctx: &Ctx, xf: &Xf, xfr: Option<(f64, f64, f64, f64)>, rot: f64, fh: bool, fv: bool) -> Option<Value> {
         let ids = gd.child("dgm:relIds")?;
         let dm_path = ids.attr("r:dm").and_then(|r| ctx.rels.get(r)).map(|r| r.target.clone());
         let dm = dm_path.as_deref().and_then(|p| self.xml(p));
@@ -1969,8 +1969,8 @@ impl Importer {
         if drawing_path.is_none() {
             drawing_path = dm_path.as_ref().map(|p| p.replace("/data", "/drawing")).filter(|p| self.zip.get(p).is_some());
         }
-        // items and their tree depth (package extras: smartArt.levels) from the data model
-        // package limits: assistants (`type="asst"`) are nodes too; their item indexes → smartArt.assist
+        // items and their tree depth (package extras: diagram.levels) from the data model
+        // package limits: assistants (`type="asst"`) are nodes too; their item indexes → diagram.assist
         let (items, levels, assist): (Vec<String>, Vec<usize>, Vec<usize>) = dm
             .as_ref()
             .map(|d| {
@@ -2059,12 +2059,12 @@ impl Importer {
             return None;
         }
         if s(&el, "name").map(|n| n.is_empty()).unwrap_or(true) {
-            el["name"] = json!(format!("SmartArt {kind}"));
+            el["name"] = json!(format!("Diagram {kind}"));
         }
         el["children"] = json!(children);
-        el["smartArt"] = json!({ "kind": kind, "items": items, "levels": levels, "layout": layout });
+        el["diagram"] = json!({ "kind": kind, "items": items, "levels": levels, "layout": layout });
         if !assist.is_empty() {
-            el["smartArt"]["assist"] = json!(assist);
+            el["diagram"]["assist"] = json!(assist);
         }
         Some(el)
     }
@@ -2199,7 +2199,7 @@ impl Importer {
             Some("d") | Some("rd") | Some("ld") => "down",
             _ => "left",
         };
-        // package limits: PowerPoint's transition elements → the app transition + option
+        // package limits: standard PPTX transition elements → the app transition + option
         for br in [choice, Some(t)].into_iter().flatten() {
             if let Some(e) = br.elements().find(|e| e.name != "p:sndAc" && e.name != "p:extLst") {
                 let get = |k: &str| e.attr(k).map(|v| v.to_string());
@@ -2214,7 +2214,7 @@ impl Importer {
         if let Some(c) = choice {
             if let Some(e) = c.elements().next() {
                 let eff = match e.name.as_str() {
-                    "p159:morph" => Some("morph"),
+                    "p159:morph" => Some("transform"),
                     "p14:prism" => Some("cube"),
                     "p14:flip" => Some("flip"),
                     "p14:doors" => Some("doors"),
@@ -2496,10 +2496,10 @@ impl Importer {
         }
         let root_rels = self.rels("");
         let pres_path = root_rels.values().find(|r| r.ty == "officeDocument").map(|r| r.target.clone()).unwrap_or_else(|| "ppt/presentation.xml".into());
-        let pres_bytes = self.zip.get(&pres_path).ok_or("not a PowerPoint presentation (presentation part is missing)")?;
+        let pres_bytes = self.zip.get(&pres_path).ok_or("not a PPTX presentation (presentation part is missing)")?;
         let pres = xml::parse(pres_bytes).map_err(|e| format!("presentation.xml is damaged: {e}"))?;
         if pres.name != "p:presentation" {
-            return Err("not a PowerPoint presentation".into());
+            return Err("not a PPTX presentation".into());
         }
         let pres_ctx = self.ctx(&pres_path);
         let doc_stash = pres.child("p:extLst").and_then(|l| {
@@ -2991,21 +2991,21 @@ impl Importer {
             // sections / custom shows reference slide ids: keep the stashed ones when the
             // slides kept theirs (stash restored), else the natively read ones
         }
-        // package macros: the VBA project (ppt/vbaProject.bin) stays a binary part (media "vbaProject");
+        // package macros: the BASIC macro project (ppt/vbaProject.bin) stays a binary part (media "vbaProject");
         // its modules come from the part, JavaScript macros from the app's stash
-        let vba_rel = self.rels(&pres_path).values().find(|r| r.ty == "vbaProject" && !r.external).map(|r| r.target.clone());
-        if let Some(bin) = vba_rel.and_then(|t| self.zip.get(&t).map(|b| b.to_vec())) {
-            const VBA_MIME: &str = "application/vnd.ms-office.vbaProject";
+        let basic_rel = self.rels(&pres_path).values().find(|r| r.ty == "vbaProject" && !r.external).map(|r| r.target.clone());
+        if let Some(bin) = basic_rel.and_then(|t| self.zip.get(&t).map(|b| b.to_vec())) {
+            const BASIC_MIME: &str = "application/vnd.ms-office.vbaProject";
             let id = "vbaProject".to_string();
             self.media.retain(|m| m.id != id);
-            self.media.push(MediaEntry { id: id.clone(), mime: VBA_MIME.into(), data: bin.clone() });
+            self.media.push(MediaEntry { id: id.clone(), mime: BASIC_MIME.into(), data: bin.clone() });
             if let Some(o) = doc.get_mut("media").and_then(|m| m.as_object_mut()) {
-                o.insert(id.clone(), json!({ "mime": VBA_MIME, "name": "vbaProject.bin" }));
+                o.insert(id.clone(), json!({ "mime": BASIC_MIME, "name": "vbaProject.bin" }));
             }
             let stashed = doc.get("macros").cloned().unwrap_or(Value::Null);
             let js: Vec<Value> = stashed.get("modules").and_then(|m| m.as_array()).map(|a| a.iter().filter(|m| m.get("lang").and_then(|l| l.as_str()) == Some("js")).cloned().collect()).unwrap_or_default();
-            let mut m = match super::vba::read_project(&bin) {
-                Ok(p) => super::vba::macros_json(&p, &id),
+            let mut m = match super::basic_project::read_project(&bin) {
+                Ok(p) => super::basic_project::macros_json(&p, &id),
                 Err(e) => json!({ "vbaProject": id, "modules": [], "error": e }),
             };
             if let Some(mods) = m.get_mut("modules").and_then(|x| x.as_array_mut()) {

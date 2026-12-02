@@ -1,8 +1,8 @@
 // [Korean, English] pairs for the 'designfile' feature package (Design tab, View tab extras, record /
-// show extras, Video Format, more file formats, Keynote extras). Merged into STRINGS by ../strings.js.
+// show extras, Video Format, more file formats, gallery and build extras). Merged into STRINGS by ../strings.js.
 export default {
   'menu.dfDesign': ['디자인', 'Design'],
-  'fmt.dfPpt': ['PowerPoint 97-2003 프레젠테이션 (.ppt)', 'PowerPoint 97-2003 Presentation (.ppt)'],
+  'fmt.dfPpt': ['97-2003 프레젠테이션 (.ppt)', '97-2003 Presentation (.ppt)'],
   'fx.fadeMove': ['밝기 변화 후 이동', 'Fade and Move'], 'fx.fadeThroughColor': ['색을 통해 밝기 변화', 'Fade Through Color'], 'fx.anagram': ['애너그램', 'Anagram'],
 
   // commands
@@ -24,11 +24,11 @@ export default {
   'cmd.dfCompressMedia': ['미디어 압축…', 'Compress Media…'],
   'cmd.dfOptimizeMedia': ['미디어 호환성 최적화', 'Optimize Media Compatibility'],
   'cmd.dfSaveMediaAs': ['미디어를 다른 이름으로 저장…', 'Save Media As…'],
-  'cmd.dfSavePpt': ['PowerPoint 97-2003(.ppt)…', 'PowerPoint 97-2003 (.ppt)…'],
+  'cmd.dfSavePpt': ['97-2003 프레젠테이션(.ppt)…', '97-2003 Presentation (.ppt)…'],
   'cmd.dfExportRtf': ['개요/서식 있는 텍스트(.rtf)…', 'Outline / Rich Text Format (.rtf)…'],
   'cmd.dfExportXps': ['XPS 문서(.xps)…', 'XPS Document (.xps)…'],
   'cmd.dfExportOxps': ['OpenXPS 문서(.oxps)…', 'OpenXPS Document (.oxps)…'],
-  'cmd.dfExportPicturePptx': ['PowerPoint 그림 프레젠테이션…', 'PowerPoint Picture Presentation…'],
+  'cmd.dfExportPicturePptx': ['PPTX 그림 프레젠테이션…', 'PPTX Picture Presentation…'],
   'cmd.dfExportStrict': ['Strict Open XML 프레젠테이션…', 'Strict Open XML Presentation…'],
   'cmd.dfExportGif': ['GIF 그림…', 'GIF Pictures…'],
   'cmd.dfExportTiff': ['TIFF 그림…', 'TIFF Pictures…'],
@@ -81,8 +81,8 @@ export default {
 
   // Show / record
   'df.arrowOptions': ['화살표 옵션', 'Arrow Options'], 'df.ptrAuto': ['자동', 'Automatic'], 'df.ptrVisible': ['항상 표시', 'Visible'], 'df.ptrHidden': ['항상 숨김', 'Hidden'],
-  'df.showExtras': ['포인터·종료·키노트 옵션', 'Pointer, exit and Keynote options'],
-  'df.linksOnly': ['링크로만 이동(Keynote 링크만)', 'Links Only (Keynote)'], 'df.linksOnlyHint': ['클릭·키로는 넘기지 않고 하이퍼링크·실행 단추로만 이동합니다.', 'Slides advance only through hyperlinks and action buttons, not clicks or keys.'],
+  'df.showExtras': ['포인터·종료·탐색 옵션', 'Pointer, exit and navigation options'],
+  'df.linksOnly': ['링크로만 이동', 'Links Only'], 'df.linksOnlyHint': ['클릭·키로는 넘기지 않고 하이퍼링크·실행 단추로만 이동합니다.', 'Slides advance only through hyperlinks and action buttons, not clicks or keys.'],
   'df.exitPwOn': ['쇼 종료 시 암호 요구', 'Require password to exit show'], 'df.exitPw': ['암호', 'Password'],
   'df.exitPwAsk': ['슬라이드 쇼를 마치려면 암호를 입력하십시오.', 'Type the password to end the slide show.'], 'df.exitPwWrong': ['암호가 틀렸습니다.', 'Wrong password.'],
   'df.swapped': ['디스플레이를 바꿨습니다', 'The displays were swapped'], 'df.swapSaved': ['다음 쇼부터 디스플레이가 바뀝니다', 'The displays swap from the next show'],
@@ -119,11 +119,11 @@ export default {
   'df.pdf.quality': ['품질', 'Optimize for'], 'df.pdf.qStd': ['표준', 'Standard'], 'df.pdf.qMin': ['최소 크기', 'Minimum size'],
   'df.copyFormat': ['형식', 'Format'], 'df.copyHint': ['열린 문서는 원래 파일에 그대로 연결됩니다.', 'The open document stays linked to its own file.'], 'df.copyOf': ['{name} 복사본', 'Copy of {name}'],
   'df.embedFonts': ['파일에 글꼴 포함(TrueType, 포함 허용 글꼴만)', 'Embed fonts in the file (TrueType, embeddable fonts only)'],
-  'df.embedHint': ['.spch와 PowerPoint(.pptx) 파일에 저장됩니다. 제한된 라이선스 글꼴은 포함되지 않습니다.', 'Stored in .spch and PowerPoint (.pptx) files. Fonts with a restricted license are not embedded.'],
+  'df.embedHint': ['.spch와 PPTX 파일에 저장됩니다. 제한된 라이선스 글꼴은 포함되지 않습니다.', 'Stored in .spch and PPTX files. Fonts with a restricted license are not embedded.'],
   'df.fontsUsed': ['사용한 글꼴', 'Fonts used'], 'df.embedReport': ['포함할 글꼴 {n}개 · 건너뜀 {skipped}개', '{n} fonts will be embedded · {skipped} skipped'],
   'df.pinned': ['고정됨', 'Pinned'], 'df.pin': ['목록에 고정', 'Pin to list'], 'df.unpin': ['고정 해제', 'Unpin from list'], 'df.pinFiles': ['고정/고정 해제', 'Pin / Unpin'],
 
-  // Keynote
+  // galleries, object titles / captions, adjust image
   'df.gal.select': ['이미지 갤러리를 선택하십시오', 'Select an image gallery'], 'df.gal.caption': ['캡션', 'Caption'], 'df.gal.show': ['이 사진 표시', 'Show this picture'],
   'df.gal.order': ['순서', 'Order'], 'df.gal.up': ['위로', 'Move Up'], 'df.gal.down': ['아래로', 'Move Down'], 'df.gal.remove': ['사진 제거', 'Remove Picture'], 'df.gal.add': ['사진 추가…', 'Add Pictures…'],
   'df.gal.nav': ['탐색', 'Navigation'], 'df.gal.navBoth': ['화살표와 점', 'Arrows and dots'], 'df.gal.navArrows': ['화살표', 'Arrows'], 'df.gal.navDots': ['점', 'Dots'], 'df.gal.navNone': ['없음', 'None'],

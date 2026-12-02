@@ -119,7 +119,7 @@ export function removeCategory(doc, id) {
 const PPTX_ENTRANCE = new Set(['appear', 'fade', 'fly', 'wipe', 'split', 'dissolve', 'zoom', 'pop', 'grow', 'float', 'rise', 'drop', 'bounce', 'spin']);
 const PPTX_EXIT = new Set(['disappear', 'fade', 'fly', 'wipe', 'split', 'dissolve', 'zoom', 'shrink', 'float', 'drop', 'spin']);
 const PPTX_EMPHASIS = new Set(['spin', 'grow', 'teeter', 'transparency', 'pulse']);
-const NEW_TRANSITIONS = new Set(['morph', 'cube', 'flip', 'doors', 'gallery', 'swap', 'rotate', 'reveal']);
+const NEW_TRANSITIONS = new Set(['transform', 'cube', 'flip', 'doors', 'gallery', 'swap', 'rotate', 'reveal']);
 
 export function compatibilityIssues(doc) {
   const found = new Map();

@@ -6,7 +6,7 @@ import { INCLUSIVE } from './coachCore.js';
 /** Rule ids, their group and whether they are on by default. */
 export const GRAMMAR_RULES = [
   { id: 'repeated', group: 'grammar', on: true },        // "the the"
-  { id: 'aAn', group: 'grammar', on: true },             // "a apple", "an car"
+  { id: 'aAn', group: 'grammar', on: true },             // "a orange", "an car"
   { id: 'agreement', group: 'grammar', on: true },       // "they was", "he were", "it are"
   { id: 'confused', group: 'grammar', on: true },        // "could of", "should of", "alot"
   { id: 'capital', group: 'punctuation', on: true },     // sentence starts with a lowercase letter

@@ -156,15 +156,15 @@ export const tests = [
     assert.equal(F.formatValue(0.1 + 0.2, null), '0.3');
   } },
   { name: '[F:TBL-040][F:TBL-060] the style catalogue: PowerPoint\'s 74 built-in styles (GUIDs) + Keynote styles, every family, both languages', run: () => {
-    const pp = TABLE_STYLES.filter((s) => s.family !== 'keynote');
+    const pp = TABLE_STYLES.filter((s) => s.family !== 'showcase');
     assert.equal(pp.length, 74);
-    assert.ok(TABLE_STYLES.filter((s) => s.family === 'keynote').length >= 6);
+    assert.ok(TABLE_STYLES.filter((s) => s.family === 'showcase').length >= 6);
     assert.equal(new Set(TABLE_STYLES.map((s) => s.id)).size, TABLE_STYLES.length);
     for (const s of TABLE_STYLES) { assert.match(s.id, /^\{[0-9A-F-]{36}\}$/); assert.ok(s.en && s.ko && s.parts.wholeTbl, s.id); }
     assert.equal(styleById('{5c22544a-7ee6-4342-b048-85bdc9fd1c3a}').en, 'Medium Style 2 - Accent 1');
     assert.equal(styleById('{21E4AEA4-8DFA-4A89-87EB-49C32662AFE0}').ko, '보통 스타일 2 - 강조 2');
     const fams = galleryGroups().map((g) => `${g.id}:${g.items.length}`);
-    assert.deepEqual(fams, ['none:2', 'themed:12', 'light:21', 'medium:28', 'dark:11', `keynote:${TABLE_STYLES.length - 74}`]);
+    assert.deepEqual(fams, ['none:2', 'themed:12', 'light:21', 'medium:28', 'dark:11', `showcase:${TABLE_STYLES.length - 74}`]);
     assert.ok(styleThumbSvg(TABLE_STYLES[10].id, theme).startsWith('<svg'));
   } },
   { name: '[F:TBL-040][F:TBL-041] style derivation: theme colours, tint / shade / alpha, parts by option (header, total, banded, first / last column, banded columns)', run: () => {

@@ -183,9 +183,9 @@ export function worksheetDialog(elIn) {
   );
   draw();
   select1(0, 0);
-  openDialog({ id: 'worksheet', title: t('tbl.worksheet'), icon: 'tblExcel', size: 'l', className: 'ws-dialog',
+  openDialog({ id: 'worksheet', title: t('tbl.worksheet'), icon: 'tblSheet', size: 'l', className: 'ws-dialog',
     body: h('div', { class: 'ws-editor', 'data-testid': 'ws-editor' }, fx, tools, h('div', { class: 'ws-main' }, gridBox, opts), h('div', { class: 'dlg-label', text: t('tbl.wsPreview') }), preview),
-    buttons: [{ label: t('btn.cancel'), icon: 'close', value: null }, { label: t('btn.apply'), primary: true, icon: 'tblExcel', action: () => {
+    buttons: [{ label: t('btn.cancel'), icon: 'close', value: null }, { label: t('btn.apply'), primary: true, icon: 'tblSheet', action: () => {
       store.change(t('tbl.worksheet'), () => {
         const f = findElement(store.slide, el.id);
         if (!f) return;

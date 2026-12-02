@@ -1,6 +1,6 @@
 //! Animations (builds) ⇄ `<p:timing>` (Architecture.md *Extension: show*).
 //!
-//! Export: the main click sequence the way PowerPoint writes it (one `par` per click, one `par`
+//! Export: the main click sequence the way PPTX files carry it (one `par` per click, one `par`
 //! per "after previous" step, one effect `par` per animation or per text / chart unit),
 //! interactive sequences for trigger animations (`nodeType="interactiveSeq"`, `evt="onClick"` on
 //! the trigger shape), media play / pause / stop calls (`presetClass="mediacall"`, `p:cmd`),
@@ -115,7 +115,7 @@ fn set_attr(c: &mut Ctr, t: &Tg, dur: i64, attr: &str, val: &str) -> String {
     format!("<p:set><p:cBhvr><p:cTn id=\"{}\" dur=\"{dur}\" fill=\"hold\"/>{}{}</p:cBhvr><p:to><p:strVal val=\"{val}\"/></p:to></p:set>", c.next(), tgt(t), attrs(&[attr]))
 }
 
-/// presetSubtype of a side (PowerPoint: 1 top, 2 right, 4 bottom, 8 left, 3/6/9/12 corners).
+/// presetSubtype of a side (PPTX: 1 top, 2 right, 4 bottom, 8 left, 3/6/9/12 corners).
 fn subtype(dir: &str) -> i64 {
     match dir {
         "right" => 2,
@@ -177,7 +177,7 @@ fn wipe_filter(dir: &str, exit: bool) -> &'static str {
     }
 }
 
-/// Entrance / exit effects: (catalog id, PowerPoint presetID, transition filter or "").
+/// Entrance / exit effects: (catalog id, PPTX presetID, transition filter or "").
 const BUILD_PRESETS: &[(&str, i64, &str)] = &[
     ("appear", 1, ""),
     ("disappear", 1, ""),
@@ -225,7 +225,7 @@ const BUILD_PRESETS: &[(&str, i64, &str)] = &[
     ("pop", 53, "fade"),
     ("expand", 55, ""),
     ("flip", 56, ""),
-    // package draw: Ink Replay / Rewind go to PowerPoint as a wipe (the stash keeps the effect)
+    // package draw: Ink Replay / Rewind go to PPTX as a wipe (the stash keeps the effect)
     ("replay", 22, "wipe(right)"),
     ("rewind", 22, "wipe(left)"),
 ];
@@ -609,7 +609,7 @@ pub fn timing_full(anims: &[Value], info: &dyn Fn(&str) -> Option<TInfo>, media:
             tbody.push_str(&format!("<p:par><p:cTn id=\"{gid}\" fill=\"hold\"><p:stCondLst><p:cond delay=\"0\"/></p:stCondLst><p:childTnLst>{g}</p:childTnLst></p:cTn></p:par>"));
         }
         let sid = c.next();
-        // a media bookmark (as PowerPoint writes it): p14:bmkTgt in the target; these sequences
+        // a media bookmark (as PPTX files carry it): p14:bmkTgt in the target; these sequences
         // go in the p14 branch of an mc:AlternateContent around the whole timing
         let cond = if bm.is_empty() {
             format!("<p:cond evt=\"onClick\" delay=\"0\"><p:tgtEl><p:spTgt spid=\"{spid}\"/></p:tgtEl></p:cond>")

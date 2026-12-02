@@ -2,9 +2,9 @@
 // Package Presentation, online video, hyperlinks). Merged into STRINGS by ../strings.js.
 export default {
   // commands
-  'cmd.convertToSmartArt': ['SmartArt로 변환…', 'Convert to SmartArt…'],
-  'cmd.smartArtToText': ['텍스트로 변환', 'Convert to Text'],
-  'cmd.smartArtToShapes': ['도형으로 변환', 'Convert to Shapes'],
+  'cmd.convertToDiagram': ['SmartArt로 변환…', 'Convert to SmartArt…'],
+  'cmd.diagramToText': ['텍스트로 변환', 'Convert to Text'],
+  'cmd.diagramToShapes': ['도형으로 변환', 'Convert to Shapes'],
   'cmd.exportHandouts': ['Microsoft Word에서 유인물 만들기…', 'Create Handouts in Microsoft Word…'],
   'cmd.packagePresentation': ['프레젠테이션 패키지(CD용 패키지)…', 'Package Presentation (Package for CD)…'],
   'cmd.onlineVideo': ['온라인 비디오…', 'Online Video…'],
@@ -16,7 +16,7 @@ export default {
   // SmartArt
   'xsa.selectText': ['글머리 기호 텍스트가 있는 텍스트 상자나 개체 틀을 먼저 선택하세요.', 'Select a text box or placeholder with bulleted text first.'],
   'xsa.noText': ['변환할 텍스트가 없습니다.', 'There is no text to convert.'],
-  'xsa.selectSmartArt': ['SmartArt 그래픽을 먼저 선택하세요.', 'Select a SmartArt graphic first.'],
+  'xsa.selectDiagram': ['SmartArt 그래픽을 먼저 선택하세요.', 'Select a SmartArt graphic first.'],
   'xsa.changeLayout': ['SmartArt 레이아웃 변경…', 'Change SmartArt Layout…'],
   'xsa.livePreview': ['실시간 미리 보기', 'Live preview'],
   'xsa.convert': ['변환', 'Convert'],

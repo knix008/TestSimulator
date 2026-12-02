@@ -23,13 +23,13 @@ the PDF.
 
 **한국어** — 프린터를 고르고(데스크톱: 설치된 프린터 목록, 기본 프린터, "시스템 인쇄 대화 상자…"), 매수,
 **한 부씩 인쇄**(여러 부일 때 1,2,3 1,2,3), **양면**(단면 / 긴 쪽 넘김 / 짧은 쪽 넘김 — 양면을 지원하는 프린터에서만
-켜짐)을 정합니다. 인쇄는 시스템 대화 상자 없이 그 프린터로 바로 갑니다. "Microsoft Print to PDF"처럼 파일로
+켜짐)을 정합니다. 인쇄는 시스템 대화 상자 없이 그 프린터로 바로 갑니다. PDF 프린터처럼 파일로
 저장하는 프린터는 PDF로 저장합니다. 웹판에서는 매수·양면을 브라우저 인쇄 대화 상자에서 고릅니다.
 
 **English** — Choose the printer (desktop: the installed printers, the default printer, or "System print
 dialog…"), the number of copies, **Collated** (1,2,3 1,2,3 with several copies) and **Two-sided** (one-sided,
 long edge, short edge — only enabled for printers that can print on both sides). Print goes straight to that
-printer without the system dialog; printers that write a file (Microsoft Print to PDF) save a PDF instead. In
+printer without the system dialog; printers that write a file (PDF printers) save a PDF instead. In
 the web build copies and two-sided printing are chosen in the browser's print dialog.
 
 ## 페이지 / Pages

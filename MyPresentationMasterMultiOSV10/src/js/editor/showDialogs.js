@@ -140,7 +140,7 @@ export function actionSettingsDialog(elId) {
   ] });
 }
 
-/** Insert an Action Button (and open Action Settings, as PowerPoint does). */
+/** Insert an Action Button (and open Action Settings). */
 export function insertActionButton(id) {
   const spec = ACTION_BUTTONS.find((b) => b.id === id) || ACTION_BUTTONS[0];
   const d = store.doc.size;

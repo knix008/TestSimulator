@@ -1,4 +1,4 @@
-// Text dialogs (PowerPoint's Font, Paragraph, Tabs, Bullets and Numbering, Format Shape › Text
+// Text dialogs (Font, Paragraph, Tabs, Bullets and Numbering, Format Shape › Text
 // Box, Replace Fonts) plus Change Case, Character Spacing, Size and Position and Alt Text.
 // Every change is one undoable step; while text is being edited the change applies to the
 // selected text / paragraphs, otherwise to whole selected objects.

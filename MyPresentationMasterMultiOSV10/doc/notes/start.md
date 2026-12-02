@@ -2,9 +2,9 @@
 
 ## 시작 화면 / Start screen
 
-**한국어** — 홈(메뉴 막대의 "홈" 단추)을 누르면 시작 화면이 나옵니다. 맨 위는 프로그램 카드(이름·버전·설명·팁, 사용 설명서·튜토리얼·새 프레젠테이션), 그 아래 한 줄에 "시작하기"(2/3: 빈 프레젠테이션, 열기, PowerPoint 가져오기, 라이브러리, AI로 만들기, 새 포스터·카드·편지, 템플릿, 예제, 설정, 복구)와 "최근 파일"(1/3: MySpeechMaster 문서 / PowerPoint 파일 / 기타 파일로 소제목을 나눠 보여 주며, 항목마다 × 로 목록에서 지우고 "모두 지우기"로 비웁니다)이 있습니다. 이어서 "템플릿"과 "예제"(범주마다 같은 개수, 범주 단추에 개수 표시, 소제목별로 묶어 보여 줌), "할 수 있는 일", "움직이는 배경" 카드가 있습니다. 카드 제목 오른쪽 숫자는 그 카드의 항목 수입니다. 테마는 시작 화면이 아니라 메뉴 막대의 테마 단추와 설정에서 고릅니다.
+**한국어** — 홈(메뉴 막대의 "홈" 단추)을 누르면 시작 화면이 나옵니다. 맨 위는 프로그램 카드(이름·버전·설명·팁, 사용 설명서·튜토리얼·새 프레젠테이션), 그 아래 한 줄에 "시작하기"(2/3: 빈 프레젠테이션, 열기, PPTX 가져오기, 라이브러리, AI로 만들기, 새 포스터·카드·편지, 템플릿, 예제, 설정, 복구)와 "최근 파일"(1/3: MySpeechMaster 문서 / PPTX 파일 / 기타 파일로 소제목을 나눠 보여 주며, 항목마다 × 로 목록에서 지우고 "모두 지우기"로 비웁니다)이 있습니다. 이어서 "템플릿"과 "예제"(범주마다 같은 개수, 범주 단추에 개수 표시, 소제목별로 묶어 보여 줌), "할 수 있는 일", "움직이는 배경" 카드가 있습니다. 카드 제목 오른쪽 숫자는 그 카드의 항목 수입니다. 테마는 시작 화면이 아니라 메뉴 막대의 테마 단추와 설정에서 고릅니다.
 
-**English** — Click "Home" in the menu bar to see the start screen. At the top is the program card (name, version, description, a tip; User's Guide, Tutorial, New Presentation). Below it, on one row, are "Get Started" (2/3: blank presentation, open, import PowerPoint, library, generate with AI, new poster / card / letter, templates, samples, settings, recover) and "Recent Files" (1/3: grouped under subheadings — MySpeechMaster documents, PowerPoint files, other files; × removes one entry from the list, "Clear All" empties it). Then come "Templates" and "Samples" (the same number in every category, counts on the category buttons, grouped under subheadings), "What You Can Do" and "Moving Background". The number at the right of each card title is how many items it holds. Themes are chosen with the theme button in the menu bar and in Settings, not on the start screen.
+**English** — Click "Home" in the menu bar to see the start screen. At the top is the program card (name, version, description, a tip; User's Guide, Tutorial, New Presentation). Below it, on one row, are "Get Started" (2/3: blank presentation, open, import PPTX, library, generate with AI, new poster / card / letter, templates, samples, settings, recover) and "Recent Files" (1/3: grouped under subheadings — MySpeechMaster documents, PPTX files, other files; × removes one entry from the list, "Clear All" empties it). Then come "Templates" and "Samples" (the same number in every category, counts on the category buttons, grouped under subheadings), "What You Can Do" and "Moving Background". The number at the right of each card title is how many items it holds. Themes are chosen with the theme button in the menu bar and in Settings, not on the start screen.
 
 ## 카드 옮기기·크기 바꾸기 / Moving and resizing cards
 
@@ -26,9 +26,9 @@
 
 ## 눈금자의 마우스 위치 / Mouse position on the rulers
 
-**한국어** — 보기 › 눈금자가 켜져 있으면, 슬라이드 위에서 마우스를 움직일 때 가로·세로 눈금자에 가는 선이 마우스 위치를 따라갑니다(PowerPoint처럼). 개체를 끌거나 크기를 바꾸는 동안에도 따라가며, 단위는 눈금자 눈금(슬라이드 px)과 같습니다.
+**한국어** — 보기 › 눈금자가 켜져 있으면, 슬라이드 위에서 마우스를 움직일 때 가로·세로 눈금자에 가는 선이 마우스 위치를 따라갑니다. 개체를 끌거나 크기를 바꾸는 동안에도 따라가며, 단위는 눈금자 눈금(슬라이드 px)과 같습니다.
 
-**English** — With View › Rulers on, a hairline on the horizontal and vertical rulers follows the mouse over the slide (as in PowerPoint), also while you drag or resize objects. It sits at the pointer's position in the rulers' own units (slide px).
+**English** — With View › Rulers on, a hairline on the horizontal and vertical rulers follows the mouse over the slide, also while you drag or resize objects. It sits at the pointer's position in the rulers' own units (slide px).
 
 ## 패널 이름 / Panel names
 

@@ -11,6 +11,7 @@ import { resolveModColor } from './colorModel.js';   // package fillline: colour
 import { normalizeChart } from '../charts/types.js';   // package charts
 import { normalizeMacrosDoc } from '../macros/macroModel.js';   // package macros
 import { addinDefaults, normalizeAddin, normalizeOnlineDoc } from '../online/onlineModel.js';   // package online
+import { migrateLegacyDoc } from './legacyNames.js';
 
 export const SLIDE_SIZES = {
   '16:9': { w: 1280, h: 720 },
@@ -278,7 +279,7 @@ export function newDoc({ title = '', theme = DEFAULT_DECK_THEME, preset = '16:9'
 /** Fill in missing fields of a loaded document (older files, imports). */
 export function normalizeDoc(doc) {
   if (!doc || typeof doc !== 'object') throw new Error('not a document');
-  const d = doc;
+  const d = migrateLegacyDoc(doc);   // renamed fields / ids of earlier versions (core/legacyNames.js)
   d.format = 'myspeech'; d.version = 1;
   d.id ||= uid('d');
   d.title ??= ''; d.author ??= '';

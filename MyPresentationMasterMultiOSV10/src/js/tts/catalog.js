@@ -7,16 +7,16 @@
 // conversions by csukuangfj2 ship Supertone's MIT LICENSE for the code. The inference code
 // here is a port of Supertone's MIT example (supertonic.js).
 
-export const SUPERTONIC2_LANGS = ['ko', 'en', 'es', 'pt', 'fr'];
-export const SUPERTONIC3_LANGS = ['ko', 'en', 'ja', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'es', 'et', 'fi', 'fr', 'hi', 'hr', 'hu', 'id', 'it', 'lt', 'lv', 'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'tr', 'uk', 'vi'];
+export const NEURAL_VOICE2_LANGS = ['ko', 'en', 'es', 'pt', 'fr'];
+export const NEURAL_VOICE3_LANGS = ['ko', 'en', 'ja', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'es', 'et', 'fi', 'fr', 'hi', 'hr', 'hu', 'id', 'it', 'lt', 'lv', 'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'tr', 'uk', 'vi'];
 
 const f = (name, size, sha256) => ({ name, size, sha256 });
 
 export const MODELS = [
   {
-    id: 'supertonic3-int8', family: 'supertonic', label: 'Supertonic 3 INT8',
+    id: 'supertonic3-int8', family: 'neural', label: 'Supertonic 3 INT8',
     repo: 'csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11', revision: 'main',
-    langs: SUPERTONIC3_LANGS, speakers: 10, sampleRate: 44100, licence: 'OpenRAIL-M (model) · MIT (code)',
+    langs: NEURAL_VOICE3_LANGS, speakers: 10, sampleRate: 44100, licence: 'OpenRAIL-M (model) · MIT (code)',
     files: [
       f('duration_predictor.int8.onnx', 3700147, 'c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db'),
       f('text_encoder.int8.onnx', 36416150, 'c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff'),
@@ -28,9 +28,9 @@ export const MODELS = [
     ],
   },
   {
-    id: 'supertonic2-int8', family: 'supertonic', label: 'Supertonic 2 INT8',
+    id: 'supertonic2-int8', family: 'neural', label: 'Supertonic 2 INT8',
     repo: 'csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06', revision: 'main',
-    langs: SUPERTONIC2_LANGS, speakers: 10, sampleRate: 44100, licence: 'OpenRAIL-M (model) · MIT (code)',
+    langs: NEURAL_VOICE2_LANGS, speakers: 10, sampleRate: 44100, licence: 'OpenRAIL-M (model) · MIT (code)',
     files: [
       f('duration_predictor.int8.onnx', 1521526, '6d556b3691165c364be91dc0bd894656b5949f5acd2750d8ec2f954010845011'),
       f('text_encoder.int8.onnx', 27431318, 'dd5f535ed629f7df86071043e15f541ce1b2ab7f1bdbce4c7892b307bca79fa3'),

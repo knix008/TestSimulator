@@ -19,7 +19,7 @@ export function textFormatMenu() {
 }
 const HIGHLIGHTS = [['#ffff00', 'yellow'], ['#00ff00', 'brightGreen'], ['#00ffff', 'turquoise'], ['#ff00ff', 'pink'], ['#0000ff', 'blue'], ['#ff0000', 'red'],
   ['#000080', 'darkBlue'], ['#008080', 'teal'], ['#008000', 'green'], ['#800080', 'violet'], ['#800000', 'darkRed'], ['#808000', 'darkYellow'], ['#808080', 'gray'], ['#c0c0c0', 'lightGray'], ['#000000', 'black']];
-/** Text Highlight Color (PowerPoint's 15 highlighter colours + No Color). */
+/** Text Highlight Color (15 highlighter colours + No Color). */
 export function highlightMenu() {
   const sw = (c) => `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" fill="${c}" stroke="#64748b"/></svg>`;
   return [...HIGHLIGHTS.map(([c, name]) => ({ label: t(`tx.hl_${name}`), icon: sw(c), action: () => applyRunProps({ highlight: c }, t('cmd.highlight')) })),

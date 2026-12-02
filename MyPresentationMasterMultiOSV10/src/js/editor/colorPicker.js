@@ -1,6 +1,6 @@
-// Colour popup and More Colors dialog (package fillline) — PowerPoint's colour menu (theme
+// Colour popup and More Colors dialog (package fillline) — the colour menu (theme
 // colours with five tint / shade rows, standard colours, recent colours, transparency, More
-// Colors, Eyedropper, No Color) and Keynote's colour window (colour wheel, crayons, palettes).
+// Colors, Eyedropper, No Color) and the colour window (colour wheel, crayons, palettes).
 // Theme picks keep their reference: 'theme:accent1;lumMod=0.75' (core/colorModel.js).
 import { t } from '../core/i18n.js';
 import { store } from '../core/store.js';
@@ -22,8 +22,8 @@ export const CRAYONS = [
 ];
 const websafe = () => { const v = ['00', '33', '66', '99', 'cc', 'ff'], out = []; for (const r of v) for (const g of v) for (const b of v) out.push(`#${r}${g}${b}`); return out; };
 export const PALETTES = [
-  { id: 'office', ko: 'Office', en: 'Office', colors: ['#ffffff', '#000000', '#e7e6e6', '#44546a', '#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47', ...STANDARD_COLORS] },
-  { id: 'apple', ko: 'Apple', en: 'Apple', colors: ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#00c7be', '#30b0c7', '#32ade6', '#007aff', '#5856d6', '#af52de', '#ff2d55', '#a2845e', '#8e8e93', '#000000', '#ffffff'] },
+  { id: 'standard', ko: '표준', en: 'Standard', colors: ['#ffffff', '#000000', '#e7e6e6', '#44546a', '#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47', ...STANDARD_COLORS] },
+  { id: 'vivid', ko: '선명한 색', en: 'Vivid', colors: ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#00c7be', '#30b0c7', '#32ade6', '#007aff', '#5856d6', '#af52de', '#ff2d55', '#a2845e', '#8e8e93', '#000000', '#ffffff'] },
   { id: 'crayons', ko: '크레용', en: 'Crayons', colors: CRAYONS.map((c) => c[1]) },
   { id: 'websafe', ko: '웹 안전 색', en: 'Web Safe Colors', colors: websafe() },
   { id: 'gray', ko: '회색조', en: 'Grayscale', colors: Array.from({ length: 16 }, (_, i) => rgbaToHex({ r: i * 17, g: i * 17, b: i * 17 })) },
@@ -157,7 +157,7 @@ export function colorPopup(anchor, opts = {}) {
 
 // ───────────────────────────── More Colors ─────────────────────────────
 
-/** Hexagonal "Standard" colour honeycomb (PowerPoint's More Colors › Standard): [{ x, y, color }]. */
+/** Hexagonal "Standard" colour honeycomb (More Colors › Standard): [{ x, y, color }]. */
 export function honeycomb() {
   const out = [];
   const R = 6;
@@ -254,7 +254,7 @@ export function moreColorsDialog(value, { tab = 'custom' } = {}) {
     },
     custom() {
       const wrap = document.createElement('div');
-      // hue × saturation square + luminance bar (PowerPoint's Custom tab)
+      // hue × saturation square + luminance bar (More Colors › Custom)
       const sq = document.createElement('canvas'); sq.width = 240; sq.height = 150; sq.className = 'fl-sq'; sq.dataset.testid = 'fl-hs-square';
       const lum = document.createElement('canvas'); lum.width = 18; lum.height = 150; lum.className = 'fl-lum'; lum.dataset.testid = 'fl-lum-bar';
       const g = sq.getContext('2d');

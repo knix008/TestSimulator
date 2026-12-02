@@ -2,8 +2,8 @@
 
 ## 애니메이션 탭 / Animation tab
 
-**KO** 오른쪽 패널의 **애니메이션** 탭 위쪽에서 나타내기·강조·끝내기·이동 경로를 고르고(기본/은은한/온화한/화려한/Keynote 빌드 분류), 타일에 마우스를 올리면 효과가 미리 재생됩니다. 아래쪽은 **애니메이션 창**입니다: 클릭 순서와 트리거별 목록, 시간 막대(끌면 지연, 오른쪽 끝을 끌면 길이), Ctrl/Shift 다중 선택, 끌어서 순서 바꾸기, ▾ 메뉴(클릭할 때/이전 효과와 함께/이전 효과 다음에, 효과 옵션, 타이밍, 여기부터 재생). **애니메이션 › 애니메이션 창**은 이 부분으로 이동합니다.
-**EN** The top of the right panel's **Animation** tab picks entrance, emphasis, exit effects and motion paths (Basic / Subtle / Moderate / Exciting / Keynote builds); hovering a tile previews it. Below is the **Animation Pane**: the click sequence and trigger sequences with timeline bars (drag = delay, drag the right edge = duration), Ctrl/Shift multi-select, drag to reorder, and the ▾ menu (On Click / With Previous / After Previous, Effect Options, Timing, Play From). **Animation › Animation Pane** scrolls to it.
+**KO** 오른쪽 패널의 **애니메이션** 탭 위쪽에서 나타내기·강조·끝내기·이동 경로를 고르고(기본/은은한/온화한/화려한/빌드 분류), 타일에 마우스를 올리면 효과가 미리 재생됩니다. 아래쪽은 **애니메이션 창**입니다: 클릭 순서와 트리거별 목록, 시간 막대(끌면 지연, 오른쪽 끝을 끌면 길이), Ctrl/Shift 다중 선택, 끌어서 순서 바꾸기, ▾ 메뉴(클릭할 때/이전 효과와 함께/이전 효과 다음에, 효과 옵션, 타이밍, 여기부터 재생). **애니메이션 › 애니메이션 창**은 이 부분으로 이동합니다.
+**EN** The top of the right panel's **Animation** tab picks entrance, emphasis, exit effects and motion paths (Basic / Subtle / Moderate / Exciting / Builds); hovering a tile previews it. Below is the **Animation Pane**: the click sequence and trigger sequences with timeline bars (drag = delay, drag the right edge = duration), Ctrl/Shift multi-select, drag to reorder, and the ▾ menu (On Click / With Previous / After Previous, Effect Options, Timing, Play From). **Animation › Animation Pane** scrolls to it.
 
 ## 효과 옵션 / Effect Options
 
@@ -17,8 +17,8 @@
 
 ## 전환 / Transitions
 
-**KO** 슬라이드 탭(그리고 애니메이션 탭 아래)에서 은은한/화려한/동적 콘텐츠/Keynote 분류의 전환을 고릅니다(타일 위에서 미리 보기). 조각·균열·구기기·종이접기·페이지 말아 넘기기 등은 WebGL로 그립니다. 효과 옵션, 길이, 소리(다음 소리까지 반복), 화면 전환 방식을 설정합니다.
-**EN** Choose transitions in the Slide tab (and under the Animation tab): Subtle / Exciting / Dynamic Content / Keynote, previewed on hover. Shred, Fracture, Crush, Origami, Page Curl and others use WebGL. Set the effect option, duration, sound (loop until next sound) and advance.
+**KO** 슬라이드 탭(그리고 애니메이션 탭 아래)에서 은은한/화려한/동적 콘텐츠/기타 분류의 전환을 고릅니다(타일 위에서 미리 보기). 조각·균열·구기기·종이접기·페이지 말아 넘기기 등은 WebGL로 그립니다. 효과 옵션, 길이, 소리(다음 소리까지 반복), 화면 전환 방식을 설정합니다.
+**EN** Choose transitions in the Slide tab (and under the Animation tab): Subtle / Exciting / Dynamic Content / More, previewed on hover. Shred, Fracture, Crush, Origami, Page Curl and others use WebGL. Set the effect option, duration, sound (loop until next sound) and advance.
 
 ## 확대/축소 / Zoom
 
@@ -50,7 +50,7 @@
 **KO** 슬라이드 탭 › 배경 › **동적**(또는 **슬라이드 › 동적 배경**): 그라데이션 흐름·물결·보케·오로라·입자 등 14가지, 색 3개와 속도. 쇼에서 움직이고, 편집 화면·썸네일·내보내기에는 정지 화면이 쓰입니다.
 **EN** Slide tab › Background › **Dynamic** (or **Slide › Dynamic Background**): 14 styles (gradient flow, waves, bokeh, aurora, particles …), three colours and a speed. They move in the show; the editor, thumbnails and exports use a still frame.
 
-## 온라인 프레젠테이션(Keynote Live) / Present Online (Keynote Live) and Remote
+## 온라인 프레젠테이션(온라인 프레젠테이션) / Present Online (온라인 프레젠테이션) and Remote
 
 **KO** **슬라이드 쇼 › 온라인 프레젠테이션…**. 데스크톱: 같은 네트워크에 보기 링크와 QR 코드(선택 암호), 휴대폰 리모컨 링크와 QR 코드(페어링 번호)를 엽니다. 보는 사람은 슬라이드·빌드·전환·잉크를 따라가고, 리모컨은 이전/다음/이동/검은 화면과 노트를 봅니다. 웹 버전은 같은 브라우저의 다른 창으로만 열립니다(LAN 공개는 데스크톱 앱 필요).
 **EN** **Slide Show › Present Online…**. Desktop: a viewer link + QR code (optional passcode) and a phone remote link + QR code (pairing pin) on the local network. Viewers follow slides, builds, transitions and ink; the remote does previous / next / go to / black and shows the notes. In the web version they open as other windows of the same browser (LAN hosting needs the desktop app).

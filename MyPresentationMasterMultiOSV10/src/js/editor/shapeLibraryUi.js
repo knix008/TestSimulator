@@ -1,4 +1,4 @@
-// Shape Library (Keynote) and My Shapes (package fillline): a categorised, searchable gallery of
+// Shape Library and My Shapes (package fillline): a categorised, searchable gallery of
 // 300+ shapes that insert as editable freeforms, and the user's own saved shapes ("Save to My
 // Shapes", kept in the settings and inserted again from the same gallery).
 import { store } from '../core/store.js';

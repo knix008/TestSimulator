@@ -16,7 +16,7 @@ export default {
   'cmd.phPic': ['그림 개체 틀', 'Picture Placeholder'],
   'cmd.phChart': ['차트 개체 틀', 'Chart Placeholder'],
   'cmd.phTable': ['표 개체 틀', 'Table Placeholder'],
-  'cmd.phSmartArt': ['SmartArt 개체 틀', 'SmartArt Placeholder'],
+  'cmd.phDiagram': ['SmartArt 개체 틀', 'SmartArt Placeholder'],
   'cmd.phMedia': ['미디어 개체 틀', 'Media Placeholder'],
   'cmd.phOnline': ['온라인 이미지 개체 틀', 'Online Image Placeholder'],
   'cmd.layoutTitle': ['제목', 'Title'],
