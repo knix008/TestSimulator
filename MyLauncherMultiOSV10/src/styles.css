@@ -600,3 +600,20 @@ input[type="password"]:focus { border-color: var(--accent); }
 .prog-bar.indet span { width: 30%; animation: inst-slide 1.2s ease-in-out infinite; }
 @keyframes inst-slide { 0% { left: -30%; } 100% { left: 100%; } }
 .start-speed-list { grid-template-columns: repeat(2, max-content max-content); column-gap: 18px; }
+
+/* Installed against the repository */
+.badge.cmp-latest { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.badge.cmp-newer { background: color-mix(in srgb, #8b5cf6 18%, transparent); color: color-mix(in srgb, #8b5cf6 70%, var(--fg)); border-color: color-mix(in srgb, #8b5cf6 40%, transparent); }
+.badge.cmp-unknown { opacity: 0.8; }
+.tile-cmp { font-size: 10px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--border); color: var(--fg-muted); }
+.tile-cmp.cmp-latest, .cmp-text.cmp-latest { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.tile-cmp.cmp-update, .cmp-text.cmp-update { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.tile-cmp.cmp-newer, .cmp-text.cmp-newer { color: color-mix(in srgb, #8b5cf6 70%, var(--fg)); }
+.cmp-text { font-weight: 600; }
+.view-refresh { margin-left: 6px; }
+/* log colours (src/lib/logline.js): red only for errors */
+.log-line.log-error { color: var(--danger); }
+.log-line.log-warn { color: color-mix(in srgb, var(--folder) 85%, var(--fg)); }
+.log-line.log-dim { color: color-mix(in srgb, var(--fg) 72%, var(--bg)); }
+.log-line.log-cmd { color: var(--accent); }
+.log-line.log-ok { color: var(--ok); }

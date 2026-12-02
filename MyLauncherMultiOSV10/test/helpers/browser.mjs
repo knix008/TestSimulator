@@ -50,6 +50,8 @@ export async function openBrowser({ width = 1400, height = 900 } = {}) {
   const b = {
     errors,
     js,
+    /** The page's viewport (a window of that size). */
+    async size(w, h = height) { await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(250); },
     async goto(url, wait = 2500) { await cdp('Page.navigate', { url }); await sleep(wait); },
     /** Waits until the expression is truthy (polls). */
     async until(expression, timeout = 8000, what = expression) {

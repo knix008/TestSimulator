@@ -22,6 +22,7 @@ const size = (n) => {
   return `${n.toFixed(n < 10 && i ? 1 : 0)} ${u[i]}`;
 };
 const when = (ms) => (ms ? new Date(ms).toLocaleString(locale()) : '—');
+const day = (ms) => (ms ? new Date(ms).toLocaleDateString(locale()) : '?');
 
 function Section({ icon, title, children }) {
   return (
@@ -101,6 +102,16 @@ export function PropertiesPanel({ detail, app, width, onAction, onSettings }) {
           <Row label={t('p_installed')}>{inst ? `${inst.version ? `v${inst.version}` : '✓'} ${inst.byLauncher ? '' : t('p_installed_outside')}` : t('p_not_installed')}</Row>
           {inst && <Row label={t('p_method')}>{methodLabel}</Row>}
           {inst && (inst.location || inst.exe) && <Row label={t('p_location')} title={inst.exe || inst.location}><button className="link-btn ellipsis" onClick={() => act('openInstallDir')}><Icon name="folderOpen" size={12} /><span className="link-text">{inst.location || inst.exe}</span></button></Row>}
+          {inst && app.compare && (
+            <Row label={t('cmp_title')} title={t(`cmp_by_${app.compare.by || 'version'}`)}>
+              <span className={`cmp-text cmp-${app.compare.state}`}>{t(`cmp_${app.compare.state}`)}</span>
+              <span className="muted small"> · {app.compare.by === 'commit'
+                ? `${app.compare.installedCommit || '?'} → ${app.compare.repoCommit || '?'}`
+                : app.compare.by === 'date'
+                  ? t('cmp_dates', { installed: day(app.compare.installedAt), changed: day(app.compare.changedAt) })
+                  : `v${app.compare.installedVersion || '?'} / v${app.compare.repoVersion || '?'}`}</span>
+            </Row>
+          )}
           <Row label={t('p_repo_version')}>{app.version ? `v${app.version}` : '—'}{app.treeSha ? <span className="muted mono"> · {app.treeSha.slice(0, 7)}</span> : null}</Row>
           {app.changedAt > 0 && <Row label={t('p_changed')}>{when(app.changedAt)}</Row>}
           {app.build && <Row label={t('p_build')}>{when(app.build.at)}</Row>}

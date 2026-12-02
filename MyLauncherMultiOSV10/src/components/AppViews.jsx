@@ -28,6 +28,7 @@ export function Badges({ app, short = false }) {
   if (j) b.push(<span key="job" className={`badge ${j.status === 'queued' ? 'queued' : 'running'}`}>{j.status === 'queued' ? t('badge_queued') : t('badge_running')}</span>);
   if (app.isNew) b.push(<span key="new" className="badge new"><Icon name="sparkle" size={11} />{t('badge_new')}</span>);
   if (app.update) b.push(<span key="up" className="badge update"><Icon name="update" size={11} />{t('badge_update')}</span>);
+  if (app.installed && app.compare && app.compare.state !== 'update') b.push(<span key="cmp" className={`badge cmp-${app.compare.state}`} title={t('cmp_title')}><Icon name={app.compare.state === 'latest' ? 'check' : app.compare.state === 'newer' ? 'up' : 'help'} size={11} />{t(`cmp_${app.compare.state}`)}</span>);
   if (app.installed) b.push(<span key="in" className="badge installed"><Icon name="check" size={11} />{short ? '' : `${t('badge_installed')} `}{app.installed.version ? `v${app.installed.version}` : ''}</span>);
   if (!app.supported) b.push(<span key="os" className="badge muted">{t('badge_unsupported')}</span>);
   else if (!app.buildable && !app.installed) b.push(<span key="nb" className="badge muted" title={app.note}>{t('badge_not_buildable')}</span>);
@@ -57,7 +58,16 @@ function useMenu(menuFor, onAction) {
   return [open, el];
 }
 
-export function Catalog({ apps, layout, selected, onAction, menuFor, emptyText, title, extra }) {
+/** 새로 고침 at the right of a view's head: reads the repositories again and compares (in the background). */
+export function RefreshButton({ onAction, refreshing }) {
+  return (
+    <button className="btn small-btn view-refresh" title={t('tip_refresh')} disabled={refreshing} onClick={() => onAction('refresh')}>
+      <Icon name="refresh" size={13} className={refreshing ? 'spin' : ''} />{t('refresh')}
+    </button>
+  );
+}
+
+export function Catalog({ apps, layout, selected, onAction, menuFor, emptyText, title, extra, refreshing }) {
   useLanguage();
   const [openMenu, menuEl] = useMenu(menuFor, onAction);
   const pick = (app) => onAction({ id: 'select', app });
@@ -69,6 +79,7 @@ export function Catalog({ apps, layout, selected, onAction, menuFor, emptyText, 
         <span className="view-count">{t('c_count', { n: apps.length })}</span>
         <span className="spacer" />
         {extra}
+        <RefreshButton onAction={onAction} refreshing={refreshing} />
       </div>
       {!apps.length && <div className="view-empty"><Icon name="package" size={40} /><p>{emptyText}</p></div>}
       {apps.length > 0 && layout === 'grid' && (
@@ -120,7 +131,7 @@ export function Catalog({ apps, layout, selected, onAction, menuFor, emptyText, 
   );
 }
 
-export function Installed({ apps, selected, onAction, menuFor, tileSize = 100 }) {
+export function Installed({ apps, selected, onAction, menuFor, tileSize = 100, refreshing }) {
   useLanguage();
   const [openMenu, menuEl] = useMenu(menuFor, onAction);
   return (
@@ -130,6 +141,7 @@ export function Installed({ apps, selected, onAction, menuFor, tileSize = 100 })
         <span className="view-count">{t('c_count', { n: apps.length })}</span>
         <span className="spacer" />
         <span className="muted small">{t('installed_hint')}</span>
+        <RefreshButton onAction={onAction} refreshing={refreshing} />
       </div>
       {!apps.length && <div className="view-empty"><Icon name="installed" size={40} /><p>{t('installed_empty')}</p></div>}
       <div className="tile-grid" style={{ '--tile': `${tileSize}px` }}>
@@ -141,6 +153,7 @@ export function Installed({ apps, selected, onAction, menuFor, tileSize = 100 })
             <span className="tile-icon"><AppIcon app={a} size={Math.round(tileSize * 0.52)} />{a.update && <span className="tile-dot update" title={t('badge_update')} />}</span>
             <span className="tile-name">{a.name}</span>
             <span className="tile-ver">{a.installed && a.installed.version ? `v${a.installed.version}` : ''}</span>
+            {a.compare && <span className={`tile-cmp cmp-${a.compare.state}`}>{t(`cmp_${a.compare.state}`)}</span>}
             <JobBar job={a.job} />
           </div>
         ))}
@@ -150,7 +163,7 @@ export function Installed({ apps, selected, onAction, menuFor, tileSize = 100 })
   );
 }
 
-export function Updates({ apps, selected, onAction, menuFor }) {
+export function Updates({ apps, selected, onAction, menuFor, refreshing }) {
   useLanguage();
   const [openMenu, menuEl] = useMenu(menuFor, onAction);
   return (
@@ -160,6 +173,7 @@ export function Updates({ apps, selected, onAction, menuFor }) {
         <span className="view-count">{t('c_count', { n: apps.length })}</span>
         <span className="spacer" />
         {apps.length > 0 && <button className="btn primary small-btn" onClick={() => onAction('updateAll')}><Icon name="update" size={14} />{t('update_all')}</button>}
+        <RefreshButton onAction={onAction} refreshing={refreshing} />
       </div>
       {!apps.length && <div className="view-empty"><Icon name="check" size={40} /><p>{t('updates_empty')}</p></div>}
       <div className="update-list">

@@ -55,9 +55,9 @@ export function JobProgress({ jobId, embedded = false, onClose, autoClose = true
     <Dialog title={job ? jobTitle(job) : t('j_title')} icon={icon} embedded={embedded} onClose={close} width={560} nomodal className={`job-progress ${job ? job.status : ''}`}
       footer={(
         <>
-          <span className="jp-state">{job ? t(`j_${job.status}`) : ''}{job && job.status === 'running' && job.stages.length ? ` · ${Math.round(overall * 100)}%` : ''}</span>
+          <span className="jp-state">{job ? t(job.cancelling ? 'j_cancelling' : `j_${job.status}`) : ''}{job && job.status === 'running' && job.stages.length ? ` · ${Math.round(overall * 100)}%` : ''}</span>
           <span className="spacer" />
-          {active && <button className="btn danger" onClick={() => call('jobs.cancel', { id: jobId })}><Icon name="stop" size={14} />{t('cancel')}</button>}
+          {active && <button className="btn danger" disabled={!!job.cancelling} onClick={() => call('jobs.cancel', { id: jobId })}>{job.cancelling ? <span className="inst-spinner" /> : <Icon name="stop" size={14} />}{t(job.cancelling ? 'j_cancelling' : 'cancel')}</button>}
           <button className="btn" onClick={close}><Icon name={active ? 'eyeOff' : 'close'} size={14} />{active ? t('jp_hide') : t('close')}</button>
         </>
       )}>

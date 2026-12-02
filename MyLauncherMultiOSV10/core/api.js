@@ -62,6 +62,7 @@ function createApi({ name = 'web', version = '', buildInfo = null, configDir, de
     'apps.seen': async ({ ids }) => manager.markSeen(ids),
     'apps.launch': async ({ id }) => manager.launch(id),
     'apps.check': async () => manager.checkAll({ manual: true }),
+    'apps.refresh': async () => manager.refresh(),
     'apps.cleanSource': async ({ id }) => manager.cleanSource(id),
     'apps.openFolder': async ({ id, which }) => {
       const d = manager.appDetail(id);

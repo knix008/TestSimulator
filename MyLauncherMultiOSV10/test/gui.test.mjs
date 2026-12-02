@@ -88,6 +88,19 @@ t('start screen asks once whether to open the guide; Later closes the question',
   assert.equal(await b.count('.guide-ask'), 0);
 });
 
+t('start screen: a right-click on a program opens its menu with Reinstall, not the browser menu', async () => {
+  const prevented = await b.js("(() => { const el = document.querySelector('.quick-tile'); const r = el.getBoundingClientRect(); const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }); el.dispatchEvent(ev); return ev.defaultPrevented; })()");
+  assert.equal(prevented, true, 'the browser menu is held back');
+  await b.until("document.querySelector('.start-page .ctx-menu')", 3000, 'the program menu');
+  const items = await b.js("[...document.querySelectorAll('.ctx-menu .ctx-item')].map((x) => x.innerText.trim())");
+  assert.ok(items.some((x) => /다시 설치|Reinstall/.test(x)), 'Reinstall is in the menu');
+  assert.ok(items.some((x) => /업데이트|Update/.test(x)), 'Update is in the menu too');
+  await b.key('Escape');
+  await sleep(150);
+  const bg = await b.js("(() => { const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); document.querySelector('.start-hero-text').dispatchEvent(ev); return ev.defaultPrevented; })()");
+  assert.equal(bg, true, 'no browser menu on the background either');
+});
+
 t('a program tile has a summary tooltip; a click shows its details', async () => {
   const tip = await b.js("document.querySelector('.quick-tile').title");
   assert.match(tip, /Alpha Studio/);
@@ -113,6 +126,15 @@ t('menus: all five open in the page, every item has an icon', async () => {
 t('toolbar: every button has an icon and a tooltip', async () => {
   const bare = await b.js("[...document.querySelectorAll('.icon-toolbar button')].filter((x) => !x.querySelector('svg') || !(x.title || x.getAttribute('aria-label'))).map((x) => x.className)");
   assert.deepEqual(bare, []);
+});
+
+t('installed programs are compared with the repository; Refresh runs in the background', async () => {
+  await b.click('[data-view=installed]');
+  await b.until("document.querySelector('.app-tile .tile-cmp')", 4000, 'the comparison on the tile');
+  assert.match(await b.text('.app-tile .tile-cmp'), /업데이트 있음|Update available/);
+  await b.click('.view-refresh');
+  await b.until("!document.querySelector('.view-refresh').disabled", 15000, 'the refresh to finish');
+  assert.equal((await api('apps.list')).find((a) => a.id === ALPHA).compare.state, 'update');
 });
 
 t('views: catalog, new, installed, updates, favourites, jobs', async () => {
@@ -218,14 +240,16 @@ t('uninstall dialog: the user-data choice follows the program setting', async ()
   await sleep(200);
 });
 
-t('progress popup: a real job shows its steps; Cancel stops it', async () => {
+t('progress popup: a real job shows its steps; Cancel stops it and cleans up', async () => {
   await b.js(`window.__mla.action({ id: 'build', app: window.__mla.apps().find((a) => a.id === '${BETA}') })`);
   await b.until("document.querySelector('.dlg.job-progress')", 5000, 'the progress popup');
   await b.until("[...document.querySelectorAll('.jp-stage')].some((x) => x.classList.contains('running') && /빌드|Build/.test(x.innerText))", 15000, 'the build step');
   assert.equal(await b.count('.jp-stage'), 3);
   assert.deepEqual(await b.audit('.dlg.job-progress'), []);
   await b.click('.dlg.job-progress .btn.danger');
-  await b.until("document.querySelector('.dlg.job-progress.cancelled')", 10000, 'the cancelled state');
+  await b.until("document.querySelector('.dlg.job-progress.cancelled')", 15000, 'the cancelled state');
+  assert.ok(await b.js("[...document.querySelectorAll('.jp-stage')].some((x) => x.classList.contains('done') && /정리|Cleaning/.test(x.innerText))"), 'the clean-up stage is shown and done');
+  assert.equal(fs.existsSync(path.join(tmp, 'work')) && fs.readdirSync(path.join(tmp, 'work')).some((d) => fs.readdirSync(path.join(tmp, 'work', d)).length), false, 'the work folder of the job is gone');
   await b.click('.dlg.job-progress .dlg-footer .btn:not(.danger)');
   assert.equal((await api('jobs.list')).find((j) => j.appId === BETA).status, 'cancelled');
 });

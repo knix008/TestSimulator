@@ -16,6 +16,7 @@ import buildInfo from '../build-info.json';
 import { Icon } from './Icons';
 import { AppIcon } from './AppIcon';
 import { appTooltip } from '../lib/apptip';
+import { ContextMenu } from './ContextMenu';
 import { StartScreenControls, StartScreenReset, screenOf } from './StartScreenControls';
 
 const BEGIN = [
@@ -64,7 +65,7 @@ let askedThisRun = false;
 /** Settings › 시작 화면 turned the question back on: ask again the next time the start screen opens. */
 export function resetGuideAsk() { askedThisRun = false; }
 
-export function StartPage({ settings, apps, sources, onAction, onSettings, onScreen }) {
+export function StartPage({ settings, apps, sources, onAction, onSettings, onScreen, menuFor }) {
   useLanguage();
   const host = useRef(null);
   const bg = useRef(null);
@@ -75,6 +76,8 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
   const saveLayout = useRef(onSettings);
   saveLayout.current = onSettings;
   const [ask, setAsk] = useState(() => settings.askGuide !== false && !askedThisRun);
+  const [menu, setMenu] = useState(null);   // the right-click menu of a program item
+  const openMenu = (e, app) => { if (!menuFor) return; e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, app }); };
 
   useEffect(() => {
     const picture = new StartBackground(host.current, () => screenRef.current);
@@ -92,7 +95,7 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
 
   const fresh = apps.filter((a) => a.isNew && !a.removed).slice(0, 6);
   const updates = apps.filter((a) => a.update).slice(0, 6);
-  const installed = apps.filter((a) => a.installed).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 18);
+  const installed = apps.filter((a) => a.installed).sort((a, b) => a.name.localeCompare(b.name));   // every installed program (the card scrolls)
   return (
     <div className="start-page">
       <div className="start-bg" ref={host} />
@@ -137,7 +140,7 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
               <ul className="news-list">
                 {updates.map((a) => (
                   <li key={`u${a.id}`} className="news-row">
-                    <button type="button" className="news-item" title={appTooltip(a)} onClick={() => onAction({ id: 'showApp', app: a })}>
+                    <button type="button" className="news-item" title={appTooltip(a)} onClick={() => onAction({ id: 'showApp', app: a })} onContextMenu={(e) => openMenu(e, a)}>
                       <AppIcon app={a} size={24} /><span className="news-name">{a.name}</span>
                       <span className="badge update"><Icon name="update" size={11} />{a.installed && a.installed.version ? `v${a.installed.version} → ` : ''}{a.version ? `v${a.version}` : t('badge_update')}</span>
                     </button>
@@ -146,7 +149,7 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
                 ))}
                 {fresh.map((a) => (
                   <li key={`n${a.id}`} className="news-row">
-                    <button type="button" className="news-item" title={appTooltip(a)} onClick={() => onAction({ id: 'showApp', app: a })}>
+                    <button type="button" className="news-item" title={appTooltip(a)} onClick={() => onAction({ id: 'showApp', app: a })} onContextMenu={(e) => openMenu(e, a)}>
                       <AppIcon app={a} size={24} /><span className="news-name">{a.name}</span>
                       <span className="badge new"><Icon name="sparkle" size={11} />{t('badge_new')}</span>
                     </button>
@@ -159,7 +162,7 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
               {!installed.length && <p className="start-muted">{t(sources.length ? 'start_no_installed' : 'start_no_installed_src')}</p>}
               <div className="quick-grid">
                 {installed.map((a) => (
-                  <button key={a.id} type="button" className="quick-tile" title={appTooltip(a)} onClick={() => onAction({ id: 'showApp', app: a })} onDoubleClick={() => onAction({ id: 'launch', app: a })}>
+                  <button key={a.id} type="button" className="quick-tile" title={appTooltip(a)} onClick={() => onAction({ id: 'showApp', app: a })} onDoubleClick={() => onAction({ id: 'launch', app: a })} onContextMenu={(e) => openMenu(e, a)}>
                     <AppIcon app={a} size={36} /><span>{a.name}</span>
                   </button>
                 ))}
@@ -189,6 +192,10 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
           </footer>
         </div>
       </div>
+      {menu && (
+        <ContextMenu x={menu.x} y={menu.y} items={menuFor(menu.app)} onClose={() => setMenu(null)}
+          onPick={(id) => { const app = menu.app; setMenu(null); onAction({ id, app }); }} />
+      )}
       {ask && (
         <GuidePrompt
           onOpen={() => { setAsk(false); onAction('usage'); }}

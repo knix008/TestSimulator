@@ -21,7 +21,7 @@ function createJobs({ logDir, onChange = () => {} }) {
     return {
       id: j.id, appId: j.appId, toolId: j.toolId, action: j.action, title: j.title, subject: j.subject, status: j.status,
       stages: j.stages, stage: j.stage, progress: j.progress, startedAt: j.startedAt, endedAt: j.endedAt, queuedAt: j.queuedAt,
-      error: j.error, lines: j.lines.length + j.dropped, userStep: j.userStep || '', result: j.result || null, logFile: j.logFile,
+      error: j.error, cancelling: !!(j.signal.cancelled && j.status === 'running'), lines: j.lines.length + j.dropped, userStep: j.userStep || '', result: j.result || null, logFile: j.logFile,
     };
   }
 
@@ -53,6 +53,8 @@ function createJobs({ logDir, onChange = () => {} }) {
       if (status === 'running') { j.stage = sid; j.progress = { value: -1, text: '' }; j.userStep = ''; }
       changed(j);
     };
+    // A stage added while running (the clean-up after a cancel).
+    j.addStage = (sid) => { if (!j.stages.some((x) => x.id === sid)) j.stages.push({ id: sid, status: 'pending' }); changed(j); };
     j.skipStage = (sid) => { const s = j.stages.find((x) => x.id === sid); if (s) s.status = 'skipped'; changed(j); };
     let lastProgress = 0;
     j.setProgress = (value, text = '') => {

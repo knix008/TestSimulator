@@ -331,3 +331,19 @@ test('placeDropdown: below the button, above it near the bottom, inside the scre
   const second = placeDropdown({ left: 2000, right: 2020, top: 40, bottom: 60 }, size, { left: 1920, top: 0, right: 3840, bottom: 1080 });
   assert.equal(second.x, 2000);   // a second monitor keeps its own coordinates
 });
+
+test('log colours: red only for errors, cargo / npm progress on stderr is not', async () => {
+  const { lineKind } = await import('../src/lib/logline.js');
+  assert.equal(lineKind('   Compiling regex v1.10.0', 'err'), 'dim');
+  assert.equal(lineKind('    Finished `release` profile [optimized] target(s) in 1m 15s', 'err'), 'dim');
+  assert.equal(lineKind("Cloning into 'C:/work/x'...", 'err'), 'dim');
+  assert.equal(lineKind('npm warn deprecated inflight@1.0.6', 'err'), 'warn');
+  assert.equal(lineKind('warning: unused variable `x`', 'err'), 'warn');
+  assert.equal(lineKind('error[E0425]: cannot find value `x` in this scope', 'err'), 'error');
+  assert.equal(lineKind('npm ERR! code ELIFECYCLE', 'err'), 'error');
+  assert.equal(lineKind('✘ npm ci failed (exit 1)', 'err'), 'error');
+  assert.equal(lineKind('$ npm ci', 'out'), 'cmd');
+  assert.equal(lineKind('✔ Finished', 'out'), 'ok');
+  assert.equal(lineKind('■ Cancelled', 'err'), 'warn');
+  assert.equal(lineKind('added 78 packages in 11s', 'out'), 'plain');
+});

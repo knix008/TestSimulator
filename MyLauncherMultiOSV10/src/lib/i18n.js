@@ -11,6 +11,8 @@ const ko = {
   start_source_settings: '저장소 설정', start_source_settings_tip: '설정 › 저장소에서 저장소를 추가 · 다시 검사 · 제거합니다', start_no_installed_src: '저장소를 등록하면 그 저장소의 프로그램 중 이 컴퓨터에 설치된 것이 여기에 나타납니다.',
   jt_install: '{name} 설치', jt_update: '{name} 업데이트', jt_build: '{name} 빌드', jt_uninstall: '{name} 제거', jt_tool: '빌드 도구 설치: {name}',
   tt_hint: '클릭: 자세한 정보', tt_hint_installed: '클릭: 자세한 정보 · 더블클릭: 실행',
+  cmp_title: '저장소와 비교', cmp_latest: '최신', cmp_update: '업데이트 있음', cmp_newer: '설치본이 더 새로움', cmp_unknown: '비교 불가', cmp_none: '설치되지 않음', cmp_by_commit: '빌드한 폴더 기준', cmp_by_version: '버전 번호 기준', cmp_by_date: '설치 시각과 저장소의 마지막 변경 시각 기준', cmp_dates: '설치 {installed} · 저장소 변경 {changed}',
+  refresh: '새로 고침', tip_refresh: '저장소를 다시 읽고 설치된 프로그램과 비교합니다 (백그라운드, F5)',
   start_nav: '시작', tip_start: '시작 화면 열기 / 닫기', start_lead: 'GitHub 저장소의 프로그램을 받아 빌드 환경을 갖추고, 빌드 · 설치 · 업데이트 · 제거까지 관리합니다.', start_begin: '시작하기', start_add_text: 'GitHub 저장소의 프로그램을 목록에 올립니다', start_check_text: '새 프로그램과 업데이트를 확인합니다', start_all_text: '모든 프로그램을 봅니다', start_tools_text: '빌드 도구를 확인하고 설치합니다', start_settings_text: '업데이트 간격, 폴더, 테마를 바꿉니다', start_guide: '사용 설명서', start_guide_text: '모든 기능을 그림과 함께 별도 창에서 봅니다', start_news: '새 소식', start_no_news: '새 프로그램과 업데이트가 없습니다.', start_installed: '설치된 프로그램', start_no_installed: '아직 설치한 프로그램이 없습니다.', start_sources: '저장소', start_no_sources: '등록된 저장소가 없습니다.', start_show_always: '시작할 때 시작 화면 보기', start_close: '목록으로', guide_ask_title: '사용 설명서', guide_ask_text: '사용 설명서를 열어 볼까요? 저장소 등록부터 설치 · 업데이트 · 제거까지 그림과 함께 설명합니다.', guide_ask_open: '설명서 열기', guide_ask_later: '나중에', guide_ask_never: '다시 묻지 않기',
 
   // menus
@@ -67,7 +69,7 @@ const ko = {
   // jobs / log
   j_title: '작업', j_log: '로그', j_empty: '작업이 없습니다.', j_clear: '끝난 작업 지우기', j_select: '작업을 고르면 로그가 보입니다.',
   j_queued: '대기 중', j_running: '진행 중', j_done: '완료', j_failed: '실패', j_cancelled: '취소됨', j_gone: '없음',
-  st_tools: '빌드 도구', st_source: '소스 받기', st_build: '빌드', st_install: '설치', st_verify: '확인', st_uninstall: '제거', st_data: '사용자 데이터', st_download: '내려받기',
+  st_tools: '빌드 도구', st_source: '소스 받기', st_build: '빌드', st_install: '설치', st_verify: '확인', st_uninstall: '제거', st_data: '사용자 데이터', st_download: '내려받기', st_cleanup: '정리 (받은 것 · 빌드한 것 삭제)', j_cancelling: '취소하는 중',
   user_installer: '설치 프로그램 창에서 설치를 진행하세요.', user_uninstaller: '제거 프로그램 창에서 제거를 진행하세요.', user_tool_admin: '관리자 권한 확인 창에서 허용하세요.',
   jp_hide: '숨기기', copy_log: '로그 복사', open_log: '로그 파일 열기', follow: '자동 스크롤',
 
@@ -116,6 +118,8 @@ const en = {
   start_source_settings: 'Repository settings', start_source_settings_tip: 'Add, scan again or remove repositories in Settings › Repositories', start_no_installed_src: 'Add a repository: the programs of it that are installed on this computer show up here.',
   jt_install: 'Install {name}', jt_update: 'Update {name}', jt_build: 'Build {name}', jt_uninstall: 'Uninstall {name}', jt_tool: 'Install build tool: {name}',
   tt_hint: 'Click: details', tt_hint_installed: 'Click: details · Double-click: run',
+  cmp_title: 'Against the repository', cmp_latest: 'Up to date', cmp_update: 'Update available', cmp_newer: 'Installed is newer', cmp_unknown: 'Cannot compare', cmp_none: 'Not installed', cmp_by_commit: 'by the folder it was built from', cmp_by_version: 'by version number', cmp_by_date: 'by when it was installed and when its folder last changed', cmp_dates: 'installed {installed} · changed {changed}',
+  refresh: 'Refresh', tip_refresh: 'Read the repositories again and compare the installed programs (in the background, F5)',
   start_nav: 'Start', tip_start: 'Show / hide the start screen', start_lead: 'Fetch programs from GitHub repositories, set up their build tools, and build, install, update and remove them.', start_begin: 'Begin', start_add_text: 'List the programs of a GitHub repository', start_check_text: 'Look for new programs and updates', start_all_text: 'See every program', start_tools_text: 'Check and install the build tools', start_settings_text: 'Update interval, folders, themes', start_guide: "User's guide", start_guide_text: 'Every feature with pictures, in a window of its own', start_news: "What's new", start_no_news: 'No new programs and no updates.', start_installed: 'Installed programs', start_no_installed: 'Nothing installed yet.', start_sources: 'Repositories', start_no_sources: 'No repository yet.', start_show_always: 'Show the start screen at start', start_close: 'To the list', guide_ask_title: "User's guide", guide_ask_text: "Open the user's guide? It shows everything from adding a repository to installing, updating and removing, with pictures.", guide_ask_open: 'Open the guide', guide_ask_later: 'Later', guide_ask_never: "Don't ask again",
   m_file: 'File', m_edit: 'Edit', m_app: 'Program', m_view: 'View', m_help: 'Help',
   add_source: 'Add repository…', check_all: 'Check for updates', settings: 'Settings', settings_menu: 'Settings…', exit: 'Exit',
@@ -158,7 +162,7 @@ const en = {
   os_win: 'Windows', os_linux: 'Linux', os_mac: 'macOS',
   j_title: 'Jobs', j_log: 'Log', j_empty: 'No jobs.', j_clear: 'Clear finished jobs', j_select: 'Pick a job to see its log.',
   j_queued: 'Queued', j_running: 'Running', j_done: 'Done', j_failed: 'Failed', j_cancelled: 'Cancelled', j_gone: 'Gone',
-  st_tools: 'Build tools', st_source: 'Source', st_build: 'Build', st_install: 'Install', st_verify: 'Verify', st_uninstall: 'Uninstall', st_data: 'User data', st_download: 'Download',
+  st_tools: 'Build tools', st_source: 'Source', st_build: 'Build', st_install: 'Install', st_verify: 'Verify', st_uninstall: 'Uninstall', st_data: 'User data', st_download: 'Download', st_cleanup: 'Cleaning up (download and build removed)', j_cancelling: 'Cancelling',
   user_installer: 'Go through the installer window.', user_uninstaller: 'Go through the uninstaller window.', user_tool_admin: 'Allow the administrator prompt.',
   jp_hide: 'Hide', copy_log: 'Copy log', open_log: 'Open the log file', follow: 'Follow',
   s_counts: '{s} repositories · {a} programs · {i} installed', s_updates: '{n} updates', s_new: '{n} new', s_jobs: '{n} jobs', s_next: 'Next check {time}', s_last: 'Last check {time}', s_never: 'never checked', s_checking: 'Checking…',

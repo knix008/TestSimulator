@@ -16,9 +16,10 @@ const gh = require('./github');
 const detect = require('./detect');
 const osi = require('./osinstall');
 const { TOOLS_BY_ID } = require('./tools');
-const { OS_KEY, IS_WIN, slug, runStream, checkCancel, defaultInstallRoot, isDir, dirSize, humanSize } = require('./util');
+const { OS_KEY, IS_WIN, slug, runStream, checkCancel, defaultInstallRoot, isDir, dirSize, humanSize, removeWithProgress } = require('./util');
 
-const NEW_FOR_MS = 14 * 24 * 3600 * 1000;   // an app stays "new" until it is looked at, at most this long
+const NEW_FOR_MS = 14 * 24 * 3600 * 1000;
+const CHANGE_SLACK_MS = 10 * 60 * 1000;   // a commit within 10 minutes after the installation is the one installed   // an app stays "new" until it is looked at, at most this long
 
 function cmpVersion(a, b) {
   const pa = String(a || '').replace(/^v/i, '').split(/[.+-]/).map((x) => (/^\d+$/.test(x) ? Number(x) : x));
@@ -59,6 +60,7 @@ function createManager({ store, tools, jobs, events }) {
   let detectCache = { at: 0, map: new Map() };
   let lastCheck = { at: 0, error: '' };
   let timer = null;
+  let compareTimer = null;
 
   // ── Sources ────────────────────────────────────────────
 
@@ -250,6 +252,7 @@ function createManager({ store, tools, jobs, events }) {
       if (!isSupported(a)) continue;
       if (updateAvailable(a)) startJob(a.id, 'update', { automatic: true });
     }
+    updateRepoDates().then(() => compareNow()).catch(() => {});
     events.emit('checked', { manual, at: lastCheck.at, error: err });
     return { at: lastCheck.at, results };
   }
@@ -307,14 +310,94 @@ function createManager({ store, tools, jobs, events }) {
     return detectCache.map.get(a.id);
   }
 
-  function updateAvailable(a) {
+  function updateAvailable(a) { return compareOf(a).state === 'update'; }
+
+  /**
+   * The installed program against the repository's:
+   *   none     not installed
+   *   latest   the same (the folder MyLauncher built from is unchanged, or the same version number)
+   *   update   the repository has a newer one (the folder changed since the build, or a higher version)
+   *   newer    the installed version is higher than the repository's (installed from elsewhere)
+   *   unknown  installed, but there is nothing to compare (no version number on one side)
+   * `by`: commit (MyLauncher recorded the folder it built) or version.
+   */
+  function compareOf(a) {
+    const d = detected(a);
+    const repo = (a.meta && a.meta.version) || '';
+    if (!d) return { state: 'none', repoVersion: repo, installedVersion: '', by: '' };
     const inst = a.installed;
-    if (!inst) {
-      const d = detected(a);
-      return !!(d && d.version && a.meta && a.meta.version && cmpVersion(a.meta.version, d.version) > 0);
+    const installedVersion = d.version || (inst && inst.version) || '';
+    if (inst && inst.treeSha && a.treeSha) {
+      return { state: inst.treeSha === a.treeSha ? 'latest' : 'update', repoVersion: repo, installedVersion, by: 'commit', installedCommit: (inst.commit || '').slice(0, 7), repoCommit: (a.commit || '').slice(0, 7) };
     }
-    if (inst.treeSha && a.treeSha) return inst.treeSha !== a.treeSha;
-    return !!(a.meta && a.meta.version && inst.version && cmpVersion(a.meta.version, inst.version) > 0);
+    // Installed from elsewhere: a higher version number in the repository is an update; otherwise the time the
+    // program was installed against the last commit that changed its folder (a change pushed after the
+    // installation is an update, even when the version number was not raised).
+    const c = repo && installedVersion ? cmpVersion(repo, installedVersion) : 0;
+    const change = a.repoChange && a.repoChange.treeSha === a.treeSha ? a.repoChange : null;
+    const installedAt = d.installedAt || (inst && inst.at) || 0;
+    const base = { repoVersion: repo, installedVersion, installedAt, changedAt: change ? change.date : 0 };
+    if (c > 0) return { state: 'update', by: 'version', ...base };
+    if (c < 0) return { state: 'newer', by: 'version', ...base };
+    if (change && change.date && installedAt) return { state: change.date > installedAt + CHANGE_SLACK_MS ? 'update' : 'latest', by: 'date', ...base };
+    if (repo && installedVersion) return { state: 'latest', by: 'version', ...base };
+    return { state: 'unknown', by: change ? 'date' : 'version', ...base };
+  }
+
+  // ── When each installed program's folder last changed (GitHub: the last commit for that path) ──
+  // Asked only for installed programs and only again when the folder's tree SHA moved, so a check costs
+  // nothing when nothing changed; the rate limit stops the round (the rest is asked next time).
+  let datesRunning = null;
+  async function updateRepoDates() {
+    if (datesRunning) return datesRunning;
+    datesRunning = (async () => {
+      let changed = 0;
+      const want = Object.values(reg().apps).filter((a) => !a.removed && a.treeSha && detected(a) && !(a.installed && a.installed.treeSha)
+        && !(a.repoChange && a.repoChange.treeSha === a.treeSha));
+      for (const a of want) {
+        const src = sourceById(a.sourceId);
+        if (!src) continue;
+        try {
+          const last = await gh.lastCommitFor(src.owner, src.repo, src.branch, a.path, token());
+          a.repoChange = { treeSha: a.treeSha, date: last && last.date ? Date.parse(last.date) : 0, sha: last ? last.sha : '', message: last ? last.message : '' };
+          changed++;
+          if (changed % 8 === 0) { store.touch(); events.emit('apps', {}); }
+        } catch (err) {
+          if (err.code === 'ERATELIMIT') break;
+        }
+      }
+      if (changed) { store.commit(); events.emit('apps', {}); }
+      return changed;
+    })().finally(() => { datesRunning = null; });
+    return datesRunning;
+  }
+
+  // ── Background comparison ──
+  // Every minute (and on 새로 고침) the installed programs are found again and compared with the repository;
+  // the window hears about it only when something changed (installed / removed / another version).
+  let compareSig = '';
+  function compareNow() {
+    detectCache.at = 0;
+    const sig = Object.values(reg().apps).map((a) => { const d = detected(a); return d ? `${a.id}=${d.version || '?'}:${compareOf(a).state}` : ''; }).filter(Boolean).sort().join('|');
+    const changed = sig !== compareSig;
+    compareSig = sig;
+    if (changed) events.emit('apps', {});
+    return changed;
+  }
+
+  /** 새로 고침: the repositories are read again and the installed programs compared, in the background. */
+  let refreshing = null;
+  function refresh() {
+    if (!refreshing) {
+      refreshing = (async () => {
+        events.emit('refresh', { running: true });
+        try { await checkAll({ manual: true }); } catch { /* the sources keep their errors */ }
+        compareNow();
+        await updateRepoDates().catch(() => {});
+        compareNow();
+      })().finally(() => { refreshing = null; events.emit('refresh', { running: false }); events.emit('apps', {}); });
+    }
+    return { started: true };
   }
 
   function appView(a) {
@@ -332,6 +415,7 @@ function createManager({ store, tools, jobs, events }) {
       installed: d ? { version: d.version || (a.installed && a.installed.version) || '', method: d.method, location: d.location || '', exe: d.exe || '', at: (a.installed && a.installed.at) || 0, byLauncher: !!a.installed, commit: (a.installed && a.installed.commit) || '' } : null,
       recorded: !!a.installed,
       update: !!d && updateAvailable(a),
+      compare: compareOf(a),
       build: a.build || null,
       job: job ? jobs.get(job.id) : null,
       lastError: a.lastError || '',
@@ -460,7 +544,38 @@ function createManager({ store, tools, jobs, events }) {
     }
   }
 
+  /**
+   * A cancelled job leaves nothing behind: the stage it was in is marked cancelled, a clean-up stage is added
+   * and the program's work folder — the downloaded source and everything built in it — is removed piece by
+   * piece with its progress shown (the job stays "cancelling" until it is done).
+   */
+  async function cleanupAfterCancel(j, a) {
+    for (const s of j.stages) if (s.status === 'running') s.status = 'cancelled';
+    j.addStage('cleanup');
+    j.setStage('cleanup');
+    const dir = sourceDir(a);
+    j.log(`Removing what this job downloaded and built (${dir})`);
+    try {
+      const n = await removeWithProgress(dir, (done, total, name) => j.setProgress(total ? done / total : -1, name ? `${done + 1} / ${total} · ${name}` : ''));
+      j.log(n ? `Removed ${n} items` : 'Nothing to remove');
+    } catch (err) {
+      j.log(`Could not remove everything: ${err.message}`, 'err');
+    }
+    a.build = null;
+    store.commit();
+    j.setStage('cleanup', 'done');
+  }
+
   async function runPipeline(j, a, action, opts) {
+    try {
+      return await pipelineSteps(j, a, action, opts);
+    } catch (err) {
+      if (j.signal.cancelled || (err && err.code === 'ECANCELLED')) await cleanupAfterCancel(j, a);
+      throw err;
+    }
+  }
+
+  async function pipelineSteps(j, a, action, opts) {
     const src = sourceById(a.sourceId);
     if (!src) throw new Error('The source of this app is no longer registered');
     if (!a.meta) await enrich(src);
@@ -609,9 +724,20 @@ function createManager({ store, tools, jobs, events }) {
       toolId, action: 'tool', title: `Install ${toolId}`, subject: (TOOLS_BY_ID[toolId] && TOOLS_BY_ID[toolId].label) || toolId, stages: [{ id: 'download' }],
       run: async (j) => {
         j.setStage('download');
-        const st = await tools.install(toolId, { log: (l) => j.log(l), progress: (v, t) => j.setProgress(v, t), signal: j.signal });
-        events.emit('tools', {});
-        return st;
+        const onCleanup = () => {
+          for (const s of j.stages) if (s.status === 'running') s.status = 'cancelled';
+          j.addStage('cleanup');
+          j.setStage('cleanup');
+        };
+        try {
+          const st = await tools.install(toolId, { log: (l) => j.log(l), progress: (v, t) => j.setProgress(v, t), signal: j.signal, onCleanup });
+          events.emit('tools', {});
+          return st;
+        } catch (err) {
+          if (j.stages.some((s) => s.id === 'cleanup')) j.setStage('cleanup', 'done');
+          events.emit('tools', {});
+          throw err;
+        }
       },
     });
   }
@@ -629,6 +755,10 @@ function createManager({ store, tools, jobs, events }) {
     }, 30000);
     timer.unref();
     lastCheck.at = Date.now();
+    // The installed programs against the repositories, every minute, without the network.
+    compareTimer = setInterval(() => { try { compareNow(); } catch { /* next time */ } }, 60000);
+    compareTimer.unref();
+    setTimeout(() => { try { compareNow(); } catch { /* next time */ } }, 1500).unref();
   }
 
   function status() {
@@ -636,7 +766,7 @@ function createManager({ store, tools, jobs, events }) {
     const apps = Object.values(reg().apps).filter((a) => !a.removed);
     return {
       lastCheck: lastCheck.at, lastError: lastCheck.error, nextCheck: min ? lastCheck.at + min * 60000 : 0,
-      sources: reg().sources.length, apps: apps.length, scanning: scanning.size,
+      sources: reg().sources.length, apps: apps.length, scanning: scanning.size, refreshing: !!refreshing,
     };
   }
 
@@ -644,7 +774,8 @@ function createManager({ store, tools, jobs, events }) {
     addSource, removeSource, scanSource, ensureDefaultSource, checkAll, listSources: () => reg().sources.map(publicSource),
     listApps, appDetail, icons: (ids) => Object.fromEntries((ids || []).map((id) => [id, (reg().apps[id] && reg().apps[id].icon) || ''])), updateAppSettings, markSeen, launch, cleanSource, startJob, installToolJob,
     startScheduler, status, sourceDir: (id) => sourceDir(getApp(id)), dataPathsOf: (id) => dataPathsOf(getApp(id)),
-    stop() { if (timer) clearInterval(timer); timer = null; },
+    refresh, compareNow,
+    stop() { if (timer) clearInterval(timer); if (compareTimer) clearInterval(compareTimer); timer = null; compareTimer = null; },
   };
 }
 
