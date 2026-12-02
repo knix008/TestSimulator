@@ -83,27 +83,32 @@ function createManager({ store, tools, jobs, events }) {
   }
 
   /**
-   * The default repository: added once per installation (registry.defaultSourceAdded) and marked isDefault.
-   * Removing it is the user's choice — it is not added again.
+   * The default repository: present from the first start and marked isDefault. When adding it fails (no
+   * network, GitHub busy) it is tried again on the next check. Only removing it (registry.defaultSourceRemoved)
+   * keeps it away — that is the user's choice.
    */
+  let defaultUrl = '';
+  let defaultAdding = null;
   function ensureDefaultSource(url) {
+    if (url) defaultUrl = url;
     const r = reg();
-    const p = gh.parseRepoUrl(url);
-    if (!p) return;
+    const p = gh.parseRepoUrl(defaultUrl);
+    if (!p) return null;
     const match = (s) => s.owner.toLowerCase() === p.owner.toLowerCase() && s.repo.toLowerCase() === p.repo.toLowerCase() && !s.root;
     for (const s of r.sources) s.isDefault = match(s);
-    if (r.defaultSourceAdded) return;
-    r.defaultSourceAdded = true;
-    store.commit();
-    if (r.sources.some(match)) return;
-    addSource({ url }).then(() => {
+    if (r.defaultSourceRemoved || r.sources.some(match)) return null;
+    if (defaultAdding) return defaultAdding;
+    defaultAdding = addSource({ url: defaultUrl }).then(() => {
       const s = reg().sources.find(match);
-      if (s) { s.isDefault = true; store.commit(); events.emit('sources', {}); }
-    }).catch(() => {});
+      if (s) { s.isDefault = true; reg().defaultSourceAdded = true; store.commit(); events.emit('sources', {}); }
+    }).catch(() => {}).finally(() => { defaultAdding = null; });
+    return defaultAdding;
   }
 
   function removeSource(id, { forgetApps = true } = {}) {
     const r = reg();
+    const gone = r.sources.find((s) => s.id === id);
+    if (gone && gone.isDefault) r.defaultSourceRemoved = true;
     r.sources = r.sources.filter((s) => s.id !== id);
     if (forgetApps) for (const [k, a] of Object.entries(r.apps)) if (a.sourceId === id && !a.installed) delete r.apps[k];
     store.commit();
@@ -139,7 +144,7 @@ function createManager({ store, tools, jobs, events }) {
         if (tree.truncated) throw Object.assign(new Error('The GitHub tree was truncated'), { status: 500 });
       } catch (err) {
         const git = tools.gitExe();
-        if (!git || !(err.status >= 500 || err.code === 'ETIMEDOUT')) throw err;
+        if (!git || !(err.status >= 500 || err.code === 'ETIMEDOUT' || err.code === 'ERATELIMIT')) throw err;
         tree = await gh.treeViaGit({ git, owner: src.owner, repo: src.repo, branch: src.branch, token: token(), cacheDir: path.join(workDir(), '.trees'), env: tools.buildEnv() });
       }
       let entries = tree.entries;
@@ -241,6 +246,7 @@ function createManager({ store, tools, jobs, events }) {
   async function checkAll({ manual = false } = {}) {
     const results = [];
     let err = '';
+    await ensureDefaultSource();   // a default repository whose first add failed is tried again here
     for (const s of reg().sources) {
       try { results.push({ id: s.id, ...(await scanSource(s.id)) }); } catch (e) { err = e.message; results.push({ id: s.id, error: e.message }); }
     }

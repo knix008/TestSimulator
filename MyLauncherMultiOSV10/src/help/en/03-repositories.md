@@ -50,4 +50,4 @@ When a new program folder is pushed to the repository, the next check adds it wi
 
 Right-click a repository in the left panel, or use **Settings › Repositories**, to scan again or remove. Removing a repository leaves installed programs installed.
 
-> GitHub allows 60 anonymous requests an hour. A check costs almost nothing when nothing changed, but for private repositories or many of them add a GitHub token in **Settings › General**.
+> GitHub allows 60 anonymous API requests an hour. Public repositories are checked mostly without the API (the branch head through Git, the change dates from the commit feeds), so a check without a token rarely touches that limit; only reading the file list after a change uses it, and Git takes over when it is used up. For private repositories add a GitHub token in **Settings › General**.

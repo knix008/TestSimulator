@@ -170,6 +170,22 @@ test('the default repository is registered once per installation; one the user r
   assert.equal(again.listSources().length, 0);
 });
 
+test('a default repository whose first add failed (rate limit, offline) is added at the next check', async () => {
+  fakeRepo({ 'package.json': '{}', ...tauriApp('Alpha', '1.0.0') });
+  const ok = gh.repoInfo;
+  gh.repoInfo = async () => { throw Object.assign(new Error('GitHub API rate limit reached'), { code: 'ERATELIMIT' }); };
+  const { manager, store } = setup();
+  await manager.ensureDefaultSource('https://github.com/knix008/TestSimulator');
+  assert.equal(manager.listSources().length, 0);
+  gh.repoInfo = ok;
+  // An older registry marked it added although the add failed: that must not keep it away.
+  store.registry().defaultSourceAdded = true;
+  await manager.checkAll();
+  const [src] = manager.listSources();
+  assert.equal(src && src.id, 'knix008-testsimulator');
+  assert.equal(src.isDefault, true);
+});
+
 test('installed from elsewhere: a folder changed after the installation is an update, even with the same version', async () => {
   fakeRepo({ 'package.json': '{}', ...tauriApp('Gamma', '1.0.0'), ...tauriApp('Delta', '1.0.0') });
   const realFind = osi.findInstalled;

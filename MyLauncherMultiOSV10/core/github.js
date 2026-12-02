@@ -83,20 +83,114 @@ async function apiOnce(url, { token = '', etag = '', accept, timeout = 60000 } =
   } finally { clearTimeout(timer); }
 }
 
-async function repoInfo(owner, repo, token) {
-  const r = await api(`/repos/${owner}/${repo}`, { token });
-  return { defaultBranch: r.data.default_branch, description: r.data.description || '', private: !!r.data.private, htmlUrl: r.data.html_url };
+/**
+ * The repository's refs through Git's smart HTTP (`info/refs`), which is not counted against the API rate
+ * limit: { defaultBranch, refs: { 'refs/heads/main': sha, … } }. A missing (or private, without token)
+ * repository answers 401 / 404.
+ */
+async function lsRemote(owner, repo, token, { timeout = 30000 } = {}) {
+  const url = `https://github.com/${owner}/${repo}.git/info/refs?service=git-upload-pack`;
+  const headers = { 'user-agent': `git/2.45 ${USER_AGENT}` };
+  if (token) headers.authorization = `Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const res = await fetch(url, { headers, signal: ctl.signal });
+    if (!res.ok) {
+      const e = new Error(res.status === 401 || res.status === 404 ? `Repository ${owner}/${repo} not found (or private: add a GitHub token in Settings)` : `GitHub ${res.status} for ${url}`);
+      e.code = res.status === 401 || res.status === 404 ? 'ENOTFOUND' : 'EGITHUB';
+      e.status = res.status;
+      throw e;
+    }
+    const text = Buffer.from(await res.arrayBuffer()).toString('latin1');
+    const refs = {};
+    let defaultBranch = '';
+    for (const line of text.split('\n')) {
+      const m = /^(?:0000)?[0-9a-f]{4}([0-9a-f]{40}) ([^\0\s]+)(?:\0(.*))?$/.exec(line);
+      if (!m) continue;
+      refs[m[2]] = m[1];
+      const sym = m[3] && /symref=HEAD:refs\/heads\/(\S+)/.exec(m[3]);
+      if (sym) defaultBranch = sym[1];
+    }
+    return { defaultBranch, refs };
+  } catch (err) {
+    if (err.name === 'AbortError') { const e = new Error(`GitHub did not answer in time (${url})`); e.code = 'ETIMEDOUT'; throw e; }
+    throw err;
+  } finally { clearTimeout(timer); }
 }
 
-/** The commit SHA the branch points at (cheap: plain-text answer, conditional on the ETag). */
+async function repoInfo(owner, repo, token) {
+  try {
+    const r = await api(`/repos/${owner}/${repo}`, { token });
+    return { defaultBranch: r.data.default_branch, description: r.data.description || '', private: !!r.data.private, htmlUrl: r.data.html_url };
+  } catch (err) {
+    // Rate limited (60 an hour without a token): the refs answer the default branch just as well.
+    if (err.code !== 'ERATELIMIT' && !(err.status >= 500) && err.code !== 'ETIMEDOUT') throw err;
+    const ls = await lsRemote(owner, repo, token);
+    if (!ls.defaultBranch) throw err;
+    return { defaultBranch: ls.defaultBranch, description: '', private: false, htmlUrl: repoUrl(owner, repo) };
+  }
+}
+
+// ── Commit feeds (github.com/<owner>/<repo>/commits/<ref>[/<path>].atom) ──
+// The web feed is not counted against the API rate limit (60 requests an hour without a token, per IP), so
+// the branch head, a commit's date and each folder's last change are read from it first; the API is the
+// fallback (a private repository answers the feed with 404 and needs the token anyway).
+
+function decodeXml(s) {
+  return String(s).replace(/&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-f]+);/gi, (m, e) => {
+    const k = e.toLowerCase();
+    if (k[0] === '#') return String.fromCodePoint(k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10));
+    return { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[k];
+  });
+}
+
+/** The newest commit of a feed: { sha, date, message }, null for a feed without entries or a 404. */
+async function feedHead(owner, repo, ref, sub = '', { timeout = 30000 } = {}) {
+  const seg = (s) => s.split('/').map(encodeURIComponent).join('/');
+  const url = `https://github.com/${owner}/${repo}/commits/${seg(ref)}${sub ? `/${seg(sub)}` : ''}.atom`;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const res = await fetch(url, { headers: { 'user-agent': USER_AGENT, accept: 'application/atom+xml' }, signal: ctl.signal });
+    if (res.status === 404) return null;
+    if (!res.ok) { const e = new Error(`HTTP ${res.status} ${url}`); e.status = res.status; throw e; }
+    const xml = await res.text();
+    const entry = /<entry>([\s\S]*?)<\/entry>/.exec(xml);
+    if (!entry) return null;
+    const sha = (/Commit\/([0-9a-f]{40})/.exec(entry[1]) || [])[1];
+    if (!sha) throw new Error(`Unexpected feed answer from ${url}`);
+    const date = ((/<updated>([^<]+)<\/updated>/.exec(entry[1]) || [])[1] || '').trim();
+    const title = decodeXml(((/<title>([\s\S]*?)<\/title>/.exec(entry[1]) || [])[1] || '').trim());
+    return { sha, date, message: title.split('\n')[0].trim() };
+  } catch (err) {
+    if (err.name === 'AbortError') { const e = new Error(`GitHub did not answer in time (${url})`); e.code = 'ETIMEDOUT'; throw e; }
+    throw err;
+  } finally { clearTimeout(timer); }
+}
+
+/**
+ * The commit SHA the branch points at. Without a token Git's refs answer (a conditional API request is free
+ * only when authenticated); the "etag" is then `ref:<sha>`, so an unchanged head still reports changed: false.
+ */
 async function headSha(owner, repo, branch, { token, etag } = {}) {
-  const r = await api(`/repos/${owner}/${repo}/commits/${encodeURIComponent(branch)}`, { token, etag, accept: 'application/vnd.github.sha' });
+  if (!token) {
+    const ls = await lsRemote(owner, repo, '').catch(() => null);
+    const sha = ls && ls.refs[`refs/heads/${branch}`];
+    if (sha) {
+      const tag = `ref:${sha}`;
+      return tag === etag ? { changed: false, etag } : { changed: true, sha, etag: tag };
+    }
+  }
+  const r = await api(`/repos/${owner}/${repo}/commits/${encodeURIComponent(branch)}`, { token, etag: String(etag || '').startsWith('ref:') ? '' : etag, accept: 'application/vnd.github.sha' });
   if (r.status === 304) return { changed: false, etag };
   return { changed: true, sha: String(r.data).trim(), etag: r.etag };
 }
 
 /** The commit's date and message (for the "what changed" line). */
 async function commitInfo(owner, repo, sha, token) {
+  const c0 = await feedHead(owner, repo, sha).catch(() => null);
+  if (c0 && c0.sha === sha) return c0;
   const r = await api(`/repos/${owner}/${repo}/commits/${sha}`, { token });
   const c = r.data.commit || {};
   return { sha, date: (c.committer && c.committer.date) || (c.author && c.author.date) || '', message: String(c.message || '').split('\n')[0] };
@@ -104,6 +198,12 @@ async function commitInfo(owner, repo, sha, token) {
 
 /** The last commit that touched `sub` (for an app's "updated" date). */
 async function lastCommitFor(owner, repo, branch, sub, token) {
+  try {
+    const c = await feedHead(owner, repo, branch, sub);
+    if (c || !token) return c;
+  } catch (err) {
+    if (!token) throw err;
+  }
   const q = new URLSearchParams({ sha: branch, per_page: '1' });
   if (sub) q.set('path', sub);
   const r = await api(`/repos/${owner}/${repo}/commits?${q}`, { token });
@@ -242,4 +342,4 @@ async function tarballCheckout({ owner, repo, sha, sub, dir, token, log, signal,
   } finally { if (signal) signal.onCancel = null; }
 }
 
-module.exports = { parseRepoUrl, repoUrl, folderUrl, api, repoInfo, headSha, commitInfo, lastCommitFor, tree, treeViaGit, raw, gitCheckout, tarballCheckout };
+module.exports = { parseRepoUrl, repoUrl, folderUrl, api, lsRemote, feedHead, repoInfo, headSha, commitInfo, lastCommitFor, tree, treeViaGit, raw, gitCheckout, tarballCheckout };
