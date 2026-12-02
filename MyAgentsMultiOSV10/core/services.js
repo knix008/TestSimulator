@@ -87,6 +87,7 @@ export function normalizeAgent(input, { keepId = true } = {}) {
       ...(n.disabled ? { disabled: true } : {}), ...(n.pinned !== undefined && n.pinned !== null ? { pinned: n.pinned } : {}),
       ...(n.description ? { description: String(n.description).slice(0, 500) } : {}),
       ...(n.phase ? { phase: String(n.phase).slice(0, 60) } : {}),
+      ...(typeof n.code === 'string' && n.code.trim() ? { code: n.code.slice(0, 200000), ...(n.codeOn === false ? { codeOn: false } : {}) } : {}),
     };
   });
   const nodeIds = new Set(nodes.map((n) => n.id));

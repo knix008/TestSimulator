@@ -374,7 +374,7 @@ export const cases = [
       assert.ok(r.trigger);
       assert.equal(r.listed, 1);
       assert.deepEqual(r.panels, [true, true, true, true]);
-      assert.equal(r.palette, 70, 'every node type in the palette');
+      assert.equal(r.palette, 71, 'every node type in the palette');
     },
   },
   {
@@ -488,7 +488,7 @@ export const cases = [
       assert.equal(r.closed.items, 0);
       assert.equal(r.closed.folded, r.closed.groups);
       assert.ok(r.closed.closeDisabled);
-      assert.equal(r.opened.items, 70);
+      assert.equal(r.opened.items, 71);
       assert.equal(r.opened.folded, 0);
       assert.ok(r.opened.openDisabled);
       assert.ok(r.above, 'the buttons sit above the nodes');
@@ -655,7 +655,7 @@ export const cases = [
   },
   {
     group: 'Inspector',
-    name: 'Long fields open in a large editor window; Apply changes the node (Undo puts it back); a code field is monospaced',
+    name: 'Long fields open in a large editor window; Apply changes the node (Undo puts it back); a Code node opens the code window',
     async run(app) {
       const r = await app.run(`await T.reset({ agent: 'code-review' }); A.actions.showRightTab('node'); const n = A.editor.doc().nodes[1];
         A.editor.state.canvas.setSelection([n.id]); await T.until(() => document.querySelector('#inspector-host [data-expand="prompt"]'), 3000, 'expand button');
@@ -673,9 +673,10 @@ export const cases = [
         // a Code node: monospaced
         await T.reset({ agent: 'log-analyzer' }); const code = A.editor.doc().nodes.find((x) => x.type === 'logic.code');
         A.editor.state.canvas.setSelection([code.id]); await T.until(() => document.querySelector('#inspector-host [data-expand="code"]'), 3000, 'code expand');
-        document.querySelector('#inspector-host [data-expand="code"]').click(); await T.popupReady('form');
-        const mono = T.popupDoc('form').querySelector('[data-ff="value"]').classList.contains('mono');
-        T.popupDoc('form').querySelector('[data-action="close"], [data-action="form-cancel"]')?.click(); await T.reset();
+        document.querySelector('#inspector-host [data-expand="code"]').click(); await T.popupReady('code');
+        const codeText = T.popupDoc('code').querySelector('[data-code-text]').value;
+        const mono = /mono|Consolas|Cascadia/i.test(getComputedStyle(T.popupDoc('code').querySelector('[data-code-text]')).fontFamily) && codeText === code.config.code;
+        T.popupDoc('code').querySelector('[data-action="close"]')?.click(); await T.reset();
         return { buttons, before, shown, after, field, undone, mono };`);
       assert.ok(r.buttons.includes('prompt'), 'the prompt has an expand button');
       assert.equal(r.shown.value, r.before, 'the window opens with the current text');
@@ -683,7 +684,62 @@ export const cases = [
       assert.equal(r.after, 'Line one\nLine two: {{ input.code }}');
       assert.equal(r.field, r.after, 'the inspector shows the new text');
       assert.equal(r.undone, r.before, 'one Undo restores it');
-      assert.ok(r.mono, 'code is monospaced');
+      assert.ok(r.mono, 'the Code node\'s code is in the code window, monospaced');
+    },
+  },
+  {
+    group: 'Inspector',
+    name: 'Every node opens its code in the code window; edited code runs instead of the built-in step; switch off, default, Undo',
+    async run(app) {
+      const r = await app.run(`await T.reset();
+        await A.actions.openNew({ name: 'node code', nodes: [{ id: 't', type: 'trigger.manual', name: 'Start', x: 100, y: 100, config: { sample: '{"name":"kim"}' } }, { id: 'x', type: 'logic.template', name: 'Greet', x: 400, y: 100, config: { template: 'Hi {{ input.name }}' } }], edges: [{ id: 'e', from: 't', fromPort: 'out', to: 'x' }] });
+        await T.until(() => document.querySelectorAll('.canvas-host .node').length === 2, 8000, 'drawn');
+        A.actions.updateSettings({ runDonePopup: false }, { quiet: true });
+        A.actions.showRightTab('node'); A.editor.state.canvas.setSelection(['x']);
+        const btn = await T.until(() => document.querySelector('#inspector-host [data-insp="code"]'), 3000, 'code button');
+        btn.click(); await T.popupReady('code'); const d = T.popupDoc('code');
+        const area = d.querySelector('[data-code-text]');
+        const shown = { builtin: /await builtin\\(/.test(area.value), lists: area.value.includes('config.template ='), gutter: d.querySelector('.code-gutter').textContent.split('\\n').length, lines: area.value.split('\\n').length, coloured: d.querySelectorAll('.code-colour .c-key').length > 0, ok: d.querySelector('[data-code-status]').classList.contains('ok') };
+        // a syntax error disables Apply
+        area.value = 'return ('; area.dispatchEvent(new Event('input', { bubbles: true }));
+        const bad = { disabled: d.querySelector('[data-action="code-apply"]').disabled, status: d.querySelector('[data-code-status]').textContent };
+        area.value = 'const out = await builtin();\\nreturn out.text.toUpperCase() + "!";'; area.dispatchEvent(new Event('input', { bubbles: true }));
+        d.querySelector('[data-action="code-apply"]').click();
+        await T.until(() => A.editor.doc().nodes[1].code, 5000, 'applied');
+        await T.frames(3);
+        const badge = Boolean(document.querySelector('.canvas-host .node[data-node="x"] .node-code:not(.off)'));
+        let running = A.editor.run(); await running; await T.until(() => A.editor.live()?.status === 'succeeded', 15000, 'run 1');
+        const custom = (await A.api.runDetail(A.editor.live().id)).output;
+        // switched off: the built-in step runs again, the code is kept
+        A.editor.editCode('x'); await T.popupReady('code'); const d2 = T.popupDoc('code');
+        const kept = d2.querySelector('[data-code-text]').value;
+        const sw = d2.querySelector('[data-code-on]'); sw.checked = false; sw.dispatchEvent(new Event('change', { bubbles: true }));
+        await T.frames(2); T.popupDoc('code').querySelector('[data-action="code-apply"]').click();
+        await T.until(() => A.editor.doc().nodes[1].codeOn === false, 5000, 'off');
+        await T.frames(3);
+        const dimmed = Boolean(document.querySelector('.canvas-host .node[data-node="x"] .node-code.off'));
+        running = A.editor.run(); await running; await T.until(() => A.editor.live()?.status === 'succeeded' && A.editor.live().id !== undefined, 15000, 'run 2');
+        await T.until(async () => (await A.api.runDetail(A.editor.live().id)).output?.text === 'Hi kim', 8000, 'built-in output');
+        // Default code: back to no own code
+        A.editor.editCode('x'); await T.popupReady('code'); const d3 = T.popupDoc('code');
+        d3.querySelector('[data-code-action="reset"]').click(); await T.frames(1);
+        d3.querySelector('[data-action="code-apply"]').click();
+        await T.until(() => A.editor.doc().nodes[1].code === undefined, 5000, 'removed');
+        A.editor.undo(); await T.frames(2);
+        const undone = A.editor.doc().nodes[1].code;
+        A.actions.updateSettings({ runDonePopup: true }, { quiet: true });
+        await T.reset();
+        return { shown, bad, badge, custom, kept, dimmed, undone };`);
+      assert.ok(r.shown.builtin && r.shown.lists, 'the default code calls builtin() and lists the settings');
+      assert.equal(r.shown.gutter, r.shown.lines, 'a line number for every line');
+      assert.ok(r.shown.coloured && r.shown.ok, 'coloured, syntax OK');
+      assert.ok(r.bad.disabled, 'Apply is off while the syntax is wrong');
+      assert.match(r.bad.status, /문법 오류|Syntax error/);
+      assert.ok(r.badge, 'the node shows a {} badge');
+      assert.equal(r.custom, 'HI KIM!');
+      assert.match(r.kept, /toUpperCase/);
+      assert.ok(r.dimmed, 'the badge dims while off');
+      assert.match(r.undone, /toUpperCase/, 'Undo brings the code back');
     },
   },
   {

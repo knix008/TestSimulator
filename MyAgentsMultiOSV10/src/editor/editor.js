@@ -9,6 +9,8 @@ import { toText } from '../../core/expr.js';
 import { PROVIDERS } from '../../core/providers/index.js';
 import { createCanvas, nodeBox } from './canvas.js';
 import { createInspector } from './inspector.js';
+import { codeEditable, codeOf, defaultNodeCode, isDefaultCode } from '../../core/nodes/nodecode.js';
+import '../ui/code/texts.js';
 import { runHeaderHtml, waitingHtml, stepsHtml, stepDetailHtml, historyHtml, problemRowHtml, fmtMs } from './runpanel.js';
 import { icon } from '../icons.js';
 import { escapeHtml } from '../ui/dom.js';
@@ -242,6 +244,33 @@ export function createEditor(app) {
     state.inspector?.show(ids.length === 1 ? ids[0] : null);
     if (ids.length === 1 && app.settings().rightTab !== 'node') app.showRightTab('node');
     app.selectionChanged(ids);
+  }
+
+  /** Opens a node's code in the code window (ui/code/codepopup.js); Apply changes it with Undo. */
+  async function editCode(id) {
+    const n = state.doc?.nodes.find((x) => x.id === id);
+    if (!n || !codeEditable(n)) return null;
+    const def = nodeDef(n.type);
+    const isCodeNode = n.type === 'logic.code';
+    const res = await app.popups.open('code', {
+      at: Date.now(), nodeName: n.name, nodeType: n.type, nodeIcon: def?.icon ?? 'code', typeLabel: L(def?.label, lang()),
+      code: codeOf(n, lang()), defaultCode: isCodeNode ? defaultConfig('logic.code').code : defaultNodeCode(n, lang()),
+      on: isCodeNode || !n.code?.trim() || n.codeOn !== false, canToggle: !isCodeNode, ports: outputPorts(n),
+    });
+    if (!res || typeof res.code !== 'string') return null;
+    const drop = !isCodeNode && (!res.code.trim() || isDefaultCode(n, res.code, lang()));
+    if (isCodeNode ? res.code === n.config?.code : drop ? n.code == null : res.code === n.code && (n.codeOn !== false) === res.on) return res;
+    change(t('code.changed'), (d) => {
+      const x = d.nodes.find((y) => y.id === id);
+      if (!x) return;
+      if (isCodeNode) { x.config = { ...x.config, code: res.code }; return; }
+      if (drop) { delete x.code; delete x.codeOn; return; }
+      x.code = res.code;
+      if (res.on) delete x.codeOn; else x.codeOn = false;
+    });
+    if (drop && n.code != null) app.notify('info', t('code.removed'));
+    state.inspector?.show(id);
+    return res;
   }
 
   function togglePin(id) {
@@ -506,6 +535,7 @@ export function createEditor(app) {
       animate: () => app.settings().animateRuns,
       onChange: (kind, mutate) => change(t(`op.${kind}`), mutate),
       onSelect: ({ nodes }) => selectNodes(nodes),
+      onEditCode: (id) => editCode(id),
       onOpenNode: (id) => { app.showRightTab('node'); state.inspector?.show(id); app.focusInspector?.(); },
       onQuickAdd: (point, connectFrom, at) => quickAdd(point, connectFrom, at),
       onDropType: (type, point) => addNode(type, point),
@@ -548,6 +578,7 @@ export function createEditor(app) {
       previewScope, lastStep,
       openSections: state.openSections,
       onPin: togglePin,
+      onEditCode: (id) => editCode(id),
       onRunTo: (id) => run({ onlyTo: id }),
       loadModels,
       openView: (v) => app.setView(v),
@@ -618,10 +649,10 @@ export function createEditor(app) {
     const atBottom = !scroll || scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 10;
     const draftText = el.querySelector('textarea')?.value ?? '';
     el.innerHTML = `<div class="chat-panel">
-      <div class="chat-tools"><span class="muted small" title="${escapeHtml(state.chat.session)}">${icon('chat')} ${escapeHtml(t('chat.session'))}: ${escapeHtml(state.chat.session)}</span><span class="grow"></span>
+      <div class="chat-tools"><span class="muted small chat-session" title="${escapeHtml(state.chat.session)}">${icon('chat')} ${escapeHtml(t('chat.session'))}: ${escapeHtml(state.chat.session)}</span><div class="panel-actions">
         <button class="small-button" data-chat="new" title="${escapeHtml(t('chat.newTip'))}">${icon('plus')}<span>${escapeHtml(t('chat.new'))}</span></button>
-        <button class="small-button danger" data-chat="forget" title="${escapeHtml(t('chat.forgetTip'))}" ${state.doc?.id ? '' : 'disabled'}>${icon('trash')}<span>${escapeHtml(t('chat.forget'))}</span></button></div>
-      <div class="chat-list">${has ? msgs || `<p class="muted chat-hint">${icon('info')} ${escapeHtml(t('chat.hint'))}</p>` : `<p class="muted chat-hint">${icon('warning')} ${escapeHtml(t('chat.noChatTrigger'))}</p><button class="small-button" data-chat="add-trigger">${icon('chat')}<span>${escapeHtml(t('chat.addTrigger'))}</span></button>`}${state.chat.busy ? `<div class="chat-msg assistant typing"><span class="chat-avatar">${icon('robot')}</span><div class="chat-bubble"><i></i><i></i><i></i></div></div>` : ''}</div>
+        <button class="small-button danger" data-chat="forget" title="${escapeHtml(t('chat.forgetTip'))}" ${state.doc?.id ? '' : 'disabled'}>${icon('trash')}<span>${escapeHtml(t('chat.forget'))}</span></button></div></div>
+      <div class="chat-list">${has ? msgs || `<p class="muted chat-hint">${icon('info')} ${escapeHtml(t('chat.hint'))}</p>` : `<p class="muted chat-hint">${icon('warning')} ${escapeHtml(t('chat.noChatTrigger'))}</p><div class="panel-actions"><button class="small-button" data-chat="add-trigger">${icon('chat')}<span>${escapeHtml(t('chat.addTrigger'))}</span></button></div>`}${state.chat.busy ? `<div class="chat-msg assistant typing"><span class="chat-avatar">${icon('robot')}</span><div class="chat-bubble"><i></i><i></i><i></i></div></div>` : ''}</div>
       <div class="chat-input"><textarea rows="2" placeholder="${escapeHtml(t('chat.placeholder'))}" ${has ? '' : 'disabled'}>${escapeHtml(draftText)}</textarea><button class="button primary" data-chat="send" ${has && !state.chat.busy ? '' : 'disabled'} title="${escapeHtml(t('chat.sendTip'))}">${icon('send')}<span>${escapeHtml(t('chat.send'))}</span></button></div>
     </div>`;
     const list = el.querySelector('.chat-list');
@@ -805,6 +836,7 @@ export function createEditor(app) {
         'custom:runto': () => run({ onlyTo: n.id }),
         'custom:disable': () => change(t(n.disabled ? 'inspector.enable' : 'inspector.disable'), (d) => { for (const id of state.canvas.selection()) { const x = d.nodes.find((y) => y.id === id); if (x) x.disabled = !n.disabled; } }),
         'custom:pin': () => togglePin(n.id),
+        'custom:code': () => editCode(n.id),
         'custom:rename': async () => { const name = await app.prompt({ title: t('op.rename'), value: n.name }); if (name) change(t('op.rename'), (d) => { d.nodes.find((x) => x.id === n.id).name = name; }); },
         'custom:duplicate': () => duplicateSelection(),
         'custom:copy': () => copySelection(),
@@ -813,6 +845,7 @@ export function createEditor(app) {
       return app.showMenu([
         { id: 'custom:open', label: t('canvas.openNode'), icon: 'edit', disabled: many },
         { id: 'custom:runto', label: t('inspector.runToHere'), icon: 'play', disabled: many },
+        { id: 'custom:code', label: t('code.edit'), icon: 'braces', disabled: many || !codeEditable(n) },
         { separator: true },
         { id: 'custom:rename', label: t('op.rename'), icon: 'text', disabled: many },
         { id: 'custom:disable', label: n.disabled ? t('inspector.enable') : t('inspector.disable'), icon: 'powerOff' },
@@ -872,7 +905,7 @@ export function createEditor(app) {
     doc, canUndo: () => state.undo.length > 0, canRedo: () => state.redo.length > 0, undoLabel: () => state.undo.at(-1)?.label ?? '', redoLabel: () => state.redo.at(-1)?.label ?? '',
     mountCanvas, mountInspector, mountChat, bindChat, renderChat, paletteHtml, bindPalette,
     bottomTabs, bottomBody, bottomTools, renderRunPanel, bottomClick,
-    addNode, deleteSelection, copySelection, paste, duplicateSelection, arrange, run, stop, deploy, loadCatalogs, loadModels, onEvent, onKey,
+    addNode, editCode, deleteSelection, copySelection, paste, duplicateSelection, arrange, run, stop, deploy, loadCatalogs, loadModels, onEvent, onKey,
     fit: () => state.canvas?.fit(undefined, { all: true }), zoom: (f) => state.canvas?.zoomAt(f), selection: () => state.canvas?.selection() ?? [],
     live: () => state.live, problems: () => state.problems, history: () => state.history, catalogs: () => state.catalogs,
     refreshHook: updateHookUrl, newChat, sendChat, showRun, openHistoryRun, loadHistory,

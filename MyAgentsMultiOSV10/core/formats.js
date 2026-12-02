@@ -9,13 +9,15 @@
 // CID font (HYGoThic-Medium, UniKS-UCS2-H), which PDF viewers have or substitute, so no font file is embedded.
 import zlib from 'node:zlib';
 import { AppError } from './errors.js';
+import { MORE_FORMATS, MORE_TEXT_FORMATS, MORE_EXT, MORE_MIME, moreFormatOf, sniffZip, readMore, renderMore } from './formats-more.js';
 
-export const FORMATS = ['text', 'markdown', 'html', 'csv', 'json', 'pdf', 'docx', 'xlsx', 'image'];
-export const TEXT_FORMATS = ['text', 'markdown', 'html', 'csv', 'json'];
-const EXT = { text: 'txt', markdown: 'md', html: 'html', csv: 'csv', json: 'json', pdf: 'pdf', docx: 'docx', xlsx: 'xlsx' };
+export const FORMATS = ['text', 'markdown', 'html', 'csv', 'json', 'pdf', 'docx', 'xlsx', 'image', ...MORE_FORMATS];
+export const TEXT_FORMATS = ['text', 'markdown', 'html', 'csv', 'json', ...MORE_TEXT_FORMATS];
+const EXT = { text: 'txt', markdown: 'md', html: 'html', csv: 'csv', json: 'json', pdf: 'pdf', docx: 'docx', xlsx: 'xlsx', ...MORE_EXT };
 const MIME = {
   text: 'text/plain; charset=utf-8', markdown: 'text/markdown; charset=utf-8', html: 'text/html; charset=utf-8', csv: 'text/csv; charset=utf-8', json: 'application/json',
   pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ...MORE_MIME,
 };
 const IMAGE_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/svg+xml': 'svg' };
 
@@ -24,6 +26,8 @@ export function formatOf(name = '', mime = '') {
   const m = String(mime).toLowerCase();
   const ext = String(name).toLowerCase().split(/[?#]/)[0].match(/\.([a-z0-9]+)$/)?.[1] ?? '';
   if (/^image\//.test(m) || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) return 'image';
+  const more = moreFormatOf(name, mime);
+  if (more) return more;
   if (m.includes('pdf') || ext === 'pdf') return 'pdf';
   if (m.includes('wordprocessingml') || ext === 'docx') return 'docx';
   if (m.includes('spreadsheetml') || ext === 'xlsx') return 'xlsx';
@@ -41,11 +45,13 @@ export function sniff(bytes) {
   if (b.subarray(0, 5).toString('latin1') === '%PDF-') return 'pdf';
   if (imageInfo(b)) return 'image';
   if (b[0] === 0x50 && b[1] === 0x4b) {
-    try { const names = [...unzip(b).keys()]; if (names.includes('word/document.xml')) return 'docx'; if (names.some((n) => n.startsWith('xl/'))) return 'xlsx'; } catch { /* not a zip */ }
+    try { const names = [...unzip(b).keys()]; if (names.includes('word/document.xml')) return 'docx'; if (names.some((n) => n.startsWith('xl/'))) return 'xlsx'; const more = sniffZip(names); if (more) return more; } catch { /* not a zip */ }
   }
   const head = b.subarray(0, 2000).toString('utf8').trimStart();
   if (/^[[{]/.test(head)) { try { JSON.parse(b.toString('utf8')); return 'json'; } catch { /* text */ } }
   if (/^<!doctype html|^<html|<body[\s>]/i.test(head)) return 'html';
+  if (/^\{\\rtf/.test(head)) return 'rtf';
+  if (/^<\?xml|^<[A-Za-z][\w:.-]*[\s>]/.test(head) && /<\/[A-Za-z][\w:.-]*>\s*$/.test(b.subarray(-2000).toString('utf8'))) return 'xml';
   if (/^#{1,6} |\n#{1,6} |\n- |\n\* |\n```/.test(`\n${head}`)) return 'markdown';
   return 'text';
 }
@@ -56,15 +62,16 @@ const xmlDecode = (s) => String(s).replace(/&#x([0-9a-f]+);/gi, (_, h) => String
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 const xmlEncode = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const esc = xmlEncode;
+export { xmlEncode, xmlDecode };
 
-const textOf = (v) => {
+export const textOf = (v) => {
   if (v === undefined || v === null) return '';
   if (typeof v === 'string') return v;
   if (Buffer.isBuffer(v)) return v.toString('utf8');
   if (typeof v === 'object' && !Array.isArray(v)) { if (typeof v.markdown === 'string') return v.markdown; if (typeof v.text === 'string') return v.text; }
   return JSON.stringify(v, null, 2);
 };
-const rowsOf = (v) => {
+export const rowsOf = (v) => {
   if (Array.isArray(v)) return v;
   if (v && typeof v === 'object') { if (Array.isArray(v.items)) return v.items; if (Array.isArray(v.rows)) return v.rows; if (Array.isArray(v.data)) return v.data; }
   return null;
@@ -258,16 +265,17 @@ export function zip(entries) {
   let offset = 0;
   for (const e of entries) {
     const data = Buffer.isBuffer(e.data) ? e.data : Buffer.from(String(e.data), 'utf8');
-    const comp = zlib.deflateRawSync(data);
+    const comp = e.store ? data : zlib.deflateRawSync(data);
+    const method = e.store ? 0 : 8;
     const name = Buffer.from(e.name, 'utf8');
     const crc = crc32(data);
     const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x0800, 6); local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x0800, 6); local.writeUInt16LE(method, 8);
     local.writeUInt16LE(0, 10); local.writeUInt16LE(0x21, 12); local.writeUInt32LE(crc, 14); local.writeUInt32LE(comp.length, 18);
     local.writeUInt32LE(data.length, 22); local.writeUInt16LE(name.length, 26); local.writeUInt16LE(0, 28);
     parts.push(local, name, comp);
     const head = Buffer.alloc(46);
-    head.writeUInt32LE(0x02014b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(20, 6); head.writeUInt16LE(0x0800, 8); head.writeUInt16LE(8, 10);
+    head.writeUInt32LE(0x02014b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(20, 6); head.writeUInt16LE(0x0800, 8); head.writeUInt16LE(method, 10);
     head.writeUInt16LE(0, 12); head.writeUInt16LE(0x21, 14); head.writeUInt32LE(crc, 16); head.writeUInt32LE(comp.length, 20); head.writeUInt32LE(data.length, 24);
     head.writeUInt16LE(name.length, 28); head.writeUInt32LE(offset, 42);
     central.push(head, name);
@@ -625,6 +633,8 @@ export function parse(input, format = 'auto', { name = '', mime = '', delimiter 
   const base = { format: f, name, bytes: bytes.length };
   const cut = (s) => (s.length > maxChars ? s.slice(0, maxChars) : s);
   const utf8 = () => bytes.toString('utf8').replace(/^﻿/, '');
+  const more = readMore(f, bytes, base, cut);
+  if (more) return more;
   switch (f) {
     case 'markdown': { const text = utf8(); return { ...base, text: cut(text), markdown: cut(text), headings: headingsOf(text), html: markdownToHtml(text) }; }
     case 'html': { const html = utf8(); return { ...base, title: htmlText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? ''), text: cut(htmlText(html)), markdown: cut(htmlToMarkdown(html)), html: cut(html) }; }
@@ -650,6 +660,8 @@ export function render(value, format = 'text', { title = '', delimiter = ',' } =
     : rows && !(v && typeof v.text === 'string') ? markdownTable(rows)
       : v && typeof v === 'object' && typeof v.html === 'string' && typeof v.text !== 'string' ? htmlToMarkdown(v.html)
         : textOf(v));
+  const more = renderMore(v, format, { title, md });
+  if (more) return more;
   switch (format) {
     case 'markdown': return { bytes: Buffer.from(md(), 'utf8'), mime: MIME.markdown, ext: 'md' };
     case 'html': {

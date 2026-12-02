@@ -3,6 +3,7 @@
 //   → [{ severity: 'error' | 'warning' | 'info', code, nodeId?, params }]
 import { nodeDef, outputPorts, isTrigger } from './nodes/defs.js';
 import { references } from './expr.js';
+import { codeSyntaxError } from './nodes/nodecode.js';
 import { parseModelRef } from './providers/index.js';
 
 const SCOPES = new Set(['input', 'trigger', 'vars', 'nodes', 'item', 'index', 'run', 'env']);
@@ -60,6 +61,10 @@ export function findProblems(agent, context = {}) {
     if (n.type === 'logic.loop' && !edges.some((e) => e.from === n.id && e.fromPort === 'item')) add('warning', 'loopNoBody', n.id, { name: n.name });
     if (n.type === 'logic.code') {
       try { new Function(`return (async () => {\n${c.code ?? ''}\n})`); } catch (err) { add('error', 'codeSyntax', n.id, { name: n.name, message: err.message }); }
+    }
+    if (n.type !== 'logic.code' && typeof n.code === 'string' && n.code.trim() && n.codeOn !== false) {
+      const message = codeSyntaxError(n.code);
+      if (message) add('error', 'nodeCodeSyntax', n.id, { name: n.name, message });
     }
     if (n.type === 'trigger.schedule' && c.mode === 'cron' && String(c.cron ?? '').trim().split(/\s+/).length !== 5) add('error', 'badCron', n.id, { name: n.name });
     if (n.type === 'trigger.manual' && String(c.sample ?? '').trim()) { try { JSON.parse(c.sample); } catch { add('warning', 'badSample', n.id, { name: n.name }); } }

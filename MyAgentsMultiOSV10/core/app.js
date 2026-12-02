@@ -33,6 +33,7 @@ export function createCore(opts = {}) {
     knowledge, memory, credentials, settings,
     workDir,
     allowShell: () => settings.get().allowShell !== false && mode !== 'web',
+    isLocal: () => mode !== 'web',
     get engine() { return core.engine; },
   };
   core.engine = createEngine(core);

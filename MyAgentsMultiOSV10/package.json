@@ -2,7 +2,7 @@
   "name": "myagents",
   "productName": "MyAgents",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "No-code / low-code AI agent builder: visual workflow canvas, multi-model LLM nodes, tools, knowledge bases (RAG), human-in-the-loop, webhooks and schedules — Web, Windows, macOS and Linux (Tauri)",
   "author": "SHKWON <knix008@naver.com>",
   "type": "module",

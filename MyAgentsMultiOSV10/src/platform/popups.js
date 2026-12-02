@@ -36,6 +36,8 @@ export const POPUPS = {
   rundone: { width: 620, height: 480 },
   // A dialog drawn from a list of fields (ui/formpopup.js): create issue and other views' forms; height follows the fields.
   form: { width: 620, height: 560 },
+  // A node's code (ui/code/codepopup.js): the editor with line numbers, the names it can use, apply.
+  code: { width: 980, height: 680 },
 };
 
 /** Kinds the desktop backend may open (lib.rs POPUP_KINDS has the same list). */

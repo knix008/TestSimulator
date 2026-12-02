@@ -65,7 +65,11 @@ MyAgents는 AI 에이전트와 자동화를 **노드를 끌어다 놓아** 만�
 
 ### 입력 소스와 출력 형식
 
-**읽기(입력 소스)** 노드는 작업 폴더의 파일, URL, 직접 쓴 글, 앞 단계의 값에서 읽어 형식대로 풉니다. **저장(출력 대상)** 노드는 값을 고른 형식으로 파일에 쓰거나(확장자 자동) 다음 단계로만 넘깁니다(data: URL).
+**읽기(입력 소스)** 노드가 읽는 곳: 작업 폴더의 파일, **폴더의 여러 파일**(패턴 `*.pdf;*.csv`, 하위 폴더, 최대 개수 — 파일마다 풀어 `files`·`items` 로), **전체 경로의 파일**, URL, **웹 API**(메서드·헤더·본문), **클립보드**, **명령의 출력**, 직접 쓴 글, **Base64·data: URL**, 앞 단계의 값. 고급 설정의 **문자 인코딩**으로 EUC-KR(CP949)·UTF-16·Shift_JIS 등의 글 파일도 읽습니다. 전체 경로와 명령은 설정에서 명령 실행을 허용했을 때만, 클립보드는 이 컴퓨터에서 실행할 때만(웹 서버 아님) 됩니다.
+
+**저장(출력 대상)** 노드가 쓰는 곳: 작업 폴더의 파일(확장자 자동), **전체 경로**, 다음 단계로만(data: URL), **클립보드**, **웹으로 보내기**(웹훅·API, 메서드·헤더). **같이 저장할 형식**을 고르면 같은 이름으로 여러 형식을 한 번에 저장하고, **이미 있으면**에서 덮어쓰기 · 새 이름(번호) · 이름에 날짜·시각 · 뒤에 붙이기(텍스트·CSV·TSV·JSONL)를 고릅니다. 고급 설정의 **UTF-8 BOM** 은 Excel 에서 한글 CSV 를 바로 열 때 씁니다.
+
+**형식 바꿔 저장 (여러 형식)** 노드는 앞 단계의 출력(앞이 저장 노드면 그 파일)이나 고른 파일을 여러 형식으로 바꿔 한 폴더에 한꺼번에 저장하고, **ZIP 하나로 묶기**를 켜면 모두 한 .zip 에 담습니다.
 
 | 형식 | 읽기 결과 | 쓰기 |
 | --- | --- | --- |
@@ -75,10 +79,23 @@ MyAgents는 AI 에이전트와 자동화를 **노드를 끌어다 놓아** 만�
 | PDF | `text`, `pages` | Markdown을 A4 문서로 (한글 포함, 제목·목록·쪽 번호) |
 | Word(.docx) | `text`, `markdown`(제목·목록) | 제목·목록·굵게를 살린 문서 |
 | 그림(png·jpg·gif·webp·bmp·svg) | `width`, `height`, `dataUrl` | 그림 그대로, 글이면 SVG 카드 |
+| TSV · JSON Lines(.jsonl) | `items`, `count` | 행 목록을 탭 구분 / 한 줄에 JSON 하나로 |
+| XML · YAML | `data`(객체, XML 속성은 `@이름`) | 값을 XML 요소 / YAML 로 |
+| 서식 있는 텍스트(.rtf) · OpenDocument(.odt) | `text`, `markdown` | 제목·목록·굵게·표를 살린 문서 |
+| PowerPoint(.pptx) | `slides`(슬라이드마다 제목·글), `text` | `#`/`##` 제목마다 슬라이드 한 장, 아래 줄은 글머리표 |
 
 그림은 **그림 분석** 노드로 모델에게 보여 줄 수 있습니다(Claude, OpenAI, Gemini, Ollama의 비전 모델, Cursor).
 
 ![읽기 → 요약 → PDF로 저장: 저장 노드에서 형식과 파일 경로를 고릅니다](public/doc/images/io-ko.png)
+
+### 노드 코드 편집
+
+메모를 뺀 모든 노드는 하는 일을 JavaScript 로 열어 고칠 수 있습니다. 속성 패널의 **코드 편집…**, 노드 오른쪽 클릭 메뉴, 또는 노드의 `{}` 표시를 두 번 누르면 코드 창이 열립니다. 처음 코드는 내장 동작을 부르는 `await builtin()` 과 지금 설정 목록입니다.
+
+- `input`, `config`, `trigger`, `vars`, `nodes`, `item`, `index`, `run` 을 쓸 수 있고, `builtin(바꿀 설정, 새 입력)` 은 내장 동작을 설정 일부만 바꿔 실행합니다. `render("{{ … }}")` 는 식을 채우고, `port("이름")` 은 출력 포트를 고르며, `console.log` 는 실행 기록에 씁니다. return 한 값이 이 단계의 출력입니다.
+- 창에는 줄 번호·색 구분·문법 검사(오류면 적용 불가)·들여쓰기 정리·기본 코드로·글자 크기 −/+ 가 있고, Tab/Shift+Tab, Ctrl+/ (주석), Ctrl+S 또는 Ctrl+Enter(적용)를 씁니다.
+- **이 코드로 실행**을 끄면 코드는 남기고 내장 동작으로 실행합니다(노드의 `{}` 가 흐려짐). 기본 코드로 되돌려 적용하면 코드가 지워집니다. 모든 변경은 실행 취소됩니다.
+- 코드(JavaScript) 노드는 같은 창에서 자기 코드를 고칩니다.
 
 ### 표현식
 
@@ -321,11 +338,41 @@ Settings › **AI model keys** adds, changes and deletes keys per provider and s
 
 ![Read → Summarize → Save as PDF: the Save node takes the format and the file path](public/doc/images/io-en.png)
 
-The **Read (input source)** node reads a work-folder file, a URL, typed text or the previous step's value and
-parses it; **Save (output target)** writes a value as a file in the chosen format (extension added) or only hands
-it on (a data: URL). Text, Markdown, HTML, CSV, JSON, Excel (.xlsx), PDF (Korean included), Word (.docx) and
-pictures (png, jpg, gif, webp, bmp, svg) are read and written; rows become tables, Markdown becomes styled HTML,
-a PDF or a Word document. The **Image analysis** node shows a picture to a vision model.
+The **Read (input source)** node reads a work-folder file, **several files of a folder** (patterns like
+`*.pdf;*.csv`, subfolders, a maximum — each parsed, as `files` / `items`), **a file by full path**, a URL, **a web
+API** (method, headers, body), **the clipboard**, **a command's output**, typed text, **base64 / data: URLs** or the
+previous step's value. The advanced **Text encoding** reads EUC-KR (CP949), UTF-16, Shift_JIS … text files. Full
+paths and commands need "Allow commands" in Settings; the clipboard works when MyAgents runs on this computer
+(not on a web server).
+
+**Save (output target)** writes to a work-folder file (extension added), **a full path**, the next step only (a
+data: URL), **the clipboard** or **the web** (webhook / API, method and headers). **Also save as** writes the same
+name in more formats at once; **If it exists** chooses overwrite, a new numbered name, the date and time in the
+name, or append (text, CSV, TSV, JSONL). The advanced **UTF-8 BOM** makes Korean CSV open right in Excel.
+
+The **Convert & save (several formats)** node takes the previous output (a Save step's file when it follows one)
+or a chosen file and saves it in several formats into one folder at once; **Bundle into one ZIP** puts them all
+in a single .zip.
+
+Formats read and written: text, Markdown, HTML, CSV, TSV, JSON, JSON Lines, XML (attributes as `@name`), YAML,
+Excel (.xlsx), PDF (Korean included), Word (.docx), rich text (.rtf), OpenDocument text (.odt), PowerPoint
+(.pptx — a slide per `#` / `##` heading, the lines under it as bullets) and pictures (png, jpg, gif, webp, bmp,
+svg). The **Image analysis** node shows a picture to a vision model.
+
+### Editing a node's code
+
+Every node but notes can be opened as JavaScript and changed: **Edit code…** in the properties, the node's
+right-click menu, or a double-click on its `{}` badge opens the code window. The starting code calls the
+built-in step with `await builtin()` and lists the current settings.
+
+- The code sees `input`, `config`, `trigger`, `vars`, `nodes`, `item`, `index` and `run`; `builtin(changes,
+  newInput)` runs the built-in step with some settings changed, `render("{{ … }}")` fills in expressions,
+  `port("name")` picks the output port and `console.log` writes to the run log. What it returns is the output.
+- The window has line numbers, colours, a live syntax check (Apply is off on an error), Tidy indentation, Default
+  code and font size −/+; Tab / Shift+Tab, Ctrl+/ (comment), Ctrl+S or Ctrl+Enter (apply).
+- Turning **Run with this code** off keeps the code but runs the built-in step (the `{}` badge dims). Applying the
+  default code removes it. Every change can be undone.
+- The Code (JavaScript) node edits its own code in the same window.
 
 ### The run result window and printing
 

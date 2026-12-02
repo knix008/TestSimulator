@@ -10,7 +10,7 @@ HTTP, files, commands and human approval — and every run is shown live on the 
 
 ## Features
 
-- **Canvas editor**: 70 node types in 10 groups, drag from the palette (open / close all groups), connect ports,
+- **Canvas editor**: 71 node types in 10 groups, drag from the palette (open / close all groups), connect ports,
   box selection, copy/paste, Undo/Redo, auto arrange that wraps a long flow into rows shaped like the screen,
   fit (centred both ways), a faint 5 × 5 grid on the rulers, minimap, sticky notes, "describe it"
 - **Input and output in many formats**: Read (file, URL, text, the previous step) and Save nodes for text,

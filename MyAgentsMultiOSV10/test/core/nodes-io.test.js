@@ -29,8 +29,8 @@ const step = (r, i) => r.steps[i + 1];
 
 test('the palette has a node of each new kind in every group', () => {
   const by = (c) => NODE_TYPES.filter((d) => d.category === c).length;
-  assert.equal(NODE_TYPES.length, 70);
-  for (const [c, n] of Object.entries({ trigger: 7, ai: 11, knowledge: 4, logic: 13, transform: 12, dev: 7, data: 11 })) assert.equal(by(c), n, c);
+  assert.equal(NODE_TYPES.length, 71);
+  for (const [c, n] of Object.entries({ trigger: 7, ai: 11, knowledge: 4, logic: 13, transform: 12, dev: 7, data: 12 })) assert.equal(by(c), n, c);
 });
 
 test('Save then Read: PDF, Word, Excel, HTML, Markdown, CSV, JSON, text and a picture', async () => {

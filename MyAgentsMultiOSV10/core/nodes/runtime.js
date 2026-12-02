@@ -42,15 +42,16 @@ export function calculate(expression) {
 
 /** Runs a JavaScript function body (the Code node, the javascript tool) in a separate context. Not a security
  * boundary: it is the user's own code on the user's own machine. */
-export async function runCode(code, globals, { timeout = 5000, allowFetch = true, log = () => {} } = {}) {
+export async function runCode(code, globals, { timeout = 5000, wall = timeout * 6, allowFetch = true, log = () => {}, fns = {}, filename = 'code.js' } = {}) {
   const lines = [];
   const consoleLike = { log: (...a) => { const s = a.map(toText).join(' '); lines.push(s); log('info', s); }, warn: (...a) => log('warning', a.map(toText).join(' ')), error: (...a) => log('error', a.map(toText).join(' ')) };
-  const sandbox = { ...structuredClone(globals ?? {}), console: consoleLike, JSON, Math, Date, URL, URLSearchParams, TextEncoder, TextDecoder, setTimeout, clearTimeout, ...(allowFetch ? { fetch } : {}) };
-  const script = new vm.Script(`(async () => {\n${code}\n})()`, { filename: 'code.js' });
+  const sandbox = { ...structuredClone(globals ?? {}), console: consoleLike, JSON, Math, Date, URL, URLSearchParams, TextEncoder, TextDecoder, setTimeout, clearTimeout, ...(allowFetch ? { fetch } : {}), ...fns };
+  // line 1 of the user's code is line 1 in stack traces (the wrapper takes the line before it)
+  const script = new vm.Script(`(async () => {\n${code}\n})()`, { filename, lineOffset: -1 });
   const promise = script.runInNewContext(sandbox, { timeout });
   let timer;
   try {
-    const value = await Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new AppError('CODE_TIMEOUT', `The code ran longer than ${timeout / 1000} s`, 408)), timeout * 6); })]);
+    const value = wall > 0 ? await Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new AppError('CODE_TIMEOUT', `The code ran longer than ${wall / 1000} s`, 408)), wall); })]) : await promise;
     // values made in the sandbox belong to its realm: hand back plain data of this one
     if (value === undefined || value === null || typeof value !== 'object') return value;
     try { return structuredClone(value); } catch { return JSON.parse(JSON.stringify(value)); }

@@ -25,6 +25,7 @@ import { renderIconRef, setIconApiBase } from './ui/iconref.js';
 import { parseRecentPath } from './domain/recent.js';
 import { formHostMessage, renderFormPopup, resetFormPopup } from './ui/formpopup.js';
 import { renderPrintPopup, printPopupAction, printHostMessage } from './print/popup.js';
+import { renderCodePopup, resetCodePopup } from './ui/code/codepopup.js';
 
 const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
@@ -35,7 +36,7 @@ document.documentElement.classList.add(`popup-kind-${kind}`);
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.1';
 
 // ───────────────────────── bridge to the main window
 
@@ -195,6 +196,7 @@ function render() {
       settings: renderSettings, about: renderAbout, confirm: renderConfirm, error: renderError, progress: renderProgress, recent: renderRecent,
       menu: renderMenu, welcome: renderWelcome, color: renderColor, prompt: renderPrompt,
       iconpicker: renderIconPicker, login: renderLogin, form: renderForm, print: () => renderPrintPopup(kind, popupApi), rundone: renderRunDone,
+      code: () => renderCodePopup(popupApi),
     })[kind]?.();
     alignRows();
     updateTabsNav();
@@ -1292,6 +1294,7 @@ function refresh() {
   if (kind === 'color') { state.placed = false; colorDone = false; }
   if (kind === 'iconpicker') picker = null;
   if (kind === 'form') resetFormPopup(popupApi);
+  if (kind === 'code') resetCodePopup();
   if (kind === 'settings') state.db = null;
   if (kind === 'settings' && state.params.themeGroup) state.themeGroup = state.params.themeGroup;
   applyLook();

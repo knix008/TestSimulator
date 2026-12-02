@@ -7,6 +7,7 @@ import { compare, getPath, parsePath, toText } from '../expr.js';
 import { parseJsonAnswer } from '../providers/index.js';
 import * as formats from '../formats.js';
 import { lineDiff } from '../diff.js';
+import { IO_EXECUTORS } from './io.js';
 import { calculate, runCommand, inputText, workPathOf, listOf } from './runtime.js';
 
 const rows = (v) => {
@@ -73,6 +74,7 @@ export function fileEvent(full, workDir, read = true) {
 }
 
 export const MORE_EXECUTORS = {
+  ...IO_EXECUTORS,
   // ── triggers: the payload is the trigger
   'trigger.form': (ctx) => ({ output: ctx.scope.trigger }),
   'trigger.agent': (ctx) => ({ output: ctx.scope.trigger }),
@@ -243,52 +245,6 @@ export const MORE_EXECUTORS = {
   },
 
   // ── input and output sources
-  async 'io.read'(ctx) {
-    const source = ctx.config.source || 'file';
-    const format = ctx.config.format || 'auto';
-    const maxChars = Number(ctx.config.maxChars) || 200000;
-    let bytes;
-    let name = '';
-    let mime = '';
-    let file = null;
-    if (source === 'file') {
-      const full = workPathOf(ctx, toText(ctx.value('path')).trim());
-      if (!fs.existsSync(full)) throw new AppError('FILE_NOT_FOUND', `No file ${full}`, 404);
-      bytes = fs.readFileSync(full);
-      name = full;
-      file = path.relative(ctx.services.workDir(), full).split(path.sep).join('/');
-    } else if (source === 'url') {
-      const url = toText(ctx.value('url')).trim();
-      ({ bytes, mime } = await fetchBytes(url, ctx.signal));
-      name = new URL(url).pathname;
-    } else if (source === 'text') {
-      bytes = Buffer.from(toText(ctx.value('text')), 'utf8');
-    } else {
-      const v = ctx.value('value');
-      const pic = formats.imageBytes(v);
-      if (pic && (format === 'auto' || format === 'image')) { bytes = pic.bytes; mime = pic.mime; } else bytes = Buffer.from(v && typeof v === 'object' && !Buffer.isBuffer(v) ? (typeof v.text === 'string' ? v.text : JSON.stringify(v)) : toText(v), 'utf8');
-    }
-    const out = formats.parse(bytes, format, { name, mime, maxChars });
-    ctx.log('info', `${out.format} · ${bytes.length} bytes${out.pages ? ` · ${out.pages} page(s)` : ''}${out.count != null ? ` · ${out.count} row(s)` : ''}`);
-    return { output: { ...out, source, ...(file ? { file } : {}), name: name ? path.basename(name) : out.name } };
-  },
-  'io.write'(ctx) {
-    const format = ctx.config.format || 'pdf';
-    const value = ctx.value('value');
-    const title = toText(ctx.value('title'));
-    const out = formats.render(value, format, { title });
-    const dataUrl = `data:${out.mime.split(';')[0]};base64,${out.bytes.toString('base64')}`;
-    const preview = ['text', 'markdown', 'html', 'csv', 'json'].includes(format) || out.mime === 'image/svg+xml' ? out.bytes.toString('utf8').slice(0, 200000) : '';
-    if ((ctx.config.target || 'file') === 'output') return { output: { format, mime: out.mime, ext: out.ext, bytes: out.bytes.length, dataUrl, text: preview } };
-    let rel = toText(ctx.value('path')).trim() || `output/result`;
-    if (!new RegExp(`\\.${out.ext}$`, 'i').test(rel)) rel = `${rel.replace(/\.[a-z0-9]{1,5}$/i, '')}.${out.ext}`;
-    const full = workPathOf(ctx, rel);
-    fs.mkdirSync(path.dirname(full), { recursive: true });
-    fs.writeFileSync(full, out.bytes);
-    const fileRel = path.relative(ctx.services.workDir(), full).split(path.sep).join('/');
-    ctx.log('info', `Wrote ${format} · ${out.bytes.length} bytes → ${full}`);
-    return { output: { path: full, file: fileRel, op: 'write', format, mime: out.mime, bytes: out.bytes.length, text: preview, ...(out.bytes.length < 2_000_000 && format === 'image' ? { dataUrl } : {}) } };
-  },
   async 'tool.rss'(ctx) {
     const url = toText(ctx.value('url')).trim();
     const { bytes } = await fetchBytes(url, ctx.signal);

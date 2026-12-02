@@ -10,7 +10,7 @@ const ROWS = [{ 지역: '서울', 금액: 100, note: 'a, "quoted"' }, { 지역: 
 import { PNG } from '../helpers/png.mjs';
 
 test('format names: by file name, MIME type and the bytes themselves', () => {
-  assert.deepEqual(['a.PDF', 'b.docx', 'c.xlsx', 'd.md', 'e.htm', 'f.tsv', 'g.json', 'h.jpeg', 'i.log', 'j.bin'].map((n) => formatOf(n)), ['pdf', 'docx', 'xlsx', 'markdown', 'html', 'csv', 'json', 'image', 'text', 'auto']);
+  assert.deepEqual(['a.PDF', 'b.docx', 'c.xlsx', 'd.md', 'e.htm', 'f.tsv', 'g.json', 'h.jpeg', 'i.log', 'j.bin'].map((n) => formatOf(n)), ['pdf', 'docx', 'xlsx', 'markdown', 'html', 'tsv', 'json', 'image', 'text', 'auto']);
   assert.equal(formatOf('', 'application/pdf'), 'pdf');
   assert.equal(sniff(PNG), 'image');
   assert.equal(sniff(writePdf('x')), 'pdf');

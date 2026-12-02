@@ -197,6 +197,14 @@ export function createCanvas(host, opts) {
 
   // ───────────── drawing
 
+  /** A node with its own code: a {} chip (dimmed while the code is off); a double-click opens the code. */
+  function codeBadge(node) {
+    if (node.type === 'logic.code' || typeof node.code !== 'string' || !node.code.trim()) return '';
+    const off = node.codeOn === false;
+    const tip = lang() === 'ko' ? (off ? '코드가 있지만 꺼져 있음' : '자체 코드로 실행') : (off ? 'Has code, switched off' : 'Runs its own code');
+    return `<span class="node-code ${off ? 'off' : ''}" data-node-code="${escapeHtml(node.id)}" title="${escapeHtml(tip)}">${icon('braces')}</span>`;
+  }
+
   function nodeHtml(node) {
     const def = nodeDef(node.type);
     const cat = categoryOf(def?.category);
@@ -219,7 +227,7 @@ export function createCanvas(host, opts) {
     const extra = opts.summaryExtra?.(node) ?? {};
     return `<div class="${cls}" data-node="${escapeHtml(node.id)}" style="${style}" title="${escapeHtml(node.description || L(def?.desc, lang()))}">
       ${def?.inputs ? '<span class="port in" data-port="in"></span>' : ''}
-      <div class="node-head"><span class="node-icon">${icon(def?.icon ?? 'dot')}</span><span class="node-name">${escapeHtml(node.name)}</span>${node.pinned != null ? `<span class="node-pin" title="pinned">${icon('pin')}</span>` : ''}${badge}</div>
+      <div class="node-head"><span class="node-icon">${icon(def?.icon ?? 'dot')}</span><span class="node-name">${escapeHtml(node.name)}</span>${node.pinned != null ? `<span class="node-pin" title="pinned">${icon('pin')}</span>` : ''}${codeBadge(node)}${badge}</div>
       <div class="node-sub">${escapeHtml(def ? nodeSummary(node, lang(), extra) || L(def.label, lang()) : node.type)}</div>
       ${st?.note ? `<div class="node-note ${st.status}">${escapeHtml(st.note)}</div>` : ''}
       ${outs}
@@ -501,6 +509,8 @@ export function createCanvas(host, opts) {
   }, { passive: false });
 
   on('dblclick', (event) => {
+    const codeEl = event.target.closest('[data-node-code]');
+    if (codeEl && opts.onEditCode) { opts.onEditCode(codeEl.dataset.nodeCode); return; }
     const nodeEl = event.target.closest('.node');
     if (nodeEl) { opts.onOpenNode?.(nodeEl.dataset.node); return; }
     if (event.target.closest('.canvas-minimap')) return;

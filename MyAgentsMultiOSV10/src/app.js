@@ -40,7 +40,7 @@ const appWindow = desktop ? getCurrentWindow() : null;
 const popups = new PopupHost();
 const client = api();
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.1';
 const lang = () => getLanguage();
 
 const state = {

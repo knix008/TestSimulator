@@ -58,6 +58,10 @@
 .node-icon .icon { width: 17px; height: 17px; color: var(--cat) !important; }
 .node-name { flex: 1; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-pin .icon { width: 14px; height: 14px; color: var(--accent) !important; }
+.node-code { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 6px; background: color-mix(in srgb, #7048e8 16%, transparent); cursor: pointer; }
+.node-code .icon { width: 13px; height: 13px; color: #7048e8 !important; }
+.node-code.off { opacity: 0.45; }
+.small-button.has-code .icon { color: #7048e8; }
 .node-sub { padding: 0 72px 0 14px; margin-top: -2px; font-size: 0.82em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node .node-sub:only-of-type { padding-right: 14px; }
 .node-note { position: absolute; left: 10px; right: 10px; bottom: calc(100% + 5px); padding: 4px 8px; border-radius: 7px; font-size: 0.78em; background: color-mix(in srgb, var(--cat) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--cat) 40%, var(--border)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
@@ -163,7 +167,14 @@
 .insp-name:hover, .insp-name:focus { border-color: var(--border); background: var(--surface); outline: none; }
 .insp-type { flex: none; font-size: 0.78em; padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--cat, var(--accent)) 14%, transparent); color: var(--cat, var(--accent)); white-space: nowrap; }
 .insp-desc { margin: -2px 0 0; font-size: 0.88em; }
-.insp-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Action buttons of the right panel (every tab): equal columns, so the buttons line up across rows and down
+   the columns, all the same width and height; narrow panels fall back to fewer columns. */
+.panel-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.panel-actions > .small-button { width: 100%; min-width: 0; justify-content: flex-start; }
+.panel-actions > .small-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#right-panel .small-button { height: 30px; box-sizing: border-box; padding: 0 10px; gap: 6px; }
+#right-panel .small-button > .icon { flex: none; }
+#right-panel .rows > .small-button, #right-panel .field > .small-button { min-width: 140px; }
 .insp-actions .small-button.active { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent); }
 .insp-note { display: flex; gap: 6px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, #7048e8 10%, transparent); font-size: 0.86em; }
 .insp-note .icon { width: 14px; height: 14px; flex: none; margin-top: 2px; }
@@ -229,8 +240,10 @@ details.insp-section[open] > summary { margin-bottom: 4px; }
 
 /* chat */
 .chat-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.chat-tools { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--hairline, var(--border)); }
+.chat-tools { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--hairline, var(--border)); }
 .chat-tools .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-session { display: flex; align-items: center; gap: 6px; }
+.chat-list > .panel-actions { align-self: stretch; }
 .chat-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; }
 .chat-hint { display: flex; gap: 6px; }
 .chat-msg { display: flex; gap: 8px; align-items: flex-end; max-width: 92%; }

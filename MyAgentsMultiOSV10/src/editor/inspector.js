@@ -167,9 +167,10 @@ export function createInspector(host, opts) {
         <input class="insp-name" data-field="$name" value="${escapeHtml(n.name)}" aria-label="${escapeHtml(t('inspector.name'))}" />
         <span class="insp-type" title="${escapeHtml(n.type)}">${escapeHtml(L(def?.label, lang()) || n.type)}</span></div>
       <p class="insp-desc muted">${escapeHtml(L(def?.desc, lang()))}</p>
-      <div class="insp-actions">
+      <div class="insp-actions panel-actions">
         <button class="small-button" data-insp="run-from" title="${escapeHtml(t('inspector.runToHereTip'))}">${icon('play')}<span>${escapeHtml(t('inspector.runToHere'))}</span></button>
         <button class="small-button ${n.disabled ? 'active' : ''}" data-insp="toggle-disabled">${icon('powerOff')}<span>${escapeHtml(n.disabled ? t('inspector.enable') : t('inspector.disable'))}</span></button>
+        ${def?.note ? '' : `<button class="small-button ${n.type !== 'logic.code' && n.code?.trim() && n.codeOn !== false ? 'has-code active' : ''}" data-insp="code" title="${escapeHtml(t('code.editTip'))}">${icon('braces')}<span>${escapeHtml(t('code.edit'))}</span></button>`}
         ${def?.note ? '' : `<button class="small-button ${n.pinned != null ? 'active' : ''}" data-insp="pin" ${step?.output == null && n.pinned == null ? 'disabled' : ''} title="${escapeHtml(t('inspector.pinTip'))}">${icon('pin')}<span>${escapeHtml(n.pinned != null ? t('inspector.unpin') : t('inspector.pin'))}</span></button>`}
       </div>
       ${def?.toolPort ? `<div class="insp-note">${icon('plug')}<span>${escapeHtml(toolsOf.length ? t('inspector.graphTools', { names: toolsOf.join(', ') }) : t('inspector.toolPortHint'))}</span></div>` : ''}
@@ -307,6 +308,7 @@ export function createInspector(host, opts) {
     if (el.dataset.condRemove) { const rows = [...(n.config.conditions ?? [])]; rows.splice(Number(el.dataset.condRemove), 1); change('conditions', rows, { rerender: true }); return; }
     if (el.dataset.expand) {
       const f = (nodeDef(n.type)?.fields ?? []).find((x) => x.key === el.dataset.expand);
+      if (f?.type === 'code' && n.type === 'logic.code' && opts.onEditCode) { opts.onEditCode(n.id); return; }
       if (!f || !opts.expand) return;
       const raw = n.config[f.key] ?? f.default;
       const text = typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2);
@@ -322,6 +324,7 @@ export function createInspector(host, opts) {
     if (el.dataset.openView) { opts.openView?.(el.dataset.openView); return; }
     if (el.dataset.insp === 'toggle-disabled') { opts.onChange(t(n.disabled ? 'inspector.enable' : 'inspector.disable'), (d) => { const x = d.nodes.find((y) => y.id === n.id); if (x) x.disabled = !x.disabled; }); render(); return; }
     if (el.dataset.insp === 'pin') { opts.onPin?.(n.id); return; }
+    if (el.dataset.insp === 'code') { opts.onEditCode?.(n.id); return; }
     if (el.dataset.insp === 'run-from') { opts.onRunTo?.(n.id); return; }
     if ('varAdd' in el.dataset) { changeAgent('variables', [...(doc().variables ?? []), { key: '', value: '' }], { rerender: true }); return; }
     if (el.dataset.varRemove) { const vars = [...(doc().variables ?? [])]; vars.splice(Number(el.dataset.varRemove), 1); changeAgent('variables', vars, { rerender: true }); return; }

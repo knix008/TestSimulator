@@ -15,9 +15,59 @@ export const FORMAT_OPTIONS = [
   { value: 'docx', label: L('Word 문서 (.docx)', 'Word document (.docx)') },
   { value: 'xlsx', label: L('Excel 표 (.xlsx)', 'Excel sheet (.xlsx)') },
   { value: 'image', label: L('그림 (png·jpg·gif·webp·svg)', 'Picture (png, jpg, gif, webp, svg)') },
+  { value: 'tsv', label: L('TSV 탭 구분 (.tsv)', 'TSV tab-separated (.tsv)') },
+  { value: 'jsonl', label: L('JSON Lines (.jsonl)', 'JSON Lines (.jsonl)') },
+  { value: 'xml', label: L('XML (.xml)', 'XML (.xml)') },
+  { value: 'yaml', label: L('YAML (.yaml)', 'YAML (.yaml)') },
+  { value: 'rtf', label: L('서식 있는 텍스트 (.rtf)', 'Rich text (.rtf)') },
+  { value: 'odt', label: L('OpenDocument 문서 (.odt)', 'OpenDocument text (.odt)') },
+  { value: 'pptx', label: L('PowerPoint 슬라이드 (.pptx)', 'PowerPoint slides (.pptx)') },
 ];
-const WRITE_FORMATS = FORMAT_OPTIONS.filter((o) => o.value !== 'auto');
-const TEXT_ONLY = FORMAT_OPTIONS.filter((o) => ['text', 'markdown', 'html', 'csv', 'json'].includes(o.value));
+export const WRITE_FORMATS = FORMAT_OPTIONS.filter((o) => o.value !== 'auto');
+const TEXT_ONLY = FORMAT_OPTIONS.filter((o) => ['text', 'markdown', 'html', 'csv', 'json', 'tsv', 'jsonl', 'xml', 'yaml'].includes(o.value));
+/** Formats a Save node can add to the end of an existing file. */
+export const APPEND_FORMATS = ['text', 'markdown', 'csv', 'tsv', 'jsonl'];
+
+/** Where a Read node reads from. */
+export const READ_SOURCES = [
+  { value: 'file', label: L('파일 (작업 폴더)', 'File (work folder)') },
+  { value: 'folder', label: L('폴더의 여러 파일', 'Several files of a folder') },
+  { value: 'path', label: L('파일 (전체 경로)', 'File (full path)') },
+  { value: 'url', label: L('URL (웹)', 'URL (web)') },
+  { value: 'api', label: L('웹 API (메서드·헤더·본문)', 'Web API (method, headers, body)') },
+  { value: 'clipboard', label: L('클립보드', 'Clipboard') },
+  { value: 'command', label: L('명령의 출력', 'Output of a command') },
+  { value: 'text', label: L('직접 입력한 글', 'Text typed here') },
+  { value: 'base64', label: L('Base64·data: URL', 'Base64 / data: URL') },
+  { value: 'input', label: L('앞 단계의 값', 'The previous step\'s value') },
+];
+
+/** Where a Save node writes to. */
+export const WRITE_TARGETS = [
+  { value: 'file', label: L('파일 (작업 폴더)', 'File (work folder)') },
+  { value: 'path', label: L('파일 (전체 경로)', 'File (full path)') },
+  { value: 'output', label: L('다음 단계로만 (data: URL)', 'Next step only (data: URL)') },
+  { value: 'clipboard', label: L('클립보드 (글)', 'Clipboard (text)') },
+  { value: 'http', label: L('웹으로 보내기 (웹훅·API)', 'Send to the web (webhook, API)') },
+];
+
+/** What a Save node does when the file is there already. */
+export const WRITE_MODES = [
+  { value: 'overwrite', label: L('덮어쓰기', 'Overwrite') },
+  { value: 'number', label: L('새 이름 (번호 붙이기)', 'New name (add a number)') },
+  { value: 'timestamp', label: L('이름에 날짜·시각 붙이기', 'Add the date and time to the name') },
+  { value: 'append', label: L('뒤에 붙이기 (텍스트·CSV·TSV·JSONL)', 'Append (text, CSV, TSV, JSONL)') },
+];
+
+/** Text encodings a Read node decodes. */
+export const ENCODINGS = [
+  { value: 'utf-8', label: L('UTF-8', 'UTF-8') },
+  { value: 'euc-kr', label: L('한국어 (EUC-KR · CP949)', 'Korean (EUC-KR, CP949)') },
+  { value: 'utf-16le', label: L('UTF-16 LE', 'UTF-16 LE') },
+  { value: 'shift_jis', label: L('일본어 (Shift_JIS)', 'Japanese (Shift_JIS)') },
+  { value: 'gb18030', label: L('중국어 (GB18030)', 'Chinese (GB18030)') },
+  { value: 'windows-1252', label: L('서유럽 (Windows-1252)', 'Western (Windows-1252)') },
+];
 
 export const MORE_NODE_TYPES = [
   // ── triggers
@@ -136,22 +186,57 @@ export const MORE_NODE_TYPES = [
     ] },
 
   // ── tools & data: input and output sources
-  { type: 'io.read', category: 'data', icon: 'fileIn', label: L('읽기 (입력 소스)', 'Read (input source)'), desc: L('파일·URL·글에서 읽어 형식대로 풀기 (PDF·Word·Excel·그림…)', 'Reads a file, URL or text and parses it (PDF, Word, Excel, pictures …)'),
+  { type: 'io.read', category: 'data', icon: 'fileIn', label: L('읽기 (입력 소스)', 'Read (input source)'), desc: L('파일·폴더·URL·API·클립보드·명령·글에서 읽어 형식대로 풀기 (PDF·Word·Excel·PowerPoint·그림…)', 'Reads a file, folder, URL, API, clipboard, command or text and parses it (PDF, Word, Excel, PowerPoint, pictures …)'),
     inputs: 1, outputs: ['out'], tool: true, fields: [
-      { key: 'source', type: 'select', default: 'file', label: L('소스', 'Source'), options: [{ value: 'file', label: L('파일 (작업 폴더)', 'File (work folder)') }, { value: 'url', label: L('URL (웹)', 'URL (web)') }, { value: 'text', label: L('직접 입력한 글', 'Text typed here') }, { value: 'input', label: L('앞 단계의 값', 'The previous step\'s value') }] },
+      { key: 'source', type: 'select', default: 'file', label: L('소스', 'Source'), options: READ_SOURCES },
       { key: 'path', type: 'text', expr: true, default: 'inbox/report.pdf', label: L('파일 경로', 'File path'), when: { source: 'file' } },
-      { key: 'url', type: 'text', expr: true, default: 'https://example.com', label: L('URL', 'URL'), when: { source: 'url' } },
+      { key: 'folder', type: 'text', expr: true, default: 'inbox', label: L('폴더 (작업 폴더 안)', 'Folder (in the work folder)'), when: { source: 'folder' } },
+      { key: 'pattern', type: 'text', default: '*.*', label: L('파일 이름 패턴', 'File name pattern'), hint: L('예: *.pdf, *.csv;*.xlsx', 'e.g. *.pdf, *.csv;*.xlsx'), when: { source: 'folder' } },
+      { key: 'recursive', type: 'boolean', default: false, label: L('하위 폴더까지', 'Include subfolders'), when: { source: 'folder' } },
+      { key: 'limit', type: 'number', min: 1, max: 1000, default: 50, label: L('최대 파일 수', 'Max files'), when: { source: 'folder' } },
+      { key: 'fullPath', type: 'text', expr: true, default: '', label: L('전체 경로', 'Full path'), placeholder: L('예: C:\\자료\\보고서.docx', 'e.g. /home/me/report.docx'), hint: L('작업 폴더 밖의 파일 (설정에서 명령 실행을 허용했을 때)', 'A file outside the work folder (when commands are allowed in Settings)'), when: { source: 'path' } },
+      { key: 'url', type: 'text', expr: true, default: 'https://example.com', label: L('URL', 'URL'), when: { source: ['url', 'api'] } },
+      { key: 'method', type: 'select', default: 'GET', label: L('메서드', 'Method'), options: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ value: m, label: L(m, m) })), when: { source: 'api' } },
+      { key: 'headers', type: 'kv', expr: true, default: [], label: L('헤더', 'Headers'), when: { source: 'api' } },
+      { key: 'body', type: 'textarea', expr: true, rows: 3, default: '', label: L('요청 본문', 'Request body'), hint: L('객체면 JSON 으로 보냅니다', 'An object is sent as JSON'), when: { source: 'api', method: ['POST', 'PUT', 'PATCH', 'DELETE'] } },
+      { key: 'command', type: 'text', expr: true, default: 'git log --oneline -20', label: L('명령', 'Command'), hint: L('표준 출력을 읽습니다 (설정에서 명령 실행을 허용했을 때)', 'Reads its standard output (when commands are allowed in Settings)'), when: { source: 'command' } },
       { key: 'text', type: 'textarea', expr: true, rows: 4, default: '', label: L('글', 'Text'), when: { source: 'text' } },
+      { key: 'data', type: 'textarea', expr: true, rows: 3, default: '{{ input.dataUrl || input }}', label: L('Base64 또는 data: URL', 'Base64 or data: URL'), when: { source: 'base64' } },
       { key: 'value', type: 'text', expr: true, default: '{{ input }}', label: L('값', 'Value'), when: { source: 'input' } },
       { key: 'format', type: 'select', default: 'auto', label: L('형식', 'Format'), options: FORMAT_OPTIONS },
+      { key: 'encoding', type: 'select', default: 'utf-8', label: L('문자 인코딩', 'Text encoding'), options: ENCODINGS, advanced: true },
       { key: 'maxChars', type: 'number', min: 1000, max: 2000000, default: 200000, label: L('최대 글자 수', 'Max characters') },
     ] },
-  { type: 'io.write', category: 'data', icon: 'fileOut', label: L('저장 (출력 대상)', 'Save (output target)'), desc: L('값을 형식대로 파일에 쓰기 (PDF·Word·Excel·HTML·그림…)', 'Writes a value as a file (PDF, Word, Excel, HTML, pictures …)'),
+  { type: 'io.write', category: 'data', icon: 'fileOut', label: L('저장 (출력 대상)', 'Save (output target)'), desc: L('값을 형식대로 저장 (PDF·Word·Excel·PowerPoint·HTML·XML·그림…) — 파일·여러 형식·클립보드·웹훅', 'Saves a value in a format (PDF, Word, Excel, PowerPoint, HTML, XML, pictures …) — file, several formats, clipboard, webhook'),
     inputs: 1, outputs: ['out'], tool: true, fields: [
       { key: 'value', type: 'textarea', expr: true, rows: 3, default: '{{ input }}', label: L('내용', 'Content'), hint: L('글·Markdown·행 목록·그림 모두', 'Text, Markdown, rows or a picture') },
       { key: 'format', type: 'select', default: 'pdf', label: L('형식', 'Format'), options: WRITE_FORMATS },
-      { key: 'target', type: 'select', default: 'file', label: L('대상', 'Target'), options: [{ value: 'file', label: L('파일 (작업 폴더)', 'File (work folder)') }, { value: 'output', label: L('다음 단계로만 (data: URL)', 'Next step only (data: URL)') }] },
+      { key: 'also', type: 'multiselect', default: [], label: L('같이 저장할 형식', 'Also save as'), hint: L('같은 이름으로 다른 형식도 저장합니다', 'Saves the same name in more formats'), options: WRITE_FORMATS, when: { target: ['file', 'path'] } },
+      { key: 'target', type: 'select', default: 'file', label: L('대상', 'Target'), options: WRITE_TARGETS },
       { key: 'path', type: 'text', expr: true, default: 'output/report', label: L('파일 경로 (확장자 자동)', 'File path (extension added)'), when: { target: 'file' } },
+      { key: 'fullPath', type: 'text', expr: true, default: '', label: L('전체 경로 (확장자 자동)', 'Full path (extension added)'), placeholder: L('예: D:\\보고\\주간', 'e.g. /home/me/reports/weekly'), hint: L('작업 폴더 밖 (설정에서 명령 실행을 허용했을 때)', 'Outside the work folder (when commands are allowed in Settings)'), when: { target: 'path' } },
+      { key: 'mode', type: 'select', default: 'overwrite', label: L('이미 있으면', 'If it exists'), options: WRITE_MODES, when: { target: ['file', 'path'] } },
+      { key: 'url', type: 'text', expr: true, default: 'https://example.com/hook', label: L('보낼 URL', 'URL to send to'), when: { target: 'http' } },
+      { key: 'method', type: 'select', default: 'POST', label: L('메서드', 'Method'), options: ['POST', 'PUT', 'PATCH'].map((m) => ({ value: m, label: L(m, m) })), when: { target: 'http' } },
+      { key: 'headers', type: 'kv', expr: true, default: [], label: L('헤더', 'Headers'), when: { target: 'http' } },
+      { key: 'title', type: 'text', expr: true, default: '', label: L('문서 제목', 'Document title') },
+      { key: 'bom', type: 'boolean', default: false, label: L('UTF-8 BOM 붙이기 (Excel 에서 CSV 한글)', 'Add a UTF-8 BOM (CSV in Excel)'), advanced: true },
+    ] },
+  { type: 'io.convert', category: 'data', icon: 'fileOut', label: L('형식 바꿔 저장 (여러 형식)', 'Convert & save (several formats)'), desc: L('앞 단계의 출력이나 파일을 여러 형식으로 바꿔 한꺼번에 저장 (ZIP 묶음 가능)', 'Saves the previous output or a file again in several formats at once (optionally one ZIP)'),
+    inputs: 1, outputs: ['out'], tool: true, fields: [
+      { key: 'source', type: 'select', default: 'input', label: L('바꿀 것', 'Convert'), options: [
+        { value: 'input', label: L('앞 단계의 출력', 'The previous step\'s output') },
+        { value: 'file', label: L('파일 (작업 폴더)', 'File (work folder)') },
+        { value: 'path', label: L('파일 (전체 경로)', 'File (full path)') },
+      ] },
+      { key: 'value', type: 'textarea', expr: true, rows: 2, default: '{{ input }}', label: L('값', 'Value'), hint: L('앞 단계가 저장 노드면 그 파일을 읽어 바꿉니다', 'A Save step\'s output: its file is read and converted'), when: { source: 'input' } },
+      { key: 'path', type: 'text', expr: true, default: '{{ input.file }}', label: L('파일 경로', 'File path'), when: { source: 'file' } },
+      { key: 'fullPath', type: 'text', expr: true, default: '', label: L('전체 경로', 'Full path'), when: { source: 'path' } },
+      { key: 'formats', type: 'multiselect', default: ['pdf', 'docx', 'html', 'markdown'], label: L('저장할 형식', 'Formats to save'), options: WRITE_FORMATS },
+      { key: 'folder', type: 'text', expr: true, default: 'output/converted', label: L('저장 폴더 (작업 폴더 안)', 'Folder (in the work folder)') },
+      { key: 'name', type: 'text', expr: true, default: '', label: L('파일 이름 (확장자 없이)', 'File name (no extension)'), placeholder: L('비우면 원래 이름 또는 result', 'Empty = the original name or "result"') },
+      { key: 'mode', type: 'select', default: 'overwrite', label: L('이미 있으면', 'If it exists'), options: WRITE_MODES.filter((m) => m.value !== 'append') },
+      { key: 'zip', type: 'boolean', default: false, label: L('ZIP 하나로 묶기', 'Bundle into one ZIP'), hint: L('모든 형식을 한 .zip 에 담습니다', 'Puts every format into one .zip') },
       { key: 'title', type: 'text', expr: true, default: '', label: L('문서 제목', 'Document title') },
     ] },
   { type: 'tool.rss', category: 'data', icon: 'rss', label: L('RSS·뉴스 피드', 'RSS / news feed'), desc: L('피드의 새 글 목록', 'The latest items of a feed'),

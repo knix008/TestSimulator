@@ -19,7 +19,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 /// by the main window: it can sit outside the main window and closes with it.
 /// The same list as src/platform/popups.js POPUPS.
 const POPUP_KINDS: &[&str] = &[
-    "settings", "about", "confirm", "error", "progress", "recent", "menu", "welcome", "color", "prompt", "iconpicker", "login", "form", "print", "rundone",
+    "settings", "about", "confirm", "error", "progress", "recent", "menu", "welcome", "color", "prompt", "iconpicker", "login", "form", "print", "rundone", "code",
 ];
 
 #[derive(Default)]

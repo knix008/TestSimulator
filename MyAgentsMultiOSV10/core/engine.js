@@ -17,7 +17,8 @@ import { newId } from './ids.js';
 import { AppError, NotFoundError } from './errors.js';
 import { render, toText } from './expr.js';
 import { nodeDef, outputPorts, isTrigger } from './nodes/defs.js';
-import { EXECUTORS } from './nodes/runtime.js';
+import { EXECUTORS, runCode } from './nodes/runtime.js';
+import { customCode } from './nodes/nodecode.js';
 import { chat as providerChat, parseModelRef, providerInfo } from './providers/index.js';
 
 const MAX_STEPS = 2000;
@@ -182,8 +183,10 @@ export function createEngine(core) {
     for (let attempt = 0; ; attempt += 1) {
       try {
         if (ctl.controller.signal.aborted) throw new AppError('CANCELLED', 'Cancelled', 499);
-        const executor = EXECUTORS[node.type];
-        if (!executor) throw new AppError('NO_EXECUTOR', `"${node.type}" cannot run`, 400);
+        const builtin = EXECUTORS[node.type];
+        if (!builtin) throw new AppError('NO_EXECUTOR', `"${node.type}" cannot run`, 400);
+        const code = customCode(node);
+        const executor = code ? (c) => runNodeCode(c, code, builtin) : builtin;
         const res = (await withTimeout(Promise.resolve(executor(ctx)), Number(cfg.timeout) || 0)) ?? {};
         if (res.stop) {
           endStep(ctl, step, { status: res.stop.status === 'failed' ? 'failed' : 'succeeded', output: snapshot({ stop: res.stop.status, message: res.stop.message }), error: res.stop.status === 'failed' ? { code: 'STOPPED', message: res.stop.message || 'Stopped' } : null });
@@ -219,6 +222,30 @@ export function createEngine(core) {
         throw err;
       }
     }
+  }
+
+  /** A node's own code (core/nodes/nodecode.js) in place of its built-in step; builtin() still runs that step. */
+  async function runNodeCode(ctx, code, builtinExec) {
+    let last = null;
+    let chosen = null;
+    const builtin = async (changes, newInput) => {
+      const cfg = { ...ctx.config, ...(changes && typeof changes === 'object' ? { ...changes } : {}) };
+      const input = newInput === undefined ? ctx.input : newInput;
+      const local = { ...ctx.scope, input };
+      const sub = { ...ctx, config: cfg, input, scope: local, render: (v) => render(v, local), value: (key) => render(cfg[key], local) };
+      last = (await Promise.resolve(builtinExec(sub))) ?? {};
+      if (last.stop) return { stop: last.stop.status, message: last.stop.message ?? '' };
+      return last.items ?? last.output ?? null;
+    };
+    const s = ctx.scope;
+    ctx.log('info', 'Running the node\'s own code');
+    const value = await runCode(code, { input: ctx.input, config: ctx.config, trigger: s.trigger, vars: s.vars, nodes: s.nodes, item: s.item, index: s.index, run: s.run }, {
+      timeout: 5000, wall: 0, log: ctx.log, filename: `${ctx.node.name || ctx.node.id}.js`,
+      fns: { builtin, render: (v) => ctx.render(v), port: (name) => { chosen = String(name); return chosen; } },
+    });
+    if (value === undefined && last) return chosen ? { ...last, port: chosen } : last;
+    if (last?.items && Array.isArray(value)) return { items: value };
+    return { output: value === undefined ? null : value, port: chosen ?? last?.port ?? null };
   }
 
   function waitHuman(ctl, step, request) {
