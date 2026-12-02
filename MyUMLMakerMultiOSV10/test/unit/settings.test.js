@@ -45,7 +45,7 @@ test('normalizeSettings clamps every number', () => {
   const low = S.normalizeSettings({ fontSize: 1, zoom: 5, animationSpeed: -10, backgroundOpacity: -1, leftWidth: 0, rightWidth: 0, rowHeight: 1 }, 'ko');
   assert.deepEqual([low.fontSize, low.zoom, low.animationSpeed, low.backgroundOpacity, low.leftWidth, low.rightWidth, low.rowHeight], [S.FONT_SIZE.min, S.ZOOM.min, 0, 0, S.PANEL_MIN.left, S.PANEL_MIN.right, 20]);
   const high = S.normalizeSettings({ fontSize: 99, zoom: 900, animationSpeed: 1000, backgroundOpacity: 500, leftWidth: 5000, rightWidth: 5000, rowHeight: 99 }, 'ko');
-  assert.deepEqual([high.fontSize, high.zoom, high.animationSpeed, high.backgroundOpacity, high.leftWidth, high.rightWidth, high.rowHeight], [S.FONT_SIZE.max, S.ZOOM.max, 300, 100, 600, 700, 44]);
+  assert.deepEqual([high.fontSize, high.zoom, high.animationSpeed, high.backgroundOpacity, high.leftWidth, high.rightWidth, high.rowHeight], [S.FONT_SIZE.max, S.ZOOM.max, 300, 100, 600, 600, 44]);
   const junk = S.normalizeSettings({ fontSize: 'big', zoom: 'x', rowHeight: NaN }, 'ko');
   const base = S.defaultSettings('ko');
   assert.deepEqual([junk.fontSize, junk.zoom, junk.rowHeight], [base.fontSize, 100, 26]);

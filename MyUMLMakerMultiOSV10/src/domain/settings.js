@@ -18,7 +18,9 @@ export const ZOOM = { min: 50, max: 200, step: 10 };
 /** Drawing zoom in percent (toolbar, status bar, Ctrl+wheel). */
 export const CANVAS_ZOOM = { min: 10, max: 800, steps: [10, 15, 20, 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600, 800] };
 /** Narrowest side panels that still show all of their content. */
-export const PANEL_MIN = { left: 240, right: 300, bottom: 90 };
+/** The left and right panels always have the same width (one value, either splitter changes both). */
+export const PANEL_MIN = { left: 240, right: 240, bottom: 90 };
+export const PANEL_MAX = 600;
 /** The bottom (Problems) panel is never taller than this share of the window. */
 export const BOTTOM_MAX_SHARE = 0.6;
 export const BACKGROUND_KINDS = ['animated', 'image', 'none'];
@@ -96,7 +98,7 @@ export function defaultSettings(language = 'ko') {
     showBottomPanel: true,
     bottomHeight: 180,
     leftWidth: 240,
-    rightWidth: 340,
+    rightWidth: 240,
     lastDirectory: null,
     restoreSession: false,
     confirmDelete: true,
@@ -172,8 +174,9 @@ export function normalizeSettings(raw = {}, language) {
   s.backgroundFit = BACKGROUND_FITS.includes(s.backgroundFit) ? s.backgroundFit : base.backgroundFit;
   s.backgroundImage = typeof s.backgroundImage === 'string' && s.backgroundImage ? s.backgroundImage : null;
   s.lastDirectory = typeof s.lastDirectory === 'string' && s.lastDirectory ? s.lastDirectory : null;
-  s.leftWidth = clamp(s.leftWidth, PANEL_MIN.left, 600, base.leftWidth);
-  s.rightWidth = clamp(s.rightWidth, PANEL_MIN.right, 700, base.rightWidth);
+  s.leftWidth = clamp(s.leftWidth, PANEL_MIN.left, PANEL_MAX, base.leftWidth);
+  // The right panel is as wide as the left one.
+  s.rightWidth = s.leftWidth;
   s.bottomHeight = clamp(s.bottomHeight, PANEL_MIN.bottom, 2000, base.bottomHeight);
   s.dateFormat = DATE_FORMATS.includes(s.dateFormat) ? s.dateFormat : base.dateFormat;
   s.rowHeight = clamp(s.rowHeight, 20, 44, 26);

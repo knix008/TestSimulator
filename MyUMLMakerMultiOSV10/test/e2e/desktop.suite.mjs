@@ -817,7 +817,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await app.main.click('#left-panel .panel-header [data-command="leftPanel"]');
     await sleep(300);
     const rail = await app.main.eval(`(() => { const p = document.querySelector('#left-panel'); const expand = p.querySelector('.rail-button.expand'); const title = p.querySelector('.rail-title'); const buttons = [...p.querySelectorAll('.rail-button')]; return { width: p.offsetWidth, expandFirst: buttons[0] === expand, title: title?.textContent.trim(), icons: buttons.every((b) => b.querySelector('svg')), tools: p.querySelectorAll('[data-tool]').length }; })()`);
-    assert.ok(rail.width < 80 && rail.expandFirst && rail.title && rail.icons && rail.tools > 0, JSON.stringify(rail));
+    assert.ok(rail.width <= 44 && rail.expandFirst && rail.title && rail.icons && rail.tools > 0, JSON.stringify(rail));
     await app.main.click('#left-panel .rail-button.expand');
     await app.main.click('#right-panel .panel-header [data-command="rightPanel"]');
     await sleep(300);
@@ -838,6 +838,34 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     const clipped = await app.main.eval(`[...document.querySelectorAll('#left-panel .stencil-toggle span, #left-panel .panel-header span, #left-panel .tool-item span')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis').map((e) => e.textContent)`);
     assert.deepEqual(clipped, [], 'all labels fit at the minimum width');
     await W(app, `(a.updateSettings({ leftWidth: 240 }), 1)`);
+  } },
+  { group: '창', name: '좌우 패널 폭은 같다 (어느 쪽 경계를 끌어도 둘 다), 우측 내용은 최소 폭에서도 잘리지 않음, 제목 줄 패널 버튼은 툴바 버튼과 같은 크기·빨간색', async run(app) {
+    await freshSample(app);
+    await W(app, `(a.updateSettings({ showLeftPanel: true, showRightPanel: true }), 1)`);
+    await sleep(300);
+    const widths = () => app.main.eval(`[document.querySelector('#left-panel').offsetWidth, document.querySelector('#right-panel').offsetWidth]`);
+    let [left, right] = await widths();
+    assert.ok(Math.abs(left - right) <= 1, `same width at the start: ${left} / ${right}`);
+    const split = await app.main.center('[data-split="right"]');
+    await app.main.drag(split, { x: split.x - 90, y: split.y });
+    await sleep(300);
+    const [left2, right2] = await widths();
+    assert.ok(right2 > right + 50 && Math.abs(left2 - right2) <= 1, `the right splitter widens both: ${left2} / ${right2}`);
+    await W(app, `(a.updateSettings({ leftWidth: 240, rightWidth: 240 }), 1)`);
+    await sleep(300);
+    [left, right] = await widths();
+    assert.ok(Math.abs(left - right) <= 1, `${left} / ${right}`);
+    const clipped = await app.main.eval(`[...document.querySelectorAll('#right-panel .panel-header span, #right-panel .tree-row .name, #right-panel button span, #right-panel label')].filter((e) => e.offsetWidth > 0 && e.scrollWidth > e.clientWidth + 1 && !['ellipsis'].includes(getComputedStyle(e).textOverflow)).map((e) => e.textContent.trim()).slice(0, 8)`);
+    assert.deepEqual(clipped, [], 'right panel labels fit at the minimum width');
+    assert.ok(await app.main.eval(`document.querySelector('#right-panel').scrollWidth <= document.querySelector('#right-panel').clientWidth + 1`), 'no sideways overflow in the right panel');
+    const look = await app.main.eval(`(() => { const tb = document.querySelector('#toolbar .tool-button').getBoundingClientRect(); const tbIcon = document.querySelector('#toolbar .tool-button .icon').getBoundingClientRect(); return [...document.querySelectorAll('#menubar .title-panel-toggles .tool-button')].map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector('.icon'); const ir = i.getBoundingClientRect(); return { same: Math.round(r.width) === Math.round(tb.width) && Math.round(r.height) === Math.round(tb.height) && Math.round(ir.width) === Math.round(tbIcon.width), color: getComputedStyle(i).color, red: getComputedStyle(document.documentElement).getPropertyValue('--tone-red').trim() }; }); })()`);
+    assert.equal(look.length, 3);
+    for (const b of look) {
+      assert.ok(b.same, `toolbar button size: ${JSON.stringify(look)}`);
+      const nums = (b.color.match(/[d.]+/g) ?? []).map(Number);
+      const [r, g, bl] = b.color.startsWith('color(') ? nums.map((n) => n * 255) : nums;
+      assert.ok(r > 180 && g < 130 && bl < 130, `red: ${b.color}`);
+    }
   } },
   { group: '창', name: '다이어그램 탭이 넘치면 스크롤바 대신 오른쪽 끝에 ‹ › 버튼 (넘칠 때만, 실제 마우스)', async run(app) {
     await freshProject(app);
@@ -1190,17 +1218,18 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
   } },
 
   // ───────────────────────── bottom panel: problems
-  { group: '문제 패널', name: '아래 패널 켜고 끄기: 툴바 버튼·Ctrl+J·× 단추·상태 표시줄 개수 (실제 마우스·키보드)', async run(app) {
+  { group: '문제 패널', name: '아래 패널 켜고 끄기: 제목 줄 버튼·Ctrl+J·× 단추·상태 표시줄 개수 (실제 마우스·키보드)', async run(app) {
     await freshSample(app);
     await W(app, `(a.updateSettings({ showBottomPanel: true }), 1)`);
     await sleep(300);
-    const shown = () => app.main.eval(`(() => { const p = document.querySelector('#bottom-panel'); const r = p.getBoundingClientRect(); return { on: getComputedStyle(p).display !== 'none' && r.height > 40, pressed: document.querySelector('#toolbar [data-command="bottomPanel"]').getAttribute('aria-pressed'), setting: window.__myumlmaker.state.settings.showBottomPanel }; })()`);
+    const shown = () => app.main.eval(`(() => { const p = document.querySelector('#bottom-panel'); const r = p.getBoundingClientRect(); return { on: getComputedStyle(p).display !== 'none' && r.height > 40, pressed: document.querySelector('#menubar [data-command="bottomPanel"]').getAttribute('aria-pressed'), setting: window.__myumlmaker.state.settings.showBottomPanel }; })()`);
     const expect = async (on, how) => { await sleep(300); const s = await shown(); assert.deepEqual([s.on, s.setting, s.pressed], [on, on, String(on)], `${how}: ${JSON.stringify(s)}`); };
     await expect(true, 'shown by default');
+    assert.ok(await app.main.eval(`(() => { const g = document.querySelector('#menubar .title-panel-toggles'); const min = document.querySelector('[data-window="minimize"]'); const order = [...document.querySelector('#menubar').children].map((el) => el.className.split(' ')[0]); return g.nextElementSibling === min.parentElement && g.getBoundingClientRect().right <= min.getBoundingClientRect().left + 1 && order.indexOf('app-brand') < order.lastIndexOf('menubar-item') && order.lastIndexOf('menubar-item') < order.indexOf('app-brand-project') && [...g.querySelectorAll('[data-command]')].map((b) => b.dataset.command).join() === 'leftPanel,bottomPanel,rightPanel'; })()`), 'title row: brand · Home…Help · project · panel toggles (left, bottom, right) · minimize');
     assert.ok(await app.main.eval(`(() => { const p = document.querySelector('#bottom-panel').getBoundingClientRect(); const c = document.querySelector('.canvas-scroll').getBoundingClientRect(); return p.top >= c.bottom - 1; })()`), 'under the canvas');
-    await clickOn(app.main, '#toolbar [data-command="bottomPanel"]');
+    await clickOn(app.main, '#menubar [data-command="bottomPanel"]');
     await expect(false, 'the toolbar button hides it');
-    await clickOn(app.main, '#toolbar [data-command="bottomPanel"]');
+    await clickOn(app.main, '#menubar [data-command="bottomPanel"]');
     await expect(true, 'and shows it');
     await app.main.eval(`document.querySelector('.canvas-scroll').focus(); 1`);
     await app.main.key('j', 2);
@@ -1209,6 +1238,13 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await expect(true, 'Ctrl+J shows it');
     await clickOn(app.main, '#bottom-panel .problems-header [data-command="bottomPanel"]');
     await expect(false, 'the × closes it');
+    // Folded, the panel keeps its tab strip; the tab unfolds it.
+    const folded = await app.main.eval(`(() => { const p = document.querySelector('#bottom-panel'); const tab = p.querySelector('.bottom-tabbar .bottom-tab'); const r = tab?.getBoundingClientRect(); return { tab: Boolean(tab && r.height > 15 && r.width > 40), text: tab?.textContent.trim(), height: Math.round(p.getBoundingClientRect().height) }; })()`);
+    assert.ok(folded.tab && /문제|Problems/.test(folded.text) && folded.height < 40, `the tabs stay visible when folded: ${JSON.stringify(folded)}`);
+    await clickOn(app.main, '#bottom-panel .bottom-tabbar .bottom-tab');
+    await expect(true, 'the tab unfolds it');
+    await clickOn(app.main, '#bottom-panel .problems-header [data-command="bottomPanel"]');
+    await expect(false, 'folded again');
     await app.main.waitFor(`Boolean(document.querySelector('#statusbar [data-problems-open]'))`, { timeout: 4000, message: 'the status bar counts the problems' });
     await clickOn(app.main, '#statusbar [data-problems-open]');
     await expect(true, 'the status bar count opens it');
@@ -1372,7 +1408,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     await clickOn(page, '[data-id="custom:theme-custom-settings"]');
     page.close();
     const settings = await app.popup('settings');
-    await settings.waitFor(`Boolean(document.querySelector('[data-theme-group="custom"].active') && document.querySelector('[data-custom-color]'))`, { timeout: 5000 });
+    await settings.waitFor(`(() => { const sec = document.querySelector('[data-theme-section="custom"]'); const body = sec?.closest('.popup-body, .tab-body, .settings-body') ?? document.scrollingElement; if (!sec || !document.querySelector('[data-custom-color]')) return false; const r = sec.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; })()`, { timeout: 5000, message: 'Settings opens at the custom theme section' });
     settings.close();
     await closePopups(app);
     await W(app, `a.updateSettings({ theme: 'light' })`);
@@ -2665,11 +2701,17 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     const page = await app.popup('settings');
     const tabs = await page.eval(`[...document.querySelectorAll('.tabs [data-action="tab"]')].map((t) => t.dataset.value)`);
     assert.deepEqual(tabs, ['general', 'start', 'appearance', 'font', 'background', 'diagram', 'database', 'recent', 'shortcuts']);
-    assert.equal(await page.eval(`document.querySelectorAll('.theme-list .theme-row').length`), 20);
-    await page.click('[data-theme-group="dark"]');
-    assert.equal(await page.eval(`document.querySelectorAll('.theme-list .theme-row').length`), 20);
-    await page.click('[data-theme-group="custom"]');
-    assert.ok(await page.eval(`document.querySelectorAll('[data-custom-color]').length >= 10`), 'custom colours');
+    // Every theme on one page: no sub-tabs, sections System · Dark 20 · Light 20 · Custom.
+    const look = await page.eval(`({ subTabs: document.querySelectorAll('[data-theme-group]').length, sections: [...document.querySelectorAll('[data-theme-section]')].map((x) => x.dataset.themeSection), dark: document.querySelectorAll('[data-theme-section="dark"] .theme-row').length, light: document.querySelectorAll('[data-theme-section="light"] .theme-row').length, custom: document.querySelectorAll('[data-theme-section="custom"] [data-custom-color]').length })`);
+    assert.equal(look.subTabs, 0, 'no sub-tabs');
+    assert.deepEqual(look.sections, ['system', 'dark', 'light', 'custom']);
+    assert.deepEqual([look.dark, look.light], [20, 20]);
+    assert.ok(look.custom >= 10, 'custom colours');
+    // The close (×) turns red under the real mouse.
+    const x = await page.center('.popup-head [data-action="close"]');
+    await page.mouse('mouseMoved', x.x, x.y, { button: 'none' });
+    await page.waitFor(`getComputedStyle(document.querySelector('.popup-head [data-action="close"]')).backgroundColor === 'rgb(196, 43, 28)'`, { timeout: 3000, message: 'close × is red on hover' });
+    await page.mouse('mouseMoved', 5, 5, { button: 'none' });
     await page.click('.tabs [data-value="font"]');
     await page.waitFor(`document.querySelectorAll('#font-family option').length > 20`, { timeout: 20000 });
     const family = await page.eval(`[...document.querySelectorAll('#font-family option')].map((o) => o.value).find((f) => /Arial|Malgun|맑은|Segoe/.test(f))`);

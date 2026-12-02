@@ -33,7 +33,7 @@ import { countProblems, filterProblems, groupProblems, problemField, problemRows
 import * as Tr from './domain/trace.js';
 import { addRecent, loadRecent, loadRecentDirs, removeRecent, storeRecent, storeRecentDirs } from './domain/recent.js';
 import {
-  loadSettings, PANEL_MIN, BOTTOM_MAX_SHARE, PRINT_KEY, RECENT_DIRS_KEY, RECENT_KEY, SESSION_KEY, STORAGE_KEY, storeSettings, ZOOM, CANVAS_ZOOM, zoomStep, dbConfig, dbDescribe, dbProblems, ANIMATIONS, LINE_STYLES, DIAGRAM_THEME_IDS,
+  loadSettings, PANEL_MIN, PANEL_MAX, BOTTOM_MAX_SHARE, PRINT_KEY, RECENT_DIRS_KEY, RECENT_KEY, SESSION_KEY, STORAGE_KEY, storeSettings, ZOOM, CANVAS_ZOOM, zoomStep, dbConfig, dbDescribe, dbProblems, ANIMATIONS, LINE_STYLES, DIAGRAM_THEME_IDS,
 } from './domain/settings.js';
 import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
@@ -1367,7 +1367,7 @@ const TOOLBAR = [
   ['generateCode', 'reverse', 'validate'],
 ];
 /** The panel toggles sit in the title row, just left of the minimize button. */
-const TITLE_PANEL_TOGGLES = ['leftPanel', 'rightPanel', 'bottomPanel'];
+const TITLE_PANEL_TOGGLES = ['leftPanel', 'bottomPanel', 'rightPanel'];
 /** Right end of the toolbar: tutorial, theme (random + dropdown), language, settings, about. */
 const TOOLBAR_RIGHT = ['tutorial', 'themeSplit', 'language', 'settings', 'about'];
 commands.lineStyleMenu = { icon: 'lineStyles', label: 'action.lineStyleMenu', enabled: () => selectedViews().some(M.isEdgeView), run: (context) => showMenu(menuItems(SUBMENUS.lineStyle.items), context?.anchor ?? anchorFor('lineStyleMenu'), 'context', { header: { icon: 'lineRectilinear', title: t('submenu.lineStyle') } }) };
@@ -1664,7 +1664,7 @@ function renderRight() {
     explorerView = null;
     panel.innerHTML = `<div class="panel-rail">
       <button class="rail-button expand" data-command="rightPanel" title="${escapeHtml(t('panel.expandRight'))}" aria-label="${escapeHtml(t('panel.expandRight'))}">${icon('chevronLeft')}<span class="rail-label">${escapeHtml(t('panel.expand'))}</span></button>
-      <div class="rail-title">${icon('umlModel')}<span>${escapeHtml(t('panel.explorerShort'))}</span></div></div>`;
+      <div class="rail-title" title="${escapeHtml(t('panel.explorer'))}">${icon('umlModel')}<span>${escapeHtml(t('panel.explorerShort'))}</span></div></div>`;
     return;
   }
   if (!panel.querySelector('#explorer')) {
@@ -3050,17 +3050,31 @@ function problemRowHtml(r) {
   </div>`;
 }
 
-/** The bottom panel: header (counts, filters, Validate all, close) and the problem list. */
+/** The folded bottom panel: only its tab strip (Problems with the counts) and an unfold button; the tab unfolds it. */
+function renderBottomTabs(panel) {
+  const counts = countProblems(problemList());
+  const tip = `${t('problems.title')} (${keyLabel('Ctrl+J')})`;
+  const html = `<div class="bottom-tabbar" role="tablist" aria-label="${escapeHtml(t('problems.title'))}">
+      <button class="bottom-tab" role="tab" aria-selected="false" data-command="bottomPanel" title="${escapeHtml(tip)}">${icon('problems')}<span>${escapeHtml(t('problems.title'))}</span><span class="problem-count error">${icon('error')}<b>${counts.error}</b></span><span class="problem-count warning">${icon('warning')}<b>${counts.warning}</b></span></button>
+      <span class="grow"></span>
+      <button class="icon-button" data-command="bottomPanel" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">${icon('chevronUp')}</button>
+    </div>`;
+  if (panel.dataset.folded !== html) { panel.innerHTML = html; panel.dataset.folded = html; panel.dataset.lang = ''; }
+}
+
+/** The bottom panel: header (the Problems tab, counts, filters, Validate all, close) and the problem list. */
 function renderProblems() {
   const panel = root.querySelector('#bottom-panel');
-  if (!panel || !state.settings.showBottomPanel) return;
+  if (!panel) return;
+  if (!state.settings.showBottomPanel) return renderBottomTabs(panel);
+  delete panel.dataset.folded;
   const f = state.problemFilter;
-  if (panel.dataset.lang !== lang() || !panel.querySelector('.problems-header')) {
+  if (panel.dataset.lang !== lang() || !panel.querySelector('.problems-list')) {
     panel.dataset.lang = lang();
     const seg = (id, label, glyph) => `<button class="segment" data-problem-severity="${id}" role="radio" title="${escapeHtml(label)}">${glyph ? icon(glyph) : ''}<span>${escapeHtml(label)}</span></button>`;
     panel.innerHTML = `
       <div class="problems-header">
-        <span class="problems-title">${icon('problems')}<span>${escapeHtml(t('problems.title'))}</span></span>
+        <span class="problems-title bottom-tab active" role="tab" aria-selected="true">${icon('problems')}<span>${escapeHtml(t('problems.title'))}</span></span>
         <span class="problem-count error" data-problem-count="error">${icon('error')}<b>0</b></span>
         <span class="problem-count warning" data-problem-count="warning">${icon('warning')}<b>0</b></span>
         <span class="segmented small" role="radiogroup" aria-label="${escapeHtml(t('problems.severityFilter'))}">${seg('all', t('problems.all'))}${seg('error', t('problems.errors'), 'error')}${seg('warning', t('problems.warnings'), 'warning')}</span>
@@ -3999,17 +4013,19 @@ function bindEvents() {
     const side = splitter.dataset.split;
     if ((side === 'left' && !state.settings.showLeftPanel) || (side === 'right' && !state.settings.showRightPanel)) return;
     event.preventDefault();
-    const key = side === 'left' ? 'leftWidth' : 'rightWidth';
-    const startWidth = state.settings[key];
-    const minimum = side === 'left' ? PANEL_MIN.left : PANEL_MIN.right;
+    // One width for both side panels: either splitter resizes both.
+    const startWidth = state.settings.leftWidth;
+    const minimum = Math.max(PANEL_MIN.left, PANEL_MIN.right);
     pointerDrag(event, {
       cursor: 'col-resize',
       move: (dx) => {
-        const width = Math.max(minimum, Math.min(700, startWidth + (side === 'left' ? dx : -dx)));
-        root.style.setProperty(side === 'left' ? '--left-width' : '--right-width', `${width}px`);
-        state.settings[key] = width;
+        const width = Math.max(minimum, Math.min(PANEL_MAX, startWidth + (side === 'left' ? dx : -dx)));
+        root.style.setProperty('--left-width', `${width}px`);
+        root.style.setProperty('--right-width', `${width}px`);
+        state.settings.leftWidth = width;
+        state.settings.rightWidth = width;
       },
-      end: (e, moved) => { if (moved) updateSettings({ [key]: state.settings[key] }, { quiet: true }); },
+      end: (e, moved) => { if (moved) updateSettings({ leftWidth: state.settings.leftWidth, rightWidth: state.settings.leftWidth }, { quiet: true }); },
     });
   }));
 

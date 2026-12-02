@@ -312,19 +312,18 @@ function themeRow(theme, active) {
   </button>`;
 }
 
+/** Every theme at once, one section after another (no sub-tabs): System, Dark, Light and the custom theme's editor. */
 function settingsAppearance() {
   const current = s().theme;
-  const group = state.themeGroup ?? (current === CUSTOM ? 'custom' : DARK_THEMES.some((theme) => theme.id === current) ? 'dark' : 'light');
-  state.themeGroup = group;
-  const groups = [['dark', 'moon', t('settings.themeDark', { count: DARK_THEMES.length })], ['light', 'sun', t('settings.themeLight', { count: LIGHT_THEMES.length })], ['custom', 'palette', t('settings.themeCustom')]];
-  const head = `<div class="row theme-head">
-    <span class="segmented" role="tablist">${groups.map(([id, glyph, label]) => `<button class="segment ${group === id ? 'active' : ''}" data-theme-group="${id}" role="tab" aria-selected="${group === id}" title="${escapeHtml(label)}">${icon(glyph)}<span>${escapeHtml(label)}</span></button>`).join('')}</span>
-    <span class="grow"></span>
-    <button class="theme-row compact ${current === SYSTEM ? 'active' : ''}" data-setting="theme" data-value="${SYSTEM}" title="${escapeHtml(themeName(SYSTEM, L()))}">${icon('sun')}<span class="theme-name">${escapeHtml(themeName(SYSTEM, L()))}</span>${current === SYSTEM ? icon('check', 'icon check') : ''}</button>
-  </div>`;
-  if (group === 'custom') return head + customThemeEditor();
-  const list = group === 'dark' ? DARK_THEMES : LIGHT_THEMES;
-  return `${head}<div class="theme-list" role="radiogroup">${list.map((theme) => themeRow(theme, current === theme.id)).join('')}</div>`;
+  const section = (id, glyph, title, body) => `<section class="theme-section" data-theme-section="${id}"><h3 class="section-title">${icon(glyph)}<span>${escapeHtml(title)}</span></h3>${body}</section>`;
+  const list = (themes, label) => `<div class="theme-list" role="radiogroup" aria-label="${escapeHtml(label)}">${themes.map((theme) => themeRow(theme, current === theme.id)).join('')}</div>`;
+  const system = `<div class="row theme-head"><button class="theme-row compact ${current === SYSTEM ? 'active' : ''}" data-setting="theme" data-value="${SYSTEM}" title="${escapeHtml(themeName(SYSTEM, L()))}">${icon('sun')}<span class="theme-name">${escapeHtml(themeName(SYSTEM, L()))}</span>${current === SYSTEM ? icon('check', 'icon check') : ''}</button></div>`;
+  const darkLabel = t('settings.themeDark', { count: DARK_THEMES.length });
+  const lightLabel = t('settings.themeLight', { count: LIGHT_THEMES.length });
+  return section('system', 'sun', themeName(SYSTEM, L()), system)
+    + section('dark', 'moon', darkLabel, list(DARK_THEMES, darkLabel))
+    + section('light', 'sun', lightLabel, list(LIGHT_THEMES, lightLabel))
+    + section('custom', 'palette', t('settings.themeCustom'), customThemeEditor());
 }
 
 /** Custom theme: dark/light, the editable colours, copy from the current theme; a warning when text would be hard to read. */
@@ -1776,7 +1775,7 @@ function pickerKey(event) {
 // ───────────────────────── events
 
 root.addEventListener('click', async (event) => {
-  const target = event.target.closest('[data-action], [data-setting], .menu-item, [data-theme-group], [data-pick-theme], [data-draft-segment], [data-print-segment], [data-draft-swatch], [data-pick-design], [data-pick-quick], [data-pick-color], [data-trace-segment], [data-bg], [data-bg-action]');
+  const target = event.target.closest('[data-action], [data-setting], .menu-item, [data-pick-theme], [data-draft-segment], [data-print-segment], [data-draft-swatch], [data-pick-design], [data-pick-quick], [data-pick-color], [data-trace-segment], [data-bg], [data-bg-action]');
   if (!target || target.disabled) return undefined;
   if (kind === 'background' && target.dataset.bg !== undefined) return setBackgroundDraft(target.dataset.bg, target.dataset.value);
   if (kind === 'background' && target.dataset.bgAction) {
@@ -1793,7 +1792,6 @@ root.addEventListener('click', async (event) => {
     const raw = target.dataset.value;
     return update({ [key]: typeof s()[key] === 'number' ? Number(raw) : raw });
   }
-  if (target.dataset.themeGroup) { state.themeGroup = target.dataset.themeGroup; return render(); }
   if (target.dataset.pickTheme) { pickerDone = true; return close({ theme: target.dataset.pickTheme }); }
   if (target.dataset.pickDesign) { const [design, variant] = target.dataset.pickDesign.split(':'); return close({ action: 'design', design, variant: Number(variant) }); }
   if (target.dataset.pickQuick) { const [color, variant] = target.dataset.pickQuick.split(':'); return close({ action: 'quick', color: Number(color), variant }); }
@@ -2112,6 +2110,14 @@ function keepFocus(draw) {
   if (selector) root.querySelector(selector)?.focus();
 }
 
+/** Opened for one theme group (the theme menu's "Custom theme settings…"): show that section of Appearance. */
+function revealThemeGroup() {
+  if (kind !== 'settings' || !state.themeGroup) return;
+  const group = state.themeGroup;
+  state.themeGroup = null;
+  requestAnimationFrame(() => root.querySelector(`[data-theme-section="${group}"]`)?.scrollIntoView({ block: 'start' }));
+}
+
 function refresh() {
   state.params = popupParams(kind);
   state.settings = loadSettings(globalThis.localStorage);
@@ -2132,6 +2138,7 @@ function refresh() {
   if (kind === 'settings' && state.params.themeGroup) state.themeGroup = state.params.themeGroup;
   applyLook();
   render();
+  revealThemeGroup();
 }
 
 if (desktop) {
@@ -2153,6 +2160,7 @@ window.addEventListener('resize', () => { if (kind === 'print') fitPreview(); })
 
 applyLook();
 render();
+revealThemeGroup();
 
 // Test hook (E2E): state and actions of this popup.
 window.__myumlmakerPopup = { kind, state, render, close, errorReport, printLayout, refresh };
