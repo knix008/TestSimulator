@@ -16,7 +16,7 @@ import { confirmBox, toast } from '../editor/dialogs.js';
 import { colorOf, initials } from './coauthor.js';
 import * as CS from './collabStore.js';
 
-export const view = { filter: 'all', scope: 'slide', objectId: null, activeId: null, drafts: new Map(), editing: null };
+export const view = { filter: 'all', scope: 'slide', objectId: null, activeId: null, drafts: new Map(), editing: null, history: new Set() };
 const me = () => { const d = settings.get('db') || {}; return d.owner || settings.get('author') || 'Me'; };
 export const markersShown = () => (settings.get('collab') || {}).showMarkers !== false;
 export function setMarkers(on) { settings.patch('collab', { showMarkers: on }); store.emit('slide'); }
@@ -87,14 +87,22 @@ export function setResolved(id, resolved) {
   const f = findComment(id);
   if (f) store.change(resolved ? t('cm.resolve') : t('cm.reopen'), () => { f.c.resolved = resolved; });
 }
+/** Anyone may edit a memo or reply; each edit is recorded as { by, time, prev } in it.edits
+ *  (oldest first), so the pane can show who changed it and what it said before. */
 export function editText(id, replyId, text) {
   const f = findComment(id);
   if (!f) return;
+  const next = String(text).trim();
+  const cur = replyId ? f.c.replies.find((r) => r.id === replyId) : f.c;
+  if (!cur || !next || next === cur.text) return;
   store.change(t('cm.edit'), () => {
     const it = replyId ? f.c.replies.find((r) => r.id === replyId) : f.c;
-    if (it) { it.text = text; it.mentions = parseMentions(text); }
+    if (!it) return;
+    (it.edits ||= []).push({ by: me(), time: new Date().toISOString(), prev: it.text });
+    it.text = next; it.mentions = parseMentions(next);
   });
 }
+
 export function deleteComment(id, replyId = null) {
   const f = findComment(id);
   if (!f) return;
@@ -278,15 +286,30 @@ function threadCard(entry, showSlide) {
   card.dataset.id = c.id;
   const tgt = c.target ? findElement(entry.slide, c.target)?.el : null;
   const anchorLabel = c.target ? (tgt?.name || tgt?.type || t('cm.object')) : t('cm.slideMemo');
-  const entryHtml = (it, isReply) => `<div class="cm-entry${isReply ? ' reply' : ''}" data-reply="${isReply ? escapeHtml(it.id) : ''}">${avatar(it.author)}<div class="cm-body"><div class="cm-head"><span class="cm-author">${escapeHtml(it.author)}</span><span class="cm-time">${escapeHtml(when(it.time))}</span><span class="cm-acts"></span></div><div class="cm-text">${markup(it.text, it.mentions)}</div></div></div>`;
+  const histKey = (it) => `${c.id}:${it.id}`;
+  const editedHtml = (it) => {
+    const ed = it.edits || [];
+    if (!ed.length) return '';
+    const last = ed[ed.length - 1];
+    const open = view.history.has(histKey(it));
+    const rows = open ? `<div class="cm-history">${[...ed].reverse().map((e) => `<div class="cm-hist-row"><div class="cm-hist-head">${avatar(e.by)}<span class="cm-author">${escapeHtml(e.by)}</span><span class="cm-time">${escapeHtml(when(e.time))}</span></div><div class="cm-hist-prev" title="${escapeHtml(t('cm.histBefore'))}">${escapeHtml(e.prev)}</div></div>`).join('')}<div class="cm-hist-row origin"><div class="cm-hist-head">${avatar(it.author)}<span class="cm-author">${escapeHtml(it.author)}</span><span class="cm-time">${escapeHtml(when(it.time))}</span><span class="cm-hist-tag">${escapeHtml(t('cm.histCreated'))}</span></div></div></div>` : '';
+    return `<button type="button" class="cm-edited${open ? ' on' : ''}" data-hist="${escapeHtml(histKey(it))}" title="${escapeHtml(t('cm.histShow'))}">${icon('history')}<span>${escapeHtml(t('cm.editedBy', { name: last.by, time: when(last.time), n: ed.length }))}</span></button>${rows}`;
+  };
+  const entryHtml = (it, isReply) => `<div class="cm-entry${isReply ? ' reply' : ''}" data-reply="${isReply ? escapeHtml(it.id) : ''}">${avatar(it.author)}<div class="cm-body"><div class="cm-head"><span class="cm-author">${escapeHtml(it.author)}</span><span class="cm-time">${escapeHtml(when(it.time))}</span><span class="cm-acts"></span></div><div class="cm-text">${markup(it.text, it.mentions)}</div>${editedHtml(it)}</div></div>`;
   card.innerHTML = `<div class="cm-meta">${showSlide ? `<span class="badge">${escapeHtml(t('co.slideN', { n: slideNo }))}</span>` : ''}<span class="badge ${c.target ? 'amber' : ''}">${icon(c.target ? 'shape' : 'comment')}${escapeHtml(anchorLabel)}</span>${c.resolved ? `<span class="badge green">${icon('check')}${escapeHtml(t('cm.resolved'))}</span>` : ''}</div>`
     + entryHtml(c, false) + (c.replies || []).map((r) => entryHtml(r, true)).join('');
-  // per-entry actions: edit (own), delete
+  // per-entry actions: edit (anyone; the edit is recorded with the editor's name), delete
+  card.querySelectorAll('.cm-edited').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const k = b.dataset.hist;
+    if (view.history.has(k)) view.history.delete(k); else view.history.add(k);
+    renderCommentsPane();
+  }));
   card.querySelectorAll('.cm-entry').forEach((row) => {
     const rid = row.dataset.reply || null;
     const it = rid ? c.replies.find((r) => r.id === rid) : c;
     const acts = row.querySelector('.cm-acts');
-    if (it.author === me()) acts.appendChild(iconBtn('pen', t('cm.edit'), (e) => { e.stopPropagation(); view.editing = { id: c.id, reply: rid }; renderCommentsPane(); }));
+    if (!store.readOnly) acts.appendChild(iconBtn('pen', t('cm.edit'), (e) => { e.stopPropagation(); view.editing = { id: c.id, reply: rid }; renderCommentsPane(); }));
     acts.appendChild(iconBtn('trash', t('cm.delete'), (e) => { e.stopPropagation(); deleteComment(c.id, rid); }, 'danger'));
     if (view.editing && view.editing.id === c.id && view.editing.reply === rid) {
       const box = mentionBox('', `edit:${c.id}:${rid || ''}`);
