@@ -54,9 +54,11 @@ export async function run(url, test) {
       await E('document.querySelector("[data-testid=tutorial-ask-show]").click()');
       ok(await E('__msm.settings.get("welcomeSeen")') === true, 'unticking saves it');
       await E('[...document.querySelectorAll(".welcome-box .dialog-footer button")].find((b) => /Start the Tutorial/.test(b.textContent)).click()');
-      await p.waitFor('!!document.querySelector(".help-box")', 6000);
-      ok(await E('/Tutorial/.test(document.querySelector(".help-box .dialog-title, .help-box").textContent)'), 'tutorial window');
-      await p.key('Escape');
+      // Start the Tutorial runs the guided tour in the program (not the Tutorial Document)
+      await p.waitFor('!!document.querySelector("#tour-layer.active .tour-card")', 6000);
+      ok(!(await E('!!document.querySelector(".help-box")')), 'no document window');
+      await E('import("/js/editor/tour.js").then((m) => m.tour.stop())');
+      await p.waitFor('!document.querySelector("#tour-layer.active")', 8000);
       await sleep(300);
       await E('document.querySelectorAll(".dialog-overlay.visible .dialog-close-btn").forEach((b) => b.click())');
       await sleep(200);
@@ -214,9 +216,9 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('pane', 'the Document tab sits right after Format; animation tiles are small, four a row, and the pane buttons are compact', async () => {
+    await test('pane', 'the Format tab sits right after Document (user rule 2026-12-04); animation tiles are small, four a row, and the pane buttons are compact', async () => {
       const tabs = await E('[...document.querySelectorAll("#right-tabs .panel-tab")].map((b) => b.dataset.tab)');
-      ok(tabs[0] === 'format' && tabs[1] === 'document', `tab order ${tabs}`);
+      ok(tabs[0] === 'document' && tabs[1] === 'format', `tab order ${tabs}`);
       await E(`(async () => { const M = __msm; const el = M.store.slide.elements[0]; M.store.select([el.id]); M.ui.showInspector('animate'); await new Promise((r) => setTimeout(r, 500)); document.querySelector('#inspector .fx-tile').click(); await new Promise((r) => setTimeout(r, 500)); return 1; })()`);
       const r = await E(`(() => {
         const grid = document.querySelector('#inspector .fx-grid');

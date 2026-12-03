@@ -247,7 +247,8 @@ export const COMMANDS = {
   dbSettings: { label: 'cmd.dbSettings', icon: 'db', run: () => openSettings('db') },
   // help
   guide: { label: 'cmd.guide', icon: 'help', key: 'F1', run: () => help.openGuide() },
-  tutorial: { label: 'cmd.tutorial', icon: 'lightbulb', run: () => help.openGuide('tutorial') },
+  tutorial: { label: 'cmd.tutorial', icon: 'lightbulb', run: () => help.openGuide('tutorial') },   // the Tutorial Document (its own window)
+  tour: { label: 'cmd.tour', icon: 'play', run: () => import('./tour.js').then((m) => m.startTour()) },   // the guided tutorial in the program itself
   welcome: { label: 'cmd.welcome', icon: 'lightbulb', run: () => help.welcomeDialog(true) },   // MyUMLMaker: Help › Welcome Window
   shortcuts: { label: 'cmd.shortcuts', icon: 'keyboard', run: () => help.shortcutsDialog() },
   samples: { label: 'cmd.samples', icon: 'sample', run: () => help.samplesDialog() },

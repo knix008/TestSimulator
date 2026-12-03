@@ -25,7 +25,7 @@
   // Windows of their own, not popups: the main window stays usable, they are on the
   // taskbar with minimise / maximise, and their content fills the window as it is resized
   // (same list as is_standalone_dialog in src-tauri main.rs)
-  const STANDALONE = new Set(['help-overlay']);
+  const STANDALONE = new Set(['help-overlay', 'tutorial-overlay']);   // User's Guide, Tutorial Document
   // One size for good (same list as is_fixed_dialog in src-tauri main.rs, less the print overlay,
   // which still grows to its preview): fitted once when shown, never re-fitted as content changes
   const FIXED = new Set(['settings-overlay', 'about-overlay']);

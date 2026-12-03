@@ -134,16 +134,20 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('help', 'guide and tutorial switch in the same window', async () => {
+    await test('help', "the User's Guide and the Tutorial Document are separate windows (Help › Tutorial Document while the guide is open opens its own window)", async () => {
+      const T = '#tutorial-overlay';
       await clickEl(bar('[data-hv="doc"][data-value="tutorial"]'));
-      await p.waitFor(`/Tutorial/i.test(document.querySelector('${H} .help-content h1')?.textContent || '')`, 5000);
-      ok(await E(`document.querySelectorAll('.dialog-overlay#help-overlay').length`) === 1, 'one window');
-      ok(/Tutorial/.test(await E(`document.querySelector('${H} .dlg-title-text').textContent`)), 'title');
-      ok(await E(`document.querySelector('${H} [data-hv="doc"][data-value="tutorial"]').getAttribute('aria-checked')`) === 'true', 'tutorial selected');
-      // Help › Tutorial / User's Guide while the window is open: the same window switches
-      await E(`(async () => { const M = await import('/js/editor/help.js'); await M.openGuide('guide'); return 1; })()`);
-      await p.waitFor(`/User/.test(document.querySelector('${H} .help-content h1')?.textContent || '')`, 5000);
-      ok(await E(`document.querySelectorAll('#help-overlay').length`) === 1, 'still one window');
+      await p.waitFor(`!!document.querySelector('${T}.visible') && /Tutorial/i.test(document.querySelector('${T} .help-content h1')?.textContent || '')`, 5000);
+      ok(/User/.test(await firstH1()), 'the guide window still shows the guide');
+      ok(await E(`document.querySelector('${T} .dlg-title-text').textContent`) === 'Tutorial Document', 'tutorial title');
+      ok(await E(`document.querySelector('${T} [data-hv="doc"][data-value="tutorial"]').getAttribute('aria-checked')`) === 'true', 'tutorial marked in its window');
+      // Help › Tutorial Document / User's Guide again: each comes forward, still one of each
+      await E(`(async () => { const M = await import('/js/editor/help.js'); await M.openGuide('guide'); await M.openGuide('tutorial'); return 1; })()`);
+      await sleep(300);
+      ok(await E(`document.querySelectorAll('#help-overlay').length === 1 && document.querySelectorAll('#tutorial-overlay').length === 1`), 'one window each');
+      await E(`document.querySelector('${T} .dialog-close-btn').click(); 1`);
+      await sleep(300);
+      ok(!(await E(`!!document.querySelector('${T}.visible')`)) && await E(`!!document.querySelector('${H}.visible')`), 'closing the tutorial leaves the guide open');
       noErrors();
     });
 

@@ -167,7 +167,7 @@ function heroBody() {
   box.innerHTML = `<img src="./assets/icon.png" alt="" draggable="false"><div class="sp-hero-text"><h1>MySpeechMaster <small>V1.0.0</small></h1><p>${escapeHtml(t('app.desc'))}</p>`
     + `<div class="sp-tip">${icon('lightbulb')}<span><b>${escapeHtml(t('sp.tip'))}</b> ${escapeHtml(tips[tipIdx % tips.length])}</span><button type="button" class="sp-link more">${icon('chevronRight')}${escapeHtml(t('sp.more'))}</button></div></div><div class="sp-hero-btns"></div>`;
   box.querySelector('.more').addEventListener('click', () => { tipIdx++; refreshCard('hero'); });
-  box.querySelector('.sp-hero-btns').append(btn('help', t('cmd.guide'), () => run('guide')), btn('lightbulb', t('cmd.tutorial'), () => run('tutorial')), btn('new', t('cmd.new'), () => run('new'), { primary: true }));
+  box.querySelector('.sp-hero-btns').append(btn('help', t('cmd.guide'), () => run('guide')), btn('lightbulb', t('tour.title'), () => run('tour')), btn('new', t('cmd.new'), () => run('new'), { primary: true }));
   return box;
 }
 

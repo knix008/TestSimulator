@@ -60,7 +60,7 @@ export const STRINGS = {
   'cmd.aiNotes': ['이 슬라이드 발표자 노트 쓰기', 'Write Speaker Notes for Slide'], 'cmd.aiNotesAll': ['모든 슬라이드 발표자 노트 쓰기', 'Write Speaker Notes for All Slides'],
   'cmd.aiSummary': ['프레젠테이션 요약', 'Summarize Presentation'], 'cmd.aiTitles': ['제목 아이디어', 'Title Ideas'], 'cmd.aiChat': ['AI 대화', 'AI Chat'], 'cmd.aiSettings': ['AI 설정…', 'AI Settings…'],
   'cmd.aiImagePrompt': ['슬라이드 디자인 제안', 'Suggest Slide Design'], 'cmd.aiQuiz': ['퀴즈 슬라이드 만들기', 'Make a Quiz Slide'],
-  'cmd.guide': ['사용 설명서', "User's Guide"], 'cmd.tutorial': ['튜토리얼', 'Tutorial'], 'cmd.shortcuts': ['단축키', 'Keyboard Shortcuts'], 'cmd.samples': ['예제 프레젠테이션', 'Sample Presentations'],
+  'cmd.guide': ['사용 설명서', "User's Guide"], 'cmd.tutorial': ['튜토리얼 문서', 'Tutorial Document'], 'cmd.shortcuts': ['단축키', 'Keyboard Shortcuts'], 'cmd.samples': ['예제 프레젠테이션', 'Sample Presentations'],
   'cmd.templates': ['템플릿', 'Templates'], 'cmd.about': ['MySpeechMaster 정보', 'About MySpeechMaster'], 'cmd.checkDoc': ['문서 검사', 'Check Document'], 'cmd.dbSettings': ['DB 설정…', 'Database Settings…'],
 
   // panels
@@ -255,9 +255,11 @@ import S_cliplib from './strings/cliplib.js';
 import S_print from './strings/print.js';
 import S_dnd from './strings/dnd.js';
 import S_extras from './strings/extras.js';   // package extras
+import S_tour from './strings/tour.js';   // the guided tour (editor/tour.js)
 Object.assign(STRINGS, S_text, S_pictures, S_media, S_show, S_collab, S_pptx, S_proof, S_start, S_tabs, S_cliplib, S_print, S_dnd);
 import S_draw from './strings/draw.js';   // package draw
 Object.assign(STRINGS, S_draw);
+Object.assign(STRINGS, S_tour);
 Object.assign(STRINGS, S_extras);   // package extras
 import S_master from './strings/master.js';   // package master
 Object.assign(STRINGS, S_master);   // package master

@@ -93,8 +93,10 @@ html.dialog-window .dialog-box.help-box{max-width:none!important;max-height:none
 const tIn = (key, lang) => { const pair = STRINGS[key]; return pair ? pair[lang === 'en' ? 1 : 0] : key; };
 const guideFile = (doc, lang) => (doc === 'tutorial' ? (lang === 'en' ? 'Tutorial.en.md' : 'Tutorial.md') : (lang === 'en' ? 'UsersGuide.en.md' : 'UsersGuide.md'));
 const clampScale = (n) => Math.max(HV_MIN, Math.min(HV_MAX, Math.round((Number(n) || 100) / HV_STEP) * HV_STEP));
-let guideWin = null;   // the open guide window's state ({ ctx, show(doc, lang), … }), one at a time
-let guideOpening = null;   // a window being built (F1 pressed twice): the second call waits for it
+// The User's Guide and the Tutorial Document are two windows of their own (user rule 2026-12-03), each
+// one at a time: guide → dialog 'help', tutorial → dialog 'tutorial'.
+const guideWins = { guide: null, tutorial: null };   // each open window's state ({ ctx, show(lang), … })
+const guideOpening = { guide: null, tutorial: null };   // a window being built (F1 pressed twice): the second call waits for it
 
 async function loadGuide(doc, lang) {
   const file = guideFile(doc, lang);
@@ -107,23 +109,25 @@ async function loadGuide(doc, lang) {
   return markdown(md, 'help/');
 }
 
-/** The guide window: `doc` = 'guide' | 'tutorial'. An open window switches in place. */
+/** The User's Guide (`doc` 'guide') or the Tutorial Document ('tutorial'), each in its own window; an open one comes forward. */
 export async function openGuide(doc = 'guide', { lang: docLang } = {}) {
   doc = doc === 'tutorial' ? 'tutorial' : 'guide';
-  if (guideOpening) await guideOpening.catch(() => {});
+  if (guideOpening[doc]) await guideOpening[doc].catch(() => {});
+  const open = guideWins[doc];
   // (a desktop window closed by the system — Alt+F4 — only hides the overlay: open a new one)
-  if (guideWin && !guideWin.closed && guideWin.ctx.el.style.display === 'none') guideWin.ctx.close(null);
-  if (guideWin && !guideWin.closed) {
-    await guideWin.show(doc, docLang || guideWin.lang);
-    try { guideWin.ctx.el.ownerDocument.defaultView?.focus(); } catch { /* */ }
-    return guideWin.ctx;
+  if (open && !open.closed && open.ctx.el.style.display === 'none') open.ctx.close(null);
+  if (guideWins[doc] && !guideWins[doc].closed) {
+    const w = guideWins[doc];
+    await w.show(doc, docLang || w.lang);
+    try { w.ctx.el.ownerDocument.defaultView?.focus(); } catch { /* */ }
+    return w.ctx;
   }
   const st = { doc, lang: docLang === 'en' || docLang === 'ko' ? docLang : (getLang() === 'en' ? 'en' : 'ko'), html: '', closed: false, token: 0 };
   // Built completely before the window opens: no late size change (the desktop window is sized
   // once from this box, then fills itself — see dialogWindow.js)
-  guideOpening = loadGuide(st.doc, st.lang);
+  guideOpening[doc] = loadGuide(st.doc, st.lang);
   let first;
-  try { first = await guideOpening; } finally { guideOpening = null; }
+  try { first = await guideOpening[doc]; } finally { guideOpening[doc] = null; }
   const tocEl = h('nav', { class: 'help-toc', 'data-testid': 'help-toc' });
   const content = h('div', { class: 'help-content', 'data-testid': 'help-content', tabindex: '-1' });
   const btn = (ic, cls, act, tipKey, labelKey, extra = {}) => h('button', { type: 'button', class: cls, 'data-hv': act, title: t(tipKey), 'aria-label': t(labelKey || tipKey), ...extra, html: `${ic}${labelKey ? `<span>${escapeHtml(t(labelKey))}</span>` : ''}` });
@@ -181,7 +185,7 @@ export async function openGuide(doc = 'guide', { lang: docLang } = {}) {
     try { const d = ctx?.el.ownerDocument; if (d && d !== document) d.title = `${title()} — MySpeechMaster`; } catch { /* */ }
   };
   st.show = async (d, l) => {
-    const want = { doc: d === 'tutorial' ? 'tutorial' : 'guide', lang: l === 'en' ? 'en' : 'ko' };
+    const want = { doc: st.doc, lang: l === 'en' ? 'en' : 'ko' };   // the window keeps its document; only the language changes
     if (want.doc === st.doc && want.lang === st.lang && st.html) return;
     const token = ++st.token;
     Object.assign(st, want);
@@ -196,7 +200,7 @@ export async function openGuide(doc = 'guide', { lang: docLang } = {}) {
     if (!b || b.getAttribute('aria-disabled') === 'true') return;
     const cur = clampScale(settings.get('helpFontScale'));
     switch (b.dataset.hv) {
-      case 'doc': st.show(b.dataset.value, st.lang); break;
+      case 'doc': if (b.dataset.value !== st.doc) openGuide(b.dataset.value, { lang: st.lang }); break;   // the other document opens in its own window
       case 'lang': st.show(st.doc, b.dataset.value); break;
       case 'font-down': setScale(cur - HV_STEP); break;
       case 'font-up': setScale(cur + HV_STEP); break;
@@ -212,8 +216,8 @@ export async function openGuide(doc = 'guide', { lang: docLang } = {}) {
     setScale(clampScale(settings.get('helpFontScale')) + (e.deltaY < 0 ? HV_STEP : -HV_STEP));
   }, { passive: false });
 
-  const ctx = openDialog({ id: 'help', title: title(), icon: st.doc === 'tutorial' ? 'lightbulb' : 'help', size: 'help', className: 'help-box', bodyClass: 'no-pad help-body', body, focus: '.help-content',
-    onClose: () => { st.closed = true; if (guideWin === st) guideWin = null; } });
+  const ctx = openDialog({ id: doc === 'tutorial' ? 'tutorial' : 'help', title: title(), icon: st.doc === 'tutorial' ? 'lightbulb' : 'help', size: 'help', className: 'help-box', bodyClass: 'no-pad help-body', body, focus: '.help-content',
+    onClose: () => { st.closed = true; if (guideWins[st.doc] === st) guideWins[st.doc] = null; } });
   st.ctx = ctx;
   // Keys of the window: Ctrl+P print, Ctrl + / - / 0 text size (kept from the editor behind)
   ctx.el.addEventListener('keydown', (e) => {
@@ -229,7 +233,7 @@ export async function openGuide(doc = 'guide', { lang: docLang } = {}) {
   });
   applyScale(settings.get('helpFontScale'));
   render(first);
-  guideWin = st;
+  guideWins[doc] = st;
   return ctx;
 }
 
@@ -367,7 +371,7 @@ export function welcomeDialog(force = false) {
   openDialog({ id: 'welcome', title: t('tut.welcomeTitle'), icon: 'lightbulb', size: 'm', className: 'welcome-box', body, buttons: [
     { label: t('tut.later'), icon: 'close', left: true, value: null },
     { label: t('tut.sample'), icon: 'sample', action: () => { setTimeout(() => samplesDialog(), 80); } },
-    { label: t('tut.start'), primary: true, icon: 'play', action: () => { setTimeout(() => openGuide('tutorial'), 80); } },
+    { label: t('tut.start'), primary: true, icon: 'play', action: () => { setTimeout(() => import('./tour.js').then((m) => m.startTour()), 80); } },   // the guided tour, not the document
   ] });
 }
 export { ibtn };

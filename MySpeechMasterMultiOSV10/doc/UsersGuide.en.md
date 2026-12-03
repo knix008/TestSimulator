@@ -132,7 +132,7 @@ Click **Home** in the menu bar to see the start screen.
 
 When the program starts and **the start screen is showing**, the **Welcome window** opens over it (never over an open document, and once per launch): the program icon, name and version, the welcome text, three pointers (**Tutorial**: Help › Tutorial, or "Tutorial" on the start screen / **Samples**: Start screen › Samples, or File › Samples / **User's guide**: Help › User's Guide), a **Show this again on the start screen** box and the buttons **Later · Open a Sample · Start the Tutorial**.
 
-- **Start the Tutorial** opens the tutorial window, **Open a Sample** the samples gallery; **Later** just closes the window.
+- **Start the Tutorial** starts the [guided tutorial](#guided-tutorial) in the program itself, **Open a Sample** the samples gallery; **Later** just closes the window.
 - Untick **Show this again on the start screen** and it no longer opens; switch it on or off again with **Show the tutorial welcome window on the start screen** in **Settings › Start Screen**.
 - **Help › Welcome Window** opens it any time.
 
@@ -1339,7 +1339,11 @@ The flag button switches between 한국어 and English.
 
 **Help › Welcome Window** reopens the window of the first start ([chapter 3](#welcome-window)). **Help › User's Guide** (`F1`) shows this document in its own window with the chapters (chapters and sections as a tree) on the left. The toolbar at the top:
 
-- **User's Guide | Tutorial** — switch between the two documents in the same window (picking the other one from the menu switches the open window too).
+- **User's Guide | Tutorial Document** — each document opens in a window of its own (the other document's button opens its window).
+
+### Guided tutorial
+
+The start screen's **Tutorial** button, **Start the Tutorial** in the Welcome window and **Help › Start Tutorial** run a guided tour that works the program itself, feature by feature. A card at the bottom right has the step's text and **Previous · Next · auto play · chapters · end (Esc)**; the part of the window the step is about is outlined. The tour's presentation opens in a new tab and closes without saving at the end; your open documents stay as they were. The written version is **Help › Tutorial Document**.
 - **Smaller Text · 100% · Larger Text** — the text size from 70 % to 200 % in steps of 10 %; the middle button goes back to 100 %. `Ctrl+-` / `Ctrl++` / `Ctrl+0` and `Ctrl`+mouse wheel work too. The size is remembered for the next time.
 - **한국어 / English** (Korean and UK flags) — the document's language only; the program's language stays as it is.
 - **Print** (`Ctrl+P`) — opens the separate print window: choose the printer, the page range, paper, orientation, margins, scale, header and footer, with a preview; it prints the document in the language shown ([chapter 24](#24-printing)).

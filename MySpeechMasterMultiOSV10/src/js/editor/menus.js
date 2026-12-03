@@ -207,7 +207,7 @@ export function allMenuDefs() {
       item('aiNotes'), item('aiNotesAll'), item('aiSummary'), item('aiTitles'), item('aiQuiz'), item('aiChat'), SEP,
       item('aiOrganize'), item('aiAddSlide'), item('translateDeck'), item('designSuggest'), SEP, item('aiSettings'),
     ] },
-    { id: 'help', label: 'menu.help', icon: 'help', items: () => [item('welcome'), item('guide'), item('tutorial'), item('shortcuts'), SEP, item('templates'), item('samples'), item('checkDoc'), SEP, item('dbSettings'), item('aiSettings'), SEP, item('about')] },
+    { id: 'help', label: 'menu.help', icon: 'help', items: () => [item('welcome'), item('tour'), item('guide'), item('tutorial'), item('shortcuts'), SEP, item('templates'), item('samples'), item('checkDoc'), SEP, item('dbSettings'), item('aiSettings'), SEP, item('about')] },
   ];
 }
 

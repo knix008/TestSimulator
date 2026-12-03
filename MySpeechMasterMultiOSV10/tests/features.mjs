@@ -189,6 +189,7 @@ export const FEATURES = [
   F('HELP-022', 'Help', null, '설명서 글자 크기(작게·100%·크게, 기억)', 'Guide text size (smaller, 100 %, larger; remembered)'),
   F('HELP-023', 'Help', null, '설명서 문서 언어(한국어·영어 국기)', 'Guide document language (Korean / English flags)'),
   F('HELP-024', 'Help', null, '설명서 창이 작아도 도구 모음·본문이 잘리지 않음', 'Guide window: toolbar and document fit any window size'),
+  F('HELP-025', 'Help', 'tour', '튜토리얼 시작(프로그램 안내)', 'Start Tutorial (guided tour)'),
   F('TXT-001', 'Text & Shapes', 'inkEquation', '잉크 수식', 'Ink Equation'),
   F('TXT-002', 'Text & Shapes', 'editEquation', '수식 편집기', 'Equation Editor'),
   F('TXT-003', 'Text & Shapes', 'fontDialog', '글꼴', 'Font'),
@@ -1185,7 +1186,7 @@ export const COVERAGE = {
   'AI-017': ['rust:desktop streams_lines_and_reports_errors', 'rust:desktop only_http_urls'],
   // ── Help ──
   'HELP-001': ['web:help the user guide window shows the guide with a table of contents'],
-  'HELP-021': ['web:help:help the guide window has a toolbar: guide / tutorial, text size, Korean and English with flags, print; every button has an icon', 'web:help:help guide and tutorial switch in the same window', 'web:help:help Print opens the independent print window with printer, page setup and preview of the guide'],
+  'HELP-021': ['web:help:help the guide window has a toolbar: guide / tutorial, text size, Korean and English with flags, print; every button has an icon', "web:help:help the User's Guide and the Tutorial Document are separate windows", 'web:help:help Print opens the independent print window with printer, page setup and preview of the guide'],
   'HELP-022': ['web:help:help the text size buttons change the document text and the size is remembered'],
   'HELP-023': ['web:help:help the flag buttons switch the document language; the program language stays'],
   'HELP-024': ['web:help:help in a small window the title row, toolbar and document all fit, nothing is cut off'],

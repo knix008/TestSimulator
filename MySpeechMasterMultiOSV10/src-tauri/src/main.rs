@@ -708,7 +708,7 @@ fn is_fixed_dialog(label: &str) -> bool {
 /// Dialogs that are windows of their own rather than popups over the main window (the user's
 /// guide): on the taskbar, can be minimised and maximised, not owned by the main window.
 fn is_standalone_dialog(label: &str) -> bool {
-    label == "dialog-help-overlay"
+    matches!(label, "dialog-help-overlay" | "dialog-tutorial-overlay")   // User's Guide, Tutorial Document: windows of their own
 }
 
 fn dialog_window(app: &AppHandle, url: &tauri::Url, features: NewWindowFeatures) -> NewWindowResponse<tauri::Wry> {
