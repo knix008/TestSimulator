@@ -157,7 +157,7 @@ export async function speechUnavailable() {
   const sup = speechSupport();
   const msg = sup.engine === 'whisper' ? t('speech.noMic') : t('speech.unavailable');
   const go = await confirmBox(msg, { kind: 'info', title: t('cmd.dictate'), detail: t('speech.unavailableDetail'), buttons: [{ label: t('btn.close'), value: false }, { label: t('set.proofing'), primary: true, value: true }] });
-  if (go) (await import('../editor/settingsDialog.js')).openSettings('proofing');
+  if (go) (await import('../editor/settingsDialog.js')).openSettings('dictation');
 }
 
 // ── Dictation ──

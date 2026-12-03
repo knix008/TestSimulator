@@ -1,15 +1,35 @@
+# Everything below is regenerated. `npm run clean` removes it all except node_modules/;
+# `npm run clean:all` removes node_modules/ as well (run `npm install` afterwards).
+
+# dependencies
 node_modules/
+
+# Rust / Tauri build output
 src-tauri/target/
 src-tauri/gen/
+core/target/
 # links to /assets and /samples made by src-tauri/build.rs (the desktop build embeds them at ./assets, ./samples)
 # (/samples itself is source: the sample .spch files, thumbnails and index.json are tracked — npm run samples)
 src-tauri/frontend-extra/
-core/target/
+
+# web bundle (npm run build:web)
 dist-web/
+
+# installers copied to the project root by npm run build:*
 /MySpeechMaster*.exe
 /MySpeechMaster*.msi
 /MySpeechMaster*.dmg
 /MySpeechMaster*.deb
 /MySpeechMaster*.AppImage
+
+# test reports and logs
 test-results/
 *.log
+
+# editors and OS files
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

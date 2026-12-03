@@ -274,9 +274,12 @@ export async function run(url, test) {
       await setRemote(null);
       await focusEditor();
       await E('__msm.run("remoteSettings")');
-      await p.waitFor('!!document.querySelector(".dialog-overlay.visible .rmt-actions")', 8000);
+      await p.waitFor('!!document.querySelector(".dialog-overlay.visible .rmt-enabled")', 8000);
       await sleep(300);
       ok(await E('document.querySelector(".dialog-overlay.visible .dlg-tab.active")?.textContent.includes("Presenter Remote")'), 'opens on its tab');
+      // the buttons and their keys are the next tab (Buttons and Actions)
+      await clickQ('.set-tab[data-tab=remoteKeys]', 'Buttons and Actions tab');
+      await p.waitFor('!!document.querySelector(".dialog-overlay.visible .rmt-actions")', 8000);
       ok(await E('document.querySelectorAll(".rmt-action").length') === 13, 'every action listed');
       ok(await E('[...document.querySelectorAll(".rmt-keys[data-action=next] .rmt-key")].map((x) => x.dataset.token).includes("PageDown")'), 'Page Down listed for Next');
       // one-line labels, icons on every button
@@ -327,11 +330,14 @@ export async function run(url, test) {
       ok(!(await showing()), 'F9 (start / stop) ends it');
       // reset
       await E('__msm.run("remoteSettings")');
+      await p.waitFor('!!document.querySelector(".dialog-overlay.visible .rmt-enabled")', 8000);
+      await clickQ('.set-tab[data-tab=remoteKeys]', 'Buttons and Actions tab');
       await p.waitFor('!!document.querySelector(".dialog-overlay.visible .rmt-actions")', 8000);
       await clickQ('.rmt-reset', 'Reset to Defaults');
       await sleep(300);
       ok(await E('__msm.settings.get("remote")') === null && !(await E('[...document.querySelectorAll(".rmt-keys[data-action=black] .rmt-key")].some((x) => x.dataset.token === "F7")')), 'defaults back');
       // remote off: a learned key does nothing
+      await clickQ('.set-tab[data-tab=remote]', 'Presenter Remote tab');
       await clickQ('.rmt-enabled input', 'Use a Presenter Remote');
       ok(await E('__msm.settings.get("remote").enabled') === false, 'switched off');
       await E('document.querySelector(".dialog-overlay.visible .dialog-close-btn").click()');

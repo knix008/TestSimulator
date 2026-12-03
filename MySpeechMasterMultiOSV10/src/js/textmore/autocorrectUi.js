@@ -190,7 +190,7 @@ function autofitMenu(canvas) {
     { label: t('af.continue'), icon: icon('afContinue'), action: run(t('af.continue'), () => continueOnNewSlide(id)) },
     { label: t('af.twoCols'), icon: icon('afColumns'), checked: (el.text.columns || 1) === 2, action: run(t('af.twoCols'), () => twoColumns(id)) },
     { separator: true },
-    { label: t('af.options'), icon: icon('settings'), action: () => import('../editor/settingsDialog.js').then((m) => m.openSettings('proofing')) },
+    { label: t('af.options'), icon: icon('settings'), action: () => import('../editor/settingsDialog.js').then((m) => m.openSettings('autocorrect')) },
   ];
 }
 function setAutofit(id, v) {

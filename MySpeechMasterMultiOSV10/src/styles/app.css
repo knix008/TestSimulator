@@ -638,3 +638,62 @@ body:not(.frameless) .win-resize-grip { display: none; }
 .theme-picker .tp-btn svg { width: 15px; height: 15px; flex: none; }
 .theme-picker .tp-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .theme-picker .tp-btn.primary svg { background: #fff; color: var(--accent); border-radius: 4px; padding: 2px; box-sizing: content-box; width: 12px; height: 12px; }
+
+/* ── Settings window: tabs down the left, every tab on one grid ──
+   The window keeps one size: the pane height is set once from the tallest tab (settingsDialog.js
+   fitPanes), so neither switching tabs nor anything inside a tab resizes it or adds a scroll bar.
+   Rows: label (+ hint under it) | controls — the same two columns in every tab, so labels line up
+   down the left edge and controls start at one x; each row's items are centred on one line. */
+.dialog-overlay.set-measuring { display: flex !important; visibility: hidden !important; }
+.set-shell { --set-tabs-w: 196px; --set-lw: 280px; --set-gap: 16px; --set-row-h: 40px; display: grid; grid-template-columns: var(--set-tabs-w) minmax(0, 1fr); }
+.set-tabs { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid var(--border); background: var(--bg-secondary, transparent); min-width: 0; }
+.set-tabs .set-tab { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; flex: none; }
+.set-tab svg { width: 16px; height: 16px; flex: none; }
+.set-tab span { overflow: hidden; text-overflow: ellipsis; }
+.set-tabs .set-tab:hover { background: var(--btn-hover, var(--bg-hover)); color: var(--text-primary); }
+.set-tabs .set-tab.active { border-color: transparent; background: var(--bg-selected); color: var(--text-primary); font-weight: 600; }
+.set-tabs .set-tab.active::before { content: ''; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: var(--accent); }
+.set-panes { position: relative; overflow: hidden; min-width: 0; }
+.set-pane { position: absolute; inset: 0; overflow: auto; padding: 10px 22px 14px; box-sizing: border-box; }
+.set-pane.set-probe { inset: 0 0 auto 0; height: auto; overflow: visible; visibility: hidden; pointer-events: none; }
+/* rows */
+.set-pane .set-row,
+.set-pane .dlg-row { display: grid; grid-template-columns: var(--set-lw) minmax(0, 1fr); column-gap: var(--set-gap); align-items: center; min-height: var(--set-row-h); padding: 6px 0; border-bottom: 1px solid var(--border); box-sizing: border-box; font-size: 13px; }
+.set-pane .set-row + .set-row { border-top: 0; }
+.set-pane .set-lbl { min-width: 0; }
+.set-pane .set-lbl-text { font-weight: 600; color: var(--text-primary); }
+.set-pane .set-lbl-hint { margin: 2px 0 0; }
+.set-pane .dlg-row > .dlg-label { font-weight: 600; color: var(--text-primary); font-size: 13px; white-space: normal; }
+.set-pane .set-ctl,
+.set-pane .dlg-row > .dlg-ctl { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; justify-self: stretch; }
+.set-pane .dlg-form { padding: 0; gap: 0; }
+/* every text box / list in the control column is one width, so their right edges line up too */
+.set-pane :is(.set-ctl, .dlg-ctl) > :is(input[type=text], input[type=password], input[type=number], input:not([type])) { flex: 0 1 300px !important; width: 300px !important; min-width: 0 !important; }
+/* lists are at least that wide and grow to their longest item, so no choice is cut off */
+.set-pane :is(.set-ctl, .dlg-ctl) > select { flex: 0 1 auto !important; width: auto !important; min-width: 300px !important; max-width: 100%; }
+.set-pane .num-field { width: 160px !important; flex: none; }
+.set-pane .settings-lang-row { justify-self: start; }
+.set-pane .ink-swatches { justify-content: flex-start !important; }
+/* hints and results under a row start at the control column */
+.set-pane .dlg-form > .dlg-hint,
+.set-pane > .dlg-hint { margin: 6px 0 0 calc(var(--set-lw) + var(--set-gap)); }
+.set-pane > .dlg-hint.dlg-hint-full, .set-pane > .set-hint { margin-left: 0; }
+.set-pane .gallery-head { margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.set-pane > .gallery-head:first-child { margin-top: 4px; }
+.set-pane .gallery-head svg { width: 14px; height: 14px; vertical-align: -2px; }
+.set-pane .settings-sub { display: none; }
+.set-pane .tm-ac-head { margin-top: 4px; }
+.set-pane .tm-ac-list { max-height: 360px; }
+.set-pane .dlg-hint { margin-left: 0; }
+.set-pane .tts-model { column-gap: 12px; }
+/* Start Screen tab: the background card's scene tiles, five to a row so every name shows whole */
+.set-pane .bg-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 4px; }
+.set-pane .sp-slider input { width: 220px; }
+/* Theme tab: four to a row so every theme name shows whole */
+.set-pane .set-theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+.set-pane .bg-tile { padding: 0 6px; gap: 5px; font-size: 12px; }
+.set-pane .bg-tile.on { padding: 0 5px; }
+.set-pane .proof-rule-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+.set-pane .proof-rule-grid .dlg-check { white-space: normal; align-items: flex-start; }
+.set-pane .proof-rule-grid .dlg-check input { margin-top: 2px; }
+.set-pane .sp-btn.small { padding-left: 6px; padding-right: 6px; }

@@ -583,6 +583,8 @@ export async function run(url, test) {
 
     await test('autocorrect', '[F:TXM-027][F:TXM-060] Settings › Proofing › AutoCorrect: options and a replacement added to the list', async () => {
       await E(`__msm.run('autoCorrectOptions')`); await sleep(600);
+      ok(await E(`document.querySelector('#settings-overlay .set-tab.active')?.dataset.tab`) === 'autocorrect', 'opens on the AutoCorrect tab');
+      await E(`document.querySelector('#settings-overlay .set-tab[data-tab=acList]').click()`); await sleep(300);   // the replacement list is the next tab
       ok(await E(`!!document.querySelector('[data-testid="ac-list"]')`), 'list in Settings');
       ok(await E(`document.querySelectorAll('[data-testid="ac-list"] .tm-ac-row').length`) > 50, 'Korean and English entries');
       await clickSel('.tm-ac-new-from'); await type('qqq', 10);

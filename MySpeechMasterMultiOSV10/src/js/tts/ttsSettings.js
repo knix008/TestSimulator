@@ -72,7 +72,8 @@ export function ttsSettingsRows({ srow, frow, redraw }) {
     modelStatus(m.id).then((st) => {
       row.dataset.installed = st.installed ? '1' : '0';
       status.textContent = st.installed ? t('tts.statusInstalled') : st.partial ? t('tts.statusPartial', { size: fmtSize(st.partial) }) : t('tts.statusMissing');
-      btns.replaceChildren(
+      // (replaceChildren writes null as the text "null": only the buttons that apply)
+      btns.replaceChildren(...[
         st.installed ? null : ibtn('ttsDownload', st.partial ? t('tts.resume') : t('tts.download'), async () => { await downloadWithProgress(m.id); redraw('tts'); }, { cls: 'tts-dl-btn' }),
         st.installed || st.partial ? ibtn('trash', t('tts.delete'), async () => {
           const ok = await confirmBox(t('tts.deleteConfirm', { name: m.label }), { kind: 'warn', buttons: [{ label: t('btn.cancel'), value: false }, { label: t('tts.delete'), primary: true, value: true, icon: 'trash' }] });
@@ -82,7 +83,7 @@ export function ttsSettingsRows({ srow, frow, redraw }) {
           redraw('tts');
         }, { cls: 'tts-del-btn' }) : null,
         P.isDesktop ? ibtn('folder', t('tts.openFolder'), () => openFolder(m.id), { cls: 'tts-folder-btn' }) : null,
-      );
+      ].filter(Boolean));
     });
   }
   return rows;

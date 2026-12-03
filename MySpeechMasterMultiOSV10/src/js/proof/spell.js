@@ -281,7 +281,7 @@ export function spellContextItems() {
       it.suggestion != null ? { label: it.suggestion.trim() || t('proof.deleteWord'), detail: it.reason || '', icon: icon('proofGrammar'), action: () => replaceSquiggle(it, it.suggestion) } : { label: it.reason || it.word, icon: icon('info'), disabled: true },
       { label: t('proof.ignoreOnce'), icon: icon('proofIgnore'), action: () => { if (it.ai) session.aiIssues = session.aiIssues.filter((x) => x !== it.ai); else session.ignoredOnce.add(grammarKey({ slideId: store.slide.id, ...it })); refreshSquiggles(); } },
       ...(it.rule ? [{ label: t('proof.ignoreRuleWord'), icon: icon('proofIgnore'), action: () => { session.ignoredGrammar.add(`${it.rule}|${it.word}`); refreshSquiggles(); } }] : []),
-      { label: t('proof.grammarOptions'), icon: icon('settings'), action: () => import('../editor/settingsDialog.js').then((m) => m.openSettings('proofing')) },
+      { label: t('proof.grammarOptions'), icon: icon('settings'), action: () => import('../editor/settingsDialog.js').then((m) => m.openSettings('grammar')) },
       { separator: true },
     ];
   }

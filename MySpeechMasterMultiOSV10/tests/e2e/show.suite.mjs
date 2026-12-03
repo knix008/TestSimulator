@@ -591,7 +591,7 @@ export async function run(url, test) {
       ok(!(await E('!!document.querySelector(".dialog-overlay.visible")')), 'keep ink: discard → no question');
       ok(await E('__msm.store.slide.elements.length') === before, 'ink discarded');
       await E('__msm.run("settings")'); await sleep(400);
-      await clickQ(`__sh.rect([...document.querySelectorAll('#settings-overlay .dlg-tab')].find((b) => /Slide Show/.test(b.textContent)))`, 'Slide Show tab');
+      await clickQ(`__sh.rect([...document.querySelectorAll('#settings-overlay .dlg-tab')].find((b) => /Pointer and ink/.test(b.textContent)))`, 'Pointer and ink tab');
       ok(await E('document.querySelectorAll("#settings-overlay .ink-pen-colors button").length') >= 12, 'pen colours in settings');
       ok(await E('document.querySelectorAll("#settings-overlay .ink-hl-colors button").length') >= 5, 'highlighter colours in settings');
       await E('document.querySelector("#settings-overlay .dialog-close-btn").click()'); await sleep(200);

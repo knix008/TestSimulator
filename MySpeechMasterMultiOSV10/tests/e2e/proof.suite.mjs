@@ -448,6 +448,7 @@ export async function run(url, test) {
       // the settings tab shows it off, and turning it on there brings the squiggles back
       await E('(__msm.run("proofSettings"), 1)');
       await p.waitFor('!!document.querySelector("#settings-overlay .proof-dict-list")', 5000);
+      await E(`document.querySelector('#settings-overlay .set-tab[data-tab=grammar]').click()`); await sleep(300);   // Grammar & style is a tab of its own
       const idx = await E(`[...document.querySelectorAll('#settings-overlay .settings-row')].findIndex(r => r.textContent.startsWith('Check grammar'))`);
       ok(idx >= 0, 'grammar row in settings');
       ok(await E(`document.querySelectorAll('#settings-overlay .settings-row')[${idx}].querySelector('input').checked`) === false, 'settings show off');

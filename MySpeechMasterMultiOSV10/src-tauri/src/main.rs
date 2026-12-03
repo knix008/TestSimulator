@@ -698,9 +698,11 @@ fn dialog_label(fragment: Option<&str>) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Dialogs whose window stays the size of their content.
+/// Dialogs whose window stays the size of their content: no resize border, and the page does not
+/// re-fit them either (FIXED in src/js/shared/dialogWindow.js). Settings sizes its tab pane once
+/// for the tallest tab, so its window keeps one size whichever tab is shown.
 fn is_fixed_dialog(label: &str) -> bool {
-    label == "dialog-print-overlay"
+    matches!(label, "dialog-print-overlay" | "dialog-settings-overlay" | "dialog-about-overlay")
 }
 
 /// Dialogs that are windows of their own rather than popups over the main window (the user's

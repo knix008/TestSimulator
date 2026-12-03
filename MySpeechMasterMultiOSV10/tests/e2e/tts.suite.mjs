@@ -120,25 +120,28 @@ export async function run(url, test) {
 
     await test('settings', '[F:TTS-007] Settings › Read Aloud: tab, on / off, engine, speaker, language, speed, quality, read source, preview (real clicks)', async () => {
       await E(`__msm.run('ttsSettings'); 1`);
-      await p.waitFor('!!document.querySelector("#settings-overlay.visible .tts-models")', 8000);
+      await p.waitFor('!!document.querySelector("#settings-overlay.visible .tts-enable")', 8000);
       ok(await E('[...document.querySelectorAll("#settings-overlay .dlg-tab")].some((b) => b.classList.contains("active") && /Read Aloud/.test(b.textContent))'), 'the Read Aloud tab is active');
       ok(await E('[...document.querySelectorAll("#settings-overlay .dlg-tab")].every((b) => b.querySelector("svg"))'), 'tabs have icons');
       // on / off (first row's check box)
       await sleep(400);
       await clickSel('#settings-overlay .tts-enable input');
       await p.waitFor('__msm.settings.get("tts").on === true', 4000);
-      // speaker
+      // speaker (the voice rows are on the Voice models tab)
+      await E(`document.querySelector('#settings-overlay .set-tab[data-tab=ttsModels]').click()`); await sleep(300);
       await E(`(() => { const s = [...document.querySelectorAll('#settings-overlay select')].find((x) => [...x.options].some((o) => /\\(M3\\)/.test(o.text))); s.value = '7'; s.dispatchEvent(new Event('change')); return 1; })()`);
       ok(await E('__msm.settings.get("tts").voice') === 7, 'speaker saved');
       // every speaker of the model is offered
       ok(await E(`[...document.querySelectorAll('#settings-overlay select')].find((x) => [...x.options].some((o) => /\\(M3\\)/.test(o.text))).options.length`) === 10, 'ten speakers');
       // language: automatic + the model's 31 languages
+      await E(`document.querySelector('#settings-overlay .set-tab[data-tab=tts]').click()`); await sleep(300);
       ok(await E(`[...document.querySelectorAll('#settings-overlay select')].find((x) => x.querySelector('option[value=auto]')).options.length`) === 32, 'automatic + 31 languages');
       // read source
       await E(`(() => { const s = [...document.querySelectorAll('#settings-overlay select')].find((x) => x.querySelector('option[value=notesSlide]')); s.value = 'notesSlide'; s.dispatchEvent(new Event('change')); return 1; })()`);
       ok(await E('__msm.settings.get("tts").source') === 'notesSlide', 'source saved');
       await setTts({ source: 'notes' });
       // preview speaks one sample in the chosen voice (the stub records it)
+      await E(`document.querySelector('#settings-overlay .set-tab[data-tab=ttsModels]').click()`); await sleep(300);
       const before = await E('window.__msmTtsStub.calls.length');
       await clickSel('#settings-overlay .tts-preview');
       await p.waitFor(`window.__msmTtsStub.calls.length > ${before}`, 5000);
@@ -157,6 +160,8 @@ export async function run(url, test) {
     await test('download', '[F:TTS-008] [F:TTS-009] model manager: download popup with percent and speed, cancel keeps the parts, resume completes, delete', async () => {
       await E(`window.__msmTtsExtraModels = [${JSON.stringify(tinyModel)}]; 1`);
       await E(`__msm.run('ttsSettings'); 1`);
+      await p.waitFor('!!document.querySelector("#settings-overlay.visible .tts-enable")', 8000);
+      await E(`document.querySelector('#settings-overlay .set-tab[data-tab=ttsModels]').click()`); await sleep(300);
       await p.waitFor('!!document.querySelector("#settings-overlay .tts-model[data-model=tiny-test] .tts-dl-btn")', 8000);
       ok(await E('document.querySelectorAll("#settings-overlay .tts-model").length') === 3, 'voice model 3, voice model 2 and the test model are listed');
       ok(/Not installed/.test(await E('document.querySelector("#settings-overlay .tts-model[data-model=tiny-test] .tts-model-status").textContent')), 'not installed');
@@ -169,7 +174,7 @@ export async function run(url, test) {
       await clickSel('#tts-download-overlay .dialog-footer button');
       await p.waitFor('!document.querySelector("#tts-download-overlay")', 5000);
       await sleep(500);
-      await E(`(async () => { const m = await import('/js/editor/settingsDialog.js'); document.querySelectorAll('#settings-overlay .dialog-close-btn').forEach((b) => b.click()); await new Promise((r) => setTimeout(r, 200)); m.openSettings('tts'); return 1; })()`);
+      await E(`(async () => { const m = await import('/js/editor/settingsDialog.js'); document.querySelectorAll('#settings-overlay .dialog-close-btn').forEach((b) => b.click()); await new Promise((r) => setTimeout(r, 200)); m.openSettings('ttsModels'); return 1; })()`);
       await p.waitFor('/Partly downloaded/.test(document.querySelector("#settings-overlay .tts-model[data-model=tiny-test] .tts-model-status")?.textContent || "")', 8000);
       ok(/Resume/.test(await E('document.querySelector("#settings-overlay .tts-model[data-model=tiny-test] .tts-dl-btn").textContent')), 'the button says Resume');
       const requests = host.log.length;

@@ -108,7 +108,7 @@ export async function renderSpelling(el, o = {}) {
   else if (ai.msg) out.push(note(ai.msg, ai.kind));
   out.push(note(t('proof.koreanNote'), 'info'));
   out.push(btnGrid(2,
-    pbtn('settings', t('proof.grammarOptions'), () => import('../editor/settingsDialog.js').then((m) => m.openSettings('proofing'))),
+    pbtn('settings', t('proof.grammarOptions'), () => import('../editor/settingsDialog.js').then((m) => m.openSettings('grammar'))),
     pbtn('refresh', t('proof.recheck'), () => { session.ignoredOnce.clear(); session.ignored.clear(); session.ignoredGrammar.clear(); curKey = null; rerender(el); refreshSquiggles(); }),
   ));
   el.replaceChildren(...out);

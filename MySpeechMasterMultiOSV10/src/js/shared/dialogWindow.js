@@ -26,6 +26,9 @@
   // taskbar with minimise / maximise, and their content fills the window as it is resized
   // (same list as is_standalone_dialog in src-tauri main.rs)
   const STANDALONE = new Set(['help-overlay']);
+  // One size for good (same list as is_fixed_dialog in src-tauri main.rs, less the print overlay,
+  // which still grows to its preview): fitted once when shown, never re-fitted as content changes
+  const FIXED = new Set(['settings-overlay', 'about-overlay']);
   const _anyModal = () => [...open.keys()].some((k) => !STANDALONE.has(k));
   const open = new Map();   // overlay id → { win, label, overlay, home, boxStyle, ro }
   let blocker = null;
@@ -77,9 +80,16 @@
 
   function _docHtml() {
     const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
+    // Every style sheet of the main page, in its order: a dialog that moves out keeps the look
+    // the package style sheets give it (the AutoCorrect list's height lives in textmore.css, the
+    // grammar rule grid in proof.css …; with only three sheets those grew past the window).
+    const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const sheets = [...document.querySelectorAll('link[rel="stylesheet"][href]')].map((l) => l.getAttribute('href'));
+    const hrefs = sheets.length ? sheets : ['styles/chrome.css', 'styles/app.css', 'styles/start.css'];
     return '<!doctype html><html class="dialog-window"><head><meta charset="utf-8">'
       + `<base href="${base}"><title>MySpeechMaster</title>`
-      + '<link rel="stylesheet" href="styles/chrome.css"><link rel="stylesheet" href="styles/app.css"><link rel="stylesheet" href="styles/start.css"></head><body class="dialog-window-body"></body></html>';
+      + hrefs.map((h) => `<link rel="stylesheet" href="${esc(h)}">`).join('')
+      + '</head><body class="dialog-window-body"></body></html>';
   }
 
   function _syncLook(doc) {
@@ -168,8 +178,8 @@
     overlay.parentNode.insertBefore(entry.home, overlay);
     doc.body.appendChild(doc.adoptNode(overlay));
     // Wait for the stylesheet, else the first measure is of unstyled content
-    const link = doc.querySelector('link[rel=stylesheet]');
-    if (link && !link.sheet) await new Promise((res) => { link.onload = res; link.onerror = res; setTimeout(res, 800); });
+    await Promise.all([...doc.querySelectorAll('link[rel=stylesheet]')].map((link) => (link.sheet ? null
+      : new Promise((res) => { link.onload = res; link.onerror = res; setTimeout(res, 800); }))));
     if (open.get(id) !== entry) return;   // closed meanwhile
 
     // Esc in the dialog: the main page owns closing (it also confirms unsaved changes)
@@ -199,6 +209,8 @@
       box.style.height = '100vh';
       _addWindowButtons(doc, overlay, label);
       try { doc.title = (overlay.querySelector('.dialog-title')?.textContent || '').trim() + ' — MySpeechMaster'; } catch { /* */ }
+    } else if (FIXED.has(id)) {
+      await _size(entry);
     } else {
       entry.ro = new win.ResizeObserver(() => _size(entry));
       entry.ro.observe(box);

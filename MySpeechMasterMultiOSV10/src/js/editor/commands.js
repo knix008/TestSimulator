@@ -526,7 +526,7 @@ export const COMMANDS = {
   inlineEquation: { label: 'cmd.inlineEquation', icon: 'eqInline', when: hasDoc, run: () => tmMath().then((m) => m.insertInlineEquation()) },
   eqToLinear: { label: 'cmd.eqToLinear', icon: 'eqLinear', when: () => hasDoc() && (store.selected().some((e) => e.type === 'equation') || !!canvas.editing), run: () => tmMath().then((m) => (canvas.editing ? m.toggleInlineLinear() : m.setEquationFormat('linear'))) },
   eqToProfessional: { label: 'cmd.eqToProfessional', icon: 'eqProfessional', when: () => hasDoc() && (store.selected().some((e) => e.type === 'equation') || !!canvas.editing), run: () => tmMath().then((m) => (canvas.editing ? m.toggleInlineLinear() : m.setEquationFormat('professional'))) },
-  autoCorrectOptions: { label: 'cmd.autoCorrectOptions', icon: 'autocorrect', run: () => openSettings('proofing') },
+  autoCorrectOptions: { label: 'cmd.autoCorrectOptions', icon: 'autocorrect', run: () => openSettings('autocorrect') },
   stylesPane: { label: 'cmd.stylesPane', icon: 'styles', when: hasDoc, run: () => ui.showInspector('styles') },
   newParaStyle: { label: 'sty.create.paragraph', icon: 'stylePara', when: hasText, run: () => tmSty().then((m) => m.newStyle('paragraph')) },
   newCharStyle: { label: 'sty.create.character', icon: 'styleChar', when: hasText, run: () => tmSty().then((m) => m.newStyle('character')) },
