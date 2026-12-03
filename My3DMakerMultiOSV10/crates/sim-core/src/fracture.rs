@@ -326,22 +326,9 @@ pub fn evaluate(model: &Model, u: &[f64], out: &mut Out) -> Result<(), String> {
         let length = cr.front_length(span);
         let count = model_count(model.job.bcs.get(cr.bc), cr, length);
         let seg = length / count as f64;
-        // Front points in the body: a node of the body on the plane near them (a crack on a symmetry
-        // plane runs out of the model).
-        let cell = cr.size;
-        let key = |p: V3| ((p[0] / cell).floor() as i64, (p[1] / cell).floor() as i64, (p[2] / cell).floor() as i64);
-        let mut grid: std::collections::HashMap<(i64, i64, i64), Vec<V3>> = std::collections::HashMap::new();
-        for el in model.solid_elements() {
-            if mesh.elem_region(el) != region { continue; }
-            for k in mesh.corners(el) {
-                let p = mesh.nodes[k as usize];
-                if cr.local(p).2.abs() < 1e-6 * mesh.h { grid.entry(key(p)).or_default().push(p); }
-            }
-        }
-        let in_body = |p: V3| {
-            let (i, j, k) = key(p);
-            (-1..=1).any(|a| (-1..=1).any(|b| (-1..=1).any(|c| grid.get(&(i + a, j + b, k + c)).map_or(false, |v| v.iter().any(|q| norm(sub(*q, p)) < 0.75 * cell)))))
-        };
+        // Front points in the body (a crack on a symmetry plane runs out of the model).
+        let solid = crate::geom::Solid::new(&model.bodies[cr.body].shape)?;
+        let in_body = |p: V3| solid.sdf(p) <= 1e-6 * mesh.h;
         let front: Vec<(V3, V3, V3)> = cr.front(count, span).into_iter().filter(|f| in_body(f.0)).collect();
         // A fine polyline of the front with each point's share of its length (for ∫ q ds).
         let fine: Vec<(V3, f64)> = {
@@ -503,7 +490,7 @@ mod tests {
             {{ "type": "symmetry", "faces": [{{ "body": "b", "c": [10, 0, 0], "n": [0, -1, 0], "a": 800 }}] }},
             {{ "type": "symmetry", "faces": [{{ "body": "b", "c": [10, 10, -20], "n": [0, 0, -1], "a": 400 }}] }},
             {{ "type": "pressure", "value": {}, "faces": [{{ "body": "b", "c": [10, 10, 20], "n": [0, 0, 1], "a": 400 }}] }},
-            {{ "id": "c", "type": "crack", "bodies": ["b"], "shape": "penny", "origin": [0, 0, 0], "normal": [0, 0, 1], "depth": {a}, "meshSize": 1, "frontPoints": 12 }} ],
+            {{ "id": "c", "type": "crack", "bodies": ["b"], "shape": "penny", "origin": [0, 0, 0], "normal": [0, 0, 1], "depth": {a}, "meshSize": 0.625, "frontPoints": 12 }} ],
           "settings": {{}} }}"#, -sigma);
         let v = decode(&run_job_json(&job, &mut |_, _| true).unwrap()).unwrap().0;
         let pts = v["fracture"][0]["points"].as_array().unwrap();
@@ -565,8 +552,6 @@ mod tests {
             {{ "id": "c", "type": "crack", "bodies": ["b"], "shape": "semiElliptical", "origin": [0, 0, 0], "normal": [1, 0, 0], "direction": [0, 0, -1], "depth": 5, "halfLength": 5, "meshSize": 1, "frontPoints": 7 }} ],
           "settings": {{}} }}"#, -sigma);
         let v = decode(&run_job_json(&job, &mut |_, _| true).unwrap()).unwrap().0;
-        for fp in ["6", "13"] { let w = decode(&run_job_json(&job.replace(r#""frontPoints": 7"#, &format!(r#""frontPoints": {fp}"#)), &mut |_, _| true).unwrap()).unwrap().0; for p in w["fracture"][0]["points"].as_array().unwrap() { eprintln!("fp {fp} y {:.2} z {:.2} k1 {:.4e} j {:.1}", p["point"][1].as_f64().unwrap(), p["point"][2].as_f64().unwrap(), p["k1"].as_f64().unwrap(), p["j"].as_f64().unwrap()); } }
-        for p in v["fracture"][0]["points"].as_array().unwrap() { eprintln!("fp 7 y {:.2} z {:.2} k1 {:.4e} j {:.1}", p["point"][1].as_f64().unwrap(), p["point"][2].as_f64().unwrap(), p["k1"].as_f64().unwrap(), p["j"].as_f64().unwrap()); }
         let pts = v["fracture"][0]["points"].as_array().unwrap();
         // The deepest point (θ = 90°, on the symmetry plane).
         let deep = pts.iter().find(|p| p["point"][1].as_f64().unwrap().abs() < 1e-9).expect("the deepest point");

@@ -8,19 +8,19 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import APP_ICON from '../assets/icon-256.png';
 import { BCS, SYSTEMS, SYSTEM_IDS, RESULTS, FOLLOW_UPS, GROUPS, BC_CATS, defaultBc, stepFactorOf } from './sim/catalog.js';
-import { addBc, addBody, addLight, addSystem, buildJob, createProject, ensureMaterial, newId, outputsOf, packProject, pathGet, pathSet, unpackProject, OUTPUT_KINDS, UNIT } from './sim/project.js';
+import { addBc, addBody, addLight, addSizing, addSystem, buildJob, createProject, ensureMaterial, newId, outputsOf, packProject, pathGet, pathSet, unpackProject, OUTPUT_KINDS, UNIT } from './sim/project.js';
 import { TEMPLATES, TEMPLATE_GROUPS, parseStl, writeStl } from './sim/shapes.js';
 import { MATERIALS, materialName } from './sim/materials.js';
 import { SAMPLES, SAMPLE_GROUPS, buildSample } from './sim/samples.js';
-import { resultItems, chartsOf, displayOf, stepView } from './sim/results.js';
+import { resultItems, chartsOf, displayOf, pathChart, stepView } from './sim/results.js';
 import { CAD_EXTENSIONS, cadBodies, cadKind, readCad } from './sim/cad/index.js';
 import { runJob, solverInfo } from './sim/engine.js';
 import { reportHtml, reportContent } from './sim/report.js';
 import { fmt, toDisplay, toSI, unitLabel, SYSTEMS as UNIT_SYSTEMS, SYSTEM_SHORT } from './sim/units.js';
 import { createModel } from './app-model.js';
-import { outlineHtml, detailsHtml, toolboxHtml, schematicHtml, dataTabHtml, studyTabHtml, dataListHtml, studyTreeHtml, contactLabel } from './ui/simpanels.js';
+import { outlineHtml, detailsHtml, toolboxHtml, schematicHtml, dataTabHtml, studyTabHtml, dataListHtml, studyTreeHtml, contactLabel, sizingName } from './ui/simpanels.js';
 import { watchUnitWidths } from './ui/unitwidth.js';
-import { lineChart, heatMap } from './ui/charts.js';
+import { lineChart, heatMap, scatterChart } from './ui/charts.js';
 import { startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { AnimatedBackground } from './ui/background.js';
@@ -88,11 +88,14 @@ const systemById = (id) => state.project?.systems.find((s) => s.id === id) ?? nu
 const selected = () => state.sel;
 
 function resultTitle(sys, item) {
+  if (item.mode && item.quantity === 'modePotential') return t('res.modePotentialN', { n: item.index + 1, f: fmt(item.mode.frequency, 4) });
+  if (item.mode && item.quantity === 'modePressure') return t('res.modePressureN', { n: item.index + 1, f: fmt(item.mode.frequency, 4) });
   if (item.mode) {
     if (item.quantity === 'bucklingMode') return t('res.bucklingModeN', { n: item.index + 1, f: item.mode.factor === null ? '—' : fmt(item.mode.factor, 4) });
     if (item.mode.harmonic !== undefined) return t('res.modeHarmonicN', { n: item.index + 1, f: fmt(item.mode.frequency, 4), k: item.mode.harmonic });
     return t('res.modeN', { n: item.index + 1, f: fmt(item.mode.frequency, 4) });
   }
+  if (item.expression) return item.expression.name || t('res.expression');
   return t(`res.${item.quantity}`);
 }
 
@@ -104,6 +107,9 @@ const ctx = {
   facePicked: (hit, ev) => facePicked(hit, ev),
   parameterCandidates: () => parameterCandidates(),
   addProbeAt: (p) => addProbeAt(p),
+  addPathAt: (a, b) => addPathAt(a, b),
+  notifyKey: (kind, key) => notify(kind, t(key)),
+  pathCharts: (sys) => pathChartsOf(sys),
   moveBody: (id, d) => moveBody(id, d),
   noteText: (k) => noteText(k),
   studyChart: () => studyChart(),
@@ -469,6 +475,31 @@ function autoContacts() {
 function facePicked(hit, event) {
   const sys = activeSystem();
   const sel = state.sel;
+  if (sel.kind === 'sizing' && sys) {
+    const z = sys.mesh?.sizings?.find((x) => x.id === sel.id);
+    const info = state.setupMesh?.info;
+    if (!z || !hit || !info) return;
+    const extend = event?.ctrlKey || event?.shiftKey || event?.metaKey || !state.settings.pickReplace;
+    if (z.kind === 'edges') {
+      // The edge nearest the click between the clicked face and a neighbouring face of the body.
+      const other = model.edgeNear(hit.face, hit.point, info);
+      if (other < 0) return notify('warning', t('notice.noEdge'));
+      const pair = [hit.sig, model.sigOf(other, info)];
+      change('op.pickEdge', () => {
+        z.edges ??= [];
+        const same = (e) => { const f = e.map((s) => model.faceOf(s, info)); return (f[0] === hit.face && f[1] === other) || (f[1] === hit.face && f[0] === other); };
+        const i = z.edges.findIndex(same);
+        if (i >= 0) z.edges.splice(i, 1); else { if (!extend) z.edges = []; z.edges.push(pair); }
+      });
+      return;
+    }
+    change('op.pickFace', () => {
+      z.faces ??= [];
+      const i = z.faces.findIndex((f) => model.faceOf(f, info) === hit.face);
+      if (i >= 0) z.faces.splice(i, 1); else { if (!extend) z.faces = []; z.faces.push(hit.sig); }
+    });
+    return;
+  }
   if (sel.kind === 'bc' && sys) {
     const bc = sys.bcs.find((b) => b.id === sel.id);
     const def = BCS[bc?.type];
@@ -524,6 +555,85 @@ function addProbeAt(point) {
   else { model.overlays(); renderSome(['outline', 'details', 'bottom', 'toolbar']); }
 }
 
+/** Starts (or cancels) picking a path: its start, then its end, clicked on the model. */
+function startPathPick() {
+  state.pickPath = state.pickPath ? null : { start: null };
+  state.pickProbe = false;
+  if (state.tab !== 'model') setTab('model');
+  notify('info', t(state.pickPath ? 'notice.pickPathStart' : 'notice.pickPathOff'));
+  model.overlays();
+  renderToolbarState();
+  renderRibbon();
+}
+
+/** A path from a to b (model units) on the active system: its chart shows the shown result along it. */
+function addPathAt(a, b) {
+  const sys = activeSystem();
+  if (!sys || !a || !b) return;
+  let id = null;
+  let name = '';
+  change('op.addPath', () => {
+    sys.paths ??= [];
+    name = `L${sys.paths.length + 1}`;
+    const round = (v) => v.map((x) => Number(Number(x).toFixed(3)));
+    const q = { id: newId('l'), name, start: round(a), end: round(b), points: 60 };
+    sys.paths.push(q);
+    id = q.id;
+  }, { keepResults: true });
+  state.pickPath = null;
+  notify('info', t('notice.pathAdded', { name }));
+  select({ kind: 'path', id });
+  if (sys.result) { state.bottomTab = 'graph'; const charts = [...chartsOf(sys, sys.result), ...pathChartsOf(sys)]; state.chartIndex = Math.max(0, charts.findIndex((c) => c.id === `path:${id}`)); renderSome(['bottom']); }
+}
+
+/** The charts of a system's paths for the result shown now (none when another system's or none is shown). */
+function pathChartsOf(sys) {
+  const shown = model.shown;
+  if (!sys?.paths?.length || shown?.kind !== 'result' || shown.sysId !== sys.id || !shown.display?.values) return [];
+  const title = resultTitle(sys, shown.item);
+  return sys.paths.map((q, i) => pathChart({ ...q, name: q.name || `L${i + 1}` }, shown.display, shown.meshInfo, title)).filter(Boolean);
+}
+
+/** The selected path's chart (null without a shown result). */
+function selectedPathChart() {
+  const sys = activeSystem();
+  return pathChartsOf(sys).find((c) => c.id === `path:${state.sel.id}`) ?? null;
+}
+
+async function exportPathCsv() {
+  const c = selectedPathChart();
+  if (!c) return notify('warning', t('notice.noPathValues'));
+  const us = units();
+  const kind = c.y;
+  const lines = [`s (${unitLabel('length', us)}),x (mm),y (mm),z (mm),${c.yLabel} (${unitLabel(kind, us)})`];
+  const r = c.samples;
+  for (let i = 0; i < r.s.length; i++) lines.push([toDisplay('length', c.series[0].x[i], us), ...r.points[i].map((v) => Number(v.toFixed(4))), Number.isFinite(r.values[i]) ? toDisplay(kind, r.values[i], us) : ''].join(','));
+  await saveExport(`${safeName()}-${fileSafe(c.title)}.csv`, 'csv', lines.join('\n'), 'text/csv');
+}
+
+/** A new user expression of the active system (shown with its results), selected for editing. */
+function addExpressionOf() {
+  const sys = activeSystem();
+  if (!sys) return;
+  let id = null;
+  change('op.addExpression', () => {
+    sys.expressions ??= [];
+    const x = { id: newId('x'), name: `${t('res.expression')} ${sys.expressions.length + 1}`, expr: defaultExpression(sys), kind: 'ratio' };
+    sys.expressions.push(x);
+    id = x.id;
+  }, { keepResults: true });
+  if (sys.result?.result?.fields) select({ kind: 'result', id: `${sys.id}:expr:${id}` });
+  else select({ kind: 'expression', id });
+}
+
+/** A first formula that works for the system's results (its first result quantity). */
+function defaultExpression(sys) {
+  const f = sys.result?.result?.fields ?? {};
+  for (const k of ['vonMises', 'temperature', 'potential', 'flux', 'displacement', 'pressure', 'spl']) if (f[k]) return `${k} * 1`;
+  const first = Object.keys(f).find((k) => f[k]?.length === (sys.result?.mesh?.positions?.length ?? 0) / 3);
+  return first ? `${first} * 1` : 'x * 1000';
+}
+
 /** A new light above and in front of the model (or at a picked point), selected for editing. */
 function addLightNear(point = null) {
   const info = state.setupMesh?.info ?? activeSystem()?.result?.mesh;
@@ -542,6 +652,17 @@ function addLightNear(point = null) {
     id = addLight(p, { position: position.map(round), target: c.map(round), name: `${t('light.name')} ${n + 1}` }).id;
   }, { keepResults: true });
   select({ kind: 'light', id });
+}
+
+/** A new sizing control (on faces or edges) of the active system's mesh, selected for picking. */
+function addSizingOf(kind) {
+  const sys = activeSystem();
+  if (!sys) return;
+  let id = null;
+  change('op.addSizing', () => { id = addSizing(sys, kind).id; });
+  if (state.tab !== 'model') setTab('model');
+  select({ kind: 'sizing', id });
+  notify('info', t(kind === 'edges' ? 'help.pickEdges' : 'help.pickSizingFaces'));
 }
 
 function startProbePick() {
@@ -621,6 +742,10 @@ function deleteSelection() {
     case 'bc': change('op.delete', () => { sys.bcs = sys.bcs.filter((b) => b.id !== sel.id); }); break;
     case 'contact': change('op.delete', () => { sys.contacts = sys.contacts.filter((c) => c.id !== sel.id); }); break;
     case 'probe': change('op.delete', () => { sys.probes = (sys.probes ?? []).filter((q) => q.id !== sel.id); }, { keepResults: true }); break;
+    case 'sizing': change('op.delete', () => { sys.mesh.sizings = (sys.mesh.sizings ?? []).filter((z) => z.id !== sel.id); }); break;
+    case 'path': change('op.delete', () => { sys.paths = (sys.paths ?? []).filter((q) => q.id !== sel.id); }, { keepResults: true }); break;
+    case 'expression': change('op.delete', () => { sys.expressions = (sys.expressions ?? []).filter((x) => x.id !== sel.id); }, { keepResults: true }); break;
+    case 'result': { const id = String(sel.id).split(':expr:')[1]; if (!id) return; change('op.delete', () => { sys.expressions = (sys.expressions ?? []).filter((x) => x.id !== id); }, { keepResults: true }); break; }
     case 'light': change('op.delete', () => { p.lights = (p.lights ?? []).filter((l) => l.id !== sel.id); }, { keepResults: true }); break;
     case 'system': change('op.delete', () => { p.systems = p.systems.filter((s) => s.id !== sel.id); p.links = p.links.filter((l) => l.from !== sel.id && l.to !== sel.id); p.active = p.systems[0]?.id ?? null; }); break;
     default: return;
@@ -640,17 +765,18 @@ function duplicateBody() {
 function select(sel) {
   state.sel = sel;
   state.probe = null;
-  if (sel.kind === 'system' || sel.kind === 'settings' || sel.kind === 'mesh' || sel.kind === 'solution' || sel.kind === 'enclosure' || sel.kind === 'contacts' || sel.kind === 'probes') activate(sel.id);
+  if (sel.kind === 'system' || sel.kind === 'settings' || sel.kind === 'mesh' || sel.kind === 'solution' || sel.kind === 'enclosure' || sel.kind === 'contacts' || sel.kind === 'probes' || sel.kind === 'paths') activate(sel.id);
   if (sel.kind === 'result') {
     const [sid, key] = sel.id.split(/:(.+)/);
     activate(sid);
     const sys = systemById(sid);
     const item = resultItems(sys, sys?.result).find((i) => i.key === key);
     if (item && state.tab === 'model') { model.ensureView(root.querySelector('#view-host')); model.showResult(sys, item); }
-  } else if (model.shown?.kind === 'result' && state.tab === 'model') {
+  } else if (model.shown?.kind === 'result' && state.tab === 'model' && !((sel.kind === 'path' || sel.kind === 'paths') && model.shown.sysId === activeSystem()?.id)) {
+    // (A path keeps the shown result: its chart is of that result.)
     model.stopAnimation();
     model.showSetup();
-  }
+  } else if (model.shown?.kind === 'result') model.overlays();
   if (state.tab === 'model') model.paintSetup();
   renderSome(['outline', 'details', 'status', 'ribbon', 'bottom']);
 }
@@ -752,8 +878,8 @@ async function exportCsv() {
     const vals = d.values;
     if (vals) for (let i = 0; i < vals.length; i++) lines.push(`${i + 1},${pos[3 * i]},${pos[3 * i + 1]},${pos[3 * i + 2]},${toDisplay(kind, vals[i], us)}`);
   }
-  for (const c of chartsOf(sys, r)) {
-    lines.push('', `# ${t(c.titleKey)}`, [t(`axis.${c.x}`), ...c.series.map((s) => s.name)].join(','));
+  for (const c of [...chartsOf(sys, r), ...pathChartsOf(sys)]) {
+    lines.push('', `# ${c.title ?? t(c.titleKey)}`, [c.xLabel ?? t(`axis.${c.x}`), ...c.series.map((s) => s.name)].join(','));
     const n = c.series[0].x.length;
     for (let i = 0; i < n; i++) lines.push([c.series[0].x[i], ...c.series.map((s) => s.y[i])].join(','));
   }
@@ -876,16 +1002,91 @@ async function fitStudy({ quiet = false } = {}) {
   const keys = [...new Set(rows.flatMap((r) => Object.keys(r.outputs)))];
   const outputs = Object.fromEntries(keys.map((k) => [k, rows.map((r) => r.outputs[k] ?? NaN)]));
   const sys = activeSystem();
-  const objective = st.objective ?? SYSTEMS[sys?.type]?.outputs?.[0] ?? keys[0];
+  const goals = studyGoals(st, sys);
+  const first = goals[0] ?? { output: SYSTEMS[sys?.type]?.outputs?.[0] ?? keys[0], goal: 'min' };
+  // Constraints: "at most" an upper bound, "at least" a lower one.
+  const constraints = (st.constraints ?? []).filter((c) => Number.isFinite(c.value)).map((c) => (c.op === 'ge' ? { output: c.output, min: c.value } : { output: c.output, max: c.value }));
   try {
-    st.fit = await runJob({ analysis: 'fit', parameters: p.parameters.map((q) => ({ name: q.label, min: q.min, max: q.max })), inputs: rows.map((r) => r.inputs), outputs, objective: { output: objective, goal: st.goal ?? 'min' } });
+    st.fit = await runJob({ analysis: 'fit', parameters: p.parameters.map((q) => ({ name: q.label, min: q.min, max: q.max })), inputs: rows.map((r) => r.inputs), outputs,
+      objective: { output: first.output, goal: first.goal ?? 'min', target: first.target ?? 0 }, constraints,
+      objectives: goals.map((g) => ({ output: g.output, goal: g.goal ?? 'min', target: g.target ?? 0, importance: Number(g.importance ?? 3) })) });
+    // The solved points behind the fit (the Pareto marks index them).
+    st.fit.rowIds = rows.map((r) => st.rows.indexOf(r));
     renderAll();
   } catch (error) { showError('error.study', error); }
 }
 
+/** The goals of a study (an older single objective becomes one goal). */
+function studyGoals(st, sys) {
+  if (st.objectives?.length) return st.objectives;
+  const output = st.objective ?? SYSTEMS[sys?.type]?.outputs?.[0];
+  return output ? [{ id: 'g0', output, goal: st.goal ?? 'min', target: 0, importance: 3 }] : [];
+}
+
+function addGoal(output) {
+  change('op.edit', (p) => { const st = p.study; st.objectives = [...studyGoals(st, activeSystem()).filter((g) => g.output !== output), { id: newId('g'), output, goal: 'min', target: 0, importance: 3 }]; }, { keepResults: true });
+}
+
+function addConstraint(output) {
+  const st = state.project.study;
+  const vals = (st.rows ?? []).map((r) => r.outputs?.[output]).filter(Number.isFinite);
+  const value = vals.length ? Math.max(...vals) : 0;
+  change('op.edit', (p) => { p.study.constraints = [...(p.study.constraints ?? []), { id: newId('c'), output, op: 'le', value }]; }, { keepResults: true });
+}
+
+/** Solves the model at a candidate design and adds it to the points (marked as verified). */
+async function verifyCandidate(i) {
+  const p = state.project;
+  const sys = activeSystem();
+  const cand = p.study.fit?.pareto?.candidates?.[i] ?? (i === 0 && p.study.fit?.optimum ? p.study.fit.optimum : null);
+  if (!sys || !cand) return;
+  const variant = unpackProject(packProject(p));
+  p.parameters.forEach((q, j) => pathSet(variant, q.path, cand.inputs[j]));
+  const vsys = variant.systems.find((s) => s.id === sys.id);
+  try {
+    await withProgress('progress.studyTitle', t('study.verifying', { n: i + 1 }), async (op, report) => {
+      const r = await runJob(buildJob(variant, vsys), { onProgress: (f) => report({ fraction: f, text: t('study.verifying', { n: i + 1 }) }) });
+      p.study.rows = [...(p.study.rows ?? []), { inputs: cand.inputs, outputs: outputsOf(vsys, r), verified: i + 1 }];
+    });
+    state.dirty = true;
+    notify('success', t('notice.candidateVerified', { n: i + 1 }));
+    await fitStudy({ quiet: true });
+  } catch (error) { showError('error.study', error); }
+  renderAll();
+}
+
+/** Puts a candidate's parameter values into the model (one undo step). */
+function applyCandidate(i) {
+  const p = state.project;
+  const cand = p.study.fit?.pareto?.candidates?.[i] ?? (i === 0 ? p.study.fit?.optimum : null);
+  if (!cand) return;
+  const geometry = p.parameters.some((q) => q.model);
+  change('op.applyCandidate', (pr) => { pr.parameters.forEach((q, j) => pathSet(pr, q.path, cand.inputs[j])); }, { geometry });
+  notify('success', t('notice.candidateApplied', { n: i + 1 }));
+}
+
 function studyChart() {
   const p = state.project;
-  const c = p?.study?.fit?.chart;
+  const fit = p?.study?.fit;
+  const goals = studyGoals(p?.study ?? {}, activeSystem());
+  // Several goals: the first two against each other — the solved points, those on the front, the front on
+  // the surfaces and the candidates.
+  if (fit?.pareto?.front && goals.length >= 2) {
+    const [a, b] = goals;
+    const pt = (o) => [o[a.output], o[b.output]];
+    const rows = p.study.rows ?? [];
+    const onFront = new Set((fit.pareto.rows ?? []).map((k) => fit.rowIds?.[k] ?? k));
+    return scatterChart({
+      title: t('study.pareto'), xLabel: t(`out.${a.output}`), yLabel: t(`out.${b.output}`), x: OUTPUT_KINDS[a.output] ?? 'ratio', y: OUTPUT_KINDS[b.output] ?? 'ratio',
+      groups: [
+        { name: t('study.points'), color: '#9aa4b1', points: rows.filter((r, k) => r.outputs && !onFront.has(k)).map((r) => pt(r.outputs)) },
+        { name: t('study.onFront'), color: '#3e63dd', size: 4, points: rows.filter((r, k) => r.outputs && onFront.has(k)).map((r) => pt(r.outputs)) },
+        { name: t('study.frontSurface'), color: '#30a46c', size: 2, line: true, points: fit.pareto.front.map((f) => pt(f.outputs)) },
+        { name: t('study.candidates'), color: '#e5484d', size: 5, hollow: true, points: fit.pareto.candidates.map((f, i) => [...pt(f.outputs), `#${i + 1}`]) },
+      ],
+    }, { units: units() });
+  }
+  const c = fit?.chart;
   if (!c || p.parameters.length < 2) return '';
   return heatMap(c.values, c.size, { xLabel: p.parameters[0].label, yLabel: p.parameters[1].label, xr: c.x, yr: c.y });
 }
@@ -931,9 +1132,13 @@ const commands = {
   startPage: { icon: 'home', label: 'menu.home', run: () => showStartPage(true) },
   undo: { icon: 'undo', label: 'action.undo', key: 'Ctrl+Z', enabled: () => state.history.canUndo, run: undo },
   redo: { icon: 'redo', label: 'action.redo', key: 'Ctrl+Y', enabled: () => state.history.canRedo, run: redo },
-  deleteSelection: { icon: 'trash', label: 'cmd.delete', key: 'Delete', enabled: () => ['body', 'bc', 'contact', 'system', 'probe', 'light'].includes(state.sel.kind), run: deleteSelection },
+  deleteSelection: { icon: 'trash', label: 'cmd.delete', key: 'Delete', enabled: () => ['body', 'bc', 'contact', 'system', 'probe', 'light', 'sizing', 'path', 'expression'].includes(state.sel.kind) || (state.sel.kind === 'result' && String(state.sel.id).includes(':expr:')), run: deleteSelection },
   addLight: { icon: 'sun', label: 'cmd.addLight', enabled: () => Boolean(state.project), run: () => addLightNear() },
   addProbe: { icon: 'probe', label: 'cmd.addProbe', enabled: () => hasSystem() && state.tab === 'model', checked: () => state.pickProbe, run: startProbePick },
+  addPath: { icon: 'resultPath', label: 'cmd.addPath', enabled: () => hasSystem() && state.tab === 'model', checked: () => Boolean(state.pickPath), run: startPathPick },
+  showPaths: { icon: 'resultPath', label: 'cmd.showPaths', enabled: () => state.tab === 'model', checked: () => state.settings.showPaths !== false, run: () => { updateSettings({ showPaths: state.settings.showPaths === false }, { quiet: true }); model.overlays(); renderAll(); } },
+  addExpression: { icon: 'formula', label: 'cmd.addExpression', enabled: hasSystem, run: () => addExpressionOf() },
+  exportPathCsv: { icon: 'csvFile', label: 'cmd.exportPathCsv', enabled: () => state.sel.kind === 'path' && Boolean(selectedPathChart()), run: () => exportPathCsv() },
   sectionPlane: { icon: 'sectionPlane', label: 'cmd.sectionPlane', enabled: () => state.tab === 'model', checked: () => Boolean(state.section.enabled), run: () => setSection({ enabled: !state.section.enabled }) },
   showArrows: { icon: 'arrowField', label: 'cmd.showArrows', checked: () => state.settings.showArrows !== false, run: () => { updateSettings({ showArrows: state.settings.showArrows === false }, { quiet: true }); model.overlays(); renderSome(['toolbar', 'details']); } },
   showProbes: { icon: 'probe', label: 'cmd.showProbes', checked: () => state.settings.showProbes !== false, run: () => { updateSettings({ showProbes: state.settings.showProbes === false }, { quiet: true }); model.overlays(); renderSome(['toolbar']); } },
@@ -947,6 +1152,8 @@ const commands = {
   tabStudy: tabCmd('study', 'simDoe'),
   addBox: tplCmd('box'), addCylinder: tplCmd('cylinder'), addTube: tplCmd('tube'), addSphere: tplCmd('sphere'),
   generateMesh: { icon: 'mesh', label: 'cmd.generateMesh', enabled: hasSystem, run: () => meshActive() },
+  addFaceSizing: { icon: 'meshFaceSizing', label: 'cmd.addFaceSizing', enabled: hasSystem, run: () => addSizingOf('faces') },
+  addEdgeSizing: { icon: 'meshEdgeSizing', label: 'cmd.addEdgeSizing', enabled: hasSystem, run: () => addSizingOf('edges') },
   solve: { icon: 'solve', label: 'cmd.solve', key: 'F5', enabled: () => hasSystem() && !state.solving, run: () => solve().catch(() => {}) },
   solveAll: { icon: 'solveAll', label: 'cmd.solveAll', enabled: () => hasSystem() && !state.solving, run: solveAll },
   stopSolve: { icon: 'stop', label: 'cmd.stopSolve', enabled: () => Boolean(state.solving), run: stopSolve },
@@ -965,7 +1172,11 @@ const commands = {
     enabled: () => { const s = activeSystem(); return Boolean(s) && !(k === 2 && SYSTEMS[s.type].linearOnly) && s.mesh.method !== 'hex'; },
     checked: () => activeSystem()?.mesh.order === k,
     run: () => { const id = activeSystem().id; change('op.edit', (p) => { const s = p.systems.find((x) => x.id === id); if (s) s.mesh.order = k; }); } }])),
-  clearFaces: { icon: 'eraser', label: 'cmd.clearFaces', enabled: () => state.sel.kind === 'bc', run: () => { const bc = activeSystem()?.bcs.find((b) => b.id === state.sel.id); if (bc) change('op.pickFace', () => { bc.faces = []; }); } },
+  clearFaces: { icon: 'eraser', label: 'cmd.clearFaces', enabled: () => state.sel.kind === 'bc' || state.sel.kind === 'sizing', run: () => {
+    const sys = activeSystem();
+    if (state.sel.kind === 'sizing') { const z = sys?.mesh?.sizings?.find((x) => x.id === state.sel.id); if (z) change('op.pickFace', () => { z.faces = []; z.edges = []; }); return; }
+    const bc = sys?.bcs.find((b) => b.id === state.sel.id); if (bc) change('op.pickFace', () => { bc.faces = []; });
+  } },
   animate: { icon: 'play', label: 'cmd.animate', enabled: () => model.shown?.kind === 'result', checked: () => state.animate, run: () => (state.animate ? model.stopAnimation() : model.startAnimation()) },
   zoomFit: { icon: 'zoomFit', label: 'view.fit', key: 'F', enabled: () => state.tab === 'model', run: () => model.view?.setView('iso') },
   perspective: { icon: 'perspective', label: 'view.perspective', enabled: () => state.tab === 'model', checked: () => Boolean(state.settings.perspectiveView), run: () => { updateSettings({ perspectiveView: !state.settings.perspectiveView }); model.view?.setPerspective(state.settings.perspectiveView); } },
@@ -1238,7 +1449,20 @@ const RIBBON = {
     const of = (...groups) => Object.keys(TEMPLATES).filter((k) => groups.includes(TEMPLATES[k].group)).map((k) => `tpl:${k}`);
     return [...of('primitive', 'profile'), '|', ...of('part'), '|', ...of('member', 'fluid', 'electromagnetic'), '|', 'importStl', 'importCad', 'bool:subtract', 'bool:union', 'bool:intersect', '|', 'duplicateBody', 'deleteSelection', 'hideBody', 'isolateBody', 'showAllBodies'];
   },
-  setup: () => { const sys = activeSystem(); if (!sys) return []; const allowed = SYSTEMS[sys.type].bcs; return [...BC_CATS.flatMap((c) => { const ids = allowed.filter((b) => BCS[b].cat === c).map((b) => `bc:${b}`); return ids.length ? ['|', ...ids] : []; }).slice(1), '|', ...(SYSTEMS[sys.type].contacts ? ['addContact', 'autoContacts'] : []), 'analysisSettings', 'clearFaces', 'suppressSel']; },
+  // Conditions by category, then the setup actions; a separator only where a row of five ends, and the last
+  // row filled with the next steps' actions (mesh, solve…) so every row is full.
+  setup: () => {
+    const sys = activeSystem();
+    if (!sys) return [];
+    const allowed = SYSTEMS[sys.type].bcs;
+    const out = [];
+    let n = 0;
+    const push = (ids) => { if (!ids.length) return; if (n && n % 5 === 0) out.push('|'); out.push(...ids); n += ids.length; };
+    for (const c of BC_CATS) push(allowed.filter((b) => BCS[b].cat === c).map((b) => `bc:${b}`));
+    push([...(SYSTEMS[sys.type].contacts ? ['addContact', 'autoContacts'] : []), 'analysisSettings', 'clearFaces', 'suppressSel']);
+    for (const extra of ['generateMesh', 'meshSettings', 'solve', 'sectionPlane']) { if (n % 5 === 0) break; out.push(extra); n += 1; }
+    return out;
+  },
   mesh: () => ['generateMesh', 'meshSettings', 'meshOrder:1', 'meshOrder:2', 'sectionPlane', '|', 'style:shadedEdges', 'style:shaded', 'style:mesh', 'style:wireframe', 'style:translucent'],
   solution: () => ['solve', 'solveAll', 'stopSolve', 'animate', 'showMaxMin', '|', 'showUndeformed', 'sectionPlane', 'showArrows', 'addProbe', 'showProbes', '|', 'exportCsv', 'exportImage', 'exportStl', 'print', 'exportReport'],
   display: () => ['view:iso', 'view:front', 'view:top', 'view:right', 'zoomFit', '|', 'perspective', 'showGrid', 'showRulers', 'addLight', 'units', '|', 'style:shadedEdges', 'style:shaded', 'style:mesh', 'style:wireframe', 'style:translucent'],
@@ -1355,7 +1579,7 @@ function renderBottom() {
   const host = root.querySelector('#bottom-panel');
   if (!state.project || state.showStart) { host.innerHTML = ''; return; }
   const sys = activeSystem();
-  const charts = chartsOf(sys, sys?.result);
+  const charts = [...chartsOf(sys, sys?.result), ...pathChartsOf(sys)];
   const tabs = [['messages', 'info', t('bottom.messages'), state.log.length], ['graph', 'chartLine', t('bottom.graph'), charts.length], ['table', 'table', t('bottom.table'), null]];
   if (!state.settings.showBottomPanel) {
     host.innerHTML = `<div class="problems-header bottom-rail"><span class="bp-title">${icon('outputPanel')}<b>${escapeHtml(t('panel.output'))}</b></span>${tabs.map(([id, g, label]) => `<button class="small-button flat" data-bottom-show="${id}">${icon(g)}<span>${escapeHtml(label)}</span></button>`).join('')}<span class="grow"></span><button class="icon-button rail-button expand" data-command="bottomPanel" title="${escapeHtml(t('panel.expandBottom'))}" aria-label="${escapeHtml(t('panel.expandBottom'))}">${icon('panelBottomOpen')}</button></div>`;
@@ -1370,7 +1594,7 @@ function renderBottom() {
     if (!charts.length) body = `<p class="problems-empty">${icon('chartLine')}<span>${escapeHtml(t('bottom.noGraph'))}</span></p>`;
     else {
       const i = Math.min(state.chartIndex, charts.length - 1);
-      tools = tabStrip(`<span class="segmented">${charts.map((c, k) => `<button class="segment ${k === i ? 'active' : ''}" data-chart="${k}">${escapeHtml(t(c.titleKey))}</button>`).join('')}</span>`, 'chart-strip');
+      tools = tabStrip(`<span class="segmented">${charts.map((c, k) => `<button class="segment ${k === i ? 'active' : ''}" data-chart="${k}">${escapeHtml(c.title ?? t(c.titleKey))}</button>`).join('')}</span>`, 'chart-strip');
       body = `<div class="bottom-chart">${lineChart(charts[i], { t, units: units(), width: 900, height: Math.max(160, (state.settings.bottomHeight ?? 170) - 50) })}</div>`;
     }
   } else {
@@ -1386,7 +1610,12 @@ function tableHtml(sys) {
   if (!r) return `<p class="problems-empty">${icon('table')}<span>${escapeHtml(t('bottom.noTable'))}</span></p>`;
   const tbl = (head, rows) => `<table class="data-table"><thead><tr>${head.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   const parts = [];
-  if (r.modes?.length && r.modes[0].frequency !== undefined) parts.push(tbl([t('col.mode'), `${t('res.frequency')} (Hz)`, ...(r.modes[0].effectiveMass ? ['Mx', 'My', 'Mz', 'ΣMx', 'ΣMy', 'ΣMz'] : [])], r.modes.map((m) => [m.mode, fmt(m.frequency, 5), ...(m.effectiveMass ? [...m.effectiveMass.map((v) => fmt(v, 3)), ...m.cumulative.map((v) => `${fmt(100 * v, 3)} %`)] : [])])));
+  // Modes: frequency, effective masses (structural), the coupling factor (piezoelectric), the fluid's share (structure–acoustic).
+  if (r.modes?.length && r.modes[0].frequency !== undefined) {
+    const m0 = r.modes[0];
+    parts.push(tbl([t('col.mode'), `${t('res.frequency')} (Hz)`, ...(m0.effectiveMass ? ['Mx', 'My', 'Mz', 'ΣMx', 'ΣMy', 'ΣMz'] : []), ...(m0.coupling !== undefined ? [t('col.coupling')] : []), ...(m0.fluidShare !== undefined ? [t('col.fluidShare')] : [])],
+      r.modes.map((m) => [m.mode, fmt(m.frequency, 5), ...(m.effectiveMass ? [...m.effectiveMass.map((v) => fmt(v, 3)), ...m.cumulative.map((v) => `${fmt(100 * v, 3)} %`)] : []), ...(m0.coupling !== undefined ? [fmt(m.coupling, 3)] : []), ...(m0.fluidShare !== undefined ? [`${fmt(100 * m.fluidShare, 3)} %`] : [])])));
+  }
   if (r.modes?.length && r.modes[0].factor !== undefined) parts.push(tbl([t('col.mode'), t('res.loadFactor')], r.modes.map((m) => [m.mode, m.factor === null ? '—' : fmt(m.factor, 5)])));
   const ls = r.loadSteps;
   if (ls?.max?.length > 1) parts.push(tbl([t('axis.step'), `${t('col.time')} (s)`, `${t('out.maxDisplacement')} (${unitLabel('displacement', us)})`, `${t('out.maxVonMises')} (${unitLabel('stress', us)})`, t('out.minSafety')], ls.max.map((m, i) => [i + 1, fmt(m.time), fmt(toDisplay('displacement', m.displacement, us)), fmt(toDisplay('stress', m.vonMises, us)), fmt(m.safety, 3)])));
@@ -1399,9 +1628,17 @@ function tableHtml(sys) {
   if (r.rotor?.critical?.length) parts.push(tbl([t('col.mode'), t('col.whirl'), `${t('col.criticalSpeed')} (rpm)`, `${t('res.frequency')} (Hz)`], r.rotor.critical.map((c) => [c.mode, t(`whirl.${c.whirl}`), fmt(c.rpm, 5), fmt(c.frequency, 4)])));
   if (r.reactions?.length) parts.push(tbl([t('col.support'), `Fx (${unitLabel('force', us)})`, `Fy`, `Fz`, `|F|`], r.reactions.map((x, i) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t(`bc.${bc?.type ?? 'fixed'}`) || `#${i + 1}`, ...x.force.map((v) => fmt(v)), fmt(Math.hypot(...x.force))]; })));
   if (r.bolts?.length) parts.push(tbl([t('col.bolt'), `${t('col.boltForce')} (${unitLabel('force', us)})`, `${t('col.boltAdjustment')} (${unitLabel('displacement', us)})`], r.bolts.map((x) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t('bc.boltPretension'), fmt(toDisplay('force', x.force, us)), x.adjustment === undefined ? '—' : fmt(toDisplay('displacement', x.adjustment, us))]; })));
+  // Surface-to-surface radiation: the view factors between the conditions and to the surroundings.
+  if (r.radiation?.viewFactors?.length) {
+    const nameOf = (id) => { const bc = sys.bcs.find((b) => b.id === id); return bc?.name || t('bc.surfaceRadiation'); };
+    const names = r.radiation.conditions.map((id, i) => `${nameOf(id)}${r.radiation.conditions.length > 1 ? ` #${i + 1}` : ''}`);
+    parts.push(tbl([t('col.viewFactorFrom'), ...names.map((n) => `→ ${n}`), `→ ${t('col.surroundings')}`, `${t('col.heatOut')} (W)`], r.radiation.viewFactors.map((row, i) => [names[i], ...row.map((v) => fmt(v, 4)), fmt(r.radiation.open[i], 4), fmt(r.radiation.heatOut[i])])));
+  }
   if (r.heatBalance?.length) parts.push(tbl([t('col.condition'), `${t('col.heatOut')} (W)`], r.heatBalance.map((x) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t(`bc.${x.type}`), fmt(x.heatOut)]; })));
   if (r.fluid?.forces?.length) parts.push(tbl([t('col.body'), `${t('out.drag')} (N)`, `${t('out.lift')} (N)`, 'Cd', 'Cl', `${t('col.heat')} (W)`], r.fluid.forces.map((f) => [state.project.bodies.find((b) => b.id === f.body)?.name ?? f.body, fmt(f.drag), fmt(f.lift), fmt(f.cd, 3), fmt(f.cl, 3), fmt(f.heat)])));
   if (r.magnetic?.forces?.length) parts.push(tbl([t('col.body'), 'Fx (N)', 'Fy (N)', 'Fz (N)'], r.magnetic.forces.map((f) => [state.project.bodies.find((b) => b.id === f.body)?.name ?? f.body, ...f.force.map((v) => fmt(v))])));
+  if (r.piezo?.electrodes?.length) parts.push(tbl([t('col.electrode'), t('col.electrodeKind'), 'V', `${t('col.charge')} (${unitLabel('electricCharge', us)})`], r.piezo.electrodes.map((x) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t(`bc.${bc?.type ?? 'voltage'}`), t(`electrodeKind.${x.kind}`), fmt(x.voltage), fmt(toDisplay('electricCharge', x.charge, us))]; })));
+  if (r.vibro) parts.push(tbl([t('col.mode'), `${t('col.inVacuo')} (Hz)`, `${t('col.rigidCavity')} (Hz)`], Array.from({ length: Math.max(r.vibro.inVacuo.length, r.vibro.rigidCavity.length) }, (_, i) => [i + 1, r.vibro.inVacuo[i] === undefined ? '—' : fmt(r.vibro.inVacuo[i], 5), r.vibro.rigidCavity[i] === undefined ? '—' : fmt(r.vibro.rigidCavity[i], 5)])));
   if (r.electric?.terminals?.length) parts.push(tbl([t('col.terminal'), 'V', 'A'], r.electric.terminals.map((x) => { const bc = sys.bcs.find((b) => b.id === x.id); return [bc?.name || t('bc.voltage'), fmt(x.voltage), fmt(x.current)]; })));
   const pv = model.probeValues();
   if (pv.length) parts.push(tbl([t('outline.probes'), 'X (mm)', 'Y (mm)', 'Z (mm)', `${t('res.probeValue')} (${unitLabel(pv[0].kind, us)})`], pv.map((v, i) => [v.probe.name || `P${i + 1}`, ...v.probe.point.map((c) => fmt(c, 5)), fmt(toDisplay(v.kind, v.value, us))])));
@@ -1634,7 +1871,7 @@ function onFieldStep(key, displayValue) {
     return change('op.edit', (p) => { const bc = pathGet(p, stepAt[1]); if (!bc) return; const a = Array.from({ length: Math.max(k + 1, bc.stepFactors?.length ?? 0) }, (_, i) => stepFactorOf(bc, i + 1)); a[k] = si; bc.stepFactors = a; });
   }
   const geometry = path.startsWith('bodies.');
-  const keep = path.startsWith('parameters.') || path.startsWith('study.') || path.includes('.probes.') || path.startsWith('lights.');
+  const keep = path.startsWith('parameters.') || path.startsWith('study.') || path.includes('.probes.') || path.includes('.paths.') || path.startsWith('lights.');
   change('op.edit', (p) => pathSet(p, path, path.endsWith('.levels') || kind === 'count' ? Math.round(si) : si), { geometry, keepResults: keep });
 }
 
@@ -1645,10 +1882,14 @@ function onSelect(path, value) {
   if (path === '$bands') return updateSettings({ contourBands: Number(value) });
   if (path === '$loadStep') { const sys = activeSystem(); if (sys) state.loadStep = { ...state.loadStep, [sys.id]: Number(value) }; model.rescale(); return renderAll(); }
   if (path === '$addParam') return value ? addParameter(value) : undefined;
+  if (path === '$addGoal') return value ? addGoal(value) : undefined;
+  if (path === '$addConstraint') return value ? addConstraint(value) : undefined;
   if (path === '$section.axis') return setSection({ axis: value });
   if (path === '$bgInterval') { startBgChangedAt = Date.now(); return updateSettings({ animationInterval: Number(value) }, { quiet: true }); }
-  const numeric = /\.order$/.test(path);
-  return change('op.edit', (p) => { pathSet(p, path, numeric ? Number(value) : value); if (/\.material$/.test(path)) ensureMaterial(p, value); }, { geometry: path.startsWith('bodies.'), keepResults: path.startsWith('study.') || path.startsWith('lights.') });
+  const numeric = /\.order$|\.importance$/.test(path);
+  change('op.edit', (p) => { pathSet(p, path, numeric ? Number(value) : value); if (/\.material$/.test(path)) ensureMaterial(p, value); }, { geometry: path.startsWith('bodies.'), keepResults: path.startsWith('study.') || path.startsWith('lights.') || path.includes('.expressions.') });
+  if (path.includes('.expressions.')) model.rescale();
+  return undefined;
 }
 
 function onToggle(path, on) {
@@ -1665,7 +1906,10 @@ function onToggle(path, on) {
 
 function onText(path, value) {
   if (path === 'name') return change('op.rename', (p) => { p.name = value; }, { keepResults: true });
-  return change('op.rename', (p) => pathSet(p, path, value), { keepResults: true });
+  change('op.rename', (p) => pathSet(p, path, value), { keepResults: true });
+  // A formula changed: the shown expression is computed again.
+  if (path.includes('.expressions.')) model.rescale();
+  return undefined;
 }
 
 function onCell(spec, value) {
@@ -1754,7 +1998,7 @@ function outlineMenu(event, kind, id) {
         { id: 'delete', label: t('cmd.delete'), icon: 'trash', run: () => { state.sel = { kind: 'system', id }; deleteSelection(); } }];
       break;
     }
-    case 'mesh': entries = ['generateMesh', 'style:mesh', 'style:shadedEdges']; break;
+    case 'mesh': entries = ['generateMesh', 'addFaceSizing', 'addEdgeSizing', '-', 'style:mesh', 'style:shadedEdges']; break;
     case 'enclosure': { const s = systemById(id); entries = [{ id: 'encl', label: t('enclosure.enabled'), icon: 'enclosure', checked: Boolean(s?.enclosure.enabled), run: () => change('op.edit', () => { s.enclosure.enabled = !s.enclosure.enabled; }) }]; break; }
     case 'contacts': entries = ['addContact', 'autoContacts']; break;
     case 'contact': {
@@ -1777,6 +2021,29 @@ function outlineMenu(event, kind, id) {
       break;
     }
     case 'probes': entries = ['addProbe', 'showProbes']; break;
+    case 'paths': entries = ['addPath', 'showPaths']; break;
+    case 'path': {
+      const q = sys?.paths?.find((x) => x.id === id);
+      if (!q) return undefined;
+      entries = [{ id: 'rename', label: t('cmd.rename'), icon: 'rename', run: () => renameItem(q.name, (v) => { q.name = v; }) }, 'exportPathCsv', '-', 'deleteSelection'];
+      break;
+    }
+    case 'expression': {
+      const x = sys?.expressions?.find((y) => y.id === id);
+      if (!x) return undefined;
+      entries = [{ id: 'rename', label: t('cmd.rename'), icon: 'rename', run: () => renameItem(x.name, (v) => { x.name = v; }) }, '-', 'deleteSelection'];
+      break;
+    }
+    case 'sizing': {
+      const z = sys?.mesh?.sizings?.find((x) => x.id === id);
+      if (!z) return undefined;
+      entries = [
+        { id: 'rename', label: t('cmd.rename'), icon: 'rename', run: () => renameItem(sizingName({ t }, z), (v) => { z.name = v; }) },
+        { id: 'suppress', label: t(z.suppressed ? 'ctx.unsuppress' : 'ctx.suppress'), icon: 'suppress', run: () => change('op.edit', () => { z.suppressed = !z.suppressed; }) },
+        'clearFaces', 'generateMesh', '-', 'deleteSelection',
+      ];
+      break;
+    }
     case 'probe': {
       const q = sys?.probes?.find((x) => x.id === id);
       if (!q) return undefined;
@@ -1849,6 +2116,10 @@ function selectedItem() {
     case 'bc': { const bc = sys?.bcs.find((b) => b.id === id); return bc ? bc.name || t(`bc.${bc.type}`) : null; }
     case 'contact': { const c = sys?.contacts.find((x) => x.id === id); return c ? contactLabel({ state, t }, c) : null; }
     case 'probe': return sys?.probes?.find((q) => q.id === id)?.name ?? null;
+    case 'sizing': { const z = sys?.mesh?.sizings?.find((x) => x.id === id); return z ? sizingName({ t }, z) : null; }
+    case 'path': { const q = sys?.paths?.find((x) => x.id === id); return q ? q.name || 'L' : null; }
+    case 'expression': return sys?.expressions?.find((x) => x.id === id)?.name ?? null;
+    case 'result': { const xid = String(id).split(':expr:')[1]; return xid ? sys?.expressions?.find((x) => x.id === xid)?.name ?? null : null; }
     case 'light': return (p.lights ?? []).find((l) => l.id === id)?.name ?? null;
     case 'system': { const x = systemById(id); return x ? x.name || t(`sys.${x.type}`) : null; }
     default: return null;
@@ -2005,6 +2276,14 @@ function bindEvents() {
     if (matDel) return change('op.delete', (p) => { p.materials = p.materials.filter((m) => m.id !== matDel.dataset.matDel); state.dataSel = null; });
     const matReset = target.closest('[data-mat-reset]');
     if (matReset) return change('op.edit', (p) => { const lib = MATERIALS.find((m) => m.id === matReset.dataset.matReset); const i = p.materials.findIndex((m) => m.id === matReset.dataset.matReset); if (lib && i >= 0) p.materials[i] = structuredClone(lib); });
+    const goalDel = target.closest('[data-goal-del]');
+    if (goalDel) return change('op.delete', (p) => { p.study.objectives = studyGoals(p.study, activeSystem()).filter((g) => g.id !== goalDel.dataset.goalDel); }, { keepResults: true });
+    const conDel = target.closest('[data-con-del]');
+    if (conDel) return change('op.delete', (p) => { p.study.constraints = (p.study.constraints ?? []).filter((c) => c.id !== conDel.dataset.conDel); }, { keepResults: true });
+    const candVerify = target.closest('[data-cand-verify]');
+    if (candVerify) return verifyCandidate(Number(candVerify.dataset.candVerify));
+    const candApply = target.closest('[data-cand-apply]');
+    if (candApply) return applyCandidate(Number(candApply.dataset.candApply));
     const paramDel = target.closest('[data-param-del]');
     if (paramDel) return change('op.delete', (p) => { p.parameters = p.parameters.filter((q) => q.id !== paramDel.dataset.paramDel); p.study.rows = []; p.study.fit = null; }, { keepResults: true });
     const tAdd = target.closest('[data-table-add]');
@@ -2172,7 +2451,7 @@ async function start() {
 window.__my3dmaker = {
   state, commands, run, popups, t,
   get model() { return model; },
-  actions: { addLightNear, moveBody, openSample, importCadText, newProject, addSystemOf, addCondition, addTemplateBody, solve, select, setTab, change, undo, redo, saveProject, openContent, updateSettings, facePicked, runStudy, fitStudy, addParameter, meshActive, addProbeAt, setSection, addBooleanOp, removeBooleanOp },
+  actions: { addLightNear, moveBody, openSample, importCadText, newProject, addSystemOf, addCondition, addTemplateBody, solve, select, setTab, change, undo, redo, saveProject, openContent, updateSettings, facePicked, runStudy, fitStudy, addParameter, addGoal, addConstraint, verifyCandidate, applyCandidate, parameterCandidates, meshActive, addProbeAt, addPathAt, addExpressionOf, addSizingOf, setSection, addBooleanOp, removeBooleanOp },
   menus: { MENUS, SUBMENUS: Object.fromEntries(Object.entries(SUBMENUS).map(([k, f]) => [k, f()])) },
 };
 

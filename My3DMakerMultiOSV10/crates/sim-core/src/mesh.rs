@@ -45,6 +45,8 @@ pub struct MeshOptions {
     pub inflation: Option<(usize, f64, f64)>,
     /// Boxes (lo, hi) with a smaller element size (the grid refines the slabs across them).
     pub refine: Vec<(V3, V3, f64)>,
+    /// Local sizing (faces, edges, balls from an error estimate): the elements there are bisected down to it.
+    pub sizing: Vec<crate::refine::SizeSource>,
     /// Cracks cut into the mesh, each with the (solid) region it cuts.
     pub cracks: Vec<(crate::fracture::Crack, u32)>,
 }
@@ -339,8 +341,8 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
     const PATHS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
     let mut tets: Vec<[u32; 4]> = Vec::new();
     let mut region: Vec<u32> = Vec::new();
-    // Hex method: each tetrahedron's grid cell, Kuhn path and whether its corners 1 and 2 were swapped.
-    let mut tet_cell: Vec<(u32, u8, bool)> = Vec::new();
+    // Hex method: the grid cells kept whole (as hexahedra), by grid cell number.
+    let mut whole_cells: std::collections::HashSet<u32> = std::collections::HashSet::new();
     let total_cells = (nx - 1) * (ny - 1) * (nz - 1);
     let mut done = 0usize;
     for k in 0..nz - 1 {
@@ -356,13 +358,23 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
                     if (0..3).all(|q| cmid[q] >= a[q] - csize && cmid[q] <= c[q] + csize) { candidates.push(bi); }
                 }
                 if candidates.is_empty() && air == NONE { continue; }
-                // Hex method: the whole cell belongs to the body containing its centre.
-                let cell_region = if opt.hex {
-                    let mut r = air;
-                    for &bi in &candidates { if bodies[bi].solid.sdf(cmid) < 1e-6 * csize { r = bi as u32; break; } }
-                    Some(r)
-                } else { None };
+                // Hex method: a cell wholly inside one body (or wholly outside them all, in the air) stays
+                // whole; a cell a surface cuts is meshed like the tetrahedral method, so curved faces are
+                // followed as closely (hex-dominant: the solver turns its six tetrahedra into a hexahedron or
+                // two wedges where they still form one, else keeps them).
                 let cell_id = ((k * (ny - 1) + j) * (nx - 1) + i) as u32;
+                let cell_region = if opt.hex {
+                    let corners: Vec<V3> = (0..8).map(|b| gpos(gid(i + (b & 1), j + ((b >> 1) & 1), k + ((b >> 2) & 1)))).collect();
+                    let tol = 1e-6 * csize;
+                    let inside = candidates.iter().copied().find(|&bi| corners.iter().all(|&c| bodies[bi].solid.sdf(c) <= tol));
+                    let whole = match inside {
+                        Some(bi) => Some(bi as u32),
+                        None if air != NONE && candidates.iter().all(|&bi| corners.iter().all(|&c| bodies[bi].solid.sdf(c) >= -tol)) => Some(air),
+                        None => None,
+                    };
+                    if whole.is_some() { whole_cells.insert(cell_id); }
+                    whole
+                } else { None };
                 for (pi, path) in PATHS.into_iter().enumerate() {
                     let mut c = [0usize; 3];
                     let mut ids = [0u32; 4];
@@ -379,7 +391,9 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
                     // out would leave a notch the snapping cannot close. Spikes this adds are snapped or removed.
                     // (Also when a wall thinner than a cell passes through it off its centre: left out, it
                     // would leave a hole through the wall that the snapping squeezes into a crack.)
-                    if let Some(cr) = cell_region { r = cr; } else { for &bi in &candidates {
+                    // A body that holds the centre comes first: next to a touching body (a bolt head on
+                    // its plate) the "just outside" rule would hand that body's elements to the other one.
+                    if let Some(cr) = cell_region { r = cr; } else if let Some(&bi) = candidates.iter().find(|&&bi| bodies[bi].solid.sdf(cen) < 0.0) { r = bi as u32; } else { for &bi in &candidates {
                         let s = bodies[bi].solid;
                         if s.sdf(cen) < 0.15 * csize || ((0..4).any(|v| s.sdf([0, 1, 2].map(|k| 0.5 * (cen[k] + p[v][k]))) < -0.05 * csize)) { r = bi as u32; break; }
                     } }
@@ -387,25 +401,60 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
                     let v = volume(p[0], p[1], p[2], p[3]);
                     if v.abs() < 1e-12 * csize * csize * csize { continue; }
                     if v < 0.0 { ids.swap(1, 2); }
+                    let _ = pi;
                     tets.push(ids);
                     region.push(r);
-                    if opt.hex { tet_cell.push((cell_id, pi as u8, v < 0.0)); }
                 }
             }
         }
         if k % 4 == 0 { ctx.step(0.06 + 0.24 * done as f64 / total_cells.max(1) as f64, "progress.mesh")?; }
     }
     if tets.is_empty() { return Err("mesh.empty".into()); }
+    // Bodies apart by less than a cell (a bolt in its clearance hole) share grid nodes across the gap:
+    // one body's snapping takes such a node onto its surface and the other body's elements on it then
+    // stick out and go, leaving dents. Each body gets its own copy of a node in a gap (the bodies do
+    // not touch there: their distances add up to the gap). Not inside an enclosure: the air fills gaps.
+    let mut split_node: HashMap<u32, ()> = HashMap::new();
+    if air == NONE && nb > 1 {
+        let mut regs: HashMap<u32, (u32, u32)> = HashMap::new();
+        for (e, t) in tets.iter().enumerate() {
+            for &id in t {
+                let s = regs.entry(id).or_insert((region[e], NONE));
+                if s.0 != region[e] && s.1 == NONE { s.1 = region[e]; }
+            }
+        }
+        let mut shared: Vec<(u32, (u32, u32))> = regs.into_iter().filter(|(_, s)| s.1 != NONE).collect();
+        shared.sort_unstable_by_key(|x| x.0);
+        for (id, (a, b)) in shared {
+            let p = gbase(id as usize);
+            let gap = bodies[a as usize].solid.sdf(p) + bodies[b as usize].solid.sdf(p);
+            if gap > 0.1 * ghloc(id as usize) { split_node.insert(id, ()); }
+        }
+    }
+    // Where a body's own copy of a gap node starts: on its surface when close (as in stage 1), else
+    // the grid point (the other body may have moved the shared position onto its own surface).
+    let own_pos = |id: usize, r: u32| -> V3 {
+        let p = gbase(id);
+        let s = bodies[r as usize].solid;
+        let (d, hl) = (s.sdf(p), ghloc(id));
+        if opt.snap && d.abs() > 1e-12 * hl && d.abs() < 0.2 * hl { let q = s.project(p, hl * 1e-3); if norm(sub(q, p)) < 0.25 * hl { return q; } }
+        p
+    };
     // Renumber the used grid nodes.
-    let mut map: HashMap<u32, u32> = HashMap::new();
+    let mut map: HashMap<(u32, u32), u32> = HashMap::new();
     let mut nodes: Vec<V3> = Vec::new();
     let mut hloc: Vec<f64> = Vec::new();
-    for t in tets.iter_mut() {
+    // Each node's grid node (the hex method finds the cells again from them).
+    let mut node_grid: Vec<u32> = Vec::new();
+    for (e, t) in tets.iter_mut().enumerate() {
+        let r = region[e];
         for id in t.iter_mut() {
             let next = nodes.len() as u32;
-            let e = *map.entry(*id).or_insert_with(|| {
-                nodes.push(gpos(*id as usize));
+            let split = split_node.contains_key(id);
+            let e = *map.entry((*id, if split { r } else { NONE })).or_insert_with(|| {
+                nodes.push(if split { own_pos(*id as usize, r) } else { gpos(*id as usize) });
                 hloc.push(ghloc(*id as usize));
+                node_grid.push(*id);
                 next
             });
             *id = e;
@@ -420,23 +469,39 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
         tris, tri_mid: Vec::new(), tri_region, tri_other, tri_face: Vec::new(), faces: Vec::new(), h, contact_nodes: Vec::new(), members: Vec::new(), cells: Vec::new(), tri_pair: Vec::new(), crack_pairs: Vec::new(),
     };
     ctx.step(0.4, "progress.mesh")?;
+    // Hex method: the corners of the whole cells stay where the grid put them (the hexahedra stay
+    // regular); everything else moves as in the tetrahedral method.
+    let frozen_of = |node_grid: &[u32]| -> Vec<bool> {
+        if !opt.hex { return Vec::new(); }
+        node_grid.iter().map(|&g| {
+            if g == NONE { return false; }
+            let (i, j, k) = ((g as usize) % nx, (g as usize / nx) % ny, g as usize / (nx * ny));
+            (0..8).any(|b: usize| {
+                let (di, dj, dk) = (b & 1, (b >> 1) & 1, (b >> 2) & 1);
+                if i < di || j < dj || k < dk { return false; }
+                let (ci, cj, ck) = (i - di, j - dj, k - dk);
+                ci + 1 < nx && cj + 1 < ny && ck + 1 < nz && whole_cells.contains(&(((ck * (ny - 1) + cj) * (nx - 1) + ci) as u32))
+            })
+        }).collect()
+    };
+    let mut frozen = frozen_of(&node_grid);
+    let movable = |frozen: &[bool], n: usize| !frozen.get(n).copied().unwrap_or(false);
     if opt.snap {
         // Stage 2: the remaining boundary nodes onto the surfaces (each move keeps its elements valid);
         // elements flattened against a surface are dropped and the boundary found again.
         for round in 0..5 {
             let incident = node_tets(&mesh);
-            let stuck = snap(&mut mesh, bodies, &hloc, &incident, air, opt.hex);
+            let stuck = snap(&mut mesh, bodies, &hloc, &incident, air, &frozen);
             // (The inner nodes around surface nodes that could not move make room, and those try again.)
-            if !opt.hex && opt.inflation.is_none() && stuck.iter().any(|s| *s) {
+            if (opt.hex || opt.inflation.is_none()) && stuck.iter().any(|s| *s) {
                 let mut room = vec![false; mesh.nodes.len()];
-                for n in 0..room.len() { if stuck[n] { for &e in &incident[n] { for &m in &mesh.tets[e as usize] { room[m as usize] = true; } } } }
+                for n in 0..room.len() { if stuck[n] { for &e in &incident[n] { for &m in &mesh.tets[e as usize] { room[m as usize] = movable(&frozen, m as usize); } } } }
                 smooth(&mut mesh, &incident, 2, Some(&room));
-                let _ = snap(&mut mesh, bodies, &hloc, &incident, air, opt.hex);
+                let _ = snap(&mut mesh, bodies, &hloc, &incident, air, &frozen);
             }
             // Spikes: elements near a surface with a corner still well outside their body (a node the
             // snapping could not move) go, so the surface is found again without them.
-            // (Hex method: the cells stay whole; the snapping keeps every tetrahedron valid.)
-            let dropped = if opt.hex { drop_cell_slivers(&mut mesh, &mut tet_cell) } else {
+            let dropped = {
                 let spikes = drop_spikes(&mut mesh, bodies, &hloc, air) | drop_folds(&mut mesh, bodies, &hloc, air);
                 drop_slivers(&mut mesh, air) || spikes
             };
@@ -451,27 +516,39 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
         }
         // The faces that the last round's removals brought to the surface snap too.
         let incident = node_tets(&mesh);
-        let _ = snap(&mut mesh, bodies, &hloc, &incident, air, opt.hex);
-        compact_nodes(&mut mesh, &mut hloc);
+        let _ = snap(&mut mesh, bodies, &hloc, &incident, air, &frozen);
+        compact_nodes(&mut mesh, &mut hloc, &mut node_grid);
     }
-    if !opt.split.is_empty() { split_interfaces(&mut mesh, &opt.split, &mut hloc); }
+    if !opt.sizing.is_empty() {
+        let field = crate::refine::SizeField::new(&opt.sizing, bodies, h);
+        if crate::refine::refine(&mut mesh, &mut hloc, &mut node_grid, bodies, air, &field, opt.max_nodes) { ctx.step(0.5, "progress.mesh")?; }
+    }
+    let twins = if opt.split.is_empty() { Vec::new() } else { split_interfaces(&mut mesh, &opt.split, &mut hloc, &mut node_grid) };
+    frozen = frozen_of(&node_grid);
     mesh.ncorner = mesh.nodes.len();
     ctx.step(0.55, "progress.mesh")?;
-    // (Not for the hex method or inflation: the grid cells are already regular, and smoothing would
-    // undo the thin layers.)
-    if opt.smooth > 0 && !opt.hex && opt.inflation.is_none() { let incident = node_tets(&mesh); smooth(&mut mesh, &incident, opt.smooth, None); }
+    // (Not with inflation: smoothing would undo the thin layers; the hex method keeps its whole cells.)
+    if opt.smooth > 0 && (opt.hex || opt.inflation.is_none()) {
+        let incident = node_tets(&mesh);
+        let only: Vec<bool> = (0..mesh.nodes.len()).map(|n| movable(&frozen, n)).collect();
+        smooth(&mut mesh, &incident, opt.smooth, if opt.hex { Some(&only) } else { None });
+    }
     ctx.step(0.65, "progress.mesh")?;
     group_faces(&mut mesh, bodies, air, opt.feature_angle);
-    if opt.snap && !opt.hex && opt.inflation.is_none() {
+    if opt.snap && (opt.hex || opt.inflation.is_none()) {
         // Edge nodes land on the edges; the triangles then lie on their true faces, so the faces are
         // grouped again and the edges straightened once more.
         untooth(&mut mesh);
-        smooth_surface(&mut mesh, bodies, &hloc, air, 6, 0.15, false);
+        smooth_surface(&mut mesh, bodies, &hloc, air, &twins, &frozen, 6, 0.15, false);
         group_faces(&mut mesh, bodies, air, opt.feature_angle);
-        smooth_surface(&mut mesh, bodies, &hloc, air, 3, 0.3, true);
+        smooth_surface(&mut mesh, bodies, &hloc, air, &twins, &frozen, 3, 0.3, true);
+        bridge_lines(&mut mesh, bodies, &hloc, air, &frozen);
     }
     ctx.step(0.75, "progress.mesh")?;
-    if opt.hex { build_cells(&mut mesh, &tet_cell); }
+    if opt.hex {
+        let tet_cell = cells_of_tets(&mut mesh, &node_grid, nx, ny);
+        build_cells(&mut mesh, &tet_cell);
+    }
     if !opt.cracks.is_empty() {
         mesh.crack_pairs = crate::fracture::cut(&mut mesh, &opt.cracks)?;
         mesh.ncorner = mesh.nodes.len();
@@ -483,26 +560,42 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
     Ok(mesh)
 }
 
-/// Hex method: a cell with a flat element whose corners all lie on the surface goes whole (its six
-/// tetrahedra together, so the cells stay intact). Returns whether any went.
-fn drop_cell_slivers(mesh: &mut Mesh, tet_cell: &mut Vec<(u32, u8, bool)>) -> bool {
-    let mut on_boundary = vec![false; mesh.nodes.len()];
-    for t in &mesh.tris { for &n in t { on_boundary[n as usize] = true; } }
-    let bad: std::collections::HashSet<u32> = (0..mesh.tets.len()).filter(|&e| mesh.tets[e].iter().all(|&n| on_boundary[n as usize]) && mesh.quality(e) < 0.02).map(|e| tet_cell[e].0).collect();
-    if bad.is_empty() { return false; }
-    let keep: Vec<bool> = (0..mesh.tets.len()).map(|e| !bad.contains(&tet_cell[e].0)).collect();
-    let mut k = 0;
-    mesh.tets.retain(|_| { let r = keep[k]; k += 1; r });
-    k = 0;
-    mesh.region.retain(|_| { let r = keep[k]; k += 1; r });
-    k = 0;
-    tet_cell.retain(|_| { let r = keep[k]; k += 1; r });
-    true
+/// Hex method: each tetrahedron's grid cell, Kuhn path and whether its corners 1 and 2 are swapped,
+/// found from its nodes' grid nodes; the tetrahedra are sorted by cell so each cell's six are together.
+/// A tetrahedron that is not one of a cell's six (a node added off the grid, a copy for contact keeps
+/// its grid node) is a cell of its own.
+fn cells_of_tets(mesh: &mut Mesh, node_grid: &[u32], nx: usize, ny: usize) -> Vec<(u32, u8, bool)> {
+    const PATHS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    let ijk = |g: u32| { let g = g as usize; (g % nx, (g / nx) % ny, g / (nx * ny)) };
+    let mut info: Vec<(u32, u8, bool)> = Vec::with_capacity(mesh.tets.len());
+    for (e, t) in mesh.tets.iter().enumerate() {
+        let solo = (u32::MAX - e as u32, 0u8, false);
+        let g: Vec<u32> = t.iter().map(|&n| node_grid.get(n as usize).copied().unwrap_or(NONE)).collect();
+        if g.contains(&NONE) { info.push(solo); continue; }
+        let c: Vec<(usize, usize, usize)> = g.iter().map(|&x| ijk(x)).collect();
+        let lo = (c.iter().map(|x| x.0).min().unwrap(), c.iter().map(|x| x.1).min().unwrap(), c.iter().map(|x| x.2).min().unwrap());
+        let off: Vec<[usize; 3]> = c.iter().map(|x| [x.0 - lo.0, x.1 - lo.1, x.2 - lo.2]).collect();
+        if off.iter().any(|o| o.iter().any(|&v| v > 1)) { info.push(solo); continue; }
+        let bits = |o: &[usize; 3]| o[0] + o[1] + o[2];
+        // Corner 0 is the cell's origin, corner 3 its far corner; 1 and 2 one and two steps along.
+        if bits(&off[0]) != 0 || bits(&off[3]) != 3 { info.push(solo); continue; }
+        let (one, two, swapped) = if bits(&off[1]) == 1 && bits(&off[2]) == 2 { (off[1], off[2], false) } else if bits(&off[2]) == 1 && bits(&off[1]) == 2 { (off[2], off[1], true) } else { info.push(solo); continue };
+        let a0 = (0..3).find(|&k| one[k] == 1).unwrap();
+        let a1 = (0..3).find(|&k| two[k] == 1 && k != a0);
+        let Some(a1) = a1 else { info.push(solo); continue };
+        if two[a0] != 1 { info.push(solo); continue; }
+        let a2 = 3 - a0 - a1;
+        let Some(pi) = PATHS.iter().position(|p| *p == [a0, a1, a2]) else { info.push(solo); continue };
+        let cid = ((lo.2 * (ny - 1) + lo.1) * (nx - 1) + lo.0) as u32;
+        info.push((cid, pi as u8, swapped));
+    }
+    let mut order: Vec<usize> = (0..mesh.tets.len()).collect();
+    order.sort_by_key(|&e| (info[e].0, info[e].1));
+    mesh.tets = order.iter().map(|&e| mesh.tets[e]).collect();
+    mesh.region = order.iter().map(|&e| mesh.region[e]).collect();
+    order.iter().map(|&e| info[e]).collect()
 }
 
-/// The hex method's solver elements from the grid cells' six tetrahedra: a hexahedron when its Jacobian
-/// stays positive, else two wedges split along an axis whose two cut faces are on the outer boundary
-/// (conforming there), else the six tetrahedra.
 fn build_cells(mesh: &mut Mesh, tet_cell: &[(u32, u8, bool)]) {
     const PATHS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
     // Hexahedron corner order (natural coordinates) as grid bits x | y << 1 | z << 2.
@@ -607,7 +700,9 @@ fn build_cells(mesh: &mut Mesh, tet_cell: &[(u32, u8, bool)]) {
 }
 
 /// Gives the second body of each pair its own nodes along the interface.
-fn split_interfaces(mesh: &mut Mesh, pairs: &[(u32, u32)], hloc: &mut Vec<f64>) {
+/// Returns each copied node with its copy.
+fn split_interfaces(mesh: &mut Mesh, pairs: &[(u32, u32)], hloc: &mut Vec<f64>, node_grid: &mut Vec<u32>) -> Vec<(u32, u32)> {
+    let mut twins = Vec::new();
     for &(ra, rb) in pairs {
         let mut copy: HashMap<u32, u32> = HashMap::new();
         for (ti, t) in mesh.tris.iter().enumerate() {
@@ -617,12 +712,16 @@ fn split_interfaces(mesh: &mut Mesh, pairs: &[(u32, u32)], hloc: &mut Vec<f64>) 
                         let id = mesh.nodes.len() as u32;
                         mesh.nodes.push(mesh.nodes[n as usize]);
                         hloc.push(hloc[n as usize]);
+                        node_grid.push(node_grid.get(n as usize).copied().unwrap_or(NONE));
                         copy.insert(n, id);
                     }
                 }
             }
         }
         if copy.is_empty() { continue; }
+        let mut list: Vec<(u32, u32)> = copy.iter().map(|(&a, &b)| (a, b)).collect();
+        list.sort_unstable();
+        twins.extend(list);
         for (e, t) in mesh.tets.iter_mut().enumerate() {
             if mesh.region[e] == rb { for n in t.iter_mut() { if let Some(&c) = copy.get(n) { *n = c; } } }
         }
@@ -630,6 +729,7 @@ fn split_interfaces(mesh: &mut Mesh, pairs: &[(u32, u32)], hloc: &mut Vec<f64>) 
             if mesh.tri_region[ti] == rb { for n in t.iter_mut() { if let Some(&c) = copy.get(n) { *n = c; } } }
         }
     }
+    twins
 }
 
 /// Matches the coincident nodes of each split interface (corners and mid-sides) by position.
@@ -789,23 +889,25 @@ fn drop_folds(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32) -> b
 }
 
 /// Drops nodes no element uses any more.
-fn compact_nodes(mesh: &mut Mesh, hloc: &mut Vec<f64>) {
+fn compact_nodes(mesh: &mut Mesh, hloc: &mut Vec<f64>, node_grid: &mut Vec<u32>) {
     let mut used = vec![u32::MAX; mesh.nodes.len()];
     let mut nodes = Vec::new();
     let mut hl = Vec::new();
+    let mut ng = Vec::new();
     for t in mesh.tets.iter_mut() {
         for n in t.iter_mut() {
             let i = *n as usize;
-            if used[i] == u32::MAX { used[i] = nodes.len() as u32; nodes.push(mesh.nodes[i]); hl.push(hloc[i]); }
+            if used[i] == u32::MAX { used[i] = nodes.len() as u32; nodes.push(mesh.nodes[i]); hl.push(hloc[i]); ng.push(node_grid.get(i).copied().unwrap_or(NONE)); }
             *n = used[i];
         }
     }
     for t in mesh.tris.iter_mut() { for n in t.iter_mut() { *n = used[*n as usize]; } }
     mesh.nodes = nodes;
     *hloc = hl;
+    *node_grid = ng;
 }
 
-fn boundary(tets: &[[u32; 4]], region: &[u32]) -> (Vec<[u32; 3]>, Vec<u32>, Vec<u32>) {
+pub(crate) fn boundary(tets: &[[u32; 4]], region: &[u32]) -> (Vec<[u32; 3]>, Vec<u32>, Vec<u32>) {
     let mut faces: HashMap<[u32; 3], (u32, u8)> = HashMap::with_capacity(tets.len() * 2);
     let mut pairs: Vec<(u32, u8, u32, u8)> = Vec::new();
     for (e, t) in tets.iter().enumerate() {
@@ -853,7 +955,8 @@ fn boundary(tets: &[[u32; 4]], region: &[u32]) -> (Vec<[u32; 3]>, Vec<u32>, Vec<
 /// `floor`: a move may not bring the node's worst element below this quality (or its present one).
 /// `edges_only`: only nodes on concave edges and corners move (a second pass after the faces were
 /// grouped again).
-fn smooth_surface(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, rounds: usize, floor: f64, edges_only: bool) {
+/// `frozen`: nodes that stay (the hex method's whole cells; empty: none).
+fn smooth_surface(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, twins: &[(u32, u32)], frozen: &[bool], rounds: usize, floor: f64, edges_only: bool) {
     if mesh.faces.is_empty() { return; }
     let nn = mesh.nodes.len();
     // Faces and solid side of each surface node (only outer surfaces: not between two bodies).
@@ -861,6 +964,7 @@ fn smooth_surface(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, 
     let mut node_body = vec![NONE; nn];
     let mut blocked = vec![false; nn];
     let mut on_boundary = vec![false; nn];
+    for n in 0..nn { if frozen.get(n).copied().unwrap_or(false) { blocked[n] = true; } }
     for (ti, t) in mesh.tris.iter().enumerate() {
         let (r, o) = (mesh.tri_region[ti], mesh.tri_other[ti]);
         for &n in t { on_boundary[n as usize] = true; }
@@ -901,11 +1005,71 @@ fn smooth_surface(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, 
     let incident = node_tets(mesh);
     // Each face's geometric patch: edge nodes go onto the true meeting of their faces' surfaces.
     let fpatch = face_patches(mesh, bodies, air);
+    // Contact interfaces have a node on each side ("twins", in the same place): they move together.
+    let mut root: Vec<u32> = (0..nn as u32).collect();
+    for &(a, b) in twins { let ra = root[a as usize]; root[b as usize] = ra; }
+    let mut group: Vec<Vec<u32>> = vec![Vec::new(); nn];
+    for n in 0..nn { let r = root[n] as usize; if r != n { group[r].push(n as u32); } }
     for _ in 0..rounds {
         let orig: Vec<f64> = (0..mesh.tets.len()).map(|e| mesh.tet_volume(e)).collect();
         // Surface nodes an element kept from moving: their inner neighbours make room afterwards.
         let mut stuck = vec![false; nn];
         for n in 0..nn {
+            // A node also on a surface between two bodies (a hole's rim on the face a plate shares with
+            // the next): onto the meeting of all its faces' surfaces, of every body there, when one
+            // body's two or three faces fix it and the other bodies' faces pass through that point too.
+            if blocked[n] && root[n] as usize == n && on_boundary[n] {
+                let mut g: Vec<u32> = vec![n as u32];
+                g.extend_from_slice(&group[n]);
+                let mut cons: Vec<(u32, u32)> = Vec::new();
+                let mut known = true;
+                for &m in &g {
+                    for &t in &node_tris[m as usize] {
+                        let r = mesh.tri_region[t as usize];
+                        if r as usize >= bodies.len() { continue; }
+                        let pat = mesh.tri_face.get(t as usize).and_then(|&f| fpatch.get(f as usize)).copied().unwrap_or(crate::geom::NO_PATCH);
+                        if pat == crate::geom::NO_PATCH { known = false; }
+                        if !cons.contains(&(r, pat)) { cons.push((r, pat)); }
+                    }
+                }
+                if !known || cons.is_empty() { continue; }
+                cons.sort_unstable();
+                // The body with the most faces here fixes the point.
+                let mut best: Option<(u32, Vec<u32>)> = None;
+                for &(r, _) in &cons {
+                    let pats: Vec<u32> = cons.iter().filter(|c| c.0 == r).map(|c| c.1).collect();
+                    if best.as_ref().map_or(true, |b| pats.len() > b.1.len()) { best = Some((r, pats)); }
+                }
+                let Some((b, pats)) = best else { continue };
+                if !(2..=3).contains(&pats.len()) { continue; }
+                let p = mesh.nodes[n];
+                let hl = hloc[n].max(0.5 * mesh.h);
+                let Some(target) = bodies[b as usize].solid.meet_patches(p, &pats, mesh.h.max(hl)) else { continue };
+                if norm(sub(target, p)) > mesh.h.max(hl) || norm(sub(target, p)) < 1e-9 * hl { continue; }
+                let on_all = cons.iter().all(|&(r, pat)| {
+                    let s = bodies[r as usize].solid;
+                    s.sdf(target).abs() <= 0.02 * hl && s.patch_surface(target, pat).map_or(false, |d| d.abs() <= 0.02 * hl)
+                });
+                if !on_all { continue; }
+                let now = g.iter().map(|&m| worst_quality(mesh, &incident[m as usize], m as usize, p)).fold(f64::INFINITY, f64::min).min(0.08);
+                let ok = |c: V3| g.iter().all(|&m| {
+                    if worst_quality(mesh, &incident[m as usize], m as usize, c) < now { return false; }
+                    node_tris[m as usize].iter().all(|&t| {
+                        let (r, o) = (mesh.tri_region[t as usize], mesh.tri_other[t as usize]);
+                        if !((r as usize) < bodies.len() && (o == NONE || o == air)) { return true; }
+                        let tri = mesh.tris[t as usize];
+                        let q: Vec<V3> = tri.iter().map(|&i| if i == m { c } else { mesh.nodes[i as usize] }).collect();
+                        let nrm = cross(sub(q[1], q[0]), sub(q[2], q[0]));
+                        let cen = [0, 1, 2].map(|k| (q[0][k] + q[1][k] + q[2][k]) / 3.0);
+                        dot(nrm, bodies[r as usize].solid.gradient(cen, hl * 1e-3)) > 0.0
+                    })
+                });
+                match [1.0, 0.7, 0.4].iter().map(|&f| [0, 1, 2].map(|k| p[k] + f * (target[k] - p[k]))).find(|c| ok(*c)) {
+                    Some(c) => { for &m in &g { mesh.nodes[m as usize] = c; } }
+                    None => { for &m in &g { stuck[m as usize] = true; } }
+                }
+                continue;
+            }
             if blocked[n] || node_body[n] == NONE { continue; }
             let solid = bodies[node_body[n] as usize].solid;
             let p = mesh.nodes[n];
@@ -976,9 +1140,8 @@ fn smooth_surface(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, 
             let now = worst_quality(mesh, &incident[n], n, p).min(if meet.is_some() { floor.min(0.08) } else { floor });
             // An edge node that cannot go all the way goes part of it (closer to the edge is better).
             let parts: &[f64] = if meet.is_some() { &[1.0, 0.7, 0.4] } else { &[1.0] };
-            let Some(target) = parts.iter().map(|&f| [0, 1, 2].map(|k| p[k] + f * (target[k] - p[k]))).find(|c| worst_quality(mesh, &incident[n], n, *c) >= now) else { stuck[n] = true; continue };
             // Every surface triangle at the node still faces out of the body.
-            let faces_out = node_tris[n].iter().all(|&t| {
+            let faces_out = |mesh: &Mesh, target: V3| node_tris[n].iter().all(|&t| {
                 let tri = mesh.tris[t as usize];
                 if !((mesh.tri_region[t as usize] as usize) < bodies.len() && (mesh.tri_other[t as usize] == NONE || mesh.tri_other[t as usize] == air)) { return true; }
                 let q: Vec<V3> = tri.iter().map(|&i| if i as usize == n { target } else { mesh.nodes[i as usize] }).collect();
@@ -986,12 +1149,13 @@ fn smooth_surface(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, 
                 let cen = [0, 1, 2].map(|k| (q[0][k] + q[1][k] + q[2][k]) / 3.0);
                 dot(nrm, bodies[mesh.tri_region[t as usize] as usize].solid.gradient(cen, hl * 1e-3)) > 0.0
             });
-            if faces_out { mesh.nodes[n] = target; }
+            let Some(target) = parts.iter().map(|&f| [0, 1, 2].map(|k| p[k] + f * (target[k] - p[k]))).find(|c| worst_quality(mesh, &incident[n], n, *c) >= now) else { stuck[n] = true; continue };
+            if faces_out(mesh, target) { mesh.nodes[n] = target; }
         }
         // The inner nodes make room (the next round can take the edge nodes further).
         if stuck.iter().any(|s| *s) {
             let mut room = vec![false; nn];
-            for n in 0..nn { if stuck[n] { for &e in &incident[n] { for &m in &mesh.tets[e as usize] { room[m as usize] = true; } } } }
+            for n in 0..nn { if stuck[n] { for &e in &incident[n] { for &m in &mesh.tets[e as usize] { room[m as usize] = !frozen.get(m as usize).copied().unwrap_or(false); } } } }
             smooth(mesh, &incident, 1, Some(&room));
         }
     }
@@ -1062,7 +1226,7 @@ fn untooth(mesh: &mut Mesh) {
 }
 
 /// Moves p onto a patch's own surface (Newton steps along its gradient); None: no such surface.
-fn onto_patch(solid: &Solid, p: V3, patch: u32, eps: f64) -> Option<V3> {
+pub(crate) fn onto_patch(solid: &Solid, p: V3, patch: u32, eps: f64) -> Option<V3> {
     let mut x = p;
     for _ in 0..4 {
         let f = solid.patch_surface(x, patch)?;
@@ -1231,6 +1395,125 @@ fn worst_quality(mesh: &Mesh, incident: &[u32], node: usize, pos: V3) -> f64 {
 }
 
 /// Centroid, area and normal of every face again (after its nodes moved).
+/// Gap across a crevice where the mesh's filling ends, in local element sizes.
+const BRIDGE_GAP: f64 = 0.5;
+
+/// Crevices narrower than an element (a spring's wire lying on its end plate, meeting it at a few
+/// degrees) are filled by the mesh: triangles bridge from one face to the other. Where they attach
+/// depends on the grid, so the filling's edge zigzags and notches. Each attaching node goes along its
+/// face to where the gap to the other face is half an element: both edges of the filling then run at
+/// the same gap and the filling is an even strip. Only crevices (the two faces turned towards each
+/// other), not concave edges, whose triangles must stay on the edge.
+fn bridge_lines(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, frozen: &[bool]) {
+    let is_outer: Vec<bool> = (0..mesh.tris.len()).map(|ti| (mesh.tri_region[ti] as usize) < bodies.len() && (mesh.tri_other[ti] == NONE || mesh.tri_other[ti] == air)).collect();
+    let outer = |ti: usize| is_outer[ti];
+    let nn = mesh.nodes.len();
+    // Per node: (body, own patch, other patch) of a bridge it attaches.
+    let mut attach: Vec<Option<(u32, u32, u32)>> = vec![None; nn];
+    let mut bridge = vec![false; mesh.tris.len()];
+    for ti in 0..mesh.tris.len() {
+        if !outer(ti) { continue; }
+        let r = mesh.tri_region[ti];
+        let solid = bodies[r as usize].solid;
+        let t = mesh.tris[ti];
+        let x = t.map(|n| mesh.nodes[n as usize]);
+        let hl = t.iter().map(|&n| hloc[n as usize]).fold(0.0, f64::max).max(1e-12);
+        let c = [0, 1, 2].map(|k| (x[0][k] + x[1][k] + x[2][k]) / 3.0);
+        if solid.sdf(c) <= 0.05 * hl { continue; }
+        let pats: Vec<u32> = x.iter().map(|&p| solid.patch(p)).collect();
+        let (a, b) = (pats[0], pats.iter().copied().find(|&q| q != pats[0]).unwrap_or(pats[0]));
+        if a == b || a == crate::geom::NO_PATCH || b == crate::geom::NO_PATCH { continue; }
+        // The two faces turned towards each other (a crevice, not a concave edge).
+        let n_of = |q: u32, at: V3| -> Option<V3> {
+            let e = hl * 1e-3;
+            let mut g = [0.0; 3];
+            for k in 0..3 { let (mut u, mut v) = (at, at); u[k] += e; v[k] -= e; g[k] = (solid.patch_surface(u, q)? - solid.patch_surface(v, q)?) / (2.0 * e); }
+            (norm(g) > 1e-9).then(|| normalize(g))
+        };
+        let (Some(na), Some(nb)) = (n_of(a, c), n_of(b, c)) else { continue };
+        if dot(na, nb) > -0.5 { continue; }
+        bridge[ti] = true;
+        for (i, &n) in t.iter().enumerate() {
+            let p = x[i];
+            let on_a = solid.patch_surface(p, a).map_or(false, |d| d.abs() < 0.02 * hl);
+            let on_b = solid.patch_surface(p, b).map_or(false, |d| d.abs() < 0.02 * hl);
+            if on_a == on_b { continue; }
+            if attach[n as usize].is_none() { attach[n as usize] = Some(if on_a { (r, a, b) } else { (r, b, a) }); }
+        }
+    }
+    if attach.iter().all(|a| a.is_none()) { return; }
+    // Nodes on two bodies, or on interfaces, stay.
+    let mut node_body = vec![NONE; nn];
+    for ti in 0..mesh.tris.len() {
+        for &n in &mesh.tris[ti] {
+            let r = if outer(ti) { mesh.tri_region[ti] } else { NONE - 1 };
+            let nb = &mut node_body[n as usize];
+            if *nb == NONE { *nb = r; } else if *nb != r { *nb = NONE - 1; }
+        }
+    }
+    let incident = node_tets(mesh);
+    let mut node_tris: Vec<Vec<u32>> = vec![Vec::new(); nn];
+    for (ti, t) in mesh.tris.iter().enumerate() { for &n in t { node_tris[n as usize].push(ti as u32); } }
+    for _ in 0..3 {
+        let mut stuck = vec![false; nn];
+        for n in 0..nn {
+            let Some((r, own, other)) = attach[n] else { continue };
+            if node_body[n] != r || frozen.get(n).copied().unwrap_or(false) { continue; }
+            let solid = bodies[r as usize].solid;
+            let hl = hloc[n].max(0.5 * mesh.h);
+            let gap = BRIDGE_GAP * hl;
+            let p0 = mesh.nodes[n];
+            // Along the own face to the gap: Newton on the distance to the other face, its gradient
+            // turned into the face, back onto the face after each step.
+            let e = hl * 1e-3;
+            let grad = |q: u32, at: V3| -> Option<V3> {
+                let mut g = [0.0; 3];
+                for k in 0..3 { let (mut u, mut v) = (at, at); u[k] += e; v[k] -= e; g[k] = (solid.patch_surface(u, q)? - solid.patch_surface(v, q)?) / (2.0 * e); }
+                Some(g)
+            };
+            let mut p = p0;
+            let mut ok = false;
+            for _ in 0..30 {
+                let Some(f) = solid.patch_surface(p, other) else { break };
+                if (f - gap).abs() < 1e-3 * hl { ok = true; break; }
+                let (Some(gf), Some(gn)) = (grad(other, p), grad(own, p)) else { break };
+                let nrm = normalize(gn);
+                let tg = sub(gf, [0, 1, 2].map(|k| dot(gf, nrm) * nrm[k]));
+                let tt = dot(tg, tg);
+                if tt < 1e-8 { break; }
+                let step = ((f - gap) / tt).clamp(-0.5 * hl / tt.sqrt(), 0.5 * hl / tt.sqrt());
+                let q = [0, 1, 2].map(|k| p[k] - step * tg[k]);
+                let Some(q) = onto_patch(solid, q, own, e) else { break };
+                p = q;
+                if norm(sub(p, p0)) > hl { break; }
+            }
+            if !ok || norm(sub(p, p0)) > hl || norm(sub(p, p0)) < 1e-6 * hl { continue; }
+            if solid.sdf(p).abs() > 0.02 * hl { continue; }
+            let now = worst_quality(mesh, &incident[n], n, p0).min(0.08);
+            let fine = |c: V3| worst_quality(mesh, &incident[n], n, c) >= now && node_tris[n].iter().all(|&t| {
+                let t = t as usize;
+                if bridge[t] || !outer(t) { return true; }
+                let q: Vec<V3> = mesh.tris[t].iter().map(|&i| if i as usize == n { c } else { mesh.nodes[i as usize] }).collect();
+                let nrm = cross(sub(q[1], q[0]), sub(q[2], q[0]));
+                let cen = [0, 1, 2].map(|k| (q[0][k] + q[1][k] + q[2][k]) / 3.0);
+                dot(nrm, solid.gradient(cen, e)) > 0.0
+            });
+            match [1.0, 0.7, 0.4].iter().map(|&f| [0, 1, 2].map(|k| p0[k] + f * (p[k] - p0[k]))).find(|c| fine(*c)) {
+                Some(c) => {
+                    // (A partial move leaves the node between the surface's chord and the surface: back on it.)
+                    mesh.nodes[n] = onto_patch(solid, c, own, e).filter(|q| fine(*q)).unwrap_or(c);
+                }
+                None => stuck[n] = true,
+            }
+        }
+        if !stuck.iter().any(|s| *s) { break; }
+        let mut room = vec![false; nn];
+        for n in 0..nn { if stuck[n] { for &e in &incident[n] { for &m in &mesh.tets[e as usize] { room[m as usize] = !frozen.get(m as usize).copied().unwrap_or(false); } } } }
+        smooth(mesh, &incident, 1, Some(&room));
+    }
+    refresh_faces(mesh);
+}
+
 fn refresh_faces(mesh: &mut Mesh) {
     for fi in 0..mesh.faces.len() {
         let mut area = 0.0;
@@ -1274,7 +1557,9 @@ fn valid_after(mesh: &Mesh, incident: &[u32], node: usize, p: V3, min_ratio: f64
 
 /// `hex`: every element keeps a tenth of its volume (the hex method drops no slivers afterwards).
 /// Returns the nodes an element kept from reaching their surface.
-fn snap(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], incident: &[Vec<u32>], air: u32, hex: bool) -> Vec<bool> {
+/// `fixed`: nodes that stay (the hex method's whole cells; empty: none).
+fn snap(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], incident: &[Vec<u32>], air: u32, fixed: &[bool]) -> Vec<bool> {
+    let hex = false;
     let orig: Vec<f64> = (0..mesh.tets.len()).map(|e| mesh.tet_volume(e)).collect();
     let mut on_boundary = vec![false; mesh.nodes.len()];
     for t in &mesh.tris { for &n in t { on_boundary[n as usize] = true; } }
@@ -1309,7 +1594,7 @@ fn snap(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], incident: &[Vec<u32>
     for pass in 0..3 {
         for n in 0..mesh.nodes.len() {
             let b = target[n];
-            if b == NONE { continue; }
+            if b == NONE || fixed.get(n).copied().unwrap_or(false) { continue; }
             let solid = bodies[b as usize].solid;
             let p = mesh.nodes[n];
             let d = solid.sdf(p);
@@ -1612,7 +1897,7 @@ mod tests {
     fn solid(json: &str) -> Solid { Solid::new(&serde_json::from_str::<Node>(json).unwrap()).unwrap() }
 
     fn opts(size: f64) -> MeshOptions {
-        MeshOptions { size, order: 1, snap: true, smooth: 2, feature_angle: 35.0, enclosure: None, max_nodes: 2_000_000, split: vec![], hex: false, inflation: None, refine: vec![], cracks: vec![] }
+        MeshOptions { size, order: 1, snap: true, smooth: 2, feature_angle: 35.0, enclosure: None, max_nodes: 2_000_000, split: vec![], hex: false, inflation: None, refine: vec![], sizing: vec![], cracks: vec![] }
     }
 
     #[test]
@@ -1766,30 +2051,4 @@ mod tests {
         assert_eq!(a.nodes, b.nodes);
         assert_eq!(a.tri_face, b.tri_face);
     }
-}
-
-#[cfg(test)]
-mod debug_tests {
-    use super::*;
-    use crate::geom::Node;
-    #[test]
-    #[ignore]
-    fn dump_cylinder_faces() {
-        let n: Node = serde_json::from_str(r#"{"type":"cylinder","radius":5,"height":10}"#).unwrap();
-        let s = Solid::new(&n).unwrap();
-        let mut planes = [vec![], vec![], vec![]];
-        crate::geom::grid_planes(&n, &mut planes);
-        let b = BodyMesh { solid: &s, planes, size: None };
-        let mut ctx = crate::Ctx::silent();
-        let o = MeshOptions { size: 0.8, order: 1, snap: true, smooth: 2, feature_angle: 35.0, enclosure: None, max_nodes: 2_000_000, split: vec![], hex: false, inflation: None, refine: vec![], cracks: vec![] };
-        let m = generate(&[b], &o, &mut ctx).unwrap();
-        for f in &m.faces {
-            let mut lo = [f64::INFINITY; 3]; let mut hi = [f64::NEG_INFINITY; 3];
-            for &t in &f.tris { for &nn in &m.tris[t as usize] { let p = m.nodes[nn as usize]; for k in 0..3 { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]); } } }
-            let maxd = f.tris.iter().flat_map(|&t| m.tris[t as usize]).map(|nn| s.sdf(m.nodes[nn as usize]).abs()).fold(0.0, f64::max);
-            if f.tris.len() == 20 && f.normal[0] > 0.5 { for &t in f.tris.iter().take(6) { let tt = m.tris[t as usize]; println!("  tri {:?}", tt.map(|nn| m.nodes[nn as usize].map(|v| (v * 100.0).round() / 100.0))); } }
-            println!("ntri {} area {:.2} n {:?} lo {:?} hi {:?} maxsdf {:.3}", f.tris.len(), f.area, f.normal.map(|v| (v * 100.0).round() / 100.0), lo.map(|v| (v * 100.0).round() / 100.0), hi.map(|v| (v * 100.0).round() / 100.0), maxd);
-        }
-    }
-
 }

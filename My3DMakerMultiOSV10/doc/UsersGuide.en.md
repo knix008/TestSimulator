@@ -76,8 +76,8 @@ Pick a project material on the left and edit its properties on the right. The li
 | Structural | density, Young's modulus, Poisson's ratio, yield and ultimate strength, tangent modulus |
 | Hyperelastic, creep | Mooney–Rivlin C10, C01, compressibility D1 (rubber); Norton creep A, n, m (heat-resistant steel) |
 | Fatigue | fatigue strength coefficient σf′ and exponent b, fatigue ductility coefficient εf′ and exponent c, endurance limit |
-| Thermal | conductivity, specific heat, thermal expansion, emissivity |
-| Electric | resistivity, relative permittivity |
+| Thermal | conductivity, specific heat, thermal expansion, emissivity, latent heat with the solidus and liquidus (melting) |
+| Electric | resistivity, relative permittivity; piezoelectric ceramics: stiffness cᴱ, piezoelectric constants e, permittivity εˢ (PZT-4, PZT-5A, PZT-5H in the library) |
 | Magnetic | relative permeability |
 | Fluid and acoustics | density, viscosity, speed of sound, volumetric expansion |
 
@@ -88,7 +88,17 @@ The **Mesh** tools generate the mesh, open its settings, switch between linear a
 - **Linear (TET4)**: fast. Explicit dynamics and magnetostatics use linear elements.
 - **Quadratic (TET10)**: better stresses and frequencies; mid-side nodes follow curved surfaces.
 
-The mesher splits a rectilinear grid into tetrahedra and moves the boundary nodes onto the surfaces: faces parallel to the axes are exact, curved faces are approximated to the element size.
+The mesher splits a rectilinear grid into tetrahedra and moves the boundary nodes onto the surfaces: faces parallel to the axes are exact, curved faces are approximated to the element size. Bodies apart by less than an element keep their own nodes, faces narrower than an element (a shaft's shoulder) make their body finer by themselves, and a wire lying on a plate is filled to an even strip where the gap is half an element.
+
+**Hex dominant** keeps the grid cells inside a body whole (hexahedra, and wedges where two of them fit); the cells a curved surface cuts are meshed like the tetrahedral method, so holes and rims stay round.
+
+### Local sizing
+
+Under **Mesh** › **Local sizing**, **Add face sizing** or **Add edge sizing** creates a sizing control. With it selected, click faces in the 3D view (for an edge, click a face near the edge: the nearest edge to the next face is taken). Its **element size** applies at the picked faces or edges and grows by half the distance away from them, back to the mesh size. The elements are bisected along their longest edge until they are that small, so the rest of the mesh stays as it was; new nodes on a face or an edge lie on it. Suppressed controls are left out. Sizing takes effect the next time the mesh is generated or the system is solved.
+
+### Adaptive refinement
+
+A **Static Structural** system can refine itself: turn on **Adaptive refinement** in its analysis settings. Each round solves, estimates the error of the stresses (the elements' own stresses against the smoothed nodal stresses, in energy), and halves the elements with the largest error (**share of elements refined**) before meshing again. It stops when the **estimated relative error** is below the **target**, after the **refinement rounds**, or when the mesh passes half the maximum nodes. The result is that of the last mesh; **Error indicator** shows where the error is, the **Graph** tab shows the error and the peak stress against the nodes. Adaptive refinement takes one load step and no contacts that open or slide.
 
 ## 7. Loads and supports
 
@@ -103,11 +113,11 @@ The **Setup** tools show only the conditions the active system understands. Thei
 | Explicit | initial velocity, rigid wall |
 | Rotordynamics | disk (mass, polar inertia Ip, diametral inertia Id), bearing (lateral stiffness and damping, axial stiffness), fixed, displacement |
 | Rigid body dynamics | joint (revolute, spherical, fixed), spring and damper, initial velocity, initial angular velocity, force, moment, gravity |
-| Thermal | temperature, convection, heat flux, heat flow, radiation, heat generation, heat power, body temperature |
-| Electric | voltage (faces or bodies), current, volume and surface charge |
+| Thermal | temperature, convection, heat flux, heat flow, radiation (to the ambient), surface-to-surface radiation, heat generation, heat power, body temperature |
+| Electric | voltage (faces or bodies), current, volume and surface charge; piezoelectric: floating electrode, polarization |
 | Magnetic | coil (loop or straight), permanent magnet |
 | Acoustic | normal velocity, acoustic pressure, absorbing |
-| Fluid | inlet, outlet (internal flow) |
+| Fluid | inlet, outlet (internal flow), porous zone, rotating zone; free surface: liquid region, outlet (open to the air) |
 
 Colours: supports blue, loads red, thermal orange, electric purple, magnetic teal, acoustic pink, fluid green; the selected condition deep blue.
 
@@ -133,10 +143,27 @@ Colours: supports blue, loads red, thermal orange, electric purple, magnetic tea
 | Rotordynamics | a shaft of beams with disks and bearings, the gyroscopic matrix; at each speed the eigenvalues of the state equations reduced to the standstill modes give the Campbell diagram (forward and backward whirl) and the critical speeds (where a whirl meets the 1× line) |
 | Rigid body dynamics | Newton–Euler, joints as Lagrange-multiplier constraints (Baumgarte stabilisation), mass and inertia integrated over the mesh |
 | Fluid–structure interaction | one-way: the flow first, then a static analysis under the fluid pressure on the body surfaces |
-| Thermal | steady and backward Euler, radiation by iteration |
-| Fluid | Cartesian projection method, semi-Lagrangian advection, eddy-viscosity turbulence, buoyancy, conjugate heat |
+| Thermal | steady and backward Euler, radiation by iteration, surface-to-surface radiation (gray diffuse radiosity, view factors with blocking), phase change (latent heat as a capacity at the integration points, iterated each step) |
+| Piezoelectric | displacement and potential coupled (stress–charge form); the free potentials eliminated exactly, conjugate gradients on the rest; modes with the electrodes shorted or open; a sweep by modes plus the static solution (admittance) |
+| Structure–acoustic | the structure's modes in vacuo and the fluid's with rigid walls, each enriched with its static response to the other, coupled through the shared interface (u–p form); dense eigenvalues for the modes, a dense complex solve per frequency |
+| Fluid | Cartesian projection method, semi-Lagrangian advection, eddy-viscosity turbulence, buoyancy, conjugate heat, Darcy–Forchheimer porous zones, moving reference frame, one-way particle tracking (Schiller–Naumann drag) |
+| Free surface | volume of fluid on the same grid: a limited (superbee) split advection of the liquid fraction with a divergence correction that keeps the volume, a projection with the density jump; the surface by marching tetrahedra |
 | Electromagnetics | nodal elements (electrostatic, DC), edge elements (magnetostatic) |
 | Topology | SIMP, sensitivity filter, optimality criteria |
+
+### Porous zones, rotating zones, particles and free surface
+
+- **Porous zone** (fluid flow): pick a body inside the flow's domain; its volume stays fluid but resists the flow with a Darcy–Forchheimer sink −(μ/K)u − ½ρC₂|u|u — a filter, a packed bed, a heat-exchanger core. Enter the permeability K (m²) and the inertial resistance C₂ (1/m; 0 for pure Darcy flow). The table gives the zone's pressure drop and the flow through it; the walls of the zone body do not count in the forces.
+- **Rotating zone** (fluid flow): pick a body around a fan, an impeller or a stirrer and give the speed (rpm), the axis and a point on it. The zone is solved in a frame turning with it (a moving reference frame: the momentum equation gains the Coriolis and centrifugal terms; outside the zone the frame stands still), and the walls inside it turn with it. The table gives the torque on the walls about the axis. Use it for steady operating points; the blades do not move relative to the casing.
+- **Particles** (fluid flow analysis settings): turn on **Particle tracking** and give the number, the diameter and the density. After the flow is solved the particles start from the inlets and follow it one way (drag, gravity and buoyancy; they do not change the flow). The result **Particle paths** draws them coloured by speed through the translucent bodies; the table gives the share leaving through the outlets, the share stopped on walls and the mean residence time, and the **Graph** tab the residence-time distribution. Heavy particles in a slow flow settle; very small ones follow the streamlines.
+- **Free Surface Flow**: a liquid and a gas in a tank body — sloshing, a dam break, filling. Choose the tank in the analysis settings, add a **Liquid region** with the bodies the liquid starts in, and pick faces of the tank as **Outlets** to open it to the air (a closed tank keeps its air). Set the end time, the number of frames and, if you want, the cell size. The result **Free surface** animates the liquid surface; **Liquid fraction (α)** shows it on mid-planes; the **Graph** tab plots the liquid volume (it stays within a fraction of a percent) and the position of the front.
+
+### Piezoelectric, structure–acoustic, surface radiation and phase change
+
+- **Piezoelectric** (Static, Modal, Harmonic; Electromagnetics group): bodies of a piezoelectric ceramic (a material with the constants cᴱ, e and εˢ — PZT-4, PZT-5A, PZT-5H) couple their strain with the electric field. Put **voltage** conditions on electrode faces (0 V is ground; at least one electrode holds its voltage) and **floating electrodes** where the voltage is not given: all its faces share one potential, with the total charge you give (0: open circuit — a sensor's output). **Polarization** turns a body's poling axis (default: global z). The static results add the potential, the field and |D|; the table lists every electrode's voltage and charge, the capacitance and the floating electrode's voltage. Modes are found with voltage electrodes shorted and floating ones open, with each mode's coupling factor k and potential. The harmonic sweep drives the voltage electrodes (their values are amplitudes) and plots the admittance |Y| and its phase: the resonance is its peak, the anti-resonance its dip.
+- **Structure–acoustic coupling** (Modal, Harmonic; Acoustic group): elastic bodies and fluid bodies (a material with a sound speed and no Young's modulus: air, water…) touching on shared faces. The walls' motion drives the sound and the sound pressure loads the walls. Modal gives the coupled modes (the table shows the share of each mode's energy in the fluid, and the structure's modes in vacuo and the fluid's with rigid walls beside them); a mode's pressure is a result of its own. Harmonic takes forces on the structure, velocity sources and absorbing or pressure-release faces in the fluid: the frequency response of the displacement and of the sound pressure level, and both fields at the peak. More modes (structure and fluid) widen the range covered.
+- **Surface-to-surface radiation** (thermal, steady or transient): the faces under these conditions form one enclosure of gray diffuse surfaces exchanging heat by view factors — bodies in between block the view — and what a face does not see of the others radiates to the condition's ambient. The table gives the view factors between the conditions, to the surroundings, and the heat each radiates away.
+- **Phase change** (Transient Thermal): materials with a latent heat melt between their solidus and liquidus temperatures (aluminium, copper and the paraffin wax of the library have one). The temperature stays near the melting range while the latent heat is taken or given; the results add the liquid fraction (at the end and over time) and the **Graph** tab the molten share over time.
 
 ## 9. Results
 
@@ -150,6 +177,8 @@ Choose a result under **Solution**: the 3D view shows the contours, the colour s
 - **Display step**: a static analysis with several load steps shows the fields, reactions and bolt forces of the step picked in the result details (the last step by default); "Step k of N" shows under the colour scale.
 - **Planes**: flow and field results show on mid-planes of the domain; the flow also draws streamlines.
 - **Probes**: right-click in the 3D view › Place a probe here. A probe reads the value at the nearest node; transient, harmonic, explicit and nonlinear analyses plot a time or frequency history at each probe.
+- **Paths**: **Draw path** (Paths in the outline), then click the start and the end on the model. With a result shown, the path's chart plots it along the line (interpolated inside the elements; the line breaks where it leaves the bodies) — in the path's properties and on the **Graph** tab. **Path values to CSV** saves the samples. Type exact coordinates and the number of sample points in the properties.
+- **User expressions**: **Add expression** (Solution properties) adds a result computed from a formula at every node, such as `vonMises / 1e6`, `sqrt(ux^2 + uy^2)` or `if(temperature > 100, 1, 0)`. The properties list the values the result offers (in SI units; x, y, z are the node coordinates in metres) and the functions; choose the unit the values are shown in. A mistake is reported with the character it is at.
 
 ![Modal result](images/en/modal.png)
 
@@ -162,9 +191,10 @@ The **Graph** tab shows frequency response, phase, displacement and temperature 
 ![Design exploration](images/en/study.png)
 
 1. **Add a parameter…** — a dimension or a load value — and set its lower, upper and levels.
-2. Choose the method (central composite, full factorial, Latin hypercube), the objective and minimise or maximise.
+2. Choose the method (central composite, full factorial, Latin hypercube) and the **goals**: outputs to minimise, maximise or bring to a target, each with an importance. **Constraints** keep an output at most or at least a value.
 3. **Run the study** solves the active system at every design point and tabulates the outputs.
-4. Quadratic response surfaces follow: R², sensitivity bars, the optimum candidate and a map over the first two parameters.
+4. Quadratic response surfaces follow: R², sensitivity bars, and a map over the first two parameters. With one goal: the optimum on the surfaces. With two or more: the **Pareto front** — the designs that cannot improve one goal without worsening another — found on the surfaces, the design points on it (★ in the table), and three **candidates** ranked by the importance-weighted desirability, shown in a chart of the first two goals.
+5. **Verify** solves a candidate with the model and adds it to the design points (✓, its real outputs beside the predictions); **Apply** puts its parameter values into the model (undo restores them).
 
 ## 11. Files, export, printing
 
@@ -205,5 +235,8 @@ Mouse: left drag rotates, right or middle drag pans, the wheel zooms, a click pi
 
 - The examples' cantilever deflection, natural frequency and buckling load agree with beam theory within 5 % (checked by the automated tests).
 - Flow is computed on a uniform Cartesian grid without resolved boundary layers: use drag coefficients to compare designs.
+- The flow grid is a staircase of cubes: a rotating zone's torque and the speeds near its walls are within about 25 % of the exact values when the gap holds a few cells (the Couette test); refine the cell size for closer numbers.
+- Particles are tracked one way and do not collide with each other. The free surface keeps the volume within 1 % and the front of a dam break follows the experiment, but the surface is about one cell thick: drops smaller than two cells are not resolved.
+- Piezoelectric: a free plate's strain, a sensor's open-circuit voltage and a rod's open-circuit length resonance agree with the closed-form values within 2 % (automated tests). Structure–acoustic: a solid and a water column's coupled frequencies within 0.2 % and their driven response within 1.5 % of the one-dimensional solution; the coupled problem is solved in the modes, so a sweep is accurate below the highest mode used. View factors within 1.5 % of the catalogue values; phase change keeps the energy balance and a melting front follows the Stefan solution within 3 %.
 - Magnetostatics uses linear materials (constant permeability).
 - The web version runs single-threaded WebAssembly, two to three times slower than the desktop app; use the desktop app for large models.

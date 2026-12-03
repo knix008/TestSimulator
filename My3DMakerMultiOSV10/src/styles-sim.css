@@ -71,6 +71,13 @@
 .sd-control select { width: 100%; }
 .sd-text { width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
 .sd-value { font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+/* Path chart, expression formula and its variables */
+.sd-chart { margin: 4px 0; }
+.sd-chart svg { width: 100%; height: auto; display: block; }
+.sd-formula { margin: 4px 0; }
+.sd-formula .sd-text { width: 100%; box-sizing: border-box; font-family: var(--mono, ui-monospace, Consolas, monospace); }
+.sd-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
+.sd-chips code { padding: 1px 5px; border-radius: 4px; background: var(--hover, rgba(127, 127, 127, 0.14)); font-size: 0.86em; }
 .sd-help { margin: 6px 0; color: var(--muted); font-size: 0.86em; line-height: 1.45; display: flex; gap: 5px; align-items: flex-start; }
 .sd-help.pad { padding: 10px; }
 .sd-error { color: #e5484d; font-size: 0.88em; display: flex; gap: 6px; }
@@ -130,6 +137,7 @@
 .sv-label.max { border-color: #e5484d; color: #b4161b; }
 .sv-label.min { border-color: #2f7de1; color: #1b4fa0; }
 .sv-label.probe { border-color: #1d2229; font-weight: 600; }
+.sv-label.path { border-color: #7c3aed; color: #5b21b6; font-weight: 600; }
 .sv-legend { position: absolute; left: 12px; top: 12px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--border); font-size: 11.5px; pointer-events: none; min-width: 120px; }
 .sv-legend-title { font-weight: 600; max-width: 220px; }
 .sv-legend-unit, .sv-legend-note { color: var(--muted); margin-bottom: 4px; }
@@ -306,3 +314,10 @@
 #left-panel .lt-empty { margin: 6px 2px; color: var(--muted); }
 #left-panel .tools-split { flex: none; }
 #left-panel .lp-subhead { border-top: 1px solid var(--border); }
+
+/* A material's piezoelectric constants (folded unless the material is piezoelectric). */
+.piezo-section { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 6px; }
+.piezo-section > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; padding: 4px 0; list-style: none; }
+.piezo-section > summary::-webkit-details-marker { display: none; }
+.piezo-section > summary::before { content: '\25B8'; color: var(--muted); }
+.piezo-section[open] > summary::before { content: '\25BE'; }

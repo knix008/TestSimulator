@@ -97,7 +97,8 @@ export class GeoLayer {
         if (fc) tint.set(bcColors[fc] ?? fc);
         for (let k = 0; k < 3; k++) {
           const i = 3 * t + k;
-          if (values) mapColor(contour.norm(GeoLayer.at(b, values, i)), contour.colormap, contour.bands, c);
+          const v = values ? GeoLayer.at(b, values, i) : NaN;
+          if (Number.isFinite(v)) mapColor(contour.norm(v), contour.colormap, contour.bands, c);
           else c.copy(own);
           if (fc) c.lerp(tint, values ? 0.55 : 0.85);
           if (f === hover && !values) c.lerp(hoverColor, 0.6);

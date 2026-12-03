@@ -28,6 +28,12 @@ pub mod display;
 pub mod members;
 pub mod rotor;
 pub mod submodel;
+pub mod piezo;
+pub mod vibro;
+pub mod s2s;
+pub mod refine;
+pub mod adaptive;
+pub mod vof;
 
 use model::{Job, Model};
 use out::Out;
@@ -85,6 +91,14 @@ pub fn run_job_json(json: &str, progress: &mut dyn FnMut(f64, &str) -> bool) -> 
         out.set("solverVersion", serde_json::json!(VERSION));
         return Ok(out.finish());
     }
+    // Adaptive refinement: rounds of meshing and solving; the last round's model and result are reported.
+    if analysis == "static" && job.settings.get("adaptive").and_then(|v| v.as_bool()).unwrap_or(false) {
+        ctx.sub(0.0, 1.0, |c| adaptive::run_adaptive_static(job, &mut out, c))?;
+        ctx.step(1.0, "progress.done")?;
+        out.set("elapsedMs", serde_json::json!(now_ms() - started));
+        out.set("solverVersion", serde_json::json!(VERSION));
+        return Ok(out.finish());
+    }
     let model = ctx.sub(0.0, 0.15, |c| Model::build(job, c))?;
     report::mesh_info(&model, &mut out);
     // Beams and shells take part in the linear structural and the thermal analyses.
@@ -107,6 +121,7 @@ pub fn run_job_json(json: &str, progress: &mut dyn FnMut(f64, &str) -> bool) -> 
         "topology" => ctx.sub(0.15, 1.0, |c| topo::run_topology(&model, &mut out, c))?,
         "fluid" => ctx.sub(0.15, 1.0, |c| cfd::run_fluid(&model, &mut out, c))?,
         "compressible" => ctx.sub(0.15, 1.0, |c| compressible::run_compressible(&model, &mut out, c))?,
+        "freeSurface" => ctx.sub(0.15, 1.0, |c| vof::run_free_surface(&model, &mut out, c))?,
         "fsi" => ctx.sub(0.15, 1.0, |c| structural::run_fsi(&model, &mut out, c))?,
         "thermal" => { ctx.sub(0.15, 1.0, |c| fields::run_thermal(&model, &mut out, c))?; }
         "thermalTransient" => ctx.sub(0.15, 1.0, |c| fields::run_thermal_transient(&model, &mut out, c))?,
@@ -118,10 +133,15 @@ pub fn run_job_json(json: &str, progress: &mut dyn FnMut(f64, &str) -> bool) -> 
             out.set("thermal", tsys_out);
         }
         "electrostatic" => ctx.sub(0.15, 1.0, |c| fields::run_electrostatic(&model, &mut out, c))?,
+        "piezoStatic" => ctx.sub(0.15, 1.0, |c| piezo::run_static(&model, &mut out, c))?,
+        "piezoModal" => ctx.sub(0.15, 1.0, |c| piezo::run_modal(&model, &mut out, c))?,
+        "piezoHarmonic" => ctx.sub(0.15, 1.0, |c| piezo::run_harmonic(&model, &mut out, c))?,
         "conduction" => ctx.sub(0.15, 1.0, |c| fields::run_conduction(&model, &mut out, c))?,
         "magnetostatic" => ctx.sub(0.15, 1.0, |c| magnetic::run_magnetostatic(&model, &mut out, c))?,
         "magneticHarmonic" => ctx.sub(0.15, 1.0, |c| magnetic::run_magnetic_harmonic(&model, &mut out, c))?,
         "magneticTransient" => ctx.sub(0.15, 1.0, |c| magnetic::run_magnetic_transient(&model, &mut out, c))?,
+        "vibroAcousticModal" => ctx.sub(0.15, 1.0, |c| vibro::run_modal(&model, &mut out, c))?,
+        "vibroAcousticHarmonic" => ctx.sub(0.15, 1.0, |c| vibro::run_harmonic(&model, &mut out, c))?,
         "acousticModal" => ctx.sub(0.15, 1.0, |c| fields::run_acoustic_modal(&model, &mut out, c))?,
         "acousticHarmonic" => ctx.sub(0.15, 1.0, |c| fields::run_acoustic_harmonic(&model, &mut out, c))?,
         other => return Err(format!("job.unknownAnalysis:{other}")),

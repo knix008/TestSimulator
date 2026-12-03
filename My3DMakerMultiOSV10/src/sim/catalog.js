@@ -26,14 +26,16 @@ const SUPPORTS = ['fixed', 'displacement', 'frictionless', 'symmetry', 'cyclic',
 const VIBRATION_BCS = [...SUPPORTS, 'pointMass'];
 // Static analyses also take bolt pretension.
 const STATIC_BCS = [...STRUCT_BCS, 'boltPretension'];
-const THERMAL_BCS = ['temperature', 'convection', 'heatFlux', 'heatFlow', 'radiation', 'heatGeneration', 'heatPower', 'bodyTemperature'];
+const THERMAL_BCS = ['temperature', 'convection', 'heatFlux', 'heatFlow', 'radiation', 'surfaceRadiation', 'heatGeneration', 'heatPower', 'bodyTemperature'];
 
 export const SYSTEMS = {
   static: {
     group: 'structural', icon: 'simStatic', analysis: 'static', bcs: STATIC_BCS, contacts: true,
-    settings: [num('referenceTemperature', 22, 'temperature', -273, 5000, 1), int('loadSteps', 1, 1, 100)],
-    results: ['displacement', 'ux', 'uy', 'uz', 'vonMises', 'principal1', 'principal2', 'principal3', 'maxShear', 'intensity', 'sx', 'sy', 'sz', 'sxy', 'syz', 'szx', 'strain', 'safety', 'failure'],
-    outputs: ['maxDisplacement', 'maxVonMises', 'minSafety', 'mass'],
+    settings: [num('referenceTemperature', 22, 'temperature', -273, 5000, 1), int('loadSteps', 1, 1, 100),
+      // Adaptive refinement: solve, estimate the stress error, refine the worst elements, again.
+      bool('adaptive', false), { ...int('adaptiveSteps', 3, 1, 10), if: 'adaptive' }, { ...num('adaptiveTarget', 0.05, 'ratio', 0.0001, 1, 0.01), if: 'adaptive' }, { ...num('adaptiveFraction', 0.3, 'ratio', 0.02, 1, 0.05), if: 'adaptive' }],
+    results: ['displacement', 'ux', 'uy', 'uz', 'vonMises', 'principal1', 'principal2', 'principal3', 'maxShear', 'intensity', 'sx', 'sy', 'sz', 'sxy', 'syz', 'szx', 'strain', 'safety', 'failure', 'errorIndicator'],
+    outputs: ['maxDisplacement', 'maxVonMises', 'minSafety', 'mass', 'estimatedError'],
   },
   // A fine mesh of a box region driven by a coarse solution of the whole model on its cut faces.
   submodel: {
@@ -133,8 +135,8 @@ export const SYSTEMS = {
   thermalTransient: {
     group: 'thermal', icon: 'simThermalTransient', analysis: 'thermalTransient', bcs: THERMAL_BCS,
     settings: [num('endTime', 60, 'time', 1e-6, 1e7, 10), int('steps', 60, 1, 5000), num('initialTemperature', 22, 'temperature', -273, 5000, 1), int('frames', 30, 2, 120)],
-    results: ['temperature', 'flux', 'thermalAnimation'],
-    outputs: ['maxTemperature'],
+    results: ['temperature', 'flux', 'thermalAnimation', 'liquidFraction', 'liquidAnimation'],
+    outputs: ['maxTemperature', 'moltenFraction'],
   },
   thermalStress: {
     group: 'thermal', icon: 'simThermalStress', analysis: 'thermalStress', bcs: [...THERMAL_BCS, ...SUPPORTS], contacts: false,
@@ -143,7 +145,7 @@ export const SYSTEMS = {
     outputs: ['maxTemperature', 'maxDisplacement', 'maxVonMises'],
   },
   fluid: {
-    group: 'fluid', icon: 'simFluid', analysis: 'fluid', bcs: ['inlet', 'outlet', 'heatPower', 'bodyTemperature'], enclosure: true,
+    group: 'fluid', icon: 'simFluid', analysis: 'fluid', bcs: ['inlet', 'outlet', 'porous', 'rotatingZone', 'heatPower', 'bodyTemperature'], enclosure: true,
     settings: [
       sel('flowType', 'external', ['external', 'internal']), sel('fluid', 'air', '$fluids'), vec('inletVelocity', [5, 0, 0], 'velocity'),
       sel('turbulence', 'turbulent', ['laminar', 'turbulent']), bool('steady', true), num('endTime', 1, 'time', 1e-4, 1e5, 0.1), int('maxSteps', 1500, 10, 200000),
@@ -153,9 +155,12 @@ export const SYSTEMS = {
       sel('ymin', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']), sel('ymax', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']),
       sel('zmin', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']), sel('zmax', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']),
       int('streamlines', 12, 2, 40), num('referenceArea', 0, 'area', 0, 1e12, 1),
+      // Particles carried by the flow from the inlets (one way: drag, gravity, buoyancy).
+      bool('particles', false), { ...int('particleCount', 60, 1, 2000), if: 'particles' }, { ...num('particleDiameter', 0.0001, 'length', 1e-9, 0.1, 0.00001), if: 'particles' },
+      { ...num('particleDensity', 2500, 'density', 0.01, 30000, 100), if: 'particles' }, { ...num('particleTime', 0, 'time', 0, 1e6, 1), if: 'particles' },
     ],
-    results: ['speed', 'pressureCell', 'temperatureCell', 'vorticity', 'surfacePressure', 'surfaceTemperature', 'streamlines'],
-    outputs: ['drag', 'lift', 'cd', 'maxSpeed', 'maxFluidTemperature', 'pressureDrop'],
+    results: ['speed', 'pressureCell', 'temperatureCell', 'vorticity', 'surfacePressure', 'surfaceTemperature', 'streamlines', 'particles'],
+    outputs: ['drag', 'lift', 'cd', 'maxSpeed', 'maxFluidTemperature', 'pressureDrop', 'torque', 'porousPressureDrop', 'particlesEscaped', 'particlesDeposited', 'meanResidence'],
   },
   // Gas dynamics: an ideal gas at a free-stream Mach number (external) or between total-pressure / velocity
   // inlets and static-pressure outlets (internal); shocks, expansion, choking.
@@ -184,6 +189,17 @@ export const SYSTEMS = {
     ],
     results: ['displacement', 'vonMises', 'fluidPressure', 'speed', 'pressureCell', 'streamlines', 'safety'],
     outputs: ['maxDisplacement', 'maxVonMises', 'drag', 'maxSpeed'],
+  },
+  // Free surface (volume of fluid): a liquid and a gas in a tank body, the liquid starting in the bodies
+  // under a liquid-region condition; open faces of the tank (outlets) let the air in and out.
+  freeSurface: {
+    group: 'fluid', icon: 'simFreeSurface', analysis: 'freeSurface', bcs: ['liquidRegion', 'outlet'], enclosure: false,
+    settings: [
+      sel('fluidBody', '', '$bodies'), sel('liquid', 'water', '$fluids'), sel('gas', 'air', '$fluids'), num('endTime', 0.5, 'time', 1e-4, 1e4, 0.1), int('frames', 30, 2, 200),
+      vec('gravity', [0, 0, -9.80665], 'acceleration'), num('cellSize', 0, 'length', 0, 1e6, 1), int('maxCells', 60000, 1000, 2000000),
+    ],
+    results: ['liquidSurface', 'volumeFraction', 'speed', 'pressureCell'],
+    outputs: ['liquidVolume', 'volumeError', 'maxSpeed'],
   },
   electrostatic: {
     group: 'electromagnetic', icon: 'simElectric', analysis: 'electrostatic', bcs: ['voltage', 'charge', 'surfaceCharge'], enclosure: true,
@@ -218,11 +234,45 @@ export const SYSTEMS = {
     results: ['fluxDensity', 'fluxAnimation', 'eddyCurrent', 'lossDensity', 'totalCurrent', 'fieldStrength', 'relPermeability', 'sliceFlux'],
     outputs: ['eddyLoss', 'inductance', 'maxFlux', 'force'],
   },
+  // Piezoelectric: displacement and potential coupled in the ceramic bodies (electrodes on faces; the
+  // poling axis per body). Static, modes (electrodes shorted or open) and a frequency sweep (admittance).
+  piezoStatic: {
+    group: 'electromagnetic', icon: 'simPiezo', analysis: 'piezoStatic', bcs: ['voltage', 'electrode', 'polarization', ...STATIC_BCS.filter((b) => b !== 'thermal' && b !== 'boltPretension')], contacts: true,
+    settings: [],
+    results: ['displacement', 'vonMises', 'potential', 'efield', 'electricDisplacement'],
+    outputs: ['maxDisplacement', 'maxVonMises', 'sensorVoltage', 'electrodeCharge', 'capacitance', 'maxField'],
+  },
+  piezoModal: {
+    group: 'electromagnetic', icon: 'simPiezoModal', analysis: 'piezoModal', bcs: ['voltage', 'electrode', 'polarization', ...VIBRATION_BCS], contacts: true,
+    settings: [int('modes', 6, 1, 40)],
+    results: ['mode', 'modePotential'],
+    outputs: ['frequency1', 'frequency2', 'coupling1', 'mass'],
+  },
+  piezoHarmonic: {
+    group: 'electromagnetic', icon: 'simPiezoHarmonic', analysis: 'piezoHarmonic', bcs: ['voltage', 'electrode', 'polarization', ...STRUCT_BCS.filter((b) => b !== 'thermal')], contacts: true,
+    settings: [num('fmin', 1000, 'frequency', 0, 1e9, 100), num('fmax', 100000, 'frequency', 0, 1e9, 1000), int('points', 200, 5, 4000), num('damping', 0.01, 'ratio', 0, 0.5, 0.005), int('modes', 12, 1, 60)],
+    results: ['displacement', 'vonMises', 'harmonicAnimation', 'potential', 'efield'],
+    outputs: ['resonanceFrequency', 'antiresonanceFrequency', 'capacitance', 'peakFrequency', 'maxDisplacement'],
+  },
   acousticModal: {
     group: 'acoustic', icon: 'simAcoustic', analysis: 'acousticModal', bcs: ['acPressure'],
     settings: [int('modes', 8, 1, 40)],
     results: ['acousticMode'],
     outputs: ['frequency1', 'frequency2'],
+  },
+  // Structure–acoustic coupling: elastic bodies and the fluid bodies (a material with a sound speed) on one
+  // mesh; the walls' motion drives the sound and the sound loads the walls. Modes and a frequency sweep.
+  vibroAcousticModal: {
+    group: 'acoustic', icon: 'simVibroAcoustic', analysis: 'vibroAcousticModal', bcs: [...VIBRATION_BCS, 'acPressure'], contacts: false,
+    settings: [int('modes', 12, 1, 60), int('fluidModes', 12, 1, 60)],
+    results: ['mode', 'modePressure'],
+    outputs: ['frequency1', 'frequency2', 'mass'],
+  },
+  vibroAcousticHarmonic: {
+    group: 'acoustic', icon: 'simVibroAcousticHarmonic', analysis: 'vibroAcousticHarmonic', bcs: [...STRUCT_BCS.filter((b) => b !== 'thermal'), 'acVelocity', 'acPressure', 'absorbing'], contacts: false,
+    settings: [num('fmin', 20, 'frequency', 0, 1e7, 10), num('fmax', 2000, 'frequency', 0, 1e7, 100), int('points', 200, 5, 4000), num('damping', 0.01, 'ratio', 0, 0.5, 0.005), num('acousticLoss', 0.01, 'ratio', 0, 0.5, 0.005), int('modes', 12, 1, 60), int('fluidModes', 12, 1, 60)],
+    results: ['displacement', 'vonMises', 'harmonicAnimation', 'spl', 'acousticPressure'],
+    outputs: ['peakFrequency', 'maxDisplacement', 'maxSpl'],
   },
   acousticHarmonic: {
     group: 'acoustic', icon: 'simAcousticHarmonic', analysis: 'acousticHarmonic', bcs: ['acVelocity', 'acPressure', 'absorbing'],
@@ -271,6 +321,9 @@ export const BCS = {
   heatFlux: { icon: 'bcHeatFlux', target: 'faces', cat: 'thermal', fields: [num('value', 1000, 'heatFlux', -1e12, 1e12, 100)] },
   heatFlow: { icon: 'bcHeatFlow', target: 'faces', cat: 'thermal', fields: [num('value', 10, 'power', -1e9, 1e9, 1)] },
   radiation: { icon: 'bcRadiation', target: 'faces', cat: 'thermal', fields: [num('emissivity', 0.8, 'ratio', 0, 1, 0.05), num('ambient', 22, 'temperature', -273, 5000, 1)] },
+  // Surface-to-surface radiation: all such faces form one enclosure exchanging heat by view factors; what
+  // a face does not see of the others goes to the ambient.
+  surfaceRadiation: { icon: 'bcSurfaceRadiation', target: 'faces', cat: 'thermal', fields: [num('emissivity', 0.8, 'ratio', 0, 1, 0.05), num('ambient', 22, 'temperature', -273, 5000, 1)] },
   heatGeneration: { icon: 'bcHeatGeneration', target: 'bodies', cat: 'thermal', fields: [num('value', 1e6, 'heatGen', -1e15, 1e15, 1e5)] },
   heatPower: { icon: 'bcHeatPower', target: 'bodies', cat: 'thermal', fields: [num('value', 5, 'power', -1e9, 1e9, 1)] },
   bodyTemperature: { icon: 'bcBodyTemperature', target: 'bodies', cat: 'thermal', fields: [num('value', 80, 'temperature', -273, 5000, 5)] },
@@ -278,6 +331,10 @@ export const BCS = {
   current: { icon: 'bcCurrent', target: 'faces', cat: 'electric', fields: [num('value', 1, 'current', -1e9, 1e9, 0.1)] },
   charge: { icon: 'bcCharge', target: 'bodies', cat: 'electric', fields: [num('value', 1e-6, 'charge', -1e9, 1e9, 1e-7)] },
   surfaceCharge: { icon: 'bcSurfaceCharge', target: 'faces', cat: 'electric', fields: [num('value', 1e-6, 'surfaceCharge', -1e9, 1e9, 1e-7)] },
+  // Piezoelectric: a floating electrode (one unknown potential; its total charge, 0 = open circuit) and the
+  // poling direction of bodies.
+  electrode: { icon: 'bcElectrode', target: 'faces', cat: 'electric', fields: [num('charge', 0, 'electricCharge', -1e3, 1e3, 1e-9)] },
+  polarization: { icon: 'bcPolarization', target: 'bodies', cat: 'electric', fields: [vec('direction', [0, 0, 1], 'ratio')] },
   coil: { icon: 'bcCoil', target: 'bodies', cat: 'magnetic', fields: [num('current', 1, 'current', -1e9, 1e9, 0.5), int('turns', 100, 1, 1e7), sel('kind', 'loop', ['loop', 'straight']), vec('axis', [0, 0, 1], 'ratio'), vec('direction', [0, 0, 1], 'ratio')] },
   magnet: { icon: 'bcMagnet', target: 'bodies', cat: 'magnetic', fields: [num('remanence', 1.2, 'flux', 0, 5, 0.05), vec('direction', [0, 0, 1], 'ratio')] },
   // Laminated cores: no eddy currents in these bodies (their permeability and B-H curve still count).
@@ -289,6 +346,14 @@ export const BCS = {
   outlet: { icon: 'bcOutlet', target: 'faces', cat: 'fluid', fields: [] },
   // Compressible flow: a reservoir's total pressure and temperature behind a face.
   pressureInlet: { icon: 'bcPressureInlet', target: 'faces', cat: 'fluid', fields: [num('totalPressure', 200000, 'pressure', 1, 1e10, 10000), num('totalTemperature', 20, 'temperature', -270, 5000, 5)] },
+  // A porous zone (filter, packed bed, heat-exchanger core): the body's volume is fluid with a Darcy–
+  // Forchheimer resistance — permeability K (m²) and inertial resistance C₂ (1/m).
+  porous: { icon: 'bcPorous', target: 'bodies', cat: 'fluid', fields: [num('permeability', 1e-9, 'ratio', 1e-20, 1, 1e-10), num('inertial', 0, 'ratio', 0, 1e9, 100)] },
+  // A rotating zone (moving reference frame): the body's volume is fluid seen from a frame turning about
+  // the axis through the origin; walls inside it (blades) turn with it. Speed in rpm.
+  rotatingZone: { icon: 'bcRotatingZone', target: 'bodies', cat: 'fluid', fields: [num('rpm', 1000, 'ratio', -1e6, 1e6, 100), vec('axis', [0, 0, 1], 'ratio'), vec('origin', [0, 0, 0], 'length')] },
+  // Free surface: where the liquid is at the start.
+  liquidRegion: { icon: 'bcLiquidRegion', target: 'bodies', cat: 'fluid', fields: [] },
 };
 
 export const BC_CATS = ['support', 'load', 'thermal', 'electric', 'magnetic', 'acoustic', 'fluid'];
@@ -331,6 +396,9 @@ export const RESULTS = {
   rigidAnimation: q('rigidFrames', 'displacement', 'displacement', { deform: true, animate: true }),
   rigidSpeed: q('result', 'rigidSpeed', 'velocity', { deform: true }),
   thermalAnimation: q('thermalFrames', 'temperature', 'temperature', { animate: true }),
+  // Phase change: the liquid fraction at the end and over time (materials with a latent heat).
+  liquidFraction: q('result', 'liquidFraction', 'ratio'),
+  liquidAnimation: q('thermalFrames', 'liquid', 'ratio', { animate: true }),
   temperature: q('result', 'temperature', 'temperature'),
   flux: q('result', 'flux', 'heatFlux', { vector: 'fluxVector' }),
   temperatureCoupled: q('thermal', 'temperature', 'temperature'),
@@ -348,6 +416,9 @@ export const RESULTS = {
   surfaceMach: q('result', 'mach', 'ratio'),
   potential: q('result', 'potential', 'voltage'),
   efield: q('result', 'field', 'efield', { vector: 'fieldVector' }),
+  // Piezoelectric: the electric displacement |D| and each mode's potential.
+  electricDisplacement: q('result', 'electricDisplacement', 'surfaceCharge'),
+  modePotential: q('mode', 'potential', 'voltage', { deform: true, animate: true }),
   sliceField: q('slice', 'field', 'efield'),
   slicePotential: q('slice', 'potential', 'voltage'),
   currentDensity: q('result', 'currentDensity', 'currentDensity', { vector: 'currentVector' }),
@@ -363,9 +434,22 @@ export const RESULTS = {
   lossDensity: q('result', 'loss', 'jouleDensity'),
   totalCurrent: q('result', 'currentDensity', 'currentDensity'),
   acousticMode: q('mode', 'field', 'ratio', { signed: true }),
+  // A coupled mode's pressure (relative to its largest; the structure shows the shape).
+  modePressure: q('mode', 'pressure', 'ratio', { signed: true, deform: true, animate: true }),
   spl: q('result', 'spl', 'spl'),
   acousticPressure: q('result', 'pressure', 'acousticPressure'),
+  // Particle paths (coloured by speed) and the free surface over time.
+  particles: q('particles', 'speed', 'velocity'),
+  liquidSurface: q('vofFrames', 'alpha', 'ratio', { animate: true }),
+  volumeFraction: q('fluid', 'alpha', 'ratio'),
+  // Adaptive refinement: the element error density over the mean energy density (1 = average).
+  errorIndicator: q('result', 'error', 'ratio', { deform: true }),
+  // A user's formula over the nodal results (sim/expr.js); its unit kind is the user's choice.
+  expression: q('expression', null, 'ratio', { deform: true, signed: true }),
 };
+
+/** Unit kinds a user expression can be shown in. */
+export const EXPRESSION_KINDS = ['ratio', 'displacement', 'stress', 'strain', 'temperature', 'heatFlux', 'velocity', 'pressure', 'force', 'voltage', 'efield', 'flux', 'currentDensity', 'energy', 'length', 'angle'];
 
 /** Whether a field shows for an object: `if` is "key" (truthy), "!key" (falsy) or "key=value". */
 /** Conditions that take a multiplier per load step (the loads, prescribed displacements, the body temperature). */
@@ -412,7 +496,10 @@ export const FOLLOW_UPS = {
   rigid: ['explicit', 'modal'],
   thermal: ['thermalStress', 'thermalTransient'],
   conduction: ['thermal'],
-  fluid: ['thermal', 'fsi', 'compressible'],
-  acousticModal: ['acousticHarmonic'],
+  fluid: ['thermal', 'fsi', 'compressible', 'freeSurface'],
+  acousticModal: ['acousticHarmonic', 'vibroAcousticModal'],
+  vibroAcousticModal: ['vibroAcousticHarmonic'],
+  piezoStatic: ['piezoModal', 'piezoHarmonic'],
+  piezoModal: ['piezoHarmonic'],
   magnetostatic: ['magneticHarmonic', 'magneticTransient'],
 };

@@ -184,3 +184,83 @@ export function valueAt(info, values, point) {
   }
   return { node: best, value: best >= 0 && values ? values[best] : null, distance: Math.sqrt(bd) };
 }
+
+// ───────────────────────── values along a path
+
+/** A bucket grid over the elements (model units): info._tetGrid, built once per mesh. */
+function tetGrid(info) {
+  if (info._tetGrid) return info._tetGrid;
+  const p = info.positions; const t = info.tets;
+  const ne = t.length / 4;
+  const [lo, hi] = meshBox(info);
+  const ext = hi.map((v, k) => Math.max(v - lo[k], 1e-9));
+  // About eight elements a bucket on average.
+  const cell = Math.cbrt((ext[0] * ext[1] * ext[2]) / Math.max(1, ne / 8));
+  const dims = ext.map((v) => Math.max(1, Math.min(256, Math.ceil(v / cell))));
+  const at = (v, k) => Math.max(0, Math.min(dims[k] - 1, Math.floor(((v - lo[k]) / ext[k]) * dims[k])));
+  const buckets = new Map();
+  for (let e = 0; e < ne; e++) {
+    const a = [Infinity, Infinity, Infinity]; const b = [-Infinity, -Infinity, -Infinity];
+    for (let c = 0; c < 4; c++) { const n = t[4 * e + c]; for (let k = 0; k < 3; k++) { a[k] = Math.min(a[k], p[3 * n + k]); b[k] = Math.max(b[k], p[3 * n + k]); } }
+    for (let i = at(a[0], 0); i <= at(b[0], 0); i++) for (let j = at(a[1], 1); j <= at(b[1], 1); j++) for (let k = at(a[2], 2); k <= at(b[2], 2); k++) {
+      const key = (k * dims[1] + j) * dims[0] + i;
+      let list = buckets.get(key);
+      if (!list) { list = []; buckets.set(key, list); }
+      list.push(e);
+    }
+  }
+  info._tetGrid = { lo, ext, dims, buckets, at };
+  return info._tetGrid;
+}
+
+/** Barycentric coordinates of q in element e (corner order), or null when q is outside it. */
+function barycentric(info, e, q) {
+  const p = info.positions; const t = info.tets;
+  const v = [0, 1, 2, 3].map((c) => { const n = t[4 * e + c]; return [p[3 * n], p[3 * n + 1], p[3 * n + 2]]; });
+  const d = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const det3 = (a, b, c) => a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  const [e1, e2, e3, r] = [d(v[1], v[0]), d(v[2], v[0]), d(v[3], v[0]), d(q, v[0])];
+  const det = det3(e1, e2, e3);
+  if (Math.abs(det) < 1e-30) return null;
+  const l1 = det3(r, e2, e3) / det; const l2 = det3(e1, r, e3) / det; const l3 = det3(e1, e2, r) / det;
+  const l0 = 1 - l1 - l2 - l3;
+  const tol = -1e-6;
+  return l0 >= tol && l1 >= tol && l2 >= tol && l3 >= tol ? [l0, l1, l2, l3] : null;
+}
+
+/**
+ * A nodal result along the straight path from a to b (model units), at n evenly spaced points:
+ * interpolated inside the element holding each point (linear over its corners); NaN where the point
+ * is outside the solid (and the air unless `regions` names it). Returns { s (model units from a),
+ * points, values }.
+ */
+export function sampleAlong(info, values, a, b, n = 60, { regions = null } = {}) {
+  const grid = tetGrid(info);
+  const t = info.tets;
+  const allowed = regions ?? cutRegions(info, false);
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const count = Math.max(2, Math.round(n));
+  const s = new Float64Array(count); const vals = new Float64Array(count); const points = [];
+  let last = -1;
+  for (let i = 0; i < count; i++) {
+    const f = i / (count - 1);
+    const q = [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])];
+    s[i] = f * len;
+    points.push(q);
+    let v = NaN;
+    const inside = (e) => {
+      if (info.tetRegion && !allowed.has(info.tetRegion[e])) return null;
+      return barycentric(info, e, q);
+    };
+    // The element of the previous point first (a path runs through neighbours).
+    let found = last >= 0 ? inside(last) : null;
+    let el = found ? last : -1;
+    if (!found) {
+      const key = (grid.at(q[2], 2) * grid.dims[1] + grid.at(q[1], 1)) * grid.dims[0] + grid.at(q[0], 0);
+      for (const e of grid.buckets.get(key) ?? []) { const l = inside(e); if (l) { found = l; el = e; break; } }
+    }
+    if (found && values) { v = 0; for (let c = 0; c < 4; c++) v += found[c] * values[t[4 * el + c]]; last = el; }
+    vals[i] = v;
+  }
+  return { s, points, values: vals };
+}

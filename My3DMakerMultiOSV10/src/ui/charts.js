@@ -21,7 +21,7 @@ function ticks(lo, hi, n = 5, log = false) {
   return out;
 }
 
-/** chart: { titleKey, x, y (unit kinds), series: [{ name, x, y }], logX, logY, bar }. */
+/** chart: { titleKey (or title), x, y (unit kinds; xLabel / yLabel name the axes otherwise named by them), series: [{ name, x, y }], logX, logY, bar }. */
 export function lineChart(chart, { t = (k) => k, units = 'mm', width = 640, height = 260 } = {}) {
   const fx = factor(chart.x, units); const fy = factor(chart.y, units);
   const ox = offset(chart.x, units); const oy = offset(chart.y, units);
@@ -46,16 +46,61 @@ export function lineChart(chart, { t = (k) => k, units = 'mm', width = 640, heig
       const bw = Math.max(3, ((width - L - R) / Math.max(1, s.x.length)) * 0.6);
       return s.x.map((x, k) => `<rect x="${sx(x) - bw / 2}" y="${Math.min(sy(s.y[k]), sy(0))}" width="${bw}" height="${Math.abs(sy(s.y[k]) - sy(Math.max(0, y0)))}" fill="${c}"><title>${fmt(x)}: ${fmt(s.y[k])}</title></rect>`).join('');
     }
-    const pts = s.x.map((x, k) => (Number.isFinite(x) && Number.isFinite(s.y[k]) && (!chart.logY || s.y[k] > 0) && (!chart.logX || x > 0) ? `${sx(x).toFixed(1)},${sy(s.y[k]).toFixed(1)}` : null)).filter(Boolean);
-    return `<polyline fill="none" stroke="${c}" stroke-width="1.8" points="${pts.join(' ')}"/>`;
+    // A missing value (a path through a hole, zero on a log axis) breaks the line there.
+    const runs = [[]];
+    s.x.forEach((x, k) => {
+      if (Number.isFinite(x) && Number.isFinite(s.y[k]) && (!chart.logY || s.y[k] > 0) && (!chart.logX || x > 0)) runs.at(-1).push([sx(x).toFixed(1), sy(s.y[k]).toFixed(1)]);
+      else if (runs.at(-1).length) runs.push([]);
+    });
+    return runs.filter((r) => r.length).map((r) => (r.length === 1
+      ? `<circle cx="${r[0][0]}" cy="${r[0][1]}" r="1.6" fill="${c}"/>`
+      : `<polyline fill="none" stroke="${c}" stroke-width="1.8" points="${r.map((q) => q.join(',')).join(' ')}"/>`)).join('');
   }).join('');
   const legend = series.length > 1 ? series.map((s, i) => `<g transform="translate(${L + 8 + i * 86},${T - 8})"><rect width="12" height="3" y="-2" fill="${COLORS[i % COLORS.length]}"/><text x="16" y="2" class="chart-legend">${e(s.name)}</text></g>`).join('') : '';
-  const xl = `${t(`axis.${chart.x}`)}${unitLabel(chart.x, units) ? ` (${unitLabel(chart.x, units)})` : ''}`;
-  const yl = `${t(`axis.${chart.y}`)}${unitLabel(chart.y, units) ? ` (${unitLabel(chart.y, units)})` : ''}`;
+  const xl = `${chart.xLabel ?? t(chart.xKey ?? `axis.${chart.x}`)}${unitLabel(chart.x, units) ? ` (${unitLabel(chart.x, units)})` : ''}`;
+  const yl = `${chart.yLabel ?? t(chart.yKey ?? `axis.${chart.y}`)}${unitLabel(chart.y, units) ? ` (${unitLabel(chart.y, units)})` : ''}`;
   return `<svg class="chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img">
-    <text class="chart-title" x="${width - R}" y="14" text-anchor="end">${e(t(chart.titleKey))}</text>
+    <text class="chart-title" x="${width - R}" y="14" text-anchor="end">${e(chart.title ?? t(chart.titleKey))}</text>
     ${grid.join('')}<rect class="chart-frame" x="${L}" y="${T}" width="${width - L - R}" height="${height - T - B}"/>
     ${lines}${legend}
+    <text class="chart-axis" x="${(L + width - R) / 2}" y="${height - 6}" text-anchor="middle">${e(xl)}</text>
+    <text class="chart-axis" transform="translate(14,${(T + height - B) / 2}) rotate(-90)" text-anchor="middle">${e(yl)}</text>
+  </svg>`;
+}
+
+/**
+ * Points in groups: chart { title, xLabel, yLabel, x, y (unit kinds), groups: [{ name, points: [[x, y, label?]], color,
+ * line (join in x order), size }] }.
+ */
+export function scatterChart(chart, { units = 'mm', width = 640, height = 300 } = {}) {
+  const fx = factor(chart.x, units); const fy = factor(chart.y, units);
+  const ox = offset(chart.x, units); const oy = offset(chart.y, units);
+  const groups = chart.groups.map((g) => ({ ...g, points: g.points.filter((q) => Number.isFinite(q[0]) && Number.isFinite(q[1])).map((q) => [q[0] * fx + ox, q[1] * fy + oy, q[2]]) }));
+  const all = groups.flatMap((g) => g.points);
+  if (!all.length) return `<svg class="chart" viewBox="0 0 ${width} ${height}"><text x="${width / 2}" y="${height / 2}" text-anchor="middle">—</text></svg>`;
+  let [x0, x1] = [Math.min(...all.map((q) => q[0])), Math.max(...all.map((q) => q[0]))];
+  let [y0, y1] = [Math.min(...all.map((q) => q[1])), Math.max(...all.map((q) => q[1]))];
+  const padX = (x1 - x0 || Math.abs(x0) || 1) * 0.05; const padY = (y1 - y0 || Math.abs(y0) || 1) * 0.05;
+  x0 -= padX; x1 += padX; y0 -= padY; y1 += padY;
+  const L = 64; const R = 14; const T = 26; const B = 40;
+  const sx = (v) => L + ((v - x0) / (x1 - x0)) * (width - L - R);
+  const sy = (v) => height - B - ((v - y0) / (y1 - y0)) * (height - T - B);
+  const grid = [];
+  for (const v of ticks(x0, x1, 6)) { if (v < x0 || v > x1) continue; const x = sx(v); grid.push(`<line class="chart-grid" x1="${x}" y1="${T}" x2="${x}" y2="${height - B}"/><text class="chart-tick" x="${x}" y="${height - B + 14}" text-anchor="middle">${fmt(v, 3)}</text>`); }
+  for (const v of ticks(y0, y1, 5)) { if (v < y0 || v > y1) continue; const y = sy(v); grid.push(`<line class="chart-grid" x1="${L}" y1="${y}" x2="${width - R}" y2="${y}"/><text class="chart-tick" x="${L - 6}" y="${y + 4}" text-anchor="end">${fmt(v, 3)}</text>`); }
+  const marks = groups.map((g, i) => {
+    const c = g.color ?? COLORS[i % COLORS.length];
+    const line = g.line && g.points.length > 1 ? `<polyline fill="none" stroke="${c}" stroke-width="1.4" stroke-dasharray="4 3" points="${[...g.points].sort((a, b) => a[0] - b[0]).map((q) => `${sx(q[0]).toFixed(1)},${sy(q[1]).toFixed(1)}`).join(' ')}"/>` : '';
+    const dots = g.points.map((q) => `<circle cx="${sx(q[0]).toFixed(1)}" cy="${sy(q[1]).toFixed(1)}" r="${g.size ?? 3}" fill="${c}" fill-opacity="${g.hollow ? 0 : 0.85}" stroke="${c}" stroke-width="${g.hollow ? 1.4 : 0}"><title>${e(g.name)}${q[2] ? ` ${e(q[2])}` : ''}: ${fmt(q[0])}, ${fmt(q[1])}</title></circle>${q[2] ? `<text class="chart-legend" x="${(sx(q[0]) + 6).toFixed(1)}" y="${(sy(q[1]) - 6).toFixed(1)}">${e(q[2])}</text>` : ''}`).join('');
+    return line + dots;
+  }).join('');
+  const legend = groups.map((g, i) => `<g transform="translate(${L + 8 + i * 130},${T - 8})"><circle r="4" cy="-1" cx="5" fill="${g.color ?? COLORS[i % COLORS.length]}"/><text x="14" y="3" class="chart-legend">${e(g.name)}</text></g>`).join('');
+  const xl = `${chart.xLabel}${unitLabel(chart.x, units) ? ` (${unitLabel(chart.x, units)})` : ''}`;
+  const yl = `${chart.yLabel}${unitLabel(chart.y, units) ? ` (${unitLabel(chart.y, units)})` : ''}`;
+  return `<svg class="chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img">
+    <text class="chart-title" x="${width - R}" y="14" text-anchor="end">${e(chart.title ?? '')}</text>
+    ${grid.join('')}<rect class="chart-frame" x="${L}" y="${T}" width="${width - L - R}" height="${height - T - B}"/>
+    ${marks}${legend}
     <text class="chart-axis" x="${(L + width - R) / 2}" y="${height - 6}" text-anchor="middle">${e(xl)}</text>
     <text class="chart-axis" transform="translate(14,${(T + height - B) / 2}) rotate(-90)" text-anchor="middle">${e(yl)}</text>
   </svg>`;

@@ -2,6 +2,8 @@
 // each on the mesh, slices / streamlines / surfaces, the summary table and the charts.
 import { RESULTS, SYSTEMS } from './catalog.js';
 import { UNIT } from './project.js';
+import { evaluateExpression } from './expr.js';
+import { sampleAlong } from './section.js';
 
 /** Result items of a solved system: [{ key, quantity, index?, labelKey, params }]. */
 export function resultItems(sys, result) {
@@ -12,12 +14,15 @@ export function resultItems(sys, result) {
     const spec = RESULTS[q];
     if (!spec) continue;
     if (spec.source === 'mode' || spec.source === 'buckling') {
-      (result.modes ?? []).forEach((m, i) => items.push({ key: `${q}:${i}`, quantity: q, index: i, mode: m }));
+      // A mode quantity other than the shape (a potential, a pressure) when the modes carry it.
+      (result.modes ?? []).forEach((m, i) => { if (spec.field === 'field' || m[spec.field]) items.push({ key: `${q}:${i}`, quantity: q, index: i, mode: m }); });
       continue;
     }
     if (!available(spec, result)) continue;
     items.push({ key: q, quantity: q });
   }
+  // The user's expressions over the nodal results.
+  if (result.result?.fields) for (const x of sys.expressions ?? []) items.push({ key: `expr:${x.id}`, quantity: 'expression', expression: x });
   return items;
 }
 
@@ -31,11 +36,13 @@ function available(spec, r) {
     case 'transientMax': return Boolean(r.transient?.maxVonMises);
     case 'explicitFrames': return Boolean(r.explicit?.frames?.length);
     case 'rigidFrames': return Boolean(r.rigid?.frames?.length);
-    case 'thermalFrames': return Boolean(r.transient?.frames?.length);
+    case 'thermalFrames': return Boolean(r.transient?.frames?.length && r.transient.frames[0][spec.field]);
     case 'magFrames': return Boolean(r.magnetic?.frames?.length);
     case 'topology': return Boolean(r.topology);
     case 'fluid': return Boolean(r.fluid?.fields?.[spec.field]);
     case 'streamlines': return Boolean(r.fluid?.streamlines);
+    case 'particles': return Boolean(r.fluid?.particles);
+    case 'vofFrames': return Boolean(r.vof?.frames?.length);
     case 'slice': return Boolean((r.electric?.slices ?? r.magnetic?.slices)?.[0]?.fields?.[spec.field]);
     default: return false;
   }
@@ -86,7 +93,8 @@ export function displayOf(item, result, modelSize) {
     case 'mode':
     case 'buckling': {
       const m = item.mode;
-      out.values = m.field;
+      out.values = spec.field === 'field' ? m.field : m[spec.field];
+      if (spec.field === 'potential') out.kind = 'voltage';
       out.vector = m.vector ?? null;
       out.animate = Boolean(m.vector);
       out.trueScale = false;
@@ -127,11 +135,13 @@ export function displayOf(item, result, modelSize) {
       break;
     }
     case 'thermalFrames': {
+      // Temperatures (or the liquid fraction) over time, on one colour range.
       const frames = r.transient.frames;
-      out.frames = frames.map((f) => ({ values: f.temperature, time: f.time }));
-      out.values = frames.at(-1).temperature;
-      let lo = Infinity; let hi = -Infinity; for (const f of frames) for (const v of f.temperature) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-      out.range = [lo, hi];
+      const key = spec.field;
+      out.frames = frames.map((f) => ({ values: f[key], time: f.time }));
+      out.values = frames.at(-1)[key];
+      let lo = Infinity; let hi = -Infinity; for (const f of frames) for (const v of f[key]) { if (Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+      out.range = key === 'liquid' ? [0, 1] : [lo, hi];
       break;
     }
     case 'magFrames': {
@@ -141,6 +151,14 @@ export function displayOf(item, result, modelSize) {
       out.values = frames.at(-1)[spec.field];
       let hi = 0; for (const f of frames) for (const v of f[spec.field]) hi = Math.max(hi, v);
       out.range = [0, hi];
+      break;
+    }
+    case 'expression': {
+      // The formula at every node; an error is reported instead of values.
+      const x = item.expression;
+      out.kind = x.kind || 'ratio';
+      try { out.values = evaluateExpression(x.expr, r.result.fields, r.mesh.positions, UNIT); } catch (error) { out.values = null; out.error = error; }
+      out.vector = deformVec;
       break;
     }
     case 'topology': {
@@ -156,6 +174,15 @@ export function displayOf(item, result, modelSize) {
       break;
     }
     case 'streamlines': out.streamlines = r.fluid.streamlines; out.slices = null; out.values = r.result?.fields?.pressure ?? null; out.kind = 'velocity'; break;
+    case 'particles': out.streamlines = r.fluid.particles; out.slices = null; out.values = null; out.kind = 'velocity'; out.seeThrough = true; break;
+    case 'vofFrames': {
+      // The free surface in every frame (a triangle soup each), and α on the mid-planes.
+      out.surfaceFrames = r.vof.frames.map((f) => ({ surface: f.surface, time: f.time }));
+      out.surface = r.vof.frames.at(-1).surface;
+      out.slices = fluidSlices(r.fluid, 'alpha');
+      out.surfaceColor = '#2f7de1';
+      break;
+    }
     case 'slice': {
       const planes = r.electric?.slices ?? r.magnetic?.slices;
       out.slices = planes.map((p) => ({ ...p, values: p.fields[spec.field] }));
@@ -213,6 +240,18 @@ export function argExtremes(values) {
   return { imin, imax };
 }
 
+/**
+ * A path's chart: the shown nodal values along it (null when there are none). display: displayOf's
+ * output for the shown item; title: the item's name.
+ */
+export function pathChart(path, display, info, title) {
+  if (!display?.values || !info?.tets || !path?.start || !path?.end) return null;
+  const regions = new Set(Array.from({ length: (info.bodies?.length ?? 0) + (info.airElements > 0 ? 1 : 0) }, (_, i) => i));
+  const r = sampleAlong(info, display.values, path.start, path.end, path.points ?? 60, { regions });
+  if (!r.values.some((v) => Number.isFinite(v))) return null;
+  return { id: `path:${path.id}`, title: `${path.name || 'Path'} — ${title}`, x: 'length', y: display.kind, yLabel: title, series: [{ name: title, x: Array.from(r.s, (v) => v * UNIT), y: Array.from(r.values) }], samples: r };
+}
+
 /** Chart series of a result: [{ id, title, x: {label, kind}, y: {label, kind}, series: [{name, x[], y[]}], logX, logY }]. */
 export function chartsOf(sys, r) {
   const charts = [];
@@ -222,6 +261,12 @@ export function chartsOf(sys, r) {
     charts.push({ id: 'frf', titleKey: 'chart.frf', x: 'frequency', y: 'displacement', logY: true, series: ['x', 'y', 'z'].map((c, i) => ({ name: `U${c}`, x: h.frequencies, y: h.amplitude[i] })) });
     charts.push({ id: 'phase', titleKey: 'chart.phase', x: 'frequency', y: 'angle', series: ['x', 'y', 'z'].map((c, i) => ({ name: `φ${c}`, x: h.frequencies, y: h.phase[i] })) });
   }
+  // Piezoelectric sweep: the driven electrode's admittance |Y| (log) and phase.
+  if (r.piezo?.admittance?.length) {
+    const p = r.piezo;
+    charts.push({ id: 'admittance', titleKey: 'chart.admittance', x: 'frequency', y: 'admittance', logY: true, series: [{ name: '|Y|', x: p.frequencies, y: p.admittance }] });
+    charts.push({ id: 'admittancePhase', titleKey: 'chart.admittancePhase', x: 'frequency', y: 'angle', series: [{ name: '∠Y', x: p.frequencies, y: p.admittancePhase }] });
+  }
   const names = (list) => list.map((q, i) => sys?.probes?.[i]?.name || `P${i + 1}`);
   const mag3 = (h) => h[0].map((_, k) => Math.hypot(h[0][k], h[1][k], h[2][k]));
   if (r.harmonic?.amplitude && r.harmonic.probes?.length > 1) {
@@ -230,7 +275,8 @@ export function chartsOf(sys, r) {
   }
   if (r.harmonic?.spl && r.harmonic.probes?.length > 1) {
     const n = names(r.harmonic.probes);
-    charts.push({ id: 'splProbes', titleKey: 'chart.splProbes', x: 'frequency', y: 'spl', logX: true, series: r.harmonic.probes.map((q, i) => ({ name: n[i], x: r.harmonic.frequencies, y: q.spl })) });
+    const series = r.harmonic.probes.map((q, i) => ({ name: n[i], x: r.harmonic.frequencies, y: q.spl })).filter((s) => s.y);
+    if (series.length) charts.push({ id: 'splProbes', titleKey: 'chart.splProbes', x: 'frequency', y: 'spl', logX: true, series });
   }
   // Eddy currents: the coil's resistance and inductance and the losses over frequency; over time the
   // current, flux linkage, induced voltage, losses and forces.
@@ -278,6 +324,27 @@ export function chartsOf(sys, r) {
       const label = (id, i) => { const bc = sys?.bcs?.find?.((b) => b.id === id); return bc?.name || `R${i + 1}`; };
       charts.push({ id: 'stepReaction', titleKey: 'chart.stepReaction', x: 'step', y: 'force', series: supports.map((q, i) => ({ name: label(q.id, i), x, y: ls.steps.map((s) => { const f = s.reactions?.[i]?.force ?? [0, 0, 0]; return Math.hypot(f[0], f[1], f[2]); }) })) });
     }
+  }
+  // Phase change: the molten share of the phase-changing material over time.
+  if (r.phaseChange?.liquid?.length && r.transient?.times) charts.push({ id: 'molten', titleKey: 'chart.molten', x: 'time', y: 'percent', series: [{ name: '%', x: r.transient.times, y: r.phaseChange.liquid }] });
+  // Free surface: the liquid's volume (it should stay) and the front's reach over time.
+  const vh = r.vof?.history;
+  if (vh?.length) {
+    charts.push({ id: 'liquidVolume', titleKey: 'chart.liquidVolume', x: 'time', y: 'volume', series: [{ name: 'V', x: vh.map((p) => p.time), y: vh.map((p) => p.volume) }] });
+    charts.push({ id: 'frontReach', titleKey: 'chart.frontReach', x: 'time', y: 'length', yKey: 'axis.frontReach', series: [{ name: 'x', x: vh.map((p) => p.time), y: vh.map((p) => p.reach) }] });
+  }
+  // Particles: how long they stayed (those that left through an outlet).
+  const pr = r.fluid?.particles;
+  if (pr?.residence) {
+    const rt = Array.from(pr.residence).filter((_, i) => pr.fate?.[i] === 0).sort((a, b) => a - b);
+    if (rt.length) charts.push({ id: 'residence', titleKey: 'chart.residence', x: 'time', y: 'percent', series: [{ name: '%', x: rt, y: rt.map((_, i) => (100 * (i + 1)) / rt.length) }] });
+  }
+  // Adaptive refinement: the estimated error and the peak stress over the rounds (against the nodes).
+  const ad = r.adaptive?.steps;
+  if (ad?.length) {
+    const x = ad.map((s) => s.nodes);
+    charts.push({ id: 'adaptiveError', titleKey: 'chart.adaptiveError', x: 'nodes', y: 'relError', logX: true, logY: true, series: [{ name: 'e', x, y: ad.map((s) => Math.max(1e-12, s.error)) }] });
+    charts.push({ id: 'adaptiveStress', titleKey: 'chart.adaptiveStress', x: 'nodes', y: 'stress', series: [{ name: 'max σv', x, y: ad.map((s) => s.maxVonMises) }] });
   }
   if (r.nonlinear?.curve) {
     const c = r.nonlinear.curve;

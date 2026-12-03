@@ -78,6 +78,24 @@ pub struct Material {
     pub s12: f64,
     /// A B-H curve, [H A/m, B T] points (nonlinear magnetostatics); empty: the constant permeability.
     pub bh: Vec<[f64; 2]>,
+    /// Piezoelectric ceramics (poled along their local z, transversely isotropic): stiffness at constant
+    /// field c^E (Pa), piezoelectric stress constants e (C/m²) and the relative permittivity at constant
+    /// strain ε^S/ε₀. Zero c_e33: not piezoelectric.
+    pub c_e11: f64,
+    pub c_e12: f64,
+    pub c_e13: f64,
+    pub c_e33: f64,
+    pub c_e44: f64,
+    pub e31: f64,
+    pub e33: f64,
+    pub e15: f64,
+    pub eps_s11: f64,
+    pub eps_s33: f64,
+    /// Phase change (melting and solidifying): latent heat (J/kg) released between the solidus and the
+    /// liquidus temperatures (°C). Zero latent heat: no phase change.
+    pub latent_heat: f64,
+    pub solidus: f64,
+    pub liquidus: f64,
 }
 
 impl Material {
@@ -109,6 +127,20 @@ pub struct MeshSpec {
     pub inflation_layers: Option<usize>,
     pub inflation_first: Option<f64>,
     pub inflation_growth: Option<f64>,
+    /// Local sizing: faces or edges (each the pair of faces meeting there) with their element size.
+    pub sizings: Vec<SizingSpec>,
+    /// Balls with smaller elements: x, y, z, radius, size (model units; adaptive refinement).
+    pub refine_points: Vec<[f64; 5]>,
+}
+
+/// A sizing control of the mesh (model units).
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SizingSpec {
+    pub faces: Vec<FaceSig>,
+    pub edges: Vec<[FaceSig; 2]>,
+    pub size: f64,
+    pub suppressed: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -181,6 +213,8 @@ pub struct Model {
     pub size: f64,
     /// Job contact index of each split interface (mesh contact pair number → job.contacts).
     pub contact_ids: Vec<usize>,
+    /// Regions that are an acoustic fluid in a structure–acoustic analysis (not structural elements).
+    pub fluid_regions: Vec<bool>,
 }
 
 pub fn material_of(job: &Job, id: &str) -> Material {
@@ -217,7 +251,13 @@ impl Model {
         let autos: Vec<Option<f64>> = {
             let thin: Vec<Option<(f64, bool)>> = solid_ids.iter().map(|&i| {
                 let b = &bodies[i];
-                if b.mesh_size.filter(|v| *v > 0.0).is_some() || geom::boxes_only(&b.shape) { None } else { thin_size(&solids[i], h) }
+                if b.mesh_size.filter(|v| *v > 0.0).is_some() || geom::boxes_only(&b.shape) { return None; }
+                // (Also a face narrower than an element, a shaft's shoulder: elements that fit across it.)
+                let narrow = narrow_face(&solids[i], h).map(|w| ((0.85 * w).max(h / 3.0), false));
+                match (thin_size(&solids[i], h), narrow) {
+                    (Some(t), Some(n)) => Some((t.0.min(n.0), t.1)),
+                    (t, n) => t.or(n),
+                }
             }).collect();
             let base: Vec<Option<f64>> = thin.iter().map(|t| t.map(|x| x.0)).collect();
             let cap = if thin.iter().any(|t| t.map_or(false, |x| x.1)) { 5.0 } else { 2.5 };
@@ -279,9 +319,14 @@ impl Model {
             split: split.iter().map(|s| (s.1, s.2)).collect(),
             hex,
             refine,
+            sizing: Vec::new(),
             cracks: crack_regions,
             inflation: job.mesh.inflation_layers.filter(|n| *n > 0).map(|n| (n.min(20), job.mesh.inflation_first.filter(|v| *v > 0.0).unwrap_or(h / 5.0), job.mesh.inflation_growth.filter(|v| *v >= 1.0).unwrap_or(1.2))),
         };
+        // Local sizing: the picked faces and edges become the bodies' geometric patches (found on a first
+        // mesh, as the faces were picked on one), the refinement balls are taken as they are.
+        let mut opt = opt;
+        opt.sizing = sizing_sources(&job, &bodies, &solids, &solid_ids, &bm, &opt, h, ctx)?;
         let mut mesh = if bm.is_empty() { Mesh::empty(h) } else { mesh::generate(&bm, &opt, ctx)? };
         // Solid mesher regions (solids, then the air) → job bodies (the air after all bodies).
         let nsolid = solid_ids.len() as u32;
@@ -297,10 +342,13 @@ impl Model {
         crate::members::add_members(&mut mesh, &members, h)?;
         let unit = if job.unit > 0.0 { job.unit } else { 0.001 };
         let x = mesh.nodes.iter().map(|p| [p[0] * unit, p[1] * unit, p[2] * unit]).collect();
-        let mats = bodies.iter().map(|b| { let mut m = material_of(&job, &b.material); if m.name.is_empty() { m.name = b.material.clone(); } m }).collect();
+        let mats: Vec<Material> = bodies.iter().map(|b| { let mut m = material_of(&job, &b.material); if m.name.is_empty() { m.name = b.material.clone(); } m }).collect();
         let air = if enclosure.is_some() { bodies.len() as u32 } else { NONE };
         let contact_ids = split.iter().map(|s| s.0).collect();
-        Ok(Model { job, bodies, mats, mesh, x, air, size, contact_ids })
+        // Structure–acoustic analyses: the bodies of a fluid with a sound speed (and no stiffness) are the
+        // acoustic domain, the others the structure.
+        let fluid_regions: Vec<bool> = if job.analysis.starts_with("vibroAcoustic") { mats.iter().map(|m| m.sound_speed > 0.0 && !(m.young > 0.0)).collect() } else { vec![false; mats.len()] };
+        Ok(Model { job, bodies, mats, mesh, x, air, size, contact_ids, fluid_regions })
     }
 
     pub fn unit(&self) -> f64 { if self.job.unit > 0.0 { self.job.unit } else { 0.001 } }
@@ -430,7 +478,7 @@ impl Model {
     pub fn elem(&self, e: usize) -> (Vec<u32>, u32) { (self.mesh.element(e), self.mesh.elem_region(e)) }
 
     /// Elements of solid bodies (not the air).
-    pub fn solid_elements(&self) -> Vec<usize> { (0..self.mesh.nelems()).filter(|&e| self.is_body(self.mesh.elem_region(e))).collect() }
+    pub fn solid_elements(&self) -> Vec<usize> { (0..self.mesh.nelems()).filter(|&e| { let r = self.mesh.elem_region(e); self.is_body(r) && !self.fluid_regions.get(r as usize).copied().unwrap_or(false) }).collect() }
 
     pub fn setting_f(&self, key: &str, default: f64) -> f64 { self.job.settings.get(key).and_then(|v| v.as_f64()).unwrap_or(default) }
     pub fn setting_u(&self, key: &str, default: usize) -> usize { self.job.settings.get(key).and_then(|v| v.as_u64()).map(|v| v as usize).unwrap_or(default) }
@@ -469,6 +517,115 @@ fn thin_size(s: &Solid, h: f64) -> Option<(f64, bool)> {
     let thickness = 2.0 * depth;
     if thickness <= 0.0 || thickness >= 1.5 * h { return None; }
     if thickness < 1.05 * h { Some(((0.45 * thickness).max(h / 5.0), true)) } else { Some(((0.6 * thickness).max(h / 3.0), false)) }
+}
+
+/// The width of the body's narrowest face when it is narrower than an element (a 3 mm shoulder on a
+/// shaft meshed at 4 mm): the elements there cannot reach across, so the face would be cut off by
+/// slanted triangles. Measured from surface samples: per face, the largest distance from one of its
+/// points to the nearest point of another face, twice. None when every face is wide enough.
+pub fn narrow_face(s: &Solid, h: f64) -> Option<f64> {
+    if !(h > 0.0) { return None; }
+    let (lo, hi) = s.bbox;
+    let ext = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+    // Samples a quarter of an element apart (fewer on a very large body).
+    let mut d = h / 4.0;
+    while (ext[0] / d + 1.0) * (ext[1] / d + 1.0) * (ext[2] / d + 1.0) > 3.0e5 { d *= 1.25; }
+    let n = [0, 1, 2].map(|k| (ext[k] / d).ceil() as usize + 1);
+    let mut pts: Vec<(V3, u32)> = Vec::new();
+    for i in 0..n[0] { for j in 0..n[1] { for k in 0..n[2] {
+        let p = [lo[0] + i as f64 * d, lo[1] + j as f64 * d, lo[2] + k as f64 * d];
+        if s.sdf(p).abs() > 0.6 * d { continue; }
+        let q = s.project(p, h * 1e-4);
+        if s.sdf(q).abs() > 1e-4 * h { continue; }
+        // (Not where two parts of a union touch: inside on both sides.)
+        let g = geom::normalize(s.gradient(q, h * 1e-3));
+        if s.sdf([0, 1, 2].map(|k| q[k] + 0.05 * h * g[k])) <= 0.0 { continue; }
+        let pat = s.patch(q);
+        if pat != geom::NO_PATCH { pts.push((q, pat)); }
+    } } }
+    if pts.is_empty() { return None; }
+    let r = h;
+    let key = |p: V3| ((p[0] / r).floor() as i64, (p[1] / r).floor() as i64, (p[2] / r).floor() as i64);
+    let mut grid: std::collections::HashMap<(i64, i64, i64), Vec<u32>> = std::collections::HashMap::new();
+    for (i, (p, _)) in pts.iter().enumerate() { grid.entry(key(*p)).or_default().push(i as u32); }
+    let mut inner: std::collections::BTreeMap<u32, (f64, usize)> = std::collections::BTreeMap::new();
+    for (p, pat) in &pts {
+        let (a, b, c) = key(*p);
+        let mut best = r;
+        for x in -1..=1 { for y in -1..=1 { for z in -1..=1 {
+            if let Some(list) = grid.get(&(a + x, b + y, c + z)) {
+                for &o in list { let (q, qp) = pts[o as usize]; if qp != *pat { best = best.min(geom::norm(geom::sub(q, *p))); } }
+            }
+        } } }
+        let e = inner.entry(*pat).or_insert((0.0, 0));
+        e.0 = e.0.max(best);
+        e.1 += 1;
+    }
+    // (A face with a few dozen samples or fewer is a sliver: a wire end showing beside a plate, a tip.)
+    let w = inner.values().filter(|v| v.1 >= 30).map(|v| 2.0 * v.0).fold(f64::INFINITY, f64::min);
+    (w < 0.9 * h).then_some(w)
+}
+
+/// The size sources of a job's sizing controls and refinement balls (bodies numbered among the meshed
+/// solids). Faces are matched on a first mesh without them, like the boundary conditions' faces.
+#[allow(clippy::too_many_arguments)]
+fn sizing_sources(job: &Job, bodies: &[Body], solids: &[Solid], solid_ids: &[usize], bm: &[BodyMesh], opt: &MeshOptions, h: f64, ctx: &mut Ctx) -> Result<Vec<crate::refine::SizeSource>, String> {
+    use crate::refine::SizeSource;
+    let mut out = Vec::new();
+    let min_size = h / 20.0;
+    for b in &job.mesh.refine_points {
+        if b[4] > 0.0 && b[3] >= 0.0 { out.push(SizeSource::Ball { center: [b[0], b[1], b[2]], radius: b[3], size: b[4].max(min_size) }); }
+    }
+    let active: Vec<&SizingSpec> = job.mesh.sizings.iter().filter(|s| !s.suppressed && s.size > 0.0 && (!s.faces.is_empty() || !s.edges.is_empty())).collect();
+    if active.is_empty() || bm.is_empty() { return Ok(out); }
+    let first = MeshOptions { size: opt.size, order: 1, snap: opt.snap, smooth: opt.smooth, feature_angle: opt.feature_angle, enclosure: opt.enclosure, max_nodes: opt.max_nodes, split: Vec::new(), hex: false, inflation: None, refine: opt.refine.clone(), sizing: Vec::new(), cracks: Vec::new() };
+    let pre = mesh::generate(bm, &first, &mut Ctx::silent())?;
+    let _ = ctx;
+    let nsolid = solid_ids.len() as u32;
+    let air = if opt.enclosure.is_some() { nsolid } else { NONE };
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for s in solids { for k in 0..3 { lo[k] = lo[k].min(s.bbox.0[k]); hi[k] = hi[k].max(s.bbox.1[k]); } }
+    let size = geom::norm(geom::sub(hi, lo)).max(1e-300);
+    // (solid index, patch) of a picked face: the best matching face of the first mesh, the patch most of
+    // its triangles lie on.
+    let patch_of = |sig: &FaceSig| -> Option<(u32, u32)> {
+        let b = bodies.iter().position(|x| x.id == sig.body)?;
+        let si = solid_ids.iter().position(|&i| i == b)? as u32;
+        let other = match sig.other.as_deref() { None | Some("") | Some("air") => NONE, Some(id) => bodies.iter().position(|x| x.id == id).and_then(|o| solid_ids.iter().position(|&i| i == o)).map(|o| o as u32).unwrap_or(NONE) };
+        let outside = |r: u32| r == NONE || r == air;
+        let n = geom::normalize(sig.n);
+        let mut best = (f64::INFINITY, None);
+        for (i, f) in pre.faces.iter().enumerate() {
+            if f.region != si || !(f.other == other || (outside(f.other) && outside(other))) { continue; }
+            let score = geom::norm(geom::sub(f.centroid, sig.c)) / size + 0.5 * (1.0 - geom::dot(f.normal, n)) + 0.3 * (f.area - sig.a).abs() / f.area.max(sig.a).max(1e-300);
+            if score < best.0 { best = (score, Some(i)); }
+        }
+        let face = &pre.faces[best.1?];
+        let solid = &solids[solid_ids[si as usize]];
+        let mut votes: HashMap<u32, usize> = HashMap::new();
+        for &t in &face.tris {
+            let tri = pre.tris[t as usize];
+            let c = [0, 1, 2].map(|k| (pre.nodes[tri[0] as usize][k] + pre.nodes[tri[1] as usize][k] + pre.nodes[tri[2] as usize][k]) / 3.0);
+            *votes.entry(solid.patch(c)).or_default() += 1;
+        }
+        let patch = votes.into_iter().filter(|v| v.0 != geom::NO_PATCH).max_by_key(|v| (v.1, std::cmp::Reverse(v.0)))?.0;
+        Some((si, patch))
+    };
+    for s in active {
+        let size = s.size.max(min_size);
+        for f in &s.faces {
+            let (body, patch) = patch_of(f).ok_or("mesh.sizingFace")?;
+            out.push(SizeSource::Patch { body, patch, size });
+        }
+        for e in &s.edges {
+            let (b0, p0) = patch_of(&e[0]).ok_or("mesh.sizingFace")?;
+            let (b1, p1) = patch_of(&e[1]).ok_or("mesh.sizingFace")?;
+            if b0 != b1 || p0 == p1 { return Err("mesh.sizingEdge".into()); }
+            out.push(SizeSource::Edge { body: b0, patches: [p0, p1], size });
+        }
+    }
+    Ok(out)
 }
 
 /// Analyses that assemble hexahedra and wedges (the structural and thermal ones); the others keep the

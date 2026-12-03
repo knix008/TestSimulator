@@ -32,7 +32,7 @@ export function reportData(ctx, sys) {
     if (typeof v === 'number') return `${t(`bcf.${f.key}`)} ${fmt(toDisplay(f.kind, v, us))} ${unitLabel(f.kind, us)}`;
     return `${t(`bcf.${f.key}`)} ${t(`opt.${v}`)}`;
   }).concat(stepsOf(b)).filter(Boolean).join(' · ') ?? '']);
-  return { title: p.name || t('tabs.untitled', { n: 1 }), system: sys ? `${sys.name || t(`sys.${sys.type}`)} (${t(`sys.${sys.type}`)})` : '', date: new Date().toLocaleString(ctx.lang() === 'en' ? 'en-US' : 'ko-KR'), outputs, model, bcs, charts: r ? chartsOf(sys, r) : [] };
+  return { title: p.name || t('tabs.untitled', { n: 1 }), system: sys ? `${sys.name || t(`sys.${sys.type}`)} (${t(`sys.${sys.type}`)})` : '', date: new Date().toLocaleString(ctx.lang() === 'en' ? 'en-US' : 'ko-KR'), outputs, model, bcs, charts: r ? [...chartsOf(sys, r), ...(ctx.pathCharts?.(sys) ?? [])] : [] };
 }
 
 /**

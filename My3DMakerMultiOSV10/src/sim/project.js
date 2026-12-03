@@ -102,6 +102,8 @@ export function buildJob(project, sys, { analysis = null, preview = false } = {}
     if (!(settings.referenceArea > 0)) delete settings.referenceArea;
   }
   if (sys.type === 'topology' && !settings.body) delete settings.body;
+  if (sys.type === 'freeSurface') { settings.flowType = 'internal'; if (!settings.fluidBody) delete settings.fluidBody; if (!(settings.cellSize > 0)) delete settings.cellSize; }
+  if (sys.type === 'fluid' && settings.particles === false) for (const k of ['particleCount', 'particleDiameter', 'particleDensity', 'particleTime']) delete settings[k];
   if (sys.type === 'explicit' && !(settings.targetTimeStep > 0)) delete settings.targetTimeStep;
   // Tool bodies are used up by the booleans of the body that names them.
   const bodies = project.bodies.filter((b) => !b.suppressed && !b.tool);
@@ -125,6 +127,7 @@ export function buildJob(project, sys, { analysis = null, preview = false } = {}
       if (b.type === 'remoteDisplacement') for (const k of ['x', 'y', 'z', 'rx', 'ry', 'rz']) if (out[k] === null || out[k] === undefined || out[k] === '') delete out[k];
     }
     if (b.type === 'cyclic' && Array.isArray(out.origin)) out.origin = out.origin.map((v) => v / UNIT);
+    if (b.type === 'rotatingZone' && Array.isArray(out.origin)) out.origin = out.origin.map((v) => v / UNIT);
     // A point mass's location in model units (at the faces' centroid when asked).
     if (b.type === 'pointMass' && Array.isArray(out.location)) out.location = out.location.map((v) => v / UNIT);
     if (b.type === 'inlet') { if (!out.useVector) delete out.vector; delete out.useVector; }
@@ -143,6 +146,9 @@ export function buildJob(project, sys, { analysis = null, preview = false } = {}
       // Hexahedra (structural and thermal analyses) and inflation layers along the body faces.
       ...(!preview && sys.mesh?.method === 'hex' ? { method: 'hex' } : {}),
       ...(!preview && sys.mesh?.inflationLayers > 0 ? { inflationLayers: sys.mesh.inflationLayers, inflationFirst: (sys.mesh.inflationFirst ?? 0) / UNIT, inflationGrowth: sys.mesh.inflationGrowth ?? 1.2 } : {}),
+      // Local sizing on picked faces and edges (an edge is the pair of faces meeting there), in model units.
+      ...(!preview && sizingsOf(sys).length ? { sizings: sizingsOf(sys) } : {}),
+      ...(!preview && sys.mesh?.refinePoints?.length ? { refinePoints: sys.mesh.refinePoints } : {}),
     },
     enclosure: { enabled: Boolean(sys.enclosure?.enabled) && !preview, padding: pad ? [pad, pad, pad, pad, pad, pad] : [0, 0, 0, 0, 0, 0] },
     bcs,
@@ -150,6 +156,21 @@ export function buildJob(project, sys, { analysis = null, preview = false } = {}
     settings,
     probes: (sys.probes ?? []).map((p) => p.point),
   };
+}
+
+/** A system's sizing controls as the solver takes them (sizes in model units; empty ones left out). */
+export function sizingsOf(sys) {
+  return (sys.mesh?.sizings ?? [])
+    .filter((z) => !z.suppressed && z.size > 0 && (z.kind === 'edges' ? z.edges?.length : z.faces?.length))
+    .map((z) => ({ size: z.size / UNIT, ...(z.kind === 'edges' ? { edges: z.edges } : { faces: z.faces }) }));
+}
+
+/** A new sizing control of a system's mesh: on faces or on edges, half the mesh size (or 2 mm). */
+export function addSizing(sys, kind) {
+  sys.mesh.sizings ??= [];
+  const z = { id: newId('z'), name: '', kind, faces: [], edges: [], size: sys.mesh.size > 0 ? sys.mesh.size / 2 : 0.002, suppressed: false };
+  sys.mesh.sizings.push(z);
+  return z;
 }
 
 /** A quick, coarse mesh for showing the geometry and picking faces. */
@@ -231,6 +252,8 @@ export function outputsOf(sys, result) {
   if (result.nonlinear?.arcLength) put('limitLoadFactor', result.nonlinear.limitLoad);
   if (result.bolts?.length) put('boltForce', result.bolts[0].force);
   put('mass', result.mass);
+  // Adaptive refinement: the estimated relative error of the last mesh.
+  if (result.adaptive) put('estimatedError', result.adaptive.error);
   put('maxTemperature', r.max?.temperature ?? result.thermal?.max?.temperature);
   put('minTemperature', r.min?.temperature);
   if (result.modes?.length) { put('frequency1', result.modes[0]?.frequency); put('frequency2', result.modes[1]?.frequency); put('loadFactor1', result.modes[0]?.factor); }
@@ -248,6 +271,22 @@ export function outputsOf(sys, result) {
     put('pressureDrop', result.fluid.pressureDrop);
     if (result.fluid.compressible) { put('maxMach', result.fluid.max?.mach); put('wallPressure', result.fluid.max?.wallPressure); put('massFlow', result.fluid.massFlow); }
   }
+  if (result.fluid) {
+    put('torque', result.fluid.forces?.find((f) => f.axialTorque)?.axialTorque);
+    put('porousPressureDrop', result.fluid.porous?.[0]?.pressureDrop);
+    const pa = result.fluid.particles;
+    if (pa) { put('particlesEscaped', pa.escaped); put('particlesDeposited', pa.deposited); put('meanResidence', pa.meanResidence); }
+  }
+  if (result.phaseChange) put('moltenFraction', result.phaseChange.final);
+  if (result.vof) { put('liquidVolume', result.vof.volume); put('volumeError', result.vof.massError); put('maxSpeed', result.fluid?.max?.speed); }
+  if (result.piezo) {
+    put('capacitance', result.piezo.capacitance);
+    put('electrodeCharge', result.piezo.charge);
+    if (result.piezo.electrodes?.some((x) => x.kind === 'floating')) put('sensorVoltage', result.piezo.floatingVoltage);
+    put('resonanceFrequency', result.piezo.resonance);
+    put('antiresonanceFrequency', result.piezo.antiresonance);
+  }
+  if (result.modes?.[0]?.coupling !== undefined) put('coupling1', Math.max(...result.modes.map((m) => m.coupling ?? 0)));
   if (result.electric) { put('capacitance', result.electric.capacitance); put('energy', result.electric.energy); put('resistance', result.electric.resistance); put('power', result.electric.power); }
   put('maxField', r.max?.field);
   put('maxCurrentDensity', r.max?.currentDensity);
@@ -265,5 +304,7 @@ export const OUTPUT_KINDS = {
   frequency1: 'frequency', frequency2: 'frequency', criticalSpeed1: 'rpm', loadFactor1: 'ratio', limitLoadFactor: 'ratio', minLife: 'life', peakFrequency: 'frequency', compliance: 'energy', keptFraction: 'ratio',
   drag: 'force', lift: 'force', cd: 'ratio', maxSpeed: 'velocity', maxFluidTemperature: 'temperature', pressureDrop: 'pressure',
   capacitance: 'capacitance', energy: 'energy', resistance: 'resistance', power: 'power', maxField: 'efield', maxCurrentDensity: 'currentDensity',
-  inductance: 'inductance', force: 'force', maxFlux: 'flux', maxSpl: 'spl', eddyLoss: 'power', acResistance: 'resistance', maxMach: 'ratio', wallPressure: 'pressure', massFlow: 'flowRate', globalMaxVonMises: 'stress',
+  inductance: 'inductance', force: 'force', maxFlux: 'flux', maxSpl: 'spl', eddyLoss: 'power', acResistance: 'resistance', maxMach: 'ratio', wallPressure: 'pressure', massFlow: 'flowRate', globalMaxVonMises: 'stress', estimatedError: 'ratio',
+  moltenFraction: 'percent', sensorVoltage: 'voltage', electrodeCharge: 'electricCharge', resonanceFrequency: 'frequency', antiresonanceFrequency: 'frequency', coupling1: 'ratio',
+  torque: 'moment', porousPressureDrop: 'pressure', particlesEscaped: 'ratio', particlesDeposited: 'ratio', meanResidence: 'time', liquidVolume: 'volume', volumeError: 'ratio',
 };

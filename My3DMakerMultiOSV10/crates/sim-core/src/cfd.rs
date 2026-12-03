@@ -44,6 +44,34 @@ impl Grid {
 #[derive(Clone)]
 struct Side { kind: String, vel: V3, temp: f64 }
 
+/// A porous zone (Darcy–Forchheimer): a body whose volume is fluid with a momentum sink
+/// −(μ/K) u − ½ ρ C₂ |u| u per unit volume.
+pub(crate) struct Porous { pub(crate) body: usize, pub(crate) permeability: f64, pub(crate) inertial: f64 }
+
+/// A rotating zone (moving reference frame): a body whose volume is fluid seen from a frame turning at
+/// ω about an axis through a point; walls inside it turn with it (a fan's or a stirrer's blades).
+pub(crate) struct Rotating { pub(crate) body: usize, pub(crate) omega: V3, pub(crate) origin: V3 }
+
+/// The porous and rotating zones of a job (bodies by model index; origin in model units).
+pub(crate) fn zones(model: &Model) -> (Vec<Porous>, Vec<Rotating>) {
+    let (mut porous, mut rotating) = (Vec::new(), Vec::new());
+    for bc in &model.job.bcs {
+        if !enabled(bc) { continue; }
+        match kind(bc) {
+            "porous" => for b in model.bodies_of(bc) {
+                porous.push(Porous { body: b as usize, permeability: num(bc, "permeability", 1e-8).max(1e-20), inertial: num(bc, "inertial", 0.0).max(0.0) });
+            },
+            "rotatingZone" => for b in model.bodies_of(bc) {
+                let axis = geom::normalize(vec3(bc, "axis").unwrap_or([0.0, 0.0, 1.0]));
+                let rpm = num(bc, "rpm", 1000.0);
+                rotating.push(Rotating { body: b as usize, omega: geom::scale(axis, rpm * std::f64::consts::PI / 30.0), origin: vec3(bc, "origin").unwrap_or([0.0; 3]) });
+            },
+            _ => {}
+        }
+    }
+    (porous, rotating)
+}
+
 /// Trilinear sample of a staggered component at a point (grid units handled inside).
 pub(crate) fn sample_face(g: &Grid, d: usize, f: &[f64], p: V3) -> f64 {
     let m = g.fdims(d);
@@ -131,7 +159,11 @@ pub(crate) fn build_grid_moved(model: &Model, solids: &[Solid], internal: bool, 
     // The fluid body for internal flow: the one named, or the first with a fluid material.
     let fluid_body = if internal {
         let named = s.get("fluidBody").and_then(|v| v.as_str()).and_then(|id| model.body_index(id));
-        Some(named.unwrap_or_else(|| model.mats.iter().position(|m| m.viscosity > 0.0).unwrap_or(0) as u32) as usize)
+        // (Unnamed: the first body of a fluid material that is not a free surface's liquid region, else
+        // the largest body.)
+        let liquid: Vec<u32> = model.job.bcs.iter().filter(|b| enabled(b) && kind(b) == "liquidRegion").flat_map(|b| model.bodies_of(b)).collect();
+        let largest = || (0..solids.len()).max_by(|&a, &b| { let v = |i: usize| (0..3).map(|k| solids[i].bbox.1[k] - solids[i].bbox.0[k]).product::<f64>(); v(a).partial_cmp(&v(b)).unwrap_or(std::cmp::Ordering::Equal) }).unwrap_or(0) as u32;
+        Some(named.unwrap_or_else(|| (0..model.mats.len()).find(|&i| model.mats[i].viscosity > 0.0 && !liquid.contains(&(i as u32))).map(|i| i as u32).unwrap_or_else(largest)) as usize)
     } else { None };
     // Domain (model units).
     let mut lo = [f64::INFINITY; 3];
@@ -140,6 +172,7 @@ pub(crate) fn build_grid_moved(model: &Model, solids: &[Solid], internal: bool, 
         if let Some(fb) = fluid_body { if bi != fb { continue; } }
         for k in 0..3 { lo[k] = lo[k].min(sd.bbox.0[k]); hi[k] = hi[k].max(sd.bbox.1[k]); }
     }
+    let _ = &solids;
     let size = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f64::max);
     if !internal {
         let p = model.job.enclosure.padding;
@@ -147,8 +180,15 @@ pub(crate) fn build_grid_moved(model: &Model, solids: &[Solid], internal: bool, 
         for k in 0..3 { lo[k] -= if p[2 * k] > 0.0 { p[2 * k] } else { dflt[2 * k] }; hi[k] += if p[2 * k + 1] > 0.0 { p[2 * k + 1] } else { dflt[2 * k + 1] }; }
     }
     let max_cells = model.setting_u("maxCells", 60_000) as f64;
+    // Porous and rotating zones are fluid regions, not solids.
+    let (pz, rz) = zones(model);
+    // (So are a free-surface run's liquid regions: the liquid's place at the start.)
+    let liquid: Vec<u32> = model.job.bcs.iter().filter(|b| enabled(b) && kind(b) == "liquidRegion").flat_map(|b| model.bodies_of(b)).collect();
+    let is_zone = |bi: usize| pz.iter().any(|z| z.body == bi) || rz.iter().any(|z| z.body == bi) || liquid.contains(&(bi as u32));
     let mut h = s.get("cellSize").and_then(|v| v.as_f64()).unwrap_or(size / 12.0).max(1e-9);
-    if internal { for k in 0..3 { lo[k] -= 0.5 * h; hi[k] += 0.5 * h; } }
+    // (Internal flow: a whole cell more on each side, so a layer outside the fluid body always
+    // surrounds it — cell centres on its end faces would otherwise leave its inlets on the domain edge.)
+    if internal { for k in 0..3 { lo[k] -= 1.25 * h; hi[k] += 1.25 * h; } }
     while (0..3).map(|k| ((hi[k] - lo[k]) / h).ceil()).product::<f64>() > max_cells { h *= 1.08; }
     let n = [((hi[0] - lo[0]) / h).ceil() as usize, ((hi[1] - lo[1]) / h).ceil() as usize, ((hi[2] - lo[2]) / h).ceil() as usize];
     let ncell = n[0] * n[1] * n[2];
@@ -160,10 +200,10 @@ pub(crate) fn build_grid_moved(model: &Model, solids: &[Solid], internal: bool, 
             // A cell centre exactly on a shared face of a union (sdf = 0 inside it) counts as inside.
             g.cell[c] = if solids[fb].sdf(p) < 1e-6 * h { 0 } else { u32::MAX };
             let q = moved.map(|m| m.back(p)).unwrap_or(p);
-            for (bi, sd) in solids.iter().enumerate() { if bi != fb && sd.inside(q) { g.cell[c] = bi as u32 + 1; } }
+            for (bi, sd) in solids.iter().enumerate() { if bi != fb && !is_zone(bi) && sd.inside(q) { g.cell[c] = bi as u32 + 1; } }
         } else {
             let q = moved.map(|m| m.back(p)).unwrap_or(p);
-            for (bi, sd) in solids.iter().enumerate() { if sd.inside(q) { g.cell[c] = bi as u32 + 1; break; } }
+            for (bi, sd) in solids.iter().enumerate() { if !is_zone(bi) && sd.inside(q) { g.cell[c] = bi as u32 + 1; break; } }
         }
     } } }
     if !g.cell.iter().any(|c| *c == 0) { return Err("fluid.noFluidCells".into()); }
@@ -203,6 +243,22 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
     let (g, fluid_body, size) = build_grid_moved(model, &solids, internal, moved.as_ref())?;
     let (n, lo, h) = (g.n, g.lo, g.h);
     let ncell = n[0] * n[1] * n[2];
+    // Zones by cell: the porous sink's coefficients a = μ/(ρK) (1/s) and b = ½C₂ (1/m); the rotating
+    // zone's index (u32::MAX: none).
+    let (pz, rz) = zones(model);
+    let mut sink_a = vec![0.0; ncell];
+    let mut sink_b = vec![0.0; ncell];
+    let mut porous_of = vec![u32::MAX; ncell];
+    let mut rot_of = vec![u32::MAX; ncell];
+    for k in 0..n[2] { for j in 0..n[1] { for i in 0..n[0] {
+        let c = g.c(i, j, k);
+        if g.cell[c] != 0 { continue; }
+        let p = g.centre(i, j, k);
+        for (zi, z) in pz.iter().enumerate() { if solids[z.body].sdf(p) < 1e-6 * h { sink_a[c] = mu / (rho * z.permeability); sink_b[c] = 0.5 * z.inertial; porous_of[c] = zi as u32; } }
+        for (zi, z) in rz.iter().enumerate() { if solids[z.body].sdf(p) < 1e-6 * h { rot_of[c] = zi as u32; } }
+    } } }
+    // The frame velocity ω × r (m/s) at a point (model units) of a rotating zone.
+    let frame = |zi: u32, p: V3| -> V3 { let z = &rz[zi as usize]; geom::cross(z.omega, geom::scale(geom::sub(p, z.origin), unit)) };
     ctx.step(0.05, "progress.fluidGrid")?;
     // Domain sides: −x, +x, −y, +y, −z, +z.
     let names = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
@@ -230,7 +286,9 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
         let tris: Vec<[V3; 3]> = faces.iter().flat_map(|&f| model.mesh.faces[f].tris.iter().map(|&t| { let tt = model.mesh.tris[t as usize]; [model.mesh.nodes[tt[0] as usize], model.mesh.nodes[tt[1] as usize], model.mesh.nodes[tt[2] as usize]] })).collect();
         if kind(bc) == "inlet" { patch_inlet.push((tris, num(bc, "speed", 1.0), vec3(bc, "vector"), num(bc, "temperature", t_in))); } else { patch_outlet.push(tris); }
     }
-    let near = |tris: &[[V3; 3]], p: V3| tris.iter().any(|t| point_tri(p, t) < 0.9 * h);
+    // A cell face is on a picked inlet or outlet when it lies close to it and faces the same way (the side
+    // walls next to the inlet are close too, but across it: they would blow the flow in sideways).
+    let near = |tris: &[[V3; 3]], p: V3, d: usize| tris.iter().any(|t| point_tri(p, t) < 0.9 * h && geom::normalize(geom::cross(geom::sub(t[1], t[0]), geom::sub(t[2], t[0])))[d].abs() > 0.7);
     // Face kinds and fixed values per direction.
     let mut fk: Vec<Vec<u8>> = Vec::with_capacity(3);
     let mut fv: Vec<Vec<f64>> = Vec::with_capacity(3);
@@ -262,13 +320,13 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                     // Fluid next to a solid (or outside): a wall unless a picked inlet / outlet lies here.
                     let p = geom::scale(g.face_pos(d, i, j, k), 1.0);
                     for (tris, speed, vector, temp) in &patch_inlet {
-                        if near(tris, p) {
+                        if near(tris, p, d) {
                             let into = if x { -1.0 } else { 1.0 };
                             vv[id] = match vector { Some(v) => v[d], None => into * speed };
                             tt[id] = *temp;
                         }
                     }
-                    for tris in &patch_outlet { if near(tris, p) { kk[id] = OUT; } }
+                    for tris in &patch_outlet { if near(tris, p, d) { kk[id] = OUT; } }
                 }
                 _ => {}
             }
@@ -276,6 +334,29 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
         fk.push(kk);
         fv.push(vv);
         face_temp.push(tt);
+    }
+    // Walls inside a rotating zone (blades, a rotor's surface) turn with it: every fixed face there has
+    // the wall's velocity ω × r for the no-slip of the flow along it (wallv, the diffusion's ghost
+    // values); the faces inside the solid move with it too, but the faces between the fluid and the wall
+    // keep no normal velocity (the wall lets nothing through).
+    let mut wallv: Vec<Vec<f64>> = (0..3).map(|d| vec![0.0; fk[d].len()]).collect();
+    if !rz.is_empty() {
+        for d in 0..3 {
+            let m = g.fdims(d);
+            for k in 0..m[2] { for j in 0..m[1] { for i in 0..m[0] {
+                let id = g.f(d, i, j, k);
+                if fk[d][id] != FIXED || (i == 0 && d == 0) || (j == 0 && d == 1) || (k == 0 && d == 2) || i + 1 >= m[0] && d == 0 || j + 1 >= m[1] && d == 1 || k + 1 >= m[2] && d == 2 { continue; }
+                let mut a = [i as isize, j as isize, k as isize];
+                let b = a;
+                a[d] -= 1;
+                let p = g.face_pos(d, i, j, k);
+                let Some(zi) = rz.iter().position(|z| solids[z.body].sdf(p) < 0.5 * h) else { continue };
+                let w = frame(zi as u32, p)[d];
+                wallv[d][id] = w;
+                if g.fluid(a[0], a[1], a[2]) == Some(true) || g.fluid(b[0], b[1], b[2]) == Some(true) { continue; }
+                fv[d][id] = w;
+            } } }
+        }
     }
     if !fk.iter().any(|k| k.iter().any(|x| *x == OUT)) && !patch_outlet.is_empty() {
         return Err("fluid.outletNotFound".into());
@@ -316,25 +397,86 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
         rows.push(r);
     }
     let mut pm = Csr::from_rows(rows);
-    for (q, &c) in fluid_ids.iter().enumerate() {
-        let (i, j, k) = cell_ijk(c);
-        for d in 0..3 {
-            for (side, step) in [(0usize, -1isize), (1, 1)] {
-                let mut nb = [i as isize, j as isize, k as isize];
-                nb[d] += step;
+    // Every connected fluid region without an outlet (a closed one, a cell cut off by the walls) has
+    // its pressure held at one cell, softly (a tiny diagonal term): otherwise the equations have no
+    // unique solution. Its divergence stays in the right-hand side (a closed region's adds up to zero),
+    // so that cell's flow is made divergence-free like any other.
+    let mut region_of = vec![u32::MAX; np];
+    let mut pinned: Vec<usize> = Vec::new();
+    for start in 0..np {
+        if region_of[start] != u32::MAX { continue; }
+        let id = pinned.len() as u32;
+        let mut stack = vec![start];
+        region_of[start] = id;
+        let mut open_out = false;
+        while let Some(q) = stack.pop() {
+            let c = fluid_ids[q];
+            let (i, j, k) = cell_ijk(c);
+            for d in 0..3 { for (side, step) in [(0usize, -1isize), (1, 1)] {
                 let mut fi = [i, j, k];
                 if side == 1 { fi[d] += 1; }
                 match fk[d][g.f(d, fi[0], fi[1], fi[2])] {
-                    OPEN => { pm.add(q, q, 1.0); pm.add(q, pidx[g.c(nb[0] as usize, nb[1] as usize, nb[2] as usize)] as usize, -1.0); }
-                    OUT => pm.add(q, q, 2.0),
+                    OPEN => {
+                        let mut nb = [i as isize, j as isize, k as isize];
+                        nb[d] += step;
+                        let r = pidx[g.c(nb[0] as usize, nb[1] as usize, nb[2] as usize)] as usize;
+                        if region_of[r] == u32::MAX { region_of[r] = id; stack.push(r); }
+                    }
+                    OUT => open_out = true,
                     _ => {}
+                }
+            } }
+        }
+        pinned.push(if open_out { usize::MAX } else { start });
+    }
+    let pinned: Vec<usize> = pinned.into_iter().filter(|&q| q != usize::MAX).collect();
+    // The values: −∇·(β ∇φ) with β per face — 1, or 1 / (1 + Δt (a + b|u|)) through a porous zone,
+    // where the implicit sink scales the pressure's push as much as the velocity (else the pressure
+    // would carry only that fraction of the zone's resistance).
+    let fill_p = |pm: &mut Csr, beta: Option<&Vec<Vec<f64>>>| {
+        for v in pm.val.iter_mut() { *v = 0.0; }
+        for (q, &c) in fluid_ids.iter().enumerate() {
+            let (i, j, k) = cell_ijk(c);
+            for d in 0..3 {
+                for (side, step) in [(0usize, -1isize), (1, 1)] {
+                    let mut nb = [i as isize, j as isize, k as isize];
+                    nb[d] += step;
+                    let mut fi = [i, j, k];
+                    if side == 1 { fi[d] += 1; }
+                    let fid = g.f(d, fi[0], fi[1], fi[2]);
+                    let b = beta.map_or(1.0, |x| x[d][fid]);
+                    match fk[d][fid] {
+                        OPEN => { pm.add(q, q, b); pm.add(q, pidx[g.c(nb[0] as usize, nb[1] as usize, nb[2] as usize)] as usize, -b); }
+                        OUT => pm.add(q, q, 2.0 * b),
+                        _ => {}
+                    }
                 }
             }
         }
-    }
-    if !has_dirichlet { pm.add(0, 0, 1.0); }
+        for &q in &pinned { pm.add(q, q, 1e-6); }
+    };
+    fill_p(&mut pm, None);
+    let _ = has_dirichlet;
     let pcoords: Vec<[f64; 3]> = fluid_ids.iter().map(|&c| { let (i, j, k) = cell_ijk(c); g.centre(i, j, k) }).collect();
-    let ppre = crate::sparse::precond(&pm, &pcoords, 1);
+    // The porous sink by face: a face inside a zone's body takes its coefficients (so the zone's length
+    // along the flow is its own, not a cell more from averaging the cells on either side).
+    let face_sink: Vec<Vec<(f32, f32)>> = (0..3).map(|d| {
+        let m = g.fdims(d);
+        let mut v = vec![(0.0f32, 0.0f32); fk[d].len()];
+        if !pz.is_empty() {
+            for k in 0..m[2] { for j in 0..m[1] { for i in 0..m[0] {
+                let id = g.f(d, i, j, k);
+                if fk[d][id] != OPEN { continue; }
+                let p = g.face_pos(d, i, j, k);
+                for z in &pz { if solids[z.body].sdf(p) < 1e-6 * h { v[id] = ((mu / (rho * z.permeability)) as f32, (0.5 * z.inertial) as f32); } }
+            } } }
+        }
+        v
+    }).collect();
+    let mut ppre = crate::sparse::precond(&pm, &pcoords, 1);
+    // Porous faces' β, per step.
+    let porous_run = !pz.is_empty();
+    let mut pbeta: Vec<Vec<f64>> = (0..3).map(|d| vec![1.0; fk[d].len()]).collect();
     // Time step.
     let u_ref = {
         let mut u: f64 = 0.0;
@@ -449,7 +591,9 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                 (nu + cs * cs * s2.sqrt()).min(0.15 * hm * hm / dt)
             }).collect()
         } else { vec![nu; ncell] };
-        // Advection (semi-Lagrangian), diffusion (explicit), buoyancy.
+        // Advection (semi-Lagrangian), then diffusion (explicit) of the advected field, buoyancy, the
+        // porous sink. (Diffusing the field before advection and adding it to the advected value is
+        // unstable once a step carries the flow about a cell: a checkerboard grows ~3× a step.)
         for d in 0..3 {
             let m = g.fdims(d);
             let mut next = old[d].clone();
@@ -458,22 +602,65 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                 if fk[d][id] != OPEN { continue; }
                 let p = g.face_pos(d, i, j, k);
                 let vp = [sample_face(&g, 0, &old[0], p), sample_face(&g, 1, &old[1], p), sample_face(&g, 2, &old[2], p)];
+                // The cells on either side of the face (for the zones).
+                let mut ca = [i, j, k];
+                if ca[d] > 0 { ca[d] -= 1; }
+                let cb = [i.min(n[0] - 1), j.min(n[1] - 1), k.min(n[2] - 1)];
+                let (cla, clb) = (g.c(ca[0], ca[1], ca[2]), g.c(cb[0], cb[1], cb[2]));
+                let zone = if rot_of[cla] != u32::MAX { rot_of[cla] } else { rot_of[clb] };
+                // In a rotating zone the velocity is carried by the motion relative to the frame.
+                let rel = |v: V3, q: V3| if zone != u32::MAX { geom::sub(v, frame(zone, q)) } else { v };
                 // Back-trace (midpoint).
-                let pm1 = [p[0] - 0.5 * dt * vp[0] / unit, p[1] - 0.5 * dt * vp[1] / unit, p[2] - 0.5 * dt * vp[2] / unit];
-                let vm = [sample_face(&g, 0, &old[0], pm1), sample_face(&g, 1, &old[1], pm1), sample_face(&g, 2, &old[2], pm1)];
+                let vr = rel(vp, p);
+                let pm1 = [p[0] - 0.5 * dt * vr[0] / unit, p[1] - 0.5 * dt * vr[1] / unit, p[2] - 0.5 * dt * vr[2] / unit];
+                let vm = rel([sample_face(&g, 0, &old[0], pm1), sample_face(&g, 1, &old[1], pm1), sample_face(&g, 2, &old[2], pm1)], pm1);
                 let back = [p[0] - dt * vm[0] / unit, p[1] - dt * vm[1] / unit, p[2] - dt * vm[2] / unit];
-                let adv = sample_face(&g, d, &old[d], back);
+                let mut adv = sample_face(&g, d, &old[d], back);
+                // Absolute velocity in the turning frame: du/dt = −ω × u, a rotation of the velocity by
+                // −ω Δt — done exactly (an explicit step would grow it every step).
+                if zone != u32::MAX {
+                    let u = [sample_face(&g, 0, &old[0], back), sample_face(&g, 1, &old[1], back), sample_face(&g, 2, &old[2], back)];
+                    let w = rz[zone as usize].omega;
+                    let wn = geom::norm(w);
+                    if wn > 0.0 {
+                        let a = geom::scale(w, 1.0 / wn);
+                        let (sn, cs) = (-wn * dt).sin_cos();
+                        let axu = geom::cross(a, u);
+                        let adu = geom::dot(a, u);
+                        adv = u[d] * cs + axu[d] * sn + a[d] * adu * (1.0 - cs);
+                    }
+                }
+                next[id] = adv;
+            } } }
+            let advd = next.clone();
+            for k in 0..m[2] { for j in 0..m[1] { for i in 0..m[0] {
+                let id = g.f(d, i, j, k);
+                if fk[d][id] != OPEN { continue; }
+                let mut ca = [i, j, k];
+                if ca[d] > 0 { ca[d] -= 1; }
+                let cb = [i.min(n[0] - 1), j.min(n[1] - 1), k.min(n[2] - 1)];
+                let (cla, clb) = (g.c(ca[0], ca[1], ca[2]), g.c(cb[0], cb[1], cb[2]));
                 // Diffusion with the neighbours along each axis.
                 let mut lap = 0.0;
                 for a in 0..3 { for step2 in [-1isize, 1] {
                     let mut q = [i as isize, j as isize, k as isize];
                     q[a] += step2;
-                    let v = if q[a] < 0 || q[a] as usize >= m[a] { old[d][id] } else {
+                    // A wall across the neighbour (a fixed face of this component one cell over, along
+                    // another axis): the wall lies half way, so the ghost value is 2 u_wall − u (no-slip
+                    // there, the wall moving at the fixed face's velocity). Along this component's own axis a
+                    // fixed face is the wall itself (no flow through it).
+                    let v = if q[a] < 0 || q[a] as usize >= m[a] { advd[id] } else {
                         let qid = g.f(d, q[0] as usize, q[1] as usize, q[2] as usize);
-                        if fk[d][qid] == OUT { old[d][id] } else { old[d][qid] }
+                        match fk[d][qid] {
+                            OUT => advd[id],
+                            FIXED if a != d => 2.0 * wallv[d][qid] - advd[id],
+                            _ => advd[qid],
+                        }
                     };
-                    lap += v - old[d][id];
+                    lap += v - advd[id];
                 } }
+                let adv = advd[id];
+                let vp = [sample_face(&g, 0, &old[0], g.face_pos(d, i, j, k)), sample_face(&g, 1, &old[1], g.face_pos(d, i, j, k)), sample_face(&g, 2, &old[2], g.face_pos(d, i, j, k))];
                 let mut c1 = [i, j, k];
                 if c1[d] > 0 { c1[d] -= 1; }
                 let nuf = 0.5 * (nu_cell[g.c(c1[0], c1[1], c1[2])] + nu_cell[g.c(i.min(n[0] - 1), j.min(n[1] - 1), k.min(n[2] - 1))]);
@@ -482,6 +669,10 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                     let tf = 0.5 * (temp[g.c(c1[0], c1[1], c1[2])] + temp[g.c(i.min(n[0] - 1), j.min(n[1] - 1), k.min(n[2] - 1))]);
                     val -= dt * gvec[d] * beta * (tf - t_ref);
                 }
+                // Porous zones: the Darcy–Forchheimer sink, implicit (stable for any permeability).
+                let (a, b) = (face_sink[d][id].0 as f64, face_sink[d][id].1 as f64);
+                let _ = (cla, clb);
+                if a > 0.0 || b > 0.0 { let f = 1.0 + dt * (a + b * geom::norm(vp)); val /= f; pbeta[d][id] = 1.0 / f; }
                 next[id] = val;
             } } }
             // Outlet faces: zero gradient from the inside face.
@@ -503,7 +694,11 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
             rhs[q] = -div * hm;
             div_max = div_max.max(div.abs());
         }
-        if !has_dirichlet { rhs[0] = 0.0; }
+        if porous_run {
+            fill_p(&mut pm, Some(&pbeta));
+            // (The preconditioner of the changed matrix now and then: β changes little once the flow settles.)
+            if step % 25 == 0 { ppre = crate::sparse::precond(&pm, &pcoords, 1); }
+        }
         let info = pcg(&pm, &rhs, &mut phi, ppre.as_ref(), 1e-6, 4000, None)?;
         let _ = info;
         for d in 0..3 {
@@ -520,7 +715,7 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                 let grad = if fk[d][id] == OUT {
                     if g.fluid(a[0], a[1], a[2]) == Some(true) { (0.0 - pa) * 2.0 } else { (pb - 0.0) * 2.0 }
                 } else { pb - pa };
-                vel[d][id] -= grad / hm;
+                vel[d][id] -= pbeta[d][id] * grad / hm;
             } } }
         }
         // Temperature.
@@ -586,7 +781,30 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
         (wx * wx + wy * wy + wz * wz).sqrt()
     }).collect();
     // Forces on bodies: pressure and wall shear over the fluid–solid cell faces.
+    // Each body's mean pressure on its wetted faces: taken off before the pressure forces. On a closed
+    // surface a uniform pressure gives no force or moment anyway; a body against the walls of an internal
+    // flow has an open wetted surface, where the pressure's arbitrary level would give a false moment.
+    let mut p_level = vec![0.0; model.bodies.len()];
+    {
+        let mut cnt = vec![0.0; model.bodies.len()];
+        for c in 0..ncell {
+            let b = g.cell[c];
+            if b == 0 || b == u32::MAX { continue; }
+            let (i, j, k) = cell_ijk(c);
+            for d in 0..3 { for step in [-1isize, 1] {
+                let mut q = [i as isize, j as isize, k as isize];
+                q[d] += step;
+                if g.fluid(q[0], q[1], q[2]) != Some(true) { continue; }
+                p_level[(b - 1) as usize] += pr[g.c(q[0] as usize, q[1] as usize, q[2] as usize)];
+                cnt[(b - 1) as usize] += 1.0;
+            } }
+        }
+        for (l, c) in p_level.iter_mut().zip(&cnt) { if *c > 0.0 { *l /= c; } }
+    }
     let mut forces = vec![[0.0; 3]; model.bodies.len()];
+    let mut torques = vec![[0.0; 3]; model.bodies.len()];
+    // Torques about the first rotating zone's centre (else the origin).
+    let t_origin = rz.first().map(|z| z.origin).unwrap_or([0.0; 3]);
     let mut heat = vec![0.0; model.bodies.len()];
     for c in 0..ncell {
         let b = g.cell[c];
@@ -601,17 +819,58 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
             // Outward normal of the body face: towards the fluid cell.
             let mut nrm = [0.0; 3];
             nrm[d] = step as f64;
-            for a in 0..3 { forces[(b - 1) as usize][a] -= pr[nb] * nrm[a] * area; }
-            // Shear: μ u_tangential / (h/2), acting along the flow.
-            let ut = [ux[nb], uy[nb], uz[nb]];
-            for a in 0..3 { if a != d { forces[(b - 1) as usize][a] += mu * ut[a] / (0.5 * hm) * area; } }
+            let mut df = [0.0; 3];
+            for a in 0..3 { df[a] -= (pr[nb] - p_level[(b - 1) as usize]) * nrm[a] * area; }
+            // Shear: μ (u − u_wall)_tangential / (h/2), acting along the flow (a turning wall moves).
+            // The face between the body cell and the fluid (the wall) and its velocity.
+            let mut arm = g.centre(q[0] as usize, q[1] as usize, q[2] as usize);
+            arm[d] -= 0.5 * h * step as f64;
+            for a in 0..3 { forces[(b - 1) as usize][a] += df[a]; }
+            let t = geom::cross(geom::scale(geom::sub(arm, t_origin), unit), df);
+            for a in 0..3 { torques[(b - 1) as usize][a] += t[a]; }
             if thermal { let kb = model.mats[(b - 1) as usize].conductivity.max(1e-6); let kk = 2.0 * kb * kf / (kb + kf); heat[(b - 1) as usize] += kk * (temp[c] - temp[nb]) / hm * area; }
         } }
+    }
+    // Shear: exactly the viscous flux the momentum step puts through the walls — between each open face
+    // and the wall across from it (a fixed face of the same component one cell over along another
+    // axis), μ (u − u_wall) / (h/2) on the h² between them. (So drag and torque balance the flow's own
+    // momentum; a shear guessed on the cells' steps would not.)
+    for d in 0..3 {
+        let m = g.fdims(d);
+        for k in 0..m[2] { for j in 0..m[1] { for i in 0..m[0] {
+            let id = g.f(d, i, j, k);
+            if fk[d][id] != OPEN { continue; }
+            for a in 0..3 { if a == d { continue; } for step in [-1isize, 1] {
+                let mut q = [i as isize, j as isize, k as isize];
+                q[a] += step;
+                if q[a] < 0 || q[a] as usize >= m[a] { continue; }
+                let qid = g.f(d, q[0] as usize, q[1] as usize, q[2] as usize);
+                if fk[d][qid] != FIXED { continue; }
+                // The body behind the wall: a cell next to the ghost face along d.
+                let mut cb = [q[0], q[1], q[2]];
+                let mut owner = u32::MAX;
+                for back in [0isize, -1] {
+                    cb[d] = [q[0], q[1], q[2]][d] + back;
+                    if cb[d] < 0 || cb[d] as usize >= n[d] { continue; }
+                    let cv = g.cell[g.c(cb[0] as usize, cb[1] as usize, cb[2] as usize)];
+                    if cv != 0 && cv != u32::MAX { owner = cv - 1; break; }
+                }
+                if owner == u32::MAX { continue; }
+                let fd = mu * (vel[d][id] - wallv[d][qid]) / (0.5 * hm) * hm * hm;
+                let mut df = [0.0; 3];
+                df[d] = fd;
+                forces[owner as usize][d] += fd;
+                let mut arm = g.face_pos(d, i, j, k);
+                arm[a] += 0.5 * h * step as f64;
+                let t = geom::cross(geom::scale(geom::sub(arm, t_origin), unit), df);
+                for c3 in 0..3 { torques[owner as usize][c3] += t[c3]; }
+            } }
+        } } }
     }
     let flow_dir = geom::normalize(if geom::norm(inlet_v) > 0.0 { inlet_v } else { [1.0, 0.0, 0.0] });
     let a_ref = s.get("referenceArea").and_then(|v| v.as_f64()).filter(|a| *a > 0.0).map(|a| a * unit * unit);
     let qdyn = 0.5 * rho * u_ref * u_ref;
-    let body_forces: Vec<Value> = model.bodies.iter().enumerate().filter(|(bi, _)| Some(*bi) != fluid_body).map(|(bi, b)| {
+    let body_forces: Vec<Value> = model.bodies.iter().enumerate().filter(|(bi, _)| Some(*bi) != fluid_body && !pz.iter().any(|z| z.body == *bi) && !rz.iter().any(|z| z.body == *bi)).map(|(bi, b)| {
         let f = forces[bi];
         // Frontal area: the body's projection across the flow (from its cells).
         let mut proj = std::collections::HashSet::new();
@@ -620,7 +879,35 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
         let area = a_ref.unwrap_or(proj.len() as f64 * hm * hm);
         let drag = geom::dot(f, flow_dir);
         let lift_v = geom::sub(f, geom::scale(flow_dir, drag));
-        json!({ "body": b.id, "force": f, "drag": drag, "lift": geom::norm(lift_v), "cd": if area > 0.0 { drag / (qdyn * area) } else { 0.0 }, "cl": if area > 0.0 { geom::norm(lift_v) / (qdyn * area) } else { 0.0 }, "area": area, "heat": heat[bi] })
+        // The torque about the rotating zone's axis (or the moment's size without one).
+        let axial = rz.first().map(|z| geom::dot(torques[bi], geom::normalize(z.omega))).unwrap_or_else(|| geom::norm(torques[bi]));
+        json!({ "body": b.id, "force": f, "drag": drag, "lift": geom::norm(lift_v), "cd": if area > 0.0 { drag / (qdyn * area) } else { 0.0 }, "cl": if area > 0.0 { geom::norm(lift_v) / (qdyn * area) } else { 0.0 }, "area": area, "heat": heat[bi], "torque": torques[bi], "axialTorque": axial })
+    }).collect();
+    // Porous zones: the pressure drop between the fluid entering and leaving each (flux-weighted means
+    // of the cells next to it), the flow through it and the resistance force.
+    let porous_out: Vec<Value> = pz.iter().enumerate().map(|(zi, z)| {
+        let (mut pin, mut win, mut pout, mut wout, mut force) = (0.0, 0.0, 0.0, 0.0, [0.0; 3]);
+        for c in 0..ncell {
+            if porous_of[c] != zi as u32 { continue; }
+            let (i, j, k) = cell_ijk(c);
+            let u = [ux[c], uy[c], uz[c]];
+            let f = rho * (sink_a[c] + sink_b[c] * geom::norm(u)) * hm.powi(3);
+            for a in 0..3 { force[a] += f * u[a]; }
+            for d in 0..3 { for step in [-1isize, 1] {
+                let mut q = [i as isize, j as isize, k as isize];
+                q[d] += step;
+                if g.fluid(q[0], q[1], q[2]) != Some(true) { continue; }
+                let nb = g.c(q[0] as usize, q[1] as usize, q[2] as usize);
+                if porous_of[nb] == zi as u32 { continue; }
+                let mut fi = [i, j, k];
+                if step == 1 { fi[d] += 1; }
+                // Velocity through the face, positive leaving the zone.
+                let un = vel[d][g.f(d, fi[0], fi[1], fi[2])] * step as f64;
+                if un < 0.0 { pin += pr[nb] * -un; win += -un; } else { pout += pr[nb] * un; wout += un; }
+            } }
+        }
+        let dp = if win > 0.0 && wout > 0.0 { pin / win - pout / wout } else { 0.0 };
+        json!({ "body": model.bodies[z.body].id, "pressureDrop": dp, "flow": win * hm * hm, "force": force })
     }).collect();
     // Flow through the outlet and inlet faces.
     let (mut q_in, mut q_out) = (0.0, 0.0);
@@ -649,6 +936,22 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
     };
     // Streamlines from the inlet (or through the domain centre plane).
     let lines = streamlines(&g, &vel, &fk, &fv, unit, model.setting_u("streamlines", 12).clamp(2, 40));
+    // Particles carried by the flow (one way: they do not change it).
+    let particles = if model.setting_b("particles", false) {
+        let spec = ParticleSpec {
+            count: model.setting_u("particleCount", 60).clamp(1, 2000),
+            diameter: model.setting_f("particleDiameter", 0.1).max(1e-9) * unit,
+            density: model.setting_f("particleDensity", 1000.0).max(1e-6),
+            gravity: gvec,
+            max_time: model.setting_f("particleTime", 0.0),
+        };
+        // Where a point is in a wall: outside the fluid body (internal flow) or inside a solid (not a zone).
+        let solid_at = |p: V3| -> Option<usize> {
+            if let Some(fb) = fluid_body { if solids[fb].sdf(p) > 0.0 { return Some(fb); } }
+            (0..solids.len()).find(|&bi| Some(bi) != fluid_body && !pz.iter().any(|z| z.body == bi) && !rz.iter().any(|z| z.body == bi) && solids[bi].inside(p))
+        };
+        Some(track_particles(&g, &vel, &fk, &fv, unit, rho, mu, u_ref, &spec, model, &solid_at))
+    } else { None };
     // Surface values on the body mesh (pressure, temperature) by sampling the nearest fluid cells.
     let nc = model.mesh.ncorner;
     let at = |i: usize| moved.as_ref().map(|m| m.node(i)).unwrap_or(model.mesh.nodes[i]);
@@ -670,18 +973,198 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
     let line_speed = out.f32s(&lines.1);
     let line_off = out.u32s(&lines.2);
     let fluid_speed_max = speed.iter().cloned().fold(0.0, f64::max);
+    let particles_json = particles.map(|p| p.to_json(out));
     out.set("fluid", json!({
         "dims": n, "origin": lo, "cellSize": h, "cells": cells_ref, "fields": Value::Object(fields),
         "steps": steps_done, "timeStep": dt, "history": history, "forces": body_forces,
         "inflow": q_in * rho, "outflow": q_out * rho, "inletPressure": p_in, "pressureDrop": p_in,
         "reference": { "speed": u_ref, "density": rho, "viscosity": mu, "reynolds": rho * u_ref * size * unit / mu },
         "streamlines": { "points": line_pts, "speed": line_speed, "offsets": line_off },
+        "particles": particles_json,
         "max": { "speed": fluid_speed_max, "temperature": temp.iter().cloned().fold(f64::NEG_INFINITY, f64::max), "pressure": pr.iter().cloned().fold(f64::NEG_INFINITY, f64::max) },
         "min": { "pressure": pr.iter().cloned().fold(f64::INFINITY, f64::min), "temperature": temp.iter().cloned().fold(f64::INFINITY, f64::min) },
-        "turbulent": turbulent, "thermal": thermal,
+        "turbulent": turbulent, "thermal": thermal, "porous": porous_out, "rotating": !rz.is_empty(),
     }));
     out.set("result", json!({ "fields": { "pressure": ps, "temperature": ts }, "max": { "pressure": psurf.iter().cloned().fold(f64::NEG_INFINITY, f64::max) } }));
     Ok(psurf)
+}
+
+/// Particles carried by the flow.
+pub(crate) struct ParticleSpec {
+    pub(crate) count: usize,
+    /// Diameter (m) and density (kg/m³).
+    pub(crate) diameter: f64,
+    pub(crate) density: f64,
+    pub(crate) gravity: V3,
+    /// Longest time followed (s); 0: ten times the time the flow takes through the domain.
+    pub(crate) max_time: f64,
+}
+
+/// Particle paths and where they ended.
+pub(crate) struct Particles {
+    points: Vec<f64>,
+    speed: Vec<f64>,
+    time: Vec<f64>,
+    offsets: Vec<u32>,
+    /// 0 left through an outlet or an open side, 1 stopped on a wall or a body, 2 still in the flow.
+    fate: Vec<u32>,
+    residence: Vec<f64>,
+    /// Particles stopped on each body.
+    on_body: Vec<usize>,
+}
+
+impl Particles {
+    fn to_json(&self, out: &mut Out) -> Value {
+        let n = self.fate.len().max(1) as f64;
+        let count = |f: u32| self.fate.iter().filter(|x| **x == f).count();
+        let left: Vec<f64> = self.fate.iter().zip(&self.residence).filter(|(f, _)| **f == 0).map(|(_, t)| *t).collect();
+        json!({
+            "points": out.f32s(&self.points), "speed": out.f32s(&self.speed), "time": out.f32s(&self.time), "offsets": out.u32s(&self.offsets),
+            "fate": out.u32s(&self.fate), "residence": out.f32s(&self.residence),
+            "escaped": count(0) as f64 / n, "deposited": count(1) as f64 / n, "suspended": count(2) as f64 / n,
+            "meanResidence": if left.is_empty() { 0.0 } else { left.iter().sum::<f64>() / left.len() as f64 },
+            "onBody": self.on_body,
+        })
+    }
+}
+
+/// Follows particles from the inlets through the steady flow: drag (Schiller–Naumann, relaxation time
+/// τ = ρp d² / (18 μ f), f = 1 + 0.15 Re^0.687) towards the fluid's velocity, gravity less buoyancy.
+/// Each step solves dv/dt = (u − v)/τ + g′ exactly over the step (stable however small τ is).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn track_particles(g: &Grid, vel: &[Vec<f64>], fk: &[Vec<u8>], fv: &[Vec<f64>], unit: f64, rho: f64, mu: f64, u_ref: f64, spec: &ParticleSpec, model: &Model, solid_at: &dyn Fn(V3) -> Option<usize>) -> Particles {
+    // Start points: the inlet faces, spread like the streamlines' seeds.
+    let mut starts: Vec<(V3, usize)> = Vec::new();
+    for d in 0..3 {
+        let m = g.fdims(d);
+        for k in 0..m[2] { for j in 0..m[1] { for i in 0..m[0] {
+            let id = g.f(d, i, j, k);
+            if fk[d][id] == FIXED && fv[d][id] != 0.0 {
+                let mut a = [i as isize, j as isize, k as isize];
+                a[d] -= 1;
+                // Half a cell into the fluid.
+                let mut p = g.face_pos(d, i, j, k);
+                p[d] += if g.fluid(a[0], a[1], a[2]) == Some(true) { -0.5 * g.h } else { 0.5 * g.h };
+                starts.push((p, d));
+            }
+        } } }
+    }
+    // The requested number of particles, spread evenly over the inlet faces: each face gets its share,
+    // placed over the face by a low-discrepancy (R2) sequence so a coarse inlet still releases them all.
+    // A staircase cell can stick out of the real geometry: points outside it (in a wall) are skipped.
+    let nf = starts.len();
+    let mut seeds: Vec<V3> = Vec::new();
+    let tries = if nf == 0 { 0 } else { 20 * spec.count };
+    for q in 0..tries {
+        if seeds.len() >= spec.count { break; }
+        let (mut p, d) = starts[(q % spec.count) * nf / spec.count.max(1)];
+        let (a1, a2) = (0.754_877_666_246_692_7, 0.569_840_290_998_053_3);
+        let (u, w) = (((q as f64 + 0.5) * a1).fract() - 0.5, ((q as f64 + 0.5) * a2).fract() - 0.5);
+        p[(d + 1) % 3] += 0.9 * u * g.h;
+        p[(d + 2) % 3] += 0.9 * w * g.h;
+        if solid_at(p).is_none() { seeds.push(p); }
+    }
+    let starts = seeds;
+    let hi = [g.lo[0] + g.n[0] as f64 * g.h, g.lo[1] + g.n[1] as f64 * g.h, g.lo[2] + g.n[2] as f64 * g.h];
+    let span = (0..3).map(|k| hi[k] - g.lo[k]).fold(0.0, f64::max) * unit;
+    let t_end = if spec.max_time > 0.0 { spec.max_time } else { 10.0 * span / u_ref.max(1e-6) };
+    let tau0 = spec.density * spec.diameter * spec.diameter / (18.0 * mu);
+    let gp = geom::scale(spec.gravity, 1.0 - rho / spec.density);
+    let vat = |p: V3| [sample_face(g, 0, &vel[0], p), sample_face(g, 1, &vel[1], p), sample_face(g, 2, &vel[2], p)];
+    let mut out = Particles { points: Vec::new(), speed: Vec::new(), time: Vec::new(), offsets: vec![0], fate: Vec::new(), residence: Vec::new(), on_body: vec![0; model.bodies.len()] };
+    for s0 in starts {
+        let mut p = s0;
+        let mut v = vat(p);
+        let mut t = 0.0;
+        let mut fate = 2u32;
+        let mut kept = 0usize;
+        let mut step = 0usize;
+        let cell_of = |p: V3| [((p[0] - g.lo[0]) / g.h).floor() as isize, ((p[1] - g.lo[1]) / g.h).floor() as isize, ((p[2] - g.lo[2]) / g.h).floor() as isize];
+        let mut pc = cell_of(p);
+        let mut through_open = false;
+        let record = |out: &mut Particles, p: V3, v: V3, t: f64| { out.points.extend_from_slice(&p); out.speed.push(geom::norm(v)); out.time.push(t); };
+        record(&mut out, p, v, t);
+        while t < t_end && step < 200_000 {
+            step += 1;
+            let u = vat(p);
+            let rel = geom::norm(geom::sub(u, v));
+            let re = rho * rel * spec.diameter / mu;
+            let tau = tau0 / (1.0 + 0.15 * re.powf(0.687));
+            // A step of at most a third of a cell (and a few relaxation times: the exact update keeps it stable).
+            let speed = geom::norm(v).max(geom::norm(u)).max(1e-9);
+            let dt = (0.3 * g.h * unit / speed).min(t_end - t).max(1e-12);
+            let e = (-dt / tau).exp();
+            let target = geom::add(u, geom::scale(gp, tau));
+            let v_new = geom::add(target, geom::scale(geom::sub(v, target), e));
+            // Position: the exact integral of the velocity over the step.
+            let disp = geom::add(geom::scale(target, dt), geom::scale(geom::sub(v, target), tau * (1.0 - e)));
+            p = geom::add(p, geom::scale(disp, 1.0 / unit));
+            v = v_new;
+            t += dt;
+            if (0..3).any(|k| p[k] < g.lo[k] || p[k] > hi[k]) { fate = 0; break; }
+            let ci = cell_of(p);
+            // Crossing an open face (outlet, opening) into a cell that is not fluid: it left the domain.
+            let crossed_open = (0..3).any(|d| {
+                if ci[d] == pc[d] || pc.iter().any(|&x| x < 0) { return false; }
+                let mut f = [pc[0] as usize, pc[1] as usize, pc[2] as usize];
+                f[d] = ci[d].max(pc[d]) as usize;
+                let m = g.fdims(d);
+                f[0] < m[0] && f[1] < m[1] && f[2] < m[2] && fk[d][g.f(d, f[0], f[1], f[2])] != FIXED
+            });
+            // The real geometry: a particle in a wall stopped on it, unless it is on its way out through an
+            // open face of its cell (the outlet plane need not match the cell faces).
+            if g.fluid(ci[0], ci[1], ci[2]) == Some(true) {
+                if let Some(bi) = solid_at(p) {
+                    let leaving = (0..3).any(|d| (0..2).any(|side| {
+                        if v[d] == 0.0 || (side == 1) != (v[d] > 0.0) { return false; }
+                        let mut f = [ci[0] as usize, ci[1] as usize, ci[2] as usize];
+                        f[d] += side;
+                        fk[d][g.f(d, f[0], f[1], f[2])] != FIXED
+                    }));
+                    if !leaving {
+                        if bi < out.on_body.len() { out.on_body[bi] += 1; }
+                        fate = 1;
+                        break;
+                    }
+                }
+            }
+            match g.fluid(ci[0], ci[1], ci[2]) {
+                Some(true) => { pc = ci; }
+                Some(false) | None if crossed_open => { fate = 0; through_open = true; break; }
+                Some(false) => {
+                    let cv = g.cell[g.c(ci[0] as usize, ci[1] as usize, ci[2] as usize)];
+                    if cv != u32::MAX && (cv as usize) <= out.on_body.len() { out.on_body[(cv - 1) as usize] += 1; }
+                    fate = 1;
+                    break;
+                }
+                None => { fate = 0; break; }
+            }
+            // Leaving through an outlet face: the cell next to the domain side or a picked outlet.
+            if step % 3 == 0 { kept += 1; if kept % 2 == 0 || kept < 400 { record(&mut out, p, v, t); } }
+            if out.speed.len() - *out.offsets.last().unwrap() as usize > 400 { break; }
+        }
+        record(&mut out, p, v, t);
+        out.offsets.push(out.speed.len() as u32);
+        // A particle that left at a wall-side of an internal flow (no outlet there) stopped on it.
+        if fate == 0 && !through_open {
+            let nearest = (0..3).flat_map(|d| [(d, 0usize), (d, 1)]).min_by(|a, b| {
+                let da = if a.1 == 0 { p[a.0] - g.lo[a.0] } else { hi[a.0] - p[a.0] };
+                let db = if b.1 == 0 { p[b.0] - g.lo[b.0] } else { hi[b.0] - p[b.0] };
+                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+            });
+            if let Some((d, side)) = nearest {
+                // An open side (outlet / opening) lets it out; a wall side stops it.
+                let ci = [((p[0] - g.lo[0]) / g.h).floor().clamp(0.0, (g.n[0] - 1) as f64) as usize, ((p[1] - g.lo[1]) / g.h).floor().clamp(0.0, (g.n[1] - 1) as f64) as usize, ((p[2] - g.lo[2]) / g.h).floor().clamp(0.0, (g.n[2] - 1) as f64) as usize];
+                let mut fi = ci;
+                if side == 1 { fi[d] = g.n[d]; } else { fi[d] = 0; }
+                let id = g.f(d, fi[0], fi[1], fi[2]);
+                if fk[d][id] == FIXED && fv[d][id] == 0.0 { fate = 1; }
+            }
+        }
+        out.fate.push(fate);
+        out.residence.push(t);
+    }
+    out
 }
 
 pub(crate) fn point_tri(p: V3, t: &[V3; 3]) -> f64 {
@@ -765,5 +1248,120 @@ mod tests {
         let (v, _) = decode(&run_job_json(job, &mut |_, _| true).unwrap()).unwrap();
         let tmax = v["fluid"]["max"]["temperature"].as_f64().unwrap();
         assert!(tmax > 23.0, "tmax {tmax}");
+    }
+
+    #[test]
+    fn a_porous_plug_drops_the_darcy_forchheimer_pressure() {
+        // A square duct (air) with a 20 mm porous plug: Δp = (μ/K) U L + ½ ρ C₂ U² L.
+        let job = r#"{ "analysis": "fluid", "unit": 0.001,
+          "bodies": [{ "id": "duct", "material": "air", "shape": { "type": "box", "size": [160, 20, 20] } },
+                     { "id": "plug", "material": "air", "shape": { "type": "box", "size": [20, 20, 20] } }],
+          "mesh": { "size": 10 },
+          "bcs": [ { "type": "inlet", "speed": 0.1, "faces": [{ "body": "duct", "c": [-80, 0, 0], "n": [-1, 0, 0], "a": 400 }] },
+                     { "type": "outlet", "faces": [{ "body": "duct", "c": [80, 0, 0], "n": [1, 0, 0], "a": 400 }] },
+                     { "type": "porous", "bodies": ["plug"], "permeability": 1e-8, "inertial": 2000 } ],
+          "settings": { "flowType": "internal", "fluidBody": "duct", "fluid": "air", "cellSize": 2.5, "maxSteps": 3000, "turbulence": "laminar" } }"#;
+        let (v, _) = decode(&run_job_json(job, &mut |_, _| true).unwrap()).unwrap();
+        let z = &v["fluid"]["porous"][0];
+        let dp = z["pressureDrop"].as_f64().unwrap();
+        // All the inflow passes through the plug (the grid's cross-section is the duct's to a cell).
+        let q = z["flow"].as_f64().unwrap();
+        let qin = v["fluid"]["inflow"].as_f64().unwrap() / 1.225;
+        assert!((q - qin).abs() < 0.02 * qin, "flow {q} vs {qin}");
+        let (mu, rho, u, l) = (1.81e-5, 1.225, 0.1, 0.02);
+        let expect = mu / 1e-8 * u * l + 0.5 * rho * 2000.0 * u * u * l;
+        assert!((dp - expect).abs() < 0.1 * expect, "Δp {dp} vs {expect}");
+    }
+
+    #[test]
+    fn a_rotating_zone_turns_the_fluid_like_couette_flow() {
+        // An inner cylinder turning slowly (2 rpm, Re ≈ 6) inside a fixed outer one (air): the swirl
+        // falls from the rotor's speed to zero at the outer wall like u_θ = A r + B / r, and the torque on
+        // the rotor is 4π μ ω r₁² r₂² L / (r₂² − r₁²). On a 2.5 mm grid (8 cells across the gap) the
+        // stepped walls cost some swirl in the bulk; the torque and the speed next to the rotor hold.
+        let job = r#"{ "analysis": "fluid", "unit": 0.001,
+          "bodies": [{ "id": "rotor", "material": "steel", "shape": { "type": "cylinder", "radius": 20, "height": 80 } },
+                     { "id": "gap", "material": "air", "shape": { "type": "cylinder", "radius": 40, "height": 80 } },
+                     { "id": "zone", "material": "air", "shape": { "type": "cylinder", "radius": 28, "height": 90 } }],
+          "mesh": { "size": 10 },
+          "bcs": [ { "type": "rotatingZone", "bodies": ["zone"], "rpm": 2, "axis": [0, 0, 1], "origin": [0, 0, 0] } ],
+          "settings": { "flowType": "internal", "fluidBody": "gap", "fluid": "air", "cellSize": 2.5, "maxCells": 200000, "maxSteps": 700, "turbulence": "laminar", "residualTarget": 1e-9 } }"#;
+        let (v, blobs) = decode(&run_job_json(job, &mut |_, _| true).unwrap()).unwrap();
+        let f = &v["fluid"];
+        let w = 2.0 * std::f64::consts::PI / 30.0;
+        let (r1, r2) = (0.02, 0.04);
+        let a = -w * r1 * r1 / (r2 * r2 - r1 * r1);
+        let b = w * r1 * r1 * r2 * r2 / (r2 * r2 - r1 * r1);
+        let dims: Vec<usize> = f["dims"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
+        let lo: Vec<f64> = f["origin"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        let hc = f["cellSize"].as_f64().unwrap();
+        let uy = crate::out::read_f32(&blobs, &f["fields"]["uy"]);
+        let j = ((0.0 - lo[1]) / hc).floor() as usize;
+        let k = ((0.0 - lo[2]) / hc).floor() as usize;
+        // The swirl along +x and −x at mid-height (r from the axis, the azimuthal speed).
+        let side = |sign: f64| -> Vec<(f64, f64)> {
+            (0..dims[0]).filter_map(|i| {
+                let x = lo[0] + (i as f64 + 0.5) * hc;
+                let y = lo[1] + (j as f64 + 0.5) * hc;
+                let r = (x * x + y * y).sqrt() * 1e-3;
+                (x * sign > 0.0 && r > r1 && r < r2).then(|| (r, uy[(k * dims[1] + j) * dims[0] + i] as f64 * sign))
+            }).collect()
+        };
+        let (pos, mut neg) = (side(1.0), side(-1.0));
+        neg.sort_by(|p, q| p.0.partial_cmp(&q.0).unwrap());
+        assert!(pos.len() >= 6 && neg.len() >= 6);
+        for s in [&pos, &neg] {
+            for wdw in s.windows(2) { assert!(wdw[1].1 < wdw[0].1 + 1e-6, "not falling outward: {s:?}"); }
+            assert!(s.iter().all(|p| p.1 > -1e-5), "against the rotor: {s:?}");
+            let (r, u) = s[0];
+            let expect = a * r + b / r;
+            assert!((u - expect).abs() < 0.25 * expect, "next to the rotor: {u} vs {expect} at r = {r}");
+        }
+        // The two sides turn alike.
+        assert!((pos[0].1 - neg[0].1).abs() < 0.15 * pos[0].1, "{pos:?} {neg:?}");
+        let t = f["forces"][0]["axialTorque"].as_f64().unwrap();
+        let expect = 4.0 * std::f64::consts::PI * 1.81e-5 * w * r1 * r1 * r2 * r2 * 0.08 / (r2 * r2 - r1 * r1);
+        // The fluid holds the turning rotor back: a torque against ω.
+        assert!(t < 0.0 && (t.abs() - expect).abs() < 0.25 * expect, "torque {t} vs {expect}");
+        // The zone is fluid: no force entry of its own.
+        assert!(f["forces"].as_array().unwrap().iter().all(|x| x["body"] != "zone"));
+    }
+
+    #[test]
+    fn particles_settle_at_their_terminal_speed_and_land_on_the_floor() {
+        // 50 µm sand-like particles (2500 kg/m³) in a slow air duct: they fall at the drag-limited speed
+        // (ρp − ρ) g d² / (18 μ f), f = 1 + 0.15 Re^0.687 ≈ 1.10 here, while the air carries them along.
+        let job = r#"{ "analysis": "fluid", "unit": 0.001,
+          "bodies": [{ "id": "duct", "material": "air", "shape": { "type": "box", "size": [200, 40, 40] } }],
+          "mesh": { "size": 10 },
+          "bcs": [ { "type": "inlet", "speed": 0.5, "faces": [{ "body": "duct", "c": [-100, 0, 0], "n": [-1, 0, 0], "a": 1600 }] },
+                     { "type": "outlet", "faces": [{ "body": "duct", "c": [100, 0, 0], "n": [1, 0, 0], "a": 1600 }] } ],
+          "settings": { "flowType": "internal", "fluidBody": "duct", "fluid": "air", "cellSize": 4, "maxSteps": 400, "turbulence": "laminar",
+                         "particles": true, "particleCount": 40, "particleDiameter": 0.05, "particleDensity": 2500, "gravity": [0, 0, -9.80665] } }"#;
+        let (v, blobs) = decode(&run_job_json(job, &mut |_, _| true).unwrap()).unwrap();
+        let p = &v["fluid"]["particles"];
+        let pts = crate::out::read_f32(&blobs, &p["points"]);
+        let time = crate::out::read_f32(&blobs, &p["time"]);
+        let off: Vec<usize> = { let r = &p["offsets"]; let o = r["$u32"].as_u64().unwrap() as usize; let n = r["n"].as_u64().unwrap() as usize; (0..n).map(|i| u32::from_le_bytes([blobs[o + 4 * i], blobs[o + 4 * i + 1], blobs[o + 4 * i + 2], blobs[o + 4 * i + 3]]) as usize).collect() };
+        assert!(off.len() > 10);
+        let (mu, rho, d, rp, g): (f64, f64, f64, f64, f64) = (1.81e-5, 1.225, 5e-5, 2500.0, 9.80665);
+        let mut vt = (rp - rho) * g * d * d / (18.0 * mu);
+        for _ in 0..20 { let re = rho * vt * d / mu; vt = (rp - rho) * g * d * d / (18.0 * mu * (1.0 + 0.15 * re.powf(0.687))); }
+        // The fall speed between 0.05 s in (past the 0.02 s relaxation) and the last point on the way.
+        let mut checked = 0;
+        for w in off.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let i0 = (a..b).find(|&i| time[i] > 0.05).unwrap_or(b);
+            let i1 = b.saturating_sub(3);
+            if i1 <= i0 + 2 || time[i1] - time[i0] < 0.03 { continue; }
+            let vz = (pts[3 * i1 + 2] - pts[3 * i0 + 2]) as f64 * 1e-3 / (time[i1] - time[i0]) as f64;
+            assert!((vz + vt).abs() < 0.1 * vt, "fall speed {vz} vs {vt}");
+            checked += 1;
+        }
+        assert!(checked >= 5, "{checked} paths long enough");
+        // Falling 20 mm at 0.17 m/s takes ~0.12 s, ~60 mm at 0.5 m/s: most land before the 200 mm outlet.
+        let dep = p["deposited"].as_f64().unwrap();
+        let esc = p["escaped"].as_f64().unwrap();
+        assert!(dep > 0.5 && (dep + esc + p["suspended"].as_f64().unwrap() - 1.0).abs() < 1e-9, "deposited {dep}, escaped {esc}");
     }
 }

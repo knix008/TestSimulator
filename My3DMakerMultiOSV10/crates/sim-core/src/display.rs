@@ -719,6 +719,22 @@ fn closest_on_triangle(p: V3, a: V3, b: V3, c: V3) -> (V3, [f64; 3]) {
 
 /// The bodies' display surfaces with their place on the analysis mesh, for the mesh description:
 /// [{ body, positions, normals, edges, nodes (3 corner nodes per vertex), weights, triFace }].
+/// Bodies with no surface on the mesh (a zone merged into the body around it, such as a porous or a
+/// rotating zone inside a flow's domain): their exact shape as a triangle soup, to show them when picked.
+pub fn merged_surfaces(model: &Model, out: &mut Out) -> Value {
+    let mesh = &model.mesh;
+    let mut has = vec![false; model.bodies.len()];
+    for &r in &mesh.tri_region { if let Some(x) = has.get_mut(r as usize) { *x = true; } }
+    let mut list = Vec::new();
+    for (bi, body) in model.bodies.iter().enumerate() {
+        if has[bi] || crate::members::is_member(&body.shape) { continue; }
+        let Ok(s) = body_surface(&body.shape, mesh.h) else { continue };
+        if s.tris.is_empty() { continue; }
+        list.push(json!({ "body": body.id, "positions": out.f32s(&s.positions()) }));
+    }
+    Value::Array(list)
+}
+
 pub fn display_info(model: &Model, out: &mut Out) -> Value {
     let mesh = &model.mesh;
     let mut list = Vec::new();

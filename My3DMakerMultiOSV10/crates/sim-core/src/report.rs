@@ -88,6 +88,7 @@ pub fn mesh_info(model: &Model, out: &mut Out) {
     let (n_tet, n_hex, n_wedge) = mesh.kinds();
     // The exact shape of each body for display, and where it sits on this mesh.
     let display = crate::display::display_info(model, out);
+    let merged = crate::display::merged_surfaces(model, out);
     // How well the surface follows the bodies (see mesh::surface_check).
     let solids: Vec<Option<crate::geom::Solid>> = model.bodies.iter().map(|b| if crate::members::is_member(&b.shape) { None } else { crate::geom::Solid::new(&b.shape).ok() }).collect();
     let refs: Vec<Option<&crate::geom::Solid>> = solids.iter().map(|s| s.as_ref()).collect();
@@ -95,7 +96,7 @@ pub fn mesh_info(model: &Model, out: &mut Out) {
     out.set("mesh", json!({
         "nodes": mesh.nnodes(), "corners": nc, "elements": mesh.nelems() + mesh.members.iter().map(|m| m.elems.len()).sum::<usize>(), "order": mesh.order(), "size": mesh.h,
         "positions": positions, "tris": tri_ref, "triFace": face_ref, "edges": edge_ref, "walls": wall_ref, "tets": tet_ref, "tetRegion": region_ref, "triDiag": diag_ref,
-        "kinds": { "tet": n_tet, "hex": n_hex, "wedge": n_wedge },
+        "kinds": { "tet": n_tet, "hex": n_hex, "wedge": n_wedge }, "merged": merged,
         "faces": faces,
         "bodies": model.bodies.iter().enumerate().map(|(i, b)| json!({ "id": b.id, "elements": per_body.get(i).copied().unwrap_or(0) })).collect::<Vec<_>>(),
         "airElements": if model.air != NONE { per_body.get(model.air as usize).copied().unwrap_or(0) } else { 0 },

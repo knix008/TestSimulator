@@ -30,6 +30,9 @@ export const ICONS_SIMX = {
   simMagneticHarmonic: '<path d="M6 4v6a6 6 0 0 0 12 0V4"/><path d="M6 4h3M15 4h3"/><path d="M3 20c1.5-3 3-3 4.5 0s3 3 4.5 0 3-3 4.5 0 3 3 4.5 0"/>',
   simMagneticTransient: '<path d="M6 4v6a6 6 0 0 0 12 0V4"/><path d="M6 4h3M15 4h3"/><path d="M3 21h4v-4h4v4h4v-4h6"/>',
   simCompressible: '<path d="M3 12h6"/><path d="M9 5l4 7-4 7"/><path d="M13 7c3 1 5 2 8 2M13 12h8M13 17c3-1 5-2 8-2"/>',
+  // structure–acoustic: a vibrating wall with sound waves beside it; the sweep adds a frequency curve
+  simVibroAcoustic: '<path d="M6 3v18"/><path d="M4 6c1 2 1 4 0 6s-1 4 0 6" stroke-width="1"/><path d="M10 8a5 5 0 0 1 0 8M13 5.5a9 9 0 0 1 0 13M16 3a12 12 0 0 1 0 18"/>',
+  simVibroAcousticHarmonic: '<path d="M5 3v18"/><path d="M9 8a5 5 0 0 1 0 8M12 5.5a9 9 0 0 1 0 13"/><path d="M14 13c1-3 2-3 3 0s2 3 3 0" stroke-width="1"/>',
   simAcousticHarmonic: '<path d="M3 10v4h3l4 4V6l-4 4z"/><path d="M13 12c1-3 2-3 3 0s2 3 3 0 1.5-2 2 0"/>',
   simContact: '<rect x="4" y="13" width="16" height="7" rx="1"/><rect x="8" y="5" width="8" height="8" rx="1"/><path d="M8 13h8" stroke-width="2.6"/>',
   simDoe: '<circle cx="6" cy="6" r="1.6"/><circle cx="18" cy="6" r="1.6"/><circle cx="6" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/><circle cx="12" cy="12" r="1.6"/><path d="M12 3v4M3 12h4M12 17v4M17 12h4"/>',
@@ -133,6 +136,28 @@ export const ICONS_SIMX = {
   maxMin: '<path d="M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3"/>',
   mesh: '<path d="M3 3h18v18H3z"/><path d="M3 3l18 18M3 12h18M12 3v18M3 21L12 12M12 12l9-9"/>',
   meshHex: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
+  // A porous block (dots in a box) with flow through it; a rotating zone (a ring arrow round a fan);
+  // the liquid region (waves in a box); free-surface flow (a wave over a tank).
+  bcPorous: '<rect x="6" y="5" width="12" height="14" rx="1.5"/><circle cx="9.5" cy="9" r="1"/><circle cx="14.5" cy="9" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="9.5" cy="15" r="1"/><circle cx="14.5" cy="15" r="1"/><path d="M1 12h4M19 12h4l-2-2M23 12l-2 2"/>',
+  bcRotatingZone: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M18 3v4h-4"/><path d="M12 12l3-5M12 12l-5-2M12 12l1 6"/><circle cx="12" cy="12" r="1.3"/>',
+  bcLiquidRegion: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 11c3-2 6 2 9 0s6-2 9 0"/><path d="M3 15c3-2 6 2 9 0s6-2 9 0" stroke-width="1"/>',
+  // piezoelectric: a ceramic between two electrodes with the poling arrow; modes and a sweep
+  simPiezo: '<rect x="5" y="8" width="14" height="8" rx="1"/><path d="M3 6h18M3 18h18"/><path d="M12 15v-5M10.5 11.5L12 10l1.5 1.5"/>',
+  simPiezoModal: '<rect x="5" y="9" width="14" height="6" rx="1"/><path d="M3 7h18M3 17h18"/><path d="M2 21c2-2 4-2 6 0s4 2 6 0 4-2 6 0" stroke-width="1"/>',
+  simPiezoHarmonic: '<rect x="5" y="9" width="14" height="6" rx="1"/><path d="M3 7h18M3 17h18"/><path d="M8 4c1-2 2-2 3 0s2 2 3 0 2-2 3 0" stroke-width="1"/>',
+  bcElectrode: '<rect x="4" y="10" width="16" height="9" rx="1"/><path d="M3 7h18" stroke-width="2.5"/><path d="M12 7V3"/><circle cx="12" cy="3" r="1"/>',
+  bcPolarization: '<rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M12 17V7M9 10l3-3 3 3"/><path d="M8 20h8" stroke-width="1"/>',
+  // surface-to-surface radiation: two facing surfaces with rays between them
+  bcSurfaceRadiation: '<path d="M3 4v16M21 4v16"/><path d="M6 8l12 3M6 12h12M6 16l12-3" stroke-width="1"/><path d="M15.5 9.5L18 11l-2.2 1.6M15.5 14.5L18 13l-2.2-1.6" stroke-width="1"/>',
+  simFreeSurface: '<path d="M3 6v14h18V6"/><path d="M3 13c2.5-3 5 1 7.5-1.5S15 8 21 11"/><path d="M14 6c1-2 3-2 4 0" stroke-width="1"/>',
+  // A result path (a line with its two ends), its start and end; a formula (f(x)).
+  resultPath: '<path d="M5 19L19 5" stroke-dasharray="3 2"/><circle cx="5" cy="19" r="2.2"/><circle cx="19" cy="5" r="2.2"/><path d="M3 9c3-4 6 4 9 0s6-4 9 0" stroke-width="1"/>',
+  pathStart: '<circle cx="7" cy="17" r="3"/><path d="M10 14l9-9" stroke-dasharray="3 2"/>',
+  pathEnd: '<circle cx="17" cy="7" r="3"/><path d="M14 10l-9 9" stroke-dasharray="3 2"/>',
+  formula: '<path d="M9 20c2 0 2-2 2.5-6S13 4 15.5 4"/><path d="M8 11h6"/><path d="M15 14l5 6M20 14l-5 6"/>',
+  // Local sizing: a face with a finer grid in its corner; an edge with small elements along it.
+  meshFaceSizing: '<path d="M3 3h18v18H3z"/><path d="M12 3v18M3 12h18"/><path d="M12 7.5h9M16.5 3v9M14.25 3v9M18.75 3v9M12 5.25h9M12 9.75h9" stroke-width="0.9"/>',
+  meshEdgeSizing: '<path d="M3 21L21 3" stroke-width="2.4"/><path d="M3 21h18V3"/><path d="M7.5 16.5V21M12 12v9M16.5 7.5V21M7.5 16.5H21M12 12h9M16.5 7.5H21" stroke-width="0.9"/>',
   meshInflation: '<path d="M3 20h18"/><path d="M3 17h18M3 14.5h18M3 12.5h18" stroke-width="1"/><path d="M3 6h18" stroke-dasharray="2 2"/>',
   meshLinear: '<path d="M4 20L12 4l8 16z"/>',
   meshQuadratic: '<path d="M4 20L12 4l8 16z"/><circle cx="8" cy="12" r="1.2" fill="currentColor"/><circle cx="16" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="20" r="1.2" fill="currentColor"/>',

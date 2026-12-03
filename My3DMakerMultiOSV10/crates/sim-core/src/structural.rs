@@ -181,7 +181,9 @@ pub fn assemble(model: &Model, with_mass: bool, thermal: Option<&Thermal>, ctx: 
     // A bushing's two points: their translations and rotations are coupled by its springs.
     for pair in pilots.windows(2) { if pair[0].bc == pair[1].bc { links.push(vec![pair[0].node as u32, pair[0].node as u32 + 1, pair[1].node as u32, pair[1].node as u32 + 1]); } }
     let member_lists = crate::members::pattern_lists(model, nmesh, &rot);
-    let mut k = Csr::pattern(nn, 3, &mut solid.iter().map(|&e| mesh.element(e)).chain(mesh.contact_nodes.iter().map(|c| vec![c.a, c.b])).chain(links.into_iter()).chain(member_lists.into_iter()));
+    // Every node keeps its diagonal block, so the held rows of nodes no element uses (another analysis's
+    // bodies on a shared mesh) become the identity rather than empty rows.
+    let mut k = Csr::pattern(nn, 3, &mut solid.iter().map(|&e| mesh.element(e)).chain(mesh.contact_nodes.iter().map(|c| vec![c.a, c.b])).chain(links.into_iter()).chain(member_lists.into_iter()).chain((0..nn as u32).map(|i| vec![i])));
     let mut m = if with_mass { Some(k.same_pattern()) } else { None };
     let mut f = vec![0.0; n];
     let mut used = vec![false; nn];
@@ -193,7 +195,8 @@ pub fn assemble(model: &Model, with_mass: bool, thermal: Option<&Thermal>, ctx: 
         let nel = mesh.element(e).len();
         let (conn, gps) = element_points(model, e, fem::stiffness_degree(nel))?;
         for &c in &conn { used[c as usize] = true; }
-        let d = fem::d_iso(mat.young, mat.poisson);
+        // Isotropic, or a piezoelectric ceramic's c^E about its poling axis.
+        let d = crate::piezo::elastic(model, r as u32);
         // Hexahedra with incompatible modes (bending without locking).
         let ke = if nel == 8 { let x: Vec<V3> = conn.iter().map(|&i| model.x[i as usize]).collect(); fem::element_stiffness(&x, &d)? } else { fem::stiffness(&gps, &d) };
         let dofs = dofs3(&conn);
@@ -561,7 +564,7 @@ pub fn stresses_eigen(model: &Model, u: &[f64], thermal: Option<&Thermal>, eigen
         let corners = fem::node_coords(nel);
         let r = mesh.elem_region(el) as usize;
         let mat = &model.mats[r];
-        let d = fem::d_iso(mat.young, mat.poisson);
+        let d = crate::piezo::elastic(model, r as u32);
         let e0 = eigen.iter().find(|(reg, _)| *reg as usize == r).map(|e| e.1);
         let conn = mesh.element(el);
         let x: Vec<V3> = conn.iter().map(|&i| model.x[i as usize]).collect();
@@ -959,6 +962,21 @@ pub fn run_static(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), Str
         return Ok(());
     }
     if nsteps > 1 { return run_static_steps(model, out, ctx, nsteps); }
+    let sol = linear_static(model, ctx)?;
+    write_static(model, out, &sol, None)
+}
+
+/// A linear static solution: displacements (with bolt pretension), stresses, the assembled system.
+pub struct StaticSolution {
+    pub u: Vec<f64>,
+    pub st: Stress,
+    pub asm: Assembly,
+    pub bolts: Option<Value>,
+    pub uniform: Option<f64>,
+}
+
+/// Solves the linear static problem (no load steps, no contact that opens or slides).
+pub fn linear_static(model: &Model, ctx: &mut Ctx) -> Result<StaticSolution, String> {
     let uniform = uniform_temperature(model);
     let th = Thermal { nodal: None, uniform, reference: model.setting_f("referenceTemperature", 22.0) };
     let asm = assemble(model, false, if uniform.is_some() { Some(&th) } else { None }, ctx)?;
@@ -966,29 +984,42 @@ pub fn run_static(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), Str
     // Bolt pretension: unit shortening solutions superposed so each bolt carries its force.
     let bolts = bolts_of(model);
     let mut eigen = Vec::new();
+    let mut rows = None;
     if !bolts.is_empty() {
         let (scales, units) = bolt_scales(model, &asm, &bolts, &u, ctx)?;
         for (j, b) in bolts.iter().enumerate() {
             for i in 0..u.len() { u[i] += scales[j] * units[j][i]; }
             eigen.push((b.region, b.unit.map(|v| v * scales[j])));
         }
-        let rows: Vec<Value> = bolts.iter().enumerate().map(|(j, b)| json!({ "id": b.id, "force": bolt_force(model, b, &u, &eigen), "adjustment": scales[j] * b.length, "length": b.length })).collect();
-        out.set("bolts", Value::Array(rows));
+        rows = Some(Value::Array(bolts.iter().enumerate().map(|(j, b)| json!({ "id": b.id, "force": bolt_force(model, b, &u, &eigen), "adjustment": scales[j] * b.length, "length": b.length })).collect()));
     }
     ctx.step(0.9, "progress.results")?;
     let st = stresses_eigen(model, &u, if uniform.is_some() { Some(&th) } else { None }, &eigen)?;
-    let res = put_fields(model, out, &u, &st, "");
+    Ok(StaticSolution { u, st, asm, bolts: rows, uniform })
+}
+
+/// The static result: fields (and an extra nodal field, the adaptive error indicator), reactions, strain
+/// energy, bolts, cracks, the summary and fatigue.
+pub fn write_static(model: &Model, out: &mut Out, sol: &StaticSolution, extra: Option<(&str, &[f64])>) -> Result<(), String> {
+    let (u, st, asm) = (&sol.u, &sol.st, &sol.asm);
+    if let Some(rows) = &sol.bolts { out.set("bolts", rows.clone()); }
+    let mut res = put_fields(model, out, u, st, "");
+    if let Some((name, values)) = extra {
+        let nc = model.mesh.ncorner.max(1).min(values.len());
+        let r = out.f32s(&values[..nc]);
+        if let Some(f) = res.get_mut("fields").and_then(|f| f.as_object_mut()) { f.insert(name.to_string(), r); }
+    }
     out.set("result", res);
-    out.set("reactions", reactions(model, &asm, &u));
+    out.set("reactions", reactions(model, asm, u));
     let energy = 0.5 * u.iter().zip(asm.f.iter()).map(|(a, b)| a * b).sum::<f64>();
     out.set("strainEnergy", json!(energy));
     // Cracks: the J-integral leaves out thermal strains.
     if !model.mesh.crack_pairs.is_empty() {
-        if uniform.is_some() { return Err("crack.thermal".into()); }
-        crate::fracture::evaluate(model, &u, out)?;
+        if sol.uniform.is_some() { return Err("crack.thermal".into()); }
+        crate::fracture::evaluate(model, u, out)?;
     }
     summary(model, out)?;
-    if model.setting_b("fatigue", false) { fatigue(model, out, &st)?; }
+    if model.setting_b("fatigue", false) { fatigue(model, out, st)?; }
     Ok(())
 }
 
@@ -2258,18 +2289,19 @@ mod hex_tests {
 
     #[test]
     fn a_curved_body_meshes_into_valid_hexahedra_and_wedges() {
-        // A cylinder: the volume holds, the rim cells snapped onto the round surface.
+        // A cylinder: hexahedra inside; the cells its round surface cuts are meshed like the tetrahedral
+        // method (hex-dominant), so the volume holds closely.
         let v = run(r#"{ "analysis": "modal", "unit": 0.001,
           "bodies": [{ "id": "c", "material": "aluminum", "shape": { "type": "cylinder", "radius": 20, "height": 30 } }],
           "mesh": { "size": 4, "order": 1, "method": "hex" },
           "settings": { "modes": 8 } }"#);
         let k = &v["mesh"]["kinds"];
         let (t, h, w) = (k["tet"].as_u64().unwrap(), k["hex"].as_u64().unwrap(), k["wedge"].as_u64().unwrap());
-        // Hexahedra inside, wedges along the rim, no tetrahedra left.
-        assert!(h > 3 * w && w > 0 && t == 0, "{k}");
+        // Mostly hexahedra (by volume far more), tetrahedra in the cut cells along the rim.
+        assert!(h > 2 * t && t > 0 && h > 3 * w, "{k}");
         let vol = v["volume"].as_f64().unwrap();
         let exact = std::f64::consts::PI * 0.02f64.powi(2) * 0.03;
-        assert!((vol - exact).abs() / exact < 0.02, "volume {vol} vs {exact}");
+        assert!((vol - exact).abs() / exact < 0.01, "volume {vol} vs {exact}");
         // A free body: six rigid modes near zero, then elastic ones.
         let f: Vec<f64> = v["modes"].as_array().unwrap().iter().map(|m| m["frequency"].as_f64().unwrap()).collect();
         assert!(f[5] < 1e-3 * f[6] + 1.0 && f[6] > 1000.0, "{f:?}");

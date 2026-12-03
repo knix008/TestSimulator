@@ -4,9 +4,12 @@
 import { icon } from '../icons.js';
 import { escapeHtml } from './dom.js';
 import { stepperHtml } from '../stepper.js';
-import { BCS, BC_CATS, GROUPS, RESULTS, SYSTEMS, SYSTEM_IDS, FOLLOW_UPS, fieldShown, STEPPED_BCS, loadStepsOf, stepFactorOf } from '../sim/catalog.js';
+import { BCS, BC_CATS, GROUPS, RESULTS, SYSTEMS, SYSTEM_IDS, FOLLOW_UPS, fieldShown, STEPPED_BCS, loadStepsOf, stepFactorOf, EXPRESSION_KINDS } from '../sim/catalog.js';
+import { lineChart } from './charts.js';
+import { FUNCTION_NAMES, expressionVariables } from '../sim/expr.js';
+import { UNIT } from '../sim/project.js';
 import { TEMPLATES, isMember, selfIntersects } from '../sim/shapes.js';
-import { MATERIALS, MATERIAL_FIELDS, MATERIAL_GROUPS, materialName } from '../sim/materials.js';
+import { MATERIALS, MATERIAL_FIELDS, MATERIAL_GROUPS, PIEZO_FIELDS, isPiezo, materialName } from '../sim/materials.js';
 import { factor, fmt, toDisplay, unitLabel, SYSTEMS as UNIT_SYSTEMS } from '../sim/units.js';
 import { resultItems } from '../sim/results.js';
 import { OUTPUT_KINDS, outputsOf } from '../sim/project.js';
@@ -127,6 +130,10 @@ export function outlineHtml(ctx) {
     if (!active) continue;
     out.push(treeRow(`settings:${s.id}`, 'analysisSettings', t('outline.settings'), { depth: 2, selected: isSel('settings', s.id) }));
     out.push(treeRow(`mesh:${s.id}`, 'mesh', `${t('outline.mesh')}${s.result?.mesh ? ` · ${s.result.mesh.nodes.toLocaleString()} ${t('mesh.nodesShort')}` : ''}`, { depth: 2, selected: isSel('mesh', s.id) }));
+    for (const z of s.mesh?.sizings ?? []) {
+      const count = z.kind === 'edges' ? z.edges?.length ?? 0 : z.faces?.length ?? 0;
+      out.push(treeRow(`sizing:${z.id}`, z.kind === 'edges' ? 'meshEdgeSizing' : 'meshFaceSizing', `${sizingName(ctx, z)} · ${fmt(toDisplay('length', z.size, ctx.units()), 4)} ${unitLabel('length', ctx.units())} (${count})`, { depth: 3, selected: isSel('sizing', z.id), cls: `${z.suppressed ? 'suppressed' : ''} ${count ? '' : 'warn'}` }));
+    }
     if (s.enclosure && (def.enclosure)) out.push(treeRow(`enclosure:${s.id}`, 'enclosure', t('outline.enclosure'), { depth: 2, selected: isSel('enclosure', s.id) }));
     if (def.contacts) {
       out.push(treeRow(`contacts:${s.id}`, 'simContact', `${t('outline.contacts')} (${s.contacts.length})`, { depth: 2, selected: isSel('contacts', s.id) }));
@@ -141,10 +148,15 @@ export function outlineHtml(ctx) {
     const probes = s.probes ?? [];
     out.push(treeRow(`probes:${s.id}`, 'probe', `${t('outline.probes')} (${probes.length})`, { depth: 2, selected: isSel('probes', s.id) }));
     probes.forEach((q, i) => out.push(treeRow(`probe:${q.id}`, 'probe', `${q.name || `P${i + 1}`} · ${q.point.map((v) => fmt(v, 4)).join(', ')}`, { depth: 3, selected: isSel('probe', q.id) })));
+    const paths = s.paths ?? [];
+    out.push(treeRow(`paths:${s.id}`, 'resultPath', `${t('outline.paths')} (${paths.length})`, { depth: 2, selected: isSel('paths', s.id) }));
+    paths.forEach((q, i) => out.push(treeRow(`path:${q.id}`, 'resultPath', `${q.name || `L${i + 1}`} · ${fmt(Math.hypot(...q.end.map((v, k) => v - q.start[k])), 4)} mm`, { depth: 3, selected: isSel('path', q.id) })));
     out.push(treeRow(`solution:${s.id}`, 'solution', t('outline.solution'), { depth: 2, selected: isSel('solution', s.id), cls: s.status === 'error' ? 'error' : '' }));
     for (const item of resultItems(s, s.result)) {
       out.push(treeRow(`result:${s.id}:${item.key}`, RESULT_ICONS[item.quantity] ?? 'contour', ctx.resultTitle(s, item), { depth: 3, selected: isSel('result', `${s.id}:${item.key}`) }));
     }
+    // Expressions before a solution: their formulas can be written already.
+    if (!s.result?.result?.fields) for (const x of s.expressions ?? []) out.push(treeRow(`expression:${x.id}`, 'formula', x.name || t('res.expression'), { depth: 3, selected: isSel('expression', x.id), cls: 'suppressed' }));
   }
   return `<div class="tree sim-tree" role="tree">${out.join('')}</div>`;
 }
@@ -153,9 +165,12 @@ const LIGHT_ICONS = { directional: 'sun', point: 'lightsOn', spot: 'lightSpot' }
 
 const RESULT_ICONS = {
   displacement: 'resDisplacement', vonMises: 'resStress', safety: 'resSafety', temperature: 'thermometer', flux: 'arrowVector', mode: 'simModal', bucklingMode: 'simBuckling',
-  life: 'simFatigue', damage: 'simFatigue', fatigueSafety: 'resSafety', speed: 'simFluid', streamlines: 'streamline', pressureCell: 'bcPressure', potential: 'bcVoltage',
-  efield: 'arrowVector', fluxDensity: 'bcMagnet', density: 'simTopology', spl: 'simAcoustic', acousticMode: 'simAcoustic', plasticStrain: 'simNonlinear',
+  expression: 'formula', life: 'simFatigue', damage: 'simFatigue', fatigueSafety: 'resSafety', speed: 'simFluid', streamlines: 'streamline', pressureCell: 'bcPressure', potential: 'bcVoltage',
+  efield: 'arrowVector', modePotential: 'bcVoltage', modePressure: 'simAcoustic', liquidFraction: 'bcLiquidRegion', liquidAnimation: 'bcLiquidRegion', electricDisplacement: 'bcElectrode', fluxDensity: 'bcMagnet', density: 'simTopology', spl: 'simAcoustic', acousticMode: 'simAcoustic', plasticStrain: 'simNonlinear',
 };
+
+/** A sizing control's name: its own, else "Face sizing" / "Edge sizing". */
+export const sizingName = (ctx, z) => z.name || ctx.t(z.kind === 'edges' ? 'sizing.edgeSizing' : 'sizing.faceSizing');
 
 export function contactLabel(ctx, c) {
   const name = (id) => ctx.state.project.bodies.find((b) => b.id === id)?.name ?? '?';
@@ -263,7 +278,30 @@ export function detailsHtml(ctx) {
           info('dot', t('mesh.qualityAvg'), fmt(m.quality.avg, 3)), info('dot', t('mesh.aspectMax'), fmt(m.quality.aspectMax, 3)),
           `<div class="sd-hist">${m.quality.histogram.map((n, i) => `<span style="height:${Math.round((100 * n) / Math.max(1, ...m.quality.histogram))}%" title="${(i / 10).toFixed(1)}–${((i + 1) / 10).toFixed(1)}: ${n}"></span>`).join('')}</div>`,
         ].join('')) : '',
+        section('meshFaceSizing', t('sizing.title'), [
+          ...(s.mesh.sizings ?? []).map((z) => info(z.kind === 'edges' ? 'meshEdgeSizing' : 'meshFaceSizing', sizingName(ctx, z), `${fmt(toDisplay('length', z.size, us), 4)} ${unitLabel('length', us)} · ${(z.kind === 'edges' ? z.edges : z.faces)?.length ?? 0}`)),
+          `<p class="sd-help">${e(t('help.sizing'))}</p>`,
+          `<div class="sd-buttons">${button('addFaceSizing', 'meshFaceSizing', t('cmd.addFaceSizing'))}${button('addEdgeSizing', 'meshEdgeSizing', t('cmd.addEdgeSizing'))}</div>`,
+        ].join('')),
         `<div class="sd-buttons">${button('generateMesh', 'mesh', t('cmd.generateMesh'), 'primary')}</div>`,
+      ].join('');
+    }
+    case 'sizing': {
+      const z = sys?.mesh?.sizings?.find((x) => x.id === sel.id);
+      if (!z) return '';
+      const base = `systems.${sys.id}.mesh.sizings.${z.id}`;
+      const edges = z.kind === 'edges';
+      const count = (edges ? z.edges : z.faces)?.length ?? 0;
+      return [
+        section(edges ? 'meshEdgeSizing' : 'meshFaceSizing', t(edges ? 'sizing.edgeSizing' : 'sizing.faceSizing'), [
+          row('rename', t('details.name'), textControl(`${base}.name`, z.name ?? '', t('details.name'))),
+          row(edges ? 'meshEdgeSizing' : 'face', t(edges ? 'sizing.edges' : 'bc.faces'), `<span class="sd-value">${count}</span><button class="small-button" data-command="clearFaces">${icon('trash', 'icon tiny')}<span>${e(t('action.clear'))}</span></button>`),
+          row('grid', t('sizing.size'), numberControl(ctx, `${base}.size`, z.size, 'length', { min: 0, step: 0.0005, label: t('sizing.size') })),
+          row('suppress', t('details.suppressed'), toggleControl(`${base}.suppressed`, z.suppressed, t('details.suppressed'))),
+          `<p class="sd-help pick-help">${icon('cursor', 'icon tiny')}${e(t(edges ? 'help.pickEdges' : 'help.pickSizingFaces'))}</p>`,
+          `<p class="sd-help">${e(t('help.sizingItem'))}</p>`,
+        ].join('')),
+        `<div class="sd-buttons">${button('generateMesh', 'mesh', t('cmd.generateMesh'), 'primary')}${button('deleteSelection', 'trash', t('cmd.delete'), 'danger')}</div>`,
       ].join('');
     }
     case 'enclosure': {
@@ -290,6 +328,39 @@ export function detailsHtml(ctx) {
         values ? info('dot', t('res.probeNode'), `#${values.node} · ${fmt(values.distance, 3)} mm`) : '',
         `<p class="sd-help">${e(t('help.probe'))}</p>`,
       ].join('')), `<div class="sd-buttons">${button('deleteSelection', 'trash', t('cmd.delete'), 'danger')}</div>`].join('');
+    }
+    case 'paths': {
+      const s = ctx.systemById(sel.id);
+      return section('resultPath', t('outline.paths'), `<p class="sd-help">${e(t('help.paths'))}</p>${(s?.paths ?? []).map((q, i) => info('resultPath', q.name || `L${i + 1}`, `${fmt(Math.hypot(...q.end.map((v, k) => v - q.start[k])), 4)} mm`)).join('')}<div class="sd-buttons">${button('addPath', 'resultPath', t('cmd.addPath'), state.pickPath ? 'primary' : '')}</div>`);
+    }
+    case 'path': {
+      const q = sys?.paths?.find((x) => x.id === sel.id);
+      if (!q) return '';
+      const base = `systems.${sys.id}.paths.${q.id}`;
+      const xyz = (key, glyph, label) => ['X', 'Y', 'Z'].map((a, i) => row(i ? 'dot' : glyph, `${label} ${a}`, numberControl(ctx, `${base}.${key}.${i}`, q[key][i], 'length', { model: true, step: 1, label: `${label} ${a}` }))).join('');
+      const chart = (ctx.pathCharts?.(sys) ?? []).find((c) => c.id === `path:${q.id}`);
+      const vals = chart ? chart.series[0].y.filter((v) => Number.isFinite(v)) : [];
+      return [
+        section('resultPath', t('details.path'), [
+          row('rename', t('details.name'), textControl(`${base}.name`, q.name ?? '', t('details.name'))),
+          xyz('start', 'pathStart', t('path.start')),
+          xyz('end', 'pathEnd', t('path.end')),
+          row('count', t('path.points'), numberControl(ctx, `${base}.points`, q.points ?? 60, 'count', { min: 2, max: 2000, step: 10, integer: true, label: t('path.points') })),
+          info('ruler', t('path.length'), `${fmt(Math.hypot(...q.end.map((v, k) => v - q.start[k])), 4)} mm`),
+          `<p class="sd-help">${e(t('help.path'))}</p>`,
+        ].join('')),
+        chart ? section('chartLine', chart.yLabel, [
+          `<div class="sd-chart">${lineChart({ ...chart, title: '' }, { t: ctx.t, units: us, width: 320, height: 190 })}</div>`,
+          vals.length ? info('arrowUp', t('res.max'), `${fmt(toDisplay(chart.y, Math.max(...vals), us))} ${unitLabel(chart.y, us)}`) : '',
+          vals.length ? info('arrowDown', t('res.min'), `${fmt(toDisplay(chart.y, Math.min(...vals), us))} ${unitLabel(chart.y, us)}`) : '',
+        ].join('')) : `<p class="sd-help">${e(t('help.pathNoResult'))}</p>`,
+        `<div class="sd-buttons">${chart ? button('exportPathCsv', 'csvFile', t('cmd.exportPathCsv')) : ''}${button('deleteSelection', 'trash', t('cmd.delete'), 'danger')}</div>`,
+      ].join('');
+    }
+    case 'expression': {
+      const x = sys?.expressions?.find((y) => y.id === sel.id);
+      if (!x) return '';
+      return [expressionSection(ctx, sys, x, null), `<p class="sd-help">${e(t('help.expressionUnsolved'))}</p>`, `<div class="sd-buttons">${button('solve', 'solve', t('cmd.solve'), 'primary')}${button('deleteSelection', 'trash', t('cmd.delete'), 'danger')}</div>`].join('');
     }
     case 'contacts': return section('simContact', t('outline.contacts'), `<p class="sd-help">${e(t('help.contacts'))}</p><div class="sd-buttons">${button('addContact', 'plus', t('cmd.addContact'))}${button('autoContacts', 'magic', t('cmd.autoContacts'))}</div>`);
     case 'contact': {
@@ -339,17 +410,18 @@ export function detailsHtml(ctx) {
         s.result ? info('clock', t('details.solveTime'), `${fmt((s.result.elapsedMs ?? 0) / 1000, 3)} s`) : '',
         s.result?.mesh ? info('mesh', t('mesh.nodes'), s.result.mesh.nodes.toLocaleString()) : '',
         ...Object.entries(outputsOf(s, s.result)).map(([k, v]) => info('dot', t(`out.${k}`), `${fmt(toDisplay(OUTPUT_KINDS[k] ?? 'ratio', v, us))} ${unitLabel(OUTPUT_KINDS[k] ?? 'ratio', us)}`)),
-      ].join('')), `<div class="sd-buttons">${button('solve', 'solve', t('cmd.solve'), 'primary')}${s.result ? button('exportCsv', 'csvFile', t('cmd.exportCsv')) : ''}${s.result ? button('print', 'print', t('cmd.report')) : ''}</div>`].join('');
+      ].join('')), `<div class="sd-buttons">${button('solve', 'solve', t('cmd.solve'), 'primary')}${button('addExpression', 'formula', t('cmd.addExpression'))}${s.result ? button('exportCsv', 'csvFile', t('cmd.exportCsv')) : ''}${s.result ? button('print', 'print', t('cmd.report')) : ''}</div>`].join('');
     }
     case 'result': {
       const [sid, key] = sel.id.split(/:(.+)/);
       const s = ctx.systemById(sid);
       const item = resultItems(s, s?.result).find((i) => i.key === key);
       if (!item) return '';
-      const spec = RESULTS[item.quantity];
+      const spec = { ...RESULTS[item.quantity], kind: ctx.model.shown?.display?.kind ?? RESULTS[item.quantity].kind };
       const shown = ctx.model.shown?.display;
       const range = shown?.values ? minmaxOf(shown.values) : null;
       return [
+        item.expression ? expressionSection(ctx, s, item.expression, shown?.error) : '',
         section(RESULT_ICONS[item.quantity] ?? 'contour', ctx.resultTitle(s, item), [
           stepSelectRow(ctx, s, spec),
           range ? info('arrowUp', t('res.max'), `${fmt(toDisplay(spec.kind, range[1], us))} ${unitLabel(spec.kind, us)}`) : '',
@@ -376,6 +448,23 @@ export function detailsHtml(ctx) {
     }
     default: return '';
   }
+}
+
+/** A user expression: name, formula, unit, its error and the variables it may use. */
+function expressionSection(ctx, sys, x, error) {
+  const { t } = ctx;
+  const base = `systems.${sys.id}.expressions.${x.id}`;
+  const r = sys.result;
+  const vars = r?.result?.fields && r.mesh?.positions ? expressionVariables(r.result.fields, r.mesh.positions, UNIT).names : [];
+  const err = error ? `<p class="sd-error">${icon('error', 'icon tiny')}${e(t(`err.${error.key ?? 'expr.unexpected'}`, { detail: error.detail ?? '', pos: (error.pos ?? 0) + 1 }))}</p>` : '';
+  return section('formula', t('details.expression'), [
+    row('rename', t('details.name'), textControl(`${base}.name`, x.name ?? '', t('details.name'))),
+    `<div class="sd-formula">${textControl(`${base}.expr`, x.expr ?? '', t('expr.formula'))}</div>`,
+    err,
+    row('units', t('expr.kind'), selectControl(`${base}.kind`, x.kind ?? 'ratio', EXPRESSION_KINDS.map((k) => [k, `${t(`ukind.${k}`, null, k)}${unitLabel(k, ctx.units()) ? ` (${unitLabel(k, ctx.units())})` : ''}`, 'units']), 'units')),
+    vars.length ? `<p class="sd-help">${e(t('expr.variables'))}</p><div class="sd-chips">${vars.map((v) => `<code>${e(v)}</code>`).join('')}</div>` : '',
+    `<p class="sd-help">${e(t('help.expression', { functions: FUNCTION_NAMES.join(', ') }))}</p>`,
+  ].join(''));
 }
 
 /** The multiplier of a condition in each load step (static analyses with more than one step). */
@@ -552,9 +641,17 @@ export function dataTabHtml(ctx) {
       ${row('palette', t('data.color'), `<input type="color" data-mat-color="${e(m.id)}" value="${e(m.color ?? '#999999')}" />`)}
       <div class="data-grid">${props}</div>
       ${bhSection(ctx, m)}
+      ${piezoSection(ctx, m)}
       <p class="sd-help">${e(t('data.help'))}</p>` : `<p class="muted">${e(t('data.pick'))}</p>`}</section>
   </div>`;
   void us;
+}
+
+/** A material's piezoelectric constants: open for a piezoelectric ceramic, folded for the others. */
+function piezoSection(ctx, m) {
+  const { t } = ctx;
+  const rows = PIEZO_FIELDS.map(([key, kind]) => row(key.startsWith('eps') ? 'bcCharge' : key.startsWith('cE') ? 'spring' : 'bcElectrode', t(`mat.${key}`), numberControl(ctx, `materials.${m.id}.${key}`, m[key] ?? 0, kind, { min: key.startsWith('e3') || key === 'e15' ? -1e3 : 0, step: stepOf(m[key]), label: t(`mat.${key}`) }))).join('');
+  return `<details class="piezo-section"${isPiezo(m) ? ' open' : ''}><summary>${icon('simPiezo', 'icon tiny')}<span>${e(t('data.piezo'))}</span></summary><div class="data-grid">${rows}</div><p class="sd-help">${e(t('data.piezoHelp'))}</p></details>`;
 }
 
 /** A material's B-H curve: the points as a table and a small plot (shown for magnetic materials). */
@@ -592,12 +689,18 @@ export function studyTreeHtml(ctx) {
   const head = (glyph, label, n = '') => `<div class="tree-row sim-row tree-root" title="${e(label)}">${icon(glyph)}<span class="tree-label">${e(label)}</span>${n !== '' ? `<small class="muted">${n}</small>` : ''}</div>`;
   const params = p.parameters.map((q) => item('parameter', `${q.label} · ${shown(q, q.min)} … ${shown(q, q.max)} ${q.model ? 'mm' : unitLabel(q.kind, us)}`, `data-study-param="${e(q.id)}"`)).join('');
   const sys = ctx.activeSystem();
-  const objective = st.objective ?? (sys ? SYSTEMS[sys.type].outputs?.[0] : null);
+  const goals = studyGoalsOf(st, sys ? SYSTEMS[sys.type].outputs ?? [] : []);
+  const goalIcon = (g) => (g.goal === 'max' ? 'arrowUp' : g.goal === 'target' ? 'target' : 'arrowDown');
+  const goalText = (g) => `${t(`out.${g.output}`)} — ${t(g.goal === 'max' ? 'opt.maximize' : g.goal === 'target' ? 'opt.target' : 'opt.minimize')}`;
+  const cands = st.fit?.pareto?.candidates ?? [];
   const points = rows.map((r, i) => item(r.error ? 'error' : Object.keys(r.outputs ?? {}).length ? 'check' : 'hourglass', `#${i + 1} · ${r.inputs.map((v, j) => shown(p.parameters[j], v)).join(', ')}`)).join('');
-  const optimum = st.fit?.optimum ? `${head('simDoe', t('study.optimum'))}${item('target', st.fit.optimum.inputs.map((v, j) => `${p.parameters[j]?.label} ${shown(p.parameters[j], v)}`).join(', '))}` : '';
+  // One goal: its optimum; several: the candidates (below) take its place.
+  const optimum = st.fit?.optimum && !st.fit?.pareto?.candidates?.length ? `${head('simDoe', t('study.optimum'))}${item('target', st.fit.optimum.inputs.map((v, j) => `${p.parameters[j]?.label} ${shown(p.parameters[j], v)}`).join(', '))}` : '';
   return `<div class="tree sim-tree study-tree">
     ${head('parameter', t('study.parameters'), p.parameters.length)}${params || `<p class="sd-help pad">${e(t('study.noParams'))}</p>`}
-    ${head('target', t('study.objective'))}${objective ? item(st.goal === 'max' ? 'arrowUp' : 'arrowDown', `${t(`out.${objective}`)} — ${t(st.goal === 'max' ? 'opt.maximize' : 'opt.minimize')}`) : ''}
+    ${head('target', t('study.goals'), goals.length)}${goals.map((g) => item(goalIcon(g), goalText(g))).join('')}
+    ${(st.constraints ?? []).length ? `${head('filter', t('study.constraints'), st.constraints.length)}${st.constraints.map((c) => item('filter', `${t(`out.${c.output}`)} ${c.op === 'ge' ? '≥' : '≤'} ${fmt(toDisplay(OUTPUT_KINDS[c.output] ?? 'ratio', c.value, us))} ${unitLabel(OUTPUT_KINDS[c.output] ?? 'ratio', us)}`)).join('')}` : ''}
+    ${cands.length ? `${head('target', t('study.candidates'), cands.length)}${cands.map((c, i) => item('target', `#${i + 1} · ${c.inputs.map((v, j) => shown(p.parameters[j], v)).join(', ')}`)).join('')}` : ''}
     ${head('table', t('study.results'), rows.length)}${points || `<p class="sd-help pad">${e(t('study.noRows'))}</p>`}
     ${optimum}
   </div>`;
@@ -607,6 +710,59 @@ const stepOf = (v) => { const a = Math.abs(Number(v) || 1); return 10 ** Math.fl
 const MAT_ICONS = { density: 'mass', young: 'spring', poisson: 'ratio', yield: 'resStress', ultimate: 'resStress', conductivity: 'simThermal', specificHeat: 'thermometer', cte: 'expand', resistivity: 'bcVoltage', permeability: 'bcMagnet', permittivity: 'bcCharge', viscosity: 'droplet', soundSpeed: 'simAcoustic' };
 
 // ───────────────────────── Design Exploration
+
+/** The study's goals (several objectives with their importance) and constraints. */
+function studyGoalsOf(st, outs) {
+  if (st.objectives?.length) return st.objectives;
+  const output = st.objective ?? outs[0];
+  return output ? [{ id: 'g0', output, goal: st.goal ?? 'min', target: 0, importance: 3 }] : [];
+}
+
+function goalsCard(ctx, st, outs) {
+  const { t } = ctx;
+  const us = ctx.units();
+  const goals = studyGoalsOf(st, outs);
+  const legacy = !st.objectives?.length;
+  const at = (g, i) => `study.objectives.${legacy ? 0 : g.id ?? i}`;
+  // An older single objective is shown as a goal; editing it makes it a real one (the "add" list does that).
+  const goalRows = goals.map((g, i) => `<tr><td>${icon('target', 'icon tiny')} ${e(t(`out.${g.output}`))}</td>
+    <td>${legacy ? e(t(g.goal === 'max' ? 'opt.maximize' : 'opt.minimize')) : selectControl(`${at(g, i)}.goal`, g.goal ?? 'min', [['min', t('opt.minimize'), 'arrowDown'], ['max', t('opt.maximize'), 'arrowUp'], ['target', t('opt.target'), 'target']], 'target')}</td>
+    <td>${!legacy && g.goal === 'target' ? numberControl(ctx, `${at(g, i)}.target`, g.target ?? 0, OUTPUT_KINDS[g.output] ?? 'ratio', { label: t('opt.target') }) : ''}</td>
+    <td>${legacy ? '' : selectControl(`${at(g, i)}.importance`, String(g.importance ?? 3), [1, 2, 3, 4, 5].map((v) => [String(v), t(`study.importance${v}`), 'star']), 'star')}</td>
+    <td>${legacy ? '' : `<button class="icon-button" data-goal-del="${e(g.id)}" title="${e(t('cmd.delete'))}">${icon('trash', 'icon tiny')}</button>`}</td></tr>`).join('');
+  const conRows = (st.constraints ?? []).map((c) => `<tr><td>${icon('filter', 'icon tiny')} ${e(t(`out.${c.output}`))}</td>
+    <td>${selectControl(`study.constraints.${c.id}.op`, c.op ?? 'le', [['le', t('opt.atMost'), 'arrowDown'], ['ge', t('opt.atLeast'), 'arrowUp']], 'filter')}</td>
+    <td>${numberControl(ctx, `study.constraints.${c.id}.value`, c.value ?? 0, OUTPUT_KINDS[c.output] ?? 'ratio', { label: t('study.limit') })}</td>
+    <td><button class="icon-button" data-con-del="${e(c.id)}" title="${e(t('cmd.delete'))}">${icon('trash', 'icon tiny')}</button></td></tr>`).join('');
+  const addGoal = selectControl('$addGoal', '', [['', t('study.addGoal'), 'plus'], ...outs.filter((k) => legacy || !goals.some((g) => g.output === k)).map((k) => [k, t(`out.${k}`), 'target'])], 'plus');
+  const addCon = selectControl('$addConstraint', '', [['', t('study.addConstraint'), 'plus'], ...outs.map((k) => [k, t(`out.${k}`), 'filter'])], 'plus');
+  void us;
+  return `<section class="study-card"><h3>${icon('target')}<span>${e(t('study.goals'))}</span><span class="grow"></span>${addGoal}</h3>
+      ${goals.length ? `<table class="param-table"><thead><tr><th>${e(t('study.output'))}</th><th>${e(t('study.goal'))}</th><th>${e(t('opt.target'))}</th><th>${e(t('study.importance'))}</th><th></th></tr></thead><tbody>${goalRows}</tbody></table>` : `<p class="muted">${e(t('study.noGoals'))}</p>`}
+      <h3 class="sub">${icon('filter')}<span>${e(t('study.constraints'))}</span><span class="grow"></span>${addCon}</h3>
+      ${conRows ? `<table class="param-table"><tbody>${conRows}</tbody></table>` : `<p class="muted">${e(t('study.noConstraints'))}</p>`}
+      <p class="sd-help">${e(t('study.goalsHelp'))}</p>
+    </section>`;
+}
+
+/** The Pareto front's candidates: predicted outputs, desirability, verify (solve) and apply. */
+function candidatesCard(ctx, st) {
+  const { t, state } = ctx;
+  const us = ctx.units();
+  const p = state.project;
+  const par = st.fit?.pareto;
+  if (!par || !par.front) return par && par.feasible === false ? `<section class="study-card wide"><h3>${icon('target')}<span>${e(t('study.candidates'))}</span></h3><p class="muted">${e(t('study.noFront'))}</p></section>` : '';
+  const outKeys = Object.keys(par.candidates[0]?.outputs ?? {});
+  const verified = (i) => (st.rows ?? []).find((r) => r.verified === i + 1);
+  const rows = par.candidates.map((c, i) => `<tr><td><b>#${i + 1}</b></td>
+    ${c.inputs.map((v, j) => `<td>${fmt(p.parameters[j]?.model ? v : toDisplay(p.parameters[j]?.kind ?? 'ratio', v, us))}</td>`).join('')}
+    ${outKeys.map((k) => { const v = verified(i)?.outputs?.[k]; return `<td>${fmt(toDisplay(OUTPUT_KINDS[k] ?? 'ratio', c.outputs[k], us))}${v !== undefined ? `<br><small>✓ ${fmt(toDisplay(OUTPUT_KINDS[k] ?? 'ratio', v, us))}</small>` : ''}</td>`; }).join('')}
+    <td>${fmt(c.desirability, 3)}</td>
+    <td class="nowrap"><button class="small-button" data-cand-verify="${i}">${icon('play', 'icon tiny')}<span>${e(t('cmd.verifyCandidate'))}</span></button> <button class="small-button" data-cand-apply="${i}">${icon('check', 'icon tiny')}<span>${e(t('cmd.applyCandidate'))}</span></button></td></tr>`).join('');
+  return `<section class="study-card wide"><h3>${icon('target')}<span>${e(t('study.candidates'))}</span><span class="muted">${e(t('study.frontSize', { n: par.front.length }))}</span></h3>
+    <table class="study-table"><thead><tr><th>#</th>${p.parameters.map((q) => `<th>${e(q.label)}</th>`).join('')}${outKeys.map((k) => `<th>${e(t(`out.${k}`))}<br><small>${e(unitLabel(OUTPUT_KINDS[k] ?? 'ratio', us))}</small></th>`).join('')}<th>${e(t('study.desirability'))}</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="sd-help">${e(t('study.candidatesHelp'))}</p></section>`;
+}
 
 export function studyTabHtml(ctx) {
   const { state, t } = ctx;
@@ -623,10 +779,12 @@ export function studyTabHtml(ctx) {
   const outs = sys ? (SYSTEMS[sys.type].outputs ?? []) : [];
   const rows = st.rows ?? [];
   const outKeys = [...new Set(rows.flatMap((r) => Object.keys(r.outputs ?? {})))];
-  const table = rows.length ? `<table class="study-table"><thead><tr><th>#</th>${p.parameters.map((q) => `<th>${e(q.label)}</th>`).join('')}${outKeys.map((k) => `<th>${e(t(`out.${k}`))}<br><small>${e(unitLabel(OUTPUT_KINDS[k] ?? 'ratio', us))}</small></th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.error ? 'error' : ''}"><td>${i + 1}</td>${r.inputs.map((v, j) => `<td>${fmt(p.parameters[j]?.model ? v : toDisplay(p.parameters[j]?.kind ?? 'ratio', v, us))}</td>`).join('')}${outKeys.map((k) => `<td>${r.outputs?.[k] !== undefined ? fmt(toDisplay(OUTPUT_KINDS[k] ?? 'ratio', r.outputs[k], us)) : r.error ? '!' : '…'}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="muted">${e(t('study.noRows'))}</p>`;
+  const onFront = new Set((st.fit?.pareto?.rows ?? []).map((k) => st.fit?.rowIds?.[k] ?? k));
+  const mark = (r, i) => `${i + 1}${onFront.has(i) ? ' ★' : ''}${r.verified ? ` ✓${r.verified}` : ''}`;
+  const table = rows.length ? `<table class="study-table"><thead><tr><th>#</th>${p.parameters.map((q) => `<th>${e(q.label)}</th>`).join('')}${outKeys.map((k) => `<th>${e(t(`out.${k}`))}<br><small>${e(unitLabel(OUTPUT_KINDS[k] ?? 'ratio', us))}</small></th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.error ? 'error' : ''}${onFront.has(i) ? ' front' : ''}"><td>${mark(r, i)}</td>${r.inputs.map((v, j) => `<td>${fmt(p.parameters[j]?.model ? v : toDisplay(p.parameters[j]?.kind ?? 'ratio', v, us))}</td>`).join('')}${outKeys.map((k) => `<td>${r.outputs?.[k] !== undefined ? fmt(toDisplay(OUTPUT_KINDS[k] ?? 'ratio', r.outputs[k], us)) : r.error ? '!' : '…'}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="muted">${e(t('study.noRows'))}</p>`;
   const fit = st.fit;
   const fitHtml = fit ? Object.entries(fit.surfaces ?? {}).map(([k, sfc]) => `<div class="fit-row"><b>${e(t(`out.${k}`))}</b><span>R² = ${fmt(sfc.r2, 4)}</span><span class="sens">${p.parameters.map((q, j) => `<span class="sens-bar" title="${e(q.label)}: ${fmt(sfc.sensitivity[j], 3)}"><i style="width:${Math.min(100, Math.abs(sfc.sensitivity[j]) * 50)}%;background:${sfc.sensitivity[j] >= 0 ? 'var(--accent)' : '#e5484d'}"></i><em>${e(q.label)}</em></span>`).join('')}</span></div>`).join('') : '';
-  const opt = fit?.optimum ? `<div class="study-opt">${icon('target')}<b>${e(t('study.optimum'))}</b>${p.parameters.map((q, j) => `<span>${e(q.label)} = ${fmt(q.model ? fit.optimum.inputs[j] : toDisplay(q.kind, fit.optimum.inputs[j], us))} ${e(q.model ? 'mm' : unitLabel(q.kind, us))}</span>`).join('')}${Object.entries(fit.optimum.outputs).map(([k, v]) => `<span>${e(t(`out.${k}`))} ≈ ${fmt(toDisplay(OUTPUT_KINDS[k] ?? 'ratio', v, us))} ${e(unitLabel(OUTPUT_KINDS[k] ?? 'ratio', us))}</span>`).join('')}</div>` : '';
+  const opt = fit?.optimum && !fit?.pareto?.candidates?.length ? `<div class="study-opt">${icon('target')}<b>${e(t('study.optimum'))}</b>${p.parameters.map((q, j) => `<span>${e(q.label)} = ${fmt(q.model ? fit.optimum.inputs[j] : toDisplay(q.kind, fit.optimum.inputs[j], us))} ${e(q.model ? 'mm' : unitLabel(q.kind, us))}</span>`).join('')}${Object.entries(fit.optimum.outputs).map(([k, v]) => `<span>${e(t(`out.${k}`))} ≈ ${fmt(toDisplay(OUTPUT_KINDS[k] ?? 'ratio', v, us))} ${e(unitLabel(OUTPUT_KINDS[k] ?? 'ratio', us))}</span>`).join('')}</div>` : '';
   return `<div class="study-tab">
     <section class="study-card"><h3>${icon('parameter')}<span>${e(t('study.parameters'))}</span><span class="grow"></span>${selectControl('$addParam', '', [['', t('study.addParam'), 'plus'], ...candidates.map((c) => [c.path, c.label, 'parameter'])], 'plus')}</h3>
       ${p.parameters.length ? `<table class="param-table"><thead><tr><th>${e(t('study.name'))}</th><th>${e(t('study.min'))}</th><th>${e(t('study.max'))}</th><th>${e(t('study.levels'))}</th><th></th></tr></thead><tbody>${params}</tbody></table>` : `<p class="muted">${e(t('study.noParams'))}</p>`}
@@ -635,11 +793,11 @@ export function studyTabHtml(ctx) {
       ${row('simDoe', t('study.method'), selectControl('study.method', st.method, [['ccd', t('opt.ccd'), 'simDoe'], ['fullFactorial', t('opt.fullFactorial'), 'grid'], ['lhs', t('opt.lhs'), 'dice']], 'simDoe'))}
       ${st.method === 'lhs' ? row('count', t('study.samples'), numberControl(ctx, 'study.samples', st.samples ?? 12, 'count', { integer: true, min: 4, max: 200, label: t('study.samples') })) : ''}
       ${row('simSystems', t('study.system'), sys ? `<span class="sd-value">${e(sys.name || t(`sys.${sys.type}`))}</span>` : `<span class="muted">${e(t('study.noSystem'))}</span>`)}
-      ${row('target', t('study.objective'), selectControl('study.objective', st.objective ?? outs[0] ?? '', outs.map((k) => [k, t(`out.${k}`), 'target']), 'target'))}
-      ${row('target', t('study.goal'), selectControl('study.goal', st.goal ?? 'min', [['min', t('opt.minimize'), 'arrowDown'], ['max', t('opt.maximize'), 'arrowUp']], 'target'))}
       <div class="sd-buttons">${button('runStudy', 'play', t('cmd.runStudy'), 'primary')}${button('fitStudy', 'chartLine', t('cmd.fitStudy'))}${button('clearStudy', 'trash', t('cmd.clearStudy'), 'danger')}</div>
     </section>
+    ${goalsCard(ctx, st, outs)}
     <section class="study-card wide"><h3>${icon('table')}<span>${e(t('study.results'))}</span><span class="muted">${rows.length}</span></h3>${table}</section>
+    ${candidatesCard(ctx, st)}
     <section class="study-card wide"><h3>${icon('chartLine')}<span>${e(t('study.surfaces'))}</span></h3>${fitHtml || `<p class="muted">${e(t('study.noFit'))}</p>`}${opt}<div class="study-chart">${ctx.studyChart?.() ?? ''}</div></section>
   </div>`;
 }

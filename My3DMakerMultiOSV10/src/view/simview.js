@@ -426,7 +426,9 @@ export class SimView {
       const body = this.faceBody[f];
       const hidden = this.hiddenBodies.has(body);
       for (let k = 0; k < 3; k++) {
-        if (values) {
+        // A node without a value (a body the result does not cover: the structure in a sound field)
+        // keeps its body colour.
+        if (values && Number.isFinite(values[this.info.tris[3 * t + k]])) {
           const n = this.info.tris[3 * t + k];
           mapColor(this.contour.norm(values[n]), this.contour.colormap, this.contour.bands, c);
         } else {
@@ -536,7 +538,8 @@ export class SimView {
     const s = this.scale * phase;
     if (!v || s === 0) { this.deformedPositions = null; pos.array.set(this.basePositions); }
     else {
-      const out = this.deformedPositions ?? new Float32Array(this.basePositions.length);
+      // (A buffer of the same size only: another mesh, a refined one, needs its own.)
+      const out = this.deformedPositions?.length === this.basePositions.length ? this.deformedPositions : new Float32Array(this.basePositions.length);
       for (let i = 0; i < tris.length; i++) { const n = tris[i]; for (let c = 0; c < 3; c++) out[3 * i + c] = this.basePositions[3 * i + c] + s * v[3 * n + c]; }
       this.deformedPositions = out;
       pos.array.set(out);
@@ -908,6 +911,45 @@ export class SimView {
       }
       e.needsUpdate = true;
       this.offsetMesh = Boolean(d);
+    }
+    this.render();
+  }
+
+  /** Highlighted lines over the model (picked edges, a result path): flat xyz pairs (model units), or null. */
+  setHighlightLines(segments, color = '#e5484d') {
+    for (const o of this.overlay.children.filter((x) => x.userData.highlight)) { this.overlay.remove(o); o.geometry.dispose(); o.material.dispose(); }
+    if (segments?.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(segments instanceof Float32Array ? segments : new Float32Array(segments), 3));
+      const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, linewidth: 2, depthTest: false, transparent: true, opacity: 0.95 }));
+      ls.userData.highlight = true;
+      ls.renderOrder = 8;
+      this.overlay.add(ls);
+    }
+    this.render();
+  }
+
+  /** Result paths: lines (flat xyz pairs, model units), end markers of radius r, and a picked start point. */
+  setPathLines(segments, r = 1, pending = null) {
+    for (const o of this.overlay.children.filter((x) => x.userData.path)) { this.overlay.remove(o); o.geometry.dispose(); o.material.dispose(); }
+    const color = '#7c3aed';
+    if (segments?.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segments), 3));
+      const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 }));
+      ls.userData.path = true;
+      ls.renderOrder = 8;
+      this.overlay.add(ls);
+    }
+    const ends = [];
+    for (let i = 0; i + 2 < (segments?.length ?? 0); i += 3) ends.push([segments[i], segments[i + 1], segments[i + 2]]);
+    if (pending) ends.push(pending);
+    for (const p of ends) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }));
+      m.position.set(...p);
+      m.userData.path = true;
+      m.renderOrder = 8;
+      this.overlay.add(m);
     }
     this.render();
   }

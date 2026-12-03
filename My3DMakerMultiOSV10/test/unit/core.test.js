@@ -164,7 +164,7 @@ test('STL round trip', () => {
   assert.ok(back.every((v, i) => Math.abs(v - tris[i]) < 1e-6));
   const text = `solid t\n${[0, 1, 2, 3].map((k) => `facet normal 0 0 1\nouter loop\n${[0, 1, 2].map((j) => `vertex ${tris.slice(9 * k + 3 * j, 9 * k + 3 * j + 3).join(' ')}`).join('\n')}\nendloop\nendfacet`).join('\n')}\nendsolid`;
   assert.equal(parseStl(new TextEncoder().encode(text)).length, 36);
-  assert.equal(MATERIALS.length, 24);
+  assert.equal(MATERIALS.length, 28);
 });
 
 test('cyclic symmetry, point mass and bushing go from the project to the solver in model units', () => {
