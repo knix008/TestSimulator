@@ -88,7 +88,7 @@ export async function run(url, test) {
     const line = (a, b2, n = 10) => Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b2.x - a.x) * i) / n, y: a.y + ((b2.y - a.y) * i) / n }));
     // menu bar → row (→ sub-menu row)
     const menu = async (menuId, ...rows) => {
-      await E(`document.getElementById('menubar-${menuId}').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); 1`);
+      await E(`(document.getElementById('menubar-${menuId}') ? (document.getElementById('menubar-${menuId}').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), 1) : import('/js/editor/menubarFit.js').then((f) => (f.openMenuById('${menuId}'), 1))); 1`);
       await sleep(150);
       const find = (label) => E(`(() => { const row = __tt.menuRow(${JSON.stringify(label)}); if (!row) return null; const b = row.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
       for (const [i, label] of rows.entries()) {
@@ -97,7 +97,7 @@ export async function run(url, test) {
           await sleep(200);
           // a menu closed by a late focus change (a dialog that just closed): open it again
           if (i === 0 && k % 3 === 2 && !(await E('!!document.querySelector("#context-menu .ctx-item") && document.querySelector("#context-menu").getClientRects().length > 0'))) {
-            await E(`document.getElementById('menubar-${menuId}').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); 1`);
+            await E(`(document.getElementById('menubar-${menuId}') ? (document.getElementById('menubar-${menuId}').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), 1) : import('/js/editor/menubarFit.js').then((f) => (f.openMenuById('${menuId}'), 1))); 1`);
           }
           r = await find(label);
         }

@@ -241,25 +241,73 @@ export function twoColumns(id) {
 export function autoCorrectSettingsRows({ srow }) {
   const o = acSettings();
   const opt = (k, label) => srow(t(label), '', check('', o[k], (v) => setAc({ [k]: v })));
-  const listBox = h('div', { class: 'tm-ac-list', 'data-testid': 'ac-list' });
+  // The replacement list: every entry a "from → to" cell, laid out down then across in as many
+  // columns as the longest entry allows, a page at a time — the whole box is visible, nothing
+  // inside it scrolls (Settings › AutoCorrect list). A click on a cell puts it in the boxes above
+  // to change it (Add replaces an entry with the same text); × deletes it.
+  const listBox = h('div', { class: 'tm-ac-list', 'data-testid': 'ac-list', role: 'list' });
   const find = h('input', { type: 'text', placeholder: t('ac.find'), class: 'tm-ac-find' });
   find.addEventListener('keydown', (e) => e.stopPropagation());
   const list = () => (Array.isArray(acSettings().list) ? acSettings().list : AC_BUILTIN).map((x) => [...x]);
+  const nf = h('input', { type: 'text', placeholder: t('ac.replace'), class: 'tm-ac-new-from' }), nt = h('input', { type: 'text', placeholder: t('ac.with'), class: 'tm-ac-new-to' });
+  const pageInfo = h('span', { class: 'tm-ac-page-info' });
+  const prev = ibtn('chevronLeft', '', () => { page--; fill(); }, { title: t('ac.prevPage'), cls: 'tm-ac-prev' });
+  const next = ibtn('chevronRight', '', () => { page++; fill(); }, { title: t('ac.nextPage'), cls: 'tm-ac-next' });
+  const count = h('span', { class: 'tm-ac-count dlg-hint' });
+  let page = 0;
+  let cols = 0;   // the columns that fit, found again whenever the box or the entries change
+  const ROW_H = 26, GAP = 4, MAX_COLS = 7;
+  const cell = (from, to, i) => {
+    const c = h('div', { class: 'tm-ac-row', role: 'listitem', tabindex: '0', title: `${from} → ${to}\n${t('ac.editTip')}` },
+      h('span', { class: 'tm-ac-from', text: from }), h('span', { class: 'tm-ac-arrow', text: '→' }), h('span', { class: 'tm-ac-to', text: to }));
+    const del = h('button', { type: 'button', class: 'tm-ac-del', title: t('btn.delete'), 'aria-label': t('btn.delete'), text: '×' });
+    del.addEventListener('click', (e) => { e.stopPropagation(); const l = list(); l.splice(i, 1); setAc({ list: l }); cols = 0; fill(); });
+    c.append(del);
+    const edit = () => { nf.value = from; nt.value = to; listBox.querySelectorAll('.tm-ac-row.on').forEach((x) => x.classList.remove('on')); c.classList.add('on'); nt.focus(); nt.select(); };
+    c.addEventListener('click', edit);
+    c.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); edit(); } else if (e.key === 'Delete') del.click(); });
+    return c;
+  };
   const fill = () => {
     const q = find.value.trim().toLowerCase();
-    listBox.innerHTML = '';
-    const all = list();
-    all.forEach(([from, to], i) => {
-      if (q && !from.toLowerCase().includes(q) && !to.toLowerCase().includes(q)) return;
-      const a = h('input', { type: 'text', value: from, 'aria-label': t('ac.replace') }), b = h('input', { type: 'text', value: to, 'aria-label': t('ac.with') });
-      for (const x of [a, b]) { x.addEventListener('keydown', (e) => e.stopPropagation()); x.addEventListener('change', () => { const l = list(); l[i] = [a.value, b.value]; setAc({ list: l }); }); }
-      listBox.appendChild(h('div', { class: 'tm-ac-row' }, a, h('span', { class: 'tm-ac-arrow', text: '→' }), b, ibtn('trash', '', () => { const l = list(); l.splice(i, 1); setAc({ list: l }); fill(); }, { title: t('btn.delete') })));
-    });
+    const shown = list().map((x, i) => [...x, i]).filter(([from, to]) => !q || from.toLowerCase().includes(q) || to.toLowerCase().includes(q));
+    const rows = Math.max(1, Math.floor((listBox.clientHeight - 8 + GAP) / (ROW_H + GAP)));
+    // one page: n columns of `rows` cells, each column as wide as its own longest entry
+    const lay = (n, p) => {
+      const per = rows * n;
+      const items = shown.slice(p * per, p * per + per);
+      const columns = [];
+      for (let c = 0; c * rows < items.length; c++) columns.push(h('div', { class: 'tm-ac-col' }, ...items.slice(c * rows, c * rows + rows).map(([from, to, i]) => cell(from, to, i))));
+      listBox.replaceChildren(...columns);
+    };
+    const fits = () => listBox.scrollWidth <= listBox.clientWidth + 0.5;
+    const pagesFor = (n) => Math.max(1, Math.ceil(shown.length / (rows * n)));
+    // the most columns for which every page fits the box (not laid out yet: a guess from the width)
+    if (!cols && listBox.clientWidth) {
+      cols = 1;
+      for (let n = MAX_COLS; n > 1; n--) {
+        let ok = true;
+        for (let p = 0; p < pagesFor(n) && ok; p++) { lay(n, p); ok = fits(); }
+        if (ok) { cols = n; break; }
+      }
+    }
+    const n = cols || Math.min(MAX_COLS, Math.max(2, Math.floor((listBox.clientWidth || 700) / 170)));
+    const pages = pagesFor(n);
+    page = Math.min(Math.max(0, page), pages - 1);
+    lay(n, page);
+    pageInfo.textContent = `${page + 1} / ${pages}`;
+    prev.disabled = page === 0;
+    next.disabled = page >= pages - 1;
+    pager.hidden = pages < 2;
+    count.textContent = t('ac.count', { n: shown.length });
   };
-  find.addEventListener('input', fill);
-  const nf = h('input', { type: 'text', placeholder: t('ac.replace'), class: 'tm-ac-new-from' }), nt = h('input', { type: 'text', placeholder: t('ac.with'), class: 'tm-ac-new-to' });
+  const pager = h('span', { class: 'tm-ac-pager' }, prev, pageInfo, next);
+  // laid out once the box has its size (and again when it changes: the pane height, language, fonts)
+  let lastSize = '';
+  new ResizeObserver(() => { const size = `${listBox.clientWidth}x${listBox.clientHeight}`; if (listBox.clientWidth && size !== lastSize) { lastSize = size; cols = 0; fill(); } }).observe(listBox);
+  find.addEventListener('input', () => { page = 0; cols = 0; fill(); });
   for (const x of [nf, nt]) x.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') add(); });
-  const add = () => { if (!nf.value.trim()) return; const l = list().filter(([f]) => f !== nf.value.trim()); l.unshift([nf.value.trim(), nt.value]); setAc({ list: l }); nf.value = ''; nt.value = ''; find.value = ''; fill(); };
+  const add = () => { if (!nf.value.trim()) return; const l = list().filter(([f]) => f !== nf.value.trim()); l.unshift([nf.value.trim(), nt.value]); setAc({ list: l }); nf.value = ''; nt.value = ''; find.value = ''; page = 0; cols = 0; fill(); };
   fill();
   return [
     h('div', { class: 'gallery-head', html: `${icon('autocorrect')} ${escapeHtml(t('ac.title'))}` }),
@@ -268,6 +316,6 @@ export function autoCorrectSettingsRows({ srow }) {
     h('div', { class: 'tm-ac-head' }, h('b', { text: t('ac.listTitle') }), find),
     h('div', { class: 'tm-ac-add' }, nf, h('span', { class: 'tm-ac-arrow', text: '→' }), nt, ibtn('plus', t('btn.add'), add)),
     listBox,
-    h('div', { class: 'ibtn-row' }, ibtn('refresh', t('ac.reset'), () => { setAc({ list: null }); fill(); })),
+    h('div', { class: 'tm-ac-foot' }, ibtn('refresh', t('ac.reset'), () => { setAc({ list: null }); page = 0; cols = 0; fill(); }), count, pager),
   ];
 }

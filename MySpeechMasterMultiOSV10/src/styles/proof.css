@@ -155,3 +155,12 @@
 .org-slide { display: flex; gap: 8px; align-items: baseline; padding: 2px 4px; }
 .org-n { min-width: 22px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .proof-rule-grid { display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 4px 14px; justify-items: start; }
+/* review pane: the count on one line (wraps between its parts, never cut), a green check when done */
+.proof-count { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.proof-count .pc-num, .proof-count .dlg-hint { white-space: nowrap; }
+.proof-count .dlg-hint { margin: 0; }
+.proof-ok { display: inline-flex; margin-left: auto; color: #22c55e; cursor: help; }
+.proof-ok svg { width: 16px; height: 16px; }
+.proof-sub-tip { display: flex; align-items: center; gap: 6px; }
+.proof-sub-info { display: inline-flex; cursor: help; }
+.proof-sub-info svg { width: 14px; height: 14px; }

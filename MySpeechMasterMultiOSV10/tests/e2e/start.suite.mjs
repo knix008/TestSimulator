@@ -66,6 +66,9 @@ export async function run(url, test) {
       ok(r.length === 7, `cards ${r.length}`);
       for (const c of r) ok((c.id === 'hero' ? !c.move && !c.grip : c.move && c.grip) && c.pos === 'absolute', `card ${c.id}: ${JSON.stringify(c)}`);
       ok(r.map((c) => c.id).join() === 'hero,start,recent,templates,features,samples,background', r.map((c) => c.id).join());
+      // the program card is fixed but looks like the others: one border for every card
+      const borders = await E(`[...new Set([...document.querySelectorAll('.sp-card')].map((c) => { const s = getComputedStyle(c); return \`\${s.borderTopWidth} \${s.borderTopStyle} \${s.borderTopColor}\`; }))]`);
+      ok(borders.length === 1, `one card border: ${JSON.stringify(borders)}`);
       ok(await E('!!document.querySelector(\'.sp-top [data-act="start-settings"]\') && !!document.querySelector(\'.sp-top [data-act="reset-layout"]\')'), 'top tools');
       ok(!(await E('!!document.querySelector(".sp-board .theme-card, .sp-card-theme, .sp-card-themes")')), 'no theme card on the start screen');
     });
@@ -470,7 +473,8 @@ export async function run(url, test) {
           if (r.right > Math.min(br.right, innerWidth) + 0.5 || r.left < br.left - 0.5) out.push(id + ' item clipped: ' + (c.id || c.className) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + ' bar ..' + Math.round(Math.min(br.right, innerWidth)));
         }
         const rs = items.map((c) => [c, c.getBoundingClientRect()]).filter(([, r]) => r.width >= 1).sort((a, b) => a[1].left - b[1].left);
-        for (let i = 1; i < rs.length; i++) if (rs[i][1].left < rs[i - 1][1].right - 0.5) out.push(id + ' overlap: ' + (rs[i - 1][0].id || rs[i - 1][0].className) + ' / ' + (rs[i][0].id || rs[i][0].className));
+        // (menus may wrap onto more rows: only items on the same row can overlap)
+        for (let i = 1; i < rs.length; i++) for (let j = 0; j < i; j++) if (rs[i][1].left < rs[j][1].right - 0.5 && rs[i][1].top < rs[j][1].bottom - 0.5 && rs[j][1].top < rs[i][1].bottom - 0.5) out.push(id + ' overlap: ' + (rs[j][0].id || rs[j][0].className) + ' / ' + (rs[i][0].id || rs[i][0].className));
         if (id === 'toolbar' && bar.scrollWidth > bar.clientWidth + 1) out.push('toolbar content wider than the bar');
       }
       if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page wider than the window');
@@ -499,25 +503,24 @@ export async function run(url, test) {
       ok(!problems.length, problems.slice(0, 20).join('\n'));
       noErrors();
     });
-    await test('menubar', 'narrow window: menus go icon-only, then into "»" which opens them; Alt+letter opens a menu that is in "»"', async () => {
+    await test('menubar', 'every menu label shows from 1100 px on one row; a narrower window wraps the menus onto more rows (labels kept, nothing clipped); Alt+letter opens a menu under Advanced', async () => {
       await p.unpinViewport();
+      const MB = `({ rows: Number(document.getElementById('menubar-menus').dataset.rows), h: document.getElementById('menubar').offsetHeight, unlabeled: [...document.querySelectorAll('#menubar-menus > .menubar-btn:not(#menubar-more)')].filter((b) => !b.getClientRects().length || ![...b.children].some((c) => !c.classList.contains('mb-ico') && c.textContent.trim() && c.getClientRects().length)).map((b) => b.id), more: !document.getElementById('menubar-more')?.hidden })`;
+      for (const lang of ['ko', 'en']) {
+        await E(`__msm.ui.setLanguage('${lang}').then(() => 1)`);
+        await p.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false });
+        await sleep(400);
+        const wide = await E(MB);
+        ok(wide.rows === 1 && !wide.unlabeled.length && !wide.more, `${lang} 1100 px: ${JSON.stringify(wide)}`);
+      }
       await p.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 900, deviceScaleFactor: 1, mobile: false });
       await sleep(400);
-      const st = await E(`({ hidden: [...document.querySelectorAll('#menubar-menus > .mb-overflow')].map((b) => b.id.replace('menubar-', '')), iconOnly: document.querySelectorAll('#menubar-menus > .mb-icon-only').length, more: !document.getElementById('menubar-more').hidden })`);
-      ok(st.more && st.hidden.length > 0 && st.iconOnly > 0, JSON.stringify(st));
+      const st = await E(MB);
+      ok(st.rows >= 2 && st.h > 40 && !st.unlabeled.length && !st.more, `640 px wraps: ${JSON.stringify(st)}`);
       const r = (await E(BARS_JS)).out.filter((x) => /^menubar|menu unreachable/.test(x));
       ok(!r.length, r.join('\n'));
-      // » lists exactly the hidden menus
-      const m = await center('#menubar-more');
-      await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: m.x, y: m.y, button: 'left', buttons: 1, clickCount: 1 });
-      await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: m.x, y: m.y, button: 'left', clickCount: 1 });
-      await sleep(300);
-      const labels = await E(`[...document.querySelectorAll('#context-menu .ctx-label')].filter((x) => x.getClientRects().length).map((x) => x.textContent.trim())`);
-      const want = await E(`(async () => { const { STRINGS } = await import('/js/core/strings.js'); const { menubarDefs } = await import('/js/editor/menus.js'); const h = ${JSON.stringify(st.hidden)}; return menubarDefs().filter((d) => h.includes(d.id)).map((d) => STRINGS[d.label][1]); })()`);
-      ok(JSON.stringify(labels.slice(0, want.length)) === JSON.stringify(want), `» ${labels} vs ${want}`);
-      await E('window.ContextMenu.hide(); 1');
-      // Alt+letter on a menu inside »
-      const id = st.hidden[st.hidden.length - 1];
+      // Alt+letter on a menu that lives under Advanced
+      const id = 'review';
       const key = await E(`import('/js/editor/menubarFit.js').then((f) => [...f.menuMnemonics()].find(([, v]) => v === '${id}')[0])`);
       await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: key.toLowerCase(), code: `Key${key}`, modifiers: 1, windowsVirtualKeyCode: key.charCodeAt(0) });
       await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: key.toLowerCase(), code: `Key${key}`, modifiers: 1, windowsVirtualKeyCode: key.charCodeAt(0) });

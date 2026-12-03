@@ -66,7 +66,7 @@ export async function run(url, test) {
     const type = async (s, delay = 25) => { for (const ch of s) { await p.send('Input.insertText', { text: ch }); await sleep(delay); } };
     let lastMenuAt = null;
     const openMenuAt = async (x, y) => { lastMenuAt = { x, y }; for (let i = 0; i < 3; i++) { await click(x, y, { button: 'right', wait: 350 }); if ((await E('__tm.labels().length')) > 0) return; await E(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`); await sleep(150); } };
-    const openMenubar = async (id) => { const r = await E(`__tm.rect('#menubar-${id}')`); await mouse('mouseMoved', r.cx, r.cy); await mouse('mousePressed', r.cx, r.cy, 1); await mouse('mouseReleased', r.cx, r.cy, 0); await sleep(350); lastMenuAt = null; };
+    const openMenubar = async (id) => { if (await E(`!document.getElementById('menubar-${id}') && import('/js/editor/menubarFit.js').then((f) => f.openMenuById('${id}'))`)) { await sleep(350); lastMenuAt = null; return; } const r = await E(`__tm.rect('#menubar-${id}')`); await mouse('mouseMoved', r.cx, r.cy); await mouse('mousePressed', r.cx, r.cy, 1); await mouse('mouseReleased', r.cx, r.cy, 0); await sleep(350); lastMenuAt = null; };
     const pickMenu = async (text, { hover = false } = {}) => {
       await sleep(150);
       for (let i = 0; i < 5; i++) {
@@ -586,7 +586,22 @@ export async function run(url, test) {
       ok(await E(`document.querySelector('#settings-overlay .set-tab.active')?.dataset.tab`) === 'autocorrect', 'opens on the AutoCorrect tab');
       await E(`document.querySelector('#settings-overlay .set-tab[data-tab=acList]').click()`); await sleep(300);   // the replacement list is the next tab
       ok(await E(`!!document.querySelector('[data-testid="ac-list"]')`), 'list in Settings');
-      ok(await E(`document.querySelectorAll('[data-testid="ac-list"] .tm-ac-row').length`) > 50, 'Korean and English entries');
+      ok(Number((await E(`document.querySelector('.tm-ac-count').textContent`)).match(/[0-9]+/)[0]) > 50, 'Korean and English entries');
+      ok(await E(`document.querySelectorAll('[data-testid="ac-list"] .tm-ac-row').length`) >= 12, 'a page of entries');
+      // the whole list box is visible: columns and pages, no scroll bar inside it or the tab
+      ok(await E(`(() => { const l = document.querySelector('[data-testid="ac-list"]'); return l.scrollWidth <= l.clientWidth + 1 && l.scrollHeight <= l.clientHeight + 1; })()`), 'list box: nothing cut off');
+      ok(await E(`(() => { const p = document.querySelector('#settings-overlay .set-pane:not(.set-probe)'); return p.scrollHeight <= p.clientHeight + 1; })()`), 'tab: no scroll bar');
+      ok(await E(`document.querySelectorAll('[data-testid="ac-list"] .tm-ac-col').length`) >= 3, 'several columns');
+      ok(await E(`[...document.querySelectorAll('[data-testid="ac-list"] .tm-ac-from, [data-testid="ac-list"] .tm-ac-to')].every((x) => x.scrollWidth <= x.clientWidth + 1)`), 'no entry cut short');
+      const page1 = await E(`document.querySelector('[data-testid="ac-list"] .tm-ac-from').textContent`);
+      ok(/^1 [/] [2-9]/.test(await E(`document.querySelector('.tm-ac-page-info').textContent`)), 'pages');
+      await clickSel('.tm-ac-next'); await sleep(150);
+      ok(/^2 [/]/.test(await E(`document.querySelector('.tm-ac-page-info').textContent`)) && (await E(`document.querySelector('[data-testid="ac-list"] .tm-ac-from').textContent`)) !== page1, 'next page');
+      await clickSel('.tm-ac-prev'); await sleep(150);
+      // a click on an entry puts it in the boxes above to change it
+      await clickSel('[data-testid="ac-list"] .tm-ac-row'); await sleep(150);
+      ok(await E(`document.querySelector('.tm-ac-new-from').value`) === page1, 'click fills the boxes');
+      await E(`document.querySelector('.tm-ac-new-from').value = ''; document.querySelector('.tm-ac-new-to').value = ''; 1`);
       await clickSel('.tm-ac-new-from'); await type('qqq', 10);
       await clickSel('.tm-ac-new-to'); await type('Quick brown', 10);
       await key('Enter'); await sleep(200);

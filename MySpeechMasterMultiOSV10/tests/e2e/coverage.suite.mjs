@@ -1411,8 +1411,7 @@ export async function run(url, test) {
     // the element under the pointer (the menu can still settle just after it opened)
     const reviewRow = async (label) => {
       await E('window.ContextMenu?.hide?.(); 1');
-      const mb = await E('__cv.rect("#menubar-review")');
-      await click(mb.cx, mb.cy); await sleep(300);
+      await E(`import('/js/editor/menubarFit.js').then((f) => f.openMenuById('review'))`); await sleep(300);   // Review is under menu bar › Advanced
       return E(`(() => { const r = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.getClientRects().length && (x.querySelector('.ctx-label')?.textContent || '').trim() === ${JSON.stringify(label)}); if (!r) return null; r.scrollIntoView({ block: 'nearest' }); const q = r.getBoundingClientRect(); return { x: q.left + Math.min(60, q.width / 2), y: q.top + q.height / 2, disabled: r.classList.contains('disabled') || r.getAttribute('aria-disabled') === 'true', title: r.title || '' }; })()`);
     };
     const clickReviewRow = async (label) => {

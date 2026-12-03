@@ -5,6 +5,7 @@ import { store } from '../core/store.js';
 import { t, getLang } from '../core/i18n.js';
 import { escapeHtml } from '../core/util.js';
 import { h } from '../editor/controls.js';
+import { icon } from '../editor/uiIcons.js';
 import { canvas } from '../editor/canvas.js';
 import { toast } from '../editor/dialogs.js';
 import { pbtn, btnGrid, note, busy } from './proofUi.js';
@@ -54,10 +55,10 @@ export async function renderSpelling(el, o = {}) {
   const it = issues[idx] || null;
   curKey = it ? keyOf(it) : null;
   const nSp = issues.filter((x) => x.kind === 'spelling' && !x.ai).length, nAi = issues.length - nSp;
-  const out = [h('div', { class: 'proof-count', html: `<b>${issues.length}</b> ${escapeHtml(t('proof.issues'))} <span class="dlg-hint">${escapeHtml(t('proof.issueSplit', { s: nSp, g: nAi }))}</span>` })];
+  // the count, its split, and — nothing left — a green check whose tooltip says so (no empty-looking box)
+  const out = [h('div', { class: 'proof-count', html: `<span class="pc-num"><b>${issues.length}</b> ${escapeHtml(t('proof.issues'))}</span><span class="dlg-hint">${escapeHtml(t('proof.issueSplit', { s: nSp, g: nAi }))}</span>${it ? '' : `<span class="proof-ok" title="${escapeHtml(t('proof.done'))}">${icon('check')}</span>`}` })];
 
   if (!it) {
-    out.push(note(t('proof.done'), 'ok'));
     setHighlight('msm-spell-current', []);
   } else {
     // move to the issue only when it becomes the current one (a redraw after an unrelated edit must not steal the selection)
@@ -93,9 +94,10 @@ export async function renderSpelling(el, o = {}) {
     ));
   }
 
-  // AI checks
-  out.push(h('div', { class: 'proof-sub', text: t('proof.aiChecks') }));
+  // AI checks (how they work, and "grammar is off", are the tooltip of the heading's ⓘ)
   const P = proofSettings();
+  const aiTip = [!P.grammarCheck ? t('proof.grammarOff') : null, t('proof.koreanNote')].filter(Boolean).join(String.fromCharCode(10, 10));
+  out.push(h('div', { class: 'proof-sub proof-sub-tip' }, h('span', { text: t('proof.aiChecks') }), h('span', { class: 'proof-sub-info', title: aiTip, html: icon('info') })));
   const aiGr = P.grammarCheck && P.grammarAi;
   out.push(btnGrid(2,
     aiGr ? pbtn('proofGrammar', t('proof.aiGrammarSlide'), () => runAi(el, 'slide', 'grammar')) : null,
@@ -103,10 +105,8 @@ export async function renderSpelling(el, o = {}) {
     P.koreanAi ? pbtn('proofLang', t('proof.aiKoreanSlide'), () => runAi(el, 'slide', 'korean')) : null,
     P.koreanAi ? pbtn('proofLang', t('proof.aiKoreanDeck'), () => runAi(el, 'deck', 'korean')) : null,
   ));
-  if (!P.grammarCheck) out.push(note(t('proof.grammarOff'), 'info'));
   if (ai.busy) out.push(busy(t('ai.generating')), btnGrid(1, pbtn('stop', t('btn.stop'), () => ctl?.abort())));
   else if (ai.msg) out.push(note(ai.msg, ai.kind));
-  out.push(note(t('proof.koreanNote'), 'info'));
   out.push(btnGrid(2,
     pbtn('settings', t('proof.grammarOptions'), () => import('../editor/settingsDialog.js').then((m) => m.openSettings('grammar'))),
     pbtn('refresh', t('proof.recheck'), () => { session.ignoredOnce.clear(); session.ignored.clear(); session.ignoredGrammar.clear(); curKey = null; rerender(el); refreshSquiggles(); }),

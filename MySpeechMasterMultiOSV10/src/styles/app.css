@@ -6,6 +6,9 @@ button { font: inherit; }
 [hidden] { display: none !important; }
 
 /* ── menu bar extras ── */
+/* settings gear: blue on light themes; a lighter blue with a pale edge on dark ones (it disappeared there) */
+:root { --ic-gear: #2563eb; --ic-gear-line: #1e3a8a; --ic-gear-hole: #ffffff; }
+[data-theme-kind="dark"] { --ic-gear: #60a5fa; --ic-gear-line: #dbeafe; --ic-gear-hole: #0f172a; }
 .mb-ico { display: inline-flex; width: 15px; height: 15px; }
 .mb-ico svg { width: 15px; height: 15px; }
 .menubar-btn .mb-ico svg { fill: none; }
@@ -37,8 +40,8 @@ body.home-open #main-area, body.home-open #status-bar .doc-only { display: none;
 html.boot-home #main-area, html.boot-home #status-bar .doc-only { display: none; }
 html.boot-home #start-page[hidden] { display: block !important; }
 .side-panel { display: flex; flex-direction: column; background: var(--sidebar-bg); min-width: 0; flex-shrink: 0; position: relative; }
-#left-panel { width: var(--left-w, 230px); border-right: 1px solid var(--border); }
-#right-panel { width: var(--right-w, 300px); border-left: 1px solid var(--border); }
+#left-panel { width: var(--left-w, 265px); border-right: 1px solid var(--border); }
+#right-panel { width: var(--right-w, 265px); border-left: 1px solid var(--border); }
 .panel-header { display: flex; align-items: center; gap: 6px; height: 30px; min-height: 30px; padding: 0 4px 0 10px; background: var(--panel-title-bg); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; text-transform: none; }
 .panel-icon { display: inline-flex; width: 16px; height: 16px; flex: none; }
 .panel-icon svg, .tab-ico svg { width: 16px; height: 16px; }
@@ -266,17 +269,17 @@ body.no-rulers #editor-area { grid-template-columns: 0 1fr; grid-template-rows: 
 .ai-dot.ok { background: #22c55e; } .ai-dot.bad { background: #ef4444; }
 
 /* ── status bar ── */
-#status-bar { display: flex; align-items: center; height: 24px; min-height: 24px; background: var(--status-bg); color: var(--status-text); font-size: 12px; padding: 0 6px; gap: 2px; overflow: hidden; }
+#status-bar { display: flex; align-items: center; height: 24px; min-height: 24px; background: var(--status-bg); color: var(--status-text); border-top: 1px solid var(--toolbar-border, var(--border)); box-sizing: border-box; font-size: 12px; padding: 0 6px; gap: 2px; overflow: hidden; }
 #status-bar .status-item { padding: 0 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
 #status-bar .status-item svg { width: 14px; height: 14px; }
-#status-bar .status-sep { width: 1px; height: 12px; background: rgba(255,255,255,.35); }
+#status-bar .status-sep { width: 1px; height: 12px; background: color-mix(in srgb, var(--status-text) 30%, transparent); }
 #status-bar .status-spacer { flex: 1; }
 .status-btn { cursor: pointer; border-radius: 3px; }
-.status-btn:hover { background: rgba(255,255,255,.15); }
+.status-btn:hover { background: var(--btn-hover); }
 .status-zoom { display: inline-flex; align-items: center; gap: 3px; padding-left: 6px; }
-.status-zoom input[type=range] { width: 110px; accent-color: #fff; }
-.st-zbtn { border: none; background: transparent; color: #fff; width: 20px; height: 20px; border-radius: 3px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
-.st-zbtn:hover { background: rgba(255,255,255,.18); }
+.status-zoom input[type=range] { width: 110px; accent-color: var(--accent); }
+.st-zbtn { border: none; background: transparent; color: inherit; width: 20px; height: 20px; border-radius: 3px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.st-zbtn:hover { background: var(--btn-hover); }
 .st-zbtn svg { width: 14px; height: 14px; }
 #st-zoom-val { width: 40px; text-align: right; }
 .flag-icon { width: 18px; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.25); flex: none; }
@@ -683,7 +686,10 @@ body:not(.frameless) .win-resize-grip { display: none; }
 .set-pane .gallery-head svg { width: 14px; height: 14px; vertical-align: -2px; }
 .set-pane .settings-sub { display: none; }
 .set-pane .tm-ac-head { margin-top: 4px; }
-.set-pane .tm-ac-list { max-height: 360px; }
+/* AutoCorrect list tab: the list box takes the height the pane has left (its rows follow it), so the
+   tab never scrolls; while the tabs are measured (.set-probe) it counts at its small base height */
+.set-pane[data-tab="acList"] { display: flex; flex-direction: column; }
+.set-pane[data-tab="acList"] > .tm-ac-list { flex: 1 1 0; height: auto; min-height: 120px; }
 .set-pane .dlg-hint { margin-left: 0; }
 .set-pane .tts-model { column-gap: 12px; }
 /* Start Screen tab: the background card's scene tiles, five to a row so every name shows whole */

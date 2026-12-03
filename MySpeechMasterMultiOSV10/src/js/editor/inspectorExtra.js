@@ -132,6 +132,15 @@ export function genericSection(e, same = [e]) {
 export function tidyPane(root = document.getElementById('inspector')) {
   if (!root) return;
   hintsToTips(root);
+  // a row label that only repeats its section heading (Fill › Fill, Line › Line): not shown — the
+  // control stays in the control column, so the rows still line up
+  for (const sec of root.querySelectorAll('.insp-sec')) {
+    const head = sec.querySelector(':scope > h4')?.textContent.trim();
+    for (const row of sec.querySelectorAll(':scope > .insp-row')) {
+      const lab = row.querySelector(':scope > label');
+      row.classList.toggle('same-as-head', !!head && lab?.textContent.trim() === head);
+    }
+  }
   // check boxes whose text is a bare text node: put it in a span so it can end in … (tooltip = full text)
   for (const lab of root.querySelectorAll('label.dlg-check, .dlg-check')) {
     for (const n of [...lab.childNodes]) {
@@ -219,12 +228,15 @@ export function tidyPane(root = document.getElementById('inspector')) {
 /** Task Pane tab strip: if the tabs don't all fit, the tabs that are not selected show just their
  *  icon (full name in the tooltip), so no tab is ever shown cut off. */
 export function tidyTabs(list = document.getElementById('right-tabs')) {
-  if (!list) return;
+  if (!list || !list.clientWidth) return;
   const tabs = [...list.querySelectorAll('.panel-tab')];
   for (const tb of tabs) if (!tb.title) tb.title = tb.textContent.trim();
-  list.classList.remove('compact');
-  const over = list.scrollWidth > list.clientWidth + 1;
-  list.classList.toggle('compact', over);
+  for (const tb of tabs) tb.classList.remove('ts-off');
+  list.classList.remove('compact', 'icons');
+  const over = () => list.scrollWidth > list.clientWidth + 1;
+  // 1. the others icon-only, 2. every tab icon-only (a long selected name no longer pushes tabs out)
+  if (over()) list.classList.add('compact');
+  if (over()) { list.classList.remove('compact'); list.classList.add('icons'); }
   fitWholeTabs(list, tabs);
 }
 /** Still too many: show only the whole tabs that fit around the selected one; the others step
@@ -254,6 +266,7 @@ export function initPaneTidy() {
   if (!root || tidyWired) return;
   tidyWired = true;
   const tabs = document.getElementById('right-tabs');
+  const left = document.getElementById('left-tabs');   // the left panel's tabs fit the same way
   let queued = false;
   let mo, to;
   const run = () => {
@@ -261,13 +274,13 @@ export function initPaneTidy() {
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      tidyPane(root); tidyTabs(tabs);
+      tidyPane(root); tidyTabs(tabs); tidyTabs(left);
       mo?.takeRecords(); to?.takeRecords();   // our own changes must not start another round
     });
   };
   mo = new MutationObserver(run);
   mo.observe(root, { childList: true, subtree: true });
-  if (tabs) { to = new MutationObserver(run); to.observe(tabs, { attributes: true, subtree: true, attributeFilter: ['class'], childList: true }); }
-  if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(run); ro.observe(root); if (tabs) ro.observe(tabs); }
+  if (tabs || left) { to = new MutationObserver(run); for (const l of [tabs, left].filter(Boolean)) to.observe(l, { attributes: true, subtree: true, attributeFilter: ['class'], childList: true }); }
+  if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(run); ro.observe(root); for (const l of [tabs, left].filter(Boolean)) ro.observe(l); }
   run();
 }

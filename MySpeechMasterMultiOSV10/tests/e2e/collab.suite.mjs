@@ -39,7 +39,7 @@ export async function run(url, test) {
     };
     const typeIn = async (sel, text, pg = p) => { await click(sel, pg); await pg.type(text); await sleep(80); };
     const menu = async (menuId, label, pg = p) => {
-      await pg.eval(`document.getElementById('menubar-${menuId}').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
+      await pg.eval(`(document.getElementById('menubar-${menuId}') ? (document.getElementById('menubar-${menuId}').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), 1) : import('/js/editor/menubarFit.js').then((f) => (f.openMenuById('${menuId}'), 1)))`);
       await sleep(250);
       const found = await pg.eval(`(() => { const it = [...document.querySelectorAll('#context-menu .ctx-item, .ctx-submenu .ctx-item')].find((x) => x.querySelector('.ctx-label')?.textContent.trim() === ${JSON.stringify(label)}); if (!it) return false; it.setAttribute('data-test-pick', '1'); return true; })()`);
       ok(found, `menu item ${label}`);
@@ -58,7 +58,7 @@ export async function run(url, test) {
       await E(`__msm.settings.patch('db', { owner: 'kim' })`);
       if (await E('!__msm.store.doc')) { await E('__msm.run("new")'); await sleep(500); }
       ok(await E('!!document.querySelector("#bottom-tabs [data-tab=versions]")'), 'versions tab');
-      ok(await E('!!document.getElementById("menubar-review")'), 'review menu');
+      ok(await E(`import('/js/editor/menus.js').then((m) => m.allMenuDefs().some((d) => d.id === 'review') && m.ADVANCED_MENUS.includes('review'))`) && await E('!!document.getElementById("menubar-advanced")'), 'review menu (under Advanced)');
       noErrors();
     });
     await test('setup', 'a new presentation with three slides', async () => {
@@ -380,7 +380,7 @@ export async function run(url, test) {
       ok(rows === 0, `no heartbeats written (${rows})`);
       ok(await E('!document.querySelector("#collab-avatars .co-avatar-btn")'), 'no avatars');
       // the Review menu's AutoSave toggle is disabled, with the reason as its tooltip
-      await E(`document.getElementById('menubar-review').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
+      await E(`import('/js/editor/menubarFit.js').then((f) => f.openMenuById('review'))`);   // Review is under menu bar › Advanced
       await sleep(250);
       const toggle = await E(`(() => { const it = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.textContent.includes('Co-authoring AutoSave')); return it ? { disabled: it.classList.contains('disabled'), title: it.title } : null; })()`);
       await E('ContextMenu.hide()');

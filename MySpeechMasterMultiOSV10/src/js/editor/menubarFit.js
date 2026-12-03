@@ -1,8 +1,8 @@
 // Menu bar that never clips (package start; user rule: nothing in the menu / tool bars is cut).
-// As the window narrows: 1. the document name shrinks (ellipsis, CSS), 2. menus turn
-// icon-only from the right (name + Alt key in the tooltip), 3. trailing menus move into a
-// "»" menu that opens them as submenus. Brand, Home, panel toggles and window buttons always
-// stay. Alt+letter opens any menu, also one that is inside "»".
+// As the window narrows: 1. the document name shrinks (ellipsis, CSS), 2. the menus wrap onto
+// more rows and the bar grows taller — every menu keeps its label (user rule 2026-12-03: labels
+// always shown, several rows are fine). Brand, Home, panel toggles and window buttons always stay.
+// Alt+letter opens any menu. (The older "»" overflow menu is kept for openMenuById but unused.)
 import { t, getLang } from '../core/i18n.js';
 import { STRINGS } from '../core/strings.js';
 import { icon } from './uiIcons.js';
@@ -11,6 +11,7 @@ const $ = (id) => document.getElementById(id);
 const MORE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7l5 5-5 5M13 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const TITLE_MIN = 24;   // px kept for the document name ("…")
 let defsFn = null;
+let allDefsFn = null;   // every menu, also those under menu bar › Advanced (Alt letters reach them too)
 let mnemonics = new Map();   // letter → menu id
 
 /** Alt letters: the first letter of each menu's English name that is still free. */
@@ -92,21 +93,25 @@ export function fitMenubar() {
   for (const c of bar.children) if (c !== box && c.id !== 'titlebar-file' && c.getClientRects().length) other += c.getBoundingClientRect().width + 1;
   const room = bar.clientWidth - other;
   const fits = () => box.scrollWidth <= room - 2;   // sub-pixel widths: keep 2 px spare
-  // 1. icon-only, from the right
-  for (let i = btns.length - 1; i >= 0 && !fits(); i--) btns[i].classList.add('mb-icon-only');
-  // 2. trailing menus into "»"
+  // one row when it fits; otherwise the menus wrap inside the room they have (labels stay)
+  box.classList.remove('mb-wrap');
+  bar.classList.remove('mb-multi');
+  box.style.width = '';
   if (!fits()) {
-    more.hidden = false;
-    for (let i = btns.length - 1; i >= 0 && !fits(); i--) btns[i].classList.add('mb-overflow');
+    box.classList.add('mb-wrap');
+    bar.classList.add('mb-multi');
+    box.style.width = `${Math.max(0, Math.floor(room - 2))}px`;
   }
+  box.dataset.rows = String(new Set(btns.map((b) => Math.round(b.getBoundingClientRect().top))).size);
   box.dataset.fit = `${btns.filter((b) => !b.classList.contains('mb-icon-only')).length}/${btns.filter((b) => !b.classList.contains('mb-overflow')).length}/${btns.length}`;
 }
 
 let wired = false;
 /** Starts the fitting (after buildMenubar) and the Alt+letter keys. */
-export function initMenubarFit(menubarDefs) {
+export function initMenubarFit(menubarDefs, allMenuDefs = menubarDefs) {
   defsFn = menubarDefs;
-  mnemonics = assignMnemonics(menubarDefs());
+  allDefsFn = allMenuDefs;
+  mnemonics = assignMnemonics([...allMenuDefs(), ...menubarDefs().filter((m) => !allMenuDefs().some((x) => x.id === m.id))]);
   fitMenubar();
   if (wired) return;
   wired = true;
@@ -133,7 +138,16 @@ export function initMenubarFit(menubarDefs) {
 /** Opens a menu bar menu, wherever it is (on the bar or inside "»"). */
 export function openMenuById(id) {
   const btn = $(`menubar-${id}`);
-  if (!btn) return false;
+  if (!btn) {
+    // a menu gathered under Advanced: opens right below the Advanced button
+    const m = (allDefsFn?.() || []).find((x) => x.id === id);
+    const adv = $('menubar-advanced');
+    if (!m || !adv) return false;
+    const r = adv.getBoundingClientRect();
+    adv.classList.add('is-open');
+    window.ContextMenu?.show(r.left, r.bottom + 2, m.items(), { onHide: () => adv.classList.remove('is-open') });
+    return true;
+  }
   if (btn.classList.contains('mb-overflow')) { openMore(id); return true; }
   btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
   return true;

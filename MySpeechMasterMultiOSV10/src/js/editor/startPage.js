@@ -357,6 +357,15 @@ function applyCardAlpha() {
 function wire() {
   if (wired) return;
   wired = true;
+  // the theme is applied to <html> after the 'uiTheme' setting changes (and a user theme edit may keep
+  // the same setting): repaint the background from the colours actually shown, once they are
+  let lastColors = '';
+  new MutationObserver(() => requestAnimationFrame(() => {
+    const now = getComputedStyle(document.documentElement).getPropertyValue('--bg-primary') + getComputedStyle(document.documentElement).getPropertyValue('--accent');
+    if (now === lastColors) return;
+    lastColors = now;
+    bg?.refresh();
+  })).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-theme-kind', 'style'] });
   settings.on('change', (k) => {
     if (!['startBgKind', 'startBgMotion', 'startBgSpeed', 'startBgTransparency', 'startCardTransparency', 'startBgShuffle', 'startAnim', 'uiTheme', '*'].includes(k)) return;
     applyCardAlpha();

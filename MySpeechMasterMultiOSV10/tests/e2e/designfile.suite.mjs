@@ -34,7 +34,7 @@ export async function run(url, runTest) {
     /** Opens a menu-bar menu and walks the path: hover the submenu rows, click the last one. */
     const menu = async (bar, ...pathLabels) => {
       await E('window.ContextMenu?.hide?.(); 1');   // (no Escape: it would also clear the selection)
-      await clickSel(`#menubar-${bar}`, { wait: 350 });
+      if (await E(`!document.getElementById('menubar-${bar}') && import('/js/editor/menubarFit.js').then((f) => f.openMenuById('${bar}'))`)) await sleep(350); else await clickSel(`#menubar-${bar}`, { wait: 350 });
       await walk(pathLabels);
     };
     const walk = async (pathLabels) => {

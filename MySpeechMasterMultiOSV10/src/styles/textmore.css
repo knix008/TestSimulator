@@ -134,10 +134,28 @@
 .tm-autofit-btn svg { width: 22px; height: 22px; }
 .tm-ac-head { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .tm-ac-head input { flex: 1; height: 26px; }
-.tm-ac-add, .tm-ac-row { display: grid; grid-template-columns: 1fr 18px 1fr auto; gap: 6px; align-items: center; margin-top: 4px; }
-.tm-ac-add input, .tm-ac-row input { height: 26px; min-width: 0; }
+.tm-ac-add { display: grid; grid-template-columns: 1fr 18px 1fr auto; gap: 6px; align-items: center; margin-top: 6px; }
+.tm-ac-add input { height: 26px; min-width: 0; }
 .tm-ac-arrow { text-align: center; color: var(--text-secondary); }
-.tm-ac-list { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px 6px; margin: 6px 0; }
+/* the replacement list: cells down then across, columns and rows set by autocorrectUi.js (--ac-cols,
+   --ac-rows) so the page fits the box — no scroll bar inside; more entries go to the next page */
+.tm-ac-list { display: flex; gap: 6px; height: 240px; overflow: hidden; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; padding: 4px; margin: 6px 0; }
+/* one column of cells: as wide as its longest entry (columns share the spare width); the cells are a
+   subgrid of it, so the arrows of one column line up */
+.tm-ac-col { display: grid; grid-template-columns: max-content 22px minmax(max-content, 1fr) 18px; grid-auto-rows: 26px; row-gap: 4px; align-content: start; flex: 1 0 max-content; min-width: max-content; }
+.tm-ac-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 2px; height: 26px; box-sizing: border-box; padding: 0 2px 0 8px;
+  border: 1px solid var(--border); border-radius: 4px; background: var(--input-bg, var(--bg-primary)); font-size: 12px; cursor: pointer; min-width: 0; }
+.tm-ac-row > .tm-ac-to { padding-right: 6px; }
+.tm-ac-row:hover, .tm-ac-row:focus-visible { border-color: var(--accent); outline: none; }
+.tm-ac-row.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tm-ac-from, .tm-ac-to { white-space: nowrap; }
+.tm-ac-to { color: var(--text-primary); }
+.tm-ac-del { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 3px; background: none; color: #e81123; font-weight: 700; font-size: 14px; line-height: 1; cursor: pointer; }
+.tm-ac-del:hover { background: color-mix(in srgb, #e81123 18%, transparent); }
+.tm-ac-foot { display: flex; align-items: center; gap: 10px; }
+.tm-ac-pager { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.tm-ac-pager[hidden] { display: none !important; }
+.tm-ac-page-info { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
 
 /* ── named styles ── */
 .tm-style-list { display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }

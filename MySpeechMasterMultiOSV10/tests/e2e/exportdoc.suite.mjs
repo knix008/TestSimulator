@@ -80,7 +80,7 @@ export async function run(url, test) {
         await click(r2.x, r2.y, { wait: 350 });
       }
     };
-    const menu = async (bar, ...pathLabels) => { await E('window.ContextMenu?.hide?.(); 1'); await clickSel(`#menubar-${bar}`, { wait: 350 }); await walk(pathLabels); };
+    const menu = async (bar, ...pathLabels) => { await E('window.ContextMenu?.hide?.(); 1'); if (await E(`!document.getElementById('menubar-${bar}') && import('/js/editor/menubarFit.js').then((f) => f.openMenuById('${bar}'))`)) await sleep(350); else await clickSel(`#menubar-${bar}`, { wait: 350 }); await walk(pathLabels); };
     const ctxMenu = async (x, y, ...pathLabels) => {
       for (let k = 0; k < 4; k++) {
         await click(x, y, { right: true, wait: 400 });

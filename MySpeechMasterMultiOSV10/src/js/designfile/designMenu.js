@@ -12,7 +12,13 @@ const sub = (label, ic, items) => ({ label, icon: icon(ic), submenu: items });
 
 /** Design: Themes (all / selected slides), Variants, Colors, Fonts, Effects, Background Styles, theme files, Slide Size. */
 export function designMenuItems() {
-  if (!store.doc) return [{ label: t('df.noDoc'), icon: icon('info'), disabled: true }];
+  const rows = designRows();
+  if (store.doc) return rows;
+  // no document (start screen): the whole menu, greyed, under a note — not an empty-looking menu
+  return [{ label: t('df.noDoc'), icon: icon('info'), disabled: true }, SEP,
+    ...rows.map((r) => (r.separator ? r : { label: r.label, icon: r.icon, disabled: true }))];
+}
+function designRows() {
   return [
     sub(t('df.themes'), 'theme', () => D.themesMenu()),
     sub(t('df.applySelected'), 'dfApplySelected', () => D.themesSelectedMenu()),

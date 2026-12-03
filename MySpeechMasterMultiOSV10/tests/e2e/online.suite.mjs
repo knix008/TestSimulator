@@ -116,7 +116,7 @@ export async function run(url, test) {
     const menubar = async (id, ...labels) => {
       await closeDialogs();
       // the menu sometimes closes again right after opening (headless focus): open it once more
-      for (let k = 0; k < 3; k++) { await click(await E(`__ot.rect('#menubar-${id}')`), `menubar ${id}`); await sleep(250); if (await E(`!!__ot.menuItem(${JSON.stringify(labels[0])})`)) break; await E(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`); await sleep(200); }
+      for (let k = 0; k < 3; k++) { if (!(await E(`!document.getElementById('menubar-${id}') && import('/js/editor/menubarFit.js').then((f) => f.openMenuById('${id}'))`))) await click(await E(`__ot.rect('#menubar-${id}')`), `menubar ${id}`); await sleep(250); if (await E(`!!__ot.menuItem(${JSON.stringify(labels[0])})`)) break; await E(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`); await sleep(200); }
       await pick(...labels);
     };
     const dlgOpen = (id) => p.waitFor(`!!document.querySelector('#${id}-overlay.visible')`, 8000);

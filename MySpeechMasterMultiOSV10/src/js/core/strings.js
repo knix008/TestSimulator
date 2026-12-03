@@ -8,7 +8,7 @@ export const STRINGS = {
   // menus
   'menu.file': ['파일', 'File'], 'menu.edit': ['편집', 'Edit'], 'menu.view': ['보기', 'View'], 'menu.insert': ['삽입', 'Insert'],
   'menu.format': ['서식', 'Format'], 'menu.arrange': ['정렬', 'Arrange'], 'menu.slide': ['슬라이드', 'Slide'], 'menu.animation': ['애니메이션', 'Animation'],
-  'menu.show': ['슬라이드 쇼', 'Slide Show'], 'menu.ai': ['AI', 'AI'], 'menu.help': ['도움말', 'Help'],
+  'menu.show': ['슬라이드 쇼', 'Slide Show'], 'menu.advanced': ['고급', 'Advanced'], 'menu.ai': ['AI', 'AI'], 'menu.help': ['도움말', 'Help'],
 
   'cmd.new': ['새 프레젠테이션', 'New Presentation'], 'cmd.newFromTemplate': ['템플릿에서 새로 만들기…', 'New from Template…'],
   'cmd.open': ['열기…', 'Open…'], 'cmd.openRecent': ['최근 파일', 'Open Recent'], 'cmd.clearRecent': ['최근 목록 지우기', 'Clear Recent'],

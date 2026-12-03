@@ -45,7 +45,7 @@ export async function run(url, runTest) {
     const title = () => E(`(() => { const s = __msm.store.doc.slides[0]; const t = s.elements.find((e) => e.placeholder === 'title'); return t.text.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join('\\n'); })()`);
     const pickMenu = async (menuId, label) => {
       for (let i = 0; i < 4; i++) {
-        await E(`document.getElementById('menubar-${menuId}').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); 1`);
+        await E(`(document.getElementById('menubar-${menuId}') ? (document.getElementById('menubar-${menuId}').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), 1) : import('/js/editor/menubarFit.js').then((f) => (f.openMenuById('${menuId}'), 1))); 1`);
         await sleep(250);
         const r = await E(`(() => { const row = [...document.querySelectorAll('#context-menu .ctx-item')].filter((x) => x.getClientRects().length).find((x) => (x.querySelector('.ctx-label')?.textContent || '').trim() === ${JSON.stringify(label)}); if (!row) return null; const q = row.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; })()`);
         if (!r) { await E(`ContextMenu.hide(); 1`); continue; }
@@ -75,7 +75,7 @@ export async function run(url, runTest) {
     });
 
     await test('macros', '[F:MAC-001] the Developer menu lists Macros, Macro Editor, Record Macro and Macro Security with colour icons; the menu bar is not clipped', async () => {
-      await E(`document.getElementById('menubar-developer').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); 1`);
+      await E(`import('/js/editor/menubarFit.js').then((f) => f.openMenuById('developer'))`);   // Developer is under menu bar › Advanced
       await sleep(300);
       const rows = await E(`[...document.querySelectorAll('#context-menu .ctx-item')].filter((r) => r.getClientRects().length).map((r) => [(r.querySelector('.ctx-label')?.textContent || '').trim(), !!r.querySelector('.ctx-icon svg')])`);
       const labels = rows.map((r) => r[0]);

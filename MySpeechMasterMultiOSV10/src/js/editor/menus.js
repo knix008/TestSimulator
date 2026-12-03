@@ -137,7 +137,12 @@ export function tabsMenu() {
     SEP, item('tabClose'), item('tabCloseOthers'), item('tabCloseRight'), item('tabCloseAll'), SEP, item('tabDuplicate'), item('tabCopyPath'), item('tabReveal')];
 }
 
-export function menubarDefs() {
+// Menus that live under menu bar › Advanced instead of on the bar (user rule 2026-12-03: the bar was
+// getting too long). Each keeps its id, items and Alt letter; Advanced lists them as submenus.
+export const ADVANCED_MENUS = ['arrange', 'slide', 'animation', 'show', 'review', 'developer'];
+
+/** Every menu, the ones under Advanced included (Alt letters, commands that look a menu up by id). */
+export function allMenuDefs() {
   return [
     { id: 'file', label: 'menu.file', icon: 'document', items: () => [
       item('new'), item('newFromTemplate'), item('newFromOutline'), item('open'), sub(t('cmd.openRecent'), 'recent', recentItems), SEP,
@@ -206,6 +211,17 @@ export function menubarDefs() {
   ];
 }
 
+/** The menu bar: every menu except those gathered under Advanced, which sits where the first of them was. */
+export function menubarDefs() {
+  const all = allMenuDefs();
+  const inside = all.filter((m) => ADVANCED_MENUS.includes(m.id));
+  const advanced = { id: 'advanced', label: 'menu.advanced', icon: 'advancedMenu', items: () => inside.map((m) => sub(t(m.label), m.icon, () => m.items())) };
+  const at = all.findIndex((m) => ADVANCED_MENUS.includes(m.id));
+  const bar = all.filter((m) => !ADVANCED_MENUS.includes(m.id));
+  if (inside.length) bar.splice(at < 0 ? bar.length : at, 0, advanced);
+  return bar;
+}
+
 let _open = null;
 export function buildMenubar() {
   const box = document.getElementById('menubar-menus');
@@ -226,7 +242,7 @@ export function buildMenubar() {
     btn.addEventListener('mouseenter', () => { if (_open && _open !== m.id) openMenu(m, btn); });
     box.appendChild(btn);
   }
-  import('./menubarFit.js').then((f) => f.initMenubarFit(menubarDefs));   // package start: icon-only / » overflow, never clipped
+  import('./menubarFit.js').then((f) => f.initMenubarFit(menubarDefs, allMenuDefs));   // package start: wraps onto more rows, never clipped
 }
 function openMenu(m, btn) {
   if (canvas.editing) canvas.endEdit();

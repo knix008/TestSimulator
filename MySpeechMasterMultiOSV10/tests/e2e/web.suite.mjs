@@ -368,7 +368,16 @@ export async function run(url, test) {
         ok(await E('document.querySelectorAll("#context-menu .ctx-item").length') > 2, `${id} rows`);
         await E('ContextMenu.hide()');
       }
-      ok(ids.length >= 13 && ids.includes('menubar-review') && ids.includes('menubar-draw'), `menus ${ids.length}`);   // (package collab: + Review; package draw: + Draw; other packages may add menus)
+      ok(ids.length >= 10 && ids.includes('menubar-advanced') && ids.includes('menubar-draw') && !ids.includes('menubar-review'), `menus ${ids.length}`);   // (package draw: + Draw; other packages may add menus)
+      // Advanced gathers Arrange, Slide, Animation, Slide Show, Review and Developer as submenus; each opens by id (Alt letter) below it
+      await E(`document.getElementById('menubar-advanced').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await sleep(150);
+      ok(await E('[...document.querySelectorAll("#context-menu .ctx-label")].filter((x) => x.getClientRects().length).map((x) => x.textContent.trim()).join()') === 'Arrange,Slide,Animation,Slide Show,Review,Developer', 'Advanced lists its menus');
+      await E('ContextMenu.hide()');
+      for (const id of ['arrange', 'slide', 'animation', 'show', 'review', 'developer']) {
+        await E(`import('/js/editor/menubarFit.js').then((f) => f.openMenuById('${id}'))`); await sleep(120);
+        ok(await E('document.querySelectorAll("#context-menu .ctx-item").length') > 2, `${id} rows (under Advanced)`);
+        await E('ContextMenu.hide()');
+      }
       noErrors();
     });
     await test('menus', 'toolbar fits its window: no clipped buttons', async () => {

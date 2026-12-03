@@ -45,7 +45,7 @@ export async function run(url, test) {
         await sleep(150);
       }
     };
-    const menubar = async (id, ...path) => { await clickSel(`#menubar-${id}`); await sleep(250); await menuPick(...path); };
+    const menubar = async (id, ...path) => { if (!(await E(`!document.getElementById('menubar-${id}') && import('/js/editor/menubarFit.js').then((f) => f.openMenuById('${id}'))`))) await clickSel(`#menubar-${id}`); await sleep(250); await menuPick(...path); };
     const doc = (expr) => E(`(() => { const d = __msm.store.doc; return ${expr}; })()`);
     const closeDialogs = () => E('document.querySelectorAll(".dialog-overlay.visible .dialog-close-btn").forEach((b) => b.click()); 1');
     /** Centre of an element of the canvas slide (client px). */

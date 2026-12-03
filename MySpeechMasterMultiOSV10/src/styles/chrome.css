@@ -20,8 +20,8 @@
   --viewer-bg: #1a1a1a;
   --viewer-checker1: #2a2a2a;
   --viewer-checker2: #333333;
-  --status-bg: #007acc;
-  --status-text: #ffffff;
+  --status-bg: #3c3c3c;
+  --status-text: #cccccc;
   --shadow: rgba(0, 0, 0, 0.5);
   --shadow-light: rgba(0, 0, 0, 0.3);
   --scrollbar-track: #2d2d30;
@@ -108,8 +108,9 @@
   --viewer-bg: var(--t-viewer);
   --viewer-checker1: var(--t-checker1);
   --viewer-checker2: var(--t-checker2);
-  --status-bg: var(--t-status);
-  --status-text: #ffffff;
+  /* the status bar is a theme surface like the tool bar (it was one blue strip in Dark and Light alike) */
+  --status-bg: var(--t-bar);
+  --status-text: var(--t-text);
   --scrollbar-track: var(--t-bg2);
   --scrollbar-thumb: color-mix(in srgb, var(--t-bg2) 70%, var(--t-text));
   --scrollbar-thumb-hover: color-mix(in srgb, var(--t-bg2) 50%, var(--t-text));
@@ -569,7 +570,7 @@ body.maximized #window-controls #win-max .win-restore-icon { display: block; }
 .status-sep {
   width: 1px;
   height: 14px;
-  background: rgba(255,255,255,0.3);
+  background: color-mix(in srgb, var(--status-text) 30%, transparent);
 }
 
 #status-spacer,
@@ -633,7 +634,7 @@ body.resizing-se { cursor: nwse-resize !important; }
   height: 6px;
   flex-shrink: 0;
   border-radius: 3px;
-  background: rgba(255,255,255,0.18);
+  background: color-mix(in srgb, var(--status-text) 18%, transparent);
   overflow: hidden;
 }
 .status-progress-fill {
@@ -668,7 +669,7 @@ body.resizing-se { cursor: nwse-resize !important; }
   app-region: no-drag;
 }
 
-/* Too tall for the screen (the 40-palette theme picker): flow into more columns
+/* Too tall for the screen (the 40-palette theme picker) or more than 24 rows: flow into even columns
    rather than run off the bottom. Set by ContextMenu._fitColumns. */
 #context-menu.is-columns,
 .ctx-submenu.is-columns {

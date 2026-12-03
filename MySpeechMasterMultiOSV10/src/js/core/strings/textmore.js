@@ -144,6 +144,8 @@ export default {
   'ac.replaceOn': ['입력할 때 텍스트 바꾸기', 'Replace text as you type'],
   'ac.autofit': ['자동 맞춤 옵션 단추 표시', 'Show AutoFit Options button'],
   'ac.listTitle': ['자동 고침 목록', 'AutoCorrect list'],
+  'ac.prevPage': ['이전 쪽', 'Previous page'], 'ac.nextPage': ['다음 쪽', 'Next page'], 'ac.count': ['{n}개 항목', '{n} entries'],
+  'ac.editTip': ['누르면 위 칸에 채워져 고칠 수 있습니다(추가 = 바꾸기).', 'Click to put it in the boxes above to change it (Add replaces it).'],
   'ac.find': ['찾기', 'Find'],
   'ac.replace': ['바꿀 내용', 'Replace'],
   'ac.with': ['결과', 'With'],

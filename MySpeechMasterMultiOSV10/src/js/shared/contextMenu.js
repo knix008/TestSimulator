@@ -192,12 +192,38 @@ window.ContextMenu = (() => {
    * extra columns instead of being clipped. Multi-column needs a fixed height,
    * so it is only applied once we know the natural height does not fit.
    */
+  // A long menu (more rows than this) is shown in two columns even when it would fit (user rule 2026-12-03)
+  const MAX_ROWS = 24;
   function _fitColumns(el, avail = window.innerHeight - 8) {
     el.classList.remove('is-columns');
     el.style.height = '';
-    if (el.scrollHeight <= avail) return;
-    el.style.height = `${avail}px`;
+    el.style.width = '';
+    el.style.columnWidth = '';
+    const natural = el.scrollHeight;
+    const rows = el.querySelectorAll(':scope > .ctx-item').length;
+    if (natural <= avail && rows <= MAX_ROWS) return;
+    // each column as wide as the one-column menu was, so no row (label + shortcut) gets cut
+    const oneCol = el.querySelector(':scope > .ctx-item')?.offsetWidth || 200;
+    el.style.columnWidth = `${oneCol}px`;
+    // the fewest columns that fit the room, at least two; the columns as even as the rows allow
+    // (not the first one filled to the bottom of the screen and a short one beside it)
+    const n = Math.max(2, Math.ceil(natural / avail));
     el.classList.add('is-columns');
+    let h = Math.min(avail, Math.ceil(natural / n) + 8);
+    el.style.height = `${h}px`;
+    const box = () => el.getBoundingClientRect();
+    const colW = (el.querySelector(':scope > .ctx-item')?.getBoundingClientRect().width) || 200;
+    const used = () => { const k = el.lastElementChild; return k ? k.getBoundingClientRect().right - box().left : 0; };
+    for (let guard = 0; guard < 80 && h < avail && used() > n * colW + 2; guard++) {
+      h = Math.min(avail, h + 12);
+      el.style.height = `${h}px`;
+    }
+    // the box as wide as the columns it holds (a shrink-to-fit box stays one column wide and hides the rest)
+    const scale = box().width / (el.offsetWidth || 1) || 1;   // the opening animation scales the menu
+    const cols = Math.max(n, Math.round(used() / colW));
+    const cs = getComputedStyle(el);
+    const frame = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+    el.style.width = `${Math.ceil((cols * colW) / scale + frame)}px`;
   }
 
   function _place(el, x, y, anchored = false) {

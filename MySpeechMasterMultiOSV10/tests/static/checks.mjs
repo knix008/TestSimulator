@@ -82,7 +82,7 @@ export const tests = [
   { group: 'dom', name: 'ids looked up with $("id") / getElementById exist in index.html', run: async () => {
     const html = read(path.join(src, 'index.html'));
     const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
-    const dynamic = new Set(['inline-show', 'print-overlay', 'settings-overlay', 'toast-host', 'dialog-root']);
+    const dynamic = new Set(['inline-show', 'print-overlay', 'settings-overlay', 'toast-host', 'dialog-root', 'menubar-advanced']);   // menubar-advanced: built by menus.js buildMenubar
     const missing = [];
     // (show/ pages have their own HTML; the HTML export writes a player page with its own ids)
     for (const f of jsFiles.filter((x) => /[\\/](editor|io|ai|db)[\\/]/.test(x) && !/exporters\.js$/.test(x))) {

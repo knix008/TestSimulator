@@ -50,7 +50,7 @@ export async function run(url, test) {
       await p.send('Page.setInterceptFileChooserDialog', { enabled: false });
     };
     const menu = async (menuId, labels) => {
-      await E(`document.getElementById('menubar-${menuId}').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
+      await E(`(document.getElementById('menubar-${menuId}') ? (document.getElementById('menubar-${menuId}').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), 1) : import('/js/editor/menubarFit.js').then((f) => (f.openMenuById('${menuId}'), 1)))`);
       await sleep(250);
       // open the Export submenu with the real mouse
       const ex = await E(`(() => { const it = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.querySelector('.ctx-label')?.textContent.trim() === 'Export'); if (!it) return null; const b = it.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);

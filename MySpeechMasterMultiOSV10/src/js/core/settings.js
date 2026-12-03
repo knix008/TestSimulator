@@ -37,7 +37,7 @@ export const DEFAULTS = {
   autoHidePointer: true,
   showMonitor: -1,
   presenterMonitor: -1,
-  panels: { left: true, right: true, bottom: true, leftW: 230, rightW: 300, bottomH: 150 },
+  panels: { left: true, right: true, bottom: true, leftW: 265, rightW: 265, bottomH: 150 },   // left and right the same width (user rule 2026-12-03); together as wide as the old 230 + 300, so the slide area keeps its size
   recent: [],
   favorites: [],
   welcomeSeen: false,
@@ -61,6 +61,9 @@ class Settings extends Emitter {
     this.v.ai = { ...DEFAULTS.ai, ...(saved.ai || {}) };
     this.v.db = { ...DEFAULTS.db, ...(saved.db || {}) };
     this.v.panels = { ...DEFAULTS.panels, ...(saved.panels || {}) };
+    // the old default widths (230 | 300, never dragged) follow the new ones: both panels the same width
+    if (saved.panels?.leftW === 230) this.v.panels.leftW = DEFAULTS.panels.leftW;
+    if (saved.panels?.rightW === 300) this.v.panels.rightW = DEFAULTS.panels.rightW;
   }
   get(k) { return this.v[k]; }
   set(k, val) { this.v[k] = val; this.save(); this.emit('change', k, val); }
