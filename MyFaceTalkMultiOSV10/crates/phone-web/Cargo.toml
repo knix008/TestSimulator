@@ -1,0 +1,15 @@
+[package]
+name = "phone-web"
+version = "1.0.0"
+description = "MyFaceTalk for the web browser: serves the page on this computer and keeps the phone line open"
+edition = "2021"
+
+[[bin]]
+name = "myfacetalk-web"
+path = "src/main.rs"
+
+[dependencies]
+phone-core = { path = "../phone-core" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
+dirs = "6"
+serde_json = "1"

@@ -1,0 +1,9 @@
+[workspace]
+members = ["crates/phone-core", "crates/phone-web", "src-tauri"]
+resolver = "2"
+
+# Installed app and web server: smaller and faster. Debug builds and tests are unaffected.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,31 @@
+[package]
+name = "myfacetalk"
+version = "1.0.0"
+description = "Video and voice calls on the internal network"
+authors = ["SHKWON"]
+edition = "2021"
+
+[lib]
+name = "myfacetalk_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+phone-core = { path = "../crates/phone-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+
+# Camera and microphone for the app's own page without a WebView2 prompt (same versions as Tauri's).
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation"] }
+
+# WebKitGTK: turn on WebRTC and media capture, and grant the page's camera/microphone request.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "2", features = ["v2_38"] }

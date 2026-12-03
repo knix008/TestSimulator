@@ -1,0 +1,36 @@
+{
+  "name": "myfacetalk-multios",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Chat-style video and voice calls on the internal network (Windows, macOS, Linux, Web)",
+  "scripts": {
+    "start": "node scripts/dev.mjs",
+    "start:web": "node scripts/dev.mjs --web",
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "web": "node scripts/build-web.mjs --run",
+    "build:web": "node scripts/build-web.mjs",
+    "build:desktop": "tauri build && node scripts/copy-installer.mjs",
+    "build:win": "tauri build --bundles nsis && node scripts/copy-installer.mjs",
+    "build:linux": "tauri build --bundles deb,rpm,appimage && node scripts/copy-installer.mjs",
+    "build:mac": "tauri build --bundles dmg && node scripts/copy-installer.mjs",
+    "icon": "node scripts/generate-icons.mjs",
+    "clean": "node scripts/clean.mjs",
+    "clean:all": "node scripts/clean.mjs --all",
+    "test": "node test/run.mjs",
+    "test:unit": "node test/unit.mjs",
+    "test:rust": "cargo test -p phone-core",
+    "test:e2e": "node test/e2e-web.mjs",
+    "test:desktop": "node test/e2e-desktop.mjs",
+    "guide:images": "node scripts/guide-images.mjs",
+    "check:camera": "node scripts/check-camera.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "~2.12.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.8.0",
+    "vite": "^7.1.5"
+  }
+}

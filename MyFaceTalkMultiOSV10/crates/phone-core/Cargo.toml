@@ -1,0 +1,17 @@
+[package]
+name = "phone-core"
+version = "1.0.0"
+description = "MyFaceTalk core: LAN call control (RTSP-style MIP/1.0 over TCP), contacts, messages and the UI WebSocket"
+edition = "2021"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "io-util", "macros", "fs"] }
+tokio-tungstenite = "0.29"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+local-ip-address = "0.6"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"
