@@ -10,7 +10,7 @@ import { incomingCard } from "./incoming-card.js";
 import { CallRecorder } from "./recorder.js";
 import { startTone, stopTone } from "./ringtone.js";
 import { settingsView } from "./settings-pages.js";
-import { avatar, closeMenu, confirmBox, contextMenu, dialog, h, iconSelect, stepper, toast, toggle } from "./ui.js";
+import { avatar, closeMenu, confirmBox, contextMenu, copyable, copyText, dialog, installCopyHandler, h, iconSelect, stepper, toast, toggle } from "./ui.js";
 import {
   DEFAULT_PORT, clock, esc, hasInfo, initials, matches, mergeCards, parseAddress, parseKey, peerKey, pictureToDataUrl, sameDay, sortContacts, timer,
 } from "./util.js";
@@ -24,6 +24,7 @@ const S = {
   online: false,
   mode: host.isDesktop ? "desktop" : "web",
   version: "",
+  build: null,
   profile: {},
   contacts: [],
   settings: { theme: "system", language: "", peerPort: DEFAULT_PORT, lanOnly: true, ringtone: true, dnd: false, ringSeconds: 45, sidebar: 184 },
@@ -53,7 +54,7 @@ const S = {
 const client = new CoreClient(coreUrl);
 const media = new CallMedia(client, () => S.settings, () => renderCall(), (key) => toast(t(key), "warn"));
 const recorder = new CallRecorder(client, media, () => renderCall());
-window.__myfacetalk = { S, client, media, recorder }; // test hook (e2e drives and inspects the page through it)
+window.__myfacetalk = { S, client, media, recorder, select }; // test hook (e2e drives and inspects the page through it)
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -247,6 +248,7 @@ function sidebar() {
       ${tab("chats", "chat", t("tabChats"), unread)}
       ${tab("contacts", "contacts", t("tabContacts"))}
       ${tab("recent", "history", t("tabRecent"))}
+      <button class="tab-trash" data-act="clearHistory" title="${esc(t("clearHistory"))}" aria-label="${esc(t("clearHistory"))}" ${S.tab === "recent" && S.history.length ? "" : "disabled"}>${icon("trash", 18)}</button>
     </nav>
     <div class="list" role="list"></div>`;
   $(".me", side).addEventListener("click", () => profileDialog());
@@ -255,6 +257,7 @@ function sidebar() {
     S.query = input.value;
     list();
   });
+  $("[data-act=clearHistory]", side).addEventListener("click", () => clearHistory());
   side.querySelectorAll(".tab").forEach((el) =>
     el.addEventListener("click", () => {
       S.tab = el.dataset.tab;
@@ -264,8 +267,15 @@ function sidebar() {
   list();
 }
 
+/** Recent calls changed: redraw that list. The trash works only on the Recent calls tab, with something to clear. */
+function historyChanged() {
+  const trash = $(".sidebar [data-act=clearHistory]");
+  if (trash) trash.disabled = S.tab !== "recent" || !S.history.length;
+  if (S.tab === "recent") list();
+}
+
 function tab(id, iconName, label, badge = 0) {
-  return `<button class="tab ${S.tab === id ? "on" : ""}" data-tab="${id}">${icon(iconName, 18)}<span>${esc(label)}</span>${badge ? `<i class="badge">${badge > 99 ? "99+" : badge}</i>` : ""}</button>`;
+  return `<button class="tab ${S.tab === id ? "on" : ""}" data-tab="${id}" title="${esc(label)}" aria-label="${esc(label)}">${icon(iconName, 20)}${badge ? `<i class="badge">${badge > 99 ? "99+" : badge}</i>` : ""}</button>`;
 }
 
 function presenceDot(key) {
@@ -282,24 +292,31 @@ function list() {
   if (S.tab === "contacts") {
     const people = sortContacts(S.contacts.filter((c) => matches(c, q)), language());
     if (!people.length) return empty(el, q ? "noMatch" : "noContacts", "contacts");
-    for (const c of people) {
+    // Favourites first, under their own heading; the others follow under "Contacts" (headings only when there are favourites).
+    const favorites = people.filter((c) => c.favorite);
+    const others = people.filter((c) => !c.favorite);
+    const heading = (iconName, label, count) => h(`<div class="list-group">${icon(iconName, 14)}<span>${esc(label)}</span><i>${count}</i></div>`);
+    for (const c of [...favorites, ...others]) {
+      if (favorites.length && c === favorites[0]) el.appendChild(heading("star", t("favorites"), favorites.length));
+      if (favorites.length && c === others[0]) el.appendChild(heading("contacts", t("tabContacts"), others.length));
       const key = peerKey(c.host, c.port);
       // A contact without a name already shows its address as the title; its port is then the only news.
       const address = `${c.host}${c.port !== DEFAULT_PORT ? `:${c.port}` : ""}`;
       const sub = [c.department, c.position].filter(Boolean).join(" · ") || (c.name ? address : c.port !== DEFAULT_PORT ? `:${c.port}` : "");
-      el.appendChild(row(key, `${avatar(c, key, 40)}${presenceDot(key)}`, c.name || c.host || "?", sub, c.favorite ? icon("star", 14) : ""));
+      // Every contact carries a star: yellow for a favourite, grey otherwise; clicking it adds or removes the favourite.
+      const label = t(c.favorite ? "unfavorite" : "favorite");
+      const star = `<button class="row-fav ${c.favorite ? "on" : ""}" title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${c.favorite ? "true" : "false"}">${icon(c.favorite ? "star" : "starOff", 18)}</button>`;
+      const r = row(key, `${avatar(c, key, 40)}${presenceDot(key)}`, c.name || c.host || "?", sub, star);
+      $(".row-fav", r).addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        toggleFavorite(c);
+      });
+      $(".row-fav", r).addEventListener("dblclick", (ev) => ev.stopPropagation());
+      el.appendChild(r);
     }
   } else if (S.tab === "recent") {
     const entries = S.history.filter((e) => matches({ name: person(peerKey(e.host, e.port)).name || e.name, host: e.host }, q));
     if (!entries.length) return empty(el, q ? "noMatch" : "noRecent", "history");
-    // How many calls are kept (the newest S.historyMax), and clearing them all.
-    const head = h(`<div class="list-head"><span class="list-count" title="${esc(t("historyKept", { max: S.historyMax }))}">${icon("history", 14)}${esc(t("historyCount", { count: S.history.length, max: S.historyMax }))}</span>
-      <button class="list-action">${icon("clear", 16)}<span>${esc(t("clearHistory"))}</span></button></div>`);
-    $(".list-action", head).addEventListener("click", async () => {
-      const text = t("clearHistoryAsk", { count: S.history.length }) + (S.recordings.length ? `\n${t("clearHistoryRecordings", { count: S.recordings.length })}` : "");
-      if (await confirmBox(text, { danger: true, okIcon: "trash", okLabel: t("clearHistory") })) client.op("history.clear");
-    });
-    el.appendChild(head);
     for (const e of entries) {
       const key = peerKey(e.host, e.port);
       const p = person(key);
@@ -360,6 +377,11 @@ function row(key, pic, title, sub, right = "", subIsHtml = false, alert = false)
 }
 
 function personMenu(key, x, y, historyId) {
+  contextMenu(x, y, personItems(key, historyId));
+}
+
+/** What can be done with one person (a list row, the open conversation, the details). */
+function personItems(key, historyId) {
   const p = person(key);
   const items = [
     { icon: "phone", label: t("voiceCall"), onClick: () => startCall(key, false) },
@@ -373,10 +395,77 @@ function personMenu(key, x, y, historyId) {
   } else {
     items.push({ icon: "addContact", label: t("addToContacts"), onClick: () => contactDialog({ host: p.host, port: p.port }) });
   }
-  if (historyId) items.push({ icon: "trash", label: t("deleteEntry"), onClick: () => deleteHistoryEntry(historyId) });
+  if (historyId) {
+    items.push({ icon: "trash", label: t("deleteEntry"), onClick: () => deleteHistoryEntry(historyId) });
+    items.push({ icon: "clear", label: t("clearHistory"), onClick: () => clearHistory() });
+  }
   items.push({ icon: "clear", label: t("clearChat"), onClick: () => clearChat(key) });
   if (p.contact) items.push("-", { icon: "trash", label: t("delete"), danger: true, onClick: () => deleteContact(p.contact) });
-  contextMenu(x, y, items);
+  return items;
+}
+
+/**
+ * Right-click on an empty part of the side panel or the main area: a menu that fits where it was
+ * clicked and what is selected there. Rows and message bubbles have their own menus.
+ */
+function areaMenu(e) {
+  const target = e.target;
+  const items = [];
+  const sep = () => items.length && items.at(-1) !== "-" && items.push("-");
+  const copyItem = (text, label) => ({ icon: "copy", label, onClick: () => copyText(text).then((ok) => toast(ok ? `${t("copied")} ${text}` : t("copyFailed"), ok ? "ok" : "error", 2000)) });
+  if (target.closest(".sidebar .me")) {
+    items.push({ icon: "profile", label: t("myProfile"), onClick: () => profileDialog() });
+    items.push(copyItem(myAddress(), t("copyMyAddress")));
+    items.push({ icon: S.settings.dnd ? "bell" : "bellOff", label: t(S.settings.dnd ? "dndTurnOff" : "dndTurnOn"), onClick: () => saveSettings({ dnd: !S.settings.dnd }) });
+    items.push({ icon: "settings", label: t("settings"), onClick: () => settingsDialog() });
+  } else if (target.closest(".sidebar")) {
+    // The open tab decides; the selected person follows.
+    items.push({ icon: "dial", label: t("newCall"), onClick: () => dialDialog() });
+    items.push({ icon: "addContact", label: t("newContact"), onClick: () => contactDialog(null) });
+    if (S.tab === "recent") {
+      sep();
+      items.push({ icon: "clear", label: t("clearHistory"), danger: true, disabled: !S.history.length, onClick: () => clearHistory() });
+    }
+    if (S.selected) {
+      sep();
+      items.push(...personItems(S.selected));
+    }
+  } else if (target.closest(".callview")) {
+    // The call's own buttons, as they are now (same labels, icons and enabled state).
+    for (const b of document.querySelectorAll(".callview .controls .ctl")) {
+      if (b.dataset.act === "hangup") sep();
+      items.push({ icon: iconOf(b), label: b.title, danger: b.dataset.act === "hangup", disabled: b.disabled, onClick: () => b.click() });
+    }
+  } else if (target.closest(".main") && S.selected) {
+    // A conversation or its details: what can be done with that person.
+    const p = person(S.selected);
+    items.push(S.showInfo ? { icon: "message", label: t("showMessages"), onClick: () => ((S.showInfo = false), main()) } : { icon: "card", label: t("details"), onClick: () => ((S.showInfo = true), main()) });
+    items.push(copyItem(p.key, t("copyAddress")));
+    sep();
+    items.push(...personItems(S.selected));
+  } else if (target.closest(".main")) {
+    items.push({ icon: "dial", label: t("newCall"), onClick: () => dialDialog() });
+    items.push({ icon: "addContact", label: t("newContact"), onClick: () => contactDialog(null) });
+    items.push(copyItem(myAddress(), t("copyMyAddress")));
+    sep();
+    items.push({ icon: "settings", label: t("settings"), onClick: () => settingsDialog() });
+  }
+  while (items.at(-1) === "-") items.pop();
+  if (!items.length) return false;
+  contextMenu(e.clientX, e.clientY, items);
+  return true;
+}
+
+/** The icon name a call button shows (its ball's svg is tagged with it). */
+function iconOf(button) {
+  return button.querySelector("svg")?.dataset.icon || "phone";
+}
+
+/** Deletes every call record (and their recordings) after asking. */
+async function clearHistory() {
+  const text = t("clearHistoryAsk", { count: S.history.length }) + (S.recordings.length ? `
+${t("clearHistoryRecordings", { count: S.recordings.length })}` : "");
+  if (await confirmBox(text, { danger: true, okIcon: "trash", okLabel: t("clearHistory") })) client.op("history.clear");
 }
 
 function whenText(ms) {
@@ -398,6 +487,7 @@ function durationText(seconds) {
 
 async function select(key) {
   S.selected = key;
+  S.showInfo = false; // opening a conversation shows its messages
   closeMenu();
   sidebarSelection();
   if (!S.messages.has(key)) {
@@ -430,8 +520,7 @@ function main() {
     el.innerHTML = `<div class="welcome">
         <img src="/favicon.png" alt="">
         <h1>${esc(t("welcomeTitle"))}</h1>
-        <p>${esc(t("welcomeText"))}</p>
-        <div class="welcome-addr">${icon("network", 18)}<span>${esc(t("myAddress"))}</span><b>${esc(myAddress())}</b></div>
+        <div class="welcome-addr">${icon("network", 18)}<span>${esc(t("myAddress"))}</span>${copyable(myAddress())}</div>
         <div class="welcome-buttons">
           <button class="btn primary" data-act="dial">${icon("phone", 18)}<span>${esc(t("newCall"))}</span></button>
           <button class="btn" data-act="add">${icon("addContact", 18)}<span>${esc(t("newContact"))}</span></button>
@@ -448,7 +537,7 @@ function main() {
       <header class="conv-head">
         ${avatar(p.card, p.key, 42)}
         <div class="conv-title"><b>${esc(p.label)}</b>
-          <span>${online !== undefined ? `<span class="presence inline ${online ? "on" : ""}"></span>${esc(t(online ? "online" : "offline"))} · ` : ""}${esc(sub ? `${sub} · ` : "")}${esc(p.key)}${p.contact ? "" : ` · ${esc(t("unknownPeer"))}`}</span></div>
+          <span>${online !== undefined ? `<span class="presence inline ${online ? "on" : ""}"></span>${esc(t(online ? "online" : "offline"))} · ` : ""}${esc(sub ? `${sub} · ` : "")}${copyable(p.key, "span")}${p.contact ? "" : ` · ${esc(t("unknownPeer"))}`}</span></div>
         <div class="conv-actions">
           <button class="btn call" data-act="voice" title="${esc(t("voiceCall"))}">${icon("phone", 18)}<span>${esc(t("voiceCall"))}</span></button>
           <button class="btn call" data-act="video" title="${esc(t("videoCall"))}">${icon("video", 18)}<span>${esc(t("videoCall"))}</span></button>
@@ -456,16 +545,18 @@ function main() {
           <button class="icon-btn" data-act="more" title="${esc(t("more"))}">${icon("more", 20)}</button>
         </div>
       </header>
-      <div class="conv-body">
-        <div class="conv-main">
+      <div class="conv-body">${
+        // Details take the place of the conversation (no side panel); the Details button goes back.
+        S.showInfo
+          ? `<section class="info-panel info-main"></section>`
+          : `<div class="conv-main">
           <div class="messages" tabindex="0"></div>
           <div class="composer">
             <textarea rows="1" placeholder="${esc(t("typeMessage"))}"></textarea>
             <button class="btn primary send" title="${esc(t("send"))}">${icon("sendOn", 26)}<span>${esc(t("send"))}</span></button>
           </div>
-        </div>
-        ${S.showInfo ? `<aside class="info-panel"></aside>` : ""}
-      </div>
+        </div>`
+      }</div>
     </div>`;
   el.querySelector(".conv-actions").onclick = (e) => {
     const act = e.target.closest("[data-act]")?.dataset.act;
@@ -480,9 +571,9 @@ function main() {
       personMenu(p.key, r.left - 160, r.bottom + 4);
     }
   };
+  if (S.showInfo) return infoPanel($(".info-panel", el), p);
   renderMessages($(".messages", el), p.key);
   composer($(".composer", el), p);
-  if (S.showInfo) infoPanel($(".info-panel", el), p);
 }
 
 function composer(el, p) {
@@ -546,7 +637,7 @@ function renderMessages(el, key) {
     m.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       const text = m.querySelector(".bubble").textContent;
-      contextMenu(e.clientX, e.clientY, [{ icon: "copy", label: t("copy"), onClick: () => navigator.clipboard?.writeText(text) }]);
+      contextMenu(e.clientX, e.clientY, [{ icon: "copy", label: t("copy"), onClick: () => copyText(text) }]);
     }),
   );
   el.scrollTop = el.scrollHeight;
@@ -562,14 +653,16 @@ function infoPanel(el, p) {
     ["address", "network", p.key],
     ["memo", "edit", c.memo],
   ];
+  // The photo on the left; the name, the details (label | value, in two aligned columns) and the button to its right.
   el.innerHTML = `
-    <div class="info-head">${avatar(c, p.key, 96, "big")}<b>${esc(p.label)}</b></div>
-    <dl>${fields.filter(([, , v]) => v).map(([k, i, v]) => `<dt>${icon(i, 16)}${esc(t(k))}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-    <div class="info-buttons">${
-      p.contact
-        ? `<button class="btn" data-act="edit">${icon("edit", 16)}<span>${esc(t("edit"))}</span></button>`
-        : `<button class="btn primary" data-act="add">${icon("addContact", 16)}<span>${esc(t("addToContacts"))}</span></button>`
-    }</div>`;
+    <div class="info-card">${avatar(c, p.key, 112, "big")}
+      <div class="info-body"><b class="info-name">${esc(p.label)}</b>
+        <dl>${fields.filter(([, , v]) => v).map(([k, i, v]) => `<dt>${icon(i, 16)}${esc(t(k))}</dt><dd>${k === "address" ? copyable(v, "span") : esc(v)}</dd>`).join("")}</dl>
+        <div class="info-buttons">${
+          p.contact
+            ? `<button class="btn" data-act="edit">${icon("edit", 16)}<span>${esc(t("edit"))}</span></button>`
+            : `<button class="btn primary" data-act="add">${icon("addContact", 16)}<span>${esc(t("addToContacts"))}</span></button>`
+        }</div></div></div>`;
   el.onclick = (e) => {
     const act = e.target.closest("[data-act]")?.dataset.act;
     if (act === "edit") contactDialog(p.contact);
@@ -1166,7 +1259,22 @@ function settingsDialog(startTab = "general") {
     },
     startTab,
   );
-  const d = dialog({ title: t("settings"), iconName: "settings", body: view.el, width: 680, cls: "fixed-dialog settings-dialog", buttons: [{ label: t("close"), icon: "close", kind: "close-btn" }], onClose: () => {
+  // Reset: every setting back to its default after asking (the call port stays); the dialog opens again on the same tab.
+  const reset = async () => {
+    if (!(await confirmBox(t("resetSettingsAsk"), { danger: true, okIcon: "refresh", okLabel: t("reset") }))) return false;
+    try {
+      S.settings = await client.op("settings.reset");
+      refresh();
+      const tab = view.tab;
+      d.close();
+      settingsDialog(tab);
+      toast(t("resetDone"), "ok", 1800);
+    } catch (e) {
+      toast(e.message, "error");
+    }
+    return false;
+  };
+  const d = dialog({ title: t("settings"), iconName: "settings", body: view.el, width: 680, cls: "fixed-dialog settings-dialog", buttons: [{ label: t("reset"), icon: "refresh", kind: "reset-btn", onClick: reset }, { label: t("close"), icon: "close", kind: "close-btn" }], onClose: () => {
       view.stop();
       if (!S.call) stopTone();
     } });
@@ -1190,7 +1298,7 @@ function statusbar() {
   const notify = !host.isDesktop && "Notification" in window && Notification.permission === "default";
   bar.innerHTML = `
     <span class="st">${!S.online ? `${icon("refresh", 14)}<b class="warn">${esc(t("statusOffline"))}</b>` : `<span class="state-dot ${state === "statusReady" ? "ready" : state === "statusDnd" ? "dnd" : "busy"}"></span>${esc(t(state))}`}</span>
-    <span class="st">${icon("network", 14)}${esc(t("myAddress"))} <b>${esc(myAddress())}</b></span>
+    <span class="st">${icon("network", 14)}${esc(t("myAddress"))} ${copyable(myAddress())}</span>
     <span class="st">${icon("lock", 14)}${esc(t(S.settings.lanOnly ? "lanOnlyOn" : "lanOnlyOff"))}</span>
     ${S.listen.ok ? "" : `<span class="st error">${icon("close", 14)}${esc(t("portBusy", { port: S.listen.port, error: S.listen.error }))}</span>`}
     ${S.mode === "web" ? `<span class="st">${icon("info", 14)}${esc(t("webKeepOpen"))}</span>` : ""}
@@ -1221,6 +1329,7 @@ async function hello() {
   Object.assign(S, {
     mode: snap.mode,
     version: snap.version,
+    build: snap.build,
     profile: snap.profile,
     contacts: snap.contacts,
     settings: snap.settings,
@@ -1311,11 +1420,11 @@ function wire() {
   });
   client.on("history", ({ entry }) => {
     S.history.unshift(entry);
-    if (S.tab === "recent") list();
+    historyChanged();
   });
   client.on("historyAll", ({ history }) => {
     S.history = history;
-    if (S.tab === "recent") list();
+    historyChanged();
   });
   client.on("recordings", ({ recordings }) => {
     S.recordings = recordings;
@@ -1375,9 +1484,15 @@ function wire() {
       undoRedo(false);
     }
   });
-  // No browser context menu outside text fields (it would show "Back", "Reload"...).
+  installCopyHandler();
+  // No browser context menu outside text fields (it would show "Back", "Reload"...); the side panel and the
+  // main area get their own menu instead (rows and bubbles have handled the click already).
   addEventListener("contextmenu", (e) => {
-    if (!e.target.closest("input, textarea, .bubble")) e.preventDefault();
+    if (e.target.closest("input, textarea")) return;
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    if (e.target.closest(".modal, .menu, .toolbar, .statusbar")) return;
+    areaMenu(e);
   });
 }
 

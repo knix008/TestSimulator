@@ -22,7 +22,7 @@ const MAIN_SIZE: (f64, f64) = (560.0, 680.0);
 const MAIN_MIN: (f64, f64) = (420.0, 540.0);
 const INCOMING_SIZE: (f64, f64) = (380.0, 250.0);
 /// The settings window (CSS pixels): fixed, sized so the tallest page fits without a scroll bar.
-const SETTINGS_SIZE: (f64, f64) = (720.0, 640.0);
+const SETTINGS_SIZE: (f64, f64) = (690.0, 600.0);
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 

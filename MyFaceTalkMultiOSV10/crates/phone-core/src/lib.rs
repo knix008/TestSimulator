@@ -29,6 +29,16 @@ use tokio::task::AbortHandle;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// When and how this program was built (see build.rs): shown in Settings → About.
+pub fn build_info() -> Value {
+    json!({
+        "time": env!("MYFACETALK_BUILD_TIME").parse::<u64>().unwrap_or(0),
+        "commit": env!("MYFACETALK_BUILD_COMMIT"),
+        "profile": env!("MYFACETALK_BUILD_PROFILE"),
+        "target": env!("MYFACETALK_BUILD_TARGET"),
+    })
+}
+
 /// What the host program (desktop app or web server) wants to hear about.
 pub trait Hooks: Send + Sync + 'static {
     /// Someone is calling. `call` is the call as the UI sees it (name, peer profile, address).
@@ -112,6 +122,7 @@ impl Shared {
         json!({
             "mode": self.mode,
             "version": VERSION,
+            "build": build_info(),
             "profile": profile,
             "contacts": contacts,
             "settings": settings,
@@ -198,6 +209,22 @@ impl Shared {
             }
             "settings.save" => {
                 let (settings, port_changed) = self.patch_settings(&a["settings"])?;
+                if port_changed {
+                    self.restart_listener().await;
+                }
+                self.hooks.settings_changed(&settings);
+                Ok(settings)
+            }
+            "settings.reset" => {
+                // Back to the defaults, except the call port (others have it saved with my address) and what is not
+                // a choice in Settings: the window's place, the side panel's width and the installer's stamp.
+                let mut defaults = serde_json::to_value(store::Settings::default()).map_err(|e| e.to_string())?;
+                if let Some(map) = defaults.as_object_mut() {
+                    for keep in ["window", "sidebar", "installStamp", "peerPort"] {
+                        map.remove(keep);
+                    }
+                }
+                let (settings, port_changed) = self.patch_settings(&defaults)?;
                 if port_changed {
                     self.restart_listener().await;
                 }

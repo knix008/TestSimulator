@@ -30,6 +30,67 @@ export function toast(text, kind = "info", ms = 3200) {
 }
 
 /**
+ * Puts text on the system clipboard, so other programs can paste it. The async Clipboard API needs a
+ * secure context (the desktop app and localhost); the web version on a LAN address is plain http,
+ * so there it falls back to a hidden text box and the copy command (which works inside a click).
+ */
+export async function copyText(text) {
+  try {
+    if (navigator.clipboard?.writeText && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through to the copy command */
+  }
+  const box = document.createElement("textarea");
+  box.value = text;
+  box.setAttribute("readonly", "");
+  box.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+  const focused = document.activeElement;
+  document.body.appendChild(box);
+  box.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  box.remove();
+  focused?.focus?.();
+  return ok;
+}
+
+/** An address (or other short text) that copies itself when clicked; see the click handler in app.js. */
+export function copyable(text, tag = "b") {
+  return `<${tag} class="copyable" data-copy="${esc(text)}" role="button" tabindex="0" title="${esc(t("clickToCopy"))}">${esc(text)}</${tag}>`;
+}
+
+/** Clicking (or Enter/Space on) any [data-copy] element copies its text and says so. Once per page. */
+export function installCopyHandler() {
+  const copyFrom = async (el) => {
+    const ok = await copyText(el.dataset.copy);
+    toast(ok ? `${t("copied")} ${el.dataset.copy}` : t("copyFailed"), ok ? "ok" : "error", 2000);
+  };
+  addEventListener(
+    "click",
+    (e) => {
+      const el = e.target.closest?.("[data-copy]");
+      if (!el) return;
+      e.stopPropagation();
+      copyFrom(el);
+    },
+    true,
+  );
+  addEventListener("keydown", (e) => {
+    const el = (e.key === "Enter" || e.key === " ") && e.target.closest?.("[data-copy]");
+    if (!el) return;
+    e.preventDefault();
+    copyFrom(el);
+  });
+}
+
+/**
  * A modal dialog. `buttons`: [{ label, icon, kind: "primary"|"danger"|"", onClick }] — onClick may
  * return false (or a promise of false) to keep the dialog open. Escape and the × close it.
  */

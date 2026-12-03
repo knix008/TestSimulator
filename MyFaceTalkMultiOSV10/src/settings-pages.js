@@ -13,7 +13,7 @@ import { language, t } from "./i18n.js";
 import { icon } from "./icons.js";
 import { RESOLUTIONS, audioConstraints, videoConstraints, withMicGain } from "./media-settings.js";
 import { RING_STYLES, startTone } from "./ringtone.js";
-import { h, iconSelect, stepper, toggle } from "./ui.js";
+import { copyable, h, iconSelect, stepper, toggle } from "./ui.js";
 import { esc, validPort } from "./util.js";
 
 /** Tab id → its icon; each tab has its own picture (none is the Settings gear). */
@@ -149,7 +149,7 @@ export function settingsView(ctx, startTab = "general") {
       page.appendChild(h(`<p class="note">${icon("info", 14)}${esc(t("lanOnlyHint"))}</p>`));
       page.appendChild(
         h(`<div class="set-block"><span>${icon("monitor", 18)}${esc(t("myAddresses"))}</span>
-          <ul>${(addresses.length ? addresses : ["127.0.0.1"]).map((a) => `<li>${icon("network", 14)}<b>${esc(a)}:${listen.port}</b></li>`).join("")}</ul></div>`),
+          <ul>${(addresses.length ? addresses : ["127.0.0.1"]).map((a) => `<li>${icon("network", 14)}${copyable(`${a}:${listen.port}`)}</li>`).join("")}</ul></div>`),
       );
       page.appendChild(h(`<p class="note">${icon("lock", 14)}${esc(t("protocolNote"))}</p>`));
     },
@@ -197,15 +197,14 @@ export function settingsView(ctx, startTab = "general") {
       );
       page.appendChild(h(`<div class="set-row mic-gain"><span>${icon("mic", 18)}${esc(t("micGain"))}</span></div>`)).appendChild(
         stepper({
-          value: settings.micGain ?? 100,
+          value: settings.micLevel ?? 50,
           min: 0,
-          max: 200,
-          step: 10,
-          unit: "%",
+          max: 100,
+          step: 5,
           slider: true,
-          onChange: (micGain) => {
-            testMixer?.setGain(micGain);
-            save({ micGain }, true);
+          onChange: (micLevel) => {
+            testMixer?.setGain(micLevel);
+            save({ micLevel }, true);
           },
         }),
       );
@@ -224,7 +223,7 @@ export function settingsView(ctx, startTab = "general") {
         }
         if (!raw) return ctx.toast(t("noMedia"), "warn");
         if (mine !== shown) return raw.getTracks().forEach((tr) => tr.stop());
-        testMixer = withMicGain(raw, s.micGain ?? 100);
+        testMixer = withMicGain(raw, s.micLevel ?? 50);
         testStream = testMixer.stream;
         const video = $("video", test);
         video.srcObject = testStream;
@@ -260,14 +259,24 @@ export function settingsView(ctx, startTab = "general") {
       };
     },
     about: (page) => {
-      const { version, mode, addresses, listen, settings } = S();
+      const { version, build, mode, addresses, listen, settings } = S();
+      // Build: local date and time, the commit ("+" = with uncommitted changes), debug/release and the target.
+      const built = build?.time ? new Date(build.time * 1000).toLocaleString(language(), { dateStyle: "medium", timeStyle: "short" }) : "";
+      const kind = [build?.profile, build?.target].filter(Boolean).join(" · ");
       const address = `${addresses[0] ?? "127.0.0.1"}:${listen.port || settings.peerPort}`;
       page.appendChild(
-        h(`<div class="about"><img src="/favicon.png" alt=""><h3>${esc(t("appName"))}</h3>
-          <p>${esc(t("welcomeTitle"))}</p>
-          <dl><dt>${esc(t("version"))}</dt><dd>${esc(version)}</dd>
-          <dt>${esc(t("mode"))}</dt><dd>${esc(t(mode === "desktop" ? "modeDesktop" : "modeWeb"))}</dd>
-          <dt>${esc(t("myAddress"))}</dt><dd>${esc(address)}</dd></dl>
+        // The icon on the left; name, version and what it is to its right; the details below, label | value.
+        h(`<div class="about">
+          <div class="about-head"><img src="/favicon.png" alt="">
+            <div class="about-title"><h3>${esc(t("appName"))}</h3>
+              <span class="about-version">${esc(t("version"))} ${esc(version)}</span>
+              <p>${esc(t("welcomeTitle"))}</p></div></div>
+          <dl>
+          ${built ? `<dt>${icon("history", 16)}${esc(t("buildDate"))}</dt><dd class="build-date">${esc(built)}</dd>` : ""}
+          ${build?.commit ? `<dt>${icon("card", 16)}${esc(t("buildCommit"))}</dt><dd class="build-commit mono">${esc(build.commit)}</dd>` : ""}
+          ${kind ? `<dt>${icon("sliders", 16)}${esc(t("buildKind"))}</dt><dd class="build-kind mono">${esc(kind)}</dd>` : ""}
+          <dt>${icon("monitor", 16)}${esc(t("mode"))}</dt><dd>${esc(t(mode === "desktop" ? "modeDesktop" : "modeWeb"))}</dd>
+          <dt>${icon("network", 16)}${esc(t("myAddress"))}</dt><dd>${copyable(address, "span")}</dd></dl>
           <p class="note">${icon("lock", 14)}${esc(t("protocolNote"))}</p></div>`),
       );
     },

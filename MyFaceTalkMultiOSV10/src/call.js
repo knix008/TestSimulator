@@ -157,7 +157,7 @@ export class CallMedia {
         this.onNotice("noMedia");
       }
       // The sound goes out through the microphone sensitivity (gain) from the settings.
-      this.mixer = stream ? withMicGain(stream, s.micGain ?? 100) : null;
+      this.mixer = stream ? withMicGain(stream, s.micLevel ?? 50) : null;
       this.local = this.mixer?.stream ?? new MediaStream();
       this.mic = this.local.getAudioTracks().length > 0;
       this.cam = this.local.getVideoTracks().length > 0;

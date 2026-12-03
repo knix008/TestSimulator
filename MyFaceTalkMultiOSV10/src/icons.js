@@ -93,5 +93,5 @@ export const ICONS = {
 /** An inline SVG icon element as HTML text. */
 export function icon(name, size = 18, cls = "") {
   const body = ICONS[name] ?? ICONS.info;
-  return `<svg class="icon ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+  return `<svg class="icon ${cls}" data-icon="${name}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 }

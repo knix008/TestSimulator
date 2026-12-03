@@ -5,7 +5,7 @@
 // Needs: `npx vite build`, the e2e exe (cargo build -p myfacetalk --features tauri/custom-protocol
 // --target-dir target/e2e, or MYFACETALK_E2E_EXE) and target/debug/myfacetalk-web.
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -96,6 +96,14 @@ class CoreDriver {
   }
 }
 
+/** The Windows clipboard's text, read (and written) by another program, as a paste would see it. */
+function clipboard() {
+  return execFileSync("powershell.exe", ["-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw"], { encoding: "utf8" }).replace(/\r?\n$/, "");
+}
+function setClipboard(text) {
+  execFileSync("powershell.exe", ["-NoProfile", "-Command", "Set-Clipboard -Value $input"], { input: text, encoding: "utf8" });
+}
+
 function peerAnswers(port) {
   return new Promise((resolve) => {
     const socket = net.connect({ host: "127.0.0.1", port });
@@ -118,7 +126,8 @@ function peerAnswers(port) {
 
 const DESKTOP_FEATURES = {
   "the window starts at its minimum width (the toolbar's own), no button is cut off anywhere": ["window.layout"],
-  "settings is its own fixed-size window: labelled tabs with their own icons, no scroll bar on any page": ["settings.window", "settings.devices", "settings.micGain"],
+  "settings is its own fixed-size window: labelled tabs with their own icons, no scroll bar on any page": ["settings.window", "settings.devices", "settings.micGain", "settings.reset"],
+  "clicking my address or the other side's copies it to the system clipboard": ["address.copy"],
   "the tray menu follows the language setting": ["tray.language"],
   "an incoming call pops up its window with the caller's information": ["incoming.window", "incoming.info", "tray.states"],
   "answering hides the popup and the main window takes the call": ["call.voice", "incoming.window"],
@@ -259,7 +268,9 @@ export async function desktopTests() {
         equal(await main.eval(clippedIn(".toolbar button, .conv-head button, .composer button, .statusbar button, .sidebar .tab")), [], "clipped buttons in the main window");
         equal(await main.eval("Math.round(document.querySelector('.sidebar').getBoundingClientRect().width)"), 184, "side panel starts at its minimum width");
         await main.eval("document.querySelector('.conv-actions [data-act=info]').click()");
-        equal(await main.eval(clippedIn(".conv-head button, .info-panel button")), [], "clipped buttons with the details panel open");
+        equal(await main.eval(clippedIn(".conv-head button, .info-panel button")), [], "clipped buttons with the details open");
+        assert(await main.eval("!!document.querySelector('.conv-body > .info-main') && !document.querySelector('.conv-body .composer')"), "details in the main area, in place of the conversation");
+        await main.screenshot(path.join(reportDir, "desktop-details.png"));
         await main.eval("document.querySelector('.conv-actions [data-act=info]').click()");
         // Every dialog fits the narrowest window: no footer button is cut off.
         for (const act of ["newContact", "profile", "newCall"]) {
@@ -302,6 +313,11 @@ export async function desktopTests() {
             const m = await settings.eval(`(() => { const p = document.querySelector('.settings-page'), d = document.documentElement;
               return { page: p.scrollHeight - p.clientHeight, pageX: p.scrollWidth - p.clientWidth, doc: d.scrollHeight - innerHeight, docX: d.scrollWidth - innerWidth }; })()`);
             equal(m, { page: 0, pageX: 0, doc: 0, docX: 0 }, `overflow on ${tab} (${lang})`);
+            if (tab === "about") {
+              const lay = await settings.eval("(() => {\n  const box = (s) => document.querySelector(s).getBoundingClientRect();\n  const pic = box(\".about-head img\"), body = box(\".about-title\");\n  const lefts = (s) => [...new Set([...document.querySelectorAll(s)].map((e) => Math.round(e.getBoundingClientRect().left)))];\n  return { right: body.left >= pic.right, top: Math.abs(body.top - pic.top) < pic.height, dt: lefts(\".about dt\"), dd: lefts(\".about dd\") };\n})()");
+              assert(lay.right && lay.top, `About: icon on the left, name and version to its right (${lang}): ${JSON.stringify(lay)}`);
+              assert(lay.dt.length === 1 && lay.dd.length === 1, `About: details line up (${lang}): ${JSON.stringify(lay)}`);
+            }
             equal(await settings.eval(clippedIn(".settings-page button, .modal-foot button, .stab")), [], `clipped buttons on ${tab} (${lang})`);
             await settings.screenshot(path.join(reportDir, `desktop-settings-${lang}-${tab}.png`));
             if (tab === "devices") {
@@ -324,7 +340,50 @@ export async function desktopTests() {
         await main.eval("window.__TAURI_INTERNALS__.invoke('open_settings', { tab: 'network' })");
         await settings.waitFor("document.querySelector('.stab.on')?.dataset.tab === 'network'", { message: "reopened on Network" });
         equal((await waitForTargets(debugPort, () => true, 2000)).filter((t) => t.url.includes("settings.html")).length, 1, "one settings window");
+        // Reset in the settings window: asks, puts the defaults back (the call port stays), redraws on the same tab.
+        const port = await M("S.settings.peerPort");
+        await M(`client.op("settings.save", { settings: { ringSeconds: 90, micLevel: 80 } })`);
+        await settings.eval("document.querySelector('.modal-foot .reset-btn').click()");
+        await settings.waitFor("!!document.querySelector('.modal .btn.danger')", { message: "Reset asks first" });
+        await settings.eval("document.querySelector('.modal .btn.danger').click()");
+        await main.waitFor("window.__myfacetalk.S.settings.ringSeconds === 45 && window.__myfacetalk.S.settings.micLevel === 50", { message: "defaults back" });
+        equal(await M("S.settings.peerPort"), port, "the call port stays");
+        await settings.waitFor("document.querySelector('.stab.on')?.dataset.tab === 'network' && !document.querySelector('.modal .btn.danger')", { message: "settings window redrawn on its tab" });
         await closeSettings();
+      },
+    ],
+    [
+      "clicking my address or the other side's copies it to the system clipboard",
+      async () => {
+        const before = clipboard();
+        try {
+          // A real mouse click (CDP input), then the Windows clipboard is read by another program.
+          const press = async (page, selector) => {
+            const r = await page.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.scrollIntoView({ block: "center" }); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+            for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", clickCount: 1 });
+          };
+          const copied = async (page, selector, label) => {
+            const text = await page.eval(`document.querySelector(${JSON.stringify(selector)}).dataset.copy`);
+            assert(/^[\d.]+:\d+$/.test(text), `${label}: an address (${text})`);
+            setClipboard("-");
+            await press(page, selector);
+            for (let i = 0; i < 30 && clipboard() !== text; i++) await sleep(100);
+            equal(clipboard(), text, `${label} is on the clipboard`);
+            await page.waitFor("[...document.querySelectorAll('.toast')].some((t) => t.classList.contains('ok'))", { message: `${label}: "copied" shown` });
+          };
+          await copied(main, ".statusbar .copyable", "my address (status bar)");
+          // The other side's address: in the conversation header and in the details panel.
+          await main.eval(`window.__myfacetalk.select("192.168.77.5:47554")`);
+          await main.waitFor("document.querySelector('.conv-title .copyable')", { message: "conversation header shows the address" });
+          await copied(main, ".conv-title .copyable", "the other side's address (header)");
+          await openSettings();
+          await settings.eval("document.querySelector('.stab[data-tab=network]').click()");
+          await settings.waitFor("document.querySelector('.copyable')", { message: "network page lists my addresses" });
+          await copied(settings, ".copyable", "my address (settings)");
+          await closeSettings();
+        } finally {
+          if (before) setClipboard(before);
+        }
       },
     ],
     [

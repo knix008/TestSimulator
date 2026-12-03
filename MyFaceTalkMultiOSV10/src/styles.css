@@ -778,10 +778,10 @@ button:disabled {
   background: none;
 }
 
-/* Three equal columns that never grow with their text (any language, narrowest panel). */
+/* Three icon tabs (their names are tooltips) and the clear-history trash, packed tight. */
 .tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 34px;
   gap: 4px;
   padding: 4px 10px 8px;
   border-bottom: 1px solid var(--line);
@@ -795,7 +795,7 @@ button:disabled {
   justify-content: center;
   gap: 2px;
   min-width: 0;
-  height: 46px;
+  height: 36px;
   padding: 0 2px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -819,8 +819,25 @@ button:disabled {
   font-size: 10px;
 }
 
-.tab:hover {
+.tab:hover,
+.tab-trash:hover:not(:disabled) {
   background: var(--hover);
+}
+
+.tab-trash {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+}
+
+.tab-trash:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .tab.on {
@@ -917,18 +934,6 @@ button:disabled {
   opacity: 0.8;
 }
 
-.list-action {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 6px auto;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  font-size: 12.5px;
-}
-
 /* ---- conversation --------------------------------------------------------------------------------- */
 
 .main {
@@ -958,12 +963,6 @@ button:disabled {
 .welcome h1 {
   margin: 4px 0 0;
   font-size: 22px;
-}
-
-.welcome p {
-  margin: 0;
-  color: var(--muted);
-  white-space: pre-line;
 }
 
 .welcome-addr {
@@ -1198,20 +1197,6 @@ button:disabled {
   border-left: 1px solid var(--line);
 }
 
-.info-head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-  text-align: center;
-}
-
-.info-head b {
-  font-size: 17px;
-  word-break: break-all;
-}
-
 .info-panel dl {
   margin: 0;
 }
@@ -1233,6 +1218,64 @@ button:disabled {
 
 .info-buttons {
   display: grid;
+  margin-top: 18px;
+}
+
+/* Details shown in the main area, in place of the conversation: the photo on the left, the rest to its
+   right, left-aligned (label | value in two columns). */
+.info-panel.info-main {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 28px 28px;
+  border-left: 0;
+  background: var(--bg);
+}
+
+.info-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  max-width: 640px;
+}
+
+.info-card > .avatar {
+  flex: none;
+}
+
+.info-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+
+.info-name {
+  font-size: 20px;
+  word-break: break-all;
+  margin: 4px 0 10px;
+}
+
+.info-main dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 18px;
+  margin: 0;
+  width: 100%;
+}
+
+.info-main dt {
+  margin: 0;
+  font-size: 13px;
+}
+
+.info-main dd {
+  margin: 0;
+}
+
+.info-main .info-buttons {
   margin-top: 18px;
 }
 
@@ -1524,6 +1567,11 @@ button:disabled {
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
+}
+
+/* Settings: Reset sits on the left, away from Close. */
+.modal-foot .reset-btn {
+  margin-right: auto;
 }
 
 .modal-foot .btn {
@@ -1843,37 +1891,73 @@ button:disabled {
   justify-self: start;
 }
 
+/* About: icon on the left, name / version / what it is on the right; details below in two aligned columns. */
 .about {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  text-align: left;
+}
+
+.about-head {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  text-align: center;
+  gap: 18px;
 }
 
-.about img {
+.about-head img {
   width: 88px;
+  height: 88px;
+  flex: none;
 }
 
-.about h3 {
+.about-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.about-title h3 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.about-version {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.about-title p {
   margin: 0;
 }
 
 .about dl {
   display: grid;
-  grid-template-columns: auto auto;
-  gap: 4px 14px;
-  margin: 10px 0;
-  text-align: left;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 18px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
 }
 
 .about dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--muted);
 }
 
 .about dd {
   margin: 0;
   font-weight: 600;
+}
+
+.about dd.mono {
+  font-family: ui-monospace, Consolas, monospace;
+  font-weight: 500;
+  font-size: 13px;
 }
 
 /* ---- incoming call -------------------------------------------------------------------------------- */
@@ -2178,7 +2262,7 @@ body.incoming-window .incoming-card {
 }
 
 .tabs {
-  gap: 2px;
+  gap: 1px;
   padding: 4px 6px 6px;
 }
 
@@ -2415,27 +2499,52 @@ body.settings-window .set-row {
   flex-wrap: nowrap;
 }
 
-/* Recent calls: how many are kept, clear all, and a delete button on every row */
-.list-head {
+/* Contacts: the star on every row adds or removes the favourite. */
+.row-fav {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  opacity: 0.55;
+  transition: opacity 0.12s, background 0.12s, transform 0.12s;
+}
+
+.row-fav.on,
+.row-fav:hover {
+  opacity: 1;
+}
+
+.row-fav:hover {
+  background: var(--hover);
+  transform: scale(1.12);
+}
+
+/* Contacts: the Favorites and Contacts headings in the list. */
+.list-group {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 0 0 6px;
-}
-
-.list-head .list-action {
-  margin: 0 0 0 auto;
-}
-
-.list-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  gap: 6px;
+  padding: 8px 8px 4px;
   color: var(--muted);
   font-size: 12px;
-  padding-left: 4px;
+  font-weight: 600;
 }
 
+.list-group i {
+  font-style: normal;
+  font-weight: 400;
+  margin-left: auto;
+}
+
+.list-group + .row {
+  margin-top: 0;
+}
+
+/* Recent calls: a delete button on every row */
 .row-icons {
   display: flex;
   align-items: center;
@@ -2557,4 +2666,53 @@ body.settings-window .set-row {
 .player-parts .btn.on {
   background: var(--accent-soft);
   border-color: var(--accent);
+}
+
+/* Addresses copy themselves to the clipboard when clicked. */
+.copyable {
+  cursor: copy;
+  border-radius: 4px;
+  padding: 0 3px;
+  margin: 0 -3px;
+  -webkit-app-region: no-drag;
+  user-select: text;
+  transition: background 0.12s, color 0.12s;
+}
+.copyable:hover {
+  background: color-mix(in srgb, var(--accent, #2f7de1) 16%, transparent);
+  color: var(--accent, #2f7de1);
+  text-decoration: underline dotted;
+}
+.copyable:focus-visible {
+  outline: 2px solid var(--accent, #2f7de1);
+  outline-offset: 1px;
+}
+
+/* Devices page: labels in one column, the camera/microphone/speaker/resolution drop-downs in the next,
+   so they line up under each other at one width (the longest label in each language sets the column). */
+.settings-page[data-tab="devices"] {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 8px;
+  align-items: center;
+  align-content: start;
+}
+
+.settings-page[data-tab="devices"] > .set-row {
+  display: contents;
+}
+
+.settings-page[data-tab="devices"] > .set-row > .select,
+.settings-page[data-tab="devices"] > .set-row > .select .select-btn {
+  width: 100%;
+  min-width: 0;
+}
+
+.settings-page[data-tab="devices"] > .set-row > .stepper {
+  justify-self: start;
+}
+
+.settings-page[data-tab="devices"] > :not(.set-row) {
+  grid-column: 1 / -1;
 }

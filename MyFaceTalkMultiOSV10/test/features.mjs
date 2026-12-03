@@ -38,6 +38,7 @@ export const FEATURES = {
   "contact.favorite": "favourites come first and carry a star",
   "contact.search": "searching people by name, department or address",
   "contact.contextMenu": "right-click menu on people with colour icons",
+  "contextMenus": "right-click menus on the empty parts of the side panel and the main area (profile, tab, conversation, details, call), fitting what is selected; every item has an icon",
   "contact.delete": "deleting a contact after confirming",
   "contact.undoRedo": "undo and redo of contact changes",
   "presence": "reachable/not reachable shown for people",
@@ -53,6 +54,7 @@ export const FEATURES = {
   "record.playback": "a recorded call plays again from Recent calls (seekable, parts), and can be deleted",
   "settings.autoRecord": "automatic recording: off by default, turned on in Settings",
   "history.limit": "call history is saved and keeps the newest 100 calls (also when an older, longer file is opened)",
+  "address.copy": "clicking my address or the other side's puts it on the system clipboard (to paste in other programs)",
   "dial.address": "calling an IP address from the New call dialog",
   "dial.message": "messaging any IP address from the New call dialog",
   // settings
@@ -64,6 +66,7 @@ export const FEATURES = {
   "settings.devices": "camera/microphone/speaker choice and device test",
   "settings.cameraResolution": "camera resolution (360p–1080p), used by the test and by calls",
   "settings.micGain": "microphone sensitivity, used by the test meter and by calls",
+  "settings.reset": "Reset puts every setting back to its default after asking (the call port stays)",
   "settings.autostart": "start with the computer switch",
   "settings.window": "desktop: settings in its own fixed-size window; labelled tabs with their own icons, nothing scrolls",
   // window and tray

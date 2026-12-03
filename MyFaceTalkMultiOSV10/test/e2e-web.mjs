@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { freePort } from "../scripts/ports.mjs";
-import { Page, newTab, sleep, waitForTargets } from "./cdp.mjs";
+import { closeBrowser, Page, newTab, sleep, waitForTargets } from "./cdp.mjs";
 import { assert, equal, runTests, standalone } from "./harness.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -59,12 +59,12 @@ const WEB_FEATURES = {
   "side-panel tabs fit the panel's minimum width in every language": ["sidebar.tabs"],
   "contacts: favourite, edit, search, context menu, delete after confirming, undo and redo": ["contact.favorite", "contact.edit", "contact.search", "contact.contextMenu", "contact.delete", "contact.undoRedo"],
   "a picture file becomes my profile photo, which the other side receives": ["photo.upload", "profile.edit"],
-  "people: the reachable mark and the details panel": ["presence", "details.panel"],
+  "people: the reachable mark and the details panel": ["presence", "details.panel", "contextMenus"],
   "New call dialog calls an address; chat beside the video, screen sharing, calling back": ["dial.address", "call.chat", "call.screenShare", "call.callBack", "call.decline"],
   "messages: an undelivered message is marked; a conversation can be cleared": ["message.undelivered", "message.clear", "dial.message"],
   "recent calls: listed, one entry deleted, all cleared": ["history.recent"],
   "Do not disturb from the toolbar shows a slashed bell and answers calls busy": ["settings.dnd", "call.busy"],
-  "settings: ring time, internal-only switch, call port change and a busy port": ["settings.ringSeconds", "settings.lanOnlySwitch", "settings.peerPort"],
+  "settings: ring time, internal-only switch, call port change and a busy port": ["settings.ringSeconds", "settings.lanOnlySwitch", "settings.peerPort", "settings.reset"],
   "settings: camera, microphone and speaker lists and a device test": ["settings.devices"],
   "calls are recorded when automatic recording is on; the other side is told; recording stops and starts by hand": ["record.call", "settings.autoRecord"],
   "a recorded call opens again from Recent calls: it plays, seeks, and can be deleted": ["record.playback", "settings.autoRecord"],
@@ -106,8 +106,10 @@ export async function webTests() {
   const cores = [];
   let edge;
   const pages = {};
-  const cleanup = () => {
+  let debugPort;
+  const cleanup = async () => {
     for (const p of Object.values(pages)) p.close();
+    if (debugPort) await closeBrowser(debugPort);
     edge?.kill();
     for (const c of cores) c.child.kill();
     // The browser and the cores may hold files a little longer (recordings): retry, never crash the run.
@@ -130,7 +132,7 @@ export async function webTests() {
       "two cores start and two pages connect to them",
       async () => {
         cores.push(await startCore("A", tmp), await startCore("B", tmp));
-        const debugPort = await freePort(9330);
+        debugPort = await freePort(9330);
         edge = spawn(
           browser,
           [
@@ -394,10 +396,19 @@ export async function webTests() {
           await A().waitFor(`document.documentElement.lang === "${lang}"`);
           const m = await A().eval(`(() => ({
             width: Math.round(document.querySelector('.sidebar').getBoundingClientRect().width),
-            cut: [...document.querySelectorAll('.sidebar .tab span:not(.badge)')].filter((s) => s.scrollWidth > s.clientWidth + 1 || s.getBoundingClientRect().right > s.closest('.tab').getBoundingClientRect().right + 0.5).map((s) => s.textContent),
+            labels: [...document.querySelectorAll('.sidebar .tabs .tab')].map((b) => [...b.childNodes].filter((n) => !n.classList?.contains("badge") && !n.classList?.contains("icon") && n.nodeName !== "svg").map((n) => n.textContent).join("").trim()).filter(Boolean),
+            titles: [...document.querySelectorAll('.sidebar .tabs .tab')].map((b) => b.title),
+            buttons: [...document.querySelectorAll('.sidebar .tabs > button')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }),
+            nav: (() => { const r = document.querySelector('.sidebar .tabs').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })(),
+            last: document.querySelector('.sidebar .tabs > button:last-child')?.dataset.act,
           }))()`);
           equal(m.width, 184, `panel stays at its minimum width in ${lang}`);
-          equal(m.cut, [], `cut tab labels in ${lang}`);
+          equal(m.labels, [], `tabs show icons only in ${lang}`);
+          assert(m.titles.every(Boolean) && m.titles.length === 3, `every tab names itself in a tooltip in ${lang}`);
+          equal(m.last, "clearHistory", "the trash sits right of Recent calls");
+          equal(m.buttons.length, 4, "three tabs and the trash");
+          for (let i = 1; i < m.buttons.length; i++) assert(m.buttons[i][0] - m.buttons[i - 1][1] <= 1, `buttons close together (gap ${m.buttons[i][0] - m.buttons[i - 1][1]} px)`);
+          assert(m.buttons[0][0] >= m.nav[0] && m.buttons[3][1] <= m.nav[1], "all four fit in the panel");
           await shot(A(), `web-tabs-${lang}.png`);
         }
         await op(A(), "settings.save", { settings: { language: "ko" } });
@@ -416,7 +427,25 @@ export async function webTests() {
         for (const label of ["Voice call", "Video call", "Message", "Edit", "Add to favorites", "Clear conversation", "Delete"]) assert(items.includes(label), `menu has ${label}: ${items}`);
         equal(await B().eval("document.querySelectorAll('.menu .menu-item svg').length"), items.length, "every menu item has an icon");
         await pick(B(), "Add to favorites");
-        await B().waitFor("window.__myfacetalk.S.contacts[0]?.favorite === true && !!document.querySelector('.sidebar .row .row-right svg')", { message: "favourite star" });
+        await B().waitFor("window.__myfacetalk.S.contacts[0]?.favorite === true && !!document.querySelector('.sidebar .row .row-fav.on')", { message: "favourite star" });
+        // Favourites come first under their own heading, the others under "Contacts".
+        const other = await op(B(), "contact.save", { contact: { name: "Aaron Other", host: "192.168.77.9", port: 47554 } });
+        await B().waitFor("document.querySelectorAll('.sidebar .row').length === 2");
+        equal(
+          await B().eval("[...document.querySelectorAll('.sidebar .list > *')].map((e) => e.classList.contains('list-group') ? '# ' + e.querySelector('span').textContent : e.querySelector('.row-text b')?.textContent.trim())"),
+          ["# Favorites", "Alice Kim", "# Contacts", "Aaron Other"],
+          "favourites listed first, then the rest",
+        );
+        // The star on a row: a click makes it a favourite (it moves up), another click undoes that; the row is not opened.
+        const opened = await B().eval("window.__myfacetalk.S.selected");
+        equal(await B().eval("document.querySelectorAll('.sidebar .row .row-fav:not(.on)').length"), 1, "a grey star on the other contact");
+        await B().eval("[...document.querySelectorAll('.sidebar .row')].find((r) => r.textContent.includes('Aaron')).querySelector('.row-fav').click()");
+        await B().waitFor(`window.__myfacetalk.S.contacts.find((c) => c.id === "${other.id}")?.favorite === true && document.querySelectorAll('.sidebar .row-fav.on').length === 2 && document.querySelectorAll('.sidebar .list-group').length === 1`, { message: "star click adds the favourite" });
+        equal(await B().eval("window.__myfacetalk.S.selected"), opened, "the star does not open the row");
+        await B().eval("[...document.querySelectorAll('.sidebar .row')].find((r) => r.textContent.includes('Aaron')).querySelector('.row-fav').click()");
+        await B().waitFor(`window.__myfacetalk.S.contacts.find((c) => c.id === "${other.id}")?.favorite === false && document.querySelectorAll('.sidebar .list-group').length === 2`, { message: "star click removes the favourite" });
+        await op(B(), "contact.delete", { id: other.id });
+        await B().waitFor("document.querySelectorAll('.sidebar .row').length === 1 && document.querySelectorAll('.sidebar .list-group').length === 1", { message: "one favourite left, still under its heading" });
         await rightClick(B(), ".sidebar .row");
         await pick(B(), "Edit");
         await B().waitFor("document.querySelector('.modal input[name=name]')");
@@ -462,9 +491,39 @@ export async function webTests() {
         await B().waitFor("document.querySelector('.conv-title span')?.textContent.includes('Reachable')", { message: "reachable shown", timeout: 25000 });
         assert(await B().eval("!!document.querySelector('.sidebar .presence.on')"), "green dot in the list");
         await B().click(".conv-actions [data-act=info]");
-        await B().waitFor("document.querySelector('.info-panel')?.textContent.includes('010-1111-2222')", { message: "details panel" });
+        await B().waitFor("document.querySelector('.info-panel')?.textContent.includes('010-1111-2222')", { message: "details shown" });
         assert(await B().eval("document.querySelector('.info-panel').textContent.includes('3rd floor')"), "memo in the details");
+        // In the main area in place of the conversation, not a panel beside it.
+        assert(await B().eval("document.querySelector('.conv-body > .info-panel.info-main') && !document.querySelector('.conv-body .messages') && !document.querySelector('aside.info-panel')"), "details fill the main area");
+        const lay = await B().eval("(() => {\n  const box = (s) => document.querySelector(s).getBoundingClientRect();\n  const pic = box(\".info-card > .avatar\"), body = box(\".info-body\");\n  const lefts = (s) => [...new Set([...document.querySelectorAll(s)].map((e) => Math.round(e.getBoundingClientRect().left)))];\n  return { right: body.left >= pic.right, top: Math.abs(body.top - pic.top) < pic.height, dt: lefts(\".info-main dt\"), dd: lefts(\".info-main dd\") };\n})()");
+        assert(lay.right && lay.top, `photo on the left, details to its right: ${JSON.stringify(lay)}`);
+        assert(lay.dt.length === 1 && lay.dd.length === 1, `labels and values each line up: ${JSON.stringify(lay)}`);
+        await shot(B(), "web-details.png");
+        const fill = await B().eval("(() => { const a = document.querySelector('.conv-body').getBoundingClientRect(), b = document.querySelector('.info-main').getBoundingClientRect(); return Math.round(a.width - b.width); })()");
+        assert(fill <= 1, `details take the whole width (${fill} px left)`);
         await B().click(".conv-actions [data-act=info]");
+        await B().waitFor("document.querySelector('.conv-body .messages') && !document.querySelector('.info-panel')", { message: "Details again goes back to the messages" });
+        // Right-click menus on the empty parts of both panels fit the place and the selected person; every item has an icon.
+        const menuOf = async (selector, want) => {
+          const items = await rightClick(B(), selector);
+          for (const label of want) assert(items.includes(label), `${selector} menu has "${label}": ${items}`);
+          equal(await B().eval("[...document.querySelectorAll('.menu .menu-item')].filter((i) => !i.querySelector('svg')).length"), 0, `every item of the ${selector} menu has an icon`);
+          return items;
+        };
+        await menuOf(".main .messages", ["Details", "Copy address", "Voice call", "Video call", "Edit", "Clear conversation", "Delete"]);
+        await pick(B(), "Details");
+        await B().waitFor("!!document.querySelector('.info-main')", { message: "menu opens the details" });
+        await menuOf(".main .info-main", ["Show messages", "Copy address", "Voice call"]);
+        await pick(B(), "Show messages");
+        await B().waitFor("!!document.querySelector('.conv-body .messages')", { message: "menu goes back to the messages" });
+        await menuOf(".sidebar .tabs", ["New call", "Add contact", "Voice call", "Message"]);
+        await B().eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+        await B().click(".sidebar .tab[data-tab=recent]");
+        await menuOf(".sidebar .list", ["New call", "Clear call history"]);
+        await B().eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+        await menuOf(".sidebar .me", ["My profile", "Copy my address", "Turn on Do not disturb", "Settings"]);
+        await B().eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+        await B().click(".sidebar .tab[data-tab=contacts]");
       },
     ],
     [
@@ -482,8 +541,13 @@ export async function webTests() {
         await B().waitFor("document.querySelector('.incoming-card [data-act=voice]')", { message: "B rings" });
         await B().click(".incoming-card [data-act=voice]");
         for (const p of [A(), B()]) await p.waitFor("window.__myfacetalk.S.call?.state === 'active'", { timeout: 20000, message: "call active" });
-        await A().click(".callview [data-act=chat]");
-        await A().waitFor("!document.querySelector('.callview .call-chat').classList.contains('hidden') && document.querySelector('.callview .call-chat textarea')");
+        // In a call the right-click menu holds the call's own buttons, with their icons; Hang up comes last.
+        const callItems = await rightClick(A(), ".callview .stage, .callview");
+        for (const label of ["Mute", "Chat", "Hang up"]) assert(callItems.some((i) => i.startsWith(label)), `call menu has "${label}": ${callItems}`);
+        equal(callItems.at(-1), "Hang up", "Hang up is last");
+        equal(await A().eval("[...document.querySelectorAll('.menu .menu-item')].filter((i) => !i.querySelector('svg')).length"), 0, "every call menu item has an icon");
+        await pick(A(), "Chat");
+        await A().waitFor("!document.querySelector('.callview .call-chat').classList.contains('hidden') && document.querySelector('.callview .call-chat textarea')", { message: "the menu's Chat opens the chat" });
         await A().eval("document.querySelector('.callview .call-chat textarea').value = 'during the call'");
         await A().click(".callview .call-chat .send");
         await B().waitFor("Object.values(window.__myfacetalk.S.threads).some((t) => t.last?.text === 'during the call')", { message: "chat reaches B during the call" });
@@ -542,9 +606,9 @@ export async function webTests() {
         await sleep(200);
         await A().eval("document.querySelector('.modal .btn.danger')?.click()");
         await A().waitFor(`window.__myfacetalk.S.history.length === ${before - 1}`, { message: "entry deleted" });
-        // The count of kept calls, and each row's own delete button (which does not open the row).
+        // Each row's own delete button (which does not open the row); no count or clear-all bar above the list.
         equal(await A().eval("window.__myfacetalk.S.historyMax"), 100, "calls kept");
-        await A().waitFor(`document.querySelector('.sidebar .list-count')?.textContent.trim() === "${before - 1} / 100"`, { message: "count shown" });
+        assert(!(await A().eval("!!document.querySelector('.sidebar .list-head, .sidebar .list-count, .sidebar .list-action')")), "no count or clear button above the list");
         const selected = await A().eval("window.__myfacetalk.S.selected");
         const id = await A().eval("document.querySelector('.sidebar .row').dataset.history");
         await A().click(".sidebar .row .row-del");
@@ -552,9 +616,17 @@ export async function webTests() {
         await A().eval("document.querySelector('.modal .btn.danger')?.click()");
         await A().waitFor(`window.__myfacetalk.S.history.length === ${before - 2} && !window.__myfacetalk.S.history.some((e) => e.id === "${id}")`, { message: "deleted with the row's button" });
         equal(await A().eval("window.__myfacetalk.S.selected"), selected, "the delete button does not open the row");
-        await A().click(".sidebar .list-action");
+        // The trash works only while Recent calls is the open tab.
+        await A().click(".sidebar .tab[data-tab=contacts]");
+        assert(await A().eval("document.querySelector('.sidebar .tabs [data-act=clearHistory]').disabled"), "trash is off on Contacts");
+        await A().click(".sidebar .tab[data-tab=chats]");
+        assert(await A().eval("document.querySelector('.sidebar .tabs [data-act=clearHistory]').disabled"), "trash is off on Conversations");
+        await A().click(".sidebar .tab[data-tab=recent]");
+        assert(!(await A().eval("document.querySelector('.sidebar .tabs [data-act=clearHistory]').disabled")), "trash is on on Recent calls");
+        await A().click(".sidebar .tabs [data-act=clearHistory]");
         await A().click(".modal .btn.danger");
         await A().waitFor("window.__myfacetalk.S.history.length === 0 && !!document.querySelector('.sidebar .empty')", { message: "history cleared" });
+        assert(await A().eval("document.querySelector('.sidebar .tabs [data-act=clearHistory]').disabled"), "trash is off with nothing to clear");
       },
     ],
     [
@@ -596,7 +668,27 @@ export async function webTests() {
         await A().click(".settings-dialog .stab[data-tab=network]");
         await setPort(cores[0].peer);
         await A().waitFor(`window.__myfacetalk.S.listen.port === ${cores[0].peer} && window.__myfacetalk.S.listen.ok`, { message: "port restored" });
+        // Reset (bottom left): asks, then every setting is back to its default; the call port stays.
+        const before = await A().eval("({ ...window.__myfacetalk.S.settings })");
+        assert(before.ringSeconds !== 45, "ring time differs from the default before the reset");
+        const resetBtn = await A().eval("(() => { const f = document.querySelector('.settings-dialog .modal-foot'), r = f.querySelector('.reset-btn'), c = f.querySelector('.close-btn'); return r && c && r.getBoundingClientRect().left < c.getBoundingClientRect().left && !!r.querySelector('svg'); })()");
+        assert(resetBtn, "Reset with its icon, left of Close");
+        await A().click(".settings-dialog .modal-foot .reset-btn");
+        await A().waitFor("document.querySelectorAll('.modal').length === 2 && !!document.querySelector('.modal .btn.danger')", { message: "Reset asks first" });
+        await A().eval("[...document.querySelectorAll('.modal')].at(-1).querySelector('.modal-foot .btn:not(.danger)').click()");
+        await sleep(300);
+        equal(await A().eval("window.__myfacetalk.S.settings.ringSeconds"), before.ringSeconds, "No keeps the settings");
+        await A().click(".settings-dialog .modal-foot .reset-btn");
+        await A().waitFor("!!document.querySelector('.modal .btn.danger')");
+        await A().click(".modal .btn.danger");
+        await A().waitFor("window.__myfacetalk.S.settings.ringSeconds === 45 && window.__myfacetalk.S.settings.language === '' && window.__myfacetalk.S.settings.autoRecord === false", { message: "defaults back" });
+        equal(await A().eval("window.__myfacetalk.S.settings.peerPort"), cores[0].peer, "the call port stays");
+        assert(await A().eval("window.__myfacetalk.S.listen.ok"), "still listening");
+        await A().waitFor("!!document.querySelector('.settings-dialog .settings-page')", { message: "settings shown again after the reset" });
         await A().eval("document.querySelector('.settings-dialog .modal-head .close').click()");
+        // The later steps go on in English with automatic recording as they had it.
+        await op(A(), "settings.save", { settings: { language: before.language, autoRecord: before.autoRecord, ringSeconds: before.ringSeconds } });
+        await A().waitFor(`document.documentElement.lang === "${before.language || "ko"}"`);
       },
     ],
     [
@@ -605,6 +697,9 @@ export async function webTests() {
         await A().click(".toolbar [data-act=settings]");
         await A().click(".settings-dialog .stab[data-tab=devices]");
         await A().waitFor("document.querySelectorAll('.settings-page .select').length === 4", { message: "three device lists and the resolution" });
+        // The four drop-downs line up under each other at one width.
+        const boxes = await A().eval("[...document.querySelectorAll('.settings-page .select-btn')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })");
+        assert(boxes.every(([l, w]) => l === boxes[0][0] && w === boxes[0][1]) && boxes[0][1] > 150, `drop-downs aligned at one width: ${JSON.stringify(boxes)}`);
         // Cameras and microphones are listed by name (not only "Default"), and one can be chosen.
         const items = (key) => `[...document.querySelectorAll('.set-row[data-device=${key}] .select-item')]`;
         for (const key of ["camera", "microphone"]) {
@@ -640,27 +735,28 @@ export async function webTests() {
         await A().click(".settings-page .device-test .btn");
         await A().waitFor("(() => { const v = document.querySelector('.device-test video'); return v.videoWidth === 640 && v.videoHeight === 360; })()", { message: "test shows 640 × 360", timeout: 15000 });
         await A().waitFor("document.querySelector('.device-test .test-size').textContent === '640 × 360'", { message: "size shown" });
-        // Sensitivity: 0 % silences the meter, 200 % moves it.
+        // Sensitivity 0–100: 0 silences the meter, 100 (twice the microphone) moves it.
         const steppers = "[...document.querySelectorAll('.settings-page .stepper')]";
         // The slide bar sits between − and the value, and moves with it.
         assert(await A().eval("!!document.querySelector('.mic-gain .stepper .step.minus + .step-slider + .step-box')"), "slide bar between − and the value");
-        await A().eval(`(() => { const r = ${steppers}.at(-1).querySelector('.step-slider'); r.value = '50'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); })()`);
-        await A().waitFor("window.__myfacetalk.S.settings.micGain === 50", { message: "slide bar saves the sensitivity" });
-        equal(await A().eval(`${steppers}.at(-1).querySelector('.step-box input').value`), "50", "value box follows the slide bar");
+        await A().eval(`(() => { const r = ${steppers}.at(-1).querySelector('.step-slider'); r.value = '25'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); })()`);
+        await A().waitFor("window.__myfacetalk.S.settings.micLevel === 25", { message: "slide bar saves the sensitivity" });
+        equal(await A().eval(`${steppers}.at(-1).querySelector('.step-box input').value`), "25", "value box follows the slide bar");
         await A().eval(`(() => { const i = ${steppers}.at(-1).querySelector('.step-box input'); i.value = '0'; i.dispatchEvent(new Event('change')); })()`);
-        await A().waitFor("window.__myfacetalk.S.settings.micGain === 0", { message: "sensitivity saved" });
+        await A().waitFor("window.__myfacetalk.S.settings.micLevel === 0", { message: "sensitivity saved" });
         equal(await A().eval(`${steppers}.at(-1).querySelector('.step-slider').value`), "0", "slide bar follows the value box");
         await sleep(600);
         const silent = await A().eval("(async () => { let m = 0; for (let k = 0; k < 15; k++) { m = Math.max(m, parseFloat(document.querySelector('.meter i').style.width) || 0); await new Promise((r) => setTimeout(r, 60)); } return m; })()");
-        await A().eval(`(() => { const i = ${steppers}.at(-1).querySelector('.step-box input'); i.value = '200'; i.dispatchEvent(new Event('change')); })()`);
-        await A().waitFor("window.__myfacetalk.S.settings.micGain === 200");
-        // The fake microphone beeps about once a second: watch up to 6 s, stop at the first loud frame.
-        const loud = await A().eval("(async () => { let m = 0; for (let k = 0; k < 100 && m <= 5; k++) { m = Math.max(m, parseFloat(document.querySelector('.meter i').style.width) || 0); await new Promise((r) => setTimeout(r, 60)); } return m; })()");
-        assert(silent < 2 && loud > 5, `meter follows the sensitivity: ${silent}% at 0 %, ${loud}% at 200 %`);
+        await A().eval(`(() => { const i = ${steppers}.at(-1).querySelector('.step-box input'); i.value = '100'; i.dispatchEvent(new Event('change')); })()`);
+        await A().waitFor("window.__myfacetalk.S.settings.micLevel === 100");
+        equal(await A().eval(`${steppers}.at(-1).querySelector('.step-slider').max`), "100", "the scale ends at 100");
+        // The fake microphone beeps about once a second: watch up to 10 s, stop at the first loud frame.
+        const loud = await A().eval("(async () => { let m = 0; for (let k = 0; k < 165 && m <= 5; k++) { m = Math.max(m, parseFloat(document.querySelector('.meter i').style.width) || 0); await new Promise((r) => setTimeout(r, 60)); } return m; })()");
+        assert(silent < 2 && loud > 5, `meter follows the sensitivity: ${silent}% at 0, ${loud}% at 100`);
         await shot(A(), "web-device-settings.png");
         await A().click(".settings-page .device-test .btn");
         await A().eval("document.querySelector('.settings-dialog .modal-head .close').click()");
-        await op(A(), "settings.save", { settings: { micGain: 100 } });
+        await op(A(), "settings.save", { settings: { micLevel: 50 } });
         // A call uses the chosen resolution.
         await op(A(), "call.start", { host: "127.0.0.1", port: cores[1].peer, video: true });
         await B().waitFor("document.querySelector('.incoming-card [data-act=video]')");
@@ -716,7 +812,7 @@ export async function webTests() {
   try {
     return { results: await runTests("web", tests.map(([n, f]) => [n, f, WEB_FEATURES[n] ?? []]), { stopOnFail: true }) };
   } finally {
-    cleanup();
+    await cleanup();
   }
 }
 

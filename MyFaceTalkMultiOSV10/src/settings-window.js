@@ -9,13 +9,14 @@ import { setLanguage, systemLanguage, t } from "./i18n.js";
 import { icon } from "./icons.js";
 import { stopTone } from "./ringtone.js";
 import { settingsView } from "./settings-pages.js";
-import { h, toast } from "./ui.js";
+import { confirmBox, h, installCopyHandler, toast } from "./ui.js";
 import { esc } from "./util.js";
 
 const client = new CoreClient(coreUrl);
 const S = {
   mode: "desktop",
   version: "",
+  build: null,
   settings: { theme: "system", language: "" },
   addresses: [],
   listen: { ok: true, port: 0, error: "" },
@@ -47,6 +48,18 @@ async function save(patch, quiet) {
   }
 }
 
+/** Reset: every setting back to its default after asking (the call port stays); the window redraws. */
+async function resetSettings() {
+  if (!(await confirmBox(t("resetSettingsAsk"), { danger: true, okIcon: "refresh", okLabel: t("reset") }))) return;
+  try {
+    S.settings = await client.op("settings.reset");
+    render();
+    toast(t("resetDone"), "ok", 1800);
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
 /** Draws the whole window in the current language, on `tab`. */
 function render() {
   if (view) tab = view.tab;
@@ -60,12 +73,13 @@ function render() {
       <header class="modal-head" data-tauri-drag-region>${icon("settings", 20)}<h2 data-tauri-drag-region>${esc(t("settings"))}</h2>
         <button class="icon-btn close" title="${esc(t("close"))}">${icon("close", 16)}</button></header>
       <div class="modal-body"></div>
-      <footer class="modal-foot"><button class="btn close-btn">${icon("close", 16)}<span>${esc(t("close"))}</span></button></footer>
+      <footer class="modal-foot"><button class="btn reset-btn">${icon("refresh", 16)}<span>${esc(t("reset"))}</span></button><button class="btn close-btn">${icon("close", 16)}<span>${esc(t("close"))}</span></button></footer>
     </div>`);
   view = settingsView({ state: () => S, save, toast, onLanguage: () => {} }, tab);
   box.querySelector(".modal-body").appendChild(view.el);
   box.querySelector(".modal-head .close").onclick = close;
   box.querySelector(".modal-foot .close-btn").onclick = close;
+  box.querySelector(".modal-foot .reset-btn").onclick = resetSettings;
   document.body.appendChild(box);
   if (!presented) {
     presented = true;
@@ -76,7 +90,7 @@ function render() {
 client.on("status", async (status) => {
   if (status !== "open") return;
   const snap = await client.op("hello");
-  Object.assign(S, { mode: snap.mode, version: snap.version, settings: snap.settings, addresses: snap.addresses, listen: snap.listen });
+  Object.assign(S, { mode: snap.mode, version: snap.version, build: snap.build, settings: snap.settings, addresses: snap.addresses, listen: snap.listen });
   render();
 });
 client.on("settings", ({ settings }) => {
@@ -94,6 +108,7 @@ host.onSettingsTab((next) => {
   tab = next;
   view?.show(next);
 });
+installCopyHandler();
 addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !document.querySelector(".select.open, .menu")) close();
 });

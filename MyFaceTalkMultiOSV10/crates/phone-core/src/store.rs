@@ -91,8 +91,11 @@ pub struct Settings {
     pub camera: String,
     /// Camera resolution: 360p, 480p, 720p or 1080p.
     pub camera_resolution: String,
-    /// Microphone sensitivity, 0–200 %.
-    pub mic_gain: u32,
+    /// Microphone sensitivity, 0–100; 50 leaves the microphone as it is, 100 doubles it.
+    pub mic_level: u32,
+    /// Older files kept the sensitivity as 0–200 %; read once, turned into `mic_level`, never written.
+    #[serde(skip_serializing)]
+    pub mic_gain: Option<u32>,
     pub microphone: String,
     pub speaker: String,
     /// Main window geometry (desktop), kept by the host.
@@ -120,7 +123,8 @@ impl Default for Settings {
             theme: "system".into(),
             camera: String::new(),
             camera_resolution: "720p".into(),
-            mic_gain: 100,
+            mic_level: 50,
+            mic_gain: None,
             microphone: String::new(),
             speaker: String::new(),
             window: None,
@@ -138,7 +142,10 @@ impl Settings {
         }
         self.ring_seconds = self.ring_seconds.clamp(10, 120);
         self.ring_volume = self.ring_volume.min(100);
-        self.mic_gain = self.mic_gain.min(200);
+        if let Some(old) = self.mic_gain.take() {
+            self.mic_level = (old.min(200) + 1) / 2;
+        }
+        self.mic_level = self.mic_level.min(100);
         if !matches!(self.camera_resolution.as_str(), "360p" | "480p" | "720p" | "1080p") {
             self.camera_resolution = "720p".into();
         }
@@ -422,11 +429,24 @@ mod tests {
     }
 
     #[test]
+    fn old_microphone_sensitivity_becomes_the_0_to_100_scale() {
+        for (old, level) in [(0, 0), (100, 50), (150, 75), (200, 100), (900, 100)] {
+            let s: Settings = serde_json::from_value(serde_json::json!({ "micGain": old })).unwrap();
+            assert_eq!(s.clean().mic_level, level, "{old} %");
+        }
+        let fresh = Settings::default().clean();
+        assert_eq!(fresh.mic_level, 50);
+        let written = serde_json::to_value(&fresh).unwrap();
+        assert_eq!(written["micLevel"], 50);
+        assert!(written.get("micGain").is_none(), "the old key is not written again");
+    }
+
+    #[test]
     fn settings_are_kept_in_range() {
-        let s = Settings { peer_port: 80, ring_seconds: 5, language: "xx".into(), theme: "neon".into(), sidebar: 5, ring_volume: 300, ring_style: "siren".into(), mic_gain: 900, camera_resolution: "8k".into(), ..Default::default() }.clean();
+        let s = Settings { peer_port: 80, ring_seconds: 5, language: "xx".into(), theme: "neon".into(), sidebar: 5, ring_volume: 300, ring_style: "siren".into(), mic_level: 900, camera_resolution: "8k".into(), ..Default::default() }.clean();
         assert_eq!(s.ring_volume, 100);
         assert_eq!(s.ring_style, "chime");
-        assert_eq!(s.mic_gain, 200);
+        assert_eq!(s.mic_level, 100);
         assert_eq!(s.camera_resolution, "720p");
         assert_eq!(s.peer_port, DEFAULT_PEER_PORT);
         assert_eq!(s.ring_seconds, 10);

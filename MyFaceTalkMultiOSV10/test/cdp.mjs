@@ -133,3 +133,28 @@ export async function newTab(port, url) {
   const response = await fetch(`http://127.0.0.1:${port}/json/new?${encodeURI(url)}`, { method: "PUT" });
   return new Page(await response.json()).open();
 }
+
+/**
+ * Closes the whole browser behind a debugging port. Killing the process we spawned is not enough on
+ * Windows: Edge may hand over to another browser process, which then outlives the test, and its pages
+ * reconnect to the next run's servers on the same ports.
+ */
+export async function closeBrowser(port) {
+  try {
+    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    const browser = await new Page({ webSocketDebuggerUrl: version.webSocketDebuggerUrl }).open();
+    await browser.send("Browser.close", {}, 3000).catch(() => {});
+    browser.close();
+  } catch {
+    /* already gone */
+  }
+  // Wait until the port stops answering (the browser has really gone).
+  for (let i = 0; i < 25; i++) {
+    try {
+      await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(500) });
+    } catch {
+      return;
+    }
+    await sleep(200);
+  }
+}

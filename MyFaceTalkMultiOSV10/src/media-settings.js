@@ -21,20 +21,23 @@ export function audioConstraints(settings) {
  * Microphone sensitivity: the stream's sound goes through a gain (0–200 %). Returns the stream to use
  * (processed sound + the same video), `setGain` to change it live, and `stop` to release everything.
  */
-export function withMicGain(stream, percent = 100) {
+/** Sensitivity 0–100 → gain: 50 leaves the microphone as it is, 100 doubles it, 0 silences it. */
+const levelGain = (level) => Math.max(0, Math.min(100, level)) / 50;
+
+export function withMicGain(stream, level = 50) {
   const audio = stream.getAudioTracks()[0];
   if (!audio) return { stream, setGain() {}, stop: () => stream.getTracks().forEach((t) => t.stop()) };
   const ac = new AudioContext();
   const source = ac.createMediaStreamSource(new MediaStream([audio]));
   const gain = ac.createGain();
-  gain.gain.value = Math.max(0, Math.min(200, percent)) / 100;
+  gain.gain.value = levelGain(level);
   const out = ac.createMediaStreamDestination();
   source.connect(gain).connect(out);
   if (ac.state === "suspended") ac.resume().catch(() => {});
   const processed = new MediaStream([out.stream.getAudioTracks()[0], ...stream.getVideoTracks()]);
   return {
     stream: processed,
-    setGain: (p) => (gain.gain.value = Math.max(0, Math.min(200, p)) / 100),
+    setGain: (l) => (gain.gain.value = levelGain(l)),
     stop() {
       for (const t of [...stream.getTracks(), ...processed.getTracks()]) t.stop();
       ac.close().catch(() => {});
