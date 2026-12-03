@@ -366,7 +366,7 @@ export async function run(url, test) {
       const tr = await rect(`#canvas-slide-host [data-id="${tid}"]`);
       ok(tr, 'table on the canvas');
       await click(tr.cx, tr.y + 6, { wait: 250 });
-      await ctxMenu(tr.cx, tr.y + 6, 'Export Slide…');
+      await ctxMenu(tr.cx, tr.y + 6, 'More', 'Export Slide…');   // the object menu keeps it under More
       await dialogOpen();
       ok((await mdNumbers()).join() === '3', 'slide 3 from the object menu');
       noErrors();

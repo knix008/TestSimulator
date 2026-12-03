@@ -703,3 +703,24 @@ body:not(.frameless) .win-resize-grip { display: none; }
 .set-pane .proof-rule-grid .dlg-check { white-space: normal; align-items: flex-start; }
 .set-pane .proof-rule-grid .dlg-check input { margin-top: 2px; }
 .set-pane .sp-btn.small { padding-left: 6px; padding-right: 6px; }
+
+/* ── second tool bar: formatting (editor/formatBar.js) ── */
+#format-bar { display: flex; align-items: center; height: 34px; min-height: 34px; background: var(--toolbar-bg); border-bottom: 1px solid var(--toolbar-border); padding: 0 6px; gap: 2px; flex-shrink: 0; overflow: hidden; flex-wrap: nowrap; }
+body.home-open #format-bar, html.boot-home #format-bar { display: none; }
+#format-bar .fb-group { gap: 2px; }
+#format-bar .fb-btn { width: 28px; height: 26px; }
+#format-bar .fb-btn svg { width: 17px; height: 17px; }
+#format-bar .fb-btn.on { background: var(--btn-active); box-shadow: inset 0 0 0 1px var(--accent); }
+#format-bar :is(select, input) { height: 24px; box-sizing: border-box; background: var(--input-bg); border: 1px solid var(--input-border); color: var(--text-primary); border-radius: 4px; font: inherit; font-size: 12px; padding: 0 4px; outline: none; }
+#format-bar :is(select, input):focus { border-color: var(--accent); }
+#format-bar .fb-font { width: 150px; }
+#format-bar .fb-size { width: 48px; text-align: center; padding: 0 2px; }
+#format-bar .fb-size-list { width: 20px; padding: 0; margin-left: -2px; }
+#format-bar .fb-width { width: 74px; }
+#format-bar .fb-color-wrap, #format-bar .fb-width-wrap { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 2px; border-radius: 4px; }
+#format-bar .fb-color-ico { display: inline-flex; }
+#format-bar .fb-color-ico svg { width: 17px; height: 17px; }
+#format-bar .color-btn.fb-color { width: 30px; min-width: 0; height: 22px; padding: 0 3px; justify-content: center; }
+#format-bar .color-btn.fb-color .cname { display: none; }
+#format-bar .fb-group.is-off { opacity: .4; }
+#format-bar .fb-group.is-off :is(button, select, input) { cursor: default; }

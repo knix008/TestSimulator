@@ -159,6 +159,7 @@ async function boot() {
   ui.initWindow();
   buildMenubar();
   buildToolbar();
+  import('./formatBar.js').then((m) => m.initFormatBar()).catch((e) => console.error('format bar', e));   // the second tool bar
   document.getElementById('menubar-home-icon').innerHTML = (await import('./uiIcons.js')).icon('home');
   document.getElementById('menubar-home').addEventListener('click', () => ui.toggleHome());
   ui.initPanels();

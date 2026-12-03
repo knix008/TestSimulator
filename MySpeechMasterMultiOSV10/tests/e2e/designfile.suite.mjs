@@ -684,7 +684,7 @@ export async function run(url, runTest) {
       await click(pt.x, pt.y);   // select it first (a right-click keeps the current selection)
       ok(await E(`__msm.store.selection.length === 1 && __msm.store.selection[0] === '${sid}'`), 'the shape is selected');
       await click(pt.x, pt.y, { right: true, wait: 400 });
-      await walk(['Object Title & Caption…']);
+      await walk(['More', 'Object Title & Caption…']);   // the object menu keeps it under More
       await p.waitFor('!!document.querySelector("#df-titlecaption-overlay.visible")', 6000);
       await E(`document.querySelector('#df-titlecaption-overlay .df-tc-title-on input').click(); document.querySelector('#df-titlecaption-overlay .df-tc-caption-on input').click(); 1`);
       await setInput('#df-titlecaption-overlay .df-tc-title', 'Revenue');

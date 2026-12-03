@@ -46,7 +46,7 @@ class Canvas extends Emitter {
     this.scroll.addEventListener('drop', (e) => { e.preventDefault(); this.emit('drop', e, this.toSlide(e)); });
     for (const r of ['ruler-h', 'ruler-v']) $(r).addEventListener('pointerdown', (e) => this.startGuideFromRuler(e, r === 'ruler-h' ? 'h' : 'v'));
     store.on('slide', () => { this.endEdit(); this.cropping = null; this.render(); });
-    store.on('change', () => { if (!this.editing) this.render(); else this.drawOverlay(); });
+    store.on('change', () => { if (!this.editing) this.render(); else { this.syncEditBox(); this.drawOverlay(); } });
     store.on('selection', () => { if (this.editing && !store.selection.includes(this.editing.id)) this.endEdit(); this.drawOverlay(); });
     store.on('doc', () => { this.fitMode = true; this.fit(); });
     settings.on('change', (k) => { if (['showGrid', 'gridSize', 'showRulers', 'showGuides'].includes(k)) { this.render(); document.body.classList.toggle('no-rulers', !settings.get('showRulers')); this.drawRulers(); } });
@@ -804,6 +804,16 @@ class Canvas extends Emitter {
   }
 
   // ── text editing ──
+  /** While text is edited the slide is not redrawn (it would lose the caret): what changes the box itself
+   *  (Text Top / Middle / Bottom) is put on it directly, so it shows at once, not when editing ends. */
+  syncEditBox() {
+    const ed = this.editing;
+    if (!ed || ed.cell) return;
+    const f = findElement(store.slide, ed.id);
+    const box = ed.el?.parentElement;
+    if (!f?.el?.text || !box?.classList.contains('el-text')) return;
+    box.style.justifyContent = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[f.el.text.vAlign || 'top'];
+  }
   beginEdit(id, cell = null, clickEvent = null) {
     const f = findElement(store.slide, id);
     if (!f) return;
@@ -848,7 +858,9 @@ class Canvas extends Emitter {
         this.indentAtCaret(e.shiftKey ? -1 : 1); return;
       }
       if (e.key === 'Tab' && cell) { e.preventDefault(); this.nextCell(e.shiftKey ? -1 : 1); return; }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') return;   // package extras: Ctrl+K (hyperlink) reaches the app's shortcut handler
+      // these Ctrl / ⌘ shortcuts reach the app's handler (app.js keyboard): paragraph alignment (Ctrl+L / E / R / J —
+      // they used to stop here, so they did nothing while typing) and Ctrl+K (hyperlink, package extras)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && ['k', 'l', 'e', 'r', 'j'].includes(e.key.toLowerCase())) return;
       e.stopPropagation();
     };
     const onInput = () => { this.renumber(); this.liveResize(); this.emit('textInput'); };

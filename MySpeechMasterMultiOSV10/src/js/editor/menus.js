@@ -256,31 +256,72 @@ function openMenu(m, btn) {
 
 // ── context menus ──
 export function elementMenu(el) {
-  const items = [...spellContextItems(), item('cut'), item('copy'), item('paste'), item('duplicate'), item('delete'), SEP, ...dfElementItems(el)];   // dfElementItems: package designfile (Grayscale Setting, Video Format, Gallery, Title & Caption, Adjust Image)
-  if (el.text !== undefined || el.type === 'table') items.push(sub(t('menu.ai'), 'ai', [item('aiRewrite'), item('aiShorten'), item('aiExpand'), item('aiFix'), item('aiToKo'), item('aiToEn')]), item('translate'), item('smartLookup'), item('proofLanguage'), SEP);
-  // text inside a shape / box: left · centre · right · justify, then top · middle · bottom (the current ones ticked)
-  if (el.text) items.push(textAlignMenu(), SEP);
-  if (['media', 'camera', 'model3d'].includes(el.type)) items.push(...mediaElementItems(el));   // package media
-  if (el.type === 'attachment') items.push(...attachmentMenuItems(el), SEP);   // package dnd
+  // The menu of what was right-clicked (user rule 2026-12-03): the rows that belong to this kind of object,
+  // not every row of every package. Order: clipboard · what this object is about · arrange · link / animate ·
+  // "More" (the rest that still applies). Rows that cannot run now are left out (Paste stays).
+  const multi = store.selection.length > 1;
+  const type = el.type;
+  const hasTextBody = el.text !== undefined && type !== 'table';
+  const textLike = hasTextBody && (type === 'text' || !!el.placeholder);   // text boxes and placeholders
+  const pictureLike = ['image', 'media', 'camera', 'gallery'].includes(type);
+  const visual = !textLike && type !== 'ink';
+  const items = [...spellContextItems(), item('cut'), item('copy'), item('paste'), item('duplicate'), item('delete'), SEP];
+
+  // what this kind of object is about
+  if (type === 'image') items.push(item('crop'), item('replaceImage'), sub(t('pic.picture'), 'picFormat', () => pictureMenu(item)), item('convertToShape'), SEP);   // convertToShape: package fillline
+  // package designfile: video format, gallery, adjust image (picture-like objects) and, while View › Grayscale or
+  // Black and White is on, that view's setting for any object; the caption is under More
+  const df = dfElementItems(el).filter((r) => r && !r.separator && r.label !== t('cmd.dfTitleCaption'));
+  items.push(...df.filter((r) => pictureLike || r.submenu), SEP);
+  if (['media', 'camera', 'model3d'].includes(type)) items.push(...mediaElementItems(el));   // package media
+  if (type === 'attachment') items.push(...attachmentMenuItems(el), SEP);   // package dnd
   items.push(...inkContextItems(el));   // package draw
-  if (el.type === 'ink') items.push(item('deleteSlideInk'), item('deleteAllInk'), item('hideInk'), SEP);   // package show: delete / hide ink
+  if (type === 'ink') items.push(item('deleteSlideInk'), item('deleteAllInk'), item('hideInk'), SEP);   // package show: delete / hide ink
   items.push(...tableContextItems(el, item));   // package tables
-  if (el.type === 'image') items.push(item('crop'), item('replaceImage'), sub(t('pic.picture'), 'picFormat', () => pictureMenu(item)), item('picSaveAs'), item('convertToShape'), SEP);   // convertToShape: package fillline
-  else items.push(item('picSaveAs'), SEP);   // pictures package: Save as Picture for any object
-  if (['image', 'chart', 'table', 'media', 'icon', 'group', 'shape'].includes(el.type)) items.push(item('altText'), item('designSuggest'), SEP);   // package proof
+  if (type === 'chart') items.push(...chartContextItems(), SEP);   // package charts
+  if (type === 'onlineVideo') items.push(item('onlineVideo', { label: t('xov.replace') }), SEP);   // package extras
+  items.push(...addinContextItems(el, item));   // package online: poll rows
+  if (hasTextBody) items.push(item('fontDialog'), item('paragraphDialog'), textAlignMenu(), item('bulletsDialog'), SEP);   // the text in it (package text)
+  if (type === 'shape' || type === 'freeform') items.push(item('editPoints'), SEP);   // package text
   items.push(...diagramMenuItems(el, item));   // package extras: Convert to Diagram Graphic / Text / Shapes
   items.push(...tmElementItems(el, item, store.slide ? (findElementTm(store.slide, el.id)?.parent || null) : null));   // package textmore: Diagram Graphic Design
-  if (el.type === 'onlineVideo') items.push(item('onlineVideo', { label: t('xov.replace') }), SEP);   // package extras
-  items.push(...addinContextItems(el, item));   // package online: poll rows
-  if (el.type === 'chart') items.push(...chartContextItems(), SEP);   // package charts
+
+  // arrange
   items.push(
     sub(t('cmd.front'), 'front', [item('front'), item('forward'), item('backward'), item('back')]),
     sub(t('cmd.align'), 'alignL', [item('alignL'), item('alignC'), item('alignR'), item('alignT'), item('alignM'), item('alignB'), SEP, item('distH'), item('distV')]),
-    item('group'), item('ungroup'), item('lock'), item('hideEl'), SEP,
-    ...linkMenuItems(item), item('addAnim'), SEP, item('addMemo'), item('viewMemos'), item('deleteElementMemos'), SEP,   /* memos: package collab */ item('copyStyle'), item('pasteStyle'), item('exportSlide'),   // links: package extras; exportSlide: package exportdoc
-    ...textElementItems(el),   // package text
+    multi ? item('group') : null, type === 'group' ? item('ungroup') : null,
+    multi ? sub(t('tx.mergeShapes'), 'mergeShapes', mergeMenu) : null,
+    item('sizePosition'), item('lock'), item('hideEl'), SEP,
+    ...linkMenuItems(item), item('addAnim'), SEP,   // links: package extras
   );
-  return items;
+
+  // the rest, one level down
+  const more = () => tidyMenu([
+    ...(hasTextBody || type === 'table' ? [sub(t('menu.ai'), 'ai', [item('aiRewrite'), item('aiShorten'), item('aiExpand'), item('aiFix'), item('aiToKo'), item('aiToEn')]), item('translate'), item('smartLookup'), item('proofLanguage'), SEP] : []),   // package proof
+    item('copyStyle'), item('pasteStyle'), item('formatPainter'), SEP,
+    item('addMemo'), item('viewMemos'), item('deleteElementMemos'), SEP,   // package collab
+    visual ? item('picSaveAs') : null, visual ? item('editAltText') : null,   // package pictures; package text
+    type === 'image' ? item('designSuggest') : null,   // package proof
+    visual ? dfElementItems(el).find((r) => r && r.label === t('cmd.dfTitleCaption')) : null,   // package designfile
+    SEP, item('exportSlide'),   // package exportdoc: this slide
+  ]);
+  items.push(sub(t('ctx.more'), 'ctxMore', more));
+  return tidyMenu(items);
+}
+/** Drops rows that cannot run now (Paste stays: the clipboard may change) and empty / doubled separators. */
+function tidyMenu(rows) {
+  const keep = new Set([t('cmd.paste')]);
+  const out = [];
+  for (const r of rows) {
+    if (!r) continue;
+    if (r.separator) { if (out.length && !out[out.length - 1].separator) out.push(r); continue; }
+    if (r.disabled && !keep.has(r.label)) continue;
+    if (!r.submenu && out.some((x) => !x.separator && !x.submenu && x.label === r.label)) continue;   // the same row twice (two packages)
+    out.push(r);
+  }
+  while (out.length && out[out.length - 1].separator) out.pop();
+  return out;
 }
 /** Text Alignment: horizontal (paragraphs) and vertical (the text in its shape). */
 function textAlignMenu() {

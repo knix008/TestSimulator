@@ -226,19 +226,7 @@ function textSection(e) {
   const r = (k) => (tb ? commonRunProp(tb, k) : undefined);
   const out = section(t('i.text'), 'text');
   const sizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 72, 88, 96, 120];
-  out.append(
-    row(t('i.font'), fontSelect(r('font'), fonts, (v) => textFormat({ font: v }))),
-    row(t('i.size'), numField(r('size') ?? 18, { min: 4, max: 400, step: 1, unit: 'pt', onChange: (v) => textFormat({ size: v }) }),
-      select([...new Set([...sizes, r('size') ?? 18])].sort((x, y) => x - y).map((s) => ({ value: String(s), label: String(s) })), String(r('size') ?? 18), (v) => textFormat({ size: Number(v) }), { title: t('i.size') })),   // package start: shows the current size, not a blank box
-    row('', h('div', { class: 'ibtn-row' },
-      tbtn('bold', 'cmd.bold', r('b')), tbtn('italic', 'cmd.italic', r('i')), tbtn('underline', 'cmd.underline', r('u')), tbtn('strike', 'cmd.strike', r('s')), tbtn('sup', 'cmd.sup'), tbtn('sub', 'cmd.sub'))),
-    row(t('cmd.textColor'), colorButton(r('color') || 'theme:text', (v) => textFormat({ color: v || 'theme:text' }), { allowNone: false })),
-    row(t('cmd.highlight'), colorButton(r('highlight') || null, (v) => textFormat({ highlight: v }))),
-    row(t('cmd.textAlign'), seg([{ value: 'left', icon: 'tAlignL' }, { value: 'center', icon: 'tAlignC' }, { value: 'right', icon: 'tAlignR' }, { value: 'justify', icon: 'tAlignJ' }], p0.align || 'left', (v) => paraFormat({ align: v }))),
-    // the text's place in its shape, right under its horizontal alignment (it was far down the section)
-    ...(e.text ? [row(t('i.vAlign'), seg([{ value: 'top', icon: 'vTop' }, { value: 'middle', icon: 'vMid' }, { value: 'bottom', icon: 'vBot' }], e.text.vAlign || 'top', (v) => upd(t('i.vAlign'), (x) => { if (x.text) x.text.vAlign = v; })))] : []),
-    row('', h('div', { class: 'ibtn-row' }, tbtn('bullets', 'cmd.bullets', p0.bullet?.type === 'char'), tbtn('numbering', 'cmd.numbering', p0.bullet?.type === 'num'), tbtn('outdent', 'cmd.outdent'), tbtn('indent', 'cmd.indent'))),
-  );
+  // font, size, styles, colours, alignment and lists: the second tool bar (formatBar.js); the finer settings stay here
   if (p0.bullet?.type === 'num') out.append(row(t('cmd.numbering'), select(['1.', '1)', '(1)', 'a.', 'A.', 'i.', 'I.'].map((s) => ({ value: s, label: s })), p0.bullet.style, (v) => paraFormat({ bullet: { ...p0.bullet, style: v } }))));
   if (p0.bullet?.type === 'char') out.append(row(t('cmd.bullets'), select(['•', '◦', '▪', '–', '➢', '✓', '★', '◆', '→'].map((s) => ({ value: s, label: s })), p0.bullet.char, (v) => paraFormat({ bullet: { type: 'char', char: v } }))));
   out.append(

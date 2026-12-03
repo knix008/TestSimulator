@@ -178,3 +178,6 @@
 .df-np-notes .np-notes-ed { font-size: inherit; color: inherit; font-family: inherit; padding: 2px 0; min-height: 0; }
 .df-np-notes .tm-notes-bar { position: sticky; top: 0; z-index: 1; background: #f1f5f9; }
 .outline-view.olx .ol-slide { display: block; grid-template-columns: none; gap: 0; }
+/* the bar above sticks to the top: bringing a row into view (scrollIntoView, the current row) stops below it
+   instead of hiding the row under it */
+#outline-view, .panel-body:has(> #outline-view:not([hidden])) { scroll-padding-top: 40px; }

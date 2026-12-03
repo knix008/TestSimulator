@@ -198,7 +198,7 @@ export async function run(url, test) {
       await E('__msm.run ? __msm.run("new") : document.querySelector(".sp-hero-btns .primary, [data-act=\\"new\\"]").click()');
       await p.waitFor('document.getElementById("start-page").hidden', 8000);
       await sleep(500);
-      const tb = await rect('#toolbar');
+      const tb = await rect('#format-bar');   // (the second tool bar, formatBar.js, sits under the main one)
       const lp = await rect('#left-panel');
       const rp = await rect('#right-panel');
       const tabs = await rect('#doc-tabs-bar');
@@ -344,6 +344,36 @@ export async function run(url, test) {
       const thumb = await menuAt('#slides-list .thumb-row');
       ok(Array.isArray(thumb) && thumb.includes('Duplicate Slide') && !thumb.includes('Slides ✓'), `thumbnail ${JSON.stringify(thumb)}`);
       await E('window.ContextMenu.hide(); 1');
+    });
+
+    await test('pane', 'the second tool bar formats the selection: bold, size, alignment (real clicks); it shows the values and is greyed out with nothing selected', async () => {
+      if (await E('!__msm.store.doc')) { await E('__msm.run("new")'); await sleep(500); }
+      const id = await E(`(() => { const e = __msm.ops.insertShape('rect', { x: 300, y: 200, w: 260, h: 160 }); __msm.store.change('t', () => { const x = __msm.store.slide.elements.find((q) => q.id === e.id); x.text.paragraphs[0].runs = [{ text: 'bar' }]; }); __msm.store.select([e.id]); return e.id; })()`);
+      await sleep(400);
+      const el = () => E(`JSON.parse(JSON.stringify(__msm.store.slide.elements.find((q) => q.id === '${id}')))`);
+      const press = async (title) => {
+        const r = await E(`(() => { const b = [...document.querySelectorAll('#format-bar .fb-btn')].find((x) => x.title === ${JSON.stringify(title)}); if (!b || b.disabled) return null; const q = b.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; })()`);
+        ok(r, `format bar button ${title}`);
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0], y: r[1] });
+        await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r[0], y: r[1], button: 'left', buttons: 1, clickCount: 1 });
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r[0], y: r[1], button: 'left', clickCount: 1 });
+        await sleep(250);
+      };
+      await press('Bold');
+      ok((await el()).text.paragraphs[0].runs[0].b === true, 'bold');
+      ok(await E(`[...document.querySelectorAll('#format-bar .fb-btn')].find((x) => x.title === 'Bold').classList.contains('on')`), 'Bold shows on');
+      await press('Align Right');
+      ok((await el()).text.paragraphs[0].align === 'right', 'right');
+      await press('Text Bottom');
+      ok((await el()).text.vAlign === 'bottom', 'bottom');
+      await E(`(() => { const s = document.querySelector('#format-bar .fb-size'); s.value = '40'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+      await sleep(250);
+      ok((await el()).text.paragraphs[0].runs[0].size === 40, 'size 40');
+      // the Task Pane no longer repeats these
+      ok(!(await E(`[...document.querySelectorAll('#inspector .insp-row > label')].some((l) => ['Font', 'Text Alignment'].includes(l.textContent.trim()))`)), 'not in the Task Pane');
+      // nothing selected: greyed out
+      await E('__msm.store.select([]); 1'); await sleep(250);
+      ok(await E(`[...document.querySelectorAll('#format-bar .fb-group')].every((g) => g.classList.contains('is-off'))`), 'greyed out with nothing selected');
     });
   } finally {
     try { p?.close(); } catch { /* */ }

@@ -819,11 +819,21 @@ export async function run(url, test) {
       ok(rows.includes('Align Right ✓') && rows.includes('Text Bottom ✓') && !rows.includes('Center ✓'), `ticks follow ${JSON.stringify(rows)}`);
       await cmd('textMiddle'); await sleep(100);
       ok((await byId(id)).text.vAlign === 'middle', 'Text Middle');
-      // Task Pane › Text: Vertical comes right after Text Alignment (the shape selected, the Format tab shown)
-      await E(`(() => { __msm.store.select(['${id}']); document.querySelector('#right-tabs [data-tab=format]')?.click(); return 1; })()`);
-      await sleep(500);
-      const order = await E(`(() => { const labs = [...document.querySelectorAll('#inspector .insp-row > label')].map((l) => l.textContent.trim()); const i = labs.indexOf('Text Alignment'); return [i, labs[i + 1]]; })()`);
-      ok(order[0] >= 0 && order[1] === 'Vertical', `pane order ${JSON.stringify(order)}`);
+      // the second tool bar shows the shape's alignment (the Task Pane no longer has these rows)
+      await E(`(() => { __msm.store.select(['${id}']); return 1; })()`);
+      await sleep(300);
+      const on = await E(`[...document.querySelectorAll('#format-bar .fb-btn.on')].map((b) => b.title)`);
+      ok(on.includes('Align Right') && on.includes('Text Middle'), `format bar ${JSON.stringify(on)}`);
+      ok(!(await E(`[...document.querySelectorAll('#inspector .insp-row > label')].some((l) => l.textContent.trim() === 'Text Alignment')`)), 'not in the Task Pane any more');
+      // while the text is being edited both take effect at once (the box is not redrawn while editing;
+      // Ctrl+L / E / R used to stop in the text box and never reach the shortcuts)
+      await E(`import('/js/editor/canvas.js').then((m) => { m.canvas.beginEdit('${id}'); return 1; })`); await sleep(200);
+      await cmd('textBottom');
+      ok(await E(`getComputedStyle(document.querySelector('#canvas-stage [contenteditable="true"]').parentElement).justifyContent`).then((v) => /end$/.test(v)), 'Text Bottom shows at once while editing');   // (Chromium reports flex-end there as flow-end)
+      await E(`(() => { const ed = document.querySelector('#canvas-stage [contenteditable="true"]'); ed.focus(); ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', ctrlKey: true, bubbles: true, cancelable: true })); return 1; })()`);
+      await sleep(150);
+      ok(await E(`getComputedStyle(document.querySelector('#canvas-stage [contenteditable="true"] .tp')).textAlign`) === 'right', 'Ctrl+R aligns the paragraph while editing');
+      await E(`import('/js/editor/canvas.js').then((m) => { m.canvas.endEdit(); return 1; })`);
       noErrors();
     });
     await fmtCase('FMT-013', 'bullets', (x) => ok(x.text.paragraphs[0].bullet?.type === 'char', JSON.stringify(x.text.paragraphs[0].bullet)));

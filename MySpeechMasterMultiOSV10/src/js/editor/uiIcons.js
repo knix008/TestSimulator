@@ -15,6 +15,7 @@ const ADVANCED_ICON = S(`<rect x="2.5" y="4" width="5.5" height="7" rx="1.3" fil
 
 export const ICONS = {
   advancedMenu: ADVANCED_ICON,
+  ctxMore: S(`<circle cx="5" cy="12" r="2.4" fill="${B}"/><circle cx="12" cy="12" r="2.4" fill="${G}"/><circle cx="19" cy="12" r="2.4" fill="${O}"/>`),   // context menu › More
   new: S(`<path d="M6 2.5h8l4.5 4.5v14.5H6z" fill="#e2e8f0" stroke="${D}" stroke-width="1.2"/><path d="M14 2.5V7h4.5" fill="#cbd5e1" stroke="${D}" stroke-width="1.2"/><circle cx="17.5" cy="17.5" r="4.5" fill="${G}"/><path d="M17.5 15.2v4.6M15.2 17.5h4.6" ${st('#fff', 1.7)}/>`),
   open: S(`<path d="M2.5 6.5a1.5 1.5 0 0 1 1.5-1.5h5l2 2h8a1.5 1.5 0 0 1 1.5 1.5v1H2.5z" fill="#eab308"/><path d="M2.5 9.5h19l-2 10H4.5z" fill="#facc15"/>`),
   save: S(`<path d="M4 3.5h13l3.5 3.5v13.5H4z" fill="${B}"/><rect x="7" y="3.5" width="9" height="6" fill="#dbeafe"/><rect x="13" y="4.5" width="2" height="4" fill="${B}"/><rect x="7" y="13" width="10" height="7.5" rx="1" fill="#eff6ff"/>`),

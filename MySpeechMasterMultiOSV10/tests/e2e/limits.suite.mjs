@@ -210,6 +210,8 @@ export async function run(url, test) {
       const q = await page(b, /editwin=/);
       try {
         await q.waitFor('document.body.dataset.ready === "1" && !!window.__msm?.store?.doc', 20000);
+        // a headless pop-up opens small: give it a normal window size, so the slide (under two tool bars) is in view
+        await q.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 880, deviceScaleFactor: 1, mobile: false }); await sleep(400);
         ok(await q.eval('document.body.classList.contains("lim-editwin")'), 'second window mode');
         ok(await q.eval('__msm.store.doc.slides.length') === n0, 'same document');
         ok(await q.eval('!!document.getElementById("toolbar") && !!document.getElementById("slides-list")'), 'the whole editor (toolbar, slides)');

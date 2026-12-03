@@ -156,8 +156,22 @@ export async function run(url, test) {
     });
 
     // ── memos attached to objects (right-click › Add Memo / View Memos / Delete Memos, the Memo List) ──
+    // memo rows of the object menu are under its More (hovered with the mouse, like a person would)
+    const MORE_ROWS = new Set(['Add Memo', 'View Memos', 'Delete Memos']);
     const ctxPick = async (label) => {
       await sleep(250);
+      if (MORE_ROWS.has(label)) {
+        const m = await E(`(() => { const it = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.querySelector('.ctx-label')?.textContent.trim() === 'More'); if (!it) return null; const q = it.getBoundingClientRect(); return [q.left + 30, q.top + q.height / 2]; })()`);
+        ok(m, 'context menu More');
+        await mouse(p, 'mouseMoved', m[0] - 4, m[1], { buttons: 0 }); await mouse(p, 'mouseMoved', m[0], m[1], { buttons: 0 });
+        await sleep(400);
+        const sub = await E(`(() => { const it = [...document.querySelectorAll('.ctx-submenu .ctx-item')].find((x) => x.getClientRects().length && x.querySelector('.ctx-label')?.textContent.trim() === ${JSON.stringify(label)}); if (!it) return null; it.setAttribute('data-test-ctx', '1'); return true; })()`);
+        ok(sub, `More › ${label}`);
+        await click('[data-test-ctx="1"]');
+        await E(`document.querySelector('[data-test-ctx]')?.removeAttribute('data-test-ctx')`);
+        await sleep(250);
+        return;
+      }
       const found = await E(`(() => { const it = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.querySelector('.ctx-label')?.textContent.trim() === ${JSON.stringify(label)}); if (!it) return false; it.setAttribute('data-test-ctx', '1'); return !it.classList.contains('disabled'); })()`);
       ok(found, `context menu item ${label}`);
       await click('[data-test-ctx="1"]');

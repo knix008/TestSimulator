@@ -213,6 +213,7 @@ export const ui = {
     applyI18n();
     (await import('./menus.js')).buildMenubar();
     (await import('./toolbar.js')).buildToolbar();
+    (await import('./formatBar.js')).buildFormatBar();
     $('notes-editor').dataset.placeholder = t('notes.placeholder');
     store.emit('slide');
     store.emit('selection');
@@ -381,6 +382,7 @@ export const ui = {
   },
   /** Minimum window width = the toolbar's own width (nothing may ever be clipped). */
   async fitWindowMin() {
+    const need2 = barNeed($('format-bar'));   // the second tool bar (formatBar.js) must never be cut either
     const bar = $('toolbar');
     // every item with its margins, the gaps between them, the bar's padding and border (package start: was short by ~35 px)
     const bcs = getComputedStyle(bar);
@@ -389,7 +391,7 @@ export const ui = {
     for (const c of kids) { const s = getComputedStyle(c); need += (c.classList.contains('toolbar-spacer') ? 8 : c.getBoundingClientRect().width) + parseFloat(s.marginLeft) + parseFloat(s.marginRight); }
     // the menu bar folds (icon-only menus, then »): it needs only its fixed parts (package start)
     const needMb = (await import('./menubarFit.js')).menubarMinWidth();
-    const minW = Math.ceil(Math.max(need, needMb, 1100));
+    const minW = Math.ceil(Math.max(need, need2, needMb, 1100));
     document.documentElement.style.setProperty('--min-app-w', `${minW}px`);
     if (isDesktop) {
       try { await window.__TAURI__.window.getCurrentWindow().setMinSize(new window.__TAURI__.window.LogicalSize(minW, 640)); } catch { /* */ }
@@ -398,6 +400,15 @@ export const ui = {
   },
 };
 
+/** Width a tool bar needs: its items with margins, gaps, padding and border. */
+function barNeed(bar) {
+  if (!bar || !bar.getClientRects().length) return 0;
+  const bcs = getComputedStyle(bar);
+  const kids = [...bar.children].filter((c) => c.getClientRects().length);
+  let need = parseFloat(bcs.paddingLeft) + parseFloat(bcs.paddingRight) + parseFloat(bcs.borderLeftWidth) + parseFloat(bcs.borderRightWidth) + (parseFloat(bcs.columnGap) || 0) * Math.max(0, kids.length - 1) + 2;
+  for (const c of kids) { const s = getComputedStyle(c); need += c.getBoundingClientRect().width + parseFloat(s.marginLeft) + parseFloat(s.marginRight); }
+  return need;
+}
 export function bindStoreToUi() {
   const upd = debounce(() => ui.updateStatus(), 30);
   store.on('change', upd); store.on('slide', upd); store.on('selection', upd); store.on('dirty', upd); store.on('doc', () => { upd(); ui.updateEmpty(); });
