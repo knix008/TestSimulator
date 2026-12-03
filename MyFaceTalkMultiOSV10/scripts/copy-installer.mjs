@@ -1,12 +1,11 @@
-// Copies the installers `tauri build` made (target/release/bundle/...) into release/.
+// Copies the installers `tauri build` made (target/release/bundle/...) into the project's root folder.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const bundle = path.join(root, "target", "release", "bundle");
-const out = path.join(root, "release");
-fs.mkdirSync(out, { recursive: true });
+const out = root;
 const wanted = /\.(exe|msi|dmg|deb|rpm|AppImage)$/;
 let copied = 0;
 function walk(dir) {
@@ -16,7 +15,7 @@ function walk(dir) {
     if (entry.isDirectory()) walk(full);
     else if (wanted.test(entry.name)) {
       fs.copyFileSync(full, path.join(out, entry.name));
-      console.log(`release/${entry.name}`);
+      console.log(`${entry.name} (${(fs.statSync(full).size / 1048576).toFixed(1)} MB) → project root`);
       copied += 1;
     }
   }

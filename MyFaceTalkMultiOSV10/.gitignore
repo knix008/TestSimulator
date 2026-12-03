@@ -8,6 +8,14 @@ src-tauri/target/
 src-tauri/gen/
 release/
 
+# Installers copied into the project root by npm run build:win / build:mac / build:linux
+/*-setup.exe
+/*.msi
+/*.dmg
+/*.deb
+/*.rpm
+/*.AppImage
+
 # Test results (npm test) and caches
 test/report/
 .vite/
@@ -21,6 +29,9 @@ npm-debug.log*
 *.pem
 *.p12
 *.pfx
+
+# Local Claude Code settings (per machine)
+.claude/settings.local.json
 
 # Editors and OS
 .vscode/*

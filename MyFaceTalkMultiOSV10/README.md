@@ -42,7 +42,7 @@ npm run start:web    # web version for development (core + Vite), opens the brow
 npm run web          # build the web version and run it (http://localhost:47580/)
 ```
 
-Build installers / packages (into `release/`):
+Build installers / packages (copied into the project root; the web package goes to `release/`):
 
 ```sh
 npm run build:win    # Windows NSIS setup (Korean / English / Japanese)
