@@ -52,7 +52,7 @@ npm run build:web    # release/web-<os>/: myfacetalk-web server + web/ page
 npm run icon         # redraw every icon (app, tray, menu)
 npm run guide:images # redraw the user's guide pictures (doc/images) from two running copies of the app
 npm run clean        # remove build output, installers, web package, test results, caches
-npm run clean:all    # the above + node_modules (then run npm install)
+npm run clean:all    # the above + installers copied to the project root + node_modules (then run npm install)
 npm run clean -- --dry-run   # list what would be removed, delete nothing
 ```
 
