@@ -95,7 +95,7 @@ The browser shows the same screen, with these differences:
 | **Navigator (left panel)** | The **Slides & Outline** section on top (**Slides · Outline · Selection** tabs) and the **Image Library** section below. Drag the divider between them to change their heights (double-click restores them); the fold button on a section's title collapses it. |
 | **Editing area** | The slide in the middle. The **rulers** (px) show a thin red line that follows the mouse; drag from a ruler to create a **guide**; **smart guides** show alignment while you move objects. |
 | **Bottom panel** | **Speaker Notes · Comments · Checker · Version History · Revisions** tabs. A formatting bar sits above the speaker notes ([chapter 21](#21-speaker-notes-and-find)). |
-| **Task Pane (right panel)** | **Format · Animate · Slide · Document · AI · Review** tabs. If not all tabs fit, use `‹ ›` at the right of the tab row. The pane keeps its scroll position when the selection changes and its content is redrawn. |
+| **Task Pane (right panel)** | **Format · Document · Animate · Slide · AI · Review** tabs (**Document** right next to Format). If not all tabs fit, use `‹ ›` at the right of the tab row. The pane keeps its scroll position when the selection changes and its content is redrawn. |
 | **Status bar** | Slide n / total, selection count, design theme, save location (new document / file / database), a database icon (!) when the library copy is older than the file, AI status, language, save state, view, zoom bar (−, +, fit). |
 
 Drag panel borders to resize them; sizes and folded states come back the next time.
@@ -785,7 +785,7 @@ The Navigator's **Selection** tab (**View › Selection Pane**, `Alt+F10`) lists
 
 ### The Animate tab and the Animation Pane
 
-Select an object and open the Task Pane's **Animate** tab. The top picks **Entrance · Emphasis · Exit · Motion Paths** (Basic / Subtle / Moderate / Exciting / Showcase Builds); hovering a tile previews it. **More Entrance Effects… / More Emphasis Effects… / More Exit Effects… / More Motion Paths…** in the Animation menu show the same lists.
+Select an object and open the Task Pane's **Animate** tab. The top picks **Entrance · Emphasis · Exit · Motion Paths** (Basic / Subtle / Moderate / Exciting / Showcase Builds). The tiles are small, four a row (the full name is the tooltip), and hovering a tile previews it. **Effect Options · Animation Painter · Trigger · Preview** under the tiles and the Animation Pane buttons are icon buttons (the name is the tooltip). **More Entrance Effects… / More Emphasis Effects… / More Exit Effects… / More Motion Paths…** in the Animation menu show the same lists.
 
 Below is the **Animation Pane** (**Animation › Animation Pane**): the click sequence and trigger sequences with timeline bars (drag = delay, drag the right edge = duration), `Ctrl` / `Shift` multi-select, drag to reorder, and the ▾ menu (On Click / With Previous / After Previous, Effect Options, Timing, Play From). **Preview** plays the slide; **Remove All Animations on Slide** clears them. A ★ next to a thumbnail marks a slide with animations.
 
@@ -1337,7 +1337,14 @@ The flag button switches between 한국어 and English.
 
 ### The guide window
 
-**Help › Welcome Window** reopens the window of the first start ([chapter 3](#welcome-window)). **Help › User's Guide** (`F1`) shows this document in its own window with the chapters (chapters and sections as a tree) on the left; switch to the **Tutorial** or **Print** it.
+**Help › Welcome Window** reopens the window of the first start ([chapter 3](#welcome-window)). **Help › User's Guide** (`F1`) shows this document in its own window with the chapters (chapters and sections as a tree) on the left. The toolbar at the top:
+
+- **User's Guide | Tutorial** — switch between the two documents in the same window (picking the other one from the menu switches the open window too).
+- **Smaller Text · 100% · Larger Text** — the text size from 70 % to 200 % in steps of 10 %; the middle button goes back to 100 %. `Ctrl+-` / `Ctrl++` / `Ctrl+0` and `Ctrl`+mouse wheel work too. The size is remembered for the next time.
+- **한국어 / English** (Korean and UK flags) — the document's language only; the program's language stays as it is.
+- **Print** (`Ctrl+P`) — opens the separate print window: choose the printer, the page range, paper, orientation, margins, scale, header and footer, with a preview; it prints the document in the language shown ([chapter 24](#24-printing)).
+
+In a small window the toolbar wraps so every button stays visible and the document scrolls inside the window. The window appears only once it is fully drawn.
 
 ![Guide window](images/en/help-window.jpg)
 

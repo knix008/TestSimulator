@@ -183,6 +183,8 @@ export function tidyPane(root = document.getElementById('inspector')) {
   for (const g of root.querySelectorAll('*')) {
     const kids = [...g.children].filter((k) => k.getClientRects().length && k.matches('.effect-item, .layout-item'));
     if (kids.length < 3 || !getComputedStyle(g).display.includes('grid')) continue;
+    // animation / transition tiles stay four a row (user rule, 2026-12-03): the full name is the tooltip
+    if (g.matches('.fx-grid, .trans-grid')) { g.style.removeProperty('grid-template-columns'); continue; }
     let cols = getComputedStyle(g).gridTemplateColumns.split(' ').length;
     while (cols > 2 && kids.some((k) => [...k.querySelectorAll('span')].some((sp) => !sp.querySelector('span, svg') && sp.textContent.trim() && cut(sp)))) {
       cols--;

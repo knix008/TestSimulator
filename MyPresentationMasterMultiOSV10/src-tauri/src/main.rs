@@ -755,10 +755,21 @@ fn work_area(window: &WebviewWindow) -> Option<(f64, f64, f64, f64)> {
     Some((f64::from(a.position.x) / s, f64::from(a.position.y) / s, f64::from(a.size.width) / s, f64::from(a.size.height) / s))
 }
 
+/// Dialog windows shown but held out of sight until their page has painted: label → where they go.
+static HELD_DIALOGS: Mutex<Vec<(String, f64, f64)>> = Mutex::new(Vec::new());
+/// Far outside every monitor: a window there is shown (its webview renders) but cannot be seen.
+#[cfg(windows)]
+const HOLD_AT: f64 = -32000.0;
+
 /// Size a dialog window to its content (CSS px), centre it over the main window inside the
 /// work area the first time (`place`), and show it.
+///
+/// `hold` (Windows, first showing): the window is shown out of sight first and moved into place by
+/// `reveal_dialog` once its page has drawn a frame. Shown in place, a new window's webview paints
+/// only after it is visible: for a moment it was an empty box (the guide window "blinked" when it
+/// opened), and the size set again after showing (see below) moved its content once more.
 #[tauri::command]
-fn fit_dialog(app: AppHandle, label: String, width: f64, height: f64, place: bool) -> bool {
+fn fit_dialog(app: AppHandle, label: String, width: f64, height: f64, place: bool, hold: Option<bool>) -> bool {
     if !label.starts_with("dialog-") {
         return false;
     }
@@ -789,7 +800,34 @@ fn fit_dialog(app: AppHandle, label: String, width: f64, height: f64, place: boo
             (Ok(i), Ok(o)) => (f64::from(i.x - o.x) / ds, f64::from(i.y - o.y) / ds),
             _ => (0.0, 0.0),
         };
-        let _ = dialog.set_position(tauri::LogicalPosition::new((x - dx).round(), (y - dy).round()));
+        let (px, py) = ((x - dx).round(), (y - dy).round());
+        #[cfg(windows)]
+        if hold.unwrap_or(false) && !dialog.is_visible().unwrap_or(false) {
+            let _ = dialog.set_position(tauri::LogicalPosition::new(HOLD_AT, HOLD_AT));
+            let _ = dialog.show();
+            let _ = dialog.set_size(tauri::LogicalSize::new(w, h));
+            if let Ok(mut held) = HELD_DIALOGS.lock() {
+                held.retain(|(l, _, _)| l != &label);
+                held.push((label.clone(), px, py));
+            }
+            if is_fixed_dialog(&label) {
+                let size = tauri::LogicalSize::new(w, h);
+                let _ = dialog.set_resizable(false);
+                let _ = dialog.set_min_size(Some(size));
+                let _ = dialog.set_max_size(Some(size));
+            }
+            // Never left out of sight: revealed anyway if the page does not ask in time
+            let app2 = app.clone();
+            let label2 = label.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                reveal_dialog(app2, label2);
+            });
+            return true;
+        }
+        #[cfg(not(windows))]
+        let _ = hold;
+        let _ = dialog.set_position(tauri::LogicalPosition::new(px, py));
     }
     if !dialog.is_visible().unwrap_or(false) {
         let _ = dialog.show();
@@ -807,8 +845,29 @@ fn fit_dialog(app: AppHandle, label: String, width: f64, height: f64, place: boo
     true
 }
 
+/// Move a held dialog window (fit_dialog `hold`) to its place and give it the focus.
+#[tauri::command]
+fn reveal_dialog(app: AppHandle, label: String) -> bool {
+    let spot = HELD_DIALOGS.lock().ok().and_then(|mut held| {
+        let i = held.iter().position(|(l, _, _)| l == &label)?;
+        Some(held.remove(i))
+    });
+    let Some((_, x, y)) = spot else {
+        return false;
+    };
+    let Some(dialog) = app.get_webview_window(&label) else {
+        return false;
+    };
+    let _ = dialog.set_position(tauri::LogicalPosition::new(x, y));
+    let _ = dialog.set_focus();
+    true
+}
+
 #[tauri::command]
 fn close_dialog(app: AppHandle, label: String) -> bool {
+    if let Ok(mut held) = HELD_DIALOGS.lock() {
+        held.retain(|(l, _, _)| l != &label);
+    }
     if !label.starts_with("dialog-") {
         return false;
     }
@@ -904,6 +963,7 @@ fn main() {
             popup_menu_event,
             popup_menu_visible,
             fit_dialog,
+            reveal_dialog,
             close_dialog,
             dialog_start_dragging,
             dialog_window_state,

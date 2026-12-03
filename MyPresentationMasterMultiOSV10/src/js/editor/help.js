@@ -5,7 +5,8 @@ import { escapeHtml } from '../core/util.js';
 import { settings } from '../core/settings.js';
 import { openDialog } from './dialogs.js';
 import { h, ibtn } from './controls.js';
-import { icon } from './uiIcons.js';
+import { icon, flag } from './uiIcons.js';
+import { STRINGS } from '../core/strings.js';
 import { COMMANDS, keyLabel } from './commands.js';
 import { appInfo, platformName, isDesktop } from '../io/platform.js';
 import { renderScaled } from '../render/render.js';
@@ -54,35 +55,188 @@ export function markdown(md, base = '') {
   return { html: out.join('\n'), toc };
 }
 
-/** The guide window: `doc` = 'guide' | 'tutorial'. */
-export async function openGuide(doc = 'guide') {
-  const lang = getLang();
-  const file = doc === 'tutorial' ? (lang === 'en' ? 'Tutorial.en.md' : 'Tutorial.md') : (lang === 'en' ? 'UsersGuide.en.md' : 'UsersGuide.md');
+// ── the user's guide / tutorial window ──
+// Laid out like the document viewers of the other My… apps: a toolbar on top (Guide | Tutorial,
+// text smaller · size % · larger, the document's language with its flag, Print) over the table
+// of contents and the document. On the desktop it is a window of its own (dialogWindow.js
+// STANDALONE); the body is a flex column, so the toolbar and the document always fit the window.
+// The language buttons switch the document only (the app's language stays), as in the other apps.
+// Print opens the program's own print window (printer, page setup, preview) — io/docPrint.js.
+const HV_MIN = 70, HV_MAX = 200, HV_STEP = 10;
+const HV_CSS = `
+.dialog-box.help-box{width:1000px;max-width:calc(100vw - 24px);min-width:0;height:720px;max-height:calc(100vh - 24px)}
+html.dialog-window .dialog-box.help-box{max-width:none!important;max-height:none!important;min-width:0}
+.help-box>.dialog-body.help-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0;overflow:hidden}
+.help-bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 10px;border-bottom:1px solid var(--border);background:var(--bg-secondary)}
+.help-bar .hv-grow{flex:1 1 0;min-width:0}
+.help-bar .hv-seg{display:inline-flex;flex:none}
+.help-bar button{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:28px;min-width:0;width:auto;padding:0 9px;margin:0;border:1px solid var(--border);border-radius:4px;background:var(--bg-tertiary);color:var(--text-primary);cursor:pointer;font-size:12.5px;white-space:nowrap;flex:none}
+.help-bar button:hover{border-color:var(--accent)}
+.help-bar button[aria-disabled=true]{opacity:.45;cursor:default}
+.help-bar .hv-seg>button{border-radius:0}
+.help-bar .hv-seg>button:first-child{border-radius:4px 0 0 4px}
+.help-bar .hv-seg>button:last-child{border-radius:0 4px 4px 0}
+.help-bar .hv-seg>button+button{margin-left:-1px}
+.help-bar button.on{background:var(--bg-selected);border-color:var(--accent);font-weight:600;position:relative}
+.help-bar button>svg{width:16px;height:16px;flex:none}
+.help-bar button>.flag-icon{width:auto;height:13px;border:1px solid rgba(0,0,0,.25)}
+.help-bar .hv-size{min-width:54px;font-variant-numeric:tabular-nums}
+.help-body>.help-root{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.help-root>.help-layout{flex:1 1 auto;min-height:0;height:auto}
+.help-body .help-content{--hv-scale:1;font-size:calc(14px * var(--hv-scale));min-width:0}
+.help-body .help-content h1{font-size:1.72em}
+.help-body .help-content h2{font-size:1.36em}
+.help-body .help-content h3{font-size:1.15em}
+.help-body .help-content h4{font-size:1em}
+.help-body .help-content code,.help-body .help-content pre{font-size:.92em}
+`;
+const tIn = (key, lang) => { const pair = STRINGS[key]; return pair ? pair[lang === 'en' ? 1 : 0] : key; };
+const guideFile = (doc, lang) => (doc === 'tutorial' ? (lang === 'en' ? 'Tutorial.en.md' : 'Tutorial.md') : (lang === 'en' ? 'UsersGuide.en.md' : 'UsersGuide.md'));
+const clampScale = (n) => Math.max(HV_MIN, Math.min(HV_MAX, Math.round((Number(n) || 100) / HV_STEP) * HV_STEP));
+let guideWin = null;   // the open guide window's state ({ ctx, show(doc, lang), … }), one at a time
+let guideOpening = null;   // a window being built (F1 pressed twice): the second call waits for it
+
+async function loadGuide(doc, lang) {
+  const file = guideFile(doc, lang);
   let md = '';
-  try { md = await (await fetch(`help/${file}`)).text(); } catch { md = `# ${t('cmd.guide')}\n\n(help/${file})`; }
-  const { html, toc } = markdown(md, 'help/');
-  const tocEl = h('div', { class: 'help-toc' });
-  const content = h('div', { class: 'help-content', html });
-  for (const it of toc) {
-    const a = h('a', { class: `h${it.lv}`, text: it.text });
-    a.addEventListener('click', () => { content.querySelector(`#${CSS.escape(it.id)}`)?.scrollIntoView({ behavior: 'smooth' }); tocEl.querySelectorAll('a').forEach((x) => x.classList.remove('on')); a.classList.add('on'); });
-    tocEl.appendChild(a);
+  try {
+    const r = await fetch(`help/${file}`);
+    if (!r.ok) throw new Error(String(r.status));
+    md = await r.text();
+  } catch { md = `# ${tIn(doc === 'tutorial' ? 'cmd.tutorial' : 'cmd.guide', lang)}\n\n(help/${file})`; }
+  return markdown(md, 'help/');
+}
+
+/** The guide window: `doc` = 'guide' | 'tutorial'. An open window switches in place. */
+export async function openGuide(doc = 'guide', { lang: docLang } = {}) {
+  doc = doc === 'tutorial' ? 'tutorial' : 'guide';
+  if (guideOpening) await guideOpening.catch(() => {});
+  // (a desktop window closed by the system — Alt+F4 — only hides the overlay: open a new one)
+  if (guideWin && !guideWin.closed && guideWin.ctx.el.style.display === 'none') guideWin.ctx.close(null);
+  if (guideWin && !guideWin.closed) {
+    await guideWin.show(doc, docLang || guideWin.lang);
+    try { guideWin.ctx.el.ownerDocument.defaultView?.focus(); } catch { /* */ }
+    return guideWin.ctx;
   }
-  content.addEventListener('click', (e) => { const a = e.target.closest('a[data-anchor]'); if (a) content.querySelector(`#${CSS.escape(a.dataset.anchor)}`)?.scrollIntoView(); });
+  const st = { doc, lang: docLang === 'en' || docLang === 'ko' ? docLang : (getLang() === 'en' ? 'en' : 'ko'), html: '', closed: false, token: 0 };
+  // Built completely before the window opens: no late size change (the desktop window is sized
+  // once from this box, then fills itself — see dialogWindow.js)
+  guideOpening = loadGuide(st.doc, st.lang);
+  let first;
+  try { first = await guideOpening; } finally { guideOpening = null; }
+  const tocEl = h('nav', { class: 'help-toc', 'data-testid': 'help-toc' });
+  const content = h('div', { class: 'help-content', 'data-testid': 'help-content', tabindex: '-1' });
+  const btn = (ic, cls, act, tipKey, labelKey, extra = {}) => h('button', { type: 'button', class: cls, 'data-hv': act, title: t(tipKey), 'aria-label': t(labelKey || tipKey), ...extra, html: `${ic}${labelKey ? `<span>${escapeHtml(t(labelKey))}</span>` : ''}` });
+  const docSeg = h('span', { class: 'hv-seg', role: 'radiogroup', title: t('hv.doc'), 'aria-label': t('hv.doc') },
+    btn(icon('help'), '', 'doc', 'cmd.guide', 'cmd.guide', { 'data-value': 'guide', role: 'radio' }),
+    btn(icon('lightbulb'), '', 'doc', 'cmd.tutorial', 'cmd.tutorial', { 'data-value': 'tutorial', role: 'radio' }));
+  const sizeBtn = btn(icon('helpFontReset'), 'hv-size', 'font-reset', 'hv.fontResetTip', '');
+  const fontSeg = h('span', { class: 'hv-seg', role: 'group', title: t('hv.fontReset') },
+    btn(icon('helpFontDown'), '', 'font-down', 'hv.fontDownTip', ''),
+    sizeBtn,
+    btn(icon('helpFontUp'), '', 'font-up', 'hv.fontUpTip', ''));
+  const langSeg = h('span', { class: 'hv-seg', role: 'radiogroup', title: t('hv.language'), 'aria-label': t('hv.language') },
+    btn(flag('ko'), '', 'lang', 'hv.koTip', 'hv.ko', { 'data-value': 'ko', role: 'radio', lang: 'ko' }),
+    btn(flag('en'), '', 'lang', 'hv.enTip', 'hv.en', { 'data-value': 'en', role: 'radio', lang: 'en' }));
+  const printBtn = btn(icon('print'), 'hv-print', 'print', 'hv.printTip', 'hv.print');
+  const bar = h('div', { class: 'help-bar', role: 'toolbar', 'aria-label': t('hv.toolbar'), 'data-testid': 'help-bar' },
+    docSeg, h('span', { class: 'hv-grow' }), fontSeg, langSeg, printBtn);
   const layout = h('div', { class: 'help-layout' }, tocEl, content);
-  const ctx = openDialog({ id: 'help', title: doc === 'tutorial' ? t('cmd.tutorial') : t('cmd.guide'), icon: doc === 'tutorial' ? 'lightbulb' : 'help', size: 'xl', className: 'help-box', bodyClass: 'no-pad', body: layout, buttons: [
-    { label: doc === 'tutorial' ? t('cmd.guide') : t('cmd.tutorial'), icon: doc === 'tutorial' ? 'help' : 'lightbulb', left: true, action: () => { setTimeout(() => openGuide(doc === 'tutorial' ? 'guide' : 'tutorial'), 80); } },
-    { label: t('btn.print'), icon: 'print', left: true, action: () => { printHelp(html, doc); return false; } },
-    { label: t('btn.close'), primary: true, value: null },
-  ] });
-  ctx.body.style.padding = '0';
-  ctx.body.style.height = '600px';
+  const body = h('div', { class: 'help-root' }, h('style', { text: HV_CSS }), bar, layout);
+
+  const applyScale = (pct) => {
+    const v = clampScale(pct);
+    content.style.setProperty('--hv-scale', String(v / 100));
+    content.dataset.scale = String(v);
+    sizeBtn.querySelector('span')?.remove();
+    sizeBtn.appendChild(h('span', { text: `${v}%` }));
+    // aria-disabled, not disabled: a disabled button drops the focus and the keys (Ctrl+0)
+    // would go to the editor behind instead of this window
+    bar.querySelector('[data-hv="font-down"]').setAttribute('aria-disabled', String(v <= HV_MIN));
+    bar.querySelector('[data-hv="font-up"]').setAttribute('aria-disabled', String(v >= HV_MAX));
+    return v;
+  };
+  const setScale = (pct) => { const v = applyScale(pct); if (settings.get('helpFontScale') !== v) settings.set('helpFontScale', v); };
+  const title = () => tIn(st.doc === 'tutorial' ? 'cmd.tutorial' : 'cmd.guide', st.lang);
+  const render = ({ html, toc }) => {
+    st.html = html;
+    content.innerHTML = html;
+    content.lang = st.lang;
+    content.scrollTop = 0;
+    tocEl.innerHTML = '';
+    for (const it of toc) {
+      const a = h('a', { class: `h${it.lv}`, text: it.text, href: `#${it.id}` });
+      a.addEventListener('click', (e) => { e.preventDefault(); content.querySelector(`#${CSS.escape(it.id)}`)?.scrollIntoView({ behavior: 'smooth' }); tocEl.querySelectorAll('a').forEach((x) => x.classList.remove('on')); a.classList.add('on'); });
+      tocEl.appendChild(a);
+    }
+    for (const b of bar.querySelectorAll('[data-hv="doc"], [data-hv="lang"]')) {
+      const on = b.dataset.value === (b.dataset.hv === 'doc' ? st.doc : st.lang);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    }
+    ctx?.setTitle(title());
+    const ic = ctx?.q('.dialog-title-icon');
+    if (ic) ic.innerHTML = icon(st.doc === 'tutorial' ? 'lightbulb' : 'help');
+    // the desktop window's own title (taskbar)
+    try { const d = ctx?.el.ownerDocument; if (d && d !== document) d.title = `${title()} — MySpeechMaster`; } catch { /* */ }
+  };
+  st.show = async (d, l) => {
+    const want = { doc: d === 'tutorial' ? 'tutorial' : 'guide', lang: l === 'en' ? 'en' : 'ko' };
+    if (want.doc === st.doc && want.lang === st.lang && st.html) return;
+    const token = ++st.token;
+    Object.assign(st, want);
+    const got = await loadGuide(st.doc, st.lang);
+    if (token !== st.token || st.closed) return;
+    render(got);
+  };
+  st.print = () => printHelp(st.html, st.doc, st.lang);
+  content.addEventListener('click', (e) => { const a = e.target.closest('a[data-anchor]'); if (a) content.querySelector(`#${CSS.escape(a.dataset.anchor)}`)?.scrollIntoView(); });
+  bar.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-hv]');
+    if (!b || b.getAttribute('aria-disabled') === 'true') return;
+    const cur = clampScale(settings.get('helpFontScale'));
+    switch (b.dataset.hv) {
+      case 'doc': st.show(b.dataset.value, st.lang); break;
+      case 'lang': st.show(st.doc, b.dataset.value); break;
+      case 'font-down': setScale(cur - HV_STEP); break;
+      case 'font-up': setScale(cur + HV_STEP); break;
+      case 'font-reset': setScale(100); break;
+      case 'print': st.print(); break;
+      default: break;
+    }
+  });
+  // Ctrl + wheel over the document: text size, like the other viewers
+  content.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    setScale(clampScale(settings.get('helpFontScale')) + (e.deltaY < 0 ? HV_STEP : -HV_STEP));
+  }, { passive: false });
+
+  const ctx = openDialog({ id: 'help', title: title(), icon: st.doc === 'tutorial' ? 'lightbulb' : 'help', size: 'help', className: 'help-box', bodyClass: 'no-pad help-body', body, focus: '.help-content',
+    onClose: () => { st.closed = true; if (guideWin === st) guideWin = null; } });
+  st.ctx = ctx;
+  // Keys of the window: Ctrl+P print, Ctrl + / - / 0 text size (kept from the editor behind)
+  ctx.el.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key;
+    let done = true;
+    if (k === 'p' || k === 'P') st.print();
+    else if (k === '+' || k === '=') setScale(clampScale(settings.get('helpFontScale')) + HV_STEP);
+    else if (k === '-' || k === '_') setScale(clampScale(settings.get('helpFontScale')) - HV_STEP);
+    else if (k === '0') setScale(100);
+    else done = false;
+    if (done) { e.preventDefault(); e.stopPropagation(); }
+  });
+  applyScale(settings.get('helpFontScale'));
+  render(first);
+  guideWin = st;
+  return ctx;
 }
 
 /** Help printing goes through the same independent print window (printing.js style sheet). */
-async function printHelp(html, doc) {
+async function printHelp(html, doc, lang = getLang()) {
   const { openDocPrint } = await import('../io/docPrint.js');
-  openDocPrint(doc === 'tutorial' ? t('cmd.tutorial') : t('cmd.guide'), html, 'help/');
+  openDocPrint(tIn(doc === 'tutorial' ? 'cmd.tutorial' : 'cmd.guide', lang), html, 'help/');
 }
 
 export function shortcutsDialog() {

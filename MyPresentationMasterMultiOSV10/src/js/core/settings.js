@@ -49,6 +49,7 @@ export const DEFAULTS = {
   restoreTabs: true,      // package tabs: open the last session's documents again
   dndMaxMB: 200,          // package dnd: dropped files larger than this ask first
   openTabs: [],           // package tabs: [{ title, path, db, recoveryId, dirty, active }]
+  helpFontScale: 100,     // user's guide / tutorial window: text size in % (toolbar A- / 100 % / A+)
 };
 
 class Settings extends Emitter {

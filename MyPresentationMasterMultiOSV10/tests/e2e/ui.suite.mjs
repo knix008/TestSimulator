@@ -213,6 +213,29 @@ export async function run(url, test) {
       noErrors();
     });
 
+    await test('pane', 'the Document tab sits right after Format; animation tiles are small, four a row, and the pane buttons are compact', async () => {
+      const tabs = await E('[...document.querySelectorAll("#right-tabs .panel-tab")].map((b) => b.dataset.tab)');
+      ok(tabs[0] === 'format' && tabs[1] === 'document', `tab order ${tabs}`);
+      await E(`(async () => { const M = __msm; const el = M.store.slide.elements[0]; M.store.select([el.id]); M.ui.showInspector('animate'); await new Promise((r) => setTimeout(r, 500)); document.querySelector('#inspector .fx-tile').click(); await new Promise((r) => setTimeout(r, 500)); return 1; })()`);
+      const r = await E(`(() => {
+        const grid = document.querySelector('#inspector .fx-grid');
+        const tops = [...grid.children].map((c) => Math.round(c.getBoundingClientRect().top));
+        const firstRow = tops.filter((t) => t === tops[0]).length;
+        const tile = grid.children[0].getBoundingClientRect();
+        const rows = [...document.querySelectorAll('#inspector .ibtn-row')].filter((row) => row.closest('.ap-section') || row.querySelector('[title]'));
+        const wide = [...document.querySelectorAll('#inspector .ap-section .ibtn-row > *, #inspector .fx-grid ~ .ibtn-row > *')].filter((b) => b.getBoundingClientRect().width > 80).map((b) => b.title || b.textContent.trim());
+        const noTip = [...document.querySelectorAll('#inspector .ap-section .ibtn-row > .ibtn')].filter((b) => !b.textContent.trim() && !b.title).length;
+        return { firstRow, w: tile.width, h: tile.height, rows: rows.length, wide, noTip };
+      })()`);
+      ok(r.firstRow === 4, `four tiles a row: ${r.firstRow}`);
+      ok(r.w < 75 && r.h < 56, `small tiles ${Math.round(r.w)}×${Math.round(r.h)}`);
+      ok(!r.wide.length, `no wide animation buttons: ${r.wide}`);
+      ok(r.noTip === 0, 'icon buttons have a tooltip');
+      await E('__msm.ui.showInspector("format"); 1');
+      await sleep(200);
+      noErrors();
+    });
+
     await test('print', 'the print preview keeps the same gap on the right as on the left, also after the window changes size', async () => {
       await E('__msm.run("print")');
       await p.waitFor('!!document.querySelector(".print-preview > div")', 8000);

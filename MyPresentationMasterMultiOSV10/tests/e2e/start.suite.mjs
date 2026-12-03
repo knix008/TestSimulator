@@ -39,6 +39,28 @@ export async function run(url, test) {
       noErrors();
     });
 
+    await test('start', 'with the start screen on, the window opens on it — the editor never shows first', async () => {
+      // watch every frame from the very first one of a fresh load
+      const { identifier } = await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__bootLog = []; (function f() {
+        const m = document.getElementById('main-area'), s = document.getElementById('start-page');
+        if (m && s) window.__bootLog.push({ editor: m.getBoundingClientRect().height > 0, start: s.getBoundingClientRect().height > 0 });
+        if (!document.body || document.body.dataset.ready !== '1') requestAnimationFrame(f);
+      })();` });
+      try {
+        await p.goto(url);
+        await p.waitFor('document.body.dataset.ready === "1"', 20000);
+        await p.waitFor('document.querySelectorAll(".sp-board > .sp-card").length === 7', 10000);
+        const log = await E('window.__bootLog');
+        ok(log.length > 0, 'no frames seen');
+        const shown = log.findIndex((x) => x.editor);
+        ok(shown < 0, `the editor showed in frame ${shown} of ${log.length}`);
+        ok(log.every((x) => x.start), `the start screen area is there from the first frame: ${log.map((x) => +x.start).join('')}`);
+        ok(!(await E('document.documentElement.classList.contains("boot-home")')), 'boot class removed');
+      } finally { await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
+      await p.eval('Storage.prototype.setItem = () => {}; 1');
+      noErrors();
+    });
+
     await test('start', 'every card has a move marker and a resize marker — except the program card, which is fixed', async () => {
       const r = await E(`[...document.querySelectorAll('.sp-board > .sp-card')].map((c) => ({ id: c.dataset.card, move: !!c.querySelector('[data-card-move]'), grip: !!c.querySelector('.sp-resize[data-card-resize]'), pos: getComputedStyle(c).position }))`);
       ok(r.length === 7, `cards ${r.length}`);

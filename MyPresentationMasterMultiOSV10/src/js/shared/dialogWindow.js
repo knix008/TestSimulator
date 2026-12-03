@@ -105,17 +105,35 @@
       if (h > entry.h) box.style.height = `${h}px`;
       if (w > entry.w) box.style.width = `${w}px`;
       entry.w = w; entry.h = h;
-      return invoke('fit_dialog', { label: entry.label, width: w, height: h, place: !entry.placed })
+      // The first showing is held out of sight until the page has painted (_reveal)
+      return invoke('fit_dialog', { label: entry.label, width: w, height: h, place: !entry.placed, hold: !entry.placed })
         .then(() => { entry.placed = true; })
         .catch(() => {});
     }
     return Promise.resolve();
   }
 
+  /* Shown in the dialog window only once it has drawn a frame: fit_dialog showed it out of
+     sight (a new window's webview paints only after it is visible — it opened as an empty box
+     for a moment); two frames later it is moved into place. */
+  async function _reveal(entry) {
+    const w = entry.win;
+    await new Promise((res) => {
+      const done = setTimeout(res, 400);   // a window that does not draw is shown anyway
+      try { w.requestAnimationFrame(() => w.requestAnimationFrame(() => { clearTimeout(done); res(); })); } catch { clearTimeout(done); res(); }
+    });
+    return invoke('reveal_dialog', { label: entry.label }).catch(() => {});
+  }
+
+  /* A dialog that has to stay in the page (no window) is drawn there after all: while dialog
+     windows are on, overlays are invisible in the main page (see init) — the main window
+     otherwise dimmed and cleared again each time a dialog opened in its own window. */
+  const _keepInPage = (overlay) => overlay.classList.add('dw-in-page');
+
   async function _detach(overlay) {
     const id = overlay.id;
     const box = overlay.querySelector('.dialog-box') || overlay.firstElementChild;
-    if (!box) return;
+    if (!box) { _keepInPage(overlay); return; }
     // Measured at its natural height: in the page a long dialog is held to the main window's
     // height, but its own window may be as tall as the screen (fit_dialog clamps it there).
     // (the overlay is a flex box: unless told not to shrink, the box shrinks to fit it)
@@ -131,10 +149,10 @@
     box.style.maxHeight = prevMax;
     box.style.flexShrink = prevShrink;
     box.style.animation = prevAnim;
-    if (!r.width || !r.height) return;
+    if (!r.width || !r.height) { _keepInPage(overlay); return; }
     const label = `dialog-${id}`;
     const win = window.open(`about:blank#${label}`, label, `width=${Math.ceil(r.width)},height=${Math.ceil(r.height)}`);
-    if (!win) return;   // no dialog windows (denied): it stays in the page
+    if (!win) { _keepInPage(overlay); return; }   // no dialog windows (denied): it stays in the page
     const focused = overlay.contains(document.activeElement) ? document.activeElement : null;
     const sel = focused && typeof focused.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd] : null;
     const entry = { win, label, overlay, box, home: document.createComment(`dialog:${id}`), boxStyle: box.getAttribute('style'), w: 0, h: 0, placed: false };
@@ -173,7 +191,9 @@
     });
 
     if (STANDALONE.has(id)) {
-      // Sized once, then the content follows the window (resize, maximise)
+      // Sized once, then the content follows the window (resize, maximise). Everything that
+      // changes its look — the window buttons, the box filling the window — is done before it
+      // is revealed: nothing moves once it is on screen.
       await _size(entry);
       box.style.width = '100vw';
       box.style.height = '100vh';
@@ -184,6 +204,7 @@
       entry.ro.observe(box);
       await _size(entry);
     }
+    if (open.get(id) === entry) await _reveal(entry);
     if (focused && overlay.contains(focused)) {
       try { focused.focus(); if (sel) focused.setSelectionRange(sel[0], sel[1]); } catch { /* not focusable any more */ }
     }
@@ -237,13 +258,19 @@
     if (IN_PAGE.has(overlay.id)) return;
     new MutationObserver(() => {
       const shown = isShown(overlay);
-      if (shown && !open.has(overlay.id)) _detach(overlay).catch((err) => console.warn('dialog window:', err));
+      if (shown && !open.has(overlay.id)) _detach(overlay).catch((err) => { _keepInPage(overlay); console.warn('dialog window:', err); });
       else if (!shown && open.has(overlay.id)) _attach(overlay.id);
     }).observe(overlay, { attributes: true, attributeFilter: ['class', 'style'] });
   }
 
   function init() {
     _patchLookups();
+    // Dialogs open in windows of their own: in the main page an overlay is laid out (measured)
+    // but never drawn, unless it stays there (the progress / toast overlays, _keepInPage)
+    const css = document.createElement('style');
+    css.id = 'dialog-window-css';
+    css.textContent = `.dialog-overlay:not(.dw-in-page):not(${[...IN_PAGE].map((x) => `#${x}`).join('):not(')}){visibility:hidden!important;animation:none!important}`;
+    document.head.appendChild(css);
     document.querySelectorAll('.dialog-overlay[id]').forEach(_watch);
     // Dialogs created later (dialogs.js builds them on demand) are watched as they arrive
     const watched = new WeakSet();
@@ -256,7 +283,7 @@
           if (watched.has(o)) continue;
           watched.add(o);
           _watch(o);
-          if (isShown(o) && !open.has(o.id)) _detach(o).catch((err) => console.warn('dialog window:', err));
+          if (isShown(o) && !open.has(o.id)) _detach(o).catch((err) => { _keepInPage(o); console.warn('dialog window:', err); });
         }
       }
     }).observe(document.body, { childList: true, subtree: true });

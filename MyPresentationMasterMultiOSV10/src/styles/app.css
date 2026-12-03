@@ -28,11 +28,14 @@ body:not(.frameless) #window-controls { display: none; }
 .toolbar-btn.play { color: #fff; background: #16a34a; padding: 0 10px; width: auto; gap: 6px; }
 .toolbar-btn.play:hover { background: #15803d; }
 .tb-zoom { width: 58px; height: 24px; text-align: center; background: var(--input-bg); border: 1px solid var(--input-border); color: var(--text-primary); border-radius: 4px; font-size: 12px; }
-body.home-open #toolbar .doc-only { opacity: .35; pointer-events: none; }
+body.home-open #toolbar .doc-only, html.boot-home #toolbar .doc-only { opacity: .35; pointer-events: none; }
 
 /* ── main area ── */
 #main-area { flex: 1 1 auto; display: flex; min-height: 0; position: relative; }
 body.home-open #main-area, body.home-open #status-bar .doc-only { display: none; }
+/* startup with the start screen: no editor before it (index.html sets the class, boot() removes it) */
+html.boot-home #main-area, html.boot-home #status-bar .doc-only { display: none; }
+html.boot-home #start-page[hidden] { display: block !important; }
 .side-panel { display: flex; flex-direction: column; background: var(--sidebar-bg); min-width: 0; flex-shrink: 0; position: relative; }
 #left-panel { width: var(--left-w, 230px); border-right: 1px solid var(--border); }
 #right-panel { width: var(--right-w, 300px); border-left: 1px solid var(--border); }

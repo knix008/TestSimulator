@@ -277,10 +277,11 @@ export function animateTabParts() {
   if (others.length) { const g = h('div', { class: 'effect-grid fx-grid' }); for (const fx of others) g.appendChild(effectTile(galleryKind, fx, (k, id) => addAnimation(k, id))); add.append(h('div', { class: 'gallery-head', text: t('cat.more') }), g); }
   if (galleryKind === 'path') add.append(h('div', { class: 'gallery-head', text: t('mp.custom') }), h('div', { class: 'ibtn-row' }, ...CUSTOM_PATH_TOOLS.map((tool) => ibtn(tool, t(`mp.${tool}`), () => drawPath(tool)))));
   add.append(h('div', { class: 'ibtn-row', style: 'margin-top:8px;flex-wrap:wrap' },
-    ibtn('effectOptions', t('cmd.effectOptions'), () => effectOptionsDialog()),
-    ibtn('animPainter', t('cmd.animPainter'), () => startPainter(false), { cls: painter ? 'on' : '' }),
-    ibtn('trigger', t('anim.trigger'), (ev) => triggerMenu(ev.currentTarget)),
-    ibtn('play', t('cmd.previewAnim'), () => playFrom(null))));
+    // icon buttons, four a row (user rule, 2026-12-03): the name is the tooltip
+    ibtn('effectOptions', '', () => effectOptionsDialog(), { title: t('cmd.effectOptions') }),
+    ibtn('animPainter', '', () => startPainter(false), { title: t('cmd.animPainter'), cls: painter ? 'on' : '' }),
+    ibtn('trigger', '', (ev) => triggerMenu(ev.currentTarget), { title: t('anim.trigger') }),
+    ibtn('play', '', () => playFrom(null), { title: t('cmd.previewAnim') })));
   out.push(add);
   // the Animation Pane lives in the same tab, under the gallery
   out.push(...animPaneParts());
@@ -315,9 +316,9 @@ function timingSection(sel) {
     ibtn('reversePath', t('mp.reverse'), () => reverseSelectedPath(a.id)),
     ibtn(a.pathLocked ? 'lock' : 'unlock', a.pathLocked ? t('mp.locked') : t('mp.unlocked'), () => toggleLock(a.id))));
   box.append(h('div', { class: 'ibtn-row', style: 'margin-top:6px' },
-    ibtn('upload', t('cmd.moveUp'), () => moveAnims(ids, -1)), ibtn('download', t('cmd.moveDown'), () => moveAnims(ids, 1)),
+    ibtn('upload', '', () => moveAnims(ids, -1), { title: t('cmd.moveUp') }), ibtn('download', '', () => moveAnims(ids, 1), { title: t('cmd.moveDown') }),
     ibtn('effectOptions', '', () => effectOptionsDialog(ids), { title: t('cmd.effectOptions') }),
-    ibtn('trash', t('i.remove'), () => removeAnims(ids), { cls: 'danger' })));
+    ibtn('trash', '', () => removeAnims(ids), { title: t('i.remove'), cls: 'danger' })));
   return box;
 }
 function repeatSelect(v, onChange) {
@@ -335,7 +336,7 @@ export function animPaneParts() {
   const ids = sel.map((a) => a.id);
   const out = [];
   const bar = h('div', { class: 'ap-toolbar ibtn-row' },
-    ibtn('play', sel.length ? t('anim.playFrom') : t('anim.playAll'), () => playFrom(sel[0]?.id || null)),
+    ibtn('play', '', () => playFrom(sel[0]?.id || null), { title: sel.length ? t('anim.playFrom') : t('anim.playAll') }),
     ibtn('upload', '', () => moveAnims(ids, -1), { title: t('cmd.moveUp') }),
     ibtn('download', '', () => moveAnims(ids, 1), { title: t('cmd.moveDown') }),
     ibtn('effectOptions', '', () => effectOptionsDialog(ids), { title: t('cmd.effectOptions') }),

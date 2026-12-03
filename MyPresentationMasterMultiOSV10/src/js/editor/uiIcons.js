@@ -708,6 +708,10 @@ export const ICONS = {
   // ── package remote ──
   ...REMOTE_ICONS,   // show/remoteIcons.js
   // ── end remote ──
+  // ── help window toolbar (user's guide / tutorial): text smaller · actual size · larger ──
+  helpFontDown: S(`<path d="M3 19 8 5h1.6l5 14" ${st(B, 2)}/><path d="M5 14.5h7.6" ${st(B, 1.8)}/><circle cx="18.5" cy="17.5" r="4.5" fill="${R}"/><path d="M16.3 17.5h4.4" ${st('#fff', 1.7)}/>`),
+  helpFontReset: S(`<path d="M2.5 19 7 7h1.4l4.5 12" ${st(B, 1.8)}/><path d="M4.4 15h6.6" ${st(B, 1.6)}/><path d="M13 19l4-10h1.2l4 10" ${st(C, 1.6)}/><path d="M14.6 15.6h5.8" ${st(C, 1.4)}/><path d="M9 3.5h6" ${st(G, 1.8)}/>`),
+  helpFontUp: S(`<path d="M2.5 20 8 4h1.8l5.5 16" ${st(B, 2.2)}/><path d="M4.8 14.5h8.2" ${st(B, 2)}/><circle cx="18.5" cy="17.5" r="4.5" fill="${G}"/><path d="M16.3 17.5h4.4M18.5 15.3v4.4" ${st('#fff', 1.7)}/>`),
 };
 
 /** An icon's markup; '' for unknown names. */

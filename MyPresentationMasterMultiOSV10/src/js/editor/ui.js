@@ -34,7 +34,7 @@ export const ui = {
     if (on) (await import('./startPage.js')).renderStartPage();
     else (await import('./startPage.js')).stopStartBg();
     this.updateEmpty();
-    this.refreshChrome();
+    this.refreshChrome?.();
     if (!on) requestAnimationFrame(() => { canvas.fit(); if (canvas.needsRefit) canvas.render(); });
   },
   toggleHome() { this.showHome(!this.homeOpen); },

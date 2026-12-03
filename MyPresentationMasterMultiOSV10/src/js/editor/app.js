@@ -165,6 +165,12 @@ async function boot() {
   for (const id of ['left-tabs', 'right-tabs']) window.TabStrip?.enhance(document.getElementById(id));
   window.TabStrip?.enhance(document.getElementById('bottom-tabs'));
   ui.initStatus();
+  // Start screen at startup: draw it now, before the editor packages load, so the window opens
+  // on it (index.html already hid the editor). Files given at launch open a document instead.
+  const launchList = EDITWIN ? [] : await P.launchFiles();
+  const bootHome = document.documentElement.classList.contains('boot-home');
+  if (bootHome && !launchList.length) await ui.showHome(true);
+  document.documentElement.classList.remove('boot-home');
   ui.initNotes();
   canvas.init();
   import('./rulerMouse.js').then((m) => m.initRulerMouse(canvas));   // package start: mouse position on the rulers
@@ -201,12 +207,12 @@ async function boot() {
   if (EDITWIN) await import('../limits/editWindow.js').then((m) => m.startSecondary());   // package limits: the document comes from the main window
   else {
   let opened = await files.restoreOpenTabs().catch(() => 0);
-  for (const f of await P.launchFiles()) if (await files.openPath(f)) opened++;
+  for (const f of [...launchList, ...await P.launchFiles()]) if (await files.openPath(f)) opened++;
   // macOS: documents opened from Finder while running (or just after start) arrive as an event
   const openLater = async () => { for (const f of await P.launchFiles()) if (await files.openPath(f)) await ui.showHome(false); };
   if (P.isDesktop) P.listenEvent('open-files', () => { openLater().catch((e) => console.error(e)); }).then(() => openLater()).catch(() => {});
   if (opened) await ui.showHome(false);
-  else if (settings.get('showStart')) await ui.showHome(true);
+  else if (settings.get('showStart')) { if (!ui.homeOpen) await ui.showHome(true); }
   else await files.newDocument();
   }
   requestAnimationFrame(() => ui.fitWindowMin());

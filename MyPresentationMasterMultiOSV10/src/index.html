@@ -29,6 +29,9 @@
       document.documentElement.setAttribute('data-theme', th);
       document.documentElement.setAttribute('data-theme-kind', /light|paper|sky|mint|lavender|sakura|sand|latte|dawn|day|snow|lighter/.test(th) ? 'light' : 'dark');
       document.documentElement.lang = s.lang || ((navigator.language || 'ko').startsWith('ko') ? 'ko' : 'en');
+      // Start screen at startup: show it from the first paint (no editor flash before it) when
+      // no documents of the last session will be reopened. boot() decides for good.
+      if (!/[?&]editwin=/.test(location.search) && s.showStart !== false && !(s.restoreTabs !== false && Array.isArray(s.openTabs) && s.openTabs.length)) document.documentElement.classList.add('boot-home');
     } catch { /* no storage */ }
   </script>
 </head>
@@ -157,9 +160,9 @@
         </div>
         <div class="panel-tabs" role="tablist" id="right-tabs">
           <button type="button" class="panel-tab active" role="tab" data-tab="format"><span class="tab-ico" data-icon="format"></span><span data-i18n="insp.format">서식</span></button>
+          <button type="button" class="panel-tab" role="tab" data-tab="document"><span class="tab-ico" data-icon="document"></span><span data-i18n="insp.document">문서</span></button>
           <button type="button" class="panel-tab" role="tab" data-tab="animate"><span class="tab-ico" data-icon="animate"></span><span data-i18n="insp.animate">애니메이션</span></button>
           <button type="button" class="panel-tab" role="tab" data-tab="slide"><span class="tab-ico" data-icon="slide"></span><span data-i18n="insp.slide">슬라이드</span></button>
-          <button type="button" class="panel-tab" role="tab" data-tab="document"><span class="tab-ico" data-icon="document"></span><span data-i18n="insp.document">문서</span></button>
           <button type="button" class="panel-tab" role="tab" data-tab="ai"><span class="tab-ico" data-icon="ai"></span><span>AI</span></button>
           <button type="button" class="panel-tab" role="tab" data-tab="review"><span class="tab-ico" data-icon="proofSpell"></span><span data-i18n="insp.review">검토</span></button>
         </div>

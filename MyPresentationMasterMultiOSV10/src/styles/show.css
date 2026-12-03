@@ -80,3 +80,11 @@ body.anim-painter #canvas-stage, body.anim-painter #canvas-scroll { cursor: copy
 .live-url { user-select: all; word-break: break-all; font-size: 13px; }
 .live-pin { font-size: 20px; letter-spacing: 3px; }
 #inline-show.reading-view { z-index: 69000; }
+
+/* Right panel: smaller animation / transition tiles, four in a row (user rule, 2026-12-03).
+   The previews keep their 72×44 / 64×36 drawing space (the effects move in it) and are zoomed. */
+#right-panel .fx-grid, #right-panel .trans-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+#right-panel .fx-tile, #right-panel .tr-tile { min-height: 0; padding: 3px 2px 2px; gap: 2px; font-size: 10px; }
+#right-panel .fx-prev { zoom: .68; }
+#right-panel .tr-prev { zoom: .74; }
+#right-panel .fx-name { -webkit-line-clamp: 1; }

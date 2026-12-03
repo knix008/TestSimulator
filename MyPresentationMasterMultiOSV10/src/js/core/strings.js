@@ -303,3 +303,7 @@ Object.assign(STRINGS, S_tts);
 import S_remote from './strings/remote.js';
 Object.assign(STRINGS, S_remote);
 // ── end remote ──
+// ── help window (user's guide / tutorial toolbar) ──
+import S_help from './strings/help.js';
+Object.assign(STRINGS, S_help);
+// ── end help window ──

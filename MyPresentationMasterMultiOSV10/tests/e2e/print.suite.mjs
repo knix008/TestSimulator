@@ -429,9 +429,9 @@ export async function run(url, test) {
 
     await test('guide', 'the user guide prints through the same window: document options, pictures loaded, paging, range, page setup, PDF', async () => {
       await E(`(async () => { const H = await import('/js/editor/help.js'); H.openGuide('guide'); return 1; })()`);
-      await p.waitFor(`!!document.querySelector('#help-overlay .dialog-footer')`, 8000);
+      await p.waitFor(`!!document.querySelector('#help-overlay .help-bar [data-hv="print"]')`, 8000);
       await sleep(800);
-      await E(`[...document.querySelectorAll('#help-overlay .dialog-footer button')].find((b) => /Print/.test(b.textContent)).click(); 1`);
+      await E(`document.querySelector('#help-overlay .help-bar [data-hv="print"]').click(); 1`);
       await p.waitFor(`!!document.querySelector('${Q} .pr-sheetwrap .pp-docpage')`, 20000);
       await sleep(600);
       ok(/User|Guide/i.test(await E(`document.querySelector('${Q} .dlg-title-text').textContent`)), 'title');
