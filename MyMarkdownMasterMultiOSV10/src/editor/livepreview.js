@@ -12,7 +12,7 @@ import { t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { calloutIcon } from './editor-icons.js';
 import { contextOf } from './context.js';
-import { IMAGE_EXT, imageOptions, setImageOptions, splitUrl, splitWikiLink } from './mdtext.js';
+import { embedMoveChanges, IMAGE_EXT, imageOptions, setImageOptions, splitUrl, splitWikiLink } from './mdtext.js';
 import { calloutType, calloutLabel } from './texts.js';
 
 /** Dispatch to rebuild the live decorations (e.g. after links were created or images changed). */
@@ -102,17 +102,18 @@ class CalloutWidget extends WidgetType {
 
 const EXTERNAL = /^(https?:|data:|blob:|file:|asset:|tauri:)/i;
 
-// A picture under its line. In live view it can be resized (the corner handle, ratio kept), sized from
-// the hover toolbar (25 / 50 / 100 % of the text column, original), aligned (left / center / right) and
-// dragged elsewhere in the note; each of these rewrites the embed's text in one undoable transaction
+// A picture under its line (alone on it), or standing in a line of text like a character (`inline`). In
+// live view it can be resized (the corner handle, ratio kept), sized from the hover toolbar (25 / 50 / 100 %
+// of the text column, original), aligned (left / center / right, pictures on their own line) and dragged
+// elsewhere in the note; each of these rewrites the embed's text in one undoable transaction
 // (`![[img.png|center|300]]`, `![caption|center|300](url)`, see mdtext.js setImageOptions).
 class ImageWidget extends WidgetType {
-  constructor(path, width, height, alt, align) { super(); this.path = path; this.width = width; this.height = height; this.alt = alt; this.align = align; }
-  eq(other) { return other.path === this.path && other.width === this.width && other.height === this.height && other.align === this.align; }
-  get estimatedHeight() { return this.height ?? 160; }
+  constructor(path, width, height, alt, align, inline = false) { super(); this.path = path; this.width = width; this.height = height; this.alt = alt; this.align = align; this.inline = inline; }
+  eq(other) { return other.path === this.path && other.width === this.width && other.height === this.height && other.align === this.align && other.inline === this.inline; }
+  get estimatedHeight() { return this.inline ? -1 : this.height ?? 160; }
   toDOM(view) {
-    const box = document.createElement('div');
-    box.className = 'cm-mm-image';
+    const box = document.createElement(this.inline ? 'span' : 'div');
+    box.className = this.inline ? 'cm-mm-image inline' : 'cm-mm-image';
     const frame = document.createElement('span');
     frame.className = 'cm-mm-img-frame';
     const img = document.createElement('img');
@@ -123,7 +124,7 @@ class ImageWidget extends WidgetType {
     box.append(frame);
     this.applySize(box);
     const fail = () => {
-      box.className = 'cm-mm-image missing';
+      box.className = `cm-mm-image missing${this.inline ? ' inline' : ''}`;
       box.innerHTML = `${icon('editorImageMissing')}<span></span>`;
       box.lastChild.textContent = t('editor.image.missing', { path: this.path });
       view.requestMeasure();
@@ -131,12 +132,14 @@ class ImageWidget extends WidgetType {
     img.onload = () => view.requestMeasure();
     img.onerror = fail;
     resolveImage(view, this.path).then((url) => { if (url) img.src = url; else fail(); }, fail);
-    if (view.dom.classList.contains('mm-live')) imageControls(view, box, frame, img);
+    // Pictures exist only in live view (source view has none); the editor's mm-live class is not applied yet
+    // while the first view is drawn, so it is not checked here.
+    imageControls(view, box, frame, img);
     return box;
   }
   /** The same picture with another size / alignment: keep the element (no reload, no flicker). */
   updateDOM(dom, view) {
-    if (dom.dataset.mmPath !== this.path || dom.classList.contains('missing')) return false;
+    if (dom.dataset.mmPath !== this.path || dom.classList.contains('missing') || dom.classList.contains('inline') !== this.inline) return false;
     this.applySize(dom);
     view.requestMeasure();
     return true;
@@ -181,9 +184,11 @@ function embedOfWidget(view, box) {
   let pos;
   try { pos = view.posAtDOM(box); } catch { return null; }
   const line = view.state.doc.lineAt(pos);
-  const holder = box.parentElement;
-  const index = holder ? [...holder.querySelectorAll(':scope > .cm-mm-image')].indexOf(box) : 0;
   const embeds = imageEmbedsInLine(view.state, line);
+  // In the text: the embed it stands in for (or follows, on the line being edited).
+  if (box.classList.contains('inline')) return embeds.find((e) => pos >= e.from && pos <= e.to) ?? null;
+  const holder = box.parentElement;
+  const index = holder ? [...holder.querySelectorAll(':scope > .cm-mm-image:not(.inline)')].indexOf(box) : 0;
   return embeds[Math.max(0, index)] ?? embeds[0] ?? null;
 }
 
@@ -247,7 +252,8 @@ function imageControls(view, box, frame, img) {
     event.stopPropagation();
     const startX = event.clientX;
     const startW = img.getBoundingClientRect().width;
-    const factor = box.dataset.align === 'center' ? 2 : box.dataset.align === 'right' ? -1 : 1;
+    const align = box.classList.contains('inline') ? null : box.dataset.align;
+    const factor = align === 'center' ? 2 : align === 'right' ? -1 : 1;
     const max = column();
     let width = startW;
     try { handle.setPointerCapture(event.pointerId); } catch { /* a synthetic pointer */ }
@@ -324,34 +330,16 @@ function imageControls(view, box, frame, img) {
   });
 }
 
-/** Moves the embed text `range` to `pos` in one transaction; a line left empty goes with it. */
+/**
+ * Moves the embed text `range` to `pos` in one undoable transaction; a line left empty goes with it. On an
+ * empty line or at a line edge the picture gets a line of its own; inside text it goes in the text.
+ */
 export function moveEmbed(view, range, pos) {
-  const { state } = view;
-  if (pos >= range.from && pos <= range.to) return false;
-  const text = state.doc.sliceString(range.from, range.to);
-  const line = state.doc.lineAt(range.from);
-  let from = range.from;
-  let to = range.to;
-  if (line.text.trim() === text && line.to >= range.to) {
-    // The embed was alone on its line: take the whole line (and one line break) unless the drop is inside it.
-    if (line.to < state.doc.length) { from = line.from; to = line.to + 1; } else if (line.from > 0) { from = line.from - 1; to = line.to; }
-    // Between two blank lines (a paragraph of its own): one of the blank lines goes too.
-    const blank = (n) => n >= 1 && n <= state.doc.lines && state.doc.line(n).text.trim() === '';
-    if (to === line.to + 1 && blank(line.number + 1) && (line.number === 1 || blank(line.number - 1)) && line.number + 1 < state.doc.lines) to = state.doc.line(line.number + 1).to + 1;
-    if (pos > from && pos < to) { from = range.from; to = range.to; }
-  }
-  const target = state.doc.lineAt(pos);
-  // On an empty line or at a line edge the picture gets a line of its own; inside text it goes inline.
-  let insert = text;
-  if (target.text.trim() !== '') {
-    if (pos === target.from) insert = `${text}\n`;
-    else if (pos === target.to) insert = `\n${text}`;
-  }
-  const changes = state.changes([{ from, to, insert: '' }, { from: pos, insert }].sort((a, b) => a.from - b.from));
-  view.dispatch({ changes, userEvent: 'move.drop' });
+  const changes = embedMoveChanges(view.state.doc.toString(), range, pos);
+  if (!changes) return false;
+  view.dispatch({ changes: view.state.changes(changes), userEvent: 'move.drop' });
   return true;
 }
-
 function resolveImage(view, path) {
   if (EXTERNAL.test(path)) return Promise.resolve(path);
   const ctx = contextOf(view);
@@ -467,7 +455,20 @@ function buildDecorations(view) {
   const widget = (pos, w, side = 1) => out.push(Decoration.widget({ widget: w, side }).range(pos));
   const replace = (from, to, w) => out.push(Decoration.replace({ widget: w }).range(from, to));
   const spaceAfter = (pos) => (doc.sliceString(pos, pos + 1) === ' ' ? 1 : 0);
-  const imageUnder = (pos, path, opts) => widget(doc.lineAt(pos).to, new ImageWidget(path, opts.width, opts.height, opts.text, opts.align), 1);
+  // A picture alone on its line (or with other pictures only) shows under it. One in a line of text stands in
+  // the text like a character: in place of its embed, or right after it while the line is being edited.
+  const pictureAt = (from, to, path, opts) => {
+    const line = doc.lineAt(from);
+    let rest = line.text;
+    for (const e of imageEmbedsInLine(state, line).reverse()) rest = rest.slice(0, e.from - line.from) + rest.slice(e.to - line.from);
+    if (!rest.trim() || lineNo(to) !== line.number) {
+      widget(doc.lineAt(to).to, new ImageWidget(path, opts.width, opts.height, opts.text, opts.align), 1);
+      if (!isActive(from) && lineNo(from) === lineNo(to)) hide(from, to);
+      return;
+    }
+    const picture = new ImageWidget(path, opts.width, opts.height, opts.text, null, true);
+    if (isActive(from)) widget(to, picture, 1); else replace(from, to, picture);
+  };
   const resolved = (target) => {
     if (!target || !ctx.resolveLink) return true;
     try { return ctx.resolveLink(target, ctx.path) != null; } catch { return true; }
@@ -603,8 +604,7 @@ function buildDecorations(view) {
         if (!url) return false;
         const marks = node.getChildren('LinkMark');
         const alt = marks.length >= 2 ? doc.sliceString(marks[0].to, marks[1].from) : '';
-        imageUnder(to, splitUrl(doc.sliceString(url.from, url.to)).target, imageOptions(alt));
-        if (!isActive(from) && lineNo(from) === lineNo(to)) hide(from, to);
+        pictureAt(from, to, splitUrl(doc.sliceString(url.from, url.to)).target, imageOptions(alt));
         return false;
       }
       case 'URL': {
@@ -629,8 +629,7 @@ function buildDecorations(view) {
         const open = embed ? 3 : 2;
         const parts = splitWikiLink(doc.sliceString(from + open, to - 2));
         if (embed && IMAGE_EXT.test(parts.target)) {
-          imageUnder(to, parts.target, imageOptions(parts.alias));
-          if (!isActive(from)) hide(from, to);
+          pictureAt(from, to, parts.target, imageOptions(parts.alias));
           return false;
         }
         if (isActive(from)) return false;

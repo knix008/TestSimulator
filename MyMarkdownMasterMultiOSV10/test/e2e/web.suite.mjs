@@ -186,6 +186,101 @@ export const cases = [
     },
   },
   {
+    group: 'Pictures',
+    name: 'Pictures handled like text (real mouse): resize by the corner and move in live view, a picture inside text stands in the line; the same in reading view; a file dropped on the preview goes between the blocks there',
+    async run(app) {
+      const text = '# Pictures E2E\n\nBefore ![[chart.png|120]] after.\n\n![[chart.png|200]]\n\nLast para.\n';
+      const src = () => app.run('return A.docs.get(A.app.activePath())?.text;');
+      const pointer = async (x, y) => { await app.main.mouse('mouseMoved', x, y, { button: 'none' }); await app.run('await T.frames(3); return 1;'); };
+      // ── live view
+      const live = await app.run(`await T.reset({ vault: true, fresh: true });
+        await A.features.newNote({ name: 'Pictures E2E', text: ${JSON.stringify(text)} });
+        const v = T.activeView(); v.setMode('live'); const cm = v.editor.view;
+        cm.dispatch({ selection: { anchor: cm.state.doc.length } }); cm.focus();
+        await T.until(() => [...document.querySelectorAll('.ws-leaf.is-active .cm-mm-image img')].filter((i) => i.complete && i.naturalWidth).length === 2, 8000, 'pictures');
+        await T.frames(4);
+        const block = document.querySelector('.ws-leaf.is-active .cm-mm-image:not(.inline) img').getBoundingClientRect();
+        const inline = document.querySelector('.ws-leaf.is-active .cm-mm-image.inline img')?.getBoundingClientRect();
+        const before = [...document.querySelectorAll('.ws-leaf.is-active .cm-line')].find((l) => l.textContent.includes('Before'))?.getBoundingClientRect();
+        return { block: { x: block.right, y: block.bottom, cx: block.x + block.width / 2, cy: block.y + block.height / 2, w: block.width }, inline: inline && { y: inline.y, b: inline.bottom }, line: before && { y: before.y, b: before.bottom } };`);
+      assert.ok(live.inline, 'the picture inside "Before … after." shows inline');
+      assert.ok(live.inline.y >= live.line.y - 1 && live.inline.b <= live.line.b + 1, `inside its line: ${JSON.stringify(live)}`);
+      // Resize: the corner handle, 80 px to the right.
+      await pointer(live.block.cx, live.block.cy);
+      const h = await app.run(`const r = document.querySelector('.ws-leaf.is-active .cm-mm-image:not(.inline) .cm-mm-img-resize').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+      await app.main.drag(h, { x: h.x + 80, y: h.y });
+      await app.run('await T.sleep(200); return 1;');
+      const resized = await src();
+      const w = Number(/!\[\[chart\.png\|(\d+)\]\]\n\nLast/.exec(resized)?.[1]);
+      assert.ok(Math.abs(w - 280) <= 3, `width ≈ 280: ${JSON.stringify(resized)}`);
+      // Move: drag the picture into the middle of "Last para." → inline there; its own paragraph is gone.
+      const pic = await app.run(`await T.frames(3); const r = document.querySelector('.ws-leaf.is-active .cm-mm-image:not(.inline) img').getBoundingClientRect();
+        const cm = T.activeView().editor.view; const at = cm.state.doc.toString().indexOf('para.'); const c = cm.coordsAtPos(at);
+        return { from: { x: r.x + r.width / 2, y: r.y + r.height / 2 }, to: { x: c.left + 1, y: (c.top + c.bottom) / 2 } };`);
+      await app.main.drag(pic.from, pic.to, 16);
+      await app.run('await T.sleep(200); return 1;');
+      const moved = await src();
+      assert.equal(moved, `# Pictures E2E\n\nBefore ![[chart.png|120]] after.\n\nLast ![[chart.png|${w}]]para.\n`);
+      const inlineNow = await app.run(`T.activeView().editor.view.dispatch({ selection: { anchor: 0 } }); await T.frames(4); return document.querySelectorAll('.ws-leaf.is-active .cm-mm-image.inline').length;`);
+      assert.equal(inlineNow, 2, 'both pictures now stand in their lines');
+
+      // ── reading view
+      const reading = await app.run(`const v = T.activeView(); v.setMode('reading');
+        await T.until(() => [...v.preview.querySelectorAll('img.md-img-editable')].filter((i) => i.complete && i.naturalWidth).length === 2, 8000, 'preview pictures');
+        await T.frames(4);
+        const [a, b] = [...v.preview.querySelectorAll('img.md-img-editable')].map((i) => i.getBoundingClientRect());
+        return { a: { cx: a.x + a.width / 2, cy: a.y + a.height / 2, w: a.width }, b: { cx: b.x + b.width / 2, cy: b.y + b.height / 2 } };`);
+      await pointer(reading.b.cx, reading.b.cy);
+      const tools = await app.run(`const el = document.querySelector('.md-img-edit'); const r = el?.querySelector('.md-img-handle')?.getBoundingClientRect(); return el && getComputedStyle(el).display !== 'none' && r ? { x: r.x + r.width / 2, y: r.y + r.height / 2, buttons: el.querySelectorAll('.md-img-btn').length } : null;`);
+      const under = tools ? null : await app.run(`const e = document.elementFromPoint(${reading.b.cx}, ${reading.b.cy}); return { tag: e?.tagName, cls: e?.className?.baseVal ?? e?.className, edit: Boolean(document.querySelector('.md-img-edit')), display: document.querySelector('.md-img-edit')?.style.display };`);
+      assert.ok(tools, `hovering a preview picture shows its tools and handle: ${JSON.stringify({ reading, under })}`);
+      assert.equal(tools.buttons, 7, '25 / 50 / 100 %, original, three alignments');
+      await app.main.drag(tools, { x: tools.x - 60, y: tools.y });
+      await app.run('await T.sleep(400); return 1;');
+      const smaller = Number(/Last !\[\[chart\.png\|(\d+)\]\]para/.exec(await src())?.[1]);
+      assert.ok(smaller > 24 && smaller < w - 20, `the reading-view handle made it narrower: ${w} → ${smaller}`);
+      // Move the first picture to the end of the note (below the last block): a paragraph of its own there.
+      const start = await app.run(`await T.until(() => [...T.activeView().preview.querySelectorAll('img.md-img-editable')].every((i) => i.complete), 8000, 're-render'); await T.frames(3);
+        const v = T.activeView(); const r = v.preview.querySelector('img.md-img-editable').getBoundingClientRect(); const last = [...v.preview.querySelectorAll('p[data-line]')].pop().getBoundingClientRect();
+        return { from: { x: r.x + r.width / 2, y: r.y + r.height / 2 }, to: { x: last.x + 20, y: last.bottom + 30 } };`);
+      await app.main.drag(start.from, start.to, 16);
+      await app.run('await T.sleep(400); return 1;');
+      const end = await src();
+      assert.ok(end.startsWith('# Pictures E2E\n\nBefore  after.\n') && end.trimEnd().endsWith('\n\n![[chart.png|120]]'), `moved to the end: ${JSON.stringify(end)}`);
+      const lightbox = await app.run('return Boolean(document.querySelector(".md-lightbox, .lightbox"));');
+      assert.ok(!lightbox, 'a drag does not open the lightbox');
+
+      // ── a picture file dropped on the preview, between the heading and the first paragraph
+      const dropped = await app.run(`const v = T.activeView(); await T.frames(3);
+        const s = A.state.settings; const mode = s.imageInsertMode; s.imageInsertMode = 'link';
+        const h1 = v.preview.querySelector('h1[data-line]').getBoundingClientRect(); const p = v.preview.querySelector('p[data-line]').getBoundingClientRect();
+        const x = p.x + 30, y = (h1.bottom + p.top) / 2;
+        const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+        const dt = new DataTransfer(); dt.items.add(new File([png], 'dropped-e2e.png', { type: 'image/png' }));
+        const target = document.elementFromPoint(x, y);
+        target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+        const line = document.querySelector('.md-drop-line'); const marker = line && getComputedStyle(line).display !== 'none' ? Math.round(line.getBoundingClientRect().y) : null;
+        target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+        await T.until(() => /dropped-e2e/.test(A.docs.get(A.app.activePath()).text), 8000, 'link');
+        s.imageInsertMode = mode;
+        return { text: A.docs.get(A.app.activePath()).text, marker, between: [Math.round(h1.bottom), Math.round(p.top)] };`);
+      assert.ok(dropped.marker != null, 'a drop marker shows while dragging over the preview');
+      assert.match(dropped.text, /^# Pictures E2E\n\n!\[\[[^\]]*dropped-e2e\.png[^\]]*\]\]\n\nBefore {2}after\./, `dropped between the heading and the paragraph: ${JSON.stringify(dropped.text)}`);
+      // … and on the live editor: exactly where the pointer is, in the text (before "after.").
+      const inEditor = await app.run(`const v = T.activeView(); v.setMode('live'); await T.frames(4); const cm = v.editor.view;
+        const s = A.state.settings; const mode = s.imageInsertMode; s.imageInsertMode = 'link';
+        const at = cm.state.doc.toString().indexOf('after.'); const c = cm.coordsAtPos(at); const x = c.left + 1, y = (c.top + c.bottom) / 2;
+        const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (ch) => ch.charCodeAt(0));
+        const dt = new DataTransfer(); dt.items.add(new File([png], 'editor-drop.png', { type: 'image/png' }));
+        cm.contentDOM.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+        await T.until(() => /editor-drop/.test(A.docs.get(A.app.activePath()).text), 8000, 'editor link');
+        s.imageInsertMode = mode;
+        return A.docs.get(A.app.activePath()).text;`);
+      assert.match(inEditor, /\nBefore {2}!\[\[[^\]]*editor-drop\.png[^\]]*\]\]after\./, `dropped into the text at the pointer: ${JSON.stringify(inEditor)}`);
+      await app.run('await T.reset({ vault: true, fresh: true }); return 1;');
+    },
+  },
+  {
     group: 'Find',
     name: 'Search panel, quick switcher and command palette',
     async run(app) {

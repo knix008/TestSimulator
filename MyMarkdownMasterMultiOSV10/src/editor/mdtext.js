@@ -427,6 +427,91 @@ export function setImageOptions(source, changes = {}) {
   return src;
 }
 
+// ───────────────────────── image embeds as text (moved / resized like a piece of text)
+
+/**
+ * Every picture embed in `text` outside code: `![[img.png|…]]` (a picture extension) and `![alt](url)`, in
+ * text order → [{ from, to, line (0-based), target }]. The reading view maps its pictures onto these.
+ */
+export function imageEmbedsInText(text) {
+  const src = String(text ?? '');
+  const found = [];
+  let offset = 0;
+  let fence = null;
+  for (const [n, line] of src.split('\n').entries()) {
+    const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) { if (open && open[1][0] === fence[0] && open[1].length >= fence.length && !line.slice(open[0].length).trim()) fence = null; }
+    else if (open) fence = open[1];
+    else {
+      const code = [...line.matchAll(/(`+)[^`]*?\1/g)].map((m) => [m.index, m.index + m[0].length]);
+      const inCode = (a) => code.some(([s, e]) => a >= s && a < e);
+      for (const m of line.matchAll(/!\[\[([^\]\n]*?)\]\]|!\[([^\]\n]*)\]\(([^)\n]*)\)/g)) {
+        if (inCode(m.index) || (m.index > 0 && line[m.index - 1] === '\\')) continue;
+        let target;
+        if (m[1] != null) { target = splitWikiLink(m[1]).target; if (!IMAGE_EXT.test(target)) continue; }
+        else target = splitUrl(m[3].trim().replace(/\s+"[^"]*"$/, '')).target;
+        found.push({ from: offset + m.index, to: offset + m.index + m[0].length, line: n, target });
+      }
+    }
+    offset += line.length + 1;
+  }
+  return found;
+}
+
+/**
+ * The text to insert so `snippet` stands as a block of its own at `pos` (a line start, or the end of the
+ * text): blank lines around it where its neighbours are text (so it joins no paragraph).
+ */
+export function blockInsertion(text, pos, snippet) {
+  const src = String(text ?? '');
+  if (pos >= src.length) return `${src === '' ? '' : src.endsWith('\n\n') ? '' : src.endsWith('\n') ? '\n' : '\n\n'}${snippet}`;
+  const before = pos === 0 ? '' : src[pos - 1] !== '\n' ? '\n\n' : pos >= 2 && src[pos - 2] !== '\n' ? '\n' : '';
+  return `${before}${snippet}\n\n`;
+}
+
+/**
+ * Moving the embed `range` ({ from, to }) of `text` to `pos`, as changes [{ from, to, insert }] (text order,
+ * positions in the old text), or null when it would stay where it is. A picture alone on its line takes the
+ * line (and the blank line of its paragraph) with it. `block`: `pos` is a block edge and the picture becomes
+ * a paragraph of its own there; otherwise it goes inline in text, or on a line of its own at a line edge.
+ */
+export function embedMoveChanges(text, range, pos, { block = false } = {}) {
+  const src = String(text ?? '');
+  if (pos >= range.from && pos <= range.to) return null;
+  const snippet = src.slice(range.from, range.to);
+  const lines = src.split('\n');
+  const starts = [];
+  for (let i = 0, at = 0; i < lines.length; i++) { starts.push(at); at += lines[i].length + 1; }
+  const lineAt = (p) => { let i = starts.length - 1; while (i > 0 && starts[i] > p) i--; return { n: i, from: starts[i], to: starts[i] + lines[i].length, text: lines[i] }; };
+  const line = lineAt(range.from);
+  let from = range.from;
+  let to = range.to;
+  if (line.text.trim() === snippet && line.to >= range.to) {
+    if (line.to < src.length) { from = line.from; to = line.to + 1; } else if (line.from > 0) { from = line.from - 1; to = line.to; }
+    const blank = (i) => i >= 0 && i < lines.length && lines[i].trim() === '';
+    if (to === line.to + 1 && blank(line.n + 1) && (line.n === 0 || blank(line.n - 1)) && line.n + 2 < lines.length) to = starts[line.n + 1] + lines[line.n + 1].length + 1;
+    if (pos > from && pos < to) { from = range.from; to = range.to; }
+  }
+  let insert = snippet;
+  if (block) insert = blockInsertion(src, pos, snippet);
+  else {
+    const target = lineAt(pos);
+    if (target.text.trim() !== '') {
+      if (pos === target.from) insert = `${snippet}\n`;
+      else if (pos === target.to) insert = `\n${snippet}`;
+    }
+  }
+  const changes = [{ from, to, insert: '' }, { from: pos, to: pos, insert }].sort((a, b) => a.from - b.from);
+  return applyTextChanges(src, changes) === src ? null : changes; // dropped right beside where it is
+}
+
+/** `changes` ([{ from, to, insert }], positions in `text`, not overlapping) applied to `text`. */
+export function applyTextChanges(text, changes) {
+  let out = String(text ?? '');
+  for (const c of [...changes].sort((a, b) => b.from - a.from)) out = out.slice(0, c.from) + (c.insert ?? '') + out.slice(c.to);
+  return out;
+}
+
 /** The heading the 0-based line `index` sits under: { text, level, line (1-based) } or null. */
 export function headingBefore(lines, index, isCode = null) {
   const code = isCode ?? codeLineTest(lines);

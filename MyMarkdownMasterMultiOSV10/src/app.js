@@ -38,6 +38,8 @@ import { structureHtml, structureKeys } from './panels/structure.js';
 import { createExplorer } from './panels/explorer.js';
 import { createNoteEditor } from './editor/editor.js';
 import { renderPreview, scrollToLine as previewScrollTo, topLine as previewTopLine, destroyPreview, rerenderDiagrams, setLineHighlight } from './render/preview.js';
+import { hideDropLine, lineOffset, previewDropTarget, showDropLine } from './render/image-edit.js';
+import { applyTextChanges, blockInsertion, droppedImage, imageMarkdown } from './editor/mdtext.js';
 import { startSlides, startReadingPresentation } from './render/presentation.js';
 import { configurePlatform, printDirect, printDocument, printToPdfFile } from './lib/platform.js';
 import './ai/ai.css';
@@ -732,6 +734,8 @@ function previewCtx(path, view) {
     onExternal: (url) => native.openExternal(url),
     onTagClick: (tag) => searchFor(`tag:${tag}`),
     onTaskToggle: (line, checked, info) => toggleTaskLine(info?.path ?? path, line, checked),
+    // A note tab's preview: its pictures are moved and resized as text (render/image-edit.js).
+    imageEdit: view ? { text: () => doc(path)?.text ?? '', apply: (changes) => applyNoteChanges(view, changes) } : undefined,
     preview: async (target) => (await core('render', { path: target, text: await readText(target), options: { resourcePrefix: state.vault.resourcePrefix(), embedDepth: 1 } })).html,
     copyText,
   };
@@ -755,6 +759,22 @@ function applyReadingLook(el) {
   el.style.fontSize = `${s.readingFontSize}px`;
   // The toolbar's font (settings.editorFontFamily) shows in the preview too; none: the reading font.
   el.style.fontFamily = s.editorFontFamily ? `"${s.editorFontFamily.replace(/"/g, '')}", var(--font-family, system-ui), sans-serif` : '';
+}
+
+/** Text changes ([{ from, to, insert }] in the note's current text) from a note tab: through its editor (undoable) when it has one. */
+function applyNoteChanges(view, changes) {
+  const cm = view.editor?.view;
+  const text = doc(view.path)?.text ?? '';
+  if (cm && cm.state.doc.length === text.length) { cm.dispatch({ changes, userEvent: 'input.image' }); return; }
+  updateText(view.path, applyTextChanges(text, changes));
+}
+
+/** `snippet` into a note tab at `pos` (the cursor when null); `block`: as a paragraph of its own at a block edge. */
+function insertIntoNote(view, snippet, pos, block = false) {
+  const text = doc(view.path)?.text ?? '';
+  if (pos == null && view.editor) { view.editor.insertText(snippet, null); return; }
+  const at = Math.max(0, Math.min(text.length, pos ?? text.length));
+  applyNoteChanges(view, [{ from: at, to: at, insert: block || pos == null ? blockInsertion(text, at, snippet) : snippet }]);
 }
 
 async function toggleTaskLine(path, line, checked) {
@@ -1119,7 +1139,7 @@ const IMAGE_MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', 
  * into the attachment folder (by default the attachments subfolder beside the note) — or embedded in the note as
  * a data URI: settings.imageInsertMode, or asked each time. Other files are always copied and linked.
  */
-async function pasteFiles(view, files, pos) {
+async function pasteFiles(view, files, pos, { block = false } = {}) {
   const isImage = (f) => IMAGE_FILE.test(f.name ?? '') || String(f.type ?? '').startsWith('image/');
   const images = files.filter(isImage);
   let mode = settings().imageInsertMode;
@@ -1140,12 +1160,34 @@ async function pasteFiles(view, files, pos) {
         links.push(`![${file.name.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '')}](data:${type};base64,${btoa(binary)})`);
       } else links.push(...await features.saveAttachments([file], view.path));
     }
-    view.editor.insertText(links.join('\n'), pos);
+    insertIntoNote(view, links.join('\n'), pos, block);
   } catch (error) { showError('error.attachment', error); }
 }
 /** The note editor under a window point (client px) and the text position there: { view, pos } or null. */
 function noteEditorAt(x, y) {
   for (const v of views.values()) { const pos = v instanceof NoteView ? v.editor?.posAtPoint?.(x, y) : null; if (pos != null) return { view: v, pos }; }
+  return null;
+}
+
+/**
+ * Where something dropped at a window point (client px) goes in a note: { view, pos, block, marker } or null.
+ * Over an editor: the text position (a caret marker); over a reading / split preview: the nearest block edge
+ * (a line marker), the drop becoming a paragraph of its own there.
+ */
+function noteDropAt(x, y) {
+  const at = noteEditorAt(x, y);
+  if (at) {
+    const c = at.view.editor.view?.coordsAtPos(at.pos);
+    return { ...at, block: false, marker: c ? { x: c.left, y: c.top, height: Math.max(14, c.bottom - c.top), vertical: true } : null };
+  }
+  for (const v of views.values()) {
+    if (!(v instanceof NoteView) || (v.mode !== 'reading' && v.mode !== 'split') || !v.previewScroll.offsetParent) continue;
+    const r = v.previewScroll.getBoundingClientRect();
+    if (!r.width || x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+    const text = doc(v.path)?.text ?? '';
+    const target = previewDropTarget(v.preview, x, y);
+    return { view: v, pos: target?.line != null ? lineOffset(text, target.line) : text.length, block: true, marker: target };
+  }
   return null;
 }
 
@@ -2323,9 +2365,9 @@ async function handleDroppedPaths(paths, point = null) {
   if (!outside.length) return;
   const files = await Promise.all(outside.map(async (p) => new File([Uint8Array.from(atob(await native.readBase64File(p)), (c) => c.charCodeAt(0))], fileNameOf(p.replace(/\\/g, '/')))));
   // Dropped on a note editor: the links go where the pointer was (the desktop drop gives physical pixels).
-  const at = point ? noteEditorAt(point.x / (window.devicePixelRatio || 1), point.y / (window.devicePixelRatio || 1)) : null;
+  const at = point ? noteDropAt(point.x / (window.devicePixelRatio || 1), point.y / (window.devicePixelRatio || 1)) : null;
   const view = at?.view ?? activeNoteView();
-  if (view) await pasteFiles(view, files, at?.pos);
+  if (view) await pasteFiles(view, files, at?.pos, { block: at?.block });
   else { await features.saveAttachments(files, activePath() ?? ''); notify('success', t('drop.copied', { n: files.length })); }
 }
 
@@ -2551,15 +2593,35 @@ function bindEvents() {
     let depth = 0;
     const hasFiles = (event) => [...(event.dataTransfer?.types ?? [])].includes('Files');
     document.addEventListener('dragenter', (event) => { if (hasFiles(event)) { depth += 1; setDropActive(true); event.preventDefault(); } });
-    document.addEventListener('dragover', (event) => { if (hasFiles(event)) event.preventDefault(); });
-    document.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) setDropActive(false); });
+    // A picture from a web page (its URL) can be dropped on a preview too; the editor handles its own drops.
+    const hasWebImage = (event) => { const types = [...(event.dataTransfer?.types ?? [])]; return !types.includes('Files') && (types.includes('text/uri-list') || types.includes('text/html')); };
+    const previewDrop = (event) => (event.target.closest?.('.cm-editor') ? null : noteDropAt(event.clientX, event.clientY));
+    document.addEventListener('dragover', (event) => {
+      const files = hasFiles(event);
+      const at = (files || hasWebImage(event)) && state.vault ? previewDrop(event) : null;
+      if (at?.block && at.marker) showDropLine(at.marker); else hideDropLine();
+      if (files || at?.block) event.preventDefault();
+    });
+    document.addEventListener('dragleave', (event) => { if (!event.relatedTarget) hideDropLine(); depth = Math.max(0, depth - 1); if (!depth) setDropActive(false); });
     document.addEventListener('drop', async (event) => {
-      if (!hasFiles(event)) return;
+      hideDropLine();
+      if (!hasFiles(event)) {
+        // A web picture dropped on a preview: its Markdown at the block edge there.
+        const at = hasWebImage(event) && state.vault ? previewDrop(event) : null;
+        if (!at?.block) return;
+        const data = event.dataTransfer;
+        const image = droppedImage({ uriList: data.getData('text/uri-list'), html: data.getData('text/html'), plain: data.getData('text/plain') });
+        if (!image || /^data:/i.test(image.url)) return;
+        event.preventDefault();
+        insertIntoNote(at.view, imageMarkdown(image.url, image.alt), at.pos, true);
+        return;
+      }
       event.preventDefault(); depth = 0; setDropActive(false);
       const files = [...(event.dataTransfer?.files ?? [])];
       if (!files.length || !state.vault || event.target.closest?.('.cm-editor')) return;
-      const view = activeNoteView();
-      if (view) await pasteFiles(view, files); else { await features.saveAttachments(files, activePath() ?? ''); notify('success', t('drop.copied', { n: files.length })); }
+      const at = previewDrop(event);
+      const view = at?.view ?? activeNoteView();
+      if (view) await pasteFiles(view, files, at?.pos, { block: at?.block }); else { await features.saveAttachments(files, activePath() ?? ''); notify('success', t('drop.copied', { n: files.length })); }
     });
   }
   setInterval(() => { const clock = root.querySelector('#status-clock'); if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }, 15000);
@@ -2824,9 +2886,15 @@ async function start() {
     });
     getCurrentWebview().onDragDropEvent((event) => {
       const { type } = event.payload;
-      if (type === 'enter' || type === 'over') setDropActive(true);
-      else if (type === 'leave') setDropActive(false);
-      else if (type === 'drop') { setDropActive(false); handleDroppedPaths(event.payload.paths ?? [], event.payload.position); }
+      const dpr = window.devicePixelRatio || 1;
+      if (type === 'enter' || type === 'over') {
+        setDropActive(true);
+        // Where it will go: a caret in an editor, a line between the blocks of a preview (the OS drag has no HTML5 drop cursor).
+        const p = event.payload.position;
+        const at = p && state.vault ? noteDropAt(p.x / dpr, p.y / dpr) : null;
+        if (at?.marker) showDropLine(at.marker); else hideDropLine();
+      } else if (type === 'leave') { setDropActive(false); hideDropLine(); }
+      else if (type === 'drop') { setDropActive(false); hideDropLine(); handleDroppedPaths(event.payload.paths ?? [], event.payload.position); }
     });
     native.listen('fatal-error', (fatal) => { const error = new Error(fatal.message); error.stack = [fatal.location, fatal.backtrace].join('\n'); showError('error.fatal', error, fatal.location); });
   }

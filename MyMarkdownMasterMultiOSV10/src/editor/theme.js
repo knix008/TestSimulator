@@ -138,6 +138,12 @@ export const editorTheme = EditorView.theme({
   '.cm-mm-img-badge': { position: 'absolute', left: '6px', bottom: '6px', padding: '2px 6px', borderRadius: '4px', background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: '11px', lineHeight: '1.3', pointerEvents: 'none' },
   '.cm-mm-img-badge:empty': { display: 'none' },
   '.cm-mm-img-dropcaret': { position: 'absolute', width: '2px', marginLeft: '-1px', background: 'var(--accent)', pointerEvents: 'none', zIndex: '5', borderRadius: '1px' },
+  // A picture in a line of text: stands on the baseline like a character; its toolbar sits above it (no alignment).
+  '.cm-mm-image.inline': { display: 'inline-block', padding: '0 2px', verticalAlign: 'text-bottom' },
+  '.cm-mm-image.inline .cm-mm-img-frame': { verticalAlign: 'text-bottom' },
+  '.cm-mm-image.inline .cm-mm-img-tools': { top: 'auto', bottom: 'calc(100% + 4px)', right: '0' },
+  '.cm-mm-image.inline .cm-mm-img-btn.align, .cm-mm-image.inline .cm-mm-img-sep': { display: 'none' },
+  '.cm-mm-image.inline.missing': { display: 'inline-flex', verticalAlign: 'middle' },
   '.cm-mm-image.missing': { lineHeight: '1.4', color: 'var(--muted)', fontSize: '0.85em', display: 'flex', alignItems: 'center', gap: '6px' },
   '.cm-mm-image.missing svg.icon': { width: '16px', height: '16px' },
 

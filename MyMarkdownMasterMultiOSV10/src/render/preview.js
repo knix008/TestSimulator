@@ -19,6 +19,7 @@ import TEXTS from './texts.js';
 import './render-icons.js';
 import { alertIconSvg, alertType, calloutIconSvg, calloutType, FOLD_CHEVRON } from './callouts.js';
 import { chartHtml } from './chart.js';
+import { attachImageEditing } from './image-edit.js';
 
 registerTexts(TEXTS);
 
@@ -110,6 +111,7 @@ export async function renderPreview(element, html, ctx = {}) {
   enhanceEmbeds(element);
   const codeBlocks = prepareCode(element, ctx);
   attachEvents(element, state);
+  attachImageEditing(element, ctx, state.controller.signal);
 
   await Promise.all([
     fillMedia(element, ctx, alive),

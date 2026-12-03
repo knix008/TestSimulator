@@ -7,7 +7,7 @@ import {
   parseLine, toggleLinePrefixLines, setHeadingLine, headingOf, toggleTaskLine, cycleTaskLine, toggleWrap, smartPunctuation,
   paragraphAt, sentenceAt, linkContext, tagContext, emojiContext, slashContext, propertyContext, filterByQuery,
   frontMatterRange, nextFootnoteNumber, splitWikiLink, splitUrl, embedSize, headingBefore, displayWidth, codeLineTest,
-  imageOptions, setImageOptions, droppedImage, imageMarkdown,
+  imageOptions, setImageOptions, droppedImage, imageMarkdown, imageEmbedsInText, embedMoveChanges, applyTextChanges, blockInsertion,
 } from '../../src/editor/mdtext.js';
 import {
   splitRow, tableRangeAt, parseTable, formatTable, formatTableLines, cellIndexAt, cellStart, addRow, addColumn, deleteRow, deleteColumn, newTable, isSeparatorLine,
@@ -165,6 +165,30 @@ test('a picture dropped from a web page', () => {
   assert.equal(droppedImage({ uriList: 'https://x.org/page.html', plain: 'https://x.org/page.html' }), null);
   assert.equal(droppedImage({ plain: 'hello' }), null);
   assert.equal(imageMarkdown('https://x.org/a b(1).png', 'A [x] | y'), '![A x y](https://x.org/a%20b%281%29.png)');
+});
+
+test('picture embeds in a note: wiki pictures and Markdown images, not code or other embeds', () => {
+  const text = '# T\n\nSee ![[a.png|200]] and ![cap](b/c.jpg "t").\n![[Note]]\n`![[x.png]]`\n```\n![[y.png]]\n```\n\\![[z.png]]\n![[d.webp]]';
+  const found = imageEmbedsInText(text).map((e) => [e.line, e.target, text.slice(e.from, e.to)]);
+  assert.deepEqual(found, [[2, 'a.png', '![[a.png|200]]'], [2, 'b/c.jpg', '![cap](b/c.jpg "t")'], [9, 'd.webp', '![[d.webp]]']]);
+});
+
+test('moving a picture embed like text: inline, own line, block edge; its empty line goes with it', () => {
+  const move = (text, embed, pos, opts) => { const from = text.indexOf(embed); const c = embedMoveChanges(text, { from, to: from + embed.length }, pos, opts); return c && applyTextChanges(text, c); };
+  // Alone in a paragraph → into the middle of text (inline); the paragraph's blank line goes too.
+  assert.equal(move('A\n\n![[p.png]]\n\nB text', '![[p.png]]', 'A\n\n![[p.png]]\n\nB '.length), 'A\n\nB ![[p.png]]text');
+  // Inline → the start of another line: a line of its own there.
+  assert.equal(move('x ![[p.png]] y\nZ', '![[p.png]]', 'x ![[p.png]] y\n'.length), 'x  y\n![[p.png]]\nZ');
+  // Onto itself: nothing.
+  assert.equal(move('a ![[p.png]] b', '![[p.png]]', 4), null);
+  // Block edges (the reading view): a paragraph of its own, blank lines around it.
+  assert.equal(move('![[p.png]]\n\nA\n\nB', '![[p.png]]', '![[p.png]]\n\nA\n\n'.length, { block: true }), 'A\n\n![[p.png]]\n\nB');
+  assert.equal(move('A ![[p.png]]\n\nB', '![[p.png]]', 'A ![[p.png]]\n\nB'.length, { block: true }), 'A \n\nB\n\n![[p.png]]');
+  assert.equal(move('A\n\n![[p.png]]\n\nB', '![[p.png]]', 0, { block: true }), '![[p.png]]\n\nA\n\nB');
+  assert.equal(move('A\n\n![[p.png]]\n\nB', '![[p.png]]', 'A\n\n![[p.png]]\n\n'.length, { block: true }), null, 'already there');
+  // A block inserted after a line of text gets a blank line before it as well.
+  assert.equal(blockInsertion('# H\nPara', 4, 'S'), '\nS\n\n');
+  assert.equal(blockInsertion('A', 1, 'S'), '\n\nS');
 });
 
 test('headingBefore skips headings inside code', () => {
