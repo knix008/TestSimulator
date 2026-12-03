@@ -83,6 +83,8 @@ export function createFeatures(app) {
   async function moveTo(from, to) {
     if (normalizePath(from) === normalizePath(to)) return null;
     if (app.index.has(to) && from.toLowerCase() !== to.toLowerCase()) { app.notify('warning', t('name.taken', { name: fileNameOf(to) })); return null; }
+    // A document from a template not saved yet: only its name changes (nothing on disk).
+    if (app.isDraft(from)) { await app.renameDraft(from, to); app.notify('success', t('rename.done', { name: fileNameOf(to) })); return to; }
     await app.saveAll();
     const result = await app.vault.rename(from, to, prefs().updateLinks !== false);
     app.pathRenamed(from, to);
@@ -110,6 +112,7 @@ export function createFeatures(app) {
       const choice = await app.ask({ icon: 'trash', title: t(folder ? 'delete.folderTitle' : 'delete.title'), message: t('delete.message', { name: fileNameOf(path) }), items: [path], buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'delete', label: t('delete.ok'), icon: 'trash', danger: true, primary: true }] });
       if (choice !== 'delete') return;
     }
+    if (app.isDraft(path)) { app.closePath(path); await app.core('remove', { path }).catch(() => {}); await app.indexChanged({ structure: true }); return; }
     app.closePath(path);
     await app.vault.remove(path, app.isDesktop ? (prefs().deleteMode ?? 'system') : 'vault');
     await app.indexChanged({ structure: true });
@@ -221,7 +224,9 @@ export function createFeatures(app) {
     if (!entry) return null;
     const target = freeName(newNoteFolder(), entry.name[lang()].replace(/[\\/:*?"<>|#^[\]]/g, ' ').trim(), 'md');
     const text = await expandLibraryFor(id, nameOf(target), target);
-    return createFile(target, text);
+    // Not written yet: Save keeps this name, Save As picks another; closing it after changes asks.
+    await app.openDraft(target, text);
+    return target;
   }
 
   async function insertTemplate() {
@@ -240,7 +245,8 @@ export function createFeatures(app) {
     const entry = path.startsWith(LIB) ? TEMPLATE_LIBRARY.find((x) => LIB + x.id === path) : null;
     const target = freeName(newNoteFolder(), entry ? entry.name[lang()] : t('note.untitled'), 'md');
     const text = await expandAny(path, nameOf(target), target);
-    return createFile(target, text);
+    await app.openDraft(target, text);
+    return target;
   }
 
   async function insertDate(kind) {

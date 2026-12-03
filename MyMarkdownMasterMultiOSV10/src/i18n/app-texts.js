@@ -174,6 +174,15 @@ const pairs = {
   'export.markdown': ['Markdown (링크·임베드 풀기)', 'Markdown (links & embeds resolved)'], 'export.text': ['일반 텍스트', 'Plain text'], 'export.djot': ['Djot', 'Djot'], 'export.rst': ['reStructuredText', 'reStructuredText'],
   'export.asciidoc': ['AsciiDoc', 'AsciiDoc'], 'export.mediawiki': ['MediaWiki', 'MediaWiki'], 'export.textile': ['Textile', 'Textile'], 'export.opml': ['OPML (개요)', 'OPML (outline)'], 'export.org': ['Org mode', 'Org mode'], 'export.json': ['JSON (구조)', 'JSON (structure)'],
   'export.noNote': ['메모를 먼저 여세요.', 'Open a note first.'], 'export.done': ['"{name}"(으)로 내보냈습니다.', 'Exported "{name}".'],
+  'export.folderTitle': ['내보내기 완료', 'Export finished'],
+  'export.folderMessage': ['"{name}"(으)로 내보냈습니다. 내보낸 파일이 들어 있는 폴더를 열까요?', 'Exported "{name}". Open the folder that holds the exported file?'],
+  'export.openFolder': ['폴더 열기', 'Open folder'],
+  // ── save as, documents from templates (not saved yet)
+  'saveAs.title': ['다른 이름으로 저장 — 이름', 'Save as — name'], 'saveAs.folder': ['저장할 폴더 고르기…', 'Choose the folder to save in…'], 'saveAs.done': ['"{name}"(으)로 저장했습니다.', 'Saved as "{name}".'],
+  'draft.closeTitle': ['저장하지 않은 문서', 'Unsaved document'],
+  'draft.closeOne': ['양식에서 만든 "{name}"을(를) 바꾼 뒤 저장하지 않았습니다. 저장할까요?', '"{name}", made from a template, has changes that are not saved. Save it?'],
+  'draft.closeMany': ['양식에서 만든 문서 {n}개를 바꾼 뒤 저장하지 않았습니다. 지금 이름으로 저장할까요?', '{n} documents made from templates have changes that are not saved. Save them under their names?'],
+  'draft.dontSave': ['저장 안 함', "Don't save"],
   // ── view, writing, presentation
   'view.readable': ['읽기 좋은 줄 폭', 'Readable line length'], 'view.lineNumbers': ['줄 번호', 'Line numbers'], 'view.properties': ['속성 (우측 패널)', 'Properties (right panel)'], 'editor.properties.chip': ['속성 {n}개 · 우측 패널', '{n} properties · right panel'], 'editor.properties.tip': ['속성은 우측 패널의 속성 탭에서 보고 고칩니다 (원문은 이 줄을 누르면 보입니다)', 'Properties are shown and edited in the right panel (click into this line for the YAML)'], 'view.syncScroll': ['나란히 보기 스크롤 맞춤', 'Sync scrolling in split view'],
   'view.readingTheme': ['읽기 테마·글꼴', 'Reading theme & font'], 'view.fullscreen': ['전체 화면', 'Full screen'],

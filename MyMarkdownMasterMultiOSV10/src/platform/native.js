@@ -136,6 +136,8 @@ export const embedImage = (mdPath, src) => invoke('embed_image', { mdPath, src }
 export const openRenderWindow = (job, dark) => invoke('open_render_window', { job, dark: dark ?? null });
 export const takeRenderJob = () => invoke('take_render_job');
 export const closeRenderWindow = () => (isDesktop() ? invoke('close_render_window') : Promise.resolve());
+/** The PDF is written: its render window (the laid-out pages) becomes an ordinary window the user closes. */
+export const showRenderWindow = (dark) => (isDesktop() ? invoke('show_render_window', { dark: dark ?? null }) : Promise.resolve());
 /** The calling window's pages as a PDF file (Windows / WebView2), sheets of width × height mm. */
 export const printPagesToPdf = (path, widthMm = 210, heightMm = 297) => invoke('print_pages_to_pdf', { job: { printer: '', copies: 1, widthMm, heightMm }, path });
 

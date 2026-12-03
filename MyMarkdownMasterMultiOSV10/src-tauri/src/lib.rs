@@ -28,8 +28,13 @@ const POPUP_KINDS: &[&str] = &[
 struct Shared {
     /// Markdown files given on the command line ("Open with"), handed to the UI once: they are added.
     startup_files: Vec<PathBuf>,
-    /// The document the render window lays out (PDF export, printing): taken by that window once.
-    render_job: Option<RenderJob>,
+    /// The documents render windows lay out (PDF export, printing), by window label: each taken once.
+    render_jobs: std::collections::HashMap<String, RenderJob>,
+    /// The render window doing a job now (closed by close_render_window / the next job). A PDF export's
+    /// window is handed over to the user by show_render_window and is not tracked any more.
+    render_current: Option<String>,
+    /// Numbers the render windows: render-1, render-2 … (a label is never reused).
+    render_seq: u64,
     /// Other MyMarkdownMaster copies that were running when this one started (instance.rs).
     other_instances: usize,
 }
@@ -154,21 +159,38 @@ struct RenderJob {
     page_ranges: String,
 }
 
-const RENDER_LABEL: &str = "render";
+/// Render windows are labelled render-<n>: a new job never waits for an old window's label to be freed
+/// (destroy() frees it later — building the same label at once failed with "already exists").
+fn close_current_render(app: &AppHandle, state: &AppState) {
+    let current = lock(state).render_current.take();
+    if let Some(label) = current {
+        lock(state).render_jobs.remove(&label);
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.destroy();
+        }
+    }
+}
 
-/// Opens the render window for a job (src/render.js). PDF: a window that is shown (a hidden WebView2
-/// barely renders, which makes paged.js crawl) but sits off every screen, without a taskbar button.
+/// Opens a render window for a job (src/render.js). PDF: a window that is shown (a hidden WebView2
+/// barely renders, which makes paged.js crawl) but sits off every screen, without a taskbar button; when
+/// the PDF is written the page shows it to the user (show_render_window).
 /// Print: an ordinary window in the middle of the screen with the laid-out pages and the print dialog.
-/// The window answers the main window with the event `render-done` and is closed by close_render_window.
+/// The window answers the main window with the event `render-done`; a window still doing a job is closed by
+/// close_render_window or by the next job.
 #[tauri::command]
 async fn open_render_window(app: AppHandle, state: tauri::State<'_, AppState>, job: RenderJob, dark: Option<bool>) -> Result<(), String> {
-    if let Some(old) = app.get_webview_window(RENDER_LABEL) {
-        let _ = old.destroy();
-    }
+    close_current_render(&app, &state);
     let print = job.mode == "print";
     let title = if job.title.is_empty() { app_title(app.package_info()) } else { job.title.clone() };
-    lock(&state).render_job = Some(job);
-    let mut builder = WebviewWindowBuilder::new(&app, RENDER_LABEL, WebviewUrl::App("index.html?render=1".into()))
+    let label = {
+        let mut shared = lock(&state);
+        shared.render_seq += 1;
+        let label = format!("render-{}", shared.render_seq);
+        shared.render_jobs.insert(label.clone(), job);
+        shared.render_current = Some(label.clone());
+        label
+    };
+    let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html?render=1".into()))
         .title(title)
         .additional_browser_args(BROWSER_ARGS);
     builder = if print {
@@ -189,21 +211,43 @@ async fn open_render_window(app: AppHandle, state: tauri::State<'_, AppState>, j
             .inner_size(900.0, 1000.0)
             .visible(true)
     };
-    builder.build().map_err(|error| error.to_string())?;
+    if let Err(error) = builder.build() {
+        let mut shared = lock(&state);
+        shared.render_jobs.remove(&label);
+        shared.render_current = None;
+        return Err(error.to_string());
+    }
     Ok(())
 }
 
-/// The render window takes its job (once).
+/// A render window takes its job (once).
 #[tauri::command]
-fn take_render_job(state: tauri::State<'_, AppState>) -> Option<RenderJob> {
-    lock(&state).render_job.take()
+fn take_render_job(window: WebviewWindow, state: tauri::State<'_, AppState>) -> Option<RenderJob> {
+    lock(&state).render_jobs.remove(window.label())
 }
 
+/// Closes the render window doing a job (printing; a PDF export that failed).
 #[tauri::command]
-fn close_render_window(app: AppHandle) {
-    if let Some(window) = app.get_webview_window(RENDER_LABEL) {
-        let _ = window.destroy();
-    }
+fn close_render_window(app: AppHandle, state: tauri::State<'_, AppState>) {
+    close_current_render(&app, &state);
+}
+
+/// The PDF is written: its render window (the laid-out pages) becomes an ordinary window in the middle of
+/// the screen — title bar, close button, taskbar button — and stays until the user closes it.
+#[tauri::command]
+fn show_render_window(app: AppHandle, state: tauri::State<'_, AppState>, dark: Option<bool>) -> Result<(), String> {
+    let Some(label) = lock(&state).render_current.take() else { return Ok(()) };
+    let Some(window) = app.get_webview_window(&label) else { return Ok(()) };
+    let _ = window.set_theme(dark.map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light }));
+    window.set_decorations(true).map_err(|e| e.to_string())?;
+    let _ = window.set_resizable(true);
+    let _ = window.set_skip_taskbar(false);
+    let _ = window.set_min_size(Some(tauri::LogicalSize::new(480.0, 360.0)));
+    let _ = window.set_size(tauri::LogicalSize::new(980.0, 860.0));
+    window.center().map_err(|e| e.to_string())?;
+    window.show().map_err(|e| e.to_string())?;
+    let _ = window.set_focus();
+    Ok(())
 }
 
 #[derive(Clone, Serialize)]
@@ -942,6 +986,7 @@ pub fn run() {
             open_render_window,
             take_render_job,
             close_render_window,
+            show_render_window,
         ])
         .build(tauri::generate_context!())
         .expect("error while running MyMarkdownMaster")

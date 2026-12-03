@@ -8,6 +8,65 @@ import { cases } from './web.suite.mjs';
 export const desktopCases = [
   {
     group: 'Desktop',
+    name: 'PDF export: the file is written, the "export finished" popup offers the folder, and the PDF\'s pages stay shown in an ordinary window (title bar, closable) until the user closes it; a second export leaves the first window open (no "label already exists")',
+    async run(app) {
+      const os = await import('node:os');
+      const fs = await import('node:fs');
+      const path = await import('node:path');
+      const { Page } = await import('./cdp.mjs');
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mymarkdown-pdf-'));
+      const renders = async () => (await app.targets()).filter((x) => /render=1/.test(x.url));
+      const exportPdf = async (name) => {
+        const out = path.join(dir, name).replace(/\\/g, '/');
+        await app.run(`window.__mymarkdownSavePicks = [${JSON.stringify(out)}]; A.run('exportMenu'); return 1;`);
+        let clicked = false;
+        for (let i = 0; i < 40 && !clicked; i++) {
+          await sleep(250);
+          const menu = (await app.targets()).find((x) => x.title === 'popup-menu');
+          if (!menu) continue;
+          const m = await new Page(menu).open();
+          clicked = await m.eval(`(() => { const b = document.querySelector('.menu-item[data-id="custom:export:pdf"]'); if (!b) return false; b.click(); return true; })()`).catch(() => false);
+        }
+        assert.ok(clicked, 'export menu shows PDF');
+        let confirm = null;
+        for (let i = 0; i < 80 && !confirm; i++) { await sleep(250); const c = (await app.targets()).find((x) => x.title === 'popup-confirm'); if (c && fs.existsSync(out)) { const p = await new Page(c).open(); if (new RegExp(name.replace('.', '\\.')).test(await p.eval('document.body.innerText'))) confirm = p; } }
+        assert.ok(fs.existsSync(out) && fs.statSync(out).size > 1000, `PDF ${name} written`);
+        assert.ok(confirm, `the "export finished" popup names ${name}`);
+        await confirm.eval(`document.querySelector('[data-action="choice"][data-value="cancel"]').click(); 1`);
+        await sleep(600);
+      };
+      /** The render window's own view of itself (its label, shown, title bar, size). */
+      const windowOf = async (target) => {
+        const p = await new Page(target).open();
+        return p.eval(`(async () => { const I = window.__TAURI_INTERNALS__; const label = I.metadata.currentWindow.label;
+          const q = (c) => I.invoke('plugin:window|' + c, { label });
+          const size = await q('inner_size'); const pos = await q('outer_position');
+          return JSON.stringify({ label, visible: await q('is_visible'), decorated: await q('is_decorated'), w: size.width, x: pos.x, pages: document.querySelectorAll('.pagedjs_page').length }); })()`).then(JSON.parse);
+      };
+      try {
+        await app.run('await T.reset({ vault: true }); return 1;');
+        await exportPdf('first.pdf');
+        let list = await renders();
+        assert.equal(list.length, 1, 'the PDF\'s window stays after the export');
+        const first = await windowOf(list[0]);
+        assert.ok(first.visible && first.decorated && first.x > -10000 && first.w > 400 && first.pages > 0, `an ordinary window on screen with the pages: ${JSON.stringify(first)}`);
+        await exportPdf('second.pdf');
+        list = await renders();
+        assert.equal(list.length, 2, 'a second export leaves the first window open');
+        const labels = await Promise.all(list.map(windowOf));
+        assert.ok(labels.every((w) => w.visible && w.decorated), JSON.stringify(labels));
+        // The user closes them (the title bar's close button = a window close).
+        for (const w of labels) await app.run(`await window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: ${JSON.stringify(w.label)} }); return 1;`);
+        await sleep(800);
+        assert.equal((await renders()).length, 0, 'closed');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+        await app.run('await T.reset(); return 1;').catch(() => {}); // back to the start page (no vault) for the next case
+      }
+    },
+  },
+  {
+    group: 'Desktop',
     name: 'Backend answers: app info (name, version, OS), first-run detection',
     async run(app) {
       const r = await app.run(`return { info: A.state.info, instance: A.state.instance, title: document.title, desktop: Boolean(window.__TAURI_INTERNALS__) };`);

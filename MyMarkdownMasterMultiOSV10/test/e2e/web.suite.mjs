@@ -281,6 +281,77 @@ export const cases = [
     },
   },
   {
+    group: 'Save',
+    name: 'A template opens as an unsaved document with a name: not written until Save, never autosaved; closing it changed asks (Cancel keeps it, Don\'t save drops it); Save As picks name and folder; context menus carry save, print and export; an export offers to open its folder',
+    async run(app) {
+      const r = await app.run(`await T.reset({ vault: true, fresh: true });
+        const s = A.state.settings; const delay = s.autosaveDelay; s.autosaveDelay = 50;
+        const lib = await import('/src/domain/template-library.js');
+        const id = lib.TEMPLATE_LIBRARY[0].id;
+        const onDisk = (p) => A.state.vault.read(p).then(() => true, () => false);
+        const answer = async (kind, value) => { await T.popupReady(kind); T.popupDoc(kind).querySelector('[data-action="choice"][data-value="' + value + '"]').click(); await T.sleep(300); };
+        const out = {};
+        // 1. Opened from a template: a named tab, nothing on disk; edits are not autosaved.
+        const first = await A.features.newFromLibrary(id); await T.sleep(300);
+        out.first = { path: first, tab: A.app.activePath() === first, draft: A.app.isDraft(first), disk: await onDisk(first) };
+        T.activeView().editor.view.dispatch({ changes: { from: 0, insert: 'EDITED ' } }); await T.sleep(500);
+        out.first.afterEdit = await onDisk(first);
+        // 2. Closing it asks; Cancel keeps the tab.
+        const closing = A.run('closeTab'); await answer('confirm', 'cancel'); await closing;
+        out.cancelKeeps = A.app.activePath() === first && A.app.isDraft(first);
+        // 3. Save writes it under its name.
+        await A.run('save'); await T.sleep(300);
+        out.saved = { disk: await onDisk(first), draft: A.app.isDraft(first), text: (await A.state.vault.read(first)).startsWith('EDITED ') };
+        // 4. Another one, changed, closed with "Don't save": gone, never written.
+        const second = await A.features.newFromLibrary(id); await T.sleep(300);
+        T.activeView().editor.view.dispatch({ changes: { from: 0, insert: 'X' } }); await T.sleep(200);
+        const closing2 = A.run('closeTab'); await answer('confirm', 'discard'); await closing2; await T.sleep(300);
+        out.discarded = { second, disk: await onDisk(second), indexed: A.index.has(second), tabs: A.layout && document.querySelectorAll('.ws-tab').length };
+        // 5. An untouched one closes without asking.
+        const third = await A.features.newFromLibrary(id); await T.sleep(300);
+        await A.run('closeTab'); await T.sleep(300);
+        out.untouched = { asked: Boolean(document.querySelector('.web-popup-confirm')), disk: await onDisk(third), indexed: A.index.has(third) };
+        // 6. Save As on a new template: name, then folder (the vault root).
+        const fourth = await A.features.newFromLibrary(id); await T.sleep(300);
+        const saving = A.run('saveAs');
+        await T.popupReady('prompt'); { const d = T.popupDoc('prompt'); const input = d.querySelector('[data-draft="value"]'); input.value = 'Saved as E2E'; input.dispatchEvent(new d.defaultView.Event('input', { bubbles: true })); d.querySelector('[data-action="prompt-apply"]').click(); }
+        await T.popupReady('suggest'); { const d = T.popupDoc('suggest'); const input = d.querySelector('[data-suggest-input]'); input.value = '/'; input.dispatchEvent(new d.defaultView.Event('input', { bubbles: true })); await T.sleep(200); input.dispatchEvent(new d.defaultView.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }
+        await saving; await T.sleep(400);
+        out.saveAs = { active: A.app.activePath(), disk: await onDisk('Saved as E2E.md'), oldGone: !(await onDisk(fourth)) && !A.index.has(fourth) };
+        // 7. Context menus: the tab, the editor and the preview.
+        const menu = async (el, x, y) => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y })); await T.popupReady('menu'); const ids = [...T.popupDoc('menu').querySelectorAll('.menu-item')].map((b) => b.dataset.id); await A.popups.closeAll(); await T.sleep(200); return ids; };
+        const tabEl = document.querySelector('.ws-leaf.is-active .ws-tab.active, .ws-leaf.is-active .ws-tab.is-active') ?? document.querySelector('.ws-tab');
+        const tr = tabEl.getBoundingClientRect();
+        out.tabMenu = await menu(tabEl, tr.x + 10, tr.y + 5);
+        const cm = T.activeView().editor.view; const c = cm.coordsAtPos(0);
+        out.editorMenu = await menu(cm.contentDOM, c.left + 2, c.top + 2);
+        T.activeView().setMode('reading'); await T.sleep(900);
+        const pr = T.activeView().preview.getBoundingClientRect();
+        out.previewMenu = await menu(T.activeView().preview, pr.x + 40, pr.y + 40);
+        T.activeView().setMode('live');
+        s.autosaveDelay = delay;
+        return out;`, 90000);
+      assert.ok(r.first.tab && r.first.draft && !r.first.disk, `opened unsaved with a name: ${JSON.stringify(r.first)}`);
+      assert.match(r.first.path, /\.md$/);
+      assert.equal(r.first.afterEdit, false, 'not autosaved');
+      assert.ok(r.cancelKeeps, 'Cancel keeps the document open');
+      assert.deepEqual(r.saved, { disk: true, draft: false, text: true });
+      assert.ok(!r.discarded.disk && !r.discarded.indexed, `"Don't save" drops it: ${JSON.stringify(r.discarded)}`);
+      assert.deepEqual(r.untouched, { asked: false, disk: false, indexed: false });
+      assert.deepEqual(r.saveAs, { active: 'Saved as E2E.md', disk: true, oldGone: true });
+      for (const id of ['custom:save', 'custom:saveAs', 'custom:print', 'custom:export']) assert.ok(r.tabMenu.includes(id), `tab menu ${id}: ${r.tabMenu}`);
+      for (const id of ['save', 'saveAs', 'saveAll', 'print', 'exportMenu']) assert.ok(r.editorMenu.includes(id), `editor menu ${id}: ${r.editorMenu}`);
+      for (const id of ['save', 'saveAs', 'print', 'exportMenu']) assert.ok(r.previewMenu.includes(id), `preview menu ${id}: ${r.previewMenu}`);
+      // The popup after an export (desktop exports call it with the written file): it names the folder; Close leaves.
+      const ex = await app.run(`const done = A.app.exportFinished('C:\\\\Exports\\\\Note.docx'); await T.popupReady('confirm');
+        const d = T.popupDoc('confirm'); const out = { text: d.body.textContent, buttons: [...d.querySelectorAll('[data-action="choice"]')].map((b) => b.dataset.value) };
+        d.querySelector('[data-value="cancel"]').click(); await done; await T.reset({ vault: true, fresh: true }); return out;`);
+      assert.match(ex.text, /Note\.docx/);
+      assert.match(ex.text, /C:\\Exports/);
+      assert.deepEqual(ex.buttons, ['cancel', 'open']);
+    },
+  },
+  {
     group: 'Find',
     name: 'Search panel, quick switcher and command palette',
     async run(app) {
@@ -463,7 +534,7 @@ export const cases = [
 /** Every command once, in the sample vault (no error popup, no page error). */
 export async function commandCases(app) {
   const ids = await app.run(`return Object.keys(A.commands);`);
-  const SKIP = new Set(['exit', 'tutorial', 'userGuide', 'tutorialDoc', 'startPage', 'openVault', 'newVault', 'browserVaults', 'closeVault', 'backgroundImage', 'print', 'exportAgain', 'fullscreen', 'audioRecord', 'revealVault', 'revealSystem', 'openDefault', 'deleteFile', 'slides', 'readingPresentation', 'welcome', 'about', 'settings', 'shortcuts']);
+  const SKIP = new Set(['exit', 'saveAs', 'tutorial', 'userGuide', 'tutorialDoc', 'startPage', 'openVault', 'newVault', 'browserVaults', 'closeVault', 'backgroundImage', 'print', 'exportAgain', 'fullscreen', 'audioRecord', 'revealVault', 'revealSystem', 'openDefault', 'deleteFile', 'slides', 'readingPresentation', 'welcome', 'about', 'settings', 'shortcuts']);
   return ids.filter((id) => !SKIP.has(id)).map((id) => ({
     group: 'Commands',
     name: id,

@@ -27,6 +27,8 @@ async function run() {
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   if (job.mode === 'pdf') {
     await native.printPagesToPdf(job.path, job.widthMm ?? 210, job.heightMm ?? 297);
+    // The main window then shows this window to the user (the exported pages): centred on screen.
+    document.head.insertAdjacentHTML('beforeend', '<style>@media screen { .pagedjs_pages { display: flex; flex-direction: column; align-items: center; } }</style>');
     return done({ ok: true, pages });
   }
   if (job.mode === 'direct') {

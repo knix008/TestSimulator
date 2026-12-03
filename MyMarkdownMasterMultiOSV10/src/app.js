@@ -30,7 +30,7 @@ import { Vault, webSupport } from './vault/storage.js';
 import { VaultIndex, fileNameOf, folderOf, isNote, kindOf, nameOf, normalizePath } from './vault/index.js';
 import { activeLeaf, activeTab, allTabs, bindSplitters, closeTab, deserialize, dropZone, emptyLayout, findLeaf, leafOfTab, moveTab, newTab, openTab, renderLayout, serialize, splitLeaf } from './workspace/layout.js';
 import { NoteView } from './views/note-view.js';
-import { createFeatures } from './features.js';
+import { createFeatures, validName } from './features.js';
 import { fuzzy, openSuggest, isOpen as paletteOpen, promptText, useWindows } from './ui/palette.js';
 import * as P from './panels/panels.js';
 import { paletteGroups, snippet } from './domain/palette-data.js';
@@ -188,7 +188,7 @@ function updateText(path, text, from = null) {
   docs.set(path, d);
   for (const view of views.values()) if (view.path === path) view.textChanged?.(text, view === from);
   coreText(path, text);
-  if (settings().autosave) { clearTimeout(d.timer); d.timer = setTimeout(() => saveDoc(path).catch((error) => showError('error.save', error, path)), settings().autosaveDelay); }
+  if (settings().autosave && !d.draft) { clearTimeout(d.timer); d.timer = setTimeout(() => saveDoc(path).catch((error) => showError('error.save', error, path)), settings().autosaveDelay); }
   renderTitleProject();
   renderToolbarState();
   markDirtyMarks(path);
@@ -204,12 +204,19 @@ function externalText(path, text) {
 
 async function saveDoc(path) {
   const d = docs.get(path);
-  if (!d || !d.dirty || !state.vault) return true;
+  if (!d || (!d.dirty && !d.draft) || !state.vault) return true;
   clearTimeout(d.timer);
   const text = d.text;
-  await state.vault.write(path, text);
+  if (d.draft) {
+    // A document from a template: written for the first time, under the name it was given.
+    const parent = folderOf(path);
+    if (parent) await state.vault.mkdir(parent).catch(() => {});
+    await state.vault.create(path, text);
+    d.draft = false;
+  } else await state.vault.write(path, text);
   d.saved = text;
   d.dirty = d.text !== text;
+  if (!d.draft && d.wasDraft) { d.wasDraft = false; indexChanged({ structure: true }).catch(() => {}); }
   for (const view of views.values()) if (view.path === path) view.updateHeader?.();
   renderTitleProject();
   renderToolbarState();
@@ -217,7 +224,87 @@ async function saveDoc(path) {
   return true;
 }
 
-async function saveAll() { for (const path of [...docs.keys()]) await saveDoc(path); }
+/** Saves every changed note; documents from templates not yet saved only with `drafts` (the user asked to save). */
+async function saveAll({ drafts = false } = {}) { for (const [path, d] of [...docs]) if (drafts || !d.draft) await saveDoc(path); }
+
+// ───────────────────────── documents from templates (not yet saved)
+//
+// A template opens as a document with a name chosen for it ("Meeting notes 2") that is not written to the
+// vault until it is saved: Save writes it under that name, Save As asks for another name and folder, it is
+// never autosaved, and closing it (its tab, the vault, the app) after changes asks whether to save it.
+
+const isDraft = (path) => Boolean(docs.get(path)?.draft);
+/** A draft that was edited since it opened (closing it asks; an untouched one just goes). */
+const changedDrafts = () => [...docs.keys()].filter((p) => draftChanged(p));
+const draftChanged = (path) => { const d = docs.get(path); return Boolean(d?.draft && d.text !== d.original); };
+
+async function openDraft(path, text) {
+  docs.set(path, { text, saved: '', original: text, dirty: true, timer: 0, loaded: true, draft: true, wasDraft: true });
+  await core('setText', { path, text });
+  await indexChanged({ structure: true });
+  return openFile(path, { newTab: true, focus: true, mode: settings().defaultMode });
+}
+
+/** Forgets a draft (its tabs are closed by the caller): out of the documents and the index. */
+async function discardDraft(path) {
+  const d = docs.get(path);
+  if (!d?.draft) return;
+  clearTimeout(coreTextTimers.get(path)); coreTextTimers.delete(path);
+  docs.delete(path);
+  await core('remove', { path }).catch(() => {});
+  await indexChanged({ structure: true });
+}
+
+/** A draft gets another name / folder before it is saved (Save As, rename, move). */
+async function renameDraft(from, to) {
+  const d = docs.get(from);
+  if (!d?.draft) return null;
+  clearTimeout(coreTextTimers.get(from)); coreTextTimers.delete(from);
+  pathRenamed(from, to);
+  await core('remove', { path: from }).catch(() => {});
+  await core('setText', { path: to, text: d.text });
+  await indexChanged({ structure: true });
+  return to;
+}
+
+/** Asks about changed drafts before they go: 'save' (saved under their names), 'discard' or 'cancel'. */
+async function askSaveDrafts(paths) {
+  if (!paths.length) return 'discard';
+  const choice = await ask({ icon: 'save', title: t('draft.closeTitle'), message: t(paths.length > 1 ? 'draft.closeMany' : 'draft.closeOne', { name: nameOf(paths[0]), n: paths.length }), items: paths.length > 1 ? paths.map((p) => fileNameOf(p)) : undefined,
+    buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'discard', label: t('draft.dontSave'), icon: 'trash', danger: true }, { id: 'save', label: t('action.save'), icon: 'save', primary: true }] });
+  if (choice === 'save') { for (const p of paths) await saveDoc(p); return 'save'; }
+  if (choice === 'discard') { for (const p of paths) await discardDraft(p); return 'discard'; }
+  return 'cancel';
+}
+
+/** Save As: another name and folder in the vault. A draft is saved there; a note is copied there and opened. */
+async function saveAs(path = activePath()) {
+  if (!path || !isNote(path) || !state.vault) return null;
+  const d = await loadDoc(path);
+  const name = await promptText({ title: t('saveAs.title'), value: nameOf(path), glyph: 'saveAs', validate: validName });
+  if (!name) return null;
+  const here = folderOf(path);
+  const folders = [here, ...['', ...[...index.folders].sort()].filter((f) => f !== here)];
+  const item = await openSuggest({
+    placeholder: t('saveAs.folder'), icon: 'folderOpen',
+    items: (q) => folders.map((f) => ({ id: f, label: f || `/ (${t('vault.root')})`, icon: 'folder', positions: fuzzy(q, f || '/') })).filter((x) => x.positions),
+  });
+  if (!item) return null;
+  const target = normalizePath(item.id ? `${item.id}/${name}.md` : `${name}.md`);
+  if (target === path) { await saveDoc(path); return path; }
+  if (index.has(target)) { notify('warning', t('name.taken', { name: fileNameOf(target) })); return null; }
+  try {
+    if (d.draft) { await renameDraft(path, target); await saveDoc(target); }
+    else {
+      if (item.id) await state.vault.mkdir(item.id).catch(() => {});
+      await state.vault.create(target, d.text);
+      await indexChanged({ structure: true });
+      await openFile(target, { focus: true });
+    }
+    notify('success', t('saveAs.done', { name: fileNameOf(target) }));
+    return target;
+  } catch (error) { showError('error.save', error, target); return null; }
+}
 
 async function snapshotNow(path, force = false) {
   const d = docs.get(path);
@@ -245,6 +332,7 @@ function rememberVault(vault) {
 
 async function closeVault({ keepStart = false, replacedBy = null } = {}) {
   if (!state.vault) return true;
+  if (!replacedBy && (await askSaveDrafts(changedDrafts())) === 'cancel') return false;
   // Unsaved notes are saved before another vault opens (beforeSwitch); never after: the core and the backend
   // may already hold the next vault.
   if (!replacedBy && anyDirty()) await saveAll().catch((error) => showError('error.save', error));
@@ -271,10 +359,12 @@ async function closeVault({ keepStart = false, replacedBy = null } = {}) {
 
 /** Before another vault is opened: the open notes are saved while this vault is still the one in the core. */
 async function beforeSwitch() {
-  if (!state.vault) return;
+  if (!state.vault) return true;
+  if ((await askSaveDrafts(changedDrafts())) === 'cancel') return false;
   for (const [path, timer] of coreTextTimers) { clearTimeout(timer); coreTextTimers.delete(path); }
   await saveAll();
   persistLayout();
+  return true;
 }
 
 async function useVault(vault, { open = null } = {}) {
@@ -299,7 +389,7 @@ async function useVault(vault, { open = null } = {}) {
 
 async function openVaultFolder(path = null) {
   try {
-  await beforeSwitch();
+  if (!(await beforeSwitch())) return null;
     if (desktop) {
       const dir = path ?? await native.chooseFolder(settings().lastDirectory);
       if (!dir) return;
@@ -317,7 +407,7 @@ async function openVaultFolder(path = null) {
 }
 
 async function newVault() {
-  await beforeSwitch();
+  if (!(await beforeSwitch())) return null;
   const name = await promptText({ title: t('vault.newTitle'), value: t('vault.newName'), glyph: 'folderAdd', validate: (v) => (!v ? t('name.empty') : /[\\/:*?"<>|]/.test(v) ? t('name.bad') : null) });
   if (!name) return;
   try {
@@ -348,7 +438,7 @@ async function browserVaults() {
     emptyText: t('vault.browserEmpty'),
   });
   if (!item) return;
-  await beforeSwitch();
+  if (!(await beforeSwitch())) return null;
   const name = item.id.startsWith('new:') ? item.id.slice(4) : item.id;
   const vault = await withProgress('progress.openVault', name, async (op, report) => Vault.openWeb(await Vault.browserVaultHandle(name, true), 'browser', (f) => report({ fraction: f })));
   await useVault(vault);
@@ -357,7 +447,7 @@ async function browserVaults() {
 /** A sample vault: written fresh into the app's data folder (desktop) or the browser's storage, then opened. */
 async function openSample(id) {
   try {
-  await beforeSwitch();
+  if (!(await beforeSwitch())) return null;
     const files = sampleFiles(id, lang());
     const name = t(`sample.${id}`);
     let vault;
@@ -383,7 +473,7 @@ async function openSample(id) {
 }
 
 async function openRecent(path, kind = 'desktop') {
-  await beforeSwitch();
+  if (!(await beforeSwitch())) return null;
   if (kind === 'browser') {
     try { await loadWasm(); await useVault(await Vault.openWeb(await Vault.browserVaultHandle(path, false), 'browser')); } catch (error) { showError('error.openVault', error, path); }
     return;
@@ -514,7 +604,10 @@ async function openFile(path, options = {}) {
     const fresh = newTab({ kind: tabKind, path, mode: kind === 'note' ? options.mode ?? settings().defaultMode : null });
     if (options.split) { splitLeaf(state.layout, state.layout.active ?? activeLeaf(state.layout).id, options.split, fresh); tab = fresh; }
     else {
-      const { tab: placed, replaced } = openTab(state.layout, fresh, { newTab: options.newTab, leafId: options.leafId });
+      // A never-saved document (a template) keeps its tab: the file opens beside it.
+      const current = activeTab(state.layout);
+      const keep = !options.leafId && current?.path && isDraft(current.path);
+      const { tab: placed, replaced } = openTab(state.layout, fresh, { newTab: options.newTab || keep, leafId: options.leafId });
       tab = placed;
       if (replaced) { views.get(replaced.id)?.destroy?.(); views.delete(replaced.id); dropDocIfClosed(replaced.path); }
     }
@@ -560,11 +653,22 @@ const activePath = () => activeTab(state.layout)?.path ?? null;
 const activeView = () => { const tab = activeTab(state.layout); return tab ? views.get(tab.id) ?? null : null; };
 const activeNoteView = () => { const v = activeView(); return v instanceof NoteView ? v : null; };
 
-function dropDocIfClosed(path) { if (path && !allTabs(state.layout).some((x) => x.path === path)) { saveDoc(path).catch(() => {}).finally(() => { if (!allTabs(state.layout).some((x) => x.path === path)) docs.delete(path); }); } }
+function dropDocIfClosed(path) {
+  if (!path || allTabs(state.layout).some((x) => x.path === path)) return;
+  if (isDraft(path)) { discardDraft(path).catch(() => {}); return; } // asked before (closeTabById) or untouched
+  saveDoc(path).catch(() => {}).finally(() => { if (!allTabs(state.layout).some((x) => x.path === path)) docs.delete(path); });
+}
 
-function closeTabById(tabId) {
+/** Closes a tab; the last tab of a changed, never-saved document (a template) asks first. → false when kept. */
+async function closeTabById(tabId) {
   const tab = allTabs(state.layout).find((x) => x.id === tabId);
-  if (!tab) return;
+  if (!tab) return false;
+  const last = tab.path && !allTabs(state.layout).some((x) => x.id !== tabId && x.path === tab.path);
+  if (last && draftChanged(tab.path)) {
+    const choice = await askSaveDrafts([tab.path]);
+    if (choice === 'cancel') return false;
+  }
+  if (!allTabs(state.layout).some((x) => x.id === tabId)) return true;
   closeTab(state.layout, tabId);
   views.get(tabId)?.destroy?.();
   views.delete(tabId);
@@ -991,7 +1095,7 @@ async function exportNote(format, { again = false } = {}) {
       if (!out) return;
       await withProgress('progress.export', fileNameOf(out.replace(/\\/g, '/')), () => native.invoke('vault_export', { format, path, text, html, css, title, author: '', language: lang(), options, out }));
       updateSettings({ lastExport: { format, path: out } }, { quiet: true });
-      notify('success', t('export.done', { name: fileNameOf(out.replace(/\\/g, '/')) }));
+      await exportFinished(out);
     } else {
       const b64 = await core('export', { format, path, text, html, css, title, language: lang(), options, resources: await webResources(path), date: new Date().toISOString().slice(0, 10) });
       const blob = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: info.mime });
@@ -1004,6 +1108,16 @@ async function exportNote(format, { again = false } = {}) {
       notify('success', t('export.done', { name: a.download }));
     }
   } catch (error) { showError('error.export', error, format); }
+}
+
+/** A desktop export is written: a popup offers to open the folder that holds the file (the system's file manager). */
+async function exportFinished(out) {
+  const name = fileNameOf(String(out).replace(/\\/g, '/'));
+  const folder = String(out).replace(/[\\/][^\\/]*$/, '') || String(out);
+  notify('success', t('export.done', { name }));
+  const choice = await ask({ icon: 'exportFile', title: t('export.folderTitle'), message: t('export.folderMessage', { name }), items: [folder],
+    buttons: [{ id: 'cancel', label: t('common.close') }, { id: 'open', label: t('export.openFolder'), icon: 'folderOpen', primary: true }] });
+  if (choice === 'open') await native.openExternal(folder).catch((error) => showError('error.export', error, folder));
 }
 
 /** Web exports: the pictures a note uses, as base64 (the core puts them into DOCX / EPUB / HTML). */
@@ -1037,13 +1151,20 @@ async function exportPdf(path, title, html, css, again) {
   await withProgress('progress.export', fileNameOf(out.replace(/\\/g, '/')), async () => {
     let unlisten = () => {};
     const done = new Promise((resolve) => { native.listen('render-done', resolve).then((un) => { unlisten = un; }); });
-    await native.openRenderWindow({ mode: 'pdf', html: doc, path: out, title }, false);
-    const answer = await done;
-    unlisten();
+    let answer;
+    try {
+      await native.openRenderWindow({ mode: 'pdf', html: doc, path: out, title }, false);
+      answer = await done;
+    } finally { unlisten(); }
+    // Written: the laid-out pages are shown in an ordinary window (title bar, close button) that stays until
+    // the user closes it. Failed: the off-screen window goes (left there, it once came on screen without a
+    // title bar and could not be closed).
+    if (answer?.ok) await native.showRenderWindow(resolveTheme(settings().theme, prefersDark(), settings().customTheme).dark).catch(() => {});
+    else await native.closeRenderWindow().catch(() => {});
     if (!answer?.ok) throw new Error(answer?.error ?? 'PDF');
   });
   updateSettings({ lastExport: { format: 'pdf', path: out } }, { quiet: true });
-  notify('success', t('export.done', { name: fileNameOf(out.replace(/\\/g, '/')) }));
+  await exportFinished(out);
 }
 
 // Printing (as in the other apps): the print window (popup "print": printer, paper, orientation, margins,
@@ -1223,7 +1344,8 @@ const commands = {
   insertDate: { icon: 'calendar', label: 'action.insertDate', enabled: noteOpen, run: () => features.insertDate('date') },
   insertTime: { icon: 'clock', label: 'action.insertTime', enabled: noteOpen, run: () => features.insertDate('time') },
   save: { icon: 'save', label: 'action.save', key: 'Ctrl+S', enabled: () => fileOpen() && isDirty(activePath()), run: () => saveDoc(activePath()) },
-  saveAll: { icon: 'saveAll', label: 'action.saveAll', key: 'Ctrl+Alt+S', enabled: anyDirty, run: () => saveAll() },
+  saveAs: { icon: 'saveAs', label: 'action.saveAs', key: 'Ctrl+Shift+S', enabled: () => Boolean(activePath() && isNote(activePath())), run: () => saveAs() },
+  saveAll: { icon: 'saveAll', label: 'action.saveAll', key: 'Ctrl+Alt+S', enabled: anyDirty, run: () => saveAll({ drafts: true }) },
   renameFile: { icon: 'edit', label: 'file.rename', key: 'F2', enabled: fileOpen, run: () => features.rename(activePath()) },
   moveFile: { icon: 'moveFolder', label: 'file.move', enabled: fileOpen, run: () => features.move(activePath()) },
   duplicateFile: { icon: 'duplicate', label: 'file.duplicate', enabled: fileOpen, run: () => features.duplicate(activePath()) },
@@ -1281,7 +1403,7 @@ const commands = {
   splitRight: { icon: 'splitRight', label: 'pane.splitRight', key: 'Ctrl+\\', enabled: hasVault, run: () => splitActive('row') },
   splitDown: { icon: 'splitDown', label: 'pane.splitDown', key: 'Ctrl+Shift+\\', enabled: hasVault, run: () => splitActive('column') },
   closeTab: { icon: 'closeTab', label: 'tab.close', key: 'Ctrl+W', enabled: () => hasVault() && Boolean(activeTab(state.layout)), run: () => closeTabById(activeTab(state.layout).id) },
-  closeOthers: { icon: 'closeAll', label: 'tab.closeOthers', enabled: hasVault, run: () => { const cur = activeTab(state.layout); for (const tab of activeLeaf(state.layout).tabs.filter((x) => x !== cur && !x.pinned)) closeTabById(tab.id); } },
+  closeOthers: { icon: 'closeAll', label: 'tab.closeOthers', enabled: hasVault, run: async () => { const cur = activeTab(state.layout); for (const tab of activeLeaf(state.layout).tabs.filter((x) => x !== cur && !x.pinned)) await closeTabById(tab.id); } },
   pinTab: { icon: 'pin', label: 'tab.pin', enabled: () => hasVault() && Boolean(activeTab(state.layout)), checked: () => Boolean(activeTab(state.layout)?.pinned), run: () => { const tab = activeTab(state.layout); tab.pinned = !tab.pinned; renderWorkspace(); } },
   nextTab: { icon: 'chevronRight', label: 'tab.next', key: 'Ctrl+Tab', hidden: true, enabled: hasVault, run: () => cycleTab(1) },
   prevTab: { icon: 'chevronLeft', label: 'tab.prev', key: 'Ctrl+Shift+Tab', hidden: true, enabled: hasVault, run: () => cycleTab(-1) },
@@ -1455,7 +1577,7 @@ const SUBMENUS = {
 };
 const sub = (key) => ({ sub: key });
 const MENUS = {
-  file: ['newNote', sub('newMore'), '-', 'openVault', 'newVault', 'browserVaults', 'closeVault', 'revealVault', '-', 'save', 'saveAll', sub('fileOps'), '-', sub('exportAs'), 'print', '-', 'startPage', 'exit'],
+  file: ['newNote', sub('newMore'), '-', 'openVault', 'newVault', 'browserVaults', 'closeVault', 'revealVault', '-', 'save', 'saveAs', 'saveAll', sub('fileOps'), '-', sub('exportAs'), 'print', '-', 'startPage', 'exit'],
   edit: ['undo', 'redo', '-', 'find', 'replace', 'searchVault', '-', 'quickSwitcher', 'commandPalette', '-', sub('composer'), sub('folding'), '-', 'moveLineUp', 'moveLineDown'],
   format: ['bold', 'italic', 'strike', 'highlight', 'code', 'comment', '-', sub('headings'), sub('lists'), '-', 'link', 'wikiLink', 'callout', 'codeBlock', 'mathBlock', sub('tables'), 'footnote', 'rule', '-', 'insertTemplate', 'insertDate', 'insertTime'],
   view: [sub('modes'), sub('panes'), '-', 'graphView', 'localGraph', '-', 'leftPanel', 'rightPanel', 'bottomPanel', '-', sub('leftTabs'), sub('rightTabs'), sub('bottomTabs'), sub('show'), '-', sub('zoom'), sub('appearance'), sub('workspaces')],
@@ -2003,7 +2125,7 @@ async function noteFromLibrary(id) {
     if (last) await openRecent(last.path, last.kind).catch(() => {});
     if (!state.vault) {
       try {
-        await beforeSwitch();
+        if (!(await beforeSwitch())) return null;
         const name = t('templates.vaultName');
         const vault = desktop ? await Vault.openDesktop(await native.invoke('notes_vault_dir', { name })) : (await loadWasm(), await Vault.openWeb(await Vault.browserVaultHandle(name, true), 'browser'));
         await useVault(vault);
@@ -2164,6 +2286,7 @@ async function withProgress(titleKey, name, task, { delay = 250, cancellable = f
 async function ask(params) { const result = await popups.open('confirm', params); return result?.choice ?? 'cancel'; }
 async function requestExit() { if (desktop) return appWindow.close(); return undefined; }
 async function confirmExit() {
+  if ((await askSaveDrafts(changedDrafts())) === 'cancel') return false;
   try { await saveAll(); persistLayout(); return true; } catch (error) {
     const choice = await ask({ kind: 'exit', icon: 'save', title: t('confirm.exitTitle'), message: t('confirm.saveFailed', { error: native.errorText(error) }), buttons: [{ id: 'cancel', label: t('common.cancel'), primary: true }, { id: 'discard', label: t('confirm.exitDiscard'), icon: 'exit', danger: true }] });
     return choice === 'discard';
@@ -2274,17 +2397,21 @@ function tabMenu(event, tabId) {
   const leafId = leafOfTab(state.layout, tabId).id;
   const handlers = {
     'custom:close': () => closeTabById(tabId),
-    'custom:others': () => { for (const x of leafOfTab(state.layout, tabId).tabs.filter((y) => y.id !== tabId && !y.pinned)) closeTabById(x.id); },
+    'custom:others': async () => { for (const x of leafOfTab(state.layout, tabId).tabs.filter((y) => y.id !== tabId && !y.pinned)) await closeTabById(x.id); },
     'custom:pin': () => { tab.pinned = !tab.pinned; renderWorkspace(); },
     'custom:right': () => { moveTab(state.layout, tabId, leafId, { edge: 'right' }); renderWorkspace(); },
     'custom:down': () => { moveTab(state.layout, tabId, leafId, { edge: 'bottom' }); renderWorkspace(); },
     'custom:print': async () => { await openFile(tab.path); printNote(); },
+    'custom:save': async () => { await saveDoc(tab.path); }, 'custom:saveAs': async () => { await openFile(tab.path); await saveAs(tab.path); },
+    'custom:export': async () => { await openFile(tab.path); exportMenu(anchorAt(event)); },
     'custom:rename': () => features.rename(tab.path), 'custom:reveal': () => revealInTree(tab.path), 'custom:copyPath': () => copyText(tab.path ?? ''),
   };
   return showMenu([
     { id: 'custom:close', label: t('tab.close'), icon: 'closeTab' }, { id: 'custom:others', label: t('tab.closeOthers'), icon: 'closeAll' }, { id: 'custom:pin', label: t(tab.pinned ? 'tab.unpin' : 'tab.pin'), icon: 'pin' }, { separator: true },
     { id: 'custom:right', label: t('pane.moveRight'), icon: 'splitRight' }, { id: 'custom:down', label: t('pane.moveDown'), icon: 'splitDown' }, { separator: true },
-    ...(tab.path && isNote(tab.path) ? [{ id: 'custom:print', label: t('action.print'), icon: 'print' }, { separator: true }] : []),
+    ...(tab.path && isNote(tab.path) ? [
+      { id: 'custom:save', label: t('action.save'), icon: 'save', shortcut: keyLabel('Ctrl+S'), disabled: !isDirty(tab.path) }, { id: 'custom:saveAs', label: t('action.saveAs'), icon: 'saveAs', shortcut: keyLabel('Ctrl+Shift+S') }, { separator: true },
+      { id: 'custom:print', label: t('action.print'), icon: 'print', shortcut: keyLabel('Ctrl+Shift+P') }, { id: 'custom:export', label: t('action.export'), icon: 'exportFile' }, { separator: true }] : []),
     { id: 'custom:rename', label: t('file.rename'), icon: 'edit', disabled: !tab.path }, { id: 'custom:reveal', label: t('file.revealTree'), icon: 'locate', disabled: !tab.path }, { id: 'custom:copyPath', label: t('file.copyPath'), icon: 'copy', disabled: !tab.path },
   ], anchorAt(event), 'context', { handlers, header: { icon: tabIcon(tab), title: tabTitle(tab) } });
 }
@@ -2314,6 +2441,7 @@ function editorContextMenu(event, view, info = {}) {
     ...(sel ? [{ id: 'custom:search', label: t('editor.searchSelection'), icon: 'search' }] : []), { separator: true },
     ...menuItems(['bold', 'italic', 'highlight', 'strike', 'code', 'link', 'wikiLink']), { separator: true },
     ...menuItems([sub('headings'), sub('lists'), sub('tables'), 'callout', 'insertTemplate', '-', sub('composer')]), { separator: true },
+    ...menuItems(['save', 'saveAs', 'saveAll', '-', 'print', 'exportMenu', 'exportAgain']), { separator: true },
     { id: 'submenu:ai', label: t('ai.actions'), icon: 'aiSpark', submenu: true, children: aiItems.map((a) => ({ id: `custom:ai:${a.id}`, label: t(a.labelKey), icon: a.icon })) },
   ], anchorAt(event), 'context', { handlers, header: { icon: 'editMode', title: nameOf(view.path) } });
 }
@@ -2574,7 +2702,7 @@ function bindEvents() {
     if (event.target.closest('.tree, .left-files')) return showMenu(menuItems(['newNote', 'newFolder', 'newCanvas', '-', 'fileSort', 'collapseAll', '-', 'print']), anchorAt(event), 'context', { header: { icon: 'vault', title: state.vault?.name ?? '' } });
     if (event.target.closest('.note-preview')) {
       const sel = window.getSelection?.().toString() ?? '';
-      return showMenu([{ id: 'custom:copy', label: t('action.copy'), icon: 'copy', disabled: !sel }, { separator: true }, ...menuItems(['mode:live', 'mode:source', 'mode:split', '-', 'exportMenu', 'copyMarkdown', 'print', 'slides'])], anchorAt(event), 'context', { handlers: { 'custom:copy': () => copyText(sel) }, header: { icon: 'preview', title: t('mode.reading') } });
+      return showMenu([{ id: 'custom:copy', label: t('action.copy'), icon: 'copy', disabled: !sel }, { separator: true }, ...menuItems(['mode:live', 'mode:source', 'mode:split', '-', 'save', 'saveAs', 'saveAll', '-', 'print', 'exportMenu', 'exportAgain', 'copyMarkdown', 'slides'])], anchorAt(event), 'context', { handlers: { 'custom:copy': () => copyText(sel) }, header: { icon: 'preview', title: t('mode.reading') } });
     }
     if (event.target.closest('#bottom-panel')) return showMenu(menuItems(['showProblems', 'showMessages', 'clearMessages', '-', 'bottomPanel']), anchorAt(event), 'context', { header: { icon: 'panelBottom', title: t('bottom.title') } });
     if (event.target.closest('#start-page')) return showMenu(menuItems(['openVault', 'newVault', 'browserVaults', '-', 'shuffleBackground', 'backgroundImage', '-', 'tutorial', 'about']), anchorAt(event), 'context', { header: { icon: 'home', title: t('action.startPage') } });
@@ -2742,7 +2870,7 @@ async function addProperty(path) {
 /** Ctrl+key: [key, shift, alt, command]. */
 const SHORTCUTS = [
   ['n', false, false, 'newNote'], ['n', true, false, 'newNoteTab'], ['o', false, false, 'quickSwitcher'], ['o', true, false, 'openVault'], ['p', false, false, 'commandPalette'], ['p', true, false, 'print'],
-  ['s', false, false, 'save'], ['s', false, true, 'saveAll'], ['e', false, false, 'toggleReading'], ['e', false, true, 'exportAgain'], ['w', false, false, 'closeTab'], ['f', true, false, 'searchVault'],
+  ['s', false, false, 'save'], ['s', true, false, 'saveAs'], ['s', false, true, 'saveAll'], ['e', false, false, 'toggleReading'], ['e', false, true, 'exportAgain'], ['w', false, false, 'closeTab'], ['f', true, false, 'searchVault'],
   ['g', false, false, 'graphView'], ['\\', false, false, 'splitRight'], ['\\', true, false, 'splitDown'], ['|', true, false, 'splitDown'], [',', false, false, 'settings'], ['l', true, false, 'language'],
   ['!', true, false, 'leftPanel'], ['1', true, false, 'leftPanel'], ['@', true, false, 'rightPanel'], ['2', true, false, 'rightPanel'], ['j', false, false, 'bottomPanel'], ['a', true, false, 'aiPanel'],
   ['h', true, false, 'startPage'], ['b', true, false, 'shuffleBackground'], ['=', false, false, 'zoomIn'], ['+', false, false, 'zoomIn'], ['-', false, false, 'zoomOut'], ['0', false, false, 'zoomReset'],
@@ -2830,6 +2958,7 @@ const appApi = {
   core, index, lang, isDesktop: desktop, docs, views,
   get vault() { return state.vault; },
   activePath, activeView, activeNoteView, openFile, closePath, pathRenamed, externalText, updateText, saveDoc, saveAll, readText, writeText, snapshotNow,
+  openDraft, isDraft, renameDraft, saveAs, exportFinished,
   indexChanged, vaultPrefs, setVaultPrefs, expandFolder, revealInTree, layoutSnapshot: () => serialize(state.layout),
   restoreLayout: async (saved) => {
     for (const view of views.values()) view.destroy?.();

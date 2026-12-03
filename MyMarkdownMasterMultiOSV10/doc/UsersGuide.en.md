@@ -98,6 +98,7 @@ In the **split view** drag the divider (double-click for half and half) and fold
 - **Picture size and position** (live view, and the reading / split preview): hover a picture for its toolbar (25% · 50% · 100% · original, left · center · right) and the corner handle. Drag the handle to resize (the aspect ratio stays), drag the picture to move it elsewhere in the note: anywhere between characters in the editor (dropped inside a sentence it goes into the sentence), between blocks in the preview. In the preview a click without dragging enlarges the picture. The text reads `![[picture.png|center|300]]`; reading view and exports use the same alignment (left and right let the text flow around). Ctrl+Z undoes each step.
 - Folding: headings, lists, code blocks and callouts fold from the margin; Fold all / Unfold all (Edit › Folding).
 - Autosave (Settings › General) and file recovery (Notes › File recovery): snapshots at intervals you can restore.
+- **Save · Save as**: Ctrl+S saves under the current name, Ctrl+Shift+S lets you pick a name and folder (for a note, a copy is made under that name and opened). The right-click menus of a tab, the editor and the preview also carry Save · Save as · Save all · Print · Export.
 
 ### Properties (YAML)
 
@@ -105,7 +106,7 @@ The properties between the `---` lines at the top are shown and edited in the **
 
 ### Templates (50)
 
-The start page's **Templates** card has 50 templates in 9 groups (daily & journal, meetings, projects & work, study & research, writing, life, planning & reviews, knowledge, cards & letters — birthday, thank-you, congratulations and New Year cards, an invitation, a banner, a notice poster, a letter, a postcard and a formal letter). Click one to make a new note from it in the open vault, with the date and title filled in. Notes › **Insert template** / **New note from template** offer them next to the vault's own templates. Every template has a **picture** (a trip → an island photo, meeting minutes → a whiteboard, book notes → a book cover …, the rest a banner with the template’s name) placed under the title; the picture file is copied into the attachment folder.
+The start page's **Templates** card has 50 templates in 9 groups (daily & journal, meetings, projects & work, study & research, writing, life, planning & reviews, knowledge, cards & letters — birthday, thank-you, congratulations and New Year cards, an invitation, a banner, a notice poster, a letter, a postcard and a formal letter). Click one to open an **unsaved document** named after the template automatically (numbered when the name is taken), with the date and title filled in. Notes › **Insert template** / **New note from template** offer them next to the vault's own templates. Every template has a **picture** (a trip → an island photo, meeting minutes → a whiteboard, book notes → a book cover …, the rest a banner with the template’s name) placed under the title; the picture file is copied into the attachment folder. Nothing is written to the vault and nothing is autosaved until you save: **Save** (Ctrl+S) keeps the given name, **Save as** (Ctrl+Shift+S) picks a name and folder. Closing a changed one unsaved (its tab, the vault, the app) asks whether to save it (Save · Don't save · Cancel); an unchanged one just closes.
 
 ## 5. Finding and connecting
 
@@ -163,6 +164,7 @@ PDF · HTML (styled or plain) · Word (.docx) · OpenDocument (.odt) · EPUB · 
 
 - Settings › Export: contents, numbered headings, embedded pictures, paper.
 - **Export again** (Ctrl+Alt+E), **Copy as Markdown**.
+- The desktop app asks after an export whether to **open the folder that holds the exported file** (Open folder · Close).
 - On the web files are downloaded; for PDF choose "Save as PDF" in the print dialog.
 
 ### The print window
@@ -203,7 +205,7 @@ Help › User's guide opens in a window of its own. Its bar has chapters, find i
 | Ctrl+O | Quick switcher |
 | Ctrl+P | Command palette |
 | Ctrl+Shift+O | Open folder as vault |
-| Ctrl+S / Ctrl+Alt+S | Save / Save all |
+| Ctrl+S / Ctrl+Shift+S / Ctrl+Alt+S | Save / Save as / Save all |
 | Ctrl+Shift+F | Search the vault |
 | Ctrl+F / Ctrl+H | Find / Find and replace |
 | Ctrl+G | Graph view |
