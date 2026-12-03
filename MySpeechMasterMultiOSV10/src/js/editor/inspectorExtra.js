@@ -230,7 +230,8 @@ export function tidyPane(root = document.getElementById('inspector')) {
 export function tidyTabs(list = document.getElementById('right-tabs')) {
   if (!list || !list.clientWidth) return;
   const tabs = [...list.querySelectorAll('.panel-tab')];
-  for (const tb of tabs) if (!tb.title) tb.title = tb.textContent.trim();
+  // the tooltip is the tab's name (not the text drawn inside its icon: the Review icon says ABC)
+  for (const tb of tabs) { const name = [...tb.children].find((c) => c.tagName === 'SPAN' && !c.classList.contains('tab-ico'))?.textContent.trim(); if (name && tb.title !== name) tb.title = name; else if (!tb.title) tb.title = tb.textContent.trim(); }
   for (const tb of tabs) tb.classList.remove('ts-off');
   list.classList.remove('compact', 'icons');
   const over = () => list.scrollWidth > list.clientWidth + 1;

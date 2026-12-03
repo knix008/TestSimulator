@@ -191,6 +191,7 @@ async function boot() {
     if (el && !store.selection.includes(el.id)) store.select([el.id]);
     ContextMenu.show(e.clientX, e.clientY, el ? elementMenu(el) : canvasMenu());
   });
+  import('./panelMenus.js').then((m) => m.initPanelMenus()).catch((e) => console.error('panel menus', e));   // right-click menus of the left / right / bottom panels
   canvas.on('editChart', (el) => chartDataDialog(el));
   document.getElementById('slides-list').addEventListener('dblclick', (e) => { if (!e.target.closest('.thumb-row')) run('newSlide'); });
   keyboard();

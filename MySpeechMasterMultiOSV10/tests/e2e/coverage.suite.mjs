@@ -803,6 +803,29 @@ export async function run(url, test) {
     for (const [id, c, al] of [['FMT-009', 'alignTextL', 'left'], ['FMT-010', 'alignTextC', 'center'], ['FMT-011', 'alignTextR', 'right'], ['FMT-012', 'alignTextJ', 'justify']]) {
       await fmtCase(id, c, (x) => ok(x.text.paragraphs.every((p2) => p2.align === al), `align ${x.text.paragraphs[0].align}`));
     }
+    await T('format', 'FMT-018', '[F:FMT-019][F:FMT-020] text in a shape: its context menu has Text Alignment (left … justify, top / middle / bottom, the current ones ticked); the commands move the text; the Task Pane has Vertical right under Text Alignment', async () => {
+      const id = await shape('rect', { x: 300, y: 200, w: 240, h: 160 });
+      await E(`__msm.store.change('t', () => { const e = __msm.store.slide.elements.find((x) => x.id === '${id}'); e.text.paragraphs[0].runs = [{ text: 'inside' }]; }); 1`);
+      const menu = () => E(`import('/js/editor/menus.js').then((m) => { const el = __msm.store.slide.elements.find((x) => x.id === '${id}'); const ta = m.elementMenu(el).find((r) => r && r.label === 'Text Alignment'); if (!ta) return null; const rows = (typeof ta.submenu === 'function' ? ta.submenu() : ta.submenu).filter((r) => r && !r.separator); return rows.map((r) => r.label + (r.checked ? ' ✓' : '')); })`);
+      let rows = await menu();
+      ok(rows && rows.length === 7, `Text Alignment rows ${JSON.stringify(rows)}`);
+      ok(rows.includes('Center ✓') && rows.includes('Text Middle ✓'), `shape default ticked ${JSON.stringify(rows)}`);
+      await cmd('textTop'); await sleep(100);
+      ok((await byId(id)).text.vAlign === 'top', 'Text Top');
+      await cmd('textBottom'); await sleep(100);
+      ok((await byId(id)).text.vAlign === 'bottom', 'Text Bottom');
+      await cmd('alignTextR'); await sleep(100);
+      rows = await menu();
+      ok(rows.includes('Align Right ✓') && rows.includes('Text Bottom ✓') && !rows.includes('Center ✓'), `ticks follow ${JSON.stringify(rows)}`);
+      await cmd('textMiddle'); await sleep(100);
+      ok((await byId(id)).text.vAlign === 'middle', 'Text Middle');
+      // Task Pane › Text: Vertical comes right after Text Alignment (the shape selected, the Format tab shown)
+      await E(`(() => { __msm.store.select(['${id}']); document.querySelector('#right-tabs [data-tab=format]')?.click(); return 1; })()`);
+      await sleep(500);
+      const order = await E(`(() => { const labs = [...document.querySelectorAll('#inspector .insp-row > label')].map((l) => l.textContent.trim()); const i = labs.indexOf('Text Alignment'); return [i, labs[i + 1]]; })()`);
+      ok(order[0] >= 0 && order[1] === 'Vertical', `pane order ${JSON.stringify(order)}`);
+      noErrors();
+    });
     await fmtCase('FMT-013', 'bullets', (x) => ok(x.text.paragraphs[0].bullet?.type === 'char', JSON.stringify(x.text.paragraphs[0].bullet)));
     await fmtCase('FMT-014', 'numbering', (x) => ok(x.text.paragraphs[0].bullet?.type === 'num', JSON.stringify(x.text.paragraphs[0].bullet)));
     await fmtCase('FMT-015', 'indent', (x) => ok(x.text.paragraphs[0].level === 1, `level ${x.text.paragraphs[0].level}`));

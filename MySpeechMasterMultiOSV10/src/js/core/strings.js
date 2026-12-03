@@ -35,7 +35,7 @@ export const STRINGS = {
   'cmd.date': ['날짜 및 시간', 'Date & Time'], 'cmd.slideNumber': ['슬라이드 번호', 'Slide Number'], 'cmd.artText': ['아트 텍스트', 'Art Text'], 'cmd.equation': ['수식', 'Equation'],
   'cmd.bold': ['굵게', 'Bold'], 'cmd.italic': ['기울임꼴', 'Italic'], 'cmd.underline': ['밑줄', 'Underline'], 'cmd.strike': ['취소선', 'Strikethrough'],
   'cmd.sup': ['위 첨자', 'Superscript'], 'cmd.sub': ['아래 첨자', 'Subscript'], 'cmd.bigger': ['글꼴 크게', 'Bigger'], 'cmd.smaller': ['글꼴 작게', 'Smaller'],
-  'cmd.alignTextL': ['왼쪽 맞춤', 'Align Left'], 'cmd.alignTextC': ['가운데 맞춤', 'Center'], 'cmd.alignTextR': ['오른쪽 맞춤', 'Align Right'], 'cmd.alignTextJ': ['양쪽 맞춤', 'Justify'],
+  'cmd.alignTextL': ['왼쪽 맞춤', 'Align Left'], 'cmd.alignTextC': ['가운데 맞춤', 'Center'], 'cmd.alignTextR': ['오른쪽 맞춤', 'Align Right'], 'cmd.alignTextJ': ['양쪽 맞춤', 'Justify'], 'cmd.textTop': ['텍스트 위쪽 맞춤', 'Text Top'], 'cmd.textMiddle': ['텍스트 세로 가운데 맞춤', 'Text Middle'], 'cmd.textBottom': ['텍스트 아래쪽 맞춤', 'Text Bottom'],
   'cmd.bullets': ['글머리 기호', 'Bullets'], 'cmd.numbering': ['번호 매기기', 'Numbering'], 'cmd.indent': ['들여쓰기', 'Increase Indent'], 'cmd.outdent': ['내어쓰기', 'Decrease Indent'],
   'cmd.textColor': ['글자 색', 'Text Color'], 'cmd.highlight': ['형광펜', 'Highlight'], 'cmd.clearFormat': ['서식 지우기', 'Clear Formatting'],
   'cmd.font': ['글꼴', 'Font'], 'cmd.textAlign': ['텍스트 맞춤', 'Text Alignment'],

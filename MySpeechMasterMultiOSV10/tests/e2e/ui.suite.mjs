@@ -326,6 +326,25 @@ export async function run(url, test) {
       const chip = await E(`(() => { const b = document.createElement('div'); b.className = 'dialog-footer'; b.innerHTML = '<button class="primary"><span class="btn-ico"><svg></svg></span><span>x</span></button>'; document.body.appendChild(b); const c = getComputedStyle(b.querySelector('.btn-ico')).backgroundColor; b.remove(); return c; })()`);
       ok(/255, 255, 255/.test(chip), `icon chip on primary buttons: ${chip}`);
     });
+
+    await test('pane', 'right-clicking the left, right and bottom panels opens a menu: their tabs (shown one ticked) and panel commands; text fields get Cut / Copy / Paste / Select All', async () => {
+      if (await E('!__msm.store.doc')) { await E('__msm.run("new")'); await sleep(500); }
+      await E(`(() => { const e = __msm.ops.insertShape('rect', { x: 300, y: 200, w: 200, h: 120 }); __msm.store.select([e.id]); return 1; })()`);
+      await sleep(400);
+      const menuAt = (sel) => E(`(() => { window.ContextMenu.hide(); const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return 'missing ' + ${JSON.stringify(sel)}; const q = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: q.left + 5, clientY: q.top + 5, button: 2 })); const m = document.getElementById('context-menu'); return [...m.querySelectorAll(':scope > .ctx-item')].filter((x) => x.getClientRects().length).map((x) => (x.querySelector('.ctx-label')?.textContent || '').trim() + (x.classList.contains('checked') ? ' ✓' : '')); })()`);
+      const right = await menuAt('#right-tabs .panel-tab');
+      ok(Array.isArray(right) && right.includes('Format ✓') && right.includes('Review') && right.some((x) => /Task Pane/.test(x)), `right panel ${JSON.stringify(right)}`);
+      const left = await menuAt('#left-tabs .panel-tab');
+      ok(Array.isArray(left) && left.includes('Slides ✓') && left.includes('New Slide'), `left panel ${JSON.stringify(left)}`);
+      const bottom = await menuAt('#bottom-tabs .panel-tab');
+      ok(Array.isArray(bottom) && bottom.some((x) => /✓$/.test(x)) && bottom.some((x) => /Bottom/.test(x)), `bottom panel ${JSON.stringify(bottom)}`);
+      const field = await menuAt('#inspector input[type=text]');
+      ok(JSON.stringify(field) === JSON.stringify(['Cut', 'Copy', 'Paste', 'Select All']), `text field ${JSON.stringify(field)}`);
+      // a part with its own menu keeps it (slide thumbnails)
+      const thumb = await menuAt('#slides-list .thumb-row');
+      ok(Array.isArray(thumb) && thumb.includes('Duplicate Slide') && !thumb.includes('Slides ✓'), `thumbnail ${JSON.stringify(thumb)}`);
+      await E('window.ContextMenu.hide(); 1');
+    });
   } finally {
     try { p?.close(); } catch { /* */ }
     await b.close?.();

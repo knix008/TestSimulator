@@ -177,7 +177,7 @@ export function allMenuDefs() {
     { id: 'design', label: 'menu.dfDesign', icon: 'dfDesignTab', items: designMenuItems },   // package designfile: the Design tab
     { id: 'format', label: 'menu.format', icon: 'format', items: () => [
       sub(t('cmd.font'), 'bold', [item('bold'), item('italic'), item('underline'), item('strike'), item('sup'), item('sub'), SEP, item('bigger'), item('smaller'), item('clearFormat')]),
-      sub(t('cmd.textAlign'), 'tAlignL', [item('alignTextL'), item('alignTextC'), item('alignTextR'), item('alignTextJ')]),
+      textAlignMenu(),
       item('bullets'), item('numbering'), item('indent'), item('outdent'), item('convertToDiagram'), ...textFormatMenu(), SEP,
       tmStyleMenu(item), tmDiagramMenu(item), tmEquationMenu(item), item('autoCorrectOptions'), SEP,   // package textmore
       item('copyStyle'), item('pasteStyle'), item('formatPainter'), sub(t('tx.eyedropper'), 'eyedropper', eyedropperMenu), SEP, sub(t('menu.table'), 'table', () => tableMenuItems(item)), sub(t('tx.mergeShapes'), 'mergeShapes', mergeMenu), item('editPoints'), item('toFreeform'), item('breakApart'), SEP, item('crop'), item('replaceImage'), sub(t('pic.picture'), 'picFormat', () => pictureMenu(item)), sub(t('fl.graphics'), 'flGraphicsStyles', () => [item('graphicsFill'), item('graphicsOutline'), item('graphicsStyles'), item('convertToShape'), item('graphicsReset')]), item('moreColors'), SEP, sub(t('cmd.chart'), 'chart', chartContextItems), sub(t('cmd.deckTheme'), 'theme', deckThemeMenu), item('background'), item('designSuggest'), SEP, ...dfFormatItems(),   // dfFormatItems: package designfile
@@ -258,6 +258,8 @@ function openMenu(m, btn) {
 export function elementMenu(el) {
   const items = [...spellContextItems(), item('cut'), item('copy'), item('paste'), item('duplicate'), item('delete'), SEP, ...dfElementItems(el)];   // dfElementItems: package designfile (Grayscale Setting, Video Format, Gallery, Title & Caption, Adjust Image)
   if (el.text !== undefined || el.type === 'table') items.push(sub(t('menu.ai'), 'ai', [item('aiRewrite'), item('aiShorten'), item('aiExpand'), item('aiFix'), item('aiToKo'), item('aiToEn')]), item('translate'), item('smartLookup'), item('proofLanguage'), SEP);
+  // text inside a shape / box: left · centre · right · justify, then top · middle · bottom (the current ones ticked)
+  if (el.text) items.push(textAlignMenu(), SEP);
   if (['media', 'camera', 'model3d'].includes(el.type)) items.push(...mediaElementItems(el));   // package media
   if (el.type === 'attachment') items.push(...attachmentMenuItems(el), SEP);   // package dnd
   items.push(...inkContextItems(el));   // package draw
@@ -279,6 +281,10 @@ export function elementMenu(el) {
     ...textElementItems(el),   // package text
   );
   return items;
+}
+/** Text Alignment: horizontal (paragraphs) and vertical (the text in its shape). */
+function textAlignMenu() {
+  return sub(t('cmd.textAlign'), 'tAlignC', () => [item('alignTextL'), item('alignTextC'), item('alignTextR'), item('alignTextJ'), SEP, item('textTop'), item('textMiddle'), item('textBottom')]);
 }
 export function canvasMenu() {
   if (store.editingMaster && store.doc?.masters) return [item('paste'), item('selectAll'), SEP, ...masterMenuItems().slice(4), SEP, item('grid'), item('guides'), item('rulers')];   // package master

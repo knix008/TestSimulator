@@ -45,6 +45,12 @@ export const MOD = isMac ? '⌘' : 'Ctrl';
 const hasDoc = () => !!store.doc && !ui.homeOpen;
 const hasSel = () => hasDoc() && store.selection.length > 0;
 const hasText = () => hasDoc() && (canvas.editing || store.selected().some((e) => e.text || e.type === 'table'));
+// text alignment of the selection (ticked in menus): the first paragraph, and the box's vertical anchor
+const textEl = () => store.selected().find((e) => e.text);
+const paraAlignOf = () => textEl()?.text?.paragraphs?.[0]?.align || 'left';
+const vAlignOf = () => textEl()?.text?.vAlign || 'top';
+const setVAlign = (v) => ops.updateSel(t('i.vAlign'), (x) => { if (x.text) x.text.vAlign = v; });
+const hasTextBox = () => hasDoc() && store.selected().some((e) => e.text);
 const pathAnim = () => { const ids = new Set(store.selection); return store.slide?.animations?.find((a) => a.kind === 'path' && ids.has(a.target)) || null; };   // package show
 
 /** Text formatting: inline while editing text, else on whole selected elements. */
@@ -165,10 +171,14 @@ export const COMMANDS = {
   sub: { label: 'cmd.sub', icon: 'sub', key: 'Mod+Shift+-', when: hasText, run: () => textFormat({ baseline: 'sub' }) },
   bigger: { label: 'cmd.bigger', icon: 'zoomIn', key: 'Mod+]', when: hasText, run: () => ui.stepFontSize(1) },
   smaller: { label: 'cmd.smaller', icon: 'zoomOut', key: 'Mod+[', when: hasText, run: () => ui.stepFontSize(-1) },
-  alignTextL: { label: 'cmd.alignTextL', icon: 'tAlignL', key: 'Mod+L', when: hasText, run: () => paraFormat({ align: 'left' }) },
-  alignTextC: { label: 'cmd.alignTextC', icon: 'tAlignC', key: 'Mod+E', when: hasText, run: () => paraFormat({ align: 'center' }) },
-  alignTextR: { label: 'cmd.alignTextR', icon: 'tAlignR', key: 'Mod+R', when: hasText, run: () => paraFormat({ align: 'right' }) },
-  alignTextJ: { label: 'cmd.alignTextJ', icon: 'tAlignJ', key: 'Mod+J', when: hasText, run: () => paraFormat({ align: 'justify' }) },
+  alignTextL: { label: 'cmd.alignTextL', icon: 'tAlignL', key: 'Mod+L', when: hasText, checked: () => paraAlignOf() === 'left', run: () => paraFormat({ align: 'left' }) },
+  alignTextC: { label: 'cmd.alignTextC', icon: 'tAlignC', key: 'Mod+E', when: hasText, checked: () => paraAlignOf() === 'center', run: () => paraFormat({ align: 'center' }) },
+  alignTextR: { label: 'cmd.alignTextR', icon: 'tAlignR', key: 'Mod+R', when: hasText, checked: () => paraAlignOf() === 'right', run: () => paraFormat({ align: 'right' }) },
+  alignTextJ: { label: 'cmd.alignTextJ', icon: 'tAlignJ', key: 'Mod+J', when: hasText, checked: () => paraAlignOf() === 'justify', run: () => paraFormat({ align: 'justify' }) },
+  // the text's place inside its shape or box, top to bottom (also Format › Text Alignment and the context menu)
+  textTop: { label: 'cmd.textTop', icon: 'vTop', when: hasTextBox, checked: () => vAlignOf() === 'top', run: () => setVAlign('top') },
+  textMiddle: { label: 'cmd.textMiddle', icon: 'vMid', when: hasTextBox, checked: () => vAlignOf() === 'middle', run: () => setVAlign('middle') },
+  textBottom: { label: 'cmd.textBottom', icon: 'vBot', when: hasTextBox, checked: () => vAlignOf() === 'bottom', run: () => setVAlign('bottom') },
   bullets: { label: 'cmd.bullets', icon: 'bullets', when: hasText, run: () => toggleList('char') },
   numbering: { label: 'cmd.numbering', icon: 'numbering', when: hasText, run: () => toggleList('num') },
   indent: { label: 'cmd.indent', icon: 'indent', when: hasText, run: () => (canvas.editing ? canvas.indentAtCaret(1) : ops.indentSel(1)) },

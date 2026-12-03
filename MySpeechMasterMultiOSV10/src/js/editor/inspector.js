@@ -235,6 +235,8 @@ function textSection(e) {
     row(t('cmd.textColor'), colorButton(r('color') || 'theme:text', (v) => textFormat({ color: v || 'theme:text' }), { allowNone: false })),
     row(t('cmd.highlight'), colorButton(r('highlight') || null, (v) => textFormat({ highlight: v }))),
     row(t('cmd.textAlign'), seg([{ value: 'left', icon: 'tAlignL' }, { value: 'center', icon: 'tAlignC' }, { value: 'right', icon: 'tAlignR' }, { value: 'justify', icon: 'tAlignJ' }], p0.align || 'left', (v) => paraFormat({ align: v }))),
+    // the text's place in its shape, right under its horizontal alignment (it was far down the section)
+    ...(e.text ? [row(t('i.vAlign'), seg([{ value: 'top', icon: 'vTop' }, { value: 'middle', icon: 'vMid' }, { value: 'bottom', icon: 'vBot' }], e.text.vAlign || 'top', (v) => upd(t('i.vAlign'), (x) => { if (x.text) x.text.vAlign = v; })))] : []),
     row('', h('div', { class: 'ibtn-row' }, tbtn('bullets', 'cmd.bullets', p0.bullet?.type === 'char'), tbtn('numbering', 'cmd.numbering', p0.bullet?.type === 'num'), tbtn('outdent', 'cmd.outdent'), tbtn('indent', 'cmd.indent'))),
   );
   if (p0.bullet?.type === 'num') out.append(row(t('cmd.numbering'), select(['1.', '1)', '(1)', 'a.', 'A.', 'i.', 'I.'].map((s) => ({ value: s, label: s })), p0.bullet.style, (v) => paraFormat({ bullet: { ...p0.bullet, style: v } }))));
@@ -250,7 +252,6 @@ function textSection(e) {
   );
   if (e.text) {
     out.append(
-      row(t('i.vAlign'), seg([{ value: 'top', icon: 'vTop' }, { value: 'middle', icon: 'vMid' }, { value: 'bottom', icon: 'vBot' }], e.text.vAlign || 'top', (v) => upd(t('i.vAlign'), (x) => { if (x.text) x.text.vAlign = v; }))),
       row(t('i.autofit'), select([{ value: 'none', label: t('i.autofitNone') }, { value: 'shrink', label: t('i.autofitShrink') }, { value: 'resize', label: t('i.autofitResize') }], e.text.autofit || 'none', (v) => upd(t('i.autofit'), (x) => { if (x.text) { x.text.autofit = v; if (v !== 'shrink') delete x.text.fit; } }))),
       row(t('i.columns'), numField(e.text.columns || 1, { min: 1, max: 6, onChange: (v) => upd(t('i.columns'), (x) => { if (x.text) x.text.columns = v; }) })),
       row(t('i.inset'), numField(e.text.inset?.l ?? 10, { min: 0, max: 200, unit: 'px', onChange: (v) => upd(t('i.inset'), (x) => { if (x.text) x.text.inset = { l: v, r: v, t: Math.round(v * 0.6), b: Math.round(v * 0.6) }; }) })),
