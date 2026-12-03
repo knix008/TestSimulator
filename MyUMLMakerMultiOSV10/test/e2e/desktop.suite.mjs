@@ -1403,7 +1403,7 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
     let page = await menuWindow(app, since);
     const info = await page.eval(`(() => {
       const ids = [...document.querySelectorAll('.popup-menu[data-level="0"] .menu-item')].map((i) => i.dataset.id);
-      const grids = [...document.querySelectorAll('.menu-grid')].map((g) => { const items = [...g.querySelectorAll('.menu-item')]; const rects = items.map((i) => i.getBoundingClientRect()); const lefts = [...new Set(rects.map((r) => Math.round(r.left)))]; return { label: g.getAttribute('aria-label'), count: items.length, swatches: items.filter((i) => i.querySelector('.theme-swatch i')).length, lefts: lefts.length, downFirst: Math.round(rects[0].left) === Math.round(rects[1].left) && rects[1].top > rects[0].top, top: g.getBoundingClientRect().top, second: items[1].dataset.id }; });
+      const grids = [...document.querySelectorAll('.menu-grid')].map((g) => { const items = [...g.querySelectorAll('.menu-item')]; const rects = items.map((i) => i.getBoundingClientRect()); const lefts = [...new Set(rects.map((r) => Math.round(r.left)))]; return { label: g.getAttribute('aria-label'), cols: [...new Set(rects.map((r) => Math.round(r.left) + ':' + Math.round(r.width)))].sort().join(' '), checks: [...new Set(items.map((i) => Math.round(i.querySelector('.menu-check').getBoundingClientRect().left)))].sort().join(' '), count: items.length, swatches: items.filter((i) => i.querySelector('.theme-swatch i')).length, lefts: lefts.length, downFirst: Math.round(rects[0].left) === Math.round(rects[1].left) && rects[1].top > rects[0].top, top: g.getBoundingClientRect().top, second: items[1].dataset.id }; });
       const m = document.querySelector('.popup-menu').getBoundingClientRect();
       const x = window.screenX + m.left; const y = window.screenY + m.top;
       return { ids, grids, submenus: document.querySelectorAll('.has-sub').length, onScreen: x >= screen.availLeft - 1 && y >= screen.availTop - 1 && x + m.width <= screen.availLeft + screen.availWidth + 1 && y + m.height <= screen.availTop + screen.availHeight + 1, inWindow: m.bottom <= innerHeight + 1 && m.right <= innerWidth + 1 };
@@ -1421,6 +1421,8 @@ for($i=1;$i -le 10;$i++){[void][M]::SetCursorPos($p.X+12*$i,$p.Y+8*$i);Start-Sle
       assert.ok(g.downFirst, 'filled top to bottom');
     }
     assert.ok(light.top > dark.top, 'light below dark');
+    assert.equal(light.cols, dark.cols, `dark and light columns line up (left:width): ${JSON.stringify(info.grids)}`);
+    assert.equal(light.checks, dark.checks, 'the check marks line up');
     assert.ok(info.onScreen && info.inWindow, `the menu stays on the screen: ${JSON.stringify(info)}`);
     await clickOn(page, `[data-id="${dark.second}"]`);
     page.close();

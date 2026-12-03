@@ -1760,6 +1760,6 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 /* Menu grid sections (theme menu): a heading, then items in columns filled top to bottom. */
 .menu-grid-title { display: flex; align-items: center; gap: 6px; padding: 6px 10px 3px; font-size: 0.8em; font-weight: 600; color: var(--muted); }
 .menu-grid-title .icon { width: 14px; height: 14px; }
-.menu-grid { display: grid; grid-template-columns: repeat(var(--menu-cols, 2), minmax(150px, auto)); grid-template-rows: repeat(var(--menu-rows, 10), auto); grid-auto-flow: column; column-gap: 4px; }
+.menu-grid { display: grid; grid-template-columns: repeat(var(--menu-cols, 2), minmax(150px, 1fr)); grid-template-rows: repeat(var(--menu-rows, 10), auto); grid-auto-flow: column; column-gap: 4px; }
 .menu-grid .menu-item { height: 26px; }
 .menu-item .theme-swatch i { width: 7px; height: 14px; }
