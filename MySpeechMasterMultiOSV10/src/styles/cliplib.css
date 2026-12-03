@@ -1,0 +1,87 @@
+/* Package cliplib: left panel stack (editor/panelStack.js) and the image library dock (imglib/dock.js). */
+
+/* ── stacked sections ── */
+#left-panel .panel-stack { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.stack-section { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.stack-header {
+  display: flex; align-items: center; gap: 6px; height: 28px; min-height: 28px; padding: 0 4px 0 10px;
+  background: var(--panel-title-bg); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600;
+  color: var(--text-primary); user-select: none; flex: none;
+}
+.stack-section + .stack-divider + .stack-section > .stack-header,
+.stack-section.folded + .stack-divider + .stack-section > .stack-header { border-top: 1px solid var(--border); }
+.stack-title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stack-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.stack-section.folded > .stack-body { display: none; }
+.stack-section.folded > .stack-header { border-bottom-color: var(--border); }
+.stack-divider {
+  flex: 0 0 6px; height: 6px; cursor: row-resize; position: relative; background: var(--sidebar-bg); touch-action: none; outline: none;
+}
+.stack-divider::after { content: ''; position: absolute; left: 50%; top: 2px; width: 32px; height: 2px; margin-left: -16px; border-radius: 1px; background: var(--resize-handle, var(--border)); opacity: .9; }
+.stack-divider:hover, .stack-divider.dragging, .stack-divider:focus-visible { background: var(--accent); }
+.stack-divider:hover::after, .stack-divider.dragging::after { background: #fff; }
+.stack-divider.inactive { flex-basis: 0; height: 0; cursor: default; pointer-events: none; }
+.stack-divider.inactive::after { display: none; }
+.panel-stack.all-folded::after { content: ''; flex: 1 1 auto; }
+
+/* ── image library dock ── */
+#imglib-dock { background: var(--sidebar-bg); }
+.cl-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px 6px 4px; flex: none; border-bottom: 1px solid var(--border); }
+.cl-cat {
+  display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px; min-width: 0; width: 100%;
+  border: 1px solid var(--input-border, var(--border)); border-radius: 5px; background: var(--input-bg, var(--bg-primary));
+  color: var(--text-primary); font: inherit; font-size: 12px; cursor: pointer; text-align: left;
+}
+.cl-cat:hover { background: var(--btn-hover); }
+.cl-cat-ico { display: inline-flex; width: 16px; height: 16px; flex: none; align-items: center; justify-content: center; }
+.cl-cat-ico svg, .cl-cat-ico img { width: 16px !important; height: 16px !important; }
+.cl-cat-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-cat-count { flex: none; font-size: 11px; color: var(--text-secondary); background: var(--tag-bg, var(--bg-tertiary)); border-radius: 8px; padding: 0 6px; line-height: 16px; }
+.cl-cat-chev { display: inline-flex; width: 14px; height: 14px; flex: none; }
+.cl-cat-chev svg { width: 14px; height: 14px; }
+.cl-search {
+  display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 4px 0 6px; min-width: 0; box-sizing: border-box;
+  border: 1px solid var(--input-border, var(--border)); border-radius: 5px; background: var(--input-bg, var(--bg-primary));
+}
+.cl-search:focus-within { border-color: var(--accent); }
+.cl-search-ico { display: inline-flex; width: 14px; height: 14px; flex: none; }
+.cl-search-ico svg { width: 14px; height: 14px; }
+.cl-search input {
+  flex: 1 1 auto; min-width: 0; height: 22px; border: none !important; outline: none; background: transparent !important;
+  color: var(--text-primary); font: inherit; font-size: 12px; padding: 0 !important; box-shadow: none !important;
+}
+.cl-search input::-webkit-search-cancel-button { display: none; }
+.cl-clear { width: 18px; height: 18px; padding: 0; border: none; background: transparent; cursor: pointer; display: inline-flex; flex: none; }
+.cl-clear svg { width: 16px; height: 16px; }
+.cl-clear[hidden] { display: none; }
+
+.cl-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 6px 8px; outline: none; }
+.cl-list { min-width: 0; }
+.cl-sec-h {
+  display: flex; align-items: center; gap: 5px; margin: 6px 0 4px; font-size: 11px; font-weight: 600; color: var(--text-secondary);
+  white-space: nowrap; overflow: hidden;
+}
+.cl-sec-h:first-child { margin-top: 2px; }
+.cl-sec-ico { display: inline-flex; width: 16px; height: 16px; flex: none; }
+.cl-sec-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cl-sec-n { flex: none; font-weight: 500; opacity: .8; }
+.cl-grid { display: grid; gap: 4px; grid-auto-rows: var(--cl-tile, 24px); }
+.cl-tile {
+  position: relative; min-width: 0; padding: 2px; border: 1px solid transparent; border-radius: 5px; cursor: pointer;
+  background: var(--bg-primary); display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.cl-tile:hover { border-color: var(--accent); background: var(--btn-hover); }
+.cl-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cl-tile img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; display: block; }
+.cl-tile.bg { padding: 2px; }
+.cl-tile.bg img { object-fit: cover; border-radius: 4px; }
+.cl-tile.fav::after {
+  content: ''; position: absolute; right: 2px; top: 2px; width: 9px; height: 9px;
+  background: #f59e0b; clip-path: polygon(50% 0, 63% 35%, 100% 38%, 71% 60%, 81% 100%, 50% 78%, 19% 100%, 29% 60%, 0 38%, 37% 35%);
+}
+.cl-empty { padding: 14px 6px; font-size: 12px; color: var(--text-secondary); text-align: center; line-height: 1.5; }
+
+/* section fold / unfold button: no background, just the chevron, clearly visible (2026-12-03) */
+.stack-header .stack-fold { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+.stack-header .stack-fold svg { width: 16px; height: 16px; }
+.stack-header .stack-fold:hover svg { transform: scale(1.15); }

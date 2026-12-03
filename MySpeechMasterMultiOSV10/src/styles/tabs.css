@@ -1,0 +1,114 @@
+/* Document tab strip (package tabs, editor/docTabs.js) — the MyImageViewer tab look:
+   tabs keep their own width side by side, the active one joins the work area below,
+   "+" follows the tabs and "<" ">" sit at the right end. Never wraps, never grows the toolbar. */
+#doc-tabs-bar {
+  flex: none;
+  height: 31px;
+  min-height: 31px;
+  display: flex;
+  align-items: stretch;
+  background: var(--toolbar-bg);
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+#doc-tabs-bar > .tabstrip { flex: 1 1 auto; min-width: 0; }
+#doc-tabs-bar .tabstrip > .doc-tabs { flex: 0 1 auto; }
+.doc-tabs { display: flex; align-items: flex-end; gap: 2px; padding: 3px 4px 0; min-width: 0; }
+.doc-tabs-spacer { flex: 1 1 0; min-width: 0; }
+
+.doc-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  max-width: 220px;
+  padding: 0 4px 0 9px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  box-sizing: border-box;
+}
+.doc-tab:hover { background: var(--btn-hover); color: var(--text-primary); }
+.doc-tab.active {
+  background: var(--bg-primary, var(--bg-secondary));
+  border-color: var(--border);
+  color: var(--text-primary);
+  font-weight: 600;
+  margin-bottom: -1px;
+  height: 28px;
+  z-index: 1;
+}
+.doc-tab.active::before {   /* accent line on the active tab */
+  content: '';
+  position: absolute;
+  left: 6px; right: 6px; top: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.doc-tab-ico { display: inline-flex; flex: none; }
+.doc-tab-ico svg { width: 15px; height: 15px; }
+.doc-tab-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.doc-tab-dirty { display: none; flex: none; color: var(--accent); font-size: 11px; line-height: 1; }
+.doc-tab.dirty .doc-tab-dirty { display: inline; }
+.doc-tab-close {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted, var(--text-secondary));
+  cursor: pointer;
+  opacity: .55;
+}
+.doc-tab-close svg { width: 10px; height: 10px; }
+.doc-tab:hover .doc-tab-close, .doc-tab.active .doc-tab-close { opacity: 1; }
+.doc-tab-close:hover { background: var(--danger, #e81123); color: #fff; opacity: 1; }
+
+/* Start page: the first tab, icon + name ("<" ">" reach it like any other tab) */
+.doc-tab-home { padding-right: 9px; }
+
+/* "+" right after the tabs */
+.doc-tab-add {
+  flex: none;
+  align-self: center;
+  width: 26px;
+  height: 24px;
+  margin: 0 2px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+.doc-tab-add svg { width: 17px; height: 17px; }
+.doc-tab-add:hover { background: var(--btn-hover); border-color: var(--border); }
+
+/* Reordering by drag */
+.doc-tab.dragging { opacity: .85; z-index: 5; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); background: var(--bg-primary, var(--bg-secondary)); transition: none; }
+.doc-tab.drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+.doc-tab.drop-after { box-shadow: inset -3px 0 0 var(--accent); }
+body.doc-tab-dragging, body.doc-tab-dragging * { cursor: grabbing !important; }
+
+/* Start screen: no "+" there (it has its own New / Open), and no strip at all while no document
+   is open; open documents keep their tabs above it so they stay one click away (2026-12-03). */
+body.home-open .doc-tab-add { display: none; }
+body.home-open #doc-tabs-bar:not(:has(.doc-tab[data-sid])),
+html.boot-home #doc-tabs-bar { display: none; }
