@@ -1,22 +1,53 @@
+# MyMarkdownMaster — what git does not keep. Everything here is rebuilt by npm install, npm run build:*,
+# npm run dev / npm test (scripts/prepare.mjs) or npm run build:icons, and `npm run clean` removes it
+# (scripts/clean.mjs lists the same paths). Kept in git on purpose: samples/ and public/sample-images/
+# (npm run samples — the app copies the pictures at run time and the tests read them).
+
+# ── dependencies
 node_modules/
+
+# ── build output
 dist/
 release/
-test-results/
 src-tauri/target/
 src-tauri/gen/
+crates/*/target/
+
+# ── installers that build:* copies to the project root
 /MyMarkdownMaster-*.exe
 /MyMarkdownMaster-*.msi
 /MyMarkdownMaster-*.dmg
 /MyMarkdownMaster-*.deb
 /MyMarkdownMaster-*.rpm
 /MyMarkdownMaster-*.AppImage
-*.log
-.vite/
-crates/*/target/
-# Generated — rebuilt by scripts/prepare.mjs (npm run dev / build:web / start / test) and build:icons
+
+# ── generated files (scripts/prepare.mjs, npm run build:docs, npm run build:icons, npm run stage)
 public/mdcore.wasm
 public/doc/
 assets/icon.png
 assets/icon.icns
 assets/icon.ico
 assets/project.png
+src-tauri/runtime/desktop.cjs
+src-tauri/runtime/package.json
+src-tauri/runtime/node.exe
+src-tauri/runtime/node
+
+# ── test results, caches, logs
+test-results/
+.vite/
+*.log
+*.tmp
+*.bak
+
+# ── local settings and secrets (never committed)
+.env
+.env.*
+.claude/settings.local.json
+
+# ── operating system and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.swp
