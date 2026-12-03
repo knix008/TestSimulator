@@ -47,7 +47,12 @@ export const FEATURES = {
   "message.unread": "unread counts and marking as read",
   "message.undelivered": "a message that could not be delivered is marked",
   "message.clear": "clearing a conversation",
-  "history.recent": "recent calls list, deleting an entry, clearing all",
+  "history.recent": "recent calls list, deleting an entry (its own button or the context menu), clearing all",
+  "record.call": "calls are recorded (both pictures and voices) once connected; REC mark; the other side is told; stop and start by hand",
+  "record.store": "recordings are written by the core as they arrive, served with byte ranges, removed with their history entry",
+  "record.playback": "a recorded call plays again from Recent calls (seekable, parts), and can be deleted",
+  "settings.autoRecord": "automatic recording: off by default, turned on in Settings",
+  "history.limit": "call history is saved and keeps the newest 100 calls (also when an older, longer file is opened)",
   "dial.address": "calling an IP address from the New call dialog",
   "dial.message": "messaging any IP address from the New call dialog",
   // settings
@@ -60,6 +65,7 @@ export const FEATURES = {
   "settings.cameraResolution": "camera resolution (360p–1080p), used by the test and by calls",
   "settings.micGain": "microphone sensitivity, used by the test meter and by calls",
   "settings.autostart": "start with the computer switch",
+  "settings.window": "desktop: settings in its own fixed-size window; labelled tabs with their own icons, nothing scrolls",
   // window and tray
   "window.tray": "closing the window keeps the app running in the tray",
   "window.quit": "Quit (tray) ends the app",
@@ -81,6 +87,9 @@ export const FEATURES = {
 export const RUST_FEATURES = [
   ["mip::tests::", ["protocol.codec"]],
   ["store::tests::", ["store.persist"]],
+  ["call_history_keeps_the_newest_100", ["history.limit"]],
+  ["recorded_call_is_saved_played_back", ["record.store"]],
+  ["byte_ranges_for_the_player", ["record.store"]],
   ["net::tests::", ["net.lanOnly"]],
   ["ui::tests::", ["ui.security"]],
   ["answered_video_call_with_media_setup_and_hang_up", ["call.hangup"]],

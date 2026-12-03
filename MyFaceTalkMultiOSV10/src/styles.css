@@ -541,14 +541,20 @@ button:disabled {
   gap: 4px;
 }
 
+/* − and + as large text (an icon this small was hard to see) */
 .step {
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--panel);
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .step:hover {
@@ -581,6 +587,63 @@ button:disabled {
   font-style: normal;
   color: var(--muted);
   font-size: 12px;
+}
+
+/* slide bar between − and the value (microphone sensitivity) */
+.stepper .step-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 150px;
+  height: 32px;
+  margin: 0 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  --fill: 50%;
+}
+
+.stepper .step-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--line) var(--fill));
+}
+
+.stepper .step-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--panel);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.stepper .step-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.stepper .step-slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.stepper .step-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--panel);
+}
+
+.stepper .step-slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 /* switch */
@@ -875,6 +938,7 @@ button:disabled {
   background: var(--chat-bg);
 }
 
+/* The main window's start screen: centred. */
 .welcome {
   margin: auto;
   max-width: 520px;
@@ -990,9 +1054,10 @@ button:disabled {
   outline: none;
 }
 
+/* The date line ("오늘") and call entries in a conversation sit on the left. */
 .day {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   margin: 8px 0;
 }
 
@@ -1057,7 +1122,7 @@ button:disabled {
 }
 
 .call-chip {
-  align-self: center;
+  align-self: flex-start;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1115,9 +1180,13 @@ button:disabled {
   border-color: var(--accent);
 }
 
+/* Send: a large white plane on the blue button, easy to see. */
 .composer .send {
-  height: 36px;
-  border-radius: 18px;
+  height: 40px;
+  min-width: 52px;
+  padding: 0 14px;
+  border-radius: 20px;
+  justify-content: center;
 }
 
 .info-panel {
@@ -1306,35 +1375,45 @@ button:disabled {
   font-size: 12px;
 }
 
+/* Call buttons: dark glass over the video (a white disc looked out of place). */
 .ctl-ball {
   display: grid;
   place-items: center;
   width: 58px;
   height: 58px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(28, 34, 46, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   box-shadow:
-    inset 0 -3px 6px rgba(0, 0, 0, 0.12),
-    0 6px 16px rgba(0, 0, 0, 0.35);
-  transition: transform 0.1s;
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 6px 16px rgba(0, 0, 0, 0.4);
+  transition:
+    transform 0.1s,
+    background 0.15s;
 }
 
 .ctl:hover:not(:disabled) .ctl-ball {
   transform: translateY(-2px);
+  background: rgba(52, 62, 82, 0.88);
 }
 
-.ctl.on .ctl-ball {
-  background: #ffd9da;
+/* A toggle that is on (muted, camera off, sharing, recording, chat open): blue. */
+.ctl.on .ctl-ball,
+.ctl.on:hover:not(:disabled) .ctl-ball {
+  background: rgba(47, 125, 225, 0.85);
+  border-color: rgba(160, 200, 255, 0.5);
 }
 
-.ctl.hang .ctl-ball {
+
+.ctl.hang .ctl-ball,
+.ctl.hang:hover:not(:disabled) .ctl-ball {
   background: linear-gradient(160deg, #ff6b70, #d42a30);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
-.ctl.hang .icon path {
-  fill: #fff;
-  stroke: #fff;
-}
+
 
 .ctl-label {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
@@ -1464,11 +1543,13 @@ button:disabled {
   white-space: pre-line;
 }
 
+/* Messages show at the top, just under the toolbar: never over the call buttons at the bottom,
+   and never in the way of a click (they let it through). */
 .toasts {
   position: fixed;
   z-index: 200;
   left: 50%;
-  bottom: 44px;
+  top: 58px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -1478,6 +1559,7 @@ button:disabled {
 }
 
 .toast {
+  pointer-events: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1496,7 +1578,7 @@ button:disabled {
 
 @keyframes rise {
   from {
-    transform: translateY(8px);
+    transform: translateY(-8px);
     opacity: 0;
   }
 }
@@ -2206,18 +2288,14 @@ body.incoming-window .incoming-card {
     grid-template-columns: 1fr;
   }
 
+  /* narrower tabs, but each keeps its label */
   .settings-tabs {
-    width: 52px;
+    width: 128px;
     padding: 10px 6px;
   }
 
   .stab {
-    justify-content: center;
-    padding: 0;
-  }
-
-  .stab span {
-    display: none;
+    padding: 0 8px;
   }
 
   .settings-page {
@@ -2288,4 +2366,195 @@ body.incoming-window .incoming-card {
 .device-test video {
   max-width: 240px;
   background: #11151c;
+}
+
+/* The desktop's settings window: the dialog fills the fixed-size window. Nothing scrolls — the window
+   is sized so the tallest page (Devices) fits. */
+html:has(body.settings-window),
+body.settings-window {
+  height: 100%;
+  overflow: hidden;
+}
+
+body.settings-window .modal.window-dialog {
+  width: 100vw;
+  height: 100vh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body.settings-window .modal-head {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body.settings-window .settings-dialog .modal-body {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+body.settings-window .settings-tabs {
+  width: 168px;
+  padding: 12px 10px;
+}
+
+body.settings-window .stab {
+  padding: 0 10px;
+}
+
+body.settings-window .settings-page {
+  padding: 14px 18px;
+  overflow: hidden;
+}
+
+body.settings-window .set-row {
+  flex-wrap: nowrap;
+}
+
+/* Recent calls: how many are kept, clear all, and a delete button on every row */
+.list-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+
+.list-head .list-action {
+  margin: 0 0 0 auto;
+}
+
+.list-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  padding-left: 4px;
+}
+
+.row-icons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.row-del,
+.row-play {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  opacity: 0.35;
+}
+
+.row:hover .row-del,
+.row:focus-within .row-del,
+.row.on .row-del,
+.row .row-play {
+  opacity: 1;
+}
+
+.row-del:hover,
+.row-play:hover {
+  background: var(--hover);
+  border-color: var(--line);
+}
+
+/* Call recording: the REC mark (I record) and the note that the other side records, top right. */
+.rec-flags {
+  position: absolute;
+  right: 16px;
+  top: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.rec-badge,
+.peer-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-badge i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e5484d;
+  animation: rec-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes rec-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.rec-badge.hidden,
+.peer-rec.hidden {
+  display: none;
+}
+
+/* The recording player */
+.player {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.player video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: #000;
+}
+
+.player-info {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.player-info dt {
+  color: var(--muted);
+}
+
+.player-info dd {
+  margin: 0;
+}
+
+.player-info .muted {
+  color: var(--muted);
+}
+
+.player-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.player-parts .btn.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }

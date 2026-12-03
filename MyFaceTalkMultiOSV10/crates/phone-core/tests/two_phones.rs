@@ -285,3 +285,80 @@ async fn peer_port_answers_raw_mip_requests() {
     let n = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut buf)).await.unwrap().unwrap();
     assert!(String::from_utf8_lossy(&buf[..n]).starts_with("MIP/1.0 400"));
 }
+
+/// A plain HTTP GET on the UI port; returns the status line and the body.
+async fn http_get(addr: std::net::SocketAddr, path: &str, range: Option<&str>) -> (String, Vec<u8>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let range = range.map(|r| format!("Range: {r}\r\n")).unwrap_or_default();
+    stream.write_all(format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\n{range}\r\n").as_bytes()).await.unwrap();
+    let mut out = Vec::new();
+    stream.read_to_end(&mut out).await.unwrap();
+    let split = out.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8_lossy(&out[..split]).to_string();
+    (head.lines().next().unwrap_or("").to_string(), out[split + 4..].to_vec())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn recorded_call_is_saved_played_back_and_removed_with_its_history_entry() {
+    let mut a = Phone::start().await;
+    let mut b = Phone::start().await;
+    assert_eq!(a.op("settings.save", json!({ "settings": {} })).await.unwrap()["autoRecord"], false, "auto recording is off by default");
+    assert_eq!(a.op("rec.start", json!({ "call": "nothing" })).await.unwrap_err(), "no-call");
+
+    let call = a.op("call.start", json!({ "host": "127.0.0.1", "port": b.port, "video": true })).await.unwrap();
+    let id = call["id"].as_str().unwrap().to_string();
+    b.call_state("incoming").await;
+    b.op("call.accept", json!({ "id": id, "video": true })).await.unwrap();
+    a.call_state("connecting").await;
+    let (answer, _) = tokio::join!(a.op("call.setup", json!({ "id": id, "sdp": "v=0 offer" })), async {
+        b.event(|e| e["ev"] == "setup").await;
+        b.op("call.answer", json!({ "id": id, "sdp": "v=0 answer" })).await.unwrap();
+    });
+    answer.unwrap();
+    a.call_state("active").await;
+
+    // The page records: start, pieces as binary messages, stop after the call.
+    let rec = a.op("rec.start", json!({ "call": id, "video": true })).await.unwrap();
+    let rid = rec["id"].as_str().unwrap().to_string();
+    assert_eq!(a.op("rec.start", json!({ "call": id })).await.unwrap_err(), "already-recording");
+    for piece in [&b"hello "[..], &b"world"[..]] {
+        let mut data = rid.as_bytes().to_vec();
+        data.extend_from_slice(piece);
+        a.ws.send(Message::binary(data)).await.unwrap();
+    }
+    // Stopped while the call goes on: kept, although the call's history entry only comes when it ends.
+    let saved = a.op("rec.stop", json!({ "id": rid, "duration": 3 })).await.unwrap();
+    let listed = a.event(|e| e["ev"] == "recordings").await;
+    assert_eq!(listed["recordings"][0]["id"], rid.as_str(), "the page hears of it");
+    assert_eq!(a.op("hello", json!({})).await.unwrap()["recordings"][0]["id"], rid.as_str(), "kept during the call");
+    b.op("call.hangup", json!({ "id": id })).await.unwrap();
+    a.call_state("ended").await;
+    let entry = a.event(|e| e["ev"] == "history").await["entry"].clone();
+    assert_eq!(entry["call"], id.as_str(), "the history entry names its call");
+    assert_eq!(saved["size"], 11);
+    assert_eq!(saved["duration"], 3);
+    assert_eq!(saved["call"], id.as_str());
+    assert_eq!(saved["port"], b.port);
+    let file = a._dir.path().join("recordings").join(format!("{rid}.webm"));
+    assert_eq!(std::fs::read(&file).unwrap(), b"hello world");
+    assert_eq!(a.op("hello", json!({})).await.unwrap()["recordings"][0]["id"], rid.as_str(), "kept for the next start");
+
+    // Played back over the UI port with the token; byte ranges let the player seek.
+    let addr = a.core.ui_addr();
+    let token = a.core.token();
+    let (status, body) = http_get(addr, &format!("/rec/{rid}.webm?t={token}"), None).await;
+    assert!(status.contains("200"), "{status}");
+    assert_eq!(body, b"hello world");
+    let (status, body) = http_get(addr, &format!("/rec/{rid}.webm?t={token}"), Some("bytes=6-")).await;
+    assert!(status.contains("206"), "{status}");
+    assert_eq!(body, b"world");
+    assert!(http_get(addr, &format!("/rec/{rid}.webm"), None).await.0.contains("403"), "no token, no file");
+    assert!(http_get(addr, &format!("/rec/{}.webm?t={token}", "0".repeat(32)), None).await.0.contains("404"));
+
+    // Deleting the call's history entry deletes its recording too.
+    a.op("history.delete", json!({ "id": entry["id"] })).await.unwrap();
+    let after = a.event(|e| e["ev"] == "recordings").await;
+    assert_eq!(after["recordings"].as_array().unwrap().len(), 0);
+    assert!(!file.exists(), "recording file removed");
+}

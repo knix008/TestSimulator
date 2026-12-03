@@ -6,7 +6,8 @@
   "description": "Chat-style video and voice calls on the internal network (Windows, macOS, Linux, Web)",
   "scripts": {
     "start": "node scripts/dev.mjs",
-    "start:web": "node scripts/dev.mjs --web",
+    "start:2": "node scripts/dev.mjs --instance=2",
+    "start:web":"node scripts/dev.mjs --web",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "web": "node scripts/build-web.mjs --run",

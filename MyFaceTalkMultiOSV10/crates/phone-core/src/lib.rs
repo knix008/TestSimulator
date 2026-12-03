@@ -12,6 +12,7 @@ pub mod call;
 pub mod link;
 pub mod mip;
 pub mod net;
+pub mod recording;
 pub mod store;
 mod ui;
 
@@ -71,6 +72,8 @@ pub struct Shared {
     pub hooks: Arc<dyn Hooks>,
     pub call: Mutex<Option<CallSlot>>,
     pub listen: Mutex<ListenState>,
+    /// Call recordings being written (see recording.rs).
+    pub recorder: Mutex<recording::Recorder>,
     pub mode: String,
     pub token: String,
     pub allowed_origins: Vec<String>,
@@ -102,9 +105,9 @@ impl Shared {
     }
 
     fn snapshot(&self) -> Value {
-        let (profile, contacts, settings, history) = {
+        let (profile, contacts, settings, history, recordings) = {
             let store = lock(&self.store);
-            (json!(store.data.profile), json!(store.data.contacts), json!(store.data.settings), json!(store.data.history))
+            (json!(store.data.profile), json!(store.data.contacts), json!(store.data.settings), json!(store.data.history), json!(store.data.recordings))
         };
         json!({
             "mode": self.mode,
@@ -113,6 +116,8 @@ impl Shared {
             "contacts": contacts,
             "settings": settings,
             "history": history,
+            "historyMax": store::MAX_HISTORY,
+            "recordings": recordings,
             "threads": self.threads(),
             "call": self.call_json(),
             "addresses": net::local_addresses(),
@@ -225,6 +230,7 @@ impl Shared {
                 lock(&self.store).data.history.clear();
                 self.save_store()?;
                 self.emit(json!({ "ev": "historyAll", "history": [] }));
+                self.prune_recordings();
                 Ok(Value::Null)
             }
             "history.delete" => {
@@ -236,6 +242,7 @@ impl Shared {
                 };
                 self.save_store()?;
                 self.emit(json!({ "ev": "historyAll", "history": history }));
+                self.prune_recordings();
                 Ok(Value::Null)
             }
             "presence" => {
@@ -254,6 +261,9 @@ impl Shared {
             "call.param" => self.send_param(&s("id"), &a["params"]).await,
             "call.hangup" => self.hangup(&s("id")),
             "call.get" => Ok(self.call_json()),
+            // rec.start comes through the page's connection (ui.rs), which owns the recording.
+            "rec.stop" => self.rec_stop(a),
+            "rec.delete" => self.rec_delete(a),
             _ => Err(format!("unknown op {op}")),
         }
     }
@@ -284,6 +294,7 @@ impl Core {
             hooks,
             call: Mutex::new(None),
             listen: Mutex::new(ListenState::default()),
+            recorder: Mutex::new(recording::Recorder::default()),
             mode: config.mode.clone(),
             token: store::new_id(),
             allowed_origins: config.allowed_origins.clone(),

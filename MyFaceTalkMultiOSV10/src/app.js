@@ -7,11 +7,12 @@ import { coreUrl, host } from "./host.js";
 import { language, setLanguage, systemLanguage, t } from "./i18n.js";
 import { icon } from "./icons.js";
 import { incomingCard } from "./incoming-card.js";
-import { RESOLUTIONS, audioConstraints, videoConstraints, withMicGain } from "./media-settings.js";
-import { RING_STYLES, startTone, stopTone } from "./ringtone.js";
+import { CallRecorder } from "./recorder.js";
+import { startTone, stopTone } from "./ringtone.js";
+import { settingsView } from "./settings-pages.js";
 import { avatar, closeMenu, confirmBox, contextMenu, dialog, h, iconSelect, stepper, toast, toggle } from "./ui.js";
 import {
-  DEFAULT_PORT, clock, esc, hasInfo, matches, mergeCards, parseAddress, parseKey, peerKey, pictureToDataUrl, sameDay, sortContacts, timer, validPort,
+  DEFAULT_PORT, clock, esc, hasInfo, initials, matches, mergeCards, parseAddress, parseKey, peerKey, pictureToDataUrl, sameDay, sortContacts, timer,
 } from "./util.js";
 
 /** Side panel width limits (px). */
@@ -29,6 +30,10 @@ const S = {
   /** Side panel width for this run: every start begins at the minimum (dragging widens it). */
   sidebarWidth: SIDEBAR_MIN,
   history: [],
+  /** Calls the core keeps (it drops the oldest past this). */
+  historyMax: 100,
+  /** Recorded calls (each belongs to a call in the history). */
+  recordings: [],
   threads: {},
   call: null,
   addresses: [],
@@ -47,7 +52,8 @@ const S = {
 
 const client = new CoreClient(coreUrl);
 const media = new CallMedia(client, () => S.settings, () => renderCall(), (key) => toast(t(key), "warn"));
-window.__myfacetalk = { S, client, media }; // test hook (e2e drives and inspects the page through it)
+const recorder = new CallRecorder(client, media, () => renderCall());
+window.__myfacetalk = { S, client, media, recorder }; // test hook (e2e drives and inspects the page through it)
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -286,19 +292,36 @@ function list() {
   } else if (S.tab === "recent") {
     const entries = S.history.filter((e) => matches({ name: person(peerKey(e.host, e.port)).name || e.name, host: e.host }, q));
     if (!entries.length) return empty(el, q ? "noMatch" : "noRecent", "history");
-    const clear = h(`<button class="list-action">${icon("clear", 16)}<span>${esc(t("clearHistory"))}</span></button>`);
-    clear.addEventListener("click", async () => {
-      if (await confirmBox(t("clearHistory"), { danger: true, okIcon: "trash" })) client.op("history.clear");
+    // How many calls are kept (the newest S.historyMax), and clearing them all.
+    const head = h(`<div class="list-head"><span class="list-count" title="${esc(t("historyKept", { max: S.historyMax }))}">${icon("history", 14)}${esc(t("historyCount", { count: S.history.length, max: S.historyMax }))}</span>
+      <button class="list-action">${icon("clear", 16)}<span>${esc(t("clearHistory"))}</span></button></div>`);
+    $(".list-action", head).addEventListener("click", async () => {
+      const text = t("clearHistoryAsk", { count: S.history.length }) + (S.recordings.length ? `\n${t("clearHistoryRecordings", { count: S.recordings.length })}` : "");
+      if (await confirmBox(text, { danger: true, okIcon: "trash", okLabel: t("clearHistory") })) client.op("history.clear");
     });
-    el.appendChild(clear);
+    el.appendChild(head);
     for (const e of entries) {
       const key = peerKey(e.host, e.port);
       const p = person(key);
       const missed = ["missed", "dnd", "busy"].includes(e.result) && e.dir === "in";
       const glyph = missed ? "callMissed" : e.dir === "in" ? "callIn" : "callOut";
       const sub = `${icon(e.video ? "video" : "phone", 13)} ${esc(t(`result_${e.result}`))}${e.duration ? ` · ${esc(durationText(e.duration))}` : ""}`;
-      const r = row(key, avatar(p.card, key, 40), p.name || e.name || e.host, sub, `<span class="when">${esc(whenText(e.at))}</span>${icon(glyph, 16)}`, true, missed);
+      const del = `<button class="row-del" title="${esc(t("deleteEntry"))}" aria-label="${esc(t("deleteEntry"))}">${icon("trash", 15)}</button>`;
+      // A call may have several recordings (recording stopped and started again): oldest first.
+      const recordings = e.call ? S.recordings.filter((x) => x.call === e.call).sort((a, b) => a.at - b.at) : [];
+      const play = recordings.length ? `<button class="row-play" title="${esc(t("playRecording"))}" aria-label="${esc(t("playRecording"))}">${icon("play", 15)}</button>` : "";
+      const r = row(key, avatar(p.card, key, 40), p.name || e.name || e.host, sub, `<span class="when">${esc(whenText(e.at))}</span><span class="row-icons">${play}${del}${icon(glyph, 16)}</span>`, true, missed);
       r.dataset.history = e.id;
+      // Deleting one entry; the row itself is not opened.
+      $(".row-del", r).addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        deleteHistoryEntry(e.id);
+      });
+      $(".row-play", r)?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        playRecording(recordings);
+      });
+      for (const b of r.querySelectorAll(".row-del, .row-play")) for (const type of ["dblclick", "keydown"]) b.addEventListener(type, (ev) => ev.stopPropagation());
       el.appendChild(r);
     }
   } else {
@@ -350,7 +373,7 @@ function personMenu(key, x, y, historyId) {
   } else {
     items.push({ icon: "addContact", label: t("addToContacts"), onClick: () => contactDialog({ host: p.host, port: p.port }) });
   }
-  if (historyId) items.push({ icon: "trash", label: t("deleteEntry"), onClick: () => client.op("history.delete", { id: historyId }) });
+  if (historyId) items.push({ icon: "trash", label: t("deleteEntry"), onClick: () => deleteHistoryEntry(historyId) });
   items.push({ icon: "clear", label: t("clearChat"), onClick: () => clearChat(key) });
   if (p.contact) items.push("-", { icon: "trash", label: t("delete"), danger: true, onClick: () => deleteContact(p.contact) });
   contextMenu(x, y, items);
@@ -438,7 +461,7 @@ function main() {
           <div class="messages" tabindex="0"></div>
           <div class="composer">
             <textarea rows="1" placeholder="${esc(t("typeMessage"))}"></textarea>
-            <button class="btn primary send" title="${esc(t("send"))}">${icon("send", 18)}<span>${esc(t("send"))}</span></button>
+            <button class="btn primary send" title="${esc(t("send"))}">${icon("sendOn", 26)}<span>${esc(t("send"))}</span></button>
           </div>
         </div>
         ${S.showInfo ? `<aside class="info-panel"></aside>` : ""}
@@ -623,11 +646,13 @@ function callView() {
         <span class="peer-flags"></span>
       </div>
       <div class="corner"><b class="corner-name"></b><span class="corner-time"></span><span class="corner-flags"></span></div>
+      <div class="rec-flags"><span class="rec-badge hidden"></span><span class="peer-rec hidden"></span></div>
       <video class="local" autoplay playsinline muted></video>
       <div class="controls">
         <button class="ctl" data-act="mic"></button>
         <button class="ctl" data-act="cam"></button>
         <button class="ctl" data-act="screen"></button>
+        <button class="ctl" data-act="record"></button>
         <button class="ctl" data-act="chat"></button>
         <button class="ctl hang" data-act="hangup"></button>
       </div>
@@ -638,6 +663,7 @@ function callView() {
     if (act === "mic") media.toggleMic();
     if (act === "cam") media.toggleCam();
     if (act === "screen") media.toggleShare();
+    if (act === "record") toggleRecording();
     if (act === "chat") {
       S.callChat = !S.callChat;
       renderCall();
@@ -669,6 +695,20 @@ function renderCallTime() {
   if (c.state === "active" && status) status.textContent = text;
   const corner = $(".callview .corner-time");
   if (corner) corner.textContent = text;
+  renderRecFlags();
+}
+
+/** The REC mark (I record) and the note that the other side records. */
+function renderRecFlags() {
+  const el = $(".callview");
+  if (!el) return;
+  const badge = $(".rec-badge", el);
+  badge.classList.toggle("hidden", !recorder.active);
+  if (recorder.active) badge.innerHTML = `<i></i>REC ${esc(timer(recorder.seconds))}`;
+  const peer = $(".peer-rec", el);
+  const peerOn = !!media.peerRec && S.call?.state === "active";
+  peer.classList.toggle("hidden", !peerOn);
+  if (peerOn) peer.innerHTML = `${icon("record", 14)}${esc(t("peerRecording"))}`;
 }
 
 function renderCall() {
@@ -718,7 +758,8 @@ function renderCall() {
   if (sink && rv.setSinkId && rv.sinkId !== sink) rv.setSinkId(sink).catch(() => {});
   const ctl = (act, iconName, label, on = false, disabled = false) => {
     const b = $(`[data-act=${act}]`, el);
-    b.innerHTML = `<span class="ctl-ball">${icon(iconName, 26)}</span><span class="ctl-label">${esc(label)}</span>`;
+    // Hang up gets a larger handset (it is the button people look for).
+    b.innerHTML = `<span class="ctl-ball">${icon(iconName, act === "hangup" ? 30 : 26)}</span><span class="ctl-label">${esc(label)}</span>`;
     b.classList.toggle("on", on);
     b.disabled = disabled;
     b.title = label;
@@ -727,9 +768,12 @@ function renderCall() {
   ctl("mic", media.mic ? "mic" : "micOff", t(media.mic ? "muteMic" : "unmuteMic"), !media.mic, !live);
   ctl("cam", media.cam ? "video" : "videoOff", t(media.cam ? "camOff" : "camOn"), !media.cam, !live);
   ctl("screen", "screen", t(media.sharing ? "stopShare" : "shareScreen"), media.sharing, !live || c.state !== "active" || !navigator.mediaDevices?.getDisplayMedia);
+  // Not recording: the red dot (start); recording: the red square (stop).
+  ctl("record", recorder.active ? "recordStop" : "record", t(recorder.active ? "recordStop" : "recordStart"), recorder.active, !live || c.state !== "active" || !CallRecorder.supported());
   ctl("chat", "chat", t("showChat"), S.callChat, false);
   ctl("hangup", "hangup", t("hangup"), false, !live);
   $(".call-chat", el).classList.toggle("hidden", !S.callChat);
+  renderRecFlags();
 }
 
 function renderCallChat() {
@@ -737,7 +781,7 @@ function renderCallChat() {
   if (!box || !S.callChat || !S.call) return;
   const p = person(S.call.key);
   box.innerHTML = `<div class="messages"></div><div class="composer"><textarea rows="1" placeholder="${esc(t("typeMessage"))}"></textarea>
-    <button class="btn primary send" title="${esc(t("send"))}">${icon("send", 18)}</button></div>`;
+    <button class="btn primary send" title="${esc(t("send"))}">${icon("sendOn", 26)}</button></div>`;
   const load = async () => {
     if (!S.messages.has(p.key)) S.messages.set(p.key, await client.op("messages.get", { key: p.key }).catch(() => []));
     renderMessages($(".messages", box), p.key);
@@ -749,6 +793,9 @@ function renderCallChat() {
 function onCall(call) {
   const before = S.call;
   S.call = call;
+  // Recording: ends with the call; starts by itself once the call connects (unless turned off).
+  if (recorder.active && (call.state === "ended" || recorder.callId !== call.id)) stopRecording(false);
+  if (call.state === "active" && S.settings.autoRecord === true && !recorder.active && !recorder.stoppedByUser.has(call.id)) startRecording(call);
   if (call.state === "ended") {
     S.endedAt = Date.now();
     stopTone();
@@ -806,6 +853,108 @@ function closeIncomingModal() {
   incomingModal.el.remove();
   incomingModal = null;
   stopTone();
+}
+
+// ---- recordings -------------------------------------------------------------------------------------
+
+function startRecording(call) {
+  if (!CallRecorder.supported()) return;
+  const card = mergeCards(person(call.key).contact, call.peer);
+  const name = card.name || call.host;
+  const sub = [card.department, card.position].filter(Boolean).join(" · ") || call.key;
+  recorder.start(call, { name, sub, initials: initials(name) }).catch((e) => e.code !== "already-recording" && toast(t("recordFailed"), "warn"));
+}
+
+/** Stops recording; `byUser`: the record button (auto recording leaves this call alone afterwards). */
+function stopRecording(byUser) {
+  if (byUser && recorder.callId) recorder.stoppedByUser.add(recorder.callId);
+  recorder.stop().then((saved) => saved && toast(t("recordSaved"), "ok"));
+}
+
+function toggleRecording() {
+  if (recorder.active) stopRecording(true);
+  else if (S.call?.state === "active") {
+    recorder.stoppedByUser.delete(S.call.id);
+    startRecording(S.call);
+  }
+}
+
+/** Deletes a history entry (and its recording, after asking). */
+async function deleteHistoryEntry(id) {
+  const entry = S.history.find((e) => e.id === id);
+  const hasRecording = entry?.call && S.recordings.some((r) => r.call === entry.call);
+  if (hasRecording && !(await confirmBox(t("deleteEntryWithRecording"), { danger: true, okIcon: "trash", okLabel: t("deleteEntry") }))) return;
+  client.op("history.delete", { id }).catch((err) => toast(err.message, "error"));
+}
+
+function sizeText(bytes) {
+  return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** Plays a call's recordings (seekable): one part at a time, with its details and a delete button. */
+function playRecording(parts, index = 0) {
+  if (!parts.length) return;
+  const body = h(`<div class="player">
+      <video controls autoplay playsinline preload="metadata"></video>
+      ${parts.length > 1 ? `<div class="player-parts">${parts.map((_, i) => `<button class="btn small" data-part="${i}">${icon("play", 14)}<span>${esc(t("recordPart", { n: i + 1 }))}</span></button>`).join("")}</div>` : ""}
+      <dl class="player-info"></dl></div>`);
+  const video = $("video", body);
+  let current = 0;
+  // A recording made while the call ran has no length written in it: let the player find it once.
+  video.addEventListener("loadedmetadata", () => {
+    if (video.duration === Infinity) {
+      const back = () => {
+        video.removeEventListener("durationchange", back);
+        video.currentTime = 0;
+      };
+      video.addEventListener("durationchange", back);
+      video.currentTime = 1e9;
+    }
+  });
+  const show = (i) => {
+    current = i;
+    const rec = parts[i];
+    const p = person(peerKey(rec.host, rec.port));
+    const name = p.name || rec.name || rec.host;
+    $(".player-info", body).innerHTML = `<dt>${esc(t("recordingWith"))}</dt><dd>${esc(name)} <span class="muted">(${esc(peerKey(rec.host, rec.port))})</span></dd>
+      <dt>${esc(t("recordedAt"))}</dt><dd>${esc(new Date(rec.at).toLocaleString(language()))}</dd>
+      <dt>${esc(t("recordLength"))}</dt><dd>${esc(durationText(rec.duration) || "0:00")} · ${esc(sizeText(rec.size))}</dd>`;
+    body.querySelectorAll("[data-part]").forEach((b) => b.classList.toggle("on", Number(b.dataset.part) === i));
+    video.dataset.id = rec.id;
+    video.src = client.recordingUrl(rec.id);
+  };
+  body.querySelectorAll("[data-part]").forEach((b) => (b.onclick = () => show(Number(b.dataset.part))));
+  show(Math.min(index, parts.length - 1));
+  const d = dialog({
+    title: t("recording"),
+    iconName: "play",
+    body,
+    width: 760,
+    cls: "player-dialog",
+    onClose: () => {
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    },
+    buttons: [
+      {
+        label: t("deleteRecording"),
+        icon: "trash",
+        kind: "danger",
+        onClick: async () => {
+          if (!(await confirmBox(t("deleteRecordingAsk"), { danger: true, okIcon: "trash", okLabel: t("deleteRecording") }))) return false;
+          video.pause();
+          const rec = parts[current];
+          await client.op("rec.delete", { id: rec.id }).catch((e) => toast(e.message, "error"));
+          // Other parts of the same call stay open in a new player.
+          const rest = parts.filter((x) => x.id !== rec.id);
+          if (rest.length) setTimeout(() => playRecording(rest, Math.min(current, rest.length - 1)));
+        },
+      },
+      { label: t("close"), icon: "close", kind: "close-btn" },
+    ],
+  });
+  return d;
 }
 
 // ---- dialogs ----------------------------------------------------------------------------------------
@@ -1002,212 +1151,25 @@ function dialDialog(prefill = "") {
   });
 }
 
+/** Settings: on the desktop its own window, in the web version a dialog. */
 function settingsDialog(startTab = "general") {
-  const body = h(`<div class="settings">
-      <nav class="settings-tabs">
-        ${["general:settings", "network:network", "devices:camera", "about:info"].map((x) => {
-          const [id, ic] = x.split(":");
-          return `<button class="stab" data-tab="${id}">${icon(ic, 18)}<span>${esc(t(id))}</span></button>`;
-        }).join("")}
-      </nav>
-      <div class="settings-page"></div></div>`);
-  let testStream = null;
-  let testMixer = null;
-  const stopTest = () => {
-    testMixer?.stop();
-    testMixer = null;
-    for (const tr of testStream?.getTracks() ?? []) tr.stop();
-    testStream = null;
-  };
-  const pages = {
-    general: (page) => {
-      page.appendChild(
-        h(`<div class="set-row"><span>${icon("monitor", 18)}${esc(t("theme"))}</span></div>`),
-      ).appendChild(
-        iconSelect({
-          value: S.settings.theme,
-          options: [
-            { value: "system", label: t("themeSystem"), icon: "monitor" },
-            { value: "light", label: t("themeLight"), icon: "sun" },
-            { value: "dark", label: t("themeDark"), icon: "moon" },
-          ],
-          onChange: (theme) => saveSettings({ theme }),
-        }),
-      );
-      page.appendChild(h(`<div class="set-row"><span>${icon("language", 18)}${esc(t("language"))}</span></div>`)).appendChild(
-        iconSelect({
-          value: language(),
-          options: [
-        { value: "ko", label: "한국어", icon: "flagKo" },
-        { value: "en", label: "English", icon: "flagEn" },
-        { value: "ja", label: "日本語", icon: "flagJa" },
-      ],
-          onChange: (lang) => saveSettings({ language: lang }).then(() => d.close()),
-        }),
-      );
-      page.appendChild(toggle({ checked: S.settings.ringtone, label: t("ringtone"), iconName: "bell", onChange: (ringtone) => saveSettings({ ringtone }) }));
-      // Ringtone style with a preview button, and its volume.
-      const preview = () => startTone("ring", { style: S.settings.ringStyle, volume: S.settings.ringVolume, once: true });
-      const styleRow = page.appendChild(h(`<div class="set-row"><span>${icon("ring", 18)}${esc(t("ringStyle"))}</span><span class="set-pair"></span></div>`));
-      const pair = $(".set-pair", styleRow);
-      pair.appendChild(
-        iconSelect({
-          value: S.settings.ringStyle,
-          options: RING_STYLES.map((s) => ({ value: s, label: t(`ring_${s}`), icon: "ring" })),
-          onChange: (ringStyle) => saveSettings({ ringStyle }, true).then(preview),
-        }),
-      );
-      const play = pair.appendChild(h(`<button class="btn small" title="${esc(t("preview"))}">${icon("speaker", 16)}<span>${esc(t("preview"))}</span></button>`));
-      play.onclick = preview;
-      page.appendChild(h(`<div class="set-row"><span>${icon("volume", 18)}${esc(t("ringVolume"))}</span></div>`)).appendChild(
-        stepper({ value: S.settings.ringVolume, min: 0, max: 100, step: 10, unit: "%", onChange: (ringVolume) => saveSettings({ ringVolume }, true).then(preview) }),
-      );
-      page.appendChild(h(`<div class="set-row"><span>${icon("history", 18)}${esc(t("ringSeconds"))}</span></div>`)).appendChild(
-        stepper({ value: S.settings.ringSeconds, min: 10, max: 120, step: 5, unit: t("seconds"), onChange: (ringSeconds) => saveSettings({ ringSeconds }) }),
-      );
-      page.appendChild(toggle({ checked: S.settings.dnd, label: t("dnd"), iconName: "bellOff", onChange: (dnd) => saveSettings({ dnd }) }));
-      if (host.isDesktop) {
-        page.appendChild(
-          toggle({
-            checked: S.settings.autostart,
-            label: t("autostart"),
-            iconName: "power",
-            onChange: async (on) => {
-              try {
-                const enabled = await host.setAutostart(on);
-                await saveSettings({ autostart: enabled });
-              } catch (e) {
-                toast(String(e), "error");
-              }
-            },
-          }),
-        );
-      }
+  if (host.isDesktop) {
+    host.openSettings(startTab);
+    return;
+  }
+  const view = settingsView(
+    {
+      state: () => S,
+      save: saveSettings,
+      toast,
+      onLanguage: () => d.close(),
     },
-    network: (page) => {
-      page.appendChild(h(`<div class="set-row"><span>${icon("network", 18)}${esc(t("peerPort"))}</span></div>`)).appendChild(
-        stepper({ value: S.settings.peerPort, min: 1024, max: 65535, width: 84, onChange: (peerPort) => validPort(peerPort) && saveSettings({ peerPort }) }),
-      );
-      if (!S.listen.ok) page.appendChild(h(`<p class="note error">${icon("close", 14)}${esc(t("portBusy", { port: S.listen.port, error: S.listen.error }))}</p>`));
-      page.appendChild(toggle({ checked: S.settings.lanOnly, label: t("lanOnly"), iconName: "lock", onChange: (lanOnly) => saveSettings({ lanOnly }) }));
-      page.appendChild(h(`<p class="note">${icon("info", 14)}${esc(t("lanOnlyHint"))}</p>`));
-      page.appendChild(
-        h(`<div class="set-block"><span>${icon("monitor", 18)}${esc(t("myAddresses"))}</span>
-          <ul>${(S.addresses.length ? S.addresses : ["127.0.0.1"]).map((a) => `<li>${icon("network", 14)}<b>${esc(a)}:${S.listen.port}</b></li>`).join("")}</ul></div>`),
-      );
-      page.appendChild(h(`<p class="note">${icon("lock", 14)}${esc(t("protocolNote"))}</p>`));
-    },
-    devices: async (page) => {
-      const devices = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) ?? [];
-      const pick = (kind, key, iconName, label) => {
-        const list = devices.filter((x) => x.kind === kind);
-        const options = [{ value: "", label: t("deviceDefault"), icon: iconName }, ...list.filter((x) => x.deviceId && x.deviceId !== "default").map((x, i) => ({ value: x.deviceId, label: x.label || `${label} ${i + 1}`, icon: iconName }))];
-        page.appendChild(h(`<div class="set-row"><span>${icon(iconName, 18)}${esc(label)}</span></div>`)).appendChild(
-          iconSelect({ value: S.settings[key] || "", options, cls: "wide", onChange: (v) => saveSettings({ [key]: v }) }),
-        );
-      };
-      pick("videoinput", "camera", "camera", t("camera"));
-      pick("audioinput", "microphone", "mic", t("microphone"));
-      pick("audiooutput", "speaker", "speaker", t("speakerDevice"));
-      // Camera resolution and microphone sensitivity; the test below uses both, as a call does.
-      page.appendChild(h(`<div class="set-row"><span>${icon("video", 18)}${esc(t("cameraResolution"))}</span></div>`)).appendChild(
-        iconSelect({
-          value: S.settings.cameraResolution || "720p",
-          cls: "res",
-          options: Object.entries(RESOLUTIONS).map(([v, [w, hh]]) => ({ value: v, label: `${v} (${w}×${hh})`, icon: "video" })),
-          onChange: async (cameraResolution) => {
-            await saveSettings({ cameraResolution }, true);
-            if (testStream) {
-              stopTest();
-              start();
-            }
-          },
-        }),
-      );
-      page.appendChild(h(`<div class="set-row"><span>${icon("mic", 18)}${esc(t("micGain"))}</span></div>`)).appendChild(
-        stepper({
-          value: S.settings.micGain ?? 100,
-          min: 0,
-          max: 200,
-          step: 10,
-          unit: "%",
-          onChange: (micGain) => {
-            testMixer?.setGain(micGain);
-            saveSettings({ micGain }, true);
-          },
-        }),
-      );
-      const test = h(`<div class="device-test"><video autoplay muted playsinline></video><div class="meter"><i></i></div>
-          <span class="test-size"></span>
-          <button class="btn">${icon("video", 16)}<span>${esc(t("deviceTest"))}</span></button></div>`);
-      page.appendChild(test);
-      const btn = $("button", test);
-      const start = async () => {
-        let raw = null;
-        try {
-          raw = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints(S.settings), video: videoConstraints(S.settings) });
-        } catch {
-          raw = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints(S.settings) }).catch(() => null);
-        }
-        if (!raw) return toast(t("noMedia"), "warn");
-        testMixer = withMicGain(raw, S.settings.micGain ?? 100);
-        testStream = testMixer.stream;
-        const video = $("video", test);
-        video.srcObject = testStream;
-        video.onresize = () => ($(".test-size", test).textContent = video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "");
-        btn.innerHTML = `${icon("videoOff", 16)}<span>${esc(t("deviceStop"))}</span>`;
-        const track = testStream.getAudioTracks()[0];
-        if (track) {
-          const ac = new AudioContext();
-          const analyser = ac.createAnalyser();
-          ac.createMediaStreamSource(new MediaStream([track])).connect(analyser);
-          const data = new Uint8Array(analyser.fftSize);
-          const tick = () => {
-            if (!testStream) return ac.close();
-            analyser.getByteTimeDomainData(data);
-            const peak = data.reduce((m, v) => Math.max(m, Math.abs(v - 128)), 0) / 128;
-            $(".meter i", test).style.width = `${Math.min(100, peak * 140)}%`;
-            requestAnimationFrame(tick);
-          };
-          tick();
-        }
-        if (devices.every((x) => !x.label)) setTimeout(() => show("devices"), 300);
-      };
-      btn.onclick = () => {
-        if (testStream) {
-          stopTest();
-          $("video", test).srcObject = null;
-          $(".test-size", test).textContent = "";
-          btn.innerHTML = `${icon("video", 16)}<span>${esc(t("deviceTest"))}</span>`;
-          return;
-        }
-        start();
-      };
-    },
-    about: (page) => {
-      page.appendChild(
-        h(`<div class="about"><img src="/favicon.png" alt=""><h3>${esc(t("appName"))}</h3>
-          <p>${esc(t("welcomeTitle"))}</p>
-          <dl><dt>${esc(t("version"))}</dt><dd>${esc(S.version)}</dd>
-          <dt>${esc(t("mode"))}</dt><dd>${esc(t(S.mode === "desktop" ? "modeDesktop" : "modeWeb"))}</dd>
-          <dt>${esc(t("myAddress"))}</dt><dd>${esc(myAddress())}</dd></dl>
-          <p class="note">${icon("lock", 14)}${esc(t("protocolNote"))}</p></div>`),
-      );
-    },
-  };
-  const show = (id) => {
-    stopTest();
-    body.querySelectorAll(".stab").forEach((b) => b.classList.toggle("on", b.dataset.tab === id));
-    const page = $(".settings-page", body);
-    page.innerHTML = "";
-    pages[id](page);
-  };
-  body.querySelectorAll(".stab").forEach((b) => (b.onclick = () => show(b.dataset.tab)));
-  const d = dialog({ title: t("settings"), iconName: "settings", body, width: 680, cls: "fixed-dialog settings-dialog", buttons: [{ label: t("close"), icon: "close", kind: "close-btn" }], onClose: () => {
-      stopTest();
+    startTab,
+  );
+  const d = dialog({ title: t("settings"), iconName: "settings", body: view.el, width: 680, cls: "fixed-dialog settings-dialog", buttons: [{ label: t("close"), icon: "close", kind: "close-btn" }], onClose: () => {
+      view.stop();
       if (!S.call) stopTone();
     } });
-  show(startTab);
 }
 
 async function saveSettings(patch, quiet = false) {
@@ -1263,6 +1225,8 @@ async function hello() {
     contacts: snap.contacts,
     settings: snap.settings,
     history: snap.history,
+    historyMax: snap.historyMax ?? 100,
+    recordings: snap.recordings ?? [],
     threads: snap.threads,
     addresses: snap.addresses,
     listen: snap.listen,
@@ -1351,6 +1315,10 @@ function wire() {
   });
   client.on("historyAll", ({ history }) => {
     S.history = history;
+    if (S.tab === "recent") list();
+  });
+  client.on("recordings", ({ recordings }) => {
+    S.recordings = recordings;
     if (S.tab === "recent") list();
   });
   client.on("message", ({ key, entry, unread }) => {

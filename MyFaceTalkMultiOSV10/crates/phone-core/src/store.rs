@@ -9,7 +9,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_PEER_PORT: u16 = 47554;
-const MAX_HISTORY: usize = 500;
+/// Call history kept on disk: the newest 100 calls (older ones drop off as new ones come in).
+pub const MAX_HISTORY: usize = 100;
 const MAX_MESSAGES: usize = 1000;
 /// Largest stored photo (a data URL). The UI shrinks pictures to 256 px before saving.
 const MAX_PHOTO: usize = 600 * 1024;
@@ -100,6 +101,8 @@ pub struct Settings {
     pub sidebar: u32,
     /// The installer's language file already applied (its modification time), so it is applied once per install.
     pub install_stamp: u64,
+    /// Record every call as soon as it connects (off by default; turned on in Settings).
+    pub auto_record: bool,
 }
 
 impl Default for Settings {
@@ -123,6 +126,7 @@ impl Default for Settings {
             window: None,
             sidebar: 184,
             install_stamp: 0,
+            auto_record: false,
         }
     }
 }
@@ -169,6 +173,27 @@ pub struct HistoryEntry {
     pub duration: u64,
     /// answered, missed, rejected, declined, busy, unreachable, noanswer, cancelled, failed
     pub result: String,
+    /// The call's id (links its recording); empty for calls refused before they started.
+    pub call: String,
+}
+
+/// A recorded call: `<data>/recordings/<id>.webm`, made by the page while the call was connected.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Recording {
+    pub id: String,
+    /// The call's id (its history entry has the same `call`).
+    pub call: String,
+    pub host: String,
+    pub port: u16,
+    pub name: String,
+    pub video: bool,
+    /// Start of the recording, milliseconds since 1970.
+    pub at: u64,
+    /// Length in seconds.
+    pub duration: u64,
+    /// File size in bytes.
+    pub size: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -194,6 +219,8 @@ pub struct Data {
     pub contacts: Vec<Contact>,
     pub settings: Settings,
     pub history: Vec<HistoryEntry>,
+    /// Recorded calls, newest first; each belongs to a call in `history`.
+    pub recordings: Vec<Recording>,
     /// Chat threads by peer key ("host:port").
     pub messages: BTreeMap<String, Vec<ChatEntry>>,
     /// Unread count by peer key.
@@ -223,6 +250,8 @@ impl Store {
         };
         let mut store = Store { path, data };
         store.data.settings = store.data.settings.clone().clean();
+        // A file from a version that kept more calls: keep the newest MAX_HISTORY.
+        store.data.history.truncate(MAX_HISTORY);
         Ok(store)
     }
 
@@ -263,6 +292,26 @@ impl Store {
         let host = crate::net::normalize_host(host);
         let same_host: Vec<&Contact> = self.data.contacts.iter().filter(|c| crate::net::normalize_host(&c.host) == host).collect();
         same_host.iter().find(|c| c.port == port).copied().or(if same_host.len() == 1 { Some(same_host[0]) } else { None })
+    }
+
+    /// The folder of phone.json (the app's data folder).
+    pub fn dir(&self) -> PathBuf {
+        self.path.parent().map(Path::to_path_buf).unwrap_or_default()
+    }
+
+    /// Where recorded calls are kept.
+    pub fn recordings_dir(&self) -> PathBuf {
+        self.dir().join("recordings")
+    }
+
+    /// Forgets recordings whose call is no longer in the history (deleted, cleared or past the newest
+    /// MAX_HISTORY), except `keep` (a call still being recorded). Returns them, so their files can go too.
+    pub fn drop_orphan_recordings(&mut self, keep: &[String]) -> Vec<Recording> {
+        let calls: std::collections::HashSet<&str> = self.data.history.iter().map(|h| h.call.as_str()).filter(|c| !c.is_empty()).collect();
+        let (kept, gone): (Vec<Recording>, Vec<Recording>) =
+            std::mem::take(&mut self.data.recordings).into_iter().partition(|r| calls.contains(r.call.as_str()) || keep.contains(&r.call));
+        self.data.recordings = kept;
+        gone
     }
 
     pub fn push_history(&mut self, entry: HistoryEntry) {
@@ -306,6 +355,29 @@ mod tests {
         store.save().unwrap();
         let again = Store::open(dir.path()).unwrap();
         assert_eq!(again.data.profile.name, "Kim");
+    }
+
+    #[test]
+    fn call_history_keeps_the_newest_100_and_survives_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        for n in 0..130u64 {
+            store.push_history(HistoryEntry { id: format!("h{n}"), at: n, ..Default::default() });
+        }
+        assert_eq!(store.data.history.len(), MAX_HISTORY);
+        assert_eq!(store.data.history[0].id, "h129", "newest first");
+        assert_eq!(store.data.history.last().unwrap().id, "h30", "the oldest 30 dropped");
+        store.save().unwrap();
+        let again = Store::open(dir.path()).unwrap();
+        assert_eq!(again.data.history.len(), MAX_HISTORY);
+        assert_eq!(again.data.history[0].id, "h129");
+        // A file with more entries (an older version kept 500) is cut to the newest 100 on opening.
+        let mut long = again.data.clone();
+        long.history = (0..150u64).rev().map(|n| HistoryEntry { id: format!("old{n}"), at: n, ..Default::default() }).collect();
+        std::fs::write(dir.path().join("phone.json"), serde_json::to_vec(&long).unwrap()).unwrap();
+        let cut = Store::open(dir.path()).unwrap();
+        assert_eq!(cut.data.history.len(), MAX_HISTORY);
+        assert_eq!(cut.data.history[0].id, "old149");
     }
 
     #[test]

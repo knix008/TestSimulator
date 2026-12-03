@@ -49,7 +49,7 @@ async function launch(name) {
   const [i] = await waitForTargets(debug, (t) => t.url.includes("incoming"), 10000);
   const incoming = await new Page(i).open();
   await incoming.waitFor("window.__myfacetalkIncoming?.client.open");
-  const app = { name, proc, main, incoming, peer };
+  const app = { name, proc, main, incoming, peer, debug };
   apps.push(app);
   return app;
 }
@@ -134,20 +134,25 @@ try {
   await me.main.eval("document.querySelector('.modal input[name=host]').value = '192.168.0.31'");
   await shot(me.main, "dial-dialog.png", ".modal");
   await closeDialogs(me.main);
+  // Settings is its own window on the desktop: one picture per tab, the whole window.
+  await me.main.eval("document.querySelector('.toolbar [data-act=settings]').click()");
+  const [st] = await waitForTargets(me.debug, (t) => t.url.includes("settings.html"), 10000);
+  const settings = await new Page(st).open();
+  await settings.waitFor("document.querySelector('.settings-page')?.children.length > 0");
   for (const tab of ["general", "network", "devices"]) {
-    await me.main.eval("document.querySelector('.toolbar [data-act=settings]').click()");
-    await me.main.waitFor("document.querySelector('.settings-dialog')");
-    await me.main.eval(`document.querySelector('.settings-dialog .stab[data-tab=${tab}]').click()`);
-    await sleep(tab === "devices" ? 800 : 200);
+    await settings.eval(`document.querySelector('.stab[data-tab=${tab}]').click()`);
+    await sleep(200);
     if (tab === "devices") {
-      await me.main.eval("document.querySelector('.settings-page .device-test .btn').click()");
-      await me.main.waitFor("document.querySelector('.device-test video').videoWidth > 0", { timeout: 15000 });
-      await me.main.eval("document.querySelector('.settings-page').scrollTop = 1000");
+      await settings.waitFor("document.querySelector('.settings-page .device-test .btn')", { timeout: 15000 });
+      await settings.eval("document.querySelector('.settings-page .device-test .btn').click()");
+      await settings.waitFor("document.querySelector('.device-test video').videoWidth > 0", { timeout: 15000 });
       await sleep(800);
     }
-    await shot(me.main, `settings-${tab}.png`, ".modal");
-    await closeDialogs(me.main);
+    await shot(settings, `settings-${tab}.png`);
   }
+  await settings.eval("document.querySelector('.settings-page .device-test .btn')?.click()");
+  await settings.eval("document.querySelector('.modal-foot .close-btn').click()").catch(() => {});
+  settings.close();
   // Theme and language drop-downs.
   await me.main.eval("document.querySelectorAll('.toolbar .tb-select .select-btn')[1].click()");
   await sleep(200);

@@ -129,7 +129,7 @@ pub fn build(app: &AppHandle, language: &str, dnd: bool, on_menu: impl Fn(&AppHa
     let menu = Menu::with_items(app, &[&open, &call, &profile, &settings, &sep1, &dnd_item, &about, &sep2, &quit])?;
     let icon = TrayIconBuilder::with_id("main-tray")
         .icon(Image::from_bytes(if dnd { TRAY_DND } else { TRAY_IDLE })?)
-        .tooltip(format!("MyFaceTalk — {}", if dnd { l.dnd_state } else { l.idle }))
+        .tooltip(format!("{} — {}", crate::app_title(), if dnd { l.dnd_state } else { l.idle }))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| on_menu(app, event.id.as_ref()))
@@ -179,7 +179,8 @@ impl Tray {
         if let Ok(image) = Image::from_bytes(bytes) {
             let _ = self.icon.set_icon(Some(image));
         }
-        let tip = if detail.is_empty() { format!("MyFaceTalk — {state}") } else { format!("MyFaceTalk — {state}\n{detail}") };
+        let name = crate::app_title();
+        let tip = if detail.is_empty() { format!("{name} — {state}") } else { format!("{name} — {state}\n{detail}") };
         let _ = self.icon.set_tooltip(Some(tip.clone()));
         *self.shown.lock().unwrap_or_else(|e| e.into_inner()) = (look, tip);
     }

@@ -21,6 +21,8 @@ const BROWSER_ARGS: &str =
 const MAIN_SIZE: (f64, f64) = (560.0, 680.0);
 const MAIN_MIN: (f64, f64) = (420.0, 540.0);
 const INCOMING_SIZE: (f64, f64) = (380.0, 250.0);
+/// The settings window (CSS pixels): fixed, sized so the tallest page fits without a scroll bar.
+const SETTINGS_SIZE: (f64, f64) = (720.0, 640.0);
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
@@ -379,9 +381,32 @@ fn e2e() -> bool {
     std::env::var_os("MYFACETALK_E2E").is_some()
 }
 
+/// A second copy on the same PC for trying calls (MYFACETALK_INSTANCE=2, `npm run start:2`): it runs
+/// next to the first one with its own data folder, WebView2 profile and peer port (47554 + n − 1),
+/// never hands over to the first copy and never writes autostart.
+fn instance() -> Option<u16> {
+    std::env::var("MYFACETALK_INSTANCE").ok().and_then(|n| n.trim().parse().ok()).filter(|&n| n > 1)
+}
+
+/// Runs next to another copy: tests and numbered instances.
+fn side_by_side() -> bool {
+    e2e() || instance().is_some()
+}
+
+/// "MyFaceTalk", or "MyFaceTalk (2)" for a numbered instance, so the two copies can be told apart.
+pub(crate) fn app_title() -> String {
+    match instance() {
+        Some(n) => format!("MyFaceTalk ({n})"),
+        None => "MyFaceTalk".into(),
+    }
+}
+
+/// The WebView2 profile of a numbered instance (the first copy keeps Tauri's default).
+static WEBVIEW_DIR: OnceLock<std::path::PathBuf> = OnceLock::new();
+
 #[tauri::command]
 fn set_autostart(app: AppHandle, on: bool) -> Result<bool, String> {
-    if e2e() {
+    if side_by_side() {
         // Tests must not change the login items the user's own copy uses.
         return Ok(on);
     }
@@ -439,6 +464,62 @@ fn close_incoming(app: AppHandle) {
     hide_incoming(&app);
 }
 
+/// The tab the settings window opens on (read by its page once it loads).
+static SETTINGS_TAB: Mutex<String> = Mutex::new(String::new());
+
+/// Opens the settings window on `tab`, or brings it forward and switches the tab when it is open.
+/// Its own window with a fixed size: it cannot be resized or maximized, and its pages never scroll.
+fn open_settings_window(app: &AppHandle, tab: &str) {
+    let tab = if tab.is_empty() { "general" } else { tab };
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = app.emit_to("settings", "settings-tab", tab);
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    *lock(&SETTINGS_TAB) = tab.to_string();
+    let built = window(app, "settings", "settings.html")
+        .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .center()
+        .build();
+    match built {
+        Ok(w) => permissions::allow_media(&w),
+        Err(e) => eprintln!("settings window: {e}"),
+    }
+}
+
+#[tauri::command]
+async fn open_settings(app: AppHandle, tab: String) {
+    open_settings_window(&app, &tab);
+}
+
+#[tauri::command]
+fn settings_tab() -> String {
+    let tab = lock(&SETTINGS_TAB).clone();
+    if tab.is_empty() { "general".into() } else { tab }
+}
+
+/// The settings page has drawn itself: show the window (it starts hidden, so it never flashes blank).
+#[tauri::command]
+fn settings_ready(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// Closes the settings window for good (its camera test, if any, ends with it).
+#[tauri::command]
+fn close_settings(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.destroy();
+    }
+}
+
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     quit(&app);
@@ -457,9 +538,15 @@ fn quit(app: &AppHandle) {
 fn on_tray_menu(app: &AppHandle, id: &str) {
     match id {
         "open" => show_main(app),
-        "call" | "profile" | "settings" | "about" => {
+        "call" | "profile" => {
             show_main(app);
             let _ = app.emit_to("main", "host-action", id);
+        }
+        // Settings has its own window; built off the menu handler so the window loop is never waited on.
+        "settings" | "about" => {
+            let app = app.clone();
+            let tab = if id == "about" { "about" } else { "general" };
+            tauri::async_runtime::spawn(async move { open_settings_window(&app, tab) });
         }
         "dnd" => {
             let host = host(app);
@@ -474,10 +561,14 @@ fn on_tray_menu(app: &AppHandle, id: &str) {
 
 fn window<'a>(app: &'a AppHandle, label: &str, page: &str) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
-        .title("MyFaceTalk")
+        .title(app_title())
         .decorations(false)
         .visible(false)
         .additional_browser_args(BROWSER_ARGS);
+    let builder = match WEBVIEW_DIR.get() {
+        Some(dir) => builder.data_directory(dir.clone()),
+        None => builder,
+    };
     #[cfg(target_os = "windows")]
     let builder = builder.shadow(true);
     builder
@@ -514,13 +605,14 @@ fn build_windows(app: &AppHandle, settings: &Value) -> tauri::Result<(WebviewWin
 pub fn run() {
     let start_hidden = std::env::args().any(|a| a == "--hidden");
     let mut builder = tauri::Builder::default();
-    // Tests run their own copy next to the user's (own data folder and port), so it must not hand over to it.
-    if !e2e() {
+    // Tests and numbered instances run their own copy next to the user's (own data folder and port),
+    // so they must not hand over to it.
+    if !side_by_side() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)));
     }
     builder
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![core_endpoint, main_ready, set_language, set_autostart, open_main, close_main, present_incoming, close_incoming, quit_app, tray_texts, tray_state, tray_menu, fit_min_width])
+        .invoke_handler(tauri::generate_handler![core_endpoint, main_ready, set_language, set_autostart, open_main, close_main, present_incoming, close_incoming, open_settings, settings_tab, settings_ready, close_settings, quit_app, tray_texts, tray_state, tray_menu, fit_min_width])
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = APP.set(handle.clone());
@@ -528,7 +620,17 @@ pub fn run() {
                 Some(dir) => std::path::PathBuf::from(dir),
                 None => app.path().app_data_dir()?,
             };
-            let peer_port = std::env::var("MYFACETALK_PEER_PORT").ok().and_then(|p| p.parse().ok());
+            let data_dir = match instance() {
+                Some(n) => data_dir.join(format!("instance-{n}")),
+                None => data_dir,
+            };
+            if instance().is_some() {
+                let _ = WEBVIEW_DIR.set(data_dir.join("webview"));
+            }
+            let peer_port = std::env::var("MYFACETALK_PEER_PORT")
+                .ok()
+                .and_then(|p| p.parse().ok())
+                .or_else(|| instance().map(|n| phone_core::store::DEFAULT_PEER_PORT + n - 1));
             let mut origins: Vec<String> = ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"].map(String::from).to_vec();
             if let Some(dev) = &app.config().build.dev_url {
                 origins.push(dev.origin().ascii_serialization());

@@ -66,6 +66,8 @@ const WEB_FEATURES = {
   "Do not disturb from the toolbar shows a slashed bell and answers calls busy": ["settings.dnd", "call.busy"],
   "settings: ring time, internal-only switch, call port change and a busy port": ["settings.ringSeconds", "settings.lanOnlySwitch", "settings.peerPort"],
   "settings: camera, microphone and speaker lists and a device test": ["settings.devices"],
+  "calls are recorded when automatic recording is on; the other side is told; recording stops and starts by hand": ["record.call", "settings.autoRecord"],
+  "a recorded call opens again from Recent calls: it plays, seeks, and can be deleted": ["record.playback", "settings.autoRecord"],
   "settings: camera resolution and microphone sensitivity, in the test and in a call": ["settings.cameraResolution", "settings.micGain"],
   "the side panel can be dragged wider and keeps that width while the app runs": ["sidebar.resize"],
   "web version: the server serves the page, the tab hint and the notification button show": ["web.mode"],
@@ -108,7 +110,14 @@ export async function webTests() {
     for (const p of Object.values(pages)) p.close();
     edge?.kill();
     for (const c of cores) c.child.kill();
-    setTimeout(() => fs.rmSync(tmp, { recursive: true, force: true }), 500);
+    // The browser and the cores may hold files a little longer (recordings): retry, never crash the run.
+    setTimeout(() => {
+      try {
+        fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+      } catch (e) {
+        console.log(`  (could not remove ${tmp}: ${e.code})`);
+      }
+    }, 500);
   };
   const A = () => pages.A;
   const B = () => pages.B;
@@ -152,6 +161,11 @@ export async function webTests() {
         }
         equal(await S(A(), "S.mode"), "web", "mode");
         equal(await S(A(), "S.listen.port"), cores[0].peer, "A peer port");
+        // Automatic recording is off by default; these tests turn it on (and test it off later).
+        for (const p of [A(), B()]) {
+          equal(await S(p, "S.settings.autoRecord"), false, "auto recording off by default");
+          await op(p, "settings.save", { settings: { autoRecord: true } });
+        }
         const status = await A().eval("document.querySelector('.statusbar').textContent");
         assert(status.includes(String(cores[0].peer)), "status bar shows the phone port");
         await shot(A(), "web-welcome.png");
@@ -244,6 +258,28 @@ export async function webTests() {
       },
     ],
     [
+      "calls are recorded when automatic recording is on; the other side is told; recording stops and starts by hand",
+      async () => {
+        equal(await S(A(), "S.settings.autoRecord"), true, "auto recording turned on");
+        for (const p of [A(), B()]) await p.waitFor("window.__myfacetalk.recorder.active", { message: "recording started by itself" });
+        await A().waitFor("!document.querySelector('.callview .rec-badge').classList.contains('hidden')", { message: "REC mark on A" });
+        await A().waitFor("window.__myfacetalk.media.peerRec === true && !document.querySelector('.callview .peer-rec').classList.contains('hidden')", { message: "A is told B records" });
+        await sleep(2500);
+        await shot(A(), "web-call-recording.png");
+        // B stops by hand: A hears of it; B's auto recording leaves this call alone.
+        await B().click(".callview [data-act=record]");
+        await B().waitFor("!window.__myfacetalk.recorder.active", { message: "B stopped" });
+        await A().waitFor("window.__myfacetalk.media.peerRec === false", { message: "A told B stopped" });
+        await B().waitFor("window.__myfacetalk.S.recordings.length === 1 && window.__myfacetalk.S.recordings[0].size > 0", { message: "B's recording saved" });
+        await sleep(400);
+        equal(await B().eval("window.__myfacetalk.recorder.active"), false, "auto recording does not start again");
+        await B().click(".callview [data-act=record]");
+        await B().waitFor("window.__myfacetalk.recorder.active", { message: "B records again" });
+        await A().waitFor("window.__myfacetalk.media.peerRec === true", { message: "A told B records again" });
+        await sleep(1500);
+      },
+    ],
+    [
       "hanging up ends the call on both sides and files it",
       async () => {
         await B().click(".callview [data-act=hangup]");
@@ -251,6 +287,58 @@ export async function webTests() {
         await A().waitFor("!window.__myfacetalk.S.call", { message: "call screen closes", timeout: 5000 });
         equal(await A().eval("document.querySelector('.callview').classList.contains('hidden')"), true, "call screen hidden");
         await A().waitFor("[...document.querySelectorAll('.main .call-chip')].length > 0", { message: "call record in the chat" });
+      },
+    ],
+    [
+      "a recorded call opens again from Recent calls: it plays, seeks, and can be deleted",
+      async () => {
+        for (const p of [A(), B()]) await p.waitFor("!window.__myfacetalk.recorder.active", { message: "recording ends with the call" });
+        await A().waitFor("window.__myfacetalk.S.recordings.length === 1", { message: "A's recording listed" });
+        const rec = await S(A(), "S.recordings[0]");
+        equal(rec.call, await S(A(), "S.history[0].call"), "recording belongs to the call in the history");
+        assert(rec.size > 20000 && rec.duration >= 3, `recording size ${rec.size}, ${rec.duration} s`);
+        // B stopped and started again: two parts of one call.
+        await B().waitFor("window.__myfacetalk.S.recordings.length === 2", { message: "B has two parts" });
+        await A().click(".sidebar .tab[data-tab=recent]");
+        await A().waitFor("document.querySelector('.sidebar .row .row-play')", { message: "play button on the recorded call" });
+        await A().click(".sidebar .row .row-play");
+        await A().waitFor("document.querySelector('.player video')?.readyState >= 2", { message: "recording loads", timeout: 15000 });
+        await A().waitFor("Number.isFinite(document.querySelector('.player video').duration) && document.querySelector('.player video').duration > 2", { message: "length known", timeout: 15000 });
+        const v = await A().eval("(() => { const v = document.querySelector('.player video'); return { w: v.videoWidth, h: v.videoHeight, d: v.duration }; })()");
+        equal([v.w, v.h], [1280, 720], "recorded picture size");
+        await A().eval("(() => { const v = document.querySelector('.player video'); v.currentTime = 1.5; })()");
+        await A().waitFor("Math.abs(document.querySelector('.player video').currentTime - 1.5) < 0.6", { message: "seeks" });
+        await A().eval("document.querySelector('.player video').play()");
+        await A().waitFor("document.querySelector('.player video').currentTime > 1.8", { message: "plays", timeout: 8000 });
+        await shot(A(), "web-recording-player.png");
+        // B: two parts to choose from.
+        await B().click(".sidebar .tab[data-tab=recent]");
+        await B().waitFor("document.querySelector('.sidebar .row .row-play')");
+        await B().click(".sidebar .row .row-play");
+        await B().waitFor("document.querySelectorAll('.player-parts [data-part]').length === 2", { message: "two parts" });
+        await B().click(".player-parts [data-part='1']");
+        await B().waitFor("document.querySelector('.player-parts [data-part=\"1\"]').classList.contains('on')");
+        await B().eval("document.querySelectorAll('.modal-back').forEach((b) => b.remove())");
+        // Delete from the player (after confirming); the history entry stays.
+        const entries = await S(A(), "S.history.length");
+        await A().click(".player-dialog .modal-foot .btn.danger");
+        await A().click(".modal-back:last-child .btn.danger");
+        await A().waitFor("window.__myfacetalk.S.recordings.length === 0", { message: "recording deleted" });
+        equal(await S(A(), "S.history.length"), entries, "history entry kept");
+        await A().waitFor("!document.querySelector('.sidebar .row .row-play')", { message: "play button gone" });
+        await A().eval("document.querySelectorAll('.modal-back').forEach((b) => b.remove())");
+        // Auto recording off: the next call is not recorded.
+        await op(A(), "settings.save", { settings: { autoRecord: false } });
+        await op(B(), "settings.save", { settings: { autoRecord: false } });
+        await op(A(), "call.start", { host: "127.0.0.1", port: cores[1].peer, video: false });
+        await B().waitFor("document.querySelector('.incoming-card')");
+        await B().click(".incoming-card [data-act=voice]");
+        for (const p of [A(), B()]) await p.waitFor("window.__myfacetalk.S.call?.state === 'active'", { timeout: 20000 });
+        await sleep(1200);
+        equal(await A().eval("window.__myfacetalk.recorder.active"), false, "not recorded with auto recording off");
+        await A().click(".callview [data-act=hangup]");
+        for (const p of [A(), B()]) await p.waitFor("!window.__myfacetalk.S.call", { timeout: 5000 });
+        for (const p of [A(), B()]) await op(p, "settings.save", { settings: { autoRecord: true } });
       },
     ],
     [
@@ -450,7 +538,20 @@ export async function webTests() {
         await A().waitFor(`document.querySelectorAll('.sidebar .row').length === ${before}`, { message: "every call listed" });
         await rightClick(A(), ".sidebar .row");
         await pick(A(), "Delete entry");
+        // A recorded call asks first (its recording goes too).
+        await sleep(200);
+        await A().eval("document.querySelector('.modal .btn.danger')?.click()");
         await A().waitFor(`window.__myfacetalk.S.history.length === ${before - 1}`, { message: "entry deleted" });
+        // The count of kept calls, and each row's own delete button (which does not open the row).
+        equal(await A().eval("window.__myfacetalk.S.historyMax"), 100, "calls kept");
+        await A().waitFor(`document.querySelector('.sidebar .list-count')?.textContent.trim() === "${before - 1} / 100"`, { message: "count shown" });
+        const selected = await A().eval("window.__myfacetalk.S.selected");
+        const id = await A().eval("document.querySelector('.sidebar .row').dataset.history");
+        await A().click(".sidebar .row .row-del");
+        await sleep(200);
+        await A().eval("document.querySelector('.modal .btn.danger')?.click()");
+        await A().waitFor(`window.__myfacetalk.S.history.length === ${before - 2} && !window.__myfacetalk.S.history.some((e) => e.id === "${id}")`, { message: "deleted with the row's button" });
+        equal(await A().eval("window.__myfacetalk.S.selected"), selected, "the delete button does not open the row");
         await A().click(".sidebar .list-action");
         await A().click(".modal .btn.danger");
         await A().waitFor("window.__myfacetalk.S.history.length === 0 && !!document.querySelector('.sidebar .empty')", { message: "history cleared" });
@@ -504,12 +605,21 @@ export async function webTests() {
         await A().click(".toolbar [data-act=settings]");
         await A().click(".settings-dialog .stab[data-tab=devices]");
         await A().waitFor("document.querySelectorAll('.settings-page .select').length === 4", { message: "three device lists and the resolution" });
+        // Cameras and microphones are listed by name (not only "Default"), and one can be chosen.
+        const items = (key) => `[...document.querySelectorAll('.set-row[data-device=${key}] .select-item')]`;
+        for (const key of ["camera", "microphone"]) {
+          const count = await A().eval(`${items(key)}.length`);
+          assert(count >= 2, `${key} list has the devices, not only Default: ${count}`);
+          await A().eval(`${items(key)}[1].click()`);
+          await A().waitFor(`!!window.__myfacetalk.S.settings.${key}`, { message: `${key} chosen` });
+        }
         await A().click(".settings-page .device-test .btn");
         await A().waitFor("document.querySelector('.device-test video').videoWidth > 0", { message: "camera preview", timeout: 15000 });
         await shot(A(), "web-device-test.png");
         await A().click(".settings-page .device-test .btn");
         await A().waitFor("!document.querySelector('.device-test video').srcObject", { message: "test stopped" });
         await A().eval("document.querySelector('.settings-dialog .modal-head .close').click()");
+        await op(A(), "settings.save", { settings: { camera: "", microphone: "" } });
       },
     ],
     [
@@ -532,13 +642,20 @@ export async function webTests() {
         await A().waitFor("document.querySelector('.device-test .test-size').textContent === '640 × 360'", { message: "size shown" });
         // Sensitivity: 0 % silences the meter, 200 % moves it.
         const steppers = "[...document.querySelectorAll('.settings-page .stepper')]";
-        await A().eval(`(() => { const i = ${steppers}.at(-1).querySelector('input'); i.value = '0'; i.dispatchEvent(new Event('change')); })()`);
+        // The slide bar sits between − and the value, and moves with it.
+        assert(await A().eval("!!document.querySelector('.mic-gain .stepper .step.minus + .step-slider + .step-box')"), "slide bar between − and the value");
+        await A().eval(`(() => { const r = ${steppers}.at(-1).querySelector('.step-slider'); r.value = '50'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); })()`);
+        await A().waitFor("window.__myfacetalk.S.settings.micGain === 50", { message: "slide bar saves the sensitivity" });
+        equal(await A().eval(`${steppers}.at(-1).querySelector('.step-box input').value`), "50", "value box follows the slide bar");
+        await A().eval(`(() => { const i = ${steppers}.at(-1).querySelector('.step-box input'); i.value = '0'; i.dispatchEvent(new Event('change')); })()`);
         await A().waitFor("window.__myfacetalk.S.settings.micGain === 0", { message: "sensitivity saved" });
+        equal(await A().eval(`${steppers}.at(-1).querySelector('.step-slider').value`), "0", "slide bar follows the value box");
         await sleep(600);
         const silent = await A().eval("(async () => { let m = 0; for (let k = 0; k < 15; k++) { m = Math.max(m, parseFloat(document.querySelector('.meter i').style.width) || 0); await new Promise((r) => setTimeout(r, 60)); } return m; })()");
-        await A().eval(`(() => { const i = ${steppers}.at(-1).querySelector('input'); i.value = '200'; i.dispatchEvent(new Event('change')); })()`);
+        await A().eval(`(() => { const i = ${steppers}.at(-1).querySelector('.step-box input'); i.value = '200'; i.dispatchEvent(new Event('change')); })()`);
         await A().waitFor("window.__myfacetalk.S.settings.micGain === 200");
-        const loud = await A().eval("(async () => { let m = 0; for (let k = 0; k < 40; k++) { m = Math.max(m, parseFloat(document.querySelector('.meter i').style.width) || 0); await new Promise((r) => setTimeout(r, 60)); } return m; })()");
+        // The fake microphone beeps about once a second: watch up to 6 s, stop at the first loud frame.
+        const loud = await A().eval("(async () => { let m = 0; for (let k = 0; k < 100 && m <= 5; k++) { m = Math.max(m, parseFloat(document.querySelector('.meter i').style.width) || 0); await new Promise((r) => setTimeout(r, 60)); } return m; })()");
         assert(silent < 2 && loud > 5, `meter follows the sensitivity: ${silent}% at 0 %, ${loud}% at 200 %`);
         await shot(A(), "web-device-settings.png");
         await A().click(".settings-page .device-test .btn");

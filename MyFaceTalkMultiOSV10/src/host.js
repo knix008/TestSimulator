@@ -31,6 +31,14 @@ export const host = {
   openMain: () => isDesktop && invoke("open_main"),
   closeIncoming: () => isDesktop && invoke("close_incoming"),
   presentIncoming: (height) => isDesktop && invoke("present_incoming", { height }).catch(() => {}),
+  /** The settings window: opens it (or brings it forward) on a tab. */
+  openSettings: (tab = "general") => isDesktop && invoke("open_settings", { tab }).catch(() => {}),
+  /** In the settings window: the tab it was opened on, then show it once drawn. */
+  settingsTab: () => (isDesktop ? invoke("settings_tab") : Promise.resolve("general")),
+  settingsReady: () => isDesktop && invoke("settings_ready").catch(() => {}),
+  closeSettings: () => isDesktop && invoke("close_settings").catch(() => {}),
+  /** In the settings window: opened again on another tab. */
+  onSettingsTab: (fn) => (isDesktop ? listen("settings-tab", (e) => fn(e.payload)) : Promise.resolve(() => {})),
   /** Tray menu picks ("call", "profile", "settings", "about"). */
   onAction: (fn) => (isDesktop ? listen("host-action", (e) => fn(e.payload)) : Promise.resolve(() => {})),
 };

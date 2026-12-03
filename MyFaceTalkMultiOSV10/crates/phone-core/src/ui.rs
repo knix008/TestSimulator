@@ -1,4 +1,5 @@
-//! The UI port: a WebSocket for the page (`/ws`) and, in web mode, the page's files.
+//! The UI port: a WebSocket for the page (`/ws`), recorded calls (`/rec/<id>.webm`) and, in web mode,
+//! the page's files.
 //!
 //! Only this computer can reach it (the host binds it to a loopback address). A WebSocket is accepted
 //! from the UI port's own pages, from the configured origins with the token, or from a client that sends
@@ -10,8 +11,9 @@ use serde_json::{json, Value};
 use std::io;
 use std::net::SocketAddr;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, mpsc};
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
@@ -113,6 +115,9 @@ async fn serve(shared: Arc<Shared>, mut stream: TcpStream, own: SocketAddr) -> i
     if head.method != "GET" && head.method != "HEAD" {
         return respond(&mut stream, 405, "text/plain", b"method not allowed").await;
     }
+    if let Some(name) = head.path.strip_prefix("/rec/") {
+        return serve_recording(&shared, &mut stream, &head, own, name).await;
+    }
     let Some(root) = shared.static_dir.clone() else { return respond(&mut stream, 404, "text/plain", b"not found").await };
     match static_file(&root, &head.path) {
         Some(path) => match tokio::fs::read(&path).await {
@@ -121,6 +126,73 @@ async fn serve(shared: Arc<Shared>, mut stream: TcpStream, own: SocketAddr) -> i
         },
         None => respond(&mut stream, 404, "text/plain", b"not found").await,
     }
+}
+
+/// A recorded call for the player. The desktop page sends the token (its page lives on another origin);
+/// the web page is served by this port itself. Ids are random 128-bit values, never guessed.
+async fn serve_recording(shared: &Shared, stream: &mut TcpStream, head: &Head, own: SocketAddr, name: &str) -> io::Result<()> {
+    let token_ok = query_value(&head.query, "t") == Some(shared.token.as_str());
+    let same_origin = head.get("Origin").is_none_or(|o| {
+        let port = own.port();
+        let o = o.trim_end_matches('/').to_ascii_lowercase();
+        [format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}"), format!("http://[::1]:{port}")].contains(&o)
+    });
+    if !(token_ok || (shared.static_dir.is_some() && same_origin) || (shared.mode == "web" && same_origin)) {
+        return respond(stream, 403, "text/plain", b"forbidden").await;
+    }
+    let id = name.strip_suffix(".webm").unwrap_or("");
+    let Some(path) = shared.recording_file(id) else { return respond(stream, 404, "text/plain", b"not found").await };
+    let Ok(mut file) = tokio::fs::File::open(&path).await else { return respond(stream, 404, "text/plain", b"not found").await };
+    let size = file.metadata().await?.len();
+    let (start, end, partial) = match head.get("Range").and_then(|r| byte_range(r, size)) {
+        Some((a, b)) => (a, b, true),
+        None if head.get("Range").is_some() && size > 0 => {
+            let reply = format!("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{size}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            stream.write_all(reply.as_bytes()).await?;
+            return stream.shutdown().await;
+        }
+        None => (0, size.saturating_sub(1), false),
+    };
+    let length = if size == 0 { 0 } else { end - start + 1 };
+    let status = if partial { "206 Partial Content" } else { "200 OK" };
+    let range = if partial { format!("Content-Range: bytes {start}-{end}/{size}\r\n") } else { String::new() };
+    let reply = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: video/webm\r\nContent-Length: {length}\r\nAccept-Ranges: bytes\r\n{range}Cache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(reply.as_bytes()).await?;
+    if head.method == "GET" && length > 0 {
+        file.seek(io::SeekFrom::Start(start)).await?;
+        let mut left = length;
+        let mut buf = vec![0u8; 64 * 1024];
+        while left > 0 {
+            let want = left.min(buf.len() as u64) as usize;
+            let n = file.read(&mut buf[..want]).await?;
+            if n == 0 {
+                break;
+            }
+            stream.write_all(&buf[..n]).await?;
+            left -= n as u64;
+        }
+    }
+    stream.shutdown().await
+}
+
+/// One "bytes=a-b" range (also "a-" and "-n") inside a file of `size` bytes: the first and last byte.
+fn byte_range(header: &str, size: u64) -> Option<(u64, u64)> {
+    let spec = header.trim().strip_prefix("bytes=")?.split(',').next()?.trim();
+    let (a, b) = spec.split_once('-')?;
+    if size == 0 {
+        return None;
+    }
+    let (start, end) = if a.is_empty() {
+        let n: u64 = b.parse().ok()?;
+        (size.saturating_sub(n), size - 1)
+    } else {
+        let start: u64 = a.parse().ok()?;
+        let end = if b.is_empty() { size - 1 } else { b.parse::<u64>().ok()?.min(size - 1) };
+        (start, end)
+    };
+    (start <= end && start < size).then_some((start, end))
 }
 
 /// The file for a URL path inside `root`; `..` and absolute parts are refused.
@@ -187,8 +259,12 @@ async fn respond(stream: &mut TcpStream, code: u16, kind: &str, body: &[u8]) -> 
     stream.shutdown().await
 }
 
-/// One page: requests in, responses and events out.
+/// Numbers the page connections (a recording belongs to the connection that started it).
+static SESSIONS: AtomicU64 = AtomicU64::new(1);
+
+/// One page: requests in, responses and events out; binary messages are pieces of a recording.
 async fn session(shared: Arc<Shared>, ws: WebSocketStream<TcpStream>) {
+    let me = SESSIONS.fetch_add(1, Ordering::Relaxed);
     let (mut sink, mut source) = ws.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     let writer = tokio::spawn(async move {
@@ -219,10 +295,23 @@ async fn session(shared: Arc<Shared>, ws: WebSocketStream<TcpStream>) {
     while let Some(Ok(frame)) = source.next().await {
         let text = match frame {
             Ws::Text(text) => text.to_string(),
+            // Written here, in order, before the next message is read (so rec.stop comes after the last piece).
+            Ws::Binary(data) => {
+                shared.rec_chunk(&data);
+                continue;
+            }
             Ws::Close(_) => break,
             _ => continue,
         };
         let Ok(request) = serde_json::from_str::<Value>(&text) else { continue };
+        if request["op"] == "rec.start" {
+            let reply = match shared.rec_start(&request, me) {
+                Ok(data) => json!({ "re": request["rq"], "ok": true, "data": data }),
+                Err(error) => json!({ "re": request["rq"], "ok": false, "error": error }),
+            };
+            let _ = tx.send(reply.to_string());
+            continue;
+        }
         let shared = shared.clone();
         let tx = tx.clone();
         tokio::spawn(async move {
@@ -238,11 +327,24 @@ async fn session(shared: Arc<Shared>, ws: WebSocketStream<TcpStream>) {
     forwarder.abort();
     drop(tx);
     let _ = writer.await;
+    // The page went away while recording (reload, crash): keep what arrived.
+    shared.rec_abandon(me);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn byte_ranges_for_the_player() {
+        assert_eq!(byte_range("bytes=0-", 100), Some((0, 99)));
+        assert_eq!(byte_range("bytes=10-19", 100), Some((10, 19)));
+        assert_eq!(byte_range("bytes=90-500", 100), Some((90, 99)));
+        assert_eq!(byte_range("bytes=-10", 100), Some((90, 99)));
+        assert_eq!(byte_range("bytes=100-", 100), None);
+        assert_eq!(byte_range("bytes=5-2", 100), None);
+        assert_eq!(byte_range("items=0-1", 100), None);
+    }
 
     #[test]
     fn static_paths_stay_inside_the_root() {

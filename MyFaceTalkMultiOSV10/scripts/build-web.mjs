@@ -18,7 +18,8 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 fs.copyFileSync(path.join(root, "target", "release", exe), path.join(out, exe));
 fs.cpSync(path.join(root, "dist"), path.join(out, "web"), { recursive: true });
-fs.rmSync(path.join(out, "web", "incoming.html"), { force: true });
+// Desktop-only windows (the web version shows both inside its page).
+for (const page of ["incoming.html", "settings.html"]) fs.rmSync(path.join(out, "web", page), { force: true });
 console.log(`web version in ${path.relative(root, out)}`);
 
 if (process.argv.includes("--run")) {

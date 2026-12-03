@@ -38,6 +38,8 @@ export class CoreClient {
       return this.reconnectLater();
     }
     const ws = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    this.url = url;
     this.ws = ws;
     ws.onopen = () => {
       this.open = true;
@@ -77,6 +79,21 @@ export class CoreClient {
   reconnectLater() {
     setTimeout(() => this.connect(), this.retry);
     this.retry = Math.min(this.retry * 2, 5000);
+  }
+
+  /** Sends binary data (a piece of a call recording). Waits for the connection like requests do. */
+  sendBinary(data) {
+    if (this.open) this.ws.send(data);
+    else this.queue.push(data);
+  }
+
+  /** The address of a recorded call on the core's port (for the player). */
+  recordingUrl(id) {
+    if (!this.url) return "";
+    const u = new URL(this.url);
+    u.protocol = u.protocol === "wss:" ? "https:" : "http:";
+    u.pathname = `/rec/${id}.webm`;
+    return u.toString();
   }
 
   /** Sends one request; resolves with its data or rejects with `error.code`. */

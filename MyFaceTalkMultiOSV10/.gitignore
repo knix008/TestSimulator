@@ -1,7 +1,33 @@
+# Dependencies
 node_modules/
+
+# Build output (npm run build:* / cargo / tauri build) — removed by `npm run clean`
 dist/
 target/
-release/
-test/report/
+src-tauri/target/
 src-tauri/gen/
+release/
+
+# Test results (npm test) and caches
+test/report/
+.vite/
 *.log
+npm-debug.log*
+
+# Local environment and signing keys
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

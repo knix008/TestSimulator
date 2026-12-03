@@ -95,6 +95,8 @@ export class CallMedia {
     this.screenTrack = null;
     this.peerMic = true;
     this.peerCam = false;
+    /** The other side records the call. */
+    this.peerRec = false;
     this.remoteVideoLive = false;
     this.connection = "new";
   }
@@ -247,6 +249,7 @@ export class CallMedia {
     if (id !== this.callId || !params) return;
     if ("mic" in params) this.peerMic = !!params.mic;
     if ("cam" in params) this.peerCam = !!params.cam;
+    if ("rec" in params) this.peerRec = !!params.rec;
     this.onChange();
   }
 

@@ -149,6 +149,7 @@ impl Shared {
             at: info.created,
             duration: if info.answered > 0 { now.saturating_sub(info.answered) / 1000 } else { 0 },
             result,
+            call: info.id.clone(),
         };
         let chat = ChatEntry { id: store::new_id(), from: "system".into(), kind: "call".into(), text: String::new(), at: now, ok: true, call: Some(entry.clone()) };
         let unread = {
@@ -167,6 +168,8 @@ impl Shared {
         };
         self.emit(json!({ "ev": "call", "call": json!(info) }));
         self.emit(json!({ "ev": "history", "entry": entry }));
+        // A call pushed out of the newest MAX_HISTORY takes its recording with it.
+        self.prune_recordings();
         self.emit(json!({ "ev": "message", "key": info.key, "entry": chat, "unread": unread }));
         self.hooks.call_changed(None);
     }
@@ -461,7 +464,7 @@ impl Shared {
                 let _ = writer.shutdown().await;
             });
             // Note it like a missed call, so the user sees who tried.
-            let entry = HistoryEntry { id: store::new_id(), dir: "in".into(), host, port, name, video: peer_video, at: store::now_ms(), duration: 0, result: if dnd { "dnd".into() } else { "busy".into() } };
+            let entry = HistoryEntry { id: store::new_id(), dir: "in".into(), host, port, name, video: peer_video, at: store::now_ms(), duration: 0, result: if dnd { "dnd".into() } else { "busy".into() }, call: String::new() };
             {
                 let mut store = lock(&self.store);
                 store.push_history(entry.clone());

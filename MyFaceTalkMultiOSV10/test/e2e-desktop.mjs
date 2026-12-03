@@ -118,10 +118,11 @@ function peerAnswers(port) {
 
 const DESKTOP_FEATURES = {
   "the window starts at its minimum width (the toolbar's own), no button is cut off anywhere": ["window.layout"],
+  "settings is its own fixed-size window: labelled tabs with their own icons, no scroll bar on any page": ["settings.window", "settings.devices", "settings.micGain"],
   "the tray menu follows the language setting": ["tray.language"],
   "an incoming call pops up its window with the caller's information": ["incoming.window", "incoming.info", "tray.states"],
   "answering hides the popup and the main window takes the call": ["call.voice", "incoming.window"],
-  "two copies of the desktop app call each other: video and sound flow both ways": ["call.video", "window.layout"],
+  "two copies of the desktop app call each other: video and sound flow both ways": ["call.video", "window.layout", "record.call", "record.playback"],
   "tray menu items open what they say; Do not disturb from the tray": ["tray.menu", "tray.states", "settings.dnd"],
   "maximize and restore; the close button turns red under the mouse": ["window.minMax", "window.closeHover"],
   "the start-with-the-computer switch (not written to the system in a test run)": ["settings.autostart"],
@@ -146,7 +147,9 @@ export async function desktopTests() {
   let callerHttp;
   let mainB;
   let incomingB;
+  let settings;
   const cleanup = async () => {
+    settings?.close();
     main?.close();
     incoming?.close();
     mainB?.close();
@@ -156,12 +159,34 @@ export async function desktopTests() {
     caller?.kill();
     if (app && app.exitCode === null) app.kill();
     await sleep(800);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch (e) {
+      console.log(`  (could not remove ${tmp}: ${e.code})`);
+    }
   };
   const tray = (id) => main.eval(`window.__TAURI_INTERNALS__.invoke('tray_menu', { id: '${id}' })`);
   const trayState = () => main.eval("window.__TAURI_INTERNALS__.invoke('tray_state')");
   const visible = (page, label) => page.eval("window.__TAURI_INTERNALS__.invoke('plugin:window|is_visible', { label: '" + label + "' })");
   const closeDialogs = () => main.eval("document.querySelectorAll('.modal-back').forEach((b) => b.remove())");
+  /** The settings window (its own window): `how` opens it; resolves with its page once drawn and shown. */
+  const settingsOpen = () => waitForTargets(debugPort, () => true, 2000).then((list) => list.some((t) => t.url.includes("settings.html"))).catch(() => false);
+  async function openSettings(how = () => main.eval("document.querySelector('.toolbar [data-act=settings]').click()")) {
+    await how();
+    const [target] = await waitForTargets(debugPort, (t) => t.url.includes("settings.html"), 10000);
+    settings = await new Page(target).open();
+    await settings.waitFor("document.querySelector('.settings-page')?.children.length > 0", { message: "settings page drawn" });
+    await settings.waitFor("window.__TAURI_INTERNALS__.invoke('plugin:window|is_visible', { label: 'settings' })", { message: "settings window shown" });
+    return settings;
+  }
+  async function closeSettings() {
+    await settings.eval("document.querySelector('.modal-foot .close-btn').click()").catch(() => {});
+    settings.close();
+    settings = null;
+    const end = Date.now() + 5000;
+    while ((await settingsOpen()) && Date.now() < end) await sleep(100);
+    assert(!(await settingsOpen()), "settings window closed");
+  }
   /** Starts the app with this run's data, profile and port, and attaches to its two windows. */
   async function startApp() {
     debugPort = await freePort(9420);
@@ -237,16 +262,69 @@ export async function desktopTests() {
         equal(await main.eval(clippedIn(".conv-head button, .info-panel button")), [], "clipped buttons with the details panel open");
         await main.eval("document.querySelector('.conv-actions [data-act=info]').click()");
         // Every dialog fits the narrowest window: no footer button is cut off.
-        for (const [act, tab] of [["newContact"], ["profile"], ["newCall"], ["settings", "general"], ["settings", "network"], ["settings", "devices"], ["settings", "about"]]) {
+        for (const act of ["newContact", "profile", "newCall"]) {
           await main.eval(`document.querySelector('.toolbar [data-act=${act}]').click()`);
           await main.waitFor("document.querySelector('.modal')");
-          if (tab) await main.eval(`document.querySelector('.settings-dialog .stab[data-tab=${tab}]').click()`);
-          await sleep(tab === "devices" ? 600 : 150);
-          await main.screenshot(path.join(reportDir, `desktop-narrow-${act}${tab ? `-${tab}` : ""}.png`));
-          equal(await main.eval(clippedIn(".modal button")), [], `clipped buttons in ${act}${tab ? ` (${tab})` : ""}`);
+          await sleep(150);
+          await main.screenshot(path.join(reportDir, `desktop-narrow-${act}.png`));
+          equal(await main.eval(clippedIn(".modal button")), [], `clipped buttons in ${act}`);
           await main.eval("document.querySelectorAll('.modal-back').forEach((b) => b.remove())");
         }
         await M(`client.op("contact.delete", { id: ${JSON.stringify(c.id)} })`);
+      },
+    ],
+    [
+      "settings is its own fixed-size window: labelled tabs with their own icons, no scroll bar on any page",
+      async () => {
+        await openSettings();
+        equal(await main.eval("!!document.querySelector('.modal')"), false, "no dialog inside the main window");
+        const inv = (c) => settings.eval(`window.__TAURI_INTERNALS__.invoke('plugin:window|${c}', { label: 'settings' })`);
+        equal(await inv("is_resizable"), false, "settings window cannot be resized");
+        equal(await inv("is_maximizable"), false, "settings window cannot be maximized");
+        const tabs = await settings.eval(`[...document.querySelectorAll('.stab')].map((b) => ({ tab: b.dataset.tab, label: b.querySelector('span').textContent.trim(),
+          width: b.querySelector('span').getBoundingClientRect().width, icon: b.querySelector('svg').innerHTML }))`);
+        const gear = await settings.eval("document.querySelector('.modal-head svg').innerHTML");
+        equal(tabs.map((x) => x.tab), ["general", "network", "devices", "about"], "tabs");
+        for (const x of tabs) assert(x.label && x.width > 0, `tab ${x.tab} shows its label`);
+        equal(new Set(tabs.map((x) => x.icon)).size, tabs.length, "every tab has its own icon");
+        assert(tabs.every((x) => x.icon !== gear), "no tab uses the Settings gear");
+        // Nothing scrolls, in every language, on every page (Devices with the test running is the tallest).
+        for (const lang of ["ko", "en", "ja"]) {
+          await M(`client.op("settings.save", { settings: { language: "${lang}" } })`);
+          await settings.waitFor(`document.documentElement.lang === "${lang}" && document.querySelector('.settings-page')?.children.length > 0`, { message: `settings window in ${lang}` });
+          for (const tab of ["general", "network", "devices", "about"]) {
+            await settings.eval(`document.querySelector('.stab[data-tab=${tab}]').click()`);
+            if (tab === "devices") {
+              await settings.waitFor("document.querySelector('.device-test .btn')", { message: "devices page drawn", timeout: 15000 });
+              await settings.eval("document.querySelector('.device-test .btn').click()");
+              await settings.waitFor("document.querySelector('.device-test video').videoWidth > 0", { message: "camera test running", timeout: 15000 });
+            } else await sleep(150);
+            const m = await settings.eval(`(() => { const p = document.querySelector('.settings-page'), d = document.documentElement;
+              return { page: p.scrollHeight - p.clientHeight, pageX: p.scrollWidth - p.clientWidth, doc: d.scrollHeight - innerHeight, docX: d.scrollWidth - innerWidth }; })()`);
+            equal(m, { page: 0, pageX: 0, doc: 0, docX: 0 }, `overflow on ${tab} (${lang})`);
+            equal(await settings.eval(clippedIn(".settings-page button, .modal-foot button, .stab")), [], `clipped buttons on ${tab} (${lang})`);
+            await settings.screenshot(path.join(reportDir, `desktop-settings-${lang}-${tab}.png`));
+            if (tab === "devices") {
+              // Camera and microphone can be chosen (their names are listed, not only "Default").
+              for (const key of ["camera", "microphone"]) {
+                const n = await settings.eval(`document.querySelectorAll('.set-row[data-device=${key}] .select-item').length`);
+                assert(n >= 2, `${key} list in the settings window: ${n} items`);
+              }
+              assert(await settings.eval("!!document.querySelector('.mic-gain .step.minus + .step-slider + .step-box')"), "microphone sensitivity slide bar");
+            }
+          }
+        }
+        await M(`client.op("settings.save", { settings: { language: "ko" } })`);
+        // A change made in the settings window reaches the main window through the core.
+        await settings.eval("document.querySelector('.stab[data-tab=general]').click()");
+        await settings.eval("[...document.querySelectorAll('.settings-page .stepper')].at(-1).querySelector('.plus').click()");
+        await main.waitFor("window.__myfacetalk.S.settings.ringSeconds === 50", { message: "ring time saved from the settings window" });
+        await M(`client.op("settings.save", { settings: { ringSeconds: 45 } })`);
+        // Opening it again brings the same window forward on the asked tab.
+        await main.eval("window.__TAURI_INTERNALS__.invoke('open_settings', { tab: 'network' })");
+        await settings.waitFor("document.querySelector('.stab.on')?.dataset.tab === 'network'", { message: "reopened on Network" });
+        equal((await waitForTargets(debugPort, () => true, 2000)).filter((t) => t.url.includes("settings.html")).length, 1, "one settings window");
+        await closeSettings();
       },
     ],
     [
@@ -334,6 +412,11 @@ export async function desktopTests() {
 
         // A has a profile; A calls B with video from its own page.
         await main.eval(`window.__myfacetalk.client.op("profile.save", { profile: { name: "Desk A", department: "QA", position: "Lead" } })`);
+        // Automatic recording is off by default: turned on in both copies for the recording checks below.
+        for (const p of [main, mainB]) {
+          equal(await p.eval("window.__myfacetalk.S.settings.autoRecord"), false, "auto recording off by default");
+          await p.eval(`window.__myfacetalk.client.op("settings.save", { settings: { autoRecord: true } })`);
+        }
         await main.eval(`window.__myfacetalk.client.op("call.start", { host: "127.0.0.1", port: ${peerB}, video: true })`);
         await incomingB.waitFor("document.querySelector('.incoming-card .inc-name')?.textContent === 'Desk A'", { message: "A's name in B's popup" });
         await incomingB.waitFor("window.__TAURI_INTERNALS__.invoke('plugin:window|is_visible', { label: 'incoming' }).then((v) => v === true)", { message: "B's popup shown" });
@@ -369,8 +452,49 @@ export async function desktopTests() {
         await main.eval("document.querySelector('.callview [data-act=chat]').click()");
         await mainB.screenshot(path.join(reportDir, "desktop2-call-B.png"));
 
+        // Recording (turned on above); stopping it by hand leaves the call connected (only the red button hangs up).
+        for (const [k, p] of both) await p.waitFor("window.__myfacetalk.recorder.active", { message: `recording on ${k}` });
+        await sleep(1500);
+        const recIcon = () => main.eval("document.querySelector('.callview [data-act=record] svg').innerHTML");
+        const recording = await recIcon();
+        await main.click(".callview [data-act=record]");
+        await main.waitFor("!window.__myfacetalk.recorder.active", { message: "recording stopped" });
+        assert((await recIcon()) !== recording, "the record button shows a different picture while recording");
+        await main.waitFor("window.__myfacetalk.S.recordings.length === 1", { message: "recording saved while the call goes on" });
+        // The "saved" message shows at the top and never covers (or blocks) the call buttons.
+        await main.waitFor("document.querySelector('.toast')", { message: "saved message shown" });
+        const toastSpot = await main.eval(`(() => {
+          const t = document.querySelector('.toasts').getBoundingClientRect(), c = document.querySelector('.callview .controls').getBoundingClientRect();
+          const b = document.querySelector('.callview [data-act=record]').getBoundingClientRect();
+          const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          return { above: t.bottom <= c.top, top: Math.round(t.top), button: !!hit?.closest('[data-act=record]') };
+        })()`);
+        assert(toastSpot.above && toastSpot.top < 120, `message at the top, above the buttons: ${JSON.stringify(toastSpot)}`);
+        assert(toastSpot.button, "the record button can still be clicked while the message shows");
+        await sleep(1500);
+        for (const [k, p] of both) {
+          equal(await p.eval("window.__myfacetalk.S.call?.state"), "active", `call still connected on ${k} after stopping the recording`);
+          equal(await p.eval("window.__myfacetalk.media.pc?.connectionState"), "connected", `media still flowing on ${k}`);
+        }
+        await mainB.waitFor("window.__myfacetalk.media.peerRec === false", { message: "B told A stopped recording" });
+        await main.click(".callview [data-act=record]");
+        await main.waitFor("window.__myfacetalk.recorder.active", { message: "recording again" });
+        await sleep(1000);
+
         await main.click(".callview [data-act=hangup]");
         for (const [k, p] of both) await p.waitFor("window.__myfacetalk.S.history[0]?.result === 'answered'", { message: `answered call filed on ${k}` });
+        await main.waitFor("window.__myfacetalk.S.recordings.length === 2", { message: "both parts saved when the call ends" });
+        // The saved recording plays in the desktop app too (served by its own core, with the token).
+        const url = await main.eval("window.__myfacetalk.client.recordingUrl(window.__myfacetalk.S.recordings[0].id)");
+        assert(/^http:\/\/127\.0\.0\.1:\d+\/rec\/[0-9a-f]{32}\.webm\?t=/.test(url), `recording address: ${url}`);
+        await main.eval("document.querySelector('.sidebar .tab[data-tab=recent]').click()");
+        await main.waitFor("document.querySelector('.sidebar .row .row-play')", { message: "play button on the recorded call" });
+        await main.eval("document.querySelector('.sidebar .row .row-play').click()");
+        await main.waitFor("document.querySelectorAll('.player-parts [data-part]').length === 2", { message: "two parts in the player" });
+        await main.waitFor("document.querySelector('.player video').readyState >= 2 && document.querySelector('.player video').videoWidth === 1280", { message: "recording plays in the app", timeout: 15000 });
+        await main.waitFor("Number.isFinite(document.querySelector('.player video').duration)", { message: "length known (seekable)", timeout: 15000 });
+        await main.screenshot(path.join(reportDir, "desktop-recording-player.png"));
+        await closeDialogs();
         mainB.eval("window.__TAURI_INTERNALS__.invoke('quit_app')").catch(() => {});
         const end = Date.now() + 10000;
         while (appB.exitCode === null && Date.now() < end) await sleep(100);
@@ -390,10 +514,16 @@ export async function desktopTests() {
         await main.waitFor("window.__myfacetalk.S.settings.dnd === false");
         s = await trayState();
         equal(s.look, "Idle", "tray icon back");
+        // Settings and About open the settings window (on their tab), not the main window.
+        for (const [id, tab] of [["settings", "general"], ["about", "about"]]) {
+          await main.eval("window.__TAURI_INTERNALS__.invoke('close_main')");
+          await main.waitFor("window.__TAURI_INTERNALS__.invoke('plugin:window|is_visible', { label: 'main' }).then((v) => v === false)");
+          await openSettings(() => tray(id));
+          equal(await settings.eval("document.querySelector('.stab.on')?.dataset.tab"), tab, `tray "${id}" opens the settings window on its tab`);
+          await closeSettings();
+        }
         for (const [id, check] of [
           ["profile", "document.querySelector('.modal input[name=name]') && !document.querySelector('.modal input[name=host]')"],
-          ["settings", "document.querySelector('.settings-dialog .stab.on[data-tab=general]')"],
-          ["about", "document.querySelector('.settings-dialog .stab.on[data-tab=about]')"],
           ["call", "document.querySelector('.modal input[name=host]')"],
         ]) {
           await main.eval("window.__TAURI_INTERNALS__.invoke('close_main')");
@@ -438,11 +568,14 @@ export async function desktopTests() {
           await page.send("CSS.forcePseudoState", { nodeId: n.result.nodeId, forcedPseudoClasses: [] });
           return color;
         };
-        await main.click(".toolbar [data-act=settings]");
-        await main.waitFor("document.querySelector('.settings-dialog')");
+        await main.click(".toolbar [data-act=profile]");
+        await main.waitFor("document.querySelector('.modal')");
         equal(await hovered(main, ".modal-head .close"), "rgb(232, 17, 35)", "dialog × under the mouse");
-        equal(await hovered(main, ".modal-foot .btn.close-btn"), "rgb(232, 17, 35)", "Settings' Close button under the mouse");
         await closeDialogs();
+        await openSettings();
+        equal(await hovered(settings, ".modal-head .close"), "rgb(232, 17, 35)", "settings window's × under the mouse");
+        equal(await hovered(settings, ".modal-foot .btn.close-btn"), "rgb(232, 17, 35)", "Settings' Close button under the mouse");
+        await closeSettings();
         await incoming.eval(`(() => { const b = document.createElement('div'); b.className = 'inc-bar'; b.innerHTML = '<button class="win close" id="probe"></button>'; document.body.appendChild(b); })()`);
         equal(await hovered(incoming, "#probe"), "rgb(232, 17, 35)", "incoming window's close under the mouse");
         await incoming.eval("document.getElementById('probe').parentElement.remove()");
@@ -451,15 +584,14 @@ export async function desktopTests() {
     [
       "the start-with-the-computer switch (not written to the system in a test run)",
       async () => {
-        await main.click(".toolbar [data-act=settings]");
-        await main.waitFor("document.querySelector('.settings-dialog')");
+        await openSettings();
         const sw = "[...document.querySelectorAll('.settings-page .switch-row')].find((r) => r.querySelector('.icon path[stroke=\"#e5484d\"]') && r.textContent.includes('컴퓨터'))?.querySelector('input')";
-        assert(await main.eval(`!!${sw}`), "autostart switch shown");
-        await main.eval(`${sw}.click()`);
+        assert(await settings.eval(`!!${sw}`), "autostart switch shown");
+        await settings.eval(`${sw}.click()`);
         await main.waitFor("window.__myfacetalk.S.settings.autostart === true", { message: "switched on" });
-        await main.eval(`${sw}.click()`);
+        await settings.eval(`${sw}.click()`);
         await main.waitFor("window.__myfacetalk.S.settings.autostart === false", { message: "switched off" });
-        await closeDialogs();
+        await closeSettings();
       },
     ],
     [

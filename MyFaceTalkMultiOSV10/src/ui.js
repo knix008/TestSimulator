@@ -197,22 +197,39 @@ export function iconSelect({ value, options, onChange, title = "", cls = "" }) {
   return el;
 }
 
-/** − value unit + ; typing a number works too. */
-export function stepper({ value, min, max, step = 1, unit = "", onChange, width = 72 }) {
-  const el = h(`<div class="stepper">
-      <button type="button" class="step minus" aria-label="-">${icon("minus", 16)}</button>
+/** − value unit + ; typing a number works too. `slider`: a slide bar between − and the value. */
+export function stepper({ value, min, max, step = 1, unit = "", onChange, width = 72, slider = false }) {
+  const el = h(`<div class="stepper${slider ? " with-slider" : ""}">
+      <button type="button" class="step minus" aria-label="-">−</button>
+      ${slider ? `<input type="range" class="step-slider" min="${min}" max="${max}" step="${step}">` : ""}
       <span class="step-box" style="width:${width}px"><input type="text" inputmode="numeric"><i>${esc(unit)}</i></span>
-      <button type="button" class="step plus" aria-label="+">${icon("plus", 16)}</button></div>`);
-  const input = el.querySelector("input");
+      <button type="button" class="step plus" aria-label="+">+</button></div>`);
+  const input = el.querySelector(".step-box input");
+  const range = el.querySelector(".step-slider");
+  const paint = () => {
+    if (!range) return;
+    range.value = String(v);
+    range.style.setProperty("--fill", `${((v - min) / (max - min || 1)) * 100}%`);
+  };
   let v = value;
   const set = (next, fire = true) => {
     const n = Math.min(max, Math.max(min, Math.round(Number(next) / step) * step));
-    if (!Number.isFinite(n)) return (input.value = String(v));
+    if (!Number.isFinite(n)) {
+      input.value = String(v);
+      return paint();
+    }
     const changed = n !== v;
     v = n;
     input.value = String(v);
+    paint();
     if (changed && fire) onChange?.(v);
   };
+  // Dragging shows the value as it moves; the change is saved when the bar is let go.
+  range?.addEventListener("input", () => {
+    input.value = range.value;
+    range.style.setProperty("--fill", `${((Number(range.value) - min) / (max - min || 1)) * 100}%`);
+  });
+  range?.addEventListener("change", () => set(range.value));
   el.querySelector(".minus").addEventListener("click", () => set(v - step));
   el.querySelector(".plus").addEventListener("click", () => set(v + step));
   input.addEventListener("change", () => set(input.value));
