@@ -63,6 +63,7 @@ export const ICONS = {
   callIn: D("#2fbf71", "#137a45", P.handset) + `<path d="M20.5 3.5l-5 5m0-3.6v3.6h3.6" fill="none" stroke="#1d55c4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   callOut: D("#2fbf71", "#137a45", P.handset) + `<path d="M15.5 8.5l5-5m0 3.6V3.5h-3.6" fill="none" stroke="#1d55c4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   callMissed: D("#ff7b7f", "#b81e24", P.handset) + `<path d="M15 3.5l2.8 2.8L21 3.5" fill="none" stroke="#b81e24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+  callFailed: D("#ff7b7f", "#b81e24", P.handset) + `<path d="M3.8 3.8l16.4 16.4" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/><path d="M3.8 3.8l16.4 16.4" stroke="#e5484d" stroke-width="2.4" stroke-linecap="round"/>`,
   copy: `<rect x="8" y="8" width="12.5" height="12.5" rx="2" fill="#d6ecff" stroke="#2f7de1" stroke-width="1.6"/><path d="M15.5 8V5.5c0-1.1-.9-2-2-2h-8c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2H8" fill="#eef6ff" stroke="#7c95bd" stroke-width="1.6"/>`,
   plus: `<circle cx="12" cy="12" r="9.5" fill="#2fbf71" stroke="#137a45"/><path d="M12 7.5v9M7.5 12h9" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>`,
   minus: `<circle cx="12" cy="12" r="9.5" fill="#ff8a3d" stroke="#c25200"/><path d="M7.5 12h9" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>`,

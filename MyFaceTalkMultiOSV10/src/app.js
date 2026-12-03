@@ -321,7 +321,7 @@ function list() {
       const key = peerKey(e.host, e.port);
       const p = person(key);
       const missed = ["missed", "dnd", "busy"].includes(e.result) && e.dir === "in";
-      const glyph = missed ? "callMissed" : e.dir === "in" ? "callIn" : "callOut";
+      const glyph = e.result === "unreachable" ? "callFailed" : missed ? "callMissed" : e.dir === "in" ? "callIn" : "callOut";
       const sub = `${icon(e.video ? "video" : "phone", 13)} ${esc(t(`result_${e.result}`))}${e.duration ? ` · ${esc(durationText(e.duration))}` : ""}`;
       const del = `<button class="row-del" title="${esc(t("deleteEntry"))}" aria-label="${esc(t("deleteEntry"))}">${icon("trash", 15)}</button>`;
       // A call may have several recordings (recording stopped and started again): oldest first.
@@ -618,9 +618,13 @@ function renderMessages(el, key) {
     if (m.kind === "call" && m.call) {
       const c = m.call;
       const missed = ["missed", "dnd", "busy"].includes(c.result) && c.dir === "in";
-      const glyph = missed ? "callMissed" : c.dir === "in" ? "callIn" : "callOut";
-      html += `<div class="call-chip ${missed ? "alert" : ""}">${icon(glyph, 18)}${icon(c.video ? "video" : "phone", 16)}
-        <span>${esc(t(c.dir === "in" ? "incomingCall" : "outgoingCall"))} · ${esc(t(`result_${c.result}`))}${c.duration ? ` · ${esc(durationText(c.duration))}` : ""}</span>
+      const failed = c.result === "unreachable";
+      const glyph = failed ? "callFailed" : missed ? "callMissed" : c.dir === "in" ? "callIn" : "callOut";
+      // Could not connect: one "call failed" icon and just the result, no direction/media icons.
+      const icons = failed ? icon(glyph, 18) : `${icon(glyph, 18)}${icon(c.video ? "video" : "phone", 16)}`;
+      const text = failed ? esc(t("result_unreachable")) : `${esc(t(c.dir === "in" ? "incomingCall" : "outgoingCall"))} · ${esc(t(`result_${c.result}`))}${c.duration ? ` · ${esc(durationText(c.duration))}` : ""}`;
+      html += `<div class="call-chip ${missed || failed ? "alert" : ""}">${icons}
+        <span>${text}</span>
         <time>${esc(clock(m.at))}</time>
         <button class="chip-btn" data-call="${c.video ? "video" : "voice"}">${icon("refresh", 14)}<span>${esc(t("callBack"))}</span></button></div>`;
       continue;

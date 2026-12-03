@@ -156,7 +156,7 @@ export const STRINGS = {
     result_declined: "거절함",
     result_busy: "상대방이 통화 중",
     result_dnd: "방해 금지 중 걸려온 전화",
-    result_unreachable: "연결할 수 없음",
+    result_unreachable: "연결할 수 없습니다",
     result_noanswer: "응답 없음",
     result_cancelled: "취소됨",
     result_failed: "연결 실패",
