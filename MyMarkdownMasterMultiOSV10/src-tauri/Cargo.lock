@@ -2136,7 +2136,7 @@ dependencies = [
 
 [[package]]
 name = "mdcore"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "chrono",
  "comrak",
@@ -2233,7 +2233,7 @@ dependencies = [
 
 [[package]]
 name = "mymarkdown"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "arboard",
  "base64 0.22.1",

@@ -30,17 +30,32 @@
   .step { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
   .step b { color: var(--accent); }
   .muted { color: var(--muted); }
+  /* Screenshots: never wider than the text column, centred, with a frame. */
+  img { display: block; box-sizing: border-box; max-width: 100%; height: auto; margin: 14px auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); }
+  p:has(> img) { text-align: center; }
+  @media print { img { break-inside: avoid; box-shadow: none; } }
 </style>
 </head>
 <body><div class="layout">
-<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#1-the-window">1. The window</a></li><li class="h3"><a href="#explorer-and-favorites">Explorer and Favorites</a></li><li class="h2"><a href="#2-vaults">2. Vaults</a></li><li class="h2"><a href="#3-viewing-a-note-live-source-reading-split">3. Viewing a note — Live · Source · Reading · Split</a></li><li class="h3"><a href="#panes-and-tabs">Panes and tabs</a></li><li class="h2"><a href="#4-writing">4. Writing</a></li><li class="h3"><a href="#properties-yaml">Properties (YAML)</a></li><li class="h3"><a href="#templates-40">Templates (40)</a></li><li class="h2"><a href="#5-finding-and-connecting">5. Finding and connecting</a></li><li class="h2"><a href="#6-note-features">6. Note features</a></li><li class="h2"><a href="#7-writing-tools">7. Writing tools</a></li><li class="h2"><a href="#8-ai-assistant">8. AI assistant</a></li><li class="h2"><a href="#9-export-and-print">9. Export and print</a></li><li class="h3"><a href="#the-print-window">The print window</a></li><li class="h2"><a href="#10-settings">10. Settings</a></li><li class="h2"><a href="#11-keyboard-shortcuts">11. Keyboard shortcuts</a></li><li class="h2"><a href="#12-installing">12. Installing</a></li></ul></nav>
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#1-the-window">1. The window</a></li><li class="h3"><a href="#insert-tools-left-panel">Insert tools (left panel)</a></li><li class="h3"><a href="#explorer-and-favorites">Explorer and Favorites</a></li><li class="h2"><a href="#2-vaults">2. Vaults</a></li><li class="h2"><a href="#3-viewing-a-note-live-source-reading-split">3. Viewing a note — Live · Source · Reading · Split</a></li><li class="h3"><a href="#panes-and-tabs">Panes and tabs</a></li><li class="h2"><a href="#4-writing">4. Writing</a></li><li class="h3"><a href="#properties-yaml">Properties (YAML)</a></li><li class="h3"><a href="#templates-50">Templates (50)</a></li><li class="h2"><a href="#5-finding-and-connecting">5. Finding and connecting</a></li><li class="h2"><a href="#6-note-features">6. Note features</a></li><li class="h2"><a href="#7-writing-tools">7. Writing tools</a></li><li class="h2"><a href="#8-ai-assistant">8. AI assistant</a></li><li class="h2"><a href="#9-export-and-print">9. Export and print</a></li><li class="h3"><a href="#the-print-window">The print window</a></li><li class="h2"><a href="#10-settings">10. Settings</a></li><li class="h3"><a href="#the-user-s-guide-window">The user's guide window</a></li><li class="h2"><a href="#11-keyboard-shortcuts">11. Keyboard shortcuts</a></li><li class="h2"><a href="#12-installing">12. Installing</a></li></ul></nav>
 <main>
 <h1>MyMarkdownMaster — User’s Guide</h1>
-<p>MyMarkdownMaster 1.0.0 treats a folder as a <b>vault</b>: it joins the Markdown notes inside with <code>[[links]]</code>, lets you explore them with backlinks, the graph, canvases and search, and write with split editing and preview. The Windows, macOS and Linux desktop apps and the web app have the same features. The core (parsing notes, links, search, rendering, export) is Rust: native on the desktop, WebAssembly on the web.</p>
+<p>MyMarkdownMaster 1.0.1 treats a folder as a <b>vault</b>: it joins the Markdown notes inside with <code>[[links]]</code>, lets you explore them with backlinks, the graph, canvases and search, and write with split editing and preview. The Windows, macOS and Linux desktop apps and the web app have the same features. The core (parsing notes, links, search, rendering, export) is Rust: native on the desktop, WebAssembly on the web.</p>
 <p><img alt="Start page" src="images/en/01-start.png" loading="lazy"></p>
 <h2 id="1-the-window">1. The window</h2>
-<table><thead><tr><th>Part</th><th>What it does</th></tr></thead><tbody><tr><td>Menu bar</td><td>Home · File · Edit · Format · View · Notes · Tools · Help; panel switches and window buttons at the right</td></tr><tr><td>Toolbar</td><td>Frequent commands. In a narrow window the groups that do not fit go into the » menu</td></tr><tr><td>Left panel</td><td>Files · Search · Bookmarks · Tags · Notes. Fold it with ‹ to a strip of icons</td></tr><tr><td>Centre</td><td>The workspace: panes split side by side or one above the other, with tabs</td></tr><tr><td>Right panel</td><td>Outline · Backlinks · Outgoing links · Properties · Local graph · AI assistant · Statistics &amp; writing</td></tr><tr><td>Bottom panel</td><td>Problems (links to missing notes, property errors, style check) · Messages · Information (Ctrl+J)</td></tr><tr><td>Status bar</td><td>Backlinks, words and characters, reading time, goal progress, line and column, save state, problems, theme, language, clock</td></tr></tbody></table>
+<table><thead><tr><th>Part</th><th>What it does</th></tr></thead><tbody><tr><td>Menu bar</td><td>Home · File · Edit · Format · View · Notes · Tools · Help; panel switches and window buttons at the right</td></tr><tr><td>Toolbar</td><td>Frequent commands (icons) with Undo and Redo. The <b>content font</b> box on the right picks any font installed on the system and sets the text size with A− / number / A+ (editor and preview). The window is never narrower than the whole toolbar</td></tr><tr><td>Left panel</td><td><b>Insert</b> (the default, leftmost) · Files · Explorer · Search · Bookmarks · Tags · Notes. Fold it with ‹ to a strip of icons</td></tr><tr><td>Centre</td><td>The workspace: panes split side by side or one above the other, with tabs</td></tr><tr><td>Right panel</td><td>Outline · Backlinks · Outgoing links · Properties · Local graph · AI assistant · Statistics &amp; writing</td></tr><tr><td>Bottom panel</td><td>Problems (links to missing notes, property errors, style check) · Messages · Information (Ctrl+J)</td></tr><tr><td>Status bar</td><td>Backlinks, words and characters, reading time, goal progress, line and column, save state, problems, theme, language, clock</td></tr></tbody></table>
 <p>Every panel folds away and back; drag its edge to resize it.</p>
+<h3 id="insert-tools-left-panel">Insert tools (left panel)</h3>
+<p>The left panel's <b>Insert</b> tab holds ready-made input tools and pictures. Click a tile to insert it at the cursor; with text selected, formatting tiles wrap it.</p>
+<ul>
+<li><b>Input tools (Markdown)</b>: headings 1–6, bold, italic, strikethrough, highlight, code, super/subscript, lists and tasks, quote, tables, code blocks, links, note links, embeds, images, footnotes, math, fractions, matrices, tags, table of contents, collapsible blocks, page breaks, properties (YAML), dates … (59)</li>
+<li><b>Callouts</b> and <b>Diagrams &amp; charts</b> (flowchart, sequence, Gantt, class, state, ER, mind map, timeline, bar, line and pie charts …)</li>
+<li><b>Emoji</b>: smileys · people &amp; hands · animals · nature &amp; weather · food &amp; drink · travel &amp; places · activities · objects · symbols · flags, 100 of each</li>
+<li><b>Symbols</b>: arrows · math · shapes · box drawing · Greek &amp; Cyrillic · currency &amp; units · enclosed · Roman &amp; parenthesized · marks &amp; punctuation, 100 per table</li>
+<li><b>Pictures</b>: stamps (Done, Approved, Urgent …), badges, shapes and 100 line icons. Clicking one saves an SVG file into the attachment folder and links it.</li>
+<li><b>My items</b>: *Add text* (the selection is filled in) and *Add picture* keep what you use often; remove one with the × on its tile.</li>
+<li>Every group folds and unfolds (<b>Unfold all / Fold all</b>); the find box above filters tools, emoji and symbols.</li>
+</ul>
 <h3 id="explorer-and-favorites">Explorer and Favorites</h3>
 <p>The left panel's <b>Explorer</b> tab shows the computer's folders (desktop app).</p>
 <ul>
@@ -54,14 +69,15 @@
 <ul>
 <li><b>Open folder as vault</b> (Ctrl+Shift+O): open a folder of notes. Obsidian vaults open as they are.</li>
 <li><b>New vault</b>: name it and pick a place; a new folder with a first note is made.</li>
-<li><b>Sample vaults</b>: the samples on the start page (Guide, Zettelkasten, Project, Journal, Research, Novel) are made as fresh vaults — change anything.</li>
+<li><b>Templates</b>: the start page's Templates card makes a new note (in the open vault) from 50 templates — meeting notes, journals, cards, letters and more.</li>
 <li><b>On the web</b>: Chrome and Edge open real folders; every modern browser can keep a *browser vault* in its own storage.</li>
 <li>When another program changes files (a sync tool …), the desktop app notices and updates.</li>
 <li>Folders starting with a dot (.git, .obsidian, .trash) are hidden.</li>
 </ul>
 <h2 id="3-viewing-a-note-live-source-reading-split">3. Viewing a note — Live · Source · Reading · Split</h2>
 <p>Use the buttons above the note or Ctrl+1 / 2 / 3 / 4 (Ctrl+E toggles editing and reading).</p>
-<table><thead><tr><th>View</th><th></th></tr></thead><tbody><tr><td>Live</td><td>Write with the formatting shown; only the line with the cursor shows its Markdown marks</td></tr><tr><td>Source</td><td>The Markdown as it is</td></tr><tr><td>Reading</td><td>The finished note: math, diagrams, charts, callouts and checkboxes work</td></tr><tr><td>Split</td><td>Source on the left, preview on the right, scrolling together</td></tr></tbody></table>
+<table><thead><tr><th>View</th><th></th></tr></thead><tbody><tr><td>Live</td><td>Write with the formatting shown; only the line with the cursor shows its Markdown marks</td></tr><tr><td>Source</td><td>The Markdown as it is</td></tr><tr><td>Reading</td><td>The finished note <b>on paper</b>: the paper, orientation and margins follow the print window’s page setup, and page breaks show as dashed lines with page numbers. Math, diagrams, charts, callouts and checkboxes work</td></tr><tr><td>Split</td><td>Source on the left, preview on the right, scrolling together</td></tr></tbody></table>
+<p>The <b>format bar</b> under each tab’s header has the Markdown input used most as icons: headings 1–6, bold, italic, strikethrough, highlight, code, super/subscript, bullet, numbered and task lists, quote, callout, web link, note link, picture, embed, table, code block, math, footnote, rule, tag and comment. It works on that tab’s editor (headings and lists toggle, marks wrap the selection); from reading view it switches to live view. Hide it with View › Show › <b>Format bar</b>.</p>
 <p>In the <b>split view</b> drag the divider (double-click for half and half) and fold either side away with ‹ › above it; click the strip to bring it back.</p>
 <p><img alt="Split view" src="images/en/03-split.png" loading="lazy"></p>
 <h3 id="panes-and-tabs">Panes and tabs</h3>
@@ -81,15 +97,15 @@
 <li>Callouts: <code>&gt; [!note] Title</code>, <code>&gt; [!warning]- folded callout</code>.</li>
 <li><code>==highlight==</code>, <code>%%hidden comment%%</code>, footnotes <code>[^1]</code>, math <code>$…$</code> · <code>$$…$$</code>, Mermaid and chart (``<code>chart) blocks, </code>[TOC]<code>, </code>:smile:` emoji.</li>
 <li>Type <code>/</code> at a line start for the insert menu (headings, tasks, tables, callouts, math, diagrams, templates …).</li>
-<li>Pasted or dropped pictures are saved in the attachment folder and linked <b>where you drop them</b>. A picture dragged from a web page becomes <code><img alt="" src="url" loading="lazy"></code> (web build).</li>
+<li>Paste or drop pictures (JPG · PNG · GIF · WebP · AVIF · BMP · SVG …) from outside and you choose how they go in: <b>Link</b> copies them into the attachment folder (by default an <code>attachments</code> subfolder beside the note) and links them <b>where you drop them</b>; <b>Embed in the note</b> puts them inside the note itself (data URI; the note grows). Settings › Files &amp; links › *Dropping or pasting pictures*: ask each time · link · embed. A picture dragged from a web page becomes <code><img alt="" src="url" loading="lazy"></code> (web build).</li>
 <li><b>Picture size and position</b> (live view): hover a picture for its toolbar (25% · 50% · 100% · original, left · center · right) and the corner handle. Drag the handle to resize, drag the picture to move it elsewhere in the note. The text reads <code>![[picture.png|center|300]]</code>; reading view and exports use the same alignment (left and right let the text flow around). Ctrl+Z undoes each step.</li>
 <li>Folding: headings, lists, code blocks and callouts fold from the margin; Fold all / Unfold all (Edit › Folding).</li>
 <li>Autosave (Settings › General) and file recovery (Notes › File recovery): snapshots at intervals you can restore.</li>
 </ul>
 <h3 id="properties-yaml">Properties (YAML)</h3>
-<p>The properties between the <code>---</code> lines at the top are shown and edited in the <b>right panel's Properties tab</b> (View › Properties), never above the document. In live view they fold into one line, <code>3 properties · right panel</code>; move the cursor onto it for the YAML. The tab also lists every property in the vault.</p>
-<h3 id="templates-40">Templates (40)</h3>
-<p>The start page's <b>Templates</b> card has 40 templates in 8 groups (daily &amp; journal, meetings, projects &amp; work, study &amp; research, writing, life, planning &amp; reviews, knowledge). Click one to make a new note from it in the open vault, with the date and title filled in. Notes › <b>Insert template</b> / <b>New note from template</b> offer them next to the vault's own templates.</p>
+<p>The properties between the <code>---</code> lines at the top are shown and edited in the <b>right panel's Properties tab</b> (View › Properties), never above the document. In live view they always stay folded into one line, <code>3 properties · right panel</code> (the cursor starts below it); edit the YAML itself in source view.</p>
+<h3 id="templates-50">Templates (50)</h3>
+<p>The start page's <b>Templates</b> card has 50 templates in 9 groups (daily &amp; journal, meetings, projects &amp; work, study &amp; research, writing, life, planning &amp; reviews, knowledge, cards &amp; letters — birthday, thank-you, congratulations and New Year cards, an invitation, a banner, a notice poster, a letter, a postcard and a formal letter). Click one to make a new note from it in the open vault, with the date and title filled in. Notes › <b>Insert template</b> / <b>New note from template</b> offer them next to the vault's own templates. Every template has a <b>picture</b> (a trip → an island photo, meeting minutes → a whiteboard, book notes → a book cover …, the rest a banner with the template’s name) placed under the title; the picture file is copied into the attachment folder.</p>
 <h2 id="5-finding-and-connecting">5. Finding and connecting</h2>
 <ul>
 <li><b>Quick switcher</b> (Ctrl+O): open a note by name; Ctrl+Enter for a new tab.</li>
@@ -145,13 +161,26 @@
 <p><b>Print</b> (Ctrl+Shift+P, the printer button on the toolbar, the File menu, and the right-click menus of the file list, tabs and empty space) opens a separate print window: choose on the left, see the note laid out in pages on the right.</p>
 <ul>
 <li><b>Printer</b>: the installed printers (the default first), copies, colour or black &amp; white.</li>
-<li><b>Page setup</b>: paper (A4, A3, A5, B5, Letter, Legal …), orientation (portrait/landscape), margins (normal/narrow/wide), pages (all, or a range such as <code>1-3, 5</code>).</li>
+<li><b>Page setup</b>: paper (A3, A4, A5, A6, B4, B5, Letter, Legal, Tabloid, Executive, postcard, or a *custom* width and height in mm), orientation (portrait/landscape), scale (25–200%).</li>
+<li><b>Margins</b>: normal · narrow · wide · custom, with top, bottom, left and right in mm (changing a number makes it *custom*).</li>
+<li><b>Header &amp; footer</b>: header (none · title · title and date), footer (none · page number · page / total), position (left · centre · right), *not on the first page*.</li>
+<li><b>Print range</b>: all, or a range such as <code>1-3, 5</code>.</li>
+<li>The group headings (Printer · Page setup · Margins · Header &amp; footer · Print range) are larger. Reading view’s paper follows these settings.</li>
+<li>The <b>user's guide</b>'s Print button opens this same print window, over the guide; the guide window stays in front.</li>
 <li>Turn pages with ‹ › above the preview; the page and sheet count is at the bottom.</li>
 <li><b>Print</b> sends the note straight to the chosen printer with no system dialog (Windows desktop). On other systems and on the web the system print dialog opens; <b>System dialog…</b> is always there.</li>
 </ul>
 <p><img alt="The print window" src="images/en/13-print.png" loading="lazy"></p>
 <h2 id="10-settings">10. Settings</h2>
 <p>Settings (Ctrl+,) is a window with its tabs in a column at the left (everything fits without scrolling). Tabs: General · Editor · Reading · Files &amp; links · Notes &amp; templates · Writing · Export · AI · Theme · Font · Start page · Background · Recent · Shortcuts.</p>
+<ul>
+<li><b>Language</b>: 한국어 / English, with their flags.</li>
+<li><b>Background speed</b> (start page, Settings › Background): 0–100 %. 0 % stands still, 50 % is the normal speed, 100 % three times as fast.</li>
+<li><b>Dropping or pasting pictures</b> (Files &amp; links): ask each time · link (copy to the attachment folder) · embed in the note.</li>
+<li>The window offering the tutorial at start shows on the start page only and closes when you leave it.</li>
+</ul>
+<h3 id="the-user-s-guide-window">The user's guide window</h3>
+<p>Help › User's guide opens in a window of its own. Its bar has chapters, find in page (Ctrl+F), <b>text size</b> (A− · 100% · A+, Ctrl+- / Ctrl+= / Ctrl+0 — remembered next time), the language buttons with flags, Print (the program's print window) and Open in browser.</p>
 <h2 id="11-keyboard-shortcuts">11. Keyboard shortcuts</h2>
 <table><thead><tr><th>Keys</th><th>Action</th></tr></thead><tbody><tr><td>Ctrl+N</td><td>New note</td></tr><tr><td>Ctrl+O</td><td>Quick switcher</td></tr><tr><td>Ctrl+P</td><td>Command palette</td></tr><tr><td>Ctrl+Shift+O</td><td>Open folder as vault</td></tr><tr><td>Ctrl+S / Ctrl+Alt+S</td><td>Save / Save all</td></tr><tr><td>Ctrl+Shift+F</td><td>Search the vault</td></tr><tr><td>Ctrl+F / Ctrl+H</td><td>Find / Find and replace</td></tr><tr><td>Ctrl+G</td><td>Graph view</td></tr><tr><td>Ctrl+1 / 2 / 3 / 4</td><td>Live / Source / Reading / Split</td></tr><tr><td>Ctrl+E</td><td>Toggle editing / reading</td></tr><tr><td>Ctrl+\\ / Ctrl+Shift+\\</td><td>Split right / down</td></tr><tr><td>Ctrl+W</td><td>Close tab</td></tr><tr><td>Alt+D / Alt+T</td><td>Today's note / Insert template</td></tr><tr><td>Ctrl+B / Ctrl+I / Ctrl+K</td><td>Bold / Italic / Link</td></tr><tr><td>Ctrl+L</td><td>Task</td></tr><tr><td>F2</td><td>Rename</td></tr><tr><td>F5 / Shift+F5</td><td>Slides / Reading presentation</td></tr><tr><td>F7 / F8 / F9</td><td>Style check / Focus mode / Typewriter scrolling</td></tr><tr><td>F11</td><td>Full screen</td></tr><tr><td>Ctrl+Shift+A</td><td>AI assistant</td></tr><tr><td>Ctrl+J</td><td>Bottom panel</td></tr><tr><td>Ctrl+Shift+1 / 2</td><td>Left / right panel</td></tr><tr><td>Shift+F1 / F1</td><td>Tutorial / About</td></tr></tbody></table>
 <h2 id="12-installing">12. Installing</h2>

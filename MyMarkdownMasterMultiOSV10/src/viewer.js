@@ -17,6 +17,7 @@ import {
   chapterEntries, currentChapter, DOC_KINDS, docFile, docUrl, docWindowTitle, entryAt, findOffsets, formatTime, isDocKind,
   markOffsets, parseVideoChapters, stepMatch, VIDEO_CHAPTERS_FILE, VIDEO_FILE, VIDEO_SPEEDS,
 } from './domain/helpdocs.js';
+import { languageFlag } from './flags.js';
 import { setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
@@ -44,7 +45,11 @@ const state = {
   chapters: [],
   find: { query: '', ranges: [], index: -1 },
   video: { src: null, missing: false, error: null, data: null, speed: Number(storageGet('mymarkdown.video.speed')) || 1 },
+  /** The document's text size in per cent (A− / A+ in the bar, Ctrl+- / Ctrl+= / Ctrl+0), kept between windows. */
+  zoom: Math.max(50, Math.min(250, Number(storageGet('mymarkdown.viewer.zoom')) || 100)),
 };
+const ZOOM_STEPS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250];
+
 
 document.documentElement.classList.add('is-viewer', `viewer-kind-${kind}`);
 
@@ -74,8 +79,8 @@ function toHost(type, data) {
 function barHtml() {
   const L = state.lang;
   const languages = `<span class="segmented" role="radiogroup" title="${escapeHtml(t('reader.language'))}" aria-label="${escapeHtml(t('reader.language'))}">
-      <button class="segment ${L === 'ko' ? 'active' : ''}" data-viewer="lang" data-value="ko" role="radio" aria-checked="${L === 'ko'}" title="한국어">한국어</button>
-      <button class="segment ${L === 'en' ? 'active' : ''}" data-viewer="lang" data-value="en" role="radio" aria-checked="${L === 'en'}" title="English">English</button>
+      <button class="segment ${L === 'ko' ? 'active' : ''}" data-viewer="lang" data-value="ko" role="radio" aria-checked="${L === 'ko'}" title="한국어">${languageFlag('ko')}한국어</button>
+      <button class="segment ${L === 'en' ? 'active' : ''}" data-viewer="lang" data-value="en" role="radio" aria-checked="${L === 'en'}" title="English">${languageFlag('en')}English</button>
     </span>`;
   const close = inFrame ? `<button class="icon-button" data-viewer="close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}">${icon('close')}</button>` : '';
   const title = `<h1 class="viewer-title">${icon(info.glyph)}<span>${escapeHtml(t(info.title))}</span></h1>`;
@@ -96,6 +101,7 @@ function barHtml() {
     <span class="viewer-find" title="${escapeHtml(t('reader.find'))}">${icon('search')}<input type="search" data-viewer-find value="${escapeHtml(q)}" placeholder="${escapeHtml(t('reader.findPlaceholder'))}" aria-label="${escapeHtml(t('reader.find'))}" spellcheck="false" /><output data-find-count>${escapeHtml(findCountText())}</output>
       <button class="icon-button" data-viewer="find-prev" title="${escapeHtml(t('reader.findPrev'))}" aria-label="${escapeHtml(t('reader.findPrev'))}">${icon('chevronUp')}</button>
       <button class="icon-button" data-viewer="find-next" title="${escapeHtml(t('reader.findNext'))}" aria-label="${escapeHtml(t('reader.findNext'))}">${icon('chevronDown')}</button></span>
+    <span class="viewer-zoom" role="group" title="${escapeHtml(t('reader.textSize'))}"><button class="icon-button" data-viewer="zoom-out" title="${escapeHtml(t('reader.textSmaller'))} (Ctrl+-)" aria-label="${escapeHtml(t('reader.textSmaller'))}">${icon('fontDown')}</button><button class="viewer-zoom-value" data-viewer="zoom-reset" title="${escapeHtml(t('reader.textReset'))} (Ctrl+0)">${state.zoom}%</button><button class="icon-button" data-viewer="zoom-in" title="${escapeHtml(t('reader.textLarger'))} (Ctrl+=)" aria-label="${escapeHtml(t('reader.textLarger'))}">${icon('fontUp')}</button></span>
     ${languages}
     <button class="button" data-viewer="print" title="${escapeHtml(t('reader.printTip'))}">${icon('print')}<span>${escapeHtml(t('reader.print'))}</span></button>
     <button class="button" data-viewer="external" title="${escapeHtml(t('reader.externalTip'))}">${icon('readerExternal')}<span>${escapeHtml(t('reader.external'))}</span></button>
@@ -166,6 +172,25 @@ function styleDoc() {
     doc.head.append(style);
   }
   style.textContent = docCss();
+  applyZoom();
+}
+
+/** The document's text size: the page is zoomed (its layout follows), the bar shows the per cent. */
+function applyZoom() {
+  const doc = frameDoc();
+  if (doc?.documentElement) doc.documentElement.style.zoom = String(state.zoom / 100);
+  const value = root.querySelector('.viewer-zoom-value');
+  if (value) value.textContent = `${state.zoom}%`;
+}
+function stepZoom(direction) {
+  if (direction === 0) state.zoom = 100;
+  else {
+    const i = ZOOM_STEPS.findIndex((z) => z >= state.zoom);
+    const at = i < 0 ? ZOOM_STEPS.length - 1 : ZOOM_STEPS[i] === state.zoom ? i : direction > 0 ? i - 1 : i;
+    state.zoom = ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, at + direction))];
+  }
+  storageSet('mymarkdown.viewer.zoom', String(state.zoom));
+  applyZoom();
 }
 
 function onDocLoad() {
@@ -286,8 +311,28 @@ function focusFind() {
   input.select();
 }
 
-function printDoc() {
-  frame()?.contentWindow?.print();
+/**
+ * Print: the main window's print window (printer, paper, margins, header and footer, a laid-out preview),
+ * the same as for a note. The page goes over a BroadcastChannel (the main window and this one share an
+ * origin): its own HTML without scripts or the chapter list, with a <base> so its pictures load. With no
+ * main window answering (a lone browser tab), the browser's print dialog.
+ */
+async function printDoc() {
+  const url = new URL(frame()?.dataset.url ?? docUrl(kind, state.lang), location.href).href;
+  let html;
+  try { html = await (await fetch(url)).text(); } catch { frame()?.contentWindow?.print(); return; }
+  const extra = `<base href="${escapeHtml(url)}"><style>.topbar,nav.toc{display:none !important}.layout{display:block !important;max-width:none !important;padding:0 !important;margin:0 !important}main{max-width:none !important;padding:0 !important}</style>`;
+  html = html.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<head>/i, (m) => `${m}${extra}`);
+  const channel = new BroadcastChannel('mymarkdown-print');
+  const answered = new Promise((resolve) => {
+    channel.onmessage = (event) => { if (event.data?.type === 'print-doc-ack') resolve(true); };
+    setTimeout(() => resolve(false), 1200);
+  });
+  // The guide's own window owns the print window (desktop), so the guide stays in front of the main window.
+  channel.postMessage({ type: 'print-doc', html, title: t(info.title), owner: appWindow?.label ?? null, rect: osWindow ? { x: window.screenX, y: window.screenY, width: window.outerWidth, height: window.outerHeight } : null });
+  const ok = await answered;
+  channel.close();
+  if (!ok) frame()?.contentWindow?.print();
 }
 
 async function openExternal() {
@@ -431,6 +476,9 @@ function onKey(event) {
   if (kind !== 'video') {
     if (ctrl && key.toLowerCase() === 'f') { event.preventDefault(); focusFind(); return; }
     if (ctrl && key.toLowerCase() === 'p') { event.preventDefault(); printDoc(); return; }
+    if (ctrl && (key === '=' || key === '+')) { event.preventDefault(); stepZoom(1); return; }
+    if (ctrl && key === '-') { event.preventDefault(); stepZoom(-1); return; }
+    if (ctrl && key === '0') { event.preventDefault(); stepZoom(0); return; }
     if (key === 'F3') { event.preventDefault(); runFind(state.find.query, true, event.shiftKey); return; }
     return;
   }
@@ -460,6 +508,9 @@ root.addEventListener('click', (event) => {
     case 'find-next': runFind(root.querySelector('[data-viewer-find]')?.value ?? '', true, false); break;
     case 'find-prev': runFind(root.querySelector('[data-viewer-find]')?.value ?? '', true, true); break;
     case 'print': printDoc(); break;
+    case 'zoom-in': stepZoom(1); break;
+    case 'zoom-out': stepZoom(-1); break;
+    case 'zoom-reset': stepZoom(0); break;
     case 'external': openExternal(); break;
     case 'fullscreen': toggleFullscreen(); break;
     case 'close': toHost('close'); break;

@@ -26,7 +26,7 @@ export const PANEL_MIN = { left: 300, right: 300, bottom: 90 };
 export const DOC_ZOOM = { min: 50, max: 300, step: 10 };
 /** The editor's own text size (px at 100 % zoom). */
 export const EDITOR_FONT = { min: 9, max: 28 };
-export const LEFT_TABS = ['files', 'explorer', 'search', 'bookmarks', 'tags', 'notes'];
+export const LEFT_TABS = ['insert', 'files', 'explorer', 'search', 'bookmarks', 'tags', 'notes'];
 export const RIGHT_TABS = ['outline', 'backlinks', 'outgoing', 'properties', 'localgraph', 'ai', 'stats'];
 export const NOTE_MODES = ['live', 'source', 'reading', 'split'];
 export const READING_THEMES = ['app', 'original', 'dark', 'creamy', 'solarized', 'contrast'];
@@ -74,7 +74,9 @@ export function defaultSettings(language = 'ko') {
     zoom: 100,
     backgroundKind: 'animated',
     animation: 'typewriter',
-    animationSpeed: 100,
+    // start page background speed, 0–100 %: 0 still, 50 the normal speed, 100 three times as fast (speedFactor)
+    animationSpeed: 50,
+    speedScale: 2,
     animationRandom: true,
     animationInterval: 30,
     animationOnStartOnly: false,
@@ -102,7 +104,11 @@ export function defaultSettings(language = 'ko') {
     bottomHeight: 170,
     leftWidth: 300,
     rightWidth: 320,
-    leftTab: 'files',
+    leftTab: 'insert',
+    showFormatBar: true,
+    // the insert palette (left panel): open groups, the user's own items
+    paletteOpen: ['tools', 'emoji-smileys', 'custom'],
+    paletteCustom: [],
     rightTab: 'outline',
     bottomTab: 'problems',
     // the note view
@@ -144,6 +150,8 @@ export function defaultSettings(language = 'ko') {
     newNoteLocation: 'current',
     newNoteFolder: '',
     attachmentLocation: 'subfolder',
+    // dropped or pasted pictures: ask, copy into the attachment folder and link, or embed (data URI) in the note
+    imageInsertMode: 'ask',
     attachmentSubfolder: 'attachments',
     attachmentFolder: 'attachments',
     updateLinks: true,
@@ -216,7 +224,10 @@ export function normalizeSettings(raw = {}, language) {
   s.zoom = clamp(s.zoom, ZOOM.min, ZOOM.max, 100);
   s.backgroundKind = BACKGROUND_KINDS.includes(s.backgroundKind) ? s.backgroundKind : base.backgroundKind;
   s.animation = ANIMATIONS.includes(s.animation) ? s.animation : base.animation;
-  s.animationSpeed = clamp(s.animationSpeed, 0, 300, 100);
+  // Before speedScale 2 the value was a factor in per cent (0–300, 100 = normal): convert it once.
+  if (raw && raw.speedScale !== 2 && raw.animationSpeed != null) { const old = Number(s.animationSpeed); s.animationSpeed = Number.isFinite(old) ? Math.round(old <= 100 ? old / 2 : Math.min(100, 50 + (old - 100) / 4)) : 50; }
+  s.speedScale = 2;
+  s.animationSpeed = clamp(s.animationSpeed, 0, 100, 50);
   s.animationInterval = ANIMATION_INTERVALS.includes(Number(s.animationInterval)) ? Number(s.animationInterval) : base.animationInterval;
   s.backgroundOpacity = clamp(s.backgroundOpacity, 0, 100, base.backgroundOpacity);
   s.backgroundFit = BACKGROUND_FITS.includes(s.backgroundFit) ? s.backgroundFit : base.backgroundFit;
@@ -227,6 +238,8 @@ export function normalizeSettings(raw = {}, language) {
   s.rightTab = oneOf(s.rightTab, RIGHT_TABS, base.rightTab);
   s.bottomTab = oneOf(s.bottomTab, ['problems', 'messages', 'info'], 'problems');
   s.favorites = Array.isArray(s.favorites) ? s.favorites.filter((f) => f && typeof f.path === 'string' && f.path).slice(0, 200) : [];
+  s.paletteOpen = Array.isArray(s.paletteOpen) ? s.paletteOpen.filter((x) => typeof x === 'string').slice(0, 100) : [...base.paletteOpen];
+  s.paletteCustom = Array.isArray(s.paletteCustom) ? s.paletteCustom.filter((c) => c && typeof c.id === 'string' && typeof c.label === 'string' && (typeof c.text === 'string' || typeof c.char === 'string' || (c.image && typeof c.image.name === 'string'))).slice(0, 500) : [];
   s.explorerFolded = Array.isArray(s.explorerFolded) ? s.explorerFolded.filter((x) => typeof x === 'string') : [];
   s.defaultMode = oneOf(s.defaultMode, NOTE_MODES, 'live');
   s.editorFontSize = clamp(s.editorFontSize, EDITOR_FONT.min, EDITOR_FONT.max, base.editorFontSize);
@@ -245,6 +258,7 @@ export function normalizeSettings(raw = {}, language) {
   s.readingWidth = clamp(s.readingWidth, 480, 1600, 760);
   s.readingFontSize = clamp(s.readingFontSize, 10, 32, 16);
   s.newNoteLocation = oneOf(s.newNoteLocation, ['current', 'root', 'folder'], 'current');
+  s.imageInsertMode = oneOf(s.imageInsertMode, ['ask', 'link', 'embed'], 'ask');
   s.attachmentLocation = oneOf(s.attachmentLocation, ['subfolder', 'same', 'root', 'folder'], 'subfolder');
   s.deleteMode = oneOf(s.deleteMode, ['system', 'vault', 'permanent'], 'system');
   for (const key of ['newNoteFolder', 'attachmentSubfolder', 'attachmentFolder', 'dailyFolder', 'dailyFormat', 'dailyTemplate', 'uniqueFormat', 'uniqueFolder', 'uniqueTemplate', 'templateFolder', 'templateDateFormat', 'templateTimeFormat']) s[key] = str(s[key], base[key]);
@@ -317,3 +331,6 @@ export function resetForNewInstall(storage, token) {
     return false;
   }
 }
+
+/** The background speed setting (0–100 %) as a factor: 0 still, 50 % normal (1×), 100 % three times as fast. */
+export const speedFactor = (percent) => { const p = Math.max(0, Math.min(100, Number(percent) || 0)); return p <= 50 ? p / 50 : 1 + ((p - 50) / 50) * 2; };

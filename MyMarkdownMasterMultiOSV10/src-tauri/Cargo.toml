@@ -1,6 +1,6 @@
 [package]
 name = "mymarkdown"
-version = "1.0.0"
+version = "1.0.1"
 description = "Obsidian-style Markdown knowledge base"
 authors = ["SHKWON <knix008@naver.com>"]
 edition = "2021"

@@ -205,6 +205,7 @@ export function createCanvasView(host, api = {}) {
   function updateUndoButtons() {
     toolbar.querySelector('[data-action="undo"]').disabled = !history.canUndo;
     toolbar.querySelector('[data-action="redo"]').disabled = !history.canRedo;
+    api.onHistory?.();
   }
 
   // ───────── loading
@@ -1241,6 +1242,8 @@ export function createCanvasView(host, api = {}) {
     zoomToFit,
     undo,
     redo,
+    canUndo: () => history.canUndo,
+    canRedo: () => history.canRedo,
     /** Saves now (e.g. before the app closes). */
     flush: () => save(),
     /** The current document (read-only use). */

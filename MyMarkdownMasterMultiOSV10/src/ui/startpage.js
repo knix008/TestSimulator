@@ -5,7 +5,6 @@ import appIcon from '../../assets/icon-256.png';
 import { escapeHtml } from './dom.js';
 import { animationIcon, icon } from '../icons.js';
 import { t } from '../i18n.js';
-import { SAMPLE_IDS, sampleGlyph } from '../domain/samples.js';
 import { TEMPLATE_CATEGORIES, TEMPLATE_LIBRARY } from '../domain/template-library.js';
 import { ANIMATION_KINDS } from './background.js';
 import { ANIMATION_INTERVALS } from '../domain/settings.js';
@@ -52,12 +51,8 @@ function recentBody(app, settings) {
   return `<h3 class="start-sub">${icon('recent')}<span>${escapeHtml(t('start.recentVaults'))}</span><span class="grow"></span>${entries.length ? `<button class="small-button danger" data-start="clear-recent" title="${escapeHtml(t('recent.clear'))}">${icon('clearHistory')}<span>${escapeHtml(t('recent.clear'))}</span></button>` : ''}</h3><div class="start-list">${rows}</div>`;
 }
 
-function samplesBody() {
-  return `<div class="sample-tiles start-samples">${SAMPLE_IDS.map((id) => tile('sample', sampleGlyph(id), t(`sample.${id}`), t(`sample.${id}.desc`), { value: id })).join('')}</div>
-    <p class="start-note muted">${icon('info')}<span>${escapeHtml(t('start.samplesNote'))}</span></p>`;
-}
 
-// 40 ready-made note templates: a category filter, then one tile per template (a new note in the open vault).
+// 50 ready-made note templates: a category filter, then one tile per template (a new note in the open vault).
 function templatesBody(settings) {
   const lang = settings.language === 'en' ? 'en' : 'ko';
   const cat = TEMPLATE_CATEGORIES.some((c) => c.id === settings.startTemplateCategory) ? settings.startTemplateCategory : 'all';
@@ -74,7 +69,7 @@ function backgroundBody(settings) {
     <div class="start-controls">
       <button class="start-btn" data-start="shuffle" title="${escapeHtml(t('action.shuffleBackground'))}">${icon('dice')}<span>${escapeHtml(t('action.shuffleBackground'))}</span></button>
       <button class="start-btn" data-start="background-image" title="${escapeHtml(t('action.backgroundImage'))}">${icon('imageBg')}<span>${escapeHtml(t('action.backgroundImage'))}</span></button>
-      ${slider('speed', 'data-start-speed', 0, 300, 10, settings.animationSpeed, 'speed', t('settings.animationSpeed'))}
+      ${slider('speed', 'data-start-speed', 0, 100, 5, settings.animationSpeed, 'speed', t('settings.animationSpeed'))}
       ${slider('opacity', 'data-start-opacity', 20, 100, 5, settings.startCardOpacity, 'opacity', t('start.cardOpacity'))}
       <label class="start-check" title="${escapeHtml(t('tip.bgRandom'))}"><input type="checkbox" data-start-random ${settings.animationRandom ? 'checked' : ''} /><span>${escapeHtml(t('start.bgRandom'))}</span></label>
       <label class="start-interval" title="${escapeHtml(t('tip.bgInterval'))}">${icon('clock')}<span>${escapeHtml(t('start.bgInterval'))}</span><select data-icon="clock" data-start-interval aria-label="${escapeHtml(t('start.bgInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${escapeHtml(intervalLabel(n))}</option>`).join('')}</select></label>
@@ -101,7 +96,6 @@ export function startPageHtml(app) {
   const cards = [
     card('actions', 'launcher', t('start.actions'), actionsBody(app)),
     settings.startShowRecent === false ? '' : card('recent', 'recent', t('start.recentCard'), recentBody(app, settings)),
-    settings.startShowSamples === false ? '' : card('samples', 'samples', t('start.samples'), samplesBody(), { extra: `<span class="start-card-note">${SAMPLE_IDS.length}</span>` }),
     settings.startShowTemplates === false ? '' : card('templates', 'template', t('templates.title'), templatesBody(settings), { extra: `<span class="start-card-note">${TEMPLATE_LIBRARY.length}</span>` }),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', t('start.background'), backgroundBody(settings), { extra: `<span class="start-card-note">${ANIMATION_KINDS.length}</span>` }),
   ];

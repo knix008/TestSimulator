@@ -151,7 +151,7 @@ export class PopupHost {
    * nothing to centre it over the main window. Resolves with the popup's result
    * (null when it closes without one).
    */
-  open(kind, params = {}, { anchor = null, delay = 0 } = {}) {
+  open(kind, params = {}, { anchor = null, delay = 0, owner = null, ownerRect = null } = {}) {
     const size = POPUPS[kind];
     try {
       globalThis.localStorage?.setItem(popupKey(kind), JSON.stringify({ ...params, anchor, at: Date.now() }));
@@ -161,10 +161,13 @@ export class PopupHost {
     this.opened.push({ kind, at: Date.now() });
     const result = new Promise((resolve) => this.pending.set(kind, resolve));
     if (!this.useFrames) {
-      const x = anchor ? anchor.x : window.screenX + (window.outerWidth - size.width) / 2;
-      const y = anchor ? anchor.y : window.screenY + Math.max(40, (window.outerHeight - size.height) / 2);
+      // Centred over its owner: the main window, or another window that asked (owner + ownerRect, the
+      // user's guide printing) — that window then owns the popup and stays in front.
+      const box = ownerRect ?? { x: window.screenX, y: window.screenY, width: window.outerWidth, height: window.outerHeight };
+      const x = anchor ? anchor.x : box.x + (box.width - size.width) / 2;
+      const y = anchor ? anchor.y : box.y + Math.max(40, (box.height - size.height) / 2);
       // delay (progress): the window is shown by the backend after that long, unless hidden before.
-      invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true, delay: Math.max(0, Math.round(delay)) })
+      invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true, delay: Math.max(0, Math.round(delay)), owner })
         .catch((error) => { this.settle(kind, null); this.actions.get('error')?.(error); });
     } else {
       this.openFrame(kind, anchor);

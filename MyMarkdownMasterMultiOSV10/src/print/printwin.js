@@ -7,18 +7,36 @@ import { fillIndexPages, runPaged } from '../lib/paginate.js';
 
 /** Paper sizes in millimetres (portrait). */
 export const PAPERS = {
-  A4: [210, 297], A3: [297, 420], A5: [148, 210], B5: [176, 250], Letter: [215.9, 279.4], Legal: [215.9, 355.6],
+  A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148], B4: [250, 353], B5: [176, 250],
+  Letter: [215.9, 279.4], Legal: [215.9, 355.6], Tabloid: [279.4, 431.8], Executive: [184.2, 266.7], Postcard: [100, 148],
 };
-/** Margins: [top/bottom, left/right] in millimetres. */
+/** Margin presets: [top/bottom, left/right] in millimetres ("custom" uses marginTop … marginRight). */
 export const MARGINS = { normal: [18, 16], narrow: [10, 10], wide: [25, 25] };
-export const DEFAULT_PRINT = { printer: '', copies: 1, paper: 'A4', orientation: 'portrait', margins: 'normal', range: 'all', rangeText: '', color: 'color' };
+export const HEADERS = ['none', 'title', 'titleDate'];
+export const FOOTERS = ['none', 'page', 'pageTotal'];
+export const ALIGNS = ['left', 'center', 'right'];
+export const DEFAULT_PRINT = {
+  printer: '', copies: 1, paper: 'A4', orientation: 'portrait', margins: 'normal', range: 'all', rangeText: '', color: 'color',
+  customWidth: 210, customHeight: 297, marginTop: 18, marginBottom: 18, marginLeft: 16, marginRight: 16,
+  scale: 100, header: 'none', footer: 'none', hfAlign: 'center', firstPagePlain: false,
+};
+const clampNum = (v, min, max, fallback) => { const n = Number(v); return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n * 10) / 10)) : fallback; };
 
 export function normalizePrint(raw) {
   const p = { ...DEFAULT_PRINT, ...(raw && typeof raw === 'object' ? raw : {}) };
   p.copies = Math.max(1, Math.min(99, Math.round(Number(p.copies) || 1)));
-  if (!PAPERS[p.paper]) p.paper = 'A4';
+  if (!PAPERS[p.paper] && p.paper !== 'custom') p.paper = 'A4';
+  p.customWidth = clampNum(p.customWidth, 50, 1000, 210);
+  p.customHeight = clampNum(p.customHeight, 50, 1000, 297);
   if (!['portrait', 'landscape'].includes(p.orientation)) p.orientation = 'portrait';
-  if (!MARGINS[p.margins]) p.margins = 'normal';
+  if (!MARGINS[p.margins] && p.margins !== 'custom') p.margins = 'normal';
+  if (MARGINS[p.margins]) { const [v, h] = MARGINS[p.margins]; Object.assign(p, { marginTop: v, marginBottom: v, marginLeft: h, marginRight: h }); }
+  for (const k of ['marginTop', 'marginBottom', 'marginLeft', 'marginRight']) p[k] = clampNum(p[k], 0, 60, DEFAULT_PRINT[k]);
+  p.scale = Math.round(clampNum(p.scale, 25, 200, 100));
+  if (!HEADERS.includes(p.header)) p.header = 'none';
+  if (!FOOTERS.includes(p.footer)) p.footer = 'none';
+  if (!ALIGNS.includes(p.hfAlign)) p.hfAlign = 'center';
+  p.firstPagePlain = p.firstPagePlain === true || p.firstPagePlain === 'true';
   if (!['all', 'range'].includes(p.range)) p.range = 'all';
   if (!['color', 'gray'].includes(p.color)) p.color = 'color';
   p.printer = typeof p.printer === 'string' ? p.printer : '';
@@ -28,7 +46,7 @@ export function normalizePrint(raw) {
 
 /** The sheet in millimetres, oriented. */
 export function sheetOf(p) {
-  const [w, h] = PAPERS[p.paper] ?? PAPERS.A4;
+  const [w, h] = p.paper === 'custom' ? [p.customWidth, p.customHeight] : PAPERS[p.paper] ?? PAPERS.A4;
   return p.orientation === 'landscape' ? [h, w] : [w, h];
 }
 
@@ -60,14 +78,31 @@ export function rangesText(pages) {
   return out.join(',');
 }
 
-/** The page setup as CSS after the document's own (later @page rules win), and grey printing. */
-export function pageCss(p) {
+/** The document's title (its <title>), for the header. */
+export const titleOf = (html) => {
+  const m = /<title>([^<]*)<\/title>/i.exec(String(html ?? ''));
+  return m ? m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim() : '';
+};
+const cssString = (text) => `"${String(text).replace(/[\\"]/g, (c) => `\\${c}`).replace(/[\r\n]+/g, ' ')}"`;
+
+/**
+ * The page setup as CSS after the document's own (later @page rules win): size, margins, scale, the header
+ * and footer in the page's margin boxes (paged.js lays them out in the preview and in the printed pages),
+ * and grey printing. `meta`: { title, date } for the header.
+ */
+export function pageCss(p, meta = {}) {
   const [w, h] = sheetOf(p);
-  const [mv, mh] = MARGINS[p.margins];
-  return `<style data-print-setup>@page{size:${w}mm ${h}mm;margin:${mv}mm ${mh}mm}${p.color === 'gray' ? 'html{filter:grayscale(1)}' : ''}</style>`;
+  const boxes = [];
+  const box = (where, content) => boxes.push(`@${where}-${p.hfAlign}{content:${content};font:9pt/1.2 system-ui,sans-serif;color:#666}`);
+  if (p.header === 'title' || p.header === 'titleDate') box('top', cssString(p.header === 'titleDate' && meta.date ? `${meta.title ?? ''}  ·  ${meta.date}` : meta.title ?? ''));
+  if (p.footer === 'page') box('bottom', 'counter(page)');
+  if (p.footer === 'pageTotal') box('bottom', 'counter(page) " / " counter(pages)');
+  const first = p.firstPagePlain && boxes.length ? `@page:first{@top-${p.hfAlign}{content:none}@bottom-${p.hfAlign}{content:none}}` : '';
+  const scale = p.scale !== 100 ? `.markdown-rendered,.layout>main{zoom:${p.scale / 100}}` : '';
+  return `<style data-print-setup>@page{size:${w}mm ${h}mm;margin:${p.marginTop}mm ${p.marginRight}mm ${p.marginBottom}mm ${p.marginLeft}mm;${boxes.join('')}}${first}${scale}${p.color === 'gray' ? 'html{filter:grayscale(1)}' : ''}</style>`;
 }
 
-export const withPageCss = (html, p) => (html.includes('</head>') ? html.replace('</head>', `${pageCss(p)}</head>`) : pageCss(p) + html);
+export const withPageCss = (html, p, meta) => (html.includes('</head>') ? html.replace('</head>', `${pageCss(p, meta)}</head>`) : pageCss(p, meta) + html);
 
 const PREVIEW_CSS = `<style data-print-preview>
   html,body{background:#d9dce2 !important;margin:0 !important;padding:0 !important}
@@ -77,10 +112,10 @@ const PREVIEW_CSS = `<style data-print-preview>
 </style>`;
 
 /** Lays the document out in `frame` and returns the number of pages. */
-export async function layoutPreview(frame, html, p) {
+export async function layoutPreview(frame, html, p, meta) {
   const doc = frame.contentDocument;
   doc.open();
-  doc.write(withPageCss(html, p));
+  doc.write(withPageCss(html, p, meta));
   doc.close();
   await runPaged(frame.contentWindow);
   fillIndexPages(doc);

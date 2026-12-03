@@ -71,6 +71,14 @@ MyMarkdownMaster은 Obsidian식 Markdown 지식 보관함입니다. **화면은 
 
 ## 6. 설정과 저장 위치
 
+- 삽입 패널: `src/domain/palette-data.js`(분류·항목: 입력 도구·콜아웃·다이어그램·이모지 10×100·기호 9×100·그림 SVG, 커서 표시 `‸`) → `src/panels/panels.js` `paletteHtml` → `app.js` `insertPaletteItem`(글·문자·그림 파일). 내 항목·펼친 분류는 설정(`paletteCustom`, `paletteOpen`).
+- 서식 도구 줄: `src/views/note-view.js` `FORMAT_BAR` — 탭마다, 그 탭의 편집기 명령(`setHeading`, `wrapSelection`, `toggleLinePrefix` …)을 바로 부름. 보기 › 표시 › 서식 도구 줄(`showFormatBar`).
+- 읽기 보기의 종이: `note-view.js` `layoutPaper` — 인쇄 설정(`printwin.js` `normalizePrint`/`sheetOf`)의 용지·여백, 쪽 나눔 점선.
+- 그림 넣기: `app.js` `pasteFiles` — 끌어 놓기·붙여넣기 모두 여기로, 링크(`features.saveAttachments`, 첨부 폴더) 또는 data URI(설정 `imageInsertMode`).
+- 예제: `src/domain/samples.js`(보관함 10종 × 한/영, `sampleImagesOf`), 그림은 `public/sample-images` — `npm run samples`(`scripts/generate-samples.mjs`: sharp로 JPG·PNG·GIF(움직임)·WebP·AVIF, BMP는 직접 기록)가 만들고 `samples/`에 보관함을 파일로 씀. 시작 화면에는 예제 양식 카드만 있음.
+- 양식 그림: `template-library.js` `templatePicture`(예제 사진 또는 아이콘·색·이름으로 그린 SVG 배너) · `withPicture`(제목 아래), `features.js` `templatePictureFile`이 첨부 폴더에 한 번 씀.
+- 팝업의 주인 창: `lib.rs` `open_popup`의 `owner`(기본 main). 사용 설명서의 인쇄는 문서 창이 주인인 인쇄 창 — 사용 설명서가 앞에 그대로 남음.
+- 본문 글꼴: 툴바 `fontBoxHtml` — `native.listFonts`(데스크톱: OS 글꼴 목록, 웹: queryLocalFonts) → `editorFontFamily`·`editorFontSize`(미리보기는 +1).
 - 설정: `localStorage['mymarkdown.settings.v1']`(`src/domain/settings.js`), 팝업 창과 공유하며 `storage` 이벤트로 따라감. AI 키도 여기(이 컴퓨터에만).
 - 보관함별 상태: `mymarkdown.vaultPrefs.v1` — 펼친 폴더, 정렬, 책갈피, 작업 공간, 마지막 배치, 고정, 목표, 그래프 옵션, 최근 파일.
 - 최근 보관함: `mymarkdown.recentVaults.v1`. AI 대화 기록: `mymarkdown.aiHistory.<보관함>`.
@@ -79,7 +87,7 @@ MyMarkdownMaster은 Obsidian식 Markdown 지식 보관함입니다. **화면은 
 
 | 범주 | 내용 |
 | --- | --- |
-| unit | `test/unit/*.test.js` (90개): `helpers/core.mjs`가 **실제 Rust 코어(wasm)** 를 Node에서 불러 씀 — 예제 보관함 6종×2개 언어의 링크·속성·렌더, 색인 보기, API(검색·렌더·이름 바꾸기·내보내기·날짜); 그래프·캔버스·편집기·미리보기·AI·레이아웃 순수 모듈; 아이콘 |
+| unit | `test/unit/*.test.js` (97개): `helpers/core.mjs`가 **실제 Rust 코어(wasm)** 를 Node에서 불러 씀 — 예제 보관함 10종×2개 언어의 링크·속성·렌더, 색인 보기, API(검색·렌더·이름 바꾸기·내보내기·날짜); 그래프·캔버스·편집기·미리보기·AI·레이아웃 순수 모듈; 아이콘 |
 | i18n | `scripts/i18n-check.mjs`: 쓰는 키가 한/영 모두 있는지, 두 사전의 키가 같은지 |
 | rust | `cargo test` — `crates/mdcore`(39개: 해석·색인·검색·렌더·이름 바꾸기·템플릿·글쓰기·엔진·17 형식 내보내기) + `src-tauri --lib`(26개: 보관함·AI 프록시·파일·창) |
 | web | 헤드리스 Edge + 자체 Vite: 시작 화면, 보관함, 네 보기와 접기, 수식·다이어그램·차트·임베드, 링크 열기·만들기, 입력 → 백링크·자동 저장, 이름 바꾸기 링크 수정, 창 나누기·탭 옮기기, 검색 연산자, 빠른 전환·팔레트, 그래프·패널, 템플릿·문체 검사, 캔버스, 17 형식 내보내기, AI 패널, 설정 탭 + **모든 명령 한 번씩** |

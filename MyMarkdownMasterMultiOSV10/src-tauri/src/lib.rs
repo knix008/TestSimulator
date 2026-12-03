@@ -470,7 +470,11 @@ async fn open_external(target: String) -> Result<(), String> {
 ///
 /// `delay` (ms, progress): shown from here after that long unless hidden or closed before — the page
 /// does not show it itself then.
-async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, height: f64, show: Option<bool>, delay: Option<u64>) -> Result<(), String> {
+///
+/// `owner`: the window the popup belongs to (default "main"). The user's guide prints through the print
+/// popup owned by its own window, so pressing Print there keeps the guide in front (an owned window brings
+/// its owner forward on Windows). A popup that exists with another owner is made again.
+async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, height: f64, show: Option<bool>, delay: Option<u64>, owner: Option<String>) -> Result<(), String> {
     let delay = delay.unwrap_or(0);
     if !POPUP_KINDS.contains(&kind.as_str()) {
         return Err(format!("unknown popup {kind}"));
@@ -484,6 +488,12 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
     // the page still finds the previous session's request and would pop up at the window's default
     // spot (top left) before the real request moves it. Only an open request lets it show.
     set_requested(&kind, show.unwrap_or(true));
+    let owner = owner.filter(|o| !o.is_empty() && app.get_webview_window(o).is_some()).unwrap_or_else(|| "main".to_string());
+    if popup_owner(&kind) != owner {
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.destroy();
+        }
+    }
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.set_size(tauri::LogicalSize::new(width, height));
         let _ = window.set_position(tauri::LogicalPosition::new(x, y));
@@ -521,14 +531,28 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
     if kind == "menu" {
         builder = builder.transparent(true).shadow(false);
     }
-    if let Some(main) = app.get_webview_window("main") {
-        builder = builder.parent(&main).map_err(|error| error.to_string())?;
+    if let Some(parent) = app.get_webview_window(&owner).or_else(|| app.get_webview_window("main")) {
+        builder = builder.parent(&parent).map_err(|error| error.to_string())?;
     }
     builder.build().map_err(|error| error.to_string())?;
+    set_popup_owner(&kind, &owner);
     if show.unwrap_or(true) && delay > 0 {
         show_later(&app, &kind, delay);
     }
     Ok(())
+}
+
+/// Per popup kind: the label of the window that owns it (see open_popup's `owner`).
+static POPUP_OWNERS: Mutex<Option<std::collections::HashMap<String, String>>> = Mutex::new(None);
+
+fn popup_owner(kind: &str) -> String {
+    let guard = POPUP_OWNERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard.as_ref().and_then(|map| map.get(kind).cloned()).unwrap_or_else(|| "main".to_string())
+}
+
+fn set_popup_owner(kind: &str, owner: &str) {
+    let mut guard = POPUP_OWNERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard.get_or_insert_with(Default::default).insert(kind.to_string(), owner.to_string());
 }
 
 /// Popup kinds an open request asked to see (until hidden or closed); see open_popup.

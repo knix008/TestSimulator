@@ -13,6 +13,7 @@ export const TEMPLATE_CATEGORIES = [
   { id: 'life', label: { ko: '생활', en: 'Personal & Life' }, icon: 'home' },
   { id: 'planning', label: { ko: '계획·회고', en: 'Planning & Review' }, icon: 'target' },
   { id: 'knowledge', label: { ko: '지식 관리', en: 'Knowledge Management' }, icon: 'bulb' },
+  { id: 'cards', label: { ko: '카드·편지', en: 'Cards & Letters' }, icon: 'heart' },
 ];
 
 function entry(id, category, icon, color, name, description, ko, en) {
@@ -2767,10 +2768,625 @@ updated: {{date}}
 - Number of books:
 - ==The one I must read==:
 `),
+
+  // ───────────── cards & letters ─────────────
+  entry('birthday-card', 'cards', 'sparkles', '#ff7aa8',
+    { ko: '생일 카드', en: 'Birthday Card' },
+    { ko: '앞면 인사, 속지 메시지, 서명', en: 'A front greeting, an inside message and a signature' },
+`---
+tags: [카드/생일]
+to:
+from:
+date: {{date}}
+---
+# 🎂 생일 축하해요!
+
+## 앞면
+> [!success] Happy Birthday
+> 오늘은 ○○ 님의 특별한 날 🎉
+
+---
+
+## 속지
+사랑하는 ○○에게,
+
+한 해 동안 고마웠던 일:
+-
+-
+
+새해에는 ==바라는 모든 일이== 이루어지길 바랄게요.
+
+## 함께하고 싶은 일
+- [ ] 생일 저녁 식사 🍰
+- [ ]
+
+{{date:YYYY년 M월 D일}}
+○○ 드림 💌
+`,
+`---
+tags: [card/birthday]
+to:
+from:
+date: {{date}}
+---
+# 🎂 Happy Birthday!
+
+## Front
+> [!success] Happy Birthday
+> Today is a special day for ○○ 🎉
+
+---
+
+## Inside
+Dear ○○,
+
+Things I am grateful for this year:
+-
+-
+
+May ==everything you wish for== come true this year.
+
+## Let's do together
+- [ ] Birthday dinner 🍰
+- [ ]
+
+{{date:MMMM D, YYYY}}
+With love, ○○ 💌
+`),
+
+  entry('thank-you-card', 'cards', 'heart', '#ff9f43',
+    { ko: '감사 카드', en: 'Thank-you Card' },
+    { ko: '무엇이 고마웠는지 구체적으로 전하는 카드', en: 'Say exactly what you are thankful for' },
+`---
+tags: [카드/감사]
+to:
+date: {{date}}
+---
+# 🙏 고맙습니다
+
+○○ 님께,
+
+## 고마웠던 일
+덕분에 ...할 수 있었습니다.
+
+## 그 일이 제게 준 의미
+-
+
+> [!quote]
+> 작은 친절이 큰 힘이 되었습니다.
+
+앞으로도 잘 부탁드립니다.
+
+{{date:YYYY년 M월 D일}}
+○○ 올림
+`,
+`---
+tags: [card/thanks]
+to:
+date: {{date}}
+---
+# 🙏 Thank you
+
+Dear ○○,
+
+## What you did
+Thanks to you, I could ...
+
+## What it meant to me
+-
+
+> [!quote]
+> A small kindness made a big difference.
+
+I look forward to what comes next.
+
+{{date:MMMM D, YYYY}}
+Gratefully, ○○
+`),
+
+  entry('congrats-card', 'cards', 'star', '#f5b700',
+    { ko: '축하 카드', en: 'Congratulations Card' },
+    { ko: '졸업·결혼·승진·출산 등 축하 문구 모음', en: 'Graduation, wedding, promotion, new baby…' },
+`---
+tags: [카드/축하]
+occasion: 졸업 | 결혼 | 승진 | 출산 | 개업
+to:
+date: {{date}}
+---
+# 🎉 축하합니다!
+
+○○ 님의 ==(졸업 / 결혼 / 승진 / 출산 / 개업)==을 진심으로 축하드립니다.
+
+## 축하 문구 고르기
+| 경우 | 문구 |
+| --- | --- |
+| 졸업 | 새로운 출발을 응원합니다. 앞날에 좋은 일만 가득하길! |
+| 결혼 | 두 분의 앞날에 사랑과 행복이 늘 함께하길 바랍니다. |
+| 승진 | 그동안의 노력이 빛을 보았네요. 정말 잘됐습니다! |
+| 출산 | 건강한 아기와 함께 행복한 날들 보내세요. 👶 |
+| 개업 | 번창하시길 기원합니다. 🌸 |
+
+## 덧붙이는 말
+
+
+{{date:YYYY년 M월 D일}}
+○○ 드림
+`,
+`---
+tags: [card/congrats]
+occasion: graduation | wedding | promotion | new baby | opening
+to:
+date: {{date}}
+---
+# 🎉 Congratulations!
+
+Warmest congratulations on your ==(graduation / wedding / promotion / new baby / opening)==, ○○.
+
+## Pick a line
+| Occasion | Line |
+| --- | --- |
+| Graduation | Here's to a bright new start — the best is yet to come! |
+| Wedding | Wishing you a lifetime of love and happiness together. |
+| Promotion | All that hard work paid off. So well deserved! |
+| New baby | Welcome to the little one! 👶 |
+| Opening | Wishing you every success. 🌸 |
+
+## A few more words
+
+
+{{date:MMMM D, YYYY}}
+Best wishes, ○○
+`),
+
+  entry('new-year-card', 'cards', 'sparkles', '#e8453c',
+    { ko: '새해 인사 카드', en: 'New Year Card' },
+    { ko: '연하장: 지난 해 감사와 새해 덕담', en: 'Thanks for the past year and wishes for the next' },
+`---
+tags: [카드/새해]
+to:
+year: {{date:YYYY}}
+---
+# 🧧 새해 복 많이 받으세요
+
+○○ 님께,
+
+## 지난 한 해 감사했습니다
+-
+
+## 새해 덕담
+> [!tip] 건강 · 행복 · 소망
+> 새해에는 늘 건강하시고, 뜻하시는 일 모두 이루시길 바랍니다.
+
+## 올해 함께하고 싶은 일
+- [ ]
+
+{{date:YYYY년}} 새해 아침에
+○○ 드림
+`,
+`---
+tags: [card/new-year]
+to:
+year: {{date:YYYY}}
+---
+# 🎆 Happy New Year
+
+Dear ○○,
+
+## Thank you for last year
+-
+
+## Wishes
+> [!tip] Health · happiness · hope
+> May the new year bring you good health and everything you hope for.
+
+## Let's do this year
+- [ ]
+
+New Year's morning, {{date:YYYY}}
+○○
+`),
+
+  entry('invitation', 'cards', 'calendar', '#7b61ff',
+    { ko: '초대장', en: 'Invitation' },
+    { ko: '행사 이름, 일시, 장소, 회신 안내', en: 'Event, date, place and RSVP' },
+`---
+tags: [카드/초대]
+event:
+date:
+place:
+rsvp:
+---
+# 💌 초대합니다
+
+## ○○ 모임에 여러분을 초대합니다
+
+> [!info] 행사 안내
+> - **일시**: 20__년 _월 _일 (_요일) 오후 _시
+> - **장소**:
+> - **복장**: 자유
+> - **준비물**:
+
+## 순서
+| 시간 | 내용 |
+| --- | --- |
+| 18:00 | 모임 |
+| 18:30 | 식사 |
+| 19:30 | 이야기와 선물 🎁 |
+
+## 회신
+참석 여부를 _월 _일까지 알려 주세요. (연락처: )
+
+- [ ] 참석
+- [ ] 불참
+
+초대하는 사람: ○○
+`,
+`---
+tags: [card/invitation]
+event:
+date:
+place:
+rsvp:
+---
+# 💌 You're invited
+
+## Please join us for ○○
+
+> [!info] Details
+> - **When**: _______, __:__ pm
+> - **Where**:
+> - **Dress**: casual
+> - **Bring**:
+
+## Programme
+| Time | What |
+| --- | --- |
+| 6:00 pm | Welcome |
+| 6:30 pm | Dinner |
+| 7:30 pm | Stories and gifts 🎁 |
+
+## RSVP
+Please reply by ______ (contact: ).
+
+- [ ] Attending
+- [ ] Not attending
+
+Hosted by ○○
+`),
+
+  entry('banner', 'cards', 'flag', '#00a37a',
+    { ko: '현수막', en: 'Banner' },
+    { ko: '큰 문구, 부제, 주최, 규격·제작 메모', en: 'A big line, subline, host and print specs' },
+`---
+tags: [인쇄물/현수막]
+size: 5000 × 900 mm
+material: 현수막 천
+due:
+---
+# 🎊 제○회 ○○ 축제 🎊
+
+## 함께해서 더 즐거운 ○○!
+
+**20__. _. _.(토) ~ _. _.(일) · ○○ 광장**
+
+주최: ○○ · 후원: ○○
+
+---
+
+## 제작 메모
+| 항목 | 내용 |
+| --- | --- |
+| 크기 | 5000 × 900 mm (가로형) |
+| 글꼴 | 굵은 고딕, 큰 문구 높이 약 500 mm |
+| 색 | 바탕 흰색, 글자 ==진한 파랑==, 강조 주황 |
+| 마감 | 사방 고리, 각목 |
+| 수량 | 2장 |
+
+> [!warning] 확인할 것
+> - [ ] 날짜·장소 오탈자
+> - [ ] 로고 파일(벡터) 전달
+> - [ ] 설치 허가
+`,
+`---
+tags: [print/banner]
+size: 5000 × 900 mm
+material: vinyl
+due:
+---
+# 🎊 The ○th ○○ Festival 🎊
+
+## Better together at ○○!
+
+**Sat __ – Sun __ ______ · ○○ Square**
+
+Hosted by ○○ · Sponsored by ○○
+
+---
+
+## Print notes
+| Item | Spec |
+| --- | --- |
+| Size | 5000 × 900 mm (landscape) |
+| Font | Bold sans, main line about 500 mm tall |
+| Colours | White ground, ==dark blue== text, orange accent |
+| Finish | Grommets all round, poles |
+| Quantity | 2 |
+
+> [!warning] Check
+> - [ ] Dates and place spelled right
+> - [ ] Logo sent as a vector file
+> - [ ] Permission to hang it
+`),
+
+  entry('poster', 'cards', 'picture', '#00b8d9',
+    { ko: '안내 포스터', en: 'Notice Poster' },
+    { ko: '제목, 핵심 정보, 문의처를 한눈에', en: 'Title, key facts and contact at a glance' },
+`---
+tags: [인쇄물/포스터]
+size: A3
+---
+# 📢 ○○ 안내
+
+> [!important] 한 줄 요약
+> 무엇을, 언제, 어디서 — 한 문장으로.
+
+## 📅 일시
+20__년 _월 _일 _시
+
+## 📍 장소
+
+
+## ✅ 대상 · 신청
+- 대상:
+- 신청: _월 _일까지 (선착순 __명)
+
+## ☎️ 문의
+○○ (전화: , 메일: )
+`,
+`---
+tags: [print/poster]
+size: A3
+---
+# 📢 ○○ Notice
+
+> [!important] In one line
+> What, when, where — in one sentence.
+
+## 📅 When
+______, __:__
+
+## 📍 Where
+
+
+## ✅ Who · How to join
+- For:
+- Sign up by ______ (first __ people)
+
+## ☎️ Questions
+○○ (phone: , email: )
+`),
+
+  entry('letter', 'cards', 'edit', '#a0785a',
+    { ko: '편지', en: 'Personal Letter' },
+    { ko: '안부, 하고 싶은 이야기, 맺음말', en: 'Greeting, what you want to say, closing' },
+`---
+tags: [편지]
+to:
+date: {{date}}
+---
+# ○○에게
+
+## 안부
+잘 지내고 있니? 요즘 이곳은 ...
+
+## 하고 싶은 이야기
+
+
+## 너에게 묻고 싶은 것
+-
+
+## 맺음말
+늘 건강하고, 답장 기다릴게.
+
+{{date:YYYY년 M월 D일}}
+○○가
+
+> [!note] 추신 (P.S.)
+>
+`,
+`---
+tags: [letter]
+to:
+date: {{date}}
+---
+# Dear ○○,
+
+## How are you
+I hope you are well. Here, these days ...
+
+## What I want to tell you
+
+
+## Things I'd like to ask
+-
+
+## Closing
+Take care — I'm looking forward to your reply.
+
+{{date:MMMM D, YYYY}}
+Yours, ○○
+
+> [!note] P.S.
+>
+`),
+
+  entry('postcard', 'cards', 'map', '#2e86de',
+    { ko: '엽서', en: 'Postcard' },
+    { ko: '앞면 사진·장소, 뒷면 짧은 글과 주소', en: 'A picture on the front, a note and address on the back' },
+`---
+tags: [엽서]
+place:
+date: {{date}}
+---
+# 📮 ○○에서 보내는 엽서
+
+## 앞면
+> [!example] 사진
+> 여기에 사진을 끌어다 놓거나 붙여 넣으세요.
+
+*○○의 풍경, {{date:YYYY년 M월}}*
+
+---
+
+## 뒷면
+| 짧은 글 | 받는 사람 |
+| --- | --- |
+| ○○에게, 여기는 ...! 날씨는 ☀️, 오늘은 ...을 했어. 네 생각이 났어. — ○○ | **○○ 님** <br> 주소: <br> 우편번호: |
+`,
+`---
+tags: [postcard]
+place:
+date: {{date}}
+---
+# 📮 Greetings from ○○
+
+## Front
+> [!example] Picture
+> Drop or paste a photo here.
+
+*○○, {{date:MMMM YYYY}}*
+
+---
+
+## Back
+| Note | To |
+| --- | --- |
+| Hi ○○, here in ... it's ☀️. Today I ... and thought of you. — ○○ | **○○** <br> Address: <br> Postcode: |
+`),
+
+  entry('formal-letter', 'cards', 'file', '#5a6b7d',
+    { ko: '공식 서한', en: 'Formal Letter' },
+    { ko: '수신·발신, 제목, 본문, 붙임', en: 'Sender, recipient, subject, body and enclosures' },
+`---
+tags: [서한]
+date: {{date}}
+---
+**○○ 회사**
+주소 · 전화 · 메일
+
+{{date:YYYY년 M월 D일}}
+
+**수신**: ○○ ○○ 귀하
+**제목**: ○○에 관한 건
+
+---
+
+1. 귀사의 발전을 기원합니다.
+2. ○○와 관련하여 다음과 같이 알려 드립니다.
+
+| 항목 | 내용 |
+| --- | --- |
+| 일시 |  |
+| 내용 |  |
+| 담당 |  |
+
+3. 문의 사항은 담당자에게 연락해 주시기 바랍니다.
+
+**붙임**: 1. ○○ 1부. 끝.
+
+○○ 회사 대표 ○○○ (인)
+`,
+`---
+tags: [letter/formal]
+date: {{date}}
+---
+**○○ Ltd.**
+Address · Phone · Email
+
+{{date:MMMM D, YYYY}}
+
+**To**: Mr/Ms ○○, ○○ Inc.
+**Subject**: Regarding ○○
+
+---
+
+Dear Mr/Ms ○○,
+
+I am writing about ○○. Please find the details below.
+
+| Item | Detail |
+| --- | --- |
+| Date |  |
+| Matter |  |
+| Contact |  |
+
+If you have any questions, please contact me.
+
+**Enclosure**: ○○ (1 copy)
+
+Sincerely,
+
+○○
+Director, ○○ Ltd.
+`),
 ];
 
 export function templateText(id, lang) {
   const entry = TEMPLATE_LIBRARY.find((tpl) => tpl.id === id);
   if (!entry) return '';
   return entry.body[lang] ?? entry.body.en;
+}
+
+// ───────────────────────── a picture for every template
+// A note made from a template gets a picture under its title: a photo from the sample pictures
+// (public/sample-images, npm run samples) where one fits, otherwise a banner drawn from the template's
+// icon, colour and name. features.js copies the file into the note's attachment folder.
+const TEMPLATE_PHOTOS = {
+  'travel-plan': 'island.jpg', postcard: 'landscape.jpg', recipe: 'flower.webp', 'book-notes': 'cover.png', 'reading-list': 'cover.png',
+  'birthday-card': 'bounce.gif', 'congrats-card': 'bounce.gif', 'event-plan': 'bounce.gif', invitation: 'flower.webp', 'thank-you-card': 'flower.webp',
+  'gratitude-journal': 'flower.webp', 'new-year-card': 'sunset.avif', 'dream-log': 'sunset.avif', 'evening-review': 'sunset.avif',
+  'weekly-review': 'chart.png', 'monthly-review': 'chart.png', okr: 'chart.png', swot: 'chart.png', budget: 'house.bmp',
+  'meeting-minutes': 'board.png', retrospective: 'board.png', standup: 'board.png', 'one-on-one': 'board.png', 'kanban-board': 'board.png',
+  'lecture-notes': 'vectors.svg', 'cornell-notes': 'vectors.svg', 'permanent-note': 'network.png', moc: 'network.png', 'literature-note': 'network.png',
+  'novel-chapter': 'lighthouse.webp', 'character-sheet': 'lighthouse.webp', banner: 'landscape.jpg', letter: 'landscape.jpg', 'workout-log': 'landscape.jpg',
+};
+
+const xmlText = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const shade = (hex, f) => `#${[1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * f))).toString(16).padStart(2, '0')).join('')}`;
+
+/** A 960×240 banner: the template's colour, its icon in a white disc, its name and description. */
+export function templateBanner(entry, lang, glyphSvg = '') {
+  const color = /^#[0-9a-f]{6}$/i.test(entry.color) ? entry.color : '#4f7cff';
+  const inner = glyphSvg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${shade(color, 1.18)}"/><stop offset="1" stop-color="${shade(color, 0.62)}"/></linearGradient>
+  <radialGradient id="l" cx=".2" cy=".1" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+  <rect width="960" height="240" rx="24" fill="url(#g)"/><rect width="960" height="240" rx="24" fill="url(#l)"/>
+  <g fill="#fff" opacity=".1"><circle cx="860" cy="40" r="120"/><circle cx="760" cy="230" r="80"/></g>
+  <circle cx="130" cy="120" r="74" fill="#fff" opacity=".95"/>
+  <g transform="translate(82 72) scale(4)" fill="none" stroke="${shade(color, 0.8)}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${inner}</g>
+  <text x="240" y="112" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR','Segoe UI',sans-serif" font-size="46" font-weight="800" fill="#fff">${xmlText(entry.name[lang] ?? entry.name.en)}</text>
+  <text x="242" y="160" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR','Segoe UI',sans-serif" font-size="22" fill="#fff" opacity=".9">${xmlText(entry.description[lang] ?? entry.description.en)}</text>
+</svg>
+`;
+}
+
+/** The template's picture: { file, photo: true } (a sample picture to copy) or { file, svg } (its banner). */
+export function templatePicture(entry, lang, glyphSvg) {
+  const photo = TEMPLATE_PHOTOS[entry.id];
+  if (photo) return { file: photo, photo: true };
+  return { file: `template-${entry.id}${lang === 'en' ? '-en' : ''}.svg`, svg: templateBanner(entry, lang, glyphSvg) };
+}
+
+/** The note text with the picture embedded under its title (or after the front matter when it has none). */
+export function withPicture(text, file) {
+  const embed = `![[${file}]]`;
+  const lines = String(text).split('\n');
+  let at = 0;
+  if (lines[0]?.trim() === '---') { const end = lines.indexOf('---', 1); at = end > 0 ? end + 1 : 0; }
+  const heading = lines.findIndex((l, i) => i >= at && /^#\s/.test(l));
+  if (heading >= 0 && heading - at <= 2) at = heading + 1;
+  // One blank line on each side of the picture; the template's own blank lines (room to write) stay as they are.
+  lines.splice(at, 0, ...(at > 0 && lines[at - 1].trim() !== '' ? [''] : []), embed, ...(lines[at]?.trim() === '' ? [] : ['']));
+  return lines.join('\n');
 }

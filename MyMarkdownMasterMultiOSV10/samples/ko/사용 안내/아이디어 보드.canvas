@@ -1,0 +1,52 @@
+{
+	"nodes": [
+		{
+			"id": "a1b2c3d4e5f60001",
+			"type": "text",
+			"text": "# 아이디어 보드\n캔버스에 카드를 놓고 선으로 잇습니다.",
+			"x": -380,
+			"y": -200,
+			"width": 320,
+			"height": 140,
+			"color": "5"
+		},
+		{
+			"id": "a1b2c3d4e5f60002",
+			"type": "file",
+			"file": "시작하기.md",
+			"x": 40,
+			"y": -240,
+			"width": 360,
+			"height": 260
+		},
+		{
+			"id": "a1b2c3d4e5f60003",
+			"type": "text",
+			"text": "빈 곳을 두 번 누르면 새 카드",
+			"x": -380,
+			"y": 40,
+			"width": 280,
+			"height": 80,
+			"color": "4"
+		},
+		{
+			"id": "a1b2c3d4e5f60004",
+			"type": "group",
+			"label": "그룹",
+			"x": -420,
+			"y": -260,
+			"width": 860,
+			"height": 420
+		}
+	],
+	"edges": [
+		{
+			"id": "e1e2e3e4e5e60001",
+			"fromNode": "a1b2c3d4e5f60001",
+			"fromSide": "right",
+			"toNode": "a1b2c3d4e5f60002",
+			"toSide": "left",
+			"label": "연결"
+		}
+	]
+}

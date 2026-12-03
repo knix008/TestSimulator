@@ -1,0 +1,52 @@
+{
+	"nodes": [
+		{
+			"id": "a1b2c3d4e5f60001",
+			"type": "text",
+			"text": "# Idea board\nPut cards on the canvas and join them.",
+			"x": -380,
+			"y": -200,
+			"width": 320,
+			"height": 140,
+			"color": "5"
+		},
+		{
+			"id": "a1b2c3d4e5f60002",
+			"type": "file",
+			"file": "Welcome.md",
+			"x": 40,
+			"y": -240,
+			"width": 360,
+			"height": 260
+		},
+		{
+			"id": "a1b2c3d4e5f60003",
+			"type": "text",
+			"text": "Double-click empty space for a new card",
+			"x": -380,
+			"y": 40,
+			"width": 280,
+			"height": 80,
+			"color": "4"
+		},
+		{
+			"id": "a1b2c3d4e5f60004",
+			"type": "group",
+			"label": "Group",
+			"x": -420,
+			"y": -260,
+			"width": 860,
+			"height": 420
+		}
+	],
+	"edges": [
+		{
+			"id": "e1e2e3e4e5e60001",
+			"fromNode": "a1b2c3d4e5f60001",
+			"fromSide": "right",
+			"toNode": "a1b2c3d4e5f60002",
+			"toSide": "left",
+			"label": "joins"
+		}
+	]
+}

@@ -187,6 +187,11 @@
 /* modes */
 .note-view[data-mode="reading"] .note-edit-pane { display: none; }
 .note-view[data-mode="reading"] .note-preview-pane { display: flex; }
+/* Reading view: the note on a sheet of the print setup's paper (note-view.js layoutPaper), page breaks dashed. */
+.note-view[data-mode="reading"] .note-preview-scroll { background: color-mix(in srgb, var(--text) 13%, var(--bg)); }
+.note-view[data-mode="reading"] .note-preview.markdown-rendered { position: relative; box-sizing: border-box; width: var(--paper-w, 794px); max-width: none; min-height: 0; margin: 24px auto 40px; padding: var(--paper-pad, 68px 60px); background: var(--surface); border-radius: 2px; box-shadow: 0 1px 2px rgba(0, 0, 0, .18), 0 10px 28px -8px rgba(0, 0, 0, .35); zoom: var(--paper-zoom, 1); }
+.note-view[data-mode="reading"] .paper-break { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed color-mix(in srgb, var(--text) 30%, transparent); pointer-events: none; }
+.note-view[data-mode="reading"] .paper-break > span { position: absolute; right: 8px; top: 3px; font-size: 11px; color: var(--muted); background: var(--surface); padding: 0 4px; }
 .note-view[data-mode="split"] .note-preview-pane { display: flex; }
 .note-view[data-mode="split"] .note-divider { display: block; }
 .note-view[data-mode="split"] .note-edit-pane { flex: 0 0 var(--note-share); }
@@ -367,3 +372,44 @@
 #app.no-bottom #bottom-panel .problems-header { padding: 1px 6px 1px 8px; min-height: 0; }
 #app.no-bottom #bottom-panel .problems-header .editor-tab { padding-top: 2px; padding-bottom: 2px; }
 #app.no-bottom #bottom-panel .bottom-fold { width: 26px; height: 24px; }
+
+/* Format bar under each note tab header (note-view.js FORMAT_BAR): one row of icons, scrolls sideways when narrow. */
+.note-format-bar { display: flex; align-items: center; gap: 1px; flex: none; padding: 3px 8px; border-bottom: 1px solid var(--border); background: var(--surface); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.note-format-button { display: grid; place-items: center; flex: none; width: 28px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; }
+.note-format-button:hover { background: var(--hover); border-color: var(--border); }
+.note-format-button:active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.note-format-button .icon { width: 17px; height: 17px; }
+.note-format-sep { flex: none; width: 1px; height: 18px; margin: 0 5px; background: var(--border); }
+.note-view[data-mode="reading"] .note-format-bar, #app.no-format-bar .note-format-bar { display: none; }
+
+/* Insert palette (left panel › Insert): folding groups of tiles — snippets as labelled rows, characters and pictures as a grid. */
+.left-insert .panel-tools { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+.left-insert .panel-tools .search-box { flex: 1; min-width: 0; width: auto; }
+.left-insert .palette { display: flex; flex-direction: column; gap: 2px; padding: 0 6px 12px; }
+.left-insert .palette-hint { margin: 0 8px 6px; font-size: 0.86em; }
+.palette-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-weight: 600; cursor: pointer; text-align: left; }
+.palette-head:hover { background: var(--hover); }
+.palette-head > span:not(.tree-count) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-group.open > .palette-head { color: var(--accent); }
+.palette-add { display: flex; gap: 6px; padding: 2px 4px 6px; }
+.palette-tiles { display: grid; gap: 4px; padding: 2px 4px 10px; }
+.palette-tiles.snippets { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.palette-tiles.chars { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); }
+.palette-tiles.pictures { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+.palette-tile { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; }
+.palette-tile:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.palette-tile .palette-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9em; }
+.palette-tile.char { justify-content: center; height: 34px; padding: 0; font-size: 20px; line-height: 1; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Symbol", var(--font-family, system-ui), sans-serif; }
+.palette-tile.picture { flex-direction: column; justify-content: center; gap: 3px; padding: 6px 4px; }
+.palette-tile.picture img { width: 100%; height: 40px; object-fit: contain; }
+.palette-tile.picture .palette-name { max-width: 100%; font-size: 0.78em; color: var(--muted); }
+.palette-remove { position: absolute; top: -6px; right: -6px; display: none; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); color: var(--danger, #e5484d); }
+.palette-remove .icon { width: 11px; height: 11px; }
+.palette-tile:hover .palette-remove { display: grid; }
+
+/* Toolbar font box (app.js fontBoxHtml): the content font family (every installed font) and size. */
+.tool-font { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; }
+.tool-font .tool-font-family { width: 150px; height: 28px; font-size: 12px; }
+.tool-font-size { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.tool-font-size .tool-button.small { width: 26px; height: 26px; border: 0; }
+.tool-font-size-value { width: 30px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: center; font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }

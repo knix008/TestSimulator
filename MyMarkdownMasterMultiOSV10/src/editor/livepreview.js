@@ -6,7 +6,7 @@
 // Everything is decorations over the real text, so the text stays editable and IME composition is
 // untouched (the cursor's own line is always raw).
 import { syntaxTree } from '@codemirror/language';
-import { StateEffect } from '@codemirror/state';
+import { EditorSelection, EditorState, StateEffect } from '@codemirror/state';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
@@ -481,10 +481,9 @@ function buildDecorations(view) {
       case 'FrontMatter': {
         if (seen.has(`fm${from}`)) return false;
         seen.add(`fm${from}`);
-        let fmActive = false;
-        // A note opens with the cursor on line 1: the YAML only shows while the editor really is in it.
-        if (view.hasFocus) for (let n = lineNo(from), last = lineNo(to); n <= last; n++) if (active.has(n)) { fmActive = true; break; }
-        if (!fmActive && lineNo(to) > lineNo(from)) {
+        // The properties stay folded into their chip here (they are edited in the right panel's Properties tab,
+        // or as YAML in source view); frontMatterGuard keeps the cursor out of the hidden lines.
+        if (lineNo(to) > lineNo(from)) {
           // Collapsed: the opening fence becomes the chip, the other lines are hidden (back as soon as the cursor enters).
           let count = 0;
           eachLine(from, to, (line, n) => { if (n !== lineNo(from) && /^[\p{L}\p{N}_-]+:/u.test(line.text)) count += 1; });
@@ -732,10 +731,32 @@ export const sourceBlocks = ViewPlugin.fromClass(class {
   }
 }, { decorations: (plugin) => plugin.decorations });
 
+/** Where the text after the front matter starts (0: no front matter). */
+export function frontMatterEnd(doc) {
+  if (doc.lines < 2 || doc.line(1).text.trimEnd() !== '---') return 0;
+  for (let n = 2, last = Math.min(doc.lines, 1000); n <= last; n++) {
+    const text = doc.line(n).text.trimEnd();
+    if (text === '---' || text === '...') return n < doc.lines ? doc.line(n + 1).from : doc.line(n).to;
+  }
+  return 0;
+}
+
+/** Live view: a selection that would land in the (folded) front matter starts after it instead. */
+const clampOutOfFrontMatter = (selection, end) => EditorSelection.create(selection.ranges.map((r) => (r.from >= end ? r : EditorSelection.range(Math.max(r.anchor, end), Math.max(r.head, end)))), selection.mainIndex);
+const frontMatterGuard = EditorState.transactionFilter.of((tr) => {
+  if (!tr.selection) return tr;
+  const end = frontMatterEnd(tr.newDoc);
+  if (!end || tr.newSelection.ranges.every((r) => r.from >= end)) return tr;
+  return [tr, { selection: clampOutOfFrontMatter(tr.newSelection, end), sequential: true }];
+});
+
 /** The live preview view plugin (mode 'live'). */
-export const livePreview = ViewPlugin.fromClass(class {
+const livePreviewPlugin = ViewPlugin.fromClass(class {
   constructor(view) {
     this.decorations = safeBuild(view);
+    // A note opens (or switches to live view) with the cursor on line 1, inside the front matter: move it out.
+    const end = frontMatterEnd(view.state.doc);
+    if (end && view.state.selection.ranges.some((r) => r.from < end)) queueMicrotask(() => { if (view.dom.isConnected) view.dispatch({ selection: clampOutOfFrontMatter(view.state.selection, end) }); });
   }
   update(update) {
     if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged
@@ -745,6 +766,7 @@ export const livePreview = ViewPlugin.fromClass(class {
     }
   }
 }, { decorations: (plugin) => plugin.decorations });
+export const livePreview = [livePreviewPlugin, frontMatterGuard];
 
 function safeBuild(view) {
   try {

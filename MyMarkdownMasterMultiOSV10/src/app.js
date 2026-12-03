@@ -10,9 +10,9 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import APP_ICON from '../assets/icon-256.png';
-import { ANIMATIONS, PANEL_MIN, RECENT_KEY, SESSION_KEY, STORAGE_KEY, VAULT_PREFS_KEY, loadSettings, storeSettings } from './domain/settings.js';
+import { ANIMATIONS, PANEL_MIN, RECENT_KEY, SESSION_KEY, STORAGE_KEY, VAULT_PREFS_KEY, loadSettings, speedFactor, storeSettings } from './domain/settings.js';
 import { addRecent, removeRecent } from './domain/recent.js';
-import { sampleFiles, sampleStart } from './domain/samples.js';
+import { sampleFiles, sampleImagesOf, sampleStart } from './domain/samples.js';
 import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
@@ -33,6 +33,7 @@ import { NoteView } from './views/note-view.js';
 import { createFeatures } from './features.js';
 import { fuzzy, openSuggest, isOpen as paletteOpen, promptText, useWindows } from './ui/palette.js';
 import * as P from './panels/panels.js';
+import { paletteGroups, snippet } from './domain/palette-data.js';
 import { createExplorer } from './panels/explorer.js';
 import { createNoteEditor } from './editor/editor.js';
 import { renderPreview, scrollToLine as previewScrollTo, topLine as previewTopLine, destroyPreview, rerenderDiagrams, setLineHighlight } from './render/preview.js';
@@ -49,7 +50,7 @@ const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
 const popups = new PopupHost();
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.1';
 const lang = () => getLanguage();
 const h = escapeHtml;
 
@@ -363,6 +364,15 @@ async function openSample(id) {
       if (folder) await vault.mkdir(folder).catch(() => {});
       await vault.write(path, text);
     }
+    // Its pictures (JPG, PNG, GIF, WebP, AVIF, BMP, SVG) from sample-images/ (npm run samples).
+    for (const image of sampleImagesOf(id, lang())) {
+      const folder = folderOf(image.path);
+      if (folder) await vault.mkdir(folder).catch(() => {});
+      try {
+        const response = await fetch(new URL(`sample-images/${image.file}`, document.baseURI));
+        if (response.ok) await vault.writeBinary(image.path, new Uint8Array(await response.arrayBuffer()));
+      } catch { /* a picture that cannot be read leaves its link unresolved */ }
+    }
     await vault.rescan();
     await useVault(vault, { open: sampleStart(id, lang()) });
   } catch (error) { showError('error.openVault', error, id); }
@@ -433,7 +443,8 @@ function createView(tab) {
         path: tab.path, kindOf,
         read: () => state.vault.read(base.path),
         write: (text) => state.vault.write(base.path, text).then(() => indexChanged()),
-        onDirty: () => {},
+        onDirty: () => renderToolbarState(),
+        onHistory: () => renderToolbarState(),
         renderMarkdown: (text, element, sourcePath) => renderMarkdownInto(text, element, sourcePath ?? base.path),
         readNote: (path) => readText(path),
         resourceUrl: (path) => state.vault.resourceUrl(path),
@@ -738,6 +749,9 @@ function applyReadingLook(el) {
   el.classList.toggle('readable-line-length', s.readableLineLength);
   el.style.setProperty('--reading-width', `${s.readingWidth}px`);
   el.style.setProperty('--reading-font-size', `${s.readingFontSize}px`);
+  el.style.fontSize = `${s.readingFontSize}px`;
+  // The toolbar's font (settings.editorFontFamily) shows in the preview too; none: the reading font.
+  el.style.fontFamily = s.editorFontFamily ? `"${s.editorFontFamily.replace(/"/g, '')}", var(--font-family, system-ui), sans-serif` : '';
 }
 
 async function toggleTaskLine(path, line, checked) {
@@ -1014,10 +1028,13 @@ async function exportPdf(path, title, html, css, again) {
 // printer — no system dialog (Windows; elsewhere the system dialog), a file printer writes a PDF.
 let printing = false;
 let printPage = '';
+/** A page to print other than the note (the user's guide from its viewer window): { html, title }. */
+let printSource = null;
 async function printNote() {
   const path = activePath();
   if (!path || !isNote(path)) { notify('warning', t('export.noNote')); return; }
   await saveDoc(path).catch(() => {});
+  printSource = null;
   const result = await popups.open('print', { at: Date.now(), title: nameOf(path) });
   if (result?.printed) notify('success', t('status.printSent'));
 }
@@ -1025,12 +1042,28 @@ async function printNote() {
 /** The print window asks for the pages (the note rendered with math and diagrams, in the reading look). */
 async function sendPrintContent() {
   const path = activePath();
-  if (!path) return;
+  if (!path && !printSource) return;
   try {
-    printPage = standalone(nameOf(path), await renderedBody(path), await exportCss(), '.markdown-rendered{max-width:none;margin:0;padding:0}');
+    printPage = printSource ? printSource.html : standalone(nameOf(path), await renderedBody(path), await exportCss(), '.markdown-rendered{max-width:none;margin:0;padding:0}');
     const printers = await native.listPrinters().catch(() => ({ printers: [], defaultPrinter: '', filePrinters: [] }));
     popups.post('print', { type: 'print-content', html: printPage, printers });
   } catch (error) { showError('error.print', error); }
+}
+
+/** The document windows (user's guide, tutorial page) print through the same print window as a note. */
+function listenForDocPrint() {
+  if (typeof BroadcastChannel !== 'function') return;
+  const channel = new BroadcastChannel('mymarkdown-print');
+  channel.onmessage = async (event) => {
+    if (event.data?.type !== 'print-doc' || typeof event.data.html !== 'string') return;
+    channel.postMessage({ type: 'print-doc-ack' });
+    if (printing) return;
+    await popups.close('print');
+    printSource = { html: event.data.html, title: String(event.data.title ?? 'document') };
+    const result = await popups.open('print', { at: Date.now(), title: printSource.title }, { owner: event.data.owner ?? null, ownerRect: event.data.rect ?? null });
+    printSource = null;
+    if (result?.printed) notify('success', t('status.printSent'));
+  };
 }
 
 /** The print window's buttons: straight to the printer, a PDF file (file printers), or the system dialog. */
@@ -1045,7 +1078,7 @@ async function runPrint(job) {
     else if (mode === 'direct' && (!printers.printers.length || !job.printer)) mode = 'dialog';
     else if (mode === 'direct' && printers.filePrinters.includes(job.printer)) mode = 'pdf';
     if (mode === 'pdf') {
-      const out = await native.chooseSavePath(`${settings().lastDirectory ?? ''}/${nameOf(activePath() ?? 'note')}.pdf`, ['pdf']);
+      const out = await native.chooseSavePath(`${settings().lastDirectory ?? ''}/${printSource?.title ?? nameOf(activePath() ?? 'note')}.pdf`, ['pdf']);
       if (!out) { popups.post('print', { type: 'print-done', ok: false, error: t('status.exportCancel'), keep: true }); return; }
       await printToPdfFile({ html: page, path: out, widthMm: job.widthMm, heightMm: job.heightMm });
       notify('success', t('export.done', { name: fileNameOf(out.replace(/\\/g, '/')) }));
@@ -1076,8 +1109,36 @@ async function presentation(kind) {
   if (kind === 'slides') startSlides(rendered.html, ctx); else startReadingPresentation(rendered.html, ctx);
 }
 
+const IMAGE_FILE = /\.(png|jpe?g|jfif|gif|webp|avif|bmp|svg|ico|tiff?)$/i;
+const IMAGE_MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml', ico: 'image/x-icon', tif: 'image/tiff', tiff: 'image/tiff' };
+/**
+ * Dropped or pasted files into a note. Pictures (JPG, PNG, GIF, WebP, AVIF, BMP, SVG …) go in as a link — copied
+ * into the attachment folder (by default the attachments subfolder beside the note) — or embedded in the note as
+ * a data URI: settings.imageInsertMode, or asked each time. Other files are always copied and linked.
+ */
 async function pasteFiles(view, files, pos) {
-  try { const links = await features.saveAttachments(files, view.path); view.editor.insertText(links.join('\n'), pos); } catch (error) { showError('error.attachment', error); }
+  const isImage = (f) => IMAGE_FILE.test(f.name ?? '') || String(f.type ?? '').startsWith('image/');
+  const images = files.filter(isImage);
+  let mode = settings().imageInsertMode;
+  if (images.length && mode === 'ask') {
+    const folder = features.attachmentFolder(view.path) || '/';
+    mode = await ask({ icon: 'insertImage', title: t('drop.imageTitle'), message: t('drop.imageMessage', { folder }), items: images.map((f) => f.name), buttons: [{ id: 'cancel', label: t('common.cancel') }, { id: 'embed', label: t('drop.embed'), icon: 'notes' }, { id: 'link', label: t('drop.link'), icon: 'link', primary: true }] });
+    if (mode !== 'link' && mode !== 'embed') return;
+  }
+  try {
+    const links = [];
+    for (const file of files) {
+      if (mode === 'embed' && isImage(file)) {
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        const type = file.type || IMAGE_MIME[ext] || 'image/png';
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        links.push(`![${file.name.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '')}](data:${type};base64,${btoa(binary)})`);
+      } else links.push(...await features.saveAttachments([file], view.path));
+    }
+    view.editor.insertText(links.join('\n'), pos);
+  } catch (error) { showError('error.attachment', error); }
 }
 /** The note editor under a window point (client px) and the text position there: { view, pos } or null. */
 function noteEditorAt(x, y) {
@@ -1090,6 +1151,8 @@ function noteEditorAt(x, y) {
 const toggle = (key) => updateSettings({ [key]: !settings()[key] });
 const noteOpen = () => Boolean(activeNoteView());
 const fileOpen = () => Boolean(activePath());
+/** Undo / Redo (toolbar, Edit menu) act on the active tab: a note's editor or a canvas. */
+const historyTarget = () => { const v = activeView(); if (v?.kind === 'note') return v.editor ?? null; if (v?.kind === 'canvas' && v.instance?.canUndo) return v.instance; return null; };
 const withEditor = (fn) => () => { const v = activeNoteView(); if (!v) return; if (v.mode === 'reading') v.setMode('live'); if (v.editor) fn(v.editor); };
 const modeCommand = (mode, glyph, key) => ({ icon: glyph, label: `mode.${mode}`, key, enabled: noteOpen, checked: () => activeNoteView()?.mode === mode, run: () => activeNoteView()?.setMode(mode) });
 const fmt = (label, glyph, fn, key) => ({ icon: glyph, label, key, enabled: noteOpen, run: withEditor(fn) });
@@ -1133,8 +1196,8 @@ const commands = {
   startPage: { icon: 'home', label: 'action.startPage', key: 'Ctrl+Shift+H', checked: onStart, run: () => toggleStart() },
   exit: { icon: 'exit', label: 'action.exit', key: isMac ? 'Ctrl+Q' : 'Alt+F4', hidden: !desktop, run: () => requestExit() },
   // edit
-  undo: { icon: 'undo', label: 'action.undo', key: 'Ctrl+Z', enabled: () => Boolean(activeNoteView()?.editor?.canUndo?.()), run: withEditor((e) => e.undo()) },
-  redo: { icon: 'redo', label: 'action.redo', key: 'Ctrl+Y', enabled: () => Boolean(activeNoteView()?.editor?.canRedo?.()), run: withEditor((e) => e.redo()) },
+  undo: { icon: 'undo', label: 'action.undo', key: 'Ctrl+Z', enabled: () => historyTarget()?.canUndo() ?? false, run: () => { historyTarget()?.undo(); renderToolbarState(); } },
+  redo: { icon: 'redo', label: 'action.redo', key: 'Ctrl+Y', enabled: () => historyTarget()?.canRedo() ?? false, run: () => { historyTarget()?.redo(); renderToolbarState(); } },
   find: { icon: 'search', label: 'action.find', key: 'Ctrl+F', enabled: noteOpen, run: withEditor((e) => e.openSearch({ replace: false })) },
   replace: { icon: 'replace', label: 'action.replace', key: 'Ctrl+H', enabled: noteOpen, run: withEditor((e) => e.openSearch({ replace: true })) },
   searchVault: { icon: 'searchAll', label: 'action.searchVault', key: 'Ctrl+Shift+F', enabled: hasVault, run: () => searchFor(activeNoteView()?.editor?.getSelection()?.text || state.search.query) },
@@ -1181,6 +1244,7 @@ const commands = {
   goForward: { icon: 'arrowRight', label: 'nav.forward', key: 'Alt+Right', enabled: () => (activeTab(state.layout)?.forward?.length ?? 0) > 0, run: () => navigate(1) },
   graphView: { icon: 'graphView', label: 'graph.open', key: 'Ctrl+G', enabled: hasVault, run: () => openSpecial('graph') },
   localGraph: { icon: 'graphLocal', label: 'graph.local', enabled: hasVault, run: () => showRightTab('localgraph') },
+  formatBar: { icon: 'bold', label: 'formatBar.toggle', checked: () => settings().showFormatBar !== false, run: () => toggle('showFormatBar') },
   leftPanel: { icon: 'panelLeft', label: 'action.leftPanel', key: 'Ctrl+Shift+1', checked: () => settings().showLeftPanel, run: () => toggle('showLeftPanel') },
   rightPanel: { icon: 'panelRight', label: 'action.rightPanel', key: 'Ctrl+Shift+2', checked: () => settings().showRightPanel, run: () => toggle('showRightPanel') },
   bottomPanel: { icon: 'panelBottom', label: 'action.bottomPanel', key: 'Ctrl+J', checked: () => settings().showBottomPanel, run: () => toggle('showBottomPanel') },
@@ -1335,7 +1399,7 @@ const SUBMENUS = {
   leftTabs: { icon: 'panelLeft', items: P.LEFT_TABS.map(([id]) => `left:${id}`) },
   rightTabs: { icon: 'panelRight', items: P.RIGHT_TABS.map(([id]) => `right:${id}`) },
   bottomTabs: { icon: 'panelBottom', items: ['bottomPanel', '-', 'bottom:problems', 'bottom:messages', 'bottom:info', '-', 'clearMessages'] },
-  show: { icon: 'eye', items: ['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'showProblems', 'showMessages'] },
+  show: { icon: 'eye', items: ['formatBar', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'showProblems', 'showMessages'] },
   zoom: { icon: 'zoomIn', items: ['zoomIn', 'zoomOut', 'zoomReset'] },
   appearance: { icon: 'palette', items: ['theme', 'themeMenu', 'readingThemeMenu', 'language', '-', 'shuffleBackground', 'backgroundImage', 'clearBackground'] },
   focus: { icon: 'focus', items: ['focusMode', 'focus:line', 'focus:sentence', 'focus:paragraph'] },
@@ -1367,7 +1431,7 @@ const TOOLBAR = [
   ['aiSplit'],
 ];
 const MENUBAR_PANELS = ['leftPanel', 'bottomPanel', 'rightPanel'];
-const TOOLBAR_RIGHT = ['tutorial', 'themeSplit', 'language', 'settings', 'about'];
+const TOOLBAR_RIGHT = ['fontBox', 'tutorial', 'themeSplit', 'language', 'settings', 'about'];
 const TOOLBAR_MAIN = { themeSplit: 'theme', exportSplit: 'exportMenu', aiSplit: 'aiPanel' };
 
 // ───────────────────────── shell
@@ -1449,6 +1513,7 @@ function renderToolbar() {
     if (id === 'themeSplit') return split('theme', 'themeMenu', 'action.themeChoose');
     if (id === 'exportSplit') return plain('exportMenu');
     if (id === 'aiSplit') return split('aiPanel', 'aiMenu', 'ai.actions');
+    if (id === 'fontBox') return fontBoxHtml();
     return plain(id);
   };
   toolbar.innerHTML = `<div class="toolbar-inner">
@@ -1459,6 +1524,42 @@ function renderToolbar() {
   renderToolbarState();
   updateMinimumWidth();
   fitToolbar();
+}
+
+// ───────────────────────── toolbar: the content font (editor and preview) — every installed font, and its size
+
+/** The font list: the system's fonts (native.listFonts: the desktop asks the OS, the web uses queryLocalFonts), read once. */
+let systemFonts = null;
+let systemFontsLoading = null;
+function loadSystemFonts() {
+  systemFontsLoading ??= native.listFonts().then((list) => { systemFonts = [...new Set(list ?? [])]; }).catch(() => { systemFonts = []; }).finally(() => {
+    const select = root.querySelector('[data-toolbar-font]');
+    if (select) select.outerHTML = fontSelectHtml();
+  });
+  return systemFontsLoading;
+}
+const fontSelectHtml = () => {
+  const current = settings().editorFontFamily;
+  const list = [...(systemFonts ?? [])];
+  if (current && !list.includes(current)) list.unshift(current);
+  return `<select class="tool-font-family" data-toolbar-font data-icon="font" title="${h(t('toolbar.fontFamily'))}" aria-label="${h(t('toolbar.fontFamily'))}">
+    <option value="" ${current ? '' : 'selected'}>${h(t('toolbar.fontDefault'))}</option>${systemFonts ? '' : `<option disabled>${h(t('toolbar.fontLoading'))}</option>`}
+    ${list.map((f) => `<option value="${h(f)}" ${f === current ? 'selected' : ''} style="font-family:&quot;${h(f)}&quot;">${h(f)}</option>`).join('')}</select>`;
+};
+function fontBoxHtml() {
+  if (!systemFonts) loadSystemFonts();
+  const size = settings().editorFontSize;
+  return `<span class="tool-font" role="group" aria-label="${h(t('toolbar.font'))}">${fontSelectHtml()}<span class="tool-font-size" title="${h(t('toolbar.fontSize'))}">
+    <button type="button" class="tool-button small" data-toolbar-size="-1" title="${h(t('toolbar.fontSmaller'))} (Ctrl+-)" aria-label="${h(t('toolbar.fontSmaller'))}">${icon('fontDown')}</button>
+    <input type="text" inputmode="numeric" class="tool-font-size-value" data-toolbar-size-value value="${size}" aria-label="${h(t('toolbar.fontSize'))}" />
+    <button type="button" class="tool-button small" data-toolbar-size="1" title="${h(t('toolbar.fontLarger'))} (Ctrl+=)" aria-label="${h(t('toolbar.fontLarger'))}">${icon('fontUp')}</button></span></span>`;
+}
+/** The content font size: the editor's, with the preview one point larger (as Ctrl+= / Ctrl+- do). */
+function setContentFontSize(size) {
+  const editorFontSize = Math.max(9, Math.min(28, Math.round(Number(size) || settings().editorFontSize)));
+  updateSettings({ editorFontSize, readingFontSize: Math.max(10, Math.min(32, editorFontSize + 1)) });
+  const input = root.querySelector('[data-toolbar-size-value]');
+  if (input) input.value = String(editorFontSize);
 }
 
 function fitToolbar() {
@@ -1494,6 +1595,11 @@ function renderToolbarState() {
     el.classList.toggle('active', Boolean(checked));
     if (checked !== undefined) el.setAttribute('aria-pressed', String(Boolean(checked)));
   }
+  // The toolbar's font box follows the settings (Ctrl+= / Ctrl+-, the settings window).
+  const sizeInput = root.querySelector('[data-toolbar-size-value]');
+  if (sizeInput && document.activeElement !== sizeInput) sizeInput.value = String(settings().editorFontSize);
+  const fontSelect = root.querySelector('[data-toolbar-font]');
+  if (fontSelect && fontSelect.value !== settings().editorFontFamily) fontSelect.value = settings().editorFontFamily;
   root.querySelector('#toolbar [data-command="save"]')?.classList.toggle('dirty', Boolean(activePath() && isDirty(activePath())));
   renderTitleProject();
 }
@@ -1539,6 +1645,84 @@ const panelApi = {
   currentHeadingLine: () => { const hd = activeNoteView()?.editor?.currentHeading?.(); return hd ? hd.line - 1 : null; },
 };
 
+// ───────────────────────── insert palette (left panel › Insert, panels.js paletteHtml)
+
+const paletteItem = (id) => paletteGroups(t, settings().paletteCustom).flatMap((g) => g.items).find((x) => x.id === id) ?? null;
+
+/** Puts a palette item at the cursor of the active note: a snippet (the selection goes where its cursor mark is), a character, or a picture file. */
+async function insertPaletteItem(id) {
+  const item = paletteItem(id);
+  const view = activeNoteView();
+  if (!item) return;
+  if (!view) { notify('warning', t('palette.noNote')); return; }
+  if (view.mode === 'reading') view.setMode('live');
+  const editor = view.editor;
+  const cm = editor?.view;
+  if (!cm) return;
+  let text;
+  let cursor;
+  if (item.image) {
+    try {
+      const blob = item.image.dataUrl ? await (await fetch(item.image.dataUrl)).blob() : new Blob([item.image.svg], { type: 'image/svg+xml' });
+      const [link] = await features.saveAttachments([new File([blob], item.image.name, { type: blob.type })], view.path);
+      text = link;
+    } catch (error) { showError('error.attachment', error); return; }
+    cursor = text.length;
+  } else if (item.char) { text = item.char; cursor = text.length; } else {
+    ({ text, cursor } = snippet(item.text));
+  }
+  const { from, to } = cm.state.selection.main;
+  const selected = cm.state.sliceDoc(from, to);
+  if (selected && item.text && item.text.includes('‸')) { text = text.slice(0, cursor) + selected + text.slice(cursor); cursor += selected.length; }
+  cm.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + cursor }, userEvent: 'input', scrollIntoView: true });
+  cm.focus();
+}
+
+function togglePaletteGroup(id) {
+  const open = new Set(settings().paletteOpen);
+  if (open.has(id)) open.delete(id); else open.add(id);
+  updateSettings({ paletteOpen: [...open] }, { quiet: true });
+  renderLeft();
+}
+
+function foldPalette(openAll) {
+  updateSettings({ paletteOpen: openAll ? paletteGroups(t, settings().paletteCustom).map((g) => g.id) : [] }, { quiet: true });
+  renderLeft();
+}
+
+/** The user's own items: text (the selection, or typed), or a picture (stored as a data URL, at most 2 MB). */
+async function addPaletteItem(kind) {
+  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  let entry = null;
+  if (kind === 'text') {
+    const cm = activeNoteView()?.editor?.view;
+    const selected = cm ? cm.state.sliceDoc(cm.state.selection.main.from, cm.state.selection.main.to) : '';
+    const value = await promptText({ title: t('palette.addTextTitle'), value: selected, glyph: 'plus', validate: (v) => (!v ? t('name.empty') : null) });
+    if (!value) return;
+    const label = value.replace(/\s+/g, ' ').trim().slice(0, 24);
+    entry = [...value].length <= 2 && !/\s/.test(value) ? { id, label: value, char: value } : { id, label, text: value };
+  } else {
+    const file = await new Promise((resolve) => {
+      const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+      input.addEventListener('change', () => resolve(input.files?.[0] ?? null), { once: true });
+      input.click();
+    });
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { notify('warning', t('palette.imageTooBig')); return; }
+    const dataUrl = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
+    entry = { id, label: file.name.replace(/\.[^.]+$/, ''), image: { name: file.name, dataUrl } };
+  }
+  const open = new Set(settings().paletteOpen); open.add('custom');
+  updateSettings({ paletteCustom: [...settings().paletteCustom, entry], paletteOpen: [...open] }, { quiet: true });
+  renderLeft();
+  notify('success', t('palette.added', { name: entry.label }));
+}
+
+function removePaletteItem(id) {
+  updateSettings({ paletteCustom: settings().paletteCustom.filter((c) => c.id !== id) }, { quiet: true });
+  renderLeft();
+}
+
 function railHtml(side) {
   const tabs = side === 'left' ? P.LEFT_TABS : P.RIGHT_TABS;
   const key = side === 'left' ? 'leftPanel' : 'rightPanel';
@@ -1554,7 +1738,7 @@ function renderLeft() {
   const focused = document.activeElement;
   const typing = focused && panel.contains(focused) && focused.matches('input[type="search"], input[type="text"]') ? { attr: [...focused.attributes].find((a) => a.name.startsWith('data-'))?.name, pos: focused.selectionStart } : null;
   const scroll = panel.querySelector('.panel-body')?.scrollTop ?? 0;
-  const body = tab === 'explorer' ? explorer.html() : tab === 'search' ? P.searchHtml(panelApi) : tab === 'bookmarks' ? P.bookmarksHtml(panelApi) : tab === 'tags' ? P.tagsHtml(panelApi) : tab === 'notes' ? P.notesHtml(panelApi) : P.filesHtml(panelApi);
+  const body = tab === 'explorer' ? explorer.html() : tab === 'search' ? P.searchHtml(panelApi) : tab === 'bookmarks' ? P.bookmarksHtml(panelApi) : tab === 'tags' ? P.tagsHtml(panelApi) : tab === 'notes' ? P.notesHtml(panelApi) : tab === 'insert' ? P.paletteHtml(panelApi) : P.filesHtml(panelApi);
   panel.innerHTML = `<div class="panel-header">${icon('vault')}<span class="panel-vault" title="${h(state.vault?.root || state.vault?.name || '')}">${h(state.vault?.name ?? '')}</span>
       <button class="icon-button" data-command="leftPanel" title="${h(t('panel.collapseLeft'))}">${icon('panelLeftClose')}</button></div>
     <div class="editor-tabs icon-tabs" role="tablist">${P.LEFT_TABS.map(([id, glyph]) => `<button class="editor-tab ${tab === id ? 'active' : ''}" data-left-tab="${id}" role="tab" title="${h(t(`panel.${id}`))}">${icon(glyph)}<span>${h(t(`panel.${id}Short`))}</span></button>`).join('')}</div>
@@ -1680,9 +1864,11 @@ function renderStatus() {
 function renderAll() {
   const s = settings();
   root.classList.toggle('no-status', !s.showStatusBar);
+  root.classList.toggle('no-format-bar', s.showFormatBar === false);
   root.classList.toggle('no-left', !s.showLeftPanel);
   root.classList.toggle('no-right', !s.showRightPanel);
   root.classList.toggle('on-start', onStart());
+  if (welcomeOpen && !onStart()) { welcomeOpen = false; popups.close('welcome'); }
   root.classList.toggle('no-bottom', !s.showBottomPanel);
   root.style.setProperty('--bottom-height', `${s.bottomHeight}px`);
   root.style.setProperty('--left-width', `${s.leftWidth}px`);
@@ -1715,7 +1901,7 @@ function renderStartPage() {
   const canvas = host.querySelector('.start-bg');
   const carry = startBackground ? { time: startBackground.time, kind: startBackground.kind } : null;
   startBackground?.destroy();
-  startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => settings().animationSpeed / 100, kind: settings().animation, vivid: true });
+  startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => speedFactor(settings().animationSpeed), kind: settings().animation, vivid: true });
   if (carry && carry.kind === startBackground.kind) startBackground.time = carry.time;
   if (settings().backgroundKind === 'animated') startBackground.start(); else startBackground.draw();
   canvas.classList.toggle('static', settings().backgroundKind !== 'animated');
@@ -2222,6 +2408,18 @@ function bindEvents() {
     if (gotoLine) { activeNoteView()?.revealLine(Number(gotoLine.dataset.gotoLine), { select: false }); return undefined; }
     const tagToggle = target.closest('[data-tag-toggle]');
     if (tagToggle) { const set = new Set(vaultPrefs().openTags ?? []); const k = tagToggle.dataset.tagToggle; if (set.has(k)) set.delete(k); else set.add(k); return setVaultPrefs({ openTags: [...set] }); }
+    const sizeStep = target.closest('[data-toolbar-size]');
+    if (sizeStep) return setContentFontSize(settings().editorFontSize + Number(sizeStep.dataset.toolbarSize));
+    const paletteRemove = target.closest('[data-palette-remove]');
+    if (paletteRemove) { event.stopPropagation(); return removePaletteItem(paletteRemove.dataset.paletteRemove); }
+    const paletteItemEl = target.closest('[data-palette-item]');
+    if (paletteItemEl) return insertPaletteItem(paletteItemEl.dataset.paletteItem);
+    const paletteToggle = target.closest('[data-palette-toggle]');
+    if (paletteToggle) return togglePaletteGroup(paletteToggle.dataset.paletteToggle);
+    const paletteFold = target.closest('[data-palette-fold]');
+    if (paletteFold) return foldPalette(paletteFold.dataset.paletteFold === 'open');
+    const paletteAdd = target.closest('[data-palette-add]');
+    if (paletteAdd) return addPaletteItem(paletteAdd.dataset.paletteAdd);
     const tagSearch = target.closest('[data-tag-search]');
     if (tagSearch) return searchFor(`tag:${tagSearch.dataset.tagSearch}`);
     const bookmarkRemove = target.closest('[data-bookmark-remove]');
@@ -2256,6 +2454,7 @@ function bindEvents() {
     if ('searchInput' in target.dataset) return runSearch(target.value);
     if ('fileFilter' in target.dataset) { state.fileFilter = target.value; return renderLeft(); }
     if ('noteQuery' in target.dataset) { state.noteQuery = target.value; return renderLeft(); }
+    if ('paletteQuery' in target.dataset) { state.paletteQuery = target.value; return renderLeft(); }
     if ('startSpeed' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; state.settings.animationSpeed = Number(target.value); }
     if ('startOpacity' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${target.value}%`); }
     if (target.matches?.('.start-speed input[type="range"]')) syncSliderSteps(target.parentElement);
@@ -2265,6 +2464,8 @@ function bindEvents() {
   root.addEventListener('change', (event) => {
     const target = event.target;
     if ('propKey' in target.dataset) { const type = target.dataset.propType; const value = type === 'checkbox' ? target.checked : type === 'number' ? Number(target.value) : type === 'list' ? target.value.split(',').map((x) => x.trim()).filter(Boolean) : target.value; return setPropertyOf(target.dataset.propPath, target.dataset.propKey, value); }
+    if ('toolbarFont' in target.dataset) return updateSettings({ editorFontFamily: target.value });
+    if ('toolbarSizeValue' in target.dataset) return setContentFontSize(target.value);
     if ('searchOpt' in target.dataset) { state.search[target.dataset.searchOpt] = target.checked; renderLeft(); return runSearch(); }
     if ('searchSort' in target.dataset) { state.search.sort = target.value; return renderLeft(); }
     if ('tagSort' in target.dataset) return setVaultPrefs({ tagSort: target.value });
@@ -2522,6 +2723,7 @@ function bindPopupActions() {
   popups.on('progress-cancel', (data) => { popups.actions.get(`cancel:${data.op}`)?.(); });
   popups.on('open-external', (data) => native.openExternal(data.url));
   popups.on('print-content', () => sendPrintContent());
+  listenForDocPrint();
   popups.on('print-run', (job) => runPrint(job));
   popups.on('raise-test-panic', () => native.invoke('raise_test_panic').catch((error) => showError('error.unexpected', error)));
 }
@@ -2536,9 +2738,14 @@ async function startTutorial(options = {}) {
   await tutorial.start(options);
 }
 
+// The welcome (tutorial offer) belongs to the start page: it opens there (from the menu too: the start page
+// comes first) and closes when the start page is left (renderAll).
+let welcomeOpen = false;
 async function openWelcome() {
+  if (!onStart()) showStartPage(true);
   updateSettings({ tutorialOffered: true }, { quiet: true });
-  const result = await popups.open('welcome', {});
+  welcomeOpen = true;
+  const result = await popups.open('welcome', {}).finally(() => { welcomeOpen = false; });
   if (result?.choice === 'tutorial') startTutorial();
   else if (result?.choice === 'sample') openSample('guide');
 }

@@ -14,7 +14,7 @@ import { aiSettingsHtml, bindAiSettings } from './ai/settings-ui.js';
 import './ai/ai.css';
 import './app.css';
 import './print/print.css';
-import { fitPreview, layoutPreview, MARGINS, normalizePrint, PAPERS, pageAtTop, pageCss, parseRanges, rangesText, sheetOf, showPage } from './print/printwin.js';
+import { ALIGNS, FOOTERS, fitPreview, HEADERS, layoutPreview, MARGINS, normalizePrint, PAPERS, pageAtTop, pageCss, parseRanges, rangesText, sheetOf, showPage, titleOf } from './print/printwin.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
@@ -23,6 +23,7 @@ import {
   applyFont, applyTheme, contrast, CUSTOM, CUSTOM_KEYS, customFrom, DARK_THEMES, LIGHT_THEMES, resolveTheme, SYSTEM, themeName,
 } from './themes.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
+import { languageFlag } from './flags.js';
 import { intervalLabel } from './ui/startpage.js';
 
 const desktop = native.isDesktop();
@@ -34,7 +35,7 @@ document.documentElement.classList.add(`popup-kind-${kind}`);
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.1';
 
 // ───────────────────────── bridge to the main window
 
@@ -141,7 +142,7 @@ const numberField = (key, value, min, max, step, unit, label) => stepperHtml({
 const toggle = (key, label, glyph, checked = s()[key], attr = 'data-toggle') => row(glyph, label, `<label class="switch-wrap" title="${escapeHtml(label)}"><input type="checkbox" ${attr}="${key}" ${checked ? 'checked' : ''} aria-label="${escapeHtml(label)}" /><span class="switch" aria-hidden="true"></span></label>`);
 
 const segmented = (key, options, current, attr = 'data-setting') => `<span class="segmented" role="radiogroup">${options.map(([value, label, glyph]) => `
-  <button class="segment ${String(current) === String(value) ? 'active' : ''}" role="radio" aria-checked="${String(current) === String(value)}" ${attr}="${key}" data-value="${escapeHtml(value)}" title="${escapeHtml(label)}">${glyph ? icon(glyph) : ''}${escapeHtml(label)}</button>`).join('')}</span>`;
+  <button class="segment ${String(current) === String(value) ? 'active' : ''}" role="radio" aria-checked="${String(current) === String(value)}" ${attr}="${key}" data-value="${escapeHtml(value)}" title="${escapeHtml(label)}">${glyph ? (glyph.startsWith('<') ? glyph : icon(glyph)) : ''}${escapeHtml(label)}</button>`).join('')}</span>`;
 
 const select = (attrName, key, options, current, label, extra = '') => `<select ${attrName}="${key}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${extra}>${options.map(([value, text, glyph]) => `<option value="${escapeHtml(value)}"${glyph ? ` data-icon="${glyph}"` : ''} ${String(current) === String(value) ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select>`;
 
@@ -280,7 +281,7 @@ function renderSettings() {
 
 function settingsGeneral() {
   return [
-    row('globe', t('settings.language'), segmented('language', [['ko', '한국어'], ['en', 'English']], s().language)),
+    row('globe', t('settings.language'), segmented('language', [['ko', '한국어', languageFlag('ko')], ['en', 'English', languageFlag('en')]], s().language), t('settings.language'), 'full'),
     toggle('restoreSession', t('settings.restoreSession'), 'refresh'),
     toggle('autosave', t('settings.autosave'), 'save'),
     row('clock', t('settings.autosaveDelay'), numberField('autosaveDelay', s().autosaveDelay, 300, 30000, 100, 'ms', t('settings.autosaveDelay'))),
@@ -299,7 +300,6 @@ function settingsStart() {
     toggle('showWelcome', t('settings.showWelcome'), 'bulb'),
     toggle('startShowRecent', t('settings.startShowRecent'), 'recent'),
     row('list', t('settings.startRecentCount'), numberField('startRecentCount', s().startRecentCount, 1, 10, 1, '', t('settings.startRecentCount'))),
-    toggle('startShowSamples', t('settings.startShowSamples'), 'samples'),
     toggle('startShowTemplates', t('settings.startShowTemplates'), 'template'),
     toggle('startShowBackground', t('settings.startShowBackground'), 'sparkles'),
     toggle('startShowTutorialBanner', t('settings.startShowTutorialBanner'), 'bulb'),
@@ -389,7 +389,7 @@ function settingsBackground() {
     row('layers', t('settings.bgKind'), segmented('backgroundKind', BACKGROUND_KINDS.map((k) => [k, t(`bgKind.${k}`)]), s().backgroundKind), t('settings.bgKind'), 'full'),
     row('sparkles', t('settings.animation'), select('data-select', 'animation', ANIMATIONS.map((a) => [a, t(`animation.${a}`)]), s().animation, t('settings.animation'), 'data-icon-prefix="anim"')
       + button('shuffle-background', t('action.shuffleBackground'), 'dice', 'small'), t('settings.animation'), 'full'),
-    row('speed', t('settings.animationSpeed'), numberField('animationSpeed', s().animationSpeed, 0, 300, 10, '%', t('settings.animationSpeed'))),
+    row('speed', t('settings.animationSpeed'), numberField('animationSpeed', s().animationSpeed, 0, 100, 5, '%', t('settings.animationSpeed'))),
     toggle('animationRandom', t('settings.bgRandom'), 'dice'),
     row('clock', t('settings.bgInterval'), select('data-select', 'animationInterval', ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]), s().animationInterval, t('settings.bgInterval'))),
     toggle('animationOnStartOnly', t('settings.animationOnStartOnly'), 'home'),
@@ -475,6 +475,7 @@ function settingsFiles() {
     row('fileNew', t('settings.newNoteLocation'), select('data-select', 'newNoteLocation', [['current', t('settings.loc.current'), 'folderOpen'], ['root', t('settings.loc.root'), 'vault'], ['folder', t('settings.loc.folder'), 'folder']], s().newNoteLocation, t('settings.newNoteLocation'))),
     row('folder', t('settings.newNoteFolder'), textField('newNoteFolder', t('settings.folderPh'))),
     row('picture', t('settings.attachmentLocation'), select('data-select', 'attachmentLocation', [['subfolder', t('settings.att.subfolder'), 'folderAdd'], ['same', t('settings.att.same'), 'folderOpen'], ['root', t('settings.loc.root'), 'vault'], ['folder', t('settings.loc.folder'), 'folder']], s().attachmentLocation, t('settings.attachmentLocation'))),
+    row('insertImage', t('settings.imageInsertMode'), select('data-select', 'imageInsertMode', [['ask', t('settings.img.ask'), 'question'], ['link', t('settings.img.link'), 'link'], ['embed', t('settings.img.embed'), 'notes']], s().imageInsertMode, t('settings.imageInsertMode'))),
     row('folderAdd', t('settings.attachmentSubfolder'), textField('attachmentSubfolder', 'attachments')),
     row('folder', t('settings.attachmentFolder'), textField('attachmentFolder', 'attachments')),
     toggle('updateLinks', t('settings.updateLinks'), 'hyperlink'),
@@ -598,6 +599,10 @@ function updatePrint(patch) { state.settings = { ...state.settings, print: norma
 const isFilePrinter = (name) => (pr().printers?.filePrinters ?? []).includes(name);
 const chosenPrinter = () => { const list = pr().printers?.printers ?? []; const p = ps().printer; return list.includes(p) ? p : pr().printers?.defaultPrinter || list[0] || ''; };
 const selectedPages = () => (ps().range === 'range' ? parseRanges(ps().rangeText, pr().pages) : null);
+/** The header's title and date (the note's name, today in the app's language). */
+const printMeta = () => ({ title: titleOf(pr().html), date: new Date().toLocaleDateString(s().language === 'en' ? 'en-US' : 'ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }) });
+const paperName = (id) => (id === 'Postcard' ? t('print.paper.postcard') : id === 'custom' ? t('print.paper.custom') : id);
+const mmStepper = (field, value, min, max, label) => stepperHtml({ key: `print:${field}`, value, min, max, step: 1, unit: ' mm', label, decreaseTip: t('stepper.decrease', { label }), increaseTip: t('stepper.increase', { label }) });
 
 function renderPrint() {
   const P = pr();
@@ -618,16 +623,30 @@ function renderPrint() {
     row('copy', t('print.copies'), stepperHtml({ key: 'print:copies', value: p.copies, min: 1, max: 99, step: 1, unit: '', label: t('print.copies'), decreaseTip: t('stepper.decrease', { label: t('print.copies') }), increaseTip: t('stepper.increase', { label: t('print.copies') }) })),
     row('palette', t('print.color'), segmented('color', [['color', t('print.colorColor'), 'palette'], ['gray', t('print.colorGray'), 'contrast']], p.color, 'data-print-set')),
     `<h3 class="print-head">${icon('pageSetup')}<span>${escapeHtml(t('print.pageSection'))}</span></h3>`,
-    row('pageSetup', t('print.paper'), `<select data-print="paper" data-icon="pageSetup" aria-label="${escapeHtml(t('print.paper'))}">${Object.entries(PAPERS).map(([id, [pw, ph]]) => `<option value="${id}" ${p.paper === id ? 'selected' : ''}>${escapeHtml(`${id} (${pw} × ${ph} mm)`)}</option>`).join('')}</select>`),
+    row('pageSetup', t('print.paper'), `<select data-print="paper" data-icon="pageSetup" aria-label="${escapeHtml(t('print.paper'))}">${[...Object.entries(PAPERS).map(([id, [pw, ph]]) => [id, `${paperName(id)} (${pw} × ${ph} mm)`]), ['custom', t('print.paper.custom')]].map(([id, label]) => `<option value="${id}" ${p.paper === id ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`),
+    p.paper === 'custom' ? row('ruler', t('print.paperWidth'), mmStepper('customWidth', p.customWidth, 50, 1000, t('print.paperWidth'))) : '',
+    p.paper === 'custom' ? row('ruler', t('print.paperHeight'), mmStepper('customHeight', p.customHeight, 50, 1000, t('print.paperHeight'))) : '',
     row('rotateRight', t('print.orientation'), segmented('orientation', [['portrait', t('print.portrait'), 'pageNumber'], ['landscape', t('print.landscape'), 'rotateRight']], p.orientation, 'data-print-set')),
-    row('fitPage', t('print.margins'), segmented('margins', Object.keys(MARGINS).map((id) => [id, t(`print.margin.${id}`)]), p.margins, 'data-print-set')),
+    row('zoomIn', t('print.scale'), stepperHtml({ key: 'print:scale', value: p.scale, min: 25, max: 200, step: 5, unit: '%', label: t('print.scale'), decreaseTip: t('stepper.decrease', { label: t('print.scale') }), increaseTip: t('stepper.increase', { label: t('print.scale') }) })),
+    `<h3 class="print-head">${icon('fitPage')}<span>${escapeHtml(t('print.marginSection'))}</span></h3>`,
+    row('fitPage', t('print.margins'), segmented('margins', [...Object.keys(MARGINS), 'custom'].map((id) => [id, t(`print.margin.${id}`)]), p.margins, 'data-print-set')),
+    row('valignTop', t('print.marginTop'), mmStepper('marginTop', p.marginTop, 0, 60, t('print.marginTop'))),
+    row('valignBottom', t('print.marginBottom'), mmStepper('marginBottom', p.marginBottom, 0, 60, t('print.marginBottom'))),
+    row('alignLeft', t('print.marginLeft'), mmStepper('marginLeft', p.marginLeft, 0, 60, t('print.marginLeft'))),
+    row('alignRight', t('print.marginRight'), mmStepper('marginRight', p.marginRight, 0, 60, t('print.marginRight'))),
+    `<h3 class="print-head">${icon('pageHeader')}<span>${escapeHtml(t('print.hfSection'))}</span></h3>`,
+    row('pageHeader', t('print.header'), segmented('header', HEADERS.map((id) => [id, t(`print.header.${id}`)]), p.header, 'data-print-set')),
+    row('pageFooter', t('print.footer'), segmented('footer', FOOTERS.map((id) => [id, t(`print.footer.${id}`)]), p.footer, 'data-print-set')),
+    row('textAlignCenter', t('print.hfAlign'), segmented('hfAlign', ALIGNS.map((id) => [id, t(`print.align.${id}`)]), p.hfAlign, 'data-print-set')),
+    toggle('firstPagePlain', t('print.firstPagePlain'), 'coverPage', p.firstPagePlain, 'data-print-toggle'),
+    `<h3 class="print-head">${icon('list')}<span>${escapeHtml(t('print.rangeSection'))}</span></h3>`,
     row('list', t('print.pages'), `${segmented('range', [['all', t('print.all')], ['range', t('print.range')]], p.range, 'data-print-set')}<input type="text" data-print-text="rangeText" class="${rangeBad ? 'invalid' : ''}" value="${escapeHtml(p.rangeText)}" placeholder="${escapeHtml(t('print.rangePh'))}" ${p.range === 'range' ? '' : 'disabled'} aria-label="${escapeHtml(t('print.range'))}" />`),
   ].join('');
   const nav = `<div class="print-nav">
       <button class="icon-button" data-action="print-page" data-value="-1" title="${escapeHtml(t('common.prevPage'))}" ${P.current <= 1 ? 'disabled' : ''}>${icon('chevronLeft')}</button>
       <span class="print-pageno"><b id="print-current">${P.pages ? P.current : '–'}</b> / <span>${P.pages || '–'}</span></span>
       <button class="icon-button" data-action="print-page" data-value="1" title="${escapeHtml(t('common.nextPage'))}" ${P.current >= P.pages ? 'disabled' : ''}>${icon('chevronRight')}</button>
-      <span class="grow"></span><span class="muted">${escapeHtml(`${p.paper} · ${t(`print.${p.orientation}`)} · ${Math.round(w)} × ${Math.round(h)} mm`)}</span></div>`;
+      <span class="grow"></span><span class="muted">${escapeHtml(`${paperName(p.paper)} · ${t(`print.${p.orientation}`)} · ${Math.round(w)} × ${Math.round(h)} mm`)}</span></div>`;
   const summary = P.pages ? t('print.summary', { pages: pages ? pages.length : P.pages, sheets: (pages ? pages.length : P.pages) * p.copies }) : t('print.layingOut');
   if (!root.querySelector('.print-window')) {
     root.innerHTML = frame({
@@ -668,7 +687,7 @@ function relayout() {
   const P = pr();
   const iframe = root.querySelector('.print-frame');
   if (!iframe || !P.html) return;
-  const key = JSON.stringify([P.html.length, P.htmlStamp, pageCss(ps())]);
+  const key = JSON.stringify([P.html.length, P.htmlStamp, pageCss(ps(), printMeta())]);
   if (key === P.laidOut) { fitPreview(iframe, ps(), selectedPages()); return; }
   clearTimeout(layoutTimer);
   layoutTimer = setTimeout(async () => {
@@ -676,7 +695,7 @@ function relayout() {
     P.busy = true;
     root.querySelector('.print-busy').hidden = false;
     try {
-      P.pages = await layoutPreview(iframe, P.html, ps());
+      P.pages = await layoutPreview(iframe, P.html, ps(), printMeta());
       P.current = 1;
     } catch (error) {
       P.status = native.errorText(error);
@@ -691,7 +710,7 @@ function printJob(mode) {
   const p = ps();
   const [widthMm, heightMm] = sheetOf(p);
   const pages = selectedPages();
-  return { mode, css: pageCss(p), printer: chosenPrinter(), copies: p.copies, widthMm, heightMm, pageRanges: pages ? rangesText(pages) : '' };
+  return { mode, css: pageCss(p, printMeta()), printer: chosenPrinter(), copies: p.copies, widthMm, heightMm, pageRanges: pages ? rangesText(pages) : '' };
 }
 
 async function startPrint(mode) {
@@ -738,6 +757,7 @@ function printClick(target) {
 function printChange(target) {
   if (target.dataset.print) { updatePrint({ [target.dataset.print]: target.value }); return true; }
   if (target.dataset.printText) { updatePrint({ [target.dataset.printText]: target.value }); return true; }
+  if (target.dataset.printToggle) { updatePrint({ [target.dataset.printToggle]: target.checked }); return true; }
   return false;
 }
 
@@ -767,12 +787,12 @@ function renderWelcome() {
       <div class="about-top"><img class="about-icon small" src="${appIcon}" alt="" /><div><div class="about-name">MyMarkdownMaster <span class="about-version">v${escapeHtml(VERSION)}</span></div><p class="about-description">${escapeHtml(t('welcome.text'))}</p></div></div>
       <ul class="welcome-list">
         <li>${icon('tutorial')}<span>${escapeHtml(t('welcome.point1'))}</span></li>
-        <li>${icon('samples')}<span>${escapeHtml(t('welcome.point2'))}</span></li>
+        <li>${icon('template')}<span>${escapeHtml(t('welcome.point2'))}</span></li>
         <li>${icon('userGuide')}<span>${escapeHtml(t('welcome.point3'))}</span></li>
       </ul>
       <label class="welcome-again" title="${escapeHtml(t('welcome.showAtStartTip'))}"><input type="checkbox" data-toggle="showWelcome" ${s().showWelcome ? 'checked' : ''} /><span>${escapeHtml(t('welcome.showAtStart'))}</span></label>
     </div>`,
-    foot: `${button('choice', t('welcome.later'), 'close', '', 'later')}<span class="grow"></span>${button('choice', t('welcome.sample'), 'samples', '', 'sample')}${button('choice', t('welcome.start'), 'play', 'primary', 'tutorial')}`,
+    foot: `${button('choice', t('welcome.later'), 'close', '', 'later')}<span class="grow"></span>${button('choice', t('welcome.start'), 'play', 'primary', 'tutorial')}`,
   });
   fitHeight();
   root.querySelector('.button.primary')?.focus();
@@ -1338,7 +1358,8 @@ window.addEventListener('blur', () => {
 bindSteppers(root, (key, value) => {
   const [scope, field] = key.includes(':') ? key.split(':') : ['setting', key];
   if (scope === 'setting') update({ [field]: value });
-  if (scope === 'print') updatePrint({ [field]: value });
+  // A margin or paper-size stepper switches the preset to "custom" (presets fill the four margins themselves).
+  if (scope === 'print') updatePrint({ [field]: value, ...(field.startsWith('margin') ? { margins: 'custom' } : {}), ...(field.startsWith('custom') ? { paper: 'custom' } : {}) });
   return undefined;
 });
 

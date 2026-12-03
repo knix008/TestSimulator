@@ -6,7 +6,8 @@
 import { t } from './i18n.js';
 import { extOf, fileNameOf, folderOf, isNote, kindOf, nameOf, normalizePath } from './vault/index.js';
 import { openSuggest, promptText, fuzzy } from './ui/palette.js';
-import { TEMPLATE_CATEGORIES, TEMPLATE_LIBRARY, templateText } from './domain/template-library.js';
+import { TEMPLATE_CATEGORIES, TEMPLATE_LIBRARY, templatePicture, templateText, withPicture } from './domain/template-library.js';
+import { icon } from './icons.js';
 
 const BAD_NAME = /[\\/:*?"<>|#^[\]]/;
 export const validName = (name) => (!name ? t('name.empty') : BAD_NAME.test(name) ? t('name.bad') : null);
@@ -186,14 +187,40 @@ export function createFeatures(app) {
     const item = await openSuggest({ placeholder: t('template.pick'), icon: 'template', items: (q) => items.map((x) => ({ ...x, positions: fuzzy(q, x.label) })).filter((x) => x.positions) });
     return item?.id ?? null;
   }
-  const expandAny = (id, title) => (id.startsWith(LIB) ? expandLibrary(id.slice(LIB.length), title) : expandTemplateFile(id, title));
+  /**
+   * A built-in template's picture in the note's attachment folder (written once, then reused): a sample photo
+   * or the template's banner. Returns the file name to embed, or null when it cannot be written.
+   */
+  async function templatePictureFile(id, notePath) {
+    const entry = TEMPLATE_LIBRARY.find((x) => x.id === id);
+    if (!entry) return null;
+    const picture = templatePicture(entry, lang(), icon(entry.icon));
+    const folder = attachmentFolder(notePath);
+    const path = folder ? `${folder}/${picture.file}` : picture.file;
+    try {
+      if (!app.index.files.has(path)) {
+        const bytes = picture.svg ? new TextEncoder().encode(picture.svg) : new Uint8Array(await (await fetch(new URL(`sample-images/${picture.file}`, document.baseURI))).arrayBuffer());
+        if (folder && !app.index.folders.has(folder)) await app.vault.mkdir(folder);
+        await app.vault.writeBinary(path, bytes);
+        await app.indexChanged({ structure: true });
+      }
+      return picture.file;
+    } catch { return null; }
+  }
+  /** A built-in template expanded for the note at notePath, with its picture under the title. */
+  async function expandLibraryFor(id, title, notePath) {
+    const text = await expandLibrary(id, title);
+    const file = await templatePictureFile(id, notePath);
+    return file ? withPicture(text, file) : text;
+  }
+  const expandAny = (id, title, notePath) => (id.startsWith(LIB) ? expandLibraryFor(id.slice(LIB.length), title, notePath) : expandTemplateFile(id, title));
 
   /** A new note from one of the built-in templates, named after it. */
   async function newFromLibrary(id) {
     const entry = TEMPLATE_LIBRARY.find((x) => x.id === id);
     if (!entry) return null;
     const target = freeName(newNoteFolder(), entry.name[lang()].replace(/[\\/:*?"<>|#^[\]]/g, ' ').trim(), 'md');
-    const text = await expandLibrary(id, nameOf(target));
+    const text = await expandLibraryFor(id, nameOf(target), target);
     return createFile(target, text);
   }
 
@@ -202,7 +229,7 @@ export function createFeatures(app) {
     if (!view?.editor) { app.notify('warning', t('template.noEditor')); return; }
     const path = await pickTemplate();
     if (!path) return;
-    const text = await expandAny(path, nameOf(view.path));
+    const text = await expandAny(path, nameOf(view.path), view.path);
     // A template's front matter merges into the note's.
     view.editor.insertText(text);
   }
@@ -212,7 +239,7 @@ export function createFeatures(app) {
     if (!path) return null;
     const entry = path.startsWith(LIB) ? TEMPLATE_LIBRARY.find((x) => LIB + x.id === path) : null;
     const target = freeName(newNoteFolder(), entry ? entry.name[lang()] : t('note.untitled'), 'md');
-    const text = await expandAny(path, nameOf(target));
+    const text = await expandAny(path, nameOf(target), target);
     return createFile(target, text);
   }
 

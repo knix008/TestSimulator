@@ -104,6 +104,10 @@ function page(title, lang, body) {
   .step { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
   .step b { color: var(--accent); }
   .muted { color: var(--muted); }
+  /* Screenshots: never wider than the text column, centred, with a frame. */
+  img { display: block; box-sizing: border-box; max-width: 100%; height: auto; margin: 14px auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); }
+  p:has(> img) { text-align: center; }
+  @media print { img { break-inside: avoid; box-shadow: none; } }
 </style>
 </head>
 <body><div class="layout">

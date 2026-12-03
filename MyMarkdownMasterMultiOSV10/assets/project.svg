@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-  <!-- MyMarkdownMaster: three Markdown documents merging into one numbered document -->
+  <!-- MyMarkdownMaster project file: a 3D document page (folded corner) with three Markdown documents merging into one -->
   <defs>
     <!-- Main 3D body gradient (top-left light -> bottom-right dark) -->
     <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
@@ -48,15 +48,54 @@
             viewBox="0 0 10 10" refX="6.6" refY="5" orient="auto">
       <path d="M0 0.6 L9 5 L0 9.4 L3.1 5 Z" fill="#ffffff"/>
     </marker>
+
+    <!-- 3D plate: the side (thickness), a rim light along the top edge, a gloss over the upper half -->
+    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0f4a40"/>
+      <stop offset="1" stop-color="#062b25"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"   stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="0.3" stop-color="#ffffff" stop-opacity="0.15"/>
+      <stop offset="0.8" stop-color="#000000" stop-opacity="0.05"/>
+      <stop offset="1"   stop-color="#000000" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="gloss3d" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"    stop-color="#ffffff" stop-opacity="0.50"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="0.56" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.62" r="0.55">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="plateshadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="22" stdDeviation="22" flood-color="#021a16" flood-opacity="0.5"/>
+    </filter>
+    <linearGradient id="foldface" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#d9f5ec"/>
+      <stop offset="1" stop-color="#7cc6b2"/>
+    </linearGradient>
   </defs>
 
-  <!-- Drop shadow + 3D tile body -->
-  <g filter="url(#dropshadow)">
-    <rect x="132" y="120" width="760" height="760" rx="180" ry="180" fill="url(#body)"/>
-  </g>
-  <!-- Bevel edge -->
-  <rect x="132" y="120" width="760" height="760" rx="180" ry="180" fill="url(#bevel)" opacity="0.55"/>
 
+  <!-- 3D plate: shadow + side (thickness) -->
+  <g filter="url(#plateshadow)"><path d="M242 78 H642 L852 288 V928 Q852 998 782 998 H242 Q172 998 172 928 V148 Q172 78 242 78 Z" fill="url(#side)" /></g>
+  <!-- top face -->
+  <path d="M242 44 H642 L852 254 V894 Q852 964 782 964 H242 Q172 964 172 894 V114 Q172 44 242 44 Z" fill="url(#body)" />
+  <path d="M242 44 H642 L852 254 V894 Q852 964 782 964 H242 Q172 964 172 894 V114 Q172 44 242 44 Z" fill="url(#bevel)" opacity="0.5"/>
+  <path d="M242 44 H642 L852 254 V894 Q852 964 782 964 H242 Q172 964 172 894 V114 Q172 44 242 44 Z" fill="url(#glow)" />
+  <path d="M242 44 H642 L852 254 V894 Q852 964 782 964 H242 Q172 964 172 894 V114 Q172 44 242 44 Z" fill="url(#gloss3d)" />
+  <path d="M242 44 H642 L852 254 V894 Q852 964 782 964 H242 Q172 964 172 894 V114 Q172 44 242 44 Z" fill="url(#spec)" opacity="0.7"/>
+  <!-- rim light -->
+  <path d="M242 50 H638.4 L846 257.6 V894 Q846 958 782 958 H242 Q178 958 178 894 V114 Q178 50 242 50 Z" fill="none" stroke="url(#rim)" stroke-width="12"/>
+  <!-- folded corner (top right), with its shadow on the page -->
+  <path d="M642 44 L852 254 H700 Q642 254 642 196 Z" fill="#000000" opacity="0.18" transform="translate(-10 12)"/>
+  <path d="M642 44 L852 254 H700 Q642 254 642 196 Z" fill="url(#foldface)"/>
+  <path d="M642 44 L852 254" stroke="#ffffff" stroke-width="6" opacity="0.7"/>
+
+  <!-- the merge picture, smaller and lower so it sits on the page below the fold -->
+  <g transform="translate(512 560) scale(0.74) translate(-512 -507)">
   <!-- ── Three source Markdown documents (top), each tagged with the Markdown "M↓" ── -->
   <g filter="url(#cardshadow)">
     <!-- doc 1 -->
@@ -124,10 +163,5 @@
       <rect x="478" y="734" width="120" height="15" rx="6" opacity="0.28"/>
     </g>
   </g>
-
-  <!-- Glossy top sweep -->
-  <path d="M 132 300 A 180 180 0 0 1 312 120 L 712 120 A 180 180 0 0 1 892 300 L 892 470 Q 512 560 132 470 Z"
-        fill="url(#gloss)"/>
-  <!-- Top-left specular reflection -->
-  <rect x="132" y="120" width="760" height="760" rx="180" ry="180" fill="url(#spec)"/>
+  </g>
 </svg>

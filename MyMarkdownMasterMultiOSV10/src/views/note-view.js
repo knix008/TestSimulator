@@ -5,7 +5,34 @@
 // tab showing the note); this view shows and edits it.
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
+import { normalizePrint, sheetOf } from '../print/printwin.js';
 import { escapeHtml, pointerDrag } from '../ui/dom.js';
+
+const MM = 96 / 25.4;
+
+/**
+ * The format bar under each note tab's header: the Markdown input used most, as icons. Each acts on that
+ * tab's editor (headings and list prefixes toggle; marks wrap the selection or put the cursor between them).
+ * Groups are separated by a divider ('-'). Labels: palette.tool.* (the insert palette shares them).
+ */
+export const FORMAT_BAR = [
+  ['h1', 'heading1', (e) => e.setHeading(1)], ['h2', 'heading2', (e) => e.setHeading(2)], ['h3', 'heading3', (e) => e.setHeading(3)],
+  ['h4', 'heading4', (e) => e.setHeading(4)], ['h5', 'heading5', (e) => e.setHeading(5)], ['h6', 'heading6', (e) => e.setHeading(6)], '-',
+  ['bold', 'bold', (e) => e.wrapSelection('**'), 'Ctrl+B'], ['italic', 'italic', (e) => e.wrapSelection('*'), 'Ctrl+I'], ['strike', 'strike', (e) => e.wrapSelection('~~')],
+  ['highlight', 'highlighter', (e) => e.wrapSelection('==')], ['inlineCode', 'code', (e) => e.wrapSelection('`')], ['sup', 'fontUp', (e) => e.wrapSelection('<sup>', '</sup>')], ['sub', 'fontDown', (e) => e.wrapSelection('<sub>', '</sub>')], '-',
+  ['bullet', 'listBullet', (e) => e.toggleLinePrefix('- ')], ['numbered', 'listNumbered', (e) => e.toggleLinePrefix('1. ')], ['task', 'taskList', (e) => e.toggleLinePrefix('- [ ] ')],
+  ['quote', 'quote', (e) => e.toggleLinePrefix('> ')], ['callout', 'callout', (e) => e.insertCallout('note')], '-',
+  ['link', 'insertLink', (e) => e.insertLink()], ['wikiLink', 'wikiLink', (e) => e.insertWikiLink()], ['image', 'insertImage', (e) => e.wrapSelection('![', '](image.png)')], ['embed', 'embed', (e) => e.wrapSelection('![[', ']]')], '-',
+  ['table3', 'insertTable', (e) => e.insertTable(3, 3)], ['codeBlock', 'codeBlock', (e) => e.insertCodeBlock('')], ['mathInline', 'math', (e) => e.wrapSelection('$')], ['mathBlock', 'math', (e) => e.insertMath(true)],
+  ['footnote', 'footnote', (e) => e.insertFootnote()], ['rule', 'rule', (e) => e.insertHorizontalRule()], ['tag', 'tag', (e) => e.wrapSelection('#', '')], ['comment', 'comment', (e) => e.wrapSelection('%%')],
+];
+const formatBarHtml = () => FORMAT_BAR.map((item) => {
+  if (item === '-') return '<span class="note-format-sep" aria-hidden="true"></span>';
+  const [id, glyph, , key] = item;
+  const label = t(`palette.tool.${id}`);
+  const tip = key ? `${label} (${key})` : label;
+  return `<button type="button" class="note-format-button" data-note-format="${id}" title="${escapeHtml(tip)}" aria-label="${escapeHtml(label)}">${icon(glyph)}</button>`;
+}).join('');
 
 export const NOTE_MODES = ['live', 'source', 'reading', 'split'];
 const MODE_ICONS = { live: 'editMode', source: 'markdownFile', reading: 'preview', split: 'splitView' };
@@ -47,6 +74,7 @@ export class NoteView {
         <span class="seg-toggle note-modes" role="tablist">${NOTE_MODES.map((m) => `<button data-note-mode="${m}" role="tab" title="${escapeHtml(t(`mode.${m}.tip`))}">${icon(MODE_ICONS[m])}<span>${escapeHtml(t(`mode.${m}`))}</span></button>`).join('')}</span>
         <button class="icon-button" data-note-more title="${escapeHtml(t('note.more'))}" aria-label="${escapeHtml(t('note.more'))}">${icon('toolbarMore')}</button>
       </div>
+      <div class="note-format-bar" role="toolbar" aria-label="${escapeHtml(t('formatBar.label'))}">${formatBarHtml()}</div>
       <div class="note-properties" data-note-properties></div>
       <div class="note-body">
         <div class="note-pane note-edit-pane">
@@ -64,7 +92,13 @@ export class NoteView {
     this.editorHost = this.el.querySelector('.note-editor-host');
     this.preview = this.el.querySelector('.note-preview');
     this.previewScroll = this.el.querySelector('.note-preview-scroll');
+    // Reading view: the note on paper — the print window's paper, orientation and margins, scaled to fit.
+    new ResizeObserver(() => { if (this.mode === 'reading') this.layoutPaper(); }).observe(this.previewScroll);
+    // Format bar: the editor keeps its focus and selection (no focus change on press), then the item runs on it.
+    this.el.querySelector('.note-format-bar').addEventListener('mousedown', (event) => { if (event.target.closest('[data-note-format]')) event.preventDefault(); });
     this.el.addEventListener('click', (event) => {
+      const format = event.target.closest('[data-note-format]');
+      if (format) return this.format(format.dataset.noteFormat);
       const mode = event.target.closest('[data-note-mode]');
       if (mode) return this.setMode(mode.dataset.noteMode);
       const collapse = event.target.closest('[data-note-collapse]');
@@ -128,6 +162,7 @@ export class NoteView {
     if (needsEditor && !this.editor) this.editor = this.app.createEditor(this.editorHost, this.path, this);
     if (this.editor) this.editor.setSettings({ mode: mode === 'live' ? 'live' : 'source' });
     if (mode === 'reading' || mode === 'split') this.scheduleRender(0);
+    if (mode === 'reading') this.layoutPaper(); else this.clearPaper();
     this.renderProperties();
     if (!initial && before !== mode) {
       this.app.saveTabState(this.tab);
@@ -166,12 +201,46 @@ export class NoteView {
         const top = this.previewScroll.scrollTop;
         await this.app.renderPreview(this.preview, rendered, this.path, this);
         if (seq !== this.renderSeq) return;
+        if (this.mode === 'reading') this.layoutPaper();
         this.previewScroll.scrollTop = top;
         if (this.mode === 'split' && this.app.settings().syncScroll) this.syncPreviewToEditor();
       }
     } catch (error) {
       this.preview.innerHTML = `<p class="render-error">${icon('error')}<span>${escapeHtml(String(error?.message ?? error))}</span></p>`;
     }
+  }
+
+  /** Runs a format-bar item on this tab's editor (from reading view it switches to the editing view first). */
+  format(id) {
+    const item = FORMAT_BAR.find((x) => x !== '-' && x[0] === id);
+    if (!item) return;
+    if (this.mode === 'reading') this.setMode('live');
+    if (!this.editor) return;
+    item[2](this.editor);
+    this.editor.focus();
+  }
+
+  /** Reading view as pages: the sheet's size and margins from the print setup, page breaks marked, fitted to the width. */
+  layoutPaper() {
+    const p = normalizePrint(this.app.settings().print);
+    const [w, h] = sheetOf(p).map((mm) => mm * MM);
+    const el = this.preview;
+    const style = this.el.style;
+    style.setProperty('--paper-w', `${Math.round(w)}px`);
+    style.setProperty('--paper-pad', `${p.marginTop * MM}px ${p.marginRight * MM}px ${p.marginBottom * MM}px ${p.marginLeft * MM}px`);
+    const zoom = Math.max(0.3, Math.min(1, (this.previewScroll.clientWidth - 48) / w)) || 1;
+    style.setProperty('--paper-zoom', String(zoom));
+    for (const mark of el.querySelectorAll(':scope > .paper-break')) mark.remove();
+    el.style.minHeight = '';
+    const pages = Math.max(1, Math.ceil((el.scrollHeight - 1) / h));
+    el.style.minHeight = `${pages * h}px`;
+    const label = (n) => escapeHtml(t('reading.page', { n }));
+    el.insertAdjacentHTML('beforeend', Array.from({ length: pages - 1 }, (_, i) => `<div class="paper-break" aria-hidden="true" style="top:${(i + 1) * h}px"><span>${label(i + 2)}</span></div>`).join(''));
+  }
+
+  clearPaper() {
+    for (const mark of this.preview.querySelectorAll(':scope > .paper-break')) mark.remove();
+    this.preview.style.minHeight = '';
   }
 
   /** The editor scrolled: the preview follows. */

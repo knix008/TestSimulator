@@ -1,6 +1,6 @@
 [package]
 name = "mdwasm"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "MyMarkdownMaster core for the web build: mdcore compiled to WebAssembly (no wasm-bindgen; a tiny JSON ABI)"
 

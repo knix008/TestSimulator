@@ -1,6 +1,6 @@
 # MyMarkdownMaster User's Guide
 
-MyMarkdownMaster 1.0.0 treats a folder as a **vault**: it joins the Markdown notes inside with `[[links]]`, lets you explore them with backlinks, the graph, canvases and search, and write with split editing and preview. The Windows, macOS and Linux desktop apps and the web app have the same features. The core (parsing notes, links, search, rendering, export) is Rust: native on the desktop, WebAssembly on the web.
+MyMarkdownMaster 1.0.1 treats a folder as a **vault**: it joins the Markdown notes inside with `[[links]]`, lets you explore them with backlinks, the graph, canvases and search, and write with split editing and preview. The Windows, macOS and Linux desktop apps and the web app have the same features. The core (parsing notes, links, search, rendering, export) is Rust: native on the desktop, WebAssembly on the web.
 
 ![Start page](images/en/01-start.png)
 
@@ -9,14 +9,26 @@ MyMarkdownMaster 1.0.0 treats a folder as a **vault**: it joins the Markdown not
 | Part | What it does |
 | --- | --- |
 | Menu bar | Home · File · Edit · Format · View · Notes · Tools · Help; panel switches and window buttons at the right |
-| Toolbar | Frequent commands. In a narrow window the groups that do not fit go into the » menu |
-| Left panel | Files · Search · Bookmarks · Tags · Notes. Fold it with ‹ to a strip of icons |
+| Toolbar | Frequent commands (icons) with Undo and Redo. The **content font** box on the right picks any font installed on the system and sets the text size with A− / number / A+ (editor and preview). The window is never narrower than the whole toolbar |
+| Left panel | **Insert** (the default, leftmost) · Files · Explorer · Search · Bookmarks · Tags · Notes. Fold it with ‹ to a strip of icons |
 | Centre | The workspace: panes split side by side or one above the other, with tabs |
 | Right panel | Outline · Backlinks · Outgoing links · Properties · Local graph · AI assistant · Statistics & writing |
 | Bottom panel | Problems (links to missing notes, property errors, style check) · Messages · Information (Ctrl+J) |
 | Status bar | Backlinks, words and characters, reading time, goal progress, line and column, save state, problems, theme, language, clock |
 
 Every panel folds away and back; drag its edge to resize it.
+
+### Insert tools (left panel)
+
+The left panel's **Insert** tab holds ready-made input tools and pictures. Click a tile to insert it at the cursor; with text selected, formatting tiles wrap it.
+
+- **Input tools (Markdown)**: headings 1–6, bold, italic, strikethrough, highlight, code, super/subscript, lists and tasks, quote, tables, code blocks, links, note links, embeds, images, footnotes, math, fractions, matrices, tags, table of contents, collapsible blocks, page breaks, properties (YAML), dates … (59)
+- **Callouts** and **Diagrams & charts** (flowchart, sequence, Gantt, class, state, ER, mind map, timeline, bar, line and pie charts …)
+- **Emoji**: smileys · people & hands · animals · nature & weather · food & drink · travel & places · activities · objects · symbols · flags, 100 of each
+- **Symbols**: arrows · math · shapes · box drawing · Greek & Cyrillic · currency & units · enclosed · Roman & parenthesized · marks & punctuation, 100 per table
+- **Pictures**: stamps (Done, Approved, Urgent …), badges, shapes and 100 line icons. Clicking one saves an SVG file into the attachment folder and links it.
+- **My items**: *Add text* (the selection is filled in) and *Add picture* keep what you use often; remove one with the × on its tile.
+- Every group folds and unfolds (**Unfold all / Fold all**); the find box above filters tools, emoji and symbols.
 
 ### Explorer and Favorites
 
@@ -33,7 +45,7 @@ The menu bar's **Start** button toggles between the start page and the main wind
 
 - **Open folder as vault** (Ctrl+Shift+O): open a folder of notes. Obsidian vaults open as they are.
 - **New vault**: name it and pick a place; a new folder with a first note is made.
-- **Sample vaults**: the samples on the start page (Guide, Zettelkasten, Project, Journal, Research, Novel) are made as fresh vaults — change anything.
+- **Templates**: the start page's Templates card makes a new note (in the open vault) from 50 templates — meeting notes, journals, cards, letters and more.
 - **On the web**: Chrome and Edge open real folders; every modern browser can keep a *browser vault* in its own storage.
 - When another program changes files (a sync tool …), the desktop app notices and updates.
 - Folders starting with a dot (.git, .obsidian, .trash) are hidden.
@@ -46,8 +58,10 @@ Use the buttons above the note or Ctrl+1 / 2 / 3 / 4 (Ctrl+E toggles editing and
 | --- | --- |
 | Live | Write with the formatting shown; only the line with the cursor shows its Markdown marks |
 | Source | The Markdown as it is |
-| Reading | The finished note: math, diagrams, charts, callouts and checkboxes work |
+| Reading | The finished note **on paper**: the paper, orientation and margins follow the print window’s page setup, and page breaks show as dashed lines with page numbers. Math, diagrams, charts, callouts and checkboxes work |
 | Split | Source on the left, preview on the right, scrolling together |
+
+The **format bar** under each tab’s header has the Markdown input used most as icons: headings 1–6, bold, italic, strikethrough, highlight, code, super/subscript, bullet, numbered and task lists, quote, callout, web link, note link, picture, embed, table, code block, math, footnote, rule, tag and comment. It works on that tab’s editor (headings and lists toggle, marks wrap the selection); from reading view it switches to live view. Hide it with View › Show › **Format bar**.
 
 In the **split view** drag the divider (double-click for half and half) and fold either side away with ‹ › above it; click the strip to bring it back.
 
@@ -71,18 +85,18 @@ In the **split view** drag the divider (double-click for half and half) and fold
 - Callouts: `> [!note] Title`, `> [!warning]- folded callout`.
 - `==highlight==`, `%%hidden comment%%`, footnotes `[^1]`, math `$…$` · `$$…$$`, Mermaid and chart (```chart) blocks, `[TOC]`, `:smile:` emoji.
 - Type `/` at a line start for the insert menu (headings, tasks, tables, callouts, math, diagrams, templates …).
-- Pasted or dropped pictures are saved in the attachment folder and linked **where you drop them**. A picture dragged from a web page becomes `![](url)` (web build).
+- Paste or drop pictures (JPG · PNG · GIF · WebP · AVIF · BMP · SVG …) from outside and you choose how they go in: **Link** copies them into the attachment folder (by default an `attachments` subfolder beside the note) and links them **where you drop them**; **Embed in the note** puts them inside the note itself (data URI; the note grows). Settings › Files & links › *Dropping or pasting pictures*: ask each time · link · embed. A picture dragged from a web page becomes `![](url)` (web build).
 - **Picture size and position** (live view): hover a picture for its toolbar (25% · 50% · 100% · original, left · center · right) and the corner handle. Drag the handle to resize, drag the picture to move it elsewhere in the note. The text reads `![[picture.png|center|300]]`; reading view and exports use the same alignment (left and right let the text flow around). Ctrl+Z undoes each step.
 - Folding: headings, lists, code blocks and callouts fold from the margin; Fold all / Unfold all (Edit › Folding).
 - Autosave (Settings › General) and file recovery (Notes › File recovery): snapshots at intervals you can restore.
 
 ### Properties (YAML)
 
-The properties between the `---` lines at the top are shown and edited in the **right panel's Properties tab** (View › Properties), never above the document. In live view they fold into one line, `3 properties · right panel`; move the cursor onto it for the YAML. The tab also lists every property in the vault.
+The properties between the `---` lines at the top are shown and edited in the **right panel's Properties tab** (View › Properties), never above the document. In live view they always stay folded into one line, `3 properties · right panel` (the cursor starts below it); edit the YAML itself in source view.
 
-### Templates (40)
+### Templates (50)
 
-The start page's **Templates** card has 40 templates in 8 groups (daily & journal, meetings, projects & work, study & research, writing, life, planning & reviews, knowledge). Click one to make a new note from it in the open vault, with the date and title filled in. Notes › **Insert template** / **New note from template** offer them next to the vault's own templates.
+The start page's **Templates** card has 50 templates in 9 groups (daily & journal, meetings, projects & work, study & research, writing, life, planning & reviews, knowledge, cards & letters — birthday, thank-you, congratulations and New Year cards, an invitation, a banner, a notice poster, a letter, a postcard and a formal letter). Click one to make a new note from it in the open vault, with the date and title filled in. Notes › **Insert template** / **New note from template** offer them next to the vault's own templates. Every template has a **picture** (a trip → an island photo, meeting minutes → a whiteboard, book notes → a book cover …, the rest a banner with the template’s name) placed under the title; the picture file is copied into the attachment folder.
 
 ## 5. Finding and connecting
 
@@ -147,7 +161,12 @@ PDF · HTML (styled or plain) · Word (.docx) · OpenDocument (.odt) · EPUB · 
 **Print** (Ctrl+Shift+P, the printer button on the toolbar, the File menu, and the right-click menus of the file list, tabs and empty space) opens a separate print window: choose on the left, see the note laid out in pages on the right.
 
 - **Printer**: the installed printers (the default first), copies, colour or black & white.
-- **Page setup**: paper (A4, A3, A5, B5, Letter, Legal …), orientation (portrait/landscape), margins (normal/narrow/wide), pages (all, or a range such as `1-3, 5`).
+- **Page setup**: paper (A3, A4, A5, A6, B4, B5, Letter, Legal, Tabloid, Executive, postcard, or a *custom* width and height in mm), orientation (portrait/landscape), scale (25–200%).
+- **Margins**: normal · narrow · wide · custom, with top, bottom, left and right in mm (changing a number makes it *custom*).
+- **Header & footer**: header (none · title · title and date), footer (none · page number · page / total), position (left · centre · right), *not on the first page*.
+- **Print range**: all, or a range such as `1-3, 5`.
+- The group headings (Printer · Page setup · Margins · Header & footer · Print range) are larger. Reading view’s paper follows these settings.
+- The **user's guide**'s Print button opens this same print window, over the guide; the guide window stays in front.
 - Turn pages with ‹ › above the preview; the page and sheet count is at the bottom.
 - **Print** sends the note straight to the chosen printer with no system dialog (Windows desktop). On other systems and on the web the system print dialog opens; **System dialog…** is always there.
 
@@ -156,6 +175,15 @@ PDF · HTML (styled or plain) · Word (.docx) · OpenDocument (.odt) · EPUB · 
 ## 10. Settings
 
 Settings (Ctrl+,) is a window with its tabs in a column at the left (everything fits without scrolling). Tabs: General · Editor · Reading · Files & links · Notes & templates · Writing · Export · AI · Theme · Font · Start page · Background · Recent · Shortcuts.
+
+- **Language**: 한국어 / English, with their flags.
+- **Background speed** (start page, Settings › Background): 0–100 %. 0 % stands still, 50 % is the normal speed, 100 % three times as fast.
+- **Dropping or pasting pictures** (Files & links): ask each time · link (copy to the attachment folder) · embed in the note.
+- The window offering the tutorial at start shows on the start page only and closes when you leave it.
+
+### The user's guide window
+
+Help › User's guide opens in a window of its own. Its bar has chapters, find in page (Ctrl+F), **text size** (A− · 100% · A+, Ctrl+- / Ctrl+= / Ctrl+0 — remembered next time), the language buttons with flags, Print (the program's print window) and Open in browser.
 
 ## 11. Keyboard shortcuts
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createCore } from './helpers/core.mjs';
 import { defaultSettings, normalizeSettings } from '../../src/domain/settings.js';
-import { SAMPLE_IDS, sampleFiles, sampleStart } from '../../src/domain/samples.js';
+import { SAMPLE_IDS, sampleFiles, sampleImagesOf, sampleStart } from '../../src/domain/samples.js';
 import { fuzzy, highlight } from '../../src/ui/palette.js';
 import { VaultIndex } from '../../src/vault/index.js';
 
@@ -28,9 +28,10 @@ test('sample vaults: every link resolves (except the deliberate ones) and the st
     for (const lang of ['ko', 'en']) {
       const core = createCore();
       const files = sampleFiles(id, lang);
-      core('setFiles', { files: Object.keys(files).map((path) => ({ path, kind: 'file' })) });
+      core('setFiles', { files: [...Object.keys(files), ...sampleImagesOf(id, lang).map((x) => x.path)].map((path) => ({ path, kind: 'file' })) });
       core('setTexts', { items: Object.entries(files) });
       const snap = core('snapshot');
+      assert.ok(sampleImagesOf(id, lang).length > 0, `${id}/${lang}: has pictures`);
       assert.ok(files[sampleStart(id, lang)] !== undefined, `${id}/${lang}: start note ${sampleStart(id, lang)}`);
       const unresolved = Object.entries(snap.notes).flatMap(([path, m]) => m.links.filter((l) => l.target && !l.resolved).map((l) => `${path} → ${l.target}`));
       const allowed = /나중에 쓸 메모|Someday note/;

@@ -34,7 +34,7 @@ export const STEPS = [
   // ── start
   { id: 'welcome', chapter: 'start', target: '.start-hero', run: (a) => a.start() },
   { id: 'actions', chapter: 'start', target: '.start-card.actions', run: (a) => a.start() },
-  { id: 'samples', chapter: 'start', target: '.start-card.samples', run: (a) => a.start() },
+  { id: 'samples', chapter: 'start', target: '.start-card.templates', run: (a) => a.start() },
   { id: 'background', chapter: 'start', target: '.start-card.background', run: (a) => a.start() },
   // ── the vault
   { id: 'files', chapter: 'vault', target: '#left-panel', dwell: 6000, run: async (a) => { await a.project(); a.app.setLeftTab('files'); } },

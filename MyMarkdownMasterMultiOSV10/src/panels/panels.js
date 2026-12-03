@@ -7,8 +7,9 @@ import { getLanguage, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { escapeHtml } from '../ui/dom.js';
 import { extOf, fileNameOf, folderOf, isNote, kindOf, nameOf } from '../vault/index.js';
+import { paletteGroups, pictureSrc } from '../domain/palette-data.js';
 
-export const LEFT_TABS = [['files', 'filesList'], ['explorer', 'folderOpen'], ['search', 'search'], ['bookmarks', 'bookmark'], ['tags', 'tag'], ['notes', 'notesList']];
+export const LEFT_TABS = [['insert', 'iconInsert'], ['files', 'filesList'], ['explorer', 'folderOpen'], ['search', 'search'], ['bookmarks', 'bookmark'], ['tags', 'tag'], ['notes', 'notesList']];
 export const RIGHT_TABS = [['outline', 'structureTree'], ['backlinks', 'backlink'], ['outgoing', 'outLink'], ['properties', 'docProperties'], ['localgraph', 'graphView'], ['ai', 'aiSpark'], ['stats', 'wordCount']];
 export const FILE_ICONS = { note: 'markdownFile', canvas: 'canvasFile', image: 'picture', audio: 'audioFile', video: 'tutorialVideo', pdf: 'pdfFile', base: 'csvFile', other: 'file' };
 export const fileIcon = (path) => icon(FILE_ICONS[kindOf(path)] ?? 'file');
@@ -285,4 +286,40 @@ export function problemsHtml(app) {
   const list = app.state.problems ?? [];
   if (!list.length) return `<div class="problems-empty">${icon('check')}<span>${h(t('problems.none'))}</span></div>`;
   return list.map((p, i) => `<div class="problem-row sev-${p.severity}" data-problem="${i}">${icon(p.severity === 'error' ? 'error' : p.severity === 'warning' ? 'warning' : 'info')}<span class="problem-text">${h(p.text)}</span><span class="path">${h(p.path)}${p.line != null ? `:${p.line + 1}` : ''}</span></div>`).join('');
+}
+
+/**
+ * Insert palette (left panel › Insert): groups that fold and unfold (settings.paletteOpen), a filter, and
+ * tiles that put a snippet, a character or a picture at the cursor. The user's own group takes the selected
+ * text, typed text or a picture (settings.paletteCustom); each of its tiles has a remove button.
+ */
+export function paletteHtml(app) {
+  const s = app.settings();
+  const open = new Set(s.paletteOpen ?? []);
+  const query = (app.state.paletteQuery ?? '').trim().toLowerCase();
+  const groups = paletteGroups(t, s.paletteCustom ?? []);
+  const match = (item) => !query || item.label.toLowerCase().includes(query) || (item.char ?? '').includes(query) || item.id.toLowerCase().includes(query);
+  const tile = (g, item) => {
+    const remove = item.custom ? `<span class="palette-remove" data-palette-remove="${h(item.id.slice(7))}" title="${h(t('palette.remove'))}" role="button">${icon('close')}</span>` : '';
+    if (item.image) return `<button class="palette-tile picture" data-palette-item="${h(item.id)}" title="${h(item.label)}"><img src="${h(pictureSrc(item.image))}" alt="" loading="lazy" draggable="false" /><span class="palette-name">${h(item.label)}</span>${remove}</button>`;
+    if (item.char) return `<button class="palette-tile char" data-palette-item="${h(item.id)}" title="${h(g.chars ? `${item.char}  ${item.label}` : item.label)}">${h(item.char)}${remove}</button>`;
+    return `<button class="palette-tile snippet" data-palette-item="${h(item.id)}" title="${h(item.text.replace(/‸/g, ''))}">${icon(item.glyph ?? 'notes')}<span class="palette-name">${h(item.label)}</span>${remove}</button>`;
+  };
+  const sections = groups.map((g) => {
+    const items = g.items.filter(match);
+    if (query && !items.length) return '';
+    const isOpen = query ? true : open.has(g.id);
+    const title = g.title ?? t(`palette.group.${g.id}`);
+    const kind = g.pictures ? 'pictures' : g.chars ? 'chars' : 'snippets';
+    const tools = g.custom ? `<div class="palette-add"><button class="small-button" data-palette-add="text">${icon('plus')}<span>${h(t('palette.addText'))}</span></button><button class="small-button" data-palette-add="image">${icon('insertImage')}<span>${h(t('palette.addImage'))}</span></button></div>` : '';
+    const empty = g.custom && !items.length ? `<p class="panel-hint">${icon('info')}<span>${h(t('palette.customEmpty'))}</span></p>` : '';
+    return `<section class="palette-group ${isOpen ? 'open' : ''}">
+      <button class="palette-head" data-palette-toggle="${h(g.id)}" aria-expanded="${isOpen}">${icon(isOpen ? 'chevronDown' : 'chevronRight')}${icon(g.glyph)}<span>${h(title)}</span><span class="tree-count">${items.length}</span></button>
+      ${isOpen ? `${tools}<div class="palette-tiles ${kind}">${items.map((item) => tile(g, item)).join('')}</div>${empty}` : ''}
+    </section>`;
+  }).join('');
+  return `<div class="panel-tools"><label class="search-box wide">${icon('search')}<input type="search" data-palette-query value="${h(app.state.paletteQuery ?? '')}" placeholder="${h(t('palette.filter'))}" /></label>
+      </div>
+    <div class="panel-tools palette-fold"><button class="small-button" data-palette-fold="open" title="${h(t('palette.openAll'))}">${icon('chevronDown')}<span>${h(t('palette.openAll'))}</span></button><button class="small-button" data-palette-fold="close" title="${h(t('palette.closeAll'))}">${icon('chevronUp')}<span>${h(t('palette.closeAll'))}</span></button></div>
+    <div class="palette">${sections}</div>`;
 }

@@ -11,15 +11,15 @@ const FORMAT = KO('서식 모음.md', 'Formatting.md');
 export const cases = [
   {
     group: 'Start page',
-    name: 'Card board: title, actions, recent vaults, 6 sample vaults and the background cards; no side panels',
+    name: 'Card board: title, actions, recent vaults, templates and the background cards (no sample-vault card); no side panels',
     desktop: true,
     async run(app) {
       const r = await app.run(`await T.reset(); await T.until(() => document.querySelector('.start-board .start-card'), 8000, 'cards');
         return { cards: [...document.querySelectorAll('.start-board > .start-card')].map((c) => c.dataset.card), canvas: Boolean(document.querySelector('#start-page canvas.start-bg')?.width), panels: ['#left-panel', '#right-panel', '#bottom-panel'].map((s) => T.rect(s)?.visible ?? false), samples: document.querySelectorAll('.start-card.samples .start-tile').length, scenes: document.querySelectorAll('.start-card.background .anim-chip').length, hero: document.querySelector('.start-hero-fixed h1')?.textContent };`);
-      for (const id of ['actions', 'recent', 'samples', 'background']) assert.ok(r.cards.includes(id), `card ${id}`);
+      for (const id of ['actions', 'recent', 'templates', 'background']) assert.ok(r.cards.includes(id), `card ${id}`);
+      assert.ok(!r.cards.includes('samples'), 'no sample-vault card');
       assert.ok(r.canvas, 'moving background');
       assert.deepEqual(r.panels, [false, false, false]);
-      assert.equal(r.samples, 6);
       assert.equal(r.scenes, 16);
       assert.match(r.hero, /MyMarkdownMaster/);
     },
@@ -41,6 +41,7 @@ export const cases = [
     desktop: true,
     async run(app) {
       const r = await app.run(`await T.reset({ vault: true, fresh: true }); await T.until(() => document.querySelector('.cm-content'), 8000, 'editor');
+        A.app.setLeftTab('files'); await T.frames(3);
         return { notes: A.index.notePaths().length, tree: document.querySelectorAll('#left-panel .tree-file').length, active: A.app.activePath(), mode: document.querySelector('.ws-leaf.is-active .note-view')?.dataset.mode, outline: document.querySelectorAll('#right-panel .outline-row').length, status: document.querySelector('#statusbar').textContent };`);
       assert.ok(r.notes >= 10, `notes ${r.notes}`);
       assert.ok(r.tree >= 8);
@@ -267,7 +268,7 @@ export const cases = [
   },
   {
     group: 'Shell',
-    name: '시작 toggles start ⇄ main, 40 templates make notes, tab ‹ ›, bottom panel folds, properties in the right panel, print and favorites in the menus',
+    name: '시작 toggles start ⇄ main, 50 templates make notes, tab ‹ ›, bottom panel folds, properties in the right panel, print and favorites in the menus',
     async run(app) {
       const r = await app.run(`await T.reset({ vault: true, fresh: true });
         const home = () => document.querySelector('[data-home]');
@@ -292,7 +293,7 @@ export const cases = [
         A.app.updateSettings({ favorites: [] });
         return { toStart, back, tiles, made: made.includes('---') && !made.includes('{{'), before, stepped, folded, unfolded, chip: Boolean(chip), inline, fileMenu };`);
       assert.ok(r.toStart && r.back, 'the 시작 button goes to the start page and back');
-      assert.equal(r.tiles, 40);
+      assert.equal(r.tiles, 50);
       assert.ok(r.made, 'a template note with its placeholders filled in');
       assert.notEqual(r.before, r.stepped, '‹ moves to the previous tab');
       assert.ok(r.folded < 60 && r.unfolded > 80, `bottom panel folds to its header (${r.folded}) and unfolds (${r.unfolded})`);
