@@ -321,6 +321,26 @@ export const cases = [
     },
   },
   {
+    group: 'Print',
+    name: "The user's guide prints through the print window: the layout finishes (its lazy pictures load) within 20 s",
+    async run(app) {
+      const r = await app.run(`await T.reset();
+        const f = document.createElement('iframe'); f.src = 'index.html?viewer=guide'; f.style.cssText = 'position:fixed;left:0;top:0;width:800px;height:600px;border:0;z-index:99999';
+        document.body.append(f);
+        await T.until(() => f.contentDocument?.querySelector('.viewer-frame')?.contentDocument?.querySelector('img'), 20000, 'guide loaded');
+        const t0 = performance.now();
+        f.contentDocument.querySelector('[data-viewer="print"]').click();
+        await T.popupReady('print', 20000);
+        await T.until(() => { const d = T.popupDoc('print'); const pf = d?.querySelector('iframe.print-frame')?.contentDocument; return pf?.querySelectorAll('.pagedjs_page').length > 3 && d.querySelector('.print-busy').hidden; }, 20000, 'guide laid out');
+        const pf = T.popupDoc('print').querySelector('iframe.print-frame').contentDocument;
+        const result = { ms: Math.round(performance.now() - t0), pages: pf.querySelectorAll('.pagedjs_page').length, images: new Set([...pf.querySelectorAll('img')].map((i) => i.src)).size, loaded: new Set([...pf.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth > 0).map((i) => i.src)).size };
+        await A.popups.close('print'); f.remove();
+        return result;`, 90000);
+      assert.ok(r.pages >= 5, `pages ${r.pages}`);
+      assert.ok(r.images >= 8 && r.loaded === r.images, `every picture loaded (paged.js may copy one across a page break): ${JSON.stringify(r)}`);
+    },
+  },
+  {
     group: 'AI',
     name: 'The AI panel opens; without a key it offers the settings',
     async run(app) {

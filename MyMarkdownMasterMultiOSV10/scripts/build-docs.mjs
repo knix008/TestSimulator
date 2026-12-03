@@ -13,7 +13,9 @@ const out = path.join(root, 'public', 'doc');
 mkdirSync(out, { recursive: true });
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, '<img alt="$1" src="$2" loading="lazy">').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>');
+// Code spans stay literal: `![](url)` in the text is an example, not a picture (it once became a broken <img>).
+const inlineText = (s) => s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, '<img alt="$1" src="$2" loading="lazy">').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>');
+const inline = (s) => esc(s).split(/(`[^`]+`)/).map((part) => (/^`[^`]+`$/.test(part) ? `<code>${part.slice(1, -1)}</code>` : inlineText(part))).join('');
 const slug = (s, used) => {
   let id = String(s).toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'section';
   while (used.has(id)) id += '-';
@@ -145,7 +147,10 @@ for (const lang of ['ko', 'en']) {
     body += `<h2 id="${chapter}">${esc(t(`tutorial.chapter.${chapter}`))}</h2>\n`;
     for (const step of STEPS.filter((s) => s.chapter === chapter)) {
       n += 1;
-      body += `<div class="step"><h3 id="step-${step.id}">${n}. ${esc(t(`tutorial.${step.id}.title`))}</h3><p>${esc(t(`tutorial.${step.id}.text`))}</p></div>\n`;
+      // The step's picture (npm run shoot:tutorial), when there is one.
+      const shot = `images/${lang}/tutorial/${step.id}.jpg`;
+      const picture = existsSync(path.join(root, 'doc', shot)) ? `<p><img alt="${esc(t(`tutorial.${step.id}.title`))}" src="${shot}" loading="lazy"></p>` : '';
+      body += `<div class="step"><h3 id="step-${step.id}">${n}. ${esc(t(`tutorial.${step.id}.title`))}</h3><p>${esc(t(`tutorial.${step.id}.text`))}</p>${picture}</div>\n`;
     }
   }
   writeFileSync(path.join(out, `Tutorial${lang === 'en' ? '.en' : ''}.html`), page(lang === 'en' ? 'MyMarkdownMaster — Tutorial' : 'MyMarkdownMaster — 따라하기', lang, body));

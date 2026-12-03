@@ -624,16 +624,13 @@ function renderPrint() {
     row('palette', t('print.color'), segmented('color', [['color', t('print.colorColor'), 'palette'], ['gray', t('print.colorGray'), 'contrast']], p.color, 'data-print-set')),
     `<h3 class="print-head">${icon('pageSetup')}<span>${escapeHtml(t('print.pageSection'))}</span></h3>`,
     row('pageSetup', t('print.paper'), `<select data-print="paper" data-icon="pageSetup" aria-label="${escapeHtml(t('print.paper'))}">${[...Object.entries(PAPERS).map(([id, [pw, ph]]) => [id, `${paperName(id)} (${pw} × ${ph} mm)`]), ['custom', t('print.paper.custom')]].map(([id, label]) => `<option value="${id}" ${p.paper === id ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`),
-    p.paper === 'custom' ? row('ruler', t('print.paperWidth'), mmStepper('customWidth', p.customWidth, 50, 1000, t('print.paperWidth'))) : '',
-    p.paper === 'custom' ? row('ruler', t('print.paperHeight'), mmStepper('customHeight', p.customHeight, 50, 1000, t('print.paperHeight'))) : '',
+    p.paper === 'custom' ? row('ruler', `${t('print.paperWidth')} × ${t('print.paperHeight')}`, `${mmStepper('customWidth', p.customWidth, 50, 1000, t('print.paperWidth'))}${mmStepper('customHeight', p.customHeight, 50, 1000, t('print.paperHeight'))}`, `${t('print.paperWidth')} × ${t('print.paperHeight')}`, 'print-pair') : '',
     row('rotateRight', t('print.orientation'), segmented('orientation', [['portrait', t('print.portrait'), 'pageNumber'], ['landscape', t('print.landscape'), 'rotateRight']], p.orientation, 'data-print-set')),
     row('zoomIn', t('print.scale'), stepperHtml({ key: 'print:scale', value: p.scale, min: 25, max: 200, step: 5, unit: '%', label: t('print.scale'), decreaseTip: t('stepper.decrease', { label: t('print.scale') }), increaseTip: t('stepper.increase', { label: t('print.scale') }) })),
     `<h3 class="print-head">${icon('fitPage')}<span>${escapeHtml(t('print.marginSection'))}</span></h3>`,
     row('fitPage', t('print.margins'), segmented('margins', [...Object.keys(MARGINS), 'custom'].map((id) => [id, t(`print.margin.${id}`)]), p.margins, 'data-print-set')),
-    row('valignTop', t('print.marginTop'), mmStepper('marginTop', p.marginTop, 0, 60, t('print.marginTop'))),
-    row('valignBottom', t('print.marginBottom'), mmStepper('marginBottom', p.marginBottom, 0, 60, t('print.marginBottom'))),
-    row('alignLeft', t('print.marginLeft'), mmStepper('marginLeft', p.marginLeft, 0, 60, t('print.marginLeft'))),
-    row('alignRight', t('print.marginRight'), mmStepper('marginRight', p.marginRight, 0, 60, t('print.marginRight'))),
+    row('valignTop', `${t('print.marginTop')} · ${t('print.marginBottom')}`, `${mmStepper('marginTop', p.marginTop, 0, 60, t('print.marginTop'))}${mmStepper('marginBottom', p.marginBottom, 0, 60, t('print.marginBottom'))}`, `${t('print.marginTop')} · ${t('print.marginBottom')}`, 'print-pair'),
+    row('alignLeft', `${t('print.marginLeft')} · ${t('print.marginRight')}`, `${mmStepper('marginLeft', p.marginLeft, 0, 60, t('print.marginLeft'))}${mmStepper('marginRight', p.marginRight, 0, 60, t('print.marginRight'))}`, `${t('print.marginLeft')} · ${t('print.marginRight')}`, 'print-pair'),
     `<h3 class="print-head">${icon('pageHeader')}<span>${escapeHtml(t('print.hfSection'))}</span></h3>`,
     row('pageHeader', t('print.header'), segmented('header', HEADERS.map((id) => [id, t(`print.header.${id}`)]), p.header, 'data-print-set')),
     row('pageFooter', t('print.footer'), segmented('footer', FOOTERS.map((id) => [id, t(`print.footer.${id}`)]), p.footer, 'data-print-set')),
@@ -651,7 +648,7 @@ function renderPrint() {
   if (!root.querySelector('.print-window')) {
     root.innerHTML = frame({
       glyph: 'print', title: t('print.title'),
-      body: `<div class="print-window"><aside class="print-settings"></aside><section class="print-preview">${nav}<div class="print-frame-wrap"><iframe class="print-frame" title="${escapeHtml(t('print.preview'))}"></iframe><div class="print-busy">${icon('hourglass', 'icon big')}<span>${escapeHtml(t('print.layingOut'))}</span></div></div></section></div>`,
+      body: `<div class="print-window"><aside class="print-settings"></aside><section class="print-preview">${nav}<div class="print-frame-wrap"><iframe class="print-frame" title="${escapeHtml(t('print.preview'))}"></iframe><div class="print-busy">${icon('hourglass', 'icon big')}<span class="print-busy-text">${escapeHtml(t('print.preparing'))}</span><div class="print-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="print-progress-bar"></div></div><span class="print-progress-text muted"></span></div></div></section></div>`,
       foot: `<span class="muted" id="print-summary"></span><span class="grow"></span>${desktop ? button('print-pdf', t('print.savePdf'), 'pdfFile') : ''}${button('print-dialog', t('print.systemDialogButton'), 'gear')}${button('close', t('common.cancel'), 'close')}${button('print-run', t('print.print'), 'print', 'primary')}`,
     });
     const iframe = root.querySelector('.print-frame');
@@ -695,7 +692,7 @@ function relayout() {
     P.busy = true;
     root.querySelector('.print-busy').hidden = false;
     try {
-      P.pages = await layoutPreview(iframe, P.html, ps(), printMeta());
+      P.pages = await layoutPreview(iframe, P.html, ps(), printMeta(), showLayoutProgress);
       P.current = 1;
     } catch (error) {
       P.status = native.errorText(error);
@@ -704,6 +701,22 @@ function relayout() {
     renderPrint();
     fitPreview(iframe, ps(), selectedPages());
   }, 120);
+}
+
+/**
+ * The layout's progress in the busy overlay: pages so far, an estimated per cent (the estimate grows when
+ * the document runs longer) and a bar, so a long document does not look stuck. Pages arrive one by one;
+ * the overlay is drawn between them.
+ */
+function showLayoutProgress(pages, estimate) {
+  const busy = root.querySelector('.print-busy');
+  if (!busy) return;
+  const percent = Math.min(99, Math.round((pages / Math.max(1, estimate)) * 100));
+  busy.querySelector('.print-busy-text').textContent = t('print.layingOut');
+  busy.querySelector('.print-progress-bar').style.width = `${percent}%`;
+  busy.querySelector('.print-progress').setAttribute('aria-valuenow', String(percent));
+  busy.querySelector('.print-progress-text').textContent = t('print.layoutProgress', { pages, estimate, percent });
+  root.querySelector('#print-summary').textContent = t('print.layoutProgress', { pages, estimate, percent });
 }
 
 function printJob(mode) {

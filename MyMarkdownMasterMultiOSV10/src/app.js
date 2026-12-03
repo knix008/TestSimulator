@@ -34,6 +34,7 @@ import { createFeatures } from './features.js';
 import { fuzzy, openSuggest, isOpen as paletteOpen, promptText, useWindows } from './ui/palette.js';
 import * as P from './panels/panels.js';
 import { paletteGroups, snippet } from './domain/palette-data.js';
+import { structureHtml, structureKeys } from './panels/structure.js';
 import { createExplorer } from './panels/explorer.js';
 import { createNoteEditor } from './editor/editor.js';
 import { renderPreview, scrollToLine as previewScrollTo, topLine as previewTopLine, destroyPreview, rerenderDiagrams, setLineHighlight } from './render/preview.js';
@@ -81,6 +82,7 @@ const state = {
   noteFilter: 'all',
   noteQuery: '',
   outlineFolded: [],
+  structureFolded: [],
   unlinked: null,
   toolbarHidden: [],
   recording: false,
@@ -641,6 +643,7 @@ function activeChanged(force = false) {
   state.selection = null;
   refreshWriting(path);
   renderRight();
+  if (settings().leftTab === 'structure') renderLeft();
   renderLeftHighlights();
   renderStatus();
   localGraph?.setLocal(path && isNote(path) ? path : null);
@@ -1636,6 +1639,8 @@ function updateMinimumWidth() {
 const panelApi = {
   get vault() { return state.vault; }, index, state, settings, t,
   vaultPrefs, activePath, commandTip, isDirty,
+  /** The open note's text as edited now (the Structure tab), or null. */
+  docText: (path) => docs.get(path)?.text ?? null,
   excerpt: (path) => {
     const text = docs.get(path)?.text;
     if (text) return text.replace(/^---[\s\S]*?\n---\s*/, '').replace(/[#>*_`=[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
@@ -1738,7 +1743,7 @@ function renderLeft() {
   const focused = document.activeElement;
   const typing = focused && panel.contains(focused) && focused.matches('input[type="search"], input[type="text"]') ? { attr: [...focused.attributes].find((a) => a.name.startsWith('data-'))?.name, pos: focused.selectionStart } : null;
   const scroll = panel.querySelector('.panel-body')?.scrollTop ?? 0;
-  const body = tab === 'explorer' ? explorer.html() : tab === 'search' ? P.searchHtml(panelApi) : tab === 'bookmarks' ? P.bookmarksHtml(panelApi) : tab === 'tags' ? P.tagsHtml(panelApi) : tab === 'notes' ? P.notesHtml(panelApi) : tab === 'insert' ? P.paletteHtml(panelApi) : P.filesHtml(panelApi);
+  const body = tab === 'explorer' ? explorer.html() : tab === 'search' ? P.searchHtml(panelApi) : tab === 'bookmarks' ? P.bookmarksHtml(panelApi) : tab === 'tags' ? P.tagsHtml(panelApi) : tab === 'notes' ? P.notesHtml(panelApi) : tab === 'insert' ? P.paletteHtml(panelApi) : tab === 'structure' ? structureHtml(panelApi) : P.filesHtml(panelApi);
   panel.innerHTML = `<div class="panel-header">${icon('vault')}<span class="panel-vault" title="${h(state.vault?.root || state.vault?.name || '')}">${h(state.vault?.name ?? '')}</span>
       <button class="icon-button" data-command="leftPanel" title="${h(t('panel.collapseLeft'))}">${icon('panelLeftClose')}</button></div>
     <div class="editor-tabs icon-tabs" role="tablist">${P.LEFT_TABS.map(([id, glyph]) => `<button class="editor-tab ${tab === id ? 'active' : ''}" data-left-tab="${id}" role="tab" title="${h(t(`panel.${id}`))}">${icon(glyph)}<span>${h(t(`panel.${id}Short`))}</span></button>`).join('')}</div>
@@ -2404,6 +2409,11 @@ function bindEvents() {
     if (create) return createFromLink(create.dataset.createNote);
     const outlineFold = target.closest('[data-outline-fold]');
     if (outlineFold) { const key = `${activePath()}:${outlineFold.dataset.outlineFold}`; const set = new Set(state.outlineFolded); if (set.has(key)) set.delete(key); else set.add(key); state.outlineFolded = [...set]; return renderRight(); }
+    // Structure tab: fold one node, or all of them (per note).
+    const structureFold = target.closest('[data-structure-fold]');
+    if (structureFold) { event.stopPropagation(); const key = `${activePath()}:${structureFold.dataset.structureFold}`; const set = new Set(state.structureFolded); if (set.has(key)) set.delete(key); else set.add(key); state.structureFolded = [...set]; return renderLeft(); }
+    const structureFoldAll = target.closest('[data-structure-fold-all]');
+    if (structureFoldAll) { const path = activePath(); const others = state.structureFolded.filter((k) => !k.startsWith(`${path}:`)); state.structureFolded = structureFoldAll.dataset.structureFoldAll === 'close' && path ? [...others, ...structureKeys(docs.get(path)?.text ?? '').map((k) => `${path}:${k}`)] : others; return renderLeft(); }
     const gotoLine = target.closest('[data-goto-line]');
     if (gotoLine) { activeNoteView()?.revealLine(Number(gotoLine.dataset.gotoLine), { select: false }); return undefined; }
     const tagToggle = target.closest('[data-tag-toggle]');

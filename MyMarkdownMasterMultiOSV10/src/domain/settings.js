@@ -26,7 +26,7 @@ export const PANEL_MIN = { left: 300, right: 300, bottom: 90 };
 export const DOC_ZOOM = { min: 50, max: 300, step: 10 };
 /** The editor's own text size (px at 100 % zoom). */
 export const EDITOR_FONT = { min: 9, max: 28 };
-export const LEFT_TABS = ['insert', 'files', 'explorer', 'search', 'bookmarks', 'tags', 'notes'];
+export const LEFT_TABS = ['structure', 'insert', 'files', 'explorer', 'search', 'bookmarks', 'tags', 'notes'];
 export const RIGHT_TABS = ['outline', 'backlinks', 'outgoing', 'properties', 'localgraph', 'ai', 'stats'];
 export const NOTE_MODES = ['live', 'source', 'reading', 'split'];
 export const READING_THEMES = ['app', 'original', 'dark', 'creamy', 'solarized', 'contrast'];

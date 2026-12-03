@@ -9,7 +9,7 @@ import { escapeHtml } from '../ui/dom.js';
 import { extOf, fileNameOf, folderOf, isNote, kindOf, nameOf } from '../vault/index.js';
 import { paletteGroups, pictureSrc } from '../domain/palette-data.js';
 
-export const LEFT_TABS = [['insert', 'iconInsert'], ['files', 'filesList'], ['explorer', 'folderOpen'], ['search', 'search'], ['bookmarks', 'bookmark'], ['tags', 'tag'], ['notes', 'notesList']];
+export const LEFT_TABS = [['structure', 'structureTree'], ['insert', 'iconInsert'], ['files', 'filesList'], ['explorer', 'folderOpen'], ['search', 'search'], ['bookmarks', 'bookmark'], ['tags', 'tag'], ['notes', 'notesList']];
 export const RIGHT_TABS = [['outline', 'structureTree'], ['backlinks', 'backlink'], ['outgoing', 'outLink'], ['properties', 'docProperties'], ['localgraph', 'graphView'], ['ai', 'aiSpark'], ['stats', 'wordCount']];
 export const FILE_ICONS = { note: 'markdownFile', canvas: 'canvasFile', image: 'picture', audio: 'audioFile', video: 'tutorialVideo', pdf: 'pdfFile', base: 'csvFile', other: 'file' };
 export const fileIcon = (path) => icon(FILE_ICONS[kindOf(path)] ?? 'file');

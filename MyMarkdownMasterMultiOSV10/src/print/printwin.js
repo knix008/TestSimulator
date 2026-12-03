@@ -112,12 +112,33 @@ const PREVIEW_CSS = `<style data-print-preview>
 </style>`;
 
 /** Lays the document out in `frame` and returns the number of pages. */
-export async function layoutPreview(frame, html, p, meta) {
+/**
+ * About how many pages the document will take, before paged.js lays it out: its height at the page's text
+ * width over the text height of a page (a little more for page breaks). Only for the progress display.
+ */
+export function estimatePages(doc, p) {
+  const MM = 96 / 25.4;
+  const [w, h] = sheetOf(p);
+  const width = Math.max(50, (w - p.marginLeft - p.marginRight) * MM);
+  const height = Math.max(50, (h - p.marginTop - p.marginBottom) * MM);
+  const body = doc.body;
+  if (!body) return 1;
+  const before = body.getAttribute('style');
+  body.style.cssText += `;width:${width}px;margin:0;padding:0;box-sizing:border-box`;
+  const total = body.scrollHeight * (p.scale / 100);
+  if (before == null) body.removeAttribute('style'); else body.setAttribute('style', before);
+  return Math.max(1, Math.ceil((total / height) * 1.08));
+}
+
+/** Lays the document out in `frame`; `onProgress(pages, estimate)` after each page. Returns the number of pages. */
+export async function layoutPreview(frame, html, p, meta, onProgress = null) {
   const doc = frame.contentDocument;
   doc.open();
   doc.write(withPageCss(html, p, meta));
   doc.close();
-  await runPaged(frame.contentWindow);
+  const estimate = estimatePages(doc, p);
+  onProgress?.(0, estimate);
+  await runPaged(frame.contentWindow, { onPage: (n) => onProgress?.(n, Math.max(estimate, n + 1)) });
   fillIndexPages(doc);
   doc.head.insertAdjacentHTML('beforeend', PREVIEW_CSS);
   return doc.querySelectorAll('.pagedjs_page').length;

@@ -20,6 +20,7 @@
     "build:icons": "node scripts/render-icons.mjs",
     "build:docs": "node scripts/build-docs.mjs",
     "samples": "node scripts/generate-samples.mjs",
+    "shoot:tutorial": "node scripts/shoot-tutorial.mjs",
     "test": "node scripts/test.mjs",
     "test:quick": "node scripts/test.mjs --quick",
     "test:unit": "node scripts/test.mjs --only unit,i18n",

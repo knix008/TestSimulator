@@ -10,13 +10,21 @@ MyMarkdownMaster 1.0.1 treats a folder as a **vault**: it joins the Markdown not
 | --- | --- |
 | Menu bar | Home · File · Edit · Format · View · Notes · Tools · Help; panel switches and window buttons at the right |
 | Toolbar | Frequent commands (icons) with Undo and Redo. The **content font** box on the right picks any font installed on the system and sets the text size with A− / number / A+ (editor and preview). The window is never narrower than the whole toolbar |
-| Left panel | **Insert** (the default, leftmost) · Files · Explorer · Search · Bookmarks · Tags · Notes. Fold it with ‹ to a strip of icons |
+| Left panel | **Structure** (leftmost) · **Insert** (the default) · Files · Explorer · Search · Bookmarks · Tags · Notes. Fold it with ‹ to a strip of icons |
 | Centre | The workspace: panes split side by side or one above the other, with tabs |
 | Right panel | Outline · Backlinks · Outgoing links · Properties · Local graph · AI assistant · Statistics & writing |
 | Bottom panel | Problems (links to missing notes, property errors, style check) · Messages · Information (Ctrl+J) |
 | Status bar | Backlinks, words and characters, reading time, goal progress, line and column, save state, problems, theme, language, clock |
 
 Every panel folds away and back; drag its edge to resize it.
+
+### Document structure (left panel)
+
+The **Structure** tab, leftmost in the left panel, shows the whole structure of the open note as a tree. Headings nest by level (H1–H6) and under each heading come its blocks in order: properties (their keys), paragraphs, bullet and numbered lists (down to their items), tasks (done/total), tables (rows × columns and the header), code (language, lines), math, diagrams and charts, callouts (type and title), quotes, pictures and embeds, footnotes and rules.
+
+- Fold and unfold each node with ⌄ ›, or **Unfold all / Fold all** (remembered per note).
+- Click a node to move the editor to that line. The tree follows as you type, and shows the other note when you switch.
+- The top line counts the headings and blocks.
 
 ### Insert tools (left panel)
 
@@ -167,6 +175,7 @@ PDF · HTML (styled or plain) · Word (.docx) · OpenDocument (.odt) · EPUB · 
 - **Print range**: all, or a range such as `1-3, 5`.
 - The group headings (Printer · Page setup · Margins · Header & footer · Print range) are larger. Reading view’s paper follows these settings.
 - The **user's guide**'s Print button opens this same print window, over the guide; the guide window stays in front.
+- While the pages are being laid out, the preview shows a progress bar and "n pages done · about x % (about m pages)", so a long document never looks stuck. All setting controls share one width and line up.
 - Turn pages with ‹ › above the preview; the page and sheet count is at the bottom.
 - **Print** sends the note straight to the chosen printer with no system dialog (Windows desktop). On other systems and on the web the system print dialog opens; **System dialog…** is always there.
 

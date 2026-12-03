@@ -9,7 +9,14 @@
 .print-settings .row { min-height: 34px; }
 .print-settings .row-control { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .print-settings .row-control > select, .print-settings .row-control > input[type="text"] { flex: 1; min-width: 0; height: 30px; }
-.print-settings .row-control > .segmented { flex: none; }
+/* Every control fills the control column, so all start and end on the same vertical lines (segments share the width). */
+.print-settings .row-control > .segmented { flex: 1; display: flex; min-width: 0; }
+.print-settings .row-control > .segmented .segment { flex: 1 1 0; min-width: 0; justify-content: center; padding-left: 4px; padding-right: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.print-settings .row-control > .stepper { flex: 1; display: flex; }
+.print-settings .row-control > .stepper .stepper-value { flex: 1; width: auto; min-width: 0; }
+/* The page range: the All / Range switch and the range text share the row. */
+.print-settings .row-control > .segmented:has(+ input[type="text"]) { flex: 0 0 auto; }
+.print-settings .row-control > .segmented:has(+ input[type="text"]) .segment { flex: 0 0 auto; padding-left: 10px; padding-right: 10px; }
 .print-settings input.invalid { border-color: var(--danger, #e5484d) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger, #e5484d) 25%, transparent); }
 .print-note { display: flex; gap: 6px; align-items: flex-start; padding: 6px 8px; margin: 2px 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: 0.9em; color: var(--muted); }
 .print-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -26,3 +33,25 @@
 .print-busy { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: color-mix(in srgb, #d9dce2 80%, transparent); color: #333; }
 .print-busy[hidden] { display: none; }
 .print-note { white-space: normal; line-height: 1.35; } .print-note span { min-width: 0; }
+/* Layout progress (popup.js showLayoutProgress): a bar and "n pages · about x %" under the hourglass. */
+.print-progress { width: min(320px, 70%); height: 8px; border-radius: 4px; background: color-mix(in srgb, #333 15%, transparent); overflow: hidden; }
+.print-progress-bar { width: 0; height: 100%; border-radius: 4px; background: var(--accent, #2563eb); transition: width .2s ease; }
+.print-progress-text { font-size: 0.88em; font-variant-numeric: tabular-nums; color: #555; }
+/* Compact settings column: everything fits the window without a scroll bar (12 px text, 28 px rows); the
+   group headings stay larger than the rows. */
+.print-settings { font-size: 12px; padding: 2px 12px 8px; }
+.print-settings .row { min-height: 28px; padding-top: 1px; padding-bottom: 1px; }
+.print-settings .row .icon { width: 15px; height: 15px; }
+.print-settings .row-control > select, .print-settings .row-control > input[type="text"] { height: 25px; font-size: 12px; }
+.print-settings .stepper { height: 25px; }
+.print-settings .stepper .stepper-button { width: 24px; height: 23px; }
+.print-settings .stepper .stepper-value { height: 23px; font-size: 12px; }
+.print-settings .segmented .segment { height: 23px; font-size: 12px; }
+.print-settings .print-head { margin: 9px 0 3px; padding-bottom: 3px; font-size: 14px; }
+.print-settings > .print-head:first-child { margin-top: 4px; }
+.print-settings .print-head .icon { width: 18px; height: 18px; }
+.print-settings .print-note { padding: 4px 6px; margin: 1px 0 2px; }
+/* Two steppers on one row (top · bottom, left · right, width × height): each half the column. */
+.print-settings .row.print-pair .row-control { gap: 4px; }
+.print-settings .row.print-pair .row-control > .stepper { flex: 1 1 0; min-width: 0; }
+.print-settings .row.print-pair .stepper .stepper-button { width: 20px; }
