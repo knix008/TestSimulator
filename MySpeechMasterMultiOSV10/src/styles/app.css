@@ -102,6 +102,11 @@ body.no-rulers #editor-area { grid-template-columns: 0 1fr; grid-template-rows: 
 .marquee { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); pointer-events: none; }
 .guide-line { position: absolute; background: #ec4899; pointer-events: none; }
 .guide-line.v { width: 1px; } .guide-line.h { height: 1px; }
+/* the slide's centre while moving: its own colour, a little thicker, with a tag at the line's end */
+.guide-line.centre { background: #f97316; }
+.guide-line.v.centre { width: 2px; margin-left: -0.5px; } .guide-line.h.centre { height: 2px; margin-top: -0.5px; }
+.guide-line.centre::after { content: attr(data-tag); position: absolute; padding: 1px 5px; border-radius: 3px; background: #f97316; color: #fff; font-size: 10px; font-weight: 600; white-space: nowrap; }
+.guide-line.v.centre::after { top: 2px; left: 4px; } .guide-line.h.centre::after { left: 2px; top: 4px; }
 .user-guide { position: absolute; pointer-events: auto; }
 .user-guide.v { width: 7px; margin-left: -3px; cursor: ew-resize; } .user-guide.h { height: 7px; margin-top: -3px; cursor: ns-resize; }
 .user-guide::after { content: ''; position: absolute; background: var(--df-guide-color, #22d3ee); }   /* guide colour: package designfile (Grid and Guides) */

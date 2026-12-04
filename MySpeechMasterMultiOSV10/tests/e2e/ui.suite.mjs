@@ -409,7 +409,7 @@ export async function run(url, test) {
       await E(`document.querySelector('#toolbar [data-cmd="grid"]').click(); 1`); await sleep(250);
       ok(await E('!!__msm.settings.get("showGrid")') === !gridWas && await pressed('grid') === !gridWas, 'Grid button toggles and shows its state');
       if (!(await E('!!__msm.settings.get("showGrid")'))) { await E(`document.querySelector('#toolbar [data-cmd="grid"]').click(); 1`); await sleep(250); }
-      ok(await E('document.querySelectorAll("#canvas-slide-host .grid-overlay .grid-centre").length') === 2, 'the grid shows the slide\'s centre lines');
+      ok(await E('!!document.querySelector("#canvas-slide-host .grid-overlay") && document.querySelectorAll("#canvas-slide-host .grid-overlay .grid-centre").length === 0'), 'the grid, without separate centre lines (user rule)');
       // the ruler's menu
       await E(`(() => { const r = document.getElementById('ruler-h').getBoundingClientRect(); document.getElementById('ruler-h').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 200, clientY: r.top + 8, button: 2 })); return 1; })()`);
       await sleep(400);
@@ -484,7 +484,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('layout', 'the grid is laid from the slide centre: the dashed centre lines sit on strong grid lines, and Snap to Grid snaps to the lines shown', async () => {
+    await test('layout', 'the grid is laid from the slide centre: a strong grid line passes through it (no separate centre lines), and Snap to Grid snaps to the lines shown', async () => {
       const r = await E(`(async () => {
         __msm.settings.set('showGrid', true); __msm.settings.set('gridSize', 20);
         await new Promise((r) => setTimeout(r, 300));
@@ -494,8 +494,8 @@ export async function run(url, test) {
           await new Promise((r) => setTimeout(r, 300));
           const g = document.querySelector('#canvas-slide-host .grid-overlay');
           const pos = getComputedStyle(g).backgroundPosition.split(',').map((p) => p.trim().split(' ').map(parseFloat));
-          const line = parseFloat(getComputedStyle(g.querySelector('.grid-centre')).borderLeftWidth);
-          const cx = parseFloat(g.querySelector('.grid-centre').style.left) + line / 2;
+          const line = 1 / Math.max(__msm.canvas.zoom, 0.25);
+          const cx = w / 2;   // the slide's centre (no centre lines are drawn: a strong grid line passes there)
           const majorX = pos[0][0] + line / 2, minorX = pos[2][0] + line / 2;
           out.push({ w, cx, onMajor: Math.abs(((cx - majorX) % 100 + 100) % 100) < 0.01, onMinor: Math.abs(((cx - minorX) % 20 + 20) % 20) < 0.01 });
         }
@@ -509,6 +509,33 @@ export async function run(url, test) {
       })()`);
       ok(r.out.every((o) => o.onMajor && o.onMinor), `centre on grid lines ${JSON.stringify(r.out)}`);
       ok(Math.abs(((r.snappedX - r.ox) % 20 + 20) % 20) < 0.01, `snap to the grid shown ${JSON.stringify(r)}`);
+      noErrors();
+    });
+
+    await test('layout', 'moving an object: a line in its own colour with a "Centre" tag shows when it sits on the slide centre — also with smart guides off', async () => {
+      const mv = (type, x, y, buttons) => p.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? (buttons ? 'left' : 'none') : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+      const at = (x, y) => E(`(() => { const r = document.getElementById('canvas-slide-host').getBoundingClientRect(); const z = __msm.canvas.zoom; return [r.left + ${x} * z, r.top + ${y} * z]; })()`);
+      const id = await E(`(() => { __msm.store.change('c', () => { __msm.store.slide.elements = []; }); const e = __msm.ops.insertShape('rect', { x: 200, y: 160, w: 200, h: 120 }); __msm.store.select([e.id]); return e.id; })()`);
+      await sleep(300);
+      const drag = async (smart) => {
+        await E(`(__msm.settings.set('smartGuides', ${smart}), __msm.settings.set('snap', false), 1)`);
+        await E(`(__msm.store.change('p', () => { const e = __msm.store.slide.elements[0]; e.x = 200; e.y = 160; }), 1)`); await sleep(200);
+        const [x0, y0] = await at(300, 220);
+        const w = await E('__msm.store.doc.size.w / 2'), h = await E('__msm.store.doc.size.h / 2');
+        const [x1, y1] = await at(w + 1, h + 1);   // within the snap distance of the centre
+        await mv('mouseMoved', x0, y0, 0); await mv('mousePressed', x0, y0, 1);
+        for (let i = 1; i <= 10; i++) { await mv('mouseMoved', x0 + ((x1 - x0) * i) / 10, y0 + ((y1 - y0) * i) / 10, 1); await sleep(20); }
+        await sleep(100);
+        const during = await E(`[...document.querySelectorAll('.guide-line.centre')].map((g) => g.classList.contains('v') ? 'v' : 'h').sort().join() + '|' + getComputedStyle(document.querySelector('.guide-line.centre'), '::after').content`);
+        await mv('mouseReleased', x1, y1, 0); await sleep(250);
+        return { during, after: await E(`document.querySelectorAll('.guide-line').length`), el: await E(`(() => { const e = __msm.store.slide.elements[0]; return [e.x + e.w / 2, e.y + e.h / 2]; })()`), cw: w, ch: h };
+      };
+      const on = await drag(true);
+      ok(on.during.startsWith('h,v|') && /Centre/.test(on.during), `while moving: ${JSON.stringify(on)}`);
+      ok(on.after === 0 && on.el[0] === on.cw && on.el[1] === on.ch, `on the centre after the release, guides gone: ${JSON.stringify(on)}`);
+      const off = await drag(false);
+      ok(off.during.startsWith('h,v|'), `smart guides off: still the centre ${JSON.stringify(off)}`);
+      await E(`(__msm.settings.set('smartGuides', true), __msm.store.select(['${id}']), __msm.run('delete'), 1)`);
       noErrors();
     });
 

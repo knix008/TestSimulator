@@ -163,18 +163,14 @@ class Canvas extends Emitter {
       const g = settings.get('gridSize') || 20;
       const grid = document.createElement('div');
       grid.className = 'grid-overlay';
-      // fine lines every grid step, a stronger one every 5 steps, the slide's centre lines dashed. The grid is laid
-      // from the slide's centre, so the centre lines fall on a strong line (they were 40 px off on a 1280 px slide);
-      // each line is centred on its position (half a line either side), as the centre lines are
+      // fine lines every grid step, a stronger one every 5 steps, laid from the slide's centre so a strong line
+      // passes through it (no separate centre lines: user rule 2026-12-04); each line centred on its position
       const G = g * 5;
       const line = 1 / Math.max(this.zoom, 0.25);   // about one screen pixel at any zoom
       const { ox, oy } = gridOrigin(store.doc.size, g), O = gridOrigin(store.doc.size, G);
       const L = (dir, c, a, t) => `linear-gradient(${dir}, ${c} ${line}px, transparent ${line}px)`;
       const pos = (x, y) => `${x - line / 2}px ${y - line / 2}px`;
       grid.style.cssText = `position:absolute;inset:0;pointer-events:none;background-image:${L('to right', 'rgba(110,130,165,.42)')},${L('to bottom', 'rgba(110,130,165,.42)')},${L('to right', 'rgba(120,140,170,.2)')},${L('to bottom', 'rgba(120,140,170,.2)')};background-size:${G}px ${G}px,${G}px ${G}px,${g}px ${g}px,${g}px ${g}px;background-position:${pos(O.ox, O.oy)},${pos(O.ox, O.oy)},${pos(ox, oy)},${pos(ox, oy)};`;
-      const cx = store.doc.size.w / 2, cy = store.doc.size.h / 2;
-      const mid = (vertical) => { const m = document.createElement('div'); m.className = 'grid-centre'; m.style.cssText = vertical ? `position:absolute;top:0;bottom:0;left:${cx - line / 2}px;border-left:${line}px dashed rgba(234,88,12,.85);pointer-events:none` : `position:absolute;left:0;right:0;top:${cy - line / 2}px;border-top:${line}px dashed rgba(234,88,12,.85);pointer-events:none`; return m; };
-      grid.append(mid(true), mid(false));
       el.appendChild(grid);
     }
     this.layout();
@@ -493,10 +489,22 @@ class Canvas extends Emitter {
 
   showGuides(lx, ly, force = false) {
     this.overlay.querySelectorAll('.guide-line').forEach((g) => g.remove());
-    if (!force && settings.get('smartGuides') === false) return;   // package designfile: Display smart guides off
     const hostL = this.host.offsetLeft, hostT = this.host.offsetTop, z = this.zoom, d = store.doc;
-    if (lx !== null && lx !== undefined) { const g = document.createElement('div'); g.className = 'guide-line v'; g.style.cssText = `left:${hostL + lx * z}px;top:${hostT}px;height:${d.size.h * z}px`; this.overlay.appendChild(g); }
-    if (ly !== null && ly !== undefined) { const g = document.createElement('div'); g.className = 'guide-line h'; g.style.cssText = `top:${hostT + ly * z}px;left:${hostL}px;width:${d.size.w * z}px`; this.overlay.appendChild(g); }
+    if (!d) return;
+    // a line through the slide's centre is told apart (its own colour and a "Centre" tag) and shows even with
+    // smart guides off: moving an object, one sees that it sits on the centre (user rule 2026-12-04; the grid has
+    // no centre lines of its own any more)
+    const onCx = lx != null && Math.abs(lx - d.size.w / 2) < 0.01, onCy = ly != null && Math.abs(ly - d.size.h / 2) < 0.01;
+    const smart = force || settings.get('smartGuides') !== false;   // package designfile: Display smart guides off
+    const add = (vertical, at, centre) => {
+      const g = document.createElement('div');
+      g.className = `guide-line ${vertical ? 'v' : 'h'}${centre ? ' centre' : ''}`;
+      g.style.cssText = vertical ? `left:${hostL + at * z}px;top:${hostT}px;height:${d.size.h * z}px` : `top:${hostT + at * z}px;left:${hostL}px;width:${d.size.w * z}px`;
+      if (centre) g.dataset.tag = t('guide.centre');
+      this.overlay.appendChild(g);
+    };
+    if (lx != null && (smart || onCx)) add(true, lx, onCx);
+    if (ly != null && (smart || onCy)) add(false, ly, onCy);
   }
 
   startMove(e, p0, duplicate) {
