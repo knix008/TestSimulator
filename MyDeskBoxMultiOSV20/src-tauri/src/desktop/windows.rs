@@ -934,11 +934,23 @@ fn is_cloaked(hwnd: HWND) -> bool {
 }
 
 // 끄는 그림 창은 항상 커서 위에 있다. 우리 창, 마우스를 통과시키는 창, 숨겨 둔 창은 건너뛴다.
+// 끝까지 훑는다. 이 PC 들에는 맨 바깥 창이 500 개 넘게 있고 대부분 숨은 창이라, 앞의 80 개만 보면
+// '항상 위' 창이 아닌 보통 프로그램은 찾지 못했다. 그러면 WindowFromPoint 가 커서 밑의 우리 창을 돌려주어
+// 그 프로그램으로 넘기지 못하고, 손을 떼면 프로그램 밑의 박스로 들어갔다.
 fn visible_top_at(p: POINT, mine: &HashSet<u64>) -> Option<HWND> {
-    let me = unsafe { GetCurrentProcessId() };
+    visible_top_of(p, mine, unsafe { GetCurrentProcessId() })
+}
+
+// me 는 우리 프로세스 번호. 그 프로세스의 창은 우리 창으로 보고 건너뛴다.
+fn visible_top_of(p: POINT, mine: &HashSet<u64>, me: u32) -> Option<HWND> {
     let mut cur = unsafe { GetWindow(GetDesktopWindow(), GW_CHILD).ok() };
-    for _ in 0..80 {
+    for _ in 0..20_000 {
         let Some(h) = cur else { break };
+        // 자리와 보임부터 본다. 대부분 여기서 걸러져 DWM 에 묻는 일이 적다.
+        if !unsafe { IsWindowVisible(h).as_bool() } || !rect_has(h, p) {
+            cur = unsafe { GetWindow(h, GW_HWNDNEXT).ok() };
+            continue;
+        }
         let ours = mine.contains(&hwnd_num(h)) || window_pid(h) == me;
         let flags = SurfaceFlags {
             ours,
@@ -2333,6 +2345,33 @@ mod tests {
         assert_eq!(top, "Static", "the window on top was not found in z-order");
         assert!(!on_desk, "a press on another window counted as a desktop press");
         assert!(!disabled_on_desk, "a press on a disabled window counted as a desktop press");
+    }
+
+    // 보통 프로그램 창 앞에 숨은 맨 바깥 창이 많아도 그 프로그램 창을 찾는다.
+    // 앞의 80 개만 보던 때는 찾지 못해 박스의 것을 그 프로그램으로 넘기지 못했다.
+    // 창은 화면 밖에 두고 활성화하지 않는다. 쓰는 사람의 화면에 보이지 않는다.
+    #[test]
+    fn a_program_window_behind_many_hidden_windows_is_still_found() {
+        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE};
+        let cls = wide("STATIC");
+        let make = |x: i32, visible: bool| unsafe {
+            let style = if visible { WS_POPUP | WS_VISIBLE } else { WS_POPUP };
+            CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, PCWSTR(cls.as_ptr()), PCWSTR::null(), style, x, -30000, 200, 150, None, None, None, None)
+                .unwrap()
+        };
+        let program = make(-30000, true);
+        // 나중에 만든 창이 앞에 놓인다. 숨은 창 150 개가 그 앞을 덮는다.
+        let hidden: Vec<HWND> = (0..150).map(|_| make(-30000, false)).collect();
+        let p = POINT { x: -30000 + 100, y: -30000 + 75 };
+        // 테스트 창도 이 프로세스 것이라 '우리 창' 판정을 꺼서 다른 프로그램처럼 본다.
+        let found = visible_top_of(p, &HashSet::new(), 0);
+        unsafe {
+            for h in hidden {
+                let _ = DestroyWindow(h);
+            }
+            let _ = DestroyWindow(program);
+        }
+        assert_eq!(found.map(hwnd_num), Some(hwnd_num(program)), "the program window was not found under the hidden windows");
     }
 
     #[test]

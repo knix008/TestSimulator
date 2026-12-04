@@ -37,6 +37,14 @@ pub fn landed_on_box() -> bool {
     true
 }
 
+// Esc 를 눌렀는가. 박스 창은 포커스를 받지 않아 글쇠는 앞에 있는 다른 프로그램으로 간다.
+// 그래서 운영체제가 건네는 escape 는 늘 거짓이다. 실제 글쇠를 본다.
+// 아래 비트는 '지난번 물은 뒤 눌렸다' 이다. 짧게 톡 친 것도 놓치지 않는다. 끌기를 시작할 때 한 번 비운다.
+fn escape_pressed() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
+    (unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } as u16 & 0x8001) != 0
+}
+
 // 왼쪽 단추가 실제로 눌려 있는가. 운영체제가 건네는 keys 는 이 스레드의 입력 상태라
 // 웹뷰가 받은 누름이 빠져 있으면 끌기를 시작하자마자 놓은 것으로 끝난다. 실제 단추도 본다.
 fn button_down(keys: MODIFIERKEYS_FLAGS) -> bool {
@@ -55,7 +63,7 @@ struct Source;
 
 impl IDropSource_Impl for Source_Impl {
     fn QueryContinueDrag(&self, escape: windows::core::BOOL, keys: MODIFIERKEYS_FLAGS) -> windows::core::HRESULT {
-        if escape.as_bool() {
+        if escape.as_bool() || escape_pressed() {
             return DRAGDROP_S_CANCEL;
         }
         if !button_down(keys) {
@@ -146,6 +154,8 @@ pub fn start(_owner: HWND, files: &[String], icon: Option<&Picture>) -> Option<D
         let mut effect = DROPEFFECT(0);
         ON_BOX.store(false, Ordering::SeqCst);
         OUT.store(true, Ordering::SeqCst);
+        // 끌기 전에 누른 Esc 가 남아 있지 않게 비운다.
+        let _ = escape_pressed();
         let hr = DoDragDrop(&data, &source, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &mut effect);
         OUT.store(false, Ordering::SeqCst);
         let on_box = ON_BOX.swap(false, Ordering::SeqCst);
