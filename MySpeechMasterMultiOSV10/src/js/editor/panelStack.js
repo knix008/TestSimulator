@@ -49,10 +49,11 @@ export function initPanelStack(root, { key, defaults }) {
         b.setAttribute('aria-expanded', String(!folded));
       }
     }
-    // a divider works only between two open sections
+    // a divider works between the open section right above it and the nearest open one below it
+    // (a folded middle section is stepped over; its own divider then rests)
     for (const d of dividers()) {
-      const a = d.previousElementSibling, b = d.nextElementSibling;
-      const live = a && b && !a.classList.contains('folded') && !b.classList.contains('folded');
+      const [a, b] = partners(d);
+      const live = !!(a && b && a === d.previousElementSibling);
       d.classList.toggle('inactive', !live);
       d.tabIndex = live ? 0 : -1;
     }
@@ -63,8 +64,15 @@ export function initPanelStack(root, { key, defaults }) {
   function measure() {
     for (const s of sections()) if (!s.classList.contains('folded')) state.weights[s.dataset.section] = Math.max(1, Math.round(s.getBoundingClientRect().height));
   }
+  function partners(d) {
+    const open = (s) => s && s.classList.contains('stack-section') && !s.classList.contains('folded');
+    let a = d.previousElementSibling; while (a && !open(a)) a = a.previousElementSibling;
+    let b = d.nextElementSibling; while (b && !open(b)) b = b.nextElementSibling;
+    return [a, b];
+  }
   function resizeAt(d, dy) {
-    const a = d.previousElementSibling, b = d.nextElementSibling;
+    const [a, b] = partners(d);
+    if (!a || !b) return;
     measure();
     const ha = state.weights[a.dataset.section], hb = state.weights[b.dataset.section];
     const lo = minH(a), hi = ha + hb - minH(b);

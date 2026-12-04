@@ -325,6 +325,8 @@ export async function run(url, test) {
       const b64 = await E(`(async () => { const { newDoc, makeSlide } = await import('/js/core/model.js'); const { docToBundle } = await import('/js/io/document.js'); const P = await import('/js/io/platform.js'); const d = newDoc({}); d.slides.push(makeSlide(d, 'title-content'), makeSlide(d, 'blank')); d.slides[0].elements[0].text.paragraphs[0].runs[0].text = 'Reused deck'; const bytes = await P.packBundle(docToBundle(d, new Map()), 'pptx'); let s = ''; for (const x of bytes) s += String.fromCharCode(x); return btoa(s); })()`);
       fs.writeFileSync(path.join(scratch, 'other.pptx'), Buffer.from(b64, 'base64'));
       F['other.pptx'] = path.join(scratch, 'other.pptx');
+      // a tall slide list (the shape tools section folded), so the drop point is not in the list's auto-scroll edge
+      await E(`(window.__cliplib?.stack()?.setFolded('shapes', true), 1)`); await sleep(250);
       const n0 = await E('__msm.store.doc.slides.length');
       const tabs0 = await E('__msm.sessions.count');
       const r = await E('__dt.row(1)');
@@ -335,6 +337,7 @@ export async function run(url, test) {
       const t = await E(`__msm.store.doc.slides[1].elements.find((e) => e.placeholder === 'title')?.text.paragraphs[0].runs[0].text`);
       ok(t === 'Reused deck', `inserted before slide 2: ${t}`);
       ok(await E('__msm.sessions.count') === tabs0, 'no new tab');
+      await E(`(window.__cliplib?.stack()?.setFolded('shapes', false), 1)`);
       noErrors();
     });
     await test('menu', 'a presentation dropped on the slide opens in a new tab; Shift-drop offers Insert Slides there', async () => {

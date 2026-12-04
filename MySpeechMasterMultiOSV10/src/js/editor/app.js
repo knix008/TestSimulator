@@ -182,6 +182,7 @@ async function boot() {
   initTextPackage();   // package text
   await import('../textmore/tmInit.js').then((m) => m.initTextmore()).catch((e) => console.error('textmore', e));   // package textmore
   initPictures();   // package pictures: picture adjustments engine + styles
+  await import('./shapeDock.js').then((m) => m.initShapeDock()).catch((e) => console.error('shape tools', e));   // left panel: shape drawing tools
   await import('../imglib/dock.js').then((m) => m.initImageLibrary()).catch((e) => console.error('image library', e));   // package cliplib: left panel stack + image library
   bindStoreToUi();
   initCollab();   // package collab: versions, co-authoring, comments, compare, protection

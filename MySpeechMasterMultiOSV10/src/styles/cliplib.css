@@ -85,3 +85,22 @@
 .stack-header .stack-fold { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
 .stack-header .stack-fold svg { width: 16px; height: 16px; }
 .stack-header .stack-fold:hover svg { transform: scale(1.15); }
+
+/* ── shape drawing tools (editor/shapeDock.js) ── */
+#shapes-dock { background: var(--sidebar-bg); }
+.sd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 5px 6px; flex: none; border-bottom: 1px solid var(--border); }
+.sd-sep { width: 1px; height: 18px; margin: 0 2px; background: var(--border); }
+.sd-tool, .sd-tile {
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+  border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text-primary);
+}
+.sd-tool { width: 24px; height: 26px; }
+.sd-tool svg { width: 18px; height: 18px; }
+.sd-tool:hover, .sd-tile:hover { border-color: var(--accent); background: var(--btn-hover); }
+.sd-tool.active, .sd-tile.active { background: var(--bg-selected); border-color: var(--accent); }
+.sd-tile.sticky { box-shadow: inset 0 0 0 1px var(--accent); }
+.sd-tool:focus-visible, .sd-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sd-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 6px 8px; }
+.sd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(28px, 1fr)); gap: 2px; }
+.sd-tile { height: 28px; min-width: 0; }
+.sd-tile svg { width: 22px; height: 22px; pointer-events: none; }

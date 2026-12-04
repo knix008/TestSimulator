@@ -280,7 +280,14 @@ function buildDock() {
 }
 
 export function initImageLibrary() {
-  stack = initPanelStack($('left-stack'), { key: 'leftStack', defaults: { weights: { nav: 55, imglib: 45 }, folded: { nav: false, imglib: false } } });
+  // the shape tools section sits between the two (editor/shapeDock.js); a layout saved before it
+  // existed gets it at about a quarter of the height
+  const old = settings.get('leftStack');
+  if (old?.weights && old.weights.shapes == null && old.weights.nav && old.weights.imglib) {
+    const sum = old.weights.nav + old.weights.imglib;
+    settings.set('leftStack', { ...old, weights: { nav: Math.round(old.weights.nav * 0.75), shapes: Math.round(sum * 0.25), imglib: Math.round(old.weights.imglib * 0.75) } });
+  }
+  stack = initPanelStack($('left-stack'), { key: 'leftStack', defaults: { weights: { nav: 45, shapes: 25, imglib: 30 }, folded: { nav: false, shapes: false, imglib: false } } });
   if (!buildDock()) return;
   render();
   onLang(() => { render(); stack?.apply(); });

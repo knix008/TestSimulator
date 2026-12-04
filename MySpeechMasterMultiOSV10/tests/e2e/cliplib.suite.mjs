@@ -123,6 +123,8 @@ export async function run(url, test) {
     });
 
     await test('cliplib', 'real mouse: dragging the divider resizes both sections and is saved; double-click resets', async () => {
+      // the shape tools section in the middle is folded here: the divider then works between slides and library
+      await E(`(__cliplib.stack().setFolded('shapes', true), 1)`); await sleep(250);
       const h0 = await heights();
       const d = await rect('#left-stack-divider');
       await drag(d.cx, d.cy, d.cx, d.cy - 120);
@@ -138,12 +140,14 @@ export async function run(url, test) {
       const d2 = await rect('#left-stack-divider');
       await click(d2.cx, d2.cy, { wait: 30 }); await mouse('mousePressed', d2.cx, d2.cy, 1, { clickCount: 2 }); await mouse('mouseReleased', d2.cx, d2.cy, 0, { clickCount: 2 }); await sleep(250);
       const h3 = await heights();
-      ok(Math.abs(h3.nav / (h3.nav + h3.lib) - 0.55) < 0.04, `reset ${JSON.stringify(h3)}`);
+      ok(Math.abs(h3.nav / (h3.nav + h3.lib) - 0.6) < 0.04, `reset ${JSON.stringify(h3)}`);
       await drag(d2.cx, (await rect('#left-stack-divider')).cy, d2.cx, (await rect('#left-stack-divider')).cy - 60);
       noErrors();
     });
 
     await test('cliplib', 'fold buttons: each section folds to its header and gives its space to the other; both folded stack at the top; kept after reload', async () => {
+      // (the folded shape tools header sits between the two)
+      const SHH = await E(`Math.round(document.querySelector('#shapes-section').getBoundingClientRect().height)`);
       const full = await heights();
       const total = full.nav + full.lib;
       const btn = async (sec) => { const r = await rect(`#${sec}-section .stack-fold`); await click(r.cx, r.cy, { wait: 300 }); };
@@ -156,10 +160,10 @@ export async function run(url, test) {
       ok(Math.abs(h.lib - full.lib) <= 3, `library unfolded back to ${full.lib}: ${JSON.stringify(h)}`);
       await btn('nav');
       h = await heights();
-      ok(h.nav <= 32 && h.lib >= total - 32 && h.libTop === h.navBottom, `nav folded ${JSON.stringify(h)}`);
+      ok(h.nav <= 32 && h.lib >= total - 32 && h.libTop - h.navBottom === SHH, `nav folded ${JSON.stringify(h)}`);
       await btn('imglib');
       h = await heights();
-      ok(h.nav <= 32 && h.lib <= 32 && h.navTop === h.stackTop && Math.abs(h.libTop - h.navBottom) <= 1, `both folded at the top ${JSON.stringify(h)}`);
+      ok(h.nav <= 32 && h.lib <= 32 && h.navTop === h.stackTop && Math.abs(h.libTop - h.navBottom - SHH) <= 1, `both folded at the top ${JSON.stringify(h)}`);
       await shot('both-folded');
       // reload: both still folded
       await p.goto(url);
@@ -172,6 +176,87 @@ export async function run(url, test) {
       await btn('nav'); await btn('imglib');
       h = await heights();
       ok(Math.abs(h.nav - full.nav) <= 3 && Math.abs(h.lib - full.lib) <= 3, `sizes kept ${JSON.stringify(full)} → ${JSON.stringify(h)}`);
+      await E(`(__cliplib.stack().setFolded('shapes', false), 1)`); await sleep(250);
+      noErrors();
+    });
+
+    // ── shape drawing tools: the middle section of the left panel (editor/shapeDock.js) ──
+    await test('shapes', 'Draw Shapes section between the slides and the image library: header, one-line tool row with Text Box, every shape', async () => {
+      await setLeftWidth(260);
+      const nav = await rect('#nav-section'), sh = await rect('#shapes-section'), lib = await rect('#imglib-section');
+      ok(sh && sh.y >= nav.b - 1 && lib.y >= sh.b - 1 && sh.h >= 100, `order nav ${JSON.stringify(nav)} shapes ${JSON.stringify(sh)} lib ${JSON.stringify(lib)}`);
+      const h = await E(`(() => { const h = document.querySelector('#shapes-section > .stack-header'); return { ico: !!h.querySelector('.panel-icon svg'), title: h.querySelector('.stack-title').textContent.trim(), btn: !!h.querySelector('.stack-fold svg') }; })()`);
+      ok(h.ico && h.title === 'Draw Shapes' && h.btn, `header ${JSON.stringify(h)}`);
+      const tools = await E(`(() => { const bs = [...document.querySelectorAll('#shapes-dock .sd-tool')]; return { ids: bs.map((b) => b.dataset.cmd), tops: [...new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top)))], icons: bs.every((b) => b.querySelector('svg')), labels: bs.every((b) => b.getAttribute('aria-label')) }; })()`);
+      for (const id of ['textBox', 'line', 'arrow', 'doubleArrow', 'elbow', 'curved', 'pen', 'shapeLibrary', 'myShapes']) ok(tools.ids.includes(id), `tool ${id}: ${tools.ids}`);
+      ok(tools.tops.length === 1 && tools.icons && tools.labels, `one row with icons ${JSON.stringify(tools)}`);
+      const n = await E(`import('/js/render/shapes.js').then((m) => ({ all: m.SHAPES.length, tiles: document.querySelectorAll('#shapes-dock .sd-tile svg').length, cats: document.querySelectorAll('#shapes-dock .sd-sec-h').length, nc: m.SHAPE_CATS.length }))`);
+      ok(n.tiles === n.all && n.cats === n.nc, `tiles ${JSON.stringify(n)}`);
+      const ov = await E(`(() => { const bad = []; for (const el of document.querySelectorAll('#shapes-dock, #shapes-dock .sd-tools, #shapes-dock .sd-scroll')) if (el.scrollWidth > el.clientWidth + 1) bad.push(el.className || el.id); return bad; })()`);
+      ok(!ov.length, `overflow ${ov}`);
+      await shot('shapes-section');
+      noErrors();
+    });
+
+    await test('shapes', 'real mouse: click a shape tile, drag on the slide — that shape is drawn there; the tile is pressed while armed, released after', async () => {
+      const n0 = await E('__msm.store.slide.elements.length');
+      await E(`(document.querySelector('#shapes-dock .sd-tile[data-shape="star5"]') || document.querySelector('#shapes-dock .sd-grid[data-cat="stars"] .sd-tile')).scrollIntoView({ block: 'center' }), 1`); await sleep(150);
+      const sel = await E(`(document.querySelector('#shapes-dock .sd-tile[data-shape="star5"]') ? '[data-shape="star5"]' : '[data-shape="' + document.querySelector('#shapes-dock .sd-grid[data-cat="stars"] .sd-tile').dataset.shape + '"]')`);
+      const id = sel.match(/"(.+)"/)[1];
+      const tile = await rect(`#shapes-dock .sd-tile${sel}`);
+      await click(tile.cx, tile.cy, { wait: 200 });
+      ok(await E(`JSON.stringify(__msm.canvas.tool)`) === JSON.stringify({ kind: 'shape', shape: id }), 'armed');
+      ok(await E(`document.querySelector('#shapes-dock .sd-tile${sel}').classList.contains('active')`), 'pressed');
+      const host = await rect('#canvas-slide-host');
+      await drag(host.x + host.w * 0.3, host.y + host.h * 0.55, host.x + host.w * 0.45, host.y + host.h * 0.85);
+      await sleep(250);
+      const r = await E(`(() => { const els = __msm.store.slide.elements; const e = els[els.length - 1]; return { n: els.length, type: e.type, shape: e.shape, w: e.w, h: e.h, tool: __msm.canvas.tool, active: document.querySelectorAll('#shapes-dock .sd-tile.active').length }; })()`);
+      ok(r.n === n0 + 1 && r.type === 'shape' && r.shape === id && r.w > 100 && r.h > 80, `drawn ${JSON.stringify(r)}`);
+      ok(!r.tool && r.active === 0, `released ${JSON.stringify(r)}`);
+      noErrors();
+    });
+
+    const tileRect = async (shape) => { await E(`(document.querySelector('#shapes-dock .sd-tile[data-shape="${shape}"]').scrollIntoView({ block: 'center' }), 1)`); await sleep(120); return rect(`#shapes-dock .sd-tile[data-shape="${shape}"]`); };
+    await test('shapes', 'double-click keeps drawing the shape until Esc; a second click on an armed tile disarms it', async () => {
+      const tile = await tileRect('ellipse');
+      await click(tile.cx, tile.cy, { wait: 30 }); await mouse('mousePressed', tile.cx, tile.cy, 1, { clickCount: 2 }); await mouse('mouseReleased', tile.cx, tile.cy, 0, { clickCount: 2 }); await sleep(200);
+      ok(await E('!!__msm.canvas.tool?.sticky && __msm.canvas.tool.shape === "ellipse"'), 'sticky');
+      const n0 = await E('__msm.store.slide.elements.length');
+      const host = await rect('#canvas-slide-host');
+      for (const k of [0, 1]) { await drag(host.x + host.w * (0.6 + k * 0.15), host.y + host.h * 0.2, host.x + host.w * (0.7 + k * 0.15), host.y + host.h * 0.35); await sleep(200); }
+      ok(await E('__msm.store.slide.elements.length') === n0 + 2, 'two drawn');
+      ok(await E('__msm.canvas.tool?.shape === "ellipse" && document.querySelector(\'#shapes-dock .sd-tile[data-shape="ellipse"]\').classList.contains("sticky")'), 'still armed');
+      await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(200);
+      ok(await E('!__msm.canvas.tool && !document.querySelector("#shapes-dock .active")'), 'Esc ends');
+      const t2 = await tileRect('rect');
+      await click(t2.cx, t2.cy, { wait: 400 }); ok(await E('__msm.canvas.tool?.shape === "rect"'), 'armed rect');
+      await click(t2.cx, t2.cy, { wait: 400 }); ok(await E('!__msm.canvas.tool'), 'second click disarms');
+      noErrors();
+    });
+
+    await test('shapes', 'tool row: Text Box, line kinds and pen arm their canvas tools (pressed); dropping a tile on the slide inserts the shape there', async () => {
+      const expect = { textBox: { kind: 'text' }, line: { kind: 'line', lineKind: 'line' }, arrow: { kind: 'line', lineKind: 'arrow' }, doubleArrow: { kind: 'line', lineKind: 'doubleArrow' }, elbow: { kind: 'line', lineKind: 'elbow' }, curved: { kind: 'line', lineKind: 'curved' }, pen: { kind: 'pen' } };
+      for (const [id, tool] of Object.entries(expect)) {
+        const b = await rect(`#shapes-dock .sd-tool[data-cmd="${id}"]`);
+        await click(b.cx, b.cy, { wait: 400 });
+        const got = await E(`({ tool: __msm.canvas.tool, on: document.querySelector('#shapes-dock .sd-tool[data-cmd="${id}"]').classList.contains('active') })`);
+        ok(JSON.stringify(got.tool) === JSON.stringify(tool) && got.on, `${id}: ${JSON.stringify(got)}`);
+        await click(b.cx, b.cy, { wait: 400 });
+        ok(await E('!__msm.canvas.tool'), `${id} toggles off`);
+      }
+      // the text box button draws a text box
+      const b = await rect('#shapes-dock .sd-tool[data-cmd="textBox"]');
+      await click(b.cx, b.cy, { wait: 200 });
+      const host = await rect('#canvas-slide-host');
+      await drag(host.x + host.w * 0.1, host.y + host.h * 0.1, host.x + host.w * 0.3, host.y + host.h * 0.2); await sleep(400);
+      ok(await E('(() => { const els = __msm.store.slide.elements; return els[els.length - 1].type === "text"; })()'), 'text box drawn');
+      await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(200);
+      // drop (HTML5 drag data as the tile sets it)
+      const n0 = await E('__msm.store.slide.elements.length');
+      const at = await E(`(() => { const r = document.getElementById('canvas-slide-host').getBoundingClientRect(); const dt = new DataTransfer(); dt.setData('application/x-msm-shape', 'heart'); document.getElementById('canvas-scroll').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); return 1; })()`);
+      await sleep(200);
+      const r = await E(`(() => { const els = __msm.store.slide.elements; const e = els[els.length - 1]; const d = __msm.store.doc.size; return { n: els.length, shape: e.shape, cx: e.x + e.w / 2, cy: e.y + e.h / 2, W: d.w, H: d.h }; })()`);
+      ok(at && r.n === n0 + 1 && r.shape === 'heart' && Math.abs(r.cx - r.W / 2) < 4 && Math.abs(r.cy - r.H / 2) < 4, `dropped ${JSON.stringify(r)}`);
       noErrors();
     });
 

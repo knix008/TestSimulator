@@ -83,7 +83,7 @@
           <button type="button" class="panel-hdr-btn panel-collapse-btn" data-fold="left"></button>
         </div>
         <!-- package cliplib: the panel is a stack of sections (editor/panelStack.js) — upper: slides / outline /
-             selection, lower: the image library (imglib/dock.js); each folds, the divider between them resizes. -->
+             selection, middle: shape drawing tools (editor/shapeDock.js), lower: the image library (imglib/dock.js); each folds, the divider between them resizes. -->
         <div class="panel-stack" id="left-stack">
           <section class="stack-section" data-section="nav" id="nav-section">
             <div class="stack-header"><span class="panel-icon" data-icon="slides"></span><span class="stack-title" data-i18n="cl.navSection" data-i18n-title="cl.navSectionTip">슬라이드·개요</span><button type="button" class="panel-hdr-btn stack-fold" data-stack-fold="nav"></button></div>
@@ -101,6 +101,12 @@
             </div>
           </section>
           <div class="stack-divider" id="left-stack-divider" data-i18n-title="cl.divider"></div>
+          <!-- shape drawing tools (editor/shapeDock.js), above the image library -->
+          <section class="stack-section" data-section="shapes" id="shapes-section">
+            <div class="stack-header"><span class="panel-icon" data-icon="shape"></span><span class="stack-title" data-i18n="sd.title" data-i18n-title="sd.titleTip">도형 그리기</span><button type="button" class="panel-hdr-btn stack-fold" data-stack-fold="shapes"></button></div>
+            <div class="stack-body" id="shapes-dock"></div>
+          </section>
+          <div class="stack-divider" id="left-stack-divider-2" data-i18n-title="cl.divider"></div>
           <section class="stack-section" data-section="imglib" id="imglib-section">
             <div class="stack-header"><span class="panel-icon" data-icon="imgLib"></span><span class="stack-title" data-i18n="cl.title" data-i18n-title="cl.titleTip">이미지 라이브러리</span><button type="button" class="panel-hdr-btn stack-fold" data-stack-fold="imglib"></button></div>
             <div class="stack-body" id="imglib-dock"></div>

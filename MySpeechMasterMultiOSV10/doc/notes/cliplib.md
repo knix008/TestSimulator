@@ -2,9 +2,9 @@
 
 ## 왼쪽 패널 구역 / Left panel sections
 
-**한국어** — 왼쪽 탐색기 패널은 위아래 두 구역으로 나뉩니다. 위는 "슬라이드·개요"(슬라이드·개요·선택 탭), 아래는 "이미지 라이브러리"입니다. 두 구역 사이의 구분선을 마우스로 끌어 높이를 바꾸고, 구분선을 두 번 누르면 원래 크기로 돌아갑니다. 각 구역 제목 표시줄 오른쪽의 접기 단추(또는 제목을 두 번 누르기)로 구역을 접으면 제목만 남고 다른 구역이 그 자리를 차지합니다. 크기와 접힘 상태는 다음 실행 때도 유지됩니다.
+**한국어** — 왼쪽 탐색기 패널은 세 구역으로 나뉩니다. 위는 "슬라이드·개요"(슬라이드·개요·선택 탭), 가운데는 "도형 그리기"(텍스트 상자·선·연결선·펜 도구 줄과 모든 도형), 아래는 "이미지 라이브러리"입니다. 구역 사이의 구분선을 마우스로 끌어 높이를 바꾸고, 구분선을 두 번 누르면 원래 크기로 돌아갑니다. 각 구역 제목 표시줄 오른쪽의 접기 단추(또는 제목을 두 번 누르기)로 구역을 접으면 제목만 남고 다른 구역이 그 자리를 차지합니다. 크기와 접힘 상태는 다음 실행 때도 유지됩니다.
 
-**English** — The Navigator panel on the left has two sections: "Slides & Outline" (Slides / Outline / Selection tabs) above and "Image Library" below. Drag the divider between them to change their heights; double-click it to restore the default sizes. The fold button at the right of each section's title bar (or a double-click on the title) collapses that section to its title bar and gives its space to the other one. Sizes and folded states are remembered.
+**English** — The Navigator panel on the left has three sections: "Slides & Outline" (Slides / Outline / Selection tabs) on top, "Draw Shapes" (a Text Box / lines / connectors / pen tool row and every shape) in the middle and "Image Library" below. Drag a divider between them to change their heights; double-click it to restore the default sizes. The fold button at the right of each section's title bar (or a double-click on the title) collapses that section to its title bar and gives its space to the others; with the middle section folded the divider works between the other two. Sizes and folded states are remembered.
 
 ## 이미지 라이브러리 / Image Library
 
