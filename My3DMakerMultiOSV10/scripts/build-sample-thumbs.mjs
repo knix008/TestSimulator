@@ -18,7 +18,7 @@ if (!list.length) { console.log('no such example'); process.exit(1); }
 
 // The picture is taken once the model's geometry (or its preview mesh) is on screen.
 const shoot = (id) => `(async()=>{
-  const app = window.__my3dmaker; const a = app.actions; const s = app.state;
+  const app = window.__mysolidanalyzer; const a = app.actions; const s = app.state;
   s.dirty = false;
   await a.openSample(${JSON.stringify(id)});
   a.setTab('model');
@@ -38,10 +38,10 @@ const shoot = (id) => `(async()=>{
 })()`;
 
 const steps = [
-  { eval: `(async()=>{ window.__my3dmaker.actions.updateSettings({ showAllBcs: true, displayStyle: 'shadedEdges', language: 'en' }); return 'ok' })()`, expect: 'ok' },
+  { eval: `(async()=>{ window.__mysolidanalyzer.actions.updateSettings({ showAllBcs: true, displayStyle: 'shadedEdges', language: 'en' }); return 'ok' })()`, expect: 'ok' },
   ...list.map((s) => ({ name: s.id, eval: shoot(s.id), save: `${s.id}.webp` })),
 ];
-const file = path.join(tmpdir(), `my3dmaker-thumbs-${process.pid}.json`);
+const file = path.join(tmpdir(), `mysolidanalyzer-thumbs-${process.pid}.json`);
 writeFileSync(file, JSON.stringify(steps));
 const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'smoke-web.mjs'), '--out', out, '--steps', file, '--width', '1400', '--height', '900'], { stdio: 'inherit' });
 process.exit(r.status ?? 1);

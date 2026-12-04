@@ -1,4 +1,4 @@
-# My3DMaker 구조
+# MySolidAnalyzer 구조
 
 개발자를 위한 문서입니다. 사용법은 [doc/UsersGuide.md](doc/UsersGuide.md)를 보세요.
 
@@ -62,7 +62,7 @@ src/                  화면 (Vite, three.js)
 ## 6. 화면 쪽 데이터
 
 ```js
-project = { format: 'my3dmaker', version: 1, name, units,
+project = { format: 'mysolidanalyzer', version: 1, name, units,
   bodies: [{ id, name, template, params, material, position, rotation, suppressed, meshSize, hidden?, stl? }],
   materials: [재질 사본], systems: [{ id, type, name, settings, bcs, contacts, mesh, enclosure, probes, status, result? }],
   links: [{ from, to }], parameters: [{ id, path, label, kind, model, min, max, levels }],

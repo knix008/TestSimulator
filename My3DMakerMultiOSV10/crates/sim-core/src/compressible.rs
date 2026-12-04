@@ -4,8 +4,12 @@
 //! variables, two-stage SSP Runge–Kutta, local time steps to a steady state (or a global step in
 //! time). External flow: a free stream at a Mach number with characteristic far-field sides.
 //! Internal flow: total-pressure or velocity inlets and static-pressure outlets on picked faces.
-//! Bodies are walls (slip, or no-slip when viscous). Results on the grid (Mach, pressure, density,
-//! temperature, velocity), forces and coefficients, mass flow, streamlines, surface pressure.
+//! Bodies are walls (slip, or no-slip when viscous), cut through the cells where they lie (cut cells):
+//! each cell keeps its fluid part and each face its open part (sampled from the bodies' distance
+//! fields), the wall closes the cell along the true surface, and a cell with less than half its volume
+//! open joins a neighbour, so a curved or inclined body is no staircase of steps facing the flow.
+//! Results on the grid (Mach, pressure, density, temperature, velocity), forces and coefficients, mass
+//! flow, streamlines, surface pressure.
 
 use crate::cfd::{build_grid, point_tri, sample_cell, streamlines, Grid, FIXED, OPEN, OUT};
 use crate::geom::{self, Solid, V3};
@@ -75,26 +79,19 @@ fn hllc(gas: &Gas, l: &Pr, r: &Pr, d: usize, hll: bool) -> St {
 }
 
 /// The flux through a wall face along axis d: no mass or energy, the momentum of the wall pressure. That
-/// pressure is the reflection's along the surface's true normal n (into the wall): a compression
-/// p + ρuₙ(2uₙ + c) when the flow runs into the surface, an expansion when it leaves it. On a staircase a
-/// step facing the flow then takes only the pressure of the inclined surface, not a stagnation pressure.
-fn wall_flux(gas: &Gas, w: &Pr, n: V3, d: usize) -> St {
+/// pressure is the reflection's along the surface's normal n (into the wall): a compression
+/// p + ρuₙ(2uₙ + c) when the flow runs into the surface, an expansion when it leaves it.
+fn wall_pressure(gas: &Gas, w: &Pr, n: V3) -> f64 {
     let un = w[1] * n[0] + w[2] * n[1] + w[3] * n[2];
     let c = gas.sound(w);
-    let p = if un >= 0.0 { w[4] + w[0] * un * (2.0 * un + c) } else { w[4] * (1.0 + 0.5 * (gas.g - 1.0) * un / c).max(0.0).powf(2.0 * gas.g / (gas.g - 1.0)) };
-    let mut f = [0.0; 5];
-    f[1 + d] = p;
-    f
+    if un >= 0.0 { w[4] + w[0] * un * (2.0 * un + c) } else { w[4] * (1.0 + 0.5 * (gas.g - 1.0) * un / c).max(0.0).powf(2.0 * gas.g / (gas.g - 1.0)) }
 }
 
 fn minmod(a: f64, b: f64) -> f64 { if a * b <= 0.0 { 0.0 } else if a.abs() < b.abs() { a } else { b } }
 
-/// What lies beyond a boundary face.
+/// What lies beyond a boundary face (walls are not faces: they close the cut cells).
 #[derive(Clone, Copy)]
 enum Bc {
-    /// A wall of body b (u32::MAX: the duct's wall) with the surface's true normal (from the fluid into the
-    /// wall; the face itself is a step of the staircase).
-    Wall(u32, V3),
     /// The free stream (external flow sides).
     Far,
     /// A velocity inlet: velocity, static temperature (K).
@@ -105,10 +102,11 @@ enum Bc {
     Outlet(f64),
 }
 
-/// A face between two fluid cells (l lower, r upper along d), or a boundary face of fluid cell c.
+/// A face between two control volumes (l lower, r upper along d), or a boundary face of control volume
+/// c; `a`: its open fraction, `gf`: the grid face (direction d).
 enum Face {
-    In { l: usize, r: usize, d: usize },
-    Bnd { c: usize, d: usize, upper: bool, bc: Bc },
+    In { l: usize, r: usize, d: usize, a: f64, gf: usize },
+    Bnd { c: usize, d: usize, upper: bool, bc: Bc, a: f64, gf: usize },
 }
 
 pub fn run_compressible(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(), String> {
@@ -136,11 +134,6 @@ pub fn run_compressible(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(
     let c_inf = (gam * rgas * t_inf).sqrt();
     let dir = [alpha.cos(), 0.0, alpha.sin()];
     let w_inf: Pr = [rho_inf, mach * c_inf * dir[0], 0.0, mach * c_inf * dir[2], p_inf];
-    // Fluid cells.
-    let fl: Vec<usize> = (0..ncell).filter(|&c| g.cell[c] == 0).collect();
-    let nf = fl.len();
-    let mut idx = vec![usize::MAX; ncell];
-    for (q, &c) in fl.iter().enumerate() { idx[c] = q; }
     let ijk = |c: usize| [c % n[0], (c / n[0]) % n[1], c / (n[0] * n[1])];
     // Picked inlet / outlet faces (internal flow).
     let mut patches: Vec<(Vec<[V3; 3]>, Bc)> = Vec::new();
@@ -158,62 +151,191 @@ pub fn run_compressible(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(
         let b = if let Bc::Inlet(_, t) = b { Bc::Inlet(crate::model::vec3(bc, "vector").filter(|_| bc.get("useVector").and_then(|v| v.as_bool()).unwrap_or(false)).unwrap_or([f64::NAN, num(bc, "speed", 10.0), 0.0]), t) } else { b };
         patches.push((tris, b));
     }
-    // Faces.
+    // Cut cells. The fluid region (as the grid's: inside the fluid body, outside the other bodies).
+    let (pz, rz) = crate::cfd::zones(model);
+    let is_zone = |bi: usize| pz.iter().any(|z| z.body == bi) || rz.iter().any(|z| z.body == bi);
+    let fluid_at = |p: V3| -> bool {
+        if let Some(fb) = fluid_body { if solids[fb].sdf(p) >= 1e-6 * h { return false; } }
+        !solids.iter().enumerate().any(|(bi, sd)| Some(bi) != fluid_body && !is_zone(bi) && sd.inside(p))
+    };
+    // The nearest wall from a point: its distance (model units) and body (u32::MAX: the duct's wall).
+    let wall_of = |p: V3| -> (f64, u32) {
+        let mut best = (f64::INFINITY, u32::MAX);
+        if let Some(fb) = fluid_body { best = (solids[fb].sdf(p).abs(), u32::MAX); }
+        for (bi, sd) in solids.iter().enumerate() {
+            if Some(bi) == fluid_body || is_zone(bi) { continue; }
+            let d = sd.sdf(p).abs();
+            if d < best.0 { best = (d, bi as u32); }
+        }
+        best
+    };
+    const SUB: usize = 4;
+    // Cells a wall passes through or touches (a fluid centre is at most a cell from the surface beyond
+    // its face): their fluid fraction from SUB³ samples; the others all fluid or all solid.
+    let near: Vec<bool> = (0..ncell).map(|c| { let [i, j, k] = ijk(c); wall_of(g.centre(i, j, k)).0 < 1.05 * h }).collect();
+    let frac: Vec<f64> = (0..ncell).map(|c| {
+        if !near[c] { return if g.cell[c] == 0 { 1.0 } else { 0.0 }; }
+        let [i, j, k] = ijk(c);
+        let o = g.centre(i, j, k);
+        let mut inside = 0usize;
+        for a in 0..SUB { for b in 0..SUB { for e in 0..SUB {
+            let t = |m: usize| ((m as f64 + 0.5) / SUB as f64 - 0.5) * h;
+            if fluid_at([o[0] + t(a), o[1] + t(b), o[2] + t(e)]) { inside += 1; }
+        } } }
+        inside as f64 / (SUB * SUB * SUB) as f64
+    }).collect();
+    // The open fraction of a face (direction d, on the lower side of cell (i, j, k)), SUB² samples.
+    let aperture = |d: usize, i: usize, j: usize, k: usize| -> f64 {
+        let o = g.face_pos(d, i, j, k);
+        let (d1, d2) = ((d + 1) % 3, (d + 2) % 3);
+        let mut open = 0usize;
+        for a in 0..SUB { for b in 0..SUB {
+            let mut p = o;
+            p[d1] += ((a as f64 + 0.5) / SUB as f64 - 0.5) * h;
+            p[d2] += ((b as f64 + 0.5) / SUB as f64 - 0.5) * h;
+            if fluid_at(p) { open += 1; }
+        } }
+        open as f64 / (SUB * SUB) as f64
+    };
+    // Inlets and outlets keep the grid's faces: no cut cell within a cell and a half of their faces.
+    let by_patch = |p: V3, reach: f64| patches.iter().any(|(tris, _)| tris.iter().any(|t| point_tri(p, t) < reach));
+    let active: Vec<bool> = (0..ncell).map(|c| {
+        if g.cell[c] == 0 { return true; }
+        if !near[c] || frac[c] < 0.05 { return false; }
+        let [i, j, k] = ijk(c);
+        !by_patch(g.centre(i, j, k), 1.5 * h)
+    }).collect();
+    let nbr = |c: usize, d: usize, upper: bool| -> Option<usize> {
+        let mut q = ijk(c).map(|x| x as isize);
+        q[d] += if upper { 1 } else { -1 };
+        if q[d] < 0 || q[d] as usize >= n[d] { return None; }
+        Some(g.c(q[0] as usize, q[1] as usize, q[2] as usize))
+    };
+    // The open fraction of the face between c and its neighbour along d (upper: on c's +d side).
+    let shared = |c: usize, d: usize, upper: bool| -> f64 {
+        let [i, j, k] = ijk(c);
+        let mut q = [i, j, k];
+        if upper { q[d] += 1; }
+        let other = nbr(c, d, upper);
+        let any_near = near[c] || other.map_or(false, |o| near[o]);
+        if !any_near { return if g.cell[c] == 0 && other.map_or(!internal, |o| g.cell[o] == 0) { 1.0 } else { 0.0 }; }
+        aperture(d, q[0], q[1], q[2])
+    };
+    // Control volumes: a cell with half its volume open or more (fluid centre) is one; a smaller one joins
+    // the neighbour of that kind it shares the most open face with (else a fluid-centred one stays on its
+    // own, a solid-centred one joins any fluid-centred neighbour, or is left out).
+    let big = |c: usize| active[c] && g.cell[c] == 0 && frac[c] >= 0.5;
+    let mut cv = vec![usize::MAX; ncell];
+    let mut fl: Vec<usize> = Vec::new();
+    let mut joins: Vec<(usize, usize)> = Vec::new();
+    for c in 0..ncell {
+        if !active[c] { continue; }
+        if big(c) { cv[c] = fl.len(); fl.push(c); continue; }
+        let mut best: Option<(f64, usize)> = None;
+        for d in 0..3 { for upper in [false, true] {
+            if let Some(o) = nbr(c, d, upper) { if big(o) { let a = shared(c, d, upper); if a > 1e-9 && best.map_or(true, |b| a > b.0) { best = Some((a, o)); } } }
+        } }
+        match best {
+            Some((_, o)) => joins.push((c, o)),
+            None if g.cell[c] == 0 => { cv[c] = fl.len(); fl.push(c); }
+            None => joins.push((c, usize::MAX)),
+        }
+    }
+    for (c, o) in joins {
+        let target = if o != usize::MAX { cv[o] } else {
+            let mut t = usize::MAX;
+            for d in 0..3 { for upper in [false, true] { if let Some(x) = nbr(c, d, upper) { if g.cell[x] == 0 && cv[x] != usize::MAX && t == usize::MAX && shared(c, d, upper) > 1e-9 { t = cv[x]; } } } }
+            t
+        };
+        cv[c] = target;
+    }
+    let nf = fl.len();
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); nf];
+    for c in 0..ncell { if cv[c] != usize::MAX { members[cv[c]].push(c); } }
+    // Volume (cells) and wall (area vector in cell faces, out of the fluid) of each control volume.
+    let mut vol = vec![0.0; nf];
+    let mut wall = vec![[0.0f64; 3]; nf];
     let mut faces: Vec<Face> = Vec::new();
-    for &c in &fl {
+    for c in 0..ncell {
+        let q = cv[c];
+        if q == usize::MAX { continue; }
+        vol[q] += frac[c];
         let [i, j, k] = ijk(c);
         for d in 0..3 {
             for upper in [false, true] {
-                let mut q = [i as isize, j as isize, k as isize];
-                q[d] += if upper { 1 } else { -1 };
-                let other = g.fluid(q[0], q[1], q[2]);
-                if other == Some(true) {
-                    if upper { faces.push(Face::In { l: idx[c], r: idx[g.c(q[0] as usize, q[1] as usize, q[2] as usize)], d }); }
+                let other = nbr(c, d, upper);
+                let a = shared(c, d, upper);
+                let out_sign = if upper { 1.0 } else { -1.0 };
+                let mut q3 = [i, j, k];
+                if upper { q3[d] += 1; }
+                let gf = g.f(d, q3[0], q3[1], q3[2]);
+                let o_cv = other.map_or(usize::MAX, |o| cv[o]);
+                if o_cv != usize::MAX {
+                    // Between two control volumes (or inside one): open to the flow.
+                    wall[q][d] -= out_sign * a;
+                    if o_cv != q && upper && a > 1e-9 { faces.push(Face::In { l: q, r: o_cv, d, a, gf }); }
                     continue;
                 }
                 let mut fp = g.centre(i, j, k);
-                fp[d] += if upper { 0.5 * h } else { -0.5 * h };
-                // The true surface normal from the solids' distance fields (the grid normal where none is found).
-                let mut nd = [0.0; 3];
-                nd[d] = if upper { 1.0 } else { -1.0 };
-                let true_normal = |b: u32| -> V3 {
-                    let gr = if b != u32::MAX { geom::scale(solids[b as usize].gradient(fp, h * 1e-3), -1.0) } else if let Some(fb) = fluid_body { solids[fb].gradient(fp, h * 1e-3) } else { nd };
-                    let n = geom::normalize(gr);
-                    if n.iter().all(|x| x.is_finite()) && geom::dot(n, nd) > 0.0 { n } else { nd }
-                };
-                let mut bc = match other {
-                    None if !internal => Bc::Far,
-                    None => Bc::Wall(u32::MAX, true_normal(u32::MAX)),
-                    _ => { let cell = g.cell[g.c(q[0] as usize, q[1] as usize, q[2] as usize)]; let b = if cell == u32::MAX { u32::MAX } else { cell - 1 }; Bc::Wall(b, true_normal(b)) }
-                };
+                fp[d] += out_sign * 0.5 * h;
+                // An inlet or outlet (the grid's whole face), the free stream, or a wall (part of the closure).
+                let mut bc: Option<Bc> = if other.is_none() && !internal { Some(Bc::Far) } else { None };
                 for (tris, b) in &patches {
                     if tris.iter().any(|t| point_tri(fp, t) < 0.9 * h) {
-                        bc = match *b {
+                        bc = Some(match *b {
                             Bc::Inlet(v, t) => {
                                 let inward = if upper { -1.0 } else { 1.0 };
                                 if v[0].is_nan() { let mut u = [0.0; 3]; u[d] = inward * v[1]; Bc::Inlet(u, t) } else { Bc::Inlet(v, t) }
                             }
                             other => other,
-                        };
+                        });
                     }
                 }
-                faces.push(Face::Bnd { c: idx[c], d, upper, bc });
+                let Some(bc) = bc else { continue };
+                let a = if matches!(bc, Bc::Far) { a.max(if other.is_none() && !near[c] { 1.0 } else { 0.0 }) } else { 1.0 };
+                if a <= 1e-9 { continue; }
+                wall[q][d] -= out_sign * a;
+                faces.push(Face::Bnd { c: q, d, upper, bc, a, gf });
             }
         }
     }
+    // (Round-off of a closed cell: no wall.)
+    for wv in wall.iter_mut() { if geom::norm(*wv) < 1e-6 { *wv = [0.0; 3]; } }
+    // The body each wall belongs to and the distance from the volume's centre to it (viscous walls).
+    let wall_info: Vec<(f64, u32)> = (0..nf).map(|q| {
+        if geom::norm(wall[q]) == 0.0 { return (f64::INFINITY, u32::MAX); }
+        let [i, j, k] = ijk(fl[q]);
+        wall_of(g.centre(i, j, k))
+    }).collect();
     if internal && !faces.iter().any(|f| matches!(f, Face::Bnd { bc: Bc::Outlet(_), .. })) { return Err("fluid.outletNotFound".into()); }
     if internal && !faces.iter().any(|f| matches!(f, Face::Bnd { bc: Bc::Inlet(..) | Bc::Total(..), .. })) { return Err("fluid.inletNotFound".into()); }
-    // Neighbours of each fluid cell (−x, +x, −y, +y, −z, +z) for the reconstruction slopes.
-    let nb: Vec<[usize; 6]> = fl.iter().map(|&c| {
-        let [i, j, k] = ijk(c);
+    // Neighbours of each control volume (−x, +x, −y, +y, −z, +z, from its first cell) for the slopes.
+    let nb: Vec<[usize; 6]> = (0..nf).map(|q| {
         let mut out = [usize::MAX; 6];
-        for d in 0..3 { for (s2, step) in [(0usize, -1isize), (1, 1)] {
-            let mut q = [i as isize, j as isize, k as isize];
-            q[d] += step;
-            if g.fluid(q[0], q[1], q[2]) == Some(true) { out[2 * d + s2] = idx[g.c(q[0] as usize, q[1] as usize, q[2] as usize)]; }
+        for d in 0..3 { for (s2, upper) in [(0usize, false), (1, true)] {
+            if let Some(o) = nbr(fl[q], d, upper) { if cv[o] != usize::MAX && cv[o] != q { out[2 * d + s2] = cv[o]; } }
         } }
         out
     }).collect();
+    // The pressure at a control volume's wall: the cell's, carried to the wall along the pressure's slope
+    // (one-sided where the wall takes a neighbour's place), then the reflection along the true normal.
+    let wall_p = |w: &[Pr], q: usize, nrm: V3| -> f64 {
+        let dist = wall_info[q].0.min(h) / h;
+        let mut p = w[q][4];
+        for d in 0..3 {
+            let (a, b) = (nb[q][2 * d], nb[q][2 * d + 1]);
+            let sl = match (a != usize::MAX, b != usize::MAX) {
+                (true, true) => minmod(w[q][4] - w[a][4], w[b][4] - w[q][4]),
+                (true, false) => w[q][4] - w[a][4],
+                (false, true) => w[b][4] - w[q][4],
+                _ => 0.0,
+            };
+            p += sl * dist * nrm[d];
+        }
+        let mut wx = w[q];
+        wx[4] = p.clamp(0.5 * w[q][4], 2.0 * w[q][4]);
+        wall_pressure(&gas, &wx, nrm)
+    };
     // Initial state: the free stream (external), or rest at the outlet pressure and the inlet temperature.
     let t_start = patches.iter().find_map(|(_, b)| match b { Bc::Total(_, t) | Bc::Inlet(_, t) => Some(*t), _ => None }).unwrap_or(t_inf);
     let p_start = patches.iter().find_map(|(_, b)| match b { Bc::Outlet(p) => Some(*p), _ => None }).unwrap_or(p_inf);
@@ -226,11 +348,6 @@ pub fn run_compressible(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(
         let out_sign = if upper { 1.0 } else { -1.0 };
         let w_inf: Pr = [w_inf[0], ramp * w_inf[1], ramp * w_inf[2], ramp * w_inf[3], w_inf[4]];
         match bc {
-            Bc::Wall(..) => {
-                let mut gw = *w;
-                if viscous { gw[1] = -w[1]; gw[2] = -w[2]; gw[3] = -w[3]; } else { gw[1 + d] = -w[1 + d]; }
-                gw
-            }
             Bc::Far => {
                 // Riemann invariants normal to the side: R+ = uₙ + 2c/(γ−1) from inside, R− = uₙ − 2c/(γ−1) from
                 // the free stream (subsonic); the tangential velocity and entropy from where the flow comes.
@@ -318,7 +435,7 @@ pub fn run_compressible(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(
         for r in res.iter_mut() { *r = [0.0; 5]; }
         for f in &faces {
             match *f {
-                Face::In { l, r, d } => {
+                Face::In { l, r, d, a, .. } => {
                     let mut wl = w[l]; let mut wr = w[r];
                     for v in 0..5 { wl[v] += 0.5 * slope[l][d][v]; wr[v] -= 0.5 * slope[r][d][v]; }
                     if !(wl[0] > 0.0 && wl[4] > 0.0 && wr[0] > 0.0 && wr[4] > 0.0) { wl = w[l]; wr = w[r]; }
@@ -335,30 +452,36 @@ pub fn run_compressible(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(
                         let fv = visc(&gr, vel, d);
                         for v in 0..5 { fx[v] -= fv[v]; }
                     }
-                    for v in 0..5 { res[l][v] -= fx[v] / hm; res[r][v] += fx[v] / hm; }
+                    for v in 0..5 { res[l][v] -= fx[v] * a / (hm * vol[l]); res[r][v] += fx[v] * a / (hm * vol[r]); }
                 }
-                Face::Bnd { c, d, upper, bc } => {
+                Face::Bnd { c, d, upper, bc, a, .. } => {
+                    // HLLC with the ghost state (built for the exact wave structure).
                     let gw = ghost(&w[c], d, upper, bc, ramp);
-                    // Inviscid walls: pressure only, from the Riemann problem along the true normal. Other
-                    // boundaries: HLLC (the ghost states are built for the exact wave structure).
-                    let mut fx = match bc { Bc::Wall(_, n) if !viscous => wall_flux(&gas, &w[c], n, d), _ => if upper { hllc(&gas, &w[c], &gw, d, false) } else { hllc(&gas, &gw, &w[c], d, false) } };
-                    if viscous && matches!(bc, Bc::Wall(..)) {
-                        // No-slip, adiabatic: the wall shear from the cell's velocity half a cell away.
-                        let sign = if upper { 1.0 } else { -1.0 };
-                        let mut gr = [[0.0; 3]; 4];
-                        for v in 0..3 { gr[v][d] = sign * (0.0 - w[c][1 + v]) / (0.5 * hm); }
-                        let fv = visc(&gr, [0.0; 3], d);
-                        for v in 0..5 { fx[v] -= fv[v]; }
-                    }
+                    let fx = if upper { hllc(&gas, &w[c], &gw, d, false) } else { hllc(&gas, &gw, &w[c], d, false) };
                     let sgn = if upper { -1.0 } else { 1.0 };
-                    for v in 0..5 { res[c][v] += sgn * fx[v] / hm; }
+                    for v in 0..5 { res[c][v] += sgn * fx[v] * a / (hm * vol[c]); }
                 }
+            }
+        }
+        // Walls (the closure of the cut cells): the reflection's pressure along the true normal; when
+        // viscous, no-slip shear from the tangential velocity over the distance to the wall.
+        for q in 0..nf {
+            let wa = geom::norm(wall[q]);
+            if wa == 0.0 { continue; }
+            let nrm = geom::scale(wall[q], 1.0 / wa);
+            let pw = wall_p(&w, q, nrm);
+            for k in 0..3 { res[q][1 + k] -= pw * wall[q][k] / (hm * vol[q]); }
+            if viscous {
+                let vel = [w[q][1], w[q][2], w[q][3]];
+                let vt = geom::sub(vel, geom::scale(nrm, geom::dot(vel, nrm)));
+                let dist = wall_info[q].0.clamp(0.1 * h, h) * unit;
+                for k in 0..3 { res[q][1 + k] -= mu * vt[k] / dist * wa / (hm * vol[q]); }
             }
         }
         for q in 0..nf {
             let c = gas.sound(&w[q]);
             let sum: f64 = (0..3).map(|d| w[q][1 + d].abs() + c).sum();
-            let mut dt = cfl * hm / sum;
+            let mut dt = cfl * hm * vol[q].min(1.0) / sum;
             if viscous { dt = dt.min(0.25 * cfl * hm * hm * w[q][0] / (mu * gam / 0.71).max(1e-300)); }
             dts[q] = dt;
         }
@@ -396,7 +519,7 @@ pub fn run_compressible(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(
     }
     // Cell results.
     let w: Vec<Pr> = u.iter().map(|x| gas.prim(x)).collect();
-    let cellv = |f: &dyn Fn(&Pr) -> f64| -> Vec<f64> { let mut v = vec![0.0; ncell]; for (q, &c) in fl.iter().enumerate() { v[c] = f(&w[q]); } v };
+    let cellv = |f: &dyn Fn(&Pr) -> f64| -> Vec<f64> { let mut v = vec![0.0; ncell]; for (q, m) in members.iter().enumerate() { let x = f(&w[q]); for &c in m { v[c] = x; } } v };
     let ux = cellv(&|x| x[1]);
     let uy = cellv(&|x| x[2]);
     let uz = cellv(&|x| x[3]);
@@ -415,21 +538,30 @@ pub fn run_compressible(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(
     let mut p_star_max: f64 = 0.0;
     let area = hm * hm;
     for f in &faces {
-        if let Face::Bnd { c, d, upper, bc } = *f {
+        if let Face::Bnd { c, d, upper, bc, a, .. } = *f {
             let gw = ghost(&w[c], d, upper, bc, 1.0);
-            let fx = match bc { Bc::Wall(_, n) if !viscous => wall_flux(&gas, &w[c], n, d), _ => if upper { hllc(&gas, &w[c], &gw, d, false) } else { hllc(&gas, &gw, &w[c], d, false) } };
+            let fx = if upper { hllc(&gas, &w[c], &gw, d, false) } else { hllc(&gas, &gw, &w[c], d, false) };
             let out_sign = if upper { 1.0 } else { -1.0 };
-            match bc {
-                Bc::Wall(b, _) if (b as usize) < forces.len() => {
-                    let m2 = (w[c][1] * w[c][1] + w[c][2] * w[c][2] + w[c][3] * w[c][3]) / gas.sound(&w[c]).powi(2);
-                    p_wall_max = p_wall_max.max(w[c][4] * (1.0 + 0.5 * (gam - 1.0) * m2).powf(gam / (gam - 1.0)));
-                    p_star_max = p_star_max.max(fx[1 + d]);
-                    for a in 0..3 { forces[b as usize][a] += out_sign * fx[1 + a] * area; }
-                    if viscous { forces[b as usize][(d + 1) % 3] += out_sign * mu * w[c][1 + (d + 1) % 3] / (0.5 * hm) * area; forces[b as usize][(d + 2) % 3] += out_sign * mu * w[c][1 + (d + 2) % 3] / (0.5 * hm) * area; }
-                }
-                Bc::Wall(..) => {}
-                _ => { let mflow = out_sign * fx[0] * area; if mflow > 0.0 { m_out += mflow; } else { m_in -= mflow; } }
-            }
+            let mflow = out_sign * fx[0] * a * area;
+            if mflow > 0.0 { m_out += mflow; } else { m_in -= mflow; }
+        }
+    }
+    for q in 0..nf {
+        let wa = geom::norm(wall[q]);
+        if wa == 0.0 { continue; }
+        let nrm = geom::scale(wall[q], 1.0 / wa);
+        let pw = wall_p(&w, q, nrm);
+        let m2 = (w[q][1] * w[q][1] + w[q][2] * w[q][2] + w[q][3] * w[q][3]) / gas.sound(&w[q]).powi(2);
+        let b = wall_info[q].1;
+        if (b as usize) >= forces.len() { continue; }
+        p_wall_max = p_wall_max.max(w[q][4] * (1.0 + 0.5 * (gam - 1.0) * m2).powf(gam / (gam - 1.0)));
+        p_star_max = p_star_max.max(pw);
+        for k in 0..3 { forces[b as usize][k] += pw * wall[q][k] * area; }
+        if viscous {
+            let vel = [w[q][1], w[q][2], w[q][3]];
+            let vt = geom::sub(vel, geom::scale(nrm, geom::dot(vel, nrm)));
+            let dist = wall_info[q].0.clamp(0.1 * h, h) * unit;
+            for k in 0..3 { forces[b as usize][k] += mu * vt[k] / dist * wa * area; }
         }
     }
     let u_ref = if internal { speed.iter().cloned().fold(0.0, f64::max).max(1e-9) } else { (mach * c_inf).max(1e-9) };
@@ -452,17 +584,13 @@ pub fn run_compressible(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Result<(
     let mut seed: Vec<Vec<f64>> = fvel.clone();
     for f in &faces {
         match *f {
-            Face::In { l, r, d } => {
-                let [i, j, k] = ijk(fl[r]);
-                let id = g.f(d, i, j, k);
+            Face::In { l, r, d, gf, .. } => {
+                let id = gf;
                 fk[d][id] = OPEN;
                 fvel[d][id] = 0.5 * (w[l][1 + d] + w[r][1 + d]);
             }
-            Face::Bnd { c, d, upper, bc } => {
-                let mut p = ijk(fl[c]);
-                if upper { p[d] += 1; }
-                let id = g.f(d, p[0], p[1], p[2]);
-                if matches!(bc, Bc::Wall(..)) { continue; }
+            Face::Bnd { c, d, upper, gf, .. } => {
+                let id = gf;
                 fvel[d][id] = w[c][1 + d];
                 let inflow = if upper { w[c][1 + d] < 0.0 } else { w[c][1 + d] > 0.0 };
                 if inflow && (internal || (!upper && d == (0..3).max_by(|&a, &b| dir[a].abs().partial_cmp(&dir[b].abs()).unwrap()).unwrap())) { seed[d][id] = 1.0; } else { fk[d][id] = OUT; }
@@ -531,7 +659,9 @@ mod tests {
 
     #[test]
     fn supersonic_stagnation_pressure_is_the_pitot_pressure() {
-        let v = sphere(2.0, 900, 2.5, 20.0);
+        // 6 cells per radius: the bow shock stands about 0.2 R off the nose, so a coarser grid puts the shock
+        // and the stagnation point in one cell (the pitot pressure a few % low).
+        let v = sphere(2.0, 900, 1.6, 20.0);
         // At the stagnation point the pitot pressure (behind the normal part of the bow shock).
         let pmax = v["fluid"]["max"]["wallPressure"].as_f64().unwrap();
         let expect = pitot(2.0, 1.4) * 1e5;
@@ -545,7 +675,7 @@ mod tests {
         let rmax = v["fluid"]["max"]["density"].as_f64().unwrap() / rho_inf;
         assert!(rmax > 2.4 && rmax < 3.4, "ρ/ρ∞ {rmax}");
         let cd = v["fluid"]["forces"][0]["cd"].as_f64().unwrap();
-        // A sphere at Mach 2 has cd ≈ 0.95; stair steps a few cells across add pressure drag (1.2 at 6 cells
+        // A sphere at Mach 2 has cd ≈ 0.95; stair steps a few cells across add pressure drag (1.1 at 6 cells
         // per radius, 1.6 at 4): only a plausible range here.
         assert!(cd > 0.7 && cd < 1.7, "cd {cd}");
     }

@@ -1,4 +1,4 @@
-//! My3DMaker solver core: geometry, meshing and the physics solvers. The desktop backend calls
+//! MySolidAnalyzer solver core: geometry, meshing and the physics solvers. The desktop backend calls
 //! `run_job_json` natively, the web build through WebAssembly (crates/sim-wasm); both return the
 //! same binary container (out.rs).
 pub mod cfd;
@@ -32,6 +32,7 @@ pub mod piezo;
 pub mod vibro;
 pub mod s2s;
 pub mod refine;
+pub mod slivers;
 pub mod adaptive;
 pub mod vof;
 
@@ -101,8 +102,8 @@ pub fn run_job_json(json: &str, progress: &mut dyn FnMut(f64, &str) -> bool) -> 
     }
     let model = ctx.sub(0.0, 0.15, |c| Model::build(job, c))?;
     report::mesh_info(&model, &mut out);
-    // Beams and shells take part in the linear structural and the thermal analyses.
-    if !model.mesh.members.is_empty() && !matches!(analysis.as_str(), "mesh" | "static" | "modal" | "buckling" | "harmonic" | "transient" | "spectrum" | "random" | "rotor" | "thermal" | "thermalTransient" | "thermalStress" | "nonlinear" | "explicit" | "rigid" | "topology") {
+    // Beams and shells are members in the structural and thermal analyses (the others mesh their solids).
+    if !model.mesh.members.is_empty() && !crate::members::takes_members(&analysis) {
         return Err(format!("member.analysis:{analysis}"));
     }
     match analysis.as_str() {

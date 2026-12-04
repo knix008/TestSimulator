@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>My3DMaker 사용 설명서</title>
+<title>MySolidAnalyzer 사용 설명서</title>
 <style>
 :root { --bg: #f5f7fa; --surface: #ffffff; --text: #1f2328; --muted: #5b6472; --border: #d9dde3; --accent: #2563eb; --accent-soft: #e6eefc; --code-bg: #f0f2f5; --row-alt: #f7f8fa; --shadow: 0 1px 3px rgba(0,0,0,.12); }
 * { box-sizing: border-box; }
@@ -36,12 +36,12 @@ blockquote p { margin: 0; }
 </style>
 </head>
 <body>
-<header class="topbar"><b>My3DMaker</b><span>My3DMaker 사용 설명서</span><a href="UsersGuide.en.html">English</a></header>
+<header class="topbar"><b>MySolidAnalyzer</b><span>MySolidAnalyzer 사용 설명서</span><a href="UsersGuide.en.html">English</a></header>
 <div class="layout">
 <nav class="toc"><a class="l2" href="#1-화면-구성">1. 화면 구성</a><a class="l2" href="#2-시작-화면">2. 시작 화면</a><a class="l2" href="#3-프로젝트-도식">3. 프로젝트 도식</a><a class="l2" href="#4-형상">4. 형상</a><a class="l2" href="#5-엔지니어링-데이터">5. 엔지니어링 데이터</a><a class="l2" href="#6-메시">6. 메시</a><a class="l3" href="#국부-크기">국부 크기</a><a class="l3" href="#적응-세분화">적응 세분화</a><a class="l2" href="#7-하중과-지지">7. 하중과 지지</a><a class="l2" href="#8-해석">8. 해석</a><a class="l3" href="#다공성-영역-회전-영역-입자-자유-표면">다공성 영역, 회전 영역, 입자, 자유 표면</a><a class="l3" href="#압전-구조-음향-면-사이-복사-상변화">압전, 구조-음향, 면 사이 복사, 상변화</a><a class="l2" href="#9-결과">9. 결과</a><a class="l2" href="#10-설계-탐색">10. 설계 탐색</a><a class="l2" href="#11-파일-내보내기-인쇄">11. 파일, 내보내기, 인쇄</a><a class="l2" href="#12-설정">12. 설정</a><a class="l2" href="#13-단축키">13. 단축키</a><a class="l2" href="#14-정확도와-한계">14. 정확도와 한계</a></nav>
 <main>
-<h1>My3DMaker 사용 설명서</h1>
-<p>My3DMaker는 부품과 조립품을 3D로 해석하는 프로그램입니다. 구조(정적·모달·좌굴·조화·과도·응답 스펙트럼·랜덤 진동·피로·비선형·외연적 동역학·강체 동역학), 열(정상·과도·열응력), 유동(CFD, 열전달 포함, 유체-구조 연성), 전자기(정전기장·직류 전류·정자기장), 음향(모달·조화), 위상 최적화와 설계 탐색을 한 프로젝트에서 다룹니다.</p>
+<h1>MySolidAnalyzer 사용 설명서</h1>
+<p>MySolidAnalyzer는 부품과 조립품을 3D로 해석하는 프로그램입니다. 구조(정적·모달·좌굴·조화·과도·응답 스펙트럼·랜덤 진동·피로·비선형·외연적 동역학·강체 동역학), 열(정상·과도·열응력), 유동(CFD, 열전달 포함, 유체-구조 연성), 전자기(정전기장·직류 전류·정자기장), 음향(모달·조화), 위상 최적화와 설계 탐색을 한 프로젝트에서 다룹니다.</p>
 <p>해석기는 Rust로 작성되어 있습니다. 데스크톱 앱(Windows·macOS·Linux)에서는 네이티브로, 웹 브라우저에서는 같은 코드를 WebAssembly로 컴파일해 실행합니다. 결과는 두 환경에서 같습니다.</p>
 <h2 id="1-화면-구성">1. 화면 구성</h2>
 <figure><img src="images/ko/start.png" alt="시작 화면" loading="lazy" decoding="async" /><figcaption>시작 화면</figcaption></figure>

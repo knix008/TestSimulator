@@ -13,8 +13,8 @@ export const DOC_KINDS = {
 export const isDocKind = (kind) => Object.hasOwn(DOC_KINDS, kind);
 
 /** The video and its chapter sidecar (installed under doc/video/). */
-export const VIDEO_FILE = 'video/My3DMaker-Tutorial.mp4';
-export const VIDEO_CHAPTERS_FILE = 'video/My3DMaker-Tutorial.json';
+export const VIDEO_FILE = 'video/MySolidAnalyzer-Tutorial.mp4';
+export const VIDEO_CHAPTERS_FILE = 'video/MySolidAnalyzer-Tutorial.json';
 export const VIDEO_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 /** Window label of a document kind. */
@@ -30,8 +30,8 @@ export function docUrl(kind, language) {
 /** File name of the page inside doc/ ("Tutorial.html"). */
 export const docFile = (kind, language) => docUrl(kind, language)?.slice('doc/'.length) ?? null;
 
-/** The OS window title: "My3DMaker — 사용 설명서". */
-export const docWindowTitle = (name) => `My3DMaker — ${name}`;
+/** The OS window title: "MySolidAnalyzer — 사용 설명서". */
+export const docWindowTitle = (name) => `MySolidAnalyzer — ${name}`;
 
 /** Heading text without the "#" anchor the page builder adds. */
 export const headingText = (text) => String(text ?? '').replace(/\s*#\s*$/, '').replace(/\s+/g, ' ').trim();

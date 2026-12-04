@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "My3DMaker",
-  "mainBinaryName": "My3DMaker",
+  "productName": "MySolidAnalyzer",
+  "mainBinaryName": "MySolidAnalyzer",
   "version": "../package.json",
-  "identifier": "com.shkwon.my3dmaker",
+  "identifier": "com.shkwon.mysolidanalyzer",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:5584",
@@ -52,9 +52,9 @@
         "ext": [
           "my3d"
         ],
-        "name": "My3DMaker.Project",
-        "description": "My3DMaker Project",
-        "mimeType": "application/x-my3dmaker",
+        "name": "MySolidAnalyzer.Project",
+        "description": "MySolidAnalyzer Project",
+        "mimeType": "application/x-mysolidanalyzer",
         "role": "Editor"
       }
     ],
@@ -70,7 +70,7 @@
         "headerImage": "windows/installerHeader.bmp",
         "sidebarImage": "windows/installerSidebar.bmp",
         "installerHooks": "windows/hooks.nsh",
-        "startMenuFolder": "My3DMaker"
+        "startMenuFolder": "MySolidAnalyzer"
       }
     },
     "macOS": {
@@ -83,8 +83,8 @@
           "libgtk-3-0"
         ],
         "files": {
-          "/usr/share/mime/packages/my3dmaker.xml": "linux/my3dmaker.xml",
-          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-my3dmaker.png": "icons/project.png"
+          "/usr/share/mime/packages/mysolidanalyzer.xml": "linux/mysolidanalyzer.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mysolidanalyzer.png": "icons/project.png"
         },
         "postInstallScript": "linux/postinst.sh",
         "postRemoveScript": "linux/postrm.sh"
@@ -95,8 +95,8 @@
           "gtk3"
         ],
         "files": {
-          "/usr/share/mime/packages/my3dmaker.xml": "linux/my3dmaker.xml",
-          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-my3dmaker.png": "icons/project.png"
+          "/usr/share/mime/packages/mysolidanalyzer.xml": "linux/mysolidanalyzer.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-mysolidanalyzer.png": "icons/project.png"
         },
         "postInstallScript": "linux/postinst.sh",
         "postRemoveScript": "linux/postrm.sh"

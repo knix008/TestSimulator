@@ -24,7 +24,7 @@ const browser = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 const port = await freeDevPort(5800);
 // --dist: the production build in dist/ (vite preview; run `npm run build:web` first) instead of the dev server.
 const dist = args.includes('--dist');
-const vite = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), ...(dist ? ['preview'] : []), '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, MY3DMAKER_NO_HMR: '1' } });
+const vite = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), ...(dist ? ['preview'] : []), '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, MYSOLIDANALYZER_NO_HMR: '1' } });
 let viteLog = '';
 vite.stdout.on('data', (d) => { viteLog += d; });
 vite.stderr.on('data', (d) => { viteLog += d; });
@@ -72,7 +72,7 @@ try {
   page.on('Runtime.consoleAPICalled', (p) => { if (p.type === 'error' || p.type === 'warning') logs.push(`${p.type}: ${p.args.map((a) => a.value ?? a.description).join(' ')}`); });
   await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await page.send('Page.navigate', { url: `http://127.0.0.1:${port}/?nowelcome` });
-  try { await page.waitFor('Boolean(window.__my3dmaker)', { timeout: 60000, interval: 200 }); } catch (error) {
+  try { await page.waitFor('Boolean(window.__mysolidanalyzer)', { timeout: 60000, interval: 200 }); } catch (error) {
     console.log(`✘ the app did not start: ${error.message}`);
     for (const e of [...page.errors, ...logs]) console.log(`  ! ${String(e).slice(0, 800)}`);
     throw error;

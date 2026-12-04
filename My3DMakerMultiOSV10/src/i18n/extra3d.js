@@ -198,7 +198,7 @@ const T = {
   'tutorial.chapter.look': ['모양', 'Look'],
   'tutorial.chapter.output': ['저장·내보내기', 'Saving & output'],
   'tutorial.chapter.help': ['설정·도움말', 'Settings & help'],
-  'tutorial.welcome.title': ['My3DMaker에 오신 것을 환영합니다', 'Welcome to My3DMaker'],
+  'tutorial.welcome.title': ['MySolidAnalyzer에 오신 것을 환영합니다', 'Welcome to MySolidAnalyzer'],
   'tutorial.welcome.text': ['벽을 그리고 가구를 놓아 집 안 인테리어를 3D로 꾸미는 프로그램입니다. 다음을 누르면 기능을 차례로 보여 드립니다.', 'Draw walls, place furniture and design your home interior in 3D. Press Next to see each feature.'],
   'tutorial.templates.title': ['템플릿으로 시작', 'Start from a template'],
   'tutorial.templates.text': ['방 하나, 원룸, 59㎡·84㎡ 아파트, 단독주택 템플릿에서 시작하면 벽·문·창·방이 이미 그려져 있습니다.', 'Templates (a room, a studio, 59 m² and 84 m² apartments, a house) come with walls, doors, windows and rooms drawn.'],

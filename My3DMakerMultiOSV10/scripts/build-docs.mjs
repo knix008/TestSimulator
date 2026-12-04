@@ -27,7 +27,7 @@ const slug = (s, used) => {
 export function markdownToHtml(md) {
   const lines = md.replace(/\r\n/g, '\n').split('\n');
   const out = []; const toc = []; const used = new Set();
-  let title = 'My3DMaker';
+  let title = 'MySolidAnalyzer';
   let i = 0;
   const para = [];
   const flush = () => { if (para.length) { out.push(`<p>${inline(para.join(' '))}</p>`); para.length = 0; } };
@@ -131,7 +131,7 @@ blockquote p { margin: 0; }
 </style>
 </head>
 <body>
-<header class="topbar"><b>My3DMaker</b><span>${esc(title)}</span><a href="${other.href}">${esc(other.label)}</a></header>
+<header class="topbar"><b>MySolidAnalyzer</b><span>${esc(title)}</span><a href="${other.href}">${esc(other.label)}</a></header>
 <div class="layout">
 <nav class="toc">${toc.map((e) => `<a class="l${e.level}" href="#${e.id}">${esc(e.text)}</a>`).join('')}</nav>
 <main>

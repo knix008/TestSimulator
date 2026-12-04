@@ -2,8 +2,8 @@
 // project's Vite) listens on 5584, the next port free on both 127.0.0.1 and ::1 is
 // used instead; nothing is stopped. Vite starts first and tauri dev once the page answers.
 //
-// Several copies may run at once (MY3DMAKER_MULTI=1: the development build is not
-// counted against an installed My3DMaker that is open).
+// Several copies may run at once (MYSOLIDANALYZER_MULTI=1: the development build is not
+// counted against an installed MySolidAnalyzer that is open).
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,6 @@ for (;;) {
 // null removes tauri.conf.json's beforeDevCommand (--config is a JSON merge patch).
 const config = { build: { devUrl, beforeDevCommand: null } };
 tauri = spawn(process.execPath, [path.join(root, 'node_modules', '@tauri-apps', 'cli', 'tauri.js'), 'dev', '--config', JSON.stringify(config), ...process.argv.slice(2)], {
-  cwd: root, stdio: 'inherit', env: { ...process.env, MY3DMAKER_MULTI: '1' },
+  cwd: root, stdio: 'inherit', env: { ...process.env, MYSOLIDANALYZER_MULTI: '1' },
 });
 tauri.on('exit', (code) => { stopVite(); process.exit(code ?? 0); });

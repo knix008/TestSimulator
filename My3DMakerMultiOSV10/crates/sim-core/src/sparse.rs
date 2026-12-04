@@ -577,6 +577,18 @@ pub struct TwoLevel {
     chol: Vec<f64>,
 }
 
+/// Σ a·b in four running sums (lets the compiler use vector lanes; the dense coarse factor's inner loop).
+#[inline]
+fn dot4(a: &[f64], b: &[f64]) -> f64 {
+    let (ca, cb) = (a.chunks_exact(4), b.chunks_exact(4));
+    let (ra, rb) = (ca.remainder(), cb.remainder());
+    let mut s = [0.0; 4];
+    for (x, y) in ca.zip(cb) { for k in 0..4 { s[k] += x[k] * y[k]; } }
+    let mut t = (s[0] + s[1]) + (s[2] + s[3]);
+    for (x, y) in ra.iter().zip(rb) { t += x * y; }
+    t
+}
+
 fn coarse_cols(ndof: usize) -> usize { if ndof == 3 { 6 } else { 1 } }
 
 impl TwoLevel {
@@ -641,15 +653,15 @@ impl TwoLevel {
         let dmax = (0..n).map(|i| ac[i * n + i]).fold(0.0, f64::max).max(1e-300);
         for i in 0..n { ac[i * n + i] += 1e-10 * dmax; }
         for j in 0..n {
-            let mut d = ac[j * n + j];
-            for k in 0..j { d -= ac[j * n + k] * ac[j * n + k]; }
+            let (head, tail) = ac.split_at_mut((j + 1) * n);
+            let rj: Vec<f64> = head[j * n..j * n + j].to_vec();
+            let mut d = head[j * n + j] - dot4(&rj, &rj);
             if !(d > 1e-14 * dmax) { d = 1e-8 * dmax; }
             let d = d.sqrt();
-            ac[j * n + j] = d;
-            for i in j + 1..n {
-                let mut v = ac[i * n + j];
-                for k in 0..j { v -= ac[i * n + k] * ac[j * n + k]; }
-                ac[i * n + j] = v / d;
+            head[j * n + j] = d;
+            for ri in tail.chunks_exact_mut(n) {
+                let v = ri[j] - dot4(&ri[..j], &rj);
+                ri[j] = v / d;
             }
         }
         tl.chol = ac;
@@ -675,7 +687,7 @@ impl TwoLevel {
     fn coarse_solve(&self, b: &mut [f64]) {
         let n = self.ncoarse;
         let l = &self.chol;
-        for i in 0..n { let mut v = b[i]; for k in 0..i { v -= l[i * n + k] * b[k]; } b[i] = v / l[i * n + i]; }
+        for i in 0..n { let v = b[i] - dot4(&l[i * n..i * n + i], &b[..i]); b[i] = v / l[i * n + i]; }
         for i in (0..n).rev() { let mut v = b[i]; for k in i + 1..n { v -= l[k * n + i] * b[k]; } b[i] = v / l[i * n + i]; }
     }
 }

@@ -290,7 +290,7 @@ export function parseStl(bytes) {
 }
 
 /** An STL (binary) of triangles (flat x y z ×3, model units). */
-export function writeStl(tris, name = 'My3DMaker') {
+export function writeStl(tris, name = 'MySolidAnalyzer') {
   const n = Math.floor(tris.length / 9);
   const buf = new ArrayBuffer(84 + n * 50);
   const view = new DataView(buf);

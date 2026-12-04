@@ -583,7 +583,7 @@ export default {
   'error.render': "Rendering failed",
   'error.environment': "Could not load the environment light",
   'error.code.skp-unsupported': "SketchUp (.skp) files cannot be read directly. In SketchUp use Export › 3D Model to save .dae or .glb, then import that.",
-  'error.code.bad-file': "This is not a My3DMaker project file",
+  'error.code.bad-file': "This is not a MySolidAnalyzer project file",
   'error.code.format-unsupported': "This file format is not supported",
   'error.code.parse-failed': "The file could not be read",
   'error.code.empty-model': "The file has no drawable geometry",

@@ -1,4 +1,4 @@
-// npm test — every My3DMaker test, by category and group, with times and a summary at the end.
+// npm test — every MySolidAnalyzer test, by category and group, with times and a summary at the end.
 //
 //   npm test                     rust · backend · js · static · web
 //   npm test -- --quick          rust · js · static (no browser, no Tauri build; the example solves use a fast subset)
@@ -42,7 +42,7 @@ const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', 
 
 const listArg = (name) => { const i = args.indexOf(`--${name}`); return i < 0 ? null : new Set(String(args[i + 1] ?? '').split(',').filter(Boolean)); };
 let selected = ['rust', 'backend', 'js', 'static', 'web', 'desktop'];
-if (args.includes('--quick')) { selected = ['rust', 'js', 'static']; process.env.MY3DMAKER_QUICK = '1'; }
+if (args.includes('--quick')) { selected = ['rust', 'js', 'static']; process.env.MYSOLIDANALYZER_QUICK = '1'; }
 const only = listArg('only');
 if (only) selected = [...only];
 
@@ -216,7 +216,7 @@ for (const id of selected) {
       const b2 = b1.code ? b1 : await run('cargo', ['build', '--features', 'tauri/custom-protocol', '--target-dir', 'target/e2e'], { cwd: path.join(root, 'src-tauri') });
       if (b2.code) { tests.push({ group: 'build', name: 'web bundle and executable', status: 'fail', ms: b1.ms + (b2 === b1 ? 0 : b2.ms), error: b2.out.slice(-1500) }); return { tests, code: 1, out: b2.out, ms: b1.ms + b2.ms }; }
       tests.push({ group: 'build', name: 'web bundle and executable', status: 'pass', ms: b1.ms + b2.ms });
-      const exe = path.join(root, 'src-tauri', 'target', 'e2e', 'debug', process.platform === 'win32' ? 'my3dmaker.exe' : 'my3dmaker');
+      const exe = path.join(root, 'src-tauri', 'target', 'e2e', 'debug', process.platform === 'win32' ? 'mysolidanalyzer.exe' : 'mysolidanalyzer');
       const r = await run(process.execPath, ['scripts/smoke-desktop.mjs', '--exe', exe], {
         onLine: (line) => {
           const m = /^(✔|✘) desktop: (.*?)(?:: got (.*))? \[(\d+) ms\]$/.exec(line);

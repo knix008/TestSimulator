@@ -42,7 +42,7 @@ pub struct Area {
 
 /// Tests point this elsewhere so the user's own saved window is never touched.
 pub fn state_file(app: &tauri::AppHandle) -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("MY3DMAKER_CONFIG_DIR") {
+    if let Some(dir) = std::env::var_os("MYSOLIDANALYZER_CONFIG_DIR") {
         return Some(PathBuf::from(dir).join(FILE_NAME));
     }
     app.path().app_config_dir().ok().map(|dir| dir.join(FILE_NAME))
@@ -82,7 +82,7 @@ pub fn save(path: &Path, state: &WindowState) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     // Write-then-rename so a crash mid-write never leaves a broken file. The temporary file is
-    // per process and per call: several My3DMaker copies (or the delayed save and the close in one
+    // per process and per call: several MySolidAnalyzer copies (or the delayed save and the close in one
     // copy) may save at the same moment, and the last rename wins with a whole file.
     static SERIAL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let serial = SERIAL.fetch_add(1, Ordering::Relaxed);

@@ -13,8 +13,8 @@ import { installSliders } from './ui/sliders.js';
 
 // First start after the installer ran: preferences go back to their defaults, the user's data stays
 // (the desktop app hands the installer's token to the main window only).
-resetForNewInstall(globalThis.localStorage, globalThis.__MY3DMAKER_INSTALL_RESET__);
-applyInstallLanguage(globalThis.localStorage, globalThis.__MY3DMAKER_INSTALL_LANGUAGE__);
+resetForNewInstall(globalThis.localStorage, globalThis.__MYSOLIDANALYZER_INSTALL_RESET__);
+applyInstallLanguage(globalThis.localStorage, globalThis.__MYSOLIDANALYZER_INSTALL_LANGUAGE__);
 const settings = loadSettings(globalThis.localStorage);
 setLanguage(settings.language);
 // Before the first paint, so no window flashes in the wrong colours.

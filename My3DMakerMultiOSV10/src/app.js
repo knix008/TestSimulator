@@ -1,4 +1,4 @@
-// My3DMaker: the main window. A project holds the geometry, the engineering data and analysis
+// MySolidAnalyzer: the main window. A project holds the geometry, the engineering data and analysis
 // systems; the Project tab shows them as a schematic, the Model tab sets one up in 3D (outline,
 // details, picked faces) and shows its results, Engineering Data edits the materials, Design
 // Exploration varies parameters. Solving runs the Rust solver (natively on the desktop, as
@@ -900,7 +900,7 @@ async function exportStl() {
   const sys = activeSystem();
   const tris = sys?.result?.topology?.surface;
   if (!tris?.length) return notify('warning', t('notice.noTopology'));
-  await saveExport(`${safeName()}-optimized.stl`, 'stl', writeStl(tris, 'My3DMaker topology'), 'model/stl');
+  await saveExport(`${safeName()}-optimized.stl`, 'stl', writeStl(tris, 'MySolidAnalyzer topology'), 'model/stl');
 }
 
 async function exportReport() {
@@ -1370,7 +1370,7 @@ function renderShell() {
 function renderMenubar() {
   const bar = root.querySelector('#menubar');
   const onStart = state.showStart || !state.project;
-  const brand = `<div class="app-brand" data-window-drag title="My3DMaker v${VERSION}"><img class="app-brand-icon" src="${APP_ICON}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>My3DMaker</span><span class="app-brand-version" data-window-drag>v${VERSION}</span></div>`;
+  const brand = `<div class="app-brand" data-window-drag title="MySolidAnalyzer v${VERSION}"><img class="app-brand-icon" src="${APP_ICON}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MySolidAnalyzer</span><span class="app-brand-version" data-window-drag>v${VERSION}</span></div>`;
   const home = `<button class="menubar-item menubar-home ${onStart ? 'current' : ''}" data-home title="${escapeHtml(t('tip.home'))}">${icon('home')}<span>${escapeHtml(t('menu.home'))}</span></button><span class="menubar-sep"></span>`;
   const btn = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}</button>`;
   const controls = desktop ? `<div class="window-controls">${btn('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? btn('maximize', 'winRestore', 'window.restore') : btn('maximize', 'winMaximize', 'window.maximize')}${btn('close', 'winClose', 'window.close')}</div>` : '';
@@ -1379,7 +1379,7 @@ function renderMenubar() {
   const panelBtn = (id, cmd, on, glyph) => `<button class="window-button panel-toggle ${on ? 'on' : ''}" data-command="${cmd}" title="${escapeHtml(t(`panel.${on ? 'collapse' : 'expand'}${id}`))}" aria-pressed="${on}">${icon(glyph)}</button>`;
   const panels = onStart ? '' : `<div class="panel-toggles">${panelBtn('Left', 'leftPanel', state.settings.showLeftPanel, 'panelLeft')}${panelBtn('Bottom', 'bottomPanel', state.settings.showBottomPanel, 'panelBottom')}${panelBtn('Right', 'rightPanel', state.settings.showRightPanel, 'panelRight')}</div>`;
   bar.innerHTML = brand + home + Object.keys(MENUS).map((m) => `<button class="menubar-item" data-menu="${m}" title="${escapeHtml(t(`menu.${m}`))}">${icon(MENU_ICONS[m])}<span>${escapeHtml(t(`menu.${m}`))}</span></button>`).join('') + name + `<div class="menubar-drag" data-window-drag></div>${panels}${controls}`;
-  if (desktop) appWindow.setTitle(state.project && !onStart ? `${projectName()}${state.dirty ? ' *' : ''} — My3DMaker` : `My3DMaker v${VERSION}`).catch(() => {});
+  if (desktop) appWindow.setTitle(state.project && !onStart ? `${projectName()}${state.dirty ? ' *' : ''} — MySolidAnalyzer` : `MySolidAnalyzer v${VERSION}`).catch(() => {});
 }
 
 const TOOLBAR = [
@@ -2420,7 +2420,7 @@ async function start() {
   await popups.init();
   state.info = await native.appInfo().catch(() => null);
   state.solver = await solverInfo().catch(() => null);
-  document.title = `My3DMaker v${state.info?.version ?? VERSION}`;
+  document.title = `MySolidAnalyzer v${state.info?.version ?? VERSION}`;
   native.setBackendLanguage(state.settings.language);
   applySettings({});
   if (desktop) {
@@ -2437,7 +2437,7 @@ async function start() {
   renderAll();
   setInterval(() => { if (state.settings.statusClock) renderStatus(); }, 30000);
   if (desktop) await appWindow.show();
-  if (state.settings.showWelcome && state.showStart && !new URLSearchParams(location.search).has('nowelcome') && !globalThis.__MY3DMAKER_NO_WELCOME) {
+  if (state.settings.showWelcome && state.showStart && !new URLSearchParams(location.search).has('nowelcome') && !globalThis.__MYSOLIDANALYZER_NO_WELCOME) {
     welcomeOpen = true;
     const r = await popups.open('welcome', {});
     welcomeOpen = false;
@@ -2448,7 +2448,7 @@ async function start() {
 }
 
 // Test hook (E2E and smoke scripts).
-window.__my3dmaker = {
+window.__mysolidanalyzer = {
   state, commands, run, popups, t,
   get model() { return model; },
   actions: { addLightNear, moveBody, openSample, importCadText, newProject, addSystemOf, addCondition, addTemplateBody, solve, select, setTab, change, undo, redo, saveProject, openContent, updateSettings, facePicked, runStudy, fitStudy, addParameter, addGoal, addConstraint, verifyCandidate, applyCandidate, parameterCandidates, meshActive, addProbeAt, addPathAt, addExpressionOf, addSizingOf, setSection, addBooleanOp, removeBooleanOp },

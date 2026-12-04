@@ -35,7 +35,7 @@ if (!browser) {
 }
 
 const port = 9400 + Math.floor(Math.random() * 400);
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'my3dmaker-icons-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mysolidanalyzer-icons-'));
 const child = spawn(browser, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
 
 async function page() {
@@ -96,11 +96,11 @@ const images = await evaluate(`(async () => {
     context.drawImage(image, 22, 34, 120, 120);
     context.fillStyle = '#ffffff';
     context.textAlign = 'center';
-    context.font = 'bold 19px Segoe UI, sans-serif';
-    context.fillText('My3DMaker', 82, 186);
+    context.font = 'bold 17px Segoe UI, sans-serif';
+    context.fillText('MySolidAnalyzer', 82, 186);
     context.font = '12px Segoe UI, sans-serif';
     context.fillStyle = 'rgba(255,255,255,0.85)';
-    context.fillText('3D mechanical CAD', 82, 208);
+    context.fillText('3D engineering simulation', 82, 208);
     context.fillText('SHKWON', 82, 290);
   }, true);
   return { icon: icon.png, projectIcon: projectIcon.png, projectSmall: projectSmall.png, templateIcon: templateIcon.png, templateSmall: templateSmall.png, header, sidebar };
@@ -159,7 +159,7 @@ fs.copyFileSync(path.join(icons, '128x128@2x.png'), path.join(root, 'assets', 'i
 for (const [name, large, small] of [['project', images.projectIcon, images.projectSmall], ['template', images.templateIcon, images.templateSmall]]) {
   const source = path.join(root, 'assets', `${name}.png`);
   fs.writeFileSync(source, png(large));
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), `my3dmaker-${name}-icon-`));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), `mysolidanalyzer-${name}-icon-`));
   tauri([source, '--output', scratch]);
   fs.copyFileSync(path.join(scratch, 'icon.ico'), path.join(icons, `${name}.ico`));
   fs.copyFileSync(path.join(scratch, 'icon.icns'), path.join(icons, `${name}.icns`));

@@ -40,7 +40,7 @@ function send(type, data) {
   if (desktop) return native.emitTo('main', 'popup-message', { kind, type, data }).catch(() => {});
   // A frame talks to the page around it; a window of its own (the web's print window) to the page that opened it.
   const host = globalThis.opener && !globalThis.opener.closed ? globalThis.opener : globalThis.parent;
-  host?.postMessage({ my3dmaker: true, kind, type, data }, location.origin);
+  host?.postMessage({ mysolidanalyzer: true, kind, type, data }, location.origin);
   return Promise.resolve();
 }
 const result = (data) => send('result', data);
@@ -109,7 +109,7 @@ let osTitle = '';
 function setOsTitle(title) {
   if (!desktop || !title || title === osTitle) return;
   osTitle = title;
-  appWindow.setTitle(`${title} — My3DMaker v${VERSION}`).catch(() => {});
+  appWindow.setTitle(`${title} — MySolidAnalyzer v${VERSION}`).catch(() => {});
 }
 
 function frame({ glyph, title, body, foot = '', tabs = '' }) {
@@ -474,7 +474,7 @@ function settingsShortcuts() {
 // ───────────────────────── about
 
 async function renderAbout() {
-  if (!state.info) state.info = await native.appInfo().catch((error) => ({ name: 'My3DMaker', version: VERSION, error: native.errorText(error) }));
+  if (!state.info) state.info = await native.appInfo().catch((error) => ({ name: 'MySolidAnalyzer', version: VERSION, error: native.errorText(error) }));
   const info = state.info;
   const date = info.buildDate ? new Date(info.buildDate).toLocaleString() : '-';
   const build = [
@@ -531,7 +531,7 @@ function renderWelcome() {
   root.innerHTML = frame({
     glyph: 'tutorial', title: t('welcome.title'),
     body: `<div class="welcome">
-      <div class="about-top"><img class="about-icon small" src="${appIcon}" alt="" /><div><div class="about-name">My3DMaker <span class="about-version">v${escapeHtml(VERSION)}</span></div><p class="about-description">${escapeHtml(t('welcome.text'))}</p></div></div>
+      <div class="about-top"><img class="about-icon small" src="${appIcon}" alt="" /><div><div class="about-name">MySolidAnalyzer <span class="about-version">v${escapeHtml(VERSION)}</span></div><p class="about-description">${escapeHtml(t('welcome.text'))}</p></div></div>
       <ul class="welcome-list">
         <li>${icon('tutorial')}<span>${escapeHtml(t('welcome.point1'))}</span></li>
         <li>${icon('samples')}<span>${escapeHtml(t('welcome.point2'))}</span></li>
@@ -1147,7 +1147,7 @@ if (desktop) {
   }
 } else {
   window.addEventListener('message', (event) => {
-    if (event.origin === location.origin && event.data?.my3dmakerHost) onHostMessage(event.data);
+    if (event.origin === location.origin && event.data?.mysolidanalyzerHost) onHostMessage(event.data);
   });
 }
 
@@ -1155,4 +1155,4 @@ applyLook();
 render();
 
 // Test hook (E2E): state and actions of this popup.
-window.__my3dmakerPopup = { kind, state, render, close, errorReport, refresh };
+window.__mysolidanalyzerPopup = { kind, state, render, close, errorReport, refresh };

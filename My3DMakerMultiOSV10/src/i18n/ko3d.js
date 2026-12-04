@@ -599,7 +599,7 @@ export default {
   'error.render': "렌더링 실패",
   'error.environment': "환경 조명을 불러오지 못했습니다",
   'error.code.skp-unsupported': "SketchUp(.skp) 파일은 직접 읽을 수 없습니다. SketchUp에서 내보내기 › 3D 모델로 .dae 또는 .glb를 저장한 뒤 가져오세요.",
-  'error.code.bad-file': "My3DMaker 프로젝트 파일이 아닙니다",
+  'error.code.bad-file': "MySolidAnalyzer 프로젝트 파일이 아닙니다",
   'error.code.format-unsupported': "지원하지 않는 파일 형식입니다",
   'error.code.parse-failed': "파일을 읽는 중 오류가 났습니다",
   'error.code.empty-model': "파일에 그릴 수 있는 형상이 없습니다",

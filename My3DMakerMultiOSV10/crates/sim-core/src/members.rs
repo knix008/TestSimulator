@@ -131,6 +131,50 @@ pub struct Member {
 /// Whether a body's shape is a member (meshed here, not as a solid).
 pub fn is_member(node: &Node) -> bool { matches!(node.shape, Shape::Beam { .. } | Shape::ShellPlate { .. } | Shape::ShellCylinder { .. }) }
 
+/// Whether an analysis solves beams and shells as members (the structural and thermal ones). The others
+/// (fields, flow, piezoelectric, acoustic) mesh them as the solids they are: see [`as_solid`].
+pub fn takes_members(analysis: &str) -> bool {
+    matches!(analysis, "mesh" | "static" | "modal" | "buckling" | "harmonic" | "transient" | "spectrum" | "random" | "rotor"
+        | "thermal" | "thermalTransient" | "thermalStress" | "nonlinear" | "explicit" | "rigid" | "topology")
+}
+
+/// A member's true solid: a beam is its section swept along its length (a box, a round bar, a pipe, a
+/// hollow box, an I section), a flat shell a slab of its thickness, a cylindrical shell a tube. None for
+/// any other shape.
+pub fn as_solid(node: &Node) -> Option<Node> {
+    let leaf = |shape: Shape| Node { shape, placement: geom::Placement::default() };
+    // Axis Z of a cylinder, tube or extrusion turned onto the beam's axis X (local Y stays Y).
+    let along_x = |shape: Shape| Node { shape, placement: geom::Placement { position: [0.0; 3], rotation: [0.0, 90.0, 0.0] } };
+    let shape = match &node.shape {
+        Shape::Beam { length, section } => {
+            let l = *length;
+            match *section {
+                Section::Rect { width, height } => Shape::Box { size: [l, width, height] },
+                Section::Circle { diameter } => Shape::Union { children: vec![along_x(Shape::Cylinder { radius: diameter / 2.0, height: l })] },
+                Section::Tube { diameter, wall } => Shape::Union { children: vec![along_x(Shape::Tube { outer: diameter / 2.0, inner: (diameter / 2.0 - wall).max(0.0), height: l })] },
+                Section::BoxSection { width, height, wall } => Shape::Subtract { children: vec![
+                    leaf(Shape::Box { size: [l, width, height] }),
+                    // Longer than the beam: open ends with no skin left over.
+                    leaf(Shape::Box { size: [l + 2.0 * width.max(height), width - 2.0 * wall, height - 2.0 * wall] }),
+                ] },
+                Section::IBeam { .. } => {
+                    // The section (y, z) as the extrusion's profile: after the turn, profile (a, b) lies at
+                    // (y, z) = (b, −a).
+                    let points = section.outline().iter().map(|q| [-q[1], q[0]]).collect();
+                    Shape::Union { children: vec![along_x(Shape::Extrude { points, height: l })] }
+                }
+            }
+        }
+        Shape::ShellPlate { width, depth, thickness, layup } => Shape::Box { size: [*width, *depth, laminate_thickness(*thickness, layup)] },
+        Shape::ShellCylinder { radius, height, thickness, layup } => {
+            let t = laminate_thickness(*thickness, layup);
+            Shape::Tube { outer: radius + t / 2.0, inner: (radius - t / 2.0).max(0.0), height: *height }
+        }
+        _ => return None,
+    };
+    Some(Node { shape, placement: node.placement.clone() })
+}
+
 /// Meshes the member bodies (region index, shape) into `mesh`: nodes (welded where members meet,
 /// inserted among the corner nodes), shell triangles on the surface, the members' faces (beam ends and
 /// side; shell surface and edges). `h`: element size (model units).
@@ -1734,5 +1778,55 @@ mod large_tests {
         let exact = (DROP_2.powi(2) + 0.1597f64.powi(2)).sqrt();
         // Near the clamp the curl is held: a little stiffer there.
         assert!((t - exact).abs() / exact < 0.03, "tip {t} vs {exact}");
+    }
+    /// In an analysis that does not take members, a beam or shell is meshed as its true solid: inside
+    /// its section (turned and placed as the member), outside the section's box corners or bore; the
+    /// mesh holds the section's area times the length.
+    #[test]
+    fn members_become_their_solids_outside_the_member_analyses() {
+        use crate::geom::{Node, Solid};
+        use crate::model::{Job, Model};
+        use std::f64::consts::PI;
+        let shape = |s: &str| -> Node { serde_json::from_str(s).unwrap() };
+        const SECTIONS: [&str; 5] = [
+            r#"{ "kind": "rect", "width": 10, "height": 4 }"#,
+            r#"{ "kind": "circle", "diameter": 10 }"#,
+            r#"{ "kind": "tube", "diameter": 20, "wall": 2 }"#,
+            r#"{ "kind": "box", "width": 20, "height": 10, "wall": 2 }"#,
+            r#"{ "kind": "ibeam", "height": 20, "width": 10, "web": 2, "flange": 3 }"#,
+        ];
+        let beam = |k: usize| shape(&format!(r#"{{ "type": "beam", "length": 100, "section": {}, "placement": {{ "position": [10, 20, 30], "rotation": [0, 0, 90] }} }}"#, SECTIONS[k]));
+        // Local (x, y, z) of the member → world (rotation 90° about Z: x → y, y → −x).
+        let at = |x: f64, y: f64, z: f64| [10.0 - y, 20.0 + x, 30.0 + z];
+        let cases: Vec<(Node, Vec<[f64; 3]>, Vec<[f64; 3]>)> = vec![
+            (beam(0), vec![at(40.0, 4.5, 1.5)], vec![at(40.0, 5.5, 0.0), at(40.0, 0.0, 2.5), at(51.0, 0.0, 0.0)]),
+            (beam(1), vec![at(-49.0, 3.4, 3.4)], vec![at(0.0, 3.6, 3.6), at(-51.0, 0.0, 0.0)]),
+            (beam(2), vec![at(0.0, 9.0, 0.0), at(0.0, 0.0, -9.0)], vec![at(0.0, 0.0, 0.0), at(0.0, 5.0, 5.0), at(0.0, 7.5, 7.5)]),
+            (beam(3), vec![at(49.0, 9.0, 0.0), at(0.0, 0.0, 4.5)], vec![at(0.0, 0.0, 0.0), at(50.5, 9.0, 0.0)]),
+            (beam(4), vec![at(0.0, 0.0, 0.0), at(0.0, 4.5, 8.5), at(0.0, -4.5, -8.5)], vec![at(0.0, 4.0, 0.0), at(0.0, -2.0, 5.0)]),
+            (shape(r#"{ "type": "shellPlate", "width": 100, "depth": 40, "thickness": 2 }"#), vec![[49.0, 19.0, 0.9]], vec![[0.0, 0.0, 1.1], [51.0, 0.0, 0.0]]),
+            (shape(r#"{ "type": "shellCylinder", "radius": 30, "height": 100, "thickness": 2 }"#), vec![[30.9, 0.0, 49.0], [0.0, -29.1, 0.0]], vec![[0.0, 0.0, 0.0], [31.1, 0.0, 0.0], [28.9, 0.0, 0.0]]),
+        ];
+        for (i, (node, ins, outs)) in cases.iter().enumerate() {
+            let s = Solid::new(&super::as_solid(node).unwrap()).unwrap();
+            for p in ins { assert!(s.inside(*p), "case {i}: {p:?} should be inside ({})", s.sdf(*p)); }
+            for p in outs { assert!(!s.inside(*p), "case {i}: {p:?} should be outside ({})", s.sdf(*p)); }
+        }
+        // Meshed for a piezoelectric analysis (and in the mesh preview of such a system): a solid of the
+        // section's area times the length; in a static analysis still a member.
+        let areas = [(1usize, 25.0 * PI), (2, PI * (100.0 - 64.0)), (4, 2.0 * 30.0 + 2.0 * 14.0)];
+        for (k, area) in areas {
+            let job = |analysis: &str, mesh_for: &str| -> Job {
+                serde_json::from_str(&format!(r#"{{ "analysis": "{analysis}", {mesh_for} "bodies": [{{ "id": "b", "material": "steel", "shape": {{ "type": "beam", "length": 100, "section": {} }} }}], "mesh": {{ "size": 2, "order": 1 }} }}"#, SECTIONS[k])).unwrap()
+            };
+            for j in [job("piezoStatic", ""), job("mesh", r#""meshFor": "piezoStatic","#)] {
+                let m = Model::build(j, &mut crate::Ctx::silent()).unwrap();
+                assert!(m.mesh.members.is_empty(), "section {k}: no member elements");
+                let v: f64 = (0..m.mesh.tets.len()).filter(|&e| m.mesh.region[e] == 0).map(|e| m.mesh.tet_volume(e)).sum();
+                assert!((v - area * 100.0).abs() / (area * 100.0) < 0.04, "section {k}: volume {v} vs {}", area * 100.0);
+            }
+            let m = Model::build(job("static", ""), &mut crate::Ctx::silent()).unwrap();
+            assert!(!m.mesh.members.is_empty() && m.mesh.tets.is_empty(), "section {k}: a member in a static analysis");
+        }
     }
 }

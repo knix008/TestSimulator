@@ -138,6 +138,8 @@ export function buildJob(project, sys, { analysis = null, preview = false } = {}
   const pad = sys.enclosure?.padding > 0 ? sys.enclosure.padding / UNIT : 0;
   return {
     analysis: analysis ?? def.analysis,
+    // A mesh job meshes for the system's analysis (beams and shells are solids outside the structural ones).
+    ...(analysis === 'mesh' ? { meshFor: def.analysis } : {}),
     unit: UNIT,
     bodies: bodies.map((b) => ({ id: b.id, name: b.name, material: b.material, shape: bodyNode(b, project), meshSize: b.meshSize > 0 ? b.meshSize / UNIT : null })),
     materials,

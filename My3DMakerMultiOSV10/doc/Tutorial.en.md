@@ -1,4 +1,4 @@
-# My3DMaker Tutorial — Stress and vibration of a bracket
+# MySolidAnalyzer Tutorial — Stress and vibration of a bracket
 
 Starting from an empty project, this tutorial finds the static stress of an L bracket, then its natural frequencies with the same model, then compares designs by varying its thickness. It takes about fifteen minutes.
 

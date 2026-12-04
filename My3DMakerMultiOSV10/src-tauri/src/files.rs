@@ -14,9 +14,9 @@ pub const CHUNK: usize = 1 << 20;
 /// "muml" is the extension of version 1.0 projects; they still open.
 pub const DIAGRAM_EXTENSIONS: [&str; 2] = ["my3d", "stl"];
 
-/// Test hook: `MY3DMAKER_IO_DELAY_MS` slows every chunk so the progress window can be checked.
+/// Test hook: `MYSOLIDANALYZER_IO_DELAY_MS` slows every chunk so the progress window can be checked.
 fn chunk_delay() -> Option<Duration> {
-    std::env::var("MY3DMAKER_IO_DELAY_MS").ok()?.parse().ok().filter(|ms| *ms > 0).map(Duration::from_millis)
+    std::env::var("MYSOLIDANALYZER_IO_DELAY_MS").ok()?.parse().ok().filter(|ms| *ms > 0).map(Duration::from_millis)
 }
 
 fn pause() {
@@ -116,14 +116,14 @@ pub fn copy_with_progress(from: &Path, to: &Path, mut progress: impl FnMut(u64, 
 }
 
 /// Opens a file with the program the system associates with it.
-/// `MY3DMAKER_NO_OPEN` (tests) skips launching the program.
+/// `MYSOLIDANALYZER_NO_OPEN` (tests) skips launching the program.
 pub fn open_with_system(path: &Path) -> Result<(), String> {
-    if let Some(log) = std::env::var_os("MY3DMAKER_OPEN_LOG") {
+    if let Some(log) = std::env::var_os("MYSOLIDANALYZER_OPEN_LOG") {
         // Tests: record what would be opened instead of starting a program.
         let line = format!("{}\n", path.display());
         return fs::OpenOptions::new().create(true).append(true).open(log).and_then(|mut file| file.write_all(line.as_bytes())).map_err(|error| error.to_string());
     }
-    if std::env::var_os("MY3DMAKER_NO_OPEN").is_some() {
+    if std::env::var_os("MYSOLIDANALYZER_NO_OPEN").is_some() {
         return Ok(());
     }
     #[cfg(windows)]
@@ -255,7 +255,7 @@ mod tests {
         fs::write(&plan, "{}").unwrap();
         fs::write(&text, "x").unwrap();
         let args = vec![
-            "My3DMaker.exe".to_string(),
+            "MySolidAnalyzer.exe".to_string(),
             "--flag".to_string(),
             plan.to_string_lossy().to_string(),
             text.to_string_lossy().to_string(),

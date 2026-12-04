@@ -196,6 +196,9 @@ pub struct Job {
     /// Probe points (model units) whose histories are reported.
     #[serde(default)]
     pub probes: Vec<V3>,
+    /// The analysis a "mesh" job meshes for (the system's own), so the mesh is the one it will solve on.
+    #[serde(default, rename = "meshFor")]
+    pub mesh_for: Option<String>,
 }
 
 fn default_unit() -> f64 { 0.001 }
@@ -223,7 +226,12 @@ pub fn material_of(job: &Job, id: &str) -> Material {
 
 impl Model {
     pub fn build(job: Job, ctx: &mut Ctx) -> Result<Model, String> {
-        let bodies: Vec<Body> = job.bodies.iter().filter(|b| !b.suppressed).cloned().collect();
+        // Beams and shells in an analysis that does not take members (a field, a flow): their true solids.
+        let members_ok = crate::members::takes_members(job.mesh_for.as_deref().unwrap_or(&job.analysis));
+        let bodies: Vec<Body> = job.bodies.iter().filter(|b| !b.suppressed).cloned().map(|mut b| {
+            if !members_ok { if let Some(s) = crate::members::as_solid(&b.shape) { b.shape = s; } }
+            b
+        }).collect();
         if bodies.is_empty() { return Err("model.noBodies".into()); }
         let solids: Vec<Solid> = bodies.iter().map(|b| Solid::new(&b.shape)).collect::<Result<_, _>>()?;
         let mut lo = [f64::INFINITY; 3];

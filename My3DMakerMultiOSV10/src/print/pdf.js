@@ -22,7 +22,7 @@ export function pdfFromJpegPages(pages, { title = '' } = {}) {
   obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
   obj(2, `<< /Type /Pages /Kids [${pages.map((_, i) => `${pageObj(i)} 0 R`).join(' ')}] /Count ${count} >>`);
   const safe = String(title).replace(/[^\x20-\x7e]/g, '').replace(/[()\\]/g, '');
-  obj(3, `<< /Title (${safe}) /Producer (My3DMaker) >>`);
+  obj(3, `<< /Title (${safe}) /Producer (MySolidAnalyzer) >>`);
   pages.forEach((page, i) => {
     const w = +(page.widthMm * MM_PT).toFixed(2);
     const h = +(page.heightMm * MM_PT).toFixed(2);

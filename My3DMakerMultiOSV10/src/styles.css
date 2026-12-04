@@ -1,4 +1,4 @@
-/* My3DMaker — every colour comes from the theme variables (themes.js). */
+/* MySolidAnalyzer — every colour comes from the theme variables (themes.js). */
 :root {
   --font-family: "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
   --font-size: 13px;
@@ -1183,7 +1183,7 @@ html.popup-kind-color body, html.popup-kind-color #app { background: var(--surfa
 .stencil-ghost.over { border-color: var(--accent); border-style: solid; }
 .stencil-ghost svg { width: 100%; height: 100%; }
 
-/* ───────────────────────── My3DMaker: diagram canvas */
+/* ───────────────────────── MySolidAnalyzer: diagram canvas */
 .canvas-host .canvas-view.no-rulers .canvas-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .canvas-host .canvas-view.no-rulers .canvas-scroll { grid-area: 1 / 1; }
 .canvas-host .ruler { width: 100%; height: 100%; cursor: default; }

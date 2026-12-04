@@ -31,7 +31,7 @@ const freecad = findFreecad();
 if (!freecad) { console.error('FreeCAD (FreeCADCmd) was not found: install it or set FREECAD_CMD.'); process.exit(1); }
 const out = path.join(root, 'test', 'fixtures', 'cad');
 fs.mkdirSync(out, { recursive: true });
-const r = spawnSync(freecad, [path.join(root, 'scripts', 'freecad', 'step-fixtures.py')], { env: { ...process.env, MY3DMAKER_FC_OUT: out.replace(/\\/g, '/') }, encoding: 'utf8', windowsHide: true, timeout: 600000 });
+const r = spawnSync(freecad, [path.join(root, 'scripts', 'freecad', 'step-fixtures.py')], { env: { ...process.env, MYSOLIDANALYZER_FC_OUT: out.replace(/\\/g, '/') }, encoding: 'utf8', windowsHide: true, timeout: 600000 });
 process.stdout.write(r.stdout ?? '');
 process.stderr.write(r.stderr ?? '');
 if (!fs.existsSync(path.join(out, 'volumes.json'))) { console.error('FreeCAD did not write the files.'); process.exit(1); }

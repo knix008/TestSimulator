@@ -1,6 +1,6 @@
 # CAD files for the import tests, made by real FreeCAD (FreeCADCmd): each shape is written as STEP and IGES,
 # with its exact volume and area in volumes.json. Run through scripts/make-cad-fixtures.mjs (the output
-# folder comes in the environment, MY3DMAKER_FC_OUT: FreeCADCmd takes its arguments as files to open).
+# folder comes in the environment, MYSOLIDANALYZER_FC_OUT: FreeCADCmd takes its arguments as files to open).
 import json
 import math
 import os
@@ -9,7 +9,7 @@ import FreeCAD as App
 import Part
 
 V = App.Vector
-out = os.environ["MY3DMAKER_FC_OUT"]
+out = os.environ["MYSOLIDANALYZER_FC_OUT"]
 shapes = {}
 
 # A box with rounded vertical edges, then rounded top edges: cylinders, tori and spheres at the corners.

@@ -2,7 +2,7 @@
 name = "sim-wasm"
 version = "1.0.0"
 edition = "2021"
-description = "My3DMaker solver core compiled to WebAssembly for the web build"
+description = "MySolidAnalyzer solver core compiled to WebAssembly for the web build"
 authors = ["SHKWON <knix008@naver.com>"]
 license = "MIT"
 

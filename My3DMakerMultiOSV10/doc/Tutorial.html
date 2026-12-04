@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>My3DMaker 튜토리얼 — 브래킷의 응력과 진동</title>
+<title>MySolidAnalyzer 튜토리얼 — 브래킷의 응력과 진동</title>
 <style>
 :root { --bg: #f5f7fa; --surface: #ffffff; --text: #1f2328; --muted: #5b6472; --border: #d9dde3; --accent: #2563eb; --accent-soft: #e6eefc; --code-bg: #f0f2f5; --row-alt: #f7f8fa; --shadow: 0 1px 3px rgba(0,0,0,.12); }
 * { box-sizing: border-box; }
@@ -36,11 +36,11 @@ blockquote p { margin: 0; }
 </style>
 </head>
 <body>
-<header class="topbar"><b>My3DMaker</b><span>My3DMaker 튜토리얼 — 브래킷의 응력과 진동</span><a href="Tutorial.en.html">English</a></header>
+<header class="topbar"><b>MySolidAnalyzer</b><span>MySolidAnalyzer 튜토리얼 — 브래킷의 응력과 진동</span><a href="Tutorial.en.html">English</a></header>
 <div class="layout">
 <nav class="toc"><a class="l2" href="#1-프로젝트와-해석-시스템">1. 프로젝트와 해석 시스템</a><a class="l2" href="#2-형상-만들기">2. 형상 만들기</a><a class="l2" href="#3-지지와-하중">3. 지지와 하중</a><a class="l2" href="#4-메시와-해석">4. 메시와 해석</a><a class="l2" href="#5-결과-보기">5. 결과 보기</a><a class="l2" href="#6-같은-모델로-진동-해석">6. 같은 모델로 진동 해석</a><a class="l2" href="#7-설계-탐색">7. 설계 탐색</a><a class="l2" href="#8-보고서">8. 보고서</a><a class="l2" href="#다음-단계">다음 단계</a></nav>
 <main>
-<h1>My3DMaker 튜토리얼 — 브래킷의 응력과 진동</h1>
+<h1>MySolidAnalyzer 튜토리얼 — 브래킷의 응력과 진동</h1>
 <p>이 튜토리얼에서는 빈 프로젝트에서 시작해 L 브래킷의 정적 응력을 구하고, 같은 모델로 고유진동수를 구한 뒤, 두께를 매개변수로 바꿔 가며 설계를 비교합니다. 15분쯤 걸립니다.</p>
 <h2 id="1-프로젝트와-해석-시스템">1. 프로젝트와 해석 시스템</h2>
 <ol><li>시작 화면의 <b>새 해석 시스템 › 정적 구조</b>를 누릅니다. 새 프로젝트에 정적 구조 시스템이 생기고 <b>프로젝트 도식</b> 탭이 열립니다.</li><li>블록의 칸을 위에서 아래로 따라가면 됩니다: 엔지니어링 데이터 → 형상 → 모델 → 설정 → 해 → 결과.</li></ol>

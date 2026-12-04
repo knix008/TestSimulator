@@ -8,7 +8,7 @@ import { resultItems, displayOf, chartsOf } from '../../src/sim/results.js';
 import { solve } from './wasm-helper.mjs';
 
 const QUICK = ['cantilever', 'plateHole', 'plasticBar', 'contactBlocks', 'modalBeam', 'harmonicBeam', 'heatSink', 'thermalStress', 'ductFlow', 'busbar', 'capacitor', 'roomModes'];
-const list = process.env.MY3DMAKER_QUICK ? SAMPLES.filter((s) => QUICK.includes(s.id)) : SAMPLES;
+const list = process.env.MYSOLIDANALYZER_QUICK ? SAMPLES.filter((s) => QUICK.includes(s.id)) : SAMPLES;
 
 for (const s of list) {
   test(`example ${s.id} solves`, () => {

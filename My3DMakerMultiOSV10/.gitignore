@@ -15,12 +15,12 @@ public/doc/
 
 # Installers (npm run build:win / build:mac / build:linux / build:all)
 release/
-/My3DMaker-*.exe
-/My3DMaker-*.msi
-/My3DMaker-*.dmg
-/My3DMaker-*.deb
-/My3DMaker-*.rpm
-/My3DMaker-*.AppImage
+/MySolidAnalyzer-*.exe
+/MySolidAnalyzer-*.msi
+/MySolidAnalyzer-*.dmg
+/MySolidAnalyzer-*.deb
+/MySolidAnalyzer-*.rpm
+/MySolidAnalyzer-*.AppImage
 
 
 *.mp4

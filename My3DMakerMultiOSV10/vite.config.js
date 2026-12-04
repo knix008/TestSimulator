@@ -22,8 +22,8 @@ export default defineConfig({
     __BUILD_DATE__: JSON.stringify(new Date().toISOString()),
     __BUILD_COMMIT__: JSON.stringify(commit),
   },
-  // MY3DMAKER_NO_HMR: test servers — an edit while tests run must not reload the app under test.
-  server: { port: 5584, strictPort: true, hmr: process.env.MY3DMAKER_NO_HMR ? false : undefined, watch: { ignored: ['**/src-tauri/**', '**/crates/**', '**/target/**', '**/test-results/**', '**/doc/**', '**/samples/**', '**/release/**', '**/dist/**'] } },
+  // MYSOLIDANALYZER_NO_HMR: test servers — an edit while tests run must not reload the app under test.
+  server: { port: 5584, strictPort: true, hmr: process.env.MYSOLIDANALYZER_NO_HMR ? false : undefined, watch: { ignored: ['**/src-tauri/**', '**/crates/**', '**/target/**', '**/test-results/**', '**/doc/**', '**/samples/**', '**/release/**', '**/dist/**'] } },
   optimizeDeps: { entries: ['index.html'] },
   build: {
     target: 'es2022',

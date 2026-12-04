@@ -1,54 +1,54 @@
 [
   {
     "name": "app: loads with the start page",
-    "eval": "Boolean(window.__my3dmaker) && Boolean(document.querySelector('.start-board .start-card-templates'))",
+    "eval": "Boolean(window.__mysolidanalyzer) && Boolean(document.querySelector('.start-board .start-card-templates'))",
     "expect": "true",
     "wait": 800,
-    "until": "Boolean(window.__my3dmaker)"
+    "until": "Boolean(window.__mysolidanalyzer)"
   },
   {
     "name": "app: a new analysis system from the start page",
-    "eval": "(async()=>{ window.__my3dmaker.actions.updateSettings({ language: 'ko', showWelcome: false }); document.querySelector('[data-start=\"new-system\"][data-value=\"static\"]').click(); await new Promise(r=>setTimeout(r,400)); const s = window.__my3dmaker.state; return s.project.systems.length + ':' + s.project.systems[0].type + ':' + s.tab })()",
+    "eval": "(async()=>{ window.__mysolidanalyzer.actions.updateSettings({ language: 'ko', showWelcome: false }); document.querySelector('[data-start=\"new-system\"][data-value=\"static\"]').click(); await new Promise(r=>setTimeout(r,400)); const s = window.__mysolidanalyzer.state; return s.project.systems.length + ':' + s.project.systems[0].type + ':' + s.tab })()",
     "expect": "^1:static:project$",
     "wait": 400,
     "shot": "schematic"
   },
   {
     "name": "geometry: a box from the ribbon",
-    "eval": "(async()=>{ const a = window.__my3dmaker.actions; a.setTab('model'); await new Promise(r=>setTimeout(r,300)); document.querySelector('[data-command=\"tpl:box\"]').click(); return window.__my3dmaker.state.project.bodies.length })()",
+    "eval": "(async()=>{ const a = window.__mysolidanalyzer.actions; a.setTab('model'); await new Promise(r=>setTimeout(r,300)); document.querySelector('[data-command=\"tpl:box\"]').click(); return window.__mysolidanalyzer.state.project.bodies.length })()",
     "expect": "^1$",
     "wait": 300
   },
   {
     "name": "geometry: a dimension through its stepper",
-    "eval": "(async()=>{ const st = document.querySelector('.stepper[data-stepper$=\".params.width\"]'); st.querySelector('[data-step-dir=\"1\"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup')); await new Promise(r=>setTimeout(r,200)); return window.__my3dmaker.state.project.bodies[0].params.width })()",
+    "eval": "(async()=>{ const st = document.querySelector('.stepper[data-stepper$=\".params.width\"]'); st.querySelector('[data-step-dir=\"1\"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup')); await new Promise(r=>setTimeout(r,200)); return window.__mysolidanalyzer.state.project.bodies[0].params.width })()",
     "expect": "^101$",
     "wait": 200
   },
   {
     "name": "mesh: the setup mesh is made",
-    "eval": "(async()=>{ for (let i=0;i<100&&!window.__my3dmaker.state.setupMesh?.info?.faces?.length;i++) await new Promise(r=>setTimeout(r,50)); return Boolean(window.__my3dmaker.state.setupMesh?.info?.faces?.length) })()",
+    "eval": "(async()=>{ for (let i=0;i<100&&!window.__mysolidanalyzer.state.setupMesh?.info?.faces?.length;i++) await new Promise(r=>setTimeout(r,50)); return Boolean(window.__mysolidanalyzer.state.setupMesh?.info?.faces?.length) })()",
     "expect": "true",
-    "until": "Boolean(window.__my3dmaker.state.setupMesh?.info)",
+    "until": "Boolean(window.__mysolidanalyzer.state.setupMesh?.info)",
     "wait": 300,
     "shot": "geometry"
   },
   {
     "name": "setup: fixed support on the −X face",
-    "eval": "(()=>{ const a = window.__my3dmaker.actions; const s = window.__my3dmaker.state; a.addCondition('fixed'); const info = s.setupMesh.info; const i = info.faces.findIndex(f => f.n[0] < -0.9); const m = window.__my3dmaker.model; a.facePicked({ face: i, body: info.faces[i].body, sig: m.sigOf(i, info) }); return s.project.systems[0].bcs[0].faces.length })()",
+    "eval": "(()=>{ const a = window.__mysolidanalyzer.actions; const s = window.__mysolidanalyzer.state; a.addCondition('fixed'); const info = s.setupMesh.info; const i = info.faces.findIndex(f => f.n[0] < -0.9); const m = window.__mysolidanalyzer.model; a.facePicked({ face: i, body: info.faces[i].body, sig: m.sigOf(i, info) }); return s.project.systems[0].bcs[0].faces.length })()",
     "expect": "^1$",
     "wait": 200
   },
   {
     "name": "setup: a force on the +X face",
-    "eval": "(()=>{ const a = window.__my3dmaker.actions; const s = window.__my3dmaker.state; a.addCondition('force'); const info = s.setupMesh.info; const i = info.faces.findIndex(f => f.n[0] > 0.9); a.facePicked({ face: i, body: info.faces[i].body, sig: window.__my3dmaker.model.sigOf(i, info) }); return s.project.systems[0].bcs[1].faces.length })()",
+    "eval": "(()=>{ const a = window.__mysolidanalyzer.actions; const s = window.__mysolidanalyzer.state; a.addCondition('force'); const info = s.setupMesh.info; const i = info.faces.findIndex(f => f.n[0] > 0.9); a.facePicked({ face: i, body: info.faces[i].body, sig: window.__mysolidanalyzer.model.sigOf(i, info) }); return s.project.systems[0].bcs[1].faces.length })()",
     "expect": "^1$",
     "wait": 300,
     "shot": "setup"
   },
   {
     "name": "solve: static solution",
-    "eval": "(async()=>{ const r = await window.__my3dmaker.actions.solve(); return r.result.max.displacement > 0 && window.__my3dmaker.state.project.systems[0].status })()",
+    "eval": "(async()=>{ const r = await window.__mysolidanalyzer.actions.solve(); return r.result.max.displacement > 0 && window.__mysolidanalyzer.state.project.systems[0].status })()",
     "expect": "^solved$",
     "wait": 800,
     "shot": "result"
@@ -65,109 +65,109 @@
   },
   {
     "name": "tools: every tool name on one line",
-    "eval": "(async()=>{ const a=window.__my3dmaker.actions; a.setTab('model'); await new Promise(r=>setTimeout(r,200)); const two=[]; const was=window.__my3dmaker.state.cmTab; for (const tab of ['geometry','setup','mesh','solution','display']) { document.querySelector('#left-panel [data-cm-tab=\"'+tab+'\"]').click(); await new Promise(r=>setTimeout(r,80)); for (const sp of document.querySelectorAll('#left-panel .lt-body span')) { const lh=parseFloat(getComputedStyle(sp).lineHeight); if (sp.getBoundingClientRect().height > lh * 1.5) two.push(sp.textContent); } } document.querySelector('#left-panel [data-cm-tab=\"'+was+'\"]')?.click(); await new Promise(r=>setTimeout(r,80)); return String(two.length) })()",
+    "eval": "(async()=>{ const a=window.__mysolidanalyzer.actions; a.setTab('model'); await new Promise(r=>setTimeout(r,200)); const two=[]; const was=window.__mysolidanalyzer.state.cmTab; for (const tab of ['geometry','setup','mesh','solution','display']) { document.querySelector('#left-panel [data-cm-tab=\"'+tab+'\"]').click(); await new Promise(r=>setTimeout(r,80)); for (const sp of document.querySelectorAll('#left-panel .lt-body span')) { const lh=parseFloat(getComputedStyle(sp).lineHeight); if (sp.getBoundingClientRect().height > lh * 1.5) two.push(sp.textContent); } } document.querySelector('#left-panel [data-cm-tab=\"'+was+'\"]')?.click(); await new Promise(r=>setTimeout(r,80)); return String(two.length) })()",
     "expect": "^0$"
   },
   {
     "name": "results: reactions in the table",
-    "eval": "(()=>{ window.__my3dmaker.state.bottomTab = 'table'; document.querySelector('[data-bottom-tab=\"table\"]').click(); return document.querySelectorAll('.bottom-tables table').length > 0 })()",
+    "eval": "(()=>{ window.__mysolidanalyzer.state.bottomTab = 'table'; document.querySelector('[data-bottom-tab=\"table\"]').click(); return document.querySelectorAll('.bottom-tables table').length > 0 })()",
     "expect": "true",
     "wait": 200
   },
   {
     "name": "units: SI shows pascals",
-    "eval": "(async()=>{ window.__my3dmaker.actions.updateSettings({ unitSystem: 'si' }); await new Promise(r=>setTimeout(r,200)); const t = document.querySelector('#statusbar').textContent; window.__my3dmaker.actions.updateSettings({ unitSystem: 'mm' }); return t.includes('Pa') && !t.includes('MPa') })()",
+    "eval": "(async()=>{ window.__mysolidanalyzer.actions.updateSettings({ unitSystem: 'si' }); await new Promise(r=>setTimeout(r,200)); const t = document.querySelector('#statusbar').textContent; window.__mysolidanalyzer.actions.updateSettings({ unitSystem: 'mm' }); return t.includes('Pa') && !t.includes('MPa') })()",
     "expect": "true",
     "wait": 200
   },
   {
     "name": "edit: undo and redo",
-    "eval": "(()=>{ const a = window.__my3dmaker.actions; const p = () => window.__my3dmaker.state.project; const n = p().systems[0].bcs.length; a.undo(); const after = p().systems[0].bcs[1].faces.length; a.redo(); return n + ':' + after + ':' + p().systems[0].bcs[1].faces.length })()",
+    "eval": "(()=>{ const a = window.__mysolidanalyzer.actions; const p = () => window.__mysolidanalyzer.state.project; const n = p().systems[0].bcs.length; a.undo(); const after = p().systems[0].bcs[1].faces.length; a.redo(); return n + ':' + after + ':' + p().systems[0].bcs[1].faces.length })()",
     "expect": "^2:0:1$",
     "wait": 200
   },
   {
     "name": "tabs: engineering data and design exploration",
-    "eval": "(async()=>{ const a = window.__my3dmaker.actions; a.setTab('data'); await new Promise(r=>setTimeout(r,200)); const d = Boolean(document.querySelector('.data-tab .data-props') && document.querySelector('.data-list .data-mat')); a.setTab('study'); await new Promise(r=>setTimeout(r,200)); return d && Boolean(document.querySelector('.study-tab')) })()",
+    "eval": "(async()=>{ const a = window.__mysolidanalyzer.actions; a.setTab('data'); await new Promise(r=>setTimeout(r,200)); const d = Boolean(document.querySelector('.data-tab .data-props') && document.querySelector('.data-list .data-mat')); a.setTab('study'); await new Promise(r=>setTimeout(r,200)); return d && Boolean(document.querySelector('.study-tab')) })()",
     "expect": "true",
     "wait": 200,
     "shot": "study"
   },
   {
     "name": "examples: modal example with animation",
-    "eval": "(async()=>{ const a = window.__my3dmaker.actions; const s = window.__my3dmaker.state; s.dirty = false; await a.openSample('modalBeam'); const r = await a.solve(); a.select({ kind: 'result', id: s.project.systems[0].id + ':mode:0' }); window.__my3dmaker.model.startAnimation(); await new Promise(r=>setTimeout(r,500)); const on = window.__my3dmaker.model.view.animating; window.__my3dmaker.model.stopAnimation(); return r.modes.length + ':' + on })()",
+    "eval": "(async()=>{ const a = window.__mysolidanalyzer.actions; const s = window.__mysolidanalyzer.state; s.dirty = false; await a.openSample('modalBeam'); const r = await a.solve(); a.select({ kind: 'result', id: s.project.systems[0].id + ':mode:0' }); window.__mysolidanalyzer.model.startAnimation(); await new Promise(r=>setTimeout(r,500)); const on = window.__mysolidanalyzer.model.view.animating; window.__mysolidanalyzer.model.stopAnimation(); return r.modes.length + ':' + on })()",
     "expect": "^8:true$",
     "wait": 300,
     "shot": "modal"
   },
   {
     "name": "examples: thermal example",
-    "eval": "(async()=>{ const a = window.__my3dmaker.actions; const s = window.__my3dmaker.state; s.dirty = false; await a.openSample('heatSink'); const r = await a.solve(); return r.result.max.temperature > 25 })()",
+    "eval": "(async()=>{ const a = window.__mysolidanalyzer.actions; const s = window.__mysolidanalyzer.state; s.dirty = false; await a.openSample('heatSink'); const r = await a.solve(); return r.result.max.temperature > 25 })()",
     "expect": "true",
     "wait": 300,
     "shot": "thermal"
   },
   {
     "name": "language: English",
-    "eval": "(async()=>{ window.__my3dmaker.actions.updateSettings({ language: 'en' }); await new Promise(r=>setTimeout(r,200)); const t = document.querySelector('#menubar').textContent; window.__my3dmaker.actions.updateSettings({ language: 'ko' }); return t.includes('Solve') && t.includes('Help') })()",
+    "eval": "(async()=>{ window.__mysolidanalyzer.actions.updateSettings({ language: 'en' }); await new Promise(r=>setTimeout(r,200)); const t = document.querySelector('#menubar').textContent; window.__mysolidanalyzer.actions.updateSettings({ language: 'ko' }); return t.includes('Solve') && t.includes('Help') })()",
     "expect": "true",
     "wait": 200
   },
   {
     "name": "file: save and reopen keeps the model",
-    "eval": "(async()=>{ const s = window.__my3dmaker.state; const before = JSON.stringify(s.project.bodies); const text = JSON.stringify(s.project, (k, v) => (k === 'result' ? undefined : v)); await window.__my3dmaker.actions.openContent('copy.my3d', text); return JSON.stringify(s.project.bodies) === before && s.project.systems[0].status })()",
+    "eval": "(async()=>{ const s = window.__mysolidanalyzer.state; const before = JSON.stringify(s.project.bodies); const text = JSON.stringify(s.project, (k, v) => (k === 'result' ? undefined : v)); await window.__mysolidanalyzer.actions.openContent('copy.my3d', text); return JSON.stringify(s.project.bodies) === before && s.project.systems[0].status })()",
     "expect": "^(outdated|setup)$",
     "wait": 300
   },
   {
     "name": "results: a section plane cuts and moves",
-    "eval": "(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; s.dirty=false; await a.openSample('cantilever'); await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':vonMises'}); a.setSection({ enabled:true, axis:'x', offset:0.3, clip:true }); await new Promise(r=>setTimeout(r,300)); const v=window.__my3dmaker.model.view; const cap=v.overlay.children.find(o=>o.userData.cap); const x1=v.section.point[0]; a.setSection({ offset:0.8 }); await new Promise(r=>setTimeout(r,200)); const ok=(cap?.geometry.getAttribute('position').count>0) && v.renderer.localClippingEnabled && v.section.point[0]>x1 && Boolean(document.querySelector('[data-stepper=\"k|ratio|$section.offset\"]')); a.setSection({ enabled:false }); return ok })()",
+    "eval": "(async()=>{ const a=window.__mysolidanalyzer.actions; const s=window.__mysolidanalyzer.state; s.dirty=false; await a.openSample('cantilever'); await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':vonMises'}); a.setSection({ enabled:true, axis:'x', offset:0.3, clip:true }); await new Promise(r=>setTimeout(r,300)); const v=window.__mysolidanalyzer.model.view; const cap=v.overlay.children.find(o=>o.userData.cap); const x1=v.section.point[0]; a.setSection({ offset:0.8 }); await new Promise(r=>setTimeout(r,200)); const ok=(cap?.geometry.getAttribute('position').count>0) && v.renderer.localClippingEnabled && v.section.point[0]>x1 && Boolean(document.querySelector('[data-stepper=\"k|ratio|$section.offset\"]')); a.setSection({ enabled:false }); return ok })()",
     "expect": "true",
     "wait": 300,
     "shot": "section"
   },
   {
     "name": "results: a probe shows its value",
-    "eval": "(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; a.addProbeAt([100,0,5]); await new Promise(r=>setTimeout(r,300)); const v=window.__my3dmaker.model.probeValues(); return s.project.systems[0].probes.length + ':' + (v[0]?.value>0) + ':' + document.querySelectorAll('.sv-label.probe').length })()",
+    "eval": "(async()=>{ const a=window.__mysolidanalyzer.actions; const s=window.__mysolidanalyzer.state; a.addProbeAt([100,0,5]); await new Promise(r=>setTimeout(r,300)); const v=window.__mysolidanalyzer.model.probeValues(); return s.project.systems[0].probes.length + ':' + (v[0]?.value>0) + ':' + document.querySelectorAll('.sv-label.probe').length })()",
     "expect": "^1:true:1$",
     "wait": 300,
     "shot": "probe"
   },
   {
     "name": "results: vector arrows of the heat flux",
-    "eval": "(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; s.dirty=false; await a.openSample('heatSink'); await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':flux'}); await new Promise(r=>setTimeout(r,400)); return window.__my3dmaker.model.view.arrowCount > 10 })()",
+    "eval": "(async()=>{ const a=window.__mysolidanalyzer.actions; const s=window.__mysolidanalyzer.state; s.dirty=false; await a.openSample('heatSink'); await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':flux'}); await new Promise(r=>setTimeout(r,400)); return window.__mysolidanalyzer.model.view.arrowCount > 10 })()",
     "expect": "true",
     "wait": 300,
     "shot": "arrows"
   },
   {
     "name": "geometry: subtract a tool body",
-    "eval": "(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; s.dirty=false; await a.newProject(); a.addSystemOf('static'); a.setTab('model'); a.addTemplateBody('box'); a.addTemplateBody('cylinder'); const [b1,b2]=s.project.bodies; a.change('op.edit', () => { b2.position=[0,0,0]; }, { geometry:true }); a.addBooleanOp(b1.id,'subtract',b2.id); return s.project.bodies[1].tool })()",
+    "eval": "(async()=>{ const a=window.__mysolidanalyzer.actions; const s=window.__mysolidanalyzer.state; s.dirty=false; await a.newProject(); a.addSystemOf('static'); a.setTab('model'); a.addTemplateBody('box'); a.addTemplateBody('cylinder'); const [b1,b2]=s.project.bodies; a.change('op.edit', () => { b2.position=[0,0,0]; }, { geometry:true }); a.addBooleanOp(b1.id,'subtract',b2.id); return s.project.bodies[1].tool })()",
     "expect": "true",
     "wait": 300
   },
   {
     "name": "geometry: the tool body cuts a hole",
-    "eval": "(async()=>{ for (let i = 0; i < 150; i++) { const m = window.__my3dmaker.state.setupMesh; if (m?.info) return m.info.bodies.length + ':' + m.info.faces.length; await new Promise(r => setTimeout(r, 200)); } return 'no mesh' })()",
+    "eval": "(async()=>{ for (let i = 0; i < 150; i++) { const m = window.__mysolidanalyzer.state.setupMesh; if (m?.info) return m.info.bodies.length + ':' + m.info.faces.length; await new Promise(r => setTimeout(r, 200)); } return 'no mesh' })()",
     "expect": "^1:7$",
     "wait": 300,
     "shot": "boolean"
   },
   {
     "name": "app: no errors in the log",
-    "eval": "JSON.stringify(window.__my3dmaker.state.log.filter(l => l.kind === 'error').map(l => l.text))",
+    "eval": "JSON.stringify(window.__mysolidanalyzer.state.log.filter(l => l.kind === 'error').map(l => l.text))",
     "expect": "^\\[\\]$"
   },
   {
     "name": "geometry: round bodies show their exact shape, not the mesh",
-    "eval": "(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; s.dirty=false; await a.openSample('plateHole'); a.setTab('model'); a.select({ kind: 'body', id: s.project.bodies[0].id }); const v=window.__my3dmaker.model.view; for(let i=0;i<100&&!v.geo.bodies.length;i++) await new Promise(r=>setTimeout(r,100)); const b=v.geo.bodies[0]; const p=b.base; let worst=0, rim=0; const e=b.edgeBase; for(let i=0;i<e.length;i+=3){ const r=Math.hypot(e[i],e[i+1]); if(r<15){ rim++; worst=Math.max(worst, Math.abs(r-10)); } } return v.geo.visible + ':' + (rim>200) + ':' + (worst<0.01) + ':' + (p.length>0) })()",
+    "eval": "(async()=>{ const a=window.__mysolidanalyzer.actions; const s=window.__mysolidanalyzer.state; s.dirty=false; await a.openSample('plateHole'); a.setTab('model'); a.select({ kind: 'body', id: s.project.bodies[0].id }); const v=window.__mysolidanalyzer.model.view; for(let i=0;i<100&&!v.geo.bodies.length;i++) await new Promise(r=>setTimeout(r,100)); const b=v.geo.bodies[0]; const p=b.base; let worst=0, rim=0; const e=b.edgeBase; for(let i=0;i<e.length;i+=3){ const r=Math.hypot(e[i],e[i+1]); if(r<15){ rim++; worst=Math.max(worst, Math.abs(r-10)); } } return v.geo.visible + ':' + (rim>200) + ':' + (worst<0.01) + ':' + (p.length>0) })()",
     "expect": "^true:true:true:true$",
     "wait": 200,
     "shot": "round"
   },
   {
     "name": "geometry: a dragged body moves as a whole",
-    "eval": "(async()=>{ const v=window.__my3dmaker.model.view; const t=v.moveTarget; if(!t) return 'no handles'; v.moverAnchor.position.x += 50; v.mover.dispatchEvent({type:'objectChange'}); const g=v.geo.bodies.find(b=>b.id===t.body); const moved=g.object.position.x; v.moverAnchor.position.x -= 50; v.mover.dispatchEvent({type:'objectChange'}); return Math.round(moved) + ':' + Math.round(g.object.position.x) })()",
+    "eval": "(async()=>{ const v=window.__mysolidanalyzer.model.view; const t=v.moveTarget; if(!t) return 'no handles'; v.moverAnchor.position.x += 50; v.mover.dispatchEvent({type:'objectChange'}); const g=v.geo.bodies.find(b=>b.id===t.body); const moved=g.object.position.x; v.moverAnchor.position.x -= 50; v.mover.dispatchEvent({type:'objectChange'}); return Math.round(moved) + ':' + Math.round(g.object.position.x) })()",
     "expect": "^50:0$"
   },
   {
@@ -177,86 +177,86 @@
   },
   {
     "name": "tools: in the left panel on the Model tab, above the view when it is collapsed",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const w=(ms)=>new Promise(r=>setTimeout(r,ms)); a.setTab('model'); await w(200); const inLeft=Boolean(document.querySelector('#left-panel .lt-body [data-command]')) && document.querySelector('#palette-host').hidden; app.run('leftPanel'); await w(200); const above=!document.querySelector('#palette-host').hidden && Boolean(document.querySelector('#palette-host [data-command]')); app.run('leftPanel'); await w(200); a.setTab('project'); await w(200); const project=!document.querySelector('#left-panel .lt-body') && document.querySelector('#palette-host').hidden; a.setTab('model'); await w(200); return [inLeft, above, project].join(':') })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const w=(ms)=>new Promise(r=>setTimeout(r,ms)); a.setTab('model'); await w(200); const inLeft=Boolean(document.querySelector('#left-panel .lt-body [data-command]')) && document.querySelector('#palette-host').hidden; app.run('leftPanel'); await w(200); const above=!document.querySelector('#palette-host').hidden && Boolean(document.querySelector('#palette-host [data-command]')); app.run('leftPanel'); await w(200); a.setTab('project'); await w(200); const project=!document.querySelector('#left-panel .lt-body') && document.querySelector('#palette-host').hidden; a.setTab('model'); await w(200); return [inLeft, above, project].join(':') })()",
     "expect": "^true:true:true$"
   },
   {
     "name": "load steps: a condition lists its multiplier per step",
-    "eval": "(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; s.dirty=false; await a.openSample('bracketSteps'); a.setTab('model'); const sys=s.project.systems[0]; const bc=sys.bcs.find(b=>b.name==='Down'); a.select({ kind:'bc', id: bc.id }); await new Promise(r=>setTimeout(r,200)); const keys=[...document.querySelectorAll('[data-stepper*=\".stepFactors.\"]')].map(x=>x.dataset.stepper); const vals=[...document.querySelectorAll('[data-stepper*=\".stepFactors.\"] input')].map(x=>x.value); return keys.length + ':' + vals.join(',') })()",
+    "eval": "(async()=>{ const a=window.__mysolidanalyzer.actions; const s=window.__mysolidanalyzer.state; s.dirty=false; await a.openSample('bracketSteps'); a.setTab('model'); const sys=s.project.systems[0]; const bc=sys.bcs.find(b=>b.name==='Down'); a.select({ kind:'bc', id: bc.id }); await new Promise(r=>setTimeout(r,200)); const keys=[...document.querySelectorAll('[data-stepper*=\".stepFactors.\"]')].map(x=>x.dataset.stepper); const vals=[...document.querySelectorAll('[data-stepper*=\".stepFactors.\"] input')].map(x=>x.value); return keys.length + ':' + vals.join(',') })()",
     "expect": "^3:0\\.5,1,0$",
     "wait": 200,
     "shot": "step-factors"
   },
   {
     "name": "load steps: the result shows each step, charts and a table per step",
-    "eval": "(async()=>{ const a=window.__my3dmaker.actions; const s=window.__my3dmaker.state; const sys=s.project.systems[0]; const r=await a.solve(); const n=r.loadSteps.steps.length; a.select({ kind:'result', id: sys.id+':displacement' }); await new Promise(r=>setTimeout(r,300)); const sel=document.querySelector('select[data-select=\"$loadStep\"]'); if(!sel) return 'no step select'; const opts=sel.options.length; const last=window.__my3dmaker.model.shown.display.values; sel.value='0'; sel.dispatchEvent(new Event('change',{bubbles:true})); await new Promise(r=>setTimeout(r,300)); const first=window.__my3dmaker.model.shown.display.values; const mx=(v)=>v.reduce((m,x)=>Math.max(m,x),0); const ratio=mx(first)/mx(r.loadSteps.steps[1].result.fields.displacement); const legend=document.querySelector('.sv-legend-note')?.textContent ?? ''; return n + ':' + opts + ':' + (Math.abs(ratio-0.5)<1e-3) + ':' + (first!==last) + ':' + /(Step|단계) 1/.test(legend) })()",
+    "eval": "(async()=>{ const a=window.__mysolidanalyzer.actions; const s=window.__mysolidanalyzer.state; const sys=s.project.systems[0]; const r=await a.solve(); const n=r.loadSteps.steps.length; a.select({ kind:'result', id: sys.id+':displacement' }); await new Promise(r=>setTimeout(r,300)); const sel=document.querySelector('select[data-select=\"$loadStep\"]'); if(!sel) return 'no step select'; const opts=sel.options.length; const last=window.__mysolidanalyzer.model.shown.display.values; sel.value='0'; sel.dispatchEvent(new Event('change',{bubbles:true})); await new Promise(r=>setTimeout(r,300)); const first=window.__mysolidanalyzer.model.shown.display.values; const mx=(v)=>v.reduce((m,x)=>Math.max(m,x),0); const ratio=mx(first)/mx(r.loadSteps.steps[1].result.fields.displacement); const legend=document.querySelector('.sv-legend-note')?.textContent ?? ''; return n + ':' + opts + ':' + (Math.abs(ratio-0.5)<1e-3) + ':' + (first!==last) + ':' + /(Step|단계) 1/.test(legend) })()",
     "expect": "^3:3:true:true:true$",
     "wait": 400,
     "shot": "step-result"
   },
   {
     "name": "CAD: a STEP assembly comes in as three placed bodies",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.newProject(); a.addSystemOf('static'); const txt=await (await fetch('/test/fixtures/cad/assembly.step')).text(); const ids=await a.importCadText('assembly.step', txt); const v=app.model.view; for(let i=0;i<300&&v.geo.bodies.length<3;i++) await new Promise(r=>setTimeout(r,100)); a.select({kind:'geometry'}); v.fit(); await new Promise(r=>setTimeout(r,600)); return ids.length + ':' + s.project.bodies.length + ':' + v.geo.bodies.length + ':' + s.project.bodies.map(b=>b.name).join(',') })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; s.dirty=false; await a.newProject(); a.addSystemOf('static'); const txt=await (await fetch('/test/fixtures/cad/assembly.step')).text(); const ids=await a.importCadText('assembly.step', txt); const v=app.model.view; for(let i=0;i<300&&v.geo.bodies.length<3;i++) await new Promise(r=>setTimeout(r,100)); a.select({kind:'geometry'}); v.fit(); await new Promise(r=>setTimeout(r,600)); return ids.length + ':' + s.project.bodies.length + ':' + v.geo.bodies.length + ':' + s.project.bodies.map(b=>b.name).join(',') })()",
     "expect": "^3:3:3:Bracket,PlateA,PlateB$",
     "wait": 300,
     "shot": "cad-assembly"
   },
   {
     "name": "CAD: an IGES part meshes",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.newProject(); a.addSystemOf('static'); const txt=await (await fetch('/test/fixtures/cad/plate.iges')).text(); await a.importCadText('plate.iges', txt); const r=await a.meshActive(); const v=app.model.view; for(let i=0;i<300&&!v.geo.bodies.length;i++) await new Promise(r=>setTimeout(r,100)); app.model.view.setView('iso', false); await new Promise(r=>setTimeout(r,400)); return (s.project.bodies.length===1) + ':' + (s.setupMesh?.info?.nodes ?? r?.mesh?.nodes ?? 0) })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; s.dirty=false; await a.newProject(); a.addSystemOf('static'); const txt=await (await fetch('/test/fixtures/cad/plate.iges')).text(); await a.importCadText('plate.iges', txt); const r=await a.meshActive(); const v=app.model.view; for(let i=0;i<300&&!v.geo.bodies.length;i++) await new Promise(r=>setTimeout(r,100)); app.model.view.setView('iso', false); await new Promise(r=>setTimeout(r,400)); return (s.project.bodies.length===1) + ':' + (s.setupMesh?.info?.nodes ?? r?.mesh?.nodes ?? 0) })()",
     "expect": "^true:[1-9]",
     "wait": 300,
     "shot": "cad-iges"
   },
   {
     "name": "members: a portal frame of beams shows its sections and solves",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('portalFrame'); a.setTab('model'); a.select({kind:'geometry'}); const v=app.model.view; for(let i=0;i<200&&v.geo.bodies.length<3;i++) await new Promise(r=>setTimeout(r,100)); const setup=v.geo.bodies.length; v.setView('iso', false); await new Promise(r=>setTimeout(r,300)); return setup + ':' + v.geo.visible })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('portalFrame'); a.setTab('model'); a.select({kind:'geometry'}); const v=app.model.view; for(let i=0;i<200&&v.geo.bodies.length<3;i++) await new Promise(r=>setTimeout(r,100)); const setup=v.geo.bodies.length; v.setView('iso', false); await new Promise(r=>setTimeout(r,300)); return setup + ':' + v.geo.visible })()",
     "expect": "^3:true$",
     "wait": 300,
     "shot": "frame-setup"
   },
   {
     "name": "members: the frame's stress",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':vonMises'}); await new Promise(r=>setTimeout(r,500)); return Math.round(r.result.max.vonMises/1e6) + ':' + app.model.view.geo.visible })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':vonMises'}); await new Promise(r=>setTimeout(r,500)); return Math.round(r.result.max.vonMises/1e6) + ':' + app.model.view.geo.visible })()",
     "expect": "^6[0-9]:true$",
     "wait": 300,
     "shot": "frame-stress"
   },
   {
     "name": "members: a plate of shells under pressure",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('plateShell'); const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':displacement'}); await new Promise(r=>setTimeout(r,500)); return (r.result.max.displacement*1000).toFixed(2) })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('plateShell'); const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':displacement'}); await new Promise(r=>setTimeout(r,500)); return (r.result.max.displacement*1000).toFixed(2) })()",
     "expect": "^2\\.2[0-9]$",
     "wait": 300,
     "shot": "plate-disp"
   },
   {
     "name": "composites: a shell's plies are a table, the panel shows its failure index",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('compositePanel'); a.setTab('model'); a.select({kind:'body', id: s.project.bodies[0].id}); await new Promise(r=>setTimeout(r,300)); const cells=document.querySelectorAll('[data-cell^=\"bodies.\"][data-cell*=\".layup|\"]').length; const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':failure'}); await new Promise(r=>setTimeout(r,500)); let m=0; for (const v of r.result.fields.failure) m=Math.max(m,v); return cells + ':' + (m>0.05 && m<0.5) + ':' + Boolean(document.querySelector('.sv-legend-title')?.textContent.includes('Tsai')) })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('compositePanel'); a.setTab('model'); a.select({kind:'body', id: s.project.bodies[0].id}); await new Promise(r=>setTimeout(r,300)); const cells=document.querySelectorAll('[data-cell^=\"bodies.\"][data-cell*=\".layup|\"]').length; const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':failure'}); await new Promise(r=>setTimeout(r,500)); let m=0; for (const v of r.result.fields.failure) m=Math.max(m,v); return cells + ':' + (m>0.05 && m<0.5) + ':' + Boolean(document.querySelector('.sv-legend-title')?.textContent.includes('Tsai')) })()",
     "expect": "^16:true:true$",
     "wait": 300,
     "shot": "composite-failure"
   },
   {
     "name": "rotordynamics: a Campbell diagram with forward and backward whirl and critical speeds",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('rotorCampbell'); const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':mode:0'}); s.settings.showBottomPanel=true; s.bottomTab='graph'; s.chartIndex=0; a.updateSettings({ bottomHeight: 300 }); await new Promise(r=>setTimeout(r,500)); const w=r.rotor.curves.flatMap(c=>c.whirl); return (r.rotor.critical.length>0) + ':' + w.includes(1) + ':' + w.includes(-1) + ':' + Boolean(document.querySelector('.bottom-chart svg')) })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('rotorCampbell'); const r=await a.solve(); const sid=s.project.systems[0].id; a.select({kind:'result', id: sid+':mode:0'}); s.settings.showBottomPanel=true; s.bottomTab='graph'; s.chartIndex=0; a.updateSettings({ bottomHeight: 300 }); await new Promise(r=>setTimeout(r,500)); const w=r.rotor.curves.flatMap(c=>c.whirl); return (r.rotor.critical.length>0) + ':' + w.includes(1) + ':' + w.includes(-1) + ':' + Boolean(document.querySelector('.bottom-chart svg')) })()",
     "expect": "^true:true:true:true$",
     "wait": 400,
     "shot": "rotor-campbell"
   },
   {
     "name": "rotordynamics: the critical speeds table",
-    "eval": "(async()=>{ const s=window.__my3dmaker.state; s.bottomTab='table'; window.__my3dmaker.actions.updateSettings({}); await new Promise(r=>setTimeout(r,300)); return String(document.querySelectorAll('.bottom-tables table').length) })()",
+    "eval": "(async()=>{ const s=window.__mysolidanalyzer.state; s.bottomTab='table'; window.__mysolidanalyzer.actions.updateSettings({}); await new Promise(r=>setTimeout(r,300)); return String(document.querySelectorAll('.bottom-tables table').length) })()",
     "expect": "^[2-9]$",
     "shot": "rotor-table"
   },
   {
     "name": "edit: the view menu deletes the selected body from anywhere",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('plateHole'); a.setTab('model'); await a.meshActive(); await new Promise(r=>setTimeout(r,500)); const open=app.popups.open; const menus=[]; let pick=null; app.popups.open=async(kind,data)=>{ menus.push((data.items||[]).map(i=>i.id).filter(Boolean)); return pick?{id:pick}:null; }; try { const cv=app.model.view.canvas; const r=cv.getBoundingClientRect(); const fire=()=>cv.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+15,clientY:r.top+15,button:2})); const w=(ms)=>new Promise(r=>setTimeout(r,ms)); a.select({kind:'project', id:null}); fire(); await w(100); const b=s.project.bodies[0]; a.select({kind:'body', id:b.id}); fire(); await w(100); pick='custom:deleteSel'; fire(); await w(300); const gone=s.project.bodies.length; a.undo(); await w(200); return [menus[0].includes('custom:deleteSel'), menus[1].includes('custom:deleteSel') && menus[1].includes('custom:duplicateSel'), gone, s.project.bodies.length].join(':') } finally { app.popups.open=open; } })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('plateHole'); a.setTab('model'); await a.meshActive(); await new Promise(r=>setTimeout(r,500)); const open=app.popups.open; const menus=[]; let pick=null; app.popups.open=async(kind,data)=>{ menus.push((data.items||[]).map(i=>i.id).filter(Boolean)); return pick?{id:pick}:null; }; try { const cv=app.model.view.canvas; const r=cv.getBoundingClientRect(); const fire=()=>cv.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+15,clientY:r.top+15,button:2})); const w=(ms)=>new Promise(r=>setTimeout(r,ms)); a.select({kind:'project', id:null}); fire(); await w(100); const b=s.project.bodies[0]; a.select({kind:'body', id:b.id}); fire(); await w(100); pick='custom:deleteSel'; fire(); await w(300); const gone=s.project.bodies.length; a.undo(); await w(200); return [menus[0].includes('custom:deleteSel'), menus[1].includes('custom:deleteSel') && menus[1].includes('custom:duplicateSel'), gone, s.project.bodies.length].join(':') } finally { app.popups.open=open; } })()",
     "expect": "^false:true:0:1$"
   },
   {
     "name": "print: Ctrl+P opens the report (a key press, as a person would: a browser opens windows only then)",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('cantilever'); await a.solve(); a.select({kind:'result', id:s.project.systems[0].id+':vonMises'}); a.setTab('model'); await new Promise(r=>setTimeout(r,500)); document.activeElement?.blur?.(); return 'ready' })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; s.dirty=false; await a.openSample('cantilever'); await a.solve(); a.select({kind:'result', id:s.project.systems[0].id+':vonMises'}); a.setTab('model'); await new Promise(r=>setTimeout(r,500)); document.activeElement?.blur?.(); return 'ready' })()",
     "expect": "^ready$",
     "keys": [
       {
@@ -270,32 +270,32 @@
   },
   {
     "name": "print: the report opens in a window of its own, laid out anew for the paper and the parts chosen there",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); let win=null; for(let i=0;i<80;i++){ win=app.popups.windows.get('print'); if(win && win.document?.querySelector('.preview-page svg image')) break; await w8(200); } if(!win) return 'no window'; const d=win.document; const pages=()=>d.querySelectorAll('.preview-page').length; const frame=Boolean(document.querySelector('.web-popup-print')); d.querySelector('[data-key=\\\"orientation\\\"][data-value=\\\"portrait\\\"]').click(); await w8(300); const p0=pages(); d.querySelector('[data-key=\\\"orientation\\\"][data-value=\\\"landscape\\\"]').click(); await w8(300); const p1=pages(); const count=d.querySelector('#print-page-count').textContent; d.querySelector('[data-print-part=\\\"image\\\"]').click(); await w8(300); const noImage=!d.querySelector('.preview-page svg image'); d.querySelector('[data-print-part=\\\"image\\\"]').click(); d.querySelector('[data-key=\\\"orientation\\\"][data-value=\\\"portrait\\\"]').click(); await w8(300); d.querySelector('[data-action=\\\"close\\\"]').click(); await w8(600); return [frame, p1>p0, count.includes(String(p1)), noImage, win.closed, app.popups.isOpen('print')].join(':') })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); let win=null; for(let i=0;i<80;i++){ win=app.popups.windows.get('print'); if(win && win.document?.querySelector('.preview-page svg image')) break; await w8(200); } if(!win) return 'no window'; const d=win.document; const pages=()=>d.querySelectorAll('.preview-page').length; const frame=Boolean(document.querySelector('.web-popup-print')); d.querySelector('[data-key=\\\"orientation\\\"][data-value=\\\"portrait\\\"]').click(); await w8(300); const p0=pages(); d.querySelector('[data-key=\\\"orientation\\\"][data-value=\\\"landscape\\\"]').click(); await w8(300); const p1=pages(); const count=d.querySelector('#print-page-count').textContent; d.querySelector('[data-print-part=\\\"image\\\"]').click(); await w8(300); const noImage=!d.querySelector('.preview-page svg image'); d.querySelector('[data-print-part=\\\"image\\\"]').click(); d.querySelector('[data-key=\\\"orientation\\\"][data-value=\\\"portrait\\\"]').click(); await w8(300); d.querySelector('[data-action=\\\"close\\\"]').click(); await w8(600); return [frame, p1>p0, count.includes(String(p1)), noImage, win.closed, app.popups.isOpen('print')].join(':') })()",
     "expect": "^false:true:true:true:true:false$"
   },
   {
     "name": "tools: the selected body, condition and mesh tools work from the left panel",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); s.dirty=false; await a.openSample('contactBlocks'); a.setTab('model'); await w8(300); const b=s.project.bodies[0]; a.select({kind:'body', id:b.id}); app.run('hideBody'); const hid=b.hidden===true; app.run('showAllBodies'); const shown=!s.project.bodies.some(x=>x.hidden); app.run('isolateBody'); const iso=s.project.bodies.filter(x=>x.hidden).length===s.project.bodies.length-1; app.run('showAllBodies'); app.run('suppressSel'); const sup=s.project.bodies[0].suppressed===true; app.run('undo'); const unsup=!s.project.bodies[0].suppressed; const sys=s.project.systems[0]; app.run('meshOrder:1'); const o1=s.project.systems[0].mesh.order===1; app.run('meshOrder:2'); const o2=s.project.systems[0].mesh.order===2; app.run('analysisSettings'); const st=s.sel.kind==='settings'; app.run('meshSettings'); const ms=s.sel.kind==='mesh'; const bc=s.project.systems[0].bcs[0]; a.select({kind:'bc', id:bc.id}); const nf=bc.faces.length; app.run('clearFaces'); const cleared=s.project.systems[0].bcs[0].faces.length===0 && nf>0; app.run('undo'); return [hid,shown,iso,sup,unsup,o1,o2,st,ms,cleared].join(':') })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); s.dirty=false; await a.openSample('contactBlocks'); a.setTab('model'); await w8(300); const b=s.project.bodies[0]; a.select({kind:'body', id:b.id}); app.run('hideBody'); const hid=b.hidden===true; app.run('showAllBodies'); const shown=!s.project.bodies.some(x=>x.hidden); app.run('isolateBody'); const iso=s.project.bodies.filter(x=>x.hidden).length===s.project.bodies.length-1; app.run('showAllBodies'); app.run('suppressSel'); const sup=s.project.bodies[0].suppressed===true; app.run('undo'); const unsup=!s.project.bodies[0].suppressed; const sys=s.project.systems[0]; app.run('meshOrder:1'); const o1=s.project.systems[0].mesh.order===1; app.run('meshOrder:2'); const o2=s.project.systems[0].mesh.order===2; app.run('analysisSettings'); const st=s.sel.kind==='settings'; app.run('meshSettings'); const ms=s.sel.kind==='mesh'; const bc=s.project.systems[0].bcs[0]; a.select({kind:'bc', id:bc.id}); const nf=bc.faces.length; app.run('clearFaces'); const cleared=s.project.systems[0].bcs[0].faces.length===0 && nf>0; app.run('undo'); return [hid,shown,iso,sup,unsup,o1,o2,st,ms,cleared].join(':') })()",
     "expect": "^true(:true){9}$"
   },
   {
     "name": "tools: on a structural system the Setup, Mesh, Solution and Display tools fill their rows of five",
-    "eval": "(async()=>{ const app=window.__my3dmaker; app.state.dirty=false; await app.actions.openSample('cantilever'); app.actions.setTab('model'); await new Promise(r=>setTimeout(r,300)); const out=[]; for (const tab of ['setup','mesh','solution','display']) { document.querySelector('#left-panel [data-cm-tab=\\\"'+tab+'\\\"]').click(); await new Promise(r=>setTimeout(r,80)); let groups=[], cur=0; for (const e of document.querySelectorAll('#left-panel .lt-buttons > *')) { if (e.classList.contains('cm-sep')) { groups.push(cur); cur=0; } else cur++; } groups.push(cur); out.push(groups.every(g=>g%5===0)); } document.querySelector('#left-panel [data-cm-tab=\\\"geometry\\\"]').click(); return out.join(':') })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; app.state.dirty=false; await app.actions.openSample('cantilever'); app.actions.setTab('model'); await new Promise(r=>setTimeout(r,300)); const out=[]; for (const tab of ['setup','mesh','solution','display']) { document.querySelector('#left-panel [data-cm-tab=\\\"'+tab+'\\\"]').click(); await new Promise(r=>setTimeout(r,80)); let groups=[], cur=0; for (const e of document.querySelectorAll('#left-panel .lt-buttons > *')) { if (e.classList.contains('cm-sep')) { groups.push(cur); cur=0; } else cur++; } groups.push(cur); out.push(groups.every(g=>g%5===0)); } document.querySelector('#left-panel [data-cm-tab=\\\"geometry\\\"]').click(); return out.join(':') })()",
     "expect": "^true:true:true:true$"
   },
   {
     "name": "panels: no button text runs out of its button (every analysis system, both languages)",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); const bad=new Set(); const scan=()=>{ for (const el of document.querySelectorAll('#right-panel button, #left-panel button, .sys-block button, #toolbar button')) { const r=el.getBoundingClientRect(); if (!r.width) continue; if (el.scrollWidth > el.clientWidth + 1 || [...el.querySelectorAll('span')].some(sp=>{ const q=sp.getBoundingClientRect(); return q.width && (q.right > r.right + 1 || q.left < r.left - 1); })) bad.add(el.textContent.trim().slice(0,40)); } }; for (const lang of ['ko','en']) { a.updateSettings({ language: lang }); s.dirty=false; await a.openSample('cantilever'); for (const k of Object.keys(app.commands).filter(k=>k.startsWith('sys:'))) a.addSystemOf(k.slice(4)); a.setTab('project'); await w8(200); for (const sys of s.project.systems) { a.select({kind:'system', id: sys.id}); await w8(30); scan(); } a.setTab('model'); await w8(150); for (const sys of s.project.systems.slice(0, 6)) { for (const kind of ['settings','mesh']) { a.select({kind, id: sys.id}); await w8(30); scan(); } } } a.updateSettings({ language: 'ko' }); return JSON.stringify([...bad]) })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); const bad=new Set(); const scan=()=>{ for (const el of document.querySelectorAll('#right-panel button, #left-panel button, .sys-block button, #toolbar button')) { const r=el.getBoundingClientRect(); if (!r.width) continue; if (el.scrollWidth > el.clientWidth + 1 || [...el.querySelectorAll('span')].some(sp=>{ const q=sp.getBoundingClientRect(); return q.width && (q.right > r.right + 1 || q.left < r.left - 1); })) bad.add(el.textContent.trim().slice(0,40)); } }; for (const lang of ['ko','en']) { a.updateSettings({ language: lang }); s.dirty=false; await a.openSample('cantilever'); for (const k of Object.keys(app.commands).filter(k=>k.startsWith('sys:'))) a.addSystemOf(k.slice(4)); a.setTab('project'); await w8(200); for (const sys of s.project.systems) { a.select({kind:'system', id: sys.id}); await w8(30); scan(); } a.setTab('model'); await w8(150); for (const sys of s.project.systems.slice(0, 6)) { for (const kind of ['settings','mesh']) { a.select({kind, id: sys.id}); await w8(30); scan(); } } } a.updateSettings({ language: 'ko' }); return JSON.stringify([...bad]) })()",
     "expect": "^\\[\\]$"
   },
   {
     "name": "geometry: a dragged body keeps its outline box and handles with it when dropped (before its new mesh comes)",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); s.dirty=false; await a.openSample('contactBlocks'); a.setTab('model'); await w8(600); const b=s.project.bodies[1]; a.select({kind:'body', id:b.id}); const v=app.model.view; for (let i=0;i<100&&!(v.moveBox&&v.moverAnchor);i++) await w8(50); const c0=v.moverAnchor.position.clone(); v.mover.dispatchEvent({type:'dragging-changed', value:true}); v.moverAnchor.position.x += 20; v.mover.dispatchEvent({type:'objectChange'}); v.mover.dispatchEvent({type:'dragging-changed', value:false}); await w8(20); const now=[Math.round(v.moverAnchor.position.x - c0.x), Math.round(v.moveBox.position.x)]; for (let i=0;i<40&&v.activeOffset;i++) await w8(100); const after=Math.round(v.moverAnchor.position.x - c0.x); a.undo(); await w8(300); return [...now, after].join(':') })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); s.dirty=false; await a.openSample('contactBlocks'); a.setTab('model'); await w8(600); const b=s.project.bodies[1]; a.select({kind:'body', id:b.id}); const v=app.model.view; for (let i=0;i<100&&!(v.moveBox&&v.moverAnchor);i++) await w8(50); const c0=v.moverAnchor.position.clone(); v.mover.dispatchEvent({type:'dragging-changed', value:true}); v.moverAnchor.position.x += 20; v.mover.dispatchEvent({type:'objectChange'}); v.mover.dispatchEvent({type:'dragging-changed', value:false}); await w8(20); const now=[Math.round(v.moverAnchor.position.x - c0.x), Math.round(v.moveBox.position.x)]; for (let i=0;i<40&&v.activeOffset;i++) await w8(100); const after=Math.round(v.moverAnchor.position.x - c0.x); a.undo(); await w8(300); return [...now, after].join(':') })()",
     "expect": "^20:20:20$"
   },
   {
     "name": "structural: a point mass, a symmetry plane and a bushing from the Setup tools",
-    "eval": "(async()=>{ const app=window.__my3dmaker; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); s.dirty=false; await a.openSample('modalBeam'); a.setTab('model'); await w8(300); const f0=(await a.solve()).modes[0].frequency; document.querySelector('#left-panel [data-cm-tab=\\\"setup\\\"]').click(); await w8(100); const tools=['bc:pointMass','bc:symmetry','bc:bushing'].map(id=>Boolean(document.querySelector('#left-panel [data-command=\\\"'+id+'\\\"]'))); a.addCondition('pointMass'); const sys=s.project.systems[0]; const pm=sys.bcs.at(-1); const info=s.setupMesh.info; const i=info.faces.findIndex(fc=>fc.n[0]>0.9); a.facePicked({ face:i, body: info.faces[i].body, sig: app.model.sigOf(i, info) }); a.change('op.edit', ()=>{ pm.mass=2; }); const f1=(await a.solve()).modes[0].frequency; a.undo(); a.undo(); a.undo(); return [tools.join(','), f1 < 0.6*f0].join(':') })()",
+    "eval": "(async()=>{ const app=window.__mysolidanalyzer; const a=app.actions; const s=app.state; const w8=(ms)=>new Promise(r=>setTimeout(r,ms)); s.dirty=false; await a.openSample('modalBeam'); a.setTab('model'); await w8(300); const f0=(await a.solve()).modes[0].frequency; document.querySelector('#left-panel [data-cm-tab=\\\"setup\\\"]').click(); await w8(100); const tools=['bc:pointMass','bc:symmetry','bc:bushing'].map(id=>Boolean(document.querySelector('#left-panel [data-command=\\\"'+id+'\\\"]'))); a.addCondition('pointMass'); const sys=s.project.systems[0]; const pm=sys.bcs.at(-1); const info=s.setupMesh.info; const i=info.faces.findIndex(fc=>fc.n[0]>0.9); a.facePicked({ face:i, body: info.faces[i].body, sig: app.model.sigOf(i, info) }); a.change('op.edit', ()=>{ pm.mass=2; }); const f1=(await a.solve()).modes[0].frequency; a.undo(); a.undo(); a.undo(); return [tools.join(','), f1 < 0.6*f0].join(':') })()",
     "expect": "^true,true,true:true$"
   }
 ]
