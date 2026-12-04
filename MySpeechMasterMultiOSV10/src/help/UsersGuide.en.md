@@ -96,7 +96,7 @@ The browser shows the same screen, with these differences:
 | **Navigator (left panel)** | A vertical **activity bar** at its left edge has a button (icon and vertical label) for **Slides & Outline** (**Slides · Outline · Selection** tabs), **Insert & Shapes** ([chapter 10](#10-shapes-lines-pen)) and the **Image Library**. A click shows that section over the whole height of the panel (one at a time); a second click on the shown one folds the panel down to the bar (the bar has no separate fold / expand button), and a section button on the folded bar opens the panel on it. The last section shown is remembered. |
 | **Editing area** | The slide in the middle. The **rulers** show a thin red line that follows the mouse. Right-click a ruler for its **units** (px, cm, in, pt) and **origin** (top left or centre; from the centre the numbers count outward), the rulers / grid / guides / snap switches, Add Guide and Grid and Guides…; drag from a ruler to create a **guide**; **smart guides** (dashed) show alignment while you move objects; on the slide centre an orange dashed line with a **Centre** tag shows (also with smart guides off). The grid draws a fine line every step and a stronger one every 5 steps. It is laid from the slide centre, so a strong line passes through the centre (there are no separate centre lines), and **Snap to Grid** snaps to the lines you see. When the window is resized the slide **fits the window** again, even after a zoom of your own (showing or hiding a panel keeps the chosen zoom). |
 | **Bottom panel** | **Speaker Notes · Comments · Checker · Version History · Revisions** tabs. A formatting bar sits above the speaker notes ([chapter 21](#21-speaker-notes-and-find)). |
-| **Task Pane (right panel)** | **Format · Document · Animate · Slide · AI · Review** tabs (**Document** right next to Format). If not all tabs fit, use `‹ ›` at the right of the tab row. The pane keeps its scroll position when the selection changes and its content is redrawn. Every value in the Task Pane applies at once: the object changes while you type a number or a name (no Enter needed), and one Undo takes back what you typed in one field. The **Design** tab holds the theme, colour, font, effect and background-style cards. |
+| **Task Pane (right panel)** | **Format · Document · Animate · Slide · AI · Review** tabs (**Document** right next to Format). If not all tabs fit, use `‹ ›` at the right of the tab row. The pane keeps its scroll position when the selection changes and its content is redrawn. Every value in the Task Pane applies at once: the object changes while you type a number or a name (no Enter needed), and one Undo takes back what you typed in one field. The **Design** tab holds the theme, colour, font, effect and background-style cards. Its tabs are a vertical **activity bar** on the right edge (Document, Format, Animations, Slide, Design, AI, Review — icons with vertical labels); a second click on the shown tab folds the pane down to the bar. Numbers are **[− value +]** fields (centred, typed directly) instead of sliders. |
 | **Status bar** | Slide n / total, selection count, design theme, save location (new document / file / database), a database icon (!) when the library copy is older than the file, AI status, language, save state, view, zoom bar (−, +, fit). |
 
 Drag panel borders to resize them; sizes and folded states come back the next time.
@@ -125,7 +125,7 @@ Click **Home** in the menu bar to see the start screen.
 - **What You Can Do**: tiles that jump to the main features.
 - **Samples**: finished samples in the same 8 categories × 5.
 - **Moving Background**: picks the background scene (at the bottom).
-- The default order from the top is: program card → Get Started and Recent Files (one row) → Templates → What You Can Do → Samples → Moving Background.
+- The default order from the top is: program card → Get Started and Recent Files (one row) → What You Can Do → Templates → Samples → Moving Background.
 - Top right: **Show the start screen at startup**, **Start Screen Settings** (Settings › Start Screen), **Reset Layout**.
 - While documents are open, the document tab strip spans the full width above the start screen, so a click on a tab takes you straight back. The start screen has no new-tab **+** button (use its New / Open), and with no document open there is no tab strip at all.
 
@@ -141,7 +141,7 @@ When the program starts and **the start screen is showing**, the **Welcome windo
 
 ### Moving and resizing cards
 
-Every card, the program card included, moves with the ✥ marker at its top left and resizes with the dotted triangle at its bottom right; double-click the triangle to fit the height to the content. Dropping a card onto others pushes them down. Positions and sizes are saved, and resizing the window never moves or shrinks the cards (a smaller window scrolls). **Reset Layout** puts every card back.
+Every card, the program card included, moves with the ✥ marker at its top left and resizes with the three-line (≡) marker at its bottom right; double-click the marker to fit the height to the content. Dropping a card onto others pushes them down. Positions and sizes are saved, and resizing the window never moves or shrinks the cards (a smaller window scrolls). **Reset Layout** puts every card back.
 
 ### Moving background
 
@@ -1171,7 +1171,8 @@ Movies and GIFs play the show frame by frame in a hidden page (every transition,
 
 - MySpeechMaster documents are **`.spch`** files (a bundle with every picture, video, 3D model and recording). Older **`.myspeech`** files still open and are saved under their own name.
 - **Save** (`Ctrl+S`) always writes the file (Save As the first time). The previous file is kept as `<name>.bak`. The web version saves by downloading.
-- **Save As…** (`Ctrl+Shift+S`), **Close Document** (`Ctrl+W`, closes the tab), **Close All Tabs** (`Ctrl+Shift+W`), **Exit**.
+- **Save As…** (`Ctrl+Shift+S`): pick **MySpeechMaster (.spch), PPTX, PPT 97-2003 (.ppt), ODP, PPSX, POTX or PPTM** in the file type list to save in that format. While a PPT / PPTX file is open its own format is listed first. **Save ▾ › Save As Other Format…** on the toolbar picks a format too.
+- **Close Document** (`Ctrl+W`, closes the tab), **Close All Tabs** (`Ctrl+Shift+W`), **Exit**.
 - With **Settings › Database › Also save to the database when saving to a file** (off by default) the same save also stores the deck in the library ([chapter 28](#28-library-and-sharing)).
 
 ### Files you can open
@@ -1345,7 +1346,7 @@ The flag button switches between 한국어 and English.
 
 ### The guide window
 
-**Help › Welcome Window** reopens the window of the first start ([chapter 3](#welcome-window)). **Help › User's Guide** (`F1`) shows this document in its own window with the chapters (chapters and sections as a tree) on the left. The toolbar at the top:
+**Help › Welcome Window** reopens the window of the first start ([chapter 3](#welcome-window)). **Help › About MySpeechMaster** (the ⓘ at the right end of the toolbar) is the **About** window laid out as in the other My programs: icon, name, version and description, then the **Build information** table (version, build date, commit, target, build profile, runtime, platform, author); **Copy** puts it on the clipboard. **Help › User's Guide** (`F1`) shows this document in its own window with the chapters (chapters and sections as a tree) on the left. The toolbar at the top:
 
 - **User's Guide | Tutorial Document** — each document opens in a window of its own (the other document's button opens its window).
 
@@ -1400,6 +1401,7 @@ On macOS use `⌘` for `Ctrl` and `⌥` for `Alt`. **Help › Keyboard Shortcuts
 |---|---|
 | Grid | `Shift+F9` |
 | Zoom in / out | `Ctrl+=` / `Ctrl+-` (or `Ctrl` + wheel) |
+| Next / previous slide (editing view) | Mouse wheel down / up (a slide larger than the window scrolls to its end first; one slide per turn) |
 | Fit to Window / Actual Size | `Ctrl+0` / `Ctrl+Alt+0` |
 | Selection Pane | `Alt+F10` |
 | New Slide / Duplicate Slide | `Ctrl+M` / `Ctrl+Shift+D` |

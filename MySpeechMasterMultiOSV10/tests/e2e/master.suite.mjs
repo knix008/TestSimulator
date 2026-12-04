@@ -251,7 +251,8 @@ export async function run(url, test) {
       ok(arrow);
       await clickSel('[data-t="ns2"]');
       await sleep(300);
-      const second = await E('[...document.querySelectorAll("#context-menu .ctx-item.has-sub .ctx-label")].map((e) => e.textContent.trim())');
+      // (the menu ends with Layout ›, changing the current slide's layout: not a master)
+      const second = await E('[...document.querySelectorAll("#context-menu .ctx-item.has-sub .ctx-label")].map((e) => e.textContent.trim()).filter((x) => x !== "Layout")');
       ok(second.length === 1, `a sub-menu for the other master: ${second}`);
       await menuPick(second[0], 'Title Only');
       await sleep(200);
@@ -326,7 +327,7 @@ export async function run(url, test) {
     });
 
     await test('hf', 'Header & Footer › Apply to All: footer text and slide numbers from the layouts\' footer placeholders', async () => {
-      await menubar('insert', 'Header & Footer…');
+      await menubar('insert', 'Text', 'Header & Footer…');
       await p.waitFor('!!document.querySelector("#headerfooter-overlay.visible")', 3000);
       await E(`(() => { const labels = [...document.querySelectorAll('#headerfooter-overlay label.dlg-check')]; const f = (t) => labels.find((l) => l.textContent.trim() === t).querySelector('input'); f('Slide number').click(); f('Footer').click(); return 1; })()`);
       await sleep(150);

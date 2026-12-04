@@ -148,7 +148,7 @@ export async function run(url, test) {
     });
 
     await test('pictures', '[F:ONL-001] Insert › Online Pictures…: suggestions, search through Openverse, lazy thumbnails, preview with author / licence / attribution, insert with alt text and caption', async () => {
-      await menubar('insert', 'Online Pictures…');
+      await menubar('insert', 'Pictures', 'Online Pictures…');
       await dlgOpen('onlinemedia');
       ok(await E('!!__ot.inDlg("[data-testid=onl-chips]")'), 'suggestions before a search');
       ok(await E('__ot.dlg().querySelectorAll(".onl-tabs button svg").length') === 6, 'six tabs with icons');
@@ -176,7 +176,7 @@ export async function run(url, test) {
     });
 
     await test('pictures', '[F:ONL-019] [F:ONL-002] Stock Images: licence / layout / colour / size filters, Creative Commons only on Commons, Ctrl+click picks several, Insert (2)', async () => {
-      await menubar('insert', 'Stock Images…');
+      await menubar('insert', 'Pictures', 'Stock Images…');
       await dlgOpen('onlinemedia');
       ok(/Stock Images/.test(await E('__ot.dlg().querySelector(".dlg-title-text").textContent')), 'title');
       await search('dog');
@@ -234,7 +234,7 @@ export async function run(url, test) {
     });
 
     await test('pictures', '[F:ONL-020] offline: a clear message, retry, and the built-in image library instead; a failing service says so', async () => {
-      await menubar('insert', 'Online Pictures…');
+      await menubar('insert', 'Pictures', 'Online Pictures…');
       await dlgOpen('onlinemedia');
       await search('fail');
       ok(await E('!!__ot.inDlg("[data-testid=onl-error]")'), 'service error shown');
@@ -266,7 +266,7 @@ export async function run(url, test) {
         await fetch('${fake.base}/upload/clip.webm', { method: 'POST', body: bytes });
         return bytes.length; })()`);
       ok(clip > 1000 && fake.clipSize() === clip, `clip ${clip}`);
-      await menubar('insert', 'Video', 'Stock Videos…');
+      await menubar('insert', 'Media', 'Video', 'Stock Videos…');
       await dlgOpen('onlinemedia');
       ok(await E('__ot.dlg().querySelector(".onl-tabs button.on").dataset.tab') === 'videos', 'videos tab');
       ok(await E('__ot.dlg().querySelectorAll(".onl-src button").length') === 1, 'Commons only');
@@ -283,7 +283,7 @@ export async function run(url, test) {
     });
 
     await test('media', '[F:ONL-004] Insert › Online 3D Models…: Commons STL search, the model is inserted as a 3D model with its attribution', async () => {
-      await menubar('insert', 'Online 3D Models…');
+      await menubar('insert', 'Media', 'Online 3D Models…');
       await dlgOpen('onlinemedia');
       await search('cube');
       ok(/application%2Fsla|application\/sla/.test(fake.log.filter((x) => x.startsWith('/w/')).at(-1)), 'STL search');
@@ -299,7 +299,7 @@ export async function run(url, test) {
 
     await test('addins', '[F:ONL-005] Insert › Add-ins › Manage Add-ins…: seven built-in add-ins, switching one off hides it from the menu, Open runs it', async () => {
       await E('__msm.store.goto(__msm.store.doc.slides[1].id); 1');
-      await menubar('insert', 'Add-ins', 'Manage Add-ins…');
+      await menubar('insert', 'Objects & Add-ins', 'Add-ins', 'Manage Add-ins…');
       await dlgOpen('addins');
       ok(await E('__ot.dlg().querySelectorAll(".onl-addin").length') === 7, 'seven');
       ok(await E('[...__ot.dlg().querySelectorAll(".onl-addin")].every((c) => c.querySelector("svg"))'), 'icons');
@@ -307,7 +307,7 @@ export async function run(url, test) {
       ok(await E('__msm.settings.get("addins").timer') === false, 'saved');
       await click(await E('__ot.dlgBtn("Close")'), 'close');
       await dlgClosed('addins');
-      await menubar('insert', 'Add-ins', 'Manage Add-ins…');
+      await menubar('insert', 'Objects & Add-ins', 'Add-ins', 'Manage Add-ins…');
       await dlgOpen('addins');
       const labels = await E('__ot.menuLabels()');
       ok(!labels.includes('Timer / Countdown…'), 'hidden while off');
@@ -321,7 +321,7 @@ export async function run(url, test) {
     });
 
     await test('polls', '[F:ONL-006] Insert › Add-ins › Live Poll / Quiz…: a quiz with three choices and the correct answer, drawn with the voting QR code', async () => {
-      await menubar('insert', 'Add-ins', 'Live Poll / Quiz…');
+      await menubar('insert', 'Objects & Add-ins', 'Add-ins', 'Live Poll / Quiz…');
       await dlgOpen('pollinsert');
       await click(await E('__ot.inDlg(".onl-kind[data-kind=quiz]")'), 'Quiz');
       await typeIn('[data-testid=poll-q]', 'What is 2 + 2?');
@@ -384,7 +384,7 @@ export async function run(url, test) {
 
     await test('polls', '[F:ONL-010] [F:ONL-009] Export Poll Results (CSV) from the menu (a .csv download), Clear Answers from the context menu, Stop collecting', async () => {
       await select1(ids.poll);
-      await menubar('insert', 'Add-ins', 'Export Poll Results (CSV)…');
+      await menubar('insert', 'Objects & Add-ins', 'Add-ins', 'Export Poll Results (CSV)…');
       const f = path.join(downloads, 'Untitled - Poll Results.csv');
       let csv = '';
       for (let i = 0; i < 60 && !csv; i++) { const hit = fs.readdirSync(downloads).find((x) => x.endsWith('.csv') && !x.endsWith('.crdownload')); if (hit) { await sleep(200); csv = fs.readFileSync(path.join(downloads, hit), 'utf8'); } else await sleep(200); }
@@ -417,7 +417,7 @@ export async function run(url, test) {
     });
 
     await test('addins', '[F:ONL-011] Insert › Add-ins › QR Code…: preview, insert, then the Task Pane changes the module style and colour', async () => {
-      await menubar('insert', 'Add-ins', 'QR Code…');
+      await menubar('insert', 'Objects & Add-ins', 'Add-ins', 'QR Code…');
       await dlgOpen('qrinsert');
       await typeIn('[data-testid=qr-text]', 'https://example.org/talk');
       await typeIn('[data-testid=qr-caption]', 'Slides online');
@@ -437,7 +437,7 @@ export async function run(url, test) {
 
     await test('addins', '[F:ONL-012] [F:ONL-018] Timer: Insert dialog, it counts down in the show, a click pauses and resumes, at the end it moves to the next slide when told to', async () => {
       await E('__msm.store.goto(__msm.store.doc.slides[0].id); 1');
-      await menubar('insert', 'Add-ins', 'Timer / Countdown…');
+      await menubar('insert', 'Objects & Add-ins', 'Add-ins', 'Timer / Countdown…');
       await dlgOpen('timerinsert');
       await typeIn('[data-testid=timer-time]', '0:03');
       await click(await E('__ot.dlgBtn("timer-insert")'), 'Insert');
@@ -472,7 +472,7 @@ export async function run(url, test) {
     });
 
     await test('addins', '[F:ONL-013] Progress Bar on every slide (slide master): each slide shows its own position; Remove takes it away', async () => {
-      await menubar('insert', 'Add-ins', 'Progress Bar…');
+      await menubar('insert', 'Objects & Add-ins', 'Add-ins', 'Progress Bar…');
       await dlgOpen('progressinsert');
       await click(await E('__ot.dlgBtn("progress-insert")'), 'Insert');
       await dlgClosed('progressinsert');
@@ -481,7 +481,7 @@ export async function run(url, test) {
       for (const i of [0, 1, 2]) { await E(`__msm.store.goto(__msm.store.doc.slides[${i}].id); 1`); await sleep(250); pos.push(await E('document.querySelector("#canvas-slide-host svg[data-progress]")?.getAttribute("data-progress") || ""')); }
       ok(pos[0] === '' || pos[0] === '1/2' || /\/\d/.test(pos[0]), `first ${pos}`);
       ok(new Set(pos.slice(1)).size === 2 && pos.slice(1).every((x) => /^\d+\/\d+$/.test(x)), `positions ${pos}`);
-      await menubar('insert', 'Add-ins', 'Progress Bar…');
+      await menubar('insert', 'Objects & Add-ins', 'Add-ins', 'Progress Bar…');
       await dlgOpen('progressinsert');
       await click(await E('__ot.dlgBtn("progress-remove")'), 'Remove');
       await dlgClosed('progressinsert');
@@ -491,7 +491,7 @@ export async function run(url, test) {
 
     await test('addins', '[F:ONL-014] [F:ONL-015] Agenda slide from the slide titles with links; Update Agenda after a title changes', async () => {
       await E('__msm.store.goto(__msm.store.doc.slides[0].id); 1');
-      await menubar('insert', 'Add-ins', 'Agenda Slide…');
+      await menubar('insert', 'Objects & Add-ins', 'Add-ins', 'Agenda Slide…');
       await dlgOpen('agendainsert');
       await E('__ot.setSelect("select", "titles")');
       await click(await E('__ot.dlgBtn("agenda-insert")'), 'Insert');
@@ -501,7 +501,7 @@ export async function run(url, test) {
       ok(ag.items && ag.items.map((x) => x.t).join('|').includes('Welcome|Market|Plan'), JSON.stringify(ag.items));
       ok(ag.items.every((x) => x.link?.kind === 'slide'), 'linked');
       await E(`__msm.store.change('rename', (d) => { const s = d.slides.find((x) => !x.agenda && x.elements.some((e) => e.text && e.text.paragraphs[0].runs[0].text === 'Plan')); s.elements.find((e) => e.text.paragraphs[0].runs[0].text === 'Plan').text.paragraphs[0].runs[0].text = 'Roadmap'; }); 1`);
-      await menubar('insert', 'Add-ins', 'Update Agenda');
+      await menubar('insert', 'Objects & Add-ins', 'Add-ins', 'Update Agenda');
       ok(/Roadmap/.test(await E('__msm.store.doc.slides.find((s) => s.agenda).elements.map((e) => e.text ? e.text.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("|") : "").join("|")')), 'updated');
       noErrors();
     });
@@ -509,7 +509,7 @@ export async function run(url, test) {
     await test('addins', '[F:ONL-016] Lorem Ipsum: the language buttons show flags; Latin paragraphs replace the selected text box', async () => {
       const id = await E(`(() => __msm.ops.insertText('replace me').id)()`);
       await select1(id);
-      await menubar('insert', 'Add-ins', 'Placeholder Text (Lorem Ipsum)…');
+      await menubar('insert', 'Objects & Add-ins', 'Add-ins', 'Placeholder Text (Lorem Ipsum)…');
       await dlgOpen('loreminsert');
       ok(await E('__ot.dlg().querySelectorAll("[data-testid=lorem-lang] .flag-icon").length') === 2, 'flags');
       await click(await E('__ot.inDlg("[data-testid=lorem-lang] button[data-lang=en]")'), 'Latin');

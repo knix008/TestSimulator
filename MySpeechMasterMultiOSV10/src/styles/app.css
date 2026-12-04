@@ -789,3 +789,34 @@ body.home-open #format-bar, html.boot-home #format-bar { display: none; }
 #left-panel .panel-stack.stack-single > .stack-section.stack-hidden { display: none; }
 #left-panel .panel-stack.stack-single > .stack-divider { display: none; }
 #left-panel .panel-stack.stack-single .stack-fold { display: none; }
+
+/* the right panel's activity bar (panelRails.js): the Task Pane tabs as a vertical bar on its outer (right) edge;
+   the tab strip stays in the page (it carries the active tab) but is not shown */
+#right-panel.has-actbar { display: grid; grid-template-columns: minmax(0, 1fr) 38px; grid-template-rows: auto minmax(0, 1fr); width: calc(var(--right-w, 265px) + 38px); }
+#right-panel.has-actbar > .panel-actbar { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; border-left: 1px solid var(--border); background: var(--panel-title-bg); overflow: hidden; min-height: 0; }
+#right-panel.has-actbar > .panel-header { grid-column: 1; grid-row: 1; }
+#right-panel.has-actbar > #right-tabs, #right-panel.has-actbar > .tabstrip { display: none !important; }   /* the strip (or its scrolling wrapper) */
+#right-panel.has-actbar > .panel-body { grid-column: 1; grid-row: 2; }
+#right-panel.has-actbar > .panel-rail { display: none !important; }
+#right-panel.has-actbar.folded { width: 38px !important; grid-template-columns: 38px; }
+#right-panel.has-actbar.folded > .panel-actbar { grid-column: 1; display: flex !important; border-left: none; }
+#right-actbar .rail-item.active { background: var(--bg-selected); border-color: var(--accent); color: var(--text-primary); box-shadow: inset -2px 0 0 var(--accent); }
+
+/* About (help.js aboutDialog) — MyUMLMaker's layout: icon + name / version / tagline / description, then the build table */
+.about { display: flex; flex-direction: column; gap: 6px; }
+.about .about-top { display: flex; gap: 18px; align-items: flex-start; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.about .about-icon { width: 96px; height: 96px; flex: none; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .35)); }
+.about .about-text { flex: 1; min-width: 0; }
+.about .about-name { font-size: 1.5em; font-weight: 700; }
+.about .about-version { font-size: 0.7em; color: var(--accent); }
+.about .about-tagline { color: var(--text-secondary); margin: 2px 0 6px; }
+.about .about-description { margin: 0; line-height: 1.55; white-space: normal; font-size: 0.92em; }
+.about .about-section { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; font-size: 0.82em; color: var(--accent); text-transform: uppercase; }
+.about .about-section svg { width: 15px; height: 15px; }
+/* two pairs of columns: the build table takes half the height (wide and low window) */
+.about .about-table { display: grid; grid-template-columns: 130px minmax(0, 1fr) 130px minmax(0, 1fr); column-gap: 0; margin: 0; }
+.about .about-table dt:nth-of-type(even) { padding-left: 18px; border-left: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
+.about .about-table dt, .about .about-table dd { margin: 0; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.about .about-table dt { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); }
+.about .about-table dt svg { width: 15px; height: 15px; flex: none; }
+.about .about-table dd { font-variant-numeric: tabular-nums; }

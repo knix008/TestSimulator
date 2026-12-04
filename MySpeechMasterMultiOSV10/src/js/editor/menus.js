@@ -303,14 +303,14 @@ export function elementMenu(el) {
     sub(t('cmd.align'), 'alignL', [item('alignL'), item('alignC'), item('alignR'), item('alignT'), item('alignM'), item('alignB'), SEP, item('distH'), item('distV')]),
     multi ? item('group') : null, type === 'group' ? item('ungroup') : null, ops.regroupTarget() ? item('regroup') : null,
     multi ? sub(t('tx.mergeShapes'), 'mergeShapes', mergeMenu) : null,
-    item('sizePosition'), item('lock'), item('hideEl'), item('setDefaultShape'), item('setDefaultText'), item('setDefaultLine'), SEP,
+    item('sizePosition'), item('lock'), item('hideEl'), SEP,
     ...linkMenuItems(item), item('addAnim'), SEP,   // links: package extras
   );
 
   // the rest, one level down
   const more = () => tidyMenu([
     ...(hasTextBody || type === 'table' ? [sub(t('menu.ai'), 'ai', [item('aiRewrite'), item('aiShorten'), item('aiExpand'), item('aiFix'), item('aiToKo'), item('aiToEn')]), item('translate'), item('smartLookup'), item('proofLanguage'), SEP] : []),   // package proof
-    item('copyStyle'), item('pasteStyle'), item('formatPainter'), SEP,
+    item('copyStyle'), item('pasteStyle'), item('formatPainter'), item('setDefaultShape'), item('setDefaultText'), item('setDefaultLine'), SEP,   // Set as Default: under More (the top stays short)
     item('addMemo'), item('viewMemos'), item('deleteElementMemos'), SEP,   // package collab
     visual ? item('picSaveAs') : null, visual ? item('editAltText') : null,   // package pictures; package text
     type === 'image' ? item('designSuggest') : null,   // package proof

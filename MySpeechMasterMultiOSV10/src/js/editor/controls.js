@@ -114,6 +114,16 @@ export function ibtn(ic, label, onClick, { title, cls = '' } = {}) {
   return b;
 }
 
+/** The Task Pane's form of a slider (user rule 2026-12-04): − and + on its sides, the value in the middle (centred,
+ *  typed directly, applied while typing). onChange(value, { live }) as range(); .value reads / sets the number. */
+export function stepper(value, { min = 0, max = 100, step = 1, unit = '', decimals, onChange } = {}) {
+  const dec = decimals ?? (String(step).split('.')[1]?.length || 0);
+  const f = numField(value, { min, max, step, unit, decimals: dec, onChange });
+  f.classList.add('stepper');
+  Object.defineProperty(f, 'value', { get: () => Number(f.input.value), set: (v) => { f.input.value = v; } });
+  return f;
+}
+
 export function range(value, { min = 0, max = 100, step = 1, onChange } = {}) {
   const r = h('input', { type: 'range', min, max, step, style: 'flex:1' });
   r.value = value;

@@ -14,7 +14,7 @@ import { ui } from './ui.js';
 // the format bar (formatBar.js) with Link and Comment; the pen and the lines are also in the left panel's Draw Shapes tools.
 const items = (...ids) => () => ids.map((id) => (id ? menuItem(id) : { separator: true }));
 const GROUPS = [
-  ['new', 'open', { split: 'save', menu: items('save', 'saveAs', null, 'exportDoc') }, 'print', 'exportDoc'],   // exportDoc: package exportdoc (File › Export…)
+  ['new', 'open', { split: 'save', menu: items('save', 'saveAs', 'saveAsFormat', null, 'exportDoc') }, 'print', 'exportDoc'],   // exportDoc: package exportdoc (File › Export…)
   ['undo', 'redo', 'formatPainter'],   // formatPainter: package text
   // New Slide ▾: the layouts for a new slide, then Layout › to change the current one (the bar stays within 1500 px)
   [{ split: 'newSlide', menu: () => [...menus.layoutItems((l, m) => ops.addSlide(l, { master: m })), { separator: true }, { label: t('cmd.layout'), icon: icon('layout'), submenu: () => menus.layoutItems((l, m) => ops.setLayout(l, undefined, m)) }] }],

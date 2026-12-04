@@ -42,7 +42,7 @@ export function fieldMenu(field) {
 }
 
 /** A tab's name: its label, not the text inside its icon (the Review icon draws ABC). */
-export const tabName = (b) => ([...b.children].find((c) => c.tagName === 'SPAN' && !c.classList.contains('tab-ico'))?.textContent || b.title || b.textContent).trim();
+export const tabName = (b) => ([...b.children].find((c) => c.tagName === 'SPAN' && !c.classList.contains('tab-ico') && !c.classList.contains('rail-ico'))?.textContent || b.title || b.textContent).trim();
 
 /** The tabs of the part of a panel the click was in (its own tab list), as menu rows. */
 function tabRows(target, panel) {

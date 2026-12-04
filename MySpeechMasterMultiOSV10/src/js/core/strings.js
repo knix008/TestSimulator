@@ -225,7 +225,10 @@ export const STRINGS = {
   'msg.newSection': ['새 구역', 'New Section'], 'msg.sectionName': ['구역 이름', 'Section name'], 'msg.defaultSection': ['기본 구역', 'Default Section'],
   'msg.presenterUnavailable': ['발표자 보기는 데스크톱 앱이나 팝업 허용이 필요합니다.', 'Presenter view needs the desktop app or allowed pop-ups.'],
   'msg.closeMaster': ['마스터 편집 중입니다. 모든 슬라이드에 보이는 장식을 고칩니다.', 'Editing the master: these graphics show on every slide.'],
-  'about.title': ['MySpeechMaster 정보', 'About MySpeechMaster'], 'about.version': ['버전', 'Version'], 'about.engine': ['엔진', 'Engine'], 'about.platform': ['플랫폼', 'Platform'], 'about.license': ['© 2026 SHKWON. All rights reserved.', '© 2026 SHKWON. All rights reserved.'],
+  'about.title': ['프로그램 정보', 'About'], 'about.tagline': ['프레젠테이션 제작·발표 도구', 'Presentation design and delivery'],
+  'about.description': ['슬라이드·포스터·카드·편지를 만들고 발표합니다. PPTX·PPT·ODP 파일 열기와 저장, 테마와 마스터, 도형·표·차트·다이어그램·수식·미디어, 애니메이션과 전환·변형, 발표자 보기와 녹화, 공동 작업과 검토, AI 도우미(Ollama), DB 저장·공유(SQLite·MySQL·MariaDB·PostgreSQL·MS-SQL).', 'Creates and presents slides, posters, cards and letters: PPTX, PPT and ODP files, themes and masters, shapes, tables, charts, diagrams, equations and media, animations, transitions and Transform, Presenter View and recording, co-authoring and review, an AI assistant (Ollama), and database storage and sharing (SQLite, MySQL, MariaDB, PostgreSQL, MS-SQL).'],
+  'about.buildInfo': ['빌드 정보', 'Build information'], 'about.buildDate': ['빌드 날짜', 'Build date'], 'about.commit': ['커밋', 'Commit'], 'about.target': ['대상', 'Target'], 'about.profile': ['빌드 종류', 'Build profile'],
+  'about.runtime': ['런타임', 'Runtime'], 'about.author': ['제작자', 'Author'], 'about.webBuild': ['웹 (브라우저) + WebAssembly 코어', 'Web (browser) + WebAssembly core'], 'about.copy': ['복사', 'Copy'], 'about.copied': ['정보를 복사했습니다', 'Copied'], 'about.done': ['완료', 'Done'], 'about.version': ['버전', 'Version'], 'about.engine': ['엔진', 'Engine'], 'about.platform': ['플랫폼', 'Platform'], 'about.license': ['© 2026 SHKWON. All rights reserved.', '© 2026 SHKWON. All rights reserved.'],
 
   // show
   'show.end': ['슬라이드 쇼가 끝났습니다. 클릭하면 나갑니다.', 'End of slide show. Click to exit.'], 'show.next': ['다음', 'Next'], 'show.prev': ['이전', 'Previous'], 'show.exit': ['쇼 마치기', 'End Show'],

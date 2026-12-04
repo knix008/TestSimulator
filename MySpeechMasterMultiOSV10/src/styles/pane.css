@@ -100,7 +100,7 @@
 
 /* Task Pane › Design (designfile/designPane.js): galleries as cards */
 #right-panel .dp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
-#right-panel .dp-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 3px 4px; min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-primary); color: var(--text-primary); cursor: pointer; font: inherit; }
+#right-panel .dp-card { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 5px 6px 4px;   /* picture and name left-aligned (user rule for Task Pane buttons) */ min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-primary); color: var(--text-primary); cursor: pointer; font: inherit; }
 #right-panel .dp-card:hover { border-color: var(--accent); background: var(--btn-hover); }
 #right-panel .dp-card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 #right-panel .dp-card .dp-pic { display: inline-flex; width: 44px; height: 34px; } #right-panel .dp-card .dp-pic svg { width: 44px; height: 34px; }
@@ -114,3 +114,4 @@
 #right-panel .dp-card { position: relative; }
 #right-panel .dp-remove { position: absolute; top: 1px; right: 3px; width: 14px; height: 14px; line-height: 13px; text-align: center; border-radius: 3px; font-size: 13px; color: #fff; background: #e81123; cursor: pointer; }
 #right-panel .dp-remove:hover { filter: brightness(1.15); }
+#right-panel .num-field.stepper { width: 100%; }

@@ -88,7 +88,7 @@ export async function run(url, test) {
 
     await test('gallery', 'Animate tab: effect tiles by category, hover previews and clicks add animations', async () => {
       await E(`__msm.store.select(['${ids.shape}'])`);
-      await clickQ('__sh.rect(\'#right-tabs .panel-tab[data-tab="animate"]\')', 'animate tab');
+      await clickQ('__sh.rect(\'#right-actbar .rail-item[data-part="animate"]\')', 'animate tab');
       await sleep(300);
       ok(await E('document.querySelectorAll("#inspector .fx-tile[data-kind=entrance]").length') >= 60, 'entrance tiles');
       ok(await E('document.querySelectorAll("#inspector .gallery-head").length') >= 5, 'category heads');
@@ -286,7 +286,7 @@ export async function run(url, test) {
     });
 
     await test('transitions', 'transition gallery: categories, options, sound; a WebGL transition in the show', async () => {
-      await clickQ('__sh.rect(\'#right-tabs .panel-tab[data-tab="slide"]\')', 'slide tab');
+      await clickQ('__sh.rect(\'#right-actbar .rail-item[data-part="slide"]\')', 'slide tab');
       await sleep(250);
       ok(await E('document.querySelectorAll("#inspector .trans-grid .tr-tile").length') >= 10, 'tiles');
       const segs = await E('[...document.querySelectorAll("#inspector .insp-sec")].find((s) => s.querySelector(".trans-grid"))?.querySelectorAll(":scope > .seg button").length');

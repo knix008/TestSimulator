@@ -82,7 +82,7 @@ export async function run(url, test) {
       await sleep(200);
       const n = await E('document.querySelectorAll("#inspector .pic-tools .ibtn").length');
       ok(n >= 17, `picture tool buttons ${n}`);
-      ok(await E('document.querySelectorAll("#inspector .pf-opt input[type=range]").length') >= 6, 'sliders');
+      ok(await E('document.querySelectorAll("#inspector .pf-opt .num-field.stepper input").length') >= 6, 'adjust values: − value + (no sliders, user rule)');
       noErrors();
     });
 

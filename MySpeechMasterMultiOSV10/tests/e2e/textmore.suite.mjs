@@ -391,7 +391,7 @@ export async function run(url, test) {
       await E(`(() => { const d = __msm.store.doc; __msm.store.change('src', (doc) => { doc.title = 'Source deck'; doc.theme.colors.accent1 = '#123456'; const t = doc.slides[0].elements.find((e) => e.placeholder === 'title'); t.text.paragraphs[0].runs[0].text = 'From source'; t.text.paragraphs[0].runs[0].color = 'theme:accent1'; doc.slides.push(__msmTm.makeSlide(doc, 'title-content')); }); return 1; })()`);
       await freshDeck();
       const n0 = await E('__msm.store.doc.slides.length');
-      await menuPath('insert', 'Reuse Slides…'); await sleep(500);
+      await menuPath('insert', 'New Slide', 'Reuse Slides…'); await sleep(500);
       ok(await E(`!!document.querySelector('#inspector [data-testid="reuse-tabs"]')`), 'open documents listed');
       await E(`(() => { const s = document.querySelector('#inspector [data-testid="reuse-tabs"]'); s.value = s.options[s.options.length - 1].value; s.dispatchEvent(new Event('change')); return 1; })()`);
       await sleep(500);
@@ -468,7 +468,7 @@ export async function run(url, test) {
       await freshDeck();
       const id = await E(`__tm.text('Date: ')`);
       await sleep(200);
-      await menuPath('insert', 'Date & Time');
+      await menuPath('insert', 'Text', 'Date & Time');
       await p.waitFor('__tm.visible("datetime")', 4000);
       ok(await E(`document.querySelectorAll('#datetime-overlay .tm-dt-opt').length`) === 13, '13 formats');
       await clickSel('#datetime-overlay .tm-dt-lang[data-lang="ko-KR"]'); await sleep(150);
@@ -504,7 +504,7 @@ export async function run(url, test) {
     await test('symbol', '[F:TXM-053] Insert › Symbol: search by name, character code, subsets, insert, recent symbols, special characters', async () => {
       await freshDeck();
       const id = await E(`__tm.text('Sym ')`);
-      await menuPath('insert', 'Symbol…');
+      await menuPath('insert', 'Equations & Symbols', 'Symbol…');
       await p.waitFor('__tm.visible("symbol")', 4000);
       await sleep(400);
       await clickSel('#symbol-overlay [data-testid="sym-search"]');
@@ -533,7 +533,7 @@ export async function run(url, test) {
     // ───────────── equations ─────────────
     await test('equation', '[F:TXM-054][F:TXM-025][F:TXM-026] the equation editor takes UnicodeMath; Linear / Professional', async () => {
       await tidy();
-      await menuPath('insert', 'Equation');
+      await menuPath('insert', 'Equations & Symbols', 'Equation');
       await p.waitFor('__tm.visible("equation")', 4000);
       await clickSel('#equation-overlay [data-testid="eq-input-format"] button:nth-child(2)');
       await clickSel('#equation-overlay .eq-input');

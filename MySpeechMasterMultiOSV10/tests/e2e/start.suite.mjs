@@ -65,7 +65,7 @@ export async function run(url, test) {
       const r = await E(`[...document.querySelectorAll('.sp-board > .sp-card')].map((c) => ({ id: c.dataset.card, move: !!c.querySelector('[data-card-move]'), grip: !!c.querySelector('.sp-resize[data-card-resize]'), pos: getComputedStyle(c).position }))`);
       ok(r.length === 7, `cards ${r.length}`);
       for (const c of r) ok((c.id === 'hero' ? !c.move && !c.grip : c.move && c.grip) && c.pos === 'absolute', `card ${c.id}: ${JSON.stringify(c)}`);
-      ok(r.map((c) => c.id).join() === 'hero,start,recent,templates,features,samples,background', r.map((c) => c.id).join());
+      ok(r.map((c) => c.id).join() === 'hero,start,recent,features,templates,samples,background', r.map((c) => c.id).join());   // 'what you can do' above the templates
       // the program card is fixed but looks like the others: one border for every card
       const borders = await E(`[...new Set([...document.querySelectorAll('.sp-card')].map((c) => { const s = getComputedStyle(c); return \`\${s.borderTopWidth} \${s.borderTopStyle} \${s.borderTopColor}\`; }))]`);
       ok(borders.length === 1, `one card border: ${JSON.stringify(borders)}`);
@@ -179,7 +179,7 @@ export async function run(url, test) {
       await E(`document.querySelector('.sp-top [data-act="reset-layout"]').click()`);
       await sleep(400);
       const c = await cells();
-      ok(c.start.y === c.recent.y && c.samples.y > c.features.y && c.features.y > c.templates.y && c.hero.y === 0, JSON.stringify(c));
+      ok(c.start.y === c.recent.y && c.templates.y > c.features.y && c.samples.y > c.templates.y && c.hero.y === 0, JSON.stringify(c));   // "what you can do" above the templates
       ok(noOverlap(c) === '', noOverlap(c));
     });
 
@@ -277,7 +277,8 @@ export async function run(url, test) {
         lr: document.querySelector('#left-panel .panel-rail-title').textContent, rr: document.querySelector('#right-panel .panel-rail-title').textContent,
         li: !!document.querySelector('#left-panel .panel-header .panel-icon svg'), ri: !!document.querySelector('#right-panel .panel-header .panel-icon svg'),
         tl: document.getElementById('btn-panel-left').title, tr: document.getElementById('btn-panel-right').title })`);
-      ok(r.l === 'Navigator' && r.lr === 'Navigator' && r.r === 'Task Pane' && r.rr === 'Task Pane', JSON.stringify(r));
+      // both panels' narrow bars are activity bars: their sections / tabs (the umbrella titles stay in the headers)
+      ok(r.l === 'Navigator' && r.lr === 'Slides & Outline' && r.r === 'Task Pane' && r.rr === 'Document', JSON.stringify(r));   // the bars list the sections / tabs
       ok(r.li && r.ri && /Navigator/.test(r.tl) && /Task Pane/.test(r.tr), JSON.stringify(r));
       for (const tab of ['animate', 'slide', 'document', 'format']) { await E(`__msm.ui.showInspector("${tab}")`); await sleep(100); ok(await E(`document.querySelector('#right-panel .panel-title').textContent`) === 'Task Pane', `title on ${tab}`); }
       noErrors();

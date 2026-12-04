@@ -10,7 +10,7 @@ import { resolveColor } from '../core/model.js';
 import { commonRunProp } from '../render/text.js';
 import { SHAPE_STYLES, applyShapeStyle, ART_TEXT_STYLES, artTextRunProps, SHADOW_PRESETS, GLOW_SIZES, GLOW_COLORS, REFLECTION_PRESETS, SOFT_EDGE_SIZES,
   BEVELS, MATERIALS, LIGHTINGS, ROT3D_PRESETS, WARPS, warpPreviewSvg, rot3dCss, runFxCss } from '../render/textfx.js';
-import { h, section, row, numField, select, ibtn, range, colorButton } from './controls.js';
+import { h, section, row, numField, select, ibtn, stepper, colorButton } from './controls.js';
 import { icon } from './uiIcons.js';
 import * as ops from './ops.js';
 import { run } from './commands.js';
@@ -87,8 +87,8 @@ function glowEditor(cur, set) {
 function reflectionEditor(cur, set) {
   const out = [gallery([null, ...REFLECTION_PRESETS], { cols: 5, cell: (r) => (r ? `<span class="fx-refl"><i></i><i style="opacity:${r.opacity * 0.8};height:${Math.round(r.size / 100 * 12)}px;margin-top:${Math.round(r.gap / 3)}px"></i></span>` : NONE_CELL()), title: (r) => (r ? t(`tx.rf_${r.id}`) : t('i.none')), isOn: (r) => (r ? cur && cur.size === r.size && cur.gap === r.gap : !cur), onPick: (r) => set(r ? { opacity: r.opacity, gap: r.gap, size: r.size } : null) })];
   if (cur) out.push(
-    row(t('i.opacity'), range(Math.round((cur.opacity ?? 0.5) * 100), { min: 0, max: 100, onChange: (v) => set({ ...cur, opacity: v / 100 }, 'rf-op') })),
-    row(t('i.size'), range(cur.size ?? 50, { min: 5, max: 100, onChange: (v) => set({ ...cur, size: v }, 'rf-size') })),
+    row(t('i.opacity'), stepper(Math.round((cur.opacity ?? 0.5) * 100), { min: 0, max: 100, unit: '%', onChange: (v) => set({ ...cur, opacity: v / 100 }, 'rf-op') })),
+    row(t('i.size'), stepper(cur.size ?? 50, { min: 5, max: 100, onChange: (v) => set({ ...cur, size: v }, 'rf-size') })),
     row(t('tx.distance'), numField(cur.gap ?? 0, { min: 0, max: 100, unit: 'px', onChange: (v) => set({ ...cur, gap: v }, 'rf-gap') })),
   );
   return out;
@@ -136,7 +136,7 @@ function rot3dEditor(cur, set, w = 120, hgt = 90) {
 export function shapeEffectsSection(e) {
   const S = (key, label) => (v, mk) => upd(label, (x) => { if (v === null || v === undefined) delete x[key]; else x[key] = v; }, mk);
   return section(t('i.effects'), 'shadow',
-    row(t('i.opacity'), range(Math.round((e.opacity ?? 1) * 100), { min: 0, max: 100, onChange: (v) => upd(t('i.opacity'), (x) => { x.opacity = v / 100; }, 'opacity') })),
+    row(t('i.opacity'), stepper(Math.round((e.opacity ?? 1) * 100), { min: 0, max: 100, unit: '%', onChange: (v) => upd(t('i.opacity'), (x) => { x.opacity = v / 100; }, 'opacity') })),
     details('effects-shadow', t('i.shadow'), 'shadow', ...shadowEditor(e.shadow, S('shadow', t('i.shadow')))),
     details('effects-glow', t('tx.glow'), 'glowFx', ...glowEditor(e.glow, S('glow', t('tx.glow')))),
     details('effects-soft', t('tx.softEdges'), 'softEdge', gallery([0, ...SOFT_EDGE_SIZES], { cols: 7, cell: (s) => (s ? `<span class="fx-box" style="filter:blur(${Math.min(4, s / 6)}px)"></span>` : NONE_CELL()), title: (s) => (s ? `${Math.round(s / (96 / 72) * 10) / 10} pt` : t('i.none')), isOn: (s) => (e.softEdge || 0) === s, onPick: (s) => S('softEdge', t('tx.softEdges'))(s || null) }),
@@ -190,7 +190,7 @@ export function textEffectsSection(e) {
       details('tx-rot3d', t('tx.rotation3d'), 'rot3dFx', ...rot3dEditor(tb.rot3d, T('rot3d', t('tx.rotation3d')))),
       details('tx-warp', t('tx.transform'), 'warpFx',
         gallery(WARPS, { cols: 5, cell: (k) => (k === 'textPlain' ? NONE_CELL() : warpPreviewSvg(k, 44, 30)), title: (k) => t(`tx.w_${k}`), isOn: (k) => (tb.warp?.kind || 'textPlain') === k, onPick: (k) => T('warp', t('tx.transform'))(k === 'textPlain' ? null : { kind: k, amount: tb.warp?.amount ?? 0.5 }) }),
-        ...(tb.warp ? [row(t('tx.amount'), range(Math.round((tb.warp.amount ?? 0.5) * 100), { min: 0, max: 100, onChange: (v, { live }) => T('warp', t('tx.transform'))({ ...tb.warp, amount: v / 100 }, live ? 'warp-amt' : 'warp-amt') }))] : [])),
+        ...(tb.warp ? [row(t('tx.amount'), stepper(Math.round((tb.warp.amount ?? 0.5) * 100), { min: 0, max: 100, onChange: (v, { live }) => T('warp', t('tx.transform'))({ ...tb.warp, amount: v / 100 }, live ? 'warp-amt' : 'warp-amt') }))] : [])),
     ] : []),
   );
   return out;

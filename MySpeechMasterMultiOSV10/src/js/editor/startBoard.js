@@ -11,7 +11,7 @@ export const SNAP = 8;
 export const GAP = 16;
 export const MIN_W = 240;
 export const MIN_H = 96;
-export const LAYOUT_VERSION = 4;   // 3: template / sample cards show everything by default; 4: 'what you can do' above the samples
+export const LAYOUT_VERSION = 5;   // 3: template / sample cards show everything by default; 4: 'what you can do' above the samples; 5: … and above the templates
 /** Default widths as a fraction of the board's first width. */
 /** Cards fixed in place (user rule: the program-information card can't be moved or resized). */
 export const FIXED = ['hero'];
@@ -108,7 +108,8 @@ export const layoutValue = (cards) => ({ version: LAYOUT_VERSION, cards: Object.
 /** Move marker: a four-way arrow (✥). */
 export const MOVE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-2.6 2.6M12 3l2.6 2.6M12 21l-2.6-2.6M12 21l2.6-2.6M3 12l2.6-2.6M3 12l2.6 2.6M21 12l-2.6-2.6M21 12l-2.6 2.6"/></svg>';
 /** Resize marker: a triangle of dots. */
-export const GRIP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
+// the resize marker: three horizontal lines (user rule 2026-12-05; the colour stays)
+export const GRIP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="2.6" rx="1.3"/><rect x="3" y="10.7" width="18" height="2.6" rx="1.3"/><rect x="3" y="16.4" width="18" height="2.6" rx="1.3"/></svg>';
 
 /**
  * Runs the board in `host` (.sp-board holding .sp-card[data-card] children).

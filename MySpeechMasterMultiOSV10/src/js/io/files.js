@@ -188,12 +188,30 @@ export async function saveAs(format = 'myspeech', { password = '' } = {}) {
   if (!store.doc) return false;
   format = await (await import('../macros/macroUi.js')).macroSaveCheck(format);   // package macros: "VB project" warning for macro-free formats
   if (!format) return false;
-  const info = F.formatInfo(format);   // package pptx: pptx / ppsx / potx / odp
+  // Save As on the desktop: the file dialog's type list holds every format (user rule 2026-12-05: save as PPTX / PPT
+  // from Save As too); a document that came from a PPTX / PPT file starts on that format. The chosen extension decides.
+  let pick = format;
+  if (format === 'myspeech' && P.isDesktop) {
+    const src = String(store.pptxSource || '').match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();
+    if (src && F.formatInfo(src)) pick = src;
+  }
+  const info = F.formatInfo(pick);   // package pptx: pptx / ppsx / potx / odp / ppt …
   const ext = info ? info.ext : F.NATIVE_EXT;   // .spch (older files: .myspeech, still opened)
   const name = `${(store.doc.title || stem(store.filePath) || t('untitled')).replace(/[\\/:*?"<>|]+/g, '_')}.${ext}`;
-  const target = await P.pickSavePath(name, info ? (format === 'pptx' ? P.FILTERS.pptxSave : P.FILTERS[format]) : P.FILTERS.myspeech);
+  const filters = format === 'myspeech' && P.isDesktop ? P.saveAsFilters(pick)
+    : info ? (format === 'pptx' ? P.FILTERS.pptxSave : P.FILTERS[format] || [{ name: info.ext.toUpperCase(), extensions: [info.ext] }]) : P.FILTERS.myspeech;
+  const target = await P.pickSavePath(name, filters);
   if (!target) return false;
-  return writeTo(target, info ? format : 'myspeech', password);
+  if (format === 'myspeech' && typeof target === 'string') {
+    const chosen = target.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();
+    const fmt = chosen && chosen !== 'spch' && chosen !== 'myspeech' ? F.formatInfo(chosen) : null;
+    if (fmt) {
+      const ok = await (await import('../macros/macroUi.js')).macroSaveCheck(fmt.id);   // macros: a macro-free format warns
+      if (!ok) return false;
+      return writeTo(target, ok, password);
+    }
+  }
+  return writeTo(target, info && format !== 'myspeech' ? format : 'myspeech', password);
 }
 
 /** package pptx: "Save As Other Format" — PPTX / Show / Template / OpenDocument, with a password. */

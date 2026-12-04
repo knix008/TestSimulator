@@ -46,6 +46,20 @@ const presFilters = () => [
   { name: t('flt.spch'), extensions: ['spch', 'myspeech'] },
   { name: t('flt.all'), extensions: ['*'] },
 ];
+/** Save As (desktop): every format the document can be saved in; `first` (a format id) leads the list. */
+export function saveAsFilters(first = 'myspeech') {
+  const all = [
+    { id: 'myspeech', name: t('flt.spch'), extensions: ['spch'] },
+    { id: 'pptx', name: 'PPTX', extensions: ['pptx'] },
+    { id: 'ppt', name: t('flt.ppt'), extensions: ['ppt'] },
+    { id: 'odp', name: t('flt.odp'), extensions: ['odp'] },
+    { id: 'ppsx', name: 'PPSX', extensions: ['ppsx'] },
+    { id: 'potx', name: 'POTX', extensions: ['potx'] },
+    { id: 'pptm', name: 'PPTM', extensions: ['pptm'] },
+  ];
+  const lead = all.find((f) => f.id === first) || all[0];
+  return [lead, ...all.filter((f) => f !== lead)].map(({ name, extensions }) => ({ name, extensions }));
+}
 export const FILTERS = {
   get presentation() { return presFilters(); },
   myspeech: [{ name: 'MySpeechMaster', extensions: ['spch'] }],   // the native format (key kept; files are .spch)
@@ -220,7 +234,7 @@ export async function listMonitors() {
 }
 export async function appInfo() {
   if (isDesktop) { try { return await invoke('app_info'); } catch { /* */ } }
-  return { name: 'MySpeechMaster', version: '1.0.1', os: platformName, arch: '', tauri: '' };
+  return { name: 'MySpeechMaster', version: '1.0.1', os: platformName, arch: navigator.userAgentData?.platform || '', tauri: '', web: true };
 }
 export function setBackendLanguage(lang) { if (isDesktop) invoke('set_language', { lang }).catch(() => {}); }
 export async function launchFile() { if (!isDesktop) return null; try { return await invoke('launch_file'); } catch { return null; } }

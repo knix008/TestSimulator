@@ -9,7 +9,7 @@ import { chartSections } from '../charts/chartUi.js';   // package charts
 import { SHAPES, shapeIconSvg } from '../render/shapes.js';
 import { ANIM_EFFECTS, TRANSITIONS, DIRECTIONS, DIRECTIONAL } from '../show/effects.js';
 import { icon } from './uiIcons.js';
-import { h, section, row, numField, select, seg, check, ibtn, range, colorButton, fontSelect, liveFields } from './controls.js';
+import { h, section, row, numField, select, seg, check, ibtn, stepper, colorButton, fontSelect, liveFields } from './controls.js';
 import { textFormat, paraFormat, run } from './commands.js';
 import { canvas } from './canvas.js';
 import * as ops from './ops.js';
@@ -279,7 +279,7 @@ function tbtn(ic, labelKey, on) {
 
 function imageSection(e) {
   const f = e.filters || {};
-  const fl = (key, label, min, max, def) => row(label, range(f[key] ?? def, { min, max, onChange: (v, { live }) => upd(label, (x) => { if (x.type === 'image') x.filters = { ...(x.filters || {}), [key]: v }; }, live ? `flt-${key}` : `flt-${key}`) }));
+  const fl = (key, label, min, max, def) => row(label, stepper(f[key] ?? def, { min, max, onChange: (v, { live }) => upd(label, (x) => { if (x.type === 'image') x.filters = { ...(x.filters || {}), [key]: v }; }, live ? `flt-${key}` : `flt-${key}`) }));
   return section(t('i.filters'), 'image',
     fl('brightness', t('i.brightness'), 0, 200, 100), fl('contrast', t('i.contrast'), 0, 200, 100), fl('saturate', t('i.saturation'), 0, 200, 100),
     fl('grayscale', t('i.grayscale'), 0, 100, 0), fl('sepia', t('i.sepia'), 0, 100, 0), fl('hue', t('i.hue'), 0, 360, 0), fl('blur', t('i.blur'), 0, 20, 0),
@@ -329,7 +329,7 @@ function shapeSwapSection(e) {
 function effectsSection(e) {
   const sh = e.shadow;
   const out = section(t('i.effects'), 'shadow',
-    row(t('i.opacity'), range(Math.round((e.opacity ?? 1) * 100), { min: 0, max: 100, onChange: (v) => upd(t('i.opacity'), (x) => { x.opacity = v / 100; }, 'opacity') })),
+    row(t('i.opacity'), stepper(Math.round((e.opacity ?? 1) * 100), { min: 0, max: 100, unit: '%', onChange: (v) => upd(t('i.opacity'), (x) => { x.opacity = v / 100; }, 'opacity') })),
     row('', check(t('i.shadow'), !!sh, (v) => upd(t('i.shadow'), (x) => { x.shadow = v ? { color: '#00000066', blur: 12, dx: 4, dy: 6 } : null; }))),
   );
   if (sh) out.append(

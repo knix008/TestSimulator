@@ -1,6 +1,21 @@
 use std::path::{Path, PathBuf};
 
+/// A command's trimmed output (None when it cannot run or fails).
+fn output(program: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(program).args(args).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
 fn main() {
+    // Build information for the About window (as MyUMLMaker): commit, compiler, time, target, profile.
+    let commit = output("git", &["rev-parse", "--short", "HEAD"]).unwrap_or_else(|| "unknown".into());
+    let rustc = output(&std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into()), &["--version"]).unwrap_or_default();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    println!("cargo:rustc-env=BUILD_COMMIT={commit}");
+    println!("cargo:rustc-env=BUILD_RUSTC={rustc}");
+    println!("cargo:rustc-env=BUILD_UNIX_TIME={now}");
+    println!("cargo:rustc-env=BUILD_TARGET={}", std::env::var("TARGET").unwrap_or_default());
+    println!("cargo:rustc-env=BUILD_PROFILE={}", std::env::var("PROFILE").unwrap_or_default());
     // The page asks for ./assets/icon.png and ./samples/index.json. Both folders live at the
     // project root, not under src/. Links named frontend-extra/assets and frontend-extra/samples
     // are walked with src/ and embedded at those same URLs.

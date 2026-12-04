@@ -2,7 +2,7 @@
 // effect and transparency of the selected ink, plus Ink Replay, Convert to Shape, Ink to Text /
 // Math and the Replay animation.
 import { t } from '../core/i18n.js';
-import { h, section, row, select, seg, range, colorButton, ibtn, numField } from '../editor/controls.js';
+import { h, section, row, select, seg, stepper, colorButton, ibtn, numField } from '../editor/controls.js';
 import { run } from '../editor/commands.js';
 import { INK_EFFECTS, inkScale } from './inkGeom.js';
 import { restyleSelectedInk } from './drawMode.js';
@@ -19,7 +19,7 @@ export function inkSections(els) {
     row(t('i.color'), colorButton(s0.color, (v) => restyleSelectedInk({ color: v || '#000000' }), { allowNone: false })),
     row(t('draw.thickness'), numField(Math.round(s0.width * k * 10) / 10, { min: 0.25, max: 60, step: 0.5, decimals: 1, unit: 'px', onChange: (v) => restyleSelectedInk({ width: v }) })),
     row(t('draw.effect'), select(INK_EFFECTS.map((x) => ({ value: x, label: t(`draw.fx.${x}`) })), s0.effect || 'none', (v) => restyleSelectedInk({ effect: v }))),
-    row(t('i.opacity'), range(Math.round((s0.opacity ?? 1) * 100), { min: 5, max: 100, onChange: (v, { live }) => restyleSelectedInk({ opacity: v / 100, live }) })),
+    row(t('i.opacity'), stepper(Math.round((s0.opacity ?? 1) * 100), { min: 5, max: 100, unit: '%', onChange: (v, { live }) => restyleSelectedInk({ opacity: v / 100, live }) })),
     row(t('draw.strokes'), h('span', { class: 'ink-count', text: String(inks.reduce((n, x) => n + x.strokes.length, 0)) })),
     h('div', { class: 'ibtn-row ink-actions' },
       ibtn('drawReplay', t('draw.replay'), () => run('drawReplay')),

@@ -83,6 +83,12 @@ fn app_info(app: AppHandle) -> serde_json::Value {
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         "tauri": tauri::VERSION,
+        // build information (build.rs), shown in the About window as MyUMLMaker does
+        "commit": env!("BUILD_COMMIT"),
+        "rustc": env!("BUILD_RUSTC"),
+        "buildTime": env!("BUILD_UNIX_TIME").parse::<u64>().unwrap_or(0),
+        "target": env!("BUILD_TARGET"),
+        "profile": env!("BUILD_PROFILE"),
     })
 }
 

@@ -24,7 +24,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 // 'What you can do' sits right above the samples (user rule, 2026-12-02)
-const CARD_ORDER = ['hero', 'start', 'recent', 'templates', 'features', 'samples', 'background'];
+const CARD_ORDER = ['hero', 'start', 'recent', 'features', 'templates', 'samples', 'background'];   // 'what you can do' above the templates (user rule 2026-12-05)
 const TIPS = {
   ko: ['슬라이드를 복제한 뒤 개체를 옮기고 전환을 "변형"으로 두면 부드럽게 움직입니다.', 'F5 는 처음부터, Shift+F5 는 현재 슬라이드부터 쇼를 시작합니다.', '도형을 두 번 클릭하면 바로 글자를 입력할 수 있습니다.',
     'AI › AI로 프레젠테이션 만들기로 주제만 입력해 초안을 만들 수 있습니다(기본: 로컬 AI 서버).', '파일 › 라이브러리에 저장하면 같은 DB를 쓰는 동료와 공유할 수 있습니다.', '눈금자에서 끌어오면 안내선이 생깁니다. 다시 눈금자로 끌면 지워집니다.',

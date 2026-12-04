@@ -154,7 +154,7 @@ export async function run(url, test) {
 
     await test('diagram', '[F:EXT-003] Format › Convert to Diagram Graphic (Basic Process), then Insert › Diagram Graphic › Convert to Shapes: ungrouped shapes', async () => {
       await E(`__msm.store.select(['${ids.text}'])`); await sleep(150);
-      await menubar('format', 'Convert to Diagram Graphic…');
+      await menubar('format', 'Diagram Graphic', 'Convert to Diagram Graphic…');
       await dlgOpen('diagram-convert');
       await dbl(await E('__xt.inDlg(\'.xsa-cell[data-layout="basicProcess"]\')'), 'process tile (double-click converts)');
       await sleep(300);
@@ -204,7 +204,7 @@ export async function run(url, test) {
 
     await test('links', '[F:EXT-011] Insert › Hyperlink on a shape: E-mail Address with a subject', async () => {
       await click(await E(`__xt.rect(__xt.node('${ids.shape}'))`), 'shape');
-      await menubar('insert', 'Hyperlink…');
+      await menubar('insert', 'Links & Actions', 'Hyperlink…');
       await dlgOpen('hyperlink');
       ok(await E('document.querySelector("[data-testid=xl-display]").disabled'), 'no text to display for a whole object');
       await click(await E('__xt.inDlg("[data-testid=xl-kind-email]")'), 'E-mail Address');
@@ -305,7 +305,7 @@ export async function run(url, test) {
     // ───────────── online video ─────────────
     await test('video', '[F:EXT-006] Insert › Video › Online Video: address, detection, start time, thumbnail fetched as the poster', async () => {
       await E('__msm.store.goto(__msm.store.doc.slides[1].id)'); await sleep(300);
-      await menubar('insert', 'Video', 'Online Video…');
+      await menubar('insert', 'Media', 'Video', 'Online Video…');
       await dlgOpen('onlinevideo');
       await type('[data-testid=xov-input]', 'https://youtu.be/dQw4w9WgXcQ?t=30');
       await p.waitFor('/YouTube · dQw4w9WgXcQ/.test(document.querySelector("[data-testid=xov-detect]").textContent)', 4000);

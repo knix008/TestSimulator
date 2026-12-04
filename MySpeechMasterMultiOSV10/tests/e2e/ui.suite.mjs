@@ -335,7 +335,7 @@ export async function run(url, test) {
       await E(`(() => { const e = __msm.ops.insertShape('rect', { x: 300, y: 200, w: 200, h: 120 }); __msm.store.select([e.id]); return 1; })()`);
       await sleep(400);
       const menuAt = (sel) => E(`(() => { window.ContextMenu.hide(); const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return 'missing ' + ${JSON.stringify(sel)}; const q = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: q.left + 5, clientY: q.top + 5, button: 2 })); const m = document.getElementById('context-menu'); return [...m.querySelectorAll(':scope > .ctx-item')].filter((x) => x.getClientRects().length).map((x) => (x.querySelector('.ctx-label')?.textContent || '').trim() + (x.classList.contains('checked') ? ' ✓' : '')); })()`);
-      const right = await menuAt('#right-tabs .panel-tab');
+      const right = await menuAt('#right-actbar .rail-item');
       ok(Array.isArray(right) && right.includes('Format ✓') && right.includes('Review') && right.some((x) => /Task Pane/.test(x)), `right panel ${JSON.stringify(right)}`);
       const left = await menuAt('#left-tabs .panel-tab');
       ok(Array.isArray(left) && left.includes('Slides ✓') && left.includes('New Slide'), `left panel ${JSON.stringify(left)}`);
@@ -422,34 +422,28 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('layout', 'folded side panels show their parts: icon and vertical label for each section / tab; a click opens the panel on that part', async () => {
+    await test('layout', 'both side panels: an activity bar with an icon and vertical label per section / tab, also when folded; a click opens the panel on that part; no fold / expand buttons', async () => {
       await E('(__msm.ui.togglePanel("left", false), __msm.ui.togglePanel("right", false), 1)'); await sleep(400);
       const info = await E(`(() => {
-        const read = (side) => [...document.querySelectorAll(side === 'left' ? '#left-actbar .rail-item' : '#' + side + '-panel .panel-rail .rail-item')].map((b) => { const r = b.getBoundingClientRect(); const lab = b.querySelector('.panel-rail-title'); return { part: b.dataset.part || '', label: lab.textContent, vertical: getComputedStyle(lab).writingMode.startsWith('vertical'), icon: !!b.querySelector('.rail-ico svg'), inside: r.top >= 0 && r.bottom <= innerHeight && r.width > 0 }; });
+        const read = (side) => [...document.querySelectorAll('#' + side + '-actbar .rail-item')].map((b) => { const r = b.getBoundingClientRect(); const lab = b.querySelector('.panel-rail-title'); return { part: b.dataset.part || '', label: lab.textContent, vertical: getComputedStyle(lab).writingMode.startsWith('vertical'), icon: !!b.querySelector('.rail-ico svg'), inside: r.top >= 0 && r.bottom <= innerHeight && r.width > 0 }; });
         return { left: read('left'), right: read('right') };
       })()`);
       const L = info.left.filter((x) => x.part).map((x) => x.label), R = info.right.filter((x) => x.part).map((x) => x.label);
       ok(JSON.stringify(L) === JSON.stringify(['Slides & Outline', 'Insert & Shapes', 'Image Library']), `left parts ${JSON.stringify(L)}`);
       ok(R.length === 7 && R.includes('Design') && R.includes('Format') && R.includes('Review') && R.every((x) => !/ABC/.test(x)), `right parts ${JSON.stringify(R)}`);
       ok([...info.left, ...info.right].every((x) => x.vertical && x.icon && x.inside), `icon + vertical label, nothing cut: ${JSON.stringify(info)}`);
-      ok(info.right[0].label === 'Task Pane', 'the Task Pane name on top (the left panel: its activity bar)');
-      // an expand button on top of the folded right panel (the left activity bar has none: its section buttons open it)
-      ok(!(await E('!!document.querySelector("#left-actbar .rail-expand")')), 'no expand button on the left bar');
-      ok(await E('["right"].every((s) => { const b = document.querySelector("#" + s + "-panel .panel-rail .rail-expand"); const r = b?.getBoundingClientRect(); return b && r.width > 20 && r.top < 200 && !!b.querySelector("svg") && /Expand/.test(b.title); })'), 'expand buttons');
-      await clickSel('#right-panel .panel-rail .rail-expand'); await sleep(400);
-      ok(await E('__msm.ui.panelOpen("right")'), 'expand button opens the right panel');
-      await E('(__msm.ui.togglePanel("right", false), 1)'); await sleep(300);
+      ok(!(await E('!!document.querySelector("#left-actbar .rail-expand, #right-actbar .rail-expand")')), 'no fold / expand buttons on the bars');
       // a click on a part: the panel opens on it
       await E('document.getElementById("left-stack")._stack.setActive("nav"); 1');
       await E('(__msm.ui.togglePanel("left", false), 1)'); await sleep(300);
       await clickSel('#left-actbar .rail-item[data-part="imglib"]'); await sleep(500);
       ok(await E('__msm.ui.panelOpen("left") && !document.getElementById("left-stack")._stack.isFolded("imglib")'), 'left opens with the image library unfolded');
-      await clickSel('#right-panel .panel-rail .rail-item[data-part="animate"]'); await sleep(500);
+      await clickSel('#right-actbar .rail-item[data-part="animate"]'); await sleep(500);
       ok(await E('__msm.ui.panelOpen("right") && document.querySelector("#right-tabs .panel-tab.active")?.dataset.tab === "animate"'), 'right opens on Animations');
       // Korean labels too
       await E('__msm.ui.setLanguage("ko"); 1'); await sleep(500);
       await E('(__msm.ui.togglePanel("right", false), 1)'); await sleep(300);
-      ok(await E('[...document.querySelectorAll("#right-panel .panel-rail .panel-rail-title")].map((x) => x.textContent).includes("서식")'), 'Korean labels');
+      ok(await E('[...document.querySelectorAll("#right-actbar .panel-rail-title")].map((x) => x.textContent).includes("서식")'), 'Korean labels');
       await E('__msm.ui.setLanguage("en"); 1'); await sleep(400);
       await E('(__msm.ui.togglePanel("right", true), 1)'); await sleep(300);
       noErrors();
@@ -497,9 +491,11 @@ export async function run(url, test) {
           const line = 1 / Math.max(__msm.canvas.zoom, 0.25);
           const cx = w / 2;   // the slide's centre (no centre lines are drawn: a strong grid line passes there)
           const majorX = pos[0][0] + line / 2, minorX = pos[2][0] + line / 2;
-          out.push({ w, cx, onMajor: Math.abs(((cx - majorX) % 100 + 100) % 100) < 0.01, onMinor: Math.abs(((cx - minorX) % 20 + 20) % 20) < 0.01 });
+          const near = (d, step) => { const m = ((d % step) + step) % step; return Math.min(m, step - m) < 0.01; };   // a multiple, up to rounding
+          out.push({ w, cx, onMajor: near(cx - majorX, 100), onMinor: near(cx - minorX, 20) });
         }
-        // snap: a shape moved with Snap to Grid lands on a line of that grid
+        // snap: a shape moved with Snap to Grid lands on a line of that grid (nothing else on the slide to snap to)
+        __msm.store.change('clear', (d) => { __msm.store.slide.elements = []; d.settings.guides = []; });
         __msm.settings.set('snap', true);
         const ox = ((1250 / 2) % 20 + 20) % 20;
         const b = __msm.canvas.snapBox({ x: 203, y: 100, w: 50, h: 50 }, ['none']);
@@ -508,7 +504,8 @@ export async function run(url, test) {
         return { out, snappedX: 203 + b.dx, ox };
       })()`);
       ok(r.out.every((o) => o.onMajor && o.onMinor), `centre on grid lines ${JSON.stringify(r.out)}`);
-      ok(Math.abs(((r.snappedX - r.ox) % 20 + 20) % 20) < 0.01, `snap to the grid shown ${JSON.stringify(r)}`);
+      const m = ((r.snappedX - r.ox) % 20 + 20) % 20;
+      ok(Math.min(m, 20 - m) < 0.01, `snap to the grid shown ${JSON.stringify(r)}`);
       noErrors();
     });
 
@@ -539,6 +536,85 @@ export async function run(url, test) {
       noErrors();
     });
 
+    await test('pane', 'Task Pane values are − value + fields, not sliders: centred, the buttons step, a typed value applies; the right activity bar picks the tab', async () => {
+      const id = await E(`(() => { const e = __msm.ops.insertShape('rect', { x: 200, y: 150, w: 200, h: 120 }); __msm.store.select([e.id]); return e.id; })()`);
+      // the bar: Animations, then Format (a click on the tab already shown would fold the panel)
+      await E('(__msm.ui.togglePanel("right", true), 1)'); await sleep(200);
+      await clickSel('#right-actbar .rail-item[data-part="animate"]'); await sleep(400);
+      ok(await E('document.querySelector("#right-tabs .panel-tab.active")?.dataset.tab') === 'animate', 'the bar shows Animations');
+      await clickSel('#right-actbar .rail-item[data-part="format"]'); await sleep(500);
+      ok(await E('document.querySelector("#right-tabs .panel-tab.active")?.dataset.tab') === 'format', 'the bar shows Format');
+      ok(await E('document.querySelectorAll("#inspector input[type=range]").length') === 0, 'no sliders in the Task Pane');
+      const op = await E(`(() => { const row = [...document.querySelectorAll('#inspector .insp-row')].find((r) => r.querySelector('label')?.textContent.trim() === 'Opacity' && r.querySelector('.stepper') && r.getBoundingClientRect().width > 0);   /* the one shown (a folded section has one too) */ if (!row) return null; const s = row.querySelector('.stepper'); s.input.setAttribute('data-t', 'op'); s.scrollIntoView({ block: 'center' }); const b = s.querySelectorAll('button'); b[0].setAttribute('data-t', 'op-'); b[1].setAttribute('data-t', 'op+'); return { value: s.input.value, align: getComputedStyle(s.input).textAlign }; })()`);
+      ok(op && op.value === '100' && op.align === 'center', `opacity field ${JSON.stringify(op)}`);
+      await sleep(200);
+      await clickSel('[data-t="op-"]'); await sleep(250);
+      ok(await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').opacity`) === 0.99, '− steps down');
+      // the pane drew itself again after the step: find the field once more
+      await E(`(() => { const row = [...document.querySelectorAll('#inspector .insp-row')].find((r) => r.querySelector('label')?.textContent.trim() === 'Opacity' && r.querySelector('.stepper') && r.getBoundingClientRect().width > 0); const s = row.querySelector('.stepper'); s.input.setAttribute('data-t', 'op'); s.scrollIntoView({ block: 'center' }); return s.input.value; })()`); await sleep(150);
+      await clickSel('[data-t="op"]');
+      await E(`(() => { const i = document.querySelector('[data-t="op"]'); i.select(); return 1; })()`);
+      await p.send('Input.insertText', { text: '40' }); await sleep(500);
+      ok(await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').opacity`) === 0.4, 'a typed value applies');
+      await E('document.activeElement.blur(); 1');
+      await E(`(__msm.store.select(['${id}']), __msm.run('delete'), 1)`);
+      noErrors();
+    });
+
+    await test('help', 'About follows the other programs (MyUMLMaker layout): icon, name and version, tagline, description, the build table with an icon per row (author included), Copy and Done', async () => {
+      await E('__msm.run("about")');
+      await p.waitFor('!!document.querySelector("#about-overlay.visible .about-table")', 6000);
+      const r = await E(`(() => { const o = document.querySelector('#about-overlay'); const icon = o.querySelector('.about-icon'); return {
+        icon: icon && icon.getBoundingClientRect().width, name: o.querySelector('.about-name')?.textContent, tag: o.querySelector('.about-tagline')?.textContent, desc: (o.querySelector('.about-description')?.textContent || '').length,
+        rows: [...o.querySelectorAll('.about-table dt')].map((d) => [d.textContent.trim(), !!d.querySelector('svg')]), values: [...o.querySelectorAll('.about-table dd')].map((d) => d.textContent),
+        buttons: [...o.querySelectorAll('.dialog-footer button')].map((b) => b.textContent.trim()) }; })()`);
+      await E('[...document.querySelectorAll("#about-overlay .dialog-footer button")].pop()?.click(); 1').catch(() => 0);
+      ok(r.icon >= 90 && /^MySpeechMaster v1\.0\.1$/.test(r.name.trim()) && r.tag && r.desc > 80, `head ${JSON.stringify(r)}`);
+      ok(JSON.stringify(r.rows.map((x) => x[0])) === JSON.stringify(['Version', 'Build date', 'Commit', 'Target', 'Build profile', 'Runtime', 'Platform', 'Author']) && r.rows.every((x) => x[1]), `rows ${JSON.stringify(r.rows)}`);
+      ok(r.values[0] === '1.0.1' && /SHKWON/.test(r.values[7]), `values ${JSON.stringify(r.values)}`);
+      ok(JSON.stringify(r.buttons) === JSON.stringify(['Copy', 'Done']), `buttons ${JSON.stringify(r.buttons)}`);
+      await sleep(300);
+      ok(!(await E('!!document.querySelector("#about-overlay.visible")')), 'Done closes');
+      noErrors();
+    });
+
+    await test('layout', 'the mouse wheel turns the pages over the document (down = next, up = previous; one page per turn); Ctrl + wheel still zooms', async () => {
+      await E('(window.ContextMenu?.hide?.(), document.querySelectorAll(".dialog-overlay.visible .dialog-footer button:last-child").forEach((b) => b.click()), 1)'); await sleep(200);
+      await E(`(() => { __msm.run('new'); return 1; })()`); await sleep(600);
+      await E(`(() => { for (let i = 0; i < 3; i++) __msm.ops.addSlide('blank'); __msm.store.goto(__msm.store.doc.slides[0].id); __msm.canvas.fit(); return 1; })()`); await sleep(400);
+      const r = await E(`(() => { const q = document.getElementById('canvas-scroll').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; })()`);
+      const wheel = async (dy) => { await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0], y: r[1], button: 'none' }); await p.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: r[0], y: r[1], deltaX: 0, deltaY: dy }); await sleep(450); };
+      await wheel(120);
+      ok(await E('__msm.store.slideIndex') === 1, `down → next: ${await E('__msm.store.slideIndex')}`);
+      await wheel(120);
+      ok(await E('__msm.store.slideIndex') === 2, 'down again');
+      await wheel(-120);
+      ok(await E('__msm.store.slideIndex') === 1, 'up → previous');
+      // a flick (many events at once) turns one page
+      for (let i = 0; i < 6; i++) await p.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: r[0], y: r[1], deltaX: 0, deltaY: 100 });
+      await sleep(450);
+      ok(await E('__msm.store.slideIndex') === 2, `one page per flick: ${await E('__msm.store.slideIndex')}`);
+      const z0 = await E('__msm.canvas.zoom');
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: r[0], y: r[1], deltaX: 0, deltaY: -120, modifiers: 2 }); await sleep(300);
+      ok(await E('__msm.canvas.zoom') > z0 && await E('__msm.store.slideIndex') === 2, 'Ctrl + wheel zooms, no page turn');
+      await E('(__msm.canvas.fit(), 1)');
+      noErrors();
+    });
+
+    await test('file', 'Save As lists every format (desktop file dialog): MySpeechMaster, PPTX, PPT 97-2003, ODP …; a PPT / PPTX document starts on its own format; Save ▾ has Save in Other Format', async () => {
+      const r = await E(`import('/js/io/platform.js').then((P) => ({ plain: P.saveAsFilters().map((f) => f.extensions[0]), ppt: P.saveAsFilters('ppt').map((f) => f.extensions[0]), pptName: P.saveAsFilters('ppt')[0].name }))`);
+      ok(JSON.stringify(r.plain) === JSON.stringify(['spch', 'pptx', 'ppt', 'odp', 'ppsx', 'potx', 'pptm']), `formats ${JSON.stringify(r.plain)}`);
+      ok(r.ppt[0] === 'ppt' && r.ppt.length === 7 && /97-2003/.test(r.pptName), `PPT first ${JSON.stringify(r)}`);
+      const items = await E(`(() => { const b = document.querySelector('#tb-save + .split-arrow'); const q = b.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; })()`);
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: items[0], y: items[1], button: 'none' });
+      await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: items[0], y: items[1], button: 'left', buttons: 1, clickCount: 1 });
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: items[0], y: items[1], button: 'left', buttons: 0, clickCount: 1 }); await sleep(300);
+      const labels = await E('[...document.querySelectorAll("#context-menu .ctx-item .ctx-label")].map((e) => e.textContent.trim())');
+      ok(labels.some((l) => /Other Format/i.test(l)), `Save ▾ ${JSON.stringify(labels)}`);
+      await E('window.ContextMenu.hide(); 1');
+      noErrors();
+    });
+
     await test('format', 'Set as Default Shape / Text Box / Line: new ones start with that look (right-click menu), arrow heads still follow the kind of line', async () => {
       const r = await E(`(async () => {
         const m = await import('/js/core/model.js');
@@ -547,7 +623,7 @@ export async function run(url, test) {
         o.updateEl(sh.id, 'look', (e) => { e.fill = { type: 'solid', color: '#123456' }; e.line = { color: '#abcdef', width: 5, dash: 'dash', head: 'none', tail: 'none' }; e.text = m.textBody([m.paragraph('x', { align: 'right' }, { b: true, color: '#ff00ff', size: 30 })], { vAlign: 'bottom' }); });
         __msm.store.select([sh.id]);
         const { elementMenu } = await import('/js/editor/menus.js');
-        const labels = elementMenu(__msm.store.selected()[0]).filter(Boolean).map((i) => i.label);
+        const top = elementMenu(__msm.store.selected()[0]).filter(Boolean); const more = top.find((i) => i.label === 'More'); const sub = more ? (typeof more.submenu === 'function' ? more.submenu() : more.submenu) : []; const labels = (sub || []).filter(Boolean).map((i) => i.label);   // under More
         __msm.run('setDefaultShape');
         const n = o.insertShape('ellipse', { x: 400, y: 100, w: 100, h: 100 });
         const tb = o.insertText('');

@@ -3,7 +3,7 @@
 import { t, getLang, L } from '../core/i18n.js';
 import { escapeHtml } from '../core/util.js';
 import { settings } from '../core/settings.js';
-import { openDialog } from './dialogs.js';
+import { openDialog, toast } from './dialogs.js';
 import { h, ibtn } from './controls.js';
 import { icon, flag } from './uiIcons.js';
 import { STRINGS } from '../core/strings.js';
@@ -253,12 +253,33 @@ export function shortcutsDialog() {
   openDialog({ id: 'shortcuts', title: t('cmd.shortcuts'), icon: 'keyboard', size: 'xl', body, buttons: [{ label: t('btn.close'), primary: true, value: null }] });
 }
 
+/** About — laid out as MyUMLMaker's (src/popup.js renderAbout): icon, name and version, tagline, description,
+ *  then the build information table (an icon per row); Copy and Done. */
 export async function aboutDialog() {
   const info = await appInfo();
-  const body = h('div', { style: 'display:flex;gap:18px;align-items:flex-start', html: `<img src="./assets/icon.png" width="84" height="84" alt=""><div><div style="font-size:22px;font-weight:800">MySpeechMaster</div><div class="dlg-hint" style="margin-bottom:8px">${escapeHtml(t('app.desc'))}</div>`
-    + `<table class="shortcut-table"><tr><td>${escapeHtml(t('about.version'))}</td><td>${escapeHtml(info.version || '1.0.1')}</td></tr><tr><td>${escapeHtml(t('about.platform'))}</td><td>${escapeHtml(`${info.os || platformName} ${info.arch || ''}`)}</td></tr><tr><td>${escapeHtml(t('about.engine'))}</td><td>${escapeHtml(isDesktop ? `Tauri ${info.tauri || '2'} + Rust core` : 'Web + WebAssembly core')}</td></tr></table>`
-    + `<div class="dlg-hint" style="margin-top:8px">${escapeHtml(t('about.license'))}</div></div>` });
-  openDialog({ id: 'about', title: t('about.title'), icon: 'info', size: 'm', body, buttons: [{ label: t('btn.close'), primary: true, value: null }] });
+  const appIcon = new URL('assets/icon.png', location.href).href;   // absolute: dialogs may be about:blank windows
+  const date = info.buildTime ? new Date(info.buildTime * 1000).toLocaleString(getLang() === 'ko' ? 'ko-KR' : 'en-US') : '-';
+  const rows = [
+    ['info', t('about.version'), String(info.version || '1.0.1')],
+    ['clock', t('about.buildDate'), date],
+    ['link', t('about.commit'), info.commit || '-'],
+    ['grid', t('about.target'), info.target || '-'],
+    ['settings', t('about.profile'), info.profile || '-'],
+    ['play', t('about.runtime'), info.web || !isDesktop ? t('about.webBuild') : `Tauri ${info.tauri || ''} · ${info.rustc || ''}`.trim()],
+    ['monitor', t('about.platform'), `${info.os || platformName || '-'} / ${info.arch || '-'}`],
+    ['user', t('about.author'), 'SHKWON(knix008@naver.com)'],
+  ];
+  const body = h('div', { class: 'about', 'data-testid': 'about', html:
+    `<div class="about-top"><img class="about-icon" src="${appIcon}" alt="" draggable="false"><div class="about-text">`
+    + `<div class="about-name">MySpeechMaster <span class="about-version">v${escapeHtml(String(info.version || '1.0.1'))}</span></div>`
+    + `<div class="about-tagline">${escapeHtml(t('about.tagline'))}</div><p class="about-description">${escapeHtml(t('about.description'))}</p></div></div>`
+    + `<h3 class="about-section">${icon('settings')}<span>${escapeHtml(t('about.buildInfo'))}</span></h3>`
+    + `<dl class="about-table">${rows.map(([ic, label, value]) => `<dt title="${escapeHtml(label)}">${icon(ic)}<span>${escapeHtml(label)}</span></dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd>`).join('')}</dl>` });
+  const text = ['MySpeechMaster', ...rows.map(([, label, value]) => `${label}: ${value}`)].join('\n');
+  openDialog({ id: 'about', title: t('about.title'), icon: 'info', size: 'l', className: 'about-box', body, buttons: [   // wide and low (user rule 2026-12-05)
+    { label: t('about.copy'), icon: 'copy', action: async () => { try { await navigator.clipboard.writeText(text); toast(t('about.copied')); } catch { /* */ } return false; } },
+    { label: t('about.done'), icon: 'check', primary: true, value: null },
+  ] });
 }
 
 // ── templates / samples ──

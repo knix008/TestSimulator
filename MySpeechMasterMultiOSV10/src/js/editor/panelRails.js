@@ -1,7 +1,9 @@
-// Folded side panels (user rule 2026-12-04): the narrow rail still shows what is inside — the panel's
-// name, then every part it is divided into (left: the stacked sections; right: the Task Pane tabs), each
-// as its icon over a vertical label. A click on a part opens the panel on that part.
-import { t, onLang } from '../core/i18n.js';
+// Side panel activity bars (user rules 2026-12-04): each side panel has a vertical bar on its outer edge with a
+// button (icon over a vertical label) for every part of it — left: its sections (one shown at a time, the panel
+// stack's single mode); right: the Task Pane tabs, so a tab is one click away (no tab strip to scroll). A click
+// shows that part; a second click on the shown one folds the panel down to the bar, and a part on a folded bar
+// opens the panel on it. The bars have no separate fold / expand button.
+import { onLang } from '../core/i18n.js';
 import { icon } from './uiIcons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,95 +23,64 @@ function partsOf(side) {
     label: [...b.querySelectorAll(':scope > span:not(.tab-ico)')].map((x) => x.textContent).join('').trim() || b.title || b.dataset.tab,   // not the icon's own text (ABC)
   }));
 }
+/** The part shown now: the left stack's section, the Task Pane's tab. */
+function activeOf(side) {
+  return side === 'left' ? $('left-stack')?._stack?.active?.() : document.querySelector('#right-tabs .panel-tab.active')?.dataset.tab;
+}
 
 function render(side) {
   const panel = $(`${side}-panel`);
-  // the left panel: its activity bar, always shown (open or folded); the right panel: the folded rail
-  const bar = side === 'left' ? $('left-actbar') : null;
-  const rail = bar || panel?.querySelector(':scope > .panel-rail');
-  if (!rail) return;
-  const head = panel.querySelector('.panel-header');
-  const name = head?.querySelector('.panel-title')?.textContent.trim() || '';
-  const headIcon = head?.querySelector('.panel-icon')?.dataset.icon || 'compass';
-  rail.innerHTML = '';
-  rail.setAttribute('role', 'toolbar');
-  rail.setAttribute('aria-orientation', 'vertical');
-  const item = (cls, ic, label, part) => {
+  const bar = $(`${side}-actbar`);
+  if (!panel || !bar) return;
+  bar.innerHTML = '';
+  bar.setAttribute('role', 'tablist');
+  bar.setAttribute('aria-orientation', 'vertical');
+  const open = !panel.classList.contains('folded');
+  const active = activeOf(side);
+  for (const p of partsOf(side)) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = `rail-item ${cls}`;
-    if (part) b.dataset.part = part;
-    b.title = label;
-    b.innerHTML = `<span class="rail-ico">${icon(ic)}</span><span class="panel-rail-title"></span>`;
-    b.querySelector('.panel-rail-title').textContent = label;
-    return b;
-  };
-  // the left activity bar has no fold / expand button (user rule 2026-12-04): a section button opens the
-  // panel on it, a second click on the shown one folds it. The right panel's folded rail keeps its expand button.
-  if (!bar) {
-    const ex = document.createElement('button');
-    ex.type = 'button';
-    ex.className = 'rail-expand';
-    ex.title = t('panel.unfold');
-    ex.setAttribute('aria-label', t('panel.unfold'));
-    ex.innerHTML = icon('panelRight');
-    rail.appendChild(ex);
+    b.className = 'rail-item rail-part';
+    b.dataset.part = p.id;
+    b.title = p.label;
+    b.setAttribute('role', 'tab');
+    b.innerHTML = `<span class="rail-ico">${icon(p.icon)}</span><span class="panel-rail-title"></span>`;
+    b.querySelector('.panel-rail-title').textContent = p.label;
+    b.setAttribute('aria-selected', String(open && p.id === active));
+    b.classList.toggle('active', open && p.id === active);
+    bar.appendChild(b);
   }
-  if (bar) {
-    const open = !panel.classList.contains('folded');
-    const active = $('left-stack')?._stack?.active?.();
-    for (const p of partsOf(side)) {
-      const b = item('rail-part', p.icon, p.label, p.id);
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(open && p.id === active));
-      b.classList.toggle('active', open && p.id === active);
-      rail.appendChild(b);
-    }
-    return;
-  }
-  rail.appendChild(item('rail-head', headIcon, name, ''));
-  rail.appendChild(Object.assign(document.createElement('span'), { className: 'rail-sep' }));
-  for (const p of partsOf(side)) rail.appendChild(item('rail-part', p.icon, p.label, p.id));
 }
 
 export function renderPanelRails() { render('left'); render('right'); }
 
-/** Opens a folded panel on one of its parts (or just opens it). On the left activity bar, the part that is
- *  already shown folds the panel (a second click), and the top button folds / opens it. */
+/** A part's button: show it (opening a folded panel), or fold the panel when it is the one shown. */
 async function openOn(side, part) {
   const { ui } = await import('./ui.js');
-  if (side === 'left' && $('left-actbar')) {
-    const st = $('left-stack')?._stack;
-    if (!part) { ui.togglePanel('left', !ui.panelOpen('left')); renderPanelRails(); return; }
-    if (ui.panelOpen('left') && st?.active?.() === part) { ui.togglePanel('left', false); renderPanelRails(); return; }
-    if (!ui.panelOpen('left')) ui.togglePanel('left', true);
-    st?.setFolded(part, false);
-    renderPanelRails();
-    return;
-  }
+  if (ui.panelOpen(side) && activeOf(side) === part) { ui.togglePanel(side, false); renderPanelRails(); return; }
   if (!ui.panelOpen(side)) ui.togglePanel(side, true);
-  if (!part) return;
-  if (side === 'right') { ui.showInspector(part); return; }
-  const st = $('left-stack')?._stack;
-  if (st?.isFolded(part)) st.setFolded(part, false);
-  document.querySelector(`#left-stack > .stack-section[data-section="${CSS.escape(part)}"]`)?.scrollIntoView({ block: 'nearest' });
+  if (side === 'right') ui.showInspector(part);
+  else $('left-stack')?._stack?.setFolded(part, false);
+  renderPanelRails();
 }
 
 export function initPanelRails() {
   for (const side of ['left', 'right']) {
-    const rail = (side === 'left' && $('left-actbar')) || $(`${side}-panel`)?.querySelector(':scope > .panel-rail');
-    if (!rail || rail._rails) continue;
-    rail._rails = true;
-    // the rail's own click (ui.js) opens the panel; a part also picks what is shown
-    rail.addEventListener('click', (e) => {
-      const b = e.target.closest('.rail-item, .rail-expand');
-      if (rail.id === 'left-actbar') { e.stopPropagation(); if (b) openOn(side, b.dataset.part || ''); return; }
-      if (b?.dataset.part) { e.stopPropagation(); openOn(side, b.dataset.part); }
+    const bar = $(`${side}-actbar`);
+    if (!bar || bar._rails) continue;
+    bar._rails = true;
+    bar.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const b = e.target.closest('.rail-item');
+      if (b?.dataset.part) openOn(side, b.dataset.part);
     });
+    // the bar follows the panel (folded / open)
+    new MutationObserver(() => render(side)).observe($(`${side}-panel`), { attributes: true, attributeFilter: ['class'] });
   }
-  // the activity bar follows the panel (folded / open) and the shown section
+  // … and what it shows: the left stack's section, the Task Pane's tab (marked on the hidden tab strip)
   $('left-stack')?.addEventListener('stack-change', () => render('left'));
-  new MutationObserver(() => render('left')).observe($('left-panel'), { attributes: true, attributeFilter: ['class'] });
+  const strip = $('right-tabs');
+  if (strip) new MutationObserver(() => render('right')).observe(strip, { attributes: true, subtree: true, attributeFilter: ['class', 'hidden'] });
   renderPanelRails();
   onLang(() => setTimeout(renderPanelRails, 0));   // after the panels' own labels changed
   window.__panelRails = { render: renderPanelRails, parts: partsOf };

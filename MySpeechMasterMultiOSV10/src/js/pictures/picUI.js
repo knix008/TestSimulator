@@ -7,7 +7,7 @@ import { t, L } from '../core/i18n.js';
 import { escapeHtml, clamp } from '../core/util.js';
 import { findElement, resolveColor } from '../core/model.js';
 import { openDialog, toast } from '../editor/dialogs.js';
-import { h, section, row, numField, select, check, ibtn, range, colorButton } from '../editor/controls.js';
+import { h, section, row, numField, select, check, ibtn, stepper, colorButton } from '../editor/controls.js';
 import { icon } from '../editor/uiIcons.js';
 import * as ops from '../editor/ops.js';
 import { canvas } from '../editor/canvas.js';
@@ -378,13 +378,11 @@ export function cropMenu() {
 }
 
 // ───────────────────────── inspector sections ─────────────────────────
+// − value + (typed directly, centred) instead of a slider with a number beside it (user rule 2026-12-04)
 function optSlider(label, value, { min, max, step = 1, unit = '' }, onLive, onCommit) {
-  const num = h('input', { type: 'number', min, max, step, value });
-  const r = range(value, { min, max, step, onChange: (v, { live }) => { num.value = v; if (live) onLive?.(v); else onCommit(v); } });
-  num.addEventListener('change', () => { const v = clamp(Number(num.value) || 0, min, max); num.value = v; r.value = v; onCommit(v); });
-  num.addEventListener('keydown', (e) => e.stopPropagation());
-  const wrap = h('div', { class: 'pf-opt' }, h('label', { text: label, title: label }), r, h('div', { style: 'display:flex;align-items:center;gap:2px' }, num, unit ? h('span', { class: 'unit', text: unit }) : null));
-  wrap.set = (v) => { num.value = v; r.value = v; };
+  const st = stepper(value, { min, max, step, unit, onChange: (v, { live } = {}) => { if (live) onLive?.(v); else onCommit(v); } });
+  const wrap = h('div', { class: 'pf-opt' }, h('label', { text: label, title: label }), st);
+  wrap.set = (v) => { st.value = v; };
   return wrap;
 }
 export const SLIDERS = [

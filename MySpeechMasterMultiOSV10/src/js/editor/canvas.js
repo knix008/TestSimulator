@@ -62,10 +62,31 @@ class Canvas extends Emitter {
     this.overlay = $('overlay-layer');
     this.scroll.addEventListener('pointerdown', (e) => this.onDown(e));
     this.scroll.addEventListener('dblclick', (e) => this.onDbl(e));
+    // the wheel turns the pages (user rule 2026-12-05): down = next slide, up = previous. A slide zoomed larger than
+    // the window scrolls first and turns the page at its end; Ctrl / Cmd + wheel zooms, Shift + wheel scrolls across.
+    let wheelSum = 0, wheelAt = 0;
     this.scroll.addEventListener('wheel', (e) => {
-      if (!e.ctrlKey && !e.metaKey) return;
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        this.setZoom(this.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), { at: e });
+        return;
+      }
+      // something under the pointer used the wheel already (the Draw tab's ruler turns with it)
+      if (e.defaultPrevented || e.shiftKey || !store.doc || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+      const sc = this.scroll, down = e.deltaY > 0;
+      const room = down ? sc.scrollHeight - sc.clientHeight - sc.scrollTop : sc.scrollTop;
+      if (room > 1) { wheelSum = 0; return; }   // still something to scroll that way
       e.preventDefault();
-      this.setZoom(this.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), { at: e });
+      const now = performance.now();
+      if (now - wheelAt < 350) return;   // one page per turn of the wheel (a flick sends many events)
+      wheelSum += e.deltaY;
+      if (Math.abs(wheelSum) < 40) return;
+      wheelSum = 0;
+      const list = store.doc.slides, i = store.slideIndex + (down ? 1 : -1);
+      if (i < 0 || i >= list.length) return;
+      wheelAt = now;
+      if (this.editing) this.endEdit();
+      store.goto(list[i].id);
     }, { passive: false });
     this.scroll.addEventListener('scroll', () => this.drawRulers());
     this.scroll.addEventListener('contextmenu', (e) => { e.preventDefault(); this.emit('contextmenu', e, this.hitElement(e)); });
