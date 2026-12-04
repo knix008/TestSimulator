@@ -145,6 +145,25 @@ export async function onWindowResized(handler) {
 
 /** Moves the window (edge: resize from that edge), started from a pointer press. */
 export const windowDrag = (edge) => (desktop ? invoke('window_drag', { edge: edge ?? null }).catch(() => {}) : Promise.resolve());
+
+/**
+ * A left press on the title bar (the empty part of the menu row): moves the window, and a second press
+ * soon after at the same spot maximizes / restores it, as a system title bar does. The page never sees
+ * a dblclick here: the move (WM_SYSCOMMAND) takes the mouse until the button is released, so the two
+ * presses are matched here instead (the system's double-click time and distance).
+ */
+let lastTitlePress = null;
+export function titleBarPress(event) {
+  if (!desktop) return;
+  const now = performance.now();
+  const last = lastTitlePress;
+  const double = last && now - last.at <= DOUBLE_CLICK_MS && Math.abs(event.screenX - last.x) <= DOUBLE_CLICK_PX && Math.abs(event.screenY - last.y) <= DOUBLE_CLICK_PX;
+  lastTitlePress = double ? null : { at: now, x: event.screenX, y: event.screenY };
+  if (double) windowCommand('maximize');
+  else windowDrag();
+}
+const DOUBLE_CLICK_MS = 500; // Windows' default GetDoubleClickTime
+const DOUBLE_CLICK_PX = 4; // SM_CXDOUBLECLK / 2
 export const setMinimumSize = (width, height) => (desktop ? invoke('set_min_size', { width, height }).catch(() => {}) : Promise.resolve());
 export const setWindowTitle = async (title) => { if (desktop) await (await api()).win.getCurrentWindow().setTitle(title).catch(() => {}); else document.title = title; };
 export const showWindow = () => (desktop ? invoke('window_ready').catch(() => {}) : Promise.resolve());

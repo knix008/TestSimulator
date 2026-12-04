@@ -70,10 +70,10 @@ root.addEventListener('click', async (event) => {
 });
 root.addEventListener('pointerdown', (event) => {
   if (event.button !== 0 || !desktop) return;
-  if (event.target.closest('[data-window-drag]') && !event.target.closest('button')) native.windowDrag();
+  // Move, and maximize / restore on a double press (native.titleBarPress: the move takes the mouse, so no dblclick comes).
+  if (event.target.closest('[data-window-drag]') && !event.target.closest('button')) native.titleBarPress(event);
   else if (event.target.closest('[data-resize-grip]')) { event.preventDefault(); native.windowDrag('SouthEast'); }
 });
-root.addEventListener('dblclick', (event) => { if (event.target.closest('[data-window-drag]')) native.windowCommand('maximize'); });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !desktop) globalThis.close();
 });

@@ -1285,10 +1285,23 @@ check('emoji palette under the left panel: a click types the emoji at the cursor
   await page.waitFor(`document.querySelector('.emoji-cell[data-emoji="★"]')`, 2000);
   await page.eval(`document.querySelector('[data-emoji-tab="recent"]').click(); return 1;`);
   await page.waitFor(`document.querySelector('.emoji-cell[data-emoji="😀"]') && document.querySelectorAll('.emoji-cell').length >= 1`, 2000);
+  // A line between the category buttons and the characters; the fold button points down while open.
+  expect(await page.eval(`return parseFloat(getComputedStyle(document.querySelector('.emoji-tabs')).borderBottomWidth) >= 1;`), 'no line under the category buttons');
+  expect(await page.eval(`return Boolean(document.querySelector('.emoji-fold [data-icon="panelArrowCollapseDown"]'));`), 'open palette: fold button does not point down');
+  // The splitter above the palette resizes it (dragging up makes it taller) and the height is kept.
+  const split = await rect('#left-panel > .emoji-split');
+  expect(split.height >= 4, 'no splitter above the emoji palette');
+  const before = (await rect('#left-panel .emoji-dock')).height;
+  await page.eval(`const s = document.querySelector('#left-panel > .emoji-split'); const r = s.getBoundingClientRect(); const y = r.top + 2; s.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: r.left + 20, clientY: y })); window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 20, clientY: y - 60 })); window.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + 20, clientY: y - 60 })); return 1;`);
+  await wait(80);
+  const after = (await rect('#left-panel .emoji-dock')).height;
+  expect(Math.abs(after - before - 60) <= 2, `splitter did not resize the palette (${before} → ${after})`);
+  expect(Math.abs((await app(`return app.settings().emojiHeight;`)) - after) <= 1, 'palette height not kept in the settings');
   await page.eval(`document.querySelector('.emoji-head').click(); return 1;`);
   await page.waitFor(`document.querySelector('.emoji-dock.closed') && !document.querySelector('.emoji-cell')`, 2000);
   expect((await rect('#left-panel .emoji-dock')).height < 40, 'folded palette still tall');
-  await app(`app.updateSettings({ emojiOpen: true, emojiTab: 'smileys' }); return true;`);
+  expect(await page.eval(`return Boolean(document.querySelector('.emoji-fold [data-icon="panelArrowExpandUp"]')) && !document.querySelector('#left-panel > .emoji-split');`), 'folded palette: button does not point up, or the splitter stays');
+  await app(`app.updateSettings({ emojiOpen: true, emojiTab: 'smileys', emojiHeight: 236 }); return true;`);
 });
 
 check('start page: no theme card, the name card is fixed and left-aligned, the top row lines up, backgrounds fill rows', async () => {

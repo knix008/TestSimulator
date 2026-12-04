@@ -56,6 +56,7 @@ export const DEFAULTS = Object.freeze({
   // the emoji palette at the bottom of the left panel (open, and which category)
   emojiOpen: true,
   emojiTab: 'smileys',
+  emojiHeight: 236,
   rightOpen: false,
   rightTab: 'info',
   bottomOpen: false,
@@ -138,6 +139,7 @@ export function normalizeSettings(raw) {
     leftTab: oneOf(r.leftTab, LEFT_TABS, d.leftTab),
     emojiOpen: bool(r.emojiOpen, d.emojiOpen),
     emojiTab: oneOf(r.emojiTab, EMOJI_TABS, d.emojiTab),
+    emojiHeight: clamp(r.emojiHeight, 110, 700, d.emojiHeight),
     rightOpen: bool(r.rightOpen, d.rightOpen),
     rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),
     bottomOpen: bool(r.bottomOpen, d.bottomOpen),

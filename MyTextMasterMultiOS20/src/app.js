@@ -2900,11 +2900,11 @@ function emojiMenu(emoji, point) {
 
 const emojiAreaItems = () => [
   { label: t('emoji.clearRecent'), icon: 'clearHistory', disabled: !state.emojiRecent.length, run: () => { state.emojiRecent = []; try { store?.removeItem('mytextmaster.emojiRecent'); } catch { /* private mode */ } if (state.settings.emojiTab === 'recent') updateSettings({ emojiTab: 'smileys' }); else renderLeftPanel(); } },
-  { label: t('emoji.hide'), icon: 'caretDown', run: () => updateSettings({ emojiOpen: false }) },
+  { label: t('emoji.hide'), icon: 'panelArrowCollapseDown', run: () => updateSettings({ emojiOpen: false }) },
 ];
 
 function emojiAreaMenu(point) {
-  showMenu(state.settings.emojiOpen ? emojiAreaItems() : [{ label: t('emoji.show'), icon: 'caretRight', run: () => updateSettings({ emojiOpen: true }) }], point);
+  showMenu(state.settings.emojiOpen ? emojiAreaItems() : [{ label: t('emoji.show'), icon: 'panelArrowExpandUp', run: () => updateSettings({ emojiOpen: true }) }], point);
 }
 
 /** Routes a right press to the menu of the panel it landed in; true when one was shown. */
@@ -3059,14 +3059,15 @@ function wireEvents() {
     if (!event.target.closest('input, textarea')) event.preventDefault();
   });
   root.addEventListener('dblclick', (event) => {
-    if (event.target.closest('[data-window-drag]')) native.windowCommand('maximize');
-    else if (event.target.closest('.tab-strip') && !event.target.closest('[data-tab]')) run('new');
+    // (The title bar's double-click is matched in native.titleBarPress: the window move takes the mouse.)
+    if (event.target.closest('[data-window-drag]') && !desktop) return;
+    if (event.target.closest('.tab-strip') && !event.target.closest('[data-tab]')) run('new');
   });
   // The tag bar's buttons do not take the focus: the selection in the WYSIWYG page stays where it is.
   root.addEventListener('mousedown', (event) => { if (event.target.closest('.md-tag, .emoji-cell, .emoji-tab')) event.preventDefault(); });
   root.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
-    if (event.target.closest('[data-window-drag]') && desktop) { native.windowDrag(); return; }
+    if (event.target.closest('[data-window-drag]') && desktop) { native.titleBarPress(event); return; }
     if (event.target.closest('[data-resize-grip]')) { event.preventDefault(); native.windowDrag('SouthEast'); return; }
     const split = event.target.closest('.splitter[data-split]');
     if (split) startSplit(event, split.dataset.split);
@@ -3116,12 +3117,16 @@ function startSplit(event, which) {
   const startX = event.clientX;
   const startY = event.clientY;
   const s = state.settings;
-  const start = { left: s.outlineWidth, right: s.rightWidth, bottom: s.bottomHeight, preview: s.splitRatio }[which];
+  const start = { left: s.outlineWidth, right: s.rightWidth, bottom: s.bottomHeight, preview: s.splitRatio, emoji: s.emojiHeight }[which];
+  const dock = which === 'emoji' ? root.querySelector('#left-panel .emoji-dock') : null;
+  // The palette keeps at least 110 px, and the panel above it at least 120 px.
+  const dockMax = dock ? Math.max(110, root.querySelector('#left-panel').getBoundingClientRect().height - 120 - 40) : 0;
   const width = area.getBoundingClientRect().width;
-  document.body.classList.add(which === 'bottom' ? 'splitting-v' : 'splitting');
+  document.body.classList.add(which === 'bottom' || which === 'emoji' ? 'splitting-v' : 'splitting');
   const move = (e) => {
     if (which === 'left') { s.outlineWidth = Math.max(180, Math.min(560, start + e.clientX - startX)); root.style.setProperty('--outline-width', `${s.outlineWidth}px`); }
     else if (which === 'right') { s.rightWidth = Math.max(200, Math.min(560, start - (e.clientX - startX))); root.style.setProperty('--right-width', `${s.rightWidth}px`); }
+    else if (which === 'emoji') { s.emojiHeight = Math.round(Math.max(110, Math.min(dockMax, start - (e.clientY - startY)))); dock.style.height = `${s.emojiHeight}px`; }
     else if (which === 'bottom') { s.bottomHeight = Math.max(90, Math.min(600, start - (e.clientY - startY))); root.style.setProperty('--bottom-height', `${s.bottomHeight}px`); }
     else { s.splitRatio = Math.max(0.15, Math.min(0.85, start + (e.clientX - startX) / width)); area.style.setProperty('--split', String(s.splitRatio)); }
   };

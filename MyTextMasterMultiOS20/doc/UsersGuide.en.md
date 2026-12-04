@@ -31,7 +31,7 @@ The window has no system title bar: the top row is the title bar.
 
 | Part | What it does |
 | --- | --- |
-| **Menu bar** | The program's icon, name and version, Home, the File, Edit, Format, Insert, Tools, Macro, View and Help menus, and minimise / maximise / close on the right. Drag an empty spot to move the window, double-click to maximise. `Alt` alone opens the File menu. |
+| **Menu bar** | The program's icon, name and version, Home, the File, Edit, Format, Insert, Tools, Macro, View and Help menus, and minimise / maximise / close on the right. Drag an empty spot to move the window; double-click it to maximise, and again to restore, as with any window. `Alt` alone opens the File menu. |
 | **Toolbar** | Buttons for common commands; pointing at one shows its name and shortcut at once. The window has a minimum width so no button is ever cut off. |
 | **Left panel** | Explorer · Outline · Open documents |
 | **Document tabs** | One tab per open document; `●` marks unsaved changes. |
@@ -88,7 +88,7 @@ The top row has **Show the start page at start**, **Start page settings** and **
 
 - Click an emoji in the **Emoji** palette at the bottom of the left panel and it is typed at the cursor (editor or WYSIWYG). With no editable document it is copied to the clipboard.
 - Categories: recently used, smileys & emotion, hands & people, hearts & flowers, animals & nature, food, activities, travel & places, objects, symbols, **text symbols** (★ ※ → ① ㉠ 「」 and other special characters), flags. Hover a character to see its Unicode code (`U+1F600`).
-- Right-click: insert, copy, copy code, copy HTML character reference (`&#x1F600;`), clear recently used, fold. Click the title bar to fold or unfold the palette.
+- Right-click: insert, copy, copy code, copy HTML character reference (`&#x1F600;`), clear recently used, fold. Click its title bar or the button at its right end (an arrow down while open, up while folded) to fold or unfold it. Drag the splitter above the palette up or down to change its height, which is kept. A line separates the category buttons from the characters.
 
 ### Each panel has its own right-click menu
 

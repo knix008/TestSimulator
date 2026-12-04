@@ -115,4 +115,5 @@ export default {
   'emoji.symbols': "Symbols",
   'emoji.marks': "Text symbols",
   'emoji.flags': "Flags",
+  'tip.emojiSplitter': "Drag to change the height of the emoji palette",
 };

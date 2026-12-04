@@ -1,0 +1,3458 @@
+{
+  "author": "Tester",
+  "created": "2026-11-30T10:00:00Z",
+  "customShows": [],
+  "format": "myspeech",
+  "handoutMaster": {
+    "background": {
+      "color": "theme:bg",
+      "type": "solid"
+    },
+    "elements": [
+      {
+        "fill": {
+          "type": "none"
+        },
+        "flipH": false,
+        "flipV": false,
+        "h": 48.0,
+        "hidden": false,
+        "id": "eaz69l27",
+        "line": {
+          "color": "theme:text",
+          "dash": "solid",
+          "head": "none",
+          "tail": "none",
+          "width": 0.0
+        },
+        "locked": false,
+        "name": "Date Placeholder 1",
+        "opacity": 1,
+        "phIdx": 1,
+        "phType": "dt",
+        "placeholder": "date",
+        "rot": 0.0,
+        "text": {
+          "autofit": "none",
+          "columns": 1.0,
+          "inset": {
+            "b": 4.8,
+            "l": 9.6,
+            "r": 9.6,
+            "t": 4.8
+          },
+          "paragraphs": [
+            {
+              "align": "left",
+              "bullet": null,
+              "level": 0,
+              "lineHeight": 1.2,
+              "runs": [
+                {
+                  "b": false,
+                  "baseline": 0,
+                  "color": "theme:text",
+                  "font": "theme:body",
+                  "i": false,
+                  "s": false,
+                  "size": 18.0,
+                  "text": "",
+                  "u": false
+                }
+              ],
+              "spaceAfter": 0.0,
+              "spaceBefore": 0.0
+            }
+          ],
+          "vAlign": "top",
+          "wrap": true
+        },
+        "type": "text",
+        "w": 288.0,
+        "x": 384.0,
+        "y": 0.0
+      },
+      {
+        "fill": {
+          "type": "none"
+        },
+        "flipH": false,
+        "flipV": false,
+        "h": 48.0,
+        "hidden": false,
+        "id": "eaz69l28",
+        "line": {
+          "color": "theme:text",
+          "dash": "solid",
+          "head": "none",
+          "tail": "none",
+          "width": 0.0
+        },
+        "locked": false,
+        "name": "Slide Number Placeholder 2",
+        "opacity": 1,
+        "phIdx": 3,
+        "phType": "sldNum",
+        "placeholder": "number",
+        "rot": 0.0,
+        "text": {
+          "autofit": "none",
+          "columns": 1.0,
+          "inset": {
+            "b": 4.8,
+            "l": 9.6,
+            "r": 9.6,
+            "t": 4.8
+          },
+          "paragraphs": [
+            {
+              "align": "left",
+              "bullet": null,
+              "level": 0,
+              "lineHeight": 1.2,
+              "runs": [
+                {
+                  "b": false,
+                  "baseline": 0,
+                  "color": "theme:text",
+                  "font": "theme:body",
+                  "i": false,
+                  "s": false,
+                  "size": 18.0,
+                  "text": "",
+                  "u": false
+                }
+              ],
+              "spaceAfter": 0.0,
+              "spaceBefore": 0.0
+            }
+          ],
+          "vAlign": "bottom",
+          "wrap": true
+        },
+        "type": "text",
+        "w": 288.0,
+        "x": 384.0,
+        "y": 1008.0
+      }
+    ],
+    "orientation": "portrait",
+    "perPage": 6,
+    "size": {
+      "h": 960.0,
+      "w": 720.0
+    }
+  },
+  "id": "daz69l75",
+  "masters": [
+    {
+      "background": {
+        "color": "#ffffff",
+        "type": "solid"
+      },
+      "elements": [
+        {
+          "fill": {
+            "type": "none"
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 100.8,
+          "hidden": false,
+          "id": "eaz69l5",
+          "line": {
+            "color": "theme:text",
+            "dash": "solid",
+            "head": "none",
+            "tail": "none",
+            "width": 0.0
+          },
+          "locked": false,
+          "name": "Title Placeholder 1",
+          "opacity": 1,
+          "phType": "title",
+          "placeholder": "title",
+          "rot": 0.0,
+          "text": {
+            "autofit": "none",
+            "columns": 1.0,
+            "inset": {
+              "b": 4.8,
+              "l": 9.6,
+              "r": 9.6,
+              "t": 4.8
+            },
+            "paragraphs": [
+              {
+                "align": "left",
+                "bullet": null,
+                "level": 0,
+                "lineHeight": 1.08,
+                "runs": [
+                  {
+                    "b": false,
+                    "baseline": 0,
+                    "color": "theme:title",
+                    "font": "theme:heading",
+                    "i": false,
+                    "s": false,
+                    "size": 44.0,
+                    "text": "",
+                    "u": false
+                  }
+                ],
+                "spaceAfter": 0.0,
+                "spaceBefore": 0.0
+              }
+            ],
+            "vAlign": "middle",
+            "wrap": true
+          },
+          "type": "text",
+          "w": 1126.4,
+          "x": 76.8,
+          "y": 36.0
+        },
+        {
+          "fill": {
+            "type": "none"
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 504.0,
+          "hidden": false,
+          "id": "eaz69l6",
+          "line": {
+            "color": "theme:text",
+            "dash": "solid",
+            "head": "none",
+            "tail": "none",
+            "width": 0.0
+          },
+          "locked": false,
+          "name": "Text Placeholder 2",
+          "opacity": 1,
+          "phIdx": 1,
+          "phType": "body",
+          "placeholder": "body",
+          "rot": 0.0,
+          "text": {
+            "autofit": "none",
+            "columns": 1.0,
+            "inset": {
+              "b": 4.8,
+              "l": 9.6,
+              "r": 9.6,
+              "t": 4.8
+            },
+            "paragraphs": [
+              {
+                "align": "left",
+                "bullet": {
+                  "char": "•",
+                  "type": "char"
+                },
+                "level": 0,
+                "lineHeight": 1.08,
+                "runs": [
+                  {
+                    "b": false,
+                    "baseline": 0,
+                    "color": "theme:text",
+                    "font": "theme:body",
+                    "i": false,
+                    "s": false,
+                    "size": 28.0,
+                    "text": "",
+                    "u": false
+                  }
+                ],
+                "spaceAfter": 0.0,
+                "spaceBefore": 10.0
+              }
+            ],
+            "vAlign": "top",
+            "wrap": true
+          },
+          "type": "text",
+          "w": 1126.4,
+          "x": 76.8,
+          "y": 158.4
+        },
+        {
+          "adj": null,
+          "fill": {
+            "color": "theme:accent1",
+            "type": "solid"
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 20.0,
+          "hidden": false,
+          "id": "eaz69l7",
+          "line": {
+            "color": "theme:text",
+            "dash": "solid",
+            "head": "none",
+            "tail": "none",
+            "width": 0.0
+          },
+          "locked": true,
+          "name": "Shape 3",
+          "opacity": 1,
+          "rot": 0.0,
+          "shape": "rect",
+          "text": null,
+          "type": "shape",
+          "w": 1280.0,
+          "x": 0.0,
+          "y": 700.0
+        }
+      ],
+      "id": "maz69l8",
+      "layouts": [
+        {
+          "background": null,
+          "elements": [
+            {
+              "fill": {
+                "type": "none"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 158.4,
+              "hidden": false,
+              "id": "eaz69l9",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "Title 1",
+              "opacity": 1,
+              "phType": "ctrTitle",
+              "placeholder": "title",
+              "rot": 0.0,
+              "text": {
+                "autofit": "none",
+                "columns": 1.0,
+                "inset": {
+                  "b": 4.8,
+                  "l": 9.6,
+                  "r": 9.6,
+                  "t": 4.8
+                },
+                "paragraphs": [
+                  {
+                    "align": "left",
+                    "bullet": null,
+                    "level": 0,
+                    "lineHeight": 1.08,
+                    "runs": [
+                      {
+                        "b": false,
+                        "baseline": 0,
+                        "color": "theme:title",
+                        "font": "theme:heading",
+                        "i": false,
+                        "s": false,
+                        "size": 44.0,
+                        "text": "",
+                        "u": false
+                      }
+                    ],
+                    "spaceAfter": 0.0,
+                    "spaceBefore": 0.0
+                  }
+                ],
+                "vAlign": "bottom",
+                "wrap": true
+              },
+              "type": "text",
+              "w": 1075.2,
+              "x": 102.4,
+              "y": 201.6
+            },
+            {
+              "fill": {
+                "type": "none"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 100.8,
+              "hidden": false,
+              "id": "eaz69l10",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "Subtitle 2",
+              "opacity": 1,
+              "phIdx": 1,
+              "phType": "subTitle",
+              "placeholder": "subtitle",
+              "rot": 0.0,
+              "text": {
+                "autofit": "none",
+                "columns": 1.0,
+                "inset": {
+                  "b": 4.8,
+                  "l": 9.6,
+                  "r": 9.6,
+                  "t": 4.8
+                },
+                "paragraphs": [
+                  {
+                    "align": "left",
+                    "bullet": {
+                      "char": "•",
+                      "type": "char"
+                    },
+                    "level": 0,
+                    "lineHeight": 1.08,
+                    "runs": [
+                      {
+                        "b": false,
+                        "baseline": 0,
+                        "color": "theme:text",
+                        "font": "theme:body",
+                        "i": false,
+                        "s": false,
+                        "size": 28.0,
+                        "text": "",
+                        "u": false
+                      }
+                    ],
+                    "spaceAfter": 0.0,
+                    "spaceBefore": 10.0
+                  }
+                ],
+                "vAlign": "top",
+                "wrap": true
+              },
+              "type": "text",
+              "w": 972.8,
+              "x": 153.6,
+              "y": 381.6
+            }
+          ],
+          "hideMasterShapes": false,
+          "id": "laz69l11",
+          "name": "Title Slide",
+          "preserve": true,
+          "showFooters": false,
+          "showTitle": true,
+          "type": "title"
+        },
+        {
+          "background": null,
+          "elements": [
+            {
+              "fill": {
+                "type": "none"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 100.8,
+              "hidden": false,
+              "id": "eaz69l12",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "Title 1",
+              "opacity": 1,
+              "phType": "title",
+              "placeholder": "title",
+              "rot": 0.0,
+              "text": {
+                "autofit": "none",
+                "columns": 1.0,
+                "inset": {
+                  "b": 4.8,
+                  "l": 9.6,
+                  "r": 9.6,
+                  "t": 4.8
+                },
+                "paragraphs": [
+                  {
+                    "align": "left",
+                    "bullet": null,
+                    "level": 0,
+                    "lineHeight": 1.08,
+                    "runs": [
+                      {
+                        "b": false,
+                        "baseline": 0,
+                        "color": "theme:title",
+                        "font": "theme:heading",
+                        "i": false,
+                        "s": false,
+                        "size": 44.0,
+                        "text": "",
+                        "u": false
+                      }
+                    ],
+                    "spaceAfter": 0.0,
+                    "spaceBefore": 0.0
+                  }
+                ],
+                "vAlign": "middle",
+                "wrap": true
+              },
+              "type": "text",
+              "w": 1126.4,
+              "x": 76.8,
+              "y": 36.0
+            },
+            {
+              "fill": {
+                "type": "none"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 504.0,
+              "hidden": false,
+              "id": "eaz69l13",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "Content Placeholder 2",
+              "opacity": 1,
+              "phIdx": 1,
+              "phType": "obj",
+              "placeholder": "body",
+              "rot": 0.0,
+              "text": {
+                "autofit": "none",
+                "columns": 1.0,
+                "inset": {
+                  "b": 4.8,
+                  "l": 9.6,
+                  "r": 9.6,
+                  "t": 4.8
+                },
+                "paragraphs": [
+                  {
+                    "align": "left",
+                    "bullet": {
+                      "char": "•",
+                      "type": "char"
+                    },
+                    "level": 0,
+                    "lineHeight": 1.08,
+                    "runs": [
+                      {
+                        "b": false,
+                        "baseline": 0,
+                        "color": "theme:text",
+                        "font": "theme:body",
+                        "i": false,
+                        "s": false,
+                        "size": 28.0,
+                        "text": "",
+                        "u": false
+                      }
+                    ],
+                    "spaceAfter": 0.0,
+                    "spaceBefore": 10.0
+                  }
+                ],
+                "vAlign": "top",
+                "wrap": true
+              },
+              "type": "text",
+              "w": 1126.4,
+              "x": 76.8,
+              "y": 158.4
+            }
+          ],
+          "hideMasterShapes": false,
+          "id": "laz69l14",
+          "name": "Title and Content",
+          "preserve": true,
+          "showFooters": false,
+          "showTitle": true,
+          "type": "obj"
+        },
+        {
+          "background": null,
+          "elements": [
+            {
+              "fill": {
+                "type": "none"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 100.8,
+              "hidden": false,
+              "id": "eaz69l15",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "Title 1",
+              "opacity": 1,
+              "phType": "title",
+              "placeholder": "title",
+              "rot": 0.0,
+              "text": {
+                "autofit": "none",
+                "columns": 1.0,
+                "inset": {
+                  "b": 4.8,
+                  "l": 9.6,
+                  "r": 9.6,
+                  "t": 4.8
+                },
+                "paragraphs": [
+                  {
+                    "align": "left",
+                    "bullet": null,
+                    "level": 0,
+                    "lineHeight": 1.08,
+                    "runs": [
+                      {
+                        "b": false,
+                        "baseline": 0,
+                        "color": "theme:title",
+                        "font": "theme:heading",
+                        "i": false,
+                        "s": false,
+                        "size": 44.0,
+                        "text": "",
+                        "u": false
+                      }
+                    ],
+                    "spaceAfter": 0.0,
+                    "spaceBefore": 0.0
+                  }
+                ],
+                "vAlign": "middle",
+                "wrap": true
+              },
+              "type": "text",
+              "w": 1126.4,
+              "x": 76.8,
+              "y": 36.0
+            },
+            {
+              "fill": {
+                "type": "none"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 504.0,
+              "hidden": false,
+              "id": "eaz69l16",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "Content Placeholder 2",
+              "opacity": 1,
+              "phIdx": 1,
+              "phType": "obj",
+              "placeholder": "body",
+              "rot": 0.0,
+              "text": {
+                "autofit": "none",
+                "columns": 1.0,
+                "inset": {
+                  "b": 4.8,
+                  "l": 9.6,
+                  "r": 9.6,
+                  "t": 4.8
+                },
+                "paragraphs": [
+                  {
+                    "align": "left",
+                    "bullet": {
+                      "char": "•",
+                      "type": "char"
+                    },
+                    "level": 0,
+                    "lineHeight": 1.08,
+                    "runs": [
+                      {
+                        "b": false,
+                        "baseline": 0,
+                        "color": "theme:text",
+                        "font": "theme:body",
+                        "i": false,
+                        "s": false,
+                        "size": 28.0,
+                        "text": "",
+                        "u": false
+                      }
+                    ],
+                    "spaceAfter": 0.0,
+                    "spaceBefore": 10.0
+                  }
+                ],
+                "vAlign": "top",
+                "wrap": true
+              },
+              "type": "text",
+              "w": 550.4,
+              "x": 76.8,
+              "y": 158.4
+            },
+            {
+              "fill": {
+                "type": "none"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 504.0,
+              "hidden": false,
+              "id": "eaz69l17",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "Content Placeholder 3",
+              "opacity": 1,
+              "phIdx": 2,
+              "phType": "obj",
+              "placeholder": "body2",
+              "rot": 0.0,
+              "text": {
+                "autofit": "none",
+                "columns": 1.0,
+                "inset": {
+                  "b": 4.8,
+                  "l": 9.6,
+                  "r": 9.6,
+                  "t": 4.8
+                },
+                "paragraphs": [
+                  {
+                    "align": "left",
+                    "bullet": {
+                      "char": "•",
+                      "type": "char"
+                    },
+                    "level": 0,
+                    "lineHeight": 1.08,
+                    "runs": [
+                      {
+                        "b": false,
+                        "baseline": 0,
+                        "color": "theme:text",
+                        "font": "theme:body",
+                        "i": false,
+                        "s": false,
+                        "size": 28.0,
+                        "text": "",
+                        "u": false
+                      }
+                    ],
+                    "spaceAfter": 0.0,
+                    "spaceBefore": 10.0
+                  }
+                ],
+                "vAlign": "top",
+                "wrap": true
+              },
+              "type": "text",
+              "w": 550.4,
+              "x": 652.8,
+              "y": 158.4
+            }
+          ],
+          "hideMasterShapes": false,
+          "id": "laz69l18",
+          "name": "Two Content",
+          "preserve": true,
+          "showFooters": false,
+          "showTitle": true,
+          "type": "twoObj"
+        },
+        {
+          "background": null,
+          "elements": [
+            {
+              "fill": {
+                "type": "none"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 100.8,
+              "hidden": false,
+              "id": "eaz69l19",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "Title 1",
+              "opacity": 1,
+              "phType": "title",
+              "placeholder": "title",
+              "rot": 0.0,
+              "text": {
+                "autofit": "none",
+                "columns": 1.0,
+                "inset": {
+                  "b": 4.8,
+                  "l": 9.6,
+                  "r": 9.6,
+                  "t": 4.8
+                },
+                "paragraphs": [
+                  {
+                    "align": "left",
+                    "bullet": null,
+                    "level": 0,
+                    "lineHeight": 1.08,
+                    "runs": [
+                      {
+                        "b": false,
+                        "baseline": 0,
+                        "color": "theme:title",
+                        "font": "theme:heading",
+                        "i": false,
+                        "s": false,
+                        "size": 44.0,
+                        "text": "",
+                        "u": false
+                      }
+                    ],
+                    "spaceAfter": 0.0,
+                    "spaceBefore": 0.0
+                  }
+                ],
+                "vAlign": "middle",
+                "wrap": true
+              },
+              "type": "text",
+              "w": 1126.4,
+              "x": 76.8,
+              "y": 36.0
+            }
+          ],
+          "hideMasterShapes": false,
+          "id": "laz69l20",
+          "name": "Title Only",
+          "preserve": true,
+          "showFooters": false,
+          "showTitle": true,
+          "type": "titleOnly"
+        },
+        {
+          "background": null,
+          "elements": [],
+          "hideMasterShapes": false,
+          "id": "laz69l21",
+          "name": "Blank",
+          "preserve": true,
+          "showFooters": false,
+          "showTitle": false,
+          "type": "blank"
+        },
+        {
+          "background": null,
+          "elements": [
+            {
+              "fill": {
+                "type": "none"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 144.0,
+              "hidden": false,
+              "id": "eaz69l22",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "Title 1",
+              "opacity": 1,
+              "phType": "title",
+              "placeholder": "title",
+              "rot": 0.0,
+              "text": {
+                "autofit": "none",
+                "columns": 1.0,
+                "inset": {
+                  "b": 4.8,
+                  "l": 9.6,
+                  "r": 9.6,
+                  "t": 4.8
+                },
+                "paragraphs": [
+                  {
+                    "align": "left",
+                    "bullet": null,
+                    "level": 0,
+                    "lineHeight": 1.08,
+                    "runs": [
+                      {
+                        "b": false,
+                        "baseline": 0,
+                        "color": "theme:title",
+                        "font": "theme:heading",
+                        "i": false,
+                        "s": false,
+                        "size": 44.0,
+                        "text": "",
+                        "u": false
+                      }
+                    ],
+                    "spaceAfter": 0.0,
+                    "spaceBefore": 0.0
+                  }
+                ],
+                "vAlign": "bottom",
+                "wrap": true
+              },
+              "type": "text",
+              "w": 1075.2,
+              "x": 102.4,
+              "y": 259.2
+            },
+            {
+              "fill": {
+                "type": "none"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 72.0,
+              "hidden": false,
+              "id": "eaz69l23",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "Text Placeholder 2",
+              "opacity": 1,
+              "phIdx": 1,
+              "phType": "body",
+              "placeholder": "body",
+              "rot": 0.0,
+              "text": {
+                "autofit": "none",
+                "columns": 1.0,
+                "inset": {
+                  "b": 4.8,
+                  "l": 9.6,
+                  "r": 9.6,
+                  "t": 4.8
+                },
+                "paragraphs": [
+                  {
+                    "align": "left",
+                    "bullet": {
+                      "char": "•",
+                      "type": "char"
+                    },
+                    "level": 0,
+                    "lineHeight": 1.08,
+                    "runs": [
+                      {
+                        "b": false,
+                        "baseline": 0,
+                        "color": "theme:text",
+                        "font": "theme:body",
+                        "i": false,
+                        "s": false,
+                        "size": 28.0,
+                        "text": "",
+                        "u": false
+                      }
+                    ],
+                    "spaceAfter": 0.0,
+                    "spaceBefore": 10.0
+                  }
+                ],
+                "vAlign": "top",
+                "wrap": true
+              },
+              "type": "text",
+              "w": 1075.2,
+              "x": 102.4,
+              "y": 410.4
+            }
+          ],
+          "hideMasterShapes": false,
+          "id": "laz69l24",
+          "name": "Section Header",
+          "preserve": true,
+          "showFooters": false,
+          "showTitle": true,
+          "type": "secHead"
+        }
+      ],
+      "name": null,
+      "preserve": false,
+      "textStyles": {
+        "body": [
+          {
+            "align": "left",
+            "b": false,
+            "bullet": {
+              "char": "•",
+              "type": "char"
+            },
+            "color": "theme:text",
+            "font": "theme:body",
+            "i": false,
+            "lineHeight": 1.08,
+            "marL": 24.0,
+            "size": 28.0,
+            "spaceBefore": 10.0
+          },
+          {
+            "align": "left",
+            "b": false,
+            "bullet": {
+              "char": "•",
+              "type": "char"
+            },
+            "color": "theme:text",
+            "font": "theme:body",
+            "i": false,
+            "lineHeight": 1.08,
+            "marL": 72.0,
+            "size": 24.0,
+            "spaceBefore": 10.0
+          },
+          {
+            "align": "left",
+            "b": false,
+            "bullet": {
+              "char": "•",
+              "type": "char"
+            },
+            "color": "theme:text",
+            "font": "theme:body",
+            "i": false,
+            "lineHeight": 1.08,
+            "marL": 120.0,
+            "size": 20.0,
+            "spaceBefore": 10.0
+          },
+          {
+            "align": "left",
+            "b": false,
+            "bullet": {
+              "char": "•",
+              "type": "char"
+            },
+            "color": "theme:text",
+            "font": "theme:body",
+            "i": false,
+            "lineHeight": 1.08,
+            "marL": 168.0,
+            "size": 18.0,
+            "spaceBefore": 10.0
+          },
+          {
+            "align": "left",
+            "b": false,
+            "bullet": {
+              "char": "•",
+              "type": "char"
+            },
+            "color": "theme:text",
+            "font": "theme:body",
+            "i": false,
+            "lineHeight": 1.08,
+            "marL": 216.0,
+            "size": 18.0,
+            "spaceBefore": 10.0
+          },
+          {
+            "align": "left",
+            "b": false,
+            "bullet": {
+              "char": "•",
+              "type": "char"
+            },
+            "color": "theme:text",
+            "font": "theme:body",
+            "i": false,
+            "lineHeight": 1.08,
+            "marL": 264.0,
+            "size": 18.0,
+            "spaceBefore": 10.0
+          },
+          {
+            "align": "left",
+            "b": false,
+            "bullet": {
+              "char": "•",
+              "type": "char"
+            },
+            "color": "theme:text",
+            "font": "theme:body",
+            "i": false,
+            "lineHeight": 1.08,
+            "marL": 312.0,
+            "size": 18.0,
+            "spaceBefore": 10.0
+          },
+          {
+            "align": "left",
+            "b": false,
+            "bullet": {
+              "char": "•",
+              "type": "char"
+            },
+            "color": "theme:text",
+            "font": "theme:body",
+            "i": false,
+            "lineHeight": 1.08,
+            "marL": 360.0,
+            "size": 18.0,
+            "spaceBefore": 10.0
+          },
+          {
+            "align": "left",
+            "b": false,
+            "bullet": {
+              "char": "•",
+              "type": "char"
+            },
+            "color": "theme:text",
+            "font": "theme:body",
+            "i": false,
+            "lineHeight": 1.08,
+            "marL": 408.0,
+            "size": 18.0,
+            "spaceBefore": 10.0
+          }
+        ],
+        "other": {
+          "align": "left",
+          "b": false,
+          "color": "theme:text",
+          "font": "theme:body",
+          "i": false,
+          "marL": 0.0,
+          "size": 18.0
+        },
+        "title": {
+          "align": "left",
+          "b": false,
+          "bullet": null,
+          "color": "theme:title",
+          "font": "theme:heading",
+          "i": false,
+          "lineHeight": 1.08,
+          "marL": 0.0,
+          "size": 44.0
+        }
+      },
+      "theme": null
+    }
+  ],
+  "media": {
+    "m1": {
+      "mime": "image/png",
+      "name": "media1.png"
+    },
+    "m2": {
+      "mime": "video/mp4",
+      "name": "media2.mp4"
+    },
+    "m3": {
+      "mime": "image/png",
+      "name": "media3.png"
+    }
+  },
+  "modified": "2026-12-01T10:00:00Z",
+  "notesMaster": {
+    "background": {
+      "color": "theme:bg",
+      "type": "solid"
+    },
+    "elements": [
+      {
+        "adj": null,
+        "fill": {
+          "type": "none"
+        },
+        "flipH": false,
+        "flipV": false,
+        "h": 324.0,
+        "hidden": false,
+        "id": "eaz69l25",
+        "line": {
+          "color": "#000000",
+          "dash": "solid",
+          "head": "none",
+          "tail": "none",
+          "width": 1
+        },
+        "locked": false,
+        "name": "Slide Image Placeholder 1",
+        "opacity": 1,
+        "phIdx": 2,
+        "phType": "sldImg",
+        "placeholder": "slideImage",
+        "rot": 0.0,
+        "shape": "rect",
+        "text": null,
+        "type": "text",
+        "w": 576.0,
+        "x": 72.0,
+        "y": 120.0
+      },
+      {
+        "fill": {
+          "type": "none"
+        },
+        "flipH": false,
+        "flipV": false,
+        "h": 378.0,
+        "hidden": false,
+        "id": "eaz69l26",
+        "line": {
+          "color": "theme:text",
+          "dash": "solid",
+          "head": "none",
+          "tail": "none",
+          "width": 0.0
+        },
+        "locked": false,
+        "name": "Notes Placeholder 2",
+        "opacity": 1,
+        "phIdx": 3,
+        "phType": "body",
+        "placeholder": "body",
+        "rot": 0.0,
+        "text": {
+          "autofit": "none",
+          "columns": 1.0,
+          "inset": {
+            "b": 4.8,
+            "l": 9.6,
+            "r": 9.6,
+            "t": 4.8
+          },
+          "paragraphs": [
+            {
+              "align": "left",
+              "bullet": null,
+              "level": 0,
+              "lineHeight": 1.2,
+              "runs": [
+                {
+                  "b": false,
+                  "baseline": 0,
+                  "color": "theme:text",
+                  "font": "theme:body",
+                  "i": false,
+                  "s": false,
+                  "size": 18.0,
+                  "text": "",
+                  "u": false
+                }
+              ],
+              "spaceAfter": 0.0,
+              "spaceBefore": 0.0
+            }
+          ],
+          "vAlign": "top",
+          "wrap": true
+        },
+        "type": "text",
+        "w": 576.0,
+        "x": 72.0,
+        "y": 462.0
+      }
+    ],
+    "size": {
+      "h": 960.0,
+      "w": 720.0
+    },
+    "textStyle": {
+      "color": "theme:text",
+      "font": "theme:body",
+      "size": 12.0
+    }
+  },
+  "properties": {
+    "category": "",
+    "comments": "",
+    "company": "",
+    "custom": [],
+    "editMinutes": 0.0,
+    "keywords": "",
+    "lastModifiedBy": "Tester",
+    "manager": "",
+    "status": "",
+    "subject": ""
+  },
+  "protection": {
+    "final": false,
+    "modify": null,
+    "readOnlyRecommended": false
+  },
+  "sections": [
+    {
+      "id": "gaz69l73",
+      "name": "Intro",
+      "start": "saz69l1"
+    },
+    {
+      "id": "gaz69l74",
+      "name": "Data",
+      "start": "saz69l2"
+    }
+  ],
+  "settings": {
+    "kiosk": false,
+    "laserColor": "#ff0000",
+    "loop": true,
+    "penColor": "#ff0000",
+    "showNotesFont": 18,
+    "usePresenter": true
+  },
+  "size": {
+    "h": 720.0,
+    "preset": "16:9",
+    "w": 1280.0
+  },
+  "slides": [
+    {
+      "animations": [
+        {
+          "byParagraph": false,
+          "delay": 0.0,
+          "direction": "left",
+          "duration": 0.5,
+          "effect": "fade",
+          "id": "aaz69l40",
+          "kind": "entrance",
+          "repeat": 1,
+          "rewind": false,
+          "start": "click",
+          "target": "eaz69l30"
+        },
+        {
+          "byParagraph": false,
+          "delay": 0.25,
+          "direction": "down",
+          "duration": 0.75,
+          "effect": "fly",
+          "id": "aaz69l41",
+          "kind": "entrance",
+          "repeat": 1,
+          "rewind": false,
+          "start": "with",
+          "target": "eaz69l31"
+        },
+        {
+          "amount": 360.0,
+          "byParagraph": false,
+          "delay": 0.0,
+          "duration": 1.0,
+          "effect": "spin",
+          "id": "aaz69l42",
+          "kind": "emphasis",
+          "repeat": 2.0,
+          "rewind": false,
+          "start": "after",
+          "target": "eaz69l33"
+        },
+        {
+          "byParagraph": false,
+          "delay": 0.0,
+          "duration": 2.0,
+          "effect": "custom",
+          "id": "aaz69l43",
+          "kind": "path",
+          "path": "M 0 0 L 200 100",
+          "pathLocked": false,
+          "repeat": 1,
+          "rewind": false,
+          "start": "click",
+          "target": "eaz69l34"
+        },
+        {
+          "byParagraph": false,
+          "delay": 0.0,
+          "direction": "left",
+          "duration": 0.5,
+          "effect": "wipe",
+          "id": "aaz69l44",
+          "kind": "exit",
+          "repeat": 1,
+          "rewind": false,
+          "start": "click",
+          "target": "eaz69l29"
+        }
+      ],
+      "background": {
+        "angle": 180.0,
+        "kind": "linear",
+        "stops": [
+          {
+            "color": "#112233",
+            "pos": 0.0
+          },
+          {
+            "color": "theme:accent1",
+            "pos": 1.0
+          }
+        ],
+        "type": "gradient"
+      },
+      "comments": [],
+      "elements": [
+        {
+          "fill": {
+            "type": "none"
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 160.0,
+          "hidden": false,
+          "id": "eaz69l29",
+          "line": {
+            "color": "theme:text",
+            "dash": "solid",
+            "head": "none",
+            "tail": "none",
+            "width": 0.0
+          },
+          "locked": false,
+          "name": "TextBox 1",
+          "opacity": 1,
+          "phType": "ctrTitle",
+          "placeholder": "title",
+          "rot": 0.0,
+          "text": {
+            "autofit": "none",
+            "columns": 1.0,
+            "inset": {
+              "b": 6.0,
+              "l": 10.0,
+              "r": 10.0,
+              "t": 6.0
+            },
+            "paragraphs": [
+              {
+                "align": "left",
+                "bullet": null,
+                "level": 0,
+                "lineHeight": 1.15,
+                "runs": [
+                  {
+                    "b": false,
+                    "baseline": 0,
+                    "color": "theme:title",
+                    "font": "theme:heading",
+                    "i": false,
+                    "s": false,
+                    "size": 54.0,
+                    "text": "Hello title",
+                    "u": false
+                  }
+                ],
+                "spaceAfter": 0.0,
+                "spaceBefore": 0.0
+              }
+            ],
+            "vAlign": "top",
+            "wrap": true
+          },
+          "type": "text",
+          "w": 1080.0,
+          "x": 100.0,
+          "y": 200.0
+        },
+        {
+          "adj": [
+            0.25
+          ],
+          "fill": {
+            "color": "theme:accent1",
+            "type": "solid"
+          },
+          "flipH": true,
+          "flipV": false,
+          "h": 120.0,
+          "hidden": false,
+          "id": "eaz69l30",
+          "line": {
+            "color": "theme:accent2",
+            "dash": "dash",
+            "head": "none",
+            "tail": "triangle",
+            "tailLen": "med",
+            "tailW": "med",
+            "width": 3.0
+          },
+          "link": {
+            "kind": "slide",
+            "slide": "saz69l2"
+          },
+          "locked": false,
+          "name": "Shape 2",
+          "opacity": 1,
+          "rot": 30.0,
+          "shadow": {
+            "blur": 8.0,
+            "color": "#00000080",
+            "dx": 3.0,
+            "dy": 4.0
+          },
+          "shape": "roundRect",
+          "text": {
+            "autofit": "shrink",
+            "columns": 1.0,
+            "inset": {
+              "b": 6.0,
+              "l": 12.0,
+              "r": 12.0,
+              "t": 6.0
+            },
+            "paragraphs": [
+              {
+                "align": "center",
+                "bullet": null,
+                "level": 0,
+                "lineHeight": 1.2,
+                "runs": [
+                  {
+                    "b": true,
+                    "baseline": 0,
+                    "color": "theme:title",
+                    "font": "theme:heading",
+                    "i": false,
+                    "s": false,
+                    "size": 32.0,
+                    "text": "Bold ",
+                    "u": false
+                  },
+                  {
+                    "b": false,
+                    "baseline": 0,
+                    "color": "#ff000080",
+                    "font": "theme:body",
+                    "i": true,
+                    "s": false,
+                    "size": 32.0,
+                    "text": "italic & <special>",
+                    "u": true
+                  },
+                  {
+                    "b": false,
+                    "baseline": 0,
+                    "color": "theme:text",
+                    "font": "theme:body",
+                    "i": false,
+                    "link": "https://example.com/?a=1&b=2",
+                    "s": false,
+                    "size": 32.0,
+                    "text": " link",
+                    "u": false
+                  }
+                ],
+                "spaceAfter": 0.0,
+                "spaceBefore": 6.0
+              },
+              {
+                "align": "left",
+                "bullet": {
+                  "char": "•",
+                  "type": "char"
+                },
+                "level": 1,
+                "lineHeight": 1.2,
+                "runs": [
+                  {
+                    "b": false,
+                    "baseline": "super",
+                    "highlight": "#ffff00",
+                    "i": false,
+                    "s": true,
+                    "size": 20.0,
+                    "text": "Bullet 한글",
+                    "u": false
+                  }
+                ],
+                "spaceAfter": 4.0,
+                "spaceBefore": 0.0
+              },
+              {
+                "align": "right",
+                "bullet": {
+                  "start": 3.0,
+                  "style": "a.",
+                  "type": "num"
+                },
+                "level": 0,
+                "lineHeight": 1.2,
+                "runs": [
+                  {
+                    "b": false,
+                    "baseline": 0,
+                    "color": "theme:text",
+                    "font": "theme:body",
+                    "i": false,
+                    "s": false,
+                    "size": 20.0,
+                    "text": "Numbered\nwith break",
+                    "u": false
+                  }
+                ],
+                "spaceAfter": 0.0,
+                "spaceBefore": 0.0
+              }
+            ],
+            "vAlign": "middle",
+            "wrap": true
+          },
+          "type": "shape",
+          "w": 200.0,
+          "x": 50.0,
+          "y": 50.0
+        },
+        {
+          "adj": null,
+          "fill": {
+            "angle": 0.0,
+            "focus": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "kind": "radial",
+            "stops": [
+              {
+                "color": "#ffffff80",
+                "pos": 0.0
+              },
+              {
+                "color": "#ff880080",
+                "pos": 1.0
+              }
+            ],
+            "type": "gradient"
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 150.0,
+          "hidden": false,
+          "id": "eaz69l31",
+          "line": {
+            "color": "theme:text",
+            "dash": "solid",
+            "head": "none",
+            "tail": "none",
+            "width": 0.0
+          },
+          "locked": false,
+          "name": "Shape 3",
+          "opacity": 1,
+          "rot": 0.0,
+          "shape": "star5",
+          "text": null,
+          "type": "shape",
+          "w": 150.0,
+          "x": 300.0,
+          "y": 50.0
+        },
+        {
+          "connector": {
+            "from": {
+              "id": "eaz69l30",
+              "site": 3.0
+            },
+            "kind": "elbow",
+            "to": {
+              "id": "eaz69l31",
+              "site": 1.0
+            }
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 0.0,
+          "hidden": false,
+          "id": "eaz69l32",
+          "line": {
+            "color": "#333333",
+            "dash": "solid",
+            "head": "oval",
+            "headLen": "med",
+            "headW": "med",
+            "tail": "arrow",
+            "tailLen": "med",
+            "tailW": "med",
+            "width": 2.0
+          },
+          "locked": false,
+          "name": "Line 4",
+          "opacity": 1,
+          "rot": 0.0,
+          "type": "line",
+          "w": 200.0,
+          "x": 500.0,
+          "y": 60.0
+        },
+        {
+          "crop": {
+            "b": 0.2,
+            "l": 0.1,
+            "r": 0.05,
+            "t": 0.0
+          },
+          "filters": {
+            "grayscale": 1
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 120.0,
+          "hidden": false,
+          "id": "eaz69l33",
+          "line": {
+            "color": "theme:text",
+            "dash": "solid",
+            "head": "none",
+            "tail": "none",
+            "width": 0.0
+          },
+          "locked": false,
+          "mask": null,
+          "media": "m1",
+          "name": "Picture 5",
+          "opacity": 1,
+          "pic": {
+            "recolor": {
+              "kind": "grayscale"
+            }
+          },
+          "radius": 12.0,
+          "rot": 0.0,
+          "type": "image",
+          "w": 160.0,
+          "x": 800.0,
+          "y": 50.0
+        },
+        {
+          "closed": true,
+          "fill": {
+            "color": "#00ff0080",
+            "type": "solid"
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 150.0,
+          "hidden": false,
+          "id": "eaz69l34",
+          "line": {
+            "color": "#000000",
+            "dash": "dot",
+            "head": "none",
+            "tail": "none",
+            "width": 1.0
+          },
+          "locked": false,
+          "name": "Shape 6",
+          "opacity": 1,
+          "path": "M0 0 L1000 0 Q500 500 1000 1000 C600 900 400 900 0 1000 Z",
+          "rot": 0.0,
+          "text": null,
+          "type": "freeform",
+          "w": 200.0,
+          "x": 1000.0,
+          "y": 50.0
+        },
+        {
+          "children": [
+            {
+              "adj": null,
+              "fill": {
+                "color": "#ff0000",
+                "type": "solid"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 100.0,
+              "hidden": false,
+              "id": "eaz69l36",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "Shape 8",
+              "opacity": 1,
+              "rot": 0.0,
+              "shape": "ellipse",
+              "text": null,
+              "type": "shape",
+              "w": 100.0,
+              "x": 100.0,
+              "y": 500.0
+            },
+            {
+              "fill": {
+                "type": "none"
+              },
+              "flipH": false,
+              "flipV": false,
+              "h": 100.0,
+              "hidden": false,
+              "id": "eaz69l37",
+              "line": {
+                "color": "theme:text",
+                "dash": "solid",
+                "head": "none",
+                "tail": "none",
+                "width": 0.0
+              },
+              "locked": false,
+              "name": "TextBox 9",
+              "opacity": 1,
+              "rot": 0.0,
+              "text": {
+                "autofit": "none",
+                "columns": 1.0,
+                "inset": {
+                  "b": 6.0,
+                  "l": 10.0,
+                  "r": 10.0,
+                  "t": 6.0
+                },
+                "paragraphs": [
+                  {
+                    "align": "left",
+                    "bullet": null,
+                    "level": 0,
+                    "lineHeight": 1.15,
+                    "runs": [
+                      {
+                        "b": false,
+                        "baseline": 0,
+                        "color": "theme:text",
+                        "font": "theme:body",
+                        "i": false,
+                        "s": false,
+                        "size": 18.0,
+                        "text": "in group",
+                        "u": false
+                      }
+                    ],
+                    "spaceAfter": 0.0,
+                    "spaceBefore": 0.0
+                  }
+                ],
+                "vAlign": "top",
+                "wrap": true
+              },
+              "type": "text",
+              "w": 150.0,
+              "x": 250.0,
+              "y": 550.0
+            }
+          ],
+          "flipH": false,
+          "flipV": false,
+          "h": 150.0,
+          "hidden": false,
+          "id": "eaz69l35",
+          "locked": false,
+          "name": "Group 7",
+          "opacity": 1,
+          "rot": 0.0,
+          "type": "group",
+          "w": 300.0,
+          "x": 100.0,
+          "y": 500.0
+        },
+        {
+          "color": "theme:accent3",
+          "flipH": false,
+          "flipV": false,
+          "h": 64.0,
+          "hidden": false,
+          "icon": "star",
+          "id": "eaz69l38",
+          "locked": false,
+          "name": "Shape 10",
+          "opacity": 1,
+          "rot": 0.0,
+          "type": "icon",
+          "w": 64.0,
+          "x": 600.0,
+          "y": 600.0
+        },
+        {
+          "autoplay": false,
+          "end": null,
+          "flipH": false,
+          "flipV": false,
+          "h": 180.0,
+          "hidden": false,
+          "id": "eaz69l39",
+          "kind": "video",
+          "locked": false,
+          "loop": false,
+          "media": "m2",
+          "muted": false,
+          "name": "Video 11",
+          "opacity": 1,
+          "poster": "m3",
+          "rot": 0.0,
+          "start": 0,
+          "type": "media",
+          "w": 320.0,
+          "x": 700.0,
+          "y": 300.0
+        }
+      ],
+      "hidden": false,
+      "hideMaster": false,
+      "id": "saz69l1",
+      "layout": "laz69l11",
+      "master": "maz69l8",
+      "notes": "First note line\nSecond line & more",
+      "notesBody": {
+        "autofit": "none",
+        "columns": 1.0,
+        "inset": {
+          "b": 0,
+          "l": 0,
+          "r": 0,
+          "t": 0
+        },
+        "paragraphs": [
+          {
+            "align": "left",
+            "bullet": null,
+            "level": 0,
+            "lineHeight": 1.2,
+            "runs": [
+              {
+                "text": "First note line"
+              }
+            ],
+            "spaceAfter": 0.0,
+            "spaceBefore": 0.0
+          },
+          {
+            "align": "left",
+            "bullet": null,
+            "level": 0,
+            "lineHeight": 1.2,
+            "runs": [
+              {
+                "text": "Second line & more"
+              }
+            ],
+            "spaceAfter": 0.0,
+            "spaceBefore": 0.0
+          }
+        ],
+        "vAlign": "top",
+        "wrap": true
+      },
+      "transition": {
+        "advance": {
+          "after": 5.0,
+          "onClick": true
+        },
+        "direction": "up",
+        "duration": 1.2,
+        "effect": "push"
+      }
+    },
+    {
+      "animations": [],
+      "background": {
+        "media": "m1",
+        "mode": "stretch",
+        "type": "image"
+      },
+      "comments": [],
+      "elements": [
+        {
+          "cols": [
+            100.0,
+            150.0,
+            150.0
+          ],
+          "flipH": false,
+          "flipV": false,
+          "h": 120.0,
+          "hidden": false,
+          "id": "eaz69l64",
+          "locked": false,
+          "name": "Table 1",
+          "opacity": 1,
+          "rot": 0.0,
+          "rows": [
+            {
+              "cells": [
+                {
+                  "borders": {
+                    "b": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "l": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "r": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "t": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    }
+                  },
+                  "colSpan": 2.0,
+                  "fill": {
+                    "color": "theme:accent1",
+                    "type": "solid"
+                  },
+                  "merged": false,
+                  "rowSpan": 1.0,
+                  "text": {
+                    "autofit": "none",
+                    "columns": 1.0,
+                    "inset": {
+                      "b": 6.0,
+                      "l": 10.0,
+                      "r": 10.0,
+                      "t": 6.0
+                    },
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "bullet": null,
+                        "level": 0,
+                        "lineHeight": 1.15,
+                        "runs": [
+                          {
+                            "b": false,
+                            "baseline": 0,
+                            "color": "theme:text",
+                            "font": "theme:body",
+                            "i": false,
+                            "s": false,
+                            "size": 14.0,
+                            "text": "H1",
+                            "u": false
+                          }
+                        ],
+                        "spaceAfter": 0.0,
+                        "spaceBefore": 0.0
+                      }
+                    ],
+                    "vAlign": "top",
+                    "wrap": true
+                  }
+                },
+                {
+                  "borders": {
+                    "b": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "l": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "r": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "t": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    }
+                  },
+                  "colSpan": 1.0,
+                  "fill": {
+                    "color": "theme:accent1",
+                    "type": "solid"
+                  },
+                  "merged": true,
+                  "rowSpan": 1.0,
+                  "text": {
+                    "autofit": "none",
+                    "columns": 1.0,
+                    "inset": {
+                      "b": 6.0,
+                      "l": 10.0,
+                      "r": 10.0,
+                      "t": 6.0
+                    },
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "bullet": null,
+                        "level": 0,
+                        "lineHeight": 1.15,
+                        "runs": [
+                          {
+                            "b": false,
+                            "baseline": 0,
+                            "color": "theme:text",
+                            "font": "theme:body",
+                            "i": false,
+                            "s": false,
+                            "size": 14.0,
+                            "text": "",
+                            "u": false
+                          }
+                        ],
+                        "spaceAfter": 0.0,
+                        "spaceBefore": 0.0
+                      }
+                    ],
+                    "vAlign": "top",
+                    "wrap": true
+                  }
+                },
+                {
+                  "borders": {
+                    "b": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "l": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "r": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "t": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    }
+                  },
+                  "colSpan": 1.0,
+                  "fill": {
+                    "color": "theme:accent1",
+                    "type": "solid"
+                  },
+                  "merged": false,
+                  "rowSpan": 2.0,
+                  "text": {
+                    "autofit": "none",
+                    "columns": 1.0,
+                    "inset": {
+                      "b": 6.0,
+                      "l": 10.0,
+                      "r": 10.0,
+                      "t": 6.0
+                    },
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "bullet": null,
+                        "level": 0,
+                        "lineHeight": 1.15,
+                        "runs": [
+                          {
+                            "b": false,
+                            "baseline": 0,
+                            "color": "theme:text",
+                            "font": "theme:body",
+                            "i": false,
+                            "s": false,
+                            "size": 14.0,
+                            "text": "H3",
+                            "u": false
+                          }
+                        ],
+                        "spaceAfter": 0.0,
+                        "spaceBefore": 0.0
+                      }
+                    ],
+                    "vAlign": "top",
+                    "wrap": true
+                  }
+                }
+              ],
+              "h": 40.0
+            },
+            {
+              "cells": [
+                {
+                  "borders": {
+                    "b": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "l": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "r": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "t": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    }
+                  },
+                  "colSpan": 1.0,
+                  "fill": {
+                    "color": "theme:accent1;lumMod=0.2;lumOff=0.8",
+                    "type": "solid"
+                  },
+                  "merged": false,
+                  "rowSpan": 1.0,
+                  "text": {
+                    "autofit": "none",
+                    "columns": 1.0,
+                    "inset": {
+                      "b": 6.0,
+                      "l": 10.0,
+                      "r": 10.0,
+                      "t": 6.0
+                    },
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "bullet": null,
+                        "level": 0,
+                        "lineHeight": 1.15,
+                        "runs": [
+                          {
+                            "b": false,
+                            "baseline": 0,
+                            "color": "theme:text",
+                            "font": "theme:body",
+                            "i": false,
+                            "s": false,
+                            "size": 14.0,
+                            "text": "a",
+                            "u": false
+                          }
+                        ],
+                        "spaceAfter": 0.0,
+                        "spaceBefore": 0.0
+                      }
+                    ],
+                    "vAlign": "top",
+                    "wrap": true
+                  }
+                },
+                {
+                  "borders": {
+                    "b": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "l": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "r": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "t": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    }
+                  },
+                  "colSpan": 1.0,
+                  "fill": {
+                    "color": "#eeeeee",
+                    "type": "solid"
+                  },
+                  "merged": false,
+                  "rowSpan": 1.0,
+                  "text": {
+                    "autofit": "none",
+                    "columns": 1.0,
+                    "inset": {
+                      "b": 6.0,
+                      "l": 10.0,
+                      "r": 10.0,
+                      "t": 6.0
+                    },
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "bullet": null,
+                        "level": 0,
+                        "lineHeight": 1.15,
+                        "runs": [
+                          {
+                            "b": false,
+                            "baseline": 0,
+                            "color": "theme:text",
+                            "font": "theme:body",
+                            "i": false,
+                            "s": false,
+                            "size": 14.0,
+                            "text": "b",
+                            "u": false
+                          }
+                        ],
+                        "spaceAfter": 0.0,
+                        "spaceBefore": 0.0
+                      }
+                    ],
+                    "vAlign": "top",
+                    "wrap": true
+                  }
+                },
+                {
+                  "borders": {
+                    "b": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "l": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "r": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "t": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    }
+                  },
+                  "colSpan": 1.0,
+                  "fill": {
+                    "color": "theme:accent1;lumMod=0.2;lumOff=0.8",
+                    "type": "solid"
+                  },
+                  "merged": true,
+                  "rowSpan": 1.0,
+                  "text": {
+                    "autofit": "none",
+                    "columns": 1.0,
+                    "inset": {
+                      "b": 6.0,
+                      "l": 10.0,
+                      "r": 10.0,
+                      "t": 6.0
+                    },
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "bullet": null,
+                        "level": 0,
+                        "lineHeight": 1.15,
+                        "runs": [
+                          {
+                            "b": false,
+                            "baseline": 0,
+                            "color": "theme:text",
+                            "font": "theme:body",
+                            "i": false,
+                            "s": false,
+                            "size": 14.0,
+                            "text": "",
+                            "u": false
+                          }
+                        ],
+                        "spaceAfter": 0.0,
+                        "spaceBefore": 0.0
+                      }
+                    ],
+                    "vAlign": "top",
+                    "wrap": true
+                  }
+                }
+              ],
+              "h": 40.0
+            },
+            {
+              "cells": [
+                {
+                  "borders": {
+                    "b": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "l": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "r": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "t": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    }
+                  },
+                  "colSpan": 1.0,
+                  "fill": {
+                    "type": "none"
+                  },
+                  "merged": false,
+                  "rowSpan": 1.0,
+                  "text": {
+                    "autofit": "none",
+                    "columns": 1.0,
+                    "inset": {
+                      "b": 6.0,
+                      "l": 10.0,
+                      "r": 10.0,
+                      "t": 6.0
+                    },
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "bullet": null,
+                        "level": 0,
+                        "lineHeight": 1.15,
+                        "runs": [
+                          {
+                            "b": false,
+                            "baseline": 0,
+                            "color": "theme:text",
+                            "font": "theme:body",
+                            "i": false,
+                            "s": false,
+                            "size": 14.0,
+                            "text": "c",
+                            "u": false
+                          }
+                        ],
+                        "spaceAfter": 0.0,
+                        "spaceBefore": 0.0
+                      }
+                    ],
+                    "vAlign": "top",
+                    "wrap": true
+                  }
+                },
+                {
+                  "borders": {
+                    "b": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "l": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "r": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "t": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    }
+                  },
+                  "colSpan": 1.0,
+                  "fill": {
+                    "type": "none"
+                  },
+                  "merged": false,
+                  "rowSpan": 1.0,
+                  "text": {
+                    "autofit": "none",
+                    "columns": 1.0,
+                    "inset": {
+                      "b": 6.0,
+                      "l": 10.0,
+                      "r": 10.0,
+                      "t": 6.0
+                    },
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "bullet": null,
+                        "level": 0,
+                        "lineHeight": 1.15,
+                        "runs": [
+                          {
+                            "b": false,
+                            "baseline": 0,
+                            "color": "theme:text",
+                            "font": "theme:body",
+                            "i": false,
+                            "s": false,
+                            "size": 14.0,
+                            "text": "d",
+                            "u": false
+                          }
+                        ],
+                        "spaceAfter": 0.0,
+                        "spaceBefore": 0.0
+                      }
+                    ],
+                    "vAlign": "top",
+                    "wrap": true
+                  }
+                },
+                {
+                  "borders": {
+                    "b": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "l": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "r": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    },
+                    "t": {
+                      "color": "#bfc5cc",
+                      "dash": "solid",
+                      "width": 1.0
+                    }
+                  },
+                  "colSpan": 1.0,
+                  "fill": {
+                    "type": "none"
+                  },
+                  "merged": false,
+                  "rowSpan": 1.0,
+                  "text": {
+                    "autofit": "none",
+                    "columns": 1.0,
+                    "inset": {
+                      "b": 6.0,
+                      "l": 10.0,
+                      "r": 10.0,
+                      "t": 6.0
+                    },
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "bullet": null,
+                        "level": 0,
+                        "lineHeight": 1.15,
+                        "runs": [
+                          {
+                            "b": false,
+                            "baseline": 0,
+                            "color": "theme:text",
+                            "font": "theme:body",
+                            "i": false,
+                            "s": false,
+                            "size": 14.0,
+                            "text": "e",
+                            "u": false
+                          }
+                        ],
+                        "spaceAfter": 0.0,
+                        "spaceBefore": 0.0
+                      }
+                    ],
+                    "vAlign": "top",
+                    "wrap": true
+                  }
+                }
+              ],
+              "h": 40.0
+            }
+          ],
+          "style": {
+            "accent": "theme:accent1",
+            "bandColor": null,
+            "banded": true,
+            "bandedCols": false,
+            "borderColor": "#bfc5cc",
+            "borderWidth": 1,
+            "firstCol": false,
+            "footerRows": 1,
+            "header": true,
+            "headerCols": 1,
+            "headerRows": 1,
+            "lastCol": false,
+            "rules": [],
+            "styleId": "{2D5ABB26-0587-4C30-8999-92F81FD0307C}",
+            "totalRow": false
+          },
+          "type": "table",
+          "w": 400.0,
+          "x": 100.0,
+          "y": 300.0
+        },
+        {
+          "chart": {
+            "axes": {
+              "x": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": false,
+                "majorTick": "out",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              },
+              "y": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": true,
+                "majorTick": "out",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              }
+            },
+            "categories": [
+              "Q1",
+              "Q2",
+              "Q3"
+            ],
+            "dataLabels": {
+              "bubbleSize": false,
+              "category": false,
+              "legendKey": false,
+              "percent": false,
+              "series": false,
+              "show": true,
+              "value": true
+            },
+            "font": {
+              "size": 16.0
+            },
+            "gridlines": true,
+            "grouping": "clustered",
+            "kind": "column",
+            "labels": true,
+            "legend": "right",
+            "series": [
+              {
+                "color": "theme:accent1",
+                "name": "Sales",
+                "values": [
+                  1.0,
+                  2.5,
+                  3.0
+                ]
+              },
+              {
+                "color": "#00aa00",
+                "name": "Cost",
+                "values": [
+                  2.0,
+                  1.0,
+                  4.0
+                ]
+              }
+            ],
+            "stacked": false,
+            "style": 2.0,
+            "title": "column chart",
+            "titleFont": {
+              "b": true,
+              "size": 18.7
+            }
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 200.0,
+          "hidden": false,
+          "id": "eaz69l65",
+          "locked": false,
+          "name": "Chart 2",
+          "opacity": 1,
+          "rot": 0.0,
+          "type": "chart",
+          "w": 300.0,
+          "x": 520.0,
+          "y": 450.0
+        },
+        {
+          "chart": {
+            "axes": {
+              "x": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": false,
+                "majorTick": "out",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              },
+              "y": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": true,
+                "majorTick": "out",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              }
+            },
+            "categories": [
+              "Q1",
+              "Q2",
+              "Q3"
+            ],
+            "dataLabels": {
+              "bubbleSize": false,
+              "category": false,
+              "legendKey": false,
+              "percent": false,
+              "series": false,
+              "show": true,
+              "value": true
+            },
+            "font": {
+              "size": 16.0
+            },
+            "gridlines": true,
+            "grouping": "standard",
+            "kind": "line",
+            "labels": true,
+            "legend": "right",
+            "markers": true,
+            "series": [
+              {
+                "color": "theme:accent1",
+                "line": {
+                  "width": 2.25
+                },
+                "marker": {
+                  "fill": "theme:accent1",
+                  "size": 6.67,
+                  "symbol": "circle"
+                },
+                "name": "Sales",
+                "values": [
+                  1.0,
+                  2.5,
+                  3.0
+                ]
+              },
+              {
+                "color": "#00aa00",
+                "line": {
+                  "width": 2.25
+                },
+                "marker": {
+                  "fill": "#00aa00",
+                  "size": 6.67,
+                  "symbol": "circle"
+                },
+                "name": "Cost",
+                "values": [
+                  2.0,
+                  1.0,
+                  4.0
+                ]
+              }
+            ],
+            "stacked": false,
+            "style": 2.0,
+            "title": "line chart",
+            "titleFont": {
+              "b": true,
+              "size": 18.7
+            }
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 200.0,
+          "hidden": false,
+          "id": "eaz69l66",
+          "locked": false,
+          "name": "Chart 3",
+          "opacity": 1,
+          "rot": 0.0,
+          "type": "chart",
+          "w": 300.0,
+          "x": 830.0,
+          "y": 450.0
+        }
+      ],
+      "hidden": true,
+      "hideMaster": true,
+      "id": "saz69l2",
+      "layout": "laz69l14",
+      "master": "maz69l8",
+      "notes": "",
+      "notesBody": null,
+      "transition": {
+        "advance": {
+          "after": null,
+          "onClick": true
+        },
+        "direction": "objects",
+        "duration": 2.0,
+        "effect": "transform"
+      }
+    },
+    {
+      "animations": [],
+      "background": null,
+      "comments": [],
+      "elements": [
+        {
+          "chart": {
+            "categories": [
+              "Q1",
+              "Q2",
+              "Q3"
+            ],
+            "dataLabels": {
+              "bubbleSize": false,
+              "category": false,
+              "leaderLines": true,
+              "legendKey": false,
+              "percent": true,
+              "series": false,
+              "show": true,
+              "value": false
+            },
+            "font": {
+              "size": 16.0
+            },
+            "gridlines": false,
+            "grouping": "standard",
+            "kind": "pie",
+            "labels": true,
+            "legend": "right",
+            "series": [
+              {
+                "name": "Sales",
+                "values": [
+                  1.0,
+                  2.5,
+                  3.0
+                ]
+              },
+              {
+                "name": "Cost",
+                "values": [
+                  2.0,
+                  1.0,
+                  4.0
+                ]
+              }
+            ],
+            "stacked": false,
+            "style": 2.0,
+            "title": "pie chart",
+            "titleFont": {
+              "b": true,
+              "size": 18.7
+            }
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 200.0,
+          "hidden": false,
+          "id": "eaz69l67",
+          "locked": false,
+          "name": "Chart 1",
+          "opacity": 1,
+          "rot": 0.0,
+          "type": "chart",
+          "w": 300.0,
+          "x": 10.0,
+          "y": 450.0
+        },
+        {
+          "chart": {
+            "categories": [
+              "Q1",
+              "Q2",
+              "Q3"
+            ],
+            "dataLabels": {
+              "bubbleSize": false,
+              "category": false,
+              "leaderLines": true,
+              "legendKey": false,
+              "percent": true,
+              "series": false,
+              "show": true,
+              "value": false
+            },
+            "font": {
+              "size": 16.0
+            },
+            "gridlines": false,
+            "grouping": "standard",
+            "holeSize": 50.0,
+            "kind": "doughnut",
+            "labels": true,
+            "legend": "right",
+            "series": [
+              {
+                "name": "Sales",
+                "values": [
+                  1.0,
+                  2.5,
+                  3.0
+                ]
+              },
+              {
+                "name": "Cost",
+                "values": [
+                  2.0,
+                  1.0,
+                  4.0
+                ]
+              }
+            ],
+            "stacked": false,
+            "style": 2.0,
+            "title": "doughnut chart",
+            "titleFont": {
+              "b": true,
+              "size": 18.7
+            }
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 200.0,
+          "hidden": false,
+          "id": "eaz69l68",
+          "locked": false,
+          "name": "Chart 2",
+          "opacity": 1,
+          "rot": 0.0,
+          "type": "chart",
+          "w": 300.0,
+          "x": 210.0,
+          "y": 450.0
+        },
+        {
+          "chart": {
+            "axes": {
+              "x": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": false,
+                "majorTick": "out",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              },
+              "y": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": true,
+                "majorTick": "out",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              }
+            },
+            "categories": [
+              "Q1",
+              "Q2",
+              "Q3"
+            ],
+            "dataLabels": {
+              "bubbleSize": false,
+              "category": false,
+              "legendKey": false,
+              "percent": false,
+              "series": false,
+              "show": true,
+              "value": true
+            },
+            "font": {
+              "size": 16.0
+            },
+            "gridlines": true,
+            "grouping": "clustered",
+            "kind": "bar",
+            "labels": true,
+            "legend": "right",
+            "series": [
+              {
+                "color": "theme:accent1",
+                "name": "Sales",
+                "values": [
+                  1.0,
+                  2.5,
+                  3.0
+                ]
+              },
+              {
+                "color": "#00aa00",
+                "name": "Cost",
+                "values": [
+                  2.0,
+                  1.0,
+                  4.0
+                ]
+              }
+            ],
+            "stacked": false,
+            "style": 2.0,
+            "title": "bar chart",
+            "titleFont": {
+              "b": true,
+              "size": 18.7
+            }
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 200.0,
+          "hidden": false,
+          "id": "eaz69l69",
+          "locked": false,
+          "name": "Chart 3",
+          "opacity": 1,
+          "rot": 0.0,
+          "type": "chart",
+          "w": 300.0,
+          "x": 410.0,
+          "y": 450.0
+        },
+        {
+          "chart": {
+            "axes": {
+              "x": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": false,
+                "majorTick": "out",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              },
+              "y": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": true,
+                "majorTick": "out",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              }
+            },
+            "categories": [
+              "Q1",
+              "Q2",
+              "Q3"
+            ],
+            "dataLabels": {
+              "bubbleSize": false,
+              "category": false,
+              "legendKey": false,
+              "percent": false,
+              "series": false,
+              "show": true,
+              "value": true
+            },
+            "font": {
+              "size": 16.0
+            },
+            "gridlines": true,
+            "grouping": "stacked",
+            "kind": "area",
+            "labels": true,
+            "legend": "right",
+            "series": [
+              {
+                "color": "theme:accent1",
+                "name": "Sales",
+                "values": [
+                  1.0,
+                  2.5,
+                  3.0
+                ]
+              },
+              {
+                "color": "#00aa00",
+                "name": "Cost",
+                "values": [
+                  2.0,
+                  1.0,
+                  4.0
+                ]
+              }
+            ],
+            "stacked": true,
+            "style": 2.0,
+            "title": "area chart",
+            "titleFont": {
+              "b": true,
+              "size": 18.7
+            }
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 200.0,
+          "hidden": false,
+          "id": "eaz69l70",
+          "locked": false,
+          "name": "Chart 4",
+          "opacity": 1,
+          "rot": 0.0,
+          "type": "chart",
+          "w": 300.0,
+          "x": 610.0,
+          "y": 450.0
+        },
+        {
+          "chart": {
+            "axes": {
+              "x": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": false,
+                "majorTick": "out",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              },
+              "y": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": true,
+                "majorTick": "out",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              }
+            },
+            "categories": [
+              "1",
+              "2",
+              "3"
+            ],
+            "dataLabels": {
+              "bubbleSize": false,
+              "category": false,
+              "legendKey": false,
+              "percent": false,
+              "series": false,
+              "show": true,
+              "value": true
+            },
+            "font": {
+              "size": 16.0
+            },
+            "gridlines": true,
+            "grouping": "standard",
+            "kind": "scatter",
+            "labels": true,
+            "legend": "right",
+            "scatterStyle": "marker",
+            "series": [
+              {
+                "marker": {
+                  "fill": "theme:accent1",
+                  "size": 6.67,
+                  "symbol": "circle"
+                },
+                "name": "Sales",
+                "values": [
+                  1.0,
+                  2.5,
+                  3.0
+                ]
+              },
+              {
+                "marker": {
+                  "fill": "#00aa00",
+                  "size": 6.67,
+                  "symbol": "circle"
+                },
+                "name": "Cost",
+                "values": [
+                  2.0,
+                  1.0,
+                  4.0
+                ]
+              }
+            ],
+            "stacked": false,
+            "style": 2.0,
+            "title": "scatter chart",
+            "titleFont": {
+              "b": true,
+              "size": 18.7
+            }
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 200.0,
+          "hidden": false,
+          "id": "eaz69l71",
+          "locked": false,
+          "name": "Chart 5",
+          "opacity": 1,
+          "rot": 0.0,
+          "type": "chart",
+          "w": 300.0,
+          "x": 810.0,
+          "y": 450.0
+        },
+        {
+          "chart": {
+            "axes": {
+              "x": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": false,
+                "majorTick": "cross",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              },
+              "y": {
+                "crosses": "auto",
+                "labelPos": "nextTo",
+                "majorGrid": true,
+                "majorTick": "out",
+                "minorGrid": false,
+                "minorTick": "none",
+                "numFmt": "General",
+                "show": true
+              }
+            },
+            "categories": [
+              "Q1",
+              "Q2",
+              "Q3"
+            ],
+            "dataLabels": {
+              "bubbleSize": false,
+              "category": false,
+              "legendKey": false,
+              "percent": false,
+              "series": false,
+              "show": true,
+              "value": true
+            },
+            "font": {
+              "size": 16.0
+            },
+            "gridlines": true,
+            "grouping": "standard",
+            "kind": "radar",
+            "labels": true,
+            "legend": "right",
+            "radarStyle": "marker",
+            "series": [
+              {
+                "color": "theme:accent1",
+                "line": {
+                  "width": 2.25
+                },
+                "marker": {
+                  "fill": "theme:accent1",
+                  "size": 6.67,
+                  "symbol": "circle"
+                },
+                "name": "Sales",
+                "values": [
+                  1.0,
+                  2.5,
+                  3.0
+                ]
+              },
+              {
+                "color": "#00aa00",
+                "line": {
+                  "width": 2.25
+                },
+                "marker": {
+                  "fill": "#00aa00",
+                  "size": 6.67,
+                  "symbol": "circle"
+                },
+                "name": "Cost",
+                "values": [
+                  2.0,
+                  1.0,
+                  4.0
+                ]
+              }
+            ],
+            "stacked": false,
+            "style": 2.0,
+            "title": "radar chart",
+            "titleFont": {
+              "b": true,
+              "size": 18.7
+            }
+          },
+          "flipH": false,
+          "flipV": false,
+          "h": 200.0,
+          "hidden": false,
+          "id": "eaz69l72",
+          "locked": false,
+          "name": "Chart 6",
+          "opacity": 1,
+          "rot": 0.0,
+          "type": "chart",
+          "w": 300.0,
+          "x": 1010.0,
+          "y": 450.0
+        }
+      ],
+      "hidden": false,
+      "hideMaster": false,
+      "id": "saz69l3",
+      "layout": "laz69l21",
+      "master": "maz69l8",
+      "notes": "Charts",
+      "notesBody": {
+        "autofit": "none",
+        "columns": 1.0,
+        "inset": {
+          "b": 0,
+          "l": 0,
+          "r": 0,
+          "t": 0
+        },
+        "paragraphs": [
+          {
+            "align": "left",
+            "bullet": null,
+            "level": 0,
+            "lineHeight": 1.2,
+            "runs": [
+              {
+                "text": "Charts"
+              }
+            ],
+            "spaceAfter": 0.0,
+            "spaceBefore": 0.0
+          }
+        ],
+        "vAlign": "top",
+        "wrap": true
+      },
+      "transition": {
+        "advance": {
+          "after": 3.0,
+          "onClick": false
+        },
+        "direction": "smoothly",
+        "duration": 0.5,
+        "effect": "fade"
+      }
+    }
+  ],
+  "theme": {
+    "background": {
+      "color": "#ffffff",
+      "type": "solid"
+    },
+    "colors": {
+      "accent1": "#4472c4",
+      "accent2": "#ed7d31",
+      "accent3": "#a5a5a5",
+      "accent4": "#ffc000",
+      "accent5": "#5b9bd5",
+      "accent6": "#70ad47",
+      "bg": "#ffffff",
+      "folLink": "#0563c1",
+      "link": "#0563c1",
+      "text": "#222222",
+      "title": "#123456"
+    },
+    "fonts": {
+      "body": "Segoe UI",
+      "heading": "Georgia"
+    },
+    "id": "imported",
+    "name": "Test Theme"
+  },
+  "title": "Sample & <test>",
+  "version": 1
+}

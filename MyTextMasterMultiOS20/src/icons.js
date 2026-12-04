@@ -103,6 +103,8 @@ const base = {
   panelArrowCollapseRight: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 5h5v14h-5z" fill="currentColor" fill-opacity="0.25" stroke="none"/><path d="M15 4v16"/><path d="M7 12h5M9.5 9.5L12 12l-2.5 2.5"/>',
   panelArrowExpandRight: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 5h5v14h-5z" fill="currentColor" fill-opacity="0.25" stroke="none"/><path d="M15 4v16"/><path d="M12 12H7M9.5 9.5L7 12l2.5 2.5"/>',
   panelArrowCollapseDown: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M4 14h16v5H4z" fill="currentColor" fill-opacity="0.25" stroke="none"/><path d="M3 14h18"/><path d="M12 6.5v5M9.5 9L12 11.5 14.5 9"/>',
+  // A folded bottom part opens upward (the emoji palette under the left panel).
+  panelArrowExpandUp: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M4 16h16v3H4z" fill="currentColor" fill-opacity="0.25" stroke="none"/><path d="M3 16h18"/><path d="M12 13V8M9.5 10.5L12 8l2.5 2.5"/>',
   caretRight: '<path d="M9 6l7 6-7 6z" fill="currentColor"/>',
   caretDown: '<path d="M6 9l6 7 6-7z" fill="currentColor"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',

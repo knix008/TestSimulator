@@ -134,7 +134,8 @@ function emojiDock(app) {
   const s = app.settings();
   const open = s.emojiOpen;
   const recent = app.state.emojiRecent ?? [];
-  const toggle = `<button class="icon-button" data-emoji-toggle title="${escapeHtml(t(open ? 'emoji.hide' : 'emoji.show'))}">${icon(open ? 'caretDown' : 'caretRight', 'icon tiny')}</button>`;
+  // Folds downward when open, unfolds upward when folded (the same arrows as the bottom panel).
+  const toggle = `<button class="icon-button emoji-fold" data-emoji-toggle title="${escapeHtml(t(open ? 'emoji.hide' : 'emoji.show'))}" aria-expanded="${open}">${icon(open ? 'panelArrowCollapseDown' : 'panelArrowExpandUp')}</button>`;
   const headHtml = `<div class="emoji-head" data-emoji-toggle>${icon('emoji')}<span>${escapeHtml(t('emoji.title'))}</span><span class="grow"></span>${toggle}</div>`;
   if (!open) return `<div class="emoji-dock closed">${headHtml}</div>`;
   const tab = s.emojiTab === 'recent' && !recent.length ? 'smileys' : s.emojiTab;
@@ -142,7 +143,9 @@ function emojiDock(app) {
     .map(([id, sample]) => `<button class="emoji-tab ${id === tab ? 'active' : ''}" data-emoji-tab="${id}" title="${escapeHtml(t(`emoji.${id}`))}" ${id === 'recent' && !recent.length ? 'disabled' : ''}>${sample}</button>`).join('');
   const items = tab === 'recent' ? recent : EMOJI_CATEGORIES.find((c) => c.id === tab)?.items ?? [];
   const grid = items.map((e) => `<button class="emoji-cell" data-emoji="${escapeHtml(e)}" title="${escapeHtml(codePoints(e))}">${escapeHtml(e)}</button>`).join('');
-  return `<div class="emoji-dock" role="group" aria-label="${escapeHtml(t('emoji.title'))}">${headHtml}<div class="emoji-tabs" role="tablist">${tabs}</div><div class="emoji-grid">${grid}</div></div>`;
+  // A splitter above it (drag to resize, the height is kept).
+  const split = `<div class="splitter horizontal emoji-split" data-split="emoji" title="${escapeHtml(t('tip.emojiSplitter'))}" role="separator" aria-orientation="horizontal"></div>`;
+  return `${split}<div class="emoji-dock" style="height:${s.emojiHeight}px" role="group" aria-label="${escapeHtml(t('emoji.title'))}">${headHtml}<div class="emoji-tabs" role="tablist">${tabs}</div><div class="emoji-grid">${grid}</div></div>`;
 }
 
 // ───────────────────────── right

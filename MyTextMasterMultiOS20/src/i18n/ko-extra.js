@@ -115,4 +115,5 @@ export default {
   'emoji.symbols': "기호",
   'emoji.marks': "문자 기호 (특수 문자)",
   'emoji.flags': "깃발",
+  'tip.emojiSplitter': "끌어서 이모티콘 목록의 높이를 바꿉니다",
 };
