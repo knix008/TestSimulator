@@ -1,0 +1,59 @@
+# My3DMaker: builds and tests on Windows, macOS and Linux (what one Windows PC cannot check), and
+# makes each system's installers. Runs when My3DMakerMultiOSV10/ changes, or by hand
+# (Actions › My3DMaker builds › Run workflow). The installers are attached to the run as artifacts.
+name: My3DMaker builds
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['My3DMakerMultiOSV10/**', '.github/workflows/my3dmaker.yml']
+  pull_request:
+    paths: ['My3DMakerMultiOSV10/**', '.github/workflows/my3dmaker.yml']
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: win
+          - os: macos-latest
+            target: mac
+          - os: ubuntu-22.04
+            target: linux
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: My3DMakerMultiOSV10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: My3DMakerMultiOSV10/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Linux libraries (WebKitGTK, GTK, D-Bus)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libxdo-dev rpm
+      - name: wasm-bindgen CLI (the crate's version)
+        run: cargo install wasm-bindgen-cli --version 0.2.128 --locked
+      - run: npm ci
+      - name: Solver unit tests (sim-core)
+        run: cargo test --release --manifest-path crates/sim-core/Cargo.toml
+      - name: Web build (WebAssembly solver, documents, page)
+        run: npm run build:web
+      - name: Browser-side and static tests
+        run: node scripts/test.mjs --only js,static
+      - name: Backend unit tests
+        run: cargo test --lib --manifest-path src-tauri/Cargo.toml
+      - name: Installers
+        run: node scripts/build.mjs ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: My3DMaker-${{ matrix.target }}
+          path: My3DMakerMultiOSV10/release/*
+          if-no-files-found: error
