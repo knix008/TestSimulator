@@ -150,47 +150,9 @@ pub fn is_diagram_file(path: &Path) -> bool {
         .is_some_and(|extension| DIAGRAM_EXTENSIONS.contains(&extension.as_str()))
 }
 
-/// Files below `dir` (recursively) with one of `extensions`; hidden folders, build output and
-/// dependency folders are skipped. At most `limit` paths, sorted.
-pub fn list_files(dir: &Path, extensions: &[String], limit: usize) -> Vec<PathBuf> {
-    const SKIP: [&str; 9] = ["node_modules", "target", "build", "dist", "bin", "obj", "out", "__pycache__", "venv"];
-    let wanted: Vec<String> = extensions.iter().map(|e| e.to_lowercase()).collect();
-    let mut out = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(current) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&current) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().to_string();
-            if path.is_dir() {
-                if !name.starts_with('.') && !SKIP.contains(&name.as_str()) { stack.push(path); }
-            } else if path.extension().map(|e| e.to_string_lossy().to_lowercase()).is_some_and(|e| wanted.contains(&e)) {
-                out.push(path);
-                if out.len() >= limit { out.sort(); return out; }
-            }
-        }
-    }
-    out.sort();
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn list_files_finds_sources_and_skips_build_folders() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("src/model")).unwrap();
-        std::fs::create_dir_all(dir.path().join("node_modules/x")).unwrap();
-        std::fs::write(dir.path().join("src/model/A.java"), "class A {}").unwrap();
-        std::fs::write(dir.path().join("src/B.JAVA"), "class B {}").unwrap();
-        std::fs::write(dir.path().join("src/readme.md"), "").unwrap();
-        std::fs::write(dir.path().join("node_modules/x/C.java"), "").unwrap();
-        let found = list_files(dir.path(), &["java".to_string()], 100);
-        assert_eq!(found.len(), 2);
-        assert!(found.iter().all(|p| !p.to_string_lossy().contains("node_modules")));
-    }
 
     #[test]
     fn write_then_read_round_trips_and_reports_progress() {

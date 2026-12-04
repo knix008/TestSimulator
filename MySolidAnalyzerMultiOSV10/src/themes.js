@@ -6,8 +6,6 @@ const base = {
   danger: '#e5484d', success: '#30a46c', warning: '#f5a524',
 };
 
-/** The colours a theme defines (the custom theme editor shows these). */
-export const COLOR_KEYS = ['bg', 'surface', 'surface2', 'panel', 'text', 'muted', 'border', 'accent', 'accentText', 'hover', 'gridAlt', 'chart', 'toolbar', 'status', 'shadow'];
 /** Colours the user edits for a custom theme; the rest are derived from them. */
 export const CUSTOM_KEYS = ['bg', 'surface', 'panel', 'text', 'muted', 'border', 'accent', 'accentText', 'gridAlt', 'chart', 'toolbar', 'status'];
 
@@ -197,37 +195,13 @@ export function themeName(id, language = 'ko') {
   return theme ? theme.name[language === 'en' ? 'en' : 'ko'] : id;
 }
 
-/** The theme after `id` (all light, all dark, then custom). */
-export function nextThemeId(id) {
-  const order = [...THEMES.map((theme) => theme.id), CUSTOM];
-  const index = order.indexOf(id === SYSTEM ? 'light' : id);
-  return order[(index + 1) % order.length];
-}
-
-/** The toolbar's theme button: a random built-in theme, never the current one. */
-export function randomThemeId(id, random = Math.random) {
-  const choices = THEMES.map((theme) => theme.id).filter((other) => other !== id);
-  return choices[Math.floor(random() * choices.length) % choices.length];
-}
-
 const kebab = (key) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
 export function themeVariables(theme) {
   return Object.fromEntries(Object.entries({ ...base, ...theme.colors }).map(([key, value]) => [`--${kebab(key)}`, value]));
 }
 
-/** The diagram colours that go with a program theme: the paper is the theme's drawing area. */
-export function diagramPaletteOf(theme) {
-  const { chart, surface, text, border, gridAlt } = theme.colors;
-  return { dark: theme.dark, background: chart, fill: surface, line: mix(text, chart, 0.2), color: text, grid: gridAlt, gridMajor: mix(border, text, 0.3) };
-}
-
-let appPalette = { dark: false, background: '#ffffff', fill: '#ffffff', line: '#1f1f1f', color: '#000000', grid: '#e9ecf1', gridMajor: '#a9b2bf' };
-/** The palette of the "follow the theme" scheme in this window: the theme applied last. */
-export const appDiagramPalette = () => appPalette;
-
 export function applyTheme(theme, root = globalThis.document?.documentElement) {
-  appPalette = diagramPaletteOf(theme);
   if (!root) return;
   for (const [name, value] of Object.entries(themeVariables(theme))) root.style.setProperty(name, value);
   root.dataset.theme = theme.id;
@@ -242,4 +216,6 @@ export function applyFont(settings, root = globalThis.document?.documentElement)
   root.style.setProperty('--font-size', `${settings.fontSize}px`);
   root.style.setProperty('--font-weight', String(settings.fontWeight));
   root.style.setProperty('--font-style', settings.fontStyle);
+  // Settings › Font › Row height: the outline's and the lists' rows.
+  root.style.setProperty('--row-height', `${Number(settings.rowHeight) || 26}px`);
 }

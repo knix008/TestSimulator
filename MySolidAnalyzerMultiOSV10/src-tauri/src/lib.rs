@@ -278,15 +278,6 @@ async fn clipboard_write(text: String) -> Result<(), String> {
     .await
 }
 
-#[tauri::command]
-async fn clipboard_read() -> Result<String, String> {
-    blocking(|| {
-        let mut clipboard = arboard::Clipboard::new().map_err(|error| tr!("클립보드를 열 수 없습니다: {error}", "Could not open the clipboard: {error}"))?;
-        Ok(clipboard.get_text().unwrap_or_default())
-    })
-    .await
-}
-
 /// A document installed with the program (user's guide, tutorial): its path in
 /// the resource folder, or in the source tree when running from it (dev).
 fn document_path(app: &AppHandle, name: &str) -> Option<PathBuf> {
@@ -395,12 +386,6 @@ async fn open_external(target: String) -> Result<(), String> {
         return Err(tr!("열 수 없는 주소입니다: {target}", "This address cannot be opened: {target}"));
     }
     blocking(move || files::open_with_system(Path::new(&target))).await
-}
-
-/// Source files below a folder (reverse engineering), by extension, at most 5000.
-#[tauri::command]
-async fn list_files(dir: PathBuf, extensions: Vec<String>) -> Result<Vec<PathBuf>, String> {
-    blocking(move || Ok(files::list_files(&dir, &extensions, 5000))).await
 }
 
 
@@ -819,12 +804,10 @@ pub fn run() {
             allow_background,
             list_fonts,
             clipboard_write,
-            clipboard_read,
             open_document,
             open_doc_window,
             tutorial_video,
             open_external,
-            list_files,
             open_popup,
             popup_ready,
             window_drag,

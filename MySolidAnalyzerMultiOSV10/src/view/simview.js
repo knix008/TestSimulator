@@ -78,7 +78,10 @@ export class SimView {
     this.canvas.className = 'sv-canvas';
     this.canvas.tabIndex = 0;
     host.prepend(this.canvas);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, preserveDrawingBuffer: true });
+    // alpha: the page's background picture or moving background can show through (setTransparent).
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    this.transparent = false;
+    this.bgTexture = null;
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
@@ -171,7 +174,9 @@ export class SimView {
     g.fillRect(0, 0, 4, 256);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    this.scene.background = tex;
+    this.bgTexture?.dispose();
+    this.bgTexture = tex;
+    if (!this.transparent) this.scene.background = tex;
     this.textColor = text;
     // A dark background: the wireframe's lines are drawn light.
     const lum = 0.2126 * bottom.r + 0.7152 * bottom.g + 0.0722 * bottom.b;
@@ -1009,7 +1014,25 @@ export class SimView {
     }
   }
 
-  snapshot(type = 'image/png') { this.render(); return this.renderer.domElement.toDataURL(type); }
+  /**
+   * Settings › Background behind the views: the view leaves its gradient out and stays clear, so the
+   * page's layer under it (gradient + picture or moving background) shows. Snapshots still get the gradient.
+   */
+  setTransparent(on) {
+    this.transparent = Boolean(on);
+    this.scene.background = this.transparent ? null : this.bgTexture;
+    this.renderer.setClearColor(0x000000, this.transparent ? 0 : 1);
+    this.render();
+  }
+
+  snapshot(type = 'image/png') {
+    const shown = this.scene.background;
+    if (this.transparent) this.scene.background = this.bgTexture;
+    this.render();
+    const url = this.renderer.domElement.toDataURL(type);
+    if (this.transparent) { this.scene.background = shown; this.render(); }
+    return url;
+  }
 
   /**
    * A picture of the model alone at w × h (the example thumbnails): isometric, fitted, without the grid and

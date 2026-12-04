@@ -338,7 +338,7 @@ const T = [
   // design exploration
   ['study.parameters', '입력 매개변수', 'Input parameters'], ['study.addParam', '매개변수 추가…', 'Add a parameter…'], ['study.name', '이름', 'Name'], ['study.min', '최소', 'Lower'], ['study.max', '최대', 'Upper'], ['study.levels', '수준', 'Levels'],
   ['study.noParams', '치수나 하중 값을 매개변수로 추가하세요.', 'Add dimensions or load values as parameters.'], ['study.design', '실험 계획', 'Design of experiments'], ['study.method', '방법', 'Method'], ['study.samples', '표본 수', 'Samples'],
-  ['study.system', '해석 시스템', 'Analysis system'], ['study.noSystem', '활성 해석 시스템이 없습니다', 'No active analysis system'], ['study.objective', '목표 출력', 'Objective'], ['study.goal', '목표', 'Goal'],
+  ['study.system', '해석 시스템', 'Analysis system'], ['study.noSystem', '활성 해석 시스템이 없습니다', 'No active analysis system'], ['study.goal', '목표', 'Goal'],
   ['study.results', '설계점', 'Design points'], ['study.noRows', '실험 계획을 실행하면 설계점과 출력이 여기에 나옵니다.', 'Run the study to see the design points and their outputs here.'],
   ['study.surfaces', '반응 표면과 민감도', 'Response surfaces and sensitivities'], ['study.noFit', '설계점이 모이면 2차 반응 표면을 맞춥니다.', 'Once the design points are in, quadratic response surfaces are fitted.'], ['study.optimum', '최적 후보', 'Optimum candidate'],
   ['study.leftHelp', '매개변수와 범위를 정하고 실험 계획을 실행합니다. 출력은 활성 해석 시스템의 결과입니다.', 'Choose parameters and ranges, then run the study; the outputs come from the active system.'],
@@ -364,6 +364,22 @@ const T = [
   ['error.mesh', '메시 오류', 'Mesh error'], ['error.solve', '해석 오류', 'Solve error'], ['error.study', '설계 탐색 오류', 'Design exploration error'], ['error.import', '가져오기 오류', 'Import error'], ['error.open', '열기 오류', 'Open error'], ['error.save', '저장 오류', 'Save error'], ['error.command', '명령 오류', 'Command error'],
   ['err.mesh.tooLarge', '메시가 너무 큽니다. 요소 크기를 키우거나 최대 절점 수를 늘리세요.', 'The mesh is too large: use a larger element size or raise the maximum nodes.'], ['err.mesh.empty', '메시할 부피가 없습니다(바디가 요소 크기보다 작습니다).', 'Nothing to mesh (the bodies are smaller than the elements).'],
   ['err.mesh.inverted', '뒤집힌 요소가 생겼습니다. 요소 크기를 바꾸거나 1차 요소로 해 보세요.', 'An element turned inside out: change the element size or use linear elements.'], ['err.mesh.degenerate', '납작한 요소가 있습니다. 요소 크기를 바꾸세요.', 'A flat element: change the element size.'],
+  ['err.mesh.noBodies', '메시할 바디가 없습니다. 형상에 바디를 추가하세요.', 'There are no bodies to mesh: add a body to the geometry.'], ['err.mesh.badSize', '요소 크기는 0보다 커야 합니다.', 'The element size must be above zero.'],
+  ['err.geometry.badProfile', '단면 프로파일이 잘못되었습니다. 점이 3개 이상 있어야 하고, 돌출 높이는 0보다 크며, 회전 프로파일은 축의 음(-)쪽으로 넘어가면 안 됩니다.', 'A bad profile: it needs at least 3 points, an extrusion needs a height above zero, and a revolved profile must not cross to the negative side of the axis.'], ['err.geometry.badMesh', '삼각형 메시 바디가 잘못되었습니다(닫힌 부피를 이루는 삼각형이 4개 이상 있어야 합니다).', 'A bad triangle mesh body (it needs at least 4 triangles enclosing a volume).'],
+  ['err.eigen.noConvergence', '고유값 계산이 수렴하지 않았습니다. 지지와 재질(밀도)을 확인하거나 요소 크기를 바꾸세요.', 'The eigenvalue solution did not converge: check the supports and the material density, or change the element size.'],
+  ['err.nonlinear.creepTooFast', '크리프가 너무 빨라 시간 간격을 아무리 줄여도 따라갈 수 없습니다. 크리프 계수나 하중을 확인하세요.', 'The creep is too fast to follow even with the smallest time steps: check the creep constants and the loads.'],
+  ['err.fatigue.noHistory', '하중 이력에는 값이 2개 이상 있어야 합니다.', 'The load history needs at least two values.'], ['err.doe.noData', '응답 곡면을 맞출 데이터가 없습니다. 매개변수를 고르고 설계점을 먼저 풀어 주세요.', 'No data to fit the response surface: choose parameters and solve the design points first.'],
+  ['err.rigid.noMass', '질량이 0인 바디가 있습니다. 재질의 밀도를 확인하세요.', 'A body has no mass: check the density of its material.'], ['err.rigid.unstable', '강체 운동 적분이 발산했습니다. 시간 간격을 줄이거나 스프링·감쇠를 확인하세요.', 'The rigid body integration blew up: use a smaller time step or check the springs and dampers.'],
+  ['err.bc.crackGeometry', '균열 치수나 방향이 잘못되었습니다. 깊이(반타원은 반길이도)는 0보다 커야 하고, 법선은 0이 아니어야 하며, 진행 방향이 법선과 나란하면 원판형 균열만 됩니다.', 'Bad crack size or direction: the depth (and the half length of a semi-elliptical crack) must be above zero, the normal must not be zero, and only a penny crack may have its direction along the normal.'],
+  ['err.crack.outside', '균열이 메시와 겹치지 않습니다. 균열 위치와 방향을 확인하세요.', 'The crack does not cut the mesh: check its position and direction.'], ['err.crack.mesh', '균열 면 주변 메시를 나눌 수 없습니다. 요소 크기를 바꾸거나 균열을 조금 옮기세요.', 'The mesh around the crack faces cannot be split: change the element size or move the crack a little.'],
+  ['err.crack.thermal', '균열(J 적분)은 온도 하중과 함께 풀 수 없습니다. 열 조건을 빼거나 억제하세요.', 'A crack (J-integral) cannot be solved with a thermal load: remove or suppress the thermal condition.'], ['err.crack.contact', '균열(J 적분)은 선형 해석용이라 열리거나 미끄러지는 접촉과 함께 쓸 수 없습니다. 접촉을 결합으로 바꾸세요.', 'A crack (J-integral) needs a linear solution, so it cannot be combined with contact that opens or slides: make the contacts bonded.'],
+  ['err.bc.crackBody', '균열을 넣을 바디를 찾지 못했습니다. 균열의 바디를 다시 고르세요(보·셸에는 넣을 수 없습니다).', 'The body for the crack was not found: choose the crack\'s body again (beams and shells cannot hold a crack).'],
+  ['err.bolt.singular', '볼트 예하중 방정식을 풀 수 없습니다. 볼트 바디가 축 방향으로 지지되어 있는지 확인하세요.', 'The bolt pretension equations cannot be solved: check that the bolt bodies are held along their axes.'],
+  ['err.rigid.singular', '조인트 방정식을 풀 수 없습니다. 같은 자유도를 두 번 막는 조인트가 있는지 확인하세요.', 'The joint equations cannot be solved: check for joints that hold the same freedom twice.'],
+  ['err.solver.singular', '방정식을 풀 수 없습니다(행렬이 특이). 지지와 재질을 확인하거나 주파수를 공진에서 조금 옮기세요.', 'The equations cannot be solved (singular matrix): check the supports and materials, or move the frequency slightly off a resonance.'],
+  ['err.eigen.start', '고유값 계산을 시작할 수 없습니다. 지지와 재질(밀도)을 확인하세요.', 'The eigenvalue solution cannot start: check the supports and the material density.'], ['err.modal.noMass', '질량 행렬이 없습니다. 재질에 밀도를 넣으세요.', 'There is no mass matrix: give the materials a density.'],
+  ['err.job.invalid', '해석 입력이 잘못되었습니다: {detail}', 'The analysis input is invalid: {detail}'], ['err.result.badContainer', '해석 결과를 읽을 수 없습니다(형식이 다릅니다). 다시 해석해 보세요.', 'The analysis result cannot be read (wrong format): solve again.'],
+  ['err.cad.curve', 'CAD 파일의 곡선을 그릴 수 없습니다: {detail}', 'A curve in the CAD file cannot be drawn: {detail}'], ['err.cad.surface', 'CAD 파일의 곡면을 그릴 수 없습니다: {detail}', 'A surface in the CAD file cannot be drawn: {detail}'],
   ['err.solver.noConvergence', '방정식이 수렴하지 않았습니다. 지지가 충분한지 확인하세요.', 'The equations did not converge: check that the model is supported enough.'], ['err.solver.notPositive', '강성 행렬이 양정치가 아닙니다(지지 부족 또는 잘못된 재질).', 'The stiffness matrix is not positive definite (too few supports or a bad material).'],
   ['err.nonlinear.noConvergence', '비선형 해가 수렴하지 않았습니다. 단계 수를 늘리거나 하중을 줄이세요.', 'The nonlinear solution did not converge: use more steps or a smaller load.'], ['err.nonlinear.unstable', '구조가 불안정해졌습니다(좌굴 또는 지지 부족). 좌굴 후 거동은 해석 설정의 호장법으로 따라갈 수 있습니다.', 'The structure became unstable (buckling or too few supports). Turn on the arc length in the analysis settings to follow it past buckling.'],
   ['err.explicit.tooManySteps', '시간 단계가 너무 많습니다. 질량 스케일링을 쓰거나 끝 시간을 줄이세요.', 'Too many time steps: use mass scaling or a shorter end time.'], ['err.explicit.unstable', '외연적 적분이 발산했습니다. 시간 단계 계수를 줄이세요.', 'The explicit integration blew up: lower the time step factor.'],
@@ -749,6 +765,27 @@ const T = [
   ['err.piezo.noPiezo', '압전 해석에는 압전 재질(c33이 있는 재질)의 바디가 있어야 합니다.', 'A piezoelectric analysis needs a body of a piezoelectric material (one with c33).'],
   ['err.piezo.noElectrodes', '압전 바디의 면에 전극(전압 또는 떠 있는 전극)을 정하세요.', 'Put electrodes (voltage or floating) on faces of the piezoelectric bodies.'],
   ['err.piezo.noGround', '전압을 고정한 전극(0 V 접지라도)이 하나는 있어야 합니다.', 'At least one electrode needs a held voltage (a 0 V ground will do).'],
+  // Settings › General › Ask before deleting
+  ['confirm.deleteTitle', '삭제 확인', 'Delete'],
+  ['confirm.delete.body', '바디 "{name}"을(를) 삭제할까요? 이 바디의 면에 준 조건과 불리언 연산도 함께 정리됩니다. 실행 취소로 되돌릴 수 있습니다.', 'Delete the body "{name}"? Conditions on its faces and its boolean operations are tidied up too. Undo brings it back.'],
+  ['confirm.delete.system', '해석 시스템 "{name}"을(를) 삭제할까요? 설정과 결과가 함께 지워집니다. 실행 취소로 되돌릴 수 있습니다.', 'Delete the analysis system "{name}"? Its setup and results go with it. Undo brings it back.'],
+  ['confirm.delete.material', '재질 "{name}"을(를) 프로젝트에서 삭제할까요? 실행 취소로 되돌릴 수 있습니다.', 'Delete the material "{name}" from the project? Undo brings it back.'],
+  ['confirm.delete.parameter', '매개변수 "{name}"을(를) 삭제할까요? 설계 탐색의 설계점과 응답 곡면도 지워집니다. 실행 취소로 되돌릴 수 있습니다.', 'Delete the parameter "{name}"? The design points and the response surface of the design exploration go too. Undo brings it back.'],
+  // Settings › Background (picture, behind the views)
+  ['notice.backgroundSet', '배경 이미지를 "{name}"(으)로 바꿨습니다.', 'The background image is now "{name}".'],
+  ['notice.backgroundCleared', '배경 이미지를 지웠습니다.', 'Removed the background image.'],
+  ['error.background', '배경 이미지 오류', 'Background image error'],
+  // A serious error in the back end (a Rust panic)
+  ['error.fatal', '심각한 오류 (백엔드)', 'Serious error (backend)'],
+  ['error.location', '위치', 'Location'],
+  ['error.thread', '스레드', 'Thread'],
+  ['error.log', '기록 파일', 'Log file'],
+  // About › Solver
+  ['about.solverValue', '{version} · 스레드 {threads}개 · {engine}', '{version} · {threads} threads · {engine}'],
+  ['about.engineNative', '네이티브 (Rust)', 'native (Rust)'],
+  ['about.engineWasm', 'WebAssembly', 'WebAssembly'],
+  // The theme button
+  ['action.theme', '밝은·어두운 테마 바꾸기', 'Switch between light and dark theme'],
 ];
 
 export const ko = Object.fromEntries(T.map(([k, a]) => [k, a]));

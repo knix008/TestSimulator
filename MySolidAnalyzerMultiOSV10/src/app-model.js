@@ -11,9 +11,14 @@ import { runJob } from './sim/engine.js';
 import { cutRegions, cutTets, gridArrows, meshBox, nodalArrows, sectionPlane, valueAt } from './sim/section.js';
 import { fluidSlices } from './sim/results.js';
 
+/** The 3D view's background gradient (bottom bg, top bg2) for a light or dark theme; the page's backdrop layer uses it too. */
+export const viewBackground = (dark) => (dark ? { bg: '#1b1f26', bg2: '#2b313b' } : { bg: '#e9edf2', bg2: '#fdfdfe' });
+
 export function createModel(ctx) {
   const { state, t } = ctx;
   let view = null;
+  // The page's background shows through the view (app.js applyBackdrop).
+  let transparent = false;
   let shown = null; // { kind: 'setup' | 'result', meshInfo, sysId, item }
   let meshJob = null;
 
@@ -22,6 +27,7 @@ export function createModel(ctx) {
     view?.dispose();
     view = new SimView(host, { onPick, onHover });
     applyTheme();
+    if (transparent) view.setTransparent(true);
     view.setStyle(state.settings.displayStyle === 'shadedEdges' ? 'shadedEdges' : state.settings.displayStyle);
     view.setPerspective(Boolean(state.settings.perspectiveView));
     return view;
@@ -30,12 +36,15 @@ export function createModel(ctx) {
   function applyTheme() {
     if (!view) return;
     const css = getComputedStyle(document.documentElement);
-    const bg = css.getPropertyValue('--surface').trim() || '#eef1f5';
     const dark = document.documentElement.classList.contains('dark');
-    view.setTheme({ bg: dark ? '#1b1f26' : '#e9edf2', bg2: dark ? '#2b313b' : '#fdfdfe', text: css.getPropertyValue('--text').trim() || '#222' });
+    view.setTheme({ ...viewBackground(dark), text: css.getPropertyValue('--text').trim() || '#222' });
     view.guides.setColors({ minor: dark ? '#56606e' : '#8b95a3', major: dark ? '#7c8696' : '#5d6775', ruler: css.getPropertyValue('--panel').trim() || (dark ? '#22272f' : '#f3f5f8'), rulerLine: css.getPropertyValue('--border').trim() || '#c5ccd6', text: css.getPropertyValue('--muted').trim() || '#505a66', mark: '#e5484d' });
     view.setGuides({ grid: state.settings.showGrid !== false, rulers: state.settings.showRulers !== false });
-    void bg;
+  }
+
+  function setTransparent(on) {
+    transparent = Boolean(on);
+    view?.setTransparent(transparent);
   }
 
   const bodiesForView = () => (state.project?.bodies ?? []).map((b) => ({ id: b.id, color: materialById(b.material, state.project.materials).color ?? '#9aa4b1' }));
@@ -551,6 +560,7 @@ export function createModel(ctx) {
   }
 
   return {
+    setTransparent,
     ensureView, applyTheme, refreshSetupMesh, showSetup, showResult, paintSetup, startAnimation, stopAnimation, faceOf, sigOf, edgeNear,
     get view() { return view; }, get shown() { return shown; }, setupKey, applyOverlays, showProbes, probeValues,
     /** Section, arrows or probes changed: redraw them only. */

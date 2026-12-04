@@ -34,7 +34,3 @@ export function renderCadSettings(api) {
   // Two columns side by side: the page fits the fixed settings window without scrolling or clipping.
   return `<div class="settings-two"><div class="settings-col">${left}</div><div class="settings-col">${right}</div></div>`;
 }
-
-export function renderCadPopup() { return false; }
-export function cadPopupAction() { return false; }
-export function cadHostMessage() { return false; }

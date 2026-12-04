@@ -8,7 +8,7 @@ import appIcon from '../assets/icon-256.png';
 import { loadRecent, loadRecentDirs, MAX_RECENT, removeRecent, storeRecent, storeRecentDirs } from './domain/recent.js';
 import {
   ANIMATIONS, BACKGROUND_FITS, BACKGROUND_KINDS, defaultSettings, FONT_SIZE, FONT_STYLES, FONT_WEIGHTS, loadSettings,
-  RECENT_DIRS_KEY, RECENT_KEY, STORAGE_KEY, storeSettings, ZOOM, UNITS, ANIMATION_INTERVALS,
+  RECENT_DIRS_KEY, RECENT_KEY, STORAGE_KEY, storeSettings, ZOOM, ANIMATION_INTERVALS,
 } from './domain/settings.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
@@ -20,7 +20,7 @@ import {
 } from './themes.js';
 import { bindSteppers, stepperHtml } from './stepper.js';
 import { intervalLabel } from './ui/startpage.js';
-import { renderCadSettings, renderCadPopup, cadPopupAction, cadHostMessage } from './popups-cad.js';
+import { renderCadSettings } from './popups-cad.js';
 import { renderPrintPopup, printPopupAction, printHostMessage } from './print/popup.js';
 
 const desktop = native.isDesktop();
@@ -194,7 +194,7 @@ function render() {
     ({
       settings: renderSettings, about: renderAbout, confirm: renderConfirm, error: renderError, progress: renderProgress, recent: renderRecent,
       menu: renderMenu, theme: renderThemePicker, welcome: renderWelcome, color: renderColor, prompt: renderPrompt,
-    })[kind]?.() ?? (renderPrintPopup(kind, popupApi) || renderCadPopup(kind, popupApi));
+    })[kind]?.() ?? renderPrintPopup(kind, popupApi);
     alignRows();
     updateTabsNav();
   } catch (error) {
@@ -475,6 +475,8 @@ function settingsShortcuts() {
 
 async function renderAbout() {
   if (!state.info) state.info = await native.appInfo().catch((error) => ({ name: 'MySolidAnalyzer', version: VERSION, error: native.errorText(error) }));
+  // The solver (app.js solverInfo): its version, its threads and where it runs (natively on the desktop, as WebAssembly on the web).
+  const solver = P().solver ?? null;
   const info = state.info;
   const date = info.buildDate ? new Date(info.buildDate).toLocaleString() : '-';
   const build = [
@@ -484,6 +486,7 @@ async function renderAbout() {
     ['layers', t('about.target'), info.target ?? '-'],
     ['gear', t('about.profile'), info.profile ?? '-'],
     ['calculate', t('about.runtime'), info.web ? t('about.webBuild') : `Tauri ${info.tauri} · ${info.rustc ?? ''}`],
+    ['solve', t('about.solver'), solver ? t('about.solverValue', { version: solver.version, threads: solver.threads, engine: t(solver.native ? 'about.engineNative' : 'about.engineWasm') }) : '-'],
     ['globe', t('about.platform'), `${info.os ?? '-'} / ${info.arch ?? '-'}`],
     ['user', t('about.author'), 'SHKWON(knix008@naver.com)'],
   ];
@@ -665,7 +668,9 @@ let menuPanels = [];
 let menuTimer = 0;
 
 function menuPanelHtml(items, level, label) {
-  return `<div class="popup-menu" role="menu" data-level="${level}" aria-label="${escapeHtml(label ?? '')}">${items.map((item, index) => (item.separator
+  return `<div class="popup-menu" role="menu" data-level="${level}" aria-label="${escapeHtml(label ?? '')}">${items.map((item, index) => (item.heading
+    ? `<div class="menu-heading" role="presentation">${escapeHtml(item.heading)}</div>`
+    : item.separator
     ? '<div class="menu-sep" role="separator"></div>'
     : `<button class="menu-item ${item.danger ? 'danger' : ''} ${item.submenu ? 'has-sub' : ''}" role="menuitem" data-index="${index}" data-id="${escapeHtml(item.id)}" ${item.submenu ? 'aria-haspopup="menu" aria-expanded="false"' : ''} ${item.disabled ? 'disabled aria-disabled="true"' : ''} title="${escapeHtml(item.label)}">
         <span class="menu-icon">${item.flag ? flagFor(item.flag) : icon(item.icon)}</span>
@@ -896,14 +901,14 @@ function renderPrompt() {
 // ───────────────────────── new diagram (pick its type)
 
 /** What popups-cad.js (the CAD app's own popups) uses from this page. */
-const popupApi = { root, state, s, P, L, t, icon, escapeHtml, frame, button, row, toggle, segmented, select, numberField, update, close, hide, ready, render, fitHeight, action, send, desktop, appIcon, VERSION, UNITS };
+const popupApi = { root, state, s, P, L, t, icon, escapeHtml, frame, button, row, toggle, segmented, select, numberField, update, close, hide, ready, render, fitHeight, action, send, desktop, appIcon, VERSION };
 
 // ───────────────────────── events
 
 root.addEventListener('click', async (event) => {
   const target = event.target.closest('[data-action], [data-setting], .menu-item, [data-theme-group], [data-pick-theme], [data-draft-segment], [data-pick-color]');
   if (!target || target.disabled) return undefined;
-  if (printPopupAction(kind, target, popupApi) || cadPopupAction(kind, target, popupApi)) return undefined;
+  if (printPopupAction(kind, target, popupApi)) return undefined;
   if (target.classList.contains('menu-item')) return chooseMenu(target.dataset.id, target);
   if (target.dataset.setting) {
     const key = target.dataset.setting;
@@ -932,7 +937,7 @@ root.addEventListener('click', async (event) => {
     case 'choice': return close({ choice: value });
     case 'progress-cancel': state.cancelled = true; render(); return action('progress-cancel', { op: P().op });
     case 'reset-settings': {
-      const keep = { backgroundImage: s().backgroundImage, backgroundName: s().backgroundName, lastDirectory: s().lastDirectory, language: s().language, tutorialOffered: true, tutorialDone: s().tutorialDone };
+      const keep = { backgroundImage: s().backgroundImage, backgroundName: s().backgroundName, lastDirectory: s().lastDirectory, language: s().language };
       return update({ ...defaultSettings(s().language), ...keep });
     }
     case 'choose-background': return action('choose-background');
@@ -963,7 +968,7 @@ root.addEventListener('click', async (event) => {
 root.addEventListener('change', (event) => {
   const target = event.target;
   const d = state.draft;
-  if (printPopupAction(kind, target, popupApi, 'change') || cadPopupAction(kind, target, popupApi, 'change')) return undefined;
+  if (printPopupAction(kind, target, popupApi, 'change')) return undefined;
   if (target.dataset.toggle) return update({ [target.dataset.toggle]: target.checked });
   if (target.dataset.select) { const key = target.dataset.select; return update({ [key]: typeof s()[key] === 'number' ? Number(target.value) : target.value }); }
   if (target.dataset.customColor) return update({ customTheme: { ...s().customTheme, [target.dataset.customColor]: target.value }, theme: CUSTOM });
@@ -985,7 +990,6 @@ root.addEventListener('change', (event) => {
 
 root.addEventListener('input', (event) => {
   const target = event.target;
-  if (cadPopupAction(kind, target, popupApi, 'input')) return;
   if (target.dataset.draft && state.draft) {
     state.draft[target.dataset.draft] = target.value;
   }
@@ -1044,7 +1048,7 @@ window.addEventListener('blur', () => {
 bindSteppers(root, (key, value) => {
   const [scope, field] = key.includes(':') ? key.split(':') : ['setting', key];
   if (scope === 'setting') update({ [field]: value });
-  else if (!printPopupAction(kind, { dataset: { stepper: field, value } }, popupApi, 'stepper')) cadPopupAction(kind, { dataset: { stepper: field, value } }, popupApi, 'stepper');
+  else printPopupAction(kind, { dataset: { stepper: field, value } }, popupApi, 'stepper');
   return undefined;
 });
 
@@ -1096,7 +1100,7 @@ function onHostMessage(message) {
     const stamp = (state.doneAt = Date.now());
     render();
     setTimeout(() => { if (state.doneAt === stamp) root.innerHTML = ''; }, 1500);
-  } else if (printHostMessage(kind, message, popupApi) || cadHostMessage(kind, message, popupApi)) {
+  } else if (printHostMessage(kind, message, popupApi)) {
     /* handled by popups-3d.js */
   } else if (message?.type === 'refresh') {
     refresh();
