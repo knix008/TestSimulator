@@ -12,9 +12,9 @@ export const ANIMATIONS = [
   'fireworks', 'petals', 'clouds', 'lanterns',
 ];
 export const VIEW_MODES = ['editor', 'split', 'preview', 'wysiwyg'];
-export const LEFT_TABS = ['explorer', 'outline', 'documents'];
-export const RIGHT_TABS = ['info', 'structure', 'bookmarks', 'search'];
-export const BOTTOM_TABS = ['problems', 'log'];
+export const LEFT_TABS = ['explorer', 'outline', 'documents', 'projects'];
+export const RIGHT_TABS = ['info', 'structure', 'bookmarks', 'search', 'clipboard', 'ascii'];
+export const BOTTOM_TABS = ['problems', 'log', 'results'];
 export const SPELL_LANGUAGES = ['both', 'en', 'ko'];
 export const GUIDE_SIZES = [70, 80, 90, 100, 110, 125, 140, 160, 180, 200];
 export const TAB_SIZES = [2, 4, 8];
@@ -149,7 +149,8 @@ export function normalizeSettings(raw) {
     bottomTab: oneOf(r.bottomTab, BOTTOM_TABS, d.bottomTab),
     showStatusBar: bool(r.showStatusBar, d.showStatusBar),
     outlineWidth: clamp(r.outlineWidth, 180, 560, d.outlineWidth),
-    rightWidth: clamp(r.rightWidth, 200, 560, d.rightWidth),
+    // 240: the six tab icons, the name's icon and the collapse button fit in the title bar.
+    rightWidth: clamp(r.rightWidth, 240, 560, d.rightWidth),
     bottomHeight: clamp(r.bottomHeight, 90, 600, d.bottomHeight),
     spellCheck: bool(r.spellCheck, d.spellCheck),
     spellLanguages: oneOf(r.spellLanguages, SPELL_LANGUAGES, d.spellLanguages),

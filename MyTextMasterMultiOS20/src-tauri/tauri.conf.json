@@ -62,7 +62,8 @@
         "installerIcon": "icons/icon.ico",
         "headerImage": "windows/installerHeader.bmp",
         "sidebarImage": "windows/installerSidebar.bmp",
-        "startMenuFolder": "MyTextMaster"
+        "startMenuFolder": "MyTextMaster",
+        "installerHooks": "windows/hooks.nsh"
       }
     },
     "macOS": {

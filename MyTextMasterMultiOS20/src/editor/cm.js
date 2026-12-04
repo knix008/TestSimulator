@@ -24,6 +24,7 @@ import {
   HighlightStyle, LanguageDescription, bracketMatching, foldAll, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxHighlighting, unfoldAll,
 } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { hideLines } from './hidelines.js';
 import { html } from '@codemirror/lang-html';
 import { languages } from '@codemirror/language-data';
 import { tags } from '@lezer/highlight';
@@ -97,6 +98,9 @@ export function languageName(kind, name, syntax) {
   return LanguageDescription.matchFilename(languages, name ?? '')?.name ?? null;
 }
 
+/** The content's text direction: dir="rtl" puts lines on the right and runs them right to left. */
+const directionExtension = (rtl) => [EditorView.contentAttributes.of({ dir: rtl ? 'rtl' : 'ltr' }), EditorView.perLineTextDirection.of(true)];
+
 export class TextEditor {
   /**
    * host: the element the editor fills. hooks: onChange(doc), onCursor(doc), onScroll(), onKey(event) → true when handled.
@@ -104,7 +108,7 @@ export class TextEditor {
   constructor(host, hooks) {
     this.hooks = hooks;
     this.doc = null;
-    this.c = { language: new Compartment(), options: new Compartment(), phrases: new Compartment(), theme: new Compartment(), readOnly: new Compartment(), spell: new Compartment() };
+    this.c = { language: new Compartment(), options: new Compartment(), phrases: new Compartment(), theme: new Compartment(), readOnly: new Compartment(), spell: new Compartment(), direction: new Compartment() };
     this.macro = null; // the steps being recorded, or null
     this.lastMacro = [];
     this.view = new EditorView({ parent: host, state: EditorState.create({ doc: '' }) });
@@ -112,8 +116,10 @@ export class TextEditor {
   }
 
   /** The extensions of a new document's state. */
-  extensions(settings, language, dark, readOnly) {
+  extensions(settings, language, dark, readOnly, rtl = false) {
     return [
+      this.c.direction.of(directionExtension(rtl)),
+      hideLines(),
       this.c.language.of(language),
       this.c.options.of(optionExtensions(settings)),
       this.c.phrases.of(settings.language === 'ko' ? EditorState.phrases.of(PHRASES_KO) : []),
@@ -140,6 +146,24 @@ export class TextEditor {
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
       Prec.highest(EditorView.domEventHandlers({ keydown: (event) => { this.recordKey(event); return this.hooks.onKey?.(event) === true; } })),
       EditorView.inputHandler.of((view, from, to, text) => { if (this.macro) this.macro.push({ text }); return false; }),
+      // The search bar gets "Find all" buttons (this document / all open ones), as Notepad++'s Find dialog.
+      EditorView.updateListener.of((update) => {
+        const panel = update.view.dom.querySelector('.cm-search');
+        if (panel && !panel.querySelector('[data-find-all]') && this.hooks.findAll) {
+          const button = (everywhere) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'cm-button';
+            b.dataset.findAll = everywhere ? 'open' : 'doc';
+            b.textContent = this.hooks.findAll.label(everywhere);
+            b.addEventListener('click', () => this.hooks.findAll.run(everywhere));
+            return b;
+          };
+          const close = panel.querySelector('[name="close"]');
+          panel.insertBefore(button(false), close);
+          panel.insertBefore(button(true), close);
+        }
+      }),
       EditorView.updateListener.of((update) => {
         if (!this.doc) return;
         if (update.docChanged) {
@@ -153,6 +177,14 @@ export class TextEditor {
     ];
   }
 
+  /** Right-to-left / left-to-right text for one document (View › Text direction, as Notepad++'s Ctrl+Alt+R / L). */
+  setDirection(doc, rtl) {
+    doc.rtl = Boolean(rtl);
+    const effects = this.c.direction.reconfigure(directionExtension(doc.rtl));
+    if (doc === this.doc) { this.view.dispatch({ effects }); doc.state = this.view.state; }
+    else if (doc.state) doc.state = doc.state.update({ effects }).state;
+  }
+
   /** Whether the shown document has a step to undo (redo: to redo). */
   canUndo(redoing = false) {
     if (!this.view || !this.doc) return false;
@@ -162,7 +194,7 @@ export class TextEditor {
   /** A fresh state for a document (its text, language and the current options). */
   async createState(doc, settings, dark, extras = []) {
     const language = await languageFor(doc.kind, doc.name, doc.syntax);
-    return EditorState.create({ doc: doc.text ?? '', extensions: [this.extensions(settings, language, dark, doc.readOnly), extras] });
+    return EditorState.create({ doc: doc.text ?? '', extensions: [this.extensions(settings, language, dark, doc.readOnly, doc.rtl), extras] });
   }
 
   /** Shows a document in the view (its own state), keeping the other documents' states. */

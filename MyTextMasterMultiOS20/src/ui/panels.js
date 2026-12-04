@@ -1,8 +1,9 @@
 // The side and bottom panels. Each has a title bar (icon, name, tabs, collapse button); a collapsed
 // side panel becomes a narrow rail of tab icons, and a click on one opens the panel at that tab.
 //   left   Explorer (drives, places, a folder tree) · Outline · Open documents; under them the emoji palette
-//   right  Information (line counter, statistics, file details, hashes) · Bookmarks · Find in files
-//   bottom Problems (checks + spelling) · Log
+//   (left also) Projects — named lists of files and folders
+//   right  Information (line counter, statistics, file details, hashes) · Bookmarks · Find in files · Clipboard history · Character codes
+//   bottom Problems (checks + spelling) · Log · Find results
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
@@ -11,10 +12,11 @@ import { outlineOf } from '../domain/outline.js';
 import { codeFamily, codeOutline } from '../domain/codeoutline.js';
 import { markdownStructure, structureCounts } from '../domain/structure.js';
 import { EMOJI_CATEGORIES, codePoints } from '../domain/emoji.js';
+import { asciiRows, clipPreview } from '../domain/workspace.js';
 
-export const LEFT_TABS = [['explorer', 'explorer'], ['outline', 'outline'], ['documents', 'closeAll']];
-export const RIGHT_TABS = [['info', 'fileInfo'], ['structure', 'structure'], ['bookmarks', 'bookmark'], ['search', 'findInFiles']];
-export const BOTTOM_TABS = [['problems', 'problems'], ['log', 'logList']];
+export const LEFT_TABS = [['explorer', 'explorer'], ['outline', 'outline'], ['documents', 'closeAll'], ['projects', 'layers']];
+export const RIGHT_TABS = [['info', 'fileInfo'], ['structure', 'structure'], ['bookmarks', 'bookmark'], ['search', 'findInFiles'], ['clipboard', 'paste'], ['ascii', 'font']];
+export const BOTTOM_TABS = [['problems', 'problems'], ['log', 'logList'], ['results', 'search']];
 
 const PLACE_ICONS = { drive: 'drive', root: 'drive', home: 'homeFolder', desktop: 'desktopFolder', documents: 'documentsFolder', downloads: 'downloadsFolder' };
 const fileIcon = (name) => KINDS[kindOf(name)]?.icon ?? 'file';
@@ -30,6 +32,14 @@ function tabStrip(side, tabs, current, counts = {}, extra = '') {
     <span class="panel-tabs labeled" role="tablist">${tabs.map(([id, glyph]) => `<button class="panel-tab labeled ${id === current ? 'active' : ''}" data-panel-tab="${side}:${id}" role="tab" aria-selected="${id === current}">${icon(glyph)}<span class="panel-tab-label">${escapeHtml(t(`panel.${id}`))}</span>${counts[id] ? `<i class="panel-count">${counts[id]}</i>` : ''}</button>`).join('')}</span>
     <span class="panel-fill"></span>${extra}${collapseButton(side)}
   </div>`;
+}
+
+/** A narrow panel scrolls its tab icons: the open one is brought into view. */
+function showActiveTab(host) {
+  const strip = host.querySelector('.panel-title > .panel-tabs');
+  const tab = strip?.querySelector('.panel-tab.active');
+  if (!tab || strip.scrollWidth <= strip.clientWidth) return;
+  strip.scrollLeft = Math.max(0, tab.offsetLeft - strip.clientWidth + tab.offsetWidth + 4);
 }
 
 function head(side, tabs, current, counts = {}, disabled = new Set()) {
@@ -57,6 +67,7 @@ export function renderLeft(app, host) {
   let body = '';
   if (tab === 'explorer') body = explorerBody(app);
   else if (tab === 'outline') body = outlineBody(app);
+  else if (tab === 'projects') body = projectsBody(app);
   else body = documentsBody(app);
   // Opening or closing a folder draws the panel again: the same tab keeps its scroll positions,
   // so the folder stays where it was and only what is below it changes.
@@ -64,6 +75,7 @@ export function renderLeft(app, host) {
   // Explorer: the place buttons and tools stay put; only the folder tree scrolls (panels.css .explorer-body).
   host.innerHTML = head('left', LEFT_TABS, tab) + `<div class="panel-body ${tab === 'explorer' && app.desktop ? 'explorer-body' : ''}">${body}</div>` + emojiDock(app);
   host.dataset.shownTab = tab;
+  showActiveTab(host);
   for (const [sel, top, left] of keep) {
     const el = host.querySelector(sel);
     if (el) { el.scrollTop = top; el.scrollLeft = left; }
@@ -158,10 +170,11 @@ export function renderRight(app, host) {
   const disabled = new Set(doc?.kind === 'markdown' ? [] : ['structure']);
   if (!s.rightOpen) { host.innerHTML = rail('right', RIGHT_TABS, counts, disabled); host.dataset.shownTab = ''; return; }
   const tab = s.rightTab;
-  const body = tab === 'info' ? infoBody(app) : tab === 'structure' ? structureBody(app, doc) : tab === 'bookmarks' ? bookmarksBody(app) : searchBody(app);
+  const body = tab === 'info' ? infoBody(app) : tab === 'structure' ? structureBody(app, doc) : tab === 'bookmarks' ? bookmarksBody(app) : tab === 'clipboard' ? clipboardBody(app) : tab === 'ascii' ? asciiBody() : searchBody(app);
   const keep = host.dataset.shownTab === tab ? host.querySelector('.panel-body')?.scrollTop ?? 0 : 0;
   host.innerHTML = head('right', RIGHT_TABS, tab, counts, disabled) + `<div class="panel-body">${body}</div>`;
   host.dataset.shownTab = tab;
+  showActiveTab(host);
   if (keep) host.querySelector('.panel-body').scrollTop = keep;
 }
 
@@ -276,14 +289,16 @@ function searchBody(app) {
 export function renderBottom(app, host) {
   const s = app.settings();
   const problems = app.state.problems;
-  const counts = { problems: problems.length, log: app.state.log.length };
+  const counts = { problems: problems.length, log: app.state.log.length, results: app.state.findResults?.total ?? 0 };
   const tab = s.bottomTab;
   const errors = problems.filter((p) => p.severity === 'error').length;
   const warnings = problems.filter((p) => p.severity === 'warning').length;
   const extra = tab === 'problems'
     ? `<span class="problem-counts">${icon('error', 'icon tiny')}${errors} ${icon('warning', 'icon tiny')}${warnings} ${icon('info', 'icon tiny')}${problems.length - errors - warnings}</span>`
-    : `<button class="small-button" data-log="clear">${icon('clearHistory')}<span>${escapeHtml(t('log.clear'))}</span></button>`;
-  const body = tab === 'problems' ? problemsBody(app) : logBody(app);
+    : tab === 'results'
+      ? `<button class="small-button" data-results="clear" ${app.state.findResults ? '' : 'disabled'}>${icon('clearHistory')}<span>${escapeHtml(t('results.clear'))}</span></button>`
+      : `<button class="small-button" data-log="clear">${icon('clearHistory')}<span>${escapeHtml(t('log.clear'))}</span></button>`;
+  const body = tab === 'problems' ? problemsBody(app) : tab === 'results' ? resultsBody(app) : logBody(app);
   host.innerHTML = tabStrip('bottom', BOTTOM_TABS, tab, counts, extra) +`<div class="panel-body">${body}</div>`;
 }
 
@@ -297,4 +312,45 @@ function logBody(app) {
   const log = app.state.log;
   if (!log.length) return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('log.empty'))}</span></p>`;
   return `<div class="log-list">${[...log].map((e, index) => [e, index]).reverse().map(([e, index]) => `<div class="log-row ${e.kind}" data-log-index="${index}">${icon(e.kind === 'error' ? 'error' : e.kind === 'success' ? 'check' : e.kind === 'warning' ? 'warning' : 'info')}<time>${escapeHtml(new Date(e.at).toLocaleTimeString())}</time><span>${escapeHtml(e.text)}</span></div>`).join('')}</div>`;
+}
+
+// ───────────────────────── Projects (left), Clipboard history and Character codes (right), Find results (bottom)
+
+/** Projects: named lists of files and folders. A file opens, a folder shows in the Explorer. */
+function projectsBody(app) {
+  const projects = app.state.projects;
+  const tools = `<div class="explorer-tools">
+    <button class="icon-button" data-project="new" title="${escapeHtml(t('project.new'))}">${icon('plus')}</button>
+    <button class="icon-button" data-project="import" title="${escapeHtml(t('project.import'))}">${icon('folderOpen')}</button>
+    <button class="icon-button" data-project="collapse" title="${escapeHtml(t('explorer.collapseAll'))}" ${projects.length ? '' : 'disabled'}>${icon('foldAll')}</button></div>`;
+  if (!projects.length) return `${tools}<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('project.empty'))}</span></p>`;
+  const active = app.activeDoc()?.path;
+  const rows = projects.map((p) => `<div class="tree-row folder project-row ${p.open ? 'open' : ''}" style="--depth:0" data-project-id="${p.id}" title="${escapeHtml(p.name)}">${icon(p.open ? 'caretDown' : 'caretRight', 'icon tiny')}${icon('layers')}<span>${escapeHtml(p.name)}</span><small>${p.items.length}</small></div>${p.open ? (p.items.length ? p.items.map((item) => `<div class="tree-row ${item.dir ? 'folder' : 'file'} ${active && !item.dir && active.toLowerCase() === item.path.toLowerCase() ? 'current' : ''}" style="--depth:1" data-project-item="${escapeHtml(item.path)}" data-project-of="${p.id}" data-dir="${item.dir}" title="${escapeHtml(item.path)}"><i class="tree-spacer"></i>${icon(item.dir ? 'folder' : fileIcon(item.path))}<span>${escapeHtml(baseName(item.path))}</span><small>${escapeHtml(dirName(item.path))}</small></div>`).join('') : `<div class="tree-row muted" style="--depth:1"><span>${escapeHtml(t('project.noItems'))}</span></div>`) : ''}`).join('');
+  return `${tools}<div class="explorer-tree project-tree" role="tree">${rows}</div>`;
+}
+
+/** Clipboard history: what was copied while the program runs, newest first; a click types it at the cursor. */
+function clipboardBody(app) {
+  const list = app.state.clipHistory;
+  const tools = `<div class="explorer-tools"><span class="muted clip-count">${escapeHtml(t('clip.count', { n: list.length }))}</span><span class="grow"></span><button class="icon-button" data-clip-clear title="${escapeHtml(t('clip.clear'))}" ${list.length ? '' : 'disabled'}>${icon('clearHistory')}</button></div>`;
+  if (!list.length) return `${tools}<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('clip.empty'))}</span></p>`;
+  return tools + `<div class="result-list clip-list">${list.map((text, i) => `<button class="result-row clip-row" data-clip="${i}" title="${escapeHtml(text.length > 600 ? `${text.slice(0, 600)}…` : text)}"><b>${i + 1}</b><span>${escapeHtml(clipPreview(text))}</span><small>${text.length.toLocaleString()}</small></button>`).join('')}</div>`;
+}
+
+let asciiCache = null;
+/** Character codes 0–255 (Notepad++'s ASCII Codes Insertion Panel): a click types the character. */
+function asciiBody() {
+  asciiCache ??= asciiRows();
+  const head = `<div class="ascii-row ascii-head"><span>${escapeHtml(t('ascii.dec'))}</span><span>Hex</span><span>${escapeHtml(t('ascii.char'))}</span><span>HTML</span></div>`;
+  return `<div class="ascii-table" role="grid">${head}${asciiCache.map((r) => `<button class="ascii-row ${r.control ? 'control' : ''}" data-ascii="${r.code}" title="${escapeHtml(t('ascii.tip', { dec: r.code, hex: r.hex }))}"><span>${r.code}</span><span>${r.hex}</span><b>${escapeHtml(r.shown)}</b><span>${escapeHtml(r.entity || `&#${r.code};`)}</span></button>`).join('')}</div>`;
+}
+
+/** Find results: every match of the last Find all, by document; a click goes to the match. */
+function resultsBody(app) {
+  const r = app.state.findResults;
+  if (!r) return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('results.none'))}</span></p>`;
+  const summary = `<p class="muted search-summary">${escapeHtml(t('results.summary', { query: r.query, n: r.total, docs: r.groups.length }))}${r.truncated ? ` · ${escapeHtml(t('search.truncated'))}` : ''}</p>`;
+  if (!r.total) return summary;
+  const mark = (h) => `${escapeHtml(h.text.slice(Math.max(0, h.start - 60), h.start).trimStart())}<mark>${escapeHtml(h.text.slice(h.start, h.end) || ' ')}</mark>${escapeHtml(h.text.slice(h.end, h.end + 120))}`;
+  return summary + `<div class="result-list find-results">${r.groups.map((g) => `<div class="result-file" title="${escapeHtml(g.path ?? g.name)}">${icon(fileIcon(g.name))}<b>${escapeHtml(g.name)}</b><small>${g.hits.length}</small></div>${g.hits.map((h, i) => `<button class="result-row" data-find-hit="${g.docId}" data-hit="${i}"><b>${h.line}</b><span>${mark(h)}</span></button>`).join('')}`).join('')}</div>`;
 }

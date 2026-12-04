@@ -2,6 +2,7 @@ pub mod diff;
 pub mod explorer;
 pub mod files;
 pub mod printing;
+pub mod shell;
 pub mod spell;
 pub mod tools;
 pub mod window_state;
@@ -29,6 +30,8 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 struct Shared {
     /// Documents given on the command line ("Open with", a double-clicked .md), handed to the page once.
     startup_files: Vec<PathBuf>,
+    /// A folder given on the command line (Explorer › "Open folder in MyTextMaster"), shown in the Explorer panel.
+    startup_folder: Option<PathBuf>,
 }
 
 type AppState = Mutex<Shared>;
@@ -77,6 +80,32 @@ pub fn document_args<I: IntoIterator<Item = String>>(args: I) -> Vec<PathBuf> {
     args.into_iter().filter(|arg| !arg.starts_with('-')).map(PathBuf::from).filter(|path| path.is_file()).collect()
 }
 
+/// The first folder among command-line arguments.
+pub fn folder_arg<I: IntoIterator<Item = String>>(args: I) -> Option<PathBuf> {
+    args.into_iter().filter(|arg| !arg.starts_with('-')).map(PathBuf::from).find(|path| path.is_dir())
+}
+
+#[tauri::command]
+fn startup_folder(state: tauri::State<'_, AppState>) -> Option<PathBuf> {
+    lock(&state).startup_folder.take()
+}
+
+fn exe_path() -> Result<String, String> {
+    std::env::current_exe().map(|p| p.display().to_string()).map_err(|e| e.to_string())
+}
+
+/// Whether "Edit with MyTextMaster" is in the Explorer right-click menu (Windows; src/shell.rs).
+#[tauri::command]
+fn shell_menu_status() -> shell::Status {
+    exe_path().map(|exe| shell::status(&exe)).unwrap_or(shell::Status { available: false, enabled: false })
+}
+
+/// Adds or removes the Explorer right-click menu entries (labels in the interface language).
+#[tauri::command]
+fn shell_menu_set(enable: bool, labels: shell::Labels) -> Result<shell::Status, String> {
+    shell::set(&exe_path()?, enable, &labels)
+}
+
 #[tauri::command]
 fn startup_files(state: tauri::State<'_, AppState>) -> Vec<PathBuf> {
     std::mem::take(&mut lock(&state).startup_files)
@@ -85,6 +114,12 @@ fn startup_files(state: tauri::State<'_, AppState>) -> Vec<PathBuf> {
 #[tauri::command]
 async fn read_text_file(path: PathBuf) -> Result<files::TextFile, String> {
     blocking(move || files::read_text(&path)).await
+}
+
+/// The file read again as a chosen encoding (Encoding › Reopen with).
+#[tauri::command]
+async fn read_text_file_as(path: PathBuf, encoding: String) -> Result<files::TextFile, String> {
+    blocking(move || files::read_text_as(&path, &encoding)).await
 }
 
 #[tauri::command]
@@ -454,9 +489,10 @@ fn quit_app(app: AppHandle) {
 
 pub fn run() {
     let startup = document_args(std::env::args().skip(1));
+    let folder = folder_arg(std::env::args().skip(1));
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(Mutex::new(Shared { startup_files: startup }))
+        .manage(Mutex::new(Shared { startup_files: startup, startup_folder: folder }))
         .setup(|app| {
             // The spell checker's dictionaries ship as resources (tauri.conf.json bundle.resources).
             let dictionaries = app.path().resolve("dictionaries", tauri::path::BaseDirectory::Resource).ok();
@@ -496,7 +532,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             startup_files,
+            startup_folder,
+            shell_menu_status,
+            shell_menu_set,
             read_text_file,
+            read_text_file_as,
             write_text_file,
             file_stat,
             paths_exist,

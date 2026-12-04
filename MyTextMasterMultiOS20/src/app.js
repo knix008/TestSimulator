@@ -3,7 +3,7 @@
 // preview or WYSIWYG view, viewers (pictures, video, audio, PDF, hex, the user's guide), the bottom
 // panel (Problems / Log), the status bar and the start page. State lives in `state`; render*() draw it.
 import DOMPurify from 'dompurify';
-import { Text } from '@codemirror/state';
+import { EditorSelection, Text } from '@codemirror/state';
 import appIconUrl from '../assets/icon-256.png';
 import { TextEditor, LANGUAGE_NAMES, languageName } from './editor/cm.js';
 import { SplitView } from './editor/splitview.js';
@@ -11,10 +11,18 @@ import { STYLE_COUNT, clearStyle, jumpToMark, markWithStyle } from './editor/mar
 import { loadLanguages, UDL_PREFIX } from './editor/udl.js';
 import { showCompare } from './ui/compareview.js';
 import { columnValues, offsetAtColumn, visualColumn } from './domain/columnedit.js';
-import { loadPlugins, renderPluginManager, runPluginCommand } from './ui/plugins.js';
+import { PLUGIN_API_VERSION, PLUGIN_TEMPLATE, installPlugin, loadPlugins, pluginStorage, renderPluginManager, runPluginCommand, runPluginHook, setPluginStorage } from './ui/plugins.js';
+import pluginGuideKo from '../doc/PluginGuide.md?raw';
+import pluginGuideEn from '../doc/PluginGuide.en.md?raw';
 import { renderLanguageEditor } from './ui/udleditor.js';
 import { runInWindow, useWindows } from './ui/winbridge.js';
 import { codePoints, loadRecentEmoji, pushRecentEmoji } from './domain/emoji.js';
+import { keyOf, sameKey as matches, loadShortcutOverrides, overridesOf, storeShortcutOverrides } from './domain/keys.js';
+import { CHARSET_GROUPS, charsetName } from './domain/charsets.js';
+import { foldLevel } from './editor/foldlevel.js';
+import { hiddenBlocks, hideSelectedLines, showHiddenLines } from './editor/hidelines.js';
+import { FIND_LIMIT, findAllIn, queryFor } from './editor/findall.js';
+import { PROJECT_EXT, SESSION_EXT, addToProject, loadProjects, newProject, parseProject, parseSession, projectText, pushClip, asciiRows, removeFromProject, sessionText, storeProjects } from './domain/workspace.js';
 import { ignoreWord, misspelledAt, misspellings, nextMisspelling, setUserWords, suggest, wordsIn } from './editor/spell.js';
 import { bookmarkLines, clearBookmarks, gotoBookmark, setBookmarkLines, toggleBookmark } from './editor/bookmarks.js';
 import { inlineImages, imageMarkup, isImageFile } from './editor/images.js';
@@ -82,6 +90,9 @@ const state = {
   log: [],
   userWords: loadUserDictionary(store),
   emojiRecent: loadRecentEmoji(store),
+  findResults: null, // the last Find all: { query, groups: [{ docId, name, path, hits }], total, truncated }
+  clipHistory: [], // texts copied while the program runs, newest first
+  projects: loadProjects(store),
   hexInfo: null,
 };
 setUserWords(state.userWords);
@@ -277,6 +288,10 @@ const commands = {
   runCommand: { icon: 'runCommand', label: 'action.runCommand', key: 'Ctrl+F5', enabled: () => desktop, run: () => runDialog() },
   defineLanguage: { icon: 'defineLanguage', label: 'action.defineLanguage', run: () => openLanguageEditor() },
   pluginManager: { icon: 'plugin', label: 'action.pluginManager', run: () => openPluginManager() },
+  pluginNew: { icon: 'plus', label: 'action.pluginNew', run: () => newPluginDocument() },
+  pluginInstallCurrent: { icon: 'plugin', label: 'action.pluginInstallCurrent', enabled: onText, run: () => installCurrentAsPlugin() },
+  pluginReload: { icon: 'reload', label: 'action.pluginReload', enabled: () => desktop && plugins.some((p) => p.path), run: () => reloadPluginFiles() },
+  pluginGuide: { icon: 'userGuide', label: 'action.pluginGuide', run: () => openPluginGuide() },
   bookmarkClear: { icon: 'bookmarkClear', label: 'action.bookmarkClear', enabled: onText, run: () => { clearBookmarks(editor.view); afterBookmarks(); } },
   readOnly: { icon: 'lock', label: 'action.readOnly', enabled: onText, checked: () => Boolean(activeDoc()?.readOnly), run: () => toggleReadOnly() },
   // format
@@ -336,6 +351,21 @@ const commands = {
   userDictionary: { icon: 'dictionary', label: 'action.userDictionary', run: () => openUserDictionary(appApi) },
   spellNext: { icon: 'spellNext', label: 'action.spellNext', key: 'F8', enabled: () => onText() && state.settings.spellCheck, run: () => goToMisspelling(false) },
   spellPrev: { icon: 'spellPrev', label: 'action.spellPrev', key: 'Shift+F8', enabled: () => onText() && state.settings.spellCheck, run: () => goToMisspelling(true) },
+  // Notepad++ tools: Find all, sessions, panels, hide lines, the other view, text direction.
+  findAllInDoc: { icon: 'search', label: 'action.findAllInDoc', key: 'Alt+F7', enabled: onText, run: () => findAll(false) },
+  findAllInOpen: { icon: 'findInFiles', label: 'action.findAllInOpen', key: 'Alt+Shift+F7', enabled: onText, run: () => findAll(true) },
+  findResults: { icon: 'search', label: 'panel.results', run: () => openPanelTab('bottom', 'results') },
+  sessionLoad: { icon: 'folderOpen', label: 'action.sessionLoad', run: () => loadSessionFile() },
+  sessionSave: { icon: 'save', label: 'action.sessionSave', enabled: () => desktop && state.docs.some((d) => d.path && !d.web), run: () => saveSessionFile() },
+  projectsPanel: { icon: 'layers', label: 'panel.projects', run: () => openPanelTab('left', 'projects') },
+  clipboardHistory: { icon: 'paste', label: 'panel.clipboard', run: () => openPanelTab('right', 'clipboard') },
+  asciiPanel: { icon: 'font', label: 'panel.ascii', run: () => openPanelTab('right', 'ascii') },
+  hideLines: { icon: 'eyeOff', label: 'action.hideLines', key: 'Alt+H', enabled: onText, run: () => { leaveWysiwyg(); const n = hideSelectedLines(editor.view); notify('info', t('notice.linesHidden', { n })); } },
+  showHiddenLines: { icon: 'eye', label: 'action.showHiddenLines', key: 'Alt+Shift+H', enabled: () => onText() && hiddenBlocks(editor.view.state) > 0, run: () => { showHiddenLines(editor.view); renderToolbarState(); } },
+  cloneToOtherView: { icon: 'splitEditor', label: 'action.cloneToOtherView', enabled: onText, run: () => toggleSplit(true) },
+  moveToOtherView: { icon: 'viewSplit', label: 'action.moveToOtherView', enabled: () => onText() && state.docs.length > 1, run: () => moveToOtherView() },
+  textRtl: { icon: 'textAlignRight', label: 'action.textRtl', key: 'Ctrl+Alt+R', enabled: onText, checked: () => onText() && Boolean(activeDoc().rtl), run: () => setTextDirection(true) },
+  textLtr: { icon: 'textAlignLeft', label: 'action.textLtr', key: 'Ctrl+Alt+L', enabled: onText, checked: () => onText() && !activeDoc().rtl, run: () => setTextDirection(false) },
   addSelectionToDictionary: { icon: 'dictionaryAdd', label: 'action.addSelectionToDictionary', enabled: () => onText() && wordsIn(selectedText()).length > 0, run: () => addSelectionToDictionary() },
   // view
   viewEditor: { icon: 'viewEditor', label: 'action.viewEditor', enabled: hasPreview, checked: () => hasPreview() && modeFor(activeDoc()) === 'editor', run: () => setViewMode('editor') },
@@ -381,6 +411,22 @@ const commands = {
   about: { icon: 'info', label: 'action.about', run: () => openAbout(appApi) },
 };
 
+// View › Fold level / Unfold level 1–8 (Alt+1…8 / Alt+Shift+1…8, Notepad++'s keys): blocks at one nesting depth.
+for (let n = 1; n <= 8; n += 1) {
+  commands[`foldLevel${n}`] = { icon: 'foldAll', label: 'action.foldLevel', labelParams: { n }, key: `Alt+${n}`, enabled: onText, run: () => { leaveWysiwyg(); if (!foldLevel(editor.view, n, true)) notify('info', t('notice.noFoldLevel', { n })); } };
+  commands[`unfoldLevel${n}`] = { icon: 'unfoldAll', label: 'action.unfoldLevel', labelParams: { n }, key: `Alt+Shift+${n}`, enabled: onText, run: () => { leaveWysiwyg(); foldLevel(editor.view, n, false); } };
+}
+
+// The keys as shipped, then the user's changes (Settings › Shortcuts) on top.
+const DEFAULT_KEYS = Object.fromEntries(Object.entries(commands).map(([id, c]) => [id, c.key ?? '']));
+function applyShortcutKeys(overrides) {
+  for (const [id, c] of Object.entries(commands)) {
+    const key = id in overrides ? overrides[id] : DEFAULT_KEYS[id];
+    if (key) c.key = key; else delete c.key;
+  }
+}
+applyShortcutKeys(loadShortcutOverrides(store));
+
 function canUndo(redo) {
   if (isHex()) return hexEditor.canUndo(redo);
   if (!canEdit()) return false;
@@ -389,7 +435,7 @@ function canUndo(redo) {
 }
 
 const commandEnabled = (id) => commands[id] && (commands[id].enabled ? commands[id].enabled() : true);
-const commandTip = (id) => { const c = commands[id]; return `${t(c.label)}${c.key ? ` (${keyLabel(c.key)})` : ''}`; };
+const commandTip = (id) => { const c = commands[id]; return `${t(c.label, c.labelParams)}${c.key ? ` (${keyLabel(c.key)})` : ''}`; };
 
 function run(id, anchor) {
   const command = commands[id];
@@ -400,10 +446,15 @@ function run(id, anchor) {
 
 /** Menu items from command ids ('sep' stays a separator; objects pass through). */
 function menuItems(ids) {
-  return ids.map((id) => {
-    if (id === 'sep' || typeof id === 'object') return id;
+  return ids.flatMap((id) => {
+    // { foldLevels: true }: the Fold level / Unfold level submenus (1–8).
+    if (id?.foldLevels) {
+      const levels = (prefix) => menuItems(Array.from({ length: 8 }, (_, i) => `${prefix}${i + 1}`));
+      return [{ label: t('submenu.foldLevel'), icon: 'foldAll', items: levels('foldLevel') }, { label: t('submenu.unfoldLevel'), icon: 'unfoldAll', items: levels('unfoldLevel') }];
+    }
+    if (id === 'sep' || typeof id === 'object') return [id];
     const c = commands[id];
-    return { id, label: t(c.label), icon: c.icon, key: c.key, disabled: !commandEnabled(id), checked: c.checked ? Boolean(c.checked()) : undefined, run: () => run(id) };
+    return { id, label: t(c.label, c.labelParams), icon: c.icon, key: c.key, disabled: !commandEnabled(id), checked: c.checked ? Boolean(c.checked()) : undefined, run: () => run(id) };
   });
 }
 
@@ -434,7 +485,7 @@ function menus() {
     ? [...state.recent.slice(0, 15).map((item) => ({ label: baseName(item.path), icon: KINDS[kindOf(item.path)]?.icon ?? 'file', tip: item.path, run: () => openRecent(item.path) })), 'sep', { label: t('recent.clear'), icon: 'clearHistory', danger: true, run: () => { state.recent = []; storeRecent(store, []); renderAll(); } }]
     : [{ label: t('recent.empty'), icon: 'info', disabled: true }];
   const templateItems = TEMPLATES.map((tpl) => ({ label: tpl[lang()][0], icon: tpl.icon, tip: tpl[lang()][1], run: () => newFromTemplate(tpl.id) }));
-  const encodings = ['utf-8', 'utf-8-bom', 'utf-16le', 'utf-16be', 'euc-kr'].map((enc) => ({ label: encodingLabel(enc), checked: activeDoc()?.encoding === enc, disabled: !onText(), run: () => setEncoding(enc) }));
+  const encodings = [...['utf-8', 'utf-8-bom', 'utf-16le', 'utf-16be', 'euc-kr'].map((enc) => ({ label: encodingLabel(enc), checked: activeDoc()?.encoding === enc, disabled: !onText(), run: () => setEncoding(enc) })), 'sep', ...charsetMenus()];
   const eols = ['lf', 'crlf'].map((eol) => ({ label: eol.toUpperCase(), checked: activeDoc()?.eol === eol, disabled: !onText(), run: () => setEol(eol) }));
   const kinds = ['markdown', 'html', 'text'].map((kind) => ({ label: t(`kind.${kind}`), icon: KINDS[kind].icon, checked: activeDoc()?.kind === kind, disabled: !onText(), run: () => setKind(kind) }));
   const styles = ['github', 'document', 'academic', 'plain'].map((style) => ({ label: t(`previewStyle.${style}`), checked: state.settings.previewStyle === style, run: () => updateSettings({ previewStyle: style }) }));
@@ -445,10 +496,10 @@ function menus() {
       { label: t('action.newFromTemplate'), icon: 'template', items: templateItems },
       ...menuItems(['pasteNew', 'sep', 'open', 'openFolder', 'openAsHex']),
       { label: t('action.openRecent'), icon: 'recent', items: recentItems },
-      ...menuItems(['reload', 'sep', 'save', 'saveAs', 'saveAll', 'sep', { label: t('action.exportMenu'), icon: 'exportFile', items: menuItems(EXPORTS) }, 'copyHtml', 'openInBrowser', 'print', 'sep', 'closeTab', 'closeAll', 'sep', 'home', 'exit']),
+      ...menuItems(['reload', 'sep', 'sessionLoad', 'sessionSave', 'sep', 'save', 'saveAs', 'saveAll', 'sep', { label: t('action.exportMenu'), icon: 'exportFile', items: menuItems(EXPORTS) }, 'copyHtml', 'openInBrowser', 'print', 'sep', 'closeTab', 'closeAll', 'sep', 'home', 'exit']),
     ],
     edit: [
-      ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'selectAll', 'sep', 'find', 'replace', 'findInFiles', 'gotoLine', 'sep', 'duplicateLine', 'toggleComment', 'indentMore', 'indentLess', 'sep']),
+      ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'selectAll', 'sep', 'find', 'replace', 'findInFiles', 'findAllInDoc', 'findAllInOpen', 'gotoLine', 'sep', 'duplicateLine', 'toggleComment', 'indentMore', 'indentLess', 'sep']),
       { label: t('submenu.bookmarks'), icon: 'bookmark', items: menuItems(['bookmarkToggle', 'bookmarkNext', 'bookmarkPrev', 'bookmarkClear', 'sep', 'bookmarkCut', 'bookmarkCopy', 'bookmarkPaste', 'bookmarkDelete', 'bookmarkDeleteOthers', 'bookmarkInvert']) },
       { label: t('submenu.marks'), icon: 'markStyle1', items: [...menuItems(['markStyle1', 'markStyle2', 'markStyle3', 'markStyle4', 'markStyle5', 'sep', 'markNext', 'markPrev', 'sep']), { label: t('submenu.markClear'), icon: 'markClear', items: menuItems(['markClear1', 'markClear2', 'markClear3', 'markClear4', 'markClear5', 'sep', 'markClear']) }] },
       ...menuItems(['columnEditor', 'sep', 'readOnly']),
@@ -463,7 +514,7 @@ function menus() {
       'sep',
       ...menuItems(['formatHtml', 'stats', 'sep', 'compare', 'compareSaved', 'sep']),
       { label: t('submenu.run'), icon: 'runCommand', items: [...menuItems(['runCommand']), ...(runHistory().length ? ['sep', ...runHistory().map((command) => ({ label: command, icon: 'terminal', tip: command, disabled: !desktop, run: () => runCommandLine(command, state.runCapture ?? true) }))] : [])] },
-      { label: t('submenu.plugins'), icon: 'plugin', items: [...menuItems(['pluginManager']), ...pluginMenuItems()] },
+      { label: t('submenu.plugins'), icon: 'plugin', items: [...menuItems(['pluginManager', 'sep', 'pluginNew', 'pluginInstallCurrent', 'pluginReload', 'pluginGuide']), ...pluginMenuItems()] },
       ...menuItems(['sep', 'spellCheck']),
       { label: t('submenu.spellLanguages'), icon: 'globe', items: spellLangs },
       ...menuItems(['spellNext', 'spellPrev', 'addSelectionToDictionary', 'userDictionary', 'sep']),
@@ -478,7 +529,7 @@ function menus() {
       { label: t('macro.delete'), icon: 'trash', disabled: !savedMacros().length, items: savedMacros().map((m) => ({ label: m.name, icon: 'trash', danger: true, run: () => deleteMacro(m.name) })) },
     ],
     view: [
-      ...menuItems(['togglePreview', 'viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'viewGrid', 'syncScroll', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'explorer', 'outline', 'structure', 'problems', 'sep', 'splitEditor', 'monitor', 'sep', 'wordWrap', 'spellCheck', 'minimap', 'columnRuler', 'indentGuides', 'changeHistory', 'lineNumbers', 'activeLine', 'whitespace', 'inlineImages', 'sep', 'foldAll', 'unfoldAll', 'sep', 'zoomIn', 'zoomOut', 'zoomReset', 'sep']),
+      ...menuItems(['togglePreview', 'viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'viewGrid', 'syncScroll', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'explorer', 'outline', 'structure', 'problems', 'projectsPanel', 'clipboardHistory', 'asciiPanel', 'findResults', 'sep', 'splitEditor', 'cloneToOtherView', 'moveToOtherView', 'monitor', 'sep', 'wordWrap', 'spellCheck', 'minimap', 'columnRuler', 'indentGuides', 'changeHistory', 'lineNumbers', 'activeLine', 'whitespace', 'inlineImages', 'sep', 'foldAll', 'unfoldAll', { foldLevels: true }, 'hideLines', 'showHiddenLines', 'sep', 'textLtr', 'textRtl', 'sep', 'zoomIn', 'zoomOut', 'zoomReset', 'sep']),
       { label: t('submenu.previewStyle'), icon: 'viewPreview', items: styles },
       { label: `${t('action.themeChoose')}…`, icon: 'palette', run: () => themeMenu() },
       ...menuItems(['language', 'focusMode', 'alwaysOnTop', 'sep', 'settings']),
@@ -557,6 +608,7 @@ function createViews() {
     onCursor: () => { renderStatus(); markPreviewLine(); highlightOutline(); scheduleInfo(); },
     onScroll: () => { syncFromEditor(); split?.followScroll('main'); },
     onKey: (event) => handleShortcut(event),
+    findAll: { label: (everywhere) => t(everywhere ? 'results.buttonOpen' : 'results.buttonDoc'), run: (everywhere) => findAll(everywhere) },
     onLocalChange: (doc, changes) => split?.receive(doc, changes),
     onSpell: (doc) => { if (doc === activeDoc()) scheduleProblems(0); },
   });
@@ -1028,7 +1080,41 @@ async function openAt(path, line, col = 1) {
 // ───────────────────────── status bar
 
 function encodingLabel(encoding) {
-  return { 'utf-8': 'UTF-8', 'utf-8-bom': 'UTF-8 BOM', 'utf-16le': 'UTF-16 LE', 'utf-16be': 'UTF-16 BE', 'euc-kr': 'EUC-KR' }[encoding] ?? encoding;
+  return { 'utf-8': 'UTF-8', 'utf-8-bom': 'UTF-8 BOM', 'utf-16le': 'UTF-16 LE', 'utf-16be': 'UTF-16 BE', 'euc-kr': 'EUC-KR' }[encoding] ?? charsetName(encoding);
+}
+
+/**
+ * Encoding › Character sets: "Reopen with" reads the file's bytes again as that character set (a file
+ * that was shown with the wrong letters); "Convert to" keeps the text and saves it in that set. Both by
+ * script group, as in Notepad++. Desktop only (the browser cannot write legacy character sets).
+ */
+function charsetMenus() {
+  const doc = activeDoc();
+  const canReopen = onText() && desktop && Boolean(doc?.path) && !doc.web;
+  const groups = (run, disabled) => CHARSET_GROUPS.map((g) => ({ label: g[lang()], icon: 'globe', items: g.sets.map((id) => ({ label: charsetName(id), checked: doc?.encoding === id, disabled, run: () => run(id) })) }));
+  return [
+    { label: t('submenu.charsetReopen'), icon: 'reload', disabled: !canReopen, items: groups((id) => reopenWithCharset(doc, id), !canReopen) },
+    { label: t('submenu.charsetConvert'), icon: 'encoding', disabled: !onText() || !desktop, items: groups((id) => setEncoding(id), !onText() || !desktop) },
+  ];
+}
+
+async function reopenWithCharset(doc, encoding) {
+  if (!doc?.path) return;
+  if (isDirty(doc)) {
+    const answer = await confirmDialog({ title: t('submenu.charsetReopen'), message: t('confirm.reload', { name: doc.name }), yes: t('action.reload'), danger: true, icon: 'reload' });
+    if (answer !== 'yes') return;
+  }
+  const data = await native.readFileAs(doc.path, encoding);
+  const decoded = decodeText(data.text);
+  editor.setText(doc, decoded.text);
+  editor.resetChanges(doc);
+  doc.savedDoc = doc.state.doc;
+  doc.encoding = encoding;
+  doc.eol = decoded.eol;
+  doc.mtime = data.mtime;
+  refreshTabState(doc);
+  renderAll();
+  notify('success', t('notice.reopenedAs', { name: doc.name, encoding: charsetName(encoding) }));
 }
 
 let statsCache = { doc: null, version: null, value: null };
@@ -1309,6 +1395,7 @@ async function openFile(file, { quiet = false, asHex = false } = {}) {
   await addDocument(doc);
   remember(doc);
   if (!quiet) notify('success', t('notice.opened', { name: doc.name }));
+  if (isTextKind(doc.kind) && plugins.some((p) => p.enabled && p.hooks?.includes('onOpen'))) runPluginHooks('onOpen', doc);
   return doc;
 }
 
@@ -1367,6 +1454,8 @@ async function saveDocument(doc, { as = false } = {}) {
   if (doc === activeDoc() && inWysiwyg()) wysiwyg.flush();
   if (doc.kind === 'hex') return saveHex(doc, { as });
   if (!isTextKind(doc.kind)) return false;
+  // Plugins' onSave may change the text first (a formatter, trailing spaces …).
+  if (plugins.some((p) => p.enabled && p.hooks?.includes('onSave'))) await runPluginHooks('onSave', doc);
   const text = encodeText(editor.text(doc), { eol: doc.eol });
   if (desktop) {
     let path = doc.path;
@@ -2478,33 +2567,156 @@ async function openPluginManager() {
 function pluginMenuItems() {
   const enabled = plugins.filter((p) => p.enabled);
   if (!enabled.length) return [];
-  return ['sep', ...enabled.map((p) => ({ label: p.name, icon: 'plugin', items: p.commands.map((c) => ({ label: c.label, icon: 'runCommand', disabled: !canEdit(), run: () => runPlugin(p, c) })) }))];
+  return ['sep', ...enabled.map((p) => ({ label: p.name, icon: 'plugin', items: p.commands.map((c) => ({ label: c.label, icon: 'runCommand', key: c.key, disabled: !canEdit(), run: () => runPlugin(p, c) })) }))];
+}
+
+/** What a plugin is given (doc/PluginGuide*.md, ui/plugins.js PLUGIN_CONTEXT). */
+function pluginContext(plugin, doc, event) {
+  const st = doc === editor.doc ? editor.view.state : doc.state;
+  const main = st.selection.main;
+  const line = st.doc.lineAt(main.head);
+  return {
+    apiVersion: PLUGIN_API_VERSION, event,
+    text: st.doc.toString(),
+    selection: { from: main.from, to: main.to, text: st.sliceDoc(main.from, main.to) },
+    selections: st.selection.ranges.map((r) => ({ from: r.from, to: r.to })),
+    cursor: { offset: main.head, line: line.number, col: main.head - line.from + 1 },
+    fileName: doc.name, filePath: doc.path && !doc.web ? doc.path : null, kind: doc.kind,
+    language: languageName(doc.kind, doc.name, doc.syntax) ?? 'text', encoding: doc.encoding ?? 'utf-8', eol: '\n',
+    uiLanguage: lang(),
+    documents: state.docs.map((d) => ({ name: d.name, path: d.path && !d.web ? d.path : null, kind: d.kind, active: d.id === state.activeId, modified: isDirty(d) })),
+    storage: pluginStorage(plugin.id),
+  };
+}
+
+/** Applies what a plugin answered to a document (ui/plugins.js PLUGIN_RESULTS). */
+async function applyPluginResult(plugin, doc, result) {
+  if (!result || typeof result !== 'object') return;
+  const shown = editor.doc === doc;
+  const dispatch = (spec) => {
+    if (shown) editor.view.dispatch(spec);
+    else if (doc.state) { doc.state = doc.state.update(spec).state; refreshTabState(doc); }
+  };
+  const st = () => (shown ? editor.view.state : doc.state);
+  const clamp = (n) => Math.max(0, Math.min(st().doc.length, Math.round(Number(n) || 0)));
+  if (typeof result.text === 'string') {
+    const change = minimalChange(st().doc.toString(), result.text);
+    if (change) dispatch({ changes: change, userEvent: 'input' });
+  } else if (typeof result.replaceSelection === 'string' && shown) editor.view.dispatch(editor.view.state.replaceSelection(result.replaceSelection));
+  else if (typeof result.insert === 'string' && shown) editor.insert(result.insert);
+  else if (Array.isArray(result.replacements)) {
+    const changes = result.replacements.filter((r) => r && typeof r.insert === 'string').map((r) => ({ from: clamp(r.from), to: clamp(r.to ?? r.from), insert: r.insert })).sort((x, y) => x.from - y.from);
+    try { dispatch({ changes, userEvent: 'input' }); } catch (error) { log('error', `${plugin.name}: ${error.message}`); }
+  }
+  if (result.select && shown) {
+    const list = (Array.isArray(result.select) ? result.select : [result.select]).filter(Boolean);
+    if (list.length) editor.view.dispatch({ selection: EditorSelection.create(list.map((r) => EditorSelection.range(clamp(r.from), clamp(r.to ?? r.from)))), scrollIntoView: true });
+  }
+  if (result.goto && shown) editor.goToLine(Number(result.goto.line ?? result.goto) || 1, Number(result.goto.col) || 1);
+  if (result.storage && typeof result.storage === 'object') setPluginStorage(plugin.id, result.storage);
+  if (typeof result.copy === 'string') await copyText(result.copy);
+  if (Array.isArray(result.results)) {
+    const st0 = st();
+    const hits = result.results.slice(0, FIND_LIMIT).map((r) => {
+      const ln = st0.doc.line(Math.max(1, Math.min(st0.doc.lines, Number(r.line) || 1)));
+      const start = Math.max(0, Math.min(ln.length, (Number(r.col) || 1) - 1));
+      const end = Math.min(ln.length, start + Math.max(0, Number(r.length) || 0));
+      return { from: ln.from + start, to: ln.from + end, line: ln.number, col: start + 1, text: typeof r.text === 'string' ? r.text : ln.text, start: typeof r.text === 'string' ? 0 : start, end: typeof r.text === 'string' ? 0 : end };
+    });
+    state.findResults = { query: `${plugin.name}`, groups: hits.length ? [{ docId: doc.id, name: doc.name, path: doc.path, hits }] : [], total: hits.length, truncated: false };
+    updateSettings({ bottomOpen: true, bottomTab: 'results' }, { quiet: true });
+  }
+  if (result.open && typeof result.open.text === 'string') await newDocument(['markdown', 'html', 'text'].includes(result.open.kind) ? result.open.kind : 'text', result.open.text, typeof result.open.name === 'string' ? result.open.name : null);
+  if (result.error) notify('error', `${plugin.name}: ${String(result.error)}`);
+  else if (result.message) notify('info', String(result.message));
+  if (result.log) log('info', `${plugin.name}: ${String(result.log)}`);
+}
+
+function pluginFailed(plugin, error) {
+  notify('error', t('plugins.failed', { name: plugin.name, message: error.message }));
+  if (error.pluginStack) log('error', `${plugin.name}: ${error.pluginStack.split('\n').slice(0, 4).join(' ⏎ ')}`);
 }
 
 async function runPlugin(plugin, command) {
   leaveWysiwyg();
   const doc = activeDoc();
-  const view = editor.view;
-  const st = view.state;
-  const main = st.selection.main;
-  const ctx = {
-    text: st.doc.toString(), selection: { from: main.from, to: main.to, text: st.sliceDoc(main.from, main.to) },
-    selections: st.selection.ranges.map((r) => ({ from: r.from, to: r.to })), fileName: doc.name,
-    language: languageName(doc.kind, doc.name, doc.syntax) ?? 'text', eol: '\n',
-  };
+  if (!doc || !doc.state && editor.doc !== doc) return;
   try {
-    const result = await runPluginCommand(plugin.source, command.id, ctx);
-    if (editor.doc !== doc) return;
-    if (typeof result.text === 'string') {
-      const change = minimalChange(view.state.doc.toString(), result.text);
-      if (change) view.dispatch({ changes: change, userEvent: 'input' });
-    } else if (typeof result.replaceSelection === 'string') view.dispatch(view.state.replaceSelection(result.replaceSelection));
-    else if (typeof result.insert === 'string') editor.insert(result.insert);
-    if (result.message) notify('info', String(result.message));
-    if (result.log) log('info', String(result.log));
+    const result = await runPluginCommand(plugin.source, command.id, pluginContext(plugin, doc, 'command'));
+    if (!state.docs.includes(doc)) return;
+    await applyPluginResult(plugin, doc, result);
   } catch (error) {
-    notify('error', t('plugins.failed', { name: plugin.name, message: error.message }));
+    pluginFailed(plugin, error);
   }
+}
+
+/** onOpen / onSave of every enabled plugin that has it, in order. */
+async function runPluginHooks(hook, doc) {
+  for (const plugin of plugins.filter((p) => p.enabled && p.hooks?.includes(hook))) {
+    if (!doc.state && editor.doc !== doc) return;
+    try {
+      const result = await runPluginHook(plugin.source, hook, pluginContext(plugin, doc, hook));
+      if (state.docs.includes(doc)) await applyPluginResult(plugin, doc, result);
+    } catch (error) {
+      pluginFailed(plugin, error);
+    }
+  }
+}
+
+/** A key pressed that a plugin command claimed (keys of the app's own commands come first). */
+function pluginForKey(key) {
+  for (const plugin of plugins) {
+    if (!plugin.enabled) continue;
+    const command = plugin.commands.find((c) => c.key && matches(c.key, key));
+    if (command) return { plugin, command };
+  }
+  return null;
+}
+
+/** Tools › Plugins › New plugin: the template in a new document. */
+async function newPluginDocument() {
+  const doc = await newDocument('text', PLUGIN_TEMPLATE, 'my-plugin.js');
+  doc.syntax = 'JavaScript';
+  await editor.setLanguage(doc);
+  renderAll();
+}
+
+/** Tools › Plugins › Install this document as a plugin (again: replaces the one with the same name). */
+async function installCurrentAsPlugin() {
+  leaveWysiwyg();
+  const doc = activeDoc();
+  try {
+    const { record, replaced } = await installPlugin(editor.text(doc), { path: doc.path && !doc.web ? doc.path : null });
+    plugins = loadPlugins();
+    renderAll();
+    notify('success', t(replaced ? 'plugins.reinstalled' : 'plugins.installed', { name: record.name, n: record.commands.length }));
+  } catch (error) {
+    pluginFailed({ name: doc.name }, error);
+  }
+}
+
+/** Tools › Plugins › Reload plugins from their files (plugins installed from a file on disk). */
+async function reloadPluginFiles() {
+  let n = 0;
+  for (const p of loadPlugins().filter((x) => x.path)) {
+    const data = await native.readFile({ path: p.path }).catch(() => null);
+    if (!data) { log('warning', t('plugins.fileGone', { name: p.name, path: p.path })); continue; }
+    try { await installPlugin(data.text, { path: p.path }); n += 1; } catch (error) { pluginFailed(p, error); }
+  }
+  plugins = loadPlugins();
+  renderAll();
+  notify('info', t('plugins.reloaded', { n }));
+}
+
+/** Tools › Plugins › Plugin developer guide (read-only Markdown). */
+async function openPluginGuide() {
+  const name = lang() === 'ko' ? 'PluginGuide.md' : 'PluginGuide.en.md';
+  const existing = state.docs.find((d) => d.pluginGuide);
+  if (existing) { activate(existing); return; }
+  const doc = makeDoc({ name, kind: 'markdown', text: lang() === 'ko' ? pluginGuideKo : pluginGuideEn });
+  doc.readOnly = true;
+  doc.pluginGuide = true;
+  await addDocument(doc);
 }
 
 // Find in files › Replace all: open documents are changed in the editor (undo works, saving is up to you),
@@ -2922,13 +3134,291 @@ function emojiAreaMenu(point) {
   showMenu(state.settings.emojiOpen ? emojiAreaItems() : [{ label: t('emoji.show'), icon: 'panelArrowExpandUp', run: () => updateSettings({ emojiOpen: true }) }], point);
 }
 
+// ───────────────────────── Find all, sessions, projects, clipboard history, character codes, other view, text direction
+
+/** Search › Find all in current / all open documents: the matches go to the bottom panel's Find results tab. */
+async function findAll(everywhere) {
+  leaveWysiwyg();
+  const query = queryFor(editor.view);
+  if (!query) { notify('info', t('results.noQuery')); return; }
+  const docs = everywhere ? state.docs.filter((d) => isTextKind(d.kind)) : [activeDoc()];
+  const groups = [];
+  let total = 0;
+  let truncated = false;
+  for (const doc of docs) {
+    if (total >= FIND_LIMIT) { truncated = true; break; }
+    const source = doc.state ?? (typeof doc.text === 'string' ? doc.text : null);
+    if (source === null) continue;
+    const hits = findAllIn(source, query, FIND_LIMIT - total);
+    if (hits.length) { groups.push({ docId: doc.id, name: doc.name, path: doc.path, hits }); total += hits.length; }
+  }
+  if (total >= FIND_LIMIT) truncated = true;
+  state.findResults = { query: query.search, groups, total, truncated, everywhere };
+  updateSettings({ bottomOpen: true, bottomTab: 'results' }, { quiet: true });
+  notify('info', t('results.summary', { query: query.search, n: total, docs: groups.length }));
+}
+
+function goToFindHit(docId, index) {
+  const group = state.findResults?.groups.find((g) => g.docId === docId);
+  const hit = group?.hits[index];
+  const doc = state.docs.find((d) => d.id === docId);
+  if (!hit || !doc) { notify('info', t('results.gone')); return; }
+  if (state.activeId !== doc.id || state.showStart) activate(doc);
+  setTimeout(() => {
+    leaveWysiwyg();
+    const view = editor.view;
+    const from = Math.min(hit.from, view.state.doc.length);
+    view.dispatch({ selection: { anchor: from, head: Math.min(hit.to, view.state.doc.length) }, scrollIntoView: true });
+    editor.focus();
+  }, 30);
+}
+
+const resultLine = (g, h) => `${g.path ?? g.name}(${h.line},${h.col}): ${h.text}`;
+
+/** File › Save session: the open files (and which one is active) in a .mtsession file. */
+async function saveSessionFile() {
+  const text = sessionText(state.docs, state.activeId);
+  const path = await native.exportAs(`session.${SESSION_EXT}`, t('session.fileType'), [SESSION_EXT], text, 'application/json');
+  if (path) notify('success', t('notice.sessionSaved', { name: baseName(path) }));
+}
+
+/** File › Load session: opens every file of a .mtsession file (missing ones are reported). */
+async function loadSessionFile() {
+  const file = await native.chooseTextFile(t('session.fileType'), [SESSION_EXT]);
+  if (!file) return;
+  let files;
+  try { files = parseSession(file.text); } catch { notify('error', t('session.invalid', { name: file.name })); return; }
+  if (!desktop) { notify('info', t('session.webOnly')); return; }
+  const exists = await native.pathsExist(files.map((f) => f.path));
+  let opened = 0;
+  let active = null;
+  for (const [i, f] of files.entries()) {
+    if (!exists[i]) continue;
+    const doc = await openFile({ path: f.path }, { quiet: true, asHex: f.kind === 'hex' });
+    if (doc) opened += 1;
+    if (f.active) active = state.docs.find((d) => d.path && samePath(d.path, f.path));
+  }
+  if (active) activate(active);
+  const missing = files.length - exists.filter(Boolean).length;
+  notify(missing ? 'warning' : 'success', t(missing ? 'notice.sessionLoadedMissing' : 'notice.sessionLoaded', { n: opened, missing }));
+}
+
+// Projects (left panel)
+function saveProjects() { storeProjects(store, state.projects); renderLeftPanel(); }
+const projectById = (id) => state.projects.find((p) => p.id === id);
+function updateProject(id, change) { state.projects = state.projects.map((p) => (p.id === id ? change(p) : p)); saveProjects(); }
+
+async function createProject() {
+  const name = await promptText(t('project.new'), t('project.name'), t('project.defaultName', { n: state.projects.length + 1 }));
+  if (!name) return null;
+  const project = newProject(name);
+  state.projects = [...state.projects, project];
+  saveProjects();
+  return project;
+}
+
+async function renameProject(id) {
+  const p = projectById(id);
+  const name = p && await promptText(t('project.rename'), t('project.name'), p.name);
+  if (name) updateProject(id, (x) => ({ ...x, name }));
+}
+
+async function addFilesToProject(id) {
+  const files = await native.chooseFiles(fileLabels());
+  if (files.length) updateProject(id, (p) => addToProject(p, files.filter((f) => f.path).map((f) => ({ path: f.path }))));
+}
+
+async function addFolderToProject(id) {
+  const dir = await native.chooseFolder(state.explorer.root);
+  if (dir) updateProject(id, (p) => addToProject(p, [{ path: dir, dir: true }]));
+}
+
+function addOpenDocsToProject(id, onlyActive) {
+  const docs = (onlyActive ? [activeDoc()] : state.docs).filter((d) => d?.path && !d.web);
+  if (!docs.length) { notify('info', t('project.noFiles')); return; }
+  updateProject(id, (p) => addToProject(p, docs.map((d) => ({ path: d.path }))));
+}
+
+async function removeProject(id) {
+  const p = projectById(id);
+  if (!p) return;
+  const answer = await confirmDialog({ title: t('project.remove'), message: t('project.removeAsk', { name: p.name }), yes: t('project.remove'), danger: true, icon: 'trash' });
+  if (answer !== 'yes') return;
+  state.projects = state.projects.filter((x) => x.id !== id);
+  saveProjects();
+}
+
+async function exportProject(id) {
+  const p = projectById(id);
+  if (!p) return;
+  const path = await native.exportAs(`${p.name}.${PROJECT_EXT}`, t('project.fileType'), [PROJECT_EXT], projectText(p), 'application/json');
+  if (path) notify('success', t('notice.exported', { name: baseName(path) }));
+}
+
+async function importProject() {
+  const file = await native.chooseTextFile(t('project.fileType'), [PROJECT_EXT]);
+  if (!file) return;
+  try { state.projects = [...state.projects, parseProject(file.text)]; saveProjects(); openPanelTab('left', 'projects'); } catch { notify('error', t('project.invalid', { name: file.name })); }
+}
+
+async function openProjectFiles(id) {
+  const p = projectById(id);
+  const files = (p?.items ?? []).filter((i) => !i.dir);
+  if (!files.length || !desktop) return;
+  const exists = await native.pathsExist(files.map((f) => f.path));
+  for (const [i, f] of files.entries()) if (exists[i]) await openFile({ path: f.path }, { quiet: true });
+}
+
+function openProjectItem(path, dir) {
+  if (dir) { setExplorerRoot(path); openPanelTab('left', 'explorer'); } else openFile({ path });
+}
+
+/** A one-line text question (a dialog with one field). null when cancelled. */
+async function promptText(title, label, value) {
+  const result = await formDialog({ title, icon: 'edit', fields: [{ id: 'value', label, icon: 'edit', value, autofocus: true }] }).catch(() => null);
+  const text = typeof result === 'object' && result ? String(result.value ?? '').trim() : '';
+  return text || null;
+}
+
+// Clipboard history: copies made here (copy / cut events) and, on the desktop, anything another program copies.
+function rememberClip(text) {
+  const next = pushClip(state.clipHistory, text);
+  if (next === state.clipHistory) return;
+  state.clipHistory = next;
+  if (state.settings.rightOpen && state.settings.rightTab === 'clipboard') renderRightPanel();
+}
+
+let lastSystemClip = null;
+function watchClipboard() {
+  document.addEventListener('copy', () => setTimeout(() => rememberClip(selectedText() || String(document.getSelection?.() ?? '')), 0));
+  document.addEventListener('cut', () => { const text = selectedText() || String(document.getSelection?.() ?? ''); setTimeout(() => rememberClip(text), 0); });
+  if (!desktop) return;
+  // The system clipboard, every 1.5 s while the window is shown (cheap: one small read in Rust).
+  setInterval(async () => {
+    if (document.hidden) return;
+    const text = await readClipboard();
+    if (text && text !== lastSystemClip) { lastSystemClip = text; rememberClip(text); }
+  }, 1500);
+}
+
+function typeClip(index) {
+  const text = state.clipHistory[index];
+  if (text === undefined) return;
+  if (canEdit()) { insertText(text); if (!inWysiwyg()) editor.focus(); } else copied(text);
+}
+
+function typeAscii(code) {
+  const row = asciiRow(code);
+  if (!row) return;
+  if (canEdit()) { insertText(row.char); if (!inWysiwyg()) editor.focus(); } else copied(row.char);
+}
+
+let asciiTable = null;
+const asciiRow = (code) => (asciiTable ??= asciiRows())[code];
+
+/** View › Move to other view: the document goes to the split view; the main editor shows the next tab. */
+async function moveToOtherView() {
+  const doc = activeDoc();
+  await toggleSplit(true);
+  const others = state.docs.filter((d) => d !== doc);
+  const next = others[Math.min(state.docs.indexOf(doc), others.length - 1)];
+  if (next) activate(next);
+}
+
+/** View › Text direction RTL / LTR, for the active document. */
+function setTextDirection(rtl) {
+  const doc = activeDoc();
+  if (!doc) return;
+  leaveWysiwyg();
+  editor.setDirection(doc, rtl);
+  renderToolbarState();
+  notify('info', t(rtl ? 'notice.rtl' : 'notice.ltr'));
+}
+
+function findResultMenu(el, point) {
+  const docId = Number(el.dataset.findHit);
+  const index = Number(el.dataset.hit);
+  const g = state.findResults?.groups.find((x) => x.docId === docId);
+  const h = g?.hits[index];
+  const all = () => state.findResults.groups.flatMap((x) => x.hits.map((y) => resultLine(x, y))).join('\n');
+  showMenu([
+    { label: t('ctx.goTo'), icon: 'goTo', run: () => goToFindHit(docId, index) },
+    { label: t('ctx.copyLine'), icon: 'copy', disabled: !h, run: () => copied(h.text) },
+    { label: t('ctx.copyAll'), icon: 'copy', run: () => copied(all()) },
+    'sep',
+    { label: t('results.clear'), icon: 'clearHistory', run: () => { state.findResults = null; renderBottomPanel(); } },
+  ], point);
+}
+
+function clipMenu(index, point) {
+  const text = state.clipHistory[index];
+  showMenu([
+    { label: t('clip.insert'), icon: 'paste', disabled: !canEdit(), run: () => typeClip(index) },
+    { label: t('ctx.copyText'), icon: 'copy', run: () => copied(text) },
+    { label: t('clip.remove'), icon: 'trash', run: () => { state.clipHistory = state.clipHistory.filter((_, i) => i !== index); renderRightPanel(); } },
+    'sep',
+    { label: t('clip.clear'), icon: 'clearHistory', run: () => { state.clipHistory = []; renderRightPanel(); } },
+  ], point);
+}
+
+function asciiMenu(code, point) {
+  const row = asciiRow(code);
+  showMenu([
+    { label: t('ascii.insertChar'), icon: 'font', disabled: !canEdit(), run: () => typeAscii(code) },
+    { label: t('ascii.insertEntity', { entity: row.entity || `&#${code};` }), icon: 'tag', disabled: !canEdit(), run: () => { insertText(row.entity || `&#${code};`); editor.focus(); } },
+    'sep',
+    { label: t('ctx.copyText'), icon: 'copy', run: () => copied(row.char) },
+    { label: t('ascii.copyCode', { dec: code, hex: row.hex }), icon: 'copy', run: () => copied(`${code} 0x${row.hex}`) },
+  ], point);
+}
+
+function projectMenu(id, point) {
+  const p = projectById(id);
+  if (!p) return;
+  showMenu([
+    { label: t('project.openAll'), icon: 'folderOpen', disabled: !p.items.some((i) => !i.dir), run: () => openProjectFiles(id) },
+    'sep',
+    { label: t('project.addActive'), icon: 'plus', disabled: !(activeDoc()?.path && !activeDoc().web), run: () => addOpenDocsToProject(id, true) },
+    { label: t('project.addOpen'), icon: 'closeAll', run: () => addOpenDocsToProject(id, false) },
+    { label: t('project.addFiles'), icon: 'file', disabled: !desktop, run: () => addFilesToProject(id) },
+    { label: t('project.addFolder'), icon: 'folder', disabled: !desktop, run: () => addFolderToProject(id) },
+    'sep',
+    { label: t('project.rename'), icon: 'edit', run: () => renameProject(id) },
+    { label: t('project.export'), icon: 'exportFile', run: () => exportProject(id) },
+    { label: t('project.remove'), icon: 'trash', danger: true, run: () => removeProject(id) },
+  ], point);
+}
+
+function projectItemMenu(projectId, path, dir, point) {
+  showMenu([
+    { label: t(dir ? 'ctx.showInExplorer' : 'action.open'), icon: dir ? 'explorer' : 'folderOpen', run: () => openProjectItem(path, dir) },
+    { label: t('ctx.openInSystem'), icon: 'folder', disabled: !desktop, run: () => native.openExternal(dir ? path : dirName(path)).catch(showError) },
+    'sep',
+    { label: t('tabs.copyPath'), icon: 'copy', run: () => copied(path) },
+    { label: t('project.removeItem'), icon: 'trash', run: () => updateProject(projectId, (p) => removeFromProject(p, path)) },
+  ], point);
+}
+
+function projectsAreaMenu(point) {
+  showMenu([
+    { label: t('project.new'), icon: 'plus', run: () => createProject() },
+    { label: t('project.import'), icon: 'folderOpen', run: () => importProject() },
+  ], point);
+}
+
 /** Routes a right press to the menu of the panel it landed in; true when one was shown. */
 function panelContextMenu(event) {
   const target = event.target;
   const point = { left: event.clientX, top: event.clientY };
   const pick = (sel) => target.closest(sel);
   let el;
-  if ((el = pick('[data-emoji]'))) emojiMenu(el.dataset.emoji, point);
+  if ((el = pick('[data-find-hit]'))) findResultMenu(el, point);
+  else if ((el = pick('[data-clip]'))) clipMenu(Number(el.dataset.clip), point);
+  else if ((el = pick('[data-ascii]'))) asciiMenu(Number(el.dataset.ascii), point);
+  else if ((el = pick('[data-project-item]'))) projectItemMenu(el.dataset.projectOf, el.dataset.projectItem, el.dataset.dir === 'true', point);
+  else if ((el = pick('[data-project-id]'))) projectMenu(el.dataset.projectId, point);
+  else if (pick('.project-tree') || (pick('#left-panel .panel-body') && state.settings.leftTab === 'projects')) projectsAreaMenu(point);
+  else if ((el = pick('[data-emoji]'))) emojiMenu(el.dataset.emoji, point);
   else if (pick('.emoji-dock')) emojiAreaMenu(point);
   else if ((el = pick('[data-tree-file]'))) explorerFileMenu(el.dataset.treeFile, point);
   else if ((el = pick('[data-tree-dir]'))) explorerFolderMenu(el.dataset.treeDir, point);
@@ -2948,29 +3438,23 @@ function panelContextMenu(event) {
 
 // ───────────────────────── events
 
-const SHORTCUTS = Object.entries(commands).filter(([, c]) => c.key && !/^(Ctrl\+[ZYXCVA]|Alt\+F4|Shift\+Alt\+↓|Ctrl\+\/|Ctrl\+\]|Ctrl\+\[)$/.test(c.key)).map(([id, c]) => [id, c.key]);
+// The keys the editor handles itself (undo, clipboard, comment, indent): the app leaves them alone
+// unless the user gave such a key to another command.
+const EDITOR_KEYS = /^(Ctrl\+[ZYXCVA]|Alt\+F4|Shift\+Alt\+↓|Ctrl\+\/|Ctrl\+\]|Ctrl\+\[)$/;
+const buildShortcuts = () => Object.entries(commands).filter(([id, c]) => c.key && !(EDITOR_KEYS.test(c.key) && c.key === DEFAULT_KEYS[id])).map(([id, c]) => [id, c.key]);
+let SHORTCUTS = buildShortcuts();
 
-function keyOf(event) {
-  const parts = [];
-  if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
-  if (event.shiftKey) parts.push('Shift');
-  if (event.altKey) parts.push('Alt');
-  let key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
-  if (event.code?.startsWith('Digit')) key = event.code.slice(5);
-  if (key === '+') key = '=';
-  if (key === '_') key = '-';
-  if (key === '|') key = '\\';
-  if (key === '~') key = '`';
-  if (key === ')') key = '0';
-  parts.push(key);
-  return parts.join('+');
+/** Settings › Shortcuts (the shortcut mapper) saved new keys: { id: key | '' } for every command. */
+function setShortcuts(keys) {
+  const overrides = overridesOf(keys, DEFAULT_KEYS);
+  storeShortcutOverrides(store, overrides);
+  applyShortcutKeys(overrides);
+  SHORTCUTS = buildShortcuts();
+  renderAll();
+  notify('success', t('notice.shortcutsSaved', { n: Object.keys(overrides).length }));
 }
 
-function matches(commandKey, key) {
-  if (commandKey === key) return true;
-  const norm = (k) => k.split('+').sort().join('+');
-  return norm(commandKey) === norm(key) || (commandKey === 'Ctrl+=' && key === 'Ctrl+Shift+=');
-}
+
 
 function handleShortcut(event) {
   if (event.isComposing || dialogOpen()) return false;
@@ -2986,7 +3470,13 @@ function handleShortcut(event) {
   // In WYSIWYG the page's own undo, redo and select all.
   if (inWysiwyg() && /^Ctrl\+(Z|Y|A|Shift\+Z)$/.test(key)) return false;
   const hit = SHORTCUTS.find(([, k]) => matches(k, key));
-  if (!hit) return false;
+  if (!hit) {
+    const own = canEdit() ? pluginForKey(key) : null;
+    if (!own) return false;
+    event.preventDefault();
+    runPlugin(own.plugin, own.command);
+    return true;
+  }
   const [id] = hit;
   if (!commandEnabled(id)) { if (['bold', 'italic', 'link'].includes(id)) { event.preventDefault(); return true; } return false; }
   event.preventDefault();
@@ -3019,6 +3509,20 @@ function wireEvents() {
     if (place) { setExplorerRoot(place.dataset.explorerRoot); return; }
     const ex = target.closest('[data-explorer]');
     if (ex) { explorerAction(ex.dataset.explorer); return; }
+    const findHit = target.closest('[data-find-hit]');
+    if (findHit) { goToFindHit(Number(findHit.dataset.findHit), Number(findHit.dataset.hit)); return; }
+    if (target.closest('[data-results="clear"]')) { state.findResults = null; renderBottomPanel(); return; }
+    const clip = target.closest('[data-clip]');
+    if (clip) { typeClip(Number(clip.dataset.clip)); return; }
+    if (target.closest('[data-clip-clear]')) { state.clipHistory = []; renderRightPanel(); return; }
+    const ascii = target.closest('[data-ascii]');
+    if (ascii) { typeAscii(Number(ascii.dataset.ascii)); return; }
+    const projectTool = target.closest('[data-project]');
+    if (projectTool) { const a = projectTool.dataset.project; if (a === 'new') createProject(); else if (a === 'import') importProject(); else { state.projects = state.projects.map((p) => ({ ...p, open: false })); saveProjects(); } return; }
+    const projectItem = target.closest('[data-project-item]');
+    if (projectItem) { openProjectItem(projectItem.dataset.projectItem, projectItem.dataset.dir === 'true'); return; }
+    const projectRow = target.closest('[data-project-id]');
+    if (projectRow) { updateProject(projectRow.dataset.projectId, (p) => ({ ...p, open: !p.open })); return; }
     const emoji = target.closest('[data-emoji]');
     if (emoji) { typeEmoji(emoji.dataset.emoji); return; }
     const emojiTab = target.closest('[data-emoji-tab]');
@@ -3140,7 +3644,7 @@ function startSplit(event, which) {
   document.body.classList.add(which === 'bottom' || which === 'emoji' ? 'splitting-v' : 'splitting');
   const move = (e) => {
     if (which === 'left') { s.outlineWidth = Math.max(180, Math.min(560, start + e.clientX - startX)); root.style.setProperty('--outline-width', `${s.outlineWidth}px`); }
-    else if (which === 'right') { s.rightWidth = Math.max(200, Math.min(560, start - (e.clientX - startX))); root.style.setProperty('--right-width', `${s.rightWidth}px`); }
+    else if (which === 'right') { s.rightWidth = Math.max(240, Math.min(560, start - (e.clientX - startX))); root.style.setProperty('--right-width', `${s.rightWidth}px`); }
     else if (which === 'emoji') { s.emojiHeight = Math.round(Math.max(110, Math.min(dockMax, start - (e.clientY - startY)))); dock.style.height = `${s.emojiHeight}px`; }
     else if (which === 'bottom') { s.bottomHeight = Math.max(90, Math.min(600, start - (e.clientY - startY))); root.style.setProperty('--bottom-height', `${s.bottomHeight}px`); }
     else { s.splitRatio = Math.max(0.15, Math.min(0.85, start + (e.clientX - startX) / width)); area.style.setProperty('--split', String(s.splitRatio)); }
@@ -3211,6 +3715,9 @@ const appApi = {
   notify,
   run,
   commands,
+  defaultKeys: () => DEFAULT_KEYS,
+  reopenAs: (encoding) => reopenWithCharset(activeDoc(), encoding),
+  setShortcuts,
   commandTip,
   activeDoc,
   isDirty,
@@ -3246,6 +3753,7 @@ async function boot() {
   applyTheme(resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme));
   renderShell();
   wireEvents();
+  watchClipboard();
   if (desktop) {
     state.maximized = await native.isMaximized();
     native.onWindowResized(async () => {
@@ -3279,6 +3787,9 @@ async function boot() {
   const restored = await restoreSession().catch(() => false);
   const startup = await native.startupFiles().catch(() => []);
   for (const path of startup) await openFile({ path });
+  // Explorer › "Open folder in MyTextMaster": the folder in the Explorer panel.
+  const folder = await native.startupFolder().catch(() => null);
+  if (folder) { setExplorerRoot(folder); updateSettings({ leftOpen: true, leftTab: 'explorer' }, { quiet: true }); }
   if (desktop) {
     const { listen } = await import('@tauri-apps/api/event');
     listen('open-files', async (event) => { for (const path of event.payload ?? []) await openFile({ path }); });

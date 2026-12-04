@@ -122,6 +122,8 @@ The top row has **Show the start page at start**, **Start page settings** and **
 
 - **Save** (`Ctrl+S`), **Save as…** (`Ctrl+Shift+S`), **Save all** (`Ctrl+Alt+S`).
 - A document keeps its **encoding** (UTF-8, UTF-8 with BOM, UTF-16 LE/BE, EUC-KR) and **line endings** (LF, CRLF); change them on the status bar.
+- **Character sets** (Encoding menu, desktop): 34 sets — Western and Central European, Cyrillic, Greek, Turkish, Hebrew, Arabic, Baltic, Nordic, Vietnamese, Thai, Japanese (Shift_JIS, EUC-JP, ISO-2022-JP), Chinese (GBK, GB18030, Big5), Korean and more. **Reopen with character set** reads a file that looks garbled again in that set; **Convert to character set (save)** saves the text in it (characters it cannot hold are reported).
+- **Sessions** (File menu): **Save session…** keeps the open files and the current one in a `.mtsession` file; **Load session…** opens them all again (missing files are reported).
 - Saving writes a temporary file first and then replaces the original, so the original is never left half-written.
 - When another program changes the file, you are told when you come back to the window. There is **auto-save** (Settings › Files) and **reopen last documents** (unsaved text included).
 
@@ -145,7 +147,9 @@ The top row has **Show the start page at start**, **Start page settings** and **
 | Multiple cursors | `Alt+click`, select the next occurrence `Ctrl+D`, rectangular selection `Alt+drag` |
 | Move / duplicate lines | `Alt+↑/↓`, `Shift+Alt+↓` |
 | Indent · comment | `Tab` / `Shift+Tab`, `Ctrl+]` / `Ctrl+[`, `Ctrl+/` |
-| Folding | `⌄` by the line numbers, **Fold all** `Alt+0`, **Unfold all** `Alt+Shift+0` |
+| Folding | `⌄` by the line numbers, **Fold all** `Alt+0`, **Unfold all** `Alt+Shift+0`, **Fold / unfold level** `Alt+1…8` / `Alt+Shift+1…8` (in Markdown the heading levels) |
+| Find all | The search bar's **Find all** / **Find all in open documents** buttons, the Edit menu (`Alt+F7` / `Alt+Shift+F7`) — the search bar's query (with its case, regex and whole-word options), else the selected word. Listed in the bottom panel's **Find results** tab |
+| Hide lines | Select lines, `Alt+H` — they go behind a grey bar (the text stays); click the bar or `Alt+Shift+H` to show them |
 | Bookmarks | `Ctrl+F2` toggles (or click left of the line numbers), `F2` next, `Shift+F2` previous; listed in the right panel's **Bookmarks** tab. **Edit › Bookmarks** also cuts, copies, replaces with the clipboard or deletes the bookmarked lines, deletes the lines without a bookmark, and inverts the bookmarks |
 | Mark with a style | **Edit › Mark with a style**: every place the selected text (or the word at the cursor) appears gets one of five colours, and keeps it as you edit. **Next mark** `Ctrl+Alt+N`, **Previous mark** `Ctrl+Alt+P`, clear one style or all |
 | Column editor | `Alt+C` — puts the same text or a **number sequence** (start, increase, repeat; decimal, hex, octal or binary; leading zeros or spaces) at the cursor's column on each line: on the selected lines (or an `Alt+drag` box selection), otherwise from the cursor's line to the end |
@@ -323,7 +327,7 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 - **Define your language…** (top of the Syntax menu): your own language — name, extensions, four keyword groups (each its own colour), line comment, block comment (open, close), string quotes and escape character, operators, numbers, ignore case. The preview below follows at once and everything is saved as you type. Files with those extensions are highlighted with it on their own, and the Syntax menu lists it too.
 - **Compare two documents…**: choose two open text documents (ignore case or white space if you like) and they open side by side in a tab. Changed lines are amber (with the changed words marked), removed lines red, added lines green. The bar shows the counts, **previous / next difference** (`Shift+F8` / `F8`), ignore case and white space, swap the sides and compare again; a click on a line number opens that document at that line. **Compare with the saved file** compares a changed document with what is saved.
 - **Run › Run…** (`Ctrl+F5`, desktop): a command line through the system shell. `$(FULL_CURRENT_PATH)` `$(CURRENT_DIRECTORY)` `$(FILE_NAME)` `$(NAME_PART)` `$(EXT_PART)` `$(CURRENT_WORD)` `$(CURRENT_LINE)` `$(CURRENT_COLUMN)` become the current document's values. With **Show the output in the log** it waits until the command ends (at most 2 minutes) and puts its output and exit code in the **Log** tab below; without, it only starts the program. Recent commands are in the **Run** menu to run again.
-- **Plugins**: **Manage plugins…** adds a JavaScript plugin file (**Add from a file…**, or **Add the sample plugin**), turns plugins on and off and removes them. The commands of the plugins that are on appear under **Tools › Plugins**. A plugin runs in a worker of its own: it gets the document's text and selection and gives back changed text or a message — it cannot touch files, windows or the program, and it is stopped after 15 seconds. A plugin file looks like this:
+- **Plugins**: **Manage plugins…** adds a JavaScript plugin file (**Add from a file…**, or **Add the sample plugin**), turns plugins on and off and removes them. The commands of the plugins that are on appear under **Tools › Plugins**. A plugin runs in a worker of its own: it gets the document's text and selection and gives back changed text or a message — it cannot touch files, windows or the program, and it is stopped after 15 seconds. To write one: **Tools › Plugins › New plugin (template)**, edit, then **Install this document as a plugin**; the whole interface (what a plugin gets and returns, shortcut keys, `onOpen` / `onSave`) is in the **Plugin developer guide** (`doc/PluginGuide.en.md`). A plugin file looks like this:
 
   ```js
   export default {
@@ -350,6 +354,10 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 
 - **Problems** (bottom): Markdown (skipped heading levels, empty headings, `#heading` links to nothing, pictures without alt text, unclosed code blocks …), HTML (unclosed tags, stray closing tags, duplicate ids, `<title>` and `<!doctype>` …), JSON syntax errors, trailing spaces, mixed indentation and spelling.
 - **Log** (bottom): a record of opening, saving, auto-save, searches and errors, with **Clear the log**.
+- **Find results** (bottom): what **Find all** and plugins list, by document with the line and the match; a click selects it.
+- **Clipboard history** (right): up to 40 texts copied while the program runs (in other programs too), newest first; a click inserts one at the cursor.
+- **Character codes** (right): 0–255 with decimal, hex, the character and its HTML name (128–159 are the Windows-1252 letters). A click inserts the character; right-click for its HTML name.
+- **Projects** (left): named groups of files and folders. `+` makes one; right-click it to add the current document, the open documents, files or folders. A file opens with a click, a folder shows in the Explorer. **Save as project file…** (`.mtproj`) and **Open project file…** share them.
 - **Structure** (right, Markdown documents only): the headings as a tree, and under each heading its paragraphs, lists (item count), task lists (done count), tables (columns × rows), code blocks (lines), quotes, pictures and rules. The top shows how many of each there are, the section with the cursor is highlighted, and a click goes to that line. It follows your typing. **View › Structure** turns it on and off; for other documents the tab is greyed out.
 
 ## 15. Export and print
@@ -387,6 +395,10 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 
 - **Column ruler** (a toolbar button, View menu): a faint vertical line at column 80 of the editor, so long lines stand out. **Settings › Editor › Column ruler** turns it on or off and sets the column (20–400).
 
+- **Clone / Move to other view** (View menu): Clone shows the current document in the right-hand view too; Move sends it there and shows the next tab on the left.
+- **Text direction** (View menu): right to left `Ctrl+Alt+R`, left to right `Ctrl+Alt+L` — for Arabic and Hebrew, per document.
+- **Explorer right-click menu** (Windows, **Settings › General**): right-clicking a file in Windows Explorer shows **Edit with MyTextMaster**, a folder (or empty space inside one) **Open folder in MyTextMaster** (on Windows 11 under "Show more options"). The installer adds them, Settings switches them off and on, uninstalling removes them. No administrator rights are needed.
+- **Changing shortcuts** (**Help › Shortcuts**): every command with its key. Click a key and press the new combination (`Backspace`: no key, `Esc`: keep); a key another command had moves here. Each row has **Back to the default key** and **Remove the key**, below is **Reset all to defaults**, and **OK** saves.
 - **Split editor (other view)**: a second editor opens at the right of the editor. The list at its top picks the document it shows. With the same document both views edit one text (**Scroll together** if you like); with another you edit two documents side by side. **Close** closes it.
 - **Monitor the file (tail -f)** (desktop): the document is read again every second, what was added shows and the view stays at the end (for log files). Editing is locked meanwhile and the tab shows a monitor icon; press it again to stop.
 - **Indent guides**: a faint vertical line for each indentation step (blank lines inside a block too). **Changed lines**: a bar beside the line numbers — amber for changes not saved yet, green for saved ones. Both are in **Settings › Editor** too.
@@ -432,7 +444,9 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 | `Ctrl+B` / `Ctrl+I` / `Ctrl+K` | Bold / italic / link | `Ctrl+\` | Switch view |
 | `Ctrl+F2` / `F2` | Bookmark / next bookmark | `Ctrl+Shift+W` | WYSIWYG |
 | `Ctrl+Shift+R` / `T` / `P` | Record / stop / play macro | `F7` | Spell check |
-| `F8` / `Shift+F8` | Next / previous misspelling | | |
+| `F8` / `Shift+F8` | Next / previous misspelling | `Alt+F7` / `Alt+Shift+F7` | Find all (document / open documents) |
+| `Alt+1…8` / `Alt+Shift+1…8` | Fold / unfold level | `Alt+H` / `Alt+Shift+H` | Hide lines / show all |
+| `Ctrl+Alt+R` / `Ctrl+Alt+L` | Text direction right to left / left to right | | |
 | `Ctrl+Shift+B` / `J`, `Ctrl+Alt+B` | Left / bottom / right panel | `F1` | User's guide |
 | `Alt+Z` | Word wrap | `Ctrl+Shift+G` | CSV grid ⇄ text |
 | `Ctrl+D` / `Ctrl+R` (grid) | Fill down / right | `Alt+=` (grid) | AutoSum |

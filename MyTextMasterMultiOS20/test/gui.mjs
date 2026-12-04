@@ -459,7 +459,7 @@ check('side and bottom panels collapse and expand from the toolbar and their tit
   await page.click('#menubar .menubar-panels [data-command="bottomPanel"]');
   await page.click('#menubar .menubar-panels [data-command="rightPanel"]');
   await wait(100);
-  expect(await page.eval(`const tabs = [...document.querySelectorAll('[data-panel-head="bottom"] .panel-tab.labeled .panel-tab-label')].map((e) => e.textContent.trim()); return tabs.length === 2 && tabs.every(Boolean) && Boolean(document.querySelector('[data-panel-collapse="bottom"]')) && !document.querySelector('[data-panel-head="bottom"] .panel-name');`), 'bottom panel title bar is not a row of named tabs');
+  expect(await page.eval(`const tabs = [...document.querySelectorAll('[data-panel-head="bottom"] .panel-tab.labeled .panel-tab-label')].map((e) => e.textContent.trim()); return tabs.length === 3 && tabs.every(Boolean) && Boolean(document.querySelector('[data-panel-collapse="bottom"]')) && !document.querySelector('[data-panel-head="bottom"] .panel-name');`), 'bottom panel title bar is not a row of named tabs');
   for (const side of ['left', 'right']) expect(await page.eval(`return Boolean(document.querySelector('[data-panel-head="${side}"] .panel-name') && document.querySelector('[data-panel-head="${side}"] .icon') && document.querySelector('[data-panel-collapse="${side}"]'));`), `${side} title bar incomplete`);
   await shot('09-panels');
 });
@@ -753,7 +753,7 @@ check('bottom panel: Problems and Log are named tabs on the left, controls on th
   await wait(150);
   const head = await rect('[data-panel-head="bottom"]');
   const tabs = await page.eval(`return [...document.querySelectorAll('[data-panel-head="bottom"] .panel-tab.labeled')].map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.panelTab, label: b.querySelector('.panel-tab-label')?.textContent.trim(), left: r.left, width: r.width, active: b.classList.contains('active') }; });`);
-  expect(tabs.length === 2 && tabs[0].id === 'bottom:problems' && tabs[1].id === 'bottom:log', `tabs ${JSON.stringify(tabs)}`);
+  expect(tabs.length === 3 && tabs[0].id === 'bottom:problems' && tabs[1].id === 'bottom:log' && tabs[2].id === 'bottom:results', `tabs ${JSON.stringify(tabs)}`);
   expect(tabs.every((tab) => tab.label && tab.width < 200), 'tabs need a name and their own width');
   expect(tabs[0].left - head.left < 20, 'tabs do not start at the left');
   expect(tabs[0].active && !tabs[1].active, 'Problems is not the open tab');
@@ -1326,6 +1326,196 @@ check('tab row: + and < > are always shown; with many tabs > scrolls the row and
   expect((await app(`return app.state.docs.length;`)) === count + 1, '+ did not open a new document');
   const made = await app(`const d = app.activeDoc(); return d.kind + ' ' + d.name;`);
   expect(/^text .*\.txt$/.test(made), `+ made "${made}", not a plain text (.txt) document`);
+});
+
+check('side panel title bars keep their collapse button in view at the narrowest width; collapsed panels keep the expand button', async () => {
+  await app(`await app.newDocument('text', 'x\\n'); app.updateSettings({ leftOpen: true, rightOpen: true, rightWidth: 240, outlineWidth: 180, rightTab: 'ascii', leftTab: 'projects' }); return true;`);
+  await wait(200);
+  for (const side of ['left', 'right']) {
+    const geo = await page.eval(`const p = document.querySelector('#${side}-panel').getBoundingClientRect(); const c = document.querySelector('[data-panel-collapse="${side}"]').getBoundingClientRect(); const tabs = [...document.querySelectorAll('[data-panel-head="${side}"] .panel-tab')].map((t) => t.getBoundingClientRect()); return { p: [p.left, p.right], c: [c.left, c.right, c.width], tabsIn: tabs.every((t) => t.left >= p.left - 1 && t.right <= c.left + 1), active: (() => { const a = document.querySelector('[data-panel-head="${side}"] .panel-tab.active').getBoundingClientRect(); return a.left >= p.left - 1 && a.right <= c.left + 1; })() };`);
+    expect(geo.c[2] >= 20 && geo.c[0] >= geo.p[0] && geo.c[1] <= geo.p[1] + 1, `${side}: collapse button outside the panel ${JSON.stringify(geo)}`);
+    expect(geo.active, `${side}: the open tab is not in view ${JSON.stringify(geo)}`);
+    expect(side === 'left' || geo.tabsIn, `${side}: tab icons run under the collapse button ${JSON.stringify(geo)}`);
+  }
+  await app(`app.updateSettings({ leftOpen: false, rightOpen: false }); return true;`);
+  await wait(150);
+  for (const side of ['left', 'right']) expect(await page.eval(`const b = document.querySelector('[data-panel-expand="${side}"]'); if (!b) return false; const r = b.getBoundingClientRect(); return r.width >= 20 && r.left >= 0 && r.right <= innerWidth;`), `${side}: no expand button when collapsed`);
+  await app(`app.updateSettings({ leftOpen: true, rightOpen: false, rightWidth: 300, outlineWidth: 260, rightTab: 'info', leftTab: 'outline' }); return true;`);
+});
+
+check('Notepad++ tools: no two commands share a shortcut key', async () => {
+  const clashes = await app(`const keys = {}; for (const [id, c] of Object.entries(app.commands)) if (c.key) keys[id] = c.key; const by = {}; for (const [id, k] of Object.entries(keys)) { const n = k.split('+').sort().join('+'); (by[n] ??= []).push(id); } return Object.entries(by).filter(([, ids]) => ids.length > 1);`);
+  expect(!clashes.length, `shared keys: ${JSON.stringify(clashes)}`);
+});
+
+check('fold level: Alt+2 folds the level-2 blocks, Alt+Shift+2 unfolds them; the View menu has both submenus', async () => {
+  await app(`await app.newDocument('markdown', '# A\\n\\ntext\\n\\n## B\\n\\nb text\\n\\n## C\\n\\nc text\\n\\n# D\\n\\nd\\n'); return true;`);
+  await wait(200);
+  await page.eval(`window.__mytextmaster.editor().focus(); return 1;`);
+  await page.key('2', { alt: true });
+  await page.waitFor(`document.querySelectorAll('#editor-host .cm-foldPlaceholder').length === 2`, 3000);
+  await page.key('2', { alt: true, shift: true });
+  await page.waitFor(`document.querySelectorAll('#editor-host .cm-foldPlaceholder').length === 0`, 3000);
+  await app(`app.run('foldLevel1'); return true;`);
+  await page.waitFor(`document.querySelectorAll('#editor-host .cm-foldPlaceholder').length === 2`, 3000);
+  await app(`app.run('unfoldAll'); return true;`);
+});
+
+check('find all: in the document and in all open documents, listed in Find results; a click selects the match; the search bar has the buttons', async () => {
+  await app(`app.state.docs.splice(0); await app.newDocument('text', 'other foo\\n'); await app.newDocument('text', 'foo bar foo\\nnone\\nFOO end\\n'); const v = app.editor().view; v.dispatch({ selection: { anchor: 0, head: 3 } }); return true;`);
+  await app(`app.run('findAllInDoc'); return true;`);
+  await page.waitFor(`document.querySelectorAll('#bottom-panel [data-find-hit]').length === 3`, 3000);
+  expect(await app(`return app.settings().bottomTab === 'results' && app.state.findResults.total === 3;`), 'results tab not shown with 3 matches');
+  await page.eval(`document.querySelectorAll('#bottom-panel [data-find-hit]')[2].click(); return 1;`);
+  await wait(150);
+  const sel = await app(`const s = app.editor().view.state.selection.main; return [s.from, s.to];`);
+  expect(sel[0] === 17 && sel[1] === 20, `third match not selected: ${sel}`);
+  await app(`app.run('findAllInOpen'); return true;`);
+  await page.waitFor(`document.querySelectorAll('#bottom-panel [data-find-hit]').length === 4`, 3000);
+  expect((await page.eval(`return document.querySelectorAll('#bottom-panel .result-file').length;`)) === 2, 'not grouped by document');
+  await app(`app.run('find'); return true;`);
+  await page.waitFor(`document.querySelectorAll('.cm-search [data-find-all]').length === 2`, 2000);
+  await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1;`);
+});
+
+check('hide lines: the selected lines go behind a bar (text unchanged); a click on the bar shows them', async () => {
+  await app(`await app.newDocument('text', 'one\\ntwo\\nthree\\nfour\\nfive\\n'); const v = app.editor().view; v.dispatch({ selection: { anchor: v.state.doc.line(2).from, head: v.state.doc.line(3).to } }); return true;`);
+  expect(!(await app(`return app.commands.showHiddenLines.enabled();`)), 'Show hidden lines is on with nothing hidden');
+  await app(`app.run('hideLines'); return true;`);
+  await page.waitFor(`document.querySelector('#editor-host .cm-hidden-lines')`, 2000);
+  const visible = await page.eval(`return [...document.querySelectorAll('#editor-host .cm-line')].map((e) => e.textContent).join('|');`);
+  expect(!visible.includes('two') && !visible.includes('three') && visible.includes('four'), `lines still shown: ${visible}`);
+  expect((await app(`return app.editor().view.state.doc.toString();`)) === 'one\ntwo\nthree\nfour\nfive\n', 'hiding changed the text');
+  await page.eval(`document.querySelector('#editor-host .cm-hidden-lines').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return 1;`);
+  await page.waitFor(`!document.querySelector('#editor-host .cm-hidden-lines')`, 2000);
+});
+
+check('text direction: Ctrl+Alt+R makes the document right-to-left, Ctrl+Alt+L back; each document keeps its own', async () => {
+  await app(`await app.newDocument('text', 'שלום abc\\n'); return true;`);
+  await app(`app.run('textRtl'); return true;`);
+  expect(await page.eval(`return document.querySelector('#editor-host .cm-content').getAttribute('dir') === 'rtl';`), 'not right to left');
+  await app(`await app.newDocument('text', 'ltr doc\\n'); return true;`);
+  await wait(100);
+  expect(await page.eval(`return document.querySelector('#editor-host .cm-content').getAttribute('dir') === 'ltr';`), 'the next document is rtl too');
+  await app(`app.run('textLtr'); return true;`);
+});
+
+check('other view: Clone shows the same document beside it; Move shows it there and the main view the next tab', async () => {
+  await app(`app.state.docs.splice(0); await app.newDocument('text', 'first\\n'); await app.newDocument('text', 'second\\n'); return true;`);
+  const second = await app(`return app.activeDoc().id;`);
+  await app(`await app.commands.moveToOtherView.run(); return true;`);
+  await wait(200);
+  expect(await app(`return app.split().open && app.split().doc.id === ${second} && app.activeDoc().id !== ${second};`), 'move did not put the document in the other view and switch the main view');
+  await app(`await app.commands.splitEditor.run(); return true;`);
+  await app(`await app.commands.cloneToOtherView.run(); return true;`);
+  await wait(150);
+  expect(await app(`return app.split().open && app.split().doc.id === app.activeDoc().id;`), 'clone does not show the same document');
+  await app(`await app.commands.splitEditor.run(); return true;`);
+});
+
+check('clipboard history: a copy lands in the right panel list; a click types it at the cursor', async () => {
+  await app(`app.state.clipHistory = []; await app.newDocument('text', 'copy me please\\n'); const v = app.editor().view; v.dispatch({ selection: { anchor: 0, head: 7 } }); return true;`);
+  await page.eval(`document.dispatchEvent(new Event('copy')); return 1;`);
+  await wait(50);
+  expect((await app(`return app.state.clipHistory[0];`)) === 'copy me', 'copy not recorded');
+  await app(`app.run('clipboardHistory'); return true;`);
+  await page.waitFor(`document.querySelector('#right-panel [data-clip="0"]')`, 2000);
+  await app(`const v = app.editor().view; v.dispatch({ selection: { anchor: v.state.doc.length } }); return true;`);
+  await page.eval(`document.querySelector('#right-panel [data-clip="0"]').click(); return 1;`);
+  await wait(80);
+  expect((await app(`return app.editor().view.state.doc.toString();`)).endsWith('copy me'), 'clip not typed at the cursor');
+});
+
+check('character codes: 256 rows with Dec / Hex / Char / HTML; a click types the character', async () => {
+  await app(`await app.newDocument('text', ''); app.run('asciiPanel'); return true;`);
+  await page.waitFor(`document.querySelectorAll('#right-panel [data-ascii]').length === 256`, 2000);
+  await page.eval(`document.querySelector('#right-panel [data-ascii="65"]').click(); document.querySelector('#right-panel [data-ascii="169"]').click(); return 1;`);
+  await wait(80);
+  expect((await app(`return app.editor().view.state.doc.toString();`)) === 'A©', 'characters not typed');
+  expect(await page.eval(`return document.querySelector('#right-panel [data-ascii="169"]').textContent.includes('&copy;');`), 'HTML name missing');
+  await app(`app.updateSettings({ rightOpen: false }); return true;`);
+});
+
+check('projects: + makes a named project in the left panel; its menu has the add / open / remove commands', async () => {
+  await app(`localStorage.removeItem('mytextmaster.projects'); app.state.projects = []; app.run('projectsPanel'); return true;`);
+  await page.waitFor(`document.querySelector('#left-panel [data-project="new"]')`, 2000);
+  await page.eval(`document.querySelector('#left-panel [data-project="new"]').click(); return 1;`);
+  await page.waitFor(`document.querySelector('[data-dialog="form"]')`, 2000);
+  await page.eval(`const box = document.querySelector('[data-dialog="form"]'); box.querySelector('[data-field="value"]').value = 'Book'; box.querySelector('[data-dialog-button="ok"]').click(); return 1;`);
+  await page.waitFor(`[...document.querySelectorAll('#left-panel [data-project-id]')].some((e) => e.textContent.includes('Book'))`, 2000);
+  expect(JSON.parse(await page.eval(`return localStorage.getItem('mytextmaster.projects');`)).length === 1, 'project not stored');
+  await page.eval(`const r = document.querySelector('#left-panel [data-project-id]'); const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 10, clientY: b.top + 5, button: 2 })); return 1;`);
+  await page.waitFor(`document.querySelector('.menu-layer .menu-item')`, 2000);
+  const icons = await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item [data-icon]')].map((e) => e.dataset.icon);`);
+  expect(['folderOpen', 'plus', 'closeAll', 'file', 'folder', 'edit', 'exportFile', 'trash'].every((i) => icons.includes(i)), `project menu: ${icons}`);
+  await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1;`);
+  await app(`localStorage.removeItem('mytextmaster.projects'); app.state.projects = []; app.updateSettings({ leftTab: 'outline' }); return true;`);
+});
+
+check('character sets: Encoding has Reopen with and Convert to, by script group', async () => {
+  await app(`await app.newDocument('text', 'x\\n'); return true;`);
+  await page.eval(`document.querySelector('#statusbar [data-status="encoding"]').click(); return 1;`);
+  await page.waitFor(`document.querySelector('.menu-layer .menu-item')`, 2000);
+  const labels = await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item')].map((e) => e.textContent.trim());`);
+  expect(labels.some((l) => l.includes('다시 열기') || l.includes('Reopen')) && labels.some((l) => l.includes('변환') || l.includes('Convert')), `encoding menu: ${labels}`);
+  await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1;`);
+});
+
+check('shortcut mapper: give a command a new key, OK, and the key runs it; Reset all brings the defaults back', async () => {
+  await app(`await app.newDocument('text', 'abc\\n'); app.run('shortcuts'); return true;`);
+  await page.waitFor(`document.querySelector('[data-dialog="shortcuts"] [data-keymap-key="hideLines"]')`, 3000);
+  expect((await page.eval(`return document.querySelectorAll('[data-dialog="shortcuts"] [data-keymap-row]').length;`)) > 150, 'not every command is listed');
+  await page.eval(`document.querySelector('[data-keymap-key="hideLines"]').click(); return 1;`);
+  await page.key('K', { ctrl: true, alt: true });
+  await wait(50);
+  expect((await page.eval(`return document.querySelector('[data-keymap-key="hideLines"]').textContent;`)).includes('K'), 'the new key was not recorded');
+  await page.eval(`document.querySelector('[data-dialog="shortcuts"] [data-dialog-button="ok"]').click(); return 1;`);
+  await wait(150);
+  expect((await app(`return app.commands.hideLines.key;`)) === 'Ctrl+Alt+K', 'key not saved');
+  await page.eval(`window.__mytextmaster.editor().focus(); return 1;`);
+  await page.key('K', { ctrl: true, alt: true });
+  await page.waitFor(`document.querySelector('#editor-host .cm-hidden-lines')`, 2000);
+  await app(`app.run('showHiddenLines'); app.run('shortcuts'); return true;`);
+  await page.waitFor(`document.querySelector('[data-dialog="shortcuts"] [data-dialog-button="defaults"]')`, 3000);
+  await page.eval(`document.querySelector('[data-dialog="shortcuts"] [data-dialog-button="defaults"]').click(); return 1;`);
+  await page.eval(`document.querySelector('[data-dialog="shortcuts"] [data-dialog-button="ok"]').click(); return 1;`);
+  await wait(150);
+  expect((await app(`return app.commands.hideLines.key;`)) === 'Alt+H' && (await page.eval(`return localStorage.getItem('mytextmaster.shortcuts');`)) === '{}', 'defaults not back');
+});
+
+check('plugin interface v2: install the current document as a plugin, its key, results, storage and select work', async () => {
+  const source = `export default { name: 'GUI v2', apiVersion: 2, version: '2.0', commands: [
+    { id: 'todo', label: 'TODOs', key: 'Ctrl+Alt+Y', run(ctx) { const results = []; ctx.text.split('\\n').forEach((l, i) => { const c = l.indexOf('TODO'); if (c >= 0) results.push({ line: i + 1, col: c + 1, length: 4 }); }); return { results, storage: { runs: (ctx.storage.runs ?? 0) + 1 } }; } },
+    { id: 'sel', label: 'Select 2-5', run: () => ({ select: { from: 2, to: 5 }, log: 'selected' }) },
+    { id: 'ctx', label: 'ctx', run: (ctx) => ({ insert: [ctx.apiVersion, ctx.kind, ctx.cursor.line, ctx.documents.length > 0, ctx.event].join(',') }) },
+  ], onSave(ctx) { return {}; } };`;
+  await app(`localStorage.removeItem('mytextmaster.plugins'); localStorage.removeItem('mytextmaster.pluginData'); await app.newDocument('text', ${JSON.stringify(source)}); app.run('pluginInstallCurrent'); return true;`);
+  await page.waitFor(`window.__mytextmaster.plugins().some((p) => p.name === 'GUI v2')`, 6000);
+  const info = await app(`const p = app.plugins().find((x) => x.name === 'GUI v2'); return [p.version, p.hooks.join(), p.commands.map((c) => c.key ?? '').join()];`);
+  expect(info[0] === '2.0' && info[1] === 'onSave' && info[2].startsWith('Ctrl+Alt+Y'), `plugin record: ${JSON.stringify(info)}`);
+  await app(`await app.newDocument('text', 'a\\nb TODO\\nTODO c\\n'); return true;`);
+  await page.eval(`window.__mytextmaster.editor().focus(); return 1;`);
+  await page.key('Y', { ctrl: true, alt: true });
+  await page.waitFor(`window.__mytextmaster.state.findResults?.total === 2`, 6000);
+  await app(`await app.runPlugin('GUI v2', 'todo'); return true;`);
+  expect(JSON.parse(await page.eval(`return localStorage.getItem('mytextmaster.pluginData');`))[await app(`return app.plugins().find((x) => x.name === 'GUI v2').id;`)].runs === 2, 'storage not kept between runs');
+  await app(`await app.runPlugin('GUI v2', 'sel'); return true;`);
+  expect((await app(`const s = app.editor().view.state.selection.main; return s.from + '-' + s.to;`)) === '2-5', 'select not applied');
+  await app(`app.editor().view.dispatch({ selection: { anchor: 0 } }); await app.runPlugin('GUI v2', 'ctx'); return true;`);
+  expect((await app(`return app.editor().view.state.doc.toString();`)).startsWith('2,text,1,true,command'), 'context fields wrong');
+  // Installing again (same name) replaces it instead of adding a second one.
+  await app(`await app.newDocument('text', ${JSON.stringify(source.replace("version: '2.0'", "version: '2.1'"))}); app.run('pluginInstallCurrent'); return true;`);
+  await page.waitFor(`window.__mytextmaster.plugins().filter((p) => p.name === 'GUI v2').length === 1 && window.__mytextmaster.plugins().find((p) => p.name === 'GUI v2').version === '2.1'`, 6000);
+  await app(`localStorage.removeItem('mytextmaster.plugins'); localStorage.removeItem('mytextmaster.pluginData'); return true;`);
+});
+
+check('plugin developer tools: New plugin opens the template; the guide opens read-only', async () => {
+  await app(`app.run('pluginNew'); return true;`);
+  await page.waitFor(`window.__mytextmaster.activeDoc()?.name === 'my-plugin.js'`, 3000);
+  expect((await app(`return app.editor().view.state.doc.toString();`)).includes('apiVersion: 2'), 'template not opened');
+  await app(`app.run('pluginGuide'); return true;`);
+  await page.waitFor(`/PluginGuide/.test(window.__mytextmaster.activeDoc()?.name ?? '')`, 3000);
+  expect(await app(`return app.activeDoc().readOnly === true && app.editor().view.state.doc.toString().includes('onSave');`), 'guide not opened read-only');
 });
 
 check('emoji palette under the left panel: a click types the emoji at the cursor, categories switch, recent list, fold', async () => {

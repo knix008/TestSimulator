@@ -1716,3 +1716,21 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .dt-groups .icon-group { display: block; }
 .dt-groups .icon-group > h3 { margin: 0 0 3px; }
 .icon-tile { width: 50px; height: 38px; }
+
+/* Help › Shortcuts — the shortcut mapper: a filter row, every command with its key, a note line. */
+.keymap-dialog .popup-body, .keymap-dialog .dialog-body { display: flex; flex-direction: column; min-height: 0; gap: 8px; }
+.keymap-tools { display: flex; align-items: center; gap: 12px; flex: none; }
+.keymap-tools .search-box { flex: 1; }
+.keymap-only { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 0.92em; }
+.keymap-list { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; scrollbar-width: thin; }
+.keymap-row { display: grid; grid-template-columns: 18px 1fr 180px 26px 26px; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 45%, transparent); font-size: 0.92em; }
+.keymap-row[hidden] { display: none; }
+.keymap-row.changed .keymap-label { font-weight: 600; color: var(--accent); }
+.keymap-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.keymap-key { height: 24px; font-family: Consolas, Menlo, monospace; font-size: 0.86em; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--surface2); color: var(--text); cursor: pointer; text-align: center; }
+.keymap-key.empty { color: var(--muted); }
+.keymap-key.capturing { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface2)); }
+.keymap-note { margin: 0; min-height: 1.4em; font-size: 0.9em; color: var(--muted); flex: none; }
+.keymap-note.warn { color: var(--warning); }
+.keymap-extra { flex: none; font-size: 0.9em; }
+.keymap-extra summary { display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--muted); }

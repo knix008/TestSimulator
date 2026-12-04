@@ -49,6 +49,9 @@ export async function chooseSavePath(labels, suggested, kind) {
 }
 
 /** { text, encoding, bom, mtime, size } — the text decoded by Rust (UTF-8, UTF-16 or the Korean code page). */
+/** A file read again as a chosen character set (Encoding › Character sets › Reopen with). */
+export const readFileAs = (path, encoding) => invoke('read_text_file_as', { path, encoding });
+
 export async function readFile(file) {
   if (file.handle || file.file) return webRead(file);
   return invoke('read_text_file', { path: file.path });
@@ -111,6 +114,11 @@ export async function chooseFolder(directory) {
 export const fileStat = (path) => (desktop ? invoke('file_stat', { path }) : Promise.resolve(null));
 export const pathsExist = (paths) => (desktop ? invoke('paths_exist', { paths }) : Promise.resolve(paths.map(() => true)));
 export const startupFiles = () => (desktop ? invoke('startup_files') : Promise.resolve([]));
+/** A folder the program was started with (Explorer › Open folder in MyTextMaster), or null. */
+export const startupFolder = () => (desktop ? invoke('startup_folder') : Promise.resolve(null));
+/** The Windows Explorer menu entries: { available, enabled }. */
+export const shellMenuStatus = () => (desktop ? invoke('shell_menu_status') : Promise.resolve({ available: false, enabled: false }));
+export const setShellMenu = (enable, labels) => invoke('shell_menu_set', { enable, labels });
 export const appInfo = () => (desktop ? invoke('app_info') : Promise.resolve(null));
 export const openExternal = (target) => (desktop ? invoke('open_external', { target }) : Promise.resolve(globalThis.open(target, '_blank', 'noopener')));
 /** Lets the preview show pictures from the document's folder (asset protocol). */
@@ -373,6 +381,22 @@ export async function exportAs(suggested, label, extensions, data, mime) {
 }
 
 /** One script file's text (a plugin): an Open dialog for .js files; null when cancelled. */
+/** One text file of a kind (a session, a project): { path, text }, or null when cancelled. */
+export async function chooseTextFile(label, extensions) {
+  if (!desktop) {
+    return new Promise((resolve) => {
+      const input = Object.assign(document.createElement('input'), { type: 'file', accept: extensions.map((e) => `.${e}`).join(',') });
+      input.addEventListener('change', () => { const file = input.files?.[0]; if (!file) resolve(null); else file.text().then((text) => resolve({ path: null, name: file.name, text }), () => resolve(null)); });
+      input.click();
+    });
+  }
+  const { dialog } = await api();
+  const path = await dialog.open({ multiple: false, directory: false, filters: [{ name: label, extensions }] });
+  if (!path) return null;
+  const data = await invoke('read_text_file', { path });
+  return { path, name: baseName(path), text: data.text ?? '' };
+}
+
 export async function chooseScriptText() {
   if (!desktop) {
     return new Promise((resolve) => {

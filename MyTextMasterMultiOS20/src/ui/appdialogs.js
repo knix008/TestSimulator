@@ -5,12 +5,25 @@
 import appIcon from '../../assets/icon-256.png';
 import { openDialog, confirmDialog } from './dialog.js';
 import { escapeHtml, keyLabel } from './dom.js';
+import { isModifierKey, keyOf } from '../domain/keys.js';
 import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
 import { DEFAULTS, EDITOR_FONTS, PREVIEW_STYLES, TAB_SIZES, ANIMATION_INTERVALS } from '../domain/settings.js';
 import { THEMES, LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
 import { addWords, isWord, parseWordList } from '../domain/userdict.js';
-import { download, appInfo } from '../platform/native.js';
+import { download, appInfo, desktop, setShellMenu, shellMenuStatus } from '../platform/native.js';
+
+/** Settings › General: the Explorer menu switch shows what the registry says (Windows only). */
+async function showShellMenu(box) {
+  const input = box.querySelector('[data-shell-menu]');
+  if (!input) return;
+  const status = await shellMenuStatus().catch(() => ({ available: false, enabled: false }));
+  if (!input.isConnected) return;
+  input.checked = status.enabled;
+  input.disabled = !status.available;
+  const note = box.querySelector('[data-shell-note]');
+  if (note) note.textContent = status.available ? '' : t('shell.windowsOnly');
+}
 import { runInWindow, useWindows } from './winbridge.js';
 import { intervalLabel } from './startpage.js';
 import { ANIMATION_KINDS } from './background.js';
@@ -53,6 +66,8 @@ function pane(tab, s, words = []) {
       row('panelBottom', t('action.bottomPanel'), toggle('bottomOpen', s.bottomOpen)),
       row('pinTop', t('action.alwaysOnTop'), toggle('alwaysOnTop', s.alwaysOnTop)),
       row('eye', t('explorer.hidden'), toggle('showHidden', s.showHidden)),
+      // Windows: "Edit with MyTextMaster" in the Explorer right-click menu (the switch reads the registry when shown).
+      ...(desktop ? [row('explorer', t('settings.shellMenu'), '<label class="switch-wrap"><input type="checkbox" data-shell-menu disabled/><span class="switch"></span></label><span class="muted" data-shell-note></span>', t('settings.shellMenuTip'))] : []),
     ].join('');
     case 'appearance': {
       // Small theme buttons: the system setting and the custom theme, then 20 dark and 20 light.
@@ -187,6 +202,7 @@ export async function renderSettings(app, first = 'general') {
     box.querySelector('.tabs').innerHTML = TABS.map(([id, glyph]) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-settings-tab="${id}">${icon(glyph)}<span>${escapeHtml(t(`settings.tab.${id}`))}</span></button>`).join('');
     box.querySelector('.settings-pane').innerHTML = paneFor(tab);
     dictFilter = ''; // the pane comes back with an empty "find a word" box
+    if (tab === 'general') showShellMenu(box);
   };
   /** A colour of the custom theme changed (or all of them): the custom theme is used from then on. */
   const setCustom = (box, patch) => {
@@ -202,6 +218,15 @@ export async function renderSettings(app, first = 'general') {
     onMount: (box) => {
       draw(box);
 
+      box.addEventListener('change', (event) => {
+        if (!event.target.matches('[data-shell-menu]')) return;
+        const on = event.target.checked;
+        event.target.disabled = true;
+        setShellMenu(on, { file: t('shell.editWith'), folder: t('shell.openFolder') })
+          .then((status) => app.notify('success', t(status.enabled ? 'shell.added' : 'shell.removed')))
+          .catch((error) => app.notify('error', String(error?.message ?? error)))
+          .finally(() => showShellMenu(box));
+      });
       box.addEventListener('click', (event) => {
         const button = event.target.closest('[data-settings-tab]');
         if (button) { tab = button.dataset.settingsTab; draw(box); return; }
@@ -355,30 +380,101 @@ export async function renderStats({ name, rows, selected }) {
 }
 
 /** The list is made from the main window's commands; the dialog only shows it. */
-export function openShortcuts(app) {
-  const groups = [
-    ['file', ['new', 'open', 'openFolder', 'save', 'saveAs', 'saveAll', 'exportHtml', 'print', 'closeTab']],
-    ['edit', ['undo', 'redo', 'find', 'replace', 'findInFiles', 'gotoLine', 'duplicateLine', 'toggleComment', 'indentMore', 'indentLess', 'joinLines', 'dateTime', 'bookmarkToggle', 'bookmarkNext', 'bookmarkPrev', 'columnEditor', 'markNext', 'markPrev']],
-    ['format', ['bold', 'italic', 'strike', 'inlineCode', 'heading1', 'heading2', 'heading3', 'paragraph', 'bulletList', 'orderedList', 'taskList', 'quote', 'link', 'image', 'codeBlock', 'formatHtml']],
-    ['view', ['cycleView', 'viewWysiwyg', 'leftPanel', 'rightPanel', 'bottomPanel', 'explorer', 'outline', 'problems', 'wordWrap', 'minimap', 'columnRuler', 'foldAll', 'unfoldAll', 'zoomIn', 'zoomOut', 'zoomReset', 'focusMode', 'spellCheck', 'settings', 'userGuide']],
-    ['macro', ['macroRecord', 'macroStop', 'macroPlay']],
-    ['tools', ['runCommand']],
-  ];
+/**
+ * Help › Shortcuts — the shortcut mapper (Notepad++'s Settings › Shortcut Mapper): every command with its
+ * key. Click a key and press the new one (Backspace / Delete: no key, Esc: keep); a key another command
+ * had moves here and that command loses it. Reset puts one key (or all) back. OK saves; the app stores
+ * only what differs from the shipped keys (domain/keys.js).
+ */
+export async function openShortcuts(app) {
+  const defaults = app.defaultKeys();
+  const rows = Object.entries(app.commands)
+    .filter(([id, c]) => c.label && !/Menu$/.test(id) && id !== 'theme')
+    .map(([id, c]) => ({ id, icon: c.icon, label: t(c.label, c.labelParams), key: c.key ?? '', def: defaults[id] ?? '' }))
+    .sort((a, b) => a.label.localeCompare(b.label, getLanguage()));
   const extra = [['Ctrl+Tab', t('shortcut.nextTab')], ['Ctrl+Shift+Tab', t('shortcut.prevTab')], ['Alt+↑ / Alt+↓', t('shortcut.moveLine')], ['Ctrl+D', t('shortcut.selectNext')], ['Alt+' + t('shortcut.click'), t('shortcut.multiCursor')], ['Alt', t('shortcut.menu')]];
-  const params = {
-    groups: groups.map(([menu, ids]) => ({ menu, rows: ids.filter((id) => app.commands[id]?.key).map((id) => [app.commands[id].icon, t(app.commands[id].label), app.commands[id].key]) })),
-    extra,
-  };
-  return useWindows() ? runInWindow('shortcuts', params, { title: t('action.shortcuts'), width: 760, height: 620, fixed: true }) : renderShortcuts(params);
+  const params = { rows, extra };
+  const result = await (useWindows() ? runInWindow('shortcuts', params, { title: t('action.shortcuts'), width: 760, height: 640, fixed: true }) : renderShortcuts(params));
+  if (result && typeof result === 'object' && result.keys) app.setShortcuts(result.keys);
 }
 
-export async function renderShortcuts({ groups, extra }) {
-  await openDialog({
-    id: 'shortcuts', title: t('action.shortcuts'), icon: 'keyboard', width: 760, height: 620, className: 'shortcuts-dialog',
-    body: `<div class="shortcut-columns">${groups.map(({ menu, rows }) => `<section><h3>${icon({ file: 'file', edit: 'edit', format: 'bold', view: 'eye', macro: 'macroRecord' }[menu])}<span>${escapeHtml(t(`menu.${menu}`))}</span></h3>${rows.map(([glyph, label, key]) => `<div class="shortcut-row">${icon(glyph)}<span>${escapeHtml(label)}</span><kbd>${escapeHtml(keyLabel(key))}</kbd></div>`).join('')}</section>`).join('')}
-      <section><h3>${icon('keyboard')}<span>${escapeHtml(t('shortcut.editor'))}</span></h3>${extra.map(([key, label]) => `<div class="shortcut-row">${icon('dot')}<span>${escapeHtml(label)}</span><kbd>${escapeHtml(keyLabel(key))}</kbd></div>`).join('')}</section></div>`,
-    buttons: [{ id: 'ok', label: t('action.ok'), icon: 'check', primary: true }],
+const normKey = (k) => String(k).split('+').sort().join('+');
+
+export async function renderShortcuts({ rows, extra }) {
+  const keys = Object.fromEntries(rows.map((r) => [r.id, r.key]));
+  const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+  let capturing = null;
+  let box = null;
+  const keyText = (k) => (k ? keyLabel(k) : '—');
+  const note = (text, warn = false) => { const el = box?.querySelector('[data-keymap-note]'); if (el) { el.textContent = text; el.classList.toggle('warn', warn); } };
+  const drawRow = (id) => {
+    const row = box?.querySelector(`[data-keymap-row="${id}"]`);
+    if (!row) return;
+    const k = keys[id];
+    row.classList.toggle('changed', (k || '') !== (byId[id].def || ''));
+    const b = row.querySelector('[data-keymap-key]');
+    b.textContent = capturing === id ? t('keymap.press') : keyText(k);
+    b.classList.toggle('capturing', capturing === id);
+    b.classList.toggle('empty', !k);
+  };
+  const drawAll = () => rows.forEach((r) => drawRow(r.id));
+  const assign = (id, key) => {
+    let moved = null;
+    if (key) {
+      for (const other of Object.keys(keys)) if (other !== id && keys[other] && normKey(keys[other]) === normKey(key)) { keys[other] = ''; moved = other; drawRow(other); }
+    }
+    keys[id] = key;
+    drawRow(id);
+    if (moved) note(t('keymap.moved', { key: keyLabel(key), from: byId[moved].label }), true);
+    else note(key ? t('keymap.set', { key: keyLabel(key), name: byId[id].label }) : t('keymap.cleared', { name: byId[id].label }));
+  };
+  const onKey = (event) => {
+    if (!capturing) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (isModifierKey(event.key)) return;
+    const id = capturing;
+    capturing = null;
+    if (event.key === 'Escape') { drawRow(id); note(''); return; }
+    if ((event.key === 'Backspace' || event.key === 'Delete') && !event.ctrlKey && !event.altKey && !event.shiftKey) { assign(id, ''); return; }
+    assign(id, keyOf(event));
+  };
+  const list = rows.map((r) => `<div class="keymap-row" data-keymap-row="${r.id}" data-search="${escapeHtml(`${r.label} ${r.id}`.toLowerCase())}">${icon(r.icon || 'dot')}<span class="keymap-label" title="${escapeHtml(r.label)}">${escapeHtml(r.label)}</span><button type="button" class="keymap-key" data-keymap-key="${r.id}" title="${escapeHtml(t('keymap.clickTip'))}"></button><button type="button" class="icon-button" data-keymap-reset="${r.id}" title="${escapeHtml(t('keymap.reset'))}${r.def ? ` (${escapeHtml(keyLabel(r.def))})` : ''}">${icon('undo')}</button><button type="button" class="icon-button" data-keymap-clear="${r.id}" title="${escapeHtml(t('keymap.clear'))}">${icon('close')}</button></div>`).join('');
+  const answer = await openDialog({
+    id: 'shortcuts', title: t('action.shortcuts'), icon: 'keyboard', width: 760, height: 640, className: 'shortcuts-dialog keymap-dialog',
+    body: `<div class="keymap-tools"><div class="search-box">${icon('search')}<input type="search" data-keymap-filter placeholder="${escapeHtml(t('keymap.filter'))}" /></div><label class="keymap-only"><input type="checkbox" data-keymap-only /> ${escapeHtml(t('keymap.onlyKeys'))}</label></div>
+      <div class="keymap-list" role="list">${list}</div>
+      <p class="keymap-note" data-keymap-note>${escapeHtml(t('keymap.hint'))}</p>
+      <details class="keymap-extra"><summary>${icon('keyboard')}<span>${escapeHtml(t('shortcut.editor'))}</span></summary>${extra.map(([key, label]) => `<div class="shortcut-row">${icon('dot')}<span>${escapeHtml(label)}</span><kbd>${escapeHtml(keyLabel(key))}</kbd></div>`).join('')}</details>`,
+    buttons: [{ id: 'defaults', label: t('keymap.resetAll'), icon: 'undo', danger: true }, { id: 'cancel', label: t('action.cancel'), icon: 'close' }, { id: 'ok', label: t('action.ok'), icon: 'check', primary: true }],
+    onMount(el) {
+      box = el;
+      drawAll();
+      // On the window, capture phase: before the dialog's own Esc / Enter handling on the document.
+      el.ownerDocument.defaultView.addEventListener('keydown', onKey, true);
+      const filter = () => {
+        const q = el.querySelector('[data-keymap-filter]').value.trim().toLowerCase();
+        const only = el.querySelector('[data-keymap-only]').checked;
+        for (const row of el.querySelectorAll('[data-keymap-row]')) row.hidden = Boolean((q && !row.dataset.search.includes(q) && !(keys[row.dataset.keymapRow] || '').toLowerCase().includes(q)) || (only && !keys[row.dataset.keymapRow]));
+      };
+      el.querySelector('[data-keymap-filter]').addEventListener('input', filter);
+      el.querySelector('[data-keymap-only]').addEventListener('change', filter);
+      el.addEventListener('click', (event) => {
+        const k = event.target.closest('[data-keymap-key]');
+        if (k) { const prev = capturing; capturing = k.dataset.keymapKey; if (prev) drawRow(prev); drawRow(capturing); note(t('keymap.hint')); return; }
+        const reset = event.target.closest('[data-keymap-reset]');
+        if (reset) { capturing = null; assign(reset.dataset.keymapReset, byId[reset.dataset.keymapReset].def); return; }
+        const clear = event.target.closest('[data-keymap-clear]');
+        if (clear) { capturing = null; assign(clear.dataset.keymapClear, ''); }
+      });
+    },
+    onButton(id) {
+      if (id === 'defaults') { capturing = null; for (const r of rows) keys[r.id] = r.def; drawAll(); note(t('keymap.allReset')); return false; }
+      return true;
+    },
   });
+  box?.ownerDocument.defaultView?.removeEventListener('keydown', onKey, true);
+  return answer === 'ok' ? { keys } : 'cancel';
 }
 
 /** The user's dictionary: words the spell checker accepts. Add, remove, import and export (one word per line). */

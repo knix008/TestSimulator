@@ -22,6 +22,11 @@
    otherwise the tabs, the problem counts and the button labels spread across the bar. */
 .panel-title span:not(.panel-name) { flex: none; overflow: visible; }
 .panel-tabs { display: inline-flex; gap: 1px; flex: none; }
+/* A side panel's tab icons may run out of room (six on the right): they shrink into a row that scrolls
+   sideways, so the collapse button at the end is always there. The name gives way first. */
+.panel-title > span.panel-tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.panel-title > span.panel-tabs::-webkit-scrollbar { display: none; }
+.panel-title > span.panel-tabs > .panel-tab { flex: none; }
 .panel-tab { position: relative; display: inline-grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .panel-tab .icon { width: 15px; height: 15px; }
 .panel-tab:hover { background: var(--hover); }
@@ -309,3 +314,25 @@ html.is-guide #app.guide-window { height: 100vh; min-width: 0; display: grid; gr
 .emoji-grid { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 1px; padding: 5px 6px 6px; align-content: start; }
 .emoji-cell { height: 30px; border: none; border-radius: 6px; background: none; font-size: 19px; line-height: 1; cursor: pointer; padding: 0; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif; color: var(--text); }
 .emoji-cell:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); transform: scale(1.12); }
+
+/* Character codes (right panel): Dec | Hex | Char | HTML, one button per row. */
+.ascii-table { display: flex; flex-direction: column; font-size: 12px; }
+.ascii-row { display: grid; grid-template-columns: 38px 32px 1fr 1.4fr; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent); background: none; color: var(--text); text-align: left; cursor: pointer; font-family: inherit; }
+.ascii-row:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ascii-row span:nth-child(-n+2) { color: var(--muted); font-family: Consolas, Menlo, monospace; }
+.ascii-row b { font-size: 14px; font-weight: 500; }
+.ascii-row.control b { font-size: 11px; color: var(--muted); }
+.ascii-row span:last-child { font-family: Consolas, Menlo, monospace; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ascii-head { position: sticky; top: 0; z-index: 1; cursor: default; font-weight: 600; background: var(--panel); }
+.ascii-head:hover { background: var(--panel); }
+.clip-count { font-size: 12px; padding-left: 4px; }
+.clip-row small, .find-results small { color: var(--muted); }
+.find-results mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
+.project-row small, .project-tree .tree-row small { margin-left: auto; color: var(--muted); }
+
+/* A narrow right panel (six tabs) drops the name from its title bar rather than showing a clipped sliver;
+   the open tab stays marked among the icons. */
+#right-panel { container-type: inline-size; container-name: right-panel; }
+@container right-panel (max-width: 290px) {
+  .panel-title > .panel-name { display: none; }
+}
