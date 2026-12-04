@@ -35,6 +35,8 @@ pub mod refine;
 pub mod slivers;
 pub mod adaptive;
 pub mod vof;
+pub mod turb;
+pub mod species;
 
 use model::{Job, Model};
 use out::Out;

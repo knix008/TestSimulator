@@ -92,6 +92,7 @@ export const ICON_PATHS = {
   bcInlet: '<path d="M3 12h11"/><path d="M10 8l4 4-4 4"/><path d="M17 4v16h4V4z"/>',
   bcJoint: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 5V2M12 22v-3M19 12h3"/>',
   bcLamination: '<path d="M5 5h14M5 9h14M5 13h14M5 17h14"/><path d="M5 3v16M19 3v16" stroke-dasharray="2 2"/>',
+  bcSpeciesRegion: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M12 7c-2 3-3.5 4.6-3.5 6.6a3.5 3.5 0 0 0 7 0C15.5 11.6 14 10 12 7z"/><path d="M12 13.2c-.8 1-1.2 1.7-1.2 2.4a1.2 1.2 0 0 0 2.4 0c0-.7-.4-1.4-1.2-2.4z" stroke-width="1"/>',
   bcLiquidRegion: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 11c3-2 6 2 9 0s6-2 9 0"/><path d="M3 15c3-2 6 2 9 0s6-2 9 0" stroke-width="1"/>',
   bcMagnet: '<path d="M7 3h5v8H7zM12 3h5v8h-5z"/><path d="M7 11v4a5 5 0 0 0 10 0v-4"/><text x="8" y="9" font-size="5" stroke="none" fill="currentColor">N</text>',
   bcMoment: '<path d="M18 8a7 7 0 1 0 1 6"/><path d="M15 8h3V5"/><circle cx="12" cy="12" r="1.5"/>',

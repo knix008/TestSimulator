@@ -392,7 +392,8 @@ export function detailsHtml(ctx) {
         section(def.icon, t(`bc.${bc.type}`), [
           row('rename', t('details.name'), textControl(`${base}.name`, bc.name ?? '', t('details.name'))),
           scope,
-          ...def.fields.filter((f) => fieldShown(f, bc)).map((f) => fieldRows(ctx, base, bc, f, 'bcf')),
+          // (A field may depend on the system's settings too: `ifSystem`.)
+          ...def.fields.filter((f) => fieldShown(f, bc) && (!f.ifSystem || fieldShown({ if: f.ifSystem }, sys.settings))).map((f) => fieldRows(ctx, base, bc, f, 'bcf')),
           row('suppress', t('details.suppressed'), toggleControl(`${base}.suppressed`, bc.suppressed, t('details.suppressed'))),
           `<p class="sd-help">${e(t(`bcDesc.${bc.type}`))}</p>`,
         ].join('')),

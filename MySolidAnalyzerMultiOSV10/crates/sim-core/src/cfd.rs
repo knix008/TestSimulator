@@ -92,6 +92,70 @@ pub(crate) fn sample_face(g: &Grid, d: usize, f: &[f64], p: V3) -> f64 {
     v
 }
 
+/// Whether a point lies outside the fluid: beyond the grid, in a body or outside an internal flow's
+/// fluid. (A cell whose back-trace starts there, next to an inlet, takes what flows in.)
+pub(crate) fn outside_fluid(g: &Grid, p: V3) -> bool {
+    let mut q = [0usize; 3];
+    for a in 0..3 {
+        let x = (p[a] - g.lo[a]) / g.h;
+        if x < 0.0 || x >= g.n[a] as f64 { return true; }
+        q[a] = x as usize;
+    }
+    g.cell[g.c(q[0], q[1], q[2])] != 0
+}
+
+/// A cell field carried by the flow for `dt`, conservatively: finite volumes on the projected (divergence-
+/// free) face velocities, upwind, in sub-steps that keep a cell's outflow under 0.9 of it — what leaves a
+/// cell enters the next, so the field's total (energy, a species' mass) balances. In through an inlet face
+/// (fixed, with a velocity) with the face's value (`inflow`, NaN: the cell's), out of an outlet face with
+/// the cell's own; walls carry nothing. Cells outside the fluid keep their values.
+pub(crate) fn advect_fv(g: &Grid, vel: &[Vec<f64>], fk: &[Vec<u8>], fv: &[Vec<f64>], inflow: &[Vec<f64>], f: &[f64], dt: f64, hm: f64) -> Vec<f64> {
+    let ncell = g.cell.len();
+    let ijk_of = |c: usize| [c % g.n[0], (c / g.n[0]) % g.n[1], c / (g.n[0] * g.n[1])];
+    let side = |ijk: [usize; 3], a: usize, s: usize| -> (usize, f64, Option<usize>) {
+        let mut fi = ijk;
+        if s == 1 { fi[a] += 1; }
+        let fid = g.f(a, fi[0], fi[1], fi[2]);
+        let u = if s == 1 { vel[a][fid] } else { -vel[a][fid] };
+        let mut q = [ijk[0] as isize, ijk[1] as isize, ijk[2] as isize];
+        q[a] += if s == 1 { 1 } else { -1 };
+        let nb = if q[a] < 0 || q[a] as usize >= g.n[a] { None } else { let nb = g.c(q[0] as usize, q[1] as usize, q[2] as usize); (g.cell[nb] == 0).then_some(nb) };
+        (fid, u, nb)
+    };
+    let mut outflow: f64 = 0.0;
+    for c in 0..ncell {
+        if g.cell[c] != 0 { continue; }
+        let ijk = ijk_of(c);
+        let mut o = 0.0;
+        for a in 0..3 { for s in 0..2 { o += side(ijk, a, s).1.max(0.0); } }
+        outflow = outflow.max(o);
+    }
+    let subs = ((dt * outflow / (0.9 * hm)).ceil() as usize).clamp(1, 400);
+    let sdt = dt / subs as f64;
+    let mut cur = f.to_vec();
+    for _ in 0..subs {
+        let old = cur.clone();
+        for c in 0..ncell {
+            if g.cell[c] != 0 { continue; }
+            let ijk = ijk_of(c);
+            let mut adv = 0.0;
+            for a in 0..3 { for s in 0..2 {
+                let (fid, u, nb) = side(ijk, a, s);
+                match nb {
+                    Some(nb) => adv -= u * if u > 0.0 { old[c] } else { old[nb] },
+                    None => match fk[a][fid] {
+                        OUT => adv -= u * old[c],
+                        FIXED if fv[a][fid] != 0.0 => adv -= u * if u > 0.0 || !inflow[a][fid].is_finite() { old[c] } else { inflow[a][fid] },
+                        _ => {}
+                    },
+                }
+            } }
+            cur[c] = old[c] + sdt * adv / hm;
+        }
+    }
+    cur
+}
+
 pub(crate) fn sample_cell(g: &Grid, f: &[f64], p: V3, mask_fluid: bool) -> f64 {
     let mut idx = [0.0; 3];
     for a in 0..3 { idx[a] = ((p[a] - g.lo[a]) / g.h - 0.5).clamp(0.0, (g.n[a] - 1) as f64); }
@@ -161,7 +225,7 @@ pub(crate) fn build_grid_moved(model: &Model, solids: &[Solid], internal: bool, 
         let named = s.get("fluidBody").and_then(|v| v.as_str()).and_then(|id| model.body_index(id));
         // (Unnamed: the first body of a fluid material that is not a free surface's liquid region, else
         // the largest body.)
-        let liquid: Vec<u32> = model.job.bcs.iter().filter(|b| enabled(b) && kind(b) == "liquidRegion").flat_map(|b| model.bodies_of(b)).collect();
+        let liquid: Vec<u32> = model.job.bcs.iter().filter(|b| enabled(b) && matches!(kind(b), "liquidRegion" | "speciesRegion")).flat_map(|b| model.bodies_of(b)).collect();
         let largest = || (0..solids.len()).max_by(|&a, &b| { let v = |i: usize| (0..3).map(|k| solids[i].bbox.1[k] - solids[i].bbox.0[k]).product::<f64>(); v(a).partial_cmp(&v(b)).unwrap_or(std::cmp::Ordering::Equal) }).unwrap_or(0) as u32;
         Some(named.unwrap_or_else(|| (0..model.mats.len()).find(|&i| model.mats[i].viscosity > 0.0 && !liquid.contains(&(i as u32))).map(|i| i as u32).unwrap_or_else(largest)) as usize)
     } else { None };
@@ -183,7 +247,7 @@ pub(crate) fn build_grid_moved(model: &Model, solids: &[Solid], internal: bool, 
     // Porous and rotating zones are fluid regions, not solids.
     let (pz, rz) = zones(model);
     // (So are a free-surface run's liquid regions: the liquid's place at the start.)
-    let liquid: Vec<u32> = model.job.bcs.iter().filter(|b| enabled(b) && kind(b) == "liquidRegion").flat_map(|b| model.bodies_of(b)).collect();
+    let liquid: Vec<u32> = model.job.bcs.iter().filter(|b| enabled(b) && matches!(kind(b), "liquidRegion" | "speciesRegion")).flat_map(|b| model.bodies_of(b)).collect();
     let is_zone = |bi: usize| pz.iter().any(|z| z.body == bi) || rz.iter().any(|z| z.body == bi) || liquid.contains(&(bi as u32));
     let mut h = s.get("cellSize").and_then(|v| v.as_f64()).unwrap_or(size / 12.0).max(1e-9);
     // (Internal flow: a whole cell more on each side, so a layer outside the fluid body always
@@ -236,9 +300,16 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
     let cp = if fluid_mat.specific_heat > 0.0 { fluid_mat.specific_heat } else { 1006.0 };
     let kf = if fluid_mat.conductivity > 0.0 { fluid_mat.conductivity } else { 0.0262 };
     let beta = if fluid_mat.expansion > 0.0 { fluid_mat.expansion } else { 3.4e-3 };
-    let thermal = model.setting_b("thermal", false);
+    // Species (fuel, oxygen, products) and combustion; burning needs the temperature.
+    let species_on = model.setting_b("species", false);
+    let combustion = species_on && model.setting_b("combustion", false);
+    let thermal = model.setting_b("thermal", false) || combustion;
     let buoyancy = thermal && model.setting_b("buoyancy", true);
-    let turbulent = model.setting_s("turbulence", "laminar") == "turbulent";
+    // Turbulence: "turbulent" — large eddies on the grid with a Smagorinsky sub-grid viscosity; "kEpsilon"
+    // and "kOmegaSST" — the two-equation models of turb.rs (with wall functions).
+    let turb_name = model.setting_s("turbulence", "laminar");
+    let turbulent = turb_name == "turbulent";
+    let rans_kind = crate::turb::Kind::of(&turb_name);
     let steady = model.setting_b("steady", true);
     let (g, fluid_body, size) = build_grid_moved(model, &solids, internal, moved.as_ref())?;
     let (n, lo, h) = (g.n, g.lo, g.h);
@@ -277,14 +348,16 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
             }
         }
     }
+    // Domain sides that are no-slip walls (the others let the flow slide along them).
+    let side_wall: [bool; 6] = std::array::from_fn(|q| sides[q].kind == "wall");
     // Internal inlets / outlets on picked faces of the fluid body: cell faces next to them.
-    let mut patch_inlet: Vec<(Vec<[V3; 3]>, f64, Option<V3>, f64)> = Vec::new(); // tris, speed, vector, temperature
+    let mut patch_inlet: Vec<(Vec<[V3; 3]>, f64, Option<V3>, f64, f64)> = Vec::new(); // tris, speed, vector, temperature, fuel fraction
     let mut patch_outlet: Vec<Vec<[V3; 3]>> = Vec::new();
     for bc in &model.job.bcs {
         if !enabled(bc) || !matches!(kind(bc), "inlet" | "outlet" | "opening") { continue; }
         let faces = model.faces_of(bc);
         let tris: Vec<[V3; 3]> = faces.iter().flat_map(|&f| model.mesh.faces[f].tris.iter().map(|&t| { let tt = model.mesh.tris[t as usize]; [model.mesh.nodes[tt[0] as usize], model.mesh.nodes[tt[1] as usize], model.mesh.nodes[tt[2] as usize]] })).collect();
-        if kind(bc) == "inlet" { patch_inlet.push((tris, num(bc, "speed", 1.0), vec3(bc, "vector"), num(bc, "temperature", t_in))); } else { patch_outlet.push(tris); }
+        if kind(bc) == "inlet" { patch_inlet.push((tris, num(bc, "speed", 1.0), vec3(bc, "vector"), num(bc, "temperature", t_in), num(bc, "fuelFraction", 0.0))); } else { patch_outlet.push(tris); }
     }
     // A cell face is on a picked inlet or outlet when it lies close to it and faces the same way (the side
     // walls next to the inlet are close too, but across it: they would blow the flow in sideways).
@@ -293,11 +366,14 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
     let mut fk: Vec<Vec<u8>> = Vec::with_capacity(3);
     let mut fv: Vec<Vec<f64>> = Vec::with_capacity(3);
     let mut face_temp: Vec<Vec<f64>> = Vec::with_capacity(3);
+    let mut face_fuel: Vec<Vec<f64>> = Vec::with_capacity(3);
+    let inlet_fuel = model.setting_f("inletFuel", 0.0);
     for d in 0..3 {
         let m = g.fdims(d);
         let mut kk = vec![FIXED; m[0] * m[1] * m[2]];
         let mut vv = vec![0.0; m[0] * m[1] * m[2]];
         let mut tt = vec![f64::NAN; m[0] * m[1] * m[2]];
+        let mut ff = vec![f64::NAN; m[0] * m[1] * m[2]];
         for k in 0..m[2] { for j in 0..m[1] { for i in 0..m[0] {
             let id = g.f(d, i, j, k);
             let mut a = [i as isize, j as isize, k as isize];
@@ -311,7 +387,7 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                     let q = 2 * d + if fa.is_none() { 0 } else { 1 };
                     let side = &sides[q];
                     match side.kind.as_str() {
-                        "inlet" => { kk[id] = FIXED; vv[id] = side.vel[d]; tt[id] = side.temp; }
+                        "inlet" => { kk[id] = FIXED; vv[id] = side.vel[d]; tt[id] = side.temp; ff[id] = inlet_fuel; }
                         "outlet" | "opening" => kk[id] = OUT,
                         _ => kk[id] = FIXED,
                     }
@@ -319,11 +395,12 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                 (Some(x), Some(y)) if x != y => {
                     // Fluid next to a solid (or outside): a wall unless a picked inlet / outlet lies here.
                     let p = geom::scale(g.face_pos(d, i, j, k), 1.0);
-                    for (tris, speed, vector, temp) in &patch_inlet {
+                    for (tris, speed, vector, temp, fuel) in &patch_inlet {
                         if near(tris, p, d) {
                             let into = if x { -1.0 } else { 1.0 };
                             vv[id] = match vector { Some(v) => v[d], None => into * speed };
                             tt[id] = *temp;
+                            ff[id] = *fuel;
                         }
                     }
                     for tris in &patch_outlet { if near(tris, p, d) { kk[id] = OUT; } }
@@ -334,6 +411,7 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
         fk.push(kk);
         fv.push(vv);
         face_temp.push(tt);
+        face_fuel.push(ff);
     }
     // Walls inside a rotating zone (blades, a rotor's surface) turn with it: every fixed face there has
     // the wall's velocity ω × r for the no-slip of the flow along it (wallv, the diffusion's ghost
@@ -495,6 +573,24 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
     let warm_start = warm.as_deref().map_or(false, |w| w.len() == 3);
     let max_steps = if steady && warm_start { (max_steps / 3).max(50) } else { max_steps };
     if max_steps > 200_000 { return Err("fluid.tooManySteps".into()); }
+    // Two-equation turbulence: its fields start at the inflow's level (intensity and viscosity ratio).
+    let mut rans = rans_kind.map(|kind| crate::turb::Rans::new(kind, &g, &fk, &fv, side_wall, nu, hm, u_ref,
+        model.setting_f("turbulenceIntensity", 0.05).clamp(1e-4, 1.0), model.setting_f("viscosityRatio", 10.0).clamp(0.01, 1e5)));
+    // Species: the fuel fraction each cell starts with (a starting region's, else none).
+    let mut species = if species_on {
+        let mut init = vec![0.0; ncell];
+        for bc in &model.job.bcs {
+            if !enabled(bc) || kind(bc) != "speciesRegion" { continue; }
+            let y = num(bc, "fuelFraction", 1.0);
+            for b in model.bodies_of(bc) {
+                for c in 0..ncell { if g.cell[c] == 0 { let (i, j, k) = (c % n[0], (c / n[0]) % n[1], c / (n[0] * n[1])); if solids[b as usize].sdf(g.centre(i, j, k)) < 1e-6 * h { init[c] = y; } } }
+            }
+        }
+        Some(crate::species::Species::new(&g, &fk, &fv, &face_fuel, init, crate::species::Fuel::of(&model.setting_s("fuel", "methane")), combustion, model.setting_f("schmidt", 0.7)))
+    } else { None };
+    // The momentum step's viscosity per cell (the walls' shear is taken with it).
+    let mut nu_last = vec![nu; ncell];
+    let mut nu_wall_last = vec![nu; ncell];
     let gvec = vec3(s, "gravity").unwrap_or([0.0, 0.0, -9.80665]);
     // Temperature system: all cells (fluid with ρc/dt, solids by conduction, heat sources).
     let t0 = model.setting_f("initialTemperature", t_in);
@@ -576,8 +672,13 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
     for step in 0..max_steps {
         steps_done = step + 1;
         let old = vel.clone();
-        // Eddy viscosity per cell.
-        let nu_cell: Vec<f64> = if turbulent {
+        // Viscosity per cell: between fluid faces (ν, or ν + ν_t), and into a wall (the same, or with
+        // wall functions the value whose flux carries the wall shear).
+        let cap = 0.15 * hm * hm / dt;
+        let (nu_cell, nu_wallc): (Vec<f64>, Vec<f64>) = if let Some(r) = rans.as_mut() {
+            let (a, b) = r.step(&g, &old, dt, hm, unit);
+            (a.into_iter().map(|v| v.min(cap)).collect(), b.into_iter().map(|v| v.min(cap)).collect())
+        } else { let v: Vec<f64> = if turbulent {
             let cs = 0.17 * hm;
             (0..ncell).map(|c| {
                 if g.cell[c] != 0 { return nu; }
@@ -588,9 +689,9 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                     grad[d][d] = (old[d][g.f(d, i + (d == 0) as usize, j + (d == 1) as usize, k + (d == 2) as usize)] - old[d][g.f(d, i, j, k)]) / hm;
                 }
                 let s2 = 2.0 * (grad[0][0].powi(2) + grad[1][1].powi(2) + grad[2][2].powi(2));
-                (nu + cs * cs * s2.sqrt()).min(0.15 * hm * hm / dt)
+                (nu + cs * cs * s2.sqrt()).min(cap)
             }).collect()
-        } else { vec![nu; ncell] };
+        } else { vec![nu; ncell] }; (v.clone(), v) };
         // Advection (semi-Lagrangian), then diffusion (explicit) of the advected field, buoyancy, the
         // porous sink. (Diffusing the field before advection and adding it to the advected value is
         // unstable once a step carries the flow about a cell: a checkerboard grows ~3× a step.)
@@ -640,7 +741,17 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                 if ca[d] > 0 { ca[d] -= 1; }
                 let cb = [i.min(n[0] - 1), j.min(n[1] - 1), k.min(n[2] - 1)];
                 let (cla, clb) = (g.c(ca[0], ca[1], ca[2]), g.c(cb[0], cb[1], cb[2]));
-                // Diffusion with the neighbours along each axis.
+                // Diffusion with the neighbours along each axis, conservative: the flux between two faces takes
+                // the viscosity of their interface (the mean of the two faces' own), so what one face gives
+                // the next one gets — with a viscosity varying from cell to cell (turbulence) a single value
+                // per face would destroy momentum where it changes, a drag of its own.
+                let nu_at = |arr: &[f64], f: [usize; 3]| -> f64 {
+                    let mut lo_ = f;
+                    if lo_[d] > 0 { lo_[d] -= 1; }
+                    0.5 * (arr[g.c(lo_[0].min(n[0] - 1), lo_[1].min(n[1] - 1), lo_[2].min(n[2] - 1))] + arr[g.c(f[0].min(n[0] - 1), f[1].min(n[1] - 1), f[2].min(n[2] - 1))])
+                };
+                let nuf = nu_at(&nu_cell, [i, j, k]);
+                let nuw = nu_at(&nu_wallc, [i, j, k]);
                 let mut lap = 0.0;
                 for a in 0..3 { for step2 in [-1isize, 1] {
                     let mut q = [i as isize, j as isize, k as isize];
@@ -649,22 +760,23 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                     // another axis): the wall lies half way, so the ghost value is 2 u_wall − u (no-slip
                     // there, the wall moving at the fixed face's velocity). Along this component's own axis a
                     // fixed face is the wall itself (no flow through it).
-                    let v = if q[a] < 0 || q[a] as usize >= m[a] { advd[id] } else {
+                    // Past the domain's edge: a wall side holds the flow along it (ghost −u, the wall half
+                    // a cell away); any other side lets it slide (no change across).
+                    let (v, w) = if q[a] < 0 || q[a] as usize >= m[a] { (if a != d && side_wall[2 * a + (q[a] >= 0) as usize] { -advd[id] } else { advd[id] }, nuw) } else {
                         let qid = g.f(d, q[0] as usize, q[1] as usize, q[2] as usize);
                         match fk[d][qid] {
-                            OUT => advd[id],
-                            FIXED if a != d => 2.0 * wallv[d][qid] - advd[id],
-                            _ => advd[qid],
+                            OUT => (advd[id], nuf),
+                            FIXED if a != d => (2.0 * wallv[d][qid] - advd[id], nuw),
+                            _ => (advd[qid], 0.5 * (nuf + nu_at(&nu_cell, [q[0] as usize, q[1] as usize, q[2] as usize]))),
                         }
                     };
-                    lap += v - advd[id];
+                    lap += w * (v - advd[id]);
                 } }
                 let adv = advd[id];
                 let vp = [sample_face(&g, 0, &old[0], g.face_pos(d, i, j, k)), sample_face(&g, 1, &old[1], g.face_pos(d, i, j, k)), sample_face(&g, 2, &old[2], g.face_pos(d, i, j, k))];
                 let mut c1 = [i, j, k];
                 if c1[d] > 0 { c1[d] -= 1; }
-                let nuf = 0.5 * (nu_cell[g.c(c1[0], c1[1], c1[2])] + nu_cell[g.c(i.min(n[0] - 1), j.min(n[1] - 1), k.min(n[2] - 1))]);
-                let mut val = adv + dt * nuf * lap / (hm * hm);
+                let mut val = adv + dt * lap / (hm * hm);
                 if buoyancy {
                     let tf = 0.5 * (temp[g.c(c1[0], c1[1], c1[2])] + temp[g.c(i.min(n[0] - 1), j.min(n[1] - 1), k.min(n[2] - 1))]);
                     val -= dt * gvec[d] * beta * (tf - t_ref);
@@ -685,6 +797,8 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
             } } }
             vel[d] = next;
         }
+        nu_last = nu_cell;
+        nu_wall_last = nu_wallc;
         // Projection: −∇²φ = −div u* h² (φ in m²/s · s … scaled), then u −= ∇φ.
         let mut rhs = vec![0.0; np];
         let mut div_max: f64 = 0.0;
@@ -718,19 +832,20 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                 vel[d][id] -= pbeta[d][id] * grad / hm;
             } } }
         }
+        // Species (carried by the projected flow) and the heat of their burning.
+        let heat_q = if let Some(sp) = species.as_mut() {
+            let mix = rans.as_ref().map(|r| r.mixing_rate());
+            Some(sp.step(&g, &vel, dt, hm, unit, nu, &nu_last, mix.as_deref(), rho))
+        } else { None };
         // Temperature.
         if let Some((a, pre, src, tfix, tval)) = tsys.as_ref() {
             let mut b = vec![0.0; ncell];
+            // Carried by the flow conservatively (energy balances: a heat source's watts leave with the gas).
+            let carried = advect_fv(&g, &vel, &fk, &fv, &face_temp, &temp, dt, hm);
             for c in 0..ncell {
-                let (i, j, k) = cell_ijk(c);
-                let tadv = if g.cell[c] == 0 {
-                    let p = g.centre(i, j, k);
-                    let vp = [sample_face(&g, 0, &vel[0], p), sample_face(&g, 1, &vel[1], p), sample_face(&g, 2, &vel[2], p)];
-                    let back = [p[0] - dt * vp[0] / unit, p[1] - dt * vp[1] / unit, p[2] - dt * vp[2] / unit];
-                    sample_cell(&g, &temp, back, false)
-                } else { temp[c] };
+                let tadv = carried[c];
                 let rc = if g.cell[c] == 0 { rho * cp } else if g.cell[c] == u32::MAX || steady { 0.0 } else { let m = &model.mats[(g.cell[c] - 1) as usize]; m.density * m.specific_heat };
-                b[c] = rc / dt * hm * hm * tadv + src[c];
+                b[c] = rc / dt * hm * hm * tadv + src[c] + heat_q.as_ref().map_or(0.0, |q| q[c] * hm * hm);
             }
             let mut am = a.clone();
             am.constrain(tfix, tval, &mut b);
@@ -856,7 +971,12 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
                     if cv != 0 && cv != u32::MAX { owner = cv - 1; break; }
                 }
                 if owner == u32::MAX { continue; }
-                let fd = mu * (vel[d][id] - wallv[d][qid]) / (0.5 * hm) * hm * hm;
+                // (The viscosity the momentum step used on this face: μ, or with turbulence the eddy or
+                // wall-function value.)
+                let mut c1 = [i, j, k];
+                if c1[d] > 0 { c1[d] -= 1; }
+                let nuf = 0.5 * (nu_wall_last[g.c(c1[0].min(n[0] - 1), c1[1].min(n[1] - 1), c1[2].min(n[2] - 1))] + nu_wall_last[g.c(i.min(n[0] - 1), j.min(n[1] - 1), k.min(n[2] - 1))]);
+                let fd = rho * nuf * (vel[d][id] - wallv[d][qid]) / (0.5 * hm) * hm * hm;
                 let mut df = [0.0; 3];
                 df[d] = fd;
                 forces[owner as usize][d] += fd;
@@ -966,6 +1086,38 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
     fields.insert("pressure".into(), out.f32s(&pr));
     fields.insert("vorticity".into(), out.f32s(&vort));
     if thermal { fields.insert("temperature".into(), out.f32s(&temp)); }
+    // Turbulence: eddy viscosity over molecular (any turbulent run), k, ε and the wall cells' y⁺ (two-
+    // equation models), with the y⁺ range of the walls (wall functions want 30–300).
+    let mut turb_json = Value::Null;
+    if turbulent || rans.is_some() {
+        let ratio: Vec<f64> = (0..ncell).map(|c| if g.cell[c] == 0 { (nu_last[c] / nu - 1.0).max(0.0) } else { 0.0 }).collect();
+        fields.insert("eddyViscosity".into(), out.f32s(&ratio));
+    }
+    if let Some(r) = rans.as_ref() {
+        let fl = |v: &[f64]| -> Vec<f64> { (0..ncell).map(|c| if g.cell[c] == 0 { v[c] } else { 0.0 }).collect() };
+        fields.insert("turbulentEnergy".into(), out.f32s(&fl(&r.k)));
+        fields.insert("dissipation".into(), out.f32s(&fl(&r.epsilon())));
+        fields.insert("yPlus".into(), out.f32s(&r.yplus));
+        let wall: Vec<f64> = r.yplus.iter().cloned().filter(|y| *y > 0.0).collect();
+        let mean = if wall.is_empty() { 0.0 } else { wall.iter().sum::<f64>() / wall.len() as f64 };
+        turb_json = json!({ "model": r.kind.name(), "yPlusMin": wall.iter().cloned().fold(f64::INFINITY, f64::min).min(1e30), "yPlusMax": wall.iter().cloned().fold(0.0, f64::max), "yPlusMean": mean,
+            "maxEnergy": r.k.iter().cloned().fold(0.0, f64::max) });
+    } else if turbulent {
+        turb_json = json!({ "model": "les" });
+    }
+    let mut species_json = Value::Null;
+    if let Some(sp) = species.as_ref() {
+        let fl = |v: &[f64]| -> Vec<f64> { (0..ncell).map(|c| if g.cell[c] == 0 { v[c] } else { 0.0 }).collect() };
+        fields.insert("fuel".into(), out.f32s(&fl(&sp.fuel)));
+        fields.insert("oxygen".into(), out.f32s(&fl(&sp.ox)));
+        fields.insert("products".into(), out.f32s(&fl(&sp.prod)));
+        if sp.combustion { fields.insert("reaction".into(), out.f32s(&sp.rate)); }
+        // The fuel coming in through the inlets (kg/s), from the inflow faces' fractions.
+        let mut fuel_in = 0.0;
+        for d in 0..3 { for id in 0..fk[d].len() { if fk[d][id] == FIXED && fv[d][id] != 0.0 && face_fuel[d][id].is_finite() { fuel_in += rho * fv[d][id].abs() * hm * hm * face_fuel[d][id]; } } }
+        species_json = json!({ "fuel": model.setting_s("fuel", "methane"), "combustion": sp.combustion, "burned": sp.burned, "heatRelease": sp.heat, "fuelIn": fuel_in,
+            "efficiency": if fuel_in > 0.0 { (sp.burned / fuel_in).min(1.0) } else { 0.0 }, "maxFuel": sp.fuel.iter().cloned().fold(0.0, f64::max) });
+    }
     let cells_ref = out.u32s(&cells_u32);
     let ps = out.f32s(&psurf);
     let ts = out.f32s(&tsurf);
@@ -983,7 +1135,7 @@ pub fn run_fluid_moved(model: &Model, out: &mut Out, ctx: &mut Ctx, displacement
         "particles": particles_json,
         "max": { "speed": fluid_speed_max, "temperature": temp.iter().cloned().fold(f64::NEG_INFINITY, f64::max), "pressure": pr.iter().cloned().fold(f64::NEG_INFINITY, f64::max) },
         "min": { "pressure": pr.iter().cloned().fold(f64::INFINITY, f64::min), "temperature": temp.iter().cloned().fold(f64::INFINITY, f64::min) },
-        "turbulent": turbulent, "thermal": thermal, "porous": porous_out, "rotating": !rz.is_empty(),
+        "turbulent": turbulent || rans.is_some(), "turbulence": turb_json, "species": species_json, "thermal": thermal, "porous": porous_out, "rotating": !rz.is_empty(),
     }));
     out.set("result", json!({ "fields": { "pressure": ps, "temperature": ts }, "max": { "pressure": psurf.iter().cloned().fold(f64::NEG_INFINITY, f64::max) } }));
     Ok(psurf)
@@ -1363,5 +1515,130 @@ mod tests {
         let dep = p["deposited"].as_f64().unwrap();
         let esc = p["escaped"].as_f64().unwrap();
         assert!(dep > 0.5 && (dep + esc + p["suspended"].as_f64().unwrap() - 1.0).abs() < 1e-9, "deposited {dep}, escaped {esc}");
+    }
+    /// Turbulent water flow between parallel walls (Re 20 000 on twice the gap) with a two-equation model
+    /// and wall functions: a plate through the middle of the domain, the domain's top and bottom no-slip
+    /// walls, its sides slip (no corners), so two channels 10 mm high. Once the flow is developed the
+    /// pressure falls by dp/dx = 2 τ_w / H with Dean's skin friction C_f = 0.073 Re^-1/4, and the wall cells
+    /// sit in the log layer.
+    fn channel_friction(model: &str) -> (f64, f64, f64) {
+        let job = format!(r#"{{ "analysis": "fluid", "unit": 0.001,
+          "bodies": [{{ "id": "plate", "material": "steel", "shape": {{ "type": "box", "size": [500.6, 8.6, 2] }} }}],
+          "mesh": {{ "size": 10 }},
+          "enclosure": {{ "padding": [0.2, 0.2, 0.2, 0.2, 10, 10] }},
+          "settings": {{ "fluid": "water", "inletVelocity": [1, 0, 0], "boundaries": {{ "zmin": {{ "type": "wall" }}, "zmax": {{ "type": "wall" }} }}, "cellSize": 1, "maxCells": 200000,
+                         "maxSteps": 2000, "turbulence": "{model}", "residualTarget": 1e-6 }} }}"#);
+        let (v, blobs) = decode(&run_job_json(&job, &mut |_, _| true).unwrap()).unwrap();
+        let f = &v["fluid"];
+        let dims: Vec<usize> = f["dims"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
+        let lo: Vec<f64> = f["origin"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        let hc = f["cellSize"].as_f64().unwrap();
+        assert_eq!(dims, vec![501, 9, 22], "grid");
+        let p = crate::out::read_f32(&blobs, &f["fields"]["pressure"]);
+        // The mean pressure of the two channels' cross-section at x (mm).
+        let mean_at = |x: f64| -> f64 {
+            let i = ((x - lo[0]) / hc).floor() as usize;
+            let (mut s, mut n) = (0.0, 0.0);
+            for k in 0..dims[2] { for j in 0..dims[1] {
+                let z = lo[2] + (k as f64 + 0.5) * hc;
+                if z.abs() > 1.0 { s += p[(k * dims[1] + j) * dims[0] + i] as f64; n += 1.0; }
+            } }
+            s / n
+        };
+        let (x1, x2) = (0.0, 200.0);
+        let dpdx = (mean_at(x1) - mean_at(x2)) / ((x2 - x1) * 1e-3);
+        let (rho, u, gap, nu): (f64, f64, f64, f64) = (998.0, 1.0, 0.01, 1.0e-3 / 998.0);
+        let cf = 0.073 * (u * 2.0 * gap / nu).powf(-0.25);
+        let expect = 2.0 * cf * 0.5 * rho * u * u / gap;
+        (dpdx, expect, f["turbulence"]["yPlusMean"].as_f64().unwrap())
+    }
+
+    #[test]
+    fn k_omega_sst_channel_flow_has_deans_friction() {
+        let (dpdx, expect, yplus) = channel_friction("kOmegaSST");
+        assert!((dpdx - expect).abs() < 0.1 * expect, "dp/dx {dpdx} vs {expect}");
+        assert!(yplus > 15.0 && yplus < 100.0, "y+ {yplus}");
+    }
+
+    #[test]
+    fn k_epsilon_channel_flow_has_deans_friction() {
+        let (dpdx, expect, yplus) = channel_friction("kEpsilon");
+        assert!((dpdx - expect).abs() < 0.1 * expect, "dp/dx {dpdx} vs {expect}");
+        assert!(yplus > 15.0 && yplus < 100.0, "y+ {yplus}");
+    }
+    /// erfc(x), Abramowitz and Stegun 7.1.26 (error below 1.5e-7).
+    fn erfc(x: f64) -> f64 {
+        let z = x.abs();
+        let t = 1.0 / (1.0 + 0.3275911 * z);
+        let y = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * (-z * z).exp();
+        if x >= 0.0 { y } else { 2.0 - y }
+    }
+
+    /// Fuel filling the left half of a closed box of still air spreads into the right half by diffusion
+    /// (D = ν/Sc): Y = ½ erfc((x − x₀) / (2 √(D t))).
+    #[test]
+    fn a_fuel_step_diffuses_like_the_error_function() {
+        let job = r#"{ "analysis": "fluid", "unit": 0.001,
+          "bodies": [{ "id": "box", "material": "air", "shape": { "type": "box", "size": [200, 10, 10] } },
+                     { "id": "zone", "material": "air", "shape": { "type": "box", "size": [100, 10, 10], "placement": { "position": [-50, 0, 0] } } }],
+          "mesh": { "size": 10 },
+          "bcs": [ { "type": "speciesRegion", "bodies": ["zone"], "fuelFraction": 1 } ],
+          "settings": { "flowType": "internal", "fluidBody": "box", "fluid": "air", "cellSize": 1, "maxCells": 100000, "turbulence": "laminar",
+                        "steady": false, "endTime": 0.5, "species": true, "schmidt": 0.7 } }"#;
+        let (v, blobs) = decode(&run_job_json(job, &mut |_, _| true).unwrap()).unwrap();
+        let f = &v["fluid"];
+        let dims: Vec<usize> = f["dims"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
+        let lo: Vec<f64> = f["origin"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        let hc = f["cellSize"].as_f64().unwrap();
+        let t = f["steps"].as_f64().unwrap() * f["timeStep"].as_f64().unwrap();
+        let y = crate::out::read_f32(&blobs, &f["fields"]["fuel"]);
+        let (j, k) = (((0.0 - lo[1]) / hc) as usize, ((0.0 - lo[2]) / hc) as usize);
+        // The starting step lies on the cell face nearest x = 0.
+        let x0 = lo[0] + ((0.0 - lo[0]) / hc).round() * hc;
+        let d = 1.81e-5 / 1.225 / 0.7;
+        let spread = 2.0 * (d * t).sqrt() * 1e3;
+        let mut worst: f64 = 0.0;
+        for i in 0..dims[0] {
+            let x = lo[0] + (i as f64 + 0.5) * hc;
+            if (x - x0).abs() > 3.0 * spread { continue; }
+            let exact = 0.5 * erfc((x - x0) / spread);
+            worst = worst.max((y[(k * dims[1] + j) * dims[0] + i] as f64 - exact).abs());
+        }
+        assert!(t > 0.45, "time {t}");
+        assert!(worst < 0.02, "worst {worst} (spread {spread} mm)");
+    }
+
+    /// A lean premixed methane–air stream (Y_F = 0.005) through an adiabatic duct with k-ω SST and
+    /// eddy-dissipation combustion: the fuel burns out, the heat released is the fuel's Δh_c, and the gas
+    /// leaves Y_F Δh_c / c_p ≈ 249 K hotter.
+    #[test]
+    fn a_lean_premixed_flame_burns_out_and_heats_the_gas_by_its_fuel() {
+        let job = r#"{ "analysis": "fluid", "unit": 0.001,
+          "bodies": [{ "id": "duct", "material": "air", "shape": { "type": "box", "size": [300, 20, 20] } }],
+          "mesh": { "size": 10 },
+          "bcs": [ { "type": "inlet", "speed": 2.0, "fuelFraction": 0.005, "faces": [{ "body": "duct", "c": [-150, 0, 0], "n": [-1, 0, 0], "a": 400 }] },
+                   { "type": "outlet", "faces": [{ "body": "duct", "c": [150, 0, 0], "n": [1, 0, 0], "a": 400 }] } ],
+          "settings": { "flowType": "internal", "fluidBody": "duct", "fluid": "air", "cellSize": 2, "maxSteps": 1500, "turbulence": "kOmegaSST",
+                        "species": true, "combustion": true, "fuel": "methane", "thermal": true, "buoyancy": false, "inletTemperature": 22, "residualTarget": 1e-6 } }"#;
+        let (v, blobs) = decode(&run_job_json(job, &mut |_, _| true).unwrap()).unwrap();
+        let f = &v["fluid"];
+        let sp = &f["species"];
+        let eff = sp["efficiency"].as_f64().unwrap();
+        assert!(eff > 0.98, "burned {eff}");
+        let fuel_in = sp["fuelIn"].as_f64().unwrap();
+        let heat = sp["heatRelease"].as_f64().unwrap();
+        assert!((heat - fuel_in * 50e6).abs() < 0.03 * fuel_in * 50e6, "heat {heat} W vs {}", fuel_in * 50e6);
+        // The outlet's mass-weighted temperature, a few cells before it.
+        let dims: Vec<usize> = f["dims"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
+        let lo: Vec<f64> = f["origin"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        let hc = f["cellSize"].as_f64().unwrap();
+        let temp = crate::out::read_f32(&blobs, &f["fields"]["temperature"]);
+        let ux = crate::out::read_f32(&blobs, &f["fields"]["ux"]);
+        let i = ((130.0 - lo[0]) / hc) as usize;
+        let (mut s, mut w) = (0.0, 0.0);
+        for k in 0..dims[2] { for j in 0..dims[1] { let c = (k * dims[1] + j) * dims[0] + i; if ux[c] > 0.0 { s += temp[c] as f64 * ux[c] as f64; w += ux[c] as f64; } } }
+        let rise = s / w - 22.0;
+        let expect = 0.005 * 50e6 / 1006.0;
+        assert!((rise - expect).abs() < 0.05 * expect, "ΔT {rise} vs {expect}");
     }
 }
