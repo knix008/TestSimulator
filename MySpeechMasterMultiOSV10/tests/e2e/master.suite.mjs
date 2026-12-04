@@ -173,7 +173,7 @@ export async function run(url, test) {
     await test('slides', 'New Slide (toolbar) lists the master\'s layouts with pictures; a slide from the custom layout', async () => {
       await clickSel('#master-bar [data-ms-cmd="masterClose"]');
       await p.waitFor('!__msm.store.editingMaster && document.getElementById("master-bar").hidden', 3000);
-      const arrow = await E('(() => { const b = document.querySelector("#toolbar [data-split=newSlide] .split-arrow, #toolbar .split-arrow"); if (!b) return null; b.setAttribute("data-t", "ns"); return 1; })()');
+      const arrow = await E('(() => { const b = document.querySelector("#tb-newSlide + .split-arrow"); if (!b) return null; b.setAttribute("data-t", "ns"); return 1; })()');
       ok(arrow, 'the New Slide arrow');
       await clickSel('[data-t="ns"]');
       await sleep(300);
@@ -247,7 +247,7 @@ export async function run(url, test) {
       await E(`__msm.store.change('bg', (d) => { d.masters[1].background = { type: 'solid', color: '#ffeedd' }; }); 1`);
       await clickSel('#master-bar [data-ms-cmd="masterClose"]');
       await sleep(300);
-      const arrow = await E('(() => { const b = document.querySelector("#toolbar .split-arrow"); b.setAttribute("data-t", "ns2"); return 1; })()');
+      const arrow = await E('(() => { const b = document.querySelector("#tb-newSlide + .split-arrow"); b.setAttribute("data-t", "ns2"); return 1; })()');
       ok(arrow);
       await clickSel('[data-t="ns2"]');
       await sleep(300);

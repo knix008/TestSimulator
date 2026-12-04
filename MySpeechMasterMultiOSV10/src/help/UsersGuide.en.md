@@ -89,8 +89,9 @@ The browser shows the same screen, with these differences:
 
 | Area | Description |
 |---|---|
+| **Search commands** | Type what you want to do (Korean or English) in the menu bar's **Search commands** box (`Alt+Q`): matching commands are listed; ↑ ↓ pick one, `Enter` runs it, `Esc` closes. Commands that cannot run now are greyed; an empty box lists the ones used last. In a narrow window the box shrinks to its magnifier or hides; `Alt+Q` and **Edit › Search Commands** still open it. |
 | **Menu bar** | The **Home** button and the **File · Edit · View · Insert · Draw · Design · Format · Arrange · Slide · Animation · Slide Show · Review · AI · Help** menus. The document title is in the middle, and while co-authoring the other people appear as coloured circles. The three buttons at the right end fold and unfold the **Navigator (left panel) · Bottom Panel · Task Pane (right panel)**. |
-| **Toolbar** | New, Open, Save, Print, Undo, Redo, **Format Painter**, **New Slide** (▾ layouts), **Layout**, Text Box, Shape, Picture, Table, Chart, Diagram Graphic, Icon, Video, Line, Pen, **Draw Tab**, Bring to Front / Send to Back, Align, Group, the **Rulers / Grid / Guides / Snap to Grid** switches (shown pressed while on), the green **Slide Show** (▾ From Beginning, From Current Slide, Presenter View …), Presenter View and the AI menu. At the right: **Next Theme** (▾ app theme list, each theme previewed by its colour stripes), language (flag), Settings (the blue gear) and About. The toolbar is never clipped or wrapped. |
+| **Toolbar** | What is used all the time is one button; its relatives are in that button's ▾. New, Open, Save (▾ Save As, Export), Print, Export, Undo, Redo, **Format Painter**, **New Slide** (▾ layouts), **Layout**, Text Box, Shape, Picture (▾ Icon, Image Library, Screenshot), Table, Chart, Diagram Graphic, Video (▾ Audio, Screen Recording), Line (▾ arrows, connectors, Pen), **Draw Tab**, Bring to Front (▾ Forward, Backward, to Back), Align, **Group** (▾ Ungroup, Regroup), **Rotate** (▾ Left, by degrees, flips), the **Rulers / Grid / Guides / Snap to Grid** switches (shown pressed while on), **Animation** (▾ Animation Pane, Transitions), the green **Slide Show** (▾ From Beginning, From Current Slide, Presenter View …) and the AI menu. At the right: **Next Theme** (▾ app theme list, each theme previewed by its colour stripes), language (flag), Settings (the blue gear) and About. The toolbar is never clipped or wrapped. The second line, the **format bar**, starts with **Paste** (▾ Paste Special, Cut, Copy, Duplicate), Cut and Copy, has font, paragraph, fill and line in the middle and **Hyperlink, Memo, Find, Replace** at the end; with a group selected it formats every object in it. |
 | **Document tabs** | One tab per open document. **+** opens a new tab, **< >** at the right end go to the previous / next tab ([chapter 4](#4-document-tabs)). |
 | **Navigator (left panel)** | The **Slides & Outline** section on top (**Slides · Outline · Selection** tabs), the **Draw Shapes** section in the middle ([chapter 10](#10-shapes-lines-pen)) and the **Image Library** section below. Drag a divider between them to change their heights (double-click restores them); the fold button on a section's title collapses it. |
 | **Editing area** | The slide in the middle. The **rulers** show a thin red line that follows the mouse. Right-click a ruler for its **units** (px, cm, in, pt) and **origin** (top left or centre; from the centre the numbers count outward), the rulers / grid / guides / snap switches, Add Guide and Grid and Guides…; drag from a ruler to create a **guide**; **smart guides** show alignment while you move objects. The grid draws a fine line every step, a stronger one every 5 steps and dashed orange centre lines. When the window is resized the slide **fits the window** again, even after a zoom of your own (showing or hiding a panel keeps the chosen zoom). |
@@ -735,7 +736,7 @@ The **Arrange** menu (applies to all selected objects):
 | Send Backward / Send to Back | `Ctrl+Alt+[` / `Ctrl+Shift+[` |
 | Align: Left · Center · Right · Top · Middle · Bottom, **Align to Slide / Align Selected Objects** | — |
 | Distribute: Horizontally · Vertically (3 or more) | — |
-| Group / Ungroup | `Ctrl+G` / `Ctrl+Shift+G` |
+| Group / Ungroup / **Regroup** | `Ctrl+G` / `Ctrl+Shift+G` / `Ctrl+Shift+J` |
 | Merge Shapes | — |
 | Rotate Right 90° · Rotate Left 90° · **Rotate by Degrees…** · Flip Horizontal · Flip Vertical | — |
 | **Size and Position…** | — |
@@ -746,7 +747,10 @@ The **Arrange** menu (applies to all selected objects):
 - **Size and Position…**: height, width, rotation, scale (%), lock aspect ratio, relative to the original picture size, position from the top-left corner or the centre.
 - **Edit Alt Text…**: a description for screen readers and **Mark as decorative**.
 - Locked objects cannot be selected by clicking. Arrow keys nudge by 1 px (`Shift`: 10 px).
-- **Editing inside a group**: click a group once to select it, click again to select the object under the pointer inside it (another object of the same group then takes one click). Drag, nudge with the arrow keys, resize with the handles or format it in the Task Pane on its own; the group's box follows its objects. **Double-click** to edit its text straight away (a shape without text gets some). Duplicate (`Ctrl+D`) and Bring Forward / Send Backward work inside that group, and a group left with one object dissolves. Groups in PPTX and PPT files made by other programs behave the same. A rotated or flipped group is edited as a whole.
+- **Editing inside a group**: click a group once to select it, click again to select the object under the pointer inside it (another object of the same group then takes one click). `Shift`- or `Ctrl`-click adds or removes more objects of the same group. Drag, nudge with the arrow keys, resize with the handles or format it in the Task Pane on its own; the group's box follows its objects. **Double-click** to edit its text straight away (a shape without text gets some). Duplicate (`Ctrl+D`) and Bring Forward / Send Backward work inside that group, and a group left with one object dissolves. Groups in PPTX and PPT files made by other programs behave the same. A rotated or flipped group is edited as a whole.
+- **Editing a whole group**: with a group selected, fill, line, font, bold, alignment … on the format bar or in the Task Pane apply to every object in it; position, size, rotation, flips and name apply to the group itself. Select some objects inside a group and press `Ctrl+G` for a group inside it.
+- **Set as Default**: right-click a shape, text box or line › **Set as Default Shape / Text Box / Line**: new objects of that kind in this document start with its fill, line, effects, font and paragraph settings (kept with the document). Arrow heads follow the kind of line you insert.
+- **Ungroup and Regroup**: Ungroup splits even a rotated or flipped group without moving anything on screen (the group's rotation and flips pass to each object). Select any one of those objects and **Arrange › Regroup** (right-click menu, `Ctrl+Shift+J`) brings the group back with its name, rotation, flips and animations; objects deleted meanwhile are left out, moves and edits stay.
 
 ![Arrange menu](images/en/arrange-menu.jpg)
 
@@ -812,7 +816,7 @@ Double-click a row or choose **Animation › Effect Options…** (**Timing and T
 
 Task Pane **Slide** tab (and under the Animate tab) › **Transition**, or **Animation › All Transitions…**. Choose from **Subtle / Exciting / Dynamic Content / Showcase**, previewed on hover. Shred, Fracture, Crush, Origami, Page Curl and others are drawn with WebGL. The Showcase category also has **Anagram** (the letters of one slide move to the same letters of the next), **Iris** (in / out), **Move In**, **Pivot**, **Fade and Move** and **Fade Through Color** (a colour below Effect Options); builds have **Anagram** too. Set **Effect Options, Duration, Sound** (loop until next sound) and **Advance** (on click / after a time), then **Apply to All**.
 
-**Transform**: duplicate a slide, move objects or change their size, rotation, colour or transparency on the copy, and set the copy's transition to **Transform** — the show then glides between the two slides. Objects pair up when one was duplicated from the other or when they have the same **name**. In **Effect Options** choose **Objects / Words / Characters**: with Words or Characters, text pairs up word by word or letter by letter and slides into place; unmatched words fade in or out.
+**Transform**: duplicate a slide, move objects or change their size, rotation, colour or transparency on the copy, and set the copy's transition to **Transform** — the show then glides between the two slides. Objects pair up when one was duplicated from the other or when they have the same **name**. In **Effect Options** choose **Objects / Words / Characters**: with Words or Characters, text pairs up word by word or letter by letter and slides into place; unmatched words fade in or out. Fill and line colours and the line width glide from the old values to the new ones, and text whose words stay the same but whose colour, size or font changed fades from the old look into the new (gradient and picture fills switch at once).
 
 ![Transitions](images/en/transitions.jpg)
 
@@ -1417,7 +1421,7 @@ On macOS use `⌘` for `Ctrl` and `⌥` for `Alt`. **Help › Keyboard Shortcuts
 | Clear formatting | `Ctrl+Space` |
 | Bring to Front / Forward | `Ctrl+Shift+]` / `Ctrl+Alt+]` |
 | Send Backward / to Back | `Ctrl+Alt+[` / `Ctrl+Shift+[` |
-| Group / Ungroup | `Ctrl+G` / `Ctrl+Shift+G` |
+| Group / Ungroup / **Regroup** | `Ctrl+G` / `Ctrl+Shift+G` / `Ctrl+Shift+J` |
 | Lock | `Ctrl+Alt+L` |
 | Animation Painter | `Alt+Shift+C` |
 

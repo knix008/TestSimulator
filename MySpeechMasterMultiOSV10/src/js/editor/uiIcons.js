@@ -54,6 +54,7 @@ export const ICONS = {
   distH: S(`<path d="M3 3v18M21 3v18" ${st(D, 1.6)}/><rect x="9.5" y="7" width="5" height="10" rx="1" fill="${B}"/>`),
   distV: S(`<path d="M3 3h18M3 21h18" ${st(D, 1.6)}/><rect x="7" y="9.5" width="10" height="5" rx="1" fill="${B}"/>`),
   group: S(`<rect x="2.5" y="2.5" width="19" height="19" rx="1" fill="none" stroke="${D}" stroke-dasharray="2 2"/><rect x="5" y="5" width="8" height="7" rx="1" fill="${B}"/><circle cx="15" cy="15" r="4" fill="${O}"/>`),
+  regroup: S(`<rect x="2.5" y="2.5" width="19" height="19" rx="1" fill="none" stroke="${D}" stroke-dasharray="2 2"/><rect x="5" y="5" width="7" height="6" rx="1" fill="${B}"/><circle cx="16" cy="16" r="3.5" fill="${O}"/><path d="M15 6.5a3.5 3.5 0 1 1-1 5" ${st(G, 1.4)}/><path d="M13 4.5l2 2-2.4 1.4" ${st(G, 1.4)}/>`),
   ungroup: S(`<rect x="3" y="3" width="9" height="8" rx="1" fill="${B}"/><circle cx="16" cy="16" r="4.5" fill="${O}"/><path d="M14 3h7v7M3 14v7h7" ${st(D, 1.2)}/>`),
   lock: S(`<rect x="4.5" y="10.5" width="15" height="11" rx="2" fill="${Y}"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" ${st(D, 2)}/><circle cx="12" cy="16" r="1.6" fill="#78350f"/>`),
   unlock: S(`<rect x="4.5" y="10.5" width="15" height="11" rx="2" fill="${G}"/><path d="M8 10.5V7a4 4 0 0 1 7.8-1.2" ${st(D, 2)}/><circle cx="12" cy="16" r="1.6" fill="#14532d"/>`),

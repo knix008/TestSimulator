@@ -180,7 +180,137 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('perf', 'a no-wrap text box keeps its width over redraws (it grew 3 px per pass: slides froze for seconds)', async () => {
+    // where every object of the slide is drawn (screen boxes of the shapes' own pictures) — for
+    // "ungroup / regroup keep everything where it was"
+    const drawn = () => E(`(() => { const out = {}; for (const n of document.querySelectorAll('.slide-layer .el:not(.el-group)')) { const r = (n.querySelector(':scope > svg') || n).getBoundingClientRect(); out[n.dataset.id] = [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; } return out; })()`);
+    const sameDrawn = (a, b, tol = 2) => Object.keys(a).every((k) => b[k] && a[k].every((v, i) => Math.abs(v - b[k][i]) <= tol));
+
+    await test('groups', 'Ungroup then Regroup (menu, Ctrl+Shift+J) on a rotated and flipped group: nothing moves on screen, the group comes back with its name', async () => {
+      await E(`(async () => {
+        __msm.run('new'); await new Promise((r) => setTimeout(r, 500));
+        __msm.store.change('clear', () => { __msm.store.slide.elements = []; });
+        const a = __msm.ops.insertShape('rightArrow', { x: 300, y: 200, w: 220, h: 100 });
+        const b = __msm.ops.insertShape('triangle', { x: 560, y: 260, w: 120, h: 140 });
+        __msm.ops.updateEl(b.id, 'r', (o) => { o.rot = 30; });
+        __msm.store.select([a.id, b.id]); __msm.run('group');
+        await new Promise((r) => setTimeout(r, 200));
+        __msm.ops.updateSel('g', (g) => { g.rot = 40; g.flipH = true; g.name = 'Arrow and triangle'; });
+        window.__gid = __msm.store.selection[0];
+        return 1;
+      })()`);
+      await sleep(300);
+      const before = await drawn();
+      ok(Object.keys(before).length === 2, J(before));
+      // Arrange menu › Ungroup through the command, then the context menu offers Regroup
+      await E('__msm.run("ungroup")'); await sleep(300);
+      ok(await E('__msm.store.slide.elements.length === 2 && __msm.store.selection.length === 2'), 'two objects selected');
+      const after = await drawn();
+      ok(sameDrawn(before, after), `ungroup keeps them in place:\n${J(before)}\n${J(after)}`);
+      ok(await E(`__msm.store.slide.elements.every((e) => e.flipH) && __msm.store.slide.elements.map((e) => Math.round(e.rot)).join() === '40,10'`), `flip and rotation handed down: ${await E('JSON.stringify(__msm.store.slide.elements.map((e) => [e.rot, e.flipH]))')}`);
+      // one of them selected is enough
+      await E(`(__msm.store.select([__msm.store.slide.elements[1].id]), 1)`);
+      const menu = await E(`import('/js/editor/menus.js').then((m) => m.elementMenu ? m.elementMenu(__msm.store.selected()[0]).filter(Boolean).map((i) => i.label) : [])`).catch(() => []);
+      if (menu.length) ok(menu.includes('Regroup'), `context menu: ${J(menu)}`);
+      ok(await E(`!!__msm.ops.regroupTarget()`), 'regroup possible');
+      await key('J', 'KeyJ', 74, 2 | 8);   // Ctrl+Shift+J
+      ok(await E(`__msm.store.slide.elements.length === 1 && __msm.store.slide.elements[0].id === window.__gid && __msm.store.slide.elements[0].name === 'Arrow and triangle'`), `regrouped ${await E('JSON.stringify(__msm.store.slide.elements.map((e) => [e.type, e.id, e.name]))')}`);
+      ok(sameDrawn(before, await drawn()), 'regroup keeps them in place');
+      ok(await E('Math.round(__msm.store.slide.elements[0].rot) === 40 && __msm.store.slide.elements[0].flipH'), 'rotation and flip back on the group');
+      // undo / redo
+      await E('__msm.run("undo")'); await sleep(200);
+      ok(await E('__msm.store.slide.elements.length === 2'), 'undo regroup');
+      noErrors();
+    });
+
+    await test('groups', 'objects inside a group can be grouped (a nested group); objects from different levels are refused', async () => {
+      await E(`(async () => {
+        __msm.store.change('clear', () => { __msm.store.slide.elements = []; });
+        const ids = [0, 1, 2].map((i) => __msm.ops.insertShape('rect', { x: 150 + i * 220, y: 250, w: 160, h: 100 }).id);
+        __msm.store.select(ids); __msm.run('group'); await new Promise((r) => setTimeout(r, 200));
+        window.__ids = ids; window.__outer = __msm.store.selection[0];
+        return 1;
+      })()`);
+      await E('(__msm.store.select(window.__ids.slice(0, 2)), 1)');
+      await E('__msm.run("group")'); await sleep(200);
+      const r = await E(`(() => { const g = __msm.store.slide.elements[0]; return { top: __msm.store.slide.elements.length, outer: g.id === window.__outer, kids: g.children.map((c) => c.type + (c.children ? c.children.length : '')), inner: g.children.find((c) => c.type === 'group')?.id === __msm.store.selection[0] }; })()`);
+      ok(r.top === 1 && r.outer && r.kids.join() === 'group2,shape' && r.inner, `nested ${J(r)}`);
+      // a rectangle on the slide and one inside the group: not grouped
+      await E(`(() => { const s = __msm.ops.insertShape('ellipse', { x: 100, y: 500, w: 100, h: 80 }); __msm.store.select([s.id, window.__ids[2]]); return 1; })()`);
+      await E('__msm.run("group")'); await sleep(200);
+      ok(await E('__msm.store.slide.elements.length === 2 && !__msm.store.slide.elements.some((e) => e.type === "group" && e.children.length === 0)'), 'refused, no empty group');
+      noErrors();
+    });
+
+    await test('groups', 'real mouse: Shift-click adds another object of the same group, Ctrl-click takes it off again', async () => {
+      await E(`(async () => {
+        __msm.store.change('clear', () => { __msm.store.slide.elements = []; });
+        const ids = [0, 1, 2].map((i) => __msm.ops.insertShape('rect', { x: 150 + i * 220, y: 250, w: 160, h: 100 }).id);
+        __msm.store.select(ids); __msm.run('group'); await new Promise((r) => setTimeout(r, 200));
+        __msm.store.select([]); window.__ids = ids; return 1;
+      })()`);
+      const ids = await E('window.__ids');
+      const pt = (i) => at(150 + i * 220 + 80, 300);
+      const [x0, y0] = await pt(0), [x1, y1] = await pt(1), [x2, y2] = await pt(2);
+      await click(x0, y0); await click(x0, y0);
+      ok(await sel() === J([ids[0]]), 'first object');
+      const shiftClick = async (x, y, mods) => { await mouse('mouseMoved', x, y); await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1, modifiers: mods }); await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1, modifiers: mods }); await sleep(250); };
+      await shiftClick(x2, y2, 8);
+      ok(await sel() === J([ids[0], ids[2]]), `shift-click adds: ${await sel()}`);
+      await shiftClick(x1, y1, 2);
+      ok(await sel() === J([ids[0], ids[2], ids[1]]), `ctrl-click adds: ${await sel()}`);
+      await shiftClick(x2, y2, 2);
+      ok(await sel() === J([ids[0], ids[1]]), `ctrl-click again takes it off: ${await sel()}`);
+      noErrors();
+    });
+
+    await test('groups', 'a whole group: the format bar and Format pane change fill, line and text of every object in it', async () => {
+      await E(`(async () => {
+        const { textBody, paragraph } = await import('/js/core/model.js');
+        __msm.store.change('clear', () => { __msm.store.slide.elements = []; });
+        const a = __msm.ops.insertShape('rect', { x: 200, y: 200, w: 240, h: 120 });
+        __msm.ops.updateEl(a.id, 't', (o) => { o.text = textBody([paragraph('One')]); });
+        const b = __msm.ops.insertShape('ellipse', { x: 560, y: 220, w: 180, h: 120 });
+        __msm.ops.updateEl(b.id, 't', (o) => { o.text = textBody([paragraph('Two')]); });
+        __msm.store.select([a.id, b.id]); __msm.run('group'); await new Promise((r) => setTimeout(r, 400));
+        return 1;
+      })()`);
+      const fb = await E(`[...document.querySelectorAll('#format-bar .fb-group')].map((g) => g.classList.contains('is-off'))`);
+      ok(fb.length && fb.every((off) => !off), `format bar on for a group: ${J(fb)}`);
+      // Bold on the format bar (a real click)
+      const bb = await E(`(() => { const b = [...document.querySelectorAll('#format-bar button')].find((x) => /^(Bold|굵게)/.test(x.title)); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+      await click(bb[0], bb[1], 400);
+      const r = await E(`(() => { const g = __msm.store.slide.elements[0]; return { type: g.type, bold: g.children.map((c) => c.text.paragraphs[0].runs.every((x) => x.b)), gtext: !!g.text }; })()`);
+      ok(r.type === 'group' && r.bold.every(Boolean) && !r.gtext, `bold on both: ${J(r)}`);
+      await E(`(__msm.ops.updateSel('fill', (x) => { if (x.type !== 'line') x.fill = { type: 'solid', color: '#112233' }; }), 1)`);
+      ok(await E(`__msm.store.slide.elements[0].children.every((c) => c.fill?.color === '#112233') && !__msm.store.slide.elements[0].fill`), 'fill on every object, not the group');
+      const sec = await E(`document.getElementById('right-panel').textContent`);
+      ok(/Fill/.test(sec) && /Line/.test(sec), 'Format pane shows Fill and Line for a group');
+      noErrors();
+    });
+
+    await test('groups', 'a line does not cover the text right above it (its padding lets clicks through); the line itself is still picked by its stroke', async () => {
+      const ids = await E(`(async () => {
+        const { textBody, paragraph } = await import('/js/core/model.js');
+        __msm.store.change('clear', () => { __msm.store.slide.elements = []; });
+        const t = __msm.ops.insertText('Title over a rule');
+        __msm.ops.updateEl(t.id, 'p', (o) => { o.x = 40; o.y = 40; o.w = 800; o.h = 60; });
+        const l = __msm.ops.insertLine('line', { x: 40, y: 110, w: 1000, h: 0 });
+        __msm.ops.updateEl(l.id, 'w', (o) => { o.x = 40; o.y = 110; o.w = 1000; o.h = 0; o.line = { ...(o.line || {}), width: 8, color: '#c00000' }; });
+        __msm.store.select([]);
+        await new Promise((r) => setTimeout(r, 300));
+        return [t.id, l.id];
+      })()`);
+      const [tx, ty] = await at(300, 80);
+      await dbl(tx, ty);
+      ok(await E(`__msm.canvas.editing?.id === '${ids[0]}'`), `text editing: ${await E('__msm.canvas.editing?.id || null')} sel ${await sel()}`);
+      await key('Escape', 'Escape', 27); await key('Escape', 'Escape', 27);
+      const [lx, ly] = await at(600, 112);
+      await click(lx, ly);
+      ok(await sel() === J([ids[1]]), `the line by its stroke: ${await sel()}`);
+      noErrors();
+    });
+
+    await test('perf','a no-wrap text box keeps its width over redraws (it grew 3 px per pass: slides froze for seconds)', async () => {
       const r = await E(`(async () => {
         const { textBody, paragraph } = window.__model;
         const t = __msm.ops.insertText('Short line that does not wrap');

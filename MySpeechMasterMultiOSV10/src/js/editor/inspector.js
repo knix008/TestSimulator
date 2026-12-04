@@ -123,11 +123,16 @@ function formatTab() {
   const types = new Set(els.map((x) => x.type));
   const out = [];
   if (els.length === 1) out.push(section(t('i.name'), 'document', h('input', { type: 'text', value: e.name || '', onchange: (ev) => upd(t('i.name'), (x) => { x.name = ev.target.value; }), onkeydown: (ev) => ev.stopPropagation() })));
-  if (types.has('shape') || types.has('text') || types.has('freeform')) out.push(shapeStylesSection(e));   // package text
-  if ([...types].some((x) => ['shape', 'text', 'freeform'].includes(x))) out.push(fillSection(e));
-  if ([...types].some((x) => ['shape', 'text', 'line', 'freeform', 'image'].includes(x))) out.push(lineSection(e));
-  if (els.some((x) => x.text) || canvas.editing || types.has('table')) out.push(textSection(e));
-  if (els.some((x) => x.text) || canvas.editing) { const te = els.find((x) => x.text) || e; out.push(textMoreSection(te), h('div', { class: 'tx-effects-anchor' }), textEffectsSection(te)); }   // package text
+  // a selected group: styles, fill, line and text show what its objects have and change all of them
+  // (ops.updateSel hands formatting on a group to the objects inside it)
+  const fe = els.flatMap((x) => ops.leavesOf(x));
+  const ftypes = new Set(fe.map((x) => x.type));
+  const f0 = fe.find((x) => ['shape', 'text', 'freeform'].includes(x.type)) || fe[0] || e;
+  if (ftypes.has('shape') || ftypes.has('text') || ftypes.has('freeform')) out.push(shapeStylesSection(f0));   // package text
+  if ([...ftypes].some((x) => ['shape', 'text', 'freeform'].includes(x))) out.push(fillSection(f0));
+  if ([...ftypes].some((x) => ['shape', 'text', 'line', 'freeform', 'image'].includes(x))) out.push(lineSection(fe.find((x) => ['shape', 'text', 'line', 'freeform', 'image'].includes(x.type)) || f0));
+  if (fe.some((x) => x.text) || canvas.editing || ftypes.has('table')) out.push(textSection(fe.find((x) => x.text) || e));
+  if (fe.some((x) => x.text) || canvas.editing) { const te = fe.find((x) => x.text) || e; out.push(textMoreSection(te), h('div', { class: 'tx-effects-anchor' }), textEffectsSection(te)); }   // package text
   if (types.has('equation') && els.length === 1) out.push(equationSection(e));   // package text
   if (types.has('image')) out.push(...pictureSections(els.find((x) => x.type === 'image') || e, imageSection));   // package pictures
   if (types.has('image')) { const gs = graphicsSection(els.find((x) => x.type === 'image') || e, section); if (gs) out.push(gs); }   // package fillline

@@ -12,7 +12,7 @@ import { t } from '../core/i18n.js';
 import { commonRunProp } from '../render/text.js';
 import { icon } from './uiIcons.js';
 import { h, colorButton, fontSelect } from './controls.js';
-import { textFormat, paraFormat, run } from './commands.js';
+import { textFormat, paraFormat, run, keyLabel, COMMANDS } from './commands.js';
 import { canvas } from './canvas.js';
 import * as ops from './ops.js';
 import { listFonts } from '../io/platform.js';
@@ -25,7 +25,8 @@ let ctl = null;   // the controls, kept to update their values
 
 /** The selection's text box and its first paragraph (what the controls show). */
 function current() {
-  const sel = store.doc ? store.selected() : [];
+  // a selected group shows (and changes) the objects inside it
+  const sel = store.doc ? store.selected().flatMap((x) => ops.leavesOf(x)) : [];
   const e = sel.find((x) => x.text) || sel.find((x) => x.type === 'table') || null;
   const tb = e?.text || e?.rows?.[0]?.cells?.[0]?.text || null;
   const shape = sel.find((x) => ['shape', 'freeform', 'text'].includes(x.type)) || sel.find((x) => x.type === 'line') || null;
@@ -39,6 +40,7 @@ function tbtn(ic, title, action, cls = '') {
   return b;
 }
 const sep = () => h('div', { class: 'toolbar-sep' });
+const cmdItem = (id) => { const c = COMMANDS[id]; return { label: t(c.label), icon: icon(c.icon), shortcut: keyLabel(c.key), disabled: c.when ? !c.when() : false, action: () => run(id) }; };
 const group = (cls, ...kids) => h('div', { class: `tb-group fb-group ${cls}` }, ...kids);
 
 /** A colour well with an icon in front (the colour is the bar under the icon). */
@@ -94,13 +96,22 @@ export async function buildFormatBar() {
   width.addEventListener('keydown', (e) => e.stopPropagation());
   const widthWrap = h('span', { class: 'fb-width-wrap', title: t('i.width') }, h('span', { class: 'fb-color-ico', html: icon('flCompound') }), width);
 
+  // clipboard first (Paste ▾: Paste Special), Find / Replace last — used all the time, even without a selection
+  const paste = tbtn('paste', `${t('cmd.paste')} (${keyLabel('Mod+V')})`, () => run('paste'));
+  const pasteMore = tbtn('caret', t('cmd.pasteSpecial'), () => {});
+  pasteMore.classList.add('fb-caret');
+  pasteMore.addEventListener('mousedown', (e) => { e.stopPropagation(); const r = pasteMore.getBoundingClientRect(); ContextMenu.show(r.left, r.bottom + 2, ['paste', 'pasteSpecial', null, 'cut', 'copy', 'duplicate'].map((id) => (id ? cmdItem(id) : { separator: true }))); });
+  const clip = group('fb-clip', paste, pasteMore, tbtn('cut', `${t('cmd.cut')} (${keyLabel('Mod+X')})`, () => run('cut')), tbtn('copy', `${t('cmd.copy')} (${keyLabel('Mod+C')})`, () => run('copy')));
+  const edit = group('fb-edit', tbtn('link', `${t('cmd.link')} (${keyLabel('Mod+K')})`, () => run('link')), tbtn('comment', t('cmd.comment'), () => run('comment')), tbtn('find', `${t('cmd.find')} (${keyLabel('Mod+F')})`, () => run('find')), tbtn('replace', `${t('cmd.replace')} (${keyLabel('Mod+H')})`, () => run('replace')));
   const text = [
+    clip, sep(),
     group('fb-text', font, size, sizeList, B.bigger, B.smaller), sep(),
     group('fb-text', B.b, B.i, B.u, B.s, color, highlight), sep(),
     group('fb-text', B.left, B.center, B.right, B.justify), sep(),
     group('fb-box', B.top, B.middle, B.bottom), sep(),
     group('fb-text', B.bullets, B.numbering, B.outdent, B.indent), sep(),
-    group('fb-shape', fill, line, widthWrap),
+    group('fb-shape', fill, line, widthWrap), sep(),
+    edit,
   ];
   bar.append(...text);
   ctl = { font, size, sizeList, B, color, highlight, fill, line, width };

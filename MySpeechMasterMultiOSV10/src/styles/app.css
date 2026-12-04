@@ -749,3 +749,10 @@ body.home-open #format-bar, html.boot-home #format-bar { display: none; }
 #tour-layer .tour-ibtn[data-close] { border: 0; background: none; color: #e81123; }
 #tour-layer .tour-next { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border: 0; border-radius: 4px; background: var(--accent); color: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 #tour-layer .tour-next svg { width: 14px; height: 14px; }
+
+/* A line's picture is padded around the stroke (arrow heads, thick caps): only the stroke and its wider
+   invisible hit path take the mouse, so the padding does not cover text right above or below the line
+   (a title over a rule line could not be clicked) */
+.slide-layer .el-line > svg.el-svg { pointer-events: none; }
+.slide-layer .el-line > svg.el-svg path { pointer-events: visibleStroke; }
+.slide-layer .el-line > svg.el-svg path.line-hit { pointer-events: stroke; }

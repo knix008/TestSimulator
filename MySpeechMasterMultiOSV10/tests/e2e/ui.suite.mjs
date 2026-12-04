@@ -375,7 +375,8 @@ export async function run(url, test) {
       ok(!(await E(`[...document.querySelectorAll('#inspector .insp-row > label')].some((l) => ['Font', 'Text Alignment'].includes(l.textContent.trim()))`)), 'not in the Task Pane');
       // nothing selected: greyed out
       await E('__msm.store.select([]); 1'); await sleep(250);
-      ok(await E(`[...document.querySelectorAll('#format-bar .fb-group')].every((g) => g.classList.contains('is-off'))`), 'greyed out with nothing selected');
+      ok(await E(`[...document.querySelectorAll('#format-bar .fb-group:not(.fb-clip):not(.fb-edit)')].every((g) => g.classList.contains('is-off'))`), 'greyed out with nothing selected');
+      ok(await E(`[...document.querySelectorAll('#format-bar .fb-clip, #format-bar .fb-edit')].every((g) => !g.classList.contains('is-off'))`), 'clipboard and Find stay on');
     });
 
     await test('layout', 'a bigger window fits the slide to it (also after a zoom of one\'s own); hiding a panel keeps a chosen zoom', async () => {
@@ -417,6 +418,92 @@ export async function run(url, test) {
       await E('__msm.settings.set("rulerUnit", "cm"); __msm.settings.set("rulerOrigin", "center"); 1'); await sleep(200);
       ok(await E('__msm.settings.get("rulerUnit") === "cm" && __msm.settings.get("rulerOrigin") === "center"'), 'units and origin set');
       await E('__msm.settings.set("rulerUnit", "px"); __msm.settings.set("rulerOrigin", "topLeft"); __msm.settings.set("showGrid", ' + gridWas + '); 1');
+      noErrors();
+    });
+
+    await test('format', 'Set as Default Shape / Text Box / Line: new ones start with that look (right-click menu), arrow heads still follow the kind of line', async () => {
+      const r = await E(`(async () => {
+        const m = await import('/js/core/model.js');
+        const o = __msm.ops;
+        const sh = o.insertShape('rect', { x: 100, y: 100, w: 200, h: 120 });
+        o.updateEl(sh.id, 'look', (e) => { e.fill = { type: 'solid', color: '#123456' }; e.line = { color: '#abcdef', width: 5, dash: 'dash', head: 'none', tail: 'none' }; e.text = m.textBody([m.paragraph('x', { align: 'right' }, { b: true, color: '#ff00ff', size: 30 })], { vAlign: 'bottom' }); });
+        __msm.store.select([sh.id]);
+        const { elementMenu } = await import('/js/editor/menus.js');
+        const labels = elementMenu(__msm.store.selected()[0]).filter(Boolean).map((i) => i.label);
+        __msm.run('setDefaultShape');
+        const n = o.insertShape('ellipse', { x: 400, y: 100, w: 100, h: 100 });
+        const tb = o.insertText('');
+        o.updateEl(tb.id, 'look', (e) => { e.fill = { type: 'solid', color: '#eeeeee' }; e.text.paragraphs[0].runs[0].font = 'Georgia'; });
+        __msm.store.select([tb.id]); __msm.run('setDefaultText');
+        const tb2 = o.insertText('hello');
+        const ln = o.insertLine('line', { x: 100, y: 500, w: 300, h: 0 });
+        o.updateEl(ln.id, 'look', (e) => { e.line = { ...e.line, color: '#00aa00', width: 9 }; });
+        __msm.store.select([ln.id]); __msm.run('setDefaultLine');
+        const ln2 = o.insertLine('line', { x: 100, y: 550, w: 300, h: 0 });
+        const ar = o.insertLine('arrow', { x: 100, y: 600, w: 300, h: 0 });
+        const r0 = n.text.paragraphs[0];
+        return { labels, fill: n.fill.color, line: [n.line.color, n.line.width, n.line.dash], shape: n.shape, x: n.x, run: [r0.runs[0].b, r0.runs[0].color, r0.runs[0].size], para: r0.align, vAlign: n.text.vAlign,
+          tb: [tb2.fill.color, tb2.text.paragraphs[0].runs[0].font, tb2.text.paragraphs[0].runs[0].text], ln: [ln2.line.color, ln2.line.width, ln2.line.tail], ar: [ar.line.color, ar.line.tail],
+          saved: !!__msm.store.doc.settings.defaults?.shape };
+      })()`);
+      ok(r.labels.includes('Set as Default Shape') && !r.labels.includes('Set as Default Line'), `menu ${JSON.stringify(r.labels)}`);
+      ok(r.fill === '#123456' && r.line.join() === '#abcdef,5,dash' && r.shape === 'ellipse' && r.x === 400, `shape look ${JSON.stringify(r)}`);
+      ok(r.run.join() === 'true,#ff00ff,30' && r.para === 'right' && r.vAlign === 'bottom', `shape text look ${JSON.stringify(r)}`);
+      ok(r.tb.join() === '#eeeeee,Georgia,hello', `text box ${JSON.stringify(r.tb)}`);
+      ok(r.ln.join() === '#00aa00,9,none' && r.ar.join() === '#00aa00,triangle', `lines ${JSON.stringify(r)}`);
+      ok(r.saved, 'kept in the document');
+      noErrors();
+    });
+
+    await test('search', 'command search: Alt+Q, Korean or English words, ↓ and Enter run the command, greyed when it cannot run, Esc closes, recent first', async () => {
+      const keyQ = async () => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'q', code: 'KeyQ', windowsVirtualKeyCode: 81, modifiers: 1 }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'q', code: 'KeyQ', windowsVirtualKeyCode: 81, modifiers: 1 }); await sleep(350); };
+      const keyDown = async (k, code, vk) => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); await sleep(250); };
+      ok(await E('!!document.getElementById("cmd-search") && document.getElementById("cmd-search").getBoundingClientRect().width > 100'), 'box on the menu bar');
+      await E('__msm.store.select([]); 1');
+      await keyQ();
+      ok(await E('!document.getElementById("cmd-search-pop").hidden && document.activeElement?.classList.contains("cs-input")'), 'open, typing goes into it');
+      await p.send('Input.insertText', { text: 'ungroup' }); await sleep(250);
+      const rows = await E('[...document.querySelectorAll(".cs-row")].map((r) => [r.querySelector(".cs-label").textContent, r.classList.contains("off")])');
+      ok(rows[0]?.[0] === 'Ungroup' && rows[0][1] === true, `greyed with nothing selected: ${JSON.stringify(rows)}`);
+      await keyDown('Escape', 'Escape', 27);
+      ok(await E('document.getElementById("cmd-search-pop").hidden'), 'Esc closes');
+      // a Korean name works in English too; Enter runs it
+      const n0 = await E('__msm.store.doc.slides.length');
+      await keyQ();
+      await p.send('Input.insertText', { text: '새 슬라이드' }); await sleep(250);
+      ok(await E('document.querySelector(".cs-row.sel .cs-label")?.textContent') === 'New Slide', `ko words: ${await E('[...document.querySelectorAll(".cs-label")].map((x) => x.textContent).join()')}`);
+      await keyDown('Enter', 'Enter', 13); await sleep(300);
+      ok(await E('__msm.store.doc.slides.length') === n0 + 1 && await E('document.getElementById("cmd-search-pop").hidden'), 'ran New Slide and closed');
+      // empty box: the last ones used first
+      await keyQ();
+      ok(await E('document.querySelector(".cs-row .cs-label")?.textContent') === 'New Slide', 'recent first');
+      await keyDown('Escape', 'Escape', 27);
+      noErrors();
+    });
+
+    await test('layout', 'frequently used commands are on the tool bars (one line each, within the minimum width); their ▾ menus hold the relatives', async () => {
+      const r = await E(`(async () => {
+        const minW = await __msm.ui.fitWindowMin();
+        const tb = [...document.querySelectorAll('#toolbar [data-cmd]')].map((b) => b.dataset.cmd);
+        const tops = (sel) => [...new Set([...document.querySelectorAll(sel)].filter((b) => b.getClientRects().length).map((b) => Math.round(b.getBoundingClientRect().top)))];
+        const fb = [...document.querySelectorAll('#format-bar .fb-clip button, #format-bar .fb-edit button')].map((b) => b.title);
+        return { minW, tb, tbTops: tops('#toolbar .toolbar-btn'), fbTops: tops('#format-bar .fb-btn'), fb };
+      })()`);
+      for (const id of ['new', 'open', 'save', 'print', 'exportDoc', 'undo', 'redo', 'formatPainter', 'newSlide', 'textBox', 'image', 'table', 'video', 'line', 'drawTab', 'front', 'group', 'rotateR', 'rulers', 'addAnim', 'playStart']) ok(r.tb.includes(id), `toolbar ${id}: ${r.tb}`);
+      for (const w of ['Paste', 'Cut', 'Copy', 'Hyperlink', 'Memo', 'Find', 'Replace']) ok(r.fb.some((x) => x.startsWith(w)), `format bar ${w}: ${JSON.stringify(r.fb)}`);
+      ok(r.tbTops.length === 1 && r.fbTops.length === 1, `one line each ${JSON.stringify(r)}`);
+      ok(r.minW <= 1500, `minimum width ${r.minW}`);
+      // the ▾ of Group, Rotate, Animation, Picture, Video, Paste
+      const caret = async (sel) => { await E('window.ContextMenu.hide(); 1'); const q = await rect(sel); ok(q, sel); await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: q.l + q.w / 2, y: q.t + q.h / 2, button: 'none' }); await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: q.l + q.w / 2, y: q.t + q.h / 2, button: 'left', buttons: 1, clickCount: 1 }); await sleep(120); await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: q.l + q.w / 2, y: q.t + q.h / 2, button: 'left', buttons: 0, clickCount: 1 }); await sleep(250); return ctxLabels(); };
+      const after = (id) => `#tb-${id} + .split-arrow`;
+      const want = { group: ['Group', 'Ungroup', 'Regroup'], rotateR: ['Rotate Right 90°', 'Flip Horizontal', 'Flip Vertical'], addAnim: ['Animation Pane'], image: ['Icon…', 'Image Library…', 'Screenshot…'], video: ['Audio…'], front: ['Bring Forward', 'Send Backward', 'Send to Back'] };
+      for (const [id, labels] of Object.entries(want)) {
+        const got = await caret(after(id));
+        for (const l of labels) ok(got.some((g) => g.startsWith(l.replace('…', ''))), `${id} ▾ ${l}: ${JSON.stringify(got)}`);
+      }
+      const pm = await caret('#format-bar .fb-caret');
+      ok(pm.some((g) => /Paste Special/.test(g)) && pm.some((g) => /Duplicate/.test(g)), `paste ▾ ${JSON.stringify(pm)}`);
+      await E('window.ContextMenu.hide(); 1');
       noErrors();
     });
   } finally {

@@ -9,15 +9,21 @@ import * as menus from './menus.js';
 import * as ops from './ops.js';
 import { ui } from './ui.js';
 
+// What is used all the time is one click away; its relatives sit in the ▾ of the same button, so the
+// bar stays one line (the window's minimum width is this bar's width). The clipboard and Find are on
+// the format bar (formatBar.js) with Link and Comment; the pen and the lines are also in the left panel's Draw Shapes tools.
+const items = (...ids) => () => ids.map((id) => (id ? menuItem(id) : { separator: true }));
 const GROUPS = [
-  ['new', 'open', 'save', 'print', 'exportDoc'],   // exportDoc: package exportdoc (File › Export…)
+  ['new', 'open', { split: 'save', menu: items('save', 'saveAs', null, 'exportDoc') }, 'print', 'exportDoc'],   // exportDoc: package exportdoc (File › Export…)
   ['undo', 'redo', 'formatPainter'],   // formatPainter: package text
   [{ split: 'newSlide', menu: () => menus.layoutItems((l, m) => ops.addSlide(l, { master: m })) }, { id: 'layout', icon: 'layout', label: 'cmd.layout', menu: () => menus.layoutItems((l, m) => ops.setLayout(l, undefined, m)) }],
-  ['textBox', { id: 'shapeMenu', icon: 'shape', label: 'cmd.shape', menu: menus.shapeMenu }, 'image', 'table', { id: 'chartMenu', icon: 'chart', label: 'cmd.chart', menu: menus.chartMenu },
-    { id: 'smartMenu', icon: 'diagram', label: 'cmd.diagram', menu: menus.smartMenu }, 'icon', 'video', { split: 'line', menu: () => ['line', 'arrow', 'doubleArrow', 'elbow', 'curved'].map((id) => menuItem(id)) }, 'pen', 'drawTab'],   // drawTab: package draw
-  ['front', 'back', { id: 'alignMenu', icon: 'alignC', label: 'cmd.align', menu: () => ['alignL', 'alignC', 'alignR', 'alignT', 'alignM', 'alignB', 'distH', 'distV'].map((id) => menuItem(id)) }, 'group'],
+  ['textBox', { id: 'shapeMenu', icon: 'shape', label: 'cmd.shape', menu: menus.shapeMenu }, { split: 'image', menu: items('image', 'icon', 'imageLibrary', 'screenshot') }, 'table', { id: 'chartMenu', icon: 'chart', label: 'cmd.chart', menu: menus.chartMenu },
+    { id: 'smartMenu', icon: 'diagram', label: 'cmd.diagram', menu: menus.smartMenu }, { split: 'video', menu: items('video', 'audio', 'screenRecording') }, { split: 'line', menu: items('line', 'arrow', 'doubleArrow', 'elbow', 'curved', null, 'pen') }, 'drawTab'],   // drawTab: package draw
+  [{ split: 'front', menu: items('front', 'forward', 'backward', 'back') }, { id: 'alignMenu', icon: 'alignC', label: 'cmd.align', menu: items('alignL', 'alignC', 'alignR', 'alignT', 'alignM', 'alignB', null, 'distH', 'distV') },
+    { split: 'group', menu: items('group', 'ungroup', 'regroup') }, { split: 'rotateR', menu: items('rotateR', 'rotateL', 'rotateBy', null, 'flipH', 'flipV') }],
   ['rulers', 'grid', 'guides', 'snap'],   // on / off (shown pressed while on): placing things exactly
-  [{ split: 'playStart', play: true, menu: () => ['playStart', 'playCurrent', 'presenterView', 'rehearse', 'setupShow'].map((id) => menuItem(id)) }, 'presenterView'],
+  [{ split: 'addAnim', menu: items('addAnim', 'animPane', null, 'transition', 'moreTransitions') }],   // animations and slide transitions in one place (the Task Pane tabs)
+  [{ split: 'playStart', play: true, menu: items('playStart', 'playCurrent', 'presenterView', 'rehearse', 'setupShow') }],
   [{ id: 'aiMenu', icon: 'ai', label: 'menu.ai', menu: () => menus.menubarDefs().find((m) => m.id === 'ai').items() }],
 ];
 

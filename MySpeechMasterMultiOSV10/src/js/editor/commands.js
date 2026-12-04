@@ -44,13 +44,15 @@ const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
 export const MOD = isMac ? '⌘' : 'Ctrl';
 const hasDoc = () => !!store.doc && !ui.homeOpen;
 const hasSel = () => hasDoc() && store.selection.length > 0;
-const hasText = () => hasDoc() && (canvas.editing || store.selected().some((e) => e.text || e.type === 'table'));
+// a selected group counts with the objects inside it (formatting a group formats them: ops.updateSel)
+const selLeaves = () => store.selected().flatMap((e) => ops.leavesOf(e));
+const hasText = () => hasDoc() && (canvas.editing || selLeaves().some((e) => e.text || e.type === 'table'));
 // text alignment of the selection (ticked in menus): the first paragraph, and the box's vertical anchor
-const textEl = () => store.selected().find((e) => e.text);
+const textEl = () => selLeaves().find((e) => e.text);
 const paraAlignOf = () => textEl()?.text?.paragraphs?.[0]?.align || 'left';
 const vAlignOf = () => textEl()?.text?.vAlign || 'top';
 const setVAlign = (v) => ops.updateSel(t('i.vAlign'), (x) => { if (x.text) x.text.vAlign = v; });
-const hasTextBox = () => hasDoc() && store.selected().some((e) => e.text);
+const hasTextBox = () => hasDoc() && selLeaves().some((e) => e.text);
 const pathAnim = () => { const ids = new Set(store.selection); return store.slide?.animations?.find((a) => a.kind === 'path' && ids.has(a.target)) || null; };   // package show
 
 /** Text formatting: inline while editing text, else on whole selected elements. */
@@ -59,7 +61,7 @@ export function textFormat(props) {
   const toggles = ['b', 'i', 'u', 's'];
   const p = { ...props };
   for (const k of toggles) if (k in p && p[k] === 'toggle') {
-    const first = store.selected().find((e) => e.text)?.text?.paragraphs?.[0]?.runs?.[0];
+    const first = selLeaves().find((e) => e.text)?.text?.paragraphs?.[0]?.runs?.[0];
     p[k] = !first?.[k];
   }
   if (p.baseline === 'toggle') p.baseline = null;
@@ -70,7 +72,7 @@ export function paraFormat(props) {
   ops.formatPara(props);
 }
 function toggleList(type) {
-  const e = store.selected().find((x) => x.text);
+  const e = selLeaves().find((x) => x.text);
   const cur = e?.text?.paragraphs?.[0]?.bullet;
   const on = !cur || cur.type !== type;
   paraFormat({ bullet: on ? (type === 'num' ? { type: 'num', style: '1.', start: 1 } : { type: 'char', char: '•' }) : null });
@@ -199,6 +201,11 @@ export const COMMANDS = {
   distV: { label: 'cmd.distV', icon: 'distV', when: () => store.selection.length > 2, run: () => ops.distribute('v') },
   group: { label: 'cmd.group', icon: 'group', key: 'Mod+G', when: () => store.selection.length > 1, run: () => ops.group() },
   ungroup: { label: 'cmd.ungroup', icon: 'ungroup', key: 'Mod+Shift+G', when: () => store.selected().some((e) => e.type === 'group'), run: () => ops.ungroup() },
+  setDefaultShape: { label: 'cmd.setDefaultShape', icon: 'shape', when: () => hasDoc() && store.selected().length === 1 && ['shape', 'freeform'].includes(store.selected()[0].type), run: () => ops.setAsDefault('shape') },
+  setDefaultText: { label: 'cmd.setDefaultText', icon: 'text', when: () => hasDoc() && store.selected().length === 1 && store.selected()[0].type === 'text', run: () => ops.setAsDefault('text') },
+  setDefaultLine: { label: 'cmd.setDefaultLine', icon: 'line', when: () => hasDoc() && store.selected().length === 1 && store.selected()[0].type === 'line', run: () => ops.setAsDefault('line') },
+  commandSearch: { label: 'cmd.commandSearch', icon: 'find', key: 'Alt+Q', run: () => import('./commandSearch.js').then((m) => m.openCommandSearch()) },
+  regroup: { label: 'cmd.regroup', icon: 'regroup', key: 'Mod+Shift+J', when: () => !!ops.regroupTarget(), run: () => ops.regroup() },
   rotateR: { label: 'cmd.rotateR', icon: 'rotate', when: hasSel, run: () => ops.rotateSel(90) },
   rotateL: { label: 'cmd.rotateL', icon: 'rotate', when: hasSel, run: () => ops.rotateSel(-90) },
   flipH: { label: 'cmd.flipH', icon: 'flipH', when: hasSel, run: () => ops.flipSel('h') },
@@ -802,6 +809,8 @@ export function matchKey(e) {
   if (e.code === 'Comma') k = ',';
   if (e.code === 'Space') k = 'Space';
   if (/^Digit\d$/.test(e.code)) k = e.code.slice(5);
+  // with Ctrl / Alt the key's place counts, not the letter of the keyboard layout (Korean layout: Alt+ㅂ is Alt+Q)
+  if ((e.ctrlKey || e.metaKey || e.altKey) && /^Key[A-Z]$/.test(e.code)) k = e.code.slice(3);
   const combo = [...parts, k].join('+');
   for (const [id, c] of Object.entries(COMMANDS)) {
     if (!c.key) continue;

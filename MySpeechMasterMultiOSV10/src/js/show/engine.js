@@ -332,7 +332,9 @@ export class ShowEngine extends Emitter {
           anims.push(...transformTextAnims(o, e, oldNode, node, tr.direction === 'characters' ? 'letter' : 'word', this.stage, this.stage.getBoundingClientRect().width / this.doc.size.w, dur, ease));
           continue;
         }
-        const textChanged = textMode && o.text && e.text && plainText(o.text) !== plainText(e.text);
+        // same words, other look (colour, size, font …): the old text fades into the new one while both move
+        const restyled = !textMode && o.text && e.text && plainText(o.text) === plainText(e.text) && runLook(o.text) !== runLook(e.text);
+        const textChanged = (textMode && o.text && e.text && plainText(o.text) !== plainText(e.text)) || restyled;
         if (oldNode && !textChanged) oldNode.style.visibility = 'hidden';
         const sx = o.w / (e.w || 1), sy = o.h / (e.h || 1);
         const dx = (o.x + o.w / 2) - (e.x + e.w / 2), dy = (o.y + o.h / 2) - (e.y + e.h / 2);
@@ -342,6 +344,7 @@ export class ShowEngine extends Emitter {
           { transform: `translate(${dx}px, ${dy}px) rotate(${o.rot || 0}deg) scale(${sx}, ${sy})${flip(o)}`, opacity: textChanged ? 0 : (o.opacity ?? 1) },
           { transform: `translate(0px,0px) rotate(${e.rot || 0}deg) scale(1,1)${flip(e)}`, opacity: e.opacity ?? 1 },
         ], { duration: dur, easing: ease, fill: 'both' }));
+        if (oldNode) anims.push(...blendPaint(oldNode, node, dur, ease));   // fill / line colour and width glide
         if (textChanged && oldNode) {
           // words / characters: the old text fades out while it moves to the new place
           oldNode.style.transformOrigin = '50% 50%';
@@ -1023,3 +1026,29 @@ function wrapInner(node) {
 }
 
 export { formatTime };
+
+// ── Transform (morph) helpers ──
+/** The look of a text's runs and paragraphs, without the words. */
+function runLook(tb) {
+  return JSON.stringify((tb.paragraphs || []).map((p) => { const { runs, ...pp } = p; return [pp, (runs || []).map(({ text: _t, ...r }) => r)]; }));
+}
+const PLAIN = /^(#[0-9a-f]{3,8}|rgba?([^)]*)|[a-z]+)$/i;
+/** The drawn paths of an object's own picture (fill, outline), in order. */
+const paintPaths = (n) => [...n.querySelectorAll(':scope > svg.el-svg path:not(.line-hit), :scope > .el-fx > svg.el-svg path:not(.line-hit)')];
+/** Fill and line colours and the line width move from the old object's to the new one's
+ *  (the new picture is shown, painted with the old values at first). Gradients and pictures jump. */
+function blendPaint(oldNode, node, dur, ease) {
+  const a = paintPaths(oldNode), b = paintPaths(node), out = [];
+  if (!a.length || a.length !== b.length) return out;
+  b.forEach((p, i) => {
+    const from = {}, to = {};
+    for (const k of ['fill', 'stroke']) {
+      const x = a[i].getAttribute(k), y = p.getAttribute(k);
+      if (x && y && x !== y && PLAIN.test(x) && PLAIN.test(y) && x !== 'none' && y !== 'none') { from[k] = x; to[k] = y; }
+    }
+    const wx = parseFloat(a[i].getAttribute('stroke-width')), wy = parseFloat(p.getAttribute('stroke-width'));
+    if (Number.isFinite(wx) && Number.isFinite(wy) && wx !== wy) { from.strokeWidth = `${wx}px`; to.strokeWidth = `${wy}px`; }
+    if (Object.keys(from).length) out.push(p.animate([from, to], { duration: dur, easing: ease, fill: 'both' }));
+  });
+  return out;
+}

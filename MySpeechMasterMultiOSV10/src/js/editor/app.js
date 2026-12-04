@@ -1,7 +1,7 @@
 // MySpeechMaster — main window entry point.
 import { store } from '../core/store.js';
 import { settings } from '../core/settings.js';
-import { setLang, t, applyI18n } from '../core/i18n.js';
+import { setLang, t, applyI18n, onLang } from '../core/i18n.js';
 import { applyIcons } from './uiIcons.js';
 import { canvas } from './canvas.js';
 import { ui, bindStoreToUi } from './ui.js';
@@ -174,6 +174,7 @@ async function boot() {
   document.documentElement.classList.remove('boot-home');
   ui.initNotes();
   canvas.init();
+  import('./commandSearch.js').then((m) => { const paint = m.initCommandSearch(); if (paint) onLang(paint); });   // the menu bar's command search box (Alt+Q)
   import('./rulerMouse.js').then((m) => m.initRulerMouse(canvas));   // package start: mouse position on the rulers
   await import('../tables/tableCanvas.js').then((m) => m.initTableCanvas()).catch((e) => console.error('tables', e));   // package tables: cells, borders, Draw Table, paste
   initSlidesPanel();

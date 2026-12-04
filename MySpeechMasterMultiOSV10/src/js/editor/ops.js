@@ -134,20 +134,67 @@ export function insertElement(el, { select = true, label } = {}) {
   return el;
 }
 
+// ── Set as Default Shape / Text Box / Line: the document keeps the look; new ones start with it ──
+// what is the object's place, size, kind or content (not its look)
+const LOOK_SKIP = new Set(['id', 'type', 'name', 'x', 'y', 'w', 'h', 'rot', 'flipH', 'flipV', 'shape', 'adj', 'path', 'closed', 'placeholder', 'children',
+  'locked', 'hidden', 'link', 'alt', 'connector', 'lineKind', 'text', 'media', 'crop', 'original', 'points', 'nodes']);
+/** The look of an object: fill, line, effects …, and its text's box, first paragraph and first run settings. */
+export function lookOf(el) {
+  const out = {};
+  for (const [k, v] of Object.entries(el)) if (!LOOK_SKIP.has(k)) out[k] = deepClone(v);
+  if (el.text) {
+    const { paragraphs, ...body } = el.text;
+    const { runs, ...para } = paragraphs?.[0] || {};
+    const { text: _t, ...run } = runs?.[0] || {};
+    out.text = { body: deepClone(body), para: deepClone(para), run: deepClone(run) };
+  }
+  return out;
+}
+/** Puts a saved look on a new object (its text keeps its words). */
+export function applyLook(el, look) {
+  if (!look) return el;
+  for (const [k, v] of Object.entries(look)) if (k !== 'text') el[k] = deepClone(v);
+  if (look.text && el.text) {
+    Object.assign(el.text, deepClone(look.text.body));
+    for (const p of el.text.paragraphs || []) {
+      Object.assign(p, deepClone(look.text.para));
+      for (const r of p.runs || []) { const keep = r.text; Object.assign(r, deepClone(look.text.run)); r.text = keep; }
+    }
+  }
+  return el;
+}
+const defaultLook = (kind) => store.doc?.settings?.defaults?.[kind] || null;
+/** Format › Set as Default Shape / Text Box / Line (also on the right-click menu). */
+export function setAsDefault(kind) {
+  const el = sel()[0];
+  if (!el) return;
+  const look = lookOf(el);
+  if (kind === 'line' && look.line) { delete look.line.head; delete look.line.tail; }   // arrow heads come with the kind of line drawn
+  store.change(t(kind === 'shape' ? 'cmd.setDefaultShape' : kind === 'text' ? 'cmd.setDefaultText' : 'cmd.setDefaultLine'), (d) => {
+    d.settings = d.settings || {};
+    d.settings.defaults = { ...(d.settings.defaults || {}), [kind]: look };
+  });
+  import('./dialogs.js').then((m) => m.toast(t('msg.defaultSet')));
+}
+
 export function insertText(text = '') {
   const w = 480, h = 60, p = center(w, h);
   const el = makeElement('text', { ...p, w, h, name: t('cmd.textBox'), text: textBody([paragraph(text, {}, { size: 24, color: 'theme:text' })], { autofit: 'resize' }) });
+  applyLook(el, defaultLook('text'));
   return insertElement(el, { label: t('cmd.textBox') });
 }
 export function insertShape(shape, opts = {}) {
   const w = opts.w || 240, h = opts.h || (['rightArrow', 'leftArrow', 'leftRightArrow', 'homePlate', 'chevron'].includes(shape) ? 120 : 240);
   const p = opts.x != null ? { x: opts.x, y: opts.y } : center(w, h);
   const el = makeElement('shape', { ...p, w, h, shape, name: shape });
+  applyLook(el, defaultLook('shape'));
   return insertElement(el, { label: t('cmd.shape') });
 }
 export function insertLine(kind = 'line', opts = {}) {
   const p = opts.x != null ? opts : { ...center(300, 0), w: 300, h: 0 };
   const el = makeElement('line', { x: p.x, y: p.y, w: p.w ?? 300, h: p.h ?? 0, name: t('cmd.line'), lineKind: kind === 'elbow' || kind === 'curved' ? kind : 'straight' });
+  applyLook(el, defaultLook('line'));
+  if (el.line) { el.line.head = 'none'; el.line.tail = 'none'; }
   if (kind === 'arrow' || kind === 'elbow' || kind === 'curved') el.line.tail = 'triangle';
   if (kind === 'doubleArrow') { el.line.head = 'triangle'; el.line.tail = 'triangle'; }
   return insertElement(el, { label: t('cmd.line') });
@@ -231,7 +278,26 @@ export function duplicateSelection(offset = 20) {
 export function updateSel(label, fn, mergeKey) {
   const ids = [...store.selection];
   if (!ids.length) return;
-  store.change(label, () => { for (const id of ids) { const f = findElement(slide(), id); if (f) fn(f.el); } fitGroupsOf(slide(), ids); }, { mergeKey });
+  store.change(label, () => { for (const id of ids) { const f = findElement(slide(), id); if (f) applyTo(f.el, fn); } fitGroupsOf(slide(), ids); }, { mergeKey });
+}
+// what a group keeps for itself: its box and state; anything else (fill, line, text, effects of the
+// objects …) is formatting, which applies to every object inside it
+const GROUP_OWN = new Set(['id', 'type', 'children', 'x', 'y', 'w', 'h', 'rot', 'flipH', 'flipV', 'name', 'locked', 'hidden', 'alt', 'link', 'opacity', 'placeholder']);
+function applyTo(el, fn) {
+  if (el.type !== 'group') { fn(el); return; }
+  const probe = deepClone(el);
+  fn(probe);
+  const changed = [...new Set([...Object.keys(el), ...Object.keys(probe)])].filter((k) => JSON.stringify(el[k]) !== JSON.stringify(probe[k]));
+  if (changed.length && changed.every((k) => GROUP_OWN.has(k))) { fn(el); return; }
+  if (changed.some((k) => GROUP_OWN.has(k) && k !== 'children')) fn(el);   // both kinds: the group's part on the group…
+  for (const c of leavesOf(el)) fn(c);   // …and the formatting on its objects
+}
+/** The objects inside a group, nested groups opened (an object that is not a group: itself). */
+export function leavesOf(el) {
+  if (el?.type !== 'group') return el ? [el] : [];
+  const out = [];
+  walkElements(el.children, (c) => { if (c.type !== 'group') out.push(c); });
+  return out;
 }
 export function updateEl(id, label, fn, mergeKey) {
   store.change(label, () => { const f = findElement(slide(), id); if (f) fn(f.el); fitGroupsOf(slide(), [id]); }, { mergeKey });
@@ -317,16 +383,41 @@ export function moveEl(e, dx, dy) {
 export function group() {
   const els = sel();
   if (els.length < 2) return;
+  // objects inside a group are grouped within it; objects from different places cannot be grouped
+  const lists = new Set(els.map((e) => findElement(slide(), e.id)?.list));
+  if (lists.size !== 1) { import('./dialogs.js').then((m) => m.toast(t('msg.groupSameLevel'))); return; }
   const b = boundsOf(els);
   const g = makeElement('group', { x: b.x, y: b.y, w: b.w, h: b.h, name: t('cmd.group') });
+  const ids = els.map((e) => e.id);
   store.change(t('cmd.group'), () => {
     const s = slide();
-    const idx = Math.max(...els.map((e) => s.elements.indexOf(e)));
-    g.children = s.elements.filter((e) => store.selection.includes(e.id));
-    s.elements = s.elements.filter((e) => !store.selection.includes(e.id));
-    s.elements.splice(Math.max(0, idx - g.children.length + 1), 0, g);
+    const list = findElement(s, ids[0]).list;
+    const idx = Math.max(...ids.map((id) => list.findIndex((e) => e.id === id)));
+    g.children = list.filter((e) => ids.includes(e.id));
+    const rest = list.filter((e) => !ids.includes(e.id));
+    rest.splice(Math.max(0, idx - g.children.length + 1), 0, g);
+    list.splice(0, list.length, ...rest);
+    fitGroupsOf(s, [g.id]);
   });
   store.select([g.id]);
+}
+/** Groups taken apart on each slide, newest first, for Regroup: { slide, group (without children), ids, anims }. */
+const ungrouped = [];
+const norm360 = (a) => ((a % 360) + 360) % 360;
+/** A group's rotation and flips handed to one of its objects (as drawn: rotate, then flip), or back. */
+function frameChild(g, c, inverse) {
+  const cx = g.x + g.w / 2, cy = g.y + g.h / 2;
+  let px = c.x + c.w / 2, py = c.y + c.h / 2;
+  const r = ((inverse ? -1 : 1) * (g.rot || 0) * Math.PI) / 180;
+  const mirror = () => { if (g.flipH) px = 2 * cx - px; if (g.flipV) py = 2 * cy - py; };
+  const turn = () => { const dx = px - cx, dy = py - cy; px = cx + dx * Math.cos(r) - dy * Math.sin(r); py = cy + dx * Math.sin(r) + dy * Math.cos(r); };
+  if (inverse) { turn(); mirror(); } else { mirror(); turn(); }
+  moveEl(c, px - c.w / 2 - c.x, py - c.h / 2 - c.y);
+  const one = !!g.flipH !== !!g.flipV;   // one mirror turns the object's own rotation the other way
+  if (g.flipH) c.flipH = !c.flipH;
+  if (g.flipV) c.flipV = !c.flipV;
+  const own = c.rot || 0;
+  c.rot = norm360(inverse ? (one ? (g.rot || 0) - own : own - (g.rot || 0)) : (one ? -own : own) + (g.rot || 0)) || 0;
 }
 export function ungroup() {
   const groups = sel().filter((e) => e.type === 'group');
@@ -334,24 +425,55 @@ export function ungroup() {
   const ids = [];
   store.change(t('cmd.ungroup'), () => {
     const s = slide();
-    for (const g of groups) {
-      const i = s.elements.indexOf(g);
-      if (i < 0) continue;
-      // a rotated group passes its rotation to its children around the group's centre
-      if (g.rot) {
-        const cx = g.x + g.w / 2, cy = g.y + g.h / 2, r = (g.rot * Math.PI) / 180;
-        for (const c of g.children) {
-          const ccx = c.x + c.w / 2, ccy = c.y + c.h / 2;
-          const nx = cx + (ccx - cx) * Math.cos(r) - (ccy - cy) * Math.sin(r), ny = cy + (ccx - cx) * Math.sin(r) + (ccy - cy) * Math.cos(r);
-          c.x = nx - c.w / 2; c.y = ny - c.h / 2; c.rot = ((c.rot || 0) + g.rot) % 360;
-        }
-      }
-      s.elements.splice(i, 1, ...g.children);
-      ids.push(...g.children.map((c) => c.id));
-      for (const a of s.animations) if (a.target === g.id) a.target = g.children[0]?.id;
+    for (const g0 of groups) {
+      const f = findElement(s, g0.id);
+      if (!f) continue;
+      const g = f.el, list = f.list, i = list.indexOf(g);
+      if (g.rot || g.flipH || g.flipV) for (const c of g.children) frameChild(g, c, false);
+      list.splice(i, 1, ...g.children);
+      const kids = g.children.map((c) => c.id);
+      ids.push(...kids);
+      const anims = [];
+      for (const a of s.animations || []) if (a.target === g.id) { a.target = kids[0]; anims.push(a.id); }
+      const { children: _c, ...own } = deepClone(g);
+      ungrouped.unshift({ slide: s.id, group: own, ids: kids, anims });
+      if (ungrouped.length > 50) ungrouped.length = 50;
+      fitGroupsOf(s, kids);
     }
   });
   store.select(ids);
+}
+/** The ungrouped set Regroup would put back: one the selection touches, all of it still on one level. */
+export function regroupTarget() {
+  const s = slide();
+  if (!s || !store.selection.length) return null;
+  return ungrouped.find((u) => u.slide === s.id && u.ids.some((id) => store.selection.includes(id))
+    && u.ids.filter((id) => findElement(s, id)).length >= 2
+    && new Set(u.ids.map((id) => findElement(s, id)?.list).filter(Boolean)).size === 1
+    && !findElement(s, u.group.id)) || null;
+}
+/** Regroup: the group last taken apart (that the selection is part of) comes back with its name,
+ *  rotation, flips and animations; objects deleted since are left out. */
+export function regroup() {
+  const u = regroupTarget();
+  if (!u) return;
+  store.change(t('cmd.regroup'), () => {
+    const s = slide();
+    const live = u.ids.filter((id) => findElement(s, id));
+    const list = findElement(s, live[0]).list;
+    const idx = Math.max(...live.map((id) => list.findIndex((e) => e.id === id)));
+    const kids = list.filter((e) => live.includes(e.id));
+    const g = { ...deepClone(u.group), children: kids };
+    if (g.rot || g.flipH || g.flipV) for (const c of kids) frameChild(g, c, true);
+    else { const b = boundsOf(kids); Object.assign(g, { x: b.x, y: b.y, w: b.w, h: b.h }); }
+    const rest = list.filter((e) => !live.includes(e.id));
+    rest.splice(Math.max(0, idx - kids.length + 1), 0, g);
+    list.splice(0, list.length, ...rest);
+    for (const a of s.animations || []) if (u.anims.includes(a.id)) a.target = g.id;
+    fitGroupsOf(s, [g.id]);
+  });
+  ungrouped.splice(ungrouped.indexOf(u), 1);
+  store.select([u.group.id]);
 }
 
 export function rotateSel(deg) { updateSel(t('i.rotation'), (e) => { e.rot = (((e.rot || 0) + deg) % 360 + 360) % 360; }); }

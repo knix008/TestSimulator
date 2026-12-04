@@ -64,7 +64,7 @@ export function currentPara() {
   const e = store.selected().find((x) => x.text);
   return e?.text?.paragraphs?.[0] || { runs: [{}] };
 }
-export const currentBody = () => store.selected().find((x) => x.text)?.text || null;
+export const currentBody = () => store.selected().flatMap((x) => ops.leavesOf(x)).find((x) => x.text)?.text || null;
 
 /** Apply run properties (null removes one) to the selected text or the selected objects. */
 export function applyRunProps(props, label = t('i.text')) {

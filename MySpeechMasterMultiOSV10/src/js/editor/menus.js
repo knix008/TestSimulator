@@ -154,7 +154,7 @@ export function allMenuDefs() {
     { id: 'edit', label: 'menu.edit', icon: 'pen', items: () => [
       item('undo', { label: `${t('cmd.undo')} ${store.history.undoLabel()}`.trim() }), item('redo'), SEP,
       item('cut'), item('copy'), item('paste'), item('pasteSpecial'), item('pasteTextOnly'), item('copyStyle'), item('pasteStyle'), item('duplicate'), item('delete'), SEP,   // Paste Special: package textmore
-      item('selectAll'), item('find'), item('replace'), SEP, item('settings'),
+      item('selectAll'), item('find'), item('replace'), item('commandSearch'), SEP, item('settings'),
     ] },
     { id: 'view', label: 'menu.view', icon: 'eye', items: () => [
       item('viewNormal'), item('viewOutline'), item('viewSorter'), item('viewNotes'), item('viewMaster'), item('viewNotesMaster'), item('viewHandoutMaster'), item('readingView'), SEP,
@@ -186,7 +186,7 @@ export function allMenuDefs() {
       item('front'), item('forward'), item('backward'), item('back'), SEP,
       sub(t('cmd.align'), 'alignL', [item('alignL'), item('alignC'), item('alignR'), SEP, item('alignT'), item('alignM'), item('alignB'), SEP, item('alignToSlide'), item('alignToSelected')]),
       sub(t('cmd.distribute'), 'distH', [item('distH'), item('distV')]), SEP,
-      item('group'), item('ungroup'), sub(t('tx.mergeShapes'), 'mergeShapes', mergeMenu), SEP, item('rotateR'), item('rotateL'), item('rotateBy'), item('flipH'), item('flipV'), item('sizePosition'), SEP, item('lock'), item('unlockEl'), item('hideEl'), item('showAll'), SEP, item('selectionPane'), item('editAltText'),
+      item('group'), item('ungroup'), item('regroup'), sub(t('tx.mergeShapes'), 'mergeShapes', mergeMenu), SEP, item('rotateR'), item('rotateL'), item('rotateBy'), item('flipH'), item('flipV'), item('sizePosition'), SEP, item('lock'), item('unlockEl'), item('hideEl'), item('showAll'), SEP, item('selectionPane'), item('editAltText'),
     ] },
     { id: 'slide', label: 'menu.slide', icon: 'slide', items: () => [
       item('newSlide'), item('duplicateSlide'), item('deleteSlide'), item('hideSlide'), SEP,
@@ -290,9 +290,9 @@ export function elementMenu(el) {
   items.push(
     sub(t('cmd.front'), 'front', [item('front'), item('forward'), item('backward'), item('back')]),
     sub(t('cmd.align'), 'alignL', [item('alignL'), item('alignC'), item('alignR'), item('alignT'), item('alignM'), item('alignB'), SEP, item('distH'), item('distV')]),
-    multi ? item('group') : null, type === 'group' ? item('ungroup') : null,
+    multi ? item('group') : null, type === 'group' ? item('ungroup') : null, ops.regroupTarget() ? item('regroup') : null,
     multi ? sub(t('tx.mergeShapes'), 'mergeShapes', mergeMenu) : null,
-    item('sizePosition'), item('lock'), item('hideEl'), SEP,
+    item('sizePosition'), item('lock'), item('hideEl'), item('setDefaultShape'), item('setDefaultText'), item('setDefaultLine'), SEP,
     ...linkMenuItems(item), item('addAnim'), SEP,   // links: package extras
   );
 

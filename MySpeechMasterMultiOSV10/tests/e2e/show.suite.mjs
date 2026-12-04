@@ -470,6 +470,35 @@ export async function run(url, test) {
       noErrors();
     });
 
+    await test('transform', 'Transform blends fill and line colour and width, and text that only changed its look fades from the old look', async () => {
+      await E(`(async () => { const m = await import('/js/core/model.js'); const o = __msm.ops;
+        o.addSlide('blank');
+        const sh = m.makeElement('shape', { name: 'Morph box', x: 100, y: 100, w: 300, h: 200, fill: { type: 'solid', color: '#0000ff' }, line: { color: '#000000', width: 2, dash: 'solid' } });
+        o.insertElement(sh);
+        const tx = m.makeElement('text', { name: 'Morph words', x: 100, y: 400, w: 600, h: 80, text: m.textBody([m.paragraph('Same words', {}, { size: 28, color: '#000000' })]) });
+        o.insertElement(tx);
+        __msm.run('duplicateSlide');
+        const s = __msm.store.slide;
+        __msm.store.change('m', () => { const [a, b] = s.elements; a.x = 600; a.fill = { type: 'solid', color: '#ff0000' }; a.line = { color: '#00ff00', width: 12, dash: 'solid' }; b.text.paragraphs[0].runs[0].size = 48; b.text.paragraphs[0].runs[0].color = '#ff0000'; s.transition = { ...(s.transition || {}), effect: 'transform', duration: 2, direction: 'objects', advance: { onClick: true, after: null, ...(s.transition?.advance || {}) } }; });
+        __msm.store.goto(__msm.store.doc.slides[__msm.store.slideIndex - 1].id); return 1; })()`);
+      await E('__msm.run("playCurrent")'); await sleep(700);
+      await key('ArrowRight'); await sleep(700);
+      const r = await E(`(() => {
+        const layer = [...document.querySelectorAll('#inline-show .slide-layer')].pop();
+        const box = [...layer.querySelectorAll(':scope > .el')].find((n) => n.querySelector('svg.el-svg'));
+        const paths = [...box.querySelectorAll('svg.el-svg path:not(.line-hit)')];
+        const cs = paths.map((p) => { const c = getComputedStyle(p); return [c.fill, c.stroke, c.strokeWidth]; });
+        const blending = paths.filter((p) => p.getAnimations().length).length;
+        const fading = [...document.querySelectorAll('#inline-show .el')].filter((n) => n.textContent.includes('Same words') && n.getAnimations().some((a) => a.effect?.getKeyframes?.().some((k) => k.opacity !== undefined && Number(k.opacity) === 0))).length;
+        return { cs, blending, fading };
+      })()`);
+      const mid = r.cs.some(([fill]) => /^rgb\((\d+), 0, (\d+)\)$/.test(fill) && !/^rgb\((0, 0, 255|255, 0, 0)\)$/.test(fill));
+      ok(r.blending >= 1 && mid, `fill between blue and red mid-way: ${JSON.stringify(r)}`);
+      ok(r.fading >= 1, `restyled text fades: ${JSON.stringify(r)}`);
+      await sleep(1800); await key('Escape'); await sleep(300);
+      noErrors();
+    });
+
     await test('subtitles', 'live subtitles from a Whisper-compatible endpoint (fake microphone), settings dialog', async () => {
       await E('__msm.run("subtitleSettings")'); await sleep(400);
       ok(await E('!!document.getElementById("subtitles-overlay")'), 'dialog');

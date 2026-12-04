@@ -384,6 +384,11 @@ class Canvas extends Emitter {
       const inner = this.groupChildAt(e, hit);
       if (inner) hit = inner;
     }
+    // Shift / Ctrl / Cmd-click while objects inside this group are selected: add or remove another one of them
+    else if (hit?.type === 'group' && (e.shiftKey || e.ctrlKey || e.metaKey) && store.selection.length && store.selection.every((id) => ops.isInGroup(hit, id))) {
+      const inner = this.groupChildAt(e, hit);
+      if (inner) { store.select([inner.id], { toggle: true }); return; }
+    }
     if (this.tableHook?.(e, hit, p)) return;   // package tables: cells, border resizing, Draw Table / Eraser (tables/tableCanvas.js)
     if (this.cropping && (!hit || hit.id !== this.cropping)) { this.cropping = null; this.drawOverlay(); }
     if (!hit) {

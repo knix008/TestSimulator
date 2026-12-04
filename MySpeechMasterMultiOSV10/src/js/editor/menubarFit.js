@@ -89,9 +89,20 @@ export function fitMenubar() {
   more.title = getLang() === 'ko' ? '나머지 메뉴' : 'More menus';
   // room for the menus = bar − everything else − a little for the document name
   const cs = getComputedStyle(bar);
-  let other = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + TITLE_MIN;
-  for (const c of bar.children) if (c !== box && c.id !== 'titlebar-file' && c.getClientRects().length) other += c.getBoundingClientRect().width + 1;
-  const room = bar.clientWidth - other;
+  const roomNow = () => {
+    let other = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + TITLE_MIN;
+    for (const c of bar.children) if (c !== box && c.id !== 'titlebar-file' && c.getClientRects().length) other += c.getBoundingClientRect().width + 1;
+    return bar.clientWidth - other;
+  };
+  // the command search box gives way first: only its magnifier stays when the menus need the room
+  const search = $('cmd-search');
+  search?.classList.remove('cs-compact', 'cs-hidden');
+  box.classList.remove('mb-wrap');
+  box.style.width = '';
+  let room = roomNow();
+  if (search && box.scrollWidth > room - 2) { search.classList.add('cs-compact'); room = roomNow(); }
+  // still short: the box goes (Alt+Q and Edit › Search Commands still open it)
+  if (search && box.scrollWidth > room - 2) { search.classList.add('cs-hidden'); room = roomNow(); }
   const fits = () => box.scrollWidth <= room - 2;   // sub-pixel widths: keep 2 px spare
   // one row when it fits; otherwise the menus wrap inside the room they have (labels stay)
   box.classList.remove('mb-wrap');
