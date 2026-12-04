@@ -55,7 +55,7 @@ import { exportPdf, openPrint } from './ui/printwindow.js';
 import { browserImageLoader, htmlToDocx } from './domain/docx.js';
 import { htmlToMarkdown } from './domain/htmltomd.js';
 
-const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.2';
 const root = document.querySelector('#app');
 const desktop = native.desktop;
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);

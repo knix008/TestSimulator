@@ -2,7 +2,7 @@
   "name": "mytextmaster",
   "productName": "MyTextMaster",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Markdown, HTML and plain text editor for Web, Windows, macOS and Linux (Tauri) — tabs, syntax highlighting, live preview, outline, find & replace, HTML export and printing",
   "author": "SHKWON <knix008@naver.com>",
   "type": "module",
