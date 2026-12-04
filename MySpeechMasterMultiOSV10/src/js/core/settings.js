@@ -24,6 +24,8 @@ export const DEFAULTS = {
   smartGuides: true,
   showGrid: false,
   showRulers: true,
+  rulerUnit: 'px',         // ruler units: px · cm · in · pt (the Task Pane's positions are px)
+  rulerOrigin: 'topLeft',  // 0 at the slide's top left or at its centre
   showGuides: true,
   nudge: 1,
   defaultFont: '',

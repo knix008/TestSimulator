@@ -162,6 +162,8 @@ export async function openSettings(tab = 'general') {
       return [
         srow(t('set.defaultSize'), '', select(sizeOptions().filter((o) => o.value !== 'custom'), settings.get('defaultSize'), (v) => settings.set('defaultSize', v))),
         srow(t('set.defaultTheme'), '', select(DECK_THEMES.map((d) => ({ value: d.id, label: getLang() === 'ko' ? d.ko : d.en })), settings.get('defaultTheme'), (v) => settings.set('defaultTheme', v))),
+        srow(t('ruler.unit'), '', select(['px', 'cm', 'in', 'pt'].map((v) => ({ value: v, label: t(`ruler.${v}`) })), settings.get('rulerUnit') || 'px', (v) => settings.set('rulerUnit', v))),
+        srow(t('ruler.origin'), '', select([{ value: 'topLeft', label: t('ruler.topLeft') }, { value: 'center', label: t('ruler.center') }], settings.get('rulerOrigin') || 'topLeft', (v) => settings.set('rulerOrigin', v))),
         srow(t('set.gridSize'), '', numField(settings.get('gridSize'), { min: 4, max: 200, unit: 'px', width: 140, onChange: (v) => settings.set('gridSize', v) })),
         srow(t('set.snap'), '', check('', settings.get('snap'), (v) => settings.set('snap', v))),
         srow(t('set.smartGuides'), '', check('', settings.get('smartGuides'), (v) => settings.set('smartGuides', v))),

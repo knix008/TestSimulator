@@ -16,6 +16,7 @@ const GROUPS = [
   ['textBox', { id: 'shapeMenu', icon: 'shape', label: 'cmd.shape', menu: menus.shapeMenu }, 'image', 'table', { id: 'chartMenu', icon: 'chart', label: 'cmd.chart', menu: menus.chartMenu },
     { id: 'smartMenu', icon: 'diagram', label: 'cmd.diagram', menu: menus.smartMenu }, 'icon', 'video', { split: 'line', menu: () => ['line', 'arrow', 'doubleArrow', 'elbow', 'curved'].map((id) => menuItem(id)) }, 'pen', 'drawTab'],   // drawTab: package draw
   ['front', 'back', { id: 'alignMenu', icon: 'alignC', label: 'cmd.align', menu: () => ['alignL', 'alignC', 'alignR', 'alignT', 'alignM', 'alignB', 'distH', 'distV'].map((id) => menuItem(id)) }, 'group'],
+  ['rulers', 'grid', 'guides', 'snap'],   // on / off (shown pressed while on): placing things exactly
   [{ split: 'playStart', play: true, menu: () => ['playStart', 'playCurrent', 'presenterView', 'rehearse', 'setupShow'].map((id) => menuItem(id)) }, 'presenterView'],
   [{ id: 'aiMenu', icon: 'ai', label: 'menu.ai', menu: () => menus.menubarDefs().find((m) => m.id === 'ai').items() }],
 ];

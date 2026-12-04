@@ -377,6 +377,48 @@ export async function run(url, test) {
       await E('__msm.store.select([]); 1'); await sleep(250);
       ok(await E(`[...document.querySelectorAll('#format-bar .fb-group')].every((g) => g.classList.contains('is-off'))`), 'greyed out with nothing selected');
     });
+
+    await test('layout', 'a bigger window fits the slide to it (also after a zoom of one\'s own); hiding a panel keeps a chosen zoom', async () => {
+      if (await E('!__msm.store.doc')) { await E('__msm.run("new")'); await sleep(500); }
+      await p.unpinViewport();
+      const size = async (w, h) => { await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(500); };
+      const z = () => E('__msm.canvas.zoom');
+      await size(1300, 800);
+      const small = await z();
+      await size(1800, 1050);
+      const big = await z();
+      ok(big > small * 1.3, `fit follows the window ${small} → ${big}`);
+      await E('__msm.canvas.setZoom(0.4); 1'); await sleep(200);
+      await E('__msm.ui.togglePanel("left"); 1'); await sleep(400);
+      ok(Math.abs(await z() - 0.4) < 1e-6, 'a panel hidden: the chosen zoom stays');
+      await E('__msm.ui.togglePanel("left"); 1'); await sleep(400);
+      await size(1600, 950);
+      ok(await z() > 0.5 && await E('__msm.canvas.fitMode'), `the window resized: fitted again (${await z()})`);
+      await p.send('Emulation.clearDeviceMetricsOverride');
+      await p.pinViewport();
+      await sleep(300);
+    });
+
+    await test('layout', 'rulers, grid, guides and snap: on / off buttons on the tool bar; the ruler\'s right-click menu sets its units and origin; the grid has major and centre lines', async () => {
+      if (await E('!__msm.store.doc')) { await E('__msm.run("new")'); await sleep(500); }
+      for (const c of ['rulers', 'grid', 'guides', 'snap']) ok(await E(`!!document.querySelector('#toolbar [data-cmd="${c}"]')`), `tool bar button ${c}`);
+      const pressed = (c) => E(`document.querySelector('#toolbar [data-cmd="${c}"]').classList.contains('active')`);
+      const gridWas = await E('!!__msm.settings.get("showGrid")');
+      await E(`document.querySelector('#toolbar [data-cmd="grid"]').click(); 1`); await sleep(250);
+      ok(await E('!!__msm.settings.get("showGrid")') === !gridWas && await pressed('grid') === !gridWas, 'Grid button toggles and shows its state');
+      if (!(await E('!!__msm.settings.get("showGrid")'))) { await E(`document.querySelector('#toolbar [data-cmd="grid"]').click(); 1`); await sleep(250); }
+      ok(await E('document.querySelectorAll("#canvas-slide-host .grid-overlay .grid-centre").length') === 2, 'the grid shows the slide\'s centre lines');
+      // the ruler's menu
+      await E(`(() => { const r = document.getElementById('ruler-h').getBoundingClientRect(); document.getElementById('ruler-h').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 200, clientY: r.top + 8, button: 2 })); return 1; })()`);
+      await sleep(400);
+      const rows = await E(`[...document.querySelectorAll('#context-menu > .ctx-item .ctx-label')].map((x) => x.textContent.trim())`);
+      ok(rows.includes('Ruler units') && rows.includes('Ruler origin') && rows.includes('Grid'), `ruler menu ${JSON.stringify(rows)}`);
+      await E('window.ContextMenu.hide(); 1');
+      await E('__msm.settings.set("rulerUnit", "cm"); __msm.settings.set("rulerOrigin", "center"); 1'); await sleep(200);
+      ok(await E('__msm.settings.get("rulerUnit") === "cm" && __msm.settings.get("rulerOrigin") === "center"'), 'units and origin set');
+      await E('__msm.settings.set("rulerUnit", "px"); __msm.settings.set("rulerOrigin", "topLeft"); __msm.settings.set("showGrid", ' + gridWas + '); 1');
+      noErrors();
+    });
   } finally {
     try { p?.close(); } catch { /* */ }
     await b.close?.();

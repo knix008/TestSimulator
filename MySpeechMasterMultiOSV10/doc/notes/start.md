@@ -26,9 +26,13 @@
 
 ## 눈금자의 마우스 위치 / Mouse position on the rulers
 
-**한국어** — 보기 › 눈금자가 켜져 있으면, 슬라이드 위에서 마우스를 움직일 때 가로·세로 눈금자에 가는 선이 마우스 위치를 따라갑니다. 개체를 끌거나 크기를 바꾸는 동안에도 따라가며, 단위는 눈금자 눈금(슬라이드 px)과 같습니다.
+**한국어** — 보기 › 눈금자가 켜져 있으면, 슬라이드 위에서 마우스를 움직일 때 가로·세로 눈금자에 가는 선이 마우스 위치를 따라갑니다. 개체를 끌거나 크기를 바꾸는 동안에도 따라가며, 단위는 눈금자 눈금과 같습니다. 눈금자를 마우스 오른쪽 단추로 누르거나 설정 › 편집에서 단위(px·cm·in·pt)와 0점(왼쪽 위·가운데)을 바꿉니다. 도구 모음의 눈금자·격자·안내선·격자에 맞춤 단추는 켜져 있으면 눌린 모양입니다.
 
-**English** — With View › Rulers on, a hairline on the horizontal and vertical rulers follows the mouse over the slide, also while you drag or resize objects. It sits at the pointer's position in the rulers' own units (slide px).
+창 크기가 바뀌면 직접 확대·축소했더라도 슬라이드가 다시 창에 맞춰집니다. 패널을 열고 닫을 때는 고른 배율을 유지합니다.
+
+**English** — With View › Rulers on, a hairline on the horizontal and vertical rulers follows the mouse over the slide, also while you drag or resize objects. It sits at the pointer's position in the rulers' own units. Right-click a ruler, or use Settings › Editing, for the units (px, cm, in, pt) and the origin (top left or centre). The toolbar's Rulers / Grid / Guides / Snap to Grid buttons show pressed while on.
+
+When the window is resized the slide fits the window again, even after a zoom of your own; showing or hiding a panel keeps the chosen zoom.
 
 ## 패널 이름 / Panel names
 

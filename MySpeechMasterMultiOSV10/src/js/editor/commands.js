@@ -124,7 +124,7 @@ export const COMMANDS = {
   rulers: { label: 'cmd.rulers', icon: 'ruler', checked: () => settings.get('showRulers'), run: () => settings.set('showRulers', !settings.get('showRulers')) },
   grid: { label: 'cmd.grid', icon: 'grid', key: 'Shift+F9', checked: () => settings.get('showGrid'), run: () => settings.set('showGrid', !settings.get('showGrid')) },
   guides: { label: 'cmd.guides', icon: 'guides', checked: () => settings.get('showGuides'), run: () => settings.set('showGuides', !settings.get('showGuides')) },
-  snap: { label: 'cmd.snap', icon: 'grid', checked: () => settings.get('snap'), run: () => settings.set('snap', !settings.get('snap')) },
+  snap: { label: 'cmd.snap', icon: 'snapGrid', checked: () => settings.get('snap'), run: () => settings.set('snap', !settings.get('snap')) },
   smartGuides: { label: 'cmd.smartGuides', icon: 'guides', checked: () => settings.get('smartGuides'), run: () => settings.set('smartGuides', !settings.get('smartGuides')) },
   addGuideV: { label: 'cmd.addGuideV', icon: 'guides', when: hasDoc, run: () => store.change(t('cmd.guides'), (d) => { d.settings.guides = [...(d.settings.guides || []), { axis: 'v', pos: Math.round(d.size.w / 2) }]; }) },
   addGuideH: { label: 'cmd.addGuideH', icon: 'guides', when: hasDoc, run: () => store.change(t('cmd.guides'), (d) => { d.settings.guides = [...(d.settings.guides || []), { axis: 'h', pos: Math.round(d.size.h / 2) }]; }) },

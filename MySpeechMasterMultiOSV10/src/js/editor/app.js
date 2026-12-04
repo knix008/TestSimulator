@@ -188,6 +188,7 @@ async function boot() {
   ui.refreshChrome = () => updateToolbar();
   const tb = debounce(updateToolbar, 50);
   store.on('change', tb); store.on('selection', tb); store.on('slide', tb); store.on('doc', tb); store.on('dirty', tb);
+  settings.on('change', (k) => { if (['showRulers', 'showGrid', 'showGuides', 'snap', 'smartGuides', '*'].includes(k)) tb(); });   // rulers / grid / guides / snap buttons show on / off
   canvas.on('contextmenu', (e, el) => {
     if (el && !store.selection.includes(el.id)) store.select([el.id]);
     ContextMenu.show(e.clientX, e.clientY, el ? elementMenu(el) : canvasMenu());

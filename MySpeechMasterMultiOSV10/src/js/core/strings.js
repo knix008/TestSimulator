@@ -156,7 +156,7 @@ export const STRINGS = {
   'set.startBg': ['시작 화면 배경 움직임', 'Animated start screen background'], 'set.autosave': ['자동 복구 정보 저장 간격', 'AutoRecover interval'], 'set.minutes': ['분', 'min'], 'set.seconds': ['초', 's'],
   'set.author': ['작성자 이름', 'Author name'], 'set.recent': ['최근 파일 기록', 'Recent files'], 'set.clearRecent': ['최근 기록 지우기', 'Clear history'], 'set.resetAll': ['모든 설정 초기화', 'Reset All Settings'],
   'set.darkThemes': ['어두운 테마', 'Dark themes'], 'set.lightThemes': ['밝은 테마', 'Light themes'],
-  'set.gridSize': ['격자 간격', 'Grid spacing'], 'set.snap': ['격자에 맞춤', 'Snap to grid'], 'set.smartGuides': ['스마트 안내선 표시', 'Show smart guides'], 'set.nudge': ['방향키 이동 거리', 'Arrow key nudge'],
+  'set.gridSize': ['격자 간격', 'Grid spacing'], 'ruler.unit': ['눈금자 단위', 'Ruler units'], 'ruler.origin': ['눈금자 0점', 'Ruler origin'], 'ruler.topLeft': ['왼쪽 위', 'Top left'], 'ruler.center': ['가운데', 'Centre'], 'ruler.px': ['픽셀', 'Pixels'], 'ruler.cm': ['센티미터', 'Centimetres'], 'ruler.in': ['인치', 'Inches'], 'ruler.pt': ['포인트', 'Points'], 'set.snap': ['격자에 맞춤', 'Snap to grid'], 'set.smartGuides': ['스마트 안내선 표시', 'Show smart guides'], 'set.nudge': ['방향키 이동 거리', 'Arrow key nudge'],
   'set.defaultFont': ['기본 글꼴', 'Default font'], 'set.defaultSize': ['새 문서 슬라이드 크기', 'New document size'], 'set.defaultTheme': ['새 문서 디자인 테마', 'New document theme'], 'set.spell': ['맞춤법 검사(밑줄)', 'Spell check (underline)'],
   'set.showPresenter': ['발표자 보기 사용', 'Use Presenter View'], 'set.laserColor': ['레이저 포인터 색', 'Laser pointer color'], 'set.penColor': ['펜 색', 'Pen color'], 'set.endBlack': ['끝에 검은 화면 표시', 'End with black slide'],
   'set.showCursor': ['마우스 포인터 자동 숨김', 'Auto-hide pointer'],

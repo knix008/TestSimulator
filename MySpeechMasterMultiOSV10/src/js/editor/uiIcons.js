@@ -15,6 +15,7 @@ const ADVANCED_ICON = S(`<rect x="2.5" y="4" width="5.5" height="7" rx="1.3" fil
 
 export const ICONS = {
   advancedMenu: ADVANCED_ICON,
+  snapGrid: S(`<path d="M3 3h18v18H3z" fill="none" stroke="${N}" stroke-width="1"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="${N}" stroke-width=".8"/><path d="M7 13V9a5 5 0 0 1 10 0v4h-3.4V9a1.6 1.6 0 0 0-3.2 0v4z" fill="${R}"/><path d="M7 13h3.4v3H7zM13.6 13H17v3h-3.4z" fill="#e2e8f0" stroke="${D}" stroke-width=".8"/>`),   // Snap to Grid
   ctxMore: S(`<circle cx="5" cy="12" r="2.4" fill="${B}"/><circle cx="12" cy="12" r="2.4" fill="${G}"/><circle cx="19" cy="12" r="2.4" fill="${O}"/>`),   // context menu › More
   new: S(`<path d="M6 2.5h8l4.5 4.5v14.5H6z" fill="#e2e8f0" stroke="${D}" stroke-width="1.2"/><path d="M14 2.5V7h4.5" fill="#cbd5e1" stroke="${D}" stroke-width="1.2"/><circle cx="17.5" cy="17.5" r="4.5" fill="${G}"/><path d="M17.5 15.2v4.6M15.2 17.5h4.6" ${st('#fff', 1.7)}/>`),
   open: S(`<path d="M2.5 6.5a1.5 1.5 0 0 1 1.5-1.5h5l2 2h8a1.5 1.5 0 0 1 1.5 1.5v1H2.5z" fill="#eab308"/><path d="M2.5 9.5h19l-2 10H4.5z" fill="#facc15"/>`),

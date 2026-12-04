@@ -42,6 +42,21 @@ class Canvas extends Emitter {
     this.scroll.addEventListener('scroll', () => this.drawRulers());
     this.scroll.addEventListener('contextmenu', (e) => { e.preventDefault(); this.emit('contextmenu', e, this.hitElement(e)); });
     new ResizeObserver(() => { if (this.fitMode) this.fit(); else this.layout(); }).observe(this.scroll);
+    // A bigger (or smaller) window fits the slide to it again by default (user rule 2026-12-04), also after a
+    // zoom of one's own; a change inside the same window (a panel shown / hidden) keeps a chosen zoom.
+    let winSize = `${innerWidth}x${innerHeight}`;
+    let winQueued = false;
+    addEventListener('resize', () => {
+      if (winQueued) return;
+      winQueued = true;
+      requestAnimationFrame(() => {
+        winQueued = false;
+        const now = `${innerWidth}x${innerHeight}`;
+        if (now === winSize) return;
+        winSize = now;
+        if (store.doc && !this.fitMode) this.fit();
+      });
+    });
     this.scroll.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
     this.scroll.addEventListener('drop', (e) => { e.preventDefault(); this.emit('drop', e, this.toSlide(e)); });
     for (const r of ['ruler-h', 'ruler-v']) $(r).addEventListener('pointerdown', (e) => this.startGuideFromRuler(e, r === 'ruler-h' ? 'h' : 'v'));
@@ -49,6 +64,9 @@ class Canvas extends Emitter {
     store.on('change', () => { if (!this.editing) this.render(); else { this.syncEditBox(); this.drawOverlay(); } });
     store.on('selection', () => { if (this.editing && !store.selection.includes(this.editing.id)) this.endEdit(); this.drawOverlay(); });
     store.on('doc', () => { this.fitMode = true; this.fit(); });
+    settings.on('change', (k) => { if (['rulerUnit', 'rulerOrigin'].includes(k)) this.drawRulers(); });
+    // right-click on a ruler: its units and origin, and the grid / guide switches
+    for (const id of ['ruler-h', 'ruler-v']) document.getElementById(id)?.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); import('./rulerMenu.js').then((m) => window.ContextMenu?.show(e.clientX, e.clientY, m.rulerMenu())); });
     settings.on('change', (k) => { if (['showGrid', 'gridSize', 'showRulers', 'showGuides'].includes(k)) { this.render(); document.body.classList.toggle('no-rulers', !settings.get('showRulers')); this.drawRulers(); } });
     document.body.classList.toggle('no-rulers', !settings.get('showRulers'));
   }
@@ -117,7 +135,12 @@ class Canvas extends Emitter {
       const g = settings.get('gridSize') || 20;
       const grid = document.createElement('div');
       grid.className = 'grid-overlay';
-      grid.style.cssText = `position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right, rgba(120,140,170,.28) 1px, transparent 1px),linear-gradient(to bottom, rgba(120,140,170,.28) 1px, transparent 1px);background-size:${g}px ${g}px;`;
+      // fine lines every grid step, a stronger one every 5 steps, the slide's centre lines dashed
+      const G = g * 5;
+      const line = 1 / Math.max(this.zoom, 0.25);   // about one screen pixel at any zoom
+      grid.style.cssText = `position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right, rgba(110,130,165,.42) ${line}px, transparent ${line}px),linear-gradient(to bottom, rgba(110,130,165,.42) ${line}px, transparent ${line}px),linear-gradient(to right, rgba(120,140,170,.2) ${line}px, transparent ${line}px),linear-gradient(to bottom, rgba(120,140,170,.2) ${line}px, transparent ${line}px);background-size:${G}px ${G}px,${G}px ${G}px,${g}px ${g}px,${g}px ${g}px;`;
+      const mid = (vertical) => { const m = document.createElement('div'); m.className = 'grid-centre'; m.style.cssText = vertical ? `position:absolute;top:0;bottom:0;left:50%;border-left:${line}px dashed rgba(234,88,12,.85);pointer-events:none` : `position:absolute;left:0;right:0;top:50%;border-top:${line}px dashed rgba(234,88,12,.85);pointer-events:none`; return m; };
+      grid.append(mid(true), mid(false));
       el.appendChild(grid);
     }
     this.layout();
@@ -762,7 +785,14 @@ class Canvas extends Emitter {
     const css = getComputedStyle(document.documentElement);
     const fg = css.getPropertyValue('--text-secondary').trim() || '#999';
     const hl = css.getPropertyValue('--accent').trim() || '#0078d4';
-    const step = [10, 20, 50, 100, 200, 500].find((s) => s * z >= 40) || 1000;
+    // units: px · cm · in · pt; 0 at the top left or the centre. Ticks at a "nice" step of the unit, ≥ 48 px apart.
+    const UNIT = { px: 1, cm: 96 / 2.54, in: 96, pt: 96 / 72 };
+    const unit = UNIT[settings.get('rulerUnit')] ? settings.get('rulerUnit') : 'px';
+    const u = UNIT[unit];
+    const nice = unit === 'px' || unit === 'pt' ? [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000] : unit === 'in' ? [0.25, 0.5, 1, 2, 5, 10] : [0.5, 1, 2, 5, 10, 20, 50];
+    const stepU = nice.find((s) => s * u * z >= 48) || nice[nice.length - 1];
+    const step = stepU * u;   // px of the slide between major ticks
+    const parts = unit === 'in' ? 4 : 5;
     for (const axis of ['h', 'v']) {
       const holder = $(`ruler-${axis}`);
       const cv = holder.querySelector('canvas');
@@ -774,23 +804,28 @@ class Canvas extends Emitter {
       g.fillStyle = fg; g.strokeStyle = fg; g.font = '9px Segoe UI, sans-serif'; g.lineWidth = 1;
       const origin = axis === 'h' ? this.host.offsetLeft - this.scroll.scrollLeft : this.host.offsetTop - this.scroll.scrollTop;
       const len = axis === 'h' ? d.size.w : d.size.h;
+      const zero = settings.get('rulerOrigin') === 'center' ? len / 2 : 0;   // slide px where the ruler reads 0
       // slide extent
       g.fillStyle = `${hl}22`;
       if (axis === 'h') g.fillRect(origin, 0, len * z, H); else g.fillRect(0, origin, W, len * z);
       g.fillStyle = fg;
-      const minor = step / 5;
-      const startV = Math.floor(-origin / z / minor) * minor;
+      const minor = step / parts;
+      const startV = zero + Math.floor((-origin / z - zero) / minor) * minor;
       const endV = startV + (axis === 'h' ? W : H) / z + minor;
       for (let v = startV; v <= endV; v += minor) {
         const px = Math.round(origin + v * z) + 0.5;
-        const major = Math.abs(v / step - Math.round(v / step)) < 1e-6;
-        const tl = major ? 10 : 4;
+        const k = Math.round((v - zero) / minor);
+        const major = k % parts === 0;
+        const half = !major && parts % 2 === 0 && k % (parts / 2) === 0;
+        const tl = major ? 10 : half ? 7 : 4;
         g.beginPath();
         if (axis === 'h') { g.moveTo(px, H); g.lineTo(px, H - tl); } else { g.moveTo(W, px); g.lineTo(W - tl, px); }
         g.stroke();
         if (major) {
-          if (axis === 'h') g.fillText(String(Math.round(v)), px + 2, 9);
-          else { g.save(); g.translate(9, px + 2); g.rotate(-Math.PI / 2); g.fillText(String(Math.round(v)), -g.measureText(String(Math.round(v))).width - 2, 0); g.restore(); }
+          const val = Math.abs((v - zero) / u);   // (from the centre origin the numbers count outward)
+          const label = String(Math.round(val * 100) / 100);
+          if (axis === 'h') g.fillText(label, px + 2, 9);
+          else { g.save(); g.translate(9, px + 2); g.rotate(-Math.PI / 2); g.fillText(label, -g.measureText(label).width - 2, 0); g.restore(); }
         }
       }
       // selection extent
