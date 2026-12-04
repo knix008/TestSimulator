@@ -33,7 +33,7 @@ const targets = [
 ];
 
 // Installers that build:* copies to the project root, and stray logs (both git-ignored).
-const rootFile = /^My3DMaker-.*\.(exe|msi|dmg|deb|rpm|AppImage)$|\.log$/i;
+const rootFile = /^MySolidAnalyzer-.*\.(exe|msi|dmg|deb|rpm|AppImage)$|\.log$/i;
 for (const name of readdirSync(rootDir)) {
   if (rootFile.test(name) && statSync(join(rootDir, name)).isFile()) {
     targets.push([name, name.endsWith('.log') ? 'log file' : 'installer copied to the project root']);

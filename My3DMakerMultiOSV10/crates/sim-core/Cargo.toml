@@ -2,7 +2,7 @@
 name = "sim-core"
 version = "1.0.0"
 edition = "2021"
-description = "My3DMaker solver core: geometry, meshing, structural, thermal, fluid, electromagnetic and acoustic solvers"
+description = "MySolidAnalyzer solver core: geometry, meshing, structural, thermal, fluid, electromagnetic and acoustic solvers"
 authors = ["SHKWON <knix008@naver.com>"]
 license = "MIT"
 

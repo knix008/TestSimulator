@@ -87,7 +87,7 @@ export class PopupHost {
       await listen('popup-hidden', (kind) => { if (!this.reopenedSinceResult(kind)) this.settle(kind, null); });
     }
     window.addEventListener('message', (event) => {
-      if (event.origin === location.origin && event.data?.my3dmaker) this.receive(event.data, true);
+      if (event.origin === location.origin && event.data?.mysolidanalyzer) this.receive(event.data, true);
     });
   }
 
@@ -157,11 +157,11 @@ export class PopupHost {
   /** Web: the popup in a browser window of its own, centred over this one. False when the browser refused it. */
   openWindow(kind, size) {
     const old = this.windows.get(kind);
-    if (old && !old.closed) { old.postMessage({ my3dmakerHost: true, type: 'refresh' }, location.origin); old.focus(); return true; }
+    if (old && !old.closed) { old.postMessage({ mysolidanalyzerHost: true, type: 'refresh' }, location.origin); old.focus(); return true; }
     const left = Math.round(window.screenX + Math.max(0, (window.outerWidth - size.width) / 2));
     const top = Math.round(window.screenY + Math.max(0, (window.outerHeight - size.height) / 2));
     let win = null;
-    try { win = window.open(`${location.pathname}?popup=${kind}`, `my3dmaker-${kind}`, `popup=yes,width=${size.width},height=${size.height},left=${left},top=${top}`); } catch { win = null; }
+    try { win = window.open(`${location.pathname}?popup=${kind}`, `mysolidanalyzer-${kind}`, `popup=yes,width=${size.width},height=${size.height},left=${left},top=${top}`); } catch { win = null; }
     if (!win) return false;
     this.windows.set(kind, win);
     // Closed by its own close box: the popup is over (no result).
@@ -201,12 +201,12 @@ export class PopupHost {
   post(kind, message) {
     const win = this.windows.get(kind);
     if (win && !win.closed) {
-      win.postMessage({ my3dmakerHost: true, ...message }, location.origin);
+      win.postMessage({ mysolidanalyzerHost: true, ...message }, location.origin);
       return Promise.resolve();
     }
     const frame = this.frames.get(kind);
     if (frame) {
-      frame.querySelector('iframe')?.contentWindow?.postMessage({ my3dmakerHost: true, ...message }, location.origin);
+      frame.querySelector('iframe')?.contentWindow?.postMessage({ mysolidanalyzerHost: true, ...message }, location.origin);
       return Promise.resolve();
     }
     if (isDesktop()) return emitTo(`popup-${kind}`, 'popup-message', message).catch(() => {});

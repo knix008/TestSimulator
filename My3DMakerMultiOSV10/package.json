@@ -1,6 +1,6 @@
 {
-  "name": "my3dmaker",
-  "productName": "My3DMaker",
+  "name": "mysolidanalyzer",
+  "productName": "MySolidAnalyzer",
   "private": true,
   "version": "1.0.0",
   "description": "3D engineering simulation for Web, Windows, macOS and Linux (Tauri + Rust solvers) — structural (static, modal, buckling, harmonic, transient, spectrum, random, fatigue, nonlinear, explicit), thermal, thermal stress, fluid flow, electrostatics, DC conduction, magnetostatics, acoustics, topology optimisation and design exploration",

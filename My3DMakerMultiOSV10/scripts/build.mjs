@@ -1,10 +1,10 @@
-// Builds My3DMaker installers with the Tauri bundler, then collects them in
+// Builds MySolidAnalyzer installers with the Tauri bundler, then collects them in
 // release/ under the same names the other My* apps use, and copies them to the
 // project root where they are easy to find.
 //
-//   node scripts/build.mjs win     → My3DMaker-Setup-<version>.exe (NSIS)
-//   node scripts/build.mjs mac     → My3DMaker-<version>-<arch>.dmg
-//   node scripts/build.mjs linux   → My3DMaker-<version>-<arch>.deb / .rpm / .AppImage
+//   node scripts/build.mjs win     → MySolidAnalyzer-Setup-<version>.exe (NSIS)
+//   node scripts/build.mjs mac     → MySolidAnalyzer-<version>-<arch>.dmg
+//   node scripts/build.mjs linux   → MySolidAnalyzer-<version>-<arch>.deb / .rpm / .AppImage
 //   node scripts/build.mjs all     → everything this OS can build
 //
 // Tauri builds natively only: Windows installers on Windows, macOS on macOS,
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const name = 'My3DMaker';
+const name = 'MySolidAnalyzer';
 const host = { win32: 'win', darwin: 'mac', linux: 'linux' }[process.platform];
 
 const targets = {
@@ -35,8 +35,8 @@ if (requested !== host) {
   process.exit(1);
 }
 
-// A copy started from this folder keeps target/release/My3DMaker.exe locked on
-// Windows. Only those are stopped; an installed My3DMaker keeps running.
+// A copy started from this folder keeps target/release/MySolidAnalyzer.exe locked on
+// Windows. Only those are stopped; an installed MySolidAnalyzer keeps running.
 if (process.platform === 'win32') {
   const script = `Get-Process -Name '${name}' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${root.replace(/'/g, "''")}', 'OrdinalIgnoreCase') } | Stop-Process -Force`;
   spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { stdio: 'ignore' });
@@ -57,7 +57,7 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 // moment (a `vite build` elsewhere empties it first), the program has no page: it starts with
 // "asset not found: index.html" and is no use. Every dist/assets file must be in the binary.
 const releaseDir = path.join(root, 'src-tauri', 'target', 'release');
-const binary = [`${name}.exe`, 'my3dmaker.exe', name, 'my3dmaker']
+const binary = [`${name}.exe`, 'mysolidanalyzer.exe', name, 'mysolidanalyzer']
   .map((file) => path.join(releaseDir, file))
   .filter((file) => fs.existsSync(file))
   .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];

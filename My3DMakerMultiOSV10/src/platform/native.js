@@ -34,7 +34,7 @@ export async function appInfo() {
     return { ...info, web: false, buildDate: new Date(info.buildTime * 1000).toISOString(), uiBuild: BUILD };
   }
   return {
-    name: 'My3DMaker', version: BUILD.version, commit: BUILD.commit, buildDate: BUILD.date, target: 'web (browser)',
+    name: 'MySolidAnalyzer', version: BUILD.version, commit: BUILD.commit, buildDate: BUILD.date, target: 'web (browser)',
     profile: import.meta.env?.MODE ?? 'production', tauri: '-', rustc: '-', os: navigator.userAgentData?.platform ?? navigator.platform ?? 'web',
     arch: '-', web: true, uiBuild: BUILD,
   };
@@ -74,14 +74,14 @@ export const scadLibraryDirs = () => (isDesktop() ? invoke('scad_library_dirs').
 
 // Model extensions come from io/formats.js (the one list of importable 3D formats).
 const PROJECT_FILTERS = () => [
-  { name: 'My3DMaker (*.my3d)', extensions: ['my3d'] },
+  { name: 'MySolidAnalyzer (*.my3d)', extensions: ['my3d'] },
 
   { name: 'STEP · IGES · STL', extensions: MODEL_EXTENSIONS },
 ];
 /** Save types: the drawing, a template, StarUML, pictures, documents. */
 export const SAVE_TYPES = {
-  my3d: { name: 'My3DMaker (*.my3d)', extensions: ['my3d'] },
-  my3dtpl: { name: 'My3DMaker template (*.my3dtpl)', extensions: ['my3dtpl'] },
+  my3d: { name: 'MySolidAnalyzer (*.my3d)', extensions: ['my3d'] },
+  my3dtpl: { name: 'MySolidAnalyzer template (*.my3dtpl)', extensions: ['my3dtpl'] },
   mp4: { name: 'MP4 video (*.mp4)', extensions: ['mp4'] },
   webm: { name: 'WebM video (*.webm)', extensions: ['webm'] },
   emn: { name: 'IDF board (*.emn)', extensions: ['emn', 'brd'] },
@@ -126,7 +126,7 @@ const testPick = (name) => {
 
 /** Open dialog with given filters ([{ name, extensions }]); multiple → array. */
 export async function chooseFiles(defaultPath, filters, multiple = true) {
-  const picked = testPick('__my3dmakerOpenPicks');
+  const picked = testPick('__mysolidanalyzerOpenPicks');
   if (picked) return [].concat(picked.value ?? []);
   const result = await openDialog({ multiple, directory: false, defaultPath: defaultPath ?? undefined, filters });
   if (!result) return [];
@@ -134,7 +134,7 @@ export async function chooseFiles(defaultPath, filters, multiple = true) {
 }
 
 export async function chooseDiagramsToOpen(defaultPath) {
-  const picked = testPick('__my3dmakerOpenPicks');
+  const picked = testPick('__mysolidanalyzerOpenPicks');
   if (picked) return [].concat(picked.value ?? []);
   const result = await openDialog({ multiple: true, directory: false, defaultPath: defaultPath ?? undefined, filters: PROJECT_FILTERS() });
   if (!result) return [];
@@ -143,7 +143,7 @@ export async function chooseDiagramsToOpen(defaultPath) {
 
 /** 3D model files to import (with their MTL / texture companions when several are chosen). */
 export async function chooseModelFiles(defaultPath) {
-  const picked = testPick('__my3dmakerModelPicks');
+  const picked = testPick('__mysolidanalyzerModelPicks');
   if (picked) return [].concat(picked.value ?? []);
   // First filter: every model plus side files (.mtl, textures, .bin), then one per format.
   const result = await openDialog({ multiple: true, directory: false, defaultPath: defaultPath ?? undefined, filters: [{ name: getLanguage() === 'ko' ? 'CAD 모델 (STEP·IGES·STL)' : 'CAD models (STEP, IGES, STL)', extensions: MODEL_EXTENSIONS }] });
@@ -153,7 +153,7 @@ export async function chooseModelFiles(defaultPath) {
 
 /** Save dialog for one of SAVE_TYPES (the first listed is preselected). */
 export async function chooseSavePath(defaultPath, types = ['my3d']) {
-  const picked = testPick('__my3dmakerSavePicks');
+  const picked = testPick('__mysolidanalyzerSavePicks');
   if (picked) return picked.value;
   return (await saveDialog({ defaultPath: defaultPath ?? undefined, filters: types.map((type) => SAVE_TYPES[type] ?? { name: `${String(type).toUpperCase()} (*.${type})`, extensions: [type] }) })) ?? null;
 }
@@ -164,7 +164,7 @@ export async function chooseFolder(defaultPath) {
 }
 
 export async function chooseImage(defaultPath) {
-  const picked = testPick('__my3dmakerImagePicks');
+  const picked = testPick('__mysolidanalyzerImagePicks');
   if (picked) return picked.value;
   const result = await openDialog({ multiple: false, directory: false, defaultPath: defaultPath ?? undefined, filters: [{ name: 'Images', extensions: IMAGE_EXTENSIONS }] });
   return Array.isArray(result) ? result[0] ?? null : result ?? null;
@@ -182,7 +182,7 @@ export const openExternal = (target) => (isDesktop() ? invoke('open_external', {
 
 export const hasFileSystemAccess = () => typeof globalThis.showOpenFilePicker === 'function';
 
-const WEB_TYPES = [{ description: 'My3DMaker', accept: { 'application/json': ['.my3d'] } }, { description: 'STEP / IGES / Parasolid / DWG / DXF / STL', accept: { 'model/*': MODEL_EXTENSIONS.map((e) => `.${e}`) } }];
+const WEB_TYPES = [{ description: 'MySolidAnalyzer', accept: { 'application/json': ['.my3d'] } }, { description: 'STEP / IGES / Parasolid / DWG / DXF / STL', accept: { 'model/*': MODEL_EXTENSIONS.map((e) => `.${e}`) } }];
 const isBinaryName = () => true;
 const readContent = async (file) => (isBinaryName(file.name) ? new Uint8Array(await file.arrayBuffer()) : file.text());
 
@@ -191,7 +191,7 @@ export async function pickDiagramFilesWeb() {
   if (hasFileSystemAccess()) {
     let handles;
     try {
-      handles = await globalThis.showOpenFilePicker({ id: 'my3dmaker', multiple: true, types: WEB_TYPES });
+      handles = await globalThis.showOpenFilePicker({ id: 'mysolidanalyzer', multiple: true, types: WEB_TYPES });
     } catch (error) {
       if (error?.name === 'AbortError') return [];
       throw error;
@@ -214,7 +214,7 @@ export async function pickImportFilesWeb(filters, multiple = true) {
   if (hasFileSystemAccess()) {
     try {
       const types = filters.map((f) => ({ description: f.name, accept: { 'application/octet-stream': f.extensions.map((e) => `.${e}`) } }));
-      const handles = await globalThis.showOpenFilePicker({ id: 'my3dmaker-import', multiple, types });
+      const handles = await globalThis.showOpenFilePicker({ id: 'mysolidanalyzer-import', multiple, types });
       return Promise.all(handles.map((handle) => handle.getFile()));
     } catch (error) {
       if (error?.name === 'AbortError') return [];
@@ -252,7 +252,7 @@ export async function saveFileWeb(content, { name, handle, saveAs, mime = 'appli
       // The picker takes only letters, digits and dots in an extension (".x_t" is refused): then no type filter,
       // the suggested name keeps the extension.
       const typed = /^\.[A-Za-z0-9.]{1,16}$/.test(extension);
-      picked = await globalThis.showSaveFilePicker({ id: 'my3dmaker', suggestedName: name, ...(typed ? { types: [{ description: 'My3DMaker', accept: { [mime]: [extension] } }] } : {}) });
+      picked = await globalThis.showSaveFilePicker({ id: 'mysolidanalyzer', suggestedName: name, ...(typed ? { types: [{ description: 'MySolidAnalyzer', accept: { [mime]: [extension] } }] } : {}) });
     } catch (error) {
       if (error?.name === 'AbortError') return null;
       throw error;
@@ -380,8 +380,8 @@ export const listFiles = (dir, extensions) => invoke('list_files', { dir, extens
 
 /** Web: a whole folder picked (sub-folders included) → File objects with webkitRelativePath. */
 export function pickFolderWeb() {
-  // Tests hand the folder's files in (no dialog): window.__my3dmakerFolderPicks = [[file-like, …]].
-  const picked = testPick('__my3dmakerFolderPicks');
+  // Tests hand the folder's files in (no dialog): window.__mysolidanalyzerFolderPicks = [[file-like, …]].
+  const picked = testPick('__mysolidanalyzerFolderPicks');
   if (picked) return Promise.resolve([].concat(picked.value ?? []));
   return new Promise((resolve) => {
     const input = document.createElement('input');

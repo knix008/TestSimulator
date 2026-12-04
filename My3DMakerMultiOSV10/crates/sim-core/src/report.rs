@@ -106,7 +106,7 @@ pub fn mesh_info(model: &Model, out: &mut Out) {
         "quality": { "min": if q.is_empty() { 1.0 } else { q.iter().cloned().fold(f64::INFINITY, f64::min) }, "avg": if q.is_empty() { 1.0 } else { avg }, "histogram": hist,
                      "aspectMax": ar.iter().cloned().fold(0.0, f64::max), "aspectAvg": ar.iter().sum::<f64>() / ar.len().max(1) as f64 },
         "contacts": mesh.contact_nodes.len(),
-        "surfaceCheck": { "offSurface": sc.off, "edgeOff": sc.edge_off, "folded": sc.folded, "wrongSide": sc.wrong, "tilted": sc.tilted },
+        "surfaceCheck": { "offSurface": sc.off, "edgeOff": sc.edge_off, "folded": sc.folded, "wrongSide": sc.wrong, "tilted": sc.tilted, "bridged": sc.bridged },
         "display": display,
     }));
 }

@@ -128,10 +128,10 @@ export function startPageHtml(app) {
       </div>
       <div class="start-banner">${icon('bulb')}<span>${e(t('start.banner'))}</span><button class="small-button" data-start="sample" data-value="cantilever">${icon('play')}<span>${e(t('start.bannerGo'))}</span></button></div>
       <section class="start-hero start-info"><img src="${appIcon}" alt="" class="start-icon" />
-        <div class="start-hero-text"><h1><span>My3DMaker</span> <small>v${e(version)}</small></h1><p>${e(t('start.tagline'))}</p></div>
+        <div class="start-hero-text"><h1><span>MySolidAnalyzer</span> <small>v${e(version)}</small></h1><p>${e(t('start.tagline'))}</p></div>
         <div class="start-hero-actions"><button class="button big doc-button" data-start="guide">${icon('userGuide')}<span>${e(t('action.userGuide'))}</span></button><button class="button big doc-button" data-start="tutorial">${icon('tutorialDoc')}<span>${e(t('start.tutorialDocShort'))}</span></button><button class="button primary big" data-start="new">${icon('fileNew')}<span>${e(t('action.new'))}</span></button></div>
       </section>
       <div class="start-board">${cards.join('')}</div>
-      <footer class="start-foot">${icon('info')}<span class="grow">My3DMaker v${e(version)}</span><span class="muted">© SHKWON(knix008@naver.com)</span></footer>
+      <footer class="start-foot">${icon('info')}<span class="grow">MySolidAnalyzer v${e(version)}</span><span class="muted">© SHKWON(knix008@naver.com)</span></footer>
     </div></div>`;
 }

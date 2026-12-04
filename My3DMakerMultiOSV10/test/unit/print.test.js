@@ -7,7 +7,7 @@ import { pageFrame } from '../../src/print/sheet.js';
 
 const t = (key, vars = {}) => (key === 'report.page' ? `${vars.n}/${vars.total}` : key === 'report.continued' ? '(cont.)' : key);
 const content = (rows = 8) => ({
-  title: 'Bracket', system: 'Static structural', date: '2026-12-02', footer: 'My3DMaker · Bracket',
+  title: 'Bracket', system: 'Static structural', date: '2026-12-02', footer: 'MySolidAnalyzer · Bracket',
   image: { url: 'data:image/png;base64,AA==', aspect: 1.6 },
   legend: { title: 'Stress', unit: 'MPa', stops: [{ color: '#f00', label: '10' }, { color: '#00f', label: '0' }] },
   tables: [
@@ -24,7 +24,7 @@ test('every part of the report is printed, the pages numbered n of total', () =>
   const pages = layoutReport(content(), area(portrait), portrait, t);
   assert.ok(pages.length >= 1 && pages.length <= 2, `pages ${pages.length}`);
   const body = pages.map((p) => p.body).join('');
-  for (const part of ['Bracket', 'Static structural', '<image', 'Stress', 'Results', 'Model', 'Conditions', '<path', 'My3DMaker · Bracket']) assert.ok(body.includes(part), part);
+  for (const part of ['Bracket', 'Static structural', '<image', 'Stress', 'Results', 'Model', 'Conditions', '<path', 'MySolidAnalyzer · Bracket']) assert.ok(body.includes(part), part);
   pages.forEach((p, i) => assert.ok(p.body.includes(`${i + 1}/${pages.length}`)));
   // Without the chart and with fewer rows it is one page.
   const short = { ...content(3), charts: [] };

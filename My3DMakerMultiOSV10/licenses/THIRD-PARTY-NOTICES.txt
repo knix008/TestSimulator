@@ -1,4 +1,4 @@
-My3DMaker — third-party software
+MySolidAnalyzer — third-party software
 
 This application includes the following open-source packages. Their licence texts are in this folder.
 The simulation solvers (crates/sim-core) are part of this program; their Rust dependencies are serde and serde_json (MIT or Apache-2.0) and, in the web build, wasm-bindgen (MIT or Apache-2.0).

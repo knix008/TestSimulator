@@ -1,4 +1,4 @@
-/* My3DMaker: the simulation screens (workspace tabs, outline, details, schematic, engineering
+/* MySolidAnalyzer: the simulation screens (workspace tabs, outline, details, schematic, engineering
    data, design exploration, 3D view overlays, charts). Builds on styles.css (the shell). */
 
 #workspace { grid-template-columns: var(--left-width) 5px minmax(0, 1fr) 5px var(--right-width); }

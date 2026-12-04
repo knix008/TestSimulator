@@ -214,7 +214,9 @@ fn edge_mass(g: &[V3; 4], vol: f64, ee: &[(u32, f64); 6]) -> [f64; 36] {
 /// corrections solved in nodal spaces — the gradients of nodal scalars (G, the near-kernel of curl that
 /// IC(0) barely reduces) and nodal vector fields interpolated onto the edges (Π, the smooth fields that
 /// large ν contrasts such as iron in air leave behind) — with the two-level mesh preconditioner on
-/// Gᵀ A G and Πᵀ A Π. Additive, so symmetric (for CG and COCG alike).
+/// Gᵀ A G and Πᵀ A Π. Additive, so symmetric (for CG and COCG alike). (Multiplicative — smooth, correct,
+/// smooth — halved the iterations in some models but broke down in others: IC(0) of the nearly singular
+/// curl-curl matrix is no convergent smoother.)
 struct AuxPre {
     smoother: Pre,
     /// Edge: its lower and higher node and the vector between them.
@@ -241,12 +243,13 @@ impl AuxPre {
         let mut v = Csr::pattern(nn, 3, &mut mesh.tets.iter().map(|t| t.to_vec()));
         // Gᵀ A G and Πᵀ A Π, row by row of A (a row's entries gathered before they go in).
         let mut srow: Vec<(usize, f64)> = Vec::new();
+        let mut vrow: Vec<(usize, [f64; 9])> = Vec::new();
         for i in 0..a.n {
             if fixed[i] { continue; }
             let (ia, ib, ti) = edges[i];
             let (ia, ib) = (ia as usize, ib as usize);
             srow.clear();
-            let mut vrow: HashMap<usize, [f64; 9]> = HashMap::new();
+            vrow.clear();
             for k in a.rowptr[i]..a.rowptr[i + 1] {
                 let j = a.col[k] as usize;
                 if fixed[j] || a.val[k] == 0.0 { continue; }
@@ -255,13 +258,15 @@ impl AuxPre {
                 srow.push((jb as usize, val));
                 srow.push((ja as usize, -val));
                 for nj in [ja as usize, jb as usize] {
-                    let blk = vrow.entry(nj).or_insert([0.0; 9]);
+                    let at = match vrow.iter().position(|x| x.0 == nj) { Some(p) => p, None => { vrow.push((nj, [0.0; 9])); vrow.len() - 1 } };
+                    let blk = &mut vrow[at].1;
                     for c in 0..3 { for d in 0..3 { blk[c * 3 + d] += 0.25 * ti[c] * tj[d] * val; } }
                 }
             }
             for &(nj, val) in &srow { s.add(ib, nj, val); s.add(ia, nj, -val); }
-            for (nj, blk) in vrow {
-                for ni in [ia, ib] { for c in 0..3 { for d in 0..3 { v.add(3 * ni + c, 3 * nj + d, blk[c * 3 + d]); } } }
+            // A node's three columns sit side by side in each of its rows.
+            for &(nj, blk) in &vrow {
+                for ni in [ia, ib] { for c in 0..3 { if let Some(k) = v.find(3 * ni + c, 3 * nj) { for d in 0..3 { v.val[k + d] += blk[c * 3 + d]; } } } }
             }
         }
         // Nodes with every edge fixed (on the walls) keep a unit diagonal.
@@ -278,6 +283,13 @@ impl AuxPre {
 impl crate::sparse::Precond for AuxPre {
     fn apply(&self, r: &[f64], z: &mut [f64]) {
         self.smoother.apply(r, z);
+        self.aux(r, z);
+    }
+}
+
+impl AuxPre {
+    /// Adds the corrections from the two nodal spaces for the residual r to z.
+    fn aux(&self, r: &[f64], z: &mut [f64]) {
         let nn = self.nn;
         let (mut rs, mut rv) = (vec![0.0; nn], vec![0.0; 3 * nn]);
         for (e, &(a, b, t)) in self.edges.iter().enumerate() {
@@ -495,6 +507,9 @@ impl EdgeSys {
         // Linear: 1e-6 of the whole load (a time step starting near its answer needs few iterations).
         let lin_tol = (1e-6 * fnorm / rn).clamp(1e-6, 1e-2);
         let zero = vec![0.0; nedge];
+        // A Newton step keeps the last preconditioner (from an earlier tangent: still symmetric and
+        // positive) while its solves stay short; built again once they take twice the iterations.
+        let mut kept: Option<(AuxPre, usize)> = None;
         loop {
             if !nonlinear && cache.is_some() {
                 let (a, pre) = cache.as_ref().unwrap();
@@ -520,13 +535,27 @@ impl EdgeSys {
             if let Some(s) = s { a = a.axpy(1.0, s); }
             let mut rhs = r.clone();
             a.constrain(&self.fixed, &zero, &mut rhs);
-            let pre = AuxPre::new(self, model, &a);
             if prev_rn.is_finite() { let ratio = rn / prev_rn; eta = (0.9 * ratio * ratio).max(0.9 * eta * eta).min(0.1); }
             // Linear: the gradient (gauge) part converges slowly but does not change B, a moderate tolerance.
             let tol = if nonlinear { eta.max(0.5 * target / rn).max(1e-4) } else { lin_tol };
             let p0 = from + span * its as f64;
             let mut d = vec![0.0; nedge];
-            let info = pcg(&a, &rhs, &mut d, &pre, tol, 40000, Some((ctx, p0, p0 + span)))?;
+            // A kept preconditioner gets twice its first solve's iterations; past that it is built again
+            // and the solve goes on from where it stopped.
+            let mut tried = None;
+            if let Some((pre, base)) = &kept {
+                let info = pcg(&a, &rhs, &mut d, pre, tol, 2 * base + 10, Some((ctx, p0, p0 + span)))?;
+                if info.residual <= tol { tried = Some(info); } else { cg += info.iterations; kept = None; }
+            }
+            let info = match tried {
+                Some(info) => info,
+                None => {
+                    let pre = AuxPre::new(self, model, &a);
+                    let info = pcg(&a, &rhs, &mut d, &pre, tol, 40000, Some((ctx, p0, p0 + span)))?;
+                    kept = Some((pre, info.iterations));
+                    info
+                }
+            };
             if std::env::var_os("SIM_EIG_DEBUG").is_some() { eprintln!("magnetic edges {nedge} iterations {} newton {its} residual {}", info.iterations, rn / fnorm); }
             if !info.converged && info.residual > 1e-4 { return Err("solver.noConvergence".into()); }
             cg += info.iterations;
@@ -535,7 +564,7 @@ impl EdgeSys {
                 for i in 0..nedge { sol[i] += d[i]; }
                 be = (0..ne).map(|e| self.elem_b(&sol, e)).collect();
                 converged = true;
-                *cache = Some((a, pre));
+                *cache = Some((a, kept.take().unwrap().0));
                 break;
             }
             // Line search: the slope of the energy along d is −r(A + αd)·d. Take the full step while it still
@@ -784,16 +813,19 @@ pub fn run_magnetic_harmonic(model: &Model, out: &mut Out, ctx: &mut Ctx) -> Res
     };
     let (mut sl, mut sr, mut sp, mut sfz) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let nf = freqs.len();
+    // The sweep's answer at the working frequency itself is kept (not solved twice).
+    let mut at_f0 = None;
     for (k, &f) in freqs.iter().enumerate() {
         let a = 0.15 + 0.6 * k as f64 / (nf + 1) as f64;
-        let (re, im, _, _, _) = solve_at(f, ctx, a, a + 0.6 / (nf + 1) as f64)?;
+        let (re, im, nu, its, conv) = solve_at(f, ctx, a, a + 0.6 / (nf + 1) as f64)?;
+        if at_f0.is_none() && (f - f0).abs() <= 1e-9 * f0 { at_f0 = Some((re.clone(), im.clone(), nu, its, conv)); }
         let (l, r, p) = summary(&re, &im, f);
         sl.push(l); sr.push(r); sp.push(p);
         let (bre, bim): (Vec<V3>, Vec<V3>) = ((0..ne).map(|e| sys.elem_b(&re, e)).collect(), (0..ne).map(|e| sys.elem_b(&im, e)).collect());
         let fv = sys.forces(model, &[(&bre, 0.5), (&bim, 0.5)]);
         sfz.push(fv.first().map(|v| geom::norm(*v)).unwrap_or(0.0));
     }
-    let (re, im, nu, its, converged) = solve_at(f0, ctx, if nf > 0 { 0.75 } else { 0.15 }, 0.9)?;
+    let (re, im, nu, its, converged) = match at_f0 { Some(x) => x, None => solve_at(f0, ctx, if nf > 0 { 0.75 } else { 0.15 }, 0.9)? };
     let (inductance, resistance, loss) = summary(&re, &im, f0);
     let w = w0 * f0;
     let bre: Vec<V3> = (0..ne).map(|e| sys.elem_b(&re, e)).collect();

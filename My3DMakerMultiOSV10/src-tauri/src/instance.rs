@@ -1,11 +1,11 @@
-//! Several My3DMaker copies may run at once: every start opens its own main
+//! Several MySolidAnalyzer copies may run at once: every start opens its own main
 //! window. This module only tells a start whether other copies are running, so
 //! that just the first one restores the previous session (src/app.js
 //! restoreSession) and a later one opens its window a little offset
 //! (`cascade`) instead of exactly over the first.
 //!
 //! Each running copy holds an OS file lock on `<pid>.lock` in a per-user folder
-//! (`my3dmaker-<user>` in the temporary folder). A start counts the lock files
+//! (`mysolidanalyzer-<user>` in the temporary folder). A start counts the lock files
 //! that are still locked; a file that can be locked belongs to a copy that has
 //! ended (even after a crash the OS releases the lock) and is removed. The
 //! counting is done while holding `startup.lock`, so two copies started at the
@@ -28,12 +28,12 @@ impl Instance {
 }
 
 fn lock_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("MY3DMAKER_LOCK_DIR") {
+    if let Some(dir) = std::env::var_os("MYSOLIDANALYZER_LOCK_DIR") {
         return PathBuf::from(dir);
     }
     let user = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_else(|_| "user".into());
     let user: String = user.chars().filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_').collect();
-    std::env::temp_dir().join(format!("my3dmaker-{user}"))
+    std::env::temp_dir().join(format!("mysolidanalyzer-{user}"))
 }
 
 fn open(path: &Path) -> Option<File> {

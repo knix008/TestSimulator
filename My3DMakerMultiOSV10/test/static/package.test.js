@@ -11,7 +11,7 @@ const json = (p) => JSON.parse(read(p));
 
 test('package and scripts', () => {
   const pkg = json('package.json');
-  assert.equal(pkg.productName, 'My3DMaker');
+  assert.equal(pkg.productName, 'MySolidAnalyzer');
   for (const s of ['start', 'dev', 'build:wasm', 'build:web', 'build:win', 'build:mac', 'build:linux', 'test', 'clean', 'clean:all', 'build:docs', 'guide:images']) assert.ok(pkg.scripts[s], `script ${s}`);
   assert.match(pkg.scripts['clean:all'], /--all/);
   for (const f of ['scripts/clean.mjs', 'scripts/build-wasm.mjs', 'scripts/start.mjs', 'scripts/build.mjs', 'scripts/build-docs.mjs']) assert.ok(fs.existsSync(path.join(root, f)), f);
@@ -19,8 +19,8 @@ test('package and scripts', () => {
 
 test('Tauri configuration and backend', () => {
   const conf = json('src-tauri/tauri.conf.json');
-  assert.equal(conf.productName, 'My3DMaker');
-  assert.equal(conf.identifier, 'com.shkwon.my3dmaker');
+  assert.equal(conf.productName, 'MySolidAnalyzer');
+  assert.equal(conf.identifier, 'com.shkwon.mysolidanalyzer');
   assert.deepEqual(conf.bundle.fileAssociations[0].ext, ['my3d']);
   for (const icon of conf.bundle.icon) assert.ok(fs.existsSync(path.join(root, 'src-tauri', icon)), icon);
   const cargo = read('src-tauri/Cargo.toml');

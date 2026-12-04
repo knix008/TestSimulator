@@ -371,7 +371,7 @@ const T = [
   ['err.topology.noSupport', '위상 최적화에 지지가 없습니다.', 'The topology optimisation has no support.'], ['err.topology.noLoad', '위상 최적화에 하중이 없습니다.', 'The topology optimisation has no load.'], ['err.topology.tooFewCells', '설계 바디가 너무 작습니다.', 'The design body is too small.'],
   ['err.model.noBodies', '바디가 없습니다.', 'No bodies.'], ['err.model.noElements', '이 해석에 쓸 요소가 없습니다(재질을 확인하세요).', 'No elements for this analysis (check the materials).'], ['err.material.badElastic', '재질의 영률·푸아송비가 잘못되었습니다: {detail}', 'Bad Young\'s modulus or Poisson\'s ratio: {detail}'],
   ['err.geometry.badSize', '형상 치수가 잘못되었습니다.', 'A shape has a bad dimension.'], ['err.geometry.empty', '빈 형상이 있습니다.', 'An empty shape.'], ['err.job.unknownAnalysis', '알 수 없는 해석: {detail}', 'Unknown analysis: {detail}'], ['err.cancelled', '중지됨', 'Cancelled'],
-  ['err.stl.invalid', 'STL 파일이 아닙니다.', 'Not an STL file.'], ['err.file.notProject', 'My3DMaker 프로젝트 파일이 아닙니다.', 'Not a My3DMaker project.'], ['err.doe.noParameters', '매개변수가 없습니다.', 'No parameters.'],
+  ['err.stl.invalid', 'STL 파일이 아닙니다.', 'Not an STL file.'], ['err.file.notProject', 'MySolidAnalyzer 프로젝트 파일이 아닙니다.', 'Not a MySolidAnalyzer project.'], ['err.doe.noParameters', '매개변수가 없습니다.', 'No parameters.'],
   // settings window
   ['settings.cad', '해석', 'Simulation'], ['settings.unitSystem', '단위계', 'Unit system'], ['units.mm', 'mm · N · MPa · °C', 'mm · N · MPa · °C'], ['units.si', 'm · N · Pa · °C (SI)', 'm · N · Pa · °C (SI)'],
   ['settings.sectionUnits', '단위', 'Units'], ['settings.sectionResults', '결과 표시', 'Results'], ['settings.sectionMesh', '메시 기본값', 'Mesh defaults'], ['settings.sectionView', '3D 보기', '3D view'],
@@ -498,7 +498,7 @@ const T = [
   ['tpl.shellCylinder', '셸 (원통)', 'Shell (cylinder)'],
   ['param.diameter', '지름', 'Diameter'],
   ['param.wall', '벽 두께', 'Wall thickness'],
-  ['help.member', '보는 X축을 따라 놓인 선 바디로, 단면을 가진 보 요소로 풉니다. 셸은 가운데 면에 두께를 가진 면 바디로, 셸 요소로 풉니다. 끝이나 가장자리가 맞닿은 보·셸은 이어집니다. 끝면(보)과 가장자리(셸)를 눌러 지지와 하중을 줍니다.', 'A beam is a line body along X solved with beam elements of its cross-section; a shell is a surface body (its mid-surface with a thickness) solved with shell elements. Beams and shells whose ends or edges meet are joined. Pick a beam end or a shell edge for supports and loads.'],
+  ['help.member', '보는 X축을 따라 놓인 선 바디로, 단면을 가진 보 요소로 풉니다. 셸은 가운데 면에 두께를 가진 면 바디로, 셸 요소로 풉니다. 끝이나 가장자리가 맞닿은 보·셸은 이어집니다. 끝면(보)과 가장자리(셸)를 눌러 지지와 하중을 줍니다. 전기장·자기장·유동·압전·음향 해석에서는 단면(보)과 두께(셸)를 가진 솔리드로 메시합니다.', 'A beam is a line body along X solved with beam elements of its cross-section; a shell is a surface body (its mid-surface with a thickness) solved with shell elements. Beams and shells whose ends or edges meet are joined. Pick a beam end or a shell edge for supports and loads. Field, flow, piezoelectric and acoustic analyses mesh them as solids of their section (beam) or thickness (shell).'],
   ['err.member.badSection', '보 단면의 치수가 맞지 않습니다.', 'The beam section sizes do not fit.'],
   ['err.member.badSize', '보·셸의 치수는 0보다 커야 합니다.', 'Beam and shell sizes must be above zero.'],
   ['err.member.analysis', '보·셸은 구조·열 해석(선형·비선형·외연적·강체·위상 최적화 포함)에서만 풉니다: {detail}', 'Beams and shells are solved in the structural and thermal analyses (linear, nonlinear, explicit, rigid body and topology included): {detail}'],

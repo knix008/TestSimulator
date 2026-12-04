@@ -1,12 +1,12 @@
 [package]
-name = "my3dmaker"
+name = "mysolidanalyzer"
 version = "1.0.0"
 description = "3D engineering simulation: structural, thermal, fluid, electromagnetic and acoustic analyses"
 authors = ["SHKWON <knix008@naver.com>"]
 edition = "2021"
 
 [lib]
-name = "my3dmaker_lib"
+name = "mysolidanalyzer_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

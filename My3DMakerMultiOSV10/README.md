@@ -1,4 +1,4 @@
-# My3DMaker
+# MySolidAnalyzer
 
 부품과 조립품의 3D 공학 해석 프로그램입니다. Windows · macOS · Linux 데스크톱(Tauri 2)과 웹 브라우저에서 같은 기능으로 실행됩니다. 해석기는 모두 **Rust**(`crates/sim-core`)로 작성되어, 데스크톱에서는 Tauri 백엔드가 네이티브로 실행하고 웹에서는 WebAssembly(`crates/sim-wasm`)로 실행합니다. 시작 화면·팝업 창·설정·프로그램 정보·인쇄·테마의 스타일은 MyMechanics와 같습니다.
 

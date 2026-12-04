@@ -11,7 +11,7 @@ const T = {
   'task.kind.rebuild': ['다시 만들기', 'Rebuild'],
   'task.kind.drawings': ['도면 만들기', 'Create drawings'],
   'task.help.export': ['파일마다 부품·어셈블리를 STEP·IGES·STL·3MF·GLB·OBJ로, 도면을 DXF·SVG로 내보냅니다.', 'Exports every part and assembly to STEP, IGES, STL, 3MF, GLB or OBJ and every drawing to DXF or SVG.'],
-  'task.help.import': ['STEP·IGES·STL 등의 모델 파일을 My3DMaker 프로젝트(.my3d)로 바꿉니다.', 'Converts STEP, IGES, STL and other model files to My3DMaker projects (.my3d).'],
+  'task.help.import': ['STEP·IGES·STL 등의 모델 파일을 MySolidAnalyzer 프로젝트(.my3d)로 바꿉니다.', 'Converts STEP, IGES, STL and other model files to MySolidAnalyzer projects (.my3d).'],
   'task.help.properties': ['모든 부품·도면의 속성을 정한 값으로 바꾸거나 빈 곳만 채우고 파일을 저장합니다.', 'Sets part and drawing properties (or fills only the empty ones) and saves the files.'],
   'task.help.designCheck': ['현재 설계 표준으로 파일마다 설계 검사를 하고 HTML 보고서와 요약 CSV를 남깁니다.', 'Runs the design checker with the current standard on every file: an HTML report each and a summary CSV.'],
   'task.help.rebuild': ['모든 부품을 다시 만들어 실패한 피처를 기록하고, 원하면 현재 형식으로 저장합니다.', 'Rebuilds every part, logs the features that fail, and saves in the current format if wanted.'],

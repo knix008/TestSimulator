@@ -7,7 +7,7 @@
   <array>
     <dict>
       <key>CFBundleTypeName</key>
-      <string>My3DMaker Project</string>
+      <string>MySolidAnalyzer Project</string>
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
       <key>CFBundleTypeExtensions</key>
@@ -20,7 +20,7 @@
       <string>Owner</string>
       <key>LSItemContentTypes</key>
       <array>
-        <string>com.shkwon.my3dmaker.project</string>
+        <string>com.shkwon.mysolidanalyzer.project</string>
       </array>
     </dict>
   </array>
@@ -28,9 +28,9 @@
   <array>
     <dict>
       <key>UTTypeIdentifier</key>
-      <string>com.shkwon.my3dmaker.project</string>
+      <string>com.shkwon.mysolidanalyzer.project</string>
       <key>UTTypeDescription</key>
-      <string>My3DMaker Project</string>
+      <string>MySolidAnalyzer Project</string>
       <key>UTTypeConformsTo</key>
       <array>
         <string>public.zip-archive</string>
@@ -45,7 +45,7 @@
           <string>msk</string>
         </array>
         <key>public.mime-type</key>
-        <string>application/x-my3dmaker</string>
+        <string>application/x-mysolidanalyzer</string>
       </dict>
     </dict>
   </array>

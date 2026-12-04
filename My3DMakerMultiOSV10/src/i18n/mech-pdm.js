@@ -304,7 +304,7 @@ const T = {
   'pdm.err.exists': ['같은 이름이 이미 있습니다: {name}', 'That name exists already: {name}'],
   'pdm.err.notVault': ['보관소가 아닙니다 (vault.json 없음)', 'This is not a vault (no vault.json)'],
   'pdm.err.badName': ['쓸 수 없는 이름입니다: {name}', 'The name cannot be used: {name}'],
-  'pdm.err.badContent': ['My3DMaker 문서가 아닙니다', 'This is not a My3DMaker document'],
+  'pdm.err.badContent': ['MySolidAnalyzer 문서가 아닙니다', 'This is not a MySolidAnalyzer document'],
   'pdm.err.noUser': ['사용자 이름을 정하세요', 'Set a user name'],
   'pdm.err.indexBusy': ['다른 사람이 보관소를 쓰고 있습니다. 잠시 뒤 다시 하세요.', 'Someone else is using the vault. Try again in a moment.'],
   'pdm.err.permission': ['권한이 없습니다 ({need} 이상 필요)', 'Not allowed ({need} or higher needed)'],

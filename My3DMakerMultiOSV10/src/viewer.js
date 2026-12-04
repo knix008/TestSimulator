@@ -8,7 +8,7 @@
 //
 // Documents: the HTML pages of doc/ in a frame, with a bar for chapters, the
 // document language, find in page (Ctrl+F), print and "open in browser", in the
-// app's theme colours. Video: doc/video/My3DMaker-Tutorial.mp4 with play/pause,
+// app's theme colours. Video: doc/video/MySolidAnalyzer-Tutorial.mp4 with play/pause,
 // seek, speed, full screen and chapter marks from the sidecar JSON.
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -67,7 +67,7 @@ function applyLook() {
 
 /** Messages to the main window when shown as a frame there (tutorial). */
 function toHost(type, data) {
-  if (inFrame) globalThis.parent?.postMessage({ my3dmaker: true, kind: `doc-${kind}`, type, data }, location.origin);
+  if (inFrame) globalThis.parent?.postMessage({ mysolidanalyzer: true, kind: `doc-${kind}`, type, data }, location.origin);
 }
 
 // ───────────────────────── page
@@ -160,10 +160,10 @@ h1, h2, h3, h4 { scroll-margin-top: 16px !important; }
 function styleDoc() {
   const doc = frameDoc();
   if (!doc?.head) return;
-  let style = doc.getElementById('my3dmaker-viewer-style');
+  let style = doc.getElementById('mysolidanalyzer-viewer-style');
   if (!style) {
     style = doc.createElement('style');
-    style.id = 'my3dmaker-viewer-style';
+    style.id = 'mysolidanalyzer-viewer-style';
     doc.head.append(style);
   }
   style.textContent = docCss();
@@ -508,7 +508,7 @@ window.addEventListener('storage', (event) => {
 
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { applyLook(); styleDoc(); });
 
-window.__my3dmakerViewer = { kind, state, runFind, goChapter, switchLanguage, seek, chapters: () => state.chapters };
+window.__mysolidanalyzerViewer = { kind, state, runFind, goChapter, switchLanguage, seek, chapters: () => state.chapters };
 
 applyLook();
 render();

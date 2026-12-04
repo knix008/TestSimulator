@@ -1,6 +1,6 @@
-# My3DMaker User's Guide
+# MySolidAnalyzer User's Guide
 
-My3DMaker analyses parts and assemblies in 3D. One project covers structural analysis (static, modal, buckling, harmonic, transient, response spectrum, random vibration, fatigue, nonlinear, explicit dynamics, rigid body dynamics), heat transfer (steady, transient, thermal stress), fluid flow (CFD with heat transfer, fluid–structure interaction), electromagnetics (electrostatics, DC current, magnetostatics), acoustics (modal, harmonic), topology optimisation and design exploration.
+MySolidAnalyzer analyses parts and assemblies in 3D. One project covers structural analysis (static, modal, buckling, harmonic, transient, response spectrum, random vibration, fatigue, nonlinear, explicit dynamics, rigid body dynamics), heat transfer (steady, transient, thermal stress), fluid flow (CFD with heat transfer, fluid–structure interaction), electromagnetics (electrostatics, DC current, magnetostatics), acoustics (modal, harmonic), topology optimisation and design exploration.
 
 The solvers are written in Rust. The desktop app (Windows, macOS, Linux) runs them natively; the web version runs the same code compiled to WebAssembly. Both give the same results.
 

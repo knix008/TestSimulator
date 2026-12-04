@@ -2067,7 +2067,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "my3dmaker"
+name = "mysolidanalyzer"
 version = "1.0.0"
 dependencies = [
  "arboard",

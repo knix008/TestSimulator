@@ -236,6 +236,9 @@ pub fn volume(a: V3, b: V3, c: V3, d: V3) -> f64 {
 
 /// Outward faces of a positively oriented tetrahedron (local corner indices).
 pub const TET_FACES: [[usize; 3]; 4] = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+/// Elements of a lower quality are repaired after the snapping and the surface smoothing (slivers.rs).
+const SLIVER: f64 = 0.02;
+
 /// Mid-side slots of a TET10 for each corner pair.
 pub const TET10_EDGES: [(usize, usize); 6] = [(0, 1), (1, 2), (0, 2), (0, 3), (1, 3), (2, 3)];
 
@@ -517,6 +520,9 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
         // The faces that the last round's removals brought to the surface snap too.
         let incident = node_tets(&mesh);
         let _ = snap(&mut mesh, bodies, &hloc, &incident, air, &frozen);
+        // Flat elements the snapping made (corners pulled onto one curved surface or one point) are
+        // repaired by collapses and flips (slivers.rs).
+        if crate::slivers::clean(&mut mesh, SLIVER, &frozen) { refresh_boundary(&mut mesh); }
         compact_nodes(&mut mesh, &mut hloc, &mut node_grid);
     }
     if !opt.sizing.is_empty() {
@@ -543,6 +549,13 @@ pub fn generate(bodies: &[BodyMesh], opt: &MeshOptions, ctx: &mut crate::Ctx) ->
         group_faces(&mut mesh, bodies, air, opt.feature_angle);
         smooth_surface(&mut mesh, bodies, &hloc, air, &twins, &frozen, 3, 0.3, true);
         bridge_lines(&mut mesh, bodies, &hloc, air, &frozen);
+        let mut keep = frozen.clone();
+        keep.resize(mesh.nodes.len(), false);
+        for &(a, b) in &twins { keep[a as usize] = true; keep[b as usize] = true; }
+        if crate::slivers::clean(&mut mesh, SLIVER, &keep) {
+            refresh_boundary(&mut mesh);
+            group_faces(&mut mesh, bodies, air, opt.feature_angle);
+        }
     }
     ctx.step(0.75, "progress.mesh")?;
     if opt.hex {
@@ -907,6 +920,14 @@ fn compact_nodes(mesh: &mut Mesh, hloc: &mut Vec<f64>, node_grid: &mut Vec<u32>)
     *node_grid = ng;
 }
 
+/// The surface triangles found again after elements changed.
+fn refresh_boundary(mesh: &mut Mesh) {
+    let (tris, tri_region, tri_other) = boundary(&mesh.tets, &mesh.region);
+    mesh.tris = tris;
+    mesh.tri_region = tri_region;
+    mesh.tri_other = tri_other;
+}
+
 pub(crate) fn boundary(tets: &[[u32; 4]], region: &[u32]) -> (Vec<[u32; 3]>, Vec<u32>, Vec<u32>) {
     let mut faces: HashMap<[u32; 3], (u32, u8)> = HashMap::with_capacity(tets.len() * 2);
     let mut pairs: Vec<(u32, u8, u32, u8)> = Vec::new();
@@ -1251,9 +1272,12 @@ pub(crate) fn onto_patch(solid: &Solid, p: V3, patch: u32, eps: f64) -> Option<V
 /// turned against the body, `wrong` triangles lying on another geometric patch than most of their face
 /// (a sliver of one face poking into the next), `tilted` triangles turned more than 35° from the
 /// surface under them (a bevel cut across an edge, a crumpled spot), `slivers` surface triangles of next
-/// to no width (invisible, but their elements are flat).
-#[derive(Default, Debug, Clone, Copy)]
-pub struct SurfaceCheck { pub off: f64, pub edge_off: f64, pub folded: usize, pub wrong: usize, pub tilted: usize, pub slivers: usize }
+/// to no width (invisible, but their elements are flat), `bridged` triangles closing a crevice narrower
+/// than the elements on purpose (crevice_bridge; not counted as folded, tilted or wrong).
+#[derive(Default, Debug, Clone)]
+pub struct SurfaceCheck { pub off: f64, pub edge_off: f64, pub folded: usize, pub wrong: usize, pub tilted: usize, pub slivers: usize, pub bridged: usize,
+    /// Where the folded (0), tilted (1) and wrong-patch (2) triangles are (their centres), for diagnosis.
+    pub spots: Vec<(u8, V3)> }
 
 pub fn surface_check(mesh: &Mesh, solids: &[Option<&Solid>], air: u32) -> SurfaceCheck {
     let mut sc = SurfaceCheck::default();
@@ -1285,18 +1309,20 @@ pub fn surface_check(mesh: &Mesh, solids: &[Option<&Solid>], air: u32) -> Surfac
     for (ti, t) in mesh.tris.iter().enumerate() {
         let Some(sd) = outer(ti) else { continue };
         let (nrm, area, c) = tri_normal_area(mesh, t);
+        let x = [mesh.nodes[t[0] as usize], mesh.nodes[t[1] as usize], mesh.nodes[t[2] as usize]];
+        let longest = (0..3).map(|i| norm(sub(x[i], x[(i + 1) % 3]))).fold(0.0, f64::max);
+        if crevice_bridge(sd, &x, longest.max(1e-12)).is_some() { sc.bridged += 1; continue; }
         let own = mesh.tri_face.get(ti).and_then(|f| major.get(f)).copied().unwrap_or(crate::geom::NO_PATCH);
         let g = own_normal(sd, own, c).unwrap_or_else(|| normalize(sd.gradient(sd.project(c, h * 1e-3), h * 1e-3)));
         // (Slivers, next to no width, have no meaningful direction: they are counted apart.)
-        let x = [mesh.nodes[t[0] as usize], mesh.nodes[t[1] as usize], mesh.nodes[t[2] as usize]];
         let l2: f64 = (0..3).map(|i| { let d = sub(x[i], x[(i + 1) % 3]); dot(d, d) }).sum();
         let shape = if l2 > 0.0 { 4.0 * 3f64.sqrt() * area / l2 } else { 0.0 };
         if shape < 0.05 { sc.slivers += 1; } else {
             let cosd = dot(nrm, g);
-            if cosd < 0.0 { sc.folded += 1; } else if cosd < 0.819 { sc.tilted += 1; }
+            if cosd < 0.0 { sc.folded += 1; sc.spots.push((0, c)); } else if cosd < 0.819 { sc.tilted += 1; sc.spots.push((1, c)); }
         }
         // On another patch than its face's: unless it lies on its own face's surface anyway.
-        if patch[ti] != crate::geom::NO_PATCH && own != crate::geom::NO_PATCH && own != patch[ti] && sd.patch_surface(c, own).map_or(true, |d| d.abs() > 0.02 * h) { sc.wrong += 1; }
+        if patch[ti] != crate::geom::NO_PATCH && own != crate::geom::NO_PATCH && own != patch[ti] && sd.patch_surface(c, own).map_or(true, |d| d.abs() > 0.02 * h) { sc.wrong += 1; sc.spots.push((2, c)); }
     }
     // Feature-edge nodes: on two faces; their distance to each face's tangent plane there.
     if mesh.tri_face.len() == mesh.tris.len() {
@@ -1404,6 +1430,27 @@ const BRIDGE_GAP: f64 = 0.5;
 /// face to where the gap to the other face is half an element: both edges of the filling then run at
 /// the same gap and the filling is an even strip. Only crevices (the two faces turned towards each
 /// other), not concave edges, whose triangles must stay on the edge.
+/// Whether a surface triangle bridges a crevice narrower than the elements (two faces of the body turned
+/// towards each other, such as where a spring's wire runs into its end plate at a grazing angle): its
+/// centre outside the body, its corners on the two faces. Returns the two faces' patches. Such a
+/// triangle closes the crevice on purpose (bridge_lines); it is not a defect of the surface.
+pub fn crevice_bridge(solid: &Solid, x: &[V3; 3], hl: f64) -> Option<(u32, u32)> {
+    let c = [0, 1, 2].map(|k| (x[0][k] + x[1][k] + x[2][k]) / 3.0);
+    if solid.sdf(c) <= 0.05 * hl { return None; }
+    let pats: Vec<u32> = x.iter().map(|&p| solid.patch(p)).collect();
+    let (a, b) = (pats[0], pats.iter().copied().find(|&q| q != pats[0]).unwrap_or(pats[0]));
+    if a == b || a == crate::geom::NO_PATCH || b == crate::geom::NO_PATCH { return None; }
+    // The two faces turned towards each other (a crevice, not a concave edge).
+    let n_of = |q: u32, at: V3| -> Option<V3> {
+        let e = hl * 1e-3;
+        let mut g = [0.0; 3];
+        for k in 0..3 { let (mut u, mut v) = (at, at); u[k] += e; v[k] -= e; g[k] = (solid.patch_surface(u, q)? - solid.patch_surface(v, q)?) / (2.0 * e); }
+        (norm(g) > 1e-9).then(|| normalize(g))
+    };
+    let (na, nb) = (n_of(a, c)?, n_of(b, c)?);
+    (dot(na, nb) <= -0.5).then_some((a, b))
+}
+
 fn bridge_lines(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, frozen: &[bool]) {
     let is_outer: Vec<bool> = (0..mesh.tris.len()).map(|ti| (mesh.tri_region[ti] as usize) < bodies.len() && (mesh.tri_other[ti] == NONE || mesh.tri_other[ti] == air)).collect();
     let outer = |ti: usize| is_outer[ti];
@@ -1418,20 +1465,7 @@ fn bridge_lines(mesh: &mut Mesh, bodies: &[BodyMesh], hloc: &[f64], air: u32, fr
         let t = mesh.tris[ti];
         let x = t.map(|n| mesh.nodes[n as usize]);
         let hl = t.iter().map(|&n| hloc[n as usize]).fold(0.0, f64::max).max(1e-12);
-        let c = [0, 1, 2].map(|k| (x[0][k] + x[1][k] + x[2][k]) / 3.0);
-        if solid.sdf(c) <= 0.05 * hl { continue; }
-        let pats: Vec<u32> = x.iter().map(|&p| solid.patch(p)).collect();
-        let (a, b) = (pats[0], pats.iter().copied().find(|&q| q != pats[0]).unwrap_or(pats[0]));
-        if a == b || a == crate::geom::NO_PATCH || b == crate::geom::NO_PATCH { continue; }
-        // The two faces turned towards each other (a crevice, not a concave edge).
-        let n_of = |q: u32, at: V3| -> Option<V3> {
-            let e = hl * 1e-3;
-            let mut g = [0.0; 3];
-            for k in 0..3 { let (mut u, mut v) = (at, at); u[k] += e; v[k] -= e; g[k] = (solid.patch_surface(u, q)? - solid.patch_surface(v, q)?) / (2.0 * e); }
-            (norm(g) > 1e-9).then(|| normalize(g))
-        };
-        let (Some(na), Some(nb)) = (n_of(a, c), n_of(b, c)) else { continue };
-        if dot(na, nb) > -0.5 { continue; }
+        let Some((a, b)) = crevice_bridge(solid, &x, hl) else { continue };
         bridge[ti] = true;
         for (i, &n) in t.iter().enumerate() {
             let p = x[i];
@@ -2052,3 +2086,4 @@ mod tests {
         assert_eq!(a.tri_face, b.tri_face);
     }
 }
+

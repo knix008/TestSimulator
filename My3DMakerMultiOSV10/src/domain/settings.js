@@ -358,7 +358,7 @@ export function resetForNewInstall(storage, token) {
     try { saved = JSON.parse(storage.getItem(STORAGE_KEY) ?? '{}') ?? {}; } catch { /* unreadable: nothing to keep */ }
     const keys = [];
     for (let i = 0; i < storage.length; i++) keys.push(storage.key(i));
-    for (const key of keys) if (key?.startsWith('my3dmaker.') && !KEEP_KEYS.includes(key)) storage.removeItem(key);
+    for (const key of keys) if (key?.startsWith('mysolidanalyzer.') && !KEEP_KEYS.includes(key)) storage.removeItem(key);
     const kept = Object.fromEntries(KEEP_SETTINGS.filter((key) => key in saved).map((key) => [key, saved[key]]));
     if (Object.keys(kept).length) storage.setItem(STORAGE_KEY, JSON.stringify(kept));
     storage.setItem(INSTALL_RESET_KEY, String(token));

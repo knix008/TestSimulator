@@ -26,7 +26,7 @@ const POPUP_KINDS: &[&str] = &[
 struct Shared {
     /// Project files given on the command line, handed to the UI once.
     startup_files: Vec<PathBuf>,
-    /// Other My3DMaker copies that were running when this one started (instance.rs).
+    /// Other MySolidAnalyzer copies that were running when this one started (instance.rs).
     other_instances: usize,
 }
 
@@ -42,9 +42,9 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + 
         .map_err(|error| tr!("작업 실행 실패: {error}", "The task failed: {error}"))?
 }
 
-/// "My3DMaker v1.0.0" — shown in the title bar of every window.
+/// "MySolidAnalyzer v1.0.0" — shown in the title bar of every window.
 fn app_title(info: &tauri::PackageInfo) -> String {
-    format!("My3DMaker v{}", info.version)
+    format!("MySolidAnalyzer v{}", info.version)
 }
 
 #[derive(Serialize)]
@@ -163,9 +163,47 @@ fn paths_exist(paths: Vec<PathBuf>) -> Vec<bool> {
     paths.iter().map(|path| path.exists()).collect()
 }
 
+/// The app identifier before the program was renamed (My3DMaker → MySolidAnalyzer).
+const LEGACY_IDENTIFIER: &str = "com.shkwon.my3dmaker";
+
+/// Moves the earlier name's data, config and WebView2 profile folders (preferences, recent files, the
+/// session, window place) to this name's, once. An entry already in the new folder (an installer's
+/// markers) is kept; the old folder goes when it is empty. Tests that redirect the folders skip it.
+fn migrate_legacy_dirs(app: &AppHandle) {
+    if std::env::var_os("MYSOLIDANALYZER_DATA_DIR").is_some() || std::env::var_os("MYSOLIDANALYZER_CONFIG_DIR").is_some() {
+        return;
+    }
+    let path = app.path();
+    for dir in [path.app_data_dir(), path.app_config_dir(), path.app_local_data_dir()].into_iter().flatten() {
+        migrate_dir(&dir.with_file_name(LEGACY_IDENTIFIER), &dir);
+    }
+}
+
+fn migrate_dir(old: &Path, new: &Path) {
+    if old == new || !old.is_dir() {
+        return;
+    }
+    if !new.exists() {
+        if std::fs::rename(old, new).is_ok() {
+            return;
+        }
+        let _ = std::fs::create_dir_all(new);
+    }
+    if let Ok(entries) = std::fs::read_dir(old) {
+        for entry in entries.flatten() {
+            let target = new.join(entry.file_name());
+            if !target.exists() {
+                let _ = std::fs::rename(entry.path(), &target);
+            }
+        }
+    }
+    // Only when everything moved (a leftover the new folder already had stays with the old one).
+    let _ = std::fs::remove_dir(old);
+}
+
 /// Where data files live (tests point this elsewhere).
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    if let Some(dir) = std::env::var_os("MY3DMAKER_DATA_DIR") {
+    if let Some(dir) = std::env::var_os("MYSOLIDANALYZER_DATA_DIR") {
         return Ok(PathBuf::from(dir));
     }
     app.path()
@@ -274,8 +312,8 @@ async fn open_document(app: AppHandle, name: String) -> Result<PathBuf, String> 
 /// window (it can go behind it and has its own taskbar button); the app ends with the main window anyway.
 const DOC_KINDS: &[&str] = &["guide", "tutorial", "video"];
 
-/// The tutorial video installed with the program (docs/video/), or MY3DMAKER_TUTORIAL_VIDEO (tests).
-const TUTORIAL_VIDEO: &str = "video/My3DMaker-Tutorial.mp4";
+/// The tutorial video installed with the program (docs/video/), or MYSOLIDANALYZER_TUTORIAL_VIDEO (tests).
+const TUTORIAL_VIDEO: &str = "video/MySolidAnalyzer-Tutorial.mp4";
 
 /// Opens the document window of `kind`, or brings it back when it is already open. The page shows
 /// it once drawn (popup_ready); its place and size are remembered (window-state.doc-<kind>.json).
@@ -332,14 +370,14 @@ async fn open_doc_window(app: AppHandle, kind: String, title: String, width: f64
 struct VideoInfo {
     /// The video file (null: not installed / not made yet).
     path: Option<PathBuf>,
-    /// Its chapter sidecar (My3DMaker-Tutorial.json beside it), as text.
+    /// Its chapter sidecar (MySolidAnalyzer-Tutorial.json beside it), as text.
     chapters: Option<String>,
 }
 
 /// The tutorial video for the player window: its path (now loadable through the asset protocol) and chapters.
 #[tauri::command]
 fn tutorial_video(app: AppHandle) -> VideoInfo {
-    let path = match std::env::var_os("MY3DMAKER_TUTORIAL_VIDEO") {
+    let path = match std::env::var_os("MYSOLIDANALYZER_TUTORIAL_VIDEO") {
         Some(path) => Some(PathBuf::from(path)).filter(|path| path.is_file()),
         None => document_path(&app, TUTORIAL_VIDEO),
     };
@@ -667,10 +705,10 @@ fn install_panic_hook(app: &AppHandle) {
     }));
 }
 
-/// Test hook for the serious-error popup (only with MY3DMAKER_TEST_COMMANDS set).
+/// Test hook for the serious-error popup (only with MYSOLIDANALYZER_TEST_COMMANDS set).
 #[tauri::command]
 async fn raise_test_panic() -> Result<(), String> {
-    if std::env::var_os("MY3DMAKER_TEST_COMMANDS").is_none() {
+    if std::env::var_os("MYSOLIDANALYZER_TEST_COMMANDS").is_none() {
         return Err("not available".into());
     }
     tauri::async_runtime::spawn(async { panic!("test panic: serious error raised on purpose") });
@@ -689,13 +727,15 @@ fn quit_app(app: AppHandle) {
 pub fn run() {
     // Any number of copies may run; each opens its own window. Only the first one restores the
     // previous session, and later ones open their window offset (instance.rs).
-    // MY3DMAKER_MULTI=1 (the E2E harness, npm start) skips the counting: every copy acts as the first.
-    let instance = if std::env::var_os("MY3DMAKER_MULTI").is_none() { instance::register() } else { None };
+    // MYSOLIDANALYZER_MULTI=1 (the E2E harness, npm start) skips the counting: every copy acts as the first.
+    let instance = if std::env::var_os("MYSOLIDANALYZER_MULTI").is_none() { instance::register() } else { None };
     let others = instance.as_ref().map_or(0, |instance| instance.others);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .setup(move |app| {
+            // Before anything reads them: the folders of the program's earlier name come along.
+            migrate_legacy_dirs(app.handle());
             install_panic_hook(app.handle());
             {
                 let state = app.state::<AppState>();
@@ -723,11 +763,11 @@ pub fn run() {
                 .visible(false)
                 .additional_browser_args(BROWSER_ARGS);
             let builder = match install_reset {
-                Some(token) => builder.initialization_script(format!("window.__MY3DMAKER_INSTALL_RESET__ = {};", serde_json::to_string(&token).unwrap_or_default())),
+                Some(token) => builder.initialization_script(format!("window.__MYSOLIDANALYZER_INSTALL_RESET__ = {};", serde_json::to_string(&token).unwrap_or_default())),
                 None => builder,
             };
             let builder = match install_language {
-                Some(language) => builder.initialization_script(format!("window.__MY3DMAKER_INSTALL_LANGUAGE__ = '{language}';")),
+                Some(language) => builder.initialization_script(format!("window.__MYSOLIDANALYZER_INSTALL_LANGUAGE__ = '{language}';")),
                 None => builder,
             };
             let builder = match placement {
@@ -802,7 +842,7 @@ pub fn run() {
             sim::solver_info,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running My3DMaker");
+        .expect("error while running MySolidAnalyzer");
     drop(instance);
 }
 
@@ -822,4 +862,37 @@ fn offset_window(window: &WebviewWindow, copies: usize) {
         copies,
     );
     let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::migrate_dir;
+
+    #[test]
+    fn legacy_folder_moves_whole_when_the_new_one_is_missing() {
+        let root = tempfile::tempdir().unwrap();
+        let (old, new) = (root.path().join("old"), root.path().join("new"));
+        std::fs::create_dir_all(old.join("EBWebView")).unwrap();
+        std::fs::write(old.join("window-state.json"), "{}").unwrap();
+        migrate_dir(&old, &new);
+        assert!(!old.exists());
+        assert!(new.join("EBWebView").is_dir() && new.join("window-state.json").is_file());
+    }
+
+    #[test]
+    fn legacy_folder_merges_into_an_existing_one_keeping_its_entries() {
+        let root = tempfile::tempdir().unwrap();
+        let (old, new) = (root.path().join("old"), root.path().join("new"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(old.join("window-state.json"), "old").unwrap();
+        std::fs::write(old.join("install-language"), "ko").unwrap();
+        std::fs::write(new.join("install-language"), "en").unwrap();
+        migrate_dir(&old, &new);
+        assert_eq!(std::fs::read_to_string(new.join("window-state.json")).unwrap(), "old");
+        assert_eq!(std::fs::read_to_string(new.join("install-language")).unwrap(), "en");
+        // The duplicate stays behind with the old folder.
+        assert!(old.join("install-language").is_file());
+        migrate_dir(&root.path().join("missing"), &new);
+    }
 }

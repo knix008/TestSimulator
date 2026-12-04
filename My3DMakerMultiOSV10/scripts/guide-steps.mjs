@@ -6,8 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const A = 'window.__my3dmaker.actions';
-const S = 'window.__my3dmaker.state';
+const A = 'window.__mysolidanalyzer.actions';
+const S = 'window.__mysolidanalyzer.state';
 const step = (name, code, shot, wait = 1200) => ({ name, eval: `(async()=>{ ${code}; return 1 })()`, expect: '1', wait, shot });
 
 for (const lang of (process.argv.includes('--lang') ? [process.argv[process.argv.indexOf('--lang') + 1]] : ['ko', 'en'])) {

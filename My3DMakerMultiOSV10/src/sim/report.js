@@ -47,7 +47,7 @@ export function reportContent(ctx, sys, { image = null, aspect = 1.6, legend = n
     return { color: cssColor(legend.reverse ? 1 - tt : tt, legend.colormap, legend.bands), label: legend.format(legend.min + tt * (legend.max - legend.min)) };
   }) : [];
   return {
-    title: d.title, system: d.system, date: d.date, footer: `My3DMaker · ${d.title}`,
+    title: d.title, system: d.system, date: d.date, footer: `MySolidAnalyzer · ${d.title}`,
     image: image ? { url: image, aspect } : null,
     legend: legend ? { title: legend.title, unit: legend.unit, stops } : null,
     tables: [
@@ -68,5 +68,5 @@ export function reportHtml(ctx, sys, { image = null } = {}) {
 <style>body{font-family:Roboto,'Noto Sans KR',sans-serif;max-width:980px;margin:24px auto;padding:0 16px;color:#1d2229}h1{margin:0}h2{color:#2b4a8b;border-bottom:1px solid #c9d2e3;padding-bottom:4px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #e6e9ef;vertical-align:top}th{width:32%;color:#4a5361;font-weight:600}img{max-width:100%;border:1px solid #d6dbe3;border-radius:6px}figure{margin:12px 0}.chart{width:100%;height:auto}.chart-grid{stroke:#e3e7ee}.chart-frame{fill:none;stroke:#b5bdc9}.chart-tick,.chart-axis,.chart-legend,.chart-title{font-size:11px;fill:#4a5361}.meta{color:#666}</style></head>
 <body><h1>${e(d.title)}</h1><p class="meta">${e(d.system)} · ${e(d.date)}</p>${image ? `<img src="${image}" alt="">` : ''}
 ${tbl(ctx.t('report.results'), d.outputs)}${tbl(ctx.t('report.model'), d.model)}${tbl(ctx.t('report.conditions'), d.bcs)}${charts}
-<p class="meta">My3DMaker · ${e(SYSTEMS[sys?.type]?.analysis ?? '')}</p></body></html>`;
+<p class="meta">MySolidAnalyzer · ${e(SYSTEMS[sys?.type]?.analysis ?? '')}</p></body></html>`;
 }

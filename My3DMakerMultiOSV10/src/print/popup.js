@@ -293,7 +293,7 @@ function filePrinterOf(api) {
 }
 
 async function doPrint(api) {
-  const hook = window.__my3dmakerPrintHook;
+  const hook = window.__mysolidanalyzerPrintHook;
   const toFile = api.desktop && !hook ? filePrinterOf(api) : '';
   // A PDF printer: the same page saved as a PDF where the user chooses (what that printer would ask for).
   if (toFile && /pdf/i.test(toFile)) { await savePdf(api); return; }
@@ -352,11 +352,11 @@ function toBase64(bytes) {
 }
 
 async function savePdf(api) {
-  const name = `${(info(api).name || 'My3DMaker').replace(/[\\/:*?"<>|]+/g, '_')}.pdf`;
+  const name = `${(info(api).name || 'MySolidAnalyzer').replace(/[\\/:*?"<>|]+/g, '_')}.pdf`;
   await withBusy(api, api.t('mprint.preparing'), async () => {
     if (!(await contentReady(api))) { api.action('report-error', { titleKey: 'error.print', message: ui(api).failed.get(requestOf(api).key) ?? api.t('mprint.notReady'), context: 'print' }); return; }
     try {
-      if (window.__my3dmakerPdfHook) { await window.__my3dmakerPdfHook(await rasterPdf(api), name); return; }
+      if (window.__mysolidanalyzerPdfHook) { await window.__mysolidanalyzerPdfHook(await rasterPdf(api), name); return; }
       if (!api.desktop) { api.action('print-save-pdf', { name, base64: toBase64(await rasterPdf(api)) }); return; }
       const dir = api.s().lastDirectory;
       let path = await native.chooseSavePath(dir ? `${dir}/${name}` : name, ['pdf']);
