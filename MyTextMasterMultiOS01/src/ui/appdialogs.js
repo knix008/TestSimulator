@@ -95,11 +95,12 @@ function pane(tab, s, words = []) {
       row('fontSizeUp', t('settings.editorFontSize'), number('editorFontSize', s.editorFontSize, 9, 32, 1, 'px')),
       row('indentMore', t('settings.tabSize'), select('tabSize', s.tabSize, TAB_SIZES.map((n) => [n, String(n)]))),
       row('whitespace', t('settings.insertSpaces'), toggle('insertSpaces', s.insertSpaces)),
-      row('columnRuler', t('action.columnRuler'), `${toggle('columnRuler', s.columnRuler)}${number('rulerColumn', s.rulerColumn, 20, 400, 1, t('settings.rulerColumnUnit'))}`, t('settings.rulerColumnTip')),
+      row('columnRuler', t('settings.rulerColumn'), number('rulerColumn', s.rulerColumn, 20, 400, 1, t('settings.rulerColumnUnit')), t('settings.rulerColumnTip')),
       // The on / off switches in two aligned columns (the tab fits the fixed window without scrolling).
       `<div class="settings-grid">${[
         row('wrap', t('action.wordWrap'), toggle('wordWrap', s.wordWrap)),
         row('minimap', t('action.minimap'), toggle('minimap', s.minimap)),
+        row('columnRuler', t('action.columnRuler'), toggle('columnRuler', s.columnRuler), t('settings.rulerColumnTip')),
         row('lineNumbers', t('action.lineNumbers'), toggle('lineNumbers', s.lineNumbers)),
         row('indentGuides', t('action.indentGuides'), toggle('indentGuides', s.indentGuides)),
         row('changeHistory', t('action.changeHistory'), toggle('changeHistory', s.changeHistory)),

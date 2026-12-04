@@ -1051,6 +1051,39 @@ check('Run: variables of the current document are filled in', async () => {
   const line = await app(`return app.expandRunVariables('echo $(FILE_NAME) $(NAME_PART) $(EXT_PART) $(CURRENT_WORD) $(CURRENT_LINE) $(UNKNOWN)');`);
   expect(line === 'echo vars.txt vars .txt hello 1 $(UNKNOWN)', `run variables: ${line}`);
 });
+
+check('settings: every tab lines up — one label column, one value column, the same widths, no cut-off labels (both languages)', async () => {
+  for (const language of ['ko', 'en']) {
+    await app(`app.showStartPage(false); app.updateSettings({ language: '${language}' }); app.run('settings'); return true;`);
+    await page.waitFor(`document.querySelector('[data-settings-tab]')`, 3000);
+    const tabs = await page.eval(`return [...document.querySelectorAll('[data-settings-tab]')].map((b) => b.dataset.settingsTab);`);
+    for (const tab of tabs) {
+      await page.eval(`document.querySelector('[data-settings-tab="${tab}"]').click(); return 1;`);
+      await wait(120);
+      const m = await page.eval(`const pane = document.querySelector('.settings-pane');
+        const rows = [...pane.querySelectorAll('.row')].filter((r) => r.querySelector('.row-label') && r.querySelector('.row-control > *'));
+        const left = (el) => Math.round(el.getBoundingClientRect().left);
+        const single = rows.filter((r) => !r.closest('.settings-grid'));
+        const grid = rows.filter((r) => r.closest('.settings-grid'));
+        const values = [...pane.querySelectorAll('.row-control > select, .row-control > input[type="text"], .row-control > input[type="number"]')];
+        return {
+          labels: [...new Set(single.map((r) => left(r.querySelector('.row-label'))))],
+          controls: [...new Set(single.map((r) => left(r.querySelector('.row-control > *'))))],
+          gridLeft: [...new Set(grid.filter((r) => left(r) === left(r.parentElement)).map((r) => left(r.querySelector('.row-control > *'))))],
+          widths: [...new Set(values.map((v) => Math.round(v.getBoundingClientRect().width)))],
+          cut: rows.filter((r) => { const sp = r.querySelector('.row-label > span'); return sp && sp.scrollWidth > sp.clientWidth + 1; }).map((r) => r.querySelector('.row-label').textContent.trim()),
+        };`);
+      expect(m.labels.length <= 1 && m.controls.length <= 1, `${language}/${tab}: labels or values not in one column ${JSON.stringify(m)}`);
+      expect(!m.gridLeft.length || (m.gridLeft.length === 1 && m.gridLeft[0] === m.controls[0]), `${language}/${tab}: the switch grid does not line up with the rows above ${JSON.stringify(m)}`);
+      expect(m.widths.length <= 1, `${language}/${tab}: value boxes of different widths ${JSON.stringify(m.widths)}`);
+      expect(!m.cut.length, `${language}/${tab}: cut-off labels ${JSON.stringify(m.cut)}`);
+    }
+    await page.click('[data-dialog="settings"] [data-dialog-button="close"]').catch(() => {});
+    await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1;`);
+    await wait(100);
+  }
+  await app("app.updateSettings({ language: 'ko' }); return true;");
+});
 check('explorer: place buttons line up in equal columns and stay visible while the tree scrolls; opening or closing a folder keeps it where it was', async () => {
   await fresh({ leftOpen: true, leftTab: 'explorer' });
   const ok = await app(`

@@ -116,5 +116,15 @@ html.is-dialog-window #app { display: none; }
 .udl-k3 { border-left: 3px solid var(--tone-orange) !important; }
 
 /* Settings › Editor: on / off switches in two columns, each with its labels and switches lined up. */
-.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
-.settings-grid .row { --label-col: 230px; }
+.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+
+/* Every tab: one label column wide enough for the longest label, and one value column — text boxes,
+   numbers and drop-downs all the same width, sliders with their value as wide, units after them;
+   switches start on the same line. The editor's two-column switches use the same label width. */
+.settings-pane { --label-col: 290px; --control-w: 300px; }
+.settings-pane .row-control > select,
+.settings-pane .row-control > input[type="text"],
+.settings-pane .row-control > input[type="number"] { flex: 0 0 var(--control-w) !important; width: var(--control-w); max-width: var(--control-w) !important; }
+.settings-pane .row-control > input[type="range"] { flex: 0 0 calc(var(--control-w) - 54px); width: calc(var(--control-w) - 54px); margin: 0; }
+.settings-pane .row-control > output { flex: 0 0 46px; min-width: 46px; }
+.settings-pane .row-label > span { overflow: hidden; text-overflow: ellipsis; }
