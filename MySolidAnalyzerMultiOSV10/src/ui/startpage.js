@@ -42,18 +42,20 @@ function actionsBody(app) {
   return `<div class="start-actions">${items.map(([s, g, l, tip, o]) => tile(s, g, l, tip, o)).join('')}</div>`;
 }
 
+/** Recent projects and, below them, recent folders (each part can be turned off in Settings › Start page). */
 function recentBody(app, settings) {
-  const recent = app.state.recent.slice(0, settings.startRecentCount ?? 8);
+  const count = settings.startRecentCount ?? 8;
+  const recent = app.state.recent.slice(0, count);
+  const dirs = (app.state.recentDirs ?? []).slice(0, count);
   const html = recent.length ? recent.map((item) => `<div class="start-row" title="${e(item.path)}">
       <button class="start-link" data-start="open-recent" data-value="${e(item.path)}">${icon('project')}<span class="name">${e(baseName(item.path))}</span><span class="path">${e(item.web ? t('recent.webFile') : item.path)}</span></button>
       <button class="icon-button" data-start="remove-recent" data-value="${e(item.path)}" title="${e(t('recent.remove'))}">${icon('close')}</button></div>`).join('') : `<div class="start-empty">${icon('info')}<span>${e(t('recent.empty'))}</span></div>`;
-  return `<h3 class="start-sub">${icon('recent')}<span>${e(t('start.recent'))}</span><span class="grow"></span>${recent.length ? `<button class="small-button danger" data-start="clear-recent">${icon('clearHistory')}<span>${e(t('recent.clear'))}</span></button>` : ''}</h3><div class="start-list">${html}</div>`;
-}
-
-/** Columns that fill every row for `n` items (4–7, the most columns that divide n; 5 otherwise). */
-export function fullColumns(n, min = 4, max = 7) {
-  for (let c = max; c >= min; c--) if (n % c === 0) return c;
-  return 5;
+  const dirsHtml = dirs.length ? dirs.map((item) => `<div class="start-row" title="${e(item.path)}">
+      <button class="start-link" data-start="open-folder" data-value="${e(item.path)}">${icon('folder')}<span class="name">${e(baseName(item.path) || item.path)}</span><span class="path">${e(item.path)}</span></button>
+      <button class="icon-button" data-start="remove-folder" data-value="${e(item.path)}" title="${e(t('recent.removeFolder'))}">${icon('close')}</button></div>`).join('') : `<div class="start-empty">${icon('info')}<span>${e(t('recent.noFolders'))}</span></div>`;
+  const files = settings.startShowRecent === false ? '' : `<h3 class="start-sub">${icon('recent')}<span>${e(t('start.recent'))}</span><span class="grow"></span>${recent.length ? `<button class="small-button danger" data-start="clear-recent">${icon('clearHistory')}<span>${e(t('recent.clear'))}</span></button>` : ''}</h3><div class="start-list">${html}</div>`;
+  const folders = settings.startShowFolders === false ? '' : `<h3 class="start-sub">${icon('recentFolder')}<span>${e(t('start.recentFolders'))}</span><span class="grow"></span>${dirs.length ? `<button class="small-button danger" data-start="clear-folders">${icon('clearHistory')}<span>${e(t('recent.clearFolders'))}</span></button>` : ''}</h3><div class="start-list start-folders">${dirsHtml}</div>`;
+  return files + folders;
 }
 
 /**
@@ -114,7 +116,7 @@ export function startPageHtml(app) {
   const version = app.version();
   const cards = [
     card('actions', 'launcher', t('start.actions'), actionsBody(app)),
-    settings.startShowRecent === false ? '' : card('recent', 'recent', t('start.recentCard'), recentBody(app, settings)),
+    settings.startShowRecent === false && settings.startShowFolders === false ? '' : card('recent', 'recent', t('start.recentCard'), recentBody(app, settings)),
     card('templates', 'simSystems', t('start.newSystem'), systemsBody(), { extra: `<span class="start-card-note">${SYSTEM_IDS.length}</span>` }),
     settings.startShowSamples === false ? '' : card('samples', 'samples', t('start.samples'), samplesBody(L), { extra: `<span class="start-card-note">${SAMPLES.length}</span>` }),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', t('start.background'), backgroundBody(settings)),
@@ -126,7 +128,7 @@ export function startPageHtml(app) {
         <button class="start-btn" data-start="start-settings">${icon('gear')}<span>${e(t('start.settings'))}</span></button>
         <button class="start-btn" data-start="arrange">${icon('launcher')}<span>${e(t('start.arrange'))}</span></button>
       </div>
-      <div class="start-banner">${icon('bulb')}<span>${e(t('start.banner'))}</span><button class="small-button" data-start="sample" data-value="cantilever">${icon('play')}<span>${e(t('start.bannerGo'))}</span></button></div>
+      ${settings.startShowTutorialBanner === false ? '' : `<div class="start-banner">${icon('bulb')}<span>${e(t('start.banner'))}</span><button class="small-button" data-start="sample" data-value="cantilever">${icon('play')}<span>${e(t('start.bannerGo'))}</span></button></div>`}
       <section class="start-hero start-info"><img src="${appIcon}" alt="" class="start-icon" />
         <div class="start-hero-text"><h1><span>MySolidAnalyzer</span> <small>v${e(version)}</small></h1><p>${e(t('start.tagline'))}</p></div>
         <div class="start-hero-actions"><button class="button big doc-button" data-start="guide">${icon('userGuide')}<span>${e(t('action.userGuide'))}</span></button><button class="button big doc-button" data-start="tutorial">${icon('tutorialDoc')}<span>${e(t('start.tutorialDocShort'))}</span></button><button class="button primary big" data-start="new">${icon('fileNew')}<span>${e(t('action.new'))}</span></button></div>

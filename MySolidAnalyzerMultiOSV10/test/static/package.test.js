@@ -95,6 +95,60 @@ test('every catalog key (settings, conditions, options, templates) has its text'
   assert.deepEqual(missing, []);
 });
 
+test('every solver error and note has its text (no raw keys on screen)', async () => {
+  const { DICTIONARIES } = await import('../../src/i18n.js');
+  const keys = new Set();
+  const scan = (dir, re, prefix) => {
+    for (const f of fs.readdirSync(path.join(root, dir))) {
+      if (!/\.(rs|js)$/.test(f)) continue;
+      for (const m of read(`${dir}/${f}`).matchAll(re)) keys.add(`${prefix}.${m[1]}`);
+    }
+  };
+  // Errors: Err("a.b"), Err(format!("a.b:…")), .ok_or("a.b"); notes: note("a.b"), note(&format!("a.b:…")).
+  scan('crates/sim-core/src', /(?:Err\((?:format!\()?|\.ok_or\()"([a-zA-Z]+\.[a-zA-Z.]+)/g, 'err');
+  scan('crates/sim-core/src', /\.note\((?:&format!\()?"([a-zA-Z]+\.[a-zA-Z.]+)/g, 'note');
+  // Errors thrown by the result decoder and the CAD importers: new Error('a.b') / new XError(`a.b:…`).
+  for (const dir of ['src/sim', 'src/sim/cad']) scan(dir, /new [A-Za-z]*Error\(['`]([a-zA-Z]+\.[a-zA-Z.]+)/g, 'err');
+  assert.ok(keys.size > 50, `found ${keys.size} keys`);
+  const missing = [...keys].filter((k) => !(k in DICTIONARIES.ko) || !(k in DICTIONARIES.en));
+  assert.deepEqual(missing, []);
+});
+
+// A name a module uses but neither declares nor imports throws only when that line runs (a removed import left behind):
+// every module of src/ is parsed, and each name it reads must be declared in it, imported, a global or a build constant.
+test('every name a module uses is declared, imported or a global', async () => {
+  const { parseAst } = await import('rollup/parseAst');
+  const GLOBALS = new Set(('window document navigator location localStorage sessionStorage HTMLElement HTMLCanvasElement HTMLInputElement HTMLImageElement HTMLSelectElement HTMLTextAreaElement HTMLButtonElement Image ImageData Blob File FileReader requestAnimationFrame cancelAnimationFrame getComputedStyle matchMedia ResizeObserver MutationObserver IntersectionObserver KeyboardEvent MouseEvent PointerEvent DragEvent DataTransfer Worker OffscreenCanvas createImageBitmap Node NodeFilter Element DOMParser XMLSerializer alert confirm prompt indexedDB self postMessage close FontFace showOpenFilePicker showSaveFilePicker showDirectoryPicker CSS Path2D DOMMatrix SVGElement ClipboardItem print open innerWidth innerHeight screenX screenY devicePixelRatio arguments __BUILD_COMMIT__ __BUILD_DATE__ __APP_VERSION__').split(' '));
+  const files = [];
+  const list = (d) => { for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) { const p = `${d}/${e.name}`; if (e.isDirectory()) { if (e.name !== 'pkg') list(p); } else if (/\.m?js$/.test(e.name)) files.push(p); } };
+  list('src');
+  const problems = [];
+  for (const file of files) {
+    const declared = new Set();
+    const used = new Set();
+    const decl = (p) => { if (!p) return; if (p.type === 'Identifier') declared.add(p.name); else if (p.type === 'ObjectPattern') p.properties.forEach((q) => decl(q.type === 'RestElement' ? q.argument : q.value)); else if (p.type === 'ArrayPattern') p.elements.forEach(decl); else if (p.type === 'RestElement') decl(p.argument); else if (p.type === 'AssignmentPattern') decl(p.left); };
+    const walk = (n, parent, key) => {
+      if (!n || typeof n.type !== 'string' || n.type === 'MetaProperty') return;
+      if (n.type === 'VariableDeclarator') decl(n.id);
+      if (/^(Function|Class)(Declaration|Expression)$/.test(n.type) && n.id) declared.add(n.id.name);
+      if (/Function/.test(n.type)) n.params.forEach(decl);
+      if (n.type === 'CatchClause') decl(n.param);
+      if (/^Import(Default|Namespace)?Specifier$/.test(n.type)) declared.add(n.local.name);
+      if (n.type === 'Identifier') {
+        const member = parent?.type === 'MemberExpression' && key === 'property' && !parent.computed;
+        const keyName = /^(Property|MethodDefinition|PropertyDefinition)$/.test(parent?.type ?? '') && key === 'key' && !parent.computed && !parent.shorthand;
+        const label = /^(ExportSpecifier|ImportSpecifier|BreakStatement|ContinueStatement|LabeledStatement)$/.test(parent?.type ?? '');
+        if (!member && !keyName && !label) used.add(n.name);
+      }
+      for (const [k, v] of Object.entries(n)) if (k !== 'type') (Array.isArray(v) ? v : [v]).forEach((c) => c && typeof c === 'object' && walk(c, n, k));
+    };
+    walk(parseAst(read(file)));
+    for (const name of used) if (!declared.has(name) && !GLOBALS.has(name) && !(name in globalThis)) problems.push(`${file}: ${name}`);
+  }
+  assert.ok(files.length > 40, `found ${files.length} modules`);
+  assert.deepEqual(problems, []);
+});
+
 test('the WebAssembly solver package is built and current', () => {
   const wasm = path.join(root, 'src/sim/pkg/sim_wasm_bg.wasm');
   assert.ok(fs.existsSync(wasm), 'run npm run build:wasm');

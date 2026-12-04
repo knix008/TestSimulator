@@ -222,15 +222,6 @@ export function evalSurface(s, u, v) {
   }
 }
 
-/** Unit normal σu × σv (numerical derivatives; null where it vanishes). */
-export function surfaceNormal(s, u, v, hu = 1e-5, hv = 1e-5) {
-  const du = sub(evalSurface(s, u + hu, v), evalSurface(s, u - hu, v));
-  const dv = sub(evalSurface(s, u, v + hv), evalSurface(s, u, v - hv));
-  const n = cross(du, dv);
-  const l = norm(n);
-  return l > 1e-300 ? scale(n, 1 / l) : null;
-}
-
 /** The parameters of the surface point nearest p ([u, v]; u in [0, 2π) for periodic u). */
 export function invertSurface(s, p) {
   switch (s.type) {

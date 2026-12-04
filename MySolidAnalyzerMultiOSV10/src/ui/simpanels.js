@@ -674,7 +674,7 @@ export function dataListHtml(ctx) {
   const selId = state.dataSel ?? p.materials[0]?.id;
   const list = p.materials.map((x) => `<button class="data-mat ${x.id === selId ? 'active' : ''}" data-mat="${e(x.id)}" title="${e(materialName(x, ctx.lang()))}"><span class="mat-swatch" style="background:${e(x.color ?? '#999')}"></span><span>${e(materialName(x, ctx.lang()))}</span><small>${p.bodies.filter((b) => b.material === x.id).length}</small></button>`).join('');
   const lib = MATERIAL_GROUPS.map((g) => `<section class="toolbox-group"><h4>${icon('material', 'icon tiny')}<span>${e(t(`matGroup.${g}`))}</span></h4><div class="toolbox-items">${MATERIALS.filter((x) => x.group === g).map((x) => `<button class="toolbox-item" data-add-mat="${x.id}" ${p.materials.some((y) => y.id === x.id) ? 'disabled' : ''} title="${e(t('data.addToProject', { name: materialName(x, ctx.lang()) }))}"><span class="mat-swatch" style="background:${x.color}"></span><span>${e(materialName(x, ctx.lang()))}</span></button>`).join('')}</div></section>`).join('');
-  return `<div class="data-list"><h3>${icon('material')}<span>${e(t('data.project'))}</span><small class="muted">${p.materials.length}</small></h3>${list || `<p class="muted">${e(t('data.none'))}</p>`}<h3>${icon('library')}<span>${e(t('data.library'))}</span></h3>${lib}</div>`;
+  return `<div class="data-list"><p class="sd-help">${e(t('data.leftHelp'))}</p><h3>${icon('material')}<span>${e(t('data.project'))}</span><small class="muted">${p.materials.length}</small></h3>${list || `<p class="muted">${e(t('data.none'))}</p>`}<h3>${icon('library')}<span>${e(t('data.library'))}</span></h3>${lib}</div>`;
 }
 
 /** Design Exploration's left panel: the parameters, the objective and the design points as a tree. */

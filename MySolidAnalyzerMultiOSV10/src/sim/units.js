@@ -134,8 +134,3 @@ export function fmt(value, digits = 4) {
   return s.toLocaleString('en-US', { maximumFractionDigits: 8, useGrouping: a >= 1e4 });
 }
 
-/** "12.3 MPa" in the given system. */
-export const fmtQ = (kind, si, system, digits = 4) => {
-  const label = unitLabel(kind, system);
-  return `${fmt(toDisplay(kind, si, system), digits)}${label ? ` ${label}` : ''}`;
-};

@@ -18,6 +18,8 @@ src/                  화면 (Vite, three.js)
   sim/                화면 쪽 모델: catalog(시스템·조건·결과 표), project(데이터·작업 JSON), shapes(템플릿·STL), cad(STEP·IGES 읽기: part21 → B-rep 곡선·곡면 → 매개변수 평면에서 면 삼각화),
                       materials, units, samples(예제 76개), results(결과 항목·표시·그래프), report(보고서), engine(실행), decode
   popup.js, popups-cad.js  설정·정보·메뉴·진행률·인쇄 팝업 (설정의 "해석" 탭)
+  i18n.js             글: i18n/shell.js(창·메뉴·설정) + i18n/sim.js(해석) — 항목마다 [키, 한국어, 영어]
+  icons.js            그림: icon-set.js의 SVG 경로(쓰는 아이콘만)
 ```
 
 ## 2. 해석 작업의 흐름

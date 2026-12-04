@@ -5,7 +5,7 @@ import { convertFileSrc, invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { emitTo as tauriEmitTo, listen as tauriListen } from '@tauri-apps/api/event';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
-import { getLanguage, t } from '../i18n.js';
+import { t } from '../i18n.js';
 /** CAD files the app opens or imports besides its own documents (.my3d). */
 export const MODEL_EXTENSIONS = ['stl', 'step', 'stp', 'iges', 'igs'];
 import { idbDelete, idbGet, idbSet } from './idb.js';
@@ -70,7 +70,6 @@ export const readTextFile = (path, op) => invoke('read_text_file', { path, op })
 export const writeTextFile = (path, content, op) => invoke('write_text_file', { path, content, op });
 export const pathsExist = (paths) => (isDesktop() ? invoke('paths_exist', { paths }) : Promise.resolve(paths.map(() => true)));
 /** OpenSCAD's library folders on this computer (desktop; none in a browser). */
-export const scadLibraryDirs = () => (isDesktop() ? invoke('scad_library_dirs').catch(() => []) : Promise.resolve([]));
 
 // Model extensions come from io/formats.js (the one list of importable 3D formats).
 const PROJECT_FILTERS = () => [
@@ -141,26 +140,11 @@ export async function chooseDiagramsToOpen(defaultPath) {
   return Array.isArray(result) ? result : [result];
 }
 
-/** 3D model files to import (with their MTL / texture companions when several are chosen). */
-export async function chooseModelFiles(defaultPath) {
-  const picked = testPick('__mysolidanalyzerModelPicks');
-  if (picked) return [].concat(picked.value ?? []);
-  // First filter: every model plus side files (.mtl, textures, .bin), then one per format.
-  const result = await openDialog({ multiple: true, directory: false, defaultPath: defaultPath ?? undefined, filters: [{ name: getLanguage() === 'ko' ? 'CAD 모델 (STEP·IGES·STL)' : 'CAD models (STEP, IGES, STL)', extensions: MODEL_EXTENSIONS }] });
-  if (!result) return [];
-  return Array.isArray(result) ? result : [result];
-}
-
 /** Save dialog for one of SAVE_TYPES (the first listed is preselected). */
 export async function chooseSavePath(defaultPath, types = ['my3d']) {
   const picked = testPick('__mysolidanalyzerSavePicks');
   if (picked) return picked.value;
   return (await saveDialog({ defaultPath: defaultPath ?? undefined, filters: types.map((type) => SAVE_TYPES[type] ?? { name: `${String(type).toUpperCase()} (*.${type})`, extensions: [type] }) })) ?? null;
-}
-
-export async function chooseFolder(defaultPath) {
-  const result = await openDialog({ multiple: false, directory: true, defaultPath: defaultPath ?? undefined });
-  return Array.isArray(result) ? result[0] ?? null : result ?? null;
 }
 
 export async function chooseImage(defaultPath) {
@@ -203,26 +187,6 @@ export async function pickDiagramFilesWeb() {
   }
   const files = await pickWithInput(['.my3d', ...MODEL_EXTENSIONS.map((e) => `.${e}`)].join(','), true);
   return Promise.all(files.map(async (file) => ({ name: file.name, content: await readContent(file), handle: null, size: file.size })));
-}
-
-/**
- * Web: files for File › Import… with grouped filters ([{ name, extensions }], the first preselected) — the
- * File System Access picker shows them as file types; elsewhere an <input> accepting the first group.
- * Returns File objects ([] when cancelled).
- */
-export async function pickImportFilesWeb(filters, multiple = true) {
-  if (hasFileSystemAccess()) {
-    try {
-      const types = filters.map((f) => ({ description: f.name, accept: { 'application/octet-stream': f.extensions.map((e) => `.${e}`) } }));
-      const handles = await globalThis.showOpenFilePicker({ id: 'mysolidanalyzer-import', multiple, types });
-      return Promise.all(handles.map((handle) => handle.getFile()));
-    } catch (error) {
-      if (error?.name === 'AbortError') return [];
-      // A browser that refuses one of the extensions as a file type: the plain input below.
-      if (error?.name !== 'TypeError') throw error;
-    }
-  }
-  return pickWithInput((filters[0]?.extensions ?? []).map((e) => `.${e}`).join(','), multiple);
 }
 
 export function pickWithInput(accept, multiple = false) {
@@ -277,10 +241,6 @@ async function writeHandle(handle, text) {
   await writable.write(text);
   await writable.close();
 }
-
-export const storeWebHandle = (key, handle) => idbSet(`handle:${key}`, handle).catch(() => {});
-export const loadWebHandle = (key) => idbGet(`handle:${key}`).catch(() => null);
-export const forgetWebHandle = (key) => idbDelete(`handle:${key}`).catch(() => {});
 
 // ───────────────────────── background image
 
@@ -368,30 +328,4 @@ export const quitApp = () => (isDesktop() ? invoke('quit_app') : Promise.resolve
 export async function clipboardWrite(text) {
   if (isDesktop()) return invoke('clipboard_write', { text });
   return navigator.clipboard.writeText(text);
-}
-
-export async function clipboardRead() {
-  if (isDesktop()) return invoke('clipboard_read');
-  return navigator.clipboard.readText();
-}
-
-/** Files below a folder (sub-folders too) with one of the extensions (no dot), at most 5000. Desktop only. */
-export const listFiles = (dir, extensions) => invoke('list_files', { dir, extensions });
-
-/** Web: a whole folder picked (sub-folders included) → File objects with webkitRelativePath. */
-export function pickFolderWeb() {
-  // Tests hand the folder's files in (no dialog): window.__mysolidanalyzerFolderPicks = [[file-like, …]].
-  const picked = testPick('__mysolidanalyzerFolderPicks');
-  if (picked) return Promise.resolve([].concat(picked.value ?? []));
-  return new Promise((resolve) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.webkitdirectory = true;
-    input.multiple = true;
-    input.style.display = 'none';
-    input.addEventListener('change', () => { resolve([...(input.files ?? [])]); input.remove(); });
-    input.addEventListener('cancel', () => { resolve([]); input.remove(); });
-    document.body.append(input);
-    input.click();
-  });
 }

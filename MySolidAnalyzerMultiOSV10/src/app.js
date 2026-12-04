@@ -7,7 +7,7 @@ import './styles-sim.css';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import APP_ICON from '../assets/icon-256.png';
-import { BCS, SYSTEMS, SYSTEM_IDS, RESULTS, FOLLOW_UPS, GROUPS, BC_CATS, defaultBc, stepFactorOf } from './sim/catalog.js';
+import { BCS, SYSTEMS, SYSTEM_IDS, FOLLOW_UPS, GROUPS, BC_CATS, stepFactorOf } from './sim/catalog.js';
 import { addBc, addBody, addLight, addSizing, addSystem, buildJob, createProject, ensureMaterial, newId, outputsOf, packProject, pathGet, pathSet, unpackProject, OUTPUT_KINDS, UNIT } from './sim/project.js';
 import { TEMPLATES, TEMPLATE_GROUPS, parseStl, writeStl } from './sim/shapes.js';
 import { MATERIALS, materialName } from './sim/materials.js';
@@ -17,14 +17,14 @@ import { CAD_EXTENSIONS, cadBodies, cadKind, readCad } from './sim/cad/index.js'
 import { runJob, solverInfo } from './sim/engine.js';
 import { reportHtml, reportContent } from './sim/report.js';
 import { fmt, toDisplay, toSI, unitLabel, SYSTEMS as UNIT_SYSTEMS, SYSTEM_SHORT } from './sim/units.js';
-import { createModel } from './app-model.js';
+import { createModel, viewBackground } from './app-model.js';
 import { outlineHtml, detailsHtml, toolboxHtml, schematicHtml, dataTabHtml, studyTabHtml, dataListHtml, studyTreeHtml, contactLabel, sizingName } from './ui/simpanels.js';
 import { watchUnitWidths } from './ui/unitwidth.js';
 import { lineChart, heatMap, scatterChart } from './ui/charts.js';
 import { startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { AnimatedBackground } from './ui/background.js';
-import { ANIMATIONS, loadSettings, RECENT_KEY, SESSION_KEY, storeSettings } from './domain/settings.js';
+import { ANIMATIONS, loadSettings, RECENT_DIRS_KEY, RECENT_KEY, SESSION_KEY, STORAGE_KEY, storeSettings } from './domain/settings.js';
 import { addRecent, loadRecent, loadRecentDirs, removeRecent, storeRecent, storeRecentDirs } from './domain/recent.js';
 import { baseName, directoryOf, fileSafe, stripExtension, withExtension } from './domain/paths.js';
 import { History } from './domain/history.js';
@@ -35,7 +35,7 @@ import * as native from './platform/native.js';
 import { PopupHost } from './platform/popups.js';
 import { createPrintHost } from './print/host.js';
 import { applyFont, applyTheme, resolveTheme, themeName } from './themes.js';
-import { escapeHtml, frameThrottle, isMac, keyLabel, pointerDrag } from './ui/dom.js';
+import { escapeHtml, frameThrottle, keyLabel, pointerDrag } from './ui/dom.js';
 import { bindSteppers } from './stepper.js';
 import { DOC_KINDS, docLabel, docWindowTitle } from './domain/helpdocs.js';
 import { PROGRESS_ICONS } from './ui/progressicons.js';
@@ -189,7 +189,34 @@ async function setProject(project, { path = null, handle = null, dirty = false }
   state.sel = { kind: 'project', id: null };
   state.showStart = false;
   state.tab = project.systems.length ? 'project' : 'model';
+  persistSession();
   renderAll();
+}
+
+// ───────────────────────── session (Settings › General › Restore the last session)
+
+// Only the first copy of the program keeps and restores the session; a second copy started beside it
+// (instance_info) leaves it alone, so it never takes the first one's project away.
+let sessionOwner = true;
+
+/** Remembers the project that is open (desktop: its file), for the next start. */
+function persistSession() {
+  if (!desktop || !sessionOwner) return;
+  try { globalThis.localStorage?.setItem(SESSION_KEY, JSON.stringify({ files: state.path ? [state.path] : [], at: Date.now() })); } catch { /* storage full or blocked */ }
+}
+
+/** At start: the project that was open last time, when the setting asks for it and it still exists. */
+async function restoreSession() {
+  if (!desktop || !sessionOwner || !state.settings.restoreSession || state.project) return false;
+  let files = [];
+  try { files = JSON.parse(globalThis.localStorage?.getItem(SESSION_KEY) ?? '{}')?.files ?? []; } catch { /* none kept */ }
+  files = files.filter((f) => typeof f === 'string' && f);
+  if (!files.length) return false;
+  const exists = await native.pathsExist(files).catch(() => files.map(() => false));
+  const path = files.find((f, i) => exists[i]);
+  if (!path) return false;
+  await openPath(path);
+  return Boolean(state.project);
 }
 
 async function newProject() {
@@ -225,11 +252,12 @@ async function openSample(id) {
   notify('info', t('notice.sampleOpened', { name: p.name }));
 }
 
-async function openWithDialog() {
+/** File › Open…; `folder` (a recent folder) is where the dialog starts, else the last folder. */
+async function openWithDialog(folder = null) {
   if (!(await confirmReplace())) return;
   try {
     if (desktop) {
-      const [path] = await native.chooseDiagramsToOpen(state.settings.lastDirectory);
+      const [path] = await native.chooseDiagramsToOpen(typeof folder === 'string' && folder ? folder : state.settings.lastDirectory);
       if (path) await openPath(path);
     } else {
       const [file] = await native.pickDiagramFilesWeb();
@@ -289,6 +317,7 @@ async function saveProject({ saveAs = false } = {}) {
       await native.writeTextFile(path, text, 'save');
       state.path = path;
       rememberRecent({ path });
+      persistSession();
     } else {
       const r = await native.saveFileWeb(text, { name: `${safeName()}.my3d`, handle: state.handle, saveAs });
       if (!r) return false;
@@ -309,6 +338,7 @@ async function closeProject() {
   state.path = null;
   state.dirty = false;
   state.showStart = true;
+  persistSession();
   renderAll();
 }
 
@@ -732,11 +762,24 @@ function booleanMenu(op, anchor) {
   return showMenu(items, at, 'context', { handlers, header: t('menu.boolTool', { name: b.name }) });
 }
 
-function deleteSelection() {
+/**
+ * Settings › General › Ask before deleting: a body (its conditions lose its faces, its booleans go),
+ * an analysis system (with its results), a material or a study parameter (the design points go) is
+ * deleted only after a yes. Smaller items (a condition, a probe …) go at once — Undo brings them back.
+ */
+async function confirmDelete(kind, name) {
+  if (!state.settings.confirmDelete) return true;
+  const choice = await ask({ title: t('confirm.deleteTitle'), message: t(`confirm.delete.${kind}`, { name }), icon: 'trash', buttons: [{ id: 'delete', label: t('cmd.delete'), primary: true, danger: true }, { id: 'cancel', label: t('confirm.cancel') }] });
+  return choice === 'delete';
+}
+
+async function deleteSelection() {
   const sel = state.sel;
   const p = state.project;
   if (!p) return;
   const sys = activeSystem();
+  if (sel.kind === 'body' && !(await confirmDelete('body', p.bodies.find((b) => b.id === sel.id)?.name ?? ''))) return;
+  if (sel.kind === 'system') { const s = p.systems.find((x) => x.id === sel.id); if (!s || !(await confirmDelete('system', s.name || t(`sys.${s.type}`)))) return; }
   switch (sel.kind) {
     case 'body': change('op.delete', () => { for (const b of p.bodies) { if ((b.ops ?? []).some((o) => o.tool === sel.id)) b.ops = b.ops.filter((o) => o.tool !== sel.id); } const gone = p.bodies.find((b) => b.id === sel.id); for (const o of gone?.ops ?? []) { const tb = p.bodies.find((b) => b.id === o.tool); if (tb) tb.tool = false; } p.bodies = p.bodies.filter((b) => b.id !== sel.id); for (const s of p.systems) { for (const bc of s.bcs) { bc.faces = bc.faces.filter((f) => f.body !== sel.id); bc.bodies = bc.bodies.filter((b) => b !== sel.id); } s.contacts = s.contacts.filter((c) => c.a !== sel.id && c.b !== sel.id); } }, { geometry: true }); break;
     case 'bc': change('op.delete', () => { sys.bcs = sys.bcs.filter((b) => b.id !== sel.id); }); break;
@@ -1194,7 +1237,7 @@ const commands = {
   themeMenu: { icon: 'chevronDown', label: 'action.themeChoose', run: (c) => openThemePicker(c?.anchor) },
   language: { icon: 'language', label: 'action.language', run: () => updateSettings({ language: lang() === 'ko' ? 'en' : 'ko' }) },
   settings: { icon: 'gear', label: 'action.settings', key: 'Ctrl+,', run: () => popups.open('settings', { tab: 'general' }) },
-  about: { icon: 'info', label: 'action.about', run: () => popups.open('about', {}) },
+  about: { icon: 'info', label: 'action.about', run: () => popups.open('about', { solver: state.solver }) },
   userGuide: { icon: 'userGuide', label: 'action.userGuide', key: 'F1', run: () => openDocWindow('guide') },
   tutorialDoc: { icon: 'tutorialDoc', label: 'action.tutorialDoc', run: () => openDocWindow('tutorial') },
   shortcuts: { icon: 'keyboard', label: 'action.shortcuts', run: () => showShortcuts() },
@@ -1243,7 +1286,7 @@ async function run(id, context) {
 const SUBMENUS = {
   newGeometry: () => TEMPLATE_GROUPS.flatMap((g, i) => [...(i ? ['-'] : []), ...Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].group === g).map((k) => `tpl:${k}`)]),
   newSystem: () => GROUPS.flatMap((g, i) => [...(i ? ['-'] : []), ...SYSTEM_IDS.filter((s) => SYSTEMS[s].group === g).map((s) => `sys:${s}`)]),
-  conditions: () => { const sys = activeSystem(); const allowed = sys ? SYSTEMS[sys.type].bcs : []; return BC_CATS.flatMap((c) => { const ids = allowed.filter((b) => BCS[b].cat === c).map((b) => `bc:${b}`); return ids.length ? ['-', ...ids] : []; }).slice(1); },
+  conditions: () => { const sys = activeSystem(); const allowed = sys ? SYSTEMS[sys.type].bcs : []; return BC_CATS.flatMap((c) => { const ids = allowed.filter((b) => BCS[b].cat === c).map((b) => `bc:${b}`); return ids.length ? [`#bccat.${c}`, ...ids] : []; }); },
   views: () => ['view:iso', 'view:front', 'view:back', 'view:top', 'view:bottom', 'view:right', 'view:left'],
   styles: () => ['style:shadedEdges', 'style:shaded', 'style:mesh', 'style:wireframe', 'style:translucent'],
   exportTo: () => ['exportReport', 'exportCsv', 'exportImage', 'exportStl'],
@@ -1265,6 +1308,8 @@ const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', insert: 'plus', so
 function menuItems(ids, depth = 0) {
   return ids.map((id) => {
     if (id === '-') return { separator: true };
+    // '#key': a heading over the items that follow (its text).
+    if (typeof id === 'string' && id.startsWith('#')) return { heading: t(id.slice(1)) };
     if (typeof id === 'object' && id.sub) return { id: `sub:${id.sub}`, label: t(`submenu.${id.sub}`), icon: SUB_ICONS[id.sub] ?? 'dot', children: depth < 2 ? menuItems(SUBMENUS[id.sub](), depth + 1) : [] };
     const c = commands[id];
     if (!c) return null;
@@ -1353,6 +1398,7 @@ function renderShell() {
         <div id="ws-tabs" class="ws-tabs"></div>
         <div id="palette-host" class="command-manager"></div>
         <div id="center-body">
+          <div id="view-backdrop" class="view-backdrop" hidden aria-hidden="true"><div class="backdrop-image" hidden></div><canvas class="backdrop-anim" hidden></canvas></div>
           <div id="view-host" class="view-host sim-view" hidden></div>
           <div id="tab-host" class="tab-host"></div>
           <div id="start-page" hidden></div>
@@ -1562,6 +1608,7 @@ function renderTab() {
   const onStart = state.showStart || !state.project;
   viewHost.hidden = onStart || state.tab !== 'model';
   host.hidden = onStart || state.tab === 'model';
+  applyBackdrop();
   if (host.hidden) host.innerHTML = '';
   else if (state.tab === 'project') host.innerHTML = schematicHtml(ctx);
   else if (state.tab === 'data') host.innerHTML = dataTabHtml(ctx);
@@ -1762,15 +1809,144 @@ function renderStartPage() {
   host.querySelector('.start-scroll').scrollTop = scroll;
   const canvas = host.querySelector('.start-bg');
   startBackground?.destroy?.();
-  const theme = resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme);
-  startBackground = new AnimatedBackground(canvas, { colors: () => ({ bg: theme.colors.bg, accent: theme.colors.accent, text: theme.colors.text, dark: theme.dark, danger: '#e5484d' }), speed: () => state.settings.animationSpeed / 100, kind: state.settings.animation, vivid: true });
-  if (state.settings.backgroundKind === 'animated') startBackground.start(); else startBackground.draw();
+  startBackground = new AnimatedBackground(canvas, backgroundOptions(true));
+  // Settings › Background: the moving background, the user's picture (when one is chosen) or nothing.
+  const kind = state.settings.backgroundKind;
+  if (kind === 'image' && backgroundSrc) {
+    canvas.style.display = 'none';
+    canvas.insertAdjacentHTML('afterend', '<div class="start-image" aria-hidden="true"></div>');
+  } else if (kind === 'none') canvas.style.display = 'none';
+  else if (kind === 'animated') startBackground.start();
+  else startBackground.draw();
   applyStartBgOpacity();
 }
 
 function applyStartBgOpacity() {
+  const opacity = (state.settings.startBgOpacity ?? 100) / 100;
   const canvas = root.querySelector('#start-page .start-bg');
-  if (canvas) canvas.style.opacity = String((state.settings.startBgOpacity ?? 100) / 100);
+  if (canvas) canvas.style.opacity = String(opacity);
+  const image = root.querySelector('#start-page .start-image');
+  if (image) pictureStyle(image, opacity);
+}
+
+// ───────────────────────── background picture and the layer behind the 3D view
+
+/** Colours and speed of a moving background (the start page's is vivid, the one behind the view calm). */
+function backgroundOptions(vivid) {
+  const theme = () => resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme);
+  return { colors: () => { const th = theme(); return { bg: th.colors.bg, accent: th.colors.accent, text: th.colors.text, dark: th.dark, danger: '#e5484d' }; }, speed: () => state.settings.animationSpeed / 100, kind: state.settings.animation, vivid };
+}
+
+// The picture's URL (desktop: the copy in the app's data folder; web: kept in IndexedDB), or null.
+let backgroundSrc = null;
+let backdropAnim = null;
+
+/** The picture as an element's background, laid out as Settings › Background › Fit says. */
+function pictureStyle(el, opacity) {
+  const fit = state.settings.backgroundFit;
+  el.style.backgroundImage = backgroundSrc ? `url("${backgroundSrc}")` : 'none';
+  el.style.backgroundSize = { cover: 'cover', contain: 'contain', tile: 'auto', center: 'auto', stretch: '100% 100%' }[fit] ?? 'cover';
+  el.style.backgroundRepeat = fit === 'tile' ? 'repeat' : 'no-repeat';
+  el.style.backgroundPosition = fit === 'tile' ? 'left top' : 'center';
+  el.style.opacity = String(opacity);
+}
+
+/** Reads the stored picture again (after it changed) and shows it where it belongs. */
+async function loadBackground() {
+  try { backgroundSrc = await native.backgroundUrl(state.settings); } catch (error) { backgroundSrc = null; showError('error.background', error); }
+  applyBackdrop();
+  if (state.showStart || !state.project) renderStartPage();
+}
+
+/**
+ * Behind the 3D view (Settings › Background › opacity behind the views): the picture, or the moving
+ * background unless it is for the start page only. The view then leaves its own gradient out and this
+ * layer draws it, with the picture or animation over it at the chosen opacity.
+ */
+function applyBackdrop() {
+  const layer = root.querySelector('#view-backdrop');
+  if (!layer) return;
+  const s = state.settings;
+  const viewShown = !root.querySelector('#view-host')?.hidden;
+  const image = s.backgroundKind === 'image' && Boolean(backgroundSrc);
+  const animated = s.backgroundKind === 'animated' && !s.animationOnStartOnly;
+  const on = viewShown && s.backgroundOpacity > 0 && (image || animated);
+  layer.hidden = !on;
+  model.setTransparent(on);
+  const picture = layer.querySelector('.backdrop-image');
+  const canvas = layer.querySelector('.backdrop-anim');
+  picture.hidden = !(on && image);
+  canvas.hidden = !(on && animated);
+  if (!on) { backdropAnim?.stop(); return; }
+  const { bg, bg2 } = viewBackground(document.documentElement.classList.contains('dark'));
+  layer.style.background = `linear-gradient(to bottom, ${bg2}, ${bg})`;
+  if (image) pictureStyle(picture, s.backgroundOpacity / 100);
+  if (animated) {
+    canvas.style.opacity = String(s.backgroundOpacity / 100);
+    if (!backdropAnim) backdropAnim = new AnimatedBackground(canvas, backgroundOptions(false));
+    else if (backdropAnim.kind !== s.animation) backdropAnim.setKind(s.animation);
+    backdropAnim.resize?.();
+    backdropAnim.start();
+  } else backdropAnim?.stop();
+}
+
+/** Settings › Background › Choose…: a picture file (desktop: copied into the app's data folder). */
+async function chooseBackground() {
+  try {
+    if (desktop) {
+      const path = await native.chooseImage(state.settings.lastDirectory);
+      if (path) await setBackgroundFromPath(path);
+    } else {
+      const [file] = await native.pickWithInput('image/*');
+      if (file) await setBackgroundFromFile(file);
+    }
+  } catch (error) { showError('error.background', error); }
+}
+
+async function setBackgroundFromPath(path) {
+  const stored = await withProgress('progress.background', baseName(path), (op) => native.importBackground(path, op));
+  updateSettings({ backgroundImage: stored, backgroundName: baseName(path), backgroundKind: 'image' }, { quiet: true });
+  await loadBackground();
+  notify('success', t('notice.backgroundSet', { name: baseName(path) }));
+}
+
+async function setBackgroundFromFile(file) {
+  await native.storeWebBackground(file);
+  updateSettings({ backgroundImage: `web:${file.name}`, backgroundName: file.name, backgroundKind: 'image' }, { quiet: true });
+  await loadBackground();
+  notify('success', t('notice.backgroundSet', { name: file.name }));
+}
+
+/** Settings › Background › Remove: the picture goes; a picture background falls back to the moving one. */
+async function removeBackground() {
+  try {
+    await native.clearBackground();
+    updateSettings({ backgroundImage: null, backgroundName: '', backgroundKind: state.settings.backgroundKind === 'image' ? 'animated' : state.settings.backgroundKind }, { quiet: true });
+    await loadBackground();
+    notify('success', t('notice.backgroundCleared'));
+  } catch (error) { showError('error.background', error); }
+}
+
+/** A random moving background other than the current one (Settings › Background › Shuffle). */
+function shuffleBackground() {
+  const others = ANIMATIONS.filter((a) => a !== state.settings.animation);
+  updateSettings({ animation: others[Math.floor(Math.random() * others.length)] ?? state.settings.animation, backgroundKind: 'animated' });
+}
+
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i;
+
+/** Files dropped on the window: a picture becomes the background; a project opens; models are imported. */
+async function openDropped(items) {
+  const picture = items.find((x) => IMAGE_FILE.test(x.name));
+  const rest = items.filter((x) => !IMAGE_FILE.test(x.name));
+  if (picture) await (picture.path ? setBackgroundFromPath(picture.path) : setBackgroundFromFile(picture.file)).catch((error) => showError('error.background', error));
+  // One project at a time (it replaces the open one, after asking); models are all imported.
+  const project = rest.find((x) => /\.my3d$/i.test(x.name));
+  if (project && !(await confirmReplace())) return;
+  if (project) await (project.path ? openPath(project.path) : openContent(project.name, new Uint8Array(await project.file.arrayBuffer())));
+  for (const x of rest.filter((y) => y !== project && (/\.stl$/i.test(y.name) || cadKind(y.name)))) {
+    await (x.path ? openPath(x.path) : openContent(x.name, new Uint8Array(await x.file.arrayBuffer())));
+  }
 }
 
 // The start page's background changes by itself every animationInterval seconds (random or in turn).
@@ -1805,6 +1981,9 @@ async function onStartAction(target) {
     case 'open-recent': return openRecent(v);
     case 'remove-recent': state.recent = removeRecent(state.recent, v); storeRecent(globalThis.localStorage, state.recent); return renderStartPage();
     case 'clear-recent': state.recent = []; storeRecent(globalThis.localStorage, []); return renderStartPage();
+    case 'open-folder': return openWithDialog(v);
+    case 'remove-folder': state.recentDirs = removeRecent(state.recentDirs, v); storeRecentDirs(globalThis.localStorage, state.recentDirs); return renderStartPage();
+    case 'clear-folders': state.recentDirs = []; storeRecentDirs(globalThis.localStorage, []); return renderStartPage();
     case 'sample': return openSample(v);
     case 'continue': return v ? openRecent(v) : openWithDialog();
     case 'back': return state.project ? showStartPage(false) : undefined;
@@ -2273,7 +2452,10 @@ function bindEvents() {
     const studyParam = target.closest('[data-study-param]');
     if (studyParam) { root.querySelector('.param-table')?.scrollIntoView({ block: 'nearest' }); return undefined; }
     const matDel = target.closest('[data-mat-del]');
-    if (matDel) return change('op.delete', (p) => { p.materials = p.materials.filter((m) => m.id !== matDel.dataset.matDel); state.dataSel = null; });
+    if (matDel) {
+      const mat = state.project.materials.find((m) => m.id === matDel.dataset.matDel);
+      return confirmDelete('material', mat ? materialName(mat, lang()) : '').then((yes) => yes && change('op.delete', (p) => { p.materials = p.materials.filter((m) => m.id !== matDel.dataset.matDel); state.dataSel = null; }));
+    }
     const matReset = target.closest('[data-mat-reset]');
     if (matReset) return change('op.edit', (p) => { const lib = MATERIALS.find((m) => m.id === matReset.dataset.matReset); const i = p.materials.findIndex((m) => m.id === matReset.dataset.matReset); if (lib && i >= 0) p.materials[i] = structuredClone(lib); });
     const goalDel = target.closest('[data-goal-del]');
@@ -2285,7 +2467,10 @@ function bindEvents() {
     const candApply = target.closest('[data-cand-apply]');
     if (candApply) return applyCandidate(Number(candApply.dataset.candApply));
     const paramDel = target.closest('[data-param-del]');
-    if (paramDel) return change('op.delete', (p) => { p.parameters = p.parameters.filter((q) => q.id !== paramDel.dataset.paramDel); p.study.rows = []; p.study.fit = null; }, { keepResults: true });
+    if (paramDel) {
+      const q = state.project.parameters.find((x) => x.id === paramDel.dataset.paramDel);
+      return confirmDelete('parameter', q?.label ?? q?.path ?? '').then((yes) => yes && change('op.delete', (p) => { p.parameters = p.parameters.filter((x) => x.id !== paramDel.dataset.paramDel); p.study.rows = []; p.study.fit = null; }, { keepResults: true }));
+    }
     const tAdd = target.closest('[data-table-add]');
     // A shell's plies: a new ply as thick as the last, turned 45° on (the list made when there is none).
     if (tAdd && tAdd.dataset.tableAdd.endsWith('.layup')) return change('op.edit', (p) => { const path = tAdd.dataset.tableAdd; let rows = pathGet(p, path); if (!Array.isArray(rows)) { rows = []; pathSet(p, path, rows); } const last = rows.at(-1); rows.push(last ? [last[0], ((last[1] + 45 + 90) % 180) - 90] : [0.25, 0]); }, { geometry: true });
@@ -2394,6 +2579,10 @@ function onKeyDown(event) {
 function bindPopupActions() {
   popups.on('report-error', (d) => showError(d.titleKey ?? 'error.unexpected', Object.assign(new Error(d.message), { stack: d.detail ?? '' }), d.context ?? ''));
   popups.on('open-recent', (d) => openRecent(d.path));
+  popups.on('open-folder', (d) => openWithDialog(d.path));
+  popups.on('choose-background', () => chooseBackground());
+  popups.on('clear-background', () => removeBackground());
+  popups.on('shuffle-background', () => shuffleBackground());
   popups.on('notice', (d) => notify(d.kind ?? 'info', d.text));
   popups.on('open-settings', (d) => popups.open('settings', { tab: d.tab ?? 'general', themeGroup: d.themeGroup }));
   popups.on('start-tutorial', () => openDocWindow('tutorial'));
@@ -2402,7 +2591,14 @@ function bindPopupActions() {
   popups.on('copy-text', (d) => native.clipboardWrite(d.text).then(() => notify('success', t('notice.copiedText'))).catch(() => {}));
   // Settings changed in the settings window: read them back.
   window.addEventListener('storage', (event) => {
-    if (event.key !== 'my3dmaker.settings.v1') return;
+    // Recent files and folders edited in the settings or recent window.
+    if (event.key === RECENT_KEY || event.key === RECENT_DIRS_KEY) {
+      state.recent = loadRecent(globalThis.localStorage);
+      state.recentDirs = loadRecentDirs(globalThis.localStorage);
+      if (state.showStart) renderStartPage();
+      return;
+    }
+    if (event.key !== STORAGE_KEY) return;
     const previous = state.settings;
     state.settings = loadSettings(globalThis.localStorage);
     applySettings(previous);
@@ -2423,6 +2619,7 @@ async function start() {
   document.title = `MySolidAnalyzer v${state.info?.version ?? VERSION}`;
   native.setBackendLanguage(state.settings.language);
   applySettings({});
+  await loadBackground();
   if (desktop) {
     appWindow.onCloseRequested(async (event) => {
       if (state.quitting) return;
@@ -2430,9 +2627,27 @@ async function start() {
       if (await confirmReplace()) { state.quitting = true; await native.quitApp(); }
     });
     appWindow.onResized(async () => { const m = await appWindow.isMaximized().catch(() => false); if (m !== state.maximized) { state.maximized = m; renderMenubar(); } }).catch(() => {});
-    getCurrentWebview().onDragDropEvent((event) => { if (event.payload.type === 'drop') { const path = event.payload.paths?.[0]; if (path) openPath(path); } });
+    getCurrentWebview().onDragDropEvent((event) => { if (event.payload.type === 'drop') openDropped((event.payload.paths ?? []).map((path) => ({ name: baseName(path), path }))); });
+    // A serious error in the program's back end (a Rust panic): its message, where, and the log file.
+    native.listen('fatal-error', (fatal) => {
+      const error = new Error(fatal.message);
+      error.stack = [`${t('error.location')}: ${fatal.location}`, `${t('error.thread')}: ${fatal.thread}`, fatal.log ? `${t('error.log')}: ${fatal.log}` : '', '', fatal.backtrace ?? ''].join('\n');
+      showError('error.fatal', error, fatal.location);
+    });
+  } else {
+    // Web: files dropped on the page.
+    root.addEventListener('dragover', (event) => { if ([...(event.dataTransfer?.types ?? [])].includes('Files')) event.preventDefault(); });
+    root.addEventListener('drop', (event) => {
+      const files = [...(event.dataTransfer?.files ?? [])];
+      if (!files.length) return;
+      event.preventDefault();
+      openDropped(files.map((file) => ({ name: file.name, file })));
+    });
   }
+  sessionOwner = (await native.instanceInfo().catch(() => ({ first: true }))).first !== false;
   for (const path of await native.startupFiles().catch(() => [])) await openPath(path);
+  // Files given on the command line win; otherwise the last session, when asked for.
+  if (!state.project) await restoreSession();
   state.showStart = !state.project;
   renderAll();
   setInterval(() => { if (state.settings.statusClock) renderStatus(); }, 30000);
@@ -2451,7 +2666,7 @@ async function start() {
 window.__mysolidanalyzer = {
   state, commands, run, popups, t,
   get model() { return model; },
-  actions: { addLightNear, moveBody, openSample, importCadText, newProject, addSystemOf, addCondition, addTemplateBody, solve, select, setTab, change, undo, redo, saveProject, openContent, updateSettings, facePicked, runStudy, fitStudy, addParameter, addGoal, addConstraint, verifyCandidate, applyCandidate, parameterCandidates, meshActive, addProbeAt, addPathAt, addExpressionOf, addSizingOf, setSection, addBooleanOp, removeBooleanOp },
+  actions: { deleteSelection, showStartPage, setBackgroundFromFile, removeBackground, shuffleBackground, openDropped, addLightNear, moveBody, openSample, importCadText, newProject, addSystemOf, addCondition, addTemplateBody, solve, select, setTab, change, undo, redo, saveProject, openContent, updateSettings, facePicked, runStudy, fitStudy, addParameter, addGoal, addConstraint, verifyCandidate, applyCandidate, parameterCandidates, meshActive, addProbeAt, addPathAt, addExpressionOf, addSizingOf, setSection, addBooleanOp, removeBooleanOp },
   menus: { MENUS, SUBMENUS: Object.fromEntries(Object.entries(SUBMENUS).map(([k, f]) => [k, f()])) },
 };
 
@@ -2459,4 +2674,3 @@ start()
   .catch((error) => showError('error.unexpected', error, 'start'))
   .finally(() => { if (desktop) appWindow.show().then(() => appWindow.setFocus()).catch(() => {}); });
 
-void [RESULTS, isMac, SESSION_KEY, RECENT_KEY, UNIT, materialName];

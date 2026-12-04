@@ -200,7 +200,6 @@ export function selfIntersects(points) {
   }
   return false;
 }
-export const TEMPLATE_IDS = Object.keys(TEMPLATES);
 
 export function defaultParams(template) {
   const out = {};

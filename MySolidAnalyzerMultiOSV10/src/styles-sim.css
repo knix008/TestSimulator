@@ -49,7 +49,7 @@
 .panel-toggle:hover { opacity: 1; }
 .lp-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 0.92em; flex: none; }
 .lp-head .icon { width: 16px; height: 16px; }
-.sim-tree .tree-row { display: flex; align-items: center; gap: 6px; min-height: 26px; padding-right: 6px; border-left: 3px solid transparent; cursor: default; }
+.sim-tree .tree-row { display: flex; align-items: center; gap: 6px; min-height: var(--row-height, 26px); padding-right: 6px; border-left: 3px solid transparent; cursor: default; }
 .sim-tree .tree-row.active-system > .tree-label { font-weight: 600; }
 .sim-tree .tree-row.warn .tree-label { color: var(--warning, #c88a00); }
 .tree-eye { margin-left: auto; opacity: 0.55; }
@@ -285,7 +285,6 @@
 #app.no-bottom #bottom-panel .problems-header .icon-button { width: 22px; height: 22px; }
 #app.no-bottom #bottom-panel .problems-header .icon { width: 14px; height: 14px; }
 
-
 /* Engineering Data: a material's B-H curve. */
 .bh-section { margin-top: 10px; max-width: 520px; }
 .bh-plot { display: block; margin: 6px 0; max-width: 100%; height: auto; }
@@ -321,3 +320,11 @@
 .piezo-section > summary::-webkit-details-marker { display: none; }
 .piezo-section > summary::before { content: '\25B8'; color: var(--muted); }
 .piezo-section[open] > summary::before { content: '\25BE'; }
+
+/* Settings › Background: the picture or moving background behind the 3D view (the view stays clear over it). */
+.view-backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.view-backdrop[hidden], .view-backdrop > [hidden] { display: none !important; }
+.view-backdrop .backdrop-image, .view-backdrop .backdrop-anim { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#view-host { z-index: 1; }
+/* The start page's picture background (in place of the moving one). */
+.start-image { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.45s ease; }
