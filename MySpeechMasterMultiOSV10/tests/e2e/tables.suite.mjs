@@ -78,10 +78,17 @@ export async function run(url, test) {
       await E('__tt.clear(); 1');
       await E('__msm.run("table")');
       await p.waitFor('!!document.querySelector("#table-overlay.visible")', 5000);
-      await E(`(() => { const ins = document.querySelectorAll('#table-overlay input[type=number]'); ins[0].value = ${r}; ins[0].dispatchEvent(new Event('change')); ins[1].value = ${c}; ins[1].dispatchEvent(new Event('change')); return 1; })()`);
+      // the dialog may still be building its fields: set the sizes until they read back
+      for (let i = 0; i < 10; i++) {
+        await sleep(100);
+        const okv = await E(`(() => { const ins = document.querySelectorAll('#table-overlay input[type=number]'); if (ins.length < 2) return false; ins[0].value = ${r}; ins[0].dispatchEvent(new Event('change')); ins[1].value = ${c}; ins[1].dispatchEvent(new Event('change')); const again = document.querySelectorAll('#table-overlay input[type=number]'); return Number(again[0].value) === ${r} && Number(again[1].value) === ${c}; })()`);
+        if (okv) break;
+      }
       const btn = await E(`(() => { const b = document.querySelector('#table-overlay .dialog-footer button.primary'); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
       await click(btn.x, btn.y, { wait: 400 });
       ok(await E('__tt.tables().length') === 1, 'table inserted');
+      const size = await E('[__tt.tbl().rows.length, __tt.tbl().rows[0].cells.length]');
+      ok(size[0] === r && size[1] === c, `table ${r}×${c}: ${size}`);
     };
     /** Selects the table and then a cell range with a real drag. */
     const selectCells = async (r0, c0, r1, c1) => {

@@ -5,7 +5,9 @@
 //                left and one right edge (also check-box rows without a label)
 //  * centres   — items side by side in a flex / grid row share the same vertical centre
 //  * height    — inputs, selects, buttons, segmented buttons, number and colour fields are 26 px
-export const AUDIT_JS = `(() => {
+// The pane tidies itself on the next frame (hints → tooltips, fewer columns when narrow): the audit runs
+// after two frames, so a busy machine does not catch it half-done.
+export const AUDIT_JS = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => done((() => {
   const root = document.getElementById('inspector');
   const out = [];
   if (!root) return { problems: ['no #inspector'] };
@@ -139,4 +141,4 @@ export const AUDIT_JS = `(() => {
     }
   }
   return { problems: out };
-})()`;
+})()), 60))))`;

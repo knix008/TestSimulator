@@ -432,6 +432,11 @@ export async function run(url, test) {
       ok(R.length === 6 && R.includes('Format') && R.includes('Review') && R.every((x) => !/ABC/.test(x)), `right parts ${JSON.stringify(R)}`);
       ok([...info.left, ...info.right].every((x) => x.vertical && x.icon && x.inside), `icon + vertical label, nothing cut: ${JSON.stringify(info)}`);
       ok(info.left[0].label === 'Navigator' && info.right[0].label === 'Task Pane', 'panel names on top');
+      // an expand button on top of each folded panel
+      ok(await E('["left", "right"].every((s) => { const b = document.querySelector("#" + s + "-panel .panel-rail .rail-expand"); const r = b?.getBoundingClientRect(); return b && r.width > 20 && r.top < 200 && !!b.querySelector("svg") && /Expand/.test(b.title); })'), 'expand buttons');
+      await clickSel('#left-panel .panel-rail .rail-expand'); await sleep(400);
+      ok(await E('__msm.ui.panelOpen("left")'), 'expand button opens the panel');
+      await E('(__msm.ui.togglePanel("left", false), 1)'); await sleep(300);
       // a click on a part: the panel opens on it
       await E('document.getElementById("left-stack")._stack.setFolded("imglib", true); 1');
       await E('(__msm.ui.togglePanel("left", false), 1)'); await sleep(300);
@@ -445,6 +450,35 @@ export async function run(url, test) {
       ok(await E('[...document.querySelectorAll("#right-panel .panel-rail .panel-rail-title")].map((x) => x.textContent).includes("서식")'), 'Korean labels');
       await E('__msm.ui.setLanguage("en"); 1'); await sleep(400);
       await E('(__msm.ui.togglePanel("right", true), 1)'); await sleep(300);
+      noErrors();
+    });
+
+    await test('pane', 'every Task Pane change applies at once: a number or a name typed (no Enter, still in the field) changes the object; one undo step per field edit', async () => {
+      const id = await E(`(() => { __msm.ui.showInspector('format'); const e = __msm.ops.insertShape('rect', { x: 200, y: 150, w: 200, h: 100 }); __msm.store.select([e.id]); return e.id; })()`);
+      await sleep(500);
+      const xField = await E(`(() => { const f = [...document.querySelectorAll('#inspector .num-field')].find((n) => n.querySelector('.nf-lbl')?.textContent.trim() === 'X' && n.input.value === '200'); if (!f) return null; f.input.setAttribute('data-t', 'x'); return 1; })()`);
+      ok(xField, 'X field');
+      await E(`document.querySelector('#inspector [data-t="x"]').scrollIntoView({ block: 'center' }), 1`); await sleep(150);
+      await clickSel('#inspector [data-t="x"]');
+      await E(`(() => { const i = document.querySelector('#inspector [data-t="x"]'); i.select(); return 1; })()`);
+      await p.send('Input.insertText', { text: '3' }); await sleep(80);
+      await p.send('Input.insertText', { text: '33' }); await sleep(500);
+      const x = await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').x`);
+      ok(x === 333 && await E('document.activeElement?.dataset.t === "x"'), `applied while typing, focus kept: x=${x} `);
+      ok(await E(`getComputedStyle(__msm.canvas.elNode('${id}')).left`) === '333px', 'drawn there');
+      // the name field (a plain text input)
+      await E(`(() => { const n = document.querySelector('#inspector .insp-sec input[type="text"]'); n.setAttribute('data-t', 'name'); return 1; })()`);
+      await E(`document.querySelector('#inspector [data-t="name"]').scrollIntoView({ block: 'center' }), 1`); await sleep(150);
+      await clickSel('#inspector [data-t="name"]');
+      await E(`(() => { const i = document.querySelector('#inspector [data-t="name"]'); i.select(); return 1; })()`);
+      await p.send('Input.insertText', { text: 'Live name' }); await sleep(500);
+      ok(await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').name`) === 'Live name', 'name applied while typing');
+      // one undo step for the name, one for X
+      await E('document.activeElement.blur(); 1'); await sleep(200);
+      await E('__msm.run("undo")'); await sleep(200);
+      ok(await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').name`) !== 'Live name' && await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').x`) === 333, 'undo: the name in one step ');
+      await E('__msm.run("undo")'); await sleep(200);
+      ok(await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').x`) === 200, `undo: X in one step (${await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').x`)})`);
       noErrors();
     });
 

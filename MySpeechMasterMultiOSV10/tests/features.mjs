@@ -376,6 +376,7 @@ export const FEATURES = [
   F('EDIT-025', 'Edit', 'commandSearch', '명령 검색', 'Search Commands'),
   F('EDIT-026', 'Edit', null, '도구 모음 분할 단추(관련 명령 ▾)', 'Toolbar split buttons (related commands ▾)'),
   F('EDIT-027', 'Edit', null, '접힌 좌우 패널의 구역·탭 아이콘과 세로 레이블', 'Folded side panels: icon and vertical label per section / tab'),
+  F('EDIT-028', 'Edit', null, '작업 창 값 즉시 적용(입력 중)·한 칸 한 단계 실행 취소', 'Task Pane values apply while typing; one undo step per field'),
   F('VIEW-023', 'View', null, '앱 테마(어두운·밝은 테마 목록)', 'App themes (dark and light lists)'),
   F('VIEW-024', 'View', null, '사용자 지정 테마', 'Custom theme'),
   F('VIEW-025', 'View', null, '언어 전환(한국어·English)', 'Language switch (Korean / English)'),
@@ -1132,6 +1133,7 @@ export const COVERAGE = {
   'EDIT-025': ['web:ui:search command search'],
   'EDIT-026': ['web:ui:layout frequently used commands are on the tool bars'],
   'EDIT-027': ['web:ui:layout folded side panels show their parts'],
+  'EDIT-028': ['web:ui:pane every Task Pane change applies at once'],
   'SHOW-028': ['web:show:transform Transform blends fill and line colour'],
   // ── Arrange ──
   'ARR-004': ['web:objects group, ungroup, align, distribute and z-order'],

@@ -34,14 +34,45 @@ export function numField(value, { min = -1e9, max = 1e9, step = 1, unit = '', la
   const fmt = (v) => (v === undefined || v === null || Number.isNaN(v) ? '' : String(Math.round(v * 10 ** decimals) / 10 ** decimals));
   inp.value = fmt(value);
   if (value === undefined) inp.placeholder = '—';
-  const commit = (v, live) => { v = clamp(Number(v), min, max); if (Number.isNaN(v)) return; inp.value = fmt(v); onChange?.(v, { live }); };
-  inp.addEventListener('change', () => commit(inp.value));
-  inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') commit(inp.value); });
+  const commit = (v, live) => { if (String(v).trim() === '' || Number.isNaN(Number(v))) return; v = clamp(Number(v), min, max); if (!live) inp.value = fmt(v); onChange?.(v, { live }); };
+  inp.addEventListener('change', () => (inp._liveKey ? liveSession(inp, () => commit(inp.value)) : commit(inp.value)));
+  // applied while typing (user rule 2026-12-04: every Task Pane change takes effect at once), without
+  // rewriting what is being typed; Enter / leaving the field tidies the number
+  let liveT = 0;
+  inp.addEventListener('input', () => { clearTimeout(liveT); liveT = setTimeout(() => liveSession(inp, () => commit(inp.value, true)), 120); });
+  inp.dataset.live = '1';
+  inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') (inp._liveKey ? liveSession(inp, () => commit(inp.value)) : commit(inp.value)); });
   const dec = h('button', { type: 'button', text: '−', title: t('cmd.smaller'), onclick: () => commit((Number(inp.value) || 0) - step) });
   const inc = h('button', { type: 'button', text: '+', title: t('cmd.bigger'), onclick: () => commit((Number(inp.value) || 0) + step) });
   const wrap = h('div', { class: 'num-field', style: width ? `width:${width}px` : '' }, label ? h('span', { class: 'nf-lbl', text: label }) : null, dec, inp, unit ? h('span', { class: 'unit', text: unit }) : null, inc);
   wrap.input = inp;
   return wrap;
+}
+
+/** Runs fn inside an editing session of this field: its changes make one undo step (store.change). */
+export function liveSession(field, fn) {
+  if (!field._liveKey) {
+    field._liveKey = `live-${Math.random().toString(36).slice(2)}`;
+    field.addEventListener('blur', () => { field._liveKey = null; if (store.liveKey?.startsWith('live-')) store.liveKey = null; }, { once: true });
+  }
+  const prev = store.liveKey;
+  store.liveKey = field._liveKey;
+  try { fn(); } finally { store.liveKey = prev; }
+}
+/** Any text / number field of a pane applies while typing: its own 'change' handler runs a moment after the
+ *  last key (fields built by numField do this themselves). */
+export function liveFields(root) {
+  if (!root || root._liveFields) return;
+  root._liveFields = true;
+  const timers = new WeakMap();
+  // the field's own 'change' when it is left (or Enter) belongs to the same edit
+  root.addEventListener('change', (e) => { if (e.target._liveKey && !e.target.dataset.live && !store.liveKey) { store.liveKey = e.target._liveKey; const k = e.target._liveKey; setTimeout(() => { if (store.liveKey === k) store.liveKey = null; }, 0); } }, true);
+  root.addEventListener('input', (e) => {
+    const f = e.target;
+    if (!f.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea') || f.dataset.live || f.isContentEditable) return;
+    clearTimeout(timers.get(f));
+    timers.set(f, setTimeout(() => { if (f.isConnected) liveSession(f, () => f.dispatchEvent(new Event('change', { bubbles: true }))); }, f.type === 'color' ? 0 : 250));
+  });
 }
 
 export function select(options, value, onChange, { title } = {}) {

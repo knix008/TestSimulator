@@ -74,6 +74,8 @@ export class Store extends Emitter {
   /** Run `fn(doc)` as one undoable step. */
   change(label, fn, { mergeKey = null, silent = false, keepSelection = true, force = false } = {}) {
     if (!this.doc) return;
+    // a value typed into the Task Pane is applied while typing: one undo step per field edit (controls.js)
+    if (mergeKey == null && this.liveKey) mergeKey = `${this.liveKey}:${label}`;
     if (this.readOnly && !force) { this.emit('readOnlyBlocked', label); return; }
     const before = this._extra();
     const result = fn(this.doc);

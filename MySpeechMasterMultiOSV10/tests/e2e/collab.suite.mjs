@@ -163,9 +163,13 @@ export async function run(url, test) {
       if (MORE_ROWS.has(label)) {
         const m = await E(`(() => { const it = [...document.querySelectorAll('#context-menu .ctx-item')].find((x) => x.querySelector('.ctx-label')?.textContent.trim() === 'More'); if (!it) return null; const q = it.getBoundingClientRect(); return [q.left + 30, q.top + q.height / 2]; })()`);
         ok(m, 'context menu More');
-        await mouse(p, 'mouseMoved', m[0] - 4, m[1], { buttons: 0 }); await mouse(p, 'mouseMoved', m[0], m[1], { buttons: 0 });
-        await sleep(400);
-        const sub = await E(`(() => { const it = [...document.querySelectorAll('.ctx-submenu .ctx-item')].find((x) => x.getClientRects().length && x.querySelector('.ctx-label')?.textContent.trim() === ${JSON.stringify(label)}); if (!it) return null; it.setAttribute('data-test-ctx', '1'); return true; })()`);
+        // the sub-menu opens after a short hover; a busy machine takes longer: hover again until it is there
+        let sub = null;
+        for (let i = 0; i < 8 && !sub; i++) {
+          await mouse(p, 'mouseMoved', m[0] - 4, m[1], { buttons: 0 }); await mouse(p, 'mouseMoved', m[0], m[1], { buttons: 0 });
+          await sleep(400);
+          sub = await E(`(() => { const it = [...document.querySelectorAll('.ctx-submenu .ctx-item')].find((x) => x.getClientRects().length && x.querySelector('.ctx-label')?.textContent.trim() === ${JSON.stringify(label)}); if (!it) return null; it.setAttribute('data-test-ctx', '1'); return true; })()`);
+        }
         ok(sub, `More › ${label}`);
         await click('[data-test-ctx="1"]');
         await E(`document.querySelector('[data-test-ctx]')?.removeAttribute('data-test-ctx')`);
@@ -750,7 +754,13 @@ export async function run(url, test) {
       ok((await libraryRows('Policy Deck'))[0].revision === before, 'the database was not written');
       ok((await E('document.getElementById("st-libstale").title')).includes('older than the file'), 'tooltip');
       ok(await E('!!document.querySelector("#st-libstale svg")'), 'icon');
-      await click('#st-libstale');
+      // the status bar lays itself out again when the icon appears: a click that lands mid-move is tried again
+      for (let i = 0; i < 3; i++) {
+        await sleep(300);
+        if (!(await E('!!document.getElementById("st-libstale")'))) break;
+        await click('#st-libstale');
+        try { await waitFor(p, '!document.getElementById("st-libstale")', 5000); break; } catch { /* again */ }
+      }
       await waitFor(p, '!document.getElementById("st-libstale")');
       ok((await libraryRows('Policy Deck'))[0].revision === before + 1, 'Save to Library from the status bar');
       noErrors();

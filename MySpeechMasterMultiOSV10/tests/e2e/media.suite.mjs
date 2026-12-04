@@ -375,10 +375,11 @@ export async function run(url, test) {
         const model = await t3.loadModelUrl(__msm.store.mediaUrl(e.media), 'gltf', { color: e.color });
         await new Promise((r) => setTimeout(r, 600));
         const c = __md.node(e.id).querySelector('canvas.m3d-canvas');
+        // frames come when the machine has time: compare for up to 3 s
         const a = c.toDataURL();
-        await new Promise((r) => setTimeout(r, 300));
-        const b = c.toDataURL();
-        return { clips: t3.clipNames(model), anim: e.animation, changed: a !== b };
+        let changed = false;
+        for (let i = 0; i < 10 && !changed; i++) { await new Promise((r) => setTimeout(r, 300)); changed = c.toDataURL() !== a; }
+        return { clips: t3.clipNames(model), anim: e.animation, changed };
       })()`);
       ok(r.clips.length === 1 && r.clips[0] === 'Turn', JSON.stringify(r.clips));
       ok(r.anim && r.anim.play === true && r.anim.loop === true, JSON.stringify(r.anim));

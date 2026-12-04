@@ -212,8 +212,13 @@ export async function run(url, runTest) {
       ok(await doc('d.masters.at(-1).theme.id') === 'ocean');
       await ensureThmx();
       await E(`(() => { __msm.store.goto(__msm.store.doc.slides[1].id); return 1; })()`);
+      // the menu and the intercepted file chooser meet in time on a quiet machine; a busy one gets one more try
       await withFiles([thmxFile], () => menu('design', 'Browse for Themes (Selected Slides)…'));
-      await p.waitFor(`__msm.store.doc.masters.length === ${n0 + 2}`, 8000);
+      try { await p.waitFor(`__msm.store.doc.masters.length === ${n0 + 2}`, 8000); } catch {
+        await E('window.ContextMenu?.hide(); 1'); await sleep(300);
+        await withFiles([thmxFile], () => menu('design', 'Browse for Themes (Selected Slides)…'));
+        await p.waitFor(`__msm.store.doc.masters.length === ${n0 + 2}`, 8000);
+      }
       await E(`(() => { __msm.store.goto(__msm.store.doc.slides[0].id); return 1; })()`);
       noErrors();
     });

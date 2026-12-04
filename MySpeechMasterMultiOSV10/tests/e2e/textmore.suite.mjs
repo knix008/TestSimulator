@@ -737,7 +737,8 @@ export async function run(url, test) {
 
     await test('diagram', '[F:TXM-044][F:TXM-045][F:TXM-042][F:TXM-046][F:TXM-058] Change Colors / Diagram Graphic Styles galleries, Right to Left, layouts, Reset Graphic', async () => {
       const gid = await E(`__msm.store.slide.elements.find((e) => e.diagram).id`);
-      await E(`__msm.store.select(['${gid}']); __msm.ui.showInspector('format'); 1`); await sleep(400);
+      await E(`__msm.store.select(['${gid}']); __msm.ui.showInspector('format'); 1`);
+      try { await p.waitFor(`!!document.querySelector('#inspector .tm-sa-design')`, 4000); } catch { /* checked below */ }
       ok(await E(`!!document.querySelector('#inspector .tm-sa-design')`), 'Diagram Graphic Design section in the Format pane');
       await E(`[...document.querySelectorAll('#inspector .tm-sa-design .ibtn')].find((b) => /Colors/.test(b.textContent)).dataset.tmC = '1'; 1`);
       await clickSel('#inspector [data-tm-c="1"]');

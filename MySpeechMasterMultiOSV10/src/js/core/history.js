@@ -48,7 +48,8 @@ export class History {
       return false;   // nothing changed
     }
     const now = Date.now();
-    const merge = mergeKey && mergeKey === this.mergeKey && now - this.lastTime < 1500 && this.undoStack.length;
+    // a field edited in the Task Pane is one step however slowly it is typed (keys 'live-…', controls.js)
+    const merge = mergeKey && mergeKey === this.mergeKey && (now - this.lastTime < 1500 || mergeKey.startsWith('live-')) && this.undoStack.length;
     if (!merge) {
       this.undoStack.push({ snap: this.last, label });
       if (this.undoStack.length > this.limit) this.undoStack.shift();

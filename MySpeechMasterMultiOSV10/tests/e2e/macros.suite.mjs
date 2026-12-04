@@ -294,7 +294,8 @@ ${src}`);
       await E(`(() => { __msm.store.change('m', (d) => { d.macros ||= { modules: [{ name: 'Module1', lang: 'basic', kind: 'standard', source: '' }], vbaProject: null, projectName: 'VBAProject', codepage: 1252 }; d.macros.modules[0].source += '\\nSub NextSlide()\\n    ActivePresentation.Slides(1).Shapes.Title.TextFrame.TextRange.Text = "clicked in show " & SlideShowWindows.Count\\nEnd Sub\\n'; }); __msm.store.goto(__msm.store.doc.slides[0].id); __msm.store.change('button', (d) => { d.slides[0].elements.push({ ...d.slides[0].elements[0], id: 'macbtn', type: 'shape', shape: 'rect', placeholder: undefined, name: 'Macro Button', x: 40, y: 40, w: 160, h: 70, actions: undefined, fill: { type: 'solid', color: '#22c55e' }, line: { color: '#000000', width: 0 }, text: { ...d.slides[0].elements[0].text, paragraphs: [{ ...d.slides[0].elements[0].text.paragraphs[0], runs: [{ text: 'Run' }] }] } }); }); __msm.store.selection = ['macbtn']; __msm.store.emit('selection'); return 1; })()`);
       await E('__msm.run("actionSettings")');
       await p.waitFor(`!!document.querySelector('#actionsettings-overlay.visible')`, 6000);
-      await clickSel(`#actionsettings-overlay input[type=radio][value="macro"]`, 150);
+      // the dialog may still be settling into place: click until the choice is taken
+      for (let i = 0; i < 6 && !(await E(`document.querySelector('#actionsettings-overlay input[type=radio][value="macro"]').checked`)); i++) { await sleep(i ? 200 : 0); await clickSel(`#actionsettings-overlay input[type=radio][value="macro"]`, 150); }
       await E(`(() => { const s = document.querySelector('#actionsettings-overlay .act-macro'); s.value = 'Module1.NextSlide'; s.dispatchEvent(new Event('change')); return 1; })()`);
       ok(await E(`document.querySelector('#actionsettings-overlay input[type=radio][value="macro"]').checked`), 'Run macro chosen');
       await dlgBtn('actionsettings', 'OK');

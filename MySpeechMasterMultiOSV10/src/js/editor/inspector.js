@@ -9,7 +9,7 @@ import { chartSections } from '../charts/chartUi.js';   // package charts
 import { SHAPES, shapeIconSvg } from '../render/shapes.js';
 import { ANIM_EFFECTS, TRANSITIONS, DIRECTIONS, DIRECTIONAL } from '../show/effects.js';
 import { icon } from './uiIcons.js';
-import { h, section, row, numField, select, seg, check, ibtn, range, colorButton, fontSelect } from './controls.js';
+import { h, section, row, numField, select, seg, check, ibtn, range, colorButton, fontSelect, liveFields } from './controls.js';
 import { textFormat, paraFormat, run } from './commands.js';
 import { canvas } from './canvas.js';
 import * as ops from './ops.js';
@@ -48,9 +48,17 @@ export async function initInspector() {
   store.on('selection', re);
   store.on('selection', () => import('./ui.js').then(({ ui }) => autoShowProperties(ui, tab)));   // package start: selection shows its properties
   initPaneTidy();   // package start: even button rows in the Task Pane
+  liveFields(document.getElementById('inspector'));   // every typed value applies at once (user rule 2026-12-04)
   store.on('slide', re);
   store.on('doc', re);
-  store.on('change', (label) => { if (!document.getElementById('inspector').contains(document.activeElement) || /undo/.test(label)) re(); });
+  // a change made from a field of the pane does not redraw the pane under the person typing — also not when
+  // the change comes from leaving one field for another (the check runs when the redraw would, after focus moved);
+  // the pane is redrawn once focus leaves it
+  let pending = false;
+  const typing = () => { const a = document.activeElement; return !!a && host()?.contains(a) && a.matches('input, textarea, select, [contenteditable="true"]'); };
+  const reChange = debounce(() => { if (typing()) { pending = true; return; } pending = false; refreshInspector(); }, 40);
+  store.on('change', (label) => { if (/undo/.test(label)) re(); else reChange(); });
+  host()?.addEventListener('focusout', () => setTimeout(() => { if (pending && !host()?.contains(document.activeElement)) { pending = false; refreshInspector(); } }, 0));
   canvas.on('editStart', re); canvas.on('editEnd', re);
   refreshInspector();
 }

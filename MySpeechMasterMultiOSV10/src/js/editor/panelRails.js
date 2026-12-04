@@ -42,6 +42,14 @@ function render(side) {
     b.querySelector('.panel-rail-title').textContent = label;
     return b;
   };
+  // the expand button first (the header with its fold button is hidden while folded)
+  const ex = document.createElement('button');
+  ex.type = 'button';
+  ex.className = 'rail-expand';
+  ex.title = t('panel.unfold');
+  ex.setAttribute('aria-label', t('panel.unfold'));
+  ex.innerHTML = icon(side === 'left' ? 'panelLeft' : 'panelRight');
+  rail.appendChild(ex);
   rail.appendChild(item('rail-head', headIcon, name, ''));
   rail.appendChild(Object.assign(document.createElement('span'), { className: 'rail-sep' }));
   for (const p of partsOf(side)) rail.appendChild(item('rail-part', p.icon, p.label, p.id));
@@ -74,5 +82,4 @@ export function initPanelRails() {
   renderPanelRails();
   onLang(() => setTimeout(renderPanelRails, 0));   // after the panels' own labels changed
   window.__panelRails = { render: renderPanelRails, parts: partsOf };
-  void t;
 }
