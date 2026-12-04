@@ -574,6 +574,81 @@ pub(crate) fn pdf_first_page(path: &str, size: u32) -> Option<Picture> {
     Picture::from_bytes(&png)
 }
 
+// 글자 파일의 앞부분을 종이에 적은 그림. 탐색기의 큰 아이콘처럼 내용이 비쳐 보이게 한다.
+// 세 배로 그린 뒤 줄여 글자가 뭉개지지 않게 한다.
+pub(crate) fn text_page(path: &str, size: u32) -> Option<Picture> {
+    use windows::Win32::Graphics::Gdi::{
+        CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, GdiFlush, SelectObject, SetBkMode, SetTextColor, TextOutW,
+        ANTIALIASED_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, FF_MODERN, FIXED_PITCH, FW_NORMAL, OUT_DEFAULT_PRECIS, TRANSPARENT,
+    };
+    const LINES: usize = 14;
+    const ZOOM: i32 = 3;
+    let lines = crate::preview::text_lines(path, LINES)?;
+    let h = size as i32 * ZOOM;
+    let w = h * 3 / 4;
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    unsafe {
+        let dc = CreateCompatibleDC(None);
+        if dc.is_invalid() {
+            return None;
+        }
+        let mut bits: *mut c_void = std::ptr::null_mut();
+        let Ok(bmp) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) else {
+            let _ = DeleteDC(dc);
+            return None;
+        };
+        let len = (w * h * 4) as usize;
+        let px = std::slice::from_raw_parts_mut(bits as *mut u8, len);
+        // 흰 종이에 옅은 테두리.
+        for y in 0..h {
+            for x in 0..w {
+                let edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+                let v = if edge { 0xC8 } else { 0xFF };
+                let i = ((y * w + x) * 4) as usize;
+                px[i..i + 4].copy_from_slice(&[v, v, v, 0]);
+            }
+        }
+        let old_bmp = SelectObject(dc, HGDIOBJ(bmp.0));
+        let line_h = ((h - 12) / LINES as i32).max(6);
+        let face = wide("Consolas");
+        let font = CreateFontW(
+            line_h - 1, 0, 0, 0, FW_NORMAL.0 as i32, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            ANTIALIASED_QUALITY, (FIXED_PITCH.0 | FF_MODERN.0) as u32, PCWSTR(face.as_ptr()),
+        );
+        let old_font = SelectObject(dc, HGDIOBJ(font.0));
+        let _ = SetBkMode(dc, TRANSPARENT);
+        let _ = SetTextColor(dc, windows::Win32::Foundation::COLORREF(0x0040_4040));
+        for (i, line) in lines.iter().enumerate() {
+            let text: Vec<u16> = line.encode_utf16().collect();
+            let _ = TextOutW(dc, 6, 6 + i as i32 * line_h, &text);
+        }
+        // GDI 는 그리기를 모아 두었다 한꺼번에 한다. 비트를 읽기 전에 다 그리게 한다.
+        let _ = GdiFlush();
+        SelectObject(dc, old_font);
+        SelectObject(dc, old_bmp);
+        let _ = DeleteObject(HGDIOBJ(font.0));
+        // GDI 는 알파를 쓰지 않는다. 종이 전체를 불투명하게 한다.
+        let mut data = px.to_vec();
+        for a in data.iter_mut().skip(3).step_by(4) {
+            *a = 255;
+        }
+        let _ = DeleteObject(HGDIOBJ(bmp.0));
+        let _ = DeleteDC(dc);
+        let page = Picture::from_bgra(w as u32, h as u32, data)?;
+        Some(page.resize((w / ZOOM) as u32, (h / ZOOM) as u32, true))
+    }
+}
+
 // 셸이 준 32비트 비트맵. 알파가 없으면 불투명이고, 있으면 미리 곱해져 있어 되돌린다.
 fn picture_of_bitmap(bitmap: HBITMAP) -> Option<Picture> {
     unsafe {
@@ -1687,10 +1762,11 @@ impl Desktop for WinDesktop {
     }
 
     fn content_preview(&self, path: &str, size: u32) -> Option<Picture> {
-        if path.to_lowercase().ends_with(".pdf") {
-            return pdf_first_page(path, size);
+        match crate::preview::kind_of(path) {
+            crate::preview::Kind::Pdf => pdf_first_page(path, size),
+            crate::preview::Kind::Text => text_page(path, size),
+            _ => None,
         }
-        None
     }
 
     // 프로그램이나 아이콘 파일에서 그림을 바로 꺼낸다. 다시 설치해 바뀐 그림도 늘 지금 것이다.
@@ -2135,6 +2211,22 @@ fn unused(_: BOOL, _: GUID, _: PWSTR, _: HBITMAP) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_file_is_drawn_as_a_page_with_its_words() {
+        let dir = std::env::temp_dir().join(format!("mdb-page-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("메모.txt");
+        std::fs::write(&file, "MyDeskBox 미리보기\nfn main() { println!(\"hello\"); }\n".repeat(10)).unwrap();
+        let page = text_page(&file.to_string_lossy(), 64).unwrap();
+        assert_eq!((page.width, page.height), (48, 64));
+        assert!(page.rgba.chunks_exact(4).all(|p| p[3] == 255), "the page must be opaque");
+        let dark = page.rgba.chunks_exact(4).filter(|p| p[0] < 225).count();
+        assert!(dark > 40, "no text was drawn ({dark} dark pixels)");
+        let blank = dir.join("빈.txt");
+        std::fs::write(&blank, "").unwrap();
+        assert!(text_page(&blank.to_string_lossy(), 64).is_none());
+    }
 
     // 탐색기가 만드는 것과 같은 진짜 .lnk 를 임시 폴더에 만든다.
     fn make_shortcut(at: &str, target: &str) {

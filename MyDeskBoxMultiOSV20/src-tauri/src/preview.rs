@@ -26,8 +26,213 @@ pub fn epub_cover(path: &str, size: u32) -> Option<Picture> {
     Some(fit(image, size))
 }
 
+// ── 박스가 직접 그리는 내용 그림의 종류 ─────────────────────────────────
+// 셸에 미리보기 처리기가 있으면 그것을 먼저 쓴다. 없을 때 이 종류는 박스가 그린다.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Kind {
+    Pdf,
+    Ebook,
+    // 묶음 안에 미리보기 그림을 담아 두는 문서 (Office, OpenDocument, 한글 HWPX).
+    Package,
+    // 글자로 된 파일. 앞부분을 종이에 적어 보인다.
+    Text,
+    // 그림 파일. 셸이 못 읽으면 직접 읽는다.
+    Image,
+    Other,
+}
+
+const PACKAGE: &[&str] = &[
+    "docx", "docm", "dotx", "xlsx", "xlsm", "xltx", "pptx", "pptm", "potx", "ppsx", "vsdx", "odt", "ods", "odp", "odg", "ott", "hwpx",
+];
+const TEXT: &[&str] = &[
+    "txt", "text", "md", "markdown", "log", "csv", "tsv", "json", "jsonc", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf", "env",
+    "properties", "js", "mjs", "cjs", "ts", "tsx", "jsx", "py", "rs", "c", "h", "cpp", "hpp", "cc", "cxx", "cs", "java", "kt", "go",
+    "rb", "php", "sh", "bash", "bat", "cmd", "ps1", "psm1", "sql", "html", "htm", "css", "scss", "less", "vue", "svelte", "lua", "r",
+    "swift", "m", "dart", "gradle", "cmake", "makefile", "dockerfile", "srt", "vtt", "tex", "rst", "adoc", "diff", "patch",
+];
+const IMAGE: &[&str] = &["png", "jpg", "jpeg", "gif", "bmp", "webp", "ico"];
+
+pub fn kind_of(path: &str) -> Kind {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or("").to_lowercase();
+    let ext = match name.rfind('.') {
+        Some(i) if i > 0 => name[i + 1..].to_string(),
+        // 확장자 없는 Makefile·Dockerfile 같은 것.
+        _ => name.clone(),
+    };
+    let ext = ext.as_str();
+    if ext == "pdf" {
+        Kind::Pdf
+    } else if ext == "epub" {
+        Kind::Ebook
+    } else if PACKAGE.contains(&ext) {
+        Kind::Package
+    } else if TEXT.contains(&ext) {
+        Kind::Text
+    } else if IMAGE.contains(&ext) {
+        Kind::Image
+    } else {
+        Kind::Other
+    }
+}
+
+// Office·OpenDocument·HWPX 는 저장할 때 첫 장의 그림을 묶음 안에 넣어 둔다 (넣지 않는 설정도 있다).
+pub fn package_thumbnail(path: &str, size: u32) -> Option<Picture> {
+    let file = File::open(path).ok()?;
+    let mut zip = zip::ZipArchive::new(file).ok()?;
+    let names = [
+        "docProps/thumbnail.jpeg",
+        "docProps/thumbnail.jpg",
+        "docProps/thumbnail.png",
+        "Thumbnails/thumbnail.png",
+        "Preview/PrvImage.png",
+    ];
+    for name in names {
+        if let Some(bytes) = read_bytes(&mut zip, name) {
+            if let Some(image) = Picture::from_bytes(&bytes) {
+                return Some(fit(image, size));
+            }
+        }
+    }
+    None
+}
+
+pub fn image_file(path: &str, size: u32) -> Option<Picture> {
+    let len = std::fs::metadata(path).ok()?.len();
+    if len == 0 || len > MAX_COVER * 4 {
+        return None;
+    }
+    Some(fit(Picture::from_file(path)?, size))
+}
+
+// 글자 파일의 앞부분. 글자가 아닌 것(NUL 이 섞인 것)은 None.
+pub fn text_lines(path: &str, max_lines: usize) -> Option<Vec<String>> {
+    let mut file = File::open(path).ok()?;
+    let mut buf = vec![0u8; 8192];
+    let mut got = 0;
+    while got < buf.len() {
+        match file.read(&mut buf[got..]) {
+            Ok(0) => break,
+            Ok(n) => got += n,
+            Err(_) => return None,
+        }
+    }
+    buf.truncate(got);
+    let text = decode_text(&buf)?;
+    let lines: Vec<String> = text
+        .lines()
+        .take(max_lines)
+        .map(|l| l.replace('\t', "    ").chars().filter(|c| !c.is_control()).take(120).collect())
+        .collect();
+    if lines.iter().all(|l: &String| l.trim().is_empty()) {
+        return None;
+    }
+    Some(lines)
+}
+
+fn decode_text(buf: &[u8]) -> Option<String> {
+    if buf.len() >= 2 && (buf[0..2] == [0xFF, 0xFE] || buf[0..2] == [0xFE, 0xFF]) {
+        let little = buf[0] == 0xFF;
+        let units: Vec<u16> = buf[2..]
+            .chunks_exact(2)
+            .map(|c| if little { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) })
+            .collect();
+        return Some(String::from_utf16_lossy(&units));
+    }
+    let body = buf.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(buf);
+    if body.contains(&0) {
+        return None;
+    }
+    // 끝에서 잘린 글자 하나는 버린다.
+    Some(match std::str::from_utf8(body) {
+        Ok(s) => s.to_string(),
+        Err(e) if e.valid_up_to() + 4 >= body.len() => String::from_utf8_lossy(&body[..e.valid_up_to()]).into_owned(),
+        Err(_) => String::from_utf8_lossy(body).into_owned(),
+    })
+}
+
+// 폴더 그림 위에 안에 든 것 몇 개를 얹는다. 하나면 크게, 여럿이면 2×2 로.
+// base 가 없으면 단순한 폴더 모양을 그린다.
+pub fn folder_cover(base: Option<Picture>, inner: &[Picture], size: u32) -> Picture {
+    let mut out = Picture::new(size, size, vec![0; (size * size * 4) as usize]).unwrap();
+    match base {
+        Some(b) => {
+            let b = b.resize(size, size, true);
+            over(&mut out, &b, 0, 0);
+        }
+        None => plain_folder(&mut out),
+    }
+    let s = size as f64;
+    // 폴더 몸통 안쪽.
+    let (x0, y0, w, h) = (s * 0.14, s * 0.34, s * 0.72, s * 0.52);
+    let shown = &inner[..inner.len().min(4)];
+    let cells: Vec<(f64, f64, f64, f64)> = if shown.len() <= 1 {
+        vec![(x0, y0, w, h)]
+    } else {
+        let (cw, ch) = (w / 2.0, h / 2.0);
+        (0..shown.len()).map(|i| (x0 + (i % 2) as f64 * cw, y0 + (i / 2) as f64 * ch, cw, ch)).collect()
+    };
+    for (pic, (cx, cy, cw, ch)) in shown.iter().zip(cells) {
+        // 칸 안에 맞추고 흰 테두리 1 칸을 두른다.
+        let room_w = (cw - 3.0).max(2.0);
+        let room_h = (ch - 3.0).max(2.0);
+        let scale = (room_w / pic.width as f64).min(room_h / pic.height as f64);
+        let pw = ((pic.width as f64 * scale).round() as u32).max(1);
+        let ph = ((pic.height as f64 * scale).round() as u32).max(1);
+        let small = pic.resize(pw, ph, true);
+        let px = (cx + (cw - pw as f64) / 2.0).round() as i64;
+        let py = (cy + (ch - ph as f64) / 2.0).round() as i64;
+        let frame = Picture::solid(pw + 2, ph + 2, 255);
+        over(&mut out, &frame, px - 1, py - 1);
+        over(&mut out, &small, px, py);
+    }
+    out
+}
+
+fn plain_folder(out: &mut Picture) {
+    let s = out.width as f64;
+    let paint = |out: &mut Picture, x0: f64, y0: f64, x1: f64, y1: f64, rgb: [u8; 3]| {
+        for y in (y0 as u32)..(y1 as u32).min(out.height) {
+            for x in (x0 as u32)..(x1 as u32).min(out.width) {
+                let i = ((y * out.width + x) * 4) as usize;
+                out.rgba[i..i + 4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+            }
+        }
+    };
+    paint(out, s * 0.06, s * 0.16, s * 0.44, s * 0.30, [0xE0, 0xA8, 0x30]);
+    paint(out, s * 0.06, s * 0.26, s * 0.94, s * 0.88, [0xF5, 0xC2, 0x4C]);
+}
+
+// src 를 dst 의 (x, y) 에 알파로 겹친다. 넘치는 곳은 자른다.
+fn over(dst: &mut Picture, src: &Picture, x: i64, y: i64) {
+    for sy in 0..src.height as i64 {
+        let dy = y + sy;
+        if dy < 0 || dy >= dst.height as i64 {
+            continue;
+        }
+        for sx in 0..src.width as i64 {
+            let dx = x + sx;
+            if dx < 0 || dx >= dst.width as i64 {
+                continue;
+            }
+            let si = ((sy * src.width as i64 + sx) * 4) as usize;
+            let di = ((dy * dst.width as i64 + dx) * 4) as usize;
+            let sa = src.rgba[si + 3] as f64 / 255.0;
+            if sa <= 0.0 {
+                continue;
+            }
+            let da = dst.rgba[di + 3] as f64 / 255.0;
+            let oa = sa + da * (1.0 - sa);
+            for c in 0..3 {
+                let v = (src.rgba[si + c] as f64 * sa + dst.rgba[di + c] as f64 * da * (1.0 - sa)) / oa;
+                dst.rgba[di + c] = v.round().clamp(0.0, 255.0) as u8;
+            }
+            dst.rgba[di + 3] = (oa * 255.0).round() as u8;
+        }
+    }
+}
+
 // 긴 쪽을 size 로 맞춘다. 작은 그림은 그대로 둔다.
-fn fit(image: Picture, size: u32) -> Picture {
+pub fn fit(image: Picture, size: u32) -> Picture {
     let long = image.width.max(image.height);
     if long <= size || long == 0 {
         return image;
@@ -296,5 +501,80 @@ mod tests {
         assert_eq!(resolve("", "./a.jpg"), "a.jpg");
         assert_eq!(percent_decode("My%20Cover%2Fx.png"), "My Cover/x.png");
         assert_eq!(percent_decode("100%"), "100%");
+    }
+
+    fn make_zip(path: &std::path::Path, files: &[(&str, Vec<u8>)]) -> String {
+        let mut zip = zip::ZipWriter::new(File::create(path).unwrap());
+        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        for (name, data) in files {
+            zip.start_file(*name, opts).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        zip.finish().unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn kinds_follow_the_extension() {
+        assert_eq!(kind_of("C:\\a\\보고서.PDF"), Kind::Pdf);
+        assert_eq!(kind_of("/x/책.epub"), Kind::Ebook);
+        assert_eq!(kind_of("a.docx"), Kind::Package);
+        assert_eq!(kind_of("a.hwpx"), Kind::Package);
+        assert_eq!(kind_of("main.rs"), Kind::Text);
+        assert_eq!(kind_of("/src/Makefile"), Kind::Text);
+        assert_eq!(kind_of("a.webp"), Kind::Image);
+        assert_eq!(kind_of("a.exe"), Kind::Other);
+        assert_eq!(kind_of(".gitignore"), Kind::Other);
+    }
+
+    #[test]
+    fn office_and_opendocument_files_show_their_saved_thumbnail() {
+        let dir = std::env::temp_dir().join(format!("mdb-pkg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let docx = make_zip(&dir.join("a.docx"), &[("docProps/thumbnail.png", png_bytes(120, 160))]);
+        let odt = make_zip(&dir.join("a.odt"), &[("Thumbnails/thumbnail.png", png_bytes(160, 120))]);
+        let hwpx = make_zip(&dir.join("a.hwpx"), &[("Preview/PrvImage.png", png_bytes(100, 140))]);
+        let bare = make_zip(&dir.join("b.docx"), &[("word/document.xml", b"<w/>".to_vec())]);
+        let p = package_thumbnail(&docx, 64).unwrap();
+        assert_eq!((p.width, p.height), (48, 64));
+        assert_eq!(package_thumbnail(&odt, 64).map(|p| (p.width, p.height)), Some((64, 48)));
+        assert!(package_thumbnail(&hwpx, 64).is_some());
+        assert!(package_thumbnail(&bare, 64).is_none(), "saved without a thumbnail");
+    }
+
+    #[test]
+    fn text_files_give_their_first_lines_and_binary_gives_none() {
+        let dir = std::env::temp_dir().join(format!("mdb-text-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let utf8 = dir.join("a.txt");
+        std::fs::write(&utf8, "\u{feff}첫 줄\n\t둘째\n셋째\n").unwrap();
+        assert_eq!(text_lines(&utf8.to_string_lossy(), 2).unwrap(), vec!["첫 줄", "    둘째"]);
+        let utf16 = dir.join("b.txt");
+        let mut bytes = vec![0xFF, 0xFE];
+        bytes.extend("hello".encode_utf16().flat_map(|u| u.to_le_bytes()));
+        std::fs::write(&utf16, bytes).unwrap();
+        assert_eq!(text_lines(&utf16.to_string_lossy(), 5).unwrap(), vec!["hello"]);
+        let binary = dir.join("c.txt");
+        std::fs::write(&binary, [0x50u8, 0x4B, 0, 0, 1, 2]).unwrap();
+        assert!(text_lines(&binary.to_string_lossy(), 5).is_none());
+        let blank = dir.join("d.txt");
+        std::fs::write(&blank, "\n\n  \n").unwrap();
+        assert!(text_lines(&blank.to_string_lossy(), 5).is_none());
+    }
+
+    #[test]
+    fn a_folder_cover_lays_its_contents_over_the_folder() {
+        let red = Picture::new(10, 10, [255u8, 0, 0, 255].repeat(100)).unwrap();
+        let one = folder_cover(None, &[red.clone()], 64);
+        assert_eq!((one.width, one.height), (64, 64));
+        let at = |p: &Picture, x: u32, y: u32| p.rgba[((y * p.width + x) * 4) as usize..((y * p.width + x) * 4 + 4) as usize].to_vec();
+        // 하나면 폴더 몸통 가운데에 크게.
+        assert_eq!(at(&one, 32, 39), vec![255, 0, 0, 255]);
+        // 넷이면 2×2: 왼쪽 위 칸과 오른쪽 아래 칸.
+        let four = folder_cover(None, &[red.clone(), red.clone(), red.clone(), red], 64);
+        assert_eq!(at(&four, 22, 29), vec![255, 0, 0, 255]);
+        assert_eq!(at(&four, 41, 47), vec![255, 0, 0, 255]);
+        // 몸통 밖(위쪽 가장자리)은 비어 있다.
+        assert_eq!(at(&four, 32, 2)[3], 0);
     }
 }

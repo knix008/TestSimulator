@@ -667,6 +667,12 @@ impl Host {
     // 손을 뗐다. 같은 박스 안이면 차례만, 다른 박스면 그 박스 폴더로, 바탕화면이면 꺼낸다.
     pub fn transfer(&mut self, from: &str, path: &str, sx: f64, sy: f64, paths: &[String]) {
         self.hide_ghost();
+        // 박스를 덮은 다른 프로그램 위에서 손을 뗐다. 그 밑의 박스에 넣지 않는다.
+        // 그 프로그램으로 넘기는 일은 창이 끄는 도중에 운영체제 끌기로 바꿔 한다.
+        if self.over_foreign(sx, sy) {
+            self.clear_hover();
+            return;
+        }
         let moving = self.moving_paths(from, path, paths);
         // 받을 항목은 손을 뗀 자리에서 다시 잰다.
         let landed = self.hit(sx, sy);
@@ -1166,7 +1172,13 @@ impl Host {
     // ── 다른 프로그램으로 끌어 낸 뒤 ──────────────────────────────────────
 
     // 손을 뗀 뒤 그 파일이 어디로 갔는지 보고 박스를 맞춘다.
-    pub(crate) fn after_drag_out(&mut self, path: &str, desk_dir: &str, before: &Option<HashSet<String>>) {
+    pub(crate) fn after_drag_out(&mut self, path: &str, desk_dir: &str, before: &Option<HashSet<String>>, end: crate::ui::DragEnd) {
+        use crate::ui::DragEnd;
+        // 우리 박스 위에 놓았다. 휴지통이면 버리고, 다른 박스면 그 박스로 옮긴다.
+        if end == DragEnd::OnBox {
+            self.land_on_box(path);
+            return;
+        }
         if !Path::new(path).exists() {
             // 나간 것은 그 파일 하나다.
             self.take_out(path);
@@ -1184,8 +1196,9 @@ impl Host {
             self.release_to_desktop(path, desk_dir, before);
             return;
         }
-        // 다른 박스의 휴지통 위에 놓으면 버린다.
-        if self.land_on_box(path) {
+        // 그만두었거나, 받는 쪽이 거절하거나 넣기를 취소했다. 박스는 그대로 둔다.
+        // 밑에 박스가 있어도 그 박스에 넣지 않는다. 손을 뗀 곳은 그 박스가 아니었다.
+        if end != (DragEnd::Elsewhere { acted: true }) {
             return;
         }
         if self.dropped_on_desktop() {
@@ -1194,12 +1207,9 @@ impl Host {
     }
 
     // 손을 뗀 곳이 박스 안이다. 휴지통이면 버리고, 다른 박스의 빈 자리면 그 박스로 옮긴다.
+    // 박스 창이 놓인 것을 받았다고 알려 왔을 때만 부른다. 그래서 덮은 창은 따지지 않는다.
     fn land_on_box(&mut self, path: &str) -> bool {
         let Some(at) = self.cursor_dip() else { return false };
-        // 박스 자리라도 다른 프로그램 창이 그 위를 덮고 있으면 그 프로그램에 놓은 것이다.
-        if self.over_foreign(at.x, at.y) {
-            return false;
-        }
         let Some(landed) = self.hit(at.x, at.y) else { return false };
         let into = self.receiver_at(&landed, at.x, at.y, path);
         let owner = self.owner_of(path);

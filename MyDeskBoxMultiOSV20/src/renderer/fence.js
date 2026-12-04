@@ -210,12 +210,6 @@ function receiverAt(clientX, clientY, exceptPath) {
   return null;
 }
 
-// 이 창 밖으로 나갔는가. 포인터를 잡아 두면 창 밖 좌표도 들어온다.
-function leftWindow(ev) {
-  return ev.clientX < 0 || ev.clientY < 0
-    || ev.clientX >= window.innerWidth || ev.clientY >= window.innerHeight;
-}
-
 // 휴지통 같은 셸 항목은 넘길 파일이 없다.
 function canHandOff(item) {
   if (!item || item.recycle) return false;
@@ -328,7 +322,9 @@ function onIconDown(event) {
     // 박스와 바탕화면 위에서는 지금처럼 우리가 옮긴다. 휴지통은 넘기지 않는다.
     // 마우스를 움직이는 메시지 안에서 바로 넘기면 운영체제가 끌기를 곧 끝내 버린다.
     // 그래서 그 메시지가 끝난 뒤에 넘긴다.
-    if (canHandOff(item) && leftWindow(ev) && desk.overForeign(ev.screenX, ev.screenY)) {
+    // 다른 프로그램 창이 이 박스를 덮고 있으면 커서는 아직 이 창의 사각형 안이다.
+    // 창 밖으로 나갔을 때만 넘기면 그 프로그램은 받지 못하고, 손을 떼면 밑의 박스로 들어갔다.
+    if (canHandOff(item) && desk.overForeign(ev.screenX, ev.screenY)) {
       stop();
       try {
         el.releasePointerCapture(ev.pointerId);

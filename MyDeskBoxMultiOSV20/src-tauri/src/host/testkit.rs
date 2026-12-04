@@ -45,6 +45,8 @@ pub struct UiState {
     pub props: Vec<Props>,
     pub dragged: Vec<(Vec<String>, bool)>,
     pub drag_hook: Option<DragHook>,
+    // 끌어 넘긴 끝. 없으면 다른 프로그램이 받은 것으로 둔다.
+    pub drag_end: Option<crate::ui::DragEnd>,
     pub opened: Vec<String>,
     pub trashed: Vec<String>,
     pub trash_fails: bool,
@@ -145,15 +147,16 @@ impl Ui for FakeUi {
         self.st().menus.push(items);
         Box::pin(async { None })
     }
-    fn drag_out(&self, _owner: &str, files: Vec<String>, icon: Option<Picture>) -> BoxFut<bool> {
-        {
+    fn drag_out(&self, _owner: &str, files: Vec<String>, icon: Option<Picture>) -> BoxFut<Option<crate::ui::DragEnd>> {
+        let end = {
             let mut st = self.st();
             st.dragged.push((files.clone(), icon.is_some()));
             if let Some(hook) = &st.drag_hook {
                 hook(&files);
             }
-        }
-        Box::pin(async { true })
+            st.drag_end.unwrap_or(crate::ui::DragEnd::Elsewhere { acted: true })
+        };
+        Box::pin(async move { Some(end) })
     }
     fn blocking(&self, work: Box<dyn FnOnce() -> bool + Send>) -> BoxFut<bool> {
         let done = work();

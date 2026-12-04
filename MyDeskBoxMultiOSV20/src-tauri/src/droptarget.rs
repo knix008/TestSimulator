@@ -154,6 +154,15 @@ impl IDropTarget_Impl for Target_Impl {
         if !effect.is_null() {
             unsafe { *effect = DROPEFFECT_NONE };
         }
+        // 박스에서 끌어 낸 것이 다시 박스 위에 놓였다. 끌기를 시작한 쪽이 받아 처리하므로
+        // 창에는 끄는 표시만 거두게 한다. 두 길로 처리하면 한 파일이 두 번 옮겨진다.
+        #[cfg(windows)]
+        if crate::dragout::landed_on_box() {
+            if self.accepts.replace(false) {
+                (self.send)(Event::Leave);
+            }
+            return Ok(());
+        }
         if self.accepts.replace(false) {
             (self.send)(Event::Drop(files_of(data), self.client(pt)));
         }

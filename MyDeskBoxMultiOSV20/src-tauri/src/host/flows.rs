@@ -359,12 +359,12 @@ pub async fn drag_out(sh: &Shared, owner_label: &str, paths: &[String]) -> bool 
         (list, h.ui.clone(), icon, desk_dir, before)
     };
     let files: Vec<String> = list.iter().map(|p| resolve(p)).collect();
-    if !ui.drag_out(owner_label, files, Some(icon)).await {
+    let Some(end) = ui.drag_out(owner_label, files, Some(icon)).await else {
         return false;
-    }
+    };
     let mut h = lock(sh);
     for path in &list {
-        h.after_drag_out(path, &desk_dir, &before);
+        h.after_drag_out(path, &desk_dir, &before, end);
     }
     true
 }

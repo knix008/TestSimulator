@@ -502,6 +502,21 @@ fn dropping_on_the_desktop_removes_the_file_from_the_box() {
     assert!(Path::new(&join(&sand, "out-desk.txt")).exists());
 }
 
+// 바탕화면에 놓았지만 받는 쪽이 아무것도 안 했다 (넣기를 취소했다). 박스에 그대로 둔다.
+#[test]
+fn a_drop_the_desktop_refused_keeps_the_file_in_the_box() {
+    let sand = room();
+    let k = open_one(json!({ "items": [real_item(&sand, "out-refused.txt")] }));
+    k.refresh();
+    let held = k.fence(0).items[0].path.clone();
+    k.desk.st().on_desk = Some(true);
+    k.ui.st().drag_end = Some(crate::ui::DragEnd::Elsewhere { acted: false });
+    let label = k.fence_win(0).spec.label.clone();
+    assert!(k.run(drag_out(&k.sh, &label, &[held.clone()])));
+    assert_eq!(k.fence(0).items.len(), 1);
+    assert!(Path::new(&held).exists());
+}
+
 #[test]
 fn when_the_desktop_copies_the_file_the_box_copy_is_removed() {
     let sand = room();

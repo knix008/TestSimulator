@@ -13,6 +13,19 @@ use crate::image::Picture;
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
+// 다른 프로그램으로 끌어 넘긴 끝. 어디에 놓였는지는 커서 자리가 아니라 운영체제의 답으로 안다.
+// 커서 자리로 재면 박스를 덮은 프로그램 위에 놓고 그 프로그램이 넣기를 취소했을 때 밑의 박스로 들어갔다.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DragEnd {
+    // 손을 떼기 전에 그만두었다 (Esc).
+    Cancelled,
+    // 우리 박스 창 위에 놓았다. 박스가 받는다.
+    OnBox,
+    // 다른 프로그램이나 바탕화면에 놓았다. acted 는 받는 쪽이 무엇인가 했다고 답했는가.
+    // 받는 쪽이 거절하거나 넣기를 취소하면 거짓이다.
+    Elsewhere { acted: bool },
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct WinSpec {
     pub label: String,
@@ -152,7 +165,8 @@ pub trait Ui: Send + Sync {
     // owner 창 위에 메뉴를 띄우고 고른 일을 돌려준다.
     fn menu(&self, owner: &str, items: Vec<MenuItem>) -> BoxFut<Option<Action>>;
     // 다른 프로그램으로 파일을 끌어 넘긴다. 손을 뗄 때까지 기다린다.
-    fn drag_out(&self, owner: &str, files: Vec<String>, icon: Option<Picture>) -> BoxFut<bool>;
+    // 운영체제가 끌기를 받지 않았으면 None.
+    fn drag_out(&self, owner: &str, files: Vec<String>, icon: Option<Picture>) -> BoxFut<Option<DragEnd>>;
     // 시스템 창이 뜨는 동안 멈추는 일을 따로 돌린다.
     fn blocking(&self, work: Box<dyn FnOnce() -> bool + Send>) -> BoxFut<bool>;
     fn spawn(&self, fut: BoxFut<()>);

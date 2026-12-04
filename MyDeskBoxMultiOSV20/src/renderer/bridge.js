@@ -38,23 +38,28 @@
 
   // 끄는 도중에 묻는 '다른 프로그램 위인가'. Electron 판은 동기로 물었다.
   // 여기서는 묻고 기다리지 않는다. 마지막으로 들은 답을 주고, 새 답은 다음 움직임에 쓴다.
-  let foreign = false;
+  // 답은 물은 자리 가까이에서만 쓴다. 지난번 끌기의 끝에서 들은 '다른 프로그램 위' 가
+  // 다음 끌기의 첫 움직임에 쓰이면 박스 안에서 바로 넘겨 버린다.
+  const NEAR = 64;
+  let foreign = null;
   let asking = false;
   function overForeign(screenX, screenY) {
     if (!asking) {
       asking = true;
-      invoke('fence_over_foreign', { x: screenX, y: screenY })
+      const at = { x: screenX, y: screenY };
+      invoke('fence_over_foreign', at)
         .then((answer) => {
-          foreign = !!answer;
+          foreign = { ...at, yes: !!answer };
         })
         .catch(() => {
-          foreign = false;
+          foreign = null;
         })
         .finally(() => {
           asking = false;
         });
     }
-    return foreign;
+    return !!foreign && foreign.yes
+      && Math.abs(foreign.x - screenX) + Math.abs(foreign.y - screenY) <= NEAR;
   }
 
   // 끄는 동안의 알림과 손을 뗀 알림은 보낸 차례대로 처리돼야 한다.

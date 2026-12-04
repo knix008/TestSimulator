@@ -229,6 +229,7 @@ fn dragging_out_onto_the_recycle_bin_in_another_box_discards_it() {
     k.ready_all();
     k.refresh();
     let held = k.fence(0).items[0].path.clone();
+    k.ui.st().drag_end = Some(crate::ui::DragEnd::OnBox);
     let (x, y) = on_picture(0, FAR);
     k.ui.st().cursor = Some(crate::geom::Point::new(x, y));
     let label = k.fence_win(0).spec.label.clone();
@@ -257,6 +258,58 @@ fn dragging_out_onto_a_program_covering_another_box_leaves_both_boxes_alone() {
     assert_eq!(names(&k, 1), vec!["휴지통"]);
 }
 
+// 박스를 덮은 프로그램에 놓았는데 그 프로그램이 넣기를 취소했다. 커서 밑이 박스여도 넣지 않는다.
+#[test]
+fn a_program_cancelling_the_drop_over_a_box_leaves_both_boxes_alone() {
+    let p = desk();
+    let k = two_boxes(vec![item("노트.txt", &p.note)], vec![]);
+    k.ready_all();
+    k.refresh();
+    let (x, y) = on_picture(1, FAR);
+    k.ui.st().cursor = Some(crate::geom::Point::new(x + 120.0, y + 60.0));
+    for end in [crate::ui::DragEnd::Elsewhere { acted: false }, crate::ui::DragEnd::Cancelled] {
+        let held = k.fence(0).items[0].path.clone();
+        k.ui.st().drag_end = Some(end);
+        let label = k.fence_win(0).spec.label.clone();
+        assert!(k.run(drag_out(&k.sh, &label, &[held.clone()])));
+        assert_eq!(names(&k, 0), vec!["노트.txt"], "{end:?}");
+        assert!(names(&k, 1).is_empty(), "{end:?}: went into the box under the program");
+        assert!(Path::new(&held).exists());
+    }
+}
+
+// 박스 창에 놓였다고 운영체제가 알려 오면, 그 자리를 덮은 창이 있다고 잘못 재더라도 박스가 받는다.
+#[test]
+fn a_drop_the_box_window_received_goes_into_that_box() {
+    let p = desk();
+    let k = two_boxes(vec![item("노트.txt", &p.note)], vec![]);
+    k.ready_all();
+    k.refresh();
+    let (x, y) = on_picture(1, FAR);
+    k.ui.st().cursor = Some(crate::geom::Point::new(x + 120.0, y + 60.0));
+    k.desk.st().foreign = Some(true);
+    k.ui.st().drag_end = Some(crate::ui::DragEnd::OnBox);
+    let held = k.fence(0).items[0].path.clone();
+    let label = k.fence_win(0).spec.label.clone();
+    assert!(k.run(drag_out(&k.sh, &label, &[held])));
+    assert!(names(&k, 0).is_empty());
+    assert_eq!(names(&k, 1), vec!["노트.txt"]);
+}
+
+// 끌어 옮기다 박스를 덮은 프로그램 위에서 손을 뗐다. 밑의 박스로 옮기지 않는다.
+#[test]
+fn releasing_over_a_program_covering_a_box_does_not_move_into_it() {
+    let p = desk();
+    let k = two_boxes(vec![item("노트.txt", &p.note)], vec![]);
+    let note = k.fence(0).items[0].path.clone();
+    let (x, y) = on_picture(1, FAR);
+    k.desk.st().foreign = Some(true);
+    k.h().transfer("a", &note, x + 120.0, y + 60.0, &[]);
+    assert_eq!(names(&k, 0), vec!["노트.txt"]);
+    assert!(names(&k, 1).is_empty());
+    assert!(Path::new(&note).exists());
+}
+
 #[test]
 fn sends_to_the_bin_as_a_separate_item_even_with_the_same_name() {
     let p = desk();
@@ -265,6 +318,7 @@ fn sends_to_the_bin_as_a_separate_item_even_with_the_same_name() {
     k.ready_all();
     k.refresh();
     let held = k.fence(0).items[0].path.clone();
+    k.ui.st().drag_end = Some(crate::ui::DragEnd::OnBox);
     let (x, y) = on_picture(0, FAR);
     k.ui.st().cursor = Some(crate::geom::Point::new(x, y));
     let label = k.fence_win(0).spec.label.clone();

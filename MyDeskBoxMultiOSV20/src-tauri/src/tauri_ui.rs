@@ -502,7 +502,7 @@ impl Ui for TauriUi {
         Box::pin(async move { rx.await.ok().flatten() })
     }
 
-    fn drag_out(&self, owner: &str, files: Vec<String>, icon: Option<Picture>) -> BoxFut<bool> {
+    fn drag_out(&self, owner: &str, files: Vec<String>, icon: Option<Picture>) -> BoxFut<Option<crate::ui::DragEnd>> {
         let me = self.app.state::<Arc<TauriUi>>().inner().clone();
         let owner = owner.to_string();
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -510,7 +510,7 @@ impl Ui for TauriUi {
             let done = me.start_drag(&owner, &files, icon.as_ref());
             let _ = tx.send(done);
         });
-        Box::pin(async move { rx.await.unwrap_or(false) })
+        Box::pin(async move { rx.await.ok().flatten() })
     }
 
     fn blocking(&self, work: Box<dyn FnOnce() -> bool + Send>) -> BoxFut<bool> {
@@ -624,7 +624,7 @@ impl TauriUi {
     }
 
     // 메인 스레드에서 돈다.
-    fn start_drag(&self, owner: &str, files: &[String], icon: Option<&Picture>) -> bool {
+    fn start_drag(&self, owner: &str, files: &[String], icon: Option<&Picture>) -> Option<crate::ui::DragEnd> {
         #[cfg(windows)]
         {
             let hwnd = windows::Win32::Foundation::HWND(self.handle(owner) as isize as *mut std::ffi::c_void);
@@ -632,8 +632,9 @@ impl TauriUi {
         }
         #[cfg(not(windows))]
         {
-            let Some(win) = self.window(owner) else { return false };
-            return crate::shell::start_drag(&win, files, icon);
+            // 여기서는 운영체제가 어디에 놓였는지 알려 주지 않는다. 박스 창에 놓은 것은 창이 받아 알린다.
+            let win = self.window(owner)?;
+            return crate::shell::start_drag(&win, files, icon).then_some(crate::ui::DragEnd::Elsewhere { acted: true });
         }
     }
 
