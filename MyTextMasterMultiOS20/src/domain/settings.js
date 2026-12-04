@@ -80,7 +80,10 @@ export const DEFAULTS = Object.freeze({
   autoSave: false,
   autoSaveSeconds: 30,
   restoreSession: true,
-  defaultKind: 'markdown',
+  // What Ctrl+N, the + tab and New create: plain text (.txt) unless the user picks Markdown or HTML.
+  defaultKind: 'text',
+  // 2 since 1.0.2: older versions stored defaultKind 'markdown' as the default (moved once to 'text').
+  defaultKindRev: 2,
   // start page
   showStartPage: true,
   startLayout: null,
@@ -160,7 +163,10 @@ export function normalizeSettings(raw) {
     autoSave: bool(r.autoSave, d.autoSave),
     autoSaveSeconds: clamp(r.autoSaveSeconds, 5, 600, d.autoSaveSeconds),
     restoreSession: bool(r.restoreSession, d.restoreSession),
-    defaultKind: oneOf(r.defaultKind, ['markdown', 'html', 'text'], d.defaultKind),
+    // Before 1.0.2 every saved settings object carried the old default 'markdown': it becomes 'text' once;
+    // a kind chosen after that (defaultKindRev 2) is kept.
+    defaultKind: r.defaultKindRev >= 2 || r.defaultKind === 'html' ? oneOf(r.defaultKind, ['markdown', 'html', 'text'], d.defaultKind) : d.defaultKind,
+    defaultKindRev: 2,
     showStartPage: bool(r.showStartPage, d.showStartPage),
     startLayout: r.startLayout && typeof r.startLayout === 'object' ? r.startLayout : null,
     startCardOpacity: clamp(r.startCardOpacity, 0, 100, d.startCardOpacity),

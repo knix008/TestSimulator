@@ -113,7 +113,7 @@ The top row has **Show the start page at start**, **Start page settings** and **
 
 ### New and open
 
-- **New** (`Ctrl+N`): the kind in Settings ("New document kind", Markdown by default). The `+` on the tab row or a double-click on its empty part does the same.
+- **New** (`Ctrl+N`): the kind in Settings ("New document kind": plain text `.txt` by default; Markdown or HTML can be chosen). The `+` on the tab row or a double-click on its empty part does the same.
 - **New from template** and **New from clipboard** (the kind is guessed).
 - **Open…** (`Ctrl+O`): several files at once. Files dropped on the window from a file manager open too.
 - The kind comes from the extension: Markdown (`.md` …), HTML (`.html` …), text (`.txt` and code and configuration files), **CSV / TSV** (as a grid), **pictures**, **video**, **audio**, **PDF** (in a viewer) and binary files (in the hex editor).

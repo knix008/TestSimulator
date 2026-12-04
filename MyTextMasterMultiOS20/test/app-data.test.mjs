@@ -190,3 +190,12 @@ test("the user's guide has pictures: every one exists, both languages show the s
   }
   assert.deepEqual(pictures.ko, pictures.en, 'the Korean and English guides show different pictures');
 });
+
+test('new document kind: plain text by default; the old stored default (markdown) moves to text once, a later choice stays', async () => {
+  const { normalizeSettings } = await import('../src/domain/settings.js');
+  assert.equal(normalizeSettings({}).defaultKind, 'text');
+  assert.equal(normalizeSettings({ defaultKind: 'markdown' }).defaultKind, 'text', 'settings saved by 1.0.0 keep Markdown');
+  assert.equal(normalizeSettings({ defaultKind: 'html' }).defaultKind, 'html', 'an old HTML choice was lost');
+  const chosen = normalizeSettings({ ...normalizeSettings({}), defaultKind: 'markdown' });
+  assert.equal(normalizeSettings(chosen).defaultKind, 'markdown', 'Markdown chosen after 1.0.2 was reset');
+});

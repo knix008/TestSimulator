@@ -1269,6 +1269,8 @@ check('tab row: + and < > are always shown; with many tabs > scrolls the row and
   await page.click('#tabs [data-tab-add]');
   await wait(150);
   expect((await app(`return app.state.docs.length;`)) === count + 1, '+ did not open a new document');
+  const made = await app(`const d = app.activeDoc(); return d.kind + ' ' + d.name;`);
+  expect(/^text .*\.txt$/.test(made), `+ made "${made}", not a plain text (.txt) document`);
 });
 
 check('emoji palette under the left panel: a click types the emoji at the cursor, categories switch, recent list, fold', async () => {
