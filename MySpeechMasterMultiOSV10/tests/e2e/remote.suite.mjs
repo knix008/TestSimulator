@@ -224,6 +224,9 @@ export async function run(url, test) {
       await endShow();
       await setRemote({ gesture: 'double', gestureAction: 'black', doubleMs: 400 });
       await press('F5', 'F5', 0, 700);
+      // the show must be up and taking keys before the two quick presses (a busy machine starts it later)
+      for (let i = 0; i < 40 && !(await eng('e.index === 0 && !e.busy')); i++) await sleep(100);
+      await sleep(250);
       await down('.', 'Period'); await up('.', 'Period'); await sleep(90); await down('.', 'Period'); await up('.', 'Period'); await sleep(600);
       ok(await eng('e.tool') === 'laser' && (await eng('e.mode')) === null, 'double press → laser');
       await press('.', 'Period', 0, 700);
