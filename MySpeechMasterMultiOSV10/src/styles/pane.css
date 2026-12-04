@@ -97,3 +97,20 @@
 #right-panel .seg.seg-wrap { height: auto; }
 #right-panel :is(.effect-item, .layout-item) > span:not([class*="prev"]):not(.an-k) { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; text-align: left !important; align-self: stretch; max-width: 100%; }
 #right-panel .insp-row.same-as-head > label { visibility: hidden; }   /* repeats the section heading (inspectorExtra.js tidyPane) */
+
+/* Task Pane › Design (designfile/designPane.js): galleries as cards */
+#right-panel .dp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+#right-panel .dp-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 3px 4px; min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-primary); color: var(--text-primary); cursor: pointer; font: inherit; }
+#right-panel .dp-card:hover { border-color: var(--accent); background: var(--btn-hover); }
+#right-panel .dp-card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#right-panel .dp-card .dp-pic { display: inline-flex; width: 44px; height: 34px; } #right-panel .dp-card .dp-pic svg { width: 44px; height: 34px; }
+#right-panel .dp-card .dp-lbl { font-size: 11px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#right-panel .dp-card.dp-cmd { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; gap: 8px; padding: 4px 8px; }
+#right-panel .dp-card.dp-cmd .dp-pic, #right-panel .dp-card.dp-cmd .dp-pic svg { width: 18px; height: 18px; }
+#right-panel .dp-card.dp-cmd .dp-lbl { font-size: 12px; }
+#right-panel .dp-sub { grid-column: 1 / -1; font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-top: 2px; }
+#right-panel .dp-rule { grid-column: 1 / -1; height: 1px; background: var(--border); }
+#right-panel .dp-scope { margin-bottom: 6px; }
+#right-panel .dp-card { position: relative; }
+#right-panel .dp-remove { position: absolute; top: 1px; right: 3px; width: 14px; height: 14px; line-height: 13px; text-align: center; border-radius: 3px; font-size: 13px; color: #fff; background: #e81123; cursor: pointer; }
+#right-panel .dp-remove:hover { filter: brightness(1.15); }

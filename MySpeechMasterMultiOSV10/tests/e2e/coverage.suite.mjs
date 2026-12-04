@@ -1280,11 +1280,11 @@ export async function run(url, test) {
       ok(await E('document.querySelectorAll("#checker-pane .chk-item, #checker-pane .a11y-item, #checker-pane li").length') >= 1, 'findings');
       noErrors();
     });
-    await T('help', 'HELP-007', 'About shows the name and version 1.0.0', async () => {
+    await T('help', 'HELP-007', 'About shows the name and version 1.0.1', async () => {
       await cmd('about');
       await waitDlg('about');
       const txt = await E('document.querySelector("#about-overlay").textContent');
-      ok(/MySpeechMaster/.test(txt) && /1\.0\.0/.test(txt), txt.slice(0, 200));
+      ok(/MySpeechMaster/.test(txt) && /1\.0\.1/.test(txt), txt.slice(0, 200));
       await closeDlg('about');
     });
 

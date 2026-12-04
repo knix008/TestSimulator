@@ -97,7 +97,7 @@ async function doRender() {
   };
   for (const id of CARD_ORDER) host.appendChild(cards[id]());
   const foot = h('div', 'sp-foot');
-  foot.innerHTML = `${icon('info')}<span>MySpeechMaster <b>V1.0.0</b> · ${escapeHtml(t('sp.footer'))}</span><span class="grow"></span><span>© SHKWON</span>`;
+  foot.innerHTML = `${icon('info')}<span>MySpeechMaster <b>V1.0.1</b> · ${escapeHtml(t('sp.footer'))}</span><span class="grow"></span><span>© SHKWON</span>`;
   inner.append(tools, host, foot);
   root.appendChild(inner);
   renderStartPage.rebuild = (id) => { const el = host.querySelector(`:scope > .sp-card[data-card="${id}"]`); if (!el) return; const fresh = cards[id](); el.querySelector('.sp-card-body').replaceWith(fresh.querySelector('.sp-card-body')); const ex = el.querySelector('.sp-card-head .sp-extra'); const fx = fresh.querySelector('.sp-card-head .sp-extra'); if (ex && fx) ex.replaceWith(fx); const cn = el.querySelector('.sp-card-head .cnt'); const fc = fresh.querySelector('.sp-card-head .cnt'); if (cn && fc) cn.replaceWith(fc); lazyThumbs(el); };
@@ -164,7 +164,7 @@ function card(id, ic, title, count, body, { bare = false, extra = null, fixed = 
 function heroBody() {
   const box = h('div', 'sp-hero');
   const tips = TIPS[getLang()] || TIPS.en;
-  box.innerHTML = `<img src="./assets/icon.png" alt="" draggable="false"><div class="sp-hero-text"><h1>MySpeechMaster <small>V1.0.0</small></h1><p>${escapeHtml(t('app.desc'))}</p>`
+  box.innerHTML = `<img src="./assets/icon.png" alt="" draggable="false"><div class="sp-hero-text"><h1>MySpeechMaster <small>V1.0.1</small></h1><p>${escapeHtml(t('app.desc'))}</p>`
     + `<div class="sp-tip">${icon('lightbulb')}<span><b>${escapeHtml(t('sp.tip'))}</b> ${escapeHtml(tips[tipIdx % tips.length])}</span><button type="button" class="sp-link more">${icon('chevronRight')}${escapeHtml(t('sp.more'))}</button></div></div><div class="sp-hero-btns"></div>`;
   box.querySelector('.more').addEventListener('click', () => { tipIdx++; refreshCard('hero'); });
   box.querySelector('.sp-hero-btns').append(btn('help', t('cmd.guide'), () => run('guide')), btn('lightbulb', t('tour.title'), () => run('tour')), btn('new', t('cmd.new'), () => run('new'), { primary: true }));

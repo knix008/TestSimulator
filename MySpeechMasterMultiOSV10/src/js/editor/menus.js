@@ -165,22 +165,33 @@ export function allMenuDefs() {
       sub(t('tabs.menu'), 'tabs', tabsMenu), SEP,
       sub(t('cmd.uiTheme'), 'theme', uiThemeMenu), sub(t('cmd.language'), 'translate', langMenu),
     ] },
+    // Insert, by kind (user rule 2026-12-04: a short top level; every command is still here, one level down)
     { id: 'insert', label: 'menu.insert', icon: 'plus', items: () => [
-      sub(t('cmd.newSlide'), 'newSlide', () => [...layoutItems((l, m) => ops.addSlide(l, { master: m })), SEP, item('reuseSlides')]), item('reuseSlides'), item('duplicateSlide'), SEP,   // Reuse Slides: package textmore
-      item('textBox'), sub(t('cmd.shape'), 'shape', shapeMenu), item('image'), ...(onlEnabled('onlinePictures') ? [item('onlinePictures'), item('stockImages')] : []), item('photoAlbum'), item('editPhotoAlbum'), sub(t('pic.screenshot'), 'picScreenshot', () => screenshotMenu(item)), item('table'), item('tblDrawTable'), item('tblSheet'), item('tblPasteTable'), sub(t('cmd.chart'), 'chart', chartMenu),   // tblDrawTable … tblPasteTable: package tables
-      sub(t('cmd.diagram'), 'diagram', () => [...smartMenu(), SEP, item('convertToDiagram'), item('diagramToText'), item('diagramToShapes')]), item('icon'), item('imageLibrary'), ...mediaInsertItems(), ...dfInsertItems(), item('insertObject'), sub(t('onl.addins'), 'onlAddins', () => addinMenuItems(item)), SEP,   // dfInsertItems: package designfile (Image Gallery)
-      sub(t('cmd.line'), 'line', [item('line'), item('arrow'), item('doubleArrow'), item('elbow'), item('curved')]), item('pen'), SEP,
-      sub(t('cmd.zoom'), 'zoomSlide', [item('zoomSummary'), item('zoomSection'), item('zoomSlide')]), sub(t('cmd.actionButton'), 'action', actionButtonItems), item('actionSettings'), SEP,   // package show
-      item('link'), item('comment'), item('artText'), item('equation'), item('inlineEquation'), item('inkEquation'), item('symbol'), item('date'), item('slideNumber'), ...tmFieldItems(item), item('headerFooter'),   // inline equation, fields: package textmore
+      sub(t('cmd.newSlide'), 'newSlide', () => [...layoutItems((l, m) => ops.addSlide(l, { master: m })), SEP, item('reuseSlides'), item('duplicateSlide')]), SEP,   // Reuse Slides: package textmore
+      sub(t('mg.text'), 'textBox', () => [item('textBox'), item('artText'), SEP, item('date'), item('slideNumber'), ...tmFieldItems(item), item('headerFooter')]),   // fields: package textmore
+      sub(t('mg.shapesLines'), 'shape', () => [sub(t('cmd.shape'), 'shape', shapeMenu), sub(t('cmd.line'), 'line', [item('line'), item('arrow'), item('doubleArrow'), item('elbow'), item('curved')]), item('pen')]),
+      sub(t('mg.pictures'), 'image', () => [item('image'), ...(onlEnabled('onlinePictures') ? [item('onlinePictures'), item('stockImages')] : []), SEP, item('icon'), item('imageLibrary'), sub(t('pic.screenshot'), 'picScreenshot', () => screenshotMenu(item)), SEP, item('photoAlbum'), item('editPhotoAlbum'), ...dfInsertItems()]),   // dfInsertItems: package designfile (Image Gallery)
+      sub(t('menu.table'), 'table', () => [item('table'), item('tblDrawTable'), item('tblSheet'), item('tblPasteTable')]),   // package tables
+      sub(t('cmd.chart'), 'chart', chartMenu),
+      sub(t('cmd.diagram'), 'diagram', () => [...smartMenu(), SEP, item('convertToDiagram'), item('diagramToText'), item('diagramToShapes')]),
+      sub(t('mg.media'), 'video', () => mediaInsertItems()), SEP,
+      sub(t('mg.links'), 'link', () => [item('link'), SEP, sub(t('cmd.zoom'), 'zoomSlide', [item('zoomSummary'), item('zoomSection'), item('zoomSlide')]), sub(t('cmd.actionButton'), 'action', actionButtonItems), item('actionSettings')]),   // package show
+      sub(t('mg.math'), 'equation', () => [item('equation'), item('inlineEquation'), item('inkEquation'), SEP, item('symbol')]),   // inline equation: package textmore
+      sub(t('mg.objects'), 'insertObject', () => [item('insertObject'), sub(t('onl.addins'), 'onlAddins', () => addinMenuItems(item))]), SEP,
+      item('comment'),
     ] },
     { id: 'draw', label: 'menu.draw', icon: 'drawTab', items: drawMenuItems },   // package draw: the Draw tab
     { id: 'design', label: 'menu.dfDesign', icon: 'dfDesignTab', items: designMenuItems },   // package designfile: the Design tab
+    // Format, by what is formatted (user rule 2026-12-04); the details of the selection are in the Task Pane
     { id: 'format', label: 'menu.format', icon: 'format', items: () => [
-      sub(t('cmd.font'), 'bold', [item('bold'), item('italic'), item('underline'), item('strike'), item('sup'), item('sub'), SEP, item('bigger'), item('smaller'), item('clearFormat')]),
-      textAlignMenu(),
-      item('bullets'), item('numbering'), item('indent'), item('outdent'), item('convertToDiagram'), ...textFormatMenu(), SEP,
-      tmStyleMenu(item), tmDiagramMenu(item), tmEquationMenu(item), item('autoCorrectOptions'), SEP,   // package textmore
-      item('copyStyle'), item('pasteStyle'), item('formatPainter'), sub(t('tx.eyedropper'), 'eyedropper', eyedropperMenu), SEP, sub(t('menu.table'), 'table', () => tableMenuItems(item)), sub(t('tx.mergeShapes'), 'mergeShapes', mergeMenu), item('editPoints'), item('toFreeform'), item('breakApart'), SEP, item('crop'), item('replaceImage'), sub(t('pic.picture'), 'picFormat', () => pictureMenu(item)), sub(t('fl.graphics'), 'flGraphicsStyles', () => [item('graphicsFill'), item('graphicsOutline'), item('graphicsStyles'), item('convertToShape'), item('graphicsReset')]), item('moreColors'), SEP, sub(t('cmd.chart'), 'chart', chartContextItems), sub(t('cmd.deckTheme'), 'theme', deckThemeMenu), item('background'), item('designSuggest'), SEP, ...dfFormatItems(),   // dfFormatItems: package designfile
+      sub(t('cmd.font'), 'bold', () => [item('bold'), item('italic'), item('underline'), item('strike'), item('sup'), item('sub'), SEP, item('bigger'), item('smaller'), item('clearFormat'), SEP, ...(() => { const para = new Set(['paragraphDialog', 'bulletsDialog', 'tabsDialog', 'textOptions'].map((id) => item(id).label)); return textFormatMenu().filter((x) => !x.separator && !para.has(x.label)); })()]),
+      sub(t('mg.paragraph'), 'tAlignL', () => [textAlignMenu(), SEP, item('bullets'), item('numbering'), item('indent'), item('outdent'), SEP, item('paragraphDialog'), item('bulletsDialog'), item('tabsDialog'), item('textOptions'), item('autoCorrectOptions')]),
+      tmStyleMenu(item), sub(t('cmd.diagram'), 'diagram', () => [item('convertToDiagram'), tmDiagramMenu(item)]), tmEquationMenu(item), SEP,   // package textmore
+      sub(t('mg.copyFormat'), 'formatPainter', () => [item('copyStyle'), item('pasteStyle'), item('formatPainter'), sub(t('tx.eyedropper'), 'eyedropper', eyedropperMenu)]),
+      sub(t('cmd.shape'), 'shape', () => [sub(t('tx.mergeShapes'), 'mergeShapes', mergeMenu), item('editPoints'), item('toFreeform'), item('breakApart'), SEP, item('moreColors')]),
+      sub(t('pic.picture'), 'picFormat', () => [item('crop'), item('replaceImage'), sub(t('pic.picture'), 'picFormat', () => pictureMenu(item)), sub(t('fl.graphics'), 'flGraphicsStyles', () => [item('graphicsFill'), item('graphicsOutline'), item('graphicsStyles'), item('convertToShape'), item('graphicsReset')]), SEP, ...dfFormatItems()]),   // dfFormatItems: package designfile
+      sub(t('menu.table'), 'table', () => tableMenuItems(item)), sub(t('cmd.chart'), 'chart', chartContextItems), SEP,
+      item('background'), item('designPane'),
     ] },
     { id: 'arrange', label: 'menu.arrange', icon: 'front', items: () => [
       item('front'), item('forward'), item('backward'), item('back'), SEP,

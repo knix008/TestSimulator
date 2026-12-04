@@ -76,6 +76,15 @@ function reporter(cat, results, t0) {
   };
 }
 
+// A test that does not finish (a page that never answers) fails after TEST_TIMEOUT instead of stopping the
+// whole run; MSM_TEST_TIMEOUT=<ms> changes it.
+const TEST_TIMEOUT = Number(process.env.MSM_TEST_TIMEOUT) || 180000;
+const SUITE_TIMEOUT = Number(process.env.MSM_SUITE_TIMEOUT) || 1800000;
+function withTimeout(promise, ms, what) {
+  let tm;
+  return Promise.race([promise, new Promise((_, rej) => { tm = setTimeout(() => rej(Object.assign(new Error(`${what} did not finish in ${Math.round(ms / 1000)} s (timed out)`), { timedOut: true })), ms); })]).finally(() => clearTimeout(tm));
+}
+async function timedLimit(fn, ms = TEST_TIMEOUT) { const t = performance.now(); try { await withTimeout(Promise.resolve().then(fn), ms, 'the test'); return { ok: true, ms: performance.now() - t }; } catch (e) { return { ok: false, ms: performance.now() - t, error: e?.stack || String(e), timedOut: !!e?.timedOut }; } }
 async function timed(fn) { const t = performance.now(); try { await fn(); return { ok: true, ms: performance.now() - t }; } catch (e) { return { ok: false, ms: performance.now() - t, error: e?.stack || String(e) }; } }
 
 // ── categories ──
@@ -123,11 +132,20 @@ async function runWeb(report) {
       if (suiteFilter && !suiteFilter.test(f)) continue;
       const suite = await import(pathToFileURL(path.join(dir, f)).href);
       const prefix = f === 'web.suite.mjs' ? '' : `${f.replace('.suite.mjs', '')}:`;
-      await suite.run(`http://127.0.0.1:${port}/`, async (group, name, fn) => {
+      // two tests in a row that time out: the suite's page is stuck — its other tests fail at once, the suite ends
+      let timeouts = 0;
+      const run = suite.run(`http://127.0.0.1:${port}/`, async (group, name, fn) => {
         // set-up cases (boot, new document) always run so a filtered case has its starting state
         if (only && !only.test(`${prefix}${group} ${name}`) && !['boot', 'document', 'objects', 'text', 'setup'].includes(group)) return;
-        report({ group: `${prefix}${group}`, name, ...(await timed(fn)) });
+        if (timeouts >= 2) { report({ group: `${prefix}${group}`, name, ok: false, ms: 0, error: 'not run: the suite stopped answering (two tests in a row timed out)' }); return; }
+        const r = await timedLimit(fn);
+        timeouts = r.timedOut ? timeouts + 1 : 0;
+        report({ group: `${prefix}${group}`, name, ...r });
       });
+      try { await withTimeout(run, SUITE_TIMEOUT, `suite ${f}`); } catch (e) {
+        report({ group: `${prefix}suite`, name: `${f} finishes`, ok: false, ms: SUITE_TIMEOUT, error: e?.stack || String(e) });
+        try { (await import(pathToFileURL(path.join(root, 'tests', 'e2e', 'cdp.mjs')).href)).killAll(); } catch { /* */ }
+      }
     }
   } finally {
     try { if (process.platform === 'win32') spawnSync('C:/Windows/System32/taskkill.exe', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore' }); else server.kill(); } catch { /* */ }

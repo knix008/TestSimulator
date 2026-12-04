@@ -20,14 +20,9 @@ export function designMenuItems() {
 }
 function designRows() {
   return [
-    sub(t('df.themes'), 'theme', () => D.themesMenu()),
-    sub(t('df.applySelected'), 'dfApplySelected', () => D.themesSelectedMenu()),
-    sub(t('df.variants'), 'dfVariants', () => D.variantsMenu()),
-    SEP,
-    sub(t('df.colors'), 'dfColors', () => D.colorsMenu()),
-    sub(t('df.fonts'), 'dfFonts', () => D.fontsMenu()),
-    sub(t('df.effects'), 'dfEffects', () => D.effectsMenu()),
-    sub(t('df.bgStyles'), 'dfBgStyles', () => D.bgStylesMenu()),
+    // the galleries (themes, variants, colours, fonts, effects, background styles) are cards in the Task Pane's
+    // Design tab (designPane.js) — the menu keeps the way there and the dialogs
+    item('designPane'),
     SEP,
     item('dfCustomizeColors'), item('dfCustomizeFonts'), SEP,
     item('dfSaveTheme'), item('dfBrowseThemes'), item('dfBrowseThemesSelected'), SEP,

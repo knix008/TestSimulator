@@ -1,6 +1,6 @@
 # MySpeechMaster — Architecture
 
-MySpeechMaster 1.0.0 is a presentation program (PPTX / ODP compatible) for Windows, macOS,
+MySpeechMaster 1.0.1 is a presentation program (PPTX / ODP compatible) for Windows, macOS,
 Linux and the Web. The desktop app is a Tauri 2 shell; the GUI, popup and documentation style
 follow MyImageViewerMutlOSV10.
 

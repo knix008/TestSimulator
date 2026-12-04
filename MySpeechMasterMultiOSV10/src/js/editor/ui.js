@@ -86,6 +86,7 @@ export const ui = {
   },
   setLeftTab(tab) {
     this.leftTab = tab;
+    $('left-stack')?._stack?.setActive?.('nav');   // the slides / outline / selection section is the one shown (activity bar)
     for (const b of document.querySelectorAll('#left-tabs .panel-tab')) b.classList.toggle('active', b.dataset.tab === tab);
     $('slides-list').hidden = tab !== 'slides';
     $('outline-view').hidden = tab !== 'outline';

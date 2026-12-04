@@ -54,7 +54,7 @@ export async function launch({ width = 1500, height = 950, headless = true, extr
 
 // Browsers still open when the runner exits (a suite threw before its finally, Ctrl+C, a crash) are killed too.
 const live = new Set();
-function killAll() { for (const b of live) kill(b.proc, b.profile); live.clear(); }
+export function killAll() { for (const b of live) kill(b.proc, b.profile); live.clear(); }
 process.on('exit', killAll);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killAll(); process.exit(130); });
 

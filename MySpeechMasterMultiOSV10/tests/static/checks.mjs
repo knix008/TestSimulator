@@ -156,16 +156,17 @@ export const tests = [
       fail([...onlyKo.map((x) => `${ko} only: ${x}`), ...onlyEn.map((x) => `${en} only: ${x}`)], 'pictures used in one language only');
     }
   } },
-  { group: 'version', name: 'the version is 1.0.0 everywhere', run: async () => {
+  { group: 'version', name: 'the version is 1.0.1 everywhere', run: async () => {
     const pkg = JSON.parse(read(path.join(root, 'package.json')));
     const conf = JSON.parse(read(path.join(root, 'src-tauri', 'tauri.conf.json')));
     const cargo = read(path.join(root, 'src-tauri', 'Cargo.toml'));
     const bad = [];
-    if (pkg.version !== '1.0.0') bad.push(`package.json ${pkg.version}`);
-    if (conf.version !== '1.0.0') bad.push(`tauri.conf.json ${conf.version}`);
-    if (!/^version = "1\.0\.0"/m.test(cargo)) bad.push('src-tauri/Cargo.toml');
+    if (pkg.version !== '1.0.1') bad.push(`package.json ${pkg.version}`);
+    if (conf.version !== '1.0.1') bad.push(`tauri.conf.json ${conf.version}`);
+    if (!/^version = "1\.0\.1"/m.test(cargo)) bad.push('src-tauri/Cargo.toml');
+    if (!/^version = "1\.0\.1"/m.test(read(path.join(root, 'core', 'Cargo.toml')))) bad.push('core/Cargo.toml');
     if (conf.productName !== 'MySpeechMaster') bad.push(`productName ${conf.productName}`);
-    if (!read(path.join(src, 'index.html')).includes('V1.0.0')) bad.push('index.html brand');
+    if (!read(path.join(src, 'index.html')).includes('V1.0.1')) bad.push('index.html brand');
     fail(bad, 'version mismatches');
   } },
   { group: 'features', name: 'every feature in tests/features.mjs is covered by at least one existing test', run: async () => {

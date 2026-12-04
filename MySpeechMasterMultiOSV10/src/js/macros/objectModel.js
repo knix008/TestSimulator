@@ -143,7 +143,7 @@ export class Application extends Base {
   constructor(ctx) { super(); this.ctx = ctx; ctx.app = this; this._pres = new Presentation(ctx); }
   get Name() { return 'MySpeechMaster'; }
   get Version() { return '16.0'; }
-  get Build() { return '1.0.0'; }
+  get Build() { return '1.0.1'; }
   get OperatingSystem() { return this.ctx.host.os || 'MySpeechMaster'; }
   get Caption() { return `${this.ctx.doc.title || 'Presentation'} - MySpeechMaster`; }
   get Visible() { return -1; }

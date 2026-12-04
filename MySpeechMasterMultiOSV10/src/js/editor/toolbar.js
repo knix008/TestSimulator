@@ -16,12 +16,14 @@ const items = (...ids) => () => ids.map((id) => (id ? menuItem(id) : { separator
 const GROUPS = [
   ['new', 'open', { split: 'save', menu: items('save', 'saveAs', null, 'exportDoc') }, 'print', 'exportDoc'],   // exportDoc: package exportdoc (File › Export…)
   ['undo', 'redo', 'formatPainter'],   // formatPainter: package text
-  [{ split: 'newSlide', menu: () => menus.layoutItems((l, m) => ops.addSlide(l, { master: m })) }, { id: 'layout', icon: 'layout', label: 'cmd.layout', menu: () => menus.layoutItems((l, m) => ops.setLayout(l, undefined, m)) }],
+  // New Slide ▾: the layouts for a new slide, then Layout › to change the current one (the bar stays within 1500 px)
+  [{ split: 'newSlide', menu: () => [...menus.layoutItems((l, m) => ops.addSlide(l, { master: m })), { separator: true }, { label: t('cmd.layout'), icon: icon('layout'), submenu: () => menus.layoutItems((l, m) => ops.setLayout(l, undefined, m)) }] }],
   ['textBox', { id: 'shapeMenu', icon: 'shape', label: 'cmd.shape', menu: menus.shapeMenu }, { split: 'image', menu: items('image', 'icon', 'imageLibrary', 'screenshot') }, 'table', { id: 'chartMenu', icon: 'chart', label: 'cmd.chart', menu: menus.chartMenu },
     { id: 'smartMenu', icon: 'diagram', label: 'cmd.diagram', menu: menus.smartMenu }, { split: 'video', menu: items('video', 'audio', 'screenRecording') }, { split: 'line', menu: items('line', 'arrow', 'doubleArrow', 'elbow', 'curved', null, 'pen') }, 'drawTab'],   // drawTab: package draw
   [{ split: 'front', menu: items('front', 'forward', 'backward', 'back') }, { id: 'alignMenu', icon: 'alignC', label: 'cmd.align', menu: items('alignL', 'alignC', 'alignR', 'alignT', 'alignM', 'alignB', null, 'distH', 'distV') },
     { split: 'group', menu: items('group', 'ungroup', 'regroup') }, { split: 'rotateR', menu: items('rotateR', 'rotateL', 'rotateBy', null, 'flipH', 'flipV') }],
   ['rulers', 'grid', 'guides', 'snap'],   // on / off (shown pressed while on): placing things exactly
+  ['designPane'],   // the Design tab: themes, colours, fonts, backgrounds as cards
   [{ split: 'addAnim', menu: items('addAnim', 'animPane', null, 'transition', 'moreTransitions') }],   // animations and slide transitions in one place (the Task Pane tabs)
   [{ split: 'playStart', play: true, menu: items('playStart', 'playCurrent', 'presenterView', 'rehearse', 'setupShow') }],
   [{ id: 'aiMenu', icon: 'ai', label: 'menu.ai', menu: () => menus.menubarDefs().find((m) => m.id === 'ai').items() }],

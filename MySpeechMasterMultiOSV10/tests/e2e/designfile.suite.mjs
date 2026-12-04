@@ -37,6 +37,42 @@ export async function run(url, runTest) {
       if (await E(`!document.getElementById('menubar-${bar}') && import('/js/editor/menubarFit.js').then((f) => f.openMenuById('${bar}'))`)) await sleep(350); else await clickSel(`#menubar-${bar}`, { wait: 350 });
       await walk(pathLabels);
     };
+    /** Task Pane › Design: a real click on a card of a section (after a sub-heading when one is given); the
+     *  galleries were sub-menus of the Design menu before (user rule 2026-12-04). opts.selected: Apply to the
+     *  selected slides only. */
+    const designCard = async (section, ...labels) => {
+      const opts = typeof labels[labels.length - 1] === 'object' ? labels.pop() : {};
+      await E('window.ContextMenu?.hide?.(); __msm.ui.showInspector("design"); 1');
+      await p.waitFor('document.querySelectorAll("#inspector .dp-card").length > 10', 6000);
+      await sleep(400);   // the pane settles (a click before it redraws it a moment later)
+      const want = !!opts.selected;
+      if ((await E('document.querySelector("#inspector .dp-scope input").checked')) !== want) { await clickSel('#inspector .dp-scope input', { wait: 400 }); await p.waitFor('document.querySelectorAll("#inspector .dp-card").length > 10', 6000); await sleep(300); }
+      // the card: in the section, after the sub-heading when one is given; the same name first, else a name that starts so
+      const find = `(() => {
+        const sec = [...document.querySelectorAll('#inspector .insp-sec')].find((x) => x.querySelector('h4')?.textContent.trim().endsWith(${JSON.stringify(section)}));
+        if (!sec) return 'no section';
+        let kids = [...sec.querySelectorAll('.dp-cards > *')];
+        const sub = ${JSON.stringify(labels.length > 1 ? labels[0] : null)};
+        if (sub) { const i = kids.findIndex((k) => k.classList.contains('dp-sub') && k.textContent.trim() === sub); if (i < 0) return 'no sub-heading'; kids = kids.slice(i + 1); const j = kids.findIndex((k) => k.classList.contains('dp-sub')); if (j >= 0) kids = kids.slice(0, j); }
+        const want = ${JSON.stringify(labels[labels.length - 1])};
+        const cards = kids.filter((k) => k.classList.contains('dp-card'));
+        const lbl = (k) => k.querySelector('.dp-lbl')?.textContent.trim() || '';
+        const card = cards.find((k) => lbl(k) === want) || cards.find((k) => lbl(k).startsWith(want + ' '));
+        if (!card) return 'no card';
+        document.querySelectorAll('[data-dp-pick]').forEach((x) => x.removeAttribute('data-dp-pick'));
+        card.setAttribute('data-dp-pick', '1'); card.scrollIntoView({ block: 'center' }); return true;
+      })()`;
+      let found = null;
+      for (let k = 0; k < 5; k++) {
+        found = await E(find);
+        if (found !== true) { await sleep(200); continue; }
+        await sleep(150);
+        const r = await rect('[data-dp-pick="1"]');
+        if (r && r.w > 0) { await click(r.cx, r.cy, { wait: 400 }); break; }
+      }
+      ok(found === true, `Design › ${section} › ${labels.join(' › ')}: ${found}`);
+      if (want) { await sleep(200); await clickSel('#inspector .dp-scope input', { wait: 300 }); }
+    };
     const walk = async (pathLabels) => {
       for (let i = 0; i < pathLabels.length; i++) {
         let r = null;
@@ -105,7 +141,7 @@ export async function run(url, runTest) {
     // ───────────── Design tab ─────────────
     await test('design', '[F:DF-001] Design › Variants › Variant 3 changes the colours and background of the current master', async () => {
       const before = await doc('JSON.stringify(d.theme.colors)');
-      await menu('design', 'Variants', 'Variant 3');
+      await designCard('Variants', 'Variant 3');
       await sleep(300);
       ok(await doc('d.theme.variant') === 2, `variant 3: ${await doc('d.theme.variant')} ${p.errors.join(' / ')}`);
       ok(await doc('JSON.stringify(d.theme.colors)') !== before, 'colours changed');
@@ -114,7 +150,7 @@ export async function run(url, runTest) {
       noErrors();
     });
     await test('design', '[F:DF-002] Design › Colors › Blue recolours the theme (12 slots) and the slide', async () => {
-      await menu('design', 'Colors', 'Blue');
+      await designCard('Colors', 'Blue');
       await sleep(300);
       ok(await doc('d.theme.colors.accent1') === '#0f6fc6', 'accent 1');
       ok(await doc('d.theme.colorSet') === 'blue');
@@ -133,12 +169,11 @@ export async function run(url, runTest) {
       await sleep(300);
       ok(await doc('d.theme.colors.accent1') === '#123456', 'applied');
       ok(await E('__msm.settings.get("customColorSets").length') === 1 && await E('__msm.settings.get("customColorSets")[0].en') === 'Navy Mine', 'saved');
-      await menu('design', 'Colors', 'Navy Mine');
+      await designCard('Colors', 'Navy Mine');
       await sleep(200);
-      // delete it with the row's × button
-      await clickSel('#menubar-design', { wait: 350 });
-      const c = await rowAt('Colors'); await mouse('mouseMoved', c.x, c.y); await sleep(400);
-      const x = await E(`(() => { const row = [...document.querySelectorAll('.ctx-submenu .ctx-item')].find((r) => r.textContent.includes('Navy Mine')); const b = row?.querySelector('.ctx-remove'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      // delete it with the card's × button (Task Pane › Design › Colors)
+      await sleep(300);
+      const x = await E(`(() => { const row = [...document.querySelectorAll('#inspector .dp-card')].find((r) => r.textContent.includes('Navy Mine')); const b = row?.querySelector('.dp-remove'); b?.scrollIntoView({ block: 'center' }); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
       ok(x, 'remove button');
       await mouse('mouseMoved', x.x, x.y); await sleep(100); await click(x.x, x.y);
       await E('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); 1');
@@ -146,7 +181,7 @@ export async function run(url, runTest) {
       noErrors();
     });
     await test('design', '[F:DF-004] Design › Fonts › Nanum Gothic-Nanum Myeongjo sets Latin and Korean faces', async () => {
-      await menu('design', 'Fonts', 'Nanum Gothic-Nanum Myeongjo');
+      await designCard('Fonts', 'Nanum Gothic-Nanum Myeongjo');
       await sleep(300);
       ok(await doc('d.theme.fonts.eaHeading') === '나눔고딕' && await doc('d.theme.fonts.latinBody') === 'NanumMyeongjo');
       ok(/NanumGothic/.test(await E('getComputedStyle(document.querySelector("#canvas-slide-host .el-ph .el-text-inner span, #canvas-slide-host .el-ph .el-text-inner") || document.body).fontFamily + " " + __msm.store.doc.theme.fonts.heading')), 'heading font');
@@ -165,17 +200,17 @@ export async function run(url, runTest) {
     });
     await test('design', '[F:DF-006] Design › Effects › Extreme Shadow: shapes that use a theme effect style follow it', async () => {
       await E(`(() => { const s = __msm.store.slide.elements.find((e) => e.type === 'shape'); __msm.store.change('ref', (d) => { const x = d.slides[0].elements.find((e) => e.id === s.id); x.effectRef = 2; }); return 1; })()`);
-      await menu('design', 'Effects', 'Extreme Shadow');
+      await designCard('Effects', 'Extreme Shadow');
       await sleep(300);
       ok(await doc('d.theme.effects.length') === 3 && await doc('d.theme.effectSet') === 'extremeShadow');
       ok(await slide(`s.elements.find((e) => e.type === 'shape').shadow.blur`) === 12, 'moderate style on the shape');
       noErrors();
     });
     await test('design', '[F:DF-007] Background Styles: Style 7 on the master, Style 2 on the selected slide only', async () => {
-      await menu('design', 'Background Styles', 'Style 7');
+      await designCard('Background Styles', 'Style 7');
       await sleep(300);
       ok(await doc('d.theme.bgStyle') === 7 && await doc('d.theme.background.type') === 'gradient');
-      await menu('design', 'Background Styles', 'Apply to Selected Slides', 'Style 2');
+      await designCard('Background Styles', 'Apply to Selected Slides', 'Style 2');
       await sleep(300);
       ok(await slide('s.background?.type') === 'solid', 'slide background');
       ok(await doc('d.slides[1].background') === null, 'other slides keep the master');
@@ -194,7 +229,7 @@ export async function run(url, runTest) {
     await test('design', '[F:DF-009] Browse for Themes: a .thmx file chosen in the file dialog is applied', async () => {
       await ensureThmx();
       const acc = await doc('d.theme.colors.accent1');
-      await menu('design', 'Colors', 'Red');
+      await designCard('Colors', 'Red');
       await sleep(200);
       ok(await doc('d.theme.colorSet') === 'red', 'red first');
       await withFiles([thmxFile], () => menu('design', 'Browse for Themes…'));
@@ -205,7 +240,7 @@ export async function run(url, runTest) {
       const n0 = await doc('d.masters.length');
       await E(`(() => { __msm.store.goto(__msm.store.doc.slides[1].id); return 1; })()`);
       await sleep(200);
-      await menu('design', 'Apply Design to Selected Slides', 'Ocean');
+      await designCard('Themes', 'Ocean', { selected: true });
       await sleep(300);
       ok(await doc('d.masters.length') === n0 + 1, 'new master');
       ok(await doc('d.slides[1].master === d.masters.at(-1).id && d.slides[0].master !== d.slides[1].master'), 'only slide 2');
@@ -654,7 +689,7 @@ export async function run(url, runTest) {
     });
     let galId = null;
     await test('showcase', '[F:DF-053] [F:DF-054] Image Gallery: insert two pictures, edit captions and order, swipe / arrows in the show', async () => {
-      await withFiles([path.join(tmp, 'red.png'), path.join(tmp, 'blue.png')], () => menu('insert', 'Image Gallery…'));
+      await withFiles([path.join(tmp, 'red.png'), path.join(tmp, 'blue.png')], () => menu('insert', 'Pictures', 'Image Gallery…'));
       await p.waitFor('__msm.store.selected()[0]?.type === "gallery"', 8000);
       galId = await E('__msm.store.selected()[0].id');
       ok(await slide(`s.elements.find((e) => e.id === '${galId}').images.length`) === 2);
@@ -703,7 +738,7 @@ export async function run(url, runTest) {
     await test('design', 'the Design menu and every new menu row carry colour icons; the menu bar is not clipped', async () => {
       await clickSel('#menubar-design', { wait: 350 });
       const icons = await E(`[...document.querySelectorAll('#context-menu .ctx-item')].filter((r) => r.getClientRects().length).map((r) => !!r.querySelector('.ctx-icon svg'))`);
-      ok(icons.length >= 12 && icons.every(Boolean), `icons ${icons}`);
+      ok(icons.length >= 9 && icons.every(Boolean), `icons ${icons}`);   // the galleries moved to the Task Pane's Design tab
       await E('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); 1');
       const clip = await E(`(() => { const m = document.getElementById('menubar-menus'); return m.scrollWidth - m.clientWidth; })()`);
       ok(clip <= 1, `menu bar overflow ${clip}px`);

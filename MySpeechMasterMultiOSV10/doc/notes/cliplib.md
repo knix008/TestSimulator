@@ -2,9 +2,9 @@
 
 ## 왼쪽 패널 구역 / Left panel sections
 
-**한국어** — 왼쪽 탐색기 패널은 세 구역으로 나뉩니다. 위는 "슬라이드·개요"(슬라이드·개요·선택 탭), 가운데는 "도형 그리기"(텍스트 상자·선·연결선·펜 도구 줄과 모든 도형), 아래는 "이미지 라이브러리"입니다. 구역 사이의 구분선을 마우스로 끌어 높이를 바꾸고, 구분선을 두 번 누르면 원래 크기로 돌아갑니다. 각 구역 제목 표시줄 오른쪽의 접기 단추(또는 제목을 두 번 누르기)로 구역을 접으면 제목만 남고 다른 구역이 그 자리를 차지합니다. 크기와 접힘 상태는 다음 실행 때도 유지됩니다.
+**한국어** — 왼쪽 탐색기 패널의 왼쪽 가장자리에 세로 아이콘 막대가 있고, "슬라이드·개요"(슬라이드·개요·선택 탭), "삽입·도형"(텍스트 상자·선·연결선·펜 도구 줄, 자주 넣는 개체 줄, 모든 도형), "이미지 라이브러리" 단추가 아이콘과 세로 레이블로 나열됩니다. 누른 구역 하나가 패널 높이 전체를 차지하고, 보고 있는 구역을 다시 누르면 패널이 막대만 남기고 접힙니다. 마지막으로 본 구역은 기억됩니다(예전처럼 세 구역을 위아래로 쌓으면 패널이 너무 길어져 바꿨습니다).
 
-**English** — The Navigator panel on the left has three sections: "Slides & Outline" (Slides / Outline / Selection tabs) on top, "Draw Shapes" (a Text Box / lines / connectors / pen tool row and every shape) in the middle and "Image Library" below. Drag a divider between them to change their heights; double-click it to restore the default sizes. The fold button at the right of each section's title bar (or a double-click on the title) collapses that section to its title bar and gives its space to the others; with the middle section folded the divider works between the other two. Sizes and folded states are remembered.
+**English** — A vertical activity bar at the left edge of the Navigator lists "Slides & Outline" (Slides / Outline / Selection tabs), "Insert & Shapes" (a Text Box / lines / connectors / pen tool row, a row of the objects inserted most, every shape) and "Image Library" as icons with vertical labels. The chosen section fills the panel; a second click on the shown one folds the panel down to the bar. The last section shown is remembered (the three stacked sections made the panel too long).
 
 ## 이미지 라이브러리 / Image Library
 

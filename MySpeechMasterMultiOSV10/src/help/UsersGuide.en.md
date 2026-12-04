@@ -1,6 +1,6 @@
 # MySpeechMaster User's Guide
 
-**MySpeechMaster V1.0.0** creates and presents slides, posters, cards and letters.
+**MySpeechMaster V1.0.1** creates and presents slides, posters, cards and letters.
 It is a full presentation editor that opens and saves PPTX (`.pptx` `.ppsx` `.potx` `.ppt`) and OpenDocument (`.odp`) files, and adds an AI assistant, a database library (storing, sharing, co-authoring), spelling / translation / accessibility checks and an image library.
 The same screen runs as a desktop app on Windows, macOS and Linux, and in a web browser. Documents are saved as **`.spch`** files.
 
@@ -90,13 +90,13 @@ The browser shows the same screen, with these differences:
 | Area | Description |
 |---|---|
 | **Search commands** | Type what you want to do (Korean or English) in the menu bar's **Search commands** box (`Alt+Q`): matching commands are listed; ↑ ↓ pick one, `Enter` runs it, `Esc` closes. Commands that cannot run now are greyed; an empty box lists the ones used last. In a narrow window the box shrinks to its magnifier or hides; `Alt+Q` and **Edit › Search Commands** still open it. |
-| **Menu bar** | The **Home** button and the **File · Edit · View · Insert · Draw · Design · Format · Arrange · Slide · Animation · Slide Show · Review · AI · Help** menus. The document title is in the middle, and while co-authoring the other people appear as coloured circles. The three buttons at the right end fold and unfold the **Navigator (left panel) · Bottom Panel · Task Pane (right panel)**. |
+| **Menu bar** | The **Home** button and the **File · Edit · View · Insert · Draw · Design · Format · Arrange · Slide · Animation · Slide Show · Review · AI · Help** menus. The document title is in the middle, and while co-authoring the other people appear as coloured circles. The three buttons at the right end fold and unfold the **Navigator (left panel) · Bottom Panel · Task Pane (right panel)**. The **Insert** menu is grouped into New Slide, Text, Shapes & Lines, Pictures, Table, Chart, Diagram Graphic, Media, Links & Actions, Equations & Symbols and Objects & Add-ins; the **Format** menu into Font, Paragraph, Styles, Diagram Graphic, Equation, Copy Formatting, Shape, Picture, Table and Chart (the commands are one level down). |
 | **Toolbar** | What is used all the time is one button; its relatives are in that button's ▾. New, Open, Save (▾ Save As, Export), Print, Export, Undo, Redo, **Format Painter**, **New Slide** (▾ layouts), **Layout**, Text Box, Shape, Picture (▾ Icon, Image Library, Screenshot), Table, Chart, Diagram Graphic, Video (▾ Audio, Screen Recording), Line (▾ arrows, connectors, Pen), **Draw Tab**, Bring to Front (▾ Forward, Backward, to Back), Align, **Group** (▾ Ungroup, Regroup), **Rotate** (▾ Left, by degrees, flips), the **Rulers / Grid / Guides / Snap to Grid** switches (shown pressed while on), **Animation** (▾ Animation Pane, Transitions), the green **Slide Show** (▾ From Beginning, From Current Slide, Presenter View …) and the AI menu. At the right: **Next Theme** (▾ app theme list, each theme previewed by its colour stripes), language (flag), Settings (the blue gear) and About. The toolbar is never clipped or wrapped. The second line, the **format bar**, starts with **Paste** (▾ Paste Special, Cut, Copy, Duplicate), Cut and Copy, has font, paragraph, fill and line in the middle and **Hyperlink, Memo, Find, Replace** at the end; with a group selected it formats every object in it. |
 | **Document tabs** | One tab per open document. **+** opens a new tab, **< >** at the right end go to the previous / next tab ([chapter 4](#4-document-tabs)). |
-| **Navigator (left panel)** | The **Slides & Outline** section on top (**Slides · Outline · Selection** tabs), the **Draw Shapes** section in the middle ([chapter 10](#10-shapes-lines-pen)) and the **Image Library** section below. Drag a divider between them to change their heights (double-click restores them); the fold button on a section's title collapses it. A folded panel still shows its name and each section's icon with a vertical label on its narrow bar; click a section to open the panel on it (the Task Pane does the same with its tabs). |
-| **Editing area** | The slide in the middle. The **rulers** show a thin red line that follows the mouse. Right-click a ruler for its **units** (px, cm, in, pt) and **origin** (top left or centre; from the centre the numbers count outward), the rulers / grid / guides / snap switches, Add Guide and Grid and Guides…; drag from a ruler to create a **guide**; **smart guides** show alignment while you move objects. The grid draws a fine line every step, a stronger one every 5 steps and dashed orange centre lines. When the window is resized the slide **fits the window** again, even after a zoom of your own (showing or hiding a panel keeps the chosen zoom). |
+| **Navigator (left panel)** | A vertical **activity bar** at its left edge has a button (icon and vertical label) for **Slides & Outline** (**Slides · Outline · Selection** tabs), **Insert & Shapes** ([chapter 10](#10-shapes-lines-pen)) and the **Image Library**. A click shows that section over the whole height of the panel (one at a time); a second click on the shown one folds the panel down to the bar (the bar has no separate fold / expand button), and a section button on the folded bar opens the panel on it. The last section shown is remembered. |
+| **Editing area** | The slide in the middle. The **rulers** show a thin red line that follows the mouse. Right-click a ruler for its **units** (px, cm, in, pt) and **origin** (top left or centre; from the centre the numbers count outward), the rulers / grid / guides / snap switches, Add Guide and Grid and Guides…; drag from a ruler to create a **guide**; **smart guides** show alignment while you move objects. The grid draws a fine line every step, a stronger one every 5 steps and dashed orange centre lines. The grid is laid from the slide centre, so the centre lines fall on strong lines, and **Snap to Grid** snaps to the lines you see. When the window is resized the slide **fits the window** again, even after a zoom of your own (showing or hiding a panel keeps the chosen zoom). |
 | **Bottom panel** | **Speaker Notes · Comments · Checker · Version History · Revisions** tabs. A formatting bar sits above the speaker notes ([chapter 21](#21-speaker-notes-and-find)). |
-| **Task Pane (right panel)** | **Format · Document · Animate · Slide · AI · Review** tabs (**Document** right next to Format). If not all tabs fit, use `‹ ›` at the right of the tab row. The pane keeps its scroll position when the selection changes and its content is redrawn. Every value in the Task Pane applies at once: the object changes while you type a number or a name (no Enter needed), and one Undo takes back what you typed in one field. |
+| **Task Pane (right panel)** | **Format · Document · Animate · Slide · AI · Review** tabs (**Document** right next to Format). If not all tabs fit, use `‹ ›` at the right of the tab row. The pane keeps its scroll position when the selection changes and its content is redrawn. Every value in the Task Pane applies at once: the object changes while you type a number or a name (no Enter needed), and one Undo takes back what you typed in one field. The **Design** tab holds the theme, colour, font, effect and background-style cards. |
 | **Status bar** | Slide n / total, selection count, design theme, save location (new document / file / database), a database icon (!) when the library copy is older than the file, AI status, language, save state, view, zoom bar (−, +, fit). |
 
 Drag panel borders to resize them; sizes and folded states come back the next time.
@@ -240,7 +240,7 @@ The **Document** tab also edits the **theme colours** (bg, text, title, accent1�
 
 ### Design tab
 
-The **Design** menu on the menu bar holds the deck design commands.
+Themes, variants, colours, fonts, effects and background styles are picture cards in **Task Pane › Design** (the toolbar's **Design** button, **Design › Design Pane**): a click applies one, the one in use is outlined. Turn on **Apply Design to Selected Slides** above them to give a theme to the selected slides only; a colour or font set of your own is deleted with the red × on its card. The **Design** menu keeps the Design Pane and the dialogs (customize colours and fonts, save / browse themes, slide size, format background, design ideas).
 
 - **Themes** apply to the master of the current slide. **Apply Design to Selected Slides** gives only the slides selected in the slide list a new master with that design.
 - **Variants**: four versions of each theme (as designed, accents reordered, light / dark counterpart, accent background).
@@ -251,7 +251,7 @@ The **Design** menu on the menu bar holds the deck design commands.
 - **Save Current Theme (.thmx)…** writes a theme file; **Browse for Themes…** applies the theme and design (master decoration, background, text styles) of a .thmx, .potx, .pptx or .spch file to the deck or to the selected slides.
 - **Slide Size…**: units (cm / in / px), width and height, the first slide number, slide orientation and notes & handouts orientation. When the size changes choose **Maximize** (content as large as possible, may run past the edges) or **Ensure Fit** (scaled down to fit).
 
-![Design › Colors](images/en/design-colors.jpg)
+![Task Pane › Design › Colors](images/en/design-colors.jpg)
 
 ---
 
@@ -295,7 +295,7 @@ The Outline tab shows each slide's title and one row per paragraph of every text
 
 ### Reuse Slides
 
-**Insert › Reuse Slides…** (also under New Slide) opens a Task Pane: **Browse** a .spch / .pptx / .odp file, or pick a **Library** deck or an **Open document**. Click a thumbnail to insert that slide after the current one, or **Insert All**. **Keep source formatting** brings the source theme's colours, fonts and background along.
+**Insert › New Slide › Reuse Slides…** (also under New Slide) opens a Task Pane: **Browse** a .spch / .pptx / .odp file, or pick a **Library** deck or an **Open document**. Click a thumbnail to insert that slide after the current one, or **Insert All**. **Keep source formatting** brings the source theme's colours, fonts and background along.
 
 ### View tools: grayscale, grid, New Window
 
@@ -310,7 +310,7 @@ The Outline tab shows each slide's title and one row per paragraph of every text
 
 - Click **Text Box** (`T`), then click the slide to place it or drag to size it. Placeholders take text with one click.
 - Double-click a shape to type inside it. Typing while an object is selected also starts editing.
-- **Format › Font**: **Bold · Italic · Underline · Strikethrough · Superscript · Subscript · Bigger · Smaller · Clear Formatting**. **Format › Text Alignment**: left · center · right · justify. **Bullets · Numbering · Increase Indent · Decrease Indent** (`Tab` / `Shift+Tab`).
+- **Format › Font**: **Bold · Italic · Underline · Strikethrough · Superscript · Subscript · Bigger · Smaller · Clear Formatting**. **Format › Paragraph › Text Alignment**: left · center · right · justify. **Bullets · Numbering · Increase Indent · Decrease Indent** (`Tab` / `Shift+Tab`).
 - Task Pane **Format** tab › **Text**: font, size, colour, highlight, bullet and number styles, line spacing, spacing before / after, vertical alignment, autofit, columns, margins, word wrap. **Quick Styles** apply theme colour combinations in one click.
 
 ![Text formatting](images/en/text-format.jpg)
@@ -318,23 +318,23 @@ The Outline tab shows each slide's title and one row per paragraph of every text
 ### The Font dialog and character formatting
 
 - **Format › Font…**: font, style, size, colour, underline style (single, double, heavy, dotted, dashed, wavy) and colour, strikethrough / double strikethrough, superscript / subscript with offset, small caps / all caps, and a **Character Spacing** tab (expanded / condensed by pt).
-- **Format › Change Case** (Sentence case, lowercase, UPPERCASE, Capitalize Each Word, tOGGLE cASE), **Character Spacing** (Very Tight … Very Loose, More Spacing…), **Highlight** (15 colours, none, eyedropper).
-- **Format › Replace Fonts…** replaces one font with another in the whole document.
-- **Format › Bullets and Numbering…**: bullet / number galleries, size (%), colour, custom character, picture bullets, start at.
+- **Format › Font › Change Case** (Sentence case, lowercase, UPPERCASE, Capitalize Each Word, tOGGLE cASE), **Character Spacing** (Very Tight … Very Loose, More Spacing…), **Highlight** (15 colours, none, eyedropper).
+- **Format › Font › Replace Fonts…** replaces one font with another in the whole document.
+- **Format › Paragraph › Bullets and Numbering…**: bullet / number galleries, size (%), colour, custom character, picture bullets, start at.
 
 ### Paragraph, tabs, ruler, text box options
 
 - **Format › Paragraph…**: alignment, indent before text, first line / hanging, spacing before / after, line spacing (single, 1.5 lines, double, exactly, multiple).
-- **Format › Tabs…**: left, center, right and decimal tab stops and the default spacing.
+- **Format › Paragraph › Tabs…**: left, center, right and decimal tab stops and the default spacing.
 - While editing text the horizontal ruler shows the first-line indent (▽), hanging indent (△) and left indent (▭) markers and the tab stops — drag them. Click the lower half of the ruler to add a tab of the kind chosen in the ruler corner; drag a tab off the ruler to remove it. `Tab` inside a paragraph types a tab, at its start it indents.
-- **Format › Text Box Options…**: vertical alignment, text direction (horizontal, 90°, 270°, stacked, East Asian vertical), autofit (do not autofit, shrink on overflow, resize shape to fit), internal margins, columns (number and spacing), wrap text in shape.
+- **Format › Paragraph › Text Box Options…**: vertical alignment, text direction (horizontal, 90°, 270°, stacked, East Asian vertical), autofit (do not autofit, shrink on overflow, resize shape to fit), internal margins, columns (number and spacing), wrap text in shape.
 
 ![Paragraph](images/en/paragraph.jpg)
 
 ### Format Painter and eyedropper
 
 - **Format Painter** on the toolbar: click to apply once, double-click to keep applying until `Esc`. Click an object to copy its shape and text formatting; select text being edited to apply the character formatting to it. **Copy Style** (`Ctrl+Shift+C`) → **Paste Style** (`Ctrl+Shift+V`) works too.
-- Every colour button's pop-up has an **Eyedropper** that picks any colour on screen (where the system has none you click the slide instead; `Esc` cancels). **Format › Eyedropper** applies it to the fill, line or text colour. For the colour pop-up see [chapter 10](#fill-line-and-the-colour-pop-up).
+- Every colour button's pop-up has an **Eyedropper** that picks any colour on screen (where the system has none you click the slide instead; `Esc` cancels). **Format › Copy Formatting › Eyedropper** applies it to the fill, line or text colour. For the colour pop-up see [chapter 10](#fill-line-and-the-colour-pop-up).
 
 ### Paste Options and Paste Special
 
@@ -343,7 +343,7 @@ The Outline tab shows each slide's title and one row per paragraph of every text
 
 ### AutoCorrect and AutoFit Options
 
-- As you type: straight quotes → smart quotes, `--` → em dash, (c) → ©, 1/2 → ½, 1st → superscript, `- ` / `1. ` at the start of a paragraph → automatic bullets / numbering, URLs and e-mail addresses → hyperlinks, sentence capitals and the Korean / English replacement list. **Format › AutoCorrect Options…** (**Settings › Proofing › AutoCorrect**) turns each option on or off and edits the list.
+- As you type: straight quotes → smart quotes, `--` → em dash, (c) → ©, 1/2 → ½, 1st → superscript, `- ` / `1. ` at the start of a paragraph → automatic bullets / numbering, URLs and e-mail addresses → hyperlinks, sentence capitals and the Korean / English replacement list. **Format › Paragraph › AutoCorrect Options…** (**Settings › Proofing › AutoCorrect**) turns each option on or off and edits the list.
 - When text overflows its placeholder the ⚡ **AutoFit Options** button offers **AutoFit Text to Placeholder, Stop Fitting, Split Text Between Two Slides, Continue on a New Slide, Change to Two Columns**.
 
 ### Styles Pane
@@ -352,9 +352,9 @@ The Outline tab shows each slide's title and one row per paragraph of every text
 
 ### Date & Time, slide number fields, Symbol
 
-- **Insert › Date & Time**: 13 formats in the language you pick (with flags); **Update automatically** inserts a field, otherwise fixed text. The Header & Footer date takes the same format and language.
-- While typing, **Insert › Slide Number Field / Slide Count Field** show the slide's number and the slide count live on every slide.
-- **Insert › Symbol…**: all of Unicode — font (installed fonts on the desktop), subset (Unicode block), search by name (e.g. copyright, arrow), character code (Unicode hex / ASCII decimal), recently used symbols and a **Special Characters** tab (em dash, ©, ®, ™, §, ¶, non-breaking space …). The window stays open for several symbols.
+- **Insert › Text › Date & Time**: 13 formats in the language you pick (with flags); **Update automatically** inserts a field, otherwise fixed text. The Header & Footer date takes the same format and language.
+- While typing, **Insert › Text › Slide Number Field / Slide Count Field** show the slide's number and the slide count live on every slide.
+- **Insert › Equations & Symbols › Symbol…**: all of Unicode — font (installed fonts on the desktop), subset (Unicode block), search by name (e.g. copyright, arrow), character code (Unicode hex / ASCII decimal), recently used symbols and a **Special Characters** tab (em dash, ©, ®, ™, §, ¶, non-breaking space …). The window stays open for several symbols.
 
 ---
 
@@ -366,13 +366,13 @@ The Format tab has **Shape Styles** (42: 7 colours × colored outline, colored f
 
 ### Text effects and Art Text
 
-Select an object with text and open **Format › Text Effects** (or **Text Effects** in the Format tab): 20 **Art Text styles**, **Text Fill** (solid, gradient, picture, none), **Text Outline**, shadow, glow, reflection, bevel, 3-D rotation and **Transform** (33 warps: arch, circle, button, waves, inflate, deflate, slant, chevron, triangle, can, curve, fade, cascade, ring, stop …, with an **Amount** slider). Transformed text bends glyph by glyph along the path; while you edit it shows as plain text. **Insert › Art Text** adds large decorative text directly.
+Select an object with text and open **Format › Font › Text Effects** (or **Text Effects** in the Format tab): 20 **Art Text styles**, **Text Fill** (solid, gradient, picture, none), **Text Outline**, shadow, glow, reflection, bevel, 3-D rotation and **Transform** (33 warps: arch, circle, button, waves, inflate, deflate, slant, chevron, triangle, can, curve, fade, cascade, ring, stop …, with an **Amount** slider). Transformed text bends glyph by glyph along the path; while you edit it shows as plain text. **Insert › Text › Art Text** adds large decorative text directly.
 
 ![Text effects](images/en/text-effects.jpg)
 
 ### Equations
 
-**Insert › Equation** (or the equation section of the Format tab) opens the equation editor.
+**Insert › Equations & Symbols › Equation** (or the equation section of the Format tab) opens the equation editor.
 
 - The structure buttons at the top (**Fraction · Script · Radical · Integral · Large Operator · Bracket · Function · Accent · Limit and Log · Operator · Matrix · Built-in Equations**) open galleries; the structure goes into the LaTeX box at the caret, and the caret moves into the first empty `{}`.
 - The symbol palette below (Basic Math, Greek, Letter-like, Operators, Arrows, Relations, Geometry) inserts symbols.
@@ -380,26 +380,26 @@ Select an object with text and open **Format › Text Effects** (or **Text Effec
 - Built-ins: area of a circle, binomial theorem, expansion of a sum, Fourier series, Pythagorean theorem, quadratic formula, Taylor expansion, trig identities 1 and 2.
 - Double-click an equation on the slide to edit it again. With an equation selected, the Format tab shows its LaTeX, the structure buttons, size, colour and style.
 - Input is **LaTeX or UnicodeMath (linear)**: with UnicodeMath type linear forms such as (a+b)/c, x^2, √(x), ∑_(i=1)^n▒x_i, \alpha; switching converts between them. **Professional / Linear** display is also under **Format › Equation Conversions**.
-- While typing, `Alt+=` (or **Insert › Inline Equation in Text**) puts an equation inside the paragraph; double-click it to edit.
+- While typing, `Alt+=` (or **Insert › Equations & Symbols › Inline Equation in Text**) puts an equation inside the paragraph; double-click it to edit.
 - Saved as PPTX, equations become OOXML equations and stay editable in other programs (inline ones inside their paragraph).
 
 ![Equation editor](images/en/equation.jpg)
 
 ### Ink Equation
 
-**Insert › Ink Equation…** (or **Ink Equation…** in the equation editor): write the equation with the mouse or a pen and press **Recognize**; the provider of Settings › AI reads the picture into LaTeX. A local AI server needs a model that can read images (llava, llama3.2-vision, qwen2.5vl, gemma3 …). When the chosen model cannot, another installed vision model is used; when none is installed you are told what to install. Claude works as it is. Correct the result if needed and press **Insert**.
+**Insert › Equations & Symbols › Ink Equation…** (or **Ink Equation…** in the equation editor): write the equation with the mouse or a pen and press **Recognize**; the provider of Settings › AI reads the picture into LaTeX. A local AI server needs a model that can read images (llava, llama3.2-vision, qwen2.5vl, gemma3 …). When the chosen model cannot, another installed vision model is used; when none is installed you are told what to install. Claude works as it is. Correct the result if needed and press **Insert**.
 
 ---
 
 ## 10. Shapes, lines, pen
 
-- **Insert › Shape** or the toolbar shape button: Basic Shapes, Block Arrows, Flowchart, Stars and Banners, Callouts, Equation Shapes. Every standard OOXML preset shape is there (diagonal-corner rectangles, gears, funnel, ribbons, callouts 1–3, arrow callouts, flowchart storages …), with yellow adjust handles. Pick one, then drag on the slide.
-- **Insert › Shape › Shape Library…**: 300+ shapes in 13 categories (objects, animals, nature, symbols, education, arts, science, people, places, transportation, work, food, activities), searchable in Korean and English; they insert as editable freeforms. **Save to My Shapes…** stores the selection under a name; **My Shapes…** inserts or removes them.
+- **Insert › Shapes & Lines › Shape** or the toolbar shape button: Basic Shapes, Block Arrows, Flowchart, Stars and Banners, Callouts, Equation Shapes. Every standard OOXML preset shape is there (diagonal-corner rectangles, gears, funnel, ribbons, callouts 1–3, arrow callouts, flowchart storages …), with yellow adjust handles. Pick one, then drag on the slide.
+- **Insert › Shapes & Lines › Shape › Shape Library…**: 300+ shapes in 13 categories (objects, animals, nature, symbols, education, arts, science, people, places, transportation, work, food, activities), searchable in Korean and English; they insert as editable freeforms. **Save to My Shapes…** stores the selection under a name; **My Shapes…** inserts or removes them.
 - Yellow handles change the shape (corner radius, arrow width …); the round handle on top rotates. `Shift` keeps the ratio, `Alt` resizes from the centre.
 - **Format** tab: **Fill** and **Line** ([below](#fill-line-and-the-colour-pop-up)), **Change Shape**, **Shape Styles**, **Effects** ([chapter 9](#9-text-effects-art-text-equations)).
-- **Insert › Line**: **Line · Arrow · Double Arrow · Elbow Connector · Curved Connector**. Drop a connector end on a shape's connection point and it follows the shape. Choose the start / end arrowheads.
+- **Insert › Shapes & Lines › Line**: **Line · Arrow · Double Arrow · Elbow Connector · Curved Connector**. Drop a connector end on a shape's connection point and it follows the shape. Choose the start / end arrowheads.
 - **Pen (Freeform)** (`P`): draw freely with the mouse; the stroke becomes a freeform shape.
-- **Navigator › Draw Shapes** (above the Image Library): a tool row with **Text Box · Line · Arrow · Double Arrow · Elbow Connector · Curved Connector · Pen** and **Shape Library · My Shapes**, then every shape by category (Basic Shapes, Block Arrows, Flowchart, Stars and Banners, Callouts, Equation Shapes). Click a shape and drag on the slide (a plain click gives the default size); **double-click** to keep drawing it until `Esc`. The armed tool shows pressed; click it again to cancel. Drag a shape onto the slide to drop it there.
+- **Navigator › Insert & Shapes** (above the Image Library): a second row holds what is inserted most (picture, icon, table, chart ▾, diagram ▾, video, audio, equation, symbol, Art Text, hyperlink, zoom, 3D model); a tool row with **Text Box · Line · Arrow · Double Arrow · Elbow Connector · Curved Connector · Pen** and **Shape Library · My Shapes**, then every shape by category (Basic Shapes, Block Arrows, Flowchart, Stars and Banners, Callouts, Equation Shapes). Click a shape and drag on the slide (a plain click gives the default size); **double-click** to keep drawing it until `Esc`. The armed tool shows pressed; click it again to cancel. Drag a shape onto the slide to drop it there.
 
 ![Shape menu](images/en/shape-menu.jpg)
 
@@ -415,13 +415,13 @@ Select an object with text and open **Format › Text Effects** (or **Text Effec
 
 ### Graphics (SVG)
 
-Selecting an SVG picture shows the **Graphics** section of the Format tab (also **Format › Graphics**): **Graphics Fill**, **Graphics Outline** with width, **Graphics Styles** (28), **Convert to Shape** (each part of the SVG becomes a freeform in a group, keeping its fill and outline) and **Reset Graphic**. Recoloured graphics are saved to PPTX files as SVG plus a PNG copy.
+Selecting an SVG picture shows the **Graphics** section of the Format tab (also **Format › Picture › Graphics**): **Graphics Fill**, **Graphics Outline** with width, **Graphics Styles** (28), **Convert to Shape** (each part of the SVG becomes a freeform in a group, keeping its fill and outline) and **Reset Graphic**. Recoloured graphics are saved to PPTX files as SVG plus a PNG copy.
 
 ### Merge Shapes, Edit Points, Break Apart
 
 - Select two or more shapes and choose **Format (or Arrange) › Merge Shapes › Union · Combine · Fragment · Intersect · Subtract**. The result is a freeform with the formatting (and text) of the first shape picked; Subtract removes the others from the first one.
-- **Format › Edit Points**: drag points, click a segment to add a point, `Ctrl`+click a point to delete it; right-click a point for smooth / straight / corner point, add / delete point and open / close path; `Esc` ends.
-- **Format › Convert to Freeform**, and **Break Apart** splits a shape made of several parts into separate shapes.
+- **Format › Shape › Edit Points**: drag points, click a segment to add a point, `Ctrl`+click a point to delete it; right-click a point for smooth / straight / corner point, add / delete point and open / close path; `Esc` ends.
+- **Format › Shape › Convert to Freeform**, and **Break Apart** splits a shape made of several parts into separate shapes.
 
 ### Draw tab (pens, ink)
 
@@ -437,7 +437,7 @@ Selecting an SVG picture shows the **Graphics** section of the Format tab (also 
 
 ## 11. Pictures
 
-- **Insert › Picture…**: PNG, JPEG, GIF, WebP, SVG and many more ([below](#picture-formats)). You can also drop or paste a file onto the slide. A picture placeholder takes the picture in its place.
+- **Insert › Pictures › Picture…**: PNG, JPEG, GIF, WebP, SVG and many more ([below](#picture-formats)). You can also drop or paste a file onto the slide. A picture placeholder takes the picture in its place.
 - **File › Import › Images as Slides…**: one slide per picture.
 - Select a picture: the Format tab shows the **Picture** tools (Corrections, Color, Artistic Effects, Transparency, Remove Background, Color Eraser, Set Transparent Color, Picture Styles, Picture Border, Picture Effects, Crop, Edit Mask, Compress Pictures, Change Picture, Reset, Save as Picture) and the **Adjust Picture** sliders (sharpness, brightness, contrast, saturation, temperature, transparency, recolor, artistic effect and intensity). The same commands are in **Format › Picture** and the picture's right-click menu.
 - Nothing changes the original picture: **Reset Picture** brings it back.
@@ -483,27 +483,27 @@ The tool buttons open the **Format Picture** window. Its galleries are drawn fro
 
 ### Photo Album
 
-**Insert › Photo Album…**: add pictures with **File/Disk…**, reorder / remove, rotate, change brightness and contrast; **New Text Box** inserts a text slot. Choose the picture options (captions below all pictures, all pictures black and white), picture layout (fit to slide, 1 / 2 / 4 pictures, with title), frame shape and theme, then **Create** — a new document opens in a new tab. In that document **Insert › Edit Photo Album…** reopens the window; **Update** rebuilds only the album slides (slides you added yourself stay).
+**Insert › Pictures › Photo Album…**: add pictures with **File/Disk…**, reorder / remove, rotate, change brightness and contrast; **New Text Box** inserts a text slot. Choose the picture options (captions below all pictures, all pictures black and white), picture layout (fit to slide, 1 / 2 / 4 pictures, with title), frame shape and theme, then **Create** — a new document opens in a new tab. In that document **Insert › Pictures › Edit Photo Album…** reopens the window; **Update** rebuilds only the album slides (slides you added yourself stay).
 
 ![Photo Album](images/en/photo-album.jpg)
 
 ### Screenshot
 
-**Insert › Screenshot**: on the Windows desktop the open windows of other programs are listed with previews; click one to insert its picture. **Screen Clipping…** hides this program, captures the whole screen and lets you drag the region to insert. On the web and other systems the browser's screen picker chooses a screen, window or tab, then the same clipping view inserts it.
+**Insert › Pictures › Screenshot**: on the Windows desktop the open windows of other programs are listed with previews; click one to insert its picture. **Screen Clipping…** hides this program, captures the whole screen and lets you drag the region to insert. On the web and other systems the browser's screen picker chooses a screen, window or tab, then the same clipping view inserts it.
 
 ### Adjust Image and Image Gallery
 
-- Right-click a picture (or **Format › Adjust Image…**): exposure, highlights, shadows, levels (black / white point), tint, de-noise and **Auto Enhance** (values from the histogram).
-- **Insert › Image Gallery…** puts several pictures in one object; **Format › Edit Image Gallery…** sets order, captions, the picture shown, navigation (arrows / dots), fit and picture transition. In the show, click the arrows or dots or swipe to browse.
-- **Format › Object Title & Caption…** adds a title above and a caption below any object.
+- Right-click a picture (or **Format › Picture › Adjust Image…**): exposure, highlights, shadows, levels (black / white point), tint, de-noise and **Auto Enhance** (values from the histogram).
+- **Insert › Pictures › Image Gallery…** puts several pictures in one object; **Format › Picture › Edit Image Gallery…** sets order, captions, the picture shown, navigation (arrows / dots), fit and picture transition. In the show, click the arrows or dots or swipe to browse.
+- **Format › Picture › Object Title & Caption…** adds a title above and a caption below any object.
 
 ### Picture formats
 
-Insert › Picture, drag & drop, paste, Images as Slides, Change Picture and picture fills / backgrounds take PNG / APNG, JPEG, GIF (animation kept), WebP (animated too), AVIF, BMP, ICO / CUR, SVG / SVGZ, TIFF (multi-page: pick a page or all pages), HEIC / HEIF, JPEG XL, TGA, Photoshop PSD / PSB (the flattened composite), EMF / WMF / EMZ / WMZ, DDS, camera RAW (DNG, CR2, CR3, NEF, ARW, ORF, RW2, RAF … — their embedded preview), PCX and PNM (PBM, PGM, PPM, PAM). Formats the screen cannot draw get a display copy and the original is kept in the document, so a PPTX save writes the EMF / WMF / TIFF original. EMF / WMF are drawn by Windows GDI on the Windows desktop and by a bundled renderer on the web.
+Insert › Pictures › Picture, drag & drop, paste, Images as Slides, Change Picture and picture fills / backgrounds take PNG / APNG, JPEG, GIF (animation kept), WebP (animated too), AVIF, BMP, ICO / CUR, SVG / SVGZ, TIFF (multi-page: pick a page or all pages), HEIC / HEIF, JPEG XL, TGA, Photoshop PSD / PSB (the flattened composite), EMF / WMF / EMZ / WMZ, DDS, camera RAW (DNG, CR2, CR3, NEF, ARW, ORF, RW2, RAF … — their embedded preview), PCX and PNM (PBM, PGM, PPM, PAM). Formats the screen cannot draw get a display copy and the original is kept in the document, so a PPTX save writes the EMF / WMF / TIFF original. EMF / WMF are drawn by Windows GDI on the Windows desktop and by a bundled renderer on the web.
 
 ### Online Pictures and Stock Images
 
-Use **Insert › Online Pictures…** or **Insert › Stock Images…** (the globe icon of an empty content placeholder opens the same window). Pick a tab (Images, Illustrations, Icons, Stickers, Videos, 3D Models), type a search and press **Search**: the open, key-less services **Openverse** and **Wikimedia Commons** are searched (source buttons: Openverse / Wikimedia Commons / Both). Filters: **License** (any CC, commercial use, modify, both), **Layout** (horizontal, vertical, square), **Color** (red, blue … black and white — the thumbnails' colours are analysed), **Size** (small, medium, large) and **Creative Commons only** (on by default). Thumbnails load as they scroll into view and more results load at the bottom. Clicking a picture shows its title, author, license (link), source, size and the attribution line on the right; Ctrl+click picks several. **Insert** (or a double-click) downloads the picture onto the slide (into the selected empty picture placeholder, if there is one), writes the attribution as its **alt text** and — with **Add the attribution as a caption** on — as a caption under it. When you are offline or the service can't be reached the window says so and offers **Retry** and **Use Image Library** (the built-in pictures). Check each license and credit the author.
+Use **Insert › Pictures › Online Pictures…** or **Insert › Pictures › Stock Images…** (the globe icon of an empty content placeholder opens the same window). Pick a tab (Images, Illustrations, Icons, Stickers, Videos, 3D Models), type a search and press **Search**: the open, key-less services **Openverse** and **Wikimedia Commons** are searched (source buttons: Openverse / Wikimedia Commons / Both). Filters: **License** (any CC, commercial use, modify, both), **Layout** (horizontal, vertical, square), **Color** (red, blue … black and white — the thumbnails' colours are analysed), **Size** (small, medium, large) and **Creative Commons only** (on by default). Thumbnails load as they scroll into view and more results load at the bottom. Clicking a picture shows its title, author, license (link), source, size and the attribution line on the right; Ctrl+click picks several. **Insert** (or a double-click) downloads the picture onto the slide (into the selected empty picture placeholder, if there is one), writes the attribution as its **alt text** and — with **Add the attribution as a caption** on — as a caption under it. When you are offline or the service can't be reached the window says so and offers **Retry** and **Use Image Library** (the built-in pictures). Check each license and credit the author.
 
 ---
 
@@ -519,14 +519,14 @@ The **Image Library** section at the bottom of the Navigator holds 648 original 
 - Click a picture to insert it in the middle of the slide, or drag it onto the slide to drop it where you want. Clicking a background sets it as the current slide's background.
 - Right-click menu: **Insert on Slide, Insert as Editable Shape** (one-colour icons — the fill colour can be changed), **Set as Slide Background, Add to / Remove from Favorites, Copy** (then Paste).
 - Inserted pictures are normal pictures, so all picture formatting works on them.
-- **Insert › Image Library…** opens the Navigator and the library and puts the cursor in the search box. Rows are always full; a search result's last row widens its pictures so there are no empty slots.
+- **Insert › Pictures › Image Library…** opens the Navigator and the library and puts the cursor in the search box. Rows are always full; a search result's last row widens its pictures so there are no empty slots.
 - Drag the divider above it to change its height; fold it with the button on its title (or double-click the title). Sizes and folded states are remembered.
 
 ---
 
 ## 13. Tables
 
-- **Insert › Table…**: choose the number of **rows · columns**, or draw one with **Insert › Draw Table**.
+- **Insert › Table…**: choose the number of **rows · columns**, or draw one with **Insert › Table › Draw Table**.
 - Select a table and the Task Pane's Format tab shows the **Table Design · Borders · Shading & Effects · Rows & Columns · Cell · Data (calculated table)** sections. The same commands are in **Format › Table** and the table's right-click menu.
 
 ![Table Design](images/en/table.jpg)
@@ -558,8 +558,8 @@ Press the **Table Design › Table Styles** button (or **Format › Table › Ta
 
 ### Spreadsheet and Paste as Table
 
-- **Insert › Spreadsheet (XLSX)** adds a worksheet object and opens its editor (formula bar, add rows / columns, bold / italic, data format, fill, gridlines and headings, preview). Edit it again with right-click › **Edit Worksheet…**. Saved as PPTX it is an embedded XLSX workbook (with formulas) that other programs open in a spreadsheet application.
-- Pasting (`Ctrl+V`) a table from a spreadsheet, a word processor or a web page, or tab-separated text, fills the selected cells (the table grows as needed) or makes a new table when no cell is selected. **Insert › Paste as Table** does the same.
+- **Insert › Table › Spreadsheet (XLSX)** adds a worksheet object and opens its editor (formula bar, add rows / columns, bold / italic, data format, fill, gridlines and headings, preview). Edit it again with right-click › **Edit Worksheet…**. Saved as PPTX it is an embedded XLSX workbook (with formulas) that other programs open in a spreadsheet application.
+- Pasting (`Ctrl+V`) a table from a spreadsheet, a word processor or a web page, or tab-separated text, fills the selected cells (the table grows as needed) or makes a new table when no cell is selected. **Insert › Table › Paste as Table** does the same.
 - Table styles and options, merges, per-side borders (diagonals too), margins, text direction, alignment, bevels, shading and table effects are saved to and read from PPTX files. Settings that PPTX has no place for (several header rows, alternating row colour, conditional highlighting) are also written as cell formatting so other programs show the same look.
 
 ---
@@ -618,9 +618,9 @@ With a chart selected the Task Pane's Format tab shows the **Chart Design · Cha
 
 ### Diagram Graphic Design and Convert to Diagram Graphic
 
-- With a Diagram Graphic selected, the **Diagram Graphic Design** section of the Format tab (**Format › Diagram Graphic Design**, right-click menu) has **Add Shape After / Before / Above / Below, Add Assistant, Promote / Demote, Move Up / Down, Right to Left, Delete Shape, Layout** (every layout), the **Change Colors** and **Diagram Graphic Styles** galleries and **Reset Graphic**.
+- With a Diagram Graphic selected, the **Diagram Graphic Design** section of the Format tab (**Format › Diagram Graphic › Diagram Graphic Design**, right-click menu) has **Add Shape After / Before / Above / Below, Add Assistant, Promote / Demote, Move Up / Down, Right to Left, Delete Shape, Layout** (every layout), the **Change Colors** and **Diagram Graphic Styles** galleries and **Reset Graphic**.
 - The **Text Pane** edits the items as an outline (`Enter` adds, `Tab` / `Shift+Tab` change the level, `Alt+Shift+↑/↓` move, `Backspace` on an empty row deletes).
-- Select a text box or placeholder with bullets and right-click › **Convert to Diagram Graphic…** (also **Format › Convert to Diagram Graphic…** and **Insert › Diagram Graphic › Convert to Diagram Graphic…**). Every tile of the gallery is drawn from your own text; hovering a tile shows a live preview of the whole slide on the right. Nested bullets become levels in the Hierarchy layouts and bullets inside their parent's shape in list and process layouts. Double-click a tile or press **Convert** (one undo step).
+- Select a text box or placeholder with bullets and right-click › **Convert to Diagram Graphic…** (also **Format › Diagram Graphic › Convert to Diagram Graphic…** and **Insert › Diagram Graphic › Convert to Diagram Graphic…**). Every tile of the gallery is drawn from your own text; hovering a tile shows a live preview of the whole slide on the right. Nested bullets become levels in the Hierarchy layouts and bullets inside their parent's shape in list and process layouts. Double-click a tile or press **Convert** (one undo step).
 - The other way round, **Convert to Text** makes a bulleted text box keeping the levels and **Convert to Shapes** ungroups it into editable shapes. Saved as PPTX, the levels stay the tree of the OOXML diagram data.
 
 ### Drag & drop and attached files
@@ -629,38 +629,38 @@ With a chart selected the Task Pane's Format tab shows the **Chart Design · Cha
 - By type: pictures → pictures, SVG → vector picture, video / audio → media, 3D models → 3D objects, CSV / TSV / spreadsheet (.xlsx) → a table, DOCX document (.docx) / .md / .txt → new slides from the outline, .html → a text box, presentations → a new tab, PDF and any other file → an attached-file object. A picture dragged from a web page is downloaded and inserted; a link becomes hyperlinked text. Font files (.ttf / .otf) are loaded for use in this window right away (they are not stored in the document — install them in the OS to keep them).
 - Hold `Shift` (or `Alt`) while dropping, or drop a picture on a picture, for the **drop menu**: Insert Here, Replace Picture, Set as Slide Background, Insert as Object (Icon / Preview), for a PDF Each Page as a Picture / Each Page as a New Slide, for table files Insert as Chart, for DOCX / text Insert as Text Box / Open as New Document, for presentations Open as New Document / Insert Slides, for video / audio Insert and Link to File, and Cancel. A picture dropped on an empty picture placeholder fills it without asking.
 - Dropped on the **slide list** at the left, a green line shows where the new slides go (one per picture, one per PDF page, a presentation's slides, outline slides …).
-- **Insert › Object (Attach File)…**, or dropping a file such as a PDF or an archive, makes an **attached-file object**: a card with a preview (first PDF page, a presentation's first slide, a DOCX document's first page, the first rows of an XLSX / CSV file, the first lines of a text file, a video frame, an audio waveform) or a coloured icon by type, with the file name, kind and size. The file itself is stored in the document. Double-click or right-click: **Open File, Save a Copy of the File…, Display as Preview / Display as Icon**. Saved as PPTX it is an embedded "Package" object.
+- **Insert › Objects & Add-ins › Object (Attach File)…**, or dropping a file such as a PDF or an archive, makes an **attached-file object**: a card with a preview (first PDF page, a presentation's first slide, a DOCX document's first page, the first rows of an XLSX / CSV file, the first lines of a text file, a video frame, an audio waveform) or a coloured icon by type, with the file name, kind and size. The file itself is stored in the document. Double-click or right-click: **Open File, Save a Copy of the File…, Display as Preview / Display as Icon**. Saved as PPTX it is an embedded "Package" object.
 - Files larger than **Settings › General › Drop file size warning (MB)** (200 MB by default) ask first (Skip Large Files / Insert Anyway); large or many files show a progress window (with Stop).
 
 ### Manage Add-ins
 
-**Insert › Add-ins › Manage Add-ins…** lists the seven built-in add-ins as cards (Online Pictures & Stock Media, Live Polls & Quizzes, QR Code Generator, Timer / Countdown, Progress Bar, Agenda Generator, Lorem Ipsum). Turning **Enabled** off removes an add-in from the menus and disables its commands; **Open** runs it. No keys or accounts are needed.
+**Insert › Objects & Add-ins › Add-ins › Manage Add-ins…** lists the seven built-in add-ins as cards (Online Pictures & Stock Media, Live Polls & Quizzes, QR Code Generator, Timer / Countdown, Progress Bar, Agenda Generator, Lorem Ipsum). Turning **Enabled** off removes an add-in from the menus and disables its commands; **Open** runs it. No keys or accounts are needed.
 
 ### QR Code
 
-**Insert › Add-ins › QR Code…**: enter the address or text, a caption, the error correction (low, medium, quartile, high) and the module style (square, dots, rounded); the preview follows and **Insert** adds a QR code object. The Format pane changes the text, caption, code colour, background and quiet zone. It prints and exports like a picture and is saved to PPTX as a picture.
+**Insert › Objects & Add-ins › Add-ins › QR Code…**: enter the address or text, a caption, the error correction (low, medium, quartile, high) and the module style (square, dots, rounded); the preview follows and **Insert** adds a QR code object. The Format pane changes the text, caption, code colour, background and quiet zone. It prints and exports like a picture and is saved to PPTX as a picture.
 
 ### Timer and Countdown
 
-**Insert › Add-ins › Timer / Countdown…**: mode (countdown, stopwatch), time (minutes:seconds, or the 1 / 2 / 3 / 5 / 10 / 15 minute buttons), style (digital, ring, bar), at the end (nothing, flash, beep, next slide) and start when the slide appears. The timer runs in the slide show; click it to pause or resume, and after the end a click starts it again. The Format pane sets the end text, the warning (seconds left when it turns red) and the colours.
+**Insert › Objects & Add-ins › Add-ins › Timer / Countdown…**: mode (countdown, stopwatch), time (minutes:seconds, or the 1 / 2 / 3 / 5 / 10 / 15 minute buttons), style (digital, ring, bar), at the end (nothing, flash, beep, next slide) and start when the slide appears. The timer runs in the slide show; click it to pause or resume, and after the end a click starts it again. The Format pane sets the end text, the warning (seconds left when it turns red) and the colours.
 
 ### Progress Bar
 
-**Insert › Add-ins › Progress Bar…**: add to (all slides = the slide masters, or this slide only), position (bottom, top), style (bar, dots, segments, numbers), height, colour, show the numbers and skip the first slide. Each slide draws its own position among the slides that are not hidden. Open it again and use **Remove Progress Bar** to take it off every slide.
+**Insert › Objects & Add-ins › Add-ins › Progress Bar…**: add to (all slides = the slide masters, or this slide only), position (bottom, top), style (bar, dots, segments, numbers), height, colour, show the numbers and skip the first slide. Each slide draws its own position among the slides that are not hidden. Open it again and use **Remove Progress Bar** to take it off every slide.
 
 ### Agenda Slide
 
-**Insert › Add-ins › Agenda Slide…**: choose the title, the items (section names or slide titles) and whether each item links to its slide; a numbered agenda slide is added after the current slide. When sections or titles change, **Add-ins › Update Agenda** rebuilds every agenda slide.
+**Insert › Objects & Add-ins › Add-ins › Agenda Slide…**: choose the title, the items (section names or slide titles) and whether each item links to its slide; a numbered agenda slide is added after the current slide. When sections or titles change, **Add-ins › Update Agenda** rebuilds every agenda slide.
 
 ### Lorem Ipsum
 
-**Insert › Add-ins › Placeholder Text (Lorem Ipsum)…**: language (flag buttons: Korean / Latin), number of paragraphs and sentences per paragraph. A selected text box gets the text; otherwise a new text box is added.
+**Insert › Objects & Add-ins › Add-ins › Placeholder Text (Lorem Ipsum)…**: language (flag buttons: Korean / Latin), number of paragraphs and sentences per paragraph. A selected text box gets the text; otherwise a new text box is added.
 
 ---
 
 ## 16. Media, 3D models, recording
 
-**Insert › Video › Video…** / **Insert › Audio › Audio…**: MP4, WebM, MP3, WAV, OGG and more. The files are stored inside the document.
+**Insert › Media › Video › Video…** / **Insert › Media › Audio › Audio…**: MP4, WebM, MP3, WAV, OGG and more. The files are stored inside the document.
 
 ### Playback options
 
@@ -685,19 +685,19 @@ Select a video or audio clip and the Format tab shows a **Playback** section.
 
 ### Online Video
 
-**Insert › Video › Online Video…**: paste a video-sharing site address or embed code (`<iframe>`). The detected service and a preview appear and a start time in the address (t=…) is filled in. Set the start / end time, Start (When Clicked On / Automatically), Loop and Mute, then **Insert**. The editor, exports and print show the service's thumbnail as the poster frame; in the show the play button (or Automatically) starts the embedded player. The Format tab's **Online Video** section edits the address, times and start mode and refreshes the poster. Saved as PPTX it becomes a standard online video object.
+**Insert › Media › Video › Online Video…**: paste a video-sharing site address or embed code (`<iframe>`). The detected service and a preview appear and a start time in the address (t=…) is filled in. Set the start / end time, Start (When Clicked On / Automatically), Loop and Mute, then **Insert**. The editor, exports and print show the service's thumbnail as the poster frame; in the show the play button (or Automatically) starts the embedded player. The Format tab's **Online Video** section edits the address, times and start mode and refreshes the poster. Saved as PPTX it becomes a standard online video object.
 
 ### Record Audio, Screen Recording, Live Video
 
-- **Insert › Audio › Record Audio…**: choose the microphone, watch the level meter, press **Record** (Pause / Resume as needed) and **Stop**. Listen, name it and press **Insert**.
-- **Insert › Screen Recording…**: **Select Screen** picks a screen, window or tab; **Select Area** lets you drag the part to record. Choose audio, microphone and pointer, then Record → Stop → **Insert** (a video). Keep the app window open while recording an area.
-- **Insert › Video › Live Video (Camera)…**: choose the camera and mirroring; the camera object shows the live feed in the editor and the show. The Format tab changes the camera, shape (oval by default), border and **Snapshot as Placeholder**; thumbnails, export and print use the placeholder picture.
+- **Insert › Media › Audio › Record Audio…**: choose the microphone, watch the level meter, press **Record** (Pause / Resume as needed) and **Stop**. Listen, name it and press **Insert**.
+- **Insert › Media › Screen Recording…**: **Select Screen** picks a screen, window or tab; **Select Area** lets you drag the part to record. Choose audio, microphone and pointer, then Record → Stop → **Insert** (a video). Keep the app window open while recording an area.
+- **Insert › Media › Video › Live Video (Camera)…**: choose the camera and mirroring; the camera object shows the live feed in the editor and the show. The Format tab changes the camera, shape (oval by default), border and **Snapshot as Placeholder**; thumbnails, export and print use the placeholder picture.
 
 ![Record Audio](images/en/record-audio.jpg)
 
 ### 3D models
 
-**Insert › 3D Model…** (.glb .gltf .obj .stl .fbx, or drop the file).
+**Insert › Media › 3D Model…** (.glb .gltf .obj .stl .fbx, or drop the file).
 
 - Drag the 3D rotate handle in the middle to turn the model. With **Pan & Zoom** on, drag inside the frame to move it and drag the magnifier handle up / down to zoom.
 - The **3D Model Views** gallery (16 presets: Front, Back, Top, Isometric …), X/Y/Z rotation and zoom fields, **Reset View**, **Change Model…**, colour.
@@ -716,13 +716,13 @@ Select a video or audio clip and the Format tab shows a **Playback** section.
 
 ### Soundtrack
 
-**Insert › Audio › Soundtrack…**, **Slide Show › Soundtrack…** or **Soundtrack** in the Document tab. Choose **Off / Play Once / Loop**, add audio files to the playlist and reorder them. It plays from the start of the show across all slides and is mixed into the movie export.
+**Insert › Media › Audio › Soundtrack…**, **Slide Show › Soundtrack…** or **Soundtrack** in the Document tab. Choose **Off / Play Once / Loop**, add audio files to the playlist and reorder them. It plays from the start of the show across all slides and is mixed into the movie export.
 
 ![Soundtrack](images/en/soundtrack.jpg)
 
 ### Stock Videos and Online 3D Models
 
-**Insert › Video › Stock Videos…** searches openly licensed videos (webm / ogv) on Wikimedia Commons, downloads one (a ≤ 720p copy to keep it small) and inserts it as a video. **Insert › Online 3D Models…** searches STL models on Wikimedia Commons and inserts them as 3D models. Both put the author and license into the alt text and, if chosen, a caption. There is no reliable key-less glTF / GLB library, so 3D models come from Wikimedia Commons (STL) only.
+**Insert › Media › Video › Stock Videos…** searches openly licensed videos (webm / ogv) on Wikimedia Commons, downloads one (a ≤ 720p copy to keep it small) and inserts it as a video. **Insert › Media › Online 3D Models…** searches STL models on Wikimedia Commons and inserts them as 3D models. Both put the author and license into the alt text and, if chosen, a caption. There is no reliable key-less glTF / GLB library, so 3D models come from Wikimedia Commons (STL) only.
 
 ---
 
@@ -769,7 +769,7 @@ The Navigator's **Selection** tab (**View › Selection Pane**, `Alt+F10`) lists
 - **Master text styles**: select the master's title or text placeholder and format it (font, size, colour, bold…), or open **Master Text Styles…** to set the title style and the nine body levels (font, size, colour, bold / italic, alignment, bullet, line spacing, space before / after, indents). Slide titles and texts follow, except what you formatted yourself on a slide.
 - **Placeholders** inherit position and formatting from their layout (and the layout from the master). Move or format one on a slide and it keeps your change; **Slide › Reset Slide** puts the layout's position and formatting back (and adds placeholders the layout gained). Text typed into an empty layout placeholder becomes its prompt on new slides. An empty content, chart, table, Diagram Graphic, media or online-image placeholder on a slide shows icons — click one to make that object in the placeholder.
 - **New Slide** and **Layout** (toolbar, Slide menu, right-click, Slide tab) list the layouts of the slide's master with small pictures — other masters as sub-menus. Changing the layout moves the text, pictures and objects into the new placeholders of the same kind; nothing is lost.
-- **Insert › Header & Footer…**: on slides, the date (updated automatically or fixed), slide number and footer text, optionally not on title slides — **Apply** (selected slides) or **Apply to All**; the footer placeholders come from the layout. On **Notes and Handouts**: date, header, page number and footer.
+- **Insert › Text › Header & Footer…**: on slides, the date (updated automatically or fixed), slide number and footer text, optionally not on title slides — **Apply** (selected slides) or **Apply to All**; the footer placeholders come from the layout. On **Notes and Handouts**: date, header, page number and footer.
 - **View › Notes Master** / **View › Handout Master**: the printed notes page and handout page. Turn the placeholders on or off (header, date, slide image, body, footer, page number), drag them with the mouse (the blue corner resizes), choose the orientation, the slides per handout page, the notes text font / size / colour and a background. The print window (File › Print, Notes Pages / Handouts) uses them.
 - **Hide Master Graphics** hides the master and layout decoration on one slide.
 - **Format › Format Background…**: turn off **Use theme background** and choose **Solid · Gradient · Picture · Dynamic**. **Apply to All** gives every slide the same background. In the Slide Master view it sets the master's or the layout's background.
@@ -824,13 +824,13 @@ Task Pane **Slide** tab (and under the Animate tab) › **Transition**, or **Ani
 
 ### Zoom
 
-**Insert › Zoom**: **Summary Zoom…** (sections at the chosen slides + a summary slide), **Section Zoom…**, **Slide Zoom…**. The Format tab sets the target, Return to Zoom, the zoom transition and its duration, Zoom Background and the picture. Clicking it in the show zooms in and comes back.
+**Insert › Links & Actions › Zoom**: **Summary Zoom…** (sections at the chosen slides + a summary slide), **Section Zoom…**, **Slide Zoom…**. The Format tab sets the target, Return to Zoom, the zoom transition and its duration, Zoom Background and the picture. Clicking it in the show zooms in and comes back.
 
 ![Summary Zoom](images/en/zoom-summary.jpg)
 
 ### Action Settings and Action Buttons
 
-**Insert › Action Settings…**: for **Mouse Click** and **Mouse Over** — hyperlink (next / previous / first / last / last viewed / end show / custom show / slide / URL / other file), run program (desktop), sound, highlight click. **Insert › Action Buttons** adds one of 12 buttons (Back or Previous, Forward or Next, Beginning, End, Home, Information, Return, Video, Document, Sound, Help, Custom) and opens Action Settings.
+**Insert › Links & Actions › Action Settings…**: for **Mouse Click** and **Mouse Over** — hyperlink (next / previous / first / last / last viewed / end show / custom show / slide / URL / other file), run program (desktop), sound, highlight click. **Insert › Links & Actions › Action Buttons** adds one of 12 buttons (Back or Previous, Forward or Next, Beginning, End, Home, Information, Return, Video, Document, Sound, Help, Custom) and opens Action Settings.
 
 ![Action Settings](images/en/action-settings.jpg)
 
@@ -932,7 +932,7 @@ A wireless presenter remote with a USB receiver (laser and air-mouse pointers in
 
 ### Live Polls and Quizzes
 
-**Insert › Add-ins › Live Poll / Quiz…**: choose the type (multiple choice, quiz, word cloud, rating, open text), the question, the choices (one per line), the quiz answer, the results chart (bar, column, pie, doughnut), several answers, results (show live / hide until revealed) and the voting QR code, then **Insert**. Everything can be changed later in the Format pane's **Live Poll** section (add / remove choices, mark correct answers); the **Audience Answers** section has **Collect / Stop**, **Reveal**, **Voting Page**, **CSV** and **Clear**. In the desktop app, when the poll slide comes up in the slide show, people on the same network scan the QR code on the slide with their phones (address `http://<this computer>:8730/vote`) and answer; the results are drawn on the slide live and saved in the document. For a quiz or a "hide until revealed" poll, clicking the poll in the show reveals the results / the answer, and the phones show whether they were right. One answer per phone (a new one replaces it); a word cloud takes the chosen number of words per person. Save the results with **Add-ins › Export Poll Results (CSV)…** or the poll's right-click menu. The web version is a demo where answers come only from other windows of the same browser (**Voting Page**); phones need the desktop app.
+**Insert › Objects & Add-ins › Add-ins › Live Poll / Quiz…**: choose the type (multiple choice, quiz, word cloud, rating, open text), the question, the choices (one per line), the quiz answer, the results chart (bar, column, pie, doughnut), several answers, results (show live / hide until revealed) and the voting QR code, then **Insert**. Everything can be changed later in the Format pane's **Live Poll** section (add / remove choices, mark correct answers); the **Audience Answers** section has **Collect / Stop**, **Reveal**, **Voting Page**, **CSV** and **Clear**. In the desktop app, when the poll slide comes up in the slide show, people on the same network scan the QR code on the slide with their phones (address `http://<this computer>:8730/vote`) and answer; the results are drawn on the slide live and saved in the document. For a quiz or a "hide until revealed" poll, clicking the poll in the show reveals the results / the answer, and the phones show whether they were right. One answer per phone (a new one replaces it); a word cloud takes the chosen number of words per person. Save the results with **Add-ins › Export Poll Results (CSV)…** or the poll's right-click menu. The web version is a demo where answers come only from other windows of the same browser (**Voting Page**); phones need the desktop app.
 
 ### Narration with a neural voice (TTS)
 

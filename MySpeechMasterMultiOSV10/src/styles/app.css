@@ -57,7 +57,7 @@ html.boot-home #start-page[hidden] { display: block !important; }
 .panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; position: relative; }
 .panel-rail { display: none; }
 .side-panel.folded { width: 34px !important; }
-.side-panel.folded > :not(.panel-rail) { display: none !important; }
+.side-panel.folded > :not(.panel-rail):not(.panel-actbar) { display: none !important; }
 .side-panel.folded .panel-rail { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; height: 100%; box-sizing: border-box; cursor: pointer; overflow: hidden; }
 /* the folded panel shows its name, then each of its parts: icon over a vertical label (panelRails.js) */
 .rail-item { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 30px; padding: 6px 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text-secondary); cursor: pointer; flex: none; font: inherit; }
@@ -765,3 +765,22 @@ body.home-open #format-bar, html.boot-home #format-bar { display: none; }
 .slide-layer .el-line > svg.el-svg { pointer-events: none; }
 .slide-layer .el-line > svg.el-svg path { pointer-events: visibleStroke; }
 .slide-layer .el-line > svg.el-svg path.line-hit { pointer-events: stroke; }
+
+/* an armed drawing tool: its pointer over the whole document, objects included (canvas.setTool) */
+#canvas-scroll.tool-on, #canvas-scroll.tool-on .slide-layer .el, #canvas-scroll.tool-on .slide-layer .el * { cursor: var(--tool-cursor, crosshair) !important; }
+
+/* the left panel's activity bar (panelRails.js): a column of section buttons at its left edge; the chosen section
+   fills the panel (panelStack single mode). Open: bar + content; folded: the bar alone. */
+#left-panel.has-actbar { display: grid; grid-template-columns: 38px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: calc(var(--left-w, 265px) + 38px); }
+#left-panel.has-actbar > .panel-actbar { grid-column: 1; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; border-right: 1px solid var(--border); background: var(--panel-title-bg); overflow: hidden; min-height: 0; }
+#left-panel.has-actbar > .panel-header { grid-column: 2; grid-row: 1; }
+#left-panel.has-actbar > .panel-stack { grid-column: 2; grid-row: 2; }
+#left-panel.has-actbar > .panel-rail { display: none !important; }
+#left-panel.has-actbar.folded { width: 38px !important; grid-template-columns: 38px; }
+#left-panel.has-actbar.folded > .panel-actbar { display: flex !important; border-right: none; }
+.side-panel.folded > .panel-actbar { display: flex !important; }
+#left-actbar .rail-item.active { background: var(--bg-selected); border-color: var(--accent); color: var(--text-primary); box-shadow: inset 2px 0 0 var(--accent); }
+#left-actbar .rail-expand.on { background: transparent; }
+#left-panel .panel-stack.stack-single > .stack-section.stack-hidden { display: none; }
+#left-panel .panel-stack.stack-single > .stack-divider { display: none; }
+#left-panel .panel-stack.stack-single .stack-fold { display: none; }

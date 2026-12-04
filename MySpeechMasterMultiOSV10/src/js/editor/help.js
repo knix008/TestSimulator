@@ -256,7 +256,7 @@ export function shortcutsDialog() {
 export async function aboutDialog() {
   const info = await appInfo();
   const body = h('div', { style: 'display:flex;gap:18px;align-items:flex-start', html: `<img src="./assets/icon.png" width="84" height="84" alt=""><div><div style="font-size:22px;font-weight:800">MySpeechMaster</div><div class="dlg-hint" style="margin-bottom:8px">${escapeHtml(t('app.desc'))}</div>`
-    + `<table class="shortcut-table"><tr><td>${escapeHtml(t('about.version'))}</td><td>${escapeHtml(info.version || '1.0.0')}</td></tr><tr><td>${escapeHtml(t('about.platform'))}</td><td>${escapeHtml(`${info.os || platformName} ${info.arch || ''}`)}</td></tr><tr><td>${escapeHtml(t('about.engine'))}</td><td>${escapeHtml(isDesktop ? `Tauri ${info.tauri || '2'} + Rust core` : 'Web + WebAssembly core')}</td></tr></table>`
+    + `<table class="shortcut-table"><tr><td>${escapeHtml(t('about.version'))}</td><td>${escapeHtml(info.version || '1.0.1')}</td></tr><tr><td>${escapeHtml(t('about.platform'))}</td><td>${escapeHtml(`${info.os || platformName} ${info.arch || ''}`)}</td></tr><tr><td>${escapeHtml(t('about.engine'))}</td><td>${escapeHtml(isDesktop ? `Tauri ${info.tauri || '2'} + Rust core` : 'Web + WebAssembly core')}</td></tr></table>`
     + `<div class="dlg-hint" style="margin-top:8px">${escapeHtml(t('about.license'))}</div></div>` });
   openDialog({ id: 'about', title: t('about.title'), icon: 'info', size: 'm', body, buttons: [{ label: t('btn.close'), primary: true, value: null }] });
 }
@@ -364,7 +364,7 @@ export function welcomeDialog(force = false) {
     h('div', { class: 'about-top' },
       h('img', { class: 'about-icon small', src: appIcon, alt: '', draggable: 'false', 'data-testid': 'tutorial-ask-appicon' }),
       h('div', { class: 'about-text' },
-        h('div', { class: 'about-name', html: `MySpeechMaster <span class="about-version">v1.0.0</span>` }),
+        h('div', { class: 'about-name', html: `MySpeechMaster <span class="about-version">v1.0.1</span>` }),
         h('p', { class: 'about-description', text: t('tut.welcomeText') }))),
     h('ul', { class: 'welcome-list' }, point('lightbulb', 'tut.whereTutorial'), point('sample', 'tut.whereSamples'), point('help', 'tut.whereGuide')),
     h('label', { class: 'welcome-again', title: t('tut.showAtStartTip') }, show, h('span', { text: t('tut.showAtStart') })));

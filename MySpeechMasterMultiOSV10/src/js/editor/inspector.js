@@ -82,6 +82,17 @@ export function refreshInspector() {
   // contents up). The position is remembered per tab from the user's own scrolling and put back
   // after the redraw — again on the next frames, because sections added asynchronously (other
   // packages, galleries) make the pane tall enough only a moment later.
+  // Design: the theme / variant / colour / font / effect / background galleries as cards (designfile/designPane.js)
+  if (tab === 'design') {
+    const keep = el.scrollTop;
+    import('../designfile/designPane.js').then((m) => {
+      if (host() !== el || tab !== 'design') return;
+      el.innerHTML = '';
+      el.append(...m.designTab(() => refreshInspector()).filter(Boolean));
+      el.scrollTop = keep;
+    });
+    return;
+  }
   keepScroll(el);
   const scroll = paneScroll[tab] ?? el.scrollTop;
   restoring = true;

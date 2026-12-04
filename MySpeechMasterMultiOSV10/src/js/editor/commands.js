@@ -204,6 +204,7 @@ export const COMMANDS = {
   setDefaultShape: { label: 'cmd.setDefaultShape', icon: 'shape', when: () => hasDoc() && store.selected().length === 1 && ['shape', 'freeform'].includes(store.selected()[0].type), run: () => ops.setAsDefault('shape') },
   setDefaultText: { label: 'cmd.setDefaultText', icon: 'text', when: () => hasDoc() && store.selected().length === 1 && store.selected()[0].type === 'text', run: () => ops.setAsDefault('text') },
   setDefaultLine: { label: 'cmd.setDefaultLine', icon: 'line', when: () => hasDoc() && store.selected().length === 1 && store.selected()[0].type === 'line', run: () => ops.setAsDefault('line') },
+  designPane: { label: 'cmd.designPane', icon: 'dfDesignTab', when: hasDoc, run: () => ui.showInspector('design') },
   commandSearch: { label: 'cmd.commandSearch', icon: 'find', key: 'Alt+Q', run: () => import('./commandSearch.js').then((m) => m.openCommandSearch()) },
   regroup: { label: 'cmd.regroup', icon: 'regroup', key: 'Mod+Shift+J', when: () => !!ops.regroupTarget(), run: () => ops.regroup() },
   rotateR: { label: 'cmd.rotateR', icon: 'rotate', when: hasSel, run: () => ops.rotateSel(90) },

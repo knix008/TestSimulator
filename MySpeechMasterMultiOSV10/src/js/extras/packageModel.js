@@ -72,7 +72,7 @@ export function packageReadme({ name, files, links, fonts, lang = 'en', date = n
   const ko = lang === 'ko';
   const L = [];
   L.push(ko ? `${name} — 패키지로 만든 프레젠테이션` : `${name} — packaged presentation`, '='.repeat(48), '');
-  L.push(ko ? `만든 날짜: ${date.toLocaleString('ko-KR')}` : `Created: ${date.toLocaleString('en-US')}`, ko ? '만든 프로그램: MySpeechMaster 1.0.0' : 'Made with MySpeechMaster 1.0.0', '');
+  L.push(ko ? `만든 날짜: ${date.toLocaleString('ko-KR')}` : `Created: ${date.toLocaleString('en-US')}`, ko ? '만든 프로그램: MySpeechMaster 1.0.1' : 'Made with MySpeechMaster 1.0.1', '');
   L.push(ko ? '[내용]' : '[Contents]');
   for (const f of files) L.push(`  ${f}`);
   L.push('', ko ? '[연결된 파일]' : '[Linked files]');

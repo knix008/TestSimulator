@@ -40,7 +40,7 @@ export async function run(url, test) {
       ok(await E('document.querySelectorAll(".welcome-list li").length') === 3, 'three pointers: tutorial / samples / guide');
       // MyUMLMaker style header: program icon, name + version, description (user rule)
       await p.waitFor('(() => { const i = document.querySelector("[data-testid=tutorial-ask-appicon]"); return i && i.complete && i.naturalWidth > 0; })()', 6000);
-      ok(/MySpeechMaster/.test(await E('document.querySelector(".about-name").textContent')) && /v1\.0\.0/.test(await E('document.querySelector(".about-name").textContent')), 'name and version');
+      ok(/MySpeechMaster/.test(await E('document.querySelector(".about-name").textContent')) && /v1.0.1/.test(await E('document.querySelector(".about-name").textContent')), 'name and version');
       ok((await E('document.querySelector(".about-description").textContent')).length > 20, 'program description');
       ok(await E('document.querySelectorAll(".welcome-list li svg").length') === 3, 'pointers have icons');
       ok(await E('/Welcome to MySpeechMaster/.test(document.querySelector(".welcome-box .dialog-title, .welcome-box").textContent)'), 'welcome title');
@@ -234,9 +234,10 @@ export async function run(url, test) {
       ok(r.w < 75 && r.h < 56, `small tiles ${Math.round(r.w)}×${Math.round(r.h)}`);
       ok(!r.wide.length, `no wide animation buttons: ${r.wide}`);
       ok(r.noTip === 0, 'icon buttons have a tooltip');
-      // the section fold / unfold buttons of the left panel: no background, a clearly drawn chevron
+      // the left panel shows one section at a time (its activity bar picks it): no section fold buttons in view
       const fold = await E(`[...document.querySelectorAll('.stack-header .stack-fold')].map((b) => { const cs = getComputedStyle(b); const svg = b.querySelector('svg'); return { bg: cs.backgroundColor, rect: !!svg?.querySelector('rect'), w: svg?.getBoundingClientRect().width || 0 }; })`);
-      ok(fold.length >= 2 && fold.every((f) => /rgba\(0, 0, 0, 0\)|transparent/.test(f.bg) && !f.rect && f.w >= 14), `fold buttons ${JSON.stringify(fold)}`);
+      ok(fold.every((f) => f.w === 0), `no fold buttons in view ${JSON.stringify(fold)}`);
+      ok(await E(`document.querySelectorAll('#left-actbar .rail-item').length`) === 3, 'the activity bar instead');
       await E('__msm.ui.showInspector("format"); 1');
       await sleep(200);
       noErrors();
@@ -424,23 +425,24 @@ export async function run(url, test) {
     await test('layout', 'folded side panels show their parts: icon and vertical label for each section / tab; a click opens the panel on that part', async () => {
       await E('(__msm.ui.togglePanel("left", false), __msm.ui.togglePanel("right", false), 1)'); await sleep(400);
       const info = await E(`(() => {
-        const read = (side) => [...document.querySelectorAll('#' + side + '-panel .panel-rail .rail-item')].map((b) => { const r = b.getBoundingClientRect(); const lab = b.querySelector('.panel-rail-title'); return { part: b.dataset.part || '', label: lab.textContent, vertical: getComputedStyle(lab).writingMode.startsWith('vertical'), icon: !!b.querySelector('.rail-ico svg'), inside: r.top >= 0 && r.bottom <= innerHeight && r.width > 0 }; });
+        const read = (side) => [...document.querySelectorAll(side === 'left' ? '#left-actbar .rail-item' : '#' + side + '-panel .panel-rail .rail-item')].map((b) => { const r = b.getBoundingClientRect(); const lab = b.querySelector('.panel-rail-title'); return { part: b.dataset.part || '', label: lab.textContent, vertical: getComputedStyle(lab).writingMode.startsWith('vertical'), icon: !!b.querySelector('.rail-ico svg'), inside: r.top >= 0 && r.bottom <= innerHeight && r.width > 0 }; });
         return { left: read('left'), right: read('right') };
       })()`);
       const L = info.left.filter((x) => x.part).map((x) => x.label), R = info.right.filter((x) => x.part).map((x) => x.label);
-      ok(JSON.stringify(L) === JSON.stringify(['Slides & Outline', 'Draw Shapes', 'Image Library']), `left parts ${JSON.stringify(L)}`);
-      ok(R.length === 6 && R.includes('Format') && R.includes('Review') && R.every((x) => !/ABC/.test(x)), `right parts ${JSON.stringify(R)}`);
+      ok(JSON.stringify(L) === JSON.stringify(['Slides & Outline', 'Insert & Shapes', 'Image Library']), `left parts ${JSON.stringify(L)}`);
+      ok(R.length === 7 && R.includes('Design') && R.includes('Format') && R.includes('Review') && R.every((x) => !/ABC/.test(x)), `right parts ${JSON.stringify(R)}`);
       ok([...info.left, ...info.right].every((x) => x.vertical && x.icon && x.inside), `icon + vertical label, nothing cut: ${JSON.stringify(info)}`);
-      ok(info.left[0].label === 'Navigator' && info.right[0].label === 'Task Pane', 'panel names on top');
-      // an expand button on top of each folded panel
-      ok(await E('["left", "right"].every((s) => { const b = document.querySelector("#" + s + "-panel .panel-rail .rail-expand"); const r = b?.getBoundingClientRect(); return b && r.width > 20 && r.top < 200 && !!b.querySelector("svg") && /Expand/.test(b.title); })'), 'expand buttons');
-      await clickSel('#left-panel .panel-rail .rail-expand'); await sleep(400);
-      ok(await E('__msm.ui.panelOpen("left")'), 'expand button opens the panel');
-      await E('(__msm.ui.togglePanel("left", false), 1)'); await sleep(300);
+      ok(info.right[0].label === 'Task Pane', 'the Task Pane name on top (the left panel: its activity bar)');
+      // an expand button on top of the folded right panel (the left activity bar has none: its section buttons open it)
+      ok(!(await E('!!document.querySelector("#left-actbar .rail-expand")')), 'no expand button on the left bar');
+      ok(await E('["right"].every((s) => { const b = document.querySelector("#" + s + "-panel .panel-rail .rail-expand"); const r = b?.getBoundingClientRect(); return b && r.width > 20 && r.top < 200 && !!b.querySelector("svg") && /Expand/.test(b.title); })'), 'expand buttons');
+      await clickSel('#right-panel .panel-rail .rail-expand'); await sleep(400);
+      ok(await E('__msm.ui.panelOpen("right")'), 'expand button opens the right panel');
+      await E('(__msm.ui.togglePanel("right", false), 1)'); await sleep(300);
       // a click on a part: the panel opens on it
-      await E('document.getElementById("left-stack")._stack.setFolded("imglib", true); 1');
+      await E('document.getElementById("left-stack")._stack.setActive("nav"); 1');
       await E('(__msm.ui.togglePanel("left", false), 1)'); await sleep(300);
-      await clickSel('#left-panel .panel-rail .rail-item[data-part="imglib"]'); await sleep(500);
+      await clickSel('#left-actbar .rail-item[data-part="imglib"]'); await sleep(500);
       ok(await E('__msm.ui.panelOpen("left") && !document.getElementById("left-stack")._stack.isFolded("imglib")'), 'left opens with the image library unfolded');
       await clickSel('#right-panel .panel-rail .rail-item[data-part="animate"]'); await sleep(500);
       ok(await E('__msm.ui.panelOpen("right") && document.querySelector("#right-tabs .panel-tab.active")?.dataset.tab === "animate"'), 'right opens on Animations');
@@ -479,6 +481,34 @@ export async function run(url, test) {
       ok(await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').name`) !== 'Live name' && await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').x`) === 333, 'undo: the name in one step ');
       await E('__msm.run("undo")'); await sleep(200);
       ok(await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').x`) === 200, `undo: X in one step (${await E(`__msm.store.slide.elements.find((e) => e.id === '${id}').x`)})`);
+      noErrors();
+    });
+
+    await test('layout', 'the grid is laid from the slide centre: the dashed centre lines sit on strong grid lines, and Snap to Grid snaps to the lines shown', async () => {
+      const r = await E(`(async () => {
+        __msm.settings.set('showGrid', true); __msm.settings.set('gridSize', 20);
+        await new Promise((r) => setTimeout(r, 300));
+        const out = [];
+        for (const w of [1280, 1250]) {
+          __msm.store.change('size', (d) => { d.size.w = w; });
+          await new Promise((r) => setTimeout(r, 300));
+          const g = document.querySelector('#canvas-slide-host .grid-overlay');
+          const pos = getComputedStyle(g).backgroundPosition.split(',').map((p) => p.trim().split(' ').map(parseFloat));
+          const line = parseFloat(getComputedStyle(g.querySelector('.grid-centre')).borderLeftWidth);
+          const cx = parseFloat(g.querySelector('.grid-centre').style.left) + line / 2;
+          const majorX = pos[0][0] + line / 2, minorX = pos[2][0] + line / 2;
+          out.push({ w, cx, onMajor: Math.abs(((cx - majorX) % 100 + 100) % 100) < 0.01, onMinor: Math.abs(((cx - minorX) % 20 + 20) % 20) < 0.01 });
+        }
+        // snap: a shape moved with Snap to Grid lands on a line of that grid
+        __msm.settings.set('snap', true);
+        const ox = ((1250 / 2) % 20 + 20) % 20;
+        const b = __msm.canvas.snapBox({ x: 203, y: 100, w: 50, h: 50 }, ['none']);
+        __msm.settings.set('snap', false); __msm.settings.set('showGrid', false);
+        __msm.store.change('size', (d) => { d.size.w = 1280; });
+        return { out, snappedX: 203 + b.dx, ox };
+      })()`);
+      ok(r.out.every((o) => o.onMajor && o.onMinor), `centre on grid lines ${JSON.stringify(r.out)}`);
+      ok(Math.abs(((r.snappedX - r.ox) % 20 + 20) % 20) < 0.01, `snap to the grid shown ${JSON.stringify(r)}`);
       noErrors();
     });
 

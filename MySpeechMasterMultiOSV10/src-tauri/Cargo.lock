@@ -2643,7 +2643,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "myspeech-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "aes",
  "miniz_oxide 0.8.9",
@@ -2654,7 +2654,7 @@ dependencies = [
 
 [[package]]
 name = "myspeechmaster"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "base64 0.22.1",
  "fontdb",

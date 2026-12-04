@@ -8,7 +8,7 @@ import { clamp, rotatePt, boundsOf, Emitter, debounce } from '../core/util.js';
 import { findElement, walkElements, makeElement, textBody, paragraph, isTextEmpty } from '../core/model.js';
 import { renderSlide, measureFit, measureTextHeight, measureTextWidth, isVerticalText } from '../render/render.js';
 import { parseTextDom, textHtml } from '../render/text.js';
-import { adjHandles } from '../render/shapes.js';
+import { adjHandles, shapeIconSvg } from '../render/shapes.js';
 import * as ops from './ops.js';
 import { drawCollabOverlay } from '../db/collabUi.js';
 
@@ -163,11 +163,17 @@ class Canvas extends Emitter {
       const g = settings.get('gridSize') || 20;
       const grid = document.createElement('div');
       grid.className = 'grid-overlay';
-      // fine lines every grid step, a stronger one every 5 steps, the slide's centre lines dashed
+      // fine lines every grid step, a stronger one every 5 steps, the slide's centre lines dashed. The grid is laid
+      // from the slide's centre, so the centre lines fall on a strong line (they were 40 px off on a 1280 px slide);
+      // each line is centred on its position (half a line either side), as the centre lines are
       const G = g * 5;
       const line = 1 / Math.max(this.zoom, 0.25);   // about one screen pixel at any zoom
-      grid.style.cssText = `position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right, rgba(110,130,165,.42) ${line}px, transparent ${line}px),linear-gradient(to bottom, rgba(110,130,165,.42) ${line}px, transparent ${line}px),linear-gradient(to right, rgba(120,140,170,.2) ${line}px, transparent ${line}px),linear-gradient(to bottom, rgba(120,140,170,.2) ${line}px, transparent ${line}px);background-size:${G}px ${G}px,${G}px ${G}px,${g}px ${g}px,${g}px ${g}px;`;
-      const mid = (vertical) => { const m = document.createElement('div'); m.className = 'grid-centre'; m.style.cssText = vertical ? `position:absolute;top:0;bottom:0;left:50%;border-left:${line}px dashed rgba(234,88,12,.85);pointer-events:none` : `position:absolute;left:0;right:0;top:50%;border-top:${line}px dashed rgba(234,88,12,.85);pointer-events:none`; return m; };
+      const { ox, oy } = gridOrigin(store.doc.size, g), O = gridOrigin(store.doc.size, G);
+      const L = (dir, c, a, t) => `linear-gradient(${dir}, ${c} ${line}px, transparent ${line}px)`;
+      const pos = (x, y) => `${x - line / 2}px ${y - line / 2}px`;
+      grid.style.cssText = `position:absolute;inset:0;pointer-events:none;background-image:${L('to right', 'rgba(110,130,165,.42)')},${L('to bottom', 'rgba(110,130,165,.42)')},${L('to right', 'rgba(120,140,170,.2)')},${L('to bottom', 'rgba(120,140,170,.2)')};background-size:${G}px ${G}px,${G}px ${G}px,${g}px ${g}px,${g}px ${g}px;background-position:${pos(O.ox, O.oy)},${pos(O.ox, O.oy)},${pos(ox, oy)},${pos(ox, oy)};`;
+      const cx = store.doc.size.w / 2, cy = store.doc.size.h / 2;
+      const mid = (vertical) => { const m = document.createElement('div'); m.className = 'grid-centre'; m.style.cssText = vertical ? `position:absolute;top:0;bottom:0;left:${cx - line / 2}px;border-left:${line}px dashed rgba(234,88,12,.85);pointer-events:none` : `position:absolute;left:0;right:0;top:${cy - line / 2}px;border-top:${line}px dashed rgba(234,88,12,.85);pointer-events:none`; return m; };
       grid.append(mid(true), mid(false));
       el.appendChild(grid);
     }
@@ -476,9 +482,11 @@ class Canvas extends Emitter {
     for (const cand of [b.x, b.x + b.w / 2, b.x + b.w]) for (const x of xs) { const dd = x - cand; if (Math.abs(dd) < bestX) { bestX = Math.abs(dd); dx = dd; lx = x; } }
     for (const cand of [b.y, b.y + b.h / 2, b.y + b.h]) for (const y of ys) { const dd = y - cand; if (Math.abs(dd) < bestY) { bestY = Math.abs(dd); dy = dd; ly = y; } }
     if (settings.get('snap')) {
+      // the grid the person sees: laid from the slide's centre
       const g = settings.get('gridSize') || 20;
-      if (lx === null) dx = Math.round(b.x / g) * g - b.x;
-      if (ly === null) dy = Math.round(b.y / g) * g - b.y;
+      const { ox, oy } = gridOrigin(store.doc.size, g);
+      if (lx === null) dx = Math.round((b.x - ox) / g) * g + ox - b.x;
+      if (ly === null) dy = Math.round((b.y - oy) / g) * g + oy - b.y;
     }
     return { dx, dy, lx, ly };
   }
@@ -733,7 +741,11 @@ class Canvas extends Emitter {
   // ── drawing tools ──
   setTool(tool) {
     this.tool = tool;
-    this.scroll.style.cursor = tool ? 'crosshair' : '';
+    // the pointer shows the armed tool everywhere over the document, also over objects (styles: #canvas-scroll.tool-on)
+    const cur = tool ? (tool.cursor || toolCursor(tool)) : '';
+    this.scroll.style.cursor = cur;
+    this.scroll.style.setProperty('--tool-cursor', cur || 'auto');
+    this.scroll.classList.toggle('tool-on', !!tool);
     this.emit('tool', tool);
   }
   startDraw(e, p0) {
@@ -1136,6 +1148,36 @@ function caretAtParaStart(root) {
   pre.setEnd(node, off);
   const bullet = para.querySelector('.tp-bullet')?.textContent || '';
   return !pre.toString().slice(bullet.length).trim().length && !pre.toString().slice(bullet.length).length;
+}
+
+/** The pointer of a drawing tool: a cross with the tool's picture beside it (shape: that shape; line: a line),
+ *  an I-beam for a text box, a pen for the freeform pen; plain cross for any other tool. */
+function svgCursor(body, x = 8, y = 8, fallback = 'crosshair') {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${body}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, ${fallback}`;
+}
+const CROSS = '<path d="M8 0v16M0 8h16" stroke="#fff" stroke-width="3"/><path d="M8 0.5v15M0.5 8h15" stroke="#000" stroke-width="1"/>';
+function toolCursor(tool) {
+  if (tool.kind === 'text') return 'text';
+  if (tool.kind === 'shape') {
+    const glyph = shapeIconSvg(tool.shape || 'rect', 16).replace('<svg ', '<svg x="14" y="14" color="#1d4ed8" ');
+    return svgCursor(`${CROSS}<rect x="13" y="13" width="18" height="18" rx="3" fill="#fff" fill-opacity=".85"/>${glyph}`);
+  }
+  if (tool.kind === 'line') {
+    const k = tool.lineKind || 'line';
+    const path = k === 'elbow' ? 'M16 29 H23 V16 H30' : k === 'curved' ? 'M16 29 C26 29 20 16 30 16' : 'M16 29 L30 15';
+    const head = /arrow|elbow|curved/i.test(k) ? '<path d="M26 15 L30 15 L30 19" fill="none" stroke="#1d4ed8" stroke-width="1.6"/>' : '';
+    const tail = k === 'doubleArrow' ? '<path d="M16 25 L16 29 L20 29" fill="none" stroke="#1d4ed8" stroke-width="1.6"/>' : '';
+    return svgCursor(`${CROSS}<path d="${path}" fill="none" stroke="#fff" stroke-width="3.5"/><path d="${path}" fill="none" stroke="#1d4ed8" stroke-width="1.6"/>${head}${tail}`);
+  }
+  if (tool.kind === 'pen') return svgCursor('<path d="M3 29l2-7L21 6l5 5L10 27z" fill="#f97316" stroke="#fff" stroke-width="1.2"/><path d="M3 29l2-7 5 5z" fill="#111"/>', 3, 29);
+  return 'crosshair';
+}
+
+/** Where the grid starts so that a line passes through the slide's centre (step g). */
+export function gridOrigin(size, g) {
+  const m = (v) => ((v % g) + g) % g;
+  return { ox: m(size.w / 2), oy: m(size.h / 2) };
 }
 
 function cursorFor(deg) {

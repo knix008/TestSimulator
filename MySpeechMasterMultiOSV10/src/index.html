@@ -42,7 +42,7 @@
       <div id="app-brand" class="app-brand">
         <img src="./assets/icon.png" alt="" draggable="false">
         <span class="app-brand-name">MySpeechMaster</span>
-        <span class="app-brand-ver" id="app-brand-ver">V1.0.0</span>
+        <span class="app-brand-ver" id="app-brand-ver">V1.0.1</span>
       </div>
       <button type="button" id="menubar-home" class="menubar-btn menubar-home" aria-pressed="false">
         <span id="menubar-home-icon" class="mb-ico"></span><span data-i18n="home.button">홈</span>
@@ -77,7 +77,9 @@
 
     <div id="main-area">
       <!-- Left: slides / outline -->
-      <aside id="left-panel" class="side-panel">
+      <aside id="left-panel" class="side-panel has-actbar">
+        <!-- activity bar (editor/panelRails.js): one button per section; the chosen one fills the panel -->
+        <nav class="panel-actbar" id="left-actbar" role="tablist" aria-orientation="vertical"></nav>
         <div class="panel-header">
           <span class="panel-icon" data-icon="compass"></span>
           <span class="panel-title" data-i18n="panel.navigator" data-i18n-title="panel.navigatorTip">탐색기</span>
@@ -103,7 +105,7 @@
           </section>
           <div class="stack-divider" id="left-stack-divider" data-i18n-title="cl.divider"></div>
           <!-- shape drawing tools (editor/shapeDock.js), above the image library -->
-          <section class="stack-section" data-section="shapes" id="shapes-section">
+          <section class="stack-section" data-section="shapes" id="shapes-section" data-min-body="150">
             <div class="stack-header"><span class="panel-icon" data-icon="shape"></span><span class="stack-title" data-i18n="sd.title" data-i18n-title="sd.titleTip">도형 그리기</span><button type="button" class="panel-hdr-btn stack-fold" data-stack-fold="shapes"></button></div>
             <div class="stack-body" id="shapes-dock"></div>
           </section>
@@ -172,6 +174,7 @@
           <button type="button" class="panel-tab active" role="tab" data-tab="format"><span class="tab-ico" data-icon="format"></span><span data-i18n="insp.format">서식</span></button>
           <button type="button" class="panel-tab" role="tab" data-tab="animate"><span class="tab-ico" data-icon="animate"></span><span data-i18n="insp.animate">애니메이션</span></button>
           <button type="button" class="panel-tab" role="tab" data-tab="slide"><span class="tab-ico" data-icon="slide"></span><span data-i18n="insp.slide">슬라이드</span></button>
+          <button type="button" class="panel-tab" role="tab" data-tab="design"><span class="tab-ico" data-icon="dfDesignTab"></span><span data-i18n="menu.dfDesign">디자인</span></button>
           <button type="button" class="panel-tab" role="tab" data-tab="ai"><span class="tab-ico" data-icon="ai"></span><span>AI</span></button>
           <button type="button" class="panel-tab" role="tab" data-tab="review"><span class="tab-ico" data-icon="proofSpell"></span><span data-i18n="insp.review">검토</span></button>
         </div>

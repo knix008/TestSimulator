@@ -220,7 +220,7 @@ export async function listMonitors() {
 }
 export async function appInfo() {
   if (isDesktop) { try { return await invoke('app_info'); } catch { /* */ } }
-  return { name: 'MySpeechMaster', version: '1.0.0', os: platformName, arch: '', tauri: '' };
+  return { name: 'MySpeechMaster', version: '1.0.1', os: platformName, arch: '', tauri: '' };
 }
 export function setBackendLanguage(lang) { if (isDesktop) invoke('set_language', { lang }).catch(() => {}); }
 export async function launchFile() { if (!isDesktop) return null; try { return await invoke('launch_file'); } catch { return null; } }

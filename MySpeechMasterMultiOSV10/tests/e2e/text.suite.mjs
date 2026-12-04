@@ -142,7 +142,7 @@ export async function run(url, test) {
 
     // ── equations ──
     await test('equation', 'Insert › Equation opens the editor; typing shows a live MathML preview', async () => {
-      await menu('insert', 'Equation');
+      await menu('insert', 'Equations & Symbols', 'Equation');
       ok(await E('__tt.visible("equation")'), 'dialog');
       await clickSel('#equation-overlay .eq-input');
       await E('document.querySelector("#equation-overlay .eq-input").value = ""; 1');
@@ -315,7 +315,7 @@ export async function run(url, test) {
       await E('__tt.clear(); 1');
       const id = await E('__tt.text("First paragraph with enough words to wrap onto the next line of the text box\\nSecond", 100, 100, 420)');
       await E(`__msm.store.select(['${id}']); 1`); await sleep(150);
-      await menu('format', 'Paragraph…');
+      await menu('format', 'Paragraph', 'Paragraph…');
       ok(await E('__tt.visible("paradlg")'), 'dialog');
       await E(`(() => { const ov = document.querySelector('#paradlg-overlay'); const sels = ov.querySelectorAll('select'); sels[0].value = 'hanging'; sels[0].dispatchEvent(new Event('change')); sels[1].value = 'double'; sels[1].dispatchEvent(new Event('change'));
         const nums = ov.querySelectorAll('.num-field input'); nums[0].value = 40; nums[0].dispatchEvent(new Event('change')); nums[1].value = 24; nums[1].dispatchEvent(new Event('change')); nums[2].value = 12; nums[2].dispatchEvent(new Event('change')); })()`);
@@ -458,7 +458,7 @@ export async function run(url, test) {
     await test('paragraph', 'Font dialog: small caps, double underline, character spacing; Change Case and character spacing menus', async () => {
       const id = await E('__tt.clear(); __tt.text("name\tfield", 100, 100, 600)');
       await E(`__msm.store.select(['${id}']); 1`); await sleep(150);
-      await menu('format', 'Font…');
+      await menu('format', 'Font', 'Font…');
       await p.waitFor('!!document.querySelector("#fontdlg-overlay.visible")', 6000).catch(() => {});
       await E(`(() => { const ov = document.querySelector('#fontdlg-overlay'); const u = [...ov.querySelectorAll('select')][2]; u.value = 'dbl'; u.dispatchEvent(new Event('change')); const c = [...ov.querySelectorAll('.tx-checks input')][4]; c.click(); })()`);
       await footer('fontdlg'); await sleep(500);
@@ -466,7 +466,7 @@ export async function run(url, test) {
       ok(r.u === 'dbl' && r.smallCaps === true, JSON.stringify(r));
       // menus can be closed by a late focus change elsewhere in the app: retry the pick, then check
       const txt = () => E(`__tt.byId('${id}').text.paragraphs[0].runs.map((x) => x.text).join('')`);
-      const pick = async (rows, done) => { for (let k = 0; k < 3; k++) { try { await E('ContextMenu.hide(); 1'); await sleep(200); await menu('format', ...rows); } catch { /* menu closed under us */ } if (await done()) return true; } return false; };
+      const pick = async (rows, done) => { for (let k = 0; k < 3; k++) { try { await E('ContextMenu.hide(); 1'); await sleep(200); await menu('format', 'Font', ...rows); } catch { /* menu closed under us */ } if (await done()) return true; } return false; };
       ok(await pick(['Change Case', 'UPPERCASE'], async () => (await txt()).startsWith('NAME')), 'upper');
       ok(await pick(['Change Case', 'Sentence case.'], async () => (await txt()).startsWith('Name')), 'sentence');
       await pick(['Character Spacing', 'Very Loose'], async () => (await E(`__tt.byId('${id}').text.paragraphs[0].runs[0].spacing`)) === 8);
@@ -516,7 +516,7 @@ export async function run(url, test) {
     await test('merge', 'Union / Combine / Intersect / Subtract on shapes picked with the mouse', async () => {
       const [a] = await twoSquares();
       ok(await E('__msm.store.selection.length') === 2, 'two selected');
-      await menu('format', 'Merge Shapes', 'Union');
+      await menu('format', 'Shape', 'Merge Shapes', 'Union');
       let els = await E('__msm.store.slide.elements.map((e) => ({ t: e.type, x: e.x, y: e.y, w: e.w, h: e.h, f: e.fill?.color }))');
       ok(els.length === 1 && els[0].t === 'freeform' && Math.round(els[0].w) === 300 && Math.round(els[0].h) === 300 && els[0].f === '#ff0000', JSON.stringify(els));
       await E('__msm.run("undo")'); await sleep(150);
@@ -546,7 +546,7 @@ export async function run(url, test) {
       await E('__tt.clear(); 1');
       const id = await E('__tt.shape("rect", 300, 200, 200, 200, "#2563eb")');
       await E(`__msm.store.select(['${id}']); 1`); await sleep(100);
-      await menu('format', 'Edit Points');
+      await menu('format', 'Shape', 'Edit Points');
       ok(await E(`__tt.byId('${id}').type`) === 'freeform', 'converted to freeform');
       ok(await E('document.querySelectorAll(".pt-overlay .pt-node").length') === 4, 'four points');
       const n = await E('__tt.rect(document.querySelectorAll(".pt-overlay .pt-node")[2])');
@@ -572,7 +572,7 @@ export async function run(url, test) {
       await E('__tt.clear(); 1');
       const big = await E('__tt.shape("rect", 100, 100, 400, 300, "#123456")'); const small = await E('__tt.shape("rect", 200, 180, 100, 100, "#654321")');
       await E(`__msm.store.select(['${big}', '${small}']); __msm.run('mergeCombine'); 1`); await sleep(120);
-      await menu('format', 'Break Apart');
+      await menu('format', 'Shape', 'Break Apart');
       const els = await E('__msm.store.slide.elements.map((e) => ({ t: e.type, x: Math.round(e.x), y: Math.round(e.y), w: Math.round(e.w), h: Math.round(e.h) }))');
       ok(els.length === 2 && els.some((e) => e.w === 400 && e.h === 300 && e.x === 100) && els.some((e) => e.w === 100 && e.x === 200 && e.y === 180), JSON.stringify(els));
       const sid = await E('__tt.shape("star5", 600, 100, 200, 200, "#ff9900")');

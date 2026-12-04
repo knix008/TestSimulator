@@ -1,6 +1,6 @@
 [package]
 name = "myspeechmaster"
-version = "1.0.0"
+version = "1.0.1"
 description = "MySpeechMaster - presentations, posters, cards and letters"
 authors = ["SHKWON <knix008@naver.com>"]
 edition = "2021"

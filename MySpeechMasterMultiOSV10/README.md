@@ -1,4 +1,4 @@
-# MySpeechMaster 1.0.0
+# MySpeechMaster 1.0.1
 
 PPTX 파일을 열고 저장하는 프레젠테이션 프로그램입니다. 슬라이드뿐 아니라
 **포스터(가로·세로)**, **연하장·초대장 같은 카드**, **편지·안내문·증명서** 도 만듭니다.
@@ -71,10 +71,10 @@ npm ci
 npm run build:linux
 ```
 
-* 결과: `src-tauri/target/release/bundle/deb/MySpeechMaster_1.0.0_amd64.deb`,
+* 결과: `src-tauri/target/release/bundle/deb/MySpeechMaster_1.0.1_amd64.deb`,
   `src-tauri/target/release/bundle/appimage/MySpeechMaster_1.0.0_amd64.AppImage` (둘 다 프로젝트 루트로도 복사됨).
 * RPM(Fedora 등)이 필요하면 `rpm` 패키지를 설치한 뒤 `npx tauri build --bundles rpm` (설정은 이미 들어 있음).
-* 설치: `sudo apt install ./MySpeechMaster_1.0.0_amd64.deb` — `.spch` MIME 형식(`/usr/share/mime/packages/myspeechmaster-spch.xml`)과
+* 설치: `sudo apt install ./MySpeechMaster_1.0.1_amd64.deb` — `.spch` MIME 형식(`/usr/share/mime/packages/myspeechmaster-spch.xml`)과
   문서 아이콘이 같이 설치되고, `.spch .myspeech .pptx .ppsx .potx .pptm .ppsm .potm .odp .otp .ppt .pps .pot` 가 "다른 프로그램으로 열기"에
   등록됩니다(`src-tauri/tauri.linux.conf.json`). AppImage 는 `chmod +x` 후 바로 실행(파일 연결 없음).
 

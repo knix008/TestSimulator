@@ -377,6 +377,8 @@ export const FEATURES = [
   F('EDIT-026', 'Edit', null, '도구 모음 분할 단추(관련 명령 ▾)', 'Toolbar split buttons (related commands ▾)'),
   F('EDIT-027', 'Edit', null, '접힌 좌우 패널의 구역·탭 아이콘과 세로 레이블', 'Folded side panels: icon and vertical label per section / tab'),
   F('EDIT-028', 'Edit', null, '작업 창 값 즉시 적용(입력 중)·한 칸 한 단계 실행 취소', 'Task Pane values apply while typing; one undo step per field'),
+  F('EDIT-029', 'Edit', 'designPane', '작업 창 디자인 탭(테마·색·글꼴·효과·배경 카드)', 'Task Pane Design tab (theme, colour, font, effect, background cards)'),
+  F('EDIT-030', 'Edit', null, '삽입·서식 메뉴 종류별 묶음, 좌측 삽입·도형 구역', 'Insert / Format menus grouped by kind; left Insert & Shapes section'),
   F('VIEW-023', 'View', null, '앱 테마(어두운·밝은 테마 목록)', 'App themes (dark and light lists)'),
   F('VIEW-024', 'View', null, '사용자 지정 테마', 'Custom theme'),
   F('VIEW-025', 'View', null, '언어 전환(한국어·English)', 'Language switch (Korean / English)'),
@@ -557,7 +559,7 @@ export const FEATURES = [
   F('CLIP-009', 'Image Library', null, '편집 가능한 도형으로 삽입', 'Insert as an editable shape'),
   F('CLIP-010', 'Image Library', null, '즐겨찾기', 'Favourites'),
   F('CLIP-011', 'Image Library', null, '격자 행이 항상 가득 참', 'Grid rows always full'),
-  F('CLIP-012', 'Image Library', null, '왼쪽 패널 구역 분할·접기', 'Left panel sections: divider and fold'),
+  F('CLIP-012', 'Image Library', null, '왼쪽 패널 아이콘 막대(구역 하나씩 보기·접기)', 'Left panel activity bar (one section at a time, fold)'),
   F('DB-001', 'Database', null, '라이브러리 목록·열기(웹 IndexedDB)', 'Library list and open (web IndexedDB)'),
   F('DB-002', 'Database', null, '저장 충돌 시 덮어쓰기 확인', 'Conflicting save asks before overwriting'),
   F('DB-003', 'Database', null, 'SQLite 라이브러리(데스크톱)', 'SQLite library (desktop)'),
@@ -578,7 +580,7 @@ export const FEATURES = [
   F('QA-001', 'Quality', null, '모든 문자열 한/영', 'Every string in Korean and English'),
   F('QA-002', 'Quality', null, '모든 명령에 이름·아이콘·고유 단축키', 'Every command has a label, an icon and a unique shortcut'),
   F('QA-003', 'Quality', null, '사용 설명서·튜토리얼 한/영(그림 포함)', 'User guide and tutorial in Korean and English with pictures'),
-  F('QA-004', 'Quality', null, '버전 1.0.0', 'Version 1.0.0 everywhere'),
+  F('QA-004', 'Quality', null, '버전 1.0.1', 'Version 1.0.1 everywhere'),
   F('QA-005', 'Quality', null, '페이지가 참조하는 파일·모듈·id 존재', 'Files, modules and ids the page refers to exist'),
   // ── added after the first catalogue (drag & drop, print window, UI rules) ──
   F('INS-030', 'Insert', 'insertObject', '개체(파일 첨부)', 'Object (Attach File)'),
@@ -1134,6 +1136,8 @@ export const COVERAGE = {
   'EDIT-026': ['web:ui:layout frequently used commands are on the tool bars'],
   'EDIT-027': ['web:ui:layout folded side panels show their parts'],
   'EDIT-028': ['web:ui:pane every Task Pane change applies at once'],
+  'EDIT-029': ['web:designfile:design [F:DF-002]', 'web:designfile:design [F:DF-010]'],
+  'EDIT-030': ['web:cliplib:cliplib Insert ▸ Image Library', 'web:text:'],
   'SHOW-028': ['web:show:transform Transform blends fill and line colour'],
   // ── Arrange ──
   'ARR-004': ['web:objects group, ungroup, align, distribute and z-order'],
@@ -1451,7 +1455,7 @@ export const COVERAGE = {
   'START-011': ['web:start:background automatic change picks another scene after the chosen time'],
   'START-012': ['web:start:start templates and samples: every category shows the same number', 'js:start start: every template and sample category'],
   // ── Image library ──
-  'CLIP-001': ['web:cliplib:cliplib Insert ▸ Image Library… opens the left panel'],
+  'CLIP-001': ['web:cliplib:cliplib Insert ▸ Image Library… opens the folded left panel'],
   'CLIP-002': ['js:cliplib at least 500 pictures and 100 emoticons', 'web:cliplib:cliplib catalogue: at least 500 pictures', 'js:cliplib every picture is a well-formed, self-contained SVG', 'js:cliplib ids are unique', 'js:cliplib backgrounds are 16:9', 'js:cliplib kit helpers'],
   'CLIP-003': ['web:cliplib:cliplib search (English and Korean names, keywords) filters', 'js:cliplib search matches Korean and English names'],
   'CLIP-004': ['web:cliplib:cliplib category drop-down lists every category with its count'],
@@ -1462,7 +1466,7 @@ export const COVERAGE = {
   'CLIP-009': ['web:cliplib:cliplib one-colour icons insert as an editable, recolourable shape', 'js:cliplib one-colour icons carry a path'],
   'CLIP-010': ['web:cliplib:cliplib favourites: add from the menu'],
   'CLIP-011': ['web:cliplib:cliplib rows are always full', 'js:cliplib every category count is a multiple', 'js:cliplib grid rule', 'js:cliplib columns by width'],
-  'CLIP-012': ['web:cliplib:cliplib the left panel is a stack', 'web:cliplib:cliplib real mouse: dragging the divider resizes both sections', 'web:cliplib:cliplib fold buttons'],
+  'CLIP-012': ['web:cliplib:cliplib activity bar: a button', 'web:cliplib:cliplib a second click on the shown section folds the panel'],
   // ── Database ──
   'DB-001': ['web:library save to the library, list it and open it again'],
   'DB-002': ['web:library a conflicting save asks before overwriting', 'rust:desktop sqlite_save_list_load_conflict_force_share_delete'],
@@ -1486,7 +1490,7 @@ export const COVERAGE = {
   'QA-001': ['static:i18n every string has a Korean and an English text', 'static:i18n every t("key") used in the page exists', 'static:i18n data-i18n keys', 'js:model the string table is large and complete'],
   'QA-002': ['static:icons every command has a label, an icon and a unique shortcut', 'static:icons every icon("name") used exists'],
   'QA-003': ['static:docs doc/ has the user guide and tutorial in Korean and English with pictures'],
-  'QA-004': ['static:version the version is 1.0.0 everywhere', 'static:version the old name'],
+  'QA-004': ['static:version the version is 1.0.1 everywhere', 'static:version the old name'],
   'QA-005': ['static:dom ids looked up', 'static:files scripts, styles and assets referenced', 'static:files every relative ES module import resolves', 'static:files the wasm core is built'],
   // ── added features ──
   'INS-031': ['web:dnd:drop a picture lands centred on the drop point', 'web:dnd:drop several files cascade from the drop point', 'js:dnd dnd: cascade puts the first item', 'js:dnd dnd: classify routes every kind of file'],

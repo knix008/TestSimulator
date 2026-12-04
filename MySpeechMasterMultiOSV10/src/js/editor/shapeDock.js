@@ -8,7 +8,7 @@ import { t, getLang, onLang } from '../core/i18n.js';
 import { SHAPES, SHAPE_CATS, shapeIconSvg } from '../render/shapes.js';
 import { canvas } from './canvas.js';
 import { icon } from './uiIcons.js';
-import { run } from './commands.js';
+import { run, COMMANDS } from './commands.js';
 import * as ops from './ops.js';
 import { toast } from './dialogs.js';
 
@@ -32,6 +32,9 @@ const TOOLS = [
   { id: 'shapeLibrary', svg: () => icon('flShapeLibrary') },
   { id: 'myShapes', svg: () => icon('flMyShapes') },
 ];
+// the second row: what is inserted most (Insert menu, one click); Chart and Diagram open their galleries
+const INSERT = ['image', 'icon', 'table', { id: 'chart', icon: 'chart', label: 'cmd.chart', menu: () => import('./menus.js').then((m) => m.chartMenu()) },
+  { id: 'diagram', icon: 'diagram', label: 'cmd.diagram', menu: () => import('./menus.js').then((m) => m.smartMenu()) }, 'video', 'audio', 'equation', 'symbol', 'artText', 'link', 'zoomSlide', 'model3d'];
 const toolKey = (tool) => (!tool ? '' : tool.kind === 'shape' ? `shape:${tool.shape}` : tool.kind === 'line' ? `line:${tool.lineKind || 'line'}` : tool.kind);
 
 let body = null, tipTimer = 0;
@@ -43,6 +46,13 @@ function render() {
   for (const it of TOOLS) {
     if (!it) { html += '<span class="sd-sep"></span>'; continue; }
     html += `<button type="button" class="sd-tool" data-cmd="${it.id}"${it.tool ? ` data-tool="${it.tool}"` : ''} aria-label="${esc(t(`cmd.${it.id}`))}">${it.svg()}</button>`;
+  }
+  html += '</div><div class="sd-tools sd-insert" role="toolbar">';
+  for (const it of INSERT) {
+    const c = typeof it === 'string' ? COMMANDS[it] : it;
+    if (!c) continue;
+    const id = typeof it === 'string' ? it : it.id;
+    html += `<button type="button" class="sd-tool${typeof it === 'string' ? '' : ' sd-menu'}" data-${typeof it === 'string' ? 'cmd' : 'menu'}="${id}" aria-label="${esc(t(c.label))}">${icon(c.icon)}</button>`;
   }
   html += '</div><div class="sd-scroll" id="sd-scroll" tabindex="-1">';
   for (const c of SHAPE_CATS) {
@@ -91,6 +101,14 @@ function wire() {
   body.addEventListener('click', (e) => {
     const tile = e.target.closest('.sd-tile');
     if (tile) { armShape(tile.dataset.shape, e.detail >= 2); return; }
+    const mb = e.target.closest('.sd-tool[data-menu]');
+    if (mb) {
+      if (!needDoc()) return;
+      const it = INSERT.find((x) => typeof x !== 'string' && x.id === mb.dataset.menu);
+      const r = mb.getBoundingClientRect();
+      Promise.resolve(it.menu()).then((items) => window.ContextMenu?.show(r.left, r.bottom + 2, items));
+      return;
+    }
     const b = e.target.closest('.sd-tool');
     if (!b || !needDoc()) return;
     if (b.dataset.tool && toolKey(canvas.tool) === b.dataset.tool) { canvas.setTool(null); return; }

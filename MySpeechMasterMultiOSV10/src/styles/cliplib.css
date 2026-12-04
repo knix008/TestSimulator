@@ -11,7 +11,7 @@
 .stack-section + .stack-divider + .stack-section > .stack-header,
 .stack-section.folded + .stack-divider + .stack-section > .stack-header { border-top: 1px solid var(--border); }
 .stack-title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stack-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.stack-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; overflow: clip; }   /* clip: scrolling a tile into view moves its list, never the section (tool rows stay) */
 .stack-section.folded > .stack-body { display: none; }
 .stack-section.folded > .stack-header { border-bottom-color: var(--border); }
 .stack-divider {
@@ -104,3 +104,4 @@
 .sd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(28px, 1fr)); gap: 2px; }
 .sd-tile { height: 28px; min-width: 0; }
 .sd-tile svg { width: 22px; height: 22px; pointer-events: none; }
+.sd-insert { border-top: none; padding-top: 0; }

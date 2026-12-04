@@ -76,8 +76,8 @@ function activate(kind) {
   draw.tool = kind;
   draw.session = null;
   if (!draw.open) draw.open = true;
-  canvas.setTool({ kind: 'draw', draw: kind, sticky: true, onDown: (e, p) => onDown(e, p) });
-  canvas.scroll.style.cursor = kind === 'pen' ? penCursor(draw.pen) : kind === 'eraser' ? eraserCursor() : 'crosshair';
+  // its pointer goes with the tool, so it shows over objects too (canvas.setTool)
+  canvas.setTool({ kind: 'draw', draw: kind, sticky: true, cursor: kind === 'pen' ? penCursor(draw.pen) : kind === 'eraser' ? eraserCursor() : 'crosshair', onDown: (e, p) => onDown(e, p) });
   canvas.scroll.style.touchAction = draw.touch ? 'none' : '';
   changed();
 }

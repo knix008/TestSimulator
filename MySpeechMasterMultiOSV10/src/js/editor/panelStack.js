@@ -21,21 +21,39 @@ import { icon } from './uiIcons.js';
 
 export const STACK_MIN_BODY = 72;   // px a section's body keeps while unfolded
 
-export function initPanelStack(root, { key, defaults }) {
+// single: true — one section at a time fills the panel (the left panel's activity bar picks it, user rule
+// 2026-12-04: the stacked sections made the panel too long); setFolded(id, false) then shows that section.
+export function initPanelStack(root, { key, defaults, single = false }) {
   if (!root || root._stack) return root?._stack;
   const sections = () => [...root.querySelectorAll(':scope > .stack-section')];
   const dividers = () => [...root.querySelectorAll(':scope > .stack-divider')];
   const read = () => {
     const v = settings.get(key) || {};
-    return { weights: { ...defaults.weights, ...(v.weights || {}) }, folded: { ...defaults.folded, ...(v.folded || {}) } };
+    return { weights: { ...defaults.weights, ...(v.weights || {}) }, folded: { ...defaults.folded, ...(v.folded || {}) }, active: v.active || defaults.active || null };
   };
   let state = read();
-  const save = () => settings.set(key, { weights: state.weights, folded: state.folded });
+  const save = () => settings.set(key, { weights: state.weights, folded: state.folded, active: state.active });
   const headerH = (s) => s.querySelector(':scope > .stack-header')?.offsetHeight || 28;
-  const minH = (s) => headerH(s) + STACK_MIN_BODY;
+  // a section may ask for more (data-min-body: px): Insert & Shapes keeps its tool rows and two rows of shapes
+  const minH = (s) => headerH(s) + (Number(s.dataset.minBody) || STACK_MIN_BODY);
 
   function apply() {
     const list = sections();
+    if (single) {
+      if (!list.some((s) => s.dataset.section === state.active)) state.active = list[0]?.dataset.section || null;
+      for (const s of list) {
+        const on = s.dataset.section === state.active;
+        s.classList.toggle('stack-hidden', !on);
+        s.classList.remove('folded');
+        s.style.flex = on ? '1 1 0px' : '';
+        s.style.minHeight = '';
+      }
+      for (const d of dividers()) { d.classList.add('inactive'); d.tabIndex = -1; }
+      root.classList.add('stack-single');
+      root.classList.remove('all-folded');
+      root.dispatchEvent(new CustomEvent('stack-change'));
+      return;
+    }
     for (const s of list) {
       const id = s.dataset.section;
       const folded = !!state.folded[id];
@@ -82,6 +100,7 @@ export function initPanelStack(root, { key, defaults }) {
     apply();
   }
   function setFolded(id, folded) {
+    if (single) { if (!folded) { state.active = id; apply(); save(); } return; }
     // weights change only by dragging a divider, so a section unfolds to the size it had
     state.folded[id] = !!folded;
     apply();
@@ -120,7 +139,10 @@ export function initPanelStack(root, { key, defaults }) {
   apply();
   const api = {
     root, apply, setFolded,
-    isFolded: (id) => !!state.folded[id],
+    isFolded: (id) => (single ? state.active !== id : !!state.folded[id]),
+    single,
+    active: () => state.active,
+    setActive: (id) => setFolded(id, false),
     reset() { state = { weights: { ...defaults.weights }, folded: { ...defaults.folded } }; apply(); save(); },
     reload() { state = read(); apply(); },
     sectionHeights: () => Object.fromEntries(sections().map((s) => [s.dataset.section, Math.round(s.getBoundingClientRect().height)])),

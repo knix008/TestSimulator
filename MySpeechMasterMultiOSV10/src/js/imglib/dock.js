@@ -287,7 +287,9 @@ export function initImageLibrary() {
     const sum = old.weights.nav + old.weights.imglib;
     settings.set('leftStack', { ...old, weights: { nav: Math.round(old.weights.nav * 0.75), shapes: Math.round(sum * 0.25), imglib: Math.round(old.weights.imglib * 0.75) } });
   }
-  stack = initPanelStack($('left-stack'), { key: 'leftStack', defaults: { weights: { nav: 45, shapes: 25, imglib: 30 }, folded: { nav: false, shapes: false, imglib: false } } });
+  // one section at a time, chosen on the panel's activity bar (editor/panelRails.js)
+  stack = initPanelStack($('left-stack'), { key: 'leftStack', single: true, defaults: { weights: { nav: 45, shapes: 25, imglib: 30 }, folded: { nav: false, shapes: false, imglib: false }, active: 'nav' } });
+  import('../editor/panelRails.js').then((m) => m.renderPanelRails()).catch(() => {});   // the activity bar marks the shown section
   if (!buildDock()) return;
   render();
   onLang(() => { render(); stack?.apply(); });

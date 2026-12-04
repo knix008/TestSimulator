@@ -103,17 +103,24 @@ export async function run(url, test) {
       for (const [id, n] of r.cats) ok(n % 24 === 0, `${id} ${n}`);
     });
 
-    await test('cliplib', 'the left panel is a stack: slides above, the image library below, each with icon, title and fold button', async () => {
-      const lp = await rect('#left-panel'), nav = await rect('#nav-section'), lib = await rect('#imglib-section');
-      ok(nav && lib, 'sections');
-      ok(lib.y >= nav.b - 1 && lib.b <= lp.b + 1 && lib.y > lp.y + lp.h * 0.3, `lower part: nav ${JSON.stringify(nav)} lib ${JSON.stringify(lib)} panel ${JSON.stringify(lp)}`);
-      ok(lib.h > 150 && nav.h > 150, `heights nav ${nav.h} lib ${lib.h}`);
-      for (const id of ['nav-section', 'imglib-section']) {
-        const h = await E(`(() => { const h = document.querySelector('#${id} > .stack-header'); return { ico: !!h.querySelector('.panel-icon svg'), title: h.querySelector('.stack-title').textContent.trim(), btn: !!h.querySelector('.stack-fold svg') }; })()`);
-        ok(h.ico && h.title && h.btn, `${id} header ${JSON.stringify(h)}`);
+    // ── the left panel: an activity bar at its left edge; the chosen section fills the panel (user rule 2026-12-04) ──
+    const bar = async (part) => { const r = await rect(`#left-actbar .rail-item[data-part="${part}"]`); ok(r && r.w > 0, `bar button ${part}`); await click(r.cx, r.cy, { wait: 400 }); };
+    const shown = () => E(`[...document.querySelectorAll('#left-stack > .stack-section')].filter((s) => s.getClientRects().length && s.getBoundingClientRect().height > 0).map((s) => s.dataset.section)`);
+    await test('cliplib', 'activity bar: a button (icon + vertical label) per section at the left edge; the chosen one fills the panel, the others are hidden', async () => {
+      const b = await E(`[...document.querySelectorAll('#left-actbar .rail-item')].map((x) => ({ part: x.dataset.part, label: x.querySelector('.panel-rail-title').textContent, icon: !!x.querySelector('svg'), vertical: getComputedStyle(x.querySelector('.panel-rail-title')).writingMode.startsWith('vertical') }))`);
+      ok(JSON.stringify(b.map((x) => x.part)) === JSON.stringify(['nav', 'shapes', 'imglib']) && b.every((x) => x.icon && x.vertical && x.label), `buttons ${JSON.stringify(b)}`);
+      const lp = await rect('#left-panel'), ab = await rect('#left-actbar');
+      ok(ab && Math.abs(ab.x - lp.x) <= 1 && ab.w >= 30 && ab.w <= 44 && ab.h >= lp.h - 2, `bar at the left edge ${JSON.stringify(ab)} of ${JSON.stringify(lp)}`);
+      for (const part of ['shapes', 'imglib', 'nav']) {
+        await bar(part);
+        const s = await shown();
+        ok(JSON.stringify(s) === JSON.stringify([part]), `${part} alone: ${JSON.stringify(s)}`);
+        const st = await rect('#left-stack'), sec = await rect(`#left-stack > .stack-section[data-section="${part}"]`);
+        ok(Math.abs(sec.h - st.h) <= 2, `${part} fills the panel: ${sec.h} of ${st.h}`);
+        ok(await E(`document.querySelector('#left-actbar .rail-item[data-part="${part}"]').classList.contains('active')`), `${part} marked`);
       }
-      ok(await E(`document.querySelector('#imglib-section .stack-title').textContent.trim()`) === 'Image Library', 'title');
       ok(await E(`document.querySelectorAll('#slides-list .thumb-row').length`) === 1, 'the slide list still works');
+      await bar('imglib');
       const tiles = await E(`document.querySelectorAll('#cl-scroll .cl-tile').length`);
       ok(tiles >= 500, `tiles ${tiles}`);
       const loaded = await E(`[...document.querySelectorAll('#cl-scroll .cl-tile img')].filter((i) => i.getAttribute('src')).length`);
@@ -122,72 +129,35 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('cliplib', 'real mouse: dragging the divider resizes both sections and is saved; double-click resets', async () => {
-      // the shape tools section in the middle is folded here: the divider then works between slides and library
-      await E(`(__cliplib.stack().setFolded('shapes', true), 1)`); await sleep(250);
-      const h0 = await heights();
-      const d = await rect('#left-stack-divider');
-      await drag(d.cx, d.cy, d.cx, d.cy - 120);
-      const h1 = await heights();
-      ok(Math.abs((h0.nav - h1.nav) - 120) <= 6 && Math.abs((h1.lib - h0.lib) - 120) <= 6, `drag up: ${JSON.stringify(h0)} → ${JSON.stringify(h1)}`);
-      const saved = await E(`__msm.settings.get('leftStack')`);
-      ok(saved?.weights?.nav && saved.weights.imglib && Math.abs(saved.weights.imglib / (saved.weights.nav + saved.weights.imglib) - h1.lib / (h1.nav + h1.lib)) < 0.03, `saved ${JSON.stringify(saved)}`);
-      // the minimum: dragging far down keeps the library's header and some rows visible
-      const d1 = await rect('#left-stack-divider');
-      await drag(d1.cx, d1.cy, d1.cx, d1.cy + 900);
-      const h2 = await heights();
-      ok(h2.lib >= 90 && h2.libBottom <= h2.stackBottom + 1, `minimum ${JSON.stringify(h2)}`);
-      const d2 = await rect('#left-stack-divider');
-      await click(d2.cx, d2.cy, { wait: 30 }); await mouse('mousePressed', d2.cx, d2.cy, 1, { clickCount: 2 }); await mouse('mouseReleased', d2.cx, d2.cy, 0, { clickCount: 2 }); await sleep(250);
-      const h3 = await heights();
-      ok(Math.abs(h3.nav / (h3.nav + h3.lib) - 0.6) < 0.04, `reset ${JSON.stringify(h3)}`);
-      await drag(d2.cx, (await rect('#left-stack-divider')).cy, d2.cx, (await rect('#left-stack-divider')).cy - 60);
-      noErrors();
-    });
-
-    await test('cliplib', 'fold buttons: each section folds to its header and gives its space to the other; both folded stack at the top; kept after reload', async () => {
-      // (the folded shape tools header sits between the two)
-      const SHH = await E(`Math.round(document.querySelector('#shapes-section').getBoundingClientRect().height)`);
-      const full = await heights();
-      const total = full.nav + full.lib;
-      const btn = async (sec) => { const r = await rect(`#${sec}-section .stack-fold`); await click(r.cx, r.cy, { wait: 300 }); };
-      await btn('imglib');
-      let h = await heights();
-      ok(h.lib <= 32 && h.libBottom >= h.stackBottom - 1 && h.nav >= total - 32, `library folded ${JSON.stringify(h)}`);
-      ok(await E(`getComputedStyle(document.getElementById('imglib-dock')).display`) === 'none', 'library body hidden');
-      await btn('imglib');
-      h = await heights();
-      ok(Math.abs(h.lib - full.lib) <= 3, `library unfolded back to ${full.lib}: ${JSON.stringify(h)}`);
-      await btn('nav');
-      h = await heights();
-      ok(h.nav <= 32 && h.lib >= total - 32 && h.libTop - h.navBottom === SHH, `nav folded ${JSON.stringify(h)}`);
-      await btn('imglib');
-      h = await heights();
-      ok(h.nav <= 32 && h.lib <= 32 && h.navTop === h.stackTop && Math.abs(h.libTop - h.navBottom - SHH) <= 1, `both folded at the top ${JSON.stringify(h)}`);
-      await shot('both-folded');
-      // reload: both still folded
+    await test('cliplib', 'a second click on the shown section folds the panel to the bar (no fold / expand button on it); a section button opens it again on that section; the choice is kept after reload', async () => {
+      await bar('imglib');
+      ok(await E(`document.getElementById('left-panel').classList.contains('folded')`), 'folded by a second click');
+      const ab = await rect('#left-actbar');
+      ok(ab && ab.w > 20 && (await rect('#left-panel')).w <= 44, `the bar stays ${JSON.stringify(ab)}`);
+      ok(!(await E(`!!document.querySelector('#left-actbar .rail-expand')`)), 'no fold / expand button on the bar');
+      await bar('imglib');
+      ok(await E(`!document.getElementById('left-panel').classList.contains('folded')`) && JSON.stringify(await shown()) === '["imglib"]', 'the section button opens it again');
+      await bar('imglib');
+      ok(await E(`document.getElementById('left-panel').classList.contains('folded')`), 'and folds it again');
+      await bar('shapes');
+      ok(await E(`!document.getElementById('left-panel').classList.contains('folded')`) && JSON.stringify(await shown()) === '["shapes"]', 'a section button opens it on that section');
       await p.goto(url);
       await p.waitFor('document.body.dataset.ready === "1"', 20000);
       await E('__msm.run("new")');
       await p.waitFor('document.getElementById("start-page").hidden && !!__msm.store.doc', 10000);
-      await sleep(400);
-      h = await heights();
-      ok(h.nav <= 32 && h.lib <= 32, `persisted ${JSON.stringify(h)}`);
-      await btn('nav'); await btn('imglib');
-      h = await heights();
-      ok(Math.abs(h.nav - full.nav) <= 3 && Math.abs(h.lib - full.lib) <= 3, `sizes kept ${JSON.stringify(full)} → ${JSON.stringify(h)}`);
-      await E(`(__cliplib.stack().setFolded('shapes', false), 1)`); await sleep(250);
+      await sleep(500);
+      ok(JSON.stringify(await shown()) === '["shapes"]', `kept after reload: ${JSON.stringify(await shown())}`);
       noErrors();
     });
 
-    // ── shape drawing tools: the middle section of the left panel (editor/shapeDock.js) ──
-    await test('shapes', 'Draw Shapes section between the slides and the image library: header, one-line tool row with Text Box, every shape', async () => {
+    await test('shapes', 'Insert & Shapes section (chosen on the activity bar): header, one-line tool row with Text Box, the insert row, every shape', async () => {
       await setLeftWidth(260);
-      const nav = await rect('#nav-section'), sh = await rect('#shapes-section'), lib = await rect('#imglib-section');
-      ok(sh && sh.y >= nav.b - 1 && lib.y >= sh.b - 1 && sh.h >= 100, `order nav ${JSON.stringify(nav)} shapes ${JSON.stringify(sh)} lib ${JSON.stringify(lib)}`);
+      if (JSON.stringify(await shown()) !== '["shapes"]') await bar('shapes');
+      const sh = await rect('#shapes-section'), st = await rect('#left-stack');
+      ok(sh && Math.abs(sh.h - st.h) <= 2, `fills the panel ${JSON.stringify(sh)} ${JSON.stringify(st)}`);
       const h = await E(`(() => { const h = document.querySelector('#shapes-section > .stack-header'); return { ico: !!h.querySelector('.panel-icon svg'), title: h.querySelector('.stack-title').textContent.trim(), btn: !!h.querySelector('.stack-fold svg') }; })()`);
-      ok(h.ico && h.title === 'Draw Shapes' && h.btn, `header ${JSON.stringify(h)}`);
-      const tools = await E(`(() => { const bs = [...document.querySelectorAll('#shapes-dock .sd-tool')]; return { ids: bs.map((b) => b.dataset.cmd), tops: [...new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top)))], icons: bs.every((b) => b.querySelector('svg')), labels: bs.every((b) => b.getAttribute('aria-label')) }; })()`);
+      ok(h.ico && h.title === 'Insert & Shapes', `header (its fold button is gone: the activity bar picks the section) ${JSON.stringify(h)}`);
+      const tools = await E(`(() => { const bs = [...document.querySelectorAll('#shapes-dock .sd-tools:not(.sd-insert) .sd-tool')]; return { ids: bs.map((b) => b.dataset.cmd), tops: [...new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top)))], icons: bs.every((b) => b.querySelector('svg')), labels: bs.every((b) => b.getAttribute('aria-label')) }; })()`);
       for (const id of ['textBox', 'line', 'arrow', 'doubleArrow', 'elbow', 'curved', 'pen', 'shapeLibrary', 'myShapes']) ok(tools.ids.includes(id), `tool ${id}: ${tools.ids}`);
       ok(tools.tops.length === 1 && tools.icons && tools.labels, `one row with icons ${JSON.stringify(tools)}`);
       const n = await E(`import('/js/render/shapes.js').then((m) => ({ all: m.SHAPES.length, tiles: document.querySelectorAll('#shapes-dock .sd-tile svg').length, cats: document.querySelectorAll('#shapes-dock .sd-sec-h').length, nc: m.SHAPE_CATS.length }))`);
@@ -234,6 +204,32 @@ export async function run(url, test) {
       noErrors();
     });
 
+    await test('shapes', 'the pointer over the document follows the armed tool, also over an object: shape (cross + that shape), line, text box (I-beam), pen, draw-tab pen; back to normal after', async () => {
+      const sh = await E(`(() => { const e = __msm.ops.insertShape('rect', { x: 300, y: 200, w: 300, h: 200 }); __msm.store.select([]); return e.id; })()`);
+      await sleep(250);
+      const cur = () => E(`(() => { const n = __msm.canvas.elNode('${sh}'); const r = n.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const blank = document.getElementById('canvas-scroll'); return { onObj: getComputedStyle(at).cursor, blank: getComputedStyle(blank).cursor }; })()`);
+      const plain = await cur();
+      ok(plain.onObj === 'move', `no tool: move over an object (${plain.onObj})`);
+      await E(`(window.__shapeDock.armShape('star5'), 1)`); await sleep(150);
+      let c = await cur();
+      ok(/^url\("data:image\/svg\+xml/.test(c.onObj) && c.onObj === c.blank, `shape tool over the object and the blank: ${JSON.stringify(c).slice(0, 200)}`);
+      ok(decodeURIComponent(c.onObj).includes('<svg') && c.onObj !== (await (async () => { await E(`(window.__shapeDock.armShape('ellipse'), 1)`); await sleep(100); return (await cur()).onObj; })()), 'each shape its own picture');
+      await E(`(__msm.run('arrow'), 1)`); await sleep(150);
+      c = await cur(); ok(/^url\(/.test(c.onObj), `line tool ${c.onObj.slice(0, 40)}`);
+      await E(`(__msm.run('textBox'), 1)`); await sleep(150);
+      c = await cur(); ok(c.onObj === 'text' && c.blank === 'text', `text box tool ${JSON.stringify(c)}`);
+      await E(`(__msm.run('pen'), 1)`); await sleep(150);
+      c = await cur(); ok(/^url\(/.test(c.onObj), `pen ${c.onObj.slice(0, 40)}`);
+      // the Draw tab's pen: its own pen pointer, over the object too
+      await E(`import('/js/draw/drawMode.js').then((m) => { m.setTool('pen'); return 1; })`); await sleep(150);
+      c = await cur(); ok(c.onObj.startsWith("url(") && c.onObj === c.blank, `draw-tab pen ${c.onObj.slice(0, 40)}`);
+      await E(`import('/js/draw/drawMode.js').then((m) => { m.setTool(null); return 1; })`); await sleep(100);
+      await E(`(__msm.canvas.setTool(null), 1)`); await sleep(150);
+      c = await cur(); ok(c.onObj === 'move', `back to normal ${JSON.stringify(c)}`);
+      await E(`(__msm.store.select(['${sh}']), __msm.run('delete'), 1)`);
+      noErrors();
+    });
+
     await test('shapes', 'tool row: Text Box, line kinds and pen arm their canvas tools (pressed); dropping a tile on the slide inserts the shape there', async () => {
       const expect = { textBox: { kind: 'text' }, line: { kind: 'line', lineKind: 'line' }, arrow: { kind: 'line', lineKind: 'arrow' }, doubleArrow: { kind: 'line', lineKind: 'doubleArrow' }, elbow: { kind: 'line', lineKind: 'elbow' }, curved: { kind: 'line', lineKind: 'curved' }, pen: { kind: 'pen' } };
       for (const [id, tool] of Object.entries(expect)) {
@@ -261,6 +257,7 @@ export async function run(url, test) {
     });
 
     await test('cliplib', 'rows are always full: tiles at panel widths 150, 230, 300, 360 and 420 (one by a real-mouse panel drag)', async () => {
+      if (JSON.stringify(await shown()) !== '["imglib"]') await bar('imglib');
       const seen = new Set();
       for (const w of [150, 230, 300, 360, 420]) {
         await setLeftWidth(w);
@@ -277,7 +274,7 @@ export async function run(url, test) {
       const r = await rect('#left-resize');
       await drag(r.cx, r.cy, r.cx + 110, r.cy);
       const w = await E(`document.getElementById('left-panel').getBoundingClientRect().width`);
-      ok(Math.abs(w - 340) <= 4, `panel width ${w}`);
+      ok(Math.abs(w - 340 - (await rect('#left-actbar')).w) <= 4, `panel width ${w} (340 + the activity bar)`);
       const a = await rowsAudit();
       ok(!a.bad.length && a.cols >= 6, `after drag: ${JSON.stringify(a).slice(0, 300)}`);
       await shot('dock-wide');
@@ -468,16 +465,15 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('cliplib', 'Insert ▸ Image Library… opens the left panel and the folded library and focuses the search box', async () => {
-      const r = await rect('#imglib-section .stack-fold');
-      await click(r.cx, r.cy, { wait: 300 });
+    await test('cliplib', 'Insert ▸ Image Library… opens the folded left panel on the library and focuses the search box', async () => {
+      await bar('shapes');
       await E(`__msm.ui.togglePanel('left', false)`);
       await sleep(200);
       ok(await E(`document.getElementById('left-panel').classList.contains('folded')`), 'panel closed');
-      ok(await E(`(async () => { const { menubarDefs } = await import('/js/editor/menus.js'); const ins = menubarDefs().find((m) => m.id === 'insert'); const items = typeof ins.items === 'function' ? ins.items() : ins.items; return items.some((x) => x && (x.label === 'Image Library…' || x.id === 'imageLibrary')); })()`), 'in the Insert menu');
+      ok(await E(`(async () => { const { menubarDefs } = await import('/js/editor/menus.js'); const ins = menubarDefs().find((m) => m.id === 'insert'); const items = typeof ins.items === 'function' ? ins.items() : ins.items; const pics = items.find((x) => x && x.label === 'Pictures'); const sub = pics && (typeof pics.submenu === 'function' ? pics.submenu() : pics.submenu); return !!sub && sub.some((x) => x && x.label === 'Image Library…'); })()`), 'in Insert › Pictures');
       await E('__msm.run("imageLibrary")');
       await sleep(500);
-      ok(await E(`!document.getElementById('left-panel').classList.contains('folded') && !document.getElementById('imglib-section').classList.contains('folded')`), 'shown');
+      ok(await E(`!document.getElementById('left-panel').classList.contains('folded')`) && JSON.stringify(await shown()) === '["imglib"]', 'shown');
       ok(await E(`document.activeElement === document.getElementById('cl-search')`), 'search focused');
       noErrors();
     });
