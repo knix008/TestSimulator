@@ -108,7 +108,7 @@ export const COMMANDS = {
   redo: { label: 'cmd.redo', icon: 'redo', key: isMac ? 'Mod+Shift+Z' : 'Mod+Y', when: () => hasDoc() && store.history.canRedo(), run: () => store.redo() },
   cut: { label: 'cmd.cut', icon: 'cut', key: 'Mod+X', when: hasSel, run: () => ops.cutSel() },
   copy: { label: 'cmd.copy', icon: 'copy', key: 'Mod+C', when: hasSel, run: () => ops.copySel() },
-  paste: { label: 'cmd.paste', icon: 'paste', key: 'Mod+V', when: hasDoc, run: async () => { if (!(await tmPaste().then((m) => m.pasteAndOffer()))) toast(t('msg.nothingToPaste')); } },   // Paste Options: package textmore
+  paste: { label: 'cmd.paste', icon: 'paste', key: 'Mod+V', when: hasDoc, run: async (sys) => { if (!(await tmPaste().then((m) => m.smartPaste(sys?.files || sys?.html != null ? sys : null)))) toast(t('msg.nothingToPaste')); } },   // the newer of the app's copy and the system clipboard; Paste Options: package textmore
   copyStyle: { label: 'cmd.copyStyle', icon: 'format', key: 'Mod+Shift+C', when: hasSel, run: () => ops.copyStyle() },
   pasteStyle: { label: 'cmd.pasteStyle', icon: 'format', key: 'Mod+Shift+V', when: hasSel, run: () => ops.pasteStyle() },
   duplicate: { label: 'cmd.duplicate', icon: 'duplicate', key: 'Mod+D', when: hasSel, run: () => ops.duplicateSelection() },

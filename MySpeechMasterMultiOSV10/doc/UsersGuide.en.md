@@ -339,6 +339,7 @@ The Outline tab shows each slide's title and one row per paragraph of every text
 ### Paste Options and Paste Special
 
 - After a paste, the **Paste Options** button (or the `Ctrl` key) offers **Use Destination Theme · Keep Source Formatting · Picture · Keep Text Only · Embed**. **Embed** turns the pasted objects into an *embedded presentation object* (it holds a one-slide .pptx the size of the objects and shows that slide's picture); double-click it to open that presentation in a new tab, and saved as PPTX it is a standard embedded presentation object. Pasted slides offer destination theme / source formatting / picture, and text pasted while typing destination theme / source formatting / text only.
+- **Paste** (`Ctrl+V`, the toolbar, the menu) pastes what was copied last. When text, formatted text, a picture or a file was copied in another program after objects or slides were copied here, that is what arrives (text as a text box, a picture as a picture object). Objects copied here also go to the system clipboard as text, so they paste into other programs.
 - **Edit › Paste Special…** (`Ctrl+Alt+V`): MySpeechMaster objects, HTML, unformatted text, a PNG picture or an SVG picture. **Edit › Paste as Text Only** and `Ctrl+Shift+V` while typing paste plain text.
 
 ### AutoCorrect and AutoFit Options
@@ -1171,7 +1172,7 @@ Movies and GIFs play the show frame by frame in a hidden page (every transition,
 
 - MySpeechMaster documents are **`.spch`** files (a bundle with every picture, video, 3D model and recording). Older **`.myspeech`** files still open and are saved under their own name.
 - **Save** (`Ctrl+S`) always writes the file (Save As the first time). The previous file is kept as `<name>.bak`. The web version saves by downloading.
-- **Save As…** (`Ctrl+Shift+S`): pick **MySpeechMaster (.spch), PPTX, PPT 97-2003 (.ppt), ODP, PPSX, POTX or PPTM** in the file type list to save in that format. While a PPT / PPTX file is open its own format is listed first. **Save ▾ › Save As Other Format…** on the toolbar picks a format too.
+- **Save As…** (`Ctrl+Shift+S`): pick **MySpeechMaster (.spch), PPTX, PPT 97-2003 (.ppt), ODP, PPSX, POTX or PPTM** in the file type list to save in that format. While a PPT / PPTX file is open its own format is listed first. **Save ▾ › Save As Other Format…** on the toolbar picks a format too. After such a save the document counts as saved (no question on exit) and **Save** writes the same file in the same format again. Turning pages or selecting objects never makes an unchanged document unsaved.
 - **Close Document** (`Ctrl+W`, closes the tab), **Close All Tabs** (`Ctrl+Shift+W`), **Exit**.
 - With **Settings › Database › Also save to the database when saving to a file** (off by default) the same save also stores the deck in the library ([chapter 28](#28-library-and-sharing)).
 

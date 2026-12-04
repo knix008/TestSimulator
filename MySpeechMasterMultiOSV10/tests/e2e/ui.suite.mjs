@@ -591,9 +591,14 @@ export async function run(url, test) {
       await wheel(-120);
       ok(await E('__msm.store.slideIndex') === 1, 'up → previous');
       // a flick (many events at once) turns one page
-      for (let i = 0; i < 6; i++) await p.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: r[0], y: r[1], deltaX: 0, deltaY: 100 });
+      await E(`(() => { const sc = document.getElementById('canvas-scroll'); for (let i = 0; i < 6; i++) sc.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true, clientX: ${r[0]}, clientY: ${r[1]} })); return 1; })()`);   // one flick: events a few ms apart
       await sleep(450);
       ok(await E('__msm.store.slideIndex') === 2, `one page per flick: ${await E('__msm.store.slideIndex')}`);
+      // quick notches each turn a page at once (no wait between pages)
+      await E(`(__msm.store.goto(__msm.store.doc.slides[0].id), 1)`); await sleep(150);
+      for (let i = 0; i < 3; i++) { await p.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: r[0], y: r[1], deltaX: 0, deltaY: 120 }); await sleep(120); }
+      ok(await E('__msm.store.slideIndex') === 3, `quick notches: ${await E('__msm.store.slideIndex')}`);
+      await E(`(__msm.store.goto(__msm.store.doc.slides[2].id), 1)`); await sleep(150);
       const z0 = await E('__msm.canvas.zoom');
       await p.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: r[0], y: r[1], deltaX: 0, deltaY: -120, modifiers: 2 }); await sleep(300);
       ok(await E('__msm.canvas.zoom') > z0 && await E('__msm.store.slideIndex') === 2, 'Ctrl + wheel zooms, no page turn');

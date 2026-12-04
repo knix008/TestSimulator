@@ -509,21 +509,45 @@ export function copySel() {
   const media = {};
   for (const e of els) walkElements([e], (x) => { if (x.media) media[x.media] = store.media.get(x.media); if (x.fill?.media) media[x.fill.media] = store.media.get(x.fill.media); });
   _clip = { kind: 'elements', els: deepClone(els), media, theme: store.doc.theme.id, themeObj: deepClone(store.doc.theme) };   // themeObj: package textmore (Keep Source Formatting)
-  try { navigator.clipboard?.writeText(els.map((e) => (e.text ? e.text.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join('\n') : '')).filter(Boolean).join('\n')).catch(() => {}); } catch { /* */ }
+  publishClip(els.map(textOfEl).filter(Boolean).join('\n'));
   return true;
 }
+const textOfEl = (e) => (e.text ? e.text.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join('\n') : '');
 export function cutSel() { if (copySel()) deleteSelection(); }
 export function copySlides(ids = store.slideSelection) {
   const slides = store.doc.slides.filter((s) => ids.includes(s.id));
   const media = {};
   for (const s of slides) walkElements(s.elements, (x) => { if (x.media) media[x.media] = store.media.get(x.media); });
   _clip = { kind: 'slides', slides: deepClone(slides), media, themeObj: deepClone(store.doc.theme), docId: store.doc.id };   // themeObj / docId: package textmore
+  publishClip(slides.map((sl) => sl.elements.map(textOfEl).filter(Boolean).join('\n')).join('\n\n'));
+}
+/** The system clipboard gets the copied text (for other programs) and a marker of this copy, so a later paste
+ *  tells whether the system clipboard still holds it or something newer copied in another program
+ *  (user report 2026-12-05: text / pictures copied elsewhere did not paste once the app had its own copy). */
+function publishClip(text) {
+  _clip.id = uid('clip');
+  _clip.sysText = text;
+  const html = `<meta name="msm-clip" content="${_clip.id}"><pre>${text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</pre>`;
+  try {
+    const item = new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) });
+    navigator.clipboard.write([item]).catch(() => navigator.clipboard.writeText(text).catch(() => {}));
+  } catch { try { navigator.clipboard?.writeText(text).catch(() => {}); } catch { /* */ } }
+}
+/** Whether what the system clipboard holds (`sys`: { html, text, files }) is the app's own last copy.
+ *  An unreadable (empty) system clipboard counts as ours. */
+export function clipIsCurrent(sys) {
+  if (!_clip) return false;
+  if (!sys || (!sys.html && !sys.text && !sys.files?.length)) return true;
+  const m = /<meta name="msm-clip" content="([^"]+)"/.exec(sys.html || '');
+  if (m) return m[1] === _clip.id;
+  if (sys.files?.length) return false;
+  return _clip.sysText != null && String(sys.text || '').replace(/\r\n/g, '\n') === _clip.sysText;
 }
 /** package textmore: the app clipboard (Paste Options / Paste Special). */
 export function getClip() { return _clip; }
 export function hasClip() { return !!_clip; }
 /** Puts elements that are not on a slide on the app clipboard (package cliplib: Copy from the image library). */
-export function setElementClip(els, media = {}) { _clip = { kind: 'elements', els: deepClone(els), media, theme: store.doc?.theme.id }; }
+export function setElementClip(els, media = {}) { _clip = { kind: 'elements', els: deepClone(els), media, theme: store.doc?.theme.id }; publishClip(els.map(textOfEl).filter(Boolean).join('\n')); }
 function adoptMedia(media) {
   for (const [id, m] of Object.entries(media || {})) {
     if (!m || store.media.has(id)) continue;

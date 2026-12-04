@@ -176,7 +176,10 @@ export async function save() {
   // package collab: Save always writes the file (Save As without a path); the library (DB) is also
   // written only when Settings › Database › "Also save to the database" is on and a DB is configured
   // (db/savePolicy.js). A DB failure never undoes the file.
-  const ok = !store.filePath || !P.isDesktop ? await saveAs('myspeech') : await writeTo(store.filePath, 'myspeech');
+  // saved in another format (Save As PPTX / PPT …): Save writes that file again, in that format
+  const again = !store.filePath && P.isDesktop && store.savedFormat && typeof store.pptxSource === 'string' ? store.savedFormat : null;
+  const ok = again ? await writeTo(store.pptxSource, again)
+    : !store.filePath || !P.isDesktop ? await saveAs('myspeech') : await writeTo(store.filePath, 'myspeech');
   if (!ok) return false;
   const lib = await import('../db/library.js');
   if (lib.dbSavePlanNow() !== 'none') await lib.saveToLibrary({ quiet: true, afterFile: true });
@@ -239,6 +242,12 @@ async function writeTo(target, format, password = '', { quiet = false } = {}) {
     if (format === 'myspeech') {
       if (typeof target === 'string') { sess.patch({ filePath: target }); settings.addRecent({ path: target, name: baseName(target) }); }
       if (sess.active) store.setDirty(false); else sess.patch({ dirty: false });
+      P.recoveryDelete(sess.recoveryId).catch(() => {});
+    } else if (typeof target === 'string' && !F.isNative(target)) {
+      // saved as PPTX / PPT / ODP … to a file: the document is saved (no question on exit, user report 2026-12-05)
+      // and Save writes that file again
+      sess.patch({ pptxSource: target, savedFormat: format, dirty: false });
+      settings.addRecent({ path: target, name: baseName(target) });
       P.recoveryDelete(sess.recoveryId).catch(() => {});
     }
     if (!quiet) toast(t('msg.saved', { name: baseName(written) }), { kind: 'ok' });

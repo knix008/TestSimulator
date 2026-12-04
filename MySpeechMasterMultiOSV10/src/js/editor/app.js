@@ -59,6 +59,9 @@ function keyboard() {
     const sel = store.selected();
     const typingStart = sel.length === 1 && sel[0].text && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
     // single-letter tools only with no modifier and nothing to type into
+    // Ctrl+V: the webview's own paste event brings everything the system clipboard holds (pictures and files from
+    // other programs too); the command reads the clipboard itself only when no paste event comes
+    if (id === 'paste') { keyPasteAt = performance.now(); setTimeout(() => { if (keyPasteAt) { keyPasteAt = 0; run('paste'); } }, 80); return; }
     if (id && !(id === 'textBox' || id === 'line' || id === 'pen')) { e.preventDefault(); run(id); return; }
     if (typingStart) {
       canvas.beginEdit(sel[0].id);
@@ -110,14 +113,18 @@ function keyboard() {
   });
 }
 
+let keyPasteAt = 0;   // Ctrl+V pressed: its paste event is on the way
+
 function clipboardAndDrop() {
   document.addEventListener('paste', async (e) => {
+    const fromKey = keyPasteAt; keyPasteAt = 0;
     if (canvas.editing || dialogOpen() || e.target.closest?.('input, textarea, [contenteditable="true"]') || !store.doc || ui.homeOpen) return;
-    const items = [...(e.clipboardData?.files || [])];
-    // package dnd: pasted files go through the drop pipeline (every picture format, files as objects)
-    if (items.length) { e.preventDefault(); files.handleDrop(items.map((f) => (f.name ? f : new File([f], 'pasted.png', { type: f.type }))), null); return; }
-    const txt = e.clipboardData?.getData('text/plain');
-    if (txt && !ops.hasClip()) { e.preventDefault(); ops.insertText(txt); }
+    if (!fromKey && !e.isTrusted) return;
+    e.preventDefault();
+    // package dnd: pasted files go through the drop pipeline (every picture format, files as objects);
+    // the app's own copy wins only while the system clipboard still holds it (textmore/paste.js smartPaste)
+    const cd = e.clipboardData;
+    run('paste', { files: [...(cd?.files || [])], html: cd?.getData('text/html') || '', text: cd?.getData('text/plain') || '' });
   });
   // package dnd: drops from outside (files, web pages, other programs) on the slide, the slide list and the window
   import('../dnd/dnd.js').then((m) => m.initDnd(canvas));

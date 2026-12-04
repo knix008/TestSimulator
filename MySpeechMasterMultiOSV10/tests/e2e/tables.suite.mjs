@@ -332,7 +332,7 @@ export async function run(url, test) {
       // a vertical stroke through cell (2, 0) splits it in two columns
       const c = await td(2, 0);
       const cols0 = await E('__tt.tbl().cols.length');
-      await drag({ x: c.x, y: c.t + 6 }, { x: c.x, y: c.b - 6 });
+      await drag({ x: c.x, y: c.t + c.h * 0.36 }, { x: c.x, y: c.b - c.h * 0.36 });   // clear of the borders (5 px tolerance) however small the table is drawn
       ok(await E('__tt.tbl().cols.length') === cols0 + 1, 'a column added by the split');
       ok(await E('__tt.tbl().rows[0].cells[0].colSpan') === 2 && await E('__tt.tbl().rows[2].cells[0].colSpan') === 1 && await E('__tt.tbl().rows[2].cells[1].merged') === false, 'only the drawn cell is split');
       // Eraser over the line between (2,0) and (2,1) merges them again

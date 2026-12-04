@@ -55,6 +55,7 @@ export class Store extends Emitter {
     this.slideSelection = this.slideId ? [this.slideId] : [];
     this.filePath = path;
     this.fileFormat = format;
+    this.savedFormat = null;       // a format (pptx, ppt …) this document was saved in by Save As: Save writes it again
     this.dbRef = dbRef;
     this.readOnly = false;         // package collab: Mark as Final / read-only (protect.js sets it after 'doc')
     this.dirty = false;
@@ -80,10 +81,12 @@ export class Store extends Emitter {
     const before = this._extra();
     const result = fn(this.doc);
     syncMasters(this.doc);   // package master: master / layout changes reach the slides in the same undo step
-    this.doc.modified = new Date().toISOString();
     // the undo step restores the selection of the time before the change
     if (this.history.last) this.history.last.extra = JSON.stringify(before);
+    // the time stamp moves only with a real change: a change that changed nothing (a refit, a re-applied value)
+    // must not make a saved document "unsaved" (user report 2026-12-05: asked to save again on exit)
     const changed = this.history.record(this.doc, label, this._extra(), mergeKey);
+    if (changed) { this.doc.modified = new Date().toISOString(); this.history.touchMeta(this.doc); }
     if (!keepSelection) this.selection = [];
     if (changed) this.setDirty(true);
     if (!silent) this.emit('change', label);

@@ -32,6 +32,13 @@ export class History {
     return { doc, extra: snap.extra ? JSON.parse(snap.extra) : null };
   }
 
+  /** The document's own fields changed after record() (its time stamp): keep the last state equal to it. */
+  touchMeta(doc) {
+    if (!this.last) return;
+    const { slides: _omit, ...rest } = doc;
+    this.last.meta = JSON.stringify(rest);
+  }
+
   reset(doc, extra) {
     this.undoStack = [];
     this.redoStack = [];

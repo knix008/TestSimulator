@@ -336,6 +336,57 @@ export async function run(url, test) {
       noErrors();
     });
 
+    await test('paste', 'Paste takes the newer clipboard: what another program copied after the app\'s own copy (text, formatted text, a picture), the app\'s copy while the system clipboard still holds it', async () => {
+      await E(`(window.ContextMenu?.hide?.(), 1)`);
+      const r = await E(`(async () => {
+        const P = await import('/js/textmore/paste.js'); const st = __msm.store, o = __msm.ops;
+        st.change('blank', (d) => { d.slides[0].elements = []; });
+        const box = o.insertShape('rect', { x: 100, y: 100, w: 200, h: 100 });
+        st.change('txt', () => { box.text.paragraphs[0].runs = [{ text: 'Mine' }]; });
+        st.select([box.id]); o.copySel();
+        const clip = o.getClip(); const n = () => st.slide.elements.length; const out = {};
+        // the system clipboard still holds the app's copy (its marker) → the app's objects
+        await P.smartPaste({ files: [], html: '<meta name="msm-clip" content="' + clip.id + '"><pre>Mine</pre>', text: 'Mine' });
+        out.own = [n(), st.selected()[0]?.type];
+        // the same text without the marker (a reader that drops HTML) → still the app's copy
+        await P.smartPaste({ files: [], html: '', text: 'Mine' }); out.ownText = n();
+        // an unreadable clipboard → the app's copy
+        await P.smartPaste({ files: [], html: '', text: '' }); out.unreadable = n();
+        // text copied in another program afterwards → a text box with it
+        await P.smartPaste({ files: [], html: '', text: 'From elsewhere' });
+        out.text = [n(), st.selected()[0]?.type, st.selected()[0]?.text?.paragraphs.map((p) => p.runs.map((x) => x.text).join('')).join('|')];
+        // formatted text from another program
+        await P.smartPaste({ files: [], html: '<p><b>Bold</b> line</p><p>Second</p>', text: 'Bold line\\nSecond' });
+        out.html = st.selected()[0]?.text?.paragraphs.map((p) => p.runs.map((x) => x.text).join('')).join('|');
+        // a picture copied in another program
+        const c = document.createElement('canvas'); c.width = 40; c.height = 30; c.getContext('2d').fillRect(0, 0, 40, 30);
+        const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+        await P.smartPaste({ files: [new File([blob], 'image.png', { type: 'image/png' })], html: '', text: '' });
+        await new Promise((res) => setTimeout(res, 600));
+        out.pic = st.selected()[0]?.type;
+        // another app's marker (an older copy) → the system clipboard
+        await P.smartPaste({ files: [], html: '<meta name="msm-clip" content="clip-old"><pre>Old</pre>', text: 'Old' });
+        out.old = st.selected()[0]?.text?.paragraphs[0]?.runs.map((x) => x.text).join('');
+        return out;
+      })()`);
+      ok(r.own[0] === 2 && r.own[1] === 'shape', `own copy ${JSON.stringify(r)}`);
+      ok(r.ownText === 3 && r.unreadable === 4, `own copy by text / unreadable ${JSON.stringify(r)}`);
+      ok(r.text[0] === 5 && r.text[1] === 'text' && r.text[2] === 'From elsewhere', `system text ${JSON.stringify(r.text)}`);
+      ok(r.html === 'Bold line|Second', `system html ${r.html}`);
+      ok(r.pic === 'image', `system picture ${r.pic}`);
+      ok(r.old === 'Old', `older marker ${r.old}`);
+      // Ctrl+V on the slide (no paste event in the headless browser): the command reads the clipboard itself
+      await E(`(window.__tmPasteOptions?.hide?.(), __msm.store.select([__msm.store.slide.elements[0].id]), __msm.ops.copySel(), 1)`);
+      const n0 = await E('__msm.store.slide.elements.length');
+      await E(`(document.activeElement?.blur?.(), 1)`);
+      const t0 = Date.now(); await key('v', ['ctrl']);
+      await p.waitFor(`__msm.store.slide.elements.length === ${n0 + 1}`, 4000).catch(() => {});
+      const took = Date.now() - t0;
+      ok(took < 1500, `Ctrl+V took ${took} ms`);
+      ok(await E('__msm.store.slide.elements.length') === n0 + 1, `Ctrl+V pastes ${await E('__msm.store.slide.elements.length')} / ${n0}`);
+      noErrors();
+    });
+
     await test('paste', '[F:TXM-010][F:TXM-011] Edit › Paste Special: Unformatted Text, Picture (PNG) and Picture (SVG)', async () => {
       await menuPath('edit', 'Paste Special…');
       await p.waitFor('__tm.visible("paste-special")', 4000);

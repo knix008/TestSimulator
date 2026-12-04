@@ -98,6 +98,24 @@ export const tests = [
     assert.equal(s.doc.title, '');
     assert.ok(findElement(s.slide, s.slide.elements[0].id));
   } },
+  { name: 'a change that changes nothing keeps a saved document saved (no question on exit); a real one stamps the time', run: () => {
+    const s = new Store();
+    s.load(newDoc());
+    s.change('t', (d) => { d.title = 'X'; });
+    s.setDirty(false);   // saved
+    const m0 = s.doc.modified;
+    s.change('refit', (d) => { d.title = 'X'; });   // the same value again
+    assert.equal(s.dirty, false);
+    assert.equal(s.doc.modified, m0);
+    s.change('noop', () => {});
+    assert.equal(s.dirty, false);
+    s.change('t2', (d) => { d.title = 'Y'; });
+    assert.equal(s.dirty, true);
+    s.setDirty(false);
+    s.change('again', (d) => { d.title = 'Y'; });   // the stamp of the real change is part of the last state
+    assert.equal(s.dirty, false);
+    assert.equal(s.history.undoStack.length, 2);
+  } },
   { name: 'document statistics count slides, words and elements', run: () => {
     const d = newDoc();
     d.slides[0].elements[0].text.paragraphs[0].runs[0].text = 'hello big world';

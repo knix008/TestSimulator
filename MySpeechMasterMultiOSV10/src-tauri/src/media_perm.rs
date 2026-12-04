@@ -15,7 +15,7 @@ pub fn is_app_origin(uri: &str) -> bool {
 #[cfg(windows)]
 pub fn allow_media(window: &tauri::WebviewWindow) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+        COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
     };
     use webview2_com::{take_pwstr, PermissionRequestedEventHandler};
     use windows::core::PWSTR;
@@ -28,7 +28,8 @@ pub fn allow_media(window: &tauri::WebviewWindow) {
             let mut uri = PWSTR::null();
             args.Uri(&mut uri)?;
             let uri = take_pwstr(uri);
-            if (kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA || kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE) && is_app_origin(&uri) {
+            // clipboard read: Paste from the menu / toolbar reads what other programs copied (no prompt each time)
+            if (kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA || kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE || kind == COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ) && is_app_origin(&uri) {
                 args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
             }
             Ok(())
@@ -63,7 +64,7 @@ pub fn decide(webview: &tauri::Webview, kind: tauri::webview::PermissionKind) ->
     use tauri::webview::{PermissionKind, PermissionResponse};
     let ours = webview.url().map(|u| is_app_origin(u.as_str())).unwrap_or(false);
     match kind {
-        PermissionKind::Camera | PermissionKind::Microphone if ours => PermissionResponse::Allow,
+        PermissionKind::Camera | PermissionKind::Microphone | PermissionKind::ClipboardRead if ours => PermissionResponse::Allow,
         _ => PermissionResponse::Default,
     }
 }

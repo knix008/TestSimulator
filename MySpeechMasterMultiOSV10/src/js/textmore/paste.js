@@ -169,6 +169,33 @@ export async function pasteAndOffer() {
   return true;
 }
 
+/** Paste (Ctrl+V, the menu, the tool bar): the newer of the app's own copy and the system clipboard —
+ *  text, formatted text, pictures or files copied in another program after the app's last copy paste as
+ *  those (user report 2026-12-05). `sys`: the paste event's data ({ files, html, text }); read here when absent. */
+export async function smartPaste(sys = null) {
+  if (!store.doc) return false;
+  sys ||= await readSystemClipboard();
+  if (ops.hasClip() && ops.clipIsCurrent(sys)) return pasteAndOffer();
+  return pasteSystem(sys);
+}
+async function pasteSystem(sys) {
+  const files = [...(sys.files || [])];
+  if (!files.length && sys.png) files.push(new File([sys.png], 'pasted.png', { type: 'image/png' }));
+  if (files.length) {
+    const F = await import('../io/files.js');
+    await F.handleDrop(files.map((f) => (f.name ? f : new File([f], 'pasted.png', { type: f.type }))), null);   // every picture format, files as objects
+    return true;
+  }
+  const text = String(sys.text || '').replace(/\r\n/g, '\n');
+  let paras = sys.html ? textVariant('dest', { html: sys.html, text }) : null;
+  if (!paras?.some((p) => p.runs.some((r) => r.text.trim()))) paras = null;
+  if (paras) insertTextBox(paras, null);
+  else if (text.trim()) ops.insertText(text);
+  else return false;
+  offer({ kind: 'plain', option: 'dest', clip: null, ids: [...store.selection] });
+  return true;
+}
+
 const OPTIONS = {
   elements: [['dest', 'pasteDest', 'po.dest'], ['source', 'pasteSource', 'po.source'], ['picture', 'pastePicture', 'po.picture'], ['text', 'pasteText', 'po.text'], ['embed', 'pasteEmbed', 'po.embed']],
   slides: [['dest', 'pasteDest', 'po.dest'], ['source', 'pasteSource', 'po.source'], ['picture', 'pastePicture', 'po.picture']],
