@@ -526,12 +526,12 @@ export async function run(url, test) {
         await mv('mouseMoved', x0, y0, 0); await mv('mousePressed', x0, y0, 1);
         for (let i = 1; i <= 10; i++) { await mv('mouseMoved', x0 + ((x1 - x0) * i) / 10, y0 + ((y1 - y0) * i) / 10, 1); await sleep(20); }
         await sleep(100);
-        const during = await E(`[...document.querySelectorAll('.guide-line.centre')].map((g) => g.classList.contains('v') ? 'v' : 'h').sort().join() + '|' + getComputedStyle(document.querySelector('.guide-line.centre'), '::after').content`);
+        const during = await E(`[...document.querySelectorAll('.guide-line.centre')].map((g) => g.classList.contains('v') ? 'v' : 'h').sort().join() + '|' + getComputedStyle(document.querySelector('.guide-line.centre'), '::after').content + '|' + getComputedStyle(document.querySelector('.guide-line.centre.v')).borderLeftStyle`);
         await mv('mouseReleased', x1, y1, 0); await sleep(250);
         return { during, after: await E(`document.querySelectorAll('.guide-line').length`), el: await E(`(() => { const e = __msm.store.slide.elements[0]; return [e.x + e.w / 2, e.y + e.h / 2]; })()`), cw: w, ch: h };
       };
       const on = await drag(true);
-      ok(on.during.startsWith('h,v|') && /Centre/.test(on.during), `while moving: ${JSON.stringify(on)}`);
+      ok(on.during.startsWith('h,v|') && /Centre/.test(on.during) && on.during.endsWith('|dashed'), `while moving (dashed): ${JSON.stringify(on)}`);
       ok(on.after === 0 && on.el[0] === on.cw && on.el[1] === on.ch, `on the centre after the release, guides gone: ${JSON.stringify(on)}`);
       const off = await drag(false);
       ok(off.during.startsWith('h,v|'), `smart guides off: still the centre ${JSON.stringify(off)}`);

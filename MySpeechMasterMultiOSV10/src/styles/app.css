@@ -100,11 +100,11 @@ body.no-rulers #editor-area { grid-template-columns: 0 1fr; grid-template-rows: 
 .sel-handle.adj { background: #facc15; border-color: #a16207; transform: rotate(45deg); border-radius: 1px; cursor: pointer; }
 .sel-handle.pt { border-radius: 50%; }
 .marquee { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); pointer-events: none; }
-.guide-line { position: absolute; background: #ec4899; pointer-events: none; }
-.guide-line.v { width: 1px; } .guide-line.h { height: 1px; }
+/* alignment lines while moving / resizing: dashed (user rule 2026-12-04) */
+.guide-line { position: absolute; pointer-events: none; }
+.guide-line.v { width: 0; border-left: 1px dashed #ec4899; } .guide-line.h { height: 0; border-top: 1px dashed #ec4899; }
 /* the slide's centre while moving: its own colour, a little thicker, with a tag at the line's end */
-.guide-line.centre { background: #f97316; }
-.guide-line.v.centre { width: 2px; margin-left: -0.5px; } .guide-line.h.centre { height: 2px; margin-top: -0.5px; }
+.guide-line.v.centre { border-left: 2px dashed #f97316; margin-left: -1px; } .guide-line.h.centre { border-top: 2px dashed #f97316; margin-top: -1px; }
 .guide-line.centre::after { content: attr(data-tag); position: absolute; padding: 1px 5px; border-radius: 3px; background: #f97316; color: #fff; font-size: 10px; font-weight: 600; white-space: nowrap; }
 .guide-line.v.centre::after { top: 2px; left: 4px; } .guide-line.h.centre::after { left: 2px; top: 4px; }
 .user-guide { position: absolute; pointer-events: auto; }
