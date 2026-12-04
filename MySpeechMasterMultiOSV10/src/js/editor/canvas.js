@@ -15,6 +15,34 @@ import { drawCollabOverlay } from '../db/collabUi.js';
 const $ = (id) => document.getElementById(id);
 const PAD = 60;
 
+/** Width of the widest laid-out line of text inside `inner` (screen px): the text itself, not its
+ *  block boxes (they are as wide as the box, so measuring them made a no-wrap box grow on every pass). */
+function lineTextWidth(inner) {
+  const lines = new Map();
+  const rg = document.createRange();
+  const walker = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.nodeValue) continue;
+    rg.selectNodeContents(n);
+    for (const r of rg.getClientRects()) {
+      if (!r.width) continue;
+      const key = Math.round(r.top + r.height / 2);
+      const l = lines.get(key);
+      if (l) { l.left = Math.min(l.left, r.left); l.right = Math.max(l.right, r.right); } else lines.set(key, { left: r.left, right: r.right });
+    }
+  }
+  for (const img of inner.querySelectorAll('img, svg')) {   // inline pictures / bullets on a line
+    const r = img.getBoundingClientRect();
+    if (!r.width) continue;
+    const key = Math.round(r.top + r.height / 2);
+    const l = [...lines.entries()].find(([k]) => Math.abs(k - key) <= r.height / 2)?.[1];
+    if (l) { l.left = Math.min(l.left, r.left); l.right = Math.max(l.right, r.right); }
+  }
+  let w = 0;
+  for (const l of lines.values()) w = Math.max(w, l.right - l.left);
+  return w;
+}
+
 class Canvas extends Emitter {
   constructor() {
     super();
@@ -182,22 +210,42 @@ class Canvas extends Emitter {
           const cs = getComputedStyle(tn);
           const extraW = Math.max(0, e.w - (parseFloat(tn.style.width) || e.w));
           let tw = 0;
-          if (inner) { const rg = document.createRange(); rg.selectNodeContents(inner); tw = rg.getBoundingClientRect().width / (this.zoom || 1); }
+          if (inner) tw = lineTextWidth(inner) / (this.zoom || 1);
           const w = tw ? Math.ceil(tw + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 2) + extraW : 0;
           if (w > extraW + 4 && Math.abs(w - e.w) > 1) fixes.push(() => { e.w = w; });
         }
       }
     }
     if (fixes.length) {
+      // a fix re-renders and measures again; a measurement that does not settle (it once grew a
+      // no-wrap text box 3 px per pass, thousands of passes per slide) stops after a few passes
+      if ((this.refitDepth || 0) >= 3) return;
       // not an undo step of its own: the change that made the text did it
       for (const f of fixes) f();
       store.history.last = store.history.snapshot(store.doc, store.history.last?.extra ? JSON.parse(store.history.last.extra) : null);
-      this.render();
+      this.refitDepth = (this.refitDepth || 0) + 1;
+      try { this.render(); } finally { this.refitDepth--; }
       store.emit('refit');
     }
   }
 
   elNode(id) { return this.slideEl?.querySelector(`.slide-layer .el[data-id="${CSS.escape(id)}"]`); }
+
+  /** The innermost object of `group` under the pointer (not a group itself), or null. Rotated or
+   *  flipped groups keep their children in the group's own frame: those are edited as a whole. */
+  groupChildAt(e, group) {
+    const node = e.target.closest?.('.el[data-id]');
+    if (!node || node.dataset.id === group.id) return null;
+    const f = findElement(store.slide, node.dataset.id);
+    if (!f || !ops.isInGroup(group, f.el.id)) return null;
+    for (let g = f.parent; g; g = findElement(store.slide, g.id)?.parent) if (g.rot || g.flipH || g.flipV) return null;
+    return f.el.type === 'group' ? null : f.el;
+  }
+  /** Where a node is drawn: children of a group are placed relative to the group. */
+  nodeOrigin(id) {
+    const f = findElement(store.slide, id);
+    return f?.parent ? { x: f.parent.x, y: f.parent.y } : { x: 0, y: 0 };
+  }
 
   hitElement(e) {
     const node = e.target.closest?.('.slide-layer > .el');
@@ -330,7 +378,12 @@ class Canvas extends Emitter {
     this.scroll.focus({ preventScroll: true });
     const p = this.toSlide(e);
     if (this.tool) { this.startDraw(e, p); return; }
-    const hit = this.hitElement(e);
+    let hit = this.hitElement(e);
+    // a group already selected (or something in it): a click picks the object inside it under the pointer
+    if (hit?.type === 'group' && !e.shiftKey && !e.ctrlKey && !e.metaKey && store.selection.some((id) => id === hit.id || ops.isInGroup(hit, id))) {
+      const inner = this.groupChildAt(e, hit);
+      if (inner) hit = inner;
+    }
     if (this.tableHook?.(e, hit, p)) return;   // package tables: cells, border resizing, Draw Table / Eraser (tables/tableCanvas.js)
     if (this.cropping && (!hit || hit.id !== this.cropping)) { this.cropping = null; this.drawOverlay(); }
     if (!hit) {
@@ -346,14 +399,15 @@ class Canvas extends Emitter {
   }
 
   onDbl(e) {
-    const hit = this.hitElement(e);
+    let hit = this.hitElement(e);
     if (!hit || hit.locked) return;
     if (hit.type === 'group') {
-      // double-click inside a group selects the child under the pointer
-      const node = e.target.closest('.el[data-id]');
-      const child = node && findElement(store.slide, node.dataset.id);
-      if (child && child.el.id !== hit.id && child.el.text) { store.select([hit.id]); this.beginEdit(child.el.id); }
-      return;
+      // double-click inside a group: the object under the pointer is selected and edited (text, picture
+      // crop, chart …) as if it stood alone; a shape without text gets some
+      const inner = this.groupChildAt(e, hit);
+      if (!inner || inner.locked) return;
+      store.select([inner.id]);
+      hit = inner;
     }
     if (hit.type === 'table') {
       const td = e.target.closest('td');
@@ -435,7 +489,7 @@ class Canvas extends Emitter {
   startMove(e, p0, duplicate) {
     let els = store.selected().filter((x) => !x.locked);
     if (!els.length) return;
-    const start = els.map((x) => ({ id: x.id, x: x.x, y: x.y }));
+    const start = els.map((x) => ({ id: x.id, x: x.x, y: x.y, o: this.nodeOrigin(x.id) }));
     const b0 = boundsOf(els);
     let moved = false, dup = false;
     this.capture(e, (ev) => {
@@ -450,7 +504,7 @@ class Canvas extends Emitter {
       this.showGuides(snap.lx, snap.ly);
       els.forEach((x, i) => {
         const n = this.elNode(x.id);
-        if (n) { n.style.left = `${start[i].x + dx}px`; n.style.top = `${start[i].y + dy}px`; }
+        if (n) { n.style.left = `${start[i].x + dx - start[i].o.x}px`; n.style.top = `${start[i].y + dy - start[i].o.y}px`; }
       });
       this.drag = { dx, dy };
       this.moveOverlay(dx, dy);
@@ -462,6 +516,7 @@ class Canvas extends Emitter {
       this.drag = null;
       store.change(t('i.position'), () => {
         for (const s of start) { const f = findElement(store.slide, s.id); if (f) { ops.moveEl(f.el, s.x + dx - f.el.x, s.y + dy - f.el.y); } }
+        ops.fitGroupsOf(store.slide, start.map((s) => s.id));
         reconnect(store.slide);
       });
     });
@@ -477,6 +532,7 @@ class Canvas extends Emitter {
     e.stopPropagation();
     const s0 = { x: el.x, y: el.y, w: el.w, h: el.h, rot: el.rot || 0 };
     const cx0 = s0.x + s0.w / 2, cy0 = s0.y + s0.h / 2;
+    const o0 = this.nodeOrigin(el.id);   // a child of a group is drawn relative to it
     const keepRatio = el.type === 'image' || el.type === 'icon' || el.keepRatio;
     let next = null;
     this.capture(e, (ev) => {
@@ -504,7 +560,7 @@ class Canvas extends Emitter {
       const c = rotatePt(cx0 + clx, cy0 + cly, cx0, cy0, s0.rot);
       next = { x: c.x - w / 2, y: c.y - h / 2, w, h };
       const n = this.elNode(el.id);
-      if (n) Object.assign(n.style, { left: `${next.x}px`, top: `${next.y}px`, width: `${w}px`, height: `${h}px` });
+      if (n) Object.assign(n.style, { left: `${next.x - o0.x}px`, top: `${next.y - o0.y}px`, width: `${w}px`, height: `${h}px` });
       this.emit('dragInfo', next);
       this.liveBox(next, s0.rot);
     }, () => {
@@ -519,6 +575,7 @@ class Canvas extends Emitter {
         if (e2.type === 'group') walkElements(e2.children, (c) => { c.x = n.x + (c.x - e2.x) * sx; c.y = n.y + (c.y - e2.y) * sy; c.w *= sx; c.h *= sy; });
         if (e2.type === 'table') { e2.cols = e2.cols.map((c) => c * sx); e2.rows.forEach((r) => { r.h *= sy; }); }
         Object.assign(e2, n);
+        ops.fitGroupsOf(store.slide, [e2.id]);
         reconnect(store.slide);
       });
     });

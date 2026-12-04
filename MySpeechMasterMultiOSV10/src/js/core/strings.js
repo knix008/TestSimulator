@@ -206,6 +206,9 @@ export const STRINGS = {
   'feat.master': ['슬라이드 마스터', 'Slide Master'], 'feat.masterSub': ['테마 40종·레이아웃', '40 themes, layouts'], 'feat.collab': ['메모·검사', 'Comments & Checks'], 'feat.collabSub': ['메모, 문서 검사', 'Comments, document checker'],
 
   // misc / messages
+  'flt.allPres': ['모든 프레젠테이션 (PPTX, PPT, ODP, SPCH)', 'All presentations (PPTX, PPT, ODP, SPCH)'], 'flt.pptx': ['PPTX 프레젠테이션 (PPTX, PPSX, POTX, PPTM)', 'PPTX presentations (PPTX, PPSX, POTX, PPTM)'],
+  'flt.ppt': ['PPT 97-2003 프레젠테이션 (PPT, PPS, POT)', 'PPT 97-2003 presentations (PPT, PPS, POT)'], 'flt.odp': ['OpenDocument 프레젠테이션 (ODP, OTP)', 'OpenDocument presentations (ODP, OTP)'],
+  'flt.spch': ['MySpeechMaster 문서 (SPCH)', 'MySpeechMaster documents (SPCH)'], 'flt.all': ['모든 파일', 'All files'], 'flt.pptxPpt': ['PPTX / PPT 프레젠테이션', 'PPTX / PPT presentations'],
   'msg.openFailed': ['파일을 열 수 없습니다: {msg}', 'Could not open the file: {msg}'], 'msg.saveFailed': ['저장하지 못했습니다: {msg}', 'Could not save: {msg}'],
   'msg.saved': ['저장했습니다: {name}', 'Saved: {name}'], 'msg.copied': ['복사했습니다.', 'Copied.'], 'msg.nothingToPaste': ['붙여넣을 내용이 없습니다.', 'Nothing to paste.'],
   'msg.webSave': ['웹 버전은 파일을 내려받기로 저장합니다.', 'The web version saves by downloading the file.'], 'msg.imported': ['{n}개 슬라이드를 가져왔습니다.', 'Imported {n} slides.'],

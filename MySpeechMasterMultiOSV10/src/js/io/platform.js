@@ -1,6 +1,7 @@
 // One API over the desktop (Tauri commands, Architecture.md §4) and the web build
 // (wasm core, IndexedDB, downloads, BroadcastChannel, fetch).
 import { loadCore } from './coreWasm.js';
+import { t } from '../core/i18n.js';
 
 const T = typeof window !== 'undefined' ? window.__TAURI__ : null;
 export const isDesktop = !!(T && T.core && typeof T.core.invoke === 'function');
@@ -34,11 +35,21 @@ export async function core() {
 
 // ── files ──
 // package pptx: every presentation format the core opens (by content)
-const PRES_FILTERS = [{ name: 'MySpeechMaster / PPTX / OpenDocument', extensions: ['spch', 'myspeech', 'pptx', 'ppsx', 'potx', 'pptm', 'ppsm', 'potm', 'odp', 'otp', 'ppt', 'pps', 'pot'] }];
+// The first entry is what the dialog shows at first: every format; then each family on its own
+// (97-2003 .ppt included, named so it can be found) and all files.
+const PRES_EXTS = ['pptx', 'ppt', 'ppsx', 'pps', 'potx', 'pot', 'pptm', 'ppsm', 'potm', 'odp', 'otp', 'spch', 'myspeech'];
+const presFilters = () => [
+  { name: t('flt.allPres'), extensions: PRES_EXTS },
+  { name: t('flt.pptx'), extensions: ['pptx', 'ppsx', 'potx', 'pptm', 'ppsm', 'potm'] },
+  { name: t('flt.ppt'), extensions: ['ppt', 'pps', 'pot'] },
+  { name: t('flt.odp'), extensions: ['odp', 'otp'] },
+  { name: t('flt.spch'), extensions: ['spch', 'myspeech'] },
+  { name: t('flt.all'), extensions: ['*'] },
+];
 export const FILTERS = {
-  presentation: PRES_FILTERS,
+  get presentation() { return presFilters(); },
   myspeech: [{ name: 'MySpeechMaster', extensions: ['spch'] }],   // the native format (key kept; files are .spch)
-  pptx: [{ name: 'PPTX / PPT', extensions: ['pptx', 'ppsx', 'potx', 'ppt', 'pps', 'pot'] }],
+  get pptx() { return [{ name: t('flt.pptxPpt'), extensions: ['pptx', 'ppt', 'ppsx', 'pps', 'potx', 'pot'] }, { name: t('flt.all'), extensions: ['*'] }]; },
   pptxSave: [{ name: 'PPTX', extensions: ['pptx'] }],
   ppsx: [{ name: 'PPSX Slide Show', extensions: ['ppsx'] }],
   potx: [{ name: 'POTX Template', extensions: ['potx'] }],
@@ -58,7 +69,7 @@ export const FILTERS = {
   jpg: [{ name: 'JPEG', extensions: ['jpg'] }],
   zip: [{ name: 'ZIP', extensions: ['zip'] }],
 };
-const acceptOf = (filters) => (filters || []).flatMap((f) => f.extensions.map((e) => `.${e}`)).join(',');
+const acceptOf = (filters) => [...new Set((filters || []).flatMap((f) => f.extensions.filter((e) => e !== '*').map((e) => `.${e}`)))].join(',');
 
 /** Ask for files; returns [{ name, path|null, bytes }] (empty when cancelled). */
 export async function pickFiles({ filters, multiple = false } = {}) {

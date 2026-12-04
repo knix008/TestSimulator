@@ -746,6 +746,7 @@ The **Arrange** menu (applies to all selected objects):
 - **Size and Position…**: height, width, rotation, scale (%), lock aspect ratio, relative to the original picture size, position from the top-left corner or the centre.
 - **Edit Alt Text…**: a description for screen readers and **Mark as decorative**.
 - Locked objects cannot be selected by clicking. Arrow keys nudge by 1 px (`Shift`: 10 px).
+- **Editing inside a group**: click a group once to select it, click again to select the object under the pointer inside it (another object of the same group then takes one click). Drag, nudge with the arrow keys, resize with the handles or format it in the Task Pane on its own; the group's box follows its objects. **Double-click** to edit its text straight away (a shape without text gets some). Duplicate (`Ctrl+D`) and Bring Forward / Send Backward work inside that group, and a group left with one object dissolves. Groups in PPTX and PPT files made by other programs behave the same. A rotated or flipped group is edited as a whole.
 
 ![Arrange menu](images/en/arrange-menu.jpg)
 
@@ -1182,6 +1183,8 @@ Movies and GIFs play the show frame by frame in a hidden page (every transition,
 | Password-protected PPTX file | A password box (a wrong password asks again) |
 | OpenDocument Presentation (`.odp`, also password-protected) | A new tab |
 | 97-2003 Presentation (`.ppt`) | Slides, text (size, bold, italic, underline, colour, font, alignment, bullets), pictures, shapes, groups, freeforms, notes, hidden slides (best effort, no animations) |
+
+The Open dialog starts on **All presentations** (PPTX, PPT, ODP, SPCH …); its format list also offers **PPTX presentations · PPT 97-2003 presentations · OpenDocument presentations · MySpeechMaster documents · All files**.
 
 Files are recognised by their content, so a renamed file still opens. EMF / WMF / TIFF pictures inside a PPTX file are made visible, and embedded objects come in as attached-file objects. **File › Import** has **PPTX File (.pptx)…, Images as Slides…, Outline Text (.txt/.md)…, Slides from DOCX Document or Outline…**.
 

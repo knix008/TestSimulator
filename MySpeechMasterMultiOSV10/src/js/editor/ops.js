@@ -201,8 +201,12 @@ export function deleteSelection() {
   if (!ids.length) return;
   store.change(t('cmd.delete'), () => {
     const s = slide();
-    const rm = (list) => list.filter((e) => { if (ids.includes(e.id)) return false; if (e.type === 'group') e.children = rm(e.children); return true; });
+    const touched = [];
+    const rm = (list) => list.filter((e) => { if (ids.includes(e.id)) return false; if (e.type === 'group') { const n = e.children.length; e.children = rm(e.children); if (e.children.length !== n) touched.push(e.id); } return true; })
+      // a group left empty goes; one left with a single object hands it back to the slide (as on ungroup)
+      .flatMap((e) => (e.type !== 'group' || !touched.includes(e.id) ? [e] : e.children.length === 0 ? [] : e.children.length === 1 && !e.rot && !e.flipH && !e.flipV ? e.children : [e]));
     s.elements = rm(s.elements);
+    fitGroupsOf(s, touched);
     s.animations = (s.animations || []).filter((a) => !ids.includes(a.target));
   });
   store.select([]);
@@ -211,8 +215,15 @@ export function deleteSelection() {
 export function duplicateSelection(offset = 20) {
   const els = sel();
   if (!els.length) return;
-  const copies = els.map((e) => { const c = cloneElement(e); c.x += offset; c.y += offset; delete c.placeholder; return c; });
-  store.change(t('cmd.duplicate'), () => { slide().elements.push(...copies); });
+  const copies = els.map((e) => { const c = cloneElement(e); moveEl(c, offset, offset); delete c.placeholder; return c; });
+  // a copy of an object inside a group stays in that group, right above the original
+  store.change(t('cmd.duplicate'), () => {
+    const s = slide();
+    els.forEach((e, i) => {
+      const f = findElement(s, e.id);
+      if (f?.parent) { f.list.splice(f.list.indexOf(f.el) + 1, 0, copies[i]); fitGroupsOf(s, [copies[i].id]); } else s.elements.push(copies[i]);
+    });
+  });
   store.select(copies.map((c) => c.id));
 }
 
@@ -220,10 +231,33 @@ export function duplicateSelection(offset = 20) {
 export function updateSel(label, fn, mergeKey) {
   const ids = [...store.selection];
   if (!ids.length) return;
-  store.change(label, () => { for (const id of ids) { const f = findElement(slide(), id); if (f) fn(f.el); } }, { mergeKey });
+  store.change(label, () => { for (const id of ids) { const f = findElement(slide(), id); if (f) fn(f.el); } fitGroupsOf(slide(), ids); }, { mergeKey });
 }
 export function updateEl(id, label, fn, mergeKey) {
-  store.change(label, () => { const f = findElement(slide(), id); if (f) fn(f.el); }, { mergeKey });
+  store.change(label, () => { const f = findElement(slide(), id); if (f) fn(f.el); fitGroupsOf(slide(), [id]); }, { mergeKey });
+}
+
+/** True when `id` is somewhere inside `group`. */
+export function isInGroup(group, id) {
+  let hit = false;
+  if (group?.type === 'group') walkElements(group.children, (e) => { if (e.id === id) hit = true; });
+  return hit;
+}
+/** The groups holding these objects take the box of their children again (innermost first),
+ *  after an object inside a group was moved, resized, added or removed. Rotated or flipped groups
+ *  keep their box (their children are in the group's own frame). */
+export function fitGroupsOf(s, ids) {
+  if (!s || !ids?.length) return;
+  const chain = [];
+  for (const id of ids) {
+    for (let f = findElement(s, id); f?.parent; f = findElement(s, f.parent.id)) if (!chain.includes(f.parent)) chain.push(f.parent);
+  }
+  for (const g of chain) {
+    if (g.rot || g.flipH || g.flipV || !g.children?.length) continue;
+    const b = boundsOf(g.children);
+    if (!Number.isFinite(b.x)) continue;
+    Object.assign(g, { x: b.x, y: b.y, w: Math.max(1, b.w), h: Math.max(1, b.h) });
+  }
 }
 
 export function zOrder(where) {
@@ -231,15 +265,18 @@ export function zOrder(where) {
   if (!ids.length) return;
   store.change(t(`cmd.${where}`), () => {
     const s = slide();
-    const list = s.elements;
-    const picked = list.filter((e) => ids.includes(e.id));
-    if (!picked.length) return;
-    if (where === 'front') s.elements = [...list.filter((e) => !ids.includes(e.id)), ...picked];
-    else if (where === 'back') s.elements = [...picked, ...list.filter((e) => !ids.includes(e.id))];
-    else if (where === 'forward') {
-      for (let i = list.length - 2; i >= 0; i--) if (ids.includes(list[i].id) && !ids.includes(list[i + 1].id)) [list[i], list[i + 1]] = [list[i + 1], list[i]];
-    } else if (where === 'backward') {
-      for (let i = 1; i < list.length; i++) if (ids.includes(list[i].id) && !ids.includes(list[i - 1].id)) [list[i], list[i - 1]] = [list[i - 1], list[i]];
+    // each list on its own: the slide, or the group an object inside a group belongs to
+    const lists = new Set(ids.map((id) => findElement(s, id)?.list).filter(Boolean));
+    for (const list of lists) {
+      const picked = list.filter((e) => ids.includes(e.id));
+      if (!picked.length) continue;
+      if (where === 'front') list.splice(0, list.length, ...list.filter((e) => !ids.includes(e.id)), ...picked);
+      else if (where === 'back') list.splice(0, list.length, ...picked, ...list.filter((e) => !ids.includes(e.id)));
+      else if (where === 'forward') {
+        for (let i = list.length - 2; i >= 0; i--) if (ids.includes(list[i].id) && !ids.includes(list[i + 1].id)) [list[i], list[i + 1]] = [list[i + 1], list[i]];
+      } else if (where === 'backward') {
+        for (let i = 1; i < list.length; i++) if (ids.includes(list[i].id) && !ids.includes(list[i - 1].id)) [list[i], list[i - 1]] = [list[i - 1], list[i]];
+      }
     }
   });
 }
