@@ -145,10 +145,10 @@ export const SYSTEMS = {
     outputs: ['maxTemperature', 'maxDisplacement', 'maxVonMises'],
   },
   fluid: {
-    group: 'fluid', icon: 'simFluid', analysis: 'fluid', bcs: ['inlet', 'outlet', 'porous', 'rotatingZone', 'heatPower', 'bodyTemperature'], enclosure: true,
+    group: 'fluid', icon: 'simFluid', analysis: 'fluid', bcs: ['inlet', 'outlet', 'porous', 'rotatingZone', 'speciesRegion', 'heatPower', 'bodyTemperature'], enclosure: true,
     settings: [
       sel('flowType', 'external', ['external', 'internal']), sel('fluid', 'air', '$fluids'), vec('inletVelocity', [5, 0, 0], 'velocity'),
-      sel('turbulence', 'turbulent', ['laminar', 'turbulent']), bool('steady', true), num('endTime', 1, 'time', 1e-4, 1e5, 0.1), int('maxSteps', 1500, 10, 200000),
+      sel('turbulence', 'kOmegaSST', ['laminar', 'kOmegaSST', 'kEpsilon', 'turbulent']), { ...num('turbulenceIntensity', 0.05, 'ratio', 0.0001, 1, 0.01), if: 'turbulence=kOmegaSST|kEpsilon' }, { ...num('viscosityRatio', 10, 'ratio', 0.01, 100000, 1), if: 'turbulence=kOmegaSST|kEpsilon' }, bool('steady', true), num('endTime', 1, 'time', 1e-4, 1e5, 0.1), int('maxSteps', 1500, 10, 200000),
       num('cellSize', 0, 'length', 0, 1e6, 1), int('maxCells', 60000, 1000, 2000000), bool('thermal', false), bool('buoyancy', true),
       num('inletTemperature', 22, 'temperature', -273, 2000, 1), num('initialTemperature', 22, 'temperature', -273, 2000, 1), vec('gravity', [0, 0, -9.80665], 'acceleration'),
       sel('xmin', 'inlet', ['inlet', 'outlet', 'slip', 'wall', 'opening']), sel('xmax', 'outlet', ['inlet', 'outlet', 'slip', 'wall', 'opening']),
@@ -158,8 +158,11 @@ export const SYSTEMS = {
       // Particles carried by the flow from the inlets (one way: drag, gravity, buoyancy).
       bool('particles', false), { ...int('particleCount', 60, 1, 2000), if: 'particles' }, { ...num('particleDiameter', 0.0001, 'length', 1e-9, 0.1, 0.00001), if: 'particles' },
       { ...num('particleDensity', 2500, 'density', 0.01, 30000, 100), if: 'particles' }, { ...num('particleTime', 0, 'time', 0, 1e6, 1), if: 'particles' },
+      // Species (fuel, oxygen, products in air) and eddy-dissipation combustion of one fuel.
+      bool('species', false), { ...sel('fuel', 'methane', ['methane', 'propane', 'hydrogen', 'ethanol']), if: 'species' }, { ...bool('combustion', false), if: 'species' },
+      { ...num('inletFuel', 0, 'ratio', 0, 1, 0.01), if: 'species' }, { ...num('schmidt', 0.7, 'ratio', 0.01, 100, 0.1), if: 'species' },
     ],
-    results: ['speed', 'pressureCell', 'temperatureCell', 'vorticity', 'surfacePressure', 'surfaceTemperature', 'streamlines', 'particles'],
+    results: ['speed', 'pressureCell', 'temperatureCell', 'vorticity', 'eddyViscosity', 'turbulentEnergy', 'dissipation', 'yPlus', 'fuelFraction', 'oxygenFraction', 'productFraction', 'reactionRate', 'surfacePressure', 'surfaceTemperature', 'streamlines', 'particles'],
     outputs: ['drag', 'lift', 'cd', 'maxSpeed', 'maxFluidTemperature', 'pressureDrop', 'torque', 'porousPressureDrop', 'particlesEscaped', 'particlesDeposited', 'meanResidence'],
   },
   // Gas dynamics: an ideal gas at a free-stream Mach number (external) or between total-pressure / velocity
@@ -179,7 +182,7 @@ export const SYSTEMS = {
     group: 'fluid', icon: 'simFsi', analysis: 'fsi', bcs: ['inlet', 'outlet', 'fixed', 'displacement', 'frictionless', 'elastic', 'force', 'gravity'], enclosure: true, linearOnly: false,
     settings: [
       sel('flowType', 'external', ['external', 'internal']), sel('fluid', 'air', '$fluids'), vec('inletVelocity', [20, 0, 0], 'velocity'),
-      sel('turbulence', 'turbulent', ['laminar', 'turbulent']), int('maxSteps', 600, 10, 200000), num('cellSize', 0, 'length', 0, 1e6, 1), int('maxCells', 60000, 1000, 2000000),
+      sel('turbulence', 'kOmegaSST', ['laminar', 'kOmegaSST', 'kEpsilon', 'turbulent']), { ...num('turbulenceIntensity', 0.05, 'ratio', 0.0001, 1, 0.01), if: 'turbulence=kOmegaSST|kEpsilon' }, { ...num('viscosityRatio', 10, 'ratio', 0.01, 100000, 1), if: 'turbulence=kOmegaSST|kEpsilon' }, int('maxSteps', 600, 10, 200000), num('cellSize', 0, 'length', 0, 1e6, 1), int('maxCells', 60000, 1000, 2000000),
       sel('xmin', 'inlet', ['inlet', 'outlet', 'slip', 'wall', 'opening']), sel('xmax', 'outlet', ['inlet', 'outlet', 'slip', 'wall', 'opening']),
       sel('ymin', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']), sel('ymax', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']),
       sel('zmin', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']), sel('zmax', 'slip', ['inlet', 'outlet', 'slip', 'wall', 'opening']),
@@ -187,7 +190,7 @@ export const SYSTEMS = {
       // Two-way: the flow around the deformed bodies, round after round, until the displacement settles.
       sel('coupling', 'oneWay', ['oneWay', 'twoWay']), { ...int('couplingIterations', 8, 1, 50), if: 'coupling=twoWay' }, { ...num('couplingTolerance', 0.02, 'ratio', 1e-5, 0.5, 0.005), if: 'coupling=twoWay' },
     ],
-    results: ['displacement', 'vonMises', 'fluidPressure', 'speed', 'pressureCell', 'streamlines', 'safety'],
+    results: ['displacement', 'vonMises', 'fluidPressure', 'speed', 'pressureCell', 'eddyViscosity', 'streamlines', 'safety'],
     outputs: ['maxDisplacement', 'maxVonMises', 'drag', 'maxSpeed'],
   },
   // Free surface (volume of fluid): a liquid and a gas in a tank body, the liquid starting in the bodies
@@ -342,7 +345,7 @@ export const BCS = {
   acVelocity: { icon: 'bcAcVelocity', target: 'faces', cat: 'acoustic', solverType: 'velocity', fields: [num('value', 1e-3, 'velocity', -1e3, 1e3, 1e-4)] },
   acPressure: { icon: 'bcAcPressure', target: 'faces', cat: 'acoustic', solverType: 'pressure', fields: [num('value', 0, 'acousticPressure', -1e9, 1e9, 1)] },
   absorbing: { icon: 'bcAbsorbing', target: 'faces', cat: 'acoustic', fields: [num('impedance', 420, 'impedance', 1, 1e9, 10)] },
-  inlet: { icon: 'bcInlet', target: 'faces', cat: 'fluid', fields: [bool('useVector', false), { ...num('speed', 1, 'velocity', -1e3, 1e3, 0.1), if: '!useVector' }, { ...vec('vector', [1, 0, 0], 'velocity'), if: 'useVector' }, num('temperature', 22, 'temperature', -273, 2000, 1)] },
+  inlet: { icon: 'bcInlet', target: 'faces', cat: 'fluid', fields: [bool('useVector', false), { ...num('speed', 1, 'velocity', -1e3, 1e3, 0.1), if: '!useVector' }, { ...vec('vector', [1, 0, 0], 'velocity'), if: 'useVector' }, num('temperature', 22, 'temperature', -273, 2000, 1), { ...num('fuelFraction', 0, 'ratio', 0, 1, 0.01), ifSystem: 'species' }] },
   outlet: { icon: 'bcOutlet', target: 'faces', cat: 'fluid', fields: [] },
   // Compressible flow: a reservoir's total pressure and temperature behind a face.
   pressureInlet: { icon: 'bcPressureInlet', target: 'faces', cat: 'fluid', fields: [num('totalPressure', 200000, 'pressure', 1, 1e10, 10000), num('totalTemperature', 20, 'temperature', -270, 5000, 5)] },
@@ -354,6 +357,8 @@ export const BCS = {
   rotatingZone: { icon: 'bcRotatingZone', target: 'bodies', cat: 'fluid', fields: [num('rpm', 1000, 'ratio', -1e6, 1e6, 100), vec('axis', [0, 0, 1], 'ratio'), vec('origin', [0, 0, 0], 'length')] },
   // Free surface: where the liquid is at the start.
   liquidRegion: { icon: 'bcLiquidRegion', target: 'bodies', cat: 'fluid', fields: [] },
+  // Species: where fuel is at the start (its mass fraction in these bodies' volume, the rest air).
+  speciesRegion: { icon: 'bcSpeciesRegion', target: 'bodies', cat: 'fluid', fields: [num('fuelFraction', 1, 'ratio', 0, 1, 0.05)] },
 };
 
 export const BC_CATS = ['support', 'load', 'thermal', 'electric', 'magnetic', 'acoustic', 'fluid'];
@@ -407,6 +412,16 @@ export const RESULTS = {
   pressureCell: q('fluid', 'pressure', 'pressure', { signed: true }),
   temperatureCell: q('fluid', 'temperature', 'temperature'),
   vorticity: q('fluid', 'vorticity', 'angular'),
+  // Turbulence (turb.rs): ν_t/ν, k, ε and the wall cells' y⁺.
+  eddyViscosity: q('fluid', 'eddyViscosity', 'ratio'),
+  turbulentEnergy: q('fluid', 'turbulentEnergy', 'turbEnergy'),
+  dissipation: q('fluid', 'dissipation', 'dissipation'),
+  yPlus: q('fluid', 'yPlus', 'ratio'),
+  // Species (species.rs): mass fractions and the fuel burned.
+  fuelFraction: q('fluid', 'fuel', 'ratio'),
+  oxygenFraction: q('fluid', 'oxygen', 'ratio'),
+  productFraction: q('fluid', 'products', 'ratio'),
+  reactionRate: q('fluid', 'reaction', 'reactionRate'),
   surfacePressure: q('result', 'pressure', 'pressure', { signed: true }),
   fluidPressure: q('result', 'fluidPressure', 'pressure', { signed: true, deform: true }),
   surfaceTemperature: q('result', 'temperature', 'temperature'),
@@ -472,7 +487,7 @@ export function fieldShown(f, obj) {
   const cond = neg ? f.if.slice(1) : f.if;
   const [key, want] = cond.split('=');
   const v = obj?.[key];
-  const on = want === undefined ? Boolean(v) : String(v) === want;
+  const on = want === undefined ? Boolean(v) : want.split('|').includes(String(v));
   return neg ? !on : on;
 }
 
