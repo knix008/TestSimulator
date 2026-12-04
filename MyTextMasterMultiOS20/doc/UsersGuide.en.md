@@ -127,7 +127,7 @@ The top row has **Show the start page at start**, **Start page settings** and **
 
 ### Tabs
 
-- `×`, the middle button or **Close tab** (`Ctrl+W`). Unsaved documents ask **Save / Don't save / Cancel**.
+- `×`, the middle button or **Close tab** (`Ctrl+W`). Only a document with unsaved changes asks **Save / Don't save / Cancel**. With no change (a new document from a template or a paste left as it was, or edits undone) it closes without asking, and quitting does the same. **Undo / Redo** on the toolbar and in the Edit menu are on only when there is something to undo or redo.
 - The right-click menu: close others, close to the right, close all, save, rename, open in the hex editor, copy the path or name, open the containing folder, show in explorer.
 - `Ctrl+Tab` / `Ctrl+Shift+Tab` move between tabs. `‹` `›` are always at the right end of the tab row to scroll it when there are many tabs (greyed while every tab fits); the mouse wheel over the tab row scrolls it too. `+` next to the last tab opens a new document. Right-click empty space in the tab row for new, open and close all.
 

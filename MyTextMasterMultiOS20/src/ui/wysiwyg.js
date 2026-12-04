@@ -157,6 +157,12 @@ export class Wysiwyg {
   }
 
   /** Format commands of the toolbar and the menus, on the selection. */
+  /** Whether the page has its own step to undo (redo: to redo). */
+  canUndo(redo = false) {
+    const fdoc = this.frameDoc();
+    try { return Boolean(fdoc?.queryCommandEnabled(redo ? 'redo' : 'undo')); } catch { return false; }
+  }
+
   command(what, value) {
     const fdoc = this.frameDoc();
     if (!fdoc) return false;

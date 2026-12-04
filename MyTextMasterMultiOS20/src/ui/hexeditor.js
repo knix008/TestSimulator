@@ -162,6 +162,12 @@ export class HexEditor {
     this.hooks.onChange?.();
   }
 
+  /** Whether there is a step to undo (redo: to redo). */
+  canUndo(redo = false) {
+    const s = this.doc?.hex;
+    return Boolean((redo ? s?.redo : s?.undo)?.length);
+  }
+
   undo(redo = false) {
     const s = this.state;
     const step = (redo ? s.redo : s.undo).pop();

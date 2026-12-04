@@ -17,7 +17,7 @@ import { userLanguage } from './udl.js';
 
 /** Changes copied from the other view of a split editor (not sent back). */
 export const syncAnnotation = Annotation.define();
-import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo, selectAll, toggleComment, copyLineDown, indentMore, indentLess } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, redoDepth, undo, undoDepth, selectAll, toggleComment, copyLineDown, indentMore, indentLess } from '@codemirror/commands';
 import { gotoLine, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
 import {
@@ -151,6 +151,12 @@ export class TextEditor {
         if (update.selectionSet || update.docChanged) { this.doc.state = update.state; this.hooks.onCursor?.(this.doc); }
       }),
     ];
+  }
+
+  /** Whether the shown document has a step to undo (redo: to redo). */
+  canUndo(redoing = false) {
+    if (!this.view || !this.doc) return false;
+    return (redoing ? redoDepth(this.view.state) : undoDepth(this.view.state)) > 0;
   }
 
   /** A fresh state for a document (its text, language and the current options). */

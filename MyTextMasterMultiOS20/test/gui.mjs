@@ -262,6 +262,61 @@ check('closing an unsaved tab asks; Cancel keeps it, Don\'t save closes it', asy
   expect((await page.eval(`return document.querySelectorAll('#tabs .tab').length;`)) === before - 1, 'tab not closed');
 });
 
+check('unchanged documents close without asking: a template, a sample in WYSIWYG, a CSV in the grid; one edit makes it ask', async () => {
+  const closesQuietly = async (label) => {
+    expect(!(await app(`return app.isDirty(app.activeDoc());`)), `${label}: counted as changed without an edit`);
+    const before = await app(`return app.state.docs.length;`);
+    await app(`app.run('closeTab'); return true;`);
+    await wait(250);
+    expect(!(await page.eval(`return Boolean(document.querySelector('[data-dialog="confirm"]'));`)), `${label}: asked to save with no change`);
+    expect((await app(`return app.state.docs.length;`)) === before - 1, `${label}: not closed`);
+  };
+  await app(`await app.newDocument('markdown', '# From a template\\n\\nText.\\n'); return true;`);
+  await wait(150);
+  await closesQuietly('template');
+  await app(`app.updateSettings({ viewMode: 'wysiwyg' }); await app.openSample('feature-tour'); return true;`);
+  await wait(1500);
+  await closesQuietly('sample in WYSIWYG');
+  await app(`app.updateSettings({ viewMode: 'split' }); await app.openSample('csv'); return true;`);
+  await wait(800);
+  await closesQuietly('CSV in the grid');
+  // An edit, then undoing it: unchanged again. An edit that stays: it asks.
+  await app(`await app.newDocument('markdown', 'Base\\n'); const v = app.editor().view; v.dispatch({ changes: { from: 0, insert: 'X' } }); return true;`);
+  expect(await app(`return app.isDirty(app.activeDoc());`), 'an edit did not count as a change');
+  await app(`app.run('undo'); return true;`);
+  await wait(100);
+  expect(!(await app(`return app.isDirty(app.activeDoc());`)), 'undoing the edit still counts as changed');
+  await app(`app.editor().view.dispatch({ changes: { from: 0, insert: 'Y' } }); app.run('closeTab'); return true;`);
+  await page.waitFor(`document.querySelector('[data-dialog="confirm"]')`, 2000);
+  await page.eval(`document.querySelector('[data-dialog="confirm"] [data-dialog-button="extra"]').click(); return true;`);
+  await wait(150);
+});
+
+check('Undo and Redo buttons are on only when there is something to undo / redo', async () => {
+  await app(`await app.newDocument('text'); return true;`);
+  await wait(100);
+  const state = () => page.eval(`return ['undo', 'redo'].map((id) => document.querySelector('#toolbar [data-command="' + id + '"]')?.disabled);`);
+  let [undo, redo] = await state();
+  expect(undo === true && redo === true, `fresh document: undo ${!undo}, redo ${!redo} (both should be off)`);
+  await app(`app.editor().view.dispatch({ changes: { from: 0, insert: 'hello' } }); return true;`);
+  await wait(80);
+  [undo, redo] = await state();
+  expect(undo === false && redo === true, 'after typing: undo should be on, redo off');
+  await page.click('#toolbar [data-command="undo"]');
+  await wait(80);
+  [undo, redo] = await state();
+  expect(undo === true && redo === false, 'after undo: undo should be off, redo on');
+  await page.click('#toolbar [data-command="redo"]');
+  await wait(80);
+  [undo, redo] = await state();
+  expect(undo === false && redo === true, 'after redo: undo on, redo off');
+  const menu = await app(`return [app.commands.undo.enabled(), app.commands.redo.enabled()];`);
+  expect(menu[0] === true && menu[1] === false, 'Edit menu state differs from the toolbar');
+  await app(`app.run('closeTab'); return true;`);
+  await wait(200);
+  await page.eval(`document.querySelector('[data-dialog="confirm"] [data-dialog-button="extra"]')?.click(); return true;`);
+});
+
 check('menus open from the menu bar, move with arrow keys and close with Esc', async () => {
   await page.click('[data-menu="file"]');
   await page.waitFor(`document.querySelector('.popup-menu.in-page')`, 2000);

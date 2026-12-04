@@ -104,13 +104,19 @@ const isDark = () => resolveTheme(state.settings.theme, prefersDark(), state.set
 const lang = () => getLanguage();
 const fileLabels = () => ({ all: t('filter.all'), markdown: t('filter.markdown'), html: t('filter.html'), text: t('filter.text'), any: t('filter.any') });
 const docName = (doc) => doc?.name ?? '';
-/** Unsaved: the text (or the bytes) differ from the last saved ones, or it was never saved. */
+/**
+ * Unsaved: the text (or the bytes) differ from the last saved ones. A document that was never saved
+ * counts as changed only when its text differs from what it started with (doc.baseDoc: a template,
+ * a paste as new) — closing or quitting asks nothing while nothing was changed.
+ */
 function isDirty(doc) {
   if (!doc) return false;
   if (doc.kind === 'hex') return (doc.hexVersion ?? 0) !== (doc.savedHexVersion ?? 0) || doc.unsavedHex === true;
-  return Boolean(doc.state && (!doc.savedDoc || !doc.state.doc.eq(doc.savedDoc)));
+  if (!doc.state) return false;
+  if (doc.savedDoc) return !doc.state.doc.eq(doc.savedDoc);
+  return !(doc.baseDoc && doc.state.doc.eq(doc.baseDoc));
 }
-const markUnsaved = (doc) => { doc.savedDoc = null; };
+const markUnsaved = (doc) => { doc.savedDoc = null; doc.baseDoc = null; };
 const textOf = (string) => Text.of(String(string).split('\n'));
 const samePath = (a, b) => String(a).replace(/\\/g, '/').toLowerCase() === String(b).replace(/\\/g, '/').toLowerCase();
 const joinPath = (dir, name) => `${dir}${dir.includes('\\') ? '\\' : '/'}${name.replace(/\//g, dir.includes('\\') ? '\\' : '/')}`;
@@ -223,8 +229,9 @@ const commands = {
   home: { icon: 'home', label: 'menu.home', run: () => showStartPage(!state.showStart || !state.docs.length) },
   exit: { icon: 'exit', label: 'action.exit', key: 'Alt+F4', run: () => requestExit() },
   // edit
-  undo: { icon: 'undo', label: 'action.undo', key: 'Ctrl+Z', enabled: () => canEdit() || isHex(), run: () => (isHex() ? hexEditor.undo() : inWysiwyg() ? wysiwyg.command('undo') : editor.run('undo')) },
-  redo: { icon: 'redo', label: 'action.redo', key: 'Ctrl+Y', enabled: () => canEdit() || isHex(), run: () => (isHex() ? hexEditor.undo(true) : inWysiwyg() ? wysiwyg.command('redo') : editor.run('redo')) },
+  // Undo / redo are on only when there is something to undo / redo (editor history, hex steps, the WYSIWYG page's own).
+  undo: { icon: 'undo', label: 'action.undo', key: 'Ctrl+Z', enabled: () => canUndo(false), run: () => (isHex() ? hexEditor.undo() : inWysiwyg() ? wysiwyg.command('undo') : editor.run('undo')) },
+  redo: { icon: 'redo', label: 'action.redo', key: 'Ctrl+Y', enabled: () => canUndo(true), run: () => (isHex() ? hexEditor.undo(true) : inWysiwyg() ? wysiwyg.command('redo') : editor.run('redo')) },
   cut: { icon: 'cut', label: 'action.cut', key: 'Ctrl+X', enabled: canEdit, run: () => clipboardCommand('cut') },
   copy: { icon: 'copy', label: 'action.copy', key: 'Ctrl+C', enabled: () => onText() || isHex(), run: () => clipboardCommand('copy') },
   paste: { icon: 'paste', label: 'action.paste', key: 'Ctrl+V', enabled: canEdit, run: () => clipboardCommand('paste') },
@@ -373,6 +380,13 @@ const commands = {
   shortcuts: { icon: 'keyboard', label: 'action.shortcuts', run: () => openShortcuts(appApi) },
   about: { icon: 'info', label: 'action.about', run: () => openAbout(appApi) },
 };
+
+function canUndo(redo) {
+  if (isHex()) return hexEditor.canUndo(redo);
+  if (!canEdit()) return false;
+  if (inWysiwyg()) return wysiwyg.canUndo(redo) || editor.canUndo(redo);
+  return editor.canUndo(redo);
+}
 
 const commandEnabled = (id) => commands[id] && (commands[id].enabled ? commands[id].enabled() : true);
 const commandTip = (id) => { const c = commands[id]; return `${t(c.label)}${c.key ? ` (${keyLabel(c.key)})` : ''}`; };
@@ -590,7 +604,7 @@ function createViews() {
     onTextView: () => toggleGridView(),
   });
   hexEditor = new HexEditor(hexHost, {
-    onChange: () => { const doc = activeDoc(); if (doc?.kind === 'hex') { refreshTabState(doc); renderStatus(); scheduleInfo(); } },
+    onChange: () => { const doc = activeDoc(); if (doc?.kind === 'hex') { refreshTabState(doc); renderStatus(); renderToolbarState(); scheduleInfo(); } },
     onCursor: (info) => { state.hexInfo = info; renderStatus(); },
   });
   // Pictures pasted into the source (a screenshot): saved next to the document, or embedded.
@@ -1220,7 +1234,8 @@ function scheduleOutline() {
 async function newDocument(kind, text = '', name = null) {
   const doc = makeDoc({ name: name ?? untitledName(kind, state.docs.map((d) => d.name), t('doc.untitled')), kind, text, eol: desktop && /Win/i.test(navigator.platform) ? 'crlf' : 'lf' });
   await addDocument(doc);
-  if (text) { markUnsaved(doc); refreshTabState(doc); renderStatus(); }
+  // Not saved yet, but not changed either: it only counts as changed once its text differs from this.
+  if (text) { doc.savedDoc = null; doc.baseDoc = doc.state?.doc ?? null; refreshTabState(doc); renderStatus(); }
   log('info', t('notice.newFrom', { name: doc.name }));
   return doc;
 }
