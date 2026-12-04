@@ -167,6 +167,17 @@ export async function openRecent(r) {
   await openPath(r.path);
 }
 
+/** A PPTX-family / PPT file gets the first slide as its preview picture (shown by Explorer and on the desktop). */
+export async function previewEntries(format) {
+  if (!/^(pptx|ppsx|potx|pptm|ppsm|potm|ppt|pps|pot)$/.test(format) || !store.doc?.slides.length) return [];
+  try {
+    const { previewPictures } = await import('./rasterize.js');
+    const r = await previewPictures(store.doc.slides[0], store.doc, (id) => store.media.get(id));
+    return /^(ppt|pps|pot)$/.test(format) ? [{ id: '__thumbdib', mime: 'image/bmp', data: r.dib }]
+      : r.jpg ? [{ id: '__thumbjpg', mime: 'image/jpeg', data: r.jpg }] : [];
+  } catch { return []; }   // no picture is better than no file
+}
+
 async function thumbBytes() {
   try { return await slideToPng(store.doc.slides[0], store.doc, (id) => store.media.get(id), 480); } catch { return null; }
 }
@@ -233,7 +244,7 @@ async function writeTo(target, format, password = '', { quiet = false } = {}) {
   try {
     const dfx = store.doc.settings?.embedFonts ? await import('../designfile/exportsMore.js') : null;   // package designfile: Embed fonts in the file
     if (dfx && format === 'myspeech') await dfx.prepareEmbeddedFonts();
-    const bundle = docToBundle(format === 'myspeech' ? store.doc : (await import('../macros/macroModel.js')).macrosForFormat(await F.forExport(store.doc), format), store.media, format === 'myspeech' ? await thumbBytes() : null);   // macrosForFormat: package macros
+    const bundle = docToBundle(format === 'myspeech' ? store.doc : (await import('../macros/macroModel.js')).macrosForFormat(await F.forExport(store.doc), format), store.media, format === 'myspeech' ? await thumbBytes() : null, await previewEntries(format));   // macrosForFormat: package macros
     // package collab: Encrypt with Password → the .myspeech is encrypted in the page
     const pw = F.passwordFor(format, password);
     const written = format === 'myspeech' && store.encryptPassword ? await (await import('../db/protect.js')).saveEncrypted(target, bundle)

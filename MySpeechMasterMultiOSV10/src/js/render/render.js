@@ -60,6 +60,15 @@ export function renderSlide(slide, doc, opts = {}) {
   return root;
 }
 
+/** One element of `slide` drawn on its own (the editing canvas redraws an object while it is resized). */
+export function renderElementNode(e, slide, doc, opts = {}, offX = 0, offY = 0) {
+  const theme = doc.masters ? themeOf(doc, slide) : doc.theme;
+  const ctx = { ...opts, mode: opts.mode || 'edit', doc: theme !== doc.theme ? { ...doc, theme } : doc, theme, slide, prefix: `r${++_inst}`, mediaUrl: opts.mediaUrl || (() => ''), masterView: !!slide?.isMaster, slideNo: slide && !slide.isMaster ? slideNumberOf(doc, slide) : 0 };
+  const t = document.createElement('template');
+  t.innerHTML = elementHtml(e, ctx, offX, offY);
+  return t.content.firstElementChild;
+}
+
 function boxStyle(e, offX = 0, offY = 0) {
   const t = [];
   if (e.rot) t.push(`rotate(${e.rot}deg)`);

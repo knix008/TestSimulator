@@ -2604,7 +2604,13 @@ impl<'a> Ex<'a> {
             self.add("docProps/custom.xml", cx.into_bytes(), Some("application/vnd.openxmlformats-officedocument.custom-properties+xml"));
             root.add("custom-properties", "docProps/custom.xml", false);
         }
-        // (no docProps thumbnail: a reference reader rejected packages carrying a PNG thumbnail part)
+        // the preview picture as JPEG (Explorer / desktop thumbnails; a reference reader rejected a PNG thumbnail part,
+        // presentation programs write docProps/thumbnail.jpeg)
+        if let Some(m) = self.bundle.media("__thumbjpg").filter(|m| m.data.starts_with(&[0xFF, 0xD8])) {
+            let data = m.data.clone();
+            self.add("docProps/thumbnail.jpeg", data, Some("image/jpeg"));
+            root.add("http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail", "docProps/thumbnail.jpeg", false);
+        }
 
         // content types
         let mut ct = format!("{XML_HEAD}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>");

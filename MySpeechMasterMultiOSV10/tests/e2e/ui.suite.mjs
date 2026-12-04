@@ -606,6 +606,33 @@ export async function run(url, test) {
       noErrors();
     });
 
+    await test('layout', 'resizing an object shows its content at the new size while dragging (a group\'s members, a shape\'s outline), before the mouse is released', async () => {
+      await E('(window.ContextMenu?.hide?.(), 1)');
+      await E(`([...document.querySelectorAll('.dialog-overlay.visible .dialog-footer button')].find((b) => /Later/.test(b.textContent))?.click(), 1)`); await sleep(300);   // the startup tutorial popup (this test run alone)
+      if (!(await E('!!__msm.store.doc'))) { await E(`(__msm.run('new'), 1)`); await sleep(800); }
+      const ids = await E(`(() => { const st = __msm.store, o = __msm.ops; st.change('blank', (d) => { const s = st.slide; s.elements = []; });
+        const a = o.insertShape('rect', { x: 200, y: 150, w: 100, h: 100 }); const b = o.insertShape('ellipse', { x: 350, y: 150, w: 100, h: 100 });
+        st.select([a.id, b.id]); __msm.run('group'); const g = st.selected()[0]; __msm.canvas.fit(); return { g: g.id, a: a.id, b: b.id }; })()`);
+      await sleep(400);
+      const wOf = (id) => E(`(() => { const n = document.querySelector('#canvas-slide-host .slide-layer .el[data-id="${id}"]'); return n ? n.getBoundingClientRect().width : 0; })()`);
+      const w0 = await wOf(ids.a);
+      const h = await E(`(() => { const hs = document.querySelectorAll('#overlay-layer .sel-handle:not(.rot):not(.adj):not(.pt)'); const q = hs[3].getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2, hs.length]; })()`);
+      ok(h[2] >= 8, `handles ${h[2]}`);
+      const under = await E(`(() => { const n = document.elementFromPoint(${h[0]}, ${h[1]}); return n ? n.tagName + '.' + n.className + '#' + n.id : null; })()`);
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: h[0], y: h[1], button: 'none' });
+      await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: h[0], y: h[1], button: 'left', buttons: 1, clickCount: 1 });
+      for (let i = 1; i <= 6; i++) { await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: h[0] + i * 25, y: h[1], button: 'left', buttons: 1 }); await sleep(30); }
+      await sleep(120);
+      const wMid = await wOf(ids.a);
+      const docW = await E(`__msm.store.slide.elements[0].children.find((c) => c.id === '${ids.a}').w`);
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: h[0] + 150, y: h[1], button: 'left', buttons: 0, clickCount: 1 }); await sleep(300);
+      const wEnd = await wOf(ids.a);
+      ok(docW === 100, `the document changes only on release ${docW}`);
+      ok(wMid > w0 * 1.3, `the member grows while dragging ${w0} → ${wMid} end ${wEnd} handle ${JSON.stringify(h)} doc ${await E('JSON.stringify(__msm.store.slide.elements.map((e) => [e.type, Math.round(e.w), (e.children || []).map((c) => Math.round(c.w))]))')} err ${JSON.stringify(p.errors.slice(-3))} under ${under}`);
+      ok(Math.abs(wEnd - wMid) < 3, `released at the size shown ${wMid} / ${wEnd}`);
+      noErrors();
+    });
+
     await test('file', 'Save As lists every format (desktop file dialog): MySpeechMaster, PPTX, PPT 97-2003, ODP …; a PPT / PPTX document starts on its own format; Save ▾ has Save in Other Format', async () => {
       const r = await E(`import('/js/io/platform.js').then((P) => ({ plain: P.saveAsFilters().map((f) => f.extensions[0]), ppt: P.saveAsFilters('ppt').map((f) => f.extensions[0]), pptName: P.saveAsFilters('ppt')[0].name }))`);
       ok(JSON.stringify(r.plain) === JSON.stringify(['spch', 'pptx', 'ppt', 'odp', 'ppsx', 'potx', 'pptm']), `formats ${JSON.stringify(r.plain)}`);

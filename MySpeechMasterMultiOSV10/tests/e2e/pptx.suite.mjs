@@ -173,6 +173,25 @@ export async function run(url, test) {
       ok(bytes.includes(Buffer.from('ppt/embeddings/Worksheet1.xlsx')), 'embedded workbook');
       const names = bytes.toString('latin1');
       ok(/ppt\/media\/media\d+\.svg/.test(names) && /ppt\/media\/media\d+\.png/.test(names), 'icon exported as SVG + PNG picture');
+      ok(names.includes('docProps/thumbnail.jpeg'), 'the first slide as the preview picture (desktop / Explorer thumbnails)');
+      noErrors();
+    });
+
+    await test('pptx', 'a saved .ppt carries the first slide as its preview picture (SummaryInformation, a metafile with the picture)', async () => {
+      const r = await E(`(async () => {
+        const st = __msm.store; const D = await import('/js/io/document.js'); const P = await import('/js/io/platform.js'); const F = await import('/js/io/formats.js');
+        const files = await import('/js/io/files.js');
+        const ppt = await files.previewEntries('ppt'); const pptx = await files.previewEntries('pptx'); const odp = await files.previewEntries('odp');
+        const bytes = await P.packBundle(D.docToBundle(await F.forExport(st.doc), st.media, null, ppt), 'ppt');
+        const plain = await P.packBundle(D.docToBundle(await F.forExport(st.doc), st.media, null, []), 'ppt');
+        const name = Array.from('\\u0005SummaryInformation').flatMap((c) => [c.charCodeAt(0), 0]);
+        const has = (b) => { outer: for (let i = 0; i + name.length <= b.length; i++) { for (let j = 0; j < name.length; j++) if (b[i + j] !== name[j]) continue outer; return true; } return false; };
+        const wmf = (b) => { for (let i = 0; i + 8 < b.length; i++) if (b[i] === 0xFF && b[i + 1] === 0xFF && b[i + 2] === 0xFF && b[i + 3] === 0xFF && b[i + 4] === 3 && b[i + 5] === 0 && b[i + 6] === 0 && b[i + 7] === 0) return true; return false; };
+        return { ids: [ppt.map((e) => e.id), pptx.map((e) => e.id), odp.length], dib: ppt[0]?.data.length, jpg: [pptx[0]?.data[0], pptx[0]?.data[1]], with: has(bytes), cf: wmf(bytes), without: has(plain), size: [bytes.length, plain.length] };
+      })()`);
+      ok(JSON.stringify(r.ids) === JSON.stringify([['__thumbdib'], ['__thumbjpg'], 0]), `entries ${JSON.stringify(r.ids)}`);
+      ok(r.dib > 40 && r.jpg[0] === 0xFF && r.jpg[1] === 0xD8, `picture data ${JSON.stringify(r)}`);
+      ok(r.with && r.cf && !r.without, `SummaryInformation with the picture ${JSON.stringify(r)}`);
       noErrors();
     });
   } finally {

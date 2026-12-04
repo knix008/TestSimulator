@@ -48,6 +48,25 @@ export async function slideToCanvas(slide, doc, getMedia, width, { canvas = null
   } finally { /* data URL */ }
 }
 
+/** The file's preview picture (Explorer / desktop thumbnails, user report 2026-12-05) of a slide: a JPEG for the
+ *  PPTX family (docProps/thumbnail.jpeg) and a 24-bit DIB for .ppt (its SummaryInformation preview). */
+export async function previewPictures(slide, doc, getMedia, width = 256) {
+  const cv = await slideToCanvas(slide, doc, getMedia, width, { background: '#ffffff' });
+  const jpg = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.85));
+  const w = cv.width, h = cv.height;
+  const px = cv.getContext('2d').getImageData(0, 0, w, h).data;
+  const row = Math.ceil((w * 3) / 4) * 4;
+  const dib = new Uint8Array(40 + row * h);
+  const dv = new DataView(dib.buffer);
+  dv.setUint32(0, 40, true); dv.setInt32(4, w, true); dv.setInt32(8, h, true);   // bottom-up rows
+  dv.setUint16(12, 1, true); dv.setUint16(14, 24, true); dv.setUint32(20, row * h, true);
+  for (let y = 0; y < h; y++) {
+    const o = 40 + (h - 1 - y) * row;
+    for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; dib[o + x * 3] = px[i + 2]; dib[o + x * 3 + 1] = px[i + 1]; dib[o + x * 3 + 2] = px[i]; }
+  }
+  return { jpg: jpg ? new Uint8Array(await jpg.arrayBuffer()) : null, dib };
+}
+
 export async function slideToPng(slide, doc, getMedia, width, type = 'image/png', quality = 0.92) {
   const cv = await slideToCanvas(slide, doc, getMedia, width, { background: type === 'image/jpeg' ? '#ffffff' : null });
   const blob = await new Promise((res) => cv.toBlob(res, type, quality));

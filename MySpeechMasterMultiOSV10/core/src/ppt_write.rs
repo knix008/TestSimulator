@@ -760,14 +760,165 @@ pub fn export(bundle: &Bundle) -> Result<Vec<u8>, String> {
     if !pictures.is_empty() {
         streams.push(("Pictures".to_string(), pictures));
     }
+    // The preview picture (Explorer / desktop thumbnails of .ppt files come from it; user report 2026-12-05:
+    // a saved .ppt opened in other programs but showed no picture on the desktop)
+    if let Some(dib) = bundle.media(THUMB_DIB_ID).map(|m| m.data.as_slice()).filter(|d| d.len() > 40) {
+        streams.push(("\u{5}SummaryInformation".to_string(), summary_information(dib)));
+    }
     // The presentation CLSID {64818D10-4F9B-11CF-86EA-00AA00B929E8} on the root storage
     let clsid = [0x10, 0x8D, 0x81, 0x64, 0x9B, 0x4F, 0xCF, 0x11, 0x86, 0xEA, 0x00, 0xAA, 0x00, 0xB9, 0x29, 0xE8];
     Ok(cfb::write_with_clsid(&streams, clsid))
 }
 
+/// Bundle media id of the first slide's preview as a DIB (BITMAPINFOHEADER + 24-bit bottom-up rows), made by the page.
+pub const THUMB_DIB_ID: &str = "__thumbdib";
+
+/// A Windows metafile (no placeable header) that stretches the DIB over its window — the preview picture format.
+fn wmf_of_dib(dib: &[u8]) -> (Vec<u8>, i32, i32) {
+    let i32at = |o: usize| i32::from_le_bytes([dib[o], dib[o + 1], dib[o + 2], dib[o + 3]]);
+    let (w, h) = (i32at(4).max(1), i32at(8).abs().max(1));
+    let mut dib = dib.to_vec();
+    if dib.len() % 2 == 1 {
+        dib.push(0);
+    }
+    let rec = |func: u16, params: &[u8]| -> Vec<u8> {
+        let mut r = Vec::with_capacity(6 + params.len());
+        r.extend_from_slice(&u32le(((6 + params.len()) / 2) as u32));
+        r.extend_from_slice(&u16le(func));
+        r.extend_from_slice(params);
+        r
+    };
+    let i16s = |v: &[i32]| v.iter().flat_map(|x| (*x as i16).to_le_bytes()).collect::<Vec<u8>>();
+    let mut recs = Vec::new();
+    recs.push(rec(0x0103, &u16le(8))); // META_SETMAPMODE MM_ANISOTROPIC
+    recs.push(rec(0x020B, &i16s(&[0, 0]))); // META_SETWINDOWORG y, x
+    recs.push(rec(0x020C, &i16s(&[h, w]))); // META_SETWINDOWEXT y, x
+    let mut sd = Vec::new();
+    sd.extend_from_slice(&u32le(0x00CC_0020)); // SRCCOPY
+    sd.extend_from_slice(&u16le(0)); // DIB_RGB_COLORS
+    sd.extend(i16s(&[h, w, 0, 0, h, w, 0, 0])); // src h, w, y, x; dest h, w, y, x
+    sd.extend_from_slice(&dib);
+    recs.push(rec(0x0F43, &sd)); // META_STRETCHDIB
+    recs.push(rec(0x0000, &[])); // META_EOF
+    let body: usize = recs.iter().map(|r| r.len()).sum();
+    let max_rec = recs.iter().map(|r| r.len() / 2).max().unwrap_or(0) as u32;
+    let mut out = Vec::with_capacity(18 + body);
+    out.extend_from_slice(&u16le(1)); // memory metafile
+    out.extend_from_slice(&u16le(9)); // header words
+    out.extend_from_slice(&u16le(0x0300));
+    out.extend_from_slice(&u32le(((18 + body) / 2) as u32));
+    out.extend_from_slice(&u16le(0)); // objects
+    out.extend_from_slice(&u32le(max_rec));
+    out.extend_from_slice(&u16le(0));
+    for r in recs {
+        out.extend(r);
+    }
+    (out, w, h)
+}
+
+/// The "\x05SummaryInformation" property set: code page and the preview picture (PIDSI_THUMBNAIL, VT_CF with a
+/// CF_METAFILEPICT metafile, as presentation programs write it).
+fn summary_information(dib: &[u8]) -> Vec<u8> {
+    let (wmf, w, h) = wmf_of_dib(dib);
+    let mut props: Vec<(u32, Vec<u8>)> = Vec::new();
+    // PID_CODEPAGE: VT_I2 1252
+    let mut cp = Vec::new();
+    cp.extend_from_slice(&u16le(0x0002));
+    cp.extend_from_slice(&u16le(0));
+    cp.extend_from_slice(&1252u16.to_le_bytes());
+    cp.extend_from_slice(&u16le(0));
+    props.push((1, cp));
+    // PIDSI_THUMBNAIL: VT_CF, Windows clipboard format CF_METAFILEPICT
+    let mut cf = Vec::new();
+    cf.extend_from_slice(&u16le(0x0047));
+    cf.extend_from_slice(&u16le(0));
+    let mut data = Vec::new();
+    data.extend_from_slice(&u32le(0xFFFF_FFFF)); // a Windows clipboard format follows
+    data.extend_from_slice(&u32le(3)); // CF_METAFILEPICT
+    let himetric = |px: i32| ((px as f64) * 2540.0 / 96.0).round().min(32767.0) as i16;
+    data.extend_from_slice(&u16le(8)); // METAFILEPICT16: mm = MM_ANISOTROPIC
+    data.extend_from_slice(&himetric(w).to_le_bytes());
+    data.extend_from_slice(&himetric(h).to_le_bytes());
+    data.extend_from_slice(&u16le(0)); // hMF
+    data.extend_from_slice(&wmf);
+    cf.extend_from_slice(&u32le(data.len() as u32));
+    cf.extend_from_slice(&data);
+    while cf.len() % 4 != 0 {
+        cf.push(0);
+    }
+    props.push((0x11, cf));
+    // the property set: size, count, (id, offset) pairs, values
+    let head = 8 + 8 * props.len();
+    let mut set = Vec::new();
+    let total = head + props.iter().map(|p| p.1.len()).sum::<usize>();
+    set.extend_from_slice(&u32le(total as u32));
+    set.extend_from_slice(&u32le(props.len() as u32));
+    let mut off = head;
+    for (id, v) in &props {
+        set.extend_from_slice(&u32le(*id));
+        set.extend_from_slice(&u32le(off as u32));
+        off += v.len();
+    }
+    for (_, v) in &props {
+        set.extend_from_slice(v);
+    }
+    // the stream header with one property set: FMTID_SummaryInformation {F29F85E0-4FF9-1068-AB91-08002B27B3D9}
+    let mut out = Vec::new();
+    out.extend_from_slice(&u16le(0xFFFE));
+    out.extend_from_slice(&u16le(0));
+    out.extend_from_slice(&u32le(0x0002_0006)); // Windows, version 6
+    out.extend_from_slice(&[0u8; 16]);
+    out.extend_from_slice(&u32le(1));
+    out.extend_from_slice(&[0xE0, 0x85, 0x9F, 0xF2, 0xF9, 0x4F, 0x68, 0x10, 0xAB, 0x91, 0x08, 0x00, 0x2B, 0x27, 0xB3, 0xD9]);
+    out.extend_from_slice(&u32le(48));
+    out.extend(set);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_picture_in_summary_information() {
+        // a 4 × 2 DIB
+        let (w, h) = (4i32, 2i32);
+        let row = ((w * 3 + 3) / 4 * 4) as usize;
+        let mut dib = Vec::new();
+        for v in [40u32, w as u32, h as u32] {
+            dib.extend_from_slice(&v.to_le_bytes());
+        }
+        dib.extend_from_slice(&1u16.to_le_bytes());
+        dib.extend_from_slice(&24u16.to_le_bytes());
+        for v in [0u32, (row * h as usize) as u32, 0, 0, 0, 0] {
+            dib.extend_from_slice(&v.to_le_bytes());
+        }
+        dib.extend(vec![0x80u8; row * h as usize]);
+        let s = summary_information(&dib);
+        assert_eq!(&s[0..2], &[0xFE, 0xFF]);
+        assert_eq!(u32::from_le_bytes([s[44], s[45], s[46], s[47]]), 48);
+        // property 0x11 is VT_CF with CF_METAFILEPICT and a metafile that ends with META_EOF
+        let set = &s[48..];
+        let n = u32::from_le_bytes([set[4], set[5], set[6], set[7]]) as usize;
+        let mut found = false;
+        for i in 0..n {
+            let id = u32::from_le_bytes(set[8 + i * 8..12 + i * 8].try_into().unwrap());
+            let off = u32::from_le_bytes(set[12 + i * 8..16 + i * 8].try_into().unwrap()) as usize;
+            if id == 0x11 {
+                assert_eq!(&set[off..off + 2], &[0x47, 0]);
+                let size = u32::from_le_bytes(set[off + 4..off + 8].try_into().unwrap()) as usize;
+                let d = &set[off + 8..off + 8 + size];
+                assert_eq!(&d[0..8], &[0xFF, 0xFF, 0xFF, 0xFF, 3, 0, 0, 0]);
+                let wmf = &d[16..];
+                assert_eq!(&wmf[0..4], &[1, 0, 9, 0]);
+                let words = u32::from_le_bytes(wmf[6..10].try_into().unwrap()) as usize;
+                assert_eq!(words * 2, wmf.len());
+                assert_eq!(&wmf[wmf.len() - 6..], &[3, 0, 0, 0, 0, 0]);
+                found = true;
+            }
+        }
+        assert!(found);
+    }
     use crate::bundle::MediaEntry;
 
     fn deck() -> Bundle {

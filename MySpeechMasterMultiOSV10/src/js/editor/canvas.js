@@ -4,9 +4,9 @@
 import { store } from '../core/store.js';
 import { settings } from '../core/settings.js';
 import { t, getLang } from '../core/i18n.js';
-import { clamp, rotatePt, boundsOf, Emitter, debounce } from '../core/util.js';
+import { clamp, rotatePt, boundsOf, Emitter, debounce, deepClone } from '../core/util.js';
 import { findElement, walkElements, makeElement, textBody, paragraph, isTextEmpty } from '../core/model.js';
-import { renderSlide, measureFit, measureTextHeight, measureTextWidth, isVerticalText } from '../render/render.js';
+import { renderSlide, renderElementNode, measureFit, measureTextHeight, measureTextWidth, isVerticalText } from '../render/render.js';
 import { parseTextDom, textHtml } from '../render/text.js';
 import { adjHandles, shapeIconSvg } from '../render/shapes.js';
 import * as ops from './ops.js';
@@ -586,7 +586,11 @@ class Canvas extends Emitter {
     const cx0 = s0.x + s0.w / 2, cy0 = s0.y + s0.h / 2;
     const o0 = this.nodeOrigin(el.id);   // a child of a group is drawn relative to it
     const keepRatio = el.type === 'image' || el.type === 'icon' || el.keepRatio;
-    let next = null;
+    let next = null, frame = 0;
+    // players and live content are not drawn again on every frame (they would reload): only their box follows
+    const heavy = ['media', 'camera', 'model3d', 'onlineVideo', 'addin'];
+    let live = !heavy.includes(el.type);
+    if (el.type === 'group') walkElements(el.children || [], (c) => { if (heavy.includes(c.type)) live = false; });
     this.capture(e, (ev) => {
       const p = this.toSlide(ev);
       const lp = rotatePt(p.x, p.y, cx0, cy0, -s0.rot);
@@ -613,24 +617,33 @@ class Canvas extends Emitter {
       next = { x: c.x - w / 2, y: c.y - h / 2, w, h };
       const n = this.elNode(el.id);
       if (n) Object.assign(n.style, { left: `${next.x - o0.x}px`, top: `${next.y - o0.y}px`, width: `${w}px`, height: `${h}px` });
+      // the content follows the size while dragging (user rule 2026-12-05): the object is drawn again at the new
+      // size once a frame — a shape's outline, a picture, a group's members, a table's cells, text wrapping
+      if (live && !frame) frame = requestAnimationFrame(() => { frame = 0; this.drawResized(el, next, o0); });
       this.emit('dragInfo', next);
       this.liveBox(next, s0.rot);
     }, () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0; live = false;
       this.showGuides(null, null);
       if (!next) return;
       const n = next;
       store.change(t('i.sizeWH'), () => {
         const f = findElement(store.slide, el.id);
         if (!f) return;
-        const e2 = f.el;
-        const sx = n.w / e2.w, sy = n.h / e2.h;
-        if (e2.type === 'group') walkElements(e2.children, (c) => { c.x = n.x + (c.x - e2.x) * sx; c.y = n.y + (c.y - e2.y) * sy; c.w *= sx; c.h *= sy; });
-        if (e2.type === 'table') { e2.cols = e2.cols.map((c) => c * sx); e2.rows.forEach((r) => { r.h *= sy; }); }
-        Object.assign(e2, n);
-        ops.fitGroupsOf(store.slide, [e2.id]);
+        resizeElement(f.el, n);
+        ops.fitGroupsOf(store.slide, [f.el.id]);
         reconnect(store.slide);
       });
     });
+  }
+  /** Draws `el` at box `n` in place of its node (a copy: the document changes when the drag ends). */
+  drawResized(el, n, o0) {
+    const node = this.elNode(el.id);
+    if (!node || !store.slide || !store.doc) return;
+    const copy = resizeElement(deepClone(el), n);
+    const fresh = renderElementNode(copy, store.slide, store.doc, { mode: 'edit', mediaUrl: (id) => store.mediaUrl(id), lang: getLang(), colorMode: store.colorMode }, o0.x, o0.y);
+    if (fresh) node.replaceWith(fresh);
   }
   snapEdge(b, hx, hy, id) {
     const s = this.snapBox(b, [id]);
@@ -1222,6 +1235,14 @@ export function gridOrigin(size, g) {
 function cursorFor(deg) {
   const a = ((Math.round(deg / 45) % 8) + 8) % 8;
   return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][a];
+}
+/** An object given a new box `n` ({ x, y, w, h }): a group's members and a table's columns / rows scale with it. */
+function resizeElement(e, n) {
+  const sx = n.w / (e.w || 1), sy = n.h / (e.h || 1);
+  if (e.type === 'group') walkElements(e.children, (c) => { c.x = n.x + (c.x - e.x) * sx; c.y = n.y + (c.y - e.y) * sy; c.w *= sx; c.h *= sy; });
+  if (e.type === 'table') { e.cols = e.cols.map((c) => c * sx); e.rows.forEach((r) => { r.h *= sy; }); }
+  Object.assign(e, n);
+  return e;
 }
 function intersects(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
 

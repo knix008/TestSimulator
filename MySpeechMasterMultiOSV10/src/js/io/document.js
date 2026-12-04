@@ -35,7 +35,7 @@ export function usedMedia(doc) {
 }
 
 /** store state → bundle bytes. `thumb`: optional PNG bytes for the file's thumbnail. */
-export function docToBundle(doc, media, thumb = null) {
+export function docToBundle(doc, media, thumb = null, extra = []) {
   const used = usedMedia(doc);
   const json = { ...doc, media: {} };
   const entries = [];
@@ -46,6 +46,7 @@ export function docToBundle(doc, media, thumb = null) {
     entries.push({ id, mime: m.mime, data: m.data });
   }
   if (thumb) entries.push({ id: '__thumb', mime: 'image/png', data: thumb });
+  entries.push(...extra);   // e.g. the preview pictures of a PPTX / PPT (__thumbjpg, __thumbdib)
   return encodeBundle({ json: JSON.stringify(json), media: entries });
 }
 
