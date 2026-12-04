@@ -40,8 +40,11 @@ export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info
     const previous = document.activeElement;
     open.add(overlay);
 
+    // Once only (the print window replaces its whole page while printing: the overlay is gone, the answer still comes).
+    let closed = false;
     const close = (result) => {
-      if (!overlay.isConnected) return;
+      if (closed) return;
+      closed = true;
       overlay.remove();
       open.delete(overlay);
       document.removeEventListener('keydown', onKey, true);

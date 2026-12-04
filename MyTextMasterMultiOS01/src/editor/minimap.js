@@ -46,6 +46,7 @@ class Minimap {
     this.dom.addEventListener('wheel', (event) => { view.scrollDOM.scrollTop += event.deltaY; event.preventDefault(); }, { passive: false });
     this.resize = new ResizeObserver(() => this.schedule());
     this.resize.observe(this.dom);
+    this.resize.observe(view.scrollDOM);
     this.schedule();
   }
 
@@ -67,7 +68,20 @@ class Minimap {
     return { first, last };
   }
 
+  /** Sits left of the editor's vertical scrollbar and above its horizontal one (the scrollbars stay at the edges). */
+  place() {
+    const scroller = this.view.scrollDOM;
+    const outer = this.view.dom.getBoundingClientRect();
+    const rect = scroller.getBoundingClientRect();
+    const right = Math.max(0, outer.right - (rect.left + scroller.clientLeft + scroller.clientWidth));
+    const top = Math.max(0, rect.top + scroller.clientTop - outer.top);
+    const style = this.dom.style;
+    const next = { right: `${right}px`, top: `${top}px`, height: `${scroller.clientHeight}px` };
+    for (const [key, value] of Object.entries(next)) if (style[key] !== value) style[key] = value;
+  }
+
   draw() {
+    this.place();
     const { view, canvas } = this;
     const height = this.dom.clientHeight;
     const width = this.dom.clientWidth;
@@ -223,9 +237,8 @@ class Minimap {
 const minimapPlugin = ViewPlugin.fromClass(Minimap);
 
 const minimapTheme = EditorView.theme({
-  '.cm-scroller': { marginRight: `${MINIMAP_WIDTH}px` },
   '.cm-minimap': {
-    position: 'absolute', top: 0, right: 0, bottom: 0, width: `${MINIMAP_WIDTH}px`, zIndex: 3, overflow: 'hidden',
+    position: 'absolute', top: 0, right: 0, height: '100%', width: `${MINIMAP_WIDTH}px`, zIndex: 3, overflow: 'hidden',
     borderLeft: '1px solid color-mix(in srgb, var(--text) 14%, transparent)', background: 'var(--surface)', cursor: 'pointer', userSelect: 'none',
   },
   '.cm-minimap canvas': { display: 'block', pointerEvents: 'none' },
@@ -238,5 +251,6 @@ const minimapTheme = EditorView.theme({
 
 /** The minimap extension (the setting turns it on and off). */
 export function minimap() {
-  return [minimapPlugin, minimapTheme];
+  // The text keeps clear of the minimap (editor.css: .has-minimap); the scroller and its scrollbars span the full width.
+  return [minimapPlugin, minimapTheme, EditorView.editorAttributes.of({ class: 'has-minimap' })];
 }

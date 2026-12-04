@@ -95,13 +95,19 @@ function pane(tab, s, words = []) {
       row('fontSizeUp', t('settings.editorFontSize'), number('editorFontSize', s.editorFontSize, 9, 32, 1, 'px')),
       row('indentMore', t('settings.tabSize'), select('tabSize', s.tabSize, TAB_SIZES.map((n) => [n, String(n)]))),
       row('whitespace', t('settings.insertSpaces'), toggle('insertSpaces', s.insertSpaces)),
-      row('wrap', t('action.wordWrap'), toggle('wordWrap', s.wordWrap)),
-      row('minimap', t('action.minimap'), toggle('minimap', s.minimap)),
-      row('lineNumbers', t('action.lineNumbers'), toggle('lineNumbers', s.lineNumbers)),
-      row('activeLine', t('action.activeLine'), toggle('highlightActiveLine', s.highlightActiveLine)),
-      row('whitespace', t('action.whitespace'), toggle('showWhitespace', s.showWhitespace)),
-      row('codeInline', t('settings.autoCloseBrackets'), toggle('autoCloseBrackets', s.autoCloseBrackets)),
-      row('image', t('action.inlineImages'), toggle('inlineImages', s.inlineImages)),
+      row('columnRuler', t('action.columnRuler'), `${toggle('columnRuler', s.columnRuler)}${number('rulerColumn', s.rulerColumn, 20, 400, 1, t('settings.rulerColumnUnit'))}`, t('settings.rulerColumnTip')),
+      // The on / off switches in two aligned columns (the tab fits the fixed window without scrolling).
+      `<div class="settings-grid">${[
+        row('wrap', t('action.wordWrap'), toggle('wordWrap', s.wordWrap)),
+        row('minimap', t('action.minimap'), toggle('minimap', s.minimap)),
+        row('lineNumbers', t('action.lineNumbers'), toggle('lineNumbers', s.lineNumbers)),
+        row('indentGuides', t('action.indentGuides'), toggle('indentGuides', s.indentGuides)),
+        row('changeHistory', t('action.changeHistory'), toggle('changeHistory', s.changeHistory)),
+        row('activeLine', t('action.activeLine'), toggle('highlightActiveLine', s.highlightActiveLine)),
+        row('whitespace', t('action.whitespace'), toggle('showWhitespace', s.showWhitespace)),
+        row('codeInline', t('settings.autoCloseBrackets'), toggle('autoCloseBrackets', s.autoCloseBrackets)),
+        row('image', t('action.inlineImages'), toggle('inlineImages', s.inlineImages)),
+      ].join('')}</div>`,
     ].join('');
     case 'spelling': return [
       row('spellCheck', t('action.spellCheck'), toggle('spellCheck', s.spellCheck)),
@@ -145,7 +151,7 @@ function pane(tab, s, words = []) {
   }
 }
 
-const NUMERIC = new Set(['fontSize', 'editorFontSize', 'tabSize', 'autoSaveSeconds', 'startRecentCount', 'animationSpeed', 'startCardOpacity', 'animationInterval']);
+const NUMERIC = new Set(['rulerColumn', 'fontSize', 'editorFontSize', 'tabSize', 'autoSaveSeconds', 'startRecentCount', 'animationSpeed', 'startCardOpacity', 'animationInterval']);
 
 /** The Settings window always has this size, whatever the tab, the language or the text size (every tab fits it without scrolling). */
 export const SETTINGS_SIZE = { width: 880, height: 560 };
@@ -351,10 +357,11 @@ export async function renderStats({ name, rows, selected }) {
 export function openShortcuts(app) {
   const groups = [
     ['file', ['new', 'open', 'openFolder', 'save', 'saveAs', 'saveAll', 'exportHtml', 'print', 'closeTab']],
-    ['edit', ['undo', 'redo', 'find', 'replace', 'findInFiles', 'gotoLine', 'duplicateLine', 'toggleComment', 'indentMore', 'indentLess', 'joinLines', 'dateTime', 'bookmarkToggle', 'bookmarkNext', 'bookmarkPrev']],
+    ['edit', ['undo', 'redo', 'find', 'replace', 'findInFiles', 'gotoLine', 'duplicateLine', 'toggleComment', 'indentMore', 'indentLess', 'joinLines', 'dateTime', 'bookmarkToggle', 'bookmarkNext', 'bookmarkPrev', 'columnEditor', 'markNext', 'markPrev']],
     ['format', ['bold', 'italic', 'strike', 'inlineCode', 'heading1', 'heading2', 'heading3', 'paragraph', 'bulletList', 'orderedList', 'taskList', 'quote', 'link', 'image', 'codeBlock', 'formatHtml']],
-    ['view', ['cycleView', 'viewWysiwyg', 'leftPanel', 'rightPanel', 'bottomPanel', 'explorer', 'outline', 'problems', 'wordWrap', 'minimap', 'foldAll', 'unfoldAll', 'zoomIn', 'zoomOut', 'zoomReset', 'focusMode', 'spellCheck', 'settings', 'userGuide']],
+    ['view', ['cycleView', 'viewWysiwyg', 'leftPanel', 'rightPanel', 'bottomPanel', 'explorer', 'outline', 'problems', 'wordWrap', 'minimap', 'columnRuler', 'foldAll', 'unfoldAll', 'zoomIn', 'zoomOut', 'zoomReset', 'focusMode', 'spellCheck', 'settings', 'userGuide']],
     ['macro', ['macroRecord', 'macroStop', 'macroPlay']],
+    ['tools', ['runCommand']],
   ];
   const extra = [['Ctrl+Tab', t('shortcut.nextTab')], ['Ctrl+Shift+Tab', t('shortcut.prevTab')], ['Alt+↑ / Alt+↓', t('shortcut.moveLine')], ['Ctrl+D', t('shortcut.selectNext')], ['Alt+' + t('shortcut.click'), t('shortcut.multiCursor')], ['Alt', t('shortcut.menu')]];
   const params = {

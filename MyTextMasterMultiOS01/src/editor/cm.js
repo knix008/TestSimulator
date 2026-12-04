@@ -1,6 +1,6 @@
 // The text editor: one CodeMirror view, one EditorState per open document (switching tabs swaps
 // the state, so each document keeps its own undo history, selection and scroll position).
-import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state';
+import { Annotation, Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state';
 import {
   EditorView, crosshairCursor, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars,
   highlightWhitespace, keymap, lineNumbers, rectangularSelection, runScopeHandlers,
@@ -9,6 +9,14 @@ import { spellCheck } from './spell.js';
 import { bookmarks } from './bookmarks.js';
 import { completions } from './snippets.js';
 import { minimap } from './minimap.js';
+import { columnRuler } from './ruler.js';
+import { markTheme, styleMarking } from './marks.js';
+import { indentGuides } from './guides.js';
+import { changeField, changeGutter, markSaved, resetChanges } from './changes.js';
+import { userLanguage } from './udl.js';
+
+/** Changes copied from the other view of a split editor (not sent back). */
+export const syncAnnotation = Annotation.define();
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo, selectAll, toggleComment, copyLineDown, indentMore, indentLess } from '@codemirror/commands';
 import { gotoLine, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
@@ -21,7 +29,7 @@ import { languages } from '@codemirror/language-data';
 import { tags } from '@lezer/highlight';
 
 // Colours of the tone palette (styles.css): they follow light and dark themes on their own.
-const highlight = HighlightStyle.define([
+export const highlightStyle = HighlightStyle.define([
   { tag: tags.heading1, fontWeight: '700', fontSize: '1.3em', color: 'var(--tone-blue)' },
   { tag: tags.heading2, fontWeight: '700', fontSize: '1.18em', color: 'var(--tone-blue)' },
   { tag: tags.heading3, fontWeight: '700', fontSize: '1.08em', color: 'var(--tone-indigo)' },
@@ -41,6 +49,7 @@ const highlight = HighlightStyle.define([
   { tag: [tags.comment, tags.meta], color: 'var(--muted)', fontStyle: 'italic' },
   { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: 'var(--tone-blue)' },
   { tag: [tags.typeName, tags.className, tags.namespace], color: 'var(--tone-teal)' },
+  { tag: [tags.standard(tags.variableName)], color: 'var(--tone-blue)' },
   { tag: [tags.definition(tags.variableName)], color: 'var(--tone-cyan)' },
   { tag: [tags.angleBracket, tags.bracket, tags.punctuation], color: 'var(--muted)' },
   { tag: tags.invalid, color: 'var(--danger)' },
@@ -64,6 +73,8 @@ export const LANGUAGE_NAMES = languages.map((description) => description.name).s
  */
 export async function languageFor(kind, name, syntax = null) {
   let support = [];
+  const udl = userLanguage(syntax, syntax ? null : name);
+  if (udl) return [udl, completions(kind)];
   if (syntax && syntax !== 'plain') {
     const description = languages.find((d) => d.name === syntax);
     if (description) { try { support = await description.load(); } catch { support = []; } }
@@ -78,7 +89,9 @@ export async function languageFor(kind, name, syntax = null) {
 
 /** The name of the language a document is highlighted with (status bar). */
 export function languageName(kind, name, syntax) {
-  if (syntax) return syntax === 'plain' ? null : syntax;
+  if (syntax) return syntax === 'plain' ? null : syntax.startsWith('udl:') ? syntax.slice(4) : syntax;
+  const udl = userLanguage(null, name, true);
+  if (udl) return udl;
   if (kind === 'markdown') return 'Markdown';
   if (kind === 'html') return 'HTML';
   return LanguageDescription.matchFilename(languages, name ?? '')?.name ?? null;
@@ -108,6 +121,9 @@ export class TextEditor {
       this.c.readOnly.of(EditorState.readOnly.of(Boolean(readOnly))),
       this.c.spell.of(this.spellExtension(settings)),
       bookmarks(),
+      styleMarking(),
+      markTheme,
+      changeField,
       history(),
       drawSelection(),
       dropCursor(),
@@ -118,7 +134,7 @@ export class TextEditor {
       crosshairCursor(),
       highlightSpecialChars(),
       highlightSelectionMatches(),
-      syntaxHighlighting(highlight),
+      syntaxHighlighting(highlightStyle),
       autocompletion({ activateOnTyping: true, icons: false }),
       search({ top: true }),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
@@ -126,7 +142,12 @@ export class TextEditor {
       EditorView.inputHandler.of((view, from, to, text) => { if (this.macro) this.macro.push({ text }); return false; }),
       EditorView.updateListener.of((update) => {
         if (!this.doc) return;
-        if (update.docChanged) { this.doc.state = update.state; this.hooks.onChange?.(this.doc, update); }
+        if (update.docChanged) {
+          this.doc.state = update.state;
+          // Edits made here (not copied from the split view) go to the other view showing this document.
+          for (const tr of update.transactions) if (tr.docChanged && !tr.annotation(syncAnnotation)) this.hooks.onLocalChange?.(this.doc, tr.changes);
+          this.hooks.onChange?.(this.doc, update);
+        }
         if (update.selectionSet || update.docChanged) { this.doc.state = update.state; this.hooks.onCursor?.(this.doc); }
       }),
     ];
@@ -209,6 +230,22 @@ export class TextEditor {
   }
 
   text(doc = this.doc) { return doc?.state?.doc.toString() ?? ''; }
+
+  /** Applies effects to a document's state, shown or not. */
+  effect(doc, effects) {
+    if (!doc?.state) return;
+    if (this.doc === doc) { this.view.dispatch({ effects }); doc.state = this.view.state; } else doc.state = doc.state.update({ effects }).state;
+  }
+
+  /** After a save: the change bars turn green. After a reload: they go. */
+  markSaved(doc) { this.effect(doc, markSaved.of(null)); }
+  resetChanges(doc) { this.effect(doc, resetChanges.of(null)); }
+
+  /** Changes copied from the split view into a document (its undo history keeps them). */
+  applyChanges(doc, changes) {
+    if (this.doc === doc) this.view.dispatch({ changes, annotations: syncAnnotation.of(true) });
+    else doc.state = doc.state.update({ changes, annotations: syncAnnotation.of(true) }).state;
+  }
 
   /** Replaces the whole text (reload from disk); undo can bring the old text back. */
   setText(doc, text) {
@@ -347,6 +384,18 @@ export class TextEditor {
   destroy() { this.view.destroy(); }
 }
 
+/** The options of the split editor (no minimap: it is narrow). */
+export function splitOptions(s) {
+  return [
+    s.wordWrap ? EditorView.lineWrapping : [],
+    s.showWhitespace ? highlightWhitespace() : [],
+    s.columnRuler ? columnRuler(s.rulerColumn) : [],
+    s.indentGuides ? indentGuides() : [],
+    EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
+    EditorView.theme({ '&': { fontSize: `${s.editorFontSize}px` }, '.cm-scroller': { fontFamily: `"${s.editorFont.replace(/"/g, '')}", "D2Coding", Consolas, Menlo, "Malgun Gothic", monospace` } }),
+  ];
+}
+
 function optionExtensions(s) {
   return [
     s.lineNumbers ? [lineNumbers(), foldGutter()] : [],
@@ -354,6 +403,9 @@ function optionExtensions(s) {
     s.wordWrap ? EditorView.lineWrapping : [],
     s.showWhitespace ? highlightWhitespace() : [],
     s.minimap ? minimap() : [],
+    s.columnRuler ? columnRuler(s.rulerColumn) : [],
+    s.indentGuides ? indentGuides() : [],
+    s.changeHistory ? changeGutter() : [],
     s.autoCloseBrackets ? closeBrackets() : [],
     EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
     EditorState.tabSize.of(s.tabSize),

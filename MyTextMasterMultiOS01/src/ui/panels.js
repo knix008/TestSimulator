@@ -8,9 +8,11 @@ import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { KINDS, baseName, dirName, formatSize, kindOf, isTextKind } from '../domain/doctypes.js';
 import { outlineOf } from '../domain/outline.js';
+import { codeFamily, codeOutline } from '../domain/codeoutline.js';
+import { markdownStructure, structureCounts } from '../domain/structure.js';
 
 export const LEFT_TABS = [['explorer', 'explorer'], ['outline', 'outline'], ['documents', 'closeAll']];
-export const RIGHT_TABS = [['info', 'fileInfo'], ['bookmarks', 'bookmark'], ['search', 'findInFiles']];
+export const RIGHT_TABS = [['info', 'fileInfo'], ['structure', 'structure'], ['bookmarks', 'bookmark'], ['search', 'findInFiles']];
 export const BOTTOM_TABS = [['problems', 'problems'], ['log', 'logList']];
 
 const PLACE_ICONS = { drive: 'drive', root: 'drive', home: 'homeFolder', desktop: 'desktopFolder', documents: 'documentsFolder', downloads: 'downloadsFolder' };
@@ -29,19 +31,19 @@ function tabStrip(side, tabs, current, counts = {}, extra = '') {
   </div>`;
 }
 
-function head(side, tabs, current, counts = {}) {
+function head(side, tabs, current, counts = {}, disabled = new Set()) {
   return `<div class="panel-header panel-title" data-panel-head="${side}">
     ${icon(tabs.find(([id]) => id === current)?.[1] ?? 'menu')}<span class="panel-name">${escapeHtml(t(`panel.${current}`))}</span>
-    <span class="panel-tabs" role="tablist">${tabs.map(([id, glyph]) => `<button class="panel-tab ${id === current ? 'active' : ''}" data-panel-tab="${side}:${id}" role="tab" aria-selected="${id === current}" title="${escapeHtml(t(`panel.${id}`))}">${icon(glyph)}${counts[id] ? `<i class="panel-badge">${counts[id]}</i>` : ''}</button>`).join('')}</span>
+    <span class="panel-tabs" role="tablist">${tabs.map(([id, glyph]) => `<button class="panel-tab ${id === current ? 'active' : ''}" data-panel-tab="${side}:${id}" role="tab" aria-selected="${id === current}" ${disabled.has(id) ? `disabled aria-disabled="true" title="${escapeHtml(t(`panel.${id}`))} — ${escapeHtml(t(`panel.${id}Off`))}"` : `title="${escapeHtml(t(`panel.${id}`))}"`}>${icon(glyph)}${counts[id] ? `<i class="panel-badge">${counts[id]}</i>` : ''}</button>`).join('')}</span>
     ${collapseButton(side)}
   </div>`;
 }
 
 /** A collapsed side panel: its tab icons in a column, and the expand button. */
-function rail(side, tabs, counts = {}) {
+function rail(side, tabs, counts = {}, disabled = new Set()) {
   return `<div class="panel-rail-thin">
     <button class="icon-button" data-panel-expand="${side}" title="${escapeHtml(t('panel.expand'))}" aria-label="${escapeHtml(t('panel.expand'))}">${icon(EXPAND_ICONS[side])}</button>
-    ${tabs.map(([id, glyph]) => `<button class="icon-button rail-tab" data-panel-open="${side}:${id}" title="${escapeHtml(t(`panel.${id}`))}">${icon(glyph)}${counts[id] ? `<i class="panel-badge">${counts[id]}</i>` : ''}</button>`).join('')}
+    ${tabs.map(([id, glyph]) => `<button class="icon-button rail-tab" data-panel-open="${side}:${id}" ${disabled.has(id) ? 'disabled aria-disabled="true"' : ''} title="${escapeHtml(t(`panel.${id}`))}${disabled.has(id) ? ` — ${escapeHtml(t(`panel.${id}Off`))}` : ''}">${icon(glyph)}${counts[id] ? `<i class="panel-badge">${counts[id]}</i>` : ''}</button>`).join('')}
   </div>`;
 }
 
@@ -49,14 +51,24 @@ function rail(side, tabs, counts = {}) {
 
 export function renderLeft(app, host) {
   const s = app.settings();
-  if (!s.leftOpen) { host.innerHTML = rail('left', LEFT_TABS); return; }
+  if (!s.leftOpen) { host.innerHTML = rail('left', LEFT_TABS); host.dataset.shownTab = ''; return; }
   const tab = s.leftTab;
   let body = '';
   if (tab === 'explorer') body = explorerBody(app);
   else if (tab === 'outline') body = outlineBody(app);
   else body = documentsBody(app);
-  host.innerHTML = head('left', LEFT_TABS, tab) + `<div class="panel-body">${body}</div>`;
+  // Opening or closing a folder draws the panel again: the same tab keeps its scroll positions,
+  // so the folder stays where it was and only what is below it changes.
+  const keep = host.dataset.shownTab === tab ? SCROLLERS.map((sel) => [sel, host.querySelector(sel)?.scrollTop ?? 0, host.querySelector(sel)?.scrollLeft ?? 0]) : [];
+  // Explorer: the place buttons and tools stay put; only the folder tree scrolls (panels.css .explorer-body).
+  host.innerHTML = head('left', LEFT_TABS, tab) + `<div class="panel-body ${tab === 'explorer' && app.desktop ? 'explorer-body' : ''}">${body}</div>`;
+  host.dataset.shownTab = tab;
+  for (const [sel, top, left] of keep) {
+    const el = host.querySelector(sel);
+    if (el) { el.scrollTop = top; el.scrollLeft = left; }
+  }
 }
+const SCROLLERS = ['.panel-body', '.explorer-tree', '.explorer-places'];
 
 function explorerBody(app) {
   const ex = app.state.explorer;
@@ -96,8 +108,16 @@ const samePath = (a, b) => String(a).replace(/\\/g, '/').replace(/\/$/, '').toLo
 
 function outlineBody(app) {
   const doc = app.activeDoc();
-  const items = doc && isTextKind(doc.kind) && !app.state.showStart ? outlineOf(doc.kind, app.editor().text(doc)) : [];
-  if (!items.length) return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t(doc && doc.kind === 'text' ? 'outline.text' : 'outline.empty'))}</span></p>`;
+  const text = doc && isTextKind(doc.kind) && !app.state.showStart;
+  // Code files: the function list (classes, functions, methods); Markdown and HTML: the headings.
+  const code = text && doc.kind === 'text';
+  const items = !text ? [] : code ? codeOutline(app.editor().text(doc), doc.name) : outlineOf(doc.kind, app.editor().text(doc));
+  if (!items.length) return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t(code ? (codeFamily(doc.name) ? 'outline.noFunctions' : 'outline.text') : 'outline.empty'))}</span></p>`;
+  if (code) {
+    const min = Math.min(...items.map((item) => item.level));
+    const glyph = { class: 'fnClass', function: 'fnFunction', method: 'fnMethod', section: 'fnSection', key: 'fnSection' };
+    return `<div class="outline-head muted">${icon('fnFunction')}<span>${escapeHtml(t('outline.functions', { n: items.length }))}</span></div><div class="outline-list" role="tree">${items.map((item, index) => `<button class="outline-item code-item kind-${item.kind}" style="--depth:${item.level - min}" data-outline-line="${item.line}" data-outline-index="${index}" role="treeitem" title="${escapeHtml(item.text)} — ${escapeHtml(t('status.line', { n: item.line }))}">${icon(glyph[item.kind] ?? 'fnFunction')}<span>${escapeHtml(item.text)}</span></button>`).join('')}</div>`;
+  }
   const min = Math.min(...items.map((item) => item.level));
   return `<div class="outline-list" role="tree">${items.map((item, index) => `<button class="outline-item level-${item.level}" style="--depth:${item.level - min}" data-outline-line="${item.line}" data-outline-index="${index}" role="treeitem" title="${escapeHtml(item.text)} — ${escapeHtml(t('status.line', { n: item.line }))}">${icon(item.level <= 1 ? 'heading1' : item.level === 2 ? 'heading2' : item.level === 3 ? 'heading3' : 'heading')}<span>${escapeHtml(item.text || '—')}</span></button>`).join('')}</div>`;
 }
@@ -113,10 +133,50 @@ function documentsBody(app) {
 export function renderRight(app, host) {
   const s = app.settings();
   const counts = { bookmarks: app.bookmarkLines().length || 0, search: app.state.search?.hits?.length || 0 };
-  if (!s.rightOpen) { host.innerHTML = rail('right', RIGHT_TABS, counts); return; }
+  // The Structure tab is on for Markdown documents and off (greyed) for the others.
+  const doc = app.state.showStart ? null : app.activeDoc();
+  const disabled = new Set(doc?.kind === 'markdown' ? [] : ['structure']);
+  if (!s.rightOpen) { host.innerHTML = rail('right', RIGHT_TABS, counts, disabled); host.dataset.shownTab = ''; return; }
   const tab = s.rightTab;
-  const body = tab === 'info' ? infoBody(app) : tab === 'bookmarks' ? bookmarksBody(app) : searchBody(app);
-  host.innerHTML = head('right', RIGHT_TABS, tab, counts) + `<div class="panel-body">${body}</div>`;
+  const body = tab === 'info' ? infoBody(app) : tab === 'structure' ? structureBody(app, doc) : tab === 'bookmarks' ? bookmarksBody(app) : searchBody(app);
+  const keep = host.dataset.shownTab === tab ? host.querySelector('.panel-body')?.scrollTop ?? 0 : 0;
+  host.innerHTML = head('right', RIGHT_TABS, tab, counts, disabled) + `<div class="panel-body">${body}</div>`;
+  host.dataset.shownTab = tab;
+  if (keep) host.querySelector('.panel-body').scrollTop = keep;
+}
+
+const STRUCTURE_ICONS = { frontMatter: 'fileInfo', paragraph: 'textTool', bullets: 'listBullet', ordered: 'listOrdered', tasks: 'listTask', table: 'table', code: 'codeBlock', quote: 'quote', image: 'image', rule: 'horizontalRule', html: 'codeInline' };
+const HEADING_ICONS = ['heading1', 'heading2', 'heading3', 'heading', 'heading', 'heading'];
+
+/** The Structure tab: the headings as a tree with the blocks under each; the section with the cursor is marked. */
+function structureBody(app, doc) {
+  if (!doc || doc.kind !== 'markdown') return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('panel.structureOff'))}</span></p>`;
+  const nodes = markdownStructure(app.editor().text(doc));
+  if (!nodes.length) return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('structure.empty'))}</span></p>`;
+  const cursor = app.editor().cursorInfo?.().line ?? 0;
+  const counts = structureCounts(nodes);
+  const detail = (n) => {
+    if (n.type === 'table') return t('structure.tableSize', { columns: n.columns, rows: n.rows });
+    if (n.type === 'code') return t('structure.codeLines', { n: n.lines });
+    if (n.type === 'tasks') return t('structure.tasksDone', { done: n.done, n: n.count });
+    if (n.count) return t('structure.items', { n: n.count });
+    return '';
+  };
+  // The heading whose section holds the cursor: the last heading that starts at or before it.
+  let current = null;
+  const findCurrent = (list) => { for (const n of list) { if (n.type === 'heading' && n.line <= cursor) current = n; if (n.children) findCurrent(n.children); } };
+  findCurrent(nodes);
+  const row = (n, depth) => {
+    const heading = n.type === 'heading';
+    const glyph = heading ? HEADING_ICONS[n.level - 1] : STRUCTURE_ICONS[n.type] ?? 'file';
+    const kind = t(`structure.${n.type}`);
+    const label = heading ? n.label : n.label || kind;
+    const info = heading ? '' : detail(n);
+    const html = `<button class="structure-item ${heading ? `heading level-${n.level}` : 'block'} ${n === current ? 'current' : ''}" style="--depth:${depth}" data-goto-line="${n.line}" title="${escapeHtml(`${kind}: ${label}`)} — ${escapeHtml(t('status.line', { n: n.line }))}">${icon(glyph)}<span class="structure-label">${escapeHtml(label)}</span>${info ? `<small>${escapeHtml(info)}</small>` : ''}</button>`;
+    return html + (n.children ?? []).map((c) => row(c, depth + 1)).join('');
+  };
+  const chips = ['heading', 'paragraph', 'bullets', 'ordered', 'tasks', 'table', 'code', 'image', 'quote'].filter((k) => counts[k]).map((k) => `<span class="structure-chip" title="${escapeHtml(t(`structure.${k}`))}">${icon(k === 'heading' ? 'heading' : STRUCTURE_ICONS[k])}<b>${counts[k]}</b></span>`).join('');
+  return `<div class="structure-summary">${chips}</div><div class="structure-tree" role="tree">${nodes.map((n) => row(n, 0)).join('')}</div>`;
 }
 
 const row = (glyph, label, value, attrs = '') => `<div class="info-row" ${attrs}><span class="info-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="info-value" title="${escapeHtml(value)}">${escapeHtml(value)}</span></div>`;
@@ -178,6 +238,7 @@ function searchBody(app) {
   const s = app.state.search;
   const form = `<form class="search-form" data-search-form>
     <div class="search-box">${icon('search')}<input name="query" value="${escapeHtml(s.query)}" placeholder="${escapeHtml(t('search.query'))}" /></div>
+    <div class="search-box" title="${escapeHtml(t('search.replaceWith'))}">${icon('replace')}<input name="replacement" value="${escapeHtml(s.replacement ?? '')}" placeholder="${escapeHtml(t('search.replaceWith'))}" /></div>
     <div class="search-box" title="${escapeHtml(t('search.folder'))}">${icon('folder')}<input name="dir" value="${escapeHtml(s.dir || app.state.explorer.root || '')}" placeholder="${escapeHtml(t('search.folder'))}" /><button type="button" class="icon-button" data-search="chooseDir" title="${escapeHtml(t('explorer.choose'))}">${icon('folderOpen')}</button></div>
     <div class="search-box" title="${escapeHtml(t('search.extensionsTip'))}">${icon('filter')}<input name="ext" value="${escapeHtml(s.ext)}" placeholder="md, html, txt" /></div>
     <div class="search-options"><label><input type="checkbox" name="caseSensitive" ${s.caseSensitive ? 'checked' : ''}/> ${escapeHtml(t('search.case'))}</label><label><input type="checkbox" name="wholeWord" ${s.wholeWord ? 'checked' : ''}/> ${escapeHtml(t('search.word'))}</label><span class="grow"></span><button class="button small primary" type="submit">${icon('findInFiles')}<span>${escapeHtml(t('search.run'))}</span></button></div>
@@ -186,7 +247,7 @@ function searchBody(app) {
   if (!s.hits) return form;
   const groups = new Map();
   for (const hit of s.hits) { if (!groups.has(hit.path)) groups.set(hit.path, []); groups.get(hit.path).push(hit); }
-  const summary = `<p class="muted search-summary">${escapeHtml(t('search.summary', { hits: s.hits.length, files: groups.size, scanned: s.files }))}${s.truncated ? ` · ${escapeHtml(t('search.truncated'))}` : ''}</p>`;
+  const summary = `<p class="muted search-summary">${escapeHtml(t('search.summary', { hits: s.hits.length, files: groups.size, scanned: s.files }))}${s.truncated ? ` · ${escapeHtml(t('search.truncated'))}` : ''}</p>${s.hits.length ? `<div class="search-replace-row"><button type="button" class="button small danger" data-search="replaceAll" title="${escapeHtml(t('search.replaceAllTip'))}">${icon('replace')}<span>${escapeHtml(t('search.replaceAll'))}</span></button></div>` : ''}`;
   return form + summary + `<div class="result-list">${[...groups].map(([path, hits]) => `<div class="result-file" title="${escapeHtml(path)}">${icon(fileIcon(path))}<b>${escapeHtml(baseName(path))}</b><small>${hits.length}</small></div>${hits.map((h) => `<button class="result-row" data-search-hit="${escapeHtml(path)}" data-line="${h.line}" data-col="${h.column}"><b>${h.line}</b><span>${escapeHtml(h.text.trim())}</span></button>`).join('')}`).join('')}</div>`;
 }
 

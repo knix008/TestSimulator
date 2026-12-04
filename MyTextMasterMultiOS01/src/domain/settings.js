@@ -12,7 +12,7 @@ export const ANIMATIONS = [
 ];
 export const VIEW_MODES = ['editor', 'split', 'preview', 'wysiwyg'];
 export const LEFT_TABS = ['explorer', 'outline', 'documents'];
-export const RIGHT_TABS = ['info', 'bookmarks', 'search'];
+export const RIGHT_TABS = ['info', 'structure', 'bookmarks', 'search'];
 export const BOTTOM_TABS = ['problems', 'log'];
 export const SPELL_LANGUAGES = ['both', 'en', 'ko'];
 export const GUIDE_SIZES = [70, 80, 90, 100, 110, 125, 140, 160, 180, 200];
@@ -39,6 +39,10 @@ export const DEFAULTS = Object.freeze({
   highlightActiveLine: true,
   showWhitespace: false,
   minimap: true,
+  columnRuler: true,
+  rulerColumn: 80,
+  indentGuides: true,
+  changeHistory: true,
   autoCloseBrackets: true,
   // preview
   viewMode: 'split',
@@ -117,6 +121,10 @@ export function normalizeSettings(raw) {
     highlightActiveLine: bool(r.highlightActiveLine, d.highlightActiveLine),
     showWhitespace: bool(r.showWhitespace, d.showWhitespace),
     minimap: bool(r.minimap, d.minimap),
+    columnRuler: bool(r.columnRuler, d.columnRuler),
+    rulerColumn: clamp(r.rulerColumn, 20, 400, d.rulerColumn),
+    indentGuides: bool(r.indentGuides, d.indentGuides),
+    changeHistory: bool(r.changeHistory, d.changeHistory),
     autoCloseBrackets: bool(r.autoCloseBrackets, d.autoCloseBrackets),
     viewMode: oneOf(r.viewMode, VIEW_MODES, d.viewMode),
     syncScroll: bool(r.syncScroll, d.syncScroll),

@@ -30,5 +30,8 @@ const korea = `<svg class="flag" viewBox="-36 -24 72 48" aria-hidden="true">
   </g>
 </svg>`;
 
+/** The flag of `language` itself (the guide's 한국어 / English buttons). */
+export const languageFlag = (language) => (language === 'ko' ? korea : unitedKingdom);
+
 /** Flag for the button that switches away from `language`. */
 export const switchFlag = (language) => (language === 'ko' ? unitedKingdom : korea);

@@ -4,6 +4,7 @@
 //   node test/gui.mjs            (after npm run build:web)
 //   node test/gui.mjs --shots    (also saves screenshots to test-results/gui/)
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './harness.mjs';
@@ -26,7 +27,9 @@ const expect = (value, message) => { if (!value) fail(message); };
 async function fresh(settings = {}) {
   // Storage belongs to the app's origin: load it once, clear, then load again.
   if (!(await page.eval('return location.href;')).startsWith(url)) await page.goto(url);
-  await page.eval(`localStorage.clear(); localStorage.setItem('mytextmaster.settings', ${JSON.stringify(JSON.stringify(settings))}); return true;`);
+  // The page being left writes its session on the way out: empty it first, or a long session comes back
+  // (restored after the test's own setup) and puts the start page over it.
+  await page.eval(`const a = window.__mytextmaster; if (a) { a.state.docs.length = 0; a.state.activeId = null; } localStorage.clear(); localStorage.setItem('mytextmaster.settings', ${JSON.stringify(JSON.stringify(settings))}); return true;`);
   await page.goto(url);
 }
 
@@ -359,6 +362,15 @@ check('the user\'s guide opens in a window of its own, with contents, text size 
   await page.click('[data-guide="larger"]');
   expect((await page.eval(`return document.querySelector('.guide-size').textContent;`)) === '110%', 'size did not grow');
   expect((await page.eval(`return document.querySelector('.guide-frame').contentDocument.body.style.fontSize;`)) === '110%', 'guide text did not grow');
+  const guideBar = await page.eval(`return { print: Boolean(document.querySelector('.guide-bar [data-guide="print"] svg[data-icon="print"]')), flags: [...document.querySelectorAll('[data-guide-lang]')].map((b) => Boolean(b.querySelector('svg.flag')) && b.textContent.trim().length > 0) };`);
+  expect(guideBar.print, 'the guide has no print button');
+  expect(guideBar.flags.length === 2 && guideBar.flags.every(Boolean), `language buttons without flags: ${JSON.stringify(guideBar.flags)}`);
+  // Print opens the same print window over the guide, with the guide in its preview.
+  await page.click('[data-guide="print"]');
+  await page.waitFor(`document.querySelector('[data-dialog="print"] .print-pages')?.textContent.match(/\\d/)`, 6000);
+  expect((await page.eval(`return document.querySelector('.pw-page').contentDocument.querySelectorAll('h1, h2').length;`)) > 3, 'the guide is not in the print preview');
+  await page.click('[data-dialog="print"] [data-dialog-button="cancel"]');
+  await wait(100);
   await page.click('[data-guide-lang="en"]');
   await page.waitFor(`document.querySelector('.guide-frame')?.contentDocument?.querySelector('h1')?.textContent.includes('User')`, 4000);
   await shot('08-guide-window');
@@ -383,14 +395,14 @@ check('side and bottom panels collapse and expand from the toolbar and their tit
   await page.click('[data-panel-expand="left"]');
   await wait(100);
   expect((await width()) > 150, 'left panel did not expand');
-  await page.click('#toolbar [data-command="rightPanel"]');
+  await page.click('#menubar .menubar-panels [data-command="rightPanel"]');
   await wait(100);
   expect((await page.eval(`return Math.round(document.querySelector('#right-panel').getBoundingClientRect().width);`)) < 50, 'right panel did not collapse');
-  await page.click('#toolbar [data-command="bottomPanel"]');
+  await page.click('#menubar .menubar-panels [data-command="bottomPanel"]');
   await wait(100);
   expect(await page.eval(`return getComputedStyle(document.querySelector('#bottom-panel')).display === 'none';`), 'bottom panel still shown');
-  await page.click('#toolbar [data-command="bottomPanel"]');
-  await page.click('#toolbar [data-command="rightPanel"]');
+  await page.click('#menubar .menubar-panels [data-command="bottomPanel"]');
+  await page.click('#menubar .menubar-panels [data-command="rightPanel"]');
   await wait(100);
   expect(await page.eval(`const tabs = [...document.querySelectorAll('[data-panel-head="bottom"] .panel-tab.labeled .panel-tab-label')].map((e) => e.textContent.trim()); return tabs.length === 2 && tabs.every(Boolean) && Boolean(document.querySelector('[data-panel-collapse="bottom"]')) && !document.querySelector('[data-panel-head="bottom"] .panel-name');`), 'bottom panel title bar is not a row of named tabs');
   for (const side of ['left', 'right']) expect(await page.eval(`return Boolean(document.querySelector('[data-panel-head="${side}"] .panel-name') && document.querySelector('[data-panel-head="${side}"] .icon') && document.querySelector('[data-panel-collapse="${side}"]'));`), `${side} title bar incomplete`);
@@ -635,7 +647,14 @@ check('print window: page setup in one aligned column, a preview with pages, ori
     const cx = new Set(rows.map((r) => Math.round(r.querySelector('.print-control').getBoundingClientRect().left)));
     const vertical = rows.every((r, i) => i === 0 || r.getBoundingClientRect().top >= rows[i - 1].getBoundingClientRect().bottom - 1);
     return { rows: rows.length, labelColumns: lx.size, controlColumns: cx.size, vertical, pages: document.querySelector('.print-pages').textContent, sheet: Math.round(document.querySelector('.pw-sheet').getBoundingClientRect().width) };`);
-  expect(layout.rows >= 6 && layout.labelColumns === 1 && layout.controlColumns === 1 && layout.vertical, `setup layout ${JSON.stringify(layout)}`);
+  expect(layout.rows >= 14 && layout.labelColumns === 1 && layout.controlColumns === 1 && layout.vertical, `setup layout ${JSON.stringify(layout)}`);
+  expect(await page.eval(`return ['copies', 'pageRanges', 'collate', 'paper', 'margin', 'scale', 'perSheet', 'color', 'duplex', 'background', 'headerFooter'].every((k) => document.querySelector('[data-print="' + k + '"]'));`), 'print window is missing detailed settings');
+  // A custom margin shows its millimetre field; a bad page range is marked and Print does not go.
+  await page.eval(`const s = document.querySelector('[data-print="margin"]'); s.value = 'custom'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1;`);
+  expect(await page.eval(`return !document.querySelector('.print-margin-mm').hidden;`), 'custom margin field not shown');
+  await page.eval(`const s = document.querySelector('[data-print="margin"]'); s.value = 'normal'; s.dispatchEvent(new Event('change', { bubbles: true })); const r = document.querySelector('[data-print="pageRanges"]'); r.value = '3-1'; r.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  expect(await page.eval(`return document.querySelector('[data-print="pageRanges"]').classList.contains('invalid');`), 'a bad page range is not marked');
+  await page.eval(`const r = document.querySelector('[data-print="pageRanges"]'); r.value = ''; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); return 1;`);
   // The paper is on screen (a leftover rule once hid it) and shows the document.
   const shown = await page.eval(`const s = document.querySelector('.pw-sheet').getBoundingClientRect(); const p = document.querySelector('.pw-preview').getBoundingClientRect(); const text = document.querySelector('.pw-page').contentDocument?.body?.innerText ?? '';
     return { w: Math.round(s.width), h: Math.round(s.height), inside: s.left >= p.left - 1 && s.right <= p.right + 1, text: text.trim().length };`);
@@ -735,15 +754,17 @@ check('word wrap and spell check: toolbar buttons and View menu items that toggl
   await app(`app.updateSettings({ spellCheck: true }); return true;`);
 });
 
-check('minimap: shown at the editor right edge, toggled from the toolbar and the View menu, click scrolls', async () => {
+check('minimap: left of the vertical scrollbar, toggled from the toolbar and the View menu, click scrolls', async () => {
   const lines = Array.from({ length: 400 }, (_, i) => (i % 40 === 0 ? `# Heading ${i}` : `line ${i} some text here`)).join('\n');
   await app(`await app.newDocument('markdown', ''); app.updateSettings({ minimap: true, viewMode: 'editor' }); return true;`);
   await setText(lines);
   await wait(200);
-  const box = () => page.eval(`const m = document.querySelector('#editor-host .cm-minimap'); if (!m) return null; const r = m.getBoundingClientRect(); const e = document.querySelector('#editor-host .cm-editor').getBoundingClientRect(); const s = document.querySelector('#editor-host .cm-scroller').getBoundingClientRect(); return { right: Math.round(e.right - r.right), width: r.width, height: r.height, scrollerRight: s.right, left: r.left, top: r.top, slider: document.querySelector('.cm-minimap-slider').getBoundingClientRect().height };`);
+  const box = () => page.eval(`const m = document.querySelector('#editor-host .cm-minimap'); if (!m) return null; const r = m.getBoundingClientRect(); const e = document.querySelector('#editor-host .cm-editor').getBoundingClientRect(); const sc = document.querySelector('#editor-host .cm-scroller'); const s = sc.getBoundingClientRect(); const line = document.querySelector('#editor-host .cm-line').getBoundingClientRect(); return { right: Math.round(e.right - r.right), bar: sc.offsetWidth - sc.clientWidth, barLeft: Math.round(s.left + sc.clientLeft + sc.clientWidth), mapRight: Math.round(r.right), scrollerRight: s.right, editorRight: e.right, lineRight: line.right, width: r.width, height: r.height, left: r.left, top: r.top, slider: document.querySelector('.cm-minimap-slider').getBoundingClientRect().height };`);
   const m = await box();
-  expect(m && m.right === 0 && m.width > 60 && m.height > 200, `minimap missing or misplaced: ${JSON.stringify(m)}`);
-  expect(m.scrollerRight <= m.left + 1, 'the text runs under the minimap');
+  expect(m && m.width > 60 && m.height > 200, `minimap missing: ${JSON.stringify(m)}`);
+  expect(m.bar > 0 && Math.abs(m.mapRight - m.barLeft) <= 1 && m.right === m.bar, `the minimap is not just left of the vertical scrollbar: ${JSON.stringify(m)}`);
+  expect(Math.abs(m.scrollerRight - m.editorRight) <= 1, 'the scrollbar is not at the editor right edge');
+  expect(m.lineRight <= m.left + 1, 'the text runs under the minimap');
   expect(m.slider >= 8, 'no visible-part marker');
   expect(await page.eval(`return Boolean(document.querySelector('#toolbar [data-command="minimap"]'));`), 'no minimap toolbar button');
   // A click near the bottom of the minimap scrolls the editor down.
@@ -763,6 +784,338 @@ check('minimap: shown at the editor right edge, toggled from the toolbar and the
   await shot('minimap');
 });
 
+
+
+
+check('preview: a toolbar button turns it on and off, and its head has a Close button at the top right', async () => {
+  await app(`app.showStartPage(false); await app.newDocument('markdown', '# Hi'); app.updateSettings({ viewMode: 'split' }); return true;`);
+  await wait(150);
+  const mode = () => page.eval(`return document.querySelector('#editor-area').dataset.mode;`);
+  expect(await page.eval(`return document.querySelector('#toolbar [data-command="togglePreview"]')?.getAttribute('aria-pressed') === 'true';`), 'preview toggle not shown as on');
+  await page.click('#toolbar [data-command="togglePreview"]');
+  await wait(150);
+  expect((await mode()) === 'editor', 'toolbar did not turn the preview off');
+  await page.click('#toolbar [data-command="togglePreview"]');
+  await wait(150);
+  expect((await mode()) === 'split', 'toolbar did not turn the preview back on');
+  const close = await page.eval(`const b = document.querySelector('#preview-pane .pane-head .pane-close'); const h = document.querySelector('#preview-pane .pane-head').getBoundingClientRect(); if (!b) return null; const r = b.getBoundingClientRect(); return { right: Math.round(h.right - r.right), label: b.textContent.trim(), red: b.querySelector('svg[data-icon="close"]') !== null };`);
+  expect(close && close.right <= 8 && close.label && close.red, `no Close button at the top right of the preview: ${JSON.stringify(close)}`);
+  await page.click('#preview-pane .pane-close');
+  await wait(150);
+  expect((await mode()) === 'editor', 'Close did not close the preview');
+  await app("app.updateSettings({ viewMode: 'split' }); return true;");
+});
+
+check('export: the toolbar menu offers HTML, Markdown, PDF, DOCX and text; DOCX is a valid document', async () => {
+  await app(`app.showStartPage(false); await app.newDocument('markdown', '# Title\\n\\nSome **bold** and *italic* text with a [link](https://example.com).\\n\\n- one\\n- two\\n  1. nested\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |\\n\\n\\\`\\\`\\\`js\\nconst x = 1;\\n\\\`\\\`\\\`\\n\\n> quote\\n'); return true;`);
+  await wait(150);
+  await page.click('#toolbar [data-command="exportMenu"]');
+  await wait(150);
+  const items = await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item')].map((b) => b.querySelector('.menu-icon svg')?.dataset.icon);`);
+  expect(['exportHtml', 'exportMarkdown', 'exportPdf', 'exportDocx', 'exportText'].every((i) => items.includes(i)), `export menu: ${JSON.stringify(items)}`);
+  await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1;`);
+  // The browser saves by download: catch the file instead.
+  await page.eval(`window.__saved = []; const make = URL.createObjectURL; URL.createObjectURL = (blob) => { window.__saved.push(blob); return make(blob); }; HTMLAnchorElement.prototype.__click ??= HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { window.__savedName = this.download; }; return 1;`);
+  const grab = async (command) => {
+    await page.eval(`window.__saved = []; return 1;`);
+    await app(`app.run('${command}'); return true;`);
+    await page.waitFor('window.__saved.length > 0', 8000);
+    return page.eval(`const b = window.__saved[0]; const bytes = new Uint8Array(await b.arrayBuffer()); let s = ''; for (const c of bytes) s += String.fromCharCode(c); return { name: window.__savedName, type: b.type, data: btoa(s) };`);
+  };
+  const md = await grab('exportMarkdown');
+  expect(md.name.endsWith('.md') && Buffer.from(md.data, 'base64').toString('utf8').includes('**bold**'), `markdown export: ${md.name}`);
+  const txt = await grab('exportText');
+  const plain = Buffer.from(txt.data, 'base64').toString('utf8');
+  expect(txt.name.endsWith('.txt') && plain.includes('Some bold and italic') && !plain.includes('**'), `text export: ${plain.slice(0, 80)}`);
+  const docx = await grab('exportDocx');
+  expect(docx.name.endsWith('.docx'), `docx name: ${docx.name}`);
+  const file = path.join(root, 'test-results', 'gui', 'export-check.docx');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, Buffer.from(docx.data, 'base64'));
+  // Every part is well-formed XML and the text, styles, list numbering, table and link are there.
+  const check = spawnSync('python', ['-I', '-c', [
+    'import sys, zipfile, xml.dom.minidom as m',
+    'z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None',
+    'names = z.namelist()',
+    'for n in names:',
+    '    if n.endswith(".xml") or n.endswith(".rels"): m.parseString(z.read(n))',
+    'd = z.read("word/document.xml").decode()',
+    'need = ["Heading1", "Title", "<w:b/>", "<w:i/>", "w:hyperlink", "<w:numPr>", "<w:tbl>", "CodeBlock", "Quote", "const x = 1;"]',
+    'missing = [k for k in need if k not in d]',
+    'assert not missing, missing',
+    'assert "https://example.com" in z.read("word/_rels/document.xml.rels").decode()',
+    'print("ok", len(names))',
+  ].join('\n'), file], { encoding: 'utf8' });
+  expect(check.status === 0 && check.stdout.startsWith('ok'), `docx check failed: ${check.stdout} ${check.stderr}`);
+  await page.eval(`HTMLAnchorElement.prototype.click = HTMLAnchorElement.prototype.__click; return 1;`);
+});
+
+check('structure tab: Markdown shows its headings and blocks, a click goes to the line, other documents grey it out', async () => {
+  await app(`app.showStartPage(false); await app.newDocument('markdown', '# One\\n\\ntext\\n\\n- a\\n- b\\n\\n## Two\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |\\n'); return true;`);
+  await wait(150);
+  await page.click('[data-menu="view"]');
+  await wait(150);
+  const index = await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item')].findIndex((b) => b.querySelector('.menu-icon svg')?.dataset.icon === 'structure');`);
+  expect(index >= 0, 'no Structure item in the View menu');
+  await page.eval(`[...document.querySelectorAll('.menu-layer .menu-item')][${index}].click(); return 1;`);
+  await wait(200);
+  const tree = await page.eval(`return [...document.querySelectorAll('#right-panel .structure-item')].map((b) => [b.classList.contains('heading') ? 'h' : 'b', b.querySelector('.structure-label').textContent, Number(b.dataset.gotoLine)]);`);
+  expect(JSON.stringify(tree) === JSON.stringify([['h', 'One', 1], ['b', 'text', 3], ['b', 'a', 5], ['h', 'Two', 8], ['b', 'A | B', 10]]), `structure: ${JSON.stringify(tree)}`);
+  await page.click('#right-panel .structure-item[data-goto-line="10"]');
+  await wait(150);
+  expect((await app('return app.editor().cursorInfo().line;')) === 10, 'click did not go to the line');
+  // Typing updates it.
+  await setText('# Changed\n');
+  await wait(500);
+  expect((await page.eval(`return document.querySelector('#right-panel .structure-item .structure-label')?.textContent;`)) === 'Changed', 'structure did not follow the text');
+  await app(`await app.newDocument('text', 'plain'); return true;`);
+  await wait(250);
+  expect(await page.eval(`return document.querySelector('[data-panel-tab="right:structure"]').disabled;`), 'the Structure tab is not greyed out for a text document');
+  await app("app.updateSettings({ rightOpen: false, rightTab: 'info' }); return true;");
+});
+// A form dialog in the page: fill fields by data-field, press OK.
+async function fillForm(values) {
+  await page.waitFor(`document.querySelector('[data-dialog="form"]')`, 3000);
+  await page.eval(`const v = ${JSON.stringify(values)}; for (const [k, val] of Object.entries(v)) { const el = document.querySelector('[data-dialog="form"] [data-field="' + k + '"]'); if (el.type === 'checkbox') el.checked = val; else el.value = String(val); el.dispatchEvent(new Event('change', { bubbles: true })); } document.querySelector('[data-dialog="form"] [data-dialog-button="ok"]').click(); return 1;`);
+  await wait(150);
+}
+const docText = () => app('return app.editor().text();');
+
+check('split editor: the other view shows the same document both ways, can show another, and closes', async () => {
+  await app(`app.showStartPage(false); await app.newDocument('markdown', 'alpha\\nbeta\\n', 'one.md'); return true;`);
+  await app(`app.run('splitEditor'); return true;`);
+  await page.waitFor(`document.querySelector('#split-pane:not([hidden]) .cm-editor')`, 3000);
+  const geo = await page.eval(`const a = document.querySelector('#editor-host').getBoundingClientRect(); const b = document.querySelector('#split-pane').getBoundingClientRect(); return { side: b.left >= a.right - 2, w: Math.round(b.width) };`);
+  expect(geo.side && geo.w > 150, `the other view is not beside the editor: ${JSON.stringify(geo)}`);
+  await shot('40-split');
+  // Typing in the other view changes the document; typing in the main editor shows in the other view.
+  await app(`const v = app.split().view; v.dispatch({ changes: { from: 0, insert: 'X' }, userEvent: 'input.type' }); return true;`);
+  expect((await docText()).startsWith('Xalpha'), 'the other view did not change the document');
+  await app(`const v = app.editor().view; v.dispatch({ changes: { from: v.state.doc.length, insert: 'END' } }); return true;`);
+  expect((await app('return app.split().view.state.doc.toString();')).endsWith('END'), 'the main editor did not change the other view');
+  // Another document in the other view: edits there go to that document (its tab turns unsaved).
+  await app(`await app.newDocument('text', 'second', 'two.txt'); return true;`);
+  await page.eval(`const s = document.querySelector('[data-split-pick]'); const o = [...s.options].find((x) => x.textContent === 'one.md'); s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return 1;`);
+  await wait(200);
+  await app(`const v = app.split().view; v.dispatch({ changes: { from: 0, insert: 'Y' } }); return true;`);
+  expect((await docText()) === 'second', 'the active document changed by mistake');
+  expect((await app(`return app.state.docs.find((d) => d.name === 'one.md').state.doc.toString();`)).startsWith('YXalpha'), 'the other document did not get the edit');
+  await page.click('[data-split-close]');
+  await wait(150);
+  expect(await page.eval(`return document.querySelector('#split-pane').hidden && !document.querySelector('#editor-pane').classList.contains('split-on');`), 'Close did not close the other view');
+});
+
+check('compare: two documents side by side with changed, removed and added lines; next difference, swap, the saved version', async () => {
+  await app(`app.showStartPage(false); await app.newDocument('text', 'one\\ntwo\\nthree\\nfour\\n', 'left.txt'); await app.newDocument('text', 'one\\nTWO!\\nthree\\nfive\\nsix\\n', 'right.txt'); return true;`);
+  await app(`app.run('compare'); return true;`);
+  const ids = await app(`return app.state.docs.filter((d) => d.name === 'left.txt' || d.name === 'right.txt').map((d) => String(d.id));`);
+  await fillForm({ left: ids[0], right: ids[1] });
+  await page.waitFor(`document.querySelector('.compare-table tbody tr')`, 3000);
+  const rows = await page.eval(`return [...document.querySelectorAll('.compare-table tbody tr')].map((r) => r.className.replace(/\\s*cmp-current/, ''));`);
+  expect(JSON.stringify(rows) === JSON.stringify(['cmp-same', 'cmp-changed', 'cmp-same', 'cmp-changed', 'cmp-added']), `rows: ${JSON.stringify(rows)}`);
+  expect(await page.eval(`return document.querySelector('.cmp-changed mark')?.textContent === 'two';`), 'the changed word is not marked');
+  expect((await page.eval(`return document.querySelector('[data-cmp-pos]').textContent;`)) === '1 / 2', 'the first difference is not selected');
+  await shot('41-compare');
+  await page.click('[data-cmp="next"]');
+  expect((await page.eval(`return document.querySelector('[data-cmp-pos]').textContent;`)) === '2 / 2', 'next difference did not move');
+  await page.click('[data-cmp="swap"]');
+  expect(await page.eval(`return document.querySelector('.compare-table thead th').textContent.includes('right.txt');`), 'swap did not swap');
+  expect(await page.eval(`return document.querySelector('#tabs .tab.active')?.textContent.includes('↔');`), 'the comparison is not a tab');
+  expect(!(await page.eval(`return document.querySelector('#statusbar').textContent;`)).includes('kind.'), 'a raw string key in the status bar');
+  // The document against its saved version.
+  await app(`const d = app.state.docs.find((x) => x.name === 'left.txt'); d.savedDoc = d.state.doc; await app.openFile ? 1 : 1; return true;`);
+  await app(`const d = app.state.docs.find((x) => x.name === 'left.txt'); app.root.querySelector('[data-tab="' + d.id + '"]').click(); return true;`);
+  await wait(150);
+  await app(`const v = app.editor().view; v.dispatch({ changes: { from: 0, insert: 'new ' } }); app.run('compareSaved'); return true;`);
+  await page.waitFor(`document.querySelectorAll('.compare-table tbody tr.cmp-changed').length === 1`, 3000);
+});
+
+check('mark with a style: five colours on every occurrence, next / previous, clear', async () => {
+  await app(`app.showStartPage(false); await app.newDocument('text', 'cat dog cat\\nbird cat\\n', 'marks.txt'); const v = app.editor().view; v.dispatch({ selection: { anchor: 0, head: 3 } }); app.run('markStyle1'); v.dispatch({ selection: { anchor: 4, head: 7 } }); app.run('markStyle3'); return true;`);
+  await wait(150);
+  const marks = await page.eval(`return { one: document.querySelectorAll('#editor-host .cm-style-1').length, three: document.querySelectorAll('#editor-host .cm-style-3').length, color: getComputedStyle(document.querySelector('#editor-host .cm-style-1')).backgroundColor };`);
+  expect(marks.one === 3 && marks.three === 1 && marks.color !== 'rgba(0, 0, 0, 0)', `marks: ${JSON.stringify(marks)}`);
+  await app(`const v = app.editor().view; v.dispatch({ selection: { anchor: 0 } }); app.run('markNext'); return true;`);
+  expect((await app('const s = app.editor().view.state.selection.main; return [s.from, s.to];')).join() === '4,7', 'next mark did not select the next marked word');
+  await app(`app.run('markClear1'); return true;`);
+  await wait(100);
+  expect(await page.eval(`return document.querySelectorAll('#editor-host .cm-style-1').length === 0 && document.querySelectorAll('#editor-host .cm-style-3').length === 1;`), 'clearing style 1 did not leave style 3');
+  await app(`app.run('markClear'); return true;`);
+});
+
+check('column editor: a number sequence (zero-padded) and text down a column', async () => {
+  await app(`app.showStartPage(false); await app.newDocument('text', 'ab\\ncd\\nef\\n', 'cols.txt'); const v = app.editor().view; v.dispatch({ selection: { anchor: 1 } }); app.run('columnEditor'); return true;`);
+  await fillForm({ mode: 'number', start: 8, step: 1, repeat: 1, base: '10', pad: 'zeros' });
+  expect((await docText()) === 'a08b\nc09d\ne10f\n 11', `numbers: ${JSON.stringify(await docText())}`);
+});
+
+check('column editor: text on the selected lines only', async () => {
+  await app(`app.showStartPage(false); await app.newDocument('text', 'one\\ntwo\\nthree\\nfour', 'cols2.txt'); const v = app.editor().view; v.dispatch({ selection: { anchor: 4, head: 9 } }); app.run('columnEditor'); return true;`);
+  await fillForm({ mode: 'text', text: '> ' });
+  expect((await docText()) === 'one\n> two\n> three\nfour', `text: ${JSON.stringify(await docText())}`);
+});
+
+check('indent guides and changed-line bars (unsaved amber, saved green)', async () => {
+  await app(`app.showStartPage(false); app.updateSettings({ indentGuides: true, changeHistory: true }); await app.newDocument('text', 'a\\n    b\\n        c\\n\\n    d\\n', 'guides.py'); return true;`);
+  await wait(150);
+  expect((await page.eval(`return document.querySelectorAll('#editor-host .cm-line.cm-indent-guides').length;`)) >= 4, 'no indent guides (the blank line inside the block too)');
+  await app(`const v = app.editor().view; v.dispatch({ changes: { from: 0, insert: 'z' } }); return true;`);
+  await wait(100);
+  expect((await page.eval(`return document.querySelectorAll('#editor-host .cm-change-bar.unsaved').length;`)) === 1, 'no amber bar on the changed line');
+  await app(`app.editor().markSaved(app.activeDoc()); return true;`);
+  await wait(100);
+  expect(await page.eval(`return document.querySelectorAll('#editor-host .cm-change-bar.saved').length === 1 && !document.querySelector('#editor-host .cm-change-bar.unsaved');`), 'saving did not turn the bar green');
+  await app(`app.updateSettings({ changeHistory: false }); return true;`);
+  await wait(100);
+  expect(!(await page.eval(`return document.querySelector('#editor-host .cm-change-bar');`)), 'the bars stay when turned off');
+  await app(`app.updateSettings({ changeHistory: true }); return true;`);
+});
+
+check('bookmarked lines: delete them, delete the others, invert', async () => {
+  const setup = `app.showStartPage(false); await app.newDocument('text', 'l1\\nl2\\nl3\\nl4\\nl5', 'bm.txt'); const v = app.editor().view; for (const n of [2, 4]) { v.dispatch({ selection: { anchor: v.state.doc.line(n).from } }); app.run('bookmarkToggle'); } return true;`;
+  await app(setup);
+  await app(`app.run('bookmarkDelete'); return true;`);
+  expect((await docText()) === 'l1\nl3\nl5', `delete: ${JSON.stringify(await docText())}`);
+  await app(setup);
+  await app(`app.run('bookmarkDeleteOthers'); return true;`);
+  expect((await docText()) === 'l2\nl4', `delete others: ${JSON.stringify(await docText())}`);
+  await app(setup);
+  await app(`app.run('bookmarkInvert'); app.run('bookmarkDelete'); return true;`);
+  expect((await docText()) === 'l2\nl4', `invert: ${JSON.stringify(await docText())}`);
+});
+
+check('function list: classes, functions and methods of a code file in the Outline tab', async () => {
+  await app(`app.showStartPage(false); app.updateSettings({ leftOpen: true, leftTab: 'outline' }); await app.newDocument('text', 'class Shape:\\n    def area(self):\\n        return 0\\n\\ndef main():\\n    pass\\n', 'shapes.py'); return true;`);
+  await page.waitFor(`document.querySelectorAll('#left-panel .code-item').length === 3`, 3000);
+  const items = await page.eval(`return [...document.querySelectorAll('#left-panel .code-item')].map((b) => [b.textContent.trim(), b.style.getPropertyValue('--depth'), b.dataset.outlineLine]);`);
+  expect(JSON.stringify(items) === JSON.stringify([['Shape', '0', '1'], ['area', '1', '2'], ['main', '0', '5']]), `function list: ${JSON.stringify(items)}`);
+});
+
+check('saved macros: save the last macro by name, run it from the Macro menu, delete it', async () => {
+  await app(`app.showStartPage(false); localStorage.removeItem('mytextmaster.macros'); await app.newDocument('text', '', 'macro.txt'); app.editor().lastMacro = [{ text: 'hi ' }]; app.run('macroSave'); return true;`);
+  await fillForm({ name: 'Greeting' });
+  expect((await page.eval(`return JSON.parse(localStorage.getItem('mytextmaster.macros'))[0].name;`)) === 'Greeting', 'the macro was not saved');
+  await app(`app.editor().lastMacro = []; return true;`);
+  await page.click('[data-menu="macro"]');
+  await wait(150);
+  const index = await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item')].findIndex((b) => b.querySelector('.menu-icon svg')?.dataset.icon === 'macroSaved');`);
+  expect(index >= 0, 'no Saved macros submenu');
+  await page.eval(`const b = [...document.querySelectorAll('.menu-layer .menu-item')][${index}]; b.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true })); b.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true })); b.click(); return 1;`);
+  await wait(200);
+  const run = await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item')].find((b) => b.textContent.trim() === 'Greeting') ? 1 : 0;`);
+  expect(run === 1, 'the saved macro is not in its submenu');
+  await page.eval(`[...document.querySelectorAll('.menu-layer .menu-item')].find((b) => b.textContent.trim() === 'Greeting').click(); return 1;`);
+  await wait(150);
+  expect((await docText()) === 'hi ', `running the saved macro: ${JSON.stringify(await docText())}`);
+  await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1;`);
+  await page.eval(`localStorage.removeItem('mytextmaster.macros'); return 1;`);
+});
+
+check('user-defined language: defined in its window, picked by extension, highlights keywords and comments', async () => {
+  await app(`app.showStartPage(false); localStorage.removeItem('mytextmaster.udl'); app.run('defineLanguage'); return true;`);
+  await page.waitFor(`document.querySelector('[data-dialog="udl"]')`, 3000);
+  await page.click('[data-dialog="udl"] [data-dialog-button="new"]');
+  await wait(150);
+  await page.eval(`const set = (k, v) => { const el = document.querySelector('[data-udl="' + k + '"]'); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }; set('name', 'Foo'); set('extensions', 'foo'); set('k0', 'when then'); set('lineComment', '#'); return 1;`);
+  await wait(100);
+  expect(await page.eval(`return document.querySelector('.udl-sample .cm-editor') !== null && document.querySelector('.udl-item.active').textContent.includes('Foo');`), 'the language list or sample did not update');
+  await page.click('[data-dialog="udl"] [data-dialog-button="close"]');
+  await wait(150);
+  await app(`await app.newDocument('text', 'when x then y # note', 'test.foo'); return true;`);
+  await wait(300);
+  const look = await page.eval(`const spans = [...document.querySelectorAll('#editor-host .cm-line span')]; const of = (t) => spans.find((s) => s.textContent === t); const kw = of('when'); const c = spans.find((s) => s.textContent.includes('# note')); return { kw: kw ? getComputedStyle(kw).color : null, plain: getComputedStyle(document.querySelector('#editor-host .cm-line')).color, comment: c ? getComputedStyle(c).fontStyle : null, status: document.querySelector('#statusbar').textContent };`);
+  expect(look.kw && look.kw !== look.plain && look.comment === 'italic', `not highlighted: ${JSON.stringify(look)}`);
+  expect(look.status.includes('Foo'), 'the status bar does not name the language');
+  await page.eval(`localStorage.removeItem('mytextmaster.udl'); return 1;`);
+});
+
+check('plugins: the sample plugin is added in the manager, its commands run in a worker and change the text', async () => {
+  await app(`app.showStartPage(false); localStorage.removeItem('mytextmaster.plugins'); app.run('pluginManager'); return true;`);
+  await page.waitFor(`document.querySelector('[data-dialog="plugins"]')`, 3000);
+  await page.click('[data-dialog="plugins"] [data-dialog-button="sample"]');
+  await page.waitFor(`document.querySelector('.plugin-row')`, 6000);
+  expect(await page.eval(`return document.querySelector('.plugin-row').textContent.includes('Reverse the lines');`), 'the plugin commands are not listed');
+  await page.click('[data-dialog="plugins"] [data-dialog-button="close"]');
+  await wait(200);
+  await app(`await app.newDocument('text', 'a\\nb\\nc', 'plug.txt'); await app.runPlugin('Sample tools', 'reverse-lines'); return true;`);
+  expect((await docText()) === 'c\nb\na', `plugin result: ${JSON.stringify(await docText())}`);
+  await page.click('[data-menu="tools"]');
+  await wait(150);
+  expect(await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item')].some((b) => b.querySelector('.menu-icon svg')?.dataset.icon === 'plugin');`), 'no Plugins submenu');
+  await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1;`);
+  await page.eval(`localStorage.removeItem('mytextmaster.plugins'); return 1;`);
+});
+
+check('Run: variables of the current document are filled in', async () => {
+  await app(`app.showStartPage(false); await app.newDocument('text', 'hello world', 'vars.txt'); const v = app.editor().view; v.dispatch({ selection: { anchor: 1 } }); return true;`);
+  const line = await app(`return app.expandRunVariables('echo $(FILE_NAME) $(NAME_PART) $(EXT_PART) $(CURRENT_WORD) $(CURRENT_LINE) $(UNKNOWN)');`);
+  expect(line === 'echo vars.txt vars .txt hello 1 $(UNKNOWN)', `run variables: ${line}`);
+});
+check('explorer: place buttons line up in equal columns and stay visible while the tree scrolls; opening or closing a folder keeps it where it was', async () => {
+  await fresh({ leftOpen: true, leftTab: 'explorer' });
+  const ok = await app(`
+    await app.newDocument('markdown', '');
+    app.desktop = true;
+    const ex = app.state.explorer;
+    ex.places = ['home', 'desktop', 'documents', 'downloads', 'pictures', 'music', 'videos'].map((kind) => ({ kind, name: kind, path: 'C:/' + kind })).concat([{ kind: 'drive', name: 'C:', path: 'C:/' }, { kind: 'drive', name: 'D:', path: 'D:/' }]);
+    ex.root = 'C:/home';
+    const dirs = Array.from({ length: 60 }, (_, i) => ({ dir: true, name: 'folder' + String(i).padStart(2, '0'), path: 'C:/home/folder' + String(i).padStart(2, '0') }));
+    ex.cache.set('C:/home', dirs);
+    for (const d of dirs) ex.cache.set(d.path, Array.from({ length: 5 }, (_, i) => ({ dir: false, name: 'file' + i + '.md', path: d.path + '/file' + i + '.md', size: 10, mtime: 0 })));
+    ex.expanded.clear();
+    app.updateSettings({ leftOpen: true, leftTab: 'explorer' });
+    return true;`);
+  expect(ok === true, 'could not set up the explorer: ' + ok);
+  await wait(150);
+  const places = await page.eval(`return [...document.querySelectorAll('.explorer-places .place')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; });`);
+  expect(places.length === 9 && new Set(places.map((p) => p[1])).size === 1, `place buttons differ in width: ${JSON.stringify(places)}`);
+  const lefts = [...new Set(places.map((p) => p[0]))];
+  expect(lefts.length < places.length, `place buttons do not form columns: ${JSON.stringify(places)}`);
+  // Scroll down to a folder in the middle, open it, then close it: it stays at the same place on screen.
+  const target = '[data-tree-dir="C:/home/folder40"]';
+  await page.eval(`const el = document.querySelector('${target}'); el.scrollIntoView({ block: 'center' }); return 1;`);
+  await wait(100);
+  const y = () => page.eval(`return Math.round(document.querySelector('${target}').getBoundingClientRect().top);`);
+  const scroll = () => page.eval(`return document.querySelector('#left-panel .explorer-tree').scrollTop;`);
+  const placesTop = () => page.eval(`return Math.round(document.querySelector('.explorer-places').getBoundingClientRect().top);`);
+  const placesAt = await placesTop();
+  const before = await y();
+  expect((await scroll()) > 200, 'the folder tree did not scroll: ' + JSON.stringify(await page.eval(`const t = document.querySelector('#left-panel .explorer-tree'); const b = document.querySelector('#left-panel .panel-body'); return { cls: b?.className, rows: t?.children.length, ch: t?.clientHeight, sh: t?.scrollHeight, bodyH: b?.clientHeight, panel: JSON.stringify(document.querySelector('#left-panel').getBoundingClientRect()), ws: JSON.stringify(document.querySelector('#workspace')?.getBoundingClientRect()), vp: innerWidth + 'x' + innerHeight, tabs: document.querySelectorAll('#tabs .tab').length, active: window.__mytextmaster.activeDoc()?.kind, start: window.__mytextmaster.state.showStart, docs: window.__mytextmaster.state.docs.length, leftOpen: window.__mytextmaster.settings().leftOpen, hiddenLeft: document.querySelector('#left-panel')?.closest('[hidden]')?.id ?? getComputedStyle(document.querySelector('#left-panel')).display, err: window.__lastError ?? '' };`)));
+  expect((await placesTop()) === placesAt && (await page.eval(`return document.querySelector('#left-panel .panel-body').scrollTop;`)) === 0, 'the place buttons scrolled away with the tree');
+  await page.click(target);
+  await wait(150);
+  expect(await page.eval(`return document.querySelector('${target}').getAttribute('aria-expanded') === 'true' && Boolean(document.querySelector('[data-tree-file="C:/home/folder40/file0.md"]'));`), 'folder did not open');
+  expect(Math.abs((await y()) - before) <= 1, `the folder moved when it opened: ${before} → ${await y()}`);
+  await page.click(target);
+  await wait(150);
+  expect(Math.abs((await y()) - before) <= 1, `the folder moved when it closed: ${before} → ${await y()}`);
+  await app('app.desktop = false; return true;');
+});
+check('column ruler: a faint line at column 80, toggled from the toolbar and the View menu, column set in Settings', async () => {
+  await app(`await app.newDocument('markdown', ''); app.updateSettings({ columnRuler: true, rulerColumn: 80, viewMode: 'editor', wordWrap: false }); return true;`);
+  await setText('x'.repeat(120));
+  await wait(200);
+  const ruler = () => page.eval(`const r = document.querySelector('#editor-host .cm-column-ruler'); if (!r) return null; const v = app.editor().view; const at = (n) => v.coordsAtPos(n).left; const b = r.getBoundingClientRect(); return { x: b.left, w: b.width, h: b.height, c80: at(80), c79: at(79), color: getComputedStyle(r).backgroundColor };`.replace('app.editor()', 'window.__mytextmaster.editor()'));
+  let r = await ruler();
+  expect(r && Math.abs(r.x - r.c80) <= 1.5 && r.w <= 1.5 && r.h > 100, `ruler missing or not at column 80: ${JSON.stringify(r)}`);
+  expect(/rgba?(.*,s*0?.d+)|color-mix|oklab|srgb/.test(r.color), `ruler is not faint: ${r.color}`);
+  await app('app.updateSettings({ rulerColumn: 100 }); return true;');
+  await wait(150);
+  r = await ruler();
+  const c100 = await page.eval('return window.__mytextmaster.editor().view.coordsAtPos(100).left;');
+  expect(r && Math.abs(r.x - c100) <= 1.5, 'ruler did not move to column 100');
+  await page.click('#toolbar [data-command="columnRuler"]');
+  await wait(150);
+  expect(!(await ruler()) && !(await app('return app.settings().columnRuler;')), 'toolbar did not turn the ruler off');
+  await page.click('[data-menu="view"]');
+  await wait(150);
+  const index = await page.eval(`return [...document.querySelectorAll('.menu-layer .menu-item')].findIndex((b) => b.querySelector('.menu-icon svg')?.dataset.icon === 'columnRuler');`);
+  expect(index >= 0, 'column ruler missing from the View menu');
+  await page.eval(`[...document.querySelectorAll('.menu-layer .menu-item')][${index}].click(); return 1;`);
+  await wait(150);
+  expect(await ruler(), 'View menu did not turn the ruler on');
+  await app('app.updateSettings({ rulerColumn: 80, wordWrap: true }); return true;');
+});
 check('settings → Spelling lists the added words; add with Enter (dialog stays), remove with ×', async () => {
   await app(`app.setUserDictionary(['Alpha', 'Beta']); app.run('settings'); return true;`);
   await page.waitFor(`document.querySelector('[data-dialog="settings"]')`, 2000);

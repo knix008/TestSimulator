@@ -47,7 +47,7 @@ The window has no system title bar: the top row is the title bar.
 
 *Collapsed side panels leave a narrow bar of icons. The bottom panel has the Problems · Log tabs*
 
-- The toolbar's **Left panel**, **Bottom panel** and **Right panel** buttons turn them on and off (`Ctrl+Shift+B`, `Ctrl+Shift+J`, `Ctrl+Alt+B`).
+- The **Left panel**, **Bottom panel** and **Right panel** buttons at the right end of the top row, just left of **Minimize**, turn them on and off (`Ctrl+Shift+B`, `Ctrl+Shift+J`, `Ctrl+Alt+B`). The button of an open panel is highlighted.
 - Each panel's title bar ends with a **collapse** button (a window with an arrow). A collapsed side panel becomes a narrow bar of icons; its **expand** button or a tab icon opens it again.
 - The bottom panel has the **Problems / Log** tabs on the left, each with a count, and on the right the problem counts (errors, warnings, notes) or **Clear the log**.
 - Drag a panel's edge to change its width or height. Sizes and open panels are remembered.
@@ -75,12 +75,12 @@ The top row has **Show the start page at start**, **Start page settings** and **
 
 *Drives and Home, Desktop, Documents and Downloads, the tool row and the folder tree (desktop version)*
 
-- At the top are the **system drives** (`C:` `D:` … on Windows, `/` and mounted volumes on macOS and Linux) and **Home · Desktop · Documents · Downloads**. Click one to make it the explorer's root.
-- Below is the chosen folder's **tree**. Click a folder to expand it (folders and files with their sizes); click a file to open it. The current document is highlighted.
+- At the top are the **system drives** (`C:` `D:` … on Windows, `/` and mounted volumes on macOS and Linux) and **Home · Desktop · Documents · Downloads**, lined up in columns of equal width. Click one to make it the explorer's root. These buttons and the tool row stay in view while the tree scrolls.
+- Below is the chosen folder's **tree** (only the tree scrolls). Click a folder to expand it (folders and files with their sizes); click a file to open it. A folder stays where it is on screen when you expand or collapse it; only what is below it changes. The current document is highlighted.
 - The tool row: parent folder, choose a folder (`Ctrl+Shift+F2`), the current document's folder, refresh, show hidden files, collapse all.
 - Right-click a file to open it, open it in the hex editor or with the default program, copy its path or search in its folder.
 - A tab's right-click menu › **Show in explorer** expands the document's folder.
-- The same panel's **Outline** tab lists the document's headings, the **Open documents** tab the open documents. The web version shows an **Open…** button instead of the explorer.
+- The same panel's **Outline** tab lists the document's headings — for code files (JavaScript, TypeScript, Python, C/C++, Java, C#, Go, Rust, PHP, Ruby, shell, PowerShell, CSS, SQL, INI, YAML, Lua, Kotlin, Swift) it is a **function list** (classes, functions and methods, nested by indentation; click to go to the line) — the **Open documents** tab the open documents. The web version shows an **Open…** button instead of the explorer.
 
 ## 5. Documents
 
@@ -117,13 +117,15 @@ The top row has **Show the start page at start**, **Start page settings** and **
 | Feature | How |
 | --- | --- |
 | Find / replace | `Ctrl+F` / `Ctrl+H` — match case, whole word, regular expression, replace all |
-| Find in files | `Ctrl+Shift+F` — the right panel: folder, extensions, case and whole word; click a result to go to its line (desktop) |
+| Find and replace in files | `Ctrl+Shift+F` — the right panel: folder, extensions, case and whole word; click a result to go to its line. Write **Replace with** and press **Replace all** to replace in every file found (it asks first). Open documents change in the editor (undo works; save them), the other files change on disk at once (encoding and line endings kept) (desktop) |
 | Go to line | `Ctrl+G` or the line counter on the status bar |
 | Multiple cursors | `Alt+click`, select the next occurrence `Ctrl+D`, rectangular selection `Alt+drag` |
 | Move / duplicate lines | `Alt+↑/↓`, `Shift+Alt+↓` |
 | Indent · comment | `Tab` / `Shift+Tab`, `Ctrl+]` / `Ctrl+[`, `Ctrl+/` |
 | Folding | `⌄` by the line numbers, **Fold all** `Alt+0`, **Unfold all** `Alt+Shift+0` |
-| Bookmarks | `Ctrl+F2` toggles (or click left of the line numbers), `F2` next, `Shift+F2` previous; listed in the right panel's **Bookmarks** tab |
+| Bookmarks | `Ctrl+F2` toggles (or click left of the line numbers), `F2` next, `Shift+F2` previous; listed in the right panel's **Bookmarks** tab. **Edit › Bookmarks** also cuts, copies, replaces with the clipboard or deletes the bookmarked lines, deletes the lines without a bookmark, and inverts the bookmarks |
+| Mark with a style | **Edit › Mark with a style**: every place the selected text (or the word at the cursor) appears gets one of five colours, and keeps it as you edit. **Next mark** `Ctrl+Alt+N`, **Previous mark** `Ctrl+Alt+P`, clear one style or all |
+| Column editor | `Alt+C` — puts the same text or a **number sequence** (start, increase, repeat; decimal, hex, octal or binary; leading zeros or spaces) at the cursor's column on each line: on the selected lines (or an `Alt+drag` box selection), otherwise from the cursor's line to the end |
 | Completion · snippets | Words in the document complete. In Markdown type `h1` `link` `img` `table` `code` `task` `details` `front` …, in HTML `html5` `a` `img` `div` `ul` `table` `form` … and pick from the list for a template with fields; `Tab` goes to the next field |
 | Read-only | **Edit › Read-only** |
 
@@ -139,6 +141,7 @@ The right-click menu has spelling suggestions, undo, cut / copy / paste, find, b
 2. Type and press keys (Enter, arrows, delete, `Ctrl+…` commands).
 3. **Stop recording** (`Ctrl+Shift+T`).
 4. **Play** (`Ctrl+Shift+P`) once, or **Play several times…** with a count.
+5. **Save the macro…** keeps the last macro under a name. Run it later — also after a restart — from **Macro › Saved macros**; **Delete a saved macro** removes it.
 
 ## 7. Format and insert
 
@@ -182,6 +185,7 @@ The **Insert** menu also has a table (columns and rows), a horizontal rule, a fo
 *Side by side — edit the source on the left and the preview on the right follows at once*
 
 - **View › Editor only / Side by side / Preview only / WYSIWYG**; `Ctrl+\` goes through them (WYSIWYG is for Markdown). Drag the middle edge to share the width.
+- **Preview on / off**: the toolbar's preview button (also in the View menu) closes the preview, leaving the editor alone; pressing it again brings back the last layout (side by side or preview only). The **Close** button at the top right of the preview closes it too.
 - **Sync scrolling**: side by side, scrolling one side shows the same place on the other. The paragraph with the cursor gets an orange mark at the left of the preview.
 - **Preview styles**: GitHub, Document, Paper, Plain.
 - **Safety**: the Markdown preview and WYSIWYG never run scripts and remove dangerous attributes. HTML documents do not run scripts either, unless turned on in Settings › Preview (the preview is then kept apart from the program).
@@ -289,6 +293,21 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 - **Tidy HTML** (`Shift+Alt+F`), **Document statistics**.
 - **Syntax (language)**: choose from more than 100 languages (automatic goes by the extension); the document kind on the status bar does the same.
 - **Document kind**, **Encoding**, **Line endings**.
+- **Define your language…** (top of the Syntax menu): your own language — name, extensions, four keyword groups (each its own colour), line comment, block comment (open, close), string quotes and escape character, operators, numbers, ignore case. The preview below follows at once and everything is saved as you type. Files with those extensions are highlighted with it on their own, and the Syntax menu lists it too.
+- **Compare two documents…**: choose two open text documents (ignore case or white space if you like) and they open side by side in a tab. Changed lines are amber (with the changed words marked), removed lines red, added lines green. The bar shows the counts, **previous / next difference** (`Shift+F8` / `F8`), ignore case and white space, swap the sides and compare again; a click on a line number opens that document at that line. **Compare with the saved file** compares a changed document with what is saved.
+- **Run › Run…** (`Ctrl+F5`, desktop): a command line through the system shell. `$(FULL_CURRENT_PATH)` `$(CURRENT_DIRECTORY)` `$(FILE_NAME)` `$(NAME_PART)` `$(EXT_PART)` `$(CURRENT_WORD)` `$(CURRENT_LINE)` `$(CURRENT_COLUMN)` become the current document's values. With **Show the output in the log** it waits until the command ends (at most 2 minutes) and puts its output and exit code in the **Log** tab below; without, it only starts the program. Recent commands are in the **Run** menu to run again.
+- **Plugins**: **Manage plugins…** adds a JavaScript plugin file (**Add from a file…**, or **Add the sample plugin**), turns plugins on and off and removes them. The commands of the plugins that are on appear under **Tools › Plugins**. A plugin runs in a worker of its own: it gets the document's text and selection and gives back changed text or a message — it cannot touch files, windows or the program, and it is stopped after 15 seconds. A plugin file looks like this:
+
+  ```js
+  export default {
+    name: 'Line tools',
+    commands: [
+      { id: 'reverse', label: 'Reverse the lines', run: (ctx) => ({ text: ctx.text.split(ctx.eol).reverse().join(ctx.eol) }) },
+    ],
+  };
+  ```
+
+  `run(ctx)` gets `{ text, selection: { from, to, text }, selections, fileName, language, eol }` and returns any of `{ text }` (the whole document), `{ replaceSelection }`, `{ insert }`, `{ message }`, `{ log }`.
 
 ## 14. Information, Problems and Log
 
@@ -304,15 +323,28 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 
 - **Problems** (bottom): Markdown (skipped heading levels, empty headings, `#heading` links to nothing, pictures without alt text, unclosed code blocks …), HTML (unclosed tags, stray closing tags, duplicate ids, `<title>` and `<!doctype>` …), JSON syntax errors, trailing spaces, mixed indentation and spelling.
 - **Log** (bottom): a record of opening, saving, auto-save, searches and errors, with **Clear the log**.
+- **Structure** (right, Markdown documents only): the headings as a tree, and under each heading its paragraphs, lists (item count), task lists (done count), tables (columns × rows), code blocks (lines), quotes, pictures and rules. The top shows how many of each there are, the section with the cursor is highlighted, and a click goes to that line. It follows your typing. **View › Structure** turns it on and off; for other documents the tab is greyed out.
 
 ## 15. Export and print
 
 ![The print window](images/en/print.webp)
 
-*The print window — page setup on the left, the preview and page count on the right*
+*The print window — printer, page setup and print options on the left, the preview and page count on the right*
 
-- **Export as HTML…** (`Ctrl+Shift+E`), **Copy as HTML**, **Open with the default program** (HTML, PDF, pictures and video in the system's programs).
-- **Print…** (`Ctrl+P`) opens a **print window** of its own. In **Page setup** on the left choose the paper (A4, A3, A5, B5, Letter, Legal), orientation, margins (normal, narrow, wide, none), scale (50 %–200 %) and background colours; the preview on the right follows at once and shows the page breaks and the number of pages. **Print…** opens the system print dialog, where "Save as PDF" makes a PDF. Markdown and HTML print as previewed, text in a fixed-width font, pictures on their own.
+- **Export**: the toolbar's export button (or **File › Export**) offers the formats.
+  - **HTML** (`Ctrl+Shift+E`): an HTML file that looks like the preview.
+  - **Markdown**: the Markdown text (an HTML document is turned into Markdown).
+  - **PDF**: the pages with the last print settings (paper, orientation, margins, scale), saved straight away without a window. On the web, use "Save as PDF" in the print dialog.
+  - **DOCX**: a DOCX document with headings 1–6, bold, italic, strikethrough, code, links, bulleted / numbered / task lists (nested too), quotes, code blocks, tables, rules and pictures in the standard styles (Heading 1 …) of word processors.
+  - **Plain text**: only the words a reader sees, without Markdown marks or tags.
+- **Copy as HTML**, **Open with the default program** (HTML, PDF, pictures and video in the system's programs).
+- **Print…** (`Ctrl+P`) opens a **print window** of its own.
+  - **Printer**: the printers of this computer (the default one chosen first), **copies**, **pages** (empty for all, e.g. `1-3, 5` — a wrong range turns red) and **collate**.
+  - **Page setup**: paper (A3, A4, A5, A6, B4, B5, Letter, Legal, Tabloid), orientation, margins (normal, narrow, wide, none, custom in mm), scale (50 %–200 %), pages per sheet (1, 2, 4, 6, 9, 16).
+  - **Print options**: colour (printer default, colour, black and white), two-sided (one-sided, flip on long edge, flip on short edge), background colours, header and footer (title, date, page numbers).
+  - The preview on the right follows at once and shows the page breaks and the number of pages. The choices are remembered.
+  - **Print** prints **straight to the chosen printer**, with no other dialog. A printer that writes files (PDF, XPS) asks for a file name and saves a PDF. **System dialog…** opens the operating system's print dialog (on the web, **Print…** always uses it).
+  - Markdown and HTML print as previewed, text in a fixed-width font, pictures on their own.
 
 ## 16. View and settings
 
@@ -320,12 +352,17 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 
 *The View menu — views, panels, word wrap, spell check, line numbers, text size, themes, focus mode*
 
-- **Minimap** (a toolbar button): a small picture of the whole document at the right edge of the editor. Headings (`#`) show their names and the part you see is a grey box; click or drag in it to scroll there. Settings › Editor turns it on or off too.
+- **Minimap** (a toolbar button): a small picture of the whole document at the right of the editor, just left of the vertical scroll bar. Headings (`#`) show their names and the part you see is a grey box; click or drag in it to scroll there. Settings › Editor turns it on or off too.
 
 ![The minimap](images/en/minimap.webp)
 
 *The minimap at the editor's right edge — heading names and the part you see (the grey box)*
 
+- **Column ruler** (a toolbar button, View menu): a faint vertical line at column 80 of the editor, so long lines stand out. **Settings › Editor › Column ruler** turns it on or off and sets the column (20–400).
+
+- **Split editor (other view)**: a second editor opens at the right of the editor. The list at its top picks the document it shows. With the same document both views edit one text (**Scroll together** if you like); with another you edit two documents side by side. **Close** closes it.
+- **Monitor the file (tail -f)** (desktop): the document is read again every second, what was added shows and the view stays at the end (for log files). Editing is locked meanwhile and the tab shows a monitor icon; press it again to stop.
+- **Indent guides**: a faint vertical line for each indentation step (blank lines inside a block too). **Changed lines**: a bar beside the line numbers — amber for changes not saved yet, green for saved ones. Both are in **Settings › Editor** too.
 - **Word wrap** (`Alt+Z`, a toolbar button), **Spell check** (`F7`), **Line numbers**, **Highlight current line**, **Show whitespace**, **Show pictures in the editor**, text size (`Ctrl+=` / `Ctrl+-` / `Ctrl+Alt+0`), **Focus mode** (`F11`), **Always on top**.
 - **Themes**: the toolbar's palette button picks a random theme, `▾` opens the theme menu: **Custom** and **Custom theme settings…** at the top, then **20 dark themes** on the left and **20 light themes** on the right. The **System setting** theme follows the operating system's light or dark mode.
 
@@ -352,7 +389,7 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 
 *The guide window — contents on the left, text size and language at the top*
 
-**Help › User's guide** (`F1`) opens this guide in a **window of its own** (a new browser window on the web), so it can stay open beside your work; pressing it again brings the open window forward. The contents are on the left; the bar at the top changes the **text size** (− / + / 100%) and the **language** (한국어 / English). Both are remembered, and the guide follows the program's theme.
+**Help › User's guide** (`F1`) opens this guide in a **window of its own** (a new browser window on the web), so it can stay open beside your work; pressing it again brings the open window forward. The contents are on the left; the bar at the top changes the **text size** (− / + / 100%) and the **language** (한국어 / English buttons with their flags). Both are remembered, and the guide follows the program's theme. **Print** opens the same print window as for documents, over the guide window, and prints the guide (the program's window is not brought forward).
 
 ## 18. Keyboard shortcuts
 
@@ -371,6 +408,8 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 | `Ctrl+Shift+B` / `J`, `Ctrl+Alt+B` | Left / bottom / right panel | `F1` | User's guide |
 | `Alt+Z` | Word wrap | `Ctrl+Shift+G` | CSV grid ⇄ text |
 | `Ctrl+D` / `Ctrl+R` (grid) | Fill down / right | `Alt+=` (grid) | AutoSum |
+| `Alt+C` | Column editor | `Ctrl+F5` | Run |
+| `Ctrl+Alt+N` / `P` | Next / previous mark | `F8` / `Shift+F8` (compare) | Next / previous difference |
 
 On macOS use `⌘` instead of `Ctrl`.
 

@@ -8,11 +8,13 @@ import { markdownToHtml } from '../domain/render.js';
 import { markdownOutline } from '../domain/outline.js';
 import { PREVIEW_CSS } from '../domain/previewcss.js';
 import { withGuidePictures } from '../help.js';
+import { languageFlag } from '../flags.js';
 
 export const GUIDE_SIZES = [70, 80, 90, 100, 110, 125, 140, 160, 180, 200];
 
-/** hooks: text(language) → markdown, settings(), update(patch), dark(), openLink(href) */
+/** hooks: text(language) → markdown, settings(), update(patch), dark(), openLink(href), print(html, title) (optional) */
 export function showGuide(host, hooks) {
+  let page = '';
   const draw = () => {
     const s = hooks.settings();
     const language = s.guideLanguage === 'en' ? 'en' : 'ko';
@@ -25,7 +27,8 @@ export function showGuide(host, hooks) {
         <button class="small-button" data-guide="reset" title="${escapeHtml(t('guide.reset'))}">${icon('zoomReset')}<span>100%</span></button>
         <span class="tool-sep"></span>
         <span class="guide-label">${icon('globe')}<span>${escapeHtml(t('guide.language'))}</span></span>
-        <span class="segmented"><button class="segment ${language === 'ko' ? 'active' : ''}" data-guide-lang="ko">한국어</button><button class="segment ${language === 'en' ? 'active' : ''}" data-guide-lang="en">English</button></span>
+        <span class="segmented guide-langs"><button class="segment ${language === 'ko' ? 'active' : ''}" data-guide-lang="ko" title="한국어">${languageFlag('ko')}<span>한국어</span></button><button class="segment ${language === 'en' ? 'active' : ''}" data-guide-lang="en" title="English">${languageFlag('en')}<span>English</span></button></span>
+        ${hooks.print ? `<span class="tool-sep"></span><button class="small-button guide-print" data-guide="print" title="${escapeHtml(t('guide.printTip'))}">${icon('print')}<span>${escapeHtml(t('action.print'))}</span></button>` : ''}
       </div>
       <div class="guide-body">
         <nav class="guide-toc" aria-label="${escapeHtml(t('guide.contents'))}"><h3>${icon('outline')}<span>${escapeHtml(t('guide.contents'))}</span></h3>${headings.map((h, i) => `<button class="outline-item level-${h.level}" style="--depth:${h.level - 1}" data-guide-heading="${i}">${escapeHtml(h.text)}</button>`).join('')}</nav>
@@ -48,14 +51,18 @@ export function showGuide(host, hooks) {
       });
     };
     frame.addEventListener('load', onLoad);
-    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>${PREVIEW_CSS} body { font-size: ${s.guideSize}%; } .markdown-body { font-size: 1em; } .markdown-body img { display: block; max-width: 100%; height: auto; margin: 10px 0 4px; border: 1px solid rgba(127,127,127,.35); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.12); } .markdown-body img + em, .markdown-body p > em:only-child { display: block; color: #6b7280; font-size: .9em; }</style></head><body class="preview-body style-github${hooks.dark() ? ' dark' : ''}"><article class="markdown-body">${withGuidePictures(DOMPurify.sanitize(markdownToHtml(markdown, { lines: false })))}</article></body></html>`;
+    page = `<!doctype html><html><head><meta charset="utf-8"><style>${PREVIEW_CSS} body { font-size: ${s.guideSize}%; } .markdown-body { font-size: 1em; } .markdown-body img { display: block; max-width: 100%; height: auto; margin: 10px 0 4px; border: 1px solid rgba(127,127,127,.35); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.12); } .markdown-body img + em, .markdown-body p > em:only-child { display: block; color: #6b7280; font-size: .9em; }</style></head><body class="preview-body style-github${hooks.dark() ? ' dark' : ''}"><article class="markdown-body">${withGuidePictures(DOMPurify.sanitize(markdownToHtml(markdown, { lines: false })))}</article></body></html>`;
+    frame.srcdoc = page;
   };
   host.onclick = (event) => {
     const s = hooks.settings();
     const action = event.target.closest('[data-guide]')?.dataset.guide;
     const lang = event.target.closest('[data-guide-lang]')?.dataset.guideLang;
     const heading = event.target.closest('[data-guide-heading]')?.dataset.guideHeading;
-    if (action) {
+    if (action === 'print') {
+      // The guide as it is shown (language, pictures), light whatever the theme, in the same print window as the documents.
+      hooks.print(page.replace(' dark"', '"').replace(/body { font-size: d+%; }/, 'body { font-size: 100%; }'), t('action.userGuide'));
+    } else if (action) {
       const i = GUIDE_SIZES.indexOf(s.guideSize);
       const size = action === 'reset' ? 100 : GUIDE_SIZES[Math.max(0, Math.min(GUIDE_SIZES.length - 1, (i < 0 ? 3 : i) + (action === 'larger' ? 1 : -1)))];
       hooks.update({ guideSize: size });

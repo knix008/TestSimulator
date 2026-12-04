@@ -6,6 +6,8 @@
 import { drawInWindow, renderAlert, renderConfirm, renderForm } from './ui/dialog.js';
 import { renderAbout, renderDictionary, renderHash, renderSettings, renderShortcuts, renderStats } from './ui/appdialogs.js';
 import { renderPrint } from './ui/printwindow.js';
+import { renderPluginManager } from './ui/plugins.js';
+import { renderLanguageEditor } from './ui/udleditor.js';
 import { setLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { loadSettings, normalizeSettings } from './domain/settings.js';
@@ -80,6 +82,8 @@ async function main() {
     dictionary: () => renderDictionary(app),
     hash: () => renderHash(p, copy),
     print: () => renderPrint(p),
+    plugins: () => renderPluginManager({ chooseFile: () => native.chooseScriptText() }),
+    udl: () => renderLanguageEditor(),
   }[spec.kind];
   if (!run) { await finish(null); return; }
   await finish(await run());

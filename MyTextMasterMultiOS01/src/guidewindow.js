@@ -5,6 +5,7 @@
 // main window through localStorage: a theme picked there shows here at once (storage event).
 import appIconUrl from '../assets/icon-256.png';
 import { showGuide } from './ui/guide.js';
+import { openPrint } from './ui/printwindow.js';
 import { helpText } from './help.js';
 import { escapeHtml } from './ui/dom.js';
 import { icon } from './icons.js';
@@ -46,6 +47,8 @@ function render() {
     },
     dark: () => isDark(),
     openLink: (href) => (/^(https?:|mailto:)/i.test(href) ? native.openExternal(href).catch(() => {}) : undefined),
+    // The print window opens over this window (the main window stays where it is).
+    print: (html, title) => openPrint({ html, title }).catch((error) => console.error(error)),
   });
   document.title = `MyTextMaster — ${t('action.userGuide')}`;
   native.setWindowTitle(document.title);

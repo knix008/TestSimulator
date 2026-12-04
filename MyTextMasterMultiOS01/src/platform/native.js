@@ -314,3 +314,54 @@ export async function clipboardWrite(text, html) {
 }
 
 export const clipboardRead = () => navigator.clipboard.readText();
+
+// ───────────────────────── printing and export (printing.rs)
+
+/** The printers of this computer: { printers, defaultPrinter, filePrinters } (none in the browser and off Windows). */
+export const listPrinters = () => (desktop ? invoke('list_printers') : Promise.resolve({ printers: [], defaultPrinter: '', filePrinters: [] }));
+/** This window's page straight to a printer, no dialog. */
+export const printDirect = (job) => invoke('print_direct', { job });
+/** This window's page as a PDF file at `path`. */
+export const printToPdf = (job, path) => invoke('print_to_pdf', { job, path });
+
+/** A Save dialog for one kind of file (null when cancelled; the extension is added when left out). */
+export async function chooseSaveAs(suggested, label, extensions) {
+  if (!desktop) return null;
+  const { dialog } = await api();
+  const path = await dialog.save({ defaultPath: suggested, filters: [{ name: label, extensions }] });
+  return path && !/\.[^\/.]+$/.test(path) ? `${path}.${extensions[0]}` : path;
+}
+
+/**
+ * Writes an exported file of any kind: a Save dialog on the desktop, a download in the browser.
+ * data: a string (UTF-8) or bytes. Answers the path (the file name in the browser), null when cancelled.
+ */
+export async function exportAs(suggested, label, extensions, data, mime) {
+  if (!desktop) { download(suggested, data, mime); return suggested; }
+  const path = await chooseSaveAs(suggested, label, extensions);
+  if (!path) return null;
+  if (typeof data === 'string') await invoke('write_text_file', { path, content: data, encoding: 'utf-8' });
+  else await invoke('write_bytes', { path, data: toBase64(data) });
+  return path;
+}
+
+/** One script file's text (a plugin): an Open dialog for .js files; null when cancelled. */
+export async function chooseScriptText() {
+  if (!desktop) {
+    return new Promise((resolve) => {
+      const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.js,.mjs' });
+      input.addEventListener('change', () => { const file = input.files?.[0]; if (!file) resolve(null); else file.text().then(resolve, () => resolve(null)); });
+      input.click();
+    });
+  }
+  const { dialog } = await api();
+  const path = await dialog.open({ multiple: false, directory: false, filters: [{ name: 'JavaScript', extensions: ['js', 'mjs'] }] });
+  if (!path) return null;
+  const data = await invoke('read_text_file', { path });
+  return data.text ?? '';
+}
+
+/** Tools › Run: a command line through the system shell (desktop). */
+export const runCommand = (command, cwd, capture) => invoke('run_command', { command, cwd: cwd || null, capture });
+/** Find in files › Replace all: the files on disk (keeps their encodings). */
+export const replaceInFiles = (options) => invoke('replace_in_files', options);

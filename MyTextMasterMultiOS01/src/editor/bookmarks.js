@@ -5,6 +5,7 @@ import { EditorView, GutterMarker, gutter } from '@codemirror/view';
 
 const toggle = StateEffect.define();
 const clear = StateEffect.define();
+const replace = StateEffect.define(); // line start positions
 
 class BookmarkMarker extends GutterMarker {
   toDOM() {
@@ -22,6 +23,7 @@ const field = StateField.define({
     set = set.map(tr.changes);
     for (const effect of tr.effects) {
       if (effect.is(clear)) set = RangeSet.empty;
+      if (effect.is(replace)) set = RangeSet.of([...new Set(effect.value)].sort((a, b) => a - b).map((pos) => marker.range(pos)));
       if (effect.is(toggle)) {
         const pos = effect.value;
         let has = false;
@@ -54,6 +56,10 @@ export function toggleBookmark(view) {
 }
 
 export const clearBookmarks = (view) => view.dispatch({ effects: clear.of(null) });
+
+/** Bookmarks on exactly these lines (1-based); as an effect to go with a change, or dispatched alone. */
+export const bookmarkEffect = (doc, lines) => replace.of(lines.filter((n) => n >= 1 && n <= doc.lines).map((n) => doc.line(n).from));
+export const setBookmarkLines = (view, lines) => view.dispatch({ effects: bookmarkEffect(view.state.doc, lines) });
 
 /** Line numbers (1-based) of the bookmarks of a state. */
 export function bookmarkLines(state) {

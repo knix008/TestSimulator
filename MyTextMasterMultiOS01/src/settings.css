@@ -52,10 +52,16 @@ html.is-dialog-window #app { display: none; }
 
 /* The print window */
 .print-dialog .popup-body { padding: 0; overflow: hidden; }
-.print-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); height: 100%; min-height: 0; }
-.print-setup { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-right: 1px solid var(--hairline, var(--border)); background: var(--panel); overflow: hidden; }
+.print-layout { display: grid; grid-template-columns: 360px minmax(0, 1fr); height: 100%; min-height: 0; }
+.print-setup { display: flex; flex-direction: column; gap: 0; padding: 10px 16px; border-right: 1px solid var(--hairline, var(--border)); background: var(--panel); overflow: auto; scrollbar-width: thin; }
+.print-setup > .print-setup-title:not(:first-child) { margin-top: 12px; }
+.print-control input[type="text"] { width: 100%; min-width: 0; }
+.print-control input.invalid { border-color: var(--danger, #d13438); box-shadow: 0 0 0 1px var(--danger, #d13438); }
+.print-number { width: 72px; text-align: center; }
+.print-control .print-margin-mm { flex: none; width: 64px; }
+.print-system { font-size: 0.85em; line-height: 1.35; white-space: normal; }
 .print-setup-title { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: 0.95em; }
-.print-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 36px; border-bottom: 1px solid color-mix(in srgb, var(--border) 38%, transparent); }
+.print-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 34px; border-bottom: 1px solid color-mix(in srgb, var(--border) 38%, transparent); }
 .print-label { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); white-space: nowrap; }
 .print-label .icon { width: 15px; height: 15px; }
 .print-control { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -75,3 +81,40 @@ html.is-dialog-window #app { display: none; }
 .pw-break { position: absolute; left: 0; right: 0; border-top: 2px dashed #9aa3b2; }
 .pw-break span { position: absolute; right: 6px; top: -22px; padding: 1px 6px; border-radius: 6px; background: #eef2f8; color: #556; font-size: 11px; }
 .pw-break:last-child { border-top-color: transparent; }
+.print-hint { font-size: 0.8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Tools › Plugins (ui/plugins.js). */
+.plugin-note { display: flex; gap: 7px; margin: 0 0 10px; font-size: 0.85em; line-height: 1.5; }
+.plugin-note .icon { width: 15px; height: 15px; flex: none; margin-top: 2px; }
+.plugin-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; }
+.plugin-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.plugin-info { display: flex; flex-direction: column; min-width: 0; }
+.plugin-info b { display: inline-flex; align-items: center; gap: 6px; }
+.plugin-info b .icon { width: 15px; height: 15px; }
+.plugin-info small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-error { min-height: 1em; margin: 6px 0 0; font-size: 0.85em; }
+
+/* Tools › Language › Define your language (ui/udleditor.js). */
+.udl-dialog .popup-body { padding: 0; overflow: hidden; }
+.udl-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); height: 100%; min-height: 0; }
+.udl-side { border-right: 1px solid var(--hairline, var(--border)); background: var(--panel); overflow: auto; padding: 8px; }
+.udl-list { display: flex; flex-direction: column; gap: 2px; }
+.udl-item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 7px; padding: 6px 8px; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.udl-item small { grid-column: 2; color: var(--muted); font-size: 0.8em; }
+.udl-item.active { border-color: var(--accent); background: var(--soft-accent, var(--hover)); }
+.udl-form { padding: 10px 16px; overflow: auto; }
+.udl-form textarea { width: 100%; min-height: 34px; resize: vertical; font-family: Consolas, "D2Coding", monospace; font-size: 0.9em; }
+.udl-form .row-control { gap: 6px; }
+.udl-form .row-control input[type="text"] { flex: 1; min-width: 0; }
+.udl-flag { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; white-space: nowrap; }
+.udl-sample-label { display: flex; align-items: center; gap: 5px; margin: 10px 0 4px; font-size: 0.85em; }
+.udl-sample { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.udl-sample .cm-editor { background: var(--chart); font-family: Consolas, "D2Coding", monospace; font-size: 13px; }
+.udl-k0 { border-left: 3px solid var(--tone-purple) !important; }
+.udl-k1 { border-left: 3px solid var(--tone-teal) !important; }
+.udl-k2 { border-left: 3px solid var(--tone-blue) !important; }
+.udl-k3 { border-left: 3px solid var(--tone-orange) !important; }
+
+/* Settings › Editor: on / off switches in two columns, each with its labels and switches lined up. */
+.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+.settings-grid .row { --label-col: 230px; }

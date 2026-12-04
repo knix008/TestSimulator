@@ -1,5 +1,7 @@
 pub mod explorer;
 pub mod files;
+pub mod printing;
+pub mod tools;
 pub mod window_state;
 
 use serde::Serialize;
@@ -156,6 +158,18 @@ async fn search_files(dir: PathBuf, query: String, case_sensitive: bool, whole_w
     .await
 }
 
+/// Replace in files: every match in these files (open documents are replaced in the editor instead).
+#[tauri::command]
+async fn replace_in_files(paths: Vec<PathBuf>, query: String, replacement: String, case_sensitive: bool, whole_word: bool) -> Result<tools::ReplaceResult, String> {
+    blocking(move || Ok(tools::replace_in_files(&paths, &query, &replacement, case_sensitive, whole_word))).await
+}
+
+/// Tools › Run: a command line through the system shell (captured output for the log, or started and left running).
+#[tauri::command]
+async fn run_command(command: String, cwd: Option<PathBuf>, capture: bool) -> Result<tools::RunResult, String> {
+    blocking(move || tools::run_command(&command, cwd.as_deref(), capture, 120)).await
+}
+
 #[tauri::command]
 async fn copy_image(source: PathBuf, doc_dir: PathBuf) -> Result<String, String> {
     blocking(move || explorer::copy_image(&source, &doc_dir)).await
@@ -307,6 +321,24 @@ async fn open_guide_window(app: AppHandle, title: String) -> Result<(), String> 
         .map_err(|error| error.to_string())
 }
 
+/// The printers of this computer (none: the print window uses the system dialog).
+#[tauri::command]
+fn list_printers() -> printing::PrinterList {
+    printing::printers()
+}
+
+/// Prints the calling window's page straight to a printer, with no dialog.
+#[tauri::command]
+async fn print_direct(window: WebviewWindow, job: printing::PrintJob) -> Result<(), String> {
+    printing::print(&window, job).await
+}
+
+/// The calling window's page as a PDF file.
+#[tauri::command]
+async fn print_to_pdf(window: WebviewWindow, job: printing::PrintJob, path: String) -> Result<(), String> {
+    printing::print_to_pdf(&window, job, path).await
+}
+
 /// A dialog (settings, about, a question, printing …) as a window of its own, owned by the window
 /// that asked for it: it stays above its owner but can be moved anywhere on the screen. It starts
 /// hidden; the page measures itself and calls fit_dialog_window, which sizes, centres and shows it.
@@ -447,7 +479,12 @@ pub fn run() {
             open_guide_window,
             open_dialog_window,
             fit_dialog_window,
-            focus_window
+            focus_window,
+            list_printers,
+            print_direct,
+            print_to_pdf,
+            replace_in_files,
+            run_command
         ])
         .build(tauri::generate_context!())
         .expect("error while building MyTextMaster");

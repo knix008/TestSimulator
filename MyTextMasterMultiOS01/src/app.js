@@ -6,8 +6,16 @@ import DOMPurify from 'dompurify';
 import { Text } from '@codemirror/state';
 import appIconUrl from '../assets/icon-256.png';
 import { TextEditor, LANGUAGE_NAMES, languageName } from './editor/cm.js';
+import { SplitView } from './editor/splitview.js';
+import { STYLE_COUNT, clearStyle, jumpToMark, markWithStyle } from './editor/marks.js';
+import { loadLanguages, UDL_PREFIX } from './editor/udl.js';
+import { showCompare } from './ui/compareview.js';
+import { columnValues, offsetAtColumn, visualColumn } from './domain/columnedit.js';
+import { loadPlugins, renderPluginManager, runPluginCommand } from './ui/plugins.js';
+import { renderLanguageEditor } from './ui/udleditor.js';
+import { runInWindow, useWindows } from './ui/winbridge.js';
 import { misspelledAt, misspellings, setUserWords, suggest } from './editor/spell.js';
-import { bookmarkLines, clearBookmarks, gotoBookmark, toggleBookmark } from './editor/bookmarks.js';
+import { bookmarkLines, clearBookmarks, gotoBookmark, setBookmarkLines, toggleBookmark } from './editor/bookmarks.js';
 import { inlineImages, imageMarkup, isImageFile } from './editor/images.js';
 import { Preview } from './ui/preview.js';
 import { Wysiwyg } from './ui/wysiwyg.js';
@@ -42,7 +50,9 @@ import { TEMPLATES, templateById, templateText } from './domain/templates.js';
 import { sampleById } from './domain/samples.js';
 import * as native from './platform/native.js';
 import { openSettings, openAbout, openStats, openShortcuts, openUserDictionary, openHash } from './ui/appdialogs.js';
-import { openPrint } from './ui/printwindow.js';
+import { exportPdf, openPrint } from './ui/printwindow.js';
+import { browserImageLoader, htmlToDocx } from './domain/docx.js';
+import { htmlToMarkdown } from './domain/htmltomd.js';
 
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 const root = document.querySelector('#app');
@@ -63,7 +73,8 @@ const state = {
   notice: null,
   focusMode: false,
   explorer: { root: initialSettings.explorerRoot, expanded: new Set(), cache: new Map(), places: null, showHidden: initialSettings.showHidden },
-  search: { query: '', dir: '', ext: '', caseSensitive: false, wholeWord: false, hits: null, files: 0, busy: false, truncated: false },
+  search: { query: '', replacement: '', dir: '', ext: '', caseSensitive: false, wholeWord: false, hits: null, files: 0, busy: false, truncated: false },
+  monitor: new Map(), // document id → polling timer (View › Monitor, tail -f)
   details: new Map(),
   hashes: new Map(),
   problems: [],
@@ -75,6 +86,7 @@ setUserWords(state.userWords);
 
 let nextId = 1;
 let editor = null;
+let split = null; // the split editor's other view (editor/splitview.js)
 let preview = null;
 let wysiwyg = null;
 let sheet = null;
@@ -140,6 +152,7 @@ function updateSettings(patch, { quiet = false } = {}) {
   if ('showHidden' in patch) { state.explorer.showHidden = state.settings.showHidden; state.explorer.cache.clear(); }
   const doc = activeDoc();
   if (doc && editor && !state.showStart && isTextKind(doc.kind)) editor.apply(state.settings, isDark());
+  if (split?.open && ['wordWrap', 'showWhitespace', 'columnRuler', 'rulerColumn', 'indentGuides', 'editorFontSize', 'editorFont', 'tabSize', 'insertSpaces', 'theme', 'customTheme'].some((key) => key in patch)) split.reconfigure();
   if (['previewStyle', 'previewScripts', 'theme', 'customTheme'].some((key) => key in patch)) { preview?.clear(); wysiwyg?.clear(); }
   if ('inlineImages' in patch || 'spellCheck' in patch) for (const d of state.docs) if (d.state && d !== editor.doc) d.stale = true;
   if (['viewMode'].some((key) => key in patch) && editor.doc && state.settings.viewMode === 'wysiwyg') wysiwyg?.clear();
@@ -195,6 +208,11 @@ const commands = {
   saveAs: { icon: 'saveAs', label: 'action.saveAs', key: 'Ctrl+Shift+S', enabled: () => onDoc() && (isTextKind(activeDoc().kind) || activeDoc().kind === 'hex'), run: () => saveDocument(activeDoc(), { as: true }) },
   saveAll: { icon: 'saveAll', label: 'action.saveAll', key: 'Ctrl+Alt+S', enabled: () => state.docs.some(isDirty), run: () => saveAll() },
   exportHtml: { icon: 'exportHtml', label: 'action.exportHtml', key: 'Ctrl+Shift+E', enabled: () => onText() && activeDoc().kind !== 'text', run: () => exportHtml() },
+  exportMarkdown: { icon: 'exportMarkdown', label: 'action.exportMarkdown', enabled: () => onText(), run: () => exportMarkdown() },
+  exportPdf: { icon: 'exportPdf', label: 'action.exportPdf', enabled: () => onText() || (onDoc() && activeDoc().kind === 'image'), run: () => exportPdfFile() },
+  exportDocx: { icon: 'exportDocx', label: 'action.exportDocx', enabled: () => onText(), run: () => exportDocx() },
+  exportText: { icon: 'exportText', label: 'action.exportText', enabled: () => onText(), run: () => exportText() },
+  exportMenu: { icon: 'exportFile', label: 'action.exportMenu', enabled: () => EXPORTS.some((id) => commandEnabled(id)), run: (anchor) => showMenu(menuItems(EXPORTS), anchor ?? toolbarAnchor('exportMenu')) },
   copyHtml: { icon: 'copyHtml', label: 'action.copyHtml', enabled: () => onText() && activeDoc().kind === 'markdown', run: () => copyHtml() },
   openInBrowser: { icon: 'browser', label: 'action.openInBrowser', enabled: () => onDoc() && desktop && Boolean(activeDoc().path) && !activeDoc().web && ['html', 'pdf', 'image', 'video', 'audio'].includes(activeDoc().kind), run: () => native.openExternal(activeDoc().path).catch(showError) },
   print: { icon: 'print', label: 'action.print', key: 'Ctrl+P', enabled: () => onText() || (onDoc() && activeDoc().kind === 'image'), run: () => printDocument() },
@@ -220,6 +238,36 @@ const commands = {
   bookmarkToggle: { icon: 'bookmark', label: 'action.bookmarkToggle', key: 'Ctrl+F2', enabled: onText, run: () => { leaveWysiwyg(); toggleBookmark(editor.view); afterBookmarks(); } },
   bookmarkNext: { icon: 'bookmarkNext', label: 'action.bookmarkNext', key: 'F2', enabled: onText, run: () => { leaveWysiwyg(); if (!gotoBookmark(editor.view, 1)) notify('info', t('bookmarks.empty')); } },
   bookmarkPrev: { icon: 'bookmarkPrev', label: 'action.bookmarkPrev', key: 'Shift+F2', enabled: onText, run: () => { leaveWysiwyg(); if (!gotoBookmark(editor.view, -1)) notify('info', t('bookmarks.empty')); } },
+  bookmarkCut: { icon: 'bookmarkCut', label: 'action.bookmarkCut', enabled: canEdit, run: () => bookmarkedLines('cut') },
+  bookmarkCopy: { icon: 'bookmarkCopy', label: 'action.bookmarkCopy', enabled: onText, run: () => bookmarkedLines('copy') },
+  bookmarkPaste: { icon: 'bookmarkPaste', label: 'action.bookmarkPaste', enabled: canEdit, run: () => bookmarkedLines('paste') },
+  bookmarkDelete: { icon: 'bookmarkDelete', label: 'action.bookmarkDelete', enabled: canEdit, run: () => bookmarkedLines('delete') },
+  bookmarkDeleteOthers: { icon: 'bookmarkDeleteOthers', label: 'action.bookmarkDeleteOthers', enabled: canEdit, run: () => bookmarkedLines('deleteOthers') },
+  bookmarkInvert: { icon: 'bookmarkInvert', label: 'action.bookmarkInvert', enabled: onText, run: () => bookmarkedLines('invert') },
+  markStyle1: { icon: 'markStyle1', label: 'action.markStyle1', enabled: onText, run: () => markStyle(1) },
+  markClear1: { icon: 'markClear1', label: 'action.markClear1', enabled: onText, run: () => { clearStyle(editor.view, 1); } },
+  markStyle2: { icon: 'markStyle2', label: 'action.markStyle2', enabled: onText, run: () => markStyle(2) },
+  markClear2: { icon: 'markClear2', label: 'action.markClear2', enabled: onText, run: () => { clearStyle(editor.view, 2); } },
+  markStyle3: { icon: 'markStyle3', label: 'action.markStyle3', enabled: onText, run: () => markStyle(3) },
+  markClear3: { icon: 'markClear3', label: 'action.markClear3', enabled: onText, run: () => { clearStyle(editor.view, 3); } },
+  markStyle4: { icon: 'markStyle4', label: 'action.markStyle4', enabled: onText, run: () => markStyle(4) },
+  markClear4: { icon: 'markClear4', label: 'action.markClear4', enabled: onText, run: () => { clearStyle(editor.view, 4); } },
+  markStyle5: { icon: 'markStyle5', label: 'action.markStyle5', enabled: onText, run: () => markStyle(5) },
+  markClear5: { icon: 'markClear5', label: 'action.markClear5', enabled: onText, run: () => { clearStyle(editor.view, 5); } },
+  markNext: { icon: 'markNext', label: 'action.markNext', key: 'Ctrl+Alt+N', enabled: onText, run: () => { leaveWysiwyg(); if (!jumpToMark(editor.view, 1)) notify('info', t('marks.none')); } },
+  markPrev: { icon: 'markPrev', label: 'action.markPrev', key: 'Ctrl+Alt+P', enabled: onText, run: () => { leaveWysiwyg(); if (!jumpToMark(editor.view, -1)) notify('info', t('marks.none')); } },
+  markClear: { icon: 'markClear', label: 'action.markClear', enabled: onText, run: () => { clearStyle(editor.view, 0); } },
+  columnEditor: { icon: 'columnEditor', label: 'action.columnEditor', key: 'Alt+C', enabled: canEdit, run: () => columnEditorDialog() },
+  splitEditor: { icon: 'splitEditor', label: 'action.splitEditor', enabled: () => Boolean(split?.open) || onText(), checked: () => Boolean(split?.open), run: () => toggleSplit() },
+  compare: { icon: 'compare', label: 'action.compare', enabled: () => state.docs.filter((d) => isTextKind(d.kind) && d.state).length >= 2, run: () => compareDialog() },
+  compareSaved: { icon: 'compareSaved', label: 'action.compareSaved', enabled: () => onText() && isDirty(activeDoc()) && Boolean(activeDoc().savedDoc), run: () => compareWithSaved() },
+  indentGuides: { icon: 'indentGuides', label: 'action.indentGuides', checked: () => state.settings.indentGuides, run: () => updateSettings({ indentGuides: !state.settings.indentGuides }) },
+  changeHistory: { icon: 'changeHistory', label: 'action.changeHistory', checked: () => state.settings.changeHistory, run: () => updateSettings({ changeHistory: !state.settings.changeHistory }) },
+  monitor: { icon: 'monitor', label: 'action.monitor', enabled: () => desktop && onText() && Boolean(activeDoc().path) && !activeDoc().web, checked: () => state.monitor.has(activeDoc()?.id), run: () => toggleMonitor() },
+  macroSave: { icon: 'macroSave', label: 'action.macroSave', enabled: () => !editor.recording && editor.lastMacro.length > 0, run: () => saveMacroDialog() },
+  runCommand: { icon: 'runCommand', label: 'action.runCommand', key: 'Ctrl+F5', enabled: () => desktop, run: () => runDialog() },
+  defineLanguage: { icon: 'defineLanguage', label: 'action.defineLanguage', run: () => openLanguageEditor() },
+  pluginManager: { icon: 'plugin', label: 'action.pluginManager', run: () => openPluginManager() },
   bookmarkClear: { icon: 'bookmarkClear', label: 'action.bookmarkClear', enabled: onText, run: () => { clearBookmarks(editor.view); afterBookmarks(); } },
   readOnly: { icon: 'lock', label: 'action.readOnly', enabled: onText, checked: () => Boolean(activeDoc()?.readOnly), run: () => toggleReadOnly() },
   // format
@@ -283,6 +331,9 @@ const commands = {
   viewPreview: { icon: 'viewPreview', label: 'action.viewPreview', enabled: hasPreview, checked: () => hasPreview() && modeFor(activeDoc()) === 'preview', run: () => setViewMode('preview') },
   viewGrid: { icon: 'gridView', label: 'action.viewGrid', key: 'Ctrl+Shift+G', enabled: () => isTableDoc(activeDoc()) && !state.showStart, checked: () => inGrid(), run: () => toggleGridView() },
   viewWysiwyg: { icon: 'wysiwyg', label: 'action.viewWysiwyg', key: 'Ctrl+Shift+W', enabled: () => onText() && activeDoc().kind === 'markdown', checked: () => inWysiwyg(), run: () => setViewMode('wysiwyg') },
+  // Preview on / off: off shows the editor alone, on brings back the last preview layout (split by default).
+  togglePreview: { icon: 'previewToggle', label: 'action.togglePreview', enabled: hasPreview, checked: () => hasPreview() && ['split', 'preview'].includes(modeFor(activeDoc())), run: () => togglePreview() },
+  closePreview: { icon: 'close', label: 'action.closePreview', enabled: hasPreview, run: () => setViewMode('editor') },
   cycleView: { icon: 'viewSplit', label: 'action.cycleView', key: 'Ctrl+\\', enabled: hasPreview, run: () => setViewMode(nextMode()) },
   syncScroll: { icon: 'syncScroll', label: 'action.syncScroll', checked: () => state.settings.syncScroll, run: () => updateSettings({ syncScroll: !state.settings.syncScroll }) },
   leftPanel: { icon: 'panelLeft', label: 'action.leftPanel', key: 'Ctrl+Shift+B', checked: () => state.settings.leftOpen, run: () => updateSettings({ leftOpen: !state.settings.leftOpen }) },
@@ -293,6 +344,9 @@ const commands = {
   problems: { icon: 'problems', label: 'panel.problems', key: 'Ctrl+Shift+M', run: () => openPanelTab('bottom', 'problems') },
   statusBar: { icon: 'statusBar', label: 'action.statusBar', checked: () => state.settings.showStatusBar, run: () => updateSettings({ showStatusBar: !state.settings.showStatusBar }) },
   wordWrap: { icon: 'wrap', label: 'action.wordWrap', key: 'Alt+Z', checked: () => state.settings.wordWrap, run: () => updateSettings({ wordWrap: !state.settings.wordWrap }) },
+  // The right panel's Structure tab (Markdown documents): on shows it, off closes the panel.
+  structure: { icon: 'structure', label: 'action.structure', enabled: () => onText() && activeDoc().kind === 'markdown', checked: () => state.settings.rightOpen && state.settings.rightTab === 'structure', run: () => (state.settings.rightOpen && state.settings.rightTab === 'structure' ? updateSettings({ rightOpen: false }) : openPanelTab('right', 'structure')) },
+  columnRuler: { icon: 'columnRuler', label: 'action.columnRuler', checked: () => state.settings.columnRuler, run: () => updateSettings({ columnRuler: !state.settings.columnRuler }) },
   minimap: { icon: 'minimap', label: 'action.minimap', checked: () => state.settings.minimap, run: () => updateSettings({ minimap: !state.settings.minimap }) },
   lineNumbers: { icon: 'lineNumbers', label: 'action.lineNumbers', checked: () => state.settings.lineNumbers, run: () => updateSettings({ lineNumbers: !state.settings.lineNumbers }) },
   activeLine: { icon: 'activeLine', label: 'action.activeLine', checked: () => state.settings.highlightActiveLine, run: () => updateSettings({ highlightActiveLine: !state.settings.highlightActiveLine }) },
@@ -349,6 +403,9 @@ function syntaxItems() {
     { label: t('syntax.auto'), icon: 'refresh', checked: !current, disabled: !onText(), run: () => setSyntax(null) },
     { label: t('syntax.plain'), icon: 'txtFile', checked: current === 'plain', disabled: !onText(), run: () => setSyntax('plain') },
     'sep',
+    ...menuItems(['defineLanguage']),
+    ...loadLanguages().map((def) => ({ label: def.name, icon: 'defineLanguage', tip: def.extensions.map((e) => `.${e}`).join(' '), checked: current === UDL_PREFIX + def.name, disabled: !onText(), run: () => setSyntax(UDL_PREFIX + def.name) })),
+    'sep',
     ...[...groups].map(([letter, names]) => ({ label: letter, icon: 'syntax', items: names.map((name) => ({ label: name, checked: current === name, disabled: !onText(), run: () => setSyntax(name) })) })),
   ];
 }
@@ -369,12 +426,13 @@ function menus() {
       { label: t('action.newFromTemplate'), icon: 'template', items: templateItems },
       ...menuItems(['pasteNew', 'sep', 'open', 'openFolder', 'openAsHex']),
       { label: t('action.openRecent'), icon: 'recent', items: recentItems },
-      ...menuItems(['reload', 'sep', 'save', 'saveAs', 'saveAll', 'sep', 'exportHtml', 'copyHtml', 'openInBrowser', 'print', 'sep', 'closeTab', 'closeAll', 'sep', 'home', 'exit']),
+      ...menuItems(['reload', 'sep', 'save', 'saveAs', 'saveAll', 'sep', { label: t('action.exportMenu'), icon: 'exportFile', items: menuItems(EXPORTS) }, 'copyHtml', 'openInBrowser', 'print', 'sep', 'closeTab', 'closeAll', 'sep', 'home', 'exit']),
     ],
     edit: [
       ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'selectAll', 'sep', 'find', 'replace', 'findInFiles', 'gotoLine', 'sep', 'duplicateLine', 'toggleComment', 'indentMore', 'indentLess', 'sep']),
-      { label: t('submenu.bookmarks'), icon: 'bookmark', items: menuItems(['bookmarkToggle', 'bookmarkNext', 'bookmarkPrev', 'bookmarkClear']) },
-      ...menuItems(['sep', 'readOnly']),
+      { label: t('submenu.bookmarks'), icon: 'bookmark', items: menuItems(['bookmarkToggle', 'bookmarkNext', 'bookmarkPrev', 'bookmarkClear', 'sep', 'bookmarkCut', 'bookmarkCopy', 'bookmarkPaste', 'bookmarkDelete', 'bookmarkDeleteOthers', 'bookmarkInvert']) },
+      { label: t('submenu.marks'), icon: 'markStyle1', items: [...menuItems(['markStyle1', 'markStyle2', 'markStyle3', 'markStyle4', 'markStyle5', 'sep', 'markNext', 'markPrev', 'sep']), { label: t('submenu.markClear'), icon: 'markClear', items: menuItems(['markClear1', 'markClear2', 'markClear3', 'markClear4', 'markClear5', 'sep', 'markClear']) }] },
+      ...menuItems(['columnEditor', 'sep', 'readOnly']),
     ],
     format: menuItems(['bold', 'italic', 'strike', 'inlineCode', 'sep', 'heading1', 'heading2', 'heading3', 'heading4', 'paragraph', 'sep', 'bulletList', 'orderedList', 'taskList', 'quote']),
     insert: menuItems(['link', 'image', 'table', 'codeBlock', 'hr', 'footnote', 'sep', 'dateTime']),
@@ -384,7 +442,10 @@ function menus() {
       { label: t('submenu.whitespace'), icon: 'whitespace', items: menuItems(['tabsToSpaces', 'spacesToTabs']) },
       { label: t('submenu.encode'), icon: 'encodeTool', items: menuItems(['base64Encode', 'base64Decode', 'sep', 'urlEncode', 'urlDecode', 'sep', 'escapeHtml', 'unescapeHtml', 'sep', 'hashSelection']) },
       'sep',
-      ...menuItems(['formatHtml', 'stats', 'sep', 'spellCheck']),
+      ...menuItems(['formatHtml', 'stats', 'sep', 'compare', 'compareSaved', 'sep']),
+      { label: t('submenu.run'), icon: 'runCommand', items: [...menuItems(['runCommand']), ...(runHistory().length ? ['sep', ...runHistory().map((command) => ({ label: command, icon: 'terminal', tip: command, disabled: !desktop, run: () => runCommandLine(command, state.runCapture ?? true) }))] : [])] },
+      { label: t('submenu.plugins'), icon: 'plugin', items: [...menuItems(['pluginManager']), ...pluginMenuItems()] },
+      ...menuItems(['sep', 'spellCheck']),
       { label: t('submenu.spellLanguages'), icon: 'globe', items: spellLangs },
       ...menuItems(['userDictionary', 'sep']),
       { label: t('submenu.syntax'), icon: 'syntax', items: syntaxItems() },
@@ -392,9 +453,13 @@ function menus() {
       { label: t('submenu.encoding'), icon: 'encoding', items: encodings },
       { label: t('submenu.eol'), icon: 'lineEnding', items: eols },
     ],
-    macro: menuItems(['macroRecord', 'macroStop', 'sep', 'macroPlay', 'macroRepeat']),
+    macro: [
+      ...menuItems(['macroRecord', 'macroStop', 'sep', 'macroPlay', 'macroRepeat', 'sep', 'macroSave']),
+      { label: t('macro.saved'), icon: 'macroSaved', items: savedMacros().length ? savedMacros().map((m) => ({ label: m.name, icon: 'macroPlay', disabled: !canEdit() || editor.recording, run: () => runSavedMacro(m) })) : [{ label: t('macro.noneSaved'), icon: 'info', disabled: true }] },
+      { label: t('macro.delete'), icon: 'trash', disabled: !savedMacros().length, items: savedMacros().map((m) => ({ label: m.name, icon: 'trash', danger: true, run: () => deleteMacro(m.name) })) },
+    ],
     view: [
-      ...menuItems(['viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'viewGrid', 'syncScroll', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'explorer', 'outline', 'problems', 'sep', 'wordWrap', 'spellCheck', 'minimap', 'lineNumbers', 'activeLine', 'whitespace', 'inlineImages', 'sep', 'foldAll', 'unfoldAll', 'sep', 'zoomIn', 'zoomOut', 'zoomReset', 'sep']),
+      ...menuItems(['togglePreview', 'viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'viewGrid', 'syncScroll', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'explorer', 'outline', 'structure', 'problems', 'sep', 'splitEditor', 'monitor', 'sep', 'wordWrap', 'spellCheck', 'minimap', 'columnRuler', 'indentGuides', 'changeHistory', 'lineNumbers', 'activeLine', 'whitespace', 'inlineImages', 'sep', 'foldAll', 'unfoldAll', 'sep', 'zoomIn', 'zoomOut', 'zoomReset', 'sep']),
       { label: t('submenu.previewStyle'), icon: 'viewPreview', items: styles },
       { label: `${t('action.themeChoose')}…`, icon: 'palette', run: () => themeMenu() },
       ...menuItems(['language', 'focusMode', 'alwaysOnTop', 'sep', 'settings']),
@@ -437,7 +502,7 @@ function renderShell() {
           <div id="editor-area">
             <div id="editor-pane"></div>
             <div class="splitter vertical" data-split="preview" title="${escapeHtml(t('tip.previewSplitter'))}" role="separator" aria-orientation="vertical"></div>
-            <div id="preview-pane"><div class="pane-head">${icon('viewPreview')}<span>${escapeHtml(t('panel.preview'))}</span><span class="grow"></span><span class="pane-note"></span></div></div>
+            <div id="preview-pane"><div class="pane-head">${icon('viewPreview')}<span>${escapeHtml(t('panel.preview'))}</span><span class="grow"></span><span class="pane-note"></span><button class="pane-close" data-command="closePreview" title="${escapeHtml(t('action.closePreview'))}" aria-label="${escapeHtml(t('action.closePreview'))}">${icon('close')}<span>${escapeHtml(t('action.close'))}</span></button></div></div>
             <div id="wysiwyg-pane" title="${escapeHtml(t('wysiwyg.note'))}">${mdTagBarHtml()}</div>
             <div id="grid-pane"></div>
           </div>
@@ -453,7 +518,8 @@ function renderShell() {
     </main>
     <footer id="statusbar" role="status"></footer>
     <div class="resize-grip ${desktop ? '' : 'static'}" ${desktop ? 'data-resize-grip' : 'aria-hidden="true"'} title="${escapeHtml(t('tip.resize'))}" aria-label="${escapeHtml(t('tip.resize'))}" role="separator">${GRIP_DOTS}</div>`;
-  root.querySelector('#editor-pane').appendChild(editorHost);
+  root.querySelector('#editor-pane').append(editorHost, splitHost);
+  root.querySelector('#editor-pane').classList.toggle('split-on', Boolean(split?.open));
   root.querySelector('#preview-pane').appendChild(previewHost);
   root.querySelector('#wysiwyg-pane').appendChild(wysiwygHost);
   root.querySelector('#grid-pane').appendChild(sheetHost);
@@ -470,9 +536,20 @@ function createViews() {
   editor = new TextEditor(editorHost, {
     onChange: (doc) => onDocChanged(doc),
     onCursor: () => { renderStatus(); markPreviewLine(); highlightOutline(); scheduleInfo(); },
-    onScroll: () => syncFromEditor(),
+    onScroll: () => { syncFromEditor(); split?.followScroll('main'); },
     onKey: (event) => handleShortcut(event),
+    onLocalChange: (doc, changes) => split?.receive(doc, changes),
     onSpell: (doc) => { if (doc === activeDoc()) scheduleProblems(0); },
+  });
+  split = new SplitView(splitHost, {
+    main: () => editor,
+    docs: () => state.docs.filter((d) => isTextKind(d.kind) && d.state),
+    settings: () => state.settings,
+    dark: () => isDark(),
+    onChanged: (doc) => { refreshTabState(doc); saveSessionSoon(); },
+    onClose: () => toggleSplit(false),
+    get labels() { return { title: t('split.title'), pick: t('split.pick'), sync: t('split.sync'), syncShort: t('split.syncShort'), close: t('split.close'), closeShort: t('action.close') }; },
+    icon: (name) => icon(name),
   });
   preview = new Preview(previewHost, {
     fileUrl: (path) => native.fileUrl(path),
@@ -523,6 +600,7 @@ function createViews() {
 }
 
 function renderAll() {
+  if (split?.open) { split.refreshPicker(); split.resync(); }
   const doc = activeDoc();
   const onStart = state.showStart || !doc;
   const s = state.settings;
@@ -569,11 +647,14 @@ function renderMenubar() {
   const brand = `<div class="app-brand" data-window-drag title="${escapeHtml(`MyTextMaster v${VERSION}`)}"><img class="app-brand-icon" src="${appIconUrl}" alt="" data-window-drag /><span class="app-brand-name" data-window-drag>MyTextMaster</span><span class="app-brand-version" data-window-drag>v${escapeHtml(VERSION)}</span></div>`;
   const button = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}</button>`;
   const controls = desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? button('maximize', 'winRestore', 'window.restore') : button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : '';
+  // Left / bottom / right panel toggles sit just left of the minimize button.
+  const panels = `<div class="menubar-panels tool-group">${PANEL_TOGGLES.map((id) => `<button class="tool-button" data-command="${id}" title="${escapeHtml(commandTip(id))}" aria-label="${escapeHtml(t(commands[id].label))}">${icon(commands[id].icon)}</button>`).join('')}</div>`;
   const open = menuKey();
   const recording = editor?.recording ? `<span class="macro-recording" title="${escapeHtml(t('notice.macroRecording'))}">${icon('macroRecord')}<span>REC</span></span>` : '';
   menubar.innerHTML = brand + home + Object.keys(MENU_ICONS).map((name) => `
     <button class="menubar-item ${open === name ? 'open' : ''}" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${escapeHtml(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${escapeHtml(t(`menu.${name}`))}</span></button>`).join('')
-    + `${recording}<div class="menubar-drag" data-window-drag></div>${controls}`;
+    + `${recording}<div class="menubar-drag" data-window-drag></div>${panels}${controls}`;
+  renderToolbarState();
 }
 
 function openMenubarMenu(name) {
@@ -598,11 +679,11 @@ const TOOLBAR = [
   ['undo', 'redo', 'find'],
   ['bold', 'italic', 'inlineCode', 'headingMenu', 'bulletList', 'orderedList', 'taskList'],
   ['link', 'image', 'table'],
-  ['viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'viewGrid', 'syncScroll'],
-  ['leftPanel', 'bottomPanel', 'rightPanel'],
-  ['wordWrap', 'spellCheck', 'minimap', 'zoom', 'exportHtml'],
+  ['togglePreview', 'viewEditor', 'viewSplit', 'viewPreview', 'viewWysiwyg', 'viewGrid', 'syncScroll'],
+  ['wordWrap', 'spellCheck', 'minimap', 'columnRuler', 'zoom', 'exportMenu'],
 ];
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
+const PANEL_TOGGLES = ['leftPanel', 'bottomPanel', 'rightPanel'];
 
 function toolbarAnchor(id) {
   return root.querySelector(`#toolbar [data-command="${id}"]`) ?? root.querySelector('#toolbar');
@@ -637,7 +718,7 @@ function renderToolbar() {
 }
 
 function renderToolbarState() {
-  for (const element of root.querySelectorAll('#toolbar [data-command]')) {
+  for (const element of root.querySelectorAll('#toolbar [data-command], #menubar .menubar-panels [data-command]')) {
     const id = element.dataset.command;
     element.disabled = !commandEnabled(id);
     const checked = commands[id]?.checked?.();
@@ -662,7 +743,7 @@ function updateMinimumWidth() {
     const toolbar = root.querySelector('#toolbar');
     if (!left || !right) return;
     const style = getComputedStyle(toolbar);
-    const menusWidth = [...root.querySelectorAll('.app-brand, #menubar > .menubar-item, .menubar-sep, .window-controls')].reduce((sum, el) => sum + el.offsetWidth + 2, 60);
+    const menusWidth = [...root.querySelectorAll('.app-brand, #menubar > .menubar-item, .menubar-sep, .menubar-panels, .window-controls')].reduce((sum, el) => sum + el.offsetWidth + 2, 60);
     const width = Math.ceil(Math.max(menusWidth, left.scrollWidth + right.scrollWidth + 24 + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 2));
     if (Math.abs(width - state.minWidth) < 1) return;
     state.minWidth = width;
@@ -681,7 +762,7 @@ function renderTabs() {
   const scroll = tabs.querySelector('.tab-strip')?.scrollLeft ?? 0;
   tabs.innerHTML = `
     <div class="tab-strip"><div class="tab-list" role="tablist" aria-label="${escapeHtml(t('tabs.documents'))}">
-      ${state.docs.map((doc) => `<div class="tab ${doc.id === state.activeId ? 'active' : ''} ${isDirty(doc) ? 'dirty' : ''}" role="tab" aria-selected="${doc.id === state.activeId}" data-tab="${doc.id}" title="${escapeHtml(doc.path ?? doc.name)}${isDirty(doc) ? ` (${escapeHtml(t('status.modified'))})` : ''}">${icon(KINDS[doc.kind]?.icon ?? 'file')}<span class="tab-name">${escapeHtml(doc.name)}</span>${doc.readOnly ? icon('lock', 'icon tiny') : ''}<span class="tab-dirty">●</span><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('action.closeTab'))}" aria-label="${escapeHtml(t('action.closeTab'))}">${icon('close')}</button></div>`).join('')}
+      ${state.docs.map((doc) => `<div class="tab ${doc.id === state.activeId ? 'active' : ''} ${isDirty(doc) ? 'dirty' : ''}" role="tab" aria-selected="${doc.id === state.activeId}" data-tab="${doc.id}" title="${escapeHtml(doc.path ?? doc.name)}${isDirty(doc) ? ` (${escapeHtml(t('status.modified'))})` : ''}">${icon(KINDS[doc.kind]?.icon ?? 'file')}<span class="tab-name">${escapeHtml(doc.name)}</span>${state.monitor.has(doc.id) ? icon('monitor', 'icon tiny tab-monitor') : doc.readOnly ? icon('lock', 'icon tiny') : ''}<span class="tab-dirty">●</span><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('action.closeTab'))}" aria-label="${escapeHtml(t('action.closeTab'))}">${icon('close')}</button></div>`).join('')}
     </div></div>
     <button class="tab-add" data-tab-add title="${escapeHtml(t('tip.newTab'))}" aria-label="${escapeHtml(t('tip.newTab'))}">${icon('plus')}</button>
     <div class="tab-nav">
@@ -765,9 +846,9 @@ function highlightOutline() {
 let infoTimer = 0;
 /** The information panel follows the cursor (line counter) without redrawing on every key. */
 function scheduleInfo() {
-  if (!state.settings.rightOpen || state.settings.rightTab !== 'info') return;
+  if (!state.settings.rightOpen || (state.settings.rightTab !== 'info' && state.settings.rightTab !== 'structure')) return;
   clearTimeout(infoTimer);
-  infoTimer = setTimeout(renderRightPanel, 150);
+  infoTimer = setTimeout(renderRightPanel, state.settings.rightTab === 'structure' ? 300 : 150);
 }
 
 function docInfo(doc) {
@@ -889,6 +970,7 @@ async function runSearch(form) {
   const data = new FormData(form);
   const s = state.search;
   s.query = String(data.get('query') ?? '');
+  s.replacement = String(data.get('replacement') ?? '');
   s.dir = String(data.get('dir') ?? '').trim();
   s.ext = String(data.get('ext') ?? '');
   s.caseSensitive = data.get('caseSensitive') === 'on';
@@ -1093,6 +1175,7 @@ async function mountDocument(doc) {
   viewerHost.hidden = doc.kind === 'hex';
   viewerHandle = null;
   if (doc.kind === 'hex') { hexEditor.show(doc); return; }
+  if (doc.kind === 'compare') { viewerHost.innerHTML = ''; viewerHost.dataset.kind = 'compare'; viewerHandle = showCompare(viewerHost, doc, compareHooks(doc)); return; }
   viewerHandle = showViewer(viewerHost, doc, {
     notify,
     status: () => {},
@@ -1239,6 +1322,7 @@ async function reloadDocument(doc, ask) {
   const data = await native.readFile({ path: doc.path });
   const decoded = decodeText(data.text);
   editor.setText(doc, decoded.text);
+  editor.resetChanges(doc);
   doc.savedDoc = doc.state.doc;
   doc.encoding = data.encoding;
   doc.eol = decoded.eol;
@@ -1296,6 +1380,7 @@ async function saveDocument(doc, { as = false } = {}) {
     if (result.downloaded) notify('info', t('notice.downloaded', { name: doc.name }));
   }
   doc.savedDoc = doc.state.doc;
+  editor.markSaved(doc);
   doc.sample = null;
   remember(doc);
   refreshTabState(doc);
@@ -1352,6 +1437,8 @@ async function closeDocument(doc) {
   const index = state.docs.indexOf(doc);
   state.docs.splice(index, 1);
   if (editor.doc === doc) editor.doc = null;
+  if (state.monitor.has(doc.id)) stopMonitor(doc);
+  if (split?.doc === doc) { const other = state.docs.find((d) => isTextKind(d.kind) && d.state); if (other) split.show(other); else toggleSplit(false); }
   if (doc.url?.startsWith('blob:')) URL.revokeObjectURL(doc.url);
   if (state.activeId === doc.id) {
     viewerHandle?.stop?.();
@@ -1395,7 +1482,7 @@ async function setSyntax(name) {
   doc.syntax = name;
   await editor.setLanguage(doc);
   renderAll();
-  notify('info', t('notice.syntax', { name: name === 'plain' ? t('syntax.plain') : name ?? t('syntax.auto') }));
+  notify('info', t('notice.syntax', { name: name === 'plain' ? t('syntax.plain') : name?.startsWith(UDL_PREFIX) ? name.slice(UDL_PREFIX.length) : name ?? t('syntax.auto') }));
 }
 
 function setEncoding(encoding) {
@@ -1717,7 +1804,15 @@ function nextMode() {
   return order[(order.indexOf(modeFor(doc)) + 1) % order.length];
 }
 
+function togglePreview() {
+  const mode = modeFor(activeDoc());
+  if (mode === 'split' || mode === 'preview') setViewMode('editor');
+  else setViewMode(state.lastPreviewMode ?? 'split');
+}
+
 function setViewMode(mode) {
+  const current = modeFor(activeDoc());
+  if (current === 'split' || current === 'preview') state.lastPreviewMode = current;
   if (inWysiwyg() && mode !== 'wysiwyg') wysiwyg.flush();
   updateSettings({ viewMode: mode });
   notify('info', t(`notice.view.${mode}`));
@@ -1924,6 +2019,65 @@ async function exportHtml() {
   if (path) notify('success', t('notice.exported', { name: baseName(path) }));
 }
 
+/** The file name next to the document with another extension (a plain name for new and browser documents). */
+function exportName(doc, ext) {
+  const name = `${doc.name.replace(/\.[^.]+$/, '')}.${ext}`;
+  return doc.path && !doc.web ? joinPath(dirName(doc.path), name) : name;
+}
+
+/** Export menu (toolbar and File → Export): one document in the formats people pass around. */
+const EXPORTS = ['exportHtml', 'exportMarkdown', 'exportPdf', 'exportDocx', 'exportText'];
+
+/** Markdown: the Markdown text itself, HTML turned into Markdown, plain text as it is. */
+async function exportMarkdown() {
+  const doc = activeDoc();
+  if (inWysiwyg()) wysiwyg.flush();
+  const text = editor.text(doc);
+  const markdown = doc.kind === 'html' ? htmlToMarkdown(DOMPurify.sanitize(new DOMParser().parseFromString(text, 'text/html').body.innerHTML)) : text;
+  const path = await native.exportAs(exportName(doc, 'md'), t('filter.markdown'), ['md', 'markdown'], markdown, 'text/markdown;charset=utf-8');
+  if (path) notify('success', t('notice.exported', { name: baseName(path) }));
+}
+
+/** Plain text: what the reader sees (no Markdown marks or tags). */
+async function exportText() {
+  const doc = activeDoc();
+  if (inWysiwyg()) wysiwyg.flush();
+  let text = editor.text(doc);
+  if (doc.kind === 'markdown' || doc.kind === 'html') {
+    const html = doc.kind === 'markdown' ? markdownToHtml(text, { lines: false }) : text;
+    const holder = document.createElement('div');
+    holder.style.cssText = 'position:fixed;left:-99999px;top:0;width:800px;white-space:normal';
+    holder.innerHTML = DOMPurify.sanitize(new DOMParser().parseFromString(html, 'text/html').body.innerHTML);
+    document.body.appendChild(holder);
+    text = holder.innerText.replace(/\n{3,}/g, '\n\n').trim() + '\n';
+    holder.remove();
+  }
+  const path = await native.exportAs(exportName(doc, 'txt'), t('filter.text'), ['txt'], text, 'text/plain;charset=utf-8');
+  if (path) notify('success', t('notice.exported', { name: baseName(path) }));
+}
+
+/** PDF: the pages as printed with the last print settings (paper, margins, scale). In the browser: the print dialog's "Save as PDF". */
+async function exportPdfFile() {
+  const doc = activeDoc();
+  const page = await printablePage(doc);
+  if (!desktop) { notify('info', t('export.pdfBrowser')); reportPrint(await openPrint({ html: page, title: doc.name }), doc.name); return; }
+  const path = await native.chooseSaveAs(exportName(doc, 'pdf'), 'PDF', ['pdf']);
+  if (!path) return;
+  const result = await exportPdf({ html: page, title: doc.name, path });
+  if (typeof result === 'string' && result.startsWith('pdf:')) notify('success', t('notice.exported', { name: baseName(path) }));
+  else reportPrint(result, doc.name);
+}
+
+/** DOCX: headings, lists, tables, code, links and pictures with standard named styles (domain/docx.js). */
+async function exportDocx() {
+  const doc = activeDoc();
+  if (inWysiwyg()) wysiwyg.flush();
+  const page = await printablePage(doc);
+  const bytes = await htmlToDocx(page, { title: doc.name.replace(/\.[^.]+$/, ''), lang: lang(), loadImage: browserImageLoader });
+  const path = await native.exportAs(exportName(doc, 'docx'), t('export.docx'), ['docx'], bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  if (path) notify('success', t('notice.exported', { name: baseName(path) }));
+}
+
 async function copyHtml() {
   const doc = activeDoc();
   const html = DOMPurify.sanitize(markdownToHtml(editor.text(doc), { lines: false }));
@@ -1938,6 +2092,11 @@ async function copyHtml() {
  */
 async function printDocument() {
   const doc = activeDoc();
+  reportPrint(await openPrint({ html: await printablePage(doc), title: doc.name }), doc.name);
+}
+
+/** The document as a page of its own (print, PDF and Word): pictures next to the document get loadable addresses. */
+async function printablePage(doc) {
   let page;
   if (doc.kind === 'image') page = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title><style>body{margin:0;display:grid;place-items:center}img{max-width:100%;max-height:100vh}</style></head><body><img src="${escapeHtml(doc.url)}"></body></html>`;
   else {
@@ -1950,8 +2109,415 @@ async function printDocument() {
     await preview.fixUrls(parsed, doc);
     page = `<!doctype html>\n${parsed.documentElement.outerHTML}`;
   }
-  const result = await openPrint({ html: page, title: doc.name });
-  if (result === 'printed') log('info', t('print.sent', { name: doc.name }));
+  return page;
+}
+
+/** What the print window answered: printed, a PDF written, or an error. */
+function reportPrint(result, name) {
+  if (result === 'printed') log('info', t('print.sent', { name }));
+  else if (typeof result === 'string' && result.startsWith('pdf:')) notify('success', t('print.savedPdf', { name: baseName(result.slice(4)) }));
+  else if (typeof result === 'string' && result.startsWith('error:')) notify('error', t('print.error', { message: result.slice(6) }));
+}
+
+// ───────────────────────── text editor tools (split view, compare, style marks, column editor,
+// bookmarked lines, monitoring, saved macros, Run, user languages, plugins, replace in files)
+
+const splitHost = Object.assign(document.createElement('div'), { id: 'split-pane', hidden: true });
+
+/** View › Split editor: the other view on (the active document) or off. */
+async function toggleSplit(on = !split?.open) {
+  const pane = root.querySelector('#editor-pane');
+  if (!on) {
+    split.close();
+    splitHost.hidden = true;
+    pane?.classList.remove('split-on');
+    renderToolbarState();
+    focusDocument();
+    return;
+  }
+  const doc = onText() ? activeDoc() : state.docs.find((d) => isTextKind(d.kind) && d.state);
+  if (!doc) return;
+  if (inWysiwyg()) wysiwyg.flush();
+  splitHost.hidden = false;
+  pane?.classList.add('split-on');
+  await split.show(doc);
+  renderToolbarState();
+}
+
+/** Search › Mark with style n: every occurrence of the selection (or the word at the cursor). */
+function markStyle(n) {
+  leaveWysiwyg();
+  const count = markWithStyle(editor.view, n);
+  if (count) notify('info', t('marks.marked', { n: count, style: n })); else notify('info', t('marks.nothing'));
+  editor.focus();
+}
+
+// Column editor: the same text or a number sequence down a column.
+let columnLast = { mode: 'number', text: '', start: 1, step: 1, repeat: 1, base: '10', pad: 'none' };
+async function columnEditorDialog() {
+  leaveWysiwyg();
+  const values = await formDialog({
+    title: t('column.title'), icon: 'columnEditor', width: 480, ok: t('column.apply'), note: t('column.note'),
+    fields: [
+      { id: 'mode', type: 'select', label: t('column.mode'), icon: 'columnEditor', value: columnLast.mode, options: [['text', t('column.text')], ['number', t('column.number')]] },
+      { id: 'text', label: t('column.insertText'), icon: 'textTool', value: columnLast.text, placeholder: t('column.textHint') },
+      { id: 'start', type: 'number', label: t('column.start'), icon: 'listOrdered', value: columnLast.start },
+      { id: 'step', type: 'number', label: t('column.step'), icon: 'plus', value: columnLast.step },
+      { id: 'repeat', type: 'number', label: t('column.repeat'), icon: 'macroRepeat', value: columnLast.repeat, min: 1 },
+      { id: 'base', type: 'select', label: t('column.base'), icon: 'hexFile', value: columnLast.base, options: [['10', t('column.dec')], ['16', t('column.hex')], ['8', t('column.oct')], ['2', t('column.bin')]] },
+      { id: 'pad', type: 'select', label: t('column.pad'), icon: 'whitespace', value: columnLast.pad, options: [['none', t('column.padNone')], ['zeros', t('column.padZeros')], ['spaces', t('column.padSpaces')]] },
+    ],
+  });
+  if (!values) return;
+  columnLast = values;
+  applyColumn({ ...values, base: Number(values.base) });
+}
+
+/** The column editor's values at the cursor's column: on each selected line, or from the cursor's line to the end. */
+function applyColumn(options) {
+  const view = editor.view;
+  const st = view.state;
+  const tab = st.tabSize;
+  let targets;
+  if (st.selection.ranges.length > 1) targets = st.selection.ranges.map((r) => ({ from: r.from, to: r.to, pad: 0 }));
+  else {
+    const r = st.selection.main;
+    const first = st.doc.lineAt(r.from);
+    const last = r.from === r.to ? st.doc.lines : st.doc.lineAt(r.to).number;
+    const column = visualColumn(first.text, r.from - first.from, tab);
+    targets = [];
+    for (let n = first.number; n <= last; n += 1) {
+      const line = st.doc.line(n);
+      const { offset, pad } = offsetAtColumn(line.text, column, tab);
+      targets.push({ from: line.from + offset, to: line.from + offset, pad });
+    }
+  }
+  const values = columnValues(targets.length, options);
+  view.dispatch({ changes: targets.map((tg, i) => ({ from: tg.from, to: tg.to, insert: ' '.repeat(tg.pad) + values[i] })), userEvent: 'input', scrollIntoView: true });
+  notify('info', t('column.done', { n: targets.length }));
+  editor.focus();
+}
+
+/** Search › Bookmarks: cut, copy, paste over, delete the bookmarked lines; delete the others; invert. */
+async function bookmarkedLines(kind) {
+  leaveWysiwyg();
+  const view = editor.view;
+  const st = view.state;
+  const marked = bookmarkLines(st);
+  const all = Array.from({ length: st.doc.lines }, (_, i) => i + 1);
+  if (kind === 'invert') { setBookmarkLines(view, all.filter((n) => !marked.includes(n))); afterBookmarks(); return; }
+  if (!marked.length) { notify('info', t('bookmarks.none')); return; }
+  const lineText = (n) => st.doc.line(n).text;
+  if (kind === 'copy' || kind === 'cut') {
+    await copyText(marked.map(lineText).join(activeDoc().eol === 'crlf' ? '\r\n' : '\n'));
+    notify('success', t('bookmarks.copied', { n: marked.length }));
+    if (kind === 'copy') return;
+  }
+  if (kind === 'paste') {
+    const clip = (await readClipboard().catch(() => '')) ?? '';
+    view.dispatch({ changes: marked.map((n) => ({ from: st.doc.line(n).from, to: st.doc.line(n).to, insert: clip.replace(/\r?\n$/, '') })), userEvent: 'input.paste' });
+    afterBookmarks();
+    return;
+  }
+  // Delete runs of whole lines (with their line breaks).
+  const remove = kind === 'deleteOthers' ? all.filter((n) => !marked.includes(n)) : marked;
+  if (!remove.length) return;
+  const changes = [];
+  for (let i = 0; i < remove.length;) {
+    let j = i;
+    while (j + 1 < remove.length && remove[j + 1] === remove[j] + 1) j += 1;
+    const a = remove[i];
+    const b = remove[j];
+    if (b < st.doc.lines) changes.push({ from: st.doc.line(a).from, to: st.doc.line(b + 1).from });
+    else if (a > 1) changes.push({ from: st.doc.line(a - 1).to, to: st.doc.line(b).to });
+    else changes.push({ from: 0, to: st.doc.length });
+    i = j + 1;
+  }
+  view.dispatch({ changes, userEvent: 'delete' });
+  notify('info', t('bookmarks.deleted', { n: remove.length }));
+  afterBookmarks();
+}
+
+// Tools › Compare: two open documents, or the document with its saved version, side by side in a tab.
+async function compareDialog() {
+  const docs = state.docs.filter((d) => isTextKind(d.kind) && d.state);
+  if (docs.length < 2) { notify('info', t('compare.needTwo')); return; }
+  const active = onText() ? activeDoc() : docs[0];
+  const other = docs.find((d) => d !== active);
+  const values = await formDialog({
+    title: t('compare.title'), icon: 'compare', width: 520, ok: t('compare.run'),
+    fields: [
+      { id: 'left', type: 'select', label: t('compare.left'), icon: 'file', value: active.id, options: docs.map((d) => [d.id, d.name]) },
+      { id: 'right', type: 'select', label: t('compare.right'), icon: 'file', value: other.id, options: docs.map((d) => [d.id, d.name]) },
+      { id: 'ignoreCase', type: 'checkbox', label: t('compare.ignoreCase'), icon: 'caseUpper', value: false },
+      { id: 'ignoreSpace', type: 'checkbox', label: t('compare.ignoreSpace'), icon: 'whitespace', value: false },
+    ],
+  });
+  if (!values) return;
+  const left = docs.find((d) => String(d.id) === String(values.left));
+  const right = docs.find((d) => String(d.id) === String(values.right));
+  if (!left || !right || left === right) { notify('info', t('compare.pickTwo')); return; }
+  openCompare({ left: { id: left.id, name: left.name }, right: { id: right.id, name: right.name }, ignoreCase: values.ignoreCase, ignoreSpace: values.ignoreSpace });
+}
+
+function compareWithSaved() {
+  const doc = activeDoc();
+  openCompare({ left: { name: `${doc.name} (${t('compare.savedVersion')})`, text: doc.savedDoc?.toString() ?? '' }, right: { id: doc.id, name: doc.name }, ignoreCase: false, ignoreSpace: false });
+}
+
+function openCompare(spec) {
+  const doc = makeDoc({ name: `${spec.left.name} ↔ ${spec.right.name}`, kind: 'compare' });
+  doc.compare = spec;
+  state.docs.push(doc);
+  activate(doc);
+  return doc;
+}
+
+function compareHooks(doc) {
+  return {
+    textOf: (side) => {
+      const spec = doc.compare[side];
+      const source = spec.id !== undefined ? state.docs.find((d) => d.id === spec.id) : null;
+      return source?.state ? editor.text(source) : (spec.text ?? '');
+    },
+    open: (side, line) => {
+      const spec = doc.compare[side];
+      const source = spec.id !== undefined ? state.docs.find((d) => d.id === spec.id) : null;
+      if (!source) return;
+      activate(source);
+      requestAnimationFrame(() => editor.goToLine(line));
+    },
+  };
+}
+
+// View › Monitor (tail -f): the file is read again every second, the view stays at its end, editing is off.
+function toggleMonitor() {
+  const doc = activeDoc();
+  if (state.monitor.has(doc.id)) stopMonitor(doc); else startMonitor(doc);
+}
+
+function startMonitor(doc) {
+  doc.monitorReadOnly = doc.readOnly;
+  doc.readOnly = true;
+  editor.setReadOnly(doc);
+  let busy = false;
+  const tick = async () => {
+    if (busy) return;
+    if (!state.docs.includes(doc)) { stopMonitor(doc); return; }
+    busy = true;
+    try {
+      const stat = await native.fileStat(doc.path).catch(() => null);
+      if (!stat || (stat.mtime === doc.mtime && stat.size === doc.monitorSize)) return;
+      const data = await native.readFile({ path: doc.path });
+      const text = decodeText(data.text).text;
+      const old = editor.text(doc);
+      // Usually lines were added at the end: only those go in.
+      const changes = text.startsWith(old) ? { from: old.length, insert: text.slice(old.length) } : { from: 0, to: old.length, insert: text };
+      if (editor.doc === doc) editor.view.dispatch({ changes, selection: { anchor: text.length }, scrollIntoView: true });
+      else doc.state = doc.state.update({ changes }).state;
+      split?.receive(doc, changes);
+      doc.savedDoc = doc.state.doc;
+      doc.mtime = data.mtime;
+      doc.monitorSize = stat.size;
+      refreshTabState(doc);
+      if (doc === activeDoc()) { renderStatus(); scheduleInfo(); }
+    } finally { busy = false; }
+  };
+  doc.monitorSize = -1;
+  state.monitor.set(doc.id, setInterval(tick, 1000));
+  tick();
+  notify('info', t('monitor.on', { name: doc.name }));
+  renderAll();
+}
+
+function stopMonitor(doc) {
+  clearInterval(state.monitor.get(doc.id));
+  state.monitor.delete(doc.id);
+  if (!state.docs.includes(doc)) return;
+  doc.readOnly = Boolean(doc.monitorReadOnly);
+  editor.setReadOnly(doc);
+  notify('info', t('monitor.off', { name: doc.name }));
+  renderAll();
+}
+
+// Macro › Save: named macros kept for later sessions.
+const MACRO_STORE = 'mytextmaster.macros';
+function savedMacros() {
+  try { const list = JSON.parse(store.getItem(MACRO_STORE) ?? '[]'); return Array.isArray(list) ? list.filter((m) => m?.name && Array.isArray(m.steps)) : []; } catch { return []; }
+}
+const storeMacros = (list) => { try { store.setItem(MACRO_STORE, JSON.stringify(list)); } catch { /* full */ } };
+
+async function saveMacroDialog() {
+  const values = await formDialog({ title: t('action.macroSave'), icon: 'macroSave', ok: t('action.save'), fields: [{ id: 'name', label: t('macro.name'), icon: 'macroSaved', value: '', autofocus: true, placeholder: t('macro.namePlaceholder') }] });
+  const name = values?.name?.trim();
+  if (!name) return;
+  storeMacros([...savedMacros().filter((m) => m.name !== name), { name, steps: editor.lastMacro }]);
+  notify('success', t('macro.savedAs', { name }));
+}
+
+function runSavedMacro(macro) {
+  leaveWysiwyg();
+  editor.lastMacro = macro.steps;
+  editor.playMacro(1);
+}
+
+function deleteMacro(name) {
+  storeMacros(savedMacros().filter((m) => m.name !== name));
+  notify('info', t('macro.deleted', { name }));
+}
+
+// Tools › Run: a command line with the document's variables, its output in the log.
+const RUN_STORE = 'mytextmaster.run';
+function runHistory() {
+  try { const list = JSON.parse(store.getItem(RUN_STORE) ?? '[]'); return Array.isArray(list) ? list.filter((c) => typeof c === 'string').slice(0, 12) : []; } catch { return []; }
+}
+
+/** $(FULL_CURRENT_PATH) and the other variables of the Run command. */
+function runVariables() {
+  const doc = activeDoc();
+  const path = doc?.path && !doc.web ? doc.path : '';
+  const name = path ? baseName(path) : doc?.name ?? '';
+  const dot = name.lastIndexOf('.');
+  let word = '';
+  if (onText() && editor.doc === doc) {
+    const sel = editor.selection();
+    if (sel.text) word = sel.text;
+    else { const at = editor.view.state.wordAt(sel.from); word = at ? editor.view.state.sliceDoc(at.from, at.to) : ''; }
+  }
+  const cursor = onText() ? editor.cursorInfo() : null;
+  return {
+    FULL_CURRENT_PATH: path, CURRENT_DIRECTORY: path ? dirName(path) : '', FILE_NAME: name, NAME_PART: dot > 0 ? name.slice(0, dot) : name,
+    EXT_PART: dot > 0 ? name.slice(dot) : '', CURRENT_WORD: word, CURRENT_LINE: cursor ? String(cursor.line) : '', CURRENT_COLUMN: cursor ? String(cursor.col) : '',
+  };
+}
+
+const expandRunVariables = (command, vars) => command.replace(/\$\(([A-Z_]+)\)/g, (match, key) => (key in vars ? vars[key] : match));
+
+async function runDialog() {
+  const history = runHistory();
+  const values = await formDialog({
+    title: t('run.title'), icon: 'runCommand', width: 600, ok: t('run.run'), note: t('run.note'),
+    fields: [
+      { id: 'command', label: t('run.command'), icon: 'terminal', value: history[0] ?? '', autofocus: true, placeholder: 'notepad "$(FULL_CURRENT_PATH)"' },
+      { id: 'capture', type: 'checkbox', label: t('run.capture'), icon: 'logList', value: state.runCapture ?? true },
+    ],
+  });
+  if (!values?.command?.trim()) return;
+  state.runCapture = values.capture;
+  await runCommandLine(values.command.trim(), values.capture);
+}
+
+async function runCommandLine(command, capture = true) {
+  try { store.setItem(RUN_STORE, JSON.stringify([command, ...runHistory().filter((c) => c !== command)].slice(0, 12))); } catch { /* full */ }
+  const line = expandRunVariables(command, runVariables());
+  const doc = activeDoc();
+  const cwd = doc?.path && !doc.web ? dirName(doc.path) : state.explorer.root || '';
+  log('info', t('run.started', { command: line }));
+  try {
+    const result = await native.runCommand(line, cwd, capture);
+    if (!capture) return;
+    const lines = (text) => text.replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim()).slice(0, 500);
+    for (const out of lines(result.stdout)) log('info', out);
+    for (const err of lines(result.stderr)) log('warning', err);
+    log(result.code === 0 ? 'success' : 'error', t('run.finished', { code: result.code ?? '—' }));
+    openPanelTab('bottom', 'log');
+  } catch (error) {
+    log('error', String(error?.message ?? error));
+    showError(error);
+  }
+}
+
+// Tools › Language › Define your language…
+async function openLanguageEditor() {
+  const result = useWindows() ? await runInWindow('udl', {}, { title: t('udl.title'), width: 900, height: 640, resizable: true, fixed: true }) : await renderLanguageEditor();
+  if (result !== 'changed') return;
+  for (const doc of state.docs) if (isTextKind(doc.kind) && doc.state) await editor.setLanguage(doc);
+  if (split?.open) split.reconfigure();
+  renderAll();
+}
+
+// Tools › Plugins.
+let plugins = loadPlugins();
+async function openPluginManager() {
+  if (useWindows()) await runInWindow('plugins', {}, { title: t('plugins.title'), width: 620, height: 420 });
+  else await renderPluginManager({ chooseFile: () => native.chooseScriptText() });
+  plugins = loadPlugins();
+  renderAll();
+}
+
+function pluginMenuItems() {
+  const enabled = plugins.filter((p) => p.enabled);
+  if (!enabled.length) return [];
+  return ['sep', ...enabled.map((p) => ({ label: p.name, icon: 'plugin', items: p.commands.map((c) => ({ label: c.label, icon: 'runCommand', disabled: !canEdit(), run: () => runPlugin(p, c) })) }))];
+}
+
+async function runPlugin(plugin, command) {
+  leaveWysiwyg();
+  const doc = activeDoc();
+  const view = editor.view;
+  const st = view.state;
+  const main = st.selection.main;
+  const ctx = {
+    text: st.doc.toString(), selection: { from: main.from, to: main.to, text: st.sliceDoc(main.from, main.to) },
+    selections: st.selection.ranges.map((r) => ({ from: r.from, to: r.to })), fileName: doc.name,
+    language: languageName(doc.kind, doc.name, doc.syntax) ?? 'text', eol: '\n',
+  };
+  try {
+    const result = await runPluginCommand(plugin.source, command.id, ctx);
+    if (editor.doc !== doc) return;
+    if (typeof result.text === 'string') {
+      const change = minimalChange(view.state.doc.toString(), result.text);
+      if (change) view.dispatch({ changes: change, userEvent: 'input' });
+    } else if (typeof result.replaceSelection === 'string') view.dispatch(view.state.replaceSelection(result.replaceSelection));
+    else if (typeof result.insert === 'string') editor.insert(result.insert);
+    if (result.message) notify('info', String(result.message));
+    if (result.log) log('info', String(result.log));
+  } catch (error) {
+    notify('error', t('plugins.failed', { name: plugin.name, message: error.message }));
+  }
+}
+
+// Find in files › Replace all: open documents are changed in the editor (undo works, saving is up to you),
+// the other files on disk (their encodings kept).
+function replaceInDoc(doc, query, replacement, caseSensitive, wholeWord) {
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(wholeWord ? `(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])` : escaped, `gu${caseSensitive ? '' : 'i'}`);
+  const changes = [...editor.text(doc).matchAll(re)].map((m) => ({ from: m.index, to: m.index + m[0].length, insert: replacement }));
+  if (!changes.length) return 0;
+  if (editor.doc === doc) editor.view.dispatch({ changes, userEvent: 'input.replace' });
+  else { doc.state = doc.state.update({ changes }).state; split?.receive(doc, changes); refreshTabState(doc); }
+  return changes.length;
+}
+
+async function replaceInFiles() {
+  const s = state.search;
+  const form = root.querySelector('[data-search-form]');
+  s.replacement = String(new FormData(form).get('replacement') ?? '');
+  if (!s.hits?.length || !s.query) return;
+  const paths = [...new Set(s.hits.map((h) => h.path))];
+  const answer = await confirmDialog({ title: t('search.replaceTitle'), message: t('search.replaceConfirm', { query: s.query, replacement: s.replacement, files: paths.length }), detail: t('search.replaceDetail'), yes: t('search.replaceAll'), icon: 'replace', danger: true });
+  if (answer !== 'yes') return;
+  let files = 0;
+  let count = 0;
+  const onDisk = [];
+  for (const path of paths) {
+    const doc = state.docs.find((d) => d.path && !d.web && isTextKind(d.kind) && d.state && samePath(d.path, path));
+    if (!doc) { onDisk.push(path); continue; }
+    const n = replaceInDoc(doc, s.query, s.replacement, s.caseSensitive, s.wholeWord);
+    if (n) { files += 1; count += n; }
+  }
+  if (onDisk.length) {
+    try {
+      const result = await native.replaceInFiles({ paths: onDisk, query: s.query, replacement: s.replacement, caseSensitive: s.caseSensitive, wholeWord: s.wholeWord });
+      files += result.files;
+      count += result.replacements;
+      for (const error of result.errors) log('error', error);
+    } catch (error) { showError(error); }
+  }
+  log('success', t('search.replaced', { n: count, files }));
+  notify('success', t('search.replaced', { n: count, files }));
+  s.hits = null;
+  renderAll();
 }
 
 // ───────────────────────── start page
@@ -2192,6 +2758,7 @@ function wireEvents() {
     if (copy) { copyText(copy.dataset.copy).then(() => notify('success', t('notice.copied'))); return; }
     const hit = target.closest('[data-search-hit]');
     if (hit) { openAt(hit.dataset.searchHit, Number(hit.dataset.line), Number(hit.dataset.col)); return; }
+    if (target.closest('[data-search="replaceAll"]')) { replaceInFiles(); return; }
     if (target.closest('[data-search="chooseDir"]')) { native.chooseFolder(state.search.dir || state.explorer.root).then((d) => { if (d) { state.search.dir = d; renderRightPanel(); } }); return; }
     const mdTag = target.closest('[data-md-tag]');
     if (mdTag) { applyMdTag(mdTag.dataset.mdTag); return; }
@@ -2326,7 +2893,7 @@ async function checkOutsideChanges() {
   if (!desktop || checking) return;
   checking = true;
   try {
-    for (const doc of state.docs.filter((d) => d.path && !d.web && d.mtime && isTextKind(d.kind))) {
+    for (const doc of state.docs.filter((d) => d.path && !d.web && d.mtime && isTextKind(d.kind) && !state.monitor.has(d.id))) {
       const stat = await native.fileStat(doc.path).catch(() => null);
       if (!stat) {
         if (!doc.missingNoticed) { doc.missingNoticed = true; notify('error', t('notice.missing', { name: doc.name })); }
@@ -2395,6 +2962,12 @@ const appApi = {
   addToDictionary,
   removeFromDictionary,
   root,
+  // For the tests: the split view, the plugins, Run's variables.
+  split: () => split,
+  plugins: () => plugins,
+  runPlugin: (pluginName, commandId) => { const p = plugins.find((x) => x.name === pluginName); const c = p?.commands.find((x) => x.id === commandId); return p && c ? runPlugin(p, c) : null; },
+  runVariables: () => runVariables(),
+  expandRunVariables: (command) => expandRunVariables(command, runVariables()),
 };
 globalThis.__mytextmaster = appApi; // tests reach the app through this
 

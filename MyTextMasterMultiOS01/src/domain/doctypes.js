@@ -11,6 +11,8 @@ export const KINDS = {
   video: { ext: ['mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv', 'avi', 'mpg', 'mpeg', '3gp', 'wmv'], icon: 'videoFile', preview: false, viewer: true },
   audio: { ext: ['mp3', 'wav', 'flac', 'ogg', 'oga', 'opus', 'm4a', 'aac', 'weba', 'wma', 'aif', 'aiff', 'mid', 'midi'], icon: 'audioFile', preview: false, viewer: true },
   pdf: { ext: ['pdf'], icon: 'pdfFile', preview: false, viewer: true },
+  // Tools › Compare: two texts side by side (ui/compareview.js), never saved.
+  compare: { ext: [], icon: 'compare', preview: false, viewer: true },
   hex: { ext: ['bin', 'exe', 'dll', 'so', 'dylib', 'o', 'obj', 'class', 'zip', '7z', 'rar', 'gz', 'tar', 'iso', 'img', 'dat', 'db', 'sqlite', 'woff', 'woff2', 'ttf', 'otf'], icon: 'hexFile', preview: false, viewer: false },
 };
 
