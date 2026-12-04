@@ -421,6 +421,33 @@ export async function run(url, test) {
       noErrors();
     });
 
+    await test('layout', 'folded side panels show their parts: icon and vertical label for each section / tab; a click opens the panel on that part', async () => {
+      await E('(__msm.ui.togglePanel("left", false), __msm.ui.togglePanel("right", false), 1)'); await sleep(400);
+      const info = await E(`(() => {
+        const read = (side) => [...document.querySelectorAll('#' + side + '-panel .panel-rail .rail-item')].map((b) => { const r = b.getBoundingClientRect(); const lab = b.querySelector('.panel-rail-title'); return { part: b.dataset.part || '', label: lab.textContent, vertical: getComputedStyle(lab).writingMode.startsWith('vertical'), icon: !!b.querySelector('.rail-ico svg'), inside: r.top >= 0 && r.bottom <= innerHeight && r.width > 0 }; });
+        return { left: read('left'), right: read('right') };
+      })()`);
+      const L = info.left.filter((x) => x.part).map((x) => x.label), R = info.right.filter((x) => x.part).map((x) => x.label);
+      ok(JSON.stringify(L) === JSON.stringify(['Slides & Outline', 'Draw Shapes', 'Image Library']), `left parts ${JSON.stringify(L)}`);
+      ok(R.length === 6 && R.includes('Format') && R.includes('Review') && R.every((x) => !/ABC/.test(x)), `right parts ${JSON.stringify(R)}`);
+      ok([...info.left, ...info.right].every((x) => x.vertical && x.icon && x.inside), `icon + vertical label, nothing cut: ${JSON.stringify(info)}`);
+      ok(info.left[0].label === 'Navigator' && info.right[0].label === 'Task Pane', 'panel names on top');
+      // a click on a part: the panel opens on it
+      await E('document.getElementById("left-stack")._stack.setFolded("imglib", true); 1');
+      await E('(__msm.ui.togglePanel("left", false), 1)'); await sleep(300);
+      await clickSel('#left-panel .panel-rail .rail-item[data-part="imglib"]'); await sleep(500);
+      ok(await E('__msm.ui.panelOpen("left") && !document.getElementById("left-stack")._stack.isFolded("imglib")'), 'left opens with the image library unfolded');
+      await clickSel('#right-panel .panel-rail .rail-item[data-part="animate"]'); await sleep(500);
+      ok(await E('__msm.ui.panelOpen("right") && document.querySelector("#right-tabs .panel-tab.active")?.dataset.tab === "animate"'), 'right opens on Animations');
+      // Korean labels too
+      await E('__msm.ui.setLanguage("ko"); 1'); await sleep(500);
+      await E('(__msm.ui.togglePanel("right", false), 1)'); await sleep(300);
+      ok(await E('[...document.querySelectorAll("#right-panel .panel-rail .panel-rail-title")].map((x) => x.textContent).includes("서식")'), 'Korean labels');
+      await E('__msm.ui.setLanguage("en"); 1'); await sleep(400);
+      await E('(__msm.ui.togglePanel("right", true), 1)'); await sleep(300);
+      noErrors();
+    });
+
     await test('format', 'Set as Default Shape / Text Box / Line: new ones start with that look (right-click menu), arrow heads still follow the kind of line', async () => {
       const r = await E(`(async () => {
         const m = await import('/js/core/model.js');

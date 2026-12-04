@@ -526,7 +526,7 @@ export const COMMANDS = {
   olExpand: { label: 'cmd.olExpand', icon: 'olxExpand', when: hasDoc, run: () => tmOl().then((m) => m.olOps.expand()) },
   olCollapseAll: { label: 'cmd.olCollapseAll', icon: 'olxCollapseAll', key: 'Alt+Shift+1', when: hasDoc, run: () => { if (ui.leftTab !== 'outline') ui.setLeftTab('outline'); return tmOl().then((m) => m.olOps.collapseAll()); } },
   olExpandAll: { label: 'cmd.olExpandAll', icon: 'olxExpandAll', key: 'Alt+Shift+A', when: hasDoc, run: () => { if (ui.leftTab !== 'outline') ui.setLeftTab('outline'); return tmOl().then((m) => m.olOps.expandAll()); } },
-  olShowFormatting: { label: 'cmd.olShowFormatting', icon: 'olxFormat', when: hasDoc, checked: () => !!window.__msmOutlineFmt?.(), run: () => tmOl().then((m) => m.olOps.toggleFormatting()) },
+  // (Outline › Show Formatting was removed: the outline shows the structure only — user rule 2026-12-04),
   pasteSpecial: { label: 'cmd.pasteSpecial', icon: 'pasteSpecial', key: 'Mod+Alt+V', when: hasDoc, run: () => tmPaste().then((m) => m.pasteSpecialDialog()) },
   pasteTextOnly: { label: 'cmd.pasteTextOnly', icon: 'pasteText', when: hasDoc, run: () => tmPaste().then((m) => m.doPasteSpecial('text')) },
   pasteOptions: { label: 'cmd.pasteOptions', icon: 'pasteOptions', when: () => hasDoc() && !!window.__msmPasteOpts?.(), run: () => tmPaste().then((m) => m.openPasteMenu()) },

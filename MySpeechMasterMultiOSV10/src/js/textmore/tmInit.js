@@ -6,7 +6,7 @@ import { initAutoCorrectCanvas } from './autocorrectUi.js';
 import { initPaste, hasPasteOptions } from './paste.js';
 import { initMath } from './mathUi.js';
 import { initStylesPane } from './stylesUi.js';
-import { initOutlineView, ol } from './outlineView.js';
+import { initOutlineView } from './outlineView.js';
 
 export const TM_PANES = ['reuse', 'styles', 'saText'];
 
@@ -37,7 +37,6 @@ export function initTextmore() {
   initStylesPane();
   initOutlineView();
   // checked / enabled states the command table reads synchronously
-  window.__msmOutlineFmt = () => ol.showFormatting;
   window.__msmPasteOpts = () => hasPasteOptions();
   import('./diagramEdit.js').then((m) => { window.__msmSaRtl = () => !!m.target()?.g.diagram?.rtl; window.__msmSaLayouts = () => m.layoutMenuItems(); });
   import('../editor/commands.js').then((m) => { window.__msmItem = (id) => m.item(id); });

@@ -174,6 +174,7 @@ async function boot() {
   document.documentElement.classList.remove('boot-home');
   ui.initNotes();
   canvas.init();
+  import('./panelRails.js').then((m) => m.initPanelRails());   // folded side panels show their parts (icon + vertical label)
   import('./commandSearch.js').then((m) => { const paint = m.initCommandSearch(); if (paint) onLang(paint); });   // the menu bar's command search box (Alt+Q)
   import('./rulerMouse.js').then((m) => m.initRulerMouse(canvas));   // package start: mouse position on the rulers
   await import('../tables/tableCanvas.js').then((m) => m.initTableCanvas()).catch((e) => console.error('tables', e));   // package tables: cells, borders, Draw Table, paste

@@ -25,5 +25,5 @@ export function tmElementItems(el, item, parent = null) {
 /** Outline View context menu. */
 export function outlineMenu() {
   const it = (id) => window.__msmItem?.(id);
-  return [it('olPromote'), it('olDemote'), it('olMoveUp'), it('olMoveDown'), SEP, it('olCollapse'), it('olExpand'), it('olCollapseAll'), it('olExpandAll'), SEP, it('olShowFormatting'), SEP, it('newSlide'), it('deleteSlide'), SEP, it('cut'), it('copy'), it('paste')].filter(Boolean);
+  return [it('olPromote'), it('olDemote'), it('olMoveUp'), it('olMoveDown'), SEP, it('olCollapse'), it('olExpand'), it('olCollapseAll'), it('olExpandAll'), SEP, it('newSlide'), it('deleteSlide'), SEP, it('cut'), it('copy'), it('paste')].filter(Boolean);
 }

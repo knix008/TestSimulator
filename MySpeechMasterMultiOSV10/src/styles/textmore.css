@@ -29,7 +29,10 @@
 .olx-title.has-hidden > .olx-text::after { content: ' …'; color: var(--text-secondary); }
 .olx-text .tp { display: block !important; margin: 0 !important; text-indent: 0 !important; list-style: none !important; line-height: 1.35 !important; font-size: 13px !important; text-align: left !important; }
 .olx-text .tp::marker { content: none; }
-.olx-plain .olx-text span { font-size: inherit !important; font-family: inherit !important; color: inherit !important; background: none !important; }
+/* structure only: every run looks the same (the formatting stays in the slide's text, unseen here) */
+.olx-plain .olx-text * { font-size: inherit !important; font-family: inherit !important; font-weight: inherit !important; font-style: normal !important; color: inherit !important;
+  background: none !important; text-decoration: none !important; letter-spacing: normal !important; word-spacing: normal !important; text-shadow: none !important;
+  vertical-align: baseline !important; text-transform: none !important; font-variant: normal !important; -webkit-text-stroke: 0 !important; filter: none !important; }
 .olx-list:not(.olx-plain) .olx-text span[style*="color:#fff"], .olx-list:not(.olx-plain) .olx-text span[style*="color:#ffffff"] { color: var(--text-primary) !important; }
 .olx-row.dragging { opacity: .45; }
 .olx-drop { position: absolute; left: 6px; right: 6px; height: 2px; background: var(--accent); pointer-events: none; z-index: 3; }

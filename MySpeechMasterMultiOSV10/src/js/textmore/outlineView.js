@@ -1,10 +1,10 @@
 // Package textmore — Outline View (left panel › Outline): a real outline editor. Every slide title
-// and every paragraph of the slide's text placeholders is one rich-text row (the runs keep their
-// formatting), with the usual outline keys: Enter (new paragraph / new slide), Ctrl+Enter, Tab / Shift+Tab
+// and every paragraph of the slide's text placeholders is one row. The outline shows the structure only
+// (user rule 2026-12-04): no font, size, colour, bold … is drawn and none can be added here; the runs
+// keep their formatting underneath, so editing a row never loses the slide's formatting. With the usual outline keys: Enter (new paragraph / new slide), Ctrl+Enter, Tab / Shift+Tab
 // (demote / promote; a title becomes a bullet and the slides merge, a top bullet becomes a slide),
 // Alt+Shift+↑/↓ (move), Alt+Shift+1 / Alt+Shift+A (titles only / all), Alt+Shift+− / + (collapse /
-// expand the slide), Backspace at the start of a row (join), Ctrl+B/I/U; collapse per slide and all,
-// Show Formatting, drag a slide icon or a bullet to move it, paste of outlines (indented lines).
+// expand the slide), Backspace at the start of a row (join); collapse per slide and all, drag a slide icon or a bullet to move it, paste of outlines (indented lines).
 import { store } from '../core/store.js';
 import { t } from '../core/i18n.js';
 import { escapeHtml, debounce } from '../core/util.js';
@@ -13,7 +13,7 @@ import { icon } from '../editor/uiIcons.js';
 import * as M from './outlineModel.js';
 
 const $ = (id) => document.getElementById(id);
-export const ol = { collapsed: new Set(), showFormatting: true, current: null, dirty: new Set() };
+export const ol = { collapsed: new Set(), current: null, dirty: new Set() };
 
 const rowText = (row) => row?.querySelector(':scope > .olx-text');
 const rowOf = (el) => el?.closest?.('.olx-row');
@@ -35,7 +35,7 @@ export function renderOutlineView({ force = false, focus = null } = {}) {
   box.classList.add('olx');
   box.appendChild(toolbar());
   const list = document.createElement('div');
-  list.className = `olx-list${ol.showFormatting ? '' : ' olx-plain'}`;
+  list.className = 'olx-list olx-plain';   // structure only
   list.setAttribute('role', 'tree');
   const rows = M.outlineRows(store.doc);
   const bySlide = new Map();
@@ -78,8 +78,7 @@ function toolbar() {
   bar.className = 'olx-bar';
   const b = (cmd, ic, label) => `<button type="button" class="olx-btn" data-cmd="${cmd}" title="${escapeHtml(t(label))}">${icon(ic)}</button>`;
   bar.innerHTML = b('olPromote', 'olxPromote', 'cmd.olPromote') + b('olDemote', 'olxDemote', 'cmd.olDemote') + b('olMoveUp', 'olxUp', 'cmd.olMoveUp') + b('olMoveDown', 'olxDown', 'cmd.olMoveDown')
-    + '<span class="olx-sep"></span>' + b('olCollapseAll', 'olxCollapseAll', 'cmd.olCollapseAll') + b('olExpandAll', 'olxExpandAll', 'cmd.olExpandAll')
-    + `<button type="button" class="olx-btn${ol.showFormatting ? ' on' : ''}" data-cmd="olShowFormatting" title="${escapeHtml(t('cmd.olShowFormatting'))}">${icon('olxFormat')}</button>`;
+    + '<span class="olx-sep"></span>' + b('olCollapseAll', 'olxCollapseAll', 'cmd.olCollapseAll') + b('olExpandAll', 'olxExpandAll', 'cmd.olExpandAll');
   bar.addEventListener('mousedown', (e) => e.preventDefault());
   bar.addEventListener('click', (e) => { const c = e.target.closest('[data-cmd]')?.dataset.cmd; if (c) import('../editor/commands.js').then((m) => m.run(c)); });
   return bar;
@@ -211,7 +210,6 @@ export const olOps = {
   expand(sid = M.parseKey(ol.current || '').slideId || store.slideId) { ol.collapsed.delete(sid); renderOutlineView({ force: true, focus: ol.current ? { key: `t:${sid}`, caret: 'end' } : null }); },
   collapseAll() { commitAll(); for (const s of store.doc.slides) ol.collapsed.add(s.id); renderOutlineView({ force: true, focus: ol.current ? { key: `t:${M.parseKey(ol.current).slideId}`, caret: 'end' } : null }); },
   expandAll() { ol.collapsed.clear(); renderOutlineView({ force: true, focus: ol.current ? { key: ol.current, caret: 'end' } : null }); },
-  toggleFormatting() { commitAll(); ol.showFormatting = !ol.showFormatting; renderOutlineView({ force: true }); },
 };
 
 function splitAtCaret(el) {
@@ -271,13 +269,8 @@ function onKey(e) {
     if (i >= 0 && i < rows.length - 1) { e.preventDefault(); commitRow(key); focusRow(rows[i + 1].dataset.key, 'start'); }
     return;
   }
-  if (mod && !e.altKey && ['b', 'i', 'u'].includes(e.key.toLowerCase())) {
-    e.preventDefault();
-    el.ownerDocument.execCommand('styleWithCSS', false, false);
-    el.ownerDocument.execCommand({ b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()]);
-    ol.dirty.add(key); scheduleCommit();
-    return;
-  }
+  // structure only: no bold / italic / underline is added from the outline (format the text on the slide)
+  if (mod && !e.altKey && ['b', 'i', 'u'].includes(e.key.toLowerCase())) { e.preventDefault(); return; }
   if (mod && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
     e.preventDefault();
     commitAll();

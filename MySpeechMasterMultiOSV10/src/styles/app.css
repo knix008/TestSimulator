@@ -58,8 +58,14 @@ html.boot-home #start-page[hidden] { display: block !important; }
 .panel-rail { display: none; }
 .side-panel.folded { width: 34px !important; }
 .side-panel.folded > :not(.panel-rail) { display: none !important; }
-.side-panel.folded .panel-rail { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 8px; height: 100%; cursor: pointer; }
-.side-panel.folded .panel-rail:hover { background: var(--btn-hover); }
+.side-panel.folded .panel-rail { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; height: 100%; box-sizing: border-box; cursor: pointer; overflow: hidden; }
+/* the folded panel shows its name, then each of its parts: icon over a vertical label (panelRails.js) */
+.rail-item { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 30px; padding: 6px 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text-secondary); cursor: pointer; flex: none; font: inherit; }
+.rail-item:hover { background: var(--btn-hover); border-color: var(--border); color: var(--text-primary); }
+.rail-item .rail-ico { display: inline-flex; width: 18px; height: 18px; } .rail-item .rail-ico svg { width: 18px; height: 18px; }
+.rail-item .panel-rail-title { font-size: 11.5px; font-weight: 500; letter-spacing: .5px; white-space: nowrap; }
+.rail-head .panel-rail-title { font-weight: 700; color: var(--text-primary); }
+.rail-sep { width: 18px; height: 1px; background: var(--border); margin: 3px 0; flex: none; }
 .panel-rail-title { writing-mode: vertical-rl; font-size: 12px; font-weight: 600; color: var(--text-secondary); letter-spacing: 1px; }
 .panel-resize { width: 4px; cursor: col-resize; flex: none; background: transparent; z-index: 5; margin: 0 -2px; position: relative; }
 .panel-resize:hover, .panel-resize.dragging { background: var(--resize-handle); }

@@ -202,7 +202,7 @@ export async function run(url, test) {
       noErrors();
     });
 
-    await test('outline', '[F:TXM-005][F:TXM-006][F:TXM-007][F:TXM-008][F:TXM-009] collapse / expand a slide and all, Show Formatting', async () => {
+    await test('outline', '[F:TXM-005][F:TXM-006][F:TXM-007][F:TXM-008][F:TXM-009] collapse / expand a slide and all; structure only (no formatting shown or added)', async () => {
       await clickSel('#outline-view .olx-btn[data-cmd="olCollapseAll"]'); await sleep(300);
       ok(await E(`document.querySelectorAll('#outline-view .olx-row.olx-body').length`) === 0, 'titles only');
       await clickSel('#outline-view .olx-btn[data-cmd="olExpandAll"]'); await sleep(300);
@@ -218,10 +218,23 @@ export async function run(url, test) {
       await pickMenu('Collapse'); await sleep(250);
       ok(await E(`document.querySelector('#outline-view .olx-slide[data-sid="${sid}"]').classList.contains('collapsed')`), 'Collapse from the menu');
       await openMenuAt(r.cx, r.cy); await pickMenu('Expand'); await sleep(250);
-      await clickSel('#outline-view .olx-btn[data-cmd="olShowFormatting"]'); await sleep(250);
-      ok(await E(`document.querySelector('#outline-view .olx-list').classList.contains('olx-plain')`), 'formatting hidden');
-      await clickSel('#outline-view .olx-btn[data-cmd="olShowFormatting"]'); await sleep(250);
-      ok(!(await E(`document.querySelector('#outline-view .olx-list').classList.contains('olx-plain')`)), 'formatting shown');
+      // structure only: no Show Formatting switch; every run is drawn alike (size, colour, bold, italic, underline, font)
+      ok(!(await E(`!!document.querySelector('#outline-view [data-cmd="olShowFormatting"]')`)), 'no Show Formatting button');
+      ok(await E(`document.querySelector('#outline-view .olx-list').classList.contains('olx-plain')`), 'plain');
+      const looks = await E(`(async () => {
+        const m = await import('/js/core/model.js');
+        const s = __msm.store.doc.slides.find((x) => x.id === '${sid}');
+        const ph = s.elements.find((e) => e.text && e.placeholder !== 'title') || s.elements.find((e) => e.text);
+        __msm.store.change('fmt', () => { const f = m.findElement(__msm.store.doc.slides.find((x) => x.id === '${sid}'), ph.id).el; f.text.paragraphs[0].runs = [{ text: 'Plain ', size: 60, color: '#ff0000', b: true, i: true, u: 'sng', font: 'Georgia' }, { text: 'look', size: 10, color: '#00ff00' }]; });
+        await new Promise((r) => setTimeout(r, 200));
+        (await import('/js/textmore/outlineView.js')).renderOutlineView({ force: true });
+        const spans = [...document.querySelectorAll('#outline-view .olx-text *')].filter((sp) => sp.children.length === 0 && /^(Plain |look)$/.test(sp.textContent));
+        return spans.map((sp) => { const c = getComputedStyle(sp); return [c.fontSize, c.color, c.fontWeight, c.fontStyle, c.textDecorationLine, c.fontFamily].join('|'); });
+      })()`);
+      ok(looks.length >= 2 && new Set(looks).size === 1 && !/italic|underline/.test(looks[0]), `all runs look the same: ${JSON.stringify(looks)}`);
+      const kept = await E(`(() => { const s = __msm.store.doc.slides.find((x) => x.id === '${sid}'); const ph = s.elements.find((e) => e.text && e.text.paragraphs[0].runs[0]?.text === 'Plain '); return ph && ph.text.paragraphs[0].runs[0].size === 60 && ph.text.paragraphs[0].runs[0].b; })()`);
+      ok(kept, 'the slide keeps its formatting');
+      await E('__msm.run("undo")'); await sleep(300);
       noErrors();
     });
 
