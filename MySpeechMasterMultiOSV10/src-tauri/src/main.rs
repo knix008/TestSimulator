@@ -652,10 +652,20 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
     let cfg = app_data_dir(app).map(|dir| place::read(&dir)).unwrap_or_default();
     let place = place::recall(&cfg, &work_areas(app));
     let num = |k: &str| place.get(k).and_then(serde_json::Value::as_f64);
+    // the tool bars' width measured last time: the window starts at least that wide (no growing after the start);
+    // set_main_min_size then adds the frameless window's invisible borders to the OS minimum
+    let min_w = place::saved_min_width(&cfg);
+    if let Ok(mut m) = MAIN_MIN.lock() {
+        *m = (min_w, place::MIN_H);
+    }
+    // the first start (no saved place) opens at the minimum size: the window stays hidden until the page has measured
+    // its tool bars (set_main_min_size sizes, centres and shows it; a fallback shows it anyway)
+    let first_start = place.is_null();
     let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
         .title(APP_NAME)
-        .inner_size(num("width").unwrap_or(1440.0), num("height").unwrap_or(900.0))
-        .min_inner_size(place::MIN_W, place::MIN_H)
+        .visible(!first_start)
+        .inner_size(num("width").unwrap_or(1440.0).max(min_w), num("height").unwrap_or(900.0))
+        .min_inner_size(min_w, place::MIN_H)
         .decorations(false)
         .resizable(true)
         .maximized(place.get("maximized").and_then(serde_json::Value::as_bool).unwrap_or(false));
@@ -689,6 +699,16 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
     if let Some(main) = app.get_webview_window(MAIN) {
         window_icon::apply(&main);
         media_perm::allow_media(&main);
+        if first_start {
+            let w = main.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(4));
+                if !w.is_visible().unwrap_or(true) {
+                    let _ = w.center();
+                    let _ = w.show();
+                }
+            });
+        }
     }
     Ok(())
 }
@@ -765,6 +785,61 @@ fn work_area(window: &WebviewWindow) -> Option<(f64, f64, f64, f64)> {
 
 /// Dialog windows shown but held out of sight until their page has painted: label → where they go.
 static HELD_DIALOGS: Mutex<Vec<(String, f64, f64)>> = Mutex::new(Vec::new());
+
+/// The main window's minimum client size (logical px), measured by the page from its tool bars (user rule: no
+/// tool bar button is ever cut, 2026-12-05: the About button was hidden). The OS minimum binds the OUTER rect of
+/// the frameless window (invisible 8 px resize borders included), so the frame is added; Windows Snap and
+/// SetWindowPos ignore the OS minimum, so a smaller size is put back on Resized.
+static MAIN_MIN: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
+
+#[tauri::command]
+fn set_main_min_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    if window.label() != MAIN {
+        return Ok(());
+    }
+    let (w, h) = (width.max(place::MIN_W), height.max(place::MIN_H));
+    let before = std::mem::replace(&mut *MAIN_MIN.lock().map_err(|e| e.to_string())?, (w, h));
+    // kept for the next start (the window is built at this width)
+    if (before.0 - w).abs() > 0.5 {
+        if let Ok(dir) = app_data_dir(window.app_handle()) {
+            std::thread::spawn(move || {
+                let _ = place::update(&dir, |cfg| {
+                    cfg.insert("minWidth".into(), serde_json::json!(w.ceil()));
+                });
+            });
+        }
+    }
+    let f = window.scale_factor().map_err(|e| e.to_string())?;
+    let (inner, outer) = (window.inner_size().map_err(|e| e.to_string())?, window.outer_size().map_err(|e| e.to_string())?);
+    let extra_w = (outer.width as f64 - inner.width as f64).max(0.0) / f;
+    let extra_h = (outer.height as f64 - inner.height as f64).max(0.0) / f;
+    window.set_min_size(Some(tauri::LogicalSize::new(w + extra_w, h + extra_h))).map_err(|e| e.to_string())?;
+    // the first start: the hidden window opens at exactly the minimum width, centred
+    if !window.is_visible().unwrap_or(true) {
+        let cur = window.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(f);
+        let _ = window.set_size(tauri::LogicalSize::new(w, cur.height.max(h)));
+        let _ = window.center();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    keep_main_min(&window);
+    Ok(())
+}
+
+/// The main window back to its minimum when something made it smaller (not while maximized / minimized).
+fn keep_main_min(window: &WebviewWindow) {
+    let (mw, mh) = MAIN_MIN.lock().map(|g| *g).unwrap_or((0.0, 0.0));
+    if mw <= 0.0 || window.is_maximized().unwrap_or(false) || window.is_minimized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false) {
+        return;
+    }
+    let Ok(f) = window.scale_factor() else { return };
+    let Ok(size) = window.inner_size() else { return };
+    let size = size.to_logical::<f64>(f);
+    if size.width + 0.5 < mw || size.height + 0.5 < mh {
+        let _ = window.set_size(tauri::LogicalSize::new(size.width.max(mw), size.height.max(mh)));
+    }
+}
 /// Far outside every monitor: a window there is shown (its webview renders) but cannot be seen.
 #[cfg(windows)]
 const HOLD_AT: f64 = -32000.0;
@@ -924,6 +999,7 @@ fn main() {
         .manage(LaunchFile(Mutex::new(launch_args())))
         .invoke_handler(tauri::generate_handler![
             app_info,
+            set_main_min_size,
             set_language,
             launch_file,
             launch_files,
@@ -1005,6 +1081,14 @@ fn main() {
             tts::tts_delete_file,
         ])
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Resized(_) = event {
+                if window.label() == MAIN {
+                    if let Some(w) = window.app_handle().get_webview_window(MAIN) {
+                        keep_main_min(&w);
+                    }
+                }
+                return;
+            }
             if !matches!(event, tauri::WindowEvent::Destroyed) {
                 return;
             }

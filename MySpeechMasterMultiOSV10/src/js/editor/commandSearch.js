@@ -115,12 +115,13 @@ export function openCommandSearch() {
     input.addEventListener('blur', () => setTimeout(() => { if (box && !box.contains(document.activeElement)) close(); }, 120));
   }
   input.placeholder = t('cmds.placeholder');
-  // under the box on the menu bar; when the box is folded away (narrow window), at the top centre
-  const shown = field && field.getClientRects().length && field.getBoundingClientRect().width > 0;
-  const r = (shown ? field : document.getElementById('menubar')).getBoundingClientRect();
-  const w = shown ? Math.max(360, r.width + 120) : 480;
-  box.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, shown ? r.left : (innerWidth - w) / 2))}px`;
-  box.style.top = `${r.top}px`;
+  // a pop-up under the tool bar's Find Command button (user rule 2026-12-05); without it (start screen …) at the top centre
+  const btn = document.getElementById('tb-commandSearch') || field;
+  const shown = btn && btn.getClientRects().length && btn.getBoundingClientRect().width > 0;
+  const r = (shown ? btn : document.getElementById('menubar')).getBoundingClientRect();
+  const w = 480;
+  box.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, shown ? r.right - w : (innerWidth - w) / 2))}px`;
+  box.style.top = `${shown ? r.bottom + 4 : r.top}px`;
   box.style.width = `${w}px`;
   box.hidden = false;
   input.value = '';

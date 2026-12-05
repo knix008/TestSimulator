@@ -3,6 +3,7 @@
 import { store } from '../core/store.js';
 import { settings } from '../core/settings.js';
 import { t, setLang, getLang, applyI18n } from '../core/i18n.js';
+import { STRINGS } from '../core/strings.js';
 import { escapeHtml, debounce, formatTime, boundsOf } from '../core/util.js';
 import { plainText, walkElements, findElement } from '../core/model.js';
 import { renderScaled, measureFit } from '../render/render.js';
@@ -383,7 +384,9 @@ export const ui = {
   },
   /** Minimum window width = the toolbar's own width (nothing may ever be clipped). */
   async fitWindowMin() {
-    const need2 = barNeed($('format-bar'));   // the second tool bar (formatBar.js) must never be cut either
+    // the same minimum in every language (user rule 2026-12-05): each bar's width is taken with the wider of the
+    // Korean / English label of every text on it (measured in the text's own font, without drawing the bars again)
+    const need2 = barNeed($('format-bar')) + langExtra($('format-bar'));   // the second tool bar (formatBar.js) must never be cut either
     const bar = $('toolbar');
     // every item with its margins, the gaps between them, the bar's padding and border (package start: was short by ~35 px)
     const bcs = getComputedStyle(bar);
@@ -391,15 +394,49 @@ export const ui = {
     let need = parseFloat(bcs.paddingLeft) + parseFloat(bcs.paddingRight) + parseFloat(bcs.borderLeftWidth) + parseFloat(bcs.borderRightWidth) + (parseFloat(bcs.columnGap) || 0) * Math.max(0, kids.length - 1) + 2;
     for (const c of kids) { const s = getComputedStyle(c); need += (c.classList.contains('toolbar-spacer') ? 8 : c.getBoundingClientRect().width) + parseFloat(s.marginLeft) + parseFloat(s.marginRight); }
     // the menu bar folds (icon-only menus, then »): it needs only its fixed parts (package start)
-    const needMb = (await import('./menubarFit.js')).menubarMinWidth();
+    need += langExtra(bar);
+    const needMb = (await import('./menubarFit.js')).menubarMinWidth() + langExtra($('menubar'));
     const minW = Math.ceil(Math.max(need, need2, needMb, 1100));
     document.documentElement.style.setProperty('--min-app-w', `${minW}px`);
     if (isDesktop) {
-      try { await window.__TAURI__.window.getCurrentWindow().setMinSize(new window.__TAURI__.window.LogicalSize(minW, 640)); } catch { /* */ }
+      // the shell adds the frameless window's invisible borders and puts a smaller window (Snap, other programs)
+      // back to this size (src-tauri main.rs set_main_min_size)
+      try { await invoke('set_main_min_size', { width: minW, height: 640 }); } catch (e) { console.warn('min size', e); }
     }
     return minW;
   },
 };
+
+let measureCtx = null;
+/** How much wider `root` gets in its widest language. Every translated label (data-l10n="<key>" where it is built,
+ *  data-i18n in the page) is measured in each language in its own font; its button's width is then its fixed parts
+ *  (padding, border, icon, gaps) + the text, never under the button's CSS min-width. */
+function langExtra(root) {
+  if (!root || !root.getClientRects().length) return 0;
+  measureCtx ||= document.createElement('canvas').getContext('2d');
+  let extra = 0;
+  for (const el of root.querySelectorAll('[data-l10n], [data-i18n]')) {
+    const pair = STRINGS[el.dataset.l10n || el.dataset.i18n];
+    if (!pair || !el.getClientRects().length) continue;
+    const cs = getComputedStyle(el);
+    measureCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const ls = parseFloat(cs.letterSpacing) || 0;
+    const textW = (s) => measureCtx.measureText(s).width + ls * [...s].length;
+    const box = el.closest('button') || el;
+    const bs = getComputedStyle(box);
+    let fixed = 0;
+    if (box !== el) {
+      const kids = [...box.children].filter((c) => c.getClientRects().length);
+      fixed = parseFloat(bs.paddingLeft) + parseFloat(bs.paddingRight) + parseFloat(bs.borderLeftWidth) + parseFloat(bs.borderRightWidth) + (parseFloat(bs.columnGap) || 0) * Math.max(0, kids.length - 1);
+      for (const c of kids) if (c !== el && !c.contains(el)) { const k = getComputedStyle(c); fixed += c.getBoundingClientRect().width + parseFloat(k.marginLeft) + parseFloat(k.marginRight); }
+    }
+    const minW = parseFloat(bs.minWidth) || 0;
+    const widthFor = (s) => Math.max(minW, fixed + textW(s));
+    const now = box.getBoundingClientRect().width;
+    extra += Math.max(0, Math.max(widthFor(pair[0]), widthFor(pair[1])) - now);
+  }
+  return extra;
+}
 
 /** Width a tool bar needs: its items with margins, gaps, padding and border. */
 function barNeed(bar) {

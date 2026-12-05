@@ -26,7 +26,7 @@ const GROUPS = [
   ['designPane'],   // the Design tab: themes, colours, fonts, backgrounds as cards
   [{ split: 'addAnim', menu: items('addAnim', 'animPane', null, 'transition', 'moreTransitions') }],   // animations and slide transitions in one place (the Task Pane tabs)
   [{ split: 'playStart', play: true, menu: items('playStart', 'playCurrent', 'presenterView', 'rehearse', 'setupShow') }],
-  [{ id: 'aiMenu', icon: 'ai', label: 'menu.ai', menu: () => menus.menubarDefs().find((m) => m.id === 'ai').items() }],
+  [{ id: 'aiMenu', icon: 'ai', label: 'menu.ai', menu: () => menus.menubarDefs().find((m) => m.id === 'ai').items() }, 'commandSearch'],   // Find a command: a pop-up under the button (user rule 2026-12-05: not on the title bar)
 ];
 
 function menuItem(id) {
@@ -60,7 +60,7 @@ export function buildToolbar() {
       else if (spec.split) {
         const main = cmdButton(spec.split);
         main.classList.add('split-main');
-        if (spec.play) { main.classList.add('play'); main.innerHTML = `${icon('play')}<span class="tb-label">${t('menu.show')}</span>`; }
+        if (spec.play) { main.classList.add('play'); main.innerHTML = `${icon('play')}<span class="tb-label" data-l10n="menu.show">${t('menu.show')}</span>`; }
         const arrow = document.createElement('button');
         arrow.type = 'button';
         arrow.className = `toolbar-btn split-arrow doc-only${spec.play ? ' play' : ''}`;

@@ -243,7 +243,7 @@ export function buildMenubar() {
     btn.className = 'menubar-btn';
     btn.id = `menubar-${m.id}`;
     btn.setAttribute('aria-haspopup', 'menu');
-    btn.innerHTML = `<span class="mb-ico">${icon(m.icon)}</span><span>${t(m.label)}</span>`;
+    btn.innerHTML = `<span class="mb-ico">${icon(m.icon)}</span><span data-l10n="${m.label}">${t(m.label)}</span>`;   // data-l10n: the window minimum measures it in every language
     btn.addEventListener('mousedown', (e) => {
       e.preventDefault(); e.stopPropagation();
       if (_open === m.id) { ContextMenu.hide(); return; }

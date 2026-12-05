@@ -684,7 +684,17 @@ export async function run(url, test) {
     await test('search', 'command search: Alt+Q, Korean or English words, ↓ and Enter run the command, greyed when it cannot run, Esc closes, recent first', async () => {
       const keyQ = async () => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'q', code: 'KeyQ', windowsVirtualKeyCode: 81, modifiers: 1 }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'q', code: 'KeyQ', windowsVirtualKeyCode: 81, modifiers: 1 }); await sleep(350); };
       const keyDown = async (k, code, vk) => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); await sleep(250); };
-      ok(await E('!!document.getElementById("cmd-search") && document.getElementById("cmd-search").getBoundingClientRect().width > 100'), 'box on the menu bar');
+      ok(!(await E('!!document.getElementById("cmd-search")')), 'no search box on the title bar (user rule 2026-12-05)');
+      // the toolbar's Find a Command button opens the pop-up right under it
+      await E('window.ContextMenu?.hide?.(); 1');
+      const fb = await rect('#tb-commandSearch');
+      ok(fb, 'Find a Command button on the toolbar');
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: fb.l + fb.w / 2, y: fb.t + fb.h / 2, button: 'none' });
+      await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: fb.l + fb.w / 2, y: fb.t + fb.h / 2, button: 'left', buttons: 1, clickCount: 1 });
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: fb.l + fb.w / 2, y: fb.t + fb.h / 2, button: 'left', buttons: 0, clickCount: 1 }); await sleep(300);
+      const pop = await rect('#cmd-search-pop');
+      ok(pop && pop.h > 20 && Math.abs(pop.t - fb.b) < 12 && await E('document.activeElement?.classList.contains("cs-input")'), `pop-up under the button ${JSON.stringify({ pop, fb })}`);
+      await keyDown('Escape', 'Escape', 27);
       await E('__msm.store.select([]); 1');
       await keyQ();
       ok(await E('!document.getElementById("cmd-search-pop").hidden && document.activeElement?.classList.contains("cs-input")'), 'open, typing goes into it');
@@ -719,6 +729,14 @@ export async function run(url, test) {
       for (const w of ['Paste', 'Cut', 'Copy', 'Hyperlink', 'Memo', 'Find', 'Replace']) ok(r.fb.some((x) => x.startsWith(w)), `format bar ${w}: ${JSON.stringify(r.fb)}`);
       ok(r.tbTops.length === 1 && r.fbTops.length === 1, `one line each ${JSON.stringify(r)}`);
       ok(r.minW <= 1500, `minimum width ${r.minW}`);
+      // the minimum keeps the menu bar on one row with every label and the full search box (user rule 2026-12-05:
+      // tool bars two rows, menu bar one, nothing changes at the smallest window)
+      const mb = await E(`(async () => { const M = await import('/js/editor/menubarFit.js'); const need = M.menubarMinWidth(); const box = document.getElementById('menubar-menus');
+        return { need, minW: await __msm.ui.fitWindowMin(), rows: box.dataset.rows, wrap: box.classList.contains('mb-wrap'), search: document.getElementById('cmd-search')?.className || '', vw: document.documentElement.clientWidth,
+          about: (() => { const b = document.getElementById('tb-about'); const q = b.getBoundingClientRect(); return [Math.round(q.right), Math.round(document.getElementById('toolbar').getBoundingClientRect().right)]; })() }; })()`);
+      ok(mb.minW >= mb.need && mb.need > 900, `minimum includes the one-row menu bar ${JSON.stringify(mb)}`);
+      ok(mb.rows === '1' && !mb.wrap && !/cs-compact|cs-hidden/.test(mb.search), `menu bar one row, search box whole ${JSON.stringify(mb)}`);
+      ok(mb.about[0] <= mb.about[1], `About inside the tool bar ${JSON.stringify(mb.about)}`);
       // the ▾ of Group, Rotate, Animation, Picture, Video, Paste
       const caret = async (sel) => { await E('window.ContextMenu.hide(); 1'); const q = await rect(sel); ok(q, sel); await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: q.l + q.w / 2, y: q.t + q.h / 2, button: 'none' }); await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: q.l + q.w / 2, y: q.t + q.h / 2, button: 'left', buttons: 1, clickCount: 1 }); await sleep(120); await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: q.l + q.w / 2, y: q.t + q.h / 2, button: 'left', buttons: 0, clickCount: 1 }); await sleep(250); return ctxLabels(); };
       const after = (id) => `#tb-${id} + .split-arrow`;

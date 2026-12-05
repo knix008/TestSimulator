@@ -3,7 +3,7 @@
 // more rows and the bar grows taller — every menu keeps its label (user rule 2026-12-03: labels
 // always shown, several rows are fine). Brand, Home, panel toggles and window buttons always stay.
 // Alt+letter opens any menu. (The older "»" overflow menu is kept for openMenuById but unused.)
-import { t, getLang } from '../core/i18n.js';
+import { t, getLang, onLang } from '../core/i18n.js';
 import { STRINGS } from '../core/strings.js';
 import { icon } from './uiIcons.js';
 
@@ -60,14 +60,34 @@ function openMore(focusId = null) {
   window.ContextMenu?.show(r.left, r.bottom + 2, items, { onHide });
 }
 
-/** Width the menu bar needs with every menu icon-only and the rest in "»" (for the window minimum). */
+const TITLE_KEEP = 100;   // px the document name keeps at the window minimum (ellipsis below; window as small as possible)
+/** Width the menu bar needs on ONE row with every menu label and the full search box (for the window minimum:
+ *  at the smallest window nothing in the menu bar changes — user rule 2026-12-05: tool bars two rows, menu bar one). */
 export function menubarMinWidth() {
-  const bar = $('menubar');
-  if (!bar) return 0;
+  const bar = $('menubar'), box = $('menubar-menus');
+  if (!bar || !box) return 0;
+  // measured as laid out at full width (the current window may have folded it)
+  const search = $('cmd-search');
+  const keep = { compact: search?.classList.contains('cs-compact'), hidden: search?.classList.contains('cs-hidden'), wrap: box.classList.contains('mb-wrap'), multi: bar.classList.contains('mb-multi'), w: box.style.width };
+  search?.classList.remove('cs-compact', 'cs-hidden');
+  box.classList.remove('mb-wrap'); bar.classList.remove('mb-multi'); box.style.width = '';
   let fixed = 0;
-  for (const c of bar.children) if (c.id !== 'menubar-menus' && c.id !== 'titlebar-file' && c.getClientRects().length) fixed += c.getBoundingClientRect().width;
+  for (const c of bar.children) {
+    if (c === box || c.id === 'titlebar-file' || !c.getClientRects().length) continue;
+    const s = getComputedStyle(c);
+    fixed += c.getBoundingClientRect().width + parseFloat(s.marginLeft) + parseFloat(s.marginRight);
+  }
+  const bs = getComputedStyle(box);
+  const menus = box.scrollWidth + parseFloat(bs.marginLeft) + parseFloat(bs.marginRight);
   const cs = getComputedStyle(bar);
-  return Math.ceil(fixed + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + TITLE_MIN + 34 * 4);   // room for a few icon menus + "»"
+  const gaps = (parseFloat(cs.columnGap) || 0) * Math.max(0, [...bar.children].filter((c) => c.getClientRects().length).length - 1);
+  const need = fixed + menus + gaps + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth) + TITLE_KEEP + 4;
+  if (keep.compact) search.classList.add('cs-compact');
+  if (keep.hidden) search.classList.add('cs-hidden');
+  if (keep.wrap) box.classList.add('mb-wrap');
+  if (keep.multi) bar.classList.add('mb-multi');
+  box.style.width = keep.w;
+  return Math.ceil(need);
 }
 
 /** Lays the menus out for the current width. */
@@ -135,7 +155,10 @@ export function initMenubarFit(menubarDefs, allMenuDefs = menubarDefs) {
   // the window minimum follows the toolbar when packages add or remove toolbar items
   let minQ = null;
   const tb = document.getElementById('toolbar');
-  if (tb) new MutationObserver(() => { clearTimeout(minQ); minQ = setTimeout(() => import('./ui.js').then(({ ui }) => ui.fitWindowMin()), 150); }).observe(tb, { childList: true, subtree: true });
+  const refitMin = () => { clearTimeout(minQ); minQ = setTimeout(() => import('./ui.js').then(({ ui }) => ui.fitWindowMin()), 150); };
+  if (tb) new MutationObserver(refitMin).observe(tb, { childList: true, subtree: true });
+  new MutationObserver(refitMin).observe($('menubar-menus'), { childList: true });   // menus added or taken away
+  onLang(() => setTimeout(refitMin, 50));   // the labels of another language have other widths
   document.addEventListener('keydown', (e) => {
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !/^Key[A-Z]$/.test(e.code)) return;
     const id = mnemonics.get(e.code.slice(3));

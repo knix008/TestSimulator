@@ -373,7 +373,7 @@ export const FEATURES = [
   F('EDIT-022', 'Edit', null, '도형 조절점(모양 조정)', 'Shape adjustment handles'),
   F('EDIT-023', 'Edit', null, '선택한 텍스트 부분 서식', 'Inline formatting of selected text'),
   F('EDIT-024', 'Edit', null, '상황별 메뉴(개체·슬라이드·축소판)', 'Context menus (object, canvas, thumbnail)'),
-  F('EDIT-025', 'Edit', 'commandSearch', '명령 검색', 'Search Commands'),
+  F('EDIT-025', 'Edit', 'commandSearch', '명령 찾기(툴바 단추·Alt+Q 팝업)', 'Find a Command (toolbar button, Alt+Q pop-up)'),
   F('EDIT-026', 'Edit', null, '도구 모음 분할 단추(관련 명령 ▾)', 'Toolbar split buttons (related commands ▾)'),
   F('EDIT-027', 'Edit', null, '접힌 좌우 패널의 구역·탭 아이콘과 세로 레이블', 'Folded side panels: icon and vertical label per section / tab'),
   F('EDIT-028', 'Edit', null, '작업 창 값 즉시 적용(입력 중)·한 칸 한 단계 실행 취소', 'Task Pane values apply while typing; one undo step per field'),

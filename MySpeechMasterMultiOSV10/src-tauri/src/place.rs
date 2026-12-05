@@ -27,6 +27,12 @@ pub fn update(dir: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Resul
     std::fs::write(file(dir), Value::Object(cfg).to_string()).map_err(|e| e.to_string())
 }
 
+/// The minimum client width the page measured from its tool bars last time (logical px): the window is built
+/// with it, so it never grows a little just after the start (user report 2026-12-05).
+pub fn saved_min_width(cfg: &Map<String, Value>) -> f64 {
+    cfg.get("minWidth").and_then(Value::as_f64).filter(|v| v.is_finite() && *v > 0.0 && *v < 8000.0).unwrap_or(MIN_W).max(MIN_W)
+}
+
 pub fn parse_hex(hex: &str) -> Option<(u8, u8, u8)> {
     let h = hex.trim().strip_prefix('#')?;
     if h.len() != 6 || !h.is_ascii() {
