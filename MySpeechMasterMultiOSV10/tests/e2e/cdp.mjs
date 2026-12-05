@@ -32,7 +32,8 @@ export async function launch({ width = 1500, height = 950, headless = true, extr
     fs.mkdirSync(path.join(profile, 'Default'), { recursive: true });
     fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: path.join(profile, 'downloads'), prompt_for_download: false, directory_upgrade: true }, savefile: { default_directory: path.join(profile, 'downloads') } }));
   } catch { /* the browser starts without it */ }
-  const args =[`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${width},${height}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-features=Translate', '--hide-scrollbars', '--force-device-scale-factor=1'];
+  // headless: the page gets 24 px less than the window — `width` is the page's width (the window minimum is checked at it)
+  const args =[`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${width + (headless ? 24 : 0)},${height}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-features=Translate', '--hide-scrollbars', '--force-device-scale-factor=1'];
   if (headless) args.push('--headless=new');
   args.push(...extraArgs);   // e.g. fake camera / microphone (media suite)
   args.push('about:blank');

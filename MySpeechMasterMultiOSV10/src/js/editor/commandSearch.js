@@ -89,7 +89,6 @@ function choose(i) {
 }
 
 export function openCommandSearch() {
-  const field = document.getElementById('cmd-search');
   if (!box) {
     box = document.createElement('div');
     box.id = 'cmd-search-pop';
@@ -116,7 +115,7 @@ export function openCommandSearch() {
   }
   input.placeholder = t('cmds.placeholder');
   // a pop-up under the tool bar's Find Command button (user rule 2026-12-05); without it (start screen …) at the top centre
-  const btn = document.getElementById('tb-commandSearch') || field;
+  const btn = document.querySelector('#toolbar [data-cmd="commandSearch"]');
   const shown = btn && btn.getClientRects().length && btn.getBoundingClientRect().width > 0;
   const r = (shown ? btn : document.getElementById('menubar')).getBoundingClientRect();
   const w = 480;
@@ -132,18 +131,9 @@ export function openCommandSearch() {
 export function closeCommandSearch() { close(); }
 function close() { if (box) box.hidden = true; }
 
-/** The box on the menu bar. */
+/** The pop-up is opened by the toolbar's Find a Command button and Alt+Q (no box on the title bar any more). */
 export function initCommandSearch() {
-  const field = document.getElementById('cmd-search');
-  if (!field || field._cs) return;
-  field._cs = true;
-  const paint = () => {
-    field.innerHTML = `<span class="cs-field-ico">${icon('find')}</span><span class="cs-field-text"></span>`;
-    field.querySelector('.cs-field-text').textContent = t('cmds.placeholder');
-    field.title = `${t('cmds.title')} (${keyLabel('Alt+Q')})`;
-  };
-  paint();
-  field.addEventListener('click', () => openCommandSearch());
-  window.__cmdSearch = { open: openCommandSearch, close, search: searchCommands, lang: () => getLang(), repaint: paint };
-  return paint;
+  if (window.__cmdSearch) return () => {};
+  window.__cmdSearch = { open: openCommandSearch, close, search: searchCommands, lang: () => getLang(), repaint: () => {} };
+  return () => {};
 }

@@ -61,15 +61,13 @@ function openMore(focusId = null) {
 }
 
 const TITLE_KEEP = 100;   // px the document name keeps at the window minimum (ellipsis below; window as small as possible)
-/** Width the menu bar needs on ONE row with every menu label and the full search box (for the window minimum:
+/** Width the menu bar needs on ONE row with every menu label (for the window minimum:
  *  at the smallest window nothing in the menu bar changes — user rule 2026-12-05: tool bars two rows, menu bar one). */
 export function menubarMinWidth() {
   const bar = $('menubar'), box = $('menubar-menus');
   if (!bar || !box) return 0;
   // measured as laid out at full width (the current window may have folded it)
-  const search = $('cmd-search');
-  const keep = { compact: search?.classList.contains('cs-compact'), hidden: search?.classList.contains('cs-hidden'), wrap: box.classList.contains('mb-wrap'), multi: bar.classList.contains('mb-multi'), w: box.style.width };
-  search?.classList.remove('cs-compact', 'cs-hidden');
+  const keep = { wrap: box.classList.contains('mb-wrap'), multi: bar.classList.contains('mb-multi'), w: box.style.width };
   box.classList.remove('mb-wrap'); bar.classList.remove('mb-multi'); box.style.width = '';
   let fixed = 0;
   for (const c of bar.children) {
@@ -82,8 +80,6 @@ export function menubarMinWidth() {
   const cs = getComputedStyle(bar);
   const gaps = (parseFloat(cs.columnGap) || 0) * Math.max(0, [...bar.children].filter((c) => c.getClientRects().length).length - 1);
   const need = fixed + menus + gaps + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth) + TITLE_KEEP + 4;
-  if (keep.compact) search.classList.add('cs-compact');
-  if (keep.hidden) search.classList.add('cs-hidden');
   if (keep.wrap) box.classList.add('mb-wrap');
   if (keep.multi) bar.classList.add('mb-multi');
   box.style.width = keep.w;
@@ -114,15 +110,9 @@ export function fitMenubar() {
     for (const c of bar.children) if (c !== box && c.id !== 'titlebar-file' && c.getClientRects().length) other += c.getBoundingClientRect().width + 1;
     return bar.clientWidth - other;
   };
-  // the command search box gives way first: only its magnifier stays when the menus need the room
-  const search = $('cmd-search');
-  search?.classList.remove('cs-compact', 'cs-hidden');
   box.classList.remove('mb-wrap');
   box.style.width = '';
-  let room = roomNow();
-  if (search && box.scrollWidth > room - 2) { search.classList.add('cs-compact'); room = roomNow(); }
-  // still short: the box goes (Alt+Q and Edit › Search Commands still open it)
-  if (search && box.scrollWidth > room - 2) { search.classList.add('cs-hidden'); room = roomNow(); }
+  const room = roomNow();
   const fits = () => box.scrollWidth <= room - 2;   // sub-pixel widths: keep 2 px spare
   // one row when it fits; otherwise the menus wrap inside the room they have (labels stay)
   box.classList.remove('mb-wrap');
