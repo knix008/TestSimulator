@@ -5,6 +5,11 @@
 // can never reach the app (and the scroll then follows by proportion only).
 import DOMPurify from 'dompurify';
 import { markdownToHtml } from '../domain/render.js';
+import { META_FIELDS } from '../domain/docmeta.js';
+import { t } from '../i18n.js';
+
+/** The names of the document information fields, for the front matter table at the top of the preview. */
+const metaLabels = () => Object.fromEntries(META_FIELDS.map((f) => [f, t(`meta.${f}`)]));
 import { PREVIEW_CSS } from '../domain/previewcss.js';
 import { dirName } from '../domain/doctypes.js';
 
@@ -83,7 +88,7 @@ export class Preview {
     const fdoc = this.frameDoc();
     if (!fdoc?.querySelector('article')) return;
     fdoc.body.className = `preview-body style-${this.hooks.style()}${this.hooks.dark() ? ' dark' : ''}`;
-    const html = DOMPurify.sanitize(markdownToHtml(text), { ADD_ATTR: ['data-line', 'target'], FORBID_TAGS: ['style'] });
+    const html = DOMPurify.sanitize(markdownToHtml(text, { metaLabels: metaLabels() }), { ADD_ATTR: ['data-line', 'target'], FORBID_TAGS: ['style'] });
     if (html === this.lastHtml) return;
     this.lastHtml = html;
     const article = fdoc.querySelector('article');

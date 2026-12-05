@@ -186,7 +186,7 @@ const SHOTS = [
     await page.waitFor(`document.querySelectorAll('.problem-row').length >= 2`, 5000);
     await wait(200);
   }],
-  ['print', async () => { await sample('feature-tour'); await app(`app.run('print'); return true;`); await page.waitFor(`document.querySelector('[data-dialog="print"] .print-pages')?.textContent.match(/\\d/)`, 6000); await wait(800); }],
+  ['print', async () => { await sample('feature-tour'); await app(`app.updateSettings({ printToc: true, printHeader: true, printHeaderText: '{title}', printHeaderAlign: 'right', printFooter: true, printFooterText: '{file}', printFooterAlign: 'left', printPageNumber: true, printPageNumberPos: 'bottom-center', printPageNumberFormat: 'ofTotal' }); app.run('print'); return true;`); await page.waitFor(`document.querySelector('[data-dialog="print"] .print-pages')?.textContent.match(/\\d/)`, 6000); await wait(800); }],
   ['view-menu', async () => { await sample('meeting'); await menu('view'); }],
   ['minimap', async (lang) => {
     // A long document in the editor alone, scrolled a little, so the grey box sits inside the minimap.

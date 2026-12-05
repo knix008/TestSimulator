@@ -1,6 +1,6 @@
 // The side and bottom panels. Each has a title bar (icon, name, tabs, collapse button); a collapsed
 // side panel becomes a narrow rail of tab icons, and a click on one opens the panel at that tab.
-//   left   Explorer (drives, places, a folder tree) · Outline · Open documents; under them the emoji palette
+//   left   Explorer (drives, places, a folder tree) · Outline · Open documents; under them the symbol and emoji palettes
 //   (left also) Projects — named lists of files and folders
 //   right  Information (line counter, statistics, file details, hashes) · Bookmarks · Find in files · Clipboard history · Character codes
 //   bottom Problems (checks + spelling) · Log · Find results
@@ -12,6 +12,7 @@ import { outlineOf } from '../domain/outline.js';
 import { codeFamily, codeOutline } from '../domain/codeoutline.js';
 import { markdownStructure, structureCounts } from '../domain/structure.js';
 import { EMOJI_CATEGORIES, codePoints } from '../domain/emoji.js';
+import { SYMBOL_CATEGORIES } from '../domain/symbols.js';
 import { asciiRows, clipPreview } from '../domain/workspace.js';
 
 export const LEFT_TABS = [['explorer', 'explorer'], ['outline', 'outline'], ['documents', 'closeAll'], ['projects', 'layers']];
@@ -73,7 +74,7 @@ export function renderLeft(app, host) {
   // so the folder stays where it was and only what is below it changes.
   const keep = host.dataset.shownTab === tab ? SCROLLERS.map((sel) => [sel, host.querySelector(sel)?.scrollTop ?? 0, host.querySelector(sel)?.scrollLeft ?? 0]) : [];
   // Explorer: the place buttons and tools stay put; only the folder tree scrolls (panels.css .explorer-body).
-  host.innerHTML = head('left', LEFT_TABS, tab) + `<div class="panel-body ${tab === 'explorer' && app.desktop ? 'explorer-body' : ''}">${body}</div>` + emojiDock(app);
+  host.innerHTML = head('left', LEFT_TABS, tab) + `<div class="panel-body ${tab === 'explorer' && app.desktop ? 'explorer-body' : ''}">${body}</div>` + paletteDock(app, 'symbol') + paletteDock(app, 'emoji');
   host.dataset.shownTab = tab;
   showActiveTab(host);
   for (const [sel, top, left] of keep) {
@@ -81,7 +82,7 @@ export function renderLeft(app, host) {
     if (el) { el.scrollTop = top; el.scrollLeft = left; }
   }
 }
-const SCROLLERS = ['.panel-body', '.explorer-tree', '.explorer-places', '.emoji-grid', '.emoji-tabs'];
+const SCROLLERS = ['.panel-body', '.explorer-tree', '.explorer-places', '.symbol-grid', '.symbol-tabs', '.emoji-grid', '.emoji-tabs'];
 
 function explorerBody(app) {
   const ex = app.state.explorer;
@@ -141,23 +142,32 @@ function documentsBody(app) {
   return `<div class="doc-list">${docs.map((doc) => `<div class="doc-row ${doc.id === app.state.activeId ? 'current' : ''} ${app.isDirty(doc) ? 'dirty' : ''}" data-tab="${doc.id}" title="${escapeHtml(doc.path ?? doc.name)}">${icon(KINDS[doc.kind]?.icon ?? 'file')}<span class="name">${escapeHtml(doc.name)}</span><span class="tab-dirty">●</span><small>${escapeHtml(doc.path && !doc.web ? dirName(doc.path) : t('status.new'))}</small><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('action.closeTab'))}">${icon('close')}</button></div>`).join('')}</div>`;
 }
 
-/** The emoji palette at the bottom of the left panel: a title bar (fold), category tabs and the characters. */
-function emojiDock(app) {
+/**
+ * The palettes at the bottom of the left panel: symbols (math, arrows, units …), then emoji. Each has a
+ * title bar (fold), category tabs and the characters, and a splitter above it while open. The two use
+ * their own class names (symbol-* / emoji-*) and data attributes, with the same look (panels.css).
+ */
+const PALETTES = {
+  symbol: { categories: SYMBOL_CATEGORIES, recent: 'symbolRecent', icon: 'symbol', recentSample: '↺', first: 'math' },
+  emoji: { categories: EMOJI_CATEGORIES, recent: 'emojiRecent', icon: 'emoji', recentSample: '🕘', first: 'smileys' },
+};
+function paletteDock(app, k) {
   const s = app.settings();
-  const open = s.emojiOpen;
-  const recent = app.state.emojiRecent ?? [];
+  const p = PALETTES[k];
+  const open = s[`${k}Open`];
+  const recent = app.state[p.recent] ?? [];
   // Folds downward when open, unfolds upward when folded (the same arrows as the bottom panel).
-  const toggle = `<button class="icon-button emoji-fold" data-emoji-toggle title="${escapeHtml(t(open ? 'emoji.hide' : 'emoji.show'))}" aria-expanded="${open}">${icon(open ? 'panelArrowCollapseDown' : 'panelArrowExpandUp')}</button>`;
-  const headHtml = `<div class="emoji-head" data-emoji-toggle>${icon('emoji')}<span>${escapeHtml(t('emoji.title'))}</span><span class="grow"></span>${toggle}</div>`;
-  if (!open) return `<div class="emoji-dock closed">${headHtml}</div>`;
-  const tab = s.emojiTab === 'recent' && !recent.length ? 'smileys' : s.emojiTab;
-  const tabs = [['recent', '🕘'], ...EMOJI_CATEGORIES.map((c) => [c.id, c.sample])]
-    .map(([id, sample]) => `<button class="emoji-tab ${id === tab ? 'active' : ''}" data-emoji-tab="${id}" title="${escapeHtml(t(`emoji.${id}`))}" ${id === 'recent' && !recent.length ? 'disabled' : ''}>${sample}</button>`).join('');
-  const items = tab === 'recent' ? recent : EMOJI_CATEGORIES.find((c) => c.id === tab)?.items ?? [];
-  const grid = items.map((e) => `<button class="emoji-cell" data-emoji="${escapeHtml(e)}" title="${escapeHtml(codePoints(e))}">${escapeHtml(e)}</button>`).join('');
+  const toggle = `<button class="icon-button ${k}-fold palette-fold" data-${k}-toggle title="${escapeHtml(t(open ? `${k}.hide` : `${k}.show`))}" aria-expanded="${open}">${icon(open ? 'panelArrowCollapseDown' : 'panelArrowExpandUp')}</button>`;
+  const headHtml = `<div class="${k}-head palette-head" data-${k}-toggle>${icon(p.icon)}<span>${escapeHtml(t(`${k}.title`))}</span><span class="grow"></span>${toggle}</div>`;
+  if (!open) return `<div class="${k}-dock palette-dock closed" data-palette="${k}">${headHtml}</div>`;
+  const tab = s[`${k}Tab`] === 'recent' && !recent.length ? p.first : s[`${k}Tab`];
+  const tabs = [['recent', p.recentSample], ...p.categories.map((c) => [c.id, c.sample])]
+    .map(([id, sample]) => `<button class="${k}-tab palette-tab ${id === tab ? 'active' : ''}" data-${k}-tab="${id}" title="${escapeHtml(t(`${k}.${id}`))}" ${id === 'recent' && !recent.length ? 'disabled' : ''}>${escapeHtml(sample)}</button>`).join('');
+  const items = tab === 'recent' ? recent : p.categories.find((c) => c.id === tab)?.items ?? [];
+  const grid = items.map((e) => `<button class="${k}-cell palette-cell" data-${k}="${escapeHtml(e)}" title="${escapeHtml(codePoints(e))}">${escapeHtml(e)}</button>`).join('');
   // A splitter above it (drag to resize, the height is kept).
-  const split = `<div class="splitter horizontal emoji-split" data-split="emoji" title="${escapeHtml(t('tip.emojiSplitter'))}" role="separator" aria-orientation="horizontal"></div>`;
-  return `${split}<div class="emoji-dock" style="height:${s.emojiHeight}px" role="group" aria-label="${escapeHtml(t('emoji.title'))}">${headHtml}<div class="emoji-tabs" role="tablist">${tabs}</div><div class="emoji-grid">${grid}</div></div>`;
+  const split = `<div class="splitter horizontal ${k}-split palette-split" data-split="${k}" title="${escapeHtml(t(`tip.${k}Splitter`))}" role="separator" aria-orientation="horizontal"></div>`;
+  return `${split}<div class="${k}-dock palette-dock" data-palette="${k}" style="height:${s[`${k}Height`]}px" role="group" aria-label="${escapeHtml(t(`${k}.title`))}">${headHtml}<div class="${k}-tabs palette-tabs" role="tablist">${tabs}</div><div class="${k}-grid palette-grid">${grid}</div></div>`;
 }
 
 // ───────────────────────── right

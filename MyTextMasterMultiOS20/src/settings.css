@@ -1,8 +1,9 @@
 /* The Settings window: a fixed size (appdialogs.js SETTINGS_SIZE), every tab visible (they share the width and wrap when they must),
    every pane fits it: nothing scrolls. */
 .settings-dialog .popup-body { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
-.settings-dialog .tabs { display: flex; flex-wrap: wrap; gap: 4px 4px; padding: 8px 12px 0; overflow: visible; }
-.settings-dialog .tabs .tab { flex: 1 1 auto; justify-content: center; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 10px; white-space: nowrap; }
+.settings-dialog .tabs { display: flex; flex-wrap: wrap; gap: 4px 2px; padding: 8px 10px 0; overflow: visible; }
+/* Ten tabs on one row (both languages): tight padding, a slightly smaller label. */
+.settings-dialog .tabs .tab { flex: 1 1 auto; justify-content: center; display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 6px 4px; white-space: nowrap; font-size: 0.92em; letter-spacing: -0.01em; }
 .settings-dialog .tabs .tab .icon { width: 15px; height: 15px; flex: none; }
 .settings-pane { flex: 1; min-height: 0; overflow: hidden !important; padding: 8px 18px 12px; --label-col: 240px; }
 .settings-pane .row { min-height: 32px; }
@@ -66,6 +67,7 @@ html.is-dialog-window #app { display: none; }
 .print-label .icon { width: 15px; height: 15px; }
 .print-control { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .print-control select { width: 100%; min-width: 0; }
+.print-control .switch-wrap + select { flex: 1; }
 .print-control input[type="range"] { flex: 1; min-width: 0; }
 .print-control output { min-width: 44px; text-align: right; color: var(--accent); font-weight: 600; }
 .print-control .segmented { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
@@ -75,12 +77,18 @@ html.is-dialog-window #app { display: none; }
 .print-note .icon { width: 15px; height: 15px; flex: none; margin-top: 2px; }
 .pw-preview { min-width: 0; min-height: 0; overflow: auto; background: color-mix(in srgb, var(--text) 14%, var(--bg)); }
 .pw-stage { display: flex; justify-content: center; padding: 20px; min-height: 100%; }
-.pw-sheet { position: relative; flex: none; background: #fff; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); transform-origin: top center; }
-.pw-page { position: absolute; border: 0; background: transparent; pointer-events: none; }
-.pw-breaks { position: absolute; inset: 0; pointer-events: none; }
-.pw-break { position: absolute; left: 0; right: 0; border-top: 2px dashed #9aa3b2; }
-.pw-break span { position: absolute; right: 6px; top: -22px; padding: 1px 6px; border-radius: 6px; background: #eef2f8; color: #556; font-size: 11px; }
-.pw-break:last-child { border-top-color: transparent; }
+/* One paper per page, top to bottom; the column is scaled to fit the preview's width. */
+.pw-pages { display: flex; flex-direction: column; align-items: center; gap: 18px; flex: none; transform-origin: top center; }
+.pw-sheet { position: relative; flex: none; background: #fff; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); }
+.pw-clip { position: absolute; overflow: hidden; }
+.pw-page { position: absolute; left: 0; top: 0; border: 0; background: transparent; pointer-events: none; transform-origin: 0 0; }
+/* Header, footer and page number in the paper's margin, where they print. */
+.pw-slot { position: absolute; display: flex; align-items: center; font: 12px "Segoe UI", "Malgun Gothic", sans-serif; color: #555; pointer-events: none; white-space: pre; overflow: hidden; }
+.pw-slot[class*="-left"] { justify-content: flex-start; }
+.pw-slot[class*="-center"] { justify-content: center; }
+.pw-slot[class*="-right"] { justify-content: flex-end; }
+.pw-no { position: absolute; right: -2px; top: 100%; margin-top: 2px; font-size: 11px; color: color-mix(in srgb, var(--text) 60%, transparent); }
+.pw-more { margin: 0; color: var(--muted); font-size: 13px; }
 .print-hint { font-size: 0.8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Tools › Plugins (ui/plugins.js). */
@@ -128,3 +136,13 @@ html.is-dialog-window #app { display: none; }
 .settings-pane .row-control > input[type="range"] { flex: 0 0 calc(var(--control-w) - 54px); width: calc(var(--control-w) - 54px); margin: 0; }
 .settings-pane .row-control > output { flex: 0 0 46px; min-width: 46px; }
 .settings-pane .row-label > span { overflow: hidden; text-overflow: ellipsis; }
+
+.settings-subhead { display: flex; align-items: center; gap: 7px; margin: 12px 0 6px; font-size: 0.92em; }
+.settings-subhead .icon { width: 15px; height: 15px; }
+.meta-show-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px 10px; }
+.meta-show { display: flex; align-items: center; gap: 7px; min-height: 26px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Settings › Printing: a switch, then its choices and its text on one line. */
+.ctl-multi { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.ctl-multi > select { flex: 0 1 150px; min-width: 0; }
+.ctl-multi > select[data-setting="printPageNumberFormat"] { flex: 1 1 180px; }
+.ctl-multi > input[type="text"] { flex: 1 1 auto; min-width: 0; }

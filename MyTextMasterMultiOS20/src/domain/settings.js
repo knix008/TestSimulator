@@ -2,6 +2,8 @@
 // normalizeSettings so a missing, old or broken value falls back to its default.
 import { THEME_IDS, normalizeCustom } from '../themes.js';
 import { EMOJI_TABS } from './emoji.js';
+import { SYMBOL_TABS } from './symbols.js';
+import { COVER_FIELDS, DEFAULT_SHOW, HEADER_ALIGNS, NUMBER_FORMATS, NUMBER_POSITIONS } from './printdecor.js';
 
 export const STORAGE_KEY = 'mytextmaster.settings';
 
@@ -57,6 +59,10 @@ export const DEFAULTS = Object.freeze({
   emojiOpen: true,
   emojiTab: 'smileys',
   emojiHeight: 236,
+  // the symbol palette above it (math, arrows, units, circled numbers …)
+  symbolOpen: true,
+  symbolTab: 'math',
+  symbolHeight: 200,
   rightOpen: false,
   rightTab: 'info',
   bottomOpen: false,
@@ -99,7 +105,35 @@ export const DEFAULTS = Object.freeze({
   animationSpeedScale: 2,
   animationRandom: false,
   animationInterval: 0,
+  // Document information (domain/docmeta.js): what a new document gets, and what saving does.
+  metaAuthor: '',
+  metaDepartment: '',
+  metaOrganization: '',
+  metaVersion: '1.0',
+  metaStatus: '',
+  metaOnSave: true, // Markdown / HTML: create it in new documents, update "modified" on every save
+  metaFillDefaults: true, // empty author / department / organization / version take the defaults on save
+  // Printing (domain/printdecor.js): the document's own pages, header, footer, page numbers.
+  printCover: false,
+  printToc: false,
+  printTocDepth: 3,
+  printTocNumbers: true,
+  printFigures: false,
+  printHeader: false,
+  printHeaderText: '{title}',
+  printHeaderAlign: 'center',
+  printFooter: false,
+  printFooterText: '{organization}',
+  printFooterAlign: 'left',
+  printPageNumber: true,
+  printPageNumberPos: 'bottom-center',
+  printPageNumberFormat: 'dash',
+  printPageNumberTemplate: '- {page} / {pages} -',
+  printDecorOnCover: false,
+  printShowFields: DEFAULT_SHOW.join(','),
 });
+
+const text = (value, fallback, max = 200) => (typeof value === 'string' ? value.replace(/[\r\n]+/g, ' ').slice(0, max) : fallback);
 
 const clamp = (value, low, high, fallback) => {
   const n = Number(value);
@@ -143,6 +177,33 @@ export function normalizeSettings(raw) {
     emojiOpen: bool(r.emojiOpen, d.emojiOpen),
     emojiTab: oneOf(r.emojiTab, EMOJI_TABS, d.emojiTab),
     emojiHeight: clamp(r.emojiHeight, 110, 700, d.emojiHeight),
+    symbolOpen: bool(r.symbolOpen, d.symbolOpen),
+    symbolTab: oneOf(r.symbolTab, SYMBOL_TABS, d.symbolTab),
+    symbolHeight: clamp(r.symbolHeight, 110, 700, d.symbolHeight),
+    metaAuthor: text(r.metaAuthor, d.metaAuthor),
+    metaDepartment: text(r.metaDepartment, d.metaDepartment),
+    metaOrganization: text(r.metaOrganization, d.metaOrganization),
+    metaVersion: text(r.metaVersion, d.metaVersion, 40),
+    metaStatus: text(r.metaStatus, d.metaStatus, 60),
+    metaOnSave: bool(r.metaOnSave, d.metaOnSave),
+    metaFillDefaults: bool(r.metaFillDefaults, d.metaFillDefaults),
+    printCover: bool(r.printCover, d.printCover),
+    printToc: bool(r.printToc, d.printToc),
+    printTocDepth: clamp(r.printTocDepth, 1, 6, d.printTocDepth),
+    printTocNumbers: bool(r.printTocNumbers, d.printTocNumbers),
+    printFigures: bool(r.printFigures, d.printFigures),
+    printHeader: bool(r.printHeader, d.printHeader),
+    printHeaderText: text(r.printHeaderText, d.printHeaderText),
+    printHeaderAlign: oneOf(r.printHeaderAlign, HEADER_ALIGNS, d.printHeaderAlign),
+    printFooter: bool(r.printFooter, d.printFooter),
+    printFooterText: text(r.printFooterText, d.printFooterText),
+    printFooterAlign: oneOf(r.printFooterAlign, HEADER_ALIGNS, d.printFooterAlign),
+    printPageNumber: bool(r.printPageNumber, d.printPageNumber),
+    printPageNumberPos: oneOf(r.printPageNumberPos, NUMBER_POSITIONS, d.printPageNumberPos),
+    printPageNumberFormat: oneOf(r.printPageNumberFormat, NUMBER_FORMATS, d.printPageNumberFormat),
+    printPageNumberTemplate: text(r.printPageNumberTemplate, d.printPageNumberTemplate, 60),
+    printDecorOnCover: bool(r.printDecorOnCover, d.printDecorOnCover),
+    printShowFields: typeof r.printShowFields === 'string' ? r.printShowFields.split(',').filter((f) => COVER_FIELDS.includes(f)).join(',') : d.printShowFields,
     rightOpen: bool(r.rightOpen, d.rightOpen),
     rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),
     bottomOpen: bool(r.bottomOpen, d.bottomOpen),

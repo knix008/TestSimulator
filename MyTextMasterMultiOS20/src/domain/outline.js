@@ -1,12 +1,15 @@
 // The outline panel: the headings of a document with the line they are on, and the
 // counts the status bar and the statistics window show. Pure (no DOM).
+import { frontMatterRange } from './docmeta.js';
 
 /** Markdown headings (ATX "# x" and Setext "x\n==="), skipping fenced code. */
 export function markdownOutline(text) {
   const list = String(text).split('\n');
   const out = [];
   let fence = null;
-  for (let i = 0; i < list.length; i += 1) {
+  // The front matter (document information) at the top is not part of the text.
+  const front = frontMatterRange(text);
+  for (let i = front ? front.lineCount : 0; i < list.length; i += 1) {
     const line = list[i];
     const open = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
     if (open) {

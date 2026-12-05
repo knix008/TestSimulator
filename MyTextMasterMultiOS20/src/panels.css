@@ -297,23 +297,30 @@ html.is-guide #app.guide-window { height: 100vh; min-width: 0; display: grid; gr
 .outline-item.code-item.kind-class { font-weight: 600; }
 .search-replace-row { display: flex; justify-content: flex-end; padding: 0 10px 6px; }
 
-/* Emoji palette at the bottom of the left panel: title bar (folds it), category tabs, a scrolling grid. */
-.emoji-dock { flex: 0 0 auto; display: flex; flex-direction: column; background: var(--panel); min-height: 0; }
-/* Folded: only the title bar, with a line above it. Open: the splitter above is the line (drag it to resize; height inline from settings.emojiHeight). */
-.emoji-dock.closed { border-top: 1px solid var(--border); }
-#left-panel > .emoji-split { height: 5px; flex: none; opacity: 1; background: var(--panel); border-top: 1px solid var(--border); border-bottom: 1px solid var(--hairline, var(--border)); }
-#left-panel > .emoji-split:hover, #left-panel > .emoji-split:active { background: color-mix(in srgb, var(--accent) 45%, transparent); }
-.emoji-head { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 10px; font-size: 12px; font-weight: 600; color: var(--muted, var(--text)); cursor: pointer; user-select: none; flex: 0 0 auto; }
-.emoji-head .icon { width: 15px; height: 15px; }
+/* Symbol and emoji palettes at the bottom of the left panel: title bar (folds it), category tabs, a scrolling grid. */
+.palette-dock { flex: 0 0 auto; display: flex; flex-direction: column; background: var(--panel); min-height: 0; }
+/* Folded: only the title bar, with a line above it. Open: the splitter above is the line (drag it to resize; height inline from settings.symbolHeight / emojiHeight). */
+.palette-dock.closed { border-top: 1px solid var(--border); }
+#left-panel > .palette-split { height: 5px; flex: none; opacity: 1; background: var(--panel); border-top: 1px solid var(--border); border-bottom: 1px solid var(--hairline, var(--border)); }
+#left-panel > .palette-split:hover, #left-panel > .palette-split:active { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.palette-head { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 10px; font-size: 12px; font-weight: 600; color: var(--muted, var(--text)); cursor: pointer; user-select: none; flex: 0 0 auto; }
+.palette-head .icon { width: 15px; height: 15px; }
 /* The category buttons, then a line, then the characters of the chosen category. */
-.emoji-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 0 5px; margin: 0 6px; flex: 0 0 auto; border-bottom: 1px solid var(--border); }
-.emoji-tab { flex: 0 0 auto; width: 26px; height: 24px; border: 1px solid transparent; border-radius: 6px; background: none; font-size: 15px; line-height: 1; cursor: pointer; padding: 0; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
-.emoji-tab:hover:not(:disabled) { background: var(--hover, color-mix(in srgb, var(--text) 8%, transparent)); }
-.emoji-tab.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.emoji-tab:disabled { opacity: .35; cursor: default; }
-.emoji-grid { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 1px; padding: 5px 6px 6px; align-content: start; }
-.emoji-cell { height: 30px; border: none; border-radius: 6px; background: none; font-size: 19px; line-height: 1; cursor: pointer; padding: 0; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif; color: var(--text); }
-.emoji-cell:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); transform: scale(1.12); }
+.palette-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 0 5px; margin: 0 6px; flex: 0 0 auto; border-bottom: 1px solid var(--border); }
+.palette-tab { flex: 0 0 auto; width: 26px; height: 24px; border: 1px solid transparent; border-radius: 6px; background: none; font-size: 15px; line-height: 1; cursor: pointer; padding: 0; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.palette-tab:hover:not(:disabled) { background: var(--hover, color-mix(in srgb, var(--text) 8%, transparent)); }
+.palette-tab.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.palette-tab:disabled { opacity: .35; cursor: default; }
+.palette-grid { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 1px; padding: 5px 6px 6px; align-content: start; }
+.palette-cell { height: 30px; border: none; border-radius: 6px; background: none; font-size: 19px; line-height: 1; cursor: pointer; padding: 0; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif; color: var(--text); }
+.palette-cell:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); transform: scale(1.12); }
+/* Open docks give way in a short window (the panel above keeps its room), down to their tabs and a row. */
+.palette-dock:not(.closed) { flex: 0 1 auto; min-height: 96px; }
+#left-panel > .panel-body { min-height: 80px; }
+/* Symbols are text, not emoji: a text font and the text presentation (☀ ⚠ ♠ stay plain glyphs). */
+.symbol-tab, .symbol-cell { font-family: "Segoe UI Symbol", "Segoe UI", "Malgun Gothic", "Cambria Math", "Apple Symbols", "Noto Sans Symbols 2", "Noto Sans Math", sans-serif; font-variant-emoji: text; }
+.symbol-tab { font-size: 14px; }
+.symbol-cell { font-size: 17px; }
 
 /* Character codes (right panel): Dec | Hex | Char | HTML, one button per row. */
 .ascii-table { display: flex; flex-direction: column; font-size: 12px; }

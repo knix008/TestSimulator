@@ -80,9 +80,15 @@ The top row has **Show the start page at start**, **Start page settings** and **
 - The tool row: parent folder, choose a folder (`Ctrl+Shift+F2`), the current document's folder, refresh, show hidden files, collapse all.
 - Right-click a file to open it, open it in the hex editor, with the default program or in the file manager, copy its path or name, or search in its folder.
 - Right-click a folder to expand / collapse it, show it at the top of the explorer, open it in the file manager, search in it, copy its path or name, or refresh it. Empty space in the tree offers the toolbar's commands (up, choose folder, refresh, hidden files, collapse all).
-- At the bottom of the left panel is the **Emoji** palette (see *Emoji* below).
+- At the bottom of the left panel are the **Symbols** palette and, under it, the **Emoji** palette (see *Symbols* and *Emoji* below).
 - A tab's right-click menu › **Show in explorer** expands the document's folder.
 - The same panel's **Outline** tab lists the document's headings — for code files (JavaScript, TypeScript, Python, C/C++, Java, C#, Go, Rust, PHP, Ruby, shell, PowerShell, CSS, SQL, INI, YAML, Lua, Kotlin, Swift) it is a **function list** (classes, functions and methods, nested by indentation; click to go to the line) — the **Open documents** tab the open documents. The web version shows an **Open…** button instead of the explorer.
+
+### Symbols
+
+- Click a character in the **Symbols** palette, just above the emoji palette, and it is typed at the cursor (with no editable document it is copied). They are drawn with a text font, so ☀ ⚠ ♠ stay plain characters rather than colour emoji.
+- Categories (15, plus recently used): punctuation (… ※ § † ‰), brackets (「」 【】 《》), math (± × ÷ ≠ ≤ ∑ ∫ √ ∞ ∈), fractions and super/subscripts (½ ¾ ² ₂), arrows (← → ⇒ ↻), currency (₩ € £ ¥ ₿), units (℃ ㎏ ㎡ № ™), Greek (Α–Ω α–ω), Latin extended (é ñ ü ß), circled and parenthesized numbers and Roman numerals (① ⑴ ❶ Ⅻ ⓐ), Hangul jamo and circled Hangul (ㄱ ㅏ ㉠ ㉮ ㈜), shapes, stars and card suits (■ ▲ ◆ ● ★ ♠), box drawing and blocks (┌ ┼ ═ ▒ █), keyboard, technical and check marks (⌘ ⇧ ⏎ ✓ ☑), music, zodiac, chess and more (♪ ♯ ♈ ♔ ⚀).
+- Its recently used list is kept apart from the emoji one. The right-click menu, folding and the splitter above it work as in the emoji palette.
 
 ### Emoji
 
@@ -364,7 +370,7 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 
 ![The print window](images/en/print.webp)
 
-*The print window — printer, page setup and print options on the left, the preview and page count on the right*
+*The print window — printer, page setup, document parts (cover, contents, figures, header, footer, page numbers) and print options on the left, a preview page by page on the right*
 
 - **Export**: the toolbar's export button (or **File › Export**) offers the formats.
   - **HTML** (`Ctrl+Shift+E`): an HTML file that looks like the preview.
@@ -376,10 +382,34 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 - **Print…** (`Ctrl+P`) opens a **print window** of its own.
   - **Printer**: the printers of this computer (the default one chosen first), **copies**, **pages** (empty for all, e.g. `1-3, 5` — a wrong range turns red) and **collate**.
   - **Page setup**: paper (A3, A4, A5, A6, B4, B5, Letter, Legal, Tabloid), orientation, margins (normal, narrow, wide, none, custom in mm), scale (50 %–200 %), pages per sheet (1, 2, 4, 6, 9, 16).
-  - **Print options**: colour (printer default, colour, black and white), two-sided (one-sided, flip on long edge, flip on short edge), background colours, header and footer (title, date, page numbers).
-  - The preview on the right follows at once and shows the page breaks and the number of pages. The choices are remembered.
+  - **Document**: cover page, contents, list of figures, header (left, center, right), footer (left, center, right) and page numbers (form and place), on or off for this print only. They start from **Settings › Printing**.
+  - **Print options**: colour (printer default, colour, black and white), two-sided (one-sided, flip on long edge, flip on short edge), background colours, browser header (date and file address — apart from your own header).
+  - The preview on the right shows one paper per page, with the header, footer and page number in the margins as they print (the first 60 pages). It follows at once and shows the number of pages. The choices are remembered.
   - **Print** prints **straight to the chosen printer**, with no other dialog. A printer that writes files (PDF, XPS) asks for a file name and saves a PDF. **System dialog…** opens the operating system's print dialog (on the web, **Print…** always uses it).
   - Markdown and HTML print as previewed, text in a fixed-width font, pictures on their own.
+
+### Document information
+
+- **File › Document info…** sets the title, subtitle, author, department, organization, version, date, modified date, document number, status, keywords and summary. The first time it is filled with the defaults from **Settings › Document** (author, department, organization, version, status) and today's date.
+- Where it is kept depends on the format:
+  - **Markdown**: the front matter at the top of the document (YAML, the `title: …` lines between `---`). The preview shows it as a small table at the top; the outline and the printed text leave it out. Editing in WYSIWYG keeps it.
+  - **HTML**: `<title>` and `<meta>` tags such as `<meta name="author" …>`.
+  - **Text and code files**: they have no place for it, so the program keeps it for the file's path (the file is not changed).
+- **Create and update document info on save** (Settings › Document, on by default): the first save of a new Markdown or HTML document adds the default information, and a document that has information gets today as its modified date on every save. **Fill empty fields with the defaults** puts the defaults into an empty author, department, organization or version. Existing files without information are left alone.
+- Exported HTML carries it as `<meta>` tags too.
+
+### Cover, contents, list of figures, header, footer, page numbers
+
+Set the defaults in **Settings › Printing** and change them for one print in the print window's **Document** section. They go into printing and PDF export; DOCX export gets the cover, contents and list of figures.
+
+- **Cover page**: the title (the document's title, else its first heading or file name), the subtitle and summary, and a table of the fields chosen in **Settings › Document › Shown on the printed cover** (author, department, organization, version, date, modified, document number, status, keywords).
+- **Contents**: the headings down to the chosen level (1–6), with dot leaders and page numbers. The page numbers are measured by laying the document out on the chosen paper, margins and scale.
+- **List of figures**: every picture gets a numbered caption ("Figure 1. text", from its alt text or figcaption) under it, and the list with page numbers gets a page of its own.
+- The cover, contents, list of figures and the text each start on a new page.
+- **Header / footer**: on or off, place (left, center, right) and text. The text can use `{title}` `{subtitle}` `{author}` `{department}` `{organization}` `{version}` `{date}` `{modified}` `{docNumber}` `{status}` `{file}` `{today}` `{page}` `{pages}` (e.g. `{title} · {department}`). A document without author, department, organization or version uses the defaults from Settings.
+- **Page numbers**: on or off, place (top or bottom × left, center, right), form — `4`, `- 4 -`, `4 / 12`, `Page 4`, `Page 4 of 12`, `(4)`, `[4]`, `· 4 ·`, `〈 4 〉`, `IV`, `iv`, `④`, or **Custom** (`{page}`, `{pages}`, forms such as `{page:roman}` and `{page:circled}`, e.g. `p. {page}`). Sharing a place with the header or footer puts them side by side on one line.
+- **Header, footer and number on the cover too**: off (the default) leaves the cover blank; the cover still counts as page 1.
+- The header, footer and page numbers print in the margins: with the margin **None** they do not show.
 
 ## 16. View and settings
 
@@ -414,7 +444,7 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 *A dark theme — the editing area has the panels' colour, so it never looks like a tinted block*
 
 - **Language**: the flag button; open documents stay as they are.
-- **Settings…** (`Ctrl+,`): General (language, new document kind, panels, always on top, hidden files), Appearance (small buttons for the system setting, custom and the 40 themes, interface font), **Custom theme** (a theme to start from, dark or light, 12 colours and a preview), Editor, Spelling (with the added words), Preview, Files and Start page (background, speed and opacity 0–100). The settings window has a fixed size and every tab fits without scrolling. **Changes apply at once**; **Reset to defaults** restores every setting (recent files and open documents stay).
+- **Settings…** (`Ctrl+,`): General (language, new document kind, panels, always on top, hidden files), Appearance (small buttons for the system setting, custom and the 40 themes, interface font), **Custom theme** (a theme to start from, dark or light, 12 colours and a preview), Editor, Spelling (with the added words), Preview, Files, **Document** (default author, department, organization, version and status, creating it on save, what the cover shows), **Printing** (cover, contents, list of figures, header, footer, page numbers) and Start page (background, speed and opacity 0–100). The settings window has a fixed size and every tab fits without scrolling. **Changes apply at once**; **Reset to defaults** restores every setting (recent files and open documents stay).
 
 ![The settings window](images/en/settings.webp)
 

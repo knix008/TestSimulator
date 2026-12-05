@@ -17,6 +17,7 @@ import pluginGuideEn from '../doc/PluginGuide.en.md?raw';
 import { renderLanguageEditor } from './ui/udleditor.js';
 import { runInWindow, useWindows } from './ui/winbridge.js';
 import { codePoints, loadRecentEmoji, pushRecentEmoji } from './domain/emoji.js';
+import { loadRecentSymbols, pushRecentSymbol, clearRecentSymbols } from './domain/symbols.js';
 import { keyOf, sameKey as matches, loadShortcutOverrides, overridesOf, storeShortcutOverrides } from './domain/keys.js';
 import { CHARSET_GROUPS, charsetName } from './domain/charsets.js';
 import { foldLevel } from './editor/foldlevel.js';
@@ -60,6 +61,9 @@ import { sampleById } from './domain/samples.js';
 import * as native from './platform/native.js';
 import { openSettings, openAbout, openStats, openShortcuts, openUserDictionary, openHash } from './ui/appdialogs.js';
 import { exportPdf, openPrint } from './ui/printwindow.js';
+import { composeHtml } from './ui/printparts.js';
+import { META_FIELDS, frontMatterRange, readMeta, writeMeta, metaPlace, metaForSave, hasMeta, normalizeMeta, loadStoredMeta, storeMeta, today as todayText } from './domain/docmeta.js';
+import { decorFromSettings } from './domain/printdecor.js';
 import { browserImageLoader, htmlToDocx } from './domain/docx.js';
 import { htmlToMarkdown } from './domain/htmltomd.js';
 
@@ -90,6 +94,7 @@ const state = {
   log: [],
   userWords: loadUserDictionary(store),
   emojiRecent: loadRecentEmoji(store),
+  symbolRecent: loadRecentSymbols(store),
   findResults: null, // the last Find all: { query, groups: [{ docId, name, path, hits }], total, truncated }
   clipHistory: [], // texts copied while the program runs, newest first
   projects: loadProjects(store),
@@ -234,6 +239,7 @@ const commands = {
   exportMenu: { icon: 'exportFile', label: 'action.exportMenu', enabled: () => EXPORTS.some((id) => commandEnabled(id)), run: (anchor) => showMenu(menuItems(EXPORTS), anchor ?? toolbarAnchor('exportMenu')) },
   copyHtml: { icon: 'copyHtml', label: 'action.copyHtml', enabled: () => onText() && activeDoc().kind === 'markdown', run: () => copyHtml() },
   openInBrowser: { icon: 'browser', label: 'action.openInBrowser', enabled: () => onDoc() && desktop && Boolean(activeDoc().path) && !activeDoc().web && ['html', 'pdf', 'image', 'video', 'audio'].includes(activeDoc().kind), run: () => native.openExternal(activeDoc().path).catch(showError) },
+  documentInfo: { icon: 'docInfo', label: 'action.docInfo', enabled: () => onText() && !activeDoc().readOnly, run: () => editDocumentInfo() },
   print: { icon: 'print', label: 'action.print', key: 'Ctrl+P', enabled: () => onText() || (onDoc() && activeDoc().kind === 'image'), run: () => printDocument() },
   closeTab: { icon: 'closeTab', label: 'action.closeTab', key: 'Ctrl+W', enabled: onDoc, run: () => closeDocument(activeDoc()) },
   closeAll: { icon: 'closeAll', label: 'action.closeAll', enabled: () => state.docs.length > 0, run: () => closeAll() },
@@ -496,7 +502,7 @@ function menus() {
       { label: t('action.newFromTemplate'), icon: 'template', items: templateItems },
       ...menuItems(['pasteNew', 'sep', 'open', 'openFolder', 'openAsHex']),
       { label: t('action.openRecent'), icon: 'recent', items: recentItems },
-      ...menuItems(['reload', 'sep', 'sessionLoad', 'sessionSave', 'sep', 'save', 'saveAs', 'saveAll', 'sep', { label: t('action.exportMenu'), icon: 'exportFile', items: menuItems(EXPORTS) }, 'copyHtml', 'openInBrowser', 'print', 'sep', 'closeTab', 'closeAll', 'sep', 'home', 'exit']),
+      ...menuItems(['reload', 'sep', 'sessionLoad', 'sessionSave', 'sep', 'save', 'saveAs', 'saveAll', 'sep', { label: t('action.exportMenu'), icon: 'exportFile', items: menuItems(EXPORTS) }, 'copyHtml', 'openInBrowser', 'documentInfo', 'print', 'sep', 'closeTab', 'closeAll', 'sep', 'home', 'exit']),
     ],
     edit: [
       ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'selectAll', 'sep', 'find', 'replace', 'findInFiles', 'findAllInDoc', 'findAllInOpen', 'gotoLine', 'sep', 'duplicateLine', 'toggleComment', 'indentMore', 'indentLess', 'sep']),
@@ -1456,6 +1462,7 @@ async function saveDocument(doc, { as = false } = {}) {
   if (!isTextKind(doc.kind)) return false;
   // Plugins' onSave may change the text first (a formatter, trailing spaces …).
   if (plugins.some((p) => p.enabled && p.hooks?.includes('onSave'))) await runPluginHooks('onSave', doc);
+  updateMetaOnSave(doc);
   const text = encodeText(editor.text(doc), { eol: doc.eol });
   if (desktop) {
     let path = doc.path;
@@ -1499,6 +1506,7 @@ async function saveDocument(doc, { as = false } = {}) {
   doc.savedDoc = doc.state.doc;
   editor.markSaved(doc);
   doc.sample = null;
+  if (doc.pendingMeta && doc.path && !doc.web) { storeMeta(store, doc.path, doc.pendingMeta); doc.pendingMeta = null; }
   remember(doc);
   refreshTabState(doc);
   renderAll();
@@ -1995,6 +2003,9 @@ function applyWysiwyg(markdown) {
   const doc = activeDoc();
   if (!doc || doc.kind !== 'markdown' || editor.doc !== doc) return;
   const before = editor.text(doc);
+  // The front matter is not on the page: it stays as it is above the page's Markdown.
+  const front = frontMatterRange(before);
+  if (front && !frontMatterRange(markdown)) markdown = before.slice(0, front.end) + (/^\r?\n/.test(before.slice(front.end)) ? before.slice(front.end).match(/^\r?\n/)[0] : '') + markdown;
   // A page produces Markdown in its own style: the first edit tidies the whole source once.
   const change = minimalChange(before, markdown);
   if (!change) return;
@@ -2177,10 +2188,10 @@ async function exportText() {
 async function exportPdfFile() {
   const doc = activeDoc();
   const page = await printablePage(doc);
-  if (!desktop) { notify('info', t('export.pdfBrowser')); reportPrint(await openPrint({ html: page, title: doc.name }), doc.name); return; }
+  if (!desktop) { notify('info', t('export.pdfBrowser')); reportPrint(await openPrint({ html: page, title: doc.name, decor: decorFor(doc) }), doc.name); return; }
   const path = await native.chooseSaveAs(exportName(doc, 'pdf'), 'PDF', ['pdf']);
   if (!path) return;
-  const result = await exportPdf({ html: page, title: doc.name, path });
+  const result = await exportPdf({ html: page, title: doc.name, path, decor: decorFor(doc) });
   if (typeof result === 'string' && result.startsWith('pdf:')) notify('success', t('notice.exported', { name: baseName(path) }));
   else reportPrint(result, doc.name);
 }
@@ -2189,7 +2200,8 @@ async function exportPdfFile() {
 async function exportDocx() {
   const doc = activeDoc();
   if (inWysiwyg()) wysiwyg.flush();
-  const page = await printablePage(doc);
+  const decor = decorFor(doc);
+  const page = decor && (decor.cover || decor.toc || decor.figures) ? composeHtml(await printablePage(doc), { ...decor, tocNumbers: false }) : await printablePage(doc);
   const bytes = await htmlToDocx(page, { title: doc.name.replace(/\.[^.]+$/, ''), lang: lang(), loadImage: browserImageLoader });
   const path = await native.exportAs(exportName(doc, 'docx'), t('export.docx'), ['docx'], bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   if (path) notify('success', t('notice.exported', { name: baseName(path) }));
@@ -2209,7 +2221,88 @@ async function copyHtml() {
  */
 async function printDocument() {
   const doc = activeDoc();
-  reportPrint(await openPrint({ html: await printablePage(doc), title: doc.name }), doc.name);
+  reportPrint(await openPrint({ html: await printablePage(doc), title: doc.name, decor: decorFor(doc) }), doc.name);
+}
+
+// ───────────────────────── document information (domain/docmeta.js) and the printed parts
+
+/** The document's information: from its front matter / <meta> tags, or what the app keeps for its path. */
+function metaOf(doc) {
+  if (!doc || !isTextKind(doc.kind)) return normalizeMeta({});
+  const place = metaPlace(doc.kind);
+  const meta = place === 'store' ? (doc.path ? loadStoredMeta(store, doc.path) : normalizeMeta(doc.pendingMeta)) : readMeta(doc.kind, editor.text(doc));
+  return meta;
+}
+
+/** The cover, contents, figures, header, footer and page numbers for printing `doc` (null for pictures). */
+function decorFor(doc) {
+  if (!doc || !isTextKind(doc.kind)) return null;
+  const meta = metaOf(doc);
+  const text = editor.text(doc);
+  if (!meta.title) meta.title = titleOf(doc.kind, text, doc.name.replace(/\.[^.]+$/, ''));
+  for (const [f, key] of [['author', 'metaAuthor'], ['department', 'metaDepartment'], ['organization', 'metaOrganization'], ['version', 'metaVersion']]) if (!meta[f] && state.settings[key]) meta[f] = state.settings[key];
+  const d = decorFromSettings(state.settings, meta, { lang: lang(), file: doc.name });
+  d.labels = {
+    toc: t('print.tocTitle'), figures: t('print.figuresTitle'), figure: t('print.figureWord'),
+    empty: t('print.noHeadings'), emptyFigures: t('print.noFigures'),
+    fields: Object.fromEntries(META_FIELDS.map((f) => [f, t(`meta.${f}`)])),
+  };
+  return d;
+}
+
+/** The whole text of a document replaced in one small change (undo keeps working), open in the editor or not. */
+function replaceDocText(doc, text) {
+  const before = editor.text(doc);
+  const change = minimalChange(before, text);
+  if (!change) return false;
+  if (editor.doc === doc && editor.view) editor.view.dispatch({ changes: change, userEvent: 'input.meta' });
+  else if (doc.state) doc.state = doc.state.update({ changes: change }).state;
+  else return false;
+  refreshTabState(doc);
+  return true;
+}
+
+/** File › Document info…: every field in one form; Markdown / HTML get it written into the text, other formats keep it in the app. */
+async function editDocumentInfo() {
+  const doc = activeDoc();
+  if (!doc || !isTextKind(doc.kind) || doc.readOnly) return;
+  if (doc === activeDoc() && inWysiwyg()) wysiwyg.flush();
+  const place = metaPlace(doc.kind);
+  const current = metaOf(doc);
+  const fresh = !hasMeta(current);
+  const base = fresh ? metaForSave({}, state.settings, { create: true, title: titleOf(doc.kind, editor.text(doc), doc.name.replace(/\.[^.]+$/, '')) }) : current;
+  const icons = { title: 'heading', subtitle: 'textTool', author: 'user', department: 'department', organization: 'home', version: 'tag', date: 'calendar', modified: 'clock', docNumber: 'listOrdered', status: 'flag', keywords: 'tag', description: 'notes' };
+  const values = await formDialog({
+    title: t('action.docInfo').replace(/…$/, ''), icon: 'docInfo', width: 560,
+    fields: META_FIELDS.map((f) => ({ id: f, label: t(`meta.${f}`), icon: icons[f], value: base[f] ?? '', type: (f === 'date' || f === 'modified') && /^(\d{4}-\d{2}-\d{2})?$/.test(base[f] ?? '') ? 'date' : 'text', placeholder: f === 'status' ? t('meta.statusHint') : '' })),
+    note: t(`meta.dialogNote.${place}`) + (place === 'store' && !doc.path ? ` ${t('meta.dialogNote.unsaved')}` : ''),
+  });
+  if (!values) return;
+  const meta = normalizeMeta(values);
+  if (place === 'store') {
+    if (doc.path) storeMeta(store, doc.path, meta); else doc.pendingMeta = meta;
+  } else {
+    replaceDocText(doc, writeMeta(doc.kind, editor.text(doc), meta));
+  }
+  notify('success', t('notice.metaSaved'));
+  renderAll();
+}
+
+/** Saving: new Markdown / HTML documents get their information, documents that have it today's modified date. */
+function updateMetaOnSave(doc) {
+  if (!state.settings.metaOnSave || !isTextKind(doc.kind) || doc.readOnly) return;
+  const place = metaPlace(doc.kind);
+  const text = editor.text(doc);
+  const title = titleOf(doc.kind, text, doc.name.replace(/\.[^.]+$/, ''));
+  if (place === 'store') {
+    const meta = metaForSave(metaOf(doc), state.settings, { create: false, title });
+    if (meta) doc.pendingMeta = meta;
+    return;
+  }
+  // Only new documents get it created; a file that never had any stays as it was.
+  const create = !doc.path && !doc.web && !doc.handle;
+  const meta = metaForSave(readMeta(doc.kind, text), state.settings, { create, title });
+  if (meta) replaceDocText(doc, writeMeta(doc.kind, text, meta));
 }
 
 /** The document as a page of its own (print, PDF and Word): pictures next to the document get loadable addresses. */
@@ -3107,31 +3200,39 @@ function tabStripMenu(point) {
   showMenu(menuItems(['new', 'open', 'sep', 'closeAll']), point);
 }
 
-/** Types an emoji at the cursor (the WYSIWYG page or the editor); with no editable document it goes to the clipboard. */
-function typeEmoji(emoji) {
-  state.emojiRecent = pushRecentEmoji(store, state.emojiRecent, emoji);
-  if (canEdit()) { insertText(emoji); if (!inWysiwyg()) editor.focus(); }
-  else copied(emoji);
-  if (state.settings.emojiTab === 'recent') renderLeftPanel();
+/** Types a character from a palette (emoji or symbol) at the cursor (the WYSIWYG page or the editor); with no editable document it goes to the clipboard. */
+function typePaletteChar(kind, ch) {
+  if (kind === 'symbol') state.symbolRecent = pushRecentSymbol(store, state.symbolRecent, ch);
+  else state.emojiRecent = pushRecentEmoji(store, state.emojiRecent, ch);
+  if (canEdit()) { insertText(ch); if (!inWysiwyg()) editor.focus(); }
+  else copied(ch);
+  if (state.settings[`${kind}Tab`] === 'recent') renderLeftPanel();
 }
+const typeEmoji = (emoji) => typePaletteChar('emoji', emoji);
 
-function emojiMenu(emoji, point) {
+function paletteCharMenu(kind, ch, point) {
   showMenu([
-    { label: t('emoji.insert', { emoji }), icon: 'emoji', disabled: !canEdit(), run: () => typeEmoji(emoji) },
-    { label: t('emoji.copy'), icon: 'copy', run: () => copied(emoji) },
-    { label: t('emoji.copyCode', { code: codePoints(emoji) }), icon: 'copy', run: () => copied(codePoints(emoji)) },
-    { label: t('emoji.copyHtml'), icon: 'tag', run: () => copied([...emoji].map((ch) => `&#x${ch.codePointAt(0).toString(16).toUpperCase()};`).join('')) },
-    'sep', ...emojiAreaItems(),
+    { label: t('emoji.insert', { emoji: ch }), icon: kind, disabled: !canEdit(), run: () => typePaletteChar(kind, ch) },
+    { label: t('emoji.copy'), icon: 'copy', run: () => copied(ch) },
+    { label: t('emoji.copyCode', { code: codePoints(ch) }), icon: 'copy', run: () => copied(codePoints(ch)) },
+    { label: t('emoji.copyHtml'), icon: 'tag', run: () => copied([...ch].map((c) => `&#x${c.codePointAt(0).toString(16).toUpperCase()};`).join('')) },
+    'sep', ...paletteAreaItems(kind),
   ], point);
 }
 
-const emojiAreaItems = () => [
-  { label: t('emoji.clearRecent'), icon: 'clearHistory', disabled: !state.emojiRecent.length, run: () => { state.emojiRecent = []; try { store?.removeItem('mytextmaster.emojiRecent'); } catch { /* private mode */ } if (state.settings.emojiTab === 'recent') updateSettings({ emojiTab: 'smileys' }); else renderLeftPanel(); } },
-  { label: t('emoji.hide'), icon: 'panelArrowCollapseDown', run: () => updateSettings({ emojiOpen: false }) },
+const PALETTE_FIRST_TAB = { emoji: 'smileys', symbol: 'math' };
+function clearPaletteRecent(kind) {
+  if (kind === 'symbol') { state.symbolRecent = []; clearRecentSymbols(store); }
+  else { state.emojiRecent = []; try { store?.removeItem('mytextmaster.emojiRecent'); } catch { /* private mode */ } }
+  if (state.settings[`${kind}Tab`] === 'recent') updateSettings({ [`${kind}Tab`]: PALETTE_FIRST_TAB[kind] }); else renderLeftPanel();
+}
+const paletteAreaItems = (kind) => [
+  { label: t('emoji.clearRecent'), icon: 'clearHistory', disabled: !state[`${kind}Recent`].length, run: () => clearPaletteRecent(kind) },
+  { label: t(`${kind}.hide`), icon: 'panelArrowCollapseDown', run: () => updateSettings({ [`${kind}Open`]: false }) },
 ];
 
-function emojiAreaMenu(point) {
-  showMenu(state.settings.emojiOpen ? emojiAreaItems() : [{ label: t('emoji.show'), icon: 'panelArrowExpandUp', run: () => updateSettings({ emojiOpen: true }) }], point);
+function paletteAreaMenu(kind, point) {
+  showMenu(state.settings[`${kind}Open`] ? paletteAreaItems(kind) : [{ label: t(`${kind}.show`), icon: 'panelArrowExpandUp', run: () => updateSettings({ [`${kind}Open`]: true }) }], point);
 }
 
 // ───────────────────────── Find all, sessions, projects, clipboard history, character codes, other view, text direction
@@ -3418,8 +3519,9 @@ function panelContextMenu(event) {
   else if ((el = pick('[data-project-item]'))) projectItemMenu(el.dataset.projectOf, el.dataset.projectItem, el.dataset.dir === 'true', point);
   else if ((el = pick('[data-project-id]'))) projectMenu(el.dataset.projectId, point);
   else if (pick('.project-tree') || (pick('#left-panel .panel-body') && state.settings.leftTab === 'projects')) projectsAreaMenu(point);
-  else if ((el = pick('[data-emoji]'))) emojiMenu(el.dataset.emoji, point);
-  else if (pick('.emoji-dock')) emojiAreaMenu(point);
+  else if ((el = pick('[data-emoji]'))) paletteCharMenu('emoji', el.dataset.emoji, point);
+  else if ((el = pick('[data-symbol]'))) paletteCharMenu('symbol', el.dataset.symbol, point);
+  else if ((el = pick('.palette-dock'))) paletteAreaMenu(el.dataset.palette, point);
   else if ((el = pick('[data-tree-file]'))) explorerFileMenu(el.dataset.treeFile, point);
   else if ((el = pick('[data-tree-dir]'))) explorerFolderMenu(el.dataset.treeDir, point);
   else if (pick('.explorer-body')) explorerAreaMenu(point);
@@ -3528,6 +3630,11 @@ function wireEvents() {
     const emojiTab = target.closest('[data-emoji-tab]');
     if (emojiTab) { updateSettings({ emojiTab: emojiTab.dataset.emojiTab }); return; }
     if (target.closest('[data-emoji-toggle]')) { updateSettings({ emojiOpen: !state.settings.emojiOpen }); return; }
+    const symbol = target.closest('[data-symbol]');
+    if (symbol) { typePaletteChar('symbol', symbol.dataset.symbol); return; }
+    const symbolTab = target.closest('[data-symbol-tab]');
+    if (symbolTab) { updateSettings({ symbolTab: symbolTab.dataset.symbolTab }); return; }
+    if (target.closest('[data-symbol-toggle]')) { updateSettings({ symbolOpen: !state.settings.symbolOpen }); return; }
     const dir = target.closest('[data-tree-dir]');
     if (dir) { const path = dir.dataset.treeDir; if (state.explorer.expanded.has(path)) state.explorer.expanded.delete(path); else state.explorer.expanded.add(path); renderLeftPanel(); return; }
     const file = target.closest('[data-tree-file]');
@@ -3583,7 +3690,7 @@ function wireEvents() {
     if (event.target.closest('.tab-strip') && !event.target.closest('[data-tab]')) run('new');
   });
   // The tag bar's buttons do not take the focus: the selection in the WYSIWYG page stays where it is.
-  root.addEventListener('mousedown', (event) => { if (event.target.closest('.md-tag, .emoji-cell, .emoji-tab')) event.preventDefault(); });
+  root.addEventListener('mousedown', (event) => { if (event.target.closest('.md-tag, .palette-cell, .palette-tab')) event.preventDefault(); });
   root.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
     if (event.target.closest('[data-window-drag]') && desktop) { native.titleBarPress(event); return; }
@@ -3636,16 +3743,19 @@ function startSplit(event, which) {
   const startX = event.clientX;
   const startY = event.clientY;
   const s = state.settings;
-  const start = { left: s.outlineWidth, right: s.rightWidth, bottom: s.bottomHeight, preview: s.splitRatio, emoji: s.emojiHeight }[which];
-  const dock = which === 'emoji' ? root.querySelector('#left-panel .emoji-dock') : null;
-  // The palette keeps at least 110 px, and the panel above it at least 120 px.
-  const dockMax = dock ? Math.max(110, root.querySelector('#left-panel').getBoundingClientRect().height - 120 - 40) : 0;
+  const palette = which === 'emoji' || which === 'symbol';
+  const dock = palette ? root.querySelector(`#left-panel .${which}-dock`) : null;
+  // A palette starts from its drawn height (a short window may have squeezed it) and keeps at least 110 px;
+  // the panel above keeps at least 120 px, besides the other palette (open or folded) and its splitter.
+  const start = palette ? Math.round(dock.getBoundingClientRect().height) : { left: s.outlineWidth, right: s.rightWidth, bottom: s.bottomHeight, preview: s.splitRatio }[which];
+  const others = palette ? [...root.querySelectorAll('#left-panel > .palette-dock, #left-panel > .palette-split')].filter((el) => el !== dock && el.dataset.split !== which).reduce((sum, el) => sum + el.getBoundingClientRect().height, 0) : 0;
+  const dockMax = dock ? Math.max(110, root.querySelector('#left-panel').getBoundingClientRect().height - 120 - 40 - others) : 0;
   const width = area.getBoundingClientRect().width;
-  document.body.classList.add(which === 'bottom' || which === 'emoji' ? 'splitting-v' : 'splitting');
+  document.body.classList.add(which === 'bottom' || palette ? 'splitting-v' : 'splitting');
   const move = (e) => {
     if (which === 'left') { s.outlineWidth = Math.max(180, Math.min(560, start + e.clientX - startX)); root.style.setProperty('--outline-width', `${s.outlineWidth}px`); }
     else if (which === 'right') { s.rightWidth = Math.max(240, Math.min(560, start - (e.clientX - startX))); root.style.setProperty('--right-width', `${s.rightWidth}px`); }
-    else if (which === 'emoji') { s.emojiHeight = Math.round(Math.max(110, Math.min(dockMax, start - (e.clientY - startY)))); dock.style.height = `${s.emojiHeight}px`; }
+    else if (palette) { const h = Math.round(Math.max(110, Math.min(dockMax, start - (e.clientY - startY)))); s[`${which}Height`] = h; dock.style.height = `${h}px`; }
     else if (which === 'bottom') { s.bottomHeight = Math.max(90, Math.min(600, start - (e.clientY - startY))); root.style.setProperty('--bottom-height', `${s.bottomHeight}px`); }
     else { s.splitRatio = Math.max(0.15, Math.min(0.85, start + (e.clientX - startX) / width)); area.style.setProperty('--split', String(s.splitRatio)); }
   };
@@ -3743,6 +3853,9 @@ const appApi = {
   plugins: () => plugins,
   runPlugin: (pluginName, commandId) => { const p = plugins.find((x) => x.name === pluginName); const c = p?.commands.find((x) => x.id === commandId); return p && c ? runPlugin(p, c) : null; },
   runVariables: () => runVariables(),
+  documentMeta: (doc = activeDoc()) => metaOf(doc),
+  decorFor: (doc = activeDoc()) => decorFor(doc),
+  printablePage: (doc = activeDoc()) => printablePage(doc),
   expandRunVariables: (command) => expandRunVariables(command, runVariables()),
 };
 globalThis.__mytextmaster = appApi; // tests reach the app through this

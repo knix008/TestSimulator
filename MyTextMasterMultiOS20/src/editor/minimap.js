@@ -239,7 +239,7 @@ const minimapPlugin = ViewPlugin.fromClass(Minimap);
 const minimapTheme = EditorView.theme({
   '.cm-minimap': {
     position: 'absolute', top: 0, right: 0, height: '100%', width: `${MINIMAP_WIDTH}px`, zIndex: 3, overflow: 'hidden',
-    borderLeft: '1px solid color-mix(in srgb, var(--text) 14%, transparent)', background: 'var(--surface)', cursor: 'pointer', userSelect: 'none',
+    background: 'var(--surface)', cursor: 'pointer', userSelect: 'none',
   },
   '.cm-minimap canvas': { display: 'block', pointerEvents: 'none' },
   '.cm-minimap-slider': {

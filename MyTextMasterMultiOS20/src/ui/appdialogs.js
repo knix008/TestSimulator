@@ -9,6 +9,7 @@ import { isModifierKey, keyOf } from '../domain/keys.js';
 import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
 import { DEFAULTS, EDITOR_FONTS, PREVIEW_STYLES, TAB_SIZES, ANIMATION_INTERVALS } from '../domain/settings.js';
+import { COVER_FIELDS, HEADER_ALIGNS, NUMBER_FORMATS, NUMBER_POSITIONS, numberParts, partsText } from '../domain/printdecor.js';
 import { THEMES, LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
 import { addWords, isWord, parseWordList } from '../domain/userdict.js';
 import { download, appInfo, desktop, setShellMenu, shellMenuStatus } from '../platform/native.js';
@@ -29,7 +30,7 @@ import { intervalLabel } from './startpage.js';
 import { ANIMATION_KINDS } from './background.js';
 
 const TABS = [
-  ['general', 'gear'], ['appearance', 'palette'], ['custom', 'diagramThemes'], ['editor', 'edit'], ['spelling', 'spellCheck'], ['preview', 'viewPreview'], ['files', 'save'], ['start', 'home'],
+  ['general', 'gear'], ['appearance', 'palette'], ['custom', 'diagramThemes'], ['editor', 'edit'], ['spelling', 'spellCheck'], ['preview', 'viewPreview'], ['files', 'save'], ['docinfo', 'docInfo'], ['printing', 'print'], ['start', 'home'],
 ];
 
 const row = (glyph, label, control, tip = '') => `<div class="row" ${tip ? `title="${escapeHtml(tip)}"` : ''}><span class="row-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="row-control">${control}</span></div>`;
@@ -150,6 +151,44 @@ function pane(tab, s, words = []) {
       row('clock', t('settings.autoSaveSeconds'), number('autoSaveSeconds', s.autoSaveSeconds, 5, 600, 5, t('settings.seconds'))),
       row('recent', t('settings.restoreSession'), toggle('restoreSession', s.restoreSession), t('settings.restoreSessionTip')),
     ].join('');
+    case 'docinfo': {
+      // The information a new document gets (and what saving does), and which of it the printed cover shows.
+      const shown = new Set(String(s.printShowFields).split(','));
+      const textIn = (key, placeholder = '') => `<input type="text" data-setting="${key}" value="${escapeHtml(s[key])}" placeholder="${escapeHtml(placeholder)}" spellcheck="false"/>`;
+      return [
+        row('user', t('meta.author'), textIn('metaAuthor')),
+        row('department', t('meta.department'), textIn('metaDepartment')),
+        row('home', t('meta.organization'), textIn('metaOrganization')),
+        row('tag', t('meta.version'), textIn('metaVersion', '1.0')),
+        row('flag', t('meta.status'), textIn('metaStatus', t('meta.statusHint'))),
+        row('save', t('settings.metaOnSave'), toggle('metaOnSave', s.metaOnSave), t('settings.metaOnSaveTip')),
+        row('edit', t('settings.metaFillDefaults'), toggle('metaFillDefaults', s.metaFillDefaults), t('settings.metaFillDefaultsTip')),
+        `<h4 class="settings-subhead">${icon('print')}<span>${escapeHtml(t('settings.metaPrintShow'))}</span></h4>`,
+        `<div class="meta-show-grid">${COVER_FIELDS.map((f) => `<label class="meta-show"><input type="checkbox" data-show-field="${f}" ${shown.has(f) ? 'checked' : ''}/><span>${escapeHtml(t(`meta.${f}`))}</span></label>`).join('')}</div>`,
+        `<p class="muted settings-note">${icon('info')}<span>${escapeHtml(t('settings.metaNote'))}</span></p>`,
+      ].join('');
+    }
+    case 'printing': {
+      const align = (key) => select(key, s[key], HEADER_ALIGNS.map((a) => [a, t(`align.${a}`)]));
+      const textIn = (key, wide = true) => `<input type="text" data-setting="${key}" value="${escapeHtml(s[key])}" spellcheck="false" class="${wide ? 'grow-input' : ''}"/>`;
+      const lang = getLanguage();
+      const formats = NUMBER_FORMATS.map((f) => [f, `${f === 'custom' ? t('pnum.custom') : partsText(numberParts(f, { lang }), 4, 12)}${f === 'custom' ? '' : `  ·  ${t(`pnum.${f}`)}`}`]);
+      return [
+        `<div class="settings-grid">${[
+          row('coverPage', t('print.part.cover'), toggle('printCover', s.printCover), t('settings.printCoverTip')),
+          row('figureList', t('print.part.figures'), toggle('printFigures', s.printFigures)),
+          row('toc', t('print.part.toc'), toggle('printToc', s.printToc)),
+          row('listOrdered', t('settings.printTocNumbers'), toggle('printTocNumbers', s.printTocNumbers)),
+        ].join('')}</div>`,
+        row('outline', t('settings.printTocDepth'), select('printTocDepth', s.printTocDepth, [1, 2, 3, 4, 5, 6].map((n) => [n, t('settings.tocDepth', { n })]))),
+        row('pageHeader', t('print.header'), `<span class="ctl-multi">${toggle('printHeader', s.printHeader)}${align('printHeaderAlign')}${textIn('printHeaderText')}</span>`, t('settings.placeholders')),
+        row('pageFooter', t('print.footer'), `<span class="ctl-multi">${toggle('printFooter', s.printFooter)}${align('printFooterAlign')}${textIn('printFooterText')}</span>`, t('settings.placeholders')),
+        row('pageNumber', t('print.pageNumber'), `<span class="ctl-multi">${toggle('printPageNumber', s.printPageNumber)}${select('printPageNumberPos', s.printPageNumberPos, NUMBER_POSITIONS.map((p) => [p, t(`pos.${p}`)]))}${select('printPageNumberFormat', s.printPageNumberFormat, formats)}</span>`),
+        ...(s.printPageNumberFormat === 'custom' ? [row('edit', t('settings.pageNumberTemplate'), textIn('printPageNumberTemplate'), t('settings.pageNumberTemplateTip'))] : []),
+        row('coverPage', t('settings.printDecorOnCover'), toggle('printDecorOnCover', s.printDecorOnCover)),
+        `<p class="muted settings-note">${icon('info')}<span>${escapeHtml(t('settings.placeholders'))}</span></p>`,
+      ].join('');
+    }
     case 'start': return [
       row('home', t('settings.showStartPage'), toggle('showStartPage', s.showStartPage)),
       row('recent', t('settings.startShowRecent'), toggle('startShowRecent', s.startShowRecent)),
@@ -167,7 +206,7 @@ function pane(tab, s, words = []) {
   }
 }
 
-const NUMERIC = new Set(['rulerColumn', 'fontSize', 'editorFontSize', 'tabSize', 'autoSaveSeconds', 'startRecentCount', 'animationSpeed', 'startCardOpacity', 'animationInterval']);
+const NUMERIC = new Set(['printTocDepth', 'rulerColumn', 'fontSize', 'editorFontSize', 'tabSize', 'autoSaveSeconds', 'startRecentCount', 'animationSpeed', 'startCardOpacity', 'animationInterval']);
 
 /** The Settings window always has this size, whatever the tab, the language or the text size (every tab fits it without scrolling). */
 export const SETTINGS_SIZE = { width: 880, height: 560 };
@@ -277,6 +316,10 @@ export async function renderSettings(app, first = 'general') {
           if (event.type === 'change') setCustom(box, { [el.dataset.custom]: value });
           return;
         }
+        if (el.dataset.showField) {
+          if (event.type === 'change') app.updateSettings({ printShowFields: [...box.querySelectorAll('[data-show-field]')].filter((c) => c.checked).map((c) => c.dataset.showField).join(',') }, { quiet: true });
+          return;
+        }
         const key = el.dataset.setting;
         if (!key) return;
         let value = el.type === 'checkbox' ? el.checked : el.value;
@@ -287,6 +330,7 @@ export async function renderSettings(app, first = 'general') {
         if (key === 'theme' && value === 'custom' && !app.settings().customTheme) patch.customTheme = customFrom(resolveTheme(app.settings().theme));
         app.updateSettings(patch, { quiet: true });
         // Another language or the custom theme's colours: the panel is drawn again.
+        if (key === 'printPageNumberFormat') { draw(box); return; }
         if (key === 'language' || key === 'theme' || key === 'fontSize' || key === 'fontFamily') {
           box.querySelector('.popup-head h2 span').textContent = t('action.settings');
           draw(box);

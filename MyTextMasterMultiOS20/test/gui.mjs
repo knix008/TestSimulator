@@ -660,7 +660,9 @@ check('settings apply at once and "reset to defaults" restores them', async () =
   // No tab hides, no pane scrolls, the window fits, and its size never changes.
   const sizes = new Set();
   const tabs = await page.eval(`return [...document.querySelectorAll('[data-settings-tab]')].map((b) => b.dataset.settingsTab);`);
-  expect(tabs.length === 8 && tabs.includes('custom'), `tabs ${tabs}`);
+  expect(tabs.length === 10 && tabs.includes('custom') && tabs.includes('docinfo') && tabs.includes('printing'), `tabs ${tabs}`);
+  const tabRows = await page.eval(`const tops = [...document.querySelectorAll('[data-settings-tab]')].map((x) => x.getBoundingClientRect().top); return Math.max(...tops) - Math.min(...tops) < 8 ? 1 : 2;`);
+    expect(tabRows === 1, `settings tabs wrap onto ${tabRows} rows`);
   for (const tab of tabs) {
     await page.click(`[data-settings-tab="${tab}"]`);
     const m = await page.eval(`const pane = document.querySelector('.settings-pane'); const bar = document.querySelector('[data-dialog="settings"] .tabs').getBoundingClientRect(); const box = document.querySelector('[data-dialog="settings"]').getBoundingClientRect();
@@ -716,28 +718,104 @@ check('print window: page setup in one aligned column, a preview with pages, ori
   expect(shown.w > 400 && shown.h > 400 && shown.inside && shown.text > 50, `preview paper not shown ${JSON.stringify(shown)}`);
   const before = await page.eval(`return document.querySelector('.pw-sheet').style.width;`);
   await page.click('[data-print-orientation="landscape"]');
-  await wait(150);
+  await wait(20);
+  await page.waitFor(`document.querySelector('.pw-pages')?.dataset.state === 'ready'`, 6000);
   const after = await page.eval(`return document.querySelector('.pw-sheet').style.width;`);
   expect(parseFloat(after) > parseFloat(before), `landscape did not widen the paper (${before} → ${after})`);
   await page.eval(`const s = document.querySelector('[data-print="paper"]'); s.value = 'A5'; s.dispatchEvent(new Event('change', { bubbles: true })); return true;`);
-  await wait(150);
+  await page.waitFor(`document.querySelector('.pw-pages')?.dataset.state === 'ready'`, 6000);
   expect(parseFloat(await page.eval(`return document.querySelector('.pw-sheet').style.width;`)) < parseFloat(after), 'A5 did not shrink the paper');
   // The page count follows the content, not the last count: back to portrait A4 and it is what it was.
   const firstPages = layout.pages;
   await page.click('[data-print-orientation="portrait"]');
   await page.eval(`const s = document.querySelector('[data-print="paper"]'); s.value = 'A4'; s.dispatchEvent(new Event('change', { bubbles: true })); return true;`);
-  await wait(150);
+  await page.waitFor(`document.querySelector('.pw-pages')?.dataset.state === 'ready'`, 6000);
   const againPages = await page.eval(`return document.querySelector('.print-pages').textContent;`);
   expect(againPages === firstPages, `page count drifted: ${firstPages} → ${againPages}`);
   await page.click('[data-print-orientation="landscape"]');
   await page.eval(`const s = document.querySelector('[data-print="paper"]'); s.value = 'A5'; s.dispatchEvent(new Event('change', { bubbles: true })); return true;`);
-  await wait(150);
+  await page.waitFor(`document.querySelector('.pw-pages')?.dataset.state === 'ready'`, 6000);
   await shot('14-print');
   await page.click('[data-print-orientation="portrait"]');
   await page.eval(`const s = document.querySelector('[data-print="paper"]'); s.value = 'A4'; s.dispatchEvent(new Event('change', { bubbles: true })); return true;`);
   await page.click('[data-dialog="print"] [data-dialog-button="cancel"]');
   await wait(100);
   expect(!(await page.eval(`return Boolean(document.querySelector('[data-dialog="print"]'));`)), 'print window still open');
+});
+
+check('document info: the dialog writes front matter into Markdown, the preview shows it as a table, the outline ignores it', async () => {
+  await app(`app.updateSettings({ metaAuthor: '기본 작성자', metaDepartment: '개발팀', metaVersion: '1.0', leftOpen: true, leftTab: 'outline', viewMode: 'split' }); await app.newDocument('markdown', '# 첫 장\\n\\n본문\\n'); return true;`);
+  await app(`app.run('documentInfo'); return true;`);
+  await page.waitFor(`document.querySelector('[data-dialog="form"] [data-field="author"]')`, 3000);
+  const fields = await page.eval(`return [...document.querySelectorAll('[data-dialog="form"] [data-field]')].map((e) => e.dataset.field + '=' + e.value);`);
+  expect(fields.length === 12, `fields: ${fields.join(', ')}`);
+  expect(fields.includes('author=기본 작성자') && fields.includes('department=개발팀') && fields.includes('title=첫 장'), `the defaults are not filled in: ${fields.join(', ')}`);
+  await page.eval(`const box = document.querySelector('[data-dialog="form"]'); box.querySelector('[data-field="subtitle"]').value = '부제'; box.querySelector('[data-field="docNumber"]').value = 'DOC-7'; box.querySelector('[data-dialog-button="ok"]').click(); return 1;`);
+  await wait(150);
+  const text = await app(`return app.editor().view.state.doc.toString();`);
+  expect(/^---\n[\s\S]*author: 기본 작성자\n[\s\S]*doc-number: DOC-7\n---\n/.test(text) && text.endsWith('# 첫 장\n\n본문\n'), `front matter not written: ${JSON.stringify(text.slice(0, 200))}`);
+  expect((await app(`return app.documentMeta().subtitle;`)) === '부제', 'information not read back');
+  await page.waitFor(`document.querySelector('.preview-frame, iframe.preview')?.contentDocument?.querySelector('.md-frontmatter') || document.querySelector('.md-frontmatter')`, 3000).catch(() => {});
+  const shown = await page.eval(`const d = document.querySelector('iframe.preview-frame, #preview iframe, .preview iframe')?.contentDocument ?? document; const t = d.querySelector('.md-frontmatter'); return t ? t.textContent : '';`);
+  expect(shown.includes('기본 작성자') && shown.includes('DOC-7'), `preview front matter table: ${shown}`);
+  const outline = await page.eval(`return [...document.querySelectorAll('#left-panel .outline-item')].map((e) => e.textContent.trim());`);
+  expect(outline.length === 1 && outline[0].includes('첫 장'), `outline: ${JSON.stringify(outline)}`);
+  // Plain text keeps it in the app (no place in the file): the text stays as it was.
+  await app(`await app.newDocument('text', 'plain\\n'); return true;`);
+  await app(`app.run('documentInfo'); return true;`);
+  await page.waitFor(`document.querySelector('[data-dialog="form"] [data-field="author"]')`, 3000);
+  expect(await page.eval(`return document.querySelector('[data-dialog="form"] .form-note').textContent.length > 10;`), 'no note on where plain text keeps it');
+  await page.eval(`document.querySelector('[data-dialog="form"] [data-dialog-button="ok"]').click(); return 1;`);
+  await wait(100);
+  expect((await app(`return app.editor().view.state.doc.toString();`)) === 'plain\n', 'plain text was changed');
+  await app(`app.updateSettings({ viewMode: 'editor' }); return true;`);
+  for (const tab of ['docinfo', 'printing']) {
+    await app(`app.run('settings'); return true;`);
+    await page.waitFor(`document.querySelector('[data-settings-tab="${tab}"]')`, 3000);
+    await page.click(`[data-settings-tab="${tab}"]`);
+    await wait(150);
+    await shot(`14d-settings-${tab}`);
+    await page.click('[data-dialog="settings"] [data-dialog-button="close"]');
+    await wait(100);
+  }
+});
+
+check('print layout: cover, contents with measured page numbers, list of figures, header, footer and page number formats', async () => {
+  await app(`app.updateSettings({ printCover: true, printToc: true, printFigures: true, printHeader: true, printHeaderText: '{title} · {department}', printHeaderAlign: 'right', printFooter: true, printFooterText: '{organization}', printFooterAlign: 'left', printPageNumber: true, printPageNumberPos: 'bottom-center', printPageNumberFormat: 'ofTotal', printDecorOnCover: false, metaOrganization: '예시 회사', printShowFields: 'subtitle,author,department,version,date' }); return true;`);
+  const body = ['---', 'title: 인쇄 시험', 'author: 홍길동', 'department: 품질팀', 'version: "2.1"', '---', '', ...Array.from({ length: 6 }, (_, i) => `# 장 ${i + 1}\n\n${'긴 문단입니다. '.repeat(120)}\n\n![그림 설명 ${i + 1}](data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="teal"/></svg>').toString('base64')})\n`)].join('\n');
+  await app(`await app.newDocument('markdown', ${JSON.stringify(body)}); return true;`);
+  await app(`app.run('print'); return true;`);
+  await page.waitFor(`document.querySelector('.pw-pages')?.dataset.state === 'ready'`, 8000);
+  const r = await page.eval(`const sheets = [...document.querySelectorAll('.pw-sheet')];
+    const first = sheets[0].querySelector('.pw-page').contentDocument;
+    const nums = [...first.querySelectorAll('.mt-toc .mt-pg')].map((e) => e.textContent);
+    const figs = [...first.querySelectorAll('.mt-figures .mt-index a')].map((e) => e.textContent);
+    const slot = (i, cls) => sheets[i]?.querySelector('.pw-slot.' + cls)?.textContent ?? '';
+    return { pages: sheets.length, count: document.querySelector('.print-pages').textContent, cover: first.querySelector('.mt-cover-title')?.textContent, coverMeta: first.querySelector('.mt-cover-meta')?.textContent ?? '', nums, figs,
+      head1: slot(0, 'top-right'), head2: slot(1, 'top-right'), foot2: slot(1, 'bottom-left'), num2: slot(1, 'bottom-center'), num3: slot(2, 'bottom-center'),
+      css: [...first.querySelectorAll('style[data-mt-decor]')].map((s) => s.textContent).join(''), parts: [...first.querySelectorAll('.mt-part')].map((p) => p.className.split(' ')[1]) };`);
+  expect(r.pages >= 4 && r.cover === '인쇄 시험', `pages / cover: ${JSON.stringify({ pages: r.pages, cover: r.cover })}`);
+  expect(r.coverMeta.includes('홍길동') && r.coverMeta.includes('품질팀') && r.coverMeta.includes('2.1'), `cover information: ${r.coverMeta}`);
+  expect(JSON.stringify(r.parts) === '["mt-cover","mt-toc","mt-figures","mt-body"]', `parts: ${JSON.stringify(r.parts)}`);
+  expect(r.nums.length === 6 && r.nums.every((n) => /^\d+$/.test(n)) && Number(r.nums[0]) >= 4 && r.nums.every((n, i) => i === 0 || Number(n) >= Number(r.nums[i - 1])), `contents page numbers: ${JSON.stringify(r.nums)}`);
+  expect(r.figs.length === 6 && r.figs[0].startsWith('그림 1. 그림 설명 1'), `figures: ${JSON.stringify(r.figs)}`);
+  expect(r.head1 === '' && r.head2 === '인쇄 시험 · 품질팀' && r.foot2 === '예시 회사', `header / footer: ${JSON.stringify(r)}`);
+  expect(r.num2 === `2 / ${r.pages}` && r.num3 === `3 / ${r.pages}`, `page numbers: ${r.num2}, ${r.num3}`);
+  await shot('14b-print-layout');
+  await page.eval(`document.querySelector('.pw-preview').scrollTop = document.querySelectorAll('.pw-sheet')[1].offsetTop * 0.5; return 1;`);
+  await wait(200);
+  await shot('14c-print-layout-pages');
+  expect(/@page\{@top-right\{content:"인쇄 시험 · 품질팀"/.test(r.css) && /counter\(page\) " \/ " counter\(pages\)/.test(r.css) && /@page:first/.test(r.css), 'the printed page has no @page header / footer / number');
+  // The print window turns parts off for this print only; a format changes the numbers.
+  await page.eval(`const c = document.querySelector('[data-decor="cover"]'); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); const f = document.querySelector('[data-decor="number.format"]'); f.value = 'roman'; f.dispatchEvent(new Event('change', { bubbles: true })); return 1;`);
+  await wait(20);
+  await page.waitFor(`document.querySelector('.pw-pages')?.dataset.state === 'ready'`, 8000);
+  const r2 = await page.eval(`const s = [...document.querySelectorAll('.pw-sheet')]; const first = s[0].querySelector('.pw-page').contentDocument; return { cover: Boolean(first.querySelector('.mt-cover')), n1: s[0].querySelector('.pw-slot.bottom-center')?.textContent, n2: s[1].querySelector('.pw-slot.bottom-center')?.textContent };`);
+  expect(!r2.cover && r2.n1 === 'I' && r2.n2 === 'II', `after turning the cover off: ${JSON.stringify(r2)}`);
+  expect(await app(`return app.settings().printCover === true;`), 'the print window changed the settings');
+  await page.click('[data-dialog="print"] [data-dialog-button="cancel"]');
+  await wait(100);
+  await app(`app.updateSettings({ printCover: false, printToc: false, printFigures: false, printHeader: false, printFooter: false, printPageNumberFormat: 'dash' }); return true;`);
 });
 
 check('the resize marker at the bottom right is made of dots', async () => {
@@ -1112,6 +1190,8 @@ check('settings: every tab lines up — one label column, one value column, the 
     await app(`app.showStartPage(false); app.updateSettings({ language: '${language}' }); app.run('settings'); return true;`);
     await page.waitFor(`document.querySelector('[data-settings-tab]')`, 3000);
     const tabs = await page.eval(`return [...document.querySelectorAll('[data-settings-tab]')].map((b) => b.dataset.settingsTab);`);
+    const rows = await page.eval(`const tops = [...document.querySelectorAll('[data-settings-tab]')].map((x) => x.getBoundingClientRect().top); return Math.max(...tops) - Math.min(...tops) < 8 ? 1 : 2;`);
+    expect(rows === 1, `${language}: settings tabs wrap onto ${rows} rows`);
     for (const tab of tabs) {
       await page.eval(`document.querySelector('[data-settings-tab="${tab}"]').click(); return 1;`);
       await wait(120);
@@ -1519,7 +1599,7 @@ check('plugin developer tools: New plugin opens the template; the guide opens re
 });
 
 check('emoji palette under the left panel: a click types the emoji at the cursor, categories switch, recent list, fold', async () => {
-  await app(`app.updateSettings({ leftOpen: true, leftTab: 'outline', emojiOpen: true, emojiTab: 'smileys' }); await app.newDocument('markdown', 'AB\\n'); app.editor().view.dispatch({ selection: { anchor: 1 } }); return true;`);
+  await app(`app.updateSettings({ leftOpen: true, leftTab: 'outline', emojiOpen: true, emojiTab: 'smileys', symbolOpen: false }); await app.newDocument('markdown', 'AB\\n'); app.editor().view.dispatch({ selection: { anchor: 1 } }); return true;`);
   await page.waitFor(`document.querySelector('#left-panel .emoji-dock .emoji-cell')`, 3000);
   const dock = await rect('#left-panel .emoji-dock');
   const panel = await rect('#left-panel');
@@ -1548,7 +1628,48 @@ check('emoji palette under the left panel: a click types the emoji at the cursor
   await page.waitFor(`document.querySelector('.emoji-dock.closed') && !document.querySelector('.emoji-cell')`, 2000);
   expect((await rect('#left-panel .emoji-dock')).height < 40, 'folded palette still tall');
   expect(await page.eval(`return Boolean(document.querySelector('.emoji-fold [data-icon="panelArrowExpandUp"]')) && !document.querySelector('#left-panel > .emoji-split');`), 'folded palette: button does not point up, or the splitter stays');
-  await app(`app.updateSettings({ emojiOpen: true, emojiTab: 'smileys', emojiHeight: 236 }); return true;`);
+  await app(`app.updateSettings({ emojiOpen: true, emojiTab: 'smileys', emojiHeight: 236, symbolOpen: true }); return true;`);
+});
+
+check('symbol palette above the emoji palette: categories, a click types the symbol, recent list, own splitter, fold', async () => {
+  await app(`app.updateSettings({ leftOpen: true, leftTab: 'outline', emojiOpen: true, symbolOpen: true, symbolTab: 'math', symbolHeight: 200, emojiHeight: 236 }); await app.newDocument('text', 'AB\\n'); app.editor().view.dispatch({ selection: { anchor: 1 } }); return true;`);
+  await page.waitFor(`document.querySelector('#left-panel .symbol-dock .symbol-cell')`, 3000);
+  // From the top: the panel body, the symbol palette, the emoji palette (at the bottom).
+  const order = await page.eval(`return [...document.querySelector('#left-panel').children].map((el) => el.classList.contains('panel-body') ? 'body' : el.classList.contains('symbol-dock') ? 'symbol' : el.classList.contains('emoji-dock') ? 'emoji' : '').filter(Boolean).join(',');`);
+  expect(order === 'body,symbol,emoji', `symbol palette is not between the panel and the emoji palette (${order})`);
+  const sym = await rect('#left-panel .symbol-dock');
+  const emo = await rect('#left-panel .emoji-dock');
+  expect(sym.bottom <= emo.top + 1, `symbol palette is not above the emoji palette (${sym.bottom} vs ${emo.top})`);
+  const cats = await page.eval(`return document.querySelectorAll('.symbol-tab').length;`);
+  expect(cats >= 15, `too few symbol categories (${cats})`);
+  const untitled = await page.eval(`return [...document.querySelectorAll('.symbol-tab')].filter((b) => !b.title || b.title.startsWith('symbol.')).map((b) => b.dataset.symbolTab).join(',');`);
+  expect(!untitled, `symbol categories without a title: ${untitled}`);
+  await page.eval(`document.querySelector('.symbol-cell[data-symbol="∑"]').click(); return 1;`);
+  await wait(80);
+  expect((await app(`return app.editor().view.state.doc.toString();`)).startsWith('A∑B'), 'symbol not typed at the cursor');
+  for (const [tab, ch] of [['arrows', '→'], ['units', '℃'], ['numbers', '①'], ['korean', '㉠'], ['box', '┼'], ['greek', 'Ω'], ['currency', '₩']]) {
+    await page.eval(`document.querySelector('[data-symbol-tab="${tab}"]').click(); return 1;`);
+    await page.waitFor(`document.querySelector('.symbol-cell[data-symbol="${ch}"]')`, 2000);
+  }
+  // Symbols draw with a text font (not colour emoji); their recent list is their own.
+  expect(await page.eval(`return getComputedStyle(document.querySelector('.symbol-cell')).fontFamily.includes('Segoe UI Symbol');`), 'symbol cells use the emoji font');
+  await page.eval(`document.querySelector('[data-symbol-tab="recent"]').click(); return 1;`);
+  await page.waitFor(`document.querySelector('.symbol-cell[data-symbol="∑"]')`, 2000);
+  expect(await app(`return !app.state.emojiRecent.includes('∑');`), 'symbol went into the emoji recent list');
+  // Its own splitter resizes only it (dragging down makes it shorter), and the height is kept.
+  const before = (await rect('#left-panel .symbol-dock')).height;
+  const emoBefore = (await rect('#left-panel .emoji-dock')).height;
+  await page.eval(`const s = document.querySelector('#left-panel > .symbol-split'); const r = s.getBoundingClientRect(); const y = r.top + 2; s.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: r.left + 20, clientY: y })); window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 20, clientY: y + 40 })); window.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + 20, clientY: y + 40 })); return 1;`);
+  await wait(80);
+  const after = (await rect('#left-panel .symbol-dock')).height;
+  expect(Math.abs(before - after - 40) <= 2, `splitter did not resize the symbol palette (${before} → ${after})`);
+  expect(Math.abs((await rect('#left-panel .emoji-dock')).height - emoBefore) <= 1, 'symbol splitter changed the emoji palette');
+  expect(Math.abs((await app(`return app.settings().symbolHeight;`)) - after) <= 1, 'symbol palette height not kept');
+  // Folding leaves its title bar and does not touch the emoji palette.
+  await page.eval(`document.querySelector('.symbol-head').click(); return 1;`);
+  await page.waitFor(`document.querySelector('.symbol-dock.closed') && !document.querySelector('.symbol-cell') && document.querySelector('.emoji-cell')`, 2000);
+  expect(await page.eval(`return Boolean(document.querySelector('.symbol-fold [data-icon="panelArrowExpandUp"]')) && !document.querySelector('#left-panel > .symbol-split');`), 'folded symbol palette: button does not point up, or the splitter stays');
+  await app(`app.updateSettings({ symbolOpen: true, symbolTab: 'math', symbolHeight: 200 }); return true;`);
 });
 
 check('start page: no theme card, the name card is fixed and left-aligned, the top row lines up, backgrounds fill rows', async () => {

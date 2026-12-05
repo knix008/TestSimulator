@@ -56,4 +56,9 @@ del { color: var(--muted); }
   h1, h2, h3 { page-break-after: avoid; }
   .md-block.cursor-block { box-shadow: none; }
 }
+/* The front matter (document information) at the top of the preview: a small, quiet table. */
+.md-frontmatter { margin: 0 0 1.2em; }
+.md-frontmatter table { font-size: .85em; margin: 0; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 6px; }
+.md-frontmatter th, .md-frontmatter td { border: 0; padding: .2em .8em; text-align: left; vertical-align: top; }
+.md-frontmatter th { opacity: .65; font-weight: 600; white-space: nowrap; }
 `;

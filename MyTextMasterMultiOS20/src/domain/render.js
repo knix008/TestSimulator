@@ -4,6 +4,7 @@
 import { Marked } from 'marked';
 import { slugify } from './outline.js';
 import { PREVIEW_CSS } from './previewcss.js';
+import { META_FIELDS, parseFrontMatter } from './docmeta.js';
 
 function makeMarked(ids) {
   const marked = new Marked({ gfm: true, breaks: false });
@@ -22,13 +23,17 @@ function makeMarked(ids) {
 }
 
 /** Markdown to HTML (not sanitized: the preview runs it through DOMPurify). */
-export function markdownToHtml(source, { lines = true } = {}) {
+export function markdownToHtml(source, { lines = true, metaLabels = null } = {}) {
   const ids = new Map();
   const marked = makeMarked(ids);
-  const tokens = marked.lexer(String(source ?? ''));
+  // The front matter (document information) is not text: the preview shows it as a small table, the
+  // printed / exported page leaves it out (its title, author … go to the cover and the <meta> tags).
+  const { meta, range } = parseFrontMatter(String(source ?? ''));
+  const body = range ? String(source).slice(range.end) : String(source ?? '');
+  const tokens = marked.lexer(body);
   if (!lines) return marked.parser(tokens);
-  let line = 1;
-  let html = '';
+  let line = range ? range.lineCount + 1 : 1;
+  let html = range ? frontMatterTable(meta, metaLabels) : '';
   for (const token of tokens) {
     const start = line;
     line += (token.raw.match(/\n/g) ?? []).length;
@@ -40,6 +45,12 @@ export function markdownToHtml(source, { lines = true } = {}) {
   return html;
 }
 
+/** The preview's view of the front matter: the fields that have a value, in a small table. */
+function frontMatterTable(meta, labels) {
+  const rows = META_FIELDS.filter((f) => meta[f]).map((f) => `<tr><th>${escape(labels?.[f] ?? f)}</th><td>${escape(meta[f])}</td></tr>`).join('');
+  return `<div class="md-block md-frontmatter" data-line="1"><table>${rows || '<tr><td>—</td></tr>'}</table></div>\n`;
+}
+
 /** The first <title> or <h1> of an HTML text, or the first heading of Markdown. */
 export function titleOf(kind, source, fallback = '') {
   const text = String(source ?? '');
@@ -47,7 +58,7 @@ export function titleOf(kind, source, fallback = '') {
     const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(text)?.[1] ?? /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(text)?.[1];
     return title ? title.replace(/<[^>]+>/g, '').trim() || fallback : fallback;
   }
-  if (kind === 'markdown') return /^\s{0,3}#\s+(.+?)\s*#*\s*$/m.exec(text)?.[1]?.trim() || fallback;
+  if (kind === 'markdown') return parseFrontMatter(text).meta.title || /^\s{0,3}#\s+(.+?)\s*#*\s*$/m.exec(text)?.[1]?.trim() || fallback;
   return fallback;
 }
 
@@ -55,13 +66,14 @@ const escape = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;
 
 /** A complete HTML page for a Markdown document: the export and the print copy. */
 export function standaloneHtml(source, { title = 'Document', style = 'github', dark = false, lang = 'ko' } = {}) {
+  const docMeta = parseFrontMatter(String(source ?? '')).meta;
   return `<!doctype html>
 <html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="MyTextMaster">
-<title>${escape(title)}</title>
+${META_FIELDS.filter((f) => f !== 'title' && docMeta[f]).map((f) => `<meta name="${f === 'docNumber' ? 'doc-number' : f}" content="${escape(docMeta[f])}">\n`).join('')}<title>${escape(docMeta.title || title)}</title>
 <style>
 ${PREVIEW_CSS}
 </style>
