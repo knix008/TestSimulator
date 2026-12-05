@@ -249,9 +249,14 @@ export async function run(url, test) {
     });
     await test('memo', 'View Memos lists the object\'s memos; delete one, delete all of the object (undo), delete all memos (undo)', async () => {
       const at = await E(`(() => { const e = __msm.store.slide.elements.find((x) => x.name === 'Box Memo'); return [e.x + e.w / 2, e.y + e.h / 2]; })()`);
-      // a second memo on the shape
-      await rightClick(at[0], at[1]);
-      await sleep(250);
+      // a second memo on the shape (the document reopened by the test before is still settling: open the menu
+      // again until it stays open with the shape selected)
+      for (let i = 0; i < 4; i++) {
+        await rightClick(at[0], at[1]);
+        await sleep(300);
+        if (await E(`getComputedStyle(document.getElementById('context-menu')).display !== 'none' && __msm.store.selection.length === 1`)) break;
+        await E('(window.ContextMenu?.hide?.(), 1)'); await sleep(300);
+      }
       await ctxPick('Add Memo');
       await typeIn('#comments-pane .cm-new textarea', 'Second memo');
       await click('#comments-pane .cm-post');
