@@ -1,0 +1,56 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MySysMon",
+  "version": "1.0.0",
+  "identifier": "com.shkwon.mysysmon",
+  "build": {
+    "frontendDist": "../web-dist",
+    "beforeDevCommand": "node scripts/stage-web.js",
+    "beforeBuildCommand": "node scripts/stage-web.js"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "macOSPrivateApi": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "dmg",
+      "appimage",
+      "deb"
+    ],
+    "publisher": "SHKWON",
+    "copyright": "SHKWON <knix008@naver.com>",
+    "category": "Utility",
+    "shortDescription": "MySysMon",
+    "longDescription": "Watch CPU, memory, disks, network, temperature, battery and processes, on this computer or another one.",
+    "icon": [
+      "../assets/icon.ico",
+      "../assets/icon.png",
+      "../assets/icon.icns"
+    ],
+    "resources": {
+      "../assets/icon.ico": "icon.ico"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "displayLanguageSelector": true,
+        "languages": [
+          "English",
+          "Korean"
+        ],
+        "installMode": "currentUser",
+        "installerIcon": "../assets/icon.ico",
+        "installerHooks": "windows/hooks.nsh"
+      }
+    }
+  }
+}

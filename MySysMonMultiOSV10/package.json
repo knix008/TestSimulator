@@ -1,0 +1,28 @@
+{
+  "name": "mysysmon",
+  "productName": "MySysMon",
+  "version": "1.0.0",
+  "description": "Watch CPU, memory, disks, network, temperature, battery and processes, on this computer or another one.",
+  "author": "SHKWON <knix008@naver.com>",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "icons": "python scripts/generate_icons.py",
+    "verify:icons": "python scripts/verify_icons.py",
+    "test": "python scripts/generate_icons.py && node test/run-all.js",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --workspace",
+    "start": "node scripts/dev.js",
+    "start:web": "node scripts/build-web.js && ./mysysmon-web --open",
+    "stage": "node scripts/stage-web.js",
+    "build": "tauri build",
+    "build:win": "node scripts/build-win.js",
+    "build:linux": "tauri build --bundles deb,appimage && node scripts/copy-installer.js",
+    "build:mac": "tauri build --bundles dmg && node scripts/copy-installer.js",
+    "build:web": "node scripts/build-web.js"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.8.0",
+    "jsdom": "^26.1.0"
+  }
+}

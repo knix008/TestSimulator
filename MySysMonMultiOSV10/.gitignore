@@ -1,0 +1,53 @@
+# Dependencies and build output
+node_modules/
+dist/
+release/
+out/
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# Tauri: pages staged by scripts/stage-web.js, Rust build output, generated schemas
+web-dist/
+src-tauri/target/
+src-tauri/gen/
+
+# Installers copied to the project root by scripts/copy-installer.js
+MySysMon_*-setup.exe
+MySysMon_*.msi
+MySysMon_*.dmg
+MySysMon_*.AppImage
+MySysMon_*.deb
+# The standalone web server, copied by scripts/build-web.js
+mysysmon-web.exe
+mysysmon-web
+
+# OS and editors
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vs/
+.vscode/
+.idea/
+.cursor/
+*.swp
+*~
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Tests and caches
+coverage/
+.nyc_output/
+*.lcov
+.cache/
+__pycache__/
+*.pyc
+test/.last-settings.json
+
+# WebView2 debug profiles and crash dumps
+*.heapsnapshot
+*.cpuprofile
+*.dmp
