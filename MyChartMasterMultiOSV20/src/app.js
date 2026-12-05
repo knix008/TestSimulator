@@ -2688,6 +2688,12 @@ const appApi = {
   openSheetWindow,
   closeSheetWindow,
   sheetOpen: () => sheetLink.open,
+  openChartWindow,
+  closeChartWindow,
+  chartOpen: () => chartLink.open,
+  selectSheet: (i) => selectSheet(i),
+  /** The "drop files here" hint over the window (the tutorial shows it without a drag). */
+  showDropHint: (on) => setDropActive(Boolean(on)),
   /** The data editor's page when it runs in a frame (tutorial): its window, or null. */
   sheetFrame: () => document.querySelector('.web-sheet iframe')?.contentWindow ?? null,
   get view() { return state.view; },

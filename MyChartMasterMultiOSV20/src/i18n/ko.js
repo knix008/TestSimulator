@@ -417,35 +417,16 @@ export default {
   // ── tool
   // ── toolbox
   // ── tutorial
-  'tutorial.chapter.customize': "꾸미기",
-  'tutorial.chapter.files': "파일·내보내기",
-  'tutorial.chapter.start': "시작",
   'tutorial.chapters': "장 고르기",
   'tutorial.done': "마치기",
   'tutorial.drag': "끌어서 옮기기",
   'tutorial.ended': "튜토리얼을 마쳤습니다. 설정은 원래대로 돌려 놓았습니다.",
-  'tutorial.finish.text': "튜토리얼은 언제든 도움말 › 튜토리얼이나 툴바의 학사모 버튼(F11)으로 다시 볼 수 있습니다. 자세한 내용은 도움말 › 사용 설명서를 보세요.",
-  'tutorial.finish.title': "다 둘러봤습니다",
-  'tutorial.home.text': "메뉴 막대 맨 앞의 시작 버튼(또는 Ctrl+Shift+H)을 누르면 언제든 이 시작 페이지로 돌아옵니다. 열어 둔 프로젝트는 탭에 그대로 남아 있습니다.",
-  'tutorial.home.title': "시작 버튼",
-  'tutorial.layout.text': "계층형 레이아웃으로 요소를 위→아래, 왼쪽→오른쪽 등 네 방향으로 다시 배치합니다. 상속은 부모가 위로 갑니다. 시퀀스 다이어그램은 라이프라인과 메시지 간격을 고릅니다.",
-  'tutorial.layout.title': "자동 레이아웃",
   'tutorial.next': "다음",
   'tutorial.pause': "자동 재생 멈춤",
   'tutorial.play': "자동 재생",
   'tutorial.prev': "이전 단계",
-  'tutorial.sample.text': "온라인 쇼핑몰 예제를 열었습니다. 왼쪽은 도구 상자, 가운데는 다이어그램과 작업 중인 다이어그램 탭, 오른쪽 위는 모델 탐색기, 오른쪽 아래는 편집기(속성·스타일·문서·태그)입니다.",
-  'tutorial.sample.title': "예제 프로젝트",
-  'tutorial.save.text': "프로젝트는 .myuml 파일 하나에 저장되고(템플릿은 .mumlt), 설정 › 데이터베이스에서 고른 데이터베이스(SQLite·MariaDB·MySQL·PostgreSQL·SQL Server)에도 저장할 수 있습니다.",
-  'tutorial.save.title': "저장",
-  'tutorial.settings.text': "일반·시작 페이지·테마·글꼴·배경·다이어그램(색 구성·선 모양·격자·맞추기·그림자·빠른 단추·자동 저장)·데이터베이스·최근 기록·단축키 탭이 있습니다.",
-  'tutorial.settings.title': "설정",
   'tutorial.stop': "튜토리얼 끝내기 (Esc)",
-  'tutorial.theme.text': "테마 버튼은 누를 때마다 무작위로 다른 테마를 고릅니다. 옆의 ▾는 다크 20개와 라이트 20개를 두 줄로 보여 주고, 사용자 정의 테마는 설정의 테마 탭에서 색을 직접 고칩니다.",
-  'tutorial.theme.title': "테마",
   'tutorial.title': "튜토리얼",
-  'tutorial.welcome.text': "이 튜토리얼은 예제 프로젝트로 MyChartMaster의 모든 기능을 차례로 보여 줍니다. 다음(또는 자동 재생)을 누르세요. 내 파일은 바뀌지 않고, 바꾼 설정은 끝날 때 원래대로 돌아갑니다.",
-  'tutorial.welcome.title': "MyChartMaster에 오신 것을 환영합니다",
   // ── validation
   // ── view
   // ── web

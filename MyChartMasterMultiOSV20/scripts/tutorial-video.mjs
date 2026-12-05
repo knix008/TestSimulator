@@ -9,6 +9,8 @@
 //   node scripts/tutorial-video.mjs                 Korean (default)
 //   node scripts/tutorial-video.mjs --lang en       English
 //   node scripts/tutorial-video.mjs --web <folder>  use an existing web build instead of building one
+//   node scripts/tutorial-video.mjs --preview [dir]  no video: one picture per step (default <tmp>/mychartmaster-tour-preview)
+//                                                   to check the steps first; --from <n> starts at step n (1-based)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,6 +23,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..').re
 const args = process.argv.slice(2);
 const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const language = option('--lang') ?? 'ko';
+const preview = args.includes('--preview') ? path.resolve(option('--preview')?.startsWith('--') || !option('--preview') ? path.join(os.tmpdir(), 'mychartmaster-tour-preview') : option('--preview')) : null;
 const WIDTH = 1600;
 const HEIGHT = 1000;
 const NAME = 'MyChartMaster-Tutorial';
@@ -55,13 +58,34 @@ let pageErrors = [];
 try {
   const js = (code) => page.eval(code);
   await page.waitFor(`Boolean(${P}?.actions && document.querySelector('#toolbar .tool-button'))`, 30000);
-  await js(`(${P}.actions.updateSettings(${JSON.stringify({ language, showWelcome: false, theme: 'light', showNetMap: false, paneLayout: 'stack' })}), 1)`);
+  await js(`(${P}.actions.updateSettings(${JSON.stringify({ language, showWelcome: false, theme: 'light', showNetMap: false, paneLayout: 'grid-bottom', dataMain: true })}), 1)`);
   await sleep(1200);
 
   // The step list as the page has it (the Node import above may fail on browser-only imports).
   const steps = STEPS?.map((s) => ({ id: s.id, chapter: s.chapter }))
     ?? await js(`(async () => (await import('/src/ui/tutorial.js')).STEPS.map((s) => ({ id: s.id, chapter: s.chapter })))()`);
   const tour = `${P}.tutorial()`;
+
+  if (preview) {
+    // Every step on its own, a picture once it has run (and its moves have had time to finish).
+    fs.mkdirSync(preview, { recursive: true });
+    const from = Math.max(1, Number(option('--from') ?? 1)) - 1;
+    await js(`(${P}.actions.startTutorial({ index: ${from} }), 1)`);
+    for (let i = from; i < steps.length; i++) {
+      if (i > from) await js(`(${tour}.go(${i}), 1)`);
+      await sleep(300);
+      const end = Date.now() + 30000;
+      while (Date.now() < end && await js(`${tour}.state().busy`)) await sleep(150);
+      await sleep(1600);
+      const file = path.join(preview, `${String(i + 1).padStart(2, '0')}-${steps[i].id}.png`);
+      await page.screenshot(file);
+      const outlined = await js(`Boolean(document.querySelector('.tour-outline'))`);
+      console.log(`  ${String(i + 1).padStart(2)} ${steps[i].chapter.padEnd(10)} ${steps[i].id.padEnd(16)} ${outlined ? 'outlined' : 'NO OUTLINE'}`);
+    }
+    await js(`${tour}.stop().then(() => 1)`).catch(() => {});
+    pageErrors = page.errors.slice();
+    console.log(`Pictures: ${preview}`);
+  } else {
 
   // Headless pages only paint while something asks for frames: the screencast does, so start it first.
   await page.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: WIDTH, maxHeight: HEIGHT, everyNthFrame: 1 });
@@ -130,6 +154,7 @@ try {
   fs.copyFileSync(out, path.join(videoDir, `${NAME}.mp4`));
   fs.writeFileSync(path.join(videoDir, `${NAME}.json`), `${JSON.stringify(sidecar, null, 2)}\n`);
   console.log(`${path.relative(root, out)}: ${(fs.statSync(out).size / 1e6).toFixed(1)} MB, ${sidecar.duration} s, ${sidecar.chapters.length} chapters, ${sidecar.steps.length} steps`);
+  }
 } finally {
   await page.close();
   await server.close();

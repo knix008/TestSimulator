@@ -417,35 +417,16 @@ export default {
   // ── tool
   // ── toolbox
   // ── tutorial
-  'tutorial.chapter.customize': "Customizing",
-  'tutorial.chapter.files': "Files & export",
-  'tutorial.chapter.start': "Start",
   'tutorial.chapters': "Choose a chapter",
   'tutorial.done': "Done",
   'tutorial.drag': "Drag to move",
   'tutorial.ended': "The tutorial has ended. Your settings were put back.",
-  'tutorial.finish.text': "Watch it again any time with Help › Tutorial or the graduation-cap toolbar button (F11). See Help › User's guide for the details.",
-  'tutorial.finish.title': "That's the tour",
-  'tutorial.home.text': "The Start button at the start of the menu bar (or Ctrl+Shift+H) brings you back here at any time. Open projects stay in their tabs.",
-  'tutorial.home.title': "The Start button",
-  'tutorial.layout.text': "A layered layout rearranges elements top-down, left-right and so on; parents go above their subclasses. On a sequence diagram it evens out lifelines and messages.",
-  'tutorial.layout.title': "Auto layout",
   'tutorial.next': "Next",
   'tutorial.pause': "Pause auto play",
   'tutorial.play': "Auto play",
   'tutorial.prev': "Previous step",
-  'tutorial.sample.text': "This is the Online Shop sample. Left: the Toolbox. Centre: the diagram with the working-diagram tabs. Top right: the Model Explorer. Bottom right: the editors (properties, style, documentation, tags).",
-  'tutorial.sample.title': "The sample project",
-  'tutorial.save.text': "A project is saved as one .myuml file (templates: .mumlt), and can also be stored in the database chosen in Settings › Database (SQLite, MariaDB, MySQL, PostgreSQL, SQL Server).",
-  'tutorial.save.title': "Saving",
-  'tutorial.settings.text': "Tabs: general, start page, theme, font, background, diagram (colours, line style, grid, snapping, shadows, quick buttons, auto save), database, recent files, shortcuts.",
-  'tutorial.settings.title': "Settings",
   'tutorial.stop': "End the tutorial (Esc)",
-  'tutorial.theme.text': "The theme button picks a different theme at random on every press. The ▾ next to it lists 20 dark and 20 light themes in two columns; the custom theme is edited color by color in Settings › Theme.",
-  'tutorial.theme.title': "Themes",
   'tutorial.title': "Tutorial",
-  'tutorial.welcome.text': "This tutorial shows every feature of MyChartMaster with a sample project. Press Next (or auto play). Your files are not touched, and settings it changes are put back at the end.",
-  'tutorial.welcome.title': "Welcome to MyChartMaster",
   // ── validation
   // ── view
   // ── web
