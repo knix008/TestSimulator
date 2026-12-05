@@ -18,7 +18,9 @@ import { t } from '../i18n.js';
 import { runInWindow, useWindows } from './winbridge.js';
 import * as native from '../platform/native.js';
 import { composeHtml, measurePages, alignParts } from './printparts.js';
-import { HEADER_ALIGNS, NUMBER_FORMATS, NUMBER_POSITIONS, numberParts, partsText, slotTexts } from '../domain/printdecor.js';
+import { COVER_ALIGNS, HEADER_ALIGNS, NUMBER_FORMATS, NUMBER_POSITIONS, PAGE_FIELDS, numberParts, partsText, slotTexts } from '../domain/printdecor.js';
+
+const FIELD_GLYPHS = { title: 'heading', subtitle: 'textTool', author: 'user', department: 'department', organization: 'home', version: 'tag', date: 'calendar', modified: 'clock', docNumber: 'listOrdered', status: 'flag', keywords: 'tag', description: 'notes' };
 import { today as todayText } from '../domain/docmeta.js';
 
 /** The print window's size (the setup column holds the document parts too). */
@@ -196,13 +198,25 @@ export async function renderPrint({ html, title, mode, path, decor }) {
     ? select('printer', printers.printers.map((name) => [name, name === printers.defaultPrinter ? `${name} (${t('print.default')})` : name]))
     : `<span class="muted print-system">${escapeHtml(t('print.systemOnly'))}</span>`;
   const alignOptions = HEADER_ALIGNS.map((a) => [a, t(`align.${a}`)]);
+  // One row per field this document has: where it goes on each page (or nowhere).
+  const placeOptions = [['', t('pos.none')], ...NUMBER_POSITIONS.map((p) => [p, t(`pos.${p}`)])];
+  const fieldRows = (dd) => {
+    const have = PAGE_FIELDS.filter((f) => dd.meta?.[f]);
+    if (!have.length) return `<p class="muted print-note">${icon('info')}<span>${escapeHtml(t('print.noFields'))}</span></p>`;
+    const coverAligns = [['', t('align.inherit')], ...COVER_ALIGNS.map((a) => [a, t(`align.${a}`)])];
+    return have.map((f) => row(FIELD_GLYPHS[f] ?? 'tag', t(`meta.${f}`), `<span class="pw-field-ctl">${f === 'title' ? '' : decorSelect(`coverFieldAlign.${f}`, dd.coverFieldAlign?.[f] ?? '', coverAligns).replace('<select ', `<select title="${escapeHtml(t('settings.fieldCoverAlign'))}" `)}${decorSelect(`fieldPos.${f}`, dd.fieldPos?.[f] ?? '', placeOptions).replace('<select ', `<select title="${escapeHtml(t('settings.fieldPage'))}" `)}</span>`, `data-field-row="${f}" title="${escapeHtml(String(dd.meta[f]))}"`)).join('');
+  };
   const decorRows = d ? `
       ${section('docInfo', t('print.sectionDocument'))}
       ${DECOR_TOGGLES.map(([key, , glyph]) => row(glyph, t(`print.part.${key}`), decorToggle(key, d[key]))).join('')}
       ${row('pageHeader', t('print.header'), `${decorToggle('header.on', d.header.on)}${decorSelect('header.align', d.header.align, alignOptions)}`)}
       ${row('pageFooter', t('print.footer'), `${decorToggle('footer.on', d.footer.on)}${decorSelect('footer.align', d.footer.align, alignOptions)}`)}
       ${row('pageNumber', t('print.pageNumber'), `${decorToggle('number.on', d.number.on)}${decorSelect('number.format', d.number.format, NUMBER_FORMATS.filter((f) => f !== 'custom' || d.number.format === 'custom').map((f) => [f, numberFormatLabel(f, d)]))}`)}
-      ${row('pageSetup', t('print.pageNumberPos'), decorSelect('number.pos', d.number.pos, NUMBER_POSITIONS.map((p) => [p, t(`pos.${p}`)])))}` : '';
+      ${row('pageSetup', t('print.pageNumberPos'), decorSelect('number.pos', d.number.pos, NUMBER_POSITIONS.map((p) => [p, t(`pos.${p}`)])))}
+      ${section('tag', t('print.sectionFields'))}
+      ${row('alignCenter', t('settings.printCoverAlign'), decorSelect('coverAlign', d.coverAlign, COVER_ALIGNS.map((a) => [a, t(`align.${a}`)])))}
+      ${row('tag', t('print.fieldLabels'), decorToggle('fieldLabels', d.fieldLabels))}
+      ${fieldRows(d)}` : '';
   const setup = `<aside class="print-setup">
       ${section('print', t('print.sectionPrinter'))}
       ${row('print', t('print.printer'), printerControl)}
@@ -293,7 +307,7 @@ export async function renderPrint({ html, title, mode, path, decor }) {
   };
   const setDecor = (path, value) => {
     const [a, b] = path.split('.');
-    if (b) d[a][b] = value; else d[a] = value;
+    if (b) (d[a] ||= {})[b] = value; else d[a] = value;
   };
   let answer = 'printed';
 

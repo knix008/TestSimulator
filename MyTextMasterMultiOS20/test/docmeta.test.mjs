@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { META_FIELDS, parseFrontMatter, writeFrontMatter, parseHtmlMeta, writeHtmlMeta, readMeta, writeMeta, metaForSave, defaultMeta, loadStoredMeta, storeMeta, frontMatterRange, metaPlace } from '../src/domain/docmeta.js';
-import { numberParts, partsText, partsCss, pageDecorCss, slotTexts, decorFromSettings, fillTemplate, roman, circled, NUMBER_FORMATS } from '../src/domain/printdecor.js';
+import { numberParts, partsText, partsCss, pageDecorCss, slotTexts, decorFromSettings, fillTemplate, roman, circled, NUMBER_FORMATS, parseFieldPos, formatFieldPos, parseCoverFieldAlign, formatCoverFieldAlign } from '../src/domain/printdecor.js';
 import { markdownToHtml, standaloneHtml, titleOf } from '../src/domain/render.js';
 import { markdownOutline } from '../src/domain/outline.js';
 import { normalizeSettings, DEFAULTS } from '../src/domain/settings.js';
@@ -119,6 +119,30 @@ test('header, footer, page number: their places, shared places, the cover withou
   const off = decorFromSettings({ ...DEFAULTS, printPageNumber: false });
   assert.doesNotMatch(pageDecorCss(off), /@page/);
   assert.deepEqual(fillTemplate('{title} {page}', { title: 'T' }), ['T ', { page: 'decimal' }]);
+});
+
+test('information on every page: each field in its own place, with or without its name; fields without a value skipped', () => {
+  const settings = { ...DEFAULTS, printFieldPos: 'version:top-left,date:top-right,author:bottom-left,department:bottom-left,status:top-center', printPageNumberPos: 'bottom-left', printPageNumberFormat: 'plain' };
+  const d = decorFromSettings(settings, meta);
+  d.labels = { fields: { version: '버전', date: '작성일', author: '작성자', department: '부서', status: '상태' } };
+  assert.deepEqual(slotTexts(d, 3, 9), { 'top-left': '버전 1.2', 'top-right': '작성일 2026-12-05', 'bottom-left': '작성자 홍길동   부서 개발팀   3' }, 'status has no value: nothing at top-center');
+  d.fieldLabels = false;
+  assert.deepEqual(slotTexts(d, 3, 9)['top-left'], '1.2');
+  assert.match(pageDecorCss(d), /@top-right\{content:"2026-12-05"/);
+  assert.equal(decorFromSettings({ ...DEFAULTS, printFieldLabels: false }).fieldLabels, false);
+  // The text form: unknown fields and places dropped, order of META_FIELDS.
+  assert.deepEqual(parseFieldPos('date:top-right, bogus:top-left, version:middle ,author:bottom-center'), { date: 'top-right', author: 'bottom-center' });
+  assert.equal(formatFieldPos({ date: 'top-right', author: 'bottom-center', x: 'top-left' }), 'author:bottom-center,date:top-right');
+  const s = normalizeSettings({ printFieldPos: 'date:top-right,zzz:top-left', printCoverAlign: 'middle', printFieldLabels: 'no' });
+  assert.equal(s.printFieldPos, 'date:top-right');
+  assert.equal(s.printCoverAlign, 'center');
+  assert.equal(s.printFieldLabels, true);
+  assert.equal(normalizeSettings({ printCoverAlign: 'right' }).printCoverAlign, 'right');
+  // Each cover field lined up on its own (the title follows the cover).
+  assert.deepEqual(parseCoverFieldAlign('version:right, date:left,title:left,author:middle'), { version: 'right', date: 'left' });
+  assert.equal(formatCoverFieldAlign({ date: 'left', version: 'right' }), 'version:right,date:left');
+  assert.equal(normalizeSettings({ printCoverFieldAlign: 'version:right,bogus:left' }).printCoverFieldAlign, 'version:right');
+  assert.deepEqual(decorFromSettings({ ...DEFAULTS, printCoverFieldAlign: 'version:center' }).coverFieldAlign, { version: 'center' });
 });
 
 test('settings: the print and document-info keys are checked like the others', () => {

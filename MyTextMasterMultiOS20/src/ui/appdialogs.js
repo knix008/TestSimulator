@@ -9,7 +9,23 @@ import { isModifierKey, keyOf } from '../domain/keys.js';
 import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
 import { DEFAULTS, EDITOR_FONTS, PREVIEW_STYLES, TAB_SIZES, ANIMATION_INTERVALS } from '../domain/settings.js';
-import { COVER_FIELDS, HEADER_ALIGNS, NUMBER_FORMATS, NUMBER_POSITIONS, numberParts, partsText } from '../domain/printdecor.js';
+import { COVER_FIELDS, COVER_ALIGNS, HEADER_ALIGNS, NUMBER_FORMATS, NUMBER_POSITIONS, PAGE_FIELDS, numberParts, parseCoverFieldAlign, parseFieldPos, partsText } from '../domain/printdecor.js';
+
+const FIELD_ICONS = { title: 'heading', subtitle: 'textTool', author: 'user', department: 'department', organization: 'home', version: 'tag', date: 'calendar', modified: 'clock', docNumber: 'listOrdered', status: 'flag', keywords: 'tag', description: 'notes' };
+
+/** Field | on the cover | where on each page — two tables side by side (Settings › Document info). */
+function fieldTable(s) {
+  const shown = new Set(String(s.printShowFields).split(','));
+  const pos = parseFieldPos(s.printFieldPos);
+  const aligns = parseCoverFieldAlign(s.printCoverFieldAlign);
+  const alignOpts = [['', t('align.inherit')], ...COVER_ALIGNS.map((a) => [a, t(`align.${a}`)])];
+  const alignCell = (f) => (COVER_FIELDS.includes(f) ? `<select data-cover-align="${f}" class="${aligns[f] ? 'on' : ''}" aria-label="${escapeHtml(t('settings.fieldCoverAlign'))}">${alignOpts.map(([v, l]) => `<option value="${v}" ${(aligns[f] ?? '') === v ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>` : `<span class="muted" title="${escapeHtml(t('settings.printCoverAlign'))}">${escapeHtml(t('align.inherit'))}</span>`);
+  const places = [['', t('pos.none')], ...NUMBER_POSITIONS.map((p) => [p, t(`pos.${p}`)])];
+  const line = (f) => `<tr><th>${icon(FIELD_ICONS[f] ?? 'tag')}<span>${escapeHtml(t(`meta.${f}`))}</span></th><td class="fp-cover">${COVER_FIELDS.includes(f) ? `<input type="checkbox" data-show-field="${f}" ${shown.has(f) ? 'checked' : ''} aria-label="${escapeHtml(t('settings.fieldCover'))}"/>` : '<span class="muted">✓</span>'}</td><td class="fp-align">${alignCell(f)}</td><td><select data-field-pos="${f}" class="${pos[f] ? 'on' : ''}">${places.map(([v, l]) => `<option value="${v}" ${(pos[f] ?? '') === v ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select></td></tr>`;
+  const head = `<tr><th>${escapeHtml(t('settings.fieldName'))}</th><th class="fp-cover">${escapeHtml(t('settings.fieldCover'))}</th><th class="fp-align">${escapeHtml(t('settings.fieldCoverAlign'))}</th><th>${escapeHtml(t('settings.fieldPage'))}</th></tr>`;
+  const half = Math.ceil(PAGE_FIELDS.length / 2);
+  return `<div class="field-pos">${[PAGE_FIELDS.slice(0, half), PAGE_FIELDS.slice(half)].map((list) => `<table class="field-pos-table"><thead>${head}</thead><tbody>${list.map(line).join('')}</tbody></table>`).join('')}</div>`;
+}
 import { THEMES, LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
 import { addWords, isWord, parseWordList } from '../domain/userdict.js';
 import { download, appInfo, desktop, setShellMenu, shellMenuStatus } from '../platform/native.js';
@@ -153,19 +169,21 @@ function pane(tab, s, words = []) {
     ].join('');
     case 'docinfo': {
       // The information a new document gets (and what saving does), and which of it the printed cover shows.
-      const shown = new Set(String(s.printShowFields).split(','));
+      // Compact label | box pairs (three to a line), then the switches, then the print table.
+      const pair = (glyph, label, control, tip = '') => `<label class="meta-pair" ${tip ? `title="${escapeHtml(tip)}"` : ''}><span class="meta-pair-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span>${control}</label>`;
       const textIn = (key, placeholder = '') => `<input type="text" data-setting="${key}" value="${escapeHtml(s[key])}" placeholder="${escapeHtml(placeholder)}" spellcheck="false"/>`;
       return [
-        row('user', t('meta.author'), textIn('metaAuthor')),
-        row('department', t('meta.department'), textIn('metaDepartment')),
-        row('home', t('meta.organization'), textIn('metaOrganization')),
-        row('tag', t('meta.version'), textIn('metaVersion', '1.0')),
-        row('flag', t('meta.status'), textIn('metaStatus', t('meta.statusHint'))),
-        row('save', t('settings.metaOnSave'), toggle('metaOnSave', s.metaOnSave), t('settings.metaOnSaveTip')),
-        row('edit', t('settings.metaFillDefaults'), toggle('metaFillDefaults', s.metaFillDefaults), t('settings.metaFillDefaultsTip')),
+        `<h4 class="settings-subhead first" title="${escapeHtml(t('settings.metaNote'))}">${icon('docInfo')}<span>${escapeHtml(t('settings.metaDefaults'))}</span></h4>`,
+        `<div class="meta-pairs">${[
+          pair('user', t('meta.author'), textIn('metaAuthor')),
+          pair('department', t('meta.department'), textIn('metaDepartment')),
+          pair('home', t('meta.organization'), textIn('metaOrganization')),
+          pair('tag', t('meta.version'), textIn('metaVersion', '1.0')),
+          pair('flag', t('meta.status'), textIn('metaStatus', t('meta.statusHint'))),
+        ].join('')}</div>`,
+        `<div class="meta-switches">${pair('save', t('settings.metaOnSave'), toggle('metaOnSave', s.metaOnSave), t('settings.metaOnSaveTip'))}${pair('edit', t('settings.metaFillDefaults'), toggle('metaFillDefaults', s.metaFillDefaults), t('settings.metaFillDefaultsTip'))}</div>`,
         `<h4 class="settings-subhead">${icon('print')}<span>${escapeHtml(t('settings.metaPrintShow'))}</span></h4>`,
-        `<div class="meta-show-grid">${COVER_FIELDS.map((f) => `<label class="meta-show"><input type="checkbox" data-show-field="${f}" ${shown.has(f) ? 'checked' : ''}/><span>${escapeHtml(t(`meta.${f}`))}</span></label>`).join('')}</div>`,
-        `<p class="muted settings-note">${icon('info')}<span>${escapeHtml(t('settings.metaNote'))}</span></p>`,
+        fieldTable(s),
       ].join('');
     }
     case 'printing': {
@@ -185,6 +203,8 @@ function pane(tab, s, words = []) {
         row('pageFooter', t('print.footer'), `<span class="ctl-multi">${toggle('printFooter', s.printFooter)}${align('printFooterAlign')}${textIn('printFooterText')}</span>`, t('settings.placeholders')),
         row('pageNumber', t('print.pageNumber'), `<span class="ctl-multi">${toggle('printPageNumber', s.printPageNumber)}${select('printPageNumberPos', s.printPageNumberPos, NUMBER_POSITIONS.map((p) => [p, t(`pos.${p}`)]))}${select('printPageNumberFormat', s.printPageNumberFormat, formats)}</span>`),
         ...(s.printPageNumberFormat === 'custom' ? [row('edit', t('settings.pageNumberTemplate'), textIn('printPageNumberTemplate'), t('settings.pageNumberTemplateTip'))] : []),
+        row('alignCenter', t('settings.printCoverAlign'), select('printCoverAlign', s.printCoverAlign, COVER_ALIGNS.map((a) => [a, t(`align.${a}`)]))),
+        row('tag', t('settings.printFieldLabels'), toggle('printFieldLabels', s.printFieldLabels), t('settings.printFieldLabelsTip')),
         row('coverPage', t('settings.printDecorOnCover'), toggle('printDecorOnCover', s.printDecorOnCover)),
         `<p class="muted settings-note">${icon('info')}<span>${escapeHtml(t('settings.placeholders'))}</span></p>`,
       ].join('');
@@ -314,6 +334,21 @@ export async function renderSettings(app, first = 'general') {
             return;
           }
           if (event.type === 'change') setCustom(box, { [el.dataset.custom]: value });
+          return;
+        }
+        if (el.dataset.coverAlign !== undefined) {
+          if (event.type === 'change') {
+            el.classList.toggle('on', Boolean(el.value));
+            app.updateSettings({ printCoverFieldAlign: [...box.querySelectorAll('[data-cover-align]')].filter((x) => x.value).map((x) => `${x.dataset.coverAlign}:${x.value}`).join(',') }, { quiet: true });
+          }
+          return;
+        }
+        if (el.dataset.fieldPos !== undefined) {
+          if (event.type === 'change') {
+            const map = Object.fromEntries([...box.querySelectorAll('[data-field-pos]')].map((x) => [x.dataset.fieldPos, x.value]));
+            el.classList.toggle('on', Boolean(el.value));
+            app.updateSettings({ printFieldPos: PAGE_FIELDS.filter((f) => map[f]).map((f) => `${f}:${map[f]}`).join(',') }, { quiet: true });
+          }
           return;
         }
         if (el.dataset.showField) {

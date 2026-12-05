@@ -11,6 +11,30 @@ export const NUMBER_FORMATS = ['plain', 'dash', 'ofTotal', 'word', 'wordOfTotal'
 /** The fields the cover can show (each can be turned off for printing). */
 export const COVER_FIELDS = META_FIELDS.filter((f) => f !== 'title');
 export const DEFAULT_SHOW = ['subtitle', 'author', 'department', 'organization', 'version', 'date', 'docNumber', 'status'];
+/** The fields that can be printed on every page (each in one of the six places, or nowhere). */
+export const PAGE_FIELDS = META_FIELDS;
+export const COVER_ALIGNS = ['left', 'center', 'right'];
+
+/** "version:top-left,date:bottom-right" ⇄ { version: 'top-left', date: 'bottom-right' } (unknown fields and places dropped). */
+export function parseFieldPos(text) {
+  const out = {};
+  for (const pair of String(text ?? '').split(',')) {
+    const [field, pos] = pair.split(':').map((x) => x?.trim());
+    if (PAGE_FIELDS.includes(field) && NUMBER_POSITIONS.includes(pos)) out[field] = pos;
+  }
+  return out;
+}
+/** "version:right,date:left" ⇄ { version: 'right', date: 'left' }: a cover field lined up on its own. */
+export function parseCoverFieldAlign(text) {
+  const out = {};
+  for (const pair of String(text ?? '').split(',')) {
+    const [field, align] = pair.split(':').map((x) => x?.trim());
+    if (COVER_FIELDS.includes(field) && COVER_ALIGNS.includes(align)) out[field] = align;
+  }
+  return out;
+}
+export const formatCoverFieldAlign = (map) => COVER_FIELDS.filter((f) => COVER_ALIGNS.includes(map?.[f])).map((f) => `${f}:${map[f]}`).join(',');
+export const formatFieldPos = (map) => PAGE_FIELDS.filter((f) => NUMBER_POSITIONS.includes(map?.[f])).map((f) => `${f}:${map[f]}`).join(',');
 
 const ROMAN = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
 export function roman(n) {
@@ -104,6 +128,11 @@ export function decorFromSettings(s, meta = {}, { lang = 'ko', file = '' } = {})
       template: String(s.printPageNumberTemplate ?? '- {page} -'),
     },
     onCover: Boolean(s.printDecorOnCover),
+    // Fields on every page: { version: 'top-left', … }, each with its name in front ("버전 1.2") or not.
+    fieldPos: parseFieldPos(s.printFieldPos),
+    fieldLabels: s.printFieldLabels !== false,
+    coverAlign: COVER_ALIGNS.includes(s.printCoverAlign) ? s.printCoverAlign : 'center',
+    coverFieldAlign: parseCoverFieldAlign(s.printCoverFieldAlign),
     show: [...show],
     meta: { ...meta },
     lang: lang === 'en' ? 'en' : 'ko',
@@ -126,6 +155,14 @@ export function slotParts(d, today = '') {
   const values = templateValues(d, today);
   if (d.header?.on && d.header.text.trim()) add(`top-${d.header.align}`, fillTemplate(d.header.text, values));
   if (d.footer?.on && d.footer.text.trim()) add(`bottom-${d.footer.align}`, fillTemplate(d.footer.text, values));
+  // The document's fields where they were put (only those with a value), with their names when asked.
+  for (const f of PAGE_FIELDS) {
+    const pos = d.fieldPos?.[f];
+    const value = d.meta?.[f];
+    if (!pos || !value) continue;
+    const name = d.fieldLabels ? d.labels?.fields?.[f] : '';
+    add(pos, [name ? `${name} ${value}` : String(value)]);
+  }
   if (d.number?.on) add(d.number.pos, numberParts(d.number.format, { lang: d.lang, template: d.number.template }));
   const out = {};
   for (const [slot, list] of Object.entries(slots)) out[slot] = list.flatMap((parts, i) => (i ? ['   ', ...parts] : parts));

@@ -3,7 +3,7 @@
 import { THEME_IDS, normalizeCustom } from '../themes.js';
 import { EMOJI_TABS } from './emoji.js';
 import { SYMBOL_TABS } from './symbols.js';
-import { COVER_FIELDS, DEFAULT_SHOW, HEADER_ALIGNS, NUMBER_FORMATS, NUMBER_POSITIONS } from './printdecor.js';
+import { COVER_FIELDS, COVER_ALIGNS, DEFAULT_SHOW, HEADER_ALIGNS, NUMBER_FORMATS, NUMBER_POSITIONS, formatFieldPos, parseFieldPos, formatCoverFieldAlign, parseCoverFieldAlign } from './printdecor.js';
 
 export const STORAGE_KEY = 'mytextmaster.settings';
 
@@ -131,6 +131,10 @@ export const DEFAULTS = Object.freeze({
   printPageNumberTemplate: '- {page} / {pages} -',
   printDecorOnCover: false,
   printShowFields: DEFAULT_SHOW.join(','),
+  printFieldPos: '', // fields on every page: 'version:top-left,date:top-right,…'
+  printFieldLabels: true, // "버전 1.2" rather than "1.2"
+  printCoverAlign: 'center',
+  printCoverFieldAlign: '', // a cover field lined up on its own: 'version:right,date:left'
 });
 
 const text = (value, fallback, max = 200) => (typeof value === 'string' ? value.replace(/[\r\n]+/g, ' ').slice(0, max) : fallback);
@@ -203,6 +207,10 @@ export function normalizeSettings(raw) {
     printPageNumberFormat: oneOf(r.printPageNumberFormat, NUMBER_FORMATS, d.printPageNumberFormat),
     printPageNumberTemplate: text(r.printPageNumberTemplate, d.printPageNumberTemplate, 60),
     printDecorOnCover: bool(r.printDecorOnCover, d.printDecorOnCover),
+    printFieldPos: typeof r.printFieldPos === 'string' ? formatFieldPos(parseFieldPos(r.printFieldPos)) : d.printFieldPos,
+    printFieldLabels: bool(r.printFieldLabels, d.printFieldLabels),
+    printCoverAlign: oneOf(r.printCoverAlign, COVER_ALIGNS, d.printCoverAlign),
+    printCoverFieldAlign: typeof r.printCoverFieldAlign === 'string' ? formatCoverFieldAlign(parseCoverFieldAlign(r.printCoverFieldAlign)) : d.printCoverFieldAlign,
     printShowFields: typeof r.printShowFields === 'string' ? r.printShowFields.split(',').filter((f) => COVER_FIELDS.includes(f)).join(',') : d.printShowFields,
     rightOpen: bool(r.rightOpen, d.rightOpen),
     rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),

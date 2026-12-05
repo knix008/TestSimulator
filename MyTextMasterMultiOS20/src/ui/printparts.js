@@ -18,9 +18,15 @@ export const PARTS_CSS = `
 .mt-cover-title{font-size:2.6em;line-height:1.25;margin:0 0 .35em;padding:0;border:0;font-weight:700}
 .mt-cover-subtitle{font-size:1.35em;color:#555;margin:0 0 2.2em}
 .mt-cover-desc{max-width:34em;margin:0 auto 2.4em;color:#444;line-height:1.6}
-.mt-cover-meta{margin:2.5em auto 0;border-collapse:collapse;font-size:1.02em;min-width:18em}
-.mt-cover-meta th,.mt-cover-meta td{border:0;border-bottom:1px solid #ddd;padding:.42em .9em;text-align:left;background:none}
-.mt-cover-meta th{color:#666;font-weight:600;white-space:nowrap;width:1%}
+.mt-cover-meta{margin:2.5em 0 0}
+/* One line per field: the name right before its value ("버전 1.2"), the line as wide as they are; the line moves, never the two apart. */
+.mt-cover-field{display:block;width:fit-content;max-width:100%;margin:0 auto;padding:.38em .3em;border-bottom:1px solid #ddd;font-size:1.02em;line-height:1.45;white-space:nowrap}
+.mt-cf-name{color:#666;font-weight:600;margin-right:.45em}
+.mt-cover.align-left{text-align:left}.mt-cover.align-left .mt-cover-field,.mt-cover.align-left .mt-cover-desc{margin-left:0;margin-right:auto}
+.mt-cover.align-right{text-align:right}.mt-cover.align-right .mt-cover-field,.mt-cover.align-right .mt-cover-desc{margin-left:auto;margin-right:0}
+.mt-cover .mt-al-left,.mt-cover .mt-cover-field.mt-al-left{text-align:left;margin-left:0;margin-right:auto}
+.mt-cover .mt-al-center,.mt-cover .mt-cover-field.mt-al-center{text-align:center;margin-left:auto;margin-right:auto}
+.mt-cover .mt-al-right,.mt-cover .mt-cover-field.mt-al-right{text-align:right;margin-left:auto;margin-right:0}
 .mt-index-title{font-size:1.6em;margin:0 0 .8em;padding-bottom:.25em;border-bottom:2px solid #ddd}
 .mt-index{list-style:none;margin:0;padding:0}
 .mt-index li{display:flex;align-items:baseline;gap:.4em;margin:.28em 0;break-inside:avoid}
@@ -98,8 +104,12 @@ export function composeHtml(html, d, { pageMap = null, font = '', today = todayT
   if (d.cover) {
     const m = d.meta ?? {};
     const title = m.title || d.file || '';
-    const rows = (d.show ?? []).filter((f) => !['subtitle', 'description'].includes(f) && m[f]).map((f) => `<tr><th>${esc(L.fields?.[f] ?? f)}</th><td>${esc(m[f])}</td></tr>`).join('');
-    parts.push(`<section class="mt-part mt-cover" data-mt-part="cover"><h1 class="mt-cover-title">${esc(title)}</h1>${(d.show ?? []).includes('subtitle') && m.subtitle ? `<p class="mt-cover-subtitle">${esc(m.subtitle)}</p>` : ''}${(d.show ?? []).includes('description') && m.description ? `<p class="mt-cover-desc">${esc(m.description)}</p>` : ''}${rows ? `<table class="mt-cover-meta">${rows}</table>` : ''}</section>`);
+    // One line per field, the name right before its value; each line lined up on its own when asked (else as the cover).
+    const own = (f) => d.coverFieldAlign?.[f] ?? '';
+    const cls = (f) => (own(f) ? ` mt-al-${esc(own(f))}` : '');
+    const lines = (d.show ?? []).filter((x) => !['subtitle', 'description'].includes(x) && m[x]).map((f) => `<p class="mt-cover-field${cls(f)}" data-mt-field="${f}"><span class="mt-cf-name">${esc(L.fields?.[f] ?? f)}</span><span class="mt-cf-value">${esc(m[f])}</span></p>`).join('');
+    const rows = lines ? `<div class="mt-cover-meta">${lines}</div>` : '';
+    parts.push(`<section class="mt-part mt-cover align-${esc(d.coverAlign ?? 'center')}" data-mt-part="cover"><h1 class="mt-cover-title">${esc(title)}</h1>${(d.show ?? []).includes('subtitle') && m.subtitle ? `<p class="mt-cover-subtitle${cls('subtitle')}">${esc(m.subtitle)}</p>` : ''}${(d.show ?? []).includes('description') && m.description ? `<p class="mt-cover-desc${cls('description')}">${esc(m.description)}</p>` : ''}${rows}</section>`);
   }
   if (d.toc) {
     const heads = headingsOf(wrap, d.tocDepth ?? 3);

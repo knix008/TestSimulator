@@ -139,10 +139,35 @@ html.is-dialog-window #app { display: none; }
 
 .settings-subhead { display: flex; align-items: center; gap: 7px; margin: 12px 0 6px; font-size: 0.92em; }
 .settings-subhead .icon { width: 15px; height: 15px; }
-.meta-show-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px 10px; }
-.meta-show { display: flex; align-items: center; gap: 7px; min-height: 26px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Settings › Printing: a switch, then its choices and its text on one line. */
 .ctl-multi { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
 .ctl-multi > select { flex: 0 1 150px; min-width: 0; }
 .ctl-multi > select[data-setting="printPageNumberFormat"] { flex: 1 1 180px; }
 .ctl-multi > input[type="text"] { flex: 1 1 auto; min-width: 0; }
+
+/* Settings › Document info: default fields as label | box pairs, three to a line; then the two switches. */
+.settings-subhead.first { margin-top: 2px; }
+.meta-pairs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 16px; }
+.meta-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 8px; }
+.meta-pair { display: grid; grid-template-columns: 86px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+.meta-switches .meta-pair { grid-template-columns: minmax(0, 1fr) auto; }
+.meta-pair-label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.meta-pair-label > span { overflow: hidden; text-overflow: ellipsis; }
+.meta-pair-label .icon { width: 15px; height: 15px; flex: none; }
+.meta-pair input[type="text"] { width: 100%; min-width: 0; }
+/* Field | cover | place on each page: two tables side by side. */
+.field-pos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.field-pos-table { width: 100%; border-collapse: collapse; font-size: 0.93em; }
+.field-pos-table th, .field-pos-table td { padding: 2px 4px; text-align: left; border-bottom: 1px solid color-mix(in srgb, var(--border) 38%, transparent); white-space: nowrap; }
+.field-pos-table thead th { color: var(--muted); font-weight: 600; font-size: 0.92em; }
+.field-pos-table tbody th { font-weight: normal; display: flex; align-items: center; gap: 6px; height: 26px; }
+.field-pos-table tbody th .icon { width: 14px; height: 14px; }
+.field-pos-table .fp-cover { text-align: center; width: 44px; }
+.field-pos-table td select { width: 106px; padding-top: 1px; padding-bottom: 1px; }
+.field-pos-table td.fp-align select { width: 96px; }
+.field-pos-table td.fp-align > span { display: inline-block; width: 96px; padding-left: 8px; font-size: 0.92em; }
+.field-pos-table td select.on { border-color: var(--accent); }
+.field-pos { gap: 0 12px; }
+/* Print window › Information: cover alignment | place on each page. */
+.pw-field-ctl { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 6px; width: 100%; }
+.pw-field-ctl > select:only-child { grid-column: 1 / -1; }

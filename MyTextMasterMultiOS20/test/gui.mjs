@@ -775,6 +775,21 @@ check('document info: the dialog writes front matter into Markdown, the preview 
     await page.click(`[data-settings-tab="${tab}"]`);
     await wait(150);
     await shot(`14d-settings-${tab}`);
+    if (tab === 'docinfo') {
+      // Every field has a place select; choosing places writes printFieldPos; the pane does not scroll.
+      const info = await page.eval(`const box = document.querySelector('[data-dialog="settings"]'); const sels = [...box.querySelectorAll('[data-field-pos]')];
+        const set = (f, v) => { const e = box.querySelector('[data-field-pos="' + f + '"]'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); };
+        set('date', 'top-right'); set('version', 'bottom-left');
+        const va = box.querySelector('[data-cover-align="version"]'); va.value = 'right'; va.dispatchEvent(new Event('change', { bubbles: true }));
+        const pane = box.querySelector('.settings-pane:not([hidden]), .tab-pane:not([hidden]), .settings-body');
+        return { n: sels.length, covers: box.querySelectorAll('[data-show-field]').length, aligns: box.querySelectorAll('[data-cover-align]').length, scroll: pane ? pane.scrollHeight - pane.clientHeight : -1 };`);
+      expect(info.n === 12 && info.covers === 11 && info.aligns === 11, `field table: ${JSON.stringify(info)}`);
+      expect(info.scroll <= 1, `the document info pane scrolls by ${info.scroll}px`);
+      await wait(50);
+      expect((await app(`return app.settings().printFieldPos;`)) === 'version:bottom-left,date:top-right', `printFieldPos: ${await app(`return app.settings().printFieldPos;`)}`);
+      expect((await app(`return app.settings().printCoverFieldAlign;`)) === 'version:right', 'cover alignment of a field not saved');
+      await app(`app.updateSettings({ printFieldPos: '', printCoverFieldAlign: '' }); return true;`);
+    }
     await page.click('[data-dialog="settings"] [data-dialog-button="close"]');
     await wait(100);
   }
@@ -813,6 +828,37 @@ check('print layout: cover, contents with measured page numbers, list of figures
   const r2 = await page.eval(`const s = [...document.querySelectorAll('.pw-sheet')]; const first = s[0].querySelector('.pw-page').contentDocument; return { cover: Boolean(first.querySelector('.mt-cover')), n1: s[0].querySelector('.pw-slot.bottom-center')?.textContent, n2: s[1].querySelector('.pw-slot.bottom-center')?.textContent };`);
   expect(!r2.cover && r2.n1 === 'I' && r2.n2 === 'II', `after turning the cover off: ${JSON.stringify(r2)}`);
   expect(await app(`return app.settings().printCover === true;`), 'the print window changed the settings');
+  // Information: one row per field the document has; each placed on every page, with its name or not; the cover aligned.
+  const rows = await page.eval(`return [...document.querySelectorAll('[data-field-row]')].map((e) => e.dataset.fieldRow);`);
+  expect(['title', 'author', 'department', 'version'].every((f) => rows.includes(f)) && !rows.includes('docNumber'), `information rows: ${JSON.stringify(rows)}`);
+  const pick = (key, value) => `{ const e = document.querySelector('[data-decor="${key}"]'); if (e.type === 'checkbox') e.checked = ${JSON.stringify(value)}; else e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('change', { bubbles: true })); }`;
+  await page.eval(`${pick('cover', true)} ${pick('coverAlign', 'right')} ${pick('fieldPos.version', 'top-left')} ${pick('fieldPos.author', 'bottom-right')} ${pick('fieldPos.department', 'bottom-right')} return 1;`);
+  await wait(20);
+  await page.waitFor(`document.querySelector('.pw-pages')?.dataset.state === 'ready'`, 8000);
+  const r3 = await page.eval(`const s = [...document.querySelectorAll('.pw-sheet')]; const cover = s[0].querySelector('.pw-page').contentDocument.querySelector('.mt-cover'); const slot = (i, c) => s[i].querySelector('.pw-slot.' + c)?.textContent ?? '';
+    return { tl1: slot(0, 'top-left'), tl2: slot(1, 'top-left'), br2: slot(1, 'bottom-right'), align: cover?.className ?? '', ta: cover ? getComputedStyle(cover).textAlign : '', css: s[0].querySelector('.pw-page').contentDocument.querySelector('style[data-mt-decor]').textContent };`);
+  expect(r3.tl1 === '' && r3.tl2 === '버전 2.1' && r3.br2 === '작성자 홍길동   부서 품질팀', `information on the pages: ${JSON.stringify({ tl1: r3.tl1, tl2: r3.tl2, br2: r3.br2 })}`);
+  expect(r3.align.includes('align-right') && r3.ta === 'right', `cover alignment: ${r3.align} / ${r3.ta}`);
+  expect(/@top-left\{content:"버전 2.1"/.test(r3.css), 'the printed page has no @top-left version');
+  await shot('14e-print-fields');
+  // Each cover field lined up on its own: the cover centered, the version on the right, the author on the left.
+  await page.eval(`${pick('coverAlign', 'center')} ${pick('coverFieldAlign.version', 'right')} ${pick('coverFieldAlign.author', 'left')} return 1;`);
+  await wait(20);
+  await page.waitFor(`document.querySelector('.pw-pages')?.dataset.state === 'ready'`, 8000);
+  const r4 = await page.eval(`const doc = document.querySelector('.pw-sheet .pw-page').contentDocument; const cover = doc.querySelector('.mt-cover'); const c = cover.getBoundingClientRect();
+    const box = (f) => { const t = doc.querySelector('[data-mt-field="' + f + '"]'); if (!t) return null; const r = t.getBoundingClientRect(); const n = t.querySelector('.mt-cf-name').getBoundingClientRect(); const v = t.querySelector('.mt-cf-value').getBoundingClientRect(); return { left: Math.round(r.left - c.left), right: Math.round(c.right - r.right), cls: t.className, gap: Math.round(v.left - n.right), valueRight: Math.round(c.right - v.right) }; };
+    return { version: box('version'), author: box('author'), department: box('department'), title: getComputedStyle(doc.querySelector('.mt-cover-title')).textAlign };`);
+  expect(r4.version?.cls.includes('mt-al-right') && r4.version.right <= 1 && r4.version.left > 200 && r4.version.gap <= 12 && r4.version.valueRight < 12, `version on the right: ${JSON.stringify(r4.version)}`);
+  expect(r4.author?.cls.includes('mt-al-left') && r4.author.left <= 1 && r4.author.right > 200 && r4.author.gap <= 12, `author on the left: ${JSON.stringify(r4.author)}`);
+  expect(r4.department && r4.department.gap <= 12 && Math.abs(r4.department.left - r4.department.right) <= 2 && r4.title === 'center', `department and title centered: ${JSON.stringify(r4)}`);
+  await page.eval(`document.querySelector('.pw-preview').scrollTop = 0; return 1;`);
+  await wait(150);
+  await shot('14f-print-cover-align');
+  await page.eval(`${pick('fieldLabels', false)} return 1;`);
+  await wait(20);
+  await page.waitFor(`document.querySelector('.pw-pages')?.dataset.state === 'ready'`, 8000);
+  expect((await page.eval(`return document.querySelectorAll('.pw-sheet')[1].querySelector('.pw-slot.top-left')?.textContent;`)) === '2.1', 'field names not turned off');
+  expect(await app(`return app.settings().printFieldPos === '';`), 'the print window changed the field places in the settings');
   await page.click('[data-dialog="print"] [data-dialog-button="cancel"]');
   await wait(100);
   await app(`app.updateSettings({ printCover: false, printToc: false, printFigures: false, printHeader: false, printFooter: false, printPageNumberFormat: 'dash' }); return true;`);
