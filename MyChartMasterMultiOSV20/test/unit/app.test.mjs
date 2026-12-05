@@ -106,9 +106,12 @@ test('icons for every chart type, group, palette command and moving background',
 });
 
 test('tutorial: every step has its texts, a chapter and a target', () => {
-  // 35 steps, 13 on the data editor window, 2 on chart themes and picking an element.
-  assert.equal(STEPS.length, 50);
-  assert.equal(STEPS.filter((s) => s.chapter === 'sheet').length, 13);
+  // 56 steps on one example: 9 editing its data in the sheet, 6 on sheet tabs, 5 on the chart and data windows, 5 on
+  // the clipboard and dropped files; the print steps include the finer page settings.
+  assert.equal(STEPS.length, 56);
+  const count = (chapter) => STEPS.filter((s) => s.chapter === chapter).length;
+  assert.deepEqual([count('data'), count('sheets'), count('windows'), count('clipboard')], [9, 6, 5, 5]);
+  assert.ok(STEPS.some((s) => s.id === 'printSetup') && STEPS.some((s) => s.id === 'dropFiles') && STEPS.some((s) => s.id === 'pasteCells'));
   assert.equal(new Set(STEPS.map((s) => s.id)).size, STEPS.length);
   for (const step of STEPS) {
     assert.ok(CHAPTERS.includes(step.chapter), step.id);

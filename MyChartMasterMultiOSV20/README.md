@@ -122,6 +122,8 @@ Requires Node.js 22+; the desktop builds also need Rust and the [Tauri 2 prerequ
 | `npm run build:all` | every installer this OS can build |
 | `npm run build:docs` | turn `doc/*.md` into the HTML pages in `docs/` (and `public/docs/`) |
 | `npm run doc:images` | take the pictures of the documents from the real app (`doc/images/{ko,en}/`) |
+| `npm run tutorial:video` | record the in-app tutorial (56 steps on one example, Korean, silent; ffmpeg on PATH) into `MyChartMaster-Tutorial.mp4` and `docs/video/` (`-- --lang en` for English) |
+| `npm run tutorial:video -- --preview [dir]` | no video: one picture per tutorial step, to check the steps first (`--from <n>` starts at step n) |
 | `npm run samples` | write the sample charts to `samples/*.mychart` and the data files to `samples/data/` |
 | `npm run i18n:check` | list translation keys missing in Korean or English |
 | `npm run clean` | remove build output (`dist/`, `docs/`, `public/docs/`, `release/`, installers, `test-results/`) |

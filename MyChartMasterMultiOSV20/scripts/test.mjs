@@ -331,7 +331,9 @@ async function runWeb(report) {
 /** Every tutorial step in the real app (web build); a step fails on a page error, an error popup or no outlined target. */
 async function runTutorial(report) {
   const { WebApp } = await importLocal('test', 'e2e', 'web.harness.mjs');
-  const app = new WebApp({ build: false });
+  // The web category builds first when it runs too; on its own the tutorial builds the web app itself (it would
+  // otherwise run an older build's steps).
+  const app = new WebApp({ build: !args.includes('--no-build') && !selected.includes('web') });
   spin('starting the app…');
   try {
     await app.start();
