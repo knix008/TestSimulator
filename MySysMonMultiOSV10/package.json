@@ -19,7 +19,10 @@
     "build:win": "node scripts/build-win.js",
     "build:linux": "tauri build --bundles deb,appimage && node scripts/copy-installer.js",
     "build:mac": "tauri build --bundles dmg && node scripts/copy-installer.js",
-    "build:web": "node scripts/build-web.js"
+    "build:web": "node scripts/build-web.js",
+    "clean": "node scripts/clean.mjs",
+    "clean:all": "node scripts/clean.mjs --all",
+    "clean:dry": "node scripts/clean.mjs --all --dry-run"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.8.0",

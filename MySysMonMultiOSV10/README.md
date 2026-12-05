@@ -108,6 +108,16 @@ During setup the user can:
 
 The Linux and macOS setup scripts in `installer/linux` and `installer/macos` ask the same questions and call `installer/cli.js`.
 
+## Clean
+
+```bash
+npm run clean        # web-dist/, src-tauri/target/, src-tauri/gen/, the root installer and mysysmon-web, test leftovers
+npm run clean:all    # the above + node_modules/ (run npm install afterwards)
+npm run clean:dry    # list what clean:all would remove, delete nothing
+```
+
+Only git-ignored build and test output is removed. Sources, documents, icons and saved settings are never touched. Quit MySysMon and `mysysmon-web` first, because Windows keeps a running program's files locked.
+
 ## Documents
 
 - `doc/Tutorial.md`, `doc/Tutorial.en.md`: a first walk through the program
