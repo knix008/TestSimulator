@@ -2104,6 +2104,83 @@ check('CSV grid: right-click menu, column width by dragging, and a large file st
   expect(Date.now() - started < 4000, `large file took ${Date.now() - started} ms`);
 });
 
+check('CSV grid: double click edits with the cursor where clicked, palettes type into the cell, Ctrl+Z / Y go to the changed cell', async () => {
+  await openCsv('item,qty,price\napple,3,1.5\npear,2,2\nplum,7,0.5\nfig,1,9\n');
+  const box = (r, c, dx = 10) => page.eval(`const tr = ${rowEl(r)}; const b = tr.querySelector('td[data-c="${c}"]').getBoundingClientRect(); return [b.left + ${dx}, b.top + b.height / 2];`);
+  const input = () => page.eval(`const i = document.querySelector('.sheet-input'); return { editing: i.classList.contains('editing'), focus: document.activeElement === i, value: i.value, caret: i.selectionStart, caretColor: getComputedStyle(i).caretColor };`);
+  // A real double click (two presses; the second lands on the cell input over the selected cell).
+  const [x, y] = await box(1, 0, 20);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' });
+  for (const clickCount of [1, 2]) {
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount });
+  }
+  await wait(100);
+  let s = await input();
+  expect(s.editing && s.focus && s.value === 'apple', `double click did not edit: ${JSON.stringify(s)}`);
+  expect(s.caret > 0 && s.caret < 5, `cursor not where clicked: ${s.caret}`);
+  expect(!/rgba\(0, 0, 0, 0\)|transparent/.test(s.caretColor), `cursor invisible: ${s.caretColor}`);
+  await page.key('Escape');
+  // The emoji and symbol palettes type into the selected cell (its text kept), never into the hidden CSV.
+  await clickCell(3, 0);
+  const emoji = await page.eval(`return document.querySelector('[data-emoji]').dataset.emoji;`);
+  await page.click('[data-emoji]');
+  await wait(100);
+  const symbol = await page.eval(`return document.querySelector('[data-symbol]').dataset.symbol;`);
+  await page.click('[data-symbol]');
+  await wait(100);
+  s = await input();
+  expect(s.editing && s.value === `plum${emoji}${symbol}`, `palette text: ${JSON.stringify(s.value)}`);
+  await page.key('Enter', { code: 'Enter' });
+  await wait(80);
+  expect((await csv()).split('\n')[3] === `plum${emoji}${symbol},7,0.5` && (await csv()).startsWith('item,'), `csv ${JSON.stringify(await csv())}`);
+  // Undo / redo by keys: the selection goes to the cell that changed.
+  await clickCell(1, 2);
+  await page.key('z', { ctrl: true, code: 'KeyZ' });
+  await wait(150);
+  expect((await csv()).split('\n')[3] === 'plum,7,0.5' && (await page.eval(`return document.querySelector('.sheet-name').value;`)) === 'A4', `undo: ${await page.eval(`return document.querySelector('.sheet-name').value;`)}`);
+  // F2 with nothing typed, then Ctrl+Y: the document's redo, not the cell's.
+  await page.key('F2', { code: 'F2' });
+  await page.key('y', { ctrl: true, code: 'KeyY' });
+  await wait(150);
+  expect((await csv()).split('\n')[3] === `plum${emoji}${symbol},7,0.5`, 'Ctrl+Y did not redo');
+});
+
+check('CSV grid: align cells, columns and rows; sort only the selected rows; closing while typing asks to save', async () => {
+  await openCsv('item,qty,price\napple,3,1.5\npear,2,2\nplum,7,0.5\nfig,1,9\n', 'align-test.csv');
+  const alignOf = (r, c) => page.eval(`return getComputedStyle((${rowEl(r)}).querySelector('td[data-c="${c}"]')).textAlign;`);
+  const press = (selector) => page.eval(`document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); window.dispatchEvent(new MouseEvent('mouseup')); return 1;`);
+  await press('.sheet-table th.col-head[data-col="1"]');
+  await page.click('[data-sheet="alignCenter"]');
+  expect((await alignOf(1, 1)) === 'center' && (await alignOf(4, 1)) === 'center', 'column B not centered');
+  await clickCell(1, 0);
+  await page.click('[data-sheet="alignRight"]');
+  expect((await alignOf(1, 0)) === 'right', 'cell A2 not right');
+  await page.click('[data-sheet="alignRight"]');
+  expect((await alignOf(1, 0)) !== 'right', 'pressing again did not take the alignment off');
+  await press('.sheet-table th[data-row-head="2"]');
+  await page.click('[data-sheet="alignLeft"]');
+  expect((await alignOf(2, 1)) === 'left', 'row 3 not left');
+  // Rows 3–5 by qty, descending (the first data row stays); the row's alignment goes with it.
+  await clickCell(2, 1);
+  const [x, y] = await page.eval(`const b = (${rowEl(4)}).querySelector('td[data-c="1"]').getBoundingClientRect(); return [b.left + 8, b.top + 8];`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, modifiers: 8 });
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1, modifiers: 8 });
+  await page.click('[data-sheet="sortDesc"]');
+  await wait(80);
+  const lines = (await csv()).split('\n');
+  expect(lines[1] === 'apple,3,1.5' && lines.slice(2, 5).join('|') === 'plum,7,0.5|pear,2,2|fig,1,9', `sorted: ${JSON.stringify(lines)}`);
+  expect((await alignOf(3, 0)) === 'left', 'row alignment did not move with its row');
+  // A cell still being typed when the tab is closed (Ctrl+W): written into the document, so it asks.
+  await app(`const d = app.state.docs.find((x) => x.id === app.state.activeId); d.savedDoc = d.state.doc; return 1;`);
+  await clickCell(5, 0);
+  await page.type('typed');
+  await page.key('w', { ctrl: true, code: 'KeyW' });
+  await page.waitFor(`document.querySelector('.dialog, [role="dialog"]')`, 2000);
+  expect((await csv()).includes('typed'), 'the typed cell was lost');
+  await page.key('Escape');
+});
+
 // ───────────────────────── run
 
 let failed = 0;

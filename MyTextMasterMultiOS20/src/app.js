@@ -247,8 +247,8 @@ const commands = {
   exit: { icon: 'exit', label: 'action.exit', key: 'Alt+F4', run: () => requestExit() },
   // edit
   // Undo / redo are on only when there is something to undo / redo (editor history, hex steps, the WYSIWYG page's own).
-  undo: { icon: 'undo', label: 'action.undo', key: 'Ctrl+Z', enabled: () => canUndo(false), run: () => (isHex() ? hexEditor.undo() : inWysiwyg() ? wysiwyg.command('undo') : editor.run('undo')) },
-  redo: { icon: 'redo', label: 'action.redo', key: 'Ctrl+Y', enabled: () => canUndo(true), run: () => (isHex() ? hexEditor.undo(true) : inWysiwyg() ? wysiwyg.command('redo') : editor.run('redo')) },
+  undo: { icon: 'undo', label: 'action.undo', key: 'Ctrl+Z', enabled: () => canUndo(false), run: () => (isHex() ? hexEditor.undo() : inWysiwyg() ? wysiwyg.command('undo') : inGrid() ? sheet.history(false) : editor.run('undo')) },
+  redo: { icon: 'redo', label: 'action.redo', key: 'Ctrl+Y', enabled: () => canUndo(true), run: () => (isHex() ? hexEditor.undo(true) : inWysiwyg() ? wysiwyg.command('redo') : inGrid() ? sheet.history(true) : editor.run('redo')) },
   cut: { icon: 'cut', label: 'action.cut', key: 'Ctrl+X', enabled: canEdit, run: () => clipboardCommand('cut') },
   copy: { icon: 'copy', label: 'action.copy', key: 'Ctrl+C', enabled: () => onText() || isHex(), run: () => clipboardCommand('copy') },
   paste: { icon: 'paste', label: 'action.paste', key: 'Ctrl+V', enabled: canEdit, run: () => clipboardCommand('paste') },
@@ -1458,6 +1458,7 @@ async function reloadDocument(doc, ask) {
 async function saveDocument(doc, { as = false } = {}) {
   if (!doc) return false;
   if (doc === activeDoc() && inWysiwyg()) wysiwyg.flush();
+  if (doc === activeDoc()) flushGrid();
   if (doc.kind === 'hex') return saveHex(doc, { as });
   if (!isTextKind(doc.kind)) return false;
   // Plugins' onSave may change the text first (a formatter, trailing spaces …).
@@ -1540,12 +1541,14 @@ async function saveHex(doc, { as }) {
 }
 
 async function saveAll() {
+  flushGrid();
   for (const doc of [...state.docs]) if (isDirty(doc)) { activate(doc); if (!(await saveDocument(doc))) return false; }
   return true;
 }
 
 /** Asks about unsaved changes. Returns true when the document may close. */
 async function confirmClose(doc) {
+  if (doc === activeDoc()) flushGrid();
   if (!isDirty(doc)) return true;
   activate(doc);
   const answer = await confirmDialog({
@@ -1754,7 +1757,20 @@ function leaveWysiwyg() {
 }
 
 function insertText(text) {
-  if (inWysiwyg()) wysiwyg.command('text', text); else editor.insert(text);
+  // In the CSV grid the text goes into the active cell, not into the hidden CSV source.
+  if (inGrid()) sheet.typeText(text);
+  else if (inWysiwyg()) wysiwyg.command('text', text); else editor.insert(text);
+}
+
+/** After a palette or panel typed into the document: the keyboard goes back to where the text went. */
+function refocusAfterInsert() {
+  if (inGrid()) sheet.focus();
+  else if (!inWysiwyg()) editor.focus();
+}
+
+/** A cell still being typed in the CSV grid is written into the document (before closing, quitting, saving). */
+function flushGrid() {
+  if (sheet?.editing) sheet.commit();
 }
 
 function textTool(fn) {
@@ -2956,6 +2972,7 @@ async function onStartAction(target) {
 // ───────────────────────── exit
 
 async function requestExit() {
+  flushGrid();
   for (const doc of [...state.docs]) if (isDirty(doc) && !(await confirmClose(doc))) return false;
   saveSessionNow();
   await native.quitApp();
@@ -3204,7 +3221,7 @@ function tabStripMenu(point) {
 function typePaletteChar(kind, ch) {
   if (kind === 'symbol') state.symbolRecent = pushRecentSymbol(store, state.symbolRecent, ch);
   else state.emojiRecent = pushRecentEmoji(store, state.emojiRecent, ch);
-  if (canEdit()) { insertText(ch); if (!inWysiwyg()) editor.focus(); }
+  if (canEdit()) { insertText(ch); refocusAfterInsert(); }
   else copied(ch);
   if (state.settings[`${kind}Tab`] === 'recent') renderLeftPanel();
 }
@@ -3405,13 +3422,13 @@ function watchClipboard() {
 function typeClip(index) {
   const text = state.clipHistory[index];
   if (text === undefined) return;
-  if (canEdit()) { insertText(text); if (!inWysiwyg()) editor.focus(); } else copied(text);
+  if (canEdit()) { insertText(text); refocusAfterInsert(); } else copied(text);
 }
 
 function typeAscii(code) {
   const row = asciiRow(code);
   if (!row) return;
-  if (canEdit()) { insertText(row.char); if (!inWysiwyg()) editor.focus(); } else copied(row.char);
+  if (canEdit()) { insertText(row.char); refocusAfterInsert(); } else copied(row.char);
 }
 
 let asciiTable = null;
@@ -3466,7 +3483,7 @@ function asciiMenu(code, point) {
   const row = asciiRow(code);
   showMenu([
     { label: t('ascii.insertChar'), icon: 'font', disabled: !canEdit(), run: () => typeAscii(code) },
-    { label: t('ascii.insertEntity', { entity: row.entity || `&#${code};` }), icon: 'tag', disabled: !canEdit(), run: () => { insertText(row.entity || `&#${code};`); editor.focus(); } },
+    { label: t('ascii.insertEntity', { entity: row.entity || `&#${code};` }), icon: 'tag', disabled: !canEdit(), run: () => { insertText(row.entity || `&#${code};`); refocusAfterInsert(); } },
     'sep',
     { label: t('ctx.copyText'), icon: 'copy', run: () => copied(row.char) },
     { label: t('ascii.copyCode', { dec: code, hex: row.hex }), icon: 'copy', run: () => copied(`${code} 0x${row.hex}`) },
@@ -3884,7 +3901,7 @@ async function boot() {
     }));
   } else {
     const guard = () => false;
-    guard.hasUnsaved = () => state.docs.some(isDirty);
+    guard.hasUnsaved = () => { flushGrid(); return state.docs.some(isDirty); };
     native.onCloseRequested(guard);
   }
   native.onFileDrop(async (files, at) => {

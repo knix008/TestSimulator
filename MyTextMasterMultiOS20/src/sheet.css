@@ -54,6 +54,10 @@
 .sheet-table td.sel { background: var(--sel-bg); }
 .sheet-table td.active { background: var(--chart); }
 .sheet-table td.match { box-shadow: inset 0 0 0 2px color-mix(in srgb, #f5b800 70%, transparent); background: color-mix(in srgb, #f5b800 16%, var(--chart)); }
+/* alignment chosen by the user (sheet bar / context menu): wins over numbers right, text left */
+.sheet-table td.al-left { text-align: left; }
+.sheet-table td.al-center { text-align: center; }
+.sheet-table td.al-right { text-align: right; }
 .sheet-table td.cut { outline: 1px dashed var(--accent); outline-offset: -3px; }
 /* the header row: names in bold, stays on top under the letters */
 .sheet-table .header-row td { position: sticky; z-index: 2; background: color-mix(in srgb, var(--accent) 7%, var(--head-bg)); color: var(--text); font-weight: 700; border-bottom: 2px solid color-mix(in srgb, var(--accent) 45%, var(--border)); }

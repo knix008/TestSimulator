@@ -29,6 +29,10 @@ const BAR = [
   ['sortDesc', 'sortDesc', 'sheet.sortDesc'],
   ['filter', 'filter', 'sheet.filter', 'Ctrl+Shift+L'],
   'sep',
+  ['alignLeft', 'textAlignLeft', 'sheet.alignLeft'],
+  ['alignCenter', 'textAlignCenter', 'sheet.alignCenter'],
+  ['alignRight', 'textAlignRight', 'sheet.alignRight'],
+  'sep',
   ['insertRow', 'rowInsert', 'sheet.insertRowAbove'],
   ['deleteRow', 'rowDelete', 'sheet.deleteRows'],
   ['insertCol', 'colInsert', 'sheet.insertColLeft'],
@@ -145,7 +149,14 @@ export class SheetView {
       this.pasteMode = null;
       this.paste(e.clipboardData?.getData('text/plain') ?? '', mode);
     });
-    this.input.addEventListener('blur', () => { if (this.editing && !this.keepEditing) this.commit(); });
+    this.input.addEventListener('blur', () => {
+      if (!this.editing || this.keepEditing) return;
+      // Kept for a palette button that took the focus (typeText goes on at the same place).
+      const { row, col } = this.editing;
+      this.lastCaret = { row, col, from: this.input.selectionStart, to: this.input.selectionEnd, at: Date.now() };
+      this.commit();
+      this.lastCaret.value = this.raw0(row, col);
+    });
     // The formula bar edits the active cell's text.
     this.fx.addEventListener('focus', () => { if (!this.editing && !this.readOnly()) this.beginEdit('edit', false, { fromBar: true }); });
     this.fx.addEventListener('input', () => { if (this.editing) { this.input.value = this.fx.value; this.fitInput(); } });
@@ -199,6 +210,7 @@ export class SheetView {
     this.doc = doc;
     this.load(text, doc?.name ?? '');
     this.view = this.views.get(doc) ?? this.newView();
+    if (!this.view.align) this.view.align = loadAlign(doc);
     this.views.set(doc, this.view);
     this.clampSelection();
     this.rebuildOrder();
@@ -449,6 +461,8 @@ export class SheetView {
         if (isFormula(raw)) cls += ' formula';
         if (query && (text.toLowerCase().includes(query) || raw.toLowerCase().includes(query))) cls += ' match';
       }
+      const align = this.alignOf(r, c);
+      if (align) cls += ` al-${align}`;
       if (r >= rMin && r <= rMax && c >= cMin && c <= cMax) cls += ' sel';
       if (r === sel.r0 && c === sel.c0) cls += ' active';
       if (this.clip?.cut && r >= this.clip.r0 && r <= this.clip.r1 && c >= this.clip.c0 && c <= this.clip.c1) cls += ' cut';
@@ -519,7 +533,8 @@ export class SheetView {
       if (id === 'filter') b.classList.toggle('active', this.view.filterOn);
       if (id === 'freezeCol') b.classList.toggle('active', Boolean(this.view.freezeCol));
       if (id === 'replace') b.classList.toggle('active', !this.replaceBox.hidden);
-      b.disabled = ro && !['filter', 'textView', 'fit', 'header', 'freezeCol'].includes(id);
+      if (id.startsWith('align')) b.classList.toggle('active', this.alignOf(sel.r0, sel.c0) === id.slice(5).toLowerCase());
+      b.disabled = ro && !['filter', 'textView', 'fit', 'header', 'freezeCol', 'alignLeft', 'alignCenter', 'alignRight'].includes(id);
     }
   }
 
@@ -651,6 +666,8 @@ export class SheetView {
   // ───────────────────────── mouse
 
   cellAt(e) {
+    // The (invisible) cell input lies over the active cell: a press on it is a press on that cell.
+    if (e.target === this.input && !this.editing && this.view) return { r: this.view.sel.r0, c: this.view.sel.c0 };
     const td = e.target.closest?.('td[data-c]');
     if (!td) return null;
     const tr = td.parentElement;
@@ -696,7 +713,22 @@ export class SheetView {
       const lastCol = Math.max(this.width() - 1, 0);
       if (e.shiftKey) this.select(s.r0, 0, r, lastCol, { scroll: false }); else this.select(r, 0, r, lastCol, { scroll: false });
     } else if (e.shiftKey) this.select(s.r0, s.c0, cell.r, cell.c, { scroll: false });
-    else this.select(cell.r, cell.c, cell.r, cell.c, { scroll: false });
+    else {
+      // The cell is drawn again on every press, so the browser's dblclick never reaches it: the second
+      // press of a double click starts editing here, the cursor where the cell was clicked.
+      const td = e.target.closest('td[data-c]') ?? this.cellEl(cell.r, cell.c);
+      const offset = td ? e.clientX - td.getBoundingClientRect().left : null;
+      const alignedLeft = td ? getComputedStyle(td).textAlign !== 'right' && getComputedStyle(td).textAlign !== 'center' : false;
+      this.select(cell.r, cell.c, cell.r, cell.c, { scroll: false });
+      if (e.detail >= 2 && !this.readOnly()) {
+        this.beginEdit('edit');
+        if (offset !== null && alignedLeft) {
+          const at = this.caretIndexAt(this.input.value, offset);
+          this.input.setSelectionRange(at, at);
+        }
+        return;
+      }
+    }
     this.focus();
     const anchor = { ...this.view.sel };
     const onMove = (ev) => {
@@ -720,9 +752,28 @@ export class SheetView {
     const resize = e.target.closest('[data-resize]');
     if (resize) { this.autofit([Number(resize.dataset.resize)]); return; }
     const cell = this.cellAt(e);
-    if (!cell || this.readOnly()) return;
+    if (!cell || this.readOnly() || this.editing) return;
     this.select(cell.r, cell.c, cell.r, cell.c, { scroll: false });
     this.beginEdit('edit');
+  }
+
+  /** The place in `text` nearest to `px` pixels from the cell's left edge (the cell has 6 px padding). */
+  caretIndexAt(text, px) {
+    if (!text || text.includes('\n')) return text.length;
+    const ctx = (this.measureCtx ??= document.createElement('canvas').getContext('2d'));
+    const style = getComputedStyle(this.input);
+    ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const target = px - 6;
+    const chars = [...text];
+    let pos = 0;
+    let prev = 0;
+    for (let i = 0; i < chars.length; i += 1) {
+      const w = ctx.measureText(chars.slice(0, i + 1).join('')).width;
+      if (w >= target) return (target - prev < w - target ? pos : pos + chars[i].length);
+      pos += chars[i].length;
+      prev = w;
+    }
+    return text.length;
   }
 
   startResize(e, col) {
@@ -827,6 +878,10 @@ export class SheetView {
       { label: this.t('sheet.filterByValue', { value: displayValue(this.ev.value(s.r0, s.c0)).slice(0, 30) || '∅' }), icon: 'filter', run: () => this.filterByValue(), disabled: value === '' },
       item('clearFilters', 'filterClear', 'sheet.clearFilters', { disabled: !Object.values(this.view.filters).some((v) => v && v.trim()) }),
       'sep',
+      item('alignLeft', 'textAlignLeft', 'sheet.alignLeft', { checked: this.alignOf(s.r0, s.c0) === 'left' }),
+      item('alignCenter', 'textAlignCenter', 'sheet.alignCenter', { checked: this.alignOf(s.r0, s.c0) === 'center' }),
+      item('alignRight', 'textAlignRight', 'sheet.alignRight', { checked: this.alignOf(s.r0, s.c0) === 'right' }),
+      'sep',
       item('fillDown', 'fillDown', 'sheet.fillDown', { disabled: ro, key: 'Ctrl+D' }),
       item('fillRight', 'fillRight', 'sheet.fillRight', { disabled: ro, key: 'Ctrl+R' }),
       item('autoSum', 'autoSum', 'sheet.autoSum', { disabled: ro, key: 'Alt+=' }),
@@ -875,8 +930,16 @@ export class SheetView {
       }
       if (e.key === 'F2') { own(); this.editing.mode = this.editing.mode === 'edit' ? 'enter' : 'edit'; return; }
       if (ctrl && !e.altKey && (e.key === ';' || e.key === ':' || e.code === 'Semicolon')) { own(); this.insertText(e.shiftKey ? nowTime() : today()); return; }
-      // Ctrl+S while typing: the cell is kept, then the app saves.
-      if (ctrl && e.key.toLowerCase() === 's') { this.commit(); return; }
+      // Ctrl+S / W / N / O / P / Tab while typing: the cell is kept, then the app does the rest (save, close …).
+      if (ctrl && !e.altKey && ['s', 'w', 'n', 'o', 'p', 'tab'].includes(e.key.toLowerCase())) { this.commit(); return; }
+      // Ctrl+Z / Ctrl+Y with nothing typed in the cell yet: the document's undo / redo (the cell's own otherwise).
+      const lower = e.key.toLowerCase();
+      if (ctrl && !e.altKey && (lower === 'z' || lower === 'y') && this.input.value === this.editing.start) {
+        own();
+        this.cancel();
+        this.history(lower === 'y' || e.shiftKey);
+        return;
+      }
       // Ctrl+Z inside the cell: the cell's own undo; other shortcuts stay with the input.
       e.stopPropagation();
       return;
@@ -898,9 +961,8 @@ export class SheetView {
     if (ctrl && !e.altKey) {
       const key = k.length === 1 ? k.toLowerCase() : k;
       if (key === 'a') { own(); this.selectAll(); return; }
-      if (key === 'z' && !e.shiftKey) { own(); this.hooks.undo?.(); return; }
-      if (key === 'y' || (key === 'z' && e.shiftKey)) { own(); this.hooks.redo?.(); return; }
-      if (key === 'd') { own(); this.command('fillDown'); return; }
+      if (key === 'z' && !e.shiftKey) { own(); this.history(false); return; }
+      if (key === 'y' || (key === 'z' && e.shiftKey)) { own(); this.history(true); return; }      if (key === 'd') { own(); this.command('fillDown'); return; }
       if (key === 'r') { own(); this.command('fillRight'); return; }
       if (key === 'h') { own(); this.command('replace'); return; }
       if (key === 'f') { own(); this.findInput.focus(); this.findInput.select(); return; }
@@ -931,6 +993,8 @@ export class SheetView {
     const original = this.raw0(r0, c0);
     this.editing = { row: r0, col: c0, mode, original, fromBar };
     if (!keepTyped) this.input.value = mode === 'edit' ? original : '';
+    // What the cell started with: Ctrl+Z before anything is typed goes to the document's undo.
+    this.editing.start = keepTyped ? null : this.input.value;
     this.fx.value = this.input.value;
     this.scrollToCell(r0, c0);
     this.placeSelection();
@@ -954,6 +1018,42 @@ export class SheetView {
     this.input.setSelectionRange(a + text.length, a + text.length);
     this.fx.value = this.input.value;
     this.fitInput();
+  }
+
+  /**
+   * Text from outside the cell (the emoji and symbol palettes, the clipboard history, the date): typed
+   * into the active cell at its cursor — the cell being edited, or the selected one (its text kept).
+   */
+  typeText(text) {
+    if (this.readOnly() || !this.view) return;
+    if (!this.editing) {
+      const { r0, c0 } = this.view.sel;
+      const last = this.lastCaret;
+      this.beginEdit('edit');
+      // A palette button took the focus (the cell was kept on blur): go on where the cursor was.
+      if (last && last.row === r0 && last.col === c0 && last.value === this.input.value && Date.now() - last.at < 60_000) this.input.setSelectionRange(last.from, last.to);
+    }
+    this.insertText(text);
+    this.input.focus({ preventScroll: true });
+  }
+
+  /** Undo / redo of the document; the selection goes to the cell that changed (as in Excel). */
+  history(redo) {
+    if (this.editing) this.commit();
+    const before = this.rows;
+    if (redo) this.hooks.redo?.(); else this.hooks.undo?.();
+    if (this.rows === before) { this.focus(); return; }
+    const after = this.rows;
+    let hit = null;
+    const height = Math.max(before.length, after.length);
+    for (let r = 0; r < height && !hit; r += 1) {
+      const a = before[r] ?? [];
+      const b = after[r] ?? [];
+      const width = Math.max(a.length, b.length);
+      for (let c = 0; c < width; c += 1) if ((a[c] ?? '') !== (b[c] ?? '')) { hit = [r, c]; break; }
+    }
+    if (hit) this.select(hit[0], hit[1]);
+    this.focus();
   }
 
   insertReference(ref) {
@@ -1183,6 +1283,7 @@ export class SheetView {
     const empty = Array.from({ length: count }, () => []);
     this.rows.splice(Math.min(at, this.rows.length), 0, ...empty);
     this.view.hiddenRows = shiftIndices(this.view.hiddenRows, at, count);
+    this.shiftAlign('row', at, count);
     this.mapFormulas((f) => moveReferences(f, 'row', at, count));
     this.changed({ r0: at, c0: this.view.sel.c0, r1: at + count - 1, c1: this.view.sel.c1 });
   }
@@ -1192,6 +1293,7 @@ export class SheetView {
     this.rows.splice(at, count);
     if (!this.rows.length) this.rows.push([]);
     this.view.hiddenRows = shiftIndices(this.view.hiddenRows, at, -count);
+    this.shiftAlign('row', at, -count);
     this.mapFormulas((f) => moveReferences(f, 'row', at, -count));
     this.changed({ r0: at, c0: this.view.sel.c0, r1: at, c1: this.view.sel.c0 });
   }
@@ -1201,6 +1303,7 @@ export class SheetView {
     for (const row of this.rows) if (row.length > at) row.splice(at, 0, ...Array(count).fill(''));
     this.view.widths.splice(at, 0, ...Array(count).fill(DEFAULT_W));
     this.view.hiddenCols = shiftIndices(this.view.hiddenCols, at, count);
+    this.shiftAlign('col', at, count);
     this.shiftFilters(at, count);
     this.mapFormulas((f) => moveReferences(f, 'col', at, count));
     this.changed({ r0: this.view.sel.r0, c0: at, r1: this.view.sel.r1, c1: at + count - 1 });
@@ -1211,6 +1314,7 @@ export class SheetView {
     for (const row of this.rows) row.splice(at, count);
     this.view.widths.splice(at, count);
     this.view.hiddenCols = shiftIndices(this.view.hiddenCols, at, -count);
+    this.shiftAlign('col', at, -count);
     this.shiftFilters(at, -count);
     this.mapFormulas((f) => moveReferences(f, 'col', at, -count));
     this.changed({ r0: this.view.sel.r0, c0: at, r1: this.view.sel.r0, c1: at });
@@ -1231,11 +1335,23 @@ export class SheetView {
     for (const row of this.rows) for (let c = 0; c < row.length; c += 1) if (isFormula(row[c])) row[c] = fn(row[c]);
   }
 
-  /** Sorts the rows (not the header) by a column; Excel's order: numbers, text, TRUE/FALSE, blanks last. */
-  sort(col, dir) {
+  /**
+   * Sorts the rows (not the header) by a column; Excel's order: numbers, text, TRUE/FALSE, blanks last.
+   * With several rows selected (not whole columns) only those rows are sorted, as Excel does with a
+   * selected range; whole rows move, so every row keeps its own values together.
+   */
+  sort(col, dir, box = null) {
     if (this.readOnly()) return;
-    const start = this.view.header ? 1 : 0;
-    const body = this.rows.slice(start).map((row, i) => ({ row, from: start + i, v: this.ev.value(start + i, col) }));
+    const first = this.view.header ? 1 : 0;
+    const last = this.rows.length - 1;
+    let start = first;
+    let end = last;
+    if (box && box.r1 > box.r0 && !(box.r0 <= first && box.r1 >= last)) {
+      start = Math.max(first, box.r0);
+      end = Math.min(last, box.r1);
+      if (end <= start) { this.hooks.notify?.('info', this.t('sheet.nothingToSort')); return; }
+    }
+    const body = this.rows.slice(start, end + 1).map((row, i) => ({ row, from: start + i, v: this.ev.value(start + i, col) }));
     const rank = (v) => (v === null || v === '' ? 3 : typeof v === 'number' ? 0 : typeof v === 'boolean' ? 2 : 1);
     body.sort((a, b) => {
       const ra = rank(a.v);
@@ -1253,7 +1369,86 @@ export class SheetView {
       return next;
     });
     this.rows.splice(start, moved.length, ...moved);
-    this.changed();
+    this.remapAlignRows(new Map(body.map(({ from }, i) => [from, start + i])));
+    const range = start === first && end === last ? null : { r0: start, c0: box.c0, r1: end, c1: box.c1 };
+    this.changed(range);
+    this.hooks.notify?.('info', this.t('sheet.sorted', { n: moved.length, col: columnName(col) }));
+  }
+
+  // ───────────────────────── alignment (how cells look: kept beside the CSV, which has no place for it)
+
+  /** 'left' | 'center' | 'right' | '' (general: numbers right, text left): the cell's, else its row's, else its column's. */
+  alignOf(r, c) {
+    const a = this.view?.align;
+    if (!a) return '';
+    return a.cells[`${r},${c}`] ?? a.rows[r] ?? a.cols[c] ?? '';
+  }
+
+  /**
+   * Aligns the selection: whole columns (a column letter was picked), whole rows (a row number) or the
+   * cells. The same alignment once more takes it off again (back to general).
+   */
+  align(how) {
+    const s = this.view.sel;
+    const box = { r0: Math.min(s.r0, s.r1), r1: Math.max(s.r0, s.r1), c0: Math.min(s.c0, s.c1), c1: Math.max(s.c0, s.c1) };
+    const a = this.view.align;
+    const lastRow = Math.max(this.rows.length - 1, 0);
+    const lastCol = Math.max(this.width() - 1, 0);
+    const wholeCols = box.r0 === 0 && box.r1 >= lastRow && this.rows.length > 1;
+    const wholeRows = box.c0 === 0 && box.c1 >= lastCol && this.width() > 1;
+    const same = this.alignOf(box.r0, box.c0) === how;
+    const value = same ? undefined : how;
+    const put = (map, key) => { if (value) map[key] = value; else delete map[key]; };
+    // A row or column setting also takes the cells' own settings off inside it.
+    const dropCells = (test) => { for (const key of Object.keys(a.cells)) { const [r, c] = key.split(',').map(Number); if (test(r, c)) delete a.cells[key]; } };
+    if (wholeCols) {
+      for (let c = box.c0; c <= box.c1; c += 1) put(a.cols, c);
+      dropCells((r, c) => c >= box.c0 && c <= box.c1);
+    } else if (wholeRows) {
+      for (let r = box.r0; r <= box.r1; r += 1) put(a.rows, r);
+      dropCells((r) => r >= box.r0 && r <= box.r1);
+    } else {
+      const r1 = Math.min(box.r1, box.r0 + 5000);
+      const c1 = Math.min(box.c1, box.c0 + 500);
+      for (let r = box.r0; r <= r1; r += 1) for (let c = box.c0; c <= c1; c += 1) put(a.cells, `${r},${c}`);
+      // "General" on a cell inside an aligned row or column needs its own setting to win over them.
+      if (!value) for (let r = box.r0; r <= r1; r += 1) for (let c = box.c0; c <= c1; c += 1) if ((a.rows[r] ?? a.cols[c]) && (a.rows[r] ?? a.cols[c]) === how) a.cells[`${r},${c}`] = 'general';
+    }
+    saveAlign(this.doc, a);
+    this.render();
+  }
+
+  /** Rows or columns inserted (count > 0) or deleted (count < 0) at `at`: alignments move with them. */
+  shiftAlign(kind, at, count) {
+    const a = this.view.align;
+    if (!a) return;
+    const move = (i) => (i < at ? i : count > 0 ? i + count : i >= at - count ? i + count : null);
+    const lines = kind === 'row' ? 'rows' : 'cols';
+    const next = {};
+    for (const [k, v] of Object.entries(a[lines])) { const i = move(Number(k)); if (i !== null) next[i] = v; }
+    a[lines] = next;
+    const cells = {};
+    for (const [key, v] of Object.entries(a.cells)) {
+      const [r, c] = key.split(',').map(Number);
+      const i = move(kind === 'row' ? r : c);
+      if (i !== null) cells[kind === 'row' ? `${i},${c}` : `${r},${i}`] = v;
+    }
+    a.cells = cells;
+    saveAlign(this.doc, a);
+  }
+
+  /** Rows reordered (sort): `to[from]` is each moved row's new place; row and cell alignments follow. */
+  remapAlignRows(map) {
+    const a = this.view.align;
+    if (!a) return;
+    const at = (r) => (map.has(r) ? map.get(r) : r);
+    const rows = {};
+    for (const [k, v] of Object.entries(a.rows)) rows[at(Number(k))] = v;
+    const cells = {};
+    for (const [key, v] of Object.entries(a.cells)) { const [r, c] = key.split(',').map(Number); cells[`${at(r)},${c}`] = v; }
+    a.rows = rows;
+    a.cells = cells;
+    saveAlign(this.doc, a);
   }
 
   filterByValue() {
@@ -1451,8 +1646,11 @@ export class SheetView {
       case 'header': this.view.header = !this.view.header; this.rebuildOrder(); this.render(); break;
       case 'filter': this.view.filterOn = !this.view.filterOn; if (!this.view.filterOn) this.view.filters = {}; this.rebuildOrder(); this.render(); break;
       case 'clearFilters': this.view.filters = {}; this.rebuildOrder(); this.render(); break;
-      case 'sortAsc': this.sort(s.c0, 1); break;
-      case 'sortDesc': this.sort(s.c0, -1); break;
+      case 'sortAsc': this.sort(s.c0, 1, box); break;
+      case 'sortDesc': this.sort(s.c0, -1, box); break;
+      case 'alignLeft': this.align('left'); break;
+      case 'alignCenter': this.align('center'); break;
+      case 'alignRight': this.align('right'); break;
       case 'insertRow': this.insertRows(box.r0, box.r1 - box.r0 + 1 > 200 ? 1 : box.r1 - box.r0 + 1); break;
       case 'insertRowBelow': this.insertRows(box.r1 + 1, 1); break;
       case 'deleteRow': this.deleteRows(box.r0, Math.max(1, rowsSel)); break;
@@ -1531,6 +1729,32 @@ export function numericSeries(raws) {
 }
 
 const formatSeries = (n) => String(Number(n.toPrecision(15)));
+
+// Cell alignment is not part of CSV: it is kept in the browser's storage per file (by its path).
+const ALIGN_KEY = 'mytextmaster.csvAlign';
+const emptyAlign = () => ({ cols: {}, rows: {}, cells: {} });
+
+function alignStore() {
+  try { return JSON.parse(globalThis.localStorage?.getItem(ALIGN_KEY) ?? '{}') ?? {}; } catch { return {}; }
+}
+
+export function loadAlign(doc) {
+  const saved = doc?.path ? alignStore()[doc.path] : null;
+  return saved ? { ...emptyAlign(), ...saved } : emptyAlign();
+}
+
+export function saveAlign(doc, align) {
+  if (!doc?.path) return;
+  try {
+    const all = alignStore();
+    const empty = !Object.keys(align.cols).length && !Object.keys(align.rows).length && !Object.keys(align.cells).length;
+    if (empty) delete all[doc.path]; else all[doc.path] = align;
+    // At most 200 files are remembered (the oldest go first).
+    const keys = Object.keys(all);
+    for (const key of keys.slice(0, Math.max(0, keys.length - 200))) delete all[key];
+    globalThis.localStorage?.setItem(ALIGN_KEY, JSON.stringify(all));
+  } catch { /* storage full or off: the alignment lasts this session */ }
+}
 
 /** Hidden row / column numbers after `count` were inserted (> 0) or deleted (< 0) at `at`. */
 function shiftIndices(list = [], at, count) {
