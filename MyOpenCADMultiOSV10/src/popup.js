@@ -277,6 +277,7 @@ function settingsGeneral() {
 function settingsStart() {
   return [
     toggle('showStartPage', t('settings.showStartPage'), 'home'),
+    toggle('showWelcome', t('settings.showWelcome'), 'tutorial'),
     toggle('startShowRecent', t('settings.startShowRecent'), 'recent'),
     row('list', t('settings.startRecentCount'), numberField('startRecentCount', s().startRecentCount, 1, 10, 1, '', t('settings.startRecentCount'))),
     toggle('startShowFolders', t('settings.startShowFolders'), 'recentFolder'),
@@ -1322,6 +1323,8 @@ window.addEventListener('storage', (event) => {
 });
 
 function onHostMessage(message) {
+  // An event sent to one popup window also reaches every other window's (global) listener: only our own.
+  if (message?.to && message.to !== kind) return;
   if (message?.type === 'progress') {
     state.progress = message;
     if (kind === 'progress') render();
@@ -1365,7 +1368,9 @@ function refresh() {
 
 if (desktop) {
   native.listen('popup-message', onHostMessage);
-  native.listen('popup-refresh', () => refresh());
+  // open_popup sends this to the reopened popup only, but a global listener hears it in every popup window:
+  // without the check, opening the settings a second time brought the hidden theme menu back.
+  native.listen('popup-refresh', (target) => { if (target === kind) refresh(); });
   if (kind === 'progress') {
     native.listen('io-progress', (progress) => {
       if (progress.op !== state.params.op) return;

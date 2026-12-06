@@ -47,6 +47,7 @@ export class PopupHost {
     /** Frames instead of OS windows on the desktop (tutorial recording). */
     this.inline = false;
     this.opened = [];
+    this.bornAt = Date.now();
     this.open = this.open.bind(this);
   }
 
@@ -129,6 +130,10 @@ export class PopupHost {
   prewarm(kind) {
     // Never touches the popup's parameters: a menu opened meanwhile keeps its items.
     if (this.useFrames || this.pending.has(kind)) return Promise.resolve();
+    // ...but a menu left from an earlier run is forgotten: the new window must not show it.
+    if (!(Number(popupParams(kind).at) >= this.bornAt)) {
+      try { globalThis.localStorage?.removeItem(popupKey(kind)); } catch { /* nothing stored */ }
+    }
     const size = POPUPS[kind];
     return invoke('open_popup', { kind, x: -32000, y: -32000, width: size.width, height: size.height, show: false }).catch(() => {});
   }
@@ -140,7 +145,8 @@ export class PopupHost {
       frame.querySelector('iframe')?.contentWindow?.postMessage({ myopencadHost: true, ...message }, location.origin);
       return Promise.resolve();
     }
-    if (isDesktop()) return emitTo(`popup-${kind}`, 'popup-message', message).catch(() => {});
+    // `to`: every popup window's listener hears this event; the popup drops what is not its own.
+    if (isDesktop()) return emitTo(`popup-${kind}`, 'popup-message', { ...message, to: kind }).catch(() => {});
     return Promise.resolve();
   }
 

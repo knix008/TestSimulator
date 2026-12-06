@@ -77,13 +77,28 @@ function samplesBody(L) {
   }).join('')}</div>`;
 }
 
+/** A short slider between a decrease [−] and an increase [+] button (one step each), then its value.
+ *  A div, not a label: a label would pass a click on its text to the [−] button, its first control. */
+function sliderRow(name, glyph, label, value, min, max, step) {
+  const down = `${label} −${step}%`;
+  const up = `${label} +${step}%`;
+  return `<div class="start-speed" data-slider="${name}" title="${escapeHtml(label)}">${icon(glyph)}<span class="start-speed-label">${escapeHtml(label)}</span>
+      <span class="slider-stepper">
+        <button type="button" class="stepper-button" data-start-step="${name}" data-dir="-1" title="${escapeHtml(down)}" aria-label="${escapeHtml(down)}" ${value <= min ? 'data-at-limit' : ''}>${icon('minus')}</button>
+        <input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-start-${name} aria-label="${escapeHtml(label)}" />
+        <button type="button" class="stepper-button" data-start-step="${name}" data-dir="1" title="${escapeHtml(up)}" aria-label="${escapeHtml(up)}" ${value >= max ? 'data-at-limit' : ''}>${icon('plus')}</button>
+      </span><output>${value}%</output></div>`;
+}
+
 function backgroundBody(settings) {
   return `<div class="anim-chips bg-grid" role="radiogroup">${ANIMATION_KINDS.map((kind) => `<button class="anim-chip bg-tile ${settings.animation === kind && settings.backgroundKind === 'animated' ? 'active on' : ''}" data-start="animation" data-value="${kind}" role="radio" aria-checked="${settings.animation === kind}" title="${escapeHtml(t(`animation.${kind}`))}">${icon(animationIcon(kind))}<span>${escapeHtml(t(`animation.${kind}`))}</span></button>`).join('')}</div>
+    <div class="start-sliders">
+      ${sliderRow('opacity', 'opacity', t('start.cardOpacity'), settings.startCardOpacity, 20, 100, 5)}
+      ${sliderRow('speed', 'speed', t('settings.animationSpeed'), settings.animationSpeed, 0, 300, 10)}
+    </div>
     <div class="start-controls">
       <button class="start-btn" data-start="shuffle" title="${escapeHtml(t('action.shuffleBackground'))}">${icon('dice')}<span>${escapeHtml(t('action.shuffleBackground'))}</span></button>
       <button class="start-btn" data-start="background-image" title="${escapeHtml(t('action.backgroundImage'))}">${icon('imageBg')}<span>${escapeHtml(t('action.backgroundImage'))}</span></button>
-      <label class="start-speed" title="${escapeHtml(t('settings.animationSpeed'))}">${icon('speed')}<span>${escapeHtml(t('settings.animationSpeed'))}</span><input type="range" min="0" max="300" step="10" value="${settings.animationSpeed}" data-start-speed /><output>${settings.animationSpeed}%</output></label>
-      <label class="start-speed" title="${escapeHtml(t('start.cardOpacity'))}">${icon('opacity')}<span>${escapeHtml(t('start.cardOpacity'))}</span><input type="range" min="20" max="100" step="5" value="${settings.startCardOpacity}" data-start-opacity /><output>${settings.startCardOpacity}%</output></label>
       <label class="start-check" title="${escapeHtml(t('tip.bgRandom'))}"><input type="checkbox" data-start-random ${settings.animationRandom ? 'checked' : ''} /><span>${escapeHtml(t('start.bgRandom'))}</span></label>
       <label class="start-interval" title="${escapeHtml(t('tip.bgInterval'))}">${icon('clock')}<span>${escapeHtml(t('start.bgInterval'))}</span><select data-icon="clock" data-start-interval aria-label="${escapeHtml(t('start.bgInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${escapeHtml(intervalLabel(n))}</option>`).join('')}</select></label>
     </div>`;

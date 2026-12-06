@@ -739,6 +739,12 @@ pub fn run() {
                 Some(language) => builder.initialization_script(format!("window.__MYOPENCAD_INSTALL_LANGUAGE__ = '{language}';")),
                 None => builder,
             };
+            // MYOPENCAD_NO_WELCOME (the test harness, the tutorial recording): no welcome window at start.
+            let builder = if std::env::var_os("MYOPENCAD_NO_WELCOME").is_some_and(|value| !value.is_empty()) {
+                builder.initialization_script("window.__MYOPENCAD_NO_WELCOME__ = true;")
+            } else {
+                builder
+            };
             let builder = match placement {
                 Some((state, scale)) => builder
                     .position(f64::from(state.x) / scale, f64::from(state.y) / scale)

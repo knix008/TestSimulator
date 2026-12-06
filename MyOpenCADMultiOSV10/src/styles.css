@@ -424,9 +424,17 @@ body.dragging-rows, body.dragging-rows * { cursor: grabbing !important; }
 .anim-chip .icon { width: 13px; height: 13px; flex: none; }
 .anim-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .anim-chip.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-.start-speed { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; font-size: 0.88em; }
-.start-speed input { flex: 1; }
-.start-speed output { min-width: 42px; text-align: right; color: var(--accent); font-weight: 600; }
+.start-speed { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 0.88em; }
+.start-speed > .icon { flex: none; width: 15px; height: 15px; }
+.start-speed-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-speed output { flex: none; min-width: 40px; text-align: left; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* [−] short slider [+]: one framed control, the buttons as in the number steppers. */
+.slider-stepper { display: inline-flex; align-items: center; flex: none; margin-left: 4px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.slider-stepper .stepper-button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 0; background: var(--surface2, var(--panel)); color: var(--text); cursor: pointer; }
+.slider-stepper .stepper-button .icon { width: 13px; height: 13px; }
+.slider-stepper .stepper-button:hover { background: var(--hover); color: var(--accent); }
+.slider-stepper .stepper-button[data-at-limit] { color: var(--muted); }
+.slider-stepper input[type="range"] { flex: none; width: 96px; margin: 0 8px; }
 .start-foot { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 80%, transparent); font-size: 0.88em; }
 
 /* ───────────────────────── tutorial */
@@ -1646,13 +1654,11 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .bg-tile.on, .anim-chip.active { border: 2px solid var(--accent); padding: 0 8px; background: var(--soft-accent, var(--hover)); color: var(--text); font-weight: 600; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 
 .start-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; font-size: 0.92em; }
-.start-controls .start-speed { flex: 0 1 300px; margin: 0; min-width: 200px; }
-.start-controls .start-speed > span { white-space: nowrap; }
-/* Two full lines at any width: the two buttons, "random" and the interval, then the two sliders side by side. */
+/* Right under the background buttons: the two sliders side by side; then one full line of the two buttons, "random" and the interval. */
+.start-sliders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 22px; margin-top: 10px; font-size: 0.92em; }
 .start-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; }
 .start-controls > * { min-width: 0; order: 1; }
 .start-controls > .start-btn { justify-content: center; }
-.start-controls .start-speed { grid-column: span 2; order: 2; min-width: 0; flex: none; }
 .start-controls > .start-interval select { flex: 1; min-width: 0; }
 .start-controls > .start-check, .start-controls > .start-interval { justify-content: center; }
 .start-foot { background: color-mix(in srgb, var(--surface) var(--start-card-alpha), transparent); }

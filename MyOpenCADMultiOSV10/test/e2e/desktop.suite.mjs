@@ -357,13 +357,39 @@ function assertToolbar(m, where) {
 export const cases = [
   // ───────────────────────── first start
   {
-    group: 'first start', name: 'no window asks about the tutorial at start: only the start page offers it (its banner)',
+    group: 'first start', name: 'a window over the start page asks whether to run the tutorial; its box and Settings › Start page turn it off',
     async run(app) {
-      await sleep(2500);
-      const titles = (await listTargets(app.port)).filter((item) => item.type === 'page').map((item) => String(item.title));
-      assert.ok(!titles.some((title) => title === 'popup-welcome'), `no welcome window: ${titles.join(', ')}`);
-      assert.equal(await app.main.eval(`Boolean(document.querySelector('#start-page .start-banner [data-start="tutorial"]'))`), true, 'the start page banner offers the tutorial');
+      // The harness starts without the welcome window: this start has it, as a real first start does.
+      await app.restart([], { MYOPENCAD_NO_WELCOME: '' });
+      const welcome = await app.popup('welcome', 20000);
+      assert.equal(await app.main.eval(`!document.querySelector('#start-page').hidden`), true, 'over the start page');
+      const choices = await welcome.eval(`[...document.querySelectorAll('[data-action="choice"]')].map((b) => b.dataset.value)`);
+      assert.deepEqual(choices.sort(), ['later', 'sample', 'tutorial'], 'tutorial, sample or later');
+      assert.equal(await welcome.eval(`document.querySelector('[data-toggle="showWelcome"]').checked`), true, 'its "show at start" box is on');
+      await clickOn(welcome, '[data-action="choice"][data-value="later"]');
+      await app.main.waitFor(`!window.__myopencad.popups.isOpen('welcome')`, { timeout: 5000, message: '"Later" closes it' });
+      welcome.close();
       assert.equal(await W(app, 'Boolean(w.tutorial()?.state().active)'), false, 'no tour started');
+      assert.equal(await app.main.eval(`Boolean(document.querySelector('#start-page .start-banner [data-start="tutorial"]'))`), true, 'the start page banner still offers the tutorial');
+      // Settings › Start page has the same switch.
+      await W(app, `(w.popups.open('settings', { tab: 'start' }), 1)`);
+      const settings = await app.popup('settings');
+      await settings.waitFor(`Boolean(document.querySelector('.settings-start [data-toggle="showWelcome"]'))`, { timeout: 5000, message: 'the switch in Settings › Start page' });
+      await clickOn(settings, 'label.switch-wrap:has([data-toggle="showWelcome"])');
+      await app.main.waitFor(`window.__myopencad.state.settings.showWelcome === false`, { timeout: 5000, message: 'the switch turns it off' });
+      settings.close();
+      await closePopups(app);
+      // A normal quit: a killed process may not have written the settings (local storage) yet.
+      await app.quit();
+      await app.launch([], { MYOPENCAD_NO_WELCOME: '' });
+      await sleep(2500);
+      assert.equal(await app.hasPopup('welcome'), false, 'turned off: no window at the next start');
+      await W(app, `(() => { a.updateSettings({ showWelcome: true }); return 1; })()`);
+      // Not over documents: only on the start page.
+      await W(app, `(a.newDocument(), 1)`);
+      await W(app, `(a.openWelcome(), 1)`);
+      await sleep(1500);
+      assert.equal(await app.hasPopup('welcome'), false, 'no welcome window away from the start page');
       // The rest of the run is in English (the test output is English too).
       await W(app, `(() => { a.updateSettings({ language: 'en' }); return 1; })()`);
       await sleep(300);
@@ -491,7 +517,7 @@ export const cases = [
       const profile = tempDir('profile2');
       const exe = path.join(root, 'src-tauri', 'target', 'debug', 'myopencad.exe');
       const port = 9700 + Math.floor(Math.random() * 200);
-      const env = { ...process.env, MYOPENCAD_LOCK_DIR: lockDir, MYOPENCAD_CONFIG_DIR: profile, MYOPENCAD_DATA_DIR: profile, WEBVIEW2_USER_DATA_FOLDER: profile, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, MYOPENCAD_NO_OPEN: '1' };
+      const env = { ...process.env, MYOPENCAD_LOCK_DIR: lockDir, MYOPENCAD_CONFIG_DIR: profile, MYOPENCAD_DATA_DIR: profile, WEBVIEW2_USER_DATA_FOLDER: profile, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, MYOPENCAD_NO_OPEN: '1', MYOPENCAD_NO_WELCOME: '1' };
       delete env.MYOPENCAD_MULTI;
       delete env.ELECTRON_RUN_AS_NODE;
       const kept = path.join(lockDir, 'kept.myocad');
@@ -658,6 +684,30 @@ export const cases = [
   },
 
   // ───────────────────────── popups
+  {
+    group: 'popups', name: 'a closed menu stays closed: opening another popup again does not bring the theme menu back',
+    async run(app) {
+      const shown = async () => (await app.windowInfo()).filter((w) => w.visible && /^(Theme|테마) — /.test(w.title)).length;
+      await clickOn(app.main, '#toolbar [data-command="std.theme"]');
+      await app.main.waitFor(`window.__myopencad.popups.isOpen('menu')`, { timeout: 5000, message: 'the theme menu opens' });
+      for (let i = 0; i < 30 && !(await shown()); i++) await sleep(150);
+      assert.equal(await shown(), 1, 'the theme menu is on screen');
+      await W(app, `w.popups.hideMenu().then(() => 1)`);
+      for (let i = 0; i < 30 && (await shown()); i++) await sleep(150);
+      assert.equal(await shown(), 0, 'closed');
+      // A popup opened a second time is refreshed (open_popup → popup-refresh): only it, not the menu window.
+      for (let i = 0; i < 2; i++) {
+        await W(app, `(w.popups.open('about'), 1)`);
+        await app.popup('about').then((p) => p.close());
+        await sleep(800);
+        assert.equal(await shown(), 0, `the theme menu stays closed (about #${i + 1})`);
+        // Hidden, not destroyed (as its close button does): the next open reuses the window.
+        await app.main.eval(`window.__TAURI_INTERNALS__.invoke('hide_popup', { kind: 'about' }).then(() => 1)`);
+        await sleep(300);
+      }
+      await closePopups(app);
+    },
+  },
   {
     group: 'popups', name: 'settings: its own OS window; every tab with a real click shows without scrolling or cut-off; a toggle reaches the main window',
     async run(app) {

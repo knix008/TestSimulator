@@ -304,6 +304,7 @@ export default {
   'settings.startShowRecent': "최근 파일 표시",
   'settings.startShowSamples': "예제 프로젝트 표시",
   'settings.startShowTutorialBanner': "튜토리얼 안내 띠 표시",
+  'settings.showWelcome': "시작할 때 튜토리얼 실행 여부 묻기",
   'settings.statusClock': "상태 표시줄에 시계 표시",
   'settings.theme': "테마",
   'settings.themeCustom': "사용자 정의",
@@ -396,10 +397,10 @@ export default {
   'welcome.point3': "사용 설명서: 도움말 › 사용 설명서",
   'welcome.sample': "예제 열기",
   'welcome.showAtStart': "시작할 때 이 창 보이기",
-  'welcome.showAtStartTip': "끄면 다음부터 시작할 때 이 창을 띄우지 않습니다. 도움말 › 시작 안내 창이나 설정 › 시작 화면에서 다시 켤 수 있습니다.",
+  'welcome.showAtStartTip': "끄면 다음부터 시작할 때 이 창을 띄우지 않습니다. 설정 › 시작 화면에서 다시 켤 수 있습니다.",
   'welcome.start': "튜토리얼 시작",
-  'welcome.text': "처음 실행하셨네요. 튜토리얼이 예제 부품으로 구속 조건이 있는 스케치, 스케치로 솔리드 만들기, 매개변수 고치기, 3D 보기, 내보내기와 설정까지 차례로 보여 줍니다.",
+  'welcome.text': "튜토리얼을 실행할까요? 튜토리얼이 예제 부품으로 구속 조건이 있는 스케치, 스케치로 솔리드 만들기, 매개변수 고치기, 3D 보기, 내보내기와 설정까지 차례로 보여 줍니다.",
   'welcome.title': "MyOpenCAD에 오신 것을 환영합니다",
   // ── 템플릿 문서, 기준선과 비교
-  'tip.startHelp': "도움말: 시작 안내 창, 튜토리얼, 튜토리얼 문서, 사용 설명서, 단축키, 설정, 프로그램 정보",
+  'tip.startHelp': "도움말: 튜토리얼, 튜토리얼 문서, 사용 설명서, 단축키, 설정, 프로그램 정보",
 };

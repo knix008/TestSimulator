@@ -304,6 +304,7 @@ export default {
   'settings.startShowRecent': "Show recent files",
   'settings.startShowSamples': "Show sample projects",
   'settings.startShowTutorialBanner': "Show the tutorial banner",
+  'settings.showWelcome': "Ask at start whether to run the tutorial",
   'settings.statusClock': "Clock on the status bar",
   'settings.theme': "Theme",
   'settings.themeCustom': "Custom",
@@ -396,10 +397,10 @@ export default {
   'welcome.point3': "User's guide: Help › User's guide",
   'welcome.sample': "Open the sample",
   'welcome.showAtStart': "Show this window at start",
-  'welcome.showAtStartTip': "Turned off, this window no longer opens at start. Turn it on again from Help › Welcome window or Settings › Start page.",
+  'welcome.showAtStartTip': "Turned off, this window no longer opens at start. Turn it on again from Settings › Start page.",
   'welcome.start': "Start the tutorial",
-  'welcome.text': "This is your first start. The tutorial walks through a sample part: sketching with constraints, turning the sketch into a solid, editing its parameters, the 3D view, export and settings.",
+  'welcome.text': "Run the tutorial? It walks through a sample part: sketching with constraints, turning the sketch into a solid, editing its parameters, the 3D view, export and settings.",
   'welcome.title': "Welcome to MyOpenCAD",
   // ── documents from templates, baselines and comparison
-  'tip.startHelp': "Help: welcome window, tutorial, tutorial document, user's guide, shortcuts, settings, about",
+  'tip.startHelp': "Help: tutorial, tutorial document, user's guide, shortcuts, settings, about",
 };

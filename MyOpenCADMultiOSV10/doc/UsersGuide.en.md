@@ -60,12 +60,13 @@ Every menu entry has its own picture; a picture is shared only by entries that m
 
 The start page shows when the program starts (Settings › Start page turns it off).
 
-- **Tutorial banner**: **Start** at the top opens the tutorial. No window asks whether to take it; only this banner on the start page offers it.
+- **Run the tutorial?**: when the start page opens, a window asks whether to run the tutorial: **Start the tutorial**, **Open the sample** or **Later**. It opens on the start page only, not when the last documents are reopened. Turn off **Show this window at start** at its bottom, or **Settings › Start page › Ask at start whether to run the tutorial**, and it no longer opens.
+- **Tutorial banner**: **Start** at the top opens the tutorial.
 - **Shortcuts** (12): open, new document, import, start the tutorial, theme settings, language, settings, command search, add-ons, start page settings, about, exit.
 - **New**: **From template** (.myocadt), **New macro**, and a tile per workbench for an empty document in it.
 - **Samples**: 84 samples for Part, Part Design, CSG scripts, 2D drafting, meshes, points, spreadsheets, assemblies, analysis, materials, inspection, machining, robots, technical drawings, buildings, surfaces and reverse engineering, in groups. A click builds the sample by code in a new tab.
 - **Recent files and folders**: missing files are dimmed; × removes them from the list.
-- **Background**: 24 moving pictures, a photo or a plain colour, with speed and opacity. Move a card by its ✥ handle and resize it by its corner.
+- **Background**: 24 moving pictures, a photo or a plain colour. Right under the picture buttons, **Card opacity** and **Motion speed** are short sliders with **−** / **+** on either side for one step (opacity 5%, speed 10%). Move a card by its ✥ handle and resize it by its corner.
 
 All tiles of a card have one width, and the number of columns follows the window width so that no row ends with a gap.
 
@@ -734,7 +735,7 @@ In the Windows version and current Chromium-based browsers Python runs apart fro
 | Tab | Contents |
 | --- | --- |
 | General | Language, what to do at start, asking before closing unsaved documents and before deleting, auto-save interval, status bar clock |
-| Start page | Showing the start page, its cards, the background |
+| Start page | Showing the start page, asking whether to run the tutorial, its cards, the background |
 | Appearance | Themes (several light and dark ones and a custom one) |
 | Font | Font, size, weight, italic |
 | Background | The start page's picture, motion, speed and opacity |

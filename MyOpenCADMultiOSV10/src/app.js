@@ -2619,12 +2619,36 @@ function onKeyDown(event) {
   }
 }
 
+/** The start page's slider value next to it, and its [−] / [+] greyed at the ends. */
+function showSliderValue(input) {
+  const row = input.closest('.start-speed');
+  if (!row) return;
+  row.querySelector('output').textContent = `${input.value}%`;
+  const [down, up] = row.querySelectorAll('[data-start-step]');
+  down?.toggleAttribute('data-at-limit', Number(input.value) <= Number(input.min));
+  up?.toggleAttribute('data-at-limit', Number(input.value) >= Number(input.max));
+}
+
+/** [−] / [+] beside a start page slider: one step, applied as if the slider were dragged. */
+function stepStartSlider(button) {
+  const input = button.closest('.start-speed')?.querySelector('input[type="range"]');
+  if (!input) return undefined;
+  const before = input.value;
+  input.value = String(Number(input.value) + Number(button.dataset.dir) * Number(input.step || 1));
+  if (input.value === before) return undefined;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  return undefined;
+}
+
 function bindEvents() {
   root.addEventListener('click', (event) => {
     const target = event.target;
     const menu = target.closest('[data-menu]');
     if (menu) return openMenubarMenu(menu.dataset.menu);
     if (target.closest('[data-home]')) return showStartPage(!state.showStart || !activeTab());
+    const stepper = target.closest('[data-start-step]');
+    if (stepper) return stepStartSlider(stepper);
     const start = target.closest('[data-start]');
     if (start && !start.disabled) return onStartAction(start);
     const fly = target.closest('[data-flyout-open]');
@@ -2746,8 +2770,9 @@ function bindEvents() {
   root.addEventListener('input', (event) => {
     const target = event.target;
     if (target.matches('[data-tree-search]')) { state.treeFilter = target.value; return renderTree(); }
-    if ('startSpeed' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; state.settings.animationSpeed = Number(target.value); }
-    if ('startOpacity' in target.dataset) { target.parentElement.querySelector('output').textContent = `${target.value}%`; root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${target.value}%`); }
+    if ('startSpeed' in target.dataset || 'startOpacity' in target.dataset) showSliderValue(target);
+    if ('startSpeed' in target.dataset) state.settings.animationSpeed = Number(target.value);
+    if ('startOpacity' in target.dataset) root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${target.value}%`);
     return undefined;
   });
 
@@ -2950,7 +2975,19 @@ async function start() {
   setTimeout(() => ensureKernel().catch(() => {}), 300);
   // Macro buttons, and the add-on scripts (Python starts only when there are any).
   setTimeout(() => python.startup().catch(() => {}), 900);
-  // The tutorial is offered on the start page only (its banner); no window asks at start.
+  // The welcome window asks whether to run the tutorial: at start, on the start page only (not over restored
+  // documents), until its "Show at start" box or Settings › Start page turns it off.
+  if (state.showStart && state.settings.showWelcome && !globalThis.__MYOPENCAD_NO_WELCOME__ && !new URLSearchParams(location.search).has('nowelcome')) setTimeout(openWelcome, 600);
+}
+
+/** The welcome window: start the tutorial, open a sample, or later. */
+async function openWelcome() {
+  if (!state.showStart || popups.isOpen('welcome')) return undefined;
+  updateSettings({ tutorialOffered: true }, { quiet: true });
+  const result = await popups.open('welcome', {});
+  if (result?.choice === 'tutorial') return startTutorial();
+  if (result?.choice === 'sample') return openSample(SAMPLES[0]?.id);
+  return undefined;
 }
 
 // Test hook: the E2E suites drive the app through this (no effect on normal use).
@@ -2958,7 +2995,7 @@ window.__myopencad = {
   state, t, api, run, popups,
   menus: { defs: menuDefs, enabled: (id) => commandEnabled(id) },
   commands: COMMANDS,
-  actions: { newDocument, openData, openPath, save, saveAs, closeDoc, select, recompute, create, editSketch, leaveSketch, setWorkbench, runScript, measure, openSample, updateSettings, showStartPage, finishTask, taskFieldChanged, startTutorial, newSketch },
+  actions: { newDocument, openData, openPath, save, saveAs, closeDoc, select, recompute, create, editSketch, leaveSketch, setWorkbench, runScript, measure, openSample, updateSettings, showStartPage, finishTask, taskFieldChanged, startTutorial, newSketch, openWelcome },
   io: { FORMATS, importerFor, exporterFor },
   workbenches: () => workbenchList().map((wb) => wb.id),
   sketchKit: { createSketchGeometry, addRectangle, addCircle, addLine },
