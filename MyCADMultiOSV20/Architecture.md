@@ -97,7 +97,7 @@ FreeCAD 문서에서 알아낸 규칙 (FreeCAD 1.1 로 확인):
 - `src/tutorial/player.js`: 떠 있는 패널, 보기(가짜 커서 · 강조 고리 · 키 풍선)와 직접 하기(검사 함수를 300 ms 마다 · 클릭할 곳 표시). `app.js` 의 `tutorialApi()` 가 실제 캔버스 포인터 이벤트 · 명령 · 대화상자 대신 동작을 빌려 줍니다. 튜토리얼 동안 설정은 기준값(mm · 5 mm 격자 스냅 …)으로 두었다가 닫으면 돌려놓습니다.
 - `src/tutorial/lessons.js`: 16레슨. 단계 = `{ title, text, run(ctx), practice: { todo, check, targets } }`. `runAll()` · `verifyPractice()` 를 E2E 가 실행합니다.
 - `scripts/docs-shots.mjs` → `doc/images/<언어>/*.webp`(단계마다 실제 앱 화면 + `DOC_DIALOGS` 의 창), `scripts/build-docs.mjs` → `doc/Tutorial(.en).md/.html`(레슨 데이터에서 생성하므로 앱과 문서가 같습니다). Rust `open_document` 가 HTML 을 브라우저로 엽니다(설치본은 리소스 doc/).
-- `scripts/record-tutorial.mjs`: 보기 모드로 전 레슨을 재생하며 ffmpeg(gdigrab/x11grab)로 창 영역을 녹화 → `MyCAD-Tutorial.mp4`.
+- `scripts/record-tutorial.mjs`: 보기 모드로 전 레슨을 단계마다 재생하며 → `MyCAD-Tutorial.mp4`. **화면을 찍지 않습니다**: 앱의 창(주 창 · 대화 상자 · 메뉴 · 튜토리얼 패널)마다 DevTools `Page.startScreencast` 로 제 그림을 받고, 헤드리스 브라우저의 캔버스가 창 위치(페이지의 `screenX` · 크기, 열린 팝업은 주 창의 `popups.isOpen`)대로 겹쳐 ffmpeg(image2pipe)로 보냅니다. 앱 앞에 다른 프로그램 창이 있어도 영상에 들어가지 않고, 녹화 중에도 바탕화면을 쓸 수 있습니다. WebView2 는 `MYCAD_EXTRA_BROWSER_ARGS` 로 가려져도 계속 그립니다. 1450 포트가 쓰이면 `MYCAD_DEV_PORT`.
 
 ## 오류 보고
 

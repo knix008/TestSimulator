@@ -34,7 +34,7 @@ npm run build:linux       # .deb / .rpm / .AppImage
 npm run build:samples     # samples/ 다시 만들기 (+ samples/exports/ 3D 형식)
 npm run build:samples:freecad   # samples/freecad/ · samples/drawings/ — FreeCAD 가 직접 만든 파일 (FreeCAD 필요)
 npm run build:docs        # doc/ — 실제 앱으로 튜토리얼 단계마다 그림을 찍고 Tutorial.md/.html 생성 (한국어·English)
-npm run record:tutorial   # MyCAD-Tutorial.mp4 — 튜토리얼 전체를 보기 모드로 재생하며 녹화 (ffmpeg 필요, FFMPEG=…)
+npm run record:tutorial   # MyCAD-Tutorial.mp4 — 튜토리얼 전체를 보기 모드로 재생하며 앱 창의 그림만으로 녹화 (화면 캡처 아님, ffmpeg · Edge 필요)
 ```
 
 - 버전은 `package.json`(과 `src-tauri/Cargo.toml`) 하나에서 옵니다. 제목 표시줄 · 프로그램 정보 · 시작 페이지는 언제나 전체 번호 `V1.0.2` 로 보여 줍니다.

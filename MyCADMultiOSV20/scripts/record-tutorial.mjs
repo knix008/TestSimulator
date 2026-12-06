@@ -48,12 +48,14 @@ process.env.MYCAD_EXTRA_BROWSER_ARGS = '--disable-backgrounding-occluded-windows
 const app = await new App({ devPort: Number(process.env.MYCAD_DEV_PORT) || undefined }).start();
 const m = app.main;
 
-/** Where a window of the app is (physical pixels) and whether it is shown, asked of its own page. */
-const placeOf = (page) => page.eval(`(async () => {
-  const w = window.__TAURI_INTERNALS__; const label = w?.metadata?.currentWindow?.label;
-  if (!label) return null;
-  const [visible, at, size] = await Promise.all(['is_visible', 'inner_position', 'inner_size'].map((cmd) => w.invoke('plugin:window|' + cmd, { label })));
-  return { label, visible, x: at.x, y: at.y, width: size.width, height: size.height };
+/**
+ * Where a window of the app is (physical pixels) and whether it is shown, asked of its own page
+ * in plain JavaScript (no app commands: those run on the app's main thread).
+ */
+const placeOf = (page) => page.eval(`(() => {
+  const r = devicePixelRatio;
+  return { visible: document.visibilityState === 'visible' && innerWidth > 20 && innerHeight > 20, title: document.title,
+    x: Math.round(screenX * r), y: Math.round(screenY * r), width: Math.round(innerWidth * r), height: Math.round(innerHeight * r) };
 })()`, 4000).catch(() => null);
 
 /** Stacking order: the main window, documents, dialogs, the tutorial panel, menus on top. */
@@ -63,7 +65,8 @@ const sources = new Map(); // target id → { page, title, layer, since, frame, 
 let mainId = null;
 let changed = true;
 async function attach(target) {
-  const page = await new Page(target).open().catch(() => null);
+  // One DevTools connection per window: the main window's is the one that plays the tutorial.
+  const page = target.id === mainId ? m : await new Page(target).open().catch(() => null);
   if (!page) return;
   const source = { page, title: String(target.title), layer: layerOf(String(target.title)), since: Date.now(), frame: null, place: null, version: 0 };
   sources.set(target.id, source);
@@ -73,18 +76,38 @@ async function attach(target) {
     source.version += 1;
     changed = true;
   });
-  source.place = await placeOf(page);
-  const width = source.place?.width ?? 1440;
-  const height = source.place?.height ?? 900;
-  await page.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: width, maxHeight: height, everyNthFrame: 1 });
+  // A window can close while it is being attached (a menu that was only passing).
+  try {
+    source.place = await placeOf(page);
+    const width = source.place?.width ?? 1440;
+    const height = source.place?.height ?? 900;
+    await page.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: width, maxHeight: height, everyNthFrame: 1 });
+  } catch {
+    sources.delete(target.id);
+    if (page !== m) page.close();
+  }
 }
+/**
+ * Which popups are open, as the main window knows them: a closed popup window is often only
+ * hidden (kept for next time) and its page still reports itself visible.
+ */
+let openPopups = null;
 async function watchWindows() {
   const targets = (await listTargets(app.port).catch(() => [])).filter((t) => t.type === 'page');
+  const kinds = targets.map((t) => String(t.title)).filter((title) => title.startsWith('popup-')).map((title) => title.slice(6));
+  const before = JSON.stringify(openPopups);
+  openPopups = await m.eval(`(() => { const k = ${k}; return Object.fromEntries(${JSON.stringify(kinds)}.map((kind) => [kind, kind === 'tutorial' ? Boolean(k.state.tutorial?.visible ?? k.popups.isOpen(kind)) : k.popups.isOpen(kind)])); })()`, 3000).catch(() => openPopups);
+  if (JSON.stringify(openPopups) !== before) changed = true;
   for (const target of targets) if (!sources.has(target.id)) await attach(target);
   for (const [id, source] of sources) {
     if (!targets.some((t) => t.id === id) || source.page.closed) { sources.delete(id); changed = true; continue; }
     const place = await placeOf(source.page);
-    if (place && JSON.stringify(place) !== JSON.stringify(source.place)) { source.place = place; changed = true; }
+    if (place && JSON.stringify(place) !== JSON.stringify(source.place)) {
+      source.place = place;
+      // A window gets its name (popup-…) once its page has loaded: it decides the stacking order.
+      if (place.title) { source.title = place.title; source.layer = layerOf(place.title); }
+      changed = true;
+    }
   }
 }
 
@@ -128,7 +151,7 @@ try {
 
   // Frames: a new picture when any window changed, the last one again otherwise, so the video keeps time.
   let running = true;
-  let last = null;
+  let lastFrame = null;
   let written = 0;
   const sent = new Map();
   const t0 = Date.now();
@@ -138,33 +161,47 @@ try {
         changed = false;
         const base = sources.get(mainId)?.place;
         const layers = [...sources.entries()]
-          .filter(([, s]) => s.frame && s.place?.visible && base)
+          .filter(([, s]) => s.frame && s.place?.visible && base && (!s.title.startsWith('popup-') || openPopups?.[s.title.slice(6)]))
           .sort(([, a], [, b]) => a.layer - b.layer || a.since - b.since)
           .map(([id, s]) => ({ id, x: s.place.x - base.x, y: s.place.y - base.y, width: s.place.width, height: s.place.height, version: s.version, data: sent.get(id) === s.version ? null : s.frame }));
         for (const layer of layers) sent.set(layer.id, layer.version);
         const jpeg = await board.eval(`compose(${JSON.stringify(layers)})`, 10000).catch(() => null);
-        if (jpeg) last = Buffer.from(jpeg, 'base64');
+        if (jpeg) lastFrame = Buffer.from(jpeg, 'base64');
       }
       const due = Math.floor(((Date.now() - t0) / 1000) * fps);
-      while (last && written < due) { recorder.stdin.write(last); written += 1; }
+      while (lastFrame && written < due) { recorder.stdin.write(lastFrame); written += 1; }
       await sleep(Math.max(5, 1000 / fps / 2));
     }
   })();
   const windows = (async () => { while (running) { await watchWindows(); await sleep(250); } })();
+  // Where the tutorial is, now and then (a long recording shows that it moves on).
+  const progress = setInterval(() => {
+    m.eval(`(() => { const t = ${k}.state.tutorial; return t ? [t.li + 1, t.si + 1, t.playing ?? null] : null; })()`, 3000)
+      .then((at) => console.log(`  ${Math.round((Date.now() - t0) / 1000)} s · lesson ${at?.[0] ?? '?'} step ${at?.[1] ?? '?'} · ${written} frames · windows ${[...sources.values()].filter((s) => s.place?.visible && (!s.title.startsWith('popup-') || openPopups?.[s.title.slice(6)])).map((s) => s.title).join(', ')}`))
+      .catch(() => {});
+  }, 5000);
   await sleep(1500);
 
-  // Play the lessons: Watch mode, stopping after the last one asked for.
+  // Play the lessons asked for, step by step in Watch mode (each step as the Play button runs it).
   const result = await m.eval(`(async () => {
     const t = await ${k}.actions.openTutorial({ lesson: ${first - 1}, mode: 'watch' });
     t.instant = false;
     t.speed = ${speed};
-    const advance = t.advance.bind(t);
-    t.advance = async () => (t.li === ${last - 1} && t.si === t.lesson.steps.length - 1 ? false : advance());
-    await t.play();
-    return { lesson: t.li + 1, step: t.si + 1, error: t.lastError ?? null };
+    for (let li = ${first - 1}; li <= ${last - 1}; li++) {
+      if (t.li !== li) await t.goLesson(li);
+      for (let si = 0; si < t.lesson.steps.length; si++) {
+        t.si = si; t.playing = true; t.render();
+        const ok = await t.exec();
+        if (!ok) return { lesson: li + 1, step: si + 1, error: t.lastError ?? 'stopped' };
+        await t.wait(500);
+      }
+    }
+    t.playing = false; t.render();
+    return { lesson: t.li + 1, step: t.si + 1, error: null };
   })()`, 3600000);
   await sleep(2500);
   running = false;
+  clearInterval(progress);
   await Promise.all([frames, windows]);
   console.log(`played to lesson ${result.lesson} step ${result.step}${result.error ? ` — stopped: ${result.error}` : ''}`);
   if (result.error) process.exitCode = 1;
@@ -173,7 +210,7 @@ try {
     recorder.stdin.end();
     await new Promise((resolve) => recorder.on('exit', resolve));
   }
-  for (const source of sources.values()) source.page.close();
+  for (const source of sources.values()) if (source.page !== m) source.page.close();
   board.close();
   // The headless browser and its helper processes all end (a plain kill leaves them running).
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(edge.pid), '/T', '/F'], { stdio: 'ignore' });
