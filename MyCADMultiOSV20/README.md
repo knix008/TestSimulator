@@ -28,6 +28,7 @@ npm install
 npm start                 # 데스크톱 앱 (개발 모드)
 npm run dev               # 웹 버전 (http://localhost:1450)
 npm run build:web         # 웹 빌드 → dist/
+npm run build             # 지금 OS 의 설치 파일 (Windows 에선 build:win 과 같음)
 npm run build:win         # Windows 설치 파일 (NSIS, 한국어/English)
 npm run build:mac         # macOS .dmg
 npm run build:linux       # .deb / .rpm / .AppImage

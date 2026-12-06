@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node scripts/start.mjs",
     "dev": "vite",
+    "build": "node scripts/build.mjs",
     "build:web": "vite build",
     "preview": "vite preview --port 4174 --strictPort",
     "tauri": "tauri",
@@ -25,7 +26,6 @@
     "build:samples": "node scripts/create-samples.mjs",
     "build:samples:freecad": "node scripts/freecad-samples.mjs",
     "build:docs": "node scripts/docs-shots.mjs",
-    "record:tutorial": "node scripts/record-tutorial.mjs",
     "build:docs:text": "node scripts/build-docs.mjs",
     "record:tutorial": "node scripts/record-tutorial.mjs"
   },
