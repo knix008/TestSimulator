@@ -12,6 +12,7 @@ export const FONT_STYLES = ['normal', 'italic'];
 /** Text height of new texts and dimensions, mm on paper/drawing. */
 export const TEXT_HEIGHT = { min: 1, max: 50 };
 export const ZOOM = { min: 1, max: 20000 };
+export const BOTTOM_TABS = ['problems', 'console'];
 export const BACKGROUND_FITS = ['cover', 'contain', 'tile', 'center', 'stretch'];
 export const SNAP_MODES = ['endpoint', 'midpoint', 'center', 'quadrant', 'intersection', 'nearest', 'perpendicular', 'parallel', 'extension', 'angle', 'special'];
 /** Mechanical scenes drawn behind the start page. */
@@ -62,13 +63,18 @@ export function defaultSettings(language = 'ko') {
     startMotion: 20,
     startCamera: 100,
     startObjects: 100,
+    // The start page's card board (view/startlayout.js) and how see-through its cards are (20–100 %).
+    startLayout: null,
+    startCardOpacity: 80,
     statusClock: true,
     showGrid: true,
     showRulers: true,
     // Scale bar on the 2D canvas: shown, where (px from the bottom-left corner) and how long (px).
     showScaleBar: true,
-    showProblems: true,
-    showConsole: false,
+    // Bottom panel: shown, which tab (problems | console) and how tall (px).
+    showBottomPanel: true,
+    bottomTab: 'problems',
+    bottomPanelHeight: 200,
     macros: [],
     consoleLanguage: 'js',
     scaleBar: { x: 36, y: 14, width: 120 },
@@ -120,6 +126,17 @@ export function normalizeSettings(raw = {}, language) {
   // Saved macros (script console): [{ name, code, language: 'js' | 'python', source? (where an addon came from) }].
   s.macros = Array.isArray(s.macros) ? s.macros.filter((m) => m && typeof m.name === 'string' && typeof m.code === 'string').slice(0, 200).map((m) => ({ name: m.name.slice(0, 80), code: m.code.slice(0, 200000), language: m.language === 'python' ? 'python' : 'js', ...(typeof m.source === 'string' ? { source: m.source.slice(0, 500) } : {}) })) : [];
   s.consoleLanguage = s.consoleLanguage === 'python' ? 'python' : 'js';
+  // Older settings had separate problems / console strips: they become tabs of the bottom panel.
+  if (raw && typeof raw === 'object' && typeof raw.showBottomPanel !== 'boolean' && ('showProblems' in raw || 'showConsole' in raw)) {
+    s.showBottomPanel = raw.showProblems !== false || raw.showConsole === true;
+    s.bottomTab = raw.showConsole === true ? 'console' : 'problems';
+  }
+  delete s.showProblems;
+  delete s.showConsole;
+  s.bottomTab = BOTTOM_TABS.includes(s.bottomTab) ? s.bottomTab : 'problems';
+  s.bottomPanelHeight = clamp(s.bottomPanelHeight, 90, 900, 200);
+  s.startLayout = s.startLayout && typeof s.startLayout === 'object' && s.startLayout.cards && typeof s.startLayout.cards === 'object' ? s.startLayout : null;
+  s.startCardOpacity = clamp(s.startCardOpacity, 20, 100, 80);
   s.theme = THEME_IDS.includes(s.theme) ? s.theme : base.theme;
   s.customTheme = normalizeCustom(s.customTheme);
   s.fontFamily = typeof s.fontFamily === 'string' ? s.fontFamily : '';
@@ -164,7 +181,7 @@ export function normalizeSettings(raw = {}, language) {
   // BIM_Library: pieces saved from drawings [{ name, entities }].
   s.bimLibrary = Array.isArray(s.bimLibrary) ? s.bimLibrary.filter((item) => item && typeof item.name === 'string' && Array.isArray(item.entities)).slice(-50).map((item) => ({ name: item.name.slice(0, 60), entities: item.entities.slice(0, 500) })) : [];
   s.collapsedSections = Array.isArray(s.collapsedSections) ? [...new Set(s.collapsedSections.filter((id) => typeof id === 'string' && /^[a-zA-Z]{1,20}$/.test(id)))] : [];
-  for (const key of ['showLeftPanel', 'showRightPanel', 'showStatusBar', 'confirmDelete', 'restoreSession', 'showStartPage', 'statusClock', 'showGrid', 'showRulers', 'showScaleBar', 'showProblems', 'showConsole', 'snapGrid', 'snapObject', 'ortho', 'showLineWeights', 'crosshair', 'extrude2d']) {
+  for (const key of ['showLeftPanel', 'showRightPanel', 'showStatusBar', 'confirmDelete', 'restoreSession', 'showStartPage', 'statusClock', 'showGrid', 'showRulers', 'showScaleBar', 'showBottomPanel', 'snapGrid', 'snapObject', 'ortho', 'showLineWeights', 'crosshair', 'extrude2d']) {
     s[key] = typeof s[key] === 'boolean' ? s[key] : base[key];
   }
   s.snapModes = Object.fromEntries(SNAP_MODES.map((mode) => [mode, typeof s.snapModes?.[mode] === 'boolean' ? s.snapModes[mode] : base.snapModes[mode]]));

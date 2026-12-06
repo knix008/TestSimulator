@@ -521,7 +521,7 @@ export class TutorialPlayer {
       },
       /** A command: its toolbar or panel button when visible, else run directly (key bubble with its name). */
       async command(id, label = null) {
-        const el = [...document.querySelectorAll(`#toolbar [data-command="${id}"], #left-panel [data-command="${id}"], .view3d-bar [data-command="${id}"]`)].find((e) => e.getBoundingClientRect().width && !e.disabled);
+        const el = [...document.querySelectorAll(`#toolbar [data-command="${id}"], #menubar [data-command="${id}"], #left-panel [data-command="${id}"], .view3d-bar [data-command="${id}"]`)].find((e) => e.getBoundingClientRect().width && !e.disabled);
         if (el && !player.instant) { await ctx.click(el); return; }
         if (el && player.instant) { el.click(); return; }
         player.showKey(label ?? api.commandLabel(id));

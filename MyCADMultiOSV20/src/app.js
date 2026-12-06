@@ -11,6 +11,7 @@ import {
 } from './domain/entities.js';
 import { evaluate } from './domain/expr.js';
 import { startPageHtml } from './view/startpage.js';
+import { startBoard } from './view/startboard.js';
 import { bindSteppers } from './stepper.js';
 import appIconUrl from '../assets/icon-256.png';
 import { importDrawingBytes, isCadDrawingFileName } from './domain/import2d.js';
@@ -471,8 +472,9 @@ const commands = {
   statusBar: { icon: 'statusBar', label: 'action.statusBar', checked: () => state.settings.showStatusBar, run: () => updateSettings({ showStatusBar: !state.settings.showStatusBar }) },
   ...Object.fromEntries(['plane', 'sphere', 'cylinder', 'mesh'].map((fit) => [`re:${fit}`, { icon: `re${fit[0].toUpperCase()}${fit.slice(1)}`, label: `re.${fit}`, tip: `reTip.${fit}`, enabled: () => cloudSelection().length >= 9, run: () => reverseEngineer(fit) }])),
   spreadsheet: { icon: 'spreadsheet', label: 'action.spreadsheet', tip: 'tip.spreadsheet', enabled: hasDoc, run: () => openSpreadsheet() },
-  console: { icon: 'console', label: 'action.console', tip: 'tip.console', key: 'Ctrl+Shift+J', checked: () => state.settings.showConsole, run: () => updateSettings({ showConsole: !state.settings.showConsole }) },
-  problems: { icon: 'warning', label: 'action.problems', key: 'Ctrl+Shift+M', checked: () => state.settings.showProblems, run: () => updateSettings({ showProblems: !state.settings.showProblems }) },
+  bottomPanel: { icon: 'panelBottom', label: 'action.bottomPanel', key: 'Ctrl+J', checked: () => state.settings.showBottomPanel, run: () => updateSettings({ showBottomPanel: !state.settings.showBottomPanel }) },
+  console: { icon: 'console', label: 'action.console', tip: 'tip.console', key: 'Ctrl+Shift+J', checked: () => bottomTabShown('console'), run: () => toggleBottomTab('console') },
+  problems: { icon: 'warning', label: 'action.problems', key: 'Ctrl+Shift+M', checked: () => bottomTabShown('problems'), run: () => toggleBottomTab('problems') },
   background: { icon: 'image', label: 'action.background', run: () => chooseBackground() },
   clearBackground: { icon: 'clear', label: 'action.clearBackground', enabled: () => Boolean(state.settings.backgroundImage), run: () => removeBackground() },
   nextTab: { icon: 'chevronRight', label: 'action.nextTab', key: 'Ctrl+Tab', enabled: () => state.docs.length > 1, run: () => cycleTab(1) },
@@ -567,7 +569,7 @@ async function run(id, context) {
 const MENUS = {
   file: ['new', 'open', 'recent', '-', 'save', 'saveAs', 'saveCopy', 'saveAll', 'revert', '-', 'importDxf', 'import3d', 'mergeDocument', group('export', ['exportDxf', 'exportDxf2000', 'exportSvg', 'exportIges', 'exportHpgl', 'exportPng', 'export3dMenu']), group('cam', ['cam', '-', group('camOps', CAMJOB_MENU.ops), group('camJob', CAMJOB_MENU.job), group('camDressups', CAMJOB_MENU.dressups), group('camTools', CAMJOB_MENU.tools)]), '-', 'print', 'printPdf', '-', 'closeTab', 'closeOthers', 'closeAll', '-', 'exit'],
   edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'duplicate', 'clone', 'delete', '-', 'selectAll', 'clearSelection', group('selection', ['selectionBack', 'selectionForward', '-', 'selectVisible', 'toggleSelectability']), '-', 'explode', 'bringFront', 'sendBack', '-', group('visibility', ['hideSelection', 'showSelection', 'toggleVisibility', '-', 'hideAll', 'showAll', 'toggleAll']), group('look', ['appearance', 'randomColor', 'toggleTransparency', '-', 'setMaterial', 'materialEditor', 'inspectMaterial', 'inspectAppearance', 'textureMapping']), group('objects', ['newGroup', 'newPart', 'textDocument', 'varSet', 'expressions', '-', 'recompute', 'skipRecompute', 'toggleFreeze']), group('links', ['linkMake', 'linkMakeGroup', 'linkMakeRelative', 'linkReplace', 'linkUnlink', '-', 'linkImport', 'linkImportAll', '-', 'linkSelectLinked', 'linkSelectLinkedFinal', 'linkSelectAllLinks']), group('placement', ['editObject', 'userEditMode', '-', 'transform', 'transformManip', 'alignTo', 'alignToSelection', '-', 'boxElementSelection', 'clarifySelection', 'toggleNavigation']), '-', 'properties', group('spreadsheet', ['spreadsheet', '-', ...SHEET_MENU])],
-  view: ['startPage', '-', 'view3d', 'view3dStyleMenu', 'extrude2d', '-', group('standardViews', ['viewFront', 'viewTop', 'viewRight', 'viewRear', 'viewBottom', 'viewLeft', '-', 'viewIsometric', 'viewDimetric', 'viewTrimetric', 'viewHome', '-', 'viewRotateLeft', 'viewRotateRight']), group('camera', ['cameraOrtho', 'cameraPerspective', '-', 'viewFitSelection', 'viewBoxZoom', '-', 'viewSaveCamera', 'viewRestoreCamera', 'storeWorkingView', 'recallWorkingView', 'freezeViews', 'issueCameraPosition']), group('viewTools', ['axisCross', 'selectionBox', 'clipPlane', 'demoMode', 'sceneInspector', '-', 'stereo:off', 'stereo:anaglyph', 'stereo:rows', 'stereo:columns', 'stereo:sideBySide', '-', 'viewVR']), group('zoom', ['zoomIn', 'zoomOut', 'zoom100', 'zoomFit']), group('show', ['grid', 'rulers', 'scaleBar', 'snap', 'snapGrid', 'ortho', 'lineWeights', 'crosshair']), group('panels', ['leftPanel', 'rightPanel', 'statusBar', 'problems', 'console', 'toolbarRows', '-', 'dockOverlay', 'dockOverlayAll', 'dockOverlayToggle', 'dockOverlay:left', 'dockOverlay:right', 'dockOverlay:top', 'dockOverlay:bottom', 'dockOverlayTransparent', 'dockOverlayTransparentAll', 'dockOverlayMouseTransparent']), group('tree', ['treeCollapse', 'treeExpand', 'treeCollapseDocument', 'treeSelection', 'treeSelectAllInstances', 'treeDrag', '-', 'tree:syncSelection', 'tree:syncView', 'tree:syncPlacement', 'tree:preSelection', 'tree:recordSelection', '-', 'treeSingleDocument', 'treeMultiDocument']), group('windows', ['windows', 'nextTab', 'prevTab', '-', 'newView3d', 'viewUndock', 'viewDock', 'tileWindows', 'cascadeWindows', '-', 'fullscreen', 'focusView']), 'workbench', '-', 'theme', 'themeMenu', 'language', '-', group('background', ['background', 'clearBackground'])],
+  view: ['startPage', '-', 'view3d', 'view3dStyleMenu', 'extrude2d', '-', group('standardViews', ['viewFront', 'viewTop', 'viewRight', 'viewRear', 'viewBottom', 'viewLeft', '-', 'viewIsometric', 'viewDimetric', 'viewTrimetric', 'viewHome', '-', 'viewRotateLeft', 'viewRotateRight']), group('camera', ['cameraOrtho', 'cameraPerspective', '-', 'viewFitSelection', 'viewBoxZoom', '-', 'viewSaveCamera', 'viewRestoreCamera', 'storeWorkingView', 'recallWorkingView', 'freezeViews', 'issueCameraPosition']), group('viewTools', ['axisCross', 'selectionBox', 'clipPlane', 'demoMode', 'sceneInspector', '-', 'stereo:off', 'stereo:anaglyph', 'stereo:rows', 'stereo:columns', 'stereo:sideBySide', '-', 'viewVR']), group('zoom', ['zoomIn', 'zoomOut', 'zoom100', 'zoomFit']), group('show', ['grid', 'rulers', 'scaleBar', 'snap', 'snapGrid', 'ortho', 'lineWeights', 'crosshair']), group('panels', ['leftPanel', 'bottomPanel', 'rightPanel', 'statusBar', 'problems', 'console', 'toolbarRows', '-', 'dockOverlay', 'dockOverlayAll', 'dockOverlayToggle', 'dockOverlay:left', 'dockOverlay:right', 'dockOverlay:top', 'dockOverlay:bottom', 'dockOverlayTransparent', 'dockOverlayTransparentAll', 'dockOverlayMouseTransparent']), group('tree', ['treeCollapse', 'treeExpand', 'treeCollapseDocument', 'treeSelection', 'treeSelectAllInstances', 'treeDrag', '-', 'tree:syncSelection', 'tree:syncView', 'tree:syncPlacement', 'tree:preSelection', 'tree:recordSelection', '-', 'treeSingleDocument', 'treeMultiDocument']), group('windows', ['windows', 'nextTab', 'prevTab', '-', 'newView3d', 'viewUndock', 'viewDock', 'tileWindows', 'cascadeWindows', '-', 'fullscreen', 'focusView']), 'workbench', '-', 'theme', 'themeMenu', 'language', '-', group('background', ['background', 'clearBackground'])],
   draw: [...DRAW_TOOLS.filter((id) => id !== 'select' && id !== 'pan').map((id) => `tool:${id}`), '-', group('dimensions', DIM_TOOLS.map((id) => `tool:${id}`)), group('techDraw', [group('tdViews', TECHDRAW_MENU.views), group('tdCosmetic', TECHDRAW_MENU.cosmetic), group('tdDims', TECHDRAW_MENU.dims), group('tdPage', TECHDRAW_MENU.page)]), '-', group('sketchObject', SKETCHER_MENU.object), group('sketchCurves', SKETCHER_MENU.curves), group('draftDraw', DRAFT_MENU.draw)],
   modify: ['tool:select', 'tool:pan', '-', ...MODIFY_TOOLS.map((id) => `tool:${id}`), '-', 'array', 'clone', 'unlinkClone', 'explode', 'editPart', '-', group('workPlane', ['tool:workPlane', 'workPlaneFace', 'workPlaneReset']), group('constraints', ['construction', '-', ...CONSTRAINT_TYPES.map((type) => `constrain:${type}`)]), group('sketchTools', [group('sketchConstraints', SKETCHER_MENU.constraints), group('sketchSelect', SKETCHER_MENU.select), group('sketchBspline', SKETCHER_MENU.bspline), group('sketchEdit', SKETCHER_MENU.edit), group('sketchShow', SKETCHER_MENU.show)]), group('draftTools', [group('draftModify', DRAFT_MENU.modify), group('draftArrays', DRAFT_MENU.arrays), group('draftOrganize', DRAFT_MENU.organize), group('draftSnaps', DRAFT_MENU.snaps)]), '-', 'addLayer', 'renameDrawing'],
   parts: Object.keys(PART_CATEGORIES).map((category) => `partCategory:${category}`),
@@ -597,7 +599,9 @@ const TOOLBAR_PART = [
   DRESSUP_KINDS.map((kind) => `dress:${kind}`),
   ['solidSection', 'editSolid', 'checkGeometry'],
 ];
-const TOOLBAR_PANELS = ['leftPanel', 'rightPanel', 'problems', 'toolbarRows'];
+// The panel buttons (left, bottom, right) sit in the menu bar, left of the window buttons.
+const MENUBAR_PANELS = ['leftPanel', 'bottomPanel', 'rightPanel'];
+const TOOLBAR_PANELS = ['toolbarRows'];
 
 /**
  * Toolbar rows. One row: the standard tools with the 3D solids in a dropdown
@@ -615,7 +619,8 @@ function toolbarRows(rows = 1) {
   };
   const order = [...(state.settings.toolbarOrder ?? []).filter((id) => TOOLBAR_IDS.includes(id)), ...TOOLBAR_IDS.filter((id) => !(state.settings.toolbarOrder ?? []).includes(id))];
   const first = order.filter((id) => !hidden.has(id) && groups[id].length).map((id) => Object.assign([...groups[id]], { toolbarId: id }));
-  return rows === 2 ? [first, TOOLBAR_PART] : [first];
+  // Two rows: the last Part group (section, edit, check) moves up so both rows are about as wide.
+  return rows === 2 ? [[...first, TOOLBAR_PART.at(-1)], TOOLBAR_PART.slice(0, -1)] : [first];
 }
 /** Right end of the toolbar: theme (cycle + dropdown), language, settings, about. */
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
@@ -646,8 +651,14 @@ function renderShell() {
           <label class="command-box" title="${escapeHtml(t('tip.command'))}">${icon('coordinate')}<input id="command-input" type="text" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(t('command.placeholder'))}" aria-label="${escapeHtml(t('tip.command'))}" title="${escapeHtml(t('tip.command'))}" /></label>
           <span class="command-live" id="command-live"></span>
         </div>
-        <section id="problems-panel" class="problems-panel" aria-label="${escapeHtml(t('problems.title'))}" hidden></section>
-        <section id="console-panel" class="console-panel" aria-label="${escapeHtml(t('console.title'))}" hidden></section>
+        <section id="bottom-panel" class="bottom-panel" hidden>
+          <div class="bottom-splitter" data-bottom-splitter role="separator" aria-orientation="horizontal"></div>
+          <div class="bottom-tabs" role="tablist"></div>
+          <div class="bottom-body">
+            <section id="problems-panel" class="problems-panel" role="tabpanel" hidden></section>
+            <section id="console-panel" class="console-panel" role="tabpanel" hidden></section>
+          </div>
+        </section>
       </section>
       <aside id="right-panel" class="side-panel"></aside>
     </main>
@@ -662,7 +673,12 @@ function renderMenubar() {
   // No OS title bar: the program's icon, name and version lead the row, the window buttons end it.
   const brand = `<span class="menubar-brand" data-tauri-drag-region><img src="${appIconUrl}" alt="" draggable="false" data-tauri-drag-region /><b data-tauri-drag-region>MyCAD</b><small data-tauri-drag-region>${escapeHtml(displayVersion(state.info?.version))}</small></span><span class="menubar-sep" aria-hidden="true"></span>`;
   const windowButton = (action, glyph, label) => `<button class="caption-button ${action}" data-window="${action}" title="${escapeHtml(t(label))}" aria-label="${escapeHtml(t(label))}">${icon(glyph)}</button>`;
-  const controls = desktop ? `<span class="menubar-drag" data-tauri-drag-region></span><span class="window-controls">${windowButton('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? windowButton('maximize', 'winRestore', 'window.restore') : windowButton('maximize', 'winMaximize', 'window.maximize')}${windowButton('close', 'close', 'window.close')}</span>` : '';
+  // Panel buttons (left · bottom · right), just left of the minimize button.
+  const panels = `<span class="menubar-panels" role="group" aria-label="${escapeHtml(t('menubar.panels'))}">${MENUBAR_PANELS.map((id) => {
+    const on = Boolean(commands[id].checked());
+    return `<button class="menubar-panel ${on ? 'active' : ''}" data-command="${id}" aria-pressed="${on}" title="${escapeHtml(commandTip(id))}" aria-label="${escapeHtml(t(commands[id].label))}">${icon(commands[id].icon)}</button>`;
+  }).join('')}</span>`;
+  const controls = desktop ? `<span class="menubar-drag" data-tauri-drag-region></span>${panels}<span class="window-controls">${windowButton('minimize', 'winMinimize', 'window.minimize')}${state.maximized ? windowButton('maximize', 'winRestore', 'window.restore') : windowButton('maximize', 'winMaximize', 'window.maximize')}${windowButton('close', 'close', 'window.close')}</span>` : `<span class="menubar-drag"></span>${panels}`;
   menubar.innerHTML = brand + home + Object.keys(MENUS).filter((name) => name !== 'test' || state.settings.testMenu).map((name) => `
     <button class="menubar-item ${state.openMenu === name ? 'open' : ''}" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${escapeHtml(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${escapeHtml(t(`menu.${name}`))}</span></button>`).join('') + controls;
   updateMinimumWidth();
@@ -727,21 +743,52 @@ function updateMinimumWidth() {
   const left = root.querySelector('.toolbar-left');
   const right = root.querySelector('.toolbar-right');
   if (!left || !right) return;
+  // Re-measure whenever a button row changes size (fonts loaded late, language, settings).
+  updateMinimumWidth.observer ??= new ResizeObserver(measureMinimumWidth);
+  updateMinimumWidth.observer.disconnect();
+  for (const element of [left, right, ...root.querySelectorAll('#menubar > :not(.menubar-drag)')]) updateMinimumWidth.observer.observe(element);
+  measureMinimumWidth();
+}
+
+function measureMinimumWidth() {
+  if (measureMinimumWidth.pending) return;
+  measureMinimumWidth.pending = true;
   requestAnimationFrame(() => {
+    measureMinimumWidth.pending = false;
     const toolbar = root.querySelector('#toolbar');
-    const style = getComputedStyle(toolbar);
-    const toolbarWidth = left.scrollWidth + right.scrollWidth + 24 + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 2;
-    // The menu bar must fit too: it carries the name and the window buttons.
     const menubar = root.querySelector('#menubar');
-    const menubarStyle = getComputedStyle(menubar);
-    const menubarWidth = [...menubar.children].reduce((sum, child) => sum + (child.classList.contains('menubar-drag') ? 24 : child.getBoundingClientRect().width) + 2, 0)
-      + parseFloat(menubarStyle.paddingLeft) + parseFloat(menubarStyle.paddingRight);
-    const width = Math.ceil(Math.max(toolbarWidth, menubarWidth));
-    if (Math.abs(width - state.minWidth) < 1) return;
+    if (!toolbar || !menubar) return;
+    // Toolbar: [left rows] gap [empty middle] gap [right group] — the middle may be 0 wide.
+    const toolbarWidth = boxExtra(toolbar) + rowWidth(toolbar.querySelector('.toolbar-inner'), (child) => (child.classList.contains('grow') ? 0 : null));
+    // The menu bar must fit too: it carries the name, the menus and the window buttons;
+    // the empty drag area keeps its own minimum.
+    const menubarWidth = rowWidth(menubar, (child) => (child.classList.contains('menubar-drag') ? parseFloat(getComputedStyle(child).minWidth) || 0 : null));
+    const width = Math.ceil(Math.max(toolbarWidth, menubarWidth) - 0.01);
+    if (width === state.minWidth) return;
     state.minWidth = width;
     document.documentElement.style.setProperty('--min-width', `${width}px`);
     native.setMinimumSize(width, 600).catch(() => {});
   });
+}
+
+/** Padding and border of a box, left and right. */
+function boxExtra(element) {
+  const style = getComputedStyle(element);
+  return ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((sum, key) => sum + (parseFloat(style[key]) || 0), 0);
+}
+
+/** The narrowest a flex row can be without squeezing its items: their natural widths, the gaps and its own padding. */
+function rowWidth(row, flexibleWidth) {
+  const style = getComputedStyle(row);
+  const gap = parseFloat(style.columnGap) || 0;
+  const children = [...row.children].filter((child) => getComputedStyle(child).display !== 'none');
+  const items = children.reduce((sum, child) => {
+    const flexible = flexibleWidth(child);
+    if (flexible !== null) return sum + flexible;
+    const margin = parseFloat(getComputedStyle(child).marginLeft) + parseFloat(getComputedStyle(child).marginRight);
+    return sum + child.getBoundingClientRect().width + (margin || 0);
+  }, 0);
+  return items + gap * Math.max(0, children.length - 1) + boxExtra(row);
 }
 
 // ───────────────────────── tabs
@@ -848,7 +895,7 @@ function renderLeft() {
   if (!state.settings.showLeftPanel) {
     const rail = (glyph, label, attributes, tip = label) => `<button class="rail-button" ${attributes} title="${escapeHtml(tip)}" aria-label="${escapeHtml(label)}">${icon(glyph)}<span class="rail-label">${escapeHtml(label)}</span></button>`;
     panel.innerHTML = `<div class="panel-rail">
-      ${rail('chevronRight', t('rail.expand'), 'data-panel-toggle="left"', t('panel.expandLeft'))}
+      ${foldButton('left', false)}
       <div class="rail-title" title="${escapeHtml(t('panel.leftTitle'))}">${icon('panelLeft')}<span>${escapeHtml(t('panel.leftShort'))}</span></div>
       ${['select', 'line', 'polyline', 'rect', 'circle', 'arc', 'text', 'dimLinear', 'move'].map((id) => rail(TOOL_ICONS[id], t(`tool.${id}`), `class="rail-button ${state.toolId === id ? 'active' : ''}" data-tool="${id}" ${commandEnabled(`tool:${id}`) ? '' : 'disabled'}`, commandTip(`tool:${id}`))).join('')}
       <span class="rail-sep"></span>
@@ -861,7 +908,7 @@ function renderLeft() {
     <div class="panel-header">${icon('panelLeft')}<span>${t('panel.leftTitle')}</span>
       <button class="icon-button" data-sections="expand" title="${escapeHtml(t('panel.expandAll'))}" aria-label="${escapeHtml(t('panel.expandAll'))}">${icon('expandAll')}</button>
       <button class="icon-button" data-sections="collapse" title="${escapeHtml(t('panel.collapseAll'))}" aria-label="${escapeHtml(t('panel.collapseAll'))}">${icon('collapseAll')}</button>
-      <button class="icon-button" data-panel-toggle="left" title="${escapeHtml(t('panel.collapseLeft'))}" aria-label="${escapeHtml(t('panel.collapseLeft'))}">${icon('chevronLeft')}</button></div>
+      ${foldButton('left', true)}</div>
     <div class="panel-scroll">
       ${LEFT_SECTIONS.filter((section) => (section.id !== 'building' || drawing?.bim) && workbenchShows(section.id)).map((section) => leftSection(section, drawing)).join('')}
     </div>`;
@@ -1324,14 +1371,24 @@ function renderStart() {
   }
   showStartBackground(page.querySelector('.start-bg'));
   const screen = state.settings;
-  const key = JSON.stringify([getLanguage(), state.recent.map((item) => `${item.path}|${item.at}`), state.samples?.length ?? null, state.samplesError, state.info?.version, screen.startScene, screen.startTransparency, screen.startMotion, screen.startCamera, screen.startObjects]);
+  const key = JSON.stringify([getLanguage(), state.recent.map((item) => `${item.path}|${item.at}`), state.samples?.length ?? null, state.samplesError, state.info?.version, screen.startScene, screen.startTransparency, screen.startMotion, screen.startCamera, screen.startObjects, screen.startCardOpacity, screen.showStartPage]);
   if (scroll.dataset.key === key) return;
   const top = scroll.scrollTop;
   scroll.dataset.key = key;
   scroll.innerHTML = startPageHtml({ t, language: getLanguage(), appIcon: appIconUrl, version: displayVersion(state.info?.version), recent: state.recent, samples: state.samples, error: state.samplesError, settings: screen });
   scroll.scrollTop = top;
+  // The cards: moved by their ✥ handle, resized by the corner; the arrangement is remembered.
+  startCards?.destroy();
+  const board = scroll.querySelector('.start-board');
+  startCards = board ? startBoard(board, {
+    saved: state.settings.startLayout,
+    reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    onSave: (layout) => updateSettings({ startLayout: layout }),
+  }) : null;
   paintThumbs();
 }
+
+let startCards = null;
 
 let startBackground = null;
 let backgroundLoading = null;
@@ -2285,7 +2342,7 @@ function renderRight() {
   const title = selection.length === 1 ? t(`entity.${selection[0].type}`) : selection.length > 1 ? t('props.multi', { count: selection.length }) : t('props.drawing');
   if (!state.settings.showRightPanel) {
     outer.innerHTML = `<div class="panel-rail">
-      <button class="rail-button" data-panel-toggle="right" title="${escapeHtml(t('panel.expandRight'))}" aria-label="${escapeHtml(t('panel.expandRight'))}">${icon('chevronLeft')}<span class="rail-label">${escapeHtml(t('rail.expand'))}</span></button>
+      ${foldButton('right', false)}
       <div class="rail-title" title="${escapeHtml(t('panel.rightTitle'))}">${icon('panelRight')}<span>${escapeHtml(t('panel.rightShort'))}</span></div>
       <button class="rail-button active" data-panel-section="right:props" title="${escapeHtml(`${t('panel.properties')}: ${title}`)}" aria-label="${escapeHtml(t('panel.properties'))}">${icon('edit')}<span class="rail-label">${escapeHtml(title)}</span></button>
     </div>`;
@@ -2293,7 +2350,7 @@ function renderRight() {
   }
   const focused = document.activeElement?.closest?.('#right-panel') ? document.activeElement.dataset?.prop ?? document.activeElement.dataset?.param ?? document.activeElement.dataset?.drawing : null;
   outer.innerHTML = `<div class="panel-header">${icon('panelRight')}<span>${t('panel.rightTitle')}</span>
-      <button class="icon-button" data-panel-toggle="right" title="${escapeHtml(t('panel.collapseRight'))}" aria-label="${escapeHtml(t('panel.collapseRight'))}">${icon('chevronRight')}</button></div><div class="panel-scroll panel-content"></div>`;
+      ${foldButton('right', true)}</div><div class="panel-scroll panel-content"></div>`;
   renderRightContent(outer.querySelector('.panel-content'), selection);
   if (focused) {
     const input = outer.querySelector(`[data-prop="${focused}"], [data-param="${focused}"], [data-drawing="${focused}"]`);
@@ -2739,7 +2796,7 @@ function caretLine() {
 
 /** Std_ToggleBreakpoint: a breakpoint on the editor's current line. */
 function toggleBreakpoint() {
-  if (!state.settings.showConsole) updateSettings({ showConsole: true });
+  openBottomTab('console');
   const line = caretLine();
   consoleState.breakpoints ??= new Set();
   if (consoleState.breakpoints.has(line)) consoleState.breakpoints.delete(line); else consoleState.breakpoints.add(line);
@@ -2749,7 +2806,7 @@ function toggleBreakpoint() {
 /** Std_MacroStartDebug: runs the editor's Python under the tracer, then stops at the first breakpoint (or the first line). A running session continues to the next breakpoint. */
 async function startDebug() {
   if (consoleState.debug) return debugMove('continue');
-  if (!state.settings.showConsole) updateSettings({ showConsole: true });
+  openBottomTab('console');
   const code = (root.querySelector('#console-code')?.value ?? consoleState.code ?? '').replace(/\s+$/, '');
   if (!code.trim()) { notify('info', t('debug.nothing')); return undefined; }
   if (state.settings.consoleLanguage !== 'python') updateSettings({ consoleLanguage: 'python' });
@@ -2872,10 +2929,89 @@ async function runMacro(name) {
   return runScript(macro.code, { echo: false, language: macro.language });
 }
 
+/**
+ * The fold button inside a panel (left, right, bottom): the same button as the panel toggle in the
+ * menu bar (same icon, same size), only red.
+ */
+function foldButton(side, open) {
+  const glyph = { left: 'panelLeft', right: 'panelRight', bottom: 'panelBottom' }[side];
+  const tip = side === 'bottom' ? t(open ? 'bottom.close' : 'bottom.open') : t(`panel.${open ? 'collapse' : 'expand'}${side === 'left' ? 'Left' : 'Right'}`);
+  const target = side === 'bottom' ? 'data-command="bottomPanel"' : `data-panel-toggle="${side}"`;
+  return `<button type="button" class="panel-fold" ${target} data-fold="${side}" aria-pressed="${open}" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">${icon(glyph)}</button>`;
+}
+
+// ───────────────────────── bottom panel (tabs: problems · console)
+
+/** The bottom panel is open and shows this tab. */
+function bottomTabShown(tab) {
+  return Boolean(state.settings.showBottomPanel && state.settings.bottomTab === tab);
+}
+
+/** Opens the bottom panel on a tab (does nothing when it already shows it). */
+function openBottomTab(tab) {
+  if (!bottomTabShown(tab)) updateSettings({ showBottomPanel: true, bottomTab: tab });
+}
+
+/** Problems / console command: opens that tab, or closes the panel when it is already showing. */
+function toggleBottomTab(tab) {
+  if (bottomTabShown(tab)) updateSettings({ showBottomPanel: false });
+  else updateSettings({ showBottomPanel: true, bottomTab: tab });
+}
+
+function renderBottomPanel() {
+  const panel = root.querySelector('#bottom-panel');
+  if (!panel) return;
+  // Folded, the panel keeps its tab row: a tab (or the fold button) opens it again.
+  const open = Boolean(state.settings.showBottomPanel);
+  panel.hidden = state.home;
+  panel.classList.toggle('collapsed', !open);
+  root.querySelector('#canvas-area')?.classList.toggle('with-bottom', open && !state.home);
+  if (state.home) return;
+  panel.style.height = open ? `${state.settings.bottomPanelHeight}px` : '';
+  const doc = activeDoc();
+  const counts = problemCounts(doc && state.problems.doc === doc.id ? state.problems.list : []);
+  const tab = (id, glyph, label, badge = '') => {
+    const on = open && state.settings.bottomTab === id;
+    return `<button type="button" class="bottom-tab ${on ? 'active' : ''}" role="tab" aria-selected="${on}" data-bottom-tab="${id}" title="${escapeHtml(commandTip(id))}">${icon(glyph)}<span>${escapeHtml(label)}</span>${badge}</button>`;
+  };
+  panel.querySelector('.bottom-tabs').innerHTML = `
+    ${tab('problems', 'warning', t('problems.title'), `<span class="problems-count ${counts.error ? 'has-error' : counts.warning ? 'has-warning' : ''}">${counts.total}</span>`)}
+    ${tab('console', 'console', t('console.title'))}
+    <span class="grow"></span>
+    ${foldButton('bottom', open)}`;
+}
+
+/** Drag the top edge of the bottom panel to make it taller or shorter. */
+function startBottomResize(event) {
+  const panel = root.querySelector('#bottom-panel');
+  const area = root.querySelector('#canvas-area');
+  if (!panel || !area) return;
+  event.preventDefault();
+  const startY = event.clientY;
+  const startHeight = panel.getBoundingClientRect().height;
+  // The drawing keeps at least 160 px.
+  const maxHeight = Math.max(90, area.getBoundingClientRect().height - 160);
+  let height = startHeight;
+  const move = (e) => {
+    height = Math.round(Math.min(maxHeight, Math.max(90, startHeight + startY - e.clientY)));
+    panel.style.height = `${height}px`;
+    scheduleRender();
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    document.body.classList.remove('resizing-bottom');
+    if (height !== state.settings.bottomPanelHeight) updateSettings({ bottomPanelHeight: height });
+  };
+  document.body.classList.add('resizing-bottom');
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
+
 function renderConsole() {
   const panel = root.querySelector('#console-panel');
   if (!panel) return;
-  const show = Boolean(state.settings.showConsole && !state.home);
+  const show = Boolean(state.settings.showBottomPanel && state.settings.bottomTab === 'console' && !state.home);
   panel.hidden = !show;
   if (!show) return;
   const typed = root.querySelector('#console-code')?.value;
@@ -2883,7 +3019,6 @@ function renderConsole() {
   const macros = state.settings.macros;
   panel.innerHTML = `
     <header class="problems-head console-head">
-      ${icon('console')}<b>${escapeHtml(t('console.title'))}</b>
       <span class="segmented console-language" role="group" aria-label="${escapeHtml(t('console.language'))}">${['js', 'python'].map((lang) => `<button type="button" class="segment ${state.settings.consoleLanguage === lang ? 'active' : ''}" data-console="lang:${lang}" title="${escapeHtml(t(`console.lang.${lang}Tip`))}">${escapeHtml(t(`console.lang.${lang}`))}</button>`).join('')}</span>
       <button type="button" class="small-button ${consoleState.recording ? 'recording' : ''}" data-console="record" title="${escapeHtml(t(consoleState.recording ? 'console.stopTip' : 'console.recordTip'))}">${icon(consoleState.recording ? 'stop' : 'record')}<span>${escapeHtml(t(consoleState.recording ? 'console.stop' : 'console.record'))}</span></button>
       <select id="console-macros" title="${escapeHtml(t('console.macros'))}" aria-label="${escapeHtml(t('console.macros'))}"><option value="">${escapeHtml(t('console.macros'))} (${macros.length})</option>${macros.map((m) => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}${m.language === 'python' ? ' (Python)' : ''}</option>`).join('')}</select>
@@ -2893,7 +3028,6 @@ function renderConsole() {
       <button type="button" class="icon-button" data-console="macro-delete" title="${escapeHtml(t('console.macroDelete'))}" aria-label="${escapeHtml(t('console.macroDelete'))}">${icon('trash')}</button>
       <span class="grow"></span>
       <button type="button" class="icon-button" data-console="clear" title="${escapeHtml(t('console.clear'))}" aria-label="${escapeHtml(t('console.clear'))}">${icon('clear')}</button>
-      <button type="button" class="problems-close" data-command="console" title="${escapeHtml(commandTip('console'))}" aria-label="${escapeHtml(t('console.close'))}">${icon('close')}</button>
     </header>
     <div class="console-body">
       ${debugPanelHtml()}
@@ -2968,7 +3102,7 @@ async function openAddons(resultArg = null) {
     return [...names];
   }
   if (result.action === 'run' && result.name) {
-    if (!state.settings.showConsole) updateSettings({ showConsole: true });
+    openBottomTab('console');
     renderConsole();
     return runMacro(result.name);
   }
@@ -2979,11 +3113,11 @@ function renderProblems() {
   const panel = root.querySelector('#problems-panel');
   if (!panel) return;
   const doc = activeDoc();
-  const show = Boolean(state.settings.showProblems && doc && !state.home);
+  const show = Boolean(state.settings.showBottomPanel && state.settings.bottomTab === 'problems' && !state.home);
   panel.hidden = !show;
-  root.querySelector('#canvas-area')?.classList.toggle('with-problems', show);
+  renderBottomPanel();
   if (!show) return;
-  const list = state.problems.doc === doc.id ? state.problems.list : [];
+  const list = doc && state.problems.doc === doc.id ? state.problems.list : [];
   const counts = problemCounts(list);
   const filter = state.problems.filter;
   const glyph = { error: 'error', warning: 'warning', info: 'info' };
@@ -3003,9 +3137,7 @@ function renderProblems() {
     : `<p class="problems-empty ok">${icon('check')}<span>${escapeHtml(t('problems.none'))}</span></p>`;
   panel.innerHTML = `
     <header class="problems-head">
-      ${icon('warning')}<b>${escapeHtml(t('problems.title'))}</b><span class="problems-count">${counts.total}</span>
       <span class="problems-chips">${chips}</span>
-      <button type="button" class="problems-close" data-command="problems" title="${escapeHtml(commandTip('problems'))}" aria-label="${escapeHtml(t('problems.close'))}">${icon('close')}</button>
     </header>
     <div class="problems-list" role="list">${rows || empty}</div>`;
 }
@@ -5848,7 +5980,7 @@ async function renameGroup(id) {
 function bindEvents() {
   bindTreeEvents();
   bindSteppers(root, (key, value) => {
-    if (key === 'startTransparency' || key === 'startMotion' || key === 'startCamera' || key === 'startObjects') updateSettings({ [key]: value });
+    if (key === 'startTransparency' || key === 'startMotion' || key === 'startCamera' || key === 'startObjects' || key === 'startCardOpacity') updateSettings({ [key]: value });
   });
   root.addEventListener('click', (event) => {
     if (suppressClick) return undefined;
@@ -5877,6 +6009,8 @@ function bindEvents() {
       return renderStart();
     }
     if (target.closest('[data-recent-clear]')) { state.recent = []; storeRecent(globalThis.localStorage, state.recent); return renderStart(); }
+    if (target.closest('[data-start-arrange]')) return startCards?.arrange();
+    if (target.closest('[data-start-settings]')) return popups.open('settings', { tab: 'start' });
     const sceneButton = target.closest('[data-start-scene]');
     if (sceneButton) return updateSettings({ startScene: sceneButton.dataset.startScene });
     if (target.closest('[data-start-motion-reset]')) {
@@ -5950,6 +6084,8 @@ function bindEvents() {
     if (activateLayer) return change('op.layer', (drawing) => { drawing.activeLayer = activateLayer.dataset.layerActivate; });
     const consoleButton = target.closest('[data-console]');
     if (consoleButton) return onConsoleAction(consoleButton.dataset.console);
+    const bottomTab = target.closest('[data-bottom-tab]');
+    if (bottomTab) return openBottomTab(bottomTab.dataset.bottomTab);
     const bindRemove = target.closest('[data-bind-remove]');
     if (bindRemove) {
       const id = selectedIds()[0];
@@ -6023,6 +6159,7 @@ function bindEvents() {
     if (state.openMenu && desktop) native.invoke('hide_popup', { kind: 'menu' }).catch(() => {});
     const part = event.target.closest('[data-part]');
     if (part && !part.disabled && event.button === 0) startPartDrag(event, part.dataset.part);
+    if (event.button === 0 && event.target.closest('[data-bottom-splitter]')) startBottomResize(event);
   });
 
   root.addEventListener('pointerover', (event) => {
@@ -6061,6 +6198,7 @@ function bindEvents() {
   });
   root.addEventListener('change', (event) => {
     const target = event.target;
+    if (target.matches('[data-start-toggle]')) { updateSettings({ showStartPage: target.checked }); return; }
     if (target.id === 'zoom-value') {
       setZoomPercent(parseFloat(target.value) || 100);
       return;
@@ -6174,7 +6312,7 @@ function bindEvents() {
 const SHORTCUTS = [
   ['n', false, 'new'], ['o', false, 'open'], ['s', false, 'save'], ['s', true, 'saveAs'], ['r', true, 'recent'], ['r', false, 'rulers'], ['w', false, 'closeTab'],
   ['z', false, 'undo'], ['y', false, 'redo'], ['z', true, 'redo'], ['x', false, 'cut'], ['c', false, 'copy'], ['v', false, 'paste'],
-  ['j', true, 'console'], ['d', false, 'duplicate'], ['a', false, 'selectAll'], ['p', false, 'print'], ['p', true, 'exportStl'], ['e', true, 'explode'],
+  ['j', true, 'console'], ['j', false, 'bottomPanel'], ['m', true, 'problems'], ['d', false, 'duplicate'], ['a', false, 'selectAll'], ['p', false, 'print'], ['p', true, 'exportStl'], ['e', true, 'explode'],
   ['=', false, 'zoomIn'], ['+', false, 'zoomIn'], ['+', true, 'zoomIn'], ['-', false, 'zoomOut'], ['0', false, 'zoom100'],
   [',', false, 'settings'], ['l', true, 'language'], ['tab', false, 'nextTab'], ['tab', true, 'prevTab'], ['!', true, 'leftPanel'], ['1', true, 'leftPanel'],
   ['@', true, 'rightPanel'], ['2', true, 'rightPanel'], ['#', true, 'view3d'], ['3', true, 'view3d'], ['q', false, 'exit'], ['i', false, 'import3d'], ['g', true, 'light'], ['b', true, 'scaleBar'],
@@ -6693,7 +6831,7 @@ async function openMacroFolder() {
 
 /** Std_SendToPythonConsole: the selected objects as Python variables in the console. */
 function sendToConsole(ids) {
-  if (!state.settings.showConsole) updateSettings({ showConsole: true });
+  openBottomTab('console');
   updateSettings({ consoleLanguage: 'python' });
   const code = ['import mycad, json', ...ids.map((id, i) => `obj${ids.length > 1 ? i + 1 : ''} = json.loads(mycad.json(mycad.get(${JSON.stringify(id)})))`)].join('\n');
   consoleState.code = code;

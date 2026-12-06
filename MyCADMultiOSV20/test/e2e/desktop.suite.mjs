@@ -197,7 +197,36 @@ export const cases = [
     assert.equal(page.tasks, 12);
     assert.ok(page.lessons.every((n) => n >= 0 && n < 21));
     assert.deepEqual(page.samples, index.map((s) => s.file), 'one card per sample in index.json');
-    assert.deepEqual(page.actions, ['tutorial', 'new', 'open', 'importDxf', 'import3d', 'tutorialDoc', 'shortcuts']);
+    assert.deepEqual(page.actions, ['new', 'open', 'importDxf', 'import3d', 'tutorial', 'tutorialDoc', 'shortcuts', 'settings', 'language', 'about', 'exit']);
+    // MyUMLMaker-style board: the program card fixed on top, five cards that move by their ✥ handle and resize by the corner.
+    // (Cards slide into place and take the height of their content: wait until the board has settled.)
+    await app.main.waitFor(`(() => { const r = [...document.querySelectorAll('.start-board > .start-card')].map((c) => c.getBoundingClientRect()); return r.length === 5 && !r.some((a, i) => r.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)); })()`, { timeout: 5000 }).catch(() => {});
+    const board = await app.main.eval(`(() => ({
+      cards: [...document.querySelectorAll('.start-board > .start-card')].map((c) => c.dataset.card),
+      handles: document.querySelectorAll('.start-board [data-card-handle]').length,
+      corners: document.querySelectorAll('.start-board [data-card-resize]').length,
+      hero: Boolean(document.querySelector('.start-card[data-fixed-card="hero"]')) && !document.querySelector('.start-card[data-fixed-card="hero"] [data-card-handle]'),
+      overlap: (() => { const r = [...document.querySelectorAll('.start-board > .start-card')].map((c) => c.getBoundingClientRect()); return r.some((a, i) => r.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)); })(),
+    }))()`);
+    assert.deepEqual(board.cards, ['actions', 'recent', 'tasks', 'samples', 'background']);
+    assert.equal(board.handles, 5);
+    assert.equal(board.corners, 5);
+    assert.ok(board.hero, 'the program card is fixed');
+    assert.equal(board.overlap, false, 'cards never overlap');
+    // Drag the recent-files card to the left column: the layout is saved; Arrange puts it back.
+    const moved = await app.main.eval(`(async () => {
+      const h = document.querySelector('[data-card-handle="recent"]'); const r = h.getBoundingClientRect(); const board = document.querySelector('.start-board').getBoundingClientRect();
+      const x = r.left + 5, y = r.top + 5;
+      h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: x, clientY: y }));
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: board.left + 10, clientY: y }));
+      window.dispatchEvent(new PointerEvent('pointerup', { clientX: board.left + 10, clientY: y }));
+      await new Promise((ok) => setTimeout(ok, 300));
+      return window.__mycad.state.settings.startLayout?.cards?.recent?.col;
+    })()`);
+    assert.equal(moved, 0, 'the card moved to the first column and the layout was saved');
+    await app.main.click('[data-start-arrange]');
+    await sleep(300);
+    assert.equal(await m(app, 'k.state.settings.startLayout.cards.recent.col'), 2, 'Arrange puts it back');
     assert.equal(page.panels, 'hidden', 'the start page uses the whole width');
     await app.main.waitFor(`document.querySelectorAll('canvas.sample-thumb.ready').length >= 10`, { timeout: 60000 });
     // A sample opens in a new tab, as an unsaved copy.
@@ -271,18 +300,93 @@ export const cases = [
   { group: 'Window', name: 'Minimum window width: no toolbar button is hidden', async run(app) {
     const min = await m(app, 'k.state.minWidth');
     assert.ok(min > 800, `minimum width ${min}`);
-    await app.main.eval(`window.__TAURI_INTERNALS__.invoke('plugin:window|set_size', { label: 'main', value: { Logical: { width: 500, height: 500 } } }).then(() => 1)`);
-    await sleep(600);
-    const result = await app.main.eval(`(() => {
-      const items = [...document.querySelectorAll('#toolbar .tool-button, #toolbar .stepper-value')];
-      const toolbar = document.querySelector('#toolbar').getBoundingClientRect();
-      return { width: innerWidth, hidden: items.filter((b) => { const r = b.getBoundingClientRect(); return r.right > innerWidth + 0.5 || r.left < -0.5 || r.width < 14; }).map((b) => b.dataset.command ?? b.id ?? b.className), height: toolbar.height };
-    })()`);
-    await app.main.eval(`window.__TAURI_INTERNALS__.invoke('plugin:window|set_size', { label: 'main', value: { Logical: { width: 1440, height: 880 } } }).then(() => 1)`);
+    const measure = `(() => {
+      const items = [...document.querySelectorAll('#toolbar .tool-button, #toolbar .stepper-value, #menubar button, #menubar .menubar-brand')];
+      const toolbar = document.querySelector('#toolbar');
+      const last = [...document.querySelectorAll('.toolbar-right > *')].at(-1).getBoundingClientRect();
+      return {
+        width: innerWidth,
+        hidden: items.filter((b) => { const r = b.getBoundingClientRect(); return r.right > innerWidth + 0.5 || r.left < -0.5 || r.width < 14; }).map((b) => b.dataset.command ?? b.id ?? b.className),
+        scroll: Math.max(...['#toolbar', '#menubar'].map((s) => { const e = document.querySelector(s); return e.scrollWidth - e.clientWidth; }), document.querySelector('#app').getBoundingClientRect().width - innerWidth),
+        // Room left over: the empty middle of the toolbar and of the menu bar (its own minimum 24).
+        spare: Math.min(document.querySelector('.toolbar-inner > .grow').getBoundingClientRect().width, document.querySelector('.menubar-drag').getBoundingClientRect().width - 24),
+        lastRight: innerWidth - parseFloat(getComputedStyle(toolbar).paddingRight) - last.right,
+        height: toolbar.getBoundingClientRect().height,
+      };
+    })()`;
+    // Shrunk by the OS (as Snap or another program does), not through the page.
+    const main = app.windowInfo().find((w) => w.owner === 0 && w.title === TITLE);
+    const restore = { width: main.right - main.left, height: main.bottom - main.top };
+    app.osResize(main.handle, 600, 500);
+    await sleep(800);
+    const result = await app.main.eval(measure);
+    app.osResize(main.handle, restore.width, restore.height);
     await sleep(500);
-    assert.ok(result.width >= min - 2, `window kept ${result.width}px ≥ ${min}px`);
-    assert.deepEqual(result.hidden, []);
+    assert.ok(result.width >= min - 1, `window kept ${result.width}px ≥ ${min}px`);
+    assert.deepEqual(result.hidden, [], JSON.stringify(result));
+    assert.ok(result.scroll <= 0, `no horizontal overflow (${result.scroll}px)`);
+    assert.ok(result.lastRight >= -0.5, `the last toolbar button ends inside the window (${result.lastRight}px)`);
+    // Exact: at the minimum nothing is left over (not a rough estimate with slack).
+    assert.ok(result.spare <= 1.5, `no spare room at the minimum (${result.spare}px)`);
     assert.ok(result.height < 50, `one toolbar row (${result.height}px)`);
+  } },
+  { group: 'Window', name: 'Panel buttons (left · bottom · right) left of minimize; bottom panel tabs and height', async run(app) {
+    await fresh(app);
+    const order = await app.main.eval(`(() => {
+      const items = [...document.querySelectorAll('#menubar .menubar-panel, #menubar .caption-button')];
+      return { ids: items.map((b) => b.dataset.command ?? b.dataset.window), lefts: items.map((b) => Math.round(b.getBoundingClientRect().left)), inToolbar: ['leftPanel', 'rightPanel', 'bottomPanel'].filter((id) => document.querySelector('#toolbar [data-command="' + id + '"]')) };
+    })()`);
+    assert.deepEqual(order.ids, ['leftPanel', 'bottomPanel', 'rightPanel', 'minimize', 'maximize', 'close']);
+    assert.deepEqual([...order.lefts].sort((a, b) => a - b), order.lefts, 'left to right in that order');
+    assert.deepEqual(order.inToolbar, [], 'no longer in the toolbar');
+    // The bottom panel: toggled from the menu bar, tabs switch between problems and the console.
+    await m(app, "(k.actions.updateSettings({ showBottomPanel: true, bottomTab: 'problems' }), 1)");
+    assert.equal(await app.main.eval(`document.querySelector('#bottom-panel').hidden`), false);
+    await app.main.click('#bottom-panel [data-bottom-tab="console"]');
+    await sleep(150);
+    assert.deepEqual(await app.main.eval(`[document.querySelector('#problems-panel').hidden, document.querySelector('#console-panel').hidden, document.querySelector('.bottom-tab.active').dataset.bottomTab]`), [true, false, 'console']);
+    await app.main.click('#menubar [data-command="bottomPanel"]');
+    await sleep(150);
+    const folded = await app.main.eval(`(() => { const p = document.querySelector('#bottom-panel'); const tabs = p.querySelector('.bottom-tabs').getBoundingClientRect(); return { hidden: p.hidden, collapsed: p.classList.contains('collapsed'), tabs: tabs.height, body: p.querySelector('.bottom-body').getBoundingClientRect().height, names: [...p.querySelectorAll('[data-bottom-tab]')].map((b) => b.dataset.bottomTab) }; })()`);
+    assert.deepEqual(folded, { hidden: false, collapsed: true, tabs: folded.tabs, body: 0, names: ['problems', 'console'] }, 'folded: only the tab row is left');
+    assert.ok(folded.tabs > 20, `the tab row stays (${folded.tabs}px)`);
+    await app.main.click('#bottom-panel [data-bottom-tab="problems"]');
+    await sleep(150);
+    assert.deepEqual(await m(app, '[k.state.settings.showBottomPanel, k.state.settings.bottomTab]'), [true, 'problems'], 'a tab opens it again');
+    await app.main.click('#bottom-panel .panel-fold');
+    await sleep(150);
+    assert.equal(await m(app, 'k.state.settings.showBottomPanel'), false, 'the fold button in the panel folds it');
+    assert.equal(await app.main.eval(`document.querySelector('#menubar [data-command="bottomPanel"]').getAttribute('aria-pressed')`), 'false');
+    await app.main.key('j', 2);
+    await sleep(150);
+    assert.equal(await m(app, 'k.state.settings.showBottomPanel'), true, 'Ctrl+J opens it again');
+    // The fold buttons in the panels are the menu bar toggles (same icon, same size), only red.
+    const folds = await app.main.eval(`(() => ['left', 'right', 'bottom'].map((side) => {
+      const b = document.querySelector('.panel-fold[data-fold="' + side + '"]'); const r = b.getBoundingClientRect();
+      const top = document.querySelector('#menubar [data-command="' + side + 'Panel"]'); const tr = top.getBoundingClientRect();
+      return { side, icon: b.querySelector('svg').dataset.icon === top.querySelector('svg').dataset.icon, size: [Math.round(r.width), Math.round(r.height)].join('×') === [Math.round(tr.width), Math.round(tr.height)].join('×'), red: getComputedStyle(b.querySelector('svg')).color === getComputedStyle(document.documentElement).getPropertyValue('--tone-red').trim().replace(/^#(..)(..)(..)$/, (_, r, g, bl) => 'rgb(' + [r, g, bl].map((h) => parseInt(h, 16)).join(', ') + ')') };
+    }))()`);
+    assert.deepEqual(folds, ['left', 'right', 'bottom'].map((side) => ({ side, icon: true, size: true, red: true })));
+    // Folded side panels keep the same red button at the top of their rail.
+    await m(app, '(k.actions.updateSettings({ showLeftPanel: false, showRightPanel: false }), 1)');
+    assert.deepEqual(await app.main.eval(`[...document.querySelectorAll('.panel-rail > .panel-fold')].map((b) => b.dataset.fold + ':' + b.querySelector('svg').dataset.icon)`), ['left:panelLeft', 'right:panelRight']);
+    await app.main.click('#left-panel .panel-fold');
+    await app.main.click('#right-panel .panel-fold');
+    await sleep(150);
+    assert.deepEqual(await m(app, '[k.state.settings.showLeftPanel, k.state.settings.showRightPanel]'), [true, true]);
+    // Drag the top edge up by 60 px: the panel grows and remembers its height.
+    const before = await app.main.eval(`Math.round(document.querySelector('#bottom-panel').getBoundingClientRect().height)`);
+    await app.main.eval(`(() => {
+      const s = document.querySelector('[data-bottom-splitter]'); const r = s.getBoundingClientRect(); const x = r.left + 200, y = r.top + 3;
+      s.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: x, clientY: y }));
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y - 60 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y - 60 }));
+      return 1;
+    })()`);
+    await sleep(150);
+    const after = await m(app, 'k.state.settings.bottomPanelHeight');
+    assert.ok(Math.abs(after - (before + 60)) <= 1, `${before} → ${after}`);
+    await m(app, "(k.actions.updateSettings({ showBottomPanel: true, bottomTab: 'problems', bottomPanelHeight: 200 }), 1)");
   } },
   { group: 'Window', name: 'Resize grip at the bottom right', async run(app) {
     const grip = await app.main.eval(`(() => { const g = document.querySelector('[data-resize-grip]'); const r = g.getBoundingClientRect(); return { right: innerWidth - r.right, bottom: innerHeight - r.bottom, cursor: getComputedStyle(g).cursor, title: g.title }; })()`);
@@ -309,11 +413,11 @@ export const cases = [
   { group: 'Toolbar', name: 'Toggle buttons: grid, snap, ortho, panels', async run(app) {
     for (const [command, key] of [['grid', 'showGrid'], ['snap', 'snapObject'], ['ortho', 'ortho'], ['leftPanel', 'showLeftPanel'], ['rightPanel', 'showRightPanel']]) {
       const before = await m(app, `k.state.settings.${key}`);
-      await app.main.click(`#toolbar [data-command="${command}"]`);
+      await app.main.click(`:is(#toolbar, #menubar) [data-command="${command}"]`);
       await sleep(150);
       assert.equal(await m(app, `k.state.settings.${key}`), !before, command);
-      assert.equal(await app.main.eval(`document.querySelector('#toolbar [data-command="${command}"]').getAttribute('aria-pressed')`), String(!before));
-      await app.main.click(`#toolbar [data-command="${command}"]`);
+      assert.equal(await app.main.eval(`document.querySelector(':is(#toolbar, #menubar) [data-command="${command}"]').getAttribute('aria-pressed')`), String(!before));
+      await app.main.click(`:is(#toolbar, #menubar) [data-command="${command}"]`);
       await sleep(150);
     }
     await m(app, '(k.actions.updateSettings({ showLeftPanel: false }), 1)');
@@ -684,11 +788,11 @@ export const cases = [
     await m(app, "k.actions.runMacro('box10').then(() => 1)");
     d = await drawing(app);
     assert.equal(d.entities.filter((e) => e.type === 'rect').length, 2, 'the macro drew the rectangle again');
-    await m(app, "(k.actions.updateSettings({ macros: [], showConsole: false }), 1)");
+    await m(app, "(k.actions.updateSettings({ macros: [], showBottomPanel: true, bottomTab: 'problems' }), 1)");
   } },
   { group: 'Editing', name: 'Python console: running a FreeCAD-style macro (Part); installing, running and removing a macro with the addon manager', async run(app) {
     await fresh(app);
-    await m(app, "(k.actions.updateSettings({ showConsole: true, consoleLanguage: 'js', macros: [] }), 1)");
+    await m(app, "(k.actions.updateSettings({ showBottomPanel: true, bottomTab: 'console', consoleLanguage: 'js', macros: [] }), 1)");
     await sleep(150);
     await app.main.click('[data-console="lang:python"]');
     await app.main.waitFor("[...document.querySelectorAll('#console-output .console-line.info')].some((l) => /Python/.test(l.textContent) && /준비|ready/.test(l.textContent))", { timeout: 60000 });
@@ -714,7 +818,7 @@ export const cases = [
     assert.equal((await drawing(app)).entities.filter((e) => /^Box\d\d$/.test(e.name)).length, 9);
     await m(app, `k.actions.openAddons({ action: 'remove', names: [${JSON.stringify(name)}] }).then(() => 1)`);
     assert.equal((await m(app, 'k.state.settings.macros')).length, 0);
-    await m(app, "(k.actions.updateSettings({ showConsole: false, consoleLanguage: 'js' }), 1)");
+    await m(app, "(k.actions.updateSettings({ showBottomPanel: true, bottomTab: 'problems', consoleLanguage: 'js' }), 1)");
   } },
   { group: 'Editing', name: 'Construction geometry: toggled in the sketch section and the properties; left out of extrusions and exports', async run(app) {
     await fresh(app);
@@ -2401,7 +2505,11 @@ export const cases = [
     assert.equal(await app.main.eval(`document.querySelectorAll('#toolbar .toolbar-row').length`), 2);
     assert.ok(await app.main.eval(`Boolean(document.querySelector('#toolbar [data-command="solid:helix"]'))`), 'the Part toolbar has every primitive');
     const two = await m(app, 'k.state.minWidth');
-    assert.ok(two < one, `two rows let the window be narrower (${one} → ${two})`);
+    // The panel buttons sit in the menu bar now, so one row is narrow already; two rows show the whole Part
+    // toolbar (balanced over both rows) at about the same width, and the minimum is still exact.
+    assert.ok(Math.abs(two - one) <= 40, `about the same minimum width (${one} → ${two})`);
+    const need = await app.main.eval(`Math.max(...[...document.querySelectorAll('#toolbar .toolbar-row')].map((r) => r.getBoundingClientRect().width))`);
+    assert.ok(two >= need, `the minimum (${two}) holds the widest row (${need})`);
     await app.main.click('#toolbar [data-command="toolbarRows"]');
     await sleep(300);
     assert.equal(await app.main.eval(`document.querySelectorAll('#toolbar .toolbar-row').length`), 1);
@@ -2659,7 +2767,7 @@ export const cases = [
   } },
   { group: 'Std', name: 'Macro debugger: breakpoint on a line, start, step into and over, locals shown, stop; self-tests in the console', async run(app) {
     await fresh(app);
-    await m(app, `(k.actions.updateSettings({ showConsole: true, consoleLanguage: 'python' }), 1)`);
+    await m(app, `(k.actions.updateSettings({ showBottomPanel: true, bottomTab: 'console', consoleLanguage: 'python' }), 1)`);
     await app.main.waitFor(`Boolean(document.querySelector('#console-code'))`);
     await app.main.eval(`(() => { const c = document.querySelector('#console-code'); c.value = 'a = 2\\nb = a * 3\\nc = b + 1\\nprint(c)'; c.focus(); c.setSelectionRange(c.value.indexOf('c = b'), c.value.indexOf('c = b')); return 1; })()`);
     await fire(app, `k.run('toggleBreakpoint')`);
@@ -2675,7 +2783,7 @@ export const cases = [
     await fire(app, `k.run('selfTest:allText')`);
     await app.main.waitFor(`[...document.querySelectorAll('#console-output .console-line')].some((l) => /passed|통과/.test(l.textContent))`);
     assert.ok(!(await app.main.eval(`[...document.querySelectorAll('#console-output .console-line.error')].some((l) => l.textContent.startsWith('✖'))`)), 'every self-test passes in the app');
-    await m(app, `(k.actions.updateSettings({ showConsole: false, consoleLanguage: 'js' }), 1)`);
+    await m(app, `(k.actions.updateSettings({ showBottomPanel: true, bottomTab: 'problems', consoleLanguage: 'js' }), 1)`);
   } },
   { group: 'Part', name: 'Face selection: a click on the top face picks Face, a datum plane on it, its colour, shape info', async run(app) {
     await fresh(app);

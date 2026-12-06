@@ -442,7 +442,7 @@ export const STD2_FREECAD = {
   Std_DockOverlay: 'dockOverlay', Std_DockOverlayAll: 'dockOverlayAll', Std_DockOverlayToggle: 'dockOverlayToggle', Std_DockOverlayToggleLeft: 'dockOverlay:left',
   Std_DockOverlayToggleRight: 'dockOverlay:right', Std_DockOverlayToggleTop: 'dockOverlay:top', Std_DockOverlayToggleBottom: 'dockOverlay:bottom',
   Std_DockOverlayToggleTransparent: 'dockOverlayTransparent', Std_DockOverlayTransparentAll: 'dockOverlayTransparentAll', Std_DockOverlayMouseTransparent: 'dockOverlayMouseTransparent',
-  Std_Workbench: 'workbench', Std_UserInterface: ['leftPanel', 'rightPanel', 'problems', 'console', 'statusBar'], Std_ViewCreate: 'newView3d', Std_ViewUndock: 'viewUndock', Std_ViewDock: 'viewDock', Std_ViewDockUndockFullscreen: 'documentWindow',
+  Std_Workbench: 'workbench', Std_UserInterface: ['leftPanel', 'rightPanel', 'bottomPanel', 'problems', 'console', 'statusBar'], Std_ViewCreate: 'newView3d', Std_ViewUndock: 'viewUndock', Std_ViewDock: 'viewDock', Std_ViewDockUndockFullscreen: 'documentWindow',
   Std_TileWindows: 'tileWindows', Std_CascadeWindows: 'cascadeWindows', Std_ViewVR: 'viewVR', Std_SceneInspector: 'sceneInspector', Std_PrintPdf: 'printPdf',
   Std_ProjectUtil: 'documentUtility', Std_RecentMacros: 'recentMacros', Std_ReloadStyleSheet: 'reloadStyleSheet', Std_RestartInSafeMode: 'restartSafeMode',
 };

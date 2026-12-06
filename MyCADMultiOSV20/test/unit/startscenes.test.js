@@ -30,7 +30,10 @@ test('start page shows background choices under recent files', () => {
     assert.ok(hasIcon(START_SCENE_ICONS[id]), id);
     assert.match(html, new RegExp(`data-start-scene="${id}"[^>]*>\\s*<svg`), id);
   }
-  assert.match(html, /class="start-scene active"[^>]*data-start-scene="lathe"/);
+  assert.match(html, /class="start-scene bg-tile active on"[^>]*data-start-scene="lathe"/);
+  // The card board: the scene card can be moved and resized like the others.
+  assert.ok(html.includes('data-card="background"') && html.includes('data-card-handle="background"') && html.includes('data-card-resize="background"'));
+  assert.ok(html.includes('data-stepper="startCardOpacity"'));
   assert.ok(html.includes('data-stepper="startTransparency"'));
   assert.ok(html.includes('data-stepper="startMotion"'));
   assert.ok(html.includes('data-start-motion-reset'));

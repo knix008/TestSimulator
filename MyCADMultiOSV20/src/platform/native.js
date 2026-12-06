@@ -377,7 +377,13 @@ export const setWindowTheme = (dark) => (isDesktop() ? getCurrentWindow().setThe
 export async function setMinimumSize(width, height) {
   if (!isDesktop()) return;
   const appWindow = getCurrentWindow();
-  await appWindow.setMinSize(new LogicalSize(width, height));
+  // The window has no OS frame, yet Windows applies the minimum to the outer rectangle,
+  // which still holds the invisible resize borders: add them so the page itself gets `width`
+  // (tao 0.37 sets ptMinTrackSize without them; tao 0.38 adds them itself — drop this then).
+  const [outer, inner, scale] = await Promise.all([appWindow.outerSize(), appWindow.innerSize(), appWindow.scaleFactor()]);
+  const extraWidth = Math.max(0, (outer.width - inner.width) / scale);
+  const extraHeight = Math.max(0, (outer.height - inner.height) / scale);
+  await appWindow.setMinSize(new LogicalSize(width + extraWidth, height + extraHeight));
   // An already narrower window grows to the new minimum at once.
   if (window.innerWidth < width - 1) await appWindow.setSize(new LogicalSize(width, Math.max(height, window.innerHeight)));
 }

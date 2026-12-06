@@ -186,6 +186,15 @@ if($main -eq [IntPtr]::Zero){'none';exit};[G]::keybd_event(0x12,0,0,[UIntPtr]::Z
     return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true }).toString('utf8').trim() === 'yes';
   }
 
+  /**
+   * Resizes a window the way Windows Snap or another program does (SetWindowPos, physical px),
+   * which passes by the window's minimum size — the app has to grow back by itself.
+   */
+  osResize(handle, width, height) {
+    const script = `Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class S{[DllImport("user32.dll")]public static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int cx,int cy,uint f);}';[void][S]::SetWindowPos([IntPtr]${Number(handle)},[IntPtr]::Zero,0,0,${Math.round(width)},${Math.round(height)},0x16)`;
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true });
+  }
+
   /** Window rectangle and visibility of a window of this process, by title (Windows). */
   windowInfo(titlePrefix) {
     const script = `[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -TypeDefinition 'using System;using System.Text;using System.Runtime.InteropServices;public static class W{public delegate bool P(IntPtr h,IntPtr l);[DllImport("user32.dll")]public static extern bool EnumWindows(P p,IntPtr l);[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out R r);[DllImport("user32.dll")]public static extern IntPtr GetWindow(IntPtr h,uint c);[DllImport("user32.dll")]public static extern int GetWindowLong(IntPtr h,int i);[DllImport("user32.dll")]public static extern bool GetClientRect(IntPtr h,out R r);[DllImport("user32.dll")]public static extern bool GetLayeredWindowAttributes(IntPtr h,out uint k,out byte a,out uint f);public struct R{public int L,T,Rt,B;}}';

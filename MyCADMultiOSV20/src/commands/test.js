@@ -23,7 +23,7 @@ export function testCommands(app) {
 
   function printResults(groups) {
     const results = run(groups);
-    if (!state.settings.showConsole) app.updateSettings({ showConsole: true });
+    if (!(state.settings.showBottomPanel && state.settings.bottomTab === 'console')) app.updateSettings({ showBottomPanel: true, bottomTab: 'console' });
     for (const r of results) app.consoleLog(r.ok ? 'info' : 'error', `${r.ok ? '✔' : '✖'} ${r.group} › ${r.name} (${r.ms.toFixed(1)} ms)${r.ok ? '' : ` — ${r.error}`}`);
     const failed = results.filter((r) => !r.ok).length;
     app.consoleLog(failed ? 'error' : 'info', failed ? t('test.failed', { failed, total: results.length }) : t('test.passed', { total: results.length }));

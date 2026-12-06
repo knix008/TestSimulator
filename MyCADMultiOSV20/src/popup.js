@@ -241,6 +241,7 @@ function settingsGeneral() {
     toggle('confirmDelete', t('settings.confirmDelete'), 'trash'),
     toggle('statusClock', t('settings.statusClock'), 'recent'),
     toggle('showLeftPanel', t('action.leftPanel'), 'panelLeft'),
+    toggle('showBottomPanel', t('action.bottomPanel'), 'panelBottom'),
     toggle('showRightPanel', t('action.rightPanel'), 'panelRight'),
     toggle('showStatusBar', t('action.statusBar'), 'statusBar'),
     row('folder', t('settings.lastDirectory'), `<span class="path" title="${escapeHtml(s().lastDirectory ?? '')}">${escapeHtml(s().lastDirectory ?? t('settings.none'))}</span>`),
@@ -261,6 +262,7 @@ function settingsStart() {
     row('play', t('settings.startMotion'), numberField('startMotion', s().startMotion, 0, 100, 5, '%', t('settings.startMotion')), t('settings.startMotionTip')),
     row('eye', t('settings.startCamera'), numberField('startCamera', s().startCamera, 0, 300, 10, '%', t('settings.startCamera')), t('settings.startCameraTip')),
     row('rotate', t('settings.startObjects'), numberField('startObjects', s().startObjects, 0, 300, 10, '%', t('settings.startObjects')), t('settings.startObjectsTip')),
+    row('opacity', t('start.cardOpacity'), numberField('startCardOpacity', s().startCardOpacity, 20, 100, 5, '%', t('start.cardOpacity'))),
     `<p class="start-motion-note">${escapeHtml(t('settings.startMotionNote'))}</p>`,
     `<div class="row start-reset">${button('reset-start-motion', t('settings.startReset'), 'refresh', 'small')}</div>`,
   ].join('');

@@ -9,7 +9,7 @@ const added = (ctx, mem, type) => ctx.entities(type).filter((e) => !mem.start.id
 const has = (ctx, mem, type, n = 1) => added(ctx, mem, type).length >= n;
 const near = (a, b, eps = 0.6) => Math.abs(a - b) <= eps;
 const tile = (id) => ({ el: `#left-panel [data-tool="${id}"]` });
-const cmd = (id) => ({ el: `#toolbar [data-command="${id}"], #left-panel [data-command="${id}"]` });
+const cmd = (id) => ({ el: `#toolbar [data-command="${id}"], #menubar [data-command="${id}"], #left-panel [data-command="${id}"]` });
 const pts = (...list) => list.map(([x, y]) => ({ x, y }));
 const selectTool = (ctx) => ctx.api.setTool('select');
 const selectWhere = (ctx, test) => { const found = ctx.entities().filter(test); ctx.select(found.map((e) => e.id)); return found; };
@@ -49,7 +49,7 @@ const tour = {
     },
     {
       title: T('패널 접고 펴기', 'Panels'),
-      text: T('왼쪽 도구 패널과 오른쪽 속성 패널은 툴바 버튼(Ctrl+1, Ctrl+2)으로 접고 폅니다. 왼쪽 패널의 각 묶음 머리글을 누르면 그 묶음만 접힙니다.', 'The tool panel (left) and properties panel (right) fold with toolbar buttons (Ctrl+1, Ctrl+2). Clicking a group header in the left panel folds just that group.'),
+      text: T('왼쪽 도구 패널과 오른쪽 속성 패널 · 하단 패널은 메뉴 막대 오른쪽(최소화 버튼 왼쪽)의 패널 버튼(Ctrl+Shift+1, Ctrl+Shift+2, Ctrl+J)으로 접고 폅니다. 왼쪽 패널의 각 묶음 머리글을 누르면 그 묶음만 접힙니다.', 'The tool panel (left), properties panel (right) and bottom panel fold with the panel buttons at the right of the menu bar, left of minimize (Ctrl+Shift+1, Ctrl+Shift+2, Ctrl+J). Clicking a group header in the left panel folds just that group.'),
       run: async (ctx) => { await ctx.command('rightPanel'); await ctx.wait(500); await ctx.command('rightPanel'); ctx.expect(ctx.settings().showRightPanel, 'right panel stays hidden'); },
       practice: { todo: T('속성 패널 버튼을 두 번 눌러 접었다 펴 보세요.', 'Click the properties panel button twice.'), targets: () => [cmd('rightPanel'), cmd('leftPanel')] },
     },
@@ -946,7 +946,7 @@ const python = {
       text: T('스크립트 콘솔(Ctrl+Shift+J)에서 Python 을 고르면 FreeCAD 매크로처럼 씁니다: import Part, Part.makeBox(…).cut(…), Part.show(…). mycad 모듈로 도면 전체를 다룹니다.', 'Choose Python in the script console (Ctrl+Shift+J) and write as in FreeCAD macros: import Part, Part.makeBox(…).cut(…), Part.show(…). The mycad module reaches the whole drawing.'),
       run: async (ctx) => {
         await ctx.fresh();
-        ctx.api.updateSettings({ showConsole: true, consoleLanguage: 'python' });
+        ctx.api.updateSettings({ showBottomPanel: true, bottomTab: 'console', consoleLanguage: 'python' });
         await ctx.api.runScript('import FreeCAD as App, Part\nplate = Part.makeBox(120, 80, 10)\nfor x, y in [(15, 15), (105, 15), (105, 65), (15, 65)]:\n    plate = plate.cut(Part.makeCylinder(5, 10, App.Vector(x, y, 0)))\nPart.show(plate, "Plate")\nround(plate.Volume)', { language: 'python' });
         ctx.expect(ctx.entities('solid').some((e) => e.name === 'Plate'), 'the plate expected');
         await ctx.api.toggle3d(true);
@@ -959,7 +959,7 @@ const python = {
       text: T('애드온 관리자는 MyCAD 와 함께 오는 매크로 목록에서, 또는 웹 주소 · 파일에서 매크로(Python · JavaScript)를 설치 · 업데이트 · 제거하고 실행합니다.', 'The addon manager installs, updates, removes and runs macros (Python, JavaScript) from the catalogue that comes with MyCAD, a web address or a file.'),
       run: async (ctx) => {
         await ctx.dialog('addons', () => ctx.api.run('addons'), null, 2600);
-        ctx.api.updateSettings({ showConsole: false, consoleLanguage: 'js' });
+        ctx.api.updateSettings({ bottomTab: 'problems', consoleLanguage: 'js' });
         await ctx.api.toggle3d(false);
       },
       practice: { todo: T('콘솔 머리의 애드온 관리자 단추를 눌러 보세요.', 'Click the addon manager button in the console header.'), targets: () => [{ el: '[data-command="addons"]' }] },
@@ -1153,12 +1153,12 @@ const helpers = {
       run: async (ctx) => {
         ctx.api.addEntity('line', { x1: 0, y1: 80, x2: 50, y2: 80 });
         ctx.api.addEntity('line', { x1: 0, y1: 80, x2: 50, y2: 80 });
-        if (!ctx.settings().showProblems) await ctx.command('problems');
+        if (!(ctx.settings().showBottomPanel && ctx.settings().bottomTab === 'problems')) await ctx.command('problems');
         await ctx.wait(2200);
-        ctx.expect(ctx.settings().showProblems, 'problems panel expected');
+        ctx.expect(ctx.settings().showBottomPanel && ctx.settings().bottomTab === 'problems', 'problems panel expected');
         await ctx.command('problems');
       },
-      practice: { todo: T('툴바의 문제 패널 버튼을 누르세요.', 'Click the problems panel button on the toolbar.'), check: (ctx) => ctx.settings().showProblems, targets: () => [cmd('problems')] },
+      practice: { todo: T('하단 패널의 문제 탭을 누르세요.', 'Click the Problems tab of the bottom panel.'), check: (ctx) => ctx.settings().showBottomPanel && ctx.settings().bottomTab === 'problems', targets: () => [{ el: '[data-bottom-tab="problems"]' }] },
     },
     {
       title: T('눈금자 (Ctrl+R)', 'Rulers (Ctrl+R)'),
@@ -1623,7 +1623,7 @@ const scripting = {
       title: T('스크립트 콘솔 (JavaScript)', 'The script console (JavaScript)'),
       text: T('보기 › 스크립트 콘솔(Ctrl+Shift+J)에서 cad 객체로 그립니다: cad.rect · cad.circle · cad.line · cad.solid · cad.move … 실행은 Ctrl+Enter, 고친 것마다 실행 취소 한 단계입니다.', 'View › Script console (Ctrl+Shift+J) draws with the cad object: cad.rect, cad.circle, cad.line, cad.solid, cad.move… Run with Ctrl+Enter; every change is one undo step.'),
       run: async (ctx) => {
-        ctx.api.updateSettings({ showConsole: true, consoleLanguage: 'js' });
+        ctx.api.updateSettings({ showBottomPanel: true, bottomTab: 'console', consoleLanguage: 'js' });
         await ctx.wait(600);
         await ctx.api.runScript('cad.rect(40, 0, 60, 40);\nfor (let i = 0; i < 3; i++) cad.circle(55 + i * 15, 20, 5);\nprint(cad.entities().length)', { language: 'js' });
         ctx.expect(ctx.entities('circle').length >= 3, 'circles from the script expected');
@@ -1641,7 +1641,7 @@ const scripting = {
         await ctx.click('[data-console="record"]');
         await ctx.wait(1500);
         ctx.expect(/cad\./.test(ctx.api.actions().consoleState.code ?? ''), 'recorded lines expected');
-        ctx.api.updateSettings({ showConsole: false });
+        ctx.api.updateSettings({ bottomTab: 'problems' });
       },
       practice: { todo: T('콘솔의 "매크로 기록"을 누르고 무언가 그린 뒤 다시 누르세요.', 'Click "Record macro" in the console, draw something and click it again.'), targets: () => [{ el: '[data-console="record"]' }] },
     },
