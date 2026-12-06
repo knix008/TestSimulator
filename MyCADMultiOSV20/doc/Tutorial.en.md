@@ -54,7 +54,7 @@
 ## Lesson 0. Installing and the start page
 
 1. **Windows**: run `MyCAD-Setup-1.0.2.exe`. **macOS**: `.dmg`; **Linux**: `.deb` or `.AppImage`. The web version is `dist/` on any web server.
-2. The **start page** opens at first start. The **house tab** at the left of the tab row brings it back any time (**View › Start page**); Settings › General decides whether it shows at start-up.
+2. The **start page** opens at first start (it has no tab row). The **Home** button at the far left of the menu bar brings it back any time; Settings › General decides whether it shows at start-up.
 3. Each **task** card on the start page has the **lesson** that teaches it and a **sample**. Every **sample** below opens in a new tab with one click (saving asks for a new name).
 
 ![Start page: tasks (lessons and samples), quick start, recent files, tip of the day, samples](images/en/start-page.webp)
