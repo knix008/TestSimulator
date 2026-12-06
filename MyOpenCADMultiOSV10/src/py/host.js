@@ -27,6 +27,7 @@ import { brepText, shapeFromBrepText, polygonFace, revolveFace, prism, makeCone,
 import { subShapes } from '../cad/kernel.js';
 import { addLine, addCircle, addArc, addConstraint, addRelation, solveSketch, analyse, cloneSketch, createSketchGeometry, byId, ORIGIN, removeEntities, DIMENSIONS } from '../cad/sketch.js';
 import { setCell, setAlias, sheetValue } from '../wb/spreadsheet.js';
+import { plotCall, chartSvgOf } from '../wb/plot-lib.js';
 import { packMesh, unpackMesh, meshVolume, meshArea, shapeToMesh } from '../wb/mesh-kit.js';
 import { resolveTypeName, scriptTypeName, typeTable } from './typemap.js';
 
@@ -38,6 +39,16 @@ const fail = (message, kind) => { throw new HostError(message, kind); };
 
 const SHAPE_TYPES = { Solid: 'Solid', CompSolid: 'CompSolid', Shell: 'Shell', Face: 'Face', Wire: 'Wire', Edge: 'Edge', Vertex: 'Vertex', Compound: 'Compound' };
 export const shapeType = (shape) => SHAPE_TYPES[shape?.constructor?.name] ?? 'Shape';
+
+/** A boolean's result: a compound that holds one solid and nothing else is that solid. */
+function single(shape) {
+  if (shapeType(shape) !== 'Compound') return shape;
+  try {
+    const solids = shape.solids ?? [];
+    if (solids.length === 1 && solids[0].faces.length === shape.faces.length) return solids[0];
+  } catch { /* keep the compound */ }
+  return shape;
+}
 
 const num = (v, kind = 'length') => {
   if (typeof v === 'number') return v;
@@ -91,6 +102,76 @@ function pointOf(sketch, list, g, pos) {
 }
 
 const DEG = 180 / Math.PI;
+
+/** Adds one script geometry ({ type: line|circle|arc|point … }) to sketch geometry `g` (the recorder replays it too). */
+export function addSketchGeometry(g, geo) {
+  const construction = Boolean(geo.construction);
+  if (geo.type === 'line') return addLine(g, geo.p1[0], geo.p1[1], geo.p2[0], geo.p2[1], { construction });
+  if (geo.type === 'circle') return addCircle(g, geo.center[0], geo.center[1], num(geo.radius), { construction });
+  if (geo.type === 'arc') return addArc(g, geo.center[0], geo.center[1], num(geo.radius), Number(geo.a0), Number(geo.a1), { construction });
+  if (geo.type === 'point') { const p = { id: `p${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 6)}`, type: 'point', x: geo.p[0], y: geo.p[1] }; g.entities.push(p); return p; }
+  return fail(`the sketch takes LineSegment, Circle, ArcOfCircle and Point, not ${geo.type}`, 'TypeError');
+}
+
+/** A script constraint (type and the numbers after it) as the sketch's own relation or dimension. */
+export function sketchConstraint(g, type, a) {
+  const list = geometryList(g);
+  const ent = (i) => (i === -1 || i === -2 ? null : list[i] ?? fail(`no geometry ${i}`, 'IndexError'));
+  const value = (x, kind = 'length') => num(x, kind);
+  const ints = a.filter((x) => typeof x === 'number' && Number.isInteger(x));
+  switch (type) {
+    case 'Coincident': return addConstraint(g, { type: 'coincident', a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]) });
+    case 'Horizontal': case 'Vertical': {
+      const t = type.toLowerCase();
+      if (a.length >= 4) return addConstraint(g, { type: t, a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]) });
+      const e = ent(a[0]);
+      if (e?.type !== 'line') fail(`${type} needs a line`, 'TypeError');
+      return addConstraint(g, { type: t, a: e.id });
+    }
+    case 'Parallel': case 'Perpendicular': case 'Equal': case 'Tangent': case 'Concentric': case 'Coradial': case 'Collinear': {
+      if (type === 'Tangent' && a.length >= 4) return addConstraint(g, { type: 'coincident', a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]) }) && addRelation(g, 'tangent', [ent(a[0]).id, ent(a[2]).id]);
+      return addRelation(g, type.toLowerCase(), [ent(a[0]).id, ent(a[1]).id]);
+    }
+    case 'PointOnObject': {
+      const p = pointOf(g, list, a[0], a[1]);
+      if (a[2] === -1) return addConstraint(g, { type: 'horizontal', a: ORIGIN, b: p });
+      if (a[2] === -2) return addConstraint(g, { type: 'vertical', a: ORIGIN, b: p });
+      return addRelation(g, 'coincident', [p, ent(a[2]).id]);
+    }
+    case 'Symmetric': return addConstraint(g, { type: 'symmetric', a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]), c: ent(a[4]).id });
+    case 'Fixed': case 'Block': case 'Lock': {
+      const pts = a.length >= 2 ? [pointOf(g, list, a[0], a[1])] : (() => { const e = ent(a[0]); return e.type === 'point' ? [e.id] : [e.p1, e.p2, e.c].filter(Boolean); })();
+      let last = null;
+      for (const id of pts) { const p = byId(g, id); last = addConstraint(g, { type: 'fix', a: id, x: p.x, y: p.y }); }
+      return last;
+    }
+    case 'Radius': return addConstraint(g, { type: 'radius', a: ent(a[0]).id, value: value(a[1]) });
+    case 'Diameter': return addConstraint(g, { type: 'diameter', a: ent(a[0]).id, value: value(a[1]) });
+    case 'Distance': {
+      if (ints.length >= 4 && a.length >= 5) return addConstraint(g, { type: 'distance', a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]), value: value(a[4]) });
+      if (a.length === 4) return addConstraint(g, { type: 'distance', a: pointOf(g, list, a[0], a[1]), b: ent(a[2]).id, value: value(a[3]) });
+      if (a.length === 3) return addConstraint(g, { type: 'distance', a: ent(a[0]).id, b: ent(a[1]).id, value: value(a[2]) });
+      return addConstraint(g, { type: 'distance', a: ent(a[0]).id, value: value(a[1]) });
+    }
+    case 'DistanceX': case 'DistanceY': {
+      const t = type === 'DistanceX' ? 'hdistance' : 'vdistance';
+      let c;
+      if (a.length >= 5) c = { type: t, a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]), value: value(a[4]) };
+      else if (a.length === 3) c = { type: t, a: ORIGIN, b: pointOf(g, list, a[0], a[1]), value: value(a[2]) };
+      else { const e = ent(a[0]); if (e?.type !== 'line') fail(`${type} with one geometry needs a line`, 'TypeError'); c = { type: t, a: e.id, value: value(a[1]) }; }
+      // A negative value means the other way round (the sketch keeps values positive).
+      c.sign = c.value < 0 ? -1 : 1; c.value = Math.abs(c.value);
+      return addConstraint(g, c);
+    }
+    case 'Angle': {
+      // Scripts give angles in radians.
+      const rad = (x) => (x && typeof x === 'object' && Array.isArray(x.$q) ? (x.$q[1] === 'deg' ? Number(x.$q[0]) : Number(x.$q[0]) * DEG) : num(x) * DEG);
+      if (a.length >= 3) { const c = { type: 'angle', a: ent(a[0]).id, b: ent(a[1]).id, value: Math.abs(rad(a[2])), sign: rad(a[2]) < 0 ? -1 : 1 }; return addConstraint(g, c); }
+      return fail('Angle needs two lines and a value', 'TypeError');
+    }
+    default: return fail(`unknown constraint type '${type}'`, 'ValueError');
+  }
+}
 
 export function createPyHost(env) {
   const shapes = new Map();
@@ -196,6 +277,13 @@ export function createPyHost(env) {
   }
 
   const viewDef = (key) => VIEW_PROPS.find((p) => p.key === key) ?? null;
+  /** The objects an object consumes (hidden when it is linked to them): its type's own list, else its tree children (not a group's members). */
+  const inputsOf = (o, d) => {
+    const def = typeOf(o.type);
+    if (def.hides) return def.hides(o, d) ?? [];
+    if (def.group || def.kind === 'group' || !def.children) return [];
+    return def.children(o, d) ?? [];
+  };
 
   function objectInfo(doc, obj) {
     const def = typeOf(obj.type);
@@ -208,82 +296,13 @@ export function createPyHost(env) {
   }
 
   // ── sketches
-  async function editSketch(doc, name, fn) {
+  function editSketch(doc, name, fn) {
     const obj = objOf(doc, name);
     if (obj.type !== 'sketch') fail(`${obj.label} is not a sketch`, 'TypeError');
     const g = cloneSketch(obj.props.Geometry ?? createSketchGeometry());
     const out = fn(g);
     doc.setProp(obj.name, 'Geometry', g);
     return out;
-  }
-
-  function addSketchGeometry(g, geo) {
-    const construction = Boolean(geo.construction);
-    if (geo.type === 'line') return addLine(g, geo.p1[0], geo.p1[1], geo.p2[0], geo.p2[1], { construction });
-    if (geo.type === 'circle') return addCircle(g, geo.center[0], geo.center[1], num(geo.radius), { construction });
-    if (geo.type === 'arc') return addArc(g, geo.center[0], geo.center[1], num(geo.radius), Number(geo.a0), Number(geo.a1), { construction });
-    if (geo.type === 'point') { const p = { id: `p${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 6)}`, type: 'point', x: geo.p[0], y: geo.p[1] }; g.entities.push(p); return p; }
-    return fail(`the sketch takes LineSegment, Circle, ArcOfCircle and Point, not ${geo.type}`, 'TypeError');
-  }
-
-  /** A script constraint (type and the numbers after it) as the sketch's own relation or dimension. */
-  function sketchConstraint(g, type, a) {
-    const list = geometryList(g);
-    const ent = (i) => (i === -1 || i === -2 ? null : list[i] ?? fail(`no geometry ${i}`, 'IndexError'));
-    const value = (x, kind = 'length') => num(x, kind);
-    const ints = a.filter((x) => typeof x === 'number' && Number.isInteger(x));
-    switch (type) {
-      case 'Coincident': return addConstraint(g, { type: 'coincident', a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]) });
-      case 'Horizontal': case 'Vertical': {
-        const t = type.toLowerCase();
-        if (a.length >= 4) return addConstraint(g, { type: t, a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]) });
-        const e = ent(a[0]);
-        if (e?.type !== 'line') fail(`${type} needs a line`, 'TypeError');
-        return addConstraint(g, { type: t, a: e.id });
-      }
-      case 'Parallel': case 'Perpendicular': case 'Equal': case 'Tangent': case 'Concentric': case 'Coradial': case 'Collinear': {
-        if (type === 'Tangent' && a.length >= 4) return addConstraint(g, { type: 'coincident', a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]) }) && addRelation(g, 'tangent', [ent(a[0]).id, ent(a[2]).id]);
-        return addRelation(g, type.toLowerCase(), [ent(a[0]).id, ent(a[1]).id]);
-      }
-      case 'PointOnObject': {
-        const p = pointOf(g, list, a[0], a[1]);
-        if (a[2] === -1) return addConstraint(g, { type: 'horizontal', a: ORIGIN, b: p });
-        if (a[2] === -2) return addConstraint(g, { type: 'vertical', a: ORIGIN, b: p });
-        return addRelation(g, 'coincident', [p, ent(a[2]).id]);
-      }
-      case 'Symmetric': return addConstraint(g, { type: 'symmetric', a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]), c: ent(a[4]).id });
-      case 'Fixed': case 'Block': case 'Lock': {
-        const pts = a.length >= 2 ? [pointOf(g, list, a[0], a[1])] : (() => { const e = ent(a[0]); return e.type === 'point' ? [e.id] : [e.p1, e.p2, e.c].filter(Boolean); })();
-        let last = null;
-        for (const id of pts) { const p = byId(g, id); last = addConstraint(g, { type: 'fix', a: id, x: p.x, y: p.y }); }
-        return last;
-      }
-      case 'Radius': return addConstraint(g, { type: 'radius', a: ent(a[0]).id, value: value(a[1]) });
-      case 'Diameter': return addConstraint(g, { type: 'diameter', a: ent(a[0]).id, value: value(a[1]) });
-      case 'Distance': {
-        if (ints.length >= 4 && a.length >= 5) return addConstraint(g, { type: 'distance', a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]), value: value(a[4]) });
-        if (a.length === 4) return addConstraint(g, { type: 'distance', a: pointOf(g, list, a[0], a[1]), b: ent(a[2]).id, value: value(a[3]) });
-        if (a.length === 3) return addConstraint(g, { type: 'distance', a: ent(a[0]).id, b: ent(a[1]).id, value: value(a[2]) });
-        return addConstraint(g, { type: 'distance', a: ent(a[0]).id, value: value(a[1]) });
-      }
-      case 'DistanceX': case 'DistanceY': {
-        const t = type === 'DistanceX' ? 'hdistance' : 'vdistance';
-        let c;
-        if (a.length >= 5) c = { type: t, a: pointOf(g, list, a[0], a[1]), b: pointOf(g, list, a[2], a[3]), value: value(a[4]) };
-        else if (a.length === 3) c = { type: t, a: ORIGIN, b: pointOf(g, list, a[0], a[1]), value: value(a[2]) };
-        else { const e = ent(a[0]); if (e?.type !== 'line') fail(`${type} with one geometry needs a line`, 'TypeError'); c = { type: t, a: e.id, value: value(a[1]) }; }
-        // A negative value means the other way round (the sketch keeps values positive).
-        c.sign = c.value < 0 ? -1 : 1; c.value = Math.abs(c.value);
-        return addConstraint(g, c);
-      }
-      case 'Angle': {
-        // Scripts give angles in radians.
-        const rad = (x) => (x && typeof x === 'object' && Array.isArray(x.$q) ? (x.$q[1] === 'deg' ? Number(x.$q[0]) : Number(x.$q[0]) * DEG) : num(x) * DEG);
-        if (a.length >= 3) { const c = { type: 'angle', a: ent(a[0]).id, b: ent(a[1]).id, value: Math.abs(rad(a[2])), sign: rad(a[2]) < 0 ? -1 : 1 }; return addConstraint(g, c); }
-        return fail('Angle needs two lines and a value', 'TypeError');
-      }
-      default: return fail(`unknown constraint type '${type}'`, 'ValueError');
-    }
   }
 
   // ── Part: making shapes
@@ -416,9 +435,9 @@ export function createPyHost(env) {
     const id = typeof ref === 'number' ? ref : ref?.$s;
     const replace = (s) => { shapes.set(id, s); return { $s: id, t: shapeType(s) }; };
     switch (method) {
-      case 'fuse': { let s = self(); for (const o of others(a.other)) s = s.fuse(o); return keep(s); }
-      case 'cut': { let s = self(); for (const o of others(a.other)) s = s.cut(o); return keep(s); }
-      case 'common': { let s = self(); for (const o of others(a.other)) s = s.intersect(o); return keep(s); }
+      case 'fuse': { let s = self(); for (const o of others(a.other)) s = s.fuse(o); return keep(single(s)); }
+      case 'cut': { let s = self(); for (const o of others(a.other)) s = s.cut(o); return keep(single(s)); }
+      case 'common': { let s = self(); for (const o of others(a.other)) s = s.intersect(o); return keep(single(s)); }
       case 'fillet': {
         const s = self(); const rad = num(a.radius); const picked = edgesOf(s, a.edges);
         return keep(picked ? s.fillet((e) => (picked.some((p) => p.isSame(e)) ? rad : null)) : s.fillet(rad));
@@ -448,18 +467,16 @@ export function createPyHost(env) {
       case 'exportStl': return exportShapes([ref], 'stl', a.path);
       case 'exportIges': return exportShapes([ref], 'iges', a.path);
       case 'brep': return brepText(r, shapeOf(ref));
-      case 'distToShape': {
-        const oc = r.getOC();
-        const d = new oc.BRepExtrema_DistShapeShape(shapeOf(ref).wrapped, shapeOf(a.other).wrapped, oc.Extrema_ExtFlag.Extrema_ExtFlag_MINMAX, oc.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad, new oc.Message_ProgressRange());
-        const v = d.Value(); d.delete();
-        return v;
-      }
+      case 'distToShape': return new r.DistanceTool().distanceBetween(shapeOf(ref), shapeOf(a.other));
       case 'isInside': {
-        const oc = r.getOC();
-        const p = vec(a.point);
-        const cls = new oc.BRepClass3d_SolidClassifier(shapeOf(ref).wrapped, new oc.gp_Pnt(...p), Number(a.tolerance) || 1e-6);
-        const st = cls.State(); cls.delete();
-        return st === oc.TopAbs_State.TopAbs_IN || (Boolean(a.checkFace) && st === oc.TopAbs_State.TopAbs_ON);
+        // Distance 0 from a point to a solid: inside or on it; on a face when its faces are that close too.
+        const tol = Number(a.tolerance) || 1e-6;
+        const tool = new r.DistanceTool();
+        const point = r.makeVertex(vec(a.point));
+        const s = shapeOf(ref);
+        if (tool.distanceBetween(point, s) > tol) return false;
+        const onFace = tool.distanceBetween(point, r.makeCompound(s.faces)) <= tol;
+        return !onFace || Boolean(a.checkFace);
       }
       default: return fail(`Shape has no method '${method}'`, 'AttributeError');
     }
@@ -500,34 +517,33 @@ export function createPyHost(env) {
     'app.info': () => ({ language: env.language?.() ?? 'en', types: typeTable([...TYPES.keys()]) }),
     'app.print': ({ text, kind }) => { env.print?.(String(text), kind ?? 'log'); return null; },
 
-    'doc.list': () => docs().map((d) => ({ id: idOf(d), name: d.name, label: d.label })),
-    'doc.active': () => idOf(env.activeDoc()),
-    'doc.new': async ({ name }) => idOf(await env.newDocument(name || 'Unnamed')),
-    'doc.open': async ({ path }) => idOf(await env.openDocument(path)),
-    'doc.find': ({ name }) => { const d = docs().find((x) => x.name === name || x.label === name); return d ? idOf(d) : null; },
-    'doc.close': async ({ id }) => { await env.closeDocument(docOf(id)); docsById.delete(id); return null; },
-    'doc.setActive': ({ id }) => { env.setActiveDocument(docOf(id)); return null; },
-    'doc.info': ({ id }) => { const d = docOf(id); return { id: idOf(d), name: d.name, label: d.label, fileName: d.fileName ?? '', unitSystem: d.meta?.unitSystem ?? 'mm', canUndo: d.canUndo, canRedo: d.canRedo, undoNames: d.undoStack.map((u) => u.label), redoNames: d.redoStack.map((u) => u.label) }; },
-    'doc.setLabel': ({ id, label }) => { docOf(id).label = String(label); env.refresh?.(docOf(id)); return null; },
-    'doc.objects': ({ id }) => docOf(id).order.slice(),
-    'doc.byLabel': ({ id, label }) => docOf(id).list().filter((o) => o.label === label).map((o) => o.name),
-    'doc.byType': ({ id, type }) => { const ids = new Set(TYPES.keys()); const t = resolveTypeName(type, ids) ?? type; return docOf(id).list().filter((o) => o.type === t).map((o) => o.name); },
-    'doc.get': ({ id, name }) => { const d = docOf(id); const o = d.get(name); return o ? o.name : null; },
-    'doc.add': ({ id, type, name, props }) => {
+    'document.list': () => docs().map((d) => ({ id: idOf(d), name: d.name, label: d.label })),
+    'document.active': () => idOf(env.activeDoc()),
+    'document.new': async ({ name }) => idOf(await env.newDocument(name || 'Unnamed')),
+    'document.open': async ({ path }) => idOf(await env.openDocument(path)),
+    'document.find': ({ name }) => { const d = docs().find((x) => x.name === name || x.label === name); return d ? idOf(d) : null; },
+    'document.close': async ({ id }) => { await env.closeDocument(docOf(id)); docsById.delete(id); return null; },
+    'document.setActive': ({ id }) => { env.setActiveDocument(docOf(id)); return null; },
+    'document.info': ({ id }) => { const d = docOf(id); return { id: idOf(d), name: d.name, label: d.label, fileName: d.fileName ?? '', unitSystem: d.meta?.unitSystem ?? 'mm', canUndo: d.canUndo, canRedo: d.canRedo, undoNames: d.undoStack.map((u) => u.label), redoNames: d.redoStack.map((u) => u.label) }; },
+    'document.setLabel': ({ id, label }) => { docOf(id).label = String(label); env.refresh?.(docOf(id)); return null; },
+    'document.objects': ({ id }) => docOf(id).order.slice(),
+    'document.byLabel': ({ id, label }) => docOf(id).list().filter((o) => o.label === label).map((o) => o.name),
+    'document.byType': ({ id, type }) => { const ids = new Set(TYPES.keys()); const t = resolveTypeName(type, ids) ?? type; return docOf(id).list().filter((o) => o.type === t).map((o) => o.name); },
+    'document.get': ({ id, name }) => { const d = docOf(id); const o = d.get(name); return o ? o.name : null; },
+    'document.add': ({ id, type, name, props }) => {
       const d = docOf(id);
       const t = resolveTypeName(type, new Set(TYPES.keys())) ?? fail(`unknown type '${type}' (see App.supportedTypes())`, 'ValueError');
-      const def = typeOf(t);
       const values = {};
       for (const [k, v] of Object.entries(props ?? {})) values[k] = decode(d, propDef(t, k), v);
       const label = name ? d.uniqueLabel(String(name)) : null;
       const obj = d.addObject(t, { name: name ? String(name).replace(/[^A-Za-z0-9_]/g, '_') || null : null, label, props: values });
-      for (const n of def.hides?.(obj, d) ?? []) if (d.get(n)) d.setView(n, 'Visibility', false);
+      for (const n of inputsOf(obj, d)) if (n !== obj.name && d.get(n)) d.setView(n, 'Visibility', false);
       return obj.name;
     },
-    'doc.remove': ({ id, name }) => { const d = docOf(id); d.removeObjects([objOf(d, name).name]); return null; },
-    'doc.copy': ({ id, name, label }) => { const d = docOf(id); const o = objOf(d, name); const c = d.addObject(o.type, { label: label ?? d.uniqueLabel(o.label), props: cloneValue(o.props), view: cloneValue(o.view), expr: { ...o.expr } }); return c.name; },
-    'doc.recompute': async ({ id }) => { const d = docOf(id); const out = await recomputeDoc(d); env.refresh?.(d); return out.built ?? 0; },
-    'doc.tx': ({ id, action, label }) => {
+    'document.remove': ({ id, name }) => { const d = docOf(id); d.removeObjects([objOf(d, name).name]); return null; },
+    'document.copy': ({ id, name, label }) => { const d = docOf(id); const o = objOf(d, name); const c = d.addObject(o.type, { label: label ?? d.uniqueLabel(o.label), props: cloneValue(o.props), view: cloneValue(o.view), expr: { ...o.expr } }); return c.name; },
+    'document.recompute': async ({ id }) => { const d = docOf(id); const out = await recomputeDoc(d); env.refresh?.(d); return out.built ?? 0; },
+    'document.tx': ({ id, action, label }) => {
       const d = docOf(id);
       if (action === 'open') { if (d.transaction) d.commitTransaction(); d.openTransaction(String(label ?? 'script')); }
       else if (action === 'commit') { if (d.transaction) d.commitTransaction(); }
@@ -538,8 +554,8 @@ export function createPyHost(env) {
       env.refresh?.(d);
       return null;
     },
-    'doc.save': async ({ id, path }) => env.saveDocument(docOf(id), path ?? null),
-    'doc.supportedTypes': () => typeTable([...TYPES.keys()]).map((t) => t.name),
+    'document.save': async ({ id, path }) => env.saveDocument(docOf(id), path ?? null),
+    'document.supportedTypes': () => typeTable([...TYPES.keys()]).map((t) => t.name),
 
     'obj.info': ({ id, name }) => { const d = docOf(id); return objectInfo(d, objOf(d, name)); },
     'obj.get': ({ id, name, key }) => {
@@ -560,6 +576,8 @@ export function createPyHost(env) {
       if (!def || VIEW_PROPS.includes(def)) fail(`'${o.label}' (${scriptTypeName(o.type)}) has no property '${key}'`, 'AttributeError');
       if (def.readOnly) fail(`the property '${key}' is read-only`, 'AttributeError');
       d.setProp(o.name, key, decode(d, def, value));
+      // A boolean's or feature's inputs are hidden once linked (as when the command makes it).
+      if (['link', 'linkList', 'linkSub', 'linkSubList'].includes(def.kind)) for (const n of inputsOf(o, d)) if (n !== o.name && d.get(n)?.view.Visibility) d.setView(n, 'Visibility', false);
       return null;
     },
     'obj.setExpression': ({ id, name, key, expr }) => {
@@ -579,7 +597,7 @@ export function createPyHost(env) {
       env.refresh?.(d);
       return null;
     },
-    'obj.shape': async ({ id, name }) => { const d = docOf(id); const s = await objectShape(d, name); return s ? keep(s.clone()) : null; },
+    'obj.shape': async ({ id, name }) => { const d = docOf(id); const s = await objectShape(d, name); return s ? keep(single(s.clone())) : null; },
     'obj.state': ({ id, name }) => { const d = docOf(id); const o = objOf(d, name); const r = d.results.get(o.name); return { state: d.state.get(o.name) ?? 'touched', error: r?.error ?? null }; },
     'obj.touch': ({ id, name }) => { const d = docOf(id); d.touch(objOf(d, name).name); return null; },
     'obj.inList': ({ id, name }) => { const d = docOf(id); return d.inList(objOf(d, name).name); },
@@ -706,6 +724,18 @@ export function createPyHost(env) {
     'gui.addCommand': ({ spec }) => env.defineCommand(spec),
     'gui.addWorkbench': ({ spec }) => env.defineWorkbench(spec),
     'gui.activateWorkbench': ({ name }) => env.activateWorkbench?.(name) ?? null,
+    // ── Plot (the Python Plot module): charts in a document
+    'plot.call': ({ id, method, args }) => { const d = docOf(id); const out = plotCall(d, String(method), args ?? {}); env.refresh?.(d); return out; },
+    'plot.svg': async ({ id, chart }) => { const d = docOf(id); await recomputeDoc(d); const c = chart ?? plotCall(d, 'list').at(-1); return chartSvgOf(d, c) ?? fail(`no chart ${c}`, 'ValueError'); },
+    'plot.save': async ({ id, chart, path }) => {
+      const d = docOf(id); await recomputeDoc(d); const c = chart ?? plotCall(d, 'list').at(-1);
+      const svg = chartSvgOf(d, c) ?? fail(`no chart ${c}`, 'ValueError');
+      if (!/\.png$/i.test(String(path))) return env.writeFile(path, svg);
+      if (typeof document === 'undefined') fail('PNG needs the program window; save as .svg', 'RuntimeError');
+      const { svgToPng } = await import('../ui/plot-view.js');
+      return env.writeFile(path, await svgToPng(svg));
+    },
+    'plot.show': async ({ id, chart }) => { const d = docOf(id); const c = chart ?? plotCall(d, 'list').at(-1); if (!c) fail('no chart', 'ValueError'); await recomputeDoc(d); env.select?.([{ obj: c, sub: '' }]); await env.runCommand?.('plot.show'); return c; },
   };
 
   return {
@@ -722,6 +752,22 @@ export function createPyHost(env) {
         return { ok: false, error: String(error?.message ?? error), kind: error instanceof HostError ? error.kind : 'RuntimeError' };
       }
     },
+    /**
+     * Answers at once when the call needs no waiting (the answer object), else gives a promise of it. Python
+     * running on the main thread (src/py/inline.js) uses this: most calls finish here without a wait.
+     */
+    callNow(op, args) {
+      const wrong = (error) => ({ ok: false, error: String(error?.message ?? error), kind: error instanceof HostError ? error.kind : 'RuntimeError' });
+      const fn = ops[op];
+      try {
+        if (!fn) fail(`unknown call ${op}`, 'NotImplementedError');
+        const value = fn(args ?? {});
+        if (value && typeof value.then === 'function') return value.then((v) => ({ ok: true, value: v === undefined ? null : v }), wrong);
+        return { ok: true, value: value === undefined ? null : value };
+      } catch (error) {
+        return wrong(error);
+      }
+    },
     /** Lets go of every shape handle (a new Python session). */
     reset() { shapes.clear(); },
     idOf,
@@ -729,4 +775,4 @@ export function createPyHost(env) {
 }
 
 /** Python modules that the scripts import (names in the console's tab completion and the guide). */
-export const PYTHON_MODULES = ['App', 'Gui', 'Part', 'Sketcher', 'Mesh', 'Draft', 'Spreadsheet', 'Units'];
+export const PYTHON_MODULES = ['App', 'Gui', 'Part', 'Sketcher', 'Mesh', 'Draft', 'Spreadsheet', 'Plot', 'Units'];

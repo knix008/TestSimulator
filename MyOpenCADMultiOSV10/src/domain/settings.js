@@ -25,6 +25,7 @@ export const ANIMATION_INTERVALS = [0, 15, 30, 60, 120, 300];
 export const ANIMATIONS = [
   'aurora', 'waves', 'particles', 'constellation', 'bubbles', 'gridflow', 'flowchart', 'starfield', 'rain', 'snow',
   'fireflies', 'ripples', 'coderain', 'hexagons', 'orbits', 'lava', 'spiral', 'confetti', 'nodes', 'ribbons',
+  'wireframe', 'blueprint', 'toolpath', 'meshwave',
 ];
 export const BACKGROUND_FITS = ['cover', 'contain', 'tile', 'center', 'stretch'];
 export const DATE_FORMATS = ['iso', 'ko', 'us', 'eu'];
@@ -35,7 +36,7 @@ export const ORBIT_MODES = ['turntable', 'trackball'];
 export const ORBIT_SPEED = { min: 0.2, max: 3, step: 0.1 };
 /** Modelling (Settings › Modelling): the unit systems are the ids of core/units.js UNIT_SYSTEMS. */
 export const UNIT_SYSTEM_IDS = ['mm', 'cm', 'm', 'in', 'ft'];
-export const WORKBENCH_IDS = ['part', 'sketcher', 'partdesign', 'spreadsheet', 'scad', 'mesh', 'points', 'draft', 'surface', 'arch', 'reverse', 'assembly', 'techdraw', 'cam', 'fem', 'material', 'inspection', 'robot'];
+export const WORKBENCH_IDS = ['part', 'sketcher', 'partdesign', 'spreadsheet', 'scad', 'mesh', 'points', 'draft', 'surface', 'sheetmetal', 'arch', 'reverse', 'assembly', 'techdraw', 'cam', 'fem', 'material', 'inspection', 'robot', 'render', 'image', 'plot'];
 export const AUTO_SAVE_MINUTES = [0, 1, 5, 10, 30];
 
 /**
@@ -100,6 +101,11 @@ export function defaultSettings(language = 'ko') {
     showTime: false,
     statusClock: true,
     showGrid: true,
+    // Rulers along the top and left of the 3D view (a red mark where the pointer is) and the scale bar.
+    showRulers: true,
+    showScaleBar: true,
+    // Where the scale bar was dragged to: distances from the view's right and bottom edges (null: the corner).
+    scaleBarPos: null,
     snapToGrid: true,
     // 3D view (Settings › 3D view).
     displayStyle: 'shadedEdges',
@@ -125,10 +131,16 @@ export function defaultSettings(language = 'ko') {
     /** The welcome popup at every start (its own check box and Settings › Start page). */
     showWelcome: true,
     tutorialDone: false,
+    // Python scripting (Tools › Python console, Macro menu).
+    consoleLanguage: 'js',
+    macroFolder: '',
+    macroButtons: [],
+    initFolder: '',
+    trustedScriptFolders: [],
   };
 }
 
-const OBSOLETE_KEYS = ['showRulers', 'showMinimap', 'showShadow', 'showQuickButtons', 'gridSize', 'defaultLineStyle', 'diagramTheme', 'diagramThemeRev', 'diagramFont', 'diagramFontSize',
+const OBSOLETE_KEYS = ['showMinimap', 'showShadow', 'showQuickButtons', 'gridSize', 'defaultLineStyle', 'diagramTheme', 'diagramThemeRev', 'diagramFont', 'diagramFontSize',
   'explorerSort', 'toolboxCompact', 'reparentOnDrop', 'autoValidate', 'defaultPaper', 'defaultOrientation', 'explorerHeight', 'codegenLanguage', 'codegenOptions', 'reverseLanguage',
   'dbKind', 'dbHost', 'dbPort', 'dbName', 'dbUser', 'dbFile', 'dbSavePassword', 'dbPassword'];
 
@@ -182,11 +194,20 @@ export function normalizeSettings(raw = {}, language) {
   const plain = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
   s.importOptions = plain(s.importOptions);
   s.exportOptions = plain(s.exportOptions);
-  for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showStatusBar', 'restoreSession', 'confirmDelete', 'showTime', 'statusClock', 'showGrid',
+  for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showStatusBar', 'restoreSession', 'confirmDelete', 'showTime', 'statusClock', 'showGrid', 'showRulers', 'showScaleBar',
     'snapToGrid', 'tutorialOffered', 'showWelcome', 'tutorialDone', 'animationOnStartOnly', 'perspectiveView', 'showAxes', 'invertZoom', 'keepWorkbench', 'workbenchOnSketch', 'editDimOnCreate',
     'startShowRecent', 'startShowFolders', 'startShowSamples', 'startShowBackground', 'startShowTutorialBanner']) {
     s[key] = typeof s[key] === 'boolean' ? s[key] : base[key];
   }
+  const pos = s.scaleBarPos;
+  s.scaleBarPos = pos && typeof pos === 'object' && Number.isFinite(pos.right) && Number.isFinite(pos.bottom) ? { right: Math.max(0, pos.right), bottom: Math.max(0, pos.bottom) } : null;
+  s.consoleLanguage = s.consoleLanguage === 'python' ? 'python' : 'js';
+  for (const key of ['macroFolder', 'initFolder']) s[key] = typeof s[key] === 'string' ? s[key] : '';
+  s.macroButtons = (Array.isArray(s.macroButtons) ? s.macroButtons : [])
+    .filter((b) => b && typeof b === 'object' && typeof b.path === 'string' && b.path)
+    .map((b) => ({ path: b.path, label: typeof b.label === 'string' && b.label ? b.label : b.path.split(/[\\/]/).pop() }))
+    .slice(0, 40);
+  s.trustedScriptFolders = (Array.isArray(s.trustedScriptFolders) ? s.trustedScriptFolders : []).filter((f) => typeof f === 'string' && f).slice(0, 40);
   // Settings of earlier versions that no longer exist (drawing options, a database connection with its password).
   for (const key of OBSOLETE_KEYS) delete s[key];
   return s;

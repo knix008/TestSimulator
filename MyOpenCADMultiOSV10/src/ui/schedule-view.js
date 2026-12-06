@@ -92,6 +92,14 @@ export class ScheduleView {
     });
   }
 
+  /** The context menu: the schedule as a file, the row's object. */
+  contextEntries(target, ctx) {
+    const row = target.closest?.('tr[data-name]');
+    if (row) this.pick(row.dataset.name);
+    const text = () => [...(this.table?.rows ?? [])].map((r) => [...r.cells].map((c) => c.textContent.trim()).join('\t')).join('\n');
+    return [{ x: 'report.copyAll', run: () => ctx.copyText(text()) }, 'arch.scheduleCsv', '-', ...(row ? ['view.fitSelection', 'std.rename', 'std.placement'] : []), 'arch.schedule'];
+  }
+
   destroy() {
     for (const d of this.disposers.splice(0)) { try { d(); } catch { /* gone */ } }
     if (this.pending) cancelAnimationFrame(this.pending);

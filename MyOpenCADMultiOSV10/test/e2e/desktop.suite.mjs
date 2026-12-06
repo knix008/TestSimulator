@@ -11,7 +11,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Page, sleep, waitTarget } from './cdp.mjs';
+import { listTargets, Page, sleep, waitTarget } from './cdp.mjs';
 import { root } from './harness.mjs';
 import { CLIP_CHECK } from './clip-check.mjs';
 
@@ -20,7 +20,9 @@ const TITLE = `MyOpenCAD v${VERSION}`;
 const WS_THICKFRAME = 0x40000;
 const WS_MAXIMIZEBOX = 0x10000;
 const WS_CAPTION = 0xc00000;
-const WORKBENCH_COUNT = 18;
+// Every workbench the settings know (WORKBENCH_IDS in src/domain/settings.js).
+const WORKBENCH_COUNT = JSON.parse(fs.readFileSync(path.join(root, 'src/domain/settings.js'), 'utf8')
+  .match(/export const WORKBENCH_IDS = (\[[^\]]*\])/)[1].replace(/'/g, '"')).length;
 // Places that scroll on purpose inside a popup (lists, code, the print preview).
 const POPUP_SCROLL_CHECK = `(() => [...document.querySelectorAll('*')].filter((e) => {
   const style = getComputedStyle(e);
@@ -355,16 +357,12 @@ function assertToolbar(m, where) {
 export const cases = [
   // ───────────────────────── first start
   {
-    group: 'first start', name: 'the welcome window opens as its own OS window; "show at start" off and Later close it (real clicks)',
+    group: 'first start', name: 'no window asks about the tutorial at start: only the start page offers it (its banner)',
     async run(app) {
-      const page = await app.popup('welcome', 20000);
-      await expectPopupWindow(app, page, 'welcome');
-      assert.match(await page.eval(`document.querySelector('.popup').innerText`), new RegExp(VERSION.replace(/\./g, '\\.')));
-      if (await page.eval(`document.querySelector('[data-toggle="showWelcome"]')?.checked === true`)) await clickOn(page, 'label.welcome-again');
-      assert.equal(await page.eval(`document.querySelector('[data-toggle="showWelcome"]').checked`), false, 'the box is off');
-      await clickOn(page, '[data-action="choice"][data-value="later"]');
-      page.close();
-      await app.main.waitFor(`window.__myopencad.state.settings.showWelcome === false`, { timeout: 5000, message: 'no welcome window at the next start' });
+      await sleep(2500);
+      const titles = (await listTargets(app.port)).filter((item) => item.type === 'page').map((item) => String(item.title));
+      assert.ok(!titles.some((title) => title === 'popup-welcome'), `no welcome window: ${titles.join(', ')}`);
+      assert.equal(await app.main.eval(`Boolean(document.querySelector('#start-page .start-banner [data-start="tutorial"]'))`), true, 'the start page banner offers the tutorial');
       assert.equal(await W(app, 'Boolean(w.tutorial()?.state().active)'), false, 'no tour started');
       // The rest of the run is in English (the test output is English too).
       await W(app, `(() => { a.updateSettings({ language: 'en' }); return 1; })()`);
@@ -670,7 +668,7 @@ export const cases = [
       try {
         await expectPopupWindow(app, page, 'settings');
         const tabs = await page.eval(`[...document.querySelectorAll('.tabs [data-action="tab"]')].map((t) => t.dataset.value)`);
-        assert.deepEqual(tabs, ['general', 'start', 'appearance', 'font', 'background', 'view3d', 'cad', 'recent', 'shortcuts']);
+        assert.deepEqual(tabs, ['general', 'start', 'appearance', 'font', 'background', 'view3d', 'cad', 'recent', 'scripts', 'shortcuts']);
         const problems = [];
         for (const tab of tabs) {
           await clickOn(page, `.tabs [data-action="tab"][data-value="${tab}"]`);
@@ -1165,10 +1163,9 @@ export const cases = [
       await sleep(600);
       await app.quit();
       await app.launch();
-      await app.popup('welcome', 2500).then((p) => p.close()).catch(() => {});
       await closePopups(app);
-      const s = await J(app, `({ theme: w.state.settings.theme, clock: w.state.settings.statusClock, language: w.state.settings.language, workbench: w.state.workbench, welcome: w.state.settings.showWelcome })`);
-      assert.deepEqual(s, { theme, clock: !clock, language: 'en', workbench: 'draft', welcome: false });
+      const s = await J(app, `({ theme: w.state.settings.theme, clock: w.state.settings.statusClock, language: w.state.settings.language, workbench: w.state.workbench })`);
+      assert.deepEqual(s, { theme, clock: !clock, language: 'en', workbench: 'draft' });
       assert.equal(await app.main.eval(`Boolean(document.querySelector('#statusbar .clock'))`), !clock, 'the status bar follows');
       assert.match(await app.main.eval(`document.querySelector('#menubar [data-menu="file"]').textContent`), /File/);
       await W(app, `(() => { a.updateSettings({ theme: 'light', statusClock: ${clock} }); a.setWorkbench('part'); return 1; })()`);

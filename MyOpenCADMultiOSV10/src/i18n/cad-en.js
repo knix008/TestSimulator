@@ -10,6 +10,7 @@ export default {
   'error.sample': 'The sample could not be built',
   'error.command': 'The command failed',
   'error.docWindow': 'The document window could not be opened',
+  'error.clipboard': 'The clipboard could not be used',
 
   'tutorial.chapter.start': 'Start page',
   'tutorial.chapter.model': 'A model',

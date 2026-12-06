@@ -29,6 +29,9 @@ const CONSTRAINTS = {
   diameter: ['지름', 'Diameter'],
   angle: ['각도', 'Angle'],
   arcLength: ['호 길이', 'Arc length'],
+  block: ['블록', 'Block'],
+  snell: ['굴절 (스넬 법칙)', 'Refraction (Snell\'s law)'],
+  internalAlignment: ['내부 정렬', 'Internal alignment'],
 };
 
 const ELEMENTS = {

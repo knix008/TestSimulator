@@ -1,8 +1,9 @@
 // Moving backgrounds for the start page and (faintly) behind the views:
-// twenty of them (the list is ANIMATIONS in settings): aurora, waves, particles,
+// twenty-four of them (the list is ANIMATIONS in settings): aurora, waves, particles,
 // constellation, bubbles, a flowing grid, a drifting flowchart, a star field, rain,
 // snow, fireflies, ripples, code rain, hexagons, orbits, a lava lamp, a spiral
-// galaxy, confetti, a node network and ribbons. Colours follow the theme. The animation
+// galaxy, confetti, a node network, ribbons, turning wireframe solids, a technical drawing being
+// drafted, a machining toolpath and a rippling triangle mesh. Colours follow the theme. The animation
 // pauses while the window is hidden; `frames` counts drawn frames (tests use it).
 import { ANIMATIONS } from '../domain/settings.js';
 
@@ -38,6 +39,181 @@ const FRAME_MS = 1000 / 30;
 let BOOST = 1;
 let SIZE = 1;
 const rgba = (hex, a) => { const [r, g, b] = hexToRgb(hex); return `rgba(${r},${g},${b},${Math.min(1, a * BOOST)})`; };
+
+// Dash patterns, reused every frame (the values are set for the line width in use).
+const NO_DASH = [];
+const DASH = [0, 0];
+const DASH_DOT = [0, 0, 0, 0];
+
+/** Solids for the wireframe background: unit-size vertices (x, y, z) and edges (index pairs), built once. */
+let wireSolidsCache = null;
+function wireSolids() {
+  if (wireSolidsCache) return wireSolidsCache;
+  const solid = (v, e, x, y, size, spin, tilt, dots = true) => ({ v: Float32Array.from(v), e: Uint16Array.from(e), x, y, size, spin, tilt, dots });
+  const ring = (v, e, count, r, y) => {
+    const start = v.length / 3;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      v.push(Math.cos(a) * r, y, Math.sin(a) * r);
+      e.push(start + i, start + ((i + 1) % count));
+    }
+    return start;
+  };
+  // A cube.
+  const cv = [];
+  const ce = [];
+  for (let i = 0; i < 8; i++) cv.push(i & 1 ? 0.72 : -0.72, i & 2 ? 0.72 : -0.72, i & 4 ? 0.72 : -0.72);
+  for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) if (!(i & b)) ce.push(i, i | b);
+  // An icosahedron: the vertex pairs at edge length are its 30 edges.
+  const g = (1 + Math.sqrt(5)) / 2;
+  const n = Math.hypot(1, g);
+  const iv = [];
+  for (const a of [-1, 1]) for (const b of [-g, g]) iv.push(0, a / n, b / n, a / n, b / n, 0, b / n, 0, a / n);
+  const ie = [];
+  for (let i = 0; i < 12; i++) {
+    for (let j = i + 1; j < 12; j++) {
+      if (Math.abs(Math.hypot(iv[3 * i] - iv[3 * j], iv[3 * i + 1] - iv[3 * j + 1], iv[3 * i + 2] - iv[3 * j + 2]) - 2 / n) < 1e-6) ie.push(i, j);
+    }
+  }
+  // A cylinder: two circles and four side lines.
+  const yv = [];
+  const ye = [];
+  const bottom = ring(yv, ye, 24, 0.62, -0.8);
+  const top = ring(yv, ye, 24, 0.62, 0.8);
+  for (let i = 0; i < 24; i += 6) ye.push(bottom + i, top + i);
+  // A hexagon nut: hexagon prism with a round hole.
+  const hv = [];
+  const he = [];
+  const hexLow = ring(hv, he, 6, 1, -0.3);
+  const hexHigh = ring(hv, he, 6, 1, 0.3);
+  for (let i = 0; i < 6; i++) he.push(hexLow + i, hexHigh + i);
+  ring(hv, he, 18, 0.5, -0.3);
+  ring(hv, he, 18, 0.5, 0.3);
+  // An octahedron.
+  const ov = [1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1];
+  const oe = [];
+  for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) if (Math.floor(i / 2) !== Math.floor(j / 2)) oe.push(i, j);
+  wireSolidsCache = [
+    solid(cv, ce, 0.2, 0.3, 0.17, 0.22, 0.55),
+    solid(iv, ie, 0.8, 0.28, 0.17, -0.18, 0.35),
+    solid(hv, he, 0.27, 0.74, 0.13, 0.16, 1.05, false),
+    solid(yv, ye, 0.75, 0.73, 0.15, -0.25, 0.6, false),
+    solid(ov, oe, 0.5, 0.5, 0.09, 0.3, 0.2),
+  ];
+  return wireSolidsCache;
+}
+const WIRE_MAX_VERTICES = 90;
+
+/**
+ * The technical drawing the blueprint background draws stroke by stroke, in drawing units (y down):
+ * a plate with holes (top view), its side view, centre lines, dimensions and a title block.
+ * style: 0 outline, 1 centre line, 2 hidden line, 3 thin (frame, dimensions).
+ */
+let blueprintCache = null;
+function blueprintDrawing() {
+  if (blueprintCache) return blueprintCache;
+  const parts = [];
+  const arrows = [];
+  const labels = [];
+  const line = (style, x1, y1, x2, y2) => { parts.push({ arc: false, style, x1, y1, x2, y2, a0: 0, a1: 0, len: Math.hypot(x2 - x1, y2 - y1), start: 0 }); return parts.length - 1; };
+  const arc = (style, cx, cy, r, a0, a1) => { parts.push({ arc: true, style, x1: cx, y1: cy, x2: r, y2: 0, a0, a1, len: Math.abs(a1 - a0) * r, start: 0 }); return parts.length - 1; };
+  const dim = (x1, y1, x2, y2, text, tx, ty, vertical = false) => {
+    const at = line(3, x1, y1, x2, y2);
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    arrows.push({ after: at, x: x1, y: y1, angle: angle + Math.PI }, { after: at, x: x2, y: y2, angle });
+    labels.push({ after: at, x: tx, y: ty, text, vertical });
+  };
+  const P = Math.PI;
+  line(3, -10, 8, 164, 8); line(3, 164, 8, 164, 98); line(3, 164, 98, -10, 98); line(3, -10, 98, -10, 8);
+  // Top view: a plate with rounded corners.
+  line(0, 16, 30, 84, 30); arc(0, 84, 36, 6, -P / 2, 0); line(0, 90, 36, 90, 74); arc(0, 84, 74, 6, 0, P / 2);
+  line(0, 84, 80, 16, 80); arc(0, 16, 74, 6, P / 2, P); line(0, 10, 74, 10, 36); arc(0, 16, 36, 6, P, P * 1.5);
+  // The bore and four holes, each with its centre lines.
+  line(1, 36, 55, 64, 55); line(1, 50, 41, 50, 69);
+  arc(0, 50, 55, 10, -P / 2, P * 1.5);
+  for (const [x, y] of [[24, 42], [76, 42], [76, 68], [24, 68]]) {
+    line(1, x - 7, y, x + 7, y); line(1, x, y - 7, x, y + 7);
+    arc(0, x, y, 4.5, 0, P * 2);
+  }
+  // Side view, with the bore as hidden lines.
+  line(0, 104, 30, 118, 30); line(0, 118, 30, 118, 80); line(0, 118, 80, 104, 80); line(0, 104, 80, 104, 30);
+  line(2, 104, 45, 118, 45); line(2, 104, 65, 118, 65); line(1, 100, 55, 122, 55);
+  // Dimensions.
+  line(3, 10, 82, 10, 93); line(3, 90, 82, 90, 93); dim(10, 90, 90, 90, '80', 50, 88.5);
+  line(3, 8, 30, -3, 30); line(3, 8, 80, -3, 80); dim(0, 80, 0, 30, '50', -1.5, 55, true);
+  line(3, 104, 82, 104, 93); line(3, 118, 82, 118, 93); dim(104, 90, 118, 90, '14', 111, 88.5);
+  line(3, 24, 36, 24, 19); line(3, 76, 36, 76, 19); dim(24, 22, 76, 22, '52', 50, 20.5);
+  const leader = line(3, 94, 16, 50 + 10 * Math.cos(-P / 4), 55 + 10 * Math.sin(-P / 4));
+  arrows.push({ after: leader, x: 50 + 10 * Math.cos(-P / 4), y: 55 + 10 * Math.sin(-P / 4), angle: Math.atan2(55 + 10 * Math.sin(-P / 4) - 16, 50 + 10 * Math.cos(-P / 4) - 94) });
+  const shoulder = line(3, 94, 16, 108, 16);
+  labels.push({ after: shoulder, x: 101, y: 14.5, text: 'Ø20', vertical: false });
+  // Title block.
+  line(3, 124, 66, 160, 66); line(3, 124, 66, 124, 94); line(3, 124, 94, 160, 94); line(3, 160, 94, 160, 66);
+  line(3, 124, 76, 160, 76);
+  const last = line(3, 142, 76, 142, 94);
+  labels.push({ after: last, x: 133, y: 87, text: 'A-01', vertical: false }, { after: last, x: 151, y: 87, text: '1:1', vertical: false });
+  let total = 0;
+  for (const p of parts) { p.start = total; total += p.len; }
+  blueprintCache = { parts, arrows, labels, total, box: [-10, 8, 164, 98] };
+  return blueprintCache;
+}
+
+/**
+ * The machining background: a zig-zag pocket then its finishing pass, and a round pocket cut by a
+ * spiral then a finishing circle. Polylines in drawing units with cumulative lengths, built once.
+ */
+let toolpathCache = null;
+function toolpaths() {
+  if (toolpathCache) return toolpathCache;
+  const build = (points) => {
+    const xy = Float32Array.from(points);
+    const cum = new Float32Array(points.length / 2);
+    for (let i = 1; i < cum.length; i++) cum[i] = cum[i - 1] + Math.hypot(xy[2 * i] - xy[2 * i - 2], xy[2 * i + 1] - xy[2 * i - 1]);
+    return { xy, cum, total: cum[cum.length - 1] };
+  };
+  const tool = 3.5;
+  // Rectangular pocket (8, 18)–(78, 82): passes one tool radius in from the wall, then the wall itself.
+  const x0 = 8 + tool;
+  const x1 = 78 - tool;
+  const y0 = 18 + tool;
+  const y1 = 82 - tool;
+  const zig = [];
+  const passes = 11;
+  for (let i = 0; i <= passes; i++) {
+    const y = y0 + ((y1 - y0) * i) / passes;
+    if (i % 2) zig.push(x1, y, x0, y); else zig.push(x0, y, x1, y);
+  }
+  zig.push(x0, y1, x0, y0, x1, y0, x1, y1, x0, y1);
+  // Round pocket at (122, 50), radius 30: a spiral out, then the finishing circle.
+  const spiral = [];
+  const reach = 30 - tool;
+  const turns = 5;
+  const perTurn = 28;
+  for (let i = 0; i <= turns * perTurn; i++) {
+    const a = (i / perTurn) * Math.PI * 2;
+    const r = (reach * i) / (turns * perTurn);
+    spiral.push(122 + Math.cos(a) * r, 50 + Math.sin(a) * r);
+  }
+  for (let i = 1; i <= perTurn; i++) {
+    const a = (i / perTurn) * Math.PI * 2;
+    spiral.push(122 + Math.cos(a) * reach, 50 + Math.sin(a) * reach);
+  }
+  toolpathCache = { tool, paths: [build(zig), build(spiral)], box: [2, 8, 160, 92] };
+  return toolpathCache;
+}
+
+/** How the drawing box [x0, y0, x1, y1] fits the canvas: scale and offset (written into `out`). */
+function fitBox(box, w, h, margin, out) {
+  const s = Math.min((w * margin) / (box[2] - box[0]), (h * margin) / (box[3] - box[1]));
+  out[0] = s;
+  out[1] = w / 2 - (s * (box[0] + box[2])) / 2;
+  out[2] = h / 2 - (s * (box[1] + box[3])) / 2;
+  return out;
+}
+const FIT = [1, 0, 0];
+
+const MESH_ROWS = 16;
+const MESH_COLS = 32;
 
 export class AnimatedBackground {
   constructor(canvas, { colors, speed = () => 1, kind = 'aurora', vivid = false } = {}) {
@@ -81,6 +257,9 @@ export class AnimatedBackground {
       ripples: 7, coderain: 34, orbits: 8, lava: 7, spiral: 160, confetti: 80, nodes: 28,
     }[this.kind] ?? 0;
     this.items = Array.from({ length: count }, () => ({ x: r(), y: r(), z: r(), s: r(), v: r(), h: r() }));
+    // Screen points of the 3D kinds, reused every frame.
+    if (this.kind === 'wireframe' && !this.wireBuffer) this.wireBuffer = new Float32Array(WIRE_MAX_VERTICES * 3);
+    if (this.kind === 'meshwave' && !this.meshBuffer) this.meshBuffer = new Float32Array(MESH_ROWS * MESH_COLS * 2);
   }
 
   resize() {
@@ -562,5 +741,347 @@ export class AnimatedBackground {
       c.strokeStyle = rgba(layer % 2 ? colors.accent : colors.accent2 ?? colors.text, 0.16);
       c.stroke();
     }
+  }
+
+  /** CAD solids in wireframe, turning slowly; the edges at the back are dashed like hidden lines. */
+  wireframe(c, w, h, time, colors) {
+    const solids = wireSolids();
+    const proj = this.wireBuffer;
+    const unit = Math.min(w, h);
+    const lw = Math.max(1, w / 1400) * SIZE;
+    c.lineWidth = lw;
+    c.lineJoin = 'round';
+    DASH[0] = 5 * lw;
+    DASH[1] = 4 * lw;
+    for (let k = 0; k < solids.length; k++) {
+      const s = solids[k];
+      const cx = (s.x + 0.025 * Math.sin(time * 0.1 + k * 2.1)) * w;
+      const cy = (s.y + 0.025 * Math.cos(time * 0.08 + k * 2.9)) * h;
+      const size = unit * s.size;
+      const turn = time * s.spin + k * 1.3;
+      const tilt = s.tilt + 0.3 * Math.sin(time * 0.12 + k);
+      const ca = Math.cos(turn);
+      const sa = Math.sin(turn);
+      const cb = Math.cos(tilt);
+      const sb = Math.sin(tilt);
+      const v = s.v;
+      const count = v.length / 3;
+      for (let i = 0; i < count; i++) {
+        const x = v[3 * i];
+        const y = v[3 * i + 1];
+        const z = v[3 * i + 2];
+        const x1 = x * ca + z * sa;
+        const z1 = z * ca - x * sa;
+        const y2 = y * cb - z1 * sb;
+        const z2 = y * sb + z1 * cb;
+        const p = 3.2 / (3.2 + z2);
+        proj[3 * i] = cx + x1 * size * p;
+        proj[3 * i + 1] = cy - y2 * size * p;
+        proj[3 * i + 2] = z2;
+      }
+      const hue = k % 2 ? colors.text : colors.accent;
+      const e = s.e;
+      for (let pass = 0; pass < 2; pass++) {
+        const back = pass === 0;
+        c.setLineDash(back ? DASH : NO_DASH);
+        c.strokeStyle = rgba(hue, back ? 0.14 : 0.5);
+        c.beginPath();
+        for (let j = 0; j < e.length; j += 2) {
+          const a = 3 * e[j];
+          const b = 3 * e[j + 1];
+          if ((proj[a + 2] + proj[b + 2] > 0) !== back) continue;
+          c.moveTo(proj[a], proj[a + 1]);
+          c.lineTo(proj[b], proj[b + 1]);
+        }
+        c.stroke();
+      }
+      c.setLineDash(NO_DASH);
+      // Vertex marks on the polyhedra (the round solids have only edges).
+      if (!s.dots) continue;
+      const d = 1.6 * lw;
+      c.fillStyle = rgba(colors.accent, 0.55);
+      c.beginPath();
+      for (let i = 0; i < count; i++) if (proj[3 * i + 2] < 0.1) c.rect(proj[3 * i] - d, proj[3 * i + 1] - d, d * 2, d * 2);
+      c.fill();
+    }
+    // An axis triad in the corner, turning with the view (z up).
+    const len = unit * 0.055;
+    const ox = unit * 0.08;
+    const oy = h - unit * 0.08;
+    const ca = Math.cos(time * 0.2);
+    const sa = Math.sin(time * 0.2);
+    const cb = Math.cos(0.45);
+    const sb = Math.sin(0.45);
+    c.lineWidth = lw * 1.5;
+    c.font = `${Math.round(len * 0.32)}px sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    for (let axis = 0; axis < 3; axis++) {
+      const x = axis === 0 ? 1 : 0;
+      const y = axis === 2 ? 1 : 0;
+      const z = axis === 1 ? -1 : 0;
+      const x1 = x * ca + z * sa;
+      const z1 = z * ca - x * sa;
+      const y2 = y * cb - z1 * sb;
+      const hue = axis === 0 ? colors.danger ?? colors.accent : axis === 1 ? colors.accent : colors.text;
+      c.strokeStyle = rgba(hue, 0.55);
+      c.fillStyle = rgba(hue, 0.6);
+      c.beginPath();
+      c.moveTo(ox, oy);
+      c.lineTo(ox + x1 * len, oy - y2 * len);
+      c.stroke();
+      c.fillText(axis === 0 ? 'X' : axis === 1 ? 'Y' : 'Z', ox + x1 * len * 1.3, oy - y2 * len * 1.3);
+    }
+    c.textAlign = 'start';
+    c.textBaseline = 'alphabetic';
+  }
+
+  /** A technical drawing drawn stroke by stroke on a drafting grid: views, centre lines, hidden lines, dimensions. */
+  blueprint(c, w, h, time, colors) {
+    const { parts, arrows, labels, total, box } = blueprintDrawing();
+    fitBox(box, w, h, 0.84, FIT);
+    const s = FIT[0];
+    const ox = FIT[1];
+    const oy = FIT[2];
+    const lw = Math.max(1, w / 1400) * SIZE;
+    // The drafting grid: thin lines every 5 units, stronger every 25.
+    const step = s * 5;
+    c.lineWidth = Math.max(0.5, lw * 0.6);
+    for (let major = 0; major < 2; major++) {
+      c.strokeStyle = rgba(colors.accent, major ? 0.1 : 0.04);
+      c.beginPath();
+      for (let k = Math.floor(-ox / step); k * step + ox <= w; k++) {
+        if ((((k % 5) + 5) % 5 === 0) !== (major === 1)) continue;
+        c.moveTo(ox + k * step, 0);
+        c.lineTo(ox + k * step, h);
+      }
+      for (let k = Math.floor(-oy / step); k * step + oy <= h; k++) {
+        if ((((k % 5) + 5) % 5 === 0) !== (major === 1)) continue;
+        c.moveTo(0, oy + k * step);
+        c.lineTo(w, oy + k * step);
+      }
+      c.stroke();
+    }
+    // Draw for 18 s, hold 3 s, fade 1.5 s; the first frame already shows most of the drawing.
+    const DRAW = 18;
+    const cycle = DRAW + 4.5;
+    const phase = (time + DRAW * 0.7) % cycle;
+    const done = Math.min(1, phase / DRAW) * total;
+    c.globalAlpha = phase > DRAW + 3 ? Math.max(0, 1 - (phase - DRAW - 3) / 1.5) : 1;
+    c.lineCap = 'round';
+    for (let style = 0; style < 4; style++) {
+      c.lineWidth = lw * (style === 0 ? 1.8 : style === 2 ? 1 : 0.8);
+      if (style === 1) { DASH_DOT[0] = 10 * lw; DASH_DOT[1] = 3 * lw; DASH_DOT[2] = 1.5 * lw; DASH_DOT[3] = 3 * lw; }
+      if (style === 2) { DASH[0] = 4 * lw; DASH[1] = 3 * lw; }
+      c.setLineDash(style === 1 ? DASH_DOT : style === 2 ? DASH : NO_DASH);
+      c.strokeStyle = style === 0 ? rgba(colors.accent, 0.6) : style === 2 ? rgba(colors.accent, 0.4) : rgba(colors.text, style === 1 ? 0.28 : 0.35);
+      c.beginPath();
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (p.start >= done) break;
+        if (p.style !== style) continue;
+        const f = Math.min(1, (done - p.start) / p.len);
+        if (p.arc) {
+          c.moveTo(ox + s * (p.x1 + p.x2 * Math.cos(p.a0)), oy + s * (p.y1 + p.x2 * Math.sin(p.a0)));
+          c.arc(ox + s * p.x1, oy + s * p.y1, s * p.x2, p.a0, p.a0 + (p.a1 - p.a0) * f);
+        } else {
+          c.moveTo(ox + s * p.x1, oy + s * p.y1);
+          c.lineTo(ox + s * (p.x1 + (p.x2 - p.x1) * f), oy + s * (p.y1 + (p.y2 - p.y1) * f));
+        }
+      }
+      c.stroke();
+    }
+    c.setLineDash(NO_DASH);
+    // Arrowheads and dimension text, once their line is drawn.
+    const tip = s * 2.4;
+    c.fillStyle = rgba(colors.text, 0.45);
+    c.beginPath();
+    for (let i = 0; i < arrows.length; i++) {
+      const a = arrows[i];
+      const p = parts[a.after];
+      if (p.start + p.len > done) continue;
+      const x = ox + s * a.x;
+      const y = oy + s * a.y;
+      const cos = Math.cos(a.angle);
+      const sin = Math.sin(a.angle);
+      c.moveTo(x, y);
+      c.lineTo(x - cos * tip - sin * tip * 0.3, y - sin * tip + cos * tip * 0.3);
+      c.lineTo(x - cos * tip + sin * tip * 0.3, y - sin * tip - cos * tip * 0.3);
+      c.closePath();
+    }
+    c.fill();
+    c.font = `${Math.max(8, Math.round(s * 3.4))}px sans-serif`;
+    c.textAlign = 'center';
+    c.fillStyle = rgba(colors.text, 0.55);
+    for (let i = 0; i < labels.length; i++) {
+      const l = labels[i];
+      const p = parts[l.after];
+      if (p.start + p.len > done) continue;
+      if (l.vertical) {
+        c.setTransform(0, -1, 1, 0, ox + s * l.x, oy + s * l.y);
+        c.fillText(l.text, 0, 0);
+        c.setTransform(1, 0, 0, 1, 0, 0);
+      } else c.fillText(l.text, ox + s * l.x, oy + s * l.y);
+    }
+    c.textAlign = 'start';
+    // The pen: a glowing point at the end of the stroke being drawn.
+    if (done < total) {
+      let i = 0;
+      while (i < parts.length - 1 && parts[i].start + parts[i].len <= done) i++;
+      const p = parts[i];
+      const f = Math.min(1, (done - p.start) / p.len);
+      const x = ox + s * (p.arc ? p.x1 + p.x2 * Math.cos(p.a0 + (p.a1 - p.a0) * f) : p.x1 + (p.x2 - p.x1) * f);
+      const y = oy + s * (p.arc ? p.y1 + p.x2 * Math.sin(p.a0 + (p.a1 - p.a0) * f) : p.y1 + (p.y2 - p.y1) * f);
+      const r = s * 3;
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, rgba(colors.accent, 0.7));
+      g.addColorStop(1, rgba(colors.accent, 0));
+      c.fillStyle = g;
+      c.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** A cutter tracing machining paths: a zig-zag pocket with its finishing pass and a spiral round pocket. */
+  toolpath(c, w, h, time, colors) {
+    const { tool, paths, box } = toolpaths();
+    fitBox(box, w, h, 0.86, FIT);
+    const s = FIT[0];
+    const ox = FIT[1];
+    const oy = FIT[2];
+    const lw = Math.max(1, w / 1400) * SIZE;
+    // The stock and the pocket outlines to cut.
+    c.lineWidth = lw;
+    c.fillStyle = rgba(colors.text, 0.035);
+    c.strokeStyle = rgba(colors.text, 0.22);
+    c.beginPath();
+    c.rect(ox + s * box[0], oy + s * box[1], s * (box[2] - box[0]), s * (box[3] - box[1]));
+    c.fill();
+    c.stroke();
+    DASH[0] = 6 * lw;
+    DASH[1] = 4 * lw;
+    c.setLineDash(DASH);
+    c.strokeStyle = rgba(colors.accent, 0.3);
+    c.beginPath();
+    c.rect(ox + s * 8, oy + s * 18, s * 70, s * 64);
+    c.moveTo(ox + s * 152, oy + s * 50);
+    c.arc(ox + s * 122, oy + s * 50, s * 30, 0, Math.PI * 2);
+    c.stroke();
+    c.setLineDash(NO_DASH);
+    // Cut for 20 s, hold 2.5 s, fade 1.5 s; the first frame already shows a part-cut pocket.
+    const DRAW = 20;
+    const cycle = DRAW + 4;
+    const phase = (time + DRAW * 0.55) % cycle;
+    const f = Math.min(1, phase / DRAW);
+    c.globalAlpha = phase > DRAW + 2.5 ? Math.max(0, 1 - (phase - DRAW - 2.5) / 1.5) : 1;
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    for (let k = 0; k < paths.length; k++) {
+      const { xy, cum, total } = paths[k];
+      const target = f * total;
+      let lo = 0;
+      let hi = cum.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (cum[mid] <= target) lo = mid; else hi = mid - 1;
+      }
+      const t = lo < cum.length - 1 ? (target - cum[lo]) / Math.max(1e-9, cum[lo + 1] - cum[lo]) : 0;
+      const next = Math.min(lo + 1, cum.length - 1);
+      const tx = ox + s * (xy[2 * lo] + (xy[2 * next] - xy[2 * lo]) * t);
+      const ty = oy + s * (xy[2 * lo + 1] + (xy[2 * next + 1] - xy[2 * lo + 1]) * t);
+      c.beginPath();
+      c.moveTo(ox + s * xy[0], oy + s * xy[1]);
+      for (let i = 1; i <= lo; i++) c.lineTo(ox + s * xy[2 * i], oy + s * xy[2 * i + 1]);
+      c.lineTo(tx, ty);
+      // The cut floor (as wide as the tool), then the tool centre line on it.
+      c.lineWidth = tool * 2 * s;
+      c.strokeStyle = rgba(colors.accent, 0.12);
+      c.stroke();
+      c.lineWidth = lw;
+      c.strokeStyle = rgba(colors.accent, 0.5);
+      c.stroke();
+      // The cutter: a glow, its outline, a cross and chips flying round it.
+      const r = tool * s;
+      const g = c.createRadialGradient(tx, ty, 0, tx, ty, r * 2.6);
+      g.addColorStop(0, rgba(colors.accent, 0.6));
+      g.addColorStop(1, rgba(colors.accent, 0));
+      c.fillStyle = g;
+      c.fillRect(tx - r * 2.6, ty - r * 2.6, r * 5.2, r * 5.2);
+      c.lineWidth = lw * 1.4;
+      c.strokeStyle = rgba(colors.text, 0.6);
+      c.beginPath();
+      c.arc(tx, ty, r, 0, Math.PI * 2);
+      c.moveTo(tx - r * 0.6, ty);
+      c.lineTo(tx + r * 0.6, ty);
+      c.moveTo(tx, ty - r * 0.6);
+      c.lineTo(tx, ty + r * 0.6);
+      c.stroke();
+      if (f < 1) {
+        c.fillStyle = rgba(colors.text, 0.5);
+        c.beginPath();
+        for (let i = 0; i < 4; i++) {
+          const a = time * 9 + i * 1.7 + k;
+          const d = r * (1.3 + 0.4 * Math.sin(time * 5 + i));
+          c.rect(tx + Math.cos(a) * d - lw, ty + Math.sin(a) * d - lw, lw * 2, lw * 2);
+        }
+        c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** A triangle mesh surface rippling, seen in perspective from above. */
+  meshwave(c, w, h, time, colors) {
+    const pts = this.meshBuffer;
+    const span = 4.6;
+    const near = 0.9;
+    const dz = 0.32;
+    const horizon = h * 0.04;
+    const camera = 1.6;
+    const fx = w * 0.5;
+    const fy = h * 0.6;
+    const rx = Math.sin(time * 0.1) * 2;
+    for (let i = 0; i < MESH_ROWS; i++) {
+      const z = near + (MESH_ROWS - 1 - i) * dz;
+      for (let j = 0; j < MESH_COLS; j++) {
+        const x = (j / (MESH_COLS - 1) - 0.5) * 2 * span;
+        const d = Math.hypot(x - rx, z - 3.4);
+        const y = 0.26 * Math.sin(x * 1.1 + time * 0.7) * Math.cos(z * 0.9 - time * 0.45) + 0.12 * Math.sin(d * 2.4 - time * 1.4);
+        const k = 2 * (i * MESH_COLS + j);
+        pts[k] = w / 2 + (x / z) * fx;
+        pts[k + 1] = horizon + ((camera - y) / z) * fy;
+      }
+    }
+    const lw = Math.max(1, w / 1400) * SIZE;
+    c.lineJoin = 'round';
+    // Far rows first and faintest: one path per row (its edges, and the triangles down to the next row).
+    for (let i = 0; i < MESH_ROWS; i++) {
+      const depth = i / (MESH_ROWS - 1);
+      const row = 2 * i * MESH_COLS;
+      c.beginPath();
+      c.moveTo(pts[row], pts[row + 1]);
+      for (let j = 1; j < MESH_COLS; j++) c.lineTo(pts[row + 2 * j], pts[row + 2 * j + 1]);
+      if (i + 1 < MESH_ROWS) {
+        const below = row + 2 * MESH_COLS;
+        // One zig-zag between the rows draws the uprights and the diagonals; its direction
+        // alternates from row to row, so the triangles lean one way, then the other.
+        const first = i % 2 ? below : row;
+        const second = i % 2 ? row : below;
+        c.moveTo(pts[first], pts[first + 1]);
+        for (let j = 0; j < MESH_COLS; j++) {
+          if (j) c.lineTo(pts[first + 2 * j], pts[first + 2 * j + 1]);
+          c.lineTo(pts[second + 2 * j], pts[second + 2 * j + 1]);
+        }
+      }
+      c.lineWidth = lw * (0.6 + depth * 0.8);
+      c.strokeStyle = i % 4 === 3 ? rgba(colors.text, 0.04 + depth * 0.18) : rgba(colors.accent, 0.05 + depth * 0.3);
+      c.stroke();
+    }
+    // The far edge fades into the background.
+    const g = c.createLinearGradient(0, 0, 0, h * 0.3);
+    g.addColorStop(0, colors.bg);
+    g.addColorStop(1, rgba(colors.bg, 0));
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h * 0.3);
   }
 }

@@ -89,9 +89,18 @@ export class App {
     delete this.env.ELECTRON_RUN_AS_NODE;
     this.process = spawn(exe, args, { cwd: root, env: this.env, stdio: 'ignore' });
     this.exited = new Promise((resolve) => this.process.once('exit', resolve));
-    const target = await waitTarget(this.port, (item) => item.type === 'page' && !String(item.title).startsWith('popup-'), 60000);
-    this.main = await new Page(target).open();
+    // A popup window (the prewarmed menu) loads the same index.html and names itself "popup-<kind>" only once
+    // its script runs: until then it looks like the main page. A page that turns out to be one is passed over.
     const ready = `Boolean(window.__myopencad && document.querySelector('#toolbar .tool-button') && document.querySelector('#statusbar .status-item'))`;
+    const skip = [];
+    for (let attempt = 0; ; attempt++) {
+      const target = await waitTarget(this.port, (item) => item.type === 'page' && !skip.includes(item.id) && !/^(popup|doc)-/.test(String(item.title)), 60000);
+      const page = await new Page(target).open();
+      await page.waitFor(`/^(popup|doc)-/.test(document.title) || ${ready}`, { timeout: 30000 }).catch(() => {});
+      if (attempt < 10 && /^(popup|doc)-/.test(await page.eval('document.title').catch(() => ''))) { page.close(); skip.push(target.id); continue; }
+      this.main = page;
+      break;
+    }
     try {
       await this.main.waitFor(ready, { timeout: 40000 });
     } catch {

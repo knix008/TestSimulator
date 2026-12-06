@@ -63,8 +63,44 @@ export function localFeature(f, pose) {
   return { kind: f.kind, point: mat3(Rt, sub(f.point, pose.t)), dir: unit(mat3(Rt, f.dir)), xdir: unit(mat3(Rt, f.xdir ?? perpendicular(f.dir))), radius: f.radius };
 }
 
-/** The residuals of one joint between world features A and B (all zero when it holds). */
-export function jointResiduals(type, A, B, { offset = 0, angle = 0, drive = false, sense = 0 } = {}) {
+// ───────────────────────── joint limits
+
+/** Joints whose turn about the axis can be limited, and joints whose length (slide, distance) can be. */
+export const ANGLE_LIMITED = new Set(['revolute', 'cylindrical']);
+export const LENGTH_LIMITED = new Set(['slider', 'cylindrical', 'distance']);
+
+/** The limits of a joint's properties: { angle: [min, max] | null, length: [min, max] | null } (min ≤ max). */
+export function limitsOf(props = {}) {
+  const pair = (on, a, b) => { if (!on) return null; const x = Number(a); const y = Number(b); if (!Number.isFinite(x) || !Number.isFinite(y)) return null; return [Math.min(x, y), Math.max(x, y)]; };
+  const type = props.JointType;
+  return {
+    angle: ANGLE_LIMITED.has(type) ? pair(props.LimitAngle, props.AngleMin, props.AngleMax) : null,
+    length: LENGTH_LIMITED.has(type) ? pair(props.LimitLength, props.LengthMin, props.LengthMax) : null,
+  };
+}
+
+/** A value kept inside [min, max] (no limit: as it is). */
+export const clampTo = (value, range) => (range ? Math.min(range[1], Math.max(range[0], value)) : value);
+
+/** A driven joint value ('Angle' or 'Offset') held at the joint's limits. */
+export function clampJointValue(props, key, value) {
+  const lim = limitsOf(props);
+  return clampTo(value, key === 'Angle' ? lim.angle : lim.length);
+}
+
+/** How far a measured value is outside a range (0 inside), signed: below → value − min, above → value − max. */
+const outside = (v, r) => (v < r[0] ? v - r[0] : v > r[1] ? v - r[1] : 0);
+
+/**
+ * The residuals of one joint between world features A and B (all zero when it holds). `limits` ({ angle, length },
+ * see limitsOf): a driven value is held inside them; a free turn or slide gets one more residual that is zero inside
+ * the range and grows with the distance past it, so the solver stops the part at the limit.
+ */
+export function jointResiduals(type, A, B, { offset = 0, angle: angle0 = 0, drive = false, sense = 0, limits = null } = {}) {
+  const angLim = limits?.angle && ANGLE_LIMITED.has(type) ? limits.angle : null;
+  const lenLim = limits?.length && LENGTH_LIMITED.has(type) ? limits.length : null;
+  const angle = drive ? clampTo(angle0, angLim) : angle0;
+  if (drive && lenLim) offset = clampTo(offset, lenLim);
   const d = sub(B.point, A.point);
   const along = dot(d, A.dir);
   const perp = sub(d, scale(A.dir, along));
@@ -78,14 +114,23 @@ export function jointResiduals(type, A, B, { offset = 0, angle = 0, drive = fals
     const xr = add(scale(A.xdir, c), scale(cross(A.dir, A.xdir), s));
     return Math.atan2(dot(cross(xr, B.xdir), A.dir), dot(xr, B.xdir));
   };
+  // The free turn about A's axis from A's x direction (deg) and the free slide, against their limits.
+  const turnStop = () => { const t = Math.atan2(dot(cross(A.xdir, B.xdir), A.dir), dot(A.xdir, B.xdir)) / D; return [outside(t, angLim) * D]; };
+  const slideStop = () => [outside(along, lenLim)];
   switch (type) {
     case 'fixed': return [...sub(d, scale(A.dir, offset)), ...par, turn()];
-    case 'revolute': return [...par, ...perp, along - offset, ...(drive ? [turn()] : [])];
-    case 'cylindrical': return [...par, ...perp];
-    case 'slider': return [...par, ...perp, turn()];
+    case 'revolute': return [...par, ...perp, along - offset, ...(drive ? [turn()] : angLim ? turnStop() : [])];
+    // Driven (a simulation or a coupling sets them): a cylindrical joint holds its turn and slide, a slider its slide.
+    case 'cylindrical': return [...par, ...perp, ...(drive ? [along - offset, turn()] : [...(lenLim ? slideStop() : []), ...(angLim ? turnStop() : [])])];
+    case 'slider': return [...par, ...perp, turn(), ...(drive ? [along - offset] : lenLim ? slideStop() : [])];
     case 'ball': return [...d];
     case 'planar': return [...par, along - offset];
     case 'distance': {
+      if (lenLim && !drive) {
+        // A distance range (a stop or a rope): free inside [min, max].
+        const m = A.kind === 'plane' ? along : B.kind === 'plane' ? -dot(d, B.dir) : A.kind === 'axis' && B.kind === 'axis' ? len(perp) : len(d);
+        return [outside(m, lenLim)];
+      }
       if (A.kind === 'plane') return [along - offset];
       if (B.kind === 'plane') return [-dot(d, B.dir) - offset];
       if (A.kind === 'axis' && B.kind === 'axis') return [len(perp) - offset];

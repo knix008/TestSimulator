@@ -5,6 +5,7 @@ import { typeOf, P, defineType } from '../core/types.js';
 import { codeError } from '../core/document.js';
 import { compose, frameOf, normalizePlacement, placementFromFrame, placeShape, vnorm, vsub, vcross, vadd, vscale, vlen } from '../core/placement.js';
 import { STANDARD_PLANES, faceFrame } from './sketcher.js';
+import { ATTACH_MODES, attachedPlacementOf } from '../cad/attacher.js';
 import { pickEdges, pickFaces, shapeKind } from './part.js';
 import {
   L, solidFeature, combine, baseShape, resolveAxis, resolvePlane, firstSketchOf, vneg, vec3, rad, AXIS_KINDS, PLANE_KINDS,
@@ -204,7 +205,7 @@ export function stepTransforms(ctx, step, sketch) {
     const ax = resolveAxis(ctx, step.axis ?? 'Z', step.ref ?? null, sketch);
     const dir = vnorm(step.reversed ? vneg(ax.dir) : ax.dir);
     const total = step.angle ?? 360;
-    const each = Math.abs(total) >= 360 - 1e-9 ? total / n : n > 1 ? total / (n - 1) : 0;
+    const each = step.mode === 'Offset' ? (step.offset ?? 30) : Math.abs(total) >= 360 - 1e-9 ? total / n : n > 1 ? total / (n - 1) : 0;
     return Array.from({ length: n }, (_, i) => (i === 0 ? id[0] : (s) => s.rotate(each * i, ax.origin, dir)));
   }
   if (step.type === 'scale') {
@@ -299,14 +300,16 @@ solidFeature('pd.polarPattern', {
     ORIGINALS(),
     P('Axis', 'enum', 'Z', L('축', 'Axis', 'Polar pattern', { options: AXIS_KINDS, task: true })),
     P('AxisRef', 'linkSub', null, L('축 참조 (모서리·기준선)', 'Axis reference (edge, datum line)', 'Polar pattern')),
+    P('Mode', 'enum', 'OverallAngle', L('간격 방식', 'Mode', 'Polar pattern', { options: ['OverallAngle', 'Offset'] })),
     P('Angle', 'angle', 360, L('각도', 'Angle', 'Polar pattern', { min: -360, max: 360, task: true })),
+    P('OffsetAngle', 'angle', 30, L('사이 각', 'Offset angle', 'Polar pattern', { min: -360, max: 360 })),
     P('Occurrences', 'int', 3, L('개수', 'Occurrences', 'Polar pattern', { min: 1, max: 10000, task: true })),
     P('Reversed', 'bool', false, L('반대 방향', 'Reversed', 'Polar pattern')),
   ],
   children: transformChildren,
   build: (o, ctx) => {
     const p = o.props;
-    const step = { type: 'polar', axis: p.Axis, ref: p.AxisRef, angle: p.Angle, occurrences: p.Occurrences, reversed: p.Reversed };
+    const step = { type: 'polar', axis: p.Axis, ref: p.AxisRef, angle: p.Angle, mode: p.Mode, offset: p.OffsetAngle, occurrences: p.Occurrences, reversed: p.Reversed };
     return transformBuild(o, ctx, stepTransforms(ctx, step, firstSketchOf(ctx.doc, p.Originals)));
   },
 });
@@ -389,9 +392,15 @@ function attachedPlacement(ctx, p) {
       if (vlen(normal) < 1e-12) throw codeError('badReference', 'points in a line');
       return compose(placementFromFrame({ origin: a, xDir: vsub(b, a), normal: vnorm(normal) }), offset);
     }
-    default: return offset;
+    default:
+      // Every other attachment mode (tangent plane, normal to edge, Frenet frames, concentric, inertial …).
+      if (p.MapMode && p.MapMode !== 'Deactivated' && ATTACH_MODES.includes(p.MapMode)) return attachedPlacementOf(ctx, p.MapMode, p.Support, offset);
+      return offset;
   }
 }
+
+/** Attachment modes of datum planes and coordinate systems: the classic ones, then the attacher's others. */
+const PLANE_MODES = ['XY', 'XZ', 'YZ', 'FlatFace', 'ThreePoints', 'ObjectXY', ...ATTACH_MODES.filter((m) => !['FlatFace', 'ObjectXY', 'Deactivated'].includes(m)), 'Deactivated'];
 
 const attachProps = (modes, first) => [
   P('MapMode', 'enum', first, L('부착 방식', 'Map mode', ATTACH_GROUP, { options: modes, task: true })),
@@ -403,7 +412,7 @@ defineType('pd.datumPlane', {
   wb: 'partdesign', icon: 'pdDatumPlane', ko: '기준 평면', en: 'Datum plane', base: 'DatumPlane', placement: false,
   tipKo: '스케치와 대칭·구배의 기준으로 쓰는 평면을 만듭니다.', tipEn: 'Makes a plane to sketch on and to mirror or draft about.',
   view: DATUM_VIEW,
-  props: [...attachProps(['XY', 'XZ', 'YZ', 'FlatFace', 'ThreePoints', 'ObjectXY', 'Deactivated'], 'XY'), P('Size', 'length', 20, L('표시 크기', 'Display size', 'Datum', { min: 1e-3 }))],
+  props: [...attachProps(PLANE_MODES, 'XY'), P('Size', 'length', 20, L('표시 크기', 'Display size', 'Datum', { min: 1e-3 }))],
   build: (o, ctx) => {
     const placement = attachedPlacement(ctx, o.props);
     const f = frameOf(placement);
@@ -474,7 +483,7 @@ defineType('pd.localCS', {
   wb: 'partdesign', icon: 'pdLocalCS', ko: '로컬 좌표계', en: 'Local coordinate system', base: 'LocalCS', placement: false,
   tipKo: '참조로 쓰는 좌표계(원점과 세 축)를 만듭니다.', tipEn: 'Makes a coordinate system (an origin and three axes) to use as a reference.',
   view: DATUM_VIEW,
-  props: [...attachProps(['XY', 'XZ', 'YZ', 'FlatFace', 'ThreePoints', 'ObjectXY', 'Deactivated'], 'XY'), P('Size', 'length', 10, L('표시 크기', 'Display size', 'Datum', { min: 1e-3 }))],
+  props: [...attachProps(PLANE_MODES, 'XY'), P('Size', 'length', 10, L('표시 크기', 'Display size', 'Datum', { min: 1e-3 }))],
   build: (o, ctx) => {
     const placement = attachedPlacement(ctx, o.props);
     const f = frameOf(placement);

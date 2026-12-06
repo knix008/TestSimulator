@@ -161,6 +161,25 @@ fn paths_exist(paths: Vec<PathBuf>) -> Vec<bool> {
     paths.iter().map(|path| path.exists()).collect()
 }
 
+/// The change stamps of files ([modified ms, length], null for a missing file): the script editor polls them to
+/// read a linked .scad file again after another program saved it.
+#[tauri::command]
+fn file_stamps(paths: Vec<PathBuf>) -> Vec<Option<(u64, u64)>> {
+    paths
+        .iter()
+        .map(|path| {
+            let meta = std::fs::metadata(path).ok()?;
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            Some((modified, meta.len()))
+        })
+        .collect()
+}
+
 /// Where data files live (tests point this elsewhere).
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("MYOPENCAD_DATA_DIR") {
@@ -373,6 +392,17 @@ async fn open_external(target: String) -> Result<(), String> {
 #[tauri::command]
 async fn list_files(dir: PathBuf, extensions: Vec<String>) -> Result<Vec<PathBuf>, String> {
     blocking(move || Ok(files::list_files(&dir, &extensions, 5000))).await
+}
+
+/// Deletes a macro file (Macros dialog). Only a macro file inside the user's macro folder: anything
+/// else is refused (files::macro_file_inside).
+#[tauri::command]
+async fn delete_macro_file(folder: PathBuf, path: PathBuf) -> Result<(), String> {
+    blocking(move || {
+        let file = files::macro_file_inside(&folder, &path)?;
+        std::fs::remove_file(&file).map_err(|error| tr!("매크로를 지울 수 없습니다: {error}", "The macro cannot be deleted: {error}"))
+    })
+    .await
 }
 
 
@@ -780,6 +810,7 @@ pub fn run() {
             write_text_file,
             write_base64_file,
             paths_exist,
+            file_stamps,
             import_background,
             remove_background,
             allow_background,
@@ -792,6 +823,7 @@ pub fn run() {
             tutorial_video,
             open_external,
             list_files,
+            delete_macro_file,
             open_popup,
             popup_ready,
             window_drag,

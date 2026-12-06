@@ -1,0 +1,92 @@
+/* The CSG script editor at the left of the 3D view, its find bar, animation panel and the cheat sheet. */
+.view-host.scad-editing > .viewport-host,
+.view-host.scad-editing > .sheet-host { margin-left: var(--scad-editor-w, 440px); }
+.scad-editor[hidden] { display: none !important; }
+.scad-editor {
+  position: absolute; left: 0; bottom: 0; top: 0; z-index: 5; width: var(--scad-editor-w, 440px);
+  display: flex; flex-direction: column; min-height: 0; background: var(--panel); color: var(--text);
+  border-right: 1px solid var(--border); box-shadow: 2px 0 8px var(--shadow, rgba(0, 0, 0, 0.12));
+  --scad-lh: 18px; --scad-font: Consolas, "D2Coding", Menlo, monospace;
+}
+.scad-head { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--border); background: var(--toolbar, var(--panel)); flex: none; min-width: 0; }
+.scad-title { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; font-weight: 600; overflow: hidden; white-space: nowrap; }
+.scad-title > span, .scad-title small { overflow: hidden; text-overflow: ellipsis; }
+.scad-title small { color: var(--muted); font-weight: 400; }
+.scad-tools { display: flex; align-items: center; gap: 1px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.scad-sep { width: 1px; align-self: stretch; margin: 3px 3px; background: var(--border); }
+.scad-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text); cursor: pointer; flex: none; }
+.scad-btn:hover { background: var(--hover); }
+.scad-btn[aria-pressed="true"] { background: var(--soft-accent, var(--hover)); border-color: var(--accent); }
+.scad-btn .icon { width: 18px; height: 18px; }
+.scad-input { height: 24px; min-width: 0; padding: 0 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; }
+.scad-input:focus { outline: none; border-color: var(--accent); }
+
+.scad-find { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 4px 6px; border-bottom: 1px solid var(--border); flex: none; }
+.scad-find[hidden] { display: none; }
+.scad-find .scad-input { flex: 1 1 120px; }
+.scad-count { min-width: 44px; text-align: center; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+
+.scad-body { flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--surface); }
+.scad-gutter { flex: none; width: 46px; overflow: hidden; background: var(--surface2, var(--panel)); border-right: 1px solid var(--hairline, var(--border)); }
+.scad-gutter-in { padding: 6px 0; font: 12.5px/var(--scad-lh) var(--scad-font); color: var(--muted); text-align: right; will-change: transform; }
+.scad-gutter .ln { height: var(--scad-lh); padding-right: 6px; position: relative; font-variant-numeric: tabular-nums; }
+.scad-gutter .ln.mark::before { content: ""; position: absolute; left: 4px; top: 4px; width: 10px; height: 10px; border-radius: 50%; }
+.scad-gutter .ln.error { color: var(--danger); font-weight: 700; }
+.scad-gutter .ln.error::before { background: var(--danger); }
+.scad-gutter .ln.warning { color: var(--warning); }
+.scad-gutter .ln.warning::before { background: var(--warning); border-radius: 2px; transform: rotate(45deg) scale(0.85); }
+.scad-code { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.scad-hl, .scad-text { margin: 0; padding: 6px 8px; font: 12.5px/var(--scad-lh) var(--scad-font); tab-size: 2; letter-spacing: 0; white-space: pre; border: 0; }
+.scad-hl { position: absolute; left: 0; top: 0; min-width: 100%; pointer-events: none; color: var(--text); will-change: transform; }
+.scad-row { min-height: var(--scad-lh); }
+.scad-row.error { background: color-mix(in srgb, var(--danger) 14%, transparent); text-decoration: underline wavy color-mix(in srgb, var(--danger) 70%, transparent); text-underline-offset: 3px; }
+.scad-row.warning { background: color-mix(in srgb, var(--warning) 12%, transparent); }
+.scad-text { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; outline: none; overflow: auto; background: transparent; color: transparent; caret-color: var(--text); }
+.scad-text::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); color: transparent; }
+.tok-comment { color: #6a8a5a; font-style: italic; }
+.tok-string, .tok-path { color: #b5552b; }
+.tok-number { color: #0f7f8f; }
+.tok-keyword { color: #8a3fb8; font-weight: 600; }
+.tok-constant { color: #b8306a; }
+.tok-module { color: #2a62c9; }
+.tok-function { color: #9a6a00; }
+.tok-special { color: #c0392b; }
+.tok-operator, .tok-bracket { color: var(--muted); }
+.tok-modifier { color: #e0302a; font-weight: 700; }
+:root[data-mode="dark"] .tok-comment { color: #87a878; }
+:root[data-mode="dark"] .tok-string, :root[data-mode="dark"] .tok-path { color: #e3a07a; }
+:root[data-mode="dark"] .tok-number { color: #6fd3dd; }
+:root[data-mode="dark"] .tok-keyword { color: #c99af0; }
+:root[data-mode="dark"] .tok-constant { color: #f08ab5; }
+:root[data-mode="dark"] .tok-module { color: #7fb0ff; }
+:root[data-mode="dark"] .tok-function { color: #e8c35e; }
+:root[data-mode="dark"] .tok-special { color: #ff8a7a; }
+.tok-match { outline: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 2px; }
+.tok-hit { background: color-mix(in srgb, #f5c518 45%, transparent); border-radius: 2px; }
+.scad-row.current .tok-hit { background: color-mix(in srgb, #ff9f1a 65%, transparent); }
+
+.scad-anim { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-top: 1px solid var(--border); background: var(--toolbar, var(--panel)); }
+.scad-anim[hidden] { display: none; }
+.scad-anim-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.scad-anim-row label { display: inline-flex; align-items: center; gap: 4px; }
+.scad-anim-t { flex: 1; font-family: var(--scad-font); }
+.scad-anim-t input { flex: 1; min-width: 80px; accent-color: var(--accent); }
+.scad-anim-row output { min-width: 120px; font: 12px var(--scad-font); color: var(--muted); font-variant-numeric: tabular-nums; }
+.scad-num { width: 58px; text-align: center; }
+.scad-status { flex: none; display: flex; gap: 10px; align-items: center; min-width: 0; height: 22px; padding: 0 8px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.scad-status .scad-msg { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.scad-resize { position: absolute; right: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 2; }
+.scad-resize:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+
+.scad-cheat-back { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.28); }
+.scad-cheat { width: min(920px, 92vw); max-height: 86vh; display: flex; flex-direction: column; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 40px var(--shadow, rgba(0, 0, 0, 0.3)); }
+.scad-cheat-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.scad-cheat-head small { flex: 1; color: var(--muted); }
+.scad-cheat-close .icon { color: var(--danger); }
+.scad-cheat-body { overflow: auto; padding: 10px 12px; columns: 2 380px; column-gap: 18px; }
+.scad-cheat-body section { break-inside: avoid; margin-bottom: 12px; }
+.scad-cheat-body h4 { margin: 0 0 4px; font-size: 12.5px; color: var(--accent); }
+.scad-cheat-item { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; width: 100%; padding: 3px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left; cursor: pointer; font: inherit; font-size: 12px; }
+.scad-cheat-item:hover { background: var(--hover); }
+.scad-cheat-item code { font-family: var(--scad-font); white-space: pre-wrap; word-break: break-word; }
+.scad-cheat-item span { color: var(--muted); }

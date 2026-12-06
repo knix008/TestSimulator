@@ -175,9 +175,61 @@ pub fn list_files(dir: &Path, extensions: &[String], limit: usize) -> Vec<PathBu
     out
 }
 
+/// Extensions of macro files (Python, the macro-file filter, JavaScript).
+pub const MACRO_EXTENSIONS: [&str; 3] = ["py", "fcmacro", "js"];
+
+/// The macro file `file` when it is a macro file (by extension) inside `folder` (at any depth), after
+/// resolving links and `..`; an error for anything else. Guards the macro delete command.
+pub fn macro_file_inside(folder: &Path, file: &Path) -> Result<PathBuf, String> {
+    if folder.as_os_str().is_empty() {
+        return Err(tr!("매크로 폴더가 없습니다.", "There is no macro folder."));
+    }
+    let root = fs::canonicalize(folder).map_err(|error| tr!("매크로 폴더를 찾을 수 없습니다: {error}", "The macro folder cannot be found: {error}"))?;
+    let meta = fs::symlink_metadata(file).map_err(|error| tr!("파일을 찾을 수 없습니다: {error}", "The file cannot be found: {error}"))?;
+    if !meta.is_file() {
+        return Err(tr!("매크로 파일이 아닙니다: {}", "Not a macro file: {}", file.display()));
+    }
+    let real = fs::canonicalize(file).map_err(|error| tr!("파일을 찾을 수 없습니다: {error}", "The file cannot be found: {error}"))?;
+    let extension = real.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if !MACRO_EXTENSIONS.contains(&extension.as_str()) {
+        return Err(tr!("매크로 파일이 아닙니다: {}", "Not a macro file: {}", file.display()));
+    }
+    if real == root || !real.starts_with(&root) {
+        return Err(tr!("매크로 폴더 밖의 파일은 지울 수 없습니다: {}", "Files outside the macro folder cannot be deleted: {}", file.display()));
+    }
+    Ok(real)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn macro_delete_guard_takes_only_macro_files_inside_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let macros = dir.path().join("macros");
+        fs::create_dir_all(macros.join("sub")).unwrap();
+        fs::write(macros.join("a.py"), "print(1)").unwrap();
+        fs::write(macros.join("sub/b.FCMacro"), "").unwrap();
+        fs::write(macros.join("c.js"), "").unwrap();
+        fs::write(macros.join("notes.txt"), "").unwrap();
+        fs::write(dir.path().join("outside.py"), "").unwrap();
+        assert!(macro_file_inside(&macros, &macros.join("a.py")).is_ok());
+        assert!(macro_file_inside(&macros, &macros.join("sub/b.FCMacro")).is_ok());
+        assert!(macro_file_inside(&macros, &macros.join("c.js")).is_ok());
+        // Not a macro, outside the folder (also by ..), a folder, missing, no folder at all.
+        assert!(macro_file_inside(&macros, &macros.join("notes.txt")).is_err());
+        assert!(macro_file_inside(&macros, &dir.path().join("outside.py")).is_err());
+        assert!(macro_file_inside(&macros, &macros.join("../outside.py")).is_err());
+        assert!(macro_file_inside(&macros, &macros.join("sub")).is_err());
+        assert!(macro_file_inside(&macros, &macros.join("gone.py")).is_err());
+        assert!(macro_file_inside(Path::new(""), &macros.join("a.py")).is_err());
+        // A folder given as a file's sibling prefix ("macros2" is not inside "macros").
+        let twin = dir.path().join("macros2");
+        fs::create_dir_all(&twin).unwrap();
+        fs::write(twin.join("d.py"), "").unwrap();
+        assert!(macro_file_inside(&macros, &twin.join("d.py")).is_err());
+    }
 
     #[test]
     fn list_files_finds_sources_and_skips_build_folders() {

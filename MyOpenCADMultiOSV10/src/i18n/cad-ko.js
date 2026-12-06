@@ -10,6 +10,7 @@ export default {
   'error.sample': '예제를 만들지 못했습니다',
   'error.command': '명령을 실행하지 못했습니다',
   'error.docWindow': '문서 창을 열지 못했습니다',
+  'error.clipboard': '클립보드를 쓰지 못했습니다',
 
   'tutorial.chapter.start': '시작 화면',
   'tutorial.chapter.model': '모델 살펴보기',

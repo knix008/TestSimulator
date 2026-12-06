@@ -100,6 +100,6 @@ difference() {
 
 ## Next steps
 
-- Open the 56 **samples** on the start page. Each is built by code; double-click the features in the tree to change their values.
+- Open the 84 **samples** on the start page. Each is built by code; double-click the features in the tree to change their values.
 - The [workbenches](UsersGuide.en.md#workbenches) chapter of the user's guide covers every tool of Part, Sketcher, Part Design, CSG scripts, Draft, Mesh, Points, Surface, BIM, Reverse engineering, Assembly, Technical drawing, CAM, FEM, Material, Inspection and Robot.
 - In the console (Ctrl+\`) build models with scripts such as `app.create('part.sphere')`, and record your work as a macro.

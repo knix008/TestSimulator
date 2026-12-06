@@ -889,6 +889,10 @@ html.is-viewer #app, html.is-viewer #app:not(:empty) { display: block; min-width
 .viewer-find output { min-width: 44px; text-align: right; color: var(--muted); font-size: 0.9em; white-space: nowrap; }
 .viewer-find .icon-button { width: 26px; height: 26px; }
 .viewer-speed { display: inline-flex; align-items: center; gap: 4px; }
+.viewer-font { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.viewer-font .icon-button { width: 28px; height: 28px; }
+.viewer-font-value { min-width: 48px; padding: 2px 4px; border: 0; background: none; color: var(--text); font-variant-numeric: tabular-nums; cursor: pointer; }
+.viewer-font-value:hover { color: var(--accent); }
 .viewer-speed .icon { color: var(--muted); }
 .viewer-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bg); display: block; }
 .viewer-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; color: var(--muted); max-width: 640px; }
@@ -1673,6 +1677,13 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .start-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; font-size: 0.92em; }
 .start-controls .start-speed { flex: 0 1 300px; margin: 0; min-width: 200px; }
 .start-controls .start-speed > span { white-space: nowrap; }
+/* Two full lines at any width: the two buttons, "random" and the interval, then the two sliders side by side. */
+.start-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; }
+.start-controls > * { min-width: 0; order: 1; }
+.start-controls > .start-btn { justify-content: center; }
+.start-controls .start-speed { grid-column: span 2; order: 2; min-width: 0; flex: none; }
+.start-controls > .start-interval select { flex: 1; min-width: 0; }
+.start-controls > .start-check, .start-controls > .start-interval { justify-content: center; }
 .start-foot { background: color-mix(in srgb, var(--surface) var(--start-card-alpha), transparent); }
 .start-foot > .icon { width: 15px; height: 15px; }
 

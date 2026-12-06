@@ -21,7 +21,7 @@ export const POPUPS = {
   error: { width: 720, height: 500 },
   progress: { width: 480, height: 180 },
   recent: { width: 800, height: 510 },
-  print: { width: 1240, height: 760 },
+  print: { width: 1240, height: 860 },
   menu: { width: 300, height: 200 },
   theme: { width: 620, height: 680 },
   welcome: { width: 640, height: 470 },
@@ -217,7 +217,10 @@ export class PopupHost {
     const shield = document.createElement('div');
     shield.className = 'web-popup-shield';
     shield.addEventListener('pointerdown', () => this.hideMenu());
-    shield.addEventListener('contextmenu', (event) => { event.preventDefault(); this.hideMenu(); });
+    // The 3D view opens its menu when the right button comes up; the browser's contextmenu event of that same
+    // click then lands on this new shield and must not close the menu it just opened.
+    const born = performance.now();
+    shield.addEventListener('contextmenu', (event) => { event.preventDefault(); if (performance.now() - born > 400) this.hideMenu(); });
     frame.before(shield);
     frame.shield = shield;
   }

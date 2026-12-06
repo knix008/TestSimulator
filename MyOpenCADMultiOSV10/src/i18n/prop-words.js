@@ -48,9 +48,23 @@ const GROUP_KO = {
   Analysis: '해석', Material: '재료', 'Custom values': '사용자 값', Constraint: '구속 조건', Displacement: '변위', Force: '힘',
   Pressure: '압력', Gravity: '중력', Temperature: '온도', 'Heat flux': '열유속', Convection: '대류', Solver: '해석기',
   Mechanical: '기계적 성질', Thermal: '열적 성질', Appearance: '모양', Assignment: '적용 대상',
+  'Nonlinear material': '비선형 재료', Electromagnetic: '전자기 성질', Transient: '과도 해석', Nonlinear: '비선형 해석', Harmonic: '조화 응답',
+  Contact: '접촉', Spring: '스프링', 'Heat source': '발열', Rotation: '회전', Load: '하중', Transform: '좌표계', Electric: '전기',
+  Magnetic: '자기', Velocity: '속도', Flow: '유동', Fluid: '유체', Beam: '보', Shell: '셸', Group: '그룹', Clip: '자르기', Cut: '단면',
+  Contours: '등값면', Arrows: '화살표', Warp: '변형 형상', Probe: '점 값', Calculator: '수식', Combination: '조합',
   // Inspection, robot
   Deviation: '편차', Check: '검사', Robot: '로봇', Joints: '관절', Kinematics: '기구학', Limits: '한계', Waypoint: '경유점',
   Trajectory: '궤적',
+  // Sheet metal
+  'Sheet metal': '판금', Bend: '굽힘', Relief: '릴리프', Unfold: '펼치기', Hem: '헤밍', Corner: '모서리', 'Form tool': '성형 도구', Jog: '단차', Junction: '이음매',
+  // Render
+  Camera: '카메라', Picture: '그림', Background: '배경', 'Sun and sky': '해와 하늘', Ground: '바닥', Turntable: '턴테이블', Contents: '구성 요소',
+  Look: '겉모습', Emission: '발광', Texture: '텍스처', Light: '조명', Lens: '렌즈',
+  // Image, plot
+  Image: '그림', 'Real size': '실제 크기', Labels: '이름표', Axes: '축', Legend: '범례', Series: '계열',
+  // Part, Part Design additions
+  Fragments: '조각', Slice: '자르기', Join: '벽 잇기', Filter: '거르기', 'Shape builder': '모양 만들기', Solid: '입체', 'Cross sections': '여러 단면',
+  Defeaturing: '특징 제거', Measure: '측정', Gear: '기어', Sprocket: '스프로킷', Shaft: '축', 'Shaft loads': '축 하중', Split: '평면 자르기',
 };
 
 /** Enum choices in Korean. Values that stay as they are (axes, planes, units, sizes) are in KEEP below. */
@@ -109,10 +123,22 @@ const OPTION_KO = {
   Bonded: '접착', Contact: '접촉', 'von Mises stress': '폰 미제스 응력', Displacement: '변위', 'Displacement X': '변위 X',
   'Displacement Y': '변위 Y', 'Displacement Z': '변위 Z', 'Max principal stress': '최대 주응력',
   'Min principal stress': '최소 주응력', 'Safety factor': '안전율', Temperature: '온도', 'Mode shape': '모드 형상',
+  Buckling: '선형 좌굴', 'Transient thermal': '과도 열', 'Thermo-mechanical': '열-구조 연성', Nonlinear: '비선형', Harmonic: '조화 응답',
+  Electrostatic: '정전기', 'Current flow': '전류 흐름', Flow: '점성 유동', Magnetostatic: '정자기 (2D)', Cylindrical: '원통 좌표계',
+  'Plane stress': '평면 응력', 'Plane strain': '평면 변형률', Axisymmetric: '축대칭', Linear: '선형 합', 'Envelope max': '최대 포락선',
+  'Envelope min': '최소 포락선', SRSS: '제곱합 제곱근', 'Magnetic potential': '자기 벡터 퍼텐셜', 'Magnetic flux density': '자속 밀도',
+  // Render: texture projections
+  uv: '면 좌표 (없으면 세 방향)', triplanar: '세 방향 투영', spherical: '구면 투영',
   // Robot
   generic6: '일반 6축', compact6: '소형 6축', joint: '관절 이동', linear: '직선 이동',
   // View
   'Flat Lines': '면과 선', Shaded: '음영', Wireframe: '와이어프레임',
+  // Attachment modes (the attacher), pattern, pad, pipe and helix modes
+  Translate: '원점만 옮기기', ObjectXZ: '객체 XZ', ObjectYZ: '객체 YZ', TangentPlane: '면에 접하는 평면', NormalToEdge: '곡선에 수직',
+  FrenetNB: '프레네 NB', FrenetTN: '프레네 TN', FrenetTB: '프레네 TB', Concentric: '원과 동심', SectionOfRevolution: '회전 단면',
+  ThreePointsPlane: '세 점 평면', ThreePointsNormal: '세 점에 수직', InertialCS: '관성 좌표계', OZX: '원점·Z·X 맞춤', OZY: '원점·Z·Y 맞춤',
+  OXY: '원점·X·Y 맞춤', OXZ: '원점·X·Z 맞춤', OYZ: '원점·Y·Z 맞춤', OYX: '원점·Y·X 맞춤', OverallAngle: '전체 각도', UpToShape: '모양까지',
+  Auxiliary: '보조 경로', Binormal: '고정 종법선', Synchronized: '동기화', Frozen: '고정 복사', Detached: '분리', Bearings: '베어링 두 개', Cantilever: '외팔보', 'Profile frame': '단면 그대로', 'Custom frame': '방향 지정', 'Reference frame': '참조 좌표계', Constant: '그대로', Multisection: '여러 단면', 'height-turns-growth': '높이·바퀴 수·반지름 증가',
 };
 
 /** Length units shown as they are in both languages. */
@@ -132,7 +158,7 @@ const OPTION_EN = {
   'von Mises stress': 'von Mises stress', generic6: 'Generic 6-axis', compact6: 'Compact 6-axis', vbit: 'V-bit',
   endmill: 'End mill', Cutlines: 'Cut lines', Cutfaces: 'Cut faces', Dashdot: 'Dash-dot', RectoVerso: 'Both sides',
   ortho: 'Orthogonal', FlatFace: 'Flat face', H_Axis: 'Horizontal axis', V_Axis: 'Vertical axis', N_Axis: 'Normal axis',
-  'pitch-height': 'Pitch and height', 'pitch-turns': 'Pitch and turns', 'height-turns': 'Height and turns',
+  'pitch-height': 'Pitch and height', 'pitch-turns': 'Pitch and turns', 'height-turns': 'Height and turns', 'height-turns-growth': 'Height, turns and growth',
   DistanceX: 'Horizontal distance', DistanceY: 'Vertical distance', 'Middle-Center': 'Middle center',
   model: 'Model origin', stockTopCenter: 'Stock top center', stockTopCorner: 'Stock top corner',
   stockBottomCorner: 'Stock bottom corner', SurfaceFinish: 'Surface finish (basic)', SurfaceMachined: 'Material removal',
@@ -172,6 +198,29 @@ export function optionName(value, lang) {
   if (isKo(lang)) return OPTION_KO[s] ?? s;
   return OPTION_EN[s] ?? humanize(s);
 }
+
+// Drawing, BIM, assembly, CAM, surface, robot, inspection, reverse engineering and material additions.
+Object.assign(GROUP_KO, {
+  Break: '끊기', Cosmetic: '보조 도형', Highlight: '강조', Area: '면적', 'Curtain wall': '커튼월', Profile: '단면 형상', Frame: '골조', Fence: '울타리',
+  Truss: '트러스', Layers: '층', Terrain: '지형', Project: '프로젝트', Reference: '참조', 'Panel cut': '패널 재단', Sheet: '시트', Coupling: '연동',
+  Motion: '동작', Slot: '슬롯', 'V-carve': 'V 조각', Custom: '사용자 정의', Boundary: '경계', 'Axis map': '회전축 매핑', 'Z correction': '높이 보정',
+  Curve: '곡선', Inspection: '검사', Components: '구성 요소', Polygon: '다각형', Fluid: '유체', Electromagnetic: '전자기',
+  Probe: '탐침', Array: '배열', Trajectory: '궤적', Site: '대지',
+});
+Object.assign(OPTION_KO, {
+  'ANSI A': 'ANSI A 용지', 'ANSI B': 'ANSI B 용지', 'ANSI C': 'ANSI C 용지', 'ANSI D': 'ANSI D 용지', 'ANSI E': 'ANSI E 용지',
+  Angle3: '세 점 각도', ArcLength: '호 길이', ExtentX: '가로 전체 길이', ExtentY: '세로 전체 길이',
+  threadmill: '나사 밀', tap: '탭', heavy6: '대형 6축', light6: '경량 6축',
+  IPE200: 'I형강 IPE200', IPE300: 'I형강 IPE300', HEA200: 'H형강 HEA200', HEA300: 'H형강 HEA300', UPN200: '채널 UPN200', L100x10: '앵글 L100x10', T100: 'T형강 T100', CHS168x8: '원형 강관 CHS168x8',
+  Round100: '원형 100', Rect200x300: '사각 200x300', Pratt: '프랫', Howe: '하우', Warren: '워런', Millimetre: '밀리미터', Metre: '미터',
+  Gears: '기어', Belt: '벨트', RackPinion: '랙과 피니언', Screw: '나사', on: '선 위', Stretch: '늘림', Coons: '쿤스', Curved: '곡면',
+  Spline: '스플라인', Polyline: '꺾은선', Keep: '그대로',
+});
+Object.assign(OPTION_EN, { heavy6: 'Heavy 6-axis', light6: 'Light 6-axis', Angle3: 'Angle by three points', ArcLength: 'Arc length', ExtentX: 'Horizontal extent', ExtentY: 'Vertical extent', RackPinion: 'Rack and pinion', threadmill: 'Thread mill', on: 'On the line', Round100: 'Round 100', Rect200x300: 'Rectangle 200x300' });
+
+// Stock from an existing solid (CAM) and robots read from a URDF file.
+Object.assign(OPTION_KO, { solid: '기존 입체', urdf: 'URDF 로봇' });
+Object.assign(OPTION_EN, { solid: 'Existing solid', urdf: 'URDF robot' });
 
 /** The dictionaries, for the tests. */
 export const PROP_WORDS = { GROUP_KO, OPTION_KO, OPTION_EN };

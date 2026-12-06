@@ -1,6 +1,7 @@
 // Beam and shell structures (src/cad/fem/structure.js) against closed-form answers: Euler buckling of pinned and
 // clamped-free columns, a beam cantilever's tip deflection in both bending planes and its first natural frequency,
-// section properties, a simply supported plate under pressure (Kirchhoff), and a mixed beam + shell model.
+// section properties, a simply supported plate under pressure (Kirchhoff) and pressed in its plane (plate buckling,
+// k = 4), and a mixed beam + shell model.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { beamSection, structureStudy } from '../../src/cad/fem/structure.js';
@@ -94,6 +95,30 @@ test('shell plate: simply supported square under pressure vs the Kirchhoff solut
   within(w, exact, 0.05, 'plate centre deflection');
   within(-r.appliedForce[2], q * a * a, 1e-9, 'total pressure load');
   console.log(`  plate: ${w.toFixed(4)} mm vs ${exact.toFixed(4)} mm (${pct(w, exact)}), ${r.nn} nodes, ${Date.now() - t0} ms`);
+});
+
+test('shell buckling: a simply supported square plate pressed along x vs σcr = kπ²E/(12(1−ν²))(t/b)², k = 4', () => {
+  const b = 100, t = 1, F = 1000, mat = { E: 200000, nu: 0.3, density: 7850 };
+  const m = plate(b, 16);
+  const edge = (p, q, dofs) => ({ segments: [[p, q]], dofs });
+  const t0 = Date.now();
+  // w = 0 on every edge (simply supported); u = 0 on x = 0 and v = 0 at a corner (no rigid motion in the plane).
+  const r = structureStudy({
+    kind: 'buckling', modes: 2, shells: [{ ...m, thickness: t, material: mat }],
+    fixtures: [edge([0, 0, 0], [b, 0, 0], [2]), edge([0, b, 0], [b, b, 0], [2]), edge([0, 0, 0], [0, b, 0], [0, 2]), edge([b, 0, 0], [b, b, 0], [2]), { points: [[0, 0, 0]], dofs: [1] }],
+    loads: [{ segments: [[[b, 0, 0], [b, b, 0]]], force: [-F, 0, 0] }],
+  });
+  assert.ok(r.ok, r.error);
+  const scr = (4 * Math.PI ** 2 * mat.E) / (12 * (1 - mat.nu ** 2)) * (t / b) ** 2;
+  const exact = (scr * t * b) / F;
+  within(r.loadFactors[0], exact, 0.05, 'first buckling load factor');
+  // The second mode has two half waves along x: k = (2 + 1/2)² = 6.25.
+  within(r.loadFactors[1], exact * 6.25 / 4, 0.05, 'second buckling load factor');
+  // The mode is out of the plane, largest in the middle.
+  const shape = r.bucklingShapes[0];
+  let wz = 0, wxy = 0; for (let n = 0; n < r.nn; n++) { wz = Math.max(wz, Math.abs(shape[3 * n + 2])); wxy = Math.max(wxy, Math.hypot(shape[3 * n], shape[3 * n + 1])); }
+  assert.ok(wz > 100 * wxy, `out-of-plane mode (w ${wz}, in-plane ${wxy})`);
+  console.log(`  plate buckling: λ ${r.loadFactors[0].toFixed(4)} vs ${exact.toFixed(4)} (${pct(r.loadFactors[0], exact)}), σcr ${(r.loadFactors[0] * F / (b * t)).toFixed(3)} MPa vs ${scr.toFixed(3)} MPa, ${r.nn} nodes, ${Date.now() - t0} ms`);
 });
 
 test('modal: beam cantilever first natural frequency', () => {

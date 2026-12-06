@@ -118,7 +118,15 @@ export function addFeature(doc, type, props = {}, { label = null, body = null } 
     const solid = isSolidFeature(type);
     const tip = bodyObj.props.Tip ?? bodyObj.props.BaseFeature ?? null;
     const obj = doc.addObject(type, { props: { ...props, ...(solid ? { BaseFeature: props.BaseFeature ?? tip } : {}) }, ...(label ? { label } : {}) });
-    doc.setProp(b, 'Group', [...bodyObj.props.Group, obj.name]);
+    // The tip set back (Set tip / insert before): a new solid feature goes in after it, and the feature that
+    // followed the tip builds on the new one instead.
+    const group = bodyObj.props.Group;
+    const next = solid && tip ? group.find((n) => n !== obj.name && isSolidFeature(doc.get(n)?.type) && doc.get(n).props.BaseFeature === tip) : null;
+    if (next) {
+      const at = group.indexOf(next);
+      doc.setProp(b, 'Group', [...group.slice(0, at), obj.name, ...group.slice(at)]);
+      doc.setProp(next, 'BaseFeature', obj.name);
+    } else doc.setProp(b, 'Group', [...group, obj.name]);
     if (solid) {
       doc.setProp(b, 'Tip', obj.name);
       if (tip) doc.setView(tip, 'Visibility', false);

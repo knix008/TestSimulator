@@ -720,7 +720,7 @@ export function writeSvg(doc, R, names, { margin = 5, strokeWidth = 0.35 } = {})
     } else if (r.lines) {
       for (const l of r.lines) { if (l.points?.length >= 2) { l.points.forEach(grow); parts.push(`M${f2(l.points[0])}${l.points.slice(1).map((p) => ` L${f2(p)}`).join('')}`); } }
     }
-    const texts = (r.labels ?? []).map((t) => { grow(t.at); return `<text x="${num(t.at[0])}" y="${num(-t.at[1])}" font-size="${num(t.size)}" fill="${color}" stroke="none" font-family="sans-serif"${t.align === 'center' ? ' text-anchor="middle"' : t.align === 'right' ? ' text-anchor="end"' : ''}${t.xDir && Math.abs(Math.atan2(t.xDir[1], t.xDir[0])) > 1e-9 ? ` transform="rotate(${num(-Math.atan2(t.xDir[1], t.xDir[0]) / D2R)} ${num(t.at[0])} ${num(-t.at[1])})"` : ''}>${escapeXml(t.text)}</text>`; });
+    const texts = (r.labels ?? []).map((t) => { grow(t.at); return `<text x="${num(t.at[0])}" y="${num(-t.at[1])}" font-size="${num(t.size)}" fill="${color}" stroke="none" font-family="${escapeXml(t.font ?? 'sans-serif')}"${t.align === 'center' ? ' text-anchor="middle"' : t.align === 'right' ? ' text-anchor="end"' : ''}${t.xDir && Math.abs(Math.atan2(t.xDir[1], t.xDir[0])) > 1e-9 ? ` transform="rotate(${num(-Math.atan2(t.xDir[1], t.xDir[0]) / D2R)} ${num(t.at[0])} ${num(-t.at[1])})"` : ''}>${escapeXml(t.text)}</text>`; });
     if (parts.length || texts.length) paths.push(`  <g id="${escapeXml(o.name)}" stroke="${color}">\n${parts.map((d) => `    <path d="${d}"/>`).join('\n')}${texts.length ? `\n    ${texts.join('\n    ')}` : ''}\n  </g>`);
   }
   if (!Number.isFinite(lo[0])) { lo = [0, 0]; hi = [10, 10]; }

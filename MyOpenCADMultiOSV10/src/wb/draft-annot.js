@@ -24,7 +24,13 @@ const DIM_STYLE = [
   P('Unit', 'enum', 'mm', L('단위', 'Unit', 'Style', { options: Object.keys(LENGTH_UNITS) })),
   P('ShowUnit', 'bool', true, L('단위 표시', 'Show unit', 'Style')),
   P('Override', 'string', '', L('글 바꾸기', 'Override', 'Style', { tip: { ko: '비우면 잰 값, $dim 은 잰 값으로 바뀝니다', en: 'Empty: the measured value; $dim is replaced by it' } })),
+  P('AnnotationStyle', 'string', '', L('주석 스타일', 'Annotation style', 'Style', { readOnly: true })),
 ];
+
+/** Font families of texts (the SVG and the 3D view use them). */
+export const FONT_NAMES = ['Sans', 'Serif', 'Mono'];
+export const FONT_FAMILY = { Sans: 'sans-serif', Serif: 'serif', Mono: 'monospace' };
+const FONT_LABELS = { Sans: { ko: '고딕', en: 'Sans' }, Serif: { ko: '명조', en: 'Serif' }, Mono: { ko: '고정폭', en: 'Monospace' } };
 
 const textOf = (p, measured) => (p.Override ? String(p.Override).replace(/\$dim/g, measured) : measured);
 
@@ -68,11 +74,14 @@ defineType('draft.text', {
     P('FontSize', 'length', 5, L('글자 크기', 'Font size', 'Style', { min: 0.01 })),
     P('LineSpacing', 'float', 1, L('줄 간격', 'Line spacing', 'Style', { min: 0.1, max: 10 })),
     P('Justification', 'enum', 'Left', L('맞춤', 'Justification', 'Style', { options: ['Left', 'Center', 'Right'] })),
+    P('FontName', 'enum', 'Sans', L('글꼴', 'Font name', 'Style', { options: FONT_NAMES, optionLabels: FONT_LABELS })),
+    P('AnnotationStyle', 'string', '', L('주석 스타일', 'Annotation style', 'Style', { readOnly: true })),
   ],
   build: (o) => {
     const f = frameOf(normalizePlacement(o.props.Placement));
     const size = o.props.FontSize;
-    const labels = (o.props.Text ?? []).map((text, i) => ({ at: vsub(f.origin, vscale(f.yDir, i * size * 1.4 * o.props.LineSpacing)), text, size, xDir: f.xDir, normal: f.normal, align: o.props.Justification.toLowerCase() }));
+    const font = FONT_FAMILY[o.props.FontName] ?? 'sans-serif';
+    const labels = (o.props.Text ?? []).map((text, i) => ({ at: vsub(f.origin, vscale(f.yDir, i * size * 1.4 * o.props.LineSpacing)), text, size, xDir: f.xDir, normal: f.normal, align: o.props.Justification.toLowerCase(), font }));
     return { lines: [], labels, frame: f };
   },
 });
@@ -286,11 +295,47 @@ export function hatchRings(rings, spacing, angle = 45, offset = 0) {
   return out;
 }
 
+/** Hatch patterns: parallel lines, crossed lines, steel (pairs of lines), brick (rows and staggered joints), dashes. */
+export const HATCH_PATTERNS = ['Lines', 'Cross', 'Steel', 'Brick', 'Dashes'];
+const HATCH_LABELS = { Lines: { ko: '평행선', en: 'Lines' }, Cross: { ko: '십자선', en: 'Cross' }, Steel: { ko: '강재 (두 줄)', en: 'Steel' }, Brick: { ko: '벽돌', en: 'Brick' }, Dashes: { ko: '파선', en: 'Dashes' } };
+
+/** Pieces of 2D segments kept where floor((s − phase) / on) along each segment is even (dashes of length `on`). */
+export function dashSegments(segments, on, phase = 0) {
+  const out = [];
+  for (const [a, b] of segments) {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(l > 0)) continue;
+    const at = (s) => [a[0] + ((b[0] - a[0]) * s) / l, a[1] + ((b[1] - a[1]) * s) / l];
+    let s = 0;
+    while (s < l - 1e-12) {
+      const k = Math.floor((s - phase) / on + 1e-9); const next = Math.min(l, phase + (k + 1) * on);
+      if (k % 2 === 0) out.push([at(s), at(next)]);
+      s = next;
+    }
+  }
+  return out;
+}
+
+/** The 2D segments of a hatch pattern over rings. */
+export function hatchPattern(rings, pattern, spacing, angle = 45, offset = 0) {
+  switch (pattern) {
+    case 'Cross': return [...hatchRings(rings, spacing, angle, offset), ...hatchRings(rings, spacing, angle + 90, offset)];
+    case 'Steel': return [...hatchRings(rings, spacing * 2, angle, offset), ...hatchRings(rings, spacing * 2, angle, offset + spacing * 0.4)];
+    case 'Brick': {
+      const rows = hatchRings(rings, spacing, angle, offset);
+      // Joints across the rows every 2 spacings, staggered from row to row: dashes one row long.
+      const joints = [...dashSegments(hatchRings(rings, spacing * 4, angle + 90, offset), spacing, offset), ...dashSegments(hatchRings(rings, spacing * 4, angle + 90, offset + spacing * 2), spacing, offset + spacing)];
+      return [...rows, ...joints];
+    }
+    case 'Dashes': return dashSegments(hatchRings(rings, spacing, angle, offset), spacing, offset);
+    default: return hatchRings(rings, spacing, angle, offset);
+  }
+}
+
 defineType('draft.hatch', {
   wb: 'draft', icon: 'draftHatch', ko: '해칭', en: 'Hatch', base: 'Hatch', kind: 'annotation', placement: false,
   props: [
     P('Base', 'link', null, L('기준 면', 'Base', 'Hatch')),
-    P('Pattern', 'enum', 'Lines', L('무늬', 'Pattern', 'Hatch', { options: ['Lines', 'Cross'] })),
+    P('Pattern', 'enum', 'Lines', L('무늬', 'Pattern', 'Hatch', { options: HATCH_PATTERNS, optionLabels: HATCH_LABELS })),
     P('Spacing', 'length', 2, L('간격', 'Spacing', 'Hatch', { min: 1e-3 })),
     P('Angle', 'angle', 45, L('각도', 'Angle', 'Hatch')),
     P('Offset', 'length', 0, L('어긋남', 'Offset', 'Hatch')),
@@ -310,9 +355,8 @@ defineType('draft.hatch', {
       try { const nn = face.normalAt(); n = vnorm([nn.x, nn.y, nn.z]); const cc = face.center; c = [cc.x, cc.y, cc.z]; } catch { continue; }
       const f = frameOf(placementFromFrame({ origin: c, xDir: Math.abs(n[2]) > 0.9 ? [1, 0, 0] : vcross([0, 0, 1], n), normal: n }));
       const rings = chainPolylines(edgesOf(face).map((e) => sampleEdge(e, samplesFor(e)))).map((ring) => ring.map((q) => { const d = vsub(q, f.origin); return [vdot(d, f.xDir), vdot(d, f.yDir)]; }));
-      const angles = p.Pattern === 'Cross' ? [p.Angle, p.Angle + 90] : [p.Angle];
-      for (const ang of angles) {
-        for (const [a, b] of hatchRings(rings, p.Spacing, ang, p.Offset)) {
+      for (const [a, b] of hatchPattern(rings, p.Pattern, p.Spacing, p.Angle, p.Offset)) {
+        {
           const w = ([u, v]) => vadd(f.origin, vadd(vscale(f.xDir, u), vscale(f.yDir, v)));
           const seg = [w(a), w(b)];
           segments.push(seg); lines.push({ points: seg });

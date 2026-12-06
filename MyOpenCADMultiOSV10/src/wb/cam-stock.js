@@ -2,7 +2,7 @@
 // holding the intervals of material), every move sampled at half a cell and the cutter removed at each sample.
 // The result is a voxel mesh of what is left with per-vertex colours: untouched stock grey, cut surfaces shaded
 // by height, and cuts below the part's own surface (gouges) red.
-import { createTriDexel, cutAt, dexelVolume, dexelMesh, intersectIntervals } from '../cad/cam-dexel.js';
+import { createTriDexel, cutAt, dexelVolume, dexelMesh, intersectIntervals, partRays } from '../cad/cam-dexel.js';
 import { dropCutter } from '../cad/cam-geom.js';
 import { cutterOf, expandMoves, stockBox, stockVolume } from './cam-lib.js';
 
@@ -22,6 +22,14 @@ function trimToCylinder(td, s) {
   }
 }
 
+/** Trims a box tri-dexel to a solid stock: every ray keeps only the material inside the solid's mesh. */
+function trimToSolid(td, mesh) {
+  for (const g of Object.values(td.grids)) {
+    const inside = partRays(mesh, g);
+    for (let k = 0; k < g.rays.length; k++) g.rays[k] = intersectIntervals(g.rays[k], Array.from(inside[k]));
+  }
+}
+
 /**
  * Runs the paths ([{ moves, tool }]) over the stock. Options: cell (mm), model (machiningModel, for the gouge
  * check), tol. Returns { mesh, removed, before, after, gouges, rapidCuts, samples }.
@@ -32,6 +40,7 @@ export function simulateStock(stock, paths, { cell = 1, model = null, tol = 0.05
   if (cells > maxCells) cell *= Math.cbrt(cells / maxCells);
   const td = createTriDexel(b, cell);
   if (stock.kind === 'cylinder') trimToCylinder(td, stock);
+  if (stock.kind === 'solid' && stock.mesh) trimToSolid(td, stock.mesh);
   const before = dexelVolume(td);
   let rapidCuts = 0; let samples = 0;
   const step = cell * 0.5;

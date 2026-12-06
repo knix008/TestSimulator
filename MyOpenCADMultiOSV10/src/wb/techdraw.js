@@ -45,7 +45,7 @@ export function activePage(app) {
 }
 
 /** A selected view (or the only view of the active page). */
-function activeView(app, types = VIEW_TYPES) {
+export function activeView(app, types = VIEW_TYPES) {
   const doc = app.doc();
   for (const s of app.selection?.() ?? []) { const o = doc.get(s.obj); if (o && types.has(o.type)) return o; }
   const page = activePage(app);
@@ -54,7 +54,7 @@ function activeView(app, types = VIEW_TYPES) {
 }
 
 /** Objects to draw: the selected objects with a shape, else every visible top-level object with one. */
-function sourcesFor(app) {
+export function sourcesFor(app) {
   const doc = app.doc();
   const isModel = (n) => { const o = doc.get(n); return o && !o.type.startsWith('td.') && app.hasShape(n); };
   const picked = [...new Set((app.selectedObjects?.() ?? []).filter(isModel))];
@@ -75,7 +75,7 @@ export function newPage(doc, { paper = 'A3', orientation = 'Landscape', scale = 
 }
 
 /** Runs a page change as one undo step, rebuilds and shows the page; returns what fn returned. */
-async function onPage(app, label, fn, { open = true, create = true } = {}) {
+export async function onPage(app, label, fn, { open = true, create = true } = {}) {
   await app.kernel?.();
   let page = activePage(app);
   let out;
@@ -91,10 +91,10 @@ async function onPage(app, label, fn, { open = true, create = true } = {}) {
   return out;
 }
 
-const pageDims = (page) => pageSize(page.props.Paper, page.props.Orientation);
+export const pageDims = (page) => pageSize(page.props.Paper, page.props.Orientation);
 
 /** A view that shows an object (for references picked in the 3D view): { view, sub }. */
-function viewShowing(app, objName) {
+export function viewShowing(app, objName) {
   const doc = app.doc();
   const page = activePage(app);
   const pick = activeView(app);
@@ -111,7 +111,7 @@ function contains(doc, group, name, depth = 0) {
 }
 
 /** The picked sub-elements of the 3D selection: [{ obj, subs }] grouped by object. */
-function pickedRefs(app, re) {
+export function pickedRefs(app, re) {
   const map = new Map();
   for (const s of app.selection?.() ?? []) if (re.test(s.sub ?? '')) { if (!map.has(s.obj)) map.set(s.obj, []); map.get(s.obj).push(s.sub); }
   return [...map].map(([obj, subs]) => ({ obj, subs }));

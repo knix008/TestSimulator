@@ -1,0 +1,70 @@
+/* Python scripting: the console's language switch and multi-line input, the macro editor, the macro list and
+   the add-on script dialog. */
+.console-out .report-text { white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, Consolas, monospace; }
+.console-line { align-items: flex-start; }
+.console-line .console-prompt { padding-top: 2px; }
+.console-lang { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; flex: none; }
+.console-lang:hover { background: var(--hover); }
+.console-lang.py { border-color: var(--accent); }
+.console-lang .icon { width: 14px; height: 14px; }
+textarea.console-input { resize: none; padding: 2px 0; line-height: 1.45; max-height: 9.5em; overflow-y: auto; white-space: pre; }
+
+.py-overlay { position: fixed; inset: 0; z-index: 880; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.28); }
+.py-overlay[hidden] { display: none; }
+.py-dialog { width: min(980px, 94vw); height: min(720px, 88vh); display: flex; flex-direction: column; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 40px var(--shadow, rgba(0, 0, 0, 0.3)); --py-lh: 19px; --py-font: Consolas, "D2Coding", Menlo, monospace; }
+.py-dialog.small { width: min(720px, 94vw); height: min(560px, 86vh); }
+.py-head { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-bottom: 1px solid var(--border); flex: none; min-width: 0; }
+.py-title { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.py-title small { color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.py-tools { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; justify-content: flex-end; padding: 5px 10px; border-bottom: 1px solid var(--border); flex: none; }
+.py-sep { width: 1px; align-self: stretch; margin: 2px 4px; background: var(--border); }
+.py-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.py-btn:hover:not(:disabled) { background: var(--hover); }
+.py-btn:disabled { opacity: 0.45; cursor: default; }
+.py-btn.primary { border-color: var(--accent); }
+.py-btn .icon { width: 16px; height: 16px; }
+.py-close { width: 28px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
+.py-close .icon { color: var(--danger); }
+.py-select { height: 28px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; }
+
+.py-body { flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--surface); }
+.py-gutter { flex: none; width: 48px; overflow: hidden; background: var(--surface2, var(--panel)); border-right: 1px solid var(--hairline, var(--border)); }
+.py-gutter-in { padding: 8px 0; font: 13px/var(--py-lh) var(--py-font); color: var(--muted); text-align: right; will-change: transform; }
+.py-gutter .ln { height: var(--py-lh); padding-right: 7px; font-variant-numeric: tabular-nums; }
+.py-gutter .ln.error { color: var(--danger); font-weight: 700; }
+.py-code { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.py-hl, .py-text { margin: 0; padding: 8px 10px; font: 13px/var(--py-lh) var(--py-font); tab-size: 4; letter-spacing: 0; white-space: pre; border: 0; }
+.py-hl { position: absolute; left: 0; top: 0; min-width: 100%; pointer-events: none; color: var(--text); will-change: transform; }
+.py-text { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; outline: none; overflow: auto; background: transparent; color: transparent; caret-color: var(--text); }
+.py-text::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); color: transparent; }
+.py-status { flex: none; display: flex; gap: 12px; align-items: center; height: 24px; padding: 0 10px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.py-status .grow { flex: 1; }
+
+.py-comment { color: #6a8a5a; font-style: italic; }
+.py-string { color: #b5552b; }
+.py-number { color: #0f7f8f; }
+.py-keyword { color: #8a3fb8; font-weight: 600; }
+.py-builtin { color: #9a6a00; }
+.py-module { color: #2a62c9; font-weight: 600; }
+.py-def { color: #1f7a3f; font-weight: 600; }
+.py-decorator { color: #c0392b; }
+.py-bracket { color: var(--muted); }
+:root[data-mode="dark"] .py-comment { color: #87a878; }
+:root[data-mode="dark"] .py-string { color: #e3a07a; }
+:root[data-mode="dark"] .py-number { color: #6fd3dd; }
+:root[data-mode="dark"] .py-keyword { color: #c99af0; }
+:root[data-mode="dark"] .py-builtin { color: #e8c35e; }
+:root[data-mode="dark"] .py-module { color: #7fb0ff; }
+:root[data-mode="dark"] .py-def { color: #7fd69a; }
+:root[data-mode="dark"] .py-decorator { color: #ff8a7a; }
+
+.py-list { flex: 1; min-height: 0; overflow: auto; padding: 6px; }
+.py-row { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 6px; border-radius: 6px; }
+.py-row:nth-child(even) { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.py-row:hover { background: var(--hover); }
+.py-row .py-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.py-row .py-btn { height: 26px; padding: 0 7px; }
+.py-empty { padding: 28px 12px; text-align: center; color: var(--muted); }
+.py-folder { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); min-width: 0; }
+.py-folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.py-note { padding: 6px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); }

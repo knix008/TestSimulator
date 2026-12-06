@@ -13,6 +13,7 @@
 // Units: lengths mm, angles degrees, Z up. Light power is in watts of a "studio" scale: POWER_SCALE turns a watt
 // into the tracer's radiant units so a 500 W lamp 300 mm away lights a white part about as brightly as the sun.
 import { srgbToLinear } from '../view/pt/env.js';
+import { PROJECTIONS as TEXTURE_PROJECTIONS } from '../view/pt/projection.js';
 import { equirectToDir, envCdf, envIrradianceUp } from '../view/pt/sampling.js';
 import { solarPosition, sunDirection } from '../cad/sun.js';
 import { applyPoint, applyVector } from '../core/placement.js';
@@ -101,6 +102,7 @@ export function lookOfMaterial(props = {}) {
 export function lookOfRenderMaterial(props = {}, { objectColor = null, engineering = null } = {}) {
   if (props.Preset === 'material') {
     const a = engineering ? lookOfMaterial(engineering) : defaultLook(objectColor ?? '#ccccd4');
+    if (TEXTURE_PROJECTIONS.includes(props.Projection)) a.mapping = props.Projection;
     return withEmission(a, props);
   }
   const preset = VALUE_PRESETS.includes(props.Preset) ? RENDER_PRESETS[props.Preset] : null;
@@ -118,6 +120,7 @@ export function lookOfRenderMaterial(props = {}, { objectColor = null, engineeri
   const pattern = PATTERNS.includes(preset ? preset.Pattern : props.Pattern) ? (preset ? preset.Pattern : props.Pattern) : 'none';
   a.texture = PATTERN_TEXTURE[pattern];
   a.textureScale = clamp(num(props.TextureScale, 1), 0.01, 100);
+  a.mapping = TEXTURE_PROJECTIONS.includes(props.Projection) ? props.Projection : 'triplanar';
   if (typeof props.TextureData === 'string' && props.TextureData.startsWith('data:image/')) { a.texture = 'image'; a.image = props.TextureData; }
   a.preset = props.Preset ?? 'custom';
   a.class = classOf(a);
@@ -392,7 +395,7 @@ export function lightSpec(obj) {
   switch (obj.type) {
     case 'render.pointLight': return { ...base, kind: 'point', position, power: Math.max(0, num(p.Power, 500)), radius: Math.max(0, num(p.Radius, 5)) };
     case 'render.spotLight': return { ...base, kind: 'spot', position, direction: down, power: Math.max(0, num(p.Power, 800)), radius: Math.max(0, num(p.Radius, 5)), angle: clamp(num(p.ConeAngle, 30), 1, 89), softness: clamp(num(p.Softness, 30), 0, 100) / 100 };
-    case 'render.areaLight': return { ...base, kind: 'area', position, direction: down, xAxis: norm(applyVector(pl, [1, 0, 0])), yAxis: norm(applyVector(pl, [0, 1, 0])), width: Math.max(0.1, num(p.Width, 200)), height: Math.max(0.1, num(p.Height, 200)), power: Math.max(0, num(p.Power, 500)) };
+    case 'render.areaLight': return { ...base, kind: 'area', position, direction: down, xAxis: norm(applyVector(pl, [1, 0, 0])), yAxis: norm(applyVector(pl, [0, 1, 0])), width: Math.max(0.1, num(p.Width, 200)), height: Math.max(0.1, num(p.Height, 200)), power: Math.max(0, num(p.Power, 100)) };
     case 'render.sunLight': return { ...base, kind: 'sun', position, toLight: sunLightDir(num(p.Azimuth, 135), num(p.Elevation, 45)), strength: Math.max(0, num(p.Strength, 3)), angle: clamp(num(p.AngularDiameter, 1), 0.05, 30) };
     default: return null;
   }
@@ -541,7 +544,8 @@ export function lookOf(doc, name, materials = []) {
 }
 
 /**
- * What a project renders: { settings, bodies: [{ name, tess (mesh: vertices, normals, triangles), look }], lights
+ * What a project renders: { settings, bodies: [{ name, tess (mesh: vertices, normals, triangles), shape (the kernel
+ * shape or null: its faces' coordinates), look }], lights
  * (specs), camera (a saved camera spec or null: the current view), box ({ min, max }) }. `tessOf(result)` gives an
  * object's triangle mesh (the 3D view's tessellation) or null.
  */
@@ -561,7 +565,7 @@ export function collectScene(doc, projectName, { tessOf }) {
     if (!tess?.mesh?.triangles?.length) continue;
     const v = tess.mesh.vertices;
     for (let i = 0; i < v.length; i += 3) for (let k = 0; k < 3; k++) { if (v[i + k] < min[k]) min[k] = v[i + k]; if (v[i + k] > max[k]) max[k] = v[i + k]; }
-    bodies.push({ name: obj.name, tess, look: lookOf(doc, obj.name, materials) });
+    bodies.push({ name: obj.name, tess, shape: r.shape ?? null, look: lookOf(doc, obj.name, materials) });
   }
   const box = Number.isFinite(min[0]) ? { min, max } : { min: [-50, -50, 0], max: [50, 50, 50] };
   let camera = null;

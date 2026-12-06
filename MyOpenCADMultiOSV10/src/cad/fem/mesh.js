@@ -650,6 +650,7 @@ export function tetMesh(surface, { size = null, resolution = 16, order = 2, refi
   // Local refinement regions: distance functions (a separate triangle hash for the chosen faces).
   const regions = (refine ?? []).filter((r) => r && r.size > 0).map((r) => {
     if (r.point) return { size: r.size, dist: (p) => Math.max(0, Math.hypot(p[0] - r.point[0], p[1] - r.point[1], p[2] - r.point[2]) - (r.radius ?? 0)) };
+    if (r.box) { const lo = r.box.min, hi = r.box.max; return { size: r.size, dist: (p) => Math.hypot(...[0, 1, 2].map((k) => Math.max(0, Math.min(lo[k], hi[k]) - p[k], p[k] - Math.max(lo[k], hi[k])))) }; }
     const set = new Set(r.faceIds ?? []), tris = [];
     for (let t = 0; t < S.nt; t++) if (set.has(S.faceOf[t])) tris.push(S.T[3 * t], S.T[3 * t + 1], S.T[3 * t + 2]);
     if (!tris.length) return null;

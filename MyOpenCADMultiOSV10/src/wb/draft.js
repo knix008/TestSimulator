@@ -11,6 +11,7 @@ import { defineCommand, defineWorkbench, createCommand } from './registry.js';
 import './draft-types.js';
 import './draft-annot.js';
 import './draft-arrays.js';
+import './draft-more.js';
 import { workingPlane, workingPlacement, WORKING_PLANES } from './draft-geom.js';
 import {
   moveObjects, rotateObjects, scaleObjects, offsetObject, mirrorObjects, stretchObjects, joinWires, splitWire, upgrade, downgrade,
@@ -312,40 +313,50 @@ defineWorkbench('draft', {
   toolbars: [
     {
       id: 'draft.drafting', ko: '그리기', en: 'Drafting', items: [
-        'draft.line', 'draft.wire', { flyout: ['draft.circle', 'draft.arc', 'draft.ellipse'], icon: 'draftCircle', ko: '원·호', en: 'Circles and arcs' },
+        'draft.line', 'draft.wire', { flyout: ['draft.circle', 'draft.arc', 'draft.arc3Points', 'draft.ellipse'], icon: 'draftCircle', ko: '원·호', en: 'Circles and arcs' },
         { flyout: ['draft.rectangle', 'draft.polygon'], icon: 'draftRectangle', ko: '사각형·다각형', en: 'Rectangles and polygons' },
-        { flyout: ['draft.bspline', 'draft.bezcurve'], icon: 'draftBSpline', ko: '곡선', en: 'Curves' },
+        { flyout: ['draft.bspline', 'draft.cubicBezCurve', 'draft.bezcurve'], icon: 'draftBSpline', ko: '곡선', en: 'Curves' },
         'draft.point', { flyout: ['draft.shapeString', 'draft.facebinder'], icon: 'draftShapeString', ko: '모양 글자·면 바인더', en: 'Shape string and facebinder' },
       ],
     },
-    { id: 'draft.annotation', ko: '주석', en: 'Annotation', items: ['draft.text', { flyout: ['draft.dimension', 'draft.radialDimension', 'draft.angularDimension'], icon: 'draftDimension', ko: '치수', en: 'Dimensions' }, 'draft.label', 'draft.hatch'] },
+    { id: 'draft.annotation', ko: '주석', en: 'Annotation', items: ['draft.text', { flyout: ['draft.dimension', 'draft.chainDimension', 'draft.radialDimension', 'draft.angularDimension'], icon: 'draftDimension', ko: '치수', en: 'Dimensions' }, { flyout: ['draft.label', 'draft.hatch', 'draft.annotationStyles'], icon: 'draftLabel', ko: '라벨·해치·주석 스타일', en: 'Label, hatch and styles' }] },
     {
       id: 'draft.modification', ko: '수정', en: 'Modification', items: [
-        'draft.move', 'draft.rotate', 'draft.scale', 'draft.offset', 'draft.mirror', 'draft.stretch',
-        { flyout: ['draft.join', 'draft.split', 'draft.fillet'], icon: 'draftJoin', ko: '와이어 도구', en: 'Wire tools' },
+        'draft.move', 'draft.rotate', 'draft.scale', { flyout: ['draft.offset', 'draft.mirror', 'draft.stretch', 'draft.trimex'], icon: 'draftOffset', ko: '간격·대칭·늘이기·자르기', en: 'Offset, mirror, stretch and trim' },
+        { flyout: ['draft.join', 'draft.split', 'draft.fillet', 'draft.addPoint', 'draft.removePoint'], icon: 'draftJoin', ko: '와이어 도구', en: 'Wire tools' },
         { flyout: ['draft.upgrade', 'draft.downgrade'], icon: 'draftUpgrade', ko: '올리기·내리기', en: 'Upgrade and downgrade' },
         { flyout: ['draft.wireToBSpline', 'draft.draftToSketch', 'draft.sketchToDraft'], icon: 'draftWireToBSpline', ko: '바꾸기', en: 'Conversions' },
+        { flyout: ['draft.edit', 'draft.flipDimension', 'draft.heal', 'draft.setSlope'], icon: 'draftEdit', ko: '편집·고치기', en: 'Edit and heal' },
       ],
     },
-    { id: 'draft.arrays', ko: '배열', en: 'Arrays', items: [{ flyout: ['draft.orthoArray', 'draft.polarArray', 'draft.circularArray'], icon: 'draftArray', ko: '배열', en: 'Arrays' }, { flyout: ['draft.pathArray', 'draft.pointArray'], icon: 'draftPathArray', ko: '경로·점 배열', en: 'Path and point arrays' }, 'draft.clone', 'draft.shape2DView'] },
+    { id: 'draft.arrays', ko: '배열', en: 'Arrays', items: [{ flyout: ['draft.orthoArray', 'draft.polarArray', 'draft.circularArray'], icon: 'draftArray', ko: '배열', en: 'Arrays' }, { flyout: ['draft.pathArray', 'draft.pathTwistedArray', 'draft.pointArray'], icon: 'draftPathArray', ko: '경로·점 배열', en: 'Path and point arrays' }, { flyout: ['draft.orthoLinkArray', 'draft.polarLinkArray', 'draft.circularLinkArray', 'draft.pathLinkArray', 'draft.pathTwistedLinkArray', 'draft.pointLinkArray'], icon: 'draftOrthoLinkArray', ko: '링크 배열', en: 'Link arrays' }, { flyout: ['draft.clone', 'draft.shape2DView'], icon: 'draftClone', ko: '복제·2D 보기', en: 'Clone and 2D view' }] },
     {
       id: 'draft.utility', ko: '도구·작업 평면', en: 'Utility and working plane', items: [
-        { flyout: ['draft.wpXY', 'draft.wpXZ', 'draft.wpYZ', 'draft.wpFace', 'draft.wpFromProxy'], icon: 'draftWPXY', ko: '작업 평면', en: 'Working plane' },
-        'draft.workingPlaneProxy', 'draft.layer', 'draft.applyStyle', 'draft.selectGroup',
+        { flyout: ['draft.wpXY', 'draft.wpXZ', 'draft.wpYZ', 'draft.wpFace', 'draft.wpView', 'draft.wpPrevious', 'draft.wpFromProxy'], icon: 'draftWPXY', ko: '작업 평면', en: 'Working plane' },
+        { flyout: ['draft.workingPlaneProxy', 'draft.addNamedView'], icon: 'draftWorkingPlaneProxy', ko: '작업 평면 저장·이름 있는 보기', en: 'Plane proxy and named view' },
+        { flyout: ['draft.layer', 'draft.layerManager'], icon: 'draftLayer', ko: '레이어', en: 'Layers' }, { flyout: ['draft.toggleConstruction', 'draft.toggleContinueMode'], icon: 'draftConstructionMode', ko: '보조선·이어 그리기', en: 'Construction and continue modes' },
+        { flyout: ['draft.setStyle', 'draft.applyStyle', 'draft.toggleDisplayMode', 'draft.annotationScale'], icon: 'draftSetStyle', ko: '스타일', en: 'Style' }, { flyout: ['draft.addToGroup', 'draft.selectGroup'], icon: 'draftAddToGroup', ko: '그룹', en: 'Groups' },
+      ],
+    },
+    {
+      id: 'draft.snap', ko: '스냅', en: 'Snap', items: [
+        'draft.snap.lock', { flyout: ['draft.snap.endpoint', 'draft.snap.midpoint', 'draft.snap.center', 'draft.snap.angle', 'draft.snap.intersection', 'draft.snap.perpendicular', 'draft.snap.extension', 'draft.snap.parallel', 'draft.snap.special', 'draft.snap.near'], icon: 'draftSnapEndpoint', ko: '객체 스냅', en: 'Object snaps' },
+        { flyout: ['draft.snap.ortho', 'draft.snap.grid'], icon: 'draftSnapGrid', ko: '직교·격자 스냅', en: 'Ortho and grid snaps' }, { flyout: ['draft.snap.workingPlane', 'draft.snap.dimensions', 'draft.toggleGrid', 'draft.gridSpacing'], icon: 'draftSnapWorkingPlane', ko: '평면·격자·치수 표시', en: 'Plane, grid and dimensions' },
       ],
     },
   ],
   menus: [
     {
       id: 'draft', ko: '드래프트', en: 'Draft', items: [
-        { sub: { ko: '그리기', en: 'Drafting', icon: 'draftWire', items: ['draft.line', 'draft.wire', 'draft.circle', 'draft.arc', 'draft.ellipse', 'draft.rectangle', 'draft.polygon', 'draft.bspline', 'draft.bezcurve', 'draft.point', 'draft.shapeString', 'draft.facebinder'] } },
-        { sub: { ko: '주석', en: 'Annotation', icon: 'draftText', items: ['draft.text', 'draft.dimension', 'draft.radialDimension', 'draft.angularDimension', 'draft.label', 'draft.hatch'] } },
+        { sub: { ko: '그리기', en: 'Drafting', icon: 'draftWire', items: ['draft.line', 'draft.wire', 'draft.circle', 'draft.arc', 'draft.arc3Points', 'draft.ellipse', 'draft.rectangle', 'draft.polygon', 'draft.bspline', 'draft.cubicBezCurve', 'draft.bezcurve', 'draft.point', 'draft.shapeString', 'draft.facebinder'] } },
+        { sub: { ko: '주석', en: 'Annotation', icon: 'draftText', items: ['draft.text', 'draft.dimension', 'draft.chainDimension', 'draft.radialDimension', 'draft.angularDimension', 'draft.label', 'draft.hatch', '-', 'draft.annotationStyles', 'draft.flipDimension'] } },
         '-',
-        { sub: { ko: '수정', en: 'Modification', icon: 'draftMove', items: ['draft.move', 'draft.rotate', 'draft.scale', 'draft.offset', 'draft.mirror', 'draft.stretch', '-', 'draft.join', 'draft.split', 'draft.fillet', '-', 'draft.upgrade', 'draft.downgrade', '-', 'draft.wireToBSpline', 'draft.draftToSketch', 'draft.sketchToDraft'] } },
-        { sub: { ko: '배열', en: 'Arrays', icon: 'draftArray', items: ['draft.orthoArray', 'draft.polarArray', 'draft.circularArray', 'draft.pathArray', 'draft.pointArray', '-', 'draft.clone', 'draft.shape2DView'] } },
+        { sub: { ko: '수정', en: 'Modification', icon: 'draftMove', items: ['draft.move', 'draft.rotate', 'draft.scale', 'draft.offset', 'draft.mirror', 'draft.stretch', 'draft.trimex', '-', 'draft.join', 'draft.split', 'draft.fillet', 'draft.addPoint', 'draft.removePoint', '-', 'draft.upgrade', 'draft.downgrade', '-', 'draft.wireToBSpline', 'draft.draftToSketch', 'draft.sketchToDraft', '-', 'draft.edit', 'draft.heal', 'draft.setSlope'] } },
+        { sub: { ko: '배열', en: 'Arrays', icon: 'draftArray', items: ['draft.orthoArray', 'draft.polarArray', 'draft.circularArray', 'draft.pathArray', 'draft.pathTwistedArray', 'draft.pointArray', '-', 'draft.orthoLinkArray', 'draft.polarLinkArray', 'draft.circularLinkArray', 'draft.pathLinkArray', 'draft.pathTwistedLinkArray', 'draft.pointLinkArray', '-', 'draft.clone', 'draft.shape2DView'] } },
         '-',
-        { sub: { ko: '작업 평면', en: 'Working plane', icon: 'draftWPXY', items: ['draft.wpXY', 'draft.wpXZ', 'draft.wpYZ', 'draft.wpFace', 'draft.wpFromProxy', 'draft.workingPlaneProxy'] } },
-        'draft.layer', 'draft.applyStyle', 'draft.selectGroup',
+        { sub: { ko: '작업 평면', en: 'Working plane', icon: 'draftWPXY', items: ['draft.wpXY', 'draft.wpXZ', 'draft.wpYZ', 'draft.wpFace', 'draft.wpView', 'draft.wpPrevious', 'draft.wpFromProxy', 'draft.workingPlaneProxy', 'draft.addNamedView'] } },
+        { sub: { ko: '스냅', en: 'Snap', icon: 'draftSnapLock', items: ['draft.snap.lock', '-', 'draft.snap.endpoint', 'draft.snap.midpoint', 'draft.snap.center', 'draft.snap.angle', 'draft.snap.intersection', 'draft.snap.perpendicular', 'draft.snap.extension', 'draft.snap.parallel', 'draft.snap.special', 'draft.snap.near', '-', 'draft.snap.ortho', 'draft.snap.grid', 'draft.snap.workingPlane', 'draft.snap.dimensions', '-', 'draft.toggleGrid', 'draft.gridSpacing'] } },
+        { sub: { ko: '도구', en: 'Utilities', icon: 'draftLayerManager', items: ['draft.layer', 'draft.layerManager', 'draft.toggleConstruction', 'draft.toggleContinueMode', '-', 'draft.setStyle', 'draft.applyStyle', 'draft.toggleDisplayMode', 'draft.annotationScale', '-', 'draft.addToGroup', 'draft.selectGroup'] } },
       ],
     },
   ],

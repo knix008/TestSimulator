@@ -7,6 +7,7 @@ import { CadDocument } from '../../src/core/document.js';
 import { isValidShape } from '../../src/core/geom.js';
 import '../../src/wb/part.js';
 import '../../src/wb/mesh.js';
+import '../../src/wb/mesh-more.js';
 import '../../src/io/mesh-formats.js';
 import { COMMANDS, WORKBENCHES } from '../../src/wb/registry.js';
 import { TYPES } from '../../src/core/types.js';

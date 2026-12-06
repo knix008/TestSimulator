@@ -15,7 +15,7 @@ import { packPoints } from '../wb/points.js';
 
 export const ENGINEERING_GROUPS = [
   { id: 'engineering', icon: 'asmWorkbench', ko: '어셈블리·해석·가공', en: 'Assembly, analysis, machining' },
-  { id: 'drawing', icon: 'tdWorkbench', ko: '도면·건축·곡면', en: 'Drawings, buildings, surfaces' },
+  { id: 'drawing', icon: 'tdWorkbench', ko: '도면·건축·곡면·판금', en: 'Drawings, buildings, surfaces, sheet metal' },
 ];
 
 const at = (x, y, z, axis = [0, 0, 1], angle = 0) => ({ base: [x, y, z], axis, angle });
@@ -113,7 +113,10 @@ const ENGINEERING = [
       addMember(doc, a, 'fem.fixed', { References: [{ obj: beam, subs: [faceWhere(doc, beam, (f) => normal(f)[0] < -0.9)] }] });
       addMember(doc, a, 'fem.force', { References: [{ obj: beam, subs: [faceWhere(doc, beam, (f) => normal(f)[0] > 0.9)] }], Force: 500, Direction: [0, 0, -1] });
       await build(doc, R);
-      storeResult(doc, a, solveAnalysis(doc, a, { shapeOf: (n) => doc.results.get(n)?.shape ?? null }));
+      const result = storeResult(doc, a, solveAnalysis(doc, a, { shapeOf: (n) => doc.results.get(n)?.shape ?? null }));
+      // The bending stress along the top fibre (a line with its values; the line chart command plots it).
+      addMember(doc, a, 'fem.postLine', { Result: result, Start: [0, 10, 19.5], End: [200, 10, 19.5], Samples: 41 });
+      await build(doc, R);
     },
   },
   {

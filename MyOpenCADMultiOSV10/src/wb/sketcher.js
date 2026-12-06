@@ -8,6 +8,8 @@ import { compose, frameOf, normalizePlacement, placementFromFrame, vnorm, vcross
 import { createSketchGeometry, polyline, profiles, analyse, byId, solveSketch, cloneSketch } from '../cad/sketch.js';
 import { sketchDrawing, toWorld, replicadPlane } from '../cad/features.js';
 import { defineCommand, defineWorkbench } from './registry.js';
+import { ATTACH_MODES, attachedPlacementOf, refsFromLinkSub } from '../cad/attacher.js';
+import { layerVisible } from '../cad/sketch-parity.js';
 
 const L = (ko, en, group, extra = {}) => ({ ko, en, group, ...extra });
 
@@ -17,7 +19,7 @@ export const STANDARD_PLANES = {
   XZ: { origin: [0, 0, 0], xDir: [1, 0, 0], normal: [0, -1, 0] },
   YZ: { origin: [0, 0, 0], xDir: [0, 1, 0], normal: [1, 0, 0] },
 };
-export const MAP_MODES = ['Deactivated', 'XY', 'XZ', 'YZ', 'FlatFace', 'ObjectXY'];
+export const MAP_MODES = ['Deactivated', 'XY', 'XZ', 'YZ', 'FlatFace', 'ObjectXY', ...ATTACH_MODES.filter((m) => !['Deactivated', 'FlatFace', 'ObjectXY'].includes(m))];
 
 /** The frame of a planar face of a built shape: origin at its centre, normal out of the material. */
 export function faceFrame(face) {
@@ -49,7 +51,10 @@ export function sketchPlacement(obj, ctx) {
       const base = target?.props?.Placement ?? ctx.result(p.Support.obj).placement;
       return compose(normalizePlacement(base), offset);
     }
-    default: return normalizePlacement(p.Placement);
+    default:
+      // The other attachment modes (tangent plane, normal to edge, Frenet, concentric, three points …): the attacher.
+      if (p.MapMode && p.MapMode !== 'Deactivated' && ATTACH_MODES.includes(p.MapMode)) return attachedPlacementOf(ctx, p.MapMode, refsFromLinkSub(p.Support), offset);
+      return normalizePlacement(p.Placement);
   }
 }
 
@@ -57,7 +62,7 @@ export function sketchPlacement(obj, ctx) {
 export function sketchLines(geom, frame) {
   const out = [];
   for (const e of geom.entities) {
-    if (e.type === 'point' || e.type === 'text') continue;
+    if (e.type === 'point' || e.type === 'text' || !layerVisible(geom, e)) continue;
     let pts;
     try { pts = polyline(geom, e); } catch { continue; }
     if (!pts?.length) continue;
@@ -101,10 +106,15 @@ defineType('sketch', {
     P('Geometry', 'data', null, L('형상', 'Geometry', 'Sketch', { hidden: true })),
     P('Constraints', 'data', null, L('구속', 'Constraints', 'Sketch', { hidden: true })),
   ],
-  onCreate: (obj) => { if (!obj.props.Geometry) obj.props.Geometry = createSketchGeometry(); },
-  onLoad: (obj) => { if (!obj.props.Geometry) obj.props.Geometry = createSketchGeometry(); },
+  onCreate: (obj) => { if (!obj.props.Geometry) obj.props.Geometry = createSketchGeometry(); if (!obj.props.Constraints) obj.props.Constraints = {}; },
+  onLoad: (obj) => { if (!obj.props.Geometry) obj.props.Geometry = createSketchGeometry(); if (!obj.props.Constraints) obj.props.Constraints = {}; },
   build: (o, ctx) => {
     const geom = cloneSketch(o.props.Geometry ?? createSketchGeometry());
+    // Dimensions driven by expressions (Constraints.<name> = …): their values before solving.
+    for (const [key, value] of Object.entries(o.props.Constraints && typeof o.props.Constraints === 'object' ? o.props.Constraints : {})) {
+      const c = geom.constraints.find((k) => (k.name === key || k.id === key) && !k.driven);
+      if (c && Number.isFinite(Number(value))) c.value = Number(value);
+    }
     let placement = sketchPlacement(o, ctx);
     if (o.props.MapReversed) placement = compose(placement, { base: [0, 0, 0], axis: [1, 0, 0], angle: 180 });
     const frame = frameOf(placement);

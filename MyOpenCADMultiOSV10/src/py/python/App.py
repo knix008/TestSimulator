@@ -728,7 +728,7 @@ class DocumentObject:
         call('obj.touch', id=self._doc, name=self._name)
 
     def recompute(self):
-        call('doc.recompute', id=self._doc)
+        call('document.recompute', id=self._doc)
         return True
 
     def addObject(self, obj):
@@ -816,23 +816,23 @@ class Document:
 
     @property
     def Name(self):
-        return call('doc.info', id=self._id)['name']
+        return call('document.info', id=self._id)['name']
 
     @property
     def Label(self):
-        return call('doc.info', id=self._id)['label']
+        return call('document.info', id=self._id)['label']
 
     @Label.setter
     def Label(self, value):
-        call('doc.setLabel', id=self._id, label=str(value))
+        call('document.setLabel', id=self._id, label=str(value))
 
     @property
     def FileName(self):
-        return call('doc.info', id=self._id)['fileName']
+        return call('document.info', id=self._id)['fileName']
 
     @property
     def Objects(self):
-        return [_object(self._id, n) for n in call('doc.objects', id=self._id)]
+        return [_object(self._id, n) for n in call('document.objects', id=self._id)]
 
     @property
     def RootObjects(self):
@@ -840,11 +840,11 @@ class Document:
 
     @property
     def UndoNames(self):
-        return call('doc.info', id=self._id)['undoNames'][::-1]
+        return call('document.info', id=self._id)['undoNames'][::-1]
 
     @property
     def RedoNames(self):
-        return call('doc.info', id=self._id)['redoNames'][::-1]
+        return call('document.info', id=self._id)['redoNames'][::-1]
 
     @property
     def UndoCount(self):
@@ -856,20 +856,20 @@ class Document:
 
     def addObject(self, type_name, name=None, **props):
         """Adds an object: doc.addObject('Part::Box', 'Box'). The type can also be this program's own id ('part.box')."""
-        n = call('doc.add', id=self._id, type=str(type_name), name=name, props=props)
+        n = call('document.add', id=self._id, type=str(type_name), name=name, props=props)
         return _object(self._id, n)
 
     def removeObject(self, name):
         name = name.Name if isinstance(name, DocumentObject) else name
-        call('doc.remove', id=self._id, name=name)
+        call('document.remove', id=self._id, name=name)
         _objects.pop((self._id, name), None)
 
     def getObject(self, name):
-        n = call('doc.get', id=self._id, name=str(name))
+        n = call('document.get', id=self._id, name=str(name))
         return _object(self._id, n) if n else None
 
     def getObjectsByLabel(self, label):
-        return [_object(self._id, n) for n in call('doc.byLabel', id=self._id, label=str(label))]
+        return [_object(self._id, n) for n in call('document.byLabel', id=self._id, label=str(label))]
 
     def findObjects(self, Type=None, Name=None, Label=None):
         import re
@@ -885,40 +885,40 @@ class Document:
         return out
 
     def copyObject(self, obj, with_dependencies=False):
-        return _object(self._id, call('doc.copy', id=self._id, name=obj.Name))
+        return _object(self._id, call('document.copy', id=self._id, name=obj.Name))
 
     def recompute(self, objs=None):
-        return call('doc.recompute', id=self._id)
+        return call('document.recompute', id=self._id)
 
     def openTransaction(self, name='script'):
-        call('doc.tx', id=self._id, action='open', label=str(name))
+        call('document.tx', id=self._id, action='open', label=str(name))
 
     def commitTransaction(self):
-        call('doc.tx', id=self._id, action='commit')
+        call('document.tx', id=self._id, action='commit')
 
     def abortTransaction(self):
-        call('doc.tx', id=self._id, action='abort')
+        call('document.tx', id=self._id, action='abort')
 
     def undo(self):
-        call('doc.tx', id=self._id, action='undo')
+        call('document.tx', id=self._id, action='undo')
 
     def redo(self):
-        call('doc.tx', id=self._id, action='redo')
+        call('document.tx', id=self._id, action='redo')
 
     def save(self):
-        return call('doc.save', id=self._id)
+        return call('document.save', id=self._id)
 
     def saveAs(self, path):
-        return call('doc.save', id=self._id, path=str(path))
+        return call('document.save', id=self._id, path=str(path))
 
     def supportedTypes(self):
-        return call('doc.supportedTypes')
+        return call('document.supportedTypes')
 
     def __getattr__(self, name):
         # doc.Box: an object by its name.
         if name.startswith('_'):
             raise AttributeError(name)
-        n = call('doc.get', id=self._id, name=name)
+        n = call('document.get', id=self._id, name=name)
         if n:
             return _object(self._id, n)
         raise AttributeError(f"the document has no attribute or object '{name}'")
@@ -932,7 +932,7 @@ class Document:
     def __dir__(self):
         own = [k for k in dir(type(self)) if not k.startswith('_')]
         try:
-            return sorted(set(own) | set(call('doc.objects', id=self._id)))
+            return sorted(set(own) | set(call('document.objects', id=self._id)))
         except Exception:
             return own
 
@@ -947,44 +947,44 @@ class Document:
 
 
 def newDocument(name='Unnamed', label=None):
-    d = Document(call('doc.new', name=str(name)))
+    d = Document(call('document.new', name=str(name)))
     if label:
         d.Label = label
     return d
 
 
 def openDocument(path):
-    return Document(call('doc.open', path=str(path)))
+    return Document(call('document.open', path=str(path)))
 
 
 def getDocument(name):
-    i = call('doc.find', name=str(name))
+    i = call('document.find', name=str(name))
     if i is None:
         raise NameError(f"no document '{name}'")
     return Document(i)
 
 
 def listDocuments():
-    return {d['name']: Document(d['id']) for d in call('doc.list')}
+    return {d['name']: Document(d['id']) for d in call('document.list')}
 
 
 def closeDocument(name):
     d = name if isinstance(name, Document) else getDocument(name)
-    call('doc.close', id=d._id)
+    call('document.close', id=d._id)
 
 
 def setActiveDocument(name):
     d = name if isinstance(name, Document) else getDocument(name)
-    call('doc.setActive', id=d._id)
+    call('document.setActive', id=d._id)
 
 
 def activeDocument():
-    i = call('doc.active')
+    i = call('document.active')
     return Document(i) if i else None
 
 
 def supportedTypes():
-    return call('doc.supportedTypes')
+    return call('document.supportedTypes')
 
 
 def typeTable():

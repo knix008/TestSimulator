@@ -191,10 +191,27 @@ export function stockOf(props, lo, hi) {
   return { kind: 'box', x0: lo[0] - m, y0: lo[1] - m, z0: lo[2] - bottom, x1: hi[0] + m, y1: hi[1] + m, z1: hi[2] + top };
 }
 
+/**
+ * A stock made from an existing solid (optionally grown by `offset` all round): { kind: 'solid', x0 … z1 (its box),
+ * mesh (welded triangles, for the simulation), volume, offset }. Heights and the simulation's grid use its box; the
+ * simulation keeps only the material inside the solid.
+ */
+export function solidStock(R, shape, offset = 0) {
+  let s = shape;
+  const off = Math.max(0, Number(offset) || 0);
+  if (off > 1e-9) s = R.makeOffset(shape, off);
+  const [lo, hi] = s.boundingBox.bounds;
+  const size = Math.max(1, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]));
+  const mesh = weldMesh(s.mesh({ tolerance: Math.max(0.005, size * 2e-4), angularTolerance: 0.1 }));
+  let volume = null;
+  try { volume = R.measureVolume(s); } catch { volume = null; }
+  return { kind: 'solid', x0: lo[0], y0: lo[1], z0: lo[2], x1: hi[0], y1: hi[1], z1: hi[2], mesh, volume, offset: off };
+}
+
 /** The box around a stock. */
 export const stockBox = (s) => (s.kind === 'cylinder' ? { x0: s.cx - s.r, y0: s.cy - s.r, z0: s.z0, x1: s.cx + s.r, y1: s.cy + s.r, z1: s.z1 } : s);
 
-export const stockVolume = (s) => (s.kind === 'cylinder' ? Math.PI * s.r * s.r * (s.z1 - s.z0) : (s.x1 - s.x0) * (s.y1 - s.y0) * (s.z1 - s.z0));
+export const stockVolume = (s) => (s.kind === 'solid' && Number.isFinite(s.volume) ? s.volume : s.kind === 'cylinder' ? Math.PI * s.r * s.r * (s.z1 - s.z0) : (s.x1 - s.x0) * (s.y1 - s.y0) * (s.z1 - s.z0));
 
 /** Where the program's zero is, in model coordinates. */
 export const ORIGINS = ['stockTopCenter', 'stockTopCorner', 'stockBottomCorner', 'model'];
@@ -268,6 +285,8 @@ export function expandMoves(moves) {
       }
     }
     out.push({ k: 'f', p: [x, y, zb], f: m.f });
+    // A tapping cycle feeds back out (the spindle reverses) before the rapid.
+    if (m.cycle === 'tap') out.push({ k: 'f', p: [x, y, m.r], f: m.f });
     if (m.dwell > 0) out.push({ k: 'dwell', p: [x, y, zb], s: m.dwell });
     out.push({ k: 'r', p: [x, y, m.init] });
   }

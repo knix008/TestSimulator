@@ -5,13 +5,17 @@ import { createSketchGeometry, addRectangle, addCircle, addPolygon, addSlot, add
 import { addFeature, addToBody, createBody } from '../wb/partdesign.js';
 import { EXTRA_SAMPLES } from './more.js';
 import { ENGINEERING_GROUPS, ENGINEERING_SAMPLES } from './engineering.js';
+import { RENDER_SAMPLES } from './render.js';
+import { SHEETMETAL_SAMPLES } from './sheetmetal.js';
+import { IMAGE_PLOT_SAMPLES } from './image-plot.js';
+import { SHOWCASE_SAMPLES } from './showcase.js';
 
 export const SAMPLE_GROUPS = [
   { id: 'part', icon: 'wbPart', ko: '파트 (입체 기본형·불리언)', en: 'Part (primitives, booleans)' },
   { id: 'partdesign', icon: 'wbPartDesign', ko: '파트 디자인 (형상 특징)', en: 'Part Design (features)' },
   { id: 'scad', icon: 'wbScad', ko: 'CSG 스크립트', en: 'CSG scripts' },
-  { id: 'draft', icon: 'wbDraft', ko: '2D 도면 (드래프트)', en: '2D drafting' },
-  { id: 'other', icon: 'samples', ko: '메시·점·스프레드시트', en: 'Mesh, points, spreadsheet' },
+  { id: 'draft', icon: 'wbDraft', ko: '2D 도면 (드래프트·그림)', en: '2D drafting, pictures' },
+  { id: 'other', icon: 'samples', ko: '메시·점·스프레드시트·렌더링·그래프', en: 'Mesh, points, spreadsheet, rendering, plots' },
   ...ENGINEERING_GROUPS,
 ];
 
@@ -125,7 +129,7 @@ const BASE_SAMPLES = [
   },
 ];
 
-export const SAMPLES = [...BASE_SAMPLES, ...EXTRA_SAMPLES, ...ENGINEERING_SAMPLES];
+export const SAMPLES = [...BASE_SAMPLES, ...EXTRA_SAMPLES, ...ENGINEERING_SAMPLES, ...RENDER_SAMPLES, ...SHEETMETAL_SAMPLES, ...IMAGE_PLOT_SAMPLES, ...SHOWCASE_SAMPLES];
 /** The start page's names for the list (kept for the start page module). */
 export const SAMPLE_PROJECTS = SAMPLES;
 

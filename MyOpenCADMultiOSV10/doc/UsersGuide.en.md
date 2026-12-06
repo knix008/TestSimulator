@@ -31,17 +31,43 @@ The installer associates `.myocad` documents and CAD files such as STEP, IGES, B
 
 Drag a panel border to resize it; sizes and places are kept for the next start.
 
+### Context menus
+
+A right click anywhere opens a menu that fits the place (never the browser's own menu).
+
+| Where | Menu |
+| --- | --- |
+| 3D view | With a selection: fit, hide, rename, placement, colour, measure, copy, delete; without: view directions, draw styles, paste. While editing a sketch: the drawing and constraint tools |
+| An object in the model tree | Open / edit, edit parameters, show, isolate, fit, rename, placement, expression, colour, cut, copy, paste, duplicate, delete, mark to recompute, dependencies |
+| Empty tree area, tree search box | Paste, select all, expand and collapse all, recompute, object list, project info |
+| Document tab | Save, save as, save a copy, revert, rename the document, copy path, show in folder, close other tabs, close tabs to the right, close |
+| Properties | Copy value, copy property name, expression, placement, rename, expand and collapse all groups |
+| Report and console | Copy this line, copy all, save log, clear |
+| Text boxes | Undo, redo, cut, copy, paste, delete, select all |
+| Toolbar and menu bar | The command itself, command search, add a toolbar button, shortcuts |
+| Status bar and panel tabs | Units, workbench, theme, language, hide this panel, the other panels |
+| Spreadsheet cells | Cut, copy, paste, clear contents, insert and remove rows and columns, merge, fill, format, alias, CSV and XLSX export |
+| Drawing pages, render, picture, chart and schedule views | The view's own tools (fit, update, views, dimensions, annotations, export, print, render, save, zoom …), back to the 3D view, close this view |
+| Start page | Open the sample, new document in this workbench, open a recent file, copy its path, remove it from the list, use a background, random background, arrange the cards, start page settings |
+| Guide and tutorial windows | Copy, select all, find, larger, smaller and default text, switch language, print |
+| Popup windows such as Settings | Text box editing, copy, select all, close |
+
+Every menu entry has its own picture; a picture is shared only by entries that mean the same thing (copying text and copying objects). Submenus and toolbar groups show their first tool's picture small, on stacked cards and in another colour, so they never look like a command inside them.
+
 ## Start page
 
 ![Start page](images/en/start.webp)
 
 The start page shows when the program starts (Settings › Start page turns it off).
 
-- **Shortcuts**: open, new document, import, guided tour, language, settings, start page settings.
-- **New**: an empty document in the workbench you choose.
-- **Samples**: 56 samples for Part, Part Design, CSG scripts, 2D drafting, meshes, points, spreadsheets, assemblies, analysis, materials, inspection, machining, robots, technical drawings, buildings, surfaces and reverse engineering, in groups. A click builds the sample by code in a new tab.
+- **Tutorial banner**: **Start** at the top opens the tutorial. No window asks whether to take it; only this banner on the start page offers it.
+- **Shortcuts** (12): open, new document, import, start the tutorial, theme settings, language, settings, command search, add-ons, start page settings, about, exit.
+- **New**: **From template** (.myocadt), **New macro**, and a tile per workbench for an empty document in it.
+- **Samples**: 84 samples for Part, Part Design, CSG scripts, 2D drafting, meshes, points, spreadsheets, assemblies, analysis, materials, inspection, machining, robots, technical drawings, buildings, surfaces and reverse engineering, in groups. A click builds the sample by code in a new tab.
 - **Recent files and folders**: missing files are dimmed; × removes them from the list.
-- **Background**: moving pictures, a photo or a plain colour, with speed and opacity. Move a card by its ✥ handle and resize it by its corner.
+- **Background**: 24 moving pictures, a photo or a plain colour, with speed and opacity. Move a card by its ✥ handle and resize it by its corner.
+
+All tiles of a card have one width, and the number of columns follows the window width so that no row ends with a gap.
 
 The Home button on the title bar (Ctrl+Shift+H) brings the start page back at any time.
 
@@ -105,6 +131,16 @@ Faces, edges and vertices light up under the pointer, and the status bar shows t
 
 Choose shaded with edges, shaded, hidden lines removed, hidden lines visible or wireframe (the display style button on the toolbar or the View menu). Perspective or orthographic projection, the section view, the axes and the grid are in the View menu too.
 
+### Rulers, grid and scale bar
+
+![Rulers and scale bar](images/en/guides.webp)
+
+- **Rulers** run along the top and left of the 3D view in the document's unit. The pointer's place shows as a **red line** on both rulers, with its coordinates under the top ruler.
+- **Grid**: each large cell is split into **5 × 5** small ones (every fifth line is darker). When zooming makes the cells too small or too large, the grid is redrawn at the next 1·2·5 cell size, so it is always 5 × 5.
+- **Scale bar**: the bar at the lower right shows a length at the current zoom and the screen scale (1 : n). **Drag it with the mouse** to put it anywhere; its place is kept for the next start.
+
+The **Grid**, **Rulers** and **Scale bar** buttons on the toolbar (also in the View menu and in Settings › 3D view) turn each on and off.
+
 ## Model tree and properties
 
 - **Tree**: objects are listed in the order they were made; an object built from others (a boolean, a pad …) holds them as children. The eye toggles visibility, a double click edits, F2 renames, Delete deletes (asking first, if the settings say so). The search box filters by name. Objects whose recompute failed show ⚠, those that need a recompute ↻.
@@ -126,10 +162,18 @@ Primitive solids and their combinations.
 
 - **Primitives**: box, cylinder, sphere, cone, torus, tube, prism, wedge, ellipsoid, plane, regular polygon, circle, ellipse, line, point, helix, spiral. Position and size are properties.
 - **Booleans**: cut, fuse, common, section, compound. Select two objects and press the command; the inputs move under the result and are hidden.
+- **Split and join** (the ▾ button next to them): boolean fragments (every piece where shapes overlap, as standard, split or compsolid), slice to compound, slice apart (one object per piece), XOR (keeps what an odd number of shapes cover), connect, embed and cutout for walls and pipes, explode compound and compound filter (keeps pieces by volume, area, length, count or kind).
 
 ![Boolean](images/en/part-boolean.webp)
 
-- **Making shapes**: extrude, revolve, mirror, fillet, chamfer, loft (join sections), sweep (along a path), offset, 2D offset, thickness (hollow), refine, scale, ruled surface, face from wires, reverse, simple copy, check geometry.
+- **Making shapes**: extrude, revolve, mirror, fillet, chamfer, loft (join sections), sweep (along a path), offset, 2D offset, thickness (hollow), refine, scale, ruled surface, face from wires, reverse, cross-sections (several parallel cuts), convert to solid, defeaturing (pick faces such as a hole or a fillet; they are removed and the gap is closed), projection on surface.
+- **Shape builder**: makes an edge from two points, a wire, a face, a shell or a solid from the objects you pick.
+- **Copies**: simple copy, transformed copy (keeps the placement), element copy (a picked face, edge or vertex on its own).
+- **Check geometry**: reports whether the shape is valid and counts its solids, faces, edges and vertices. In its form you can also ask for the content (volume, area, free edges) and for a boolean check, which tells you if booleans on the shape may fail.
+- **Colour per face**: pick faces and give each its own colour; the colours are saved with the document.
+- **Attachment**: any primitive can be attached to faces, edges or vertices of other objects (Map mode in its properties): flat face, tangent plane, normal to edge, Frenet frames, concentric, section of revolution, plane or normal by three points, inertial axes, the object's own XY / XZ / YZ, translate only, and the six axis orders O-X-Y … O-Y-X. The attachment offset then moves it from there.
+- **Measure**: linear (distance with X, Y and Z parts) and angular measurements stay in the view as dimensions; clear all, show / hide all and the X, Y, Z toggle act on every measurement.
+- **Import and export options**: STEP, IGES and BREP. The options set the length unit and whether imported parts are merged into one.
 
 ![Revolve](images/en/part-revolve.webp)
 
@@ -140,10 +184,18 @@ A sketch is 2D geometry on a plane and the constraints that hold it. Sketches ar
 ![Editing a sketch](images/en/sketch-edit.webp)
 
 - **New sketch**: with a planar face selected the sketch goes on that face; with nothing selected you pick the XY, XZ or YZ plane and an offset. While you edit a sketch the view looks straight at it.
-- **Geometry**: point, line, centre line, arcs (centre, three points, tangent), circles (centre, three points), ellipse, partial ellipse, parabola, conic, rectangles (corner, centre, three points, parallelogram), polygon, slot, spline, equation curve, text. Snapping to an end point adds a coincident constraint; horizontal and vertical lines get theirs automatically.
-- **Editing**: fillet, chamfer, trim, extend, split, offset, mirror, rectangular and polar arrays, construction toggle.
-- **Constraints**: coincident, point on object, horizontal, vertical, parallel, perpendicular, tangent, equal, symmetric, concentric, midpoint, collinear, fix.
-- **Dimensions**: distance, horizontal and vertical distance, radius, diameter, angle, arc length. A dimension value can be an expression. A dimension that would over-constrain the sketch becomes a reference (non-driving) dimension.
+- **Geometry**: point, line, centre line, polyline, arcs (centre, three points, tangent), circles (centre, three points), ellipse (centre or by its axis), partial ellipse, arc of hyperbola, parabola, conic, rectangles (corner, centre, three points, rounded, parallelogram), triangle, square, pentagon, hexagon, heptagon, octagon and a polygon with any number of sides, slot, arc slot, spline through points, B-spline by control points (open or periodic), equation curve, text. Snapping to an end point adds a coincident constraint; horizontal and vertical lines get theirs automatically.
+- **Polyline and B-spline**: click point after point; Enter or Esc ends. While drawing a polyline, *Switch polyline mode* makes the next piece a line, a tangent arc or a perpendicular arc.
+- **B-spline tools**: insert knot (the curve keeps its shape and gets one more control point), increase or decrease the degree, increase or decrease knot multiplicity, convert lines, arcs and other curves to B-splines, join two curves that meet, and B-spline information (degree, knots, control points).
+- **Editing**: fillet, chamfer, trim, extend, split, offset, mirror, rectangular and polar arrays, construction toggle, move, copy, clone (copies stay equal to the original), rotate (with copies around a point) and scale.
+- **External geometry**: project edges of another object onto the sketch plane, or add the outline where an object crosses the plane. Carbon copy brings in another sketch with its constraints.
+- **Constraints**: coincident, point on object, horizontal, vertical, horizontal or vertical (whichever is closer), parallel, perpendicular, tangent, equal, symmetric, concentric, midpoint, collinear, lock (fix), block (holds a whole element where it is), refraction (Snell's law between two rays and a boundary) and internal alignment (axes and foci of an ellipse as construction lines).
+- **Dimensions**: distance, horizontal and vertical distance, radius, diameter, radius or diameter (diameter for circles, radius for arcs), angle, arc length. A dimension that would over-constrain the sketch becomes a reference (non-driving) dimension.
+- **Driving and reference**: *Toggle driving/reference* switches a dimension between driving the geometry and only measuring it. *Activate/deactivate* switches a constraint off without deleting it.
+- **Expressions**: a named dimension can take its value from an expression, set on the sketch as `Constraints.<name>` (for example `Constraints.Width = Spreadsheet.W * 2`).
+- **Selection and clean-up**: select unconstrained elements, conflicting or redundant constraints, the origin, the constraints of the selected elements or the elements of the selected constraints; remove axes alignment, delete all geometry, delete all constraints, remove redundant constraints and auto constraints.
+- **Snapping and layers**: snap to the grid and snap to objects can each be switched on or off. Elements can be put on layers 0, 1, 2 …; a hidden layer stays in the sketch but is not drawn.
+- **Whole sketches**: merge several sketches into one, mirror a sketch about its X axis, Y axis or origin, and reorient it onto another plane.
 - The **task panel** shows the remaining degrees of freedom and the constraint list. Zero degrees of freedom means fully constrained. Constraints can be edited or deleted in the list.
 - Close (OK) keeps the sketch; Cancel restores it as it was.
 
@@ -156,8 +208,10 @@ Features are stacked inside one body to make one solid; each feature adds to or 
 - **Body** and **active body**: new features go into the active body. The body's Tip is its final shape.
 - **Additive**: pad, revolution, loft, pipe (sweep), helix and additive primitives (box, cylinder, sphere, cone, ellipsoid, torus, prism, wedge).
 - **Subtractive**: pocket, groove, hole, and subtractive loft, pipe, helix and primitives.
-- Pad and pocket types: length, two lengths, up to next, through all, up to face, symmetric to plane, reversed, taper angle.
-- **Hole**: metric thread sizes and fits, counterbore or countersink, depth and drill point angle.
+- **Pad and pocket**: length, two lengths, through all, up to first, up to last, up to face and up to shape (a whole object or picked faces); with symmetric to plane, reversed, offset, taper angle and a custom direction.
+- **Revolution and groove**: angle, two angles, through all and up to face.
+- **Loft, pipe and helix**: loft through sections (ruled or smooth, closed). Pipe modes: standard, fixed, Frenet, auxiliary path and fixed binormal; the profile can stay constant or change through sections (multisection). The **fixed** mode keeps the profile's orientation all along the path, in a frame you pick: **profile as drawn**, **given directions** (a profile normal and an X direction vector) or a **reference frame** (a datum plane, a local coordinate system or a flat face). The profile is first turned about the path's start to that frame and then does not turn, even along a helix. **Frenet** turns the profile with the path's curvature frame. In **auxiliary** mode, **auxiliary curvilinear equivalence** on pairs the path and the auxiliary path by their length fractions (their ends meet even when the auxiliary path is longer); off, each section pairs with where its plane cuts the auxiliary path. Helix by pitch and height, pitch and turns, height and turns, or height, turns and growth (a spiral helix), left- or right-handed.
+- **Hole**: thread standards ISO metric coarse and fine, UNC, UNF, UNEF, NPT, BSPP and BSPT with their sizes; clearance fits (close, standard, wide) for holes that are not threaded; counterbore, countersink, counterdrill and screw head presets (ISO 4762, ISO 7380, ISO 10642, ISO 2009, ASME B18.3.1A); flat or angled drill point, with the depth to the shoulder or to the tip; tapered holes (pipe threads taper by themselves); thread depth (whole hole, a dimension, or tapped to DIN 76), left- or right-hand thread, and a modelled thread when you need the real helix.
 
 ![Hole](images/en/pd-hole.webp)
 
@@ -165,11 +219,18 @@ Features are stacked inside one body to make one solid; each feature adds to or 
 
 ![A cup made with thickness](images/en/pd-features.webp)
 
-- **Transformations**: mirrored, linear pattern, polar pattern, multi-transform.
+- **Transformations**: mirrored, linear pattern, polar pattern (spread over an overall angle, or a fixed angle between copies), multi-transform.
 
 ![Pattern](images/en/pd-pattern.webp)
 
-- **Datums**: datum plane, line and point, local coordinate system, shape binder, clone, body boolean.
+- **Datums**: datum plane, line and point, local coordinate system, shape binder, sub-shape binder (brings picked faces, edges or vertices of another body in), clone, body boolean.
+- **Sub-shape binder bind modes**: **synchronized** follows the source when it changes; **frozen** keeps the shape copied when it was frozen and stops following; **detached** also drops the links after copying. **Refresh binder** (Machine elements, binder, split ▾) copies the current source into a frozen binder again. **Relative placement** on brings the copy in where the source is (it follows when the source moves); off takes it in the source's own coordinates, its placement undone. **Offset** moves it further; with **trace support** the offset is taken along the source's own axes, so it turns and moves with the source.
+- **Machine elements**: involute gear (teeth, module, pressure angle, external or internal ring), sprocket for roller chains (ANSI, ISO 606, bicycle and motorcycle chains) and the shaft design wizard (a table of lengths and diameters). Gear and sprocket are flat outlines: pad them to give them thickness.
+- **Involute gear root**: the root fillet is exactly what the standard basic rack's (ISO 53) tip rounding cuts (0.38 × module by default), so it joins the involute smoothly (the same tangent); internal rings use the same value. A **profile shift** x makes the root diameter m(z − 2.5) + 2xm and changes the tooth thickness. With few teeth the rack digs into the involute (undercut, with a warning) and the outline switches where the cut curve meets the involute; a larger profile shift reduces it. The **head fillet coefficient** rounds the tip corners with an arc tangent to both the involute and the tip circle.
+- **Sprocket tooth form**: drawn with the ANSI tooth form (seating curve, working curve, straight line, topping curve), the tips cut at the turned outside diameter P(0.6 + cot(180°/N)). The chain table has ANSI 25 to 240, ISO 606, bicycle and motorcycle chains; **Custom** lets you enter the pitch and roller diameter.
+- **Shaft wizard loads**: segments are `length x diameter`, and `length x diameter/bore` makes a hollow section. Give the **supports** (two bearings, or fixed at the start), the **bearing positions**, the **loads** (`position:force` in N, several separated by commas) and **Young's modulus** to get the shear force, bending moment, deflection and bending stress. **Shaft charts** (Machine elements, binder, split ▾) makes charts of the selected shaft's shear force, bending moment and deflection and opens them in tabs.
+- **Split**: cuts the body with a datum plane or a flat face and keeps the front, the back or both.
+- **Body tools**: set tip (the body ends at the chosen feature; new features go in after it), insert before, move a feature after another, move it to another body, and migrate (puts features that are outside any body into a new body).
 
 Double-click a feature to change its values in the task panel. The preview updates at once; OK keeps the change, Cancel takes it back.
 
@@ -190,6 +251,31 @@ Models are written as scripts in the SCAD language. One script object is one sha
 
 ![Extrusions](images/en/scad-extrude.webp)
 
+#### The code editor
+
+Double-click a script object, or press **Edit code**, and the code editor opens at the left of the 3D view. Drag its right edge to change its width.
+
+- Syntax colours, line numbers and matching brackets. A line with an error gets a red dot in the line-number column and a line with a warning a yellow mark; hover over the line to read the message. The messages and the call trace (TRACE) also go to the Report tab.
+- Enter keeps the indent and adds a step after `{` `(` `[`; typing `}` on an empty line steps back. Tab / Shift+Tab indent and outdent the selected lines.
+- **Ctrl+/** toggles comments, **Ctrl+F** finds, **Ctrl+H** replaces (match case, replace all), **Ctrl+G** goes to a line, **Ctrl+S** puts the code in and saves the document.
+- **F5 Preview**: a quick run with `$preview` true. Objects marked `#` are drawn on top in see-through red, `%` in see-through grey; `!` shows only that object and `*` leaves it out.
+- **F6 Render**: `$preview` false, no modifier display, computed fully into a solid.
+
+#### Animation
+
+**Animate** opens a panel under the editor. `$t` is the frame number divided by the number of steps (from 0, below 1).
+
+- Set **FPS** (frames per second) and **Steps**, then play, pause, step back and step forward; drag the slider to go to a time.
+- While playing only the mesh is rebuilt; when it stops, the frame shown becomes a solid.
+- **PNG (zip)**: every frame of one cycle is captured from the 3D view and saved in one zip. **WebM**: the same frames saved as a video at the FPS set.
+
+#### Export, files and help
+
+- **Export result**: a 3D result as STL, OFF, AMF or 3MF, a 2D result as SVG, DXF or PDF, any result as its CSG tree or as a picture of the 3D view (PNG).
+- **Open external .scad file** (desktop): a file on disk becomes a linked script. When another editor saves the file it is read again and previewed within a second (turn this off with the **Reload on change** property); code changed in the editor is written back to the file.
+- **Library folders**: folders, one per line, where `include` / `use` / `import` look for files — the linked file's folder first, then these folders in order (desktop). On the web, **Add included files** puts files into the object.
+- **SCAD language cheat sheet**: the syntax, modules and functions on one page with examples; click an example to put it at the editor's cursor.
+
 ### Spreadsheet
 
 Cells hold values, numbers with units and `=` formulas. Give a cell an alias (for example `width`) and use it in model expressions as `=Spreadsheet.width`; change the table and the models that use it recompute.
@@ -197,7 +283,13 @@ Cells hold values, numbers with units and `=` formulas. Give a cell an alias (fo
 ![Spreadsheet](images/en/sheet.webp)
 
 - Formulas: arithmetic, cell and range references (`A1`, `$A$1`, `A1:B4`), `sum`, `average`, `min`, `max`, `count` and math functions, other objects' properties.
-- Bold, italic, underline, alignment, inserting and removing rows and columns, CSV import and export.
+- Bold, italic, underline, horizontal alignment (left, center, right) and vertical alignment (top, middle, bottom), text and background colours, borders (all, outline, one side, none).
+- **Merge cells**: select several cells and merge them; they show as the top-left cell. **Split cells** undoes it.
+- Insert and remove rows and columns (formula references follow), **fill down and fill right** (the first row or column is copied; references without `$` move one cell at a time), copy and paste ranges.
+- **Units**: show cell values in a unit such as mm, cm, in or deg.
+- **Bind property**: links the current cell to a property of a chosen object (for example a box's Height). That property's expression becomes `Sheet.cell`.
+- **Configuration table**: select a table with parameter names in its first row and configuration names (for example Small, Large) in its first column, then pick a configuration: the cells of that row get the parameter aliases. Switching the configuration rebuilds the model with those values.
+- CSV and XLSX import and export (XLSX: the first sheet, formulas with their computed values, merges, column widths), grid zoom in, out and reset.
 
 ![A box driven by a table](images/en/sheet-driven.webp)
 
@@ -207,11 +299,15 @@ Cells hold values, numbers with units and `=` formulas. Give a cell an alias (fo
 
 ![A floor plan](images/en/draft-plan.webp)
 
-- **Drawing**: line, polyline, circle, arc, ellipse, rectangle, polygon, B-spline, Bézier curve, point, ShapeString (text as shapes), facebinder.
-- **Annotation**: text, dimensions (linear, radial, angular), leader labels, hatches.
-- **Editing**: move, rotate, scale, offset, mirror, stretch, join, split, upgrade and downgrade, to B-spline, to sketch and back, 2D fillet, apply style.
-- **Arrays**: ortho, polar, circular, path and point arrays, clone, 2D projection (Shape2DView).
-- **Layers** and the **working plane** (XY, XZ, YZ, a picked face, a working plane proxy).
+- **Drawing**: line, polyline, circle, arc, arc by 3 points, ellipse, rectangle, polygon, B-spline, cubic Bézier curve, Bézier curve, point, ShapeString (text as shapes), facebinder.
+- **Drawing with the mouse**: lines, polylines, curves, 3-point arcs and points are drawn by clicking points in the 3D view. Enter finishes, Escape cancels, Backspace removes the last point and C closes. Clicking the first point again closes the shape; clicking the last point again finishes. With **continue mode** on, the same tool starts again.
+- **Snaps**: endpoint, midpoint, center, angle, intersection, perpendicular, extension, parallel, special points, near, ortho, grid and working plane. Turn each on or off on the snap toolbar; while drawing you see which snap was used and the length and angle. Toggle grid and grid spacing are there too.
+- **Annotation**: text (with a font choice), dimensions (linear, chained, radial, angular), leader labels, hatches (lines, cross, steel, brick and dash patterns), annotation styles (named sets of text and arrow sizes), annotation scale (for example 50 for a 1:50 drawing).
+- **Editing**: move, rotate, scale, offset, mirror, stretch, trim and extend (Trimex), join, split, add and delete points, edit, flip dimension, heal, set slope, upgrade and downgrade, to B-spline, to sketch and back, 2D fillet, apply style.
+- **Arrays**: ortho, polar, circular, path, twisted path and point arrays, each also as a link array (the copies are not fused, so it stays light), clone, 2D projection (Shape2DView).
+- **Layers** and the layer manager (colour, line width, visibility, the active layer), construction mode, the default style, toggle display mode, add to group and select group.
+- **Working plane**: XY, XZ, YZ, a picked face, facing the view, the previous plane, working plane proxies and named views (the camera is saved too).
+- Files: DXF, DWG, SVG and OCA import and export; airfoil DAT import.
 
 ![Arrays](images/en/draft-arrays.webp)
 
@@ -222,11 +318,16 @@ Make and repair triangle meshes; mesh files such as STL, OBJ and 3MF are handled
 ![Mesh](images/en/mesh.webp)
 
 - Mesh primitives, shape to mesh (with a quality), mesh to shape.
-- Decimate, smooth, harmonize and flip normals, fill holes, remove components, scale, cross sections, curvature, mesh booleans, analyse and repair, split.
+- Shape to mesh lets you choose standard (deviation), maximum edge length or fineness (very coarse … very fine).
+- Decimate, refine (split long edges), smooth, harmonize and flip normals, fill holes, close one hole, add a triangle, remove components (by size or at a picked point), scale, merge, mesh booleans, split.
+- **Evaluate and repair**: counts duplicated points, duplicated facets, degenerate facets, non-manifolds, orientation errors, self-intersections, folds and bad indices, and repairs only the kinds you pick. Check solid, bounding box info and analyse are there too.
+- **Cutting**: cut or trim with a closed wire (polygon), trim with a plane, a section at a plane, cross sections.
+- Curvature plot and curvature at a point, segmentation by curvature or by best-fit surfaces (plane, cylinder, sphere), unwrap a mesh or a face.
+- Files: STL (binary and ASCII), OBJ, OFF, PLY, AMF, 3MF, SMF, VRML, glTF, X3D and X3DZ, NAS and BDF are read and written; Asymptote drawings and Python scripts can be exported.
 
 ### Points
 
-Import and export point clouds (ASC, XYZ, PCD, PLY), make points from shapes, merge clouds and turn them into structured grids.
+Import and export point clouds (ASC, XYZ, PCD, PLY, E57), make points from shapes, merge clouds and turn them into structured grids. **Polygon cut**: select a cloud and a closed wire; the points the wire covers are removed (or only they are kept).
 
 ![Point cloud](images/en/points.webp)
 
@@ -243,7 +344,32 @@ Make and join free-form surfaces. The results are faces (shells); give them a th
 - **Sew faces**: sews touching faces into one shell; a closed shell becomes a solid.
 - **Cut faces**: cuts faces with curves or other shapes.
 - **Blend curve**: a curve joining the ends of two edges with matching tangent and curvature.
-- **Curve on surface**: a curve through points on a face that follows the face.
+- **Fill boundary curves**: pick 2 to 4 joined edges and a face fills the space between them. Three fill styles: stretch, Coons and curved.
+- **Curve on mesh**: points picked on a mesh are pulled onto its surface and joined as a spline or a polyline.
+
+### Sheet metal
+
+Parts bent from thin sheet (brackets, enclosures, covers), with the flat pattern written to DXF for laser cutting or punching. The material, thickness, default bend radius and K-factor belong to the base wall made first; every feature after it uses them.
+
+![Sheet metal](images/en/wb-sheetmetal.webp)
+
+- **Base wall**: select a sketch and press it. A closed outline becomes a plate with a thickness (holes included); open lines become a bent profile with a bend at each corner (you set the width).
+- **Wall (flange)**: click an edge of the sheet in the 3D view and press it. A top edge bends up, a bottom edge down. Set the length and how it is measured (straight part, outer or inner size), the angle, the radius, the bend position (material outside, material inside, thickness outside or an offset), gaps and extensions at both ends and the bend relief (rectangular or round end, width and depth).
+- **Extend face**: pick an edge (or side face) of a wall to push it out by a length (in, when negative).
+- **Fold on a line**: folds the sheet along a sketch line drawn on it. Choose whether the line is the middle, the start or the end of the bend.
+- **Jog**: two opposite bends at a sketch line step one side of a wall up or down by a height.
+- **Hem**: folds an edge back over the sheet: an open hem (with a gap), a closed hem (almost flat) or a teardrop hem.
+- **Corner relief**: cuts a round or square hole at each corner where two bends meet and pulls the bends back from it.
+- **Corner**: where two 90° walls meet, one wall reaches over the other's end (closed corner), or both stop short with a gap (open corner).
+- **Form tool**: pick a face of the sheet to press an emboss or a dimple, a louver or a lance into it. The flat pattern only marks where they are.
+- **Solid to sheet metal**: pick the bottom face of a shelled, box-like solid; each side wall becomes a wall with a bend (the outer size stays).
+- **Junction (rip)**: splits edges of a solid with a narrow gap so that the corners come apart when the solid becomes sheet metal.
+- **Unfold**: makes the flat pattern as a solid. Each bend adds its bend allowance = π/180 × angle × (radius + K × thickness). The K-factor comes from the part, from the material or from a K table by radius/thickness, and the unfold can use its own. Move it aside with its placement.
+- **Flat pattern sketch**: the outline and bend lines of the flat pattern as a line object.
+- **Export DXF and SVG**: select an unfold (or any sheet metal) and press it to save at full size. The DXF has the outline (OUTLINE), bend-up lines (BEND_UP), bend-down lines (BEND_DOWN), bend notes (BEND_NOTES: direction, angle, radius, allowance) and form tool marks (FORMS) on separate layers.
+- **Bend table**: writes the angle, radius, K-factor, bend allowance and length of each bend to the report.
+
+The samples **Sheet metal bracket** and **Sheet metal enclosure** show the features step by step.
 
 ### BIM
 
@@ -261,6 +387,9 @@ Building elements such as walls, windows, doors and roofs as parametric objects,
 - **Site**, **Building**, **Level** and **Building part** group the elements; **Axis** and **Axis system** draw grids with numbered and lettered bubbles. Changing a level's **Elevation** moves every wall, slab, stair, space and piece of equipment in it up or down by the difference, and windows and doors go with their walls. The elements keep their own properties, so one undo puts it back, it is saved with the file, and the IFC storey height changes with it.
 - **Section plane** makes red section lines of the selected objects (or of everything shown); **Cut view** clips the 3D view at that plane. It is the same state as **Clipping plane** in the View menu, so either one turns it off, and the status bar shows it while it is on (click it to turn it off).
 - **Schedule** opens a table in the middle of the window with count, length, area, volume and rebar weight per element (double-clicking a schedule in the model tree opens it too). Click a column heading to sort by it, again for the other way; totals per type and a grand total are at the bottom. **Save CSV** writes it to a file, and double-clicking a row selects that element.
+- **More elements** (Elements and rebar ▾): curtain wall (glass panels and mullions), pipe and pipe connector (elbow, tee, cross), helical rebar, U and L rebar, a profile list (I, H, channel, angle, T, tube, round, rectangle) and a **frame** that sweeps a profile along a line, fence, truss (Pratt, Howe, Warren), terrain (ground shaped from points, put in a site), project, and an external file reference.
+- **Modification** (▾): add to or remove from another element, merge walls, clone (with a scale), **panel cut** (a panel laid flat) and **panel sheet** (cuts packed onto sheets), multi-material (a thickness per layer; a wall takes their total), material, layer.
+- **Tools** (▾): window and door library, views manager (show only one level), survey (a list of lengths, areas, volumes), check model (build errors, non-solids, no IFC class), IFC properties (write `Set.Name=Value` lines on an element and they go out as IFC property sets), IFC explorer (the schema and element count of an IFC file).
 - **Import IFC** and **Export IFC**: IFC2X3 and IFC4. Walls, slabs and spaces are written as extrusions and windows and doors with their openings, so walls read back as editable walls. IFC is also in the format list of **Export** (Ctrl+E).
 
 ### Reverse engineering
@@ -272,6 +401,7 @@ Find exact geometry in scanned point clouds and meshes.
 - **Fit plane**, **Fit cylinder**, **Fit sphere**, **Fit cone**: least-squares fits to a point cloud, mesh or shape, or only around a picked point. RMS, maximum error, centre, axis, radius and angle are read-only properties; **Fit report** sums them up in the report panel.
 - **Fit B-spline surface**: a free-form surface with a set number of control points, degree and smoothing.
 - **Mesh to shape**: splits a mesh by curvature into planes, cylinders and spheres and builds a solid. **Segment by curvature** makes a mesh coloured by region.
+- **Approximate B-spline curve**: puts a long row of points in order and fits one smooth curve through them. **Approximate polygon** turns the same points into a few straight pieces (as few corners as it can).
 - **Mesh sections**, **Points from mesh** (vertices, surface samples or triangle centres) and **Surface from points** (a triangle mesh from a small set of points).
 
 **Surfaces from point clouds** (the Points to surface toolbar). Large scans are worked out in the background, so the window does not freeze.
@@ -297,6 +427,10 @@ Join parts with joints and move them.
 - **Exploded view**: stack explode steps (parts, direction, distance) and toggle the view.
 - **Bill of materials**: part names and counts in the report panel, saved as CSV.
 - **Interference check**: finds overlapping pairs of parts and the overlapping volume.
+- **Couplings** (▾): select two joints and press **Gears** (opposite way, by the ratio), **Belt** (same way, by the ratio), **Rack and pinion** (turning to sliding, by the pitch radius) or **Screw** (turning to sliding, by the lead). Change the first joint's value and solve: the second joint follows.
+- **Simulation**: select a joint, type the start and end values and the number of steps, and it moves that joint step by step, solving each time. Coupled joints move along. **Run simulation** plays it again.
+- **Joint limits** (Moving joints ▾): with a revolute or cylindrical joint selected, set its smallest and largest angle; with a slider, cylindrical or distance joint, its smallest and largest length. A driven value is held inside the limits and a free turn or slide stops at them (a distance joint is free inside its range). Animate joint, simulations and couplings stand still when they reach a limit. The joint's task panel and the **Limits** group of its properties edit them too.
+- **New part** puts an empty box part straight into the assembly, and **BOM spreadsheet** writes the parts list into a new spreadsheet.
 
 ### Technical drawing
 
@@ -314,6 +448,11 @@ Drawing pages with projections, sections, dimensions and annotations from the 3D
 - In the page editor: zoom with the wheel; pan by dragging the background, with the middle button or with Alt+drag; drag views and annotations to move them (one undo step each); F fits the page; Esc cancels a tool.
 - While you drag a view, an orange guide shows when it lines up with another view's centre, and it snaps there (hold Shift while dragging to move it freely). Dragging the front view of a projection group moves the whole group; its other views move only along their projection line (views above and below move up and down, side views move across), so they stay aligned.
 - A selected leader or centre line shows a small square handle on each point. Drag a handle to move that point (one undo step), double-click a leader's segment to add a point, and click a handle then press Delete to remove that point (a leader keeps at least two).
+- **Special views** (▾): a view along the current 3D view direction, **broken view** (the middle of a long part cut out; dimensions still give the true length), **offset section** (a stepped cutting line through several features), **aligned section** (a cutting line of two legs bent at one point: the second leg's side is turned about the line of sight into the first leg's plane, so holes on a bolt circle and arms at an angle show at their true distance; the points are "end 1; bend; end 2", and **Flip the looking direction** turns the arrows round), **clip group** (only what is inside a rectangle shows).
+- **Other views** (▾): a view of sketches and 2D shapes, a view of a BIM section plane, a spreadsheet range as a table, a picture (PNG, JPEG, SVG), and an SVG line drawing as drawing lines.
+- **More dimensions**: angle by three points, arc length, overall width and height, chain dimensions, coordinate dimensions, and **hole and shaft fit** (pick an ISO fit such as H7 or g6 and its upper and lower limits go on the dimension).
+- **More annotations**: rich text (headings, bullets, bold), feature control frames (GD&T), cosmetic points, lines, circles and arcs, midpoints and quadrant points, a centre line through two points, thread marks (hole or bolt), pattern hatches (grid, brick, dots and more), a highlight circle, and an area note.
+- **Stacking order**: to the top, one up, one down, to the bottom. **Show view frames** turns the frames around views on and off, and **Print all pages** sends every page of the document to the print window at once.
 - **Export page as SVG**, **DXF** or **PDF**, and **Print page** (Ctrl+P too). The PDF keeps lines and text as vectors. In the desktop app, Korean text is drawn as glyph outlines from a Korean system font; the web build writes such a page as a high-resolution picture.
 
 ### CAM
@@ -328,6 +467,11 @@ Toolpaths and G-code for machine tools.
 4. **Dressups** refine the paths: tabs, ramp entry, lead in/out arcs and dogbones.
 5. **Machining simulation** cuts the stock step by step; **Estimate cycle time** adds up tool changes, feeds and rapid moves. **Show G-code** and **Export G-code** save the program.
 
+- More operations (▾): **3D pocket** (the stock left above the model, layer by layer), **slot** (a straight groove between two points), **profile along curves** (inside, outside or on the picked curves), **V-carve** (a V bit, shallower towards the edges of a shape), **tapping** (G84, feed = speed × pitch), **probe** (measure a grid of points with G38.2) and **custom G-code** (your lines, as written).
+- More dressups (▾): **boundary** (cutting outside a rectangle is dropped and lifted over), **axis map** (Y becomes the rotary A axis, to wrap a path around a cylinder), **Z correction** (Z fixed from measured heights) and **array** (the same path repeated on a grid).
+- The **tool library** adds common tools (taps and thread mills too), the **setup sheet** sends the tool and operation list to the print window, and the **sanity check** finds problems such as missing tools, errors or a drill used for side cutting.
+- **Stock from a solid** (CAM tools ▾): select the job and the body to use as stock (a casting, the shape an earlier setup left) and press it: that body becomes the stock, optionally grown all round by an **offset**. The clearance and safe heights stand on its top, and the machining simulation starts from its material. Setting the job's **Stock type** to solid (existing solid) and choosing the **Stock solid** does the same.
+
 ### FEM
 
 Finite element analysis of stress, deformation, natural frequencies and temperature.
@@ -340,6 +484,35 @@ Finite element analysis of stress, deformation, natural frequencies and temperat
 4. Add a **Static**, **Frequency** or **Steady thermal analysis** and press **Run analysis**.
 5. **Show result** colours displacement, von Mises stress or temperature and shows the deformation magnified. **Result summary**, **Export result as CSV** and **Purge results**.
 
+The meshing and solving run in the background (a separate worker thread), so the window stays responsive during a long analysis. The result summary records where it was solved.
+
+**Analysis types** (the **Analysis type** button of the Solve toolbar):
+
+| Analysis | What it gives | Needs |
+| --- | --- | --- |
+| Static | Displacement, von Mises and principal stresses, safety factor, reactions | Constraints and loads |
+| Frequency | Natural frequencies and mode shapes; with **Prestress** on, the load's stress stiffens or softens the part | Constraints |
+| Linear buckling | Load factors (the multiple of the load that buckles the part) and the buckled shapes. Solids, beams and **shells** (the plate's in-plane forces give the geometric stiffness: a simply supported square plate in compression matches the theory, k = 4, within 1 %) | Constraints and a compressive load |
+| Steady thermal / Transient thermal | Temperatures; the transient one keeps every time step from the **Initial temperature** | Temperature, heat flux, convection, body heat source |
+| Thermo-mechanical | Solves the temperature, then the stress of the thermal expansion (reference: the initial temperature, 20 °C when not set) | Temperatures and constraints |
+| Nonlinear | Elastic–plastic material (bilinear: yield strength and **Tangent modulus**) and large deflection, by load increments and Newton iterations; equivalent plastic strain | Constraints and loads |
+| Harmonic response | Amplitude over a frequency sweep and the resonance peak | Constraints and loads |
+| Electrostatic / Current flow | Potential, electric field, capacitance (two electrodes) or resistance, current density and Joule heat | **Electric potential** on two faces; charges or current sources |
+| Viscous flow | Slow (Stokes) flow: velocity, pressure, flow rates, Reynolds number | **Fluid**, inlet **Flow velocity** or **Flow pressure**, walls |
+| Magnetostatic (2D) | Magnetic vector potential and flux density of a 2D face | A **2D mesh**, a **Magnetic vector potential** on boundary edges (none: 0 on the whole outer boundary), a **Current density** on the whole face or **Magnetic regions (current, magnet)** |
+
+**Elements.** Besides the tetrahedral mesh (linear or second order: second-order elements are much more accurate in bending), **Beam section** solves edges or wire objects as beams (rectangle, circle, pipe or I section), **Shell thickness** solves faces as thin walls, and the two mix with solids in a static analysis (a beam welded to a plate shares its nodes). **2D mesh** solves one planar face as plane stress, plane strain or an axisymmetric section (the face's plane holds the axis), and runs 2D viscous flow and magnetostatics; its constraints pick edges.
+
+**2D magnetostatics.** **Magnetic vector potential** sets A_z (Wb/m) on the picked boundary edges (0: no flux crosses them). **Magnetic region (current, magnet)** picks other faces lying in the plane of the 2D face (a conductor's cross-section, say) and gives them a current density (A/mm²), a relative permeability (an iron core) or a permanent magnet's coercivity (kA/m) and magnetisation direction. The region's outline becomes mesh edges, so the boundary is exact. Without picked faces it applies to the whole 2D face. Checked: the flux density around a long straight conductor in air matches B = μ0·I/(2πr) within 1 %.
+
+**More constraints and loads.** **Contact** (two bodies push but do not pull), **Tie** (glued), **Spring** (support of a stiffness per area), **Local coordinate constraint** (a displacement in a rotated or cylindrical frame: radial, circumferential, axial), **Plane rotation** (a face stays plane), **Centrifugal load**, **Load per length** on beams, **Section forces** (the force and moment through a face, in the summary), **Initial temperature** and **Body heat source**. Pressure acts on shells too.
+
+**Mesh tools.** **Mesh refinement** makes elements smaller near faces, edges, vertices or inside a box. **Mesh group** names face nodes for export. **Mesh quality** reports aspect ratios, Jacobian ratios, dihedral angles and inverted elements. **Export mesh** writes an INP input deck, UNV, VTK or VTU file; **Import mesh** reads one back and shows it (coloured by its point data). With several point-data fields, the result type list offers every one of them.
+
+**Post-processing** (the **Post-processing** button of the Results toolbar) adds objects that draw from a result: **Clip by plane**, **Clip by value**, **Cut plane**, **Contour surfaces**, **Vector arrows**, **Warp by vector**, **Data along a line** (the **Line chart** command plots it and saves it as CSV), **Probe point** (every value at a point), **Field calculator** (an expression such as `vm / 250` or `sqrt(ux^2 + uy^2)`) and **Combine results** (factored sum, max / min envelope or square root of the sum of squares of results on the same mesh). **Animate result** swings a mode or buckling shape or steps through the transient time steps; **Export result as VTK** saves every field as a VTK or VTU file. The colour legend shows the field, its unit, the mode's frequency or load factor and the time step. Post-processing objects work on beam, shell and 2D results as well as solids: a cut plane draws the line it cuts through shells and 2D faces (and the points where it crosses beams), contours draw iso-lines, a clip keeps the faces and beams on one side, and probes and line data read the nearest face or beam. Large solid results (up to 500,000 corner nodes) are post-processed quickly through a search grid.
+
+The **Cantilever static analysis** sample also draws the stress along the beam's top fibre: select it and press **Line chart**.
+
 ### Material
 
 Pick materials (metals, plastics, wood and more) from the library and assign them to objects.
@@ -349,6 +522,8 @@ Pick materials (metals, plastics, wood and more) from the library and assign the
 - **Material library** and **Material editor**: view and edit density, Young's modulus, Poisson's ratio, yield strength, thermal conductivity, colour and more. **New material** makes your own.
 - **Assign material** and **Remove material**: an object with a material takes its colour, and FEM and CAM use its values.
 - **Mass from material** gives mass and centre of mass from volume × density; **Material list** shows the assignments of the document. The library exports as CSV.
+- **Material models**: add fluid values (viscosity) and electromagnetic values (permittivity, permeability, electrical conductivity). **Appearance** paints a ready look such as gold, copper or rubber, and **Inspect material** shows the material and values of the selected object.
+- **Export and import a material card**: one material saved as an INI text file (`Name=Value` lines in sections) and read back.
 
 ### Inspection
 
@@ -357,6 +532,7 @@ Compare the model with measured data (meshes, point clouds) and analyse its geom
 ![Deviation](images/en/wb-inspection.webp)
 
 - **Deviation analysis**: colours the distance between a reference shape and a measured mesh or points; places out of tolerance show red or blue. **Deviation statistics** (mean, standard deviation, maximum) and **Save deviations as CSV**.
+- **Visual inspection**: lays the nominal and the actual shape over each other and paints extra material red, missing material blue and the common part grey, with each volume and the share.
 - **Inertia properties** (volume, mass, centre of mass, moments of inertia), **Section properties** (area, centroid, second moments of area), **Detailed geometry check** (validity, free edges, small edges) and **Measure**.
 
 ### Robot
@@ -367,7 +543,50 @@ Place a 6-axis robot arm, teach waypoints and play trajectories.
 
 - **6-axis robot**: a robot whose DH parameters and joint limits are properties. **Home position** puts it back; **Tool centre pose** shows the current position and orientation.
 - **Teach waypoint** stores the current pose; **Move to waypoint (IK)** finds the joint angles by inverse kinematics.
+- Two more robot models: a large industrial six-axis arm and a small collaborative one. **Set home** makes the current pose the home pose.
+- **Waypoint defaults** (move type, speed, tool orientation), **waypoint at the picked point** (a point clicked in the 3D view), **edge trajectory** (picked edges as evenly spaced points), **trajectory dressup** (speed, orientation or move type changed for a whole trajectory), **trajectory compound** (several trajectories one after another) and **import robot program** (MOVEJ and MOVEL lines read back as a trajectory).
+- **Import URDF robot**: pick a robot description file (URDF) together with its mesh files (STL, OBJ, DAE), or one ZIP holding them all. Links and joints (revolute, continuous, prismatic, fixed) are read with their origins (xyz, rpy), axes and limits, and the links' shapes (box, cylinder, sphere, mesh); the chain with the most moving joints from the root link becomes the robot's joints (fixed joints fold into the next origin, side-branch links ride on the link they hang from). Forward and inverse kinematics, waypoints and trajectories work with any number of joints. Prismatic joint values are in mm (from the seventh on in **Joints 7 and on**). Mesh files that were not given are named and only their shapes are left out.
+- **Export URDF**: saves the robot as a URDF. An imported robot is written with its links and joints as read; a DH robot as a joint chain (base_link, link1 … link6, tool0) with the same forward kinematics.
 - **Trajectory** joins waypoints with linear or joint moves, and **Play trajectory** shows the motion. **Export robot program** saves the trajectory as a text program of MOVEJ and MOVEL lines.
+
+### Rendering
+
+Draw the model like a photograph. The program's own renderer draws the picture on the graphics card.
+
+![Rendering](images/en/wb-render.webp)
+
+- **Render project**: holds the camera (the current view or a saved camera, perspective or parallel projection, field of view, and focus distance and aperture for depth of field), picture size, samples, maximum bounces, noise removal, background and ground. The background is a plain colour, a gradient, a sky (the time of day places the sun) or an all-round picture (**Load environment picture**: HDR, EXR, PNG or JPG). The ground can also be a plate that only catches shadows.
+- **Camera from view** saves the current view as a camera.
+- **Render material**: gives the selected objects a look. Pick a preset (plastic, glossy and matte paint, metals, glass, rubber, wood, ceramic) or edit colour, metalness, roughness, transmission and glow yourself. **Load texture picture** puts a picture on it, with a size. **Texture projection** says how patterns and pictures are laid on: face coordinates (plane and cylinder faces use their own coordinates, other faces three sides), three sides (triplanar), box, cylinder (Z axis), sphere or plane (from above). The path tracer and the quick preview lay them on the same way. Without a render material, an object uses the look of the material assigned in the Material workbench.
+- **Point light**, **Spot light**, **Area light** and **Sun light**: shown as shapes in the 3D view; change power (W), colour and position in the properties.
+- **Render** draws the picture with path tracing, getting cleaner as it goes. The result tab shows the progress, and **Stop rendering** stops it at any time. You can keep working while it draws. **Quick preview** shows a fast picture with shadows at once (texture pictures included).
+- **Save rendered picture** (PNG, JPEG, WEBP), **Copy rendered picture** and **Print rendered picture** (preview and print in the print window). **Turntable animation** saves pictures with the camera going once round the model as a ZIP of PNG pictures or a WebM video.
+
+### Image
+
+Put a picture (a drawing, a photo, a scanned plan) in the 3D view as a plane of real size and trace over it. The picture is stored inside the document, so one file is all you need to move.
+
+![Image](images/en/wb-image.webp)
+
+- **Import image plane**: pick a PNG, JPEG, BMP, WEBP or SVG file, then the plane to put it on (XY, XZ, YZ), its offset from the plane, its real width, the aspect lock and the transparency. The first width counts 96 pixels to the inch.
+- **Image plane** properties: **Width** and **Height** (mm), **Lock aspect ratio** (when on, changing one side makes the other follow the picture's proportion), **Transparency** and the position. The pixel size and the file name are shown too.
+- **Scale by two points**: click two points on the picture one after the other and type the real distance between them: the whole picture grows or shrinks by that ratio. The first point stays where it is. Esc stops.
+- **Open image in a tab**: opens the picture large in a tab of its own. Drag to move, use the wheel to zoom. There are **Fit** and **1:1** buttons, and the pointer position is shown in pixels and in mm.
+- **Sketch on image**: makes a sketch attached to the picture's plane and opens it at once. Draw lines and circles over the picture to take its outline.
+- **Change picture**: puts another picture file on the plane. The width stays; the height follows the new picture's proportion. **Toggle aspect lock** switches the aspect lock.
+
+### Plot
+
+Draw data as line, scatter, bar and histogram charts. A chart is an object in the document and is shown in a tab (an SVG picture).
+
+![Plot](images/en/wb-plot.webp)
+
+- Make a **New chart** and put data in with **Add series**. A series takes its data from typed values, a spreadsheet range or a formula of x (for example `sin(x) * 2`, with a range and a number of points).
+- **Chart from spreadsheet**: pick a range in the sheet tab first; the first column becomes x and every other column a series. Change a cell and the chart follows.
+- Each series has a kind (line, scatter, bar, histogram, step, area), a colour, a line style (solid, dashed, dotted, none), a line width and a marker (circle, square, triangle, diamond, cross, plus) with its size. A histogram has a number of bins.
+- Chart properties (**Title and labels**, **Axes and scales**, **Toggle grid**, **Toggle legend**): title, X and Y axis labels, axis limits (automatic or typed), log scale, grid, legend and its position, picture size and background.
+- **Save chart** saves it as PNG or SVG; **Print chart** previews and prints it in the print window.
+- Scripts can draw charts too. In the JavaScript console write `app.plot([0, 1, 2], [0, 1, 4], { name: 'y' })`; in Python, `import Plot` and then `Plot.plot(x, y)`, `Plot.xlabel('x')`, `Plot.legend(True)`, `Plot.yscale('log')`, `Plot.save('chart.svg')`.
 
 ## Console and macros
 
@@ -382,6 +601,123 @@ doc.shapeInfo('Box').Volume
 ```
 
 **Macro › Record** collects what you do from then on as a script; **Stop** saves it and **Run** plays it again.
+
+## Python scripting
+
+Python scripts drive the program through a set of modules: `App` (documents and objects), `Gui` (the window: selection, view, commands), `Part` (shapes), `Sketcher`, `Spreadsheet`, `Mesh`, `Draft` and `Units`. Python (Pyodide, WebAssembly) comes with the program; nothing is downloaded. It loads the first time a script runs (a progress window shows it, a few seconds) and runs beside the window, so the window does not freeze while a script works.
+
+### The Python console
+
+- Click **JS** at the left of the console line (or **Tools › Python console**) to switch the console to Python. The choice is remembered.
+- **Enter** runs the input. A line ending in `:`, an open bracket or a backslash goes on with `...`; an empty line ends a block. **Shift+Enter** adds a line, **Ctrl+Enter** runs at once.
+- **↑ / ↓** go through the history, **Tab** completes names and attributes (`App.Act` → `App.ActiveDocument`), **Esc** clears the input and **Ctrl+C** stops a running script.
+- An error prints a traceback with the line numbers of your script; the console's own lines are left out.
+
+```python
+import App, Part
+doc = App.ActiveDocument or App.newDocument('Demo')
+box = doc.addObject('Part::Box', 'Box')
+box.Length = 30
+hole = doc.addObject('Part::Cylinder', 'Hole')
+hole.Radius = 4; hole.Height = 20
+cut = doc.addObject('Part::Cut', 'Cut')
+cut.Base = box; cut.Tool = hole
+doc.recompute()
+print(cut.Shape.Volume)
+```
+
+### API overview
+
+| Module | What it gives |
+| --- | --- |
+| `App` | `newDocument`, `openDocument`, `ActiveDocument`, `getDocument`, `listDocuments`, `setActiveDocument`, `closeDocument`; `Vector`, `Rotation`, `Placement`, `Matrix`, `BoundBox`; `Console.PrintMessage / PrintWarning / PrintError`; `Version`, `getUserMacroDir`, `supportedTypes` |
+| Document | `addObject(type, name)`, `getObject`, `getObjectsByLabel`, `findObjects`, `removeObject`, `copyObject`, `recompute`, `openTransaction / commitTransaction / abortTransaction`, `undo / redo`, `save / saveAs`, `Objects`, `RootObjects`, `Label` |
+| Object | every property by name (lengths in mm, angles in degrees, text with units such as `'2 in'`), `Name`, `Label`, `TypeId`, `Shape`, `ViewObject` (`Visibility`, `ShapeColor`, `Transparency` …), `setExpression`, `InList / OutList`, `touch`, `addObject` (groups) |
+| `Part` | `makeBox`, `makeCylinder`, `makeSphere`, `makeCone`, `makeTorus`, `makePlane`, `makePolygon`, `makeCircle`, `makeLine`, `makeHelix`, `makeCompound`, `show`, `read`, `export`; shape methods `fuse`, `cut`, `common`, `makeFillet`, `makeChamfer`, `extrude`, `revolve`, `translate`, `rotate`, `scale`, `mirror`, `transformed`, `copy`, `removeSplitter`, `distToShape`, `isInside`, `tessellate`, `exportStep`, `exportStl`, `exportBrep`, `exportIges`; properties `Volume`, `Area`, `Length`, `CenterOfMass`, `BoundBox`, `ShapeType`, `Faces`, `Edges`, `Wires`, `Vertexes`, `Solids` |
+| `Sketcher` | `addGeometry(Part.LineSegment / Part.Circle / Part.ArcOfCircle / Part.Point)`, `addConstraint(Sketcher.Constraint('Coincident', 0, 2, 1, 1))` (`Horizontal`, `Vertical`, `Parallel`, `Perpendicular`, `Tangent`, `Equal`, `Distance`, `DistanceX`, `DistanceY`, `Radius`, `Diameter`, `Angle` …), `setDatum`, `getDatum`, `solve`, `delGeometry`, `delConstraint`, `toggleConstruction`, `GeometryCount`, `ConstraintCount`, `DegreesOfFreedom` |
+| `Spreadsheet` | `set('A1', '=B1*2')`, `get`, `getContents`, `setAlias`, `clear` |
+| `Mesh` | `Mesh.Mesh(triangles or a shape)`, `Volume`, `Area`, `BoundBox`, `Points`, `Facets`, `write` (STL), `show`, `read`, `meshFromShape`, `createBox`, `createSphere`, `createCylinder` … |
+| `Draft` | `make_line`, `make_wire`, `make_rectangle`, `make_circle`, `make_polygon`, `make_point`, `make_ortho_array`, `make_polar_array`, `move`, `rotate`, `scale` (and the same names in camelCase) |
+| `Gui` | `Selection.getSelection / getSelectionEx / addSelection / removeSelection / clearSelection`, `ActiveDocument.ActiveView` (`viewIsometric`, `viewTop`, `viewFront` …, `fitAll`, `saveImage`), `runCommand`, `SendMsgToActiveView`, `addCommand`, `addWorkbench`, `activateWorkbench`, `listCommands` |
+| `Units` | `Quantity('12.5 mm')`, `Value`, `Unit`, `UserString`, `getValueAs('in')` |
+
+Type names such as `Part::Box`, `Part::Cut`, `PartDesign::Pad`, `Sketcher::SketchObject`, `Spreadsheet::Sheet`, `Mesh::Feature`, `Points::Feature` and `App::DocumentObjectGroup` map to the program's own objects; `App.typeTable()` lists them all. The program's own type ids (`part.box`) work too.
+
+```python
+import App, Part, Sketcher
+doc = App.ActiveDocument
+sk = doc.addObject('Sketcher::SketchObject', 'Profile')
+sk.addGeometry(Part.LineSegment(App.Vector(0, 0, 0), App.Vector(40, 0, 0)))
+sk.addGeometry(Part.LineSegment(App.Vector(40, 0, 0), App.Vector(40, 20, 0)))
+sk.addConstraint(Sketcher.Constraint('Coincident', 0, 2, 1, 1))
+sk.addConstraint(Sketcher.Constraint('Horizontal', 0))
+doc.openTransaction('two boxes')
+for i in range(2):
+    b = doc.addObject('Part::Box', 'Block')
+    b.Placement = App.Placement(App.Vector(i * 15, 0, 0), App.Rotation())
+doc.commitTransaction()
+doc.recompute()
+```
+
+### Macros
+
+- **Macro › Record macro** collects what you do (objects made, properties changed, commands run, what you draw in sketches) and **Stop recording** saves it. When the console is in Python the macro is Python (`App` / `Gui`), otherwise JavaScript. The web version keeps recorded macros in browser storage.
+- **Macro › Macro editor** writes, opens, saves and runs macros with colouring, line numbers and automatic indentation (Tab / Shift+Tab, F5 runs, Ctrl+S saves). **Stop** (or **Macro › Stop script**) ends a script that runs too long.
+- **Macro › Run macro…** runs a Python (`.py`, macro files) or JavaScript (`.js`) file. **Macro › Macros…** lists the macros of the macro folder (chosen there) to run, edit or put on the toolbar; **Add macro button…** makes a toolbar button for one macro.
+- Sketch edits are recorded at once when you leave the sketch. New lines, circles, arcs and points become `_sketch.addGeometry(...)` lines, new constraints and dimensions `_sketch.addConstraint(Sketcher.Constraint(...))` lines (a JavaScript macro uses `app.sketch('Sketch').addGeometry({...})` / `.addConstraint('Distance', 0, 30)`). Lines that share an end point are joined with `Coincident` constraints. Before the lines are kept they are replayed on a copy of the sketch as it was and must give the same shape and the same degrees of freedom; edits they cannot say (deleting, trimming, splines and text, dragging a point, constraints scripts do not have) are recorded as the sketch's whole geometry (`_sketch.Geometry = {...}`).
+- **Delete** in **Macros…** deletes, in the desktop version, only macro files (`.py`, macro files, `.js`) inside the macro folder; the program refuses any file outside it.
+- The first time scripts from a folder run, the program asks whether you trust the folder; the answer is remembered. **Settings › Scripts** removes trusted locations one by one or all at once (a removed one asks again at its next run).
+
+### Script settings
+
+The **Settings › Scripts** tab sets the console language (JavaScript / Python), the macro folder and the add-on script folder (desktop version: **Choose folder…**, **Clear**; the web version uses browser storage) and the list of trusted script locations.
+
+### Add-on scripts
+
+**Macro › Add-on scripts…** chooses a folder whose `.py` scripts run when the program starts. They can add commands and workbenches:
+
+```python
+import App, Gui, Part
+
+class MakeCube:
+    def GetResources(self):
+        return {'MenuText': 'Cube 10 mm', 'ToolTip': 'Adds a 10 mm cube'}
+    def Activated(self):
+        Part.show(Part.makeBox(10, 10, 10), 'Cube')
+        App.ActiveDocument.recompute()
+
+Gui.addCommand('MakeCube', MakeCube())
+
+class MyTools(Gui.Workbench):
+    MenuText = 'My tools'
+    def Initialize(self):
+        self.appendToolbar('My tools', ['MakeCube', 'Std_ViewFitAll'])
+        self.appendMenu('My tools', ['MakeCube'])
+
+Gui.addWorkbench(MyTools())
+```
+
+`Gui.addCommand` / `Gui.addWorkbench` replace what has the same name, so running add-on scripts again never doubles a command. After **Stop** Python starts afresh, but running the console or a macro does not run the add-on scripts again: the registered commands stay in the menus and toolbars, and the first time one of them is used its scripts run once more, quietly (nothing printed). **Add-on scripts… › Run now** runs them again on request.
+
+### Where Python runs
+
+In the Windows version and current Chromium-based browsers Python runs apart from the window (a worker) and waits for the program with WebAssembly stack switching (or a shared buffer on a cross-origin isolated page). Where neither exists, as in the macOS and Linux versions (WebKit), Python runs on the window's thread and scripts are written the same way (no `await`).
+
+- Calls the program answers at once (objects, properties, sketches, selection …) run as they are. When a call has to wait (recompute, shapes from the geometry kernel, files), the script runs again from the start once the answer is there; calls it already made get their recorded answers instead of running twice, and what it already printed is not printed again.
+- Limits: pure Python work before a wait is done again on each run (long computations can get slow); a script whose calls before a wait depend on chance (`random`) or the time stops with an error; changing an existing console object (a list, say) before a wait can change it twice; an endless pure-Python loop holds the window, and **Stop** acts when a script waits for the program; shape handles a script used are released when Python restarts.
+
+## Add-on manager
+
+**Tools › Add-on manager…** installs, updates, removes, enables and disables macros and Python workbenches.
+
+![Add-on manager](images/en/addons.webp)
+
+- The list holds the add-ons that come with the program: spur gear, a fasteners workbench (hex bolts, nuts and washers), a box with a lid (sized from a spreadsheet), text on a path, export all bodies as STL (in one ZIP), bill of materials to a spreadsheet, a honeycomb plate and an involute spline shaft. Each row shows the description, version, author, what it needs (dependencies) and whether it is a macro or a workbench.
+- **Install** makes a macro a command button on the **Add-ons** toolbar; press it, or **Run** in the manager, to run it. A workbench runs when it is installed and adds its commands and workbench, then runs again each time Python starts.
+- Scripts ask once before they first run. Choose **Trust and run** and the answer is kept in the trusted scripts of the settings, so it is not asked again. Scripts can change documents and files: run only those from a place you trust.
+- **Disable** and **Enable** take the commands and workbench away and put them back without removing anything. **Uninstall** removes the add-on. When a newer version is there, an **Update** button appears.
+- **Install from URL**: write the address of a script file (.py or .js) or of a git repository. A repository is downloaded as a ZIP and unpacked. With an `init_gui.py` it is a workbench, otherwise its first script is a macro. The name, version and description come from `addon.json`, `package.xml` or the script's `__Name__`, `__Version__`, `__Author__` and `__Comment__` lines (`// @name`, `// @version` … in JavaScript).
+- Installed add-ons are kept in the program's storage (the browser's storage on the web).
 
 ## Printing and pictures
 
@@ -413,7 +749,7 @@ The theme and language buttons at the right of the toolbar switch them at once (
 
 ## Help
 
-- The **User's guide** (F1) and the **tutorial document** open in windows of their own. The flag button at the top switches the language; find (Ctrl+F) and print are there too.
+- The **User's guide** (F1) and the **tutorial document** open in windows of their own (a new browser window on the web). At the top are chapters, find (Ctrl+F), **text size** (A− · size % · A+, Ctrl+- / Ctrl++ / Ctrl+0), **language** (flag buttons: the whole window and the document switch together) and **print**. Print opens the program's own print window, the same one used to print the 3D view, with printer and paper settings, header and footer, and a page preview.
 - The **guided tour** (F11) drives the real program to show its features one by one. ▶ plays it automatically; at the end your documents and settings are as they were.
 
 ![Guided tour](images/en/tutorial-tour.webp)

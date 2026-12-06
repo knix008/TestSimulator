@@ -107,6 +107,31 @@ export function facetStiffness(xy, area, t, E, nu) {
   return { K, Bm, Dm, Db };
 }
 
+/**
+ * Geometric stiffness (18 × 18, global dofs u v w θx θy θz per corner) of a facet under its membrane forces
+ * N = [Nx, Ny, Nxy] (N/mm, facet axes, tension > 0): K_G = A ∫ ∇φ_aᵀ N ∇φ_b on each translation, with φ the linear
+ * corner functions — a membrane in tension resists the out-of-plane (and in-plane) turning of its sides, one in
+ * compression gives way. N is a tensor in the facet's plane, so the same coupling holds on the global translations.
+ */
+export function shellGeometricStiffness(xy, area, N) {
+  const [[x1, y1], [x2, y2], [x3, y3]] = xy, A2 = 2 * area;
+  const b = [y2 - y3, y3 - y1, y1 - y2].map((v) => v / A2), c = [x3 - x2, x1 - x3, x2 - x1].map((v) => v / A2);
+  const K = new Float64Array(324);
+  for (let a = 0; a < 3; a++) for (let q = 0; q < 3; q++) {
+    const s = area * (b[a] * (N[0] * b[q] + N[2] * c[q]) + c[a] * (N[2] * b[q] + N[1] * c[q]));
+    for (let k = 0; k < 3; k++) K[18 * (6 * a + k) + 6 * q + k] = s;
+  }
+  return K;
+}
+
+/** The membrane forces N = [Nx, Ny, Nxy] (N/mm, facet axes) of a facet from its corners' global displacements (6 each). */
+export function facetMembraneForces(fr, m, u6) {
+  const R = fr.R, um = new Float64Array(6);
+  for (let a = 0; a < 3; a++) for (let k = 0; k < 2; k++) um[2 * a + k] = R[k][0] * u6[6 * a] + R[k][1] * u6[6 * a + 1] + R[k][2] * u6[6 * a + 2];
+  const eps = [0, 1, 2].map((r) => m.Bm[r].reduce((s, v, q) => s + v * um[q], 0));
+  return [0, 1, 2].map((r) => m.Dm[r].reduce((s, v, q) => s + v * eps[q], 0));
+}
+
 /** Rotates a local 18 × 18 matrix to global axes: Kg = Tᵀ K T with T = diag(R, R, …) (R rows = local axes). */
 export function toGlobal(Kl, R) {
   const T = (i, j) => (Math.floor(i / 3) === Math.floor(j / 3) ? R[i % 3][j % 3] : 0);

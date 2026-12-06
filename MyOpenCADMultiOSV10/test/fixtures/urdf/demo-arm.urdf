@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!-- A small test arm: a turning base (z), a shoulder (y), a sliding forearm (x), a fixed tool flange turned 90°
+     about y, and a camera hanging off the first link (a side branch). Lengths in metres, angles in radians. -->
+<robot name="demo_arm">
+  <material name="orange"><color rgba="1 0.5 0.1 1"/></material>
+  <link name="base_link">
+    <visual><origin xyz="0 0 0.05" rpy="0 0 0"/><geometry><box size="0.2 0.2 0.1"/></geometry><material name="grey"><color rgba="0.4 0.4 0.4 1"/></material></visual>
+  </link>
+  <link name="link1">
+    <visual><origin xyz="0 0 0.15" rpy="0 0 0"/><geometry><cylinder radius="0.04" length="0.3"/></geometry><material name="orange"/></visual>
+  </link>
+  <link name="link2">
+    <visual><origin xyz="0.2 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.03" length="0.4"/></geometry><material name="orange"/></visual>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><sphere radius="0.05"/></geometry></visual>
+  </link>
+  <link name="link3">
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="package://demo_arm/meshes/finger.stl" scale="0.001 0.001 0.001"/></geometry></visual>
+  </link>
+  <link name="tool0"/>
+  <link name="camera_link">
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="0.03 0.05 0.03"/></geometry></visual>
+  </link>
+  <joint name="base_turn" type="revolute">
+    <parent link="base_link"/><child link="link1"/>
+    <origin xyz="0 0 0.1" rpy="0 0 0"/><axis xyz="0 0 1"/>
+    <limit lower="-3.1415926" upper="3.1415926" effort="100" velocity="1"/>
+  </joint>
+  <joint name="camera_mount" type="fixed">
+    <parent link="link1"/><child link="camera_link"/>
+    <origin xyz="0.05 0 0.2" rpy="0 0 0"/>
+  </joint>
+  <joint name="shoulder" type="revolute">
+    <parent link="link1"/><child link="link2"/>
+    <origin xyz="0 0 0.3" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-1.5707963" upper="1.5707963" effort="100" velocity="1"/>
+  </joint>
+  <joint name="slide" type="prismatic">
+    <parent link="link2"/><child link="link3"/>
+    <origin xyz="0.4 0 0" rpy="0 0 0"/><axis xyz="1 0 0"/>
+    <limit lower="0" upper="0.2" effort="100" velocity="0.1"/>
+  </joint>
+  <joint name="tool_joint" type="fixed">
+    <parent link="link3"/><child link="tool0"/>
+    <origin xyz="0.05 0 0" rpy="0 1.5707963 0"/>
+  </joint>
+</robot>

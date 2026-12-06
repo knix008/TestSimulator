@@ -342,10 +342,10 @@ const selPoints = (app) => sel(app).filter((n) => resultOf(app, n)?.pointsFlat);
 const selConvertible = (app) => sel(app).filter((n) => { const r = resultOf(app, n); return r && !r.pointsFlat && (r.mesh || r.shape); });
 const tr = (app, ko, en) => (app.lang() === 'ko' ? ko : en);
 
-export const POINT_EXTS = ['asc', 'xyz', 'csv', 'pcd', 'ply'];
+export const POINT_EXTS = ['asc', 'xyz', 'csv', 'pcd', 'ply', 'e57'];
 
 defineCommand('points.import', {
-  icon: 'ptsImport', ko: '점 구름 가져오기', en: 'Import points', tipKo: 'ASC, XYZ, CSV, PCD, PLY 점 구름 파일을 가져옵니다.', tipEn: 'Imports ASC, XYZ, CSV, PCD or PLY point clouds.',
+  icon: 'ptsImport', ko: '점 구름 가져오기', en: 'Import points', tipKo: 'ASC, XYZ, CSV, PCD, PLY, E57 점 구름 파일을 가져옵니다.', tipEn: 'Imports ASC, XYZ, CSV, PCD, PLY or E57 point clouds.',
   enabled: (app) => app.hasDoc(),
   run: async (app) => {
     const files = await app.openFiles({ accept: POINT_EXTS.map((e) => `.${e}`), multiple: true });
@@ -355,9 +355,9 @@ defineCommand('points.import', {
 });
 
 defineCommand('points.export', {
-  icon: 'ptsExport', ko: '점 구름 내보내기', en: 'Export points', tipKo: '선택한 점 구름을 ASC, PCD, PLY 파일로 내보냅니다.', tipEn: 'Exports the selected point clouds as ASC, PCD or PLY files.',
+  icon: 'ptsExport', ko: '점 구름 내보내기', en: 'Export points', tipKo: '선택한 점 구름을 ASC, PCD, PLY, E57 파일로 내보냅니다.', tipEn: 'Exports the selected point clouds as ASC, PCD, PLY or E57 files.',
   enabled: (app) => selPoints(app).length >= 1,
-  run: (app) => exportSelection(app, selPoints(app), ['asc', 'xyz', 'pcd', 'ply'], tr(app, '점 구름 내보내기', 'Export points')),
+  run: (app) => exportSelection(app, selPoints(app), ['asc', 'xyz', 'pcd', 'ply', 'e57'], tr(app, '점 구름 내보내기', 'Export points')),
 });
 
 createCommand('points.convert', 'points.fromShape', {
@@ -386,8 +386,8 @@ defineCommand('points.structure', {
 
 defineWorkbench('points', {
   icon: 'wbPoints', ko: '점 구름', en: 'Points', order: 55,
-  toolbars: [{ id: 'points.tools', ko: '점 구름 도구', en: 'Point tools', items: ['points.import', 'points.export', '-', 'points.convert', 'points.merge', 'points.structure'] }],
-  menus: [{ id: 'points', ko: '점 구름', en: 'Points', items: ['points.import', 'points.export', '-', 'points.convert', 'points.merge', 'points.structure'] }],
+  toolbars: [{ id: 'points.tools', ko: '점 구름 도구', en: 'Point tools', items: ['points.import', 'points.export', '-', 'points.convert', 'points.polygonCut', 'points.merge', 'points.structure'] }],
+  menus: [{ id: 'points', ko: '점 구름', en: 'Points', items: ['points.import', 'points.export', '-', 'points.convert', 'points.polygonCut', 'points.merge', 'points.structure'] }],
 });
 
 export const POINTS_LOADED = true;

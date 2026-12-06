@@ -108,6 +108,22 @@ const flat = (pts) => pts.every((p) => Math.abs(p[2] - pts[0][2]) < 1e-6);
  * The IFC file of objects of a document (all of them when `names` is empty). options: { schema: 'IFC4' |
  * 'IFC2X3', author, organization }. Returns the text.
  */
+/** IfcProperties text → Map(pset name → [[property, value]]): "Pset_WallCommon.FireRating=60" or "Colour=Red" (Pset_MyOpenCAD). */
+export function ifcPropertySets(text) {
+  const out = new Map();
+  for (const line of String(text ?? '').split(/\r?\n|;/)) {
+    const eq = line.indexOf('=');
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim(); const value = line.slice(eq + 1).trim();
+    const dot = key.lastIndexOf('.');
+    const pset = dot > 0 ? key.slice(0, dot) : 'Pset_MyOpenCAD'; const prop = dot > 0 ? key.slice(dot + 1) : key;
+    if (!prop) continue;
+    if (!out.has(pset)) out.set(pset, []);
+    out.get(pset).push([prop, value]);
+  }
+  return out;
+}
+
 export function writeIfc(doc, names = [], { schema = 'IFC4', author = '', organization = '', timestamp = null } = {}) {
   const ifc4 = schema !== 'IFC2X3';
   const all = names?.length ? expand(doc, names) : doc.list().map((o) => o.name);
@@ -277,6 +293,16 @@ export function writeIfc(doc, names = [], { schema = 'IFC4', author = '', organi
       const opening = w.add('IFCOPENINGELEMENT', [guid(`opening/${o.name}/${op.name}`), oh, stepString(`Opening ${op.name}`), '$', '$', placement(op.placement), shapeRep([bodyRep([solid], 'SweptSolid')]), '$', ...(ifc4 ? [ENUM('OPENING')] : [])]);
       w.add('IFCRELVOIDSELEMENT', [guid(`voids/${o.name}/${op.name}`), oh, '$', '$', productIds.get(o.name), opening]);
       if (filler) w.add('IFCRELFILLSELEMENT', [guid(`fills/${o.name}/${op.name}`), oh, '$', '$', opening, filler]);
+    }
+  }
+
+  // ── property sets typed on the elements (IfcProperties: "Pset_Name.Property=Value" lines, or "Property=Value").
+  for (const [name, pid] of productIds) {
+    const sets = ifcPropertySets(doc.get(name)?.props?.IfcProperties);
+    for (const [pset, entries] of sets) {
+      const values = entries.map(([k, v]) => w.add('IFCPROPERTYSINGLEVALUE', [stepString(k), '$', Number.isFinite(Number(v)) && v.trim() !== '' ? `IFCREAL(${stepReal(Number(v))})` : `IFCLABEL(${stepString(v)})`, '$']));
+      const set = w.add('IFCPROPERTYSET', [guid(`pset/${name}/${pset}`), oh, stepString(pset), '$', list(values)]);
+      w.add('IFCRELDEFINESBYPROPERTIES', [guid(`defines/${name}/${pset}`), oh, '$', '$', list([pid]), set]);
     }
   }
 

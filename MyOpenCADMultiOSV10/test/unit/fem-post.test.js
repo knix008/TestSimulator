@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeInp, readInp, writeUnv, readUnv, writeVtk, readVtk, writeVtu, readVtu, meshFormats } from '../../src/cad/fem/meshio.js';
 import { meshQuality, triangleQuality } from '../../src/cad/fem/quality.js';
-import { cutPlane, clipPlane, clipScalar, isoSurface, contours, sampleLine, probePoint, warp, glyphs, fieldCalc, extremes, lineChartSvg } from '../../src/cad/fem/post.js';
+import { cutPlane, clipPlane, clipScalar, isoSurface, contours, sampleLine, probePoint, warp, glyphs, fieldCalc, extremes, lineChartSvg, isoCurve, lineCrossings, clipLineElements, probeMesh, sampleLineOnMesh } from '../../src/cad/fem/post.js';
+import { volumeOf, VOLUME_LIMIT } from '../../src/wb/fem-run.js';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b}`);
 
@@ -242,4 +243,71 @@ test('line chart SVG is well-formed', () => {
   const d = /<path d="([^"]+)"/.exec(svg)[1];
   assert.equal((d.match(/M/g) ?? []).length, 2, 'a gap splits the line');
   assert.equal((svg.match(/<path /g) ?? []).length, 2);
+});
+
+/** A plate [0,L]×[0,H] in z = 0 (n × m squares, two triangles each) with a beam along y = H/2 above it (z = 5). */
+function plateAndBeam(L = 100, H = 20, n = 20, m = 4) {
+  const nodes = [], tris = [], lines = [];
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) nodes.push((L * i) / n, (H * j) / m, 0);
+  const id = (i, j) => j * (n + 1) + i;
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) tris.push(id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j), id(i + 1, j + 1), id(i, j + 1));
+  const b0 = nodes.length / 3;
+  for (let i = 0; i <= n; i++) { nodes.push((L * i) / n, H / 2, 5); if (i) lines.push(b0 + i - 1, b0 + i); }
+  return { nodes: Float64Array.from(nodes), tris: Uint32Array.from(tris), lines: Uint32Array.from(lines) };
+}
+
+test('surface and line meshes (shells, 2D faces, beams): cut curves, iso-lines, clips, probes and line samples', () => {
+  const M = plateAndBeam();
+  const nn = M.nodes.length / 3;
+  const f = (x, y, z) => 2 * x + y - z;   // linear: exact on linear triangles and lines
+  const vals = Float64Array.from({ length: nn }, (_, i) => f(M.nodes[3 * i], M.nodes[3 * i + 1], M.nodes[3 * i + 2]));
+  // The plane x = 37 cuts the plate along a 20 mm line and the beam at one point.
+  const s = Float64Array.from({ length: nn }, (_, i) => M.nodes[3 * i] - 37);
+  const cut = isoCurve(M.nodes, M.tris, s, vals);
+  near(cut.length, 20, 1e-9, 'cut length across the plate');
+  for (let i = 0; i < cut.segments.length / 3; i++) { near(cut.segments[3 * i], 37, 1e-9, 'on the plane'); near(cut.values[i], f(cut.segments[3 * i], cut.segments[3 * i + 1], 0), 1e-9, 'carried value'); }
+  const x = lineCrossings(M.nodes, M.lines, s, vals);
+  assert.equal(x.points.length, 3);
+  near(x.values[0], f(37, 10, 5), 1e-9, 'value where the beam crosses');
+  // Iso-line f = 100 on the plate: 2x + y = 100, from (50, 0) to (40, 20).
+  const iso = isoCurve(M.nodes, M.tris, Float64Array.from(vals, (v) => v - 100));
+  near(iso.length, Math.hypot(10, 20), 1e-9, 'iso-line length');
+  // Clipping the beam at x ≥ 60 keeps 40 mm of it.
+  const kept = clipLineElements(M.nodes, M.lines, s.map((v) => v - 23), vals);
+  let len = 0; for (let i = 0; i < kept.segments.length; i += 6) len += Math.hypot(kept.segments[i + 3] - kept.segments[i], kept.segments[i + 4] - kept.segments[i + 1], kept.segments[i + 5] - kept.segments[i + 2]);
+  near(len, 40, 1e-9, 'kept beam length');
+  // Probes: on the plate, on the beam, a little off the plate (within the tolerance), far away (null).
+  near(probeMesh(M, [12.3, 7.7, 0], { T: { values: vals } }).values.T, f(12.3, 7.7, 0), 1e-9, 'probe on the plate');
+  near(probeMesh(M, [55.5, 10, 5], { T: { values: vals } }).values.T, f(55.5, 10, 5), 1e-9, 'probe on the beam');
+  near(probeMesh(M, [30, 3, 0.4], { T: { values: vals } }).values.T, f(30, 3, 0), 1e-9, 'probe just above the plate');
+  assert.equal(probeMesh(M, [30, 3, 60], { T: { values: vals } }), null);
+  const line = sampleLineOnMesh(M, [-10, 4, 0], [110, 4, 0], 25, { T: { values: vals } });
+  assert.equal(line.values.T[0], null, 'before the plate');
+  near(line.values.T[12], f(50, 4, 0), 1e-9, 'mid-way');
+  assert.ok(Object.keys(M).every((k) => !k.startsWith('_')), 'the search grid is not enumerable');
+});
+
+test(`solid results above 30,000 corner nodes keep their volume: cuts, probes and lines stay fast`, () => {
+  const n = 33, box = boxMesh(n, 66);
+  const nn = box.nodes.length / 3;
+  assert.ok(nn > 30000 && nn <= VOLUME_LIMIT, `${nn} nodes`);
+  const model = { npe: 4, nn, ne: box.tets.length / 4, elements: box.tets, nodes: box.nodes, faces: { npf: 3, nf: box.surface.tris.length / 3, nodes: box.surface.tris } };
+  const t0 = Date.now();
+  const vol = volumeOf(model);
+  assert.ok(vol, 'the volume is kept');
+  assert.equal(vol.data.tets.length, box.tets.length);
+  const X = Float64Array.from(vol.data.nodes), V = { nodes: X, tets: vol.data.tets };
+  const vals = Float64Array.from({ length: nn }, (_, i) => X[3 * i] + 2 * X[3 * i + 2]);
+  const t1 = Date.now();
+  const cut = cutPlane(V, [33.3, 0, 0], [1, 0, 0], vals);
+  near(cut.area, 66 * 66, 1e-6, 'section area');
+  const t2 = Date.now();
+  let probes = 0;
+  for (let i = 0; i < 2000; i++) { const p = [0.5 + (i * 0.033) % 65, 0.5 + (i * 0.71) % 65, 0.5 + (i * 0.29) % 65]; const r = probePoint(V, p, { T: { values: vals } }); near(r.values.T, p[0] + 2 * p[2], 1e-6, 'probe'); probes++; }
+  const t3 = Date.now();
+  const line = sampleLine(V, [0, 33, 33], [66, 33, 33], 200, { T: { values: vals } });
+  near(line.values.T[199], 66 + 66, 1e-6, 'line end');
+  const t4 = Date.now();
+  console.log(`  ${nn} nodes, ${box.tets.length / 4} tets: volume ${t1 - t0} ms, cut ${t2 - t1} ms, ${probes} probes ${t3 - t2} ms (grid built once), line ${t4 - t3} ms`);
+  assert.ok(t4 - t0 < 8000, `${t4 - t0} ms`);
 });

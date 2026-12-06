@@ -22,6 +22,7 @@ import { icon } from './icons.js';
 import { languageFlag } from './flags.js';
 import * as native from './platform/native.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
+import { clipboard, showInlineMenu, showTextMenu, TEXT_FIELD } from './ui/inline-menu.js';
 
 const params = new URLSearchParams(location.search);
 const desktop = native.isDesktop();
@@ -45,6 +46,8 @@ const state = {
   chapters: [],
   find: { query: '', ranges: [], index: -1 },
   video: { src: null, missing: false, error: null, data: null, speed: Number(storageGet('myopencad.video.speed')) || 1 },
+  // Text size of the document in percent (70–200), kept for the next time.
+  fontScale: Math.min(200, Math.max(70, Number(storageGet('myopencad.viewer.fontScale')) || 100)),
 };
 
 document.documentElement.classList.add('is-viewer', `viewer-kind-${kind}`);
@@ -54,7 +57,7 @@ function theme() {
 }
 
 function applyLook() {
-  setLanguage(settings.language);
+  setLanguage(state.lang);
   applyTheme(theme());
   applyFont(settings);
   const title = docWindowTitle(t(info.title));
@@ -97,10 +100,30 @@ function barHtml() {
     <span class="viewer-find" title="${escapeHtml(t('reader.find'))}">${icon('search')}<input type="search" data-viewer-find value="${escapeHtml(q)}" placeholder="${escapeHtml(t('reader.findPlaceholder'))}" aria-label="${escapeHtml(t('reader.find'))}" spellcheck="false" /><output data-find-count>${escapeHtml(findCountText())}</output>
       <button class="icon-button" data-viewer="find-prev" title="${escapeHtml(t('reader.findPrev'))}" aria-label="${escapeHtml(t('reader.findPrev'))}">${icon('chevronUp')}</button>
       <button class="icon-button" data-viewer="find-next" title="${escapeHtml(t('reader.findNext'))}" aria-label="${escapeHtml(t('reader.findNext'))}">${icon('chevronDown')}</button></span>
+    ${fontControl()}
     ${languages}
     <button class="button" data-viewer="print" title="${escapeHtml(t('reader.printTip'))}">${icon('print')}<span>${escapeHtml(t('reader.print'))}</span></button>
     <button class="button" data-viewer="external" title="${escapeHtml(t('reader.externalTip'))}">${icon('readerExternal')}<span>${escapeHtml(t('reader.external'))}</span></button>
     ${close}`;
+}
+
+/** Text size: smaller / the size in percent (a click puts it back to 100 %) / larger. */
+function fontControl() {
+  const n = state.fontScale;
+  return `<span class="viewer-font" role="group" title="${escapeHtml(t('reader.fontSize'))}" aria-label="${escapeHtml(t('reader.fontSize'))}">
+      <button class="icon-button" data-viewer="font-smaller" title="${escapeHtml(t('reader.fontSmaller'))}" aria-label="${escapeHtml(t('reader.fontSmaller'))}" ${n <= 70 ? 'disabled' : ''}>${icon('textSmaller')}</button>
+      <button class="viewer-font-value" data-viewer="font-reset" title="${escapeHtml(t('reader.fontReset'))}" aria-label="${escapeHtml(t('reader.fontReset'))}">${n}%</button>
+      <button class="icon-button" data-viewer="font-larger" title="${escapeHtml(t('reader.fontLarger'))}" aria-label="${escapeHtml(t('reader.fontLarger'))}" ${n >= 200 ? 'disabled' : ''}>${icon('textLarger')}</button>
+    </span>`;
+}
+
+function setFontScale(value) {
+  const next = Math.min(200, Math.max(70, Math.round(value / 10) * 10));
+  if (next === state.fontScale) return;
+  state.fontScale = next;
+  storageSet('myopencad.viewer.fontScale', String(next));
+  styleDoc();
+  renderBar();
 }
 
 function chapterOptions() {
@@ -149,6 +172,7 @@ function docCss() {
   --shadow: 0 1px 3px ${v('--shadow', 'rgba(0,0,0,.12)')}; color-scheme: ${theme().dark ? 'dark' : 'light'};
 }
 html:root body { font-family: ${v('--font-family', 'system-ui, sans-serif')}; }
+html:root { zoom: ${state.fontScale / 100}; }
 .topbar { display: none !important; }
 nav.toc { top: 16px !important; max-height: calc(100vh - 32px) !important; }
 h1, h2, h3, h4 { scroll-margin-top: 16px !important; }
@@ -182,6 +206,7 @@ function onDocLoad() {
   renderBar();
   if (state.find.query) runFind(state.find.query, false);
   doc.addEventListener('keydown', onKey);
+  doc.addEventListener('contextmenu', (event) => { const r = frame().getBoundingClientRect(); viewerMenu(event, r.left, r.top); });
   doc.addEventListener('click', (event) => {
     const link = event.target.closest?.('a[href]');
     const target = link?.getAttribute('href') ?? '';
@@ -216,6 +241,7 @@ function goChapter(id) {
 function switchLanguage(lang) {
   if (lang === state.lang && kind !== 'video') return;
   state.lang = lang === 'en' ? 'en' : 'ko';
+  applyLook(); // the window's own bar, title and print window in the same language
   if (kind === 'video') { state.video.data = parseVideoChapters(state.video.raw, state.lang); renderBar(); renderChapterList(); return; }
   renderBar();
   loadDoc();
@@ -449,6 +475,9 @@ function onKey(event) {
   if (kind !== 'video') {
     if (ctrl && key.toLowerCase() === 'f') { event.preventDefault(); focusFind(); return; }
     if (ctrl && key.toLowerCase() === 'p') { event.preventDefault(); printDoc(); return; }
+    if (ctrl && (key === '+' || key === '=')) { event.preventDefault(); setFontScale(state.fontScale + 10); return; }
+    if (ctrl && key === '-') { event.preventDefault(); setFontScale(state.fontScale - 10); return; }
+    if (ctrl && key === '0') { event.preventDefault(); setFontScale(100); return; }
     if (key === 'F3') { event.preventDefault(); runFind(state.find.query, true, event.shiftKey); return; }
     return;
   }
@@ -478,6 +507,9 @@ root.addEventListener('click', (event) => {
     case 'find-next': runFind(root.querySelector('[data-viewer-find]')?.value ?? '', true, false); break;
     case 'find-prev': runFind(root.querySelector('[data-viewer-find]')?.value ?? '', true, true); break;
     case 'print': printDoc(); break;
+    case 'font-smaller': setFontScale(state.fontScale - 10); break;
+    case 'font-larger': setFontScale(state.fontScale + 10); break;
+    case 'font-reset': setFontScale(100); break;
     case 'external': openExternal(); break;
     case 'fullscreen': toggleFullscreen(); break;
     case 'close': toHost('close'); break;
@@ -508,6 +540,27 @@ root.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('keydown', onKey);
+document.addEventListener('contextmenu', (event) => viewerMenu(event));
+
+/** The document window's context menu (never the browser's): copy, find, text size, language, print. */
+function viewerMenu(event, dx = 0, dy = 0) {
+  event.preventDefault();
+  const field = event.target.closest?.(TEXT_FIELD);
+  if (field && field.ownerDocument === document) { showTextMenu(event, field, state.lang); return; }
+  const doc = frameDoc();
+  const selected = String((event.target.ownerDocument?.defaultView ?? window).getSelection?.() ?? '');
+  const n = state.fontScale;
+  showInlineMenu(event.clientX + dx, event.clientY + dy, [
+    { x: 'text.copy', run: () => clipboard.copyText(selected), disabled: !selected },
+    { x: 'text.selectAll', run: () => { const d = doc ?? document; const range = d.createRange(); range.selectNodeContents(d.body); const sel = d.getSelection(); sel.removeAllRanges(); sel.addRange(range); }, disabled: !doc },
+    '-', { x: 'docWindow.find', run: () => focusFind(), disabled: !root.querySelector('[data-viewer-find]') },
+    '-', { x: 'docWindow.fontLarger', run: () => setFontScale(n + 10), disabled: n >= 200 || !doc },
+    { x: 'docWindow.fontSmaller', run: () => setFontScale(n - 10), disabled: n <= 70 || !doc },
+    { x: 'docWindow.fontReset', run: () => setFontScale(100), disabled: n === 100 || !doc },
+    '-', { x: 'docWindow.language', run: () => switchLanguage(state.lang === 'ko' ? 'en' : 'ko') },
+    { x: 'docWindow.print', run: () => printDoc() },
+  ], state.lang);
+}
 
 document.addEventListener('fullscreenchange', () => {
   // The OS window goes full screen with the video (WebView2 only fills the page otherwise).
@@ -517,7 +570,10 @@ document.addEventListener('fullscreenchange', () => {
 // Settings changed in another window: theme, font and interface language follow.
 window.addEventListener('storage', (event) => {
   if (event.key !== STORAGE_KEY) return;
+  const before = settings.language;
   settings = loadSettings(globalThis.localStorage);
+  // The program's language changed: the document follows it (a choice made in this window stays otherwise).
+  if (settings.language !== before && (settings.language === 'ko' || settings.language === 'en') && settings.language !== state.lang) { switchLanguage(settings.language); styleDoc(); return; }
   applyLook();
   renderBar();
   styleDoc();

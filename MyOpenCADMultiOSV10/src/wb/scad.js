@@ -9,7 +9,9 @@ import { codeError } from '../core/document.js';
 import { refine } from '../core/geom.js';
 import { placeShape } from '../core/placement.js';
 import { rep } from '../cad/kernel.js';
-import { loadManifold, loadFonts, runScad, customizerParams, writeScad, decodeScad } from '../cad/scadlang/index.js';
+import { loadManifold, loadFonts, runScad, runScadWithFiles, customizerParams, writeScad, decodeScad } from '../cad/scadlang/index.js';
+import { csgTree } from '../cad/scadlang/csg-tree.js';
+import { exportScadResult, SCAD_EXPORTS } from '../cad/scadlang/export.js';
 import { packFiles, unpackFiles } from '../cad/scad-feature.js';
 import { defineCommand, defineWorkbench, createCommand } from './registry.js';
 import {
@@ -39,27 +41,64 @@ const runs = new Map(); // key → { error?, echoes, warnings, missing, dim, mes
 const remember = (key, entry) => { runs.set(key, entry); while (runs.size > 32) runs.delete(runs.keys().next().value); return entry; };
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 
+// ───────────────────────── files outside the object (library folders, the linked file's folder)
+
+let fileLoader = null; // (path, { dir }) → Promise<string | Uint8Array | null>
+let loaderGeneration = 0;
+/**
+ * Lets the app read include / use / import files the object does not keep (desktop: the linked file's folder,
+ * then the library folders of the settings). Bumps the generation so scripts run again.
+ */
+export function setScadFileLoader(fn) { fileLoader = fn; loaderGeneration++; runs.clear(); }
+export const scadLoaderGeneration = () => loaderGeneration;
+
+// ───────────────────────── preview / render state and animation time of script objects (not saved)
+
+const views = new Map(); // object name → { t, preview, playing }
+/** The view state of a script object: $t (animation time), preview (F5: $preview = true, # and % shown), playing. */
+export const scadView = (name) => views.get(name) ?? { t: 0, preview: false, playing: false };
+export function setScadView(name, patch) { const v = { ...scadView(name), ...patch }; views.set(name, v); return v; }
+
 /**
  * Runs SCAD code with customizer values and files ({ name: text | { b64 } }): { dim, mesh (local), outlines,
- * color '#rrggbb' | null, alpha, echoes, warnings, missing, error }.
+ * color '#rrggbb' | null, alpha, echoes, warnings, missing, error, errorLine, trace, marks, raw }. Options:
+ * specials ($t, $preview …), dir (the folder of the linked file: library lookups start there), force (run again).
  */
-export async function runCode(code, { parameters = {}, files = {}, fileName = 'model.scad' } = {}) {
-  const key = hash(JSON.stringify([code, parameters, files, fileName]));
+export async function runCode(code, { parameters = {}, files = {}, fileName = 'model.scad', specials = {}, dir = '', force = false } = {}) {
+  const key = hash(JSON.stringify([code, parameters, files, fileName, specials, dir, loaderGeneration]));
   const hit = runs.get(key);
-  if (hit) return hit;
+  if (hit && !force) return hit;
   await loadManifold();
   const unpacked = unpackFiles(files ?? {});
   await loadFonts(code);
   for (const [k, v] of Object.entries(unpacked)) if (/\.scad$/i.test(k)) await loadFonts(typeof v === 'string' ? v : decodeScad(v));
   let r;
-  try { r = runScad(String(code ?? ''), { files: unpacked, overrides: parameters ?? {}, fileName }); }
-  catch (error) { return remember(key, { key, dim: 0, error: String(error?.message ?? error), echoes: [], warnings: [], missing: [], color: null, shapes: new Map() }); }
-  const entry = { key, dim: r.dim ?? 0, echoes: (r.echoes ?? []).map(String), warnings: (r.warnings ?? []).map(String), missing: r.missing ?? [], color: null, alpha: 1, error: r.error ? String(r.error.message ?? r.error) : null, shapes: new Map() };
+  try {
+    const src = String(code ?? '');
+    if (fileLoader) {
+      const loader = fileLoader;
+      r = (await runScadWithFiles(src, { files: unpacked, overrides: parameters ?? {}, fileName, specials, loadFile: (p) => loader(p, { dir }) })).result;
+    } else r = runScad(src, { files: unpacked, overrides: parameters ?? {}, fileName, specials });
+  } catch (error) { return remember(key, { key, dim: 0, error: String(error?.message ?? error), errorLine: error?.line ?? null, trace: [], echoes: [], warnings: [], missing: [], color: null, shapes: new Map(), marks: [] }); }
+  const entry = {
+    key, dim: r.dim ?? 0, echoes: (r.echoes ?? []).map(String), warnings: (r.warnings ?? []).map(String), missing: r.missing ?? [], color: null, alpha: 1,
+    error: r.error ? String(r.error.message ?? r.error) : null, errorLine: r.error?.line ?? null, trace: r.error?.trace ?? [], shapes: new Map(), marks: r.marks ?? [],
+    raw: { dim: r.dim ?? 0, verts: r.verts, tris: r.tris, outlines: r.outlines, color: r.color },
+  };
   for (const m of entry.missing) entry.warnings.push(`Missing file: ${m}`);
   if (Array.isArray(r.color)) { entry.color = rgbToHex(r.color); entry.alpha = r.color[3] ?? 1; }
   if (r.dim === 3) entry.mesh = makeMesh(r.verts, r.tris);
   else if (r.dim === 2) entry.outlines = r.outlines;
   return remember(key, entry);
+}
+
+/** The folder of a path ('' for none). */
+const folderOf = (p) => { const s = String(p ?? ''); const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\')); return i > 0 ? s.slice(0, i) : ''; };
+
+/** runCode() with the inputs of a script object (its code, values, files, view state): what the editor shows. */
+export function runObject(obj, { force = false, code = obj.props.Code } = {}) {
+  const p = obj.props; const v = scadView(obj.name);
+  return runCode(code, { parameters: p.Parameters ?? {}, files: p.Files ?? {}, fileName: p.FileName || 'model.scad', specials: { $t: v.t, $preview: v.preview }, dir: folderOf(p.SourcePath), force });
 }
 
 /** The kernel solid of a run's mesh (made once per run and refine setting); a copy the caller may consume. */
@@ -82,13 +121,20 @@ defineType('scad.code', {
     P('Parameters', 'data', {}, L('사용자 정의 값', 'Customizer values', 'CSG', { hidden: true })),
     P('Files', 'data', {}, L('포함 파일', 'Included files', 'CSG', { hidden: true })),
     P('FileName', 'string', 'model.scad', L('파일 이름', 'File name', 'CSG')),
+    P('SourcePath', 'string', '', L('연결된 파일', 'Linked file', 'CSG', { tip: { ko: '디스크의 .scad 파일. 파일이 바뀌면 코드를 다시 읽습니다(데스크톱).', en: 'A .scad file on disk; the code is read again when the file changes (desktop).' } })),
+    P('AutoReload', 'bool', true, L('바뀌면 다시 읽기', 'Reload on change', 'CSG')),
     MODE, REFINE,
     P('Echo', 'stringList', [], L('출력 (echo)', 'Echo output', 'Output', { readOnly: true })),
     P('Warnings', 'stringList', [], L('경고', 'Warnings', 'Output', { readOnly: true })),
   ],
+  // The animation time and preview state are not properties (no undo steps while playing): they key the cache.
+  cacheKey: (o) => { const v = scadView(o.name); return `${v.t}|${v.preview}|${v.playing}|${loaderGeneration}`; },
+  // A double-click opens the code editor (the property form where the app has none).
+  onOpen: (o, app) => (app.editScadCode ? app.editScadCode(o.name) : app.openTask?.(o.name)),
   build: async (o, ctx) => {
     const p = o.props;
-    const run = await runCode(p.Code, { parameters: p.Parameters ?? {}, files: p.Files ?? {}, fileName: p.FileName || 'model.scad' });
+    const view = scadView(o.name);
+    const run = await runObject(o);
     // The output is shown as read-only properties (the next recompute sees them unchanged).
     p.Echo = run.echoes.slice(); p.Warnings = run.warnings.slice();
     for (const w of run.warnings) ctx.warn(w);
@@ -105,10 +151,39 @@ defineType('scad.code', {
     if (run.dim !== 3 || !run.mesh?.triangles.length) throw codeError('scad.empty');
     const mesh = placeMesh(run.mesh, p.Placement);
     const out = { mesh, info: analyseMesh(mesh), ...extra };
-    if (p.Mode === 'Solid') out.shape = placeShape(runSolid(run, p.Refine), p.Placement);
+    // Preview (F5): the # and % objects, placed, for the view to draw see-through.
+    if (view.preview) out.overlays = overlaysOf(run, p.Placement);
+    // While an animation plays, frames are meshes only (the solid is made when it stops).
+    if (p.Mode === 'Solid' && !view.playing) out.shape = placeShape(runSolid(run, p.Refine), p.Placement);
     return out;
   },
 });
+
+/** The 3D marks of a run (# highlight, % background) as placed meshes: [{ kind, mesh }]. */
+export function overlaysOf(run, placement) {
+  return (run.marks ?? []).filter((m) => m.dim === 3 && m.tris?.length).map((m) => ({ kind: m.kind, mesh: placeMesh(makeMesh(m.verts, m.tris), placement) }));
+}
+
+/**
+ * The result of a script object as a file: STL, OFF, AMF, 3MF (3D), SVG, DXF, PDF (2D), CSG (the CSG tree, any
+ * result). Returns { data, ext, mime }.
+ */
+export async function exportScript(obj, format) {
+  const run = await runObject(obj);
+  if (run.error) throw codeError('scad.error', run.error);
+  if (format === 'csg') {
+    const files = unpackFiles(obj.props.Files ?? {});
+    const v = scadView(obj.name);
+    const t = csgTree(obj.props.Code, { readFile: (path) => files[path] ?? files[String(path).split('/').pop()] ?? null, overrides: obj.props.Parameters ?? {}, fileName: obj.props.FileName || 'model.scad', specials: { $t: v.t, $preview: false } });
+    if (t.error) throw codeError('scad.error', String(t.error.message ?? t.error));
+    return { data: t.text, ext: 'csg', mime: 'text/plain' };
+  }
+  if (!(SCAD_EXPORTS[run.raw.dim] ?? []).includes(format)) throw codeError('badValue', format);
+  const out = exportScadResult(run.raw, format, { name: obj.label ?? 'model' });
+  if (!out) throw codeError('scad.empty');
+  return out;
+}
+export { SCAD_EXPORTS };
 
 // ───────────────────────── operations on meshes of other objects
 
@@ -208,12 +283,15 @@ const scadObjects = (app) => sel(app).filter((n) => docOf(app)?.get(n)?.type ===
 const tr = (app, ko, en) => (app.lang() === 'ko' ? ko : en);
 const nameOf = (made) => (typeof made === 'string' ? made : made?.name ?? null);
 
+/** Opens the script editor of the app (the code form where there is none, as in tests). */
+const openEditor = (app, name) => (app.editScadCode ? app.editScadCode(name) : app.editText(name, 'Code'));
+
 defineCommand('scad.add', {
   icon: 'scadAdd', ko: 'CSG 스크립트 추가', en: 'Add CSG script', tipKo: 'SCAD 언어로 모델을 쓰는 객체를 만들고 코드 편집기를 엽니다.', tipEn: 'Adds an object modelled in the SCAD language and opens the code editor.',
   enabled: (app) => app.hasDoc(),
   run: async (app) => {
     const name = nameOf(await app.create('scad.code', { props: {}, task: false }));
-    if (name) await app.editText(name, 'Code');
+    if (name) await openEditor(app, name);
     return name;
   },
 });
@@ -267,7 +345,7 @@ defineCommand('scad.addFiles', {
 defineCommand('scad.edit', {
   icon: 'scadEdit', ko: '코드 편집', en: 'Edit code', tipKo: '선택한 CSG 스크립트의 코드를 편집합니다.', tipEn: 'Edits the code of the selected CSG script.',
   enabled: (app) => scadObjects(app).length === 1,
-  run: (app) => app.editText(scadObjects(app)[0], 'Code'),
+  run: (app) => openEditor(app, scadObjects(app)[0]),
 });
 
 /** Form fields of a script's customizer parameters (current values from Parameters). */
@@ -347,6 +425,124 @@ defineCommand('scad.primitive', {
   },
 });
 
+// ───────────────────────── the script editor: preview / render, animation, export, files, help
+
+/** The editor panel when it is open (the app gives it), and the script it edits or the selected one. */
+const editorOf = (app) => app.scadEditor?.() ?? null;
+const scriptOf = (app) => editorOf(app)?.name ?? scadObjects(app)[0] ?? null;
+const hasScript = (app) => Boolean(app.hasDoc() && scriptOf(app));
+
+/** Runs a script as a preview (F5: $preview true, # and % shown) or a render (F6: the full solid). */
+export async function showScript(app, name, preview) {
+  const doc = docOf(app);
+  if (!doc?.get(name)) return null;
+  setScadView(name, { preview, playing: false });
+  doc.touch(name);
+  await app.recompute();
+  return doc.results.get(name) ?? null;
+}
+
+defineCommand('scad.preview', {
+  icon: 'scadPreview', ko: '미리 보기 (F5)', en: 'Preview (F5)', key: 'F5',
+  tipKo: '스크립트를 빠르게 실행해 보여 줍니다. # 는 반투명 빨강, % 는 반투명 회색으로 그리고 ! 는 그것만, * 는 빼고 보입니다.',
+  tipEn: 'Runs the script quickly: # objects are drawn see-through red, % see-through grey, ! shows only that object, * leaves it out.',
+  enabled: hasScript,
+  run: async (app) => { const ed = editorOf(app); if (ed) return ed.preview(); return showScript(app, scriptOf(app), true); },
+});
+
+defineCommand('scad.render', {
+  icon: 'scadRender', ko: '렌더 (F6)', en: 'Render (F6)', key: 'F6',
+  tipKo: '스크립트를 끝까지 계산해 솔리드를 만듭니다($preview = false, 표시 기호 없음).',
+  tipEn: 'Computes the script fully into a solid ($preview = false, no modifier display).',
+  enabled: hasScript,
+  run: async (app) => { const ed = editorOf(app); if (ed) return ed.render(); return showScript(app, scriptOf(app), false); },
+});
+
+defineCommand('scad.animate', {
+  icon: 'scadAnimate', ko: '애니메이션', en: 'Animate',
+  tipKo: '$t 를 FPS 와 단계 수로 바꾸며 스크립트를 움직입니다. 재생·멈춤·한 단계, 프레임을 PNG(zip)·WebM 으로 저장합니다.',
+  tipEn: 'Drives $t by FPS and steps: play, pause, step, and save the frames as PNG images (zip) or a WebM video.',
+  enabled: hasScript,
+  run: async (app) => { const n = scriptOf(app); if (!editorOf(app)) await openEditor(app, n); return editorOf(app)?.toggleAnimate(true) ?? null; },
+});
+
+const EXPORT_NAMES = { stl: 'STL', off: 'OFF', amf: 'AMF', '3mf': '3MF', svg: 'SVG', dxf: 'DXF', pdf: 'PDF', csg: 'CSG', png: 'PNG' };
+defineCommand('scad.exportResult', {
+  icon: 'scadExportResult', ko: '결과 내보내기', en: 'Export result',
+  tipKo: '스크립트의 결과를 STL·OFF·AMF·3MF(3D), SVG·DXF·PDF(2D), CSG 트리 또는 3D 보기 그림(PNG)으로 저장합니다.',
+  tipEn: 'Saves the script\'s result as STL, OFF, AMF, 3MF (3D), SVG, DXF, PDF (2D), its CSG tree, or a PNG picture of the 3D view.',
+  enabled: hasScript,
+  run: async (app, context = {}) => {
+    const doc = docOf(app); const name = scriptOf(app); const obj = doc.get(name);
+    await editorOf(app)?.commit?.();
+    const run = await runObject(obj);
+    if (run.error) { app.notify('error', run.error); return null; }
+    const formats = [...(SCAD_EXPORTS[run.raw.dim] ?? ['csg']), 'png'];
+    let format = context.format;
+    if (!format) {
+      const res = await app.form({ title: `${tr(app, '결과 내보내기', 'Export result')} — ${obj.label}`, icon: 'scadExportResult', fields: [{ key: 'format', kind: 'enum', label: tr(app, '형식', 'Format'), value: formats[0], options: formats.map((f) => ({ value: f, label: EXPORT_NAMES[f] })) }] });
+      if (!res) return null;
+      format = res.format;
+    }
+    const stem = String(obj.label ?? 'model').replace(/[\\/:*?"<>|]+/g, '_');
+    if (format === 'png') {
+      const url = app.viewport?.captureUrl?.(undefined, undefined, 'image/png');
+      if (!url) return null;
+      const bin = atob(url.split(',')[1]); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return app.saveFile(`${stem}.png`, bytes, 'image/png');
+    }
+    const out = await exportScript(obj, format);
+    return app.saveFile(`${stem}.${out.ext}`, out.data, out.mime);
+  },
+});
+
+/** Library folders searched by include / use / import (after the linked file's folder), kept in this browser profile. */
+const LIBRARY_KEY = 'myopencad.scad.libraryPaths';
+export function libraryPaths() { try { const v = JSON.parse(globalThis.localStorage?.getItem(LIBRARY_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()) : []; } catch { return []; } }
+export function setLibraryPaths(list) { globalThis.localStorage?.setItem(LIBRARY_KEY, JSON.stringify(list.map((x) => String(x).trim()).filter(Boolean))); loaderGeneration++; runs.clear(); }
+
+defineCommand('scad.libraryPaths', {
+  icon: 'scadLibrary', ko: '라이브러리 폴더', en: 'Library folders',
+  tipKo: 'include / use / import 가 파일을 찾을 폴더(한 줄에 하나). 연결된 파일의 폴더 다음에 찾습니다(데스크톱).',
+  tipEn: 'Folders where include / use / import look for files (one per line), after the linked file\'s folder (desktop).',
+  enabled: () => true,
+  run: async (app) => {
+    const res = await app.form({ title: tr(app, '라이브러리 폴더', 'Library folders'), icon: 'scadLibrary', fields: [{ key: 'paths', kind: 'text', rows: 6, label: tr(app, '폴더 (한 줄에 하나)', 'Folders (one per line)'), value: libraryPaths().join('\n') }] });
+    if (!res) return null;
+    setLibraryPaths(String(res.paths ?? '').split(/\r?\n/));
+    if (app.hasDoc()) { for (const o of docOf(app).list()) if (o.type === 'scad.code') docOf(app).touch(o.name); await app.recompute(); }
+    return libraryPaths();
+  },
+});
+
+defineCommand('scad.linkFile', {
+  icon: 'scadLinkFile', ko: '외부 .scad 파일 열기', en: 'Open external .scad file',
+  tipKo: '디스크의 .scad 파일을 스크립트 객체로 엽니다. 다른 편집기에서 파일을 저장하면 자동으로 다시 읽고 미리 봅니다(데스크톱).',
+  tipEn: 'Opens a .scad file on disk as a script object; when another editor saves the file it is read again and previewed (desktop).',
+  enabled: (app) => app.hasDoc(),
+  run: async (app) => {
+    if (app.linkScadFile) return app.linkScadFile();
+    const files = await app.openFiles({ accept: ['.scad'], multiple: false });
+    if (!files?.length) return null;
+    return addScadFiles(app, files);
+  },
+});
+
+const editorCommand = (id, icon, ko, en, tipKo, tipEn, key, method) => defineCommand(id, {
+  icon, ko, en, tipKo, tipEn, key, enabled: (app) => Boolean(editorOf(app)), run: (app) => editorOf(app)?.[method]?.(),
+});
+editorCommand('scad.find', 'scadFind', '찾기·바꾸기', 'Find and replace', '스크립트 편집기에서 글을 찾고 바꿉니다 (Ctrl+F, Ctrl+H).', 'Finds and replaces text in the script editor (Ctrl+F, Ctrl+H).', undefined, 'showFind');
+editorCommand('scad.gotoLine', 'scadGotoLine', '줄로 가기', 'Go to line', '스크립트 편집기에서 줄 번호로 갑니다 (Ctrl+G).', 'Moves to a line number in the script editor (Ctrl+G).', undefined, 'gotoLine');
+editorCommand('scad.toggleComment', 'scadComment', '주석 켜기/끄기', 'Toggle comment', '선택한 줄을 // 주석으로 만들거나 풉니다 (Ctrl+/).', 'Comments or uncomments the selected lines with // (Ctrl+/).', undefined, 'toggleComment');
+
+defineCommand('scad.cheatSheet', {
+  icon: 'scadCheatSheet', ko: 'SCAD 언어 요약', en: 'SCAD language cheat sheet',
+  tipKo: 'SCAD 언어의 문법·모듈·함수를 예와 함께 보여 줍니다. 예를 누르면 편집기에 넣습니다.',
+  tipEn: 'Shows the SCAD language — syntax, modules and functions — with examples; a click puts an example into the editor.',
+  enabled: () => true,
+  run: (app) => app.showScadCheatSheet?.() ?? null,
+});
+
 const many = { needs: (app) => meshLike(app).length >= 1, from: (app) => ({ Shapes: meshLike(app) }), hide: (p) => p.Shapes, task: false };
 const one = { needs: (app) => meshLike(app).length >= 1, from: (app) => ({ Source: meshLike(app)[0] }), hide: (p) => [p.Source] };
 createCommand('scad.hull', 'scad.hull', many);
@@ -358,12 +554,16 @@ createCommand('scad.scale', 'scad.scale', one);
 defineWorkbench('scad', {
   icon: 'wbScad', ko: 'CSG 스크립트', en: 'CSG Script', order: 40,
   toolbars: [
-    { id: 'scad.script', ko: 'CSG 스크립트', en: 'CSG script', items: ['scad.add', 'scad.edit', 'scad.primitive', '-', 'scad.import', 'scad.addFiles', 'scad.export', '-', 'scad.customizer'] },
+    { id: 'scad.script', ko: 'CSG 스크립트', en: 'CSG script', items: ['scad.add', 'scad.edit', 'scad.primitive', '-', 'scad.import', 'scad.linkFile', 'scad.addFiles', 'scad.export', '-', 'scad.customizer'] },
+    { id: 'scad.run', ko: '실행', en: 'Run', items: ['scad.preview', 'scad.render', 'scad.animate', 'scad.exportResult', '-', { flyout: ['scad.find', 'scad.gotoLine', 'scad.toggleComment'], icon: 'scadEdit', ko: '편집', en: 'Editing' }, 'scad.libraryPaths', 'scad.cheatSheet'] },
     { id: 'scad.ops', ko: 'CSG 연산', en: 'CSG operations', items: ['scad.hull', 'scad.minkowski', 'scad.resize', { flyout: ['scad.mirror', 'scad.scale'], icon: 'scadTransforms', ko: '변환', en: 'Transforms' }, 'scad.refine'] },
   ],
   menus: [{
     id: 'scad', ko: 'CSG', en: 'CSG', items: [
-      'scad.add', 'scad.edit', 'scad.primitive', '-', 'scad.import', 'scad.addFiles', 'scad.export', '-', 'scad.customizer', '-',
+      'scad.add', 'scad.edit', 'scad.primitive', '-', 'scad.import', 'scad.linkFile', 'scad.addFiles', 'scad.export', '-', 'scad.customizer', '-',
+      'scad.preview', 'scad.render', 'scad.animate', 'scad.exportResult', '-',
+      { sub: { ko: '편집기', en: 'Editor', icon: 'scadEdit', items: ['scad.find', 'scad.gotoLine', 'scad.toggleComment'] } },
+      'scad.libraryPaths', 'scad.cheatSheet', '-',
       { sub: { ko: 'CSG 연산', en: 'CSG operations', icon: 'scadHull', items: ['scad.hull', 'scad.minkowski', 'scad.resize', 'scad.mirror', 'scad.scale'] } },
       'scad.refine',
     ],

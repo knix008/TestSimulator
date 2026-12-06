@@ -4,10 +4,11 @@
 import { defineType, P } from '../core/types.js';
 import { codeError, subElement } from '../core/document.js';
 import { LIBRARY, LIBRARY_IDS, DEFAULT_LIBRARY_ID } from './material-lib.js';
-import { RESULT_TYPES, resultDisplay, formatValue, availableTypes } from './fem-results.js';
-import { refsOf } from './fem-solve.js';
+import { RESULT_TYPES, RESULT_NAMES, resultDisplay, formatValue, availableTypes, resultTypeOptions } from './fem-results.js';
+import { refsOf, ANALYSIS_TYPES } from './fem-solve.js';
+import { featureOf } from './assembly-geom.js';
 
-const L = (ko, en, group, extra = {}) => ({ ko, en, group, ...extra });
+export const L = (ko, en, group, extra = {}) => ({ ko, en, group, ...extra });
 
 // ───────────────────────── analysis
 
@@ -36,6 +37,10 @@ defineType('fem.material', {
     P('ThermalConductivity', 'float', 50, L('열전도율 (W/(m·K))', 'Thermal conductivity (W/(m·K))', 'Custom values', { min: 0 })),
     P('SpecificHeat', 'float', 486, L('비열 (J/(kg·K))', 'Specific heat (J/(kg·K))', 'Custom values', { min: 0 })),
     P('ThermalExpansion', 'float', 12, L('열팽창 계수 (1e-6/K)', 'Thermal expansion (1e-6/K)', 'Custom values', { min: 0 })),
+    P('TangentModulus', 'float', 0, L('항복 뒤 접선 계수 (MPa, 0 = 탄성 계수의 1/20)', 'Tangent modulus after yield (MPa, 0 = E/20)', 'Nonlinear material', { min: 0 })),
+    P('RelativePermittivity', 'float', 1, L('비유전율', 'Relative permittivity', 'Electromagnetic', { min: 1e-6 })),
+    P('ElectricalConductivity', 'float', 5.96e7, L('전기 전도율 (S/m)', 'Electrical conductivity (S/m)', 'Electromagnetic', { min: 1e-30 })),
+    P('RelativePermeability', 'float', 1, L('비투자율', 'Relative permeability', 'Electromagnetic', { min: 1e-6 })),
   ],
   children: () => [],
   build: () => ({}),
@@ -43,14 +48,14 @@ defineType('fem.material', {
 
 // ───────────────────────── constraints and their symbols
 
-const REFS = (ko = '면', en = 'Faces') => P('References', 'linkSubList', [], L(ko, en, 'Constraint', { task: true }));
-const SUPPRESSED = P('Suppressed', 'bool', false, L('끄기', 'Suppressed', 'Constraint'));
+export const REFS = (ko = '면', en = 'Faces') => P('References', 'linkSubList', [], L(ko, en, 'Constraint', { task: true }));
+export const SUPPRESSED = P('Suppressed', 'bool', false, L('끄기', 'Suppressed', 'Constraint'));
 
-const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const add3 = (a, b, s = 1) => [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];
-const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const perp = (n) => unit(Math.abs(n[0]) < 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
+export const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const add3 = (a, b, s = 1) => [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];
+export const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
+export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const perp = (n) => unit(Math.abs(n[0]) < 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
 const xyz = (p) => [p.x, p.y, p.z];
 
 /** Points (and outward normals) of the referenced faces and edges, and a symbol size from the objects' size. */
@@ -67,12 +72,13 @@ function anchors(o, ctx) {
     try {
       if (/^Face/.test(r.sub)) { const p = el.pointOnSurface(0.5, 0.5); out.push({ point: xyz(p), normal: unit(xyz(el.normalAt(p))), kind: 'face' }); }
       else if (/^Edge/.test(r.sub)) { const p = el.pointAt(0.5); const t = el.tangentAt(0.5); out.push({ point: xyz(p), normal: perp(unit(xyz(t))), kind: 'edge' }); }
+      else if (/^Vertex/.test(r.sub)) out.push({ point: featureOf(ctx.R, shape, r.sub).point, normal: [0, 0, 1], kind: 'vertex' });
     } catch { /* a face the kernel cannot evaluate: no symbol */ }
   }
   return { anchors: out, size: size || 10 };
 }
 
-function arrow(from, to, color, s) {
+export function arrow(from, to, color, s) {
   const d = unit(sub3(to, from)); const p = perp(d); const q = cross(d, p);
   const back = add3(to, d, -0.35 * s);
   return [
@@ -82,10 +88,10 @@ function arrow(from, to, color, s) {
   ];
 }
 
-const label = (at, text, s, normal, color) => ({ at, text, size: 0.25 * s, xDir: perp(normal), normal, color });
+export const label = (at, text, s, normal, color) => ({ at, text, size: 0.25 * s, xDir: perp(normal), normal, color });
 
 /** A constraint type: References plus its own values; build draws `glyph(anchor, size, props)` at each reference. */
-function constraintType(id, def) {
+export function constraintType(id, def) {
   defineType(id, {
     wb: 'fem', kind: 'annotation', placement: false, children: () => [],
     ...def,
@@ -101,7 +107,7 @@ function constraintType(id, def) {
   });
 }
 
-const square = (c, n, s, color) => { const p = perp(n); const q = cross(n, p); const k = 0.3 * s; return { points: [add3(add3(c, p, k), q, k), add3(add3(c, p, -k), q, k), add3(add3(c, p, -k), q, -k), add3(add3(c, p, k), q, -k), add3(add3(c, p, k), q, k)], color, width: 2 }; };
+export const square = (c, n, s, color) => { const p = perp(n); const q = cross(n, p); const k = 0.3 * s; return { points: [add3(add3(c, p, k), q, k), add3(add3(c, p, -k), q, k), add3(add3(c, p, -k), q, -k), add3(add3(c, p, k), q, -k), add3(add3(c, p, k), q, k)], color, width: 2 }; };
 
 constraintType('fem.fixed', {
   icon: 'femFixed', ko: '고정 구속', en: 'Fixed constraint', base: 'ConstraintFixed',
@@ -221,8 +227,18 @@ defineType('fem.mesh', {
 defineType('fem.solver', {
   wb: 'fem', icon: 'femSolver', ko: '해석기', en: 'Solver', base: 'Solver', kind: 'data', placement: false,
   props: [
-    P('AnalysisType', 'enum', 'Static', L('해석 종류', 'Analysis type', 'Solver', { options: ['Static', 'Frequency', 'Thermal'], task: true })),
-    P('Modes', 'int', 4, L('구할 고유 진동수 수', 'Number of modes', 'Solver', { min: 1, max: 12, task: true })),
+    P('AnalysisType', 'enum', 'Static', L('해석 종류', 'Analysis type', 'Solver', { options: ANALYSIS_TYPES, task: true })),
+    P('Modes', 'int', 4, L('구할 모드 수 (고유 진동수·좌굴)', 'Number of modes (frequency, buckling)', 'Solver', { min: 1, max: 12, task: true })),
+    P('Prestress', 'bool', false, L('하중의 응력을 고려한 고유 진동수', 'Frequencies with the load’s prestress', 'Solver')),
+    P('Duration', 'float', 60, L('과도 해석 시간 (s)', 'Transient duration (s)', 'Transient', { min: 1e-6 })),
+    P('TimeSteps', 'int', 30, L('시간 단계 수', 'Time steps', 'Transient', { min: 1, max: 2000 })),
+    P('PlasticMaterial', 'bool', true, L('탄소성 재료 (이중 선형)', 'Elastic–plastic material (bilinear)', 'Nonlinear')),
+    P('LargeDeflection', 'bool', true, L('큰 변형 (기하 비선형)', 'Large deflection (geometric nonlinearity)', 'Nonlinear')),
+    P('LoadSteps', 'int', 8, L('하중 증분 수', 'Load increments', 'Nonlinear', { min: 1, max: 100 })),
+    P('FrequencyMin', 'float', 0, L('조화 응답 시작 진동수 (Hz, 0 = 자동)', 'Harmonic start frequency (Hz, 0 = automatic)', 'Harmonic', { min: 0 })),
+    P('FrequencyMax', 'float', 0, L('조화 응답 끝 진동수 (Hz, 0 = 자동)', 'Harmonic end frequency (Hz, 0 = automatic)', 'Harmonic', { min: 0 })),
+    P('FrequencySteps', 'int', 120, L('진동수 단계 수', 'Frequency steps', 'Harmonic', { min: 10, max: 2000 })),
+    P('Damping', 'float', 0.02, L('감쇠비', 'Damping ratio', 'Harmonic', { min: 1e-4, max: 0.5 })),
     P('Contacts', 'enum', 'Bonded', L('몸체 사이 (여러 몸체)', 'Between bodies (several bodies)', 'Solver', { options: ['Bonded', 'Contact', 'None'] })),
     P('Tolerance', 'float', 1e-8, L('수렴 허용 오차', 'Convergence tolerance', 'Solver', { min: 1e-14, max: 1e-2 })),
     P('MaxIterations', 'int', 20000, L('최대 반복 수', 'Maximum iterations', 'Solver', { min: 10 })),
@@ -235,8 +251,11 @@ defineType('fem.solver', {
 defineType('fem.result', {
   wb: 'fem', icon: 'femResult', ko: '해석 결과', en: 'Result', base: 'Result', kind: 'mesh', placement: false,
   props: [
-    P('ResultType', 'enum', 'von Mises stress', L('결과 종류', 'Result type', 'Display', { options: RESULT_TYPES })),
+    // The choices are the result's own fields (an imported mesh may bring any names): openOptions keeps them.
+    P('ResultType', 'enum', 'von Mises stress', L('결과 종류', 'Result type', 'Display', { options: resultTypeOptions, openOptions: true, optionLabels: Object.fromEntries(RESULT_TYPES.map((t) => [t, { ko: RESULT_NAMES[t][0], en: RESULT_NAMES[t][1] }])) })),
     P('Mode', 'int', 1, L('모드 번호', 'Mode number', 'Display', { min: 1, max: 12 })),
+    P('Frame', 'int', 0, L('시간 단계 (과도, 0 = 마지막)', 'Time step (transient, 0 = last)', 'Display', { min: 0, max: 2000 })),
+    P('AnimationPhase', 'float', 1, L('애니메이션 위상', 'Animation phase', 'Display', { hidden: true })),
     P('ShowDeformed', 'bool', true, L('변형 형상', 'Deformed shape', 'Display')),
     P('DeformationScale', 'float', 0, L('변형 배율 (0 = 자동)', 'Deformation scale (0 = automatic)', 'Display', { min: 0 })),
     P('AutoRange', 'bool', true, L('색 범위 자동', 'Automatic colour range', 'Display')),
@@ -251,7 +270,7 @@ defineType('fem.result', {
   build: (o, ctx) => {
     const data = o.props.Data;
     if (!data?.nodes?.length) throw codeError('fem.noResult');
-    if (!availableTypes(data).includes(o.props.ResultType)) ctx.warn(`fem: ${o.props.ResultType} is not in a ${data.kind} result`);
+    if (data.kind !== 'imported' && !availableTypes(data).includes(o.props.ResultType)) ctx.warn(`fem: ${o.props.ResultType} is not in a ${data.kind} result`);
     return resultDisplay(data, o.props, ctx.language);
   },
 });

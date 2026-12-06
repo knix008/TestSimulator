@@ -173,7 +173,7 @@ function renderBlocks(lines, ctx) {
       let id = base || 'section';
       for (let n = 1; ctx.ids.has(id); n++) id = `${base}-${n}`;
       ctx.ids.add(id);
-      if (level === 1 && !ctx.title) ctx.title = html.replace(/<[^>]+>/g, '');
+      if (level === 1 && !ctx.title) ctx.title = html.replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]); // plain text: page() escapes it
       if (level === 2 || level === 3) ctx.toc.push({ level, id, html });
       out.push(`<h${level} id="${id}">${html}${level >= 2 ? ` <a class="anchor" href="#${id}" aria-hidden="true">#</a>` : ''}</h${level}>`);
       i += 1;
@@ -329,7 +329,7 @@ h2:hover .anchor, h3:hover .anchor { opacity: 1; }
 img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
 .table-wrap { overflow-x: auto; margin: 14px 0; }
 table { border-collapse: collapse; width: 100%; font-size: 15px; }
-th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
 th { background: var(--accent-soft); font-weight: 600; }
 tbody tr:nth-child(even) td { background: var(--row-alt); }
 code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }

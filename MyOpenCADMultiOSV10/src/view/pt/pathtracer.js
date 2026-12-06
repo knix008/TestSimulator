@@ -33,8 +33,9 @@ export function packColour(r, g, b) {
 /**
  * World-space triangles of the bodies: { positions, normals (9 floats a triangle), body (per triangle), count,
  * uvs (6 floats a triangle, mm), uvOk (per triangle), colours (3 a triangle: packed sRGB or −1), hasUv, hasColours }.
- * A body may carry uv ({ uv: 2 floats a vertex, ok }) from its B-rep faces and vertexColors (3 linear floats a
- * vertex, with baseColor: vertices of that colour are left to the appearance).
+ * A body may carry uv ({ uv: 2 floats a vertex, ok } or, per triangle, { tri: 6 floats, ok: 1 a triangle } from
+ * projection.js) and vertexColors (3 linear floats a vertex, with baseColor: vertices of that colour are left to
+ * the appearance).
  */
 export function packScene(bodies) {
   let total = 0;
@@ -66,7 +67,9 @@ export function packScene(bodies) {
           if (!base || Math.abs(r - base[0]) + Math.abs(gg - base[1]) + Math.abs(bb - base[2]) > 2e-3) { colours[t * 3 + c] = packColour(r, gg, bb); }
         }
       }
-      if (b.uv?.uv) {
+      if (b.uv?.tri) {
+        if (b.uv.ok[k]) { for (let q = 0; q < 6; q++) uvs[t * 6 + q] = b.uv.tri[k * 6 + q]; uvOk[t] = 1; hasUv = true; }
+      } else if (b.uv?.uv) {
         const i0 = index ? index.getX(k * 3) : k * 3; const i1 = index ? index.getX(k * 3 + 1) : k * 3 + 1; const i2 = index ? index.getX(k * 3 + 2) : k * 3 + 2;
         if (b.uv.ok[i0] && b.uv.ok[i1] && b.uv.ok[i2]) { uvOk[t] = 1; hasUv = true; }
       }
@@ -84,7 +87,7 @@ export function shaderFeatures({ appearances = [], scene = {}, lights = [], sett
   const textured = appearances.filter((a) => a.texture && a.texture !== 'none');
   if (textured.length) f.add('HAS_TEX');
   if (textured.some((a) => a.texture === 'image' && a.image)) f.add('HAS_IMAGE');
-  if (scene.hasUv && textured.some((a) => (a.mapping ?? 'uv') === 'uv')) f.add('HAS_UV');
+  if (scene.hasUv && textured.some((a) => (a.mapping ?? 'uv') !== 'triplanar')) f.add('HAS_UV');
   if (scene.hasColours) f.add('HAS_VCOLOR');
   if (appearances.some((a) => a.transmission > 0)) f.add('HAS_TRANS');
   if (appearances.some((a) => a.clearcoat > 0)) f.add('HAS_COAT');
@@ -321,7 +324,7 @@ export class PathTracer {
 
   /** Builds (or reuses) the triangle textures and the hierarchy. */
   async buildScene(bodies) {
-    const key = bodies.map((b) => `${b.geometry.key ?? b.geometry.uuid}:${b.uv ? 'uv' : ''}:${b.vertexColors ? `c${b.vertexColors.length}:${b.baseColor ?? ''}` : ''}:${(b.matrix?.elements ?? []).map((x) => x.toFixed(5)).join(',')}`).join('|');
+    const key = bodies.map((b) => `${b.geometry.key ?? b.geometry.uuid}:${b.uv ? `uv${b.uv.key ?? ''}` : ''}:${b.vertexColors ? `c${b.vertexColors.length}:${b.baseColor ?? ''}` : ''}:${(b.matrix?.elements ?? []).map((x) => x.toFixed(5)).join(',')}`).join('|');
     if (key === this.sceneKey && this.scene) return this.scene;
     const packed = packScene(bodies);
     const bvh = packed.count > 30000 && typeof Worker !== 'undefined' ? await buildInWorker(packed.positions) : buildBVH(packed.positions);

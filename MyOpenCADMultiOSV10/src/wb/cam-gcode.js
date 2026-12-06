@@ -32,7 +32,7 @@ export function postProcess({ name = 'PROGRAM', origin = [0, 0, 0], units = 'mm'
   const inch = units === 'inch'; const k = inch ? 1 / 25.4 : 1; const digits = inch ? 4 : 3;
   const comment = (t) => (P === 'printer' ? `; ${t}` : `(${String(t).replace(/[()]/g, '')})`);
   const out = [];
-  const modal = { g: null, x: null, y: null, z: null, f: null };
+  const modal = { g: null, x: null, y: null, z: null, a: null, f: null };
   const coord = (axis, v, idx) => fmt((v - origin[idx]) * k, digits);
   const move = (g, p, f) => {
     const gw = `G${g}`;
@@ -41,6 +41,8 @@ export function postProcess({ name = 'PROGRAM', origin = [0, 0, 0], units = 'mm'
     if (x !== modal.x) coords.push(`X${x}`);
     if (y !== modal.y) coords.push(`Y${y}`);
     if (z !== modal.z) coords.push(`Z${z}`);
+    // A fourth value is the rotary A axis (degrees), from an axis-map dressup.
+    if (p.length > 3) { const a = fmt(p[3], 3); if (a !== modal.a) { coords.push(`A${a}`); modal.a = a; } }
     if (!coords.length) return;
     const words = modal.g !== gw || P === 'printer' ? [gw, ...coords] : coords;
     if (g === 1) { const fw = fmt(f * k, inch ? 2 : 1); if (fw !== modal.f || P === 'printer') { words.push(`F${fw}`); modal.f = fw; } }
@@ -70,7 +72,7 @@ export function postProcess({ name = 'PROGRAM', origin = [0, 0, 0], units = 'mm'
       if (m.k === 'cyc') {
         // G98 G81 / G83 X Y Z R (Q) F; the control starts from the current height (the initial plane).
         move(0, [m.p[0], m.p[1], m.init], 0);
-        const words = [m.cycle === 'peck' && m.q > 0 ? 'G98 G83' : m.dwell > 0 ? 'G98 G82' : 'G98 G81', `X${coord('X', m.p[0], 0)}`, `Y${coord('Y', m.p[1], 1)}`, `Z${coord('Z', m.p[2], 2)}`, `R${coord('Z', m.r, 2)}`];
+        const words = [m.cycle === 'tap' ? 'G98 G84' : m.cycle === 'peck' && m.q > 0 ? 'G98 G83' : m.dwell > 0 ? 'G98 G82' : 'G98 G81', `X${coord('X', m.p[0], 0)}`, `Y${coord('Y', m.p[1], 1)}`, `Z${coord('Z', m.p[2], 2)}`, `R${coord('Z', m.r, 2)}`];
         if (m.cycle === 'peck' && m.q > 0) words.push(`Q${fmt(m.q * k, digits)}`);
         if (m.dwell > 0 && !(m.cycle === 'peck' && m.q > 0)) words.push(`P${fmt(m.dwell, 2)}`);
         words.push(`F${fmt(m.f * k, inch ? 2 : 1)}`);
@@ -79,6 +81,10 @@ export function postProcess({ name = 'PROGRAM', origin = [0, 0, 0], units = 'mm'
         continue;
       }
       if (m.k === 'dwell') { out.push(`G4 P${fmt(m.s, 2)}`); continue; }
+      // Raw lines of a custom operation go out as they are; the position is unknown after them.
+      if (m.k === 'raw') { out.push(...String(m.text ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)); modal.g = null; modal.x = modal.y = modal.z = modal.a = modal.f = null; continue; }
+      // A probe move: straight down until the probe touches (G38.2); the height after it is unknown.
+      if (m.k === 'probe') { out.push(`G38.2 Z${coord('Z', m.p[2], 2)} F${fmt((m.f ?? 100) * k, inch ? 2 : 1)}`); modal.g = null; modal.z = null; continue; }
       if (!m.p) continue;
       move(m.k === 'r' ? 0 : 1, m.p, m.f ?? t.feed);
     }

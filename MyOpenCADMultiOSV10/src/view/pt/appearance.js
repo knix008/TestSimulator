@@ -3,6 +3,7 @@
 // appearance editor, the procedural textures, and the packing of materials into the path tracer's texture.
 import { pbrFor, materialClass } from '../render.js';
 import { srgbToLinear } from './env.js';
+import { PROJECTIONS } from './projection.js';
 
 /** Procedural textures (solid, in world space, so CAD meshes need no UVs); 'image' is a picture mapped from three sides. */
 export const TEXTURES = ['none', 'wood', 'brushed', 'checker', 'knurl', 'carbon', 'cast', 'image'];
@@ -45,8 +46,11 @@ export const APPEARANCE_FIELDS = {
   clearcoat: [0, 1], clearcoatRoughness: [0, 1], emissive: 'color', emissiveIntensity: [0, 1000], absorb: [0, 1e6],
   texture: 'texture', textureScale: [0.01, 100], image: 'image', mapping: 'mapping',
 };
-/** How flat patterns and pictures are placed: by the B-rep faces' UVs, or projected from three sides. */
-export const MAPPINGS = ['uv', 'triplanar'];
+/**
+ * How flat patterns and pictures are placed: by the B-rep faces' UVs, projected from three sides, or by a box,
+ * cylinder, sphere or plane projection (projection.js).
+ */
+export const MAPPINGS = PROJECTIONS;
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** An override with only valid fields (and the preset id). */
@@ -127,7 +131,8 @@ export const MATERIAL_FLOATS = 20;
  * (data URLs, their layer is their index).
  *   texel 0: colour rgb, metalness        texel 1: roughness, transmission, ior, specular
  *   texel 2: emission rgb, clear coat     texel 3: texture id, texture scale, coat roughness, absorption distance
- *   texel 4: image layer (−1 none), mapping (1 = B-rep UVs, 0 = solid / three sides), 0, 0
+ *   texel 4: image layer (−1 none), mapping (1 = the triangle's coordinates when it has them, 0 = solid / three
+ *            sides), 0, 0
  */
 export function packMaterials(list) {
   const out = new Float32Array(Math.max(1, list.length) * MATERIAL_FLOATS);
@@ -139,7 +144,7 @@ export function packMaterials(list) {
     let layer = -1;
     if (a.texture === 'image' && a.image) { layer = images.indexOf(a.image); if (layer < 0) { images.push(a.image); layer = images.length - 1; } }
     out.set([c[0], c[1], c[2], a.metalness, a.roughness, a.transmission, a.ior, a.specular ?? 1, e[0], e[1], e[2], a.clearcoat ?? 0,
-      TEXTURES.indexOf(a.texture ?? 'none'), a.textureScale ?? 1, a.clearcoatRoughness ?? 0.1, a.transmission > 0 ? (a.absorb ?? 0) : 0, layer, (a.mapping ?? 'uv') === 'uv' ? 1 : 0, 0, 0], o);
+      TEXTURES.indexOf(a.texture ?? 'none'), a.textureScale ?? 1, a.clearcoatRoughness ?? 0.1, a.transmission > 0 ? (a.absorb ?? 0) : 0, layer, (a.mapping ?? 'uv') !== 'triplanar' ? 1 : 0, 0, 0], o);
   });
   return { data: out, images };
 }

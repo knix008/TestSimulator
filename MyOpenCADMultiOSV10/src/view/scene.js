@@ -3,6 +3,7 @@
 // its lines (sketches, wires, construction) and points, and meshes and point clouds as they are.
 // Tessellations are kept per result object, so a recompute that reuses a result does not mesh it again.
 
+import { faceColorArray } from './face-colors.js';
 import { vertexPoints } from '../cad/kernel.js';
 
 const tessCache = new WeakMap();
@@ -158,7 +159,9 @@ export class Scene {
         if (!linesOnly) {
           const tess = this.bodyOf(r);
           if (tess && (tess.mesh.triangles.length || tess.edges.lines.length)) {
-            bodies.push({ key: obj.name, mesh: tess.mesh, edges: tess.edges, faceIndex: tess.faceIndex, edgeIndex: tess.edgeIndex, vertexPoints: tess.vertices ?? [], color, opacity, pickable: obj.view?.Selectable !== false, ...(tess.colors ? { colors: tess.colors } : {}) });
+            bodies.push({ key: obj.name, mesh: tess.mesh, edges: tess.edges, faceIndex: tess.faceIndex, edgeIndex: tess.edgeIndex, vertexPoints: tess.vertices ?? [], color, opacity, pickable: obj.view?.Selectable !== false, ...(tess.colors ? { colors: tess.colors } : {}), ...(obj.view?.FaceColors ? { colors: faceColorArray(tess, obj.view.FaceColors, color) ?? tess.colors } : {}),
+              // A picture on a plane (Image workbench): drawn with its texture, in its own colours.
+              ...(r.texture?.url ? { texture: r.texture, color: '#ffffff', opacity: Math.min(opacity, r.texture.opacity ?? 1) } : {}) });
           }
         }
         for (const l of r.lines ?? []) {

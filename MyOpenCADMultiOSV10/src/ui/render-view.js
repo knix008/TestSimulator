@@ -11,6 +11,7 @@ import { PathTracer } from '../view/pt/pathtracer.js';
 import { parseHdr, writeHdr } from '../view/pt/env.js';
 import { normalizeRenderSettings } from '../view/render.js';
 import { PreviewRenderer } from '../view/render-preview.js';
+import { faceFrames, projectionUvs } from '../view/pt/projection.js';
 import { Scene as ViewScene } from '../view/scene.js';
 import { collectScene, projectEnvironment, tracerLightList, boxCentre, turntableCamera, downsampleMap, mapFromRgba, mapFromFloat, envIrradianceUp } from '../wb/render-lib.js';
 import { makeZip } from '../cad/vault-zip.js';
@@ -78,6 +79,37 @@ function geometryOf(t) {
   return g;
 }
 
+/**
+ * The texture coordinates of a body for its look's projection (projection.js), or null (no pattern or picture,
+ * triplanar, or no triangle got coordinates). Kept per tessellation and projection.
+ */
+const uvCache = new WeakMap();
+function uvOf(b) {
+  const a = b.look;
+  if (!a || !a.texture || a.texture === 'none' || (a.mapping ?? 'uv') === 'triplanar') return null;
+  let m = uvCache.get(b.tess);
+  if (!m) uvCache.set(b.tess, (m = new Map()));
+  if (!m.has(a.mapping)) {
+    const r = projectionUvs(b.tess.mesh, a.mapping, { frames: a.mapping === 'uv' ? faceFrames(b.shape) : [], faceIndex: b.tess.faceIndex });
+    m.set(a.mapping, r.any ? r : null);
+  }
+  return m.get(a.mapping);
+}
+
+/** The decoded picture of a texture (a data URL), for the quick preview; null when it can not be decoded. */
+const pictureCache = new Map();
+async function pictureOf(url) {
+  if (typeof url !== 'string' || !url.startsWith('data:image/') || typeof Image === 'undefined') return null;
+  const key = `${url.length}:${url.slice(-48)}`;
+  if (!pictureCache.has(key)) {
+    if (pictureCache.size > 16) pictureCache.clear();
+    const img = new Image();
+    img.src = url;
+    pictureCache.set(key, img.decode().then(() => img, () => null));
+  }
+  return pictureCache.get(key);
+}
+
 /** A camera spec ({ position, target, up, ortho, fov, orthoHeight, focus, fNumber }) of the app's current 3D view. */
 export function viewCameraSpec(app) {
   const vp = app.viewport;
@@ -141,7 +173,7 @@ function getPreview() { engine.preview ??= new PreviewRenderer(); return engine.
 /** Prepares a renderer for an input (no drawing yet): returns the renderer. */
 async function prepare(app, input, mode, onPhase) {
   const { scene, settings: s, camSpec, env, box } = input;
-  const bodies = scene.bodies.map((b) => ({ geometry: geometryOf(b.tess), matrix: new THREE.Matrix4(), appearance: b.look, look: b.look }));
+  const bodies = scene.bodies.map((b) => ({ geometry: geometryOf(b.tess), matrix: new THREE.Matrix4(), appearance: b.look, look: b.look, uv: uvOf(b) }));
   const aspect = s.width / s.height;
   const camera = threeCamera(camSpec, aspect);
   const target = new THREE.Vector3().fromArray(camSpec.target);
@@ -163,6 +195,8 @@ async function prepare(app, input, mode, onPhase) {
     if (!res) return null;
     return pt;
   }
+  // The preview draws picture textures itself (same projection as the path tracer): decode them first.
+  for (const b of bodies) if (b.look?.texture === 'image') b.picture = await pictureOf(b.look.image);
   const pv = getPreview();
   pv.setup({
     bodies, camera, target, box, lights: scene.lights,
@@ -504,6 +538,11 @@ export class RenderView {
     }
     this.status.textContent = text;
     this.bar.style.width = `${(fraction * 100).toFixed(1)}%`;
+  }
+
+  /** The context menu: the view's own buttons, then the render setup. */
+  contextEntries() {
+    return ['render.render', 'render.preview', 'render.stop', '-', 'render.saveImage', 'render.copyImage', 'render.printImage', 'render.turntable', '-', 'render.camera', 'render.material', 'render.environmentImage'];
   }
 
   destroy() {

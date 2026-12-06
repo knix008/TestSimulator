@@ -262,25 +262,39 @@ export function planeStudy(input) {
 
 /**
  * 2D magnetostatics. input: { mesh, mur (default 1), currentDensity (A/mm², out of plane), fixtures [{ tags, value }]
- * (A_z in Wb/m; none: A_z = 0 on the whole boundary) }.
+ * (A_z in Wb/m; none: A_z = 0 on the whole boundary), regions [{ mur, currentDensity, coercivity (kA/m),
+ * direction [x, y] }] (by mesh.region: the elements of a region take its permeability, current density and
+ * magnetisation instead) }.
+ *
+ * A permanent magnet: B = μ0·μr·(H + M) with M = Hc·m, so −∇·(ν∇A) = J + curl M; its load on node a is
+ * ∫ Hc (mx ∂Na/∂y − my ∂Na/∂x) dA. With Hc in kA/m and lengths in mm the factors 1e3 · 1e−3 cancel.
  */
 export function magnetostatic2d(input) {
   const { mesh, fixtures = [], tol = 1e-12 } = input;
   const failM = (error) => ({ ok: false, error, mesh, potential: new Float64Array(0), B: new Float64Array(0), Bmag: new Float64Array(0), maxB: 0, maxBAt: [0, 0], energy: 0 });
   if (!mesh?.ok) return failM(mesh?.error ?? 'no-mesh');
-  const mur = Number(input.mur) > 0 ? Number(input.mur) : 1, J = Number(input.currentDensity) || 0, nuR = 1 / (MU0 * mur);
+  const mur = Number(input.mur) > 0 ? Number(input.mur) : 1, J0 = Number(input.currentDensity) || 0, nu0 = 1 / (MU0 * mur);
+  const regs = (input.regions ?? []).map((r) => {
+    const m = Number(r?.mur) > 0 ? Number(r.mur) : mur, d = r?.direction ?? [1, 0], dl = Math.hypot(Number(d[0]) || 0, Number(d[1]) || 0);
+    const hc = Number(r?.coercivity) || 0;
+    return { nu: 1 / (MU0 * m), J: Number(r?.currentDensity) || 0, mx: dl > 0 ? (hc * d[0]) / dl : 0, my: dl > 0 ? (hc * d[1]) / dl : 0 };
+  });
+  const nuE = new Float64Array(mesh.ne);
   const { nn, ne, npe } = mesh;
   const g = nodeGraph(nn, mesh.elements, npe), K = csrFromGraph(g, 1), f = new Float64Array(nn);
   const rule = ruleFor(npe), X = new Float64Array(2 * npe), N = new Float64Array(npe), dN = new Float64Array(2 * npe), G = new Float64Array(2 * npe), Ke = new Float64Array(npe * npe), ids = new Int32Array(npe);
   for (let e = 0; e < ne; e++) {
     elemX(mesh, e, X);
     for (let a = 0; a < npe; a++) ids[a] = mesh.elements[npe * e + a];
+    const rg = regs[mesh.region?.[e] ?? -1];
+    const nuR = rg ? rg.nu : nu0, J = rg ? rg.J : J0, mx = rg ? rg.mx : 0, my = rg ? rg.my : 0;
+    nuE[e] = nuR;
     Ke.fill(0);
     for (let q = 0; q < rule.weights.length; q++) {
       triShape(npe, rule.points[q], N, dN);
       const w = rule.weights[q] * triGradients(npe, X, dN, G);
       for (let a = 0; a < npe; a++) {
-        f[ids[a]] += J * N[a] * w;
+        f[ids[a]] += (J * N[a] + mx * G[2 * a + 1] - my * G[2 * a]) * w;
         for (let b = 0; b < npe; b++) Ke[a * npe + b] += nuR * w * (G[2 * a] * G[2 * b] + G[2 * a + 1] * G[2 * b + 1]);
       }
     }
@@ -308,7 +322,7 @@ export function magnetostatic2d(input) {
       const w = rule.weights[q] * triGradients(npe, X, dN, G);
       let bx = 0, by = 0; for (let a = 0; a < npe; a++) { bx += G[2 * a + 1] * A[ids[a]]; by -= G[2 * a] * A[ids[a]]; }
       bx *= 1e3; by *= 1e3;
-      energy += (0.5 * (bx * bx + by * by) * nuR * w) * 1e-6;
+      energy += (0.5 * (bx * bx + by * by) * nuE[e] * w) * 1e-6;
     }
     triShape(npe, [1 / 3, 1 / 3, 1 / 3], N, dN);
     const area = Math.abs(triGradients(npe, X, dN, G)) / 2;

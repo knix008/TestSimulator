@@ -343,6 +343,18 @@ export function fixtureData(model, fixtures) {
       count++;
       return;
     }
+    if (fx.type === 'rotated') {
+      // A displacement given in a rotated rectangular frame (axes: three rows), null for a free component.
+      const R = fx.axes ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]], vals = fx.value ?? [0, 0, 0];
+      for (const n of nodes) {
+        if (frames.has(n) || (fixed[3 * n] && fixed[3 * n + 1] && fixed[3 * n + 2])) continue;
+        frames.set(n, R.flat());
+        for (let c = 0; c < 3; c++) if (vals[c] != null && Number.isFinite(Number(vals[c]))) { fixed[3 * n + c] = 1; value[3 * n + c] = Number(vals[c]); }
+        owner[n] = i;
+      }
+      count++;
+      return;
+    }
     if (fx.type === 'roller' || fx.type === 'symmetry') {
       // A planar face keeps one normal for all its nodes (symmetry planes); curved faces use per-node normals.
       const st = cadFaceStats(model, faces) ?? faceStats(model, faces), flat = st.flatness > 0.995;

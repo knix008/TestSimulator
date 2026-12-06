@@ -12,6 +12,7 @@ import { arrayTransforms } from '../../src/wb/draft-arrays.js';
 import { hatchRings, formatLength } from '../../src/wb/draft-annot.js';
 import { offsetPolyline } from '../../src/wb/draft-edit.js';
 import { edgesOf } from '../../src/wb/draft-geom.js';
+import '../../src/wb/draft-cmds.js';
 
 before(async () => { await loadKernel(); });
 
@@ -51,7 +52,7 @@ test('every draft type and command has Korean and English names; the workbench l
   }
   const wb = workbench('draft');
   assert.equal(wb.ko, '드래프트'); assert.equal(wb.en, 'Draft'); assert.equal(wb.order, 30);
-  assert.deepEqual(wb.toolbars.map((t) => t.id), ['draft.drafting', 'draft.annotation', 'draft.modification', 'draft.arrays', 'draft.utility']);
+  assert.deepEqual(wb.toolbars.map((t) => t.id), ['draft.drafting', 'draft.annotation', 'draft.modification', 'draft.arrays', 'draft.utility', 'draft.snap']);
   const ids = (items) => items.flatMap((i) => (typeof i === 'string' ? (i === '-' ? [] : [i]) : i.flyout ?? ids(i.sub?.items ?? [])));
   for (const id of [...wb.toolbars.flatMap((t) => ids(t.items)), ...wb.menus.flatMap((m) => ids(m.items))]) {
     assert.ok(command(id), `command ${id}`);

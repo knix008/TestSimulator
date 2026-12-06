@@ -33,6 +33,29 @@ const PREVIEW = new THREE.Color('#f6c445');
 /** A triangle index for setIndex: three.js converts plain arrays itself but stores a typed array as it is (broken). */
 const indexOf = (t) => (Array.isArray(t) ? t : new THREE.BufferAttribute(t instanceof Uint32Array || t instanceof Uint16Array ? t : Uint32Array.from(t), 1));
 
+/** Pictures on image planes, loaded once per data URL (a few kept). */
+const textureCache = new Map();
+function textureOf(url, onLoad) {
+  let t = textureCache.get(url);
+  if (t) { textureCache.delete(url); textureCache.set(url, t); return t; }
+  t = new THREE.TextureLoader().load(url, () => onLoad?.());
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  textureCache.set(url, t);
+  while (textureCache.size > 24) { const [k, old] = textureCache.entries().next().value; textureCache.delete(k); old.dispose(); }
+  return t;
+}
+/** Texture coordinates of a picture's plane: each vertex projected on the picture's width and height directions. */
+function pictureUvs(vertices, tex) {
+  const uv = new Float32Array((vertices.length / 3) * 2);
+  for (let i = 0, k = 0; i < vertices.length; i += 3, k += 2) {
+    const d = [vertices[i] - tex.origin[0], vertices[i + 1] - tex.origin[1], vertices[i + 2] - tex.origin[2]];
+    uv[k] = (d[0] * tex.xDir[0] + d[1] * tex.xDir[1] + d[2] * tex.xDir[2]) / tex.width + 0.5;
+    uv[k + 1] = (d[0] * tex.yDir[0] + d[1] * tex.yDir[1] + d[2] * tex.yDir[2]) / tex.height + 0.5;
+  }
+  return uv;
+}
+
 export class Viewport {
   constructor(host, options = {}) {
     this.host = host;
@@ -143,6 +166,13 @@ export class Viewport {
     this.overlay.width = Math.round(w * dpr); this.overlay.height = Math.round(h * dpr);
     this.overlay.style.width = `${w}px`; this.overlay.style.height = `${h}px`;
     this.updateCamera();
+  }
+
+  /** The axis cross at the origin on or off. */
+  setAxesVisible(on) {
+    if (this.groups.origin.visible === on) return;
+    this.groups.origin.visible = on;
+    this.requestRender();
   }
 
   /** Rulers, grid and scale bar: { rulers, grid, scaleBar, unit ('mm' | 'cm' | 'in'), factor (mm per unit) }. */
@@ -632,8 +662,9 @@ export class Viewport {
       const len = Viewport.niceStep(120 / pxPerUnit);
       const px = len * pxPerUnit;
       // Where it was dragged to (from the right and bottom edges), else the lower right corner.
-      const pos = g.scaleBarPos ?? { right: 24, bottom: 12 };
-      const x0 = Math.max(4, this.width - px - Math.max(0, pos.right)); const y0 = Math.max(14, this.height - 14 - Math.max(0, pos.bottom));
+      // (The distances are those of its grab box: 4 px around the bar, 14 above it, 36 tall.)
+      const pos = g.scaleBarPos ?? { right: 20, bottom: 4 };
+      const x0 = Math.max(4, this.width - px - 4 - Math.max(0, pos.right)); const y0 = Math.max(14, this.height - 22 - Math.max(0, pos.bottom));
       this.scaleBarRect = { x: x0 - 4, y: y0 - 14, w: px + 8, h: 36 };
       ctx.save();
       ctx.fillStyle = fg; ctx.strokeStyle = fg; ctx.lineWidth = 1;
@@ -694,7 +725,7 @@ export class Viewport {
       }
       const group = new THREE.Group();
       const color = new THREE.Color(dark ? 0x9fb0c8 : 0x4a5a72);
-      for (const [list, opacity] of [[minor, dark ? 0.12 : 0.14], [majors, dark ? 0.28 : 0.32]]) {
+      for (const [list, opacity] of [[minor, dark ? 0.12 : 0.13], [majors, dark ? 0.42 : 0.5]]) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(list, 3));
         // Each line fades with its distance from the view's centre on the plane: the plane seems to go on forever.
@@ -782,6 +813,10 @@ export class Viewport {
       const rect = c.getBoundingClientRect();
       this.mouse = { x: e.clientX - rect.left, y: e.clientY - rect.top, inside: true };
       if (this.guides.rulers) this.requestRender();
+      // The scale bar can be dragged: a move cursor over it.
+      const bar = this.guides.scaleBar ? this.scaleBarRect : null;
+      const overBar = Boolean(!drag && bar && this.mouse.x >= bar.x && this.mouse.x <= bar.x + bar.w && this.mouse.y >= bar.y && this.mouse.y <= bar.y + bar.h);
+      if (overBar !== this.overScaleBar) { this.overScaleBar = overBar; c.style.cursor = overBar ? 'move' : ''; }
       if (drag?.scaleBar) {
         const bar = this.scaleBarRect;
         const x = Math.max(0, Math.min(this.width - bar.w, this.mouse.x - drag.ox));
@@ -904,6 +939,16 @@ export class Viewport {
       vertexColors: Boolean(spec.colors),
     });
     if (spec.colors) { material.metalness = 0.05; material.roughness = 0.7; }
+    // A picture (image plane): its own unlit colours on texture coordinates across the plane.
+    if (spec.texture?.url && !shareKey) {
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(pictureUvs(spec.mesh.vertices, spec.texture), 2));
+      material.map = textureOf(spec.texture.url, () => this.requestRender());
+      material.metalness = 0; material.roughness = 1;
+      material.emissive.set('#ffffff'); material.emissiveMap = material.map; material.emissiveIntensity = 1;
+      material.color.set('#000000');
+      material.transparent = true;
+      material.alphaTest = 0.02;
+    }
     const mesh = new THREE.Mesh(g, material);
     if (spec.matrix) { mesh.matrixAutoUpdate = false; mesh.matrix.copy(spec.matrix); }
     mesh.userData.bodyKey = spec.key;
@@ -982,9 +1027,11 @@ export class Viewport {
         body.mesh.visible = s === 'hiddenRemoved';
       } else {
         m.color.copy(body.baseColor); m.metalness = body.colors ? 0.05 : body.metal ?? 0.35; m.roughness = body.colors ? 0.7 : body.rough ?? 0.45; m.emissive?.set('#000000'); m.colorWrite = true;
+        // A picture shows its own colours (lit by nothing: the texture is the emission).
+        if (body.texture?.url && m.emissiveMap) { m.color.set('#000000'); m.emissive.set('#ffffff'); m.metalness = 0; m.roughness = 1; }
       }
       m.opacity = ghost ? Math.min(0.35, body.baseOpacity) : body.baseOpacity;
-      m.transparent = m.opacity < 1;
+      m.transparent = m.opacity < 1 || Boolean(body.texture?.url && m.map);
       m.depthWrite = !m.transparent;
       m.needsUpdate = true;
       if (body.edges) {

@@ -175,9 +175,11 @@ export function triangleQuality(ax, ay, bx, by, cx, cy) {
 
 /**
  * Meshes a region. loops: [{ points: [[x, y], …], tags: [tag per segment i → i+1] }] (first the outer boundary).
- * Options: size (element size, default the longest side / 16), order (1 or 2, default 2).
+ * Options: size (element size, default the longest side / 16), order (1 or 2, default 2), regions ([{ points }]
+ * closed polygons inside the region — a conductor, a magnet: their sides become mesh edges, each element gets the
+ * index of the last region its centroid lies in, or −1, in `region`).
  */
-export function mesh2d(loops, { size = null, order = 2 } = {}) {
+export function mesh2d(loops, { size = null, order = 2, regions = [] } = {}) {
   const fail = (error) => ({ ok: false, error, order, nn: 0, ne: 0, npe: order === 2 ? 6 : 3, nodes: new Float64Array(0), elements: new Int32Array(0), boundary: { npe: order === 2 ? 3 : 2, edges: new Int32Array(0), tag: new Int32Array(0), nb: 0 }, size: 0, quality: { min: 0, mean: 0 }, area: 0 });
   const L = (loops ?? []).filter((l) => l?.points?.length >= 3).map((l) => ({ points: l.points.map((p) => [Number(p[0]), Number(p[1])]), tags: l.tags ?? [] }));
   if (!L.length) return fail('empty');
@@ -204,6 +206,28 @@ export function mesh2d(loops, { size = null, order = 2 } = {}) {
     }
     // Link each segment to the next point (wrapping in the loop).
     for (let q = start; q < BX.length; q++) segs[q][1] = q + 1 < BX.length ? q + 1 : start;
+  }
+  // Region sides: inner constraint segments (not part of the inside test). A point on an existing boundary point
+  // is shared; a side that repeats a boundary segment is not added again.
+  const R = (regions ?? []).filter((r) => r?.points?.length >= 3).map((r) => r.points.map((p) => [Number(p[0]), Number(p[1])]));
+  const tolP = 1e-6 * h;
+  const pointAt = (x, y) => {
+    for (let i = 0; i < BX.length; i++) if (Math.abs(BX[i] - x) < tolP && Math.abs(BY[i] - y) < tolP) return i;
+    BX.push(x); BY.push(y); return BX.length - 1;
+  };
+  const segKey = new Set(segs.map((q) => (q[0] < q[1] ? `${q[0]}_${q[1]}` : `${q[1]}_${q[0]}`)));
+  for (const P of R) {
+    const m = P.length, ring = [];
+    for (let i = 0; i < m; i++) {
+      const [x0, y0] = P[i], [x1, y1] = P[(i + 1) % m], len = Math.hypot(x1 - x0, y1 - y0);
+      const k = Math.max(1, Math.ceil(len / h - 1e-9));
+      for (let q = 0; q < k; q++) ring.push(pointAt(x0 + ((x1 - x0) * q) / k, y0 + ((y1 - y0) * q) / k));
+    }
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], key = a < b ? `${a}_${b}` : `${b}_${a}`;
+      if (a === b || segKey.has(key)) continue;
+      segKey.add(key); segs.push([a, b, -2]);
+    }
   }
   // Interior lattice.
   const IX = [], IY = [];
@@ -339,8 +363,15 @@ export function mesh2d(loops, { size = null, order = 2 } = {}) {
     qmin = Math.min(qmin, q); qsum += q; area += 0.5 * orient(cx[a], cy[a], cx[b], cy[b], cx[c], cy[c]);
   }
   void signedArea;
+  // Region of each element (centroid test, the last region wins).
+  const region = new Int32Array(ne).fill(-1);
+  if (R.length) for (let t = 0; t < ne; t++) {
+    const a = tri[3 * t], b = tri[3 * t + 1], c = tri[3 * t + 2];
+    const x = (cx[a] + cx[b] + cx[c]) / 3, y = (cy[a] + cy[b] + cy[c]) / 3;
+    R.forEach((P, r) => { if (inside([{ points: P }], x, y)) region[t] = r; });
+  }
   return {
-    ok: true, order, nn, ne, npe, nodes, elements,
+    ok: true, order, nn, ne, npe, nodes, elements, region,
     boundary: { npe: order === 2 ? 3 : 2, edges: Int32Array.from(bEdges), tag: Int32Array.from(bTag), nb: bTag.length },
     size: h, quality: { min: qmin, mean: qsum / ne }, area,
   };

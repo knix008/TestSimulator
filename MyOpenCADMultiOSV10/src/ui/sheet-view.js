@@ -7,6 +7,7 @@ import {
   SHEET_TYPE, evaluateSheet, setCell, setCells, setAlias, setColumnWidth, setRowHeight, cellDisplay, cellName, splitCell,
   parseDelimited, toDelimited, usedSize, setSheetFocus, sheetFocus, asCell,
 } from '../wb/spreadsheet.js';
+import { coveredCells, sheetZoom } from '../wb/sheet-more.js';
 
 const TEXT = {
   alias: { ko: '별칭', en: 'Alias' },
@@ -74,7 +75,13 @@ export class SheetView {
     this.scroll = el('div', 'sheet-scroll');
     this.table = el('table', 'sheet-grid');
     this.editor = el('textarea', 'sheet-editor', { spellcheck: 'false', rows: '1', wrap: 'off', 'aria-label': this.t('editCell') });
-    this.scroll.append(this.table, this.editor);
+    // The zoom box scales the grid and the editor together (offsets stay in one coordinate system).
+    this.zoomBox = el('div', 'sheet-zoom');
+    this.zoomBox.style.position = 'relative';
+    this.zoomBox.style.width = 'max-content';
+    this.zoomBox.append(this.table, this.editor);
+    this.scroll.append(this.zoomBox);
+    this.applyZoom();
     this.message = el('div', 'sheet-message');
     this.root.append(bar, this.scroll, this.message);
     this.host.append(this.root);
@@ -103,6 +110,15 @@ export class SheetView {
       else if (e.key === 'Escape') { e.preventDefault(); this.updateBar(); this.focusGrid(); }
     });
     on(this.scroll, 'scroll', () => { if (!this.editing) this.placeEditor(); });
+    const zoomed = () => { this.applyZoom(); this.placeEditor(); };
+    sheetZoom.listeners.add(zoomed);
+    this.disposers.push(() => sheetZoom.listeners.delete(zoomed));
+  }
+
+  applyZoom() {
+    this.zoom = sheetZoom.value;
+    this.zoomBox.style.zoom = String(this.zoom);
+    this.root.dataset.zoom = String(this.zoom);
   }
 
   destroy() {
@@ -144,6 +160,7 @@ export class SheetView {
     const widths = obj.props.ColumnWidths ?? {};
     const heights = obj.props.RowHeights ?? {};
     const { values, errors } = this.values();
+    const covered = coveredCells(cells);
 
     const colgroup = el('colgroup');
     colgroup.append(el('col', 'sheet-col-head'));
@@ -168,6 +185,9 @@ export class SheetView {
         const name = cellName(c, r);
         const td = el('td', 'sheet-cell', { 'data-cell': name });
         const cell = cells[name];
+        if (covered.has(name)) td.style.display = 'none';
+        if (cell?.style?.colspan > 1) td.colSpan = cell.style.colspan;
+        if (cell?.style?.rowspan > 1) td.rowSpan = cell.style.rowspan;
         if (cell) this.fillCell(td, cell, values[name], errors[name]);
         tr.append(td);
       }
@@ -198,6 +218,14 @@ export class SheetView {
     if (style.align) td.style.textAlign = style.align;
     if (style.color && !error) td.style.color = style.color;
     if (style.background) td.style.background = style.background;
+    if (style.valign) td.style.verticalAlign = style.valign;
+    if (style.border) {
+      const line = '1px solid var(--text)';
+      if (style.border.includes('t')) td.style.borderTop = line;
+      if (style.border.includes('b')) td.style.borderBottom = line;
+      if (style.border.includes('l')) td.style.borderLeft = line;
+      if (style.border.includes('r')) td.style.borderRight = line;
+    }
   }
 
   // ───────────────────────── selection
@@ -267,11 +295,12 @@ export class SheetView {
     const head = this.table.tHead?.offsetHeight ?? 0;
     const rowHead = this.table.tBodies[0]?.rows[0]?.cells[0]?.offsetWidth ?? 0;
     const s = this.scroll;
-    const left = td.offsetLeft; const top = td.offsetTop;
+    const z = this.zoom || 1;
+    const left = td.offsetLeft * z; const top = td.offsetTop * z;
     if (left - rowHead < s.scrollLeft) s.scrollLeft = left - rowHead;
-    else if (left + td.offsetWidth > s.scrollLeft + s.clientWidth) s.scrollLeft = left + td.offsetWidth - s.clientWidth;
+    else if (left + td.offsetWidth * z > s.scrollLeft + s.clientWidth) s.scrollLeft = left + td.offsetWidth * z - s.clientWidth;
     if (top - head < s.scrollTop) s.scrollTop = top - head;
-    else if (top + td.offsetHeight > s.scrollTop + s.clientHeight) s.scrollTop = top + td.offsetHeight - s.clientHeight;
+    else if (top + td.offsetHeight * z > s.scrollTop + s.clientHeight) s.scrollTop = top + td.offsetHeight * z - s.clientHeight;
   }
 
   // ───────────────────────── mouse
@@ -496,6 +525,12 @@ export class SheetView {
   onCopy(e, cut) {
     if (this.editing) return; // text inside the editor
     e.preventDefault();
+    e.clipboardData?.setData('text/plain', this.selectionText());
+    if (cut) this.clearSelection();
+  }
+
+  /** The selection's contents, tab-separated (the clipboard form). */
+  selectionText() {
     const { c0, c1, r0, r1 } = this.selectionRect();
     const cells = this.obj()?.props.Cells ?? {};
     const rows = [];
@@ -507,9 +542,7 @@ export class SheetView {
     // Trailing empty rows and columns of a whole-row / whole-column selection are left out.
     while (rows.length > 1 && rows[rows.length - 1].every((v) => v === '')) rows.pop();
     const width = Math.max(1, ...rows.map((r) => { let n = r.length; while (n > 1 && r[n - 1] === '') n--; return n; }));
-    const text = toDelimited(rows.map((r) => r.slice(0, width)), '\t');
-    e.clipboardData?.setData('text/plain', text);
-    if (cut) this.clearSelection();
+    return toDelimited(rows.map((r) => r.slice(0, width)), '\t');
   }
 
   onPaste(e) {
@@ -517,6 +550,12 @@ export class SheetView {
     const text = e.clipboardData?.getData('text/plain');
     if (text == null) return;
     e.preventDefault();
+    this.pasteText(text);
+  }
+
+  /** Pastes tab-separated text at the selection (one value fills the whole selection). */
+  pasteText(text) {
+    if (text == null || text === '') return;
     const rows = parseDelimited(text.replace(/\r?\n$/, ''), '\t');
     if (!rows.length) return;
     const { c0, c1, r0, r1 } = this.selectionRect();
@@ -529,6 +568,26 @@ export class SheetView {
     this.cursor = { col: c0 + Math.max(...rows.map((r) => r.length)) - 1, row: r0 + rows.length - 1 };
     if (rows.length === 1 && rows[0].length === 1) this.cursor = { col: Math.max(c0, c1), row: Math.max(r0, r1) };
     this.edit(this.t('paste'), (doc) => setCells(doc, this.name, map));
+  }
+
+  /** The context menu: a right click outside the selection selects that cell first. */
+  contextEntries(target, ctx) {
+    const pos = this.cellAt(target);
+    if (pos) {
+      const { c0, c1, r0, r1 } = this.selectionRect();
+      if (pos.col < c0 || pos.col > c1 || pos.row < r0 || pos.row > r1) this.setCursor(pos, false);
+    }
+    return [
+      { x: 'text.cut', run: async () => { await ctx.copyText(this.selectionText()); this.clearSelection(); } },
+      { x: 'text.copy', run: () => ctx.copyText(this.selectionText()) },
+      { x: 'text.paste', run: async () => this.pasteText(await ctx.readText()) },
+      { x: 'sheet.clearCells', run: () => this.clearSelection() },
+      '-', 'sheet.insertRows', 'sheet.removeRows', 'sheet.insertColumns', 'sheet.removeColumns',
+      '-', 'sheet.mergeCells', 'sheet.splitCells', 'sheet.fillDown', 'sheet.fillRight',
+      '-', { sub: { ko: '서식', en: 'Format', icon: 'sheetBold', items: ['sheet.bold', 'sheet.italic', 'sheet.underline', '-', 'sheet.alignLeft', 'sheet.alignCenter', 'sheet.alignRight', '-', 'sheet.alignTop', 'sheet.alignMiddle', 'sheet.alignBottom', '-', 'sheet.textColor', 'sheet.backgroundColor', 'sheet.borders'] } },
+      'sheet.setAlias', 'sheet.units', 'sheet.bindProperty',
+      '-', { x: 'text.selectAll', run: () => this.selectAll() }, 'sheet.exportCsv', 'sheet.exportXlsx',
+    ];
   }
 }
 

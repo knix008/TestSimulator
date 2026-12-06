@@ -122,7 +122,7 @@ export function heatStudy(input) {
   T.fill(gn ? guess / gn : 20);
   for (let n = 0; n < nn; n++) if (fixed[n]) T[n] = value[n];
   let iterations = 0, converged = true;
-  const history = [];
+  const history = [], frames = [];
   if (transient && transient.duration > 0) {
     const steps = Math.max(1, Math.round(transient.steps ?? 50)), dt = transient.duration / steps;
     T.fill(Number.isFinite(transient.initial) ? transient.initial : 20);
@@ -136,7 +136,7 @@ export function heatStudy(input) {
     const radRhs = new Float64Array(nn);
     const every = Math.max(1, Math.floor(steps / Math.max(1, transient.samples ?? 50)));
     const rhs = new Float64Array(nn);
-    const stats = (time) => { let mn = Infinity, mx = -Infinity, s = 0; for (let n = 0; n < nn; n++) { mn = Math.min(mn, T[n]); mx = Math.max(mx, T[n]); s += T[n]; } history.push({ time, min: mn, max: mx, mean: s / nn, probes: (transient.probes ?? []).map((p) => probe(model, p, { T: [T, 1] }).values.T ?? null) }); };
+    const stats = (time) => { let mn = Infinity, mx = -Infinity, s = 0; for (let n = 0; n < nn; n++) { mn = Math.min(mn, T[n]); mx = Math.max(mx, T[n]); s += T[n]; } history.push({ time, min: mn, max: mx, mean: s / nn, probes: (transient.probes ?? []).map((p) => probe(model, p, { T: [T, 1] }).values.T ?? null) }); if (transient.frames) frames.push({ time, T: Float64Array.from(T) }); };
     stats(0);
     for (let s = 1; s <= steps; s++) {
       // Radiation: linearised about the last step's temperatures (the matrix diagonal changes with them).
@@ -194,7 +194,7 @@ export function heatStudy(input) {
     ok: converged, error: converged ? null : 'not-converged', solver: 'tet', model,
     nodes: model.nodes, nodeTemperature: T, vertexTemperature: surfaceField(model, T, 1, 0), bodies: model.bodies.map((p, bi) => ({ name: p.name, vertexTemperature: surfaceField(model, T, 1, bi) })),
     min, max: mx.value, minAt: [model.nodes[3 * minN], model.nodes[3 * minN + 1], model.nodes[3 * minN + 2]], maxAt: mx.at,
-    heatFlowOut, heatFlowIn, faceHeatFlow, fluxIn, convectionOut, radiationOut, history,
+    heatFlowOut, heatFlowIn, faceHeatFlow, fluxIn, convectionOut, radiationOut, history, frames,
     elements: model.ne, nodeCount: model.nn, elementSize: model.size, quality: model.quality, iterations, conductivity: props[0].k * 1e3,
   };
 }

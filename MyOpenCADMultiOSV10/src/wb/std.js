@@ -67,8 +67,10 @@ C('view.leftPanel', 'panelLeft', '왼쪽 패널(모델·작업)', 'Combo view', 
 C('view.rightPanel', 'panelRight', '오른쪽 패널(속성)', 'Property view', (app) => app.togglePanel('showRightPanel'), { checked: (app) => app.settings().showRightPanel, key: 'Ctrl+Shift+2' });
 C('view.bottomPanel', 'panelBottom', '아래 패널(보고서·콘솔)', 'Report view', (app) => app.togglePanel('showBottomPanel'), { checked: (app) => app.settings().showBottomPanel, key: 'Ctrl+J' });
 C('view.statusBar', 'statusBar', '상태 표시줄', 'Status bar', (app) => app.togglePanel('showStatusBar'), { checked: (app) => app.settings().showStatusBar });
+C('view.rulers', 'rulers', '눈금자', 'Rulers', (app) => app.toggleSetting('showRulers'), { checked: (app) => app.settings().showRulers !== false, tipKo: '3D 보기 위와 왼쪽의 눈금자를 켜고 끕니다(포인터 위치는 붉은 선)', tipEn: 'Shows or hides the rulers along the top and left of the 3D view (a red line marks the pointer)' });
+C('view.scaleBar', 'scaleBar', '축척 막대', 'Scale bar', (app) => app.toggleSetting('showScaleBar'), { checked: (app) => app.settings().showScaleBar !== false, tipKo: '축척 막대를 켜고 끕니다. 막대는 마우스로 끌어 옮깁니다', tipEn: 'Shows or hides the scale bar; drag the bar with the mouse to move it' });
 C('view.axisCross', 'axisCross', '축 표시', 'Axis cross', (app) => app.toggleSetting('showAxes'), { checked: (app) => app.settings().showAxes !== false });
-C('view.grid', 'grid', '격자', 'Grid', (app) => app.toggleSetting('showGrid'), { checked: (app) => app.settings().showGrid });
+C('view.grid', 'grid', '격자', 'Grid', (app) => app.toggleSetting('showGrid'), { checked: (app) => app.settings().showGrid !== false, tipKo: '5 × 5 칸 격자를 켜고 끕니다. 확대·축소하면 칸 크기가 다시 정해져 늘 5 × 5 로 그려집니다', tipEn: 'Shows or hides the 5 × 5 grid; zooming picks a new cell size, so it is always drawn 5 × 5' });
 C('view.startPage', 'home', '시작 화면', 'Start page', (app) => app.showStartPage(true), { key: 'Ctrl+Shift+H' });
 
 // ── Tools
@@ -82,10 +84,10 @@ C('tools.console', 'console', '콘솔', 'Console', (app) => app.focusConsole(), 
 C('tools.commandSearch', 'search', '명령 찾기…', 'Command search…', (app) => app.commandSearch(), { key: 'Ctrl+K' });
 
 // ── Macro (JavaScript run with the app's API: `app`, `doc`, `R`)
-C('macro.record', 'record', '매크로 기록', 'Record macro', (app) => app.macroRecord(), { checked: (app) => app.macroRecording(), tipKo: '실행한 명령을 매크로(JavaScript)로 기록합니다.', tipEn: 'Records the commands run as a macro (JavaScript).' });
+C('macro.record', 'record', '매크로 기록', 'Record macro', (app) => app.macroRecord(), { checked: (app) => app.macroRecording(), tipKo: '실행한 명령과 속성 변경을 매크로로 기록합니다 (콘솔 언어에 따라 Python 또는 JavaScript).', tipEn: 'Records the commands run and the properties changed as a macro (Python or JavaScript, by the console language).' });
 C('macro.stop', 'stop', '기록 멈춤', 'Stop recording', (app) => app.macroStop(), { enabled: (app) => app.macroRecording() });
-C('macro.run', 'play', '매크로 실행…', 'Run macro…', (app) => app.macroRun(), { enabled: hasDoc });
-C('macro.edit', 'code', '매크로 편집', 'Macro editor', (app) => app.macroEdit(), {});
+C('macro.run', 'play', '매크로 실행…', 'Run macro…', (app) => app.macroRun(), { enabled: hasDoc, tipKo: 'Python 또는 JavaScript 매크로 파일을 골라 실행합니다.', tipEn: 'Runs a Python or JavaScript macro file.' });
+C('macro.edit', 'code', '매크로 편집', 'Macro editor', (app) => app.macroEdit(), { tipKo: '색 구분 편집기에서 매크로를 쓰고 열고 저장하고 실행합니다.', tipEn: 'Writes, opens, saves and runs macros in an editor with syntax colouring.' });
 
 // ── Window
 C('window.next', 'tabNext', '다음 문서', 'Next document', (app) => app.cycleDoc(1), { enabled: (app) => app.docCount() > 1, key: 'Ctrl+Tab' });
@@ -97,7 +99,6 @@ C('help.guide', 'userGuide', '사용 설명서', "User's guide", (app) => app.op
 C('help.tutorialDoc', 'tutorialDoc', '튜토리얼 문서', 'Tutorial', (app) => app.openDocWindow('tutorial'));
 C('help.video', 'tutorialVideo', '튜토리얼 영상', 'Tutorial video', (app) => app.openDocWindow('video'));
 C('help.tutorial', 'tutorial', '따라 하기', 'Guided tour', (app) => app.startTutorial(), { key: 'F11' });
-C('help.welcome', 'bulb', '환영 화면', 'Welcome', (app) => app.openWelcome());
 C('help.shortcuts', 'keyboard', '단축키', 'Keyboard shortcuts', (app) => app.shortcutReport());
 C('help.about', 'info', '프로그램 정보…', 'About…', (app) => app.openAbout());
 
@@ -111,17 +112,17 @@ export const STD_MENUS = {
   before: [
     { id: 'file', ko: '파일', en: 'File', icon: 'file', items: ['std.new', 'std.open', 'std.recent', '-', 'std.import', 'std.export', '-', 'std.save', 'std.saveAs', 'std.saveCopy', 'std.saveAll', 'std.revert', '-', 'std.projectInfo', 'std.print', 'std.exportPdf', 'std.screenshot', '-', 'std.close', 'std.closeAll', '-', 'std.exit'] },
     { id: 'edit', ko: '편집', en: 'Edit', icon: 'edit', items: ['std.undo', 'std.redo', '-', 'std.cut', 'std.copy', 'std.paste', 'std.duplicate', 'std.delete', 'std.rename', '-', 'std.selectAll', 'std.clearSelection', '-', 'std.recompute', 'std.forceRecompute', '-', 'std.placement', 'std.expression', '-', 'std.settings'] },
-    { id: 'view', ko: '보기', en: 'View', icon: 'eye', items: [
+    { id: 'view', ko: '보기', en: 'View', icon: 'menuView', items: [
       { sub: { ko: '표준 보기', en: 'Standard views', icon: 'viewIso', items: ['view.fit', 'view.fitSelection', '-', 'view.iso', 'view.dimetric', 'view.trimetric', '-', 'view.front', 'view.top', 'view.right', 'view.rear', 'view.bottom', 'view.left'] } },
       { sub: { ko: '표시 방식', en: 'Draw style', icon: 'styleShadedEdges', items: ['view.style.shadedEdges', 'view.style.shaded', 'view.style.hiddenRemoved', 'view.style.hiddenVisible', 'view.style.wireframe'] } },
       'view.perspective', 'view.zoomIn', 'view.zoomOut', '-', 'view.toggleVisibility', 'view.showAll', 'view.hideSelection', 'view.isolate', 'view.section', '-',
-      'std.workbench', '-', 'view.leftPanel', 'view.rightPanel', 'view.bottomPanel', 'view.statusBar', 'view.axisCross', 'view.grid', '-', 'view.startPage'] },
+      'std.workbench', '-', 'view.leftPanel', 'view.rightPanel', 'view.bottomPanel', 'view.statusBar', 'view.axisCross', 'view.grid', 'view.rulers', 'view.scaleBar', '-', 'view.startPage'] },
   ],
   after: [
-    { id: 'tools', ko: '도구', en: 'Tools', icon: 'tools', items: ['tools.measure', 'tools.massProps', '-', 'tools.units', 'tools.colorPick', '-', 'tools.dependency', 'tools.listObjects', '-', 'tools.commandSearch', 'tools.console', '-', 'std.theme', 'std.language', 'std.settings'] },
-    { id: 'macro', ko: '매크로', en: 'Macro', icon: 'code', items: ['macro.record', 'macro.stop', '-', 'macro.run', 'macro.edit'] },
+    { id: 'tools', ko: '도구', en: 'Tools', icon: 'tools', items: ['tools.measure', 'tools.massProps', '-', 'tools.units', 'tools.colorPick', '-', 'tools.dependency', 'tools.listObjects', '-', 'tools.commandSearch', 'tools.console', 'tools.pythonConsole', 'tools.addonManager', '-', 'std.theme', 'std.language', 'std.settings'] },
+    { id: 'macro', ko: '매크로', en: 'Macro', icon: 'menuMacro', items: ['macro.record', 'macro.stop', '-', 'macro.run', 'macro.edit', 'macro.macros', 'macro.stopScript', '-', 'macro.addButton', 'macro.addons'] },
     { id: 'window', ko: '창', en: 'Window', icon: 'windows', items: ['window.next', 'window.prev', '-', 'window.newWindow', '-', 'std.close', 'std.closeAll'] },
-    { id: 'help', ko: '도움말', en: 'Help', icon: 'question', items: ['help.guide', 'help.tutorialDoc', 'help.video', 'help.tutorial', '-', 'help.shortcuts', 'help.welcome', '-', 'help.about'] },
+    { id: 'help', ko: '도움말', en: 'Help', icon: 'question', items: ['help.guide', 'help.tutorialDoc', 'help.video', 'help.tutorial', '-', 'help.shortcuts', '-', 'help.about'] },
   ],
 };
 
@@ -129,7 +130,7 @@ export const STD_MENUS = {
 export const STD_TOOLBARS = [
   { id: 'std.file', ko: '파일', en: 'File', items: ['std.new', 'std.open', 'std.save', 'std.import', 'std.export', 'std.print'] },
   { id: 'std.edit', ko: '편집', en: 'Edit', items: ['std.undo', 'std.redo', 'std.recompute', 'std.delete', 'tools.measure'] },
-  { id: 'std.view', ko: '보기', en: 'View', items: ['view.fit', 'view.fitSelection', { flyout: ['view.iso', 'view.dimetric', 'view.trimetric', 'view.front', 'view.top', 'view.right', 'view.rear', 'view.bottom', 'view.left'], icon: 'viewIso', ko: '표준 보기', en: 'Standard views' }, { flyout: ['view.style.shadedEdges', 'view.style.shaded', 'view.style.hiddenRemoved', 'view.style.hiddenVisible', 'view.style.wireframe'], icon: 'styleShadedEdges', ko: '표시 방식', en: 'Draw style' }, 'view.toggleVisibility', 'view.section'] },
+  { id: 'std.view', ko: '보기', en: 'View', items: ['view.fit', 'view.fitSelection', { flyout: ['view.iso', 'view.dimetric', 'view.trimetric', 'view.front', 'view.top', 'view.right', 'view.rear', 'view.bottom', 'view.left'], icon: 'viewIso', ko: '표준 보기', en: 'Standard views' }, { flyout: ['view.style.shadedEdges', 'view.style.shaded', 'view.style.hiddenRemoved', 'view.style.hiddenVisible', 'view.style.wireframe'], icon: 'styleShadedEdges', ko: '표시 방식', en: 'Draw style' }, 'view.toggleVisibility', 'view.section', 'view.grid', 'view.rulers', 'view.scaleBar'] },
 ];
 
 /** Toolbar buttons at the right end (theme, language, settings, about). */

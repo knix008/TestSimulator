@@ -562,4 +562,6 @@ function setDeep(props, path, value) {
     return;
   }
   if (Array.isArray(props[prop]) && /^[xyz]$/i.test(rest[0])) props[prop]['xyz'.indexOf(rest[0].toLowerCase())] = Number(value) || 0;
+  // A named entry of a map property (a sketch's Constraints.<name>: the dimension's value from an expression).
+  else if (typeof props[prop] === 'object' && !Array.isArray(props[prop]) && rest.length === 1) props[prop][rest[0]] = value;
 }

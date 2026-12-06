@@ -781,17 +781,19 @@ defineCommand('sheet.removeColumns', {
 defineWorkbench('spreadsheet', {
   icon: 'wbSpreadsheet', ko: '스프레드시트', en: 'Spreadsheet', order: 60,
   toolbars: [
-    { id: 'sheet.file', ko: '스프레드시트', en: 'Spreadsheet', items: ['sheet.create', 'sheet.open', 'sheet.importCsv', 'sheet.exportCsv'] },
-    { id: 'sheet.format', ko: '셀 서식', en: 'Cell format', items: ['sheet.setAlias', '-', 'sheet.bold', 'sheet.italic', 'sheet.underline', '-', 'sheet.alignLeft', 'sheet.alignCenter', 'sheet.alignRight', '-', 'sheet.units'] },
-    { id: 'sheet.rows', ko: '행과 열', en: 'Rows and columns', items: ['sheet.insertRows', 'sheet.removeRows', 'sheet.insertColumns', 'sheet.removeColumns'] },
+    { id: 'sheet.file', ko: '스프레드시트', en: 'Spreadsheet', items: ['sheet.create', 'sheet.open', 'sheet.importCsv', 'sheet.exportCsv', 'sheet.importXlsx', 'sheet.exportXlsx'] },
+    { id: 'sheet.format', ko: '셀 서식', en: 'Cell format', items: ['sheet.setAlias', '-', 'sheet.bold', 'sheet.italic', 'sheet.underline', '-', 'sheet.alignLeft', 'sheet.alignCenter', 'sheet.alignRight', 'sheet.alignTop', 'sheet.alignMiddle', 'sheet.alignBottom', '-', 'sheet.textColor', 'sheet.backgroundColor', 'sheet.borders', 'sheet.mergeCells', 'sheet.splitCells', '-', 'sheet.units'] },
+    { id: 'sheet.rows', ko: '행과 열', en: 'Rows and columns', items: ['sheet.insertRows', 'sheet.removeRows', 'sheet.insertColumns', 'sheet.removeColumns', '-', 'sheet.fillDown', 'sheet.fillRight'] },
+    { id: 'sheet.links', ko: '연결과 보기', en: 'Links and view', items: ['sheet.bindProperty', 'sheet.configurationTable', '-', 'sheet.zoomIn', 'sheet.zoomOut', 'sheet.zoomReset'] },
   ],
   menus: [{
     id: 'spreadsheet', ko: '스프레드시트', en: 'Spreadsheet', items: [
-      'sheet.create', 'sheet.open', '-', 'sheet.importCsv', 'sheet.exportCsv', '-', 'sheet.setAlias',
-      { sub: { ko: '스타일', en: 'Style', icon: 'sheetStyle', items: ['sheet.bold', 'sheet.italic', 'sheet.underline'] } },
-      { sub: { ko: '맞춤', en: 'Alignment', icon: 'sheetAlign', items: ['sheet.alignLeft', 'sheet.alignCenter', 'sheet.alignRight'] } },
-      'sheet.units', '-',
-      { sub: { ko: '행과 열', en: 'Rows and columns', icon: 'sheetRows', items: ['sheet.insertRows', 'sheet.removeRows', 'sheet.insertColumns', 'sheet.removeColumns'] } },
+      'sheet.create', 'sheet.open', '-', 'sheet.importCsv', 'sheet.exportCsv', 'sheet.importXlsx', 'sheet.exportXlsx', '-', 'sheet.setAlias',
+      { sub: { ko: '스타일', en: 'Style', icon: 'sheetStyle', items: ['sheet.bold', 'sheet.italic', 'sheet.underline', '-', 'sheet.textColor', 'sheet.backgroundColor', 'sheet.borders'] } },
+      { sub: { ko: '맞춤', en: 'Alignment', icon: 'sheetAlign', items: ['sheet.alignLeft', 'sheet.alignCenter', 'sheet.alignRight', '-', 'sheet.alignTop', 'sheet.alignMiddle', 'sheet.alignBottom'] } },
+      'sheet.mergeCells', 'sheet.splitCells', 'sheet.units', '-',
+      { sub: { ko: '행과 열', en: 'Rows and columns', icon: 'sheetRows', items: ['sheet.insertRows', 'sheet.removeRows', 'sheet.insertColumns', 'sheet.removeColumns', '-', 'sheet.fillDown', 'sheet.fillRight'] } },
+      'sheet.bindProperty', 'sheet.configurationTable', '-', 'sheet.zoomIn', 'sheet.zoomOut', 'sheet.zoomReset',
     ],
   }],
 });

@@ -12,7 +12,7 @@ import {
   pageSize, scaleText, viewTransform, STANDARD_SCALES, sub2, add2, unit2, perp2, dist2, lineIntersection, formatValue, clipSegmentCircle,
   clipSegmentConvex,
 } from './techdraw-geom.js';
-import { groupCells, ITEM_TYPES } from './techdraw-types.js';
+import { groupCells, ITEM_TYPES, VIEW_TYPES } from './techdraw-types.js';
 
 export const LINE = { visible: 0.5, hidden: 0.3, thin: 0.25, hatch: 0.18, frame: 0.7, cut: 0.7 };
 export const DASHES = { hidden: [3, 1.5], center: [10, 1.5, 2, 1.5], phantom: [10, 1.5, 2, 1.5, 2, 1.5] };
@@ -25,6 +25,13 @@ const L10N = {
   section: ['단면', 'SECTION'], detail: ['상세', 'DETAIL'], item: ['번호', 'Item'], name: ['이름', 'Name'], qty: ['수량', 'Qty'], projection: ['투상', 'Proj.'],
 };
 const tr = (lang, key) => L10N[key]?.[lang === 'ko' ? 0 : 1] ?? key;
+
+/**
+ * Extensions (techdraw-more.js): drawers of more item types, (prims, obj, result, ctx) with ctx { doc, page, frames, W, H,
+ * lang, handles, editPoints }, and hooks run over the finished page, (prims, ctx) with ctx.items as well.
+ */
+export const ITEM_DRAWERS = new Map();
+export const PAGE_HOOKS = [];
 
 /** The page objects' items that still exist and belong on a page. */
 export const pageItems = (doc, page) => (page?.props.Items ?? []).map((n) => doc.get(n)).filter((o) => o && ITEM_TYPES.has(o.type));
@@ -73,6 +80,7 @@ export function pageFrames(doc, page) {
   const anchorOf = (o) => [Number(o.props.X) || 0, H - (Number(o.props.Y) || 0)];
   const add = (o, sub, proj, scale, anchor, rotation = 0) => frames.set(`${o.name}|${sub}`, { name: o.name, sub, obj: o, proj, scale, T: viewTransform({ anchor, center: proj.center, scale, rotation }) });
   const order = ['td.view', 'td.projGroup', 'td.section', 'td.detail'];
+  for (const t of VIEW_TYPES) if (!order.includes(t)) order.push(t);
   for (const type of order) {
     for (const o of items.filter((x) => x.type === type)) {
       const views = doc.results.get(o.name)?.td?.views;
@@ -226,9 +234,12 @@ export function composePage(doc, pageName, { lang = 'en' } = {}) {
         case 'td.hatch': drawHatch(prims, o, r, frames); break;
         case 'td.symbol': drawSymbol(prims, o, frames, H); break;
         case 'td.bom': drawBom(prims, doc, page, o, H, lang); break;
-        default: break;
+        default: ITEM_DRAWERS.get(o.type)?.(prims, o, r, { doc, page, frames, W, H, lang, handles, editPoints }); break;
       }
     } catch (error) { errors.push({ name: o.name, message: error.message }); }
+  }
+  for (const hook of PAGE_HOOKS) {
+    try { hook(prims, { doc, page, frames, items, W, H, lang, handles, editPoints }); } catch (error) { errors.push({ name: page.name, message: error.message }); }
   }
   return { width: W, height: H, prims, boxes: ownerBoxes(prims), handles, editPoints, frames, errors, page: page.name };
 }
@@ -312,7 +323,9 @@ function cutLine(prims, bf, plane, o) {
 
 function drawDimension(prims, handles, o, r, frames, page, H) {
   const color = o.props.Color ?? '#000000'; const owner = o.name; const size = Number(o.props.FontSize) || 3.5;
-  const type = r.type ?? o.props.DimType; const off = Number(o.props.Offset) || 0;
+  // Extents draw as horizontal / vertical distances, a three-point angle as an angle.
+  const type0 = r.type ?? o.props.DimType; const off = Number(o.props.Offset) || 0;
+  const type = { ExtentX: 'DistanceX', ExtentY: 'DistanceY', Angle3: 'Angle' }[type0] ?? type0;
   let toPage; let value = r.value;
   if (r.free) {
     toPage = (p) => [p[0], H - p[1]];
@@ -327,6 +340,20 @@ function drawDimension(prims, handles, o, r, frames, page, H) {
     if (r.circle) r = { ...r, circlePage: { c: toPage(r.circle.c), r: r.circle.r * f.scale } };
   }
   const text = dimText(o, value, type);
+  if (type === 'ArcLength' && r.arc) {
+    // An arc parallel to the measured one, arrows at its ends, the value with an arc mark over it.
+    const f = frameOf(frames, o.props.View, o.props.SubView);
+    const c = toPage(r.arc.c); const rad = r.arc.r * (f?.scale ?? 1) + Math.max(off, 2);
+    const pts = Array.from({ length: 33 }, (_, i) => { const a = r.arc.start + (r.arc.span * i) / 32; const q = toPage([r.arc.c[0] + Math.cos(a), r.arc.c[1] + Math.sin(a)]); const d = unit2(sub2(q, c)); return add2(c, d, rad); });
+    prims.push({ t: 'line', pts, w: LINE.thin, color, dash: null, layer: 'DIMENSIONS', owner });
+    for (const end of r.points) { const e = toPage(end); prims.push({ t: 'line', pts: [add2(e, unit2(sub2(e, c)), 1), add2(c, unit2(sub2(e, c)), rad + 2)], w: LINE.thin, color, dash: null, layer: 'DIMENSIONS', owner }); }
+    prims.push(arrowHead(pts[0], sub2(pts[0], pts[1]), color, owner)); prims.push(arrowHead(pts[32], sub2(pts[32], pts[31]), color, owner));
+    const mid = pts[16]; const out = unit2(sub2(mid, c)); const tp = add2(mid, out, size);
+    const tw0 = textWidth(text, size);
+    prims.push({ t: 'text', p: [tp[0], tp[1] + size / 3], text, size, anchor: 'middle', rot: 0, color, layer: 'DIMENSIONS', owner });
+    prims.push({ t: 'line', pts: Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (i / 8); return [tp[0] - (tw0 / 2) * Math.cos(a), tp[1] - size * 0.8 - (size * 0.35) * Math.sin(a)]; }), w: LINE.thin, color, dash: null, layer: 'DIMENSIONS', owner });
+    return;
+  }
   const tw = textWidth(text, size);
   const line = (pts, w = LINE.thin) => prims.push({ t: 'line', pts, w, color, dash: null, layer: 'DIMENSIONS', owner });
   const label = (p, rot) => prims.push({ t: 'text', p, text, size, anchor: 'middle', rot, color, layer: 'DIMENSIONS', owner });
@@ -732,6 +759,7 @@ export function primSvg(pr) {
     return `<${tag} points="${pr.pts.map((p) => `${n3(p[0])},${n3(p[1])}`).join(' ')}" fill="none" stroke="${pr.color}" stroke-width="${pr.w}"${dash} stroke-linecap="round" stroke-linejoin="round"/>`;
   }
   if (pr.t === 'circle') return `<circle cx="${n3(pr.c[0])}" cy="${n3(pr.c[1])}" r="${n3(pr.r)}" fill="${pr.fill ? pr.color : 'none'}" stroke="${pr.color}" stroke-width="${pr.w}"${dash}/>`;
+  if (pr.t === 'image') return `<image x="${n3(pr.pts[0][0])}" y="${n3(pr.pts[0][1])}" width="${n3(pr.pts[2][0] - pr.pts[0][0])}" height="${n3(pr.pts[2][1] - pr.pts[0][1])}" href="${esc(pr.href)}" preserveAspectRatio="none"/>`;
   if (pr.t === 'fill') return `<polygon points="${pr.pts.map((p) => `${n3(p[0])},${n3(p[1])}`).join(' ')}" fill="${pr.color}" stroke="none"/>`;
   if (pr.t === 'text') {
     const rot = pr.rot ? ` transform="rotate(${n3(-pr.rot)} ${n3(pr.p[0])} ${n3(pr.p[1])})"` : '';

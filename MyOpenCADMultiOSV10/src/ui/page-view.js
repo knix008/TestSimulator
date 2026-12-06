@@ -25,6 +25,7 @@ const TEXT = {
   pickDistance: ['꼭짓점 두 개 또는 직선 모서리 하나를 누르세요 (Esc 취소)', 'Click two vertices or one straight edge (Esc cancels)'],
   pickCircle: ['원 또는 호를 누르세요 (Esc 취소)', 'Click a circle or an arc (Esc cancels)'],
   pickAngle: ['직선 모서리 두 개를 누르세요 (Esc 취소)', 'Click two straight edges (Esc cancels)'],
+  pickThree: ['점 세 개를 차례로 누르세요: 시작·가운데(꼭짓점)·끝, 또는 호 하나 (Esc 취소)', 'Click three points in turn: start, middle (vertex), end — or one arc (Esc cancels)'],
   pickCenter: ['원 하나, 직선 두 개 또는 점 두 개를 누르세요 (Esc 취소)', 'Click a circle, two lines or two points (Esc cancels)'],
   pickHatch: ['영역의 꼭짓점을 차례로 누르고 Enter (또는 두 번 누르기)', 'Click the corners of the area, then Enter (or double-click)'],
   pickTarget: ['가리킬 곳을 누르세요 (Esc 취소)', 'Click what it points at (Esc cancels)'],
@@ -150,6 +151,15 @@ export class PageView {
     const c = command(id);
     const tip = commandTipText(c, lang);
     return c ? `${commandLabel(c, lang)}${tip ? ` — ${tip}` : ''}` : id;
+  }
+
+  /** The context menu: the page, its views and annotations, export and print. */
+  contextEntries() {
+    return [{ x: 'view.fitPage', run: () => this.fit() }, 'td.update', 'td.toggleFrames',
+      '-', { sub: { ko: '보기', en: 'Views', icon: 'tdView', items: ['td.view', 'td.projGroup', 'td.section', 'td.detail', 'td.activeView'] } },
+      { sub: { ko: '치수', en: 'Dimensions', icon: 'tdDimLength', items: ['td.dimLength', 'td.dimHorizontal', 'td.dimVertical', 'td.dimRadius', 'td.dimDiameter', 'td.dimAngle', 'td.autoDimension'] } },
+      { sub: { ko: '주석', en: 'Annotations', icon: 'tdText', items: ['td.text', 'td.balloon', 'td.leader', 'td.surfaceFinish', 'td.weld', 'td.datum', 'td.bom', 'td.centerLine', 'td.hatch'] } },
+      '-', 'std.delete', '-', 'td.exportSvg', 'td.exportDxf', 'td.exportPdf', 'td.print'];
   }
 
   destroy() {
@@ -317,7 +327,7 @@ export class PageView {
   /** Starts a picking tool: { kind: 'dim', type } | { kind: 'center' } | { kind: 'hatch' } | { kind: 'place', target, make, type }. */
   startTool(tool) {
     this.tool = tool; this.picks = []; this.hover = null;
-    const k = tool.kind === 'dim' ? (tool.type === 'Radius' || tool.type === 'Diameter' ? 'pickCircle' : tool.type === 'Angle' ? 'pickAngle' : 'pickDistance')
+    const k = tool.kind === 'dim' ? (tool.type === 'Radius' || tool.type === 'Diameter' ? 'pickCircle' : tool.type === 'Angle' ? 'pickAngle' : tool.type === 'Angle3' || tool.type === 'ArcLength' ? 'pickThree' : 'pickDistance')
       : tool.kind === 'center' ? 'pickCenter' : tool.kind === 'hatch' ? 'pickHatch' : tool.target ? 'pickTarget' : 'pickPlace';
     this.status.textContent = this.t(k);
     this.canvas.classList.add('pv-picking');
@@ -400,6 +410,7 @@ export class PageView {
       let ready = false; let picks = this.picks;
       if (type === 'Radius' || type === 'Diameter') ready = kinds[0] === 'circle' || this.picks.length >= 3;
       else if (type === 'Angle') ready = kinds.filter((k) => k === 'line').length >= 2 || this.picks.length >= 3;
+      else if (type === 'Angle3' || type === 'ArcLength') ready = (type === 'ArcLength' && kinds[0] === 'circle') || this.picks.length >= 3;
       else if (kinds[0] === 'line' && this.picks.length === 1) ready = !e?.shiftKey;
       else ready = this.picks.length >= 2;
       if (type === 'Angle' && ready && kinds.some((k) => k !== 'line')) picks = this.picks.map((x) => ({ ...x, ref: null, points: undefined, kind: 'point' }));

@@ -18,11 +18,17 @@ import {
 
 export const ORIENTATIONS = ['Front', 'Top', 'Right', 'Left', 'Rear', 'Bottom', 'Isometric', 'Custom'];
 const CAMERA_OF = { Front: 'front', Top: 'top', Right: 'right', Left: 'left', Rear: 'back', Bottom: 'bottom', Isometric: 'iso' };
-export const GROUP_VIEWS = ['Front', 'Top', 'Right', 'Left', 'Rear', 'Bottom', 'Isometric'];
-export const DIM_TYPES = ['Distance', 'DistanceX', 'DistanceY', 'Radius', 'Diameter', 'Angle'];
+export const GROUP_VIEWS = ['Front', 'Top', 'Right', 'Left', 'Rear', 'Bottom', 'Isometric', 'FrontTopLeft', 'FrontTopRight', 'FrontBottomLeft', 'FrontBottomRight'];
+/** The corner (isometric) views of a projection group: model → viewer and page right. */
+const CORNER_CAMERAS = {
+  FrontTopLeft: { dir: [-1, -1, 1], x: [1, -1, 0] }, FrontTopRight: { dir: [1, -1, 1], x: [1, 1, 0] },
+  FrontBottomLeft: { dir: [-1, -1, -1], x: [1, -1, 0] }, FrontBottomRight: { dir: [1, -1, -1], x: [1, 1, 0] },
+};
+export const DIM_TYPES = ['Distance', 'DistanceX', 'DistanceY', 'Radius', 'Diameter', 'Angle', 'Angle3', 'ArcLength', 'ExtentX', 'ExtentY'];
 export const SYMBOL_TYPES = ['SurfaceFinish', 'SurfaceMachined', 'SurfaceNoRemoval', 'WeldFillet', 'WeldSquare', 'WeldV', 'Datum'];
 export const BALLOON_SHAPES = ['Circle', 'Rectangle', 'Triangle', 'Hexagon', 'None'];
 export const SCALE_TYPES = ['Page', 'Custom', 'Automatic'];
+// Both sets grow with the types of techdraw-more.js (broken, offset-section, draft and BIM views, cosmetics …).
 export const ITEM_TYPES = new Set(['td.view', 'td.projGroup', 'td.section', 'td.detail', 'td.dimension', 'td.text', 'td.balloon', 'td.centerLine', 'td.leader', 'td.hatch', 'td.symbol', 'td.bom']);
 export const VIEW_TYPES = new Set(['td.view', 'td.projGroup', 'td.section', 'td.detail']);
 const MAX_REFS = 4000;
@@ -34,6 +40,7 @@ export function orientationCamera(name, custom = {}) {
     const x = custom.x && Math.hypot(...custom.x) > 1e-9 ? custom.x : null;
     return { dir, x };
   }
+  if (CORNER_CAMERAS[name]) return { dir: unit3(CORNER_CAMERAS[name].dir), x: CORNER_CAMERAS[name].x };
   const cam = VIEW_CAMERAS[CAMERA_OF[name] ?? 'front'];
   return { dir: unit3(cam.dir), x: cam.x };
 }
@@ -225,6 +232,8 @@ export function groupCells(type) {
   return {
     Front: [0, 0], Top: [0, first ? -1 : 1], Bottom: [0, first ? 1 : -1], Right: [first ? -1 : 1, 0], Left: [first ? 1 : -1, 0],
     Rear: [2, 0], Isometric: [first ? -1 : 1, first ? -1 : 1],
+    FrontTopLeft: [first ? 1 : -1, first ? -1 : 1], FrontTopRight: [first ? -1 : 1, first ? -1 : 1],
+    FrontBottomLeft: [first ? 1 : -1, first ? 1 : -1], FrontBottomRight: [first ? -1 : 1, first ? 1 : -1],
   };
 }
 
@@ -232,7 +241,7 @@ defineType('td.projGroup', {
   wb: 'techdraw', icon: 'tdProjGroup', ko: '투상도 그룹', en: 'Projection group', base: 'ProjGroup', kind: 'data', placement: false,
   props: [
     P('Source', 'linkList', [], { group: 'Drawing view', ko: '원본 객체', en: 'Source objects' }),
-    P('Projections', 'stringList', ['Front', 'Top', 'Right', 'Isometric'], { group: 'Drawing view', ko: '투상도 (Front, Top, Right, Left, Rear, Bottom, Isometric)', en: 'Projections (Front, Top, Right, Left, Rear, Bottom, Isometric)' }),
+    P('Projections', 'stringList', ['Front', 'Top', 'Right', 'Isometric'], { group: 'Drawing view', ko: '투상도 (Front, Top, Right, Left, Rear, Bottom, Isometric, FrontTopLeft, FrontTopRight, FrontBottomLeft, FrontBottomRight)', en: 'Projections (Front, Top, Right, Left, Rear, Bottom, Isometric, FrontTopLeft, FrontTopRight, FrontBottomLeft, FrontBottomRight)' }),
     P('ProjectionType', 'enum', 'Page', { group: 'Drawing view', options: ['Page', 'First angle', 'Third angle'], ko: '투상법', en: 'Projection type' }),
     ...SCALE_PROPS(),
     ...POS_PROPS(),
@@ -365,7 +374,12 @@ function resolveRefs(ctx, refs, basis) {
         const e = subElement(r.shape, sub);
         if (!e) throw new Error(`${ref.obj}.${sub}: missing`);
         const ci = /^Edge/.test(sub) ? edgeCircle(e) : null;
-        if (ci) items.push({ kind: 'circle', c: toUV(ci.c, basis), r: ci.r });
+        if (ci) {
+          // An arc also keeps its ends and middle (the arc length needs them).
+          let ends = null;
+          try { const a = toUV(e.startPoint.toTuple(), basis); const b = toUV(e.endPoint.toTuple(), basis); if (dist2(a, b) > 1e-6) ends = [a, toUV(e.pointAt(0.5).toTuple(), basis), b]; } catch { ends = null; }
+          items.push({ kind: 'circle', c: toUV(ci.c, basis), r: ci.r, ...(ends ? { ends } : {}) });
+        }
         else if (/^Edge/.test(sub)) items.push({ kind: 'line', a: toUV(e.startPoint.toTuple(), basis), b: toUV(e.endPoint.toTuple(), basis) });
         else throw new Error(`${ref.obj}.${sub}: not a vertex or an edge`);
       }
@@ -404,6 +418,25 @@ export function measure(type, items) {
     if (!circle && pts.length === 2) circle = { c: pts[0], r: dist2(pts[0], pts[1]) };
     if (!circle) throw new Error('a radius needs a circle');
     return { points: [circle.c], circle, value: type === 'Radius' ? circle.r : 2 * circle.r };
+  }
+  if (type === 'Angle3') {
+    // Three points: one on the first leg, the vertex, one on the second leg.
+    if (pts.length < 3) throw new Error('a three-point angle needs three points');
+    const [p1, v, p2] = pts;
+    return { points: [v, p1, v, p2], value: lineAngle(v, p1, v, p2) };
+  }
+  if (type === 'ArcLength') {
+    // An arc: its edge (with its ends), or three points start, middle, end.
+    const ci = items.find((it) => it.kind === 'circle' && it.ends);
+    const [a, m, b] = ci ? ci.ends : pts.length >= 3 ? pts : [];
+    if (!a) throw new Error('an arc length needs an arc or three points');
+    const circle = ci ? { c: ci.c, r: ci.r } : circleThrough(a, m, b);
+    if (!circle) throw new Error('the points are on a line');
+    const ang = (p) => Math.atan2(p[1] - circle.c[1], p[0] - circle.c[0]);
+    const s0 = ang(a);
+    const norm = (x) => { let y = x; while (y < 0) y += 2 * Math.PI; while (y >= 2 * Math.PI) y -= 2 * Math.PI; return y; };
+    let span = norm(ang(b) - s0); if (norm(ang(m) - s0) > span) span -= 2 * Math.PI; // the arc runs through the middle point
+    return { points: [a, b], circle, arc: { c: circle.c, r: circle.r, start: s0, span }, value: Math.abs(span) * circle.r };
   }
   if (type === 'Angle') {
     let l1; let l2;
@@ -450,6 +483,13 @@ defineType('td.dimension', {
     }
     const bp = baseProjection(ctx.result(obj.props.View), obj.props.SubView);
     if (!bp) throw new Error('the view has no projection');
+    if (type === 'ExtentX' || type === 'ExtentY') {
+      // The overall width or height of what the view shows (follows the model).
+      const b = bp.box;
+      const points = type === 'ExtentX' ? [[b.x0, b.y1], [b.x1, b.y1]] : [[b.x1, b.y0], [b.x1, b.y1]];
+      const value = type === 'ExtentX' ? b.x1 - b.x0 : b.y1 - b.y0;
+      return { td: { kind: 'dim', type, points, value }, value };
+    }
     const fixed = () => (obj.props.Points ?? []).map((p) => ({ kind: 'point', p: [p[0], p[1]] }));
     let items; let warning = null;
     if (!obj.props.References?.length) items = fixed();

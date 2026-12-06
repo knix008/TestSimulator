@@ -20,7 +20,7 @@ src/
     part.js          파트, sketcher.js 스케처, partdesign.js, draft.js, scad.js, mesh.js, points.js, spreadsheet.js …
     surface.js       곡면 · arch*.js 건축 BIM · reverse*.js 역설계 · assembly*.js 어셈블리(조인트 솔버)
     techdraw*.js     기술 도면(페이지·뷰·치수·주석, SVG/DXF/PDF 출력) · cam*.js CAM(공구 경로·G-code)
-    fem*.js          FEM(메시·하중·해석·결과) · material*.js 재료 라이브러리 · inspection*.js 검사 · robot*.js 6축 로봇(DH·역기구학)
+    fem*.js          FEM(메시·하중·해석·결과) · material*.js 재료 라이브러리 · inspection*.js 검사 · robot*.js 로봇(6축 DH 또는 URDF 관절 사슬, 역기구학)
     index.js         모든 워크벤치를 불러옴 (app 과 테스트가 이것만 import)
   io/formats.js      파일 형식 표: defineFormat(id, { ext, import, export })
   io/ifc.js          IFC2X3·IFC4 읽기·쓰기(STEP 물리 파일 파서 포함)

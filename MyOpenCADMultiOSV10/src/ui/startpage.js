@@ -1,6 +1,6 @@
 // Start page: shown when the app starts (if enabled) and from the Home button. A moving
 // background behind a board of translucent cards that can be moved and resized: what to do
-// (launcher tiles, recent files and folders), what to start from (templates, the 56 sample
+// (launcher tiles, recent files and folders), what to start from (templates, the sample
 // projects) and the moving background (themes are in the toolbar's theme menu). ui/startboard.js places the cards.
 import appIcon from '../../assets/icon-256.png';
 import { escapeHtml } from './dom.js';
@@ -41,6 +41,8 @@ function actionsBody(L) {
     ['theme-settings', 'palette', t('start.themeSettings'), t('start.tipTheme')],
     ['language', 'globe', L === 'ko' ? 'English' : '한국어', t('start.tipLanguage'), { flag: switchFlag(L) }],
     ['settings', 'gear', t('action.settings'), t('start.tipSettings')],
+    ['command-search', 'search', L === 'ko' ? '명령 찾기' : 'Command search', L === 'ko' ? '이름으로 명령을 찾아 실행합니다 (Ctrl+K)' : 'Finds a command by name and runs it (Ctrl+K)'],
+    ['addons', 'addonManager', L === 'ko' ? '추가 기능' : 'Add-ons', L === 'ko' ? '매크로와 워크벤치를 설치하고 관리합니다' : 'Installs and manages macros and workbenches'],
     ['start-settings', 'home', t('start.settings'), t('start.tipStartSettings')],
     ['about', 'info', t('action.about'), t('start.tipAbout')],
     ['exit', 'exit', t('action.exit'), t('start.tipExit')],
@@ -108,7 +110,12 @@ export function startPageHtml(app) {
     </div>`;
   // "New" by workbench: a new document opened in that workbench.
   const benches = workbenchList();
-  const templates = `<div class="template-grid">${benches.map((wb) => tile('new-wb', wb.icon, L === 'ko' ? wb.ko : wb.en, (L === 'ko' ? wb.tipKo : wb.tipEn) ?? (L === 'ko' ? `${wb.ko} 워크벤치로 새 문서` : `A new document in ${wb.en}`), { value: wb.id, cls: 'start-tile template-tile' })).join('')}</div>`;
+  // Two more ways to start (a template file, a macro), so the tiles fill every row.
+  const extraNew = [
+    ['new-template', 'template', L === 'ko' ? '템플릿에서' : 'From template', L === 'ko' ? '템플릿 파일(.myocadt)로 새 문서를 만듭니다' : 'A new document from a template file (.myocadt)'],
+    ['new-macro', 'code', L === 'ko' ? '새 매크로' : 'New macro', L === 'ko' ? '매크로 편집기에서 Python·JavaScript 매크로를 씁니다' : 'Writes a Python or JavaScript macro in the macro editor'],
+  ].map(([start, glyph, label, tip]) => tile(start, glyph, label, tip, { cls: 'start-tile template-tile' })).join('');
+  const templates = `<div class="template-grid">${extraNew}${benches.map((wb) => tile('new-wb', wb.icon, L === 'ko' ? wb.ko : wb.en, (L === 'ko' ? wb.tipKo : wb.tipEn) ?? (L === 'ko' ? `${wb.ko} 워크벤치로 새 문서` : `A new document in ${wb.en}`), { value: wb.id, cls: 'start-tile template-tile' })).join('')}</div>`;
   // The program card stays on top, outside the board: it is not moved or resized.
   const heroCard = card('hero', '', '', hero, { bare: true, classes: 'start-hero', fixed: true });
   const cards = [

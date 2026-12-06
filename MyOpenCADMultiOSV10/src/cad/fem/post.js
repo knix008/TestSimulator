@@ -6,6 +6,10 @@
 // `values` with d numbers per node (a T10 model's mid-edge nodes may be present: they are simply not used).
 // Surface (for clips): { nodes, tris } and how its nodes map to the field: `values` (its own, d per surface node),
 // or `ids` (surface node → volume node), else its node indices are the volume's.
+//
+// Results without a volume (beams, shells, 2D faces, imported surfaces) are post-processed on their display mesh
+// { nodes, tris, lines (node pairs) }: iso-curves and cuts of the triangles (marching triangles), crossings and clips
+// of the line elements, and probes / line samples on the nearest triangle or line within a tolerance.
 
 // ───────────────────────── small vector helpers
 
@@ -48,17 +52,18 @@ const TET_EDGE_PAIRS = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
 function march(vol, s, carry, d) {
   const X = vol.nodes, tets = vol.tets, ne = Math.floor(tets.length / 4);
   const out = builder(carry ? d : 0);
-  const cache = new Map();
+  // Edge keys as numbers (a · n + b): large models make string keys the slow part.
+  const cache = new Map(), nnK = X.length / 3 + 1;
   const at = (a, b) => {
     // a negative, b non-negative.
     const t = s[a] / (s[a] - s[b]);
     if (t >= 1 - 1e-12) {
-      const key = `n${b}`;
+      const key = -1 - b;
       let i = cache.get(key);
       if (i === undefined) { i = out.vertex(nodeOf(X, b), carry ? valueOf(carry, d, b) : null); cache.set(key, i); }
       return i;
     }
-    const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+    const key = a < b ? a * nnK + b : b * nnK + a;
     let i = cache.get(key);
     if (i === undefined) { i = out.vertex(lerp(nodeOf(X, a), nodeOf(X, b), t), carry ? lerp(valueOf(carry, d, a), valueOf(carry, d, b), t) : null); cache.set(key, i); }
     return i;
@@ -490,4 +495,166 @@ export function lineChartSvg({ title = '', xLabel = '', yLabel = '', series = []
   }
   o.push('</svg>');
   return o.join('');
+}
+
+// ───────────────────────── surface and line meshes (beams, shells, 2D faces)
+
+/**
+ * The curve s = 0 over triangles (marching triangles), carrying values (d per node): { segments (6 numbers each),
+ * values (2·d each: both ends), length }.
+ */
+export function isoCurve(nodes, tris, s, carry = null, d = 1) {
+  const seg = [], val = [];
+  let length = 0;
+  const X = nodes;
+  const cross = (a, b) => {
+    const t = s[a] / (s[a] - s[b]);
+    seg.push(X[3 * a] + t * (X[3 * b] - X[3 * a]), X[3 * a + 1] + t * (X[3 * b + 1] - X[3 * a + 1]), X[3 * a + 2] + t * (X[3 * b + 2] - X[3 * a + 2]));
+    if (carry) for (let k = 0; k < d; k++) val.push(carry[d * a + k] + t * (carry[d * b + k] - carry[d * a + k]));
+  };
+  for (let k = 0; k + 2 < tris.length; k += 3) {
+    const c = [tris[k], tris[k + 1], tris[k + 2]];
+    const neg = c.filter((n) => s[n] < 0), pos = c.filter((n) => s[n] >= 0);
+    if (!neg.length || !pos.length) continue;
+    // The odd corner out: the curve crosses its two sides.
+    const [o, others] = neg.length === 1 ? [neg[0], pos] : [pos[0], neg];
+    cross(o, others[0]); cross(o, others[1]);
+    const q = seg.length - 6;
+    length += Math.hypot(seg[q + 3] - seg[q], seg[q + 4] - seg[q + 1], seg[q + 5] - seg[q + 2]);
+  }
+  return { segments: Float64Array.from(seg), values: Float64Array.from(val), length };
+}
+
+/** Where line elements (node pairs) cross s = 0: { points (3 each), values (d each) }. */
+export function lineCrossings(nodes, lines, s, carry = null, d = 1) {
+  const pts = [], val = [];
+  for (let k = 0; k + 1 < lines.length; k += 2) {
+    const a = lines[k], b = lines[k + 1];
+    if ((s[a] < 0) === (s[b] < 0)) continue;
+    const t = s[a] / (s[a] - s[b]);
+    for (let c = 0; c < 3; c++) pts.push(nodes[3 * a + c] + t * (nodes[3 * b + c] - nodes[3 * a + c]));
+    if (carry) for (let c = 0; c < d; c++) val.push(carry[d * a + c] + t * (carry[d * b + c] - carry[d * a + c]));
+  }
+  return { points: Float64Array.from(pts), values: Float64Array.from(val) };
+}
+
+/** The parts of line elements where t ≥ 0, carrying values (1 per node): { segments (6 each), values (2 each) }. */
+export function clipLineElements(nodes, lines, t, F = null) {
+  const seg = [], val = [];
+  const at = (a, b, f) => [0, 1, 2].map((c) => nodes[3 * a + c] + f * (nodes[3 * b + c] - nodes[3 * a + c]));
+  for (let k = 0; k + 1 < lines.length; k += 2) {
+    const a = lines[k], b = lines[k + 1];
+    if (t[a] < 0 && t[b] < 0) continue;
+    let fa = 0, fb = 1;
+    if (t[a] < 0) fa = t[a] / (t[a] - t[b]);
+    if (t[b] < 0) fb = t[a] / (t[a] - t[b]);
+    seg.push(...at(a, b, fa), ...at(a, b, fb));
+    if (F) val.push(F[a] + fa * (F[b] - F[a]), F[a] + fb * (F[b] - F[a]));
+  }
+  return { segments: Float64Array.from(seg), values: Float64Array.from(val) };
+}
+
+/** Closest point of triangle abc to p: { d (distance), w (barycentric weights of a, b, c) } (Ericson). */
+function closestOnTriangle(p, a, b, c) {
+  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+  const d1 = dot(ab, ap), d2 = dot(ac, ap);
+  let w;
+  if (d1 <= 0 && d2 <= 0) w = [1, 0, 0];
+  else {
+    const bp = [p[0] - b[0], p[1] - b[1], p[2] - b[2]], d3 = dot(ab, bp), d4 = dot(ac, bp);
+    const cp = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], d5 = dot(ab, cp), d6 = dot(ac, cp);
+    const vc = d1 * d4 - d3 * d2, vb = d5 * d2 - d1 * d6, va = d3 * d6 - d5 * d4;
+    if (d3 >= 0 && d4 <= d3) w = [0, 1, 0];
+    else if (vc <= 0 && d1 >= 0 && d3 <= 0) { const v = d1 / (d1 - d3); w = [1 - v, v, 0]; }
+    else if (d6 >= 0 && d5 <= d6) w = [0, 0, 1];
+    else if (vb <= 0 && d2 >= 0 && d6 <= 0) { const v = d2 / (d2 - d6); w = [1 - v, 0, v]; }
+    else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const v = (d4 - d3) / ((d4 - d3) + (d5 - d6)); w = [0, 1 - v, v]; }
+    else { const den = 1 / (va + vb + vc), v = vb * den, x = vc * den; w = [1 - v - x, v, x]; }
+  }
+  const q = [0, 1, 2].map((k) => w[0] * a[k] + w[1] * b[k] + w[2] * c[k]);
+  return { d: Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), w };
+}
+
+/** A uniform grid over a surface / line mesh's elements (cached on the mesh, not enumerable). */
+function meshLocator(mesh) {
+  if (mesh._postMeshLocator) return mesh._postMeshLocator;
+  const X = mesh.nodes, tris = mesh.tris ?? [], lines = mesh.lines ?? [];
+  const els = [];
+  for (let k = 0; k + 2 < tris.length; k += 3) els.push([tris[k], tris[k + 1], tris[k + 2]]);
+  for (let k = 0; k + 1 < lines.length; k += 2) els.push([lines[k], lines[k + 1]]);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < X.length; i += 3) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], X[i + c]); hi[c] = Math.max(hi[c], X[i + c]); }
+  const span = [0, 1, 2].map((c) => Math.max(1e-12, hi[c] - lo[c])), D = Math.hypot(...span);
+  const res = Math.max(1, Math.round(Math.sqrt(Math.max(1, els.length) / 2)));
+  const dims = span.map((sp) => Math.max(1, Math.min(256, Math.round((res * sp) / Math.max(...span)) || 1)));
+  const cellOf = (v, c) => Math.max(0, Math.min(dims[c] - 1, Math.floor(((v - lo[c]) / span[c]) * dims[c])));
+  const cells = new Map();
+  els.forEach((el, e) => {
+    const a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity];
+    for (const n of el) for (let c = 0; c < 3; c++) { a[c] = Math.min(a[c], X[3 * n + c]); b[c] = Math.max(b[c], X[3 * n + c]); }
+    const i0 = a.map(cellOf), i1 = b.map(cellOf);
+    for (let i = i0[0]; i <= i1[0]; i++) for (let j = i0[1]; j <= i1[1]; j++) for (let k = i0[2]; k <= i1[2]; k++) {
+      const key = (i * dims[1] + j) * dims[2] + k;
+      let list = cells.get(key); if (!list) cells.set(key, (list = [])); list.push(e);
+    }
+  });
+  const loc = { els, lo, hi, span, dims, cells, cellOf, D, cell: span.map((sp, c) => sp / dims[c]) };
+  Object.defineProperty(mesh, '_postMeshLocator', { value: loc, enumerable: false, configurable: true, writable: true });
+  return loc;
+}
+
+/**
+ * The point of a surface / line mesh nearest to p within `tol` (default 2 % of the mesh's size): { ids (the
+ * element's nodes), weights, distance } or null.
+ */
+export function locateOnMesh(mesh, p, tol = null) {
+  const L = meshLocator(mesh), X = mesh.nodes;
+  const r = tol ?? 0.02 * L.D;
+  for (let c = 0; c < 3; c++) if (p[c] < L.lo[c] - r || p[c] > L.hi[c] + r) return null;
+  const i0 = [0, 1, 2].map((c) => L.cellOf(p[c] - r, c)), i1 = [0, 1, 2].map((c) => L.cellOf(p[c] + r, c));
+  let best = null;
+  const seen = new Set();
+  const P = (n) => [X[3 * n], X[3 * n + 1], X[3 * n + 2]];
+  for (let i = i0[0]; i <= i1[0]; i++) for (let j = i0[1]; j <= i1[1]; j++) for (let k = i0[2]; k <= i1[2]; k++) {
+    for (const e of L.cells.get((i * L.dims[1] + j) * L.dims[2] + k) ?? []) {
+      if (seen.has(e)) continue;
+      seen.add(e);
+      const el = L.els[e];
+      let hit;
+      if (el.length === 3) hit = closestOnTriangle(p, P(el[0]), P(el[1]), P(el[2]));
+      else {
+        const a = P(el[0]), b = P(el[1]), ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L2 = dot(ab, ab) || 1e-300;
+        const t = Math.max(0, Math.min(1, dot([p[0] - a[0], p[1] - a[1], p[2] - a[2]], ab) / L2));
+        hit = { d: Math.hypot(a[0] + t * ab[0] - p[0], a[1] + t * ab[1] - p[1], a[2] + t * ab[2] - p[2]), w: [1 - t, t] };
+      }
+      if (hit.d <= r && (!best || hit.d < best.distance)) best = { ids: el, weights: hit.w, distance: hit.d };
+    }
+  }
+  return best;
+}
+
+/** Values of nodal fields { name: { values, d } } at the mesh point nearest p: { values, distance } or null. */
+export function probeMesh(mesh, p, fields = {}, tol = null) {
+  const hit = locateOnMesh(mesh, p, tol);
+  if (!hit) return null;
+  const values = {};
+  for (const [name, f] of Object.entries(fields)) {
+    const d = f.d ?? 1, v = new Array(d).fill(0);
+    hit.ids.forEach((n, k) => { for (let c = 0; c < d; c++) v[c] += hit.weights[k] * f.values[d * n + c]; });
+    values[name] = d === 1 ? v[0] : v;
+  }
+  return { values, distance: hit.distance, ids: hit.ids, weights: hit.weights };
+}
+
+/** Values along a → b on a surface / line mesh (points farther than `tol` from it give null). */
+export function sampleLineOnMesh(mesh, a, b, samples = 41, fields = {}, tol = null) {
+  const n = Math.max(2, Math.round(samples)), L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const s = new Float64Array(n), points = new Float64Array(3 * n), values = Object.fromEntries(Object.keys(fields).map((k) => [k, []]));
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), p = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
+    s[i] = t * L; points.set(p, 3 * i);
+    const r = probeMesh(mesh, p, fields, tol);
+    for (const k of Object.keys(fields)) values[k].push(r ? r.values[k] : null);
+  }
+  return { s, points, values };
 }

@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { chunkOf } from './scripts/chunks.mjs';
+import { pyodideAssets } from './scripts/vite-pyodide.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const commit = (() => {
@@ -35,7 +36,7 @@ function nodeStubs() {
 export default defineConfig({
   base: './',
   clearScreen: false,
-  plugins: [nodeStubs()],
+  plugins: [nodeStubs(), pyodideAssets()],
   worker: { format: 'es', plugins: () => [nodeStubs()] },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),

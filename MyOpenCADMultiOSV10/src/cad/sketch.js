@@ -4,6 +4,7 @@
 // defined (black), under defined (blue) or over defined (red). profiles() finds the closed regions a
 // feature (extrude, revolve, cut) turns into a solid. No DOM, no kernel: plain numbers.
 import { jacobian, levenbergMarquardt, nullSpaceInfo } from './solver.js';
+import { toBeziers, splineOf } from './bspline.js';
 import { ellipseArcPieces, ellipseParam, ellipseResidual, conicPieces, equationPieces, equationEnds, piecesPolyline, reversePieces } from './sketch-curves.js';
 
 export const ORIGIN = 'O';
@@ -177,6 +178,8 @@ export function addText(sketch, x, y, text, size = 10, rot = 0) {
 export function splineBeziers(sketch, e, map = sketch ? idx(sketch) : null, at0 = null) {
   // Points from the entities, or from the solver's accessor (at0(id) → [x, y]).
   const P = e.pts.map((id) => { if (at0) return at0(id); const p = map.get(id); return [p.x, p.y]; });
+  // A B-spline by control points (degree, knots, periodic): its exact Bézier pieces (bspline.js).
+  if (e.bspline) return toBeziers(splineOf(P, e.bspline));
   // A style spline: its points are the control polygon of one Bézier (degree = points − 1: 3, 5 or 7).
   if (e.style) return [P];
   const closed = e.pts.length > 3 && e.pts[0] === e.pts[e.pts.length - 1];
@@ -525,6 +528,41 @@ function constraintResiduals(c, s, P, R, map, K = 10) {
       while (diff < -Math.PI) diff += Math.PI * 2;
       // Scaled to a length (the sketch's size) so it weighs like the other equations.
       return [diff * K];
+    }
+    // Block: every point of the element stays where it was blocked (c.pts: id → [x, y]); a circle keeps its radius.
+    case 'block': {
+      const out = [];
+      for (const [id, q] of Object.entries(c.pts ?? {})) { if (!map.has(id)) continue; const p = P(id); out.push(p[0] - q[0], p[1] - q[1]); }
+      if (ea?.type === 'circle' && Number.isFinite(c.r)) out.push(R(ea.id) - c.r);
+      return out;
+    }
+    // Refraction (Snell's law): ray a arrives at the boundary c where it meets ray b; sin θ1 = (n2 / n1) sin θ2.
+    case 'snell': {
+      const shared = sharedEnd(ea, eb);
+      const bound = c.c ? map.get(c.c) : null;
+      if (!shared || !bound) return [0];
+      const m = P(shared);
+      const other = (e) => (e.p1 === shared ? P(e.p2) : P(e.p1));
+      const d1 = v2(other(ea), m); const d2 = v2(m, other(eb));
+      let n;
+      if (bound.type === 'line') { const [a, b] = L(bound); const t = v2(a, b); n = [-t[1], t[0]]; } else n = v2(center(bound), m);
+      const ln = len(n) || 1;
+      const s1 = cross(n, d1) / (ln * (len(d1) || 1)); const s2 = cross(n, d2) / (ln * (len(d2) || 1));
+      return [(s1 - Number(c.value || 1) * s2) * K];
+    }
+    // Internal alignment: a helper line on an ellipse's major / minor axis, or a point at one of its foci.
+    case 'internalAlignment': {
+      const o = center(eb); const rot = eb.rot ?? 0;
+      const u = [Math.cos(rot), Math.sin(rot)]; const w = [-u[1], u[0]];
+      const at = (d, k) => [o[0] + d[0] * k, o[1] + d[1] * k];
+      if (c.role === 'major' || c.role === 'minor') {
+        const [a, b] = L(ea); const d = c.role === 'major' ? u : w; const r = c.role === 'major' ? eb.rx : eb.ry;
+        const q1 = at(d, r); const q2 = at(d, -r);
+        return [a[0] - q1[0], a[1] - q1[1], b[0] - q2[0], b[1] - q2[1]];
+      }
+      const f = Math.sqrt(Math.max(0, eb.rx * eb.rx - eb.ry * eb.ry));
+      const q = at(u, c.role === 'focus2' ? -f : f); const p = P(c.a);
+      return [p[0] - q[0], p[1] - q[1]];
     }
     default: return [];
   }

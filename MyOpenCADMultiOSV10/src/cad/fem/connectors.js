@@ -46,6 +46,13 @@ export function sideOf(model, refs, { point = null, radius = Infinity, max = 600
   return { nodes, w, c, faces };
 }
 
+/** The area-weighted mean normal of a side's faces. */
+function faceNormal(model, side) {
+  const { normal } = nodalAreas(model, side.faces), n = [0, 0, 0];
+  side.nodes.forEach((nd, i) => { const v = normal.get(nd); if (v) for (let k = 0; k < 3; k++) n[k] += side.w[i] * v[k]; });
+  return Math.hypot(...n) > 1e-12 ? n : [0, 0, 1];
+}
+
 /** Coefficient vectors of a side's mean translation along d: wᵢ d. */
 const transRow = (side, d) => side.nodes.map((_, i) => d.map((x) => x * side.w[i]));
 /** Coefficient vectors of a side's mean rotation about e (through its centroid). */
@@ -76,8 +83,9 @@ export function connectorConstraints(model, connectors = []) {
   connectors.forEach((cn, ci) => {
     const ref = (face, body) => (Array.isArray(face) ? face : [face]).map((f) => (body != null ? { body, faceId: f } : f));
     const radius = cn.type === 'spotWeld' ? (Number(cn.diameter) || 5) / 2 : Infinity;
-    const A = sideOf(model, ref(cn.faceA, cn.bodyA), { point: cn.point ?? null, radius });
-    const B = sideOf(model, ref(cn.faceB, cn.bodyB), { point: cn.point ?? null, radius });
+    const max = cn.type === 'plane' ? 160 : 600;
+    const A = sideOf(model, ref(cn.faceA, cn.bodyA), { point: cn.point ?? null, radius, max });
+    const B = cn.type === 'plane' ? A : sideOf(model, ref(cn.faceB, cn.bodyB), { point: cn.point ?? null, radius });
     if (!A || !B) { list.push({ connector: ci, error: 'faces', rows: [] }); return; }
     const rows = []; let preload = null;
     const line = sub(B.c, A.c), L = Math.hypot(...line);
@@ -104,6 +112,21 @@ export function connectorConstraints(model, connectors = []) {
       const kr = Number(cn.radial) || stiff;
       trans(r1, kr, 'radial1'); trans(r2, kr, 'radial2');
       if (cn.axialFixed) trans(ax, stiff, 'axial');
+    } else if (cn.type === 'plane') {
+      // Plane rotation: the face stays plane — each node's normal motion follows the side's mean normal translation and
+      // its turn about two axes in the plane (free to slide in the plane and to tilt as a whole).
+      const nrm = norm(cn.normal ?? faceNormal(model, A));
+      const [e1, e2] = across(nrm), tr = transRow(A, nrm), turns = [e1, e2].map((e) => ({ e, row: rotRow(model, A, e) })).filter((x) => x.row);
+      A.nodes.forEach((ni, i) => {
+        const r = sub([model.nodes[3 * ni], model.nodes[3 * ni + 1], model.nodes[3 * ni + 2]], A.c);
+        const s = turns.map(({ e }) => dot(cross(e, r), nrm));
+        const C = A.nodes.map((_, j) => {
+          const v = [0, 1, 2].map((q) => (i === j ? nrm[q] : 0) - tr[j][q]);
+          turns.forEach(({ row }, t) => { for (let q = 0; q < 3; q++) v[q] -= s[t] * row[j][q]; });
+          return v;
+        });
+        rows.push({ ids: A.nodes.slice(), C, k: stiff / Math.max(1, A.nodes.length), label: 'plane', dir: nrm });
+      });
     } else { list.push({ connector: ci, error: 'type', rows: [] }); return; }
     for (const r of rows) for (let i = 0; i < r.ids.length; i++) for (let j = i + 1; j < r.ids.length; j++) pairs.push(r.ids[i], r.ids[j]);
     list.push({ connector: ci, type: cn.type, rows, preload, length: L, A, B });

@@ -89,6 +89,36 @@ test('magnetostatics 2D: a current-carrying strip — B at its surface μ0·J·w
   console.log(`  strip: B max ${r.maxB.toExponential(5)} T vs ${exact.toExponential(5)} T (${pct(r.maxB, exact)}), energy ${r.energy.toExponential(4)} J/m`);
 });
 
+test('magnetostatics 2D regions: a long straight conductor B = μ0·I/(2πr) and a magnetised cylinder B = Br/2', () => {
+  const circ = (r, n) => Array.from({ length: n }, (_, i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n)]);
+  const t0 = Date.now();
+  // A conductor of radius 5 mm in air of radius 100 mm, A_z = 0 outside (no fixtures: the whole boundary).
+  const mesh = mesh2d([{ points: circ(100, 128) }], { size: 4, regions: [{ points: circ(5, 32) }] });
+  assert.ok(mesh.ok, mesh.error);
+  let inside = 0, polyArea = 0;
+  for (let e = 0; e < mesh.ne; e++) if (mesh.region[e] === 0) inside++;
+  const P = circ(5, 32); for (let i = 0; i < 32; i++) { const [x0, y0] = P[i], [x1, y1] = P[(i + 1) % 32]; polyArea += (x0 * y1 - x1 * y0) / 2; }
+  assert.ok(inside > 10, `elements in the conductor: ${inside}`);
+  const J = 10, I = J * polyArea;   // A/mm² over the polygon's area → A
+  const r = magnetostatic2d({ mesh, regions: [{ currentDensity: J }] });
+  assert.ok(r.ok, r.error);
+  const ring = (R, tol) => { let s = 0, c = 0; for (let n = 0; n < mesh.nn; n++) if (Math.abs(Math.hypot(mesh.nodes[2 * n], mesh.nodes[2 * n + 1]) - R) < tol) { s += r.Bmag[n]; c++; } return s / c; };
+  const worst = [];
+  for (const R of [10, 20, 40, 70]) {
+    const exact = (MU0 * I) / (2 * Math.PI * R * 1e-3), got = ring(R, 2);
+    within(got, exact, 0.03, `B at r = ${R} mm`);
+    worst.push(pct(got, exact));
+  }
+  // A transversely magnetised cylinder (μr 1, Hc 800 kA/m along x): inside B = Br/2 = μ0·Hc/2 (the outer
+  // boundary at 10 radii adds about (a/R)² = 1 %).
+  const m2 = mesh2d([{ points: circ(100, 128) }], { size: 4, regions: [{ points: circ(10, 48) }] });
+  const r2 = magnetostatic2d({ mesh: m2, regions: [{ coercivity: 800, direction: [1, 0] }] });
+  let s = 0, c = 0; for (let n = 0; n < m2.nn; n++) if (Math.hypot(m2.nodes[2 * n], m2.nodes[2 * n + 1]) < 6) { s += r2.B[2 * n]; c++; }
+  const Bx = s / c, exactM = (MU0 * 800e3) / 2;
+  within(Bx, exactM, 0.03, 'magnet B inside');
+  console.log(`  conductor: B errors at r = 10, 20, 40, 70 mm: ${worst.join(', ')}; magnet B ${Bx.toFixed(4)} T vs ${exactM.toFixed(4)} T (${pct(Bx, exactM)}), ${Date.now() - t0} ms`);
+});
+
 test('Stokes 2D: Poiseuille channel — max velocity Δp·H²/(8μL)', () => {
   const L = 100, H = 10, mu = 1, dp = 100;   // Pa·s, Pa (a viscous oil: Re ≈ 0.1)
   const mesh = mesh2d([rect(L, H)], { size: 1 });

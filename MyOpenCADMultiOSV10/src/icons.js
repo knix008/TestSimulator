@@ -7,6 +7,15 @@ import FEM_ICONS from './icons-wb/fem.js';
 import ASSEMBLY_ICONS from './icons-wb/assembly.js';
 import CAM_ICONS from './icons-wb/cam.js';
 import ARCH_ICONS from './icons-wb/arch.js';
+import PYTHON_ICONS from './icons-wb/python.js';
+import SCAD_EDITOR_ICONS from './icons-wb/scad.js';
+import RENDER_ICONS from './icons-wb/render.js';
+import SHEETMETAL_ICONS from './icons-wb/sheetmetal.js';
+import IMAGE_PLOT_ICONS from './icons-wb/image.js';
+import DRAFTING_ICONS from './icons-wb/drafting.js';
+import PARITY_ICONS from './icons-wb/parity.js';
+import WORKBENCH_MORE_ICONS from './icons-wb/workbench-more.js';
+import CONTEXT_ICONS from './icons-wb/context.js';
 import { toneOf } from './icon-tones.js';
 
 const base = {
@@ -141,6 +150,8 @@ const base = {
   stepForward: '<path d="M5 5l10 7-10 7z"/><path d="M19 5v14"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   font: '<path d="M4 20L10 4h1l6 16M6.5 14h8"/><path d="M17 20h4"/>',
+  textSmaller: '<path d="M3 19L8 6h1l5 13M5 15h7"/><path d="M16 12h6"/>',
+  textLarger: '<path d="M2 21L8 4h1.5l6 17M4.5 15h9"/><path d="M16 8h6M19 5v6"/>',
   pageSetup: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
@@ -357,19 +368,43 @@ const base = {
   animConfetti: '<path d="M4 5l2 2M17 3.5l-1.5 2.5M10 9.5l1 2.5M18.5 13.5l2.5 1M4.5 16l1.5-2.5M13 19.5l2.5-.5M7.5 21l-1-1.5"/><rect x="12.5" y="6.5" width="2.5" height="2.5" rx="0.5" transform="rotate(25 13.75 7.75)"/><circle cx="20" cy="8.5" r="1" fill="currentColor"/><circle cx="8" cy="12" r="1" fill="currentColor"/><circle cx="18" cy="20" r="1" fill="currentColor"/>',
   animNodes: '<circle cx="12" cy="12" r="2.5"/><circle cx="4.5" cy="5" r="1.8"/><circle cx="19.5" cy="5" r="1.8"/><circle cx="4.5" cy="19" r="1.8"/><circle cx="19.5" cy="19" r="1.8"/><path d="M10.2 10.3L5.8 6.3M13.8 10.3l4.4-4M10.2 13.7l-4.4 4M13.8 13.7l4.4 4M6.3 5h11.4"/>',
   animRibbons: '<path d="M3 14c4-8 8 4 12-4 2-4 4-4 6-5"/><path d="M3 19c4-8 8 4 12-4 2-4 4-4 6-5" opacity="0.6"/>',
+  animWireframe: '<path d="M3.5 8.5h11v11h-11zM3.5 8.5l5-4.5h11l-5 4.5M19.5 4v11l-5 4.5"/><path d="M8.5 4v11h11M8.5 15l-5 4.5" stroke-dasharray="1.6 1.6" opacity="0.6"/>',
+  animBlueprint: '<rect x="3" y="3" width="18" height="12" rx="1.5"/><circle cx="12" cy="9" r="3"/><path d="M12 4.5v9M7 9h10" stroke-dasharray="3 1 1 1" opacity="0.6"/><path d="M3 17v4.5M21 17v4.5M4 19.5h16"/><path d="M6 18l-2 1.5 2 1.5M18 18l2 1.5-2 1.5"/>',
+  animToolpath: '<path d="M3.5 4h15v3.5H5.5V11h13v3.5h-13V18h7"/><circle cx="15" cy="18" r="3"/><path d="M15 16.3v3.4M13.3 18h3.4" opacity="0.6"/>',
+  animMeshwave: '<path d="M2 10l5-3 5 3 5-3 5 3M2 17l5-3 5 3 5-3 5 3M2 10v7M7 7v7M12 10v7M17 7v7M22 10v7M2 10l5 4M7 7l5 10M12 10l5 4M17 7l5 10"/>',
 };
 
 /** The icon for a moving background kind (`aurora` → `animAurora`). */
 export const animationIcon = (kind) => `anim${kind[0].toUpperCase()}${kind.slice(1)}`;
-const paths = { ...base, ...CAD_ICONS, ...TECHDRAW_ICONS, ...FEM_ICONS, ...ASSEMBLY_ICONS, ...CAM_ICONS, ...ARCH_ICONS };
+const paths = { ...base, ...CAD_ICONS, ...TECHDRAW_ICONS, ...FEM_ICONS, ...ASSEMBLY_ICONS, ...CAM_ICONS, ...ARCH_ICONS, ...PYTHON_ICONS, ...RENDER_ICONS, ...SCAD_EDITOR_ICONS, ...SHEETMETAL_ICONS, ...IMAGE_PLOT_ICONS, ...DRAFTING_ICONS, ...PARITY_ICONS, ...WORKBENCH_MORE_ICONS, ...CONTEXT_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
-export const hasIcon = (name) => Object.hasOwn(paths, name);
+
+// A group of commands (a submenu, a toolbar dropdown) is drawn as the picture of its first tool, smaller,
+// on a stack of cards and in another colour: "<tool>~group" (no picture name has a ~). It never looks like the tool itself, so no
+// menu shows the same picture for a group and for one of its commands.
+const GROUP = /^(.+)~group$/;
+/** The group picture for a tool picture (`pdPad` → `pdPad~group`). */
+export const groupIcon = (name) => (GROUP.test(name) || !Object.hasOwn(paths, name) ? name : `${name}~group`);
+const groupBase = (name) => { const m = GROUP.exec(name); return m && Object.hasOwn(paths, m[1]) && !Object.hasOwn(paths, name) ? m[1] : null; };
+export const hasIcon = (name) => Object.hasOwn(paths, name) || Boolean(groupBase(name));
+
+const STACK = '<path d="M5 6.5v12.5a1.5 1.5 0 0 0 1.5 1.5H18"/><path d="M2 9.5v12a1 1 0 0 0 1 1h12" opacity="0.6"/>';
+function groupTone(name, base) {
+  const tone = toneOf(name);
+  if (tone !== toneOf(base)) return tone;
+  return ['teal', 'purple', 'orange', 'indigo', 'brown'].find((t) => t !== tone);
+}
 
 /** The icon's first shape carries a light wash of its colour when it encloses something. */
 const hasWash = (body) => /^<(rect|circle|ellipse)\b(?![^>]*\bfill=)/.test(body) || /^<path d="[^"]*[zZ]\s*"(?![^>]*\bfill=)[^>]*\/>/.test(body);
 
 export function icon(name, className = 'icon') {
+  const base = groupBase(name);
+  if (base) {
+    const body = `${STACK}<g transform="translate(7.2 0.6) scale(0.7)" stroke-width="2.5">${paths[base]}</g>`;
+    return `<svg class="${className}" data-icon="${name}" data-tone="${groupTone(name, base)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  }
   const known = Object.hasOwn(paths, name) ? name : 'dot';
   const body = paths[known];
   return `<svg class="${className}" data-icon="${known}" data-tone="${toneOf(known)}"${hasWash(body) ? ' data-wash=""' : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;

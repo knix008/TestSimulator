@@ -223,14 +223,6 @@ function clipRange(panel, A, d, lo, hi) {
   return [lo, hi];
 }
 
-/** A cut / add loop given in an edge's (t, w) coordinates, in panel coordinates. */
-const edgeLoop = (at, pts) => pts.map((q, i) => {
-  const P = (r) => add2(at.A, add2(mul2(at.d, r[0]), mul2(at.w, r[1])));
-  const nxt = pts[(i + 1) % pts.length];
-  if (q.arcTo) return null;
-  return { a: P(q), b: P(nxt.arcTo ? nxt.arcTo : nxt), ...(nxt.arcTo ? { m: P(nxt.mid) } : {}) };
-}).filter(Boolean);
-
 /** A rectangle in (t, w) coordinates of an edge as a panel loop. */
 const edgeRect = (at, t0, w0, t1, w1) => mapLoop(rectLoop(t0, w0, t1, w1), (q) => add2(at.A, add2(mul2(at.d, q[0]), mul2(at.w, q[1]))));
 
@@ -348,16 +340,10 @@ export function extendEdge(model, pid, ei, L) {
   if (prev.m || next.m) throw codeError('badValue', 'the edges beside it are not straight');
   const w = rightOf(unit2(sub2(seg.b, seg.a)));
   // Slide the end points along the neighbouring edges so that they stay straight lines.
-  const along = (nb, end) => {
-    const dn = unit2(sub2(nb.b, nb.a));
-    const k = dot2(dn, w);
-    return Math.abs(k) > 1e-6 ? mul2(dn, (end ? -L : L) / k) : mul2(w, L);
-  };
-  const da = along(prev, true); const db = along(next, false);
-  // prev runs into seg.a: moving along prev's direction; next leaves seg.b.
-  const na = add2(seg.a, mul2(da, -1)); const nbp = add2(seg.b, db);
-  const lenAfter = len2(sub2(nbp, na));
-  if (!(lenAfter > 1e-6) || len2(sub2(nbp, next.b)) < 1e-9 || len2(sub2(na, prev.a)) < 1e-9) throw codeError('badValue', 'the face cannot move that far');
+  const dp = unit2(sub2(prev.b, prev.a)); const dn = unit2(sub2(next.b, next.a));
+  const shift = (dir) => { const k = dot2(dir, w); return Math.abs(k) > 1e-6 ? mul2(dir, L / k) : mul2(w, L); };
+  const na = add2(seg.a, shift(dp)); const nbp = add2(seg.b, shift(dn));
+  if (!(len2(sub2(nbp, na)) > 1e-6) || !(dot2(sub2(na, prev.a), dp) > 1e-9) || !(dot2(sub2(next.b, nbp), dn) > 1e-9)) throw codeError('badValue', 'the face cannot move that far');
   seg.a = na; seg.b = nbp; prev.b = na; next.a = nbp;
   return seg;
 }
@@ -481,11 +467,12 @@ export function bendCorners(model) {
     const n = loop.length;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
-      const atEnd = (b) => b.a1 >= attachOf(model, b).len - Math.max(1e-6, Math.abs(b.s) * 1.001 + 1e-6);
-      const atStart = (b) => b.a0 <= Math.max(1e-6, Math.abs(b.s) * 1.001 + 1e-6);
-      const bi = model.bends.find((b) => b.parent === P.id && b.edge === i && atEnd(b));
-      const bj = model.bends.find((b) => b.parent === P.id && b.edge === j && atStart(b));
-      if (bi && bj) out.push({ panel: P.id, i, j, bi, bj });
+      for (const bi of model.bends.filter((b) => b.parent === P.id && b.edge === i)) {
+        for (const bj of model.bends.filter((b) => b.parent === P.id && b.edge === j)) {
+          const tol = Math.max(0, -bi.s, -bj.s) * 1.01 + 1e-6;
+          if (bi.a1 >= attachOf(model, bi).len - tol && bj.a0 <= tol) out.push({ panel: P.id, i, j, bi, bj });
+        }
+      }
     }
   }
   return out;

@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Page, sleep, waitTarget } from './cdp.mjs';
 import { root } from './harness.mjs';
+import { drawingBimCamCases } from './web-parity-drawing-bim-cam.cases.mjs';
+import { partSketcherCases } from './web-parity-part-sketcher.cases.mjs';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 
@@ -117,6 +119,42 @@ export const cases = [
       await noErrorPopup(app, 'sample');
     },
   },
+  {
+    group: 'start page', name: 'every moving background kind draws on the start canvas (background)',
+    async run(app) {
+      await startFresh(app);
+      const before = await J(app, `({ animation: w.state.settings.animation, backgroundKind: w.state.settings.backgroundKind, random: w.state.settings.animationRandom })`);
+      const kinds = await J(app, `[...document.querySelectorAll('[data-start="animation"]')].map((b) => b.dataset.value)`);
+      assert.equal(kinds.length, 24, 'one tile per kind');
+      for (const kind of ['wireframe', 'blueprint', 'toolpath', 'meshwave']) assert.ok(kinds.includes(kind), kind);
+      try {
+        for (const kind of kinds) {
+          await W(app, `(() => { a.updateSettings({ animation: ${JSON.stringify(kind)}, backgroundKind: 'animated', animationRandom: false }); a.showStartPage(true); return 1; })()`);
+          await sleep(160);
+          // Pixels that differ from the corner (the theme background): the animation drew something.
+          const info = await J(app, `(() => {
+            const canvas = document.querySelector('#start-page .start-bg');
+            const c = canvas.getContext('2d');
+            const { width, height } = canvas;
+            const data = c.getImageData(0, 0, width, height).data;
+            const base = [data[0], data[1], data[2]];
+            let differ = 0, total = 0;
+            for (let y = 0; y < height; y += 7) for (let x = 0; x < width; x += 7) {
+              const i = (y * width + x) * 4; total++;
+              if (Math.abs(data[i] - base[0]) + Math.abs(data[i + 1] - base[1]) + Math.abs(data[i + 2] - base[2]) > 12) differ++;
+            }
+            return { differ, total, width, active: document.querySelector('[data-start="animation"].active')?.dataset.value };
+          })()`);
+          assert.equal(info.active, kind, `${kind}: its tile is marked`);
+          assert.ok(info.width > 0, `${kind}: the canvas has a size`);
+          assert.ok(info.differ > info.total * 0.002, `${kind}: ${info.differ} of ${info.total} sampled pixels drawn`);
+        }
+      } finally {
+        await W(app, `(() => { a.updateSettings(${JSON.stringify(before)}); return 1; })()`);
+      }
+      await noErrorPopup(app, 'backgrounds');
+    },
+  },
 
   // ───────────────────────── workbenches, toolbars, menus
   {
@@ -169,6 +207,149 @@ export const cases = [
         await closeFrames(app);
       }
       await noErrorPopup(app, 'menus');
+    },
+  },
+  {
+    group: '3d view', name: 'rulers with the pointer in red, a 5 × 5 grid that redraws on zoom, a scale bar dragged by the mouse; toolbar buttons turn each off and on',
+    async run(app) {
+      await sample(app, (await J(app, `w.samples.find((s) => s.group === 'partdesign').id`)));
+      const vp = `w.api.viewport`;
+      /** How many of the overlay's pixels in a box (CSS px) are drawn. */
+      const inked = (x, y, wdt, hgt) => W(app, `(() => { const c = document.querySelector('#viewport-host .vp-overlay'); const k = c.width / ${vp}.width; const d = c.getContext('2d').getImageData(Math.round(${x} * k), Math.round(${y} * k), Math.max(1, Math.round(${wdt} * k)), Math.max(1, Math.round(${hgt} * k))).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 20) n++; return n; })()`);
+      const red = (x, y) => W(app, `(() => { const c = document.querySelector('#viewport-host .vp-overlay'); const k = c.width / ${vp}.width; const d = c.getContext('2d').getImageData(Math.round(${x} * k), Math.round(${y} * k), 1, 1).data; return d[3] > 100 && d[0] > 180 && d[1] < 120 && d[2] < 120; })()`);
+      const box = await J(app, `(() => { const r = document.querySelector('#viewport-host .vp-canvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+      // The rulers (top and left strips) and the scale bar are drawn, over the 3D view.
+      assert.equal(await W(app, `getComputedStyle(document.querySelector('#viewport-host .vp-overlay')).position`), 'absolute', 'the overlay lies over the 3D view');
+      assert.ok(await inked(30, 0, box.w - 40, 20) > 200, 'the top ruler is drawn');
+      assert.ok(await inked(0, 30, 20, box.h - 40) > 200, 'the left ruler is drawn');
+      // The pointer: a red line on both rulers where it is (a real mouse move).
+      const mx = Math.round(box.w * 0.6); const my = Math.round(box.h * 0.55);
+      await app.main.mouse('mouseMoved', box.x + mx, box.y + my, { button: 'none' });
+      await sleep(250);
+      assert.ok(await red(mx, 10), 'a red line on the top ruler at the pointer');
+      assert.ok(await red(10, my), 'a red line on the left ruler at the pointer');
+      // The grid: every fifth line is a major one (5 × 5 cells); zooming redraws it at a new cell size, still 5 × 5.
+      const grid = () => J(app, `(() => { const g = ${vp}.grid; const step = g.userData.step; const axis = g.userData.axis; const [a, b] = [[1, 2], [0, 2], [0, 1]][axis]; const p = g.children[1].geometry.attributes.position.array; let off = 0; for (let i = 0; i < p.length; i += 6) { const u = p[i + a], v = p[i + b], u2 = p[i + 3 + a], v2 = p[i + 3 + b]; const w = Math.abs(u - u2) < 1e-9 ? u : v; const r = Math.abs(w / (5 * step) - Math.round(w / (5 * step))); if (r > 1e-6) off++; } return { step, px: step / ${vp}.pixelSize(), off, visible: g.visible }; })()`);
+      const g0 = await grid();
+      assert.ok(g0.visible && g0.off === 0, `major lines every 5 cells: ${JSON.stringify(g0)}`);
+      assert.ok(g0.px >= 12 && g0.px <= 60, `a cell is ${g0.px} px`);
+      for (let i = 0; i < 14; i++) { await app.main.wheel(box.x + box.w / 2, box.y + box.h / 2, -240); await sleep(40); }
+      await sleep(300);
+      const g1 = await grid();
+      assert.ok(g1.step < g0.step && g1.off === 0 && g1.px >= 12 && g1.px <= 60, `zoomed in: a new cell size, still 5 × 5 (${JSON.stringify(g0)} → ${JSON.stringify(g1)})`);
+      for (let i = 0; i < 28; i++) { await app.main.wheel(box.x + box.w / 2, box.y + box.h / 2, 240); await sleep(40); }
+      await sleep(300);
+      const g2 = await grid();
+      assert.ok(g2.step > g1.step && g2.off === 0 && g2.px >= 12 && g2.px <= 60, `zoomed out: a new cell size, still 5 × 5 (${JSON.stringify(g2)})`);
+      // The scale bar: dragged with the mouse to another place, which is kept.
+      const bar0 = await J(app, `${vp}.scaleBarRect`);
+      assert.ok(bar0 && await inked(bar0.x + 4, bar0.y + 14, bar0.w - 8, 6) > 20, 'the scale bar is drawn');
+      const from = { x: box.x + bar0.x + bar0.w / 2, y: box.y + bar0.y + bar0.h / 2 };
+      await app.main.drag(from, { x: from.x - 300, y: from.y - 150 }, 16);
+      await sleep(300);
+      const bar1 = await J(app, `${vp}.scaleBarRect`);
+      assert.ok(Math.abs(bar1.x - (bar0.x - 300)) < 4 && Math.abs(bar1.y - (bar0.y - 150)) < 4, `the bar moved with the mouse: ${JSON.stringify(bar0)} → ${JSON.stringify(bar1)}`);
+      const kept = await J(app, `w.state.settings.scaleBarPos`);
+      assert.ok(kept && kept.right > 250 && kept.bottom > 120, `its place is kept: ${JSON.stringify(kept)}`);
+      // The toolbar buttons (real clicks) turn the rulers, the scale bar and the grid off, and on again.
+      for (const [id, key] of [['view.rulers', 'showRulers'], ['view.scaleBar', 'showScaleBar'], ['view.grid', 'showGrid']]) {
+        assert.ok(await W(app, `Boolean(document.querySelector('#toolbar [data-command="${id}"]'))`), `${id} is on the toolbar`);
+        await press(app, `#toolbar [data-command="${id}"]`);
+        await sleep(200);
+        assert.equal(await W(app, `w.state.settings.${key}`), false, `${id} turns it off`);
+      }
+      await app.main.mouse('mouseMoved', box.x + mx, box.y + my, { button: 'none' });
+      await sleep(250);
+      assert.equal(await inked(30, 0, box.w - 40, 20), 0, 'no rulers');
+      assert.equal(await inked(bar1.x, bar1.y, bar1.w, bar1.h), 0, 'no scale bar');
+      assert.equal(await W(app, `${vp}.grid.visible`), false, 'no grid');
+      for (const id of ['view.rulers', 'view.scaleBar', 'view.grid']) { await press(app, `#toolbar [data-command="${id}"]`); await sleep(150); }
+      assert.ok(await inked(30, 0, box.w - 40, 20) > 200, 'the rulers are back');
+      assert.equal(await J(app, `[w.state.settings.showRulers, w.state.settings.showScaleBar, w.state.settings.showGrid, w.api.viewport.grid.visible]`).then((v) => v.join()), 'true,true,true,true');
+      await W(app, `(() => { a.updateSettings({ scaleBarPos: null }); return 1; })()`);
+      await noErrorPopup(app, 'guides');
+    },
+  },
+  {
+    group: 'menus', name: 'a right click anywhere opens a fitting context menu of ours, no two entries with one picture',
+    async run(app) {
+      /** Right click (a real mouse press) on the element; → the menu's entries { id, icon, label }. */
+      const rightClick = async (selector, where) => {
+        await app.main.waitFor(`Boolean(document.querySelector(${JSON.stringify(selector)}))`, { timeout: 8000 }).catch(() => { throw new Error(`${where}: ${selector} missing`); });
+        await app.main.eval(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center', inline: 'nearest' })`);
+        await sleep(60);
+        const p = await app.main.center(selector);
+        await app.main.realClick(p.x, p.y, { button: 'right' });
+        await app.waitFrame('menu', 'true', 6000).catch(() => { throw new Error(`${where}: no menu opened`); });
+        const items = JSON.parse(await app.frame('menu', `JSON.stringify([...document.querySelectorAll('.menu-item')].map((b) => ({ id: b.dataset.id, icon: b.querySelector('.menu-icon svg')?.dataset.icon ?? '', label: b.querySelector('.menu-label')?.textContent ?? '' })))`));
+        await closeFrames(app);
+        assert.ok(items.length >= 2, `${where}: ${items.length} entries`);
+        const byIcon = new Map();
+        for (const item of items) if (item.icon) byIcon.set(item.icon, [...(byIcon.get(item.icon) ?? []), item.label]);
+        const shared = [...byIcon].filter(([, labels]) => new Set(labels).size > 1);
+        assert.deepEqual(shared, [], `${where}: entries sharing a picture`);
+        return items;
+      };
+      const has = (items, pattern, where) => assert.ok(items.some((i) => pattern.test(i.id)), `${where}: ${pattern} in ${items.map((i) => i.id).join(' ')}`);
+      {
+        await startFresh(app);
+        has(await rightClick('#start-page [data-start="sample"]', 'sample tile'), /startTile\.openSample/, 'sample tile');
+        has(await rightClick('#start-page [data-start="new-wb"]', 'workbench tile'), /startTile\.newIn/, 'workbench tile');
+        has(await rightClick('#start-page [data-start="animation"]', 'background tile'), /startTile\.applyBackground/, 'background tile');
+        has(await rightClick('#start-page .start-card', 'start card'), /startTile\.arrange/, 'start card');
+
+        await sample(app, (await J(app, `w.samples.find((s) => s.group === 'partdesign').id`)));
+        has(await rightClick('[data-doc-tab]', 'document tab'), /tab\.closeOthers/, 'document tab');
+        has(await rightClick('[data-tree-obj]', 'tree row'), /obj\.task/, 'tree row');
+        has(await rightClick('.tree-scroll', 'tree'), /tree\.expandAll/, 'tree');
+        await W(app, `(() => { const o = doc.list()[0]; a.select([{ obj: o.name, sub: '' }]); return 1; })()`);
+        await sleep(200);
+        has(await rightClick('#right-panel .prop-row .prop-name', 'property'), /prop\.copyValue/, 'property');
+        has(await rightClick('#toolbar [data-command]', 'toolbar button'), /tools\.commandSearch/, 'toolbar button');
+        has(await rightClick('#menubar [data-menu]', 'menu bar'), /startTile\.run/, 'menu bar');
+        has(await rightClick('#statusbar', 'status bar'), /panel\.hide/, 'status bar');
+        has(await rightClick('[data-bottom-tab="report"]', 'bottom tab'), /panel\.hide/, 'bottom tab');
+        await W(app, `(() => { a.showBottom?.('report'); return 1; })()`);
+        has(await rightClick('#report-list', 'report'), /report\.copyAll/, 'report');
+        const text = await rightClick('.tree-search', 'search box');
+        has(text, /text\.paste/, 'search box');
+        has(text, /tree\.collapseAll/, 'search box');
+        // The entries work: cut the box's text to the clipboard, then paste it back.
+        const choose = async (selector, prefix) => {
+          const p = await app.main.center(selector);
+          await app.main.realClick(p.x, p.y, { button: 'right' });
+          await app.waitFrame('menu', 'true', 6000);
+          await app.frame('menu', `(() => { const b = document.querySelector('[data-id^="custom:${prefix}"]'); b.click(); return 1; })()`);
+          await sleep(400);
+        };
+        await W(app, `(() => { const s = document.querySelector('.tree-search'); s.focus(); s.value = 'Pad'; s.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+        await sleep(150);
+        await W(app, `(() => { const s = document.querySelector('.tree-search'); s.focus(); s.select(); return 1; })()`);
+        await choose('.tree-search', 'text.cut');
+        assert.equal(await W(app, `document.querySelector('.tree-search').value`), '', 'cut empties the box');
+        await choose('.tree-search', 'text.paste');
+        assert.equal(await W(app, `document.querySelector('.tree-search').value`), 'Pad', 'paste puts it back');
+        await W(app, `(() => { const s = document.querySelector('.tree-search'); s.value = ''; s.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+        has(await rightClick('#viewport-host canvas', '3D view'), /^(view\.|std\.)/, '3D view');
+        // A spreadsheet in the centre: cell commands.
+        await command(app, 'sheet.create');
+        await app.main.waitFor(`!document.querySelector('#sheet-host').hidden && Boolean(document.querySelector('td.sheet-cell'))`, { timeout: 8000 });
+        const cells = await rightClick('td.sheet-cell', 'spreadsheet');
+        has(cells, /sheet\.insertRows/, 'spreadsheet');
+        has(cells, /text\.copy/, 'spreadsheet');
+        has(await rightClick('[data-view-tab]:not([data-view-tab=""])', 'view tab'), /view\.closeView/, 'view tab');
+        // A popup window (settings) has its own menu too: none of the browser's.
+        await W(app, `(() => { w.popups.open('settings', { tab: 'general' }); return 1; })()`);
+        await app.waitFrame('settings');
+        await sleep(300);
+        const inPopup = JSON.parse(await app.main.eval(`(() => { const f = document.querySelector('.web-popup-settings iframe'); const r = f.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height - 30 }); })()`));
+        await app.main.realClick(inPopup.x, inPopup.y, { button: 'right' });
+        await sleep(250);
+        const popupMenu = JSON.parse(await app.frame('settings', `JSON.stringify([...document.querySelectorAll('.inline-context-menu .menu-item')].map((b) => b.dataset.id))`) ?? '[]');
+        assert.ok(popupMenu.includes('custom:text.copy'), `settings window menu: ${popupMenu.join(' ')}`);
+        await closeFrames(app);
+        await noErrorPopup(app, 'context menus');
+      }
     },
   },
 
@@ -463,6 +644,58 @@ export const cases = [
       if (pieces != null) assert.ok(pieces >= 6, `${pieces} solids`);
     },
   },
+  {
+    group: 'CSG script', name: 'the script editor types with auto-indent, previews with F5, animates $t and marks an error line',
+    async run(app) {
+      await fresh(app, 'scad');
+      const name = await W(app, `a.create('scad.code', { props: { Code: 'cube(1);' } })`);
+      await idle(app);
+      await W(app, `(api.editScadCode(${JSON.stringify(name)}), 1)`);
+      await app.main.waitFor(`Boolean(window.__myopencad.api.scadEditor())`, { timeout: 10000, message: 'the editor opened' });
+      // Real typing: select all, then the script line by line (Enter indents after {).
+      await press(app, '[data-scad-text]');
+      await app.main.key('a', 2);
+      for (const [k, line] of ['module bar(h) {', 'cube([2, 2, h]);', '}', 'translate([$t * 20, 0, 0]) bar(5);', '#translate([0, 10, 0]) cube(1);'].entries()) {
+        if (k) await app.main.key('Enter');
+        await app.main.type(line);
+      }
+      const typed = await W(app, `document.querySelector('[data-scad-text]').value`);
+      assert.ok(typed.startsWith('module bar(h) {\n  cube([2, 2, h]);'), `auto-indent: ${JSON.stringify(typed)}`);
+      await app.main.waitFor(`document.querySelectorAll('.scad-hl .tok-special').length >= 1 && document.querySelectorAll('.scad-gutter .ln').length === 5`, { timeout: 5000, message: 'colouring and line numbers' });
+      // F5: preview; the # object is drawn see-through red in the view.
+      await app.main.key('F5');
+      await idle(app);
+      await app.main.waitFor(`window.__myopencad.api.doc().get(${JSON.stringify(name)}).props.Code.includes('$t')`, { timeout: 10000, message: 'the code went into the object' });
+      await app.main.waitFor(`(window.__myopencad.api.result(${JSON.stringify(name)})?.overlays?.length ?? 0) === 1`, { timeout: 20000, message: 'the # object is an overlay' });
+      assert.equal(await W(app, `api.viewport.scene.getObjectByName('scad-overlays')?.children[0]?.userData.scadMark ?? null`), 'highlight');
+      // The far end of the moving bar (the # cube stays at x 0..1): 20·$t + 2.
+      const maxX = `(() => { const v = api.result(${JSON.stringify(name)})?.mesh?.vertices; if (!v) return null; let m = -Infinity; for (let i = 0; i < v.length; i += 3) m = Math.max(m, v[i]); return m; })()`;
+      const x0 = await W(app, maxX);
+      assert.ok(Math.abs(x0 - 2) < 1e-6, `at $t = 0 the bar ends at x = 2 (${x0})`);
+      // The animation panel: 4 steps, play a few frames, the part moves along x, pause.
+      await press(app, '[data-scad-act="animate"]');
+      assert.equal(await W(app, `document.querySelector('[data-scad-anim]').hidden`), false, 'the animation panel shows');
+      await W(app, `(() => { const s = document.querySelector('[data-scad-steps]'); s.value = '4'; s.dispatchEvent(new Event('change', { bubbles: true })); const f = document.querySelector('[data-scad-fps]'); f.value = '20'; f.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+      await press(app, '[data-scad-play]');
+      const seen = new Set();
+      for (let i = 0; i < 60 && seen.size < 3; i++) { const x = await W(app, maxX); if (x != null) seen.add(Math.round(x * 1000) / 1000); await sleep(50); }
+      await press(app, '[data-scad-play]');
+      await app.main.waitFor(`!window.__myopencad.api.scadEditor().anim.playing && !window.__myopencad.api.scadEditor().anim.busy`, { timeout: 15000, message: 'the animation paused' });
+      assert.ok(seen.size >= 3, `the geometry changes with $t: ${[...seen].join(', ')}`);
+      for (const x of seen) assert.ok([2, 7, 12, 17].some((v) => Math.abs(v - x) < 1e-3), `x = 20·$t + 2 at a frame of 4 steps (${x})`);
+      // A line with an error gets a gutter mark after F5, and the status names it.
+      await W(app, `(() => { const t = document.querySelector('[data-scad-text]'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return 1; })()`);
+      await app.main.key('Enter');
+      await app.main.type('cube(;');
+      await app.main.key('F5');
+      await idle(app);
+      await app.main.waitFor(`Boolean(document.querySelector('.scad-gutter .ln.mark.error[data-line="6"]'))`, { timeout: 15000, message: 'line 6 has an error mark' });
+      assert.match(await W(app, `document.querySelector('[data-scad-status]').textContent`), /line 6|줄 6/);
+      await press(app, '[data-scad-act="close"]');
+      assert.equal(await W(app, `api.scadEditor()`), null, 'the editor closed');
+      await noErrorPopup(app, 'script editor');
+    },
+  },
 
   // ───────────────────────── spreadsheet and expressions
   {
@@ -478,6 +711,34 @@ export const cases = [
       await idle(app);
       const len = await W(app, `doc.get(${JSON.stringify(box)}).props.Length`);
       assert.equal(len, 30, 'the box follows the cell');
+    },
+  },
+
+  {
+    group: 'spreadsheet', name: 'typed cells merge and split with real clicks on the toolbar',
+    async run(app) {
+      await fresh(app, 'spreadsheet');
+      await command(app, 'sheet.create');
+      await app.main.waitFor(`Boolean(document.querySelector('td.sheet-cell[data-cell="A1"]'))`, { timeout: 8000 });
+      const sheet = await W(app, `doc.list().find((o) => o.type === 'spreadsheet.sheet').name`);
+      await press(app, 'td.sheet-cell[data-cell="A1"]');
+      await app.main.type('Title');
+      await app.main.key('Enter');
+      await idle(app);
+      await sleep(150);
+      assert.equal(await W(app, `doc.get(${JSON.stringify(sheet)}).props.Cells.A1?.content`), 'Title');
+      await press(app, 'td.sheet-cell[data-cell="A1"]');
+      await press(app, 'td.sheet-cell[data-cell="C1"]', { modifiers: 8 });
+      await command(app, 'sheet.mergeCells');
+      await sleep(200);
+      const merged = await J(app, `(() => { const c = doc.get(${JSON.stringify(sheet)}).props.Cells; const td = document.querySelector('td.sheet-cell[data-cell="A1"]'); const b1 = document.querySelector('td.sheet-cell[data-cell="B1"]'); return { span: c.A1?.style?.colspan, dom: td.colSpan, hidden: getComputedStyle(b1).display === 'none', text: td.textContent }; })()`);
+      assert.deepEqual(merged, { span: 3, dom: 3, hidden: true, text: 'Title' });
+      await press(app, 'td.sheet-cell[data-cell="A1"]');
+      await command(app, 'sheet.splitCells');
+      await sleep(200);
+      const split = await J(app, `({ span: doc.get(${JSON.stringify(sheet)}).props.Cells.A1?.style?.colspan ?? null, dom: document.querySelector('td.sheet-cell[data-cell="A1"]').colSpan })`);
+      assert.deepEqual(split, { span: null, dom: 1 });
+      await noErrorPopup(app, 'merge cells');
     },
   },
 
@@ -502,7 +763,71 @@ export const cases = [
     },
   },
 
+  {
+    group: 'draft', name: 'a wire drawn with real clicks snaps its first point to the end of a line',
+    async run(app) {
+      await fresh(app, 'draft');
+      const line = await W(app, `(() => { let n; doc.transact('line', () => { n = doc.addObject('draft.wire', { props: { Points: [[0, 0, 0], [20, 0, 0]] } }).name; }); return n; })()`);
+      await W(app, `a.recompute().then(() => { w.viewport().setView('top', { animate: false, fit: true }); return 1; })`);
+      await idle(app);
+      await sleep(200);
+      await W(app, `(w.run('draft.wire'), 1)`);
+      await app.main.waitFor(`Boolean(document.querySelector('.draft-tool-hint'))`, { timeout: 8000 });
+      const at = (p, dx = 0, dy = 0) => J(app, `(() => { const vp = w.viewport(); const c = vp.canvas.getBoundingClientRect(); const s = vp.toScreen(${JSON.stringify(p)}); return { x: c.left + s.x + ${dx}, y: c.top + s.y + ${dy} }; })()`);
+      const near = await at([20, 0, 0], 3, -2);
+      await app.main.mouse('mouseMoved', near.x, near.y, { button: 'none' });
+      await sleep(80);
+      assert.match(await W(app, `document.querySelector('.draft-tool-hint').textContent`), /Endpoint|끝점/, 'the hint names the snap');
+      await app.main.realClick(near.x, near.y);
+      const free = await at([20, 15, 0]);
+      await app.main.realClick(free.x, free.y);
+      await sleep(100);
+      await app.main.key('Enter');
+      await idle(app);
+      await sleep(200);
+      const made = await lastObject(app);
+      assert.notEqual(made.name, line, 'a new wire');
+      assert.equal(made.type, 'draft.wire');
+      const pts = await J(app, `doc.get(${JSON.stringify(made.name)}).props.Points`);
+      assert.equal(pts.length, 2);
+      assert.ok(Math.abs(pts[0][0] - 20) < 1e-9 && Math.abs(pts[0][1]) < 1e-9, `first point ${pts[0]} is on the end of the line`);
+      assert.ok(Math.abs(pts[1][1] - 15) < 2, `second point ${pts[1]}`);
+      assert.equal(await W(app, `Boolean(document.querySelector('.draft-tool-hint'))`), false, 'the tool ended');
+      assert.deepEqual(await resultErrors(app), []);
+      await noErrorPopup(app, 'draw wire');
+    },
+  },
+
   // ───────────────────────── mesh and points
+  {
+    group: 'mesh', name: 'evaluate and repair counts a repeated facet and removes it through the form',
+    async run(app) {
+      await fresh(app, 'mesh');
+      const cube = await W(app, `a.create('mesh.cube')`);
+      await W(app, `a.recompute().then(() => 1)`);
+      await idle(app);
+      const bad = await W(app, `(() => {
+        const m = doc.results.get(${JSON.stringify(cube)}).mesh;
+        const T = new Uint32Array(m.triangles.length + 3); T.set(m.triangles); T.set(m.triangles.subarray(0, 3), m.triangles.length);
+        const b64 = (a) => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s); };
+        let n; doc.transact('bad mesh', () => { n = doc.addObject('mesh.feature', { props: { Mesh: { v: b64(Float32Array.from(m.vertices)), t: b64(T) } } }).name; });
+        return n; })()`);
+      await W(app, `a.recompute().then(() => { a.select([{ obj: ${JSON.stringify(bad)} }]); return 1; })`);
+      await idle(app);
+      await W(app, `(w.run('mesh.evaluateRepair'), 1)`);
+      await app.main.waitFor(`Boolean(document.querySelector('[data-task-ok]'))`, { timeout: 8000 });
+      const form = await J(app, `[...document.querySelectorAll('[data-task-field]')].map((e) => ({ key: e.dataset.taskField, on: e.checked, text: e.closest('label')?.textContent ?? '' }))`);
+      const dup = form.find((f) => f.key === 'duplicatedFacets');
+      assert.ok(dup && dup.on && /\(1\)/.test(dup.text), `the repeated facet is counted: ${JSON.stringify(dup)}`);
+      await press(app, '[data-task-ok]');
+      await idle(app);
+      await sleep(200);
+      const facets = await J(app, `doc.list().filter((o) => o.type === 'mesh.feature').map((o) => doc.results.get(o.name)?.mesh?.triangles?.length / 3)`);
+      assert.ok(facets.includes(12), `a repaired mesh of 12 facets: ${facets}`);
+      assert.deepEqual(await resultErrors(app), []);
+      await noErrorPopup(app, 'evaluate and repair');
+    },
+  },
   {
     group: 'mesh', name: 'shape to mesh, decimate and mesh to shape',
     async run(app) {
@@ -632,7 +957,7 @@ export const cases = [
     group: 'console', name: 'typing in the console runs a script against the document',
     async run(app) {
       await fresh(app, 'part');
-      await W(app, `(() => { w.state.bottomTab = 'console'; a.updateSettings({ showBottomPanel: true }); return 1; })()`);
+      await W(app, `(() => { w.state.bottomTab = 'console'; a.updateSettings({ showBottomPanel: true, consoleLanguage: 'js' }); return 1; })()`);
       await sleep(200);
       const hasInput = await W(app, `Boolean(document.querySelector('[data-console-input]'))`);
       if (!hasInput) await press(app, '[data-bottom-tab="console"]');
@@ -645,6 +970,191 @@ export const cases = [
       const v = await volume(app, (await lastObject(app)).name);
       assert.ok(Math.abs(v - (4 / 3) * Math.PI * 27) < 0.01, `sphere volume ${v}`);
       assert.match(await W(app, `document.querySelector('#report-list').textContent`), /part\.sphere/);
+    },
+  },
+  {
+    group: 'console', name: 'python console: switch the language, type a three-line script, the object is in the tree',
+    async run(app) {
+      await fresh(app, 'part');
+      await W(app, `(() => { w.state.bottomTab = 'console'; a.updateSettings({ showBottomPanel: true, consoleLanguage: 'js' }); return 1; })()`);
+      await sleep(200);
+      await app.main.waitFor(`Boolean(document.querySelector('[data-console-lang]'))`);
+      await press(app, '[data-console-lang]');
+      await app.main.waitFor(`Boolean(document.querySelector('[data-py-input]'))`, { timeout: 5000 });
+      assert.equal(await W(app, `w.state.settings.consoleLanguage`), 'python', 'the switch remembers Python in the settings');
+      await press(app, '[data-py-input]');
+      for (const line of ['doc = App.ActiveDocument', "box = doc.addObject('Part::Box', 'ScriptBox')", 'box.Length = 25; doc.recompute()']) {
+        await app.main.type(line);
+        await app.main.key('Enter');
+        await sleep(80);
+      }
+      // The first line loads Python (Pyodide, bundled with the app) — allow for it.
+      await app.main.waitFor(`Boolean(document.querySelector('#tree-host [data-tree-obj="ScriptBox"]'))`, { timeout: 120000 });
+      await app.main.waitFor(`window.__myopencad.api.doc().get('ScriptBox')?.props.Length === 25`, { timeout: 30000 });
+      await idle(app);
+      const v = await volume(app, 'ScriptBox');
+      assert.ok(Math.abs(v - 2500) < 1e-6, `box volume ${v}`);
+      const text = await W(app, `document.querySelector('#report-list').textContent`);
+      assert.match(text, />>> doc = App\.ActiveDocument/);
+      assert.doesNotMatch(text, /Traceback/);
+      assert.equal(await W(app, `document.querySelector('[data-py-input]').value`), '', 'the input is empty after the run');
+      await press(app, '[data-console-lang]');
+      await app.main.waitFor(`Boolean(document.querySelector('[data-console-input]')) && !document.querySelector('[data-py-input]')`, { timeout: 5000 });
+      await noErrorPopup(app, 'python console');
+    },
+  },
+  {
+    group: 'console', name: 'python macros: record as Python, list, edit with colours and run from the editor',
+    async run(app) {
+      await fresh(app, 'part');
+      await W(app, `(() => { a.updateSettings({ consoleLanguage: 'python' }); localStorage.removeItem('myopencad.python.store.v1'); return 1; })()`);
+      await command(app, 'macro.record');
+      await W(app, `a.create('part.cylinder', { props: { Radius: 4, Height: 7 } })`);
+      await command(app, 'macro.stop');
+      const stored = await J(app, `JSON.parse(localStorage.getItem('myopencad.python.store.v1') || '{}').macros || {}`);
+      const names = Object.keys(stored);
+      assert.equal(names.length, 1, 'the recorded macro is kept in browser storage');
+      assert.match(stored[names[0]], /addObject\('Part::Cylinder', 'Cylinder'\)/);
+      assert.match(stored[names[0]], /_obj\.Radius = 4/);
+      await command(app, 'macro.macros');
+      await app.main.waitFor(`document.querySelectorAll('.py-overlay .py-row').length === 1`, { timeout: 5000 });
+      await press(app, '.py-overlay .py-row [data-py-act="edit"]');
+      await app.main.waitFor(`Boolean(document.querySelector('.py-overlay [data-py-text]'))`, { timeout: 5000 });
+      assert.ok(await W(app, `document.querySelectorAll('.py-overlay .py-hl .py-keyword').length > 0`), 'keywords are coloured');
+      await W(app, `(() => { const ta = document.querySelector('.py-overlay [data-py-text]'); ta.value = "import App\\nb = App.ActiveDocument.addObject('Part::Box', 'EditorBox')\\nApp.ActiveDocument.recompute()\\n"; ta.dispatchEvent(new Event('input')); return 1; })()`);
+      await press(app, '.py-overlay [data-py-act="run"]');
+      await app.main.waitFor(`Boolean(window.__myopencad.api.doc().get('EditorBox'))`, { timeout: 60000 });
+      await press(app, '.py-overlay [data-py-act="save"]');
+      assert.match(await W(app, `Object.values(JSON.parse(localStorage.getItem('myopencad.python.store.v1')).macros)[0]`), /EditorBox/, 'Save writes the macro back');
+      await press(app, '.py-overlay [data-py-act="close"]');
+      assert.equal(await W(app, `Boolean(document.querySelector('.py-overlay'))`), false, 'the editor closes');
+      await W(app, `(() => { a.updateSettings({ consoleLanguage: 'js' }); localStorage.removeItem('myopencad.python.store.v1'); return 1; })()`);
+      await noErrorPopup(app, 'python macros');
+    },
+  },
+  {
+    group: 'console', name: 'python fallback without stack switching: the console script and a macro run on the main thread',
+    async run(app) {
+      await fresh(app, 'part');
+      // The switch the macOS / Linux engines take on their own (no JSPI, not cross-origin isolated).
+      await W(app, `(() => { localStorage.setItem('myopencad.python.runtime', 'inline'); api.python.restart(); w.state.bottomTab = 'console'; a.updateSettings({ showBottomPanel: true, consoleLanguage: 'python' }); localStorage.removeItem('myopencad.python.store.v1'); return 1; })()`);
+      try {
+        await app.main.waitFor(`Boolean(document.querySelector('[data-py-input]'))`, { timeout: 5000 });
+        await press(app, '[data-py-input]');
+        for (const line of ['doc = App.ActiveDocument', "box = doc.addObject('Part::Box', 'InlineBox')", 'box.Length = 25; doc.recompute()']) {
+          await app.main.type(line);
+          await app.main.key('Enter');
+          await sleep(80);
+        }
+        await app.main.waitFor(`Boolean(document.querySelector('#tree-host [data-tree-obj="InlineBox"]'))`, { timeout: 120000 });
+        await app.main.waitFor(`window.__myopencad.api.doc().get('InlineBox')?.props.Length === 25`, { timeout: 30000 });
+        assert.equal(await W(app, `api.python.runtime()`), 'inline', 'Python runs on the main thread');
+        await idle(app);
+        assert.ok(Math.abs((await volume(app, 'InlineBox')) - 2500) < 1e-6);
+        // A macro: prints around calls that wait (shapes, recompute) show once each, in order.
+        const macro = "import Part\nprint('macro start')\nc = Part.makeCylinder(2, 10)\nprint('cylinder', round(c.Volume, 3))\nPart.show(c, 'InlineCyl')\nApp.ActiveDocument.recompute()\nprint('macro end')\n";
+        await W(app, `(() => { localStorage.setItem('myopencad.python.store.v1', JSON.stringify({ macros: { 'inline.py': ${JSON.stringify(macro)} }, addons: {} })); return 1; })()`);
+        await W(app, `api.python.runMacroPath('browser:macros/inline.py', { ask: false }).then(() => 1)`);
+        await app.main.waitFor(`Boolean(window.__myopencad.api.doc().get('InlineCyl'))`, { timeout: 60000 });
+        const lines = await J(app, `w.state.report.map((r) => r.text).filter((t) => /^(macro start|cylinder|macro end)/.test(t))`);
+        assert.deepEqual(lines, ['macro start', `cylinder ${Math.round(Math.PI * 4 * 10 * 1000) / 1000}`, 'macro end']);
+        const text = await W(app, `document.querySelector('#report-list').textContent`);
+        assert.doesNotMatch(text, /Traceback|stack switching/);
+      } finally {
+        await W(app, `(() => { localStorage.removeItem('myopencad.python.runtime'); localStorage.removeItem('myopencad.python.store.v1'); api.python.restart(); a.updateSettings({ consoleLanguage: 'js' }); return 1; })()`);
+      }
+      await noErrorPopup(app, 'python fallback');
+    },
+  },
+  {
+    group: 'console', name: 'python add-ons: Stop does not run add-on scripts again; their command runs them once, quietly',
+    async run(app) {
+      await fresh(app, 'part');
+      const addon = "print('ADDON-INIT')\nclass Hello:\n    def GetResources(self):\n        return {'MenuText': 'Hello box'}\n    def Activated(self):\n        App.ActiveDocument.addObject('Part::Box', 'AddonBox')\n        App.ActiveDocument.recompute()\nGui.addCommand('E2E_Hello', Hello())\n";
+      const trusted = await J(app, `w.state.settings.trustedScriptFolders ?? []`);
+      await W(app, `(() => { localStorage.setItem('myopencad.python.store.v1', JSON.stringify({ macros: {}, addons: { 'hello.py': ${JSON.stringify(addon)} } })); a.updateSettings({ trustedScriptFolders: [...new Set([...(w.state.settings.trustedScriptFolders ?? []), 'browser:addons'])] }); return 1; })()`);
+      const inits = () => W(app, `w.state.report.filter((r) => r.text.includes('ADDON-INIT')).length`);
+      try {
+        const before = await inits();
+        assert.equal(await W(app, `api.python.loadAddons({ quiet: true })`), 1, 'the add-on script ran');
+        const runs = await W(app, `api.python.addonRuns()`);
+        assert.equal(await inits(), before + 1);
+        // Stop: the next Python is a new one; a console line must not run the add-on scripts again.
+        await W(app, `(() => { api.python.stop(); return 1; })()`);
+        await W(app, `api.python.run("print('after-stop')", { mode: 'console' }).then(() => 1)`);
+        assert.ok(await W(app, `w.state.report.some((r) => r.text === 'after-stop')`));
+        assert.equal(await W(app, `api.python.addonRuns()`), runs, 'a console run after Stop does not run add-on scripts');
+        assert.equal(await inits(), before + 1);
+        // The add-on command still works: its scripts run again once, without printing.
+        await W(app, `Promise.resolve(w.run('py.E2E_Hello')).then(() => 1)`);
+        await app.main.waitFor(`Boolean(window.__myopencad.api.doc().get('AddonBox'))`, { timeout: 60000 });
+        assert.equal(await W(app, `api.python.addonRuns()`), runs + 1);
+        assert.equal(await inits(), before + 1, 'the quiet run printed nothing');
+        await W(app, `Promise.resolve(w.run('py.E2E_Hello')).then(() => 1)`);
+        await app.main.waitFor(`window.__myopencad.api.doc().list().filter((o) => o.type === 'part.box').length === 2`, { timeout: 60000 });
+        assert.equal(await W(app, `api.python.addonRuns()`), runs + 1, 'registered once: the second use runs no script');
+      } finally {
+        await W(app, `(() => { localStorage.removeItem('myopencad.python.store.v1'); a.updateSettings({ trustedScriptFolders: ${JSON.stringify(trusted)} }); return 1; })()`);
+      }
+      await noErrorPopup(app, 'python add-ons');
+    },
+  },
+  {
+    group: 'console', name: 'python macros: sketch edits are recorded as addGeometry / addConstraint lines and replay to the same sketch',
+    async run(app) {
+      await fresh(app, 'part');
+      await W(app, `(() => { a.updateSettings({ consoleLanguage: 'python' }); localStorage.removeItem('myopencad.python.store.v1'); return 1; })()`);
+      await command(app, 'macro.record');
+      const name = await W(app, `a.create('sketch')`);
+      await W(app, `a.editSketch(${JSON.stringify(name)}).then(() => 1)`);
+      // Drawn in the sketcher: an L of two lines sharing a corner, horizontal / vertical, a length.
+      await W(app, `(() => { const ed = w.state.editing.editor; const s = ed.sketch;
+        s.entities.push({ id: 'pa', type: 'point', x: 0, y: 0 }, { id: 'pb', type: 'point', x: 20, y: 1 }, { id: 'pc', type: 'point', x: 21, y: 9 },
+          { id: 'la', type: 'line', p1: 'pa', p2: 'pb' }, { id: 'lb', type: 'line', p1: 'pb', p2: 'pc' });
+        s.constraints.push({ id: 'k1', type: 'horizontal', a: 'la' }, { id: 'k2', type: 'vertical', a: 'lb' }, { id: 'k3', type: 'distance', a: 'la', value: 30 });
+        ed.solve(); ed.commit('op.line'); return 1; })()`);
+      await W(app, `(() => { a.leaveSketch(true); return 1; })()`);
+      await command(app, 'macro.stop');
+      const stored = await J(app, `JSON.parse(localStorage.getItem('myopencad.python.store.v1') || '{}').macros || {}`);
+      const text = Object.values(stored)[0] ?? '';
+      assert.match(text, /_sketch\.addGeometry\(Part\.LineSegment\(/);
+      assert.match(text, /_sketch\.addConstraint\(Sketcher\.Constraint\('Distance', 0, 30\)\)/);
+      const original = await J(app, `doc.get(${JSON.stringify(name)}).props.Geometry`);
+      // Replayed into a new document: the same sketch.
+      await W(app, `(() => { a.newDocument(); return 1; })()`);
+      const r = await J(app, `await api.python.run(${JSON.stringify(text)}, { filename: 'recorded.py', fresh: true })`);
+      assert.equal(r?.ok, true, r?.error);
+      const replayed = await J(app, `doc.get(${JSON.stringify(name)})?.props.Geometry ?? null`);
+      const pts = (g) => g.entities.filter((e) => e.type === 'line').map((l) => [l.p1, l.p2].map((id) => g.entities.find((p) => p.id === id)).map((p) => [Math.round(p.x * 1e6) / 1e6, Math.round(p.y * 1e6) / 1e6]));
+      assert.deepEqual(pts(replayed), pts(original));
+      await W(app, `(() => { a.updateSettings({ consoleLanguage: 'js' }); localStorage.removeItem('myopencad.python.store.v1'); return 1; })()`);
+      await noErrorPopup(app, 'python sketch macro');
+    },
+  },
+  {
+    group: 'popups', name: 'settings: the scripts tab sets the console language and removes trusted locations',
+    async run(app) {
+      await fresh(app, 'part');
+      const before = await J(app, `{ lang: w.state.settings.consoleLanguage, trusted: w.state.settings.trustedScriptFolders ?? [] }`);
+      await W(app, `(() => { a.updateSettings({ consoleLanguage: 'js', trustedScriptFolders: ['browser:macros', 'browser:addons'] }); return 1; })()`);
+      try {
+        W(app, `Promise.resolve(w.run('std.settings')).then(() => 1)`);
+        await app.waitFrame('settings');
+        await app.frame('settings', `(() => { document.querySelector('[data-action="tab"][data-value="scripts"]').click(); return 1; })()`);
+        await sleep(150);
+        assert.equal(await app.frame('settings', `document.querySelectorAll('.trusted-row').length`), 2);
+        assert.ok(await app.frame('settings', `Boolean(document.querySelector('[data-setting="consoleLanguage"][data-value="python"]'))`));
+        await app.frame('settings', `(() => { document.querySelector('[data-setting="consoleLanguage"][data-value="python"]').click(); return 1; })()`);
+        await app.main.waitFor(`window.__myopencad.state.settings.consoleLanguage === 'python'`, { timeout: 5000 });
+        await app.frame('settings', `(() => { document.querySelector('.trusted-row [data-action="remove-trusted"][data-value="browser:macros"]').click(); return 1; })()`);
+        await app.main.waitFor(`JSON.stringify(window.__myopencad.state.settings.trustedScriptFolders) === '["browser:addons"]'`, { timeout: 5000 });
+        assert.equal(await app.frame('settings', `document.querySelectorAll('.trusted-row').length`), 1);
+        assert.equal(await app.frame('settings', `(() => { const b = document.querySelector('.popup-body'); return b ? b.scrollHeight <= b.clientHeight + 1 : true; })()`), true, 'the tab fits without scrolling');
+      } finally {
+        await closeFrames(app);
+        await W(app, `(() => { a.updateSettings({ consoleLanguage: ${JSON.stringify(before.lang)}, trustedScriptFolders: ${JSON.stringify(before.trusted)} }); return 1; })()`);
+      }
+      await noErrorPopup(app, 'settings scripts');
     },
   },
   {
@@ -728,7 +1238,7 @@ export const cases = [
     },
   },
   {
-    group: 'popups', name: "printing the user's guide opens the program's print window with the guide on sheets (nothing is printed)",
+    group: 'popups', name: "the user's guide is a window of its own with text size, language and print at the top; print opens the program's print window with the guide on sheets (nothing is printed)",
     async run(app) {
       await startFresh(app);
       await W(app, `Promise.resolve(api.openDocWindow('guide')).then(() => 1)`);
@@ -742,6 +1252,28 @@ export const cases = [
           await viewer.realClick(ko.x, ko.y);
           await viewer.waitFor(`(document.querySelector('.viewer-frame')?.dataset.url ?? '').endsWith('UsersGuide.html') && Boolean(document.querySelector('.viewer-frame').contentDocument?.querySelector('main h2'))`, { timeout: 15000 });
         }
+        // Text size at the top (real clicks): larger zooms the document, the number shows it, a click on it goes back.
+        const larger = await viewer.center('[data-viewer="font-larger"]');
+        await viewer.realClick(larger.x, larger.y);
+        await viewer.waitFor(`document.querySelector('.viewer-font-value')?.textContent === '110%' && getComputedStyle(document.querySelector('.viewer-frame').contentDocument.documentElement).zoom === '1.1'`, { timeout: 5000, message: 'the text got larger' });
+        const reset = await viewer.center('[data-viewer="font-reset"]');
+        await viewer.realClick(reset.x, reset.y);
+        await viewer.waitFor(`document.querySelector('.viewer-font-value')?.textContent === '100%'`, { timeout: 5000, message: 'the text size went back' });
+        // The top bar: text size, both languages and print are all there.
+        assert.deepEqual(JSON.parse(await viewer.eval(`JSON.stringify([...document.querySelectorAll('.viewer-bar [data-viewer]')].map((b) => b.dataset.viewer + (b.dataset.value ? ':' + b.dataset.value : '')).filter((n) => /^(font|lang|print)/.test(n)))`)), ['font-smaller', 'font-reset', 'font-larger', 'lang:ko', 'lang:en', 'print']);
+        // A right click on the text (a real press inside the document): the window's own menu, and it works.
+        const text = JSON.parse(await viewer.eval(`(() => { const f = document.querySelector('.viewer-frame'); const r = f.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + Math.min(r.height, innerHeight - r.top) / 2 }); })()`));
+        await viewer.realClick(text.x, text.y, { button: 'right' });
+        await viewer.waitFor(`Boolean(document.querySelector('.inline-context-menu'))`, { timeout: 5000, message: 'a right click opens the document menu' });
+        const entries = JSON.parse(await viewer.eval(`JSON.stringify([...document.querySelectorAll('.inline-context-menu .menu-item')].map((b) => ({ id: b.dataset.id, icon: b.querySelector('svg')?.dataset.icon })))`));
+        for (const id of ['text.copy', 'docWindow.find', 'docWindow.fontLarger', 'docWindow.language', 'docWindow.print']) assert.ok(entries.some((e) => e.id === `custom:${id}`), `${id} in the document menu`);
+        assert.equal(new Set(entries.map((e) => e.icon)).size, entries.length, 'no two entries share a picture');
+        const bigger = await viewer.center('.inline-context-menu [data-id="custom:docWindow.fontLarger"]');
+        await viewer.realClick(bigger.x, bigger.y);
+        await viewer.waitFor(`document.querySelector('.viewer-font-value')?.textContent === '110%' && !document.querySelector('.inline-context-menu')`, { timeout: 5000, message: 'Larger text from the menu' });
+        const back = await viewer.center('[data-viewer="font-reset"]');
+        await viewer.realClick(back.x, back.y);
+        await viewer.waitFor(`document.querySelector('.viewer-font-value')?.textContent === '100%'`, { timeout: 5000 });
         // The guide window's own print button (a real click): the print window opens in this tab, not the browser's dialog.
         const at = await viewer.center('[data-viewer="print"]');
         await viewer.realClick(at.x, at.y);
@@ -916,6 +1448,325 @@ export const cases = [
       await noErrorPopup(app, 'FEM sample');
     },
   },
+  {
+    group: 'FEM', name: 'linear buckling of a clamped column in the FEM worker: the first load factor matches Euler',
+    async run(app) {
+      await fresh(app, 'fem');
+      // A 10 × 10 × 200 mm steel column, clamped at the bottom, 1 kN pressing down on the top.
+      const box = await W(app, `(async () => { const b = doc.addObject('part.box', { props: { Length: 10, Width: 10, Height: 200 } }).name; await a.recompute(); api.select([b]); return b; })()`);
+      await command(app, 'fem.analysis');
+      const an = await W(app, `doc.list().find((o) => o.type === 'fem.analysis').name`);
+      assert.ok(an, 'an analysis');
+      await W(app, `(async () => {
+        const f = doc.results.get(${JSON.stringify(box)}).shape.faces.map((x, i) => [x, i]);
+        const face = (z) => 'Face' + (f.find(([x]) => { const [lo, hi] = x.boundingBox.bounds; return Math.abs(lo[2] - z) < 1e-6 && Math.abs(hi[2] - z) < 1e-6; })[1] + 1);
+        const add = (type, props) => { const o = doc.addObject(type, { props }); doc.setProp(${JSON.stringify(an)}, 'Group', [...doc.get(${JSON.stringify(an)}).props.Group, o.name]); };
+        doc.transact('setup', () => {
+          for (const o of doc.list()) {
+            if (o.type === 'fem.material') { doc.setProp(o.name, 'Source', 'Custom'); doc.setProp(o.name, 'YoungsModulus', 200000); doc.setProp(o.name, 'PoissonRatio', 0.3); }
+            if (o.type === 'fem.mesh') doc.setProp(o.name, 'ElementSize', 5);
+          }
+          add('fem.fixed', { References: [{ obj: ${JSON.stringify(box)}, subs: [face(0)] }] });
+          add('fem.force', { References: [{ obj: ${JSON.stringify(box)}, subs: [face(200)] }], Force: 1000, Direction: [0, 0, -1] });
+        });
+        await a.recompute();
+        return 1;
+      })()`);
+      await W(app, `(() => { api.select([${JSON.stringify(an)}]); return 1; })()`);
+      await command(app, 'fem.solverBuckling');
+      await command(app, 'fem.solve');
+      await app.main.waitFor(`(() => { const d = window.__myopencad.api.doc(); return d.list().some((o) => o.type === 'fem.result' && o.props.Data?.kind === 'buckling'); })()`, { timeout: 120000, message: 'the buckling result is stored' });
+      await idle(app);
+      const factors = await J(app, `doc.list().find((o) => o.type === 'fem.result' && o.props.Data?.kind === 'buckling').props.Data.summary.loadFactors`);
+      const euler = (Math.PI ** 2 * 200000 * (10 ** 4 / 12)) / (4 * 200 ** 2) / 1000;
+      assert.ok(Math.abs(factors[0] - euler) < 0.03 * euler, `first load factor ${factors[0]} vs ${euler.toFixed(4)}`);
+      assert.deepEqual(await resultErrors(app), []);
+      await noErrorPopup(app, 'FEM buckling');
+    },
+  },
+  {
+    group: 'FEM', name: 'the FEM solve runs in the worker: the result says so and the window keeps drawing frames meanwhile',
+    async run(app) {
+      await fresh(app, 'fem');
+      // A 20 × 20 × 240 mm steel column, clamped at the bottom, pushed sideways at the top: a few seconds of solving.
+      const box = await W(app, `(async () => { const b = doc.addObject('part.box', { props: { Length: 20, Width: 20, Height: 240 } }).name; await a.recompute(); api.select([b]); return b; })()`);
+      await command(app, 'fem.analysis');
+      const an = await W(app, `doc.list().find((o) => o.type === 'fem.analysis').name`);
+      await W(app, `(async () => {
+        const f = doc.results.get(${JSON.stringify(box)}).shape.faces.map((x, i) => [x, i]);
+        const face = (z) => 'Face' + (f.find(([x]) => { const [lo, hi] = x.boundingBox.bounds; return Math.abs(lo[2] - z) < 1e-6 && Math.abs(hi[2] - z) < 1e-6; })[1] + 1);
+        const add = (type, props) => { const o = doc.addObject(type, { props }); doc.setProp(${JSON.stringify(an)}, 'Group', [...doc.get(${JSON.stringify(an)}).props.Group, o.name]); };
+        doc.transact('setup', () => {
+          for (const o of doc.list()) if (o.type === 'fem.mesh') { doc.setProp(o.name, 'ElementSize', 4); doc.setProp(o.name, 'SecondOrder', true); }
+          add('fem.fixed', { References: [{ obj: ${JSON.stringify(box)}, subs: [face(0)] }] });
+          add('fem.force', { References: [{ obj: ${JSON.stringify(box)}, subs: [face(240)] }], Force: 500, Direction: [1, 0, 0] });
+        });
+        await a.recompute();
+        return 1;
+      })()`);
+      await W(app, `(() => { api.select([${JSON.stringify(an)}]); return 1; })()`);
+      await command(app, 'fem.solverStatic');
+      // A frame counter: the main thread draws while the worker solves.
+      await W(app, `(() => { window.__femFrames = 0; window.__femFramesOn = true; const f = () => { if (!window.__femFramesOn) return; window.__femFrames++; requestAnimationFrame(f); }; requestAnimationFrame(f); return 1; })()`);
+      await W(app, `(() => { window.__femT0 = performance.now(); window.__femF0 = window.__femFrames; w.run('fem.solve'); return 1; })()`);
+      await app.main.waitFor(`(() => { const d = window.__myopencad.api.doc(); return d.list().some((o) => o.type === 'fem.result' && o.props.Data?.summary); })()`, { timeout: 120000, message: 'the result is stored' });
+      const run = await J(app, `(() => { window.__femFramesOn = false; const s = doc.list().find((o) => o.type === 'fem.result').props.Data.summary; return { ranIn: s.ranIn, ms: s.ms, frames: window.__femFrames - window.__femF0, wall: performance.now() - window.__femT0 }; })()`);
+      assert.equal(run.ranIn, 'worker', `the solve ran in the ${run.ranIn} thread`);
+      // While the worker solved (run.ms) the window kept drawing: at least a frame every 100 ms on average.
+      assert.ok(run.frames >= Math.max(5, run.ms / 100), `${run.frames} frames in ${Math.round(run.wall)} ms (solve ${run.ms} ms)`);
+      assert.deepEqual(await resultErrors(app), []);
+      await noErrorPopup(app, 'FEM worker');
+    },
+  },
+
+  // ───────────────────────── render
+  {
+    group: 'render', name: 'the still life renders progressively in its result tab: a picture that is not blank, a quick preview, PNG bytes saved',
+    async run(app) {
+      await sample(app, 'render-still-life');
+      assert.deepEqual(await resultErrors(app), []);
+      const R = (expr) => J(app, `(() => { const r = window.__myopencadRender; return ${expr}; })()`);
+      // A small picture with a few samples (a software GPU traces slowly).
+      const project = await W(app, `(() => { const p = doc.list().find((o) => o.type === 'render.project').name; doc.transact('small', () => { doc.setProp(p, 'Width', 96); doc.setProp(p, 'Height', 64); doc.setProp(p, 'Samples', 4); doc.setProp(p, 'MaxBounces', 4); }); return p; })()`);
+      assert.ok(project, 'the sample has a render project');
+      await command(app, 'render.render');
+      await app.main.waitFor(`(() => { const j = window.__myopencadRender.currentJob(); return Boolean(j && (j.status === 'done' || j.status === 'error')); })()`, { timeout: 240000, message: 'the render finishes its samples' });
+      const job = await R(`({ status: r.currentJob().status, mode: r.currentJob().mode, count: r.currentJob().count, error: r.currentJob().error })`);
+      assert.equal(job.status, 'done', `render status (${job.error ?? ''})`);
+      assert.ok(job.count >= 4, `samples ${job.count}`);
+      assert.ok(await W(app, `Boolean(document.querySelector('#sheet-host .rv-stage canvas')) && !document.querySelector('#sheet-host').hidden`), 'the picture shows in the result tab');
+      const status = await W(app, `document.querySelector('.rv-status').textContent`);
+      assert.match(status, /4\/4/, `progress readout: ${status}`);
+      const stats = await R(`r.imageStats()`);
+      assert.deepEqual([stats.width, stats.height], [96, 64]);
+      assert.ok(stats.std > 3, `the picture is not blank (spread ${stats.std.toFixed(2)}, mean ${stats.mean.toFixed(1)}, ${job.mode})`);
+      assert.ok(stats.mean > 5 && stats.mean < 250, `not all black or white (${stats.mean.toFixed(1)})`);
+      // Saving goes through the app's save path: PNG bytes (the save itself is caught here).
+      await W(app, `(() => { api.__saveFile = api.saveFile; api.saveFile = async (name, data, mime) => { window.__renderSaved = { name, mime, size: data.length, head: Array.from(data.slice(0, 8)) }; return name; }; return 1; })()`);
+      try { await W(app, `Promise.resolve(w.run('render.saveImage', { format: 'png' })).then(() => 1)`); }
+      finally { await W(app, `(() => { api.saveFile = api.__saveFile; delete api.__saveFile; return 1; })()`); }
+      const saved = await J(app, `window.__renderSaved ?? null`);
+      assert.ok(saved, 'the picture was saved');
+      assert.match(saved.name, /\.png$/);
+      assert.deepEqual(saved.head, [137, 80, 78, 71, 13, 10, 26, 10], 'PNG signature');
+      assert.ok(saved.size > 200, `PNG size ${saved.size}`);
+      // The quick preview (rasterised) draws a picture too.
+      await W(app, `Promise.resolve(w.run('render.preview')).then(() => 1)`);
+      await app.main.waitFor(`(() => { const j = window.__myopencadRender.currentJob(); return Boolean(j && j.mode === 'preview' && j.status === 'done'); })()`, { timeout: 120000, message: 'the preview finishes' });
+      const pv = await R(`r.imageStats()`);
+      assert.ok(pv.std > 3, `the preview is not blank (spread ${pv.std.toFixed(2)})`);
+      await noErrorPopup(app, 'render');
+    },
+  },
+
+  {
+    group: 'render', name: 'a picture texture with face coordinates shows in the quick preview and the path tracer',
+    async run(app) {
+      await sample(app, 'render-still-life');
+      const R = (expr) => J(app, `(() => { const r = window.__myopencadRender; return ${expr}; })()`);
+      await W(app, `(() => { const p = doc.list().find((o) => o.type === 'render.project').name; doc.transact('small', () => { doc.setProp(p, 'Width', 96); doc.setProp(p, 'Height', 64); doc.setProp(p, 'Samples', 4); doc.setProp(p, 'MaxBounces', 3); }); return p; })()`);
+      const preview = async (what) => {
+        await W(app, `Promise.resolve(w.run('render.preview')).then(() => 1)`);
+        await app.main.waitFor(`(() => { const j = window.__myopencadRender.currentJob(); return Boolean(j && j.mode === 'preview' && (j.status === 'done' || j.status === 'error')); })()`, { timeout: 120000, message: `the preview finishes (${what})` });
+        assert.equal(await R(`r.currentJob().status`), 'done', what);
+        return R(`r.imageStats()`);
+      };
+      // Every render material plain white and opaque first (the same look but the picture), then the picture.
+      const n = await W(app, `(async () => {
+        const mats = doc.list().filter((o) => o.type === 'render.material');
+        doc.transact('white', () => { for (const m of mats) { doc.setProp(m.name, 'Preset', 'custom'); doc.setProp(m.name, 'Color', '#ffffff'); doc.setProp(m.name, 'Transmission', 0); doc.setProp(m.name, 'Projection', 'uv'); doc.setProp(m.name, 'TextureScale', 0.2); } });
+        await a.recompute();
+        return mats.length;
+      })()`);
+      assert.ok(n >= 1, 'the sample has render materials');
+      const plain = await preview('no picture');
+      // A black-and-white checker picture (8 × 8 squares) on every render material, by face coordinates, 20 mm tiles.
+      await W(app, `(async () => {
+        const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#000000' : '#ffffff'; g.fillRect(x * 8, y * 8, 8, 8); }
+        const url = c.toDataURL('image/png');
+        const mats = doc.list().filter((o) => o.type === 'render.material');
+        doc.transact('picture', () => { for (const m of mats) { doc.setProp(m.name, 'TextureData', url); doc.setProp(m.name, 'TextureImage', 'checker.png'); } });
+        await a.recompute();
+        return 1;
+      })()`);
+      assert.equal(await W(app, `doc.results.get(doc.list().find((o) => o.type === 'render.material').name).look.mapping`), 'uv');
+      const pictured = await preview('checker picture');
+      // Half the squares are black: the textured bodies come out darker.
+      assert.ok(pictured.mean < plain.mean - 2, `the preview changes with the picture (mean ${plain.mean.toFixed(1)} → ${pictured.mean.toFixed(1)}, spread ${plain.std.toFixed(1)} → ${pictured.std.toFixed(1)})`);
+      // The path tracer compiles its face-coordinate variant and traces it.
+      await command(app, 'render.render');
+      await app.main.waitFor(`(() => { const j = window.__myopencadRender.currentJob(); return Boolean(j && j.mode === 'pathTracer' && (j.status === 'done' || j.status === 'error')); })()`, { timeout: 240000, message: 'the path tracer finishes' });
+      const job = await R(`({ status: r.currentJob().status, error: r.currentJob().error })`);
+      assert.equal(job.status, 'done', `path tracer (${job.error ?? ''})`);
+      assert.ok((await R(`r.imageStats()`)).std > 3, 'the traced picture is not blank');
+      await noErrorPopup(app, 'render picture');
+    },
+  },
+
+  {
+    group: 'sheet metal', name: 'a base plate, a wall on an edge picked with the mouse, then unfold: the flat length is the sides plus the bend allowance',
+    async run(app) {
+      await fresh(app, 'sheetmetal');
+      // A 100 × 60 rectangle sketch on XY, selected, then the toolbar's base wall (task panel, OK).
+      const geometry = { entities: [{ id: 'O', type: 'point', x: 0, y: 0, fixed: true, origin: true },
+        ...[[0, 0], [100, 0], [100, 60], [0, 60]].map(([x, y], i) => ({ id: `q${i}`, type: 'point', x, y })),
+        ...[0, 1, 2, 3].map((i) => ({ id: `l${i}`, type: 'line', p1: `q${i}`, p2: `q${(i + 1) % 4}` }))], constraints: [] };
+      const sk = await W(app, `(async () => { const s = doc.addObject('sketch', { props: { MapMode: 'XY', Geometry: ${JSON.stringify(geometry)} } }); await a.recompute(); api.select([s.name]); return s.name; })()`);
+      await idle(app);
+      await command(app, 'sm.baseWall');
+      await taskOk(app);
+      const base = (await lastObject(app)).name;
+      assert.equal(await W(app, `doc.get(${JSON.stringify(base)}).type`), 'sm.baseWall');
+      assert.equal(await W(app, `doc.get(${JSON.stringify(base)}).props.Sketch`), sk);
+      await W(app, `(() => { api.select([]); w.viewport().setView('iso', { animate: false, fit: true }); return 1; })()`);
+      await sleep(500);
+      // The long top edge (along X) that faces the camera: its middle on screen, clicked with the mouse.
+      const target = await J(app, `(() => { const vp = w.viewport(); const r = vp.canvas.getBoundingClientRect(); const cam = vp.camera.position;
+        const edges = doc.results.get(${JSON.stringify(base)}).shape.edges.map((e) => [e.startPoint.toTuple(), e.endPoint.toTuple()]).filter(([p, q]) => Math.abs(p[2] - 2) < 1e-6 && Math.abs(q[2] - 2) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6 && Math.abs(Math.abs(p[0] - q[0]) - 100) < 1e-6);
+        const best = edges.map(([p, q]) => { const m = [(p[0] + q[0]) / 2, p[1], 2]; const out = p[1] < 30 ? -1 : 1; return { m, facing: out * (cam.y - m[1]) }; }).sort((x, y) => y.facing - x.facing)[0];
+        const s = vp.toScreen(new (cam.constructor)(...best.m)); return { x: r.left + s.x, y: r.top + s.y, m: best.m }; })()`);
+      await app.main.realClick(target.x, target.y);
+      await sleep(300);
+      const sel = await J(app, `w.state.selection`);
+      assert.equal(sel.length, 1, 'one pick');
+      assert.equal(sel[0].obj, base);
+      assert.match(sel[0].sub, /^Edge\d+$/, `an edge is picked (${sel[0].sub})`);
+      // Wall on the picked edge from the toolbar: 20 mm, bend radius 2, K 0.44 (the defaults).
+      await command(app, 'sm.wall');
+      await taskOk(app);
+      const wall = (await lastObject(app)).name;
+      assert.equal(await W(app, `doc.get(${JSON.stringify(wall)}).type`), 'sm.wall');
+      assert.deepEqual(await resultErrors(app), []);
+      const bends = await J(app, `doc.results.get(${JSON.stringify(wall)}).bends`);
+      assert.equal(bends.length, 1, 'one bend');
+      assert.equal(bends[0].up, true, 'a top edge bends up');
+      // Unfold the selected wall: the flat pattern's length across the bend.
+      await W(app, `(() => { api.select([${JSON.stringify(wall)}]); return 1; })()`);
+      await command(app, 'sm.unfold');
+      await taskOk(app);
+      const unfold = (await lastObject(app)).name;
+      assert.equal(await W(app, `doc.get(${JSON.stringify(unfold)}).type`), 'sm.unfold');
+      const flat = await J(app, `doc.results.get(${JSON.stringify(unfold)}).flat`);
+      const allowance = (Math.PI / 180) * 90 * (2 + 0.44 * 2);
+      assert.ok(Math.abs(flat.length - (60 + allowance + 20)) < 1e-6, `flat length ${flat.length} (expected ${60 + allowance + 20})`);
+      assert.ok(Math.abs(flat.width - 100) < 1e-6, `flat width ${flat.width}`);
+      assert.deepEqual(await resultErrors(app), []);
+      await noErrorPopup(app, 'sheet metal');
+    },
+  },
+
+  // ───────────────────────── image, plot, add-ons
+  {
+    group: 'image', name: 'an image plane imported from the toolbar is scaled by two clicks on it and a typed distance',
+    async run(app) {
+      await fresh(app, 'image');
+      // The file dialog answers with a 200 × 100 PNG drawn here.
+      await W(app, `(async () => {
+        const c = document.createElement('canvas'); c.width = 200; c.height = 100;
+        const g = c.getContext('2d'); g.fillStyle = '#f4f1e8'; g.fillRect(0, 0, 200, 100); g.strokeStyle = '#1d3f8f'; g.lineWidth = 4; g.strokeRect(10, 10, 180, 80);
+        const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        w.__openFiles = api.openFiles; api.openFiles = async () => [{ name: 'plan.png', bytes }];
+        return 1; })()`);
+      try {
+        await command(app, 'image.import');
+        await taskOk(app);
+      } finally { await W(app, `(() => { api.openFiles = w.__openFiles; return 1; })()`); }
+      const plane = await lastObject(app);
+      assert.equal(plane.type, 'image.plane');
+      const p = await J(app, `doc.get(${JSON.stringify(plane.name)}).props`);
+      assert.equal(p.PixelWidth, 200); assert.equal(p.PixelHeight, 100);
+      assert.ok(Math.abs(p.Height * 2 - p.Width) < 1e-4, `in proportion: ${p.Width} × ${p.Height}`);
+      assert.match(p.ImageData, /^data:image\/png;base64,/);
+      assert.ok(await W(app, `Boolean(w.viewport().bodies.get(${JSON.stringify(plane.name)}))`), 'drawn in the 3D view');
+      // Scale: two clicks 20 mm apart on the picture, then 60 mm typed → three times as big.
+      await W(app, `(() => { w.viewport().setView('top', { animate: false, fit: true }); return 1; })()`);
+      await sleep(400);
+      const at = (x, y) => J(app, `(() => { const vp = w.viewport(); const c = vp.canvas.getBoundingClientRect(); const s = vp.toScreen(new (vp.camera.position.constructor)(${x}, ${y}, 0)); return { x: c.left + s.x, y: c.top + s.y }; })()`);
+      const a1 = await at(-10, 0); const b1 = await at(10, 0);
+      await command(app, 'image.scale');
+      await app.main.realClick(a1.x, a1.y);
+      await sleep(250);
+      await app.main.realClick(b1.x, b1.y);
+      await app.waitFrame('prompt');
+      const shown = Number(await app.frame('prompt', `document.querySelector('input').value`));
+      assert.ok(Math.abs(shown - 20) < 0.5, `measured ${shown} mm between the clicks`);
+      await app.frame('prompt', `(() => { const i = document.querySelector('input'); i.value = String(${shown} * 3); i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('[data-ok], .primary').click(); return 1; })()`);
+      await app.main.waitFor(`Math.abs(window.__myopencad.api.doc().get(${JSON.stringify(plane.name)}).props.Width - ${p.Width * 3}) < 1e-3`, { timeout: 8000 })
+        .catch(async () => { throw new Error(`width ${await W(app, `doc.get(${JSON.stringify(plane.name)}).props.Width`)} (expected ${p.Width * 3})`); });
+      const q = await J(app, `doc.get(${JSON.stringify(plane.name)}).props`);
+      assert.ok(Math.abs(q.Height - p.Height * 3) < 1e-3, `height ${q.Height}`);
+      // The first click stays on the same spot of the picture: the centre moved away from it by 3×.
+      assert.ok(Math.abs(q.Placement.base[0] - (-10 + (0 - -10) * 3)) < 0.5, `centre x ${q.Placement.base[0]}`);
+      assert.deepEqual(await resultErrors(app), []);
+      await noErrorPopup(app, 'image');
+    },
+  },
+  {
+    group: 'plot', name: 'a chart from a picked spreadsheet range draws one path per series and follows the cells',
+    async run(app) {
+      await fresh(app, 'plot');
+      const sheet = await W(app, `a.create('spreadsheet.sheet')`);
+      await W(app, `(() => { const o = doc.get(${JSON.stringify(sheet)}); doc.transact('cells', () => { const cells = { ...(o.props.Cells ?? {}) };
+        const put = (k, v) => { cells[k] = { content: String(v) }; };
+        put('A1', 'x'); put('B1', 'square'); put('C1', 'twice');
+        for (let i = 0; i < 6; i++) { put('A' + (i + 2), i); put('B' + (i + 2), i * i); put('C' + (i + 2), 2 * i); }
+        doc.setProp(${JSON.stringify(sheet)}, 'Cells', cells); }); return 1; })()`);
+      await W(app, `a.recompute().then(() => { api.openSheet(${JSON.stringify(sheet)}); return 1; })`);
+      await idle(app);
+      await app.main.waitFor(`Boolean(document.querySelector('td[data-cell="A2"]'))`, { timeout: 8000 });
+      // Pick A2:C7 with the mouse (click, then Shift+click).
+      await press(app, 'td[data-cell="A2"]');
+      await press(app, 'td[data-cell="C7"]', { modifiers: 8 });
+      await command(app, 'plot.fromSheet');
+      const values = await J(app, `w.state.task?.values ?? null`);
+      assert.equal(values?.xRange, 'A2:A7', `x range ${JSON.stringify(values)}`);
+      assert.equal(values?.yRange, 'B2:B7, C2:C7');
+      await taskOk(app);
+      await app.main.waitFor(`document.querySelectorAll('.pl-stage svg .plot-series').length === 2`, { timeout: 10000 })
+        .catch(async () => { throw new Error(`series paths: ${await W(app, `document.querySelectorAll('.pl-stage svg .plot-series').length`)}`); });
+      const paths = await J(app, `[...document.querySelectorAll('.pl-stage svg .plot-series')].map((p) => ({ name: p.dataset.name, points: (p.getAttribute('d').match(/[ML]/g) ?? []).length }))`);
+      assert.deepEqual(paths.map((x) => x.points), [6, 6], 'six points each');
+      assert.ok(await W(app, `document.querySelectorAll('.pl-stage svg .tick-x').length >= 3`), 'x ticks');
+      assert.match(await W(app, `document.querySelector('.pl-stage svg .plot-legend')?.dataset.count ?? ''`), /^2$/);
+      // A cell changes: the chart follows.
+      const chart = (await objects(app)).find((o) => o.type === 'plot.chart').name;
+      await W(app, `(() => { const o = doc.get(${JSON.stringify(sheet)}); doc.transact('cell', () => doc.setProp(${JSON.stringify(sheet)}, 'Cells', { ...o.props.Cells, B7: { content: '50' } })); return a.recompute().then(() => 1); })()`);
+      await idle(app);
+      assert.equal(await W(app, `doc.results.get(${JSON.stringify(chart)}).chart.series[0].y[5]`), 50);
+      assert.deepEqual(await resultErrors(app), []);
+      await noErrorPopup(app, 'plot');
+    },
+  },
+  {
+    group: 'add-ons', name: 'a built-in add-on installed from the manager runs from its toolbar command after trust',
+    async run(app) {
+      await fresh(app, 'draft');
+      await W(app, `(() => { if (api.addons.installed()['text-on-path']) return api.addons.uninstall('text-on-path').then(() => 1); return 1; })()`);
+      await W(app, `(() => { a.updateSettings({ trustedScriptFolders: (w.state.settings.trustedScriptFolders ?? []).filter((k) => k !== 'addon:builtin') }, { quiet: true }); return 1; })()`);
+      await command(app, 'tools.addonManager');
+      await app.main.waitFor(`Boolean(document.querySelector('.addon-manager [data-addon="text-on-path"]'))`, { timeout: 8000 });
+      const rows = await W(app, `document.querySelectorAll('.addon-manager [data-addon]').length`);
+      assert.ok(rows >= 6, `${rows} add-ons listed`);
+      await press(app, '.addon-manager [data-addon="text-on-path"] [data-addon-act="install"]');
+      await app.main.waitFor(`Boolean(document.querySelector('.addon-manager [data-addon="text-on-path"] [data-addon-act="uninstall"]'))`, { timeout: 8000 });
+      await press(app, '.addon-manager [data-addon-act="close"]');
+      await app.main.waitFor(`Boolean(document.querySelector('#toolbar [data-command="addon.text-on-path"]'))`, { timeout: 8000 })
+        .catch(() => { throw new Error('no toolbar button for the add-on'); });
+      await press(app, '#toolbar [data-command="addon.text-on-path"]');
+      await app.waitFrame('confirm');
+      await app.frame('confirm', `(() => { const b = [...document.querySelectorAll('button')].find((x) => /trust|믿고/i.test(x.textContent)); b.click(); return 1; })()`);
+      await app.main.waitFor(`window.__myopencad.api.doc().list().filter((o) => o.type === 'draft.shapeString').length === 9`, { timeout: 20000 })
+        .catch(async () => { throw new Error(`letters: ${await W(app, `doc.list().map((o) => o.type).join(', ')`)}`); });
+      await idle(app);
+      assert.ok((await J(app, `w.state.settings.trustedScriptFolders`)).includes('addon:builtin'), 'the answer is kept');
+      assert.deepEqual(await resultErrors(app), []);
+      await noErrorPopup(app, 'add-on');
+      await W(app, `api.addons.uninstall('text-on-path').then(() => 1)`);
+      assert.equal(await W(app, `Boolean(document.querySelector('#toolbar [data-command="addon.text-on-path"]'))`), false, 'gone after uninstall');
+    },
+  },
 
   // ───────────────────────── samples
   {
@@ -954,4 +1805,6 @@ export const cases = [
       await noErrorPopup(app, 'tutorial');
     },
   },
+  ...drawingBimCamCases({ W, J, press, fresh, sample, idle, taskOk, resultErrors, noErrorPopup }),
+  ...partSketcherCases({ W, J, press, fresh, idle, taskOk, resultErrors, noErrorPopup }),
 ];

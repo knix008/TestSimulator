@@ -29,7 +29,8 @@ Windows · macOS · Linux · 웹에서 쓰는 **파라메트릭 3D CAD** 프로�
 
 - 워크벤치마다 바뀌는 2줄 도구 모음(창을 좁혀도 잘리지 않음), 모든 명령에 서로 다른 컬러 아이콘, 모델 트리·속성 편집기·작업 패널·보고서·콘솔.
 - 3D 보기: 회전·이동·확대, 표준 보기·뷰 큐브, 음영·모서리·와이어·숨은선 표시, 면·모서리·꼭짓점 고르기, 거리·각도·질량 특성 측정.
-- 시작 화면(새로 만들기·최근 파일·예제 56개·움직이는 배경), 따라 하기 둘러보기(F11), 테마, 한국어/영어(국기 단추), 설정 창.
+- 시작 화면(새로 만들기·최근 파일·예제 84개·움직이는 배경 24가지: 회전하는 와이어프레임·설계 도면·가공 경로·메시 물결 등), 따라 하기 둘러보기(F11), 테마, 한국어/영어(국기 단추), 설정 창.
+- 어디를 오른쪽 단추로 누르든 그 자리에 맞는 우클릭 메뉴(3D 뷰·트리·문서 탭·속성·보고서·글자 칸·스프레드시트·도면·시작 화면 타일·설명서 창·팝업 창). 메뉴 항목마다 그림이 다릅니다.
 - 사용 설명서·튜토리얼은 별도 문서 창에서 열리고, 인쇄는 3D 보기·도면 페이지·문서 모두 프로그램의 독립 인쇄 창(프린터·용지·여백·미리보기)을 씁니다.
 
 ## 빠른 시작
@@ -125,7 +126,7 @@ SHKWON (knix008@naver.com)
 
 - **Modelling** — every dimension is a property bound by expressions (`=Box.Length * 2`, units, functions, spreadsheet aliases) and recomputed through the dependency graph; Part primitives and booleans; a Sketcher with geometric and dimensional constraints and degrees of freedom; Part Design bodies with pads, pockets, holes, lofts, pipes, patterns and datums; a SCAD-language CSG interpreter with a customizer; spreadsheets; surfaces; 2D drafting.
 - **Design tools** — assemblies with ten joint kinds, a solver, animation, exploded views, BOM and interference checks; technical drawings with projection groups, sections, details, model-driven dimensions, annotations, title blocks and SVG/DXF/PDF output; BIM with walls, openings, roofs, stairs, spaces, schedules and IFC2X3/IFC4; CAM with toolpaths, dressups, simulation, cycle time and G-code; FEM static, frequency and thermal analysis; materials, inspection, reverse engineering and a 6-axis robot.
-- **UI** — two toolbar rows per workbench that are never clipped, a distinct colour icon for every command, model tree, property editor, task panel, report and console; start page with 56 samples; guided tour (F11); themes; Korean/English with flag buttons; document windows for the user's guide and tutorial; every print goes through the program's own print window.
+- **UI** — two toolbar rows per workbench that are never clipped, a distinct colour icon for every command, model tree, property editor, task panel, report and console; start page with 84 samples; guided tour (F11); themes; Korean/English with flag buttons; document windows for the user's guide and tutorial; every print goes through the program's own print window.
 
 ```bash
 npm install

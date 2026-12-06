@@ -9,6 +9,9 @@
 //   app, popup, viewer    — each window's own entry module (main.js loads one of them), left to Rollup.
 export function chunkOf(id) {
   const file = id.replace(/\\/g, '/');
+  // Vite's dynamic-import helper: left to Rollup it can land in 'cad', and then the entry loads 'cad' first,
+  // 'shared' runs before 'cad' (they import each other) and reads its constants too early.
+  if (file.includes('vite/preload-helper')) return 'vendor';
   if (file.includes('/node_modules/replicad-opencascadejs/')) return undefined;
   if (file.includes('/node_modules/replicad/')) return 'kernel';
   if (file.includes('/node_modules/three/examples/')) return 'three-extras';

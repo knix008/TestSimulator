@@ -1,0 +1,20 @@
+// Icons of the CSG script editor (24x24 stroke drawings in currentColor): preview, render, animation, export,
+// library folders, linked files, find, go to line, comments and the language cheat sheet.
+export default {
+  scadPreview: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M17 3l2 2 3-3" opacity="0.7"/>',
+  scadRender: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/><path d="M8 5.2l8 4.6" opacity="0.5"/>',
+  scadAnimate: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M3 15h18" opacity="0.5"/><path d="M10 9.5v5l4-2.5z" fill="currentColor"/>',
+  scadExportResult: '<path d="M4 15V7l6-3 6 3v4"/><path d="M4 7l6 3 6-3M10 10v8l-6-3"/><path d="M14 18h7M18.5 15.5L21 18l-2.5 2.5"/>',
+  scadLibrary: '<path d="M4 4h4v16H4zM9 4h4v16H9z"/><path d="M14.5 5.2l3.8-1 4 15.4-3.8 1z"/><path d="M5 8h2M10 8h2" opacity="0.6"/>',
+  scadLinkFile: '<path d="M6 3h8l4 4v6"/><path d="M6 3v18h6"/><path d="M14 3v4h4" opacity="0.6"/><path d="M15 17a2.5 2.5 0 0 1 2.5-2.5H19a2.5 2.5 0 0 1 0 5h-.5M21 19a2.5 2.5 0 0 1-2.5 2.5H17a2.5 2.5 0 0 1 0-5h.5"/>',
+  scadFind: '<path d="M4 5h9M4 9h6M4 13h5" opacity="0.6"/><circle cx="15.5" cy="13.5" r="4"/><path d="M18.5 16.5L22 20"/>',
+  scadGotoLine: '<path d="M7 4v16"/><path d="M3 7h2M3 12h2M3 17h2" opacity="0.6"/><path d="M10 12h10M17 9l3 3-3 3"/>',
+  scadComment: '<path d="M8 4L5 20M13 4l-3 16"/><path d="M15 9h6M15 13h5M15 17h6" opacity="0.6"/>',
+  scadFindPrev: '<circle cx="14" cy="10" r="5"/><path d="M17.5 13.5L21 17"/><path d="M8 18H3M5.5 15.5L3 18l2.5 2.5"/>',
+  scadFindNext: '<circle cx="10" cy="10" r="5"/><path d="M13.5 13.5L17 17"/><path d="M14 20h7M18.5 17.5L21 20l-2.5 2.5"/>',
+  scadReplaceAll: '<path d="M3 5h7M3 9h5" opacity="0.6"/><path d="M14 4h7v5h-7zM14 13h7v5h-7z"/><path d="M6 13v4a2 2 0 0 0 2 2h3M9.5 17L11 19l-1.5 2"/>',
+  scadMatchCase: '<path d="M3 18l4-12 4 12M4.5 14h5"/><path d="M14 11.5a3 3 0 1 1 0 4.5M20 10v8"/><circle cx="17" cy="14.5" r="3"/>',
+  scadFrames: '<rect x="3" y="6" width="13" height="12" rx="1.5"/><path d="M7 3h13a1 1 0 0 1 1 1v12" opacity="0.6"/><path d="M5 15l3-4 3 3 2-2 2 3" opacity="0.8"/>',
+  scadVideo: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3z"/><circle cx="8" cy="12" r="1.5" fill="currentColor"/>',
+  scadCheatSheet:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l-2 2 2 2M12 8l2 2-2 2"/><path d="M8 16h8" opacity="0.6"/>',
+};

@@ -11,9 +11,10 @@ import { placementFromFrame } from '../core/placement.js';
 import { defineCommand, defineWorkbench } from './registry.js';
 import {
   RENDER_PRESETS, PRESET_IDS, VALUE_PRESETS, presetProps, lookOfRenderMaterial, lookOfMaterial, defaultLook, PATTERNS, BACKGROUNDS, GROUNDS, RENDER_MODES, CAMERA_SOURCES,
-  SUN_MODES, PROJECTIONS, LIGHT_TYPES, RENDER_TYPES, lightSpec, lightGizmo, cameraSpec, cameraGizmo, projectSun, projectSettings,
+  SUN_MODES, PROJECTIONS, LIGHT_TYPES, RENDER_TYPES, POWER_SCALE, lightSpec, lightGizmo, cameraSpec, cameraGizmo, projectSun, projectSettings,
 } from './render-lib.js';
 import { materialObjectOf } from './material-lib.js';
+import { PROJECTIONS as TEXTURE_PROJECTIONS } from '../view/pt/projection.js';
 import {
   RenderView, startRender, stopRender, isRendering, hasImage, saveImage, copyImage, printImage, turntable, loadEnvironmentImage, loadTextureImage, openProject, viewCameraSpec, IMAGE_TYPES,
 } from '../ui/render-view.js';
@@ -31,6 +32,10 @@ const MODE_LABELS = labels({ pathTracer: ['경로 추적 (사진 품질)', 'Path
 const SOURCE_LABELS = labels({ view: ['현재 3D 보기', 'Current 3D view'], camera: ['저장한 카메라', 'Saved camera'] });
 const SUN_LABELS = labels({ time: ['날짜·시각·위치', 'Date, time and place'], angles: ['방위각·고도', 'Azimuth and elevation'] });
 const PROJECTION_LABELS = labels({ perspective: ['원근', 'Perspective'], orthographic: ['평행', 'Orthographic'] });
+const TEXTURE_PROJECTION_LABELS = labels({
+  uv: ['면 좌표 (없으면 세 방향)', 'Face coordinates (else three sides)'], triplanar: ['세 방향 투영', 'Three sides (triplanar)'],
+  box: ['상자 투영', 'Box'], cylindrical: ['원통 투영 (Z 축)', 'Cylinder (Z axis)'], spherical: ['구면 투영', 'Sphere'], planar: ['평면 투영 (위에서)', 'Plane (from above)'],
+});
 const PRESET_LABELS = Object.fromEntries(PRESET_IDS.map((id) => [id, { ko: RENDER_PRESETS[id].ko, en: RENDER_PRESETS[id].en }]));
 const PATTERN_LABELS = labels({ none: ['없음', 'None'], wood: ['나뭇결', 'Wood grain'], brushed: ['헤어라인', 'Brushed lines'], checker: ['체크무늬', 'Checker'], carbon: ['탄소 섬유 짜임', 'Carbon weave'], cast: ['주물 표면', 'Cast surface'] });
 
@@ -108,6 +113,7 @@ defineType('render.material', {
     P('TextureImage', 'string', '', L('텍스처 그림', 'Texture picture', 'Texture', { readOnly: true, tip: { ko: '텍스처 그림 불러오기 명령으로 고릅니다(기본 색에 곱해짐)', en: 'Chosen with Load texture picture (multiplies the base colour)' } })),
     P('TextureData', 'data', '', L('텍스처 데이터', 'Texture data', 'Texture', { hidden: true })),
     P('TextureScale', 'float', 1, L('텍스처 크기 (UV 배율)', 'Texture size (UV scale)', 'Texture', { min: 0.01, max: 100, step: 0.1, tip: { ko: '1 = 무늬·그림 한 장이 약 100 mm', en: '1 = one tile of pattern or picture is about 100 mm' } })),
+    P('Projection', 'enum', 'triplanar', L('텍스처 투영', 'Texture projection', 'Texture', { options: TEXTURE_PROJECTIONS, optionLabels: TEXTURE_PROJECTION_LABELS, tip: { ko: '무늬·그림을 입히는 방법: 면 좌표는 평면·원통 면의 자체 좌표(나머지 면은 세 방향)', en: 'How patterns and pictures are laid on: face coordinates follow plane and cylinder faces (other faces use three sides)' } })),
   ],
   children: () => [],
   build: (o, ctx) => {
@@ -150,7 +156,7 @@ defineType('render.spotLight', {
 defineType('render.areaLight', {
   wb: 'render', icon: 'renderAreaLight', ko: '면 조명', en: 'Area light', base: 'AreaLight',
   tipKo: '배치의 -Z 쪽으로 빛나는 사각형 조명판(소프트박스). 넓을수록 그림자가 부드럽습니다.', tipEn: 'A rectangular panel (soft box) shining toward its placement’s −Z; the larger, the softer the shadows.',
-  props: [ON, COLOR, P('Power', 'float', 500, L('세기 (W)', 'Power (W)', 'Light', { min: 0, max: 1e7, step: 10 })),
+  props: [ON, COLOR, P('Power', 'float', 100, L('세기 (W)', 'Power (W)', 'Light', { min: 0, max: 1e7, step: 10 })),
     P('Width', 'length', 200, L('너비', 'Width', 'Light', { min: 0.1 })), P('Height', 'length', 200, L('높이', 'Height', 'Light', { min: 0.1 }))],
   build: lightBuild,
 });
@@ -235,6 +241,9 @@ function modelBox(app) {
 }
 
 const round = (v) => Math.round(v * 1000) / 1000;
+/** A light's power (W) that gives about `irradiance` (the sun's is about 3) on the model `distance` mm away. */
+const powerFor = (kind, distance, irradiance = 2.5) => Math.max(1, Math.round((irradiance * (kind === 'area' ? Math.PI : 4 * Math.PI) * distance * distance) / POWER_SCALE));
+const dist = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 /** A placement at `origin` whose local −Z points at `target`. */
 function aimed(origin, target) {
   const d = origin.map((v, i) => v - target[i]);
@@ -297,17 +306,17 @@ defineCommand('render.material', {
 defineCommand('render.pointLight', {
   icon: 'renderPointLight', ko: '점 조명', en: 'Point light', tipKo: '모델 위 앞쪽에 전구 같은 점 조명을 놓습니다.', tipEn: 'Places a bulb-like point light above and in front of the model.',
   enabled: (app) => app.hasDoc(),
-  run: async (app) => { const b = modelBox(app); const p = [b.centre[0] - b.size * 0.5, b.centre[1] - b.size * 0.7, b.max[2] + b.size * 0.6]; return makeMember(app, 'render.pointLight', { Placement: { base: p.map(round), axis: [0, 0, 1], angle: 0 }, Power: round(500 * (b.size / 150) ** 2) }); },
+  run: async (app) => { const b = modelBox(app); const p = [b.centre[0] - b.size * 0.5, b.centre[1] - b.size * 0.7, b.max[2] + b.size * 0.6]; return makeMember(app, 'render.pointLight', { Placement: { base: p.map(round), axis: [0, 0, 1], angle: 0 }, Power: powerFor('point', dist(p, b.centre)) }); },
 });
 defineCommand('render.spotLight', {
   icon: 'renderSpotLight', ko: '스폿 조명', en: 'Spot light', tipKo: '모델을 비추는 스폿 조명을 놓습니다.', tipEn: 'Places a spot light aimed at the model.',
   enabled: (app) => app.hasDoc(),
-  run: async (app) => { const b = modelBox(app); const p = [b.centre[0] + b.size * 0.6, b.centre[1] - b.size * 0.6, b.max[2] + b.size * 0.8]; return makeMember(app, 'render.spotLight', { Placement: aimed(p, b.centre), Power: round(800 * (b.size / 150) ** 2) }); },
+  run: async (app) => { const b = modelBox(app); const p = [b.centre[0] + b.size * 0.6, b.centre[1] - b.size * 0.6, b.max[2] + b.size * 0.8]; return makeMember(app, 'render.spotLight', { Placement: aimed(p, b.centre), Power: powerFor('spot', dist(p, b.centre), 3) }); },
 });
 defineCommand('render.areaLight', {
   icon: 'renderAreaLight', ko: '면 조명', en: 'Area light', tipKo: '모델 위에 모델을 향한 사각형 조명판(소프트박스)을 놓습니다.', tipEn: 'Places a rectangular soft box above the model, facing it.',
   enabled: (app) => app.hasDoc(),
-  run: async (app) => { const b = modelBox(app); const p = [b.centre[0] - b.size * 0.3, b.centre[1] - b.size * 0.4, b.max[2] + b.size * 0.7]; const s = round(b.size * 0.6); return makeMember(app, 'render.areaLight', { Placement: aimed(p, b.centre), Width: s, Height: s, Power: round(500 * (b.size / 150) ** 2) }); },
+  run: async (app) => { const b = modelBox(app); const p = [b.centre[0] - b.size * 0.3, b.centre[1] - b.size * 0.4, b.max[2] + b.size * 0.7]; const s = round(b.size * 0.6); return makeMember(app, 'render.areaLight', { Placement: aimed(p, b.centre), Width: s, Height: s, Power: powerFor('area', dist(p, b.centre)) }); },
 });
 defineCommand('render.sunLight', {
   icon: 'renderSunLight', ko: '태양 조명', en: 'Sun light', tipKo: '먼 곳에서 오는 평행한 햇빛을 더합니다(방위각·고도로 방향).', tipEn: 'Adds parallel sunlight from far away (aimed by azimuth and elevation).',

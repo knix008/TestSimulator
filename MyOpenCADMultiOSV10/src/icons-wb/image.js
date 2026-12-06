@@ -1,0 +1,47 @@
+// Icons of the Image workbench, the Plot workbench and the add-on manager (24x24 stroke drawings in currentColor).
+export default {
+  // ── Image
+  imageWorkbench: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.8"/><path d="M3 17l5-5 4 4 3-3 6 6"/>',
+  imagePlane: '<path d="M2 17l6-11h14l-6 11z"/><circle cx="12" cy="9.5" r="1.4"/><path d="M5.5 15l3.5-3.5 2.5 2 2-2 2.5 3.5"/>',
+  imageImport: '<path d="M8 17l5-9h9l-5 9z"/><path d="M13.5 14.5l2-2 1.5 1.5 1-1"/><path d="M2 12h7M6 9l3 3-3 3"/>',
+  imageReplace: '<rect x="3" y="3" width="11" height="9" rx="1.5"/><path d="M3 10l3-3 3 3 2-2 3 3"/><path d="M17 8a4 4 0 0 1 3 4v2M20 16l-2-2.5M20 16l2.3-2"/><rect x="10" y="15" width="9" height="6" rx="1" opacity="0.6"/>',
+  imageScale: '<rect x="3" y="7" width="12" height="10" rx="1.5" stroke-dasharray="2 1.6"/><circle cx="5" cy="15" r="1.6"/><circle cx="19" cy="5" r="1.6"/><path d="M6.2 13.8l11.6-7.6"/><path d="M14 5h5v5" opacity="0.6"/>',
+  imageOpenTab: '<path d="M3 8h7l1.5-3H21v15H3z"/><path d="M3 8v12"/><circle cx="9" cy="13" r="1.4"/><path d="M5.5 18l4-3.5 3 2.5 2.5-2 3 3"/>',
+  imageTrace: '<rect x="3" y="3" width="15" height="13" rx="1.5" opacity="0.5"/><path d="M6 12l3-4 3 3 2-2"/><path d="M13 21l1-3.5 6.5-6.5 2.5 2.5-6.5 6.5z"/><path d="M5 19h6" stroke-dasharray="1.5 1.5"/>',
+  imageAspect: '<rect x="3" y="6" width="14" height="10" rx="1.5"/><path d="M3 20h14M3 18.5v3M17 18.5v3"/><rect x="17.5" y="9" width="4" height="4" rx="1"/><path d="M18.5 9V7.5a1 1 0 0 1 2 0V9"/>',
+  imageFit: '<rect x="6" y="7" width="12" height="10" rx="1"/><path d="M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4"/>',
+  imageActual: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7.5 9l1.5-1.5V16M15 9l1.5-1.5V16"/><path d="M12 10.5v.01M12 13.5v.01" stroke-width="2.4"/>',
+
+  // ── Plot
+  plotWorkbench: '<path d="M3 3v18h18"/><path d="M6 16l4-5 3 3 6-8"/><circle cx="10" cy="11" r="1.2"/><circle cx="19" cy="6" r="1.2"/>',
+  plotChart: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M6 17l3.5-5 3 2.5L18 7"/><path d="M6 6h5" opacity="0.6"/>',
+  plotSeries: '<path d="M3 18c3 0 4-8 7-8s4 6 7 6 3-4 4-4"/><circle cx="10" cy="10" r="1.6"/><circle cx="17" cy="16" r="1.6"/>',
+  plotNewChart: '<path d="M3 3v16h12"/><path d="M6 14l3-4 3 2 3-5"/><path d="M19 14v8M15 18h8"/>',
+  plotAddSeries: '<path d="M3 3v18h18"/><path d="M6 15l4-4 3 2 4-5" opacity="0.5"/><path d="M6 18l5-3 4 1 3-2"/><path d="M19 3v6M16 6h6"/>',
+  plotFromSheet: '<rect x="2" y="3" width="10" height="12" rx="1"/><path d="M2 7h10M2 11h10M6 3v12"/><path d="M14 21V12M14 21h8"/><path d="M16 19l2-3 2 1 2-3"/>',
+  plotShow: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 9h20"/><path d="M5 16l3-3 3 2 4-4 4 3"/>',
+  plotLabels: '<path d="M4 3v15h16"/><path d="M8 7h8M12 7v6" stroke-width="2"/><path d="M9 21h6" opacity="0.6"/><path d="M1.5 9v5" opacity="0.6"/>',
+  plotAxes: '<path d="M4 2v18h18"/><path d="M4 2l-2 3M4 2l2 3M22 20l-3-2M22 20l-3 2"/><path d="M8 20v-2M12 20v-2M16 20v-2M4 16h2M4 12h2M4 8h2"/>',
+  plotGrid: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18" opacity="0.55"/><path d="M5 18l5-6 4 3 5-8"/>',
+  plotLegend: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 9h3M6 14h3" stroke-width="2.4"/><path d="M12 9h6M12 14h6"/>',
+  plotSave: '<path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 4v4h7V4"/><path d="M8 17l2.5-3 2 1.5L16 12"/>',
+  plotPrint: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/><path d="M9 19l2-2 1.5 1 2.5-2.5"/>',
+
+  // ── Add-on manager
+  addonManager: '<path d="M10 3h4v3a2 2 0 1 0 0 4v3h-3a2 2 0 1 1-4 0H4V9h3a2 2 0 1 0 0-4H4V3z" transform="translate(1 1)"/><path d="M15 15h6v6h-6z" opacity="0.6"/>',
+  addonInstall: '<path d="M12 3v11M8 10l4 4 4-4"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+  addonUninstall: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
+  addonUpdate: '<path d="M20 11a8 8 0 0 0-14-5l-2 2M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14 5l2-2M20 20v-4h-4"/>',
+  addonEnable: '<rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="17" cy="12" r="3"/>',
+  addonMacro: '<path d="M4 4h16v16H4z"/><path d="M8 9l-2 3 2 3M16 9l2 3-2 3M13 8l-2 8"/>',
+  addonWorkbench: '<path d="M3 21h18M5 21V10l7-6 7 6v11"/><path d="M9 21v-6h6v6"/>',
+  addonUrl: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  addonGear: '<circle cx="12" cy="12" r="3"/><path d="M12 2l1.5 3 3-1 .5 3.2 3 1-1.5 2.8 1.5 2.8-3 1-.5 3.2-3-1L12 22l-1.5-3-3 1-.5-3.2-3-1L5.5 13 4 10.2l3-1 .5-3.2 3 1z"/>',
+  addonFastener: '<path d="M7 3h10l2 3-2 3H7L5 6z"/><path d="M9 9v12h6V9"/><path d="M9 12l6 1.5M9 15l6 1.5M9 18l6 1.5"/>',
+  addonBox: '<path d="M3 10l9-4 9 4v9l-9 3-9-3z"/><path d="M3 10l9 3 9-3M12 13v9"/><path d="M3 6l9-4 9 4" opacity="0.55"/>',
+  addonTextPath: '<path d="M3 18c4-9 14-9 18 0" stroke-dasharray="2 2"/><path d="M6 13l1.5-4M7 10.5h2M11 8V5M10 5h2.5M15 9l1-3.5 1.5 3.5M15.4 7.5h1.8"/>',
+  addonStlExport: '<path d="M4 9l6-4 6 4v7l-6 4-6-4z"/><path d="M4 9l6 4 6-4M10 13v7"/><path d="M15 17h7M19 14l3 3-3 3"/>',
+  addonBom: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8h18M9 8v13"/><path d="M5 12h2M5 16h2M11 12h7M11 16h5"/>',
+  addonHoneycomb: '<path d="M7 3l3 1.7v3.6L7 10 4 8.3V4.7zM17 3l3 1.7v3.6L17 10l-3-1.7V4.7zM12 10.5l3 1.7v3.6L12 17.5l-3-1.7v-3.6z"/><path d="M7 17l3 1.7v2.6M17 17l-3 1.7v2.6" opacity="0.55"/>',
+  addonSpline: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3v4.5M12 16.5V21M3 12h4.5M16.5 12H21M5.6 5.6l3.2 3.2M15.2 15.2l3.2 3.2M5.6 18.4l3.2-3.2M15.2 8.8l3.2-3.2"/>',
+};

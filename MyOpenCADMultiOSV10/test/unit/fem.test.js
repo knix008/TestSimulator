@@ -309,7 +309,7 @@ test('every FEM type and command has Korean and English names, its own icon, and
 });
 
 test('no third-party product names in the FEM and material sources', () => {
-  const files = ['src/wb/fem.js', 'src/wb/fem-types.js', 'src/wb/fem-solve.js', 'src/wb/fem-results.js', 'src/wb/material.js', 'src/wb/material-lib.js', 'src/icons-wb/fem.js', ...fs.readdirSync(path.join(root, 'src/cad/fem')).map((f) => `src/cad/fem/${f}`)];
+  const files = ['src/wb/fem.js', 'src/wb/fem-types.js', 'src/wb/fem-solve.js', 'src/wb/fem-results.js', 'src/wb/fem-more-types.js', 'src/wb/fem-post.js', 'src/wb/fem-run.js', 'src/workers/fem-worker.js', 'src/wb/material.js', 'src/wb/material-lib.js', 'src/icons-wb/fem.js', ...fs.readdirSync(path.join(root, 'src/cad/fem')).map((f) => `src/cad/fem/${f}`)];
   const banned = new RegExp(['free' + 'cad', 'open' + 'scad', 'solid' + 'works', 'aba' + 'qus', 'an' + 'sys', 'calcu' + 'lix', 'nas' + 'tran', 'com' + 'sol'].join('|'), 'i');
   for (const f of files) assert.doesNotMatch(fs.readFileSync(path.join(root, f), 'utf8'), banned, f);
 });

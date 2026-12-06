@@ -94,7 +94,12 @@ export function coerce(def, value) {
   }
   if (k === 'int') { let n = Math.round(Number(value)); if (!Number.isFinite(n)) n = def.default; if (def.min != null) n = Math.max(def.min, n); if (def.max != null) n = Math.min(def.max, n); return n; }
   if (k === 'bool') return value === true || value === 'true' || value === 1 || value === '1';
-  if (k === 'enum') { const opts = typeof def.options === 'function' ? def.options() : def.options; return opts?.includes(value) ? value : def.default; }
+  if (k === 'enum') {
+    const opts = typeof def.options === 'function' ? def.options() : def.options;
+    if (opts?.includes(value)) return value;
+    // openOptions: the choices depend on the object's data (an imported result's field names): any name is kept.
+    return def.openOptions && typeof value === 'string' && value ? value : def.default;
+  }
   if (k === 'string' || k === 'text' || k === 'file' || k === 'material') return value == null ? '' : String(value);
   if (k === 'color') return /^#[0-9a-f]{6}$/i.test(String(value)) ? String(value).toLowerCase() : def.default;
   if (k === 'vector') return Array.isArray(value) ? [0, 1, 2].map((i) => Number(value[i]) || 0) : cloneValue(def.default);

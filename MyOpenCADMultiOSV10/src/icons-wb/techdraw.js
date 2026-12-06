@@ -1,4 +1,7 @@
 // Icons of the techdraw workbench group (24x24 stroke drawings in currentColor).
+const dot = (x, y, r = 1.3) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor"/>`;
+const sheet = '<rect x="2" y="3" width="20" height="18" rx="1"/>';
+
 export default {
   // The workbench: a drawing sheet with a title block and a set square.
   tdWorkbench: '<rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M3 16h18M12 16v5"/><path d="M6 6l6 0-6 6z"/>',
@@ -40,4 +43,43 @@ export default {
   tdExportDxf: '<rect x="3" y="3" width="12" height="15" rx="1"/><path d="M6 7h6M6 10h3M9 10v4M6 14h6"/><path d="M13 20h8M18 17l3 3-3 3"/>',
   tdExportPdf: '<path d="M5 3h7l4 4v11H5z"/><path d="M12 3v4h4"/><path d="M7.5 15v-4h1.5a1.2 1.2 0 0 1 0 2.4H7.5"/><path d="M14 21h7M18 18l3 3-3 3"/>',
   tdPrint: '<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 13h10v8H7z"/><path d="M9 16h6M9 18.5h3"/><path d="M17 11h1"/>',
+  // ── More views, dimensions, annotations and page tools
+  tdToggleFrames: `${sheet}<rect x="5" y="6" width="6" height="5" stroke-dasharray="2 1.5"/><rect x="13" y="12" width="6" height="6" stroke-dasharray="2 1.5"/>`,
+  tdPrintAll: '<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="1"/><path d="M7 14h10v7H7z"/><path d="M19 5h2v3M5 5H3v3" opacity="0.6"/>',
+  tdBrokenView: `${sheet}<path d="M5 9h5M5 15h5M14 9h5M14 15h5"/><path d="M10 7l1.5 2-1.5 2 1.5 2-1.5 2 1.5 2M14 7l-1.5 2 1.5 2-1.5 2 1.5 2-1.5 2" opacity="0.7"/>`,
+  tdActiveView: `${sheet}<circle cx="12" cy="12" r="4"/><path d="M8 12H5M19 12h-3M12 8V5" opacity="0.6"/>${dot(12, 12, 1.4)}`,
+  tdComplexSection: `${sheet}<path d="M5 6h5v6h4v6h5" stroke-dasharray="3 1.5"/><path d="M5 4v4M19 16v4"/>`,
+  // Aligned section: a cutting line bent at a centre, the second leg turned into the first one's line.
+  tdAlignedSection: `${sheet}<path d="M12 13L20 5M12 13L4 13" stroke-dasharray="3 1.5"/><path d="M18 15a6 6 0 0 0-1.5-6"/><path d="M18 15l-2.4-.6M18 15l.8-2.3"/>`,
+  tdClip: `${sheet}<rect x="6" y="7" width="12" height="10" stroke-dasharray="2 1"/><path d="M3 12h3M18 12h3" opacity="0.5"/><circle cx="12" cy="12" r="2.5"/>`,
+  tdDraftView: `${sheet}<path d="M5 17l5-9 4 6 3-4 3 7"/>`,
+  tdArchView: `${sheet}<path d="M5 18V10l7-5 7 5v8z"/><path d="M10 18v-4h4v4"/>`,
+  tdSheetView: `${sheet}<path d="M2 9h20M2 15h20M9 3v18M15 3v18" opacity="0.7"/>`,
+  tdImage: `${sheet}<circle cx="8" cy="9" r="2"/><path d="M3 19l6-6 4 4 3-3 6 5"/>`,
+  tdSvgSymbol: `${sheet}<path d="M7 16l5-9 5 9z"/><circle cx="12" cy="13" r="1.6"/>`,
+  tdDimChain: '<path d="M3 6v12M10 6v12M21 6v12"/><path d="M3 12h7M10 12h11"/><path d="M3 12l2-1.5v3zM10 12l-2-1.5v3zM10 12l2-1.5v3zM21 12l-2-1.5v3z" fill="currentColor"/>',
+  tdDimAngle3Pt: '<path d="M4 20L20 20M4 20L14 6"/><path d="M12 20a8 8 0 0 0-3.5-6.5"/>' + dot(4, 20) + dot(20, 20) + dot(14, 6),
+  tdDimArcLength: '<path d="M4 18a9 9 0 0 1 16 0"/><path d="M2 14a12 12 0 0 1 20 0" opacity="0.6"/><path d="M9 6.5a4 4 0 0 1 6 0"/>',
+  tdDimExtentH: '<rect x="6" y="9" width="12" height="10" rx="1"/><path d="M6 3v5M18 3v5M6 5h12"/><path d="M6 5l2-1.3v2.6zM18 5l-2-1.3v2.6z" fill="currentColor"/>',
+  tdDimExtentV: '<rect x="9" y="6" width="10" height="12" rx="1"/><path d="M3 6h5M3 18h5M5 6v12"/><path d="M5 6l-1.3 2h2.6zM5 18l-1.3-2h2.6z" fill="currentColor"/>',
+  tdDimCoordinate: '<path d="M4 20V4M4 20h16"/><path d="M4 14h6M4 9h11M10 20v-6M15 20V9" opacity="0.6"/>' + dot(10, 14) + dot(15, 9),
+  tdRichText: '<path d="M4 5h10M9 5v14"/><path d="M14 12h6M14 16h6M14 20h4" opacity="0.7"/><path d="M15 5l2 4 2-4"/>',
+  tdGdt: '<rect x="2" y="8" width="20" height="8"/><path d="M8 8v8M15 8v8"/><circle cx="5" cy="12" r="2"/><path d="M10 12h3M17 12h3"/>',
+  tdCosmeticLine: '<path d="M4 18L20 6" stroke-dasharray="3 2"/>' + dot(4, 18) + dot(20, 6),
+  tdCosVertex: '<path d="M8 12h8M12 8v8" opacity="0.6"/><circle cx="12" cy="12" r="3" stroke-dasharray="1.5 1"/>',
+  tdMidVertices: '<path d="M3 18L21 6"/>' + dot(12, 12, 2) + '<path d="M9 8l3 3 3-3" opacity="0.6"/>',
+  tdQuadVertices: '<circle cx="12" cy="12" r="7"/>' + dot(12, 5) + dot(19, 12) + dot(12, 19) + dot(5, 12),
+  tdCosCircle: '<circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/>' + dot(12, 12),
+  tdCosArc: '<path d="M4 16a8 8 0 0 1 16 0" stroke-dasharray="3 2"/>' + dot(12, 16) + dot(4, 16) + dot(20, 16),
+  tdCenterLine2Pt: '<path d="M3 12h4M9 12h2M13 12h2M17 12h4"/>' + dot(5, 7) + dot(19, 17) + '<path d="M5 7l14 10" opacity="0.4"/>',
+  tdGeomHatch: '<rect x="3" y="4" width="18" height="16"/><path d="M3 10l6-6M3 16l12-12M5 20l16-16M11 20l10-10M17 20l4-4"/><path d="M3 4l17 16" opacity="0.4"/>',
+  tdThreadHole: '<circle cx="12" cy="12" r="5"/><path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5" stroke-dasharray="2 1.5"/><path d="M4 12h3M17 12h3" opacity="0.5"/>',
+  tdThreadBolt: '<path d="M8 3h8v18H8z"/><path d="M6 3v18M18 3v18" stroke-dasharray="2 1.5"/><path d="M12 1v22" opacity="0.4"/>',
+  tdHighlight: `${sheet}<circle cx="13" cy="12" r="5" stroke-width="2.2"/><path d="M4 18l5-4" opacity="0.6"/>`,
+  tdArea: '<path d="M4 18l4-12 9 3 3 9z"/><path d="M7 16l9-7M9 18l9-7M5 13l6-5" opacity="0.4"/><path d="M15 20h5" />',
+  tdStackTop: '<rect x="4" y="10" width="12" height="10" opacity="0.5"/><rect x="8" y="4" width="12" height="10"/><path d="M14 2v4" />',
+  tdStackUp: '<rect x="4" y="9" width="12" height="11" opacity="0.5"/><rect x="8" y="5" width="12" height="10"/><path d="M12 3l2-2 2 2" />',
+  tdStackDown: '<rect x="8" y="5" width="12" height="10" opacity="0.5"/><rect x="4" y="9" width="12" height="11"/><path d="M8 21l2 2 2-2" />',
+  tdStackBottom: '<rect x="8" y="4" width="12" height="10" opacity="0.5"/><rect x="4" y="10" width="12" height="10"/><path d="M2 22h12" />',
+  tdHoleShaftFit: '<circle cx="9" cy="12" r="6"/><circle cx="9" cy="12" r="3.5"/><path d="M15 8h6M15 12h6M15 16h4" opacity="0.7"/>',
 };

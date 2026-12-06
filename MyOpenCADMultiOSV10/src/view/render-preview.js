@@ -7,7 +7,11 @@
 // software renderer, where the path tracer would be slow.
 //
 //   const p = new PreviewRenderer();
-//   p.setup({ bodies: [{ geometry, look }], camera, target, box, environment: { map, sun }, lights, settings });
+//   p.setup({ bodies: [{ geometry, look, uv?, picture? }], camera, target, box, environment: { map, sun }, lights, settings });
+//
+// Picture textures: a body whose look has a picture (and the decoded image as `picture`) multiplies its base
+// colour by it, placed like the path tracer does — by the triangle's coordinates (`uv`, projection.js) where it
+// has them, else from three sides blended by the normal; one tile is 100 mm × the texture size.
 //   p.start({ onProgress, onDone }); … p.stop();
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
@@ -21,6 +25,51 @@ const SHOW_FRAG = `uniform sampler2D tAccum; uniform float exposure; varying vec
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 void main() { vec4 c = texture2D(tAccum, vUv); gl_FragColor = vec4(toSrgb(aces(max(c.rgb, 0.0) * exposure)), 1.0); }`;
+/**
+ * A non-indexed copy of a body's geometry with `projUv` (u, v in mm, 1 = the triangle has coordinates) for the
+ * picture shader.
+ */
+function picturedGeometry(geometry, uv) {
+  const pos = geometry.getAttribute('position'), nrm = geometry.getAttribute('normal'), index = geometry.index;
+  const n = Math.floor((index ? index.count : pos.count) / 3);
+  const P = new Float32Array(n * 9), N = new Float32Array(n * 9), U = new Float32Array(n * 9);
+  for (let t = 0; t < n; t++) for (let c = 0; c < 3; c++) {
+    const i = index ? index.getX(3 * t + c) : 3 * t + c, o = 9 * t + 3 * c;
+    P[o] = pos.getX(i); P[o + 1] = pos.getY(i); P[o + 2] = pos.getZ(i);
+    if (nrm) { N[o] = nrm.getX(i); N[o + 1] = nrm.getY(i); N[o + 2] = nrm.getZ(i); }
+    if (uv?.ok?.[t]) { U[o] = uv.tri[6 * t + 2 * c]; U[o + 1] = uv.tri[6 * t + 2 * c + 1]; U[o + 2] = 1; }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  g.setAttribute('projUv', new THREE.BufferAttribute(U, 3));
+  if (!nrm) g.computeVertexNormals();
+  return g;
+}
+
+const NL = String.fromCharCode(10);
+/** Makes a physical material multiply its base colour by a picture (by coordinates, else from three sides). */
+function addPicture(mat, texture, scale) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uPic = { value: texture };
+    shader.uniforms.uPicScale = { value: 0.01 / Math.max(1e-3, scale) };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', ['#include <common>', 'attribute vec3 projUv;', 'varying vec3 vProjUv;', 'varying vec3 vPicPos;', 'varying vec3 vPicNrm;'].join(NL))
+      .replace('#include <begin_vertex>', ['#include <begin_vertex>', 'vProjUv = projUv;', 'vPicPos = (modelMatrix * vec4(transformed, 1.0)).xyz;', 'vPicNrm = normalize(mat3(modelMatrix) * objectNormal);'].join(NL));
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D uPic; uniform float uPicScale; varying vec3 vProjUv; varying vec3 vPicPos; varying vec3 vPicNrm;
+vec3 pictureColour() {
+  if (vProjUv.z > 0.5) return texture2D(uPic, vProjUv.xy * uPicScale).rgb;
+  vec3 w = pow(abs(normalize(vPicNrm)), vec3(4.0)); w /= (w.x + w.y + w.z);
+  vec3 q = vPicPos * uPicScale;
+  return texture2D(uPic, q.yz).rgb * w.x + texture2D(uPic, q.xz).rgb * w.y + texture2D(uPic, q.xy).rgb * w.z;
+}`)
+      .replace('#include <map_fragment>', ['#include <map_fragment>', 'diffuseColor.rgb *= pictureColour();'].join(NL));
+  };
+  mat.customProgramCacheKey = () => 'picture';
+}
+
 // The environment dome: the equirect map (Z up, u from +X toward +Y, v from the zenith) looked up by direction.
 const DOME_VERT = 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const DOME_FRAG = `uniform sampler2D map; uniform float rot; varying vec3 vDir;
@@ -119,7 +168,16 @@ export class PreviewRenderer {
         emissive: lin(a.emissive ?? '#000000'), emissiveIntensity: a.emissiveIntensity ?? 0,
       });
       this.own.push(mat);
-      const mesh = new THREE.Mesh(b.geometry, mat);
+      let geometry = b.geometry;
+      if (a.texture === 'image' && b.picture) {
+        const tex = new THREE.Texture(b.picture);
+        tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = 4; tex.needsUpdate = true;
+        geometry = picturedGeometry(b.geometry, b.uv);
+        addPicture(mat, tex, a.textureScale ?? 1);
+        this.own.push(tex, geometry);
+      }
+      const mesh = new THREE.Mesh(geometry, mat);
       mesh.castShadow = a.transmission < 0.9; mesh.receiveShadow = true;
       scene.add(mesh);
     }

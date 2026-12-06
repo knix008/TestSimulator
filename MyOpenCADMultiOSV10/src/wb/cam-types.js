@@ -4,7 +4,7 @@
 import { defineType, P } from '../core/types.js';
 import { codeError } from '../core/document.js';
 import {
-  TOOL_TYPES, ORIGINS, toolOf, machiningModel, holeOfFace, stockOf, stockLines, originOf, movesToLines, pathStats, chipLoad, round,
+  TOOL_TYPES, ORIGINS, toolOf, machiningModel, holeOfFace, stockOf, solidStock, stockLines, originOf, movesToLines, pathStats, chipLoad, round,
 } from './cam-lib.js';
 import { GENERATORS, dressTabs, dressRamp, dressLead, dressDogbone } from './cam-paths.js';
 import { simulateStock } from './cam-stock.js';
@@ -25,7 +25,9 @@ defineType('cam.job', {
   tipKo: '가공할 모델, 소재, 원점, 단위와 포스트 프로세서', tipEn: 'The model to machine, its stock, origin, units and post processor',
   props: [
     P('Model', 'link', null, L('모델', 'Model', 'Job', { task: true })),
-    P('StockType', 'enum', 'box', L('소재 모양', 'Stock type', 'Stock', { options: ['box', 'cylinder'], task: true })),
+    P('StockType', 'enum', 'box', L('소재 모양', 'Stock type', 'Stock', { options: ['box', 'cylinder', 'solid'], task: true, tip: T('solid: 아래 «소재 입체»로 고른 입체가 소재입니다', 'solid: the body chosen as the stock solid below is the stock') })),
+    P('StockSolid', 'link', null, L('소재 입체', 'Stock solid', 'Stock', { task: true, tip: T('소재 모양이 solid 일 때 소재로 쓰는 입체(주조품·앞 공정의 모양)', 'The body used as the stock when the stock type is solid (a casting, the shape after an earlier setup)') })),
+    P('StockOffset', 'length', 0, L('소재 입체 덧살', 'Stock solid offset', 'Stock', { min: 0, tip: T('소재 입체를 사방으로 이만큼 키웁니다', 'Grows the stock solid by this much all round') })),
     P('StockMargin', 'length', 2, L('옆 여유', 'Side margin', 'Stock', { min: 0, task: true })),
     P('StockTop', 'length', 1, L('위 여유', 'Top margin', 'Stock', { min: 0, task: true })),
     P('StockBottom', 'length', 0, L('아래 여유', 'Bottom margin', 'Stock', { min: 0 })),
@@ -45,7 +47,16 @@ defineType('cam.job', {
     const shape = ctx.result(p.Model).shape;
     if (!shape) throw codeError('noShape', p.Model);
     const model = machiningModel(shape);
-    const stock = stockOf(p, model.lo, model.hi);
+    let stock;
+    if (p.StockType === 'solid') {
+      if (!p.StockSolid) throw codeError('missingInput', 'StockSolid');
+      const solid = ctx.result(p.StockSolid)?.shape;
+      if (!solid) throw codeError('noShape', p.StockSolid);
+      try { stock = solidStock(ctx.R, ctx.shape(p.StockSolid), p.StockOffset); } catch (error) {
+        ctx.warn(`stock offset failed: ${error.message ?? error}`);
+        stock = solidStock(ctx.R, ctx.shape(p.StockSolid), 0);
+      }
+    } else stock = stockOf(p, model.lo, model.hi);
     const top = stock.z1;
     const job = {
       name: o.label, modelName: p.Model, model, stock, origin: originOf(stock, p.Origin), units: p.Units, post: p.PostProcessor,
@@ -166,7 +177,7 @@ function pathResult(moves, tool, job, warnings = [], extra = {}) {
   return { lines: movesToLines(moves), moves, tool, jobName: job.name, time: st.time, info: { feedLength: round(st.feed, 1e3), rapidLength: round(st.rapid, 1e3), time: round(st.time, 10), moves: moves.length, warnings: warnings.length ? warnings : undefined }, warnings: warnings.length ? warnings : undefined, ...extra };
 }
 
-function defineOp(id, { icon, ko, en, tipKo, tipEn, base, props, gen, holes = null, curves = false, stepDown = 3 }) {
+export function defineOp(id, { icon, ko, en, tipKo, tipEn, base, props, gen, holes = null, curves = false, stepDown = 3 }) {
   defineType(id, {
     wb: 'cam', icon, ko, en, tipKo, tipEn, base, placement: false, kind: 'annotation',
     props: [...OP_BASE, ...(curves ? [P('Shapes', 'linkList', [], L('새길 곡선', 'Curves to engrave', 'Operation', { task: true }))] : []), ...DEPTHS(stepDown), ...props],
@@ -267,7 +278,7 @@ defineOp('cam.thread', {
 
 // ───────────────────────── dressups
 
-function defineDressup(id, { icon, ko, en, tipKo, tipEn, base, props, apply }) {
+export function defineDressup(id, { icon, ko, en, tipKo, tipEn, base, props, apply }) {
   defineType(id, {
     wb: 'cam', icon, ko, en, tipKo, tipEn, base, placement: false, kind: 'annotation',
     props: [P('Base', 'link', null, L('대상 경로', 'Base path', 'Dressup', { linkTypes: PATH_TYPES })), P('Active', 'bool', true, L('사용', 'Active', 'Dressup')), ...props],

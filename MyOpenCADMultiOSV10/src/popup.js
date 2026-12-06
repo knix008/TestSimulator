@@ -21,6 +21,7 @@ import { bindSteppers, stepperHtml } from './stepper.js';
 import { defaultPrintOptions, FITS, MARGINS, PAPERS, renderPrintSheets } from './print/render.js';
 import { layoutHtmlPages, makeHtmlSheet, paperOf, splitDocument } from './print/html.js';
 import { intervalLabel } from './ui/startpage.js';
+import { clipboard, showInlineMenu, showTextMenu, TEXT_FIELD } from './ui/inline-menu.js';
 
 const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
@@ -83,7 +84,9 @@ const P = () => state.params;
 const L = () => getLanguage();
 
 function applyLook() {
-  setLanguage(s().language);
+  // A window opened for something in one language (a document in a document window) speaks that language.
+  const own = state.params?.uiLanguage;
+  setLanguage(own === 'ko' || own === 'en' ? own : s().language);
   applyTheme(resolveTheme(s().theme, prefersDark(), s().customTheme));
   applyFont(s());
 }
@@ -239,13 +242,14 @@ const SETTINGS_TABS = [
   ['view3d', 'viewIso', 'settings.view3d'],
   ['cad', 'workbench', 'settings.cad'],
   ['recent', 'recent', 'settings.recent'],
+  ['scripts', 'pyConsole', 'settings.scripts'],
   ['shortcuts', 'keyboard', 'settings.shortcuts'],
 ];
 
 function renderSettings() {
   const body = {
     general: settingsGeneral, start: settingsStart, appearance: settingsAppearance, font: settingsFont, background: settingsBackground,
-    view3d: settingsView3d, cad: settingsCad, recent: settingsRecent, shortcuts: settingsShortcuts,
+    view3d: settingsView3d, cad: settingsCad, recent: settingsRecent, scripts: settingsScripts, shortcuts: settingsShortcuts,
   }[state.tab]?.() ?? '';
   root.innerHTML = frame({
     glyph: 'gear', title: t('settings.title'), tabs: tabsHtml(SETTINGS_TABS.map(([id, glyph, key]) => [id, glyph, t(key)]), state.tab),
@@ -273,7 +277,6 @@ function settingsGeneral() {
 function settingsStart() {
   return [
     toggle('showStartPage', t('settings.showStartPage'), 'home'),
-    toggle('showWelcome', t('settings.showWelcome'), 'bulb'),
     toggle('startShowRecent', t('settings.startShowRecent'), 'recent'),
     row('list', t('settings.startRecentCount'), numberField('startRecentCount', s().startRecentCount, 1, 10, 1, '', t('settings.startRecentCount'))),
     toggle('startShowFolders', t('settings.startShowFolders'), 'recentFolder'),
@@ -434,6 +437,35 @@ function settingsRecent() {
     ${recentRows(files, { compact: true, start: (state.pager['settings-recent'] ?? 0) * 6 })}
     <h3 class="section-title">${icon('recentFolder')}${escapeHtml(t('start.recentFolders'))} <span class="muted">(${dirs.length}/${MAX_RECENT})</span>${folderPager}<span class="grow"></span>${button('clear-folders', t('recent.clearFolders'), 'trash', 'small danger', '', dirs.length ? '' : 'disabled')}</h3>
     ${recentRows(folders, { compact: true, folders: true, start: folderStart })}`;
+}
+
+/** Scripts (Python and JavaScript macros): the console's language, the macro and add-on folders (desktop; the
+ * web version keeps scripts in the browser) and the trusted folders, each removable (paged: no scrolling). */
+function settingsScripts() {
+  const folderRow = (key, glyph, label) => row(glyph, label, desktop
+    ? `<span class="path" title="${escapeHtml(s()[key] || '')}">${escapeHtml(s()[key] || t('common.none'))}</span>${button('choose-script-folder', t('settings.chooseFolder'), 'folderOpen', 'small', key)}${s()[key] ? button('clear-script-folder', t('settings.clearFolder'), 'close', 'small', key) : ''}`
+    : `<span class="muted">${escapeHtml(t('settings.scriptsBrowser'))}</span>`);
+  const trusted = s().trustedScriptFolders ?? [];
+  const [page, pager] = paged('settings-trusted', trusted, 3);
+  const name = (key) => (key === 'browser:macros' ? t('settings.trustedBrowserMacros') : key === 'browser:addons' ? t('settings.trustedBrowserAddons') : key);
+  const rows = trusted.length
+    ? page.map((key) => `<div class="row recent-row trusted-row" data-trusted="${escapeHtml(key)}" title="${escapeHtml(name(key))}">
+      <span class="row-label">${icon(key.startsWith('browser:') ? 'globe' : 'folder')}<span class="recent-name">${escapeHtml(name(key))}</span></span><span class="recent-path"></span>
+      <button class="icon-button" data-action="remove-trusted" data-value="${escapeHtml(key)}" title="${escapeHtml(t('settings.trustedRemove'))}" aria-label="${escapeHtml(t('settings.trustedRemove'))}">${icon('trash')}</button></div>`).join('')
+    : `<div class="row empty">${icon('info')}<span>${escapeHtml(t('settings.trustedNone'))}</span></div>`;
+  return [
+    row('pyConsole', t('settings.consoleLanguage'), segmented('consoleLanguage', [['js', 'JavaScript', 'console'], ['python', 'Python', 'pyConsole']], s().consoleLanguage)),
+    folderRow('macroFolder', 'pyMacros', t('settings.macroFolder')),
+    folderRow('initFolder', 'pyAddons', t('settings.initFolder')),
+    `<h3 class="section-title">${icon('lock')}${escapeHtml(t('settings.trustedFolders'))} <span class="muted">(${trusted.length})</span>${pager}<span class="grow"></span>${button('clear-trusted', t('settings.trustedClear'), 'clearHistory', 'small danger', '', trusted.length ? '' : 'disabled')}</h3>`,
+    rows,
+    row('info', '', `<span class="muted">${escapeHtml(t('settings.scriptsHint'))}</span>`, t('settings.scriptsHint')),
+  ].join('');
+}
+
+async function chooseScriptFolder(key) {
+  const dir = await native.chooseFolder(s()[key] || s().lastDirectory || undefined).catch(() => null);
+  if (dir) update({ [key]: dir });
 }
 
 async function checkRecent() {
@@ -840,7 +872,7 @@ root.addEventListener('pointerdown', (event) => {
 // ───────────────────────── settings: 3D view, modelling
 
 const WORKBENCH_ICONS = { part: 'wbPart', sketcher: 'wbSketcher', partdesign: 'wbPartDesign', spreadsheet: 'wbSpreadsheet', scad: 'wbScad', mesh: 'wbMesh', points: 'wbPoints', draft: 'wbDraft',
-  surface: 'srfWorkbench', arch: 'archWorkbench', reverse: 'revWorkbench', assembly: 'asmWorkbench', techdraw: 'tdWorkbench', cam: 'camWorkbench', fem: 'femWorkbench', material: 'matWorkbench', inspection: 'insWorkbench', robot: 'robWorkbench' };
+  surface: 'srfWorkbench', sheetmetal: 'smWorkbench', arch: 'archWorkbench', reverse: 'revWorkbench', assembly: 'asmWorkbench', techdraw: 'tdWorkbench', cam: 'camWorkbench', fem: 'femWorkbench', material: 'matWorkbench', inspection: 'insWorkbench', robot: 'robWorkbench', render: 'renderWorkbench', image: 'imageWorkbench', plot: 'plotWorkbench' };
 const iconOr = (name, fallback) => (hasIcon(name) ? name : fallback);
 
 function settingsView3d() {
@@ -850,6 +882,8 @@ function settingsView3d() {
     row('quality', t('settings.meshQuality'), segmented('meshQuality', MESH_QUALITIES.map((id) => [id, t(`settings.quality.${id}`)]), s().meshQuality)),
     toggle('showAxes', t('settings.showAxes'), 'moveHandle'),
     toggle('showGrid', t('settings.showGrid'), 'grid'),
+    toggle('showRulers', t('settings.showRulers'), 'rulers'),
+    toggle('showScaleBar', t('settings.showScaleBar'), 'scaleBar'),
     row('rotateLeft', t('settings.orbitMode'), segmented('orbitMode', ORBIT_MODES.map((id) => [id, t(`settings.orbit.${id}`)]), s().orbitMode)),
     row('speed', t('settings.orbitSpeed'), numberField('orbitSpeed', s().orbitSpeed, ORBIT_SPEED.min, ORBIT_SPEED.max, ORBIT_SPEED.step, '×', t('settings.orbitSpeed'))),
     toggle('invertZoom', t('settings.invertZoom'), 'zoomIn'),
@@ -968,14 +1002,6 @@ function renderPrint() {
           printers.length ? row('duplicate', t('print.copies'), numberField('print:copies', options.copies, 1, 99, 1, '', t('print.copies'))) : '',
           row('info', t('print.summary'), `<span class="muted">${escapeHtml(t('print.sheets', { sheets: layout.count }))}</span>`),
         ])}
-        ${section('notes', t('print.tabHeader'), [
-          check('header', t('print.header'), 'notes'),
-          row('edit', t('print.headerText'), `<input type="text" data-print-text="headerText" value="${escapeHtml(options.headerText)}" placeholder="${escapeHtml(p.title ?? '')}" title="${escapeHtml(t('print.headerText'))}" />`),
-          check('footer', t('print.footer'), 'pageSetup'),
-          row('edit', t('print.footerText'), `<input type="text" data-print-text="footerText" value="${escapeHtml(options.footerText)}" placeholder="MyOpenCAD" title="${escapeHtml(t('print.footerText'))}" />`),
-        ])}
-        </div>
-        <div class="print-column">
         ${section('pageSetup', t('print.tabPage'), [
           row('file', t('print.paper'), sel('paper', Object.keys(PAPERS).map((paper) => [paper, paper]), t('print.paper'))),
           row('pageSetup', t('print.orientation'), segmented('orientation', [['portrait', t('print.portrait')], ['landscape', t('print.landscape')]], options.orientation, 'data-print-segment')),
@@ -983,6 +1009,14 @@ function renderPrint() {
           html ? '' : row('zoomIn', t('print.fit'), segmented('fit', FITS.map((f) => [f, t(`print.fit.${f}`)]), options.fit, 'data-print-segment')),
           row('zoomIn', t('print.scale'), numberField('print:scale', options.scale, html ? 30 : 10, html ? 200 : 400, 10, '%', t('print.scale')), t('print.scale'), html || options.fit === 'percent' ? '' : 'disabled-row'),
           html ? '' : check('center', t('print.center'), 'alignCenter'),
+        ])}
+        </div>
+        <div class="print-column">
+        ${section('notes', t('print.tabHeader'), [
+          check('header', t('print.header'), 'notes'),
+          row('edit', t('print.headerText'), `<input type="text" data-print-text="headerText" value="${escapeHtml(options.headerText)}" placeholder="${escapeHtml(p.title ?? '')}" title="${escapeHtml(t('print.headerText'))}" />`),
+          check('footer', t('print.footer'), 'pageSetup'),
+          row('edit', t('print.footerText'), `<input type="text" data-print-text="footerText" value="${escapeHtml(options.footerText)}" placeholder="MyOpenCAD" title="${escapeHtml(t('print.footerText'))}" />`),
         ])}
         </div>
       </div>
@@ -1133,6 +1167,10 @@ root.addEventListener('click', async (event) => {
     case 'shuffle-background': return action('shuffle-background');
     case 'start-tutorial': await action('start-tutorial'); return close();
     case 'show-start': return action('show-start');
+    case 'choose-script-folder': return chooseScriptFolder(value);
+    case 'clear-script-folder': return update({ [value]: '' });
+    case 'remove-trusted': return update({ trustedScriptFolders: (s().trustedScriptFolders ?? []).filter((f) => f !== value) });
+    case 'clear-trusted': return update({ trustedScriptFolders: [] });
     case 'open-recent': await action('open-recent', { path: value }); return kind === 'recent' ? close() : undefined;
     case 'open-folder': await action('open-folder', { path: value }); return kind === 'recent' ? close() : undefined;
     case 'remove-recent': storeRecent(globalThis.localStorage, removeRecent(loadRecent(globalThis.localStorage), value)); return render();
@@ -1200,8 +1238,20 @@ document.addEventListener('keydown', (event) => {
     }
   }
 });
+// A right click gets a menu of ours, never the browser's: editing entries in a text box, else copy the
+// selected text and close the window (a menu window has no menu of its own).
 document.addEventListener('contextmenu', (event) => {
-  if (!event.target.closest('textarea, input')) event.preventDefault();
+  event.preventDefault();
+  if (kind === 'menu') return;
+  const language = getLanguage() === 'en' ? 'en' : 'ko';
+  const field = event.target.closest(TEXT_FIELD);
+  if (field) { showTextMenu(event, field, language); return; }
+  const selected = String(globalThis.getSelection?.() ?? '');
+  showInlineMenu(event.clientX, event.clientY, [
+    { x: 'text.copy', run: () => clipboard.copyText(selected), disabled: !selected },
+    { x: 'text.selectAll', run: () => { const range = document.createRange(); range.selectNodeContents(root); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range); } },
+    '-', { x: 'window.close', run: () => close() },
+  ], language);
 });
 
 /**

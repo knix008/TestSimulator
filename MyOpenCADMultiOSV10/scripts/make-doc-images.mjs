@@ -24,7 +24,7 @@ const idle = (app) => app.main.waitFor(`!window.__myopencad.state.busy`, { timeo
 
 async function reset(app) {
   await W(app, `w.popups.closeAll().then(() => 1)`).catch(() => {});
-  await W(app, `(() => { if (api.isEditingSketch()) a.leaveSketch(false); w.tutorial()?.state?.().active && w.tutorial().stop(); for (const tab of [...w.state.docs]) a.closeDoc(tab, { force: true }); a.updateSettings({ showLeftPanel: true, showRightPanel: true, showBottomPanel: true, displayStyle: 'shadedEdges' }); return 1; })()`);
+  await W(app, `(() => { api.addons?.close?.(); if (api.isEditingSketch()) a.leaveSketch(false); w.tutorial()?.state?.().active && w.tutorial().stop(); for (const tab of [...w.state.docs]) a.closeDoc(tab, { force: true }); a.updateSettings({ showLeftPanel: true, showRightPanel: true, showBottomPanel: true, displayStyle: 'shadedEdges', showRulers: true, showGrid: true, showScaleBar: true, scaleBarPos: null }); return 1; })()`);
   await sleep(250);
 }
 async function sample(app, id, { select = null } = {}) {
@@ -83,6 +83,12 @@ const SHOTS = {
     await W(app, `(() => { a.select([{ obj: ${JSON.stringify(top.n)}, sub: 'Face1' }]); return 1; })()`);
     await sleep(500);
   },
+  'guides': async (app) => {
+    await sample(app, 'bracket'); await view(app, 'top'); await sleep(500);
+    const r = await W(app, `(() => { const b = document.querySelector('#viewport-host .vp-canvas').getBoundingClientRect(); return { x: b.left + b.width * 0.42, y: b.top + b.height * 0.9 }; })()`);
+    await app.main.mouse('mouseMoved', r.x, r.y, { button: 'none' });
+    await sleep(400);
+  },
   'styles-wireframe': async (app) => { await sample(app, 'hex-nut'); await W(app, `(() => { a.updateSettings({ displayStyle: 'hiddenVisible' }); return 1; })()`); await view(app, 'iso'); await sleep(600); },
   'part-primitives': async (app) => { await sample(app, 'primitives'); await view(app, 'iso'); },
   'part-boolean': async (app) => { await sample(app, 'csg-block'); await view(app, 'iso'); },
@@ -103,6 +109,7 @@ const SHOTS = {
   'mesh': async (app) => { await sample(app, 'mesh-from-shape'); await view(app, 'iso'); },
   'points': async (app) => { await sample(app, 'points-sampled'); await view(app, 'iso'); },
   'wb-surface': async (app) => { await sample(app, 'srf-filling-sections'); await idle(app); await sleep(600); },
+  'wb-sheetmetal': async (app) => { await sample(app, 'sm-enclosure'); await idle(app); await sleep(600); },
   'wb-arch': async (app) => { await sample(app, 'arch-house'); await idle(app); await sleep(600); },
   'wb-reverse': async (app) => { await sample(app, 'rev-fit-cloud'); await idle(app); await sleep(600); },
   'wb-assembly': async (app) => { await sample(app, 'asm-pivot-arm'); await idle(app); await sleep(600); },
@@ -111,6 +118,10 @@ const SHOTS = {
   'wb-material': async (app) => { await sample(app, 'mat-mass-table'); await idle(app); await sleep(600); },
   'wb-inspection': async (app) => { await sample(app, 'ins-worn-shaft'); await idle(app); await sleep(600); },
   'wb-robot': async (app) => { await sample(app, 'rob-pick-place'); await idle(app); await sleep(600); },
+  'wb-render': async (app) => { await sample(app, 'render-still-life'); await idle(app); await W(app, `Promise.resolve(w.run('render.preview')).then(() => 1)`).catch(() => {}); await app.main.waitFor(`(() => { const j = window.__myopencadRender?.currentJob(); return Boolean(j && j.status === 'done'); })()`, { timeout: 60000 }).catch(() => {}); await sleep(1200); },
+  'wb-image': async (app) => { await sample(app, 'image-trace'); await idle(app); await view(app, 'top'); await sleep(900); },
+  'wb-plot': async (app) => { await sample(app, 'plot-measurements'); await idle(app); await app.main.waitFor(`Boolean(document.querySelector('.pl-stage svg .plot-series'))`, { timeout: 20000 }).catch(() => {}); await sleep(800); },
+  'addons': async (app) => { await sample(app, 'flange'); W(app, `Promise.resolve(w.run('tools.addonManager')).then(() => 1)`).catch(() => {}); await app.main.waitFor(`Boolean(document.querySelector('.addon-manager [data-addon]'))`, { timeout: 10000 }).catch(() => {}); await sleep(600); },
   'wb-techdraw': async (app) => { await sample(app, 'td-projection'); await idle(app); await app.main.waitFor(`Boolean(document.querySelector('.pv-canvas svg'))`, { timeout: 20000 }).catch(() => {}); await sleep(1200); },
   'console': async (app) => {
     await sample(app, 'csg-block');
@@ -142,7 +153,8 @@ try {
   await sleep(1200);
   await W(app, `(() => { a.updateSettings({ showWelcome: false, tutorialOffered: true }); return w.popups.closeAll().then(() => 1); })()`);
   for (const lang of languages) {
-    await W(app, `(() => { a.updateSettings({ language: ${JSON.stringify(lang)} }); return 1; })()`);
+    // A fresh report per language: lines written in the other language would show in the pictures.
+    await W(app, `(() => { a.updateSettings({ language: ${JSON.stringify(lang)} }); document.querySelector('[data-report-clear]')?.click(); return 1; })()`);
     fs.mkdirSync(path.join(outRoot, lang), { recursive: true });
     for (const [name, scene] of Object.entries(SHOTS)) {
       if (only && !only.includes(name)) continue;

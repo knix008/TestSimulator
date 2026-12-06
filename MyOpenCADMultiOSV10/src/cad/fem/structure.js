@@ -15,13 +15,14 @@
 //             the envelope LDLᵀ inverse of K.
 //   buckling  the static state's axial forces P give each beam the consistent geometric stiffness K_G (bending in both
 //             planes, P/L on the axial and P·I_p/(A L) on the torsional dofs); K φ = λ (−K_G) φ, the smallest positive
-//             λ first. Shells add no geometric stiffness (their membrane prestress is not taken into account).
+//             λ first. Shells add theirs from the membrane forces N of the static state (shell.js
+//             shellGeometricStiffness): a plate pressed in its plane buckles out of it.
 // Stresses: beams |N/A − M_z y/I_z + M_y z/I_y| largest over the section outline at both element ends; shells the
 // larger von Mises of the top and bottom surfaces (shell.js); averaged at the nodes, the larger of the two kinds.
 // Units: mm, N, MPa (N/mm²), kg/m³ (mass t/mm³ = 1e-12 × kg/m³), m/s², s, Hz.
 
 import { localStiffness, elementAxes } from './beam.js';
-import { facetFrame, facetStiffness, toGlobal, shellStresses } from './shell.js';
+import { facetFrame, facetStiffness, toGlobal, shellStresses, shellGeometricStiffness, facetMembraneForces } from './shell.js';
 import { nodeGraph, csrFromGraph, assemble, applyDirichlet, multiply, solveSystem, cloneMatrix, lobpcg, rcmOrder, envelopeSize, envelopeFactor, diagonal, inexactInverse, preconditioner } from './sparse.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -272,7 +273,7 @@ export function structureStudy(input = {}) {
     assemble(K, ids, 3, toGlobal(m.K, fr.R));
     const rho = (Number(mat.density) || 7850) * 1e-12, mt = (rho * th * fr.area) / 3, mr = (rho * th ** 3 * fr.area) / 36;
     for (const n of ids) { for (let k = 0; k < 3; k++) { mass[6 * n + k] += mt; mass[6 * n + 3 + k] += mr + mt * fr.area * 1e-4; } }
-    shellData.push({ fr, th, ids });
+    shellData.push({ fr, th, ids, m });
     if (gravity && gravity.some((v) => v)) { const w = (Number(mat.density) || 7850) * 1e-9 * th * fr.area / 3; for (const n of ids) for (let k = 0; k < 3; k++) f[6 * n + k] += w * gravity[k]; }
   }
   for (const l of loads) {
@@ -381,6 +382,15 @@ export function structureStudy(input = {}) {
     const N = 0.5 * (st.beamForces[d.index].N[0] + st.beamForces[d.index].N[1]);
     if (!N) continue;
     assemble(KG, [d.i, d.j], 2, beamToGlobal(beamGeometricStiffness(N, d.L, d.sec.A, d.sec.Iy + d.sec.Iz), d.R));
+  }
+  // … and of the shells' membrane forces.
+  const u6 = new Float64Array(18);
+  for (const d of shellData) {
+    if (!d) continue;
+    for (let a = 0; a < 3; a++) for (let k = 0; k < 6; k++) u6[6 * a + k] = u[6 * d.ids[a] + k];
+    const N = facetMembraneForces(d.fr, d.m, u6);
+    if (!N.some((x) => Math.abs(x) > 0)) continue;
+    assemble(KG, d.ids, 3, shellGeometricStiffness(d.fr.xy, d.fr.area, N));
   }
   const A = cloneMatrix(K0);
   applyDirichlet(A, fixed); applyDirichlet(KG, fixed);

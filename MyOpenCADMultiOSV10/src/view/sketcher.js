@@ -19,6 +19,8 @@ import { addSpline, addEllipse, addEllipseArc, addConic, addParabola, addEquatio
 const DRAW_LABELS = new Set(['op.line', 'op.arc', 'op.circle', 'op.ellipse', 'op.parabola', 'op.point', 'op.polygon', 'op.rectangle', 'op.parallelogram', 'op.spline', 'op.slot', 'op.conic', 'op.text', 'op.equationCurve']);
 import { addTangentArc, addRect3, addRect3Center, addParallelogram, addCircle3, circleThrough3, curvesEndingAt, outwardTangent, splitAt, addArcSlot } from '../cad/sketch-draw.js';
 import { constraintName } from '../i18n/sketch-words.js';
+import { EXTRA_TOOLS } from './sketcher-extra.js';
+import { layerVisible } from '../cad/sketch-parity.js';
 import { ellipseParam, ellipsePoint, ccwSpan, parabolaSegment, rhoFromShoulder, conicPieces, piecesPolyline } from '../cad/sketch-curves.js';
 
 export const SKETCH_TOOLS = ['select', 'line', 'centerline', 'rect', 'centerRect', 'rect3', 'rect3c', 'parallelogram', 'circle', 'circle3', 'arc3', 'centerArc', 'tangentArc', 'polygon', 'slot', 'slotCenter', 'slotArc3', 'slotArcCenter', 'point', 'spline', 'styleSpline', 'ellipse', 'partialEllipse', 'parabola', 'conic', 'equation', 'text', 'dimension', 'trim', 'extend', 'split', 'sketchFillet', 'sketchChamfer'];
@@ -108,7 +110,7 @@ export class SketchEditor {
   get viewport() { return this.api.viewport; }
 
   setTool(tool) {
-    this.tool = SKETCH_TOOLS.includes(tool) ? tool : 'select';
+    this.tool = SKETCH_TOOLS.includes(tool) || EXTRA_TOOLS.has(tool) ? tool : 'select';
     this.pending = [];
     this.chain = null;
     this.splitFirst = null;
@@ -153,6 +155,8 @@ export class SketchEditor {
     if (!p) return null;
     const [x, y] = p;
     const tol = this.tol();
+    // Snap to objects off (Sketcher › Snap): only the grid (when on) catches the pointer.
+    if (this.noObjectSnap) { const g = this.gridStep(); return this.api.settings().snapToGrid ? { kind: 'free', x: Math.round(x / g) * g, y: Math.round(y / g) * g } : { kind: 'free', x, y }; }
     let best = null;
     for (const ent of this.sketch.entities) {
       if (ent.type !== 'point' || skip?.has(ent.id)) continue;
@@ -407,6 +411,8 @@ export class SketchEditor {
 
   /** Finishes a spline being drawn (Enter, Esc or the PropertyManager's Finish). */
   finishSpline() {
+    const extra = EXTRA_TOOLS.get(this.tool);
+    if (extra) return extra.finish ? extra.finish(this) : false;
     if (this.tool !== 'spline' || this.pending.length < 2) return false;
     const ids = this.pending.map((q) => this.pointAt(q));
     addSpline(this.sketch, this.pending.map((q) => [q.x, q.y]), { ids });
@@ -515,6 +521,7 @@ export class SketchEditor {
     const P = this.pending;
     const tool = this.tool;
     const done = (label) => { this.pending = []; this.solve(); this.commit(label); };
+    if (EXTRA_TOOLS.has(tool)) return EXTRA_TOOLS.get(tool).place(this, P, done);
     if (tool === 'point') { const id = this.pointAt(P[0]); const p = byId(s, id); p.standalone = true; return done('op.point'); }
     if (tool === 'text') {
       const at = P[0];
@@ -778,7 +785,7 @@ export class SketchEditor {
     const map = new Map(s.entities.map((e) => [e.id, e]));
     const push = (bucket, pts) => { for (let i = 1; i < pts.length; i++) segs[bucket].push(...this.world(...pts[i - 1]), ...this.world(...pts[i])); };
     for (const e of s.entities) {
-      if (e.type === 'point') continue;
+      if (e.type === 'point' || !layerVisible(s, e)) continue;
       const bucket = this.selection.includes(e.id) ? 'selected' : this.hover === e.id ? 'hover' : e.construction ? 'construction' : this.status[e.id] === 'over' ? 'over' : this.status[e.id] === 'defined' ? 'defined' : 'under';
       if (e.type === 'text') { const out = textOutline(e); for (const pts of out.length ? out : [polyline(s, e, map)]) push(bucket === 'under' ? 'defined' : bucket, pts); continue; }
       const pts = polyline(s, e, map, 64);
@@ -809,7 +816,7 @@ export class SketchEditor {
     const poly = []; const comb = []; const combEnv = [];
     for (const e of s.entities) {
       if (e.type !== 'spline') continue;
-      if (e.style) for (let i = 1; i < e.pts.length; i++) { const a = map.get(e.pts[i - 1]); const b = map.get(e.pts[i]); poly.push(...this.world(a.x, a.y), ...this.world(b.x, b.y)); }
+      if (e.style || e.bspline) for (let i = 1; i < e.pts.length; i++) { const a = map.get(e.pts[i - 1]); const b = map.get(e.pts[i]); poly.push(...this.world(a.x, a.y), ...this.world(b.x, b.y)); }
       if (this.combs.has(e.id)) {
         const teeth = curvatureComb(s, e, { samples: 64, scale: this.combScale * this.combUnit(s, e) });
         teeth.forEach((q, i) => { comb.push(...this.world(...q.at), ...this.world(...q.tip)); if (i) combEnv.push(...this.world(...teeth[i - 1].tip), ...this.world(...q.tip)); });
@@ -876,6 +883,7 @@ export class SketchEditor {
     const line = (a, b) => seg.push(...this.world(a.x, a.y), ...this.world(b.x, b.y));
     const circle = (cx, cy, r, a0 = 0, a1 = Math.PI * 2) => { const n = 64; for (let i = 0; i < n; i++) { const t0 = a0 + ((a1 - a0) * i) / n; const t1 = a0 + ((a1 - a0) * (i + 1)) / n; seg.push(...this.world(cx + r * Math.cos(t0), cy + r * Math.sin(t0)), ...this.world(cx + r * Math.cos(t1), cy + r * Math.sin(t1))); } };
     const t = this.tool;
+    EXTRA_TOOLS.get(t)?.preview?.(this, P, c, line, circle);
     if ((t === 'line' || t === 'centerline') && P.length === 1) line(P[0], c);
     if (t === 'rect' && P.length === 1) { const a = P[0]; line(a, { x: c.x, y: a.y }); line({ x: c.x, y: a.y }, c); line(c, { x: a.x, y: c.y }); line({ x: a.x, y: c.y }, a); }
     if (t === 'centerRect' && P.length === 1) { const m = P[0]; const hx = c.x - m.x; const hy = c.y - m.y; const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ x: m.x + i * hx, y: m.y + j * hy })); for (let i = 0; i < 4; i++) line(q[i], q[(i + 1) % 4]); }

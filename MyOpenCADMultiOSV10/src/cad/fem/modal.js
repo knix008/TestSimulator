@@ -10,7 +10,7 @@ import { applyDirichlet, multiply, preconditioner, lobpcg, inexactInverse, dot, 
  * K⁻¹ for the eigen solvers: the envelope LDLᵀ factor when it fits (then LOBPCG needs only a few iterations), else a
  * few IC(0)-CG iterations (an inexact inverse).
  */
-function inverseOf(K, mask) {
+export function inverseOf(K, mask) {
   const perm = rcmOrder(K.g), est = envelopeSize(K, perm);
   if (est.size < 2.5e7 && est.flops < 4e10) {
     const F = envelopeFactor(K, perm);
@@ -93,7 +93,7 @@ export function modalStudy(input) {
 // ───────────────────────── buckling
 
 /** −K_G p from Gauss stresses (gauss: 6 per point, ng points per element). */
-function geometricOperator(model, gauss, mask, frames) {
+export function geometricOperator(model, gauss, mask, frames) {
   const npe = model.npe, rule = ruleOf(model.order), ng = rule.weights.length, dNs = ruleDerivatives(model.order, rule);
   // Per element: the symmetric npe×npe coupling s_ab = Σ_g w Σ_kl G_ak σ_kl G_bl.
   const S = new Float64Array(model.ne * npe * npe), X = new Float64Array(3 * npe), G = new Float64Array(3 * npe);
@@ -175,5 +175,42 @@ export function bucklingStudy(input) {
     ok: converged && stat.ok, error: converged ? (stat.ok ? null : stat.error) : 'not-converged', solver: 'tet', model,
     loadFactor, loadFactors: byFactor.map((x) => x.f), modes: byFactor.map((x) => x.m.surface), nodeModes: byFactor.map((x) => x.m.nodal),
     staticResult: stat, elements: model.ne, nodeCount: model.nn, elementSize: model.size, iterations: it, solverIterations,
+  };
+}
+
+// ───────────────────────── prestressed natural frequencies
+
+/**
+ * Natural frequencies of a loaded part: (K + K_G(σ)) φ = ω² M φ, with σ the stress of the static load case (tension
+ * stiffens, compression softens). input as linearStatic plus { modes }. Returns modalStudy's fields plus staticResult.
+ */
+export function prestressedModalStudy(input) {
+  const { modes = 4, tol = 1e-4, maxIter = 150, onProgress = null, cancel = null } = input;
+  const report = (f, st) => onProgress?.(Math.min(1, Math.max(0, f)), st);
+  const stat = linearStatic({ ...input, onProgress: (f, st) => report(0.4 * f, st) });
+  if (stat.error && stat.error !== 'not-converged') return { ...failedModal(stat.error), staticResult: stat };
+  const model = stat.model, fx = fixtureData(model, input.fixtures ?? []);
+  const graph = modelGraph(model);
+  const K = stiffnessMatrix(model, graph), M = massMatrix(model, graph);
+  addSprings(model, K, fx.springs);
+  rotateMatrix(K, fx.frames); rotateMatrix(M, fx.frames);
+  applyDirichlet(K, fx.fixed); applyDirichlet(M, fx.fixed);
+  const ndof = 3 * model.nn, mask = fx.fixed;
+  const applyG = geometricOperator(model, stat.gaussStress, mask, fx.frames), tmp = new Float64Array(ndof);
+  // applyG gives −K_G x: the prestressed stiffness is K x − applyG(x).
+  const applyK = (x, out) => { multiply(K, x, out); applyG(x, tmp); for (let d = 0; d < ndof; d++) out[d] = mask[d] ? 0 : out[d] - tmp[d]; return out; };
+  const applyM = (x, out) => { multiply(M, x, out); for (let d = 0; d < ndof; d++) if (mask[d]) out[d] = 0; return out; };
+  const T = inverseOf(K, mask);
+  const p = Math.max(1, Math.min(20, Math.round(modes)));
+  const res = lobpcg(ndof, applyK, applyM, (r, z) => T(r, z), p, { mask, tol, maxIter, cancel, onIter: (it) => report(0.45 + 0.5 * Math.min(1, it / maxIter), 'solve') });
+  if (cancel?.()) return failedModal('cancelled');
+  const frequencies = res.values.map((l) => Math.sign(l) * Math.sqrt(Math.abs(l)) / (2 * Math.PI));
+  const nodeModes = [], shapes = [];
+  for (const x of res.vectors) { const s = shapeOf(model, rotateVector(Float64Array.from(x), fx.frames, false)); nodeModes.push(s.nodal); shapes.push(s.surface); }
+  report(1, 'done');
+  return {
+    ok: res.converged, error: res.converged ? null : 'not-converged', solver: 'tet', model, prestressed: true,
+    frequencies, modes: shapes, nodes: model.nodes, nodeModes, staticResult: stat,
+    elements: model.ne, nodeCount: model.nn, elementSize: model.size, quality: model.quality, iterations: res.iterations,
   };
 }

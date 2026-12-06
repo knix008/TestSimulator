@@ -56,7 +56,9 @@ export const emitTo = (target, event, payload) => (isDesktop() ? tauriEmitTo(tar
 
 export const readTextFile = (path, op) => invoke('read_text_file', { path, op });
 export const writeTextFile = (path, content, op) => invoke('write_text_file', { path, content, op });
-export const pathsExist = (paths) => (isDesktop() ? invoke('paths_exist', { paths }) : Promise.resolve(paths.map(() => true)));
+/** [modified ms, length] of each path (null when missing); the web build has none. */
+export const fileStamps = (paths) => (isDesktop() ? invoke('file_stamps', { paths }) : Promise.resolve(paths.map(() => null)));
+export const pathsExist = (paths) =>(isDesktop() ? invoke('paths_exist', { paths }) : Promise.resolve(paths.map(() => true)));
 
 /** Save types of the save dialog (the first listed is preselected). */
 const SAVE_TYPES = {
@@ -102,6 +104,8 @@ export async function chooseImage(defaultPath) {
 export const writeBase64File = (path, data, op) => invoke('write_base64_file', { path, data, op });
 /** Binary file contents as base64 (pictures). */
 export const readBase64File = (path, op) => invoke('read_base64_file', { path, op });
+/** Deletes a macro file (.py, .FCMacro, .js); the program refuses any file outside `folder` (the macro folder). */
+export const deleteMacroFile = (folder, path) => invoke('delete_macro_file', { folder, path });
 
 export const openDocument = (name) => (isDesktop() ? invoke('open_document', { name }) : Promise.resolve(globalThis.open(`./docs/${name}`, '_blank')));
 export const openExternal = (target) => (isDesktop() ? invoke('open_external', { target }) : Promise.resolve(globalThis.open(target, '_blank', 'noopener')));

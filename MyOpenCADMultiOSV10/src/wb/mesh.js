@@ -14,6 +14,7 @@ import {
   harmonizeMesh, fillHoles, removeSmallComponents, splitComponents, crossSections, curvatures, colorScale, scaleMesh,
   repairMesh, meshBounds, flipTriangles,
 } from './mesh-kit.js';
+import { refineMesh } from './mesh-tools.js';
 
 const L = (ko, en, group, extra = {}) => ({ ko, en, group, ...extra });
 
@@ -86,20 +87,40 @@ defineType('mesh.torus', {
 
 // ───────────────────────── conversions
 
+/** Mesher settings: standard (deflections), maximum edge length (standard, then long edges split), fineness. */
+export const MESHER_MODES = ['Standard', 'MaxLength', 'Fineness'];
+const MESHER_MODE_LABELS = { Standard: { ko: '표준 (편차)', en: 'Standard (deflection)' }, MaxLength: { ko: '최대 모서리 길이', en: 'Maximum edge length' }, Fineness: { ko: '조밀도 단계', en: 'Fineness' } };
+export const FINENESS = ['VeryCoarse', 'Coarse', 'Moderate', 'Fine', 'VeryFine'];
+const FINENESS_LABELS = { VeryCoarse: { ko: '아주 거칠게', en: 'Very coarse' }, Coarse: { ko: '거칠게', en: 'Coarse' }, Moderate: { ko: '보통', en: 'Moderate' }, Fine: { ko: '곱게', en: 'Fine' }, VeryFine: { ko: '아주 곱게', en: 'Very fine' } };
+const FINENESS_STEPS = { VeryCoarse: [0.02, 40], Coarse: [0.01, 30], Moderate: [0.005, 20], Fine: [0.002, 12], VeryFine: [0.001, 8] };
+
+/** The mesh of a shape with the mesher settings of a mesh.fromShape object's properties. */
+export function mesherMesh(shape, p) {
+  let diag = 10;
+  try { const [lo, hi] = shape.boundingBox.bounds; diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 10; } catch { /* no box */ }
+  if (p.Mode === 'Fineness') { const [rel, deg] = FINENESS_STEPS[p.Fineness] ?? FINENESS_STEPS.Moderate; return shapeToMesh(shape, { tolerance: Math.max(1e-4, diag * rel), angularTolerance: (deg * Math.PI) / 180 }); }
+  const tolerance = p.Relative ? Math.max(1e-4, (diag * p.LinearDeflection) / 100) : p.LinearDeflection;
+  const m = shapeToMesh(shape, { tolerance, angularTolerance: (p.AngularDeflection * Math.PI) / 180 });
+  return p.Mode === 'MaxLength' ? refineMesh(m, p.MaxLength) : m;
+}
+
 defineType('mesh.fromShape', {
   wb: 'mesh', icon: 'meshFromShape', ko: '모양에서 메시', en: 'Mesh from shape', base: 'MeshFromShape', kind: 'mesh', placement: false,
   props: [
     P('Source', 'link', null, L('원본', 'Source', 'Tessellation')),
-    P('Mode', 'enum', 'Standard', L('방식', 'Mode', 'Tessellation', { options: ['Standard'] })),
+    P('Mode', 'enum', 'Standard', L('방식', 'Mode', 'Tessellation', { options: MESHER_MODES, optionLabels: MESHER_MODE_LABELS })),
     P('LinearDeflection', 'length', 0.1, L('선형 편차', 'Linear deflection', 'Tessellation', { min: 1e-4 })),
     P('AngularDeflection', 'angle', 28.5, L('각 편차', 'Angular deflection', 'Tessellation', { min: 0.5, max: 90 })),
+    P('Relative', 'bool', false, L('크기에 비례한 편차', 'Relative deflection', 'Tessellation', { tip: { ko: '켜면 선형 편차를 모양 대각선에 대한 비율(%)로 읽습니다', en: 'When on, the linear deflection is a percentage of the shape\'s diagonal' } })),
+    P('MaxLength', 'length', 2, L('최대 모서리 길이', 'Maximum edge length', 'Tessellation', { min: 1e-4 })),
+    P('Fineness', 'enum', 'Moderate', L('조밀도', 'Fineness', 'Tessellation', { options: FINENESS, optionLabels: FINENESS_LABELS })),
   ],
   children: (o) => [o.props.Source].filter(Boolean),
   hides: (o) => [o.props.Source].filter(Boolean),
   build: (o, ctx) => {
     const r = ctx.result(o.props.Source);
     if (!r.shape) throw codeError('noShape', o.props.Source);
-    return meshResult(shapeToMesh(r.shape, { tolerance: o.props.LinearDeflection, angularTolerance: (o.props.AngularDeflection * Math.PI) / 180 }));
+    return meshResult(mesherMesh(r.shape, o.props));
   },
 });
 
@@ -260,7 +281,7 @@ export function addMeshObjects(app, items, label) {
   return app.transact(label, () => items.map(({ mesh, label: l, source: s }) => docOf(app).addObject('mesh.feature', { props: { Mesh: packMesh(mesh), Source: s ?? '' }, label: docOf(app).uniqueLabel(l) }).name));
 }
 
-const MESH_EXTS = ['stl', 'obj', 'ply', 'off', 'amf', '3mf', 'gltf', 'glb', 'wrl', 'vrml', 'smf'];
+const MESH_EXTS = ['stl', 'obj', 'ply', 'off', 'amf', '3mf', 'gltf', 'glb', 'wrl', 'vrml', 'smf', 'nas', 'bdf', 'x3d', 'x3dz', 'asy', 'py'];
 
 /** Imports files through their formats; returns the names made. */
 export async function importFiles(app, files) {
@@ -322,10 +343,10 @@ for (const [id, op, ko, en] of [['mesh.union', 'Union', '메시 합치기', 'Mes
 }
 
 defineCommand('mesh.import', {
-  icon: 'meshImport', ko: '메시 가져오기', en: 'Import mesh', tipKo: 'STL, OBJ, PLY, OFF, AMF, 3MF, glTF, VRML, SMF 파일을 메시로 가져옵니다.', tipEn: 'Imports STL, OBJ, PLY, OFF, AMF, 3MF, glTF, VRML or SMF files as meshes.',
+  icon: 'meshImport', ko: '메시 가져오기', en: 'Import mesh', tipKo: 'STL, OBJ, PLY, OFF, AMF, 3MF, glTF, VRML, SMF, NAS 파일을 메시로 가져옵니다.', tipEn: 'Imports STL, OBJ, PLY, OFF, AMF, 3MF, glTF, VRML, SMF or NAS files as meshes.',
   enabled: (app) => app.hasDoc(),
   run: async (app) => {
-    const files = await app.openFiles({ accept: MESH_EXTS.map((e) => `.${e}`), multiple: true });
+    const files = await app.openFiles({ accept: MESH_EXTS.filter((e) => importerFor(`x.${e}`)).map((e) => `.${e}`), multiple: true });
     if (!files?.length) return null;
     return importFiles(app, files);
   },
@@ -334,7 +355,7 @@ defineCommand('mesh.import', {
 defineCommand('mesh.export', {
   icon: 'meshExport', ko: '메시 내보내기', en: 'Export mesh', tipKo: '선택한 객체를 메시 파일로 내보냅니다(모양은 삼각형으로 나눕니다).', tipEn: 'Exports the selection as a mesh file (shapes are tessellated).',
   enabled: (app) => selMeshLike(app).length >= 1,
-  run: (app) => exportSelection(app, selMeshLike(app), MESH_EXTS.filter((e) => e !== 'vrml'), tr(app, '메시 내보내기', 'Export mesh')),
+  run: (app) => exportSelection(app, selMeshLike(app), ['stl', 'stla', ...MESH_EXTS.filter((e) => !['vrml', 'stl', 'bdf'].includes(e))], tr(app, '메시 내보내기', 'Export mesh')),
 });
 
 defineCommand('mesh.analyse', {
@@ -412,7 +433,8 @@ defineWorkbench('mesh', {
   toolbars: [
     { id: 'mesh.file', ko: '메시 파일', en: 'Mesh files', items: ['mesh.import', 'mesh.export', '-', 'mesh.fromShape', 'mesh.toShape', 'mesh.toFeature'] },
     { id: 'mesh.primitives', ko: '메시 기본 요소', en: 'Mesh primitives', items: ['mesh.cube', 'mesh.cylinder', 'mesh.sphere', { flyout: ['mesh.cone', 'mesh.ellipsoid', 'mesh.torus'], icon: 'meshPrimitives', ko: '더 많은 기본 요소', en: 'More primitives' }] },
-    { id: 'mesh.tools', ko: '메시 도구', en: 'Mesh tools', items: ['mesh.analyse', 'mesh.repair', '-', 'mesh.union', 'mesh.difference', 'mesh.intersection', '-', 'mesh.decimate', 'mesh.smooth', { flyout: ['mesh.harmonize', 'mesh.flip', 'mesh.fillHoles', 'mesh.removeComponents', 'mesh.split', 'mesh.scale'], icon: 'meshTools', ko: '고치기 도구', en: 'Fixing tools' }, '-', 'mesh.crossSections', 'mesh.curvature'] },
+    { id: 'mesh.tools', ko: '메시 도구', en: 'Mesh tools', items: ['mesh.analyse', { flyout: ['mesh.evaluateRepair', 'mesh.repair', 'mesh.evaluateSolid', 'mesh.boundingBox', 'mesh.curvatureInfo'], icon: 'meshEvaluateRepair', ko: '평가', en: 'Evaluate' }, '-', 'mesh.union', 'mesh.difference', 'mesh.intersection', 'mesh.merge', '-', 'mesh.decimate', 'mesh.smooth', 'mesh.refine', { flyout: ['mesh.harmonize', 'mesh.flip', 'mesh.fillHoles', 'mesh.closeHole', 'mesh.addTriangle', 'mesh.removeComponents', 'mesh.removeComponentAt', 'mesh.split', 'mesh.scale'], icon: 'meshTools', ko: '고치기 도구', en: 'Fixing tools' }, '-', 'mesh.crossSections', 'mesh.sectionPlane', 'mesh.curvature'] },
+    { id: 'mesh.cutting', ko: '자르기·나누기', en: 'Cutting and segments', items: ['mesh.cutPolygon', 'mesh.trimPolygon', 'mesh.trimPlane', '-', 'mesh.segmentCurvature', 'mesh.segmentBestFit', '-', 'mesh.unwrap', 'mesh.unwrapFace'] },
   ],
   menus: [{
     id: 'mesh', ko: '메시', en: 'Meshes', items: [
@@ -420,7 +442,10 @@ defineWorkbench('mesh', {
       { sub: { ko: '기본 요소', en: 'Primitives', icon: 'meshPrimitives', items: ['mesh.cube', 'mesh.cylinder', 'mesh.cone', 'mesh.sphere', 'mesh.ellipsoid', 'mesh.torus'] } },
       { sub: { ko: '분석', en: 'Analyse', icon: 'meshAnalyse', items: ['mesh.analyse', 'mesh.curvature', 'mesh.crossSections'] } },
       { sub: { ko: '불리언', en: 'Boolean', icon: 'meshUnion', items: ['mesh.union', 'mesh.difference', 'mesh.intersection'] } },
-      '-', 'mesh.repair', 'mesh.harmonize', 'mesh.flip', 'mesh.fillHoles', 'mesh.removeComponents', 'mesh.split', '-', 'mesh.decimate', 'mesh.smooth', 'mesh.scale',
+      { sub: { ko: '평가와 고치기', en: 'Evaluate and repair', icon: 'meshEvaluateRepair', items: ['mesh.evaluateRepair', 'mesh.repair', 'mesh.evaluateSolid', 'mesh.boundingBox', 'mesh.curvatureInfo'] } },
+      { sub: { ko: '자르기', en: 'Cutting', icon: 'meshPolygonCut', items: ['mesh.cutPolygon', 'mesh.trimPolygon', 'mesh.trimPlane', 'mesh.sectionPlane'] } },
+      { sub: { ko: '나누기·펼치기', en: 'Segments and unwrap', icon: 'meshSegmentBestFit', items: ['mesh.segmentCurvature', 'mesh.segmentBestFit', '-', 'mesh.unwrap', 'mesh.unwrapFace'] } },
+      '-', 'mesh.harmonize', 'mesh.flip', 'mesh.fillHoles', 'mesh.closeHole', 'mesh.addTriangle', 'mesh.removeComponents', 'mesh.removeComponentAt', 'mesh.split', 'mesh.merge', '-', 'mesh.decimate', 'mesh.smooth', 'mesh.refine', 'mesh.scale',
     ],
   }],
 });

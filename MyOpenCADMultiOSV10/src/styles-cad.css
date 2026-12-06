@@ -143,6 +143,8 @@
 .viewport-host { flex: 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .viewport-host[hidden], .sheet-host[hidden] { display: none; }
 .viewport-host .vp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+/* Rulers, the scale bar and the pointer's red marks: a 2D layer over the 3D view that lets the mouse through. */
+.viewport-host .vp-overlay { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
 .sheet-host { flex: 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; }
 
 /* ── bottom: report view and console */
@@ -177,3 +179,8 @@
 .notice.error { border-color: var(--danger, #d4282f); }
 .notice.success .icon { color: #18a058; }
 .notice.error .icon, .notice.warning .icon { color: var(--danger, #d4282f); }
+
+/* Draft: the hint next to the pointer while points are picked (src/view/draft-tool.js) */
+.draft-tool-hint { position: absolute; z-index: 30; display: flex; flex-direction: column; gap: 4px; min-width: 180px; max-width: 260px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--text); font-size: 0.82em; box-shadow: 0 2px 8px rgb(0 0 0 / 0.18); left: 12px; top: 12px; }
+.draft-tool-hint .draft-tool-snap { color: var(--muted); }
+.draft-tool-hint .draft-tool-buttons { display: flex; gap: 4px; }

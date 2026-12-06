@@ -6,6 +6,8 @@
 
 export const PAPERS = {
   A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841], Letter: [279.4, 215.9],
+  // ANSI sheets (A is Letter).
+  'ANSI A': [279.4, 215.9], 'ANSI B': [431.8, 279.4], 'ANSI C': [558.8, 431.8], 'ANSI D': [863.6, 558.8], 'ANSI E': [1117.6, 863.6],
 };
 export const PAPER_NAMES = Object.keys(PAPERS);
 export const STANDARD_SCALES = [20, 10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200];

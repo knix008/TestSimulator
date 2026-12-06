@@ -8,8 +8,9 @@ import { defineCommand, defineWorkbench, createCommand } from './registry.js';
 import { cylinderMesh, sphereMesh, concatMeshes, transformMesh } from './mesh-kit.js';
 import {
   PRESETS, DEFAULT_ROBOT, frames, forward, inverse, planTrajectory, jointsAt, programText, outOfLimits,
-  position, axisOf, eulerOf, matrixOfPlacement, placementOfMatrix, mul, invert,
+  position, axisOf, eulerOf, matrixOfPlacement, placementOfMatrix, mul, invert, jointCount, isPrismatic,
 } from './robot-kin.js';
+import { chainRobot, chainMesh } from './robot-chain.js';
 
 export * as robotKin from './robot-kin.js';
 
@@ -20,11 +21,25 @@ const JOINTS = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6'];
 
 /** The kinematic description of a robot object's props. */
 export function robotOf(props) {
+  // A robot read from a description file: its chain.
+  if (props.Preset === 'urdf') { const r = chainRobot(props.Chain); if (r) return r; }
   if (props.Preset && props.Preset !== 'custom' && PRESETS[props.Preset]) return PRESETS[props.Preset];
   const list = (v, def) => (Array.isArray(v) && v.length === 6 ? v.map(Number) : def);
   return { a: list(props.DH_a, DEFAULT_ROBOT.a), d: list(props.DH_d, DEFAULT_ROBOT.d), alpha: list(props.DH_alpha, DEFAULT_ROBOT.alpha), offset: list(props.JointOffsets, DEFAULT_ROBOT.offset), min: list(props.MinLimits, DEFAULT_ROBOT.min), max: list(props.MaxLimits, DEFAULT_ROBOT.max) };
 }
-export const jointsOf = (props) => JOINTS.map((k) => Number(props[k]) || 0);
+/** The joint values of a robot object: J1 … J6, then ExtraJoints for a chain with more joints (as many as it has). */
+export function jointsOf(props) {
+  const n = props.Preset === 'urdf' && props.Chain?.joints?.length ? props.Chain.joints.length : 6;
+  const all = [...JOINTS.map((k) => Number(props[k]) || 0), ...(props.ExtraJoints ?? []).map((v) => Number(v) || 0)];
+  return Array.from({ length: n }, (_, i) => all[i] ?? 0);
+}
+
+/** Writes joint values (any number) into a robot object's J1 … J6 and ExtraJoints. */
+export function writeJoints(doc, name, q) {
+  const r6 = (v) => Math.round((Number(v) || 0) * 1e6) / 1e6;
+  JOINTS.forEach((k, i) => doc.setProp(name, k, r6(q[i] ?? 0)));
+  if (q.length > 6 || doc.get(name).props.ExtraJoints?.length) doc.setProp(name, 'ExtraJoints', q.slice(6).map(r6));
+}
 export const baseOf = (props) => matrixOfPlacement(props.Placement);
 
 /** A cylinder mesh from point p to q of radius r, coloured. */
@@ -54,6 +69,15 @@ export function robotResult(props, q = jointsOf(props)) {
   const robot = robotOf(props);
   const base = baseOf(props);
   const tcp = Number(props.ToolLength) || 0;
+  if (robot.chain) {
+    // A chain robot: its links' own shapes.
+    const { mesh, F } = chainMesh(props.Chain, robot, q, { base, tcp, linkRadius: Number(props.LinkRadius) || 0 });
+    const size = Math.max(10, Math.hypot(...position(mul(invert(base), F.at(-1)))) * 0.08);
+    const T = F.at(-1);
+    const [x, y, z] = position(mul(invert(base), T)); const [rx, ry, rz] = eulerOf(mul(invert(base), T));
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    return { mesh, lines: props.ShowFrames ? F.flatMap((f) => triad(f, size)) : triad(T, size), tcp: T, joints: q, frames: F, info: { X: r3(x), Y: r3(y), Z: r3(z), RX: r3(rx), RY: r3(ry), RZ: r3(rz) } };
+  }
   const F = frames(robot, q, { base, tcp });
   const reach = robot.a.reduce((s, v) => s + Math.abs(v), 0) + robot.d.reduce((s, v) => s + Math.abs(v), 0);
   const R = Number(props.LinkRadius) > 0 ? Number(props.LinkRadius) : Math.max(5, reach * 0.04);
@@ -79,14 +103,17 @@ export function robotResult(props, q = jointsOf(props)) {
   return { mesh, lines, tcp: T, joints: q, frames: F, info: { X: r3(x), Y: r3(y), Z: r3(z), RX: r3(rx), RY: r3(ry), RZ: r3(rz) } };
 }
 
-const jointProp = (k, i) => P(k, 'angle', 0, L(`관절 ${i + 1}`, `Joint ${i + 1}`, 'Joints', { min: -360, max: 360, task: true }));
+// Wide bounds: a sliding joint of a chain robot keeps its travel (mm) here too; the robot's own limits warn.
+const jointProp = (k, i) => P(k, 'angle', 0, L(`관절 ${i + 1}`, `Joint ${i + 1}`, 'Joints', { min: -1e5, max: 1e5, task: true, tip: { ko: '회전 관절은 각도(°), 미끄럼 관절은 이동 거리(mm)', en: 'An angle (°) for a turning joint, a travel (mm) for a sliding joint' } }));
 
 defineType('rob.robot', {
   wb: 'robot', icon: 'robRobot', ko: '6축 로봇', en: '6-axis robot', base: 'Robot', kind: 'mesh',
   tipKo: 'DH 변수로 정의한 6축 직렬 로봇(관절 값과 한계 포함)', tipEn: 'A 6-axis serial robot defined by DH parameters (with joint values and limits)',
   props: [
-    P('Preset', 'enum', 'generic6', L('모델', 'Model', 'Robot', { options: ['generic6', 'compact6', 'custom'], task: true, tip: { ko: 'custom: 아래 DH 목록을 씁니다', en: 'custom: uses the DH lists below' } })),
+    P('Preset', 'enum', 'generic6', L('모델', 'Model', 'Robot', { options: ['generic6', 'compact6', 'custom', 'urdf'], task: true, tip: { ko: 'custom: 아래 DH 목록을 씁니다 · urdf: 가져온 로봇 설명 파일의 관절 사슬', en: 'custom: uses the DH lists below · urdf: the joint chain of an imported robot description file' } })),
     ...JOINTS.map(jointProp),
+    P('ExtraJoints', 'floatList', [], L('관절 7 이후', 'Joints 7 and on', 'Joints', { tip: { ko: '관절이 여섯보다 많은 사슬 로봇의 나머지 관절 값', en: 'The other joint values of a chain robot with more than six joints' } })),
+    P('Chain', 'data', null, L('관절 사슬 (URDF)', 'Joint chain (URDF)', 'Kinematics', { hidden: true })),
     P('ToolLength', 'length', 80, L('공구 길이 (플랜지 → TCP)', 'Tool length (flange to TCP)', 'Robot', { min: 0 })),
     P('LinkRadius', 'length', 0, L('링크 반지름 (0 = 자동)', 'Link radius (0 = auto)', 'Robot', { min: 0 })),
     P('ShowFrames', 'bool', false, L('관절 좌표계 보기', 'Show joint frames', 'Robot')),
@@ -101,7 +128,7 @@ defineType('rob.robot', {
     const robot = robotOf(o.props);
     const q = jointsOf(o.props);
     const bad = outOfLimits(robot, q);
-    if (bad.length) ctx.warn(`joint limits: ${bad.map((i) => `J${i + 1} ${q[i]}° (${robot.min[i]}…${robot.max[i]})`).join(', ')}`);
+    if (bad.length) ctx.warn(`joint limits: ${bad.map((i) => { const u = isPrismatic(robot, i) ? ' mm' : '°'; return `J${i + 1} ${q[i]}${u} (${robot.min[i]}…${robot.max[i]})`; }).join(', ')}`);
     return robotResult(o.props, q);
   },
 });
@@ -139,7 +166,7 @@ defineType('rob.trajectory', {
     const wps = (o.props.Waypoints ?? []).map((n) => ctx.doc.get(n)).filter(Boolean);
     if (wps.length < 2) throw codeError('missingInput', 'two waypoints');
     const robot = robotOf(rob.props); const base = baseOf(rob.props); const tcp = Number(rob.props.ToolLength) || 0;
-    const list = wps.map((w) => ({ name: w.label, pose: matrixOfPlacement(w.props.Placement), type: w.props.MoveType, speed: w.props.Speed, seed: w.props.Seed?.length === 6 ? w.props.Seed : null }));
+    const list = wps.map((w) => ({ name: w.label, pose: matrixOfPlacement(w.props.Placement), type: w.props.MoveType, speed: w.props.Speed, seed: w.props.Seed?.length === jointCount(robot) ? w.props.Seed : null }));
     let plan;
     try { plan = planTrajectory(robot, list, { base, tcp, dt: o.props.TimeStep, start: jointsOf(rob.props) }); } catch (error) { throw codeError('badValue', error.message); }
     return {
@@ -170,7 +197,7 @@ const currentTrajectory = (app) => ofSel(app, 'rob.trajectory')[0] ?? (app.hasDo
 
 async function setJoints(app, robotName, q, label) {
   const doc = app.doc();
-  app.transact(label, () => { JOINTS.forEach((k, i) => doc.setProp(robotName, k, Math.round(q[i] * 1e6) / 1e6)); });
+  app.transact(label, () => writeJoints(doc, robotName, q));
   await app.recompute?.();
 }
 
@@ -207,7 +234,7 @@ defineCommand('rob.moveTo', {
   run: async (app) => {
     const doc = app.doc(); const name = currentRobot(app); const rob = doc.get(name);
     const wp = doc.get(ofSel(app, 'rob.waypoint')[0]);
-    const q = inverse(robotOf(rob.props), matrixOfPlacement(wp.props.Placement), { seed: wp.props.Seed?.length === 6 ? wp.props.Seed : jointsOf(rob.props), base: baseOf(rob.props), tcp: Number(rob.props.ToolLength) || 0 });
+    const q = inverse(robotOf(rob.props), matrixOfPlacement(wp.props.Placement), { seed: wp.props.Seed?.length === jointCount(robotOf(rob.props)) ? wp.props.Seed : jointsOf(rob.props), base: baseOf(rob.props), tcp: Number(rob.props.ToolLength) || 0 });
     if (!q) { app.notify?.('error', T(app, '로봇이 그 자세에 닿을 수 없습니다.', 'The robot can not reach that pose.')); return null; }
     await setJoints(app, name, q, 'rob.moveTo');
     return q;
@@ -217,7 +244,7 @@ defineCommand('rob.moveTo', {
 defineCommand('rob.home', {
   icon: 'robHome', ko: '원위치', en: 'Home position', tipKo: '모든 관절을 0°로 돌립니다.', tipEn: 'Turns every joint back to 0°.',
   enabled: (app) => Boolean(currentRobot(app)),
-  run: (app) => setJoints(app, currentRobot(app), [0, 0, 0, 0, 0, 0], 'rob.home'),
+  run: (app) => setJoints(app, currentRobot(app), jointsOf(app.doc().get(currentRobot(app)).props).map(() => 0), 'rob.home'),
 });
 
 let playing = null;
@@ -285,7 +312,7 @@ defineCommand('rob.tcpInfo', {
     const r = doc.results.get(name);
     if (!r?.info) return null;
     const i = r.info; const q = r.joints.map((v) => Math.round(v * 1000) / 1000);
-    const text = `${doc.get(name).label}: X ${i.X} Y ${i.Y} Z ${i.Z} · RX ${i.RX}° RY ${i.RY}° RZ ${i.RZ}° · ${q.map((v, k) => `J${k + 1} ${v}°`).join(' ')}`;
+    const text = `${doc.get(name).label}: X ${i.X} Y ${i.Y} Z ${i.Z} · RX ${i.RX}° RY ${i.RY}° RZ ${i.RZ}° · ${q.map((v, k) => `J${k + 1} ${v}${isPrismatic(robotOf(doc.get(name).props), k) ? ' mm' : '°'}`).join(' ')}`;
     app.report?.(text, 'log');
     app.notify?.('info', text);
     return r.info;

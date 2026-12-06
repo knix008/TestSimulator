@@ -35,19 +35,29 @@ import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { constraintName, elementName, sketchToolName } from './i18n/sketch-words.js';
 import { errorText } from './i18n/error-words.js';
-import { icon } from './icons.js';
+import { groupIcon, icon } from './icons.js';
 import * as native from './platform/native.js';
 import { PopupHost } from './platform/popups.js';
 import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, resolveTheme, SYSTEM, themeName } from './themes.js';
 import { escapeHtml, frameThrottle, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
 import { startPageHtml } from './ui/startpage.js';
+import { fillRows } from './ui/fill-rows.js';
+import { extraItem, MENU_EXTRAS } from './ui/menu-extras.js';
+import { buildMenu, contextMenuFor } from './ui/context-menus.js';
 import { startBoard } from './ui/startboard.js';
 import { STEPS as TUTORIAL_STEPS, Tutorial } from './ui/tutorial.js';
 import { DOC_KINDS, docLabel, docWindowTitle } from './domain/helpdocs.js';
 import { docPrintParams } from './ui/docprint.js';
 import { SAMPLES, buildSample } from './samples/index.js';
 import { addToBody, activeBody, createBody } from './wb/partdesign.js';
+import { createAppPython } from './py/app-python.js';
+import { createAddonManager } from './addons/manager.js';
+import { makePlotApi } from './wb/plot.js';
+import { pyCreate, pySetProp, pyFinal, pyCommand, pyMacro } from './py/record.js';
+import { pySketchEdit, jsSketchEdit } from './py/record-sketch.js';
+import { ScadEditor, showCheatSheet as showScadCheatSheet, startScadFileSupport, linkScadFile } from './ui/scad-editor.js';
+import { pickPoints as pickDraftPoints } from './view/draft-tool.js';
 
 const root = document.querySelector('#app');
 const desktop = native.isDesktop();
@@ -116,8 +126,8 @@ function notify(kind, text) {
   if (kind === 'error' || kind === 'warning') report(text, kind);
 }
 
-function report(text, kind = 'log') {
-  state.report.push({ kind, text: String(text), time: new Date() });
+function report(text, kind = 'log', extra = null) {
+  state.report.push({ kind, text: String(text), time: new Date(), ...extra });
   if (state.report.length > 2000) state.report.splice(0, state.report.length - 2000);
   renderReport();
 }
@@ -249,6 +259,14 @@ async function recompute({ force = false } = {}) {
 
 let viewport = null;
 let scene = null;
+/** The CSG script editor panel (made the first time a script is edited). */
+let scadEditor = null;
+function editScadCode(name) {
+  const host = root.querySelector('#view-host');
+  if (!host) return null;
+  scadEditor ??= new ScadEditor(api, host);
+  return scadEditor.open(name);
+}
 
 function mountViewport() {
   const host = root.querySelector('#viewport-host');
@@ -259,15 +277,30 @@ function mountViewport() {
     onContext: (hit, e) => viewportContextMenu(hit, e),
     onDoubleClick: (hit) => onViewportDoubleClick(hit),
     onCamera: () => { if (state.editing?.editor) { clearTimeout(mountViewport.grid); mountViewport.grid = setTimeout(() => state.editing?.editor?.render(), 60); } },
-    tool: () => state.editing?.editor ?? null,
+    tool: () => state.editing?.editor ?? api.viewTool ?? null,
     invertZoom: () => state.settings.invertZoom,
     orbitMode: () => state.settings.orbitMode,
     orbitSpeed: () => state.settings.orbitSpeed,
+    onScaleBarMoved: (pos) => updateSettings({ scaleBarPos: pos ? { right: Math.round(pos.right), bottom: Math.round(pos.bottom) } : null }, { quiet: true }),
   });
   scene = new Scene(viewport);
   scene.quality = state.settings.meshQuality ?? 'normal';
   viewport.setStyle(state.settings.displayStyle ?? 'shadedEdges');
   viewport.setProjection?.(!state.settings.perspectiveView);
+  applyGuides(true);
+}
+
+/** Rulers, the 5 × 5 grid, the scale bar (and where it was dragged) and the axis cross, in the document's unit. */
+let guidesKey = '';
+function applyGuides(force = false) {
+  if (!viewport) return;
+  const s = state.settings;
+  const guides = { rulers: s.showRulers !== false, grid: s.showGrid !== false, scaleBar: s.showScaleBar !== false, scaleBarPos: s.scaleBarPos ?? null, unit: unitName(), factor: unitFactor() };
+  const key = JSON.stringify([guides, s.showAxes !== false]);
+  if (!force && key === guidesKey) return;
+  guidesKey = key;
+  viewport.setGuides(guides);
+  viewport.setAxesVisible?.(s.showAxes !== false);
 }
 
 function syncScene({ fit = false } = {}) {
@@ -277,11 +310,30 @@ function syncScene({ fit = false } = {}) {
   scene.sync(doc, { hidden, fit });
   viewport.setSelection(state.selection.filter((s) => doc?.get(s.obj)).map(selectionToHit));
   if (state.editing?.editor) state.editing.editor.render();
+  scadEditor?.sync();
+}
+
+/**
+ * Points picked with the mouse in the 3D view for a command (the Image workbench's two-point scale):
+ * resolves to [{ obj, sub, point }] or null (Esc). objects: only clicks on these count.
+ */
+function pickPoints(count = 1, { objects = null, message = null, next = null } = {}) {
+  cancelPointPick();
+  if (message) notify('info', message);
+  return new Promise((resolve) => { state.pointPick = { count, objects, next, points: [], resolve }; });
+}
+function cancelPointPick() { const p = state.pointPick; state.pointPick = null; p?.resolve(null); return Boolean(p); }
+function pointPicked(item) {
+  const p = state.pointPick;
+  if (!item?.point || (p.objects && !p.objects.includes(item.obj))) return;
+  p.points.push({ obj: item.obj, sub: item.sub, point: [...item.point] });
+  if (p.points.length >= p.count) { state.pointPick = null; p.resolve(p.points); } else if (p.next) notify('info', p.next);
 }
 
 function onViewportPick(hit, e) {
   if (state.editing) return;
   const item = pickToSelection(hit);
+  if (state.pointPick) { pointPicked(item); return; }
   const add = e?.ctrlKey || e?.metaKey || e?.shiftKey;
   if (!item) { if (!add) select([]); return; }
   if (state.task?.pickInto) { taskPick(item); return; }
@@ -362,8 +414,7 @@ async function create(type, { props = {}, task = false, hide = [], label = null,
   state.selection = [{ obj: obj.name, sub: '' }];
   revealInTree(obj.name);
   await recompute();
-  macroLine(`await app.create(${JSON.stringify(type)}, { props: ${JSON.stringify(props)} });`);
-  if (task) openTask(obj.name, { mark });
+  macroLine(`await app.create(${JSON.stringify(type)}, { props: ${JSON.stringify(props)} });`, pyCreate(type, props, obj.name));  if (task) openTask(obj.name, { mark });
   else renderPanels();
   return obj.name;
 }
@@ -446,6 +497,7 @@ function finishTask(ok) {
       if (ok) {
         // One undo step for the task (its creation and every change made in it).
         if (doc.undoStack.length > task.mark + 1) doc.undoStack.splice(task.mark + 1);
+        if (state.macro && doc.get(task.name)) macroLine(null, pyFinal(doc.get(task.name)));
       } else {
         while (doc.undoStack.length > task.mark) doc.undo();
         doc.redoStack = [];
@@ -530,6 +582,8 @@ function leaveSketch(commit = true) {
   if (e.prevWorkbench) setWorkbench(e.prevWorkbench, { quiet: true });
   if (commit && doc?.get(e.name) && JSON.stringify(geom) !== e.start) {
     doc.transact('edit sketch', () => doc.setProp(e.name, 'Geometry', geom));
+    // Recording: what was drawn and constrained, as addGeometry / addConstraint lines (src/py/record-sketch.js).
+    if (state.macro) { try { const before = JSON.parse(e.start); macroLine(jsSketchEdit(e.name, before, geom), pySketchEdit(e.name, before, geom)); } catch (error) { report(String(error?.message ?? error), 'warning'); } }
   }
   state.selection = doc?.get(e.name) ? [{ obj: e.name, sub: '' }] : [];
   syncScene();
@@ -653,6 +707,19 @@ async function readPath(path) {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return bytes;
+}
+
+/** A new document from a template file (.myocadt) only. */
+async function openTemplateWithDialog() {
+  try {
+    if (desktop) {
+      const paths = await native.chooseFiles(state.settings.lastDirectory, [{ name: `${tr('MyOpenCAD 템플릿', 'MyOpenCAD template')} (*.myocadt)`, extensions: ['myocadt'] }], false);
+      for (const p of paths) await openPath(p);
+    } else {
+      const files = await native.pickWithInput('.myocadt', false);
+      for (const file of files) await openWebFile(file);
+    }
+  } catch (error) { showError('error.open', error); }
 }
 
 async function openWithDialog(dir = null) {
@@ -948,6 +1015,9 @@ async function openSample(id) {
     // A drawing sample opens its first page.
     const page = sample.openPage ? doc.list().find((o) => o.type === 'td.page') : null;
     if (page) openSheetView(page.name);
+    // A chart sample opens its first chart.
+    const chart = sample.openChart ? doc.list().find((o) => o.type === 'plot.chart') : null;
+    if (chart) openSheetView(chart.name);
   } catch (error) { showError('error.sample', error); }
 }
 
@@ -1232,10 +1302,15 @@ async function runScript(code, { echo = true } = {}) {
 
 const safeJson = (v) => { try { return JSON.stringify(v, (k, x) => (typeof x === 'object' && x?.wrapped ? '[shape]' : x)); } catch { return String(v); } };
 
-function macroLine(line) { if (state.macro) state.macro.lines.push(line); }
+/** Records an action: `line` for a JavaScript macro, `py` (lines) for a Python macro. */
+function macroLine(line, py = null) {
+  if (!state.macro) return;
+  if (line) state.macro.lines.push(line);
+  if (py) state.macro.py.push(py);
+}
 
 function macroRecord() {
-  state.macro = { lines: [] };
+  state.macro = { lines: [], py: [] };
   notify('info', tr('매크로 기록을 시작했습니다.', 'Recording a macro.'));
   renderToolbarState();
 }
@@ -1245,22 +1320,24 @@ async function macroStop() {
   state.macro = null;
   renderToolbarState();
   if (!m) return;
+  // The console's language decides the macro's: Python (App / Gui) or JavaScript (app / doc / R).
+  if (python.consoleLanguage() === 'python') {
+    const text = pyMacro(m.py, { title: 'MyOpenCAD macro' });
+    if (!(await python.saveRecorded(text, 'python'))) await saveFile('macro.py', text, 'text/x-python', 'py');
+    return;
+  }
   const text = `// MyOpenCAD macro — ${new Date().toISOString()}\n// app: the program's API, doc: the active document, R: the geometry kernel\n${m.lines.join('\n')}\n`;
-  await saveFile('macro.js', text, 'text/javascript', 'js');
+  if (!(await python.saveRecorded(text, 'js'))) await saveFile('macro.js', text, 'text/javascript', 'js');
 }
 
 async function macroRun() {
-  const [file] = await openFiles({ accept: '.js,.mjs,.txt' });
+  const [file] = await openFiles({ accept: '.py,.FCMacro,.js,.mjs,.txt' });
   if (!file) return;
-  report(tr(`매크로 실행: ${file.name}`, `Running macro ${file.name}`));
-  await runScript(file.text(), { echo: false });
+  await python.runSource(file.name, file.text(), { path: file.path ?? null });
 }
 
-async function macroEdit() {
-  const v = await form({ ko: '매크로 편집기', en: 'Macro editor', icon: 'code', okLabel: { ko: '실행', en: 'Run' }, fields: [{ key: 'code', kind: 'text', rows: 16, ko: 'JavaScript', en: 'JavaScript', value: state.macroDraft ?? "// app.create('part.box', { props: { Length: 20 } })\n" }] });
-  if (!v) return;
-  state.macroDraft = v.code;
-  await runScript(v.code, { echo: false });
+function macroEdit() {
+  python.openEditor();
 }
 
 // ───────────────────────── workbenches
@@ -1311,8 +1388,12 @@ async function run(id, context = {}) {
   if (!commandEnabled(id)) return undefined;
   popups.hideMenu?.();
   try {
-    if (!id.startsWith('std.') && !id.startsWith('view.') && !id.startsWith('macro.') && !id.startsWith('help.') && !id.startsWith('window.') && !id.startsWith('sk')) macroLine(`await app.run(${JSON.stringify(id)});`);
+    const recorded = !id.startsWith('std.') && !id.startsWith('view.') && !id.startsWith('macro.') && !id.startsWith('help.') && !id.startsWith('window.') && !id.startsWith('sk') && !id.startsWith('py.');
+    if (recorded) macroLine(`await app.run(${JSON.stringify(id)});`);
+    const pyAt = state.macro?.py.length ?? -1;
     const out = await c.run(api, context);
+    // Python: a command that made an object is recorded as the object (addObject), any other as runCommand.
+    if (recorded && state.macro && state.macro.py.length === pyAt) state.macro.py.push(pyCommand(id));
     renderToolbarState();
     return out;
   } catch (error) {
@@ -1555,7 +1636,8 @@ function renderTree() {
 function taskBodyHtml() {
   const doc = currentDoc();
   const u = doc?.meta.unitSystem ?? 'mm';
-  if (state.editing?.mode === 'sketch') return sketchTaskHtml();
+  // A form asked by a sketch command (insert knot, move, layer …) shows over the sketch panel until it is answered.
+  if (state.editing?.mode === 'sketch' && state.task?.kind !== 'form') return sketchTaskHtml();
   if (state.task) return formHtml(state.task.form, state.task.values, { L: L(), unitSystem: u, doc });
   return `<div class="task-idle">${icon('task')}<p>${escapeHtml(tr('진행 중인 작업이 없습니다. 아래는 지금 워크벤치의 명령입니다.', 'No task is running. These are the commands of the current workbench.'))}</p>
     <div class="task-commands">${(currentWorkbench().toolbars ?? []).flatMap((tb) => tb.items).flatMap((it) => (typeof it === 'object' && it.flyout ? it.flyout : [it])).filter((id) => id !== '-' && command(id)).slice(0, 40).map((id) => `<button class="task-command" data-command="${id}" ${commandEnabled(id) ? '' : 'disabled'} title="${escapeHtml(commandTip(id))}">${icon(command(id).icon)}<span>${escapeHtml(commandLabel(command(id), L()))}</span></button>`).join('')}</div></div>`;
@@ -1622,7 +1704,10 @@ function commitProp(input) {
     });
   } catch (error) { notify('error', error.message); }
   if (scope === 'view') syncScene(); else scheduleRecompute(0);
-  macroLine(scope === 'view' ? `app.doc().setView(${JSON.stringify(name)}, ${JSON.stringify(key)}, ${JSON.stringify(read.value)});` : `app.doc().setProp(${JSON.stringify(name)}, ${JSON.stringify(key)}, ${JSON.stringify(read.value)});`);
+  macroLine(scope === 'view' ? `app.doc().setView(${JSON.stringify(name)}, ${JSON.stringify(key)}, ${JSON.stringify(read.value)});` : `app.doc().setProp(${JSON.stringify(name)}, ${JSON.stringify(key)}, ${JSON.stringify(read.value)});`,
+    read.kind === 'expr' || read.kind === 'clearExpr'
+      ? `App.ActiveDocument.getObject(${JSON.stringify(name)}).setExpression(${JSON.stringify(key)}, ${read.kind === 'expr' ? JSON.stringify(String(read.value)) : 'None'})\nApp.ActiveDocument.recompute()`
+      : pySetProp(obj.type, name, key, read.value, { view: scope === 'view' }));
   input.blur();
   renderProps();
 }
@@ -1653,6 +1738,9 @@ function renderBottom() {
   const panel = root.querySelector('#bottom-panel');
   if (!panel) return;
   if (!state.settings.showBottomPanel) { panel.innerHTML = ''; return; }
+  // Typing in the console survives a redraw (a script that changes the document redraws the window).
+  const typing = document.activeElement?.matches?.('[data-console-input]') && panel.contains(document.activeElement);
+  queueMicrotask(() => { if (typing) { const el = panel.querySelector('[data-console-input]'); el?.focus(); if (el) el.selectionStart = el.selectionEnd = el.value.length; } });
   panel.innerHTML = `<div class="panel-tabs bottom-tabs" role="tablist">
       <button class="panel-tab ${state.bottomTab === 'report' ? 'active' : ''}" data-bottom-tab="report">${icon('report')}<span>${escapeHtml(tr('보고서', 'Report view'))}</span></button>
       <button class="panel-tab ${state.bottomTab === 'console' ? 'active' : ''}" data-bottom-tab="console">${icon('console')}<span>${escapeHtml(tr('콘솔', 'Console'))}</span></button>
@@ -1665,6 +1753,8 @@ function renderBottom() {
 }
 
 function consoleHtml() {
+  // JavaScript or Python (the language switch at the left of the input line; src/py/app-python.js).
+  if (python) return python.consoleHtml();
   return `<div class="console"><div class="report-list console-out" id="report-list"></div><div class="console-line"><span class="console-prompt">&gt;&gt;&gt;</span><input class="console-input" data-console-input spellcheck="false" autocomplete="off" placeholder="${escapeHtml(tr("JavaScript — 예: app.create('part.box') · doc.list() · R.makeSphere(5)", "JavaScript — e.g. app.create('part.box') · doc.list() · R.makeSphere(5)"))}" /></div></div>`;
 }
 
@@ -1679,6 +1769,7 @@ function renderReport() {
 // ── status bar
 
 function renderStatus() {
+  applyGuides(); // the document's unit may have changed
   const bar = root.querySelector('#statusbar');
   if (!bar) return;
   const doc = currentDoc();
@@ -1743,7 +1834,8 @@ function renderCenter() {
       sheetView?.destroy();
       sheetHost.innerHTML = '';
       const centerDef = typeOf(doc.get(center)?.type);
-      sheetView = new (centerDef?.centerView === 'schedule' ? ScheduleView : centerDef?.kind === 'page' ? PageView : SheetView)(sheetHost, { app: api, name: center });
+      // A type may bring its own centre view class (centerClass: the Render workbench's result tab).
+      sheetView = new (centerDef?.centerClass ?? (centerDef?.centerView === 'schedule' ? ScheduleView : centerDef?.kind === 'page' ? PageView : SheetView))(sheetHost, { app: api, name: center });
       sheetView.docRef = doc;
     }
     sheetHost.hidden = false;
@@ -1800,6 +1892,7 @@ function renderAll() {
 // ───────────────────────── start page
 
 let startCards = null;
+let stopFillRows = null;
 let startBackground = null;
 let appBackground = null;
 let startBackgroundChangedAt = Date.now();
@@ -1808,12 +1901,15 @@ function renderStartPage() {
   const host = root.querySelector('#start-page');
   const scrollTop = host.querySelector('.start-scroll')?.scrollTop ?? 0;
   startCards?.destroy();
+  stopFillRows?.();
   host.innerHTML = startPageHtml(api);
   startCards = startBoard(host.querySelector('.start-board'), {
     saved: state.settings.startLayout,
     reduced: Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
     onSave: (layout) => { state.settings.startLayout = layout; storeSettings(globalThis.localStorage, state.settings); },
   });
+  // Tile grids with every row full (no holes at the end of a row), at any card width.
+  stopFillRows = fillRows(host, { '.start-actions': 150, '.template-grid': 190, '.sample-tiles': 190, '.bg-grid': 132 });
   host.querySelector('.start-scroll').scrollTop = scrollTop;
   const canvas = host.querySelector('.start-bg');
   startBackground?.destroy();
@@ -1839,6 +1935,10 @@ async function onStartAction(target) {
     case 'new-wb': { newDocument(); return setWorkbench(value); }
     case 'open': return openWithDialog();
     case 'import': return importWithDialog();
+    case 'new-template': return openTemplateWithDialog();
+    case 'new-macro': return run('macro.edit');
+    case 'addons': return run('tools.addonManager');
+    case 'command-search': return run('tools.commandSearch');
     case 'open-recent': return openRecent(value);
     case 'remove-recent': state.recent = removeRecent(state.recent, value); storeRecent(globalThis.localStorage, state.recent); return renderStartPage();
     case 'clear-recent': state.recent = []; storeRecent(globalThis.localStorage, []); return renderStartPage();
@@ -1964,6 +2064,7 @@ function applySettings(previous = {}) {
     setLanguage(s.language);
     native.setBackendLanguage(s.language);
     for (const tab of state.docs) tab.doc.language = s.language;
+    api.addons?.relabel?.();
   }
   if (s.backgroundImage !== previous.backgroundImage) loadBackground();
   if (viewport) {
@@ -1972,6 +2073,7 @@ function applySettings(previous = {}) {
     if (s.perspectiveView !== previous.perspectiveView) viewport.setProjection?.(!s.perspectiveView);
     if (s.meshQuality !== previous.meshQuality && scene) { scene.quality = s.meshQuality ?? 'normal'; syncScene(); }
   }
+  applyGuides();
   renderAll();
   updateMinimumWidth();
 }
@@ -1995,9 +2097,9 @@ function openThemePicker(anchor) {
   const group = (key, glyph, title, children) => ({ id: `grid:${key}`, grid: true, columns: 2, label: title, icon: glyph, items: children });
   const items = [
     { id: 'custom:theme-custom', label: tr('사용자 정의 테마', 'Custom theme'), swatch: custom.swatch, checked: current === CUSTOM },
-    { id: 'custom:theme-custom-settings', label: tr('사용자 정의 테마 설정…', 'Custom theme settings…'), icon: 'gear' },
+    { ...extraItem('theme.customize', L()), id: 'custom:theme-custom-settings' },
     { separator: true },
-    { id: 'custom:theme-system', label: themeName(SYSTEM, L()), icon: 'sun', checked: current === SYSTEM },
+    { id: 'custom:theme-system', label: themeName(SYSTEM, L()), icon: MENU_EXTRAS['theme.system'].icon, checked: current === SYSTEM },
     group('themesDark', 'moon', tr(`어두운 테마 (${DARK_THEMES.length})`, `Dark themes (${DARK_THEMES.length})`), themeItems(DARK_THEMES)),
     group('themesLight', 'sun', tr(`밝은 테마 (${LIGHT_THEMES.length})`, `Light themes (${LIGHT_THEMES.length})`), themeItems(LIGHT_THEMES)),
   ];
@@ -2034,9 +2136,9 @@ function menuItems(ids) {
   return ids.map((id) => {
     if (id === '-') return { separator: true };
     if (typeof id === 'object' && id.sub) {
-      return { id: `submenu:${id.sub.en}`, label: L() === 'ko' ? id.sub.ko : id.sub.en, icon: id.sub.icon, submenu: true, children: menuItems(id.sub.items), disabled: !id.sub.items.some((x) => x !== '-' && (typeof x === 'object' || commandEnabled(x))) };
+      return { id: `submenu:${id.sub.en}`, label: L() === 'ko' ? id.sub.ko : id.sub.en, icon: groupIcon(id.sub.icon), submenu: true, children: menuItems(id.sub.items), disabled: !id.sub.items.some((x) => x !== '-' && (typeof x === 'object' || commandEnabled(x))) };
     }
-    if (typeof id === 'object' && id.flyout) return { id: `submenu:${id.en}`, label: L() === 'ko' ? id.ko : id.en, icon: id.icon, submenu: true, children: menuItems(id.flyout) };
+    if (typeof id === 'object' && id.flyout) return { id: `submenu:${id.en}`, label: L() === 'ko' ? id.ko : id.en, icon: groupIcon(id.icon), submenu: true, children: menuItems(id.flyout) };
     const c = command(id);
     if (!c) return null;
     return { id, label: commandLabel(c, L()), icon: c.icon, shortcut: c.key ? keyLabel(c.key) : '', disabled: !commandEnabled(id), checked: commandChecked(id) };
@@ -2067,7 +2169,7 @@ function openFlyout(key, element) {
   if (!fl) return undefined;
   const handlers = {};
   const items = fl.flyout.map((id) => { const c = command(id); if (!c) return null; handlers[`custom:fly:${id}`] = () => { state.flyoutPick[key] = id; renderToolbar(); return run(id); }; return { id: `custom:fly:${id}`, label: commandLabel(c, L()), icon: c.icon, shortcut: c.key ? keyLabel(c.key) : '', disabled: !commandEnabled(id) }; }).filter(Boolean);
-  return showMenu(items, anchorBelow(element), 'flyout', { handlers, header: { icon: fl.icon ?? 'menu', title: L() === 'ko' ? fl.ko : fl.en } });
+  return showMenu(items, anchorBelow(element), 'flyout', { handlers, header: { icon: groupIcon(fl.icon ?? 'menu'), title: L() === 'ko' ? fl.ko : fl.en } });
 }
 
 function viewportContextMenu(hit, event) {
@@ -2084,31 +2186,85 @@ function viewportContextMenu(hit, event) {
   return showMenu(menuItems(ids), anchor, 'context', { header: { icon: 'cube', title: item ? currentDoc()?.get(item.obj)?.label ?? '' : tr('3D 보기', '3D view') } });
 }
 
-function treeContextMenu(name, event) {
+/** The model tree's menu for an object (a sketch opens to edit it; its type may add commands). */
+function objectMenu(name) {
   const doc = currentDoc();
   const obj = doc?.get(name);
-  if (!obj) return undefined;
+  if (!obj) return null;
   if (!selectedObjects().includes(name)) select([{ obj: name, sub: '' }]);
-  const point = toScreen(event.clientX, event.clientY);
-  const anchor = { x: point.x + 1, y: point.y + 1, flipY: point.y };
-  const handlers = {
-    'custom:open': () => openObject(name),
-    'custom:task': () => openTask(name),
-    'custom:touch': () => { doc.touch(name); scheduleRecompute(0); },
-  };
   const def = typeOf(obj.type);
-  const extra = def?.contextMenu?.(obj, doc, L()) ?? [];
-  for (const x of extra) if (x.run) handlers[`custom:x:${x.id}`] = () => x.run(api);
-  const items = [
-    { id: 'custom:open', label: obj.type === 'sketch' ? tr('스케치 편집', 'Edit sketch') : tr('열기/편집', 'Open / edit'), icon: 'edit' },
-    { id: 'custom:task', label: tr('매개변수 편집', 'Edit parameters'), icon: 'task' },
-    ...extra.map((x) => ({ id: `custom:x:${x.id}`, label: L() === 'ko' ? x.ko : x.en, icon: x.icon ?? 'cube' })),
-    { separator: true },
-    ...menuItems(['view.toggleVisibility', 'view.isolate', 'view.fitSelection', '-', 'std.rename', 'std.placement', 'std.expression', 'tools.colorPick', '-', 'std.copy', 'std.duplicate', 'std.delete']),
-    { separator: true },
-    { id: 'custom:touch', label: tr('다시 계산 표시', 'Mark to recompute'), icon: 'recompute' },
-  ];
-  return showMenu(items, anchor, 'context', { handlers, header: { icon: def?.icon ?? 'cube', title: obj.label } });
+  const extra = (def?.contextMenu?.(obj, doc, L()) ?? []).map((x) => x.command ?? null).filter(Boolean);
+  return {
+    header: { icon: def?.icon ?? 'cube', title: obj.label },
+    entries: [
+      obj.type === 'sketch' ? 'sketch.edit' : { x: 'obj.open', run: () => openObject(name) },
+      { x: 'obj.task', run: () => openTask(name) },
+      ...extra,
+      '-', 'view.toggleVisibility', 'view.isolate', 'view.fitSelection',
+      '-', 'std.rename', 'std.placement', 'std.expression', 'tools.colorPick',
+      '-', 'std.cut', 'std.copy', 'std.paste', 'std.duplicate', 'std.delete',
+      '-', { x: 'obj.touch', run: () => { doc.touch(name); scheduleRecompute(0); } }, 'tools.dependency',
+    ],
+  };
+}
+
+function renameDocTab(d) {
+  return popups.open('prompt', { title: tr('문서 이름', 'Document name'), label: tr('이름', 'Name'), value: d.doc.label }).then((r) => { if (r?.value) { d.doc.label = r.value; if (!d.path) d.name = r.value; markDirty(d); renderAll(); } });
+}
+
+let lastCopiedText = '';
+/** What the context menus (ui/context-menus.js) may use of the window. */
+const menuContext = {
+  tr, L, state, desktop, menuItems, run,
+  // A browser may refuse the system clipboard to a page (no focus, no permission): text copied here is also
+  // kept here, so pasting it still works; only text from other programs then needs Ctrl+V.
+  copyText: async (text) => {
+    lastCopiedText = String(text ?? '');
+    try { await native.clipboardWrite(lastCopiedText); } catch (error) { if (desktop) { showError('error.clipboard', error); return; } }
+    notify('info', tr('복사했습니다', 'Copied'));
+  },
+  readText: async () => {
+    try { return await native.clipboardRead(); } catch (error) {
+      if (desktop) { showError('error.clipboard', error); return ''; }
+      if (!lastCopiedText) notify('warning', tr('브라우저가 클립보드 읽기를 막았습니다. Ctrl+V로 붙여 넣으세요.', 'The browser did not allow reading the clipboard. Paste with Ctrl+V.'));
+      return lastCopiedText;
+    }
+  },
+  clearReport: () => { state.report = []; renderReport(); },
+  clearConsole: () => { state.report = state.report.filter((r) => !(['input', 'result', 'error'].includes(r.kind) || r.console)); renderReport(); },
+  saveLog: (text) => saveFile(`MyOpenCAD-log-${new Date().toISOString().slice(0, 10)}.txt`, text, 'text/plain', 'txt'),
+  expandAll: () => { expandEverything(); renderTree(); },
+  collapseAll: () => { state.expanded.clear(); renderTree(); },
+  expandGroups: () => { state.collapsedGroups.clear(); renderProps(); },
+  collapseGroups: () => { for (const g of root.querySelectorAll('[data-prop-group]')) state.collapsedGroups.add(g.dataset.propGroup); renderProps(); },
+  centerView: () => (root.querySelector('#sheet-host')?.hidden ? null : sheetView),
+  objectLabel: (name) => currentDoc()?.get(name)?.label ?? null,
+  back3d: () => { const tab = activeTab(); if (tab) tab.center = null; renderCenter(); },
+  closeView: (name) => closeSheetView(name),
+  windowButton: (id) => windowButton(id),
+  openMenubarMenu: (id) => openMenubarMenu(id),
+  flyoutEntries: (key) => ['-', ...(flyouts.get(key)?.flyout ?? [])],
+  commandIcon: (id) => command(id)?.icon ?? null,
+  commandName: (id) => (command(id) ? commandLabel(command(id), L()) : null),
+  activate: (id) => activate(id),
+  docName: (tab) => docName(tab),
+  renameDoc: (tab) => renameDocTab(tab),
+  reveal: (path) => native.openExternal(directoryOf(path)).catch((error) => showError('error.open', error)),
+  openFolder: (path) => native.openExternal(path).catch((error) => showError('error.open', error)),
+  closeTabs: async (tabs) => { for (const tab of [...tabs]) if (!(await closeDoc(tab))) return; },
+  objectMenu: (name) => objectMenu(name),
+  startAction: (kind, value = '') => onStartAction({ dataset: { start: kind, value }, getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0, right: 0, width: 0, height: 0 }) }),
+};
+
+/** Shows the context menu for a right click at `event` (true when one opened). */
+function openContextMenu(event, target = event.target) {
+  const spec = contextMenuFor(target, menuContext);
+  if (!spec) return false;
+  const { items, handlers } = buildMenu(spec.entries, menuContext);
+  if (!items.length) return false;
+  const point = toScreen(event.clientX, event.clientY);
+  showMenu(items, { x: point.x + 1, y: point.y + 1, flipY: point.y }, 'context', { handlers, header: spec.header });
+  return true;
 }
 
 // ───────────────────────── other windows
@@ -2120,7 +2276,12 @@ async function openDocWindow(kind) {
   const url = `${location.pathname}?viewer=${kind}&lang=${L() === 'en' ? 'en' : 'ko'}`;
   // During the guided tour the document is a frame in this page (the tour points at it and closes it).
   if (popups.inline) { popups.openDocFrame(kind, url); return undefined; }
-  if (!desktop) { globalThis.open(url, `myopencad-${docLabel(kind)}`)?.focus?.(); return undefined; }
+  // Web: a browser window of its own (not a tab), the size of the desktop document window.
+  if (!desktop) {
+    const features = `popup=yes,width=${info.width ?? 1100},height=${info.height ?? 800},left=${Math.max(0, (screen.availWidth - (info.width ?? 1100)) / 2)},top=${Math.max(0, (screen.availHeight - (info.height ?? 800)) / 2)}`;
+    globalThis.open(url, `myopencad-${docLabel(kind)}`, features)?.focus?.();
+    return undefined;
+  }
   const dark = resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme).dark;
   try { await native.invoke('open_doc_window', { kind, title: docWindowTitle(t(info.title)), width: info.width, height: info.height, dark }); } catch (error) { showError('error.docWindow', error); }
   return undefined;
@@ -2131,13 +2292,6 @@ async function startTutorial(options = {}) {
   tutorial ??= new Tutorial(api, root.querySelector('#tutorial-layer'));
   updateSettings({ tutorialOffered: true }, { quiet: true });
   await tutorial.start(options);
-}
-
-async function openWelcome() {
-  updateSettings({ tutorialOffered: true }, { quiet: true });
-  const result = await popups.open('welcome', {});
-  if (result?.choice === 'tutorial') startTutorial();
-  else if (result?.choice === 'sample') openSample(SAMPLES[0]?.id);
 }
 
 async function exitApp() {
@@ -2233,7 +2387,7 @@ const api = {
   },
   // UI
   notify,
-  report: (text, kind) => report(text, kind),
+  report: (text, kind, extra) => report(text, kind, extra),
   prompt: (p) => popups.open('prompt', p).then((r) => r?.value ?? null),
   ask,
   form,
@@ -2241,6 +2395,13 @@ const api = {
   openFiles,
   saveFile,
   openSheet: (name) => openSheetView(name),
+  /** The view open in the middle instead of the 3D view (a spreadsheet, a chart, a picture …), or null. */
+  centerView: () => sheetView,
+  /** Points picked with the mouse on the model (objects: only these; Esc cancels): → [{ obj, sub, point }] or null. */
+  pickModelPoints: pickPoints,
+  // Draft: points picked with the mouse on the working plane, snapped (src/view/draft-tool.js).
+  viewTool: null,
+  pickPoints: (options) => pickDraftPoints(api, options),
   openPage: (name) => api.pageView?.open?.(name) ?? openTask(name),
   pageView: { open: (name) => { openSheetView(name); return name; } },
   editText: async (name, prop) => {
@@ -2254,6 +2415,22 @@ const api = {
   runScript,
   // sketches
   newSketch, editSketch, leaveSketch,
+  /**
+   * A sketch for scripts and recorded macros: addGeometry({ type: 'line', p1, p2 } | { type: 'circle', center,
+   * radius } | { type: 'arc', center, radius, a0, a1 } | { type: 'point', p }) → index; addConstraint(type, ...args)
+   * with the Python Sketcher numbering (geometry index, position 1 start / 2 end / 3 centre).
+   */
+  sketch: (name) => {
+    const doc = currentDoc();
+    if (!doc?.get(name)) throw new Error(tr(`스케치가 없습니다: ${name}`, `No sketch ${name}`));
+    const { ops, idOf } = python.host;
+    const id = idOf(doc);
+    return {
+      addGeometry: (geo, construction = false) => ops['sketch.addGeometry']({ id, name, geos: [{ ...geo, construction: Boolean(construction || geo.construction) }] })[0] ?? -1,
+      addConstraint: (type, ...args) => ops['sketch.addConstraint']({ id, name, list: [{ type, args }] })[0],
+      info: () => ops['sketch.info']({ id, name }),
+    };
+  },
   isEditingSketch: () => Boolean(state.editing?.editor),
   sketchTool: () => state.editing?.editor?.tool ?? null,
   setSketchTool: (tool) => { const ed = sketchEditor(); if (!ed) return; ed.setTool(tool); renderToolbarState(); renderLeft(); },
@@ -2273,6 +2450,9 @@ const api = {
   },
   sketchSectionView: () => Boolean(state.section),
   toggleSketchSection: () => toggleSection(),
+  /** The open sketch editor (src/view/sketcher.js) or null; sketchEdited(label) re-solves, keeps an undo step and redraws. */
+  sketchEditor: () => sketchEditor(), updateSettings: (patch) => updateSettings(patch, { quiet: true }), showReport: () => showBottom('report'),
+  sketchEdited: (label = 'op.sketch.edit') => { const ed = sketchEditor(); if (!ed) return; ed.solve(); ed.commit(label); renderToolbarState(); renderLeft(); },
   viewSketch: () => { const ed = sketchEditor(); if (ed) viewport.setView(null, { frameOf: ed.frame, fit: true }); },
   validateSketch,
   // part helpers
@@ -2337,12 +2517,19 @@ const api = {
   commandSearch,
   macroRecord, macroStop, macroRun, macroEdit, macroRecording: () => Boolean(state.macro),
   cycleDoc, newWindow: () => native.invoke('new_window', {}).catch(() => notify('info', tr('새 창은 데스크톱 앱에서 열립니다.', 'New windows open in the desktop app.'))),
-  openDocWindow, startTutorial, openWelcome, shortcutReport, openAbout: () => popups.open('about'),
+  openDocWindow, startTutorial, shortcutReport, openAbout: () => popups.open('about'),
   openThemePicker: () => openThemePicker(), toggleLanguage, workbenchMenu, setWorkbench, workbench: () => state.workbench,
   // viewport for workbench views
   get viewport() { return viewport; },
   syncScene: () => syncScene(),
+  // the CSG script editor
+  editScadCode,
+  scadEditor: () => (scadEditor?.isOpen ? scadEditor : null),
+  showScadCheatSheet: () => showScadCheatSheet(api),
+  linkScadFile: desktop ? () => linkScadFile(api, { dir: state.settings.lastDirectory }) : undefined,
   renderAll, renderPanels, updateSettings, popups,
+  /** Draws the toolbar again (after commands were added to or taken from STD_TOOLBARS). */
+  renderToolbar: () => renderToolbar(),
   anchorBelow,
   openMenubarMenu,
   addDocument: (doc) => attachDoc(doc),
@@ -2354,6 +2541,14 @@ const api = {
     return addToBody(doc, name);
   },
 };
+
+// Python scripting (console, macros, add-on scripts): app.python for the commands (src/wb/python.js).
+const python = createAppPython(api, { activeTab, activate, openPath, openData, save: () => save(), showBottom, renderToolbar, renderToolbarState });
+api.python = python;
+// Charts from scripts (app.plot) and the add-on manager (Tools menu); enabled add-ons are set up before Python starts.
+api.plot = makePlotApi(api);
+api.addons = createAddonManager(api);
+try { api.addons.startup(); } catch (error) { console.error(error); }
 
 function toggleSection() {
   if (!viewport) return;
@@ -2394,6 +2589,9 @@ let shortcutMap = null;
 function onKeyDown(event) {
   const key = event.key.toLowerCase();
   if (tutorial?.active && key === 'escape') { event.preventDefault(); tutorial.stop(); return; }
+  // A Draft point-picking tool in the 3D view takes Enter, Escape and Backspace first.
+  if (api.viewTool?.key && !event.target.closest?.('input, textarea, select') && api.viewTool.key(event)) { event.preventDefault(); event.stopPropagation(); return; }
+  if (event.target.closest?.('.py-overlay')) return; // the macro editor and lists keep their own keys (Ctrl+S, F5)
   const editing = event.target.closest?.('input, textarea, select, [contenteditable="true"]');
   const mod = event.ctrlKey || event.metaKey;
   if (editing && !(mod && ['s', 'o', 'n', 'q'].includes(key))) {
@@ -2401,10 +2599,14 @@ function onKeyDown(event) {
     return;
   }
   if (key === 'escape') {
+    if (cancelPointPick()) return;
+    // A sketch command's form (insert knot, move …) closes first; the sketch stays open.
+    if (state.editing && state.task?.kind === 'form') { finishTask(false); return; }
     if (state.editing) { if (!state.editing.editor.escape()) leaveSketch(true); renderLeft(); return; }
     if (state.task) { finishTask(false); return; }
     if (state.selection.length) { select([]); return; }
   }
+  if (key === 'enter' && state.editing?.editor && !mod && state.task?.kind !== 'form' && state.editing.editor.finishSpline()) { event.preventDefault(); renderLeft(); return; }
   if (key === 'enter' && state.task && !mod) { event.preventDefault(); finishTask(true); return; }
   if ((key === 'delete' || key === 'backspace') && !mod) { event.preventDefault(); run('std.delete'); return; }
   if (mod && key === 'tab') { event.preventDefault(); cycleDoc(event.shiftKey ? -1 : 1); return; }
@@ -2513,11 +2715,11 @@ function bindEvents() {
     return undefined;
   });
 
+  // Every right click gets a menu of ours that fits the place (never the browser's own menu).
   root.addEventListener('contextmenu', (event) => {
-    if (event.target.closest('input, textarea')) return undefined;
     event.preventDefault();
-    const row = event.target.closest('[data-tree-obj]');
-    if (row) return treeContextMenu(row.dataset.treeObj, event);
+    if (state.task?.pickInto && event.target.closest('#viewport-host canvas')) return undefined;
+    openContextMenu(event);
     return undefined;
   });
 
@@ -2553,6 +2755,7 @@ function bindEvents() {
   root.addEventListener('keydown', (event) => {
     const t2 = event.target;
     if (t2.matches?.('[data-console-input]')) {
+      if (python.consoleKey(event, t2)) return;
       if (event.key === 'Enter' && t2.value.trim()) { const code = t2.value; state.consoleHistory.push(code); state.consoleAt = state.consoleHistory.length; t2.value = ''; runScript(code); }
       else if (event.key === 'ArrowUp' && state.consoleHistory.length) { state.consoleAt = Math.max(0, state.consoleAt - 1); t2.value = state.consoleHistory[state.consoleAt] ?? ''; event.preventDefault(); }
       else if (event.key === 'ArrowDown') { state.consoleAt = Math.min(state.consoleHistory.length, state.consoleAt + 1); t2.value = state.consoleHistory[state.consoleAt] ?? ''; event.preventDefault(); }
@@ -2566,7 +2769,7 @@ function bindEvents() {
     const tab = event.target.closest('[data-doc-tab]');
     if (tab && !event.target.closest('[data-doc-close]')) {
       const d = state.docs.find((x) => x.id === tab.dataset.docTab);
-      if (d) popups.open('prompt', { title: tr('문서 이름', 'Document name'), label: tr('이름', 'Name'), value: d.doc.label }).then((r) => { if (r?.value) { d.doc.label = r.value; if (!d.path) d.name = r.value; markDirty(d); renderAll(); } });
+      if (d) renameDocTab(d);
     }
   });
 
@@ -2736,6 +2939,7 @@ async function start() {
       if (event.payload.type === 'drop') (async () => { for (const p of event.payload.paths ?? []) await openPath(p); })();
     });
   }
+  startScadFileSupport(api);
   await restoreSession();
   trackMaximized();
   for (const path of await native.startupFiles().catch(() => [])) await openPath(path);
@@ -2745,7 +2949,9 @@ async function start() {
   if (desktop) { await appWindow.show(); await appWindow.setFocus(); setTimeout(() => popups.prewarm?.('menu'), 400); }
   // The kernel loads in the background so that the first part does not wait.
   setTimeout(() => ensureKernel().catch(() => {}), 300);
-  if (state.settings.showWelcome && !globalThis.__MYOPENCAD_NO_WELCOME && !new URLSearchParams(location.search).has('nowelcome')) setTimeout(openWelcome, 600);
+  // Macro buttons, and the add-on scripts (Python starts only when there are any).
+  setTimeout(() => python.startup().catch(() => {}), 900);
+  // The tutorial is offered on the start page only (its banner); no window asks at start.
 }
 
 // Test hook: the E2E suites drive the app through this (no effect on normal use).

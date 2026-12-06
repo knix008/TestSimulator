@@ -15,5 +15,6 @@ export async function docPrintParams(kind, language) {
   const base = doc.createElement('base');
   base.href = new URL(url, location.href).href;
   doc.head.prepend(base);
-  return { title: doc.title, html: `<!doctype html>\n${doc.documentElement.outerHTML}` };
+  // The print window speaks the document's language (an English guide: an English print window).
+  return { title: doc.title, html: `<!doctype html>\n${doc.documentElement.outerHTML}`, uiLanguage: language === 'en' ? 'en' : 'ko' };
 }

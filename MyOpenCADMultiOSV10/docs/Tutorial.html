@@ -52,7 +52,7 @@ h2:hover .anchor, h3:hover .anchor { opacity: 1; }
 img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
 .table-wrap { overflow-x: auto; margin: 14px 0; }
 table { border-collapse: collapse; width: 100%; font-size: 15px; }
-th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
 th { background: var(--accent-soft); font-weight: 600; }
 tbody tr:nth-child(even) td { background: var(--row-alt); }
 code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
@@ -136,7 +136,7 @@ footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px
 <ol><li>시작 화면의 예제 <strong>표로 움직이는 상자</strong>를 엽니다.</li><li>트리의 <code>Spreadsheet</code> 를 두 번 눌러 표를 엽니다. 셀마다 <code>length</code>, <code>width</code> 같은 별칭이 붙어 있습니다.</li><li>상자의 속성을 보면 <code>Length</code> 칸이 <code>=Spreadsheet.length</code> 수식입니다(칸 앞에 ƒ).</li><li>표의 값을 바꾸면 상자가 바로 다시 계산됩니다.</li></ol>
 <p><img src="images/ko/t-sheet.webp" alt="표가 정하는 상자" loading="lazy" /></p>
 <h2 id="다음-단계">다음 단계 <a class="anchor" href="#다음-단계" aria-hidden="true">#</a></h2>
-<ul><li>시작 화면의 <strong>예제</strong> 56개를 열어 보세요. 각 예제는 코드로 만들어지며, 트리의 특징을 두 번 눌러 값을 바꿔 볼 수 있습니다.</li><li>사용 설명서의 <a href="UsersGuide.html#워크벤치">워크벤치</a> 장에서 파트·스케처·파트 디자인·CSG 스크립트·드래프트·메시·점 구름과 곡면·건축 BIM·역설계·어셈블리·기술 도면·CAM·FEM·재료·검사·로봇 도구를 모두 볼 수 있습니다.</li><li>콘솔(Ctrl+`)에서 <code>app.create(&#39;part.sphere&#39;)</code> 처럼 스크립트로 모델을 만들고, 매크로로 작업을 기록해 보세요.</li></ul>
+<ul><li>시작 화면의 <strong>예제</strong> 84개를 열어 보세요. 각 예제는 코드로 만들어지며, 트리의 특징을 두 번 눌러 값을 바꿔 볼 수 있습니다.</li><li>사용 설명서의 <a href="UsersGuide.html#워크벤치">워크벤치</a> 장에서 파트·스케처·파트 디자인·CSG 스크립트·드래프트·메시·점 구름과 곡면·건축 BIM·역설계·어셈블리·기술 도면·CAM·FEM·재료·검사·로봇 도구를 모두 볼 수 있습니다.</li><li>콘솔(Ctrl+`)에서 <code>app.create(&#39;part.sphere&#39;)</code> 처럼 스크립트로 모델을 만들고, 매크로로 작업을 기록해 보세요.</li></ul>
 </main>
 </div>
 <footer>MyOpenCAD v1.0.0 · © SHKWON (knix008@naver.com)</footer>

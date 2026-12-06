@@ -8,7 +8,7 @@ import { codeError, CadDocument } from '../core/document.js';
 import { placeShape, vlen } from '../core/placement.js';
 import { brepText, shapeFromBrepText } from '../core/geom.js';
 import { defineCommand, defineWorkbench } from './registry.js';
-import { JOINT_TYPES, solveAssembly, poseOf, localFeature, jointResiduals } from './assembly-solver.js';
+import { JOINT_TYPES, solveAssembly, poseOf, localFeature, jointResiduals, limitsOf, clampJointValue } from './assembly-solver.js';
 import { featureOf, interferences } from './assembly-geom.js';
 
 export { JOINT_TYPES, solveAssembly } from './assembly-solver.js';
@@ -75,7 +75,7 @@ defineType('asm.joint', {
     if (!Ref1?.obj || !Ref2?.obj) throw codeError('missingInput');
     const A = featureOf(ctx.R, ctx.result(Ref1.obj).shape, Ref1.subs?.[0]);
     const B = featureOf(ctx.R, ctx.result(Ref2.obj).shape, Ref2.subs?.[0]);
-    const r = jointResiduals(o.props.JointType, A, B, { offset: o.props.Offset, angle: o.props.Angle, drive: o.props.Drive });
+    const r = jointResiduals(o.props.JointType, A, B, { offset: o.props.Offset, angle: o.props.Angle, drive: o.props.Drive, limits: limitsOf(o.props) });
     const residual = Math.sqrt(r.reduce((s, v) => s + v * v, 0));
     const size = Math.max(4, (A.radius ?? 0) * 1.6, (B.radius ?? 0) * 1.6);
     const axisLine = (F) => ({ points: [F.point.map((v, i) => v - F.dir[i] * size), F.point.map((v, i) => v + F.dir[i] * size)], color: '#e8a33d', width: 3 });
@@ -177,7 +177,7 @@ export function solverInput(doc, R, asmName) {
       const pose = poseOf(doc.get(ref.obj).props.Placement);
       return { part: ref.obj, feature: localFeature(featureOf(R, r.shape, ref.subs?.[0]), pose) };
     };
-    try { joints.push({ name: jn, type: j.props.JointType, a: end(Ref1), b: end(Ref2), offset: j.props.Offset, angle: j.props.Angle, drive: j.props.Drive }); } catch { problems.push(jn); }
+    try { joints.push({ name: jn, type: j.props.JointType, a: end(Ref1), b: end(Ref2), offset: j.props.Offset, angle: j.props.Angle, drive: j.props.Drive, limits: limitsOf(j.props) }); } catch { problems.push(jn); }
   }
   return { parts, joints, problems, ground };
 }
@@ -600,7 +600,8 @@ export async function animateJoint(app, jointName, { from = 0, to = 360, steps =
   try {
     doc.setProp(jointName, 'Drive', true);
     for (let i = 0; i <= steps; i++) {
-      doc.setProp(jointName, 'Angle', from + ((to - from) * i) / Math.max(1, steps));
+      // A limited joint stops at its limit.
+      doc.setProp(jointName, 'Angle', clampJointValue(doc.get(jointName).props, 'Angle', from + ((to - from) * i) / Math.max(1, steps)));
       await app.recompute?.();
       last = solveDocument(doc, R, asm.name);
       await app.recompute?.();

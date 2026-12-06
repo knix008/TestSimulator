@@ -59,7 +59,11 @@ function applyTransform(shape, t) {
   return s;
 }
 
-const combine = (R, list, fuse) => {
+/** A link array: copies of one shape as light instances (never fused); the result lists the placements. */
+export const LINK_PROP = () => P('Link', 'bool', false, L('링크 배열 (가벼운 사본)', 'Link array (light copies)', 'Array'));
+const linkInfo = (o, list) => (o.props.Link ? { link: true, instances: list.length } : {});
+
+export const combine = (R, list, fuse) => {
   if (!list.length) throw codeError('noShape');
   if (fuse && list.length > 1) {
     try { return fuseAll(list.map((s) => s.clone())); } catch { /* not solids: the general boolean */ }
@@ -69,7 +73,7 @@ const combine = (R, list, fuse) => {
 };
 
 /** The base shape of an input and whether it is a closed 2D profile (faces()). */
-function baseOf(ctx, name) {
+export function baseOf(ctx, name) {
   const r = ctx.result(name);
   if (!r.shape) throw codeError('noShape', name);
   return r;
@@ -81,6 +85,7 @@ defineType('draft.array', {
     P('Base', 'link', null, L('원본', 'Base', 'Array')),
     P('ArrayType', 'enum', 'ortho', L('배열 종류', 'Array type', 'Array', { options: ['ortho', 'polar', 'circular'] })),
     P('Fuse', 'bool', false, L('합치기', 'Fuse', 'Array')),
+    LINK_PROP(),
     P('NumberX', 'int', 2, L('X 개수', 'Number X', 'Orthogonal', { min: 1, max: 10000 })),
     P('NumberY', 'int', 1, L('Y 개수', 'Number Y', 'Orthogonal', { min: 1, max: 10000 })),
     P('NumberZ', 'int', 1, L('Z 개수', 'Number Z', 'Orthogonal', { min: 1, max: 10000 })),
@@ -103,7 +108,7 @@ defineType('draft.array', {
     const r = baseOf(ctx, o.props.Base);
     const list = arrayTransforms(o.props);
     const copies = list.map((t) => applyTransform(r.shape.clone(), t));
-    const out = { shape: combine(ctx.R, copies, o.props.Fuse), count: list.length };
+    const out = { shape: combine(ctx.R, copies, o.props.Fuse && !o.props.Link), count: list.length, ...linkInfo(o, list) };
     if (typeof r.faces === 'function') out.faces = () => combine(ctx.R, list.map((t) => applyTransform(r.faces(), t)), false);
     return out;
   },
@@ -112,7 +117,7 @@ defineType('draft.array', {
 // ───────────────────────── path array
 
 /** Polyline of a path object (its picked edges, or all of them), joined end to end. */
-function pathPolyline(ctx, link) {
+export function pathPolyline(ctx, link) {
   const edges = link.subs?.length ? ctx.subShapes(link).filter((s) => s?.constructor?.name === 'Edge') : edgesOf(ctx.shape(link.obj));
   if (!edges.length) throw codeError('noEdges');
   const chains = chainPolylines(edges.map((e) => sampleEdge(e, Math.max(samplesFor(e), 64))));
@@ -120,7 +125,7 @@ function pathPolyline(ctx, link) {
 }
 
 /** The rotation (angle, axis) turning +X to `t`. */
-function alignX(t) {
+export function alignX(t) {
   const x = [1, 0, 0];
   const c = Math.max(-1, Math.min(1, vdot(x, t)));
   if (c > 1 - 1e-12) return null;
@@ -139,6 +144,7 @@ defineType('draft.pathArray', {
     P('Align', 'bool', false, L('경로 따라 돌리기', 'Align', 'Array')),
     P('ExtraTranslation', 'vector', [0, 0, 0], L('추가 이동', 'Extra translation', 'Array')),
     P('Fuse', 'bool', false, L('합치기', 'Fuse', 'Array')),
+    LINK_PROP(),
   ],
   children: (o) => [o.props.Base].filter(Boolean),
   hides: (o) => [o.props.Base].filter(Boolean),
@@ -160,7 +166,7 @@ defineType('draft.pathArray', {
       s = s.translate(vadd(point, p.ExtraTranslation));
       copies.push(s); points.push(point);
     }
-    return { shape: combine(ctx.R, copies, p.Fuse), count: n, points };
+    return { shape: combine(ctx.R, copies, p.Fuse && !p.Link), count: n, points, ...linkInfo(o, copies) };
   },
 });
 
@@ -191,6 +197,7 @@ defineType('draft.pointArray', {
     P('PointObject', 'link', null, L('점 객체', 'Point object', 'Array')),
     P('ExtraTranslation', 'vector', [0, 0, 0], L('추가 이동', 'Extra translation', 'Array')),
     P('Fuse', 'bool', false, L('합치기', 'Fuse', 'Array')),
+    LINK_PROP(),
   ],
   children: (o) => [o.props.Base].filter(Boolean),
   hides: (o) => [o.props.Base].filter(Boolean),
@@ -201,7 +208,7 @@ defineType('draft.pointArray', {
     if (!pts.length) throw codeError('badValue', 'no points');
     const origin = originOf(ctx.doc, p.Base);
     const copies = pts.map((q) => r.shape.clone().translate(vadd(vsub(q, origin), p.ExtraTranslation)));
-    return { shape: combine(ctx.R, copies, p.Fuse), count: pts.length };
+    return { shape: combine(ctx.R, copies, p.Fuse && !p.Link), count: pts.length, ...linkInfo(o, copies) };
   },
 });
 
