@@ -1,0 +1,15 @@
+[package]
+name = "sysmon-web"
+version = "2.0.0"
+description = "MySysMon in a browser: one small program that serves the pages and this machine's numbers."
+authors = ["SHKWON <knix008@naver.com>"]
+edition = "2021"
+build = "build.rs"
+
+[[bin]]
+name = "mysysmon-web"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+sysmon-core = { path = "../core" }

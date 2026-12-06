@@ -1,0 +1,14 @@
+[package]
+name = "sysmon-core"
+version = "2.0.0"
+description = "MySysMon's sampler: CPU, memory, disks, network, processes, sensors and battery, with history."
+authors = ["SHKWON <knix008@naver.com>"]
+edition = "2021"
+
+[lib]
+name = "sysmon_core"
+
+[dependencies]
+serde_json = "1"
+# Only what the monitor reads. No rayon thread pool, no user table.
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk", "network", "component"] }

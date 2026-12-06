@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Monitor windows, their dialogs and menus, the tray menu, and the print window. Everything else goes through MySysMon's own commands.",
+  "windows": [
+    "main",
+    "monitor-*",
+    "popup-*",
+    "menu-*",
+    "tray-*",
+    "print-*"
+  ],
+  "permissions": [
+    "core:event:default"
+  ]
+}

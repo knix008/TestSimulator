@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=MySysMon
+Comment=Watch CPU, memory, disks, network and processes
+Exec=mysysmon
+Icon=mysysmon
+Terminal=false
+Type=Application
+Categories=System;Monitor;
+StartupWMClass=MySysMon
