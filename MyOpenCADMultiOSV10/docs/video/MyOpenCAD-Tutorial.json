@@ -1,0 +1,309 @@
+{
+  "version": 1,
+  "video": "MyOpenCAD-Tutorial.mp4",
+  "width": 1440,
+  "height": 900,
+  "duration": 296.8,
+  "recorded": "2026-12-06T08:00:15.264Z",
+  "chapters": [
+    {
+      "id": "start",
+      "start": 0.52,
+      "title": {}
+    },
+    {
+      "id": "model",
+      "start": 32.99,
+      "title": {}
+    },
+    {
+      "id": "sketch",
+      "start": 97.09,
+      "title": {}
+    },
+    {
+      "id": "partdesign",
+      "start": 136.04,
+      "title": {}
+    },
+    {
+      "id": "part",
+      "start": 177.84,
+      "title": {}
+    },
+    {
+      "id": "scad",
+      "start": 197.5,
+      "title": {}
+    },
+    {
+      "id": "files",
+      "start": 220.24,
+      "title": {}
+    },
+    {
+      "id": "customize",
+      "start": 247.53,
+      "title": {}
+    },
+    {
+      "id": "help",
+      "start": 277.81,
+      "title": {}
+    }
+  ],
+  "steps": [
+    {
+      "id": "welcome",
+      "chapter": "start",
+      "start": 0.52,
+      "title": {}
+    },
+    {
+      "id": "startActions",
+      "chapter": "start",
+      "start": 5.37,
+      "title": {}
+    },
+    {
+      "id": "startSamples",
+      "chapter": "start",
+      "start": 10.24,
+      "title": {}
+    },
+    {
+      "id": "startRecent",
+      "chapter": "start",
+      "start": 15.84,
+      "title": {}
+    },
+    {
+      "id": "startBackground",
+      "chapter": "start",
+      "start": 20.68,
+      "title": {}
+    },
+    {
+      "id": "sample",
+      "chapter": "model",
+      "start": 32.99,
+      "title": {}
+    },
+    {
+      "id": "workbenches",
+      "chapter": "model",
+      "start": 38.45,
+      "title": {}
+    },
+    {
+      "id": "tree",
+      "chapter": "model",
+      "start": 47.68,
+      "title": {}
+    },
+    {
+      "id": "properties",
+      "chapter": "model",
+      "start": 54.24,
+      "title": {}
+    },
+    {
+      "id": "view3d",
+      "chapter": "model",
+      "start": 61.8,
+      "title": {}
+    },
+    {
+      "id": "displayStyle",
+      "chapter": "model",
+      "start": 73.97,
+      "title": {}
+    },
+    {
+      "id": "pick",
+      "chapter": "model",
+      "start": 85.2,
+      "title": {}
+    },
+    {
+      "id": "undo",
+      "chapter": "model",
+      "start": 91.72,
+      "title": {}
+    },
+    {
+      "id": "sketchNew",
+      "chapter": "sketch",
+      "start": 97.09,
+      "title": {}
+    },
+    {
+      "id": "sketchEdit",
+      "chapter": "sketch",
+      "start": 103.64,
+      "title": {}
+    },
+    {
+      "id": "sketchTools",
+      "chapter": "sketch",
+      "start": 111.42,
+      "title": {}
+    },
+    {
+      "id": "sketchConstraints",
+      "chapter": "sketch",
+      "start": 122.45,
+      "title": {}
+    },
+    {
+      "id": "sketchClose",
+      "chapter": "sketch",
+      "start": 130.2,
+      "title": {}
+    },
+    {
+      "id": "body",
+      "chapter": "partdesign",
+      "start": 136.04,
+      "title": {}
+    },
+    {
+      "id": "pad",
+      "chapter": "partdesign",
+      "start": 140.76,
+      "title": {}
+    },
+    {
+      "id": "pocket",
+      "chapter": "partdesign",
+      "start": 147.32,
+      "title": {}
+    },
+    {
+      "id": "task",
+      "chapter": "partdesign",
+      "start": 153.84,
+      "title": {}
+    },
+    {
+      "id": "patterns",
+      "chapter": "partdesign",
+      "start": 164.6,
+      "title": {}
+    },
+    {
+      "id": "holes",
+      "chapter": "partdesign",
+      "start": 171.13,
+      "title": {}
+    },
+    {
+      "id": "primitives",
+      "chapter": "part",
+      "start": 177.84,
+      "title": {}
+    },
+    {
+      "id": "booleans",
+      "chapter": "part",
+      "start": 184.4,
+      "title": {}
+    },
+    {
+      "id": "revolve",
+      "chapter": "part",
+      "start": 190.92,
+      "title": {}
+    },
+    {
+      "id": "scad",
+      "chapter": "scad",
+      "start": 197.5,
+      "title": {}
+    },
+    {
+      "id": "scadEdit",
+      "chapter": "scad",
+      "start": 205.12,
+      "title": {}
+    },
+    {
+      "id": "sheet",
+      "chapter": "scad",
+      "start": 212.65,
+      "title": {}
+    },
+    {
+      "id": "open",
+      "chapter": "files",
+      "start": 220.24,
+      "title": {}
+    },
+    {
+      "id": "import",
+      "chapter": "files",
+      "start": 224.96,
+      "title": {}
+    },
+    {
+      "id": "export",
+      "chapter": "files",
+      "start": 231.53,
+      "title": {}
+    },
+    {
+      "id": "save",
+      "chapter": "files",
+      "start": 238.05,
+      "title": {}
+    },
+    {
+      "id": "print",
+      "chapter": "files",
+      "start": 242.8,
+      "title": {}
+    },
+    {
+      "id": "theme",
+      "chapter": "customize",
+      "start": 247.53,
+      "title": {}
+    },
+    {
+      "id": "language",
+      "chapter": "customize",
+      "start": 256.12,
+      "title": {}
+    },
+    {
+      "id": "settings",
+      "chapter": "customize",
+      "start": 260.84,
+      "title": {}
+    },
+    {
+      "id": "panels",
+      "chapter": "customize",
+      "start": 268.4,
+      "title": {}
+    },
+    {
+      "id": "console",
+      "chapter": "help",
+      "start": 277.81,
+      "title": {}
+    },
+    {
+      "id": "guide",
+      "chapter": "help",
+      "start": 284.33,
+      "title": {}
+    },
+    {
+      "id": "about",
+      "chapter": "help",
+      "start": 292.48,
+      "title": {}
+    }
+  ]
+}

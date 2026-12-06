@@ -235,7 +235,7 @@ defineWorkbench('inspection', {
   icon: 'insWorkbench', ko: '검사', en: 'Inspection', order: 90,
   toolbars: [
     { id: 'ins.compare', ko: '비교', en: 'Compare', items: ['ins.deviation', 'ins.stats', 'ins.exportCsv'] },
-    { id: 'ins.analysis', ko: '분석', en: 'Analysis', items: ['ins.inertia', 'ins.sectionProps', 'ins.check', 'tools.measure'] },
+    { id: 'ins.analysis', ko: '분석', en: 'Analysis', items: ['ins.inertia', 'ins.sectionProps', 'ins.check'] },
   ],
   menus: [{
     id: 'inspection', ko: '검사', en: 'Inspection', items: [

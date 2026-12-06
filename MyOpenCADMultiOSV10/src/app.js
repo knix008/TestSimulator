@@ -955,7 +955,7 @@ async function closeDoc(tab, { force = false } = {}) {
 }
 
 function closeTabNow(tab) {
-  if (state.active === tab.id) { if (state.editing) leaveSketch(false); state.task = null; }
+  if (state.active === tab.id) { if (state.editing) leaveSketch(false); state.task = null; state.leftTab = 'model'; }
   const index = state.docs.indexOf(tab);
   if (index < 0) return;
   state.docs.splice(index, 1);
@@ -1639,8 +1639,8 @@ function taskBodyHtml() {
   // A form asked by a sketch command (insert knot, move, layer …) shows over the sketch panel until it is answered.
   if (state.editing?.mode === 'sketch' && state.task?.kind !== 'form') return sketchTaskHtml();
   if (state.task) return formHtml(state.task.form, state.task.values, { L: L(), unitSystem: u, doc });
-  return `<div class="task-idle">${icon('task')}<p>${escapeHtml(tr('진행 중인 작업이 없습니다. 아래는 지금 워크벤치의 명령입니다.', 'No task is running. These are the commands of the current workbench.'))}</p>
-    <div class="task-commands">${(currentWorkbench().toolbars ?? []).flatMap((tb) => tb.items).flatMap((it) => (typeof it === 'object' && it.flyout ? it.flyout : [it])).filter((id) => id !== '-' && command(id)).slice(0, 40).map((id) => `<button class="task-command" data-command="${id}" ${commandEnabled(id) ? '' : 'disabled'} title="${escapeHtml(commandTip(id))}">${icon(command(id).icon)}<span>${escapeHtml(commandLabel(command(id), L()))}</span></button>`).join('')}</div></div>`;
+  // No list of commands here: the workbench toolbar already shows them (a second copy only crowded the window).
+  return `<div class="task-idle"><p>${icon('task')}<span>${escapeHtml(tr('진행 중인 작업이 없습니다. 툴바에서 명령을 고르면 그 입력 칸이 여기에 나옵니다.', 'No task is running. Pick a command on the toolbar and its inputs show here.'))}</span></p></div>`;
 }
 
 function sketchTaskHtml() {

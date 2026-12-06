@@ -23,7 +23,7 @@ The installer associates `.myocad` documents and CAD files such as STEP, IGES, B
 | --- | --- |
 | Title bar and menus | The program icon and version, Home (the start page), File, Edit, View, the workbench menus, Tools, Macro, Window, Help. The buttons at the right end show and hide the left, bottom and right panels. |
 | Toolbars | The first row is always the standard tools (new, open, save, undo, view directions, display style, workbench picker, theme, language, settings); the second row holds the current workbench's tools. Toolbars are never clipped: the window keeps the width they need. |
-| Left panel | **Model** lists every object of the document as a tree; **Tasks** shows what you are doing (a feature's values, a sketch's constraints) and the workbench commands. |
+| Left panel | **Model** lists every object of the document as a tree; **Tasks** shows what you are doing (a feature's values, a sketch's constraints). Commands are on the toolbar, once. |
 | 3D view | Where the model is drawn, with the axis triad at the bottom left. Each document has its tab. |
 | Right panel | **Properties**: the data properties and the view properties (colour, transparency, line width, display mode) of the selection. |
 | Bottom panel | **Report** (recompute times, warnings, errors) and **Console** (JavaScript on the document). |

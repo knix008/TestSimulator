@@ -275,7 +275,7 @@ defineWorkbench('arch', {
     { id: 'arch.rebarBar', ko: '철근', en: 'Rebar', items: [{ flyout: REBAR, icon: 'archRebar', ko: '철근', en: 'Rebar' }] },
     { id: 'arch.openings', ko: '창·문', en: 'Openings', items: ['arch.window', 'arch.door', { flyout: ['arch.addHost', 'arch.removeHost'], icon: 'archAddHost', ko: '벽에 끼우기·빼기', en: 'Hosts' }] },
     { id: 'arch.spaces', ko: '공간·설비', en: 'Spaces and equipment', items: ['arch.space', 'arch.equipment'] },
-    { id: 'arch.buildingBar', ko: '건물 구성', en: 'Building structure', items: [{ flyout: BUILDING, icon: 'archBuilding', ko: '대지·건물·층', en: 'Site, building, levels' }, 'arch.level', { flyout: ['arch.axis', 'arch.grid'], icon: 'archGrid', ko: '축선', en: 'Axes' }] },
+    { id: 'arch.buildingBar', ko: '건물 구성', en: 'Building structure', items: [{ flyout: BUILDING, icon: 'archBuilding', ko: '대지·건물·층', en: 'Site, building, levels' }, { flyout: ['arch.axis', 'arch.grid'], icon: 'archGrid', ko: '축선', en: 'Axes' }] },
     { id: 'arch.views', ko: '단면·수량', en: 'Sections and quantities', items: ['arch.sectionPlane', 'arch.cutView', 'arch.schedule', 'arch.scheduleCsv'] },
     { id: 'arch.ifc', ko: 'IFC', en: 'IFC', items: ['arch.importIfc', 'arch.exportIfc'] },
   ],

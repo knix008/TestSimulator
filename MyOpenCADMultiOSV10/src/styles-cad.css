@@ -115,11 +115,7 @@
 .task-note { margin: 0; color: var(--muted); font-size: 0.88em; line-height: 1.45; }
 .task-buttons { display: flex; justify-content: flex-end; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 .task-idle { padding: 4px 6px; }
-.task-commands { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 0 6px; }
-.task-command { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; text-align: left; }
-.task-command .icon { width: 18px; height: 18px; flex: none; }
-.task-command:hover:not(:disabled) { background: var(--hover); }
-.task-command:disabled { opacity: 0.4; cursor: default; }
+.task-idle p .icon { flex: none; width: 18px; height: 18px; }
 .sk-status { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; font-weight: 600; }
 .sk-status .icon { width: 16px; height: 16px; }
 .sk-status.defined { background: color-mix(in srgb, #18a058 18%, transparent); color: #18a058; }
