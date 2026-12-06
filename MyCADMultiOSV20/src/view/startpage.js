@@ -84,7 +84,7 @@ export function startPageHtml(ctx) {
   const ko = ctx.language === 'ko';
   const settings = ctx.settings ?? {};
   const tile = (command, glyph, title, text, extra = '') => `<button type="button" class="start-tile action-card" data-command="${command}" ${extra} title="${escapeHtml(`${title} — ${text}`)}">${icon(glyph)}<b>${escapeHtml(title)}</b><small>${escapeHtml(text)}</small></button>`;
-  const actions = `<div class="start-actions">${START_ACTIONS.map(([command, glyph, title, text]) => tile(command, glyph, t(command === 'language' ? (ko ? 'start.toEnglish' : 'start.toKorean') : title), t(text))).join('')}</div>`;
+  const actions = `<div class="start-actions">${START_ACTIONS.map(([command, glyph, title, text]) => tile(command, glyph, t(command === 'language' ? (ko ? 'start.toEnglish' : 'start.toKorean') : title), t(text, { version: ctx.version ?? '' }))).join('')}</div>`;
   const recentRows = ctx.recent.slice(0, 8).map((item) => {
     const name = String(item.path).split(/[\\/]/).pop();
     const date = item.at ? new Date(item.at).toLocaleDateString() : '';

@@ -272,16 +272,82 @@ const paths = {
   expandAll: '<path d="M7 4l5 5 5-5M7 13l5 5 5-5"/>',
   collapseAll: '<path d="M7 9l5-5 5 5M7 20l5-5 5 5"/>',
   toolbarRows: '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M6 7h4M6 17h7"/>',
+  // Menus of their own (the menu bar): no menu shares its picture with a command.
+  pencil: '<path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.9 0l.5.5a2 2 0 0 1 0 2.9L8.6 18.8z"/><path d="M14 6.5l3.5 3.5"/><path d="M4 20h7" opacity=".55"/>',
+  wrench: '<path d="M14.5 4.5a4.5 4.5 0 0 0-4.3 5.9L4 16.6a2 2 0 0 0 2.8 2.8l6.2-6.2a4.5 4.5 0 0 0 5.9-4.3l-2.6 2.6-2.8-.6-.6-2.8z"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.8"/><path d="M12 17.2h.01" stroke-width="2.4"/>',
+  sliders: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  rename: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h5"/><path d="M15.5 4.5v15M13.5 4.5h4M13.5 19.5h4"/>',
+  puzzle: '<path d="M10 4.5a2 2 0 0 1 4 0V6h4v4h-1.5a2 2 0 0 0 0 4H18v4h-4v-1.5a2 2 0 0 0-4 0V18H6v-4h1.5a2 2 0 0 0 0-4H6V6h4z"/>',
+  lineWeights: '<path d="M4 6h16" stroke-width="1"/><path d="M4 11.5h16" stroke-width="2"/><path d="M4 18h16" stroke-width="3.4"/>',
+  modifyMenu: '<path d="M4 20l1-4 8.5-8.5 3 3L8 19z"/><path d="M12 9l3 3"/><path d="M17 3v6M14 6h6"/><path d="M15.5 4.5L17 3l1.5 1.5M15.5 7.5L17 9l1.5-1.5" opacity=".7"/>',
 };
+
+/**
+ * Badges: a small sign in the lower right corner of a smaller base picture ("save+stack" = save all).
+ * Different items never share a picture (test: menus and context menus), so an item that is a
+ * variant of another takes the other's picture with a badge that says how it differs.
+ * "t:ABC" writes up to four letters, "t:3:#e5484d" letters in a colour (a layer's number).
+ */
+const BADGES = {
+  list: '<path d="M14.5 15.5h9M14.5 19.3h9M14.5 23h9"/>',
+  plus: '<path d="M19 14.5v9M14.5 19h9" stroke-width="2.2"/>',
+  stack: '<rect x="16" y="17" width="7" height="6" rx="1"/><path d="M14 20.5V15h7"/>',
+  x: '<path d="M15.5 15.5l7 7M22.5 15.5l-7 7" stroke-width="2.2"/>',
+  check: '<path d="M14.5 19l3 3 6-6.5" stroke-width="2.2"/>',
+  arrowL: '<path d="M23 19h-8.5M18 15.5L14.5 19l3.5 3.5" stroke-width="2"/>',
+  arrowR: '<path d="M14.5 19H23M19.5 15.5L23 19l-3.5 3.5" stroke-width="2"/>',
+  arrowU: '<path d="M19 23v-8.5M15.5 18l3.5-3.5 3.5 3.5" stroke-width="2"/>',
+  arrowD: '<path d="M19 14.5V23M15.5 19.5L19 23l3.5-3.5" stroke-width="2"/>',
+  eye: '<path d="M14 19s2-3.2 5-3.2 5 3.2 5 3.2-2 3.2-5 3.2-5-3.2-5-3.2z"/><circle cx="19" cy="19" r="1.2" fill="currentColor"/>',
+  eyeOff: '<path d="M14 19s2-3.2 5-3.2 5 3.2 5 3.2-2 3.2-5 3.2-5-3.2-5-3.2z"/><path d="M15 23l8-8"/>',
+  find: '<circle cx="18" cy="18" r="3.4"/><path d="M20.6 20.6L23.5 23.5" stroke-width="2.2"/>',
+  select: '<path d="M15 14.5l8 3.2-3.4 1.4-1.4 3.6z" fill="currentColor"/>',
+  edit: '<path d="M14.5 23.5l.6-2.6 5.6-5.6 2 2-5.6 5.6z"/>',
+  gear: '<circle cx="19" cy="19" r="1.6"/><path d="M19 14.3v1.8M19 21.9v1.8M14.3 19h1.8M21.9 19h1.8M15.7 15.7l1.2 1.2M21.1 21.1l1.2 1.2M15.7 22.3l1.2-1.2M21.1 16.9l1.2-1.2"/>',
+  link: '<path d="M17.3 20.7l3.4-3.4"/><path d="M16 18.6l-1 1a2 2 0 0 0 2.8 2.8l1-1M22 19.4l1-1a2 2 0 0 0-2.8-2.8l-1 1"/>',
+  copy: '<rect x="17" y="17" width="6.5" height="6.5" rx="1"/><path d="M14.5 20.5v-6h6"/>',
+  doc: '<path d="M15.5 14.5h4.5l2.5 2.5v6.5h-7z"/><path d="M17.5 19h3M17.5 21.5h3"/>',
+  snap: '<path d="M15.5 14.5v4.5a3.5 3.5 0 0 0 7 0v-4.5M15.5 17h2.2M20.3 17h2.2"/>',
+  pin: '<circle cx="19" cy="17.5" r="2.6"/><path d="M19 20.1V24"/>',
+  clock: '<circle cx="19" cy="19" r="4.5"/><path d="M19 16.6V19l1.7 1.2"/>',
+  play: '<path d="M16 14.8v8.4l7-4.2z" fill="currentColor"/>',
+  half: '<circle cx="19" cy="19" r="4.5"/><path d="M19 14.5a4.5 4.5 0 0 1 0 9z" fill="currentColor"/>',
+  swap: '<path d="M14.5 16.5h8M20 14l2.5 2.5L20 19M23.5 21.5h-8M18 19l-2.5 2.5L18 24"/>',
+  pic: '<rect x="14.5" y="15" width="9" height="8" rx="1"/><path d="M14.5 21.5l3-2.8 2.4 2 1.5-1.2 2.1 2"/>',
+};
+const badgeSvg = (badge) => {
+  if (badge.startsWith('t:')) {
+    const [text, colour] = badge.slice(2).split(':');
+    const size = text.length >= 4 ? 5.4 : text.length === 3 ? 6.4 : 8;
+    return `<text x="19" y="23.4" font-size="${size}" text-anchor="middle" fill="${colour ?? 'currentColor'}" stroke="none" font-family="sans-serif" font-weight="800">${text.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c])}</text>`;
+  }
+  return BADGES[badge] ?? '';
+};
+/** "save+stack": the base picture, smaller, with the badge. Made the first time it is asked for. */
+function composed(name) {
+  if (Object.hasOwn(paths, name)) return true;
+  const at = name.lastIndexOf('+');
+  if (at <= 0) return false;
+  const base = name.slice(0, at);
+  const badge = name.slice(at + 1);
+  if (!Object.hasOwn(paths, base) && !composed(base)) return false;
+  if (!BADGES[badge] && !badge.startsWith('t:')) return false;
+  paths[name] = `<g transform="scale(.7)" stroke-width="2.4">${paths[base]}</g>${badgeSvg(badge)}`;
+  return true;
+}
+/** A base picture and a badge as one icon name. */
+export const withBadge = (base, badge) => `${base}+${badge}`;
 
 export const ICON_NAMES = Object.keys(paths);
 
 export function icon(name, className = 'icon') {
-  const known = Object.hasOwn(paths, name) ? name : 'dot';
-  return `<svg class="${className}" data-icon="${known}" data-tone="${toneOf(known)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] ?? paths.dot}</svg>`;
+  const known = typeof name === 'string' && composed(name) ? name : 'dot';
+  // A badged icon keeps its base picture's colour.
+  return `<svg class="${className}" data-icon="${known}" data-tone="${toneOf(known.split('+')[0])}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] ?? paths.dot}</svg>`;
 }
 
-export const hasIcon = (name) => Object.hasOwn(paths, name);
+export const hasIcon = (name) => typeof name === 'string' && composed(name);
 
 /** Adds an icon at run time (the machine parts draw their own). */
 export function registerIcon(name, inner) {

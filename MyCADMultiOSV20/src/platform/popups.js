@@ -13,13 +13,14 @@ import { emitTo, invoke, isDesktop, listen } from './native.js';
 
 /** Logical size of each popup. Fixed: each fits its content without scrolling. */
 export const POPUPS = {
-  settings: { width: 880, height: 620 },
+  settings: { width: 1000, height: 620 },
   about: { width: 720, height: 560 },
   confirm: { width: 520, height: 270 },
+  welcome: { width: 640, height: 470 },
   error: { width: 680, height: 480 },
   progress: { width: 470, height: 200 },
   recent: { width: 780, height: 560 },
-  print: { width: 1240, height: 760 },
+  print: { width: 1240, height: 840 },
   menu: { width: 300, height: 200 },
   theme: { width: 600, height: 640 },
   part: { width: 880, height: 600 },

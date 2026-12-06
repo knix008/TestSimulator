@@ -200,7 +200,7 @@ export function stdCommands(app) {
     website: { icon: 'web', label: 'std.website', run: () => app.openUrl(HELP_LINKS.website) },
     forum: { icon: 'forum', label: 'std.forum', run: () => app.openUrl(HELP_LINKS.forum) },
     reportBug: { icon: 'bug', label: 'std.reportBug', run: () => app.openUrl(HELP_LINKS.reportBug) },
-    usersGuide: { icon: 'book', label: 'std.usersGuide', run: () => app.openDocument('UsersGuide.md') },
+    usersGuide: { icon: 'book', label: 'std.usersGuide', run: () => app.openDocWindow('guide') },
     devHandbook: { icon: 'book', label: 'std.devHandbook', run: () => app.openDocument('Architecture.md') },
     libraries: { icon: 'libraries', label: 'std.libraries', run: () => librariesDialog() },
     pythonHelp: { icon: 'python', label: 'std.pythonHelp', run: () => pythonHelpDialog() },

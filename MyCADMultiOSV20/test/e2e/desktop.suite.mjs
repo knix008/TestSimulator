@@ -5,15 +5,15 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sleep } from './cdp.mjs';
+import { Page, sleep, waitTarget } from './cdp.mjs';
 import { root } from './harness.mjs';
 import { freecadCoverage } from '../../src/domain/freecad-map.js';
 import { toIfc } from '../../src/domain/ifc.js';
 import { normalizeSolidData, solidMesh } from '../../src/domain/solids.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
-const TITLE = `MyCAD V${VERSION.split('.').slice(0, 2).join('.')}`;
-const POPUP_KINDS = ['settings', 'about', 'confirm', 'error', 'progress', 'recent', 'print', 'theme', 'part', 'array', 'stl', 'solid', 'coverage'];
+const TITLE = `MyCAD V${VERSION}`; // the whole version: V1.0.2
+const POPUP_KINDS = ['settings', 'about', 'confirm', 'welcome', 'error', 'progress', 'recent', 'print', 'theme', 'part', 'array', 'stl', 'solid', 'coverage'];
 const WS_THICKFRAME = 0x40000;
 
 /** Elements inside a popup that scroll (there must be none). */
@@ -67,6 +67,11 @@ async function closeAllPopups(app) {
   await app.main.eval(`Promise.all(${JSON.stringify(POPUP_KINDS)}.map((kind) => window.__TAURI_INTERNALS__.invoke('close_popup', { kind }))).then(() => window.__TAURI_INTERNALS__.invoke('hide_popup', { kind: 'menu' })).then(() => 1)`);
   await sleep(150);
 }
+
+/** Chooses a value in a print window select (data-print="key"). */
+const setSelect = (popup, key, value) => popup.eval(`(() => { const s = document.querySelector('[data-print="${key}"]'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+/** Types a value into a stepper (data-stepper="key") and confirms it. */
+const setStepper = (popup, key, value) => popup.eval(`(() => { const s = document.querySelector('[data-stepper="${key}"] .stepper-value'); s.value = ${JSON.stringify(String(value))}; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
 
 /** A fresh, empty drawing tab with a known view: origin at the canvas centre, 2 px per mm. */
 async function fresh(app, { snap = false } = {}) {
@@ -181,11 +186,92 @@ export const cases = [
     assert.ok(d.entities.some((e) => e.type === 'part' && e.kind === 'gear'));
     assert.ok(d.entities.some((e) => e.type === 'dim'));
   } },
-  { group: 'Start page', name: 'What you can do (lessons, samples), sample cards = index.json, thumbnails, opening a sample, home tab, recent files', async run(app) {
+  { group: 'Window', name: 'Side panels keep their scroll place when something in them is chosen or changed', async run(app) {
     await fresh(app);
-    await app.main.click('[data-tab-home]');
+    const id = await m(app, `(() => { let id; k.actions.change('op.solid', (d) => { id = k.drawingModule.addEntity(d, 'solid', { kind: 'box', params: { length: 20, width: 10, height: 5 } }).id; }); return id; })()`);
+    // Left: scrolled down, a tool there is chosen — the panel stays where it was.
+    const left = await app.main.eval(`(() => { const s = document.querySelector('#left-panel .panel-scroll'); s.scrollTop = Math.min(400, s.scrollHeight - s.clientHeight); const r = s.getBoundingClientRect(); const b = [...s.querySelectorAll('[data-tool]')].filter((e) => { const q = e.getBoundingClientRect(); return q.top > r.top && q.bottom < r.bottom; }).at(-1); return { top: s.scrollTop, tool: b?.dataset.tool ?? null }; })()`);
+    assert.ok(left.top > 0 && left.tool, JSON.stringify(left));
+    await app.main.click(`#left-panel .panel-scroll [data-tool="${left.tool}"]`);
+    await sleep(200);
+    assert.equal(await m(app, 'k.state.toolId'), left.tool);
+    assert.equal(await app.main.eval(`document.querySelector('#left-panel .panel-scroll').scrollTop`), left.top, 'the left panel did not jump to the top');
+    await app.main.click('#left-panel [data-tool="select"]').catch(() => {});
+    // Right: the solid's properties scrolled to the bottom, a field there changed.
+    await app.main.eval(`(document.querySelector('[data-tree-entity="${id}"]').click(), 1)`);
+    await sleep(200);
+    const right = await app.main.eval(`(() => { const s = document.querySelector('#right-panel .panel-scroll'); s.scrollTop = s.scrollHeight; return s.scrollTop; })()`);
+    assert.ok(right > 0, 'the properties scroll');
+    await app.main.eval(`(() => { const s = document.querySelector('#right-panel .panel-scroll'); const r = s.getBoundingClientRect(); const c = [...s.querySelectorAll('input[type="checkbox"]')].filter((e) => { const q = e.closest('label, .row')?.getBoundingClientRect() ?? e.getBoundingClientRect(); return q.top > r.top && q.bottom < r.bottom; }).at(-1); c.click(); return 1; })()`);
+    await sleep(200);
+    assert.equal(await app.main.eval(`document.querySelector('#right-panel .panel-scroll').scrollTop`), right, 'the right panel did not jump to the top');
+    await m(app, `(k.actions.undo(), 1)`);
+  } },
+  { group: 'Start page', reloads: true, name: 'Welcome popup at start (only on the start page): tutorial · document · later, "show at start" box = Settings › Start page switch', async run(app) {
+    // Test runs start without it (MYCAD_NO_WELCOME=1): this run allows it, then reloads the page to start again.
+    await app.restart([], { MYCAD_NO_WELCOME: '0' });
+    const reload = async (settings) => {
+      await closeAllPopups(app);
+      await m(app, `(k.actions.updateSettings(${JSON.stringify(settings)}), 1)`);
+      await sleep(300);
+      await app.main.eval('(location.reload(), 1)');
+      await sleep(1000);
+      await app.main.waitFor(`Boolean(window.__mycad && document.querySelector('#toolbar .tool-button') && window.__mycad.state.docs.length)`, { timeout: 40000 });
+    };
+    const welcomeShown = () => app.windowInfo().some((w) => w.visible && /popup-welcome|MyCAD에 오신|Welcome to MyCAD/.test(w.title));
+    await reload({ showStartPage: true, showWelcome: true, language: 'ko' });
+    assert.equal(await m(app, 'k.state.home'), true, 'the program opens on the start page');
+    const page = await app.popup('welcome');
+    await expectPopupWindow(app, page, 'welcome');
+    assert.match(await page.eval(`document.querySelector('.popup').innerText`), /튜토리얼/);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('[data-action="choice"]')].map((b) => b.dataset.value)`), ['later', 'doc', 'tutorial']);
+    assert.equal(await page.eval(`document.querySelector('[data-toggle="showWelcome"]').checked`), true, 'the box is on at first');
+    await page.click('[data-toggle="showWelcome"]');
+    await app.main.waitFor(`window.__mycad.state.settings.showWelcome === false`, { timeout: 3000 });
+    await page.click('[data-value="later"]');
+    page.close();
+    await sleep(400);
+    assert.equal(await m(app, 'Boolean(k.state.tutorial?.active)'), false, 'later: no tutorial');
+    // Turned off: the next start shows none.
+    await reload({});
+    await sleep(1500);
+    assert.equal(welcomeShown(), false, 'no welcome once its box is off');
+    // Settings › Start page has the same switch.
+    await fire(app, `k.popups.open('settings', { tab: 'start' })`);
+    const settings = await app.popup('settings');
+    await settings.waitFor(`Boolean(document.querySelector('[data-toggle="showWelcome"]'))`);
+    assert.equal(await settings.eval(`document.querySelector('[data-toggle="showWelcome"]').checked`), false);
+    await settings.click('[data-toggle="showWelcome"]');
+    await app.main.waitFor(`window.__mycad.state.settings.showWelcome === true`, { timeout: 3000 });
+    assert.deepEqual(await settings.eval(LAYOUT_CHECK), [], 'the start tab still fits');
+    settings.close();
+    // Not on the start page (start page off at start): no welcome.
+    await reload({ showStartPage: false });
+    assert.equal(await m(app, 'k.state.home'), false);
+    await sleep(1500);
+    assert.equal(welcomeShown(), false, 'only on the start page');
+    // Starting the tutorial from it.
+    await reload({ showStartPage: true });
+    const again = await app.popup('welcome');
+    await again.click('[data-value="tutorial"]');
+    again.close();
+    await app.main.waitFor(`Boolean(window.__mycad.state.tutorial)`, { timeout: 10000 });
+    await closeAllPopups(app);
+    await m(app, `(k.actions.updateSettings({ showStartPage: true, showWelcome: true }), 1)`);
+    await app.restart();
+  } },
+  { group: 'Start page', name: 'What you can do (lessons, samples), sample cards = index.json, thumbnails, opening a sample, home button, recent files', async run(app) {
+    await fresh(app);
+    await app.main.click('.menubar-home');
     assert.equal(await m(app, 'k.state.home'), true);
     await app.main.waitFor(`document.querySelectorAll('.sample-card').length > 0`);
+    // The whole version (V1.0.2) on the program card and on the "About" tile.
+    const versions = await app.main.eval(`({ card: document.querySelector('#start-page h1 small')?.textContent.trim(), about: document.querySelector('#start-page [data-command="about"], #start-page [data-start="about"]')?.textContent ?? '' })`);
+    assert.equal(versions.card, `V${VERSION}`, JSON.stringify(versions));
+    assert.ok(versions.about.includes(`V${VERSION}`), JSON.stringify(versions));
+    // No tab row on the start page (the Home button opens it), and View has no "Start page" (the button is there).
+    assert.equal(await app.main.eval(`getComputedStyle(document.querySelector('#tabs')).display`), 'none', 'no tab row on the start page');
+    assert.equal(await m(app, `k.menus.MENUS.view.includes('startPage')`), false, 'View › Start page is gone');
     const index = JSON.parse(fs.readFileSync(path.join(root, 'samples', 'index.json'), 'utf8'));
     const page = await app.main.eval(`(() => ({
       tasks: document.querySelectorAll('.task-card').length,
@@ -234,13 +320,14 @@ export const cases = [
     await app.main.click('.sample-card[data-sample="02-flange.mcad"]');
     await app.main.waitFor(`window.__mycad.state.docs.length === ${tabs + 1}`);
     assert.equal(await m(app, 'k.state.home'), false);
+    assert.notEqual(await app.main.eval(`getComputedStyle(document.querySelector('#tabs')).display`), 'none', 'the tab row is back with the drawings');
     assert.ok((await drawing(app)).entities.some((e) => e.type === 'part' && e.kind === 'flange'));
     assert.equal(await m(app, 'k.actions.activeDoc().path'), null);
-    // An IGES sample from the task card; then back home with the house tab.
-    await app.main.click('[data-tab-home]');
+    // An IGES sample from the task card; then back home with the house button.
+    await app.main.click('.menubar-home');
     await app.main.click('.task-card[data-task="files"] [data-sample-open]');
     await app.main.waitFor(`window.__mycad.actions.activeDoc().format === 'iges'`);
-    await app.main.click('[data-tab-home]');
+    await app.main.click('.menubar-home');
     assert.equal(await m(app, 'k.state.home'), true);
     // Clicking a drawing tab leaves the start page.
     await app.main.click('.tab[data-doc]');
@@ -1402,6 +1489,7 @@ export const cases = [
     await sleep(100);
     assert.equal(await print.eval(`window.__mycadPopup.printLayout().pages[0].entities.length`), 1, 'only the chosen layers');
     await print.click('[data-print-range="current"]');
+    await print.click('[data-print-tab="page"]');
     await print.eval(`(() => { const s = document.querySelector('[data-print="scale"]'); s.value = '1:1'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
     assert.ok(await pages() > 1, '1:1 tiles over several pages');
     await print.eval(`(() => { const s = document.querySelector('[data-print="paper"]'); s.value = 'A3'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
@@ -1413,7 +1501,8 @@ export const cases = [
     // Printer section: the computer's printers (or the system window's note), copies.
     const printers = await print.eval(`window.__TAURI_INTERNALS__.invoke('list_printers')`);
     assert.ok(Array.isArray(printers.printers), JSON.stringify(printers));
-    await print.waitFor(`document.querySelectorAll('.print-section').length === 4`);
+    await print.click('[data-print-tab="general"]');
+    await print.waitFor(`document.querySelectorAll('.print-section').length === 3`);
     if (printers.printers.length) {
       await print.waitFor(`Boolean(document.querySelector('[data-print="printer"]'))`);
       assert.equal(await print.eval(`document.querySelectorAll('[data-print="printer"] option').length`), printers.printers.length + 1, 'default + every printer');
@@ -1434,23 +1523,232 @@ export const cases = [
     const bytes = fs.readFileSync(pdf);
     assert.equal(bytes.subarray(0, 5).toString('latin1'), '%PDF-');
     assert.match(bytes.toString('latin1'), new RegExp(`/Count ${await pages()}\\b`), 'one PDF page per print page');
-    if (printers.printers.length) await print.eval(`(() => { const s = document.querySelector('[data-stepper="print:copies"] .stepper-value'); s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+    if (printers.printers.length) {
+      // The printer's own settings travel with the job.
+      await setSelect(print, 'duplex', 'long');
+      await setSelect(print, 'pagesPerSide', '4');
+      await print.click('[data-print-toggle="collate"]');
+      await print.click('[data-action="print"]');
+      await sleep(200);
+      const more = await print.eval('window.__job');
+      assert.deepEqual([more.duplex, more.pagesPerSide, more.collate], ['long', 4, false], JSON.stringify(more));
+      await setSelect(print, 'duplex', '');
+      await setSelect(print, 'pagesPerSide', '1');
+      await print.click('[data-print-toggle="collate"]');
+      await setStepper(print, 'print:copies', 1);
+    }
+    // Pages: only the one in the preview, or from–to.
+    await setSelect(print, 'pageRange', 'current');
+    assert.equal(await print.eval(`document.querySelectorAll('.print-sheet .print-page').length`), 1, 'only the previewed page');
+    await setSelect(print, 'pageRange', 'range');
+    await setStepper(print, 'print:pageFrom', 2);
+    const total = await pages();
+    assert.equal(await print.eval(`document.querySelectorAll('.print-sheet .print-page').length`), total - 1, 'from page 2 on');
+    await print.click('[data-action="print"]');
+    await sleep(200);
+    assert.equal((await print.eval('window.__job')).pages[0], 2);
+    await setSelect(print, 'pageRange', 'all');
+    // Page tab: each margin on its own, a paper of any size.
+    await print.click('[data-print-tab="page"]');
+    await setStepper(print, 'print:marginLeft', 30);
+    assert.equal(await print.eval(`document.querySelector('[data-print="margin"]').value`), 'custom', 'one side makes the margins custom');
+    assert.deepEqual(await print.eval(`(({ x, y }) => [x, y])(window.__mycadPopup.printLayout().inner)`), [30, 10]);
+    await setStepper(print, 'print:paperWidth', 250);
+    assert.equal(await print.eval(`document.querySelector('[data-print="paper"]').value`), 'custom');
+    assert.match(await print.eval(`document.querySelector('#page-size').textContent`), /250×420/);
+    // Header and footer.
+    await print.click('[data-print-tab="header"]');
+    await print.eval(`(() => { const s = document.querySelector('[data-print="headerText"]'); s.value = '머리글 시험'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+    await print.click('[data-print-toggle="footerPages"]');
+    assert.ok(await print.eval(`document.querySelector('.preview-stage svg').innerHTML.includes('머리글 시험')`), 'header on the page');
+    await print.eval(`(() => { const s = document.querySelector('[data-print="headerText"]'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+    await print.click('[data-print-toggle="footerPages"]');
+    await print.click('[data-print-tab="page"]');
+    await setSelect(print, 'margin', 'normal');
     await print.eval(`(() => { const s = document.querySelector('[data-print="scale"]'); s.value = 'fit'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
     await print.click('[data-print-orientation="landscape"]');
     await print.eval(`(() => { const s = document.querySelector('[data-print="paper"]'); s.value = 'A4'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
     await print.click('[data-action="close"]');
   } },
 
-  // ───────────────────────── settings and other popups
-  { group: 'Settings', name: 'Settings window: all 8 tabs at a fixed size, no scrolling, rows aligned', async run(app) {
-    await app.main.click('#toolbar [data-command="settings"]');
+  { group: 'Packages', name: 'Packages: a script\'s import downloads itself (into this run\'s data folder) and runs; Settings › Packages lists, deletes; CalculiX row; nothing at start in tests', async run(app) {
+    const status = () => app.main.eval(`window.__TAURI_INTERNALS__.invoke('packages_status')`);
+    let st = await status();
+    assert.equal(st.auto, false, 'test runs download nothing at start (MYCAD_NO_AUTO_PACKAGES)');
+    assert.ok(st.dir.startsWith(app.data), `${st.dir} is inside the run's data folder`);
+    assert.equal(st.python.length, 0);
+    await m(app, `(k.actions.updateSettings({ autoInstallPackages: true }), 1)`);
+    // six: 11 KB, from the CDN of the built-in Python's release, checked against its lock file.
+    const value = await app.main.eval(`window.__mycad.actions.runScript('import six\\nsix.__version__', { language: 'python', echo: false })`, 180000);
+    assert.match(String(value), /^\d+\.\d+/, `six ${value}`);
+    st = await status();
+    assert.deepEqual(st.python.map((w) => w.file.split('-')[0]), ['six']);
+    // A file name that would leave the folder is refused.
+    const bad = await app.main.eval(`window.__TAURI_INTERNALS__.invoke('package_install', { id: 'python', file: '../x.whl', sha256: '${'0'.repeat(64)}' }).then(() => 'ok', (e) => String(e))`);
+    assert.notEqual(bad, 'ok');
+    await app.main.eval(`(window.__mycad.run('settings'), 1)`);
     const settings = await app.popup('settings');
-    for (const tab of ['general', 'appearance', 'font', 'background', 'drawing', 'snaps', 'recent', 'shortcuts']) {
-      await settings.click(`[data-action="tab"][data-value="${tab}"]`);
-      await sleep(250);
-      await expectPopupWindow(app, settings, 'settings');
-    }
+    await settings.click('[data-action="tab"][data-value="packages"]');
+    await settings.waitFor(`document.querySelectorAll('.pkg-row').length >= 8`, { timeout: 20000 });
+    const rows = await settings.eval(`[...document.querySelectorAll('.pkg-row')].map((r) => r.dataset.pkg)`);
+    assert.deepEqual(rows.slice(0, 3), ['calculix', 'numpy', 'sympy'], JSON.stringify(rows));
+    assert.ok(rows.includes('others'), 'six, installed by a script, has its row');
+    assert.equal(await settings.eval(`[...document.querySelectorAll('.settings-page *')].filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length + (document.querySelector('.settings-page').scrollHeight > document.querySelector('.settings-page').clientHeight + 1 ? 1 : 0)`), 0, 'no scrolling');
+    assert.ok(await settings.eval(`Boolean(document.querySelector('[data-toggle="autoInstallPackages"]')?.checked)`));
+    await settings.click('.pkg-row[data-pkg="others"] [data-action="pkg-remove"]');
+    await settings.waitFor(`!document.querySelector('.pkg-row[data-pkg="others"]')`, { timeout: 20000 });
+    assert.equal((await status()).python.length, 0, 'deleted');
+    await settings.click('[data-action="tab"][data-value="general"]');
     await settings.click('[data-action="close"]');
+  } },
+  { group: 'Menus', name: 'Menus: every item (menu bar, submenus, every context menu) has a picture of its own; each part of the window has its own context menu', async run(app) {
+    await m(app, `(() => { const a = k.actions; a.showHome(false); a.newDrawing(); a.change('op.rect', (d) => { k.drawingModule.addEntity(d, 'line', { x1: 0, y1: 0, x2: 0, y2: 0 }); k.drawingModule.addEntity(d, 'rect', { x: 10, y: 10, width: 40, height: 20 }); }); a.updateSettings({ showLeftPanel: true, showRightPanel: true, showBottomPanel: true, bottomTab: 'problems' }); return 1; })()`);
+    await sleep(800);
+    const result = await app.main.eval(`(async () => {
+      const k = window.__mycad; const { hasIcon } = await import('/src/icons.js');
+      const flat = (items, where) => items.flatMap((it) => (it.separator ? [] : [{ id: it.id, label: it.label, icon: it.icon, ok: hasIcon(it.icon), where }, ...(it.items ? flat(it.items, where) : [])]));
+      const all = [];
+      const { MENUS, MENU_ICONS, menuItems } = k.menus;
+      for (const name of Object.keys(MENUS)) { all.push({ id: 'menu:' + name, label: k.t('menu.' + name), icon: MENU_ICONS[name], ok: hasIcon(MENU_ICONS[name]), where: 'menu bar' }); all.push(...flat(menuItems(MENUS[name]), name)); }
+      // Context menus: the menu window is not opened, its items are kept.
+      const captured = [];
+      const open = k.popups.open;
+      k.popups.open = (kind, data) => (kind === 'menu' ? (captured.push(data), Promise.resolve(null)) : open.call(k.popups, kind, data));
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const areas = {};
+      const fire = async (name, element) => {
+        if (!element) { areas[name] = 'no element'; return; }
+        const r = element.getBoundingClientRect();
+        const before = captured.length;
+        element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + Math.min(8, r.width / 2), clientY: r.top + Math.min(8, r.height / 2), button: 2 }));
+        await wait(60);
+        const menu = captured[before];
+        areas[name] = menu ? menu.header?.title ?? '' : { hidden: q('#view3d')?.hidden, drag: Boolean(k.canvasState.drag), tag: element.tagName, view3d: k.state.view3d, home: k.state.home, error: (() => { try { k.actions.contextMenuFor({ target: element, clientX: r.left + 8, clientY: r.top + 8 }); return captured.length > before ? 'menu on direct call' : 'none'; } catch (e) { return String(e && e.stack || e).slice(0, 300); } })() };
+        if (menu) all.push(...flat(menu.items, name));
+      };
+      const q = (s) => document.querySelector(s);
+      try {
+        await fire('toolbar', q('#toolbar'));
+        await fire('menu bar', q('#menubar .menubar-brand'));
+        await fire('status bar', q('#statusbar'));
+        k.run('treeExpand'); await wait(300);
+        await fire('tree object', q('[data-tree-entity]'));
+        await fire('tree drawing', q('[data-tree-doc]'));
+        await fire('layer', q('#left-panel [data-layer]'));
+        await fire('tool panel', q('#left-panel'));
+        await fire('properties', q('#right-panel .panel-scroll') ?? q('#right-panel'));
+        await fire('problems', q('#problems-panel [data-problem]') ?? q('#problems-panel'));
+        await fire('bottom tabs', q('#bottom-panel .bottom-tabs'));
+        k.actions.updateSettings({ bottomTab: 'console' }); await wait(300);
+        await fire('console', q('#console-panel'));
+        await fire('tabs', q('#tabs'));
+        await fire('tab', q('#tabs .tab'));
+        await fire('text field', q('#right-panel input[type="text"], #right-panel input:not([type])'));
+        k.actions.select([]); await wait(100);
+        await fire('drawing', q('#cad-canvas'));
+        k.actions.showHome(true); await wait(500);
+        await fire('start page', q('#start-page'));
+        k.actions.showHome(false); await wait(200);
+        await k.actions.toggle3d(true); await wait(1200);
+        await fire('3D view', q('#view3d canvas') ?? q('#view3d'));
+        await k.actions.toggle3d(false);
+      } finally { k.popups.open = open; }
+      return { all, areas };
+    })()`, 120000);
+    const missing = Object.entries(result.areas).filter(([, title]) => typeof title !== 'string');
+    assert.deepEqual(missing, [], `every part of the window has a context menu: ${JSON.stringify(missing)}`);
+    // Each part has its own menu: no two parts show the same title (header) except the drawing objects (tree = canvas).
+    assert.ok(new Set(Object.values(result.areas)).size >= Object.keys(result.areas).length - 3, JSON.stringify(result.areas));
+    const noPicture = result.all.filter((item) => !item.ok).map((item) => `${item.where}: ${item.id} (${item.icon})`);
+    assert.deepEqual(noPicture, [], 'every item has a picture');
+    // The same item (same command, or the same words) may repeat its picture; different items never share one.
+    const byIcon = new Map();
+    for (const item of result.all) {
+      const items = byIcon.get(item.icon) ?? new Map();
+      if (![...items.values()].some((other) => other.id === item.id || other.label === item.label)) items.set(item.id, item);
+      byIcon.set(item.icon, items);
+    }
+    const shared = [...byIcon].filter(([, items]) => items.size > 1).map(([name, items]) => `${name}: ${[...items.values()].map((item) => `${item.where} › ${item.label}`).join(' | ')}`);
+    assert.deepEqual(shared, [], 'different items, different pictures');
+    assert.ok(result.all.length > 1000, `${result.all.length} items checked`);
+  } },
+  { group: 'Help windows', name: 'User\'s guide window: own OS window, outline, text size, flags, language; its print window (page setup, header, pages); close and reopen', async run(app) {
+    const openGuide = async () => {
+      await app.main.eval(`(window.__mycad.run('usersGuide'), 1)`);
+      const target = await waitTarget(app.port, (t) => t.type === 'page' && /doc-guide/.test(t.url + t.title) || /사용 설명서|User's guide/.test(t.title), 20000);
+      const doc = await new Page(target).open();
+      await doc.waitFor(`window.__mycadViewer && document.querySelector('.viewer-frame')?.contentDocument?.querySelector('h2')`, { timeout: 20000 });
+      return doc;
+    };
+    await m(app, `(k.actions.updateSettings({ language: 'ko' }), 1)`);
+    let doc = await openGuide();
+    assert.ok(app.windowInfo().some((w) => w.visible && /사용 설명서/.test(w.title)), 'a window of its own');
+    const shown = await doc.eval(`(() => { const d = document.querySelector('.viewer-frame').contentDocument; return { flags: document.querySelectorAll('.viewer-bar .flag').length, nav: d.querySelectorAll('body > nav a').length, navShown: getComputedStyle(d.querySelector('body > nav')).display !== 'none', chapters: window.__mycadViewer.state.chapters.length, print: Boolean(document.querySelector('[data-viewer="print"]')) }; })()`);
+    assert.ok(shown.flags >= 2 && shown.nav >= 5 && shown.navShown && shown.chapters >= 5 && shown.print, JSON.stringify(shown));
+    await doc.eval(`(window.__mycadViewer.setZoom(125), 1)`);
+    assert.equal(await doc.eval(`window.__mycadViewer.state.zoom`), 125);
+    await doc.eval(`(window.__mycadViewer.setZoom(100), window.__mycadViewer.switchLanguage('en'), 1)`);
+    await doc.waitFor(`/UsersGuide\\.en\\.html/.test(window.__mycadViewer.state.url ?? '') && document.querySelector('.viewer-frame')?.contentDocument?.querySelector('h2')`, { timeout: 20000 });
+    // Print: the app's own print window with the document on pages, never the browser's dialog.
+    await doc.click('[data-viewer="print"]');
+    const print = await app.popup('print');
+    await print.waitFor(`document.querySelector('.doc-stage .doc-sheet')`, { timeout: 30000 });
+    const count = () => print.eval(`document.querySelectorAll('.print-sheet .print-page').length`);
+    const total = await count();
+    assert.ok(total >= 5, `${total} pages`);
+    assert.match(await print.eval(`document.querySelector('.doc-foot').textContent`), /1 \/ \d+/, 'page numbers at the foot');
+    await print.click('[data-print-tab="page"]');
+    await setStepper(print, 'print:docTextScale', 130);
+    await print.waitFor(`document.querySelectorAll('.print-sheet .print-page').length > ${total}`, { timeout: 30000 });
+    await setStepper(print, 'print:docTextScale', 100);
+    await setStepper(print, 'print:marginTop', 25);
+    await print.waitFor(`document.querySelector('.doc-stage .doc-sheet')?.style.paddingTop.startsWith('25')`, { timeout: 30000 });
+    await print.click('[data-print-tab="header"]');
+    await print.eval(`(() => { const s = document.querySelector('[data-print="headerText"]'); s.value = 'Header test'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+    await print.waitFor(`document.querySelector('.doc-stage .doc-head')?.textContent === 'Header test'`, { timeout: 30000 });
+    await print.click('[data-print-tab="general"]');
+    await setSelect(print, 'pageRange', 'odd');
+    const all = await print.eval(`window.__mycadPopup.state.docPrint.layout.pages.length`);
+    assert.equal(await count(), Math.ceil(all / 2), 'odd pages only');
+    await setSelect(print, 'pageRange', 'all');
+    // Put the page setup back for the next tests.
+    await print.click('[data-print-tab="header"]');
+    await print.eval(`(() => { const s = document.querySelector('[data-print="headerText"]'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+    await print.click('[data-print-tab="page"]');
+    await setSelect(print, 'margin', 'normal');
+    await print.click('[data-print-tab="general"]');
+    await print.click('[data-action="close"]');
+    // Closed with the window's own close, it opens again.
+    await doc.eval(`window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'doc-guide' }).then(() => 1, () => 1)`).catch(() => 1);
+    await sleep(800);
+    doc = await openGuide();
+    assert.ok(await doc.eval(`window.__mycadViewer.state.chapters.length`) >= 5);
+    await doc.eval(`window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'doc-guide' }).then(() => 1, () => 1)`).catch(() => 1);
+    await sleep(500);
+  } },
+
+  // ───────────────────────── settings and other popups
+  { group: 'Settings', name: 'Settings window: all 10 tabs at a fixed size, tabs on one line, no scrolling, no text cut ("…"), in Korean and English', async run(app) {
+    await gone(app, 'settings');
+    // Text cut short: a leaf whose text is wider than its box (ellipsis or hidden overflow).
+    const cut = `[...document.querySelectorAll('.popup-body *')].filter((e) => !e.children.length && e.textContent.trim() && !['SELECT', 'OPTION', 'INPUT', 'TEXTAREA'].includes(e.tagName) && getComputedStyle(e).overflow !== 'visible' && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim().slice(0, 40))`;
+    const tabRows = `new Set([...document.querySelectorAll('[data-action="tab"]')].map((e) => Math.round(e.getBoundingClientRect().top))).size`;
+    for (const language of ['ko', 'en']) {
+      await m(app, `(k.actions.updateSettings({ language: '${language}' }), 1)`);
+      await app.main.click('#toolbar [data-command="settings"]');
+      const settings = await app.popup('settings');
+      assert.equal(await settings.eval(tabRows), 1, `${language}: the tabs fit on one line`);
+      for (const tab of ['general', 'start', 'appearance', 'font', 'background', 'drawing', 'snaps', 'recent', 'packages', 'shortcuts']) {
+        await settings.click(`[data-action="tab"][data-value="${tab}"]`);
+        await sleep(tab === 'packages' ? 1500 : 250);
+        await expectPopupWindow(app, settings, 'settings');
+        assert.deepEqual(await settings.eval(cut), [], `${language} › ${tab}: nothing cut short`);
+      }
+      await settings.click('[data-action="tab"][data-value="general"]');
+      await settings.click('[data-action="close"]');
+      await gone(app, 'settings');
+    }
+    await m(app, `(k.actions.updateSettings({ language: 'ko' }), 1)`);
   } },
   { group: 'Settings', name: 'Settings: 2D cross-hair colour (red by default) and width', async run(app) {
     await gone(app, 'settings');

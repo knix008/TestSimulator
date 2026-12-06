@@ -26,7 +26,7 @@ export class WebApp {
     this.url = `http://127.0.0.1:${this.webPort}/`;
     this.profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mycad-web-'));
     this.port = await freePort();
-    this.browser = spawn(browser, ['--headless=new', `--remote-debugging-port=${this.port}`, `--user-data-dir=${this.profile}`, '--window-size=1500,950', '--no-first-run', '--disable-features=Translate', this.url], { stdio: 'ignore' });
+    this.browser = spawn(browser, ['--headless=new', `--remote-debugging-port=${this.port}`, `--user-data-dir=${this.profile}`, '--window-size=1500,950', '--no-first-run', '--disable-features=Translate', `${this.url}?nowelcome`], { stdio: 'ignore' });
     const target = await waitTarget(this.port, (item) => item.type === 'page' && item.url.startsWith(this.url), 20000);
     this.main = await new Page(target).open();
     // "Leave the page?" (unsaved drawings) is answered automatically and recorded.

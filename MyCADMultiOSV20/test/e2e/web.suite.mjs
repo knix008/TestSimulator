@@ -26,7 +26,7 @@ function drop(app, files, point, text = '') {
   })()`);
 }
 
-const closeFrames = (app) => app.main.eval(`(() => { for (const kind of ['settings','about','confirm','error','progress','recent','print','theme','part','array','stl','solid','coverage','menu']) window.__mycad.popups.close(kind); return 1; })()`);
+const closeFrames = (app) => app.main.eval(`(() => { for (const kind of ['settings','about','confirm','welcome','error','progress','recent','print','theme','part','array','stl','solid','coverage','menu']) window.__mycad.popups.close(kind); return 1; })()`);
 const fresh = async (app) => {
   await closeFrames(app);
   await m(app, `(k.actions.toggle3d(false), k.actions.setTool('select'), k.actions.newDrawing(), k.actions.updateSettings({ language: 'ko', snapObject: false }), (() => { const vp = k.actions.ensureViewport(k.actions.activeDoc()); vp.cx = 0; vp.cy = 0; vp.zoom = 2; k.actions.drawCanvas(); })(), 1)`);
@@ -35,7 +35,7 @@ const at = (app, x, y) => m(app, `(() => { const r = document.querySelector('#ca
 
 export const cases = [
   { group: 'Page', name: 'Title with program name and version, icon', async run(app) {
-    assert.match(await app.main.eval('document.title'), new RegExp(`^MyCAD V${VERSION.split('.').slice(0, 2).join('\\.')}`));
+    assert.match(await app.main.eval('document.title'), new RegExp(`^MyCAD V${VERSION.split('.').join('\\.')}(?![.\\d])`)); // the whole version: V1.0.2
     assert.equal(await app.main.eval(`document.querySelector('link[rel="icon"]').getAttribute('href')`), './icon.png');
   } },
   { group: 'Toolbar', name: 'Every button has a tooltip; no transparency setting', async run(app) {
@@ -136,6 +136,8 @@ export const cases = [
     await m(app, `(k.actions.change('op.rect', (d) => k.drawingModule.addEntity(d, 'rect', { x: 0, y: 0, width: 600, height: 300 })), 1)`);
     await app.main.eval(`(window.__mycad.run('print'), 1)`);
     await app.waitFrame('print', `window.__mycadPopup.printLayout().pages.length === 1`);
+    await app.frame('print', `(document.querySelector('[data-print-tab="page"]').click(), 1)`);
+    await app.waitFrame('print', `Boolean(document.querySelector('[data-print="scale"]'))`);
     await app.frame('print', `(() => { const s = document.querySelector('[data-print="scale"]'); s.value = '1:1'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
     assert.ok(await app.frame('print', `window.__mycadPopup.printLayout().pages.length`) > 1);
     await app.frame('print', `(window.__mycadPrintHook = () => { window.__printed = true; }, document.querySelector('[data-action="print"]').click(), 1)`);

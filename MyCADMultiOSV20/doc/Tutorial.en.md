@@ -84,7 +84,7 @@ Learn the layout (menus, toolbar, tabs, tool panel, canvas, properties, status b
 
 ### Steps
 
-1. **The start page** — The start page lists what you can do, the tutorial, samples and recent files. The house button at the left of the menu bar (or the house tab) brings it back any time.
+1. **The start page** — The start page lists what you can do, the tutorial, samples and recent files. The house button at the left of the menu bar brings it back any time.
 
    ![Finding your way around · The start page](images/en/l1-s1.webp)
 
@@ -1017,7 +1017,7 @@ Print or save PDF from the print preview, and make STL files for 3D printing.
 
 ### Steps
 
-1. **Print preview** — On the left of the print window (Ctrl+P) you set the printer and copies, what to print (drawings, layers, selection), paper, orientation, margins and scale, border, title block and black-and-white all at once, and check the preview on the right. Print sends it straight to the chosen printer. It also saves PDF.
+1. **Print preview** — Set it up in the tabs on the left of the print window (Ctrl+P) — General: printer, copies, two-sided, colour, what to print (drawings, layers, selection) and which pages; Page: paper (custom sizes too), orientation, scale, all four margins, border, title block, black and white; Header & footer: header text, title, date, page numbers. Check the preview on the right; Print sends it straight to the chosen printer. It also saves PDF.
 
    ![Printing and 3D printing · Print preview](images/en/l14-s1.webp)
 

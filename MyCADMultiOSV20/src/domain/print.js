@@ -18,6 +18,11 @@ export const PAPERS = {
   Legal: { width: 215.9, height: 355.6 },
 };
 export const MARGINS = { narrow: 5, normal: 10, wide: 20 };
+/** Limits of the detailed page setup (mm). */
+export const PAPER_LIMITS = { min: 50, max: 2000 };
+export const MARGIN_LIMITS = { min: 0, max: 100 };
+/** Which pages to print. */
+export const PAGE_RANGES = ['all', 'current', 'range', 'odd', 'even'];
 export const SCALES = ['fit', '10:1', '5:1', '2:1', '1:1', '1:2', '1:5', '1:10', '1:20', '1:50', '1:100'];
 export const RANGES = ['all', 'current', 'custom'];
 export const TITLE_BLOCK = { width: 170, height: 32 };
@@ -36,13 +41,99 @@ export function defaultPrintOptions() {
     monochrome: true,
     printer: '',
     copies: 1,
+    collate: true,
+    // The printer's own: '' (as the printer is set), or one/long/short, color/gray.
+    duplex: '',
+    colorMode: '',
+    pagesPerSide: 1,
+    // Detailed page setup: a paper of any size, each margin on its own.
+    paperWidth: 210,
+    paperHeight: 297,
+    marginTop: 10,
+    marginBottom: 10,
+    marginLeft: 10,
+    marginRight: 10,
+    // Pages: all, the one in the preview, from–to, odd or even.
+    pageRange: 'all',
+    pageFrom: 1,
+    pageTo: 9999,
+    // Header and footer, in the margins outside the drawing frame.
+    headerText: '',
+    footerTitle: false,
+    footerPages: false,
+    footerDate: false,
   };
 }
 
+const clamp = (value, min, max, fallback) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
+};
+
+/** The paper itself, portrait (width ≤ height for the named sizes). */
+export function paperOf(options) {
+  if (options.paper === 'custom') {
+    return {
+      width: clamp(options.paperWidth, PAPER_LIMITS.min, PAPER_LIMITS.max, 210),
+      height: clamp(options.paperHeight, PAPER_LIMITS.min, PAPER_LIMITS.max, 297),
+    };
+  }
+  return PAPERS[options.paper] ?? PAPERS.A4;
+}
+
 export function pageSize(options) {
-  const paper = PAPERS[options.paper] ?? PAPERS.A4;
+  const paper = paperOf(options);
   const landscape = options.orientation === 'landscape';
   return { width: landscape ? paper.height : paper.width, height: landscape ? paper.width : paper.height };
+}
+
+/**
+ * The four margins (mm): a preset, or each one set on its own ("custom"). They never leave less
+ * than a quarter of the sheet to print on.
+ */
+export function pageMargins(options, size = pageSize(options)) {
+  let m;
+  if (options.margin === 'custom') {
+    const side = (key) => clamp(options[key], MARGIN_LIMITS.min, MARGIN_LIMITS.max, MARGINS.normal);
+    m = { top: side('marginTop'), right: side('marginRight'), bottom: side('marginBottom'), left: side('marginLeft') };
+  } else {
+    const v = MARGINS[options.margin] ?? MARGINS.normal;
+    m = { top: v, right: v, bottom: v, left: v };
+  }
+  const fit = (a, b, total) => {
+    const room = total / 2;
+    if (a + b <= total - room) return [a, b];
+    const k = (total - room) / (a + b);
+    return [a * k, b * k];
+  };
+  [m.left, m.right] = fit(m.left, m.right, size.width);
+  [m.top, m.bottom] = fit(m.top, m.bottom, size.height);
+  return m;
+}
+
+/** The 0-based indexes of the pages to print, out of `total`; `current` is the page in the preview. */
+export function pickPages(total, options, current = 0) {
+  const all = Array.from({ length: total }, (_, i) => i);
+  switch (options.pageRange) {
+    case 'current': return total ? [Math.max(0, Math.min(total - 1, current))] : [];
+    case 'odd': return all.filter((i) => i % 2 === 0);
+    case 'even': return all.filter((i) => i % 2 === 1);
+    case 'range': {
+      const from = Math.round(clamp(options.pageFrom, 1, Math.max(1, total), 1));
+      const to = Math.round(clamp(options.pageTo, from, Math.max(from, total), total));
+      return all.filter((i) => i + 1 >= from && i + 1 <= to);
+    }
+    default: return all;
+  }
+}
+
+/** The pieces of the footer line ("title · 3 / 12 · date"), as the options ask. */
+export function footerParts(options, { title = '', number = 1, total = 1, date = '' } = {}) {
+  return {
+    left: options.footerTitle ? title : '',
+    center: options.footerDate ? date : '',
+    right: options.footerPages ? `${number} / ${total}` : '',
+  };
 }
 
 /** "1:2" → 0.5 paper mm per drawing mm; "2:1" → 2; anything else → null (fit). */
@@ -83,8 +174,9 @@ export function selectContent(drawings, currentIndex, options, selectedIds = [])
 /** Pages for the chosen content. */
 export function paginate(contents, options) {
   const size = pageSize(options);
-  const margin = MARGINS[options.margin] ?? MARGINS.normal;
-  const inner = { x: margin, y: margin, width: size.width - margin * 2, height: size.height - margin * 2 };
+  const margins = pageMargins(options, size);
+  const margin = Math.min(margins.top, margins.right, margins.bottom, margins.left);
+  const inner = { x: margins.left, y: margins.top, width: size.width - margins.left - margins.right, height: size.height - margins.top - margins.bottom };
   const block = options.titleBlock ? { width: Math.min(TITLE_BLOCK.width, inner.width), height: TITLE_BLOCK.height } : { width: 0, height: 0 };
   // Content stays clear of the title block: above it (fit), or the whole sheet minus its strip.
   const area = { x: inner.x + 4, y: inner.y + 4, width: inner.width - 8, height: inner.height - 8 - block.height };
@@ -124,7 +216,7 @@ export function paginate(contents, options) {
     }
   }
   pages.forEach((page, index) => { page.number = index + 1; page.total = pages.length; });
-  return { pages, size, margin, inner, block };
+  return { pages, size, margin, margins, inner, block };
 }
 
 const n = (value) => (Math.round(value * 100) / 100).toString();
@@ -183,6 +275,16 @@ export function pageSvg(page, layout, options, { fonts = {}, labels = {}, date =
       ${sheet.company ? text(x + w - 1.5, y - 1.5, sheet.company, 2.6, 700, 'end') : ''}
     </g>`);
     parts.push(projectionSymbol(x - 22, y + h - 9, 7));
+  }
+  // Header and footer: small type in the margins, outside the frame.
+  const family0 = escapeXml(fonts.family || 'sans-serif');
+  const margins = layout.margins ?? { top: inner.y, bottom: size.height - inner.y - inner.height, left: inner.x, right: size.width - inner.x - inner.width };
+  const small = (tx, ty, value, anchor) => (value ? `<text x="${n(tx)}" y="${n(ty)}" font-family="${family0}" font-size="2.4" text-anchor="${anchor}" fill="#000">${escapeXml(value)}</text>` : '');
+  if (options.headerText && margins.top >= 3) parts.push(small(size.width / 2, Math.max(2.6, margins.top / 2 + 0.9), options.headerText, 'middle'));
+  const foot = footerParts(options, { title: drawing.title, number: page.number, total: page.total, date });
+  if ((foot.left || foot.center || foot.right) && margins.bottom >= 3) {
+    const fy = size.height - Math.max(1.2, margins.bottom / 2 - 0.9);
+    parts.push(small(inner.x, fy, foot.left, 'start') + small(size.width / 2, fy, foot.center, 'middle') + small(inner.x + inner.width, fy, foot.right, 'end'));
   }
   if (page.tile) {
     const family = escapeXml(fonts.family || 'sans-serif');

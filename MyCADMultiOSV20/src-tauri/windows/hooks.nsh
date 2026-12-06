@@ -10,6 +10,9 @@
 ;     even when the "already installed" page was left at "reinstall".
 ; After installing:
 ;  3. .mcad drawings get their own icon (drawing.ico), not the app icon.
+; After uninstalling:
+;  4. The packages MyCAD downloaded itself (CalculiX, Python packages) are
+;     deleted — not when a newer version removes this one silently first.
 ;
 ; Keep this file UTF-8 with BOM, or NSIS reads the Korean text as ANSI.
 
@@ -50,4 +53,11 @@
   ; 3. Document icon (Tauri registers the type with the app icon).
   WriteRegStr SHCTX "Software\Classes\MyCAD.Drawing\DefaultIcon" "" "$INSTDIR\drawing.ico"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  ; 4. Downloaded packages (src-tauri/src/packages.rs): %APPDATA%\${BUNDLEID}\packages
+  ${IfNot} ${Silent}
+    RMDir /r "$APPDATA\${BUNDLEID}\packages"
+  ${EndIf}
 !macroend

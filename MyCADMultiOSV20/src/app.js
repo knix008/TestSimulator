@@ -44,7 +44,7 @@ import { analyzeFrame, autoScale, deformedShape, frameFrom, momentDiagram, norma
 import { analyzePlate, normalizePlate, plateDeformed, platePeak, plateScale, plateSource } from './domain/plate.js';
 import { addConstraint, canConstrain, CONSTRAINT_TYPES, DIMENSIONAL, entityPoint, nearestPoints, pointsOf, UNITLESS, VIRTUAL_ENTITIES } from './domain/constraints.js';
 import { loadOcc, occDressEdges, occReady } from './domain/occ.js';
-import { loadPython, nextStep, pythonReady, runPython, tracePython } from './script/python.js';
+import { loadPython, loadScriptPackages, nextStep, pythonReady, runPython, tracePython } from './script/python.js';
 import { analyzeSolid, boundaryQuads, normalizeFem3d, parseCalculixDat, toCalculix } from './domain/fem3d.js';
 import { ADDON_CATALOG } from './script/addons.js';
 import { PYTHON_MODULES } from './script/python.js';
@@ -89,10 +89,13 @@ import { defaultSettings, loadSettings, normalizeSettings, RECENT_KEY, SESSION_K
 import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
+import { applyItemIcons, groupIcon, MENU_ICONS } from './menu-icons.js';
 import * as native from './platform/native.js';
 import { POPUPS, PopupHost } from './platform/popups.js';
 import { checkDrawing, problemCounts, SEVERITIES } from './domain/check.js';
 import { applyFont, applyTheme, drawingFontStack, mix, nextThemeId, resolveTheme, themeName } from './themes.js';
+import { DOC_KINDS } from './domain/helpdocs.js';
+import { missingWheels, packagesForImports, PYODIDE_CDN, PYTHON_PACKAGES, resolveWheels, scriptImports } from './domain/packages.js';
 import { cachedBox, PX_PER_MM, render, RULER, Viewport } from './view/renderer.js';
 import { createTool, DIM_TOOLS, DRAW_TOOLS, MODIFY_TOOLS, NEEDS_SELECTION, readout, TOOL_ICONS, TOOL_KEYS, VIEW_TOOLS } from './view/tools.js';
 
@@ -110,8 +113,8 @@ const keyLabel = (key) => (isMac ? key.replace('Ctrl+', '⌘').replace('Shift+',
 const fmt = (value, digits = 2) => formatNumber(value, digits);
 /** Assembly animation player: time (s), the joint values of the last frame (the next solve starts there). */
 const anim = { active: false, playing: false, time: 0, joints: null, frame: 0, last: 0, failed: [] };
-/** "V1.0": how the version is shown (title bar, About, start page). */
-const displayVersion = (version) => (version ? `V${String(version).split('.').slice(0, 2).join('.')}` : '');
+/** "V1.0.2": how the version is shown (title bar, About, start page) — always the whole version. */
+const displayVersion = (version) => (version ? `V${String(version)}` : '');
 // 3D solid commands (FreeCAD Part workbench).
 const FEATURE_KINDS = ['pad', 'revolution', 'loft', 'sweep', 'pocket', 'groove', 'hole', 'surfRuled', 'surfFill', 'surfExtrude'];
 /** PartDesign features that cut the one selected solid. */
@@ -161,7 +164,7 @@ const state = {
   hover: null,
   measured: null,
   live: null,
-  // Start page (the house tab): shown instead of the drawing; its sample list and thumbnails.
+  // Start page (the Home button of the menu bar; no tab row while it shows): its sample list and thumbnails.
   home: false,
   samples: null,
   samplesError: null,
@@ -518,6 +521,7 @@ const commands = {
   startPage: { icon: 'home', label: 'action.startPage', run: () => showHome(true) },
   tutorial: { icon: 'tutorial', label: 'action.tutorial', run: () => openTutorial() },
   tutorialDoc: { icon: 'book', label: 'action.tutorialDoc', run: () => openTutorialDoc() },
+  welcome: { icon: 'bulb', label: 'action.welcome', run: () => openWelcome() },
   freecadCoverage: { icon: 'checklist', label: 'action.freecadCoverage', run: () => popups.open('coverage', { tab: 'part' }) },
   ...Object.fromEntries([...DRAW_TOOLS, ...DIM_TOOLS, ...MODIFY_TOOLS, ...VIEW_TOOLS].map((id) => [`tool:${id}`, toolCommand(id)])),
   ...Object.fromEntries(PART_KINDS.map((kind) => [`part:${kind}`, { icon: PARTS[kind].icon, label: `part.${kind}`, enabled: hasDoc, run: () => openPartDialog({ kind }) }])),
@@ -534,6 +538,8 @@ Object.assign(commands, {
 // FreeCAD's Std commands (src/commands/std.js, std2.js): views, visibility, windows, document tools,
 // help; the model tree, links, transforms, materials, customising, overlays, workbenches.
 Object.assign(commands, stdCommands(stdApp()), std2Commands(stdApp()), testCommands(stdApp()), partCommands(stdApp()), partDesignCommands(stdApp()), sketcherCommands(stdApp()), draftCommands(stdApp()), meshCommands(stdApp()), sheetCommands(stdApp()), assemblyCommands(stdApp()), openscadCommands(stdApp()), camJobCommands(stdApp()), femxCommands(stdApp()), techDrawCommands(stdApp()), bimCommands(stdApp()));
+// Different items, different pictures (menu-icons.js).
+applyItemIcons(commands);
 
 function commandEnabled(id) {
   const command = commands[id];
@@ -569,18 +575,17 @@ async function run(id, context) {
 const MENUS = {
   file: ['new', 'open', 'recent', '-', 'save', 'saveAs', 'saveCopy', 'saveAll', 'revert', '-', 'importDxf', 'import3d', 'mergeDocument', group('export', ['exportDxf', 'exportDxf2000', 'exportSvg', 'exportIges', 'exportHpgl', 'exportPng', 'export3dMenu']), group('cam', ['cam', '-', group('camOps', CAMJOB_MENU.ops), group('camJob', CAMJOB_MENU.job), group('camDressups', CAMJOB_MENU.dressups), group('camTools', CAMJOB_MENU.tools)]), '-', 'print', 'printPdf', '-', 'closeTab', 'closeOthers', 'closeAll', '-', 'exit'],
   edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'duplicate', 'clone', 'delete', '-', 'selectAll', 'clearSelection', group('selection', ['selectionBack', 'selectionForward', '-', 'selectVisible', 'toggleSelectability']), '-', 'explode', 'bringFront', 'sendBack', '-', group('visibility', ['hideSelection', 'showSelection', 'toggleVisibility', '-', 'hideAll', 'showAll', 'toggleAll']), group('look', ['appearance', 'randomColor', 'toggleTransparency', '-', 'setMaterial', 'materialEditor', 'inspectMaterial', 'inspectAppearance', 'textureMapping']), group('objects', ['newGroup', 'newPart', 'textDocument', 'varSet', 'expressions', '-', 'recompute', 'skipRecompute', 'toggleFreeze']), group('links', ['linkMake', 'linkMakeGroup', 'linkMakeRelative', 'linkReplace', 'linkUnlink', '-', 'linkImport', 'linkImportAll', '-', 'linkSelectLinked', 'linkSelectLinkedFinal', 'linkSelectAllLinks']), group('placement', ['editObject', 'userEditMode', '-', 'transform', 'transformManip', 'alignTo', 'alignToSelection', '-', 'boxElementSelection', 'clarifySelection', 'toggleNavigation']), '-', 'properties', group('spreadsheet', ['spreadsheet', '-', ...SHEET_MENU])],
-  view: ['startPage', '-', 'view3d', 'view3dStyleMenu', 'extrude2d', '-', group('standardViews', ['viewFront', 'viewTop', 'viewRight', 'viewRear', 'viewBottom', 'viewLeft', '-', 'viewIsometric', 'viewDimetric', 'viewTrimetric', 'viewHome', '-', 'viewRotateLeft', 'viewRotateRight']), group('camera', ['cameraOrtho', 'cameraPerspective', '-', 'viewFitSelection', 'viewBoxZoom', '-', 'viewSaveCamera', 'viewRestoreCamera', 'storeWorkingView', 'recallWorkingView', 'freezeViews', 'issueCameraPosition']), group('viewTools', ['axisCross', 'selectionBox', 'clipPlane', 'demoMode', 'sceneInspector', '-', 'stereo:off', 'stereo:anaglyph', 'stereo:rows', 'stereo:columns', 'stereo:sideBySide', '-', 'viewVR']), group('zoom', ['zoomIn', 'zoomOut', 'zoom100', 'zoomFit']), group('show', ['grid', 'rulers', 'scaleBar', 'snap', 'snapGrid', 'ortho', 'lineWeights', 'crosshair']), group('panels', ['leftPanel', 'bottomPanel', 'rightPanel', 'statusBar', 'problems', 'console', 'toolbarRows', '-', 'dockOverlay', 'dockOverlayAll', 'dockOverlayToggle', 'dockOverlay:left', 'dockOverlay:right', 'dockOverlay:top', 'dockOverlay:bottom', 'dockOverlayTransparent', 'dockOverlayTransparentAll', 'dockOverlayMouseTransparent']), group('tree', ['treeCollapse', 'treeExpand', 'treeCollapseDocument', 'treeSelection', 'treeSelectAllInstances', 'treeDrag', '-', 'tree:syncSelection', 'tree:syncView', 'tree:syncPlacement', 'tree:preSelection', 'tree:recordSelection', '-', 'treeSingleDocument', 'treeMultiDocument']), group('windows', ['windows', 'nextTab', 'prevTab', '-', 'newView3d', 'viewUndock', 'viewDock', 'tileWindows', 'cascadeWindows', '-', 'fullscreen', 'focusView']), 'workbench', '-', 'theme', 'themeMenu', 'language', '-', group('background', ['background', 'clearBackground'])],
+  view: ['view3d', 'view3dStyleMenu', 'extrude2d', '-', group('standardViews', ['viewFront', 'viewTop', 'viewRight', 'viewRear', 'viewBottom', 'viewLeft', '-', 'viewIsometric', 'viewDimetric', 'viewTrimetric', 'viewHome', '-', 'viewRotateLeft', 'viewRotateRight']), group('camera', ['cameraOrtho', 'cameraPerspective', '-', 'viewFitSelection', 'viewBoxZoom', '-', 'viewSaveCamera', 'viewRestoreCamera', 'storeWorkingView', 'recallWorkingView', 'freezeViews', 'issueCameraPosition']), group('viewTools', ['axisCross', 'selectionBox', 'clipPlane', 'demoMode', 'sceneInspector', '-', 'stereo:off', 'stereo:anaglyph', 'stereo:rows', 'stereo:columns', 'stereo:sideBySide', '-', 'viewVR']), group('zoom', ['zoomIn', 'zoomOut', 'zoom100', 'zoomFit']), group('show', ['grid', 'rulers', 'scaleBar', 'snap', 'snapGrid', 'ortho', 'lineWeights', 'crosshair']), group('panels', ['leftPanel', 'bottomPanel', 'rightPanel', 'statusBar', 'problems', 'console', 'toolbarRows', '-', 'dockOverlay', 'dockOverlayAll', 'dockOverlayToggle', 'dockOverlay:left', 'dockOverlay:right', 'dockOverlay:top', 'dockOverlay:bottom', 'dockOverlayTransparent', 'dockOverlayTransparentAll', 'dockOverlayMouseTransparent']), group('tree', ['treeCollapse', 'treeExpand', 'treeCollapseDocument', 'treeSelection', 'treeSelectAllInstances', 'treeDrag', '-', 'tree:syncSelection', 'tree:syncView', 'tree:syncPlacement', 'tree:preSelection', 'tree:recordSelection', '-', 'treeSingleDocument', 'treeMultiDocument']), group('windows', ['windows', 'nextTab', 'prevTab', '-', 'newView3d', 'viewUndock', 'viewDock', 'tileWindows', 'cascadeWindows', '-', 'fullscreen', 'focusView']), 'workbench', '-', 'theme', 'themeMenu', 'language', '-', group('background', ['background', 'clearBackground'])],
   draw: [...DRAW_TOOLS.filter((id) => id !== 'select' && id !== 'pan').map((id) => `tool:${id}`), '-', group('dimensions', DIM_TOOLS.map((id) => `tool:${id}`)), group('techDraw', [group('tdViews', TECHDRAW_MENU.views), group('tdCosmetic', TECHDRAW_MENU.cosmetic), group('tdDims', TECHDRAW_MENU.dims), group('tdPage', TECHDRAW_MENU.page)]), '-', group('sketchObject', SKETCHER_MENU.object), group('sketchCurves', SKETCHER_MENU.curves), group('draftDraw', DRAFT_MENU.draw)],
   modify: ['tool:select', 'tool:pan', '-', ...MODIFY_TOOLS.map((id) => `tool:${id}`), '-', 'array', 'clone', 'unlinkClone', 'explode', 'editPart', '-', group('workPlane', ['tool:workPlane', 'workPlaneFace', 'workPlaneReset']), group('constraints', ['construction', '-', ...CONSTRAINT_TYPES.map((type) => `constrain:${type}`)]), group('sketchTools', [group('sketchConstraints', SKETCHER_MENU.constraints), group('sketchSelect', SKETCHER_MENU.select), group('sketchBspline', SKETCHER_MENU.bspline), group('sketchEdit', SKETCHER_MENU.edit), group('sketchShow', SKETCHER_MENU.show)]), group('draftTools', [group('draftModify', DRAFT_MENU.modify), group('draftArrays', DRAFT_MENU.arrays), group('draftOrganize', DRAFT_MENU.organize), group('draftSnaps', DRAFT_MENU.snaps)]), '-', 'addLayer', 'renameDrawing'],
   parts: Object.keys(PART_CATEGORIES).map((category) => `partCategory:${category}`),
   solid: [group('primitives', SOLID_KINDS.map((kind) => `solid:${kind}`)), group('features', FEATURE_KINDS.map((kind) => `solid:${kind}`)), group('body', ['pd:body', 'pd:migrate', 'pd:activeBody', '-', 'pd:moveTip', 'pd:moveFeature', 'pd:moveFeatureInTree']), group('patterns', ['pd:linearPattern', 'pd:polarPattern', 'pd:mirrored', 'pd:multiTransform']), group('subtractive', ['pd:subtractiveHelix', 'pd:subtractiveLoft', 'pd:subtractivePipe']), group('binders', ['pd:newSketch', 'pd:shapeBinder', 'pd:subShapeBinder']), '-', ...BOOL_OPS.map((op) => `bool:${op}`), group('compounds', ['part:compound', 'part:fragments', 'part:slice', 'part:sliceApart', 'part:xor', '-', 'part:joinConnect', 'part:joinEmbed', 'part:joinCutout', '-', 'part:compoundFilter']), group('dressup', DRESSUP_KINDS.map((kind) => `dress:${kind}`)), group('shapeOps', ['part:mirror', 'part:scale', 'part:refine', 'part:reverse', 'part:simpleCopy', 'part:transformedCopy', '-', 'part:shapeFromMesh', 'part:makeSolid', 'part:pointsFromShape', 'part:makeFace', 'part:builder', '-', 'part:elementCopy', 'part:colorPerFace', 'part:projectOnSurface', 'part:importCurveNet', 'part:pickCurveNet', '-', group('openscad', OPENSCAD_MENU)]), '-', group('selectElements', ['selectFilter:face', 'selectFilter:edge', 'selectFilter:vertex', 'selectFilter:off', '-', 'boxSelect3d']), group('datums', ['datum:plane', 'datum:line', 'datum:point', 'datum:csys', '-', 'attachment']), '-', group('analysis', ['checkGeometry', 'part:shapeInfo', 'part:tolerance', 'part:defeaturing', 'meshRepair', 'meshDecimate', '-', group('meshTools', MESH_MENU.mesh), '-', 'fem', 'femPlate', 'fem3d', group('femTools', [group('femConstraints', FEMX_MENU.constraints), group('femPhysics', FEMX_MENU.physics), group('femEquations', FEMX_MENU.equations), group('femMaterials', FEMX_MENU.materials), group('femMesh', FEMX_MENU.mesh), group('femSolve', FEMX_MENU.solve), group('femResults', FEMX_MENU.results)])]), group('reverse', ['re:plane', 're:sphere', 're:cylinder', 're:mesh', '-', group('reverseTools', MESH_MENU.reverse)]), '-', group('assembly', [...JOINT_TYPES.map((type) => `joint:${type}`), '-', 'assembly:animate', '-', group('assemblyTools', ASSEMBLY_MENU.assembly)]), group('robot', ['robot:add', 'robot:moveTo', 'robot:path', '-', ...ASSEMBLY_MENU.robot]), '-', group('sections', ['solidSection', 'solidProject', 'part:sectionCut', 'part:crossSections']), 'editSolid', '-', 'import3d', 'export3dMenu'],
   arch: ARCH_MENU,
   tools: ['unitsCalculator', 'dependencyGraph', 'documentUtility', '-', 'console', 'sendToConsole', 'macroFolder', 'recentMacros', 'addons', group('debugger', ['macroStartDebug', 'macroStepInto', 'macroStepOver', 'macroStopDebug', '-', 'toggleBreakpoint']), '-', 'parameters', 'customize', 'toolbarMenu', 'toggleToolbarLock', '-', 'whatsThis', 'reloadStyleSheet', 'settings', '-', 'restartSafeMode', 'leaveSafeMode'],
-  help: ['tutorial', 'tutorialDoc', 'usersGuide', 'devHandbook', 'pythonHelp', 'startPage', '-', 'freecadCoverage', group('selfTests', ['selfTest', 'selfTest:all', 'selfTest:allText', '-', 'testMenuShow']), '-', 'website', 'forum', 'reportBug', '-', 'shortcuts', 'settings', '-', 'libraries', 'about'],
+  help: ['welcome', 'tutorial', 'tutorialDoc', 'usersGuide', 'devHandbook', 'pythonHelp', 'startPage', '-', 'freecadCoverage', group('selfTests', ['selfTest', 'selfTest:all', 'selfTest:allText', '-', 'testMenuShow']), '-', 'website', 'forum', 'reportBug', '-', 'shortcuts', 'settings', '-', 'libraries', 'about'],
   // FreeCAD's Test workbench menu: shown with Help › Self-tests › Show the Test menu.
   test: TEST_MENU,
 };
-const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', draw: 'line', modify: 'move', parts: 'part', solid: 'solidBox', arch: 'archRoof', tools: 'gear', help: 'info', test: 'checklist' };
 
 /** The standard toolbar (always in the first row). */
 const TOOLBAR_MAIN = [
@@ -798,7 +803,6 @@ function renderTabs() {
   const scroll = tabs.querySelector('.tab-strip')?.scrollLeft ?? 0;
   tabs.innerHTML = `
     <div class="tab-strip"><div class="tab-list" role="tablist">
-      <div class="tab tab-home ${state.home ? 'active' : ''}" role="tab" aria-selected="${state.home}" data-tab-home title="${escapeHtml(t('action.startPage'))}">${icon('home')}<span class="tab-name">${escapeHtml(t('tabs.home'))}</span></div>
       ${state.docs.map((doc) => `
         <div class="tab ${doc.id === state.active && !state.home ? 'active' : ''} ${doc.dirty ? 'dirty' : ''}" role="tab" aria-selected="${doc.id === state.active && !state.home}" data-doc="${doc.id}" title="${escapeHtml(doc.path ?? docName(doc))}">
           ${icon(doc.format !== 'mcad' ? 'import' : 'drawing')}<span class="tab-name">${escapeHtml(docName(doc))}</span>
@@ -888,7 +892,38 @@ function layerRowHtml(drawing, layer) {
   </li>`;
 }
 
+/**
+ * A side panel is drawn again on every change (selection, tool, property); its scrolled boxes
+ * (the panel's scroll area, a long list inside it) keep where they were instead of jumping back
+ * to the top. Boxes are matched by their place in the panel: tag and stable classes on the way up.
+ */
+const SCROLL_STATE_CLASSES = new Set(['active', 'open', 'collapsed', 'selected', 'focused', 'hover', 'disabled', 'dirty']);
+function scrollKey(panel, element) {
+  const parts = [];
+  for (let e = element; e && e !== panel; e = e.parentElement) parts.push(`${e.tagName}.${[...e.classList].filter((c) => !SCROLL_STATE_CLASSES.has(c)).sort().join('.')}${e.dataset.section ? `[${e.dataset.section}]` : ''}`);
+  return parts.reverse().join('>');
+}
+function keepPanelScroll(panel, draw) {
+  if (!panel) return draw();
+  const marks = new Map();
+  for (const element of [panel, ...panel.querySelectorAll('.panel-scroll, [data-keep-scroll]')]) {
+    if (element.scrollTop || element.scrollLeft) marks.set(element === panel ? '' : scrollKey(panel, element), [element.scrollTop, element.scrollLeft]);
+  }
+  const result = draw();
+  if (marks.size) {
+    for (const element of [panel, ...panel.querySelectorAll('.panel-scroll, [data-keep-scroll]')]) {
+      const mark = marks.get(element === panel ? '' : scrollKey(panel, element));
+      if (mark) { element.scrollTop = mark[0]; element.scrollLeft = mark[1]; }
+    }
+  }
+  return result;
+}
+
 function renderLeft() {
+  keepPanelScroll(root.querySelector('#left-panel'), drawLeft);
+}
+
+function drawLeft() {
   const panel = root.querySelector('#left-panel');
   root.querySelector('#workspace').classList.toggle('no-left', !state.settings.showLeftPanel);
   const drawing = activeDrawing();
@@ -1586,17 +1621,28 @@ function closeDocViewer() {
 }
 
 async function openTutorialDoc() {
-  let name = 'Tutorial.html';
+  return openDocWindow('tutorial');
+}
+
+/**
+ * The user's guide or the tutorial document in a window of its own (src/viewer.js): an OS window
+ * "doc-<kind>" on the desktop (one per kind: choosing it again brings it back), a browser tab in
+ * the web build. Its bar has the chapters, text size, language (flags), print and "open in browser".
+ */
+async function openDocWindow(kind) {
+  const info = DOC_KINDS[kind];
+  if (!info) return;
+  const lang = getLanguage() === 'en' ? 'en' : 'ko';
+  if (!desktop) {
+    const opened = globalThis.open(`${location.pathname}?viewer=${kind}&lang=${lang}`, `mycad-doc-${kind}`);
+    opened?.focus?.();
+    return;
+  }
+  const dark = resolveTheme(state.settings.theme, globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches, state.settings.customTheme).dark;
   try {
-    const found = await tutorialDocUrl();
-    name = found.name;
-    if (!desktop) {
-      const response = await fetch(found.url, { cache: 'no-store' });
-      if (!response.ok) throw new Error(String(response.status));
-    }
-    await showDocViewer(found.url);
+    await native.invoke('open_doc_window', { kind, title: `${t(info.title)} — MyCAD`, width: info.width, height: info.height, dark });
   } catch (error) {
-    showError('error.open', error, `doc/${name}`);
+    showError('error.open', error, `doc/${info.files[lang]}`);
   }
 }
 
@@ -2336,6 +2382,10 @@ function dimRows(entity) {
 }
 
 function renderRight() {
+  keepPanelScroll(root.querySelector('#right-panel'), drawRight);
+}
+
+function drawRight() {
   const outer = root.querySelector('#right-panel');
   root.querySelector('#workspace').classList.toggle('no-right', !state.settings.showRightPanel);
   const selection = selectedEntities();
@@ -2354,7 +2404,7 @@ function renderRight() {
   renderRightContent(outer.querySelector('.panel-content'), selection);
   if (focused) {
     const input = outer.querySelector(`[data-prop="${focused}"], [data-param="${focused}"], [data-drawing="${focused}"]`);
-    if (input && input.tagName !== 'SELECT') { input.focus(); input.setSelectionRange?.(input.value.length, input.value.length); }
+    if (input && input.tagName !== 'SELECT') { input.focus({ preventScroll: true }); input.setSelectionRange?.(input.value.length, input.value.length); }
   }
 }
 
@@ -2744,7 +2794,100 @@ const pythonHome = () => (import.meta.env.DEV ? new URL('/node_modules/pyodide/'
 async function ensurePython() {
   if (pythonReady()) return true;
   consoleLog('info', t('console.pythonLoading'));
-  try { await loadPython(pythonHome()); consoleLog('info', t('console.pythonReady')); return true; } catch (error) { consoleLog('error', t('console.pythonFailed', { error: error?.message ?? error })); return false; }
+  try { await loadPython(pythonHome(), packageBase()); consoleLog('info', t('console.pythonReady')); return true; } catch (error) { consoleLog('error', t('console.pythonFailed', { error: error?.message ?? error })); return false; }
+}
+
+// ───────────────────────── packages MyCAD gets by itself (Settings › Packages; src/domain/packages.js)
+
+let pythonLock = null;
+/** The built-in Python's lock file: every package's file, SHA-256, imports and dependencies. */
+function loadPythonLock() {
+  pythonLock ??= fetch(`${pythonHome()}pyodide-lock.json`).then((response) => {
+    if (!response.ok) throw new Error(`pyodide-lock.json: ${response.status}`);
+    return response.json();
+  }).catch((error) => { pythonLock = null; throw error; });
+  return pythonLock;
+}
+/** Where Python's packages are: the app's package folder, or (on the web) the CDN of the same release. */
+const packageBase = () => (native.isDesktop() ? native.packageBaseUrl() : PYODIDE_CDN);
+
+/** Downloads wheels one after another; report({ done, total }) follows the file being downloaded. */
+async function installWheels(wheels, report) {
+  for (const wheel of wheels) {
+    const unlisten = await native.listen('packages-progress', (p) => { if (p.id === wheel.file && p.phase === 'download') report?.({ done: p.done, total: p.total }); });
+    try { await native.packageInstall('python', wheel.file, wheel.sha256); } finally { unlisten(); }
+  }
+}
+
+/**
+ * Before a Python script runs: the packages it imports (numpy, sympy …) — on the desktop installed
+ * into the package folder first when missing (if automatic installs are on), then loaded.
+ */
+async function ensureScriptPackages(code) {
+  const imports = scriptImports(code);
+  if (!imports.length) return true;
+  let lock;
+  try { lock = await loadPythonLock(); } catch { return true; }
+  const names = packagesForImports(lock, imports);
+  if (!names.length) return true;
+  if (native.isDesktop()) {
+    const status = await native.packagesStatus();
+    const missing = missingWheels(resolveWheels(lock, names), (status?.python ?? []).map((wheel) => wheel.file));
+    if (missing.length) {
+      const list = missing.map((wheel) => wheel.name).join(', ');
+      if (!state.settings.autoInstallPackages) { consoleLog('error', t('packages.missing', { names: list })); return false; }
+      consoleLog('info', t('packages.installing', { names: list }));
+      try {
+        await withProgress('packages.progressTitle', list, (_op, report) => installWheels(missing, report));
+      } catch (error) {
+        consoleLog('error', t('packages.failed', { error: native.errorText(error) }));
+        return false;
+      }
+    }
+  }
+  try { await loadScriptPackages(code, (kind, line) => consoleLog(kind, line)); } catch (error) { consoleLog('error', t('packages.failed', { error: error?.message ?? error })); return false; }
+  return true;
+}
+
+/** CalculiX for the 3D FEM check: the one found, or (Windows, automatic installs on) downloaded now. */
+async function ensureCalculix() {
+  const found = await native.ccxLocate(state.settings.ccxPath ?? '');
+  if (found || !native.isDesktop() || !state.settings.autoInstallPackages) return found;
+  const status = await native.packagesStatus();
+  if (!status?.calculix?.available) return null;
+  try {
+    await withProgress('packages.progressTitle', 'CalculiX 2.24', async (_op, report) => {
+      const unlisten = await native.listen('packages-progress', (p) => { if (p.id === 'calculix' && p.phase === 'download') report({ done: p.done, total: p.total }); });
+      try { await native.packageInstall('calculix'); } finally { unlisten(); }
+    });
+  } catch (error) {
+    notify('error', t('packages.failed', { error: native.errorText(error) }));
+    return null;
+  }
+  return native.ccxLocate(state.settings.ccxPath ?? '');
+}
+
+/**
+ * At start (desktop, automatic installs on): what MyCAD needs and does not have yet — CalculiX
+ * and the basic Python packages — is downloaded in the background. Test runs turn it off.
+ */
+async function autoInstallPackages() {
+  if (!native.isDesktop() || !state.settings.autoInstallPackages) return;
+  const status = await native.packagesStatus();
+  if (!status?.auto) return;
+  const lock = await loadPythonLock();
+  const calculix = status.calculix.available && !status.calculix.installed;
+  const wheels = missingWheels(resolveWheels(lock, PYTHON_PACKAGES.filter((p) => p.auto).map((p) => p.name)), status.python.map((wheel) => wheel.file));
+  if (!calculix && !wheels.length) return;
+  const names = [...(calculix ? ['CalculiX'] : []), ...wheels.map((wheel) => wheel.name)].join(', ');
+  notify('info', t('packages.autoStart', { names }));
+  try {
+    if (calculix) await native.packageInstall('calculix');
+    await installWheels(wheels);
+    notify('success', t('packages.autoDone', { names }));
+  } catch (error) {
+    notify('error', t('packages.failed', { error: native.errorText(error) }));
+  }
 }
 
 /** Runs script text — JavaScript with `cad`, or Python with `mycad` and the FreeCAD / Part modules. */
@@ -2754,6 +2897,7 @@ async function runScript(code, { echo = true, language = state.settings.consoleL
   if (echo) consoleLog('in', text);
   if (language === 'python') {
     if (!(await ensurePython())) return undefined;
+    if (!(await ensureScriptPackages(text))) return undefined;
     consoleState.running = true;
     try {
       const value = await runPython(text, scriptApi(), (kind, line) => consoleLog(kind, line));
@@ -2811,6 +2955,7 @@ async function startDebug() {
   if (!code.trim()) { notify('info', t('debug.nothing')); return undefined; }
   if (state.settings.consoleLanguage !== 'python') updateSettings({ consoleLanguage: 'python' });
   if (!(await ensurePython())) return undefined;
+  if (!(await ensureScriptPackages(code))) return undefined;
   consoleLog('info', t('debug.started'));
   consoleState.running = true;
   try {
@@ -3342,7 +3487,7 @@ async function openFem3d(resultArg = null) {
     return { ...analysis, inp: text };
   }
   if (result.action === 'ccx') {
-    const ccx = await native.ccxLocate(state.settings.ccxPath ?? '');
+    const ccx = await ensureCalculix();
     if (!ccx) { notify('error', t('fem3d.noCcx')); return analysis; }
     try {
       const dat = await withProgress('progress.ccx', 'CalculiX', () => native.ccxRun(ccx, toCalculix(analysis, name)));
@@ -5580,7 +5725,7 @@ function menuItems(ids) {
   return ids.map((id) => (id === '-' ? { separator: true } : id?.group ? {
     id: `group:${id.group}`,
     label: t(`menuGroup.${id.group}`),
-    icon: commands[first(id.items)]?.icon,
+    icon: groupIcon(id.group, commands[first(id.items)]?.icon),
     items: menuItems(id.items),
   } : {
     id,
@@ -5631,6 +5776,9 @@ function contextMenuFor(event) {
     return showMenu(menuItems(['save', 'saveAs', '-', 'renameDrawing', 'print', 'exportDxf', '-', 'closeTab', 'closeOthers', '-', 'new']), anchor, 'context', { header: { icon: 'drawing', title: docName(activeDoc()) } });
   }
   if (layerRow) return layerContextMenu(layerRow.dataset.layer, anchor);
+  // Every other part of the window has a menu of its own (areaContextMenu).
+  const area = areaContextMenu(target, anchor, event);
+  if (area !== false) return area;
   if (target.closest('#cad-canvas')) {
     if (state.tool) {
       // Right click while drawing = Enter (finish), or back to the select tool.
@@ -5643,20 +5791,113 @@ function contextMenuFor(event) {
     const screen = canvasPoint(event);
     const p = doc?.vp ? doc.vp.toWorld(screen.x, screen.y) : null;
     const hit = p ? hitEntity(p) : null;
-    if (hit) {
-      if (!state.selection.has(hit.id)) select([hit.id]);
-      const drawing = activeDrawing();
-      const layers = drawing.layers.map((layer) => ({ id: `custom:layer:${layer.id}`, label: t('menu.toLayer', { name: layer.name }), icon: 'layers', checked: selectedEntities().every((entity) => entity.layer === layer.id) }));
-      const handlers = Object.fromEntries(drawing.layers.map((layer) => [`custom:layer:${layer.id}`, () => change('op.style', (d) => D.moveToLayer(d, selectedIds(), layer.id))]));
-      const title = state.selection.size > 1 ? t('props.multi', { count: state.selection.size }) : t(`entity.${hit.type}`);
-      return showMenu([
-        ...menuItems(['properties', ...(hit.type === 'part' ? ['editPart'] : []), '-', 'cut', 'copy', 'paste', 'duplicate', 'clone', ...(hit.clone ? ['cloneSource', 'unlinkClone'] : []), 'delete', '-', 'tool:move', 'tool:copy', 'tool:rotate', 'tool:mirror', 'tool:scale', 'array', 'explode', '-', 'bringFront', 'sendBack', '-']),
-        ...layers,
-      ], anchor, 'context', { handlers, header: { icon: 'edit', title } });
-    }
+    if (hit) return entityContextMenu(hit, anchor);
     return showMenu(menuItems(['paste', 'selectAll', '-', 'zoomFit', 'zoom100', '-', 'grid', 'rulers', 'snap', 'ortho', '-', 'tool:line', 'tool:rect', 'tool:circle', 'tool:dimLinear', '-', 'background', 'clearBackground', '-', 'print']), anchor, 'context', { header: { icon: 'drawing', title: `${t('props.drawing')}: ${activeDrawing()?.title ?? ''}` } });
   }
   return showMenu(menuItems(['new', 'open', 'save', '-', 'undo', 'redo', '-', 'settings', 'about']), anchor, 'context', { header: { icon: 'drawing', title: 'MyCAD' } });
+}
+
+/** A drawn object (on the canvas or in the model tree): edit, transform, order, layer. */
+function entityContextMenu(hit, anchor) {
+  if (!state.selection.has(hit.id)) select([hit.id]);
+  const drawing = activeDrawing();
+  // Each layer has its own picture: its number in its colour.
+  const layers = drawing.layers.map((layer, index) => ({ id: `custom:layer:${layer.id}`, label: t('menu.toLayer', { name: layer.name }), icon: `layers+t:${index + 1}:${/^#[0-9a-f]{3,8}$/i.test(layer.color ?? '') ? layer.color : 'currentColor'}`, checked: selectedEntities().every((entity) => entity.layer === layer.id) }));
+  const handlers = Object.fromEntries(drawing.layers.map((layer) => [`custom:layer:${layer.id}`, () => change('op.style', (d) => D.moveToLayer(d, selectedIds(), layer.id))]));
+  const title = state.selection.size > 1 ? t('props.multi', { count: state.selection.size }) : t(`entity.${hit.type}`);
+  return showMenu([
+    ...menuItems(['properties', ...(hit.type === 'part' ? ['editPart'] : []), '-', 'cut', 'copy', 'paste', 'duplicate', 'clone', ...(hit.clone ? ['cloneSource', 'unlinkClone'] : []), 'delete', '-', 'hideSelection', 'viewFitSelection', '-', 'tool:move', 'tool:copy', 'tool:rotate', 'tool:mirror', 'tool:scale', 'array', 'explode', '-', 'bringFront', 'sendBack', '-']),
+    ...layers,
+  ], anchor, 'context', { handlers, header: { icon: 'edit', title } });
+}
+
+/** Where the right button went down: the 3D view only gets a menu for a click, not after dragging the view. */
+let rightDown = null;
+document.addEventListener('pointerdown', (event) => { if (event.button === 2) rightDown = { x: event.clientX, y: event.clientY, at: Date.now() }; }, true);
+
+const ctxMenu = (ids, anchor, header, extra = [], handlers = {}) => showMenu([...menuItems(ids.filter((id) => id === '-' || commands[id])), ...extra], anchor, 'context', { handlers, header });
+
+/**
+ * The context menu of each part of the window that is not the drawing: what can be done there.
+ * false: not one of these parts.
+ */
+function areaContextMenu(target, anchor, event) {
+  const treeItem = target.closest('[data-tree-entity]');
+  if (treeItem) {
+    const entity = activeDrawing()?.entities.find((e) => e.id === treeItem.dataset.treeEntity);
+    if (entity) return entityContextMenu(entity, anchor);
+  }
+  const treeDoc = target.closest('[data-tree-doc]');
+  if (treeDoc) {
+    if (treeDoc.dataset.treeDoc !== state.active) activateDoc(treeDoc.dataset.treeDoc);
+    return ctxMenu(['renameDrawing', 'save', 'saveAs', '-', 'treeCollapse', 'treeExpand', 'treeCollapseDocument', '-', 'selectAll', 'showAll', '-', 'closeTab'], anchor, { icon: 'tree', title: docName(activeDoc()) });
+  }
+  if (target.closest('#start-page')) {
+    return ctxMenu(['tutorial', 'tutorialDoc', 'usersGuide', '-', 'new', 'open', 'recent', '-', 'settings'], anchor, { icon: 'home', title: t('action.startPage') });
+  }
+  if (target.closest('#view3d')) {
+    // Only this click's press counts (an old one would hide the menu).
+    const moved = rightDown && Date.now() - rightDown.at < 2000 && Math.hypot(event.clientX - rightDown.x, event.clientY - rightDown.y) > 5;
+    rightDown = null;
+    if (moved) return undefined;
+    return ctxMenu([...(hasSelection() ? ['properties', 'hideSelection', 'viewFitSelection', 'delete', '-'] : []), 'zoomFit', 'viewHome', '-', 'viewFront', 'viewTop', 'viewRight', 'viewIsometric', '-', 'view3dStyleMenu', 'cameraOrtho', 'cameraPerspective', '-', 'showAll', 'view3d'], anchor, { icon: 'eye', title: t('menuGroup.standardViews') });
+  }
+  if (target.closest('#toolbar')) {
+    return ctxMenu(['toolbarRows', 'toolbarMenu', 'toggleToolbarLock', 'customize', '-', 'leftPanel', 'bottomPanel', 'rightPanel', 'statusBar'], anchor, { icon: 'toolbars', title: t('ctx.toolbar') });
+  }
+  if (target.closest('#menubar')) {
+    return ctxMenu(['leftPanel', 'bottomPanel', 'rightPanel', 'statusBar', 'toolbarRows', '-', 'fullscreen', '-', 'settings'], anchor, { icon: 'file', title: t('ctx.menubar') });
+  }
+  if (target.closest('#statusbar')) {
+    return ctxMenu(['snap', 'snapGrid', 'grid', 'ortho', 'crosshair', '-', 'problems', 'console', '-', 'statusBar', 'settings'], anchor, { icon: 'statusBar', title: t('ctx.statusbar') });
+  }
+  const problem = target.closest('[data-problem]');
+  if (target.closest('#problems-panel')) {
+    const list = state.problems.list ?? [];
+    const finding = problem ? list[Number(problem.dataset.problem)] : null;
+    const text = (item) => `[${t(`problems.severity.${item.severity}`)}] ${problemText(item)}`;
+    const copy = (value) => native.clipboardWrite(value).catch(() => navigator.clipboard?.writeText(value));
+    const severities = ['error', 'warning', 'info'];
+    const handlers = {
+      'custom:problemGo': () => problem?.click(),
+      'custom:problemCopy': () => finding && copy(text(finding)),
+      'custom:problemsCopy': () => copy(list.map(text).join('\n')),
+      ...Object.fromEntries(severities.map((severity) => [`custom:filter:${severity}`, () => root.querySelector(`[data-problem-filter="${severity}"]`)?.click()])),
+    };
+    return ctxMenu(['problems'], anchor, { icon: 'warning', title: t('problems.title') }, [
+      ...(finding ? [
+        { id: 'custom:problemGo', label: t('ctx.problemGo'), icon: 'warning+select' },
+        { id: 'custom:problemCopy', label: t('ctx.problemCopy'), icon: 'warning+copy' },
+      ] : []),
+      { id: 'custom:problemsCopy', label: t('ctx.problemsCopy'), icon: 'copy+t:ALL', disabled: !list.length },
+      { separator: true },
+      ...severities.map((severity) => ({ id: `custom:filter:${severity}`, label: t('problems.filterTip', { name: t(`problems.severity.${severity}`) }), icon: `${{ error: 'error', warning: 'warning', info: 'info' }[severity]}+eye`, checked: Boolean(state.problems.filter?.[severity]) })),
+    ], handlers);
+  }
+  if (target.closest('#console-panel')) {
+    const press = (action) => () => root.querySelector(`[data-console="${action}"]`)?.click();
+    return ctxMenu(['console', 'macroFolder', 'recentMacros'], anchor, { icon: 'console', title: t('action.console') }, [
+      { separator: true },
+      { id: 'custom:consoleRun', label: t('console.run'), icon: 'console+play', shortcut: keyLabel('Ctrl+Enter') },
+      { id: 'custom:consoleSave', label: t('console.save'), icon: 'save+t:PY' },
+      { id: 'custom:consoleRecord', label: t(consoleState.recording ? 'console.stopTip' : 'console.recordTip'), icon: 'console+t:REC' },
+      { separator: true },
+      { id: 'custom:consoleClear', label: t('console.clear'), icon: 'console+x' },
+    ], { 'custom:consoleRun': press('run'), 'custom:consoleSave': press('save'), 'custom:consoleRecord': press('record'), 'custom:consoleClear': press('clear') });
+  }
+  if (target.closest('#bottom-panel')) {
+    return ctxMenu(['problems', 'console', '-', 'bottomPanel'], anchor, { icon: 'panelBottom', title: t('ctx.bottomPanel') });
+  }
+  if (target.closest('#left-panel')) {
+    return ctxMenu(['treeCollapse', 'treeExpand', '-', 'addLayer', 'selectAll', 'clearSelection', '-', 'leftPanel', 'toolbarRows'], anchor, { icon: 'panelLeft', title: t('ctx.leftPanel') });
+  }
+  if (target.closest('#right-panel')) {
+    return ctxMenu([...(hasSelection() ? ['copy', 'cut', 'delete', 'hideSelection', '-'] : ['renameDrawing', 'selectAll', '-']), 'rightPanel'], anchor, { icon: 'panelRight', title: t('ctx.rightPanel') });
+  }
+  if (target.closest('#tabs')) {
+    return ctxMenu(['new', 'open', 'recent', '-', 'nextTab', 'prevTab', 'windows', '-', 'saveAll', 'closeAll'], anchor, { icon: 'drawing', title: t('ctx.tabs') });
+  }
+  return false;
 }
 
 function layerContextMenu(layerId, anchor) {
@@ -5673,15 +5914,16 @@ function layerContextMenu(layerId, anchor) {
     'custom:remove': () => removeLayer(layerId),
   };
   return showMenu([
-    { id: 'custom:activate', label: t('layer.setActive'), icon: 'check', disabled: drawing.activeLayer === layerId },
-    { id: 'custom:visible', label: t(layer.visible ? 'layer.hide' : 'layer.show'), icon: layer.visible ? 'eyeOff' : 'eye' },
-    { id: 'custom:lock', label: t(layer.locked ? 'layer.unlock' : 'layer.lock'), icon: layer.locked ? 'unlock' : 'lock' },
-    { id: 'custom:rename', label: t('layer.rename'), icon: 'edit' },
+    // Layer pictures with a badge: none of them is the same as a command's.
+    { id: 'custom:activate', label: t('layer.setActive'), icon: 'layers+check', disabled: drawing.activeLayer === layerId },
+    { id: 'custom:visible', label: t(layer.visible ? 'layer.hide' : 'layer.show'), icon: layer.visible ? 'layers+eyeOff' : 'layers+eye' },
+    { id: 'custom:lock', label: t(layer.locked ? 'layer.unlock' : 'layer.lock'), icon: layer.locked ? 'layers+t:OPEN' : 'layers+pin' },
+    { id: 'custom:rename', label: t('layer.rename'), icon: 'layers+edit' },
     { separator: true },
-    { id: 'custom:select', label: t('layer.selectEntities'), icon: 'selectAll' },
-    { id: 'custom:moveHere', label: t('layer.moveHere'), icon: 'layers', disabled: !hasSelection() },
+    { id: 'custom:select', label: t('layer.selectEntities'), icon: 'layers+select' },
+    { id: 'custom:moveHere', label: t('layer.moveHere'), icon: 'layers+arrowD', disabled: !hasSelection() },
     { separator: true },
-    { id: 'custom:remove', label: t('layer.remove'), icon: 'trash', danger: true, disabled: drawing.layers.length <= 1 },
+    { id: 'custom:remove', label: t('layer.remove'), icon: 'layers+x', danger: true, disabled: drawing.layers.length <= 1 },
   ], anchor, 'context', { handlers, header: { icon: 'layers', title: `${t('panel.layers')}: ${layer.name}` } });
 }
 
@@ -6000,8 +6242,7 @@ function bindEvents() {
         : command.dataset.command === 'exportMenu' ? anchorBelow(command) : undefined;
       return run(command.dataset.command, { anchor });
     }
-    // Start page: the house tab, recent files, samples, lessons.
-    if (target.closest('[data-tab-home]')) return showHome(true);
+    // Start page: recent files, samples, lessons.
     const recentRemove = target.closest('[data-recent-remove]');
     if (recentRemove) {
       state.recent = state.recent.filter((item) => item.path !== recentRemove.dataset.recentRemove);
@@ -6386,6 +6627,8 @@ function onKeyDown(event) {
 function bindPopupActions() {
   popups.on('error', (error) => showError('error.unexpected', error));
   popups.on('tutorial', (data) => state.tutorial?.handle(data));
+  // A document window's Print: this program's print window for that document.
+  popups.on('doc-print', (data) => popups.open('print', { doc: { kind: DOC_KINDS[data.doc] ? data.doc : 'guide', lang: data.lang === 'en' ? 'en' : 'ko' } }));
   popups.on('report-error', (data) => showError(data.titleKey ?? 'error.unexpected', new Error(data.message), data.context ?? ''));
   popups.on('choose-background', () => chooseBackground());
   popups.on('clear-background', () => removeBackground());
@@ -6479,6 +6722,20 @@ async function start() {
     setTimeout(() => popups.prewarm('menu'), 300);
   }
   startKernel();
+  // The welcome popup (start the tutorial?) only when the program opens on the start page,
+  // until its "Show at start" box (or Settings › Start page) is turned off.
+  if (state.home && state.settings.showWelcome && await native.welcomeAllowed()) {
+    setTimeout(() => { if (state.home && state.settings.showWelcome && !state.tutorial) openWelcome(); }, 600);
+  }
+  // Missing packages download in the background, once the window is up.
+  setTimeout(() => { autoInstallPackages().catch(() => {}); }, 4000);
+}
+
+/** The welcome popup (at start on the start page, and Help › Welcome): tutorial, its document, or later. */
+async function openWelcome() {
+  const result = await popups.open('welcome', {});
+  if (result?.choice === 'tutorial') openTutorial();
+  else if (result?.choice === 'doc') openTutorialDoc();
 }
 
 // Test hook: the E2E suites drive the app through this (no effect on normal use).
@@ -6498,7 +6755,7 @@ function stdApp() {
     workPlaneOnDatum: (datum) => setWorkPlaneFace([datum.x ?? 0, datum.y ?? 0, datum.z ?? 0], apply3(rotationOf(datum), [0, 0, 1])),
     notify, change, select, selectedIds, selectedEntities, activeDoc, activeDrawing, activateDoc, docName, closeDoc, toggle3d, rebuild3d,
     renderToolbarState, form, copyText, zoomToSelection, startBoxZoom2d, selectionStep, setFullscreen, setFocusView, revertDoc, saveCopy,
-    mergeDocument, recompute, newGroup, dependencyGraph, startWhatsThis, openUrl, openDocument, libraryVersions, pythonModulesText,
+    mergeDocument, recompute, newGroup, dependencyGraph, startWhatsThis, openUrl, openDocument, openDocWindow, libraryVersions, pythonModulesText,
     openMacroFolder, sendToConsole, setExpressionScope, consolePrint: (text) => consoleLog('info', text), consoleLog, insertSolid,
     ensureBim, newDrawing, chooseImageData,
   };
@@ -7383,7 +7640,10 @@ window.__mycad = {
   popups,
   run,
   drawingModule: D,
+  // The menus as the menu bar shows them (for the test that no two items share an icon).
+  menus: { MENUS, MENU_ICONS, menuItems },
   actions: {
+    openWelcome, openDocWindow, autoInstallPackages, ensureScriptPackages, ensureCalculix,
     openPath, openText, saveDoc, closeDoc, newDrawing, select, change, undo, redo, copySelection, cutSelection, paste, pasteText,
     setTool, submitCommand, zoomBy, setZoomPercent, zoomFit, updateSettings, handleDroppedPaths, handleDroppedFiles,
     setBackgroundFromPath, removeBackground, confirmExit, openRecent, showError, openMenubarMenu, contextMenuFor, activeDoc, activeDrawing,

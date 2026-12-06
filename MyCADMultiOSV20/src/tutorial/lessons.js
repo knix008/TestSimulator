@@ -21,9 +21,9 @@ const tour = {
   steps: [
     {
       title: T('시작 페이지', 'The start page'),
-      text: T('시작 페이지에서 할 수 있는 일, 튜토리얼, 샘플, 최근 파일을 고릅니다. 메뉴 줄 맨 왼쪽의 집 버튼(또는 탭 줄의 집 탭)으로 언제든 돌아옵니다.', 'The start page lists what you can do, the tutorial, samples and recent files. The house button at the left of the menu bar (or the house tab) brings it back any time.'),
+      text: T('시작 페이지에서 할 수 있는 일, 튜토리얼, 샘플, 최근 파일을 고릅니다. 메뉴 줄 맨 왼쪽의 집 버튼으로 언제든 돌아옵니다.', 'The start page lists what you can do, the tutorial, samples and recent files. The house button at the left of the menu bar brings it back any time.'),
       run: async (ctx) => { await ctx.click('.menubar-home'); ctx.expect(ctx.api.state().home, 'start page not shown'); },
-      practice: { todo: T('메뉴 줄 맨 왼쪽의 집 버튼을 누르세요.', 'Click the house button at the left of the menu bar.'), check: (ctx) => ctx.api.state().home, targets: () => [{ el: '.menubar-home' }, { el: '[data-tab-home]' }] },
+      practice: { todo: T('메뉴 줄 맨 왼쪽의 집 버튼을 누르세요.', 'Click the house button at the left of the menu bar.'), check: (ctx) => ctx.api.state().home, targets: () => [{ el: '.menubar-home' }] },
     },
     {
       title: T('샘플 열기', 'Opening a sample'),
@@ -704,7 +704,7 @@ const printing = {
   steps: [
     {
       title: T('인쇄 미리보기', 'Print preview'),
-      text: T('인쇄(Ctrl+P) 창 왼쪽에서 프린터와 매수, 인쇄할 범위(도면·레이어·선택), 용지·방향·여백·축척, 윤곽선·표제란·흑백을 한 번에 정하고 오른쪽 미리보기로 확인합니다. 인쇄를 누르면 고른 프린터로 바로 인쇄됩니다. PDF로도 저장됩니다.', 'On the left of the print window (Ctrl+P) you set the printer and copies, what to print (drawings, layers, selection), paper, orientation, margins and scale, border, title block and black-and-white all at once, and check the preview on the right. Print sends it straight to the chosen printer. It also saves PDF.'),
+      text: T('인쇄(Ctrl+P) 창 왼쪽 탭에서 정합니다 — 일반: 프린터·매수·양면·색, 인쇄할 범위(도면·레이어·선택)와 쪽, 페이지: 용지(사용자 지정 크기)·방향·축척·네 방향 여백·윤곽선·표제란·흑백, 머리글·바닥글: 머리글 글·제목·날짜·쪽 번호. 오른쪽 미리보기로 확인하고 인쇄를 누르면 고른 프린터로 바로 인쇄됩니다. PDF로도 저장됩니다.', 'Set it up in the tabs on the left of the print window (Ctrl+P) — General: printer, copies, two-sided, colour, what to print (drawings, layers, selection) and which pages; Page: paper (custom sizes too), orientation, scale, all four margins, border, title block, black and white; Header & footer: header text, title, date, page numbers. Check the preview on the right; Print sends it straight to the chosen printer. It also saves PDF.'),
       run: async (ctx) => { await ctx.api.openSample('02-flange.mcad'); await ctx.api.waitIdle(); await ctx.dialog('print', () => ctx.api.run('print'), null, 2200); },
       practice: { todo: T('툴바의 인쇄 버튼을 누르세요.', 'Click Print on the toolbar.'), targets: () => [cmd('print')] },
     },

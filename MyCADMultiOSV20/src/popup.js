@@ -10,7 +10,8 @@ import { evaluateLength, formatArea, formatLength, formatVolume, LENGTH_UNITS, l
 import { FILE_FORMATS } from './domain/format.js';
 import { CATEGORY_ICONS, categoryOf, generatePart, normalizeParams, optionIsWord, PART_CATEGORIES, PARTS, partInfo } from './domain/parts.js';
 import './view/partIcons.js';
-import { defaultPrintOptions, MARGINS, PAPERS, paginate, pageSvg, SCALES, selectContent } from './domain/print.js';
+import { defaultPrintOptions, footerParts, MARGIN_LIMITS, MARGINS, PAGE_RANGES, PAPER_LIMITS, PAPERS, pageMargins, pageSize, paginate, pageSvg, paperOf, pickPages, SCALES, selectContent } from './domain/print.js';
+import { DOC_KINDS, docFile } from './domain/helpdocs.js';
 import { loadRecent, MAX_RECENT, removeRecent, storeRecent } from './domain/recent.js';
 import {
   BACKGROUND_FITS, CROSSHAIR_WIDTHS, defaultSettings, FONT_STYLES, FONT_WEIGHTS, GRID_SIZES, loadSettings, RECENT_KEY, SNAP_MODES, START_SCENE_ICONS, START_SCENES, STORAGE_KEY, storeSettings, TEXT_HEIGHT,
@@ -32,8 +33,10 @@ import {
 import { isVisible } from './domain/drawing.js';
 import { ARCH_INSERT_KINDS, archFrom, defaultOpening, EQUIPMENT_SIZES, EQUIPMENT_TYPES, isArchKind, MATERIAL_PATTERNS, normalizeBim, OPENING_TYPES, presetMaterials, wallLength } from './domain/arch.js';
 import { formatBytes, getLanguage, setLanguage, t } from './i18n.js';
+import { languageFlag } from './flags.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
+import { CALCULIX, missingWheels, packageState, PYTHON_PACKAGES, resolveWheels, wheelInfo } from './domain/packages.js';
 import { POPUPS, popupParams } from './platform/popups.js';
 // The icons of the workbench command modules (dialog titles and fields use them).
 import './commands/std-icons.js';
@@ -64,8 +67,8 @@ document.documentElement.classList.add(`popup-kind-${kind}`);
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
 const fmt = (value, digits = 3) => formatNumber(value, digits);
-/** "V1.0": how the version is shown. */
-const displayVersion = (version) => (version && version !== '?' ? `V${String(version).split('.').slice(0, 2).join('.')}` : String(version ?? ''));
+/** "V1.0.2": the whole version, as the main window shows it. */
+const displayVersion = (version) => (version && version !== '?' ? `V${String(version)}` : String(version ?? ''));
 
 // ───────────────────────── bridge to the main window
 
@@ -169,14 +172,14 @@ const numberField = (key, value, min, max, step, unit, label) => stepperHtml({
 const switchControl = (attribute, checked, label) => `<label class="switch-wrap" title="${escapeHtml(label)}"><input type="checkbox" ${attribute} ${checked ? 'checked' : ''} aria-label="${escapeHtml(label)}" /><span class="switch" aria-hidden="true"></span></label>`;
 const toggle = (key, label, glyph) => row(glyph, label, switchControl(`data-toggle="${key}"`, s()[key], label));
 
-const segmented = (key, options, current, attribute = 'data-setting') => `<span class="segmented" role="radiogroup">${options.map(([value, label]) => `
-  <button class="segment ${String(current) === String(value) ? 'active' : ''}" role="radio" aria-checked="${String(current) === String(value)}" ${attribute}="${key}" data-value="${escapeHtml(value)}" title="${escapeHtml(label)}">${escapeHtml(label)}</button>`).join('')}</span>`;
+const segmented = (key, options, current, attribute = 'data-setting') => `<span class="segmented" role="radiogroup">${options.map(([value, label, lead = '']) => `
+  <button class="segment ${String(current) === String(value) ? 'active' : ''}" role="radio" aria-checked="${String(current) === String(value)}" ${attribute}="${key}" data-value="${escapeHtml(value)}" title="${escapeHtml(label)}">${lead}${escapeHtml(label)}</button>`).join('')}</span>`;
 
 function render() {
   try {
     ({
       settings: renderSettings, about: renderAbout, confirm: renderConfirm, error: renderError, progress: renderProgress,
-      recent: renderRecent, print: renderPrint, menu: renderMenu, theme: renderThemePicker, form: renderForm, viewer: renderViewer, part: renderPart, array: renderArray, stl: renderStl, solid: renderSolid, coverage: renderCoverage, tutorial: renderTutorial, bim: renderBim, check: renderCheck, cam: renderCam, fem: renderFem, plate: renderPlate, fem3d: renderFem3d, addons: renderAddons, spreadsheet: renderSheet,
+      recent: renderRecent, welcome: renderWelcome, print: renderPrint, menu: renderMenu, theme: renderThemePicker, form: renderForm, viewer: renderViewer, part: renderPart, array: renderArray, stl: renderStl, solid: renderSolid, coverage: renderCoverage, tutorial: renderTutorial, bim: renderBim, check: renderCheck, cam: renderCam, fem: renderFem, plate: renderPlate, fem3d: renderFem3d, addons: renderAddons, spreadsheet: renderSheet,
     })[kind]?.();
   } catch (error) {
     action('report-error', { message: String(error?.stack ?? error), context: `popup-${kind}` });
@@ -212,6 +215,7 @@ const SETTINGS_TABS = [
   ['drawing', 'grid', 'settings.drawing'],
   ['snaps', 'snap', 'settings.snaps'],
   ['recent', 'recent', 'settings.recent'],
+  ['packages', 'import', 'settings.packages'],
   ['shortcuts', 'keyboard', 'settings.shortcuts'],
 ];
 
@@ -220,7 +224,7 @@ function renderSettings() {
     <button class="tab ${state.tab === id ? 'active' : ''}" role="tab" aria-selected="${state.tab === id}" data-action="tab" data-value="${id}" title="${escapeHtml(t(key))}">${icon(glyph)}<span>${escapeHtml(t(key))}</span></button>`).join('')}</nav>`;
   const body = {
     general: settingsGeneral, start: settingsStart, appearance: settingsAppearance, font: settingsFont, background: settingsBackground,
-    drawing: settingsDrawing, snaps: settingsSnaps, recent: settingsRecent, shortcuts: settingsShortcuts,
+    drawing: settingsDrawing, snaps: settingsSnaps, recent: settingsRecent, packages: settingsPackages, shortcuts: settingsShortcuts,
   }[state.tab]?.() ?? '';
   root.innerHTML = frame({
     glyph: 'gear', title: t('settings.title'), tabs, body: `<div class="settings-page settings-${state.tab}">${body}</div>`,
@@ -228,12 +232,13 @@ function renderSettings() {
   });
   if (state.tab === 'font' && !state.fonts && !state.fontError) loadFonts();
   if (state.tab === 'recent') checkRecent();
+  if (state.tab === 'packages' && !state.packages) loadPackages();
   ready();
 }
 
 function settingsGeneral() {
   return [
-    row('globe', t('settings.language'), segmented('language', [['ko', '한국어'], ['en', 'English']], s().language)),
+    row('globe', t('settings.language'), segmented('language', [['ko', '한국어', languageFlag('ko')], ['en', 'English', languageFlag('en')]], s().language)),
     row('measure', t('settings.units'), `<select data-select="units" id="settings-units" title="${escapeHtml(t('settings.unitsTip'))}">${LENGTH_UNITS.map((unit) => `<option value="${unit}" ${s().units === unit ? 'selected' : ''}>${escapeHtml(t(`units.${unit}`))}</option>`).join('')}</select>`, t('settings.unitsTip')),
     row('user', t('settings.author'), `<input class="wide" data-text="author" value="${escapeHtml(s().author)}" placeholder="${escapeHtml(t('settings.authorHint'))}" title="${escapeHtml(t('settings.author'))}" />`),
     toggle('restoreSession', t('settings.restoreSession'), 'refresh'),
@@ -256,6 +261,7 @@ function settingsStart() {
     return `<button type="button" class="start-scene ${on ? 'active' : ''}" role="radio" aria-checked="${on}" data-setting="startScene" data-value="${id}" title="${escapeHtml(label)}">${icon(START_SCENE_ICONS[id])}<span>${escapeHtml(label)}</span></button>`;
   }).join('')}</div>`;
   return [
+    toggle('showWelcome', t('settings.showWelcome'), 'tutorial'),
     `<div class="start-scene-label">${icon('cube')}<span>${escapeHtml(t('settings.startScene'))}</span></div>`,
     scenes,
     row('opacity', t('settings.startTransparency'), numberField('startTransparency', s().startTransparency, 0, 100, 5, '%', t('settings.startTransparency')), t('settings.startTransparencyTip')),
@@ -263,8 +269,8 @@ function settingsStart() {
     row('eye', t('settings.startCamera'), numberField('startCamera', s().startCamera, 0, 300, 10, '%', t('settings.startCamera')), t('settings.startCameraTip')),
     row('rotate', t('settings.startObjects'), numberField('startObjects', s().startObjects, 0, 300, 10, '%', t('settings.startObjects')), t('settings.startObjectsTip')),
     row('opacity', t('start.cardOpacity'), numberField('startCardOpacity', s().startCardOpacity, 20, 100, 5, '%', t('start.cardOpacity'))),
-    `<p class="start-motion-note">${escapeHtml(t('settings.startMotionNote'))}</p>`,
-    `<div class="row start-reset">${button('reset-start-motion', t('settings.startReset'), 'refresh', 'small')}</div>`,
+    // The note and its reset button share one line: the tab fits without scrolling.
+    `<div class="start-reset"><p class="start-motion-note">${escapeHtml(t('settings.startMotionNote'))}</p>${button('reset-start-motion', t('settings.startReset'), 'refresh', 'small')}</div>`,
   ].join('');
 }
 
@@ -443,6 +449,182 @@ async function checkRecent() {
   render();
 }
 
+// ── Settings › Packages: what MyCAD downloads itself (src/domain/packages.js, src-tauri/src/packages.rs)
+
+/** Status of the package folder and the built-in Python's lock file; progress arrives as events. */
+async function loadPackages() {
+  state.packages = { status: null, lock: null, progress: {}, error: '', busy: new Set() };
+  if (!desktop) return render();
+  if (!state.packagesListening) {
+    state.packagesListening = true;
+    native.listen('packages-progress', (p) => {
+      const pk = state.packages;
+      if (!pk) return;
+      pk.progress[p.id] = p;
+      if (p.phase === 'done' || p.phase === 'error') { delete pk.progress[p.id]; refreshPackages(); return; }
+      showPackageProgress();
+    }).catch(() => {});
+  }
+  try {
+    const home = import.meta.env.DEV ? new URL('/node_modules/pyodide/', location.href).href : new URL('./pyodide/', location.href).href;
+    const [status, lock] = await Promise.all([native.packagesStatus(), fetch(`${home}pyodide-lock.json`).then((r) => r.json())]);
+    Object.assign(state.packages, { status, lock });
+  } catch (error) {
+    state.packages.error = native.errorText(error);
+  }
+  if (kind === 'settings' && state.tab === 'packages') render();
+}
+
+/** The status again (after an install or a delete, here or in the main window). */
+async function refreshPackages() {
+  const pk = state.packages;
+  if (!pk) return;
+  try { pk.status = await native.packagesStatus(); } catch (error) { pk.error = native.errorText(error); }
+  if (kind === 'settings' && state.tab === 'packages') render();
+}
+
+/** Percentages in the rows being downloaded, without drawing the page again. */
+function showPackageProgress() {
+  const pk = state.packages;
+  for (const element of root.querySelectorAll('[data-pkg-files]')) {
+    const files = element.dataset.pkgFiles.split(' ');
+    const live = files.map((file) => pk.progress[file]).find(Boolean);
+    const chip = element.querySelector('.pkg-state');
+    if (!live || !chip) continue;
+    const percent = live.total ? Math.round((live.done / live.total) * 100) : null;
+    chip.className = 'pkg-state info-chip';
+    chip.textContent = live.phase === 'unpack' ? t('packages.unpacking') : percent == null ? t('packages.downloading') : t('packages.downloadingPercent', { percent });
+  }
+}
+
+const formatSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+/** One package: icon, name · version, what it is for, its state, and download / again / delete. */
+function packageRow({ id, glyph, name, version, note, installed, partly, bytes, files, busy, available = true }) {
+  const chip = busy ? `<span class="pkg-state info-chip">${escapeHtml(t('packages.downloading'))}</span>`
+    : installed ? `<span class="pkg-state info-chip pkg-ok">${escapeHtml(t('packages.installed'))} · ${escapeHtml(formatSize(bytes))}</span>`
+      : partly ? `<span class="pkg-state info-chip pkg-partly">${escapeHtml(t('packages.partly'))}</span>`
+        : `<span class="pkg-state info-chip">${escapeHtml(available ? t('packages.notInstalled') : t('packages.unavailable'))}</span>`;
+  const act = (action, glyph2, label, extra = '') => `<button class="small-button ${extra}" data-action="${action}" data-value="${escapeHtml(id)}" title="${escapeHtml(label)}" ${busy || !available ? 'disabled' : ''}>${icon(glyph2)}<span>${escapeHtml(label)}</span></button>`;
+  const buttons = installed
+    ? act('pkg-install', 'refresh', t('packages.reinstall')) + act('pkg-remove', 'trash', t('packages.remove'), 'danger')
+    : act('pkg-install', 'import', t('packages.install'), 'primary') + (partly ? act('pkg-remove', 'trash', t('packages.remove'), 'danger') : '');
+  return `<div class="pkg-row" data-pkg="${escapeHtml(id)}" data-pkg-files="${escapeHtml(files.join(' '))}">
+    <span class="pkg-icon">${icon(glyph)}</span>
+    <span class="pkg-text"><span class="pkg-name"><b>${escapeHtml(name)}</b>${version ? ` <span class="muted">${escapeHtml(version)}</span>` : ''}</span><small title="${escapeHtml(note)}">${escapeHtml(note)}</small></span>
+    ${chip}<span class="pkg-buttons">${buttons}</span>
+  </div>`;
+}
+
+function settingsPackages() {
+  if (!desktop) return `<p class="muted">${escapeHtml(t('packages.webOnly'))}</p>`;
+  const pk = state.packages;
+  const head = row('import', t('settings.autoInstallPackages'), switchControl('data-toggle="autoInstallPackages"', s().autoInstallPackages, t('settings.autoInstallPackages')), t('settings.autoInstallPackagesTip'));
+  if (!pk?.status || !pk.lock) return `${head}<p class="muted">${escapeHtml(pk?.error || t('progress.wait'))}</p>`;
+  const { status, lock } = pk;
+  const busy = new Set(status.busy ?? []);
+  const installed = status.python ?? [];
+  const ccx = status.calculix;
+  const rows = [packageRow({
+    id: CALCULIX.id, glyph: CALCULIX.glyph, name: CALCULIX.name, version: ccx.version || CALCULIX.version, note: t('packages.calculixNote', { mb: CALCULIX.megabytes }),
+    installed: ccx.installed, partly: false, bytes: ccx.bytes, files: [CALCULIX.id], busy: busy.has(CALCULIX.id) || Boolean(pk.progress[CALCULIX.id]), available: ccx.available,
+  })];
+  const listed = new Set();
+  for (const p of PYTHON_PACKAGES) {
+    const st = packageState(lock, p.name, installed);
+    if (st.installed || st.partly) st.wheels.forEach((wheel) => listed.add(wheel.file));
+    rows.push(packageRow({
+      id: p.name, glyph: p.glyph, name: p.name, version: st.version, note: `${t(`packages.note.${p.name}`)}${st.wheels.length > 1 ? ` · ${t('packages.with', { names: st.wheels.filter((w) => w.name !== p.name).map((w) => w.name).join(', ') })}` : ''}${p.auto ? ` · ${t('packages.basic')}` : ''}`,
+      installed: st.installed, partly: st.partly, bytes: st.bytes, files: st.wheels.map((w) => w.file), busy: st.wheels.some((w) => busy.has(w.file) || pk.progress[w.file]),
+    }));
+  }
+  // Packages a script imported that the list does not name.
+  const others = installed.filter((wheel) => !listed.has(wheel.file));
+  // All in one row, so the page never grows past the window.
+  if (others.length) {
+    rows.push(packageRow({
+      id: 'others', glyph: 'file', name: t('packages.others', { count: others.length }), version: '', note: others.map((wheel) => wheelInfo(lock, wheel.file).name).join(', '),
+      installed: true, partly: false, bytes: others.reduce((sum, wheel) => sum + wheel.bytes, 0), files: others.map((wheel) => wheel.file), busy: others.some((wheel) => busy.has(wheel.file)),
+    }));
+  }
+  const total = (ccx.bytes ?? 0) + installed.reduce((sum, wheel) => sum + wheel.bytes, 0);
+  return `${head}
+    ${pk.error ? `<div class="pkg-error">${icon('warning')}<span>${escapeHtml(pk.error)}</span></div>` : ''}
+    <div class="pkg-list">${rows.join('')}</div>
+    <div class="row pkg-foot">${button('packages-install-basic', t('packages.installBasic'), 'import', 'small primary')}${button('packages-remove-all', t('packages.removeAll'), 'trash', 'small danger')}<button class="small-button" data-action="packages-folder" title="${escapeHtml(`${t('packages.folder')}: ${status.dir}`)}">${icon('open')}<span>${escapeHtml(t('packages.openFolder'))}</span></button><span class="grow"></span><span class="muted">${escapeHtml(t('packages.total', { size: formatSize(total) }))} · Python ${escapeHtml(status.pyodide)}</span></div>`;
+}
+
+/** Installed files that no installed package of the list owns (a script imported them). */
+function otherWheels(pk) {
+  const owned = new Set(PYTHON_PACKAGES.flatMap((p) => { const st = packageState(pk.lock, p.name, pk.status.python ?? []); return st.installed || st.partly ? st.wheels.map((w) => w.file) : []; }));
+  return (pk.status.python ?? []).map((w) => w.file).filter((file) => !owned.has(file));
+}
+
+/** Downloads (again) a package of the list: CalculiX, or a Python package with what it depends on. */
+async function installPackage(id) {
+  const pk = state.packages;
+  if (!pk?.lock) return;
+  pk.error = '';
+  try {
+    if (id === 'others') {
+      for (const file of otherWheels(pk)) {
+        const wheel = resolveWheels(pk.lock, [wheelInfo(pk.lock, file).name]).find((w) => w.file === file);
+        if (wheel) await native.packageInstall('python', wheel.file, wheel.sha256);
+      }
+    } else if (id === CALCULIX.id) {
+      pk.progress[id] = { id, phase: 'download', done: 0, total: 0 };
+      render();
+      await native.packageInstall(CALCULIX.id);
+    } else {
+      // A package of the list brings what it depends on; a file outside the list is fetched again by its name.
+      const known = PYTHON_PACKAGES.some((p) => p.name === id);
+      const wheels = known ? resolveWheels(pk.lock, [id]) : resolveWheels(pk.lock, [wheelInfo(pk.lock, id).name]).filter((w) => w.file === id);
+      for (const wheel of wheels) pk.progress[wheel.file] = { id: wheel.file, phase: 'download', done: 0, total: 0 };
+      render();
+      for (const wheel of wheels) await native.packageInstall('python', wheel.file, wheel.sha256);
+    }
+  } catch (error) {
+    pk.error = native.errorText(error);
+  }
+  pk.progress = {};
+  await refreshPackages();
+}
+
+/** Deletes a package: CalculiX, a Python package's own file (what others use stays), or a file. */
+async function removePackage(id) {
+  const pk = state.packages;
+  if (!pk?.lock) return;
+  pk.error = '';
+  try {
+    if (id === 'others') { for (const file of otherWheels(pk)) await native.packageRemove(file); } else if (id === CALCULIX.id || !PYTHON_PACKAGES.some((p) => p.name === id)) await native.packageRemove(id);
+    else {
+      const st = packageState(pk.lock, id, pk.status.python ?? []);
+      // Its own file; what it depends on goes too unless another listed package that is installed needs it.
+      const keep = new Set(PYTHON_PACKAGES.filter((p) => p.name !== id && packageState(pk.lock, p.name, pk.status.python ?? []).installed).flatMap((p) => resolveWheels(pk.lock, [p.name]).map((w) => w.file)));
+      const have = new Set((pk.status.python ?? []).map((w) => w.file));
+      for (const wheel of st.wheels) if (have.has(wheel.file) && !keep.has(wheel.file)) await native.packageRemove(wheel.file);
+    }
+  } catch (error) {
+    pk.error = native.errorText(error);
+  }
+  await refreshPackages();
+}
+
+/** The basic set (what installs itself at start): CalculiX on Windows and the basic Python packages. */
+async function installBasicPackages() {
+  const pk = state.packages;
+  if (!pk?.lock) return;
+  pk.error = '';
+  try {
+    if (pk.status.calculix.available && !pk.status.calculix.installed) await native.packageInstall(CALCULIX.id);
+    const wheels = missingWheels(resolveWheels(pk.lock, PYTHON_PACKAGES.filter((p) => p.auto).map((p) => p.name)), (pk.status.python ?? []).map((w) => w.file));
+    for (const wheel of wheels) await native.packageInstall('python', wheel.file, wheel.sha256);
+  } catch (error) {
+    pk.error = native.errorText(error);
+  }
+  await refreshPackages();
+}
+
 const SHORTCUT_LIST = [
   ['Ctrl+N', 'action.new'], ['Ctrl+O', 'action.open'], ['Ctrl+S', 'action.save'], ['Ctrl+Shift+S', 'action.saveAs'], ['Ctrl+Shift+R', 'action.recent'],
   ['Ctrl+P', 'action.print'], ['Ctrl+Z', 'action.undo'], ['Ctrl+Y', 'action.redo'], ['Ctrl+X', 'action.cut'], ['Ctrl+C', 'action.copy'],
@@ -463,7 +645,7 @@ async function renderAbout() {
   const info = state.info;
   const date = info.buildDate ? new Date(info.buildDate).toLocaleString() : '-';
   const build = [
-    ['info', t('about.version'), `${displayVersion(info.version)} (${info.version})`],
+    ['info', t('about.version'), displayVersion(info.version)],
     ['refresh', t('about.buildDate'), date],
     ['link', t('about.commit'), info.commit ?? '-'],
     ['drawing', t('about.target'), info.target ?? '-'],
@@ -523,6 +705,27 @@ function fileFormatsHtml() {
     return `<h3 class="about-section">${icon(glyph)}<span>${escapeHtml(t(`about.files.${group}`))}</span></h3><div class="format-table">${rows}</div>`;
   }).join('');
   return `<div class="about-rows" id="about-rows">${sections}</div><p class="muted about-files-hint">${escapeHtml(t('about.filesHint'))}</p>`;
+}
+
+// ───────────────────────── welcome (at start, on the start page; Help › Welcome window)
+
+function renderWelcome() {
+  root.innerHTML = frame({
+    glyph: 'tutorial', title: t('welcome.title'),
+    body: `<div class="welcome">
+      <div class="about-top"><img class="about-icon small" src="${appIcon}" alt="" /><div><div class="about-name">MyCAD <span class="about-version">${escapeHtml(displayVersion(typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''))}</span></div><p class="about-description">${escapeHtml(t('welcome.text'))}</p></div></div>
+      <ul class="welcome-list">
+        <li>${icon('tutorial')}<span>${escapeHtml(t('welcome.point1'))}</span></li>
+        <li>${icon('book')}<span>${escapeHtml(t('welcome.point2'))}</span></li>
+        <li>${icon('open')}<span>${escapeHtml(t('welcome.point3'))}</span></li>
+      </ul>
+      <label class="welcome-again" title="${escapeHtml(t('welcome.showAtStartTip'))}"><input type="checkbox" data-toggle="showWelcome" ${s().showWelcome ? 'checked' : ''} /><span>${escapeHtml(t('welcome.showAtStart'))}</span></label>
+    </div>`,
+    foot: `${button('choice', t('welcome.later'), 'close', '', 'later')}<span class="grow"></span>${button('choice', t('welcome.doc'), 'book', '', 'doc')}${button('choice', t('welcome.start'), 'play', 'primary', 'tutorial')}`,
+  });
+  fitHeight();
+  root.querySelector('.button.primary')?.focus();
+  ready();
 }
 
 // ───────────────────────── confirm
@@ -629,7 +832,9 @@ const PRINT_KEY = 'mycad.print.v1';
 function printSetup() {
   if (!state.print) {
     const saved = (() => { try { return JSON.parse(globalThis.localStorage?.getItem(PRINT_KEY) ?? '{}'); } catch { return {}; } })();
-    state.print = { ...defaultPrintOptions(), ...saved, range: 'current', layers: null, selectedOnly: false };
+    // A document's own settings: portrait, its title and page numbers at the foot, text and pictures at full size.
+    const doc = { docOrientation: 'portrait', docHeaderText: '', docFooterTitle: true, docFooterPages: true, docFooterDate: false, docTextScale: 100, docImages: true, docImageSize: 100 };
+    state.print = { ...defaultPrintOptions(), ...doc, ...saved, range: 'current', layers: null, selectedOnly: false, pageRange: 'all', pageFrom: 1, pageTo: 9999 };
   }
   return state.print;
 }
@@ -649,7 +854,116 @@ function titleLabels() {
 
 const pageMarkup = (page, layout, options) => pageSvg(page, layout, options, { fonts: state.params.fonts ?? {}, labels: titleLabels() });
 
+// ── print window: the parts both kinds share (drawings and help documents)
+
+/** A document keeps its own orientation, header and footer (drawings are mostly landscape, with a title block). */
+const DOC_OWN = ['orientation', 'headerText', 'footerTitle', 'footerPages', 'footerDate'];
+const docKey = (key) => `doc${key[0].toUpperCase()}${key.slice(1)}`;
+const PRINT_TABS = [['general', 'print'], ['page', 'pageSetup'], ['header', 'text']];
+const MARGIN_SIDES = [['marginTop', 'chevronUp'], ['marginBottom', 'chevronDown'], ['marginLeft', 'chevronLeft'], ['marginRight', 'chevronRight']];
+
+/** The options as this window uses them: for a document, its own orientation, header and footer. */
+function printView(options = printSetup()) {
+  if (!state.params.doc) return options;
+  const view = { ...options };
+  for (const key of DOC_OWN) view[key] = options[docKey(key)];
+  return view;
+}
+
+const printSelect = (attribute, values, current, label) => `<select ${attribute} title="${escapeHtml(label)}">${values.map(([value, text]) => `<option value="${escapeHtml(value)}" ${String(current) === String(value) ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select>`;
+const printSection = (glyph, title, rows, id = '') => `<section class="print-section" ${id ? `data-print-section="${id}"` : ''}><h3>${icon(glyph)}<span>${escapeHtml(title)}</span></h3>${rows.filter(Boolean).join('')}</section>`;
+const printCheck = (key, label, glyph, checked) => row(glyph, label, switchControl(`data-print-toggle="${key}"`, checked, label));
+
+/** The printer list is asked for once; until then, and without any, the system print window prints. */
+function printerList() {
+  if (!state.printers) {
+    state.printers = { printers: [], defaultPrinter: '' };
+    native.listPrinters().then((list) => { state.printers = list ?? state.printers; if (state.printers.printers?.length && kind === 'print') render(); }).catch(() => {});
+  }
+  return state.printers;
+}
+
+function printTabsHtml() {
+  const tab = state.printTab ?? 'general';
+  return `<div class="print-tabs segmented" role="tablist">${PRINT_TABS.map(([id, glyph]) => `<button class="segment ${tab === id ? 'active' : ''}" role="tab" aria-selected="${tab === id}" data-print-tab="${id}" title="${escapeHtml(t(`print.tab.${id}`))}">${icon(glyph)}<span>${escapeHtml(t(`print.tab.${id}`))}</span></button>`).join('')}</div>`;
+}
+
+/** Printer, copies and what the printer does with them (two-sided, colour, pages per sheet). */
+function printerSection(options) {
+  const { printers = [], defaultPrinter = '' } = printerList();
+  if (!printers.length) return printSection('print', t('print.printer'), [row('info', t('print.printer'), `<span class="muted">${escapeHtml(t('print.systemDialog'))}</span>`)]);
+  const printer = printers.includes(options.printer) ? options.printer : '';
+  return printSection('print', t('print.printer'), [
+    row('print', t('print.printer'), printSelect('data-print="printer"', [['', t('print.defaultPrinter', { name: defaultPrinter || '-' })], ...printers.map((name) => [name, name])], printer, t('print.printer'))),
+    row('copy', t('print.copies'), numberField('print:copies', options.copies ?? 1, 1, 99, 1, '', t('print.copies'))),
+    printCheck('collate', t('print.collate'), 'layers', options.collate !== false),
+    row('duplicate', t('print.duplex'), printSelect('data-print="duplex"', ['', 'one', 'long', 'short'].map((v) => [v, t(`print.duplex.${v || 'default'}`)]), options.duplex ?? '', t('print.duplex'))),
+    row('palette', t('print.colorMode'), printSelect('data-print="colorMode"', ['', 'color', 'gray'].map((v) => [v, t(`print.colorMode.${v || 'default'}`)]), options.colorMode ?? '', t('print.colorMode'))),
+    row('grid', t('print.pagesPerSide'), printSelect('data-print="pagesPerSide"', [1, 2, 4, 6, 9, 16].map((v) => [v, t('print.pagesPerSideN', { n: v })]), options.pagesPerSide ?? 1, t('print.pagesPerSide'))),
+  ]);
+}
+
+/** Which of the `total` pages to print: all, the previewed one, from–to, odd or even. */
+function pagesSection(options, total, summary) {
+  const ranged = options.pageRange === 'range';
+  const last = Math.max(1, total);
+  return printSection('list', t('print.pages'), [
+    row('list', t('print.pageRange'), printSelect('data-print="pageRange"', PAGE_RANGES.map((v) => [v, t(`print.pages.${v}`)]), options.pageRange ?? 'all', t('print.pageRange'))),
+    row('arrowRight', t('print.pageFrom'), stepperHtml({ key: 'print:pageFrom', value: Math.min(options.pageFrom ?? 1, last), min: 1, max: last, step: 1, label: t('print.pageFrom'), disabled: !ranged })),
+    row('arrowLeft', t('print.pageTo'), stepperHtml({ key: 'print:pageTo', value: Math.min(Math.max(options.pageTo ?? last, options.pageFrom ?? 1), last), min: 1, max: last, step: 1, label: t('print.pageTo'), disabled: !ranged })),
+    row('info', t('print.summary'), `<span class="muted" id="print-summary">${escapeHtml(summary)}</span>`),
+  ]);
+}
+
+/** Paper (a named size or any width × height) and its orientation; `extra` rows follow. */
+function paperSection(options, orientation, extra = []) {
+  const paper = paperOf(options);
+  const papers = [...Object.keys(PAPERS).map((name) => [name, `${name} (${PAPERS[name].width}×${PAPERS[name].height} mm)`]), ['custom', t('print.paper.custom')]];
+  return printSection('file', t('print.paper'), [
+    row('file', t('print.paper'), printSelect('data-print="paper"', papers, PAPERS[options.paper] ? options.paper : 'custom', t('print.paper'))),
+    row('dimHorizontal', t('print.paperWidth'), numberField('print:paperWidth', paper.width, PAPER_LIMITS.min, PAPER_LIMITS.max, 1, '', t('print.paperWidth'))),
+    row('dimVertical', t('print.paperHeight'), numberField('print:paperHeight', paper.height, PAPER_LIMITS.min, PAPER_LIMITS.max, 1, '', t('print.paperHeight'))),
+    row('drawing', t('print.orientation'), `<span class="segmented">${['portrait', 'landscape'].map((o) => `<button class="segment ${orientation === o ? 'active' : ''}" data-print-orientation="${o}" title="${escapeHtml(t(`print.${o}`))}">${escapeHtml(t(`print.${o}`))}</button>`).join('')}</span>`),
+    ...extra,
+  ], 'paper');
+}
+
+/** A margin preset, and each side on its own (changing one makes them "custom"). */
+function marginsSection(options, size) {
+  const m = pageMargins(options, size);
+  const round = (v) => Math.round(v * 10) / 10;
+  return printSection('panelLeft', t('print.margins'), [
+    row('panelLeft', t('print.margin'), printSelect('data-print="margin"', [...Object.keys(MARGINS).map((margin) => [margin, `${t(`print.margin.${margin}`)} (${MARGINS[margin]} mm)`]), ['custom', t('print.margin.custom')]], options.margin, t('print.margin'))),
+    ...MARGIN_SIDES.map(([key, glyph]) => row(glyph, t(`print.${key}`), numberField(`print:${key}`, round(m[key.slice(6).toLowerCase()]), MARGIN_LIMITS.min, MARGIN_LIMITS.max, 1, '', t(`print.${key}`)))),
+  ], 'margins');
+}
+
+/** Header text and what the footer shows. */
+function headerSections(view) {
+  return printSection('text', t('print.header'), [
+    row('text', t('print.headerText'), `<input class="wide" data-print="headerText" value="${escapeHtml(view.headerText ?? '')}" placeholder="${escapeHtml(t('print.headerHint'))}" title="${escapeHtml(t('print.headerHint'))}" />`),
+  ]) + printSection('statusBar', t('print.footer'), [
+    printCheck('footerTitle', t('print.footerTitle'), 'font', Boolean(view.footerTitle)),
+    printCheck('footerPages', t('print.footerPages'), 'list', Boolean(view.footerPages)),
+    printCheck('footerDate', t('print.footerDate'), 'clock', Boolean(view.footerDate)),
+  ]);
+}
+
+/** What the printer gets with the sheets. */
+function printJob(options, size) {
+  return {
+    printer: state.printers?.printers?.includes(options.printer) ? options.printer : '',
+    copies: Math.max(1, Math.min(99, Math.round(options.copies ?? 1))),
+    collate: options.collate !== false,
+    duplex: options.duplex ?? '',
+    color: options.colorMode ?? '',
+    pagesPerSide: Number(options.pagesPerSide) || 1,
+    widthMm: size.width, heightMm: size.height,
+  };
+}
+
 function renderPrint() {
+  if (state.params.doc) return renderDocPrint();
   const options = printSetup();
   const p = state.params;
   const drawings = p.drawings ?? [];
@@ -663,62 +977,48 @@ function renderPrint() {
     const checked = !options.layers || options.layers.includes(layer.id);
     return `<label class="chip-check" title="${escapeHtml(layer.name)}"><input type="checkbox" data-print-layer="${escapeHtml(layer.id)}" ${checked ? 'checked' : ''} ${custom ? '' : 'disabled'} /><span>${escapeHtml(layer.name)}</span></label>`;
   }).join('');
-  const selectFrom = (attribute, values, current, label) => `<select ${attribute} title="${escapeHtml(label)}">${values.map(([value, text]) => `<option value="${escapeHtml(value)}" ${String(current) === String(value) ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select>`;
-  const select = (key, values, label) => selectFrom(`data-print="${key}"`, values, options[key], label);
-  const check = (key, label, glyph) => row(glyph, label, switchControl(`data-print-toggle="${key}"`, options[key], label));
-  const section = (glyph, title, rows) => `<section class="print-section"><h3>${icon(glyph)}<span>${escapeHtml(title)}</span></h3>${rows.join('')}</section>`;
-  // The printers are asked for once; until then, and without any, the system print window prints.
-  if (!state.printers) {
-    state.printers = { printers: [], defaultPrinter: '' };
-    native.listPrinters().then((list) => { state.printers = list ?? state.printers; if (state.printers.printers?.length && kind === 'print') render(); }).catch(() => {});
-  }
-  const { printers = [], defaultPrinter = '' } = state.printers;
-  const printer = printers.includes(options.printer) ? options.printer : '';
+  const check = (key, label, glyph) => printCheck(key, label, glyph, options[key]);
   const size = layout.size;
   const rangeGlyph = { all: 'selectAll', current: 'eye', custom: 'checklist' };
-  root.innerHTML = frame({
-    glyph: 'print', title: t('print.title'),
-    body: `<div class="print-view">
-      <div class="print-options">
-        <div class="print-column">
-        ${section('print', t('print.printer'), [
-          printers.length
-            ? row('print', t('print.printer'), selectFrom('data-print="printer"', [['', t('print.defaultPrinter', { name: defaultPrinter || '-' })], ...printers.map((name) => [name, name])], printer, t('print.printer')))
-            : row('info', t('print.printer'), `<span class="muted">${escapeHtml(t('print.systemDialog'))}</span>`),
-          printers.length ? row('copy', t('print.copies'), numberField('print:copies', options.copies ?? 1, 1, 99, 1, '', t('print.copies'))) : '',
-        ])}
-        ${section('list', t('print.range'), [
+  const picked = pickPages(pages.length, options, state.page);
+  const tab = state.printTab ?? 'general';
+  const panes = {
+    general: () => `${printerSection(options)}
+        ${printSection('selectAll', t('print.range'), [
           ...['all', 'current', 'custom'].map((range) => `<label class="row radio-row" title="${escapeHtml(t(`print.${range}`))}"><input type="radio" name="range" data-print-range="${range}" ${options.range === range ? 'checked' : ''} /><span>${icon(rangeGlyph[range])}${escapeHtml(t(`print.${range}`))}${range === 'all' ? ` (${drawings.length})` : ''}</span></label>`),
           `<div class="chip-checks ${custom ? '' : 'disabled'}" title="${escapeHtml(t('print.layers'))}">${layerChips}</div>`,
           `<label class="row radio-row" title="${escapeHtml(t('print.selectedOnly'))}"><input type="checkbox" data-print-toggle="selectedOnly" ${options.selectedOnly ? 'checked' : ''} ${custom ? '' : 'disabled'} /><span>${escapeHtml(t('print.selectedOnly'))} (${(p.selected ?? []).length})</span></label>`,
-          row('info', t('print.summary'), `<span class="muted" id="print-summary">${escapeHtml(t('print.summaryText', { drawings: options.range === 'all' ? drawings.length : (current ? 1 : 0), sheets: pages.length * Math.max(1, options.copies ?? 1) }))}</span>`),
         ])}
-        </div>
-        <div class="print-column">
-        ${section('pageSetup', t('print.pageSetup'), [
-          row('file', t('print.paper'), select('paper', Object.keys(PAPERS).map((paper) => [paper, `${paper} (${PAPERS[paper].width}×${PAPERS[paper].height} mm)`]), t('print.paper'))),
-          row('drawing', t('print.orientation'), `<span class="segmented">${['portrait', 'landscape'].map((o) => `<button class="segment ${options.orientation === o ? 'active' : ''}" data-print-orientation="${o}" title="${escapeHtml(t(`print.${o}`))}">${escapeHtml(t(`print.${o}`))}</button>`).join('')}</span>`),
-          row('panelLeft', t('print.margin'), select('margin', Object.keys(MARGINS).map((margin) => [margin, `${t(`print.margin.${margin}`)} (${MARGINS[margin]} mm)`]), t('print.margin'))),
-          row('zoomIn', t('print.scale'), select('scale', SCALES.map((scale) => [scale, scale === 'fit' ? t('print.fit') : scale]), t('print.scale'))),
+        ${pagesSection(options, pages.length, t('print.summaryText', { drawings: options.range === 'all' ? drawings.length : (current ? 1 : 0), sheets: picked.length * Math.max(1, options.copies ?? 1) }))}`,
+    page: () => `${paperSection(options, options.orientation, [
+          row('zoomIn', t('print.scale'), printSelect('data-print="scale"', SCALES.map((scale) => [scale, scale === 'fit' ? t('print.fit') : scale]), options.scale, t('print.scale'))),
         ])}
-        ${section('palette', t('print.output'), [
+        ${marginsSection(options, size)}
+        ${printSection('palette', t('print.output'), [
           check('frame', t('print.frame'), 'rect'),
           check('titleBlock', t('print.titleBlock'), 'pageSetup'),
           check('monochrome', t('print.monochrome'), 'palette'),
-        ])}
-        </div>
+        ])}`,
+    header: () => headerSections(options),
+  };
+  root.innerHTML = frame({
+    glyph: 'print', title: t('print.title'),
+    body: `<div class="print-view">
+      <div class="print-options" data-print-pane="${tab}">
+        ${printTabsHtml()}
+        <div class="print-column">${(panes[tab] ?? panes.general)()}</div>
       </div>
       <div class="print-preview" id="print-preview">
-        ${page ? `<div class="preview-stage">${pageMarkup(page, layout, options)}</div>` : `<div class="preview-empty">${icon('info')}<span>${escapeHtml(options.selectedOnly && !(p.selected ?? []).length ? t('print.selectedNone') : t('print.empty'))}</span></div>`}
+        ${page ? `<div class="preview-stage ${picked.includes(state.page) ? '' : 'not-printed'}">${pageMarkup(page, layout, options)}</div>` : `<div class="preview-empty">${icon('info')}<span>${escapeHtml(options.selectedOnly && !(p.selected ?? []).length ? t('print.selectedNone') : t('print.empty'))}</span></div>`}
       </div>
     </div>
-    <div class="print-sheet" aria-hidden="true">${pages.map((item) => `<div class="print-page">${pageMarkup(item, layout, options)}</div>`).join('')}</div>`,
+    <div class="print-sheet" aria-hidden="true">${picked.map((i) => `<div class="print-page">${pageMarkup(pages[i], layout, options)}</div>`).join('')}</div>`,
     foot: `<button class="icon-button" data-action="page" data-value="-1" title="${escapeHtml(t('print.prev'))}" aria-label="${escapeHtml(t('print.prev'))}" ${state.page <= 0 ? 'disabled' : ''}>${icon('chevronLeft')}</button>
       <span class="page-number" id="page-number">${escapeHtml(pages.length ? t('print.page', { n: state.page + 1, total: pages.length }) : t('print.empty'))}</span>
       <button class="icon-button" data-action="page" data-value="1" title="${escapeHtml(t('print.next'))}" aria-label="${escapeHtml(t('print.next'))}" ${state.page >= pages.length - 1 ? 'disabled' : ''}>${icon('chevronRight')}</button>
-      <span class="muted" id="page-size">${escapeHtml(`${options.paper} · ${t(`print.${options.orientation}`)} · ${layout.size.width}×${layout.size.height} mm`)}</span>
+      <span class="muted" id="page-size">${escapeHtml(`${PAPERS[options.paper] ? options.paper : t('print.paper.custom')} · ${t(`print.${options.orientation}`)} · ${layout.size.width}×${layout.size.height} mm`)}</span>
       <span class="grow"></span>
-      <button class="button primary" data-action="print" title="${escapeHtml(t('print.print'))}" ${pages.length ? '' : 'disabled'}>${icon('print')}<span>${escapeHtml(t('print.print'))}</span></button>
+      <button class="button primary" data-action="print" title="${escapeHtml(t('print.print'))}" ${picked.length ? '' : 'disabled'}>${icon('print')}<span>${escapeHtml(t('print.print'))}</span></button>
       ${button('close', t('print.close'), 'close')}`,
   });
   // @page size follows the page setup.
@@ -744,26 +1044,42 @@ function fitPreview() {
 }
 
 function savePrintOptions() {
-  const { range, layers, selectedOnly, ...setup } = state.print;
+  // What to print belongs to this job; the page setup is kept for the next one.
+  const { range, layers, selectedOnly, pageRange, pageFrom, pageTo, ...setup } = state.print;
   try { globalThis.localStorage?.setItem(PRINT_KEY, JSON.stringify(setup)); } catch { /* ignore */ }
 }
 
 function changePrint(patch) {
-  state.print = { ...printSetup(), ...patch };
-  state.page = 0;
+  const before = printSetup();
+  patch = { ...patch };
+  // A document keeps its own orientation (portrait by default), header and footer.
+  if (state.params.doc) for (const key of DOC_OWN) if (key in patch) { patch[docKey(key)] = patch[key]; delete patch[key]; }
+  for (const key of ['pagesPerSide', 'docTextScale', 'docImageSize']) if (key in patch) patch[key] = Number(patch[key]);
+  // A width or height of its own makes the paper "custom", starting from the paper in use.
+  if (('paperWidth' in patch || 'paperHeight' in patch) && before.paper !== 'custom') patch = { ...paperToFields(paperOf(before)), ...patch, paper: 'custom' };
+  if (patch.paper === 'custom' && before.paper !== 'custom' && !('paperWidth' in patch)) patch = { ...paperToFields(paperOf(before)), ...patch };
+  // One side's margin of its own makes the margins "custom", starting from the ones in use.
+  const side = MARGIN_SIDES.some(([key]) => key in patch);
+  if ((side || patch.margin === 'custom') && before.margin !== 'custom') {
+    const m = pageMargins({ ...before, margin: before.margin }, pageSize(printView(before)));
+    patch = { marginTop: m.top, marginBottom: m.bottom, marginLeft: m.left, marginRight: m.right, ...patch, margin: 'custom' };
+  }
+  // Moving the preview page keeps the "page in the preview" choice; other changes start at page 1.
+  const keepPage = Object.keys(patch).every((key) => ['pageRange', 'pageFrom', 'pageTo', 'copies', 'collate', 'duplex', 'colorMode', 'pagesPerSide', 'printer'].includes(key));
+  state.print = { ...before, ...patch };
+  if (!keepPage) state.page = 0;
   savePrintOptions();
   render();
 }
 
+const paperToFields = (paper) => ({ paperWidth: paper.width, paperHeight: paper.height });
+
 async function doPrint() {
   try {
-    const layout = printLayout();
+    const layout = state.params.doc ? state.docPrint?.layout : printLayout();
+    if (!layout) return;
     const options = printSetup();
-    const job = {
-      printer: state.printers?.printers?.includes(options.printer) ? options.printer : '',
-      copies: Math.max(1, Math.min(99, Math.round(options.copies ?? 1))),
-      widthMm: layout.size.width, heightMm: layout.size.height,
-    };
+    const job = { ...printJob(options, layout.size), pages: pickPages(layout.pages.length, options, state.page).map((i) => i + 1) };
     if (window.__mycadPrintHook) window.__mycadPrintHook(layout, job);
     else if (state.printers?.printers?.length) await native.printDirect(job);
     else await native.printWindow();
@@ -771,6 +1087,242 @@ async function doPrint() {
   } catch (error) {
     action('report-error', { titleKey: 'error.print', message: native.errorText(error), context: 'print' });
   }
+}
+
+// ───────────────────────── print: a help document (params.doc = { kind, lang }, from a document window)
+
+const MM = 96 / 25.4;
+/** Space for the header or the footer line, inside the margins (mm). */
+const DOC_HEAD = 7;
+const DOC_FOOT = 8;
+
+/** The document's sheet: paper, its own orientation, the four margins, and room for header and footer. */
+function docGeometry(options) {
+  const view = printView(options);
+  const size = pageSize({ ...options, orientation: view.orientation ?? 'portrait' });
+  const margins = pageMargins(options, size);
+  const foot = footerParts(view, { title: 'x', date: 'x' });
+  const head = view.headerText ? DOC_HEAD : 0;
+  const footer = foot.left || foot.center || foot.right ? DOC_FOOT : 0;
+  return {
+    size, margins, head, footer,
+    innerW: size.width - margins.left - margins.right,
+    innerH: size.height - margins.top - margins.bottom - head - footer,
+  };
+}
+
+/** The page's <main>: its HTML, pictures with full addresses (loaded at once), no scripts. */
+async function loadPrintDoc(doc) {
+  // doc/ beside the app's page (dev server and build alike), as the document window shows it.
+  const name = docFile(doc.kind, doc.lang);
+  const base = new URL(`doc/${name}`, document.baseURI).href;
+  const response = await fetch(base, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`doc/${name}: ${response.status}`);
+  const text = await response.text();
+  const page = new DOMParser().parseFromString(text, 'text/html');
+  const main = page.querySelector('main') ?? page.body;
+  for (const img of main.querySelectorAll('img')) {
+    img.setAttribute('src', new URL(img.getAttribute('src'), base).href);
+    img.removeAttribute('loading');
+  }
+  for (const element of main.querySelectorAll('script, style')) element.remove();
+  return { title: main.querySelector('h1')?.textContent.trim() || page.title, html: main.innerHTML };
+}
+
+/** Text size and picture width of the printed document, as CSS variables. */
+const docStyle = (options) => `--docp-scale:${(Number(options.docTextScale) || 100) / 100};--docp-image-width:${Number(options.docImageSize) || 100}%`;
+
+/**
+ * The document on sheets: its blocks are laid out at the sheet's text width, then put on pages by
+ * their measured heights. A heading stays with what follows it; a table or list fills the rest of a
+ * page and goes on over the next (a table repeats its head, a numbered list keeps counting); a
+ * picture is never taller than most of a page.
+ */
+async function paginateDoc(content, options) {
+  const g = docGeometry(options);
+  const pageHeight = g.innerH * MM - 4;
+  const measure = document.createElement('div');
+  measure.className = 'docp docp-measure';
+  measure.style.cssText = docStyle(options);
+  measure.style.width = `${g.innerW * MM}px`;
+  measure.style.setProperty('--docp-max-image', `${Math.floor(pageHeight * 0.8)}px`);
+  measure.innerHTML = content.html;
+  if (options.docImages === false) for (const element of measure.querySelectorAll('figure, img')) element.remove();
+  document.body.append(measure);
+  await Promise.all([...measure.querySelectorAll('img')].map((img) => (img.complete ? null : new Promise((done) => { img.onload = done; img.onerror = done; }))));
+  const heightOf = (el) => { const style = getComputedStyle(el); return el.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom); };
+  const pieces = [];
+  for (const block of [...measure.children]) {
+    const h = heightOf(block);
+    if (block.matches('table') && block.tBodies[0]?.rows.length > 1) {
+      const head = block.tHead ? block.tHead.outerHTML : '';
+      const parts = [...block.tBodies[0].rows].map((tr) => ({ html: tr.outerHTML, h: tr.getBoundingClientRect().height }));
+      const overhead = Math.max(0, h - parts.reduce((sum, part) => sum + part.h, 0));
+      pieces.push({ html: block.outerHTML, h, parts, overhead, open: () => `<table>${head}<tbody>`, close: '</tbody></table>' });
+    } else if (block.matches('ul, ol') && block.children.length > 1) {
+      const tag = block.tagName.toLowerCase();
+      const start = Number(block.getAttribute('start')) || 1;
+      const parts = [...block.children].map((li) => ({ html: li.outerHTML, h: heightOf(li) }));
+      const overhead = Math.max(0, h - parts.reduce((sum, part) => sum + part.h, 0));
+      pieces.push({ html: block.outerHTML, h, parts, overhead, open: (i) => (tag === 'ol' ? `<ol start="${start + i}">` : '<ul>'), close: `</${tag}>` });
+    } else {
+      pieces.push({ html: block.outerHTML, h, heading: /^H[1-4]$/.test(block.tagName) });
+    }
+  }
+  measure.remove();
+  const pages = [];
+  let page = [];
+  let used = 0;
+  const flush = () => { if (page.length) pages.push(page.join('')); page = []; used = 0; };
+  pieces.forEach((piece, i) => {
+    if (piece.parts && used + piece.h > pageHeight) {
+      // Rows or items fill what is left of the page, then go on over the next pages.
+      let k = 0;
+      while (k < piece.parts.length) {
+        const take = [];
+        let h = piece.overhead;
+        while (k < piece.parts.length && (used + h + piece.parts[k].h <= pageHeight || (!take.length && !page.length))) { h += piece.parts[k].h; take.push(piece.parts[k]); k += 1; }
+        if (!take.length) { flush(); continue; }
+        page.push(piece.open(k - take.length) + take.map((part) => part.html).join('') + piece.close);
+        used += h;
+        if (k < piece.parts.length) flush();
+      }
+      return;
+    }
+    const next = pieces[i + 1];
+    // A heading moves to the next page when the start of what follows would not fit beside it.
+    const first = next?.parts ? next.overhead + next.parts[0].h : Math.min(next?.h ?? 0, pageHeight / 3);
+    const need = piece.heading && next ? piece.h + first : piece.h;
+    if (page.length && used + need > pageHeight) flush();
+    page.push(piece.html);
+    used += piece.h;
+  });
+  flush();
+  const view = printView(options);
+  return {
+    pages, size: g.size, margins: g.margins, head: g.head, footer: g.footer, title: content.title,
+    style: docStyle(options), headerText: view.headerText ?? '', foot: { footerTitle: view.footerTitle, footerPages: view.footerPages, footerDate: view.footerDate },
+  };
+}
+
+/** One sheet of the document (preview and printing). */
+function docSheet(layout, html, index) {
+  const { size, margins: m } = layout;
+  const foot = footerParts(layout.foot, { title: layout.title, number: index + 1, total: layout.pages.length, date: new Date().toLocaleDateString() });
+  return `<div class="doc-sheet" style="width:${size.width}mm;height:${size.height}mm;padding:${m.top + layout.head}mm ${m.right}mm ${m.bottom + layout.footer}mm ${m.left}mm">
+    ${layout.head ? `<div class="doc-head" style="left:${m.left}mm;right:${m.right}mm;top:${m.top}mm">${escapeHtml(layout.headerText)}</div>` : ''}
+    <div class="docp docp-page" style="${layout.style}">${html}</div>
+    ${layout.footer ? `<div class="doc-foot" style="left:${m.left}mm;right:${m.right}mm;bottom:${m.bottom}mm"><span>${escapeHtml(foot.left)}</span><span>${escapeHtml(foot.center)}</span><span>${escapeHtml(foot.right)}</span></div>` : ''}
+  </div>`;
+}
+
+/** The document is loaded once, and laid out again when the page setup changes. */
+function docPrintLayout(options) {
+  const p = state.params;
+  const which = `${p.doc.kind}|${p.doc.lang}`;
+  const dp = state.docPrint ?? (state.docPrint = {});
+  if (dp.which !== which) Object.assign(dp, { which, content: null, loading: false, layout: null, laying: null, error: null });
+  if (dp.error) return null;
+  if (!dp.content) {
+    if (!dp.loading) {
+      dp.loading = true;
+      loadPrintDoc(p.doc).then((content) => { dp.content = content; render(); }).catch((error) => { dp.error = native.errorText(error); render(); });
+    }
+    return null;
+  }
+  const view = printView(options);
+  const g = docGeometry(options);
+  const key = JSON.stringify([g.size, g.margins, g.head, g.footer, view.headerText, view.footerTitle, view.footerPages, view.footerDate, options.docTextScale, options.docImages, options.docImageSize]);
+  if (dp.layout?.key !== key) {
+    if (dp.laying !== key) {
+      dp.laying = key;
+      paginateDoc(dp.content, options).then((layout) => {
+        if (dp.laying !== key) return;
+        dp.layout = { key, ...layout };
+        state.page = Math.max(0, Math.min(state.page, layout.pages.length - 1));
+        render();
+      }).catch((error) => { dp.error = native.errorText(error); render(); });
+    }
+    if (!dp.layout) return null;
+  }
+  return dp.layout;
+}
+
+function renderDocPrint() {
+  const options = printSetup();
+  const view = printView(options);
+  const p = state.params;
+  const info = DOC_KINDS[p.doc.kind];
+  const layout = docPrintLayout(options);
+  const laying = Boolean(state.docPrint?.laying && state.docPrint.layout?.key !== state.docPrint.laying);
+  const pages = layout?.pages ?? [];
+  state.page = Math.max(0, Math.min(state.page, pages.length - 1));
+  const picked = pickPages(pages.length, options, state.page);
+  const orientation = view.orientation ?? 'portrait';
+  const size = docGeometry(options).size;
+  const lang = p.doc.lang === 'en' ? 'English' : '한국어';
+  const message = state.docPrint?.error ? `${icon('warning')}<span>${escapeHtml(state.docPrint.error)}</span>` : `${icon('refresh')}<span>${escapeHtml(t('print.docLoading'))}</span>`;
+  const tab = state.printTab ?? 'general';
+  const summary = layout ? t('print.pickedSummary', { picked: picked.length, pages: pages.length, sheets: picked.length * Math.max(1, options.copies ?? 1) }) : t('print.docLoading');
+  const panes = {
+    general: () => `${printerSection(options)}
+        ${printSection(info.glyph, t('print.document'), [
+          row(info.glyph, t('print.document'), `<span class="muted" id="print-doc-name">${escapeHtml(`${layout?.title ?? t(info.title)} · ${lang}`)}</span>`),
+        ])}
+        ${pagesSection(options, pages.length, summary)}`,
+    page: () => `${paperSection(options, orientation)}
+        ${marginsSection(options, size)}
+        ${printSection('font', t('print.content'), [
+          row('font', t('print.textScale'), numberField('print:docTextScale', options.docTextScale ?? 100, 60, 160, 5, '', t('print.textScale'))),
+          printCheck('docImages', t('print.images'), 'image', options.docImages !== false),
+          row('scale', t('print.imageSize'), stepperHtml({ key: 'print:docImageSize', value: options.docImageSize ?? 100, min: 20, max: 100, step: 5, label: t('print.imageSize'), disabled: options.docImages === false })),
+        ])}`,
+    header: () => headerSections(view),
+  };
+  root.innerHTML = frame({
+    glyph: 'print', title: `${t('print.title')} — ${t(info.title)}`,
+    body: `<div class="print-view">
+      <div class="print-options" data-print-pane="${tab}">
+        ${printTabsHtml()}
+        <div class="print-column">${(panes[tab] ?? panes.general)()}</div>
+      </div>
+      <div class="print-preview" id="print-preview">
+        ${layout && pages.length && !laying ? `<div class="preview-stage doc-stage ${picked.includes(state.page) ? '' : 'not-printed'}">${docSheet(layout, pages[state.page], state.page)}</div>` : `<div class="preview-empty">${message}</div>`}
+      </div>
+    </div>
+    <div class="print-sheet" aria-hidden="true">${layout ? picked.map((i) => `<div class="print-page">${docSheet(layout, pages[i], i)}</div>`).join('') : ''}</div>`,
+    foot: `<button class="icon-button" data-action="page" data-value="-1" title="${escapeHtml(t('print.prev'))}" aria-label="${escapeHtml(t('print.prev'))}" ${state.page <= 0 ? 'disabled' : ''}>${icon('chevronLeft')}</button>
+      <span class="page-number" id="page-number">${escapeHtml(pages.length ? t('print.page', { n: state.page + 1, total: pages.length }) : '…')}</span>
+      <button class="icon-button" data-action="page" data-value="1" title="${escapeHtml(t('print.next'))}" aria-label="${escapeHtml(t('print.next'))}" ${state.page >= pages.length - 1 ? 'disabled' : ''}>${icon('chevronRight')}</button>
+      <span class="muted" id="page-size">${escapeHtml(`${PAPERS[options.paper] ? options.paper : t('print.paper.custom')} · ${t(`print.${orientation}`)} · ${Math.round(size.width * 10) / 10}×${Math.round(size.height * 10) / 10} mm`)}</span>
+      <span class="grow"></span>
+      <button class="button primary" data-action="print" title="${escapeHtml(t('print.print'))}" ${layout && picked.length && !laying ? '' : 'disabled'}>${icon('print')}<span>${escapeHtml(t('print.print'))}</span></button>
+      ${button('close', t('print.close'), 'close')}`,
+  });
+  let style = document.querySelector('#page-style');
+  if (!style) { style = document.createElement('style'); style.id = 'page-style'; document.head.append(style); }
+  // A hair under the paper's height: a sheet exactly as tall as the page can round over it and print an empty page.
+  style.textContent = `@page { size: ${size.width}mm ${size.height}mm; margin: 0; } .print-page { height: ${size.height - 0.5}mm; overflow: hidden; }`;
+  fitDocPreview();
+  ready();
+}
+
+/** Scales the preview sheet to fit the preview area. */
+function fitDocPreview() {
+  const area = root.querySelector('#print-preview');
+  const stage = area?.querySelector('.doc-stage');
+  const sheet = stage?.querySelector('.doc-sheet');
+  if (!sheet) return;
+  // The stage keeps the sheet's own size and is scaled as a whole, centred in the area.
+  const box = area.getBoundingClientRect();
+  const w = sheet.offsetWidth;
+  const h = sheet.offsetHeight;
+  const scale = Math.min((box.width - 24) / w, (box.height - 24) / h);
+  stage.style.width = `${w}px`;
+  stage.style.height = `${h}px`;
+  stage.style.transform = `scale(${scale})`;
+  stage.style.left = `${Math.round((box.width - w * scale) / 2)}px`;
+  stage.style.top = `${Math.round((box.height - h * scale) / 2)}px`;
 }
 
 // ───────────────────────── menu
@@ -2158,7 +2710,7 @@ root.addEventListener('change', (event) => {
 // ───────────────────────── events
 
 root.addEventListener('click', async (event) => {
-  const target = event.target.closest('[data-action], [data-setting], .menu-item, [data-print-orientation], [data-theme-group], [data-pick-theme], [data-part-kind], [data-part-category], [data-part-view], [data-array-mode], [data-stl-scope], [data-stl-ascii], [data-solid-kind], [data-solid-axis], [data-coverage-filter], [data-solid-choice], [data-opening-choice], [data-opening-add], [data-opening-remove], [data-opening-pick], [data-solid-tab], [data-layer-add], [data-layer-move], [data-layer-remove], [data-edge-pick], [data-edge-mode], [data-bim-action], [data-check-focus], [data-cam-op], [data-cam-side], [data-fem3d-fixed], [data-addon-install], [data-addon-run], [data-addon-remove], [data-addon-update], [data-addon-url], [data-cam-shape], [data-cam-direction], [data-cam-view], [data-cam-sim], [data-fem-section], [data-sheet-cell], [data-sheet-page], [data-sheet-cmd]');
+  const target = event.target.closest('[data-action], [data-setting], .menu-item, [data-print-orientation], [data-print-tab], [data-theme-group], [data-pick-theme], [data-part-kind], [data-part-category], [data-part-view], [data-array-mode], [data-stl-scope], [data-stl-ascii], [data-solid-kind], [data-solid-axis], [data-coverage-filter], [data-solid-choice], [data-opening-choice], [data-opening-add], [data-opening-remove], [data-opening-pick], [data-solid-tab], [data-layer-add], [data-layer-move], [data-layer-remove], [data-edge-pick], [data-edge-mode], [data-bim-action], [data-check-focus], [data-cam-op], [data-cam-side], [data-fem3d-fixed], [data-addon-install], [data-addon-run], [data-addon-remove], [data-addon-update], [data-addon-url], [data-cam-shape], [data-cam-direction], [data-cam-view], [data-cam-sim], [data-fem-section], [data-sheet-cell], [data-sheet-page], [data-sheet-cmd]');
   if (!target || target.disabled) return undefined;
   if (target.classList.contains('menu-item')) {
     if (target.dataset.sub !== undefined) return openSubmenu(Number(target.dataset.sub));
@@ -2171,6 +2723,7 @@ root.addEventListener('click', async (event) => {
     return update({ [key]: typeof s()[key] === 'number' ? Number(raw) : raw });
   }
   if (target.dataset.printOrientation) return changePrint({ orientation: target.dataset.printOrientation });
+  if (target.dataset.printTab) { state.printTab = target.dataset.printTab; return render(); }
   if (target.dataset.themeGroup) { state.themeGroup = target.dataset.themeGroup; return render(); }
   if (target.dataset.pickTheme) { pickerDone = true; return close({ theme: target.dataset.pickTheme }); }
   if (target.dataset.partCategory) {
@@ -2314,7 +2867,7 @@ root.addEventListener('click', async (event) => {
   switch (target.dataset.action) {
     case 'close':
       if (kind === 'menu') return chooseMenu(null);
-      return close(kind === 'confirm' ? { choice: 'cancel' } : null);
+      return close(kind === 'confirm' || kind === 'welcome' ? { choice: 'cancel' } : null);
     case 'tab':
       state.tab = value;
       return render();
@@ -2341,6 +2894,24 @@ root.addEventListener('click', async (event) => {
     case 'clear-recent':
       storeRecent(globalThis.localStorage, []);
       return render();
+    case 'pkg-install':
+      return installPackage(value);
+    case 'pkg-remove':
+      return removePackage(value);
+    case 'packages-install-basic':
+      return installBasicPackages();
+    case 'packages-remove-all': {
+      if (!state.packages?.status) return undefined;
+      state.packages.error = '';
+      try {
+        if (state.packages.status.calculix.installed) await native.packageRemove('calculix');
+        await native.packageRemove('python');
+      } catch (error) { state.packages.error = native.errorText(error); }
+      return refreshPackages();
+    }
+    case 'packages-folder':
+      try { await native.openPackagesFolder(); } catch (error) { if (state.packages) { state.packages.error = native.errorText(error); render(); } }
+      return undefined;
     case 'copy-error':
       try {
         await copyText(errorReport());
@@ -2528,7 +3099,7 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     if (kind === 'menu') chooseMenu(null);
     else if (kind === 'tutorial') action('tutorial', { tut: 'close' });
-    else if (kind !== 'progress') close(kind === 'confirm' ? { choice: 'cancel' } : null);
+    else if (kind !== 'progress') close(kind === 'confirm' || kind === 'welcome' ? { choice: 'cancel' } : null);
   }
   if (kind === 'menu') {
     if (event.key === 'ArrowDown') { event.preventDefault(); moveMenuFocus(1); }
@@ -2708,7 +3279,7 @@ if (desktop) {
     if (event.origin === location.origin && event.data?.mycadHost) onHostMessage(event.data);
   });
 }
-window.addEventListener('resize', () => { if (kind === 'print') fitPreview(); });
+window.addEventListener('resize', () => { if (kind === 'print') { if (state.params.doc) fitDocPreview(); else fitPreview(); } });
 
 applyLook();
 render();

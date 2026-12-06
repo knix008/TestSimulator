@@ -56,6 +56,10 @@ export function defaultSettings(language = 'ko') {
     restoreSession: true,
     // The start page shows when the program starts (not when it opens files).
     showStartPage: true,
+    /** The welcome popup (tutorial or not) when the program starts on the start page. */
+    showWelcome: true,
+    // Packages (CalculiX, Python packages) download by themselves when needed and at start.
+    autoInstallPackages: true,
     // Start-page backdrop: which CAD scene, how see-through it is (0 solid … 100 hidden),
     // and how fast it moves. 20 is the designed pace; camera and parts are percents of that (100 = as designed).
     startScene: 'gears',
@@ -181,7 +185,7 @@ export function normalizeSettings(raw = {}, language) {
   // BIM_Library: pieces saved from drawings [{ name, entities }].
   s.bimLibrary = Array.isArray(s.bimLibrary) ? s.bimLibrary.filter((item) => item && typeof item.name === 'string' && Array.isArray(item.entities)).slice(-50).map((item) => ({ name: item.name.slice(0, 60), entities: item.entities.slice(0, 500) })) : [];
   s.collapsedSections = Array.isArray(s.collapsedSections) ? [...new Set(s.collapsedSections.filter((id) => typeof id === 'string' && /^[a-zA-Z]{1,20}$/.test(id)))] : [];
-  for (const key of ['showLeftPanel', 'showRightPanel', 'showStatusBar', 'confirmDelete', 'restoreSession', 'showStartPage', 'statusClock', 'showGrid', 'showRulers', 'showScaleBar', 'showBottomPanel', 'snapGrid', 'snapObject', 'ortho', 'showLineWeights', 'crosshair', 'extrude2d']) {
+  for (const key of ['showLeftPanel', 'showRightPanel', 'showStatusBar', 'confirmDelete', 'restoreSession', 'showStartPage', 'showWelcome', 'autoInstallPackages', 'statusClock', 'showGrid', 'showRulers', 'showScaleBar', 'showBottomPanel', 'snapGrid', 'snapObject', 'ortho', 'showLineWeights', 'crosshair', 'extrude2d']) {
     s[key] = typeof s[key] === 'boolean' ? s[key] : base[key];
   }
   s.snapModes = Object.fromEntries(SNAP_MODES.map((mode) => [mode, typeof s.snapModes?.[mode] === 'boolean' ? s.snapModes[mode] : base.snapModes[mode]]));

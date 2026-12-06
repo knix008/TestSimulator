@@ -23,7 +23,8 @@ for (const language of languages) {
   const manifestFile = path.join(dir, 'shots.json');
   const manifest = only && fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : {};
   const L = (o) => o?.[language] ?? o?.en ?? '';
-  const app = await new App().start();
+  // MYCAD_DEV_PORT: when 1450 is taken, a debug build made for another port (TAURI_CONFIG devUrl).
+  const app = await new App({ devPort: Number(process.env.MYCAD_DEV_PORT) || undefined }).start();
   const m = app.main;
   const k = 'window.__mycad';
   const want = (name) => !only || name.startsWith(only);
@@ -51,6 +52,47 @@ for (const language of languages) {
       await sleep(1500);
       await shot('tutorial-practice', language === 'ko' ? '튜토리얼 직접 하기: 할 일과 클릭할 곳(빨간 원)이 표시되고, 해내면 다음 단계로 넘어갑니다' : 'Tutorial, Practice: what to do and where to click (red circles); it moves on when you have done it');
       await m.eval(`(${k}.state.tutorial.close(), 1)`);
+    }
+
+    // The user's guide (doc/UsersGuide*.md): the main window and its parts.
+    if (want('guide-')) {
+      const ko = language === 'ko';
+      const sample = async (file) => {
+        await m.eval(`(${k}.actions.showHome(false), ${k}.actions.openSample('${file}'), 1)`);
+        await m.eval(`Promise.resolve(${k}.state.loading).then(() => 1)`, 60000);
+        await m.eval(`(${k}.actions.zoomFit(), 1)`);
+        await sleep(700);
+      };
+      await sample('07-shaft-assembly.mcad');
+      await m.eval(`(${k}.actions.updateSettings({ showLeftPanel: true, showRightPanel: true, showBottomPanel: true, bottomTab: 'problems' }), 1)`);
+      await sleep(600);
+      await shot('guide-main', ko ? '주 창: 제목 줄(메뉴 · 패널 버튼) · 툴바 · 왼쪽 도구 패널 · 캔버스 · 오른쪽 속성 패널 · 하단 패널(문제 · 스크립트 콘솔) · 상태 표시줄' : 'The main window: title bar (menus, panel buttons), toolbar, tool panel on the left, canvas, properties on the right, bottom panel (problems, script console), status bar');
+      await m.eval(`(${k}.actions.updateSettings({ showLeftPanel: false, showRightPanel: false, showBottomPanel: false }), 1)`);
+      await sleep(600);
+      await shot('guide-folded', ko ? '패널을 접은 모습: 좌우는 좁은 세로 줄(아이콘 + 세로 이름), 하단은 탭 줄만 남습니다' : 'Panels folded: the sides become narrow strips (icon and vertical name), the bottom keeps only its tab row');
+      await m.eval(`(${k}.actions.updateSettings({ showLeftPanel: true, showRightPanel: true, showBottomPanel: false }), 1)`);
+      await sample('21-shaft-detail.mcad');
+      await shot('guide-2d', ko ? '2D 제작 도면: 치수 · 공차 · 표면 거칠기 · 단면, 오른쪽은 선택한 객체의 속성' : 'A 2D production drawing: dimensions, tolerances, surface finish and sections; properties of the selection on the right');
+      await sample('09-solids-showcase.mcad');
+      await m.eval(`${k}.actions.toggle3d(true).then(() => 1)`, 60000);
+      await sleep(2500);
+      await shot('guide-3d', ko ? '3D 보기: 솔리드 · 좌표축 눈금 · 조명(해) · 보기 막대(시점 · 스타일 · 이동/회전 손잡이)' : '3D view: solids, axis ticks, the light (sun) and the view bar (views, styles, move/rotate handle)');
+      await m.eval(`${k}.actions.toggle3d(false).then(() => 1)`, 60000);
+      await sample('18-house-3d.mcad');
+      await m.eval(`${k}.actions.toggle3d(true).then(() => 1)`, 60000);
+      await sleep(3000);
+      await shot('guide-bim', ko ? '건축 (BIM): 벽 · 창 · 문 · 지붕 · 슬래브가 하나의 3D 모델이고, 2D 에서는 같은 모델의 평면도' : 'Architecture (BIM): walls, windows, doors, roof and slabs are one 3D model; in 2D it is the floor plan of the same model');
+      await m.eval(`${k}.actions.toggle3d(false).then(() => 1)`, 60000);
+      await m.eval(`(${k}.actions.updateSettings({ showBottomPanel: false }), 1)`);
+      // Settings › Packages: what can be downloaded, its state, and the buttons.
+      await m.eval(`(${k}.run('settings'), 1)`);
+      const settings = await app.popup('settings');
+      await settings.eval(`(document.querySelector('[data-action="tab"][data-value="packages"]').click(), 1)`);
+      await settings.waitFor(`document.querySelectorAll('.pkg-row').length >= 7`, { timeout: 30000 }).catch(() => {});
+      await sleep(600);
+      await shot('guide-packages', ko ? '설정 › 패키지: CalculiX 와 Python 패키지를 받기 · 다시 설치 · 삭제, 자동 설치 켜기/끄기' : 'Settings › Packages: download, reinstall or delete CalculiX and the Python packages; automatic installs on or off', settings);
+      await m.eval(`window.__TAURI_INTERNALS__.invoke('close_popup', { kind: 'settings' }).then(() => 1)`);
+      await sleep(300);
     }
 
     // Every step of every lesson, run instantly by the tutorial player.

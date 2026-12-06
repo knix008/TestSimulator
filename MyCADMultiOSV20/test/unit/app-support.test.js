@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { addEntity, createDrawing } from '../../src/domain/drawing.js';
-import { defaultPrintOptions, pageSize, pageSvg, paginate, parseScale, scaleLabel, selectContent } from '../../src/domain/print.js';
+import { defaultPrintOptions, footerParts, pageMargins, pageSize, pageSvg, paginate, paperOf, parseScale, pickPages, scaleLabel, selectContent } from '../../src/domain/print.js';
 import { addRecent, MAX_RECENT, removeRecent, loadRecent, storeRecent } from '../../src/domain/recent.js';
 import { defaultSettings, loadSettings, normalizeSettings, STORAGE_KEY, storeSettings } from '../../src/domain/settings.js';
 import { DICTIONARIES, formatBytes, setLanguage, t } from '../../src/i18n.js';
@@ -62,6 +62,32 @@ test('print: fit makes one page per drawing, a fixed scale tiles pages', () => {
   assert.ok(svg.includes('도명') && svg.includes('판'), 'title block with the drawing name');
   const bare = pageSvg(fit.pages[0], fit, { ...options, titleBlock: false, frame: false });
   assert.ok(!bare.includes('도명'));
+});
+
+test('print: detailed page setup (custom paper, each margin, pages, header and footer)', () => {
+  assert.deepEqual(paperOf({ paper: 'custom', paperWidth: 300, paperHeight: 100 }), { width: 300, height: 100 });
+  assert.deepEqual(paperOf({ paper: 'custom', paperWidth: 1, paperHeight: 'x' }), { width: 50, height: 297 }, 'clamped, bad values fall back');
+  assert.deepEqual(pageSize({ paper: 'custom', paperWidth: 300, paperHeight: 100, orientation: 'landscape' }), { width: 100, height: 300 });
+  assert.deepEqual(pageMargins({ margin: 'wide' }), { top: 20, right: 20, bottom: 20, left: 20 });
+  assert.deepEqual(pageMargins({ margin: 'custom', marginTop: 5, marginBottom: 25, marginLeft: 30, marginRight: 0 }), { top: 5, right: 0, bottom: 25, left: 30 });
+  const squeezed = pageMargins({ margin: 'custom', marginTop: 100, marginBottom: 100, marginLeft: 100, marginRight: 100, paper: 'A5' });
+  assert.ok(squeezed.left + squeezed.right <= 148 / 2 + 1e-9, 'half the sheet stays printable');
+  const drawing = createDrawing({ title: '판' });
+  addEntity(drawing, 'rect', { x: 0, y: 0, width: 100, height: 50 });
+  const options = { ...defaultPrintOptions(), margin: 'custom', marginTop: 5, marginBottom: 25, marginLeft: 30, marginRight: 10 };
+  const layout = paginate(selectContent([drawing], 0, options), options);
+  assert.deepEqual(layout.inner, { x: 30, y: 5, width: 297 - 40, height: 210 - 30 });
+  assert.deepEqual(pickPages(5, { pageRange: 'all' }), [0, 1, 2, 3, 4]);
+  assert.deepEqual(pickPages(5, { pageRange: 'current' }, 3), [3]);
+  assert.deepEqual(pickPages(5, { pageRange: 'range', pageFrom: 2, pageTo: 9999 }), [1, 2, 3, 4]);
+  assert.deepEqual(pickPages(5, { pageRange: 'range', pageFrom: 4, pageTo: 2 }), [3], 'to never before from');
+  assert.deepEqual(pickPages(5, { pageRange: 'odd' }), [0, 2, 4]);
+  assert.deepEqual(pickPages(5, { pageRange: 'even' }), [1, 3]);
+  assert.deepEqual(pickPages(0, { pageRange: 'current' }), []);
+  assert.deepEqual(footerParts({ footerTitle: true, footerPages: true }, { title: 'T', number: 2, total: 7, date: 'D' }), { left: 'T', center: '', right: '2 / 7' });
+  const svg = pageSvg(layout.pages[0], layout, { ...options, headerText: '머리글 시험', footerDate: true, footerPages: true }, { date: '2026-12-06' });
+  assert.ok(svg.includes('머리글 시험') && svg.includes('2026-12-06') && svg.includes('1 / 1'));
+  assert.ok(!pageSvg(layout.pages[0], layout, options).includes('머리글'), 'no header unless asked');
 });
 
 test('settings: defaults, repair of bad values, storage', () => {

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use tauri::WebviewWindow;
 
 /// What the print window asks for. Paper sizes are in millimetres, as the sheets are drawn.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrintJob {
     /// Empty: the default printer.
@@ -16,10 +16,31 @@ pub struct PrintJob {
     pub copies: i32,
     pub width_mm: f64,
     pub height_mm: f64,
+    /// Copies one after another (1 2 3, 1 2 3) rather than each page together.
+    #[serde(default = "yes")]
+    pub collate: bool,
+    /// "one", "long" or "short" (the edge two-sided pages turn on); anything else: the printer's own.
+    #[serde(default)]
+    pub duplex: String,
+    /// "color" or "gray"; anything else: the printer's own.
+    #[serde(default)]
+    pub color: String,
+    /// Sheets on one side of the paper: 1, 2, 4, 6, 9 or 16.
+    #[serde(default = "one")]
+    pub pages_per_side: i32,
 }
 
 fn one() -> i32 {
     1
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// What a printer accepts for sheets on one side: the nearest allowed count at or below.
+pub fn pages_per_side(value: i32) -> i32 {
+    [16, 9, 6, 4, 2, 1].into_iter().find(|&n| value >= n).unwrap_or(1)
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -92,6 +113,19 @@ mod platform {
         settings.SetShouldPrintHeaderAndFooter(false)?;
         let more: ICoreWebView2PrintSettings2 = settings.cast()?;
         more.SetCopies(copies)?;
+        more.SetCollation(if job.collate { COREWEBVIEW2_PRINT_COLLATION_COLLATED } else { COREWEBVIEW2_PRINT_COLLATION_UNCOLLATED })?;
+        more.SetDuplex(match job.duplex.as_str() {
+            "one" => COREWEBVIEW2_PRINT_DUPLEX_ONE_SIDED,
+            "long" => COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_LONG_EDGE,
+            "short" => COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_SHORT_EDGE,
+            _ => COREWEBVIEW2_PRINT_DUPLEX_DEFAULT,
+        })?;
+        more.SetColorMode(match job.color.as_str() {
+            "color" => COREWEBVIEW2_PRINT_COLOR_MODE_COLOR,
+            "gray" => COREWEBVIEW2_PRINT_COLOR_MODE_GRAYSCALE,
+            _ => COREWEBVIEW2_PRINT_COLOR_MODE_DEFAULT,
+        })?;
+        more.SetPagesPerSide(pages_per_side(job.pages_per_side))?;
         if !job.printer.is_empty() {
             more.SetPrinterName(PCWSTR(HSTRING::from(job.printer.as_str()).as_ptr()))?;
         }
@@ -190,7 +224,7 @@ mod tests {
 
     #[test]
     fn a4_landscape_in_inches_and_copies_in_range() {
-        let job = PrintJob { printer: String::new(), copies: 5000, width_mm: 297.0, height_mm: 210.0 };
+        let job = PrintJob { printer: String::new(), copies: 5000, width_mm: 297.0, height_mm: 210.0, ..Default::default() };
         let (width, height, copies) = job_values(&job);
         assert!((width - 11.692).abs() < 0.001);
         assert!((height - 8.268).abs() < 0.001);
@@ -203,6 +237,20 @@ mod tests {
         let job: PrintJob = serde_json::from_str(r#"{"widthMm":210,"heightMm":297}"#).unwrap();
         assert_eq!(job.copies, 1);
         assert_eq!(job.printer, "");
+        assert!(job.collate);
+        assert_eq!(job.pages_per_side, 1);
+        assert_eq!(job.duplex, "");
+        let more: PrintJob = serde_json::from_str(r#"{"widthMm":210,"heightMm":297,"collate":false,"duplex":"long","color":"gray","pagesPerSide":4}"#).unwrap();
+        assert!(!more.collate);
+        assert_eq!((more.duplex.as_str(), more.color.as_str(), more.pages_per_side), ("long", "gray", 4));
+    }
+
+    #[test]
+    fn pages_per_side_snaps_to_what_printers_take() {
+        assert_eq!(pages_per_side(0), 1);
+        assert_eq!(pages_per_side(3), 2);
+        assert_eq!(pages_per_side(8), 6);
+        assert_eq!(pages_per_side(40), 16);
     }
 
     #[test]

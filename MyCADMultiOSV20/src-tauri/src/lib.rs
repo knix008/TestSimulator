@@ -1,6 +1,7 @@
 pub mod files;
 pub mod fonts;
 pub mod i18n;
+pub mod packages;
 pub mod printing;
 pub mod save_dialog;
 pub mod window_state;
@@ -16,7 +17,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 
 /// Popup windows. Each is an OS window of its own (label `popup-<kind>`), owned
 /// by the main window: it can sit outside the main window and closes with it.
-const POPUP_KINDS: [&str; 25] = ["settings", "about", "confirm", "error", "progress", "recent", "print", "menu", "theme", "part", "array", "stl", "solid", "coverage", "tutorial", "bim", "check", "cam", "fem", "plate", "fem3d", "addons", "spreadsheet", "form", "viewer"];
+const POPUP_KINDS: [&str; 26] = ["settings", "about", "confirm", "welcome", "error", "progress", "recent", "print", "menu", "theme", "part", "array", "stl", "solid", "coverage", "tutorial", "bim", "check", "cam", "fem", "plate", "fem3d", "addons", "spreadsheet", "form", "viewer"];
 
 #[derive(Default)]
 struct Shared {
@@ -119,9 +120,9 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + 
         .map_err(|error| tr!("작업 실행 실패: {error}", "The task failed: {error}"))?
 }
 
-/// "MyCAD V1.0" — shown in the title bar of every window (major.minor of the package version).
+/// "MyCAD V1.0.2" — shown in the title bar of every window (the whole package version).
 fn app_title(info: &tauri::PackageInfo) -> String {
-    format!("MyCAD V{}.{}", info.version.major, info.version.minor)
+    format!("MyCAD V{}", info.version)
 }
 
 #[derive(Serialize)]
@@ -273,16 +274,54 @@ fn allow_background(app: AppHandle, path: PathBuf) -> bool {
     path.is_file() && app.asset_protocol_scope().allow_file(&path).is_ok()
 }
 
+// ───────────────────────── packages (CalculiX, Python packages): src/packages.rs
+
+#[tauri::command]
+fn packages_status(app: AppHandle) -> Result<serde_json::Value, String> {
+    packages::status(&app)
+}
+
+/// "calculix", or a Python wheel (file name + SHA-256 from Pyodide's lock file).
+#[tauri::command]
+async fn package_install(app: AppHandle, id: String, file: Option<String>, sha256: Option<String>) -> Result<(), String> {
+    blocking(move || match (id.as_str(), file, sha256) {
+        ("calculix", _, _) => packages::install_calculix(&app),
+        ("python", Some(file), Some(sha256)) => packages::install_wheel(&app, &file, &sha256),
+        _ => Err(tr!("모르는 패키지입니다: {id}", "Unknown package: {id}")),
+    })
+    .await
+}
+
+/// "calculix", "python" (every wheel) or one wheel's file name.
+#[tauri::command]
+async fn package_remove(app: AppHandle, id: String) -> Result<(), String> {
+    blocking(move || packages::remove(&app, &id)).await
+}
+
+#[tauri::command]
+fn open_packages_folder(app: AppHandle) -> Result<String, String> {
+    let dir = packages::dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    if std::env::var_os("MYCAD_NO_OPEN").is_none() {
+        open_with_system(&dir)?;
+    }
+    Ok(dir.to_string_lossy().into_owned())
+}
+
 // ───────────────────────── CalculiX (FEM of solids)
 
 /// Where CalculiX (ccx) is: a path given, the CCX variable, next to FreeCADCmd
 /// (FREECAD_CMD), the usual FreeCAD installs (FreeCAD ships ccx), or the PATH.
 #[tauri::command]
-fn ccx_locate(hint: Option<String>) -> Option<String> {
+fn ccx_locate(app: AppHandle, hint: Option<String>) -> Option<String> {
     let exe = if cfg!(windows) { "ccx.exe" } else { "ccx" };
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(h) = hint.filter(|h| !h.is_empty()) {
         candidates.push(PathBuf::from(h));
+    }
+    // The one MyCAD installed itself (Settings › Packages) comes before any other.
+    if let Some(own) = packages::calculix_path(&app) {
+        candidates.push(own);
     }
     if let Ok(v) = std::env::var("CCX") {
         candidates.push(PathBuf::from(v));
@@ -596,6 +635,13 @@ fn install_panic_hook(app: &AppHandle) {
     }));
 }
 
+/// Whether the welcome popup may open at start: test runs set MYCAD_NO_WELCOME=1
+/// (the welcome test starts the app again with MYCAD_NO_WELCOME=0).
+#[tauri::command]
+fn welcome_allowed() -> bool {
+    std::env::var("MYCAD_NO_WELCOME").map_or(true, |v| v != "1")
+}
+
 /// Test hook for the serious-error popup (only with MYCAD_TEST_COMMANDS set).
 #[tauri::command]
 async fn raise_test_panic() -> Result<(), String> {
@@ -633,6 +679,61 @@ fn tutorial_document(app: AppHandle, name: String) -> Result<PathBuf, String> {
             .map_err(|error| tr!("문서를 열 수 없습니다: {error}", "Could not open the document: {error}"))?;
     }
     Ok(path)
+}
+
+/// Document windows (label `doc-<kind>`): the user's guide and the tutorial document (src/viewer.js).
+/// Ordinary resizable windows with the system title bar, not owned by the main window (they can go
+/// behind it and have their own taskbar button); the app still ends with the main window.
+const DOC_KINDS: &[&str] = &["guide", "tutorial"];
+
+/// Opens the document window of `kind`, or brings it back when it is already open. The page shows
+/// it once drawn (popup_ready); its place and size are remembered (window-state.doc-<kind>.json).
+#[tauri::command]
+async fn open_doc_window(app: AppHandle, kind: String, title: String, width: f64, height: f64, dark: Option<bool>) -> Result<(), String> {
+    if !DOC_KINDS.contains(&kind.as_str()) {
+        return Err(format!("unknown document {kind}"));
+    }
+    static CREATING: Mutex<()> = Mutex::new(());
+    let _guard = CREATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let label = format!("doc-{kind}");
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let state_path = window_state::state_file(&app).map(|path| path.with_file_name(format!("window-state.{label}.json")));
+    let placement = state_path.as_deref().and_then(|path| window_state::saved_placement(&app, path));
+    let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+        .title(title)
+        .decorations(true)
+        .resizable(true)
+        .maximizable(true)
+        .minimizable(true)
+        .min_inner_size(640.0, 420.0)
+        .theme(dark.map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light }))
+        .visible(false)
+        .additional_browser_args(BROWSER_ARGS);
+    let builder = match placement {
+        Some((state, scale)) => builder
+            .position(f64::from(state.x) / scale, f64::from(state.y) / scale)
+            .inner_size(f64::from(state.width) / scale, f64::from(state.height) / scale)
+            .maximized(state.maximized),
+        None => builder.inner_size(width.clamp(640.0, 4000.0), height.clamp(420.0, 3000.0)).center(),
+    };
+    let window = builder.build().map_err(|error| error.to_string())?;
+    if let Some(path) = state_path {
+        window_state::track(&window, path);
+    }
+    // Shown by the page once drawn; if the page never says so (a load error), shown anyway.
+    let late = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        if !late.is_visible().unwrap_or(true) {
+            let _ = late.show();
+        }
+    });
+    Ok(())
 }
 
 /// Opens a page of the user documentation (doc/<name>, e.g. Tutorial.html) in
@@ -775,6 +876,8 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_dialog::init())
+        // The page's Python loads its packages from the package folder (packages::serve).
+        .register_uri_scheme_protocol("mycadpkg", |context, request| packages::serve(context.app_handle(), request.uri().path()))
         .manage(AppState::default())
         .setup(|app| {
             install_panic_hook(app.handle());
@@ -832,6 +935,10 @@ pub fn run() {
             allow_background,
             list_fonts,
             ccx_locate,
+            packages_status,
+            package_install,
+            package_remove,
+            open_packages_folder,
             ccx_run,
             clipboard_write,
             clipboard_read,
@@ -843,6 +950,8 @@ pub fn run() {
             close_popup,
             print_window,
             list_printers,
+            welcome_allowed,
+            open_doc_window,
             print_direct,
             print_pages_to_pdf,
             quit_app,

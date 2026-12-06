@@ -86,7 +86,8 @@ html.is-popup #app { min-width: 0; display: block; opacity: 1; }
   border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer; color: var(--text);
 }
 .tool-button .icon { width: 20px; height: 20px; }
-.tool-button .flag { width: 22px; height: 15px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.flag { display: inline-block; flex: none; width: 21px; height: 14px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); vertical-align: middle; }
+.segment .flag { margin-right: 6px; }
 .tool-button:hover:not(:disabled) { background: var(--hover); border-color: var(--border); }
 .tool-button.active { background: var(--hover); color: var(--accent); border-color: var(--accent); }
 .tool-button:disabled { opacity: 0.38; cursor: default; }
@@ -144,6 +145,8 @@ html.is-popup #app { min-width: 0; display: block; opacity: 1; }
 /* "<" ">" always sit at the right end of the tab row (enabled when the tabs overflow). */
 .tab-nav { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding-left: 6px; border-left: 1px solid var(--border); flex: none; }
 #tabs { flex: none; }
+/* The start page has no tab row (the home button in the menu bar opens it; the drawings come back with their tabs). */
+.home #tabs { display: none; }
 .tab-scroll:disabled { opacity: 0.35; cursor: default; }
 
 /* workspace */
@@ -502,6 +505,11 @@ kbd { min-width: 130px; font-family: Consolas, Menlo, monospace; font-size: 0.82
 .about-version { font-size: 0.7em; color: var(--accent); }
 .about-tagline { color: var(--muted); margin: 2px 0 6px; }
 .about-description { margin: 0; line-height: 1.55; white-space: normal; font-size: 0.92em; }
+.about-icon.small { width: 72px; height: 72px; }
+.welcome-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.welcome-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.welcome-again { display: flex; align-items: center; gap: 8px; margin: 12px 0 2px; padding-top: 10px; border-top: 1px solid var(--border); color: var(--muted); cursor: pointer; width: fit-content; }
+.welcome-again input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .about-section { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; font-size: 0.82em; color: var(--accent); text-transform: uppercase; }
 .about-section .icon { width: 15px; height: 15px; }
 .about-table { display: grid; grid-template-columns: 170px minmax(0, 1fr); margin: 0; }
@@ -550,22 +558,23 @@ kbd { min-width: 130px; font-family: Consolas, Menlo, monospace; font-size: 0.82
 
 /* print preview */
 .popup-print .popup-body { padding: 0; }
-.print-view { display: grid; grid-template-columns: 600px minmax(0, 1fr); height: 100%; }
-/* Everything at once, no tabs: two columns of titled sections (as in MyUMLMaker). */
-.print-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-content: start; padding: 8px 14px; border-right: 1px solid var(--border); overflow: hidden; background: var(--panel); }
+.print-view { display: grid; grid-template-columns: 410px minmax(0, 1fr); height: 100%; }
+/* Everything at once, no tabs: one column of titled sections (printer, range or document, page setup, output). */
+.print-options { display: flex; flex-direction: column; gap: 8px; padding: 8px 14px; border-right: 1px solid var(--border); overflow: hidden; background: var(--panel); --label-width: 118px; }
 .print-column { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.print-tabs { display: flex; width: 100%; flex: none; margin: 2px 0 2px; }
+.print-tabs .segment { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 6px; }
+.print-tabs .segment .icon { width: 15px; height: 15px; }
+.print-options input.wide { width: 100%; box-sizing: border-box; }
+.print-preview .not-printed { opacity: 0.4; }
 .print-section > h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0 2px; padding-bottom: 3px; border-bottom: 1px solid var(--border); font-size: 0.92em; color: var(--muted); }
 .print-section > h3 .icon { width: 15px; height: 15px; }
-.print-options .row { min-height: 28px; }
-/* Label above its control (selects, steppers, text); switches stay on the label's line. */
-.print-options .row:has(> .row-label):not(:has(.switch-wrap)) { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 3px 0; }
-.print-options .row:has(> .row-label):has(.switch-wrap) { display: flex; justify-content: space-between; }
-.print-options .row:has(.switch-wrap) .row-control { flex: none; }
+.print-options .row { min-height: 32px; }
 .print-options .row-label { min-width: 0; font-size: 0.92em; }
 .print-options .row-control > .segmented { display: flex; width: 100%; }
 .print-options .segmented .segment { flex: 1; justify-content: center; padding: 4px 6px; }
 .print-options select { width: 100%; max-width: none; }
-.print-options .row .muted { white-space: normal; }
+.print-options .row .muted { white-space: normal; line-height: 1.35; }
 .print-options .radio-row span { display: inline-flex; align-items: center; gap: 6px; }
 .print-options .chip-checks { padding-left: 0; }
 .radio-row { justify-content: flex-start; cursor: pointer; }
@@ -870,11 +879,10 @@ html.popup-kind-menu, html.popup-kind-menu body { background: var(--surface); }
 .radio-row > input[type="radio"], .radio-row > input[type="checkbox"] { width: 16px; height: 16px; margin: 0; flex: none; }
 .radio-row { gap: 8px; }
 
-/* ───────── start page (the house tab) ───────── */
+/* ───────── start page (the Home button; no tab row) ───────── */
 .start-page { position: absolute; inset: 0; z-index: 6; overflow: auto; background: var(--canvas); color: var(--text); }
 .start-page[hidden] { display: none; }
 #app.home .command-bar { visibility: hidden; }
-.tab-home .icon { color: var(--accent); }
 /* ───────── start page (MyUMLMaker style): a moving 3D background behind a board of translucent, movable cards */
 .start-inner { --start-card-alpha: 80%; max-width: 1320px; margin: 0 auto; padding: 14px 22px 16px; display: flex; flex-direction: column; gap: 10px; }
 .start-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
@@ -1039,6 +1047,8 @@ html.popup-kind-menu, html.popup-kind-menu body { background: var(--surface); }
 .menubar-home:hover .icon, .menubar-home.active .icon { color: var(--accent); }
 .menubar-home.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .popup-settings .tabs { flex-wrap: wrap; }
+/* Settings: tabs on one line, labels whole (no "…"), no scroll bars in any tab, in either language. */
+.popup-settings { --label-width: 320px; }
 .popup-settings .settings-page { height: 100%; overflow: auto; }
 .start-scene-label { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-weight: 600; }
 .start-scene-label .icon { width: 16px; height: 16px; color: var(--accent); }
@@ -1048,8 +1058,9 @@ html.popup-kind-menu, html.popup-kind-menu body { background: var(--surface); }
 .start-scene span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .start-scene:hover { background: var(--hover); }
 .start-scene.active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
-.start-motion-note { margin: 8px 0 0; color: var(--muted); font-size: 0.86em; white-space: normal; }
-.settings-start .start-reset { border-bottom: 0; }
+.start-motion-note { margin: 0; flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: 0.86em; white-space: normal; }
+.settings-start .start-reset { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.settings-start .start-reset > button { flex: none; }
 .menubar-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
 
 /* An error report inside the main window (when its popup window cannot open). */
@@ -1271,3 +1282,58 @@ html.popup-kind-menu, html.popup-kind-menu body { background: var(--surface); }
 .bottom-panel.collapsed { min-height: 0; height: auto; }
 .bottom-panel.collapsed .bottom-body, .bottom-panel.collapsed .bottom-splitter { display: none; }
 .bottom-panel.collapsed .bottom-tabs { border-bottom: 0; }
+
+/* ───────────────────────── document windows (src/viewer.js): user's guide, tutorial document */
+html.is-viewer, html.is-viewer body { height: 100%; margin: 0; overflow: hidden; background: var(--surface); }
+html.is-viewer #app { min-width: 0; display: block; height: 100vh; opacity: 1; }
+.viewer { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
+.viewer-bar { display: flex; align-items: center; gap: 8px; min-height: var(--head-row, 40px); padding: 5px 10px; border-bottom: 1px solid var(--border); background: var(--panel); flex-wrap: nowrap; overflow: hidden; }
+.viewer-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 1em; font-weight: 600; white-space: nowrap; }
+.viewer-chapters { max-width: 300px; min-width: 120px; }
+.viewer-zoom { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.viewer-zoom-value { min-width: 50px; padding: 3px 4px; border: 0; background: none; color: var(--text); font-variant-numeric: tabular-nums; cursor: pointer; }
+.viewer-langs .segment { display: inline-flex; align-items: center; gap: 6px; }
+.viewer-langs .segment .flag { margin-right: 0; }
+.viewer-frame { width: 100%; height: 100%; border: 0; background: #fff; }
+.viewer-empty { display: grid; place-content: center; justify-items: center; gap: 4px; height: 100%; color: var(--muted); text-align: center; padding: 20px; }
+
+/* ───────────────────────── a help document on paper (print window, params.doc) */
+.doc-stage { position: absolute; display: block !important; transform-origin: 0 0; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); }
+.doc-sheet { position: relative; box-sizing: border-box; overflow: hidden; background: #fff; color: #1d2433; }
+.doc-head { position: absolute; padding-bottom: 1.5mm; border-bottom: 0.2mm solid #c9ced8; text-align: center; font: 8pt "Segoe UI", "Malgun Gothic", sans-serif; color: #5c667a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-foot > span { flex: 1; } .doc-foot > span:nth-child(2) { text-align: center; } .doc-foot > span:last-child { text-align: right; }
+.doc-foot { position: absolute; display: flex; justify-content: space-between; gap: 12px; padding-top: 2mm; border-top: 0.2mm solid #c9ced8; font: 8pt "Segoe UI", "Malgun Gothic", sans-serif; color: #5c667a; }
+.docp { --docp-scale: 1; font: calc(10pt * var(--docp-scale))/1.5 "Segoe UI", "Malgun Gothic", system-ui, sans-serif; color: #1d2433; }
+.docp-measure { position: absolute; left: -100000px; top: 0; visibility: hidden; }
+.docp > :first-child { margin-top: 0; }
+.docp h1 { font-size: 2em; margin: 0 0 4mm; }
+.docp h2 { font-size: 1.4em; margin: 6mm 0 2mm; padding-bottom: 1mm; border-bottom: 0.5mm solid #3a6cf0; }
+.docp h3 { font-size: 1.15em; margin: 4mm 0 1.5mm; color: #3a6cf0; }
+.docp p, .docp ul, .docp ol, .docp blockquote, .docp figure { margin: 0 0 2.5mm; }
+.docp ul, .docp ol { padding-left: 6mm; }
+.docp img { display: block; max-width: var(--docp-image-width, 100%); max-height: var(--docp-max-image, 180mm); width: auto; height: auto; border: 0.2mm solid #dde2ec; }
+.docp figcaption { margin: 0 0 3mm; color: #5c667a; font-size: 0.85em; }
+.docp code { padding: 0 1mm; border: 0.2mm solid #dde2ec; border-radius: 1mm; background: #f4f6fb; font-size: 0.9em; }
+.docp blockquote { padding: 2mm 4mm; border-left: 1mm solid #3a6cf0; background: #f4f6fb; }
+.docp table { width: 100%; border-collapse: collapse; margin: 0 0 3mm; font-size: 0.9em; }
+.docp th, .docp td { padding: 1mm 2mm; border: 0.2mm solid #c9ced8; text-align: left; vertical-align: top; }
+.docp th { background: #f4f6fb; }
+.docp hr { border: 0; border-top: 0.2mm solid #dde2ec; margin: 4mm 0; }
+.docp a { color: #3a6cf0; text-decoration: none; }
+
+/* Settings › Packages */
+.settings-packages .pkg-list { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 4px; }
+.pkg-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.pkg-icon .icon { width: 18px; height: 18px; }
+.pkg-row .small-button { padding-top: 3px; padding-bottom: 3px; }
+.pkg-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.pkg-name { white-space: nowrap; }
+.pkg-text small { color: var(--muted); white-space: normal; overflow-wrap: anywhere; } /* whole, wrapped: nothing hidden behind "…" */
+.pkg-buttons { display: flex; gap: 6px; justify-content: flex-end; min-width: 196px; }
+.pkg-state { white-space: nowrap; }
+.pkg-state.pkg-ok { color: var(--success, #2f9e44); border-color: color-mix(in srgb, var(--success, #2f9e44) 45%, var(--border)); }
+.pkg-state.pkg-partly { color: var(--warning, #e8590c); }
+.pkg-folder { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pkg-folder .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.9em; }
+.pkg-foot { display: flex; align-items: center; gap: 8px; }
+.pkg-error { display: flex; align-items: center; gap: 6px; color: var(--danger, #e03131); }

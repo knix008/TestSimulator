@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>MyCAD 1.0.2 사용 설명서</title>
+<style>
+:root { --text: #1d2433; --muted: #5c667a; --accent: #3a6cf0; --bg: #ffffff; --panel: #f4f6fb; --border: #dde2ec; }
+@media (prefers-color-scheme: dark) { :root { --text: #e3e8f2; --muted: #9aa6bd; --accent: #7aa2ff; --bg: #171b23; --panel: #1f2530; --border: #323a48; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.65 "Segoe UI", "Malgun Gothic", system-ui, sans-serif; color: var(--text); background: var(--bg); }
+nav { position: fixed; top: 0; bottom: 0; left: 0; width: 280px; overflow: auto; padding: 18px 14px; border-right: 1px solid var(--border); background: var(--panel); font-size: 13.5px; }
+nav a { display: block; padding: 4px 8px; border-radius: 6px; color: var(--text); text-decoration: none; }
+nav a:hover { background: var(--border); }
+nav b { display: block; margin: 0 8px 10px; font-size: 15px; }
+main { max-width: 980px; margin: 0 0 0 280px; padding: 24px 40px 80px; }
+h1 { font-size: 2em; margin-top: 0; } h2 { margin-top: 2.2em; padding-bottom: 6px; border-bottom: 2px solid var(--accent); } h3 { margin-top: 1.6em; color: var(--accent); }
+img { max-width: 100%; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); cursor: zoom-in; }
+figure { margin: 10px 0 2px; } figcaption { color: var(--muted); font-size: 0.88em; margin-bottom: 14px; }
+code { padding: 1px 5px; border-radius: 5px; background: var(--panel); border: 1px solid var(--border); font-size: 0.92em; }
+blockquote { margin: 0; padding: 10px 16px; border-left: 4px solid var(--accent); background: var(--panel); border-radius: 0 8px 8px 0; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 0.94em; } th, td { padding: 6px 10px; border: 1px solid var(--border); text-align: left; } th { background: var(--panel); }
+ul.check { list-style: none; padding-left: 4px; } a { color: var(--accent); }
+.zoom { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(0, 0, 0, 0.75); cursor: zoom-out; } .zoom img { max-width: 96vw; max-height: 94vh; }
+@media (max-width: 900px) { nav { display: none; } main { margin: 0; padding: 16px; } }
+@media print { nav { display: none; } main { margin: 0; } img { break-inside: avoid; } }
+</style></head>
+<body><nav><b>MyCAD 1.0.2 사용 설명서</b><a href="#1-화면">1. 화면</a><a href="#2-2d-그리기">2. 2D 그리기</a><a href="#3-부품-라이브러리">3. 부품 라이브러리</a><a href="#4-3d-솔리드-freecad-part-워크벤치">4. 3D 솔리드 (FreeCAD Part 워크벤치)</a><a href="#4-1-건축-bim">4-1. 건축 (BIM)</a><a href="#5-파일">5. 파일</a><a href="#6-시작-페이지--튜토리얼">6. 시작 페이지 · 튜토리얼</a><a href="#6-1-도움말-창-사용-설명서--튜토리얼-문서">6-1. 도움말 창 (사용 설명서 · 튜토리얼 문서)</a><a href="#6-2-패키지-설정--패키지">6-2. 패키지 (설정 › 패키지)</a><a href="#7-오류가-났을-때">7. 오류가 났을 때</a><a href="#8-기능표">8. 기능표</a><a href="#9-예제-samples">9. 예제 (samples/)</a><a href="#10-단축키">10. 단축키</a></nav><main><h1 id="mycad-102-사용-설명서">MyCAD 1.0.2 사용 설명서</h1>
+<blockquote>도움말 › 사용 설명서 로 별도 창에서 엽니다 — 글자 크기 · 한국어/English · 인쇄 · 목차가 창 위쪽 막대에 있습니다. 같은 내용의 단계별 그림은 <a href="Tutorial.html">튜토리얼 문서</a>에 있습니다.</blockquote>
+<h2 id="1-화면">1. 화면</h2>
+<figure><img src="images/ko/guide-main.webp" alt="주 창: 제목 줄(메뉴 · 패널 버튼) · 툴바 · 왼쪽 도구 패널 · 캔버스 · 오른쪽 속성 패널 · 하단 패널(문제 · 스크립트 콘솔) · 상태 표시줄" loading="lazy" /></figure>
+<figcaption>주 창: 제목 줄(메뉴 · 패널 버튼) · 툴바 · 왼쪽 도구 패널 · 캔버스 · 오른쪽 속성 패널 · 하단 패널(문제 · 스크립트 콘솔) · 상태 표시줄</figcaption>
+<ul>
+<li><strong>제목 표시줄</strong>: <code>MyCAD V1.0.2 — 도면 이름</code> (버전 번호 전체). 오른쪽 끝 <strong>최소화</strong> 버튼 바로 왼쪽에 <strong>패널 버튼</strong> 세 개가 있습니다: 왼쪽 패널 · 하단 패널(<code>Ctrl+J</code>) · 오른쪽 패널 열기/접기.</li>
+<li><strong>창 크기</strong>: 창 최소 폭은 툴바와 제목 줄의 실제 폭으로 계산되어, 창을 줄여도 툴바 버튼이 가려지지 않습니다(툴바를 2줄로 바꾸면 최소 폭이 다시 계산됩니다).</li>
+<li><strong>아이콘</strong>: 모든 아이콘은 뜻별 색(저장 = 남색, 열기 = 주황, 지우기 = 빨강 …)으로 그려지고, 다크/라이트 테마에 맞는 밝기로 바뀝니다.</li>
+<li><strong>메뉴</strong>: 맨 왼쪽의 <strong>집 버튼</strong>(시작 페이지로) · 파일 · 편집 · 보기 · 그리기 · 수정 · 부품 · 3D 솔리드 · 도움말. 메뉴는 따로 뜨는 창이라 주 창 밖으로도 펼쳐지고, 머리글 없이 메뉴 항목만 나옵니다.</li>
+<li><strong>툴바</strong>: 모든 버튼에 툴팁이 있습니다. 오른쪽 끝의 줄 버튼(<code>툴바 2줄로 보기</code>)을 누르면 두 줄이 되고, 둘째 줄에 FreeCAD 의 Part 툴바처럼 3D 도형 · 돌출 · 회전 · 불리언 · 단면 · 투상도 버튼이 모두 나옵니다. 한 줄일 때는 <code>3D ▾</code> 단추로 같은 메뉴를 엽니다.</li>
+<li><strong>왼쪽 패널</strong>: 그리기 · 치수 · 수정 · 3D 솔리드 · 부품(6분류) · 레이어. <strong>오른쪽 패널</strong>: 선택한 객체의 속성 (숫자 칸에 <code>25.4*2</code> 같은 계산식 가능). 패널 머리글의 <strong>빨간 접기 버튼</strong>(제목 줄 패널 버튼과 같은 모양)으로 접으면 좁은 세로 줄이 되고, 아이콘 아래에 패널 이름이 세로로 남아 누르면 다시 펼쳐집니다. 탭 줄과 패널 머리글은 높이가 같아 아래 선이 한 줄로 이어집니다.</li>
+<li><strong>하단 패널</strong> (<code>Ctrl+J</code>, 제목 줄의 하단 패널 버튼): 캔버스 아래에 <strong>문제</strong>(개수 표시) · <strong>스크립트 콘솔</strong> 탭이 있습니다. 위쪽 가장자리를 끌어 높이를 바꾸고, 오른쪽의 빨간 접기 버튼으로 접어도 탭 줄은 남아 탭을 누르면 다시 펼쳐집니다.</li>
+<li><strong>캔버스</strong>: Ctrl+휠 확대/축소, 가운데 버튼 끌기 이동. 격자는 어느 배율에서도 굵은 칸 하나에 가는 칸 5×5 가 보이고, 십자선은 점선입니다. 눈금자는 <code>Ctrl+R</code>.</li>
+<li><strong>길이 단위</strong>: 설정 › 일반 › <strong>길이 단위</strong> (mm · cm · m · in · ft). 도면은 항상 mm 로 저장되고, 속성 칸 · 눈금자(왼쪽 위 모서리에 단위) · 상태 표시줄 좌표 · 치수 문자 · 3D 좌표축 눈금이 고른 단위로 바뀝니다. 다른 단위를 붙여 입력하면 자동 변환됩니다: <code>1in</code>, <code>2.5cm</code>, <code>5'3&quot;</code>, 좌표 <code>1in,20mm</code>.</li>
+<li><strong>축척 막대</strong> (<code>Ctrl+Shift+B</code>, 툴바 버튼): 2D 캔버스 위에 막대 길이가 실제 몇 mm(또는 고른 단위)인지와 화면 축척(100% = 1:1)을 보여 줍니다. 막대를 끌면 옮겨지고, 시작선·끝선을 끌면 길이가 바뀌며, 두 번 클릭하면 딱 떨어지는 길이(1·2·5×10ⁿ)로 맞춰집니다. 3D 보기에서는 나오지 않습니다.</li>
+<li><strong>문제 패널</strong> (<code>Ctrl+Shift+M</code>, 툴바 버튼, 보기 메뉴, 상태 표시줄의 오류·경고 수): 하단 패널의 <strong>문제</strong> 탭에 도면에서 잘못된 곳을 보여 줍니다. 고칠 때마다 잠시 뒤 다시 검사합니다.</li>
+<li><strong>오류</strong>: 길이가 0인 객체, 넓이가 없는 닫힌 윤곽, 측정 길이가 0인 치수, 부품이 없는 불리언 · 윤곽이 없는 돌출 솔리드, 지나치게 큰 좌표(단위 · 축척 실수).</li>
+<li><strong>경고</strong>: 같은 자리에 겹친 똑같은 객체, 맞닿지 않은 끝점, 거의 닫힌 윤곽, 내용 없는 문자, 넓이 없는 해칭. &quot;맞닿지 않음&quot;의 기준 틈은 도면 크기의 1/10 000 (0.01–0.5 mm).</li>
+<li><strong>참고</strong>: 겹친 꼭짓점, 없는 레이어에 있는 객체.</li>
+<li>줄을 클릭하면 해당 객체가 선택되고 화면에 보입니다(틈은 크게 확대). 머리글의 오류 · 경고 · 참고 단추로 종류별로 거릅니다.</li>
+<figure><img src="images/ko/guide-folded.webp" alt="패널을 접은 모습: 좌우는 좁은 세로 줄(아이콘 + 세로 이름), 하단은 탭 줄만 남습니다" loading="lazy" /></figure>
+<figcaption>패널을 접은 모습: 좌우는 좁은 세로 줄(아이콘 + 세로 이름), 하단은 탭 줄만 남습니다</figcaption>
+<figure><img src="images/ko/l15-s1-dialog.webp" alt="설정 창(고정 크기, 탭: 일반 · 도면 · 시작 화면 …): 바꾸면 바로 적용됩니다" loading="lazy" /></figure>
+<figcaption>설정 창(고정 크기, 탭: 일반 · 도면 · 시작 화면 …): 바꾸면 바로 적용됩니다</figcaption>
+</ul>
+<h2 id="2-2d-그리기">2. 2D 그리기</h2>
+<p>선(L) · 폴리선 · 사각형 · 원 · 호 · 타원 · 정다각형 · 문자 · 중심선, 치수(선형 · 정렬 · 반지름 · 지름 · 각도).</p>
+<p>아래 명령 줄에 <code>10,20</code>(절대) · <code>@30,0</code>(상대) · <code>@50&lt;30</code>(거리&lt;각도) 를 입력할 수 있습니다. F3 스냅, F7 격자, F8 직교, F9 격자 스냅.</p>
+<figure><img src="images/ko/guide-2d.webp" alt="2D 제작 도면: 치수 · 공차 · 표면 거칠기 · 단면, 오른쪽은 선택한 객체의 속성" loading="lazy" /></figure>
+<figcaption>2D 제작 도면: 치수 · 공차 · 표면 거칠기 · 단면, 오른쪽은 선택한 객체의 속성</figcaption>
+<h2 id="3-부품-라이브러리">3. 부품 라이브러리</h2>
+<p>왼쪽 패널 › 부품 에서 분류 아이콘(체결 요소 · 핀·키·링 · 기어·풀리 · 베어링·축 · 스프링 · 형강)을 고르고 타일을 누르면 치수 창이 뜹니다.</p>
+<p>호칭 크기(M3~M24), 종류(보통/얇은형/나일론 너트, 평/대형/스프링 와셔, 관통/카운터보어/카운터싱크/탭 구멍 …), 보기(위/옆/정면/단면)를 고르고 <code>배치</code> 후 도면을 클릭합니다. 타일을 도면으로 끌어다 놓으면 기본 치수로 바로 놓입니다.</p>
+<figure><img src="images/ko/l7-s1-dialog.webp" alt="부품 창(기어): 분류 · 종류 · 치수 · 보기를 고르면 미리보기가 바로 바뀝니다" loading="lazy" /></figure>
+<figcaption>부품 창(기어): 분류 · 종류 · 치수 · 보기를 고르면 미리보기가 바로 바뀝니다</figcaption>
+<h2 id="4-3d-솔리드-freecad-part-워크벤치">4. 3D 솔리드 (FreeCAD Part 워크벤치)</h2>
+<figure><img src="images/ko/guide-3d.webp" alt="3D 보기: 솔리드 · 좌표축 눈금 · 조명(해) · 보기 막대(시점 · 스타일 · 이동/회전 손잡이)" loading="lazy" /></figure>
+<figcaption>3D 보기: 솔리드 · 좌표축 눈금 · 조명(해) · 보기 막대(시점 · 스타일 · 이동/회전 손잡이)</figcaption>
+<figure><img src="images/ko/l8-s2-dialog.webp" alt="솔리드 창(원기둥): 치수 · 위치 · 회전과 음영 미리보기, 부피" loading="lazy" /></figure>
+<figcaption>솔리드 창(원기둥): 치수 · 위치 · 회전과 음영 미리보기, 부피</figcaption>
+<table><thead><tr><th>하고 싶은 것</th><th>방법</th></tr></thead><tbody>
+<tr><td>도형 넣기</td><td>3D 솔리드 › 상자 · 원기둥 · 구 · 원뿔 · 토러스 · 튜브 · 쐐기 · 각기둥 · 타원체 · 나선. 창에서 치수와 위치(X·Y·Z)·회전(X·Y·Z)을 정하면 음영 미리보기와 부피가 보입니다.</td></tr>
+<tr><td>2D → 3D</td><td>닫힌 윤곽(사각형, 원, 닫힌 폴리선, 부품 외형 …)을 선택하고 <strong>돌출</strong>(안쪽 윤곽은 구멍, <strong>구배 각도</strong> + 는 위로 좁아짐 — FreeCAD 의 TaperAngle 과 같게 구멍도 좁아짐) · <strong>회전</strong>(축: Y축 · X축 · 왼쪽 모서리 · 아래 모서리) · <strong>로프트</strong>(윤곽 둘 이상을 차례로 선택 — 아래에서 위로 고르게 놓임, 면: 직선 · 매끄럽게) · <strong>스윕</strong>(선/폴리선 경로를 따라 원형 관; 닫힌 윤곽을 함께 고르면 그 단면으로)</td></tr>
+<tr><td>포켓 · 그루브 · 구멍</td><td>2D 윤곽과 솔리드 하나를 함께 선택 › <strong>포켓</strong>(솔리드 윗면에서 깊이만큼 또는 관통) · <strong>그루브</strong>(윤곽을 돌린 모양을 빼기) · <strong>구멍</strong>(원마다: 지름(원에서) · 깊이 · 단순/자리파기/접시머리 · 평평/드릴 끝 118°). 결과는 빼기 트리라 분해하면 원래대로.</td></tr>
+<tr><td>메시 단순화</td><td>솔리드 선택 › <strong>메시 단순화</strong>: 모양은 거의 그대로, 삼각형을 절반쯤으로(닫힌 메시 유지).</td></tr>
+<tr><td>불리언</td><td>솔리드 두 개 이상을 선택 (처음 선택한 것이 기준) › 합치기 · 빼기 · 교차. 결과는 트리로 남아 <strong>분해</strong>하면 원래 솔리드로 돌아갑니다.</td></tr>
+<tr><td>모깎기 · 모따기 · 두께 · 오프셋</td><td>상자 · 돌출 · 각기둥 · 원기둥(360°) · 튜브 솔리드 하나를 선택 › 3D 솔리드 › <strong>모깎기 (3D)</strong> · <strong>모따기 (3D)</strong> (크기 + 모서리: 모두 · 윗면 둘레 · 세로 · 윗면+세로 · 밑면 둘레), <strong>두께</strong>(속을 비우고 윗면을 엶), <strong>3D 오프셋</strong>(+ 키우기, − 줄이기). 원래 솔리드 자리에 들어가고 <strong>분해</strong>하면 원래 솔리드로 돌아갑니다.</td></tr>
+<tr><td>형강 · 계단 · 난간 · 통심선 · 배관</td><td><strong>기둥 · 보</strong>: 단면(사각 · 원 · H · ㄷ · ㄱ · T · 각관 · 원형관), <strong>규격 단면</strong> 목록(IPE · HEA · HEB · UPN · L · T · RHS · SHS · CHS)을 고르면 치수가 그대로; 꺾인 보는 이등분 면에서 맞물림. <strong>계단</strong> 모양: 일자 · ㄱ자 · ㄷ자(참) · 나선. <strong>난간</strong> 채움: 난간대만 · 난간 살(120 이하 간격) · 유리. <strong>통심선</strong> 배치: 격자 · 방사형(각도 간격, 원형 줄). <strong>배관</strong> 굽힘 반지름(엘보), 종류: 배관 · 전선 · 사각 덕트.</td></tr>
+<tr><td>모양 철근 · 물량표 CSV · 패널 재단</td><td>구조체 없이 선 · 폴리선을 선택하고 <strong>철근</strong>: 그 모양대로 굽힌 철근(개수 · 간격). 건축 메뉴 › <strong>물량표를 CSV 로</strong>: 객체마다 한 줄(이름 · 종류 · 층 · 재료 · 개수 · 길이 · 면적 · 부피), Excel 에서 한글 그대로. <strong>패널 재단</strong>: 선택한 패널(또는 닫힌 윤곽)을 2440 × 1220 판에 배치해 도면 오른쪽 재단 레이어에 그리고 판마다 사용률.</td></tr>
+<tr><td>형상 검사 · 메시 수리</td><td>3D 솔리드 › <strong>형상 검사</strong>: 선택한 솔리드(없으면 전체)마다 닫혔는지, 열린 · 비다양체 모서리, 방향이 어긋난 곳, 안팎이 뒤집힌 껍질, 자기 교차, 퇴화 · 중복 삼각형을 보여 줍니다. 고칠 수 있는 솔리드에 체크하고 <strong>수리</strong>하면(또는 <strong>메시 수리</strong> 명령) 틈(T 접점)을 잇고 구멍을 메우고 방향을 맞춘 메시 솔리드가 됩니다. BIM 객체는 블록마다 따로 검사합니다.</td></tr>
+<tr><td>풍선 · 기하 공차 · 데이텀</td><td>치수 · 측정 › <strong>풍선</strong>(가리킬 부품 → 풍선 자리; 번호가 1, 2, 3 … 저절로), <strong>기하 공차</strong>(공차를 줄 면 → 틀 자리; 속성에서 기호 14종 · 공차 값 · ⌀ · Ⓜ/Ⓛ · 데이텀 A|B|C), <strong>데이텀</strong>(데이텀 면 → 문자 상자; A, B, C … 저절로). 지시선의 속성 <strong>종류</strong>로 메모 · 풍선 · 기하 공차 · 데이텀을 서로 바꿀 수 있습니다. DXF · SVG · 인쇄에 그대로 나옵니다.</td></tr>
+<tr><td>보조선</td><td>객체 선택 › 스케치 구속 칸의 <strong>보조선</strong>(또는 속성의 체크): 파란 점선이 되고, 스냅 · 구속에는 쓰이지만 돌출 · 포켓 · CAM · FEM · 내보내기 · 인쇄에서는 빠집니다.</td></tr>
+<tr><td>스케치 구속</td><td>왼쪽 <strong>스케치 구속</strong> 칸(또는 수정 메뉴): 선 · 원 · 호 · 점을 선택(두 개는 차례로)하고 <strong>일치 · 수평 · 수직 · 평행 · 직각 · 같게 · 접선 · 동심 · 점을 선 위에 · 대칭(점 둘 + 셋째로 고른 선) · 고정 · 거리 · 가로 거리 · 세로 거리(부호 있음) · 반지름 · 지름 · 각도</strong>를 누르면 풀이기가 도형을 맞춥니다. 도면 위에 보라(기하) · 빨강(치수) 표시가 붙고, 객체 속성의 <strong>구속 조건</strong> 목록에서 치수 값을 고치거나 지웁니다. 상태: 자유도 n · 완전 구속 · 중복 구속 · 충돌. 끝점을 끌거나 객체를 고치면 그 객체는 그대로, 나머지가 따라옵니다.</td></tr>
+<tr><td>FEM 골조 해석</td><td>골조를 선(또는 폴리선)으로 입면에 그리고(끝이 만나는 곳이 절점) 3D 솔리드 › <strong>FEM — 골조 해석</strong>. 재료(강재 · 알루미늄 · 목재 · 콘크리트 · 직접), 단면(사각 · 원 · 관 · I 형 · A·I), 보에 걸리는 등분포 하중(N/mm), 자중, 절점마다 지지(자유 · 핀 · 고정 · 롤러)와 하중 Fx · Fy(N) · M(N·m)을 정하면 오른쪽에 변형 모양(빨간 점선)과 휨 모멘트도(파랑)가, 아래에 최대 변위 · 모멘트 · 응력 · 항복 대비가 바로 나옵니다. <strong>결과 그리기</strong>는 FEM 레이어에 그림과 요약을 넣고(다시 하면 바뀜), <strong>설정 저장</strong>은 조건만 도면에 둡니다. 선형 정적 · 2D 보 요소(직접 강성법)입니다.</td></tr>
+<tr><td>스크립트 콘솔 · 매크로</td><td>보기 › <strong>스크립트 콘솔</strong>(<code>Ctrl+Shift+J</code>). 오른쪽에 JavaScript 를 쓰고 <strong>실행</strong>(<code>Ctrl+Enter</code>, 기록은 <code>Ctrl+↑/↓</code>). <code>cad</code> 객체: <code>line(x1,y1,x2,y2)</code> · <code>circle(cx,cy,r)</code> · <code>arc</code> · <code>rect</code> · <code>polyline([[x,y]…], closed)</code> · <code>point</code> · <code>text</code> · <code>solid(kind, params, place)</code> · <code>add(type, data)</code> · <code>update(id, patch)</code> · <code>remove(ids)</code> · <code>move/copy/rotate/scale</code> · <code>constrain(type, refs, value)</code> · <code>entities(type)</code> · <code>get(id)</code> · <code>measure(id)</code> · <code>select(ids)</code> · <code>run(명령)</code> · <code>commands()</code> · <code>print(…)</code>. 고친 것마다 실행 취소 한 단계. <strong>매크로 기록</strong>을 누르고 그리거나 명령을 실행한 뒤 멈추면 <code>cad.*</code> 줄이 편집기에 들어오고, 이름을 붙여 <strong>매크로로 저장</strong> → 목록에서 실행 · 불러오기 · 지우기(설정에 보관).</td></tr>
+<tr><td>CAM (G 코드)</td><td>2D 윤곽을 선택(없으면 보이는 것 전부) › 파일 › <strong>CAM — G 코드 만들기</strong>. 가공: <strong>윤곽</strong>(바깥/안쪽, 구멍은 늘 안에서), <strong>포켓</strong>(지그재그 + 마무리 윤곽, 섬은 남김), <strong>드릴</strong>(원의 중심에 G83 펙/G81), <strong>각인</strong>(선 그대로). 공구 지름 · 깊이 · 한 번 깊이 · 겹침 · 이송/내려가는 속도 · 주축 회전 · 안전 높이 · 하향 절삭을 정하면 오른쪽에 경로(파랑)와 빠른 이동(점선)이 보이고 아래에 절삭 길이와 예상 시간이 나옵니다. <strong>G 코드 저장</strong> → .nc (mm, G21 G90; LinuxCNC · GRBL).</td></tr>
+<tr><td>클론</td><td>객체를 선택 › 수정 › <strong>클론</strong>: 원본을 따라 모양이 바뀌는 복사본(FreeCAD Draft Clone). 클론은 이동 · 회전 · 크기 · 대칭만 따로 갖고(속성에 보임), 색 · 레이어도 따로 정할 수 있습니다. 속성의 <strong>원본 선택</strong>, <strong>독립시키기</strong>(보통 객체로). 원본을 지우면 클론은 그 자리에 보통 객체로 남습니다.</td></tr>
+<tr><td>작업 평면</td><td>수정 › <strong>작업 평면</strong>: 원점 → X 축이 향할 점. 그 뒤 명령칸 좌표(<code>10,0</code>, <code>@30,0</code>, <code>@50&lt;30</code>) · 격자 · 격자 스냅 · 직교 · 상태 표시줄 좌표가 이 평면 기준입니다. 아무것도 선택하지 않은 속성 패널에서 원점 · 각도 · <strong>높이 Z</strong>(새 솔리드와 돌출이 이 높이에 놓임)를 고치거나 <strong>전체 좌표로</strong> 되돌립니다.</td></tr>
+<tr><td>2D 자르기 · 연장 · 모깎기 · 모따기</td><td>수정 › <strong>자르기</strong>(X, 다른 선과 만나는 곳까지 누른 부분을 잘라 냄) · <strong>연장</strong>(W, 끝 가까이 눌러 다음 선까지) · <strong>모깎기</strong>(J) · <strong>모따기</strong>(K): 남길 쪽의 두 선을 차례로 누르거나 폴리선 · 사각형의 모서리 하나를 누릅니다. 반지름/거리는 명령칸에 입력.</td></tr>
+<tr><td>단면</td><td>솔리드 선택(없으면 전체) › 단면 만들기 › 높이 Z → 단면 윤곽이 2D 폴리선으로 그려집니다.</td></tr>
+<tr><td>투상도</td><td>투상도 만들기 › 정면 · 평면 · 우측면 · 등각 선택 → 도면 오른쪽에 3각법으로 배치, 숨은선은 점선(숨은선 레이어).</td></tr>
+<tr><td>고치기</td><td>솔리드를 선택하고 오른쪽 패널에서 치수 · 위치 · 회전 · 배율을 바꾸거나 <code>솔리드 편집…</code>. 2D 의 이동 · 회전 · 대칭 · 크기 · 배열도 솔리드에 됩니다.</td></tr>
+<tr><td>3D 로 보기</td><td>툴바의 정육면체(<code>Ctrl+Shift+3</code>). 끌기 회전, 휠 확대, 시점(등각 · 위 · 정면 · 오른쪽), 해 모양을 끌어 조명 이동(해는 확대·축소해도 화면에서 같은 크기), 조명 켜기/끄기(끄면 해와 그림자가 사라지고 시점을 따라가는 기본 조명으로 고르게 비춥니다 — 3D 막대의 조명 버튼이나 <code>Ctrl+Shift+G</code> 로 다시 켭니다), 와이어프레임, <code>2D 판 보기</code>(닫힌 2D 윤곽을 두께만큼 판으로)를 켜고 끕니다. 조명(해)은 화면 표시용이라 도면 파일 · 인쇄 · PNG · STL/3MF/STEP/FCStd 등 어떤 출력에도 들어가지 않습니다.</td></tr>
+</tbody></table>
+<h2 id="4-1-건축-bim">4-1. 건축 (BIM)</h2>
+<figure><img src="images/ko/guide-bim.webp" alt="건축 (BIM): 벽 · 창 · 문 · 지붕 · 슬래브가 하나의 3D 모델이고, 2D 에서는 같은 모델의 평면도" loading="lazy" /></figure>
+<figcaption>건축 (BIM): 벽 · 창 · 문 · 지붕 · 슬래브가 하나의 3D 모델이고, 2D 에서는 같은 모델의 평면도</figcaption>
+<p>FreeCAD BIM 워크벤치처럼 건물을 <strong>3D 객체</strong>로 만들고, 2D 화면에서는 그 모델을 바닥에서 1 m 높이로 자른 <strong>평면도</strong>로 봅니다. 같은 도면에서 3D 보기(Ctrl+Shift+3)를 누르면 입체로 보입니다.</p>
+<ul>
+<li><strong>벽</strong>: 선 · 폴리선 · 사각형을 그려 선택하고 <em>건축 (BIM) › 벽</em> — 선마다 벽 하나 (닫힌 윤곽은 모서리가 맞춰진 고리 벽). 두께 · 높이 · 정렬(가운데/왼쪽/오른쪽).</li>
+<li><strong>창 · 문</strong>: 벽을 선택하고 <em>창 넣기</em> / <em>문 넣기</em> — 편집 창의 <em>창·문·개구부</em> 에서 칩을 눌러 고르고 종류(창 · 문 · 양개문 · 미닫이 · 개구부) · 시작 위치 · 폭 · 창대 높이 · 높이 · 여는 쪽 · 경첩을 바꿉니다. 벽이 그만큼 뚫리고 창틀 · 유리 · 문짝이 들어갑니다.</li>
+<li><strong>슬래브 · 지붕 · 공간</strong>: 닫힌 윤곽을 선택하고 실행. 지붕은 박공 · 모임 · 외쪽 · 평지붕, 경사 · 처마 길이 · 두께. 공간은 이름(속성 패널)과 바닥 면적이 평면도에 표시됩니다.</li>
+<li><strong>커튼월 · 보 · 난간</strong>: 선을 선택하고 실행. <strong>기둥 · 계단 · 가구·설비 · 통심선</strong>: 바로 넣기 창.</li>
+<li><strong>물량표</strong>: 벽 길이 · 면적 · 체적, 창 · 문 개수, 슬래브 · 지붕 면적, 실별 면적을 도면 오른쪽에 문자 표로.</li>
+<li><strong>IFC</strong>: <em>3D 내보내기 › IFC 4</em> 로 IfcWall · IfcWindow · IfcDoor · IfcSlab · IfcSpace … (개구부 · 물량 포함). MyCAD 가 만든 IFC 는 다시 열면 매개변수 객체 그대로, 다른 프로그램의 IFC 는 이름 붙은 메시로 열립니다.</li>
+<li><strong>층</strong>: 건축 객체를 처음 만들면 <em>대지 › 건물 › 1층</em> 이 생깁니다. 왼쪽 패널 <strong>건물 (BIM)</strong> 에서 층 추가, 새 객체를 놓을 층(✓), 평면도에 보일 층(도면 아이콘), 층 보이기(눈)를 정합니다. <em>건물·층·재료…</em> 창에서 층 이름 · 표고 · 층고를 바꾸면 그 층의 객체가 함께 움직입니다. 3D 보기에는 모든 층이 보입니다.</li>
+<li><strong>재료</strong>: 같은 창의 <em>재료</em> 탭에서 색과 해칭을 정하고, 속성 패널에서 객체의 재료를 고릅니다. 벽 편집 창의 <em>재료 층</em> 탭에서 바깥→안 순서로 층(벽돌 · 단열재 · 콘크리트 · 석고보드 …)을 쌓으면 다층 벽이 됩니다 (두께 = 층의 합, 평면은 층마다 해칭).</li>
+<li><strong>지붕</strong>: 아무 닫힌 윤곽 위에 모임 지붕이 얹힙니다. 지붕 편집 창의 <em>변별 경사</em> 탭에서 변마다 경사를 주고, 90° 로 하면 박공이 됩니다.</li>
+<li><strong>창</strong>: 창은 세로 칸 × 가로 칸으로 나눕니다. 2D 로 창 모양(가장 큰 윤곽 = 창틀, 안쪽 윤곽 = 유리)을 그리고 벽과 함께 선택해 <em>스케치로 창 만들기</em> 를 누르면 그 모양의 창이 됩니다.</li>
+<li><strong>철근 · 트러스 · 패널 · 배관</strong>: 기둥 · 보 · 슬래브를 선택하고 <em>철근 넣기</em> (주근 · 띠철근 · 2방향 배근, 무게는 물량표에), 선을 선택하고 <em>트러스</em> / <em>배관</em>, 닫힌 윤곽을 선택하고 <em>패널</em> (물결 길이를 주면 골판).</li>
+<li>축척 1:100 도면에서는 점선 · 선 굵기가 종이 기준으로 커집니다 (도면 › 축척).</li>
+</ul>
+<p>3D 축 눈금은 크기에 맞는 단위로(건물은 m, 부품은 mm) 짧게 쓰고, 축 이름에 단위를 붙입니다. 2D 커서의 점선 십자선 색과 굵기는 설정 › 도면에서 바꿉니다 (기본 빨강, 1 px).</p>
+<p>3D 보기 막대의 <strong>스타일</strong> 단추(보기 메뉴에도 있음)로 기본 · 음영 · 조명 없음 · 점토 · 숨은선 제거 · X-Ray · 스케치 · 와이어프레임 · 메시 · 점 중에서 고릅니다. 고른 스타일은 다음에도 유지됩니다.</p>
+<h2 id="5-파일">5. 파일</h2>
+<ul>
+<li><strong>열기</strong>(<code>Ctrl+O</code>): .mcad, <strong>2D CAD: DXF(R12–2018, 바이너리, cp949 등 ANSI) · SVG · IGES · HP-GL(.plt) · Gerber(.gbr/.gtl…) · Excellon(.drl)</strong>, <strong>3D: .FCStd · .step/.stp · .stl · .obj · .ply · .off · .amf · .3mf</strong>. 다른 형식은 새 탭으로 열리고, 저장하면 .mcad 이름을 묻습니다. 탐색기에서 끌어다 놓아도 됩니다(SVG 도 도면으로 열림).</li>
+<li><strong>2D CAD 도면 가져오기</strong>: 위 2D 형식만 고르는 열기 창. 전체 목록은 도움말 › 프로그램 정보 › <strong>지원 파일 형식</strong> 탭.</li>
+<li><strong>3D 모델 가져오기</strong>(<code>Ctrl+I</code>): 지금 도면에 솔리드를 더합니다.</li>
+<li><strong>내보내기</strong>: DXF R12 · <strong>DXF 2000</strong> · SVG · <strong>IGES</strong> · <strong>HP-GL/2</strong> · PNG, 그리고 3D: STL(3D 프린팅 창) · 3MF · AMF · OBJ · PLY · OFF · <strong>VRML 2.0(.wrl)</strong> · <strong>COLLADA(.dae)</strong> · STEP · <strong>BREP(.brep, OpenCASCADE)</strong> · <strong>OpenSCAD(.scad/.csg)</strong> · <strong>FreeCAD 문서(.FCStd)</strong>. BREP 은 면마다 평면으로 닫힌 솔리드(FreeCAD 가 그대로 읽음)를 쓰고, 읽을 때는 평면 · 원기둥 · 원뿔 · 구 · 토러스 면을 받아 틈을 메웁니다. OpenSCAD 는 상자 · 원기둥 · 구 · 돌출 · 회전 · 불리언을 그 명령 그대로 쓰고(FreeCAD 의 OpenSCAD 워크벤치가 .csg 로 열면 매개변수 객체), 읽을 때는 변수 · for · if · 2D 도형의 돌출 · 변환 · 불리언을 해석합니다(사용자 module 은 아직 못 읽음). VRML · DAE 는 색을 담고, 읽을 때 변환(Transform/node) · 단위 · 위쪽 축(Y_UP)을 맞춥니다.</li>
+<li>FCStd 는 매개변수 그대로 (상자는 Part::Box, 돌출은 스케치 + Part::Extrusion, 불리언은 Part::Cut …) 저장되어 FreeCAD 에서 열고 수정할 수 있습니다. 모양이 비어 보이면 FreeCAD 에서 <code>재계산(Ctrl+R)</code>.</li>
+<li>FreeCAD 에서 만든 FCStd 를 열면 상자 · 원기둥 · 구 · 원뿔 · 토러스 · 쐐기 · 각기둥 · 타원체 · 돌출 · 회전 · 로프트 · 나선/스윕 · 불리언 · 대칭 · 메시 · 스케치를 읽습니다. 읽지 못한 객체는 알림에 이름이 나옵니다.</li>
+<li><strong>인쇄</strong>(<code>Ctrl+P</code>): 인쇄 창 왼쪽 위의 탭 <strong>일반 · 페이지 · 머리글·바닥글</strong> 로 설정을 나눠 한 열로 보여 주고(스크롤 없음), 오른쪽은 미리보기입니다.</li>
+<li><strong>일반 › 프린터</strong>: 이 컴퓨터의 프린터 목록(맨 위는 <code>기본 프린터 (이름)</code>) · <strong>매수</strong>(1–99) · <strong>한 부씩 인쇄</strong> · <strong>양면</strong>(단면 / 긴 쪽 넘김 / 짧은 쪽 넘김) · <strong>색</strong>(컬러 / 회색조) · <strong>한 면에 쪽 수</strong>(1 · 2 · 4 · 6 · 9 · 16). '프린터 설정'은 프린터에 정해 둔 대로입니다. 프린터 목록을 읽을 수 없으면(웹 버전 등) 인쇄를 누를 때 시스템 인쇄 창이 열립니다.</li>
+<li><strong>일반 › 인쇄 범위</strong>: 열린 도면 전체 · 현재 도면 · 사용자 지정(인쇄할 레이어 · 선택한 객체만).</li>
+<li><strong>일반 › 인쇄할 쪽</strong>: 모든 쪽 · 미리보기 중인 쪽 · 쪽 지정(시작 쪽 – 끝 쪽) · 홀수 쪽 · 짝수 쪽, 아래 <strong>요약</strong>에 용지 장수. 인쇄하지 않을 쪽은 미리보기에서 흐리게 보입니다.</li>
+<li><strong>페이지 › 용지</strong>: A4 · A3 … 또는 <strong>사용자 지정</strong>(용지 폭 · 높이를 mm 로; 폭이나 높이를 바꾸면 저절로 사용자 지정이 됩니다) · 방향(세로/가로) · 축척(용지에 맞춤 또는 10:1 – 1:100; 용지를 넘으면 여러 쪽으로 나뉨).</li>
+<li><strong>페이지 › 여백</strong>: 좁게 5 / 보통 10 / 넓게 20 mm, 또는 <strong>위 · 아래 · 왼쪽 · 오른쪽</strong>을 따로(한 곳을 바꾸면 사용자 지정). 여백은 용지의 절반을 넘지 않게 줄어듭니다.</li>
+<li><strong>페이지 › 출력 내용</strong>: 윤곽선 · 표제란 · 흑백 인쇄.</li>
+<li><strong>머리글·바닥글</strong>: 쪽 위 가운데의 <strong>머리글 글</strong>, 바닥글의 <strong>제목</strong>(왼쪽) · <strong>날짜</strong>(가운데) · <strong>쪽 번호</strong>(오른쪽, <code>3 / 12</code>). 도면에서는 윤곽선 바깥 여백에 작게 들어갑니다.</li>
+<li>용지 · 여백 · 머리글 같은 페이지 설정은 다음 인쇄에도 기억하고, 인쇄할 쪽은 매번 '모든 쪽'으로 시작합니다.</li>
+<li>아래 막대에서 쪽을 넘겨 보고 <strong>인쇄</strong>를 누르면 대화 상자 없이 고른 프린터로 고른 용지 · 매수만큼 인쇄합니다.</li>
+<figure><img src="images/ko/l14-s1-dialog.webp" alt="인쇄 창: 왼쪽 위 탭(일반 · 페이지 · 머리글·바닥글)과 프린터 · 인쇄 범위 · 인쇄할 쪽, 오른쪽에 미리보기" loading="lazy" /></figure>
+<figcaption>인쇄 창: 왼쪽 위 탭(일반 · 페이지 · 머리글·바닥글)과 프린터 · 인쇄 범위 · 인쇄할 쪽, 오른쪽에 미리보기</figcaption>
+</ul>
+<h2 id="6-시작-페이지--튜토리얼">6. 시작 페이지 · 튜토리얼</h2>
+<figure><img src="images/ko/start-page.webp" alt="시작 페이지: 고정 프로그램 카드와 카드 보드(시작 · 최근 파일 · 할 수 있는 일 · 샘플 · 배경)" loading="lazy" /></figure>
+<figcaption>시작 페이지: 고정 프로그램 카드와 카드 보드(시작 · 최근 파일 · 할 수 있는 일 · 샘플 · 배경)</figcaption>
+<ul>
+<li><strong>시작 페이지</strong>: 실행하면 열립니다. 메뉴 줄 맨 왼쪽의 <strong>집 버튼</strong>이나 보기 › 시작 페이지로 언제든 돌아옵니다(탭 줄에는 도면 탭만 있습니다). 뒤에는 3D 장면이 움직입니다(배경 카드나 설정에서 장면 선택; Windows 에서 '애니메이션 효과'를 끄면 시점은 멈춥니다).</li>
+<li>맨 위 도구 줄: <strong>시작할 때 보기</strong>(켜기/끄기) · <strong>시작 화면 설정</strong> · <strong>카드 자동 정렬</strong>.</li>
+<li>고정된 <strong>프로그램 카드</strong> 아래에 카드 보드가 있습니다: <strong>시작</strong>(새 도면 · 열기 · DXF/3D 가져오기 · 튜토리얼 · 단축키 · 설정 · 언어 · 정보 · 끝내기), <strong>최근 파일</strong>, <strong>할 수 있는 일</strong> 12가지(튜토리얼 레슨 · 샘플 버튼), <strong>샘플</strong> 40개(썸네일, 클릭하면 새 탭), <strong>배경</strong>. 맨 아래에는 오늘의 팁.</li>
+<li>카드는 머리글의 ✥ 손잡이로 끌어 옮기고 오른쪽 아래 모서리로 크기를 바꿉니다. 배치는 저장되고, 자동 정렬로 처음 배치로 돌아갑니다. 카드 불투명도는 설정 › 시작 화면.</li>
+<li><strong>따라 하는 튜토리얼</strong>(도움말 메뉴 · 시작 페이지): 33레슨 158단계. <strong>보기</strong>는 실제 화면을 커서와 강조 표시로 조작해 보여 주고(재생 · 속도 · 이전/다음), <strong>직접 하기</strong>는 할 일과 클릭할 곳을 표시하고 해내면 다음 단계로 넘어갑니다. 튜토리얼 패널은 <strong>따로 뜨는 창</strong>이라(주 창에 딸림) 주 창 밖 어디로든 머리글을 끌어 옮길 수 있고, <code>Esc</code> 나 × 로 닫습니다.</li>
+<li><strong>시작 안내 창</strong>: 프로그램이 시작 페이지로 열리면 &quot;튜토리얼을 시작할까요?&quot; 창이 뜹니다 — <strong>튜토리얼 시작</strong> · <strong>튜토리얼 문서</strong> · <strong>나중에</strong>. 창의 &quot;시작할 때 이 창 보이기&quot;나 설정 › 시작 화면의 <strong>튜토리얼 안내 창 보이기</strong>로 끄고 켜며, 도움말 › 시작 안내 창으로 언제든 다시 엽니다. 파일을 열며 시작하거나 시작 페이지를 끈 경우에는 뜨지 않습니다.</li>
+<li><strong>튜토리얼 문서</strong>: 같은 레슨을 단계마다 그림과 함께 보여 주는 문서(도움말 › 튜토리얼 문서). 동영상: <code>MyCAD-Tutorial.mp4</code>.</li>
+<figure><img src="images/ko/tutorial-watch.webp" alt="튜토리얼 보기: 커서가 실제 화면을 조작하고, 따로 뜬 패널이 단계를 설명합니다" loading="lazy" /></figure>
+<figcaption>튜토리얼 보기: 커서가 실제 화면을 조작하고, 따로 뜬 패널이 단계를 설명합니다</figcaption>
+</ul>
+<h2 id="6-1-도움말-창-사용-설명서--튜토리얼-문서">6-1. 도움말 창 (사용 설명서 · 튜토리얼 문서)</h2>
+<ul>
+<li><strong>사용 설명서</strong>(도움말 › 사용 설명서, 시작 페이지의 사용 설명서 버튼)와 <strong>튜토리얼 문서</strong>는 주 창과 따로 뜨는 <strong>별도의 창</strong>입니다. 주 창 뒤로 갈 수도 있고 작업 표시줄에 따로 나오며, 같은 문서를 다시 고르면 열린 창이 앞으로 옵니다. 창의 위치와 크기는 기억됩니다.</li>
+<li>위쪽 막대: <strong>목차</strong>(읽는 곳을 따라 바뀜, 고르면 그 장으로) · <strong>글자 크기</strong>(− / + / 100%, <code>Ctrl+-</code> · <code>Ctrl++</code> · <code>Ctrl+0</code>) · <strong>한국어 / English</strong>(국기 버튼, 문서 언어만 바뀜) · <strong>인쇄</strong>(<code>Ctrl+P</code>) · <strong>브라우저로 열기</strong>.</li>
+<li><strong>인쇄</strong>는 브라우저 인쇄 대화 상자가 아니라 MyCAD 의 <strong>인쇄 창</strong>을 엽니다: 도면 인쇄와 같은 탭(일반 · 페이지 · 머리글·바닥글)에서 프린터 · 매수 · 인쇄할 쪽, 용지(사용자 지정 크기 포함) · 방향(문서는 세로가 기본) · 네 방향 여백, <strong>본문</strong>의 글자 크기(60–160 %) · 그림 넣기 · 그림 폭(%)을 고르면 문서를 그 용지에 맞게 쪽으로 나눠(그림은 한 쪽 안에, 제목은 다음 내용과 함께, 긴 목록 · 표는 남은 자리를 채우고 다음 쪽으로 이어짐 — 표는 머리글을 반복하고 번호 목록은 번호가 이어짐) 미리 보여 주고, <strong>인쇄</strong>를 누르면 고른 프린터로 바로 인쇄합니다. 문서의 바닥글은 처음부터 제목과 쪽 번호가 켜져 있습니다.</li>
+<li>문서 창은 프로그램의 테마 색을 따르고, 그림을 누르면 크게 봅니다.</li>
+</ul>
+<h2 id="6-2-패키지-설정--패키지">6-2. 패키지 (설정 › 패키지)</h2>
+<figure><img src="images/ko/guide-packages.webp" alt="설정 › 패키지: CalculiX 와 Python 패키지를 받기 · 다시 설치 · 삭제, 자동 설치 켜기/끄기" loading="lazy" /></figure>
+<ul>
+<li>프로그램에 없는 도구는 <strong>패키지</strong>로 받아 프로그램의 데이터 폴더(<code>packages</code>)에 둡니다. 시스템에는 아무것도 설치하지 않습니다.</li>
+<li><strong>CalculiX 2.24</strong>: 3D FEM 결과를 확인하는 계산기(공식 Windows 빌드, 약 44 MB). 받아 두면 3D FEM 의 <strong>CalculiX 로 확인</strong>이 다른 프로그램 없이 바로 돌아갑니다.</li>
+<li><strong>Python 패키지</strong>: 스크립트 콘솔의 Python 이 쓰는 numpy · sympy · scipy · shapely · networkx · matplotlib. 함께 필요한 패키지도 같이 받습니다. 목록에 없는 패키지는 스크립트가 <code>import</code> 할 때 받아지고 <strong>스크립트가 설치한 패키지</strong> 한 줄에 모입니다.</li>
+<li><strong>필요한 패키지 자동 설치</strong>(기본 켜짐): 프로그램을 시작하면 기본 패키지(CalculiX · numpy · sympy)를 뒤에서 받고, 스크립트가 아직 없는 패키지를 <code>import</code> 하거나 CalculiX 가 필요한 순간에도 알아서 받습니다. 끄면 이 탭에서 직접 받을 때만 받습니다.</li>
+<li>줄마다 상태(설치 안 됨 · 설치됨 · 일부만 있음)와 <strong>다운로드</strong> · <strong>재설치</strong> · <strong>삭제</strong> 버튼이 있고, 받는 동안 진행률이 나옵니다. 아래 줄의 <strong>기본 패키지 설치</strong> · <strong>모두 삭제</strong> · <strong>폴더 열기</strong>와 쓰는 용량이 함께 있습니다.</li>
+<li>받은 파일은 모두 출처의 SHA-256 값과 맞춰 본 뒤에만 씁니다. 프로그램을 제거하면 패키지 폴더도 지워집니다.</li>
+<li>웹 버전에서는 Python 패키지를 바로 인터넷에서 불러오고 CalculiX 는 쓸 수 없습니다.</li>
+</ul>
+<h2 id="7-오류가-났을-때">7. 오류가 났을 때</h2>
+<ul>
+<li>모든 오류는 <strong>오류 창</strong>에 메시지 · 작업 · 시각 · 프로그램 정보 · 자세한 내용(스택)이 나오고 <strong>오류 내용 복사</strong> 버튼으로 통째로 복사됩니다. 팝업 창을 띄울 수 없는 경우에는 같은 내용이 주 창 안에 나옵니다.</li>
+<li>프로그램 내부의 심각한 오류(백엔드 패닉)도 위치 · 스레드와 함께 오류 창에 나오고 <code>crash.log</code>(데이터 폴더)에 기록됩니다. 프로그램이 계속 실행될 수 없는 오류라면 끝나기 전에 Windows 메시지 상자로 내용을 보여 줍니다(<code>Ctrl+C</code> 로 복사).</li>
+<li>강제 종료 · 전원 차단 · 충돌처럼 <strong>아무 말 없이 끝난 경우</strong>에도, 다음에 실행하면 &quot;지난번 실행이 비정상적으로 끝났습니다&quot; 오류 창이 그 실행의 <code>crash.log</code> 기록과 함께 나옵니다.</li>
+<li>3D 좌표축의 숫자 · 축 이름은 확대해도 화면에서 같은 크기(100 %에서 13 px)로 보이고, 멀리서는 눈금 간격보다 커지지 않게 줄어듭니다.</li>
+<li>3D 좌표축 눈금 숫자 크기는 설정 › 도면 › <strong>3D 좌표축 눈금 숫자 크기</strong>(40–250 %)에서 바꿉니다.</li>
+</ul>
+<h2 id="8-기능표">8. 기능표</h2>
+<p>도움말 › <strong>기능표</strong> (또는 왼쪽 패널 3D 솔리드 머리글의 기능표 아이콘). FreeCAD 의 기능과 하나씩 맞대어 보여 줍니다. 워크벤치별 탭에 각 기능이 <code>지원 · 부분 지원 · 미지원</code> 으로 나오고, 항목에 마우스를 올리면 그 기능을 하는 MyCAD 명령이 보입니다.</p>
+<figure><img src="images/ko/l16-s1-dialog.webp" alt="기능표: FreeCAD 워크벤치별로 기능마다 지원 · 부분 지원 · 미지원" loading="lazy" /></figure>
+<figcaption>기능표: FreeCAD 워크벤치별로 기능마다 지원 · 부분 지원 · 미지원</figcaption>
+<h2 id="9-예제-samples">9. 예제 (samples/)</h2>
+<table><thead><tr><th>파일</th><th>내용</th></tr></thead><tbody>
+<tr><td>01~05</td><td>기어 쌍, 플랜지, 단붙이 축, 브래킷(+DXF), 볼트·너트</td></tr>
+<tr><td>06-cover-plate</td><td>구멍 배열 · 카운터보어 볼트 원 · 장공</td></tr>
+<tr><td>07-shaft-assembly</td><td>축 · 베어링 2개 · 기어 · 키 · 멈춤링 조립도</td></tr>
+<tr><td>08-parts-catalog</td><td>부품 36종 전부</td></tr>
+<tr><td>09-solids-showcase</td><td>모든 3D 솔리드 (회전 · 대칭 · 배율 포함)</td></tr>
+<tr><td>10-mounting-block</td><td>불리언 트리로 만든 블록</td></tr>
+<tr><td>11-springs-pipes</td><td>나선 스프링 · 굽은 파이프(스윕) · 호퍼(로프트)</td></tr>
+<tr><td>12-gearbox</td><td>하우징 · 축 · 기어 외형을 돌출한 기어</td></tr>
+<tr><td>13-drawing-views</td><td>브래킷과 투상도(숨은선)</td></tr>
+<tr><td>14-sections</td><td>풀리 · 슬리브와 단면</td></tr>
+<tr><td>15-annotations</td><td>해칭 무늬 8종 · 지시선 · 스플라인 · 타원 호 · 점 · 중심선</td></tr>
+<tr><td>16-imperial-plate</td><td>인치로 설계한 판 (길이 단위를 in 으로 바꿔 보세요)</td></tr>
+<tr><td>17-house-plan</td><td><strong>건축 (BIM)</strong> 단독주택 1층 평면도 1:100 — 벽 · 창호 · 계단 · 실 · 가구 · 통심선이 모두 BIM 객체, 평면은 1 m 단면 (지붕 레이어는 꺼 둠) · 치수 사슬 · 3D 보기에서 같은 집을 입체로 · IFC 보내기 샘플</td></tr>
+<tr><td>18-house-3d</td><td><strong>건축 (BIM)</strong> 같은 주택 + 박공지붕 · 박공벽 · 현관 캐노피 — 모델에서 투영한 입면도 · 지붕 평면도, IFC/FCStd/STEP 보내기</td></tr>
+<tr><td>19-office-plan</td><td><strong>건축 (BIM)</strong> 사무소 기준층 1:200 — 기둥 24 · 통심선 · 커튼월 · 코어 벽(계단 2 · 승강기 2 · 화장실) · 회의실 · 책상 배치, 실 면적</td></tr>
+<tr><td>24-two-storey-house</td><td><strong>건축 (BIM)</strong> 2층 주택 — 1층·2층(층별 평면도), 다층 벽(벽돌·단열·콘크리트·석고), L자 지붕(변별 경사·박공 끝), 2층 슬래브 철근, 트러스·골판 카포트, 가스관, 아치 스케치 창</td></tr>
+<tr><td>20-gear-reducer</td><td>2단 감속기 — 하우징 · 덮개 · 축 3개 · 기어 4개 · 베어링 · 오일 마개</td></tr>
+<tr><td>21-shaft-detail</td><td>축 제작 도면 — 단면 · 키홈 · 끼워맞춤 공차 · 표면 거칠기 · 주기</td></tr>
+<tr><td>22-machine-vise</td><td>기계 바이스 — 몸체 · 고정/이동 조 · 나사 · 핸들 · 평행대 위 공작물</td></tr>
+<tr><td>23-steel-frame</td><td>철골 골조 — H형강 기둥 · 보, 가새, 베이스 플레이트</td></tr>
+<tr><td>drawings/</td><td>FreeCAD 가 쓴 IGES · SVG · DXF, Inkscape 방식 SVG, HP-GL/2, PCB Gerber · Excellon</td></tr>
+<tr><td>dxf/</td><td>ezdxf 가 쓴 DXF R12 · 2000 · 2018, 바이너리 DXF, cp949 DXF</td></tr>
+<tr><td>exports/</td><td>3D 샘플(09~13, 18, 20, 22, 23)을 FCStd · STEP · STL · 3MF 로 (09 는 OBJ · PLY · OFF · AMF 도), 01 · 02 · 04 를 DXF 2000 · SVG · IGES · HP-GL/2 로</td></tr>
+<tr><td>freecad/</td><td>FreeCAD 1.1 이 직접 만든 FCStd · STEP · IGES · BREP · STL · OBJ · PLY · OFF · 3MF · VRML · DAE 와 FreeCAD 가 계산한 부피</td></tr>
+</tbody></table>
+<h2 id="10-단축키">10. 단축키</h2>
+<table><thead><tr><th>키</th><th>기능</th><th>키</th><th>기능</th></tr></thead><tbody>
+<tr><td>Ctrl+N / O / S</td><td>새 도면 / 열기 / 저장</td><td>Ctrl+I</td><td>3D 모델 가져오기</td></tr>
+<tr><td>Ctrl+Z / Y</td><td>실행 취소 / 다시 실행</td><td>Ctrl+Shift+P</td><td>STL(3D 프린팅)</td></tr>
+<tr><td>Ctrl+X / C / V</td><td>잘라내기 / 복사 / 붙여넣기</td><td>Ctrl+Shift+3</td><td>3D 보기</td></tr>
+<tr><td>Ctrl+P</td><td>인쇄</td><td>Ctrl+R</td><td>눈금자</td></tr>
+<tr><td>Ctrl+J</td><td>하단 패널</td><td>Ctrl+Shift+M</td><td>문제 탭</td></tr>
+<tr><td>(문서 창) Ctrl+P</td><td>문서 인쇄</td><td>(문서 창) Ctrl+ + / − / 0</td><td>글자 크기</td></tr>
+<tr><td>Home</td><td>전체 보기</td><td>Ctrl+Shift+E</td><td>분해</td></tr>
+<tr><td>F1</td><td>정보</td><td>Ctrl+,</td><td>설정</td></tr>
+</tbody></table></main>
+<script>document.addEventListener('click', (e) => { const img = e.target.closest('main img'); const zoom = document.querySelector('.zoom'); if (zoom) { zoom.remove(); return; } if (img) { const z = document.createElement('div'); z.className = 'zoom'; z.innerHTML = '<img src="' + img.src + '" alt="" />'; document.body.append(z); } });</script>
+</body></html>

@@ -270,7 +270,9 @@ async function runCases(report, cases, context, label) {
       await context.recover?.();
     }
     // Errors a case raises on purpose (the error popups) are not problems.
-    const raised = consoleProblems.splice(0).filter((text) => !(testCase.expectConsoleErrors && /^console\.error/.test(text)));
+    // A case that reloads the page on purpose (reloads: true) may cut off an IPC call: Tauri then warns about it.
+    const reloadNoise = /IPC custom protocol failed|Couldn't find callback id/;
+    const raised = consoleProblems.splice(0).filter((text) => !(testCase.expectConsoleErrors && /^console\.error/.test(text)) && !(testCase.reloads && reloadNoise.test(text)));
     problems.push(...raised.map((text) => `${testCase.name.slice(0, 40)}: ${text}`));
   }
   consoleProblems.push(...problems);

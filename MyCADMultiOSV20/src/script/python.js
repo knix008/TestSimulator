@@ -276,9 +276,12 @@ def show(shape, name='Shape'):
 `,
 };
 
-/** Loads Python (once). indexURL: where pyodide.asm.wasm, python_stdlib.zip … are served. */
-export function loadPython(indexURL) {
-  loading ??= import('pyodide').then(({ loadPyodide }) => loadPyodide({ indexURL })).then((py) => {
+/**
+ * Loads Python (once). indexURL: where pyodide.asm.wasm, python_stdlib.zip … are served;
+ * packageBaseUrl: where its packages (numpy …) are — the app's package folder, or the CDN on the web.
+ */
+export function loadPython(indexURL, packageBaseUrl) {
+  loading ??= import('pyodide').then(({ loadPyodide }) => loadPyodide({ indexURL, ...(packageBaseUrl ? { packageBaseUrl } : {}) })).then((py) => {
     for (const [file, text] of Object.entries(PYTHON_MODULES)) py.FS.writeFile(`/home/pyodide/${file}`, text);
     py.runPython("import sys\nif '/home/pyodide' not in sys.path: sys.path.insert(0, '/home/pyodide')");
     pyodide = py;
@@ -288,6 +291,13 @@ export function loadPython(indexURL) {
 }
 
 export const pythonReady = () => Boolean(pyodide);
+
+/** Loads the packages a script imports (numpy …) before it runs: they must be where packageBaseUrl points. */
+export async function loadScriptPackages(code, out = () => {}) {
+  const py = pyodide;
+  if (!py) throw new Error('Python is not loaded');
+  return py.loadPackagesFromImports(code, { messageCallback: (text) => out('info', text), errorCallback: (text) => out('error', text) });
+}
 
 /** The Python that runs a macro under sys.settrace and keeps every line it executes (Std_MacroStartDebug). */
 const TRACER = `

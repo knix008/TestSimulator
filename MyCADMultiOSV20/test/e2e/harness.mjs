@@ -88,6 +88,10 @@ export class App {
     this.env = {
       MYCAD_NO_OPEN: '1',
       MYCAD_TEST_COMMANDS: '1',
+      // No welcome popup at start (the welcome test turns it back on with MYCAD_NO_WELCOME=0).
+      MYCAD_NO_WELCOME: '1',
+      // Nothing downloads at start (packages are tested on their own, into this run's data folder).
+      MYCAD_NO_AUTO_PACKAGES: '1',
       ...process.env,
       MYCAD_MULTI: '1',
       MYCAD_CONFIG_DIR: this.config,

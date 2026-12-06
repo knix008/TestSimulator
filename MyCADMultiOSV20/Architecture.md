@@ -8,7 +8,7 @@
 ├ src/view/     renderer.js (2D 캔버스) · tools.js (그리기 도구) · view3d.js (three.js, 지연 로드)
 ├ src/domain/   플랫폼 무관 · DOM 없음 · Node 테스트 대상
 └ src/platform/ native.js (Tauri invoke / 웹 대체) · popups.js (OS 창 / iframe)
-src-tauri/      Rust: 파일 읽기/쓰기(진행률) · 팝업 창 · 창 위치 · 글꼴 · 클립보드 · 패닉 기록 · 인쇄(printing.rs)
+src-tauri/      Rust: 파일 읽기/쓰기(진행률) · 팝업 창 · 창 위치 · 글꼴 · 클립보드 · 패닉 기록 · 인쇄(printing.rs) · 패키지(packages.rs)
 ```
 
 ## 도면 모델
@@ -107,7 +107,7 @@ FreeCAD 문서에서 알아낸 규칙 (FreeCAD 1.1 로 확인):
 
 ## 버전
 
-현재 1.0.2. `package.json` 의 version(= `src-tauri/Cargo.toml`, `tauri.conf.json` 은 package.json 을 가리킴) 하나만 고칩니다. 화면에는 주.부 번호만 `V1.0` 으로: Rust `app_title()`(모든 창 제목), `app.js`·`popup.js` 의 `displayVersion()`(문서 제목 · 프로그램 정보 · 시작 페이지).
+현재 1.0.2. `package.json` 의 version(= `src-tauri/Cargo.toml`, `tauri.conf.json` 은 package.json 을 가리킴) 하나만 고칩니다. 화면에는 언제나 전체 번호 `V1.0.2` 로: Rust `app_title()`(모든 창 제목), `app.js`·`popup.js` 의 `displayVersion()`(문서 제목 · 프로그램 정보 · 시작 페이지).
 
 ## 창 크롬 · 패널
 
@@ -116,13 +116,29 @@ FreeCAD 문서에서 알아낸 규칙 (FreeCAD 1.1 로 확인):
 - 탭 줄과 패널 머리글은 같은 `--head-row`(40px), 접은 좌우 패널은 `--rail-width`(48px) 레일.
 - 창 최소 폭: `measureMinimumWidth()` 가 툴바 줄과 제목 줄의 실제 폭(`rowWidth` + `boxExtra`)을 재고, ResizeObserver 로 바뀔 때마다 다시 잽니다. `native.setMinimumSize` 는 프레임 없는 창의 보이지 않는 테두리(outer − inner)를 더합니다(tao 0.37 기준).
 - 아이콘 색: `src/icon-tones.js` 의 `toneOf(name)` → `icon()` 이 `data-tone` 을 붙이고 CSS `--tone-*` 가 `html[data-mode]`(dark/light, `applyTheme` 이 정함)에 따라 색을 고릅니다. CAD 객체 이름의 아이콘은 이름 해시로 색을 정합니다.
+- 좌우 패널은 바뀔 때마다 다시 그려지므로 `renderLeft`/`renderRight` 가 `keepPanelScroll(panel, draw)` 로 감쌉니다: 다시 그리기 전 `.panel-scroll` · `[data-keep-scroll]` 의 스크롤 위치를 태그와 상태가 아닌 클래스 경로(`scrollKey`)로 기억해 되돌립니다.
 - 시작 페이지 카드 보드: `src/view/startboard.js`(끌어 옮기기 · 크기) · `startlayout.js`(3열 배치 계산), 배치는 `settings.startLayout`, 불투명도는 `startCardOpacity`.
 
 ## 인쇄
 
-- `src/domain/print.js`: 용지 · 여백 · 축척 · 범위 → `paginate()` 가 쪽 나눔, `pageSvg()` 가 쪽마다 SVG(윤곽선 · 표제란).
-- 인쇄 팝업(`popup.js` 의 `renderPrint`): 두 열 섹션(프린터 · 인쇄 범위 | 페이지 설정 · 출력 내용) + 미리보기. 숨은 `.print-sheet` 가 실제 인쇄 쪽이고 `@page` 크기를 맞춥니다(쪽 높이는 0.5 mm 줄여 빈 쪽 방지). 프린터 · 매수는 `mycad.print.v1` 에 저장.
-- Rust `printing.rs`: `list_printers`(EnumPrintersW → `{ printers, defaultPrinter }`), `print_direct`(WebView2 `ICoreWebView2_16::Print`, 대화 상자 없이 프린터 · 매수 · 용지 mm), `print_pages_to_pdf`(같은 쪽을 PDF 로 — 시험용). 프린터가 없거나 웹이면 `print_window`/`window.print()`. 시험은 `window.__mycadPrintHook(layout, job)` 이나 PDF 로만, 실제 프린터는 쓰지 않습니다.
+- `src/domain/print.js`: 용지(`paperOf` — 이름 있는 크기 또는 `custom` 의 `paperWidth/Height`) · 여백(`pageMargins` — 프리셋 또는 `custom` 의 위·아래·왼쪽·오른쪽, 용지 절반을 넘지 않게 줄임) · 축척 · 범위 → `paginate()` 가 쪽 나눔, `pageSvg()` 가 쪽마다 SVG(윤곽선 · 표제란 · 여백의 머리글/바닥글 `footerParts`). `pickPages()` 는 인쇄할 쪽(전체 · 미리보기 쪽 · 범위 · 홀수 · 짝수).
+- 인쇄 팝업(`popup.js` 의 `renderPrint` · `renderDocPrint`): 왼쪽 위 탭(`state.printTab`: 일반 · 페이지 · 머리글·바닥글)마다 한 열의 섹션 — 두 종류가 `printerSection` · `pagesSection` · `paperSection` · `marginsSection` · `headerSections` 를 같이 씁니다. 숨은 `.print-sheet` 가 실제 인쇄 쪽(고른 쪽만)이고 `@page` 크기를 맞춥니다(쪽 높이는 0.5 mm 줄여 빈 쪽 방지). 페이지 설정은 `mycad.print.v1` 에 저장(인쇄할 쪽은 저장하지 않음). 문서는 방향 · 머리글 · 바닥글을 `doc*` 키로 따로 둡니다(`printView`).
+- Rust `printing.rs`: `list_printers`(EnumPrintersW → `{ printers, defaultPrinter }`), `print_direct`(WebView2 `ICoreWebView2_16::Print`, 대화 상자 없이 프린터 · 매수 · 한 부씩 · 양면 · 색 · 한 면에 쪽 수 · 용지 mm), `print_pages_to_pdf`(같은 쪽을 PDF 로 — 시험용). 프린터가 없거나 웹이면 `print_window`/`window.print()`. 시험은 `window.__mycadPrintHook(layout, job)` 이나 PDF 로만, 실제 프린터는 쓰지 않습니다.
+
+## 패키지 (`packages.rs`, `src/domain/packages.js`)
+
+- 폴더: `<app_data_dir 또는 MYCAD_DATA_DIR>/packages` — `calculix/ccx.exe`(+ version.txt), `python/*.whl`. 설치 프로그램 제거(조용한 제거가 아닐 때) 시 `NSIS_HOOK_POSTUNINSTALL` 이 지웁니다.
+- CalculiX 2.24: 공식 Windows zip(고정 URL · SHA-256 · 크기)에서 `ccx_i4_static.exe` 한 파일만 `.partial` 폴더에 풀고 바꿔 넣습니다. `ccx_locate` 는 패키지 폴더를 먼저 봅니다.
+- Python: 내장 Pyodide(`PYODIDE_VERSION`)와 같은 릴리스의 CDN 휠을 `pyodide-lock.json` 의 SHA-256 으로 확인해 받습니다(`.part` 후 이름 바꾸기, 이름 검사로 폴더 밖 쓰기 금지). Pyodide 는 `packageBaseUrl` = 사용자 URI 스킴 `mycadpkg`(Windows `http://mycadpkg.localhost/python/`)로 그 폴더에서 읽고, `loadPackagesFromImports` 가 무결성을 다시 봅니다. 웹은 CDN 그대로.
+- 명령: `packages_status` · `package_install(id, file, sha256)` · `package_remove(id)` · `open_packages_folder`, 진행률 이벤트 `packages-progress { id, phase, done, total }`. 같은 항목을 동시에 받지 않도록 `BUSY` 집합.
+- 앱: `autoInstallPackages`(설정, 기본 true)면 시작 4초 뒤 기본 패키지(CalculiX · numpy · sympy), 스크립트 실행 전 `ensureScriptPackages(code)`, FEM 확인 전 `ensureCalculix()`. 시험은 `MYCAD_NO_AUTO_PACKAGES=1` 로 시작 시 받기를 끕니다.
+
+## 도움말 창 (사용 설명서 · 튜토리얼 문서)
+
+- `src/viewer.js`: 문서마다 별도 OS 창(`doc-guide` · `doc-tutorial`, Rust `open_doc_window` — 시스템 제목 표시줄, 주 창에 딸리지 않음, 위치·크기는 `window-state.doc-<kind>.json`). 웹에서는 `index.html?viewer=<kind>` 탭. `main.js` 가 창 이름(`doc-`)이나 `?viewer` 로 viewer.js 를 불러옵니다.
+- 막대: 목차(h2/h3) · 글자 크기(`DOC_ZOOMS`, 문서 body 의 CSS zoom, `mycad.viewer.zoom`) · 한국어/English(`flags.js` 의 `languageFlag`) · 인쇄 · 브라우저로 열기. 문서의 왼쪽 `<nav>`(h2 목차)가 보이고 읽는 장이 강조됩니다. 문서는 앱과 같은 출처의 `doc/*.html`(개발 서버는 vite 미들웨어, 빌드는 dist/doc 로 복사) — 같은 출처라 틀 안 문서에 테마 CSS 를 넣고 제목을 읽습니다.
+- 인쇄: 문서 창은 `doc-print` 동작을 주 창에 보내고, 주 창이 인쇄 창을 `{ doc: { kind, lang } }` 로 엽니다. 인쇄 창(`renderDocPrint`)은 `doc/` 의 HTML 을 읽어 `<main>` 의 블록을 용지 글 폭에서 재고 쪽으로 나눕니다(그림은 한 쪽 안, 제목은 다음 블록 시작과 함께, 표·목록은 남은 자리를 채우고 다음 쪽으로 — 표는 머리 반복, 번호 목록은 `start` 로 이어 셈). 글자 크기는 `--docp-scale`(본문 크기는 em), 그림 폭은 `--docp-image-width`. 브라우저 인쇄 대화 상자는 쓰지 않습니다.
+- 문서 목록은 `src/domain/helpdocs.js` 의 `DOC_KINDS`, 사용 설명서는 `doc/UsersGuide*.md`(손으로 씀) → `build-docs.mjs` 가 HTML 을, 그림은 `docs-shots.mjs` 의 `guide-*`.
 
 ## 팝업 · 메뉴
 

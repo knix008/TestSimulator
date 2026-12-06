@@ -11,6 +11,30 @@
   "file": "images/ko/tutorial-practice.webp",
   "caption": "튜토리얼 직접 하기: 할 일과 클릭할 곳(빨간 원)이 표시되고, 해내면 다음 단계로 넘어갑니다"
  },
+ "guide-main": {
+  "file": "images/ko/guide-main.webp",
+  "caption": "주 창: 제목 줄(메뉴 · 패널 버튼) · 툴바 · 왼쪽 도구 패널 · 캔버스 · 오른쪽 속성 패널 · 하단 패널(문제 · 스크립트 콘솔) · 상태 표시줄"
+ },
+ "guide-folded": {
+  "file": "images/ko/guide-folded.webp",
+  "caption": "패널을 접은 모습: 좌우는 좁은 세로 줄(아이콘 + 세로 이름), 하단은 탭 줄만 남습니다"
+ },
+ "guide-2d": {
+  "file": "images/ko/guide-2d.webp",
+  "caption": "2D 제작 도면: 치수 · 공차 · 표면 거칠기 · 단면, 오른쪽은 선택한 객체의 속성"
+ },
+ "guide-3d": {
+  "file": "images/ko/guide-3d.webp",
+  "caption": "3D 보기: 솔리드 · 좌표축 눈금 · 조명(해) · 보기 막대(시점 · 스타일 · 이동/회전 손잡이)"
+ },
+ "guide-bim": {
+  "file": "images/ko/guide-bim.webp",
+  "caption": "건축 (BIM): 벽 · 창 · 문 · 지붕 · 슬래브가 하나의 3D 모델이고, 2D 에서는 같은 모델의 평면도"
+ },
+ "guide-packages": {
+  "file": "images/ko/guide-packages.webp",
+  "caption": "설정 › 패키지: CalculiX 와 Python 패키지를 받기 · 다시 설치 · 삭제, 자동 설치 켜기/끄기"
+ },
  "l1-s1": {
   "file": "images/ko/l1-s1.webp",
   "caption": "둘러보기 · 시작 페이지"

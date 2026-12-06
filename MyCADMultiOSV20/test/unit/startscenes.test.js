@@ -21,7 +21,7 @@ test('start page shows background choices under recent files', () => {
   const settings = defaultSettings('en');
   settings.startScene = 'lathe';
   const html = startPageHtml({
-    t: (key) => key, language: 'en', appIcon: 'icon.png', version: 'V1.0', recent: [], samples: [], error: null, settings,
+    t: (key) => key, language: 'en', appIcon: 'icon.png', version: 'V1.0.2', recent: [], samples: [], error: null, settings,
   });
   const recentAt = html.indexOf('start.recent');
   const scenesAt = html.indexOf('start-scene-grid');

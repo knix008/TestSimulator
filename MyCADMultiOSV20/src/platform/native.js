@@ -42,6 +42,8 @@ export async function appInfo() {
 }
 
 export const setBackendLanguage = (language) => (isDesktop() ? invoke('set_language', { language }).catch(() => {}) : Promise.resolve());
+/** Whether the welcome popup may open at start (off in test runs: MYCAD_NO_WELCOME, web ?nowelcome). */
+export const welcomeAllowed = () => (isDesktop() ? invoke('welcome_allowed').catch(() => true) : Promise.resolve(!new URLSearchParams(location.search).has('nowelcome')));
 export const startupFiles = () => (isDesktop() ? invoke('startup_files') : Promise.resolve([]));
 
 // ───────────────────────── events between windows
@@ -342,6 +344,20 @@ export async function ccxLocate(hint = '') {
 export async function ccxRun(ccx, inp) {
   return invoke('ccx_run', { ccx, inp });
 }
+
+// ── packages MyCAD downloads itself (Settings › Packages; src-tauri/src/packages.rs)
+
+/** { dir, auto, pyodide, busy, calculix: { available, installed, version, bytes, download, path }, python: [{ file, bytes }] }; null on the web. */
+export async function packagesStatus() {
+  return isDesktop() ? invoke('packages_status') : null;
+}
+/** id "calculix", or "python" with a wheel's file and SHA-256. Progress: the "packages-progress" event ({ id, phase, done, total }). */
+export const packageInstall = (id, file = null, sha256 = null) => invoke('package_install', { id, file, sha256 });
+/** "calculix", "python" (every wheel) or one wheel's file name. */
+export const packageRemove = (id) => invoke('package_remove', { id });
+export const openPackagesFolder = () => invoke('open_packages_folder');
+/** Where the page's Python finds the installed wheels (the app's own "mycadpkg" address). */
+export const packageBaseUrl = () => (isWindows() ? 'http://mycadpkg.localhost/python/' : 'mycadpkg://localhost/python/');
 
 export async function listFonts() {
   if (isDesktop()) return invoke('list_fonts');

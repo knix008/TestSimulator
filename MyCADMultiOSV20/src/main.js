@@ -18,6 +18,9 @@ const label = window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label
 if (label.startsWith('popup-')) {
   document.documentElement.classList.add('is-popup');
   import('./popup.js');
+} else if (label.startsWith('doc-') || new URLSearchParams(location.search).has('viewer')) {
+  // The user's guide and the tutorial document: windows of their own (src/viewer.js).
+  import('./viewer.js');
 } else {
   import('./app.js');
 }
