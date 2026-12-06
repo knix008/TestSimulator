@@ -11,12 +11,15 @@
 import '../styles-page.css';
 import { icon } from '../icons.js';
 import { command, commandLabel, commandTipText } from '../wb/registry.js';
-import { pageFocus, setPageFocus, dimensionFromPicks, centerLineFromPicks, hatchFromPoints } from '../wb/techdraw.js';
+import { pageFocus, setPageFocus, dimensionFromPicks, centerLineFromPicks, hatchFromPoints, setPageRenderers } from '../wb/techdraw.js';
 import { composePage, primSvg, ownerAt, dimOffsetFor, pageSvg, leaderPropsFromPage, centerPropsFromPage, subOffset, frameOf } from '../wb/techdraw-compose.js';
 import { polylineCircle, segmentDistance, dist2, polylineDistance, alignSnap } from '../wb/techdraw-geom.js';
 import { groupCells } from '../wb/techdraw-types.js';
 import { framePageBox } from '../wb/techdraw-autodim.js';
 import { embedFonts } from '../cad/text-metrics.js';
+
+// The drawing page's export and print commands (wb/techdraw.js) draw the page with these.
+setPageRenderers({ pageImage, pagePdfRaster });
 
 const TEXT = {
   missing: ['도면 페이지가 문서에 없습니다.', 'The drawing page is no longer in the document.'],

@@ -97,7 +97,6 @@ C('window.newWindow', 'newWindow', '새 창', 'New window', (app) => app.newWind
 // ── Help
 C('help.guide', 'userGuide', '사용 설명서', "User's guide", (app) => app.openDocWindow('guide'), { key: 'F1' });
 C('help.tutorialDoc', 'tutorialDoc', '튜토리얼 문서', 'Tutorial', (app) => app.openDocWindow('tutorial'));
-C('help.video', 'tutorialVideo', '튜토리얼 영상', 'Tutorial video', (app) => app.openDocWindow('video'));
 C('help.tutorial', 'tutorial', '따라 하기', 'Guided tour', (app) => app.startTutorial(), { key: 'F11' });
 C('help.shortcuts', 'keyboard', '단축키', 'Keyboard shortcuts', (app) => app.shortcutReport());
 C('help.about', 'info', '프로그램 정보…', 'About…', (app) => app.openAbout());
@@ -122,7 +121,7 @@ export const STD_MENUS = {
     { id: 'tools', ko: '도구', en: 'Tools', icon: 'tools', items: ['tools.measure', 'tools.massProps', '-', 'tools.units', 'tools.colorPick', '-', 'tools.dependency', 'tools.listObjects', '-', 'tools.commandSearch', 'tools.console', 'tools.pythonConsole', 'tools.addonManager', '-', 'std.theme', 'std.language', 'std.settings'] },
     { id: 'macro', ko: '매크로', en: 'Macro', icon: 'menuMacro', items: ['macro.record', 'macro.stop', '-', 'macro.run', 'macro.edit', 'macro.macros', 'macro.stopScript', '-', 'macro.addButton', 'macro.addons'] },
     { id: 'window', ko: '창', en: 'Window', icon: 'windows', items: ['window.next', 'window.prev', '-', 'window.newWindow', '-', 'std.close', 'std.closeAll'] },
-    { id: 'help', ko: '도움말', en: 'Help', icon: 'question', items: ['help.guide', 'help.tutorialDoc', 'help.video', 'help.tutorial', '-', 'help.shortcuts', '-', 'help.about'] },
+    { id: 'help', ko: '도움말', en: 'Help', icon: 'question', items: ['help.guide', 'help.tutorialDoc', 'help.tutorial', '-', 'help.shortcuts', '-', 'help.about'] },
   ],
 };
 

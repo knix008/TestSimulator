@@ -71,7 +71,7 @@ export async function loadFonts(source) {
   let added = false;
   const names = new Set(['Liberation Sans']);
   for (const m of String(source).matchAll(/font\s*=\s*"([^"]+)"/g)) names.add(m[1]);
-  const ot = await import('opentype.js'); const parseFont = ot.parse ?? ot.default?.parse;
+  const { parse: parseFont } = await import('opentype.js/dist/opentype.mjs');
   for (const name of names) {
     const { family, style } = parseFontName(name);
     const key = fontKey(family, style);

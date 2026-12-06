@@ -8,8 +8,6 @@
 //
 // docs/ is what the installer carries; the pages and pictures are also copied to public/docs/ so the
 // web build serves them at ./docs/… (Help › User's guide in the browser).
-// `npm run build:docs -- --with-video` also copies docs/video/ (the tutorial video
-// and its chapter list) for the web build; without it the web player says how to make it.
 //
 // No dependencies: a small Markdown converter (headings, paragraphs, nested
 // lists, tables, fenced code, blockquotes, rules, images, links, inline code,
@@ -402,18 +400,7 @@ function copyDir(from, to) {
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
 
-/**
- * The tutorial video (docs/video/) goes into the web build only when asked (`--with-video`): it is large, and
- * without it the web player says how to make it. The desktop installer always carries docs/video/.
- */
-export function copyVideo(withVideo) {
-  const target = path.join(publicDocs, 'video');
-  fs.rmSync(target, { recursive: true, force: true });
-  if (!withVideo) return [];
-  return copyDir(path.join(docsDir, 'video'), target).filter((file) => !file.endsWith('.gitkeep'));
-}
-
-export function build({ withVideo = false } = {}) {
+export function build() {
   fs.mkdirSync(docsDir, { recursive: true });
   const written = [];
   for (const info of PAGES) {
@@ -429,17 +416,17 @@ export function build({ withVideo = false } = {}) {
   fs.rmSync(path.join(docsDir, 'images'), { recursive: true, force: true });
   fs.rmSync(path.join(publicDocs, 'images'), { recursive: true, force: true });
   fs.rmSync(path.join(publicDocs, 'tutorial'), { recursive: true, force: true });
+  fs.rmSync(path.join(publicDocs, 'video'), { recursive: true, force: true }); // the program carries no video
   copyDir(imagesDir, path.join(docsDir, 'images'));
   fs.mkdirSync(publicDocs, { recursive: true });
   for (const info of PAGES) fs.copyFileSync(path.join(docsDir, info.output), path.join(publicDocs, info.output));
   const images = copyDir(imagesDir, path.join(publicDocs, 'images'));
-  const video = copyVideo(withVideo);
-  return { written, images, video };
+  return { written, images };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { written, images, video } = build({ withVideo: process.argv.includes('--with-video') });
+  const { written, images } = build();
   console.log('Document pages:');
   for (const { output, note } of written) console.log(`  ${path.relative(root, output).split(path.sep).join('/')}  (${kb(fs.statSync(output).size)}) ← ${note}`);
-  console.log(`copied to public/docs/: ${PAGES.length} pages, ${images.length} pictures${video.length ? `, ${video.length} video files` : ' (the tutorial video only with --with-video)'}`);
+  console.log(`copied to public/docs/: ${PAGES.length} pages, ${images.length} pictures`);
 }

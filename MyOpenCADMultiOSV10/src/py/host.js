@@ -30,6 +30,9 @@ import { setCell, setAlias, sheetValue } from '../wb/spreadsheet.js';
 import { plotCall, chartSvgOf } from '../wb/plot-lib.js';
 import { packMesh, unpackMesh, meshVolume, meshArea, shapeToMesh } from '../wb/mesh-kit.js';
 import { resolveTypeName, scriptTypeName, typeTable } from './typemap.js';
+import { exporterFor, importerFor } from '../io/formats.js';
+import '../io/index.js'; // every reader and writer registers itself
+import { svgToPng } from '../ui/plot-view.js';
 
 /** A script error with a message the Python side raises as its own exception type. */
 export class HostError extends Error {
@@ -401,8 +404,6 @@ export function createPyHost(env) {
 
   async function exportShapes(refs, format, path) {
     const r = await kernel();
-    const { exporterFor } = await import('../io/formats.js');
-    await import('../io/index.js');
     const ext = String(format).toLowerCase();
     const exporter = exporterFor(ext) ?? fail(`no exporter for .${ext}`, 'ValueError');
     const tmp = new CadDocument({ name: 'Export' });
@@ -415,8 +416,6 @@ export function createPyHost(env) {
 
   async function readShape(path) {
     const r = await kernel();
-    const { importerFor } = await import('../io/formats.js');
-    await import('../io/index.js');
     const format = importerFor(path) ?? fail(`no reader for ${path}`, 'ValueError');
     const data = await env.readFile(path, Boolean(format.binary));
     const tmp = new CadDocument({ name: 'Import' });
@@ -676,8 +675,6 @@ export function createPyHost(env) {
     },
     'mesh.measure': ({ mesh }) => { const m = { vertices: Float32Array.from(mesh.vertices), triangles: Uint32Array.from(mesh.triangles) }; return { volume: Math.abs(meshVolume(m)), area: meshArea(m) }; },
     'mesh.read': async ({ path }) => {
-      const { importerFor } = await import('../io/formats.js');
-      await import('../io/index.js');
       const format = importerFor(path) ?? fail(`no reader for ${path}`, 'ValueError');
       const data = await env.readFile(path, Boolean(format.binary));
       const r = await kernel();
@@ -732,7 +729,6 @@ export function createPyHost(env) {
       const svg = chartSvgOf(d, c) ?? fail(`no chart ${c}`, 'ValueError');
       if (!/\.png$/i.test(String(path))) return env.writeFile(path, svg);
       if (typeof document === 'undefined') fail('PNG needs the program window; save as .svg', 'RuntimeError');
-      const { svgToPng } = await import('../ui/plot-view.js');
       return env.writeFile(path, await svgToPng(svg));
     },
     'plot.show': async ({ id, chart }) => { const d = docOf(id); const c = chart ?? plotCall(d, 'list').at(-1); if (!c) fail('no chart', 'ValueError'); await recomputeDoc(d); env.select?.([{ obj: c, sub: '' }]); await env.runCommand?.('plot.show'); return c; },

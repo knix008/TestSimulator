@@ -290,7 +290,7 @@ async function osMouse(app, actions) {
 
 // ───────────────────────── document windows (user's guide, tutorial)
 
-const DOC_LABELS = ['doc-guide', 'doc-tutorial', 'doc-video'];
+const DOC_LABELS = ['doc-guide', 'doc-tutorial'];
 
 async function closeDocWindows(app) {
   await app.main.eval(`Promise.all(${JSON.stringify(DOC_LABELS)}.map((label) => window.__TAURI_INTERNALS__.invoke('plugin:window|destroy', { label }).catch(() => 1))).then(() => 1)`).catch(() => {});

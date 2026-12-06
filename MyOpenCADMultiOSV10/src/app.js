@@ -1957,7 +1957,6 @@ async function onStartAction(target) {
     case 'tutorial': return startTutorial();
     case 'guide': return openDocWindow('guide');
     case 'tutorial-doc': return openDocWindow('tutorial');
-    case 'tutorial-video': return openDocWindow('video');
     case 'animation': updateSettings({ animation: value, backgroundKind: 'animated' }); return undefined;
     case 'shuffle': return shuffleBackground();
     case 'background-image': return chooseBackground();

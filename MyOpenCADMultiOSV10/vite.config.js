@@ -14,13 +14,13 @@ const commit = (() => {
 })();
 
 /**
- * The OpenCASCADE build (replicad-opencascadejs) imports node:fs, node:path, … only inside
- * `if (ENVIRONMENT_IS_NODE)` branches that never run in a browser or WebView (the unit tests run it under Node).
+ * The OpenCASCADE build (replicad-opencascadejs) and the mesh kernel (manifold-3d) import node:fs, node:module, …
+ * only inside `if (ENVIRONMENT_IS_NODE)` branches that never run in a browser or WebView (the unit tests run it under Node).
  * Those imports get an empty module of their own instead of Vite's "externalized for browser compatibility"
  * stand-in and its warning on every build.
  */
 function nodeStubs() {
-  const FROM = /node_modules[\\/]replicad-opencascadejs[\\/]/;
+  const FROM = /node_modules[\\/](replicad-opencascadejs|manifold-3d)[\\/]/;
   return {
     name: 'myopencad-node-stubs',
     enforce: 'pre',

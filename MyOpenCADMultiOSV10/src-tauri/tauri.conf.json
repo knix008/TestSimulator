@@ -19,8 +19,7 @@
         "scope": [
           "$APPDATA/**",
           "$APPLOCALDATA/**",
-          "$APPCONFIG/**",
-          "$RESOURCE/docs/video/**"
+          "$APPCONFIG/**"
         ]
       }
     }
@@ -51,8 +50,7 @@
       "../docs/UsersGuide.en.html": "docs/UsersGuide.en.html",
       "../docs/Tutorial.html": "docs/Tutorial.html",
       "../docs/Tutorial.en.html": "docs/Tutorial.en.html",
-      "../docs/images/": "docs/images/",
-      "../docs/video/": "docs/video/"
+      "../docs/images/": "docs/images/"
     },
     "fileAssociations": [
       {

@@ -3,7 +3,7 @@
 // loaded at once (a "lazy" picture never loads inside the print preview and the layout would wait for it).
 import { docUrl } from '../domain/helpdocs.js';
 
-/** Print window parameters for a document kind and language: { title, html }, or null (the video). */
+/** Print window parameters for a document kind and language: { title, html }, or null (an unknown kind). */
 export async function docPrintParams(kind, language) {
   const url = docUrl(kind, language);
   if (!url) return null;

@@ -6,9 +6,7 @@
 //
 // outlineText(font, text, size) → { commands, advance }: commands in text space — millimetres (or whatever unit
 // `size` is in), x right, y down, the baseline's start at (0, 0) — as opentype.js gives them (M L Q C Z).
-import * as ot from 'opentype.js';
-
-const parseFont = ot.parse ?? ot.default?.parse;
+import { parse as parseFont } from 'opentype.js/dist/opentype.mjs';
 
 const u32 = (v, o) => v.getUint32(o, false);
 

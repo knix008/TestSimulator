@@ -12,6 +12,12 @@ import { composePage, pageSvg, pageDxf, pagePdf, pdfTextOk, frameOf, pageItems }
 import { pageSize, PAPER_NAMES, DETAIL_BOUNDARIES } from './techdraw-geom.js';
 import { planAutoDimensions } from './techdraw-autodim.js';
 import { embedFonts } from '../cad/text-metrics.js';
+import { isDesktop, invoke } from '../platform/native.js';
+
+// The page as a picture comes from ui/page-view.js, which imports this module (and a style sheet): it hands its
+// two renderers over here when it loads, so this module needs no import of it.
+const pageRender = {};
+export function setPageRenderers(renderers) { Object.assign(pageRender, renderers); }
 
 export * from './techdraw-types.js';
 export { composePage, pageSvg, pageDxf, pagePdf, pdfTextOk } from './techdraw-compose.js';
@@ -576,7 +582,6 @@ async function systemOutline() {
   if (outlineCache !== undefined) return outlineCache;
   outlineCache = null;
   try {
-    const { isDesktop, invoke } = await import('../platform/native.js');
     if (!isDesktop()) return null;
     const fo = await import('../cad/font-outline.js');
     const { bytes, index } = fo.splitFontReply(await invoke('system_font_file', { families: fo.HANGUL_FAMILIES }));
@@ -597,7 +602,7 @@ defineCommand('td.exportPdf', {
       // Korean (non-Latin) text: glyph outlines from a system font (desktop); else the page as a picture.
       const outline = await systemOutline();
       if (outline) pdf = pagePdf(model, { title: fileStem(app, model), outline });
-      else { const { pagePdfRaster } = await import('../ui/page-view.js'); pdf = await pagePdfRaster(model, { title: fileStem(app, model) }); }
+      else pdf = await pageRender.pagePdfRaster(model, { title: fileStem(app, model) });
     }
     return app.saveFile(`${fileStem(app, model)}.pdf`, pdf, 'application/pdf', 'pdf');
   },
@@ -609,8 +614,7 @@ defineCommand('td.print', {
   run: async (app) => {
     const model = await pageModel(app);
     if (!model) return null;
-    const { pageImage } = await import('../ui/page-view.js');
-    const image = await pageImage(model, { dpi: 200 });
+    const image = await pageRender.pageImage(model, { dpi: 200 });
     return app.popups?.open('print', { title: fileStem(app, model), image, setup: { orientation: model.width >= model.height ? 'landscape' : 'portrait' } });
   },
 });

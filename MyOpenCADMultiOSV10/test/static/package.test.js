@@ -248,9 +248,11 @@ test('installer hooks: one installation only (an old one removed completely), th
 
 test('the documents are installed with the program (the samples are built into it)', () => {
   const resources = conf.bundle.resources;
-  for (const doc of ['docs/UsersGuide.html', 'docs/UsersGuide.en.html', 'docs/Tutorial.html', 'docs/Tutorial.en.html', 'docs/images/', 'docs/video/']) {
+  for (const doc of ['docs/UsersGuide.html', 'docs/UsersGuide.en.html', 'docs/Tutorial.html', 'docs/Tutorial.en.html', 'docs/images/']) {
     assert.ok(Object.values(resources).includes(doc), `${doc} is installed`);
   }
+  // No tutorial video in the program (the tutorial and its document are the help).
+  assert.ok(!Object.keys(resources).some((source) => /video/i.test(source)), 'no video is installed');
   // The pictures the pages show come from doc/images/ through npm run build:docs.
   assert.match(read('scripts/build-docs.mjs').toString(), /docs\/images\/\{ko,en\}/, 'build:docs copies the pictures to docs/images');
   // Samples are made by code (src/samples), not read from files next to the program.
@@ -268,8 +270,6 @@ test('every help entry opens an installed document, and the installed documents 
   const helpdocs = read('src/domain/helpdocs.js').toString();
   const opened = [...helpdocs.matchAll(/file: '(\w+)'/g)].flatMap(([, file]) => [`${file}.html`, `${file}.en.html`]);
   assert.ok(opened.length >= 4, `documents opened by the app: ${opened.join(', ')}`);
-  const video = /export const VIDEO_FILE = '([^']+)'/.exec(helpdocs)?.[1];
-  assert.ok(video && isInstalled(`docs/${video}`), `the tutorial video (docs/${video}) is in an installed folder`);
   for (const name of opened) assert.ok(isInstalled(`docs/${name}`), `docs/${name} (opened from Help) is installed`);
   // Links and pictures inside the installed pages.
   for (const page of installed.filter((dst) => dst.startsWith('docs/') && dst.endsWith('.html'))) {
@@ -340,30 +340,30 @@ test('every popup the app opens is allowed by the backend (POPUP_KINDS)', () => 
   assert.deepEqual([...opened].filter((kind) => !kinds.includes(kind)), [], 'popups opened without a size in src/platform/popups.js');
 });
 
-test('document and video windows: allowed kinds, capabilities, installed video folder, asset access', () => {
+test('document windows: allowed kinds, capabilities; no tutorial video anywhere in the program', () => {
   const lib = read('src-tauri/src/lib.rs').toString();
   const kinds = /const DOC_KINDS: &\[&str\] = &\[([^\]]*)\];/.exec(lib)?.[1] ?? '';
-  for (const kind of ['guide', 'tutorial', 'video']) assert.ok(kinds.includes(`"${kind}"`), `the backend opens the ${kind} window`);
+  for (const kind of ['guide', 'tutorial']) assert.ok(kinds.includes(`"${kind}"`), `the backend opens the ${kind} window`);
+  assert.ok(!kinds.includes('"video"'), 'no video window');
   const helpdocs = read('src/domain/helpdocs.js').toString();
   for (const [, kind] of /export const DOC_KINDS = \{([\s\S]*?)\n\};/.exec(helpdocs)[1].matchAll(/^ {2}(\w+):/gm)) assert.ok(kinds.includes(`"${kind}"`), `${kind}: the page's kinds match the backend's`);
   assert.match(lib, /format!\("doc-\{kind\}"\)/, 'windows are labelled doc-<kind>');
   assert.match(lib, /fn open_doc_window[\s\S]{0,900}get_webview_window\(&label\)[\s\S]{0,200}set_focus\(\)/, 'choosing a document again brings its window back');
   assert.match(lib, /fn open_doc_window[\s\S]{0,2500}\.decorations\(true\)[\s\S]{0,200}\.resizable\(true\)[\s\S]{0,60}\.maximizable\(true\)/, 'an ordinary resizable window with the system title bar');
-  assert.match(lib, /open_doc_window,\s*tutorial_video,/, 'commands registered');
+  assert.match(lib, /open_doc_window,/, 'command registered');
+  assert.doesNotMatch(lib, /tutorial_video|TUTORIAL_VIDEO/, 'no video command in the backend');
   // Closing the main window ends the app, and every other window with it.
   assert.match(lib, /main\.on_window_event[\s\S]{0,120}WindowEvent::Destroyed[\s\S]{0,60}handle\.exit\(0\)/);
   const capability = json('src-tauri/capabilities/default.json');
   for (const label of ['main', 'popup-*', 'doc-*']) assert.ok(capability.windows.includes(label), `capability covers ${label}`);
   for (const permission of ['core:window:allow-set-title', 'core:window:allow-set-theme', 'core:window:allow-set-fullscreen', 'core:window:allow-set-focus']) assert.ok(capability.permissions.includes(permission), permission);
-  // docs/video/ is installed and exists without the video (a fresh checkout builds), the video itself stays out of git.
-  assert.equal(conf.bundle.resources['../docs/video/'], 'docs/video/');
-  assert.ok(fs.existsSync(path.join(root, 'docs', 'video', '.gitkeep')), 'docs/video/.gitkeep keeps the folder');
-  // The tutorial video (docs/video/MyOpenCAD-Tutorial.mp4) is committed with the project; a checkout without it still builds.
-  assert.ok(conf.app.security.assetProtocol.enable && conf.app.security.assetProtocol.scope.includes('$RESOURCE/docs/video/**'), 'the player may load the installed video');
-  assert.match(lib, /fn tutorial_video[\s\S]{0,600}asset_protocol_scope\(\)\.allow_file/, 'and the one found in the source tree (dev)');
-  // The video goes into the web build only on request.
-  assert.match(read('scripts/build-docs.mjs').toString(), /--with-video/);
-  assert.match(read('scripts/tutorial-capture.mjs').toString(), /docs', 'video'[\s\S]{0,200}MyOpenCAD-Tutorial\.mp4/);
+  // The program carries no video: not installed, not readable through the asset protocol, no menu entry.
+  assert.ok(!conf.app.security.assetProtocol.scope.some((entry) => /video/i.test(entry)), 'no video in the asset scope');
+  assert.doesNotMatch(read('src/wb/std.js').toString(), /help\.video|openDocWindow\('video'\)/, 'no Help › Tutorial video');
+  assert.doesNotMatch(read('src/ui/startpage.js').toString(), /tutorial-video/, 'no start page button for a video');
+  assert.doesNotMatch(read('scripts/build-docs.mjs').toString(), /--with-video/);
+  // The recording (npm run tutorial:video) goes to the project root only.
+  assert.match(read('scripts/tutorial-capture.mjs').toString(), /path\.join\(root, 'MyOpenCAD-Tutorial\.mp4'\)/);
   assert.match(read('scripts/tutorial-capture.mjs').toString(), /'-pix_fmt', 'yuv420p', '-movflags', '\+faststart'/);
 });
 

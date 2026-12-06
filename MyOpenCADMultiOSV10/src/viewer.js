@@ -1,21 +1,17 @@
-// Document and video windows: the user's guide, the tutorial document and the
-// tutorial video, each in a window of its own.
+// Document windows: the user's guide and the tutorial document, each in a window of its own.
 //
-// Desktop: an OS window labelled "doc-guide" / "doc-tutorial" / "doc-video"
+// Desktop: an OS window labelled "doc-guide" / "doc-tutorial"
 // (lib.rs open_doc_window) with the system title bar; re-selecting a document
 // brings its window back. Web: a browser tab at index.html?viewer=<kind>.
 // While the tutorial runs, a frame in the main window (so a recording shows it).
 //
 // Documents: the HTML pages of docs/ in a frame, with a bar for chapters, the
 // document language, find in page (Ctrl+F), print and "open in browser", in the
-// app's theme colours. Video: docs/video/MyOpenCAD-Tutorial.mp4 with play/pause,
-// seek, speed, full screen and chapter marks from the sidecar JSON.
-import { convertFileSrc } from '@tauri-apps/api/core';
+// app's theme colours.
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { loadSettings, STORAGE_KEY } from './domain/settings.js';
 import {
-  chapterEntries, currentChapter, DOC_KINDS, docFile, docUrl, docWindowTitle, entryAt, findOffsets, formatTime, isDocKind,
-  markOffsets, parseVideoChapters, stepMatch, VIDEO_CHAPTERS_FILE, VIDEO_FILE, VIDEO_SPEEDS,
+  chapterEntries, currentChapter, DOC_KINDS, docFile, docUrl, docWindowTitle, findOffsets, isDocKind, stepMatch,
 } from './domain/helpdocs.js';
 import { setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
@@ -45,7 +41,6 @@ const state = {
   lang: params.get('lang') === 'en' || params.get('lang') === 'ko' ? params.get('lang') : settings.language === 'en' ? 'en' : 'ko',
   chapters: [],
   find: { query: '', ranges: [], index: -1 },
-  video: { src: null, missing: false, error: null, data: null, speed: Number(storageGet('myopencad.video.speed')) || 1 },
   // Text size of the document in percent (70–200), kept for the next time.
   fontScale: Math.min(200, Math.max(70, Number(storageGet('myopencad.viewer.fontScale')) || 100)),
 };
@@ -83,16 +78,6 @@ function barHtml() {
     </span>`;
   const close = inFrame ? `<button class="icon-button" data-viewer="close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}">${icon('close')}</button>` : '';
   const title = `<h1 class="viewer-title">${icon(info.glyph)}<span>${escapeHtml(t(info.title))}</span></h1>`;
-  if (kind === 'video') {
-    return `${title}
-      <select class="viewer-chapters" data-icon="tutorialVideo" data-video-chapter title="${escapeHtml(t('reader.videoChapters'))}" aria-label="${escapeHtml(t('reader.videoChapters'))}">${chapterOptions()}</select>
-      <span class="grow"></span>
-      <label class="viewer-speed" title="${escapeHtml(t('reader.speed'))}">${icon('speed')}<select data-icon="speed" data-video-speed aria-label="${escapeHtml(t('reader.speed'))}">${VIDEO_SPEEDS.map((s) => `<option value="${s}" ${s === state.video.speed ? 'selected' : ''}>${s}×</option>`).join('')}</select></label>
-      <button class="button" data-viewer="fullscreen" title="${escapeHtml(t('reader.fullscreen'))}">${icon('fullscreen')}<span>${escapeHtml(t('reader.fullscreen').replace(/\s*\(.*\)$/, ''))}</span></button>
-      ${languages}
-      ${desktop ? `<button class="button" data-viewer="external" title="${escapeHtml(t('reader.videoExternalTip'))}">${icon('readerExternal')}<span>${escapeHtml(t('reader.videoExternal'))}</span></button>` : ''}
-      ${close}`;
-  }
   const q = state.find.query;
   return `${title}
     <select class="viewer-chapters" data-icon="docText" data-viewer-chapter title="${escapeHtml(t('reader.chapters'))}" aria-label="${escapeHtml(t('reader.chapters'))}">${chapterOptions()}</select>
@@ -127,23 +112,21 @@ function setFontScale(value) {
 }
 
 function chapterOptions() {
-  const head = `<option value="">${escapeHtml(t(kind === 'video' ? 'reader.videoChapters' : 'reader.chapters'))}</option>`;
-  if (kind === 'video') return head + videoChapters().map((c, i) => `<option value="${i}">${escapeHtml(`${formatTime(c.start)}  ${c.title}`)}</option>`).join('');
+  const head = `<option value="">${escapeHtml(t('reader.chapters'))}</option>`;
   return head + state.chapters.map((c) => `<option value="${escapeHtml(c.id)}">${c.level === 3 ? '   ' : ''}${escapeHtml(c.text)}</option>`).join('');
 }
 
 function renderBar() {
   const bar = root.querySelector('.viewer-bar');
   if (bar) bar.innerHTML = barHtml();
-  if (kind === 'video') syncVideoUi(true);
 }
 
 function render() {
   root.innerHTML = `<div class="viewer viewer-${kind}">
     <header class="viewer-bar">${barHtml()}</header>
-    ${kind === 'video' ? videoHtml() : `<iframe class="viewer-frame" title="${escapeHtml(t(info.title))}"></iframe>`}
+    <iframe class="viewer-frame" title="${escapeHtml(t(info.title))}"></iframe>
   </div>`;
-  if (kind === 'video') setupVideo(); else loadDoc();
+  loadDoc();
 }
 
 // ───────────────────────── documents
@@ -239,10 +222,9 @@ function goChapter(id) {
 }
 
 function switchLanguage(lang) {
-  if (lang === state.lang && kind !== 'video') return;
+  if (lang === state.lang) return;
   state.lang = lang === 'en' ? 'en' : 'ko';
   applyLook(); // the window's own bar, title and print window in the same language
-  if (kind === 'video') { state.video.data = parseVideoChapters(state.video.raw, state.lang); renderBar(); renderChapterList(); return; }
   renderBar();
   loadDoc();
 }
@@ -320,7 +302,6 @@ function focusFind() {
  */
 let ownPopups = null;
 async function printDoc() {
-  if (kind === 'video') return;
   const request = { action: 'doc-print', doc: kind, lang: state.lang };
   if (inFrame) { toHost('action', request); return; }
   if (osWindow) { native.emitTo('main', 'popup-message', { kind: `doc-${kind}`, type: 'action', data: request }).catch(() => {}); return; }
@@ -335,136 +316,8 @@ async function printDoc() {
 }
 
 async function openExternal() {
-  if (kind === 'video') {
-    if (desktop) await native.openDocument(VIDEO_FILE).catch(() => {});
-    return;
-  }
   if (desktop) await native.openDocument(docFile(kind, state.lang)).catch(() => {});
   else globalThis.open(docUrl(kind, state.lang), '_blank', 'noopener');
-}
-
-// ───────────────────────── video
-
-const videoEl = () => root.querySelector('video');
-const videoChapters = () => state.video.data?.chapters ?? [];
-
-function videoHtml() {
-  return `<div class="video-body">
-    <div class="video-main">
-      <div class="video-stage" data-video-stage>
-        <video controls preload="metadata" playsinline hidden></video>
-        <div class="viewer-empty" data-video-message>${icon('tutorialVideo')}<p>${escapeHtml(t('reader.loading'))}</p></div>
-      </div>
-      <div class="video-marks" data-video-marks title="${escapeHtml(t('reader.videoChapters'))}"><b class="video-played"></b></div>
-      <p class="video-keys muted">${escapeHtml(t('reader.videoKeys'))}</p>
-    </div>
-    <nav class="video-chapter-list" aria-label="${escapeHtml(t('reader.videoChapters'))}"></nav>
-  </div>`;
-}
-
-function showVideoMessage(text) {
-  const box = root.querySelector('[data-video-message]');
-  const video = videoEl();
-  if (video) video.hidden = Boolean(text);
-  if (box) {
-    box.hidden = !text;
-    if (text) box.innerHTML = `${icon('tutorialVideo')}<p>${escapeHtml(text)}</p>`;
-  }
-  root.querySelector('.viewer-video')?.classList.toggle('no-video', Boolean(text));
-}
-
-async function findVideo() {
-  if (desktop) {
-    const found = await native.invoke('tutorial_video').catch(() => null);
-    return found?.path ? { src: convertFileSrc(found.path), chapters: found.chapters ?? null } : null;
-  }
-  // Web build: only when the video was copied to public/docs/video/ (npm run build:docs -- --with-video).
-  const url = `docs/${VIDEO_FILE}`;
-  const head = await fetch(url, { method: 'HEAD' }).catch(() => null);
-  if (!head?.ok || !/^video\//.test(head.headers.get('content-type') ?? '')) return null;
-  const chapters = await fetch(`docs/${VIDEO_CHAPTERS_FILE}`).then((r) => (r.ok ? r.text() : null)).catch(() => null);
-  return { src: url, chapters };
-}
-
-async function setupVideo() {
-  const found = await findVideo();
-  const video = videoEl();
-  if (!found) {
-    state.video.missing = true;
-    showVideoMessage(t('reader.videoMissing'));
-    return;
-  }
-  state.video.raw = found.chapters;
-  state.video.data = parseVideoChapters(found.chapters, state.lang);
-  renderBar();
-  renderChapterList();
-  video.addEventListener('loadedmetadata', () => { showVideoMessage(null); video.playbackRate = state.video.speed; renderMarks(); });
-  video.addEventListener('timeupdate', () => syncVideoUi());
-  video.addEventListener('ratechange', () => { state.video.speed = video.playbackRate; const select = root.querySelector('[data-video-speed]'); if (select) select.value = String(video.playbackRate); });
-  video.addEventListener('error', () => {
-    state.video.error = video.error?.message || `code ${video.error?.code ?? '?'}`;
-    showVideoMessage(t('reader.videoError', { message: state.video.error }));
-  });
-  video.src = found.src;
-  state.video.src = found.src;
-}
-
-function renderChapterList() {
-  const nav = root.querySelector('.video-chapter-list');
-  if (!nav) return;
-  const chapters = videoChapters();
-  const steps = state.video.data?.steps ?? [];
-  nav.innerHTML = chapters.length ? chapters.map((c, i) => {
-    const next = chapters[i + 1]?.start ?? Infinity;
-    const inner = steps.filter((s) => s.start >= c.start && s.start < next);
-    return `<section>
-      <button class="video-chapter" data-video-seek="${c.start}" data-chapter-index="${i}" title="${escapeHtml(c.title)}"><time>${formatTime(c.start)}</time><b>${escapeHtml(c.title)}</b></button>
-      ${inner.map((s) => `<button class="video-step" data-video-seek="${s.start}" title="${escapeHtml(s.title)}"><time>${formatTime(s.start)}</time><span>${escapeHtml(s.title)}</span></button>`).join('')}
-    </section>`;
-  }).join('') : '';
-  root.querySelector('.video-body')?.classList.toggle('no-chapters', !chapters.length);
-  renderMarks();
-}
-
-function renderMarks() {
-  const marks = root.querySelector('[data-video-marks]');
-  const video = videoEl();
-  if (!marks || !video) return;
-  const duration = Number.isFinite(video.duration) ? video.duration : state.video.data?.duration ?? 0;
-  const chapters = videoChapters();
-  const offsets = markOffsets(chapters, duration);
-  marks.innerHTML = `<b class="video-played"></b>${offsets.map((left, i) => `<i style="left:${left}%" data-video-seek="${chapters[i].start}" title="${escapeHtml(`${formatTime(chapters[i].start)} ${chapters[i].title}`)}"></i>`).join('')}`;
-  syncVideoUi(true);
-}
-
-function syncVideoUi(force = false) {
-  const video = videoEl();
-  if (!video) return;
-  const time = video.currentTime || 0;
-  const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
-  const played = root.querySelector('.video-played');
-  if (played) played.style.width = `${duration ? (time / duration) * 100 : 0}%`;
-  const chapters = videoChapters();
-  const current = entryAt(chapters, time);
-  if (!force && current === state.video.current) return;
-  state.video.current = current;
-  const select = root.querySelector('[data-video-chapter]');
-  if (select && document.activeElement !== select) select.value = current >= 0 ? String(current) : '';
-  for (const button of root.querySelectorAll('.video-chapter')) button.classList.toggle('active', Number(button.dataset.chapterIndex) === current);
-  root.querySelector('.video-chapter.active')?.scrollIntoView({ block: 'nearest' });
-}
-
-function seek(seconds) {
-  const video = videoEl();
-  if (!video || !state.video.src) return;
-  video.currentTime = Math.max(0, Math.min(Number.isFinite(video.duration) ? video.duration : seconds, seconds));
-  syncVideoUi(true);
-}
-
-async function toggleFullscreen() {
-  const stage = root.querySelector('[data-video-stage]');
-  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
-  else await stage?.requestFullscreen?.().catch(() => {});
 }
 
 // ───────────────────────── input
@@ -472,34 +325,15 @@ async function toggleFullscreen() {
 function onKey(event) {
   const key = event.key;
   const ctrl = event.ctrlKey || event.metaKey;
-  if (kind !== 'video') {
-    if (ctrl && key.toLowerCase() === 'f') { event.preventDefault(); focusFind(); return; }
-    if (ctrl && key.toLowerCase() === 'p') { event.preventDefault(); printDoc(); return; }
-    if (ctrl && (key === '+' || key === '=')) { event.preventDefault(); setFontScale(state.fontScale + 10); return; }
-    if (ctrl && key === '-') { event.preventDefault(); setFontScale(state.fontScale - 10); return; }
-    if (ctrl && key === '0') { event.preventDefault(); setFontScale(100); return; }
-    if (key === 'F3') { event.preventDefault(); runFind(state.find.query, true, event.shiftKey); return; }
-    return;
-  }
-  const typing = event.target?.closest?.('input, select, textarea, button');
-  const video = videoEl();
-  if (!video || typing || ctrl || event.altKey) return;
-  if (key === ' ' || key === 'k') { event.preventDefault(); if (video.paused) video.play().catch(() => {}); else video.pause(); }
-  else if (key === 'ArrowLeft' && event.target !== video) { event.preventDefault(); seek(video.currentTime - 5); }
-  else if (key === 'ArrowRight' && event.target !== video) { event.preventDefault(); seek(video.currentTime + 5); }
-  else if (key === 'f' || key === 'F') { event.preventDefault(); toggleFullscreen(); }
+  if (ctrl && key.toLowerCase() === 'f') { event.preventDefault(); focusFind(); return; }
+  if (ctrl && key.toLowerCase() === 'p') { event.preventDefault(); printDoc(); return; }
+  if (ctrl && (key === '+' || key === '=')) { event.preventDefault(); setFontScale(state.fontScale + 10); return; }
+  if (ctrl && key === '-') { event.preventDefault(); setFontScale(state.fontScale - 10); return; }
+  if (ctrl && key === '0') { event.preventDefault(); setFontScale(100); return; }
+  if (key === 'F3') { event.preventDefault(); runFind(state.find.query, true, event.shiftKey); }
 }
 
 root.addEventListener('click', (event) => {
-  const seekTo = event.target.closest('[data-video-seek]');
-  if (seekTo) { seek(Number(seekTo.dataset.videoSeek)); return; }
-  const marks = event.target.closest('[data-video-marks]');
-  if (marks) {
-    const video = videoEl();
-    const box = marks.getBoundingClientRect();
-    if (video && Number.isFinite(video.duration)) seek(((event.clientX - box.left) / box.width) * video.duration);
-    return;
-  }
   const button = event.target.closest('[data-viewer]');
   if (!button) return;
   switch (button.dataset.viewer) {
@@ -511,7 +345,6 @@ root.addEventListener('click', (event) => {
     case 'font-larger': setFontScale(state.fontScale + 10); break;
     case 'font-reset': setFontScale(100); break;
     case 'external': openExternal(); break;
-    case 'fullscreen': toggleFullscreen(); break;
     case 'close': toHost('close'); break;
     default: break;
   }
@@ -520,13 +353,6 @@ root.addEventListener('click', (event) => {
 root.addEventListener('change', (event) => {
   const target = event.target;
   if ('viewerChapter' in target.dataset && target.value) goChapter(target.value);
-  else if ('videoChapter' in target.dataset && target.value !== '') seek(videoChapters()[Number(target.value)]?.start ?? 0);
-  else if ('videoSpeed' in target.dataset) {
-    state.video.speed = Number(target.value) || 1;
-    storageSet('myopencad.video.speed', String(state.video.speed));
-    const video = videoEl();
-    if (video) video.playbackRate = state.video.speed;
-  }
 });
 
 root.addEventListener('input', (event) => {
@@ -562,11 +388,6 @@ function viewerMenu(event, dx = 0, dy = 0) {
   ], state.lang);
 }
 
-document.addEventListener('fullscreenchange', () => {
-  // The OS window goes full screen with the video (WebView2 only fills the page otherwise).
-  if (appWindow) appWindow.setFullscreen(Boolean(document.fullscreenElement)).catch(() => {});
-});
-
 // Settings changed in another window: theme, font and interface language follow.
 window.addEventListener('storage', (event) => {
   if (event.key !== STORAGE_KEY) return;
@@ -581,7 +402,7 @@ window.addEventListener('storage', (event) => {
 
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { applyLook(); styleDoc(); });
 
-window.__myopencadViewer = { kind, state, runFind, goChapter, switchLanguage, seek, chapters: () => state.chapters };
+window.__myopencadViewer = { kind, state, runFind, goChapter, switchLanguage, chapters: () => state.chapters };
 
 applyLook();
 render();

@@ -4,6 +4,7 @@
 // with its options, and the tools the modelling kernel lacks (defeaturing, projection on a surface, the boolean
 // check), which run on the full kernel build (occt-full.js) with shapes crossing as BREP text.
 import { brepText, shapeFromBrepText, refine } from '../core/geom.js';
+import { loadFullKernel, shapeFromBrep, brepOfShape } from './occt-full.js';
 
 const kinds = ['solid', 'shell', 'face', 'wire', 'edge', 'vertex'];
 const KIND_OF = { Solid: 'solid', CompSolid: 'compsolid', Shell: 'shell', Face: 'face', Wire: 'wire', Edge: 'edge', Vertex: 'vertex', Compound: 'compound' };
@@ -252,7 +253,6 @@ export async function checkShape(R, shape, { content = true, bop = false, skipVo
 // ───────────────────────── the full kernel (defeaturing, projection, boolean check)
 
 async function full() {
-  const { loadFullKernel, shapeFromBrep, brepOfShape } = await import('./occt-full.js');
   return { oc: await loadFullKernel(), shapeFromBrep, brepOfShape };
 }
 

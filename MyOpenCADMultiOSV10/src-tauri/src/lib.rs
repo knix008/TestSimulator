@@ -298,13 +298,9 @@ async fn open_document(app: AppHandle, name: String) -> Result<PathBuf, String> 
     Ok(shown)
 }
 
-/// Document windows (label `doc-<kind>`): the user's guide, the tutorial document and the tutorial video
-/// (src/viewer.js). Each is an ordinary resizable window with the system title bar, not owned by the main
+/// Document windows (label `doc-<kind>`): the user's guide and the tutorial document (src/viewer.js). Each is an ordinary resizable window with the system title bar, not owned by the main
 /// window (it can go behind it and has its own taskbar button); the app ends with the main window anyway.
-const DOC_KINDS: &[&str] = &["guide", "tutorial", "video"];
-
-/// The tutorial video installed with the program (docs/video/), or MYOPENCAD_TUTORIAL_VIDEO (tests).
-const TUTORIAL_VIDEO: &str = "video/MyOpenCAD-Tutorial.mp4";
+const DOC_KINDS: &[&str] = &["guide", "tutorial"];
 
 /// Opens the document window of `kind`, or brings it back when it is already open. The page shows
 /// it once drawn (popup_ready); its place and size are remembered (window-state.doc-<kind>.json).
@@ -354,28 +350,6 @@ async fn open_doc_window(app: AppHandle, kind: String, title: String, width: f64
         }
     });
     Ok(())
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct VideoInfo {
-    /// The video file (null: not installed / not made yet).
-    path: Option<PathBuf>,
-    /// Its chapter sidecar (MyOpenCAD-Tutorial.json beside it), as text.
-    chapters: Option<String>,
-}
-
-/// The tutorial video for the player window: its path (now loadable through the asset protocol) and chapters.
-#[tauri::command]
-fn tutorial_video(app: AppHandle) -> VideoInfo {
-    let path = match std::env::var_os("MYOPENCAD_TUTORIAL_VIDEO") {
-        Some(path) => Some(PathBuf::from(path)).filter(|path| path.is_file()),
-        None => document_path(&app, TUTORIAL_VIDEO),
-    };
-    let Some(path) = path else { return VideoInfo { path: None, chapters: None } };
-    let _ = app.asset_protocol_scope().allow_file(&path);
-    let chapters = std::fs::read_to_string(path.with_extension("json")).ok();
-    VideoInfo { path: Some(path), chapters }
 }
 
 /// Opens a web address or a file with the system (shape hyperlinks).
@@ -820,7 +794,6 @@ pub fn run() {
             clipboard_read,
             open_document,
             open_doc_window,
-            tutorial_video,
             open_external,
             list_files,
             delete_macro_file,

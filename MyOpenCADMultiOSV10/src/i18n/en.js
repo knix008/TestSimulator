@@ -25,7 +25,6 @@ export default {
   'action.statusBar': "Status bar",
   'action.themeRandom': "Random theme",
   'action.tutorialDoc': "Tutorial document",
-  'action.tutorialVideo': "Tutorial video",
   'action.userGuide': "User's guide",
   // ── animation
   'animation.aurora': "Aurora",
@@ -161,15 +160,6 @@ export default {
   'reader.fontLarger': "Larger text (Ctrl++)",
   'reader.fontReset': "Back to normal size (Ctrl+0)",
   'reader.printTip': "Print this document (Ctrl+P)",
-  'reader.loading': "Opening…",
-  'reader.videoMissing': "The tutorial video has not been made yet. Run npm run tutorial:video to make it.",
-  'reader.videoError': "The video cannot be played: {message}",
-  'reader.speed': "Playback speed",
-  'reader.fullscreen': "Full screen (F, Esc to leave)",
-  'reader.videoChapters': "Go to chapter",
-  'reader.videoExternal': "Open in player",
-  'reader.videoExternalTip': "Open this video in the system's default video player",
-  'reader.videoKeys': "Space play/pause · ←/→ 5 s · F full screen",
   // ── recent
   'recent.clear': "Clear all",
   'recent.clearFolders': "Clear all folders",
@@ -384,7 +374,6 @@ export default {
   'tip.bgRandom': "Pick a different moving background at random every time the program starts",
   'tip.tutorialDoc': "Open the tutorial document in its own window (every step with its screen)",
   'tip.userGuide': "Open the user's guide in its own window (every feature explained)",
-  'tip.tutorialVideo': "Play a recording of the whole tutorial in its own window",
   // ── tool
   'tool.pointer': "Pointer",
   // ── tutorial
@@ -412,5 +401,5 @@ export default {
   'welcome.text': "This is your first start. The tutorial walks through a sample part: sketching with constraints, turning the sketch into a solid, editing its parameters, the 3D view, export and settings.",
   'welcome.title': "Welcome to MyOpenCAD",
   // ── documents from templates, baselines and comparison
-  'tip.startHelp': "Help: welcome window, tutorial, tutorial document, tutorial video, user's guide, shortcuts, settings, about",
+  'tip.startHelp': "Help: welcome window, tutorial, tutorial document, user's guide, shortcuts, settings, about",
 };

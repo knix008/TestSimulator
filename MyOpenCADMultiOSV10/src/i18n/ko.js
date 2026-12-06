@@ -25,7 +25,6 @@ export default {
   'action.statusBar': "상태 표시줄",
   'action.themeRandom': "테마 무작위로 바꾸기",
   'action.tutorialDoc': "튜토리얼 문서",
-  'action.tutorialVideo': "튜토리얼 동영상",
   'action.userGuide': "사용 설명서",
   // ── animation
   'animation.aurora': "오로라",
@@ -161,15 +160,6 @@ export default {
   'reader.fontLarger': "글자 크게 (Ctrl++)",
   'reader.fontReset': "원래 크기로 (Ctrl+0)",
   'reader.printTip': "이 문서를 인쇄합니다 (Ctrl+P)",
-  'reader.loading': "여는 중…",
-  'reader.videoMissing': "튜토리얼 동영상이 아직 없습니다. npm run tutorial:video 로 만들 수 있습니다.",
-  'reader.videoError': "동영상을 재생할 수 없습니다: {message}",
-  'reader.speed': "재생 속도",
-  'reader.fullscreen': "전체 화면 (F, Esc 로 끝)",
-  'reader.videoChapters': "장으로 이동",
-  'reader.videoExternal': "플레이어로 열기",
-  'reader.videoExternalTip': "이 동영상을 시스템의 기본 동영상 플레이어로 엽니다",
-  'reader.videoKeys': "Space 재생/일시정지 · ←/→ 5초 · F 전체 화면",
   // ── recent
   'recent.clear': "모두 지우기",
   'recent.clearFolders': "폴더 기록 모두 지우기",
@@ -384,7 +374,6 @@ export default {
   'tip.bgRandom': "프로그램을 시작할 때마다 다른 움직이는 배경을 무작위로 고릅니다",
   'tip.tutorialDoc': "튜토리얼 문서를 별도의 창에서 엽니다 (단계별 설명과 화면)",
   'tip.userGuide': "사용 설명서를 별도의 창에서 엽니다 (모든 기능 설명)",
-  'tip.tutorialVideo': "튜토리얼 전체를 녹화한 동영상을 별도의 창에서 재생합니다",
   // ── tool
   'tool.pointer': "포인터",
   // ── tutorial
@@ -412,5 +401,5 @@ export default {
   'welcome.text': "처음 실행하셨네요. 튜토리얼이 예제 부품으로 구속 조건이 있는 스케치, 스케치로 솔리드 만들기, 매개변수 고치기, 3D 보기, 내보내기와 설정까지 차례로 보여 줍니다.",
   'welcome.title': "MyOpenCAD에 오신 것을 환영합니다",
   // ── 템플릿 문서, 기준선과 비교
-  'tip.startHelp': "도움말: 시작 안내 창, 튜토리얼, 튜토리얼 문서, 튜토리얼 동영상, 사용 설명서, 단축키, 설정, 프로그램 정보",
+  'tip.startHelp': "도움말: 시작 안내 창, 튜토리얼, 튜토리얼 문서, 사용 설명서, 단축키, 설정, 프로그램 정보",
 };

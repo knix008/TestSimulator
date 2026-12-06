@@ -1,10 +1,11 @@
 // The exchange-format jobs (the formats worker's, and the app's own when there are no workers, as under Node):
 // IGES through the full OpenCASCADE build, Parasolid XT through cad/parasolid-brep.js.
+import { igesToBrep, brepToIges } from '../cad/occt-full.js';
+
 export async function formatsJob(message) {
   const { kind } = message;
   if (kind === 'import-iges' || kind === 'export-iges') {
-    const m = await import('../cad/occt-full.js');
-    return kind === 'import-iges' ? m.igesToBrep(message.data) : m.brepToIges(message.brep, message);
+    return kind === 'import-iges' ? igesToBrep(message.data) : brepToIges(message.brep, message);
   }
   if (kind === 'import-xt' || kind === 'export-xt') {
     const m = await import('../cad/parasolid-brep.js');

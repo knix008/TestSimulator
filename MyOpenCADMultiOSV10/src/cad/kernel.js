@@ -4,6 +4,8 @@
 //
 // Under Node (the unit tests) the wasm file is read from node_modules; in the app Vite hands out its URL.
 import * as R from 'replicad';
+import { loadManifold } from './scadlang/index.js';
+import { loadDrawingFonts } from './text-metrics.js';
 // Node-only modules (the unit tests), named through variables: Vite leaves a non-literal specifier alone.
 const NODE_FS = 'node:fs';
 const NODE_URL = 'node:url';
@@ -89,7 +91,7 @@ export function loadKernel({ wasmUrl = null, onProgress = null } = {}) {
     R.setOC(oc);
     fastTopologyGetters();
     // The SCAD engine (Manifold) next to OpenCASCADE: SCAD features build synchronously with the part.
-    try { await (await import('./scadlang/index.js')).loadManifold(); } catch (error) { console.warn('SCAD engine', error); }
+    try { await loadManifold(); } catch (error) { console.warn('SCAD engine', error); }
     // The font of sketch text (Roboto, SIL OFL): read from node_modules under Node, a bundled URL in the app.
     try {
       let bytes;
@@ -106,7 +108,7 @@ export function loadKernel({ wasmUrl = null, onProgress = null } = {}) {
       await R.loadFont(bytes.slice(0), 'roboto');
       fontReady = true;
       // The drawing sheet's other fonts (Roboto Bold, the Korean font) and Roboto kept for embedding in SVG.
-      try { await (await import('./text-metrics.js')).loadDrawingFonts(bytes); } catch (error) { console.warn('drawing fonts', error); }
+      try { await loadDrawingFonts(bytes); } catch (error) { console.warn('drawing fonts', error); }
     } catch (error) { console.warn('sketch text font', error); }
     // STEP writing prints transfer statistics on the console: not wanted in the app.
     ready = true;

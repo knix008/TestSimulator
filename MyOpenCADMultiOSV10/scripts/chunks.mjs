@@ -3,7 +3,8 @@
 //
 //   three, kernel, vendor — third-party code (never imports the app); the OpenCASCADE glue (replicad-opencascadejs)
 //                           is left to Rollup: it is reached only through the kernel's dynamic import;
-//   cad                   — the modelling core (sketch solver, features, assembly, drawings: no DOM);
+//   cad                   — the modelling core (sketch solver, features, assembly, drawings: no DOM) and the document
+//                           model under it (src/core: cad imports it, so apart they would import each other);
 //   i18n, icons           — the texts and pictures;
 //   shared                — the rest of the app's code (view, ui, platform);
 //   app, popup, viewer    — each window's own entry module (main.js loads one of them), left to Rollup.
@@ -19,7 +20,7 @@ export function chunkOf(id) {
   if (file.includes('/node_modules/')) return 'vendor';
   if (!file.includes('/src/')) return undefined;
   if (/\/src\/(app|popup|viewer|main)\.js$/.test(file)) return undefined;
-  if (file.includes('/src/cad/')) return 'cad';
+  if (file.includes('/src/cad/') || file.includes('/src/core/')) return 'cad';
   if (file.includes('/src/i18n')) return 'i18n';
   if (file.includes('/src/icon')) return 'icons';
   return 'shared';
