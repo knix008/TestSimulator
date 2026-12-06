@@ -71,6 +71,9 @@
 .pv-snap { fill: none; stroke: #e8710a; }
 .pv-free { fill: none; stroke: #8a8f98; }
 .pv-hover-line { fill: none; stroke: #e8710a; opacity: 0.8; }
+.pv-guide { stroke: #e8710a; stroke-dasharray: 3 2; opacity: 0.9; }
+.pv-handle { fill: #ffffff; stroke: #1a73e8; cursor: move; }
+.pv-handle.pv-handle-on { fill: #1a73e8; }
 .pv-pick-line { fill: none; stroke: #1a73e8; stroke-dasharray: 2 1; }
 
 .pv-message {

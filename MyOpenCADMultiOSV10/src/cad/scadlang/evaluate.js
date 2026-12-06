@@ -97,14 +97,36 @@ class Run {
     this.used = new Map(); // use<> libraries: path → scope
     this.specials = { $fn: 0, $fa: 12, $fs: 2, $t: 0, $preview: false, $vpr: [55, 0, 25], $vpt: [0, 0, 0], $vpd: 140, $vpf: 22.5, $children: undefined, $parent_modules: 0, ...specials };
     this.moduleStack = [];
+    this.calls = []; // user function and module calls in progress: { name, node } (TRACE lines of errors)
   }
 
-  warn(msg, node) { this.warnings.push(node?.line ? `${msg} (line ${node.line})` : msg); }
+  /** Where a node is, as the SCAD language writes it: "in file model.scad, line 3". */
+  where(node) { return node?.line ? ` in file ${node.file ?? this.fileName}, line ${node.line}` : ''; }
+
+  /** A warning as the SCAD language writes it: "WARNING: … in file model.scad, line 3" (DEPRECATED: … keeps its word). */
+  warn(msg, node) {
+    const m = /^[A-Z]+: /.test(msg) ? msg : `WARNING: ${msg}`;
+    this.warnings.push(`${m}${this.where(node)}`);
+  }
+
+  /** The calls in progress as TRACE lines (innermost first; a long recursion shortened). */
+  trace() {
+    const lines = [];
+    for (let i = this.calls.length - 1; i >= 0; i--) lines.push(`TRACE: called by '${this.calls[i].name}',${this.where(this.calls[i].node)}.`);
+    return lines.length > 12 ? [...lines.slice(0, 10), `TRACE: … ${lines.length - 11} more calls …`, lines[lines.length - 1]] : lines;
+  }
+
+  /** An evaluation error at a node: its message ends with the file and line; `trace` lists the calls. */
+  fail(message, node, code = 'scad-eval') {
+    const err = Object.assign(new Error(`${message}${this.where(node)}`), { code, line: node?.line, file: node?.file ?? this.fileName });
+    err.trace = this.trace();
+    return err;
+  }
 
   main(source) {
     try { return this.mainInner(source); } catch (error) {
       // Too deep in JavaScript's own stack: SCAD reports that as recursion.
-      const err = error instanceof RangeError ? scadError('Recursion detected (stack overflow)', null, 'scad-eval') : error;
+      const err = error instanceof RangeError ? this.fail('Recursion detected', null) : error;
       err.echoes = this.echoes; err.warnings = this.warnings;
       throw err;
     }
@@ -117,7 +139,7 @@ class Run {
     for (const [k, v] of Object.entries(this.specials)) top.vars.set(k, v);
     top.vars.set('PI', Math.PI);
     const g = new Scope(top);
-    const nodes = this.execBody(tree.statements, g, { top: true });
+    const nodes = this.execBody(tree.statements, g, true);
     const node = this.root ?? (this.geo ? this.geo.group(nodes) : null);
     return { node, echoes: this.echoes, warnings: this.warnings, scope: g };
   }
@@ -137,7 +159,7 @@ class Run {
       if (seen.has(path)) { this.warn(`Can't open include file '${s.path}'.`, s); continue; }
       const text = this.fileText(path, s, s.path);
       if (text == null) continue;
-      const inner = parse(text).statements;
+      const inner = parse(text, { file: path }).statements;
       for (const x of inner) x.fromDir = dirName(path);
       out.push(...this.expandIncludes(inner, new Set([...seen, path])));
     }
@@ -161,7 +183,7 @@ class Run {
       lib = new Scope(scope.parent && !scope.parent.parent ? scope.parent : rootOf(scope));
       lib.file = path;
       this.used.set(path, lib);
-      const parsed = parse(text).statements;
+      const parsed = parse(text, { file: path }).statements;
       for (const x of parsed) x.fromDir = dirName(path);
       const stmts = this.expandIncludes(parsed);
       this.declare(stmts, lib);
@@ -200,35 +222,47 @@ class Run {
   }
 
   /** Runs a statement list in `scope`: definitions, assignments, then instances → geometry nodes (one each). */
-  execBody(stmts, scope, { top = false, select = null } = {}) {
-    const list = this.expandIncludes(stmts);
-    this.declare(list, scope);
-    this.assign(list, scope, top);
-    const insts = list.filter((s) => s.t === 'inst' || s.t === 'if' || s.t === 'block');
+  execBody(stmts, scope, top = false, select = null) {
+    const list = this.prepare(stmts, scope, top);
     const out = [];
-    for (const i of select ?? insts.keys()) {
-      const n = this.instance(insts[i], scope);
-      if (n) out.push(n);
-    }
+    if (select) { for (const i of select) { const n = this.instance(list[i], scope); if (n) out.push(n); } return out; }
+    for (let i = 0; i < list.length; i++) { const n = this.instance(list[i], scope); if (n) out.push(n); }
     return out;
   }
 
-  /** Statements that count as children (instances, not assignments or definitions). */
-  countChildren(stmts) { return this.expandIncludes(stmts).filter((s) => s.t === 'inst' || s.t === 'if' || s.t === 'block').length; }
+  /** Includes expanded, definitions declared and assignments made: the instances of a statement list. */
+  prepare(stmts, scope, top) {
+    const list = this.expandIncludes(stmts);
+    this.declare(list, scope);
+    this.assign(list, scope, top);
+    return list.filter(isInstance);
+  }
 
+  /** Statements that count as children (instances, not assignments or definitions). */
+  countChildren(stmts) { return this.expandIncludes(stmts).filter(isInstance).length; }
+
+  // Module recursion keeps instance → userModule → execBody per level: these frames stay small.
   instance(s, scope) {
     this.tick();
     if (s.mod === '*') return null;
-    let node;
-    if (s.t === 'block') node = this.geo?.group(this.execBody(s.body, new Scope(scope)));
-    else if (s.t === 'if') {
-      const c = truthy(this.expr(s.cond, scope));
-      const branch = c ? s.then : s.else;
-      node = branch ? this.geo?.group(this.execBody(branch, new Scope(scope))) : null;
-    } else node = this.call(s, scope);
-    if (!node) return null;
-    if (s.mod === '%') { this.geo?.background(node); return null; }
-    if (s.mod === '#') this.geo?.highlight(node);
+    const user = s.t === 'inst' && !LANGUAGE_MODULES.has(s.name) ? scope.lookupMod(s.name) : null;
+    const node = user ? this.userModule(user, s, scope) : s.t === 'inst' ? this.call(s, scope) : this.blockOrIf(s, scope);
+    return node && s.mod ? this.modified(s, node) : node;
+  }
+
+  blockOrIf(s, scope) {
+    if (s.t === 'block') return this.geo?.group(this.execBody(s.body, new Scope(scope)));
+    const branch = truthy(this.expr(s.cond, scope)) ? s.then : s.else;
+    if (!branch) return null;
+    // Only instances in the branch (no definitions or assignments): no scope of its own is needed.
+    if (branch.every(isInstance)) { const out = []; for (const x of branch) { const n = this.instance(x, scope); if (n) out.push(n); } return this.geo?.group(out); }
+    return this.geo?.group(this.execBody(branch, new Scope(scope)));
+  }
+
+  /** The modifier characters: % background (shown, not part of the model), # highlighted, ! the root. */
+  modified(s, node) {
+    if (s.mod === '%') return this.geo?.background?.(node) ?? null;
+    if (s.mod === '#') return this.geo?.highlight?.(node) ?? node;
     if (s.mod === '!' && !this.root) this.root = node;
     return node;
   }
@@ -237,6 +271,16 @@ class Run {
   args(list, scope) { return list.map((a) => ({ name: a.name, value: this.expr(a.expr, scope) })); }
 
   call(s, scope) {
+    if (!LANGUAGE_MODULES.has(s.name)) {
+      const user = scope.lookupMod(s.name);
+      if (user) return this.userModule(user, s, scope);
+      return this.builtinModule(s, scope);
+    }
+    return this.languageModule(s, scope);
+  }
+
+  /** for, intersection_for, let, assign, echo, assert and children(). */
+  languageModule(s, scope) {
     const name = s.name;
     switch (name) {
       case 'for': case 'intersection_for': {
@@ -259,11 +303,13 @@ class Run {
         this.assertCheck(s.args, scope, s);
         return this.geo?.group(this.execBody(s.children, new Scope(scope)));
       }
-      case 'children': return this.childrenOf(s, scope);
-      default: break;
+      default: return this.childrenOf(s, scope);
     }
-    const user = scope.lookupMod(name);
-    if (user) return this.userModule(user, s, scope);
+  }
+
+  /** A built-in module of the geometry back end (cube, translate, linear_extrude …). */
+  builtinModule(s, scope) {
+    const name = s.name;
     if (this.geo?.has(name)) {
       const args = this.args(s.args, scope);
       const inner = new Scope(scope);
@@ -278,20 +324,32 @@ class Run {
   }
 
   userModule(mod, s, scope) {
-    if (++this.depth > MAX_DEPTH) { this.depth = 0; throw scadError(`Recursion detected calling module '${s.name}'`, s, 'scad-eval'); }
+    if (++this.depth > MAX_DEPTH) { this.depth = 0; throw this.fail(`Recursion detected calling module '${s.name}'`, s); }
+    this.calls.push({ name: s.name, node: s });
+    let entered = false;
     try {
-      const args = this.args(s.args, scope);
-      const inner = new Scope(mod.scope, scope);
-      inner.file = mod.scope.file;
-      this.bind(mod.params, args, inner, s.name, s);
-      const count = this.countChildren(s.children);
-      inner.vars.set('$children', count);
-      this.moduleStack.push(s.name);
-      inner.vars.set('$parent_modules', this.moduleStack.length);
-      inner.children = { stmts: s.children, scope, count };
-      try { const nodes = this.execBody(mod.body, inner); return this.geo ? this.geo.group(nodes) : null; }
-      finally { this.moduleStack.pop(); }
-    } finally { this.depth--; }
+      const inner = this.enterModule(mod, s, scope);
+      entered = true;
+      return this.geo ? this.geo.group(this.execBody(mod.body, inner)) : (this.execBody(mod.body, inner), null);
+    } catch (error) {
+      if (error instanceof RangeError) throw this.fail(`Recursion detected calling module '${s.name}'`, s);
+      throw error;
+    } finally { this.depth--; this.calls.pop(); if (entered) this.moduleStack.pop(); }
+  }
+
+  /** The scope a module instance runs in: parameters bound (arguments read where it is called), $children,
+   *  $parent_modules and its children. */
+  enterModule(mod, s, scope) {
+    const args = this.args(s.args, scope);
+    const inner = new Scope(mod.scope, scope);
+    inner.file = mod.scope.file;
+    this.bind(mod.params, args, inner, s.name, s);
+    const count = this.countChildren(s.children);
+    inner.vars.set('$children', count);
+    inner.children = { stmts: s.children, scope, count };
+    this.moduleStack.push(s.name);
+    inner.vars.set('$parent_modules', this.moduleStack.length);
+    return inner;
   }
 
   /** children(), children(i), children([i, j]), children([a : b]): the module instance's child nodes. */
@@ -310,7 +368,7 @@ class Run {
     // Run in the instance's scope, with $ variables seen from here (the module body).
     const inner = new Scope(ch.scope, scope);
     inner.children = ch.scope.children;
-    const nodes = this.execBody(ch.stmts, inner, { select });
+    const nodes = this.execBody(ch.stmts, inner, false, select);
     return this.geo?.group(nodes);
   }
 
@@ -353,26 +411,38 @@ class Run {
     const args = this.args(argList, scope);
     const cond = args[0]?.value;
     if (!truthy(cond)) {
-      const msg = args[1] ? `: ${toStr(args[1].value)}` : '';
-      throw scadError(argList[0] ? `Assertion '${exprText(argList[0].expr)}' failed${msg}` : `Assertion failed${msg}`, at, 'scad-assert');
+      // The message is written as echo() writes values (a string in quotes), as the SCAD language does.
+      const msg = args[1] ? `: ${repr(args[1].value)}` : '';
+      throw this.fail(argList[0] ? `Assertion '${exprText(argList[0].expr)}' failed${msg}` : `Assertion failed${msg}`, at, 'scad-assert');
     }
   }
 
   // ───────────────────────── expressions
 
+  // A thin dispatcher: deep recursion (a function calling itself inside an expression) keeps a frame of
+  // expr() per level, so the common cases stay small here and the rest is in exprMore().
   expr(e, scope) {
     switch (e.t) {
-      case 'num': return e.v;
-      case 'str': return e.v;
-      case 'bool': return e.v;
+      case 'num': case 'str': case 'bool': return e.v;
       case 'undef': return undefined;
-      case 'id': {
-        const r = scope.lookupVar(e.name);
-        if (r.found) return r.value;
-        // A function name used as a value (SCAD 2021: only variables hold functions; warn as unknown).
-        this.warn(`Ignoring unknown variable '${e.name}'`, e);
-        return undefined;
-      }
+      case 'id': return this.variable(e, scope);
+      case 'bin': return this.binary(e, scope);
+      case 'call': return this.callFunction(e, scope);
+      case 'tern': return truthy(this.expr(e.c, scope)) ? this.expr(e.a, scope) : this.expr(e.b, scope);
+      default: return this.exprMore(e, scope);
+    }
+  }
+
+  variable(e, scope) {
+    const r = scope.lookupVar(e.name);
+    if (r.found) return r.value;
+    // A function name used as a value (SCAD 2021: only variables hold functions; warn as unknown).
+    this.warn(`Ignoring unknown variable '${e.name}'`, e);
+    return undefined;
+  }
+
+  exprMore(e, scope) {
+    switch (e.t) {
       case 'vec': return this.vector(e, scope);
       case 'range': {
         const b = this.expr(e.begin, scope); const st = e.step ? this.expr(e.step, scope) : 1; const en = this.expr(e.end, scope);
@@ -384,11 +454,10 @@ class Run {
       case 'un': {
         const v = this.expr(e.e, scope);
         if (e.op === '!') return !truthy(v);
-        if (e.op === '-') return negate(v);
-        return isNum(v) || isVec(v) ? v : undefined;
+        const r = e.op === '-' ? negate(v) : isNum(v) || isVec(v) ? v : undefined;
+        if (r === undefined) this.warn(`undefined operation (${e.op}${typeName(v)})`, e);
+        return r;
       }
-      case 'bin': return this.binary(e, scope);
-      case 'tern': return truthy(this.expr(e.c, scope)) ? this.expr(e.a, scope) : this.expr(e.b, scope);
       case 'index': return index(this.expr(e.obj, scope), this.expr(e.idx, scope));
       case 'member': {
         const v = this.expr(e.obj, scope);
@@ -402,7 +471,6 @@ class Run {
       case 'assert': { this.assertCheck(e.args, scope, e); return e.body ? this.expr(e.body, scope) : undefined; }
       case 'echo': { this.echo(this.args(e.args, scope)); return e.body ? this.expr(e.body, scope) : undefined; }
       case 'func': return new FunctionValue(e.params, e.body, scope);
-      case 'call': return this.callFunction(e, scope);
       default: throw scadError(`cannot evaluate ${e.t}`, e, 'scad-eval');
     }
   }
@@ -412,17 +480,9 @@ class Run {
     if (op === '&&') return truthy(this.expr(e.a, scope)) && truthy(this.expr(e.b, scope));
     if (op === '||') return truthy(this.expr(e.a, scope)) || truthy(this.expr(e.b, scope));
     const a = this.expr(e.a, scope); const b = this.expr(e.b, scope);
-    switch (op) {
-      case '+': return add(a, b);
-      case '-': return sub(a, b);
-      case '*': return mul(a, b);
-      case '/': return div(a, b);
-      case '%': return mod(a, b);
-      case '^': return pow(a, b);
-      case '==': return equal(a, b);
-      case '!=': return !equal(a, b);
-      default: return compare(op, a, b);
-    }
+    const r = operate(op, a, b);
+    if (r === undefined) this.warn(`undefined operation (${typeName(a)} ${op} ${typeName(b)})`, e);
+    return r;
   }
 
   vector(e, scope) {
@@ -492,32 +552,50 @@ class Run {
       callee = v;
     }
     if (builtin) return builtin.call(this, this.args(e.args, scope), scope, e);
-    let fn = callee; let args = this.args(e.args, scope); let caller = scope; let tail = 0;
-    if (++this.depth > MAX_DEPTH) { this.depth = 0; throw scadError(`Recursion detected calling function '${fn.name ?? 'literal'}'`, e, 'scad-eval'); }
+    return this.callUser(callee, this.args(e.args, scope), scope, e);
+  }
+
+  /** A user function: tail calls run in this loop; `step` walks the body to what is left to evaluate. */
+  callUser(fn, args, caller, e) {
+    if (++this.depth > MAX_DEPTH) { this.depth = 0; throw this.fail(`Recursion detected calling function '${fn.name ?? 'literal'}'`, e); }
+    this.calls.push({ name: fn.name ?? 'function literal', node: e });
     try {
-      for (;;) {
-        this.tick();
-        const inner = new Scope(fn.scope, caller);
-        this.bind(fn.params, args, inner, fn.name, e);
-        // Walk the body in tail position: ?:, let, assert, echo — a call there replaces this one.
-        let body = fn.body; let sc = inner; let next = null;
-        for (;;) {
-          if (body.t === 'tern') { body = truthy(this.expr(body.c, sc)) ? body.a : body.b; continue; }
-          if (body.t === 'let') { const s2 = new Scope(sc); for (const b of body.binds) { if (!b.name || s2.vars.has(b.name)) continue; s2.vars.set(b.name, this.expr(b.expr, s2)); } sc = s2; body = body.body; continue; }
-          if (body.t === 'assert') { this.assertCheck(body.args, sc, body); if (!body.body) return undefined; body = body.body; continue; }
-          if (body.t === 'echo') { this.echo(this.args(body.args, sc)); if (!body.body) return undefined; body = body.body; continue; }
-          if (body.t === 'call') {
-            let c = null;
-            if (body.fn.t === 'id') { c = sc.lookupFunc(body.fn.name); if (!c && body.fn.name[0] !== '$') { const v = sc.lookupVar(body.fn.name); if (v.found && isFn(v.value)) c = v.value; } }
-            else { const v = this.expr(body.fn, sc); if (isFn(v)) c = v; }
-            if (c) { next = { fn: c, args: this.args(body.args, sc), caller: sc }; break; }
-          }
-          return this.expr(body, sc);
+      for (let tail = 0; ; tail++) {
+        const s = this.step(fn, args, caller, e);
+        if (s.next) {
+          fn = s.next; args = s.args; caller = dynAnchor(s.caller);
+          if (tail > 1e6) throw this.fail(`Recursion detected calling function '${fn.name ?? 'literal'}'`, e);
+          continue;
         }
-        fn = next.fn; args = next.args; caller = dynAnchor(next.caller);
-        if (++tail > 1e6) throw scadError(`Recursion detected calling function '${fn.name ?? 'literal'}'`, e, 'scad-eval');
+        return s.body ? this.expr(s.body, s.scope) : s.value;
       }
-    } finally { this.depth--; }
+    } catch (error) {
+      // JavaScript's own stack ran out: reported (once, by the innermost frame that can) as SCAD does.
+      if (error instanceof RangeError) throw this.fail(`Recursion detected calling function '${fn.name ?? 'literal'}'`, e);
+      throw error;
+    } finally { this.depth--; this.calls.pop(); }
+  }
+
+  /** One call's body walked in tail position (?:, let, assert, echo): { next, args, caller } for a call there
+   *  (it replaces this one), { body, scope } for an expression left to evaluate, or { value }. */
+  step(fn, args, caller, e) {
+    this.tick();
+    const inner = new Scope(fn.scope, caller);
+    this.bind(fn.params, args, inner, fn.name, e);
+    let body = fn.body; let sc = inner;
+    for (;;) {
+      if (body.t === 'tern') { body = truthy(this.expr(body.c, sc)) ? body.a : body.b; continue; }
+      if (body.t === 'let') { const s2 = new Scope(sc); for (const b of body.binds) { if (!b.name || s2.vars.has(b.name)) continue; s2.vars.set(b.name, this.expr(b.expr, s2)); } sc = s2; body = body.body; continue; }
+      if (body.t === 'assert') { this.assertCheck(body.args, sc, body); if (!body.body) return { value: undefined }; body = body.body; continue; }
+      if (body.t === 'echo') { this.echo(this.args(body.args, sc)); if (!body.body) return { value: undefined }; body = body.body; continue; }
+      if (body.t === 'call') {
+        let c = null;
+        if (body.fn.t === 'id') { c = sc.lookupFunc(body.fn.name); if (!c && body.fn.name[0] !== '$') { const v = sc.lookupVar(body.fn.name); if (v.found && isFn(v.value)) c = v.value; } }
+        else { const v = this.expr(body.fn, sc); if (isFn(v)) c = v; }
+        if (c) return { next: c, args: this.args(body.args, sc), caller: sc };
+      }
+      return { body, scope: sc };
+    }
   }
 }
 
@@ -558,6 +636,24 @@ function normalise(p) {
   }
   return out.join('/');
 }
+
+/** A binary operator on two values (undefined where the SCAD language gives undef). */
+function operate(op, a, b) {
+  switch (op) {
+    case '+': return add(a, b);
+    case '-': return sub(a, b);
+    case '*': return mul(a, b);
+    case '/': return div(a, b);
+    case '%': return mod(a, b);
+    case '^': return pow(a, b);
+    case '==': return equal(a, b);
+    case '!=': return !equal(a, b);
+    default: return compare(op, a, b);
+  }
+}
+
+const isInstance = (s) => s.t === 'inst' || s.t === 'if' || s.t === 'block';
+const LANGUAGE_MODULES = new Set(['for', 'intersection_for', 'let', 'assign', 'echo', 'assert', 'children']);
 
 function rootOf(scope) { let s = scope; while (s.parent) s = s.parent; return s; }
 

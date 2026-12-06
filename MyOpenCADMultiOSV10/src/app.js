@@ -10,6 +10,7 @@ import './styles-cad.css';
 import './styles-sheet.css';
 import { SheetView } from './ui/sheet-view.js';
 import { PageView } from './ui/page-view.js';
+import { ScheduleView } from './ui/schedule-view.js';
 import { CadDocument, FILE_FORMAT, sanitizeName } from './core/document.js';
 import { typeOf, propDef, LINK_KINDS } from './core/types.js';
 import { UNIT_SYSTEMS } from './core/units.js';
@@ -55,6 +56,8 @@ const popups = new PopupHost();
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 const L = () => getLanguage();
+/** Times (report, status clock) in the program's language, not the system's. */
+const timeLocale = () => (L() === 'ko' ? 'ko-KR' : 'en-GB');
 const tr = (ko, en) => (L() === 'ko' ? ko : en);
 const baseName = (path) => String(path ?? '').split(/[\\/]/).pop();
 const directoryOf = (path) => { const p = String(path ?? ''); const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')); return i > 0 ? p.slice(0, i) : ''; };
@@ -1669,7 +1672,7 @@ function renderReport() {
   const list = root.querySelector('#report-list');
   if (!list) return;
   const items = state.bottomTab === 'console' ? state.report.filter((r) => ['input', 'result', 'error'].includes(r.kind) || r.console) : state.report;
-  list.innerHTML = items.slice(-400).map((r) => `<div class="report-row ${r.kind}"><span class="report-time">${r.time.toLocaleTimeString([], { hour12: false })}</span><span class="report-text">${escapeHtml(r.text)}</span></div>`).join('');
+  list.innerHTML = items.slice(-400).map((r) => `<div class="report-row ${r.kind}"><span class="report-time">${r.time.toLocaleTimeString(timeLocale(), { hour12: false })}</span><span class="report-text">${escapeHtml(r.text)}</span></div>`).join('');
   list.scrollTop = list.scrollHeight;
 }
 
@@ -1690,6 +1693,7 @@ function renderStatus() {
       let st = null; try { st = analyse(state.editing.editor.sketch); } catch { /* none */ }
       items.push(`<span class="status-item warn">${icon('sketch')}<span>${escapeHtml(tr('스케치 편집', 'Sketch'))}${st ? ` · ${st.over ? tr('과구속', 'over-constrained') : st.dof === 0 ? tr('완전 구속', 'fully constrained') : tr(`자유도 ${st.dof}`, `DOF ${st.dof}`)}` : ''}</span></span>`);
     }
+    if (state.section) items.push(`<button class="status-item" data-command="view.section" title="${escapeHtml(tr('눌러서 단면 보기 끄기', 'Click to turn the clipping plane off'))}">${icon('section')}<span>${escapeHtml(tr('단면 보기', 'Clipping plane'))}</span></button>`);
     items.push('<span class="status-item presel" id="status-presel"></span>');
     items.push('<span class="grow"></span>');
     items.push(`<button class="status-item" data-command="tools.units" title="${escapeHtml(commandTip('tools.units'))}">${icon('units')}<span>${escapeHtml(unitName())}</span></button>`);
@@ -1697,7 +1701,7 @@ function renderStatus() {
   const wb = currentWorkbench();
   items.push(`<button class="status-item" data-command="std.workbench">${icon(wb.icon ?? 'workbench')}<span>${escapeHtml(L() === 'ko' ? wb.ko ?? '' : wb.en ?? '')}</span></button>`);
   items.push(`<span class="status-item">${icon('palette')}<span>${escapeHtml(themeName(state.settings.theme, L()))}</span></span>`);
-  if (state.settings.statusClock) items.push(`<span class="status-item clock">${icon('clock')}<span id="status-clock">${escapeHtml(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span></span>`);
+  if (state.settings.statusClock) items.push(`<span class="status-item clock">${icon('clock')}<span id="status-clock">${escapeHtml(new Date().toLocaleTimeString(timeLocale(), { hour: '2-digit', minute: '2-digit' }))}</span></span>`);
   bar.innerHTML = items.join('');
 }
 
@@ -1738,7 +1742,8 @@ function renderCenter() {
     if (!sheetView || sheetView.name !== center || sheetView.docRef !== doc) {
       sheetView?.destroy();
       sheetHost.innerHTML = '';
-      sheetView = new (typeOf(doc.get(center)?.type)?.kind === 'page' ? PageView : SheetView)(sheetHost, { app: api, name: center });
+      const centerDef = typeOf(doc.get(center)?.type);
+      sheetView = new (centerDef?.centerView === 'schedule' ? ScheduleView : centerDef?.kind === 'page' ? PageView : SheetView)(sheetHost, { app: api, name: center });
       sheetView.docRef = doc;
     }
     sheetHost.hidden = false;
@@ -2323,6 +2328,8 @@ const api = {
   isolate,
   sectionOn: () => state.section,
   toggleSection: () => toggleSection(),
+  /** Sets the section (clipping) state: { normal, offset } or null; the View menu, toolbar and status follow it. */
+  setSection: (section) => setSection(section),
   togglePanel, toggleSetting,
   showStartPage,
   measure, massProperties, chooseUnits, dependencyReport, objectListReport, pickColor,
@@ -2350,15 +2357,23 @@ const api = {
 
 function toggleSection() {
   if (!viewport) return;
-  if (state.section) { state.section = null; viewport.setSection(null); }
+  if (state.section) setSection(null);
   else {
     const doc = currentDoc();
     let z = 0;
     try { const boxes = doc.list().map((o) => doc.shapeInfo(o.name)?.BoundBox).filter(Boolean); if (boxes.length) z = (Math.min(...boxes.map((b) => b.ZMin)) + Math.max(...boxes.map((b) => b.ZMax))) / 2; } catch { /* 0 */ }
-    state.section = { normal: [0, 0, -1], offset: z };
-    viewport.setSection(state.section);
+    setSection({ normal: [0, 0, -1], offset: z });
   }
+}
+
+/** The one place the section (clipping) state changes: the view clips, the toggles and the status bar follow. */
+function setSection(section) {
+  const n = section?.normal;
+  state.section = Array.isArray(n) && n.length === 3 && n.every(Number.isFinite) ? { normal: [...n], offset: Number(section.offset) || 0 } : null;
+  viewport?.setSection(state.section);
   renderToolbarState();
+  renderStatus();
+  return state.section;
 }
 
 // ───────────────────────── events
@@ -2636,7 +2651,7 @@ function bindEvents() {
     window.addEventListener('beforeunload', (event) => { if (state.docs.some((d) => d.dirty)) { event.preventDefault(); event.returnValue = ''; } });
   }
 
-  setInterval(() => { const clock = root.querySelector('#status-clock'); if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }, 15000);
+  setInterval(() => { const clock = root.querySelector('#status-clock'); if (clock) clock.textContent = new Date().toLocaleTimeString(timeLocale(), { hour: '2-digit', minute: '2-digit' }); }, 15000);
   setInterval(() => {
     const minutes = state.settings.autoSaveMinutes;
     if (!minutes || !desktop) return;

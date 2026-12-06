@@ -189,6 +189,99 @@ export function clipSegmentCircle(a, b, c, r) {
   return [add2(a, d, t0), add2(a, d, t1)];
 }
 
+// ───────────────────────── detail boundaries (circle, rectangle, rounded rectangle)
+
+export const DETAIL_BOUNDARIES = ['Circle', 'Rectangle', 'Rounded rectangle'];
+
+/**
+ * A detail view's boundary in the view plane: { kind, c, r?, w, h, poly } — `poly` is the outline as a convex
+ * polygon (counter-clockwise, v up; the rounded corners as short arcs), `w` / `h` the full size.
+ */
+export function detailBoundary(kind, c, { radius = 10, width = 0, height = 0, corner = 0 } = {}) {
+  const r = radius > 0 ? radius : 1;
+  if (kind !== 'Rectangle' && kind !== 'Rounded rectangle') {
+    const poly = Array.from({ length: 48 }, (_, i) => { const a = (i * 2 * Math.PI) / 48; return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]; });
+    return { kind: 'Circle', c, r, w: 2 * r, h: 2 * r, poly };
+  }
+  const w = width > 0 ? width : 2 * r; const h = height > 0 ? height : 2 * r;
+  const x0 = c[0] - w / 2; const x1 = c[0] + w / 2; const y0 = c[1] - h / 2; const y1 = c[1] + h / 2;
+  if (kind === 'Rectangle') return { kind, c, w, h, poly: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] };
+  const k = Math.min(corner > 0 ? corner : Math.min(w, h) * 0.2, Math.min(w, h) / 2 - 1e-9);
+  const poly = [];
+  const corners = [[x1 - k, y0 + k, -90], [x1 - k, y1 - k, 0], [x0 + k, y1 - k, 90], [x0 + k, y0 + k, 180]];
+  for (const [cx, cy, a0] of corners) for (let i = 0; i <= 6; i++) { const a = ((a0 + (i * 90) / 6) * Math.PI) / 180; poly.push([cx + k * Math.cos(a), cy + k * Math.sin(a)]); }
+  return { kind, c, w, h, corner: k, poly };
+}
+
+/** True when p lies inside (or on) a convex counter-clockwise polygon. */
+export function insideConvex(p, poly, eps = 1e-9) {
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]; const b = poly[(i + 1) % poly.length];
+    if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) < -eps) return false;
+  }
+  return true;
+}
+
+/** The part of segment a–b inside a convex counter-clockwise polygon (Cyrus–Beck), or null. */
+export function clipSegmentConvex(a, b, poly) {
+  let t0 = 0; let t1 = 1;
+  const d = sub2(b, a);
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]; const q = poly[(i + 1) % poly.length];
+    const n = [-(q[1] - p[1]), q[0] - p[0]]; // inward normal of a counter-clockwise edge
+    const num = n[0] * (a[0] - p[0]) + n[1] * (a[1] - p[1]);
+    const den = n[0] * d[0] + n[1] * d[1];
+    if (Math.abs(den) < 1e-15) { if (num < 0) return null; continue; }
+    const t = -num / den;
+    if (den > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+    if (t1 < t0) return null;
+  }
+  if (t1 - t0 < 1e-12 && dist2(a, b) > 1e-12) return null;
+  return [add2(a, d, t0), add2(a, d, t1)];
+}
+
+/** Pieces of a polyline inside a convex polygon. */
+export function clipPolylineConvex(pl, poly) {
+  const out = []; let cur = null;
+  for (let i = 0; i < pl.length - 1; i++) {
+    const seg = clipSegmentConvex(pl[i], pl[i + 1], poly);
+    if (!seg) { cur = null; continue; }
+    if (cur && dist2(cur[cur.length - 1], seg[0]) < 1e-9) cur.push(seg[1]);
+    else { cur = [seg[0], seg[1]]; out.push(cur); }
+    if (!insideConvex(pl[i + 1], poly)) cur = null;
+  }
+  return out;
+}
+
+// ───────────────────────── alignment and boxes
+
+/** The model axis a view-plane direction runs along (0 = X, 1 = Y, 2 = Z), or null when it is oblique. */
+export function axisOf(dir, tol = 1e-6) {
+  if (!dir) return null;
+  for (let k = 0; k < 3; k++) if (Math.abs(Math.abs(dir[k]) - 1) < tol) return k;
+  return null;
+}
+
+/** True when two boxes { x0, y0, x1, y1 } overlap (touching edges do not count). */
+export const boxesOverlap = (a, b, gap = 0) => a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.y0 < b.y1 + gap && b.y0 < a.y1 + gap;
+
+/**
+ * Snapping of a dragged point to other points' x or y (page mm): { dx, dy, guides: [{ x } | { y }] } — the
+ * correction to add, and the guide lines to show. `tol` is the snapping distance.
+ */
+export function alignSnap(moving, others, tol) {
+  let bx = null; let by = null;
+  for (const o of others) {
+    const ex = o[0] - moving[0]; const ey = o[1] - moving[1];
+    if (Math.abs(ex) <= tol && (bx === null || Math.abs(ex) < Math.abs(bx))) bx = ex;
+    if (Math.abs(ey) <= tol && (by === null || Math.abs(ey) < Math.abs(by))) by = ey;
+  }
+  const guides = [];
+  if (bx !== null) guides.push({ x: moving[0] + bx });
+  if (by !== null) guides.push({ y: moving[1] + by });
+  return { dx: bx ?? 0, dy: by ?? 0, guides };
+}
+
 // ───────────────────────── hit testing
 
 /** Distance from a point to a segment. */

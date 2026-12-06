@@ -294,6 +294,7 @@ function projectSection(shape, view) {
   const [[bx0, by0, bz0], [bx1, by1, bz1]] = kept.boundingBox.bounds;
   const size = Math.hypot(bx1 - bx0, by1 - by0, bz1 - bz0) || 1;
   const triangles = [];
+  const edges = [];
   for (const f of kept.faces) {
     try {
       if (f.geomType !== 'PLANE') continue;
@@ -304,10 +305,33 @@ function projectSection(shape, view) {
       const m = f.mesh({ tolerance: Math.max(size * 5e-4, 0.01), angularTolerance: 0.15 });
       const pt = (i) => { const v = [m.vertices[i * 3], m.vertices[i * 3 + 1], m.vertices[i * 3 + 2]]; return [dot3(v, b.x), -dot3(v, b.y)]; };
       for (let i = 0; i + 2 < m.triangles.length; i += 3) triangles.push([...pt(m.triangles[i]), ...pt(m.triangles[i + 1]), ...pt(m.triangles[i + 2])]);
+      for (const e of f.edges) edges.push(cutEdge(e, b));
     } catch { /* skip that face */ }
   }
   try { kept.delete(); } catch { /* fine */ }
-  return { ...out, section: { triangles }, basis: b };
+  return { ...out, section: { triangles, edges }, basis: b };
+}
+
+/**
+ * One edge of a section's cut face in the view plane (v up): { kind: 'line', a, b } | { kind: 'circle', c, r,
+ * full, a, b } | { kind: 'other', a, b }. Dimensions picked on the cut outline name these by their index.
+ */
+function cutEdge(e, b) {
+  const uv = (p) => [dot3(p, b.x), dot3(p, b.y)];
+  try {
+    const a = uv(e.startPoint.toTuple()); const z = uv(e.endPoint.toTuple());
+    if (e.geomType === 'LINE') return { kind: 'line', a, b: z };
+    if (e.geomType === 'CIRCLE') {
+      const p1 = uv(e.pointAt(0.25).toTuple()); const p2 = uv(e.pointAt(0.5).toTuple()); const p3 = uv(e.pointAt(0.75).toTuple());
+      const d = 2 * (p1[0] * (p2[1] - p3[1]) + p2[0] * (p3[1] - p1[1]) + p3[0] * (p1[1] - p2[1]));
+      if (Math.abs(d) > 1e-12) {
+        const s1 = p1[0] ** 2 + p1[1] ** 2; const s2 = p2[0] ** 2 + p2[1] ** 2; const s3 = p3[0] ** 2 + p3[1] ** 2;
+        const c = [(s1 * (p2[1] - p3[1]) + s2 * (p3[1] - p1[1]) + s3 * (p1[1] - p2[1])) / d, (s1 * (p3[0] - p2[0]) + s2 * (p1[0] - p3[0]) + s3 * (p2[0] - p1[0])) / d];
+        return { kind: 'circle', c, r: Math.hypot(p1[0] - c[0], p1[1] - c[1]), full: Math.hypot(a[0] - z[0], a[1] - z[1]) < 1e-6, a, b: z, mid: p2 };
+      }
+    }
+    return { kind: 'other', a, b: z };
+  } catch { return { kind: 'other', a: [0, 0], b: [0, 0] }; }
 }
 
 /**

@@ -6,11 +6,12 @@
 // height) that the IFC writer turns into extruded solids; the rest goes out as faceted boundaries.
 import { defineType, P, typeOf } from '../core/types.js';
 import { codeError } from '../core/document.js';
-import { placeShape, applyPoint, normalizePlacement, frameOf } from '../core/placement.js';
+import { placeShape, applyPoint, applyVector, normalizePlacement, frameOf, inverse, IDENTITY } from '../core/placement.js';
 import { measureShape, polygonFace, shapeFromBrepText } from '../core/geom.js';
 import {
   wallBody, shapeChains, extrudePolygon, memberSolid, PROFILES, roofBody, stairBody, openingParts, openingCutter, WINDOW_PRESETS, DOOR_PRESETS,
   EQUIPMENT_PRESETS, equipmentParts, railingParts, polygonArea, perimeter, centroid2, insidePolygon, ccw, dedupe, lengthOf, profileArea, dist, vadd, vsub, vscale, vnorm,
+  wallJoinEnds, REBAR_SHAPES, REBAR_SIDES, REBAR_DIRECTIONS, SIDE_AXIS, rebarLayout, barPieces, sweepBar, rebarMassPerMetre,
 } from './arch-geom.js';
 
 const L = (ko, en, group, extra = {}) => ({ ko, en, group, ...extra });
@@ -21,6 +22,63 @@ export const OPENING_TYPES = new Set(['arch.window', 'arch.door']);
 export const GROUP_TYPES = new Set(['arch.site', 'arch.building', 'arch.level', 'arch.buildingPart']);
 /** Types that are not building elements (no quantities, not exported as products). */
 export const NON_ELEMENT_TYPES = new Set([...GROUP_TYPES, 'arch.axis', 'arch.grid', 'arch.sectionPlane', 'arch.schedule']);
+
+// ───────────────────────── levels move their members
+
+/**
+ * How far a level (or building part, building, site) has been raised since its members were placed: its
+ * Elevation less the ReferenceElevation it had when it was made (or loaded from an older file).
+ */
+const raisedBy = (g) => (Number(g.props.Elevation) || 0) - (Number(g.props.ReferenceElevation ?? g.props.Elevation) || 0);
+
+/** The height every group holding `name` (and the groups holding those) adds to it. */
+function groupOffset(doc, name) {
+  let dz = 0; let cur = name;
+  const seen = new Set([name]);
+  for (;;) {
+    const g = doc.list().find((x) => GROUP_TYPES.has(x.type) && x.props.Group?.includes(cur) && !seen.has(x.name));
+    if (!g) return dz;
+    seen.add(g.name);
+    dz += raisedBy(g);
+    cur = g.name;
+  }
+}
+
+/**
+ * The vertical offset an element is built with: from the levels that hold it (windows and doors go with their
+ * first host wall). It is read from the levels' properties, not their results, so it adds no dependency.
+ */
+export function levelOffset(doc, name) {
+  const o = doc.get(name);
+  if (!o) return 0;
+  if (OPENING_TYPES.has(o.type)) { const host = o.props.Hosts?.find((h) => doc.get(h)); if (host) return groupOffset(doc, host); }
+  return groupOffset(doc, name);
+}
+
+/** A built result moved up by dz: its shape and everything kept in world coordinates. */
+function raiseResult(r, dz) {
+  if (!r || r.error || !dz) return r;
+  const up = (p) => (Array.isArray(p) ? [p[0], p[1], (p[2] ?? 0) + dz] : p);
+  if (r.shape) r.shape = r.shape.translate([0, 0, dz]);
+  const b = r.info?.box;
+  if (b) r.info.box = { ...b, min: up(b.min), max: up(b.max) };
+  if (r.info?.center) r.info.center = up(r.info.center);
+  if (r.lines) r.lines = r.lines.map((l) => ({ ...l, points: l.points.map(up) }));
+  if (r.labels) r.labels = r.labels.map((l) => ({ ...l, at: up(l.at) }));
+  if (r.plane) r.plane = { ...r.plane, origin: up(r.plane.origin) };
+  const f = r.ifc;
+  if (f) {
+    const pl = (x) => (x ? { ...x, base: up(x.base) } : x);
+    if (f.axes) f.axes = f.axes.map((a) => ({ ...a, points: a.points.map(up) }));
+    if (f.outlines) f.outlines = f.outlines.map((o) => ({ outer: o.outer.map(up), inner: o.inner ? o.inner.map(up) : null }));
+    if (f.outer) f.outer = f.outer.map(up);
+    if (f.holes) f.holes = f.holes.map((h) => h.map(up));
+    if (typeof f.z0 === 'number') f.z0 += dz;
+    if (f.placement) f.placement = pl(f.placement);
+    if (f.openings) f.openings = f.openings.map((o) => ({ ...o, placement: pl(o.placement) }));
+  }
+  return r;
+}
 
 /**
  * The plan of an element: its Base object's edges (world, chained), else its Points (local), else a default
@@ -59,6 +117,73 @@ function facts(R, shape, extra = {}) {
 
 export const ALIGNMENTS = ['Left', 'Center', 'Right'];
 
+/** A placement turned about Z only (or not at all): plan offsets keep their meaning through it. */
+function upright(pl) {
+  const n = normalizePlacement(pl ?? IDENTITY);
+  return Math.abs(n.angle) < 1e-9 || Math.abs(Math.abs(vnorm(n.axis)[2]) - 1) < 1e-9;
+}
+
+/** Whether wall x lets itself be joined to wall y. */
+const considers = (x, y) => x.props.Join !== false && (!x.props.JoinWith?.length || x.props.JoinWith.includes(y.name));
+
+/** The walls that may join wall o (both sides agree). */
+function joinCandidates(doc, o) {
+  if (o.props.Join === false) return [];
+  return doc.list().filter((w) => w.type === 'arch.wall' && w.name !== o.name && considers(o, w) && considers(w, o));
+}
+
+/** The axis chains of a wall from its properties (world plan, before any level offset), or null. */
+function wallAxesOf(doc, w) {
+  const p = w.props;
+  if (p.Base) {
+    const r = doc.results.get(p.Base);
+    if (!r?.shape || r.error) return null;
+    try { return shapeChains(r.shape); } catch { return null; }
+  }
+  if (!upright(p.Placement)) return null;
+  const closed = Boolean(p.Closed);
+  const pts = (p.Points?.length ?? 0) >= 2 ? p.Points : [[0, 0, 0], [p.Length, 0, 0]];
+  return [{ points: placeAll(p.Placement, dedupe(pts, closed)), closed }];
+}
+
+let joinGuard = false;
+/** True when `from` needs `target` (through links, expressions and extra dependencies). */
+function needs(doc, from, target) {
+  const seen = new Set(); const stack = [from];
+  while (stack.length) {
+    const n = stack.pop();
+    if (n === target) return true;
+    if (seen.has(n) || !doc.get(n)) continue;
+    seen.add(n);
+    stack.push(...doc.dependencies(doc.get(n)));
+  }
+  return false;
+}
+
+/** The base lines of the walls o may join (built before o), except any that is made from o itself. */
+function joinBases(doc, o) {
+  if (joinGuard) return [];
+  joinGuard = true;
+  try { return joinCandidates(doc, o).map((w) => w.props.Base).filter((b) => b && doc.get(b) && !needs(doc, b, o.name)); } finally { joinGuard = false; }
+}
+
+/** The walls wall o joins, as { chains, width, align } in o's own height frame, overlapping it in height. */
+function joinPartners(doc, o, own, dzSelf) {
+  const zOf = (chains) => Math.min(...chains.flatMap((c) => c.points.map((q) => q[2] ?? 0)));
+  const z0 = zOf(own); const z1 = z0 + o.props.Height;
+  const out = [];
+  for (const w of joinCandidates(doc, o)) {
+    const axes = wallAxesOf(doc, w);
+    if (!axes?.length) continue;
+    const dz = levelOffset(doc, w.name) - dzSelf;
+    const chains = axes.map((c) => ({ closed: c.closed, points: c.points.map((q) => [q[0], q[1], (q[2] ?? 0) + dz]) }));
+    const b0 = zOf(chains);
+    if (!(b0 < z1 - 1e-6 && z0 < b0 + w.props.Height - 1e-6)) continue;
+    out.push({ chains, width: w.props.Width, align: w.props.Align });
+  }
+  return out;
+}
+
 defineType('arch.wall', {
   wb: 'arch', icon: 'archWall', ko: '벽', en: 'Wall', base: 'Wall',
   props: [
@@ -69,13 +194,31 @@ defineType('arch.wall', {
     P('Width', 'length', 200, L('두께', 'Width', 'Wall', { min: 1 })),
     P('Height', 'length', 3000, L('높이', 'Height', 'Wall', { min: 1 })),
     P('Align', 'enum', 'Center', L('정렬', 'Alignment', 'Wall', { options: ALIGNMENTS })),
+    P('Join', 'bool', true, L('다른 벽과 잇기', 'Join other walls', 'Wall', { tip: { ko: '축 끝이 다른 벽의 축 끝(L)이나 축 위(T)에 닿으면 모서리를 맞물려 겹침·틈이 없게 합니다', en: 'Where an axis end meets another wall’s axis end (L) or stops on its axis (T), the corner is mitred or trimmed so nothing overlaps and no gap is left' } })),
+    P('JoinWith', 'stringList', [], L('이을 벽 (비우면 자동)', 'Join with (empty: automatic)', 'Wall', { tip: { ko: '이을 벽의 객체 이름. 비우면 축 끝이 닿는 모든 벽과 잇습니다', en: 'Object names of the walls to join; empty joins every wall whose axis meets this one' } })),
     P('Material', 'string', '', L('재료', 'Material', 'IFC')),
   ],
   children: (o) => [o.props.Base].filter(Boolean),
-  extraDeps: (o, doc) => doc.list().filter((w) => OPENING_TYPES.has(w.type) && w.props.Hosts?.includes(o.name)).map((w) => w.name),
+  onRename: (o, from, to) => { if (o.props.JoinWith?.includes(from)) o.props.JoinWith = o.props.JoinWith.map((h) => (h === from ? to : h)); },
+  // Joins read the other walls' axes from their properties (and their base lines), never their solids: no cycles.
+  extraDeps: (o, doc) => [
+    ...doc.list().filter((w) => OPENING_TYPES.has(w.type) && w.props.Hosts?.includes(o.name)).map((w) => w.name),
+    ...joinBases(doc, o),
+  ],
+  cacheKey: (o, doc) => JSON.stringify([
+    joinCandidates(doc, o).map((w) => [w.name, w.props.Points, w.props.Closed, w.props.Length, w.props.Width, w.props.Height, w.props.Align, w.props.Placement, w.props.Base, w.props.Join, w.props.JoinWith, levelOffset(doc, w.name)]),
+    doc.list().filter((w) => OPENING_TYPES.has(w.type) && w.props.Hosts?.includes(o.name)).map((w) => levelOffset(doc, w.name)),
+  ]),
   build: (o, ctx) => {
     const p = o.props;
-    const { chains, local } = planChains(ctx, o, () => [[0, 0, 0], [p.Length, 0, 0]]);
+    const dzSelf = levelOffset(ctx.doc, o.name);
+    let { chains, local } = planChains(ctx, o, () => [[0, 0, 0], [p.Length, 0, 0]]);
+    // An upright placement (turned about Z only) goes into the axis, so that joins work in world plan coordinates.
+    if (local && upright(p.Placement)) { chains = chains.map((c) => ({ ...c, points: placeAll(p.Placement, c.points) })); local = false; }
+    if (!local && p.Join !== false) {
+      const others = joinPartners(ctx.doc, o, chains, dzSelf);
+      if (others.length) for (const c of chains) if (!c.closed && c.points.length >= 2) c.ends = wallJoinEnds(c.points, { width: p.Width, align: p.Align }, others);
+    }
     let { body, outlines } = wallBody(ctx.R, chains, { width: p.Width, height: p.Height, align: p.Align });
     if (local) body = placeShape(body, p.Placement);
     const toWorld = (pts) => (local ? placeAll(p.Placement, pts) : pts);
@@ -83,8 +226,13 @@ defineType('arch.wall', {
     for (const w of ctx.doc.list()) {
       if (!OPENING_TYPES.has(w.type) || !w.props.Hosts?.includes(o.name)) continue;
       const depth = p.Width + 10;
-      body = body.cut(placeShape(openingCutter(ctx.R, w.props.Width, w.props.Height, depth), w.props.Placement));
-      openings.push({ name: w.name, width: w.props.Width, height: w.props.Height, depth, placement: normalizePlacement(w.props.Placement) });
+      // An opening that goes with another level than this wall is cut where it is drawn.
+      const rel = levelOffset(ctx.doc, w.name) - dzSelf;
+      let cutter = placeShape(openingCutter(ctx.R, w.props.Width, w.props.Height, depth), w.props.Placement);
+      if (rel) cutter = cutter.translate([0, 0, rel]);
+      body = body.cut(cutter);
+      const pl = normalizePlacement(w.props.Placement);
+      openings.push({ name: w.name, width: w.props.Width, height: w.props.Height, depth, placement: { ...pl, base: [pl.base[0], pl.base[1], pl.base[2] + rel] } });
     }
     const axes = chains.map((c) => ({ points: toWorld(c.points), closed: c.closed }));
     const axisLength = axes.reduce((s, a) => s + lengthOf(a.points, a.closed), 0);
@@ -161,7 +309,8 @@ openingType('arch.door', { door: true });
 
 /**
  * Where an opening sits on a wall: at `t` (0…1) along the first axis segment of the wall's result, on its
- * centre line, `sill` above the wall's foot, facing along the wall. Returns a placement.
+ * centre line, `sill` above the wall's foot, facing along the wall. Returns a placement (without the height the
+ * wall's level adds: the opening goes up with its host).
  */
 export function placementOnWall(doc, wall, t = 0.5, sill = 0) {
   const r = doc.results.get(wall);
@@ -176,7 +325,7 @@ export function placementOnWall(doc, wall, t = 0.5, sill = 0) {
   const w = o?.props.Width ?? 0;
   const shift = o?.props.Align === 'Left' ? w / 2 : o?.props.Align === 'Right' ? -w / 2 : 0;
   const at = vadd(vadd(a, vscale(vsub(b, a), t)), vscale(left, shift));
-  return { base: [at[0], at[1], at[2] + sill], axis: [0, 0, 1], angle: (Math.atan2(d[1], d[0]) * 180) / Math.PI };
+  return { base: [at[0], at[1], at[2] + sill - levelOffset(doc, wall)], axis: [0, 0, 1], angle: (Math.atan2(d[1], d[0]) * 180) / Math.PI };
 }
 
 // ───────────────────────── roofs, floors, ceilings, panels
@@ -338,12 +487,16 @@ function groupType(id, { ko, en, icon, base, cls }) {
     wb: 'arch', icon, ko, en, base, kind: 'group', group: true, placement: false,
     props: [
       P('Group', 'linkList', [], L('구성원', 'Group', en)),
-      P('Elevation', 'length', 0, L('기준 높이', 'Elevation', en)),
+      P('Elevation', 'length', 0, L('기준 높이', 'Elevation', en, { tip: { ko: '바꾸면 담긴 요소가 모두 그만큼 위아래로 움직입니다', en: 'Changing it moves every member up or down by the difference' } })),
+      // The elevation the members were placed at; Elevation less this raises them (kept with the file).
+      P('ReferenceElevation', 'data', null, L('놓인 높이', 'Placed at', en, { hidden: true })),
       P('Height', 'length', 0, L('층 높이', 'Height', en, { min: 0 })),
       P('Description', 'string', '', L('설명', 'Description', en)),
     ],
+    onCreate: (o) => { if (typeof o.props.ReferenceElevation !== 'number') o.props.ReferenceElevation = Number(o.props.Elevation) || 0; },
+    onLoad: (o) => { if (typeof o.props.ReferenceElevation !== 'number') o.props.ReferenceElevation = Number(o.props.Elevation) || 0; },
     children: (o) => o.props.Group,
-    build: (o) => ({ info: { members: o.props.Group.length, elevation: o.props.Elevation }, ifc: { cls } }),
+    build: (o) => ({ info: { members: o.props.Group.length, elevation: o.props.Elevation, raised: raisedBy(o) }, ifc: { cls } }),
   });
 }
 groupType('arch.site', { ko: '대지', en: 'Site', icon: 'archSite', base: 'Site', cls: 'IfcSite' });
@@ -420,6 +573,138 @@ defineType('arch.grid', {
   },
 });
 
+// ───────────────────────── reinforcing bars
+
+/** Types that can hold bars. */
+export const REBAR_HOSTS = new Set(['arch.structure', 'arch.wall', 'arch.floor', 'arch.panel', 'arch.element']);
+
+/**
+ * The frame a host is boxed in for its bars: a wall's (longest) axis segment (x along, y across, z up), a
+ * member's horizontal direction, else the host's own placement (none when it follows a base line).
+ */
+export function hostFrame(doc, name) {
+  const o = doc.get(name); const r = doc.results.get(name);
+  if (!o) return IDENTITY;
+  const turned = (a, b) => ({ base: [a[0], a[1], a[2] ?? 0], axis: [0, 0, 1], angle: (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI });
+  if (o.type === 'arch.wall') {
+    const ax = r?.ifc?.axes?.[0]?.points;
+    if (ax?.length >= 2) {
+      let a = ax[0]; let b = ax[1];
+      for (let i = 0; i < ax.length - 1; i++) if (dist(ax[i], ax[i + 1]) > dist(a, b)) { a = ax[i]; b = ax[i + 1]; }
+      return turned(a, b);
+    }
+  }
+  if (o.props.Base) {
+    if (o.type === 'arch.structure') {
+      const c = (() => { try { return shapeChains(doc.results.get(o.props.Base).shape)[0]; } catch { return null; } })();
+      if (c && c.points.length >= 2 && Math.hypot(c.points[1][0] - c.points[0][0], c.points[1][1] - c.points[0][1]) > 1e-6) return turned(c.points[0], c.points[1]);
+    }
+    return IDENTITY;
+  }
+  return o.props.Placement ? normalizePlacement(o.props.Placement) : IDENTITY;
+}
+
+/** The host's bounding box in its frame: { min, max, size }, or null. `shape` is used up. */
+export function hostBox(shape, frame) {
+  try {
+    const [lo, hi] = placeShape(shape, inverse(frame)).boundingBox.bounds;
+    return { min: lo, max: hi, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]] };
+  } catch { return null; }
+}
+
+/** Good first values for bars in a host whose box (in its frame) is `box`: the run along its longest side. */
+export function rebarDefaults(doc, name, box, shape = 'Straight') {
+  const o = doc.get(name);
+  const size = box?.size ?? [1, 1, 1];
+  const a = [0, 1, 2].reduce((m, i) => (size[i] > size[m] ? i : m), 0);
+  const direction = REBAR_DIRECTIONS[a];
+  if (shape === 'ClosedStirrup') return { Shape: shape, Direction: direction, Diameter: 10, Spacing: 150 };
+  const rest = [0, 1, 2].filter((i) => i !== a);
+  let s = size[rest[0]] <= size[rest[1]] ? rest[0] : rest[1];
+  if (o?.type === 'arch.structure' && o.props.Role === 'Beam' && a !== 2) s = 2;
+  const side = { 0: 'Left', 1: 'Front', 2: 'Bottom' }[s];
+  return { Shape: shape, Direction: direction, Side: side };
+}
+
+/** The side of a host's box a face (its world normal) lies on, and the longer way along it for the bars. */
+export function sideOfFace(normal, frame, box) {
+  const n = applyVector(inverse(frame), normal);
+  const s = [0, 1, 2].reduce((m, i) => (Math.abs(n[i]) > Math.abs(n[m]) ? i : m), 0);
+  const side = Object.entries(SIDE_AXIS).find(([, [ax, sign]]) => ax === s && sign === (n[s] < 0 ? -1 : 1))[0];
+  const rest = [0, 1, 2].filter((i) => i !== s);
+  const size = box?.size ?? [1, 1, 1];
+  const a = size[rest[0]] >= size[rest[1]] ? rest[0] : rest[1];
+  return { Side: side, Direction: REBAR_DIRECTIONS[a] };
+}
+
+const label2 = (ko, en) => ({ ko, en });
+
+defineType('arch.rebar', {
+  wb: 'arch', icon: 'archRebar', ko: '철근', en: 'Rebar', base: 'Rebar', placement: false,
+  view: { ShapeColor: '#8b5a2b' },
+  props: [
+    P('Host', 'link', null, L('담는 부재', 'Host', 'Rebar', { tip: { ko: '철근이 들어갈 기둥·보·슬래브·벽', en: 'The column, beam, slab or wall the bars are in' } })),
+    P('Shape', 'enum', 'Straight', L('모양', 'Shape', 'Rebar', {
+      options: REBAR_SHAPES,
+      optionLabels: { Straight: label2('곧은 철근', 'Straight'), LHook: label2('L 갈고리', 'L hook'), U: label2('U자 (열린 늑근)', 'U (open stirrup)'), ClosedStirrup: label2('닫힌 띠철근', 'Closed stirrup') },
+    })),
+    P('Diameter', 'length', 16, L('지름', 'Diameter', 'Rebar', { min: 1 })),
+    P('Cover', 'length', 40, L('피복 두께', 'Cover', 'Rebar', { min: 0 })),
+    P('Direction', 'enum', 'X', L('철근 방향 (부재 기준)', 'Direction (in the host)', 'Rebar', { options: REBAR_DIRECTIONS, tip: { ko: '곧은·갈고리·U 철근이 뻗는 방향, 띠철근은 늘어서는 방향', en: 'The way straight, hooked and U bars run; stirrups are spaced along it' } })),
+    P('Side', 'enum', 'Bottom', L('놓이는 면', 'Side', 'Rebar', {
+      options: REBAR_SIDES,
+      optionLabels: { Bottom: label2('아랫면', 'Bottom'), Top: label2('윗면', 'Top'), Front: label2('앞면', 'Front'), Back: label2('뒷면', 'Back'), Left: label2('왼쪽 면', 'Left'), Right: label2('오른쪽 면', 'Right') },
+    })),
+    P('Distribution', 'enum', 'Spacing', L('배치', 'Distribution', 'Rebar', { options: ['Spacing', 'Count'], optionLabels: { Spacing: label2('간격으로', 'By spacing'), Count: label2('개수로', 'By count') } })),
+    P('Spacing', 'length', 200, L('간격', 'Spacing', 'Rebar', { min: 10 })),
+    P('Count', 'int', 4, L('개수', 'Count', 'Rebar', { min: 1, max: 1000 })),
+    P('HookLength', 'length', 0, L('갈고리 길이 (0 = 지름 × 12)', 'Hook length (0 = 12 × diameter)', 'Rebar', { min: 0 })),
+    P('BendRadius', 'length', 0, L('굽힘 반지름 (0 = 지름 × 2)', 'Bend radius (0 = 2 × diameter)', 'Rebar', { min: 0 })),
+    P('Paths', 'data', [], L('철근 중심선 (가져온 철근)', 'Bar centre lines (imported bars)', 'Rebar', { hidden: true })),
+    P('BarCount', 'int', 0, L('철근 수 (계산)', 'Bars (computed)', 'Result', { readOnly: true })),
+    P('TotalLength', 'float', 0, L('전체 길이 m (계산)', 'Total length m (computed)', 'Result', { readOnly: true })),
+    P('Weight', 'float', 0, L('무게 kg (계산)', 'Weight kg (computed)', 'Result', { readOnly: true })),
+    P('Material', 'string', '', L('재료', 'Material', 'IFC')),
+  ],
+  build: (o, ctx) => {
+    const p = o.props;
+    const d = p.Diameter;
+    let bars;
+    if (p.Host) {
+      const frame = hostFrame(ctx.doc, p.Host);
+      const box = hostBox(ctx.shape(p.Host), frame);
+      if (!box) throw codeError('noShape', p.Host);
+      bars = rebarLayout(box, { shape: p.Shape, diameter: d, cover: p.Cover, direction: p.Direction, side: p.Side, distribution: p.Distribution, spacing: p.Spacing, count: p.Count, hook: p.HookLength })
+        .map((b) => ({ points: b.points.map((q) => applyPoint(frame, q)), closed: b.closed }));
+    } else if (Array.isArray(p.Paths) && p.Paths.length) {
+      bars = p.Paths.filter((b) => Array.isArray(b?.points) && b.points.length >= 2).map((b) => ({ points: b.points, closed: Boolean(b.closed) }));
+    } else throw codeError('missingInput', 'Host');
+    if (!bars.length) throw codeError('badValue', 'no bar fits');
+    const bend = p.BendRadius > 0 ? p.BendRadius : 2 * d;
+    // Bars of a set are copies of the first moved along: one sweep, then copies.
+    const firstPieces = barPieces(bars[0].points, bars[0].closed, bend);
+    const first = sweepBar(ctx.R, firstPieces.pieces, d);
+    const solids = []; const paths = []; let total = 0;
+    for (const b of bars) {
+      const delta = vsub(b.points[0], bars[0].points[0]);
+      const same = b.points.length === bars[0].points.length && b.closed === bars[0].closed && b.points.every((q, i) => dist(q, vadd(bars[0].points[i], delta)) < 1e-6);
+      const pieces = same ? { length: firstPieces.length, polyline: firstPieces.polyline.map((q) => vadd(q, delta)) } : barPieces(b.points, b.closed, bend);
+      solids.push(same ? (dist(delta, [0, 0, 0]) < 1e-9 ? first : first.clone().translate(delta)) : sweepBar(ctx.R, pieces.pieces, d));
+      paths.push({ points: pieces.polyline, closed: b.closed });
+      total += pieces.length;
+    }
+    const shape = solids.length === 1 ? solids[0] : ctx.R.makeCompound(solids);
+    const weight = rebarMassPerMetre(d) * (total / 1000);
+    p.BarCount = bars.length; p.TotalLength = Math.round(total) / 1000; p.Weight = Math.round(weight * 100) / 100;
+    const stirrup = p.Shape === 'ClosedStirrup' || p.Shape === 'U';
+    return {
+      shape,
+      info: facts(ctx.R, shape, { count: bars.length, barLength: firstPieces.length, length: total, weight, diameter: d }),
+      ifc: { cls: 'IfcReinforcingBar', diameter: d, barLength: firstPieces.length, role: stirrup ? 'LIGATURE' : 'MAIN', paths },
+    };
+  },
+});
+
 // ───────────────────────── section planes
 
 /** Objects a section plane or schedule looks at when it names none: every element with a result (not itself, its users, groups, other views). */
@@ -469,12 +754,15 @@ defineType('arch.sectionPlane', {
 
 // ───────────────────────── schedules
 
-export const SCHEDULE_FILTERS = ['All', 'Walls', 'Openings', 'Structure', 'Slabs', 'Spaces', 'Other'];
+export const SCHEDULE_FILTERS = ['All', 'Walls', 'Openings', 'Structure', 'Rebar', 'Slabs', 'Spaces', 'Other'];
 const FILTER_TYPES = {
-  Walls: ['arch.wall'], Openings: ['arch.window', 'arch.door'], Structure: ['arch.structure'], Slabs: ['arch.floor', 'arch.ceiling', 'arch.roof', 'arch.panel'], Spaces: ['arch.space'],
+  Walls: ['arch.wall'], Openings: ['arch.window', 'arch.door'], Structure: ['arch.structure'], Rebar: ['arch.rebar'], Slabs: ['arch.floor', 'arch.ceiling', 'arch.roof', 'arch.panel'], Spaces: ['arch.space'],
 };
 
-/** The rows of a schedule: [{ name, label, type, count, length, area, volume }] and totals per type. */
+/**
+ * The rows of a schedule: [{ name, label, type, count, length, area, volume, weight }] and totals per type. A
+ * rebar row counts its bars, their whole length and their steel weight (0.00617 · d² kg per metre).
+ */
 export function scheduleRows(doc, names, filter = 'All', language = 'en') {
   const want = FILTER_TYPES[filter];
   const known = new Set(Object.values(FILTER_TYPES).flat());
@@ -486,14 +774,15 @@ export function scheduleRows(doc, names, filter = 'All', language = 'en') {
     if (filter === 'Other' && known.has(o.type)) continue;
     const i = r.info ?? {};
     if (!o.type.startsWith('arch.') && !(i.volume > 0)) continue;
-    const area = o.type === 'arch.wall' ? i.sideArea : o.type === 'arch.window' || o.type === 'arch.door' ? i.openingArea : i.planArea ?? i.area ?? 0;
+    const rebar = o.type === 'arch.rebar';
+    const area = rebar ? 0 : o.type === 'arch.wall' ? i.sideArea : o.type === 'arch.window' || o.type === 'arch.door' ? i.openingArea : i.planArea ?? i.area ?? 0;
     const def = typeOf(o.type);
-    rows.push({ name: n, label: o.label, type: (language === 'ko' ? def?.ko : def?.en) ?? o.type, count: 1, length: i.length ?? 0, area: area ?? 0, volume: i.volume ?? 0 });
+    rows.push({ name: n, label: o.label, type: (language === 'ko' ? def?.ko : def?.en) ?? o.type, count: rebar ? i.count ?? 0 : 1, length: i.length ?? 0, area: area ?? 0, volume: i.volume ?? 0, weight: rebar ? i.weight ?? 0 : 0 });
   }
   const totals = new Map();
   for (const row of rows) {
-    const t = totals.get(row.type) ?? { type: row.type, count: 0, length: 0, area: 0, volume: 0 };
-    t.count++; t.length += row.length; t.area += row.area; t.volume += row.volume;
+    const t = totals.get(row.type) ?? { type: row.type, count: 0, length: 0, area: 0, volume: 0, weight: 0 };
+    t.count += row.count; t.length += row.length; t.area += row.area; t.volume += row.volume; t.weight += row.weight;
     totals.set(row.type, t);
   }
   return { rows, totals: [...totals.values()] };
@@ -502,11 +791,22 @@ export function scheduleRows(doc, names, filter = 'All', language = 'en') {
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const fix = (v, d) => (Math.round(v * 10 ** d) / 10 ** d).toString();
 
-/** CSV of a schedule (lengths in m, areas in m², volumes in m³). */
+/** The columns of a schedule table and CSV: [{ key, ko, en, scale, digits }] (values in m, m², m³, kg). */
+export const SCHEDULE_COLUMNS = [
+  { key: 'label', ko: '이름', en: 'Label' },
+  { key: 'type', ko: '종류', en: 'Type' },
+  { key: 'count', ko: '개수', en: 'Count', scale: 1, digits: 0 },
+  { key: 'length', ko: '길이 (m)', en: 'Length (m)', scale: 1e-3, digits: 3 },
+  { key: 'area', ko: '면적 (m²)', en: 'Area (m²)', scale: 1e-6, digits: 3 },
+  { key: 'volume', ko: '부피 (m³)', en: 'Volume (m³)', scale: 1e-9, digits: 4 },
+  { key: 'weight', ko: '무게 (kg)', en: 'Weight (kg)', scale: 1, digits: 2 },
+];
+
+/** CSV of a schedule (lengths in m, areas in m², volumes in m³, weights in kg). */
 export function scheduleCsv({ rows, totals }, language = 'en') {
   const ko = language === 'ko';
-  const head = ko ? ['이름', '종류', '개수', '길이 (m)', '면적 (m²)', '부피 (m³)'] : ['Label', 'Type', 'Count', 'Length (m)', 'Area (m²)', 'Volume (m³)'];
-  const line = (r) => [r.label, r.type, r.count, fix(r.length / 1000, 3), fix(r.area / 1e6, 3), fix(r.volume / 1e9, 4)].map(csvCell).join(',');
+  const head = SCHEDULE_COLUMNS.map((c) => (ko ? c.ko : c.en));
+  const line = (r) => SCHEDULE_COLUMNS.map((c) => (c.scale == null ? r[c.key] : fix((r[c.key] ?? 0) * c.scale, c.digits))).map(csvCell).join(',');
   const out = [head.map(csvCell).join(','), ...rows.map(line), '', ...totals.map((t) => line({ ...t, label: ko ? `합계: ${t.type}` : `Total: ${t.type}` }))];
   return `${out.join('\r\n')}\r\n`;
 }
@@ -515,8 +815,11 @@ defineType('arch.schedule', {
   wb: 'arch', icon: 'archSchedule', ko: '수량표', en: 'Schedule', base: 'Schedule', kind: 'data', placement: false,
   props: [
     P('Objects', 'linkList', [], L('대상 (비우면 모든 요소)', 'Objects (empty: every element)', 'Schedule')),
-    P('Filter', 'enum', 'All', L('분류', 'Filter', 'Schedule', { options: SCHEDULE_FILTERS })),
+    P('Filter', 'enum', 'All', L('분류', 'Filter', 'Schedule', { options: SCHEDULE_FILTERS, optionLabels: { Rebar: label2('철근', 'Rebar') } })),
   ],
+  // Its table opens in the middle of the window, like a spreadsheet (ui/schedule-view.js).
+  centerView: 'schedule',
+  onOpen: (o, app) => app.openSheet?.(o.name),
   extraDeps: (o, doc) => (o.props.Objects.length ? [] : everything(o, doc)),
   cacheKey: (o, doc) => (o.props.Objects.length ? null : `${everything(o, doc).join(',')}|${doc.language}`),
   build: (o, ctx) => {
@@ -541,5 +844,23 @@ defineType('arch.element', {
     return { shape, info: facts(ctx.R, shape), ifc: { cls: o.props.IfcClass || 'IfcBuildingElementProxy' } };
   },
 });
+
+// ───────────────────────── levels move their members (applied to every element type)
+
+/**
+ * Elements are built where their properties put them, then raised by their levels (levelOffset): changing a
+ * level's Elevation moves its members without touching their properties, so it is one undo step and is saved
+ * with the level. Bars follow their host's built shape and are not raised again.
+ */
+export const LEVELLED_TYPES = ['arch.wall', 'arch.structure', 'arch.window', 'arch.door', 'arch.roof', 'arch.floor', 'arch.ceiling', 'arch.panel', 'arch.stairs', 'arch.railing', 'arch.equipment', 'arch.space', 'arch.element', 'arch.axis', 'arch.grid'];
+for (const id of LEVELLED_TYPES) {
+  const def = typeOf(id);
+  const build = def.build; const key = def.cacheKey;
+  def.cacheKey = (o, doc) => {
+    const k = key?.(o, doc) ?? null; const dz = levelOffset(doc, o.name);
+    return dz ? JSON.stringify([k, dz]) : k;
+  };
+  def.build = async (o, ctx) => raiseResult(await build(o, ctx), levelOffset(ctx.doc, o.name));
+}
 
 export const ARCH_TYPES_LOADED = true;

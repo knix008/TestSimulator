@@ -4,7 +4,7 @@
 
 /** A syntax error with the line and column it was found at. */
 export function scadError(message, at, code = 'scad-syntax') {
-  const where = at ? ` (line ${at.line}, column ${at.col})` : '';
+  const where = at?.line ? (at.col ? ` (line ${at.line}, column ${at.col})` : ` (line ${at.line})`) : '';
   return Object.assign(new Error(`${message}${where}`), { code, line: at?.line, col: at?.col });
 }
 
@@ -97,7 +97,7 @@ export function tokenize(src) {
  *   'un' | 'bin' | 'tern' | 'let' | 'assert' | 'echo' | 'func', … }; list comprehension parts are 'lc-for',
  *   'lc-cfor', 'lc-if', 'lc-each' and 'lc-let'. Every node carries its line.
  */
-export function parse(src) {
+export function parse(src, { file = null } = {}) {
   const toks = tokenize(src);
   let k = 0;
   const peek = (o = 0) => toks[Math.min(k + o, toks.length - 1)];
@@ -110,7 +110,8 @@ export function parse(src) {
     const t = peek();
     throw scadError(`expected ${what ?? (value ?? type)} but found ${t.type === 'eof' ? 'the end of the file' : `'${t.value}'`}`, t);
   };
-  const at = () => ({ line: peek().line });
+  // Nodes of an included or used file carry its name (messages say where they are).
+  const at = file ? () => ({ line: peek().line, file }) : () => ({ line: peek().line });
 
   function statements(until) {
     const list = [];

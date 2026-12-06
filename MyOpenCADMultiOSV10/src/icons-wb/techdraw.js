@@ -11,8 +11,14 @@ export default {
   tdProjGroup: '<rect x="3" y="12" width="8" height="8"/><rect x="3" y="3" width="8" height="6"/><rect x="14" y="12" width="6" height="8"/><path d="M15 3l5 0-1.5 5h-5z"/>',
   tdSection: '<rect x="4" y="5" width="16" height="14"/><path d="M4 11l6-6M4 17l12-12M8 19l12-12M14 19l6-6"/><path d="M2 12h3M19 12h3"/>',
   tdDetail: '<circle cx="9" cy="9" r="5.5"/><path d="M5 9h4v-3"/><path d="M13 13l7 7"/><circle cx="18" cy="6" r="2" stroke-dasharray="1.5 1"/>',
-  tdHiddenLines: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M7 9h10M7 15h10" stroke-dasharray="2.5 1.5"/>',
+  // View alignment: two views on one dashed line, the same in a column, and a broken line (unlock).
+  tdAlignHorizontal: '<rect x="2.5" y="8" width="7" height="8"/><rect x="14.5" y="6" width="7" height="12"/><path d="M1 12h22" stroke-dasharray="2 1.5"/>',
+  tdAlignVertical: '<rect x="8" y="2.5" width="8" height="7"/><rect x="6" y="14.5" width="12" height="7"/><path d="M12 1v22" stroke-dasharray="2 1.5"/>',
+  tdAlignRemove: '<rect x="2.5" y="8" width="6" height="8"/><rect x="15.5" y="8" width="6" height="8"/><path d="M1 12h3M20 12h3M9.5 10.5l2 3M12.5 10.5l2 3"/>',
+  tdHiddenLines:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M7 9h10M7 15h10" stroke-dasharray="2.5 1.5"/>',
   // Dimensions
+  // Automatic dimensions: a part outline with a dimension above and one beside it, and a spark.
+  tdAutoDimension: '<rect x="4" y="9" width="11" height="11"/><path d="M4 5.5h11M4 4v3M15 4v3M18.5 9v11M17 9h3M17 20h3"/><path d="M20 2.5v3M18.5 4h3"/>',
   tdDimLength: '<path d="M4 18L18 4"/><path d="M4 18l4.5-1.2M4 18l1.2-4.5M18 4l-4.5 1.2M18 4l-1.2 4.5"/><path d="M14 18h6"/>',
   tdDimHorizontal: '<path d="M4 6v12M20 6v12M4 12h16"/><path d="M4 12l3-2M4 12l3 2M20 12l-3-2M20 12l-3 2"/>',
   tdDimVertical: '<path d="M6 4h12M6 20h12M12 4v16"/><path d="M12 4l-2 3M12 4l2 3M12 20l-2-3M12 20l2-3"/>',

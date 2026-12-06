@@ -283,7 +283,8 @@ export function readSvg(text, { dpi = 72, center = false } = {}) {
     }
   } else {
     // Without a viewBox, user units are pixels at 96 dpi … unless the page is unitless (then dpi).
-    const u = 25.4 / 96;
+    const unitless = (v) => v == null || v === '' || /^\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?\s*$/i.test(v);
+    const u = unitless(sa.width) && unitless(sa.height) ? 25.4 / dpi : 25.4 / 96;
     scale = [u, u];
   }
   // Walk elements keeping a transform stack.

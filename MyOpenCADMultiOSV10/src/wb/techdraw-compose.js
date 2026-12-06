@@ -10,6 +10,7 @@ import { textWidth, DRAWING_FONT } from '../cad/text-metrics.js';
 import { writeDxf } from '../io/draft-formats.js';
 import {
   pageSize, scaleText, viewTransform, STANDARD_SCALES, sub2, add2, unit2, perp2, dist2, lineIntersection, formatValue, clipSegmentCircle,
+  clipSegmentConvex,
 } from './techdraw-geom.js';
 import { groupCells, ITEM_TYPES } from './techdraw-types.js';
 
@@ -84,9 +85,13 @@ export function pageFrames(doc, page) {
           for (const [n, [dx, dy]] of Object.entries(lay)) { const [w, h] = boxSize(views[n].box, 1); x0 = Math.min(x0, dx - w / 2); x1 = Math.max(x1, dx + w / 2); y0 = Math.min(y0, dy - h / 2); y1 = Math.max(y1, dy + h / 2); }
           return viewScale(o, page, [x1 - x0, y1 - y0], W, H * 1.4);
         })();
-        const lay = groupLayout(views, groupCells(groupType(o, page)), s0, Number(o.props.Spacing) || 0);
+        const cells = groupCells(groupType(o, page));
+        const lay = groupLayout(views, cells, s0, Number(o.props.Spacing) || 0);
         const [ax, ay] = anchorOf(o);
-        for (const [n, p] of Object.entries(views)) add(o, n, p, s0, [ax + lay[n][0], ay + lay[n][1]]);
+        for (const [n, p] of Object.entries(views)) {
+          const off = subOffset(o.props.SubOffsets, n, cells[n]);
+          add(o, n, p, s0, [ax + lay[n][0] + off[0], ay + lay[n][1] + off[1]]);
+        }
       } else if (type === 'td.detail') {
         const base = [...frames.values()].find((f) => f.name === o.props.BaseView && (!o.props.BaseSub || f.sub === o.props.BaseSub));
         const s = (base?.scale ?? (Number(page.props.Scale) || 1)) * (Number(o.props.ScaleFactor) || 2);
@@ -97,7 +102,33 @@ export function pageFrames(doc, page) {
       }
     }
   }
+  // Lone views locked in line with another view follow its X (vertical lock) or Y (horizontal lock).
+  for (let pass = 0; pass < 3; pass++) {
+    for (const [key, f] of frames) {
+      const mode = f.obj.props.AlignMode;
+      if (!f.obj.props.AlignTo || (mode !== 'Horizontal' && mode !== 'Vertical') || f.obj.type === 'td.projGroup') continue;
+      const b = frameOf(frames, f.obj.props.AlignTo, doc.get(f.obj.props.AlignTo)?.type === 'td.projGroup' ? 'Front' : '');
+      if (!b || b.name === f.name) continue;
+      const anchor = mode === 'Horizontal' ? [f.T.anchor[0], b.T.anchor[1]] : [b.T.anchor[0], f.T.anchor[1]];
+      if (Math.abs(anchor[0] - f.T.anchor[0]) < 1e-9 && Math.abs(anchor[1] - f.T.anchor[1]) < 1e-9) continue;
+      frames.set(key, { ...f, T: viewTransform({ anchor, center: f.proj.center, scale: f.scale, rotation: f.T.rotation }) });
+    }
+  }
   return frames;
+}
+
+/**
+ * How far a projection group's sub-view is moved from its place (page mm, y down), kept on its projection line: views
+ * beside the front move only across, views above or below only up and down (the isometric view anywhere).
+ */
+export function subOffset(offsets, name, cell = [0, 0]) {
+  const v = offsets?.[name];
+  if (!Array.isArray(v) || name === 'Front') return [0, 0];
+  const dx = Number(v[0]) || 0; const dy = Number(v[1]) || 0;
+  const [c, r] = cell ?? [0, 0];
+  if (r === 0 && c !== 0) return [dx, 0];
+  if (c === 0 && r !== 0) return [0, dy];
+  return [dx, dy];
 }
 
 const groupType = (o, page) => (o.props.ProjectionType === 'Page' ? page.props.ProjectionType : o.props.ProjectionType);
@@ -148,6 +179,7 @@ export function composePage(doc, pageName, { lang = 'en' } = {}) {
   const [W, H] = pageSize(page.props.Paper, page.props.Orientation);
   const prims = [];
   const handles = new Map();
+  const editPoints = new Map();
   const errors = [];
   const frames = pageFrames(doc, page);
   const items = pageItems(doc, page);
@@ -167,11 +199,16 @@ export function composePage(doc, pageName, { lang = 'en' } = {}) {
     }
     if (o.type === 'td.detail') {
       const bf = frameOf(frames, r.base, o.props.BaseSub);
-      const c = r.views?.Main?.circle;
+      const c = r.views?.Main?.circle; const bound = r.views?.Main?.boundary;
       if (bf && c) {
         const cp = bf.T.toPage(c.c); const rp = c.r * bf.scale;
         prims.push({ t: 'circle', c: cp, r: rp, w: LINE.thin, color: '#000000', dash: 'phantom', layer: 'ANNOTATION', owner: o.name });
         prims.push({ t: 'text', p: [cp[0] + rp * 0.75 + 1, cp[1] - rp * 0.75 - 1], text: String(o.props.Reference ?? ''), size: LABEL_SIZE + 1, anchor: 'start', rot: 0, color: '#000000', layer: 'ANNOTATION', owner: o.name, bold: true });
+      } else if (bf && bound?.poly) {
+        const pts = bound.poly.map(bf.T.toPage);
+        prims.push({ t: 'line', pts, closed: true, w: LINE.thin, color: '#000000', dash: 'phantom', layer: 'ANNOTATION', owner: o.name });
+        const corner = pts.reduce((best, p) => (p[0] - p[1] > best[0] - best[1] ? p : best), pts[0]); // the top-right corner on the page
+        prims.push({ t: 'text', p: [corner[0] + 1, corner[1] - 1], text: String(o.props.Reference ?? ''), size: LABEL_SIZE + 1, anchor: 'start', rot: 0, color: '#000000', layer: 'ANNOTATION', owner: o.name, bold: true });
       }
     }
   }
@@ -184,8 +221,8 @@ export function composePage(doc, pageName, { lang = 'en' } = {}) {
         case 'td.dimension': drawDimension(prims, handles, o, r, frames, page, H); break;
         case 'td.text': drawText(prims, o, H); break;
         case 'td.balloon': drawBalloon(prims, o, frames, H); break;
-        case 'td.leader': drawLeader(prims, o, frames, H); break;
-        case 'td.centerLine': drawCenterLine(prims, o, r, frames); break;
+        case 'td.leader': drawLeader(prims, o, frames, H); editPoints.set(o.name, { kind: 'leader', pts: leaderPagePoints(o, frames, H) }); break;
+        case 'td.centerLine': { drawCenterLine(prims, o, r, frames); const pts = centerPagePoints(o, r, frames); if (pts) editPoints.set(o.name, { kind: 'center', pts }); break; }
         case 'td.hatch': drawHatch(prims, o, r, frames); break;
         case 'td.symbol': drawSymbol(prims, o, frames, H); break;
         case 'td.bom': drawBom(prims, doc, page, o, H, lang); break;
@@ -193,7 +230,7 @@ export function composePage(doc, pageName, { lang = 'en' } = {}) {
       }
     } catch (error) { errors.push({ name: o.name, message: error.message }); }
   }
-  return { width: W, height: H, prims, boxes: ownerBoxes(prims), handles, frames, errors, page: page.name };
+  return { width: W, height: H, prims, boxes: ownerBoxes(prims), handles, editPoints, frames, errors, page: page.name };
 }
 
 function drawView(prims, f, lang) {
@@ -208,8 +245,10 @@ function drawView(prims, f, lang) {
     const base = obj.type === 'td.section' ? obj : null;
     const segs = hatchSegments(tris, Number(base?.props.HatchSpacing) || 2.5, Number(base?.props.HatchAngle) || 45);
     const circle = proj.circle ? { c: T.toPage(proj.circle.c), r: proj.circle.r * scale } : null;
+    // The page polygon of a rectangular boundary, counter-clockwise on the page (y down flips the view's order).
+    const poly = !circle && proj.boundary?.poly ? proj.boundary.poly.map(T.toPage).reverse() : null;
     for (const [x0, y0, x1, y1] of segs) {
-      const seg = circle ? clipSegmentCircle([x0, y0], [x1, y1], circle.c, circle.r) : [[x0, y0], [x1, y1]];
+      const seg = circle ? clipSegmentCircle([x0, y0], [x1, y1], circle.c, circle.r) : poly ? clipSegmentConvex([x0, y0], [x1, y1], poly) : [[x0, y0], [x1, y1]];
       if (seg) prims.push({ t: 'line', pts: seg, w: LINE.hatch, color, dash: null, layer: 'HATCH', owner });
     }
   }
@@ -223,6 +262,7 @@ function drawView(prims, f, lang) {
     }
   }
   if (proj.circle) prims.push({ t: 'circle', c: T.toPage(proj.circle.c), r: proj.circle.r * scale, w: LINE.thin, color, dash: null, layer: 'ANNOTATION', owner });
+  else if (proj.boundary?.poly) prims.push({ t: 'line', pts: proj.boundary.poly.map(T.toPage), closed: true, w: LINE.thin, color, dash: null, layer: 'ANNOTATION', owner });
   // Caption under the view
   const ys = [...proj.visible, ...proj.hidden].flat().map((p) => T.toPage(p)[1]);
   const bottom = ys.length ? Math.max(...ys) : T.anchor[1];
@@ -303,6 +343,7 @@ function drawDimension(prims, handles, o, r, frames, page, H) {
       line([opp, end, shelf]); prims.push(arrowHead(edge, d, color, owner)); prims.push(arrowHead(opp, [-d[0], -d[1]], color, owner));
     }
     label([(end[0] + shelf[0]) / 2, end[1] - 1], 0);
+    if (r.warning) warningMark(prims, [shelf[0] + (d[0] >= 0 ? 3 : -3), end[1] - 2], owner, r.warning);
     handles.set(owner, { kind: 'radius', c, r: rad });
     return;
   }
@@ -358,6 +399,17 @@ function drawDimension(prims, handles, o, r, frames, page, H) {
   const mid = [(la[0] + lb[0]) / 2, (la[1] + lb[1]) / 2];
   const lift = above(rot, 1);
   label(add2(mid, lift), rot);
+  if (r.warning) warningMark(prims, add2(add2(mid, lift), above(rot, size + 2)), owner, r.warning);
+}
+
+/**
+ * A red warning sign next to a dimension that lost its reference (a section's cut edge that is gone). It is shown in
+ * the page editor only (screen: true): the writers leave it out.
+ */
+function warningMark(prims, at, owner, message) {
+  const k = 2.2; const color = '#d32f2f';
+  prims.push({ t: 'line', pts: [[at[0], at[1] - k], [at[0] + k, at[1] + k * 0.8], [at[0] - k, at[1] + k * 0.8]], closed: true, w: 0.35, color, dash: null, layer: 'ANNOTATION', owner, screen: true });
+  prims.push({ t: 'text', p: [at[0], at[1] + k * 0.65], text: '!', size: 2.4, anchor: 'middle', rot: 0, color, layer: 'ANNOTATION', owner, bold: true, screen: true, title: message });
 }
 
 /** The Offset (or TextAngle) a dimension gets when its line is dragged to page point p. */
@@ -432,6 +484,37 @@ function drawLeader(prims, o, frames, H) {
     const right = last[0] >= prev[0];
     prims.push({ t: 'text', p: [last[0] + (right ? 1 : -1), last[1] - 1], text: String(o.props.Text), size, anchor: right ? 'start' : 'end', rot: 0, color, layer: 'ANNOTATION', owner });
   }
+}
+
+/** The page points of a leader (y down): its start (target) and its bends. */
+export function leaderPagePoints(o, frames, H) {
+  const start = o.props.View ? targetPoint(o, frames, H) : posOf(o, H);
+  const pts = (o.props.Points ?? []).map((p) => [start[0] + p[0], start[1] - p[1]]);
+  if (!pts.length || dist2(pts[0], start) > 1e-9) pts.unshift(start);
+  return pts;
+}
+
+/** The leader properties for edited page points (the first is the start; a leader on a view keeps pointing into it). */
+export function leaderPropsFromPage(o, pts, frames, H) {
+  const start = pts[0];
+  const props = { Points: pts.map((p) => [p[0] - start[0], -(p[1] - start[1]), 0]) };
+  const f = o.props.View ? frameOf(frames, o.props.View, o.props.SubView) : null;
+  if (f) { const uv = f.T.toUV(start); props.Target = [uv[0], uv[1], 0]; } else { props.X = start[0]; props.Y = H - start[1]; }
+  return props;
+}
+
+/** The two page points of a centre line drawn between points or lines (null for centre marks on circles). */
+export function centerPagePoints(o, r, frames) {
+  const f = frameOf(frames, o.props.View, o.props.SubView);
+  if (!f || !r?.segment) return null;
+  return r.segment.map(f.T.toPage);
+}
+
+/** The centre line properties for edited page points: it becomes a line through those points of the view. */
+export function centerPropsFromPage(o, pts, frames) {
+  const f = frameOf(frames, o.props.View, o.props.SubView);
+  if (!f) return null;
+  return { Mode: 'Points', References: [], Points: pts.map((p) => { const uv = f.T.toUV(p); return [uv[0], uv[1], 0]; }) };
 }
 
 function drawCenterLine(prims, o, r, frames) {
@@ -663,9 +746,9 @@ export function pageSvg(model, { groups = false, background = '#ffffff', standal
   const body = [];
   if (groups) {
     const by = new Map();
-    for (const pr of model.prims) { const k = pr.owner ?? ''; if (!by.has(k)) by.set(k, []); by.get(k).push(pr); }
+    for (const pr of model.prims) { if (pr.screen) continue; const k = pr.owner ?? ''; if (!by.has(k)) by.set(k, []); by.get(k).push(pr); }
     for (const [owner, list] of by) body.push(`<g data-owner="${esc(owner)}">${list.map(primSvg).join('')}</g>`);
-  } else body.push(...model.prims.map(primSvg));
+  } else body.push(...model.prims.filter((pr) => !pr.screen).map(primSvg));
   const head = standalone ? '<?xml version="1.0" encoding="UTF-8"?>\n' : '';
   return `${head}<svg xmlns="http://www.w3.org/2000/svg" width="${n3(W)}mm" height="${n3(H)}mm" viewBox="0 0 ${n3(W)} ${n3(H)}" font-family='${DRAWING_FONT}'>`
     + `${background ? `<rect x="0" y="0" width="${n3(W)}" height="${n3(H)}" fill="${background}"/>` : ''}${body.join('')}</svg>`;
@@ -706,6 +789,7 @@ export function pageDxf(model, { version = 'AC1015' } = {}) {
   const P = ([x, y]) => [x, H - y];
   const entities = [];
   for (const pr of model.prims) {
+    if (pr.screen) continue;
     const layerName = pr.layer ?? '0';
     if (pr.t === 'line') {
       const pts = pr.closed ? [...pr.pts, pr.pts[0]] : pr.pts;
@@ -731,8 +815,33 @@ export function pageDxf(model, { version = 'AC1015' } = {}) {
 // ───────────────────────── PDF (vector)
 
 const PT = 72 / 25.4;
+const LATIN = /^[ -ÿ⌀°±]*$/;
 /** True when every text of the page can be written with the standard PDF fonts (Latin-1 and ⌀). */
-export const pdfTextOk = (model) => model.prims.every((pr) => pr.t !== 'text' || /^[ -ÿ⌀°±]*$/.test(String(pr.text)));
+export const pdfTextOk = (model) => model.prims.every((pr) => pr.screen || pr.t !== 'text' || LATIN.test(String(pr.text)));
+
+/**
+ * PDF path operators of a text drawn as glyph outlines (vector, no font in the file). `outline(text, size)` gives
+ * { commands: [{ type: 'M' | 'L' | 'Q' | 'C' | 'Z', x, y, x1, y1, x2, y2 }] (text space: mm, y down, baseline at 0),
+ * advance (mm) } — see src/cad/font-outline.js.
+ */
+function textOutlineOps(pr, outline, model) {
+  const { commands, advance } = outline(String(pr.text), pr.size);
+  if (!commands.length) return '';
+  const shift = pr.anchor === 'middle' ? -advance / 2 : pr.anchor === 'end' ? -advance : 0;
+  const a = ((pr.rot ?? 0) * Math.PI) / 180; const cs = Math.cos(a); const sn = Math.sin(a);
+  // text space (x right, y down) → page (y down), rotated counter-clockwise on the page → PDF points (y up)
+  const map = (x, y) => { const lx = x + shift; const px = pr.p[0] + lx * cs + y * sn; const py = pr.p[1] - lx * sn + y * cs; return `${(px * PT).toFixed(2)} ${((model.height - py) * PT).toFixed(2)}`; };
+  const out = []; let last = [0, 0];
+  for (const c of commands) {
+    if (c.type === 'M') { out.push(`${map(c.x, c.y)} m`); last = [c.x, c.y]; } else if (c.type === 'L') { out.push(`${map(c.x, c.y)} l`); last = [c.x, c.y]; } else if (c.type === 'C') { out.push(`${map(c.x1, c.y1)} ${map(c.x2, c.y2)} ${map(c.x, c.y)} c`); last = [c.x, c.y]; } else if (c.type === 'Q') {
+      // a quadratic as a cubic
+      const c1 = [last[0] + (2 / 3) * (c.x1 - last[0]), last[1] + (2 / 3) * (c.y1 - last[1])]; const c2 = [c.x + (2 / 3) * (c.x1 - c.x), c.y + (2 / 3) * (c.y1 - c.y)];
+      out.push(`${map(c1[0], c1[1])} ${map(c2[0], c2[1])} ${map(c.x, c.y)} c`); last = [c.x, c.y];
+    } else if (c.type === 'Z') out.push('h');
+  }
+  const col = rgb(pr.color);
+  return pr.bold ? `${col} rg ${col} RG ${(pr.size * 0.04 * PT).toFixed(2)} w [] 0 d ${out.join(' ')} B` : `${col} rg ${out.join(' ')} f`;
+}
 
 function pdfString(s) {
   const bytes = [...String(s)].map((ch) => { const c = ch === '⌀' ? 0xd8 : ch.codePointAt(0); return c <= 0xff ? c : 0x3f; });
@@ -741,12 +850,18 @@ function pdfString(s) {
 
 const rgb = (hex) => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex)) ?? [0, '00', '00', '00']; return [1, 2, 3].map((i) => (parseInt(m[i], 16) / 255).toFixed(3)).join(' '); };
 
-/** The page as a one-page vector PDF (Uint8Array). Texts use Helvetica (Latin-1; see pdfTextOk). */
-export function pagePdf(model, { title = '' } = {}) {
+/**
+ * The page as a one-page vector PDF (Uint8Array). Latin texts use Helvetica; with `outline` (a glyph outline
+ * function, see textOutlineOps) any other text — Korean and so on — is drawn as filled glyph outlines, so the whole
+ * page stays vector. Without it such text would show as "?" (callers check pdfTextOk first).
+ */
+export function pagePdf(model, { title = '', outline = null } = {}) {
   const W = model.width * PT; const H = model.height * PT;
   const X = (x) => (x * PT).toFixed(2); const Y = (y) => ((model.height - y) * PT).toFixed(2);
   const ops = ['1 J 1 j'];
   for (const pr of model.prims) {
+    if (pr.screen) continue;
+    if (pr.t === 'text' && outline && String(pr.text).trim() && !LATIN.test(String(pr.text))) { const o = textOutlineOps(pr, outline, model); if (o) ops.push(o); continue; }
     if (pr.t === 'line' || pr.t === 'circle') {
       const dash = pr.dash ? `[${DASHES[pr.dash].map((v) => (v * PT).toFixed(2)).join(' ')}] 0 d` : '[] 0 d';
       ops.push(`${rgb(pr.color)} RG ${rgb(pr.color)} rg ${(pr.w * PT).toFixed(2)} w ${dash}`);

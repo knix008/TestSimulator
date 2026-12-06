@@ -3,13 +3,19 @@
 // always pans); clicking selects a view, dimension or annotation, dragging moves it (one undo step: the move
 // runs in a document transaction); double-clicking edits it. Dimension and annotation commands hand the editor
 // a tool (startTool): it snaps to the views' vertices, edges and circles, collects the picks and makes the object.
+// Dragging a view shows alignment guides and snaps to other views' centres; dragging a projection group's front view
+// moves the group, its other views move only along their projection line; a view locked in line with another moves
+// only along that line. A selected leader or centre line shows its points as handles: drag one to move it,
+// double-click a leader's segment to add a point, Delete removes the selected point (a leader keeps two).
 // Styles: src/styles-page.css (class names start with "pv-").
 import '../styles-page.css';
 import { icon } from '../icons.js';
 import { command, commandLabel, commandTipText } from '../wb/registry.js';
 import { pageFocus, setPageFocus, dimensionFromPicks, centerLineFromPicks, hatchFromPoints } from '../wb/techdraw.js';
-import { composePage, primSvg, ownerAt, dimOffsetFor, pageSvg } from '../wb/techdraw-compose.js';
-import { polylineCircle, segmentDistance, dist2, polylineDistance } from '../wb/techdraw-geom.js';
+import { composePage, primSvg, ownerAt, dimOffsetFor, pageSvg, leaderPropsFromPage, centerPropsFromPage, subOffset, frameOf } from '../wb/techdraw-compose.js';
+import { polylineCircle, segmentDistance, dist2, polylineDistance, alignSnap } from '../wb/techdraw-geom.js';
+import { groupCells } from '../wb/techdraw-types.js';
+import { framePageBox } from '../wb/techdraw-autodim.js';
 import { embedFonts } from '../cad/text-metrics.js';
 
 const TEXT = {
@@ -24,6 +30,7 @@ const TEXT = {
   pickTarget: ['가리킬 곳을 누르세요 (Esc 취소)', 'Click what it points at (Esc cancels)'],
   pickPlace: ['놓을 곳을 누르세요 (Esc 취소)', 'Click where it goes (Esc cancels)'],
   sameView: ['같은 뷰 안에서 고르세요.', 'Pick in the same view.'],
+  minPoints: ['지시선에는 점이 두 개 이상 있어야 합니다.', 'A leader keeps at least two points.'],
   editDim: ['치수 편집', 'Edit dimension'], editText: ['글 편집', 'Edit text'],
   override: ['대체 글자 (비우면 측정값)', 'Override text (empty: measured value)'], decimals: ['소수 자릿수', 'Decimals'], offset: ['치수선 거리 (mm)', 'Offset (mm)'],
   tolPlus: ['위 공차', 'Upper tolerance'], tolMinus: ['아래 공차', 'Lower tolerance'], text: ['글', 'Text'], prefix: ['앞 글자', 'Prefix'], suffix: ['뒤 글자', 'Suffix'],
@@ -31,6 +38,7 @@ const TEXT = {
 
 const MOVABLE = new Set(['td.view', 'td.projGroup', 'td.section', 'td.detail', 'td.text', 'td.balloon', 'td.symbol', 'td.bom', 'td.leader']);
 const SNAP_PX = 9;
+const VIEW_KINDS = new Set(['td.view', 'td.projGroup', 'td.section', 'td.detail']);
 
 const el = (tag, cls, attrs = {}) => {
   const e = document.createElement(tag);
@@ -57,6 +65,8 @@ export class PageView {
     this.disposers = [];
     this.fitted = false;
     this.selKey = '';
+    this.guides = [];         // alignment guides while dragging a view: [{ x } | { y }] (page mm)
+    this.selHandle = null;    // the selected point of a leader / centre line: { name, index }
     this.build();
     const doc = this.doc();
     if (doc?.on) this.disposers.push(doc.on((type) => this.onDocEvent(type)));
@@ -90,8 +100,8 @@ export class PageView {
       sep(),
     );
     this.commandButtons = [
-      ['td.view', 'tdView'], ['td.projGroup', 'tdProjGroup'], ['td.section', 'tdSection'], ['td.detail', 'tdDetail'], null,
-      ['td.dimLength', 'tdDimLength'], ['td.dimHorizontal', 'tdDimHorizontal'], ['td.dimVertical', 'tdDimVertical'], ['td.dimRadius', 'tdDimRadius'], ['td.dimDiameter', 'tdDimDiameter'], ['td.dimAngle', 'tdDimAngle'], null,
+      ['td.view', 'tdView'], ['td.projGroup', 'tdProjGroup'], ['td.section', 'tdSection'], ['td.detail', 'tdDetail'], ['td.alignHorizontal', 'tdAlignHorizontal'], ['td.alignVertical', 'tdAlignVertical'], ['td.alignRemove', 'tdAlignRemove'], null,
+      ['td.autoDimension', 'tdAutoDimension'], ['td.dimLength', 'tdDimLength'], ['td.dimHorizontal', 'tdDimHorizontal'], ['td.dimVertical', 'tdDimVertical'], ['td.dimRadius', 'tdDimRadius'], ['td.dimDiameter', 'tdDimDiameter'], ['td.dimAngle', 'tdDimAngle'], null,
       ['td.text', 'tdText'], ['td.balloon', 'tdBalloon'], ['td.leader', 'tdLeader'], ['td.centerLine', 'tdCenterLine'], ['td.hatch', 'tdHatch'], ['td.surfaceFinish', 'tdSurfaceFinish'], ['td.weld', 'tdWeld'], ['td.datum', 'tdDatum'], ['td.bom', 'tdBom'], null,
       ['td.toggleHidden', 'tdHiddenLines'], ['td.update', 'tdUpdate'], null,
       ['td.exportSvg', 'tdExportSvg'], ['td.exportDxf', 'tdExportDxf'], ['td.exportPdf', 'tdExportPdf'], ['td.print', 'tdPrint'],
@@ -120,8 +130,16 @@ export class PageView {
     on(this.canvas, 'pointercancel', (e) => this.onUp(e));
     on(this.canvas, 'dblclick', (e) => this.onDouble(e));
     on(this.canvas, 'keydown', (e) => this.onKey(e));
+    // Delete on a selected point: before the app's own Delete (which removes the selected objects).
+    on(window, 'keydown', (e) => {
+      if (!this.selHandle || (e.key !== 'Delete' && e.key !== 'Backspace') || e.ctrlKey || e.metaKey) return;
+      if (!this.root.contains(document.activeElement)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      this.removeHandle();
+    }, true);
     if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(() => { if (!this.fitted) this.fit(); else this.schedule(); });
+      // Until the user zooms or pans, the page keeps fitting the area (panels and the window may still settle).
+      const ro = new ResizeObserver(() => { if (!this.fitted || !this.userView) this.fit(); else this.schedule(); });
       ro.observe(this.canvas);
       this.disposers.push(() => ro.disconnect());
     }
@@ -170,6 +188,7 @@ export class PageView {
   }
 
   zoomAt(f, at = null) {
+    this.userView = true;
     const p = at ?? [(this.canvas.clientWidth || 800) / 2, (this.canvas.clientHeight || 600) / 2];
     const before = this.toPage(p);
     this.zoom = Math.max(0.05, Math.min(200, this.zoom * f));
@@ -205,6 +224,8 @@ export class PageView {
 
   paintSelection() {
     const sel = new Set(this.app.selectedObjects?.() ?? []);
+    if (this.selHandle && !sel.has(this.selHandle.name)) this.selHandle = null;
+    this.schedule();
     for (const g of this.svg.querySelectorAll('g[data-owner]')) g.classList.toggle('pv-selected', sel.has(g.dataset.owner) && g.dataset.owner !== this.name);
   }
 
@@ -220,7 +241,75 @@ export class PageView {
       if (this.hover.kind === 'circle' && this.hover.pageCircle) out.push(`<circle class="pv-hover-line" cx="${this.hover.pageCircle.c[0]}" cy="${this.hover.pageCircle.c[1]}" r="${this.hover.pageCircle.r}" stroke-width="${w * 2}"/>`);
       out.push(mark(this.hover.page, this.hover.snapped ? 'pv-snap' : 'pv-free'));
     }
+    for (const g of this.guides) {
+      const m = this.model;
+      out.push(g.x != null ? `<line class="pv-guide" x1="${g.x}" y1="0" x2="${g.x}" y2="${m.height}" stroke-width="${w}"/>` : `<line class="pv-guide" x1="0" y1="${g.y}" x2="${m.width}" y2="${g.y}" stroke-width="${w}"/>`);
+    }
+    const edit = this.editTarget();
+    if (edit) {
+      const h = 3.5 / this.zoom;
+      edit.pts.forEach((q, i) => {
+        const on = this.selHandle?.name === edit.name && this.selHandle.index === i;
+        out.push(`<rect class="pv-handle${on ? ' pv-handle-on' : ''}" data-handle="${i}" x="${q[0] - h}" y="${q[1] - h}" width="${2 * h}" height="${2 * h}" stroke-width="${w}"/>`);
+      });
+    }
     return out.join('');
+  }
+
+  // ───────────────────────── point handles (leaders, centre lines)
+
+  /** The selected leader or centre line with editable points: { name, kind, pts } or null. */
+  editTarget() {
+    const sel = this.app.selectedObjects?.() ?? [];
+    if (sel.length !== 1 || !this.model?.editPoints) return null;
+    const e = this.model.editPoints.get(sel[0]);
+    return e ? { name: sel[0], ...e } : null;
+  }
+
+  handleAt(p) {
+    const t = this.editTarget();
+    if (!t) return null;
+    let best = null;
+    t.pts.forEach((q, i) => { const d = dist2(p, q); if (d <= SNAP_PX / this.zoom && (!best || d < best.d)) best = { name: t.name, kind: t.kind, index: i, pts: t.pts, d }; });
+    return best;
+  }
+
+  /** The properties of a leader / centre line for new page points. */
+  pointProps(name, kind, pts) {
+    const o = this.doc()?.get(name);
+    if (!o) return null;
+    return kind === 'leader' ? leaderPropsFromPage(o, pts, this.model.frames, this.model.height) : centerPropsFromPage(o, pts, this.model.frames);
+  }
+
+  async setPoints(name, kind, pts, label) {
+    const props = this.pointProps(name, kind, pts);
+    if (!props) return;
+    const doc = this.doc();
+    this.app.transact?.(label, () => { for (const [k, v] of Object.entries(props)) doc.setProp(name, k, v); });
+    await this.app.recompute?.();
+  }
+
+  /** Deletes the selected point (a leader keeps two). */
+  async removeHandle() {
+    const h = this.selHandle; const e = h ? this.model?.editPoints?.get(h.name) : null;
+    if (!e) return;
+    if (e.kind !== 'leader' || e.pts.length <= 2) { this.app.notify?.('info', this.t('minPoints')); return; }
+    const pts = e.pts.filter((_, i) => i !== h.index);
+    this.selHandle = { name: h.name, index: Math.min(h.index, pts.length - 1) };
+    await this.setPoints(h.name, 'leader', pts, 'td.leaderPoint');
+  }
+
+  /** A leader's segment under page point p: { name, index (of the segment's first point), pts } or null. */
+  leaderSegmentAt(p) {
+    const tol = SNAP_PX / this.zoom;
+    const sel = this.app.selectedObjects?.() ?? [];
+    const names = [...sel, ownerAt(this.model, p, { tol: 2 / this.zoom + 0.5, skip: [this.name] })].filter(Boolean);
+    for (const name of names) {
+      const e = this.model.editPoints?.get(name);
+      if (e?.kind !== 'leader') continue;
+      for (let i = 0; i + 1 < e.pts.length; i++) if (segmentDistance(p, e.pts[i], e.pts[i + 1]) <= tol && dist2(p, e.pts[i]) > tol && dist2(p, e.pts[i + 1]) > tol) return { name, index: i, pts: e.pts };
+    }
+    return null;
   }
 
   // ───────────────────────── tools
@@ -378,6 +467,15 @@ export class PageView {
     if (e.button === 1 || (e.button === 0 && e.altKey)) { this.startPan(e, sp); return; }
     if (e.button !== 0) return;
     if (this.tool) { this.pickAt(p, e); return; }
+    const hit = !e.shiftKey && !e.ctrlKey ? this.handleAt(p) : null;
+    if (hit) {
+      this.selHandle = { name: hit.name, index: hit.index };
+      this.drag = { kind: 'point', name: hit.name, pkind: hit.kind, index: hit.index, startPts: hit.pts.map((q) => [...q]), start: p, moved: false, pointer: e.pointerId };
+      this.capture(e.pointerId, true);
+      this.schedule();
+      return;
+    }
+    this.selHandle = null;
     const owner = this.model ? ownerAt(this.model, p, { tol: 2 / this.zoom + 0.5, skip: [this.name] }) : null;
     if (!owner) { this.app.select?.([]); this.startPan(e, sp); return; }
     const doc = this.doc(); const obj = doc.get(owner);
@@ -389,7 +487,16 @@ export class PageView {
     if (!obj) return;
     const handle = obj.type === 'td.dimension' ? this.model.handles.get(owner) : null;
     if (!MOVABLE.has(obj.type) && !handle) return;
-    this.drag = { kind: handle ? 'dim' : 'move', name: owner, start: p, startProps: JSON.parse(JSON.stringify(obj.props)), handle, moved: false, pointer: e.pointerId };
+    // A projection group: the front view moves the group, another view moves along its projection line.
+    let sub = null;
+    if (obj.type === 'td.projGroup') {
+      const tol = 2 / this.zoom + 0.5;
+      const f = [...this.model.frames.values()].find((x) => { if (x.name !== owner) return false; const b = framePageBox(x); return p[0] >= b.x0 - tol && p[0] <= b.x1 + tol && p[1] >= b.y0 - tol && p[1] <= b.y1 + tol; });
+      sub = f?.sub ?? 'Front';
+    }
+    const kind = handle ? 'dim' : sub && sub !== 'Front' ? 'sub' : 'move';
+    const vf = VIEW_KINDS.has(obj.type) ? frameOf(this.model.frames, owner, obj.type === 'td.projGroup' ? 'Front' : '') : null;
+    this.drag = { kind, sub, name: owner, start: p, startProps: JSON.parse(JSON.stringify(obj.props)), handle, moved: false, pointer: e.pointerId, anchor: vf ? [...vf.T.anchor] : null };
     this.capture(e.pointerId, true);
   }
 
@@ -408,22 +515,42 @@ export class PageView {
       if (this.tool && this.tool.kind !== 'place') { this.hover = this.snap(p); this.schedule(); } else if (this.tool?.target && !this.picks.length) { this.hover = this.snap(p); this.schedule(); }
       return;
     }
-    if (d.kind === 'pan') { this.pan = [d.pan[0] + sp[0] - d.start[0], d.pan[1] + sp[1] - d.start[1]]; this.schedule(); return; }
+    if (d.kind === 'pan') { this.userView = true; this.pan = [d.pan[0] + sp[0] - d.start[0], d.pan[1] + sp[1] - d.start[1]]; this.schedule(); return; }
     const dx = p[0] - d.start[0]; const dy = p[1] - d.start[1];
     if (!d.moved && Math.hypot(dx, dy) * this.zoom < 3) return;
     const doc = this.doc();
-    if (!d.moved) { d.moved = true; doc.openTransaction(d.kind === 'dim' ? 'td.dimension' : 'td.move'); d.transaction = true; }
+    if (!d.moved) { d.moved = true; doc.openTransaction(d.kind === 'dim' ? 'td.dimension' : d.kind === 'point' ? 'td.leaderPoint' : 'td.move'); d.transaction = true; }
     const o = doc.get(d.name);
     if (!o) return;
-    if (d.kind === 'dim') {
+    if (d.kind === 'point') {
+      const pts = d.startPts.map((q, i) => (i === d.index ? p : q));
+      for (const [k, v] of Object.entries(this.pointProps(d.name, d.pkind, pts) ?? {})) doc.setProp(d.name, k, v);
+    } else if (d.kind === 'sub') {
+      const page = this.page();
+      const type = o.props.ProjectionType === 'Page' ? page?.props.ProjectionType : o.props.ProjectionType;
+      const offsets = { ...(d.startProps.SubOffsets ?? {}) };
+      const cur = Array.isArray(offsets[d.sub]) ? offsets[d.sub] : [0, 0];
+      const next = subOffset({ [d.sub]: [(Number(cur[0]) || 0) + dx, (Number(cur[1]) || 0) + dy] }, d.sub, groupCells(type)[d.sub]);
+      doc.setProp(d.name, 'SubOffsets', { ...offsets, [d.sub]: next });
+    } else if (d.kind === 'dim') {
       const values = dimOffsetFor(d.handle, p);
       for (const [k, v] of Object.entries(values ?? {})) doc.setProp(d.name, k, v);
     } else if (o.type === 'td.leader' && o.props.View) {
       const pts = d.startProps.Points.map((q, i) => (i === 0 ? q : [q[0] + dx, q[1] - dy, q[2] ?? 0]));
       doc.setProp(d.name, 'Points', pts);
     } else {
-      doc.setProp(d.name, 'X', (Number(d.startProps.X) || 0) + dx);
-      doc.setProp(d.name, 'Y', (Number(d.startProps.Y) || 0) - dy);
+      let mx = dx; let my = dy;
+      if (d.anchor) {
+        // Snap the view's centre to other views' centres, with guides.
+        const others = [...this.model.frames.values()].filter((f) => f.name !== d.name && doc.get(f.name)?.props.AlignTo !== d.name).map((f) => f.T.anchor);
+        const snap = e.shiftKey ? { dx: 0, dy: 0, guides: [] } : alignSnap([d.anchor[0] + dx, d.anchor[1] + dy], others, SNAP_PX / this.zoom);
+        mx += snap.dx; my += snap.dy;
+        this.guides = snap.guides;
+        this.schedule();
+      }
+      const lock = o.props.AlignTo && doc.get(o.props.AlignTo) ? o.props.AlignMode : 'None';
+      if (lock !== 'Vertical') doc.setProp(d.name, 'X', (Number(d.startProps.X) || 0) + mx);
+      if (lock !== 'Horizontal') doc.setProp(d.name, 'Y', (Number(d.startProps.Y) || 0) - my);
     }
   }
 
@@ -433,6 +560,7 @@ export class PageView {
     this.drag = null;
     this.capture(e.pointerId, false);
     this.canvas.classList.remove('pv-panning');
+    if (this.guides.length) { this.guides = []; this.schedule(); }
     if (d.transaction) {
       const doc = this.doc();
       doc.commitTransaction();
@@ -444,6 +572,15 @@ export class PageView {
     if (this.tool?.kind === 'hatch') { this.picks.pop(); return this.finishHatch(); }
     if (this.tool) return;
     const p = this.toPage(this.local(e));
+    // A double-click on a leader's segment adds a point there.
+    const seg = this.model ? this.leaderSegmentAt(p) : null;
+    if (seg) {
+      const pts = [...seg.pts.slice(0, seg.index + 1), p, ...seg.pts.slice(seg.index + 1)];
+      this.app.select?.([seg.name]);
+      this.selHandle = { name: seg.name, index: seg.index + 1 };
+      await this.setPoints(seg.name, 'leader', pts, 'td.leaderPoint');
+      return;
+    }
     const owner = this.model ? ownerAt(this.model, p, { tol: 2 / this.zoom + 0.5, skip: [this.name] }) : null;
     const doc = this.doc();
     const obj = owner ? doc.get(owner) : this.page();

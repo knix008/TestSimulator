@@ -7,13 +7,15 @@
 //
 // Types: techdraw-types.js; page layout and writers: techdraw-compose.js; geometry: techdraw-geom.js.
 import { defineCommand, defineWorkbench } from './registry.js';
-import { VIEW_TYPES, baseProjection, GROUP_VIEWS } from './techdraw-types.js';
-import { composePage, pageSvg, pageDxf, pagePdf, pdfTextOk, frameOf } from './techdraw-compose.js';
-import { pageSize, PAPER_NAMES } from './techdraw-geom.js';
+import { VIEW_TYPES, baseProjection, GROUP_VIEWS, refsOnCut } from './techdraw-types.js';
+import { composePage, pageSvg, pageDxf, pagePdf, pdfTextOk, frameOf, pageItems } from './techdraw-compose.js';
+import { pageSize, PAPER_NAMES, DETAIL_BOUNDARIES } from './techdraw-geom.js';
+import { planAutoDimensions } from './techdraw-autodim.js';
 import { embedFonts } from '../cad/text-metrics.js';
 
 export * from './techdraw-types.js';
 export { composePage, pageSvg, pageDxf, pagePdf, pdfTextOk } from './techdraw-compose.js';
+export { planAutoDimensions } from './techdraw-autodim.js';
 
 // ───────────────────────── the open page (the page editor sets it)
 
@@ -212,7 +214,7 @@ defineCommand('td.section', {
 });
 
 defineCommand('td.detail', {
-  icon: 'tdDetail', ko: '상세도', en: 'Detail view', tipKo: '선택한 뷰의 원 안쪽을 크게 확대한 뷰를 만듭니다.', tipEn: 'Shows the inside of a circle of the selected view at a larger scale.',
+  icon: 'tdDetail', ko: '상세도', en: 'Detail view', tipKo: '선택한 뷰의 원·사각형·둥근 사각형 안쪽을 크게 확대한 뷰를 만듭니다.', tipEn: 'Shows the inside of a circle, rectangle or rounded rectangle of the selected view at a larger scale.',
   enabled: (app) => app.hasDoc() && Boolean(activeView(app)),
   run: async (app) => {
     const base = activeView(app);
@@ -224,14 +226,15 @@ defineCommand('td.detail', {
     const v = await ask(app, '상세도', 'Detail view', 'tdDetail', [
       { key: 'u', kind: 'float', ko: '중심 U (모델 mm)', en: 'Centre U (model mm)', value: Math.round(box.x1 * 100) / 100 },
       { key: 'v', kind: 'float', ko: '중심 V (모델 mm)', en: 'Centre V (model mm)', value: Math.round(box.y1 * 100) / 100 },
-      { key: 'radius', kind: 'length', ko: '반지름 (모델)', en: 'Radius (model)', value: Math.max(1, Math.round(Math.min(box.x1 - box.x0, box.y1 - box.y0) * 25) / 100) },
+      { key: 'boundary', kind: 'enum', ko: '경계 모양', en: 'Boundary', value: 'Circle', options: DETAIL_BOUNDARIES.map((b) => ({ value: b, ko: { Circle: '원', Rectangle: '사각형', 'Rounded rectangle': '둥근 사각형' }[b], en: b })) },
+      { key: 'radius', kind: 'length', ko: '반지름 (모델; 사각형은 폭·높이의 절반)', en: 'Radius (model; half the width and height of a rectangle)', value: Math.max(1, Math.round(Math.min(box.x1 - box.x0, box.y1 - box.y0) * 25) / 100) },
       { key: 'factor', kind: 'float', ko: '배율', en: 'Scale factor', value: 2 },
       { key: 'ref', kind: 'string', ko: '상세 기호', en: 'Reference', value: letter },
     ]);
     if (!v) return null;
     return onPage(app, 'td.detail', (doc, page) => {
       const [W, H] = pageDims(page);
-      return addToPage(doc, page, 'td.detail', { BaseView: base.name, BaseSub: sub, AnchorU: Number(v.u) || 0, AnchorV: Number(v.v) || 0, Radius: Number(v.radius) || 5, ScaleFactor: Number(v.factor) || 2, Reference: v.ref || letter, X: W * 0.8, Y: H * 0.7 });
+      return addToPage(doc, page, 'td.detail', { BaseView: base.name, BaseSub: sub, Boundary: v.boundary || 'Circle', AnchorU: Number(v.u) || 0, AnchorV: Number(v.v) || 0, Radius: Number(v.radius) || 5, ScaleFactor: Number(v.factor) || 2, Reference: v.ref || letter, X: W * 0.8, Y: H * 0.7 });
     });
   },
 });
@@ -271,9 +274,122 @@ export async function dimensionFromPicks(app, type, view, sub, picks) {
   if (allRefs) for (const p of picks) { if (!refs.has(p.ref.obj)) refs.set(p.ref.obj, []); refs.get(p.ref.obj).push(p.ref.sub); }
   const props = { DimType: type, View: view, SubView: sub, Offset: type === 'Angle' ? 15 : 8 };
   if (allRefs) props.References = [...refs].map(([obj, subs]) => ({ obj, subs }));
-  else props.Points = picks.flatMap((p) => p.points ?? [p.uv]).map((uv) => [uv[0], uv[1], 0]);
+  // Points without references — and, for references to a section's cut outline, the picked points to fall back on.
+  if (!allRefs || refsOnCut(props.References)) props.Points = picks.flatMap((p) => (p.kind === 'line' && p.points ? p.points : p.kind === 'circle' && p.ref ? [p.uv, [p.uv[0] + (p.r ?? 0), p.uv[1]]] : p.points ?? [p.uv])).map((uv) => [uv[0], uv[1], 0]);
   return onPage(app, `td.dim${type}`, (doc, page) => addToPage(doc, page, 'td.dimension', props), { open: false });
 }
+
+// ───────────────────────── automatic dimensions
+
+/** The frames automatic dimensioning works on: a selected view (all views of a selected projection group). */
+function autoTargets(app, model) {
+  const view = activeView(app, new Set(['td.view', 'td.projGroup', 'td.section']));
+  if (!view) return [];
+  return [...model.frames.values()].filter((f) => f.name === view.name);
+}
+
+/** The dimensions on a page with their measured values (for automatic dimensioning). */
+function pageDimensions(doc, page) {
+  return pageItems(doc, page).filter((o) => o.type === 'td.dimension').map((o) => ({ ...o.props, value: doc.results.get(o.name)?.value }));
+}
+
+/** Adds automatic dimensions to views of a page (one undo step); returns the new dimensions' names. */
+export async function autoDimension(app, options = {}) {
+  const doc = app.doc(); const page = activePage(app);
+  if (!page) return [];
+  await app.recompute?.();
+  const model = composePage(doc, page.name, { lang: app.lang?.() ?? 'en' });
+  const targets = options.views ? [...model.frames.values()].filter((f) => options.views.includes(f.name)) : autoTargets(app, model);
+  if (!targets.length) { report(app, 'info', '치수를 넣을 뷰를 고르세요.', 'Select a view to dimension.'); return []; }
+  const plan = planAutoDimensions(model, targets, { ...options, existing: pageDimensions(doc, page) });
+  if (!plan.length) { report(app, 'info', '더할 치수가 없습니다(이미 모두 있음).', 'There is nothing to add (every dimension is there).'); return []; }
+  const made = await onPage(app, 'td.autoDimension', (d, pg) => plan.map((p) => addToPage(d, pg, 'td.dimension', p.props)), { open: !pageFocus.view });
+  const names = (made ?? []).map((o) => o.name);
+  app.select?.(names);
+  report(app, 'success', `치수 ${names.length}개를 넣었습니다.`, `Added ${names.length} dimensions.`);
+  return names;
+}
+
+defineCommand('td.autoDimension', {
+  icon: 'tdAutoDimension', ko: '자동 치수', en: 'Automatic dimensions',
+  tipKo: '선택한 뷰(투상도 그룹이면 모든 뷰)에 전체 크기·구멍 지름·필렛 반지름·구멍 위치 치수를 겹치지 않게 넣습니다. 모델이 바뀌면 따라 바뀝니다.',
+  tipEn: 'Adds the overall size, hole diameters, fillet radii and hole positions to the selected view (every view of a projection group), without overlaps. They follow model changes.',
+  enabled: (app) => app.hasDoc() && Boolean(activeView(app, new Set(['td.view', 'td.projGroup', 'td.section']))),
+  run: async (app) => {
+    const v = await ask(app, '자동 치수', 'Automatic dimensions', 'tdAutoDimension', [
+      { key: 'style', kind: 'enum', ko: '구멍 위치', en: 'Hole positions', value: 'Baseline', options: [{ value: 'Baseline', ko: '기준선 (모두 한 모서리에서)', en: 'Baseline (all from one edge)' }, { value: 'Chain', ko: '연속 (하나씩 이어서)', en: 'Chain (one after the other)' }] },
+      { key: 'overall', kind: 'bool', ko: '전체 크기', en: 'Overall size', value: true },
+      { key: 'holes', kind: 'bool', ko: '구멍 지름과 위치', en: 'Hole diameters and positions', value: true },
+      { key: 'radii', kind: 'bool', ko: '필렛·호 반지름', en: 'Fillet and arc radii', value: true },
+    ]);
+    if (!v) return null;
+    return autoDimension(app, { style: v.style, overall: v.overall !== false, holes: v.holes !== false, radii: v.radii !== false });
+  },
+});
+
+// ───────────────────────── view alignment
+
+const ALIGNABLE = new Set(['td.view', 'td.section', 'td.detail']);
+
+/** The selected views in selection order: the first stays, the others are aligned with it. */
+function selectedViews(app) {
+  const doc = app.doc();
+  return [...new Set(app.selectedObjects?.() ?? [])].map((n) => doc.get(n)).filter((o) => o && VIEW_TYPES.has(o.type));
+}
+
+/**
+ * Aligns views with a base view: 'Horizontal' (same height on the page) or 'Vertical' (same column). Lone views
+ * stay locked in line (they follow the base when it moves; dragging them moves them only along the line); a
+ * projection group is moved once. mode 'None' removes the locks.
+ */
+export async function alignViews(app, mode, names = null) {
+  const doc = app.doc(); const page = activePage(app);
+  const list = names ? names.map((n) => doc.get(n)).filter(Boolean) : selectedViews(app);
+  if (mode === 'None') {
+    const locked = list.filter((o) => ALIGNABLE.has(o.type) && o.props.AlignMode !== 'None');
+    if (!locked.length) { report(app, 'info', '정렬이 고정된 뷰를 고르세요.', 'Select views locked in line.'); return 0; }
+    app.transact('td.alignRemove', (d) => { for (const o of locked) { d.setProp(o.name, 'AlignMode', 'None'); d.setProp(o.name, 'AlignTo', null); } });
+    await app.recompute?.(); pageFocus.view?.render?.();
+    return locked.length;
+  }
+  if (list.length < 2 || !page) { report(app, 'info', '뷰를 두 개 이상 고르세요(처음 고른 뷰에 맞춥니다).', 'Select two or more views (they line up with the first one).'); return 0; }
+  const [base, ...rest] = list;
+  const frames = composePage(doc, page.name).frames;
+  const baseFrame = frameOf(frames, base.name, base.type === 'td.projGroup' ? 'Front' : '');
+  if (!baseFrame) return 0;
+  app.transact(mode === 'Horizontal' ? 'td.alignHorizontal' : 'td.alignVertical', (d) => {
+    for (const o of rest) {
+      const f = frameOf(frames, o.name, o.type === 'td.projGroup' ? 'Front' : '');
+      if (!f) continue;
+      // Anchors are page points (y down); X / Y are from the bottom-left corner. A group moves by its front view.
+      if (mode === 'Horizontal') d.setProp(o.name, 'Y', (Number(o.props.Y) || 0) - (baseFrame.T.anchor[1] - f.T.anchor[1]));
+      else d.setProp(o.name, 'X', (Number(o.props.X) || 0) + (baseFrame.T.anchor[0] - f.T.anchor[0]));
+      if (ALIGNABLE.has(o.type)) { d.setProp(o.name, 'AlignTo', base.name); d.setProp(o.name, 'AlignMode', mode); }
+    }
+  });
+  await app.recompute?.(); pageFocus.view?.render?.();
+  return rest.length;
+}
+
+defineCommand('td.alignHorizontal', {
+  icon: 'tdAlignHorizontal', ko: '뷰 가로 정렬', en: 'Align views horizontally',
+  tipKo: '고른 뷰들을 처음 고른 뷰와 같은 높이에 맞추고, 그 줄에 고정합니다(기준 뷰를 옮기면 따라옵니다).', tipEn: 'Puts the selected views at the height of the first one and keeps them in line (they follow it when it moves).',
+  enabled: (app) => app.hasDoc() && selectedViews(app).length >= 2,
+  run: (app) => alignViews(app, 'Horizontal'),
+});
+
+defineCommand('td.alignVertical', {
+  icon: 'tdAlignVertical', ko: '뷰 세로 정렬', en: 'Align views vertically',
+  tipKo: '고른 뷰들을 처음 고른 뷰와 같은 가로 위치에 맞추고, 그 줄에 고정합니다.', tipEn: 'Puts the selected views in the column of the first one and keeps them in line.',
+  enabled: (app) => app.hasDoc() && selectedViews(app).length >= 2,
+  run: (app) => alignViews(app, 'Vertical'),
+});
+
+defineCommand('td.alignRemove', {
+  icon: 'tdAlignRemove', ko: '뷰 정렬 풀기', en: 'Unlock view alignment', tipKo: '고른 뷰의 정렬 고정을 풀어 자유롭게 옮길 수 있게 합니다.', tipEn: 'Frees the selected views from their alignment lock so they move freely.',
+  enabled: (app) => app.hasDoc() && selectedViews(app).some((o) => ALIGNABLE.has(o.type) && o.props.AlignMode && o.props.AlignMode !== 'None'),
+  run: (app) => alignViews(app, 'None'),
+});
 
 // ───────────────────────── annotations
 
@@ -454,15 +570,35 @@ defineCommand('td.exportDxf', {
   },
 });
 
+let outlineCache;
+/** A glyph outline function from a system font with Hangul (desktop app), or null (web build, no such font). */
+async function systemOutline() {
+  if (outlineCache !== undefined) return outlineCache;
+  outlineCache = null;
+  try {
+    const { isDesktop, invoke } = await import('../platform/native.js');
+    if (!isDesktop()) return null;
+    const fo = await import('../cad/font-outline.js');
+    const { bytes, index } = fo.splitFontReply(await invoke('system_font_file', { families: fo.HANGUL_FAMILIES }));
+    outlineCache = fo.outlineWith(fo.loadOutlineFont(bytes, { index }));
+  } catch (error) { console.warn('drawing PDF font', error); outlineCache = null; }
+  return outlineCache;
+}
+
 defineCommand('td.exportPdf', {
-  icon: 'tdExportPdf', ko: '페이지를 PDF로', en: 'Export page as PDF', tipKo: '도면 페이지를 용지 크기 그대로 PDF로 저장합니다(벡터; 한글이 있으면 고해상도 그림).', tipEn: 'Saves the drawing page as a PDF at paper size (vector; a high-resolution picture when it has non-Latin text).',
+  icon: 'tdExportPdf', ko: '페이지를 PDF로', en: 'Export page as PDF', tipKo: '도면 페이지를 용지 크기 그대로 벡터 PDF로 저장합니다(한글은 시스템 글꼴의 글자 윤곽으로; 웹에서는 고해상도 그림).', tipEn: 'Saves the drawing page as a vector PDF at paper size (Korean text as glyph outlines of a system font; a high-resolution picture in the web build).',
   enabled: (app) => app.hasDoc() && Boolean(activePage(app)),
   run: async (app) => {
     const model = await pageModel(app);
     if (!model) return null;
     let pdf;
     if (pdfTextOk(model)) pdf = pagePdf(model, { title: fileStem(app, model) });
-    else { const { pagePdfRaster } = await import('../ui/page-view.js'); pdf = await pagePdfRaster(model, { title: fileStem(app, model) }); }
+    else {
+      // Korean (non-Latin) text: glyph outlines from a system font (desktop); else the page as a picture.
+      const outline = await systemOutline();
+      if (outline) pdf = pagePdf(model, { title: fileStem(app, model), outline });
+      else { const { pagePdfRaster } = await import('../ui/page-view.js'); pdf = await pagePdfRaster(model, { title: fileStem(app, model) }); }
+    }
     return app.saveFile(`${fileStem(app, model)}.pdf`, pdf, 'application/pdf', 'pdf');
   },
 });
@@ -486,10 +622,10 @@ defineWorkbench('techdraw', {
   tipKo: '3D 모델에서 투상도·단면도·치수·주석이 있는 기술 도면 페이지를 만드는 워크벤치', tipEn: 'Technical drawing pages with projections, sections, dimensions and annotations from the 3D model',
   toolbars: [
     { id: 'td.pages', ko: '페이지', en: 'Pages', items: ['td.newPage', 'td.openPage', 'td.update'] },
-    { id: 'td.views', ko: '뷰', en: 'Views', items: ['td.view', 'td.projGroup', 'td.section', 'td.detail', 'td.toggleHidden'] },
+    { id: 'td.views', ko: '뷰', en: 'Views', items: ['td.view', 'td.projGroup', 'td.section', 'td.detail', 'td.toggleHidden', { flyout: ['td.alignHorizontal', 'td.alignVertical', 'td.alignRemove'], icon: 'tdAlignHorizontal', ko: '뷰 정렬', en: 'Align views' }] },
     {
       id: 'td.dimensions', ko: '치수', en: 'Dimensions', items: [
-        'td.dimLength', { flyout: ['td.dimHorizontal', 'td.dimVertical'], icon: 'tdDimHorizontal', ko: '수평·수직 치수', en: 'Horizontal and vertical' },
+        'td.autoDimension', 'td.dimLength', { flyout: ['td.dimHorizontal', 'td.dimVertical'], icon: 'tdDimHorizontal', ko: '수평·수직 치수', en: 'Horizontal and vertical' },
         { flyout: ['td.dimRadius', 'td.dimDiameter'], icon: 'tdDimRadius', ko: '반지름·지름 치수', en: 'Radius and diameter' }, 'td.dimAngle',
       ],
     },
@@ -505,8 +641,8 @@ defineWorkbench('techdraw', {
     {
       id: 'techdraw', ko: '기술 도면', en: 'Technical drawing', items: [
         'td.newPage', 'td.openPage', 'td.update', '-',
-        { sub: { ko: '뷰', en: 'Views', icon: 'tdView', items: ['td.view', 'td.projGroup', 'td.section', 'td.detail', '-', 'td.toggleHidden'] } },
-        { sub: { ko: '치수', en: 'Dimensions', icon: 'tdDimLength', items: ['td.dimLength', 'td.dimHorizontal', 'td.dimVertical', 'td.dimRadius', 'td.dimDiameter', 'td.dimAngle'] } },
+        { sub: { ko: '뷰', en: 'Views', icon: 'tdView', items: ['td.view', 'td.projGroup', 'td.section', 'td.detail', '-', 'td.toggleHidden', '-', 'td.alignHorizontal', 'td.alignVertical', 'td.alignRemove'] } },
+        { sub: { ko: '치수', en: 'Dimensions', icon: 'tdDimLength', items: ['td.autoDimension', '-', 'td.dimLength', 'td.dimHorizontal', 'td.dimVertical', 'td.dimRadius', 'td.dimDiameter', 'td.dimAngle'] } },
         { sub: { ko: '주석', en: 'Annotations', icon: 'tdText', items: ['td.text', 'td.balloon', 'td.leader', 'td.centerLine', 'td.hatch', '-', 'td.surfaceFinish', 'td.weld', 'td.datum', '-', 'td.bom'] } },
         '-',
         { sub: { ko: '내보내기', en: 'Export', icon: 'tdExportSvg', items: ['td.exportSvg', 'td.exportDxf', 'td.exportPdf'] } },

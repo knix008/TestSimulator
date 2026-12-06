@@ -226,6 +226,18 @@ async fn list_fonts() -> Result<Vec<String>, String> {
     Ok(FONTS.get_or_init(|| fonts).clone())
 }
 
+/// The file of a system font with one of `families` (tried in order): the font's index in
+/// the file (4 bytes, little endian) followed by the file's bytes, sent as raw bytes.
+#[tauri::command]
+async fn system_font_file(families: Vec<String>) -> Result<tauri::ipc::Response, String> {
+    let reply = blocking(move || {
+        let names = families.join(", ");
+        fonts::font_reply(&families).ok_or_else(|| tr!("글꼴을 찾지 못했습니다: {}", "No such font: {}", names))
+    })
+    .await?;
+    Ok(tauri::ipc::Response::new(reply))
+}
+
 /// Clipboard text through the OS (the webview API refuses while another window
 /// such as a context menu has focus).
 #[tauri::command]
@@ -772,6 +784,7 @@ pub fn run() {
             remove_background,
             allow_background,
             list_fonts,
+            system_font_file,
             clipboard_write,
             clipboard_read,
             open_document,

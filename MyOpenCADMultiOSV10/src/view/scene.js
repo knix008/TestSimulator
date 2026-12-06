@@ -162,8 +162,9 @@ export class Scene {
           }
         }
         for (const l of r.lines ?? []) {
-          if (!l.points?.length) continue;
-          lines.push({ segments: segmentsOf(l.points), color: l.construction ? '#6b8fd6' : l.color ?? (obj.type === 'sketch' ? '#f5f5f5' : lineColor), width: l.width ?? 2, dashed: Boolean(l.construction), depthTest: true });
+          if (!l.points?.length && !l.segments?.length) continue;
+          // A line is a polyline (points) or loose segments (a flat x, y, z list in pairs: normals, hedgehogs).
+          lines.push({ segments: l.segments?.length ? Array.from(l.segments) : segmentsOf(l.points), color: l.construction ? '#6b8fd6' : l.color ?? (obj.type === 'sketch' ? '#f5f5f5' : lineColor), width: l.width ?? 2, dashed: Boolean(l.construction), depthTest: true });
         }
         for (const l of r.labels ?? []) texts.push({ ...l, color: l.color ?? lineColor });
         if (r.points?.length) points.push(...r.points);

@@ -1,7 +1,9 @@
 // Reverse engineering workbench: fit planes, cylinders, spheres and cones to a point cloud or a region of a mesh
 // (least squares, residuals reported), approximate a B-spline surface from points, turn a scanned mesh into a
 // solid (segmented by curvature into planes, cylinders and spheres), colour a mesh by its segments, cut section
-// curves through a mesh, take points from a mesh and rebuild a surface mesh from scan points.
+// curves through a mesh, take points from a mesh and rebuild a surface mesh from scan points. Full surface
+// reconstruction (reverse-recon.js): normals of a cloud, ball pivoting, a closed Poisson-style implicit surface,
+// statistical outlier removal and voxel downsampling — the heavy ones in a worker in the app.
 import { defineType, P } from '../core/types.js';
 import { codeError } from '../core/document.js';
 import { polygonFace, makeCone } from '../core/geom.js';
@@ -12,6 +14,7 @@ import { meshResult } from './mesh.js';
 import { resultMesh, crossSections, meshBounds, makeMesh } from './mesh-kit.js';
 import { fitShape, fitBSplineSurface, reconstructSurface, basis, dot, sub, add, mul, len, thin } from './reverse-fit.js';
 import { weld, segmentMesh, scanToSolid } from '../cad/scan-fit.js';
+import { reconJob, removeOutliers, voxelDownsample, meanSpacing, KdTree } from './reverse-recon.js';
 
 export * as reverseFit from './reverse-fit.js';
 
@@ -20,17 +23,26 @@ const round = (v, d = 4) => Math.round(v * 10 ** d) / 10 ** d;
 
 // ───────────────────────── points of an input
 
-/** The points of an input result (a cloud, a mesh's vertices, a shape's tessellation), nested [[x, y, z]]. */
-function inputPoints(ctx, name) {
+/**
+ * The points of an input result (a cloud, a mesh's vertices, a shape's tessellation) as a flat list, with the
+ * cloud's colours (0…255) and normals when it has them.
+ */
+function inputCloud(ctx, name) {
   const r = ctx.result(name);
-  let F;
+  let F; let colors = null; let normals = null;
   if (!r.pointsFlat && !r.mesh?.triangles?.length && r.shape) {
     // An exact shape: points sampled over its faces (its facets' corners alone are too few).
     const m = resultMesh(r);
     if (m?.triangles?.length) { const b = meshBounds(m); F = samplePoints(m, Math.max(1e-6, Math.hypot(...b.size) / 150)); }
   }
-  if (!F) { const cloud = cloudOf(r); F = cloud?.points; }
+  if (!F) { const cloud = cloudOf(r); F = cloud?.points; colors = cloud?.colors ?? null; if (r.normals?.length === F?.length) normals = r.normals; }
   if (!F?.length) throw codeError('noPoints', name);
+  return { points: F instanceof Float32Array ? F : Float32Array.from(F), colors, normals };
+}
+
+/** The points of an input result, nested [[x, y, z]]. */
+function inputPoints(ctx, name) {
+  const F = inputCloud(ctx, name).points;
   const out = new Array(F.length / 3);
   for (let i = 0; i < out.length; i++) out[i] = [F[3 * i], F[3 * i + 1], F[3 * i + 2]];
   return out;
@@ -284,6 +296,167 @@ defineType('rev.reconstruct', {
   },
 });
 
+// ───────────────────────── surface reconstruction (normals, ball pivoting, Poisson-style, cleanup)
+
+let reconWorker = null;
+let reconWorkerFailed = false;
+let reconJobId = 0;
+const reconWaiting = new Map();
+
+function reconWorkerOf() {
+  if (reconWorker || reconWorkerFailed) return reconWorker;
+  if (typeof window === 'undefined' || typeof Worker === 'undefined') return null;
+  try {
+    reconWorker = new Worker(new URL('../workers/reverse-worker.js', import.meta.url), { type: 'module' });
+    reconWorker.onmessage = (event) => {
+      const { id, type, result, message } = event.data ?? {};
+      const w = reconWaiting.get(id);
+      if (!w) return;
+      reconWaiting.delete(id);
+      if (type === 'done') w.resolve(result); else w.reject(codeError('fitFailed', message));
+    };
+    reconWorker.onerror = (event) => {
+      // The worker could not start: the jobs run here from now on.
+      reconWorkerFailed = true; reconWorker = null;
+      for (const [id, w] of reconWaiting) { reconWaiting.delete(id); w.fallback(); }
+      event.preventDefault?.();
+    };
+  } catch { reconWorkerFailed = true; reconWorker = null; }
+  return reconWorker;
+}
+
+const reconHere = (message) => new Promise((resolve, reject) => {
+  setTimeout(() => { try { resolve(reconJob(message)); } catch (error) { reject(codeError('fitFailed', error.message)); } }, 0);
+});
+
+/** A reconstruction job ({ kind: 'normals' | 'ballPivot' | 'poisson', points, normals, options }): in a worker in the app, here under Node. */
+export function runReconstruction(message) {
+  const w = reconWorkerOf();
+  if (!w) return reconHere(message);
+  return new Promise((resolve, reject) => {
+    const id = ++reconJobId;
+    reconWaiting.set(id, { resolve, reject, fallback: () => reconHere(message).then(resolve, reject) });
+    w.postMessage({ id, ...message });
+  });
+}
+
+const NORMAL_PROPS = (group) => [
+  P('Neighbours', 'int', 12, L('이웃 점 수 (법선)', 'Neighbours (normals)', group, { min: 3, max: 64 })),
+  P('Flip', 'bool', false, L('법선 뒤집기 (안쪽)', 'Flip normals (inward)', group)),
+];
+
+/** Short segments along the normals of at most `max` points (evenly picked): a flat x, y, z list in pairs. */
+function normalTicks(P3, N, length, max = 3000) {
+  const n = P3.length / 3; const step = Math.max(1, Math.ceil(n / max)); const out = [];
+  for (let i = 0; i < n; i += step) {
+    const o = 3 * i;
+    out.push(P3[o], P3[o + 1], P3[o + 2], P3[o] + length * N[o], P3[o + 1] + length * N[o + 1], P3[o + 2] + length * N[o + 2]);
+  }
+  return Float32Array.from(out);
+}
+
+defineType('rev.normals', {
+  wb: 'reverse', icon: 'revNormals', ko: '점 법선', en: 'Point normals', base: 'Normals', kind: 'points', placement: false,
+  props: [
+    P('Source', 'link', null, L('점 구름·메시·모양', 'Points, mesh or shape', 'Normals')),
+    ...NORMAL_PROPS('Normals'),
+    P('ShowNormals', 'bool', true, L('법선 보이기', 'Show normals', 'Normals')),
+    P('NormalLength', 'length', 0, L('법선 길이 (0 = 자동)', 'Normal length (0 = automatic)', 'Normals', { min: 0 })),
+  ],
+  children: (o) => [o.props.Source].filter(Boolean),
+  hides: (o) => [o.props.Source].filter(Boolean),
+  build: async (o, ctx) => {
+    const { points, colors } = inputCloud(ctx, o.props.Source);
+    if (points.length < 9) throw codeError('noPoints', o.props.Source);
+    const job = await runReconstruction({ kind: 'normals', points, options: { k: o.props.Neighbours, flip: o.props.Flip } });
+    const length = o.props.NormalLength > 0 ? o.props.NormalLength : 3 * job.spacing;
+    const lines = o.props.ShowNormals ? [{ segments: normalTicks(points, job.normals, length), color: '#2f9e44', width: 1 }] : [];
+    const r = pointsResult(points, colors, { normals: job.normals, lines });
+    r.info = { ...r.info, normals: true, spacing: job.spacing, parts: job.parts, ms: job.ms };
+    return r;
+  },
+});
+
+defineType('rev.ballPivot', {
+  wb: 'reverse', icon: 'revBallPivot', ko: '공 굴리기 표면', en: 'Ball-pivoting surface', base: 'BallPivot', kind: 'mesh', placement: false,
+  props: [
+    P('Source', 'link', null, L('점 구름', 'Points', 'Ball pivoting')),
+    P('Radius', 'length', 0, L('공 반지름 (0 = 자동)', 'Ball radius (0 = automatic)', 'Ball pivoting', { min: 0 })),
+    P('MoreRadii', 'floatList', [], L('더 큰 반지름 (구멍 메우기)', 'Larger radii (fill holes)', 'Ball pivoting')),
+    ...NORMAL_PROPS('Ball pivoting'),
+    P('OpenEdges', 'int', 0, L('열린 모서리 (계산)', 'Open edges (computed)', 'Result', { readOnly: true })),
+  ],
+  children: (o) => [o.props.Source].filter(Boolean),
+  build: async (o, ctx) => {
+    const { points, normals } = inputCloud(ctx, o.props.Source);
+    if (points.length < 9) throw codeError('noPoints', o.props.Source);
+    const radii = o.props.Radius > 0 ? [o.props.Radius, ...(o.props.MoreRadii ?? []).filter((r) => r > 0)] : null;
+    const job = await runReconstruction({ kind: 'ballPivot', points, normals: o.props.Flip ? null : normals, options: { radii, k: o.props.Neighbours, flip: o.props.Flip } });
+    if (!job.triangles.length) throw codeError('noMesh', 'no triangles');
+    o.props.OpenEdges = job.openEdges;
+    return meshResult(makeMesh(job.vertices, job.triangles), { reconstruction: { method: 'ballPivot', radii: job.radii, openEdges: job.openEdges, used: job.used, points: job.count, spacing: job.spacing, ms: job.ms } });
+  },
+});
+
+defineType('rev.poisson', {
+  wb: 'reverse', icon: 'revPoissonSurface', ko: '닫힌 표면 (푸아송)', en: 'Closed surface (Poisson)', base: 'PoissonSurface', kind: 'mesh', placement: false,
+  props: [
+    P('Source', 'link', null, L('점 구름', 'Points', 'Implicit surface')),
+    P('Depth', 'int', 6, L('깊이 (격자 2^깊이)', 'Depth (grid 2^depth)', 'Implicit surface', { min: 3, max: 7 })),
+    P('Screening', 'float', 4, L('점에 붙이기', 'Screening', 'Implicit surface', { min: 0, max: 100, step: 0.5 })),
+    P('Trim', 'percent', 0, L('성긴 곳 잘라내기', 'Trim sparse parts', 'Implicit surface', { min: 0, max: 100 })),
+    ...NORMAL_PROPS('Implicit surface'),
+  ],
+  children: (o) => [o.props.Source].filter(Boolean),
+  build: async (o, ctx) => {
+    const { points, normals } = inputCloud(ctx, o.props.Source);
+    if (points.length < 12) throw codeError('noPoints', o.props.Source);
+    const job = await runReconstruction({ kind: 'poisson', points, normals: o.props.Flip ? null : normals, options: { depth: o.props.Depth, screening: o.props.Screening, trim: o.props.Trim / 100, k: o.props.Neighbours, flip: o.props.Flip } });
+    if (!job.triangles.length) throw codeError('noMesh', 'no triangles');
+    return meshResult(makeMesh(job.vertices, job.triangles), { reconstruction: { method: 'poisson', depth: job.depth, cells: job.cells, cell: job.cell, iterations: job.iterations, residual: job.residual, trimmed: job.trimmed, points: job.count, ms: job.ms } });
+  },
+});
+
+defineType('rev.outliers', {
+  wb: 'reverse', icon: 'revOutliers', ko: '튀는 점 지우기', en: 'Outlier removal', base: 'CleanPoints', kind: 'points', placement: false,
+  props: [
+    P('Source', 'link', null, L('점 구름', 'Points', 'Outliers')),
+    P('Neighbours', 'int', 16, L('이웃 점 수', 'Neighbours', 'Outliers', { min: 2, max: 100 })),
+    P('StdRatio', 'float', 2, L('표준편차 배수', 'Standard deviations', 'Outliers', { min: 0.1, max: 10, step: 0.1 })),
+    P('Removed', 'int', 0, L('지운 점 (계산)', 'Removed (computed)', 'Result', { readOnly: true })),
+  ],
+  children: (o) => [o.props.Source].filter(Boolean),
+  hides: (o) => [o.props.Source].filter(Boolean),
+  build: (o, ctx) => {
+    const { points, colors } = inputCloud(ctx, o.props.Source);
+    const out = removeOutliers(points, { k: o.props.Neighbours, ratio: o.props.StdRatio });
+    let C = null;
+    if (colors) { C = new Uint8Array(out.points.length); for (let i = 0, at = 0; i < out.keep.length; i++) if (out.keep[i]) { C[at++] = colors[3 * i]; C[at++] = colors[3 * i + 1]; C[at++] = colors[3 * i + 2]; } }
+    o.props.Removed = out.removed;
+    const r = pointsResult(out.points, C);
+    r.info = { ...r.info, removed: out.removed, meanDistance: out.mean, limit: out.limit };
+    return r;
+  },
+});
+
+defineType('rev.downsample', {
+  wb: 'reverse', icon: 'revDownsample', ko: '점 줄이기 (복셀)', en: 'Voxel downsampling', base: 'Downsampled', kind: 'points', placement: false,
+  props: [
+    P('Source', 'link', null, L('점 구름', 'Points', 'Downsampling')),
+    P('VoxelSize', 'length', 0, L('복셀 크기 (0 = 점 간격의 두 배)', 'Voxel size (0 = twice the spacing)', 'Downsampling', { min: 0 })),
+  ],
+  children: (o) => [o.props.Source].filter(Boolean),
+  hides: (o) => [o.props.Source].filter(Boolean),
+  build: (o, ctx) => {
+    const { points, colors } = inputCloud(ctx, o.props.Source);
+    const size = o.props.VoxelSize > 0 ? o.props.VoxelSize : 2 * meanSpacing(points, new KdTree(points));
+    const out = voxelDownsample(points, size, colors);
+    const r = pointsResult(out.points, out.colors);
+    r.info = { ...r.info, voxel: size, before: points.length / 3 };
+    return r;
+  },
+});
+
 // ───────────────────────── commands
 
 const tr = (app, ko, en) => ((app.lang?.() ?? 'ko') === 'ko' ? ko : en);
@@ -344,6 +517,27 @@ createCommand('rev.reconstruct', 'rev.reconstruct', {
   needs: (app) => Boolean(firstOf(app, hasCloud)), from: (app) => ({ Source: firstOf(app, hasCloud) }), task: false,
 });
 
+createCommand('rev.normals', 'rev.normals', {
+  icon: 'revNormals', ko: '점 법선 구하기', en: 'Estimate normals', tipKo: '이웃 점들의 평면으로 점마다 법선을 구하고, 한쪽(기본은 바깥)으로 고르게 돌려 놓습니다.', tipEn: 'Finds a normal at every point from the plane of its neighbours and turns them all one way (outward by default).',
+  needs: (app) => Boolean(firstOf(app, hasCloud)), from: (app) => ({ Source: firstOf(app, hasCloud) }), hide: (p) => [p.Source],
+});
+createCommand('rev.ballPivot', 'rev.ballPivot', {
+  icon: 'revBallPivot', ko: '공 굴려 표면 만들기', en: 'Ball-pivoting surface', tipKo: '점들 위로 공을 굴려 세 점에 닿을 때마다 삼각형을 만듭니다. 점이 성긴 곳은 구멍으로 남습니다.', tipEn: 'Rolls a ball over the points and makes a triangle wherever it rests on three of them. Sparse places stay open.',
+  needs: (app) => Boolean(firstOf(app, hasCloud)), from: (app) => ({ Source: firstOf(app, hasCloud) }),
+});
+createCommand('rev.poisson', 'rev.poisson', {
+  icon: 'revPoissonSurface', ko: '닫힌 표면 만들기 (푸아송)', en: 'Closed surface (Poisson)', tipKo: '방향 있는 점들로 안과 밖을 나누는 함수를 풀어, 구멍 없이 닫힌 메시를 만듭니다.', tipEn: 'Solves for a function that tells inside from outside using the oriented points, and makes a closed mesh without holes.',
+  needs: (app) => Boolean(firstOf(app, hasCloud)), from: (app) => ({ Source: firstOf(app, hasCloud) }),
+});
+createCommand('rev.outliers', 'rev.outliers', {
+  icon: 'revOutliers', ko: '튀는 점 지우기', en: 'Remove outliers', tipKo: '이웃과의 평균 거리가 다른 점들보다 크게 먼 점(잡음)을 지웁니다.', tipEn: 'Removes points much farther from their neighbours than the others (noise).',
+  needs: (app) => Boolean(firstOf(app, hasCloud)), from: (app) => ({ Source: firstOf(app, hasCloud) }), hide: (p) => [p.Source],
+});
+createCommand('rev.downsample', 'rev.downsample', {
+  icon: 'revDownsample', ko: '점 줄이기 (복셀)', en: 'Voxel downsample', tipKo: '공간을 작은 정육면체로 나누고 칸마다 점들을 평균 한 점으로 줄입니다.', tipEn: 'Cuts space into small cubes and replaces the points in each by their average.',
+  needs: (app) => Boolean(firstOf(app, hasCloud)), from: (app) => ({ Source: firstOf(app, hasCloud) }), hide: (p) => [p.Source],
+});
+
 defineCommand('rev.report', {
   icon: 'revReport', ko: '맞춤 오차 보고', en: 'Fit report', tipKo: '선택한(없으면 모든) 맞춤 도형·곡면의 매개변수와 오차를 보고서에 씁니다.', tipEn: 'Writes the parameters and residuals of the selected (or all) fitted primitives and surfaces into the report.',
   enabled: (app) => app.hasDoc(),
@@ -364,6 +558,7 @@ defineWorkbench('reverse', {
   toolbars: [
     { id: 'rev.fitting', ko: '맞추기', en: 'Fitting', items: ['rev.fitPlane', 'rev.fitCylinder', 'rev.fitSphere', 'rev.fitCone', 'rev.bspline', 'rev.report'] },
     { id: 'rev.mesh', ko: '메시 → 모양', en: 'Mesh to shape', items: ['rev.meshToShape', 'rev.segment', 'rev.section', 'rev.points', 'rev.reconstruct'] },
+    { id: 'rev.surface', ko: '점 → 표면', en: 'Points to surface', items: ['rev.outliers', 'rev.downsample', '-', 'rev.normals', 'rev.ballPivot', 'rev.poisson'] },
   ],
   menus: [{
     id: 'reverse', ko: '역설계', en: 'Reverse', items: [
@@ -371,6 +566,9 @@ defineWorkbench('reverse', {
       'rev.bspline', 'rev.report',
       '-',
       'rev.meshToShape', 'rev.segment', 'rev.section', 'rev.points', 'rev.reconstruct',
+      '-',
+      { sub: { ko: '점 구름 정리', en: 'Clean up points', icon: 'revOutliers', items: ['rev.outliers', 'rev.downsample'] } },
+      'rev.normals', 'rev.ballPivot', 'rev.poisson',
     ],
   }],
 });

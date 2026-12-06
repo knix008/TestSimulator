@@ -8,6 +8,8 @@ import { makeAnalysis, addMember, solveAnalysis, storeResult } from '../wb/fem.j
 import { addMaterial, massReport } from '../wb/material.js';
 import { poseMatrix, placementOfMatrix } from '../wb/robot-kin.js';
 import { newPage, addToPage } from '../wb/techdraw.js';
+import { composePage } from '../wb/techdraw-compose.js';
+import { planAutoDimensions } from '../wb/techdraw-autodim.js';
 import { placementOnWall } from '../wb/arch-types.js';
 import { packPoints } from '../wb/points.js';
 
@@ -234,13 +236,6 @@ function steppedBlock(doc) {
   color(doc, part, '#8fb3d9');
   return part;
 }
-/** A projected line of a view about `length` long, as a dimension reference (null when there is none). */
-function lineRef(doc, view, sub, length, test = () => true) {
-  const p = doc.results.get(view)?.td?.views?.[sub];
-  const l = p?.lines?.find((x) => Math.abs(Math.hypot(x.b[0] - x.a[0], x.b[1] - x.a[1]) - length) < 1e-6 && test(x) && x.obj && x.sub);
-  return l ? [{ obj: l.obj, subs: [l.sub] }] : null;
-}
-
 const DRAWING = [
   {
     id: 'td-projection', group: 'drawing', openPage: true, icon: 'tdProjGroup', workbench: 'techdraw',
@@ -249,17 +244,12 @@ const DRAWING = [
     async build(doc, { R }) {
       const part = steppedBlock(doc);
       const page = newPage(doc, { paper: 'A3', title: ko(doc.language) ? '계단 블록' : 'Stepped block' });
-      const g = addToPage(doc, page, 'td.projGroup', { Source: [part], Projections: ['Front', 'Top', 'Right', 'Isometric'], X: 160, Y: 170, ScaleType: 'Custom', Scale: 1.5 }).name;
+      const g = addToPage(doc, page, 'td.projGroup', { Source: [part], Projections: ['Front', 'Top', 'Right', 'Isometric'], X: 170, Y: 165, ScaleType: 'Custom', Scale: 1.2 }).name;
       await build(doc, R);
-      const dim = (props) => addToPage(doc, page, 'td.dimension', { View: g, ...props });
-      const len80 = lineRef(doc, g, 'Front', 80);
-      if (len80) dim({ DimType: 'DistanceX', SubView: 'Front', References: len80 });
-      const h40 = lineRef(doc, g, 'Right', 40);
-      if (h40) dim({ DimType: 'DistanceY', SubView: 'Right', References: h40 });
-      const w50 = lineRef(doc, g, 'Top', 50);
-      if (w50) dim({ DimType: 'DistanceY', SubView: 'Top', References: w50 });
-      const hole = doc.results.get(g)?.td?.views?.Top?.circles?.find((c) => Math.abs(c.r - 8) < 1e-6 && c.obj && c.sub);
-      if (hole) dim({ DimType: 'Diameter', SubView: 'Top', References: [{ obj: hole.obj, subs: [hole.sub] }] });
+      // The dimensions come from automatic dimensioning: outside the views, attached to the model, no overlaps.
+      const model = composePage(doc, page.name, { lang: ko(doc.language) ? 'ko' : 'en' });
+      for (const p of planAutoDimensions(model, [...model.frames.values()].filter((f) => f.name === g))) addToPage(doc, page, 'td.dimension', p.props);
+      await build(doc, R);
       addToPage(doc, page, 'td.text', { Text: ko(doc.language) ? '재질: 알루미늄\n모서리 0.5 모따기' : 'Material: aluminium\nBreak edges 0.5', X: 30, Y: 50, Frame: true });
     },
   },
@@ -388,8 +378,8 @@ const DRAWING = [
   },
   {
     id: 'rev-fit-cloud', group: 'drawing', icon: 'revFit', workbench: 'reverse',
-    ko: ['점 구름에 맞춘 형상', '잡음 섞인 측정 점에서 평면·원기둥·구를 최소제곱으로 찾아냄'],
-    en: ['Shapes fitted to a point cloud', 'A plane, a cylinder and a sphere found by least squares in noisy measured points'],
+    ko: ['점 구름에 맞춘 형상', '잡음 섞인 측정 점에서 평면·원기둥·구를 최소제곱으로 찾고, 고리 스캔은 닫힌 표면으로 만듦'],
+    en: ['Shapes fitted to a point cloud', 'A plane, a cylinder and a sphere found by least squares in noisy measured points; a ring scan rebuilt as a closed surface'],
     build(doc) {
       const k = ko(doc.language);
       const { rnd, gauss } = noise(7);
@@ -406,6 +396,15 @@ const DRAWING = [
         color(doc, fit, c);
         doc.setView(fit, 'Transparency', 40);
       }
+      // A scanned ring (with a few stray points): stray points removed, then a closed surface (Poisson-style).
+      const ring = cloud(2500, () => { let u; let v; do { u = rnd() * 2 * Math.PI; v = rnd() * 2 * Math.PI; } while (rnd() > (14 + 5 * Math.cos(v)) / 19); return [35 + (14 + 5 * Math.cos(v)) * Math.cos(u), 95 + (14 + 5 * Math.cos(v)) * Math.sin(u), 6 + 5 * Math.sin(v)]; });
+      const stray = Float32Array.from(Array.from({ length: 20 }, () => [35 + rnd() * 60 - 30, 95 + rnd() * 60 - 30, 6 + rnd() * 30 - 5]).flat());
+      const scan = new Float32Array(ring.length + stray.length); scan.set(ring); scan.set(stray, ring.length);
+      const raw = add(doc, 'points.feature', packPoints(scan), k ? '고리 스캔 점' : 'Ring scan points');
+      const clean = add(doc, 'rev.outliers', { Source: raw }, k ? '정리한 점' : 'Cleaned points');
+      doc.setView(raw, 'Visibility', false);
+      const surface = add(doc, 'rev.poisson', { Source: clean, Depth: 5 }, k ? '닫힌 표면' : 'Closed surface');
+      color(doc, surface, '#d9a441');
     },
   },
 ];

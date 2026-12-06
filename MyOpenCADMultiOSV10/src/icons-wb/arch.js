@@ -33,7 +33,10 @@ export default {
   archRemoveHost: '<path d="M2 6h14v14H2z"/><path d="M6 10h6v10H6z" opacity="0.55"/><path d="M16 6h6"/>',
   archImportIfc: '<path d="M5 21V9l7-5 7 5v12z"/><path d="M12 9v8M9 14l3 3 3-3"/>',
   archExportIfc: '<path d="M5 21V9l7-5 7 5v12z"/><path d="M12 17V9M9 12l3-3 3 3"/>',
-  archElement: '<path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/><path d="M7 14h2M15 14h2" opacity="0.5"/>',
+  archRebar: '<path d="M3 8l9-4 9 4v8l-9 4-9-4z" opacity="0.35"/><path d="M5 14.5l12-5.5M7 16l12-5.5" stroke-width="2"/>' + dot(5, 14.5, 1) + dot(19, 10.5, 1),
+  archRebarStirrup: '<path d="M8 3v18M16 3v18" opacity="0.4"/><rect x="5" y="5.5" width="14" height="4" rx="1.5" stroke-width="1.8"/><rect x="5" y="14.5" width="14" height="4" rx="1.5" stroke-width="1.8"/>',
+  archRebarLayer: '<path d="M2 15l10-5 10 5-10 5z" opacity="0.4"/><path d="M5 14.5l9-4.5M8 16l9-4.5M11 17.5l9-4.5" stroke-width="1.8"/><path d="M12 3v5M9.5 5.5L12 8l2.5-2.5"/>',
+  archElement:'<path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/><path d="M7 14h2M15 14h2" opacity="0.5"/>',
 
   // ── reverse engineering
   revWorkbench: `<path d="M3 17c3-1 4-6 9-6s6 5 9 6" stroke-dasharray="2 1.6"/><path d="M3 21c3-1 4-6 9-6s6 5 9 6"/>${dot(6, 5)}${dot(11, 3.5)}${dot(17, 5)}${dot(9, 8)}${dot(15, 8)}`,
@@ -48,5 +51,10 @@ export default {
   revSection: '<path d="M3 18L12 3l9 15z" opacity="0.5"/><path d="M2 9h20M2 14h20" stroke-width="2"/>',
   revPoints: `<path d="M4 18L12 4l8 14z" opacity="0.4"/>${dot(4, 18)}${dot(12, 4)}${dot(20, 18)}${dot(8, 11)}${dot(16, 11)}${dot(12, 18)}`,
   revReconstruct: `<path d="M4 17l5-6 5 4 6-7" /><path d="M4 17l10-2M9 11l5 4M14 15l6-7" opacity="0.5"/>${dot(4, 17)}${dot(9, 11)}${dot(14, 15)}${dot(20, 8)}`,
+  revNormals: `<path d="M3 18c4-5 14-5 18 0" opacity="0.55"/><path d="M6 15.2L4.5 9.5M12 13.3V7M18 15.2l1.5-5.7"/><path d="M3.3 11.2l1.2-1.7 1.6 1.4M10.5 8.5L12 7l1.5 1.5M17.9 10.9l1.6-1.4 1.2 1.7"/>${dot(6, 15.2)}${dot(12, 13.3)}${dot(18, 15.2)}`,
+  revBallPivot: `<circle cx="12" cy="9" r="5"/><path d="M4 19l5-4.6 6 0 5 4.6" opacity="0.6"/><path d="M9 14.4l3 4.6 3-4.6" opacity="0.45"/><path d="M17.5 4.5a6.5 6.5 0 0 1 1.8 4.2M19.3 8.7l-1.6-.6M19.3 8.7l.7-1.5"/>${dot(4, 19)}${dot(9, 14.4)}${dot(15, 14.4)}${dot(20, 19)}`,
+  revPoissonSurface: `<path d="M12 3c5 0 9 3.5 9 8.5S17 21 12 21s-9-4.5-9-9.5S7 3 12 3z"/><path d="M8 12h8M12 8v8" opacity="0.5"/>${dot(5.5, 6.5, 1.1)}${dot(19, 15, 1.1)}${dot(7, 18.5, 1.1)}${dot(18, 5.5, 1.1)}`,
+  revOutliers: `${dot(6, 15)}${dot(9, 18)}${dot(10, 13.5)}${dot(13, 17)}${dot(7, 20)}${dot(12, 20.5)}<path d="M15.5 3.5l5 5M20.5 3.5l-5 5"/>${dot(18, 6, 1.1)}<path d="M4 11.5c3-1 7-1 10.5 2" stroke-dasharray="1.5 1.5" opacity="0.5"/>`,
+  revDownsample: `<path d="M3 3h8v8H3zM13 13h8v8h-8z" opacity="0.5"/>${dot(5, 5, 0.9)}${dot(8.5, 5.5, 0.9)}${dot(6, 8.5, 0.9)}${dot(9, 9, 0.9)}${dot(17, 17, 1.8)}<path d="M12 7h4.5a1.5 1.5 0 0 1 1.5 1.5V11M16 9.5l2 2 2-2"/>`,
   revReport: '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path d="M8 17l2-4 2 2 3-6"/>',
 };

@@ -9,8 +9,9 @@ import '../../src/wb/draft.js';
 import '../../src/wb/part.js';
 import '../../src/wb/arch.js';
 import { COMMANDS, WORKBENCHES } from '../../src/wb/registry.js';
-import { placementOnWall, scheduleRows, scheduleCsv } from '../../src/wb/arch-types.js';
-import { offsetPolyline, wallOutline, polygonArea, stairProfile, profileArea } from '../../src/wb/arch-geom.js';
+import { placementOnWall, scheduleRows, scheduleCsv, levelOffset, hostFrame, hostBox, rebarDefaults, sideOfFace } from '../../src/wb/arch-types.js';
+import { offsetPolyline, wallOutline, polygonArea, stairProfile, profileArea, wallJoinEnds, rebarLayout, barPieces, barPositions, rebarMassPerMetre } from '../../src/wb/arch-geom.js';
+import { writeIfc, importIfc, readIfc } from '../../src/io/ifc.js';
 import ARCH_ICONS from '../../src/icons-wb/arch.js';
 
 before(async () => { await loadKernel(); });
@@ -158,7 +159,7 @@ test('railings, equipment, groups, axes, section planes and schedules', async ()
   const wallRow = table1.rows.find((r) => r.name === wall);
   near(wallRow.length, 4000); near(wallRow.area, 4000 * 3000); near(wallRow.volume, 4000 * 200 * 3000);
   const csv = scheduleCsv(table1);
-  assert.match(csv, /^Label,Type,Count,Length \(m\),Area \(m²\),Volume \(m³\)\r\n/);
+  assert.match(csv, /^Label,Type,Count,Length \(m\),Area \(m²\),Volume \(m³\),Weight \(kg\)\r\n/);
   assert.match(csv, /Wall,Wall,1,4,12,2\.4/);
   assert.equal(scheduleRows(doc, [wall, table], 'Walls').rows.length, 1);
 });
@@ -175,4 +176,263 @@ test('the BIM workbench: commands with their own icons, Korean and English texts
     assert.ok(c.icon.startsWith('arch') && ARCH_ICONS[c.icon], `${id}: ${c.icon}`);
     assert.ok(/[가-힣]/.test(c.ko) && c.en && !/[가-힣]/.test(c.en), id);
   }
+});
+
+// ───────────────────────── joins between separate walls
+
+/** The volume of several results fused (overlaps count once). */
+function fusedVolume(doc, names) {
+  const R = rep();
+  let s = null;
+  for (const n of names) { const x = doc.results.get(n).shape.clone(); s = s ? s.fuse(x) : x; }
+  const p = R.measureShapeVolumeProperties(s); const v = Math.abs(p.volume); p.delete?.();
+  return v;
+}
+
+test('wall join ends: an L is mitred through the crossings of the faces, a T trimmed to the near face', () => {
+  const r = (q) => q.map((v) => Math.round(v * 1e6) / 1e6);
+  const L = wallJoinEnds([[0, 0, 0], [4000, 0, 0]], { width: 200, align: 'Center' }, [{ chains: [{ points: [[4000, 0, 0], [4000, 3000, 0]], closed: false }], width: 200, align: 'Center' }]);
+  assert.equal(L.start, null);
+  assert.deepEqual(r(L.end.left), [3900, 100]); assert.deepEqual(r(L.end.right), [4100, -100]);
+  const T = wallJoinEnds([[2000, 3000, 0], [2000, 0, 0]], { width: 120, align: 'Center' }, [{ chains: [{ points: [[0, 0, 0], [4000, 0, 0]], closed: false }], width: 200, align: 'Center' }]);
+  assert.deepEqual(r(T.end.left), [2060, 100]); assert.deepEqual(r(T.end.right), [1940, 100]);
+  // Two collinear walls, or ends far apart, are left square.
+  const none = wallJoinEnds([[0, 0, 0], [1000, 0, 0]], { width: 200, align: 'Center' }, [{ chains: [{ points: [[1000, 0, 0], [2000, 0, 0]], closed: false }], width: 200, align: 'Center' }, { chains: [{ points: [[1500, 500, 0], [1500, 900, 0]], closed: false }], width: 200, align: 'Center' }]);
+  assert.deepEqual(none, { start: null, end: null });
+});
+
+test('two separate walls meeting at an L fill the corner exactly once (centred and left aligned)', async () => {
+  const doc = newDoc();
+  const a = add(doc, 'arch.wall', { Points: [[0, 0, 0], [4000, 0, 0]], Width: 200, Height: 3000 });
+  const b = add(doc, 'arch.wall', { Points: [[4000, 0, 0], [4000, 3000, 0]], Width: 200, Height: 3000 });
+  // A left-aligned pair, drawn the other way round and placed by a turned placement.
+  const c = add(doc, 'arch.wall', { Points: [[0, 0, 0], [4000, 0, 0]], Width: 200, Height: 3000, Align: 'Left', Placement: { base: [0, 10000, 0], axis: [0, 0, 1], angle: 0 } });
+  const d = add(doc, 'arch.wall', { Length: 3000, Width: 200, Height: 3000, Align: 'Left', Placement: { base: [4000, 10000, 0], axis: [0, 0, 1], angle: 90 } });
+  await build(doc);
+  const exact = (4100 * 200 + 200 * 2900) * 3000;
+  near(vol(doc, a) + vol(doc, b), exact);
+  near(fusedVolume(doc, [a, b]), exact, 1e-6);
+  const exactLeft = (4000 * 200 + 200 * 2800) * 3000;
+  near(vol(doc, c) + vol(doc, d), exactLeft);
+  near(fusedVolume(doc, [c, d]), exactLeft, 1e-6);
+  // The axis lengths (and so the schedule's lengths) stay those of the axes.
+  near(doc.results.get(a).info.length, 4000);
+  // Turning joins off on one wall leaves both square: the corner overlaps and the outer square is missing.
+  doc.setProp(b, 'Join', false);
+  await build(doc);
+  near(vol(doc, a) + vol(doc, b), (4000 * 200 + 3000 * 200) * 3000);
+  near(fusedVolume(doc, [a, b]), (4000 * 200 + 3000 * 200 - 100 * 100) * 3000, 1e-6);
+  // Listing the other wall by name joins them again; a list naming some other wall keeps them apart.
+  doc.setProp(b, 'Join', true); doc.setProp(b, 'JoinWith', ['Nothing']);
+  await build(doc);
+  near(fusedVolume(doc, [a, b]), (4000 * 200 + 3000 * 200 - 100 * 100) * 3000, 1e-6);
+  doc.setProp(b, 'JoinWith', [a]);
+  await build(doc);
+  near(fusedVolume(doc, [a, b]), exact, 1e-6);
+  // Renaming the joined wall keeps the list.
+  const renamed = doc.renameObject(a, 'SouthWall');
+  assert.deepEqual(doc.get(b).props.JoinWith, [renamed]);
+});
+
+test('a wall stopping on another wall (a T) is trimmed to its face; walls on base lines join too; no cycles', async () => {
+  const doc = newDoc();
+  const bar = add(doc, 'arch.wall', { Points: [[0, 0, 0], [4000, 0, 0]], Width: 200, Height: 3000 });
+  const stem = add(doc, 'arch.wall', { Points: [[2000, 0, 0], [2000, 3000, 0]], Width: 120, Height: 3000 });
+  const lineA = add(doc, 'part.line', { Start: [0, 6000, 0], End: [5000, 6000, 0] });
+  const lineB = add(doc, 'part.line', { Start: [5000, 6000, 0], End: [5000, 9000, 0] });
+  const onA = add(doc, 'arch.wall', { Base: lineA, Width: 300, Height: 2500 });
+  const onB = add(doc, 'arch.wall', { Base: lineB, Width: 300, Height: 2500 });
+  // A wall at another height does not join.
+  const high = add(doc, 'arch.wall', { Points: [[4000, 0, 5000], [4000, 2000, 5000]], Width: 200, Height: 1000 });
+  const r = await build(doc);
+  assert.equal(r.errors.length, 0);
+  near(vol(doc, bar), 4000 * 200 * 3000);
+  near(vol(doc, stem), 120 * 2900 * 3000);
+  near(fusedVolume(doc, [bar, stem]), (4000 * 200 + 120 * 2900) * 3000, 1e-6);
+  near(vol(doc, onA) + vol(doc, onB), (5150 * 300 + 300 * 2850) * 2500);
+  near(vol(doc, high), 2000 * 200 * 1000);
+  // The walls depend on each other's base lines, never on each other.
+  assert.ok(doc.dependencies(doc.get(onA)).includes(lineB));
+  assert.ok(!doc.dependencies(doc.get(onA)).includes(onB));
+  assert.deepEqual(doc.buildOrder().cycle, []);
+  // Moving one wall's axis rebuilds the other (it reads the axes, not the solids).
+  doc.setProp(stem, 'Points', [[3000, 0, 0], [3000, 3000, 0]]);
+  await build(doc);
+  near(vol(doc, stem), 120 * 2900 * 3000);
+});
+
+// ───────────────────────── levels move their members
+
+test('changing a level elevation moves its members (walls, windows through their hosts, slabs), undoably and saved', async () => {
+  const doc = newDoc();
+  const wall = add(doc, 'arch.wall', { Length: 4000, Width: 200, Height: 3000 });
+  const slab = add(doc, 'arch.floor', { Length: 4000, Width: 3000, Thickness: 200 });
+  const stairs = add(doc, 'arch.stairs', { Length: 3000, Width: 1000, Height: 2800 });
+  const loose = add(doc, 'arch.equipment', { Preset: 'Box' });
+  await build(doc);
+  const win = add(doc, 'arch.window', { Width: 1000, Height: 1200, Hosts: [wall], Placement: placementOnWall(doc, wall, 0.5, 900) });
+  const level = add(doc, 'arch.level', { Group: [wall, slab, stairs], Elevation: 0 });
+  await build(doc);
+  const solid = 4000 * 200 * 3000 - 1000 * 200 * 1200;
+  near(vol(doc, wall), solid);
+  doc.setProp(level, 'Elevation', 3200);
+  await build(doc);
+  assert.equal(levelOffset(doc, wall), 3200); assert.equal(levelOffset(doc, win), 3200); assert.equal(levelOffset(doc, loose), 0);
+  near(doc.results.get(wall).info.box.min[2], 3200); near(doc.results.get(wall).info.box.max[2], 6200);
+  near(doc.results.get(win).info.box.min[2], 4100);
+  near(doc.results.get(slab).info.box.max[2], 3200);
+  near(doc.results.get(stairs).info.box.min[2], 3200);
+  near(doc.results.get(loose).info.box.min[2], 0);
+  near(vol(doc, wall), solid, 1e-6); // the window still cuts its wall
+  assert.deepEqual(doc.get(wall).props.Placement.base, [0, 0, 0], 'the members keep their own properties');
+  // A window placed on a raised wall lands on it.
+  const win2 = add(doc, 'arch.window', { Width: 600, Height: 600, Hosts: [wall], Placement: placementOnWall(doc, wall, 0.15, 1200) });
+  await build(doc);
+  near(doc.results.get(win2).info.box.min[2], 4400);
+  near(vol(doc, wall), solid - 600 * 200 * 600, 1e-6);
+  // The IFC storey has the new elevation and the wall is written where it is.
+  const { text } = writeIfc(doc, [], { schema: 'IFC4', timestamp: 0 });
+  const storey = [...readIfc(text).spatial.values()].find((s) => s.cls === 'IFCBUILDINGSTOREY');
+  near(storey.elevation, 3200);
+  const back = newDoc();
+  importIfc(back, rep(), text, { name: 'raised' });
+  await build(back);
+  const wallBack = back.list().find((o) => o.type === 'arch.wall');
+  near(back.results.get(wallBack.name).info.box.min[2], 3200);
+  assert.equal(levelOffset(back, wallBack.name), 0, 'read back, the level is where its members are');
+  // Saved and opened again; then undone.
+  const copy = CadDocument.fromJSON(JSON.parse(JSON.stringify(doc.toJSON())), { language: 'en' });
+  copy.kernel = rep;
+  await build(copy);
+  near(copy.results.get(wall).info.box.min[2], 3200);
+  doc.undo(); doc.undo();
+  await build(doc);
+  near(doc.results.get(wall).info.box.min[2], 0);
+  // A level made at a height its members are already at does not move them.
+  const upper = add(doc, 'arch.wall', { Length: 1000, Points: [[0, 5000, 2800], [1000, 5000, 2800]] });
+  add(doc, 'arch.level', { Group: [upper], Elevation: 2800 });
+  await build(doc);
+  near(doc.results.get(upper).info.box.min[2], 2800);
+});
+
+// ───────────────────────── rebar
+
+test('bar positions, layouts and centre lines with bends', () => {
+  assert.deepEqual(barPositions(0, 1000, { distribution: 'Count', count: 3 }), [0, 500, 1000]);
+  assert.deepEqual(barPositions(0, 1000, { distribution: 'Count', count: 1 }), [500]);
+  assert.deepEqual(barPositions(0, 1000, { distribution: 'Spacing', spacing: 300 }), [50, 350, 650, 950]);
+  near(rebarMassPerMetre(16), 1.57952);
+  const box = { min: [0, -150, -250], max: [6000, 150, 250] };
+  const bars = rebarLayout(box, { shape: 'Straight', diameter: 20, cover: 40, direction: 'X', side: 'Bottom', distribution: 'Count', count: 3 });
+  assert.deepEqual(bars.map((b) => b.points), [[[50, -100, -200], [5950, -100, -200]], [[50, 0, -200], [5950, 0, -200]], [[50, 100, -200], [5950, 100, -200]]]);
+  const hook = rebarLayout(box, { shape: 'LHook', diameter: 20, cover: 40, direction: 'X', side: 'Bottom', distribution: 'Count', count: 1 })[0];
+  assert.deepEqual(hook.points, [[50, 0, -200], [5950, 0, -200], [5950, 0, 40]], 'the hook (12 × d) bends up from the bottom');
+  const u = rebarLayout(box, { shape: 'U', diameter: 20, cover: 40, direction: 'X', side: 'Top', distribution: 'Count', count: 1, hook: 100 })[0];
+  assert.deepEqual(u.points, [[50, 0, 100], [50, 0, 200], [5950, 0, 200], [5950, 0, 100]]);
+  assert.throws(() => rebarLayout(box, { direction: 'Z', side: 'Top' }), /badValue|side/);
+  // A 90° bend of radius 40 on a 1000 + 500 bar: the straight parts lose 2 × 40, the arc adds 40·π/2.
+  const p = barPieces([[0, 0, 0], [1000, 0, 0], [1000, 500, 0]], false, 40);
+  near(p.length, 1500 - 80 + 20 * Math.PI);
+  assert.deepEqual(p.pieces.map((x) => x.type), ['line', 'arc', 'line']);
+});
+
+test('rebar in a beam, a column and a wall: swept bars, count, length and weight in the schedule', async () => {
+  const doc = newDoc();
+  const beam = add(doc, 'arch.structure', { Role: 'Beam', Profile: 'Rectangular', Width: 300, Depth: 500, Length: 6000 });
+  const column = add(doc, 'arch.structure', { Profile: 'Rectangular', Width: 300, Depth: 300, Length: 3000, Placement: { base: [8000, 0, 0], axis: [0, 0, 1], angle: 0 } });
+  const wall = add(doc, 'arch.wall', { Points: [[0, 5000, 0], [0, 9000, 0]], Width: 200, Height: 3000 });
+  await build(doc);
+  const main = add(doc, 'arch.rebar', { Host: beam, Shape: 'Straight', Diameter: 20, Cover: 40, Direction: 'X', Side: 'Bottom', Distribution: 'Count', Count: 3 });
+  const ties = add(doc, 'arch.rebar', { Host: column, Shape: 'ClosedStirrup', Diameter: 10, Cover: 30, Direction: 'Z', Spacing: 150 });
+  // Defaults from the host's box: along the wall (its frame turns with the axis), on its face.
+  const frame = hostFrame(doc, wall);
+  near(frame.angle, 90);
+  const box = hostBox(doc.results.get(wall).shape.clone(), frame);
+  near(box.size[0], 4000); near(box.size[1], 200);
+  const defaults = rebarDefaults(doc, wall, box);
+  assert.deepEqual(defaults, { Shape: 'Straight', Direction: 'X', Side: 'Front' });
+  assert.deepEqual(rebarDefaults(doc, beam, hostBox(doc.results.get(beam).shape.clone(), hostFrame(doc, beam))), { Shape: 'Straight', Direction: 'X', Side: 'Bottom' });
+  assert.deepEqual(sideOfFace([0, 0, -1], { base: [0, 0, 0], axis: [0, 0, 1], angle: 0 }, { size: [6000, 4000, 200] }), { Side: 'Bottom', Direction: 'X' });
+  const mesh = add(doc, 'arch.rebar', { Host: wall, ...defaults, Diameter: 12, Cover: 25, Spacing: 200 });
+  await build(doc);
+  const m = doc.results.get(main).info;
+  assert.equal(m.count, 3); near(m.length, 3 * 5900); near(m.weight, 0.00617 * 400 * 17.7);
+  near(m.volume, Math.PI * 100 * 17700, 1e-6);
+  assert.equal(doc.get(main).props.BarCount, 3); near(doc.get(main).props.Weight, 43.68);
+  near(m.box.min[2], -250 + 40); near(m.box.max[2], -250 + 40 + 20);
+  const t = doc.results.get(ties).info;
+  assert.equal(t.count, 20);
+  near(t.barLength, 4 * 230 - 8 * 20 + 40 * Math.PI);
+  near(t.volume, Math.PI * 25 * t.length, 1e-6);
+  near(t.box.min[0], 8000 - 150 + 30); near(t.box.max[0], 8000 + 150 - 30);
+  const w = doc.results.get(mesh).info;
+  // Bars run along the wall (world Y) on its front face, spread over its height.
+  near(w.box.size[1], 4000 - 2 * 31, 1e-6); assert.ok(w.box.size[0] < 13, `${w.box.size[0]}`);
+  assert.equal(w.count, Math.floor((3000 - 62) / 200) + 1);
+  // The schedule: bars counted, their length and steel weight; a Rebar filter.
+  const sched = add(doc, 'arch.schedule', { Filter: 'Rebar' });
+  await build(doc);
+  const rows = doc.results.get(sched).table.rows;
+  assert.deepEqual(rows.map((r) => r.name).sort(), [main, ties, mesh].sort());
+  const row = rows.find((r) => r.name === main);
+  assert.equal(row.count, 3); near(row.length, 17700); near(row.weight, m.weight); assert.equal(row.area, 0);
+  assert.equal(doc.results.get(sched).table.totals[0].count, 3 + 20 + w.count);
+  assert.match(doc.results.get(sched).csv, /Rebar,3,17\.7,0,[0-9.]+,43\.68/);
+  // A host that moves takes its bars along.
+  doc.setProp(beam, 'Placement', { base: [0, 0, 1000], axis: [0, 0, 1], angle: 0 });
+  await build(doc);
+  near(doc.results.get(main).info.box.min[2], 1000 - 210);
+  // Bars that do not fit are an error, not a crash.
+  doc.setProp(main, 'Cover', 400);
+  const r = await doc.recompute();
+  assert.ok(r.errors.some((e) => e.name === main));
+});
+
+test('rebar goes to IFC as reinforcing bars (swept disks) and comes back as rebar', async () => {
+  const doc = newDoc();
+  const beam = add(doc, 'arch.structure', { Role: 'Beam', Width: 300, Depth: 500, Length: 6000 });
+  await build(doc);
+  const bars = add(doc, 'arch.rebar', { Host: beam, Shape: 'U', Diameter: 16, Cover: 40, Direction: 'X', Side: 'Bottom', Distribution: 'Count', Count: 2 });
+  await build(doc);
+  const orig = doc.results.get(bars).info;
+  for (const schema of ['IFC4', 'IFC2X3']) {
+    const { text, count } = writeIfc(doc, [], { schema, timestamp: 0 });
+    assert.equal(count, 2);
+    assert.match(text, /IFCREINFORCINGBAR\(/); assert.match(text, /IFCSWEPTDISKSOLID\(/);
+    const bar = [...readIfc(text).products.values()].find((p) => p.cls === 'IFCREINFORCINGBAR');
+    assert.equal(bar.args.length, 14, 'reinforcing bar attributes');
+    near(bar.args[9], 16); assert.equal(bar.args[12].enum, 'LIGATURE');
+    const back = newDoc();
+    importIfc(back, rep(), text, { name: 'bars' });
+    await build(back);
+    const r = back.list().find((o) => o.type === 'arch.rebar');
+    assert.ok(r, `${schema}: read back as rebar`);
+    near(r.props.Diameter, 16);
+    const info = back.results.get(r.name).info;
+    assert.equal(info.count, 2);
+    near(info.length, orig.length, 1e-2); near(info.weight, orig.weight, 1e-2);
+  }
+});
+
+test('the cut view command uses the app section state, so the view menu can turn it off too', async () => {
+  const doc = newDoc();
+  const box = add(doc, 'part.box', { Length: 10, Width: 10, Height: 10 });
+  const plane = add(doc, 'arch.sectionPlane', { Objects: [box], Placement: { base: [0, 0, 4], axis: [0, 0, 1], angle: 0 } });
+  await build(doc);
+  let section = null; let picked = [plane];
+  const app = { hasDoc: () => true, doc: () => doc, selectedObjects: () => picked, result: (n) => doc.results.get(n), sectionOn: () => section, setSection: (s) => { section = s; return s; } };
+  const cut = COMMANDS.get('arch.cutView');
+  assert.ok(cut.enabled(app)); assert.equal(cut.checked(app), false);
+  assert.equal(await cut.run(app), true);
+  assert.deepEqual(section, { normal: [0, 0, 1], offset: 4 });
+  assert.equal(cut.checked(app), true);
+  picked = [];
+  assert.ok(cut.enabled(app), 'still on: it can be turned off with nothing selected');
+  assert.equal(await cut.run(app), false);
+  assert.equal(section, null);
+  // Turned on elsewhere (the View menu), the command shows it and turns it off.
+  section = { normal: [0, 0, -1], offset: 0 };
+  assert.equal(cut.checked(app), true);
+  await cut.run(app);
+  assert.equal(section, null);
 });

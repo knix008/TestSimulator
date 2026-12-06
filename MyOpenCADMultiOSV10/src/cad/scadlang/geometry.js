@@ -264,7 +264,7 @@ export function createGeometry(W, { fonts = null, warn = () => {} } = {}) {
 
   function polyhedron(a) {
     const pts = a.points; let faces = a.faces;
-    if (faces === undefined && a.triangles !== undefined) { faces = a.triangles; warn('polyhedron(triangles=[]) will be removed in future releases. Use polyhedron(faces=[]) instead.'); }
+    if (faces === undefined && a.triangles !== undefined) { faces = a.triangles; warn('DEPRECATED: polyhedron(triangles=[]) will be removed in future releases. Use polyhedron(faces=[]) instead.'); }
     if (!isVec(pts) || !isVec(faces)) { warn('Unable to convert points or faces of polyhedron()'); return null; }
     const verts = pts.map((p) => (vecOf(p, 3) ? p.slice(0, 3) : null));
     if (verts.some((p) => !p)) { warn('Unable to convert point of polyhedron() to a vec3 of numbers'); return null; }
@@ -466,13 +466,27 @@ export function createGeometry(W, { fonts = null, warn = () => {} } = {}) {
     let height = 100;
     if (isNum(a.height)) height = a.height;
     else if (isNum(a.file)) height = a.file;
+    // v (newer releases): the direction of the extrusion; its length is the height unless height is given.
+    let shear = null;
+    const vv = vecOf(a.v, 3);
+    if (vv) {
+      const L = Math.hypot(vv[0], vv[1], vv[2]);
+      if (L > 0) {
+        const len = isNum(a.height) ? a.height : L;
+        const E = vv.map((x) => (x / L) * len);
+        if (!(E[2] > 0)) { warn('linear_extrude(v = …) needs a direction with a positive Z component'); return null; }
+        height = E[2]; shear = [E[0] / E[2], E[1] / E[2]];
+      }
+    } else if (a.v !== undefined) warn(`Unable to convert linear_extrude(v = ${repr(a.v)}) parameter to a vec3 of numbers`);
     if (!(height > 0)) return null;
     let sx = 1, sy = 1;
     if (isNum(a.scale)) sx = sy = a.scale; else if (vecOf(a.scale, 2)) [sx, sy] = a.scale;
     sx = Math.max(0, sx); sy = Math.max(0, sy);
     const twist = isNum(a.twist) ? a.twist : 0;
     const hasSlices = isNum(a.slices);
-    const outs = outlinesOf(n.d2);
+    let outs = outlinesOf(n.d2);
+    // segments (newer releases): the outline gets points added along its edges up to that many in all.
+    if (isNum(a.segments) && a.segments > 0) outs = splitOutlines(outs, Math.floor(a.segments));
     const h1 = a.center === true ? -height / 2 : 0; const h2 = a.center === true ? height / 2 : height;
     let slices;
     if (hasSlices) slices = Math.max(Math.floor(a.slices), 1);
@@ -503,7 +517,29 @@ export function createGeometry(W, { fonts = null, warn = () => {} } = {}) {
       const s2 = [1 - ((1 - sx) * (j + 1)) / slices, 1 - ((1 - sy) * (j + 1)) / slices];
       addSlice(outs, rot1, rot2, z1, z2, s1, s2, tf, V, polys);
     }
+    if (shear) for (const p of verts) { p[0] += p[2] * shear[0]; p[1] += p[2] * shear[1]; }
     return node(manifoldOf(verts, polys), null, n.color);
+  }
+
+  /** Outlines with points added along their longest edges (the spread follows edge length) to `total` points. */
+  function splitOutlines(outs, total) {
+    const have = outs.reduce((s2, o) => s2 + o.pts.length, 0);
+    if (total <= have) return outs;
+    const edges = [];
+    outs.forEach((o, k) => o.pts.forEach((p, i) => { const q = o.pts[(i + 1) % o.pts.length]; edges.push({ k, i, len: Math.hypot(q[0] - p[0], q[1] - p[1]), cuts: 1 }); }));
+    for (let extra = total - have; extra > 0; extra--) {
+      let best = edges[0];
+      for (const e of edges) if (e.len / e.cuts > best.len / best.cuts) best = e;
+      best.cuts++;
+    }
+    return outs.map((o, k) => {
+      const pts = [];
+      o.pts.forEach((p, i) => {
+        const q = o.pts[(i + 1) % o.pts.length]; const cuts = edges.find((e) => e.k === k && e.i === i).cuts;
+        for (let j = 0; j < cuts; j++) pts.push([p[0] + ((q[0] - p[0]) * j) / cuts, p[1] + ((q[1] - p[1]) * j) / cuts]);
+      });
+      return { ...o, pts };
+    });
   }
 
   function addSlice(outs, rot1, rot2, h1, h2, s1, s2, tf, V, polys) {
@@ -575,7 +611,13 @@ export function createGeometry(W, { fonts = null, warn = () => {} } = {}) {
         }
       }
     }
-    return node(manifoldOf(verts, polys), null, n.color);
+    const out = node(manifoldOf(verts, polys), null, n.color);
+    // start (newer releases): where the sweep begins (default 180° for a full turn, 0° for part of one).
+    if (out && isNum(a.start) && Number.isFinite(a.start)) {
+      const turn = a.start - (angle === 360 ? 180 : 0);
+      if (turn) { const M = IDENT(); M[0][0] = cosDeg(turn); M[0][1] = -sinDeg(turn); M[1][0] = sinDeg(turn); M[1][1] = cosDeg(turn); return transform(out, M); }
+    }
+    return out;
   }
 
   function projection(nodes, a) {
@@ -601,7 +643,9 @@ export function createGeometry(W, { fonts = null, warn = () => {} } = {}) {
     const autoscale = scale[maxdim];
     const s = scale.map((v, i) => (!auto[i] || ns[i] > 0 ? v : autoscale));
     const M = IDENT(); M[0][0] = s[0]; M[1][1] = s[1]; M[2][2] = s[2];
-    return transform(n, M);
+    const out = transform(n, M);
+    if (out) out.matrix = M; // the marks (# %) of the children follow
+    return out;
   }
 
   // ── files and text
@@ -808,11 +852,41 @@ export function createGeometry(W, { fonts = null, warn = () => {} } = {}) {
     roof: { names: ['method', 'convexity'], run: (a, sp, kids) => roof(kids(), a, sp) },
   };
 
+  // ── modifier marks: what # (highlight) and % (background) show in a preview. A node keeps the marks of
+  // the objects inside it as { kind, d3, d2 } moved along with it (transforms move them too); an object
+  // under % is a node with marks only (no geometry of its own).
+  const TRANSFORMS = new Set(['translate', 'rotate', 'scale', 'mirror', 'multmatrix']);
+  const realOf = (n) => (n.marks ? { d3: n.d3, d2: n.d2, color: n.color } : n);
+  /** Nodes split into the geometry (marks taken off) and the marks they carry. */
+  function splitMarks(list) {
+    const real = []; const marks = [];
+    for (const n of list) {
+      if (!n) continue;
+      if (n.marks) marks.push(...n.marks);
+      if (n.d3 || n.d2) real.push(realOf(n));
+    }
+    return { real, marks };
+  }
+  function withMarks(n, marks, M = null) {
+    if (!marks.length) return n;
+    const moved = M ? marks.map((m) => ({ ...(transform({ d3: m.d3, d2: m.d2, color: m.color }, M) ?? { d3: null, d2: null }), kind: m.kind })) : marks;
+    if (!n) return { d3: null, d2: null, color: null, marks: moved };
+    return { ...n, marks: [...(n.marks ?? []), ...moved] };
+  }
+  const groupOf = (nodes) => { const { real, marks } = splitMarks(nodes); return withMarks(unionOf(real), marks); };
+  const meshOut = (m) => {
+    if (m.d3) { const mesh = m.d3.getMesh(); const np = mesh.numProp; const vp = mesh.vertProperties; const verts = []; for (let i = 0; i < vp.length; i += np) verts.push([vp[i], vp[i + 1], vp[i + 2]]); const tv = mesh.triVerts; const tris = []; for (let i = 0; i < tv.length; i += 3) tris.push([tv[i], tv[i + 1], tv[i + 2]]); return { kind: m.kind, dim: 3, verts, tris, color: m.color }; }
+    if (m.d2) return { kind: m.kind, dim: 2, outlines: m.d2.toPolygons().map((p) => p.map((q) => [q[0], q[1]])), color: m.color };
+    return null;
+  };
+
   return {
     has: (name) => Object.prototype.hasOwnProperty.call(MODULES, name),
     module(name, args, ctx) {
       const spec = MODULES[name];
       const a = bindArgs(args, spec.names);
+      let marks = [];
+      const kids = () => { const r = splitMarks(ctx.children()); marks = r.marks; return r.real; };
       let fs = Number(ctx.special('$fs')); let fa = Number(ctx.special('$fa'));
       if (!(fs >= F_MINIMUM)) { if (Number.isFinite(fs)) ctx.warn(`$fs too small - clamping to ${F_MINIMUM}`); fs = F_MINIMUM; }
       if (!(fa >= F_MINIMUM)) { if (Number.isFinite(fa)) ctx.warn(`$fa too small - clamping to ${F_MINIMUM}`); fa = F_MINIMUM; }
@@ -821,18 +895,32 @@ export function createGeometry(W, { fonts = null, warn = () => {} } = {}) {
       const prevWarn = warn; warn = ctx.warn;
       try {
         if (LEAF.has(name) && ctx.children().length) ctx.warn(`module ${name}() does not support child modules`);
-        return spec.run(a, sp, ctx.children, ctx);
+        const out = spec.run(a, sp, kids, ctx);
+        if (!marks.length) return out;
+        return withMarks(out, marks, TRANSFORMS.has(name) ? matrixOf(name, a) : name === 'resize' ? out?.matrix ?? null : null);
       } finally { warn = prevWarn; }
     },
-    group: (nodes) => unionOf(nodes),
+    group: groupOf,
     textMetrics, fontMetrics,
-    boolean,
-    highlight: (n) => highlights.push(n),
-    background: (n) => backgrounds.push(n),
+    boolean: (op, nodes) => { const { real, marks } = splitMarks(nodes); return withMarks(boolean(op, real), marks); },
+    /** # : the object stays in the model and is also shown highlighted. */
+    highlight: (n) => { highlights.push(n); return withMarks(n, [{ kind: 'highlight', d3: n.d3, d2: n.d2, color: n.color }]); },
+    /** % : the object leaves the model and is shown as a background (with the marks inside it). */
+    background: (n) => { backgrounds.push(n); return withMarks(null, [...(n.marks ?? []), { kind: 'background', d3: n.d3, d2: n.d2, color: n.color }]); },
     highlights, backgrounds,
-    /** The final shape: { dim: 3, verts, tris, color } or { dim: 2, outlines, color } (float32 values snapped). */
+    /**
+     * The final shape: { dim: 3, verts, tris, color } or { dim: 2, outlines, color } (float32 values snapped),
+     * with `marks` [{ kind: 'highlight' | 'background', dim, verts, tris | outlines }] of # and % objects.
+     */
     finish(n) {
       if (!n) return null;
+      const marks = (n.marks ?? []).map(meshOut).filter(Boolean);
+      if (!n.d3 && !n.d2) return marks.length ? { dim: 0, marks } : null;
+      const out = this.finishShape(n);
+      if (marks.length) out.marks = marks;
+      return out;
+    },
+    finishShape(n) {
       if (n.d3) {
         const mesh = n.d3.getMesh();
         const np = mesh.numProp; const vp = mesh.vertProperties;

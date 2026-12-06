@@ -129,7 +129,7 @@ export function runScad(source, { files = {}, overrides = {}, fileName = 'model.
     const r = evaluate(source, { geo, readFile, overrides, fileName, specials });
     warnings.push(...r.warnings);
     const out = geo.finish(r.node) ?? { dim: 0 };
-    if (out.mixed2d) warnings.push('Mixing 2D and 3D objects is not supported (the 2D objects are left out)');
+    if (out.mixed2d) warnings.push('WARNING: Mixing 2D and 3D objects is not supported (the 2D objects are left out)');
     return { ...out, echoes: r.echoes, warnings, missing: [...missing] };
   } catch (error) {
     // The program stopped (assertion, recursion, syntax): what it echoed and warned so far, and the error.

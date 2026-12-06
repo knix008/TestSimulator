@@ -1,12 +1,13 @@
-// BIM workbench: walls, columns and beams, windows and doors that cut their host walls, roofs, slabs, ceilings,
-// panels, stairs, railings, equipment, spaces, the building structure (site, building, levels), axes and
-// grids, section planes, quantity schedules (CSV) and IFC files (IFC2X3 / IFC4, written and read).
+// BIM workbench: walls (joined to each other at L and T junctions), columns and beams, reinforcing bars, windows
+// and doors that cut their host walls, roofs, slabs, ceilings, panels, stairs, railings, equipment, spaces, the
+// building structure (site, building, levels that move their members), axes and grids, section planes and the
+// cut view, quantity schedules (a table view, CSV) and IFC files (IFC2X3 / IFC4, written and read).
 //
 // The types live in arch-types.js (geometry helpers in arch-geom.js); the IFC format in io/ifc.js, registered
 // here so that it joins the app's file formats with this workbench.
 import { defineCommand, defineWorkbench, createCommand } from './registry.js';
 import { workingPlacement, workingPlane } from './draft-geom.js';
-import { placementOnWall, OPENING_TYPES, scheduleRows, scheduleCsv } from './arch-types.js';
+import { placementOnWall, OPENING_TYPES, scheduleRows, scheduleCsv, REBAR_HOSTS, hostFrame, hostBox, rebarDefaults, sideOfFace } from './arch-types.js';
 import { writeIfc, importIfc, IFC_SCHEMAS } from '../io/ifc.js';
 import { stemOf } from '../io/formats.js';
 
@@ -84,19 +85,71 @@ createCommand('arch.sectionPlane', 'arch.sectionPlane', {
   props: (app) => ({ Placement: raised(app, 1200) }), from: (app) => ({ Objects: sel(app).filter((n) => !typeOfName(app, n).startsWith('arch.section')) }),
 });
 
+/** The app's section (clipping) state: the same one the View menu's clipping plane turns on and off. */
+const sectionOn = (app) => Boolean(app.sectionOn ? app.sectionOn() : app.viewport?.section);
+const setSection = (app, section) => (app.setSection ? app.setSection(section) : app.viewport?.setSection(section));
+
 defineCommand('arch.cutView', {
-  icon: 'archCutView', ko: '단면으로 보기', en: 'Cut view', tipKo: '선택한 단면 평면으로 3D 화면을 잘라 보여 줍니다(다시 누르면 끕니다).', tipEn: 'Clips the 3D view at the selected section plane (again to turn it off).',
-  enabled: (app) => app.hasDoc() && (Boolean(app.viewport?.section) || selOf(app, 'arch.sectionPlane').length === 1),
-  checked: (app) => Boolean(app.viewport?.section),
+  icon: 'archCutView', ko: '단면으로 보기', en: 'Cut view', tipKo: '선택한 단면 평면으로 3D 화면을 잘라 보여 줍니다(다시 누르면 끕니다). 보기 메뉴의 단면 보기와 같은 상태입니다.', tipEn: 'Clips the 3D view at the selected section plane (again to turn it off); the same state as the View menu’s clipping plane.',
+  enabled: (app) => app.hasDoc() && (sectionOn(app) || selOf(app, 'arch.sectionPlane').length === 1),
+  checked: (app) => sectionOn(app),
   run: (app) => {
-    const vp = app.viewport;
-    if (!vp) return null;
-    if (vp.section) { vp.setSection(null); return false; }
+    if (sectionOn(app)) { setSection(app, null); return false; }
     const plane = app.result(selOf(app, 'arch.sectionPlane')[0])?.plane;
     if (!plane) return null;
     const n = plane.normal; const o = plane.origin;
-    vp.setSection({ normal: n, offset: n[0] * o[0] + n[1] * o[1] + n[2] * o[2] });
+    setSection(app, { normal: [...n], offset: n[0] * o[0] + n[1] * o[1] + n[2] * o[2] });
     return true;
+  },
+});
+
+// ───────────────────────── reinforcing bars
+
+/** The selected object that can hold bars (a column, beam, slab, wall …). */
+const rebarHost = (app) => sel(app).find((n) => REBAR_HOSTS.has(typeOfName(app, n)) && app.hasShape(n)) ?? null;
+
+/** The host's frame and its box in that frame. */
+function hostGeometry(app, host) {
+  const doc = app.doc();
+  const frame = hostFrame(doc, host);
+  const shape = app.result(host)?.shape;
+  return { frame, box: shape ? hostBox(shape.clone(), frame) : null };
+}
+
+/** Bars of a shape in the selected host, first values from its size; the task panel opens to adjust them. */
+function rebarCommand(id, { icon, ko, en, tipKo, tipEn, shape, extra = {} }) {
+  defineCommand(id, {
+    icon, ko, en, tipKo, tipEn,
+    enabled: (app) => app.hasDoc() && Boolean(rebarHost(app)),
+    run: async (app) => {
+      const host = rebarHost(app);
+      if (!host) return null;
+      const { box } = hostGeometry(app, host);
+      return app.create('arch.rebar', { props: { Host: host, ...rebarDefaults(app.doc(), host, box, shape), ...extra }, task: true });
+    },
+  });
+}
+rebarCommand('arch.rebarStraight', { icon: 'archRebar', ko: '곧은 철근', en: 'Straight rebar', tipKo: '선택한 기둥·보·슬래브·벽 안에 피복을 두고 곧은 철근을 간격대로 넣습니다(모양을 L 갈고리·U자로 바꿀 수 있습니다).', tipEn: 'Puts straight bars at a spacing inside the selected column, beam, slab or wall, keeping the cover (the shape can be changed to an L hook or a U).', shape: 'Straight' });
+rebarCommand('arch.rebarStirrup', { icon: 'archRebarStirrup', ko: '띠철근', en: 'Stirrups', tipKo: '선택한 기둥·보를 감싸는 닫힌 띠철근을 길이 방향으로 간격대로 넣습니다.', tipEn: 'Puts closed stirrups around the selected column or beam, spaced along its length.', shape: 'ClosedStirrup' });
+
+defineCommand('arch.rebarLayer', {
+  icon: 'archRebarLayer', ko: '면 따라 철근 층', en: 'Rebar layer on a face', tipKo: '고른 면(기둥·보·슬래브·벽의 한 면)을 따라 피복만큼 안쪽에 곧은 철근 한 층을 넣습니다.', tipEn: 'Puts one layer of straight bars along the picked face of a column, beam, slab or wall, the cover inside it.',
+  enabled: (app) => app.hasDoc() && Boolean(rebarHost(app)),
+  run: async (app) => {
+    const face = app.selectionLink?.('Face');
+    const host = face && REBAR_HOSTS.has(typeOfName(app, face.obj)) ? face.obj : rebarHost(app);
+    if (!host) return null;
+    const { frame, box } = hostGeometry(app, host);
+    let props = rebarDefaults(app.doc(), host, box, 'Straight');
+    const index = Number(/^Face(\d+)$/.exec(face?.obj === host ? face.subs[0] ?? '' : '')?.[1]);
+    if (index > 0) {
+      try {
+        const f = app.result(host).shape.faces[index - 1];
+        const n = f.normalAt();
+        props = { ...props, ...sideOfFace([n.x, n.y, n.z], frame, box) };
+      } catch { /* a face without a normal keeps the defaults */ }
+    }
+    return app.create('arch.rebar', { props: { Host: host, ...props }, task: true });
   },
 });
 
@@ -134,12 +187,13 @@ function reportSchedule(app, table) {
 }
 
 defineCommand('arch.schedule', {
-  icon: 'archSchedule', ko: '수량표', en: 'Schedule', tipKo: '선택한 요소(없으면 모든 요소)의 개수·길이·면적·부피 수량표를 만듭니다.', tipEn: 'Makes a quantity schedule (count, length, area, volume) of the selected elements (or of all).',
+  icon: 'archSchedule', ko: '수량표', en: 'Schedule', tipKo: '선택한 요소(없으면 모든 요소)의 개수·길이·면적·부피·철근 무게 수량표를 만들어 표로 엽니다.', tipEn: 'Makes a quantity schedule (count, length, area, volume, rebar weight) of the selected elements (or of all) and opens it as a table.',
   enabled: (app) => app.hasDoc(),
   run: async (app) => {
     const name = await app.create('arch.schedule', { props: { Objects: sel(app).filter((n) => typeOfName(app, n) !== 'arch.schedule') }, task: false });
     const table = app.result(name)?.table;
     if (table) reportSchedule(app, table);
+    if (name) app.openSheet?.(name);
     return name;
   },
 });
@@ -205,6 +259,7 @@ defineCommand('arch.exportIfc', {
 // ───────────────────────── workbench
 
 const ELEMENTS = ['arch.wall', 'arch.column', 'arch.beam', 'arch.floor', 'arch.roof', 'arch.stairs', 'arch.railing', 'arch.ceiling', 'arch.panel'];
+const REBAR = ['arch.rebarStraight', 'arch.rebarStirrup', 'arch.rebarLayer'];
 const OPENINGS = ['arch.window', 'arch.door', 'arch.addHost', 'arch.removeHost'];
 const BUILDING = ['arch.site', 'arch.building', 'arch.level', 'arch.buildingPart'];
 
@@ -217,6 +272,7 @@ defineWorkbench('arch', {
         { flyout: ['arch.stairs', 'arch.railing'], icon: 'archStairs', ko: '계단·난간', en: 'Stairs and railings' }, { flyout: ['arch.ceiling', 'arch.panel'], icon: 'archCeiling', ko: '천장·패널', en: 'Ceilings and panels' },
       ],
     },
+    { id: 'arch.rebarBar', ko: '철근', en: 'Rebar', items: [{ flyout: REBAR, icon: 'archRebar', ko: '철근', en: 'Rebar' }] },
     { id: 'arch.openings', ko: '창·문', en: 'Openings', items: ['arch.window', 'arch.door', { flyout: ['arch.addHost', 'arch.removeHost'], icon: 'archAddHost', ko: '벽에 끼우기·빼기', en: 'Hosts' }] },
     { id: 'arch.spaces', ko: '공간·설비', en: 'Spaces and equipment', items: ['arch.space', 'arch.equipment'] },
     { id: 'arch.buildingBar', ko: '건물 구성', en: 'Building structure', items: [{ flyout: BUILDING, icon: 'archBuilding', ko: '대지·건물·층', en: 'Site, building, levels' }, 'arch.level', { flyout: ['arch.axis', 'arch.grid'], icon: 'archGrid', ko: '축선', en: 'Axes' }] },
@@ -226,6 +282,7 @@ defineWorkbench('arch', {
   menus: [{
     id: 'arch', ko: 'BIM', en: 'BIM', items: [
       { sub: { ko: '건물 요소', en: 'Building elements', icon: 'archWall', items: ELEMENTS } },
+      { sub: { ko: '철근', en: 'Rebar', icon: 'archRebar', items: REBAR } },
       { sub: { ko: '창·문', en: 'Openings', icon: 'archWindow', items: OPENINGS } },
       'arch.space', 'arch.equipment',
       '-',

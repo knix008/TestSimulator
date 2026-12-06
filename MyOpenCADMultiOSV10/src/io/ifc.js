@@ -5,7 +5,8 @@
 // Walls, slabs, coverings and spaces are written as IfcExtrudedAreaSolid of their plan outline (a polyline
 // profile, with voids for a closed wall ring); a wall also has its 'Axis' curve, so that reading it back gives
 // an editable wall again (axis, width, alignment). Openings are IfcOpeningElement boxes tied to the wall by
-// IfcRelVoidsElement and to their door / window by IfcRelFillsElement.
+// IfcRelVoidsElement and to their door / window by IfcRelFillsElement. Rebar goes out as IfcReinforcingBar, each
+// bar an IfcSweptDiskSolid along its centre line, and comes back as rebar along those lines.
 import { defineFormat, asText, stemOf } from './formats.js';
 import { codeError } from '../core/document.js';
 import { typeOf } from '../core/types.js';
@@ -13,6 +14,7 @@ import { brepText, polyhedron, polygonFace, prism } from '../core/geom.js';
 import { placementFromFrame, frameOf, normalizePlacement, inverse, applyPoint, isIdentity, vnorm, vsub, vdot, vcross, vlen, vscale, vadd } from '../core/placement.js';
 import { resultMesh, shapeToMesh, defaultDeflection } from '../wb/mesh-kit.js';
 import { NON_ELEMENT_TYPES, GROUP_TYPES } from '../wb/arch-types.js';
+import { barPieces, sweepBar } from '../wb/arch-geom.js';
 
 export const IFC_SCHEMAS = ['IFC2X3', 'IFC4'];
 
@@ -232,6 +234,17 @@ export function writeIfc(doc, names = [], { schema = 'IFC4', author = '', organi
       const args = [guid(`${note.cls}/${o.name}`), oh, stepString(o.label), '$', stepString(note.preset), placement(pl), rep, stepString(o.name), ...dims];
       if (ifc4) args.push(note.cls === 'IfcDoor' ? ENUM('DOOR') : ENUM('WINDOW'), ENUM('NOTDEFINED'), '$');
       id = w.add(note.cls === 'IfcDoor' ? 'IFCDOOR' : 'IFCWINDOW', args);
+    } else if (note.cls === 'IfcReinforcingBar' && note.paths?.length) {
+      // Each bar: a disk of the bar's radius swept along its centre line (bends as short chords).
+      const solids = note.paths.map((b) => {
+        const pts = b.closed ? [...b.points, b.points[0]] : b.points;
+        const curve = w.add('IFCPOLYLINE', [list(pts.map((p) => w.point(p)))]);
+        return w.add('IFCSWEPTDISKSOLID', [curve, stepReal(note.diameter / 2), '$', stepReal(0), stepReal(pts.length - 1)]);
+      });
+      const rep = shapeRep([bodyRep(solids, 'AdvancedSweptSolid')]);
+      const area = (Math.PI * (note.diameter / 2) ** 2) / 1e6;
+      // SteelGrade, NominalDiameter, CrossSectionArea (m²), BarLength, role / PredefinedType, BarSurface.
+      id = w.add('IFCREINFORCINGBAR', elementArgs(o, 'rebar', null, rep, [o.props?.Material ? stepString(o.props.Material) : '$', stepReal(note.diameter), stepReal(area), stepReal(note.barLength), ENUM(note.role ?? 'MAIN'), ENUM('TEXTURED')]));
     } else {
       const cls = note.cls ?? 'IfcBuildingElementProxy';
       const rep = brepRep(r);
@@ -423,7 +436,14 @@ export function readIfc(text) {
   };
   const addItem = (it, local, out, ident) => {
     if (ident === 'Axis' || it.type === 'IFCPOLYLINE') { if (it.type === 'IFCPOLYLINE') { const e = it.args[0].map(pt); out.axis = e.map((p) => apply(local, p)); } return; }
-    if (it.type === 'IFCEXTRUDEDAREASOLID') {
+    if (it.type === 'IFCSWEPTDISKSOLID') {
+      const curve = get(it.args[0]);
+      if (curve?.type !== 'IFCPOLYLINE') return;
+      let points = curve.args[0].map((r) => apply(local, pt(r)));
+      const closed = points.length > 3 && vlen(vsub(points[0], points[points.length - 1])) < 1e-6;
+      if (closed) points = points.slice(0, -1);
+      if (points.length >= 2) out.body.push({ kind: 'disk', points, closed, radius: S(Number(it.args[1]) || 0) });
+    } else if (it.type === 'IFCEXTRUDEDAREASOLID') {
       const prof = profileLoops(it.args[0]);
       if (!prof || prof.outer.length < 3) return;
       const f = compose2(local, axisFrame(it.args[1]));
@@ -447,7 +467,7 @@ export function readIfc(text) {
       if (faces.length) out.body.push({ kind: 'brep', faces });
     }
   };
-  const PRODUCTS = new Set(['IFCWALL', 'IFCWALLSTANDARDCASE', 'IFCWALLELEMENTEDCASE', 'IFCSLAB', 'IFCSLABSTANDARDCASE', 'IFCDOOR', 'IFCWINDOW', 'IFCSPACE', 'IFCCOLUMN', 'IFCBEAM', 'IFCROOF', 'IFCSTAIR', 'IFCSTAIRFLIGHT', 'IFCRAILING', 'IFCFURNISHINGELEMENT', 'IFCBUILDINGELEMENTPROXY', 'IFCCOVERING', 'IFCPLATE', 'IFCMEMBER', 'IFCFOOTING', 'IFCRAMP', 'IFCCURTAINWALL', 'IFCOPENINGELEMENT']);
+  const PRODUCTS = new Set(['IFCWALL', 'IFCWALLSTANDARDCASE', 'IFCWALLELEMENTEDCASE', 'IFCSLAB', 'IFCSLABSTANDARDCASE', 'IFCDOOR', 'IFCWINDOW', 'IFCSPACE', 'IFCCOLUMN', 'IFCBEAM', 'IFCROOF', 'IFCSTAIR', 'IFCSTAIRFLIGHT', 'IFCRAILING', 'IFCFURNISHINGELEMENT', 'IFCBUILDINGELEMENTPROXY', 'IFCCOVERING', 'IFCPLATE', 'IFCMEMBER', 'IFCFOOTING', 'IFCRAMP', 'IFCCURTAINWALL', 'IFCOPENINGELEMENT', 'IFCREINFORCINGBAR']);
   const products = new Map();
   const spatial = new Map();
   for (const e of entities.values()) {
@@ -520,7 +540,10 @@ function solidOf(R, frame, body) {
   const out = [];
   for (const g of body) {
     let s;
-    if (g.kind === 'extrusion') {
+    if (g.kind === 'disk') {
+      const pts = worldLoop(frame, g.points);
+      s = sweepBar(R, barPieces(pts, g.closed, 2 * g.radius).pieces, 2 * g.radius);
+    } else if (g.kind === 'extrusion') {
       const outer = worldLoop(frame, g.outer);
       const d = applyDir(frame, g.dir);
       s = prism(R, polygonFace(R, outer), vscale(d, g.depth));
@@ -557,13 +580,23 @@ export function importIfc(doc, R, text, { name = 'IFC' } = {}) {
       return add('arch.element', { Brep: brepText(R, s), IfcClass: cls, Source: name }, p.name || cls);
     } catch { return null; }
   };
-  const clsName = (t) => ({ IFCWALL: 'IfcWall', IFCWALLSTANDARDCASE: 'IfcWall', IFCSLAB: 'IfcSlab', IFCCOLUMN: 'IfcColumn', IFCBEAM: 'IfcBeam', IFCROOF: 'IfcRoof', IFCSTAIR: 'IfcStair', IFCSTAIRFLIGHT: 'IfcStairFlight', IFCRAILING: 'IfcRailing', IFCFURNISHINGELEMENT: 'IfcFurnishingElement', IFCCOVERING: 'IfcCovering', IFCPLATE: 'IfcPlate', IFCMEMBER: 'IfcMember', IFCFOOTING: 'IfcFooting', IFCRAMP: 'IfcRamp', IFCCURTAINWALL: 'IfcCurtainWall' })[t] ?? 'IfcBuildingElementProxy';
+  const clsName = (t) => ({ IFCWALL: 'IfcWall', IFCWALLSTANDARDCASE: 'IfcWall', IFCSLAB: 'IfcSlab', IFCCOLUMN: 'IfcColumn', IFCBEAM: 'IfcBeam', IFCROOF: 'IfcRoof', IFCSTAIR: 'IfcStair', IFCSTAIRFLIGHT: 'IfcStairFlight', IFCRAILING: 'IfcRailing', IFCFURNISHINGELEMENT: 'IfcFurnishingElement', IFCCOVERING: 'IfcCovering', IFCPLATE: 'IfcPlate', IFCMEMBER: 'IfcMember', IFCFOOTING: 'IfcFooting', IFCRAMP: 'IfcRamp', IFCCURTAINWALL: 'IfcCurtainWall', IFCREINFORCINGBAR: 'IfcReinforcingBar' })[t] ?? 'IfcBuildingElementProxy';
   const openingHost = new Map(model.voids.map((v) => [v.opening, v.host]));
   const fillHost = new Map(model.fills.map((f) => [f.element, openingHost.get(f.opening)]));
   // Walls, slabs and spaces first (openings refer to walls).
   const order = [...model.products.values()].sort((a, b) => (/WALL/.test(b.cls) ? 1 : 0) - (/WALL/.test(a.cls) ? 1 : 0));
   for (const p of order) {
     if (p.cls === 'IFCOPENINGELEMENT' || p.cls === 'IFCDOOR' || p.cls === 'IFCWINDOW') continue;
+    const disks = p.geometry.body.filter((g) => g.kind === 'disk');
+    if (p.cls === 'IFCREINFORCINGBAR' && disks.length && disks.length === p.geometry.body.length) {
+      // Bars come back as rebar along their centre lines (the host link is not in the file).
+      const d = (Number(p.args[9]) || 0) * model.scale || 2 * disks[0].radius;
+      const role = p.args[12]?.enum ?? '';
+      const paths = disks.map((g) => ({ points: worldLoop(p.frame, g.points), closed: g.closed }));
+      const n = add('arch.rebar', { Paths: paths, Diameter: d, Shape: role === 'LIGATURE' || role === 'SHEAR' ? (paths.every((x) => x.closed) ? 'ClosedStirrup' : 'U') : 'Straight', BendRadius: d / 2, Material: typeof p.args[8] === 'string' ? p.args[8] : '' }, p.name || 'Rebar');
+      nameOf.set(p.id, n);
+      continue;
+    }
     const ext = p.geometry.body.length === 1 && p.geometry.body[0].kind === 'extrusion' ? p.geometry.body[0] : null;
     const vertical = ext && Math.abs(Math.abs(applyDir(p.frame, ext.dir)[2]) - 1) < 1e-6;
     let n = null;

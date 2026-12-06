@@ -30,9 +30,10 @@ const GROUP_KO = {
   // Architecture
   Wall: '벽', IFC: 'IFC', Structure: '구조', Window: '창', Door: '문', Roof: '지붕', Slab: '슬래브', Ceiling: '천장', Panel: '패널',
   Stairs: '계단', Result: '결과', Railing: '난간', Equipment: '설비', Space: '공간', Site: '대지', Building: '건물', Level: '층',
-  'Building part': '건물 부분', Axis: '축', 'Axis system': '축 체계', Schedule: '일람표', Element: '요소',
+  'Building part': '건물 부분', Axis: '축', 'Axis system': '축 체계', Schedule: '일람표', Element: '요소', Rebar: '철근',
   // Reverse engineering
   Fit: '맞춤', Region: '영역', Surface: '곡면', Segmentation: '분할', Reconstruction: '재구성',
+  Normals: '법선', 'Ball pivoting': '공 굴리기', 'Implicit surface': '음함수 표면', Outliers: '튀는 점', Downsampling: '점 줄이기',
   // Assembly
   Assembly: '조립품', Part: '부품', Joint: '조인트', 'Exploded view': '분해도', Interference: '간섭',
   // Technical drawing

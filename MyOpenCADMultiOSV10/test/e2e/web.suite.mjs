@@ -518,6 +518,42 @@ export const cases = [
     },
   },
 
+  {
+    group: 'reverse', name: 'implicit reconstruction of a generated sphere cloud gives a closed mesh near the sphere',
+    async run(app) {
+      await fresh(app, 'reverse');
+      // 4000 points on a sphere of radius 20 (a fixed random sequence), stored the way imported clouds are.
+      const pc = await W(app, `(() => {
+        let s = 5; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+        const P = new Float32Array(3 * 4000);
+        for (let i = 0; i < 4000; i++) { const z = 2 * rnd() - 1; const t = 2 * Math.PI * rnd(); const q = Math.sqrt(1 - z * z); P[3 * i] = 20 * q * Math.cos(t); P[3 * i + 1] = 20 * q * Math.sin(t); P[3 * i + 2] = 20 * z; }
+        let bin = ''; for (const b of new Uint8Array(P.buffer)) bin += String.fromCharCode(b);
+        return a.create('points.feature', { props: { Points: btoa(bin) } });
+      })()`);
+      await idle(app);
+      await W(app, `(() => { a.select([{ obj: ${JSON.stringify(pc)} }]); return 1; })()`);
+      await command(app, 'rev.poisson');
+      if (await W(app, `Boolean(document.querySelector('[data-task-ok]'))`)) await taskOk(app);
+      const made = await lastObject(app);
+      assert.equal(made.type, 'rev.poisson');
+      await app.main.waitFor(`Boolean(window.__myopencad.api.doc()?.results.get(${JSON.stringify(made.name)})?.mesh)`, { timeout: 60000 });
+      const check = await J(app, `(() => {
+        const m = doc.results.get(${JSON.stringify(made.name)}).mesh; const V = m.vertices; const T = m.triangles;
+        const edges = new Map();
+        for (let k = 0; k < T.length; k += 3) for (let j = 0; j < 3; j++) { const x = T[k + j]; const y = T[k + (j + 1) % 3]; const key = Math.min(x, y) * 4294967296 + Math.max(x, y); edges.set(key, (edges.get(key) ?? 0) + 1); }
+        let open = 0; for (const c of edges.values()) if (c !== 2) open++;
+        let d = 0; for (let i = 0; i < V.length; i += 3) d += Math.abs(Math.hypot(V[i], V[i + 1], V[i + 2]) - 20);
+        return { triangles: T.length / 3, open, mean: d / (V.length / 3) };
+      })()`);
+      assert.ok(check.triangles > 1000, `${check.triangles} triangles`);
+      assert.equal(check.open, 0, 'every edge on exactly two triangles');
+      assert.ok(check.mean < 0.3, `mean distance to the sphere ${check.mean}`);
+      assert.ok(await W(app, `performance.getEntriesByType('resource').some((e) => /reverse-worker/.test(e.name))`), 'worked out in the reconstruction worker');
+      assert.deepEqual(await resultErrors(app), []);
+      await noErrorPopup(app, 'reverse');
+    },
+  },
+
   // ───────────────────────── files and formats
   {
     group: 'files', name: 'a document survives save → open (objects, expressions, volumes)',
@@ -757,6 +793,60 @@ export const cases = [
     },
   },
   {
+    group: 'technical drawing', name: 'automatic dimensions do not overlap, and a leader point drags with the mouse',
+    async run(app) {
+      await sample(app, 'td-projection');
+      await app.main.waitFor(`Boolean(document.querySelector('.pv-canvas svg'))`, { timeout: 20000 });
+      const dims = () => J(app, `doc.list().filter((o) => o.type === 'td.dimension').map((o) => o.name)`);
+      const before = await dims();
+      await W(app, `(() => { a.select([doc.list().find((o) => o.type === 'td.projGroup').name]); return 1; })()`);
+      await press(app, '.pv-bar [data-pv="td.autoDimension"]');
+      await taskOk(app);
+      await app.main.waitFor(`window.__myopencad.api.doc().list().filter((o) => o.type === 'td.dimension').length > ${before.length}`, { timeout: 20000 });
+      await sleep(400);
+      const after = await dims();
+      assert.ok(after.length >= before.length + 2, `dimensions were added (${before.length} → ${after.length})`);
+      assert.deepEqual(await resultErrors(app), []);
+      // The texts of all dimensions as drawn on screen: no two overlap, none sits on a view.
+      const overlaps = await J(app, `(() => {
+        const svg = document.querySelector('.pv-canvas svg'); const types = new Map(doc.list().map((o) => [o.name, o.type]));
+        const texts = []; const views = [];
+        for (const g of svg.querySelectorAll('g[data-owner]')) {
+          const t = types.get(g.dataset.owner);
+          if (t === 'td.dimension') for (const e of g.querySelectorAll('text')) { const r = e.getBoundingClientRect(); if (r.width > 0) texts.push({ owner: g.dataset.owner, text: e.textContent, r: { x0: r.left + 0.5, y0: r.top + 0.5, x1: r.right - 0.5, y1: r.bottom - 0.5 } }); }
+        }
+        const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+        const bad = [];
+        for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) if (texts[i].owner !== texts[j].owner && hit(texts[i].r, texts[j].r)) bad.push(texts[i].text + ' / ' + texts[j].text);
+        return { count: texts.length, bad };
+      })()`);
+      assert.ok(overlaps.count >= after.length, `every dimension has its text (${overlaps.count})`);
+      assert.deepEqual(overlaps.bad, [], 'dimension texts overlap');
+      // A leader on the page: select it, then drag its middle point's handle with the mouse.
+      const leader = await W(app, `(async () => { const page = doc.list().find((o) => o.type === 'td.page'); let name; doc.transact('leader', () => { const l = doc.addObject('td.leader', { props: { Text: 'NOTE', X: 40, Y: 22, Points: [[0, 0, 0], [20, 10, 0], [35, 10, 0]] } }); doc.setProp(page.name, 'Items', [...page.props.Items, l.name]); name = l.name; }); await a.recompute(); return name; })()`);
+      await W(app, `(() => { document.querySelector('.pv-root').pageView.fit(); return 1; })()`);
+      await sleep(300);
+      // Click the leader's last segment to select it.
+      const seg = await J(app, `(() => { const v = document.querySelector('.pv-root').pageView; const p = v.model.editPoints.get(${JSON.stringify(leader)}).pts; const r = v.canvas.getBoundingClientRect(); const s = v.toScreen([(p[1][0] + p[2][0]) / 2, (p[1][1] + p[2][1]) / 2]); return { x: r.left + s[0], y: r.top + s[1] }; })()`);
+      await app.main.realClick(seg.x, seg.y);
+      await sleep(300);
+      await app.main.waitFor(`document.querySelectorAll('.pv-handle').length === 3`, { timeout: 10000 }).catch(async (error) => { throw new Error(`${error.message}: ${await W(app, `JSON.stringify({ sel: w.api.selectedObjects?.() ?? null, edit: [...(document.querySelector('.pv-root').pageView.model?.editPoints?.keys() ?? [])], err: doc.results.get(${JSON.stringify(leader)})?.error ?? null, items: doc.list().find((o) => o.type === 'td.page').props.Items.includes(${JSON.stringify(leader)}) })`)}`); });
+      const from = await J(app, `(() => { const r = document.querySelectorAll('.pv-handle')[1].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      const zoom = await W(app, `document.querySelector('.pv-root').pageView.zoom`);
+      const undoBefore = await W(app, `doc.undoStack.length`);
+      await app.main.drag(from, { x: from.x + 40, y: from.y + 30 });
+      await idle(app);
+      await sleep(300);
+      const pts = await J(app, `doc.get(${JSON.stringify(leader)}).props.Points`);
+      assert.ok(Math.abs(pts[1][0] - (20 + 40 / zoom)) < 1.5 && Math.abs(pts[1][1] - (10 - 30 / zoom)) < 1.5, `the point moved with the mouse (${JSON.stringify(pts[1])})`);
+      assert.deepEqual(pts[0], [0, 0, 0], 'the other points stay');
+      assert.deepEqual(pts[2], [35, 10, 0]);
+      const undoAfter = await W(app, `doc.undoStack.length`);
+      assert.equal(undoAfter - undoBefore, 1, 'one undo step');
+      await noErrorPopup(app, 'automatic dimensions');
+    },
+  },
+  {
     group: 'BIM', name: 'a house exports to IFC and reads back with its walls, door and windows',
     async run(app) {
       await sample(app, 'arch-house');
@@ -772,6 +862,47 @@ export const cases = [
       const back = await counts('api.doc()');
       for (const type of ['arch.wall', 'arch.window', 'arch.door']) assert.equal(back[type] ?? 0, before[type] ?? 0, `${type} count after the round trip`);
       assert.deepEqual(await J(app, `api.doc().list().filter((o) => api.doc().results.get(o.name)?.error).map((o) => o.name)`), []);
+    },
+  },
+  {
+    group: 'BIM', name: 'walls joined at an L, the schedule table (sort, totals, pick a row) and a level that moves its walls',
+    async run(app) {
+      await fresh(app, 'arch');
+      const walls = await J(app, `[
+        doc.addObject('arch.wall', { props: { Points: [[0, 0, 0], [4000, 0, 0]], Width: 200, Height: 3000 } }).name,
+        doc.addObject('arch.wall', { props: { Points: [[4000, 0, 0], [4000, 3000, 0]], Width: 200, Height: 3000 } }).name,
+      ]`);
+      await W(app, `a.recompute().then(() => 1)`);
+      await idle(app);
+      // The corner is filled once: the two volumes add up to the exact L.
+      const volumes = await J(app, `${JSON.stringify(walls)}.map((n) => doc.results.get(n).info.volume)`);
+      const exact = (4100 * 200 + 200 * 2900) * 3000;
+      assert.ok(Math.abs(volumes[0] + volumes[1] - exact) < exact * 1e-6, `L volume ${volumes[0] + volumes[1]} != ${exact}`);
+      const level = await W(app, `doc.addObject('arch.level', { props: { Group: ${JSON.stringify(walls)}, Elevation: 0 } }).name`);
+      await W(app, `(() => { api.select([]); return 1; })()`);
+      // The schedule command opens its table in the middle of the window.
+      await command(app, 'arch.schedule');
+      await app.main.waitFor(`document.querySelectorAll('.sched-table tbody tr').length === 2 && !document.querySelector('#sheet-host').hidden`, { timeout: 15000, message: 'the schedule table shows the two walls' });
+      const total = await J(app, `[...document.querySelectorAll('.sched-table tfoot tr.sched-total td')].map((td) => td.textContent)`);
+      assert.equal(total[2], '2', `grand total count: ${total.join(' | ')}`);
+      assert.equal(total[3], '7.000', 'grand total length (m)');
+      // Sorting by length (a real click on the heading): the shorter wall first, then the other way round.
+      await press(app, '.sched-table th[data-sort="length"]');
+      const first = () => W(app, `document.querySelector('.sched-table tbody tr').dataset.name`);
+      assert.equal(await first(), walls[1]);
+      await press(app, '.sched-table th[data-sort="length"]');
+      assert.equal(await first(), walls[0]);
+      // A double click on a row selects that wall.
+      await press(app, `.sched-table tbody tr[data-name="${walls[1]}"] td`, { clickCount: 2 });
+      assert.deepEqual(await J(app, `api.selectedObjects()`), [walls[1]]);
+      // Raising the level raises its walls (their own properties stay).
+      await W(app, `(async () => { doc.setProp(${JSON.stringify(level)}, 'Elevation', 3000); await a.recompute(); return 1; })()`);
+      await idle(app);
+      const z = await J(app, `${JSON.stringify(walls)}.map((n) => [Math.round(doc.results.get(n).info.box.min[2] * 1000) / 1000, doc.get(n).props.Points[0][2]])`);
+      assert.deepEqual(z, [[3000, 0], [3000, 0]]);
+      assert.equal(await W(app, `document.querySelectorAll('.sched-table tbody tr').length`), 2, 'the table still lists the walls');
+      assert.deepEqual(await resultErrors(app), []);
+      await noErrorPopup(app, 'BIM schedule table');
     },
   },
   {

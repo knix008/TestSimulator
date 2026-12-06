@@ -105,13 +105,20 @@ export function wallSides(width, align) {
 
 /**
  * The plan outline of a wall along an axis polyline: { outer, inner } (inner: the hole of a closed loop).
- * Corners are mitred, so walls of one axis join cleanly.
+ * Corners are mitred, so walls of one axis join cleanly. `ends` ({ start, end }, each { left, right } plan
+ * points or null) replaces the square end caps of an open axis where it joins another wall (wallJoinEnds).
  */
-export function wallOutline(points, closed, width, align) {
+export function wallOutline(points, closed, width, align, ends = null) {
   const pts = dedupe(points, closed);
   if (pts.length < 2) throw codeError('badValue', 'wall axis');
   const [l, r] = wallSides(width, align);
   const left = offsetPolyline(pts, l, closed); const right = offsetPolyline(pts, r, closed);
+  if (!closed && ends) {
+    const at = (list, i, q) => { if (q) list[i] = [q[0], q[1], pts[i][2]]; };
+    const n = pts.length - 1;
+    at(left, 0, ends.start?.left); at(right, 0, ends.start?.right);
+    at(left, n, ends.end?.left); at(right, n, ends.end?.right);
+  }
   if (!closed) return { outer: ccw([...left, ...right.reverse()]), inner: null };
   const [a, b] = polygonArea(left) >= polygonArea(right) ? [left, right] : [right, left];
   return { outer: ccw(a), inner: polygonArea(b) > 1e-9 ? ccw(b) : null };
@@ -119,7 +126,7 @@ export function wallOutline(points, closed, width, align) {
 
 /** The body of a wall: each axis chain's outline extruded by the height, fused. */
 export function wallBody(R, chains, { width, height, align }) {
-  const outlines = chains.map((c) => wallOutline(c.points, c.closed, width, align));
+  const outlines = chains.map((c) => wallOutline(c.points, c.closed, width, align, c.ends ?? null));
   let body = null;
   for (const o of outlines) {
     const s = extrudePolygon(R, o.outer, height, o.inner ? [o.inner] : []);
@@ -127,6 +134,97 @@ export function wallBody(R, chains, { width, height, align }) {
   }
   if (!body) throw codeError('noShape', 'wall');
   return { body, outlines };
+}
+
+// ───────────────────────── joins between separate walls
+
+const unit2 = (a, b) => { const d = [b[0] - a[0], b[1] - a[1]]; const l = Math.hypot(d[0], d[1]); return l < 1e-9 ? null : [d[0] / l, d[1] / l]; };
+const left2 = (u) => [-u[1], u[0]];
+const cross2 = (a, b) => a[0] * b[1] - a[1] * b[0];
+const dot2 = (a, b) => a[0] * b[0] + a[1] * b[1];
+const plan = (p) => [p[0], p[1]];
+/** The line parallel to direction u through p, moved sideways by o (positive: left). */
+const sideLine = (p, u, o) => ({ p: [p[0] - u[1] * o, p[1] + u[0] * o], d: u });
+/** Where two plan lines cross (null when parallel). */
+function crossing(a, b) {
+  const den = cross2(a.d, b.d);
+  if (Math.abs(den) < 1e-9) return null;
+  const w = [b.p[0] - a.p[0], b.p[1] - a.p[1]];
+  const t = cross2(w, b.d) / den;
+  return [a.p[0] + t * a.d[0], a.p[1] + t * a.d[1]];
+}
+
+/** Within how far (mm, in plan) two axis ends count as meeting. */
+export const JOIN_TOLERANCE = 1;
+
+/**
+ * The end caps of an open wall axis where it meets other walls, so that the walls fill the corner exactly once:
+ * where its end meets another wall's axis end (an L) both are cut along the mitre through the crossings of their
+ * faces; where its end stops on (or inside) another wall's axis away from its ends (a T), it is trimmed to that
+ * wall's near face. `others`: [{ chains: [{ points, closed }], width, align }] in the same plan coordinates.
+ * Returns { start, end } with { left, right } plan points (of this axis' own direction) or null.
+ */
+export function wallJoinEnds(points, { width, align }, others, tol = JOIN_TOLERANCE) {
+  const pts = dedupe(points, false);
+  const out = { start: null, end: null };
+  if (pts.length < 2) return out;
+  const [l, r] = wallSides(width, align);
+  for (const which of ['start', 'end']) {
+    // The last segment, pointing into the junction, and its face offsets seen that way.
+    const Q = plan(which === 'end' ? pts[pts.length - 1] : pts[0]);
+    const P = plan(which === 'end' ? pts[pts.length - 2] : pts[1]);
+    const u = unit2(P, Q);
+    if (!u) continue;
+    const [aL, aR] = which === 'end' ? [l, r] : [-r, -l];
+    const limit = (q, w2) => q && Math.hypot(q[0] - Q[0], q[1] - Q[1]) <= 10 * Math.max(width, w2);
+    let caps = null;
+    // L: another axis starts or ends here.
+    for (const o of others) {
+      if (caps) break;
+      const [bl, br] = wallSides(o.width, o.align);
+      for (const c of o.chains) {
+        if (caps || c.closed || c.points.length < 2) continue;
+        const cp = c.points.map(plan);
+        for (const [J, N, sides] of [[cp[0], cp[1], [bl, br]], [cp[cp.length - 1], cp[cp.length - 2], [-br, -bl]]]) {
+          if (Math.hypot(J[0] - Q[0], J[1] - Q[1]) > tol) continue;
+          const v = unit2(J, N);
+          if (!v || Math.abs(cross2(u, v)) < 0.02) continue;
+          const cl = crossing(sideLine(Q, u, aL), sideLine(J, v, sides[0]));
+          const cr = crossing(sideLine(Q, u, aR), sideLine(J, v, sides[1]));
+          if (limit(cl, o.width) && limit(cr, o.width)) { caps = [cl, cr]; break; }
+        }
+      }
+    }
+    // T: the end stops on another wall, between its ends.
+    for (const o of others) {
+      if (caps) break;
+      const [bl, br] = wallSides(o.width, o.align);
+      for (const c of o.chains) {
+        if (caps) break;
+        const cp = c.points.map(plan);
+        const n = c.closed ? cp.length : cp.length - 1;
+        for (let i = 0; i < n && !caps; i++) {
+          const S = cp[i]; const E = cp[(i + 1) % cp.length];
+          const e = unit2(S, E);
+          if (!e || Math.abs(cross2(u, e)) < 0.02) continue;
+          const len = Math.hypot(E[0] - S[0], E[1] - S[1]);
+          const rel = [Q[0] - S[0], Q[1] - S[1]];
+          const t = dot2(rel, e);
+          if (t < -tol || t > len + tol) continue;
+          const s = dot2(rel, left2(e));
+          if (s < br - tol || s > bl + tol) continue;
+          // The face toward the rest of this wall.
+          const far = dot2([P[0] - S[0], P[1] - S[1]], left2(e));
+          const face = sideLine(S, e, far >= (bl + br) / 2 ? bl : br);
+          const cl = crossing(sideLine(Q, u, aL), face);
+          const cr = crossing(sideLine(Q, u, aR), face);
+          if (limit(cl, o.width) && limit(cr, o.width)) caps = [cl, cr];
+        }
+      }
+    }
+    if (caps) out[which] = which === 'end' ? { left: caps[0], right: caps[1] } : { left: caps[1], right: caps[0] };
+  }
+  return out;
 }
 
 // ───────────────────────── member profiles
@@ -351,6 +449,128 @@ export function railingParts(R, points, { height, spacing, post, rail }) {
   }
   postAt(pts[pts.length - 1]);
   return R.makeCompound(parts);
+}
+
+// ───────────────────────── reinforcing bars
+
+export const REBAR_SHAPES = ['Straight', 'LHook', 'U', 'ClosedStirrup'];
+export const REBAR_SIDES = ['Bottom', 'Top', 'Front', 'Back', 'Left', 'Right'];
+export const REBAR_DIRECTIONS = ['X', 'Y', 'Z'];
+/** The axis (0 x, 1 y, 2 z) across a side of the host's box and which way it faces. */
+export const SIDE_AXIS = { Left: [0, -1], Right: [0, 1], Front: [1, -1], Back: [1, 1], Bottom: [2, -1], Top: [2, 1] };
+/** Steel bar mass per metre for a diameter in mm (kg/m). */
+export const rebarMassPerMetre = (d) => 0.00617 * d * d;
+
+/** Positions from lo to hi: `count` evenly (ends included), or as many as fit at `spacing`, centred. */
+export function barPositions(lo, hi, { distribution = 'Spacing', spacing = 200, count = 2 } = {}) {
+  const span = hi - lo;
+  if (!(span >= -1e-9)) return [];
+  if (distribution === 'Count') {
+    const n = Math.max(1, Math.round(count));
+    return n === 1 ? [(lo + hi) / 2] : Array.from({ length: n }, (_, i) => lo + (i * span) / (n - 1));
+  }
+  const step = Math.max(1, spacing);
+  const n = Math.floor(span / step + 1e-9) + 1;
+  const start = lo + (span - (n - 1) * step) / 2;
+  return Array.from({ length: n }, (_, i) => start + i * step);
+}
+
+/**
+ * The centre lines of a set of bars inside a box ({ min, max }, the host in its own frame): bars along
+ * `direction` lying at `side` (Straight, LHook with a leg at the far end, U with legs at both ends, bent toward
+ * the opposite face) spread across the third axis, or closed stirrups around the section square to `direction`
+ * spread along it. Every bar keeps `cover` (to its surface) from the faces. Returns [{ points, closed }].
+ */
+export function rebarLayout(box, { shape = 'Straight', diameter = 12, cover = 30, direction = 'X', side = 'Bottom', distribution = 'Spacing', spacing = 200, count = 2, hook = 0 }) {
+  const a = Math.max(0, REBAR_DIRECTIONS.indexOf(direction));
+  const c = cover + diameter / 2;
+  const lo = box.min; const hi = box.max;
+  const at = (axes) => { const p = [0, 0, 0]; for (const [i, v] of axes) p[i] = v; return p; };
+  if (shape === 'ClosedStirrup') {
+    const [b, k] = [0, 1, 2].filter((i) => i !== a);
+    const b0 = lo[b] + c; const b1 = hi[b] - c; const k0 = lo[k] + c; const k1 = hi[k] - c;
+    if (!(b1 - b0 > diameter && k1 - k0 > diameter)) throw codeError('badValue', 'the host is too small for stirrups with this cover');
+    return barPositions(lo[a] + c, hi[a] - c, { distribution, spacing, count }).map((t) => ({
+      // Starting half way along the first side, so that the sweep starts on a straight piece.
+      points: [at([[a, t], [b, (b0 + b1) / 2], [k, k0]]), at([[a, t], [b, b1], [k, k0]]), at([[a, t], [b, b1], [k, k1]]), at([[a, t], [b, b0], [k, k1]]), at([[a, t], [b, b0], [k, k0]])],
+      closed: true,
+    }));
+  }
+  const [s, sign] = SIDE_AXIS[side] ?? SIDE_AXIS.Bottom;
+  if (s === a) throw codeError('badValue', 'the side must not face along the bars');
+  const k = 3 - a - s;
+  const sAt = sign < 0 ? lo[s] + c : hi[s] - c;
+  const room = hi[s] - lo[s] - 2 * c;
+  const leg = Math.min(hook > 0 ? hook : 12 * diameter, room) * -sign;
+  const a0 = lo[a] + c; const a1 = hi[a] - c;
+  if (!(a1 - a0 > diameter)) throw codeError('badValue', 'the host is too short for bars with this cover');
+  return barPositions(lo[k] + c, hi[k] - c, { distribution, spacing, count }).map((t) => {
+    const p = (x, y) => at([[a, x], [s, y], [k, t]]);
+    let points = [p(a0, sAt), p(a1, sAt)];
+    if (shape === 'LHook' && Math.abs(leg) > 1e-6) points = [...points, p(a1, sAt + leg)];
+    if (shape === 'U' && Math.abs(leg) > 1e-6) points = [p(a0, sAt + leg), ...points, p(a1, sAt + leg)];
+    return { points, closed: false };
+  });
+}
+
+/**
+ * A bar's centre line as straight pieces and bends of radius `bend` (kept small enough to fit the legs):
+ * { pieces: [{ type: 'line', a, b } | { type: 'arc', a, mid, b }], length, polyline (the bends as short chords) }.
+ */
+export function barPieces(points, closed, bend) {
+  const pts = dedupe(points, closed);
+  const n = pts.length;
+  if (n < 2) throw codeError('badValue', 'bar');
+  const corners = new Map();
+  for (let i = 0; i < n; i++) {
+    if (!closed && (i === 0 || i === n - 1)) continue;
+    const P = pts[(i - 1 + n) % n]; const V = pts[i]; const N = pts[(i + 1) % n];
+    const u1 = vnorm(vsub(V, P)); const u2 = vnorm(vsub(N, V));
+    const turn = Math.acos(Math.max(-1, Math.min(1, vdot(u1, u2))));
+    if (turn < 1e-6 || turn > Math.PI - 1e-6) continue;
+    const half = Math.tan(turn / 2);
+    const tl = Math.min(bend * half, dist(P, V) / 2, dist(V, N) / 2);
+    if (tl < 1e-6) continue;
+    const radius = tl / half;
+    const w = vnorm(vsub(u2, u1));
+    const centre = vadd(V, vscale(w, radius / Math.cos(turn / 2)));
+    corners.set(i, { a: vsub(V, vscale(u1, tl)), b: vadd(V, vscale(u2, tl)), mid: vsub(centre, vscale(w, radius)), centre, radius, turn });
+  }
+  const pieces = []; const polyline = [];
+  let length = 0;
+  const line = (a, b) => { if (dist(a, b) > 1e-7) { pieces.push({ type: 'line', a, b }); length += dist(a, b); } };
+  const startOf = (i) => corners.get(i)?.b ?? pts[i];
+  const endOf = (i) => corners.get(i)?.a ?? pts[i];
+  const last = closed ? n : n - 1;
+  polyline.push(startOf(0));
+  for (let i = 0; i < last; i++) {
+    const j = (i + 1) % n;
+    line(startOf(i), endOf(j));
+    polyline.push(endOf(j));
+    const k = corners.get(j);
+    if (k && (closed || j !== 0)) {
+      pieces.push({ type: 'arc', a: k.a, mid: k.mid, b: k.b });
+      length += k.radius * k.turn;
+      // The bend as chords (for files that only know polylines).
+      const ra = vsub(k.a, k.centre); const rb = vsub(k.b, k.centre);
+      for (let s = 1; s <= 6; s++) {
+        const t = (s / 6) * k.turn;
+        const q = vadd(k.centre, vadd(vscale(ra, Math.sin(k.turn - t) / Math.sin(k.turn)), vscale(rb, Math.sin(t) / Math.sin(k.turn))));
+        polyline.push(q);
+      }
+    }
+  }
+  return { pieces, length, polyline };
+}
+
+/** A round bar (diameter d) swept along its pieces: a pipe along the wire. */
+export function sweepBar(R, pieces, d) {
+  const edgeOf = (p) => (p.type === 'line' ? R.makeLine(p.a, p.b) : R.makeThreePointArc(p.a, p.mid, p.b));
+  const first = pieces[0];
+  const tg = edgeOf(first).tangentAt(0);
+  const spine = R.assembleWire(pieces.map(edgeOf));
+  const profile = R.assembleWire([R.makeCircle(d / 2, first.a, [tg.x, tg.y, tg.z])]);
+  return R.genericSweep(profile, spine, { frenet: true }, false);
 }
 
 /** Polyline length. */

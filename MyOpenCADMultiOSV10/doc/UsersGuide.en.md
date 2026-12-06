@@ -252,13 +252,15 @@ Building elements such as walls, windows, doors and roofs as parametric objects,
 ![A building](images/en/wb-arch.webp)
 
 - **Wall**: follows a line, wire or sketch, or is made from a length only. Width, height and alignment (left, centre, right) are properties; the corners of one axis are mitred. A closed axis gives a ring with a hole.
+- **Walls joining each other**: where the axis ends of two separate walls meet (an L) both are cut along the mitre, and where one wall stops on another (a T) it ends at that wall's face. Nothing overlaps and no gap is left, so volumes and quantities are right. This happens on its own; turn a wall's **Join other walls** off, or list object names in **Join with**, to choose its partners.
 - **Window** and **Door**: fixed, casement or sliding windows; single or double doors. With a wall selected the opening is placed in its middle, and it cuts every wall listed in **Hosts**. **Add host** and **Remove host** change the walls it cuts.
 - **Column** and **Beam**: rectangular, I, H, C, L, T, round or tube profiles; with a line selected they follow it.
+- **Rebar**: select a column, beam, slab or wall and press **Straight rebar** or **Stirrups** to put bars inside it, held in by the cover. **Rebar layer on a face** lays one layer along the picked face. Shape (straight, L hook, U, closed stirrup), diameter, cover, direction, side and spacing or count are properties, and the bars follow the member when it moves or changes size. The number of bars, their total length and weight (diameter² × 0.00617 kg/m) are computed, and IFC files get them as reinforcing bars (IfcReinforcingBar).
 - **Slab**, **Ceiling**, **Panel**, **Roof** (a slope per edge of a closed wire, 90° makes a gable), **Stairs** (straight, with an optional middle landing; riser and tread are computed and shown read-only), **Railing**, **Equipment** (table, chair, bed, cabinet, desk, box).
 - **Space**: computes its area (m²) and volume (m³) and writes the area in the 3D view.
-- **Site**, **Building**, **Level** and **Building part** group the elements; **Axis** and **Axis system** draw grids with numbered and lettered bubbles.
-- **Section plane** makes red section lines of the selected objects (or of everything shown); **Cut view** clips the 3D view at that plane.
-- **Schedule** lists count, length, area and volume per element with totals per type in the report panel and saves them as CSV.
+- **Site**, **Building**, **Level** and **Building part** group the elements; **Axis** and **Axis system** draw grids with numbered and lettered bubbles. Changing a level's **Elevation** moves every wall, slab, stair, space and piece of equipment in it up or down by the difference, and windows and doors go with their walls. The elements keep their own properties, so one undo puts it back, it is saved with the file, and the IFC storey height changes with it.
+- **Section plane** makes red section lines of the selected objects (or of everything shown); **Cut view** clips the 3D view at that plane. It is the same state as **Clipping plane** in the View menu, so either one turns it off, and the status bar shows it while it is on (click it to turn it off).
+- **Schedule** opens a table in the middle of the window with count, length, area, volume and rebar weight per element (double-clicking a schedule in the model tree opens it too). Click a column heading to sort by it, again for the other way; totals per type and a grand total are at the bottom. **Save CSV** writes it to a file, and double-clicking a row selects that element.
 - **Import IFC** and **Export IFC**: IFC2X3 and IFC4. Walls, slabs and spaces are written as extrusions and windows and doors with their openings, so walls read back as editable walls. IFC is also in the format list of **Export** (Ctrl+E).
 
 ### Reverse engineering
@@ -271,6 +273,16 @@ Find exact geometry in scanned point clouds and meshes.
 - **Fit B-spline surface**: a free-form surface with a set number of control points, degree and smoothing.
 - **Mesh to shape**: splits a mesh by curvature into planes, cylinders and spheres and builds a solid. **Segment by curvature** makes a mesh coloured by region.
 - **Mesh sections**, **Points from mesh** (vertices, surface samples or triangle centres) and **Surface from points** (a triangle mesh from a small set of points).
+
+**Surfaces from point clouds** (the Points to surface toolbar). Large scans are worked out in the background, so the window does not freeze.
+
+1. **Remove outliers**: removes points that are much farther from their neighbours than the others (noise). Set the **Neighbours** and the **Standard deviations** (smaller removes more); the count is in the **Removed** property.
+2. **Voxel downsample**: cuts space into small cubes and replaces the points in each by their average (colours too). A **Voxel size** of 0 means twice the point spacing.
+3. **Estimate normals**: finds a normal at every point from the plane its nearest neighbours lie in, then passes the direction from neighbour to neighbour so they all face one way (outward by default). They show as short green lines in the 3D view; **Flip normals** turns them inward.
+4. **Ball-pivoting surface**: rolls a ball over the points and makes a triangle wherever it rests on three of them, so the mesh passes through the points themselves. A **Ball radius** of 0 picks it from the point spacing (a small, a middle and a large ball in turn); add **Larger radii** to fill more holes. Sparse places stay open; the **Open edges** property counts what is left.
+5. **Closed surface (Poisson)**: solves, on a grid, for a function that tells inside from outside using the points and their normals, and turns its boundary into a mesh. The result is always closed, without holes. **Depth** is the resolution (the longest side cut into 2^depth cells: 5 is quick and coarse, 7 fine and slow), **Screening** how closely the surface keeps to the points (0 is smoother), and **Trim sparse parts** (%) cuts away faces made where there are no points (the mesh is then no longer closed).
+
+A cloud without normals can go straight into the surface commands: its normals are found first. Carry on with the mesh in the Mesh workbench (decimate, smooth, convert to shape).
 
 ### Assembly
 
@@ -293,11 +305,16 @@ Drawing pages with projections, sections, dimensions and annotations from the 3D
 ![A drawing page](images/en/wb-techdraw.webp)
 
 - **New drawing page**: paper (A4–A0, Letter), orientation, scale, first or third angle projection and a title block. The title block's title, drawing number, author, date and so on are page properties.
-- **Insert view** (front, top, side, isometric or a custom direction), **Projection group** (top, sides, rear and isometric placed around the front by the projection angle), **Section view** (hatching, cutting line with arrows and letters), **Detail view** (the part inside a circle, enlarged). **Toggle hidden lines**.
+- **Insert view** (front, top, side, isometric or a custom direction), **Projection group** (top, sides, rear and isometric placed around the front by the projection angle), **Section view** (hatching, cutting line with arrows and letters), **Detail view** (the part inside a circle, rectangle or rounded rectangle, enlarged). **Toggle hidden lines**.
 - **Dimensions**: length, horizontal, vertical, radius, diameter and angle. Select edges or vertices in the 3D view and press the command, or pick the tool in the page editor and click vertices, edges and circles of a view. A dimension attached to the model's vertices and edges follows changes of the model. Double-click it to set tolerances, prefix and decimals.
+- **Automatic dimensions**: select a view and press it (on a projection group it does every view) to add the overall size (once per direction), hole diameters (each size once, "4×⌀8" when it repeats), fillet and arc radii, and hole positions from the left and bottom edges. Hole positions are **Baseline** (all from one edge) or **Chain** (one after the other). The dimensions go outside the view without overlapping, and follow model changes like dimensions placed by hand. Pressing it again does not add dimensions that are already there.
+- **Dimensions on a section's cut**: a dimension made by clicking the cut outline of a section view (the edges and corners of the hatched face) follows the model too. When a model change removes that edge, the dimension keeps its last value and shows a red warning mark in the editor (not in exported files).
+- **Align views**: select two or more views and press **Align views horizontally** (same height) or **Align views vertically** (same column): they line up with the first one and stay locked in line. They follow it when it moves, and a locked view moves only along its line. **Unlock view alignment** frees them.
 - **Annotations**: text, balloons (five shapes), leader lines, centre lines, face hatch (pick faces, or click an area and press Enter), surface finish, weld and datum symbols, bill of materials.
 - In the page editor: zoom with the wheel; pan by dragging the background, with the middle button or with Alt+drag; drag views and annotations to move them (one undo step each); F fits the page; Esc cancels a tool.
-- **Export page as SVG**, **DXF** or **PDF**, and **Print page** (Ctrl+P too). A page with Korean text is written to PDF as a high-resolution picture.
+- While you drag a view, an orange guide shows when it lines up with another view's centre, and it snaps there (hold Shift while dragging to move it freely). Dragging the front view of a projection group moves the whole group; its other views move only along their projection line (views above and below move up and down, side views move across), so they stay aligned.
+- A selected leader or centre line shows a small square handle on each point. Drag a handle to move that point (one undo step), double-click a leader's segment to add a point, and click a handle then press Delete to remove that point (a leader keeps at least two).
+- **Export page as SVG**, **DXF** or **PDF**, and **Print page** (Ctrl+P too). The PDF keeps lines and text as vectors. In the desktop app, Korean text is drawn as glyph outlines from a Korean system font; the web build writes such a page as a high-resolution picture.
 
 ### CAM
 

@@ -13,6 +13,7 @@ import { subShapes } from '../cad/kernel.js';
 import { projectView, VIEW_CAMERAS } from '../cad/drawing.js';
 import {
   PAPER_NAMES, pathsToUV, boxOf, dot3, unit3, toUV, clipPolylineCircle, circleThrough, dist2, sub2, lineAngle, add2, unit2,
+  DETAIL_BOUNDARIES, detailBoundary, clipPolylineConvex, insideConvex,
 } from './techdraw-geom.js';
 
 export const ORIENTATIONS = ['Front', 'Top', 'Right', 'Left', 'Rear', 'Bottom', 'Isometric', 'Custom'];
@@ -93,7 +94,11 @@ function viewRefs(R, parts, basis) {
           if (dist2(a, b) > 1e-6) lines.push({ obj: name, sub: `Edge${i + 1}`, a, b });
         } else if (e.geomType === 'CIRCLE') {
           const ci = edgeCircle(e);
-          if (ci && Math.abs(dot3(unit3(ci.n) ?? [0, 0, 1], basis.dir)) > 0.999) circles.push({ obj: name, sub: `Edge${i + 1}`, c: toUV(ci.c, basis), r: ci.r });
+          if (ci && Math.abs(dot3(unit3(ci.n) ?? [0, 0, 1], basis.dir)) > 0.999) {
+            const a = toUV(e.startPoint.toTuple(), basis); const b = toUV(e.endPoint.toTuple(), basis);
+            const full = dist2(a, b) < 1e-6;
+            circles.push({ obj: name, sub: `Edge${i + 1}`, c: toUV(ci.c, basis), r: ci.r, full, ...(full ? {} : { mid: toUV(e.pointAt(0.5).toTuple(), basis) }) });
+          }
         }
       } catch { /* skip that edge */ }
     });
@@ -114,7 +119,25 @@ export function projectParts(R, parts, camera, { section = null, refs = true } =
   const out = { visible, hidden, box, center: [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2], basis: { dir: basis.dir, x: basis.x, y: basis.y } };
   if (p.section) out.cut = (p.section.triangles ?? []).map((t) => [t[0], -t[1], t[2], -t[3], t[4], -t[5]]);
   Object.assign(out, refs ? viewRefs(R, parts, out.basis) : { verts: [], lines: [], circles: [] });
+  if (p.section?.edges) out.cutRefs = cutRefs(p.section.edges);
   return out;
+}
+
+/**
+ * The cut outline of a section as references: { verts: [{ sub: 'CutVertexN', uv }], lines: [{ sub: 'CutEdgeN', a, b }],
+ * circles: [{ sub: 'CutEdgeN', c, r, full }] }. N counts the cut faces' edges (and their distinct end points) in the
+ * order the kernel gives them, so a dimension on the cut outline finds its edge again after the model changes.
+ */
+export function cutRefs(edges) {
+  const verts = []; const lines = []; const circles = [];
+  const vertex = (p) => { if (!verts.some((v) => dist2(v.uv, p) < 1e-6)) verts.push({ sub: `CutVertex${verts.length + 1}`, uv: p }); };
+  edges.forEach((e, i) => {
+    const sub = `CutEdge${i + 1}`;
+    if (e.kind === 'line') lines.push({ sub, a: e.a, b: e.b });
+    else if (e.kind === 'circle') circles.push({ sub, c: e.c, r: e.r, full: e.full, ...(e.full ? {} : { mid: e.mid }) });
+    if (e.kind !== 'other' || dist2(e.a, e.b) > 1e-9) { vertex(e.a); if (dist2(e.a, e.b) > 1e-6) vertex(e.b); }
+  });
+  return { verts, lines, circles };
 }
 
 // ───────────────────────── shared properties
@@ -126,6 +149,11 @@ const SCALE_PROPS = (defaultType = 'Page') => [
 const POS_PROPS = (x = 100, y = 100) => [
   P('X', 'length', x, { group: 'Position', ko: 'X (용지)', en: 'X (page)' }),
   P('Y', 'length', y, { group: 'Position', ko: 'Y (용지)', en: 'Y (page)' }),
+];
+/** Keeps a lone view in line with another view: its X (vertical) or Y (horizontal) follows the base's. */
+const ALIGN_PROPS = [
+  P('AlignTo', 'link', null, { group: 'Position', ko: '맞출 뷰', en: 'Aligned with', linkTypes: ['td.view', 'td.projGroup', 'td.section', 'td.detail'] }),
+  P('AlignMode', 'enum', 'None', { group: 'Position', options: ['None', 'Horizontal', 'Vertical'], optionLabels: { None: { ko: '없음', en: 'None' }, Horizontal: { ko: '가로 (같은 높이)', en: 'Horizontal (same height)' }, Vertical: { ko: '세로 (같은 가로 위치)', en: 'Vertical (same column)' } }, ko: '정렬 고정', en: 'Alignment lock' }),
 ];
 const LINE_PROPS = [
   P('Color', 'color', '#000000', { group: 'Style', ko: '색', en: 'Color' }),
@@ -178,6 +206,7 @@ defineType('td.view', {
     ...SCALE_PROPS(),
     ...POS_PROPS(),
     P('Rotation', 'angle', 0, { group: 'Position', ko: '회전', en: 'Rotation' }),
+    ...ALIGN_PROPS,
     P('HardHidden', 'bool', false, { group: 'Lines', ko: '숨은선 보이기', en: 'Show hidden lines' }),
     P('CenterMarks', 'bool', true, { group: 'Lines', ko: '원 중심 표시', en: 'Centre marks' }),
     P('Caption', 'string', '', { group: 'Drawing view', ko: '캡션', en: 'Caption' }),
@@ -208,6 +237,7 @@ defineType('td.projGroup', {
     ...SCALE_PROPS(),
     ...POS_PROPS(),
     P('Spacing', 'length', 15, { group: 'Position', min: 0, ko: '뷰 간격', en: 'Spacing' }),
+    P('SubOffsets', 'data', {}, { group: 'Position', ko: '뷰별 이동 (투상 방향으로만)', en: 'Moved views (along their projection line only)' }),
     P('HardHidden', 'bool', false, { group: 'Lines', ko: '숨은선 보이기', en: 'Show hidden lines' }),
     P('CenterMarks', 'bool', true, { group: 'Lines', ko: '원 중심 표시', en: 'Centre marks' }),
   ],
@@ -247,6 +277,7 @@ defineType('td.section', {
     P('ShowCutLine', 'bool', true, { group: 'Section', ko: '절단선 보이기', en: 'Show cutting line' }),
     ...SCALE_PROPS(),
     ...POS_PROPS(250, 100),
+    ...ALIGN_PROPS,
     P('HardHidden', 'bool', false, { group: 'Lines', ko: '숨은선 보이기', en: 'Show hidden lines' }),
   ],
   onOpen: openPageOf,
@@ -259,6 +290,11 @@ defineType('td.section', {
     const plane = sectionPlane(bp, obj.props.Direction, obj.props.Offset);
     const parts = sourceShapes(ctx, base.props.Source);
     const view = projectParts(ctx.R, parts, null, { section: plane });
+    // The cut outline's edges and corners: picks on them make dimensions that follow the cut (see resolveRefs).
+    const cut = view.cutRefs ?? { verts: [], lines: [], circles: [] };
+    view.verts = [...view.verts, ...cut.verts.map((v) => ({ obj: obj.name, ...v }))];
+    view.lines = [...view.lines, ...cut.lines.map((l) => ({ obj: obj.name, ...l }))];
+    view.circles = [...view.circles, ...cut.circles.map((c) => ({ obj: obj.name, ...c }))];
     return { td: { kind: 'section', views: { Main: view }, plane, base: base.name } };
   },
 });
@@ -280,10 +316,15 @@ defineType('td.detail', {
     P('BaseSub', 'string', '', { group: 'Detail', ko: '기준 하위 뷰', en: 'Base sub-view' }),
     P('AnchorU', 'float', 0, { group: 'Detail', ko: '중심 U (모델)', en: 'Centre U (model)' }),
     P('AnchorV', 'float', 0, { group: 'Detail', ko: '중심 V (모델)', en: 'Centre V (model)' }),
+    P('Boundary', 'enum', 'Circle', { group: 'Detail', options: DETAIL_BOUNDARIES, optionLabels: { Circle: { ko: '원', en: 'Circle' }, Rectangle: { ko: '사각형', en: 'Rectangle' }, 'Rounded rectangle': { ko: '둥근 사각형', en: 'Rounded rectangle' } }, ko: '경계 모양', en: 'Boundary' }),
     P('Radius', 'length', 10, { group: 'Detail', min: 0.1, ko: '반지름 (모델)', en: 'Radius (model)' }),
+    P('Width', 'length', 0, { group: 'Detail', min: 0, ko: '사각형 폭 (0 = 반지름×2)', en: 'Rectangle width (0 = 2 × radius)' }),
+    P('Height', 'length', 0, { group: 'Detail', min: 0, ko: '사각형 높이 (0 = 반지름×2)', en: 'Rectangle height (0 = 2 × radius)' }),
+    P('CornerRadius', 'length', 0, { group: 'Detail', min: 0, ko: '모서리 반지름 (0 = 자동)', en: 'Corner radius (0 = automatic)' }),
     P('ScaleFactor', 'float', 2, { group: 'Detail', min: 0.01, max: 100, ko: '배율 (기준 뷰의)', en: 'Scale factor (of the base view)' }),
     P('Reference', 'string', 'B', { group: 'Detail', ko: '상세 기호', en: 'Reference' }),
     ...POS_PROPS(300, 60),
+    ...ALIGN_PROPS,
   ],
   onOpen: openPageOf,
   build: (obj, ctx) => {
@@ -292,12 +333,15 @@ defineType('td.detail', {
     const bp = baseProjection(ctx.result(base.name), obj.props.BaseSub);
     if (!bp) throw new Error('the base view has no projection');
     const c = [Number(obj.props.AnchorU) || 0, Number(obj.props.AnchorV) || 0]; const r = Number(obj.props.Radius) || 1;
-    const clip = (list) => list.flatMap((pl) => clipPolylineCircle(pl, c, r));
-    const inside = (p) => dist2(p, c) <= r + 1e-9;
+    const bound = detailBoundary(obj.props.Boundary, c, { radius: r, width: Number(obj.props.Width) || 0, height: Number(obj.props.Height) || 0, corner: Number(obj.props.CornerRadius) || 0 });
+    const round = bound.kind === 'Circle';
+    const clip = (list) => list.flatMap((pl) => (round ? clipPolylineCircle(pl, c, r) : clipPolylineConvex(pl, bound.poly)));
+    const inside = (p) => (round ? dist2(p, c) <= r + 1e-9 : insideConvex(p, bound.poly, 1e-9));
+    const reach = Math.hypot(bound.w, bound.h) / 2;
     const view = {
-      visible: clip(bp.visible), hidden: clip(bp.hidden), box: { x0: c[0] - r, y0: c[1] - r, x1: c[0] + r, y1: c[1] + r }, center: c, basis: bp.basis,
-      verts: bp.verts.filter((x) => inside(x.uv)), lines: bp.lines.filter((x) => inside(x.a) || inside(x.b)), circles: bp.circles.filter((x) => dist2(x.c, c) < r + x.r),
-      cut: bp.cut, circle: { c, r },
+      visible: clip(bp.visible), hidden: clip(bp.hidden), box: { x0: c[0] - bound.w / 2, y0: c[1] - bound.h / 2, x1: c[0] + bound.w / 2, y1: c[1] + bound.h / 2 }, center: c, basis: bp.basis,
+      verts: bp.verts.filter((x) => inside(x.uv)), lines: bp.lines.filter((x) => inside(x.a) || inside(x.b)), circles: bp.circles.filter((x) => dist2(x.c, c) < reach + x.r),
+      cut: bp.cut, boundary: bound, ...(round ? { circle: { c, r } } : {}),
     };
     return { td: { kind: 'detail', views: { Main: view }, base: base.name } };
   },
@@ -309,6 +353,7 @@ defineType('td.detail', {
 function resolveRefs(ctx, refs, basis) {
   const items = [];
   for (const ref of refs ?? []) {
+    if ((ref.subs ?? []).some((s) => /^Cut(Vertex|Edge)\d+$/.test(s))) { items.push(...resolveCutRefs(ctx, ref)); continue; }
     const r = ctx.doc.results.get(ref.obj);
     if (!r?.shape) throw new Error(`${ref.obj}: no shape`);
     for (const sub of ref.subs ?? []) {
@@ -328,6 +373,25 @@ function resolveRefs(ctx, refs, basis) {
   }
   return items;
 }
+
+/** Items of references to a section's cut outline ({ obj: the section view, subs: ['CutVertexN' | 'CutEdgeN'] }). */
+function resolveCutRefs(ctx, ref) {
+  const view = ctx.doc.results.get(ref.obj)?.td?.views?.Main;
+  const cut = view?.cutRefs;
+  if (!cut) throw new Error(`${ref.obj}: not a section view`);
+  return (ref.subs ?? []).map((sub) => {
+    const v = cut.verts.find((x) => x.sub === sub);
+    if (v) return { kind: 'point', p: v.uv };
+    const l = cut.lines.find((x) => x.sub === sub);
+    if (l) return { kind: 'line', a: l.a, b: l.b };
+    const c = cut.circles.find((x) => x.sub === sub);
+    if (c) return { kind: 'circle', c: c.c, r: c.r };
+    throw new Error(`${ref.obj}.${sub}: missing`);
+  });
+}
+
+/** True when a dimension names a section's cut outline (it then keeps its picked points to fall back on). */
+export const refsOnCut = (refs) => (refs ?? []).some((r) => (r.subs ?? []).some((s) => /^Cut(Vertex|Edge)\d+$/.test(s)));
 
 /** The measured geometry of a dimension from its items: { points, circle?, value }. Throws when it does not fit. */
 export function measure(type, items) {
@@ -386,9 +450,19 @@ defineType('td.dimension', {
     }
     const bp = baseProjection(ctx.result(obj.props.View), obj.props.SubView);
     if (!bp) throw new Error('the view has no projection');
-    const items = obj.props.References?.length ? resolveRefs(ctx, obj.props.References, bp.basis) : (obj.props.Points ?? []).map((p) => ({ kind: 'point', p: [p[0], p[1]] }));
+    const fixed = () => (obj.props.Points ?? []).map((p) => ({ kind: 'point', p: [p[0], p[1]] }));
+    let items; let warning = null;
+    if (!obj.props.References?.length) items = fixed();
+    else {
+      try { items = resolveRefs(ctx, obj.props.References, bp.basis); measure(type, items); } catch (error) {
+        // A dimension on a section's cut outline whose edge is gone: keep the last picked points and say so.
+        if (!refsOnCut(obj.props.References) || (obj.props.Points ?? []).length < 1) throw error;
+        items = fixed(); warning = error.message;
+        ctx.warn?.(ctx.language === 'ko' ? `단면 참조를 잃었습니다: ${error.message}` : `The section reference is lost: ${error.message}`);
+      }
+    }
     const m = measure(type, items);
-    return { td: { kind: 'dim', type, ...m }, value: m.value };
+    return { td: { kind: 'dim', type, ...m, ...(warning ? { warning } : {}) }, value: m.value };
   },
 });
 
