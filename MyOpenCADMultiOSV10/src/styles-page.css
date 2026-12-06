@@ -1,0 +1,85 @@
+/* Technical drawing page editor (src/ui/page-view.js). Theme variables: --bg --surface --surface2 --panel --text --muted
+   --border --accent --accentText --hover. The paper itself stays white with black lines in every theme. */
+.pv-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.pv-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 6px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+  flex-wrap: wrap;
+}
+
+.pv-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.pv-button:hover { background: var(--hover); border-color: var(--border); }
+.pv-button .icon { width: 18px; height: 18px; }
+.pv-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
+.pv-status { margin-left: 8px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+
+.pv-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  cursor: default;
+  background: color-mix(in srgb, var(--bg) 82%, #808080);
+  touch-action: none;
+}
+
+.pv-canvas.pv-picking { cursor: crosshair; }
+.pv-canvas.pv-panning { cursor: grabbing; }
+
+.pv-svg { display: block; width: 100%; height: 100%; user-select: none; }
+.pv-paper { fill: #ffffff; stroke: #9aa0a6; stroke-width: 0.2; }
+.pv-shadow { fill: rgba(0, 0, 0, 0.25); }
+.pv-page text { font-family: Roboto, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+
+.pv-page g.pv-selected polyline,
+.pv-page g.pv-selected polygon[fill="none"],
+.pv-page g.pv-selected circle { stroke: #1a73e8; }
+.pv-page g.pv-selected text,
+.pv-page g.pv-selected polygon:not([fill="none"]) { fill: #1a73e8; }
+.pv-page g[data-owner]:hover:not(.pv-selected):not(.pv-template) polyline { stroke: #5f8fd6; }
+
+.pv-pick { fill: #1a73e8; stroke: #ffffff; }
+.pv-snap { fill: none; stroke: #e8710a; }
+.pv-free { fill: none; stroke: #8a8f98; }
+.pv-hover-line { fill: none; stroke: #e8710a; opacity: 0.8; }
+.pv-pick-line { fill: none; stroke: #1a73e8; stroke-dasharray: 2 1; }
+
+.pv-message {
+  flex: none;
+  padding: 3px 8px;
+  color: var(--danger, #c62828);
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.pv-message[hidden] { display: none; }

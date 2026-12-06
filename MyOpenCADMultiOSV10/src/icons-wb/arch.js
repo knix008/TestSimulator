@@ -1,0 +1,52 @@
+// Icons of the arch workbench group (24x24 stroke drawings in currentColor): the BIM workbench (arch…) and the
+// reverse engineering workbench (rev…).
+const dot = (x, y, r = 1.3) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor"/>`;
+
+export default {
+  // ── BIM
+  archWorkbench: '<path d="M3 21h18"/><path d="M5 21V10l7-6 7 6v11"/><path d="M9.5 21v-6h5v6"/><path d="M8 11h2v2H8zM14 11h2v2h-2z"/>',
+  archWall: '<path d="M3 8l9-4 9 4v8l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v8"/><path d="M6 10.5v4M9 12v4M15 12v4M18 10.5v4" opacity="0.45"/>',
+  archStructure: '<path d="M6 3h6M6 21h6M9 3v18"/><path d="M14 6h7M14 10h7M17.5 6v4"/><path d="M14 18h7" opacity="0.5"/>',
+  archColumn: '<path d="M7 3h10M7 21h10M9.5 3v18M14.5 3v18"/><path d="M6 6h12M6 18h12" opacity="0.5"/>',
+  archBeam: '<path d="M2 8h20M2 16h20M2 8v8M22 8v8"/><path d="M2 10.5h20M2 13.5h20" opacity="0.45"/><path d="M5 16v5M19 16v5" opacity="0.6"/>',
+  archWindow: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M12 3v18M4 12h16"/><path d="M6.5 5.5l3 3M14.5 5.5l3 3" opacity="0.5"/>',
+  archDoor: '<path d="M5 21V3h11v18"/><path d="M3 21h18"/><path d="M16 3l3 2v16" opacity="0.55"/>' + dot(13, 12),
+  archRoof: '<path d="M2 13L12 4l10 9"/><path d="M5 11v9h14v-9"/><path d="M15.5 6.5V4h2.5v4.5" opacity="0.6"/>',
+  archFloor: '<path d="M2 14l10-5 10 5-10 5z"/><path d="M2 14v2l10 5 10-5v-2"/><path d="M7 11.5l10 5M12 9l5 2.5" opacity="0.45"/>',
+  archCeiling: '<path d="M2 6l10-3 10 3-10 3z"/><path d="M2 6v1.5l10 3 10-3V6"/><path d="M6 21V12M18 21V12" opacity="0.5"/><path d="M12 13v4" stroke-dasharray="1.5 1.5"/>',
+  archPanel: '<path d="M4 6l12-3v15L4 21z"/><path d="M16 3l4 2v15l-4-2"/><path d="M7 9l6-1.5M7 13l6-1.5" opacity="0.45"/>',
+  archStairs: '<path d="M3 21v-4h4v-4h4V9h4V5h6"/><path d="M3 21h18V5" opacity="0.5"/>',
+  archRailing: '<path d="M2 8h20"/><path d="M4 8v12M9 8v12M14 8v12M19 8v12"/><path d="M2 20h20" opacity="0.5"/>',
+  archEquipment: '<path d="M3 10h18v3H3z"/><path d="M5 13v7M19 13v7"/><path d="M8 10V5h8v5" opacity="0.55"/>',
+  archSpace: '<path d="M3 5h18v14H3z" stroke-dasharray="3 2"/><path d="M8 12h8M12 8v8" opacity="0.6"/><path d="M6 8l-2-2M18 8l2-2M6 16l-2 2M18 16l2 2"/>',
+  archSite: '<path d="M2 18l5-6 4 3 5-7 6 10z"/><path d="M2 21h20"/>' + dot(17, 5, 1.6),
+  archBuilding: '<path d="M4 21V5l8-3v19M12 9l8 3v9"/><path d="M2 21h20"/><path d="M7 8h2M7 12h2M7 16h2M15 14h2M15 17h2"/>',
+  archLevel: '<path d="M3 7h18M3 17h18"/><path d="M17 3l2 4 2-4M17 13l2 4 2-4"/><path d="M5 10h8M5 14h6" opacity="0.5"/>',
+  archBuildingPart: '<rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1" opacity="0.5"/><rect x="3" y="13" width="18" height="7" rx="1"/>',
+  archAxis: '<path d="M8 8v14M16 8v14" stroke-dasharray="4 2"/><circle cx="8" cy="5" r="3"/><circle cx="16" cy="5" r="3"/>',
+  archGrid: '<path d="M9 7v15M17 7v15M3 13h19M3 20h19" stroke-dasharray="3 2"/><circle cx="9" cy="4" r="2.5"/><circle cx="17" cy="4" r="2.5"/>',
+  archSectionPlane: '<path d="M4 7l10-4v14L4 21z"/><path d="M14 10h7M17.5 6.5L21 10l-3.5 3.5"/><path d="M7 10l4-1.5" opacity="0.5"/>',
+  archCutView: '<path d="M4 9l8-4 8 4v6l-8 4-8-4z" opacity="0.45"/><path d="M2 13h20" stroke-width="2.2"/><path d="M4 13l8 4 8-4"/>',
+  archSchedule: '<rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M3 8h18M9 3v18M3 13h18M3 18h18" opacity="0.7"/>' + dot(6, 5.5, 0.9),
+  archScheduleCsv: '<path d="M4 3h10l4 4v6"/><path d="M4 3v18h7"/><path d="M7 9h7M7 13h5"/><path d="M17 15v6M14.5 18.5L17 21l2.5-2.5"/>',
+  archAddHost: '<path d="M2 6h14v14H2z"/><path d="M6 10h6v10H6z" opacity="0.55"/><path d="M19 3v6M16 6h6"/>',
+  archRemoveHost: '<path d="M2 6h14v14H2z"/><path d="M6 10h6v10H6z" opacity="0.55"/><path d="M16 6h6"/>',
+  archImportIfc: '<path d="M5 21V9l7-5 7 5v12z"/><path d="M12 9v8M9 14l3 3 3-3"/>',
+  archExportIfc: '<path d="M5 21V9l7-5 7 5v12z"/><path d="M12 17V9M9 12l3-3 3 3"/>',
+  archElement: '<path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/><path d="M7 14h2M15 14h2" opacity="0.5"/>',
+
+  // ── reverse engineering
+  revWorkbench: `<path d="M3 17c3-1 4-6 9-6s6 5 9 6" stroke-dasharray="2 1.6"/><path d="M3 21c3-1 4-6 9-6s6 5 9 6"/>${dot(6, 5)}${dot(11, 3.5)}${dot(17, 5)}${dot(9, 8)}${dot(15, 8)}`,
+  revFit: `<path d="M3 15l9-5 9 5-9 5z"/>${dot(7, 11)}${dot(12, 7)}${dot(17, 11)}${dot(12, 15)}`,
+  revFitPlane: `<path d="M2 15l10-5 10 5-10 5z"/>${dot(6, 9)}${dot(11, 6)}${dot(18, 9.5)}${dot(13, 14)}${dot(8, 15.5)}`,
+  revFitCylinder: `<ellipse cx="12" cy="6" rx="6" ry="2.5"/><path d="M6 6v12a6 2.5 0 0 0 12 0V6"/>${dot(3, 11)}${dot(21, 13)}${dot(3, 16)}${dot(21, 8)}`,
+  revFitSphere: `<circle cx="12" cy="12" r="6.5"/><path d="M5.5 12a6.5 2.5 0 0 0 13 0" opacity="0.5"/>${dot(3, 8)}${dot(21, 10)}${dot(10, 2.5)}${dot(16, 21)}`,
+  revFitCone: `<path d="M12 4l-6 14M12 4l6 14"/><ellipse cx="12" cy="18" rx="6" ry="2.2"/>${dot(6, 9)}${dot(18, 10)}${dot(3, 15)}${dot(21, 15)}`,
+  revBSpline: `<path d="M3 16c3-8 6-10 9-6s6 2 9-6"/><path d="M3 20c3-6 6-8 9-4s6 1 9-5" opacity="0.5"/>${dot(4, 9)}${dot(9, 6)}${dot(15, 13)}${dot(20, 6)}`,
+  revMeshToShape: '<path d="M2 18L7 6l5 12z"/><path d="M4.5 12h5M7 6v12" opacity="0.6"/><path d="M13 12h3M15 10l2 2-2 2"/><path d="M18 8l3 2v6l-3 2-3-2v-1"/>',
+  revSegment: '<path d="M3 18L12 3l9 15z"/><path d="M7.5 10.5h9M12 3v15" opacity="0.5"/><path d="M3 18l4.5-7.5L12 18z" fill="currentColor" opacity="0.35"/><path d="M12 18l4.5-7.5L21 18z" fill="currentColor" opacity="0.15"/>',
+  revSection: '<path d="M3 18L12 3l9 15z" opacity="0.5"/><path d="M2 9h20M2 14h20" stroke-width="2"/>',
+  revPoints: `<path d="M4 18L12 4l8 14z" opacity="0.4"/>${dot(4, 18)}${dot(12, 4)}${dot(20, 18)}${dot(8, 11)}${dot(16, 11)}${dot(12, 18)}`,
+  revReconstruct: `<path d="M4 17l5-6 5 4 6-7" /><path d="M4 17l10-2M9 11l5 4M14 15l6-7" opacity="0.5"/>${dot(4, 17)}${dot(9, 11)}${dot(14, 15)}${dot(20, 8)}`,
+  revReport: '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path d="M8 17l2-4 2 2 3-6"/>',
+};

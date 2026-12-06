@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# Installers (npm run build:win / build:mac / build:linux / build:all)
+release/
+/MyOpenCAD-*.exe
+/MyOpenCAD-*.msi
+/MyOpenCAD-*.dmg
+/MyOpenCAD-*.deb
+/MyOpenCAD-*.rpm
+/MyOpenCAD-*.AppImage
+
+# Videos (npm run tutorial:video → MyOpenCAD-Tutorial.mp4)
+#*.mp4
+
+# Test runs (npm test)
+test-results/
+*.log
+
+# Editors and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+
+# Local database servers for the integration tests (credentials stay on this machine)
+test/db.local.json

@@ -1,0 +1,23 @@
+MyMechanics — third-party software
+
+This application includes the following open-source packages. Their licence texts are in this folder.
+Packages under the LGPL (OpenCASCADE via replicad-opencascadejs) are loaded from separate files (a WebAssembly module) and can be replaced.
+
+@fontsource/roboto 5.3.0 — OFL-1.1 — https://fontsource.org/fonts/roboto
+  fontsource-roboto.LICENSE.txt
+@tauri-apps/api 2.12.5 — Apache-2.0 OR MIT — https://github.com/tauri-apps/tauri#readme
+  tauri-apps-api.LICENSE-APACHE-2.0.txt, tauri-apps-api.LICENSE-MIT.txt
+@tauri-apps/plugin-dialog 2.8.4 — MIT OR Apache-2.0
+  tauri-apps-plugin-dialog.LICENSE.spdx.txt
+manifold-3d 3.5.5 — Apache-2.0 — https://github.com/elalish/manifold#readme
+  manifold-3d.LICENSE.txt
+opencascade.js 2.0.0-beta.b5ff984 — LGPL-2.1-only
+  opencascade.js.LICENSE.txt
+opentype.js 2.0.0 — MIT
+  opentype.js.LICENSE.txt
+replicad 1.2.1 — MIT — https://replicad.xyz
+  replicad.LICENSE.txt
+replicad-opencascadejs 1.2.1 — LGPL-2.1-only
+  replicad-opencascadejs.LICENSE.txt
+three 0.187.0 — MIT — https://threejs.org/
+  three.LICENSE.txt

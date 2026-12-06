@@ -1,0 +1,176 @@
+// Words for the property editor: the names of property groups ("Linear pattern") and of enum choices
+// ("TwoDistances", "H_Axis") in Korean and English. Korean comes from the dictionaries below (every group and
+// choice the workbenches define is listed, test/unit/propwords.test.js checks that); English humanizes the id
+// ("TwoDistances" → "Two distances", "H_Axis" → "H axis", "ObjectXY" → "Object XY") with a few overrides.
+// A property's own optionLabels still win over these (props.js / task.js look there first).
+
+/** Property group names in Korean (the ids are already English words). */
+const GROUP_KO = {
+  Base: '기본', Display: '표시', 'Object style': '객체 모양', Selection: '선택', Attachment: '부착', Sketch: '스케치', Data: '데이터',
+  // Part primitives and features
+  Box: '상자', Cylinder: '원기둥', Sphere: '구', Cone: '원뿔', Torus: '토러스', Tube: '관', Prism: '각기둥', Wedge: '쐐기',
+  Ellipsoid: '타원체', Plane: '평면', Polygon: '다각형', Circle: '원', Ellipse: '타원', Line: '선', Point: '점', Helix: '나선',
+  Spiral: '소용돌이선', Boolean: '불리언', Section: '단면', Compound: '복합체', Extrude: '돌출', Revolve: '회전', Mirror: '대칭',
+  Fillet: '모깎기', Chamfer: '모따기', Loft: '로프트', Sweep: '스윕', Offset: '오프셋', Thickness: '두께', Refine: '정리',
+  Scale: '축척', Ruled: '룰드 곡면', Face: '면', Reverse: '뒤집기', Shape: '형상',
+  // Part design
+  Body: '몸체', 'Part Design': '파트 설계', Draft: '구배', Transformation: '변환', Mirrored: '대칭 복사', 'Linear pattern': '선형 패턴',
+  'Polar pattern': '원형 패턴', 'Multi transform': '다중 변환', Datum: '기준 요소', Binder: '형상 바인더', Clone: '복제', Pad: '패드',
+  Direction: '방향', Pocket: '포켓', Revolution: '회전 돌출', Groove: '회전 홈', Hole: '구멍', 'Drill point': '드릴 끝',
+  'Hole cut': '구멍 머리 가공', Thread: '나사', Taper: '테이퍼', Pipe: '파이프',
+  // Spreadsheet, mesh, CSG, points
+  Spreadsheet: '스프레드시트', Mesh: '메시', Cube: '정육면체', Tessellation: '삼각형 분할', Conversion: '변환', Decimate: '단순화',
+  Smooth: '매끄럽게', 'Fill holes': '구멍 메우기', Components: '구성 요소', Sections: '단면들', Curvature: '곡률', CSG: 'CSG',
+  Output: '출력', Resize: '크기 조절', Points: '점군',
+  // Draft (2D drafting)
+  Grid: '격자', Style: '스타일', Dimension: '치수', Label: '라벨', Hatch: '해치', Array: '배열', Orthogonal: '직교 배열',
+  Polar: '극좌표 배열', Circular: '원형 배열', '2D view': '2D 뷰', Layer: '레이어', 'Working plane': '작업 평면',
+  // Surface
+  Filling: '채우기', Extend: '연장', 'Blend curve': '연결 곡선', Sew: '꿰매기', Projection: '투영', 'Cut faces': '면 자르기',
+  // Architecture
+  Wall: '벽', IFC: 'IFC', Structure: '구조', Window: '창', Door: '문', Roof: '지붕', Slab: '슬래브', Ceiling: '천장', Panel: '패널',
+  Stairs: '계단', Result: '결과', Railing: '난간', Equipment: '설비', Space: '공간', Site: '대지', Building: '건물', Level: '층',
+  'Building part': '건물 부분', Axis: '축', 'Axis system': '축 체계', Schedule: '일람표', Element: '요소',
+  // Reverse engineering
+  Fit: '맞춤', Region: '영역', Surface: '곡면', Segmentation: '분할', Reconstruction: '재구성',
+  // Assembly
+  Assembly: '조립품', Part: '부품', Joint: '조인트', 'Exploded view': '분해도', Interference: '간섭',
+  // Technical drawing
+  Page: '페이지', Template: '양식', 'Title block': '표제란', 'Drawing view': '도면 뷰', Position: '위치', Lines: '선',
+  Detail: '상세도', Format: '형식', Tolerance: '공차', Annotation: '주석', Balloon: '풍선', Target: '대상', Leader: '지시선',
+  'Centre line': '중심선', Symbol: '기호', Table: '표',
+  // Machining
+  Job: '작업', Stock: '소재', Setup: '설정', Heights: '높이', Machine: '기계', Tool: '공구', Feeds: '이송', Operation: '가공',
+  Depths: '깊이', Pattern: '패턴', Tabs: '탭', Drilling: '드릴링', Engrave: '각인', Dressup: '경로 보정', Ramp: '경사 진입',
+  Lead: '진입·진출', Simulation: '시뮬레이션',
+  // FEM and materials
+  Analysis: '해석', Material: '재료', 'Custom values': '사용자 값', Constraint: '구속 조건', Displacement: '변위', Force: '힘',
+  Pressure: '압력', Gravity: '중력', Temperature: '온도', 'Heat flux': '열유속', Convection: '대류', Solver: '해석기',
+  Mechanical: '기계적 성질', Thermal: '열적 성질', Appearance: '모양', Assignment: '적용 대상',
+  // Inspection, robot
+  Deviation: '편차', Check: '검사', Robot: '로봇', Joints: '관절', Kinematics: '기구학', Limits: '한계', Waypoint: '경유점',
+  Trajectory: '궤적',
+};
+
+/** Enum choices in Korean. Values that stay as they are (axes, planes, units, sizes) are in KEEP below. */
+const OPTION_KO = {
+  // Directions, modes, attachment
+  Normal: '법선', Custom: '사용자 지정', custom: '사용자 지정', Transformed: '변형', 'Right corner': '직각 모서리',
+  'Round corner': '둥근 모서리', Arc: '호', Intersection: '교차', Deactivated: '사용 안 함', FlatFace: '평평한 면',
+  ObjectXY: '객체 XY', EqualDistance: '같은 거리', TwoDistances: '두 거리', DistanceAndAngle: '거리와 각도', Skin: '외피',
+  Pipe: '파이프', RectoVerso: '양면', H_Axis: '가로 축', V_Axis: '세로 축', N_Axis: '법선 축', Reference: '참조',
+  OverallLength: '전체 길이', Offset: '간격', ThreePoints: '세 점', TwoPoints: '두 점', Edge: '모서리', PlaneNormal: '평면 법선',
+  Origin: '원점', Vertex: '꼭짓점', Center: '가운데', Fuse: '합치기', Cut: '빼기', Common: '공통 부분',
+  // Pad, pocket, revolution, hole
+  Length: '길이', TwoLengths: '두 길이', ThroughAll: '관통', UpToFirst: '첫 면까지', UpToLast: '마지막 면까지',
+  UpToFace: '지정한 면까지', Angle: '각도', TwoAngles: '두 각도', Dimension: '치수', Flat: '평평하게', Angled: '각진 끝',
+  None: '없음', Counterbore: '카운터보어', Countersink: '카운터싱크',
+  // Pipe, helix
+  Standard: '표준', Frenet: '프레네', 'pitch-height': '피치와 높이', 'pitch-turns': '피치와 회전수', 'height-turns': '높이와 회전수',
+  // Mesh, CSG, points
+  Union: '합집합', Difference: '차집합', Laplace: '라플라스', Taubin: '타우빈', Mean: '평균', Gaussian: '가우스', Maximum: '최대',
+  Minimum: '최소', Absolute: '절댓값', Solid: '솔리드', Mesh: '메시', Sampled: '표본 추출', Vertices: '꼭짓점 전체',
+  Centroids: '중심점',
+  // Draft
+  inscribed: '내접', circumscribed: '외접', 'Top-Left': '위 왼쪽', 'Top-Center': '위 가운데', 'Top-Right': '위 오른쪽',
+  'Middle-Left': '가운데 왼쪽', 'Middle-Center': '정가운데', 'Middle-Right': '가운데 오른쪽', 'Bottom-Left': '아래 왼쪽',
+  'Bottom-Center': '아래 가운데', 'Bottom-Right': '아래 오른쪽', Left: '왼쪽', Right: '오른쪽', Arrow: '화살표', Tick: '사선',
+  Name: '이름', Label: '라벨', Area: '면적', Volume: '부피', Position: '위치', Lines: '선', Cross: '십자', ortho: '직교',
+  polar: '극좌표', circular: '원형', 'Individual faces': '개별 면', Cutlines: '절단선', Cutfaces: '절단면', Dashed: '파선',
+  Dotted: '점선', Dashdot: '일점 쇄선',
+  // Surface
+  Auto: '자동', Start: '시작', End: '끝', All: '전체', Inside: '안쪽', Outside: '바깥쪽',
+  // Architecture
+  Column: '기둥', Beam: '보', Rectangular: '직사각형', Round: '원형 봉', Tube: '원형 관', Fixed: '고정', Casement: '여닫이',
+  Sliding: '미닫이', Single: '외짝', Double: '양짝', Middle: '중간', Box: '상자', Table: '탁자', Chair: '의자', Bed: '침대',
+  Cabinet: '수납장', Desk: '책상', Numbers: '숫자', Letters: '문자', Walls: '벽', Openings: '개구부', Structure: '구조',
+  Slabs: '슬래브', Spaces: '공간', Other: '기타',
+  // Reverse engineering
+  Plane: '평면', Cylinder: '원기둥', Sphere: '구', Cone: '원뿔',
+  // Assembly joints
+  fixed: '고정', revolute: '회전', cylindrical: '원통', slider: '슬라이더', ball: '볼', planar: '평면', distance: '거리',
+  parallel: '평행', perpendicular: '수직', angle: '각도',
+  // Technical drawing
+  Letter: '레터', Landscape: '가로', Portrait: '세로', 'First angle': '제1각법', 'Third angle': '제3각법', 'Title block': '표제란',
+  'Frame only': '테두리만', Front: '정면', Top: '위', Rear: '뒤', Bottom: '아래', Isometric: '등각', Page: '페이지 기준',
+  Automatic: '자동', Up: '위', Down: '아래', Distance: '거리', DistanceX: '가로 거리', DistanceY: '세로 거리', Radius: '반지름',
+  Diameter: '지름', Circle: '원', Rectangle: '직사각형', Triangle: '삼각형', Hexagon: '육각형', Dot: '점',
+  'Between lines': '두 선 사이', Points: '점', SurfaceFinish: '표면 거칠기', SurfaceMachined: '제거 가공',
+  SurfaceNoRemoval: '제거 가공 금지', WeldFillet: '필릿 용접', WeldSquare: 'I형 맞대기 용접', WeldV: 'V형 용접', Datum: '데이텀',
+  // Machining
+  box: '직육면체', cylinder: '원기둥', stockTopCenter: '소재 윗면 중심', stockTopCorner: '소재 윗면 모서리',
+  stockBottomCorner: '소재 아랫면 모서리', model: '모델 원점', inch: '인치', generic: '일반', hobby: '취미용',
+  printer: '프린터 방식', endmill: '엔드밀', bullnose: '불노즈', drill: '드릴', chamfer: '모따기', vbit: 'V 비트',
+  outside: '바깥쪽', inside: '안쪽', climb: '하향 절삭', conventional: '상향 절삭', offset: '오프셋', zigzag: '지그재그',
+  dropCutter: '드롭 커터', waterline: '등고선', internal: '암나사', external: '수나사', right: '오른쪽', left: '왼쪽',
+  // FEM
+  Library: '라이브러리', 'Material object': '재료 객체', Static: '정적', Frequency: '고유 진동수', Thermal: '열',
+  Bonded: '접착', Contact: '접촉', 'von Mises stress': '폰 미제스 응력', Displacement: '변위', 'Displacement X': '변위 X',
+  'Displacement Y': '변위 Y', 'Displacement Z': '변위 Z', 'Max principal stress': '최대 주응력',
+  'Min principal stress': '최소 주응력', 'Safety factor': '안전율', Temperature: '온도', 'Mode shape': '모드 형상',
+  // Robot
+  generic6: '일반 6축', compact6: '소형 6축', joint: '관절 이동', linear: '직선 이동',
+  // View
+  'Flat Lines': '면과 선', Shaded: '음영', Wireframe: '와이어프레임',
+};
+
+/** Length units shown as they are in both languages. */
+const UNITS = new Set(['mm', 'cm', 'm', 'in', 'ft', 'um', 'µm', 'km', 'yd', 'mil']);
+
+/**
+ * Choices that stay as they are in both languages: single letters and axis/plane names (X, XY, I, H …),
+ * all-capital ids with digits (A4, IFC4, IFC2X3, C0, G1), thread sizes (M6, M1.6) and units.
+ */
+export const isKeptAsIs = (value) => {
+  const s = String(value);
+  return UNITS.has(s) || /^[A-Z]{1,3}$/.test(s) || /^[A-Z][A-Z0-9.]*\d[A-Z0-9.]*$/.test(s);
+};
+
+/** English labels where humanizing the id reads wrong. */
+const OPTION_EN = {
+  'von Mises stress': 'von Mises stress', generic6: 'Generic 6-axis', compact6: 'Compact 6-axis', vbit: 'V-bit',
+  endmill: 'End mill', Cutlines: 'Cut lines', Cutfaces: 'Cut faces', Dashdot: 'Dash-dot', RectoVerso: 'Both sides',
+  ortho: 'Orthogonal', FlatFace: 'Flat face', H_Axis: 'Horizontal axis', V_Axis: 'Vertical axis', N_Axis: 'Normal axis',
+  'pitch-height': 'Pitch and height', 'pitch-turns': 'Pitch and turns', 'height-turns': 'Height and turns',
+  DistanceX: 'Horizontal distance', DistanceY: 'Vertical distance', 'Middle-Center': 'Middle center',
+  model: 'Model origin', stockTopCenter: 'Stock top center', stockTopCorner: 'Stock top corner',
+  stockBottomCorner: 'Stock bottom corner', SurfaceFinish: 'Surface finish (basic)', SurfaceMachined: 'Material removal',
+  SurfaceNoRemoval: 'No material removal', WeldFillet: 'Fillet weld', WeldSquare: 'Square butt weld', WeldV: 'V-groove weld',
+  joint: 'Joint move', linear: 'Linear move',
+};
+
+/** "TwoDistances" → "Two distances", "H_Axis" → "H axis", "ObjectXY" → "Object XY", "Top-Left" → "Top left". */
+export function humanize(value) {
+  const s = String(value);
+  if (isKeptAsIs(s)) return s;
+  const words = s
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .trim()
+    .split(/\s+/);
+  return words
+    .map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w))
+    .join(' ');
+}
+
+const isKo = (lang) => lang === 'ko';
+
+/** A property group's name in the language ('ko' | 'en'); unknown groups show as they are. */
+export function groupName(group, lang) {
+  const g = String(group ?? '');
+  return isKo(lang) ? GROUP_KO[g] ?? g : g;
+}
+
+/** Whether a choice has a word here (a Korean entry or a value kept as it is). */
+export const hasOptionWord = (value) => Object.hasOwn(OPTION_KO, String(value)) || isKeptAsIs(value);
+
+/** An enum choice's name in the language ('ko' | 'en'). */
+export function optionName(value, lang) {
+  const s = String(value ?? '');
+  if (isKo(lang)) return OPTION_KO[s] ?? s;
+  return OPTION_EN[s] ?? humanize(s);
+}
+
+/** The dictionaries, for the tests. */
+export const PROP_WORDS = { GROUP_KO, OPTION_KO, OPTION_EN };

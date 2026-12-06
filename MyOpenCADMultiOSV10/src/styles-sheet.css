@@ -1,0 +1,143 @@
+/* Spreadsheet grid (src/ui/sheet-view.js). Theme variables: --bg --surface --surface2 --panel --text --muted
+   --border --accent --accentText --hover. */
+.sheet-view {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.sheet-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.sheet-bar input {
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.sheet-bar input:focus { border-color: var(--accent); }
+.sheet-address { width: 72px; text-align: center; font-weight: 600; }
+.sheet-alias { width: 120px; }
+.sheet-fx { color: var(--muted); font-style: italic; padding: 0 2px; user-select: none; }
+.sheet-formula { flex: 1; min-width: 80px; font-family: Consolas, "D2Coding", monospace !important; }
+
+.sheet-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface);
+}
+
+.sheet-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  width: max-content;
+  user-select: none;
+}
+
+.sheet-grid col.sheet-col-head { width: 48px; }
+
+.sheet-grid th,
+.sheet-grid td {
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sheet-grid th {
+  position: relative;
+  background: var(--surface2);
+  color: var(--muted);
+  font-weight: 500;
+  text-align: center;
+}
+
+.sheet-grid thead th { position: sticky; top: 0; z-index: 2; }
+.sheet-grid th.sheet-rowhead { position: sticky; left: 0; z-index: 1; }
+.sheet-grid th.sheet-corner { position: sticky; top: 0; left: 0; z-index: 3; }
+.sheet-grid th.sheet-head-on { background: var(--hover); color: var(--text); }
+
+.sheet-cell { background: var(--surface); color: var(--text); cursor: cell; }
+.sheet-cell.sheet-num { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-cell.sheet-error { color: #d93025; font-weight: 600; }
+.sheet-cell.sheet-aliased { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+.sheet-cell.sheet-selected { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+.sheet-cell.sheet-current { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.sheet-col-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 5px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 4;
+}
+
+.sheet-row-resize {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 4px;
+  cursor: row-resize;
+  z-index: 4;
+}
+
+/* The editor sits over the current cell: invisible while navigating (it takes the keys and the clipboard). */
+.sheet-editor {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 2px 4px;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  line-height: 18px;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  outline: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sheet-editor.sheet-editing {
+  opacity: 1;
+  pointer-events: auto;
+  min-width: 120px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.sheet-message {
+  padding: 8px 12px;
+  color: var(--muted);
+}
+.sheet-message[hidden] { display: none; }

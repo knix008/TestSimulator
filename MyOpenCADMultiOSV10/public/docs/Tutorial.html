@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyOpenCAD scripts/build-docs.mjs" />
+<title>MyOpenCAD 튜토리얼</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyOpenCAD <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="Tutorial.en.html" hreflang="en"><svg class="flag" viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <clipPath id="flag-uk-clip"><path d="M0 0v30h60V0z"/></clipPath>
+  <clipPath id="flag-uk-diag"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath>
+  <g clip-path="url(#flag-uk-clip)">
+    <path d="M0 0v30h60V0z" fill="#012169"/>
+    <path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6"/>
+    <path d="M0 0l60 30m0-30L0 30" clip-path="url(#flag-uk-diag)" stroke="#C8102E" stroke-width="4"/>
+    <path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/>
+    <path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6"/>
+  </g>
+</svg><span>English</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="목차"><p class="toc-title">목차</p><ul><li class="h2"><a href="#1-새-문서와-워크벤치">1. 새 문서와 워크벤치</a></li><li class="h2"><a href="#2-스케치-그리기">2. 스케치 그리기</a></li><li class="h2"><a href="#3-구속과-치수">3. 구속과 치수</a></li><li class="h2"><a href="#4-패드">4. 패드</a></li><li class="h2"><a href="#5-포켓으로-구멍-뚫기">5. 포켓으로 구멍 뚫기</a></li><li class="h2"><a href="#6-모깎기">6. 모깎기</a></li><li class="h2"><a href="#7-저장과-내보내기">7. 저장과 내보내기</a></li><li class="h2"><a href="#8-같은-모양을-csg-스크립트로">8. 같은 모양을 CSG 스크립트로</a></li><li class="h2"><a href="#9-표로-치수-정하기">9. 표로 치수 정하기</a></li><li class="h2"><a href="#다음-단계">다음 단계</a></li></ul></nav>
+<main>
+<h1 id="myopencad-튜토리얼">MyOpenCAD 튜토리얼</h1>
+<p>이 튜토리얼에서는 구멍이 뚫리고 모서리가 둥근 받침판을 처음부터 만들어 봅니다. 스케치를 그리고, 구속으로 치수를 정하고, 패드·포켓·모깎기로 입체를 만든 뒤 저장하고 STEP 으로 내보냅니다. 마지막으로 같은 모양을 CSG 스크립트로 쓰는 방법과 스프레드시트로 치수를 다루는 방법을 봅니다. 30분쯤 걸립니다.</p>
+<p>화면과 기능 전체 설명은 <a href="UsersGuide.html">사용 설명서</a>에 있습니다. 프로그램 안의 <strong>따라 하기</strong>(F11)는 같은 내용을 프로그램이 직접 보여 주는 둘러보기입니다.</p>
+<h2 id="1-새-문서와-워크벤치">1. 새 문서와 워크벤치 <a class="anchor" href="#1-새-문서와-워크벤치" aria-hidden="true">#</a></h2>
+<ol><li>시작 화면의 <strong>새로 만들기 › 파트 디자인</strong>을 누릅니다. (또는 Ctrl+N 뒤 도구 모음의 워크벤치 단추에서 <strong>파트 디자인</strong>을 고릅니다.)</li><li>빈 문서가 새 탭으로 열립니다. 왼쪽은 모델 트리, 가운데는 3D 뷰, 오른쪽은 속성 패널입니다.</li></ol>
+<p><img src="images/ko/t-new.webp" alt="새 문서" loading="lazy" /></p>
+<ol start="3"><li>도구 모음의 <strong>바디 만들기</strong>를 누릅니다. 트리에 <code>Body</code> 가 생기고 굵게 표시됩니다. 이제 만드는 형상 특징은 모두 이 바디에 들어갑니다.</li></ol>
+<h2 id="2-스케치-그리기">2. 스케치 그리기 <a class="anchor" href="#2-스케치-그리기" aria-hidden="true">#</a></h2>
+<ol><li><strong>스케치 만들기</strong>를 누릅니다. 아무것도 고르지 않았으므로 왼쪽 작업 패널에 평면을 고르는 칸이 나옵니다. <strong>XY 평면 (위)</strong> 을 고르고 <strong>확인</strong>을 누릅니다.</li></ol>
+<p><img src="images/ko/t-plane.webp" alt="스케치 평면 고르기" loading="lazy" /></p>
+<ol start="2"><li>뷰가 스케치 평면을 정면으로 보고, 도구 모음이 스케처 도구로 바뀝니다.</li><li><strong>직사각형</strong>(사각형 묶음의 첫 도구)을 고르고 3D 뷰에서 한 모서리를 누른 뒤 반대 모서리를 누릅니다. 네 선과 함께 모서리의 일치, 위·아래 선의 수평, 양옆 선의 수직 구속이 자동으로 걸립니다.</li></ol>
+<p><img src="images/ko/t-sketch.webp" alt="사각형을 그린 스케치" loading="lazy" /></p>
+<ol start="4"><li>작업 패널의 <strong>자유도</strong>를 보세요. 아직 4 입니다(사각형의 위치 둘, 가로·세로 크기 둘).</li></ol>
+<h2 id="3-구속과-치수">3. 구속과 치수 <a class="anchor" href="#3-구속과-치수" aria-hidden="true">#</a></h2>
+<ol><li>위쪽 선을 누르고 <strong>수평 거리</strong> 치수를 누릅니다. 값 칸에 <code>60</code> 을 쓰고 Enter 를 누르면 선이 60 mm 가 됩니다.</li><li>왼쪽 선을 고르고 <strong>수직 거리</strong>에 <code>40</code> 을 줍니다.</li><li>원점(가운데의 점)과 사각형의 왼쪽 아래 꼭짓점을 Ctrl 을 누른 채 함께 고르고 <strong>수평 거리</strong> <code>30</code>, 다시 둘을 골라 <strong>수직 거리</strong> <code>20</code> 을 줍니다. 사각형이 원점 가운데에 놓입니다.</li><li>작업 패널의 자유도가 <strong>0</strong> 이 되었습니다. 스케치가 완전 정의되었습니다.</li><li>작업 패널의 <strong>닫기</strong>를 누릅니다. 트리에 <code>Sketch</code> 가 생기고 바디 안에 들어갑니다.</li></ol>
+<blockquote><p>치수 값은 수식으로도 씁니다. 예를 들어 세로 치수를 <code>=60 * 2 / 3</code> 처럼 쓰면 가로가 바뀔 때 따라 바뀌게 만들 수 있습니다.</p></blockquote>
+<h2 id="4-패드">4. 패드 <a class="anchor" href="#4-패드" aria-hidden="true">#</a></h2>
+<ol><li>트리에서 <code>Sketch</code> 를 고르고 <strong>패드</strong>를 누릅니다.</li><li>작업 패널에서 <strong>길이</strong>를 <code>10 mm</code> 로 둡니다. 3D 뷰에 미리보기가 바로 보입니다. <strong>방식</strong>에서 두 길이, 대칭, 끝까지 같은 다른 방식도 볼 수 있습니다.</li></ol>
+<p><img src="images/ko/t-pad.webp" alt="패드" loading="lazy" /></p>
+<ol start="3"><li><strong>확인</strong>을 누르면 60 × 40 × 10 mm 판이 됩니다. 숫자 키 <code>0</code> 으로 등각 보기를 하고, 왼쪽 끌기로 돌려 보세요.</li></ol>
+<h2 id="5-포켓으로-구멍-뚫기">5. 포켓으로 구멍 뚫기 <a class="anchor" href="#5-포켓으로-구멍-뚫기" aria-hidden="true">#</a></h2>
+<ol><li>판의 윗면을 누릅니다. 면이 파랗게 고르기 표시되고 상태 표시줄에 <code>Face6</code> 같은 이름이 보입니다.</li><li><strong>스케치 만들기</strong>를 누르면 이번에는 고른 윗면 위에 스케치가 붙습니다.</li><li><strong>원</strong> 도구로 가운데에 원을 그리고, <strong>지름</strong> 치수로 <code>16</code> 을 줍니다. 원의 중심을 원점과 <strong>일치</strong>시킵니다.</li><li><strong>닫기</strong>로 스케치를 닫고, 그 스케치를 고른 채 <strong>포켓</strong>을 누릅니다.</li><li><strong>방식</strong>을 <strong>끝까지</strong>(관통)로 바꾸고 <strong>확인</strong>을 누릅니다.</li></ol>
+<p><img src="images/ko/t-pocket.webp" alt="포켓" loading="lazy" /></p>
+<h2 id="6-모깎기">6. 모깎기 <a class="anchor" href="#6-모깎기" aria-hidden="true">#</a></h2>
+<ol><li>판의 세로 모서리 네 개를 Ctrl 을 누른 채 차례로 누릅니다.</li><li><strong>모깎기</strong>를 누르고 반지름을 <code>5 mm</code> 로 둡니다. <strong>확인</strong>.</li></ol>
+<p><img src="images/ko/t-fillet.webp" alt="모깎기까지 끝낸 판" loading="lazy" /></p>
+<p>이제 트리에는 <code>Body</code> 안에 <code>Sketch</code>, <code>Pad</code>, <code>Sketch001</code>, <code>Pocket</code>, <code>Fillet</code> 이 쌓여 있습니다. 앞의 특징을 두 번 눌러 값을 바꾸면 뒤의 특징이 모두 그에 맞춰 다시 계산됩니다. 예를 들어 <code>Pad</code> 의 길이를 <code>15 mm</code> 로 바꾸어 보세요. 구멍과 모깎기가 그대로 따라옵니다. Ctrl+Z 로 되돌릴 수 있습니다.</p>
+<h2 id="7-저장과-내보내기">7. 저장과 내보내기 <a class="anchor" href="#7-저장과-내보내기" aria-hidden="true">#</a></h2>
+<ol><li><strong>저장</strong>(Ctrl+S)으로 <code>.myocad</code> 문서를 저장합니다. 모든 특징과 치수가 그대로 남아 나중에 다시 고칠 수 있습니다.</li><li>다른 CAD 프로그램이나 3D 프린터에 줄 때는 <strong>내보내기</strong>(Ctrl+E)를 누르고 형식을 고릅니다.
+<ul><li><strong>STEP</strong>: 정확한 곡면과 이름·색을 담습니다. 다른 CAD 와 주고받을 때 씁니다.</li><li><strong>STL</strong> / <strong>3MF</strong>: 3D 프린터용 삼각형 메시입니다.</li><li><strong>DXF</strong>: 2D 윤곽(스케치·도면)을 줄 때 씁니다.</li></ul></li><li><strong>인쇄</strong>(Ctrl+P)는 지금 3D 뷰 그림을 별도 인쇄 창에서 용지·여백을 골라 인쇄합니다.</li></ol>
+<h2 id="8-같은-모양을-csg-스크립트로">8. 같은 모양을 CSG 스크립트로 <a class="anchor" href="#8-같은-모양을-csg-스크립트로" aria-hidden="true">#</a></h2>
+<p>워크벤치를 <strong>CSG 스크립트</strong>로 바꾸고 <strong>CSG 스크립트 추가</strong>를 누른 뒤, 속성의 <strong>코드</strong>를 다음처럼 바꿉니다.</p>
+<pre><code class="language-scad">difference() {
+  cube([40, 30, 10]);
+  for (x = [10 : 10 : 30])
+    translate([x, 15, -1]) cylinder(h = 12, r = 3, $fn = 32);
+}</code></pre>
+<p><img src="images/ko/t-scad.webp" alt="CSG 스크립트" loading="lazy" /></p>
+<p><code>for</code> 가 구멍 셋을 만들고 <code>difference</code> 가 판에서 뺍니다. 코드 맨 위에 <code>hole_r = 3; // [1:0.5:6]</code> 처럼 변수를 두면 <strong>커스터마이저</strong>에서 슬라이더로 바꿀 수 있습니다. 스크립트는 <code>.scad</code> 파일로 열고 저장할 수 있습니다.</p>
+<h2 id="9-표로-치수-정하기">9. 표로 치수 정하기 <a class="anchor" href="#9-표로-치수-정하기" aria-hidden="true">#</a></h2>
+<ol><li>시작 화면의 예제 <strong>표로 움직이는 상자</strong>를 엽니다.</li><li>트리의 <code>Spreadsheet</code> 를 두 번 눌러 표를 엽니다. 셀마다 <code>length</code>, <code>width</code> 같은 별칭이 붙어 있습니다.</li><li>상자의 속성을 보면 <code>Length</code> 칸이 <code>=Spreadsheet.length</code> 수식입니다(칸 앞에 ƒ).</li><li>표의 값을 바꾸면 상자가 바로 다시 계산됩니다.</li></ol>
+<p><img src="images/ko/t-sheet.webp" alt="표가 정하는 상자" loading="lazy" /></p>
+<h2 id="다음-단계">다음 단계 <a class="anchor" href="#다음-단계" aria-hidden="true">#</a></h2>
+<ul><li>시작 화면의 <strong>예제</strong> 56개를 열어 보세요. 각 예제는 코드로 만들어지며, 트리의 특징을 두 번 눌러 값을 바꿔 볼 수 있습니다.</li><li>사용 설명서의 <a href="UsersGuide.html#워크벤치">워크벤치</a> 장에서 파트·스케처·파트 디자인·CSG 스크립트·드래프트·메시·점 구름과 곡면·건축 BIM·역설계·어셈블리·기술 도면·CAM·FEM·재료·검사·로봇 도구를 모두 볼 수 있습니다.</li><li>콘솔(Ctrl+`)에서 <code>app.create(&#39;part.sphere&#39;)</code> 처럼 스크립트로 모델을 만들고, 매크로로 작업을 기록해 보세요.</li></ul>
+</main>
+</div>
+<footer>MyOpenCAD v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>

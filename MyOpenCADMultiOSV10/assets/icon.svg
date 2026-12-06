@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- MyOpenCAD app icon: a raised 3D teal tile with a shaded machined part — an isometric block with a
+       bored hole and a step — over a dashed sketch grid, with a dimension line under it.
+       The tile sits in the exact centre (112…912 both ways); the border is transparent. Lit softly from
+       above: a thick extruded side, a top light band, an inner shadow at the bottom. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1fb3b8"/>
+      <stop offset="0.55" stop-color="#11808f"/>
+      <stop offset="1" stop-color="#0a4f62"/>
+    </linearGradient>
+    <radialGradient id="faceLight" cx="0.5" cy="0.08" r="0.75">
+      <stop offset="0" stop-color="#9ff3f0" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#9ff3f0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#083a48"/>
+      <stop offset="1" stop-color="#03202b"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f7fb"/>
+      <stop offset="1" stop-color="#c9d3de"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9fb0c2"/>
+      <stop offset="1" stop-color="#7d8fa3"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6a7c91"/>
+      <stop offset="1" stop-color="#4c5d72"/>
+    </linearGradient>
+    <linearGradient id="bore" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c3a4b"/>
+      <stop offset="1" stop-color="#58697d"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-300%" width="160%" height="700%"><feGaussianBlur stdDeviation="22"/></filter>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#001018" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- soft shadow on the ground (inside the transparent border) -->
+  <ellipse cx="512" cy="950" rx="380" ry="34" fill="#022129" opacity="0.5" filter="url(#shadow)"/>
+  <!-- tile: side (thickness), face, light, inner shadow -->
+  <rect x="112" y="136" width="800" height="776" rx="168" fill="url(#side)"/>
+  <rect x="112" y="112" width="800" height="768" rx="168" fill="url(#face)"/>
+  <rect x="112" y="112" width="800" height="768" rx="168" fill="url(#faceLight)"/>
+  <rect x="124" y="124" width="776" height="744" rx="158" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="6"/>
+
+  <!-- sketch grid -->
+  <g stroke="#bff7f4" stroke-opacity="0.22" stroke-width="4" stroke-dasharray="10 14">
+    <path d="M232 260v520M352 240v560M472 230v580M592 230v580M712 240v560M792 260v520"/>
+    <path d="M200 330h624M190 450h644M190 570h644M200 690h624"/>
+  </g>
+
+  <!-- the part: an isometric stepped block with a bored hole -->
+  <g filter="url(#drop)" stroke="#16222f" stroke-width="10" stroke-linejoin="round">
+    <!-- lower step -->
+    <path d="M300 560 L512 682 L724 560 L724 640 L512 762 L300 640 Z" fill="url(#right)"/>
+    <path d="M300 560 L300 640 L512 762 L512 682 Z" fill="url(#left)"/>
+    <path d="M300 560 L512 438 L724 560 L512 682 Z" fill="url(#top)"/>
+    <!-- upper block on the back half -->
+    <path d="M406 499 L512 560 L618 499 L618 379 L512 318 L406 379 Z" fill="url(#right)"/>
+    <path d="M406 379 L406 499 L512 560 L512 440 Z" fill="url(#left)"/>
+    <path d="M406 379 L512 318 L618 379 L512 440 Z" fill="url(#top)"/>
+    <!-- bored hole in the upper face -->
+    <ellipse cx="512" cy="379" rx="52" ry="30" fill="url(#bore)"/>
+  </g>
+
+  <!-- dimension line under the part -->
+  <g stroke="#ffd65a" stroke-width="10" stroke-linecap="round" fill="none">
+    <path d="M300 690 L250 718 M724 690 L774 718"/>
+    <path d="M268 708 L492 837 M532 837 L756 708"/>
+    <path d="M268 708 l34 2 M268 708 l15 30 M756 708 l-34 2 M756 708 l-15 30"/>
+  </g>
+  <circle cx="512" cy="848" r="0" fill="#ffd65a"/>
+</svg>

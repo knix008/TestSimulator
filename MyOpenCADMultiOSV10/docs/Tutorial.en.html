@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyOpenCAD scripts/build-docs.mjs" />
+<title>MyOpenCAD Tutorial</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyOpenCAD <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="Tutorial.html" hreflang="ko"><svg class="flag" viewBox="-36 -24 72 48" aria-hidden="true">
+  <rect x="-36" y="-24" width="72" height="48" fill="#fff"/>
+  <g transform="rotate(-56.31)">
+    <g id="flag-kr-bars"><path id="flag-kr-bar" d="M-6-25H6M-6-22H6M-6-19H6" stroke="#000" stroke-width="2"/><use href="#flag-kr-bar" y="44"/></g>
+    <path d="M0 17v10" stroke="#fff"/>
+    <circle r="12" fill="#cd2e3a"/>
+    <path d="M0-12A6 6 0 0 0 0 0a6 6 0 0 1 0 12 12 12 0 0 1 0-24z" fill="#0047a0"/>
+  </g>
+  <g transform="rotate(-123.69)">
+    <use href="#flag-kr-bars"/>
+    <path d="M0-23.5v3M0 17v3.5M0 23.5v3" stroke="#fff"/>
+  </g>
+</svg><span>한국어</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#1-a-new-document-and-a-workbench">1. A new document and a workbench</a></li><li class="h2"><a href="#2-drawing-a-sketch">2. Drawing a sketch</a></li><li class="h2"><a href="#3-constraints-and-dimensions">3. Constraints and dimensions</a></li><li class="h2"><a href="#4-pad">4. Pad</a></li><li class="h2"><a href="#5-a-hole-with-a-pocket">5. A hole with a pocket</a></li><li class="h2"><a href="#6-fillets">6. Fillets</a></li><li class="h2"><a href="#7-saving-and-exporting">7. Saving and exporting</a></li><li class="h2"><a href="#8-the-same-shape-as-a-csg-script">8. The same shape as a CSG script</a></li><li class="h2"><a href="#9-dimensions-from-a-table">9. Dimensions from a table</a></li><li class="h2"><a href="#next-steps">Next steps</a></li></ul></nav>
+<main>
+<h1 id="myopencad-tutorial">MyOpenCAD Tutorial</h1>
+<p>In this tutorial you build a mounting plate with a hole and rounded corners from scratch. You draw a sketch, fix its size with constraints, make a solid with a pad, a pocket and fillets, then save it and export it as STEP. At the end you see how to write the same shape as a CSG script and how to drive dimensions from a spreadsheet. It takes about 30 minutes.</p>
+<p>The whole screen and every feature are described in the <a href="UsersGuide.en.html">user&#39;s guide</a>. The <strong>guided tour</strong> (F11) inside the program shows the same things by driving the program itself.</p>
+<h2 id="1-a-new-document-and-a-workbench">1. A new document and a workbench <a class="anchor" href="#1-a-new-document-and-a-workbench" aria-hidden="true">#</a></h2>
+<ol><li>On the start page, press <strong>New › Part Design</strong>. (Or press Ctrl+N, then choose <strong>Part Design</strong> with the workbench button on the toolbar.)</li><li>An empty document opens in a new tab. On the left is the model tree, in the middle the 3D view, on the right the property panel.</li></ol>
+<p><img src="images/en/t-new.webp" alt="New document" loading="lazy" /></p>
+<ol start="3"><li>Press <strong>Create body</strong> on the toolbar. <code>Body</code> appears in the tree in bold; the features you make from now on go into this body.</li></ol>
+<h2 id="2-drawing-a-sketch">2. Drawing a sketch <a class="anchor" href="#2-drawing-a-sketch" aria-hidden="true">#</a></h2>
+<ol><li>Press <strong>Create sketch</strong>. Nothing is selected, so the task panel on the left asks for a plane. Choose <strong>XY plane (top)</strong> and press <strong>OK</strong>.</li></ol>
+<p><img src="images/en/t-plane.webp" alt="Choosing the sketch plane" loading="lazy" /></p>
+<ol start="2"><li>The view looks straight at the sketch plane and the toolbar changes to the Sketcher tools.</li><li>Pick <strong>Rectangle</strong> (the first tool of the rectangle group), click one corner in the 3D view, then the opposite corner. Together with the four lines you get coincident corners, horizontal top and bottom lines and vertical sides, all added automatically.</li></ol>
+<p><img src="images/en/t-sketch.webp" alt="The sketch with a rectangle" loading="lazy" /></p>
+<ol start="4"><li>Look at the <strong>degrees of freedom</strong> in the task panel: still 4 (two for the position, two for the width and height).</li></ol>
+<h2 id="3-constraints-and-dimensions">3. Constraints and dimensions <a class="anchor" href="#3-constraints-and-dimensions" aria-hidden="true">#</a></h2>
+<ol><li>Click the top line and press the <strong>horizontal distance</strong> dimension. Type <code>60</code> and press Enter: the line becomes 60 mm long.</li><li>Select the left line and give it a <strong>vertical distance</strong> of <code>40</code>.</li><li>Select the origin (the point in the middle) and the rectangle&#39;s bottom-left corner together with Ctrl, and give them a <strong>horizontal distance</strong> of <code>30</code>; select both again and give a <strong>vertical distance</strong> of <code>20</code>. The rectangle is now centred on the origin.</li><li>The task panel shows <strong>0</strong> degrees of freedom: the sketch is fully constrained.</li><li>Press <strong>Close</strong> in the task panel. <code>Sketch</code> appears in the tree, inside the body.</li></ol>
+<blockquote><p>Dimension values can be expressions. Writing the vertical dimension as <code>=60 * 2 / 3</code>, for example, keeps it in step with the width.</p></blockquote>
+<h2 id="4-pad">4. Pad <a class="anchor" href="#4-pad" aria-hidden="true">#</a></h2>
+<ol><li>Select <code>Sketch</code> in the tree and press <strong>Pad</strong>.</li><li>In the task panel leave <strong>Length</strong> at <code>10 mm</code>. The preview shows in the 3D view at once. <strong>Type</strong> offers two lengths, symmetric, through all and more.</li></ol>
+<p><img src="images/en/t-pad.webp" alt="Pad" loading="lazy" /></p>
+<ol start="3"><li>Press <strong>OK</strong>: a 60 × 40 × 10 mm plate. Press <code>0</code> for the isometric view and orbit it with a left drag.</li></ol>
+<h2 id="5-a-hole-with-a-pocket">5. A hole with a pocket <a class="anchor" href="#5-a-hole-with-a-pocket" aria-hidden="true">#</a></h2>
+<ol><li>Click the top face of the plate. It is highlighted and the status bar shows its name, such as <code>Face6</code>.</li><li>Press <strong>Create sketch</strong>: this time the sketch goes on the selected face.</li><li>Draw a circle in the middle with the <strong>Circle</strong> tool and give it a <strong>diameter</strong> of <code>16</code>. Make its centre <strong>coincident</strong> with the origin.</li><li><strong>Close</strong> the sketch, keep it selected and press <strong>Pocket</strong>.</li><li>Set <strong>Type</strong> to <strong>Through all</strong> and press <strong>OK</strong>.</li></ol>
+<p><img src="images/en/t-pocket.webp" alt="Pocket" loading="lazy" /></p>
+<h2 id="6-fillets">6. Fillets <a class="anchor" href="#6-fillets" aria-hidden="true">#</a></h2>
+<ol><li>Click the four vertical edges of the plate one after another, holding Ctrl.</li><li>Press <strong>Fillet</strong> and set the radius to <code>5 mm</code>. <strong>OK</strong>.</li></ol>
+<p><img src="images/en/t-fillet.webp" alt="The finished plate" loading="lazy" /></p>
+<p>The tree now holds <code>Sketch</code>, <code>Pad</code>, <code>Sketch001</code>, <code>Pocket</code> and <code>Fillet</code> inside <code>Body</code>. Double-click an earlier feature and change its values: every later feature recomputes to match. Try setting the <code>Pad</code> length to <code>15 mm</code>; the hole and the fillets follow. Ctrl+Z takes it back.</p>
+<h2 id="7-saving-and-exporting">7. Saving and exporting <a class="anchor" href="#7-saving-and-exporting" aria-hidden="true">#</a></h2>
+<ol><li><strong>Save</strong> (Ctrl+S) writes a <code>.myocad</code> document. Every feature and dimension is kept, ready to edit later.</li><li>To hand the part to another CAD program or a 3D printer, press <strong>Export</strong> (Ctrl+E) and choose a format:
+<ul><li><strong>STEP</strong>: exact surfaces with names and colours, for other CAD programs.</li><li><strong>STL</strong> / <strong>3MF</strong>: triangle meshes for 3D printers.</li><li><strong>DXF</strong>: 2D outlines (sketches, drawings).</li></ul></li><li><strong>Print</strong> (Ctrl+P) prints the current 3D view from a print window of its own, with paper and margins.</li></ol>
+<h2 id="8-the-same-shape-as-a-csg-script">8. The same shape as a CSG script <a class="anchor" href="#8-the-same-shape-as-a-csg-script" aria-hidden="true">#</a></h2>
+<p>Switch to the <strong>CSG Script</strong> workbench, press <strong>Add CSG script</strong> and change the <strong>Code</strong> property to:</p>
+<pre><code class="language-scad">difference() {
+  cube([40, 30, 10]);
+  for (x = [10 : 10 : 30])
+    translate([x, 15, -1]) cylinder(h = 12, r = 3, $fn = 32);
+}</code></pre>
+<p><img src="images/en/t-scad.webp" alt="CSG script" loading="lazy" /></p>
+<p><code>for</code> makes three holes and <code>difference</code> takes them out of the plate. A variable at the top such as <code>hole_r = 3; // [1:0.5:6]</code> becomes a slider in the <strong>Customizer</strong>. Scripts open and save as <code>.scad</code> files.</p>
+<h2 id="9-dimensions-from-a-table">9. Dimensions from a table <a class="anchor" href="#9-dimensions-from-a-table" aria-hidden="true">#</a></h2>
+<ol><li>Open the sample <strong>Table-driven box</strong> on the start page.</li><li>Double-click <code>Spreadsheet</code> in the tree to open the table. The cells carry aliases such as <code>length</code> and <code>width</code>.</li><li>The box&#39;s <code>Length</code> property is the expression <code>=Spreadsheet.length</code> (ƒ in front of the field).</li><li>Change a value in the table and the box recomputes at once.</li></ol>
+<p><img src="images/en/t-sheet.webp" alt="A box driven by a table" loading="lazy" /></p>
+<h2 id="next-steps">Next steps <a class="anchor" href="#next-steps" aria-hidden="true">#</a></h2>
+<ul><li>Open the 56 <strong>samples</strong> on the start page. Each is built by code; double-click the features in the tree to change their values.</li><li>The <a href="UsersGuide.en.html#workbenches">workbenches</a> chapter of the user&#39;s guide covers every tool of Part, Sketcher, Part Design, CSG scripts, Draft, Mesh, Points, Surface, BIM, Reverse engineering, Assembly, Technical drawing, CAM, FEM, Material, Inspection and Robot.</li><li>In the console (Ctrl+`) build models with scripts such as <code>app.create(&#39;part.sphere&#39;)</code>, and record your work as a macro.</li></ul>
+</main>
+</div>
+<footer>MyOpenCAD v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>
