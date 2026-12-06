@@ -25,6 +25,7 @@
     "build:samples": "node scripts/create-samples.mjs",
     "build:samples:freecad": "node scripts/freecad-samples.mjs",
     "build:docs": "node scripts/docs-shots.mjs",
+    "record:tutorial": "node scripts/record-tutorial.mjs",
     "build:docs:text": "node scripts/build-docs.mjs",
     "record:tutorial": "node scripts/record-tutorial.mjs"
   },

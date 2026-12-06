@@ -98,7 +98,8 @@ export class App {
       MYCAD_DATA_DIR: this.data,
       MYCAD_IO_DELAY_MS: String(this.ioDelay),
       WEBVIEW2_USER_DATA_FOLDER: this.profile,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${this.port}`,
+      // MYCAD_EXTRA_BROWSER_ARGS: more WebView2 switches (the tutorial recorder keeps covered windows painting).
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${this.port}${process.env.MYCAD_EXTRA_BROWSER_ARGS ? ` ${process.env.MYCAD_EXTRA_BROWSER_ARGS}` : ''}`,
       ...extraEnv,
     };
     delete this.env.ELECTRON_RUN_AS_NODE;
