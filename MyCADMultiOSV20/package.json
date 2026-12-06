@@ -10,6 +10,8 @@
     "start": "node scripts/start.mjs",
     "dev": "vite",
     "build": "node scripts/build.mjs",
+    "clean": "node scripts/clean.mjs",
+    "clean:all": "node scripts/clean.mjs --all",
     "build:web": "vite build",
     "preview": "vite preview --port 4174 --strictPort",
     "tauri": "tauri",
