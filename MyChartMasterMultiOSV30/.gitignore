@@ -1,0 +1,55 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+src-tauri/target/
+src-tauri/gen/
+*.tsbuildinfo
+
+# Vite caches
+.vite/
+vite.config.js.timestamp-*
+vite.config.*.timestamp-*
+
+# Installers (npm run build:win / build:mac / build:linux / build:all)
+release/
+/MyChartMaster-*.exe
+/MyChartMaster-*.msi
+/MyChartMaster-*.dmg
+/MyChartMaster-*.deb
+/MyChartMaster-*.rpm
+/MyChartMaster-*.AppImage
+
+# Generated documents (npm run build:docs from doc/)
+docs/
+public/docs/
+
+# Test runs (npm test)
+test-results/
+coverage/
+*.log
+npm-debug.log*
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Temporary and backup files
+*.tmp
+*.bak
+*.orig
+*.rej
+**/*.rs.bk
+
+# Editors and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
