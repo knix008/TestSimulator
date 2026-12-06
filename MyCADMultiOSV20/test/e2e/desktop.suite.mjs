@@ -45,7 +45,7 @@ const ALIGN_CHECK = `(() => {
   for (const control of document.querySelectorAll('.row > .row-control')) {
     const first = control.firstElementChild;
     if (!first || !control.getBoundingClientRect().width) continue;
-    const key = control.closest('.part-fields, .array-fields, .stl-fields, .print-options, .error-view, .color-grid, .settings-page, .popup-body');
+    const key = control.closest('.part-fields, .array-fields, .stl-fields, .print-section, .print-options, .error-view, .color-grid, .settings-page, .popup-body');
     if (!groups.has(key)) groups.set(key, new Set());
     groups.get(key).add(Math.round(first.getBoundingClientRect().left));
   }
@@ -1410,11 +1410,31 @@ export const cases = [
     await print.click('[data-action="page"][data-value="1"]');
     assert.match(await print.eval(`document.querySelector('#page-number').textContent`), /^2 \//);
     assert.ok(await print.eval(`document.querySelectorAll('.print-sheet .print-page').length`) > 1);
-    await print.eval(`window.__mycadPrintHook = (layout) => { window.__printed = layout.pages.length; }; 1`);
+    // Printer section: the computer's printers (or the system window's note), copies.
+    const printers = await print.eval(`window.__TAURI_INTERNALS__.invoke('list_printers')`);
+    assert.ok(Array.isArray(printers.printers), JSON.stringify(printers));
+    await print.waitFor(`document.querySelectorAll('.print-section').length === 4`);
+    if (printers.printers.length) {
+      await print.waitFor(`Boolean(document.querySelector('[data-print="printer"]'))`);
+      assert.equal(await print.eval(`document.querySelectorAll('[data-print="printer"] option').length`), printers.printers.length + 1, 'default + every printer');
+      await print.eval(`(() => { const s = document.querySelector('[data-stepper="print:copies"] .stepper-value'); s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+      assert.match(await print.eval(`document.querySelector('#print-summary').textContent`), /용지 \d+장/);
+    }
+    await print.eval(`window.__mycadPrintHook = (layout, job) => { window.__printed = layout.pages.length; window.__job = job; }; 1`);
     await print.click('[data-action="print"]');
     await sleep(200);
     assert.ok(await print.eval('window.__printed') > 1);
+    const job = await print.eval('window.__job');
+    assert.deepEqual([job.widthMm, job.heightMm, job.copies], [297, 420, printers.printers.length ? 2 : 1], JSON.stringify(job));
+    assert.equal(job.printer, '', 'the default printer');
     assert.match(await notice(app), /인쇄를 시작/);
+    // What the printer would get, on no paper: the print view of this window as a PDF.
+    const pdf = path.join(app.files, 'print-view.pdf').replace(/\\/g, '/');
+    await print.eval(`window.__TAURI_INTERNALS__.invoke('print_pages_to_pdf', { job: ${JSON.stringify({ ...job, copies: 1 })}, path: ${JSON.stringify(pdf)} }).then(() => 1)`, 60000);
+    const bytes = fs.readFileSync(pdf);
+    assert.equal(bytes.subarray(0, 5).toString('latin1'), '%PDF-');
+    assert.match(bytes.toString('latin1'), new RegExp(`/Count ${await pages()}\\b`), 'one PDF page per print page');
+    if (printers.printers.length) await print.eval(`(() => { const s = document.querySelector('[data-stepper="print:copies"] .stepper-value'); s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
     await print.eval(`(() => { const s = document.querySelector('[data-print="scale"]'); s.value = 'fit'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
     await print.click('[data-print-orientation="landscape"]');
     await print.eval(`(() => { const s = document.querySelector('[data-print="paper"]'); s.value = 'A4'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);

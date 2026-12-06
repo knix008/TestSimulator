@@ -19,7 +19,7 @@ export const POPUPS = {
   error: { width: 680, height: 480 },
   progress: { width: 470, height: 200 },
   recent: { width: 780, height: 560 },
-  print: { width: 1120, height: 740 },
+  print: { width: 1240, height: 760 },
   menu: { width: 300, height: 200 },
   theme: { width: 600, height: 640 },
   part: { width: 880, height: 600 },

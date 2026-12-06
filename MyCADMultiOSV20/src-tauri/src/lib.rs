@@ -1,6 +1,7 @@
 pub mod files;
 pub mod fonts;
 pub mod i18n;
+pub mod printing;
 pub mod save_dialog;
 pub mod window_state;
 
@@ -526,6 +527,24 @@ fn print_window(window: WebviewWindow) -> Result<(), String> {
     window.print().map_err(|error| tr!("인쇄를 시작할 수 없습니다: {error}", "Could not start printing: {error}"))
 }
 
+/// The printers of this computer (none: the print window uses the system dialog).
+#[tauri::command]
+fn list_printers() -> printing::PrinterList {
+    printing::printers()
+}
+
+/// Prints the calling window's print view straight to a printer, with no dialog.
+#[tauri::command]
+async fn print_direct(window: WebviewWindow, job: printing::PrintJob) -> Result<(), String> {
+    printing::print(&window, job).await
+}
+
+/// The same pages as a PDF file (the tests check what would be printed, on no paper).
+#[tauri::command]
+async fn print_pages_to_pdf(window: WebviewWindow, job: printing::PrintJob, path: String) -> Result<(), String> {
+    printing::print_to_pdf(&window, job, path).await
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FatalError {
@@ -823,6 +842,9 @@ pub fn run() {
             focused_window,
             close_popup,
             print_window,
+            list_printers,
+            print_direct,
+            print_pages_to_pdf,
             quit_app,
             open_document,
             tutorial_document,

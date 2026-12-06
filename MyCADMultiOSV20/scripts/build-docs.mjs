@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { DOC_DIALOGS, LESSONS } from '../src/tutorial/lessons.js';
 import { FILE_FORMATS } from '../src/domain/format.js';
 
+const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const docDir = path.join(root, 'doc');
 const T = (ko, en) => ({ ko, en });
@@ -130,19 +132,19 @@ const SHORTCUTS = [
 
 const UI = {
   ko: {
-    title: 'MyCAD 1.0 튜토리얼', intro: (lessons, steps) => `레슨 ${lessons}개, 단계 ${steps}개. 앱의 **도움말 › 따라 하는 튜토리얼**(시작 페이지의 첫 카드)과 같은 순서·같은 좌표입니다. 앱에서는 **보기**(자동으로 보여 줌)와 **직접 하기**(해 보면 다음으로 넘어감)를 고를 수 있고, 같은 내용의 동영상이 프로젝트 폴더의 \`MyCAD-Tutorial.mp4\`에 있습니다.`,
+    title: `MyCAD ${VERSION} 튜토리얼`, intro: (lessons, steps) => `레슨 ${lessons}개, 단계 ${steps}개. 앱의 **도움말 › 따라 하는 튜토리얼**(시작 페이지의 첫 카드)과 같은 순서·같은 좌표입니다. 앱에서는 **보기**(자동으로 보여 줌)와 **직접 하기**(해 보면 다음으로 넘어감)를 고를 수 있고, 같은 내용의 동영상이 프로젝트 폴더의 \`MyCAD-Tutorial.mp4\`에 있습니다.`,
     toc: '목차', lesson: '레슨', steps: '단계', inApp: '앱에서', open: '도움말 › 따라 하는 튜토리얼 › 레슨 {n}',
     howToRead: '이 문서를 읽는 법', conventions: ['**굵은 글씨**는 화면에 보이는 이름(버튼·메뉴·탭)입니다.', '`L`, `Ctrl+Z` 처럼 코드 글꼴은 누르는 키나 입력하는 글자입니다.', '좌표는 mm, (x, y) 입니다. 튜토리얼은 5 mm 격자 스냅을 켜고 시작합니다.', '각 단계의 그림은 그 단계를 마친 화면입니다(앱이 실제로 실행해서 찍었습니다).'],
-    lesson0: '레슨 0. 설치와 시작 페이지', install: ['**Windows**: `MyCAD_1.0.0_x64-setup.exe`(또는 `.msi`)를 실행합니다. **macOS**: `.dmg`, **Linux**: `.deb`·`.AppImage`. 웹 버전은 `dist/`를 웹 서버에 올리면 됩니다.', '처음 실행하면 **시작 페이지**가 열립니다. 탭 줄 맨 왼쪽의 **집 탭**으로 언제든 돌아옵니다(**보기 › 시작 페이지**). 설정 › 일반에서 시작할 때 보일지 고릅니다.', '시작 페이지의 **할 수 있는 일** 카드마다 그 일을 배우는 **레슨**과 **샘플**이 있습니다. 아래 **샘플**은 모두 클릭 한 번에 새 탭으로 열립니다(저장하면 새 이름을 묻습니다).'],
+    lesson0: '레슨 0. 설치와 시작 페이지', install: ['**Windows**: `MyCAD-Setup-' + VERSION + '.exe`를 실행합니다. **macOS**: `.dmg`, **Linux**: `.deb`·`.AppImage`. 웹 버전은 `dist/`를 웹 서버에 올리면 됩니다.', '처음 실행하면 **시작 페이지**가 열립니다. 탭 줄 맨 왼쪽의 **집 탭**으로 언제든 돌아옵니다(**보기 › 시작 페이지**). 설정 › 일반에서 시작할 때 보일지 고릅니다.', '시작 페이지의 **할 수 있는 일** 카드마다 그 일을 배우는 **레슨**과 **샘플**이 있습니다. 아래 **샘플**은 모두 클릭 한 번에 새 탭으로 열립니다(저장하면 새 이름을 묻습니다).'],
     tutorialUi: '튜토리얼 화면', tutorialText: ['튜토리얼 패널은 끌어서 옮길 수 있습니다. 위쪽 목록에서 레슨을 고르고, **보기**는 재생·일시 정지·이전·다음과 속도(0.5×–4×)를, **직접 하기**는 **보여 주기**·**건너뛰기**를 씁니다.', '중간 레슨부터 시작하면 앞 레슨의 결과를 자동으로 준비합니다.'],
     goal: '목표', follow: '따라 하기', practice: '직접 해 보기', tips: '팁', mistakes: '자주 하는 실수', check: '확인', dialog: '창',
     appendix: '부록', shortcuts: 'A. 단축키', key: '키', action: '기능', formats: 'B. 지원 파일 형식', format: '형식', ext: '확장자', read: '읽기', write: '쓰기', index: 'C. 기능 찾아보기', feature: '기능', where: '레슨',
   },
   en: {
-    title: 'MyCAD 1.0 Tutorial', intro: (lessons, steps) => `${lessons} lessons, ${steps} steps — the same order and coordinates as **Help › Interactive tutorial** in the app (the first card of the start page). In the app you can **Watch** (it shows you) or **Practice** (it moves on when you have done the step). A video of the same lessons is \`MyCAD-Tutorial.mp4\` in the project folder.`,
+    title: `MyCAD ${VERSION} Tutorial`, intro: (lessons, steps) => `${lessons} lessons, ${steps} steps — the same order and coordinates as **Help › Interactive tutorial** in the app (the first card of the start page). In the app you can **Watch** (it shows you) or **Practice** (it moves on when you have done the step). A video of the same lessons is \`MyCAD-Tutorial.mp4\` in the project folder.`,
     toc: 'Contents', lesson: 'Lesson', steps: 'Steps', inApp: 'In the app', open: 'Help › Interactive tutorial › lesson {n}',
     howToRead: 'How to read this document', conventions: ['**Bold** is a name on the screen (button, menu, tab).', 'Code font like `L` or `Ctrl+Z` is a key to press or text to type.', 'Coordinates are (x, y) in mm. The tutorial starts with 5 mm grid snap on.', 'The picture of a step shows the screen after the step (taken by the app running it).'],
-    lesson0: 'Lesson 0. Installing and the start page', install: ['**Windows**: run `MyCAD_1.0.0_x64-setup.exe` (or the `.msi`). **macOS**: `.dmg`; **Linux**: `.deb` or `.AppImage`. The web version is `dist/` on any web server.', 'The **start page** opens at first start. The **house tab** at the left of the tab row brings it back any time (**View › Start page**); Settings › General decides whether it shows at start-up.', 'Each **task** card on the start page has the **lesson** that teaches it and a **sample**. Every **sample** below opens in a new tab with one click (saving asks for a new name).'],
+    lesson0: 'Lesson 0. Installing and the start page', install: ['**Windows**: run `MyCAD-Setup-' + VERSION + '.exe`. **macOS**: `.dmg`; **Linux**: `.deb` or `.AppImage`. The web version is `dist/` on any web server.', 'The **start page** opens at first start. The **house tab** at the left of the tab row brings it back any time (**View › Start page**); Settings › General decides whether it shows at start-up.', 'Each **task** card on the start page has the **lesson** that teaches it and a **sample**. Every **sample** below opens in a new tab with one click (saving asks for a new name).'],
     tutorialUi: 'The tutorial panel', tutorialText: ['Drag the tutorial panel anywhere. Pick a lesson at the top; **Watch** has play/pause, previous/next and a speed (0.5×–4×), **Practice** has **Show me** and **Skip**.', 'Starting in the middle prepares the result of the earlier lessons automatically.'],
     goal: 'Goal', follow: 'Steps', practice: 'Your turn', tips: 'Tips', mistakes: 'Common mistakes', check: 'Check', dialog: 'window',
     appendix: 'Appendix', shortcuts: 'A. Keyboard shortcuts', key: 'Key', action: 'Action', formats: 'B. File formats', format: 'Format', ext: 'Extensions', read: 'Read', write: 'Write', index: 'C. Feature index', feature: 'Feature', where: 'Lesson',

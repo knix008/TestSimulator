@@ -1,6 +1,6 @@
 [package]
 name = "mycad"
-version = "1.0.0"
+version = "1.0.2"
 description = "Cross-platform mechanical design (2D CAD)"
 authors = ["SHKWON <knix008@naver.com>"]
 edition = "2021"
@@ -22,9 +22,11 @@ tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 
-# The Save dialog with MyCAD's options (IFileDialogCustomize).
+# The Save dialog with MyCAD's options (IFileDialogCustomize); printing straight to a printer
+# (WebView2, the same versions as Tauri's own).
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security"] }
 
 [dev-dependencies]
 tempfile = "3"

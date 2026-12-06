@@ -34,6 +34,8 @@ export function defaultPrintOptions() {
     frame: true,
     titleBlock: true,
     monochrome: true,
+    printer: '',
+    copies: 1,
   };
 }
 

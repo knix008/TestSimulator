@@ -8,7 +8,7 @@
 ├ src/view/     renderer.js (2D 캔버스) · tools.js (그리기 도구) · view3d.js (three.js, 지연 로드)
 ├ src/domain/   플랫폼 무관 · DOM 없음 · Node 테스트 대상
 └ src/platform/ native.js (Tauri invoke / 웹 대체) · popups.js (OS 창 / iframe)
-src-tauri/      Rust: 파일 읽기/쓰기(진행률) · 팝업 창 · 창 위치 · 글꼴 · 클립보드 · 패닉 기록
+src-tauri/      Rust: 파일 읽기/쓰기(진행률) · 팝업 창 · 창 위치 · 글꼴 · 클립보드 · 패닉 기록 · 인쇄(printing.rs)
 ```
 
 ## 도면 모델
@@ -107,7 +107,22 @@ FreeCAD 문서에서 알아낸 규칙 (FreeCAD 1.1 로 확인):
 
 ## 버전
 
-`package.json` 의 version(= `src-tauri/Cargo.toml`, `tauri.conf.json` 은 package.json 을 가리킴) 하나만 고칩니다. 화면에는 주.부 번호만 `V1.0` 으로: Rust `app_title()`(모든 창 제목), `app.js`·`popup.js` 의 `displayVersion()`(문서 제목 · 프로그램 정보 · 시작 페이지).
+현재 1.0.2. `package.json` 의 version(= `src-tauri/Cargo.toml`, `tauri.conf.json` 은 package.json 을 가리킴) 하나만 고칩니다. 화면에는 주.부 번호만 `V1.0` 으로: Rust `app_title()`(모든 창 제목), `app.js`·`popup.js` 의 `displayVersion()`(문서 제목 · 프로그램 정보 · 시작 페이지).
+
+## 창 크롬 · 패널
+
+- 제목 줄(`#menubar`)의 `MENUBAR_PANELS`(왼쪽 · 하단 · 오른쪽 패널)가 창 버튼(최소화) 바로 왼쪽에 그려집니다. 패널 안의 접기 버튼은 `foldButton(side, open)` — 같은 panelLeft/panelBottom/panelRight 아이콘을 빨간 `.panel-fold` 로.
+- 하단 패널 `#bottom-panel` = `.bottom-splitter` + `.bottom-tabs` + `.bottom-body`(`#problems-panel` · `#console-panel`). 설정 `showBottomPanel` · `bottomTab`('problems'|'console') · `bottomPanelHeight`; 옛 `showProblems`/`showConsole` 은 `normalizeSettings` 가 옮깁니다. 접으면 `.collapsed` 로 탭 줄만 남습니다.
+- 탭 줄과 패널 머리글은 같은 `--head-row`(40px), 접은 좌우 패널은 `--rail-width`(48px) 레일.
+- 창 최소 폭: `measureMinimumWidth()` 가 툴바 줄과 제목 줄의 실제 폭(`rowWidth` + `boxExtra`)을 재고, ResizeObserver 로 바뀔 때마다 다시 잽니다. `native.setMinimumSize` 는 프레임 없는 창의 보이지 않는 테두리(outer − inner)를 더합니다(tao 0.37 기준).
+- 아이콘 색: `src/icon-tones.js` 의 `toneOf(name)` → `icon()` 이 `data-tone` 을 붙이고 CSS `--tone-*` 가 `html[data-mode]`(dark/light, `applyTheme` 이 정함)에 따라 색을 고릅니다. CAD 객체 이름의 아이콘은 이름 해시로 색을 정합니다.
+- 시작 페이지 카드 보드: `src/view/startboard.js`(끌어 옮기기 · 크기) · `startlayout.js`(3열 배치 계산), 배치는 `settings.startLayout`, 불투명도는 `startCardOpacity`.
+
+## 인쇄
+
+- `src/domain/print.js`: 용지 · 여백 · 축척 · 범위 → `paginate()` 가 쪽 나눔, `pageSvg()` 가 쪽마다 SVG(윤곽선 · 표제란).
+- 인쇄 팝업(`popup.js` 의 `renderPrint`): 두 열 섹션(프린터 · 인쇄 범위 | 페이지 설정 · 출력 내용) + 미리보기. 숨은 `.print-sheet` 가 실제 인쇄 쪽이고 `@page` 크기를 맞춥니다(쪽 높이는 0.5 mm 줄여 빈 쪽 방지). 프린터 · 매수는 `mycad.print.v1` 에 저장.
+- Rust `printing.rs`: `list_printers`(EnumPrintersW → `{ printers, defaultPrinter }`), `print_direct`(WebView2 `ICoreWebView2_16::Print`, 대화 상자 없이 프린터 · 매수 · 용지 mm), `print_pages_to_pdf`(같은 쪽을 PDF 로 — 시험용). 프린터가 없거나 웹이면 `print_window`/`window.print()`. 시험은 `window.__mycadPrintHook(layout, job)` 이나 PDF 로만, 실제 프린터는 쓰지 않습니다.
 
 ## 팝업 · 메뉴
 

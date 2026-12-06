@@ -704,7 +704,7 @@ const printing = {
   steps: [
     {
       title: T('인쇄 미리보기', 'Print preview'),
-      text: T('인쇄(Ctrl+P) 창에서 용지·방향·여백·축척·표제란·흑백과 인쇄할 범위(도면·레이어·선택)를 정합니다. PDF로도 저장됩니다.', 'The print window (Ctrl+P) sets paper, orientation, margins, scale, title block, black-and-white and what to print (drawings, layers, selection). It also saves PDF.'),
+      text: T('인쇄(Ctrl+P) 창 왼쪽에서 프린터와 매수, 인쇄할 범위(도면·레이어·선택), 용지·방향·여백·축척, 윤곽선·표제란·흑백을 한 번에 정하고 오른쪽 미리보기로 확인합니다. 인쇄를 누르면 고른 프린터로 바로 인쇄됩니다. PDF로도 저장됩니다.', 'On the left of the print window (Ctrl+P) you set the printer and copies, what to print (drawings, layers, selection), paper, orientation, margins and scale, border, title block and black-and-white all at once, and check the preview on the right. Print sends it straight to the chosen printer. It also saves PDF.'),
       run: async (ctx) => { await ctx.api.openSample('02-flange.mcad'); await ctx.api.waitIdle(); await ctx.dialog('print', () => ctx.api.run('print'), null, 2200); },
       practice: { todo: T('툴바의 인쇄 버튼을 누르세요.', 'Click Print on the toolbar.'), targets: () => [cmd('print')] },
     },

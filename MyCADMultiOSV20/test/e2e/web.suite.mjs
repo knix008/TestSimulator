@@ -99,7 +99,7 @@ export const cases = [
       await sleep(200);
       const result = await app.frame(kind, `({
         scroll: [...document.querySelectorAll('*')].filter((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1 && e.tagName !== 'SELECT' && e.tagName !== 'TEXTAREA').length,
-        edges: (() => { const g = new Map(); for (const c of document.querySelectorAll('.row > .row-control')) { const f = c.firstElementChild; if (!f || !c.getBoundingClientRect().width) continue; const key = c.closest('.part-fields, .array-fields, .stl-fields, .print-options, .error-view, .color-grid, .settings-page, .popup-body'); if (!g.has(key)) g.set(key, new Set()); g.get(key).add(Math.round(f.getBoundingClientRect().left)); } return [...g.values()].map((s) => s.size); })(),
+        edges: (() => { const g = new Map(); for (const c of document.querySelectorAll('.row > .row-control')) { const f = c.firstElementChild; if (!f || !c.getBoundingClientRect().width) continue; const key = c.closest('.part-fields, .array-fields, .stl-fields, .print-section, .print-options, .error-view, .color-grid, .settings-page, .popup-body'); if (!g.has(key)) g.set(key, new Set()); g.get(key).add(Math.round(f.getBoundingClientRect().left)); } return [...g.values()].map((s) => s.size); })(),
       })`);
       assert.equal(result.scroll, 0, `${kind}: no scroll`);
       assert.ok(result.edges.every((n) => n === 1), `${kind}: aligned ${JSON.stringify(result.edges)}`);

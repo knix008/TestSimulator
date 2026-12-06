@@ -312,6 +312,8 @@ const ko = {
   'print.orientation': '방향', 'print.portrait': '세로', 'print.landscape': '가로', 'print.margin': '여백', 'print.margin.narrow': '좁게', 'print.margin.normal': '보통',
   'print.margin.wide': '넓게', 'print.scale': '축척', 'print.fit': '용지에 맞춤', 'print.frame': '윤곽선', 'print.titleBlock': '표제란', 'print.monochrome': '흑백 인쇄',
   'print.page': '{n} / {total} 쪽', 'print.print': '인쇄', 'print.close': '닫기', 'print.prev': '이전 쪽', 'print.next': '다음 쪽', 'print.empty': '인쇄할 내용이 없습니다',
+  'print.printer': '프린터', 'print.defaultPrinter': '기본 프린터 ({name})', 'print.copies': '매수', 'print.systemDialog': '인쇄를 누르면 시스템 인쇄 창이 열립니다',
+  'print.summary': '요약', 'print.summaryText': '도면 {drawings}개 · 용지 {sheets}장', 'print.output': '출력 내용',
   'titleBlock.title': '도명', 'titleBlock.number': '도번', 'titleBlock.scale': '척도', 'titleBlock.material': '재질', 'titleBlock.drawnBy': '설계', 'titleBlock.date': '날짜',
   'titleBlock.sheet': '쪽', 'titleBlock.units': '단위', 'titleBlock.tile': '분할',
 
@@ -640,6 +642,8 @@ const en = {
   'print.orientation': 'Orientation', 'print.portrait': 'Portrait', 'print.landscape': 'Landscape', 'print.margin': 'Margins', 'print.margin.narrow': 'Narrow', 'print.margin.normal': 'Normal',
   'print.margin.wide': 'Wide', 'print.scale': 'Scale', 'print.fit': 'Fit to paper', 'print.frame': 'Border', 'print.titleBlock': 'Title block', 'print.monochrome': 'Black and white',
   'print.page': 'Page {n} of {total}', 'print.print': 'Print', 'print.close': 'Close', 'print.prev': 'Previous page', 'print.next': 'Next page', 'print.empty': 'Nothing to print',
+  'print.printer': 'Printer', 'print.defaultPrinter': 'Default printer ({name})', 'print.copies': 'Copies', 'print.systemDialog': 'Print opens the system print window',
+  'print.summary': 'Summary', 'print.summaryText': '{drawings} drawing(s) · {sheets} sheet(s)', 'print.output': 'What to print',
   'titleBlock.title': 'Title', 'titleBlock.number': 'Dwg no.', 'titleBlock.scale': 'Scale', 'titleBlock.material': 'Material', 'titleBlock.drawnBy': 'Drawn by', 'titleBlock.date': 'Date',
   'titleBlock.sheet': 'Sheet', 'titleBlock.units': 'Units', 'titleBlock.tile': 'Tile',
 

@@ -663,24 +663,50 @@ function renderPrint() {
     const checked = !options.layers || options.layers.includes(layer.id);
     return `<label class="chip-check" title="${escapeHtml(layer.name)}"><input type="checkbox" data-print-layer="${escapeHtml(layer.id)}" ${checked ? 'checked' : ''} ${custom ? '' : 'disabled'} /><span>${escapeHtml(layer.name)}</span></label>`;
   }).join('');
-  const select = (key, values, label) => `<select data-print="${key}" title="${escapeHtml(label)}">${values.map(([value, text]) => `<option value="${value}" ${String(options[key]) === String(value) ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select>`;
+  const selectFrom = (attribute, values, current, label) => `<select ${attribute} title="${escapeHtml(label)}">${values.map(([value, text]) => `<option value="${escapeHtml(value)}" ${String(current) === String(value) ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select>`;
+  const select = (key, values, label) => selectFrom(`data-print="${key}"`, values, options[key], label);
   const check = (key, label, glyph) => row(glyph, label, switchControl(`data-print-toggle="${key}"`, options[key], label));
+  const section = (glyph, title, rows) => `<section class="print-section"><h3>${icon(glyph)}<span>${escapeHtml(title)}</span></h3>${rows.join('')}</section>`;
+  // The printers are asked for once; until then, and without any, the system print window prints.
+  if (!state.printers) {
+    state.printers = { printers: [], defaultPrinter: '' };
+    native.listPrinters().then((list) => { state.printers = list ?? state.printers; if (state.printers.printers?.length && kind === 'print') render(); }).catch(() => {});
+  }
+  const { printers = [], defaultPrinter = '' } = state.printers;
+  const printer = printers.includes(options.printer) ? options.printer : '';
+  const size = layout.size;
+  const rangeGlyph = { all: 'selectAll', current: 'eye', custom: 'checklist' };
   root.innerHTML = frame({
     glyph: 'print', title: t('print.title'),
     body: `<div class="print-view">
       <div class="print-options">
-        <h3>${icon('list')}<span>${escapeHtml(t('print.range'))}</span></h3>
-        ${['all', 'current', 'custom'].map((range) => `<label class="row radio-row" title="${escapeHtml(t(`print.${range}`))}"><input type="radio" name="range" data-print-range="${range}" ${options.range === range ? 'checked' : ''} /><span>${escapeHtml(t(`print.${range}`))}${range === 'all' ? ` (${drawings.length})` : ''}</span></label>`).join('')}
-        <div class="chip-checks ${custom ? '' : 'disabled'}" title="${escapeHtml(t('print.layers'))}">${layerChips}</div>
-        <label class="row radio-row" title="${escapeHtml(t('print.selectedOnly'))}"><input type="checkbox" data-print-toggle="selectedOnly" ${options.selectedOnly ? 'checked' : ''} ${custom ? '' : 'disabled'} /><span>${escapeHtml(t('print.selectedOnly'))} (${(p.selected ?? []).length})</span></label>
-        <h3>${icon('pageSetup')}<span>${escapeHtml(t('print.pageSetup'))}</span></h3>
-        ${row('file', t('print.paper'), select('paper', Object.keys(PAPERS).map((paper) => [paper, paper]), t('print.paper')))}
-        ${row('drawing', t('print.orientation'), `<span class="segmented">${['portrait', 'landscape'].map((o) => `<button class="segment ${options.orientation === o ? 'active' : ''}" data-print-orientation="${o}" title="${escapeHtml(t(`print.${o}`))}">${escapeHtml(t(`print.${o}`))}</button>`).join('')}</span>`)}
-        ${row('panelLeft', t('print.margin'), select('margin', Object.keys(MARGINS).map((margin) => [margin, t(`print.margin.${margin}`)]), t('print.margin')))}
-        ${row('zoomIn', t('print.scale'), select('scale', SCALES.map((scale) => [scale, scale === 'fit' ? t('print.fit') : scale]), t('print.scale')))}
-        ${check('frame', t('print.frame'), 'rect')}
-        ${check('titleBlock', t('print.titleBlock'), 'pageSetup')}
-        ${check('monochrome', t('print.monochrome'), 'palette')}
+        <div class="print-column">
+        ${section('print', t('print.printer'), [
+          printers.length
+            ? row('print', t('print.printer'), selectFrom('data-print="printer"', [['', t('print.defaultPrinter', { name: defaultPrinter || '-' })], ...printers.map((name) => [name, name])], printer, t('print.printer')))
+            : row('info', t('print.printer'), `<span class="muted">${escapeHtml(t('print.systemDialog'))}</span>`),
+          printers.length ? row('copy', t('print.copies'), numberField('print:copies', options.copies ?? 1, 1, 99, 1, '', t('print.copies'))) : '',
+        ])}
+        ${section('list', t('print.range'), [
+          ...['all', 'current', 'custom'].map((range) => `<label class="row radio-row" title="${escapeHtml(t(`print.${range}`))}"><input type="radio" name="range" data-print-range="${range}" ${options.range === range ? 'checked' : ''} /><span>${icon(rangeGlyph[range])}${escapeHtml(t(`print.${range}`))}${range === 'all' ? ` (${drawings.length})` : ''}</span></label>`),
+          `<div class="chip-checks ${custom ? '' : 'disabled'}" title="${escapeHtml(t('print.layers'))}">${layerChips}</div>`,
+          `<label class="row radio-row" title="${escapeHtml(t('print.selectedOnly'))}"><input type="checkbox" data-print-toggle="selectedOnly" ${options.selectedOnly ? 'checked' : ''} ${custom ? '' : 'disabled'} /><span>${escapeHtml(t('print.selectedOnly'))} (${(p.selected ?? []).length})</span></label>`,
+          row('info', t('print.summary'), `<span class="muted" id="print-summary">${escapeHtml(t('print.summaryText', { drawings: options.range === 'all' ? drawings.length : (current ? 1 : 0), sheets: pages.length * Math.max(1, options.copies ?? 1) }))}</span>`),
+        ])}
+        </div>
+        <div class="print-column">
+        ${section('pageSetup', t('print.pageSetup'), [
+          row('file', t('print.paper'), select('paper', Object.keys(PAPERS).map((paper) => [paper, `${paper} (${PAPERS[paper].width}×${PAPERS[paper].height} mm)`]), t('print.paper'))),
+          row('drawing', t('print.orientation'), `<span class="segmented">${['portrait', 'landscape'].map((o) => `<button class="segment ${options.orientation === o ? 'active' : ''}" data-print-orientation="${o}" title="${escapeHtml(t(`print.${o}`))}">${escapeHtml(t(`print.${o}`))}</button>`).join('')}</span>`),
+          row('panelLeft', t('print.margin'), select('margin', Object.keys(MARGINS).map((margin) => [margin, `${t(`print.margin.${margin}`)} (${MARGINS[margin]} mm)`]), t('print.margin'))),
+          row('zoomIn', t('print.scale'), select('scale', SCALES.map((scale) => [scale, scale === 'fit' ? t('print.fit') : scale]), t('print.scale'))),
+        ])}
+        ${section('palette', t('print.output'), [
+          check('frame', t('print.frame'), 'rect'),
+          check('titleBlock', t('print.titleBlock'), 'pageSetup'),
+          check('monochrome', t('print.monochrome'), 'palette'),
+        ])}
+        </div>
       </div>
       <div class="print-preview" id="print-preview">
         ${page ? `<div class="preview-stage">${pageMarkup(page, layout, options)}</div>` : `<div class="preview-empty">${icon('info')}<span>${escapeHtml(options.selectedOnly && !(p.selected ?? []).length ? t('print.selectedNone') : t('print.empty'))}</span></div>`}
@@ -698,7 +724,8 @@ function renderPrint() {
   // @page size follows the page setup.
   let style = document.querySelector('#page-style');
   if (!style) { style = document.createElement('style'); style.id = 'page-style'; document.head.append(style); }
-  style.textContent = `@page { size: ${layout.size.width}mm ${layout.size.height}mm; margin: 0; } .print-page svg { width: ${layout.size.width}mm; height: ${layout.size.height}mm; }`;
+  // A hair under the paper's height: a sheet exactly as tall as the page can round over it and print an empty page.
+  style.textContent = `@page { size: ${size.width}mm ${size.height}mm; margin: 0; } .print-page { height: ${size.height - 0.5}mm; overflow: hidden; } .print-page svg { width: ${size.width}mm; height: ${size.height}mm; }`;
   fitPreview();
   ready();
 }
@@ -730,7 +757,15 @@ function changePrint(patch) {
 
 async function doPrint() {
   try {
-    if (window.__mycadPrintHook) window.__mycadPrintHook(printLayout());
+    const layout = printLayout();
+    const options = printSetup();
+    const job = {
+      printer: state.printers?.printers?.includes(options.printer) ? options.printer : '',
+      copies: Math.max(1, Math.min(99, Math.round(options.copies ?? 1))),
+      widthMm: layout.size.width, heightMm: layout.size.height,
+    };
+    if (window.__mycadPrintHook) window.__mycadPrintHook(layout, job);
+    else if (state.printers?.printers?.length) await native.printDirect(job);
     else await native.printWindow();
     action('printed');
   } catch (error) {
@@ -2526,7 +2561,8 @@ bindSteppers(root, (key, value) => {
     d.params = normalizeParams(d.kind, { ...d.params, [field]: value });
     d.cache[d.kind] = d.params;
     render();
-  } else if (scope === 'array') { state.array[field] = value; render(); } else if (scope === 'stl') { state.stl[field] = value; render(); } else if (scope === 'cam') { state.cam = normalizeCamOptions({ ...state.cam, [field]: value }); render(); } else if (scope === 'fem3d') {
+  } else if (scope === 'print') changePrint({ [field]: value });
+  else if (scope === 'array') { state.array[field] = value; render(); } else if (scope === 'stl') { state.stl[field] = value; render(); } else if (scope === 'cam') { state.cam = normalizeCamOptions({ ...state.cam, [field]: value }); render(); } else if (scope === 'fem3d') {
     state.fem3d.options = normalizeFem3d({ ...state.fem3d.options, [field]: value });
     render();
   } else if (scope === 'plate') {

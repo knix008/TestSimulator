@@ -1,6 +1,6 @@
 # MyCAD V1.0
 
-기계 설계용 2D 도면 + 3D 솔리드 CAD (버전 1.0, 화면에는 `V1.0`). JavaScript(Vite) + Tauri 2 로 Windows · macOS · Linux 데스크톱 앱과 웹 버전을 함께 만듭니다.
+기계 설계용 2D 도면 + 3D 솔리드 CAD (버전 **1.0.2**, 화면에는 `V1.0`). JavaScript(Vite) + Tauri 2 로 Windows · macOS · Linux 데스크톱 앱과 웹 버전을 함께 만듭니다.
 FreeCAD(https://www.freecad.org)의 Part · Part Design · Sketcher · TechDraw · Draft · Mesh · **BIM** 워크벤치와 Fasteners/Gears 애드온 기능을 참고했고,
 **FreeCAD 문서(.FCStd)와 IFC · STEP · BREP · OpenSCAD · STL · OBJ · PLY · OFF · 3MF · VRML · COLLADA(DAE) 를 읽고 쓰며, 실제 FreeCAD 로 왕복 검증**합니다.
 
@@ -13,9 +13,9 @@ FreeCAD(https://www.freecad.org)의 Part · Part Design · Sketcher · TechDraw 
 | 3D 솔리드 | 상자 · 원기둥 · 구 · 원뿔 · 토러스 · 튜브 · 쐐기 · 각기둥 · 타원체 · 나선, 돌출(Pad, 구배 각도) · 회전(Revolve) · 로프트(여러 단면, 직선 · 매끄럽게) · 스윕(원형 또는 아무 닫힌 단면) · 포켓 · 그루브 · 구멍(자리파기 · 접시머리 · 드릴 끝), 불리언(합치기 · 빼기 · 교차, 트리 유지), 3D 모깎기 · 모따기 · 두께 · 오프셋, 형상 검사 · 메시 수리 · 단순화, **FEM 골조 해석(보 요소: 지지 · 하중 · 단면 → 변위 · 모멘트 · 응력)**, 단면, 투상도(숨은선 점선), 위치 X·Y·Z + 회전 X·Y·Z |
 | 건축 (BIM) | FreeCAD BIM 처럼 **하나의 3D 모델에서 평면도와 3D 가 함께**: **대지 › 건물 › 층** 트리(층별 평면도·보이기·표고), **재료**(색·해칭)와 **다층 벽**, 벽(경로·두께·높이·정렬, 모서리 맞춤) + 창(나눔 칸)·문·양개문·미닫이·개구부·**스케치로 만드는 창**(벽이 뚫림), 커튼월, 기둥 · 보(사각·원·H·ㄷ·ㄱ·T·각관·원형관, **IPE · HEA · UPN · RHS · CHS 규격**) · 슬래브, 계단(일자 · ㄱ자 · ㄷ자 · 나선), 지붕(**아무 평면, 변마다 경사 — 직선 골격**), 공간(실 이름·면적), 난간(난간 살 · 유리), 가구·설비 12종, 통심선(격자 · 방사형), **철근**(기둥·보·슬래브 자동 배근, 선을 따른 모양 철근, 무게), **트러스**(프랫·하우·워렌), **패널**(평판·골판, **판 재단**), **배관**(엘보 · 전선 · 덕트). 2D 화면은 바닥 1 m 단면 평면도(벽 해칭 · 문 열림 · 창 · 계단 끊김선 · 실 이름/면적), 물량표(CSV), **IFC 4 내보내기/가져오기**(FreeCAD NativeIFC 로 검증) |
 | 3D 보기 | 회전 · 확대 · 시점 4종, 좌표축 눈금(도형에 가려짐), 바닥 격자 5×5, 마우스로 옮기는 조명(해) · 켜기/끄기 · 속성, **보기 스타일 10종**(기본 · 음영 · 조명 없음 · 점토 · 숨은선 제거 · X-Ray · 스케치 · 와이어프레임 · 메시 · 점), 축 눈금은 크기에 맞는 단위(건물은 m, 부품은 mm)와 축 이름에 단위, 해는 원점 기준, 솔리드별 색 · 선택 강조 · 클릭으로 선택 |
-| 파일 | .mcad(자체) · **2D: DXF(R12–2018 · 바이너리 · ANSI 코드 페이지) · SVG · IGES · HP-GL/2 읽기/쓰기, Gerber · Excellon 읽기, DXF 2000 · PNG 쓰기** · **3D: FCStd · IFC · STEP · BREP · OpenSCAD(.scad/.csg) · STL/OBJ/PLY/OFF/AMF/3MF/VRML/DAE 읽기/쓰기** · **CAM: G 코드(윤곽 · 포켓 · 드릴 · 각인)** · **스크립트 콘솔 · 매크로(JavaScript `cad` 객체, 기록 · 저장 · 실행)** · 인쇄(미리보기 · 쪽 설정 · 범위) |
-| 배우기 | **시작 페이지**(메뉴 줄 맨 왼쪽 집 버튼 · 탭 줄 집 탭, 맞물려 도는 3D 기어 배경, 할 수 있는 일 12가지(건축 도면 포함) ↔ 레슨 · 샘플, 샘플 33개 썸네일, 최근 파일, 오늘의 팁) · **따라 하는 튜토리얼**(33레슨 158단계, 보기/직접 하기, 패널은 별도 창) · [doc/Tutorial.md](doc/Tutorial.md)(그림 포함) · 튜토리얼 동영상 `MyCAD-Tutorial.mp4` |
-| 화면 | 메뉴/팝업은 독립 창, 툴바 1줄/2줄(FreeCAD 식 Part 툴바), 왼쪽 패널 묶음 접기, 고정 크기 설정 창, 컨트롤 높이 · 열 정렬 통일, 테마 40종 + 사용자, 한국어/English, 최근 파일, 배경 이미지, 상태 표시줄 |
+| 파일 | .mcad(자체) · **2D: DXF(R12–2018 · 바이너리 · ANSI 코드 페이지) · SVG · IGES · HP-GL/2 읽기/쓰기, Gerber · Excellon 읽기, DXF 2000 · PNG 쓰기** · **3D: FCStd · IFC · STEP · BREP · OpenSCAD(.scad/.csg) · STL/OBJ/PLY/OFF/AMF/3MF/VRML/DAE 읽기/쓰기** · **CAM: G 코드(윤곽 · 포켓 · 드릴 · 각인)** · **스크립트 콘솔 · 매크로(JavaScript `cad` 객체, 기록 · 저장 · 실행)** · 인쇄(미리보기 · **프린터 선택 · 매수** · 용지 · 방향 · 여백 · 축척 · 범위, 대화 상자 없이 고른 프린터로 바로 인쇄) |
+| 배우기 | **시작 페이지**(메뉴 줄 맨 왼쪽 집 버튼 · 탭 줄 집 탭, 움직이는 3D 배경(장면 선택), **카드 보드** — 고정 프로그램 카드 + 시작 · 최근 파일 · 할 수 있는 일 12가지 ↔ 레슨 · 샘플 40개 썸네일 · 배경 카드, ✥ 손잡이로 옮기고 모서리로 크기 조절, 자동 정렬, 카드 불투명도, 오늘의 팁) · **따라 하는 튜토리얼**(33레슨 158단계, 보기/직접 하기, 패널은 별도 창) · [doc/Tutorial.md](doc/Tutorial.md)(그림 포함) · 튜토리얼 동영상 `MyCAD-Tutorial.mp4` |
+| 화면 | 메뉴/팝업은 독립 창, 툴바 1줄/2줄(FreeCAD 식 Part 툴바), **제목 줄의 패널 버튼**(최소화 왼쪽: 왼쪽 · 하단 · 오른쪽 패널 열기/접기), **하단 패널**(문제 · 스크립트 콘솔 탭, 높이 조절, 접어도 탭은 보임), 접은 좌우 패널은 좁은 세로 레일(아이콘 위 · 이름 아래), 패널 안의 빨간 접기 버튼, **모든 아이콘 컬러**(뜻별 색, 다크/라이트), 창 최소 폭은 툴바 · 제목 줄을 실측해 버튼이 가려지지 않게, 왼쪽 패널 묶음 접기, 고정 크기 설정 창, 컨트롤 높이 · 열 정렬 통일, 테마 40종 + 사용자, 한국어/English, 최근 파일, 배경 이미지, 상태 표시줄 |
 
 FreeCAD 와 기능별 대응은 앱의 **도움말 › 기능표** 에서, 읽고 쓰는 파일 형식은 **도움말 › 프로그램 정보 › 지원 파일 형식** 에서 볼 수 있습니다 (지원 / 부분 지원 / 미지원).
 모깎기 · 모따기 · 구속 조건 풀이 · FEM · CAM · Python 매크로는 아직 지원하지 않습니다 — 대응표에 그대로 적혀 있습니다.
@@ -37,7 +37,7 @@ npm run record:tutorial   # MyCAD-Tutorial.mp4 — 튜토리얼 전체를 보기
 ```
 
 - 버전은 `package.json`(과 `src-tauri/Cargo.toml`) 하나에서 옵니다. 제목 표시줄 · 프로그램 정보 · 시작 페이지는 주.부 번호만 `V1.0` 으로 보여 줍니다.
-- `MyCAD-Tutorial.mp4`(튜토리얼 동영상, 약 6분)는 저장소에 함께 둡니다. `doc/images/` 의 그림과 `doc/Tutorial*.md/.html` 은 `npm run build:docs` 가 다시 만듭니다 — 레슨을 고쳤다면 직접 고치지 말고 다시 만드세요. 루트의 `Tutorial*.md/.html` 은 그 사본(그림 경로만 `doc/images/`)입니다.
+- `MyCAD-Tutorial.mp4`(튜토리얼 동영상, 약 12분)는 저장소에 함께 둡니다. `doc/images/` 의 그림과 `doc/Tutorial*.md/.html` 은 `npm run build:docs` 가 다시 만듭니다 — 레슨을 고쳤다면 직접 고치지 말고 다시 만드세요. 루트의 `Tutorial*.md/.html` 은 그 사본(그림 경로만 `doc/images/`)입니다.
 
 ## 테스트
 
@@ -59,9 +59,9 @@ MYCAD_E2E_GROUPS="3D solids" npm test -- --only desktop   # 바뀐 GUI 그룹만
 
 ```
 src/domain/   플랫폼 무관 핵심 (도면 · 부품 · 솔리드 · CSG · 파일 형식)
-src/view/     캔버스 렌더러 · 도구 · 3D 보기(three.js) · 시작 페이지(startpage.js · 기어 배경 startbg.js)
+src/view/     캔버스 렌더러 · 도구 · 3D 보기(three.js) · 시작 페이지(startpage.js · 카드 보드 startboard.js/startlayout.js · 3D 배경 startbg.js)
 src/app.js    주 창,  src/popup.js  팝업 창들
-src-tauri/    Rust 백엔드 (파일 입출력 · 팝업 창 · 글꼴 · 클립보드)
+src-tauri/    Rust 백엔드 (파일 입출력 · 팝업 창 · 글꼴 · 클립보드 · 프린터 목록과 바로 인쇄 printing.rs)
 scripts/      빌드 · 테스트 실행 · 샘플 · FreeCAD 스크립트(scripts/freecad)
 samples/      예제 도면 + index.json(시작 페이지), exports/(2D·3D 형식), freecad/ · drawings/ · dxf/(다른 프로그램이 만든 파일)
 src/tutorial/ 따라 하는 튜토리얼 (player.js 패널 · lessons.js 16레슨)

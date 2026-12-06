@@ -1,4 +1,4 @@
-# MyCAD 1.0 Tutorial
+# MyCAD 1.0.2 Tutorial
 
 > 33 lessons, 158 steps — the same order and coordinates as **Help › Interactive tutorial** in the app (the first card of the start page). In the app you can **Watch** (it shows you) or **Practice** (it moves on when you have done the step). A video of the same lessons is `MyCAD-Tutorial.mp4` in the project folder.
 
@@ -53,7 +53,7 @@
 
 ## Lesson 0. Installing and the start page
 
-1. **Windows**: run `MyCAD_1.0.0_x64-setup.exe` (or the `.msi`). **macOS**: `.dmg`; **Linux**: `.deb` or `.AppImage`. The web version is `dist/` on any web server.
+1. **Windows**: run `MyCAD-Setup-1.0.2.exe`. **macOS**: `.dmg`; **Linux**: `.deb` or `.AppImage`. The web version is `dist/` on any web server.
 2. The **start page** opens at first start. The **house tab** at the left of the tab row brings it back any time (**View › Start page**); Settings › General decides whether it shows at start-up.
 3. Each **task** card on the start page has the **lesson** that teaches it and a **sample**. Every **sample** below opens in a new tab with one click (saving asks for a new name).
 
@@ -108,7 +108,7 @@ Learn the layout (menus, toolbar, tabs, tool panel, canvas, properties, status b
 
    *Finding your way around · Panning*
 
-5. **Panels** — The tool panel (left) and properties panel (right) fold with toolbar buttons (Ctrl+1, Ctrl+2). Clicking a group header in the left panel folds just that group.
+5. **Panels** — The tool panel (left), properties panel (right) and bottom panel fold with the panel buttons at the right of the menu bar, left of minimize (Ctrl+Shift+1, Ctrl+Shift+2, Ctrl+J). Clicking a group header in the left panel folds just that group.
 
    ![Finding your way around · Panels](images/en/l1-s5.webp)
 
@@ -1017,7 +1017,7 @@ Print or save PDF from the print preview, and make STL files for 3D printing.
 
 ### Steps
 
-1. **Print preview** — The print window (Ctrl+P) sets paper, orientation, margins, scale, title block, black-and-white and what to print (drawings, layers, selection). It also saves PDF.
+1. **Print preview** — On the left of the print window (Ctrl+P) you set the printer and copies, what to print (drawings, layers, selection), paper, orientation, margins and scale, border, title block and black-and-white all at once, and check the preview on the right. Print sends it straight to the chosen printer. It also saves PDF.
 
    ![Printing and 3D printing · Print preview](images/en/l14-s1.webp)
 
@@ -1516,7 +1516,7 @@ Use clones, the working plane, the problems panel and the rulers.
 - Select the clone and click "Make independent" in the properties.
 - Click two points with Working plane in the Modify menu.
 - Click "Back to global" in the properties.
-- Click the problems panel button on the toolbar.
+- Click the Problems tab of the bottom panel.
 
 ### Tips
 

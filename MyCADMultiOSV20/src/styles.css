@@ -550,11 +550,24 @@ kbd { min-width: 130px; font-family: Consolas, Menlo, monospace; font-size: 0.82
 
 /* print preview */
 .popup-print .popup-body { padding: 0; }
-.print-view { display: grid; grid-template-columns: 350px minmax(0, 1fr); height: 100%; }
-.print-options { padding: 8px 14px; border-right: 1px solid var(--border); overflow: hidden; background: var(--panel); }
-.print-options h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0 2px; font-size: 0.82em; color: var(--muted); text-transform: uppercase; }
-.print-options .row { min-height: 32px; }
-.print-options { --label-width: 112px; }
+.print-view { display: grid; grid-template-columns: 600px minmax(0, 1fr); height: 100%; }
+/* Everything at once, no tabs: two columns of titled sections (as in MyUMLMaker). */
+.print-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-content: start; padding: 8px 14px; border-right: 1px solid var(--border); overflow: hidden; background: var(--panel); }
+.print-column { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.print-section > h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0 2px; padding-bottom: 3px; border-bottom: 1px solid var(--border); font-size: 0.92em; color: var(--muted); }
+.print-section > h3 .icon { width: 15px; height: 15px; }
+.print-options .row { min-height: 28px; }
+/* Label above its control (selects, steppers, text); switches stay on the label's line. */
+.print-options .row:has(> .row-label):not(:has(.switch-wrap)) { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 3px 0; }
+.print-options .row:has(> .row-label):has(.switch-wrap) { display: flex; justify-content: space-between; }
+.print-options .row:has(.switch-wrap) .row-control { flex: none; }
+.print-options .row-label { min-width: 0; font-size: 0.92em; }
+.print-options .row-control > .segmented { display: flex; width: 100%; }
+.print-options .segmented .segment { flex: 1; justify-content: center; padding: 4px 6px; }
+.print-options select { width: 100%; max-width: none; }
+.print-options .row .muted { white-space: normal; }
+.print-options .radio-row span { display: inline-flex; align-items: center; gap: 6px; }
+.print-options .chip-checks { padding-left: 0; }
 .radio-row { justify-content: flex-start; cursor: pointer; }
 .chip-checks { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0 4px 22px; max-height: 58px; overflow: hidden; }
 .chip-checks.disabled { opacity: 0.45; }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>MyCAD 1.0 튜토리얼</title>
+<html lang="ko"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>MyCAD 1.0.2 튜토리얼</title>
 <style>
 :root { --text: #1d2433; --muted: #5c667a; --accent: #3a6cf0; --bg: #ffffff; --panel: #f4f6fb; --border: #dde2ec; }
 @media (prefers-color-scheme: dark) { :root { --text: #e3e8f2; --muted: #9aa6bd; --accent: #7aa2ff; --bg: #171b23; --panel: #1f2530; --border: #323a48; } }
@@ -21,7 +21,7 @@ ul.check { list-style: none; padding-left: 4px; } a { color: var(--accent); }
 @media (max-width: 900px) { nav { display: none; } main { margin: 0; padding: 16px; } }
 @media print { nav { display: none; } main { margin: 0; } img { break-inside: avoid; } }
 </style></head>
-<body><nav><b>MyCAD 1.0 튜토리얼</b><a href="#목차">목차</a><a href="#레슨-0-설치와-시작-페이지">레슨 0. 설치와 시작 페이지</a><a href="#레슨-1-둘러보기">레슨 1. 둘러보기</a><a href="#레슨-2-선과-도형-그리기">레슨 2. 선과 도형 그리기</a><a href="#레슨-3-정밀-입력스냅단위">레슨 3. 정밀 입력·스냅·단위</a><a href="#레슨-4-선택과-수정">레슨 4. 선택과 수정</a><a href="#레슨-5-치수와-주석">레슨 5. 치수와 주석</a><a href="#레슨-6-속성과-레이어">레슨 6. 속성과 레이어</a><a href="#레슨-7-부품-라이브러리">레슨 7. 부품 라이브러리</a><a href="#레슨-8-3d-솔리드">레슨 8. 3D 솔리드</a><a href="#레슨-9-2d에서-3d로-돌출회전로프트스윕">레슨 9. 2D에서 3D로: 돌출·회전·로프트·스윕</a><a href="#레슨-10-불리언-빼기합치기교차">레슨 10. 불리언: 빼기·합치기·교차</a><a href="#레슨-11-도면-뷰와-단면">레슨 11. 도면 뷰와 단면</a><a href="#레슨-12-3d-보기-자세히">레슨 12. 3D 보기 자세히</a><a href="#레슨-13-파일-저장열기가져오기내보내기">레슨 13. 파일: 저장·열기·가져오기·내보내기</a><a href="#레슨-14-인쇄와-3d-프린팅">레슨 14. 인쇄와 3D 프린팅</a><a href="#레슨-15-설정과-모양">레슨 15. 설정과 모양</a><a href="#레슨-16-도움말">레슨 16. 도움말</a><a href="#레슨-17-조립과-움직임">레슨 17. 조립과 움직임</a><a href="#레슨-18-정확한-솔리드-opencascade">레슨 18. 정확한 솔리드 (OpenCASCADE)</a><a href="#레슨-19-cam-3d-가공과-시뮬레이션">레슨 19. CAM 3D 가공과 시뮬레이션</a><a href="#레슨-20-fem-해석-판과-솔리드">레슨 20. FEM 해석: 판과 솔리드</a><a href="#레슨-21-python-콘솔과-매크로">레슨 21. Python 콘솔과 매크로</a><a href="#레슨-22-2d-편집-자르기연장모깎기모따기">레슨 22. 2D 편집: 자르기·연장·모깎기·모따기</a><a href="#레슨-23-스케치-구속과-보조선">레슨 23. 스케치 구속과 보조선</a><a href="#레슨-24-클론작업-평면문제-검사">레슨 24. 클론·작업 평면·문제 검사</a><a href="#레슨-25-제작-도면-풍선기하-공차데이텀">레슨 25. 제작 도면: 풍선·기하 공차·데이텀</a><a href="#레슨-26-partdesign-포켓구멍모따기두께">레슨 26. PartDesign: 포켓·구멍·모따기·두께</a><a href="#레슨-27-형상-검사메시역설계">레슨 27. 형상 검사·메시·역설계</a><a href="#레슨-28-건축-bim-1-벽창문슬래브지붕실">레슨 28. 건축 (BIM) 1: 벽·창문·슬래브·지붕·실</a><a href="#레슨-29-건축-bim-2-기둥계단층철근물량표ifc">레슨 29. 건축 (BIM) 2: 기둥·계단·층·철근·물량표·IFC</a><a href="#레슨-30-cam-2d-윤곽포켓드릴-g-코드">레슨 30. CAM 2D: 윤곽·포켓·드릴 G 코드</a><a href="#레슨-31-fem-골조-해석">레슨 31. FEM 골조 해석</a><a href="#레슨-32-스프레드시트스크립트-콘솔매크로-기록">레슨 32. 스프레드시트·스크립트 콘솔·매크로 기록</a><a href="#레슨-33-로봇보기도구-메뉴">레슨 33. 로봇·보기·도구 메뉴</a><a href="#부록-a-단축키">부록 A. 단축키</a><a href="#부록-b-지원-파일-형식">부록 B. 지원 파일 형식</a><a href="#부록-c-기능-찾아보기">부록 C. 기능 찾아보기</a></nav><main><h1 id="mycad-10-튜토리얼">MyCAD 1.0 튜토리얼</h1>
+<body><nav><b>MyCAD 1.0.2 튜토리얼</b><a href="#목차">목차</a><a href="#레슨-0-설치와-시작-페이지">레슨 0. 설치와 시작 페이지</a><a href="#레슨-1-둘러보기">레슨 1. 둘러보기</a><a href="#레슨-2-선과-도형-그리기">레슨 2. 선과 도형 그리기</a><a href="#레슨-3-정밀-입력스냅단위">레슨 3. 정밀 입력·스냅·단위</a><a href="#레슨-4-선택과-수정">레슨 4. 선택과 수정</a><a href="#레슨-5-치수와-주석">레슨 5. 치수와 주석</a><a href="#레슨-6-속성과-레이어">레슨 6. 속성과 레이어</a><a href="#레슨-7-부품-라이브러리">레슨 7. 부품 라이브러리</a><a href="#레슨-8-3d-솔리드">레슨 8. 3D 솔리드</a><a href="#레슨-9-2d에서-3d로-돌출회전로프트스윕">레슨 9. 2D에서 3D로: 돌출·회전·로프트·스윕</a><a href="#레슨-10-불리언-빼기합치기교차">레슨 10. 불리언: 빼기·합치기·교차</a><a href="#레슨-11-도면-뷰와-단면">레슨 11. 도면 뷰와 단면</a><a href="#레슨-12-3d-보기-자세히">레슨 12. 3D 보기 자세히</a><a href="#레슨-13-파일-저장열기가져오기내보내기">레슨 13. 파일: 저장·열기·가져오기·내보내기</a><a href="#레슨-14-인쇄와-3d-프린팅">레슨 14. 인쇄와 3D 프린팅</a><a href="#레슨-15-설정과-모양">레슨 15. 설정과 모양</a><a href="#레슨-16-도움말">레슨 16. 도움말</a><a href="#레슨-17-조립과-움직임">레슨 17. 조립과 움직임</a><a href="#레슨-18-정확한-솔리드-opencascade">레슨 18. 정확한 솔리드 (OpenCASCADE)</a><a href="#레슨-19-cam-3d-가공과-시뮬레이션">레슨 19. CAM 3D 가공과 시뮬레이션</a><a href="#레슨-20-fem-해석-판과-솔리드">레슨 20. FEM 해석: 판과 솔리드</a><a href="#레슨-21-python-콘솔과-매크로">레슨 21. Python 콘솔과 매크로</a><a href="#레슨-22-2d-편집-자르기연장모깎기모따기">레슨 22. 2D 편집: 자르기·연장·모깎기·모따기</a><a href="#레슨-23-스케치-구속과-보조선">레슨 23. 스케치 구속과 보조선</a><a href="#레슨-24-클론작업-평면문제-검사">레슨 24. 클론·작업 평면·문제 검사</a><a href="#레슨-25-제작-도면-풍선기하-공차데이텀">레슨 25. 제작 도면: 풍선·기하 공차·데이텀</a><a href="#레슨-26-partdesign-포켓구멍모따기두께">레슨 26. PartDesign: 포켓·구멍·모따기·두께</a><a href="#레슨-27-형상-검사메시역설계">레슨 27. 형상 검사·메시·역설계</a><a href="#레슨-28-건축-bim-1-벽창문슬래브지붕실">레슨 28. 건축 (BIM) 1: 벽·창문·슬래브·지붕·실</a><a href="#레슨-29-건축-bim-2-기둥계단층철근물량표ifc">레슨 29. 건축 (BIM) 2: 기둥·계단·층·철근·물량표·IFC</a><a href="#레슨-30-cam-2d-윤곽포켓드릴-g-코드">레슨 30. CAM 2D: 윤곽·포켓·드릴 G 코드</a><a href="#레슨-31-fem-골조-해석">레슨 31. FEM 골조 해석</a><a href="#레슨-32-스프레드시트스크립트-콘솔매크로-기록">레슨 32. 스프레드시트·스크립트 콘솔·매크로 기록</a><a href="#레슨-33-로봇보기도구-메뉴">레슨 33. 로봇·보기·도구 메뉴</a><a href="#부록-a-단축키">부록 A. 단축키</a><a href="#부록-b-지원-파일-형식">부록 B. 지원 파일 형식</a><a href="#부록-c-기능-찾아보기">부록 C. 기능 찾아보기</a></nav><main><h1 id="mycad-102-튜토리얼">MyCAD 1.0.2 튜토리얼</h1>
 <blockquote>레슨 33개, 단계 158개. 앱의 <strong>도움말 › 따라 하는 튜토리얼</strong>(시작 페이지의 첫 카드)과 같은 순서·같은 좌표입니다. 앱에서는 <strong>보기</strong>(자동으로 보여 줌)와 <strong>직접 하기</strong>(해 보면 다음으로 넘어감)를 고를 수 있고, 같은 내용의 동영상이 프로젝트 폴더의 <code>MyCAD-Tutorial.mp4</code>에 있습니다.</blockquote>
 <h2 id="목차">목차</h2>
 <table><thead><tr><th>레슨</th><th></th><th>단계</th><th>앱에서</th></tr></thead><tbody>
@@ -71,7 +71,7 @@ ul.check { list-style: none; padding-left: 4px; } a { color: var(--accent); }
 <hr />
 <h2 id="레슨-0-설치와-시작-페이지">레슨 0. 설치와 시작 페이지</h2>
 <ol>
-<li value="1"><strong>Windows</strong>: <code>MyCAD_1.0.0_x64-setup.exe</code>(또는 <code>.msi</code>)를 실행합니다. <strong>macOS</strong>: <code>.dmg</code>, <strong>Linux</strong>: <code>.deb</code>·<code>.AppImage</code>. 웹 버전은 <code>dist/</code>를 웹 서버에 올리면 됩니다.
+<li value="1"><strong>Windows</strong>: <code>MyCAD-Setup-1.0.2.exe</code>를 실행합니다. <strong>macOS</strong>: <code>.dmg</code>, <strong>Linux</strong>: <code>.deb</code>·<code>.AppImage</code>. 웹 버전은 <code>dist/</code>를 웹 서버에 올리면 됩니다.
 <li value="2">처음 실행하면 <strong>시작 페이지</strong>가 열립니다. 탭 줄 맨 왼쪽의 <strong>집 탭</strong>으로 언제든 돌아옵니다(<strong>보기 › 시작 페이지</strong>). 설정 › 일반에서 시작할 때 보일지 고릅니다.
 <li value="3">시작 페이지의 <strong>할 수 있는 일</strong> 카드마다 그 일을 배우는 <strong>레슨</strong>과 <strong>샘플</strong>이 있습니다. 아래 <strong>샘플</strong>은 모두 클릭 한 번에 새 탭으로 열립니다(저장하면 새 이름을 묻습니다).
 <figure><img src="images/ko/start-page.webp" alt="시작 페이지: 할 수 있는 일(레슨·샘플), 빠른 시작, 최근 파일, 오늘의 팁, 샘플" loading="lazy" /></figure>
@@ -104,7 +104,7 @@ ul.check { list-style: none; padding-left: 4px; } a { color: var(--accent); }
 <li value="4"><strong>화면 이동</strong> — 화면 이동 도구(또는 가운데 버튼·스페이스+끌기)로 도면을 옮겨 봅니다.
 <figure><img src="images/ko/l1-s4.webp" alt="둘러보기 · 화면 이동" loading="lazy" /></figure>
 <figcaption>둘러보기 · 화면 이동</figcaption>
-<li value="5"><strong>패널 접고 펴기</strong> — 왼쪽 도구 패널과 오른쪽 속성 패널은 툴바 버튼(Ctrl+1, Ctrl+2)으로 접고 폅니다. 왼쪽 패널의 각 묶음 머리글을 누르면 그 묶음만 접힙니다.
+<li value="5"><strong>패널 접고 펴기</strong> — 왼쪽 도구 패널과 오른쪽 속성 패널 · 하단 패널은 메뉴 막대 오른쪽(최소화 버튼 왼쪽)의 패널 버튼(Ctrl+Shift+1, Ctrl+Shift+2, Ctrl+J)으로 접고 폅니다. 왼쪽 패널의 각 묶음 머리글을 누르면 그 묶음만 접힙니다.
 <figure><img src="images/ko/l1-s5.webp" alt="둘러보기 · 패널 접고 펴기" loading="lazy" /></figure>
 <figcaption>둘러보기 · 패널 접고 펴기</figcaption>
 <li value="6"><strong>3D 보기</strong> — 3D 보기(Ctrl+Shift+3)는 닫힌 윤곽을 두께가 있는 판으로, 솔리드를 그대로 보여 줍니다. 다시 누르면 2D로 돌아갑니다.
@@ -749,7 +749,7 @@ ul.check { list-style: none; padding-left: 4px; } a { color: var(--accent); }
 <p>인쇄 미리보기로 용지에 맞춰 인쇄·PDF로 저장하고, STL로 3D 프린팅 파일을 만듭니다.</p>
 <h3 id="따라-하기">따라 하기</h3>
 <ol>
-<li value="1"><strong>인쇄 미리보기</strong> — 인쇄(Ctrl+P) 창에서 용지·방향·여백·축척·표제란·흑백과 인쇄할 범위(도면·레이어·선택)를 정합니다. PDF로도 저장됩니다.
+<li value="1"><strong>인쇄 미리보기</strong> — 인쇄(Ctrl+P) 창 왼쪽에서 프린터와 매수, 인쇄할 범위(도면·레이어·선택), 용지·방향·여백·축척, 윤곽선·표제란·흑백을 한 번에 정하고 오른쪽 미리보기로 확인합니다. 인쇄를 누르면 고른 프린터로 바로 인쇄됩니다. PDF로도 저장됩니다.
 <figure><img src="images/ko/l14-s1.webp" alt="인쇄와 3D 프린팅 · 인쇄 미리보기" loading="lazy" /></figure>
 <figcaption>인쇄와 3D 프린팅 · 인쇄 미리보기</figcaption>
 <figure><img src="images/ko/l14-s1-dialog.webp" alt="인쇄 미리보기 — 창" loading="lazy" /></figure>
@@ -1095,7 +1095,7 @@ ul.check { list-style: none; padding-left: 4px; } a { color: var(--accent); }
 <li>클론을 선택하고 속성 패널의 &quot;독립시키기&quot;를 누르세요.</li>
 <li>수정 메뉴의 작업 평면에서 두 점을 누르세요.</li>
 <li>속성 패널의 &quot;전체 좌표로&quot;를 누르세요.</li>
-<li>툴바의 문제 패널 버튼을 누르세요.</li>
+<li>하단 패널의 문제 탭을 누르세요.</li>
 </ul>
 <h3 id="팁">팁</h3>
 <ul>

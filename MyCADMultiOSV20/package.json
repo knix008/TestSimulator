@@ -2,7 +2,7 @@
   "name": "mycad",
   "productName": "MyCAD",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Mechanical design (2D CAD) for Web, Windows, macOS and Linux (Tauri)",
   "author": "SHKWON <knix008@naver.com>",
   "type": "module",
