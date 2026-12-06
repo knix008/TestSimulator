@@ -496,6 +496,12 @@ export function registerGui(h) {
         await waitFor(() => opened.popup.querySelectorAll("[data-gui='process']").length === 15, "the process rows");
         assert.equal(opened.popup.querySelector("[data-gui='process']").dataset.pid, "1000", "busiest first");
         assert.match(opened.popup.querySelector("[data-gui='process-total']").textContent, /40/);
+        // The titles and the rows share one set of columns, so each title stands over its values.
+        for (const [head, row] of [["process-head", "process"], ["disk-head", "disk"], ["net-head", "interface"], ["metric-head", "metric"]]) {
+          const titles = opened.popup.ownerDocument.querySelector(`[data-gui='${head}']`);
+          const first = opened.popup.ownerDocument.querySelector(`[data-gui='${row}']`);
+          if (titles && first) assert.equal(titles.children.length, first.children.length, `${head} columns`);
+        }
         opened.popup.querySelector('[data-gui="process-sort"][data-sort="memory"]').click();
         await waitFor(() => opened.popup.querySelector("[data-gui='process']")?.dataset.pid === "1039", "sorted by memory");
         assert.equal(sampler.processCalls.at(-1).sort, "memory");

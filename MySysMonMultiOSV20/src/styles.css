@@ -545,12 +545,22 @@ button, input, select, textarea, a, .resize-grip, .menu-item {
 .panel-chart { position: relative; height: 76px; flex: 0 0 76px; margin-bottom: 8px; padding: 6px 8px; border-radius: 10px; background: var(--surface); }
 .panel-chart .spark { width: 100%; height: 64px; display: block; }
 .panel-chart-label { position: absolute; left: 12px; top: 6px; font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
-.process-head, .process-row { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.3fr) auto; align-items: center; gap: 8px; min-width: 0; }
-.process-row { grid-template-columns: minmax(0, 2.4fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.3fr); }
+.process-head, .process-row { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.3fr); align-items: center; gap: 8px; min-width: 0; }
+.process-head-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+.process-head-name .sort-btn { flex: 0 1 auto; min-width: 0; }
+.process-head-name .process-total { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .disk-head, .disk-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(0, 1.6fr); align-items: center; gap: 10px; min-width: 0; }
 .net-head, .net-row { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.8fr); align-items: center; gap: 10px; min-width: 0; }
 .process-head, .disk-head, .net-head { height: 26px; flex: 0 0 26px; padding: 0 10px; font-size: 12px; font-weight: 700; color: var(--muted); }
-.panel-fit :is(.process-head, .disk-head, .net-head) { padding-right: calc(10px + var(--scrollbar, 0px)); }
+/* Column titles line up with the rows: a list always keeps room for its scrollbar, and the titles keep
+   the same room, so the columns do not shift when a list grows long enough to scroll. */
+.panel-fit :is(.metric-head, .process-head, .disk-head, .net-head) { overflow: hidden; scrollbar-width: thin; scrollbar-gutter: stable; }
+.panel-fit .board-rows { scrollbar-gutter: stable; }
+/* Each title takes the side its column's values take. */
+.metric-head > span:nth-child(2) { text-align: right; }
+.net-head > span:not(:first-child) { text-align: right; }
+/* The sort buttons keep their hover padding outside the column, so their text lines up with the values. */
+.process-head .sort-btn { margin: 0 -4px; padding: 0 4px; }
 .process-row, .disk-row, .net-row, .core-row, .sys-row {
   padding: 0 10px;
   border-radius: 10px;
@@ -923,7 +933,7 @@ button, input, select, textarea, a, .resize-grip, .menu-item {
 .metric-detail { font-size: calc(var(--font-note-size, 16px) * var(--list-font-scale, 1)); }
 .content .metric-detail { font-size: calc(var(--font-note-size, 16px) * var(--list-font-scale, 1) * var(--font-scale, 1)); }
 /* The panels show every piece of a row at one size, so a small label is as readable as a value. Only the main window sizes the pieces apart. */
-[data-gui="panel"] [data-font-role] { font-size: 13px; }
+[data-gui="panel"] [data-font-role], .content [data-gui="panel"] :is(.metric-name strong, .metric-value, .metric-detail) { font-size: 13px; }
 [data-gui="panel"] .disk-name em[data-font-role], [data-gui="panel"] .net-name em[data-font-role] { font-size: 11px; }
 .font-toggles { display: flex; flex: 1 1 auto; min-width: 0; gap: 4px; }
 .font-toggle { position: relative; flex: 1 1 0; min-width: 0; height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; overflow: hidden; }

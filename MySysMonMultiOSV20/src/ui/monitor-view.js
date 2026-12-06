@@ -445,7 +445,9 @@ function processesHtml(tab, view, options, t) {
   const total = tab.processes?.total ?? tab.data.processes?.count;
   const sortButton = (key, label) =>
     `<button type="button" class="sort-btn${sort === key ? " is-sorted" : ""}" data-action="process-sort" data-sort="${esc(key)}" data-gui="process-sort" title="${esc(t("tip.sortBy", { n: label }))}" aria-pressed="${sort === key}">${esc(label)}${sort === key ? " ▾" : ""}</button>`;
-  const head = `<div class="process-head" data-gui="process-head">${sortButton("name", t("col.process"))}${sortButton("pid", t("col.pid"))}${sortButton("cpu", t("col.cpu"))}${sortButton("memory", t("col.memory"))}<span class="process-total" data-gui="process-total">${esc(t("col.processTotal", { n: formatCount(total, options.language) }))}</span></div>`;
+  // The total sits in the name column, so the titles have the same four columns as the rows below them.
+  const totalText = t("col.processTotal", { n: formatCount(total, options.language) });
+  const head = `<div class="process-head" data-gui="process-head"><span class="process-head-name">${sortButton("name", t("col.process"))}<span class="process-total" data-gui="process-total" title="${esc(totalText)}">${esc(totalText)}</span></span>${sortButton("pid", t("col.pid"))}${sortButton("cpu", t("col.cpu"))}${sortButton("memory", t("col.memory"))}</div>`;
   if (!list.length) return `<div class="process-board" data-gui="processes">${head}<p class="empty" data-gui="empty">${esc(t("metric.waiting"))}</p></div>`;
   const memoryTotal = tab.data.memory?.total || 0;
   const rows = list.map((row) => {
