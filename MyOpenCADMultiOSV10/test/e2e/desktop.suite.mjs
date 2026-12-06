@@ -823,6 +823,9 @@ export const cases = [
       try {
         await expectPopupWindow(app, page, 'print');
         await page.waitFor(`Boolean(document.querySelector('#print-preview .preview-stage svg image, #print-preview .preview-stage svg img'))`, { timeout: 15000, message: 'the preview shows the picture' });
+        // Every setting (printer, paper, header and footer) in ONE column, without a scroll bar; "Printer" shown once.
+        const panel = await page.eval(`(() => { const o = document.querySelector('.print-options'); const r = o.getBoundingClientRect(); const xs = new Set([...o.querySelectorAll('.print-section')].map((s) => Math.round(s.getBoundingClientRect().left))); const last = [...o.querySelectorAll('.print-section')].at(-1).getBoundingClientRect(); return { columns: xs.size, sections: o.querySelectorAll('.print-section').length, fits: last.bottom <= r.bottom + 0.5 && o.scrollHeight <= o.clientHeight + 1, printerLabels: [...o.querySelectorAll('h3 span, .row-label span')].filter((e) => e.textContent.trim() === ${JSON.stringify('Printer')} || e.textContent.trim() === '프린터').length }; })()`);
+        assert.deepEqual(panel, { columns: 1, sections: 3, fits: true, printerLabels: 1 }, JSON.stringify(panel));
         const info = await page.eval(`({ count: window.__myopencadPopup.printLayout().count, print: Boolean(document.querySelector('[data-action="print"]')), href: (document.querySelector('#print-preview svg image')?.getAttribute('href') ?? '').slice(0, 22) })`);
         assert.ok(info.count >= 1, `${info.count} sheets`);
         assert.ok(info.print, 'a Print button (not pressed here)');

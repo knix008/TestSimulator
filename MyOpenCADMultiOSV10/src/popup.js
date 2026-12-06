@@ -999,7 +999,8 @@ function renderPrint() {
       <div class="print-options">
         <div class="print-column">
         ${section('print', t('print.printer'), [
-          printers.length ? row('print', t('print.printer'), select('data-print', 'printer', [['', t('print.defaultPrinter', { name: defaultPrinter || '-' }), 'print'], ...printers.map((name) => [name, name, 'print'])], printers.includes(options.printer) ? options.printer : '', t('print.printer'))) : row('info', '', `<span class="muted">${escapeHtml(t('print.systemDialog'))}</span>`),
+          // The section is already titled "Printer": the list comes without a second "Printer" label.
+          printers.length ? `<div class="row print-printer-row" title="${escapeHtml(t('print.printer'))}"><span class="row-control">${select('data-print', 'printer', [['', t('print.defaultPrinter', { name: defaultPrinter || '-' }), 'print'], ...printers.map((name) => [name, name, 'print'])], printers.includes(options.printer) ? options.printer : '', t('print.printer'))}</span></div>` : row('info', '', `<span class="muted">${escapeHtml(t('print.systemDialog'))}</span>`),
           printers.length ? row('duplicate', t('print.copies'), numberField('print:copies', options.copies, 1, 99, 1, '', t('print.copies'))) : '',
           row('info', t('print.summary'), `<span class="muted">${escapeHtml(t('print.sheets', { sheets: layout.count }))}</span>`),
         ])}
@@ -1011,8 +1012,6 @@ function renderPrint() {
           row('zoomIn', t('print.scale'), numberField('print:scale', options.scale, html ? 30 : 10, html ? 200 : 400, 10, '%', t('print.scale')), t('print.scale'), html || options.fit === 'percent' ? '' : 'disabled-row'),
           html ? '' : check('center', t('print.center'), 'alignCenter'),
         ])}
-        </div>
-        <div class="print-column">
         ${section('notes', t('print.tabHeader'), [
           check('header', t('print.header'), 'notes'),
           row('edit', t('print.headerText'), `<input type="text" data-print-text="headerText" value="${escapeHtml(options.headerText)}" placeholder="${escapeHtml(p.title ?? '')}" title="${escapeHtml(t('print.headerText'))}" />`),

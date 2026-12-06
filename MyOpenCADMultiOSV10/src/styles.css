@@ -72,7 +72,9 @@ html.is-popup #app { min-width: 0; display: block; }
 .tool-group { display: inline-flex; gap: 1px; align-items: center; }
 .tool-sep { width: 1px; height: 22px; background: var(--border); margin: 0 3px; flex: none; }
 .tool-button {
-  width: 30px; height: 30px; display: inline-grid; place-items: center; flex: none;
+  /* padding 0: the browser's button padding (1px 6px) pushed the icon right, and the 13 px drop-down arrow
+     of a split button (2 px left inside) was drawn 6 px right of its button. */
+  width: 30px; height: 30px; display: inline-grid; place-items: center; flex: none; padding: 0;
   border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer; color: var(--text);
 }
 .tool-button.wide { width: auto; display: inline-flex; gap: 5px; padding: 0 7px; }
@@ -1653,14 +1655,22 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .bg-tile:focus-visible { outline: 2px solid var(--accent); }
 .bg-tile.on, .anim-chip.active { border: 2px solid var(--accent); padding: 0 8px; background: var(--soft-accent, var(--hover)); color: var(--text); font-weight: 600; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 
-.start-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; font-size: 0.92em; }
-/* Right under the background buttons: the two sliders side by side; then one full line of the two buttons, "random" and the interval. */
-.start-sliders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 22px; margin-top: 10px; font-size: 0.92em; }
-.start-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; }
-.start-controls > * { min-width: 0; order: 1; }
-.start-controls > .start-btn { justify-content: center; }
-.start-controls > .start-interval select { flex: 1; min-width: 0; }
-.start-controls > .start-check, .start-controls > .start-interval { justify-content: center; }
+/* Under the background buttons, one grid of equal cells (4 columns = 2 picture buttons each, same 5 px gap):
+   line 1 the two sliders and the two background buttons, line 2 "random" and the interval: one column each
+   (the user asked for these widths). Every cell is framed and 32 px high. */
+.start-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 5px; margin-top: 8px; font-size: 0.92em; }
+.start-controls > * { box-sizing: border-box; display: flex; align-items: center; gap: 7px; min-width: 0; height: 32px; margin: 0; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; background: color-mix(in srgb, var(--surface) var(--start-card-alpha), transparent); font-size: 1em; }
+.start-controls > .start-speed { padding: 0 2px 0 8px; gap: 5px; }
+.start-controls > .start-speed .slider-stepper { margin-left: auto; }
+.start-controls > .start-speed output { min-width: 38px; text-align: right; padding-right: 4px; }
+.start-controls .slider-stepper .stepper-button { width: 24px; height: 24px; }
+.start-controls .slider-stepper input[type="range"] { width: 64px; margin: 0 5px; }
+.start-controls > .start-btn, .start-controls > .start-check { justify-content: center; }
+.start-controls > .start-check { cursor: pointer; }
+.start-controls > .start-check:hover, .start-controls > .start-btn:hover { background: var(--hover); border-color: var(--accent); }
+.start-controls > .start-interval { padding-right: 4px; }
+.start-controls > .start-interval > span { white-space: nowrap; }
+.start-controls > .start-interval select { flex: 1; min-width: 0; height: 24px; }
 .start-foot { background: color-mix(in srgb, var(--surface) var(--start-card-alpha), transparent); }
 .start-foot > .icon { width: 15px; height: 15px; }
 
@@ -1671,12 +1681,16 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .app-tooltip { position: fixed; z-index: 100000; max-width: min(420px, calc(100vw - 8px)); padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); box-shadow: 0 4px 14px var(--shadow); font-size: 0.92em; line-height: 1.4; white-space: pre-line; pointer-events: none; }
 
 /* ───────── the print window: everything at once, no tabs */
-.print-view { grid-template-columns: 600px minmax(0, 1fr); }
-.print-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; padding: 8px 14px; align-content: start; }
+/* All settings in ONE column (printer, paper, header and footer; user rule), without a scroll bar; the rest is the preview. */
+.print-view { grid-template-columns: 340px minmax(0, 1fr); }
+.print-options { display: flex; flex-direction: column; gap: 8px; padding: 8px 14px; }
 .print-column { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .print-section > h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; padding-bottom: 3px; border-bottom: 1px solid var(--border); font-size: 0.92em; color: var(--muted); }
 .print-section > h3 .icon { width: 15px; height: 15px; }
 .print-options .row { min-height: 28px; }
+.print-options .print-printer-row { display: block; padding: 4px 0 6px; }
+.print-options .print-printer-row .row-control { display: flex; width: 100%; }
+.print-options .print-printer-row select { flex: 1; min-width: 0; }
 .print-options .row:has(> .row-label):not(:has(.switch-wrap)) { padding: 3px 0; gap: 2px; }
 .print-options .row-label { font-size: 0.92em; }
 

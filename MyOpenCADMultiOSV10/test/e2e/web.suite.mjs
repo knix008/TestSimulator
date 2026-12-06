@@ -120,6 +120,35 @@ export const cases = [
     },
   },
   {
+    group: 'start page', name: 'picking a background, the next background or a theme keeps the page where it is (no scroll); the sliders step with − / +',
+    async run(app) {
+      await startFresh(app);
+      const before = await J(app, `({ animation: w.state.settings.animation, theme: w.state.settings.theme, opacity: w.state.settings.startCardOpacity, speed: w.state.settings.animationSpeed })`);
+      const bottom = `(() => { const s = document.querySelector('#start-page .start-scroll'); s.scrollTop = s.scrollHeight; return s.scrollTop; })()`;
+      const top = `document.querySelector('#start-page .start-scroll').scrollTop`;
+      try {
+        for (const [what, action] of [
+          ['a background tile', `document.querySelectorAll('#start-page [data-start="animation"]')[3].click()`],
+          ['the next background', `document.querySelector('#start-page [data-start="shuffle"]').click()`],
+          ['a theme', `a.updateSettings({ theme: w.state.settings.theme === 'dark' ? 'light' : 'dark' })`],
+          ['the opacity [−]', `document.querySelector('#start-page [data-start-step="opacity"][data-dir="-1"]').click()`],
+        ]) {
+          const at = await J(app, bottom);
+          assert.ok(at > 200, `the page scrolls (${at})`);
+          await W(app, `(${action}, 1)`);
+          await sleep(700);
+          assert.equal(await J(app, top), at, `${what} keeps the scroll position`);
+        }
+        assert.equal(await J(app, 'w.state.settings.startCardOpacity'), before.opacity - 5, '[−] takes one step (5 %)');
+        await W(app, `(document.querySelector('#start-page [data-start-step="speed"][data-dir="1"]').click(), 1)`);
+        assert.equal(await J(app, 'w.state.settings.animationSpeed'), before.speed + 10, '[+] adds one step (10 %)');
+        assert.equal(await J(app, `document.querySelector('#start-page [data-slider="speed"] output').textContent`), `${before.speed + 10}%`, 'the value beside it follows');
+      } finally {
+        await W(app, `(a.updateSettings({ animation: ${JSON.stringify(before.animation)}, theme: ${JSON.stringify(before.theme)}, startCardOpacity: ${before.opacity}, animationSpeed: ${before.speed} }), 1)`);
+      }
+    },
+  },
+  {
     group: 'start page', name: 'every moving background kind draws on the start canvas (background)',
     async run(app) {
       await startFresh(app);

@@ -92,11 +92,9 @@ function sliderRow(name, glyph, label, value, min, max, step) {
 
 function backgroundBody(settings) {
   return `<div class="anim-chips bg-grid" role="radiogroup">${ANIMATION_KINDS.map((kind) => `<button class="anim-chip bg-tile ${settings.animation === kind && settings.backgroundKind === 'animated' ? 'active on' : ''}" data-start="animation" data-value="${kind}" role="radio" aria-checked="${settings.animation === kind}" title="${escapeHtml(t(`animation.${kind}`))}">${icon(animationIcon(kind))}<span>${escapeHtml(t(`animation.${kind}`))}</span></button>`).join('')}</div>
-    <div class="start-sliders">
+    <div class="start-controls">
       ${sliderRow('opacity', 'opacity', t('start.cardOpacity'), settings.startCardOpacity, 20, 100, 5)}
       ${sliderRow('speed', 'speed', t('settings.animationSpeed'), settings.animationSpeed, 0, 300, 10)}
-    </div>
-    <div class="start-controls">
       <button class="start-btn" data-start="shuffle" title="${escapeHtml(t('action.shuffleBackground'))}">${icon('dice')}<span>${escapeHtml(t('action.shuffleBackground'))}</span></button>
       <button class="start-btn" data-start="background-image" title="${escapeHtml(t('action.backgroundImage'))}">${icon('imageBg')}<span>${escapeHtml(t('action.backgroundImage'))}</span></button>
       <label class="start-check" title="${escapeHtml(t('tip.bgRandom'))}"><input type="checkbox" data-start-random ${settings.animationRandom ? 'checked' : ''} /><span>${escapeHtml(t('start.bgRandom'))}</span></label>

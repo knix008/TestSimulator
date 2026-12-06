@@ -370,3 +370,10 @@ test('document windows: allowed kinds, capabilities; no tutorial video anywhere 
 test('author is shown in the About window', () => {
   assert.match(read('src/popup.js').toString(), /SHKWON\(knix008@naver\.com\)/);
 });
+
+test('npm start: the dev server tauri dev starts listens on the port tauri dev waits for (devUrl)', () => {
+  const port = new URL(conf.build.devUrl).port;
+  assert.ok(` ${conf.build.beforeDevCommand} `.includes(` --port ${port} `), `beforeDevCommand starts Vite on ${port}: ${conf.build.beforeDevCommand}`);
+  assert.match(read('scripts/start.mjs').toString(), new RegExp(`const PORT = ${port};`), 'start.mjs frees the same port');
+  assert.match(read('test/e2e/harness.mjs').toString(), new RegExp(`DEV_PORT = ${port};`), 'the test harness uses the same port');
+});

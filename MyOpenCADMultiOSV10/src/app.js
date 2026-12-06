@@ -1910,7 +1910,21 @@ function renderStartPage() {
   });
   // Tile grids with every row full (no holes at the end of a row), at any card width.
   stopFillRows = fillRows(host, { '.start-actions': 150, '.template-grid': 190, '.sample-tiles': 190, '.bg-grid': 132 });
-  host.querySelector('.start-scroll').scrollTop = scrollTop;
+  // Same place after a background or theme change: the board lays its cards out over the next frames, and until
+  // it has its full height the scroll position is cut short (the page jumped up). Put it back until it holds.
+  const scroller = host.querySelector('.start-scroll');
+  scroller.scrollTop = scrollTop;
+  const until = performance.now() + 600;
+  const hold = () => {
+    if (!scroller.isConnected || scroller.dataset.userScrolled) return;
+    if (Math.abs(scroller.scrollTop - scrollTop) > 1) scroller.scrollTop = scrollTop;
+    if (performance.now() < until) requestAnimationFrame(hold);
+  };
+  if (scrollTop) {
+    // A wheel or a drag by the user wins over the restore.
+    for (const type of ['wheel', 'pointerdown', 'keydown']) scroller.addEventListener(type, () => { scroller.dataset.userScrolled = '1'; }, { once: true, passive: true });
+    requestAnimationFrame(hold);
+  }
   const canvas = host.querySelector('.start-bg');
   startBackground?.destroy();
   startBackground = new AnimatedBackground(canvas, { colors: backgroundColors, speed: () => state.settings.animationSpeed / 100, kind: state.settings.animation, vivid: true });

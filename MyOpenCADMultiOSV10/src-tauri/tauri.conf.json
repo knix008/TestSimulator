@@ -5,7 +5,7 @@
   "version": "../package.json",
   "identifier": "com.shkwon.myopencad",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "npm run dev -- --port 1450 --strictPort",
     "devUrl": "http://localhost:1450",
     "beforeBuildCommand": "npm run build:web",
     "frontendDist": "../dist"
