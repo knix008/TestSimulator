@@ -1,5 +1,6 @@
 import { esc } from "./html.js";
-import { icon } from "./icons.js";
+import { gripIcon, icon } from "./icons.js";
+import { CARD_EDGES, layoutExtent } from "../core/overview-layout.js";
 import { formatBytes, formatClock, formatCount, formatDuration, formatFreq, formatPercent, formatRate, formatTemp, isNumber } from "../monitor/format.js";
 import { findMetric, metricName, readMetric, toneFor } from "../monitor/metrics.js";
 import { HISTORY_LIMIT, hostLabel, seriesTail } from "../monitor/service.js";
@@ -93,7 +94,7 @@ export function gaugeSvg(percent, tone = "ok", iconName = "dot", size = 160) {
 }
 
 /** Where the numbers come from, for the note under the value. */
-function sourceText(tab, t) {
+export function sourceText(tab, t) {
   const host = hostLabel(tab?.board?.host);
   if (host) return host;
   const name = tab?.data?.info?.hostName;
@@ -318,6 +319,8 @@ export function interfaceGaugesHtml(list, peak, options) {
 export function renderOverviewHtml(view, sections = SECTIONS) {
   const { t, tab } = view;
   const focus = sections.length === 1;
+  // A card the reader has moved or resized keeps its own place; until then the grid lays them out.
+  const layout = !focus && view.overviewLayout && sections.every((id) => view.overviewLayout[id]) ? view.overviewLayout : null;
   const cards = sections.map((section) => {
     const title = t(`panel.${section}`);
     const popTip = t("tip.popoutSection", { n: title });
@@ -325,17 +328,45 @@ export function renderOverviewHtml(view, sections = SECTIONS) {
     const back = focus
       ? `<button type="button" class="ov-pop" data-cmd="overview" data-gui="overview-back" title="${esc(t("cmd.overview"))}" aria-label="${esc(t("cmd.overview"))}">${icon("overview", { colorful: true })}</button>`
       : "";
-    return `<section class="ov-card" data-gui="overview-card" data-section="${esc(section)}">
-        <header class="ov-head" data-gui="overview-head">
-          <span class="ov-icon">${icon(SECTION_ICON[section], { colorful: true })}</span>
+    const rect = layout?.[section];
+    const place = rect ? ` style="left:${rect.x}px;top:${rect.y}px;width:${rect.width}px;height:${rect.height}px;z-index:${rect.z || 1}"` : "";
+    const move = focus ? "" : `<span class="ov-move" data-gui="overview-move" data-no-drag="1" title="${esc(t("tip.moveCard"))}" aria-label="${esc(t("tip.moveCard"))}">${icon("drag")}</span>`;
+    // Every edge and corner resizes the card; the bottom-right corner also shows its dots.
+    const edges = focus ? "" : Object.keys(CARD_EDGES).filter((edge) => edge !== "se").map((edge) => `<span class="ov-edge" data-gui="overview-edge" data-edge="${edge}" data-no-drag="1" title="${esc(t("tip.resizeCard"))}"></span>`).join("");
+    const size = focus ? "" : `<span class="ov-resize" data-gui="overview-resize" data-no-drag="1" title="${esc(t("tip.resizeCard"))}" aria-label="${esc(t("tip.resizeCard"))}">${gripIcon()}</span>`;
+    return `<section class="ov-card" data-gui="overview-card" data-section="${esc(section)}"${place}>
+        <header class="ov-head" data-gui="overview-head"${focus ? "" : ` data-no-drag="1" data-card-move="1"`}>
+          ${move}<span class="ov-icon">${icon(SECTION_ICON[section], { colorful: true })}</span>
           <span class="ov-title" title="${esc(title)}">${esc(title)}</span>
           ${back}<button type="button" class="ov-pop" data-cmd="popout:${esc(section)}" data-gui="overview-popout" title="${esc(popTip)}" aria-label="${esc(popTip)}">${icon("popout", { colorful: true })}</button>
         </header>
         ${tab?.data ? sectionGaugeHtml(section, tab, view) : ""}
         <div class="ov-body panel-fit" data-gui="panel" data-panel-kind="${esc(section)}" data-no-drag="1">${body}</div>
+        ${edges}${size}
       </section>`;
   });
-  return `<div class="overview${focus ? " is-focus" : ""}" data-gui="overview" data-focus="${focus ? esc(sections[0]) : ""}">${cards.join("")}</div>`;
+  const extent = layout ? layoutExtent(layout) : null;
+  const free = extent ? ` is-free" style="width:${extent.width}px;height:${extent.height}px` : "";
+  return `<div class="overview${focus ? " is-focus" : ""}${free}" data-gui="overview" data-focus="${focus ? esc(sections[0]) : ""}">${cards.join("")}</div>`;
+}
+
+/**
+ * The status bar under the cards: where the numbers come from, when they were
+ * read, and how the cards are laid out. Its right end is the window's resize marker.
+ */
+export function statusBarText(view) {
+  const { tab, t } = view;
+  const language = view.language || "ko";
+  const time = tab?.data?.time ? t("status.updated", { time: formatClock(tab.data.time, language) }) : "";
+  const layout =
+    view.mode === "focus"
+      ? t("status.alone", { n: t(`panel.${SECTIONS.includes(view.focusSection) ? view.focusSection : SECTIONS[0]}`) })
+      : view.overviewLayout
+        ? view.layoutName
+          ? t("status.layoutNamed", { n: view.layoutName })
+          : t("status.layoutPlaced")
+        : t("status.layoutGrid");
+  return [sourceText(tab, t), time, layout].filter(Boolean).join("  ·  ");
 }
 
 /** Rows the whole-board window draws: one per watched metric, plus a line for a browser hint. */

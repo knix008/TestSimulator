@@ -195,6 +195,38 @@ export function buildCloseOtherWindowsSpec(t) {
   };
 }
 
+/**
+ * Saving the overview's card arrangement under a name, and bringing back or
+ * deleting one saved earlier. Every button answers with the name and the choice.
+ */
+export function buildCardLayoutsSpec(t, saved, name) {
+  const has = saved.length > 0;
+  return {
+    type: "card-layouts",
+    icon: "save",
+    title: t("cmd.cardLayouts"),
+    width: 480,
+    height: has ? 260 : 200,
+    resizable: false,
+    scroll: "none",
+    valuesWithEveryAction: true,
+    rows: [
+      { kind: "text", id: "name", label: t("field.layoutName"), value: name, submit: "save" },
+      ...(has ? [{ kind: "select", id: "saved", label: t("field.savedLayouts"), value: saved.some((item) => item.name === name) ? name : saved[0].name, options: saved.map((item) => ({ value: item.name, label: item.name })) }] : []),
+    ],
+    buttons: [
+      { id: "save", action: "save", icon: "save", label: t("btn.saveLayout") },
+      ...(has
+        ? [
+            { id: "load", action: "load", icon: "open", label: t("btn.loadLayout") },
+            { id: "delete", action: "delete", icon: "trash", label: t("btn.deleteLayout") },
+          ]
+        : []),
+      { id: "cancel", action: "cancel", icon: "close", label: t("btn.close") },
+    ],
+  };
+}
+
 /** Asked before an extra window goes away for good, taking its metric list with it. */
 export function buildRemoveWindowSpec(t) {
   return {
@@ -781,7 +813,8 @@ export function wirePopup(el, spec, handlers = {}) {
     if (action === "cancel" && spec.type === "progress") {
       void handlers.immediate?.({ type: "progress-cancel", popupId: spec.popupId });
     }
-    finish({ action });
+    // A dialog with several answers (save, load, delete) needs its fields with each of them.
+    finish(spec.valuesWithEveryAction ? { action, values: collectValues(el) } : { action });
   };
   el.addEventListener("pointerup", (event) => {
     if (event.button != null && event.button !== 0) return;

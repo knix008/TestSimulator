@@ -126,9 +126,10 @@ export function registerDesktop(h) {
     assert.equal(result.width, 421);
     assert.equal(result.height, 150);
     assert.equal(await main.eval("innerWidth"), 421);
-    // Every toolbar button is still on screen at the smallest size.
-    const clipped = await main.eval(`[...document.querySelectorAll('.shell-top button')].filter((b) => !b.closest('[hidden]')).filter((b) => { const r = b.getBoundingClientRect(); return r.right > innerWidth || r.left < 0; }).map((b) => b.dataset.cmd)`);
-    assert.deepEqual(clipped, []);
+    // Every toolbar button is still on screen at the smallest size, once the toolbar has laid itself out for it.
+    const clipped = () => main.eval(`[...document.querySelectorAll('.shell-top button')].filter((b) => !b.closest('[hidden]')).filter((b) => { const r = b.getBoundingClientRect(); return r.right > innerWidth || r.left < 0; }).map((b) => b.dataset.cmd)`);
+    await waitFor(async () => (await clipped()).length === 0, { timeout: 3000, what: "the toolbar to fit" }).catch(() => {});
+    assert.deepEqual(await clipped(), []);
   });
 
   h.test("settings open in their own window, and asking again brings the same one forward", async () => {
@@ -244,6 +245,112 @@ export function registerDesktop(h) {
       await main.eval("window.__mysysmon.run('overview')");
       await waitFor(() => main.eval("document.querySelectorAll('[data-gui=overview-card]').length === 6"), { what: "six cards again" });
     }
+    // A card's markers: pressing the three lines fixes every card where the grid had it, at any zoom,
+    // and dragging moves it on a 10px grid; the corner dots resize it.
+    for (const zoom of [100, 150]) {
+      await main.eval(`(async () => { const a = window.__mysysmon; a.settings.zoom = ${zoom}; a.applyZoom(); await a.resetCardLayout(); })()`);
+      const report = JSON.parse(await main.eval(`(async () => {
+        const settle = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        await settle();
+        const boxes = () => Object.fromEntries([...document.querySelectorAll('[data-gui=overview-card]')].map((c) => { const r = c.getBoundingClientRect(); return [c.dataset.section, [r.left, r.top, r.width, r.height]]; }));
+        const fire = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1, isPrimary: true }));
+        const before = boxes();
+        const grip = document.querySelector('[data-section=disks] [data-gui=overview-move]');
+        const g = grip.getBoundingClientRect();
+        fire(grip, 'pointerdown', g.left + 5, g.top + 5);
+        await settle();
+        const fixed = boxes();
+        const drift = Math.max(...Object.keys(before).flatMap((k) => before[k].map((v, i) => Math.abs(v - fixed[k][i]))));
+        fire(document, 'pointermove', g.left + 5 + 60 * ${zoom / 100}, g.top + 5 + 30 * ${zoom / 100});
+        fire(document, 'pointerup', g.left + 5 + 60 * ${zoom / 100}, g.top + 5 + 30 * ${zoom / 100});
+        await settle();
+        const moved = boxes().disks;
+        const corner = document.querySelector('[data-section=cores] [data-gui=overview-resize]');
+        const c = corner.getBoundingClientRect();
+        fire(corner, 'pointerdown', c.left + 4, c.top + 4);
+        fire(document, 'pointermove', c.left + 4 + 40 * ${zoom / 100}, c.top + 4 + 20 * ${zoom / 100});
+        fire(document, 'pointerup', c.left + 4 + 40 * ${zoom / 100}, c.top + 4 + 20 * ${zoom / 100});
+        await settle();
+        const icon = document.querySelector('[data-section=disks] .ov-icon').getBoundingClientRect();
+        const lines = document.querySelector('[data-section=disks] .ov-move').getBoundingClientRect();
+        const dots = document.querySelector('[data-section=disks] .ov-resize').getBoundingClientRect();
+        const card = document.querySelector('[data-section=disks]').getBoundingClientRect();
+        return JSON.stringify({ drift, before: before.disks, moved, coresBefore: fixed.cores, cores: boxes().cores, layout: window.__mysysmon.settings.overviewLayout,
+          linesLeftOfIcon: lines.right <= icon.left + 1, dotsInCorner: card.right - dots.right < 8 * ${zoom / 100} && card.bottom - dots.bottom < 8 * ${zoom / 100} });
+      })()`));
+      const z = zoom / 100;
+      assert.ok(report.drift < 1.5, `zoom ${zoom}: cards stay where the grid had them (drift ${report.drift})`);
+      assert.ok(report.linesLeftOfIcon && report.dotsInCorner, `zoom ${zoom}: marker places ${JSON.stringify(report)}`);
+      // The 10px grid can round a drag by up to 5px either way.
+      assert.ok(Math.abs(report.moved[0] - report.before[0] - 60 * z) <= 6 * z && Math.abs(report.moved[1] - report.before[1] - 30 * z) <= 6 * z, `zoom ${zoom}: moved ${JSON.stringify(report)}`);
+      assert.ok(Math.abs(report.cores[2] - report.coresBefore[2] - 40 * z) <= 6 * z && Math.abs(report.cores[3] - report.coresBefore[3] - 20 * z) <= 6 * z, `zoom ${zoom}: resized ${JSON.stringify(report)}`);
+      if (process.env.MYSYSMON_SHOTS && zoom === 100) await main.screenshot(path.join(process.env.MYSYSMON_SHOTS, "overview-moved.png"));
+    }
+    // Auto-arrange fills the window from where the cards stand, at any zoom, and a new window size arranges them again.
+    const fits = () => main.eval(`(() => { const c = document.querySelector('.content'); const cards = [...document.querySelectorAll('[data-gui=overview-card]')].map((e) => e.getBoundingClientRect()); const box = c.getBoundingClientRect();
+      const grip = document.querySelector('[data-gui=resize-grip]').getBoundingClientRect(); const bar = document.querySelector('[data-gui=status-bar]').getBoundingClientRect();
+      return JSON.stringify({ gripClear: grip.top >= box.bottom - 0.5 && grip.top >= bar.top - 0.5 && grip.bottom <= bar.bottom + 0.5, sw: c.scrollWidth, cw: c.clientWidth, sh: c.scrollHeight, ch: c.clientHeight, right: Math.max(...cards.map((r) => r.right)), bottom: Math.max(...cards.map((r) => r.bottom)), boxRight: box.right, boxBottom: box.bottom, inner: [innerWidth, innerHeight] }); })()`).then(JSON.parse);
+    for (const zoom of [100, 150]) {
+      await main.eval(`(async () => { const a = window.__mysysmon; a.settings.zoom = ${zoom}; a.applyZoom(); await a.run('arrange-cards'); })()`);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const f = await fits();
+      assert.ok(f.sw <= f.cw + 1 && f.sh <= f.ch + 1, `zoom ${zoom}: nothing scrolls ${JSON.stringify(f)}`);
+      assert.ok(f.gripClear, `zoom ${zoom}: the window's resize marker sits in the status bar, below every card ${JSON.stringify(f)}`);
+      assert.ok(f.right <= f.boxRight && f.bottom <= f.boxBottom && f.boxRight - f.right < 40 * (zoom / 100) && f.boxBottom - f.bottom < 40 * (zoom / 100), `zoom ${zoom}: the cards fill the window ${JSON.stringify(f)}`);
+    }
+    // Back at 100%: the smaller window still holds six cards at their smallest.
+    await main.eval("(async () => { const a = window.__mysysmon; a.settings.zoom = 100; a.applyZoom(); await a.run('arrange-cards'); })()");
+    const bigger = await main.eval("({ width: innerWidth, height: innerHeight })");
+    await main.eval(`window.__mysysmon.platform.resizeWindowTo({ width: ${bigger.width - 260}, height: ${bigger.height - 140} })`);
+    await waitFor(() => main.eval(`innerWidth === ${bigger.width - 260}`), { what: "the smaller window" });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    {
+      const f = await fits();
+      assert.ok(f.sw <= f.cw + 1 && f.sh <= f.ch + 1 && f.right <= f.boxRight && f.boxRight - f.right < 60 && f.boxBottom - f.bottom < 60, `a smaller window arranges the cards again ${JSON.stringify(f)}`);
+    }
+    if (process.env.MYSYSMON_SHOTS) await main.screenshot(path.join(process.env.MYSYSMON_SHOTS, "overview-fit-zoom150.png"));
+    await main.eval(`window.__mysysmon.platform.resizeWindowTo({ width: ${bigger.width}, height: ${bigger.height} })`);
+    await waitFor(() => main.eval(`innerWidth === ${bigger.width}`), { what: "the window back" });
+    await main.eval("(async () => { const a = window.__mysysmon; a.settings.zoom = 100; a.applyZoom(); await a.run('arrange-cards'); })()");
+    // An edge resizes from its own side: the left edge leaves the right one where it was.
+    {
+      const r = JSON.parse(await main.eval(`(async () => {
+        const settle = () => new Promise((r) => setTimeout(r, 120));
+        const fire = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1, isPrimary: true }));
+        const card = () => document.querySelector('[data-section=system]').getBoundingClientRect();
+        const before = card();
+        const edge = document.querySelector('[data-section=system] [data-edge=w]');
+        const e = edge.getBoundingClientRect();
+        const hit = document.elementFromPoint(e.left + 2, e.top + e.height / 2) === edge;
+        const cursor = getComputedStyle(edge).cursor;
+        fire(edge, 'pointerdown', e.left + 2, e.top + 40);
+        fire(document, 'pointermove', e.left + 42, e.top + 40);
+        fire(document, 'pointerup', e.left + 42, e.top + 40);
+        await settle();
+        const after = card();
+        return JSON.stringify({ hit, cursor, before: [before.left, before.right], after: [after.left, after.right] });
+      })()`));
+      assert.ok(r.hit && r.cursor === "ew-resize", `the left edge is under the pointer ${JSON.stringify(r)}`);
+      assert.ok(Math.abs(r.after[1] - r.before[1]) < 1.5 && Math.abs(r.after[0] - r.before[0] - 40) <= 6, `left edge resize ${JSON.stringify(r)}`);
+    }
+    // Saving by name in the native dialog window, then loading it back after a move.
+    {
+      void main.eval("window.__mysysmon.run('card-layouts')");
+      const dialog = await app.page("popup-host.html");
+      await waitFor(() => dialog.eval("Boolean(document.querySelector('[data-popup=card-layouts] [data-field=name]'))"), { what: "the layout dialog" });
+      await dialog.eval("(() => { const box = document.querySelector('[data-field=name]'); box.value = 'Desk test'; document.querySelector('[data-action=save]').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 })); })()").catch(() => {});
+      await waitFor(() => main.eval("window.__mysysmon.settings.savedCardLayouts.some((item) => item.name === 'Desk test')"), { what: "the saved layout" });
+      const saved = await main.eval("JSON.stringify(window.__mysysmon.settings.overviewLayout.disks)");
+      await main.eval("(async () => { const a = window.__mysysmon; a.settings.overviewLayout.disks.x += 200; a.renderMonitor(); })()");
+      void main.eval("window.__mysysmon.run('card-layouts')");
+      const again = await app.page("popup-host.html");
+      await waitFor(() => again.eval("document.querySelector('[data-popup=card-layouts] [data-field=saved]')?.value === 'Desk test'"), { what: "the saved list" });
+      await again.eval("document.querySelector('[data-action=load]').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }))").catch(() => {});
+      await waitFor(() => main.eval(`JSON.stringify(window.__mysysmon.settings.overviewLayout.disks) === ${JSON.stringify(saved)}`), { what: "the layout loaded back" });
+      const file = JSON.parse(fs.readFileSync(path.join(app.configDir, "settings.json"), "utf8"));
+      assert.ok(file.savedCardLayouts?.some((item) => item.name === "Desk test"), "settings.json keeps it");
+    }
+    await main.eval("(async () => { const a = window.__mysysmon; a.settings.zoom = 100; a.applyZoom(); await a.resetCardLayout(); })()");
     await main.eval("(() => { const c = document.querySelector('[data-section=network] .ov-head'); c.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 80, screenX: 260, screenY: 220, button: 2 })); })()");
     const menu = await app.page("menu-host.html");
     await waitFor(() => menu.eval("document.querySelector('.menu-item')?.dataset.cmd === 'popout:network'"), { what: "the card's menu" });

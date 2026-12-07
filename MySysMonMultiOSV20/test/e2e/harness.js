@@ -10,15 +10,21 @@ import { fileURLToPath } from "node:url";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
+/**
+ * The test copy builds into a folder of its own: a debug copy someone started
+ * from src-tauri/target would otherwise lock the file and stop the build.
+ */
+export const TEST_TARGET = path.join(root, "src-tauri", "target-test");
+
 export function exePath(profile = "debug") {
   const name = process.platform === "win32" ? "mysysmon.exe" : "mysysmon";
-  return path.join(root, "src-tauri", "target", profile, name);
+  return path.join(TEST_TARGET, profile, name);
 }
 
 /** Stages the pages and builds the debug executable, so the run always shows the latest code. */
 export function buildDebug() {
   execFileSync(process.execPath, [path.join(root, "scripts", "stage-web.js")], { cwd: root, stdio: "pipe" });
-  execFileSync("cargo", ["build", "--manifest-path", path.join(root, "src-tauri", "Cargo.toml")], { cwd: root, stdio: "pipe" });
+  execFileSync("cargo", ["build", "--manifest-path", path.join(root, "src-tauri", "Cargo.toml"), "--target-dir", TEST_TARGET], { cwd: root, stdio: "pipe" });
   return exePath("debug");
 }
 
@@ -110,7 +116,8 @@ export async function launch({ exe = exePath(), settings = null, env = {} } = {}
   const port = await freePort(9480);
   const child = spawn(exe, [], {
     cwd: root,
-    env: { ...process.env, ...env, MYSYSMON_CONFIG_DIR: configDir, MYSYSMON_DEBUG_PORT: String(port) },
+    // MYSYSMON_MULTI: an installed copy may be running; the test copy must not hand itself to it.
+    env: { ...process.env, ...env, MYSYSMON_MULTI: "1", MYSYSMON_CONFIG_DIR: configDir, MYSYSMON_DEBUG_PORT: String(port) },
     stdio: "ignore",
   });
   let exited = null;

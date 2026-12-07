@@ -65,6 +65,15 @@ export function buildMenuItems(name, ctx) {
     );
     // In the overview a part can also fill this window by itself; alone, the overview row brings the rest back.
     const alone = ctx.focus ? [] : [item(`focus:${section}`, "eye", t("cmd.focusSection", { n: label(section) }), "", true)];
+    // Cards the reader has moved or resized can go back to the folding grid.
+    // Moved cards can be tidied from where they stand, or sent back to the folding grid.
+    const reset = ctx.focus
+      ? []
+      : [
+          ...(ctx.cardLayout ? [item("arrange-cards", "list", t("cmd.arrangeCards"), "", true), item("reset-card-layout", "undo", t("cmd.resetCardLayout"), "", true)] : []),
+          // Arrangements kept by name, to bring back later.
+          item("card-layouts", "save", t("cmd.cardLayouts"), "", true, !ctx.cardLayout),
+        ];
     return [
       item(`popout:${section}`, "popout", t("cmd.popoutSection", { n: label(section) }), "", true),
       ...alone,
@@ -72,6 +81,7 @@ export function buildMenuItems(name, ctx) {
       item("copy", "copy", t("cmd.copySummary"), "", true, true),
       item("refresh", "refresh", t("cmd.refresh"), "F5", true),
       overviewItem(ctx, true),
+      ...reset,
       item("settings", "settings", t("cmd.settings"), "Ctrl+,", true),
     ];
   }

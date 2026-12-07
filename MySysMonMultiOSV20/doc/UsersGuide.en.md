@@ -107,6 +107,7 @@ On its first start the program shows six parts at once, one card each: **metrics
 | System | memory use |
 
 - The **overview** button at the left of the toolbar (six coloured tiles) turns the overview on and off. Turning it off brings back the earlier view and window size.
+- Drag the **three lines (≡)** at the far left of a card's title, before its icon, to move the card; drag the **triangle of dots** in its bottom-right corner to resize it. Cards land on a 10-pixel grid, and the one touched last comes to the front. The arrangement is kept for the next launch. **Arrange the cards (from where they are)** in a card's menu reads the cards where you left them, groups those at about the same height into rows, and packs each row from the left in the order the cards stand, 10 pixels apart, with no overlaps or gaps (sizes are kept). **Reset the card layout** brings back the first arrangement, which folds with the window's width.
 - The **own window** button at the top right of a card opens that part in a window of its own.
 - Right-click a card to **open it in its own window**, **show only it in this window**, or open any of the other five in a window of its own.
 - Shown alone, the part fills the window with larger gauges. The card's overview button, or **Overview of all six** in its menu, goes back.
@@ -188,7 +189,7 @@ On a metric:
 - CPU cores, Processes, Disks, Network, System
 - Refresh, Save current values, Choose background, Delete background
 
-On a card of the overview: open it in its own window, show only it in this window, open any other part's window, copy summary, refresh, turn the overview on or off, settings.
+On a card of the overview: open it in its own window, show only it in this window, open any other part's window, copy summary, refresh, turn the overview on or off, arrange the cards or reset the card layout (after a card was moved or resized), settings.
 
 Anywhere else in the window: Refresh, Undo, Redo, Copy, Paste, Print, Save current values, window commands, background, Settings, About, Exit.
 

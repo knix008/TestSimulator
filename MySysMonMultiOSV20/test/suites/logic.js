@@ -12,6 +12,7 @@ import { FONT_SURFACES, fontFace, fontStyleOf, listFontScale, panelFontSurface, 
 import { DICT, createI18n, dictionaryKeys, formatMessage } from "../../src/core/i18n.js";
 import { dirname, userDataDir } from "../../src/core/paths.js";
 import { MARGINS, PAPERS, PRINT_SECTIONS, SCALES, buildPrintModel, normalizeSections, normalizeSetup, paperSize } from "../../src/core/print-model.js";
+import { ARRANGE_GAP, CARD_EDGES, CARD_MIN, CARD_SNAP, MAX_SAVED_LAYOUTS, arrangeCards, resizedEdge, sanitizeSavedLayouts, shareOut, withSavedLayout, layoutExtent, movedCard, raiseCard, resizedCard, sanitizeOverviewLayout } from "../../src/core/overview-layout.js";
 import { RecentFiles } from "../../src/core/recent.js";
 import {
   MAX_EXTRA_WINDOWS,
@@ -494,9 +495,143 @@ export function registerLogic(h) {
     const sections = [...html.matchAll(/data-gui="overview-card" data-section="(\w+)"/g)].map((match) => match[1]);
     assert.deepEqual(sections, SECTIONS);
     assert.equal([...html.matchAll(/data-cmd="popout:(\w+)"/g)].length, 6);
-    assert.equal([...html.matchAll(/data-no-drag="1"/g)].length, 6, "a card's list scrolls instead of moving the window");
+    assert.equal([...html.matchAll(/class="ov-body[^"]*"[^>]*data-no-drag="1"/g)].length, 6, "a card's list scrolls instead of moving the window");
+    assert.equal([...html.matchAll(/data-gui="overview-move" data-no-drag="1"/g)].length, 6, "every card has its move marker");
+    assert.equal([...html.matchAll(/data-gui="overview-resize" data-no-drag="1"/g)].length, 6, "and its resize marker");
+    assert.match(html, /class="ov-head"[^>]*>\s*<span class="ov-move"[^>]*><svg[^>]*>.*?<\/svg><\/span><span class="ov-icon">/s, "three lines left of the card's icon");
+    assert.equal([...html.matchAll(/class="ov-resize"[^>]*><svg class="grip-svg"[^>]*><g fill="currentColor">(?:<circle[^>]*\/>){6}<\/g>/g)].length, 6, "a triangle of six dots");
+    assert.doesNotMatch(html, /is-free/, "no saved layout: the folding grid");
+    for (const edge of ["n", "s", "e", "w", "nw", "ne", "sw"]) {
+      assert.equal([...html.matchAll(new RegExp(`data-gui="overview-edge" data-edge="${edge}" data-no-drag="1"`, "g"))].length, 6, `every card resizes from ${edge}`);
+    }
+    assert.ok(knownIcons().includes("drag"));
     assert.ok(knownIcons().includes("overview") && knownIcons().includes("popout"));
     for (const section of SECTIONS) assert.ok(knownIcons().includes(SECTION_ICON[section]), section);
+  });
+  h.test("moved cards keep their places; a single part shows no markers", () => {
+    const options = view("en");
+    const layout = Object.fromEntries(SECTIONS.map((id, index) => [id, { x: index * 20, y: index * 30, width: 300, height: 260, z: index + 1 }]));
+    const html = renderMonitorHtml({ ...options, tab: readTab(3), mode: "overview", overviewLayout: layout });
+    assert.match(html, /class="overview is-free" style="width:400px;height:410px"/);
+    assert.match(html, /data-section="disks" style="left:60px;top:90px;width:300px;height:260px;z-index:4"/);
+    const alone = renderMonitorHtml({ ...options, tab: readTab(3), mode: "focus", focusSection: "disks", overviewLayout: layout });
+    assert.doesNotMatch(alone, /overview-move|overview-resize|is-free|left:/);
+  });
+  h.test("card layout: snapped to the grid, kept on the page and no smaller than the minimum", () => {
+    const rect = { x: 100, y: 100, width: 300, height: 260, z: 1 };
+    assert.deepEqual(movedCard(rect, 33, -14), { ...rect, x: 130, y: 90 });
+    assert.deepEqual(movedCard(rect, -500, -500), { ...rect, x: 0, y: 0 });
+    assert.deepEqual(resizedCard(rect, 47, 26), { ...rect, width: 350, height: 290 });
+    assert.deepEqual(resizedCard(rect, -900, -900), { ...rect, width: CARD_MIN.width, height: CARD_MIN.height });
+    assert.equal(movedCard(rect, 7, 0).x % CARD_SNAP, 0);
+    const full = Object.fromEntries(SECTIONS.map((id, index) => [id, { x: index, y: 0, width: 10, height: "20", z: index }]));
+    const clean = sanitizeOverviewLayout(full, SECTIONS);
+    assert.deepEqual(clean.metrics, { x: 0, y: 0, width: CARD_MIN.width, height: CARD_MIN.height, z: 0 });
+    const partial = { ...full };
+    delete partial.system;
+    assert.equal(sanitizeOverviewLayout(partial, SECTIONS), null, "a missing card sends the overview back to the grid");
+    assert.equal(sanitizeOverviewLayout("x", SECTIONS), null);
+    assert.equal(sanitizeSettings({ overviewLayout: partial }).overviewLayout, null);
+    assert.equal(sanitizeSettings({}).overviewLayout, null, "a fresh start uses the grid");
+    assert.deepEqual(Object.keys(sanitizeSettings({ overviewLayout: full }).overviewLayout), SECTIONS);
+    assert.deepEqual(layoutExtent({ a: { x: 10, y: 20, width: 300, height: 200 }, b: { x: 400, y: 0, width: 250, height: 100 } }), { width: 650, height: 220 });
+    const raised = raiseCard({ a: { z: 3 }, b: { z: 1 }, c: { z: 2 } }, "b");
+    assert.deepEqual([raised.a.z, raised.b.z, raised.c.z], [2, 3, 1]);
+  });
+  h.test("a card resizes from every edge and corner, the opposite side staying put", () => {
+    const rect = { x: 100, y: 100, width: 300, height: 260, z: 1 };
+    assert.deepEqual(resizedEdge(rect, "e", 33, 99), { ...rect, width: 330 });
+    assert.deepEqual(resizedEdge(rect, "s", 99, -41), { ...rect, height: 220 });
+    assert.deepEqual(resizedEdge(rect, "w", -38, 0), { ...rect, x: 60, width: 340 }, "the right edge stays");
+    assert.deepEqual(resizedEdge(rect, "n", 0, 52), { ...rect, y: 150, height: 210 }, "the bottom edge stays");
+    assert.deepEqual(resizedEdge(rect, "nw", -500, -500), { ...rect, x: 0, y: 0, width: 400, height: 360 }, "never past the page's corner");
+    assert.deepEqual(resizedEdge(rect, "w", 900, 0), { ...rect, x: 400 - CARD_MIN.width, width: CARD_MIN.width }, "never under the smallest size");
+    assert.deepEqual(resizedEdge(rect, "se", 20, 30), { ...rect, width: 320, height: 290 });
+    assert.deepEqual(resizedEdge(rect, "ne", 20, -30), { ...rect, y: 70, width: 320, height: 290 });
+    assert.equal(CARD_EDGES.n, "ns-resize");
+    assert.equal(CARD_EDGES.sw, "nesw-resize");
+  });
+  h.test("fitted to the window, the arranged cards fill it, fold rows that cannot fit, and keep their proportions", () => {
+    assert.deepEqual(shareOut([1, 1, 2], 400, 50), [100, 100, 200]);
+    assert.deepEqual(shareOut([10, 1000], 400, 150), [150, 250], "no share under the minimum");
+    assert.deepEqual(shareOut([1, 1], 100, 80), [80, 80], "too little room: every share is the minimum");
+    assert.equal(shareOut([3, 3, 3], 100, 10).reduce((a, b) => a + b), 100);
+    const layout = {
+      a: { x: 0, y: 0, width: 300, height: 300, z: 1 },
+      b: { x: 320, y: 10, width: 600, height: 200, z: 2 },
+      c: { x: 0, y: 330, width: 400, height: 150, z: 3 },
+    };
+    const area = { width: 1210, height: 910 };
+    const fit = arrangeCards(layout, area);
+    // Row one shares 1200 px 1:2; the rows share 900 px 300:150.
+    assert.deepEqual([fit.a.x, fit.a.y, fit.a.width, fit.a.height], [0, 0, 400, 600]);
+    assert.deepEqual([fit.b.x, fit.b.y, fit.b.width, fit.b.height], [410, 0, 800, 600]);
+    assert.deepEqual([fit.c.x, fit.c.y, fit.c.width, fit.c.height], [0, 610, 1210, 300]);
+    const right = Math.max(...Object.values(fit).map((r) => r.x + r.width));
+    const bottom = Math.max(...Object.values(fit).map((r) => r.y + r.height));
+    assert.deepEqual([right, bottom], [area.width, area.height], "the cards fill the room exactly");
+    const narrow = arrangeCards(layout, { width: 450, height: 900 });
+    assert.deepEqual([narrow.a.x, narrow.b.x, narrow.b.y > narrow.a.y], [0, 0, true], "a row too wide for the window folds");
+    for (const rect of Object.values(narrow)) assert.ok(rect.x + rect.width <= 450 && rect.width >= CARD_MIN.width);
+    const rows = { a: { x: 0, y: 0, width: 300, height: 300, z: 1 }, b: { x: 0, y: 400, width: 300, height: 300, z: 2 }, c: { x: 0, y: 800, width: 300, height: 300, z: 3 }, d: { x: 0, y: 1200, width: 300, height: 300, z: 4 } };
+    const short = arrangeCards(rows, { width: 800, height: 400 });
+    assert.deepEqual(Object.values(short).map((r) => [r.x > 0, r.y > 0]), [[false, false], [true, false], [false, true], [true, true]], "four rows that cannot fit the height flow into two, in order");
+    assert.ok(Math.max(...Object.values(short).map((r) => r.y + r.height)) <= 400);
+    const again = arrangeCards(fit, area);
+    assert.deepEqual(again, fit, "fitting a fitted layout changes nothing");
+    const back = arrangeCards(arrangeCards(fit, { width: 900, height: 700 }), area);
+    for (const id of Object.keys(fit)) {
+      assert.ok(Math.abs(back[id].width - fit[id].width) <= 2 && Math.abs(back[id].height - fit[id].height) <= 2, `${id} comes back to its size`);
+    }
+  });
+  h.test("card layouts are saved by name and come back from the settings", () => {
+    const one = Object.fromEntries(SECTIONS.map((id, index) => [id, { x: index * 10, y: 0, width: 300, height: 260, z: index + 1 }]));
+    const two = Object.fromEntries(SECTIONS.map((id, index) => [id, { x: 0, y: index * 10, width: 280, height: 200, z: index + 1 }]));
+    let list = withSavedLayout([], "  My   desk ", one);
+    list = withSavedLayout(list, "Wide", two);
+    assert.deepEqual(list.map((item) => item.name), ["My desk", "Wide"]);
+    list = withSavedLayout(list, "My desk", two);
+    assert.deepEqual(list.map((item) => item.name), ["My desk", "Wide"], "the same name is replaced in place");
+    assert.deepEqual(list[0].layout, two);
+    assert.notEqual(list[0].layout, two, "a copy, not the live layout");
+    assert.deepEqual(withSavedLayout(list, "   ", one), list, "no name, nothing saved");
+    const settings = sanitizeSettings(JSON.parse(JSON.stringify({ savedCardLayouts: [...list, { name: "broken", layout: { metrics: one.metrics } }, { name: "", layout: one }] })));
+    assert.deepEqual(settings.savedCardLayouts, list, "bad entries are dropped on the way in");
+    let many = [];
+    for (let i = 0; i < MAX_SAVED_LAYOUTS + 3; i += 1) many = withSavedLayout(many, `L${i}`, one);
+    assert.equal(many.length, MAX_SAVED_LAYOUTS);
+    assert.equal(many.at(-1).name, `L${MAX_SAVED_LAYOUTS + 2}`, "the oldest goes first");
+    assert.deepEqual(sanitizeSavedLayouts("x", SECTIONS), []);
+    assert.deepEqual(sanitizeSettings({}).savedCardLayouts, []);
+  });
+  h.test("auto-arrange keeps the rows and order the cards stand in, their sizes, and leaves no overlap", () => {
+    // Two rough rows: c sits a little lower than a but above a's middle, so it joins a's row; b is right of c.
+    const layout = {
+      a: { x: 30, y: 20, width: 300, height: 200, z: 1 },
+      b: { x: 700, y: 0, width: 250, height: 260, z: 2 },
+      c: { x: 380, y: 90, width: 280, height: 180, z: 3 },
+      d: { x: 500, y: 400, width: 260, height: 170, z: 4 },
+      e: { x: 40, y: 330, width: 320, height: 220, z: 5 },
+    };
+    const tidy = arrangeCards(layout);
+    assert.deepEqual(Object.keys(tidy), ["a", "b", "c", "d", "e"], "the saved order is kept");
+    const at = (id) => [tidy[id].x, tidy[id].y];
+    assert.deepEqual(at("a"), [0, 0]);
+    assert.deepEqual(at("c"), [300 + ARRANGE_GAP, 0]);
+    assert.deepEqual(at("b"), [300 + 280 + 2 * ARRANGE_GAP, 0]);
+    assert.deepEqual(at("e"), [0, 260 + ARRANGE_GAP], "the second row starts under the tallest card");
+    assert.deepEqual(at("d"), [320 + ARRANGE_GAP, 260 + ARRANGE_GAP]);
+    for (const id of Object.keys(layout)) {
+      assert.deepEqual([tidy[id].width, tidy[id].height, tidy[id].z], [layout[id].width, layout[id].height, layout[id].z], id);
+    }
+    const ids = Object.keys(tidy);
+    for (const p of ids) for (const q of ids) {
+      if (p >= q) continue;
+      const A = tidy[p];
+      const B = tidy[q];
+      assert.ok(A.x + A.width <= B.x || B.x + B.width <= A.x || A.y + A.height <= B.y || B.y + B.height <= A.y, `${p} and ${q} overlap`);
+    }
+    assert.deepEqual(arrangeCards(tidy), tidy, "arranging twice changes nothing");
   });
   h.test("the section menu opens its own part first, then the other five", () => {
     const t = createI18n("en").t;
@@ -509,6 +644,16 @@ export function registerLogic(h) {
     assert.deepEqual(items.filter((item) => item.id.startsWith("popout:")).map((item) => item.id).sort(), SECTIONS.map((id) => `popout:${id}`).sort());
     assert.equal(items.find((item) => item.id === "overview").label, "Leave the overview");
     assert.equal(new Set(items.map((item) => item.icon)).size, items.length, "every row has its own picture");
+    assert.equal(items.some((item) => item.id === "reset-card-layout"), false, "the grid has nothing to reset");
+    const moved = buildMenuItems("section", { t: tr, section: "network", overview: true, cardLayout: true });
+    assert.equal(moved.find((item) => item.id === "reset-card-layout").label, "Reset the card layout");
+    assert.equal(moved.find((item) => item.id === "arrange-cards").label, "Arrange the cards (from where they are, to fit the window)");
+    assert.equal(items.some((item) => item.id === "arrange-cards"), false, "the grid is already tidy");
+    assert.equal(items.find((item) => item.id === "card-layouts").label, "Save or load a card layout…", "saved layouts can be loaded from the grid too");
+    assert.equal(moved.some((item) => item.id === "card-layouts"), true);
+    assert.equal(buildMenuItems("section", { t: tr, section: "network", focus: true }).some((item) => item.id === "card-layouts"), false);
+    assert.equal(new Set(moved.map((item) => item.icon)).size, moved.length);
+    assert.equal(buildMenuItems("section", { t: tr, section: "network", focus: true, cardLayout: true }).some((item) => item.id === "reset-card-layout"), false);
     assert.equal(buildMenuItems("window", { t: tr }).find((item) => item.id === "overview").label, "Overview of all six");
   });
   h.test("each part's gauge reads its own metric in its own colours", () => {

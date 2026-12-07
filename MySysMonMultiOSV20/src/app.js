@@ -7,6 +7,7 @@ import { FONT_FLAGS, FONT_SURFACES, applyFontRoles, panelFontSurface, fontsFromF
 import { DICT, createI18n, formatMessage } from "./core/i18n.js";
 import { dirname } from "./core/paths.js";
 import { buildPrintModel, normalizeSetup } from "./core/print-model.js";
+import { CARD_EDGES, CARD_MIN, arrangeCards, layoutExtent, layoutName, movedCard, raiseCard, resizedEdge, sanitizeCardRect, withSavedLayout } from "./core/overview-layout.js";
 import { RecentFiles } from "./core/recent.js";
 import {
   WINDOW_FIELDS,
@@ -37,12 +38,13 @@ import {
   buildSettingsSpec,
   buildCloseOtherWindowsSpec,
   buildRemoveWindowSpec,
+  buildCardLayoutsSpec,
   buildWallpaperDropSpec,
 } from "./ui/popups.js";
 import { TAB_WIDTH, layoutTabScroller } from "./ui/tab-scroller.js";
 import { attachWindowDrag } from "./ui/window-drag.js";
 import { BOARD_HEAD, BOARD_ROW, CONTENT_PADDING, FONT_FIT_MIN, SCENE_GAP_BASE, SCENE_LABEL_BASE, SCENE_TEXT, WINDOW_DEFAULT, boardWindowSize, clampWindowSize, contentBoxFor, fontWindowScale, isCompactWidth, overviewWindowSize, sceneFit, showsTitleText } from "./ui/window-spec.js";
-import { SECTIONS, boardRowCount, metricSummary, panelFitHeight, panelMaxBody, panelRowCount, renderMonitorHtml, renderPanelHtml } from "./ui/monitor-view.js";
+import { SECTIONS, statusBarText, boardRowCount, metricSummary, panelFitHeight, panelMaxBody, panelRowCount, renderMonitorHtml, renderPanelHtml } from "./ui/monitor-view.js";
 
 export function createApp(container, options = {}) {
   const app = new MonitorApp(container, options);
@@ -126,6 +128,7 @@ class MonitorApp {
             </div>
           </div>
           <div id="content" class="content" data-gui="content"></div>
+          <div class="status-bar" data-gui="status-bar" hidden><span class="status-text" data-gui="status-text"></span></div>
           <div class="toast" data-gui="toast" role="status" aria-live="polite" hidden></div>
           <button type="button" class="resize-grip" data-gui="resize-grip" data-i18n-title="tip.resize">${gripIcon()}</button>
         </div>
@@ -135,6 +138,7 @@ class MonitorApp {
     this.shell = this.root.querySelector(".window-shell");
     this.overlay = this.root.querySelector("#overlay-root");
     this.content = this.root.querySelector("#content");
+    this.statusBar = this.root.querySelector("[data-gui='status-bar']");
     this.tabStrip = this.root.querySelector("#tab-strip");
     this.toast = this.root.querySelector(".toast");
     this.grip = this.root.querySelector(".resize-grip");
@@ -147,6 +151,7 @@ class MonitorApp {
       this.sceneObserver = new ResizeObserver(() => {
         this.applyTitleRoom();
         this.applySceneScale();
+        this.scheduleCardFit();
       });
       this.sceneObserver.observe(this.content);
     }
@@ -226,6 +231,9 @@ class MonitorApp {
     clearTimeout(this.refreshSoonTimer);
     this.refreshSoonTimer = null;
     this.endResize?.();
+    this.cardDrag = null;
+    this.endCardDrag?.();
+    clearTimeout(this.cardFitTimer);
     this.detachDrag?.();
     this.popups?.closeAll();
     this.sceneObserver?.disconnect();
@@ -375,6 +383,7 @@ class MonitorApp {
     this.shell.addEventListener("contextmenu", onContext);
     this.root.querySelector(".shell-top").addEventListener("dblclick", onTopDouble);
     this.grip.addEventListener("pointerdown", onGripDown);
+    this.content.addEventListener("pointerdown", (event) => this.beginCardDrag(event));
     const onPointerButtons = (event) => {
       this.content?.classList.toggle("is-pointer-down", event.buttons > 0);
     };
@@ -490,6 +499,9 @@ class MonitorApp {
         system: () => this.showPanel("system"),
         metrics: () => this.showPanel("metrics"),
         overview: () => this.toggleOverview(),
+        "reset-card-layout": () => this.resetCardLayout(),
+        "arrange-cards": () => this.arrangeCardLayout(),
+        "card-layouts": () => this.manageCardLayouts(),
         "toggle-favorite": () => this.toggleFavorite(),
         "next-metric": () => this.cycleMetric(1),
         "add-metric": () => this.showSettings("metrics"),
@@ -843,11 +855,23 @@ class MonitorApp {
   renderMonitor() {
     const tab = this.currentTab();
     if (!this.content) return;
+    // A card being moved or resized is a live element under the pointer: the new reading waits for the drop.
+    if (this.cardDrag) {
+      this.cardDrag.pending = true;
+      return;
+    }
     const keep = this.isCardView() ? this.overviewScroll() : null;
-    this.content.innerHTML = renderMonitorHtml({ ...this.viewOptions(), tab, mode: this.settings.sceneMode, focusSection: this.settings.focusSection });
+    this.content.innerHTML = renderMonitorHtml({
+      ...this.viewOptions(),
+      tab,
+      mode: this.settings.sceneMode,
+      focusSection: this.settings.focusSection,
+      overviewLayout: this.settings.overviewLayout,
+    });
     this.content.dataset.sceneMode = this.settings.sceneMode;
     if (keep) this.restoreOverviewScroll(keep);
     this.applyOverviewFonts();
+    this.syncStatusBar();
     this.syncOverviewButton();
     this.applySceneScale();
     this.syncBoardWindow?.();
@@ -1122,6 +1146,229 @@ class MonitorApp {
     return this.setSceneMode(next);
   }
 
+  /**
+   * Each card of the overview carries two markers: three lines left of its
+   * icon move it, the dots at its bottom-right corner resize it. The first
+   * move takes every card's place from the grid; after that they stay put.
+   */
+  beginCardDrag(event) {
+    if (event.button != null && event.button !== 0) return;
+    if (this.settings.sceneMode !== "overview" || this.cardDrag) return;
+    // The three lines, the corner dots, any edge, or any empty part of the card's title bar (its buttons stay buttons).
+    const marker = event.target?.closest?.("[data-gui='overview-move'], [data-gui='overview-resize'], [data-gui='overview-edge']");
+    const bar = marker || event.target?.closest?.("button") ? null : event.target?.closest?.("[data-card-move]");
+    const handle = marker || bar;
+    const section = handle?.closest("[data-gui='overview-card']")?.dataset.section;
+    const board = handle?.closest("[data-gui='overview']");
+    if (!section || !board) return;
+    if (bar) {
+      // A press on the title bar is still just a click until the pointer travels a little.
+      const from = { x: event.clientX ?? 0, y: event.clientY ?? 0 };
+      const watch = (next) => {
+        if (Math.hypot((next.clientX ?? 0) - from.x, (next.clientY ?? 0) - from.y) < 4) return;
+        stop();
+        if (this.settings.sceneMode === "overview" && !this.cardDrag) this.startCardDrag(section, "move", board, from).move(next);
+      };
+      const stop = () => {
+        document.removeEventListener("pointermove", watch);
+        document.removeEventListener("pointerup", stop);
+        document.removeEventListener("pointercancel", stop);
+      };
+      document.addEventListener("pointermove", watch);
+      document.addEventListener("pointerup", stop);
+      document.addEventListener("pointercancel", stop);
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const kind = marker.dataset.gui === "overview-move" ? "move" : "resize";
+    const edge = marker.dataset.gui === "overview-edge" && CARD_EDGES[marker.dataset.edge] ? marker.dataset.edge : "se";
+    this.startCardDrag(section, kind, board, { x: event.clientX ?? 0, y: event.clientY ?? 0 }, edge);
+  }
+
+  /** Fixes the cards in place and follows the pointer from `from` until it is released. */
+  startCardDrag(section, kind, board, from, edge = "se") {
+    const zoom = (Number(this.settings.zoom) || 100) / 100;
+    const layout = raiseCard(this.settings.overviewLayout || this.measureCardLayout(board, zoom), section);
+    // Draw the cards in their fixed places once, then move only the one being dragged.
+    this.settings.overviewLayout = layout;
+    this.renderMonitor();
+    const card = this.content.querySelector(`[data-gui='overview-card'][data-section="${section}"]`);
+    const page = this.content.querySelector("[data-gui='overview']");
+    if (!card || !page) return { move() {} };
+    const start = { x: from.x, y: from.y, rect: { ...layout[section] } };
+    const drag = { section, kind, pending: false };
+    this.cardDrag = drag;
+    card.classList.add("is-dragging");
+    this.content.classList.add(kind === "move" ? "is-card-moving" : "is-card-resizing");
+    // The pointer keeps the edge's own resize shape until the card is let go.
+    this.content.style.setProperty("--card-cursor", kind === "move" ? "grabbing" : CARD_EDGES[edge]);
+    const move = (next) => {
+      const dx = ((next.clientX ?? 0) - start.x) / zoom;
+      const dy = ((next.clientY ?? 0) - start.y) / zoom;
+      const rect = kind === "move" ? movedCard(start.rect, dx, dy) : resizedEdge(start.rect, edge, dx, dy);
+      layout[section] = rect;
+      card.style.left = `${rect.x}px`;
+      card.style.top = `${rect.y}px`;
+      card.style.width = `${rect.width}px`;
+      card.style.height = `${rect.height}px`;
+      const extent = layoutExtent(layout);
+      page.style.width = `${extent.width}px`;
+      page.style.height = `${extent.height}px`;
+    };
+    const up = () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+      this.endCardDrag = null;
+      if (this.cardDrag !== drag) return;
+      this.cardDrag = null;
+      this.content.classList.remove("is-card-moving", "is-card-resizing");
+      this.content.style.removeProperty("--card-cursor");
+      // Moved by hand, it is no longer the saved arrangement it may have come from.
+      this.activeLayoutName = "";
+      this.settings.overviewLayout = layout;
+      this.cardFitSize = this.cardArea();
+      this.renderMonitor();
+      void this.persist();
+    };
+    this.endCardDrag = up;
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
+    return { move };
+  }
+
+  /** Every card's place as the grid has it now, in the content's own pixels. */
+  measureCardLayout(board, zoom = 1) {
+    const origin = board.getBoundingClientRect();
+    const layout = {};
+    [...board.querySelectorAll("[data-gui='overview-card']")].forEach((card, index) => {
+      const box = card.getBoundingClientRect();
+      // A page without layout (tests) has no boxes: lay the cards out three to a row.
+      const rect =
+        box.width > 0 && box.height > 0
+          ? { x: (box.left - origin.left) / zoom, y: (box.top - origin.top) / zoom, width: box.width / zoom, height: box.height / zoom }
+          : { x: (index % 3) * (CARD_MIN.width + 130), y: Math.floor(index / 3) * (CARD_MIN.height + 170), width: CARD_MIN.width + 120, height: CARD_MIN.height + 160 };
+      layout[card.dataset.section] = { ...sanitizeCardRect(rect), z: index + 1 };
+    });
+    return layout;
+  }
+
+  /**
+   * The room the cards have: the content area inside its padding, in the
+   * content's own (zoomed) pixels. Null before the page has a layout.
+   */
+  cardArea() {
+    const content = this.content;
+    if (!content || !(content.clientWidth > 0) || !(content.clientHeight > 0)) return null;
+    const style = typeof getComputedStyle === "function" ? getComputedStyle(content) : null;
+    const pad = (name) => parseFloat(style?.[name]) || 0;
+    // clientWidth leaves out a scrollbar, and is already in the zoomed content's own pixels.
+    return {
+      width: Math.floor(content.clientWidth - pad("paddingLeft") - pad("paddingRight")),
+      height: Math.floor(content.clientHeight - pad("paddingTop") - pad("paddingBottom")),
+    };
+  }
+
+  /** The moved cards line up in rows, in the order they now stand, and fill the window. */
+  async arrangeCardLayout() {
+    this.endCardDrag?.();
+    if (!this.settings.overviewLayout) return;
+    this.fitCardsToWindow();
+    await this.persist();
+  }
+
+  /** Arranges the placed cards to the window's room as it is now. */
+  fitCardsToWindow() {
+    if (!this.settings.overviewLayout) return false;
+    const area = this.cardArea();
+    this.settings.overviewLayout = arrangeCards(this.settings.overviewLayout, area);
+    this.cardFitSize = area;
+    this.renderMonitor();
+    return true;
+  }
+
+  /**
+   * When the window changes size, placed cards arrange themselves to the new
+   * room so every one of them still shows. The grid needs nothing: it folds by itself.
+   */
+  scheduleCardFit() {
+    if (this.destroyed || this.settings.sceneMode !== "overview" || !this.settings.overviewLayout || this.cardDrag) return;
+    const area = this.cardArea();
+    if (!area) return;
+    const last = this.cardFitSize;
+    // A scrollbar coming or going is not the window changing size.
+    if (last && Math.abs(last.width - area.width) <= 12 && last.height === area.height) return;
+    if (!last) {
+      this.cardFitSize = area;
+      return;
+    }
+    clearTimeout(this.cardFitTimer);
+    this.cardFitTimer = setTimeout(() => {
+      this.cardFitTimer = null;
+      if (this.destroyed || this.cardDrag || this.settings.sceneMode !== "overview") return;
+      if (this.fitCardsToWindow()) void this.persist();
+    }, 150);
+  }
+
+  /** Save the arrangement under a name, or bring back or delete one saved before. */
+  async manageCardLayouts() {
+    this.endCardDrag?.();
+    const t = (key, vars) => this.t(key, vars);
+    const saved = this.settings.savedCardLayouts || [];
+    const suggested = this.lastLayoutName || t("msg.layoutDefaultName", { n: saved.length + 1 });
+    const answer = await this.openPopup(buildCardLayoutsSpec(t, saved, suggested));
+    const values = answer?.values || {};
+    if (answer?.action === "save") {
+      const name = layoutName(values.name);
+      if (!name) return false;
+      if (this.settings.sceneMode !== "overview") await this.setSceneMode("overview");
+      const board = this.content.querySelector("[data-gui='overview']");
+      const layout = this.settings.overviewLayout || (board ? this.measureCardLayout(board, (Number(this.settings.zoom) || 100) / 100) : null);
+      if (!layout) return false;
+      this.settings.overviewLayout = layout;
+      this.settings.savedCardLayouts = withSavedLayout(saved, name, layout);
+      this.lastLayoutName = name;
+      this.activeLayoutName = name;
+      this.renderMonitor();
+      await this.persist();
+      this.showToast?.(t("msg.layoutSaved", { n: name }));
+      return true;
+    }
+    const chosen = saved.find((item) => item.name === values.saved);
+    if (answer?.action === "load" && chosen) {
+      this.settings.overviewLayout = JSON.parse(JSON.stringify(chosen.layout));
+      this.lastLayoutName = chosen.name;
+      this.activeLayoutName = chosen.name;
+      if (this.settings.sceneMode !== "overview") await this.setSceneMode("overview");
+      // Saved in another window size, it still fits this one.
+      this.fitCardsToWindow();
+      await this.persist();
+      return true;
+    }
+    if (answer?.action === "delete" && chosen) {
+      this.settings.savedCardLayouts = saved.filter((item) => item !== chosen);
+      if (this.lastLayoutName === chosen.name) this.lastLayoutName = "";
+      if (this.activeLayoutName === chosen.name) {
+        this.activeLayoutName = "";
+        this.syncStatusBar();
+      }
+      await this.persist();
+      return true;
+    }
+    return false;
+  }
+
+  /** The cards go back to the grid that folds with the window. */
+  async resetCardLayout() {
+    this.endCardDrag?.();
+    this.activeLayoutName = "";
+    this.settings.overviewLayout = null;
+    this.renderMonitor();
+    await this.persist();
+  }
+
   /** One part of the overview fills this window by itself, with a larger gauge. */
   async focusSection(section) {
     if (!SECTIONS.includes(section)) return null;
@@ -1166,6 +1413,31 @@ class MonitorApp {
     }
   }
 
+  /**
+   * The cards get a status bar under them, so the window's resize marker in the
+   * bottom-right corner has a place of its own instead of sitting on a card.
+   */
+  syncStatusBar() {
+    if (!this.statusBar) return;
+    const show = this.isCardView();
+    this.statusBar.hidden = !show;
+    this.frame?.classList.toggle("has-status-bar", show);
+    if (!show) return;
+    const text = statusBarText({
+      ...this.viewOptions(),
+      tab: this.currentTab(),
+      mode: this.settings.sceneMode,
+      focusSection: this.settings.focusSection,
+      overviewLayout: this.settings.overviewLayout,
+      layoutName: this.settings.overviewLayout ? this.activeLayoutName : "",
+    });
+    const label = this.statusBar.querySelector("[data-gui='status-text']");
+    if (label.textContent !== text) {
+      label.textContent = text;
+      label.title = text;
+    }
+  }
+
   /** Each card of the overview draws with the font its own window uses. */
   applyOverviewFonts() {
     if (!this.content || !this.isCardView()) return;
@@ -1183,6 +1455,7 @@ class MonitorApp {
       kept[card.dataset.section] = lists;
     });
     kept.__content = this.content.scrollTop;
+    kept.__contentLeft = this.content.scrollLeft;
     return kept;
   }
 
@@ -1194,6 +1467,7 @@ class MonitorApp {
       });
     });
     if (kept.__content) this.content.scrollTop = kept.__content;
+    if (kept.__contentLeft) this.content.scrollLeft = kept.__contentLeft;
   }
 
   /** Height the screen offers a panel window, so it grows no further than that. */
@@ -2299,6 +2573,7 @@ class MonitorApp {
       section,
       overview: this.settings.sceneMode === "overview",
       focus: this.settings.sceneMode === "focus",
+      cardLayout: Boolean(this.settings.overviewLayout),
       recent: this.recent.toJSON(),
       canUndo: this.history.canUndo(),
       canRedo: this.history.canRedo(),

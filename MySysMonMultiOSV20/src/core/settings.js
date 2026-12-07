@@ -3,6 +3,7 @@ import { DEFAULT_CUSTOM_THEME, DEFAULT_THEME_ID, isTheme, sanitizeCustomTheme } 
 import { DEFAULT_ALERTS, DEFAULT_METRICS, findMetric, metricName, normalizeAlerts, normalizeMetrics } from "../monitor/metrics.js";
 import { BYTE_UNITS, TEMP_UNITS } from "../monitor/format.js";
 import { PROCESS_SORTS, hostLabel, normalizeHost } from "../monitor/service.js";
+import { sanitizeOverviewLayout, sanitizeSavedLayouts } from "./overview-layout.js";
 
 const LEGACY_THEMES = {
   light: "light-paper",
@@ -48,6 +49,10 @@ export const DEFAULT_SETTINGS = {
   // The program opens on all six parts, each with its gauge.
   sceneMode: "overview",
   focusSection: "metrics",
+  // null keeps the overview a grid that folds with the window; moving or resizing a card fixes every card's place.
+  overviewLayout: null,
+  // Arrangements saved by name, to bring back later: [{ name, layout }].
+  savedCardLayouts: [],
   rotateSeconds: 0,
   updateSeconds: 2,
   processLimit: 15,
@@ -216,6 +221,8 @@ export function sanitizeSettings(raw) {
   settings.tempUnit = TEMP_UNITS.includes(settings.tempUnit) ? settings.tempUnit : DEFAULT_SETTINGS.tempUnit;
   settings.sceneMode = normalizeSceneMode(settings.sceneMode);
   settings.focusSection = FOCUS_SECTIONS.includes(settings.focusSection) ? settings.focusSection : DEFAULT_SETTINGS.focusSection;
+  settings.overviewLayout = sanitizeOverviewLayout(settings.overviewLayout, FOCUS_SECTIONS);
+  settings.savedCardLayouts = sanitizeSavedLayouts(settings.savedCardLayouts, FOCUS_SECTIONS);
   settings.rotateSeconds = normalizeRotateSeconds(settings.rotateSeconds);
   settings.updateSeconds = normalizeUpdateSeconds(settings.updateSeconds);
   settings.processLimit = normalizeProcessLimit(settings.processLimit);
