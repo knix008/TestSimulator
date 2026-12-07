@@ -90,7 +90,7 @@ describe('Schema', () => {
     assert.equal(databaseMissing({ code: '3D000' }), true);
     assert.equal(databaseMissing({ originalError: { info: { number: 4060 } } }), true);
     assert.equal(databaseMissing({ code: 'ECONNREFUSED', message: 'connect ECONNREFUSED' }), false);
-    assert.equal(validDatabaseName('myworkforce_1'), true);
+    assert.equal(validDatabaseName('myworkspace_1'), true);
     assert.equal(validDatabaseName('bad name'), false);
     assert.equal(validDatabaseName('x`; DROP'), false);
   });

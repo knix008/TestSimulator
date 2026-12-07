@@ -22,18 +22,18 @@ describe('Where the data service is', () => {
   });
 
   test('an address an older version saved from tauri.localhost is dropped', async () => {
-    const data = await load({ hostname: 'tauri.localhost', protocol: 'http:' }, { 'myworkforce-data-url': 'http://tauri.localhost:1481' });
+    const data = await load({ hostname: 'tauri.localhost', protocol: 'http:' }, { 'myworkspace-data-url': 'http://tauri.localhost:1481' });
     assert.equal(data.dataUrl(), 'http://127.0.0.1:1481');
-    assert.equal(globalThis.localStorage.getItem('myworkforce-data-url'), null);
+    assert.equal(globalThis.localStorage.getItem('myworkspace-data-url'), null);
     data.rememberDataUrl('http://tauri.localhost:1481');
-    assert.equal(globalThis.localStorage.getItem('myworkforce-data-url'), null);
+    assert.equal(globalThis.localStorage.getItem('myworkspace-data-url'), null);
   });
 
   test('a web page uses the computer it came from; a chosen server is kept, the default is not pinned', async () => {
     const data = await load({ hostname: 'work.example.com', protocol: 'http:' });
     assert.equal(data.dataUrl(), 'http://work.example.com:1481');
     data.rememberDataUrl('http://work.example.com:1481');
-    assert.equal(globalThis.localStorage.getItem('myworkforce-data-url'), null);
+    assert.equal(globalThis.localStorage.getItem('myworkspace-data-url'), null);
     data.rememberDataUrl('http://10.0.0.5:1481/');
     assert.equal(data.dataUrl(), 'http://10.0.0.5:1481');
   });

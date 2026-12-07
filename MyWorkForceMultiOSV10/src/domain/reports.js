@@ -40,6 +40,38 @@ function pointsWeight(issues) {
   return (issue) => (pointed ? (Number(issue.storyPoints) || 0) : 1);
 }
 
+/**
+ * A sprint's burnup: day by day the work in scope and the work done (story points, else issues). Scope that grows
+ * shows as the upper line rising; done work climbs towards it.
+ */
+export function burnup(project, sprint, now = Date.now()) {
+  if (!sprint?.start || !sprint?.end) return null;
+  const start = Date.parse(sprint.start);
+  const end = Date.parse(sprint.end);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+  const issues = project.issues.filter((issue) => issue.sprintId === sprint.id && issue.typeId !== 'epic');
+  const weight = pointsWeight(issues);
+  const steps = Math.min(60, Math.max(2, Math.round((end - start) / 86400000) + 1));
+  const days = [];
+  for (let index = 0; index < steps; index += 1) {
+    const t = Math.min(end, start + index * 86400000);
+    // In scope: issues that existed by then (created on or before the day).
+    const scope = issues.filter((issue) => !issue.created || Date.parse(issue.created) <= Math.max(t, start)).reduce((sum, issue) => sum + weight(issue), 0);
+    let done = null;
+    if (t <= now) {
+      done = 0;
+      for (const issue of issues) {
+        const status = statusAt(issue, t);
+        if (status && isDoneStatus(project, status)) done += weight(issue);
+      }
+    }
+    days.push({ t, scope, done });
+    if (t >= end) break;
+  }
+  const total = issues.reduce((sum, issue) => sum + weight(issue), 0);
+  return { start, end, total, days, pointed: issues.some((issue) => Number(issue.storyPoints) > 0) };
+}
+
 export function burndown(project, sprint, now = Date.now()) {
   if (!sprint?.start || !sprint?.end) return null;
   const start = Date.parse(sprint.start);

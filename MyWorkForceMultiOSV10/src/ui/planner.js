@@ -4,6 +4,7 @@
 import { DAY, dayOf, itemsIn, plannerItems } from '../domain/schedule.js';
 import { getLanguage } from '../i18n.js';
 import { participatingProjects } from '../domain/permissions.js';
+import { weekStartKey, weekStartOf as weekBegin } from '../domain/week.js';
 import { esc, icon, L, pageHead, safeColor } from './bits.js';
 
 const MODES = ['day', 'week', 'month', 'year'];
@@ -14,7 +15,8 @@ const MAX_LANES = 4;
 
 const locale = () => (getLanguage() === 'en' ? 'en-US' : 'ko-KR');
 const fmt = (ms, options) => new Date(ms).toLocaleDateString(locale(), { timeZone: 'UTC', ...options });
-const weekStartOf = (ms) => ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY;
+/** The first day of the week holding `ms`, from the person's first weekday (Settings → Calendar). */
+const weekStartOf = (ms, state) => weekBegin(ms, state?.weekStart, DAY);
 const monthStartOf = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
 const addMonths = (ms, n) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1); };
 
@@ -28,6 +30,7 @@ export function plannerState(ctx) {
     scope: scopes.includes(state.scope) ? state.scope : scopes[0],
     scopes,
     kinds: Array.isArray(state.kinds) ? state.kinds.filter((kind) => KINDS.includes(kind)) : [...KINDS],
+    weekStart: weekStartKey(ctx.settings?.weekStart),
   };
 }
 
@@ -96,7 +99,7 @@ function weekdayHead(from) {
 
 function monthView(items, state, today) {
   const first = monthStartOf(state.date);
-  const start = weekStartOf(first);
+  const start = weekStartOf(first, state);
   const month = new Date(first).getUTCMonth();
   const weeks = [];
   for (let w = start; w < addMonths(first, 1) || weeks.length < 5; w += 7 * DAY) {
@@ -107,7 +110,7 @@ function monthView(items, state, today) {
 }
 
 function weekView(items, state, today) {
-  const from = weekStartOf(state.date);
+  const from = weekStartOf(state.date, state);
   const count = Math.max(1, ...lanes(items, from, from + 6 * DAY).map((bar) => bar.lane + 1));
   const head = `<div class="pl-head big">${Array.from({ length: 7 }, (_, i) => {
     const day = from + i * DAY;
@@ -150,7 +153,7 @@ function yearView(items, state, today) {
   const year = new Date(state.date).getUTCFullYear();
   const months = Array.from({ length: 12 }, (_, m) => {
     const first = Date.UTC(year, m, 1);
-    const start = weekStartOf(first);
+    const start = weekStartOf(first, state);
     const cells = [];
     for (let day = start; day < addMonths(first, 1) || cells.length % 7; day += DAY) {
       const inMonth = new Date(day).getUTCMonth() === m;
@@ -172,7 +175,7 @@ function yearView(items, state, today) {
 function title(state) {
   if (state.mode === 'day') return fmt(state.date, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
   if (state.mode === 'week') {
-    const from = weekStartOf(state.date);
+    const from = weekStartOf(state.date, state);
     return `${fmt(from, { year: 'numeric', month: 'long', day: 'numeric' })} – ${fmt(from + 6 * DAY, { month: 'long', day: 'numeric' })}`;
   }
   if (state.mode === 'month') return fmt(state.date, { year: 'numeric', month: 'long' });

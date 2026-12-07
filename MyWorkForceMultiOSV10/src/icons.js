@@ -5,6 +5,9 @@ const ICONS = {
   h1: '<path d="M4 5v12M12 5v12M4 11h8"/><text x="16.5" y="19.5" font-size="8.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">1</text>',
   h2: '<path d="M4 5v12M12 5v12M4 11h8"/><text x="16.5" y="19.5" font-size="8.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">2</text>',
   h3: '<path d="M4 5v12M12 5v12M4 11h8"/><text x="16.5" y="19.5" font-size="8.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">3</text>',
+  h4: '<path d="M4 5v12M12 5v12M4 11h8"/><text x="16.5" y="19.5" font-size="8.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">4</text>',
+  h5: '<path d="M4 5v12M12 5v12M4 11h8"/><text x="16.5" y="19.5" font-size="8.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">5</text>',
+  h6: '<path d="M4 5v12M12 5v12M4 11h8"/><text x="16.5" y="19.5" font-size="8.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">6</text>',
   paragraph: '<path d="M11 4v16M15 4v16M18 4h-7.5a4 4 0 0 0 0 8H11"/>',
   listNumber: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 5h1.5v4M4 9h3"/><path d="M4 14.5c.3-.9 2.6-.9 2.6.5 0 1-2.6 1.6-2.6 3h2.8"/>',
   quote: '<path d="M6 7h4v4c0 3-1.5 5-4 6"/><path d="M14 7h4v4c0 3-1.5 5-4 6"/>',
@@ -52,6 +55,7 @@ const ICONS = {
   paperclip: '<path d="M8 12.5 14.5 6a3 3 0 0 1 4.2 4.2l-8 8a4 4 0 0 1-5.6-5.6l7.5-7.5"/>',
   trash: '<path d="M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13"/>',
   download: '<path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M5 19h14"/>',
+  upload: '<path d="M12 14V4"/><path d="m8 8 4-4 4 4"/><path d="M5 19h14"/>',
   folder: '<path d="M3 7h6l2 2h10v10H3V7z"/>',
   save: '<path d="M5 4h11l3 3v13H5V4z"/><path d="M8 4v6h7V4M8 20v-6h8v6"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
@@ -101,13 +105,13 @@ const ICONS = {
 };
 
 const TONES = {
-  bold: 'slate', italic: 'slate', strike: 'slate', h1: 'indigo', h2: 'indigo', h3: 'indigo', paragraph: 'slate', listNumber: 'sky', quote: 'purple', divider: 'slate', codeBlock: 'cyan', toc: 'teal',
+  bold: 'slate', italic: 'slate', strike: 'slate', h1: 'indigo', h2: 'indigo', h3: 'indigo', h4: 'indigo', h5: 'indigo', h6: 'indigo', paragraph: 'slate', listNumber: 'sky', quote: 'purple', divider: 'slate', codeBlock: 'cyan', toc: 'teal',
   login: 'green', logout: 'red', key: 'amber', idCard: 'indigo', team: 'purple', table: 'teal', wrench: 'slate', code: 'cyan',
   home: 'orange', board: 'blue', backlog: 'amber', roadmap: 'purple', issues: 'indigo', list: 'sky',
   dashboard: 'teal', chart: 'cyan', release: 'green', component: 'brown', filter: 'green', people: 'pink',
   bell: 'amber', settings: 'slate', help: 'blue', alert: 'red', search: 'teal', plus: 'green', bug: 'red',
   story: 'blue', task: 'sky', epic: 'purple', subtask: 'indigo', spark: 'yellow', request: 'teal', user: 'pink',
-  comment: 'sky', clock: 'amber', unlock: 'green', link: 'cyan', paperclip: 'slate', trash: 'red', download: 'teal', folder: 'amber',
+  comment: 'sky', clock: 'amber', unlock: 'green', link: 'cyan', paperclip: 'slate', trash: 'red', download: 'teal', upload: 'teal', folder: 'amber',
   save: 'indigo', sun: 'yellow', check: 'green', close: 'red', minus: 'slate', square: 'sky', restore: 'sky',
   undo: 'sky', redo: 'cyan', flag: 'orange', tag: 'pink', box: 'brown', eye: 'indigo', workflow: 'purple',
   bolt: 'yellow', shield: 'blue', play: 'green', calendar: 'orange', columns: 'blue', copy: 'cyan',

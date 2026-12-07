@@ -24,7 +24,7 @@ assignee = currentUser() AND status != Done
 
 내게 맡겨진 이슈 가운데 아직 끝나지 않은 것만 남습니다. `currentUser()`는 로그인한 사람, `!=`는 "아님", `AND`는 "그리고"입니다.
 
-![내게 맡겨진 끝나지 않은 이슈](../src/assets/guide/wql-mine.ko.jpg)
+![내게 맡겨진 끝나지 않은 이슈](../assets/guide/wql-mine.ko.jpg)
 
 질의칸을 비우고 Enter를 누르면 다시 모든 이슈가 순위 순으로 나옵니다.
 
@@ -55,7 +55,7 @@ NOT labels = ui
 
 아래 그림은 `type = bug AND priority >= high` — 우선순위가 높음 이상인 결함입니다. 우선순위는 최저 → 낮음 → 보통 → 높음 → 최고 순서로 비교합니다.
 
-![급한 결함](../src/assets/guide/wql-bugs.ko.jpg)
+![급한 결함](../assets/guide/wql-bugs.ko.jpg)
 
 ## 필드
 
@@ -94,7 +94,7 @@ NOT labels = ui
 
 `~`는 일부만 맞아도 고릅니다. `text`는 키, 요약, 설명, 환경, 의견을 한꺼번에 봅니다. 아래 그림은 `text ~ 결제 ORDER BY updated DESC` — "결제"가 든 이슈를 최근에 바뀐 순서로 봅니다.
 
-![결제가 든 이슈](../src/assets/guide/wql-text.ko.jpg)
+![결제가 든 이슈](../assets/guide/wql-text.ko.jpg)
 
 ## 함수와 날짜
 
@@ -114,7 +114,7 @@ updated >= 2026-11-01 AND updated <= 2026-11-30
 
 아래 그림은 `sprint = openSprints() ORDER BY rank ASC` — 진행 중인 스프린트의 이슈를 보드와 같은 순서로 봅니다.
 
-![진행 중인 스프린트의 이슈](../src/assets/guide/wql-sprint.ko.jpg)
+![진행 중인 스프린트의 이슈](../assets/guide/wql-sprint.ko.jpg)
 
 `assignee = 없음`과 `assignee is empty`는 담당이 없는 이슈입니다.
 
@@ -142,7 +142,7 @@ status != Done ORDER BY priority DESC, due ASC
 
 문법이 틀리면 목록 대신 **질의 문법을 확인하세요.**가 붉게 나오고, 상태 막대에도 같은 말이 나옵니다. 아래 그림은 값이 빠진 `status =`입니다.
 
-![문법이 틀린 질의](../src/assets/guide/wql-error.ko.jpg)
+![문법이 틀린 질의](../assets/guide/wql-error.ko.jpg)
 
 | 자주 하는 실수 | 바로잡기 |
 | --- | --- |
@@ -155,7 +155,7 @@ status != Done ORDER BY priority DESC, due ASC
 
 자주 보는 질의는 왼쪽 **필터**에서 이름을 붙여 저장합니다. 필터를 누르면 같은 질의가 이슈 화면에 다시 적용됩니다.
 
-![필터](../src/assets/guide/filters.ko.jpg)
+![필터](../assets/guide/filters.ko.jpg)
 
 페이지에서는 서식 막대의 **이슈 넣기 → 질의 목록**에 과제와 질의를 넣으면, 볼 때마다 최신 상태의 이슈 표가 들어갑니다. 글로는 `[[issues:SHOP | status != done]]`로 남습니다.
 

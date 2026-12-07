@@ -12,7 +12,7 @@ function moved(when, from, to, actor = 'u2') {
 export function sampleWorkspace(now = Date.now()) {
   const at = (days, hours = 12) => shiftIso(now, days, hours);
   const ws = {
-    format: 'myworkforce', version: 1, kind: 'workspace', savedAt: null,
+    format: 'myworkspace', version: 1, kind: 'workspace', savedAt: null,
     currentUserId: 'u1', activeProjectId: null,
     users: [
       { id: 'u1', name: '김서연', email: 'seoyeon@example.com', active: true },

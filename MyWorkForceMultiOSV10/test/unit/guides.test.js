@@ -8,7 +8,7 @@ import { extractFigures, illustrate, placeFigures } from '../../src/ui/figures.j
 const root = new URL('../../', import.meta.url);
 const read = (file) => fs.readFileSync(new URL(file, root), 'utf8');
 const DOCS = [['UsersGuide.md', 'ko'], ['UsersGuide.en.md', 'en'], ['docs/Tutorial.md', 'ko'], ['docs/Tutorial.en.md', 'en'], ['docs/WQL.md', 'ko'], ['docs/WQL.en.md', 'en']];
-const PICTURE = /^!\[[^\]]*\]\((?:\.\.\/)*src\/assets\/guide\/([\w-]+)\.(ko|en)\.jpg\)\s*$/;
+const PICTURE = /^!\[[^\]]*\]\((?:\.\.\/)*assets\/guide\/([\w-]+)\.(ko|en)\.jpg\)\s*$/;
 
 describe('Guides', () => {
   test('pictures sit in the text where each guide puts them, and every picture exists in its language', () => {
@@ -19,7 +19,7 @@ describe('Guides', () => {
       for (const line of lines) {
         const [, id, pictureLang] = PICTURE.exec(line);
         assert.equal(pictureLang, lang, `${file}: ${id} is in the guide's language`);
-        assert.ok(fs.existsSync(new URL(`src/assets/guide/${id}.${lang}.jpg`, root)), `${file}: ${id}.${lang}.jpg exists`);
+        assert.ok(fs.existsSync(new URL(`assets/guide/${id}.${lang}.jpg`, root)), `${file}: ${id}.${lang}.jpg exists`);
       }
       const { text, figures } = extractFigures(source);
       assert.equal(figures.length, lines.length, file);

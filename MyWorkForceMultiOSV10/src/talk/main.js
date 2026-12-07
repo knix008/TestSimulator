@@ -1,14 +1,15 @@
+import '../platform/legacy-names.js';
 import './talk.css';
-import { icon } from '../icons.js';
+import { gripIcon, icon } from '../icons.js';
 import { flag } from '../ui/flags.js';
 import { waitForService, changeOwnPassword, chatMessages, chatPeople, chatProfile, chatRooms, checkChat, currentSession, fetchChatFile, inviteChat, loginSession, logoutSession, openChat, postChat, postChatFile, rememberLogin, rememberProfile, saveChatProfile, savedLogin, sessionProfile, sessionToken, watchSharedSession } from '../platform/data.js';
 import { installTooltips } from '../ui/tooltip.js';
 import { bindMentions } from '../ui/mentions.js';
-import { openMain } from '../platform/native.js';
+import { isDesktop, openMain, resizeWindow } from '../platform/native.js';
 
 const text = {
   ko: {
-    product: 'MyWorkForce 대화방',
+    product: 'MyWorkspace 대화방',
     hint: '같은 회사 사람과 대화하고, 작업 알림을 받습니다.',
     account: 'ID',
     password: 'Password',
@@ -51,7 +52,7 @@ const text = {
     send: '보내기',
     file: '파일',
     language: 'EN',
-    work: '작업 프로그램',
+    work: '작업',
     sent: '파일을 보냈습니다.',
     failed: '보내지 못했습니다.',
     show: '비밀번호 표시',
@@ -81,7 +82,7 @@ const text = {
     },
   },
   en: {
-    product: 'MyWorkForce Chatting',
+    product: 'MyWorkspace Chatting',
     hint: 'Chat with people in this company and receive work notices.',
     account: 'ID',
     password: 'Password',
@@ -239,17 +240,17 @@ function rememberFaces() {
 
 function loadLanguage() {
   // Talk may be the first window after installing: it takes the installer's language too.
-  const installed = globalThis.__MYWORKFORCE_INSTALL_LANGUAGE__;
-  const token = globalThis.__MYWORKFORCE_INSTALL_LANGUAGE_TOKEN__;
+  const installed = globalThis.__MYWORKSPACE_INSTALL_LANGUAGE__;
+  const token = globalThis.__MYWORKSPACE_INSTALL_LANGUAGE_TOKEN__;
   try {
-    if ((installed === 'ko' || installed === 'en') && localStorage.getItem('myworkforce-install-language') !== token) {
-      const kept = JSON.parse(localStorage.getItem('myworkforce-settings') || '{}');
-      localStorage.setItem('myworkforce-settings', JSON.stringify({ ...kept, language: installed }));
-      if (token) localStorage.setItem('myworkforce-install-language', token);
+    if ((installed === 'ko' || installed === 'en') && localStorage.getItem('myworkspace-install-language') !== token) {
+      const kept = JSON.parse(localStorage.getItem('myworkspace-settings') || '{}');
+      localStorage.setItem('myworkspace-settings', JSON.stringify({ ...kept, language: installed }));
+      if (token) localStorage.setItem('myworkspace-install-language', token);
     }
   } catch { /* storage is off: the default language is used */ }
   try {
-    const settings = JSON.parse(localStorage.getItem('myworkforce-settings') || '{}');
+    const settings = JSON.parse(localStorage.getItem('myworkspace-settings') || '{}');
     state.language = settings.language === 'en' ? 'en' : 'ko';
   } catch { state.language = 'ko'; }
   const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
@@ -268,12 +269,6 @@ function roomTitle(room) {
 function railButton(pane, glyph, label, extra = '') {
   const active = state.pane === pane ? ' active' : '';
   return `<button type="button" class="rail-button${active}" data-pane="${pane}" title="${esc(label)}" aria-label="${esc(label)}">${icon(glyph)}${extra}</button>`;
-}
-
-function latestNoticeTarget() {
-  const notes = state.messages.filter((item) => item.kind === 'notice' && item.target);
-  const picked = notes.find((item) => !item.checked) || notes.at(-1);
-  return picked?.target || { view: 'notifications' };
 }
 
 function personalRoom() {
@@ -326,7 +321,6 @@ function shell() {
   const unread = state.rooms.find((room) => room.kind === 'notices')?.unread || 0;
   const badge = unread ? `<i class="count">${unread}</i>` : '<i class="count" hidden></i>';
   return `<div class="app">
-    <header class="top">${icon('comment')}<img src="./icon.png" alt=""><b>${esc(t('product'))}</b><span>${esc(t('hint'))}</span></header>
     <div class="body">
       <aside class="rail">
         ${railButton('notices', 'bell', t('notices'), badge)}
@@ -678,18 +672,18 @@ document.querySelector('#app').addEventListener('click', (event) => {
     const pane = paneEl.dataset.pane;
     state.pane = pane;
     if (pane === 'notices') {
-      const known = latestNoticeTarget();
       state.roomId = state.rooms.find((item) => item.kind === 'notices')?.id || '';
       state.threadOpen = true;
       state.messages = [];
-      openMain(known);
-      refresh(true).then(() => openMain(latestNoticeTarget(), { focus: false })).catch(() => {});
+      // The notices are listed here; only a notice that is clicked opens the main window at what it is about.
+      paint({ full: true });
+      refresh(true).catch(() => {});
       return;
     }
-    if (pane === 'people') openMain({ view: 'teams' });
+    // People and the own profile stay in this window: a change is saved to the data service, and the main
+    // window shows it from there. Only "Work" (and a clicked notice) brings the main window up.
     if (pane === 'password') state.error = '';
     if (pane === 'profile') {
-      openMain({ view: 'users', profile: true, userId: state.self });
       chatProfile(state.self).then((result) => {
         state.profile = result.person;
         state.photos[result.person.id] = result.person.photo || '';
@@ -876,7 +870,7 @@ async function boot() {
   try { await waitForService(30000); } catch { /* signing in says it did not answer */ }
   if (!sessionToken()) {
     try {
-      const settings = JSON.parse(localStorage.getItem('myworkforce-settings') || '{}');
+      const settings = JSON.parse(localStorage.getItem('myworkspace-settings') || '{}');
       const saved = savedLogin();
       if (settings.autoLogin === true && saved?.account) await enter(saved.account, saved.password || '');
     } catch { /* the login card stays until an account is typed */ }
@@ -887,6 +881,21 @@ async function boot() {
 
 loadLanguage();
 installTooltips(document.body);
+// The size marker in the bottom-right corner: a triangle of dots, like the main window's. Dragging it resizes the
+// window (on the desktop); it lives outside the redrawn part of the page.
+{
+  const grip = document.createElement('div');
+  grip.className = `talk-grip${isDesktop() ? '' : ' static'}`;
+  grip.setAttribute('aria-hidden', 'true');
+  grip.title = document.documentElement.lang === 'en' ? 'Drag to resize' : '끌어서 크기 바꾸기';
+  grip.innerHTML = gripIcon();
+  grip.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !isDesktop()) return;
+    event.preventDefault();
+    resizeWindow().catch(() => {});
+  });
+  document.body.appendChild(grip);
+}
 paint({ full: true });
 boot().catch(() => { state.self = ''; paint({ full: true }); });
 watchSharedSession(() => { adopt().catch(() => {}); });

@@ -253,7 +253,7 @@ export class Repository {
           const signature = createHash('sha256').update(`${hook.secret || ''}.${JSON.stringify(body)}`).digest('hex');
           const response = await fetch(hook.url, {
             method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-myworkforce-signature': signature },
+            headers: { 'content-type': 'application/json', 'x-myworkspace-signature': signature, 'x-myworkforce-signature': signature },
             body: JSON.stringify(body),
             signal: AbortSignal.timeout(4000),
           });

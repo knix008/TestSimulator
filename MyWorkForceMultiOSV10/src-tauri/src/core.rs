@@ -2,7 +2,7 @@
 // resources (runtime/: a Node executable and the esbuild bundle server.cjs, see
 // scripts/stage-runtime.mjs), so a fresh install can sign in without Node.js on the machine.
 //
-// A run from the checkout falls back to `node server/index.mjs` (MYWORKFORCE_NODE overrides node).
+// A run from the checkout falls back to `node server/index.mjs` (MYWORKSPACE_NODE overrides node).
 // When the port is already taken (the Vite dev server started one, or a company server runs here)
 // the new copy reports that and ends by itself. The service gets --parent-pid and stops when the app is gone;
 // the app also stops it on exit. Its output goes to <app data>/data/service.log.
@@ -39,7 +39,7 @@ fn locate(resources: Option<PathBuf>) -> Option<Launch> {
     });
     let checkout = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let source = checkout.join("server").join("index.mjs").is_file().then(|| Launch {
-        node: PathBuf::from(std::env::var("MYWORKFORCE_NODE").unwrap_or_else(|_| "node".into())),
+        node: PathBuf::from(std::env::var("MYWORKSPACE_NODE").unwrap_or_else(|_| "node".into())),
         entry: plain_path(checkout.canonicalize().unwrap_or(checkout.clone())).join("server").join("index.mjs"),
         cwd: plain_path(checkout.canonicalize().unwrap_or(checkout)),
     });
@@ -49,8 +49,8 @@ fn locate(resources: Option<PathBuf>) -> Option<Launch> {
 /// Starts the data service. `data_dir` keeps the database, the connection and the sessions.
 pub fn start(resources: Option<PathBuf>, data_dir: &Path) -> Result<(), String> {
     let launch = locate(resources).ok_or_else(|| crate::tr!(
-        "데이터 서비스 파일이 없습니다 (프로그램 옆 runtime/). MyWorkForce 를 다시 설치하세요.",
-        "The data service files are missing (runtime/ next to the program). Reinstall MyWorkForce."
+        "데이터 서비스 파일이 없습니다 (프로그램 옆 runtime/). MyWorkspace 를 다시 설치하세요.",
+        "The data service files are missing (runtime/ next to the program). Reinstall MyWorkspace."
     ))?;
     std::fs::create_dir_all(data_dir).map_err(|error| error.to_string())?;
     let log = File::create(data_dir.join("service.log")).map_err(|error| error.to_string())?;

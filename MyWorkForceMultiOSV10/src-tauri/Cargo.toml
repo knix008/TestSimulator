@@ -1,12 +1,12 @@
 [package]
-name = "myworkforce"
+name = "myworkspace"
 version = "1.0.0"
 description = "Work tracking for Web, Windows, macOS and Linux"
 authors = ["SHKWON <knix008@naver.com>"]
 edition = "2021"
 
 [lib]
-name = "myworkforce_lib"
+name = "myworkspace_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

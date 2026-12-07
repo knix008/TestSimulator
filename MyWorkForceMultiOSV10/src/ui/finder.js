@@ -21,10 +21,13 @@ export function keepBlock(query, html) {
 
 export function finderBar(ctx, facets = []) {
   const find = screenFind(ctx);
+  // Each category is one compact drop-down whose "all" entry carries the category's name ("Type: All"), so the
+  // search box and every category fit on one even row; a chosen category is marked.
   const selects = facets.map((facet) => {
-    const options = [{ id: '', label: facet.all || L('모두', 'All') }, ...(facet.options || [])];
-    const html = options.map((option) => `<option value="${esc(option.id)}"${String(find[facet.id] || '') === String(option.id) ? ' selected' : ''}>${esc(option.label)}</option>`).join('');
-    return `<label class="finder-facet"><span>${esc(facet.label)}</span><select data-facet="${esc(facet.id)}" title="${esc(facet.label)}">${html}</select></label>`;
+    const options = [{ id: '', label: `${facet.label}: ${facet.all || L('모두', 'All')}` }, ...(facet.options || [])];
+    const value = String(find[facet.id] || '');
+    const html = options.map((option) => `<option value="${esc(option.id)}"${value === String(option.id) ? ' selected' : ''}>${esc(option.label)}</option>`).join('');
+    return `<select class="finder-facet${value ? ' on' : ''}" data-facet="${esc(facet.id)}" title="${esc(facet.label)}" aria-label="${esc(facet.label)}">${html}</select>`;
   }).join('');
   return `<div class="finder"><label class="quick-search">${icon('search')}<input id="screen-find" value="${esc(find.q)}" placeholder="${esc(L('검색', 'Search'))}"></label>${selects}</div>`;
 }

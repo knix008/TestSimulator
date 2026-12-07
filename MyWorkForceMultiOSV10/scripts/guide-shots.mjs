@@ -2,7 +2,7 @@
 //
 // Starts the data service and the web build on free ports with a throw-away data folder, loads the shop example,
 // and drives headless Edge (or Chrome) through each screen in Korean and in English. The pictures land in
-// src/assets/guide/<id>.<ko|en>.jpg, where src/ui/figures.js picks them up (a missing one falls back to the
+// assets/guide/<id>.<ko|en>.jpg, where src/ui/figures.js picks them up (a missing one falls back to the
 // drawn sketch). Run it again after a screen changes, then rebuild.
 //   --only=a,b   take just these pictures      --out=<folder>   write them somewhere else (for checking a change)
 import { spawn } from 'node:child_process';
@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // through /@fs/, again with a language module of their own.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..').replace(/\\/g, '/').replace(/^[a-z]:/, (drive) => drive.toUpperCase());
 const argValue = (name) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) || '';
-const outDir = argValue('out') ? path.resolve(argValue('out')) : path.join(root, 'src', 'assets', 'guide');
+const outDir = argValue('out') ? path.resolve(argValue('out')) : path.join(root, 'assets', 'guide');
 const only = new Set(argValue('only').split(',').filter(Boolean));
 mkdirSync(outDir, { recursive: true });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -48,11 +48,11 @@ const stop = () => { for (const kid of kids) { try { kid.kill(); } catch { /* go
 process.on('exit', stop);
 
 // ── the data service with an administrator and the shop example
-const server = spawn(process.execPath, ['server/index.mjs'], { cwd: root, env: { ...process.env, MYWORKFORCE_DATA_PORT: String(dataPort), MYWORKFORCE_DATA_HOST: '127.0.0.1', MYWORKFORCE_DATA_DIR: dataDir }, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(process.execPath, ['server/index.mjs'], { cwd: root, env: { ...process.env, MYWORKSPACE_DATA_PORT: String(dataPort), MYWORKSPACE_DATA_HOST: '127.0.0.1', MYWORKSPACE_DATA_DIR: dataDir }, stdio: ['ignore', 'pipe', 'pipe'] });
 kids.push(server);
 await new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error('the data service did not start')), 20000);
-  server.stdout.on('data', (chunk) => { if (String(chunk).includes('MYWORKFORCE_READY')) { clearTimeout(timer); resolve(); } });
+  server.stdout.on('data', (chunk) => { if (String(chunk).includes('MYWORKSPACE_READY')) { clearTimeout(timer); resolve(); } });
 });
 const api = `http://127.0.0.1:${dataPort}`;
 const call = async (pathname, method, body, token) => (await fetch(api + pathname, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined })).json();
@@ -80,7 +80,7 @@ async function loadExample(lang, id = 'shop') {
 
 // ── the web build
 const { createServer } = await import(pathToFileURL(path.join(root, 'node_modules/vite/dist/node/index.js')).href);
-const vite = await createServer({ root, configFile: false, logLevel: 'error', define: { __APP_VERSION__: '"1.0.0"', __APP_NAME__: '"MyWorkForce"', __BUILD_DATE__: '""', __BUILD_COMMIT__: '""' }, server: { port: webPort, strictPort: true, host: '127.0.0.1', watch: null } });
+const vite = await createServer({ root, configFile: false, logLevel: 'error', define: { __APP_VERSION__: '"1.0.0"', __APP_NAME__: '"MyWorkspace"', __BUILD_DATE__: '""', __BUILD_COMMIT__: '""' }, server: { port: webPort, strictPort: true, host: '127.0.0.1', watch: null } });
 await vite.listen();
 
 // ── the browser
@@ -209,7 +209,7 @@ let initScript = '';
 async function openApp(lang, query = '') {
   // One start-up script at a time (an older one would set the other language again).
   if (initScript) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: initScript });
-  initScript = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('myworkforce-data-url', '${api}'); localStorage.setItem('myworkforce-session', '${token}'); const s = JSON.parse(localStorage.getItem('myworkforce-settings') || '{}'); Object.assign(s, { language: '${lang}', showWelcome: false, showStartPage: false, theme: 'light' }); localStorage.setItem('myworkforce-settings', JSON.stringify(s)); localStorage.setItem('myworkforce-language', '${lang}'); } catch {}` })).result?.identifier || '';
+  initScript = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('myworkspace-data-url', '${api}'); localStorage.setItem('myworkspace-session', '${token}'); const s = JSON.parse(localStorage.getItem('myworkspace-settings') || '{}'); Object.assign(s, { language: '${lang}', showWelcome: false, showStartPage: false, theme: 'light' }); localStorage.setItem('myworkspace-settings', JSON.stringify(s)); localStorage.setItem('myworkspace-language', '${lang}'); } catch {}` })).result?.identifier || '';
   await cdp('Page.navigate', { url: `http://127.0.0.1:${webPort}/${query ? `?${query}&lang=${lang}` : ''}` });
   await wait(4500);
   if (!query) await run(`const enter = document.querySelector('[data-action="connect-local"]'); if (enter) { enter.click(); await new Promise((r) => setTimeout(r, 1500)); } const c = document.querySelector('#modal [data-action="modal-cancel"]'); if (c) c.click(); await new Promise((r) => setTimeout(r, 400)); return true;`);

@@ -30,7 +30,8 @@ html, body, #app { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--ink); }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
-.app { display: grid; grid-template-rows: 48px 1fr; height: 100%; }
+/* No title bar inside the window: the rail and the conversation fill it. */
+.app { display: grid; grid-template-rows: minmax(0, 1fr); height: 100%; }
 .top { display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .top img { width: 22px; height: 22px; }
 .top b { font-size: 15px; }
@@ -185,7 +186,7 @@ button { cursor: pointer; }
 .clock { flex: none; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
 .bubble.notice .who .clock { margin-left: auto; }
 /* Narrow window: a slim top bar and rail, a round composer. */
-.app { grid-template-rows: 40px 1fr; }
+.app { grid-template-rows: minmax(0, 1fr); }
 .top { gap: 8px; padding: 0 10px; min-width: 0; overflow: hidden; }
 .top span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .body { grid-template-columns: 48px minmax(0, 1fr); }
@@ -205,3 +206,9 @@ button { cursor: pointer; }
 body { overflow-x: hidden; }
 .flag { display: inline-block; flex: none; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.18); }
 .rail-button .flag { width: 24px; height: auto; }
+
+/* The size marker: dots in a triangle in the bottom-right corner. */
+.talk-grip { position: fixed; right: 0; bottom: 0; z-index: 50; width: 18px; height: 18px; display: grid; place-items: center; cursor: nwse-resize; color: var(--muted); opacity: 0.8; touch-action: none; }
+.talk-grip.static { cursor: default; }
+.talk-grip:hover { color: var(--accent); opacity: 1; }
+.talk-grip .grip-icon { width: 15px; height: 15px; }

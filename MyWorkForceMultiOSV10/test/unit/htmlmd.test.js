@@ -40,7 +40,7 @@ describe('Pages written as documents', () => {
 
   test('what an editor produces is reduced to the subset the reader shows', () => {
     const html = '<div>first</div><div><b>bold</b> and <span style="color:red">red</span></div><ul><li>a<ul><li>b</li></ul></li></ul><p><br></p><h4>deep</h4><p>x<br>y</p>';
-    assert.equal(htmlToMarkdown(html), 'first\n\n**bold** and red\n\n- a\n- b\n\n### deep\n\nx\ny');
+    assert.equal(htmlToMarkdown(html), 'first\n\n**bold** and red\n\n- a\n- b\n\n#### deep\n\nx\ny');
   });
 
   test('a table made in the editor becomes a Markdown table with a header row', () => {

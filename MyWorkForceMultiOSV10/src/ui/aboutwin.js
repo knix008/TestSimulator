@@ -19,7 +19,7 @@ function draw(info) {
 }
 
 export function startAboutWindow() {
-  document.title = `MyWorkForce — ${L('프로그램 정보', 'About')}`;
+  document.title = `MyWorkspace — ${L('프로그램 정보', 'About')}`;
   document.body.classList.add('tool-window', 'about-window-body');
   document.body.innerHTML = '<div id="about-app"></div>';
   draw({});

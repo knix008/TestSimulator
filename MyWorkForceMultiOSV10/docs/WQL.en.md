@@ -24,7 +24,7 @@ assignee = currentUser() AND status != Done
 
 Only your issues that are not done stay. `currentUser()` is the person signed in, `!=` means "is not" and `AND` means "and".
 
-![My unfinished issues](../src/assets/guide/wql-mine.en.jpg)
+![My unfinished issues](../assets/guide/wql-mine.en.jpg)
 
 Empty the query box and press Enter to see every issue again, in rank order.
 
@@ -55,7 +55,7 @@ NOT labels = ui
 
 The picture shows `type = bug AND priority >= high` — bugs of high priority or more. Priorities compare in the order lowest → low → medium → high → highest.
 
-![Urgent bugs](../src/assets/guide/wql-bugs.en.jpg)
+![Urgent bugs](../assets/guide/wql-bugs.en.jpg)
 
 ## Fields
 
@@ -94,7 +94,7 @@ In projects with requirements and testing there are also `coverage` (failed, blo
 
 `~` matches part of a text. `text` looks at the key, summary, description, environment and comments at once. The picture shows `text ~ 결제 ORDER BY updated DESC` — issues mentioning "결제" (payment), most recently changed first.
 
-![Issues that mention payment](../src/assets/guide/wql-text.en.jpg)
+![Issues that mention payment](../assets/guide/wql-text.en.jpg)
 
 ## Functions and dates
 
@@ -114,7 +114,7 @@ updated >= 2026-11-01 AND updated <= 2026-11-30
 
 The picture shows `sprint = openSprints() ORDER BY rank ASC` — the active sprint's issues in the board's order.
 
-![Issues in the active sprint](../src/assets/guide/wql-sprint.en.jpg)
+![Issues in the active sprint](../assets/guide/wql-sprint.en.jpg)
 
 `assignee is empty` picks issues nobody is assigned to.
 
@@ -142,7 +142,7 @@ Clicking a column title on Issues adds the same order. When the query already ha
 
 A query with a mistake shows **Check the query syntax.** in red instead of the list, and the status bar says the same. The picture shows `status =`, where the value is missing.
 
-![A query with a mistake](../src/assets/guide/wql-error.en.jpg)
+![A query with a mistake](../assets/guide/wql-error.en.jpg)
 
 | Common mistake | Fix |
 | --- | --- |
@@ -155,7 +155,7 @@ A query with a mistake shows **Check the query syntax.** in red instead of the l
 
 Keep a query you use often under a name in **Filters** on the left; clicking it applies the query on Issues again.
 
-![Filters](../src/assets/guide/filters.en.jpg)
+![Filters](../assets/guide/filters.en.jpg)
 
 On a page, **Insert issues → Query list** with a project and a query puts a live table of its issues; the text keeps it as `[[issues:SHOP | status != done]]`.
 

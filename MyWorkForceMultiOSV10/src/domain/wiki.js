@@ -58,7 +58,7 @@ export function ensureWiki(ws) {
     const space = ws.spaces.find((item) => projectId && item.projectId === projectId) || homeSpace(ws, projectId);
     for (const page of pages) page.spaceId = space.id;
   }
-  if (!ws.spaces.length) companySpace(ws);
+  if (!ws.spaces.length && !ws.spaceRemoved?.company) companySpace(ws);
   return ws;
 }
 
@@ -161,6 +161,18 @@ export function deleteSpace(ws, spaceId, actorId, admin = false) {
   const before = ws.articles.length;
   ws.articles = ws.articles.filter((page) => page.spaceId !== space.id);
   ws.spaces = ws.spaces.filter((item) => item.id !== space.id);
+  // The company's or a team's workspace stays deleted: it is not made again when the workspace is opened.
+  if (space.scope === 'company' || space.scope === 'team') {
+    ws.spaceRemoved = { company: false, teams: [], ...(ws.spaceRemoved || {}) };
+    if (space.scope === 'company') ws.spaceRemoved.company = true;
+    else if (space.teamId && !ws.spaceRemoved.teams.includes(space.teamId)) ws.spaceRemoved.teams = [...ws.spaceRemoved.teams, space.teamId];
+  }
+  // Projects that linked the workspace (or its pages) drop the links.
+  for (const project of ws.projects || []) {
+    const gone = (link) => (link.kind === 'space' && link.refId === space.id) || (link.kind === 'page' && !ws.articles.some((page) => page.id === link.refId));
+    if (Array.isArray(project.docLinks)) project.docLinks = project.docLinks.filter((link) => !gone(link));
+    for (const issue of project.issues || []) if (Array.isArray(issue.docLinks)) issue.docLinks = issue.docLinks.filter((link) => !gone(link));
+  }
   return before - ws.articles.length;
 }
 
@@ -581,7 +593,7 @@ export function markEditing(ws, pageId, actorId, editing) {
 export function expandPage(ws, page) {
   const source = String(page.body || '');
   const pages = (ws.articles || []).filter((item) => item.spaceId === page.spaceId && !item.trashed);
-  const heads = source.split('\n').filter((line) => /^#{1,3}\s+/.test(line)).map((line) => `- ${line.replace(/^#+\s+/, '')}`);
+  const heads = source.split('\n').filter((line) => /^#{1,6}\s+/.test(line)).map((line) => `- ${line.replace(/^#+\s+/, '')}`);
   let body = source.replace(/\[\[toc\]\]/gi, heads.join('\n'));
   body = body.replace(/\[\[children\]\]/gi, () => pages.filter((item) => item.parentId === page.id).map((item) => `- ${item.title}`).join('\n'));
   body = body.replace(/\[\[include:([^\]]+)\]\]/gi, (_match, title) => {

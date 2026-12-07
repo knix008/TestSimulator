@@ -72,7 +72,7 @@ function header() {
     pad(c.bold(c.white('TEST')), COL.name),
     pad(c.bold(c.white('TIME')), COL.time, 'right'),
   ];
-  process.stdout.write(`\n  ${c.title(' MyWorkForce ')}  ${c.dim(new Date().toLocaleString('en-GB'))}\n\n`);
+  process.stdout.write(`\n  ${c.title(' MyWorkspace ')}  ${c.dim(new Date().toLocaleString('en-GB'))}\n\n`);
   process.stdout.write(`  ${labels.join('  ')}\n`);
   process.stdout.write(`  ${c.dim('─'.repeat(COL.status + COL.feature + COL.name + COL.time + 6))}\n`);
 }

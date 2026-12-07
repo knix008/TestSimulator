@@ -1,8 +1,12 @@
+import { backgroundSpeed, backgroundTransparency } from '../domain/settings.js';
+import { mayAttach } from '../domain/attach.js';
+import { fileButton, filesBox, refText } from './files.js';
+import { WEEK_START_DAYS, weekOrder, weekStartKey } from '../domain/week.js';
 import { GADGETS, LINK_TYPES, ROLES } from '../domain/catalog.js';
 import { getLanguage } from '../i18n.js';
 import { renderMarkdown } from '../domain/markdown.js';
 import { runQuery } from '../domain/query.js';
-import { burndown, createdResolved, cumulativeFlow, GROUP_FIELDS, groupIssues, inspect, pie, slaState, sprintReport, timeReport, velocity } from '../domain/reports.js';
+import { burndown, burnup, createdResolved, cumulativeFlow, GROUP_FIELDS, groupIssues, inspect, pie, slaState, sprintReport, timeReport, velocity } from '../domain/reports.js';
 import { cardGrid } from './cardgrid.js';
 import { calendarOf, controlChart, epicBurndown, groupLanes } from '../domain/services.js';
 import { visibleDocuments } from '../domain/documents.js';
@@ -129,7 +133,6 @@ function home(ctx) {
       { id: 'state', label: L('상태', 'State'), options: [{ id: 'active', label: L('사용', 'Active') }, { id: 'archived', label: L('보관', 'Archived') }] },
     ])}
     <div class="card-grid">${cards || empty(L('아직 없습니다.', 'Nothing here yet.'))}</div>
-    ${ctx.project ? `<h2>${icon('bolt')}<span>${L('최근 활동', 'Recent activity')}</span></h2><div class="feed panel-card">${feed(ctx, 8)}</div>` : ''}
   </div>`;
 }
 
@@ -141,17 +144,31 @@ function board(ctx) {
   let issues = project.issues.filter((issue) => issue.typeId !== 'epic' && issue.typeId !== 'subtask');
   if (current?.type === 'scrum') issues = sprint ? issues.filter((issue) => issue.sprintId === sprint.id) : [];
   issues = issues.filter((issue) => issueVisible(ctx, issue));
-  const findBar = finderBar(ctx, issueFacets(ctx));
+  // Quick filters (all that are on must match): my issues, recently updated, and the project's saved filters.
+  const quickOn = new Set(ctx.ui.quickFilters?.[current?.id] || []);
+  const quick = [['mine', 'user', L('내 이슈만', 'Only my issues')], ['recent', 'clock', L('최근 갱신', 'Recently updated')], ...(project.filters || []).map((filter) => [`f:${filter.id}`, 'filter', L(filter.ko || filter.en, filter.en || filter.ko)])];
+  for (const id of quickOn) {
+    if (id === 'mine') issues = issues.filter((issue) => issue.assigneeId === ctx.user?.id);
+    else if (id === 'recent') issues = issues.filter((issue) => Date.parse(issue.updated || issue.created || 0) >= (ctx.now || Date.now()) - 86400000);
+    else if (id.startsWith('f:')) {
+      const filter = (project.filters || []).find((item) => item.id === id.slice(2));
+      if (filter) { const hit = new Set(runQuery(ctx.ws, project, filter.query, { user: ctx.user, now: ctx.now }).issues.map((issue) => issue.id)); issues = issues.filter((issue) => hit.has(issue.id)); }
+    }
+  }
+  const quickBar = `<div class="quick-filters" role="group" aria-label="${esc(L('빠른 필터', 'Quick filters'))}"><span class="muted">${L('빠른 필터', 'Quick filters')}</span>${quick.map(([id, glyph, label]) => `<button type="button" class="chip-toggle${quickOn.has(id) ? ' on' : ''}" data-action="quick-filter" data-id="${esc(id)}" aria-pressed="${quickOn.has(id)}">${icon(glyph)}<span>${esc(label)}</span></button>`).join('')}</div>`;
+  const findBar = finderBar(ctx, issueFacets(ctx)) + quickBar;
   const head = `<div class="page-head">
-      <h1>${icon('board')}${esc(nameOf(current))}</h1>
+      <h1>${icon('board')}${L('보드', 'Board')}</h1>
       <div class="page-actions">
-        <select data-choose="board">${options(project.boards, current?.id)}</select>
-        ${sprint ? `<span class="muted">${esc(sprint.name)} · ${esc(formatWhen(sprint.start))} – ${esc(formatWhen(sprint.end))}</span><button type="button" class="button" data-action="complete-sprint" data-id="${esc(sprint.id)}">${icon('check')}<span>${L('스프린트 완료', 'Complete sprint')}</span></button>` : ''}
-        ${!sprint && future ? `<button type="button" class="button primary" data-action="start-sprint" data-id="${esc(future.id)}">${icon('play')}<span>${L('스프린트 시작', 'Start sprint')}</span></button>` : ''}
-        ${current?.type === 'scrum' ? `<button type="button" class="button" data-action="new-sprint">${icon('play')}<span>${L('스프린트', 'Sprint')}</span></button>` : ''}
+        <select data-choose="board" title="${esc(L('보드', 'Board'))}">${options(project.boards, current?.id)}</select>
         ${swimlaneOptions(ctx.ui.swimlane)}
         <button type="button" class="button" data-action="export-view">${icon('download')}<span>${L('내보내기', 'Export')}</span></button>
       </div>
+      ${current?.type === 'scrum' ? `<div class="sprint-line">
+        ${sprint ? `<span class="muted">${icon('play')}<b>${esc(sprint.name)}</b> · ${esc(formatWhen(sprint.start))} – ${esc(formatWhen(sprint.end))}</span><span class="grow"></span><button type="button" class="button" data-action="complete-sprint" data-id="${esc(sprint.id)}">${icon('check')}<span>${L('스프린트 완료', 'Complete sprint')}</span></button>` : '<span class="grow"></span>'}
+        ${!sprint && future ? `<button type="button" class="button primary" data-action="start-sprint" data-id="${esc(future.id)}">${icon('play')}<span>${L('스프린트 시작', 'Start sprint')}</span></button>` : ''}
+        <button type="button" class="button" data-action="new-sprint">${icon('plus')}<span>${L('스프린트', 'Sprint')}</span></button>
+      </div>` : ''}
     </div>`;
   if (current?.type === 'scrum' && !sprint) {
     return `<div class="fill">${head}${findBar}<div class="page">${empty(L('진행 중인 스프린트가 없습니다. 계획된 스프린트를 시작하세요.', 'There is no active sprint. Start a planned one.'))}</div></div>`;
@@ -174,7 +191,7 @@ function card(ctx, issue) {
   const priority = byId(ctx.project.priorities, issue.priorityId);
   const points = issue.storyPoints != null ? `<span class="pts">${esc(issue.storyPoints)}</span>` : '';
   return `<article class="card${issue.id === ctx.ui.issueId ? ' selected' : ''}" data-card="${esc(issue.id)}" data-action="select-issue" data-id="${esc(issue.id)}">
-    <div class="card-top">${typeBadge(ctx.project, issue.typeId)}<button type="button" class="key" data-action="open-issue" data-id="${esc(issue.id)}">${icon('issues')}${esc(issue.key)}</button><span class="card-move" title="${esc(L('끌어서 옮기기', 'Drag to move'))}" aria-hidden="true">${icon('move')}</span></div>
+    <div class="card-top">${typeBadge(ctx.project, issue.typeId)}<button type="button" class="key" data-action="open-issue" data-id="${esc(issue.id)}">${esc(issue.key)}</button><span class="card-move" title="${esc(L('끌어서 옮기기', 'Drag to move'))}" aria-hidden="true">${icon('move')}</span></div>
     <p>${esc(issue.summary)}</p>
     <div class="card-foot">${blockersOf(ctx.project, issue).open.length ? `<span class="card-blocked" title="${esc(L('먼저 끝나야 할 이슈가 남았습니다', 'Waiting for another issue'))}">${icon('lock')}</span>` : ''}<span class="pri" style="color:${safeColor(priority?.color)}">${esc(nameOf(priority))}</span>${points}${avatar(person(ctx.ws, issue.assigneeId))}</div>
   </article>`;
@@ -192,8 +209,11 @@ function backlog(ctx) {
     const rows = issues.filter((issue) => (sprint ? issue.sprintId === sprint.id : !issue.sprintId)).sort((a, b) => (a.rank || 0) - (b.rank || 0));
     const actions = sprint?.state === 'future' ? `<button type="button" class="small-button" data-action="start-sprint" data-id="${esc(sprint.id)}">${icon('play')}<span>${L('시작', 'Start')}</span></button>` : '';
     const complete = sprint?.state === 'active' ? `<button type="button" class="small-button" data-action="complete-sprint" data-id="${esc(sprint.id)}">${icon('check')}<span>${L('완료', 'Complete')}</span></button>` : '';
+    const sprintRef = sprint ? { kind: 'sprint', projectId: project.id, id: sprint.id } : null;
+    const sprintFiles = sprint && (sprint.attachments || []).length ? filesBox(ctx, sprintRef, { button: false }) : '';
     return `<section class="bucket" data-drop data-sprint="${esc(sprint?.id || '')}">
-      <header><b>${esc(title)}</b><span class="muted">${sprint ? `${esc(formatWhen(sprint.start))} – ${esc(formatWhen(sprint.end))} ${esc(sprint.goal || '')}` : ''}</span><span class="grow"></span>${actions}${complete}<span>${rows.length}</span></header>
+      <header${sprintRef && mayAttach(ctx.ws, sprintRef, ctx.user?.id) ? ` data-file-drop="${esc(refText(sprintRef))}"` : ''}><b>${esc(title)}</b><span class="muted">${sprint ? `${esc(formatWhen(sprint.start))} – ${esc(formatWhen(sprint.end))} ${esc(sprint.goal || '')}` : ''}</span><span class="grow"></span>${sprintRef ? fileButton(ctx, sprintRef, { label: false }) : ''}${actions}${complete}<span>${rows.length}</span></header>
+      ${sprintFiles}
       <div class="rows" data-cards>${rows.map((issue) => row(ctx, issue)).join('') || `<p class="empty">${L('끌어 놓으세요.', 'Drop issues here.')}</p>`}</div>
     </section>`;
   }).join('');
@@ -206,7 +226,7 @@ function row(ctx, issue) {
   const epic = findIssue(ctx.project, issue.epicId);
   return `<div class="issue-row${issue.id === ctx.ui.issueId ? ' selected' : ''}" data-card="${esc(issue.id)}" data-action="select-issue" data-id="${esc(issue.id)}">
     ${typeBadge(ctx.project, issue.typeId)}
-    <button type="button" class="key" data-action="open-issue" data-id="${esc(issue.id)}">${icon('issues')}${esc(issue.key)}</button>
+    <button type="button" class="key" data-action="open-issue" data-id="${esc(issue.id)}">${esc(issue.key)}</button>
     <span class="summary">${esc(issue.summary)}</span>
     ${epic ? badge(epic.key, '#7c3aed') : ''}
     <span class="pts">${issue.storyPoints ?? ''}</span>
@@ -233,7 +253,7 @@ function issues(ctx) {
   const head = `<tr><th></th>${['key', 'type', 'summary', 'status', 'priority', 'assignee', 'sprint', 'points'].map((field) => {
     const labels = { key: L('키', 'Key'), type: L('유형', 'Type'), summary: L('요약', 'Summary'), status: L('상태', 'Status'), priority: L('우선순위', 'Priority'), assignee: L('담당', 'Assignee'), sprint: L('스프린트', 'Sprint'), points: L('포인트', 'Points') };
     const mark = ctx.ui.sort?.field === field ? (ctx.ui.sort.dir === 'asc' ? ' ↑' : ' ↓') : '';
-    return `<th><button type="button" data-action="sort" data-field="${field}">${icon('columns')}<span>${labels[field]}${mark}</span></button></th>`;
+    return `<th class="col-${field}"><button type="button" data-action="sort" data-field="${field}"><span>${labels[field]}${mark}</span></button></th>`;
   }).join('')}</tr>`;
   const rowHtml = (issue) => {
     const status = byId(project.statuses, issue.statusId);
@@ -241,14 +261,14 @@ function issues(ctx) {
     const sprint = byId(project.sprints, issue.sprintId);
     return `<tr class="${issue.id === ctx.ui.issueId ? 'active' : ''}">
       <td><input type="checkbox" data-action="select-one" data-id="${esc(issue.id)}" ${selected.has(issue.id) ? 'checked' : ''}></td>
-      <td><button type="button" class="key" data-action="open-issue" data-id="${esc(issue.id)}">${icon('issues')}${esc(issue.key)}</button></td>
+      <td><button type="button" class="key" data-action="open-issue" data-id="${esc(issue.id)}">${esc(issue.key)}</button></td>
       <td>${typeBadge(project, issue.typeId)}</td>
       <td class="summary">${esc(issue.summary)}</td>
       <td>${badge(nameOf(status), status?.color)}</td>
-      <td style="color:${safeColor(priority?.color)}">${esc(nameOf(priority))}</td>
+      <td class="col-priority" style="color:${safeColor(priority?.color)}">${esc(nameOf(priority))}</td>
       <td>${esc(person(ctx.ws, issue.assigneeId)?.name || '')}</td>
-      <td>${esc(sprint?.name || '')}</td>
-      <td>${issue.storyPoints ?? ''}</td>
+      <td class="col-sprint">${esc(sprint?.name || '')}</td>
+      <td class="col-points">${issue.storyPoints ?? ''}</td>
     </tr>`;
   };
   // Grouped: a heading row per group with its count and points (an issue with two labels is in both).
@@ -260,10 +280,15 @@ function issues(ctx) {
   const bulk = selected.size ? `<div class="bulk"><b>${selected.size}</b>
       <select data-bulk="status">${options(project.statuses, '', L('상태 변경', 'Change status'))}</select>
       <select data-bulk="assignee">${userOptions(ctx.ws, '', L('담당 변경', 'Assign'))}</select>
+      <select data-bulk="priority">${options(project.priorities, '', L('우선순위 변경', 'Change priority'))}</select>
+      <select data-bulk="sprint"><option value="">${esc(L('스프린트 변경', 'Change sprint'))}</option><option value="-">${esc(L('백로그로', 'To the backlog'))}</option>${project.sprints.filter((sprint) => sprint.state !== 'closed').map((sprint) => `<option value="${esc(sprint.id)}">${esc(sprint.name)}</option>`).join('')}</select>
+      <select data-bulk="move"><option value="">${esc(L('다른 과제로 옮기기', 'Move to a project'))}</option>${(ctx.ws.projects || []).filter((item) => item.id !== project.id && !item.archived).map((item) => `<option value="${esc(item.id)}">${esc(item.key)} · ${esc(item.name)}</option>`).join('')}</select>
+      <label class="bulk-label">${icon('tag')}<input data-bulk="label" placeholder="${esc(L('라벨 추가', 'Add a label'))}" aria-label="${esc(L('라벨 추가', 'Add a label'))}"></label>
+      <button type="button" class="small-button danger" data-action="bulk-delete">${icon('trash')}<span>${L('삭제', 'Delete')}</span></button>
       <button type="button" class="small-button" data-action="clear-selection">${icon('close')}<span>${L('선택 해제', 'Clear')}</span></button>
     </div>` : '';
   const note = result.issues.length > 400 ? `<p class="muted">${L('400개까지 표시합니다.', 'Showing the first 400.')}</p>` : '';
-  return `<div class="page">${pageHead(L('이슈', 'Issues'), `<button type="button" class="button" data-action="export-view">${icon('download')}<span>${L('내보내기', 'Export')}</span></button><button type="button" class="button" data-action="import-csv">${icon('download')}${L('CSV 가져오기', 'Import CSV')}</button><button type="button" class="button primary" data-action="new-issue">${icon('plus')}${L('이슈', 'Issue')}</button>`, 'issues')}
+  return `<div class="page">${pageHead(L('이슈', 'Issues'), `<button type="button" class="button" data-action="export-view">${icon('download')}<span>${L('내보내기', 'Export')}</span></button><button type="button" class="button" data-action="import-csv">${icon('upload')}<span>${L('CSV 가져오기', 'Import CSV')}</span></button><button type="button" class="button primary" data-action="new-issue">${icon('plus')}${L('이슈', 'Issue')}</button>`, 'issues')}
     ${finderBar(ctx, issueFacets(ctx))}
     <div class="query-line"><label class="quick-search">${icon('filter')}<input id="issue-query" value="${esc(ctx.ui.query || '')}" placeholder="${esc(L('WQL. 예: type = bug AND status != done', 'WQL. Example: type = bug AND status != done'))}"></label><button type="button" class="button" data-action="open-guide" data-id="wql">${icon('book')}<span>${L('WQL 설명서', 'WQL guide')}</span></button>${groupSelect('data-issue-group', ctx.ui.issueGroup || 'none')}</div>
     ${bulk}${note}<div class="table-wrap"><table class="data">${head}${body}</table></div>
@@ -292,12 +317,11 @@ function issueLines(ctx, issues) {
 
 function dashboard(ctx) {
   const project = ctx.project;
-  const find = screenFind(ctx);
   // Gadgets are cards: move, resize and enlarge them; × removes the gadget (cardgrid.js).
   const gadgetGlyph = { mine: 'user', sprint: 'play', statusPie: 'workflow', priorityPie: 'flag', activity: 'bolt', created: 'plus' };
-  const gadgets = (project.dashboard || []).filter((gadget) => !find.gadget || gadget.type === find.gadget);
+  const gadgets = project.dashboard || [];
   const cards = gadgets.length ? cardGrid(ctx, `dashboard:${project.id}`, gadgets.map((gadget) => ({ id: gadget.id, glyph: gadgetGlyph[gadget.type], title: nameOf(GADGETS.find((item) => item.id === gadget.type)), w: ['statusPie', 'priorityPie'].includes(gadget.type) ? 4 : 6, h: 9, closeAction: 'remove-gadget', body: gadgetBody(ctx, gadget.type) }))) : '';
-  return `<div class="page">${pageHead(L('대시보드', 'Dashboard'), `<select data-choose="gadget">${options(GADGETS, '', L('가젯 추가', 'Add a gadget'))}</select>`, 'dashboard')}${finderBar(ctx, [{ id: 'gadget', label: L('가젯', 'Gadget'), options: GADGETS.map((item) => ({ id: item.id, label: nameOf(item) })) }])}${cards || empty(L('가젯이 없습니다.', 'There are no gadgets.'))}</div>`;
+  return `<div class="page">${pageHead(L('대시보드', 'Dashboard'), `<select data-choose="gadget">${options(GADGETS, '', L('가젯 추가', 'Add a gadget'))}</select>`, 'dashboard')}${cards || empty(L('가젯이 없습니다.', 'There are no gadgets.'))}</div>`;
 }
 
 function gadgetBody(ctx, type) {
@@ -318,7 +342,7 @@ function gadgetBody(ctx, type) {
 
 /** Report tabs in groups: sprints, flow, distribution and time, epics. */
 const REPORT_GROUPS = [
-  ['sprint', ['스프린트', 'Sprints'], [['burndown', 'chart', ['번다운', 'Burndown']], ['velocity', 'bolt', ['속도', 'Velocity']], ['sprint', 'play', ['스프린트 보고서', 'Sprint report']]]],
+  ['sprint', ['스프린트', 'Sprints'], [['burndown', 'chart', ['번다운', 'Burndown']], ['burnup', 'chart', ['번업', 'Burnup']], ['velocity', 'bolt', ['속도', 'Velocity']], ['sprint', 'play', ['스프린트 보고서', 'Sprint report']]]],
   ['flow', ['흐름', 'Flow'], [['flow', 'workflow', ['누적 흐름', 'Cumulative flow']], ['created', 'plus', ['생성과 해결', 'Created and resolved']], ['control', 'columns', ['제어 차트', 'Control chart']]]],
   ['spread', ['분포와 시간', 'Distribution and time'], [['pie', 'chart', ['분포', 'Distribution']], ['time', 'clock', ['시간', 'Time tracking']]]],
   ['epic', ['에픽', 'Epics'], [['epic', 'epic', ['에픽 번다운', 'Epic burndown']]]],
@@ -370,6 +394,13 @@ function reports(ctx) {
 
 function reportBody(ctx) {
   const project = ctx.project;
+  if (ctx.ui.report === 'burnup') {
+    const sprint = project.sprints.find((item) => item.state === 'active') || project.sprints.filter((item) => item.state === 'closed').at(-1);
+    const data = burnup(project, sprint, ctx.now);
+    if (!data) return empty(L('시작과 끝이 있는 스프린트가 필요합니다.', 'A sprint with a start and an end is needed.'));
+    const unitText = data.pointed ? L('스토리 포인트', 'Story points') : L('이슈 수', 'Issues');
+    return `<p>${esc(sprint.name)} · ${esc(formatWhen(sprint.start))} – ${esc(formatWhen(sprint.end))} · ${L('범위', 'Scope')} ${Math.round(data.total)}</p>${lineChart(data.days.map((day) => ({ t: day.t, ideal: day.scope, remaining: day.done })), { unit: unitText, idealLabel: L('범위', 'Scope'), actualLabel: L('완료', 'Done'), now: ctx.now })}`;
+  }
   if (ctx.ui.report === 'velocity') {
     const rows = velocity(project);
     if (!rows.length) return empty(L('완료한 스프린트가 없습니다.', 'There is no completed sprint.'));
@@ -549,7 +580,7 @@ function releases(ctx) {
     const issues = project.issues.filter((issue) => (issue.fixVersionIds || []).includes(version.id));
     const done = issues.filter((issue) => byId(project.statuses, issue.statusId)?.category === 'done').length;
     const pct = issues.length ? Math.round((done / issues.length) * 100) : 0;
-    return `<article class="panel-card"><header><b>${esc(version.name)}</b>${version.released ? badge(L('출시', 'Released'), '#30a46c') : badge(L('예정', 'Unreleased'), '#3a6cf0')}</header><p>${esc(version.description || '')}</p><div class="bar"><i style="width:${pct}%"></i></div><p class="muted">${done}/${issues.length}${version.releaseDate ? ` · ${esc(formatWhen(version.releaseDate))}` : ''}</p><button type="button" class="small-button" data-action="release" data-id="${esc(version.id)}" data-on="${version.released ? '0' : '1'}">${icon(version.released ? 'undo' : 'release')}<span>${version.released ? L('출시 취소', 'Unrelease') : L('출시', 'Release')}</span></button></article>`;
+    return `<article class="panel-card"><header><b>${esc(version.name)}</b>${version.released ? badge(L('출시', 'Released'), '#30a46c') : badge(L('예정', 'Unreleased'), '#3a6cf0')}</header><p>${esc(version.description || '')}</p><div class="bar"><i style="width:${pct}%"></i></div><p class="muted">${done}/${issues.length}${version.releaseDate ? ` · ${esc(formatWhen(version.releaseDate))}` : ''}</p>${filesBox(ctx, { kind: 'version', projectId: project.id, id: version.id }, { empty: '' })}<button type="button" class="small-button" data-action="release" data-id="${esc(version.id)}" data-on="${version.released ? '0' : '1'}">${icon(version.released ? 'undo' : 'release')}<span>${version.released ? L('출시 취소', 'Unrelease') : L('출시', 'Release')}</span></button></article>`;
   }).join('');
   return `<div class="page">${pageHead(L('릴리스', 'Releases'), `<button type="button" class="button" data-action="new-version">${icon('plus')}${L('버전', 'Version')}</button>`, 'releases')}${finderBar(ctx, [{ id: 'state', label: L('상태', 'State'), options: [{ id: 'open', label: L('예정', 'Unreleased') }, { id: 'released', label: L('출시', 'Released') }] }])}<div class="card-grid">${cards || empty(L('버전이 없습니다.', 'There are no versions.'))}</div></div>`;
 }
@@ -625,11 +656,11 @@ function projectsAdmin(ctx) {
     const depth = projectAncestors(ctx.ws, project).length;
     const name = manage ? `<input data-managed="name" data-id="${esc(project.id)}" value="${esc(project.name)}" aria-label="${esc(L('이름', 'Name'))}">` : esc(project.name);
     const lead = manage ? `<select data-managed="lead" data-id="${esc(project.id)}" aria-label="${esc(L('책임자', 'Lead'))}">${userOptions(ctx.ws, project.leadId, '')}</select>` : esc(leadName(project.leadId));
-    const archive = manage ? ` <button type="button" class="small-button" data-action="archive-project" data-id="${esc(project.id)}" data-on="${project.archived ? '0' : '1'}">${icon(project.archived ? 'restore' : 'box')}<span>${project.archived ? L('보관 해제', 'Unarchive') : L('보관', 'Archive')}</span></button>` : '';
-    const participants = manage ? ` <button type="button" class="small-button" data-action="project-participants" data-id="${esc(project.id)}">${icon('people')}<span>${L('사람과 권한', 'People & access')}</span></button>` : '';
-    const configure = manage ? ` <button type="button" class="small-button" data-action="open-project-settings" data-id="${esc(project.id)}">${icon('settings')}<span>${L('설정', 'Settings')}</span></button>` : '';
-    const remove = canDeleteProject(ctx.ws, project, ctx.user?.id) ? ` <button type="button" class="small-button danger" data-action="delete-project" data-id="${esc(project.id)}" title="${esc(L('관리자만 삭제할 수 있습니다.', 'Only an administrator may delete.'))}">${icon('trash')}<span>${L('삭제', 'Delete')}</span></button>` : '';
-    const child = manage ? ` <button type="button" class="small-button" data-action="new-project" data-parent="${esc(project.id)}">${icon('subtask')}<span>${L('하위 과제', 'Sub-project')}</span></button>` : '';
+    const archive = manage ? ` <button type="button" class="small-button row-icon" data-action="archive-project" data-id="${esc(project.id)}" data-on="${project.archived ? '0' : '1'}" title="${esc(project.archived ? L('보관 해제', 'Unarchive') : L('보관', 'Archive'))}" aria-label="${esc(project.archived ? L('보관 해제', 'Unarchive') : L('보관', 'Archive'))}">${icon(project.archived ? 'restore' : 'box')}</button>` : '';
+    const participants = manage ? ` <button type="button" class="small-button row-icon" data-action="project-participants" data-id="${esc(project.id)}" title="${esc(L('사람과 권한', 'People & access'))}" aria-label="${esc(L('사람과 권한', 'People & access'))}">${icon('people')}</button>` : '';
+    const configure = manage ? ` <button type="button" class="small-button row-icon" data-action="open-project-settings" data-id="${esc(project.id)}" title="${esc(L('설정', 'Settings'))}" aria-label="${esc(L('설정', 'Settings'))}">${icon('settings')}</button>` : '';
+    const remove = canDeleteProject(ctx.ws, project, ctx.user?.id) ? ` <button type="button" class="small-button danger row-icon" data-action="delete-project" data-id="${esc(project.id)}" title="${esc(L('삭제 (관리자만)', 'Delete (administrator only)'))}" aria-label="${esc(L('삭제', 'Delete'))}">${icon('trash')}</button>` : '';
+    const child = manage ? ` <button type="button" class="small-button row-icon" data-action="new-project" data-parent="${esc(project.id)}" title="${esc(L('하위 과제', 'Sub-project'))}" aria-label="${esc(L('하위 과제', 'Sub-project'))}">${icon('subtask')}</button>` : '';
     return `<tr class="open-row" data-open-project="${esc(project.id)}" title="${esc(L('두 번 누르면 엽니다', 'Double-click to open'))}">
       <td class="nest" style="padding-left:${8 + depth * 16}px">${esc(project.key)}</td>
       <td>${name}</td>
@@ -637,7 +668,7 @@ function projectsAdmin(ctx) {
       <td>${esc((ctx.ws.teams || []).find((team) => team.id === project.teamId)?.name || '')}</td>
       <td>${lead}</td>
       <td>${project.archived ? L('보관', 'Archived') : L('사용', 'Active')}</td>
-      <td><button type="button" class="small-button" data-action="activate" data-id="${esc(project.id)}">${icon('folder')}<span>${L('열기', 'Open')}</span></button>${child}${participants}${configure}${archive}${remove}</td>
+      <td class="row-actions"><button type="button" class="small-button row-icon" data-action="activate" data-id="${esc(project.id)}" title="${esc(L('열기', 'Open'))}" aria-label="${esc(L('열기', 'Open'))}">${icon('folder')}</button>${child}${participants}${configure}${archive}${remove}</td>
     </tr>`;
   }).join('');
   return `<div class="page">${pageHead(L('과제', 'Projects'), `<button type="button" class="button primary" data-action="new-project">${icon('plus')}<span>${L('새 과제', 'New project')}</span></button>`, 'projects')}
@@ -755,11 +786,26 @@ function notifications(ctx) {
   return `<div class="page">${pageHead(L('알림', 'Notifications'), `<button type="button" class="button" data-action="mark-all-read">${icon('check')}<span>${L('모두 읽음', 'Mark all read')}</span></button>`, 'notifications')}${finderBar(ctx, [{ id: 'read', label: L('상태', 'State'), options: [{ id: 'unread', label: L('안 읽음', 'Unread') }, { id: 'read', label: L('읽음', 'Read') }] }])}${items || empty(L('알림이 없습니다.', 'There are no notifications.'))}${noticeSettings(ctx)}</div>`;
 }
 
+const WEEKDAY_NAME = { mon: ['월', 'Mon'], tue: ['화', 'Tue'], wed: ['수', 'Wed'], thu: ['목', 'Thu'], fri: ['금', 'Fri'], sat: ['토', 'Sat'], sun: ['일', 'Sun'] };
+const WEEKDAY_LONG = { mon: ['월요일', 'Monday'], sun: ['일요일', 'Sunday'], sat: ['토요일', 'Saturday'] };
+
+/** Settings → Calendar: the first day of the week, with the order it gives. */
+function calendarSettings(ctx) {
+  const first = weekStartKey(ctx.settings?.weekStart);
+  const order = weekOrder(first).map((day) => `<span class="week-preview-day${day === 'sat' || day === 'sun' ? ' weekend' : ''}">${esc(L(...WEEKDAY_NAME[day]))}</span>`).join('');
+  return `<section><h2>${icon('calendar')}<span>${L('달력', 'Calendar')}</span></h2>
+      <label class="form-row"><span>${icon('calendar')}${L('주 시작 요일', 'First day of the week')}</span><select data-week-start>${WEEK_START_DAYS.map((day) => `<option value="${day}" ${day === first ? 'selected' : ''}>${esc(L(...WEEKDAY_LONG[day]))}</option>`).join('')}</select></label>
+      <div class="week-preview" aria-label="${esc(L('요일 순서', 'Order of the days'))}">${order}</div>
+      <p class="muted">${L('근무 달력과 할 일 달력(주간·월간·연간)과 그 내보내기가 이 요일부터 한 주를 보여 줍니다.', 'The work calendar and the planner (week, month and year), and their exports, start each week on this day.')}</p>
+    </section>`;
+}
+
 function startSettings(ctx) {
   const settings = ctx.settings || {};
   const current = knownBackground(settings.background);
-  const speed = Number.isFinite(Number(settings.backgroundSpeed)) ? Number(settings.backgroundSpeed) : 100;
+  const speed = backgroundSpeed(settings.backgroundSpeed);
   const interval = BACKGROUND_INTERVALS.includes(Number(settings.backgroundInterval)) ? Number(settings.backgroundInterval) : 0;
+  const transparency = backgroundTransparency(settings.backgroundTransparency);
   const intervalLabel = (seconds) => (seconds ? L(`${seconds}초`, `${seconds}s`) : L('끄기', 'Off'));
   const flag = (key, glyph, ko, en) => `<label class="check">${icon(glyph)}<input type="checkbox" data-setting="${key}" ${settings[key] !== false ? 'checked' : ''}>${L(ko, en)}</label>`;
   return `<section><h2>${icon('home')}<span>${L('시작 화면', 'Start page')}</span></h2>
@@ -773,7 +819,8 @@ function startSettings(ctx) {
     <section><h2>${icon('spark')}<span>${L('시작 화면 배경', 'Start page background')}</span></h2>
       <label class="form-row"><span>${L('배경', 'Background')}</span><select data-bg="kind">${BACKGROUNDS.map((item) => `<option value="${item.id}" ${item.id === current ? 'selected' : ''}>${esc(L(item.ko, item.en))}</option>`).join('')}</select></label>
       <button type="button" class="button" data-action="shuffle-background">${icon('spark')}<span>${L('다른 배경', 'Another background')}</span></button>
-      <label class="form-row"><span>${L('속도', 'Speed')}</span><span class="start-speed"><input type="range" min="0" max="300" step="10" value="${speed}" data-bg="speed"><output>${speed}%</output></span></label>
+      <label class="form-row"><span>${L('속도', 'Speed')}</span><span class="start-speed"><input type="range" min="0" max="100" step="1" value="${speed}" data-bg="speed" title="${esc(L('0은 멈춤, 100이 가장 빠름', '0 is still, 100 is the fastest'))}"><output>${speed}</output></span></label>
+      <label class="form-row"><span>${L('투명도', 'Transparency')}</span><span class="start-speed"><input type="range" min="0" max="90" step="5" value="${transparency}" data-bg="transparency" title="${esc(L('0%는 불투명, 높을수록 배경이 옅어집니다', '0% is opaque; higher fades the background'))}"><output>${transparency}%</output></span></label>
       <label class="check">${icon('sun')}<input type="checkbox" data-bg="random" ${settings.backgroundRandom ? 'checked' : ''}>${L('시작할 때 무작위로', 'Random at start')}</label>
       <label class="form-row"><span>${L('자동으로 바꾸기', 'Change automatically')}</span><select data-bg="interval">${BACKGROUND_INTERVALS.map((seconds) => `<option value="${seconds}" ${interval === seconds ? 'selected' : ''}>${intervalLabel(seconds)}</option>`).join('')}</select></label>
     </section>`;
@@ -897,6 +944,7 @@ export function signInLockSettings(ctx) {
 export const SETTINGS_TABS = [
   { id: 'start', glyph: 'home', ko: '시작 화면', en: 'Start page' },
   { id: 'look', glyph: 'palette', ko: '모양', en: 'Appearance' },
+  { id: 'calendar', glyph: 'calendar', ko: '달력', en: 'Calendar' },
   { id: 'computer', glyph: 'play', ko: '이 컴퓨터', en: 'This computer' },
   { id: 'signin', glyph: 'lock', ko: '로그인 잠금', en: 'Sign-in lock', admin: true },
   { id: 'database', glyph: 'database', ko: '데이터베이스', en: 'Database', admin: true },
@@ -917,6 +965,7 @@ function settings(ctx) {
   const body = {
     start: () => startSettings(ctx),
     look: () => look,
+    calendar: () => calendarSettings(ctx),
     computer: () => startupOptions(ctx),
     signin: () => signInLockSettings(ctx),
     database: () => databaseConnection(ctx),
@@ -971,11 +1020,13 @@ function issue(ctx) {
   if (!current) return `<div class="page">${empty(L('이슈를 고르세요.', 'Choose an issue.'))}</div>`;
   const tabs = [['details', 'book', L('설명과 의견', 'Description & comments')], ['work', 'clock', L('작업 기록', 'Work log')], ['history', 'list', L('기록', 'History')], ['links', 'link', L('연결', 'Links')]];
   const children = ctx.project.issues.filter((item) => (item.parentId === current.id || (current.typeId === 'epic' && item.epicId === current.id && item.id !== current.id)) && issueVisible(ctx, item));
-  return `<div class="page issue">${finderBar(ctx)}
+  const issueRef = { kind: 'issue', projectId: ctx.project.id, id: current.id };
+  return `<div class="page issue"${mayAttach(ctx.ws, issueRef, ctx.user?.id) ? ` data-file-drop="${esc(refText(issueRef))}"` : ''}>
     <div class="issue-title">${typeBadge(ctx.project, current.typeId)}<span class="key">${esc(current.key)}</span></div>
     <input class="summary-input" data-field="summary" data-live value="${esc(current.summary)}">
     ${blockedBanner(ctx, current)}
     <div class="tabs item-tabs">${tabs.map(([id, glyph, label]) => `<button type="button" class="tab${(ctx.ui.issueTab === 'comments' ? 'details' : ctx.ui.issueTab) === id ? ' active' : ''}" data-action="issue-tab" data-id="${id}">${icon(glyph)}<span>${label}</span></button>`).join('')}${itemActions({ action: 'save-issue', attrs: `data-id="${esc(current.id)}"` }, { action: 'close-issue', attrs: `data-id="${esc(current.id)}"` })}</div>
+    ${ctx.ui.issueTab === 'work' || ctx.ui.issueTab === 'history' || ctx.ui.issueTab === 'links' ? finderBar(ctx) : ''}
     ${issueTab(ctx, current)}
     ${approvalBlock(ctx, current)}
     ${children.length ? `<h3>${current.typeId === 'epic' ? L('안의 이슈', 'Issues inside') : L('하위 작업', 'Sub-tasks')}</h3>${issueLines(ctx, children)}` : ''}
@@ -1028,7 +1079,10 @@ function issueComments(ctx, issue) {
     const reply = may('comment') ? `<button type="button" class="small-button" data-action="reply-issue-comment" data-id="${esc(comment.id)}">${icon('comment')}<span>${L('답글', 'Reply')}</span></button>` : '';
     const box = replying ? `<div class="comment-reply-box"><textarea id="issue-reply-body" rows="2" placeholder="${esc(L(`${who?.name || ''} 님께 답글 · Ctrl+Enter로 등록`, `Reply to ${who?.name || ''} · Ctrl+Enter to add`))}"></textarea><div class="inline"><button type="button" class="button primary" data-action="add-issue-reply" data-id="${esc(comment.id)}">${icon('comment')}<span>${L('답글 등록', 'Add the reply')}</span></button><button type="button" class="button" data-action="cancel-issue-reply">${icon('close')}<span>${L('취소', 'Cancel')}</span></button></div></div>` : '';
     const replies = childrenOf(comment.id).filter(matches).map((child) => one(child, depth + 1)).join('');
-    return `<article class="comment${depth ? ' reply' : ''}" data-comment="${esc(comment.id)}" style="--depth:${Math.min(depth, 4)}"><header>${avatar(who)}<b>${esc(who?.name || '')}</b><small>${esc(formatWhen(comment.created))}</small><span class="grow"></span>${reply}${remove}</header><div class="md">${renderMarkdown(comment.body)}</div>${box}${replies ? `<div class="comment-replies">${replies}</div>` : ''}</article>`;
+    const ref = { kind: 'comment', projectId: ctx.project.id, id: comment.id, issueId: issue.id };
+    const drop = mayAttach(ctx.ws, ref, ctx.user?.id) ? ` data-file-drop="${esc(refText(ref))}"` : '';
+    const files = (comment.attachments || []).length ? filesBox(ctx, ref, { button: false }) : '';
+    return `<article class="comment${depth ? ' reply' : ''}" data-comment="${esc(comment.id)}" style="--depth:${Math.min(depth, 4)}"${drop}><header>${avatar(who)}<b>${esc(who?.name || '')}</b><small>${esc(formatWhen(comment.created))}</small><span class="grow"></span>${reply}${fileButton(ctx, ref, { label: false })}${remove}</header><div class="md">${renderMarkdown(comment.body)}</div>${files}${box}${replies ? `<div class="comment-replies">${replies}</div>` : ''}</article>`;
   };
   const list = childrenOf('').filter(matches).map((comment) => one(comment, 0)).join('');
   const add = may('comment') ? `<div class="comment-new"><textarea id="comment-body" rows="3" placeholder="${esc(L('의견을 적습니다. @이름으로 알리고, Ctrl+Enter로 등록합니다.', 'Write a comment. @name notifies that person; Ctrl+Enter adds it.'))}"></textarea><button type="button" class="button" data-action="add-comment">${icon('comment')}<span>${L('의견 등록', 'Add the comment')}</span></button></div>` : '';
@@ -1040,7 +1094,8 @@ export function renderRight(ctx) {
   let glyph = 'issues';
   let title = L('이슈', 'Issue');
   const issueBox = () => foldBox(ctx, 'side', 'issue-preview', `${icon('issues')}<span>${L('고른 이슈', 'Chosen issue')}</span>`, preview(ctx));
-  let inner = ctx.ui.view === 'knowledge' ? '' : issueBox();
+  const plain = (body) => `<section class="nav-sect plain"><div class="nav-sect-body">${body}</div></section>`;
+  let inner = ctx.ui.view === 'knowledge' ? '' : plain(preview(ctx));
   if (ctx.ui.view === 'knowledge') {
     const page = openPageOf(ctx);
     glyph = page ? 'info' : 'layers';
@@ -1051,7 +1106,7 @@ export function renderRight(ctx) {
     title = L('에픽', 'Epics');
     const epics = ctx.project.issues.filter((issue) => issue.typeId === 'epic');
     const epicList = `<button type="button" class="nav-button${ctx.ui.epicId ? '' : ' active'}" data-action="epic-filter" data-id="">${icon('epic')}<span>${L('모든 에픽', 'All epics')}</span></button>${epics.map((epic) => `<button type="button" class="nav-button${ctx.ui.epicId === epic.id ? ' active' : ''}" data-action="epic-filter" data-id="${esc(epic.id)}">${icon('epic')}<span>${esc(epic.summary)}</span></button>`).join('')}`;
-    inner = `${foldBox(ctx, 'side', 'epics', `${icon('epic')}<span>${L('에픽', 'Epics')}</span><small class="nav-count">${epics.length}</small>`, epicList)}${issueBox()}`;
+    inner = `${plain(epicList)}${issueBox()}`;
   } else if (ctx.ui.view === 'issue') {
     glyph = 'list';
     title = L('세부 사항', 'Details');
@@ -1072,7 +1127,7 @@ function preview(ctx) {
   const issue = findIssue(ctx.project, ctx.ui.issueId);
   if (!issue) return empty(L('이슈를 고르면 여기에 나옵니다.', 'Choose an issue to see it here.'));
   const moves = movesFrom(ctx.project, issue.statusId).map((move) => `<button type="button" class="small-button" data-action="transition" data-to="${esc(move.to)}">${icon('workflow')}<span>${esc(nameOf(move))}</span></button>`).join('');
-  return `<div class="preview">${typeBadge(ctx.project, issue.typeId)}<button type="button" class="key" data-action="open-issue" data-id="${esc(issue.id)}">${icon('issues')}${esc(issue.key)}</button><p>${esc(issue.summary)}</p><div class="wrap">${moves}</div></div>`;
+  return `<div class="preview">${typeBadge(ctx.project, issue.typeId)}<button type="button" class="key" data-action="open-issue" data-id="${esc(issue.id)}">${esc(issue.key)}</button><p>${esc(issue.summary)}</p><div class="wrap">${moves}</div></div>`;
 }
 
 function fields(ctx) {
@@ -1118,10 +1173,11 @@ function fields(ctx) {
     ${custom ? box('issue-fields', 'tag', L('사용자 정의 필드', 'Custom fields'), custom) : ''}
     ${box('issue-watchers', 'eye', L('관찰', 'Watchers'), `<div class="avatars">${(issue.watchers || []).map((id) => avatar(person(ctx.ws, id))).join('')}</div>
     <button type="button" class="small-button" data-action="toggle-watch">${icon('eye')}<span>${watching ? L('관찰 그만', 'Stop watching') : L('관찰', 'Watch')}</span></button>`, (issue.watchers || []).length)}
-    ${box('issue-files', 'paperclip', L('첨부', 'Attachments'), `${(issue.attachments || []).map((file) => `<div class="link-row"><a class="file-link" href="${esc(file.data)}" data-file="${esc(file.id)}" data-name="${esc(file.name)}" download="${esc(file.name)}">${esc(file.name)}</a><button type="button" class="icon-button" data-action="remove-attachment" data-id="${esc(file.id)}">${icon('trash')}</button></div>`).join('')}
-    <button type="button" class="small-button" data-action="pick-attachment">${icon('paperclip')}<span>${L('파일 추가', 'Add a file')}</span></button>`, (issue.attachments || []).length)}
+    ${box('issue-votes', 'flag', L('투표', 'Votes'), `<p class="muted">${esc(L(`${(issue.votes || []).length}표`, `${(issue.votes || []).length} vote${(issue.votes || []).length === 1 ? '' : 's'}`))}</p>
+    <button type="button" class="small-button" data-action="toggle-vote" ${issue.reporterId === ctx.user?.id ? `disabled title="${esc(L('자기가 보고한 이슈에는 투표할 수 없습니다.', 'You cannot vote for an issue you reported.'))}"` : ''}>${icon('flag')}<span>${(issue.votes || []).includes(ctx.user?.id) ? L('투표 취소', 'Remove vote') : L('투표', 'Vote')}</span></button>`, (issue.votes || []).length)}
+    ${box('issue-files', 'paperclip', L('첨부', 'Attachments'), filesBox(ctx, { kind: 'issue', projectId: project.id, id: issue.id }), (issue.attachments || []).length)}
     ${box('issue-docs', 'file', L('문서', 'Documents'), issueDocList(ctx, issue), (issue.docLinks || []).length)}
-    ${box('issue-actions', 'settings', L('이슈 작업', 'Issue actions'), `<div class="page-actions"><button type="button" class="button" data-action="clone-issue">${icon('copy')}<span>${L('복제', 'Clone')}</span></button><button type="button" class="button danger" data-action="delete-issue">${icon('trash')}<span>${L('삭제', 'Delete')}</span></button></div>`)}
+    ${box('issue-actions', 'settings', L('이슈 작업', 'Issue actions'), `<div class="page-actions">${issue.typeId !== 'subtask' ? `<button type="button" class="button" data-action="move-issue">${icon('move')}<span>${L('다른 과제로 옮기기', 'Move to another project')}</span></button>` : ''}<button type="button" class="button" data-action="clone-issue">${icon('copy')}<span>${L('복제', 'Clone')}</span></button><button type="button" class="button danger" data-action="delete-issue">${icon('trash')}<span>${L('삭제', 'Delete')}</span></button></div>`)}
   </div>`;
 }
 

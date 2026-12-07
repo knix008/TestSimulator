@@ -1,6 +1,6 @@
-# MyWorkForce Tutorial
+# MyWorkspace Tutorial
 
-This is a hands-on course: you learn MyWorkForce by using it on the **Online shop** example. Each chapter has a **goal**, the **steps** to follow and a **check** that tells you it worked. The whole course takes about an hour; you may also pick single chapters.
+This is a hands-on course: you learn MyWorkspace by using it on the **Online shop** example. Each chapter has a **goal**, the **steps** to follow and a **check** that tells you it worked. The whole course takes about an hour; you may also pick single chapters.
 
 - Chapters 1–3: getting to know the window
 - Chapters 4–9: working with projects and issues (issues, comments, queries, sprints, the board, reports)
@@ -14,9 +14,9 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 **Goal**: open the program and sign in as the administrator.
 
-1. MyWorkForce opens on the start page. The top card shows the program's name and two lines on what it does; on the same row, to the right, are **Sign in**, **Help** and **Start the tutorial**.
+1. MyWorkspace opens on the start page. The top card shows the program's name and two lines on what it does; on the same row, to the right, are **Sign in**, **Help** and **Start the tutorial**.
 
-![The start page](../src/assets/guide/start.en.jpg)
+![The start page](../assets/guide/start.en.jpg)
 
 2. Press **Sign in** and enter the administrator account (`admin` the first time) and its password. At the first sign-in a window asks for a new password of 6 characters or more.
 3. **Close** (×) closes the sign-in window at any time. The guides, background, language and theme work without signing in.
@@ -30,11 +30,11 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 1. Scroll down to the **Examples** card and press **Software → Online shop**.
 
-![The Examples card](../src/assets/guide/examples.en.jpg)
+![The Examples card](../assets/guide/examples.en.jpg)
 
 2. Press **Continue** when asked; the shop workspace opens on its board.
 
-![The work window](../src/assets/guide/shell.en.jpg)
+![The work window](../assets/guide/shell.en.jpg)
 
 3. Look at the window from top to bottom.
 
@@ -48,7 +48,7 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 4. Press the panel buttons in the menu bar to fold and unfold the panels (Ctrl+Shift+1, 2, 3). A folded side panel keeps its name written top to bottom; the folded bottom panel keeps its row of tabs.
 5. Change the theme with the palette button, then open the list with ▾ and pick the one you like.
 
-![The theme list](../src/assets/guide/theme.en.jpg)
+![The theme list](../assets/guide/theme.en.jpg)
 
 **Check**: **My work → My projects** on the left shows `SHOP 온라인 쇼핑몰`, and the menu bar shows the project's name on the right.
 
@@ -58,11 +58,11 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 1. Open **Company → Teams** on the left. Each card shows the lead, the members and the projects.
 
-![Teams](../src/assets/guide/teams.en.jpg)
+![Teams](../assets/guide/teams.en.jpg)
 
 2. Open **Company → Projects**. Every project of the company is listed; double-click a row to open it.
 
-![The company's projects](../src/assets/guide/projects.en.jpg)
+![The company's projects](../assets/guide/projects.en.jpg)
 
 3. Press **Settings** on the `SHOP` row. The methods turned on under **Management methods** (issue list, Scrum, Kanban, roadmap, releases, schedule …) become the screens of **This project** on the left.
 
@@ -75,7 +75,7 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 1. Press **+** on the toolbar (Ctrl+N).
 2. Choose **Bug** as the type, write `Coupon not applied` as the **summary**, choose **High** priority and a colleague as the **assignee**, and press **Create**.
 
-![New issue](../src/assets/guide/issue-new.en.jpg)
+![New issue](../assets/guide/issue-new.en.jpg)
 
 3. The new issue opens. Write how to reproduce the bug in the **description**.
 
@@ -87,7 +87,7 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 4. In the right panel set the **epic**, **sprint**, **points**, **start** and **due date**. Each value is saved as soon as you choose it.
 
-![The issue screen](../src/assets/guide/issue.en.jpg)
+![The issue screen](../assets/guide/issue.en.jpg)
 
 5. Press **Save** at the end of the tab row, then **Close** (or Esc) to go back to where you opened the issue.
 
@@ -101,11 +101,11 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 2. In the comment box at the end type `@` to get the list of people. Choose a colleague, write `@Name I can reproduce it, please have a look` and press Ctrl+Enter. That person gets a notification.
 3. Press **Reply** on your comment: a box opens under it. Write `Found the cause` and press **Add the reply**; it is added indented under the comment. A reply can be answered again.
 
-![Comments and replies under the description](../src/assets/guide/issue-comments.en.jpg)
+![Comments and replies under the description](../assets/guide/issue-comments.en.jpg)
 
 4. On the **Links** tab choose **blocks** and enter another issue's key (such as `SHOP-9`).
 
-![The Links tab](../src/assets/guide/issue-links.en.jpg)
+![The Links tab](../assets/guide/issue-links.en.jpg)
 
 5. Open `SHOP-9`: **Must finish first** shows in red at the top, and its card on the board gets a lock.
 
@@ -117,17 +117,17 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 1. Open **This project → Issues**. Click a column title to sort and narrow the list with the drop-downs (type, status, priority, assignee).
 
-![The issue list](../src/assets/guide/issues.en.jpg)
+![The issue list](../assets/guide/issues.en.jpg)
 
 2. Write `assignee = currentUser() AND status != Done` in the query box and press Enter. Only your unfinished issues stay.
 
-![A query for my issues](../src/assets/guide/wql-mine.en.jpg)
+![A query for my issues](../assets/guide/wql-mine.en.jpg)
 
 3. Change the query to `type = bug AND priority >= high` to see urgent bugs.
 4. Choose **Status** under **Group by** to split the list by status.
 5. Keep the query under a name (such as `Urgent bugs`) in **Filters** on the left.
 
-![Filters](../src/assets/guide/filters.en.jpg)
+![Filters](../assets/guide/filters.en.jpg)
 
 **Check**: clicking the filter applies the same query again. The **WQL guide** explains the query language.
 
@@ -137,11 +137,11 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 1. Open **This project → Backlog**. Sprints are at the top, the backlog below.
 
-![The backlog](../src/assets/guide/backlog.en.jpg)
+![The backlog](../assets/guide/backlog.en.jpg)
 
 2. Press **Sprint** (Ctrl+Shift+P) to make a sprint. Give the name, goal, start and end, and press **Create**.
 
-![New sprint](../src/assets/guide/sprint-new.en.jpg)
+![New sprint](../assets/guide/sprint-new.en.jpg)
 
 3. Drag backlog rows into the new sprint, including `Coupon not applied` from chapter 4.
 4. When the running sprint is over, press **Start** on the new one.
@@ -156,12 +156,12 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 2. Drag a card from **To Do** to **In Progress**. Its status changes and the move is in the activity.
 3. Click a card once: the right panel shows its summary and next-status buttons, and the bottom panel's **Comments** tab its comments.
 
-![The board and the comments in the bottom panel](../src/assets/guide/bottom.en.jpg)
+![The board and the comments in the bottom panel](../assets/guide/bottom.en.jpg)
 
 4. **Double-click** a card to open the issue; Close (Esc) brings you back to the board.
 5. Use the **swimlane** drop-down at the top to split the board by assignee.
 
-![The Scrum board](../src/assets/guide/board.en.jpg)
+![The Scrum board](../assets/guide/board.en.jpg)
 
 **Check**: a column over its limit gets a red border.
 
@@ -172,11 +172,11 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 1. Press **Complete sprint** above the board and choose whether unfinished issues go to the **backlog** or the next sprint.
 2. Open **Reports** on the left and look at the **burndown** and **velocity**: how the remaining points went down day by day, and the points finished per sprint.
 
-![Reports](../src/assets/guide/reports.en.jpg)
+![Reports](../assets/guide/reports.en.jpg)
 
 3. Add gadgets (my issues, distribution …) to the **Dashboard** to make your own first screen.
 
-![The dashboard](../src/assets/guide/dashboard.en.jpg)
+![The dashboard](../assets/guide/dashboard.en.jpg)
 
 **Check**: the **Sprint** report lists the sprint you just closed.
 
@@ -186,11 +186,11 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 1. Open **Roadmap** on the left. Each epic shows how much of it is done.
 
-![The roadmap](../src/assets/guide/roadmap.en.jpg)
+![The roadmap](../assets/guide/roadmap.en.jpg)
 
 2. Open **Timeline**. Issues sit as bars under their epics.
 
-![The timeline](../src/assets/guide/timeline.en.jpg)
+![The timeline](../assets/guide/timeline.en.jpg)
 
 3. Drag a bar to move its dates; drag its right end to make it longer.
 4. Drag the dot on a bar's right onto another bar to add a "blocks" link; an arrow appears.
@@ -204,17 +204,17 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 1. Open the shop project's **Schedule** (the method must be on). To see a schedule-only project, open the example **Construction site**.
 
-![The schedule](../src/assets/guide/schedule.en.jpg)
+![The schedule](../assets/guide/schedule.en.jpg)
 
 2. Add rows with **Task**, giving each a name and a **duration** (working days). Indent a row with **Sub-task** to make the row above a summary task.
 3. Write a row number in **Predecessors** (such as `3` or `3FS+2d`): dates follow on their own and the critical path turns red.
 4. When the plan is ready press **Switch to Scrum**, choose the sprint length and count in the preview, and switch: the tasks become issues in sprints.
 
-![Switching to Scrum](../src/assets/guide/plan-switch.en.jpg)
+![Switching to Scrum](../assets/guide/plan-switch.en.jpg)
 
 5. In **Planner** on the left, switch between **Month** and **Week** to see your work. **My work** shows only what is assigned to you in every project.
 
-![The planner](../src/assets/guide/planner.en.jpg)
+![The planner](../assets/guide/planner.en.jpg)
 
 **Check**: after switching, the backlog has the new sprints.
 
@@ -224,15 +224,15 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 1. Open **Company → Documents** on the left. The tabs are the places documents are kept: **All**, **Mine**, **Company** and a tab for each team you are in. The example's kick-off notes and specification are kept in **Company**.
 
-![The document store](../src/assets/guide/documents.en.jpg)
+![The document store](../assets/guide/documents.en.jpg)
 
 2. Press a team's tab (such as **개발**, the example's development team) and then **New document**. Choose **Meeting notes** in the template window to preview it on the right, and press **Create**.
 
-![New document — choose a template](../src/assets/guide/doc-template.en.jpg)
+![New document — choose a template](../assets/guide/doc-template.en.jpg)
 
 3. The document opens in a new tab. Rename it `Payment improvements meeting` and fill in the text. **Side by side** shows the preview on the right as you type.
 
-![Writing a document](../src/assets/guide/doc-open.en.jpg)
+![Writing a document](../assets/guide/doc-open.en.jpg)
 
 4. Its sharing is **Team** (you made it in a team's tab). **Company** would let everyone see it.
 5. **Upload a file** keeps a file of yours (a spreadsheet, say) as a document of its own.
@@ -245,11 +245,11 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 1. Open **This project → Documents & files**. The example's notes, specification and page are linked, and a checklist file is attached.
 
-![A project's Documents & files](../src/assets/guide/project-docs.en.jpg)
+![A project's Documents & files](../assets/guide/project-docs.en.jpg)
 
 2. Press **Link a document** and, on the **Documents** tab, click `Payment improvements meeting` from chapter 12. The **Pages** and **Workspaces** tabs link pages or whole workspaces.
 
-![The Link a document window](../src/assets/guide/doc-link.en.jpg)
+![The Link a document window](../assets/guide/doc-link.en.jpg)
 
 3. Press **Attach files** to attach a contract or a drawing to the project — or drop files on the **Attached files** box.
 4. Open issue `SHOP-9` and link the specification with **Link a document** in the **Documents** box of the right panel.
@@ -264,11 +264,11 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 1. Under **Workspaces** on the left press **New workspace**, type `Shop docs` and press Enter. In **Workspace properties** on the right set the description and **who sees it** (the company or a team).
 2. Press **+** on that workspace's row to open the template window, and double-click **Meetings → Meeting notes**.
 
-![Page templates](../src/assets/guide/page-template.en.jpg)
+![Page templates](../assets/guide/page-template.en.jpg)
 
 3. The page opens ready to write. Fill in the date and attendees; it saves itself.
 
-![Workspaces and pages](../src/assets/guide/knowledge.en.jpg)
+![Workspaces and pages](../assets/guide/knowledge.en.jpg)
 
 4. In the format bar choose **Insert issues → Query list** with `SHOP` and `status != done`. **Preview** shows the unfinished issues as a table.
 5. Select a sentence to **comment** on it, and call a colleague with `@Name`.
@@ -282,14 +282,14 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 1. Press the **magnifier** on the toolbar (Ctrl+Shift+F) and search for `결제` (payment). Projects, issues, pages, documents and files come back by kind.
 
-![Search everything](../src/assets/guide/search.en.jpg)
+![Search everything](../assets/guide/search.en.jpg)
 
 2. Click a result to go there.
 3. When a colleague calls you with `@Name`, the bell on the toolbar gets a number. Click the notice under **Notifications** to open the issue or page. **Notification settings** below choose what each project, page and document sends.
 
-![Notifications](../src/assets/guide/notifications.en.jpg)
+![Notifications](../assets/guide/notifications.en.jpg)
 
-4. Open MyWorkForce Chatting with **Chatting** on the toolbar to talk with colleagues.
+4. Open MyWorkspace Chatting with **Chatting** on the toolbar to talk with colleagues.
 
 **Check**: the bottom panel's **Notifications** tab shows the same notices.
 
@@ -299,12 +299,12 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 
 1. On the board or the schedule press **Export** (Ctrl+Shift+E), choose a format (HTML, Markdown, PDF, Word, Excel, a picture) and save.
 
-![Exporting a screen](../src/assets/guide/export.en.jpg)
+![Exporting a screen](../assets/guide/export.en.jpg)
 
 2. **File → Print** (Ctrl+P) opens the print window: choose the paper, orientation and margins, check the preview, and print or save a PDF.
 3. Export a document with the HTML, Word, PDF and Markdown buttons in its header.
 
-![The File menu](../src/assets/guide/files.en.jpg)
+![The File menu](../assets/guide/files.en.jpg)
 
 **Check**: an exported Excel file has one sheet per table with the header row frozen.
 
@@ -315,15 +315,15 @@ This is a hands-on course: you learn MyWorkForce by using it on the **Online sho
 1. Turn on **Requirements** and **Test management** in the project's management methods (the shop example has them on).
 2. Open **Requirements**: requirements in specification order, with their coverage.
 
-![Requirements](../src/assets/guide/requirements.en.jpg)
+![Requirements](../assets/guide/requirements.en.jpg)
 
 3. On **Traceability**, see each requirement's implementing issues, test cases with results and open defects.
 
-![The traceability matrix](../src/assets/guide/trace.en.jpg)
+![The traceability matrix](../assets/guide/trace.en.jpg)
 
 4. Open a **test run** and mark each test **Pass** or **Fail**. A failure offers **Register a defect**.
 
-![A test run](../src/assets/guide/testrun.en.jpg)
+![A test run](../assets/guide/testrun.en.jpg)
 
 **Check**: the defect you registered shows in the matrix's **Open defects** column.
 

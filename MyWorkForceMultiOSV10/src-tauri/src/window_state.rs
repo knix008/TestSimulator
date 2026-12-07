@@ -42,7 +42,7 @@ pub struct Area {
 
 /// Tests point this elsewhere so the user's own saved window is never touched.
 pub fn state_file(app: &tauri::AppHandle) -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("MYWORKFORCE_CONFIG_DIR") {
+    if let Some(dir) = std::env::var_os("MYWORKSPACE_CONFIG_DIR") {
         return Some(PathBuf::from(dir).join(FILE_NAME));
     }
     app.path().app_config_dir().ok().map(|dir| dir.join(FILE_NAME))

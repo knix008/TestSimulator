@@ -1,4 +1,5 @@
-const KEY = 'myworkforce-settings';
+import { DEFAULT_WEEK_START, weekStartKey } from './week.js';
+const KEY = 'myworkspace-settings';
 
 /** Both side panels share one minimum. The separator cannot drag them narrower than this. */
 export const PANEL_MIN = 280;
@@ -32,11 +33,18 @@ export const DEFAULTS = {
   startShowExamples: true,
   startShowBackground: true,
   background: 'board',
-  backgroundSpeed: 100,
+  /** How fast the start page's background moves, 0 (still) – 100 (fastest, three times the normal pace). */
+  backgroundSpeed: 33,
+  /** The scale backgroundSpeed is kept in: 100 since the 0–100 range (before: 0–300 %, see backgroundSpeed()). */
+  backgroundSpeedScale: 100,
+  /** How see-through the start page's moving background is, 0 (opaque) – 90 %. */
+  backgroundTransparency: 0,
   backgroundRandom: false,
   backgroundInterval: 0,
   launchAtStartup: false,
   autoLogin: false,
+  /** The first day of the week in every calendar: 'mon', 'sun' or 'sat' (src/domain/week.js). */
+  weekStart: DEFAULT_WEEK_START,
   recent: [],
 };
 
@@ -64,10 +72,15 @@ export function loadSettings() {
     startShowProjects: stored.startShowProjects !== false,
     startShowExamples: stored.startShowExamples !== false,
     startShowBackground: stored.startShowBackground !== false,
-    backgroundSpeed: Number.isFinite(Number(stored.backgroundSpeed)) ? Math.max(0, Math.min(300, Number(stored.backgroundSpeed))) : DEFAULTS.backgroundSpeed,
+    backgroundSpeed: Number.isFinite(Number(stored.backgroundSpeed)) && stored.backgroundSpeed !== '' && stored.backgroundSpeed != null
+      ? backgroundSpeed(stored.backgroundSpeedScale === 100 ? stored.backgroundSpeed : Number(stored.backgroundSpeed) / 3)
+      : DEFAULTS.backgroundSpeed,
+    backgroundSpeedScale: 100,
     backgroundRandom: stored.backgroundRandom === true,
+    backgroundTransparency: backgroundTransparency(stored.backgroundTransparency),
     launchAtStartup: stored.launchAtStartup === true,
     autoLogin: stored.autoLogin === true,
+    weekStart: weekStartKey(stored.weekStart),
     // List views (the audit log…): column order, widths and sort, per list.
     listViews: stored.listViews && typeof stored.listViews === 'object' ? stored.listViews : {},
     backgroundInterval: [0, 15, 30, 60, 120, 300].includes(Number(stored.backgroundInterval)) ? Number(stored.backgroundInterval) : 0,
@@ -89,6 +102,23 @@ export function refreshSettings() {
 
 export const SETTINGS_KEY = KEY;
 
+/** The start background's transparency made valid: a whole number 0–90 (%), 0 when unset. */
+/** The background speed kept between 0 and 100 (whole numbers). */
+export function backgroundSpeed(value) {
+  const number = Math.round(Number(value));
+  return Number.isFinite(number) ? Math.max(0, Math.min(100, number)) : DEFAULTS.backgroundSpeed;
+}
+
+/** How many times the normal pace the background moves at: 0 → still, 33 → about normal, 100 → three times. */
+export function backgroundPace(value) {
+  return (backgroundSpeed(value) * 3) / 100;
+}
+
+export function backgroundTransparency(value) {
+  const number = Math.round(Number(value));
+  return Number.isFinite(number) ? Math.max(0, Math.min(90, number)) : 0;
+}
+
 export function saveSettings() {
   const settings = loadSettings();
   try {
@@ -103,18 +133,18 @@ export function saveSettings() {
 export function applyInstallLanguage(language, token) {
   const settings = loadSettings();
   if (language !== 'ko' && language !== 'en') return settings;
-  const seen = globalThis.localStorage?.getItem('myworkforce-install-language');
+  const seen = globalThis.localStorage?.getItem('myworkspace-install-language');
   if (token && seen === token) return settings;
   settings.language = language;
   saveSettings();
-  if (token) globalThis.localStorage?.setItem('myworkforce-install-language', token);
+  if (token) globalThis.localStorage?.setItem('myworkspace-install-language', token);
   return settings;
 }
 
 export function applyInstall(token, language) {
   const settings = loadSettings();
-  if (token && globalThis.localStorage?.getItem('myworkforce-install') !== token) {
-    globalThis.localStorage?.setItem('myworkforce-install', token);
+  if (token && globalThis.localStorage?.getItem('myworkspace-install') !== token) {
+    globalThis.localStorage?.setItem('myworkspace-install', token);
     Object.assign(settings, DEFAULTS, { language: language === 'en' ? 'en' : 'ko' });
     saveSettings();
   } else if ((language === 'ko' || language === 'en') && !globalThis.localStorage?.getItem(KEY)) {

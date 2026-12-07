@@ -124,7 +124,7 @@ export function upgradeProject(project) {
 
 export function upgradeWorkspace(data) {
   const ws = data && typeof data === 'object' ? data : {};
-  ws.format = 'myworkforce';
+  ws.format = 'myworkspace';
   ws.version = 1;
   ws.kind = 'workspace';
   ws.users = Array.isArray(ws.users) ? ws.users : [];
@@ -1010,7 +1010,7 @@ export function markAllRead(project, userId) {
 }
 
 export function workspaceDocument(ws) {
-  return { ...clone(ws), format: 'myworkforce', version: 1, kind: 'workspace' };
+  return { ...clone(ws), format: 'myworkspace', version: 1, kind: 'workspace' };
 }
 
 export function projectDocument(ws, projectId) {
@@ -1022,7 +1022,7 @@ export function projectDocument(ws, projectId) {
     for (const watcher of issue.watchers || []) ids.add(watcher);
   }
   return {
-    format: 'myworkforce', version: 1, kind: 'project',
+    format: 'myworkspace', version: 1, kind: 'project',
     users: ws.users.filter((user) => ids.has(user.id)),
     groups: clone(ws.groups),
     project: clone(project),
@@ -1030,7 +1030,8 @@ export function projectDocument(ws, projectId) {
 }
 
 export function readDocument(data) {
-  if (!data || data.format !== 'myworkforce') throw new Error('file-invalid');
+  // 'myworkforce' is the format name files saved under the program's earlier name carry.
+  if (!data || !['myworkspace', 'myworkforce'].includes(data.format)) throw new Error('file-invalid');
   if (data.kind === 'project') {
     if (!data.project) throw new Error('file-invalid');
     return { mode: 'project', users: data.users || [], groups: data.groups || [], project: data.project };
@@ -1052,6 +1053,68 @@ export function mergeProject(ws, project, users = [], groups = []) {
 export const findProject = (ws, id) => ws.projects.find((project) => project.id === id) || null;
 export const findIssue = (project, id) => project?.issues.find((issue) => issue.id === id || issue.key === id) || null;
 export const findUser = (ws, id) => ws.users.find((user) => user.id === id) || null;
+
+/** A vote for an issue (anyone who may see it, except its reporter); voting again takes it back. */
+export function toggleVote(ws, projectId, issueId, actorId) {
+  const project = mustProject(ws, projectId);
+  const issue = mustIssue(project, issueId);
+  assertPerm(ws, project, actorId, 'browse');
+  if (issue.reporterId && issue.reporterId === actorId) throw new Error('vote-own');
+  issue.votes = Array.isArray(issue.votes) ? issue.votes : [];
+  if (issue.votes.includes(actorId)) issue.votes = issue.votes.filter((id) => id !== actorId);
+  else issue.votes.push(actorId);
+  return issue.votes.includes(actorId);
+}
+
+/**
+ * Moves an issue (with its sub-tasks) to another project: it gets the next key there (the old key is kept in
+ * oldKeys), the same status, type and priority when the project has them (else the nearest), and leaves behind
+ * what belongs to the old project (sprint, versions, components, epic, custom fields).
+ */
+export function moveIssue(ws, fromProjectId, issueId, toProjectId, actorId) {
+  const from = mustProject(ws, fromProjectId);
+  const to = mustProject(ws, toProjectId);
+  if (from.id === to.id) throw new Error('same-project');
+  const issue = mustIssue(from, issueId);
+  if (issue.typeId === 'subtask') throw new Error('move-subtask');
+  assertPerm(ws, from, actorId, 'edit');
+  assertPerm(ws, to, actorId, 'create');
+  const family = [issue, ...from.issues.filter((item) => item.parentId === issue.id)];
+  const moving = new Set(family.map((item) => item.id));
+  const nameOfStatus = (status) => String(status?.en || status?.name || status?.ko || '').toLowerCase();
+  const statusFor = (statusId) => {
+    if (to.statuses.some((status) => status.id === statusId)) return statusId;
+    const old = from.statuses.find((status) => status.id === statusId);
+    return (to.statuses.find((status) => nameOfStatus(status) === nameOfStatus(old))
+      || to.statuses.find((status) => status.category === old?.category)
+      || to.statuses[0])?.id || statusId;
+  };
+  const fieldIds = new Set((to.fields || []).map((field) => field.id));
+  for (const item of family) {
+    const oldKey = item.key;
+    to.seq = (to.seq || 0) + 1;
+    item.key = `${to.key}-${to.seq}`;
+    item.oldKeys = [...(item.oldKeys || []), oldKey];
+    item.statusId = statusFor(item.statusId);
+    if (!(to.issueTypes || []).some((type) => type.id === item.typeId)) item.typeId = item.typeId === 'subtask' ? 'subtask' : 'task';
+    if (!(to.priorities || []).some((priority) => priority.id === item.priorityId)) item.priorityId = (to.priorities || []).find((priority) => priority.id === 'medium')?.id || to.priorities?.[0]?.id || item.priorityId;
+    if (item.resolutionId && !(to.resolutions || []).some((resolution) => resolution.id === item.resolutionId)) item.resolutionId = to.resolutions?.[0]?.id || '';
+    item.sprintId = '';
+    item.fixVersionIds = [];
+    item.affectsVersionIds = [];
+    item.componentIds = [];
+    if (item.epicId && !moving.has(item.epicId)) item.epicId = '';
+    item.fields = Object.fromEntries(Object.entries(item.fields || {}).filter(([id]) => fieldIds.has(id)));
+    pushHistory(item, actorId, 'project', `${from.key} (${oldKey})`, `${to.key} (${item.key})`);
+  }
+  from.issues = from.issues.filter((item) => !moving.has(item.id));
+  // What stays behind no longer points at the epic that left.
+  for (const item of from.issues) if (moving.has(item.epicId)) item.epicId = '';
+  to.issues.push(...family);
+  activity(from, { actorId, issueId: issue.id, issueKey: issue.oldKeys.at(-1), kind: 'move', to: to.key });
+  activity(to, { actorId, issueId: issue.id, kind: 'move', from: from.key });
+  return issue;
+}
 
 export function activeSprint(project, boardId) {
   return project?.sprints.find((sprint) => sprint.boardId === boardId && sprint.state === 'active')

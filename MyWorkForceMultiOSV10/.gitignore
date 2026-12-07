@@ -3,12 +3,14 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 release/
-/MyWorkForce-*.exe
-/MyWorkForce-*.msi
-/MyWorkForce-*.dmg
-/MyWorkForce-*.deb
-/MyWorkForce-*.rpm
-/MyWorkForce-*.AppImage
+/MyWorkspace-*.exe
+/MyWorkspace-*.msi
+/MyWorkspace-*.dmg
+/MyWorkspace-*.deb
+/MyWorkspace-*.rpm
+/MyWorkspace-*.AppImage
+# installers of the program's earlier name
+/MyWorkForce-*.*
 test-results/
 data/
 *.log

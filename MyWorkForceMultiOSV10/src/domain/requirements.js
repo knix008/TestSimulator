@@ -605,7 +605,7 @@ const REQIF_ATTRS = [
   ['AD-RATIONALE', 'Rationale', (req) => req.req.rationale],
   ['AD-STATUS', 'Status', (req) => req.statusId],
   ['AD-PRIORITY', 'Priority', (req) => req.priorityId],
-  ['AD-KEY', 'MyWorkForce.Key', (req) => req.key],
+  ['AD-KEY', 'MyWorkspace.Key', (req) => req.key],
 ];
 
 /** Requirements as a ReqIF 1.2 document (OMG Requirements Interchange Format), with their hierarchy. */
@@ -635,9 +635,9 @@ export function toReqIF(project, now = new Date().toISOString()) {
   <THE-HEADER>
     <REQ-IF-HEADER IDENTIFIER="H-${xml(project.key)}">
       <CREATION-TIME>${stamp}</CREATION-TIME>
-      <REQ-IF-TOOL-ID>MyWorkForce</REQ-IF-TOOL-ID>
+      <REQ-IF-TOOL-ID>MyWorkspace</REQ-IF-TOOL-ID>
       <REQ-IF-VERSION>1.0</REQ-IF-VERSION>
-      <SOURCE-TOOL-ID>MyWorkForce</SOURCE-TOOL-ID>
+      <SOURCE-TOOL-ID>MyWorkspace</SOURCE-TOOL-ID>
       <TITLE>${xml(project.name)}</TITLE>
     </REQ-IF-HEADER>
   </THE-HEADER>
@@ -725,7 +725,7 @@ const FIELD_NAMES = {
   source: ['source', 'origin'],
   criteria: ['acceptancecriteria', 'acceptance criteria'],
   rationale: ['rationale'],
-  key: ['myworkforce.key'],
+  key: ['myworkspace.key', 'myworkforce.key'],
   status: ['status'],
   priority: ['priority'],
 };

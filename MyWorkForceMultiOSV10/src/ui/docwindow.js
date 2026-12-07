@@ -15,7 +15,7 @@ import { flag } from './flags.js';
 import { openToolWindow } from '../platform/native.js';
 import { PRINT_CONTENT_KEY } from './printwin.js';
 
-const SIZE_KEY = 'myworkforce-doc-size';
+const SIZE_KEY = 'myworkspace-doc-size';
 const SIZES = [12, 13, 14, 15, 16, 18, 20, 22];
 function savedSize() {
   try { const value = Number(localStorage.getItem(SIZE_KEY)); return SIZES.includes(value) ? value : 15; } catch { return 15; }
@@ -45,7 +45,7 @@ export function openDocument(kind) {
   if (!DOC_KINDS[kind]) return false;
   const lang = getLanguage() === 'en' ? 'en' : 'ko';
   const url = `${location.pathname}?viewer=${encodeURIComponent(kind)}&lang=${lang}`;
-  const opened = globalThis.open?.(url, `myworkforce-${kind}`, 'popup=yes,width=1100,height=820');
+  const opened = globalThis.open?.(url, `myworkspace-${kind}`, 'popup=yes,width=1100,height=820');
   if (!opened) return false;
   opened.focus?.();
   return true;
@@ -187,8 +187,8 @@ export function startViewer(asked) {
     const body = root.querySelector('#doc-body');
     const html = body ? body.innerHTML.replace(/<mark class="find-hit[^"]*">([\s\S]*?)<\/mark>/g, '$1') : '';
     try {
-      localStorage.setItem(PRINT_CONTENT_KEY, JSON.stringify({ title: `MyWorkForce — ${title()}`, subtitle: '', html, at: Date.now(), lang }));
-      openToolWindow('print', lang, `MyWorkForce — ${L('인쇄', 'Print')}`).catch(() => window.print());
+      localStorage.setItem(PRINT_CONTENT_KEY, JSON.stringify({ title: `MyWorkspace — ${title()}`, subtitle: '', html, at: Date.now(), lang }));
+      openToolWindow('print', lang, `MyWorkspace — ${L('인쇄', 'Print')}`).catch(() => window.print());
     } catch {
       window.print();
     }
@@ -208,7 +208,7 @@ export function startViewer(asked) {
 
   function paint() {
     setLanguage(lang);
-    document.title = `MyWorkForce — ${title()}`;
+    document.title = `MyWorkspace — ${title()}`;
     root.innerHTML = `<div class="doc-window">
       <header class="viewer-bar">
         <h1>${icon(info.glyph)}<span>${esc(title())}</span></h1>

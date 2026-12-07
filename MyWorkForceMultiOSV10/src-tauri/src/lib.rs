@@ -1,6 +1,7 @@
 mod core;
 mod files;
 mod i18n;
+mod legacy;
 pub mod printing;
 mod window_state;
 
@@ -72,7 +73,7 @@ fn install_language(app: &tauri::AppHandle) -> Option<(String, String)> {
 
 /// The script that tells a window the installer's language (none when there is no new one).
 fn install_language_script(app: &tauri::AppHandle) -> Option<String> {
-    install_language(app).map(|(language, token)| format!("window.__MYWORKFORCE_INSTALL_LANGUAGE__ = '{language}'; window.__MYWORKFORCE_INSTALL_LANGUAGE_TOKEN__ = '{token}';"))
+    install_language(app).map(|(language, token)| format!("window.__MYWORKSPACE_INSTALL_LANGUAGE__ = '{language}'; window.__MYWORKSPACE_INSTALL_LANGUAGE_TOKEN__ = '{token}';"))
 }
 
 #[tauri::command]
@@ -204,7 +205,7 @@ fn open_talk_window(app: &tauri::AppHandle) -> Result<(), String> {
         window.set_focus().map_err(|error| error.to_string())?;
         return Ok(());
     }
-    let title = tr!("MyWorkForce 대화방 v{}", "MyWorkForce Chatting v{}", app.package_info().version);
+    let title = tr!("MyWorkspace 대화방 v{}", "MyWorkspace Chatting v{}", app.package_info().version);
     let builder = WebviewWindowBuilder::new(app, "talk", WebviewUrl::App("chat.html".into()))
         .title(title)
         // A messenger-sized window (the user asked for a narrow one).
@@ -232,7 +233,7 @@ fn open_main_window(app: &tauri::AppHandle) -> Result<(), String> {
     let state_path = window_state::state_file(app);
     let install_reset = state_path.as_deref().and_then(window_state::take_install_reset);
     let placement = state_path.as_deref().and_then(|path| window_state::saved_placement(app, path));
-    let title = format!("MyWorkForce v{}", app.package_info().version);
+    let title = format!("MyWorkspace v{}", app.package_info().version);
     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title(title)
         .decorations(false)
@@ -247,7 +248,7 @@ fn open_main_window(app: &tauri::AppHandle) -> Result<(), String> {
         .visible(false);
     let builder = match install_reset {
         Some(token) => builder.initialization_script(format!(
-            "window.__MYWORKFORCE_INSTALL_RESET__ = {};",
+            "window.__MYWORKSPACE_INSTALL_RESET__ = {};",
             serde_json::to_string(&token).unwrap_or_default()
         )),
         None => builder,
@@ -279,18 +280,18 @@ fn open_main_window(app: &tauri::AppHandle) -> Result<(), String> {
 }
 
 fn install_tray(app: &tauri::AppHandle) -> Result<(), String> {
-    if app.tray_by_id("myworkforce").is_some() {
+    if app.tray_by_id("myworkspace").is_some() {
         return Ok(());
     }
-    let show_main = MenuItem::with_id(app, "show-main", "MyWorkForce", true, None::<&str>).map_err(|error| error.to_string())?;
-    let show_talk = MenuItem::with_id(app, "show-talk", if i18n::english() { "MyWorkForce Chatting" } else { "MyWorkForce 대화방" }, true, None::<&str>).map_err(|error| error.to_string())?;
+    let show_main = MenuItem::with_id(app, "show-main", "MyWorkspace", true, None::<&str>).map_err(|error| error.to_string())?;
+    let show_talk = MenuItem::with_id(app, "show-talk", if i18n::english() { "MyWorkspace Chatting" } else { "MyWorkspace 대화방" }, true, None::<&str>).map_err(|error| error.to_string())?;
     let quit = MenuItem::with_id(app, "quit", if i18n::english() { "Quit" } else { "종료" }, true, None::<&str>).map_err(|error| error.to_string())?;
     if let Ok(mut guard) = QUIT_ITEM.lock() {
         *guard = Some(quit.clone());
     }
     let menu = Menu::with_items(app, &[&show_main, &show_talk, &quit]).map_err(|error| error.to_string())?;
-    let mut builder = TrayIconBuilder::with_id("myworkforce")
-        .tooltip("MyWorkForce")
+    let mut builder = TrayIconBuilder::with_id("myworkspace")
+        .tooltip("MyWorkspace")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -464,7 +465,7 @@ async fn open_main(app: tauri::AppHandle) -> Result<(), String> {
 fn set_talk_autostart(enabled: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;
     let mut builder = auto_launch::AutoLaunchBuilder::new();
-    builder.set_app_name("MyWorkForce Talk");
+    builder.set_app_name("MyWorkspace Talk");
     builder.set_app_path(&exe.display().to_string());
     builder.set_args(&["--talk"]);
     #[cfg(target_os = "windows")]
@@ -508,6 +509,8 @@ pub fn run() {
                 let state = app.state::<Mutex<AppState>>();
                 state.lock().expect("startup files").startup_files = files::startup_paths(std::env::args().skip(1));
             }
+            // The folders of the program's earlier name (MyWorkForce) move to the new ones before any window opens.
+            legacy::migrate_dirs(app.handle());
             // The installer's language first: the windows and the tray menu all start in it.
             let _ = install_language(app.handle());
             let talk_only = std::env::args().any(|arg| arg == "--talk");
@@ -519,8 +522,8 @@ pub fn run() {
             install_tray(app.handle())?;
             // The data service the windows sign in to (port 1481). Its database lives in the app data folder.
             let resources = app.path().resource_dir().ok();
-            // MYWORKFORCE_CONFIG_DIR (tests) keeps a test run away from the real data, as it does for the window state.
-            let data_root = std::env::var_os("MYWORKFORCE_CONFIG_DIR").map(std::path::PathBuf::from).map(Ok).unwrap_or_else(|| app.path().app_data_dir());
+            // MYWORKSPACE_CONFIG_DIR (tests) keeps a test run away from the real data, as it does for the window state.
+            let data_root = std::env::var_os("MYWORKSPACE_CONFIG_DIR").map(std::path::PathBuf::from).map(Ok).unwrap_or_else(|| app.path().app_data_dir());
             match data_root {
                 Ok(dir) => {
                     if let Err(error) = core::start(resources, &dir.join("data")) {
@@ -533,7 +536,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![app_info, set_language, startup_files, read_text_file, write_text_file, write_binary_file, encode_avif, workspace_file, open_talk, open_main, open_doc_window, open_tool_window, print_window, list_printers, print_direct, print_pages_to_pdf, open_browser, set_talk_autostart])
         .build(tauri::generate_context!())
-        .expect("error while building MyWorkForce")
+        .expect("error while building MyWorkspace")
         .run(|_app, event| {
             if let tauri::RunEvent::Exit = event {
                 core::stop();

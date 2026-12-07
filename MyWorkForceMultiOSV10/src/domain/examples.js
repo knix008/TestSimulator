@@ -249,7 +249,7 @@ function text(lang, ko, en) {
 
 function build(spec, now, lang) {
   const ws = {
-    format: 'myworkforce', version: 1, kind: 'workspace', savedAt: null,
+    format: 'myworkspace', version: 1, kind: 'workspace', savedAt: null,
     currentUserId: 'u1', activeProjectId: null,
     users: PEOPLE.map(([id, name, email]) => ({ id, name, email, active: true })),
     groups: [],

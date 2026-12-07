@@ -49,7 +49,7 @@ const result = await build({
   banner: { js: "const importMetaUrl = require('node:url').pathToFileURL(__filename).href;" },
 });
 if (result.errors.length) process.exit(1);
-writeFileSync(path.join(runtime, 'package.json'), `${JSON.stringify({ name: 'myworkforce-runtime', private: true, type: 'commonjs' }, null, 2)}\n`);
+writeFileSync(path.join(runtime, 'package.json'), `${JSON.stringify({ name: 'myworkspace-runtime', private: true, type: 'commonjs' }, null, 2)}\n`);
 
 const nodeName = process.platform === 'win32' ? 'node.exe' : 'node';
 copyFileSync(process.execPath, path.join(runtime, nodeName));
@@ -62,10 +62,10 @@ if (process.argv.includes('--check')) {
     const probe = net.createServer();
     probe.listen(0, '127.0.0.1', () => { const { port: free } = probe.address(); probe.close(() => resolve(free)); });
   });
-  const data = mkdtempSync(path.join(os.tmpdir(), 'myworkforce-stage-'));
+  const data = mkdtempSync(path.join(os.tmpdir(), 'myworkspace-stage-'));
   const child = spawn(path.join(runtime, nodeName), [path.join(runtime, 'server.cjs'), '--data', data, '--parent-pid', String(process.pid)], {
     cwd: runtime,
-    env: { ...process.env, MYWORKFORCE_DATA_PORT: String(port), MYWORKFORCE_DATA_HOST: '127.0.0.1' },
+    env: { ...process.env, MYWORKSPACE_DATA_PORT: String(port), MYWORKSPACE_DATA_HOST: '127.0.0.1' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const ready = await new Promise((resolve) => {
@@ -73,7 +73,7 @@ if (process.argv.includes('--check')) {
     let text = '';
     child.stdout.on('data', (chunk) => {
       text += chunk;
-      if (text.includes('MYWORKFORCE_READY')) { clearTimeout(timer); resolve(true); }
+      if (text.includes('MYWORKSPACE_READY')) { clearTimeout(timer); resolve(true); }
     });
     child.on('exit', () => { clearTimeout(timer); resolve(false); });
   });

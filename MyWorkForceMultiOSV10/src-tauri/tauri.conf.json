@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "MyWorkForce",
-  "mainBinaryName": "MyWorkForce",
+  "productName": "MyWorkspace",
+  "mainBinaryName": "MyWorkspace",
   "version": "../package.json",
-  "identifier": "com.shkwon.myworkforce",
+  "identifier": "com.shkwon.myworkspace.multios",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1480",
@@ -23,11 +23,11 @@
     "shortDescription": "Work tracking for projects, boards and queues",
     "longDescription": "Projects, issues, scrum and kanban boards, backlog, sprints, roadmap, dashboards, reports, service queues and a workspace file you can open on the web or on the desktop.",
     "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
+      "../assets/icons/32x32.png",
+      "../assets/icons/128x128.png",
+      "../assets/icons/128x128@2x.png",
+      "../assets/icons/icon.icns",
+      "../assets/icons/icon.ico"
     ],
     "resources": {
       "runtime/": "runtime/",
@@ -36,9 +36,9 @@
     "fileAssociations": [
       {
         "ext": ["mwf"],
-        "name": "MyWorkForce.Workspace",
-        "description": "MyWorkForce workspace",
-        "mimeType": "application/x-myworkforce",
+        "name": "MyWorkspace.Workspace",
+        "description": "MyWorkspace workspace",
+        "mimeType": "application/x-myworkspace",
         "role": "Editor"
       }
     ],
@@ -47,8 +47,8 @@
         "installMode": "currentUser",
         "languages": ["Korean", "English"],
         "displayLanguageSelector": true,
-        "installerIcon": "icons/icon.ico",
-        "startMenuFolder": "MyWorkForce",
+        "installerIcon": "../assets/icons/icon.ico",
+        "startMenuFolder": "MyWorkspace",
         "installerHooks": "windows/hooks.nsh"
       }
     },

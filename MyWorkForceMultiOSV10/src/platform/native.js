@@ -22,7 +22,7 @@ const BUILD = {
 export async function appInfo() {
   if (!isDesktop()) {
     return {
-      name: 'MyWorkForce', version: BUILD.version, commit: BUILD.commit, buildDate: BUILD.date,
+      name: 'MyWorkspace', version: BUILD.version, commit: BUILD.commit, buildDate: BUILD.date,
       target: 'web', profile: import.meta.env?.MODE || 'web', tauri: '-', rustc: '-',
       os: navigator.userAgentData?.platform || navigator.platform || 'web', arch: '-', web: true,
     };
@@ -68,7 +68,7 @@ export const openDocWindow = (kind, lang, title) => invoke('open_doc_window', { 
 export function openToolWindow(kind, lang, title) {
   if (isDesktop()) return invoke('open_tool_window', { kind, lang, title });
   const size = { print: [1240, 860], settings: [1120, 820], about: [600, 640] }[kind] || [1000, 760];
-  const opened = window.open(`${location.pathname}?tool=${kind}&lang=${lang}`, `myworkforce-${kind}`, `width=${size[0]},height=${size[1]}`);
+  const opened = window.open(`${location.pathname}?tool=${kind}&lang=${lang}`, `myworkspace-${kind}`, `width=${size[0]},height=${size[1]}`);
   opened?.focus?.();
   return Promise.resolve();
 }
@@ -81,23 +81,23 @@ export const printWindow = () => (isDesktop() ? invoke('print_window') : Promise
 export function openMain(target = {}, options = {}) {
   requestMain(target);
   if (options.focus === false) return Promise.resolve();
-  const popup = () => { window.open('./index.html', 'myworkforce-main'); return Promise.resolve(); };
+  const popup = () => { window.open('./index.html', 'myworkspace-main'); return Promise.resolve(); };
   if (!isDesktop()) return popup();
   return invoke('open_main').catch(() => popup());
 }
 
 export function openTalk() {
-  const popup = () => { window.open('./chat.html', 'myworkforce-talk', 'width=980,height=720'); return Promise.resolve(); };
+  const popup = () => { window.open('./chat.html', 'myworkspace-talk', 'width=980,height=720'); return Promise.resolve(); };
   if (!isDesktop()) return popup();
   return invoke('open_talk').catch(() => popup());
 }
 
-export async function chooseOpen(filters = [{ name: 'MyWorkForce', extensions: ['mwf', 'json'] }]) {
+export async function chooseOpen(filters = [{ name: 'MyWorkspace', extensions: ['mwf', 'json'] }]) {
   return (await openDialog({ multiple: false, filters })) || null;
 }
 
 export async function chooseSave(filename, extensions = ['mwf']) {
-  return (await saveDialog({ defaultPath: filename, filters: [{ name: 'MyWorkForce', extensions }] })) || null;
+  return (await saveDialog({ defaultPath: filename, filters: [{ name: 'MyWorkspace', extensions }] })) || null;
 }
 
 export async function showMain() {

@@ -105,6 +105,7 @@ function normalizeTask(task = {}) {
     fixedStart: task.fixedStart ? isoDay(dayOf(task.fixedStart)) : '',
     percent: Math.max(0, Math.min(100, Math.round(Number(task.percent) || 0))),
     notes: String(task.notes || ''),
+    attachments: Array.isArray(task.attachments) ? task.attachments : [],
     issueId: String(task.issueId || ''),
     versionId: String(task.versionId || ''),
     baseline: task.baseline?.start ? { start: String(task.baseline.start), finish: String(task.baseline.finish || task.baseline.start) } : null,

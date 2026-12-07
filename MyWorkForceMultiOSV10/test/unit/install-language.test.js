@@ -17,7 +17,7 @@ describe('Installer language', () => {
     settings.language = 'ko';
     saveSettings();
     assert.equal(applyInstallLanguage('en', 'en-1').language, 'en');
-    assert.equal(JSON.parse(store.get('myworkforce-settings')).language, 'en');
+    assert.equal(JSON.parse(store.get('myworkspace-settings')).language, 'en');
     // The person switches back inside the program; the same installation does not undo that.
     loadSettings().language = 'ko';
     saveSettings();

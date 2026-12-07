@@ -27,6 +27,10 @@ export function templatePicker(ctx) {
   const where = modal.parentId ? L('하위 페이지 만들기', 'New child page') : L('새 페이지 만들기', 'New page');
   return `<div class="modal-back"><div class="modal template-picker" role="dialog" aria-label="${esc(where)}">
     <h2>${icon('plus')}<span class="grow">${esc(where)}</span><button type="button" class="icon-button" data-action="modal-cancel" aria-label="${esc(L('닫기', 'Close'))}">${icon('close')}</button></h2>
+    <div class="modal-foot tpl-actions"><span class="muted grow">${esc(L(`샘플 ${PAGE_TEMPLATES.length}개 · 두 번 누르면 바로 만듭니다`, `${PAGE_TEMPLATES.length} templates · double-click to create`))}</span>
+      <button type="button" class="button" data-action="modal-cancel">${icon('close')}<span>${L('취소', 'Cancel')}</span></button>
+      <button type="button" class="button primary" data-action="template-use" data-id="${esc(pick)}">${icon('check')}<span>${chosen ? L('이 샘플로 만들기', 'Create from this template') : L('빈 페이지 만들기', 'Create a blank page')}</span></button>
+    </div>
     <div class="tpl-body">
       <nav class="tpl-groups" aria-label="${esc(L('분류', 'Categories'))}">${groups}</nav>
       <div class="tpl-list">
@@ -34,10 +38,6 @@ export function templatePicker(ctx) {
         <div class="tpl-cards">${group === 'all' ? blank : ''}${shown.map(card).join('')}</div>
       </div>
       <aside class="tpl-preview">${preview}</aside>
-    </div>
-    <div class="modal-foot"><span class="muted grow">${esc(L(`샘플 ${PAGE_TEMPLATES.length}개 · 두 번 누르면 바로 만듭니다`, `${PAGE_TEMPLATES.length} templates · double-click to create`))}</span>
-      <button type="button" class="button" data-action="modal-cancel">${icon('close')}<span>${L('취소', 'Cancel')}</span></button>
-      <button type="button" class="button primary" data-action="template-use" data-id="${esc(pick)}">${icon('check')}<span>${chosen ? L('이 샘플로 만들기', 'Create from this template') : L('빈 페이지 만들기', 'Create a blank page')}</span></button>
     </div>
   </div></div>`;
 }

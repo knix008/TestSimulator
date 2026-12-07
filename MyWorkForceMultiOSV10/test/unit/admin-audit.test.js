@@ -77,13 +77,13 @@ describe('Audit log in the data service', () => {
     base = `http://127.0.0.1:${port}`;
     child = spawn(process.execPath, [path.join(root, 'server', 'index.mjs'), '--data', data], {
       cwd: root,
-      env: { ...process.env, MYWORKFORCE_DATA_PORT: String(port), MYWORKFORCE_DATA_HOST: '127.0.0.1' },
+      env: { ...process.env, MYWORKSPACE_DATA_PORT: String(port), MYWORKSPACE_DATA_HOST: '127.0.0.1' },
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('the data service did not start')), 20000);
       let text = '';
-      child.stdout.on('data', (chunk) => { text += chunk; if (text.includes('MYWORKFORCE_READY')) { clearTimeout(timer); resolve(); } });
+      child.stdout.on('data', (chunk) => { text += chunk; if (text.includes('MYWORKSPACE_READY')) { clearTimeout(timer); resolve(); } });
     });
   });
   after(() => {
@@ -167,7 +167,7 @@ describe('Audit log in the data service', () => {
   });
 
   test('who and what are sealed in the table', async () => {
-    const db = new DatabaseSync(path.join(data, 'myworkforce.sqlite'));
+    const db = new DatabaseSync(path.join(data, 'myworkspace.sqlite'));
     const rows = db.prepare('SELECT actor_login, detail, action, category FROM audit_log').all();
     db.close();
     assert.ok(rows.length > 5);

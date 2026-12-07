@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,10 +20,10 @@ function argument(name) {
   return at > 0 ? process.argv[at + 1] || '' : '';
 }
 // The installed app passes its own data folder (the program folder is not the place for the database).
-const dataDir = path.resolve(argument('--data') || process.env.MYWORKFORCE_DATA_DIR || path.join(root, 'data'));
+const dataDir = path.resolve(argument('--data') || process.env.MYWORKSPACE_DATA_DIR || process.env.MYWORKFORCE_DATA_DIR || path.join(root, 'data'));
 const configPath = path.join(dataDir, 'connection.json');
-const port = Number(process.env.MYWORKFORCE_DATA_PORT || 1481);
-const host = process.env.MYWORKFORCE_DATA_HOST || '0.0.0.0';
+const port = Number(process.env.MYWORKSPACE_DATA_PORT || process.env.MYWORKFORCE_DATA_PORT || 1481);
+const host = process.env.MYWORKSPACE_DATA_HOST || process.env.MYWORKFORCE_DATA_HOST || '0.0.0.0';
 const sessionsPath = path.join(dataDir, 'sessions.json');
 function loadSessions() {
   try { return new Map(Object.entries(JSON.parse(readFileSync(sessionsPath, 'utf8')))); }
@@ -94,6 +94,25 @@ function publicConfig(config) {
   };
 }
 
+/** The SQLite file the program used under its earlier name (MyWorkForce); it is kept and used as it is. */
+const LEGACY_SQLITE = 'myworkforce.sqlite';
+
+/**
+ * The SQLite file: the one chosen, or the default in the data folder (myworkspace.sqlite, or the earlier
+ * name's myworkforce.sqlite when that is the one there). A chosen file whose folder is gone (the app folder
+ * of the earlier name was moved, or the checkout renamed) is looked for in the data folder under its name.
+ */
+export function sqliteFile(file, dir = dataDir) {
+  if (file) {
+    if (existsSync(file) || existsSync(path.dirname(file))) return file;
+    const here = path.join(dir, path.basename(file));
+    return existsSync(here) ? here : file;
+  }
+  const fresh = path.join(dir, 'myworkspace.sqlite');
+  const legacy = path.join(dir, LEGACY_SQLITE);
+  return !existsSync(fresh) && existsSync(legacy) ? legacy : fresh;
+}
+
 function savedConfig() {
   try { return JSON.parse(readFileSync(configPath, 'utf8')); } catch { return null; }
 }
@@ -119,7 +138,7 @@ function fullConfig(config) {
     tls: config.tls !== false,
     tlsVerify: Boolean(config.tlsVerify),
     encrypt: config.tls !== false,
-    file: config.file || path.join(dataDir, 'myworkforce.sqlite'),
+    file: sqliteFile(config.file),
     dataDir,
   };
 }
@@ -143,7 +162,7 @@ async function connect(config) {
     tls: config.tls !== false,
     tlsVerify: Boolean(config.tlsVerify),
     encrypt: config.tls !== false,
-    file: config.file || path.join(dataDir, 'myworkforce.sqlite'),
+    file: sqliteFile(config.file),
     dataDir,
   };
   next.privacyKey = databaseKey(next, typedKey);
@@ -192,7 +211,7 @@ function mayConfigure(req) {
 function audit(req, action, { actor, targetId = '', detail = {} } = {}) {
   if (!repository) return Promise.resolve(null);
   const who = actor === undefined ? signedUser(req) : actor;
-  const source = req ? `${req.socket?.remoteAddress || ''}${req.headers?.['user-agent'] ? ` · ${String(req.headers['user-agent']).slice(0, 120)}` : ''}` : 'MyWorkForce';
+  const source = req ? `${req.socket?.remoteAddress || ''}${req.headers?.['user-agent'] ? ` · ${String(req.headers['user-agent']).slice(0, 120)}` : ''}` : 'MyWorkspace';
   return writeAudit(repository.engine, repository.privacyKey, { action, actor: who ? { id: who.id, login: who.login || '' } : null, targetId, detail, source });
 }
 
@@ -204,7 +223,7 @@ function signedAdmin(req) {
 
 // A fresh database has no workspace, so nobody could sign in to create one.
 // The server seeds the administrator account itself.
-/** "sqlite · C:/…/myworkforce.sqlite" or "postgres · db.example.com:5432/work" — a database in words for the log. */
+/** "sqlite · C:/…/myworkspace.sqlite" or "postgres · db.example.com:5432/work" — a database in words for the log. */
 function describeStore(config) {
   if (!config) return '';
   if (config.engine === 'sqlite') return `sqlite · ${config.file || ''}`;
@@ -215,7 +234,7 @@ async function seedAdmin(repo) {
   if (!repo.cached) {
     await repo.writeWorkspace(upgradeWorkspace({}));
     const first = (repo.cached?.users || []).find((user) => isWorkspaceAdmin(user));
-    if (first) await writeAudit(repo.engine, repo.privacyKey, { action: 'admin-seed', actor: null, targetId: first.id, detail: { login: first.login || '' }, source: 'MyWorkForce' });
+    if (first) await writeAudit(repo.engine, repo.privacyKey, { action: 'admin-seed', actor: null, targetId: first.id, detail: { login: first.login || '' }, source: 'MyWorkspace' });
   }
   else if (ensureAdmin(repo.cached)) await repo.writeWorkspace(repo.cached);
   // An administrator still on the first password "admin" must choose another at the next sign-in.
@@ -629,8 +648,8 @@ const server = createServer(async (req, res) => {
       try {
         await repository.sendMail(repository.cached?.mail || {}, {
           to,
-          subject: 'MyWorkForce',
-          body: 'MyWorkForce에서 보낸 시험 메일입니다.\nThis is a test message from MyWorkForce.',
+          subject: 'MyWorkspace',
+          body: 'MyWorkspace에서 보낸 시험 메일입니다.\nThis is a test message from MyWorkspace.',
         });
       } catch (error) {
         return send(res, 502, { error: error?.message || 'mail', detail: error?.detail || error?.message || 'mail' });
@@ -668,7 +687,7 @@ const server = createServer(async (req, res) => {
 
 server.on('error', (error) => {
   if (error.code === 'EADDRINUSE') {
-    console.log(`MyWorkForce data service is already listening on ${host}:${port}`);
+    console.log(`MyWorkspace data service is already listening on ${host}:${port}`);
     process.exit(0);
   }
   console.error(error);
@@ -676,10 +695,10 @@ server.on('error', (error) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`MyWorkForce data service  ${host}:${port}  (company)`);
+  console.log(`MyWorkspace data service  ${host}:${port}  (company)`);
   connect(savedConfig() || { engine: 'sqlite' }).catch((error) => {
     console.error(error?.detail || error?.message || error);
-  }).finally(() => console.log(`MYWORKFORCE_READY ${port}`));
+  }).finally(() => console.log(`MYWORKSPACE_READY ${port}`));
 });
 
 const parentPid = Number(argument('--parent-pid')) || 0;

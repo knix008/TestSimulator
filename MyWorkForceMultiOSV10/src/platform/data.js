@@ -1,8 +1,8 @@
-const KEY = 'myworkforce-data-url';
-const TOKEN = 'myworkforce-session';
-const PROFILE = 'myworkforce-session-user';
-const AUTO = 'myworkforce-autologin';
-const OPEN = 'myworkforce-open';
+const KEY = 'myworkspace-data-url';
+const TOKEN = 'myworkspace-session';
+const PROFILE = 'myworkspace-session-user';
+const AUTO = 'myworkspace-autologin';
+const OPEN = 'myworkspace-open';
 
 const LOCAL_SERVICE = 'http://127.0.0.1:1481';
 

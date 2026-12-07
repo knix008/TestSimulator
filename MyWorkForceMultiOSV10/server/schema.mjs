@@ -202,7 +202,7 @@ export function listTablesSql(engine) {
 /** The whole schema as one script a DBA can run: tables, indexes and the version row. */
 export function schemaScript(engine) {
   const end = engine === 'mssql' ? '\nGO' : ';';
-  const lines = [`-- MyWorkForce schema version ${SCHEMA_VERSION} for ${engine}`, ''];
+  const lines = [`-- MyWorkspace schema version ${SCHEMA_VERSION} for ${engine}`, ''];
   for (const statement of schemaFor(engine)) lines.push(`${statement}${end}`, '');
   for (const index of INDEXES) {
     const create = `CREATE INDEX ${index.name} ON ${index.table} (${index.columns.join(', ')})`;

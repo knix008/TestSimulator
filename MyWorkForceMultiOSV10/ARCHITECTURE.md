@@ -1,6 +1,6 @@
 # 구조
 
-MyWorkForce는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질입니다. 이슈의 규칙과 질의는 `src/domain` 에 있고, 화면은 그 결과를 그리기만 합니다. 테스트는 Node로 도메인을 직접 불러옵니다.
+MyWorkspace는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질입니다. 이슈의 규칙과 질의는 `src/domain` 에 있고, 화면은 그 결과를 그리기만 합니다. 테스트는 Node로 도메인을 직접 불러옵니다.
 
 ## 화면
 
@@ -14,15 +14,15 @@ MyWorkForce는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 
 개발 서버 포트는 1480입니다. 웹 빌드의 기준 경로는 `./` 라서 `dist` 를 어느 폴더에서나 열 수 있습니다.
 
-데이터 서비스는 `server/` 이고 포트는 1481입니다. 회사 안에서 다른 컴퓨터가 접속할 수 있도록 `0.0.0.0` 에서 받습니다. 화면은 로그인한 세션으로 작업 공간을 읽고 씁니다. 기본 엔진은 SQLite(`node:sqlite`)이며 MySQL과 MariaDB는 `mysql2`, PostgreSQL은 `pg`, SQL Server는 `mssql` 입니다. 저장할 때 개정 번호가 다르면 거절해서, 두 사람이 같은 문서를 덮어쓰지 않습니다. MyWorkForce Talk은 같은 데이터 서비스의 대화 표를 씁니다. 알림 확인은 사람마다 `chat_checks`에 남고, 세션은 `data/sessions.json`에 남아 두 프로그램이 같은 로그인을 씁니다. 설치본은 부팅 때 작업 창과 Talk 창을 함께 엽니다. 두 번째 실행은 이미 켜진 프로세스로 모이고, 트레이 아이콘은 하나이며, 창을 하나 닫으면 프로세스 전체가 끝납니다. 설치본은 작업 프로그램과 Talk을 함께 두고, `--talk` 로 Talk만 엽니다. 메일은 설정에 적은 외부 SMTP 서버로 나갑니다. 587은 STARTTLS, 465는 SSL이고, 계정 암호는 화면으로 다시 내려가지 않습니다. 같은 표에 지식 자료, 근무 달력, 승인, 웹훅, 메일 대기열, API 토큰, 계정, 이슈 색인을 남깁니다. 작업 공간 문서가 기준이고, 저장할 때마다 그 표도 다시 씁니다.
+데이터 서비스는 `server/` 이고 포트는 1481입니다. 회사 안에서 다른 컴퓨터가 접속할 수 있도록 `0.0.0.0` 에서 받습니다. 화면은 로그인한 세션으로 작업 공간을 읽고 씁니다. 기본 엔진은 SQLite(`node:sqlite`)이며 MySQL과 MariaDB는 `mysql2`, PostgreSQL은 `pg`, SQL Server는 `mssql` 입니다. 저장할 때 개정 번호가 다르면 거절해서, 두 사람이 같은 문서를 덮어쓰지 않습니다. MyWorkspace Talk은 같은 데이터 서비스의 대화 표를 씁니다. 알림 확인은 사람마다 `chat_checks`에 남고, 세션은 `data/sessions.json`에 남아 두 프로그램이 같은 로그인을 씁니다. 설치본은 부팅 때 작업 창과 Talk 창을 함께 엽니다. 두 번째 실행은 이미 켜진 프로세스로 모이고, 트레이 아이콘은 하나이며, 창을 하나 닫으면 프로세스 전체가 끝납니다. 설치본은 작업 프로그램과 Talk을 함께 두고, `--talk` 로 Talk만 엽니다. 메일은 설정에 적은 외부 SMTP 서버로 나갑니다. 587은 STARTTLS, 465는 SSL이고, 계정 암호는 화면으로 다시 내려가지 않습니다. 같은 표에 지식 자료, 근무 달력, 승인, 웹훅, 메일 대기열, API 토큰, 계정, 이슈 색인을 남깁니다. 작업 공간 문서가 기준이고, 저장할 때마다 그 표도 다시 씁니다.
 
 ## 작업 공간
 
-파일 형식은 `{ format: 'myworkforce', version: 1, kind: 'workspace' | 'project' }` 입니다. 확장자는 `.mwf` 입니다.
+파일 형식은 `{ format: 'myworkspace', version: 1, kind: 'workspace' | 'project' }` 입니다. 확장자는 `.mwf` 입니다.
 
-웹은 IndexedDB `myworkforce` 와, 크기가 작으면 `localStorage` 키 `myworkforce-workspace` 에 넣습니다. 데스크톱은 그에 더해 앱 데이터 폴더의 `workspace.mwf` 를 씁니다. 둘 다 있으면 `savedAt` 이 더 최근인 쪽을 엽니다. 파일 메뉴의 저장은 사용자가 고른 경로입니다.
+웹은 IndexedDB `myworkspace` 와, 크기가 작으면 `localStorage` 키 `myworkspace-workspace` 에 넣습니다. 데스크톱은 그에 더해 앱 데이터 폴더의 `workspace.mwf` 를 씁니다. 둘 다 있으면 `savedAt` 이 더 최근인 쪽을 엽니다. 파일 메뉴의 저장은 사용자가 고른 경로입니다.
 
-설정(언어, 테마, 글자 크기, 최근 파일)은 `localStorage` 키 `myworkforce-settings` 입니다.
+설정(언어, 테마, 글자 크기, 최근 파일)은 `localStorage` 키 `myworkspace-settings` 입니다.
 
 ## 도메인
 
@@ -79,8 +79,8 @@ MyWorkForce는 Vite로 묶는 브라우저 화면과 Tauri 2 데스크톱 껍질
 
 `src-tauri` 는 창, 파일 대화상자, 텍스트 읽기·쓰기, 자동 저장 경로, 설치 직후 언어와 설정 초기화를 담당합니다. 창 위치는 구성 폴더의 `window-state.json` 에 남습니다. 화면이 준비되면 창을 보여주고, 12초가 지나도 보이지 않으면 셸이 직접 보여 줍니다.
 
-식별자는 `com.shkwon.myworkforce` 입니다.
+식별자는 `com.shkwon.myworkspace.multios` 입니다 (이전 이름 MyWorkForce 의 `com.shkwon.myworkforce` 폴더는 처음 시작할 때 옮겨집니다).
 
 ## 설명서
 
-사용 설명서(`UsersGuide*.md`), 튜토리얼 문서(`docs/Tutorial*.md`), WQL 설명서(`docs/WQL*.md`)의 그림은 본문 안, 설명하는 문단 바로 아래에 있습니다. 한 줄짜리 그림 줄 `![캡션](src/assets/guide/<id>.<ko|en>.jpg)`(docs 안에서는 `../src/...`)을 `figures.js` 의 `extractFigures`/`placeFigures` 가 그 자리의 그림으로 바꿉니다. 같은 경로라 GitHub에서도 그림이 보입니다. 그림은 `npm run guide:shots`(`scripts/guide-shots.mjs`)가 쇼핑몰 예제로 찍습니다. `test/unit/guides.test.js` 는 모든 그림 줄의 파일이 그 언어로 있는지, 그림이 본문 사이에 놓이는지, 튜토리얼의 장마다 그림과 확인이 있는지 봅니다.
+사용 설명서(`UsersGuide*.md`), 튜토리얼 문서(`docs/Tutorial*.md`), WQL 설명서(`docs/WQL*.md`)의 그림은 본문 안, 설명하는 문단 바로 아래에 있습니다. 한 줄짜리 그림 줄 `![캡션](assets/guide/<id>.<ko|en>.jpg)`(docs 안에서는 `../assets/...`)을 `figures.js` 의 `extractFigures`/`placeFigures` 가 그 자리의 그림으로 바꿉니다. 같은 경로라 GitHub에서도 그림이 보입니다. 그림은 `npm run guide:shots`(`scripts/guide-shots.mjs`)가 쇼핑몰 예제로 찍습니다. `test/unit/guides.test.js` 는 모든 그림 줄의 파일이 그 언어로 있는지, 그림이 본문 사이에 놓이는지, 튜토리얼의 장마다 그림과 확인이 있는지 봅니다.

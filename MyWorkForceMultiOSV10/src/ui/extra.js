@@ -5,6 +5,7 @@ import { isTeamMember, visibleSpaces } from '../domain/teams.js';
 import { linkingProjects } from '../domain/links.js';
 import { CREATE_FIELDS, MODULES, WEEK_DAYS, calendarOf, moduleOn, planItems } from '../domain/services.js';
 import { renderMarkdown } from '../domain/markdown.js';
+import { weekOrder } from '../domain/week.js';
 import { avatar, backButton, badge, button, empty, esc, itemActions, foldBox, formatWhen, icon, L, nameOf, options, pageHead, person } from './bits.js';
 import { isWorkspaceAdmin } from '../domain/permissions.js';
 import { markMentions } from './mentions.js';
@@ -381,7 +382,7 @@ function pageInfoHtml(ctx) {
   const versions = (open.versions || []).map((version, at) => `<div class="version-row"><span class="version-no">v${(open.versions || []).length - at}</span><span class="version-text"><b>${esc(version.title)}</b><small>${esc(person(ctx.ws, version.authorId)?.name || '')} · ${esc(formatWhen(version.at))}</small></span><button type="button" class="icon-button" data-action="compare-page" data-id="${esc(open.id)}" data-from="${esc(version.id)}" data-to="current" title="${esc(L('지금과 비교', 'Compare with now'))}" aria-label="${esc(L('지금과 비교', 'Compare with now'))}">${icon('columns')}</button>${canEdit ? `<button type="button" class="icon-button" data-action="restore-page" data-id="${esc(open.id)}" data-version="${esc(version.id)}" title="${esc(L('이 판으로 되돌리기', 'Restore this version'))}" aria-label="${esc(L('되돌리기', 'Restore'))}">${icon('restore')}</button>` : ''}</div>`).join('');
   const openInline = (open.comments || []).filter((comment) => comment.inline && !comment.resolved && !comment.replyTo).length;
   return `<div class="page-info">
-    <section data-fold="page-details"><h3>${icon('info')}<span>${L('페이지 정보', 'Page details')}</span></h3>
+    <section data-fold="page-details"><h3>${icon('info')}<span>${L('개요', 'Overview')}</span></h3>
       ${row('layers', L('작업 공간', 'Workspace'), esc(space?.name || ''))}
       ${row('book', L('종류', 'Kind'), esc(kindName))}
       ${row('user', L('만든 사람', 'Created by'), esc(person(ctx.ws, open.authorId)?.name || ''))}
@@ -522,11 +523,11 @@ export function docTemplatePicker(ctx) {
   ].filter(Boolean).join(' ');
   return `<div class="modal-back"><div class="modal template-picker doc-template-picker" role="dialog" aria-label="${esc(L('새 문서', 'New document'))}">
     <h2>${icon('plus')}<span class="grow">${esc(L('새 문서 — 템플릿 고르기', 'New document — choose a template'))}</span><button type="button" class="icon-button popup-close" data-action="modal-cancel" aria-label="${esc(L('닫기', 'Close'))}">${icon('close')}</button></h2>
+    <div class="modal-foot tpl-actions"><button type="button" class="button" data-action="modal-cancel">${icon('close')}<span>${L('취소', 'Cancel')}</span></button><button type="button" class="button primary" data-action="use-form" data-id="${esc(pick)}">${icon('plus')}<span>${L('만들기', 'Create')}</span></button></div>
     <div class="tpl-body">
       <div class="tpl-list"><div class="tpl-cards">${cards}</div></div>
       <div class="tpl-preview"><div class="tpl-preview-head"><b>${esc(nameOf(chosen))}</b><small>${esc(where)}</small></div><div class="md doc-body tpl-preview-body">${renderMarkdown(english ? chosen.bodyEn : chosen.bodyKo)}</div></div>
     </div>
-    <div class="modal-foot"><button type="button" class="button" data-action="modal-cancel">${icon('close')}<span>${L('취소', 'Cancel')}</span></button><button type="button" class="button primary" data-action="use-form" data-id="${esc(pick)}">${icon('plus')}<span>${L('만들기', 'Create')}</span></button></div>
   </div></div>`;
 }
 
@@ -561,8 +562,9 @@ export function documentsView(ctx) {
     { id: 'updated', label: L('수정', 'Updated'), width: 170, value: (doc) => doc.updated || doc.created || '', html: (doc) => esc(formatWhen(doc.updated || doc.created || '')) },
   ];
   const place = places.find((item) => item.id === tab);
-  const lead = `<div class="doc-store-head"><p class="muted grow">${esc(tab === 'all' ? L('열 수 있는 모든 문서입니다. 문서는 과제와 따로 보관되고, 과제와 이슈에는 링크로 붙습니다.', 'Every document you may open. Documents are kept apart from projects; projects and issues link them.') : tab === 'mine' ? L('내가 만든 문서입니다. 공유하기 전에는 나만 봅니다.', 'Documents you made. Until you share them, only you see them.') : L(`${place?.label || ''}에 공유된 문서입니다.`, `Documents shared with ${place?.label || ''}.`))}</p>
-    <button type="button" class="button primary" data-action="new-doc">${icon('plus')}<span>${L('새 문서', 'New document')}</span></button>
+  const lead = `<p class="muted doc-store-lead">${esc(tab === 'all' ? L('열 수 있는 모든 문서입니다. 문서는 과제와 따로 보관되고, 과제와 이슈에는 링크로 붙습니다.', 'Every document you may open. Documents are kept apart from projects; projects and issues link them.') : tab === 'mine' ? L('내가 만든 문서입니다. 공유하기 전에는 나만 봅니다.', 'Documents you made. Until you share them, only you see them.') : L(`${place?.label || ''}에 공유된 문서입니다.`, `Documents shared with ${place?.label || ''}.`))}</p>`;
+  // One row: the search and categories on the left, New document and Upload on the right.
+  const actions = `<div class="doc-store-head">${finderBar(ctx, docFacets)}<span class="grow"></span><button type="button" class="button primary" data-action="new-doc">${icon('plus')}<span>${L('새 문서', 'New document')}</span></button>
     <button type="button" class="button" data-action="upload-doc">${icon('paperclip')}<span>${L('파일 올리기', 'Upload a file')}</span></button></div>`;
   const body = renderListView({
     id: 'documents',
@@ -573,7 +575,7 @@ export function documentsView(ctx) {
     rowAttrs: (doc) => `data-action="select-doc" data-id="${esc(doc.id)}" data-open-doc="${esc(doc.id)}" title="${esc(L('눌러서 고르고, 두 번 눌러 열기', 'Click to choose, double-click to open'))}"`,
     selected: (doc) => doc.id === ctx.ui.docSelected,
   });
-  return `<div class="page doc-page">${strip}${lead}${finderBar(ctx, docFacets)}${body}</div>`;
+  return `<div class="page doc-page">${strip}${lead}${actions}${body}</div>`;
 }
 
 /** The tab row: the locations, then one tab per open document; < > on the right move between them. */
@@ -670,7 +672,7 @@ export function calendarView(ctx) {
   const find = screenFind(ctx);
   const current = (ctx.ws.calendars || []).find((calendar) => calendar.id === (find.calendar || ctx.ws.calendarId)) || calendarOf(ctx.ws) || ctx.ws.calendars?.[0];
   const cards = (ctx.ws.calendars || []).filter((calendar) => matchesText(find.q, calendar.name, calendar.timezone, ...(calendar.holidays || []))).map((calendar) => `<button type="button" class="panel-card${calendar.id === ctx.ws.calendarId ? ' active' : ''}" data-action="use-calendar" data-id="${esc(calendar.id)}"><b>${icon('calendar')}${esc(calendar.name)}</b><small>${esc(calendar.timezone)}</small><small>${calendar.id === ctx.ws.calendarId ? L('기한에 사용 중', 'Used for time limits') : L('선택하면 기한이 근무 시간을 따릅니다', 'Choose it to count time limits in working hours')}</small></button>`).join('');
-  const grid = current ? WEEK_DAYS.map((day) => {
+  const grid = current ? weekOrder(ctx.settings?.weekStart).filter((day) => WEEK_DAYS.includes(day)).map((day) => {
     const window = current.week?.[day];
     return `<div class="cal-day${window ? '' : ' off'}"><b>${L(DAY[day][0], DAY[day][1])}</b><span>${window ? `${esc(window[0])}–${esc(window[1])}` : L('쉼', 'Off')}</span></div>`;
   }).join('') : '';
@@ -727,7 +729,7 @@ export function mailSettings(ctx) {
     <label class="form-row"><span>${L('호스트', 'Host')}</span><input data-mail="host" value="${esc(mail.host || '')}" placeholder="smtp.example.com"></label>
     <label class="form-row"><span>${L('포트', 'Port')}</span><input data-mail="port" inputmode="numeric" value="${esc(mail.port || (security === 'ssl' ? 465 : 587))}"></label>
     <label class="form-row"><span>${L('보안', 'Security')}</span><select data-mail="security">${options(modes, security)}</select></label>
-    <label class="form-row"><span>${L('보내는 주소', 'From')}</span><input data-mail="from" value="${esc(mail.from || '')}" placeholder="workforce@example.com"></label>
+    <label class="form-row"><span>${L('보내는 주소', 'From')}</span><input data-mail="from" value="${esc(mail.from || '')}" placeholder="workspace@example.com"></label>
     <label class="form-row"><span>${L('계정', 'Account')}</span><input data-mail="user" value="${esc(mail.user || '')}" autocomplete="off"></label>
     <label class="form-row"><span>${L('암호', 'Password')}</span><input data-mail="password" type="password" value="" autocomplete="new-password" placeholder="${esc(mail.hasPassword ? L('저장됨', 'Saved') : '')}"></label>
     ${mail.hasPassword ? `<p class="muted">${L('암호는 이 서버에만 남습니다. 바꾸려면 새 암호를 입력하세요.', 'The password stays on this server. Type a new one to replace it.')}</p>` : ''}
@@ -799,7 +801,7 @@ export function laneLabel(ctx, mode, id) {
 
 export function swimlaneOptions(current) {
   const modes = [['none', L('없음', 'None')], ['assignee', L('담당', 'Assignee')], ['epic', L('에픽', 'Epic')], ['priority', L('우선순위', 'Priority')]];
-  return `<select data-choose="swimlane">${options(modes.map(([id, name]) => ({ id, name })), current || 'none')}</select>`;
+  return `<label class="group-by" title="${L('보드를 가로 줄로 나눕니다.', 'Split the board into rows.')}">${icon('layers')}<span>${L('가로 줄', 'Rows')}</span><select data-choose="swimlane">${options(modes.map(([id, name]) => ({ id, name })), current || 'none')}</select></label>`;
 }
 
 
@@ -819,9 +821,9 @@ function pageTrail(pages, page) {
 /** Formatting buttons: [format, icon, Korean, English, shortcut]. A '|' starts a new group. */
 const DOC_TOOLS = [
   ['undo', 'undo', '실행 취소', 'Undo', 'Ctrl+Z'], ['redo', 'redo', '다시 실행', 'Redo', 'Ctrl+Y'], '|',
-  ['p', 'paragraph', '본문', 'Body text', ''], ['h1', 'h1', '제목 1', 'Heading 1', ''], ['h2', 'h2', '제목 2', 'Heading 2', ''], ['h3', 'h3', '제목 3', 'Heading 3', ''], '|',
+  ['p', 'paragraph', '본문', 'Body text', ''], ['h1', 'h1', '제목 1', 'Heading 1', ''], ['h2', 'h2', '제목 2', 'Heading 2', ''], ['h3', 'h3', '제목 3', 'Heading 3', ''], ['h4', 'h4', '제목 4', 'Heading 4', ''], ['h5', 'h5', '제목 5', 'Heading 5', ''], ['h6', 'h6', '제목 6', 'Heading 6', ''], '|',
   ['bold', 'bold', '굵게', 'Bold', 'Ctrl+B'], ['italic', 'italic', '기울임', 'Italic', 'Ctrl+I'], ['strike', 'strike', '취소선', 'Strikethrough', ''], ['code', 'code', '코드', 'Inline code', ''], '|',
-  ['ul', 'list', '글머리 목록', 'Bulleted list', ''], ['ol', 'listNumber', '번호 목록', 'Numbered list', ''], ['quote', 'quote', '인용', 'Quote', ''], ['pre', 'codeBlock', '코드 블록', 'Code block', ''], ['hr', 'divider', '구분선', 'Divider', ''], '|',
+  ['ul', 'list', '글머리 목록', 'Bulleted list', ''], ['ol', 'listNumber', '번호 목록', 'Numbered list', ''], ['task', 'check', '할 일 목록', 'Task list', ''], ['panel', 'info', '패널 (정보·주의·경고)', 'Panel (info, note, warning)', ''], ['status', 'tag', '상태 표시', 'Status label', ''], ['quote', 'quote', '인용', 'Quote', ''], ['pre', 'codeBlock', '코드 블록', 'Code block', ''], ['hr', 'divider', '구분선', 'Divider', ''], '|',
   ['link', 'link', '링크', 'Link', ''], ['table', 'table', '표', 'Table', ''], ['toc', 'toc', '목차 넣기', 'Insert a table of contents', ''], ['children', 'layers', '하위 페이지 목록 넣기', 'Insert the child page list', ''], ['issue', 'issues', '이슈 넣기 (한 이슈 또는 질의 목록)', 'Insert issues (one issue or a query list)', ''],
 ];
 

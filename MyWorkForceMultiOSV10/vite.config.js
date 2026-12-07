@@ -34,7 +34,7 @@ export default defineConfig({
     proxy: { '/api': { target: 'http://127.0.0.1:1481', changeOrigin: true } },
   },
   plugins: [{
-    name: 'myworkforce-data',
+    name: 'myworkspace-data',
     configureServer(server) {
       const child = spawn(process.execPath, ['server/index.mjs'], { cwd: root, stdio: 'inherit', env: process.env });
       const stop = () => { if (!child.killed) child.kill(); };

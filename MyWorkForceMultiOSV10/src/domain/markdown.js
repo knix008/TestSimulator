@@ -23,10 +23,36 @@ function fileByRef(href, files) {
   return (files || []).find((file) => file.id === match[1]) || null;
 }
 
-function imageTag(src, alt, file) {
+/** Where a picture sits: on its own line at the left, centre or right, or floating with the text around it. */
+export const IMAGE_ALIGNS = ['left', 'center', 'right', 'float-left', 'float-right'];
+const IMAGE_MAX = 2400;
+
+/** "{width=320 align=center}" after a picture → { width: 320, align: 'center' } (unknown parts are dropped). */
+export function imageOptions(text) {
+  const out = {};
+  for (const [, key, value] of String(text || '').matchAll(/(\w+)\s*=\s*([\w-]+)/g)) {
+    if (key === 'width' && Number(value) > 0) out.width = Math.max(16, Math.min(IMAGE_MAX, Math.round(Number(value))));
+    if (key === 'align' && IMAGE_ALIGNS.includes(value)) out.align = value;
+  }
+  return out;
+}
+
+/** The Markdown after a picture for its size and place; nothing for a picture as it came. */
+export function imageSuffix(options = {}) {
+  const parts = [];
+  const width = Math.round(Number(options.width) || 0);
+  if (width > 0) parts.push(`width=${Math.max(16, Math.min(IMAGE_MAX, width))}`);
+  if (IMAGE_ALIGNS.includes(options.align) && options.align !== 'left') parts.push(`align=${options.align}`);
+  return parts.length ? `{${parts.join(' ')}}` : '';
+}
+
+function imageTag(src, alt, file, options = {}) {
   const name = file?.name || alt || 'image';
   const id = file?.id ? ` data-file="${attr(file.id)}"` : '';
-  return `<img class="md-image" src="${attr(src)}" alt="${attr(alt || name)}" data-name="${attr(name)}"${id}>`;
+  const align = IMAGE_ALIGNS.includes(options.align) ? options.align : '';
+  const place = align && align !== 'left' ? ` data-align="${align}"` : '';
+  const size = options.width ? ` data-width="${options.width}" style="width:${options.width}px"` : '';
+  return `<img class="md-image${align && align !== 'left' ? ` img-${align}` : ''}" src="${attr(src)}" alt="${attr(alt || name)}" data-name="${attr(name)}"${id}${place}${size}>`;
 }
 
 function fileLink(href, label, file) {
@@ -35,19 +61,26 @@ function fileLink(href, label, file) {
   return `<a class="file-link" href="${attr(href)}" data-name="${attr(name)}"${id} download="${attr(name)}">${label || escapeHtml(name)}</a>`;
 }
 
+/** Colours of a status label ({status:green|Done}). */
+export const STATUS_COLORS = ['grey', 'blue', 'green', 'yellow', 'red', 'purple'];
+/** Kinds of panel (> [!INFO] text). */
+export const PANEL_KINDS = ['info', 'note', 'tip', 'success', 'warning', 'error'];
+
 function inline(source, files) {
   return source
+    .replace(/\{status:(grey|blue|green|yellow|red|purple)\|([^}|]{1,40})\}/gi, (_match, color, label) => `<span class="lozenge lz-${color.toLowerCase()}" data-status="${color.toLowerCase()}">${label.trim()}</span>`)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/~~([^~]+)~~/g, '<del>$1</del>')
     .replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>')
-    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_match, alt, href) => {
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)(?:\{([^}\n]*)\})?/g, (_match, alt, href, extra) => {
       const file = fileByRef(href, files);
-      if (file && /^data:image\//i.test(file.data || '')) return imageTag(file.data, alt, file);
+      const options = imageOptions(extra);
+      if (file && /^data:image\//i.test(file.data || '')) return imageTag(file.data, alt, file, options);
       if (file) return fileLink(file.data || '', alt || escapeHtml(file.name), file);
-      if (/^data:image\//i.test(href)) return imageTag(href, alt, null);
+      if (/^data:image\//i.test(href)) return imageTag(href, alt, null, options);
       const url = safeUrl(href);
-      if (url && /^https?:/i.test(url)) return imageTag(url, alt, null);
+      if (url && /^https?:/i.test(url)) return imageTag(url, alt, null, options);
       return alt;
     })
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_match, label, href) => {
@@ -59,6 +92,25 @@ function inline(source, files) {
       if (/^mailto:/i.test(url)) return `<a href="${attr(url)}">${label}</a>`;
       return `<a href="${attr(url)}" data-external="${attr(url)}">${label}</a>`;
     });
+}
+
+/** How the picture places look outside the program (exported HTML, Word, PDF). */
+export const IMAGE_CSS = '.panel{margin:10px 0;padding:10px 12px;border:1px solid #4c8ef7;border-left-width:4px;border-radius:6px;background:#eef4fe}.panel-note{border-color:#8f7ee7;background:#f3f0fd}.panel-tip,.panel-success{border-color:#22a06b;background:#e9f7f0}.panel-warning{border-color:#e2a400;background:#fff7e0}.panel-error{border-color:#d93a3a;background:#fdeeee}.lozenge{padding:0 6px;border-radius:4px;font-size:.78em;font-weight:700;text-transform:uppercase;background:#dfe1e6}.lz-blue{background:#deebff}.lz-green{background:#e3fcef}.lz-yellow{background:#fff0b3}.lz-red{background:#ffebe6}.lz-purple{background:#eae6ff}li.task-item{list-style:none}img.md-image{display:block;height:auto;margin:8px 0}img.img-center{margin-left:auto;margin-right:auto}img.img-right{margin-left:auto}img.img-float-left{float:left;margin:4px 14px 8px 0}img.img-float-right{float:right;margin:4px 0 8px 14px}';
+
+/** The Markdown with its n-th task (from 0, outside code) ticked or not. */
+export function toggleTask(markdown, index, done) {
+  let count = -1;
+  let fence = false;
+  return String(markdown || '').split('\n').map((line) => {
+    if (/^\s*```/.test(line)) { fence = !fence; return line; }
+    if (fence) return line;
+    const match = /^(\s*[-*]\s+)\[( |x|X)\](\s+.*)$/.exec(line);
+    if (!match) return line;
+    count += 1;
+    if (count !== index) return line;
+    const next = done ?? match[2] === ' ';
+    return `${match[1]}[${next ? 'x' : ' '}]${match[3]}`;
+  }).join('\n');
 }
 
 /** Markdown label for a file that was just added to a page or a document. */
@@ -89,6 +141,12 @@ export function renderMarkdown(source, files = []) {
   let paragraph = [];
   let code = null;
   let grid = null;
+  let panel = null;
+  const closePanel = () => {
+    if (!panel) return;
+    html += `<div class="panel panel-${panel.kind}" data-panel="${panel.kind}"><div class="panel-body">${panel.lines.map((line) => inline(line, files)).join('<br>')}</div></div>`;
+    panel = null;
+  };
   const flushParagraph = () => {
     if (!paragraph.length) return;
     html += `<p>${paragraph.map((line) => inline(line, files)).join('<br>')}</p>`;
@@ -105,7 +163,7 @@ export function renderMarkdown(source, files = []) {
     html += table(grid, files);
     grid = null;
   };
-  const flush = () => { flushParagraph(); closeList(); closeTable(); };
+  const flush = () => { flushParagraph(); closeList(); closeTable(); closePanel(); };
   for (const line of lines) {
     if (code) {
       if (line.trim() === '```') {
@@ -131,7 +189,17 @@ export function renderMarkdown(source, files = []) {
       continue;
     }
     closeTable();
-    const heading = /^(#{1,3})\s+(.*)$/.exec(line);
+    // A panel: "> [!INFO] text", and the quoted lines right under it.
+    const panelStart = /^&gt;\s?\[!(info|note|tip|success|warning|error)\]\s*(.*)$/i.exec(line);
+    if (panelStart) {
+      flush();
+      panel = { kind: panelStart[1].toLowerCase(), lines: panelStart[2] ? [panelStart[2]] : [] };
+      continue;
+    }
+    const panelMore = panel && /^&gt;\s?(.*)$/.exec(line);
+    if (panelMore) { panel.lines.push(panelMore[1]); continue; }
+    closePanel();
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
       flushParagraph();
       closeList();
@@ -148,6 +216,13 @@ export function renderMarkdown(source, files = []) {
     if (bullet) {
       flushParagraph();
       if (!list || list.type !== 'ul') { closeList(); list = { type: 'ul', items: [] }; }
+      // A task: "- [ ] to do", "- [x] done".
+      const task = /^\[( |x|X)\]\s+(.*)$/.exec(bullet[1]);
+      if (task) {
+        const done = task[1] !== ' ';
+        list.items.push(`<li class="task-item${done ? ' done' : ''}" data-task="${done ? 'done' : 'todo'}"><input type="checkbox" class="task-box"${done ? ' checked' : ''} aria-label="${done ? 'done' : 'to do'}">${inline(task[2], files)}</li>`);
+        continue;
+      }
       list.items.push(`<li>${inline(bullet[1], files)}</li>`);
       continue;
     }
@@ -176,7 +251,7 @@ export function renderMarkdown(source, files = []) {
 export function writingExport(title, body, files = []) {
   const safeTitle = escapeHtml(title || 'Page');
   const htmlBody = renderMarkdown(body || '', files);
-  const style = 'body{font-family:sans-serif;max-width:760px;margin:32px auto;line-height:1.5}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}';
+  const style = `body{font-family:sans-serif;max-width:760px;margin:32px auto;line-height:1.5}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}${IMAGE_CSS}`;
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${safeTitle}</title><style>${style}</style></head><body><h1>${safeTitle}</h1>${htmlBody}</body></html>`;
   const markdown = String(body || '').replace(/\(attachment:([A-Za-z0-9_-]+)\)/g, (match, id) => {
     const file = (files || []).find((item) => item.id === id);

@@ -1,5 +1,5 @@
 // HTML from the page editor → the Markdown subset renderMarkdown() reads (markdown.js):
-// headings 1-3, paragraphs (line breaks kept), bullet and numbered lists, quotes, code blocks,
+// headings 1-6, paragraphs (line breaks kept), bullet and numbered lists, quotes, code blocks,
 // horizontal rules, tables, **bold**, *italic*, ~~struck~~, `code`, links and images.
 // It runs the same in the browser and in Node: a small tag parser builds the tree, so the editor's HTML
 // never goes through the live DOM, and anything outside the subset is kept as its text.
@@ -93,9 +93,23 @@ function inline(nodes) {
       case 'img': {
         const alt = String(node.attrs?.alt || node.attrs?.['data-name'] || 'image').replace(/[[\]]/g, ' ');
         const src = node.attrs?.['data-file'] ? `attachment:${node.attrs['data-file']}` : (node.attrs?.src || '');
-        if (src) out += `![${alt}](${src})`;
+        // The size and place the editor gave the picture ({width=320 align=center}, see markdown.js).
+        const styleWidth = /(?:^|;)\s*width\s*:\s*(\d+(?:\.\d+)?)px/i.exec(node.attrs?.style || '')?.[1];
+        const width = Math.round(Number(styleWidth || node.attrs?.['data-width'] || node.attrs?.width || 0));
+        const align = String(node.attrs?.['data-align'] || '');
+        const parts = [];
+        if (width > 0) parts.push(`width=${width}`);
+        if (['center', 'right', 'float-left', 'float-right'].includes(align)) parts.push(`align=${align}`);
+        if (src) out += `![${alt}](${src})${parts.length ? `{${parts.join(' ')}}` : ''}`;
         break;
       }
+      case 'span': {
+        const color = String(node.attrs?.['data-status'] || '');
+        if (color) { const label = textOf(node).replace(/[{}|\n]/g, ' ').trim(); if (label) out += `{status:${color}|${label}}`; break; }
+        out += inner();
+        break;
+      }
+      case 'input': break;
       case 'script': case 'style': break;
       default:
         if (BLOCK.has(node.tag)) out += `\n${inline(node.children)}\n`;
@@ -125,6 +139,13 @@ function listItems(node, ordered) {
     }
     const own = (item.children || []).filter((child) => child.tag !== 'ul' && child.tag !== 'ol');
     const text = inline(own).trim().replace(/\n+/g, ' ');
+    // A task keeps its box: ticked when the box (or the item) says so.
+    const box = own.find((child) => child.tag === 'input' && /checkbox/i.test(child.attrs?.type || ''));
+    if (box || item.attrs?.['data-task']) {
+      const done = box ? 'checked' in (box.attrs || {}) : item.attrs['data-task'] === 'done';
+      out.push(`- [${done ? 'x' : ' '}] ${text}`);
+      continue;
+    }
     if (text) out.push(`${ordered ? `${n++}.` : '-'} ${text}`);
     // The renderer has one list level: nested items follow their parent on the same level.
     for (const child of item.children || []) if (child.tag === 'ul' || child.tag === 'ol') out.push(...listItems(child, child.tag === 'ol'));
@@ -166,7 +187,7 @@ function blocks(nodes, out) {
     const tag = node.tag;
     if (/^h[1-6]$/.test(tag)) {
       const text = inline(node.children).replace(/\n+/g, ' ').trim();
-      if (text) out.push(`${'#'.repeat(Math.min(3, Number(tag[1])))} ${text}`);
+      if (text) out.push(`${'#'.repeat(Math.min(6, Number(tag[1])))} ${text}`);
     } else if (tag === 'ul' || tag === 'ol') {
       const items = listItems(node, tag === 'ol');
       if (items.length) out.push(items.join('\n'));
@@ -175,6 +196,12 @@ function blocks(nodes, out) {
       blocks(node.children, inner);
       const text = inner.join('\n').split('\n').filter((line) => line.trim());
       if (text.length) out.push(text.map((line) => `> ${line.replace(/^>\s?/, '')}`).join('\n'));
+    } else if (tag === 'div' && node.attrs?.['data-panel']) {
+      const kind = String(node.attrs['data-panel']).toUpperCase();
+      const inner = [];
+      blocks(node.children, inner);
+      const text = inner.join('\n').split('\n').filter((line) => line.trim());
+      out.push([`> [!${kind}] ${text[0] || ''}`.trimEnd(), ...text.slice(1).map((line) => `> ${line}`)].join('\n'));
     } else if (tag === 'pre') {
       out.push(`\`\`\`\n${textOf(node).replace(/\n$/, '')}\n\`\`\``);
     } else if (tag === 'hr') {

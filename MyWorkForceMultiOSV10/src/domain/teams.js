@@ -262,6 +262,8 @@ export function companySpace(ws) {
   if (!space) {
     space = { id: uid('sp'), key: spaceKeyFrom(ws, 'COMPANY'), name: '회사 공용', scope: 'company', projectId: '', teamId: '', description: '', authorId: '', updated: nowIso() };
     ws.spaces.unshift(space);
+    // Asked for again (a page needs a home): it is no longer a removed one.
+    if (ws.spaceRemoved) ws.spaceRemoved.company = false;
   }
   return space;
 }
@@ -272,6 +274,7 @@ export function teamSpace(ws, team) {
   if (!space) {
     space = { id: uid('sp'), key: spaceKeyFrom(ws, team.key), name: team.name, scope: 'team', projectId: '', teamId: team.id, description: '', authorId: team.leadId || '', updated: nowIso() };
     ws.spaces.push(space);
+    if (ws.spaceRemoved?.teams) ws.spaceRemoved.teams = ws.spaceRemoved.teams.filter((id) => id !== team.id);
   }
   return space;
 }
@@ -340,8 +343,9 @@ export function ensureSpaceScopes(ws) {
       if (space.key === 'TEAM' && !ws.spaces.some((item) => item.key === 'COMPANY')) space.key = 'COMPANY';
     }
   }
-  companySpace(ws);
-  for (const team of ws.teams || []) teamSpace(ws, team);
+  // The company's and each team's workspace, unless someone deleted it on purpose (wiki.js deleteSpace).
+  if (!ws.spaceRemoved?.company) companySpace(ws);
+  for (const team of ws.teams || []) if (!(ws.spaceRemoved?.teams || []).includes(team.id)) teamSpace(ws, team);
   // Pages and documents are managed apart from projects; a project keeps links to them.
   separateFromProjects(ws);
   return ws;

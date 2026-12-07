@@ -1,6 +1,6 @@
 {
-  "name": "myworkforce",
-  "productName": "MyWorkForce",
+  "name": "myworkspace",
+  "productName": "MyWorkspace",
   "private": true,
   "version": "1.0.0",
   "description": "Work tracking for Web, Windows, macOS and Linux (Tauri) — projects, issues, scrum and kanban boards, backlog, sprints, roadmap, dashboards, reports and service queues",

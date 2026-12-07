@@ -7,6 +7,8 @@ import { runQuery } from '../query.js';
 import { traceMatrix, COVERAGE } from '../requirements.js';
 import { computeSchedule, DAY, dayOf, ensureSchedule, formatPreds, isSummary, itemsIn, plannerItems, progressOf, scheduleSummary, wbsNumbers } from '../schedule.js';
 import { textWidth } from './docexport.js';
+import { weekOrder, weekStartOf } from '../week.js';
+import { parseHtml } from '../htmlmd.js';
 
 const FONT = "'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif";
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -210,26 +212,29 @@ function backlogDoc(ctx) {
 
 // ── Planner ──
 
-export function monthSvg(items, date, lang = 'ko', title = '') {
+export function monthSvg(items, date, lang = 'ko', title = '', weekStart = 'mon') {
   const day = dayOf(date);
   const d = new Date(day);
   const first = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
-  const start = first - ((new Date(first).getUTCDay() + 6) % 7) * DAY;
+  const start = weekStartOf(first, weekStart, DAY);
   const CELL = 150;
   const ROWH = 104;
   const width = CELL * 7 + 20;
   const height = 70 + ROWH * 6 + 10;
-  const names = lang === 'en' ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['월', '화', '수', '목', '금', '토', '일'];
+  const DAY_NAMES = { mon: ['월', 'Mon'], tue: ['화', 'Tue'], wed: ['수', 'Wed'], thu: ['목', 'Thu'], fri: ['금', 'Fri'], sat: ['토', 'Sat'], sun: ['일', 'Sun'] };
+  const order = weekOrder(weekStart);
+  const names = order.map((key) => DAY_NAMES[key][lang === 'en' ? 1 : 0]);
+  const weekend = (i) => order[i] === 'sat' || order[i] === 'sun';
   const color = { task: '#3a6cf0', milestone: '#7c3aed', sprint: '#0d9488', version: '#d97706' };
   const out = [svgOpen(width, height), `<text x="10" y="26" font-size="17" font-weight="700" fill="#1d2430">${esc(title || `${d.getUTCFullYear()}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`)}</text>`];
-  names.forEach((name, i) => out.push(`<text x="${10 + i * CELL + 6}" y="56" font-size="12" font-weight="700" fill="${i >= 5 ? '#d93a3a' : '#6b7685'}">${name}</text>`));
+  names.forEach((name, i) => out.push(`<text x="${10 + i * CELL + 6}" y="56" font-size="12" font-weight="700" fill="${weekend(i) ? '#d93a3a' : '#6b7685'}">${name}</text>`));
   for (let w = 0; w < 6; w += 1) {
     for (let i = 0; i < 7; i += 1) {
       const cell = start + (w * 7 + i) * DAY;
       const x = 10 + i * CELL;
       const y = 64 + w * ROWH;
       const inMonth = new Date(cell).getUTCMonth() === d.getUTCMonth();
-      out.push(`<rect x="${x}" y="${y}" width="${CELL}" height="${ROWH}" fill="${inMonth ? '#ffffff' : '#f6f7f9'}" stroke="#e1e6ee"/><text x="${x + 6}" y="${y + 16}" font-size="12" font-weight="700" fill="${inMonth ? (i >= 5 ? '#d93a3a' : '#1d2430') : '#b0b8c4'}">${new Date(cell).getUTCDate()}</text>`);
+      out.push(`<rect x="${x}" y="${y}" width="${CELL}" height="${ROWH}" fill="${inMonth ? '#ffffff' : '#f6f7f9'}" stroke="#e1e6ee"/><text x="${x + 6}" y="${y + 16}" font-size="12" font-weight="700" fill="${inMonth ? (weekend(i) ? '#d93a3a' : '#1d2430') : '#b0b8c4'}">${new Date(cell).getUTCDate()}</text>`);
       const here = itemsIn(items, cell, cell);
       here.slice(0, 4).forEach((item, k) => {
         const c = item.kind === 'issue' ? safe(item.color, '#3a6cf0') : color[item.kind] || '#3a6cf0';
@@ -259,7 +264,7 @@ function plannerDoc(ctx) {
     title: `${T(lang, '할 일 달력', 'Planner')} — ${label}`,
     subtitle: ctx.project && scope === 'project' ? ctx.project.name : scope === 'mine' ? T(lang, '내 할 일', 'My work') : T(lang, '모든 과제', 'All projects'),
     blocks: [{ type: 'table', columns: [{ label: T(lang, '시작', 'Start') }, { label: T(lang, '끝', 'End') }, { label: T(lang, '종류', 'Kind') }, { label: T(lang, '과제', 'Project') }, { label: T(lang, '내용', 'Item') }, { label: T(lang, '담당', 'Assignee') }, { label: T(lang, '완료', 'Done') }], rows: month.map((item) => ({ cells: [isoOf(item.start), isoOf(item.end), kind[item.kind] || item.kind, item.project, item.kind === 'issue' ? `${item.key} ${item.title}` : item.title, person(ws, item.assigneeId), item.done ? '✓' : ''] })) }],
-    svg: monthSvg(items, date, lang, `${T(lang, '할 일 달력', 'Planner')} ${label}`),
+    svg: monthSvg(items, date, lang, `${T(lang, '할 일 달력', 'Planner')} ${label}`, ctx.weekStart),
     picture: label,
   };
 }
@@ -297,7 +302,83 @@ export function exportFor(ctx, view = ctx.ui?.view) {
   return make({ ...ctx, ui: ctx.ui || {}, lang: ctx.lang || 'ko', now: ctx.now ?? Date.now() });
 }
 
+// ───────────────────────── any screen, page or document
+
+const SKIP_TAGS = new Set(['script', 'style', 'button', 'select', 'input', 'textarea', 'svg', 'canvas', 'template']);
+const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+const TEXTY = new Set(['p', 'li', 'dt', 'dd', 'blockquote', 'figcaption', 'label', 'summary', 'caption']);
+
+function plainText(node) {
+  if (node.tag === '#text') return node.text;
+  if (node.tag === 'br') return '\n';
+  if (SKIP_TAGS.has(node.tag) || node.attrs?.hidden != null || node.attrs?.['aria-hidden'] === 'true') return '';
+  const inner = (node.children || []).map(plainText).join('');
+  return node.tag === 'td' || node.tag === 'th' ? `${inner} ` : inner;
+}
+const squeeze = (text) => String(text || '').replace(/[ \t ]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+const hasBlocks = (node) => (node.children || []).some((child) => child.tag !== '#text' && !['b', 'strong', 'i', 'em', 'span', 'a', 'code', 'small', 'del', 's', 'u', 'mark', 'br', 'img', 'kbd', 'sub', 'sup'].includes(child.tag));
+
+/**
+ * HTML (a page, a document, or a screen as printed) → export blocks: headings, paragraphs, list items, tables,
+ * code and pictures (those kept in the file as data: addresses). Buttons and form controls are left out.
+ */
+export function htmlBlocks(html) {
+  const blocks = [];
+  const walk = (node) => {
+    for (const child of node.children || []) {
+      const tag = child.tag;
+      if (tag === '#text') { const text = squeeze(child.text); if (text) blocks.push({ type: 'p', text }); continue; }
+      if (SKIP_TAGS.has(tag) || child.attrs?.hidden != null || child.attrs?.['aria-hidden'] === 'true') continue;
+      if (HEADINGS.has(tag)) { const text = squeeze(plainText(child)); if (text) blocks.push({ type: 'h', level: Number(tag[1]), text }); continue; }
+      if (tag === 'pre') { blocks.push({ type: 'pre', lines: plainText(child).replace(/\n$/, '').split('\n') }); continue; }
+      if (tag === 'img') {
+        const src = child.attrs?.src || '';
+        if (/^data:image\//i.test(src)) blocks.push({ type: 'image', dataUrl: src, caption: child.attrs?.alt || '' });
+        continue;
+      }
+      if (tag === 'table') {
+        const rows = [];
+        const collect = (node) => { for (const item of node.children || []) { if (item.tag === 'tr') rows.push(item); else if (['thead', 'tbody', 'tfoot'].includes(item.tag)) collect(item); } };
+        collect(child);
+        const cellsOf = (row) => (row.children || []).filter((cell) => cell.tag === 'td' || cell.tag === 'th').map((cell) => squeeze(plainText(cell)).replace(/\n/g, ' '));
+        if (!rows.length) continue;
+        const first = rows[0];
+        const headed = (first.children || []).some((cell) => cell.tag === 'th');
+        const head = headed ? cellsOf(first) : cellsOf(first).map((_, i) => String(i + 1));
+        const body = (headed ? rows.slice(1) : rows).map((row) => ({ cells: cellsOf(row) }));
+        const width = Math.max(head.length, ...body.map((row) => row.cells.length));
+        while (head.length < width) head.push('');
+        blocks.push({ type: 'table', columns: head.map((label) => ({ label })), rows: body.map((row) => ({ cells: [...row.cells, ...Array(Math.max(0, width - row.cells.length)).fill('')] })) });
+        continue;
+      }
+      if (TEXTY.has(tag) && !hasBlocks(child)) {
+        const text = squeeze(plainText(child));
+        if (text) blocks.push({ type: 'p', text: tag === 'li' ? `• ${text}` : text });
+        for (const img of (child.children || []).filter((item) => item.tag === 'img')) walk({ children: [img] });
+        continue;
+      }
+      if (!hasBlocks(child)) {
+        const text = squeeze(plainText(child));
+        if (text) blocks.push({ type: 'p', text });
+        for (const img of (child.children || []).filter((item) => item.tag === 'img')) walk({ children: [img] });
+        continue;
+      }
+      walk(child);
+    }
+  };
+  walk(parseHtml(String(html || '')));
+  return blocks;
+}
+
+/** The export of whatever is in view (or a page or document): its title and its content as blocks. */
+export function screenDoc({ title, subtitle = '', html = '' }) {
+  const blocks = htmlBlocks(html);
+  // The title is the document's own heading: the same first heading is not written twice.
+  if (blocks[0]?.type === 'h' && blocks[0].text === title) blocks.shift();
+  return { title: title || 'MyWorkspace', subtitle, blocks, svg: null, picture: '' };
+}
+
 /** File name made from a title (Hangul kept, path characters dropped). */
 export function fileBase(title) {
-  return String(title || 'MyWorkForce').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s*—\s*/g, '-').replace(/\s+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'MyWorkForce';
+  return String(title || 'MyWorkspace').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s*—\s*/g, '-').replace(/\s+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'MyWorkspace';
 }

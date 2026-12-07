@@ -1,11 +1,11 @@
-# MyWorkForce User's Guide
+# MyWorkspace User's Guide
 
-MyWorkForce keeps one company's work in one place. The work comes in two kinds.
+MyWorkspace keeps one company's work in one place. The work comes in two kinds.
 
 - **Documents and pages** — what the company needs to know. You write it in **Documents** (meeting notes, specifications, reports, uploaded files) and on the **pages** of **workspaces**. Documents and pages do not belong to a project: they are managed on their own and shared with the whole company or with one team.
 - **Projects and issues** — what needs to be done. You plan and track it with boards, the backlog, sprints, the roadmap and the schedule. A project **links** the documents and pages it needs, and keeps files such as a contract as its own **attachments**.
 
-People of the same company sign in with their own accounts and see the same data. **MyWorkForce Chatting**, a chat program for the company, comes with it.
+People of the same company sign in with their own accounts and see the same data. **MyWorkspace Chatting**, a chat program for the company, comes with it.
 
 Read the chapters in order or pick one from the chapter list at the top. **Find** looks for a word, **−/+** changes the text size (Ctrl + / Ctrl −), **한국어 / English** switches the language and **Print** sends the guide to paper or PDF. The pictures are the real program; click one to see it full size.
 
@@ -13,15 +13,15 @@ Read the chapters in order or pick one from the chapter list at the top. **Find*
 
 ### Installing and running
 
-The installer first asks for the language: **한국어** or **English**. When you run MyWorkForce for the first time, the program, Chatting and the tray menu all open in that language. Change it later with the flag button on the right of the menu bar (Ctrl+Shift+L).
+The installer first asks for the language: **한국어** or **English**. When you run MyWorkspace for the first time, the program, Chatting and the tray menu all open in that language. Change it later with the flag button on the right of the menu bar (Ctrl+Shift+L).
 
-The Start menu gets **MyWorkForce** and **MyWorkForce Chatting**. The program starts its own data service (port `1481` inside the company), so there is nothing else to run. In a web browser, go to the address your administrator gives you.
+The Start menu gets **MyWorkspace** and **MyWorkspace Chatting**. The program starts its own data service (port `1481` inside the company), so there is nothing else to run. In a web browser, go to the address your administrator gives you.
 
 ### The start page
 
 The start page opens first. The top card shows the program icon, name, version and two lines on what the program does; on the same row, to the right, are **Sign in** (after signing in: your name and **Sign out**), the **Help** menu and **Start the tutorial**.
 
-![The start page](src/assets/guide/start.en.jpg)
+![The start page](assets/guide/start.en.jpg)
 
 | Card | What it does |
 | --- | --- |
@@ -33,7 +33,7 @@ The start page opens first. The top card shows the program icon, name, version a
 
 A card that can be moved or resized has two markers: drag the **three lines (≡)** left of its title to move it, and the **triangle of dots** in its lower-right corner to resize it (double-click fits the content). Cards on the dashboard and reports work the same way. Find an example close to your own work in the Examples card and open it.
 
-![The Examples card](src/assets/guide/examples.en.jpg)
+![The Examples card](assets/guide/examples.en.jpg)
 
 ### Signing in
 
@@ -48,7 +48,7 @@ A card that can be moved or resized has two markers: drag the **three lines (≡
 
 After signing in you get the work window: from the top, the menu bar, the toolbar, the work area (left panel · screen · right panel), the **bottom panel** and the status bar.
 
-![The work window](src/assets/guide/shell.en.jpg)
+![The work window](assets/guide/shell.en.jpg)
 
 | Part | What is there |
 | --- | --- |
@@ -76,29 +76,29 @@ The bottom panel always sits between the left and right panels, under the screen
 | Comments | The chosen issue's comments. **Write a comment** opens the issue at its comment box |
 | Documents & files | The documents and pages the open project links, and its attached files |
 
-![The bottom panel — the chosen issue's comments](src/assets/guide/bottom.en.jpg)
+![The bottom panel — the chosen issue's comments](assets/guide/bottom.en.jpg)
 
 ### Theme and language
 
 The palette button in the menu bar picks a random theme (Ctrl+Shift+B); the ▾ next to it opens the theme list: light and dark themes, the system setting and a custom theme.
 
-![The theme list](src/assets/guide/theme.en.jpg)
+![The theme list](assets/guide/theme.en.jpg)
 
 ## Company, teams and projects
 
-MyWorkForce works with one company. The company has **teams**, and teams run **projects**. Documents and workspaces belong to the company or to a team; projects use them through links.
+MyWorkspace works with one company. The company has **teams**, and teams run **projects**. Documents and workspaces belong to the company or to a team; projects use them through links.
 
 ### Teams
 
 **Company → Teams** shows the team cards; open one for its projects, its workspace and its members. The administrator makes and deletes teams; the administrator and the team lead change a team's name and members.
 
-![Teams](src/assets/guide/teams.en.jpg)
+![Teams](assets/guide/teams.en.jpg)
 
 ### Projects
 
 **Company → Projects** lists every project of the company; double-click a row or press **Open**. The toolbar's project picker and **Project home** show the projects you take part in, like **My projects** on the left (the administrator sees all).
 
-![The company's projects](src/assets/guide/projects.en.jpg)
+![The company's projects](assets/guide/projects.en.jpg)
 
 **New project** (Ctrl+Shift+N) asks for a name, a key (2–10 characters starting with a capital letter), a type (software, business, service) and a team. You become its lead.
 
@@ -129,7 +129,7 @@ Each project lists its people with **View** (read only), **Edit** (create and ch
 | Company | Documents shared with the whole company |
 | A team's name | Documents shared with that team; there is a tab for each team you belong to |
 
-![The document store](src/assets/guide/documents.en.jpg)
+![The document store](assets/guide/documents.en.jpg)
 
 Click a column title to sort, drag an edge to resize and drag a title to reorder. **Linked from** lists the projects and issues that link the document. Click a row to preview it on the right and double-click to open it. The list stays the same whichever project is open.
 
@@ -137,7 +137,7 @@ Click a column title to sort, drag an edge to resize and drag a title to reorder
 
 **New document** opens the template window: deliverable, meeting notes, decision record, specification, requirements, test report, release notes, retrospective, status report, design brief, incident report, procedure, handover, weekly report or proposal. The chosen template shows on the right; **Create** opens a new document with that text. Templates are only for starting a document — the store keeps only the documents you made.
 
-![New document — choose a template](src/assets/guide/doc-template.en.jpg)
+![New document — choose a template](assets/guide/doc-template.en.jpg)
 
 Made in the **Company** tab or a team's tab, a document is shared there at once; made in **All** or **Mine**, it is private to you. **Upload a file** keeps each chosen file (up to 700 KB each, several at once) as a document of its own.
 
@@ -145,7 +145,7 @@ Made in the **Company** tab or a team's tab, a document is shared there at once;
 
 A document opens in a tab of its own at the top. Keep several open and move between them with the tabs or **<** and **>**.
 
-![Writing a document](src/assets/guide/doc-open.en.jpg)
+![Writing a document](assets/guide/doc-open.en.jpg)
 
 - The editor's header holds the title, form, author, last change, **Linked from** (the projects and issues that link it — click to go there) and sharing.
 - Show the text as **Edit**, **Side by side** (Markdown left, preview right) or **Preview**. **Attachments** at the bottom take images and files.
@@ -157,7 +157,7 @@ A document opens in a tab of its own at the top. Keep several open and move betw
 
 A project does not own documents; it **links** them. **This project → Documents & files** gathers the documents, pages and workspaces the project links and the **files** the project keeps itself — the place of a Jira project's project pages and shortcuts.
 
-![A project's Documents & files](src/assets/guide/project-docs.en.jpg)
+![A project's Documents & files](assets/guide/project-docs.en.jpg)
 
 | Button | What it does |
 | --- | --- |
@@ -168,7 +168,7 @@ A project does not own documents; it **links** them. **This project → Document
 
 The **Link a document** window has Documents, Pages and Workspaces tabs and finds by title. Items already linked say "Linked". A link points at the original, so removing the link leaves the original as it is.
 
-![The Link a document window](src/assets/guide/doc-link.en.jpg)
+![The Link a document window](assets/guide/doc-link.en.jpg)
 
 Issues link documents too: press **Link a document** in the **Documents** box of the issue's right panel. Documents linked to issues are listed by issue on the project's **Documents & files**, and the document's **Linked from** shows the issue key.
 
@@ -176,7 +176,7 @@ Issues link documents too: press **Link a document** in the **Documents** box of
 
 What people need to know goes on the **pages** of **workspaces**. A workspace belongs to the company (everyone sees it) or to a team (its members see it). A project links a workspace or a page to let its own people read it.
 
-![Workspaces and pages](src/assets/guide/knowledge.en.jpg)
+![Workspaces and pages](assets/guide/knowledge.en.jpg)
 
 ### Workspaces
 
@@ -188,7 +188,7 @@ Click a workspace's name for its home in the middle and **Workspace properties**
 
 The **+** on a workspace row makes a page; the **+** on a page row makes a child page. The **template** window opens first: 45 templates in groups (meetings, planning and product, engineering, operations and IT, project management, people, sales and customers, general, requirements and testing), previewed on the right. **Blank page** has only a title.
 
-![Page templates](src/assets/guide/page-template.en.jpg)
+![Page templates](assets/guide/page-template.en.jpg)
 
 ### Writing
 
@@ -213,13 +213,13 @@ A page you read through a project's link (when you are not one of its workspace'
 
 Press **+** on the toolbar or Ctrl+N. Fill in the type, summary, description, priority, assignee, epic, sprint and points. In projects with requirements and testing, choosing a **Format** fills the description in that format.
 
-![New issue](src/assets/guide/issue-new.en.jpg)
+![New issue](assets/guide/issue-new.en.jpg)
 
 ### The issue screen
 
 Change the summary in place and write the description in Markdown. The tabs are **Description & comments, Work log, History and Links**. The right panel holds the status, assignee, epic, sprint, points, start, due date, labels, attachments and **Documents** (linked documents). **Save** and **Close** are at the end of the tab row; Close or Esc returns to where the issue was opened.
 
-![The issue screen](src/assets/guide/issue.en.jpg)
+![The issue screen](assets/guide/issue.en.jpg)
 
 An issue waiting for unfinished issues shows **Must finish first** in red at the top.
 
@@ -230,17 +230,17 @@ Comments are not a tab of their own: they follow **right under the description**
 - **Reply** on a comment opens a box right under it. Replies sit indented under the comment they answer, and a reply can be answered again. The writer of the answered comment is notified.
 - Deleting a comment (the bin) deletes its replies too. You may delete your own comments, or any with the right to delete.
 
-![Comments and replies under the description](src/assets/guide/issue-comments.en.jpg)
+![Comments and replies under the description](assets/guide/issue-comments.en.jpg)
 
 On **Links**, link to other issues as **blocks**, **relates to**, **duplicates** or **clones**. Links that would make issues wait for each other are refused.
 
-![The Links tab](src/assets/guide/issue-links.en.jpg)
+![The Links tab](assets/guide/issue-links.en.jpg)
 
 ### The issue list
 
 On **Issues**, click a column title to sort and change the status or assignee of several issues at once. Narrow the list with the search box and the drop-downs, and write WQL in the query box (see the WQL guide). **Group by** splits the list by status, assignee and more.
 
-![The issue list](src/assets/guide/issues.en.jpg)
+![The issue list](assets/guide/issues.en.jpg)
 
 **Delete**, **Ctrl+D** (clone) and **Ctrl+Shift+T** (sub-task) act only on the chosen issue that is on the screen. Without the right to delete you are told so before being asked.
 
@@ -250,15 +250,15 @@ On **Issues**, click a column title to sort and change the status or assignee of
 
 A Scrum board shows the active sprint's issues; a Kanban board shows all issues. Drag a card to another column to change its status. Click a card once to show it in the right and bottom panels; **double-click** to open it.
 
-![The Scrum board](src/assets/guide/board.en.jpg)
+![The Scrum board](assets/guide/board.en.jpg)
 
 ### Backlog and sprints
 
 Drag issues from the backlog into a sprint and **start** a planned sprint. **New sprint** (Ctrl+Shift+P) asks for the name and dates.
 
-![The backlog](src/assets/guide/backlog.en.jpg)
+![The backlog](assets/guide/backlog.en.jpg)
 
-![New sprint](src/assets/guide/sprint-new.en.jpg)
+![New sprint](assets/guide/sprint-new.en.jpg)
 
 **Complete sprint** on the board or the backlog sends unfinished issues to the backlog or the next sprint.
 
@@ -266,11 +266,11 @@ Drag issues from the backlog into a sprint and **start** a planned sprint. **New
 
 The **roadmap** shows, per epic, how much of its work is done.
 
-![The roadmap](src/assets/guide/roadmap.en.jpg)
+![The roadmap](assets/guide/roadmap.en.jpg)
 
 The **timeline** puts issues on a time axis as bars from **start** to **due date**; without dates a bar is estimated and drawn dashed.
 
-![The timeline](src/assets/guide/timeline.en.jpg)
+![The timeline](assets/guide/timeline.en.jpg)
 
 - **Drag a bar** to move its dates; **drag an end** to change its length.
 - Drag the dot on a bar's right **onto another bar** to add a "blocks" link. When the earlier issue ends too late, the arrow turns red.
@@ -280,7 +280,7 @@ The **timeline** puts issues on a time axis as bars from **start** to **due date
 
 Turn on **Schedule** in the project's management methods to get the **Schedule** screen: a task table on the left and a Gantt chart on the right. Schedule tasks are separate from issues, and a project may use the schedule only (example **Construction site**).
 
-![The schedule](src/assets/guide/schedule.en.jpg)
+![The schedule](assets/guide/schedule.en.jpg)
 
 - Add rows as **Task / Sub-task / Milestone** and indent or outdent with ⇥ ⇤.
 - **Duration** counts working days; weekends and the work calendar's holidays are skipped.
@@ -291,19 +291,19 @@ Turn on **Schedule** in the project's management methods to get the **Schedule**
 
 **Switch to Kanban** · **Switch to Scrum** opens a preview: tasks become issues, top summary tasks epics, milestones releases and predecessors "blocks" links. Scrum asks for the sprint length and count.
 
-![Switching to Scrum](src/assets/guide/plan-switch.en.jpg)
+![Switching to Scrum](assets/guide/plan-switch.en.jpg)
 
 ## Planner
 
 The **Planner** shows schedule tasks, issues, sprints and releases on a calendar. Switch **Day / Week / Month / Year**, move with ‹ **Today** › and choose **This project / My work / All projects**.
 
-![The planner](src/assets/guide/planner.en.jpg)
+![The planner](assets/guide/planner.en.jpg)
 
 ## Exporting a screen
 
 **Export** (Ctrl+Shift+E) on the schedule, boards, backlog, planner, issues and the traceability matrix writes the screen as HTML, Markdown, PDF, Word, Excel or a picture (PNG · JPG · GIF · WEBP · AVIF · SVG).
 
-![Exporting a screen](src/assets/guide/export.en.jpg)
+![Exporting a screen](assets/guide/export.en.jpg)
 
 ## Requirements and testing
 
@@ -311,17 +311,17 @@ Turning on **Requirements** and **Test management** adds the Requirements, Trace
 
 **Requirements** lists them in specification order and counts coverage, pass rate and requirements that need re-verification.
 
-![Requirements](src/assets/guide/requirements.en.jpg)
+![Requirements](assets/guide/requirements.en.jpg)
 
 **Traceability** shows requirement → implementing issues → test cases (results) → open defects, one row each.
 
-![The traceability matrix](src/assets/guide/trace.en.jpg)
+![The traceability matrix](assets/guide/trace.en.jpg)
 
 Add steps to a **test case**; in a **test run**, mark each test pass / fail / blocked. A failure offers **Register a defect** with the steps filled in.
 
-![Test cases](src/assets/guide/tests.en.jpg)
+![Test cases](assets/guide/tests.en.jpg)
 
-![A test run](src/assets/guide/testrun.en.jpg)
+![A test run](assets/guide/testrun.en.jpg)
 
 Requirements travel as CSV and ReqIF; test cases and the matrix as CSV and Markdown. Sample files are in the program's `samples/` folder.
 
@@ -329,7 +329,7 @@ Requirements travel as CSV and ReqIF; test cases and the matrix as CSV and Markd
 
 The toolbar's **magnifier** (Ctrl+Shift+F) finds projects, issues, workspaces, pages, documents, comments, files (projects' attachments too), people and teams at once. What you may not see is left out.
 
-![Search everything](src/assets/guide/search.en.jpg)
+![Search everything](assets/guide/search.en.jpg)
 
 Words typed in the toolbar's search box with Enter open the same search; WQL such as `status = done` opens the issue list.
 
@@ -337,23 +337,23 @@ Words typed in the toolbar's search box with Enter open the same search; WQL suc
 
 The bell on the toolbar counts unread notifications. **Notifications** lists the project's notices and the company's (mentions, changes to company and team pages); **Notification settings** below choose what each project, each page and document the project links, and each issue sends.
 
-![Notifications](src/assets/guide/notifications.en.jpg)
+![Notifications](assets/guide/notifications.en.jpg)
 
-The toolbar's **Chatting** button opens MyWorkForce Chatting: talk with one or more people and send files. Work notices also pile up in your own **Notifications** room there.
+The toolbar's **Chatting** button opens MyWorkspace Chatting: talk with one or more people and send files. Work notices also pile up in your own **Notifications** room there.
 
 ## Reviewing the work
 
 **Dashboard**: add or remove gadgets (my issues, activity, sprint, distribution, created vs resolved). Move a gadget card with its three lines (≡) and resize it with the triangle of dots in its corner.
 
-![The dashboard](src/assets/guide/dashboard.en.jpg)
+![The dashboard](assets/guide/dashboard.en.jpg)
 
 **Reports**: burndown, velocity, cumulative flow, created vs resolved, distribution, time, sprint, control chart and epic burndown.
 
-![Reports](src/assets/guide/reports.en.jpg)
+![Reports](assets/guide/reports.en.jpg)
 
 **Filters** keep issue queries by name. **Health** points out sub-tasks without parents, done without resolution, overdue and blocked issues.
 
-![Filters](src/assets/guide/filters.en.jpg)
+![Filters](assets/guide/filters.en.jpg)
 
 ## The File menu
 
@@ -366,7 +366,7 @@ The toolbar's **Chatting** button opens MyWorkForce Chatting: talk with one or m
 | Print | Opens the print window (Ctrl+P) |
 | Change password, Sign out | Your account |
 
-![The File menu](src/assets/guide/files.en.jpg)
+![The File menu](assets/guide/files.en.jpg)
 
 Replacing the whole workspace (opening a workspace file, an example, an empty workspace, starting the tutorial) replaces every project and document of the company, so **only the administrator** does it. Anyone else is told "Only the administrator may …"; the tutorial opens the tutorial document instead.
 
@@ -380,10 +380,10 @@ Replacing the whole workspace (opening a workspace file, an example, an empty wo
 | --- | --- |
 | Start page | What the start page shows, and its background (kind, speed, random, change automatically) |
 | Appearance | Text size, custom theme colors |
-| This computer | Start MyWorkForce and Chatting with the system, sign in automatically |
+| This computer | Start MyWorkspace and Chatting with the system, sign in automatically |
 | Sign-in lock · Database · Encryption at rest · Schema · Mail | The company's settings, for the administrator only (shield mark) |
 
-![Settings](src/assets/guide/settings.en.jpg)
+![Settings](assets/guide/settings.en.jpg)
 
 - **Sign-in lock**: how long an account waits after 5 failures (10 minutes to 30 days), and releasing locked accounts.
 - **Database**: SQLite (default), MySQL, MariaDB, SQL Server, PostgreSQL. **Test connection** tries a setting without leaving the current one. Stored data is encrypted with AES-256-GCM, and server databases are reached over TLS.
@@ -393,11 +393,11 @@ Replacing the whole workspace (opening a workspace file, an example, an empty wo
 
 The administrator makes people under **Administrator → Users**, sets temporary passwords and gives administrator rights with the **Administrator** box. Turning **Active** off stops a sign-in for a while; the **bin** at the end of a row **deletes** the user. A deleted user's ID, contact details, photo and team and project memberships are removed and they can no longer sign in; the issues, comments, documents and pages they wrote stay under their name. You cannot delete yourself or the last administrator.
 
-![Users](src/assets/guide/users.en.jpg)
+![Users](assets/guide/users.en.jpg)
 
 The **Audit log** keeps administrator changes and user activity (sign-ins, projects, issues and pages changed by saves), encrypted. **Extensions** turn modules on and off; a module's screens are unreachable from menus and shortcuts while it is off.
 
-![The audit log](src/assets/guide/audit.en.jpg)
+![The audit log](assets/guide/audit.en.jpg)
 
 ### Project settings
 
@@ -407,7 +407,7 @@ Name, description, lead, management methods, archiving, workflow (statuses and t
 
 In a text box only Ctrl combinations work. **Help → Shortcuts** (?) lists them all.
 
-![Shortcuts](src/assets/guide/shortcuts.en.jpg)
+![Shortcuts](assets/guide/shortcuts.en.jpg)
 
 | Keys | What they do |
 | --- | --- |

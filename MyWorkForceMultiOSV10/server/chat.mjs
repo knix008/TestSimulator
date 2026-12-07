@@ -113,7 +113,7 @@ export async function postNotice(engine, userId, noticeId, text) {
   if (existing.length) return;
   await engine.query(
     'INSERT INTO chat_messages (id, room_id, user_id, kind, body, file_id, file_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, roomId, 'myworkforce', 'notice', lock(engine, String(text || '').slice(0, 500)), '', '', nowIso()],
+    [id, roomId, 'myworkspace', 'notice', lock(engine, String(text || '').slice(0, 500)), '', '', nowIso()],
   );
 }
 

@@ -26,7 +26,7 @@ const holders = listeners().split(/\r?\n/).map((line) => line.trim()).filter(Boo
 async function servesThisApp() {
   try {
     const response = await fetch(`http://localhost:${PORT}/`, { signal: AbortSignal.timeout(2000) });
-    return (await response.text()).includes('<title>MyWorkForce');
+    return (await response.text()).includes('<title>MyWorkspace');
   } catch {
     return false;
   }
@@ -46,6 +46,6 @@ for (const holder of holders) {
 const child = spawn(process.execPath, [path.join(root, 'node_modules', '@tauri-apps', 'cli', 'tauri.js'), 'dev', ...process.argv.slice(2)], {
   cwd: root,
   stdio: 'inherit',
-  env: { ...process.env, MYWORKFORCE_MULTI: '1' },
+  env: { ...process.env, MYWORKSPACE_MULTI: '1' },
 });
 child.on('exit', (code) => process.exit(code ?? 0));

@@ -7,6 +7,7 @@ import {
   computeSchedule, DAY, dayOf, ensureSchedule, formatPreds, isSummary, progressOf, scheduleSummary, slip, TASK_KINDS, wbsNumbers,
 } from '../domain/schedule.js';
 import { badge, empty, esc, icon, L, pageHead, userOptions } from './bits.js';
+import { filesBox } from './files.js';
 
 const ROW = 30;
 const HEAD = 44;
@@ -92,10 +93,10 @@ export function scheduleView(ctx) {
     const issue = task.issueId ? project.issues.find((item) => item.id === task.issueId) : null;
     const pct = progress.get(task.id) || 0;
     const late = !summary && task.finish && dayOf(task.finish) < dayOf(ctx.now) && pct < 100;
-    return `<tr class="plan-row${task.id === ctx.ui.planTask ? ' active' : ''}${summary ? ' summary' : ''}${task.milestone ? ' milestone' : ''}${task.critical && !summary ? ' critical' : ''}${late ? ' late' : ''}" data-plan-row="${esc(task.id)}">
+    return `<tr class="plan-row${task.id === ctx.ui.planTask ? ' active' : ''}${summary ? ' summary' : ''}${task.milestone ? ' milestone' : ''}${task.critical && !summary ? ' critical' : ''}${late ? ' late' : ''}" data-plan-row="${esc(task.id)}" data-file-drop="${esc(`task|${project.id}|${task.id}|`)}">
       <td class="plan-n"><button type="button" data-action="plan-select" data-id="${esc(task.id)}">${i + 1}</button></td>
       <td class="plan-wbs">${esc(wbs[i])}</td>
-      <td class="plan-name"><span class="plan-indent" style="--level:${task.level - 1}">${summary ? icon('chevronDown') : task.milestone ? '<b class="plan-diamond">◆</b>' : ''}<input data-plan-field="name" data-task="${esc(task.id)}" value="${esc(task.name)}" placeholder="${esc(L('작업 이름', 'Task name'))}"></span></td>
+      <td class="plan-name"><span class="plan-indent" style="--level:${task.level - 1}">${summary ? icon('chevronDown') : task.milestone ? '<b class="plan-diamond">◆</b>' : ''}<input data-plan-field="name" data-task="${esc(task.id)}" value="${esc(task.name)}" placeholder="${esc(L('작업 이름', 'Task name'))}">${(task.attachments || []).length ? `<button type="button" class="plan-files" data-action="plan-select" data-id="${esc(task.id)}" title="${esc(L(`파일 ${task.attachments.length}개 · 오른쪽 패널에서 봅니다`, `${task.attachments.length} file(s) · shown in the right panel`))}">${icon('paperclip')}<small>${task.attachments.length}</small></button>` : ''}</span></td>
       <td class="plan-dur">${summary ? `<span>${task.duration}${esc(L('일', 'd'))}</span>` : `<input data-plan-field="duration" data-task="${esc(task.id)}" value="${task.milestone ? 0 : task.duration}" inputmode="numeric" title="${esc(L('작업일 수 (0 = 마일스톤)', 'Working days (0 = milestone)'))}">`}</td>
       <td class="plan-date">${summary ? `<span>${esc(shortDay(task.start))}</span>` : `<input type="date" data-plan-field="fixedStart" data-task="${esc(task.id)}" value="${esc(task.fixedStart || task.start)}" class="${task.fixedStart ? 'fixed' : ''}" title="${esc(task.fixedStart ? L('시작일 고정 (지우면 선행 작업을 따릅니다)', 'Start fixed (clear it to follow the predecessors)') : L('날짜를 고르면 그날 이후로 고정합니다', 'Pick a date to start no earlier than it'))}">`}</td>
       <td class="plan-date"><span>${esc(shortDay(task.finish))}</span>${task.baseline && slip(task) ? `<small class="plan-slip${slip(task) > 0 ? ' bad' : ''}">${slip(task) > 0 ? '+' : ''}${slip(task)}</small>` : ''}</td>
@@ -213,6 +214,7 @@ export function scheduleView(ctx) {
     ${tools}
     ${tasks.length ? legend : ''}
     ${body}
+    ${selected ? `<h2>${icon('paperclip')}<span>${L('작업 파일', 'Task files')} · ${esc(selected.name || L('(이름 없음)', '(no name)'))}</span></h2>${filesBox(ctx, { kind: 'task', projectId: project.id, id: selected.id })}` : ''}
     ${sprintTable}
   </div>`;
 }

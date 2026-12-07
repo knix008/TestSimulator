@@ -2329,7 +2329,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "myworkforce"
+name = "myworkspace"
 version = "1.0.0"
 dependencies = [
  "auto-launch",

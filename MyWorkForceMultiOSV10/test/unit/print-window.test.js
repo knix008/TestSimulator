@@ -31,3 +31,26 @@ describe('Print window', () => {
     assert.deepEqual(pagesInRange('abc', 2), [1, 2]);
   });
 });
+
+describe('Print window page setup', async () => {
+  const { normalizeSetup, fillTokens, fontSizeOf, lineHeightOf } = await import('../../src/ui/printwin.js');
+
+  test('a custom paper size is kept within 50-1200 mm and turns with the orientation', () => {
+    const page = geometryOf({ ...defaultSetup(), paper: 'custom', paperWidth: 100, paperHeight: 2000, orientation: 'landscape' });
+    assert.deepEqual([page.width, page.height], [1200, 100]);
+  });
+
+  test('header and footer words take the page values', () => {
+    const text = fillTokens('{title} - {page} / {pages} ({date}) {nothing}', { title: 'Plan', page: 3, pages: 9, date: '2026-12-07' });
+    assert.equal(text, 'Plan - 3 / 9 (2026-12-07) {nothing}');
+  });
+
+  test('an older setup without the date in the footer keeps it off; text size and spacing stay in range', () => {
+    assert.equal(normalizeSetup({ date: false }).footerCenter, '');
+    assert.equal(normalizeSetup({ date: true }).footerCenter, '{date}');
+    assert.equal('date' in normalizeSetup({ date: true }), false);
+    assert.equal(fontSizeOf({ fontSize: 40 }), 18);
+    assert.equal(fontSizeOf({ fontSize: 'x' }), 10);
+    assert.equal(lineHeightOf({ lineHeight: 0.2 }), 1);
+  });
+});

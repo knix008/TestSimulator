@@ -1,3 +1,4 @@
+import { backgroundSpeed, backgroundTransparency } from '../domain/settings.js';
 import { EXAMPLES } from '../domain/examples.js';
 import { flag } from './flags.js';
 import { getLanguage } from '../i18n.js';
@@ -45,8 +46,8 @@ export function startupFields(ctx) {
   const settings = ctx.settings || {};
   const saved = savedLogin() || {};
   const account = saved.account || ctx.ui?.loginAccount || '';
-  return `<p class="muted">${L('부팅할 때 MyWorkForce와 대화방을 함께 열고, 저장한 계정으로 들어갑니다.', 'When the system starts, open MyWorkForce and Chatting together, and sign in with the saved account.')}</p>
-    <label class="check"><input type="checkbox" data-setting="launchAtStartup" ${settings.launchAtStartup ? 'checked' : ''}>${L('부팅할 때 MyWorkForce와 대화방을 실행', 'Start MyWorkForce and Chatting when the system starts')}</label>
+  return `<p class="muted">${L('부팅할 때 MyWorkspace와 대화방을 함께 열고, 저장한 계정으로 들어갑니다.', 'When the system starts, open MyWorkspace and Chatting together, and sign in with the saved account.')}</p>
+    <label class="check"><input type="checkbox" data-setting="launchAtStartup" ${settings.launchAtStartup ? 'checked' : ''}>${L('부팅할 때 MyWorkspace와 대화방을 실행', 'Start MyWorkspace and Chatting when the system starts')}</label>
     <label class="check"><input type="checkbox" data-setting="autoLogin" ${settings.autoLogin ? 'checked' : ''}>${L('시작할 때 자동 로그인', 'Sign in when the program opens')}</label>
     <label class="form-row"><span>${L('계정', 'Account')}</span><input data-autologin="account" value="${esc(account)}" autocomplete="username"></label>
     <label class="form-row"><span>${L('암호', 'Password')}</span><input data-autologin="password" type="password" placeholder="${esc(saved.password ? L('저장됨', 'Saved') : '')}" autocomplete="new-password"></label>`;
@@ -83,7 +84,7 @@ export function schemaPanel(ctx) {
   const upgradeLabel = schema && !schema.version ? L('스키마 만들기', 'Create schema') : L('만들기 / 올리기', 'Create / upgrade');
   return `<section class="panel-card schema-card">
     <header><b>${icon('table')}${L('스키마', 'Schema')}</b>${state}</header>
-    <p>${L('MyWorkForce가 쓰는 표와 색인입니다. 연결할 때 없는 표는 자동으로 만들고, 여기서 다시 확인하고 올릴 수 있습니다.', 'The tables and indexes MyWorkForce uses. Connecting creates missing tables; check and upgrade them again here.')}</p>
+    <p>${L('MyWorkspace가 쓰는 표와 색인입니다. 연결할 때 없는 표는 자동으로 만들고, 여기서 다시 확인하고 올릴 수 있습니다.', 'The tables and indexes MyWorkspace uses. Connecting creates missing tables; check and upgrade them again here.')}</p>
     ${error}${body}
     <div class="page-actions">
       <button type="button" class="button" data-action="schema-check" ${busy}>${icon('search')}<span>${L('확인', 'Check')}</span></button>
@@ -178,7 +179,7 @@ export function databaseConnection(ctx, more = '') {
       <section class="panel-card">
         <header><b>${icon('database')}${L('이 컴퓨터', 'This computer')}</b></header>
         <p>${L('기본 저장소는 SQLite 파일입니다. 예제와 튜토리얼도 이 파일에 저장됩니다.', 'The default store is a SQLite file. Examples and the tutorial are saved there too.')}</p>
-        <p class="muted">${esc(status?.database || 'data/myworkforce.sqlite')}</p>
+        <p class="muted">${esc(status?.database || 'data/myworkspace.sqlite')}</p>
         <label class="form-row"><span>${L('작업 공간 암호', 'Workspace password')}</span><input id="local-unlock" type="password" placeholder="${esc(L('암호가 있을 때만', 'Only if a password is set'))}"></label>
         <button type="button" class="button primary" data-action="connect-local" ${ui.connecting ? 'disabled' : ''}>${icon('play')}<span>${L('들어가기', 'Enter')}</span></button>
         ${ui.localBackup ? `<button type="button" class="button" data-action="import-local">${icon('download')}<span>${L('브라우저에 있던 작업 공간 가져오기', 'Import the workspace saved in this browser')}</span></button>` : ''}
@@ -244,7 +245,8 @@ export function renderStart(ctx) {
   }).join('');
   const settings = ctx.settings || {};
   const currentBackground = knownBackground(settings.background);
-  const speed = Number.isFinite(Number(settings.backgroundSpeed)) ? Number(settings.backgroundSpeed) : 100;
+  const speed = backgroundSpeed(settings.backgroundSpeed);
+  const transparency = backgroundTransparency(settings.backgroundTransparency);
   const interval = BACKGROUND_INTERVALS.includes(Number(settings.backgroundInterval)) ? Number(settings.backgroundInterval) : 0;
   const intervalLabel = (seconds) => (seconds ? L(`${seconds}초`, `${seconds}s`) : L('끄기', 'Off'));
   const backgrounds = BACKGROUNDS.map((item) => {
@@ -254,7 +256,8 @@ export function renderStart(ctx) {
   const background = `<div class="bg-grid" role="radiogroup">${backgrounds}</div>
     <div class="start-controls">
       <button type="button" class="button" data-action="shuffle-background">${icon('spark')}<span>${L('다른 배경', 'Another background')}</span></button>
-      <label class="start-speed">${icon('clock')}<span>${L('속도', 'Speed')}</span><input type="range" min="0" max="300" step="10" value="${speed}" data-bg="speed"><output>${speed}%</output></label>
+      <label class="start-speed">${icon('clock')}<span>${L('속도', 'Speed')}</span><input type="range" min="0" max="100" step="1" value="${speed}" data-bg="speed" title="${esc(L('0은 멈춤, 100이 가장 빠름', '0 is still, 100 is the fastest'))}"><output>${speed}</output></label>
+      <label class="start-speed">${icon('eye')}<span>${L('투명도', 'Transparency')}</span><input type="range" min="0" max="90" step="5" value="${transparency}" data-bg="transparency" title="${esc(L('0%는 불투명, 높을수록 배경이 옅어집니다', '0% is opaque; higher fades the background'))}"><output>${transparency}%</output></label>
       <label class="check">${icon('sun')}<input type="checkbox" data-bg="random" ${settings.backgroundRandom ? 'checked' : ''}>${L('시작할 때 무작위로', 'Random at start')}</label>
       <label class="start-speed">${icon('calendar')}<span>${L('자동으로 바꾸기', 'Change automatically')}</span><select data-bg="interval">${BACKGROUND_INTERVALS.map((seconds) => `<option value="${seconds}" ${interval === seconds ? 'selected' : ''}>${intervalLabel(seconds)}</option>`).join('')}</select></label>
     </div>`;
@@ -271,7 +274,7 @@ export function renderStart(ctx) {
     tile('about', 'info', L('프로그램 정보', 'About'), L('버전과 빌드 정보를 봅니다.', 'Version and build details.')),
   ].join('');
   return `<div class="start-page" data-tab="${esc(tab)}">
-    <canvas class="start-bg" aria-hidden="true"></canvas>
+    <canvas class="start-bg" aria-hidden="true" style="opacity:${(100 - backgroundTransparency((ctx.settings || {}).backgroundTransparency)) / 100}"></canvas>
     <div class="start-scroll">
       <div class="start-inner">
         <div class="start-tools">
@@ -282,7 +285,7 @@ export function renderStart(ctx) {
         <section class="start-card start-hero">
           <img class="start-icon" src="./icon.png" alt="">
           <div class="start-hero-text">
-            <h1>MyWorkForce <small>v${esc(ctx.version || '1.0.0')}</small></h1>
+            <h1>MyWorkspace <small>v${esc(ctx.version || '1.0.0')}</small></h1>
             <p class="start-hero-about">${L('문서와 페이지, 과제와 이슈, 일정을 한곳에서 관리하는 업무 프로그램입니다. 문서는 따로 관리하고 과제에는 링크나 파일로 붙입니다.', 'Work management for documents and pages, projects, issues and schedules. Documents are kept on their own; a project links them or holds the files.')}</p>
           </div>
           <div class="start-hero-actions">
@@ -299,7 +302,7 @@ export function renderStart(ctx) {
         ${settings.startShowExamples === false ? '' : card('examples', 'box', L('예제', 'Examples'), `<p>${L('카드를 누르면 그 작업 공간으로 바뀝니다. 이미 과제가 있으면 먼저 확인합니다.', 'A card replaces the workspace with that example. If you already have projects, it asks first.')}</p><label class="start-find"><span>${L('찾기', 'Find')}</span><input id="example-filter" value="${esc(ui.exampleFilter || '')}" placeholder="${esc(L('이름, 키, 설명', 'Name, key, or description'))}" autocomplete="off"></label><div class="sample-groups">${groups || `<p class="muted">${L('찾는 예제가 없습니다.', 'No example matches.')}</p>`}</div>`, show('examples'), `<span class="sample-count">${EXAMPLES.length}</span>`)}
         ${settings.startShowBackground === false ? '' : card('background', 'spark', L('배경', 'Background'), background, '', `<span class="sample-count">${BACKGROUNDS.length}</span>`)}
         </div>
-        <footer class="start-foot">${icon('info')}<span class="grow">MyWorkForce v${esc(ctx.version || '1.0.0')}</span><span class="muted">© SHKWON (knix008@naver.com)</span></footer>
+        <footer class="start-foot">${icon('info')}<span class="grow">MyWorkspace v${esc(ctx.version || '1.0.0')}</span><span class="muted">© SHKWON (knix008@naver.com)</span></footer>
       </div>
     </div>
   </div>`;

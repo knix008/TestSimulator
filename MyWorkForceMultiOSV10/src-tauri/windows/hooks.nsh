@@ -1,5 +1,5 @@
 ﻿; The installer asks for its language (한국어 / English) every time. Without this, NSIS skips the question
-; once a language is remembered in the registry (HKCU\Software\shkwon\MyWorkForce "Installer Language"),
+; once a language is remembered in the registry (HKCU\Software\shkwon\MyWorkspace "Installer Language"),
 ; so a second installation could never change it. The remembered language is still offered first.
 ; This file is included before .onInit, where MUI_LANGDLL_DISPLAY reads these.
 !define MUI_LANGDLL_ALWAYSSHOW
@@ -72,6 +72,41 @@
   !verbose pop
 !macroend
 
+; The program was called MyWorkForce before. Its shortcuts (and the still earlier "Talk" one) are removed.
+!macro MWS_DELETE_OLD_SHORTCUTS
+  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkForce Talk.lnk"
+  Delete "$DESKTOP\MyWorkForce Talk.lnk"
+  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkForce 대화방.lnk"
+  Delete "$DESKTOP\MyWorkForce 대화방.lnk"
+  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkForce Chatting.lnk"
+  Delete "$DESKTOP\MyWorkForce Chatting.lnk"
+  Delete "$SMPROGRAMS\MyWorkForce\MyWorkForce 대화방.lnk"
+  Delete "$SMPROGRAMS\MyWorkForce\MyWorkForce Chatting.lnk"
+  RMDir "$SMPROGRAMS\MyWorkForce"
+!macroend
+
+; An installed MyWorkForce (this program under its earlier name) is uninstalled first, quietly, so the two
+; are not both installed. Its data stays (a quiet uninstall keeps it): MyWorkspace moves it to its own
+; folders when it starts (lib.rs migrate_legacy_dirs).
+!macro NSIS_HOOK_PREINSTALL
+  Push $0
+  Push $1
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MyWorkForce" "InstallLocation"
+  StrCmp $0 "" 0 +2
+    ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\MyWorkForce" "InstallLocation"
+  StrCmp $0 "" mws_old_done
+  StrCpy $1 $0 1
+  StrCmp $1 '"' 0 +2
+    StrCpy $0 $0 -1 1
+  IfFileExists "$0\uninstall.exe" 0 mws_old_done
+    ExecWait '"$0\uninstall.exe" /S _?=$0'
+    Delete "$0\uninstall.exe"
+    RMDir "$0"
+  mws_old_done:
+  Pop $1
+  Pop $0
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   ; The program opens in the language chosen for the installation (Korean 1042, otherwise English).
   Push $0
@@ -79,34 +114,33 @@
   StrCpy $0 "en"
   StrCmp $LANGUAGE 1042 0 +2
     StrCpy $0 "ko"
-  CreateDirectory "$APPDATA\com.shkwon.myworkforce"
-  FileOpen $1 "$APPDATA\com.shkwon.myworkforce\install-language" w
+  CreateDirectory "$APPDATA\com.shkwon.myworkspace.multios"
+  FileOpen $1 "$APPDATA\com.shkwon.myworkspace.multios\install-language" w
   FileWrite $1 $0
   FileClose $1
   Pop $1
   Pop $0
-  ; The chat program's shortcuts ("대화방" / "Chatting"); the earlier "Talk" ones go.
-  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkForce Talk.lnk"
-  Delete "$DESKTOP\MyWorkForce Talk.lnk"
-  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkForce 대화방.lnk"
-  Delete "$DESKTOP\MyWorkForce 대화방.lnk"
-  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkForce Chatting.lnk"
-  Delete "$DESKTOP\MyWorkForce Chatting.lnk"
+  ; The chat program's shortcuts ("대화방" / "Chatting"); the earlier "Talk" ones, and those of the
+  ; program's earlier name (MyWorkForce), go.
+  !insertmacro MWS_DELETE_OLD_SHORTCUTS
+  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkspace 대화방.lnk"
+  Delete "$DESKTOP\MyWorkspace 대화방.lnk"
+  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkspace Chatting.lnk"
+  Delete "$DESKTOP\MyWorkspace Chatting.lnk"
   StrCmp $LANGUAGE 1042 0 mwf_chat_en
-    CreateShortcut "$SMPROGRAMS\$AppStartMenuFolder\MyWorkForce 대화방.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "--talk"
-    CreateShortcut "$DESKTOP\MyWorkForce 대화방.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "--talk"
+    CreateShortcut "$SMPROGRAMS\$AppStartMenuFolder\MyWorkspace 대화방.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "--talk"
+    CreateShortcut "$DESKTOP\MyWorkspace 대화방.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "--talk"
     Goto mwf_chat_done
   mwf_chat_en:
-  CreateShortcut "$SMPROGRAMS\$AppStartMenuFolder\MyWorkForce Chatting.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "--talk"
-  CreateShortcut "$DESKTOP\MyWorkForce Chatting.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "--talk"
+  CreateShortcut "$SMPROGRAMS\$AppStartMenuFolder\MyWorkspace Chatting.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "--talk"
+  CreateShortcut "$DESKTOP\MyWorkspace Chatting.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "--talk"
   mwf_chat_done:
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
-  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkForce Talk.lnk"
-  Delete "$DESKTOP\MyWorkForce Talk.lnk"
-  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkForce 대화방.lnk"
-  Delete "$DESKTOP\MyWorkForce 대화방.lnk"
-  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkForce Chatting.lnk"
-  Delete "$DESKTOP\MyWorkForce Chatting.lnk"
+  !insertmacro MWS_DELETE_OLD_SHORTCUTS
+  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkspace 대화방.lnk"
+  Delete "$DESKTOP\MyWorkspace 대화방.lnk"
+  Delete "$SMPROGRAMS\$AppStartMenuFolder\MyWorkspace Chatting.lnk"
+  Delete "$DESKTOP\MyWorkspace Chatting.lnk"
 !macroend

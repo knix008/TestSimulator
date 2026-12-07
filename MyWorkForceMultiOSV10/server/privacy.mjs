@@ -54,11 +54,13 @@ export function rememberKeyFor(dir, store, key) {
   writeFileSync(join(dir, 'keys.json'), JSON.stringify(ring, null, 2), { mode: 0o600 });
 }
 
-const CHECK = 'myworkforce-key-check';
+const CHECK = 'myworkspace-key-check';
+/** The check value a database sealed under the program's earlier name (MyWorkForce) holds. */
+const LEGACY_CHECK = 'myworkforce-key-check';
 export const sealCheck = (key) => seal(CHECK, key);
 /** Does this key open the database's check value? */
 export function checkMatches(sealed, key) {
-  try { return openValue(sealed, key) === CHECK; } catch { return false; }
+  try { const value = openValue(sealed, key); return value === CHECK || value === LEGACY_CHECK; } catch { return false; }
 }
 
 export function seal(value, key) {

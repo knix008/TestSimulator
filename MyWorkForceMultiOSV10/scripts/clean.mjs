@@ -33,7 +33,8 @@ const targets = [
 ];
 
 // Installers copied to the project root, and stray logs (both git-ignored).
-const rootFile = /^MyWorkForce[-_].*\.(exe|msi|dmg|deb|rpm|AppImage)$|\.log$/i;
+// MyWorkForce: installers left from the program's earlier name.
+const rootFile = /^(MyWorkspace|MyWorkForce)[-_].*\.(exe|msi|dmg|deb|rpm|AppImage)$|\.log$/i;
 for (const name of readdirSync(rootDir)) {
   if (rootFile.test(name) && statSync(join(rootDir, name)).isFile()) {
     targets.push([name, name.endsWith('.log') ? 'log file' : 'installer copied to the project root']);
@@ -88,7 +89,7 @@ for (const [rel, why] of targets) {
   } catch (error) {
     failed += 1;
     console.log(`${paint('31', '[clean]')} could not remove ${relative(rootDir, path)}: ${error.code || error.message}`);
-    if (error.code === 'EBUSY' || error.code === 'EPERM') console.log(paint('2', '        a running MyWorkForce, its data service or an editor may still hold it; close it and run again'));
+    if (error.code === 'EBUSY' || error.code === 'EPERM') console.log(paint('2', '        a running MyWorkspace, its data service or an editor may still hold it; close it and run again'));
   }
 }
 

@@ -1,11 +1,13 @@
 import { isDesktop, readTextFile, workspaceFile, writeTextFile } from './native.js';
 
-const KEY = 'myworkforce-workspace';
+const KEY = 'myworkspace-workspace';
+// The browser database of the program's earlier name (MyWorkForce), read when the new one has nothing yet.
+const LEGACY_DB = 'myworkforce';
 
-function database() {
+function database(name = 'myworkspace') {
   return new Promise((resolve, reject) => {
     if (!globalThis.indexedDB) { reject(new Error('no-idb')); return; }
-    const request = indexedDB.open('myworkforce', 1);
+    const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => request.result.createObjectStore('kv');
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -13,9 +15,14 @@ function database() {
 }
 
 async function idbGet() {
-  const db = await database();
+  const saved = await idbRead(await database(), KEY);
+  if (saved) return saved;
+  try { return await idbRead(await database(LEGACY_DB), 'myworkforce-workspace'); } catch { return null; }
+}
+
+function idbRead(db, key) {
   return new Promise((resolve, reject) => {
-    const request = db.transaction('kv').objectStore('kv').get(KEY);
+    const request = db.transaction('kv').objectStore('kv').get(key);
     request.onsuccess = () => resolve(request.result || null);
     request.onerror = () => reject(request.error);
   });

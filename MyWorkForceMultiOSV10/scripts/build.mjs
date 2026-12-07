@@ -1,9 +1,9 @@
-// Builds the MyWorkForce installers with the Tauri bundler, collects them in release/ and copies them to the
+// Builds the MyWorkspace installers with the Tauri bundler, collects them in release/ and copies them to the
 // project root where they are easy to find.
 //
-//   node scripts/build.mjs win     → MyWorkForce-Setup-<version>.exe (NSIS)
-//   node scripts/build.mjs mac     → MyWorkForce-<version>-<arch>.dmg
-//   node scripts/build.mjs linux   → MyWorkForce-<version>-<arch>.deb / .rpm / .AppImage
+//   node scripts/build.mjs win     → MyWorkspace-Setup-<version>.exe (NSIS)
+//   node scripts/build.mjs mac     → MyWorkspace-<version>-<arch>.dmg
+//   node scripts/build.mjs linux   → MyWorkspace-<version>-<arch>.deb / .rpm / .AppImage
 //   node scripts/build.mjs all     → everything this OS can build
 //
 // The data service (Node + server.cjs in src-tauri/runtime/) and the web pages are made by tauri.conf.json's
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const name = 'MyWorkForce';
+const name = 'MyWorkspace';
 const host = { win32: 'win', darwin: 'mac', linux: 'linux' }[process.platform];
 
 const targets = {
@@ -35,8 +35,8 @@ if (requested !== host) {
   process.exit(1);
 }
 
-// A copy started from this folder keeps target/release/MyWorkForce.exe locked on Windows.
-// Only that one is stopped; an installed MyWorkForce keeps running.
+// A copy started from this folder keeps target/release/MyWorkspace.exe locked on Windows.
+// Only that one is stopped; an installed MyWorkspace keeps running.
 if (process.platform === 'win32') {
   const script = `Get-Process -Name '${name}' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${root.replace(/'/g, "''")}', 'OrdinalIgnoreCase') } | Stop-Process -Force`;
   spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { stdio: 'ignore' });
@@ -65,7 +65,7 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 // The page is embedded in the program when Rust compiles. If dist/ was being rebuilt at that moment,
 // the program has no page and is no use: every dist/assets file must be in the binary.
 const releaseDir = path.join(root, 'src-tauri', 'target', 'release');
-const binary = [`${name}.exe`, name, 'myworkforce.exe', 'myworkforce']
+const binary = [`${name}.exe`, name, 'myworkspace.exe', 'myworkspace']
   .map((file) => path.join(releaseDir, file))
   .filter((file) => fs.existsSync(file))
   .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];

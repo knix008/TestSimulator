@@ -146,7 +146,7 @@ export function renderMenubar(ctx) {
     item('go', 'bolt', L('확장', 'Extensions'), 'data-view="extensions"'),
     item('go', 'list', L('감사 로그', 'Audit log'), 'data-view="audit"'),
   ].join('') : '';
-  return `<div class="app-brand" data-window-drag><img class="app-brand-icon" src="./icon.png" alt="" data-window-drag><span class="app-brand-name" data-window-drag>MyWorkForce</span><span class="app-brand-version" data-window-drag>v${esc(ctx.version)}</span></div>
+  return `<div class="app-brand" data-window-drag><img class="app-brand-icon" src="./icon.png" alt="" data-window-drag><span class="app-brand-name" data-window-drag>MyWorkspace</span><span class="app-brand-version" data-window-drag>v${esc(ctx.version)}</span></div>
     <button type="button" class="menubar-item menubar-home${homeOn ? ' current' : ''}" data-action="menubar-home" aria-pressed="${homeOn ? 'true' : 'false'}" ${signedIn ? '' : 'disabled'} title="${esc(signedIn ? L('시작 화면을 열고, 다시 누르면 작업 공간으로 돌아갑니다.', 'Opens the start page. Press again to return to the workspace.') : L('로그인한 뒤에 시작 화면과 작업 공간을 오갈 수 있습니다.', 'Sign in before switching between the start page and the workspace.'))} Ctrl+Shift+H">${icon('spark')}<span>${L('시작', 'Start')}</span></button>
     <span class="menubar-cluster">
     ${menu(ctx, 'file', L('파일', 'File'), 'folder', file)}
@@ -232,14 +232,34 @@ export function renderToolbar(ctx) {
   });
   const unread = (ctx.project ? ctx.project.notifications.filter((item) => item.userId === ctx.user?.id && !item.read).length : 0)
     + (ctx.ws.inbox || []).filter((item) => item.userId === ctx.user?.id && !item.read).length;
+  // Icon buttons in groups: make, file, history, find, the open project's screens; the person's own on the right.
+  const tool = (action, glyph, ko, en, { keys = '', attrs = '', on = false, off = false } = {}) => {
+    const label = L(ko, en);
+    return `<button type="button" class="tool-button${on ? ' active' : ''}" data-action="${action}" ${attrs} title="${esc(label)}${keys ? ` · ${keys}` : ''}" aria-label="${esc(label)}" ${off ? 'disabled' : ''}>${icon(glyph)}</button>`;
+  };
+  const views = ctx.project ? projectViews(ctx.project) : new Set();
+  const screens = [['board', 'board', '보드', 'Board'], ['backlog', 'backlog', '백로그', 'Backlog'], ['issues', 'issues', '이슈 목록', 'Issues'], ['schedule', 'calendar', '일정 계획', 'Schedule'], ['reports', 'chart', '보고서', 'Reports']]
+    .filter(([id]) => views.has(id))
+    .map(([id, glyph, ko, en]) => tool('go', glyph, ko, en, { attrs: `data-view="${id}"`, on: ctx.ui.view === id })).join('');
+  const history = ctx.history || { undo: 0, redo: 0 };
   return `<div class="toolbar-inner">
-      <select data-choose="project" title="${esc(L('과제', 'Project'))}">${options(projects, ctx.ws.activeProjectId, L('과제 없음', 'No project'))}</select>
-      <label class="quick-search" title="Ctrl+F">${icon('search')}<input id="quick-search" value="${esc(ctx.ui.quick || '')}" placeholder="${esc(L('검색 또는 WQL', 'Search or WQL'))}"></label>
-      <button type="button" class="tool-button${ctx.ui.view === 'search' ? ' active' : ''}" data-action="open-search" title="${esc(L('전체 검색', 'Search everything'))} · Ctrl+Shift+F" aria-label="${esc(L('전체 검색', 'Search everything'))}">${icon('search')}</button>
-      <button type="button" class="tool-button" data-action="command-palette" title="${esc(L('이슈로 이동', 'Go to an issue'))} · Ctrl+K" aria-label="${esc(L('이슈로 이동', 'Go to an issue'))}">${icon('bolt')}</button>
+      <select class="tool-project" data-choose="project" title="${esc(L('과제', 'Project'))}">${options(projects, ctx.ws.activeProjectId, L('과제 없음', 'No project'))}</select>
       <span class="tool-sep"></span>
-      <button type="button" class="tool-button" data-action="print" title="${esc(L('인쇄', 'Print'))} · Ctrl+P" aria-label="${esc(L('인쇄', 'Print'))}">${icon('printer')}</button>
-      <button type="button" class="tool-button" data-action="new-issue" title="${esc(L('새 이슈', 'New issue'))} · Ctrl+N" aria-label="${esc(L('새 이슈', 'New issue'))}">${icon('plus')}</button>
+      ${tool('new-project', 'folder', '새 과제', 'New project')}
+      ${tool('new-issue', 'plus', '새 이슈', 'New issue', { keys: 'Ctrl+N' })}
+      ${tool('new-doc', 'file', '새 문서', 'New document')}
+      <span class="tool-sep"></span>
+      ${tool('save-file', 'save', '파일로 저장', 'Save to a file', { keys: 'Ctrl+S' })}
+      ${tool('export-view', 'download', '내보내기', 'Export', { keys: 'Ctrl+Shift+E' })}
+      ${tool('print', 'printer', '인쇄', 'Print', { keys: 'Ctrl+P' })}
+      <span class="tool-sep"></span>
+      ${tool('undo', 'undo', '실행 취소', 'Undo', { keys: 'Ctrl+Z', off: !history.undo })}
+      ${tool('redo', 'redo', '다시 실행', 'Redo', { keys: 'Ctrl+Y', off: !history.redo })}
+      <span class="tool-sep"></span>
+      <label class="quick-search" title="Ctrl+F">${icon('search')}<input id="quick-search" value="${esc(ctx.ui.quick || '')}" placeholder="${esc(L('검색 또는 WQL', 'Search or WQL'))}"></label>
+      ${tool('open-search', 'search', '전체 검색', 'Search everything', { keys: 'Ctrl+Shift+F', on: ctx.ui.view === 'search' })}
+      ${tool('command-palette', 'bolt', '이슈로 이동', 'Go to an issue', { keys: 'Ctrl+K' })}
+      ${screens ? `<span class="tool-sep"></span>${screens}` : ''}
       <span class="grow"></span>
       <button type="button" class="tool-button" data-action="go" data-view="notifications" title="${esc(L('알림', 'Notifications'))}" aria-label="${esc(L('알림', 'Notifications'))}">${icon('bell')}${unread ? `<i class="dot">${unread}</i>` : ''}</button>
       <button type="button" class="tool-button" data-action="open-talk" title="${esc(L('대화방 열기', 'Open Chatting'))}" aria-label="${esc(L('대화방', 'Chatting'))}">${icon('comment')}</button>
@@ -315,6 +335,7 @@ function workspaceNav(ctx) {
       <button type="button" class="nav-sub-caret" data-action="toggle-workspace" data-id="${esc(space.id)}" aria-expanded="${open ? 'true' : 'false'}" title="${esc(open ? L('접기', 'Collapse') : L('펼치기', 'Expand'))}">${icon(open ? 'chevronDown' : 'chevronRight')}</button>
       <button type="button" class="nav-sub-open" data-action="open-workspace" data-id="${esc(space.id)}" title="${esc(space.name)}"><span class="ws-badge">${esc(mark)}</span><span class="nav-sub-name">${esc(space.name)}</span><small>${count}</small></button>
       <button type="button" class="nav-sub-add" data-action="add-page" data-space="${esc(space.id)}" title="${esc(L('이 작업 공간에 새 페이지', 'New page in this workspace'))}" aria-label="${esc(L('새 페이지', 'New page'))}">${icon('plus')}</button>
+      ${isWorkspaceAdmin(ctx.user) || space.authorId === ctx.user?.id ? `<button type="button" class="nav-sub-add nav-sub-delete" data-action="delete-workspace" data-id="${esc(space.id)}" title="${esc(L('이 작업 공간 삭제', 'Delete this workspace'))}" aria-label="${esc(L('작업 공간 삭제', 'Delete the workspace'))}">${icon('trash')}</button>` : ''}
     </div>`;
     return row + (open ? `<div class="nav-ws-tree">${workspacePageTree(ctx, space, openPage)}</div>` : '');
   }).join('');
@@ -352,7 +373,7 @@ export function renderStatus(ctx) {
   const count = project ? project.issues.length : 0;
   const hint = ctx.ui.queryError ? L('질의 문법을 확인하세요.', 'Check the query syntax.') : (project ? L(`${count}개 이슈`, `${count} issues`) : L('과제를 여세요.', 'Open a project.'));
   const where = ctx.ui.connection?.engine || (ctx.ui.path ? ctx.ui.path.split(/[/\\]/).pop() : L('데이터베이스에 연결', 'Connect a database'));
-  return `<span>${hint}</span><span class="grow"></span><span>${esc(project ? `${project.key} · ${nameOf(PROJECT_TYPES.find((type) => type.id === project.type))}` : '')}</span><span class="tool-sep"></span><span>${ctx.user ? avatar(ctx.user) : ''}${esc(ctx.user?.name || '')}</span><span>${esc(where)}</span>`;
+  return `<span>${hint}</span><span class="grow"></span><span>${esc(project ? `${project.key} · ${nameOf(PROJECT_TYPES.find((type) => type.id === project.type))}` : '')}</span><span class="tool-sep"></span><span class="status-user">${ctx.user ? avatar(ctx.user) : ''}${esc(ctx.user?.name || '')}</span><span>${esc(where)}</span>`;
 }
 
 export function aboutDialog(ctx) {
@@ -380,7 +401,7 @@ export function aboutDialog(ctx) {
       <div class="about-top">
         <img class="about-icon" src="./icon.png" alt="">
         <div class="about-text">
-          <div class="about-name">MyWorkForce <span class="about-version">v${esc(version)}</span></div>
+          <div class="about-name">MyWorkspace <span class="about-version">v${esc(version)}</span></div>
           <div class="about-tagline">${esc(L('작업, 계획, 지식, 문서를 한곳에서', 'Work, planning, knowledge and documents in one place'))}</div>
           <p class="about-description">${esc(description)}</p>
         </div>
@@ -636,6 +657,13 @@ export function renderModal(ctx) {
       row(L('끝', 'End'), '<input name="end" type="date" required>'),
     ].join(''), L('만들기', 'Create'), 'play');
   }
+  if (modal.kind === 'move-issue' && project) {
+    const issue = project.issues.find((item) => item.id === modal.id);
+    const targets = (ctx.ws.projects || []).filter((item) => item.id !== project.id && !item.archived);
+    return dialog(L('다른 과제로 옮기기', 'Move to another project'), `<p>${esc(issue ? `${issue.key} ${issue.summary}` : '')}</p>
+      ${targets.length ? row(L('옮길 과제', 'To project'), `<select name="target">${targets.map((item) => `<option value="${esc(item.id)}">${esc(item.key)} · ${esc(item.name)}</option>`).join('')}</select>`) : `<p class="muted">${L('옮길 수 있는 다른 과제가 없습니다.', 'There is no other project to move to.')}</p>`}
+      <p class="muted">${L('새 키를 받고, 하위 작업도 함께 옮겨집니다. 스프린트·버전·구성 요소는 비워집니다.', 'It gets a new key and its sub-tasks go with it. Sprint, versions and components are cleared.')}</p>`, L('옮기기', 'Move'), 'move');
+  }
   if (modal.kind === 'complete' && project) {
     const futures = project.sprints.filter((sprint) => sprint.state === 'future');
     return dialog(L('스프린트 완료', 'Complete sprint'), `<p>${L('끝내지 못한 이슈를 어디로 보낼까요?', 'Where should unfinished issues go?')}</p>
@@ -775,7 +803,10 @@ export function renderContext(ctx) {
       item('open-article', 'book', L('열기', 'Open'), `${id} data-space="${esc(page.spaceId)}"`),
       canEdit && (page.kind || 'page') === 'page' ? item('add-child', 'plus', L('하위 페이지 만들기', 'New child page'), id) : '',
       item('copy-page', 'copy', L('복사본 만들기', 'Make a copy'), id),
-      item('export-page', 'download', L('HTML로 내보내기', 'Export as HTML'), `${id} data-format="html"`),
+      '<div class="sep"></div>',
+      item('print-target', 'printer', L('인쇄…', 'Print…'), `data-kind="page" ${id}`),
+      item('export-target', 'download', L('내보내기…', 'Export…'), `data-kind="page" ${id}`),
+      item('export-page', 'file', L('HTML로 바로 내보내기', 'Export as HTML now'), `${id} data-format="html"`),
       canEdit ? '<div class="sep"></div>' : '',
       canEdit ? item('delete-article', 'trash', L('휴지통으로 삭제', 'Move to the trash'), `${id} class="danger"`) : '',
     ].join('');
@@ -789,6 +820,9 @@ export function renderContext(ctx) {
       item('open-workspace', 'layers', L('열기', 'Open'), id),
       item('add-page', 'plus', L('새 페이지', 'New page'), `data-space="${esc(space.id)}"`),
       item('edit-workspace', 'settings', L('속성', 'Properties'), id),
+      '<div class="sep"></div>',
+      item('print-target', 'printer', L('인쇄…', 'Print…'), `data-kind="workspace" ${id}`),
+      item('export-target', 'download', L('내보내기…', 'Export…'), `data-kind="workspace" ${id}`),
       manage ? '<div class="sep"></div>' : '',
       manage ? item('delete-workspace', 'trash', L('작업 공간 삭제', 'Delete the workspace'), `${id} class="danger"`) : '',
     ].join('');
@@ -818,18 +852,48 @@ export function renderContext(ctx) {
     ].join('');
   }
   if (menu.kind === 'file') {
-    return bar + item('download-file', 'download', L('다운로드', 'Download'), `data-file="${esc(menu.id || '')}" data-name="${esc(menu.name || '')}" data-src="${esc(menu.src || '')}"`);
+    return bar + [
+      item('download-file', 'download', L('다운로드', 'Download'), `data-file="${esc(menu.id || '')}" data-name="${esc(menu.name || '')}" data-src="${esc(menu.src || '')}"`),
+      '<div class="sep"></div>',
+      item('print', 'printer', L('인쇄…', 'Print…')),
+      item('export-view', 'download', L('내보내기…', 'Export…')),
+    ].join('');
+  }
+  // Inside the text being written: editing, then print and export of the page or document.
+  if (menu.kind === 'writing') {
+    return bar + [
+      item('edit-command', 'undo', L('실행 취소', 'Undo'), 'data-id="undo"'),
+      item('edit-command', 'redo', L('다시 실행', 'Redo'), 'data-id="redo"'),
+      '<div class="sep"></div>',
+      item('edit-command', 'close', L('잘라내기', 'Cut'), `data-id="cut" ${menu.selected ? '' : 'disabled'}`),
+      item('edit-command', 'copy', L('복사', 'Copy'), `data-id="copy" ${menu.selected ? '' : 'disabled'}`),
+      item('edit-command', 'file', L('붙여넣기', 'Paste'), 'data-id="paste"'),
+      item('edit-command', 'check', L('모두 선택', 'Select all'), 'data-id="selectAll"'),
+      '<div class="sep"></div>',
+      item('print', 'printer', L('인쇄…', 'Print…')),
+      item('export-view', 'download', L('내보내기…', 'Export…')),
+    ].join('');
   }
   if (menu.kind === 'issue') {
     return bar + [
       item('open-issue', 'issues', L('열기', 'Open'), `data-id="${esc(menu.id)}"`),
       item('clone-issue', 'copy', L('복제', 'Clone')),
       item('toggle-watch', 'eye', L('관찰', 'Watch')),
+      item('toggle-vote', 'flag', L('투표', 'Vote')),
+      item('move-issue', 'move', L('다른 과제로 옮기기…', 'Move to another project…')),
+      '<div class="sep"></div>',
+      item('print-target', 'printer', L('이슈 인쇄…', 'Print the issue…'), `data-kind="issue" data-id="${esc(menu.id)}"`),
+      item('export-target', 'download', L('이슈 내보내기…', 'Export the issue…'), `data-kind="issue" data-id="${esc(menu.id)}"`),
+      item('print', 'printer', L('이 화면 인쇄…', 'Print this screen…')),
+      item('export-view', 'download', L('이 화면 내보내기…', 'Export this screen…')),
       '<div class="sep"></div>',
       item('delete-issue', 'trash', L('삭제', 'Delete')),
     ].join('');
   }
   return bar + [
+    item('print', 'printer', L('인쇄…', 'Print…')),
+    item('export-view', 'download', L('내보내기…', 'Export…')),
+    '<div class="sep"></div>',
     item('menubar-home', 'spark', L('시작', 'Start')),
     item('new-issue', 'plus', L('새 이슈', 'New issue')),
     item('new-project', 'folder', L('새 과제', 'New project')),

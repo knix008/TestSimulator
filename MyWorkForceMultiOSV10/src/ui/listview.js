@@ -46,6 +46,9 @@ export function renderListView({ id, columns, rows, state = {}, empty = '', rowA
   const sort = state.sort || null;
   const list = sortedRows(rows, cols, sort);
   const total = cols.reduce((sum, column) => sum + column.width, 0);
+  // Until a column is resized the list fits its box (the default widths become shares of it), so it needs no
+  // sideways scrolling; once resized, the widths are the person's, in pixels.
+  const fitted = !Object.keys(state.widths || {}).length;
   const head = cols.map((column) => {
     const on = sort?.col === column.id;
     const aria = on ? (sort.dir === 'desc' ? 'descending' : 'ascending') : 'none';
@@ -54,8 +57,8 @@ export function renderListView({ id, columns, rows, state = {}, empty = '', rowA
   }).join('');
   const body = list.map((row) => `<tr ${rowAttrs(row)}${selected(row) ? ' class="selected" aria-selected="true"' : ''}>${cols.map((column) => `<td data-lv-col="${esc(column.id)}"${column.align === 'right' ? ' class="right"' : ''}>${column.html ? column.html(row) : esc(String((column.value ? column.value(row) : row[column.id]) ?? ''))}</td>`).join('')}</tr>`).join('');
   return `<div class="lv" data-lv="${esc(id)}">
-    <table class="lv-table" style="width:${total}px">
-      <colgroup>${cols.map((column) => `<col data-lv-col="${esc(column.id)}" style="width:${column.width}px">`).join('')}</colgroup>
+    <table class="lv-table" style="width:${fitted ? '100%' : `${total}px`}">
+      <colgroup>${cols.map((column) => `<col data-lv-col="${esc(column.id)}" style="width:${fitted ? `${((column.width / total) * 100).toFixed(2)}%` : `${column.width}px`}">`).join('')}</colgroup>
       <thead><tr>${head}</tr></thead>
       <tbody>${body}</tbody>
     </table>
@@ -101,6 +104,14 @@ export function bindListViews(store) {
 
   function startResize(event, box, id, table, col) {
     event.preventDefault();
+    // A list still fitted to its box (widths in %) turns into pixel widths as drawn, then this column changes.
+    if (String(table.style.width).endsWith('%')) {
+      for (const item of box.querySelectorAll('col[data-lv-col]')) {
+        const head = box.querySelector(`th[data-lv-col="${CSS.escape(item.dataset.lvCol)}"]`);
+        item.style.width = `${Math.round(head?.getBoundingClientRect().width || 140)}px`;
+      }
+      table.style.width = `${Math.round(table.getBoundingClientRect().width)}px`;
+    }
     const colEl = box.querySelector(`col[data-lv-col="${CSS.escape(col)}"]`);
     const startX = event.clientX;
     const startWidth = colEl.getBoundingClientRect().width || parseFloat(colEl.style.width) || 140;

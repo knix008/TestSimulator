@@ -1,3 +1,7 @@
+import { alreadyOpen, mergeWorkspace } from './domain/merge.js';
+import { FILE_LIMIT, attachFiles, projectFiles, removeFile } from './domain/attach.js';
+import { parseRef } from './ui/files.js';
+import { weekStartKey } from './domain/week.js';
 import guideEn from '../UsersGuide.en.md?raw';
 import guideKo from '../UsersGuide.md?raw';
 import wqlEn from '../docs/WQL.en.md?raw';
@@ -51,16 +55,17 @@ import { calendarOf, moduleOn } from './domain/services.js';
 import { parseCsvTable, parseXml } from './domain/requirements.js';
 import { addColumn, addPage, addRow, addShape, addSpace, attachPage, commentPage, copyPage, deletePageComment, canEditPage, canReadPage, deleteSpace, editPageComment, pageDescendants, resolvePageComment, updateSpace, expandPage, likePage, markEditing, movePage, pageByShare, purgePage, removePageFile, removeShape, restorePage, restoreTrashed, setPageAccess, setPageStatus, shareLink, updatePage, watchPage } from './domain/wiki.js';
 import { addArticle, addCalendar, addToken, addWebhook, authorizationUrl, csvIssueRows, decideApproval, deleteArticle, deleteToken, deleteWebhook, openApproval } from './domain/services.js';
-import { loadSettings, PANEL_MAX, PANEL_MIN, rememberPath, saveSettings } from './domain/settings.js';
+import { backgroundPace, backgroundSpeed, backgroundTransparency, loadSettings, PANEL_MAX, PANEL_MIN, rememberPath, saveSettings } from './domain/settings.js';
 import {
   addAttachment, addComment, addComponent, addField, addGadget, addGroup, setLogin, addLink, addRule, addStatus, addTransition,
   addUser, addVersion, deleteUser, addWorklog, blankWorkspace, cloneIssue, completeSprint, createIssue, createSprint, deleteComment, ensureAdmin, updateProfile,
   canDeleteProject, deleteFilter, deleteIssue, deleteProject, deleteRule, deleteWorklog, findIssue, markAllRead, markRead, mergeProject, newProject,
   projectDocument, rankIssues, readDocument,   releaseVersion, removeAttachment, removeField, removeGadget, removeLink,
   removeStatus, removeTransition, saveFilter, setAdmin, setArchived, setCustomField, setMember, setUserActive,
-  startSprint, toggleGroupUser, toggleWatch, transitionGate, updateIssue, updateSprint, updateProject, upgradeWorkspace, userByAccount, workspaceDocument,
+  startSprint, toggleGroupUser, toggleVote, moveIssue, toggleWatch, transitionGate, updateIssue, updateSprint, updateProject, upgradeWorkspace, userByAccount, workspaceDocument,
 } from './domain/store.js';
-import { writingExport } from './domain/markdown.js';
+import { toggleTask, writingEmbed, writingExport } from './domain/markdown.js';
+import { bindImageEditing, rangeAtPoint, updateMarkdownImage } from './ui/imageedit.js';
 import { fromDateInput, parseDuration, uid } from './domain/util.js';
 import { auditLog, encryptionKey, testConnection } from './platform/data.js';
 import { closeThisWindow, openToolWindow } from './platform/native.js';
@@ -145,6 +150,9 @@ const ERRORS = {
   'duplicate-team': ['같은 이름의 팀이 있습니다.', 'A team with that name already exists.'],
   'team-has-projects': ['과제가 있는 팀은 삭제할 수 없습니다. 과제를 다른 팀으로 옮기거나 삭제하세요.', 'A team with projects cannot be deleted. Move or delete its projects first.'],
   'team-last': ['마지막 팀은 삭제할 수 없습니다.', 'The last team cannot be deleted.'],
+  'vote-own': ['자기가 보고한 이슈에는 투표할 수 없습니다.', 'You cannot vote for an issue you reported.'],
+  'same-project': ['같은 과제로는 옮길 수 없습니다.', 'It is already in that project.'],
+  'move-subtask': ['하위 작업은 상위 이슈와 함께 옮겨집니다.', 'A sub-task moves with its parent issue.'],
   'method-required': ['관리 방법을 하나 이상 남겨 두세요.', 'Keep at least one management method.'],
   'lead-required': ['과제의 주 책임자는 책임자로 남아야 합니다. 과제 설정에서 책임자를 먼저 바꾸세요.', 'The main lead stays a lead. Change the lead in project settings first.'],
   'project-has-children': ['하위 과제가 있는 과제는 삭제할 수 없습니다. 하위 과제를 먼저 옮기거나 삭제하세요.', 'A project with sub-projects cannot be deleted. Move or delete its sub-projects first.'],
@@ -152,7 +160,7 @@ const ERRORS = {
   'database-create': ['데이터베이스를 만들지 못했습니다. 계정에 CREATE DATABASE 권한이 있는지 확인하세요.', 'The database could not be created. Check that the account may CREATE DATABASE.'],
   'database-name': ['데이터베이스 이름은 영문자, 숫자, _, -, $ 만 쓸 수 있습니다.', 'A database name may use letters, digits, _, - and $ only.'],
   schema: ['표를 만들지 못했습니다. 계정에 CREATE 권한이 있는지 확인하거나, SQL 스크립트를 DBA에게 전달하세요.', 'The tables could not be created. Check that the account may CREATE tables, or give the SQL script to your DBA.'],
-  'schema-newer': ['이 데이터베이스는 더 새 버전의 MyWorkForce가 만든 것입니다. 프로그램을 업데이트하세요.', 'A newer MyWorkForce made this database. Update the program.'],
+  'schema-newer': ['이 데이터베이스는 더 새 버전의 MyWorkspace가 만든 것입니다. 프로그램을 업데이트하세요.', 'A newer MyWorkspace made this database. Update the program.'],
   'mail-host': ['메일 서버 주소를 입력하세요.', 'Enter the mail server address.'],
   'mail-from': ['보내는 메일 주소를 입력하세요.', 'Enter the From address.'],
   'mail-to': ['받을 메일 주소를 입력하세요.', 'Enter the address that should receive the message.'],
@@ -243,7 +251,12 @@ function signInFailure(error) {
   for (const line of document.querySelectorAll('.login-error')) { line.style.animation = 'none'; void line.offsetWidth; line.style.animation = ''; }
   const box = document.querySelector('#modal [data-login] [name="password"]');
   if (box && error?.message !== 'service') { box.value = ''; if (!ui.loginLock) box.focus(); }
-  toast(ui.loginLock ? lockText() : ui.loginError);
+  // Told once: in the sign-in form's own line. A toast only when no sign-in form is on screen.
+  if (!visibleLoginLine()) toast(ui.loginLock ? lockText() : ui.loginError);
+}
+
+function visibleLoginLine() {
+  return [...document.querySelectorAll('.login-error')].some((line) => !line.hidden && line.getClientRects().length > 0);
 }
 
 function lockText() {
@@ -299,6 +312,24 @@ function readDataUrl(file) {
 
 /** Adds files to a page's file list (not into its text). Too-big files are named and skipped; the rest go in. */
 /** Files the project keeps itself (its Documents & files screen): several at once, by picking or dropping. */
+/**
+ * Files picked or dropped for one part of a project (issue, comment, schedule task, sprint, release — the
+ * data-ref of src/ui/files.js): read, then added in one change; too big a file is named and left out.
+ */
+async function attachRefFiles(refText, files) {
+  const ref = parseRef(refText);
+  const list = [...(files || [])];
+  if (!list.length || !ref.kind) return;
+  const tooBig = list.filter((file) => file.size > FILE_LIMIT);
+  const loaded = [];
+  for (const file of list.filter((item) => item.size <= FILE_LIMIT)) {
+    try { loaded.push({ name: file.name, mime: file.type, size: file.size, data: await readDataUrl(file) }); } catch (error) { fail(error); }
+  }
+  if (loaded.length) mutate(() => { attachFiles(ws, ref, loaded, actor()); });
+  if (tooBig.length) toast(`${message(new Error('attachment-big'))} ${tooBig.map((file) => file.name).join(', ')}`);
+  else if (loaded.length) toast(L(`파일 ${loaded.length}개를 첨부했습니다.`, `Attached ${loaded.length} file${loaded.length > 1 ? 's' : ''}.`));
+}
+
 async function attachProjectFiles(projectId, files) {
   const list = [...(files || [])];
   if (!list.length) return;
@@ -385,6 +416,70 @@ function openLinked(kind, refId) {
     ui.wsOpen = { ...(ui.wsOpen || {}), [space.id]: true };
     paint();
   }
+}
+
+/** The last caret in the page editor: where a picture picked from the toolbar goes. */
+let pageRange = null;
+
+/** A just-added file as the page editor shows it (a picture, or a link to the file). */
+function pageEmbedHtml(item) {
+  return renderMarkdown(writingEmbed(item), [item]).trim().replace(/^<p>/, '').replace(/<\/p>$/, '');
+}
+
+async function loadDropped(files) {
+  const list = [...(files || [])];
+  const tooBig = list.filter((file) => file.size > 700_000);
+  const loaded = [];
+  for (const file of list.filter((item) => item.size <= 700_000)) {
+    try { loaded.push({ name: file.name, mime: file.type, size: file.size, data: await readDataUrl(file) }); } catch (error) { fail(error); }
+  }
+  if (tooBig.length) toast(`${message(new Error('attachment-big'))} ${tooBig.map((file) => file.name).join(', ')}`);
+  return loaded;
+}
+
+/** Files dropped (or picked) into the page being written go in at that place: pictures as pictures. */
+async function insertPageFiles(pageId, files, range) {
+  const loaded = await loadDropped(files);
+  if (!loaded.length) return;
+  mutate(() => {
+    const doc = !ui.pageSource ? document.querySelector(`#page-doc[data-page="${CSS.escape(pageId)}"]`) : null;
+    const items = loaded.map((file) => attachPage(ws, pageId, file, actor(), { embed: !doc }));
+    if (!doc) return;
+    const html = items.map(pageEmbedHtml).join(' ');
+    if (range && doc.contains(range.startContainer)) {
+      range.deleteContents();
+      range.insertNode(range.createContextualFragment(html));
+    } else {
+      const para = document.createElement('p');
+      para.innerHTML = html;
+      doc.append(para);
+    }
+    ui.pageDraft = null;
+    updatePage(ws, pageId, { title: document.querySelector('#page-title')?.value, body: currentPageBody(), labels: document.querySelector('#page-labels')?.value }, actor());
+  });
+  toast(L(`파일 ${loaded.length}개를 넣었습니다.`, `Added ${loaded.length} file${loaded.length > 1 ? 's' : ''}.`));
+}
+
+/** Files dropped (or picked) into a document go in at the caret of its Markdown (else at the end). */
+async function insertDocFiles(docId, files) {
+  const loaded = await loadDropped(files);
+  if (!loaded.length) return;
+  const box = document.querySelector('#doc-body.doc-source');
+  const at = box ? box.selectionStart : null;
+  mutate(() => {
+    const doc = (ws.documents || []).find((item) => item.id === docId);
+    if (!doc) throw new Error('not-found');
+    let body = box ? box.value : doc.body || '';
+    const items = loaded.map((file) => attachDocument(ws, docId, file, actor(), { embed: false }));
+    const text = items.map(writingEmbed).join('\n');
+    if (at != null) {
+      const before = body.slice(0, at);
+      const lead = before && !before.endsWith('\n') ? '\n' : '';
+      body = `${before}${lead}${text}\n${body.slice(at)}`;
+    } else body = `${body}\n\n${text}\n`;
+    updateDocument(ws, docId, { body }, actor());
+  });
+  toast(L(`파일 ${loaded.length}개를 넣었습니다.`, `Added ${loaded.length} file${loaded.length > 1 ? 's' : ''}.`));
 }
 
 async function attachPageFiles(pageId, files, embed) {
@@ -866,7 +961,7 @@ function formatPage(format) {
     return;
   }
   doc.focus();
-  const block = { p: 'p', h1: 'h1', h2: 'h2', h3: 'h3', quote: 'blockquote', pre: 'pre' }[format];
+  const block = { p: 'p', h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', h5: 'h5', h6: 'h6', quote: 'blockquote', pre: 'pre' }[format];
   if (block) { document.execCommand('formatBlock', false, `<${block}>`); return; }
   const simple = { bold: 'bold', italic: 'italic', strike: 'strikeThrough', ul: 'insertUnorderedList', ol: 'insertOrderedList', hr: 'insertHorizontalRule', undo: 'undo', redo: 'redo' }[format];
   if (simple) { document.execCommand(simple, false, null); return; }
@@ -882,6 +977,43 @@ function formatPage(format) {
   }
   if (format === 'toc' || format === 'children') {
     document.execCommand('insertHTML', false, `<p>[[${format}]]</p>`);
+    return;
+  }
+  // Confluence-style blocks: a task, a panel (its kind chosen again by pressing again), a status label.
+  if (format === 'task') {
+    const text = String(getSelection() || '').replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch])) || L('할 일', 'To do');
+    document.execCommand('insertHTML', false, `<ul><li class="task-item" data-task="todo"><input type="checkbox" class="task-box">${text}</li></ul><p><br></p>`);
+    return;
+  }
+  if (format === 'panel') {
+    const sel = getSelection();
+    const inside = sel?.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)?.closest?.('#page-doc [data-panel]');
+    if (inside) {
+      // Pressing again inside a panel turns it to the next kind.
+      const kinds = ['info', 'note', 'tip', 'success', 'warning', 'error'];
+      const next = kinds[(kinds.indexOf(inside.dataset.panel) + 1) % kinds.length];
+      inside.className = `panel panel-${next}`;
+      inside.dataset.panel = next;
+      doc.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    const text = String(sel || '').replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch])) || L('알아 둘 내용', 'Something to know');
+    document.execCommand('insertHTML', false, `<div class="panel panel-info" data-panel="info"><div class="panel-body">${text}</div></div><p><br></p>`);
+    return;
+  }
+  if (format === 'status') {
+    const sel = getSelection();
+    const inside = sel?.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)?.closest?.('#page-doc [data-status]');
+    const colors = ['grey', 'blue', 'green', 'yellow', 'red', 'purple'];
+    if (inside) {
+      const next = colors[(colors.indexOf(inside.dataset.status) + 1) % colors.length];
+      inside.className = `lozenge lz-${next}`;
+      inside.dataset.status = next;
+      doc.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    const label = String(sel || '').replace(/[<>&{}|]/g, '').trim().slice(0, 40) || L('진행 중', 'In progress');
+    document.execCommand('insertHTML', false, `<span class="lozenge lz-blue" data-status="blue">${label}</span>&nbsp;`);
     return;
   }
   if (format === 'issue') {
@@ -1520,16 +1652,26 @@ async function openExample(id, confirmed = false) {
   try {
     await ensureStore();
     await assertUnlocked();
-    if (!confirmed && !ws.projects.length) {
+    // An example joins the projects already there (the start page then lists them all); only an empty
+    // workspace is replaced by it.
+    const example = upgradeWorkspace(exampleWorkspace(id, Date.now(), getLanguage()));
+    let base = ws.projects.length ? ws : null;
+    if (!base) {
       const loaded = await loadWorkspace();
-      if (loaded.workspace?.projects?.length) {
-        ui.connecting = false;
-        ui.pendingExample = id;
-        confirm(L('데이터베이스에 있는 작업 공간을 이 예제로 바꿀까요?', 'Replace the workspace in the database with this example?'), 'open-example');
-        return;
-      }
+      if (loaded.workspace?.projects?.length) base = upgradeWorkspace(loaded.workspace);
     }
-    ws = replaceWorkspace(upgradeWorkspace(exampleWorkspace(id, Date.now(), getLanguage())));
+    if (base && alreadyOpen(base, example)) {
+      ws = base;
+      const same = ws.projects.find((project) => project.key === example.projects[0].key && project.name === example.projects[0].name);
+      if (same) ws.activeProjectId = same.id;
+    } else if (base) {
+      if (!isWorkspaceAdmin(base.users.find((user) => user.id === actor()))) throw new Error('permission');
+      const added = mergeWorkspace(base, example, { meId: ui.loginUser });
+      ws = upgradeWorkspace(base);
+      if (added[0]) ws.activeProjectId = added[0];
+    } else {
+      ws = replaceWorkspace(example);
+    }
     ui.ready = true;
     ui.opened = true;
     ui.returnView = '';
@@ -1542,7 +1684,7 @@ async function openExample(id, confirmed = false) {
     redo = [];
     scheduleSave();
     paint();
-    const name = ws.projects[0]?.name || id;
+    const name = (ws.projects.find((project) => project.id === ws.activeProjectId) || ws.projects[0])?.name || id;
     toast(L(`${name} 예제를 열었습니다.`, `Opened the ${name} example.`));
   } catch (error) {
     ui.connecting = false;
@@ -1615,6 +1757,8 @@ function context() {
   const wqlDoc = getLanguage() === 'en' ? wqlEn : wqlKo;
   return {
     ws, ui, settings, project: current, user: active, desktop: isDesktop(), version: VERSION, now: Date.now(),
+    // How many steps Undo and Redo can take (the toolbar greys them out at none).
+    history: { undo: undo.length, redo: redo.length },
     guide: ui.help === 'wql' ? wqlDoc : guideDoc,
     userGuide: guideDoc,
     wql: wqlDoc,
@@ -1691,7 +1835,7 @@ const TOOL_TITLES = { print: ['인쇄', 'Print'], settings: ['설정', 'Settings
 /** Opens a tool window of its own: print, settings or about. */
 function openTool(kind) {
   const [ko, en] = TOOL_TITLES[kind] || [kind, kind];
-  return openToolWindow(kind, getLanguage() === 'en' ? 'en' : 'ko', `MyWorkForce — ${L(ko, en)}`).catch((error) => toast(message(error)));
+  return openToolWindow(kind, getLanguage() === 'en' ? 'en' : 'ko', `MyWorkspace — ${L(ko, en)}`).catch((error) => toast(message(error)));
 }
 
 /** The screen's content without its buttons and inputs: what a print of "this screen" shows. */
@@ -1717,6 +1861,30 @@ function printableView() {
  * (its own window) lays it out on paper, with the printer, page setup and a preview.
  */
 function printCurrent() {
+  const { title, subtitle, html } = currentContent();
+  try {
+    localStorage.setItem(PRINT_CONTENT_KEY, JSON.stringify({ title, subtitle, html, at: Date.now(), lang: getLanguage() }));
+  } catch {
+    toast(L('인쇄할 내용이 너무 큽니다.', 'The content is too large to print.'));
+    return;
+  }
+  openTool('print');
+}
+
+/** Screens with an export of their own (a drawing and tables, export/views.js); the rest export what they show. */
+const OWN_EXPORT = new Set(['schedule', 'board', 'backlog', 'planner', 'issues', 'trace', 'requirements']);
+
+/** What "Export" writes for the screen in view: its own export, or the content as printed. */
+function exportSpec(exportFor, screenDoc) {
+  if (OWN_EXPORT.has(ui.view) && !(ui.view === 'documents' && ui.docId)) {
+    const ctx = context();
+    return exportFor({ ws, project: ctx.project, ui, user: ctx.user, now: Date.now(), lang: getLanguage(), weekStart: settings.weekStart, projectIds: participatingProjects(ws, actor()).map((item) => item.id) }, ui.view);
+  }
+  return screenDoc(currentContent());
+}
+
+/** The finished content of what is in view: the document or page being written, else the screen itself. */
+function currentContent() {
   let title = '';
   let subtitle = '';
   let html = '';
@@ -1736,17 +1904,11 @@ function printCurrent() {
     }
   }
   if (!html) {
-    title = document.querySelector('#view .page-head h1, #view h1, #view h2')?.textContent?.trim() || 'MyWorkForce';
+    title = document.querySelector('#view .page-head h1, #view h1, #view h2')?.textContent?.trim() || 'MyWorkspace';
     subtitle = project()?.name || '';
     html = printableView();
   }
-  try {
-    localStorage.setItem(PRINT_CONTENT_KEY, JSON.stringify({ title, subtitle, html, at: Date.now(), lang: getLanguage() }));
-  } catch {
-    toast(L('인쇄할 내용이 너무 큽니다.', 'The content is too large to print.'));
-    return;
-  }
-  openTool('print');
+  return { title, subtitle, html };
 }
 
 /** Opens a document in a tab of its own (or brings its tab forward). */
@@ -1797,7 +1959,7 @@ function presentDocument(kind) {
   const lang = getLanguage() === 'en' ? 'en' : 'ko';
   ui.context = null;
   if (isDesktop()) {
-    openDocWindow(kind, lang, `MyWorkForce — ${L(DOC_KINDS[kind].ko, DOC_KINDS[kind].en)}`).catch(() => showReading(kind));
+    openDocWindow(kind, lang, `MyWorkspace — ${L(DOC_KINDS[kind].ko, DOC_KINDS[kind].en)}`).catch(() => showReading(kind));
     return;
   }
   if (!openDocument(kind)) showReading(kind);
@@ -1849,14 +2011,21 @@ function markBackgroundChip() {
   });
 }
 
+/** The start background shows through by the chosen transparency (Settings → Start page, or the start page). */
+function applyBackgroundTransparency() {
+  const canvas = document.querySelector('.start-bg');
+  if (canvas) canvas.style.opacity = String((100 - backgroundTransparency(settings.backgroundTransparency)) / 100);
+}
+
 function syncStartBackground() {
+  applyBackgroundTransparency();
   stopStartBackground();
   const canvas = document.querySelector('.start-bg');
   if (!canvas || ui.ready) return;
   settings.background = knownBackground(settings.background);
   startBackground = new WorkBackground(canvas, {
     colors: backgroundColors,
-    speed: () => (Number(settings.backgroundSpeed) || 0) / 100,
+    speed: () => backgroundPace(settings.backgroundSpeed),
     kind: settings.background,
   });
   startBackground.start();
@@ -1988,7 +2157,7 @@ function bindPanelSplitters() {
 function paint() {
   if (windowMode === 'settings') ui.view = 'settings';
   rememberScreen();
-  if (windowMode === 'settings') queueMicrotask(() => { document.title = `MyWorkForce — ${L('설정', 'Settings')}`; });
+  if (windowMode === 'settings') queueMicrotask(() => { document.title = `MyWorkspace — ${L('설정', 'Settings')}`; });
   const ctx = context();
   const app = document.querySelector('#app');
   applyPanelWidths();
@@ -2014,7 +2183,7 @@ function paint() {
     }
     document.querySelector('#right').innerHTML = '';
     document.querySelector('#statusbar').innerHTML = `<span>${L('회사', 'Company')}</span><span class="grow"></span><span>${L('로그인하면 같은 회사의 과제와 문서를 함께 씁니다.', 'Sign in to share this company\'s projects and documents.')}</span>`;
-    document.title = 'MyWorkForce';
+    document.title = 'MyWorkspace';
     paintModal(ctx);
     paintCoach();
     paintContext(ctx);
@@ -2079,7 +2248,7 @@ function paint() {
   paintModal(ctx);
   paintCoach();
   paintContext(ctx);
-  document.title = ctx.project ? `MyWorkForce — ${ctx.project.name}` : 'MyWorkForce';
+  document.title = ctx.project ? `MyWorkspace — ${ctx.project.name}` : 'MyWorkspace';
 }
 
 function paintModal(ctx) {
@@ -2365,9 +2534,8 @@ async function saveExportFiles(files) {
 
 /** Exports the screen: HTML, Markdown (pictures embedded or linked), PDF, Word, Excel, or the picture itself. */
 async function runExport(opts) {
-  const [{ exportDocument }, { encodeCanvas, imageMime, svgToCanvas }, { exportFor, fileBase }] = await loadExport();
-  const ctx = context();
-  const spec = exportFor({ ws, project: ctx.project, ui, user: ctx.user, now: Date.now(), lang: getLanguage(), projectIds: participatingProjects(ws, actor()).map((item) => item.id) }, opts.view);
+  const [{ exportDocument }, { encodeCanvas, imageMime, svgToCanvas }, { exportFor, fileBase, screenDoc }] = await loadExport();
+  const spec = exportSpec(exportFor, screenDoc);
   const base = fileBase(spec.title);
   const format = opts.format || 'pdf';
   const imageFormat = opts.image || 'png';
@@ -2599,6 +2767,18 @@ function submitModal(form) {
       completeSprint(ws, current.id, modal.id, value('dest') || 'backlog', actor());
       return;
     }
+    if (modal.kind === 'move-issue') {
+      const target = value('target');
+      if (!target) return;
+      const moved = moveIssue(ws, current.id, modal.id, target, actor());
+      ws.activeProjectId = target;
+      ui.issueId = moved.id;
+      ui.view = 'issue';
+      ui.boardId = null;
+      ui.selected = [];
+      toast(L(`${moved.key}(으)로 옮겼습니다.`, `Moved: now ${moved.key}.`));
+      return;
+    }
     if (modal.kind === 'status') { addStatus(ws, current.id, { name: value('name'), category: value('category') }, actor()); return; }
     if (modal.kind === 'transition') {
       addTransition(ws, current.id, {
@@ -2674,7 +2854,7 @@ function findStoredFile(id) {
   const lists = [
     ...(ws.articles || []).flatMap((page) => page.attachments || []),
     ...(ws.documents || []).flatMap((doc) => doc.attachments || []),
-    ...(ws.projects || []).flatMap((project) => (project.issues || []).flatMap((issue) => issue.attachments || [])),
+    ...(ws.projects || []).flatMap((project) => projectFiles(project)),
   ];
   return lists.find((item) => item.id === id) || null;
 }
@@ -2760,6 +2940,12 @@ function runConfirmed() {
     });
     return;
   }
+  if (modal.action === 'bulk-delete') {
+    const current = project();
+    const ids = [...ui.selected];
+    if (current && mutate(() => { for (const id of ids) if (current.issues.some((item) => item.id === id)) deleteIssue(ws, current.id, id, actor()); })) { ui.selected = []; paint(); }
+    return;
+  }
   if (modal.action === 'delete-workspace') {
     const admin = isWorkspaceAdmin(ws.users.find((user) => user.id === actor()));
     mutate(() => {
@@ -2835,7 +3021,7 @@ function onAction(el) {
     if (!ui.loginAccount) {
       ui.loginError = L('로그인 ID를 입력하세요.', 'Enter a login ID.');
       syncLoginForms();
-      toast(ui.loginError);
+      if (!visibleLoginLine()) toast(ui.loginError);
       return;
     }
     companySignIn();
@@ -2931,12 +3117,8 @@ function onAction(el) {
   }
   if (name === 'open-example') {
     if (ui.ready && !mayReplaceWorkspace()) { refuseReplace(); return; }
-    if (ws.projects.length) {
-      ui.pendingExample = el.dataset.id || '';
-      confirm(L('이 예제로 작업 공간을 바꿀까요?', 'Replace the workspace with this example?'), 'open-example');
-      return;
-    }
-    openExample(el.dataset.id);
+    // Nothing is replaced any more: the example joins the projects already there.
+    openExample(el.dataset.id, true);
     return;
   }
   if (name === 'pick-background') {
@@ -3411,7 +3593,7 @@ function onAction(el) {
     return;
   }
   if (name === 'go') {
-    if (el.dataset.view === 'settings' && el.dataset.section) { try { localStorage.setItem('myworkforce-settings-tab', el.dataset.section); } catch { /* private mode */ } }
+    if (el.dataset.view === 'settings' && el.dataset.section) { try { localStorage.setItem('myworkspace-settings-tab', el.dataset.section); } catch { /* private mode */ } }
     goTo(el.dataset.view || 'home');
     return;
   }
@@ -3583,6 +3765,35 @@ function onAction(el) {
   if (name === 'export-csv') { exportText('csv'); return; }
   if (name === 'export-project') { exportText('project'); return; }
   if (name === 'print') { printCurrent(); return; }
+  // Print or export one thing from its right-click menu: it opens first, then prints or exports as in view.
+  if (name === 'print-target' || name === 'export-target') {
+    const id = el.dataset.id;
+    const kind = el.dataset.kind;
+    if (kind === 'issue' && id) { ui.issueId = id; ui.view = 'issue'; ui.issueTab = 'details'; }
+    if (kind === 'page' && id) { const page = (ws.articles || []).find((item) => item.id === id); if (page) { ui.view = 'knowledge'; ui.spaceId = page.spaceId; ui.articleId = id; ui.wikiEdit = false; } }
+    if (kind === 'workspace' && id) { ui.view = 'knowledge'; ui.spaceId = id; ui.articleId = ''; }
+    paint();
+    if (name === 'print-target') printCurrent();
+    else { const button = document.createElement('button'); button.dataset.action = 'export-view'; onAction(button); }
+    return;
+  }
+  // Editing commands from the writing area's right-click menu (the text keeps its selection).
+  if (name === 'edit-command') {
+    const command = el.dataset.id;
+    const doc = document.querySelector('#page-doc[contenteditable="true"]');
+    if (doc && !doc.contains(document.activeElement)) doc.focus();
+    if (command === 'paste') {
+      navigator.clipboard?.readText?.().then((text) => { if (text) document.execCommand('insertText', false, text); }).catch(() => toast(L('붙여넣기는 Ctrl+V를 쓰세요.', 'Use Ctrl+V to paste.')));
+      return;
+    }
+    if (command === 'selectAll' && !doc) {
+      const area = document.querySelector('.doc-editor-full #doc-preview, .doc-editor-full .doc-read, #view .doc-body.reading');
+      if (area) window.getSelection()?.selectAllChildren(area);
+      return;
+    }
+    document.execCommand(command);
+    return;
+  }
   if (name === 'undo') { if (undo.length) { redo.push(structuredClone(ws)); ws = undo.pop(); if (ui.path) ui.dirty = true; scheduleSave(); paint(); } return; }
   if (name === 'redo') { if (redo.length) { undo.push(structuredClone(ws)); ws = redo.pop(); if (ui.path) ui.dirty = true; scheduleSave(); paint(); } return; }
   if (name === 'start-menu') {
@@ -3611,7 +3822,7 @@ function onAction(el) {
   }
   if (name === 'settings-tab') {
     ui.settingsTab = el.dataset.id || 'start';
-    try { localStorage.setItem('myworkforce-settings-tab', ui.settingsTab); } catch { /* private mode */ }
+    try { localStorage.setItem('myworkspace-settings-tab', ui.settingsTab); } catch { /* private mode */ }
     if (ui.settingsTab === 'schema') refreshSchema();
     paint();
     return;
@@ -3707,10 +3918,9 @@ function onAction(el) {
   }
   if (name === 'export-view') {
     const view = ui.view;
-    loadExport().then(([, , { exportFor }]) => {
-      const ctx = context();
+    loadExport().then(([, , { exportFor, screenDoc }]) => {
       let spec = null;
-      try { spec = exportFor({ ws, project: ctx.project, ui, user: ctx.user, now: Date.now(), lang: getLanguage(), projectIds: participatingProjects(ws, actor()).map((item) => item.id) }, view); } catch { spec = null; }
+      try { spec = exportSpec(exportFor, screenDoc); } catch { spec = null; }
       ui.modal = { kind: 'export-view', view, format: 'pdf', image: 'png', withImage: true, mdImages: 'embed', title: spec?.title || '', hasPicture: Boolean(spec?.svg), picture: spec?.picture || '' };
       paint();
     }).catch(fail);
@@ -3967,7 +4177,35 @@ function onAction(el) {
   }
   if (name === 'remove-link') { mutate(() => removeLink(ws, current.id, ui.issueId, el.dataset.id, actor())); return; }
   if (name === 'toggle-watch') { mutate(() => toggleWatch(ws, current.id, ui.issueId, actor())); return; }
+  if (name === 'toggle-vote') { mutate(() => toggleVote(ws, current.id, ui.issueId, actor())); return; }
+  if (name === 'move-issue') { if (ui.issueId) { ui.context = null; ui.modal = { kind: 'move-issue', id: ui.issueId }; paint(); } return; }
+  if (name === 'quick-filter') {
+    const board = current.boards.find((item) => item.id === ui.boardId) || current.boards[0];
+    const key = board?.id || '';
+    const on = new Set(ui.quickFilters?.[key] || []);
+    if (on.has(el.dataset.id)) on.delete(el.dataset.id); else on.add(el.dataset.id);
+    ui.quickFilters = { ...(ui.quickFilters || {}), [key]: [...on] };
+    paint();
+    return;
+  }
+  if (name === 'bulk-delete') {
+    const ids = [...ui.selected];
+    if (!ids.length) return;
+    confirm(L(`선택한 이슈 ${ids.length}개를 삭제할까요?`, `Delete the ${ids.length} selected issues?`), 'bulk-delete', '', { ko: '삭제', en: 'Delete', glyph: 'trash', danger: true });
+    return;
+  }
   if (name === 'pick-attachment') { document.querySelector('#file-attach').click(); return; }
+  if (name === 'pick-files') {
+    ui.attachRef = el.dataset.ref || '';
+    ui.attachTarget = '';
+    ui.pageAttach = '';
+    const input = document.querySelector('#file-attach');
+    input.accept = '';
+    input.multiple = true;
+    input.click();
+    return;
+  }
+  if (name === 'remove-file') { mutate(() => removeFile(ws, parseRef(el.dataset.ref), el.dataset.file, actor())); return; }
   if (name === 'remove-attachment') { mutate(() => removeAttachment(ws, current.id, ui.issueId, el.dataset.id, actor())); return; }
   if (name === 'start-sprint') { mutate(() => startSprint(ws, current.id, el.dataset.id, actor())); return; }
   if (name === 'complete-sprint') { ui.modal = { kind: 'complete', id: el.dataset.id }; paint(); return; }
@@ -4107,6 +4345,13 @@ function onChange(event) {
     if (el.dataset.setting !== 'showStartPage') paint();
     return;
   }
+  if (el.matches('[data-week-start]')) {
+    // The first day of the week: every calendar (and the main window, through the stored settings) follows it.
+    settings.weekStart = weekStartKey(el.value);
+    saveSettings();
+    paint();
+    return;
+  }
   if (el.dataset.setting === 'launchAtStartup' || el.dataset.setting === 'autoLogin') {
     settings[el.dataset.setting] = el.checked;
     saveSettings();
@@ -4228,6 +4473,34 @@ function onChange(event) {
     const statusId = el.value;
     const ids = [...ui.selected];
     mutate(() => { for (const id of ids) updateIssue(ws, current.id, id, { statusId }, actor()); });
+    return;
+  }
+  if (el.dataset.bulk === 'priority' && el.value && current) {
+    const priorityId = el.value;
+    const ids = [...ui.selected];
+    mutate(() => { for (const id of ids) updateIssue(ws, current.id, id, { priorityId }, actor()); });
+    return;
+  }
+  if (el.dataset.bulk === 'sprint' && el.value && current) {
+    const sprintId = el.value === '-' ? '' : el.value;
+    const ids = [...ui.selected];
+    mutate(() => { for (const id of ids) updateIssue(ws, current.id, id, { sprintId }, actor()); });
+    return;
+  }
+  if (el.dataset.bulk === 'label' && el.value.trim() && current) {
+    const label = el.value.trim().replace(/\s+/g, '-');
+    const ids = [...ui.selected];
+    mutate(() => { for (const id of ids) { const issue = current.issues.find((item) => item.id === id); if (issue && !issue.labels.includes(label)) updateIssue(ws, current.id, id, { labels: [...issue.labels, label] }, actor()); } });
+    return;
+  }
+  if (el.dataset.bulk === 'move' && el.value && current) {
+    const target = el.value;
+    const ids = [...ui.selected].filter((id) => current.issues.find((item) => item.id === id)?.typeId !== 'subtask');
+    if (mutate(() => { for (const id of ids) if (current.issues.some((item) => item.id === id)) moveIssue(ws, current.id, id, target, actor()); })) {
+      ui.selected = [];
+      toast(L(`이슈 ${ids.length}개를 옮겼습니다.`, `Moved ${ids.length} issues.`));
+      paint();
+    }
     return;
   }
   if (el.dataset.bulk === 'assignee' && current) {
@@ -4365,11 +4638,20 @@ function onInput(event) {
   if (event.target?.id === 'nav-ws-name') { ui.wsDraft = event.target.value; return; }
   const el = event.target;
   // The background speed works on the start page before signing in; the rest waits for it.
-  if (!ui.loginUser && el.dataset?.bg !== 'speed') return;
-  if (el.dataset.bg === 'speed') {
-    settings.backgroundSpeed = Number(el.value) || 0;
+  if (!ui.loginUser && el.dataset?.bg !== 'speed' && el.dataset?.bg !== 'transparency') return;
+  if (el.dataset.bg === 'transparency') {
+    settings.backgroundTransparency = backgroundTransparency(el.value);
     const out = el.parentElement?.querySelector('output');
-    if (out) out.textContent = `${settings.backgroundSpeed}%`;
+    if (out) out.textContent = `${settings.backgroundTransparency}%`;
+    applyBackgroundTransparency();
+    saveSettings();
+    return;
+  }
+  if (el.dataset.bg === 'speed') {
+    settings.backgroundSpeed = backgroundSpeed(el.value);
+    settings.backgroundSpeedScale = 100;
+    const out = el.parentElement?.querySelector('output');
+    if (out) out.textContent = String(settings.backgroundSpeed);
     saveSettings();
     return;
   }
@@ -4592,6 +4874,16 @@ function mount() {
       paint();
       return;
     }
+    // In the text being written: cut, copy and paste, and print and export.
+    const writing = event.target.closest('#page-doc[contenteditable="true"], .doc-editor-full #doc-preview, .doc-editor-full .doc-read, #view .doc-body.reading');
+    if (writing) {
+      event.preventDefault();
+      ui.context = { kind: 'writing', selected: Boolean(String(window.getSelection?.() || '').trim()), x: event.clientX, y: event.clientY };
+      ui.menu = null;
+      ui.popover = null;
+      paint();
+      return;
+    }
     const card = event.target.closest('[data-card]');
     const surface = event.target.closest('#view, #left, #toolbar, #right');
     if (!card && !surface) return;
@@ -4648,6 +4940,26 @@ function mount() {
     open.dataset.id = row.dataset.openProject;
     onAction(open);
   });
+  // Open menus, pop-overs and the context menu close as soon as the pointer goes down anywhere else — also where
+  // no click follows (the title bar starts a window drag, splitters and cards start a drag) — and when the
+  // window loses focus. The DOM is closed in place: a repaint here would replace the element being clicked.
+  const MENU_PARTS = '.menu, .popover, #context, [data-menu], [data-action="theme-menu"], [data-action="login-menu"], [data-action="pick-login"]';
+  const dismissMenus = () => {
+    if (!ui.menu && !ui.popover && !ui.context) return false;
+    ui.menu = null;
+    ui.popover = null;
+    ui.context = null;
+    document.querySelectorAll('#menubar .menu.open').forEach((menu) => menu.classList.remove('open'));
+    document.querySelectorAll('.popover').forEach((pop) => pop.remove());
+    const context = document.querySelector('#context');
+    if (context) { context.hidden = true; context.innerHTML = ''; }
+    return true;
+  };
+  document.addEventListener('pointerdown', (event) => {
+    if (event.target.closest?.(MENU_PARTS)) return;
+    dismissMenus();
+  }, true);
+  window.addEventListener('blur', () => { if (dismissMenus()) paint(); });
   document.body.addEventListener('click', (event) => {
     const hadContext = Boolean(ui.context) && !event.target.closest('#context');
     if (hadContext) ui.context = null;
@@ -4661,7 +4973,9 @@ function mount() {
       return;
     }
     const stored = event.target.closest('a[data-file], a.file-link, img.md-image');
-    if (stored && !event.target.closest('button')) {
+    // A picture in something being written is chosen for editing, not saved.
+    const editing = stored?.tagName === 'IMG' && stored.closest('#page-doc[contenteditable="true"], .doc-editor-full:not(.read-only) #doc-preview');
+    if (stored && !editing && !event.target.closest('button')) {
       event.preventDefault();
       downloadStored(stored.dataset.file, stored.dataset.name || stored.getAttribute('alt'), stored.getAttribute('href') || stored.getAttribute('src'));
       if (ui.context) { ui.context = null; paint(); }
@@ -4691,6 +5005,45 @@ function mount() {
       ui.popover = null;
       paint();
     }
+  });
+  // Pictures in the page editor and in a document's preview: choose, resize, move, place (src/ui/imageedit.js).
+  const ownDoc = () => (ui.view === 'documents' && ui.docId ? (ws.documents || []).find((item) => item.id === ui.docId && item.authorId === actor()) : null);
+  bindImageEditing({
+    pageRoot: () => (ui.pageSource ? null : document.querySelector('#page-doc[contenteditable="true"]')),
+    previewRoot: () => (ownDoc() ? document.querySelector('.doc-editor-full #doc-preview') : null),
+    changed: (root) => root.dispatchEvent(new Event('input', { bubbles: true })),
+    markdownChanged: (which, options) => {
+      const doc = ownDoc();
+      if (!doc) return;
+      const box = document.querySelector('#doc-body.doc-source');
+      const body = updateMarkdownImage(box ? box.value : doc.body || '', which, options);
+      mutate(() => updateDocument(ws, doc.id, { body }, actor()));
+    },
+  });
+  // A task's box: in the page editor it changes the text being written; in a page or document being read it
+  // ticks the task in the saved text (for those who may change it).
+  document.body.addEventListener('change', (event) => {
+    const box = event.target.closest?.('.md .task-box');
+    if (!box) return;
+    event.stopPropagation();
+    const item = box.closest('li');
+    item?.classList.toggle('done', box.checked);
+    if (item) item.dataset.task = box.checked ? 'done' : 'todo';
+    const editor = box.closest('#page-doc[contenteditable="true"]');
+    if (editor) { box.toggleAttribute('checked', box.checked); editor.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    const index = [...box.closest('.md').querySelectorAll('.task-box')].indexOf(box);
+    const doc = ui.view === 'documents' && ui.docId ? (ws.documents || []).find((entry) => entry.id === ui.docId) : null;
+    if (doc && doc.authorId === actor()) { mutate(() => updateDocument(ws, doc.id, { body: toggleTask(doc.body, index, box.checked) }, actor())); return; }
+    const page = !doc && ui.view === 'knowledge' && ui.articleId ? (ws.articles || []).find((entry) => entry.id === ui.articleId) : null;
+    if (page && canEditPage(page, actor())) { mutate(() => updatePage(ws, page.id, { body: toggleTask(page.body, index, box.checked) }, actor())); return; }
+    box.checked = !box.checked;
+    item?.classList.toggle('done', box.checked);
+    toast(L('이 글을 바꿀 권한이 없습니다.', 'You may not change this text.'));
+  }, true);
+  document.addEventListener('selectionchange', () => {
+    const doc = document.querySelector('#page-doc');
+    const selection = window.getSelection?.();
+    if (doc && selection?.rangeCount && doc.contains(selection.anchorNode)) pageRange = selection.getRangeAt(0).cloneRange();
   });
   // List views (the audit log): sort, column widths and order, kept per list in this computer's settings.
   bindListViews({
@@ -4816,6 +5169,10 @@ function mount() {
   });
   // Files dropped on a page's file area join that page's file list.
   document.body.addEventListener('dragover', (event) => {
+    const writing = event.target.closest?.('#page-doc[contenteditable="true"], .doc-editor-full:not(.read-only) #doc-body.doc-source, .doc-editor-full:not(.read-only) #doc-preview');
+    if (writing && [...(event.dataTransfer?.types || [])].includes('Files')) { event.preventDefault(); writing.classList.add('img-drop-over'); return; }
+    const part = event.target.closest?.('[data-file-drop]');
+    if (part && [...(event.dataTransfer?.types || [])].includes('Files')) { event.preventDefault(); part.classList.add('over'); return; }
     const box = event.target.closest?.('[data-project-drop]');
     if (box && [...(event.dataTransfer?.types || [])].includes('Files')) { event.preventDefault(); box.classList.add('over'); return; }
     const zone = event.target.closest?.('[data-page-drop]');
@@ -4824,6 +5181,10 @@ function mount() {
     zone.classList.add('over');
   });
   document.body.addEventListener('dragleave', (event) => {
+    const writing = event.target.closest?.('.img-drop-over');
+    if (writing && !writing.contains(event.relatedTarget)) writing.classList.remove('img-drop-over');
+    const part = event.target.closest?.('[data-file-drop]');
+    if (part && !part.contains(event.relatedTarget)) part.classList.remove('over');
     const box = event.target.closest?.('[data-project-drop]');
     if (box && !box.contains(event.relatedTarget)) box.classList.remove('over');
     const zone = event.target.closest?.('[data-page-drop]');
@@ -4832,6 +5193,28 @@ function mount() {
   document.body.addEventListener('drop', (event) => {
     const box = event.target.closest?.('[data-project-drop]');
     const files = [...(event.dataTransfer?.files || [])];
+    // Into the text being written: at the place it was dropped (a page) or at the caret (a document).
+    const writing = event.target.closest?.('#page-doc[contenteditable="true"], .doc-editor-full:not(.read-only) #doc-body.doc-source, .doc-editor-full:not(.read-only) #doc-preview');
+    if (writing && files.length) {
+      event.preventDefault();
+      event.stopPropagation();
+      writing.classList.remove('img-drop-over');
+      if (signedOut('drop')) return;
+      if (writing.id === 'page-doc') insertPageFiles(writing.dataset.page, files, rangeAtPoint(event.clientX, event.clientY));
+      else if (ui.docId) insertDocFiles(ui.docId, files);
+      return;
+    }
+    const part = event.target.closest?.('[data-file-drop]');
+    if (part && files.length) {
+      event.preventDefault();
+      event.stopPropagation();
+      part.classList.remove('over');
+      if (signedOut('drop')) return;
+      // A comment box being typed in holds the repaint back; the files should show at once.
+      if (['comment-body', 'issue-reply-body'].includes(document.activeElement?.id)) document.activeElement.blur();
+      attachRefFiles(part.dataset.fileDrop, files);
+      return;
+    }
     if (box && files.length) {
       event.preventDefault();
       event.stopPropagation();
@@ -4855,7 +5238,13 @@ function mount() {
     event.target.value = '';
     event.target.multiple = false;
     const current = project();
-    if (!file) return;
+    if (!file) { ui.attachRef = ''; return; }
+    if (ui.attachRef) {
+      const ref = ui.attachRef;
+      ui.attachRef = '';
+      attachRefFiles(ref, picked);
+      return;
+    }
     if (ui.attachTarget === 'project') {
       ui.attachTarget = '';
       if (current) attachProjectFiles(current.id, picked);
@@ -4887,6 +5276,9 @@ function mount() {
         toast(L('이미지 파일을 고르세요.', 'Choose an image file.'));
         return;
       }
+      // Into the text at the caret, when the text is open for writing.
+      if (target !== 'doc' && !ui.pageSource && document.querySelector('#page-doc[contenteditable="true"]')) { insertPageFiles(pageId, [file], pageRange); return; }
+      if (target === 'doc' && document.querySelector('#doc-body.doc-source')) { insertDocFiles(pageId, [file]); return; }
       const data = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ''));
@@ -5063,12 +5455,12 @@ function runShortcut(hit, event) {
 async function startSettingsWindow() {
   windowMode = 'settings';
   document.body.classList.add('tool-window', 'settings-window');
-  document.title = `MyWorkForce — ${L('설정', 'Settings')}`;
+  document.title = `MyWorkspace — ${L('설정', 'Settings')}`;
   mount();
   ui.dataUrl = dataUrl();
   ui.view = 'settings';
   // The tab chosen last time, or the one a button in the main window asked for (Settings · Database).
-  try { ui.settingsTab = localStorage.getItem('myworkforce-settings-tab') || 'start'; } catch { ui.settingsTab = 'start'; }
+  try { ui.settingsTab = localStorage.getItem('myworkspace-settings-tab') || 'start'; } catch { ui.settingsTab = 'start'; }
   paint();
   try { await waitForService(isDesktop() ? 30000 : 3000); } catch { /* shown below */ }
   await refreshStatus();
@@ -5108,6 +5500,7 @@ export async function start(options = {}) {
     applyFont(settings);
     if (settings.language !== before) { setLanguage(settings.language); setBackendLanguage(settings.language); }
     paint();
+    applyBackgroundTransparency();
   });
   if (settings.backgroundRandom) {
     settings.background = nextBackground(settings.background);

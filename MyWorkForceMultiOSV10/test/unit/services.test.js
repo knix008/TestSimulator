@@ -89,7 +89,7 @@ describe('Import and sign-in', () => {
 describe('Start screen', () => {
   test('offers SQLite and the server engines in English', () => {
     setLanguage('en');
-    const html = renderStart({ ui: { status: { listening: true, database: 'data/myworkforce.sqlite' }, dataUrl: 'http://127.0.0.1:1481', connecting: false, localBackup: false, startError: '' } });
+    const html = renderStart({ ui: { status: { listening: true, database: 'data/myworkspace.sqlite' }, dataUrl: 'http://127.0.0.1:1481', connecting: false, localBackup: false, startError: '' } });
     for (const label of ['Tutorial', 'User guide', 'Examples']) assert.match(html, new RegExp(label));
     assert.equal(html.includes('data-action="connect-local"'), false);
     const signed = renderStart({ ui: { status: { listening: true }, connecting: false, loginUser: 'u1' } });

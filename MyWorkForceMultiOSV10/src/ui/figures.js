@@ -148,11 +148,11 @@ const SCENES = {
 };
 
 /** A small picture of one screen, used beside a guide, tutorial, or query section. */
-// Screenshots of the program (npm run guide:shots → src/assets/guide/<id>.<ko|en>.jpg). Vite turns the glob
+// Screenshots of the program (npm run guide:shots → assets/guide/<id>.<ko|en>.jpg). Vite turns the glob
 // into the pictures' addresses; outside Vite (unit tests) there are none and the sketches are drawn.
 let SHOTS = {};
 try {
-  SHOTS = import.meta.glob('../assets/guide/*.jpg', { eager: true, query: '?url', import: 'default' });
+  SHOTS = import.meta.glob('../../assets/guide/*.jpg', { eager: true, query: '?url', import: 'default' });
 } catch {
   SHOTS = {};
 }
@@ -163,7 +163,7 @@ const SHOT_OF = {};
 export function shotUrl(id) {
   const name = SHOT_OF[id] || id;
   const lang = getLanguage() === 'en' ? 'en' : 'ko';
-  return SHOTS[`../assets/guide/${name}.${lang}.jpg`] || SHOTS[`../assets/guide/${name}.ko.jpg`] || '';
+  return SHOTS[`../../assets/guide/${name}.${lang}.jpg`] || SHOTS[`../../assets/guide/${name}.ko.jpg`] || '';
 }
 
 export function figure(id, label, options = {}) {
@@ -178,11 +178,11 @@ export function figure(id, label, options = {}) {
 
 /**
  * Pictures sit in the text where the documents put them: a line of its own such as
- * `![The board](src/assets/guide/board.ko.jpg)` (the same path shows the picture on GitHub). In the program the
+ * `![The board](assets/guide/board.ko.jpg)` (the same path shows the picture on GitHub). In the program the
  * picture of the reader's language is used. Returns the Markdown with each such line replaced by a marker, and
  * the figures the markers stand for.
  */
-const FIGURE_LINE = /^!\[([^\]]*)\]\((?:\.\.\/)*src\/assets\/guide\/([\w-]+)\.(?:ko|en)\.jpg\)[ 	]*$/gm;
+const FIGURE_LINE = /^!\[([^\]]*)\]\((?:\.\.\/)*assets\/guide\/([\w-]+)\.(?:ko|en)\.jpg\)[ 	]*$/gm;
 
 export function extractFigures(markdown) {
   const figures = [];
