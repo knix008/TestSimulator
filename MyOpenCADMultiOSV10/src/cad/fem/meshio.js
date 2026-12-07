@@ -3,12 +3,15 @@
 //
 // Mesh data: { nodes: Float64Array (3 per node), cells: [{ type, conn: Int32Array }], groups: [{ name, kind: 'node' |
 // 'element', ids: Int32Array }], pointData: { [name]: { components: 1 | 3 | 6, values: Float64Array } } }.
-// Cell types: tet4, tet10, tri3, tri6, line2, line3. Node ids are 0-based; element ids count all cells in block
-// order. Our node order: tet10 corners 0–3 then the mid-edge nodes (0,1) (1,2) (2,0) (0,3) (1,3) (2,3); tri6 corners
-// then (0,1) (1,2) (2,0); line3 the two ends then the middle. Each format's own order is converted on the way.
+// Cell types: tet4, tet10, hex8, hex20, tri3, tri6, quad4, quad8, line2, line3. Node ids are 0-based; element ids
+// count all cells in block order. Our node order: tet10 corners 0–3 then the mid-edge nodes (0,1) (1,2) (2,0) (0,3)
+// (1,3) (2,3); hex8 the bottom quad 0–3 then the top 4–7 above it; hex20 those corners then the mid-edge nodes
+// (0,1) (1,2) (2,3) (3,0) (4,5) (5,6) (6,7) (7,4) (0,4) (1,5) (2,6) (3,7); tri6 corners then (0,1) (1,2) (2,0); quad8
+// corners then (0,1) (1,2) (2,3) (3,0); line3 the two ends then the middle. Each format's own order is converted on
+// the way.
 // Six-component data is a symmetric tensor in Voigt order xx yy zz xy yz zx.
 
-export const CELL_NODES = { tet4: 4, tet10: 10, tri3: 3, tri6: 6, line2: 2, line3: 3 };
+export const CELL_NODES = { tet4: 4, tet10: 10, hex8: 8, hex20: 20, tri3: 3, tri6: 6, quad4: 4, quad8: 8, line2: 2, line3: 3 };
 
 // ───────────────────────── helpers
 
@@ -39,8 +42,8 @@ const nodeCount = (mesh) => Math.floor((mesh.nodes?.length ?? 0) / 3);
 
 // ───────────────────────── INP input deck
 
-const INP_TYPE = { tet4: 'C3D4', tet10: 'C3D10', tri3: 'S3', tri6: 'S6', line2: 'B31', line3: 'B32' };
-const INP_READ = { C3D4: 'tet4', C3D10: 'tet10', S3: 'tri3', S3R: 'tri3', CPS3: 'tri3', CPE3: 'tri3', CAX3: 'tri3', S6: 'tri6', CPS6: 'tri6', CPE6: 'tri6', CAX6: 'tri6', STRI65: 'tri6', B31: 'line2', T3D2: 'line2', B32: 'line3', T3D3: 'line3' };
+const INP_TYPE = { tet4: 'C3D4', tet10: 'C3D10', hex8: 'C3D8', hex20: 'C3D20', tri3: 'S3', tri6: 'S6', quad4: 'S4', quad8: 'S8', line2: 'B31', line3: 'B32' };
+const INP_READ = { C3D4: 'tet4', C3D10: 'tet10', C3D8: 'hex8', C3D8R: 'hex8', C3D8I: 'hex8', C3D20: 'hex20', C3D20R: 'hex20', S4: 'quad4', S4R: 'quad4', CPS4: 'quad4', CPE4: 'quad4', CAX4: 'quad4', S8: 'quad8', S8R: 'quad8', CPS8: 'quad8', CPE8: 'quad8', CAX8: 'quad8', S3: 'tri3', S3R: 'tri3', CPS3: 'tri3', CPE3: 'tri3', CAX3: 'tri3', S6: 'tri6', CPS6: 'tri6', CPE6: 'tri6', CAX6: 'tri6', STRI65: 'tri6', B31: 'line2', T3D2: 'line2', B32: 'line3', T3D3: 'line3' };
 // line3: our [a, b, mid] ↔ deck [a, mid, b].
 const INP_ORDER = { line3: [0, 2, 1] };
 
@@ -145,10 +148,10 @@ export function readInp(text) {
 
 // ───────────────────────── UNV (universal file)
 
-const UNV_FE = { tet4: 111, tet10: 118, tri3: 91, tri6: 92, line2: 21, line3: 24 };
-const UNV_READ = { 111: 'tet4', 118: 'tet10', 91: 'tri3', 41: 'tri3', 81: 'tri3', 61: 'tri3', 92: 'tri6', 42: 'tri6', 82: 'tri6', 62: 'tri6', 21: 'line2', 11: 'line2', 22: 'line3', 24: 'line3' };
+const UNV_FE = { tet4: 111, tet10: 118, hex8: 115, hex20: 116, tri3: 91, tri6: 92, quad4: 94, quad8: 95, line2: 21, line3: 24 };
+const UNV_READ = { 111: 'tet4', 118: 'tet10', 115: 'hex8', 116: 'hex20', 94: 'quad4', 44: 'quad4', 84: 'quad4', 64: 'quad4', 95: 'quad8', 45: 'quad8', 85: 'quad8', 65: 'quad8', 91: 'tri3', 41: 'tri3', 81: 'tri3', 61: 'tri3', 92: 'tri6', 42: 'tri6', 82: 'tri6', 62: 'tri6', 21: 'line2', 11: 'line2', 22: 'line3', 24: 'line3' };
 // Our node of each position of the file's list.
-const UNV_ORDER = { tet10: [0, 4, 1, 5, 2, 6, 7, 8, 9, 3], tri6: [0, 3, 1, 4, 2, 5], line3: [0, 2, 1] };
+const UNV_ORDER = { tet10: [0, 4, 1, 5, 2, 6, 7, 8, 9, 3], hex20: [0, 8, 1, 9, 2, 10, 3, 11, 16, 17, 18, 19, 4, 12, 5, 13, 6, 14, 7, 15], tri6: [0, 3, 1, 4, 2, 5], quad8: [0, 4, 1, 5, 2, 6, 3, 7], line3: [0, 2, 1] };
 const I10 = (...v) => v.map((x) => String(x).padStart(10)).join('');
 const D25 = (x) => (Number.isFinite(x) ? x : 0).toExponential(16).replace('e', 'E').padStart(25);
 const E13 = (x) => (Number.isFinite(x) ? x : 0).toExponential(5).replace('e', 'E').padStart(13);
@@ -282,8 +285,8 @@ export function readUnv(text) {
 
 // ───────────────────────── legacy VTK
 
-const VTK_TYPE = { tet4: 10, tet10: 24, tri3: 5, tri6: 22, line2: 3, line3: 21 };
-const VTK_READ = { 10: 'tet4', 24: 'tet10', 5: 'tri3', 22: 'tri6', 3: 'line2', 21: 'line3' };
+const VTK_TYPE = { tet4: 10, tet10: 24, hex8: 12, hex20: 25, tri3: 5, tri6: 22, quad4: 9, quad8: 23, line2: 3, line3: 21 };
+const VTK_READ = { 10: 'tet4', 24: 'tet10', 12: 'hex8', 25: 'hex20', 5: 'tri3', 22: 'tri6', 9: 'quad4', 23: 'quad8', 3: 'line2', 21: 'line3' };
 // Voigt (xx yy zz xy yz zx) ↔ a full 3×3 row-major tensor.
 const FULL_OF_VOIGT = [0, 3, 5, 3, 1, 4, 5, 4, 2];
 

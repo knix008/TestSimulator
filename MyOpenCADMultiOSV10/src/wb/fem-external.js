@@ -5,7 +5,7 @@
 import { gatherStudy, ANALYSIS_KINDS, refsOf } from './fem-solve.js';
 import { meshStudy, edgeForce } from './fem-run.js';
 import { fixtureData, loadVector, selectFaces, faceStats } from '../cad/fem/model.js';
-import { writeStructuralDeck, readFrd, writeBulkDeck, readF06, writeCompactDecks, readCompactDisplacements, writeMeshFiles, writeCase, DECK_KINDS } from '../cad/fem/decks.js';
+import { writeStructuralDeck, readFrd, writeBulkDeck, readF06, readF06Frequencies, writeCompactDecks, readCompactDisplacements, writeMeshFiles, writeCase, DECK_KINDS } from '../cad/fem/decks.js';
 import { readVtu } from '../cad/fem/meshio.js';
 import { regionTest, selectNodes, selectElements } from '../cad/fem/gaps.js';
 
@@ -26,7 +26,7 @@ export const FORMAT_KINDS = {
   inp: ['static', 'nonlinear', 'modal', 'buckling', 'thermal'],
   bdf: ['static', 'modal'],
   z88: ['static'],
-  sif: ['static', 'nonlinear', 'thermal', 'transient', 'thermomech', 'electrostatic', 'current', 'electricforce', 'flow', 'transientflow', 'magnetostatic3d', 'magnetodynamic', 'modal'],
+  sif: ['static', 'nonlinear', 'thermal', 'transient', 'thermomech', 'electrostatic', 'current', 'electricforce', 'flow', 'transientflow', 'magnetostatic3d', 'magnetodynamic', 'magnetodynamic3d', 'modal'],
 };
 
 const DECK_ANALYSIS = { static: 'static', nonlinear: 'nonlinear', modal: 'frequency', buckling: 'buckling', thermal: 'thermal', transient: 'thermal', thermomech: 'static' };
@@ -36,7 +36,7 @@ export function caseEquations(kind, { flux = false } = {}) {
   const eq = {
     static: ['elasticity'], nonlinear: ['elasticity'], modal: ['elasticity'], buckling: ['elasticity'], harmonic: ['elasticity'], thermal: ['heat'], transient: ['heat'],
     thermomech: ['heat', 'elasticity'], electrostatic: ['electrostatic'], current: ['electrostatic'], electricforce: ['electrostatic', 'electricforce'],
-    flow: ['flow'], transientflow: ['flow'], magnetostatic3d: ['magnetodynamic'], magnetodynamic: ['magnetodynamic'],
+    flow: ['flow'], transientflow: ['flow'], magnetostatic3d: ['magnetodynamic'], magnetodynamic: ['magnetodynamic'], magnetodynamic3d: ['magnetodynamic'],
   }[kind] ?? ['elasticity'];
   return flux && !eq.includes('flux') ? [...eq, 'flux'] : eq;
 }
@@ -125,12 +125,20 @@ export function deckData(study, model, { sets = [], erase = new Set(), title = '
     const el = renumber.get(model.faces.elem?.[f] ?? 0);
     if (el != null) boundaries[b].faces.push({ nodes, elem: el });
   }
+  // Heat flux (W spread over the faces' area) and convection, per element face of those CAD faces.
+  const faceLoads = [];
+  const facesAt = (body, faceId) => boundaries[key.get(`${body}:${faceId}`)]?.faces ?? [];
+  for (const fl of study.fluxes ?? []) {
+    const A = fl.faces.reduce((sum, f) => sum + faceStats(model, selectFaces(model, f)).area, 0);
+    if (A > 0) for (const f of fl.faces) for (const x of facesAt(f.body, f.faceId)) faceLoads.push({ elem: x.elem, corners: x.nodes.slice(0, 3), flux: (Number(fl.power) || 0) / A });
+  }
+  for (const c of study.convections ?? []) for (const x of facesAt(c.body, c.faceId)) faceLoads.push({ elem: x.elem, corners: x.nodes.slice(0, 3), h: Number(c.h) || 0, ambient: Number(c.ambient) || 0 });
   const bodies = (study.bodies ?? []).map((b) => {
     const m = b.material ?? {};
     return { name: b.name, material: { name: m.name, E: m.E, nu: m.nu, density: m.density, conductivity: m.k, specificHeat: m.cp, expansion: m.alpha, eps: m.eps, sigma: m.sigma, mur: m.mur, yield: m.yield, curve: m.curve, hyperelastic: m.hyperelastic, ...(kind === 'flow' || kind === 'transientflow' ? { viscosity: study.flow?.viscosity, density: study.flow?.density } : {}) } };
   });
   return {
-    d: { nodes: model.nodes.subarray ? model.nodes.subarray(0, 3 * nn) : model.nodes.slice(0, 3 * nn), npe, elements, elemBody, bodies, fixed: fx.fixed, value: fx.value, forces, temperatures, heat, sets: outSets, analysis: DECK_ANALYSIS[kind] ?? 'static', modes: study.settings?.modes ?? 6, title, boundaries },
+    d: { nodes: model.nodes.subarray ? model.nodes.subarray(0, 3 * nn) : model.nodes.slice(0, 3 * nn), npe, elements, elemBody, bodies, fixed: fx.fixed, value: fx.value, forces, temperatures, heat, faceLoads, sets: outSets, analysis: DECK_ANALYSIS[kind] ?? 'static', modes: study.settings?.modes ?? 6, title, boundaries },
     boundaryOf: (body, faceId) => (key.has(`${body}:${faceId}`) ? key.get(`${body}:${faceId}`) + 1 : null),
     warnings,
   };
@@ -145,7 +153,7 @@ export function caseConditions(study, model, boundaryOf, kind = study.kind) {
   const areaOf = (faces) => faces.reduce((s, f) => s + faceStats(model, selectFaces(model, f)).area, 0) * 1e-6;
   const add = (name, faces, lines) => { const b = ids(faces); if (b.length && lines.length) conditions.push({ name, boundaries: b, lines }); };
   const thermalKind = ['thermal', 'transient', 'thermomech'].includes(kind), electric = ['electrostatic', 'current', 'electricforce'].includes(kind);
-  const flowKind = kind === 'flow' || kind === 'transientflow', magnetic = kind === 'magnetostatic3d' || kind === 'magnetodynamic';
+  const flowKind = kind === 'flow' || kind === 'transientflow', magnetic = kind === 'magnetostatic3d' || kind === 'magnetodynamic' || kind === 'magnetodynamic3d';
   if (!thermalKind && !electric && !flowKind && !magnetic || kind === 'thermomech') {
     for (const f of study.fixtures ?? []) {
       if (f.type === 'fixed') add(f.name, [f], ['Displacement 1 = 0', 'Displacement 2 = 0', 'Displacement 3 = 0']);
@@ -212,6 +220,27 @@ export function writeDecks(doc, analysis, R, { format = 'inp', kind = null, equa
   return { files, deck: d, warnings: [...(study.warnings ?? []), ...warnings], kind: k, nodes: model.nn, elements: d.elements.length / d.npe };
 }
 
+/**
+ * The multiphysics case is written in SI units (coordinates scaled by 0.001, temperatures in kelvin), so its answer
+ * comes back in them: mm, °C, MPa, mm/s and V/mm again, under the names the built-in results use.
+ */
+const CASE_FIELDS = {
+  displacement: ['Displacement', (v) => v * 1e3], temperature: ['Temperature', (v) => v - 273.15], vonmises: ['von Mises stress', (v) => v * 1e-6],
+  velocity: ['Velocity', (v) => v * 1e3], pressure: ['Pressure', (v) => v], potential: ['Electric potential', (v) => v],
+  'electric field': ['Electric field', (v) => v * 1e-3], 'magnetic flux density': ['Magnetic flux density', (v) => v], 'magnetic flux density e': ['Magnetic flux density', (v) => v],
+};
+export function fromCaseUnits(mesh) {
+  const nodes = Float64Array.from(mesh.nodes, (x) => x * 1e3);
+  const pointData = {};
+  for (const [name, f] of Object.entries(mesh.pointData ?? {})) {
+    const m = CASE_FIELDS[name.toLowerCase()];
+    if (!m) { pointData[name] = f; continue; }
+    if (pointData[m[0]]) continue;
+    pointData[m[0]] = { components: f.components, values: Float64Array.from(f.values, m[1]) };
+  }
+  return { ...mesh, nodes, pointData };
+}
+
 /** A kind name ('Static' …) of the solver enum → study kind, or null for "from the solver". */
 export const kindOf = (analysisType) => ANALYSIS_KINDS[analysisType] ?? null;
 
@@ -220,15 +249,18 @@ export const kindOf = (analysisType) => ANALYSIS_KINDS[analysisType] ?? null;
  * the formats whose answers carry only node numbers). Null when no answer file is there.
  */
 export function readAnswer(format, files, deck) {
-  const pick = files.find((f) => DECK_KINDS[format]?.answer.test(f.name) && f.text != null);
+  // A transient case writes one file per step: the last one is the answer.
+  const all = files.filter((f) => DECK_KINDS[format]?.answer.test(f.name) && f.text != null);
+  const pick = format === 'sif' ? all.sort((x, y) => x.name.localeCompare(y.name, 'en', { numeric: true })).at(-1) : all[0];
   if (!pick) return null;
-  if (format === 'inp') return { name: pick.name, mesh: readFrd(pick.text) };
-  if (format === 'sif') return { name: pick.name, mesh: readVtu(pick.text) };
+  if (format === 'inp') { const mesh = readFrd(pick.text); return { name: pick.name, mesh, ...(mesh.frequencies ? { frequencies: mesh.frequencies } : {}) }; }
+  if (format === 'sif') return { name: pick.name, mesh: fromCaseUnits(readVtu(pick.text)) };
   const table = format === 'bdf' ? readF06(pick.text) : readCompactDisplacements(pick.text);
   if (!deck) throw Object.assign(new Error('deck.noDeck'), { code: 'deck.noDeck' });
   const nn = deck.nodes.length / 3, values = new Float64Array(3 * nn);
   let found = 0;
   for (const [id, v] of table) { const n = id - 1; if (n < 0 || n >= nn) continue; values[3 * n] = v[0]; values[3 * n + 1] = v[1]; values[3 * n + 2] = v[2]; found++; }
   if (!found) return null;
-  return { name: pick.name, mesh: { nodes: Float64Array.from(deck.nodes), cells: [{ type: deck.npe === 10 ? 'tet10' : 'tet4', conn: Int32Array.from(deck.elements) }], groups: [], pointData: { Displacement: { components: 3, values } } } };
+  const frequencies = format === 'bdf' ? readF06Frequencies(pick.text) : [];
+  return { name: pick.name, ...(frequencies.length ? { frequencies } : {}), mesh: { nodes: Float64Array.from(deck.nodes), cells: [{ type: deck.npe === 10 ? 'tet10' : 'tet4', conn: Int32Array.from(deck.elements) }], groups: [], pointData: { Displacement: { components: 3, values } } } };
 }

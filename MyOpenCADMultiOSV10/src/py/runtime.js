@@ -2,6 +2,7 @@
 // and runs code, completions and add-on commands. The worker (src/py/worker.js) uses it in the app, the tests
 // use it under Node. `hostCall(op, json)` is the way to the program: it answers with JSON text, or a promise
 // of it (Python then waits on WebAssembly stack switching).
+import { servePackagesFromCache } from '../platform/web-packages.js';
 
 /** The Python module files (name → source) live under /myapp in Python's file system. */
 export const MODULE_DIR = '/myapp';
@@ -12,6 +13,8 @@ export const MODULE_DIR = '/myapp';
  */
 export async function startPython(loadPyodide, { indexURL, packageBaseUrl = '', sources, hostCall, out, version = '1.0.0', macroDir = '', onStage = () => {} }) {
   onStage('runtime');
+  // Web version: wheels installed in Settings › Packages come from the browser's cache, not the internet.
+  servePackagesFromCache();
   // packageBaseUrl: where its packages (numpy …) are — the app's package folder, or the CDN of the same release on the web.
   const py = await loadPyodide({ indexURL, ...(packageBaseUrl ? { packageBaseUrl } : {}), fullStdLib: false, stdout: (line) => out(line, 'stdout'), stderr: (line) => out(line, 'stderr') });
   onStage('modules');

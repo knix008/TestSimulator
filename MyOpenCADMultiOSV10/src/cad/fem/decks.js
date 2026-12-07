@@ -71,9 +71,30 @@ export function writeStructuralDeck(d) {
   else L.push('*STATIC');
   if (thermal) {
     if (d.temperatures?.size) { L.push('*BOUNDARY'); for (const [n, T] of d.temperatures) L.push(`${n + 1}, 11, 11, ${n6(T)}`); }
-    const heat = d.heat ?? [];
-    const rows = []; for (let n = 0; n < heat.length; n++) if (heat[n]) rows.push(`${n + 1}, 11, ${n6(heat[n])}`);
-    if (rows.length) L.push('*CFLUX', ...rows);
+    // Units mm, N, s: power in mW (N·mm/s), so a flux in W/mm² is ×1000 and a film coefficient in W/(m²·K) ×0.001.
+    // Face loads go on element faces (S/F + the tetrahedron's face number: 1 = 1-2-3, 2 = 1-4-2, 3 = 2-4-3, 4 = 3-4-1).
+    const loads = d.faceLoads ?? [];
+    if (loads.length) {
+      const TF = [[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]];
+      const faceOf = (fl) => {
+        const want = fl.corners.slice().sort((x, y) => x - y).join();
+        const k = TF.findIndex((t) => t.map((a) => d.elements[d.npe * fl.elem + a]).sort((x, y) => x - y).join() === want);
+        return k + 1;
+      };
+      const flux = [], film = [];
+      for (const fl of loads) {
+        const k = faceOf(fl);
+        if (!k) continue;
+        if (fl.flux != null) flux.push(`${fl.elem + 1}, S${k}, ${n6(fl.flux * 1e3)}`);
+        else if (fl.h > 0) film.push(`${fl.elem + 1}, F${k}, ${n6(fl.ambient)}, ${n6(fl.h * 1e-3)}`);
+      }
+      if (flux.length) L.push('*DFLUX', ...flux);
+      if (film.length) L.push('*FILM', ...film);
+    } else {
+      const heat = d.heat ?? [];
+      const rows = []; for (let n = 0; n < heat.length; n++) if (heat[n]) rows.push(`${n + 1}, 11, ${n6(heat[n] * 1e3)}`);
+      if (rows.length) L.push('*CFLUX', ...rows);
+    }
     L.push('*NODE FILE', 'NT', '*EL FILE', 'HFL');
   } else {
     const bc = [];
@@ -98,9 +119,14 @@ export function readFrd(text) {
   const ids = new Map(), xyz = [], cellList = [];
   const blocks = {};
   const fl = (s, a, b) => Number(s.slice(a, b));
+  // A frequency step: each result set's header "100CL <set> <frequency> … <mode>MODAL"; the shapes kept are mode 1's.
+  const frequencies = [];
+  let mode = 0;
   let i = 0;
   while (i < lines.length) {
     const l = lines[i];
+    const cl = /^\s+100CL\s+\d+\s+(\S+)\s+\d+\s+\d+\s+(\d+)MODAL/.exec(l);
+    if (cl) { mode = Number(cl[2]); frequencies[mode - 1] = Number(cl[1]); } else if (/^\s+100CL/.test(l)) mode = 0;
     if (/^\s+2C/.test(l)) {
       i++;
       while (i < lines.length && !/^\s-3/.test(lines[i])) {
@@ -136,7 +162,7 @@ export function readFrd(text) {
         }
         i++;
       }
-      blocks[name] = vals;
+      if (!(mode > 1 && blocks[name])) blocks[name] = vals;
     }
     i++;
   }
@@ -154,7 +180,7 @@ export function readFrd(text) {
   }
   if (blocks.NDTEMP) pointData.Temperature = { components: 1, values: field(blocks.NDTEMP, 1, (v) => v) };
   if (pointData.Stress) delete pointData.Stress;   // six components: kept as von Mises only (exchange data is 1 or 3)
-  return { nodes, cells, groups: [], pointData };
+  return { nodes, cells, groups: [], pointData, ...(frequencies.length ? { frequencies: frequencies.filter((f) => f != null) } : {}) };
 }
 
 // ───────────────────────── bulk data deck (.bdf)
@@ -195,17 +221,35 @@ export function writeBulkDeck(d) {
 }
 
 /** The displacement table of an .f06 listing: Map grid id → [T1, T2, T3]. */
-export function readF06(text) {
-  const out = new Map();
-  let inDisp = false;
+/** The natural frequencies (Hz, by mode) of a bulk data listing's real eigenvalue table. */
+export function readF06Frequencies(text) {
+  const out = [];
+  let inTable = false;
   for (const line of String(text).split(/\r?\n/)) {
-    if (/D\s*I\s*S\s*P\s*L\s*A\s*C\s*E\s*M\s*E\s*N\s*T/.test(line)) { inDisp = true; continue; }
-    if (inDisp && /S\s*T\s*R\s*E\s*S\s*S|F\s*O\s*R\s*C\s*E|E\s*I\s*G\s*E\s*N/.test(line)) inDisp = false;
-    if (!inDisp) continue;
-    const m = /^\s*(\d+)\s+G\s+(\S+)\s+(\S+)\s+(\S+)/.exec(line);
-    if (m) out.set(Number(m[1]), [Number(m[2]), Number(m[3]), Number(m[4])].map((x) => (Number.isFinite(x) ? x : 0)));
+    if (/R\s+E\s+A\s+L\s+E\s+I\s+G\s+E\s+N\s+V\s+A\s+L\s+U\s+E\s+S/.test(line)) { inTable = true; continue; }
+    if (!inTable) continue;
+    const m = /^\s*(\d+)\s+\d+\s+(\S+)\s+(\S+)\s+(\S+)/.exec(line);
+    if (m && Number.isFinite(Number(m[4]))) out[Number(m[1]) - 1] = Number(m[4]);
+    else if (out.length && /\S/.test(line) && !/MODE|NUMBER|ORDER/.test(line)) break;
   }
-  return out;
+  return out.filter((f) => f != null);
+}
+
+/** The displacements of a bulk data listing by grid id; a frequency run has none, so mode 1's eigenvector instead. */
+export function readF06(text) {
+  const out = new Map(), mode1 = new Map();
+  let into = null, eigenTables = 0;
+  for (const line of String(text).split(/\r?\n/)) {
+    if (/E\s+I\s+G\s+E\s+N\s+V\s+E\s+C\s+T\s+O\s+R/.test(line)) { into = ++eigenTables === 1 ? mode1 : null; continue; }
+    if (/D\s*I\s*S\s*P\s*L\s*A\s*C\s*E\s*M\s*E\s*N\s*T/.test(line)) { into = out; continue; }
+    if (into && /S\s*T\s*R\s*E\s*S\s*S|F\s*O\s*R\s*C\s*E|E\s*I\s*G\s*E\s*N/.test(line)) into = null;
+    if (!into) continue;
+    // "id G T1 T2 T3 …" (point type) or "id CS T1 T2 T3 …" (the output coordinate system, as the packaged bulk data
+    // program prints it).
+    const m = /^\s*(\d+)\s+(?:G|\d+)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[EeDd][-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[EeDd][-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[EeDd][-+]?\d+)?)(?=\s|$)/.exec(line);
+    if (m) into.set(Number(m[1]), [Number(m[2]), Number(m[3]), Number(m[4])].map((x) => (Number.isFinite(x) ? x : 0)));
+  }
+  return out.size ? out : mode1;
 }
 
 // ───────────────────────── compact text decks (z88*.txt)
@@ -214,11 +258,16 @@ export function readF06(text) {
  * The compact structural text decks: { 'z88i1.txt', 'z88i2.txt', 'z88i5.txt', 'z88mat.txt', 'z88elp.txt',
  * '51.txt' …, 'z88man.txt' } — solid tetrahedra (type 16: 10 nodes, 17: 4 nodes), one material per body.
  */
+/** The compact decks' 10-node tetrahedron, from ours (the structural deck's): its node k is our node Z88_TET10[k]. */
+export const Z88_TET10 = [0, 1, 2, 3, 4, 5, 6, 8, 9, 7];
+
 export function writeCompactDecks(d) {
   const nn = d.nodes.length / 3, npe = d.npe, ne = elementCount(d), type = npe === 10 ? 16 : 17;
   const i1 = [`3 ${nn} ${ne} ${3 * nn} 0 0 0 0 0   ${String(d.title ?? 'analysis').slice(0, 40)}`];
   for (let i = 0; i < nn; i++) i1.push(`${i + 1} 3 ${n6(d.nodes[3 * i])} ${n6(d.nodes[3 * i + 1])} ${n6(d.nodes[3 * i + 2])}`);
-  for (let e = 0; e < ne; e++) { i1.push(`${e + 1} ${type}`); i1.push(Array.from({ length: npe }, (_, a) => d.elements[npe * e + a] + 1).join(' ')); }
+  // Its 10-node tetrahedron puts the edges to the fourth corner as 2-4, 3-4, 4-1 (ours: 1-4, 2-4, 3-4).
+  const order = npe === 10 ? Z88_TET10 : [0, 1, 2, 3];
+  for (let e = 0; e < ne; e++) { i1.push(`${e + 1} ${type}`); i1.push(order.map((a) => d.elements[npe * e + a] + 1).join(' ')); }
   const bc = [];
   for (let n = 0; n < nn; n++) for (let c = 0; c < 3; c++) {
     if (d.fixed[3 * n + c]) bc.push(`${n + 1} ${c + 1} 2 ${n6(d.value[3 * n + c])}`);
@@ -232,11 +281,23 @@ export function writeCompactDecks(d) {
     'z88i2.txt': [String(bc.length), ...bc].join('\n') + '\n',
     'z88i5.txt': '0\n',
     'z88mat.txt': [String(ranges.length), ...ranges.map(([a, b, k]) => `${a} ${b} ${51 + k}.txt`)].join('\n') + '\n',
-    'z88elp.txt': [String(ranges.length), ...ranges.map(([a, b]) => `${a} ${b} 0 0 0 0 0 0 0 0 0 0`)].join('\n') + '\n',
+    // Per element range: cross-section values (unused by solids: 12 zeros) and the integration orders (stiffness,
+    // stresses), 4 points for the 10-node tetrahedron and 1 for the 4-node one.
+    'z88elp.txt': [String(ranges.length), ...ranges.map(([a, b]) => `${a} ${b} 0 0 0 0 0 0 0 0 0 0 0 0`)].join('\n') + '\n',
+    'z88int.txt': [String(ranges.length), ...ranges.map(([a, b]) => `${a} ${b} ${npe === 10 ? 4 : 1} ${npe === 10 ? 4 : 1}`)].join('\n') + '\n',
+    // Memory limits sized for this mesh (the solver allocates them once).
+    'z88.dyn': compactLimits(nn, ne, npe, bc.length, ranges.length),
     'z88man.txt': ['DYNAMIC START', '  GLOBAL START', '    IBFLAG 0', '    IPFLAG 0', '    IHFLAG 0', '  GLOBAL END', '  SOLVER START', '    MAXIT 10000', '    EPS 1e-7', '    RALPHA 0.0001', '    ROMEGA 1.1', '    MAXPR 10000000', '  SOLVER END', '  STRESS START', '    KDFLAG 0', '    ISFLAG 1', '  STRESS END', 'DYNAMIC END'].join('\n') + '\n',
   };
   d.bodies.forEach((body, b) => { const m = body.material ?? {}; files[`${51 + b}.txt`] = `${n6(m.E ?? 210000)} ${n6(m.nu ?? 0.3)}\n`; });
   return files;
+}
+
+function compactLimits(nn, ne, npe, nbc, nmat) {
+  const lim = (x, floor) => Math.max(floor, Math.ceil(x * 1.2) + 100);
+  const rows = [['MAXGS', lim(3 * nn * 90, 6000000)], ['MAXKOI', lim(npe * ne, 1200000)], ['MAXK', lim(nn, 60000)], ['MAXE', lim(ne, 300000)], ['MAXNFG', lim(3 * nn, 200000)],
+    ['MAXMAT', lim(nmat, 32)], ['MAXPEL', lim(nmat, 32)], ['MAXJNT', 32], ['MAXPR', 10000], ['MAXRBD', lim(nbc, 15000)], ['MAXIEZ', lim(3 * nn * 90, 6000000)], ['MAXGP', lim(5 * ne, 2000000)]];
+  return ['DYNAMIC START', 'LANGUAGE', 'ENGLISH', '  NET START', '    MAXSE  40000', '    MAXESS   800', '    MAXKSS  4000', '    MAXAN     15', '  NET END', '  COMMON START', ...rows.map(([k, v]) => `    ${k} ${v}`), '  COMMON END', '  CUTKEE START', '    MAXGRA  200', '    MAXNDL 1000', '  CUTKEE END', 'DYNAMIC END'].join('\n') + '\n';
 }
 
 /** The displacement table of z88o2.txt: Map node → [U1, U2, U3]. */
@@ -331,6 +392,6 @@ export function writeCase({ title = 'analysis', equations = ['elasticity'], bodi
 export const DECK_KINDS = {
   inp: { input: 'job.inp', args: '-i job', answer: /\.frd$/i },
   bdf: { input: 'job.bdf', args: 'job.bdf', answer: /\.f06$/i },
-  z88: { input: 'z88i1.txt', args: '-lin', answer: /^z88o2\.txt$/i },
+  z88: { input: 'z88i1.txt', args: '-c -siccg', answer: /^z88o2\.txt$/i },
   sif: { input: 'case.sif', args: 'case.sif', answer: /\.vtu$/i },
 };

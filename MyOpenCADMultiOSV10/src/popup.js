@@ -14,7 +14,8 @@ import { hasIcon, icon } from './icons.js';
 import * as native from './platform/native.js';
 import { POPUPS, popupParams } from './platform/popups.js';
 import { languageFlag } from './flags.js';
-import { filesToRemove, formatSize as packageSize, otherWheels, packageState, PYTHON_PACKAGES, resolveWheels, SOLVER_PACKAGES, solverPackage, wheelInfo } from './domain/packages.js';
+import { filesToRemove, formatSize as packageSize, otherWheels, packageState, PYTHON_PACKAGES, resolveWheels, SOLVER_PACKAGES, solverMegabytes, solverPackage, solverReasonKey, wheelInfo } from './domain/packages.js';
+import { listenPackages, packageInstall, packageRemove, packagesStatus } from './platform/package-store.js';
 import {
   applyFont, applyTheme, contrast, CUSTOM, CUSTOM_KEYS, customFrom, DARK_THEMES, LIGHT_THEMES, resolveTheme, SYSTEM, themeName,
 } from './themes.js';
@@ -476,10 +477,9 @@ const pythonHome = () => new URL('./pyodide/', location.href).href;
 /** Status of the package folder and the built-in Python's lock file; progress arrives as events. */
 async function loadPackages() {
   state.packages = { status: null, lock: null, progress: {}, error: '' };
-  if (!desktop) return render();
   if (!state.packagesListening) {
     state.packagesListening = true;
-    native.listen('packages-progress', (p) => {
+    listenPackages((p) => {
       const pk = state.packages;
       if (!pk) return;
       pk.progress[p.id] = p;
@@ -488,7 +488,7 @@ async function loadPackages() {
     }).catch(() => {});
   }
   try {
-    const [status, lock] = await Promise.all([native.packagesStatus(), fetch(`${pythonHome()}pyodide-lock.json`).then((r) => r.json())]);
+    const [status, lock] = await Promise.all([packagesStatus(), fetch(`${pythonHome()}pyodide-lock.json`).then((r) => r.json())]);
     Object.assign(state.packages, { status, lock });
   } catch (error) {
     state.packages.error = native.errorText(error);
@@ -500,7 +500,7 @@ async function loadPackages() {
 async function refreshPackages() {
   const pk = state.packages;
   if (!pk) return;
-  try { pk.status = await native.packagesStatus(); } catch (error) { pk.error = native.errorText(error); }
+  try { pk.status = await packagesStatus(); } catch (error) { pk.error = native.errorText(error); }
   if (kind === 'settings' && state.tab === 'packages') render();
 }
 
@@ -518,11 +518,11 @@ function showPackageProgress() {
 }
 
 /** One package card: icon, name · version, what it is for, its state, and install / again / delete. */
-function packageRow({ id, glyph, name, version, note, installed, partly, bytes, files, busy, available = true }) {
+function packageRow({ id, glyph, name, version, note, installed, partly, bytes, files, busy, available = true, unavailableText = '' }) {
   const chip = busy ? `<span class="pkg-state info-chip pkg-busy">${escapeHtml(t('packages.downloading'))}</span>`
     : installed ? `<span class="pkg-state info-chip pkg-ok">${escapeHtml(t('packages.installed'))} · ${escapeHtml(packageSize(bytes))}</span>`
       : partly ? `<span class="pkg-state info-chip pkg-partly">${escapeHtml(t('packages.partly'))}</span>`
-        : `<span class="pkg-state info-chip">${escapeHtml(available ? t('packages.notInstalled') : t('packages.unavailable'))}</span>`;
+        : `<span class="pkg-state info-chip" title="${escapeHtml(available ? '' : unavailableText)}">${escapeHtml(available ? t('packages.notInstalled') : t('packages.unavailable'))}</span>`;
   const act = (actionName, glyph2, label, extra = '') => `<button class="small-button ${extra}" data-action="${actionName}" data-value="${escapeHtml(id)}" title="${escapeHtml(`${label}: ${name}`)}" ${busy || !available ? 'disabled' : ''}>${icon(glyph2)}<span>${escapeHtml(label)}</span></button>`;
   const buttons = installed
     ? act('pkg-install', 'pkgInstallAgain', t('packages.reinstall')) + act('pkg-remove', 'pkgRemove', t('packages.remove'), 'danger')
@@ -536,17 +536,20 @@ function packageRow({ id, glyph, name, version, note, installed, partly, bytes, 
 
 function settingsPackages() {
   const head = toggle('autoInstallPackages', t('settings.autoInstallPackages'), 'pkgInstall');
-  if (!desktop) return `${head}${row('info', '', `<span class="muted">${escapeHtml(t('packages.webOnly'))}</span>`, t('packages.webOnly'))}`;
   const pk = state.packages;
   if (!pk?.status || !pk.lock) return `${head}<p class="muted">${escapeHtml(pk?.error || t('progress.wait'))}</p>`;
   const { status, lock } = pk;
   const busy = new Set(status.busy ?? []);
   const installed = status.python ?? [];
+  const web = Boolean(status.web);
   const solverRows = SOLVER_PACKAGES.map((p) => {
     const st = status.solvers?.find((x) => x.id === p.id) ?? {};
+    const why = st.available === false ? solverReasonKey(st.reason) : '';
+    const size = st.source === 'flatpak' ? t('packages.viaFlatpak') : t('packages.download', { mb: solverMegabytes(p, st) });
     return packageRow({
-      id: p.id, glyph: p.glyph, name: p[lang()], version: st.version || st.latest || '', note: `${lang() === 'ko' ? p.noteKo : p.noteEn} · ${t('packages.download', { mb: p.megabytes })}`,
+      id: p.id, glyph: p.glyph, name: p[lang()], version: st.version || st.latest || '', note: `${lang() === 'ko' ? p.noteKo : p.noteEn} · ${why ? t(why) : size}`,
       installed: Boolean(st.installed), partly: false, bytes: st.bytes ?? 0, files: [p.id], busy: busy.has(p.id) || Boolean(pk.progress[p.id]), available: st.available !== false,
+      unavailableText: why ? t(why) : '',
     });
   });
   const pythonRows = PYTHON_PACKAGES.map((p) => {
@@ -568,14 +571,18 @@ function settingsPackages() {
     }));
   }
   const total = (status.solvers ?? []).reduce((sum, x) => sum + (x.bytes ?? 0), 0) + installed.reduce((sum, w) => sum + w.bytes, 0);
-  const anything = total > 0;
+  const anything = total > 0 || installed.length > 0;
+  // The web version keeps Python packages in the browser; the folder button is the desktop's.
+  const where = web
+    ? `<span class="muted" title="${escapeHtml(t(status.storage ? 'packages.webStore' : 'packages.webNoStore'))}">${icon('info')} ${escapeHtml(t(status.storage ? 'packages.webStore' : 'packages.webNoStore'))}</span>`
+    : `<button class="small-button" data-action="packages-folder" title="${escapeHtml(`${t('packages.folder')}: ${status.dir}`)}">${icon('pkgFolder')}<span>${escapeHtml(t('packages.openFolder'))}</span></button>`;
   return `${head}
     ${pk.error ? `<div class="pkg-error full">${icon('warning')}<span title="${escapeHtml(pk.error)}">${escapeHtml(pk.error)}</span></div>` : ''}
     <div class="pkg-columns">
       <div class="pkg-list"><h3 class="section-title">${icon('femSolverExternal')}${escapeHtml(t('packages.solvers'))}</h3>${solverRows.join('')}<p class="muted pkg-hint">${escapeHtml(t('packages.solversHint'))}</p>${otherRows.length ? `<h3 class="section-title">${icon('pkgOthers')}${escapeHtml(t('packages.otherTitle'))}</h3>${otherRows.join('')}` : ''}</div>
       <div class="pkg-list"><h3 class="section-title">${icon('pyConsole')}${escapeHtml(t('packages.python', { version: status.pyodide }))}</h3>${pythonRows.join('')}</div>
     </div>
-    <div class="row pkg-foot full">${button('packages-remove-all', t('packages.removeAll'), 'pkgRemoveAll', 'small danger', '', anything ? '' : 'disabled')}<button class="small-button" data-action="packages-folder" title="${escapeHtml(`${t('packages.folder')}: ${status.dir}`)}">${icon('pkgFolder')}<span>${escapeHtml(t('packages.openFolder'))}</span></button><span class="grow"></span><span class="muted">${escapeHtml(t('packages.total', { size: packageSize(total) }))}</span></div>`;
+    <div class="row pkg-foot full">${button('packages-remove-all', t('packages.removeAll'), 'pkgRemoveAll', 'small danger', '', anything ? '' : 'disabled')}${where}<span class="grow"></span><span class="muted">${escapeHtml(t('packages.total', { size: packageSize(total) }))}</span></div>`;
 }
 
 /** Downloads (again) a package of the list: a solver, or a Python package with what it depends on. */
@@ -587,14 +594,14 @@ async function installPackage(id) {
     if (solverPackage(id)) {
       pk.progress[id] = { id, phase: 'download', done: 0, total: 0 };
       render();
-      await native.packageInstall(id);
+      await packageInstall(id);
     } else {
       const wheels = id === 'others'
         ? otherWheels(pk.lock, pk.status.python ?? []).map((file) => resolveWheels(pk.lock, [wheelInfo(pk.lock, file).name]).find((w) => w.file === file)).filter(Boolean)
         : resolveWheels(pk.lock, [id]);
       for (const wheel of wheels) pk.progress[wheel.file] = { id: wheel.file, phase: 'download', done: 0, total: 0 };
       render();
-      for (const wheel of wheels) await native.packageInstall('python', wheel.file, wheel.sha256);
+      for (const wheel of wheels) await packageInstall('python', wheel.file, wheel.sha256);
     }
   } catch (error) {
     pk.error = native.errorText(error);
@@ -611,7 +618,7 @@ async function removePackage(id) {
   try {
     const installed = pk.status.python ?? [];
     const files = solverPackage(id) ? [id] : id === 'others' ? otherWheels(pk.lock, installed) : filesToRemove(pk.lock, id, installed);
-    for (const file of files) await native.packageRemove(file);
+    for (const file of files) await packageRemove(file);
   } catch (error) {
     pk.error = native.errorText(error);
   }
@@ -623,8 +630,8 @@ async function removeAllPackages() {
   if (!pk?.status) return;
   pk.error = '';
   try {
-    for (const x of pk.status.solvers ?? []) if (x.installed) await native.packageRemove(x.id);
-    if ((pk.status.python ?? []).length) await native.packageRemove('python');
+    for (const x of pk.status.solvers ?? []) if (x.installed) await packageRemove(x.id);
+    if ((pk.status.python ?? []).length) await packageRemove('python');
   } catch (error) {
     pk.error = native.errorText(error);
   }

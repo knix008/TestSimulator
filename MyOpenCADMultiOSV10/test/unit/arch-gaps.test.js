@@ -9,9 +9,10 @@ import { CadDocument } from '../../src/core/document.js';
 import { brepText } from '../../src/core/geom.js';
 import '../../src/wb/index.js';
 import { COMMANDS, WORKBENCHES } from '../../src/wb/registry.js';
-import { writeIfc, readIfc } from '../../src/io/ifc.js';
+import { writeIfc, readIfc, importIfc } from '../../src/io/ifc.js';
+import { typeOf } from '../../src/core/types.js';
 import {
-  lineIntersections, axisLines, closeShellHoles, parametricOfBox, ifcDiff, chainSegments, nudgeVector, turnPlacement, preflight, tutorialStep, TUTORIAL_STEPS,
+  convertToIfc, lineIntersections, axisLines, closeShellHoles, parametricOfBox, ifcDiff, chainSegments, nudgeVector, turnPlacement, preflight, tutorialStep, TUTORIAL_STEPS,
   ifcPropertyRows, ifcPropertiesFromCells, LIBRARY, libraryShape, parseClassification, elementQuantities, BIM_GAP_COMMANDS, NUDGE_COMMANDS,
 } from '../../src/wb/arch-gaps.js';
 import ICONS from '../../src/icons-wb/arch-gaps.js';
@@ -131,6 +132,46 @@ test('IFC diff: a lengthened wall is changed, a new one added, a deleted one rem
   assert.deepEqual(d.removed.map((p) => p.name), ['B']);
   assert.deepEqual(d.changed.map((p) => [p.name, p.what]), [['A', ['shape']]]);
   assert.deepEqual(ifcDiff(before, before), { added: [], removed: [], changed: [] });
+});
+
+test('an IFC document: elements carry their IFC attributes, edited ones are written, an import keeps the GlobalIds', async () => {
+  const doc = newDoc();
+  const wall = doc.addObject('arch.wall', { label: 'North wall', props: { Length: 4000 } }).name;
+  const slab = doc.addObject('arch.structure', { label: 'Beam', props: { Role: 'Beam', Width: 200, Depth: 400, Length: 3000, Placement: { base: [0, 2000, 0], axis: [0, 0, 1], angle: 0 } } }).name;
+  await doc.recompute();
+  const attr = typeOf('arch.wall').propMap.get('IfcGlobalId');
+  assert.ok(attr && attr.hidden(doc.get(wall), doc), 'hidden in a plain document');
+  const ids = convertToIfc(doc, 'IFC4');
+  assert.deepEqual(ids.sort(), [wall, slab].sort());
+  assert.ok(!attr.hidden(doc.get(wall), doc), 'shown in an IFC document');
+  const gid = doc.get(wall).props.IfcGlobalId;
+  assert.match(gid, /^[0-3][0-9A-Za-z_$]{21}$/);
+  assert.ok(readIfc(doc.meta.ifc.base).products.size >= 2);
+  // A renamed element keeps its entity (same GlobalId): the diff says "name", not removed + added.
+  doc.get(wall).label = 'Front wall';
+  let d = ifcDiff(doc.meta.ifc.base, writeIfc(doc, []).text);
+  assert.deepEqual([d.added.length, d.removed.length], [0, 0]);
+  assert.deepEqual(d.changed.map((p) => p.what), [['name']]);
+  // Edited attributes go to the file.
+  doc.setProp(wall, 'IfcObjectType', 'Load-bearing'); doc.setProp(wall, 'IfcTag', 'W-01'); doc.setProp(wall, 'IfcPredefinedType', 'solidwall'); doc.setProp(wall, 'Description', 'Outer leaf');
+  doc.setProp(slab, 'IfcGlobalId', '1abcdefghijklmnopqrstu');
+  await doc.recompute();
+  const text = writeIfc(doc, []).text;
+  const prods = [...readIfc(text).products.values()];
+  const w = prods.find((p) => p.args[0] === gid);
+  assert.ok(w, 'the wall keeps its GlobalId');
+  assert.deepEqual([w.objectType, w.tag, w.args[3], w.args.at(-1)?.enum], ['Load-bearing', 'W-01', 'Outer leaf', 'SOLIDWALL']);
+  assert.ok(prods.some((p) => p.args[0] === '1abcdefghijklmnopqrstu'), 'an edited GlobalId');
+  d = ifcDiff(doc.meta.ifc.base, text);
+  assert.ok(d.changed.find((p) => p.id === gid).what.includes('attributes'));
+  // Importing the file and writing it again keeps every GlobalId and the attributes.
+  const back = newDoc();
+  importIfc(back, rep(), text);
+  await back.recompute();
+  const again = [...readIfc(writeIfc(back, []).text).products.values()];
+  for (const p of prods) assert.ok(again.some((q) => q.args[0] === p.args[0]), `GlobalId ${p.args[0]} kept`);
+  const w2 = again.find((p) => p.args[0] === gid);
+  assert.deepEqual([w2.objectType, w2.tag, w2.args[3]], ['Load-bearing', 'W-01', 'Outer leaf']);
 });
 
 test('chaining edges, nudge directions and quarter turns', () => {

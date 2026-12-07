@@ -140,6 +140,13 @@ pub fn run_job(program: &str, args: &str, files: &[(String, String)], timeout_se
         inputs.push(n);
     }
     let started = Instant::now();
+    // A window program runs out of sight, its message boxes answered (solver_gui.rs).
+    #[cfg(windows)]
+    if crate::solver_gui::is_window_program(&exe) {
+        let limit = Duration::from_secs(timeout_secs.clamp(1, 24 * 3600));
+        let ended = crate::solver_gui::run(&exe, &split_args(args), &dir, crate::packages::solver_env(&exe), limit)?;
+        return Ok(finish(exe, dir, &inputs, ended.code, ended.timed_out, ended.messages, String::new(), started, keep_folder));
+    }
     let mut cmd = Command::new(&exe);
     cmd.args(split_args(args)).current_dir(&dir).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // A solver from Settings › Packages may need to be told where its own files are (packages.rs).
@@ -187,6 +194,12 @@ pub fn run_job(program: &str, args: &str, files: &[(String, String)], timeout_se
     };
     let stdout = clip(String::from_utf8_lossy(&out_thread.join().unwrap_or_default()).to_string());
     let stderr = clip(String::from_utf8_lossy(&err_thread.join().unwrap_or_default()).to_string());
+    Ok(finish(exe, dir, &inputs, status.and_then(|s| s.code()), timed_out, stdout, stderr, started, keep_folder))
+}
+
+/// Reads back what the program wrote and removes the folder (unless kept).
+#[allow(clippy::too_many_arguments)]
+fn finish(exe: PathBuf, dir: PathBuf, inputs: &[String], code: Option<i32>, timed_out: bool, stdout: String, stderr: String, started: Instant, keep_folder: bool) -> SolverRun {
     let mut written = Vec::new();
     if let Ok(list) = std::fs::read_dir(&dir) {
         for entry in list.flatten() {
@@ -195,7 +208,7 @@ pub fn run_job(program: &str, args: &str, files: &[(String, String)], timeout_se
                 continue;
             }
             let name = entry.file_name().to_string_lossy().to_string();
-            if inputs.contains(&name) {
+            if inputs.iter().any(|i| *i == name) {
                 continue;
             }
             let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
@@ -208,16 +221,16 @@ pub fn run_job(program: &str, args: &str, files: &[(String, String)], timeout_se
     if !keep_folder {
         let _ = std::fs::remove_dir_all(&dir);
     }
-    Ok(SolverRun {
+    SolverRun {
         program: exe.display().to_string(),
-        code: status.and_then(|s| s.code()),
+        code,
         timed_out,
         stdout,
         stderr,
         files: written,
         folder,
         seconds: started.elapsed().as_secs_f64(),
-    })
+    }
 }
 
 /// The full path of a solver program (a path or a name on PATH), or null when it is not there.
@@ -249,6 +262,25 @@ mod tests {
     fn plain_names_only() {
         assert_eq!(plain_name("../x/job.inp").as_deref(), Some("job.inp"));
         assert_eq!(plain_name(".."), None);
+    }
+
+    /// A window-program solver (MYOPENCAD_GUI_SOLVER: the program; MYOPENCAD_GUI_SOLVER_JOB: a folder of deck
+    /// files; MYOPENCAD_GUI_SOLVER_ARGS) runs out of sight and ends by itself. Run by hand with --ignored.
+    #[test]
+    #[ignore]
+    fn a_window_program_solver_ends_by_itself() {
+        let (Some(exe), Some(job)) = (std::env::var_os("MYOPENCAD_GUI_SOLVER"), std::env::var_os("MYOPENCAD_GUI_SOLVER_JOB")) else { return };
+        let files: Vec<(String, String)> = std::fs::read_dir(job)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().is_file())
+            .map(|e| (e.file_name().to_string_lossy().into_owned(), std::fs::read_to_string(e.path()).unwrap_or_default()))
+            .collect();
+        let args = std::env::var("MYOPENCAD_GUI_SOLVER_ARGS").unwrap_or_default();
+        let run = run_job(&exe.to_string_lossy(), &args, &files, 120, false).unwrap();
+        println!("{:.1} s, code {:?}, messages: {}", run.seconds, run.code, run.stdout);
+        assert!(!run.timed_out);
+        assert!(run.files.iter().any(|f| f.name.eq_ignore_ascii_case("z88o2.txt")), "{:?}", run.files.iter().map(|f| &f.name).collect::<Vec<_>>());
     }
 
     #[test]

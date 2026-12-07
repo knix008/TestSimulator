@@ -269,6 +269,7 @@ defineType('fem.mesh2d', {
     P('Thickness', 'length', 1, L('두께 (평면 응력)', 'Thickness (plane stress)', 'Mesh', { min: 1e-6, task: true })),
     P('ElementSize', 'length', 0, L('요소 크기 (0 = 자동)', 'Element size (0 = automatic)', 'Mesh', { min: 0, task: true })),
     P('SecondOrder', 'bool', true, L('2차 요소 (6절점)', 'Second order (6 nodes)', 'Mesh')),
+    P('Recombine', 'bool', false, L('사각형으로 묶기 (삼각형마다 3개, 해석은 반으로 나눠서)', 'Recombine into quadrilaterals (3 per triangle; solved split in halves)', 'Mesh')),
   ],
   build: () => ({}),
 });

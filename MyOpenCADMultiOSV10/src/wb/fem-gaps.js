@@ -367,6 +367,55 @@ GATHER_HOOKS.constraint.set('fem.magneticPotential', (c, { out, facesOf }) => {
   for (const f of facesOf(c)) out.magneticFixtures.push({ ...f, name: c.label });
 });
 
+// 3D eddy currents (Magnetodynamic 3D): conductors and coils are regions of the (air) body, because bodies are meshed
+// apart; the drive is a uniform applied field on the boundary and/or the coils' current density.
+const EDDY_SHAPES = { Body: { ko: '몸체 전체', en: 'Whole body' }, Box: { ko: '상자', en: 'Box' }, Sphere: { ko: '구', en: 'Sphere' }, Cylinder: { ko: '원통 (속 빈 원통 가능)', en: 'Cylinder (may be hollow)' } };
+defineType('fem.eddyRegion', {
+  wb: 'fem', icon: 'femEddyRegion', ko: '도체·코일 영역 (3D 와전류)', en: 'Conductor or coil region (3D eddy currents)', base: 'ConstraintEddyRegion', kind: 'data', placement: false,
+  props: [
+    P('References', 'linkSubList', [], L('몸체 (비우면 모든 몸체)', 'Bodies (empty: every body)', 'Region', { task: true })),
+    P('Shape', 'enum', 'Box', L('영역 모양', 'Region shape', 'Region', { options: Object.keys(EDDY_SHAPES), optionLabels: EDDY_SHAPES, task: true })),
+    P('RegionMin', 'vector', [-5, -5, -5], L('상자 최소 모서리 (mm)', 'Box minimum corner (mm)', 'Region', { task: true })),
+    P('RegionMax', 'vector', [5, 5, 5], L('상자 최대 모서리 (mm)', 'Box maximum corner (mm)', 'Region', { task: true })),
+    P('Center', 'vector', [0, 0, 0], L('구·원통 중심 (mm)', 'Sphere or cylinder centre (mm)', 'Region', { task: true })),
+    P('Radius', 'float', 5, L('구·원통 바깥 반지름 (mm)', 'Sphere or cylinder outer radius (mm)', 'Region', { min: 1e-6, task: true })),
+    P('InnerRadius', 'float', 0, L('원통 안쪽 반지름 (mm)', 'Cylinder inner radius (mm)', 'Region', { min: 0 })),
+    P('Length', 'float', 10, L('원통 길이 (mm)', 'Cylinder length (mm)', 'Region', { min: 1e-6 })),
+    P('Axis', 'vector', [0, 0, 1], L('원통 축', 'Cylinder axis', 'Region')),
+    P('Conductivity', 'float', 5.8e7, L('전기 전도율 (S/m)', 'Electrical conductivity (S/m)', 'Material', { min: 0, task: true })),
+    P('RelativePermeability', 'float', 1, L('비투자율', 'Relative permeability', 'Material', { min: 1e-6 })),
+    P('CurrentDensity', 'vector', [0, 0, 0], L('코일 전류 밀도 (A/mm², 고른 방향)', 'Coil current density (A/mm², one direction)', 'Coil')),
+    P('RingCurrentDensity', 'float', 0, L('고리 코일 전류 밀도 (A/mm², 원통 축 둘레)', 'Ring coil current density (A/mm², around the cylinder axis)', 'Coil')),
+    P('Suppressed', 'bool', false, L('끄기', 'Suppressed', 'Constraint')),
+  ],
+  build: () => ({}),
+});
+GATHER_HOOKS.constraint.set('fem.eddyRegion', (c, { out, bodyOf }) => {
+  const p = c.props, shape = String(p.Shape ?? 'Box').toLowerCase();
+  const J = vec(p.CurrentDensity), ring = num(p.RingCurrentDensity);
+  const g = {
+    name: c.label, shape, min: vec(p.RegionMin, [-5, -5, -5]), max: vec(p.RegionMax, [5, 5, 5]), center: vec(p.Center), radius: Math.max(1e-6, num(p.Radius, 5)),
+    rIn: Math.max(0, num(p.InnerRadius)), rOut: Math.max(1e-6, num(p.Radius, 5)), length: Math.max(1e-6, num(p.Length, 10)), axis: unit(vec(p.Axis, [0, 0, 1])),
+    sigma: Math.max(0, num(p.Conductivity)), mur: Math.max(1e-6, num(p.RelativePermeability, 1)),
+    ...(J.some((x) => x !== 0) ? { J } : {}), ...(ring ? { current: ring } : {}),
+  };
+  const bodies = refsOf(p.References).map((r) => bodyOf(r.obj)).filter((b) => b >= 0);
+  out.eddyRegions ??= [];
+  if (!bodies.length) out.eddyRegions.push(g); else for (const b of new Set(bodies)) out.eddyRegions.push({ ...g, body: b });
+});
+defineType('fem.appliedMagneticField', {
+  wb: 'fem', icon: 'femAppliedField', ko: '외부 자기장 (3D 와전류)', en: 'Applied magnetic field (3D eddy currents)', base: 'ConstraintAppliedField', kind: 'data', placement: false,
+  props: [
+    P('Field', 'vector', [0, 0, 0.1], L('고른 자속 밀도 진폭 B₀ (T)', 'Uniform flux density amplitude B₀ (T)', 'Field', { task: true })),
+    P('Suppressed', 'bool', false, L('끄기', 'Suppressed', 'Constraint')),
+  ],
+  build: () => ({}),
+});
+GATHER_HOOKS.constraint.set('fem.appliedMagneticField', (c, { out }) => {
+  const B = vec(c.props.Field, [0, 0, 0.1]);
+  out.appliedField = (out.appliedField ?? [0, 0, 0]).map((x, k) => x + B[k]);
+});
+
 defineType('fem.constantVacuumPermittivity', {
   wb: 'fem', icon: 'femVacuumPermittivity', ko: '진공 유전율 상수', en: 'Vacuum permittivity constant', base: 'ConstantVacuumPermittivity', kind: 'data', placement: false,
   props: [P('Value', 'float', 8.8541878128e-12, L('진공 유전율 ε₀ (F/m)', 'Vacuum permittivity ε₀ (F/m)', 'Constants', { min: 1e-30, task: true }))],
@@ -483,8 +532,9 @@ function tuneMesh(out, ctx) {
       const faceIds = (facesOf?.(c) ?? []).filter((f) => f.body === b).map((f) => f.faceId);
       if (!faceIds.length) continue;
       const bl = boundaryLayer({ first: c.props.FirstThickness, growth: c.props.Growth, layers: c.props.Layers });
-      refine.push({ faceIds, size: Math.max(num(p.MinSize), bl.thicknesses[0] * 2) });
-      opts.grading = Math.min(opts.grading ?? 0.4, Math.max(0.05, num(c.props.Growth, 1.3) - 1));
+      // True prism layers (cad/fem/layers.js); the bulk near the faces about 2.5× the total thickness, so the push fits.
+      (opts.layers ??= []).push({ faceIds, thicknesses: bl.thicknesses });
+      refine.push({ faceIds, size: Math.max(num(p.MinSize), 2.5 * bl.total) });
     }
     if (num(p.MinSize) > 0) for (const r of refine) r.size = Math.max(r.size, num(p.MinSize));
     if (refine.length) opts.refine = refine;
@@ -500,6 +550,7 @@ GATHER_HOOKS.finish.push((out, ctx) => {
   if (eps && num(eps.props.Value) > 0) out.eps0 = num(eps.props.Value);
   const solver = M.solvers.at(-1);
   out.settings.frequency = num(solver?.props.Frequency, 50) > 0 ? num(solver.props.Frequency, 50) : 50;
+  out.settings.backgroundConductivity = Math.max(0, num(solver?.props.BackgroundConductivity));
   const iv = active.filter((c) => c.type === 'fem.initialFlowVelocity').at(-1), ip = active.filter((c) => c.type === 'fem.initialPressure').at(-1);
   if (iv) out.flow.initialVelocity = vec(iv.props.Velocity);
   if (ip) out.flow.initialPressure = num(ip.props.Pressure);
@@ -517,7 +568,7 @@ GATHER_HOOKS.finish.push((out, ctx) => {
   tuneMesh(out, ctx);
 });
 
-for (const id of ['fem.bearing', 'fem.gear', 'fem.pulley', 'fem.rigidBody', 'fem.initialFlowVelocity', 'fem.initialPressure', 'fem.magnetization', 'fem.fluidSection', 'fem.fluidBoundary', 'fem.meshBoundaryLayer']) {
+for (const id of ['fem.bearing', 'fem.gear', 'fem.pulley', 'fem.rigidBody', 'fem.initialFlowVelocity', 'fem.initialPressure', 'fem.magnetization', 'fem.fluidSection', 'fem.fluidBoundary', 'fem.meshBoundaryLayer', 'fem.eddyRegion', 'fem.appliedMagneticField']) {
   if (!CONSTRAINT_TYPES.includes(id)) CONSTRAINT_TYPES.push(id);
 }
 
@@ -832,6 +883,7 @@ async function readBack(app, ext, deck, files) {
   let ans;
   try { ans = readAnswer(deck.format, files, deck.deck); } catch (error) { app.notify?.('error', femErrorText(error, isKo(app))); return null; }
   if (!ans) { app.notify?.('warning', T(app, '읽을 결과 파일이 없습니다.', 'No answer file to read.')); return null; }
+  if (ans.frequencies?.length) app.report?.(T(app, `고유 진동수 (Hz): ${ans.frequencies.map((f) => formatValue(f)).join(', ')}`, `Natural frequencies (Hz): ${ans.frequencies.map((f) => formatValue(f)).join(', ')}`));
   const name = await app.transact('fem.readAnswer', (d) => importMeshResult(d, `${ans.name.replace(/\.[^.]+$/, '')}.vtu`, writeVtu(ans.mesh), a));
   await app.transact('fem.readAnswer', (d) => d.setProp(ext, 'Status', `${ans.name} → ${d.get(name)?.label ?? name}`));
   await app.recompute?.();
@@ -948,11 +1000,13 @@ const CONDITION_COMMANDS = [
   ['fem.initialFlowVelocity', 'fem.initialFlowVelocity', 'femInitialFlowVelocity', '초기 유속', 'Initial flow velocity', '과도 유동이 시작할 때의 유속입니다.', 'The velocity a transient flow starts from.', () => ({})],
   ['fem.initialPressure', 'fem.initialPressure', 'femInitialPressure', '초기 압력', 'Initial pressure', '과도 유동이 시작할 때의 압력입니다.', 'The pressure a transient flow starts from.', () => ({})],
   ['fem.magnetization', 'fem.magnetization', 'femMagnetization', '자화 (영구 자석)', 'Magnetization', '고른 몸체를 영구 자석으로: 자화 크기·방향과 되돌림 투자율 (3D 정자기; 2D 면에서는 보자력).', 'Makes the picked bodies permanent magnets: magnetisation, direction and recoil permeability (3D magnetostatics; on 2D faces a coercivity).', (app) => ({ References: shapesSelected(app).map((obj) => ({ obj, subs: [] })) })],
+  ['fem.eddyRegion', 'fem.eddyRegion', 'femEddyRegion', '도체·코일 영역 (3D 와전류)', 'Conductor or coil region', '3D 와전류 해석: 공기 몸체 안의 상자·구·원통(또는 몸체 전체)에 전기 전도율과 비투자율, 코일 전류 밀도를 줍니다.', '3D eddy currents: gives a box, sphere or cylinder inside the air body (or a whole body) a conductivity, a relative permeability and a coil current density.', (app) => ({ References: shapesSelected(app).map((obj) => ({ obj, subs: [] })) })],
+  ['fem.appliedMagneticField', 'fem.appliedMagneticField', 'femAppliedField', '외부 자기장 (3D 와전류)', 'Applied magnetic field', '3D 와전류 해석: 진동수로 변하는 고른 외부 자기장 B₀ 를 바깥 경계에 줍니다.', '3D eddy currents: a uniform applied field B₀, alternating at the solver frequency, on the outer boundary.', () => ({})],
   ['fem.fluidSection', 'fem.fluidSection', 'femFluidSection', '1D 유체 구간', 'Fluid section (1D)', '선(모서리)을 1D 배관 구간으로: 관·굽은 관·오리피스·밸브·노즐·입구·출구.', 'Makes lines (edges) 1D pipe sections: pipe, bend, orifice, valve, nozzle, entrance, exit.', (app) => ({ References: [...pickedRefs(app, /^Edge\d+$/), ...shapesSelected(app).filter((n) => !app.selection().some((s) => s.obj === n && s.sub)).map((obj) => ({ obj, subs: [] }))] })],
   ['fem.fluidBoundary', 'fem.fluidBoundary', 'femFluidBoundary', '1D 유체 경계', 'Fluid boundary (1D)', '배관망 끝점의 압력·유량 또는 막힘입니다.', 'A pressure, flow rate or closed end at a network end point.', (app) => ({ References: pickedRefs(app, /^(Vertex|Edge)\d+$/) })],
   ['fem.constantVacuumPermittivity', 'fem.constantVacuumPermittivity', 'femVacuumPermittivity', '진공 유전율 상수', 'Vacuum permittivity constant', '정전기·전기력 해석에 쓰는 진공 유전율 ε₀ 값입니다 (외부 케이스에도 씀).', 'The vacuum permittivity ε₀ the electrostatic and electric force analyses use (written to external cases too).', () => ({})],
   ['fem.materialReinforced', 'fem.materialReinforced', 'femMaterialReinforced', '보강 재료 (철근 콘크리트)', 'Reinforced material', '바탕 재료(콘크리트)와 방향별 철근비로 혼합한 재료입니다.', 'A matrix (concrete) with reinforcement ratios per direction, mixed into one material.', (app) => ({ References: shapesSelected(app) })],
-  ['fem.meshBoundaryLayer', 'fem.meshBoundaryLayer', 'femMeshBoundaryLayer', '경계층 메시', 'Mesh boundary layer', '고른 면 가까이 요소를 첫 층 두께부터 층 증가율로 점점 키웁니다 (사면체 층).', 'Grows the elements from the picked faces: a first layer thickness and a growth per layer (graded tetrahedra).', faceProps],
+  ['fem.meshBoundaryLayer', 'fem.meshBoundaryLayer', 'femMeshBoundaryLayer', '경계층 메시', 'Mesh boundary layer', '고른 면에 프리즘 경계층을 쌓습니다: 첫 층 두께에서 층마다 증가율만큼 두꺼워집니다 (프리즘마다 사면체 3개).', 'Builds prism boundary layers on the picked faces: a first layer thickness growing by the rate per layer (each prism split into 3 tetrahedra).', faceProps],
 ];
 for (const [id, type, icon, ko, en, tipKo, tipEn, props] of CONDITION_COMMANDS) {
   defineCommand(id, { icon, ko, en, tipKo, tipEn, enabled: (app) => app.hasDoc(), run: (app) => createMember(app, type, props(app)) });
@@ -1055,17 +1109,11 @@ defineCommand('fem.solverControl', {
 });
 
 defineCommand('fem.solverMagnetodynamic', {
-  icon: 'femSolverMagnetodynamic3d', ko: '자기 동역학 (3D, 외부 케이스)', en: 'Magnetodynamics (3D, external case)',
-  tipKo: '3D 맴돌이 전류·조화 자기장은 다중 물리 케이스(.sif, 자기 동역학 방정식)로 외부 해석기에 넘깁니다. 내장 해석은 영구 자석의 3D 정자기장입니다.', tipEn: '3D eddy currents and harmonic fields go to an external solver as a multiphysics case (.sif, magnetodynamic equation); the built-in solve is the 3D magnetostatic field of magnets.',
+  icon: 'femSolverMagnetodynamic3d', ko: '자기 동역학 해석 (3D 와전류)', en: 'Magnetodynamic analysis (3D eddy currents)',
+  tipKo: '3D 조화 와전류: 외부 자기장과 코일 전류가 진동수로 변할 때 도체 영역의 자속 밀도, 와전류 밀도, 손실과 표피 깊이를 구합니다 (변 요소). 다중 물리 케이스(.sif)로도 쓸 수 있습니다.', tipEn: '3D harmonic eddy currents: with an applied field and coil currents alternating at the frequency, the flux density, eddy-current density, losses and skin depth in the conductor regions (edge elements). Can also be written as a multiphysics case (.sif).',
   enabled: (app) => app.hasDoc(),
-  run: async (app) => {
-    await setSolver(app, 'fem.solverMagnetodynamic', 'Magnetostatic 3D');
-    const ext = await externalOf(app, 'Multiphysics case (.sif)');
-    await app.transact('fem.solverMagnetodynamic', (d) => { d.setProp(ext, 'Format', 'Multiphysics case (.sif)'); d.setProp(ext, 'Equations', 'magnetodynamic'); if (!(num(d.get(ext).props.Frequency) > 0)) d.setProp(ext, 'Frequency', 50); });
-    await app.recompute?.();
-    app.select?.([ext]);
-    return ext;
-  },
+  checked: (app) => app.hasDoc() && solverOf(app)?.props.AnalysisType === 'Magnetodynamic 3D',
+  run: (app) => setSolver(app, 'fem.solverMagnetodynamic', 'Magnetodynamic 3D'),
 });
 
 // ───────────────────────── commands: 1D networks
@@ -1363,7 +1411,7 @@ export const FEM_GAP_GROUPS = {
     'fem.materialNonlinear', 'fem.materialReinforced', 'fem.constantVacuumPermittivity', 'fem.examples'],
   supports: ['fem.bearing', 'fem.rigidBody'],
   loads: ['fem.gear', 'fem.pulley'],
-  electric: ['fem.magnetization'],
+  electric: ['fem.magnetization', 'fem.eddyRegion', 'fem.appliedMagneticField'],
   flow: ['fem.initialFlowVelocity', 'fem.initialPressure', 'fem.fluidSection', 'fem.fluidBoundary', 'fem.solveNetwork'],
   solvers: ['fem.solverElectricForce', 'fem.solverMagnetic3d', 'fem.solverMagnetodynamic2d', 'fem.solverMagnetodynamic', 'fem.solverTransientFlow', 'fem.solverDeformation',
     'fem.solverExtStructural', 'fem.solverExtTools', 'fem.solverExtMultiphysics', 'fem.solverExtBulk', 'fem.solverExtCompact', 'fem.solverControl'],

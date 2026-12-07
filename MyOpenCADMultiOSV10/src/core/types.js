@@ -16,7 +16,7 @@ export const NUMBER_KINDS = new Set(['length', 'angle', 'float', 'int', 'percent
 
 /**
  * A property definition: P('Length', 'length', 10, { group: 'Box', min: 0, ko: '길이', en: 'Length' }).
- * Options: group, min, max, step, options (enum values), hidden, readOnly, tip ({ ko, en }), ko / en (label),
+ * Options: group, min, max, step, options (enum values), hidden (true, or (obj, doc) → true), readOnly, tip ({ ko, en }), ko / en (label),
  * unit, linkTypes (which object types a link may point at), task (shown in the task panel when creating).
  */
 export function P(key, kind, value, options = {}) {

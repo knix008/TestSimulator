@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Page, sleep, waitTarget } from './cdp.mjs';
 import { root } from './harness.mjs';
+import { PYODIDE_VERSION } from '../../src/domain/packages.js';
 import { drawingBimCamCases } from './web-parity-drawing-bim-cam.cases.mjs';
 import { partSketcherCases } from './web-parity-part-sketcher.cases.mjs';
 import { stdMoreCases } from './web-std-more.cases.mjs';
@@ -1199,7 +1200,7 @@ export const cases = [
     },
   },
   {
-    group: 'popups', name: 'settings: the packages tab turns automatic installs off and on, and says where packages come from on the web',
+    group: 'popups', name: 'settings: the packages tab turns automatic installs off and on, keeps Python packages in the browser and says solvers are the desktop program\'s',
     async run(app) {
       await fresh(app, 'part');
       const before = await J(app, `w.state.settings.autoInstallPackages`);
@@ -1207,8 +1208,17 @@ export const cases = [
       try {
         W(app, `Promise.resolve(w.run('std.settings')).then(() => 1)`);
         await app.waitFrame('settings');
+        // A wheel kept in the browser before the tab opens (numpy needs nothing else).
+        const file = await app.frame('settings', `(async () => {
+          const lock = await (await fetch(new URL('./pyodide/pyodide-lock.json', location.href))).json();
+          const p = lock.packages.numpy;
+          if ((p.depends ?? []).length || !globalThis.caches) return '';
+          const cache = await caches.open('myopencad-python-${PYODIDE_VERSION}');
+          await cache.put('https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/' + p.file_name, new Response('x', { headers: { 'content-length': '1' } }));
+          return p.file_name;
+        })()`);
         await app.frame('settings', `(() => { document.querySelector('[data-action="tab"][data-value="packages"]').click(); return 1; })()`);
-        await sleep(150);
+        await sleep(400);
         assert.ok(await app.frame('settings', `Boolean(document.querySelector('.settings-packages [data-toggle="autoInstallPackages"]'))`));
         assert.match(await app.frame('settings', `document.querySelector('.settings-packages').textContent`), /Python/);
         await app.frame('settings', `(() => { document.querySelector('[data-toggle="autoInstallPackages"]').click(); return 1; })()`);
@@ -1216,7 +1226,21 @@ export const cases = [
         await app.frame('settings', `(() => { document.querySelector('[data-toggle="autoInstallPackages"]').click(); return 1; })()`);
         await app.main.waitFor(`window.__myopencad.state.settings.autoInstallPackages === true`, { timeout: 5000 });
         assert.equal(await app.frame('settings', `(() => { const b = document.querySelector('.popup-body'); return b ? b.scrollHeight <= b.clientHeight + 1 : true; })()`), true, 'the tab fits without scrolling');
+        // Solver programs are the desktop program's: every card says so and cannot be installed here.
+        const solvers = await app.frame('settings', `JSON.stringify([...document.querySelectorAll('.pkg-row[data-pkg^="solver-"]')].map((r) => ({ id: r.dataset.pkg, off: r.querySelector('[data-action="pkg-install"]')?.disabled, note: r.querySelector('small')?.textContent ?? '' })))`);
+        const rows = JSON.parse(solvers);
+        assert.deepEqual(rows.map((r) => r.id), ['solver-inp', 'solver-sif', 'solver-bdf', 'solver-z88']);
+        assert.ok(rows.every((r) => r.off && /desktop|데스크톱/.test(r.note)), solvers);
+        // Python packages are kept in the browser: the one put there shows as installed, and Delete takes it out again.
+        assert.ok(file, 'this browser keeps packages (Cache Storage on localhost)');
+        assert.equal(await app.frame('settings', `Boolean(document.querySelector('.pkg-row[data-pkg="scipy"] [data-action="pkg-install"]:not([disabled])'))`), true, 'Python packages can be installed on the web');
+        assert.equal(await app.frame('settings', `Boolean(document.querySelector('.pkg-row[data-pkg="numpy"] [data-action="pkg-remove"]'))`), true, 'the kept wheel shows as installed');
+        await app.frame('settings', `(() => { document.querySelector('.pkg-row[data-pkg="numpy"] [data-action="pkg-remove"]').click(); return 1; })()`);
+        await sleep(400);
+        assert.equal(await app.frame('settings', `(async () => { const k = (await caches.keys()).find((n) => n.startsWith('myopencad-python-')); return k ? (await (await caches.open(k)).keys()).length : 0; })()`), 0, 'Delete removes it from the browser');
+        assert.equal(await app.frame('settings', `Boolean(document.querySelector('.pkg-row[data-pkg="numpy"] [data-action="pkg-install"]'))`), true, 'and the card offers Install again');
       } finally {
+        await app.frame('settings', `(async () => { for (const k of await caches.keys()) if (k.startsWith('myopencad-python-')) await caches.delete(k); return 1; })()`).catch(() => {});
         await closeFrames(app);
         await W(app, `(() => { a.updateSettings({ autoInstallPackages: ${JSON.stringify(before)} }); return 1; })()`);
       }

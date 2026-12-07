@@ -18,7 +18,7 @@ const meshCache = new WeakMap();
 
 /** Meshes a surface (cached per surface object and options). */
 export function meshSurface(surface, opts = {}) {
-  const key = JSON.stringify({ size: opts.size ?? null, resolution: opts.resolution ?? 16, order: opts.order ?? 2, refine: opts.refine ?? [], grading: opts.grading ?? 0.4, curved: opts.curved ?? true, features: opts.features ?? true });
+  const key = JSON.stringify({ size: opts.size ?? null, resolution: opts.resolution ?? 16, order: opts.order ?? 2, refine: opts.refine ?? [], layers: opts.layers ?? [], recombine: Boolean(opts.recombine), grading: opts.grading ?? 0.4, curved: opts.curved ?? true, features: opts.features ?? true });
   let m = meshCache.get(surface);
   if (!m) meshCache.set(surface, (m = new Map()));
   if (m.has(key)) return m.get(key);
@@ -74,10 +74,25 @@ export function buildModel(bodies, meshOptions = {}, onProgress = null) {
     for (let f = 0; f < m.faces.nf; f++) { fId[p.faceStart + f] = m.faces.faceId[f]; fBody[p.faceStart + f] = b; fElem[p.faceStart + f] = m.faces.elem[f] + p.elemStart; fLocal[p.faceStart + f] = m.faces.local[f]; }
     p.nodeEnd = p.nodeStart + m.nn; p.elemEnd = p.elemStart + m.ne;
   });
+  // Recombined hexahedra (display and export; the solvers use the tetrahedra they split into), node ids global.
+  let recombined = null;
+  if (parts.some((p) => p.mesh.recombined)) {
+    const cells = [], quads = [], quadFace = [], quadBody = [];
+    let type = null, quadType = null, quality = Infinity;
+    for (const [b, p] of parts.entries()) {
+      const r = p.mesh.recombined;
+      if (!r) continue;
+      type = r.type; quadType = r.quadType; quality = Math.min(quality, r.quality);
+      for (const id of r.cells) cells.push(id + p.nodeStart);
+      for (const id of r.quads) quads.push(id + p.nodeStart);
+      for (const f of r.quadFace) { quadFace.push(f); quadBody.push(b); }
+    }
+    recombined = { type, cells: Int32Array.from(cells), quadType, quads: Int32Array.from(quads), quadFace: Int32Array.from(quadFace), quadBody: Uint16Array.from(quadBody), quality };
+  }
   let size = 0, qmin = Infinity, qmean = 0, dmin = 180, poor = 0;
   for (const p of parts) { size = Math.max(size, p.mesh.size); qmin = Math.min(qmin, p.mesh.quality.min); qmean += p.mesh.quality.mean * p.mesh.ne; dmin = Math.min(dmin, p.mesh.quality.minDihedral); poor += p.mesh.quality.poor; }
   return {
-    ok: true, order, npe, npf, nn, ne, nodes, elements, elemBody, nodeBody, surfaceNodes, bodies: parts,
+    ok: true, order, npe, npf, nn, ne, nodes, elements, elemBody, nodeBody, surfaceNodes, bodies: parts, recombined,
     faces: { nodes: fNodes, faceId: fId, body: fBody, elem: fElem, local: fLocal, nf, npf },
     size, quality: { min: qmin, mean: qmean / Math.max(1, ne), minDihedral: dmin, poor },
     volume: parts.reduce((s, p) => s + p.mesh.volume, 0),
@@ -97,16 +112,22 @@ export function selectFaces(model, refs) {
   return out;
 }
 
-/** Shortest corner edge at each node (mid-edge nodes: their edge), cached. */
+/**
+ * The shortest edge of any element touching each node (corner and mid-edge nodes), cached. Per element, not per
+ * edge: a mid-edge node of a long edge in a thin element (a boundary-layer prism) is as close to the next face as
+ * that element is thin.
+ */
 export function localSize(model) {
   if (model._local) return model._local;
   const out = new Float64Array(model.nn).fill(Infinity), npe = model.npe, X = model.nodes;
-  for (let e = 0; e < model.ne; e++) TET_EDGES.forEach(([i, j], k) => {
-    const a = model.elements[npe * e + i], b = model.elements[npe * e + j];
-    const l = Math.hypot(X[3 * a] - X[3 * b], X[3 * a + 1] - X[3 * b + 1], X[3 * a + 2] - X[3 * b + 2]);
-    if (l < out[a]) out[a] = l; if (l < out[b]) out[b] = l;
-    if (npe === 10) { const m = model.elements[npe * e + 4 + k]; if (l < out[m]) out[m] = l; }
-  });
+  for (let e = 0; e < model.ne; e++) {
+    let emin = Infinity;
+    for (const [i, j] of TET_EDGES) {
+      const a = model.elements[npe * e + i], b = model.elements[npe * e + j];
+      emin = Math.min(emin, Math.hypot(X[3 * a] - X[3 * b], X[3 * a + 1] - X[3 * b + 1], X[3 * a + 2] - X[3 * b + 2]));
+    }
+    for (let a = 0; a < npe; a++) { const n = model.elements[npe * e + a]; if (emin < out[n]) out[n] = emin; }
+  }
   model._local = out;
   return out;
 }

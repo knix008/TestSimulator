@@ -1,5 +1,6 @@
-// Packages MyOpenCAD gets by itself (Settings › Packages; src-tauri/src/packages.rs does the downloads):
-// the solver programs the FEM workbench's external solver runs (one per deck format), and Python
+// Packages MyOpenCAD gets by itself (Settings › Packages; src-tauri/src/packages.rs does the downloads on the
+// desktop, src/platform/web-packages.js keeps the Python packages in the browser): the solver programs the FEM
+// workbench's external solver runs (one per deck format, for Windows, Linux and macOS), and Python
 // packages for scripts. Python packages are the wheels of the built-in Python's own release (Pyodide),
 // resolved from its lock file (pyodide-lock.json: file name, SHA-256, what each imports and depends on).
 // Nothing downloads at start: a package installs itself when something needs it (a script imports it,
@@ -10,14 +11,25 @@ export const PYODIDE_VERSION = '314.0.8';
 export const PYODIDE_CDN = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 
 /**
- * The solver programs (Windows), by the deck format each solves (fem-external.js FORMAT_KEYS). What the
- * settings show; the Rust side has the addresses and checksums. megabytes: the download.
+ * The solver programs, by the deck format each solves (fem-external.js FORMAT_KEYS). What the settings show;
+ * the Rust side has each system's build (addresses, checksums, the download's size: status().solvers[].download).
+ * megabytes: the Windows download, shown until the status says otherwise.
  */
 export const SOLVER_PACKAGES = [
   { id: 'solver-inp', format: 'inp', glyph: 'pkgSolverInp', megabytes: 44, ko: '구조 해석 프로그램', en: 'Structural solver', noteKo: '구조 입력 데크(.inp): 정적·비선형·고유 진동·좌굴·열 해석', noteEn: 'Structural decks (.inp): static, nonlinear, modal, buckling and thermal' },
   { id: 'solver-sif', format: 'sif', glyph: 'pkgSolverSif', megabytes: 122, ko: '다중 물리 해석 프로그램', en: 'Multiphysics solver', noteKo: '다중 물리 케이스(.sif): 열·유동·전기·자기·연성 해석', noteEn: 'Multiphysics cases (.sif): heat, flow, electric, magnetic and coupled' },
   { id: 'solver-bdf', format: 'bdf', glyph: 'pkgSolverBdf', megabytes: 23, ko: '벌크 데이터 해석 프로그램', en: 'Bulk data solver', noteKo: '벌크 데이터 데크(.bdf): 정적·고유 진동 해석', noteEn: 'Bulk data decks (.bdf): static and modal' },
+  { id: 'solver-z88', format: 'z88', glyph: 'pkgSolverZ88', megabytes: 1, ko: '간결 데크 해석 프로그램', en: 'Compact deck solver', noteKo: '간결 텍스트 데크(z88i1·i2·i5): 선형 정적 해석', noteEn: 'Compact text decks (z88i1, i2, i5): linear static' },
 ];
+
+/** The download of a solver for this system in MB (the status's, else the Windows one); 0.1 MB at least. */
+export const solverMegabytes = (pkg, st) => Math.max(0.1, Math.round(((st?.download || pkg.megabytes * 1048576) / 1048576) * 10) / 10);
+
+/** Why a solver cannot be installed here (status().solvers[].reason), as an i18n key; '' when it can. */
+export const solverReasonKey = (reason) => ({ system: 'packages.noBuild', flatpak: 'packages.needsFlatpak', web: 'packages.desktopOnly' })[reason] ?? '';
+
+/** A wheel's file name as Pyodide's lock file has it: no folders, nothing odd (packages.rs wheel_name_ok). */
+export const wheelNameOk = (name) => typeof name === 'string' && name.length > 0 && name.length < 200 && /\.(whl|zip)$/.test(name) && !name.startsWith('.') && /^[A-Za-z0-9._+-]+$/.test(name);
 export const solverPackage = (id) => SOLVER_PACKAGES.find((p) => p.id === id) ?? null;
 export const solverForFormat = (format) => SOLVER_PACKAGES.find((p) => p.format === format) ?? null;
 
