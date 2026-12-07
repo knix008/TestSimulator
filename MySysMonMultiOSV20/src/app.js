@@ -1342,8 +1342,14 @@ class MonitorApp {
       this.lastLayoutName = chosen.name;
       this.activeLayoutName = chosen.name;
       if (this.settings.sceneMode !== "overview") await this.setSceneMode("overview");
-      // Saved in another window size, it still fits this one.
-      this.fitCardsToWindow();
+      // It comes back exactly as saved; only if this window is too small for it do the cards arrange to fit.
+      const area = this.cardArea();
+      const extent = layoutExtent(this.settings.overviewLayout);
+      if (area && (extent.width > area.width + 1 || extent.height > area.height + 1)) this.fitCardsToWindow();
+      else {
+        this.cardFitSize = area;
+        this.renderMonitor();
+      }
       await this.persist();
       return true;
     }

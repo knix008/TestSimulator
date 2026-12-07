@@ -2121,6 +2121,22 @@ fn start_sampler(app: &AppHandle) {
 
 // ---------------------------------------------------------------------------------------
 
+/// The build's context. A debug build started by the tests takes another identifier, so its
+/// single-instance lock and WebView2 data are its own and an installed copy never answers for it.
+fn app_context() -> tauri::Context<tauri::Wry> {
+  #[allow(unused_mut)]
+  let mut context = tauri::generate_context!();
+  if cfg!(debug_assertions) {
+    if let Ok(id) = std::env::var("MYSYSMON_TEST_IDENTIFIER") {
+      let id = id.trim();
+      if !id.is_empty() {
+        context.config_mut().identifier = id.to_string();
+      }
+    }
+  }
+  context
+}
+
 pub fn run() {
   let mut builder = tauri::Builder::default();
   if !allow_multiple() {
@@ -2212,7 +2228,7 @@ pub fn run() {
       open_configured_windows(&handle);
       Ok(())
     })
-    .build(tauri::generate_context!())
+    .build(app_context())
     .expect("MySysMon could not start");
   app.run(|app, event| match event {
     // Hiding the last window is not quitting: the tray icon stays.

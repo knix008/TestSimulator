@@ -16,6 +16,12 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
  */
 export const TEST_TARGET = path.join(root, "src-tauri", "target-test");
 
+/**
+ * An installed copy may be running. The test copy takes an identifier of its
+ * own (debug builds only), so its single-instance lock never hands it to that copy.
+ */
+export const TEST_ENV = { MYSYSMON_TEST_IDENTIFIER: "com.shkwon.mysysmon.test" };
+
 export function exePath(profile = "debug") {
   const name = process.platform === "win32" ? "mysysmon.exe" : "mysysmon";
   return path.join(TEST_TARGET, profile, name);
@@ -116,8 +122,7 @@ export async function launch({ exe = exePath(), settings = null, env = {} } = {}
   const port = await freePort(9480);
   const child = spawn(exe, [], {
     cwd: root,
-    // MYSYSMON_MULTI: an installed copy may be running; the test copy must not hand itself to it.
-    env: { ...process.env, ...env, MYSYSMON_MULTI: "1", MYSYSMON_CONFIG_DIR: configDir, MYSYSMON_DEBUG_PORT: String(port) },
+    env: { ...process.env, ...TEST_ENV, ...env, MYSYSMON_CONFIG_DIR: configDir, MYSYSMON_DEBUG_PORT: String(port) },
     stdio: "ignore",
   });
   let exited = null;

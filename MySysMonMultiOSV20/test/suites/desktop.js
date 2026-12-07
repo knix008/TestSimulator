@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { buildDebug, launch, memoryOf, root, waitFor } from "../e2e/harness.js";
+import { TEST_ENV, buildDebug, launch, memoryOf, root, waitFor } from "../e2e/harness.js";
 
 const SETTINGS = {
   language: "ko",
@@ -188,7 +188,7 @@ export function registerDesktop(h) {
   });
 
   h.test("a second launch leaves at once and the first copy keeps running", async () => {
-    const second = spawn(app.child.spawnfile, [], { env: { ...process.env, MYSYSMON_CONFIG_DIR: app.configDir }, stdio: "ignore" });
+    const second = spawn(app.child.spawnfile, [], { env: { ...process.env, ...TEST_ENV, MYSYSMON_CONFIG_DIR: app.configDir }, stdio: "ignore" });
     const code = await new Promise((resolve) => second.on("exit", resolve));
     assert.equal(code, 0);
     assert.equal(app.exited, null);
@@ -313,6 +313,8 @@ export function registerDesktop(h) {
     await waitFor(() => main.eval(`innerWidth === ${bigger.width}`), { what: "the window back" });
     await main.eval("(async () => { const a = window.__mysysmon; a.settings.zoom = 100; a.applyZoom(); await a.run('arrange-cards'); })()");
     // An edge resizes from its own side: the left edge leaves the right one where it was.
+    // The window's change of size arranges the cards a moment later; let that land first.
+    await new Promise((resolve) => setTimeout(resolve, 500));
     {
       const r = JSON.parse(await main.eval(`(async () => {
         const settle = () => new Promise((r) => setTimeout(r, 120));
